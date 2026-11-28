@@ -23,7 +23,9 @@ function lookOf(p) {
   if (m === 'earth') return [r === 'sod' ? 11 : 12, '#80603f'];
   if (r === 'paving') return [6, '#b7ab96'];
   if (r === 'footing') return [0, '#8d877b'];
-  if (m === 'stone') return [0, { fieldstone: '#9a9488', kerb: '#9a9488', base: '#958e80', band: '#8f897c', quoin: '#d8cfb9', ashlar: '#cdc3ac', drum: '#d2c8b1', foot: '#c3b9a2', cap: '#8f8a80' }[r] ?? '#b3a995'];
+  // (the golem's eyes and the core in its breast: a light behind them, red)
+  if (r === 'eye' || r === 'core') return [10, r === 'core' ? '#ff6a22' : '#ff2a14'];
+  if (m === 'stone') return [0, { fieldstone: '#9a9488', kerb: '#9a9488', base: '#958e80', band: '#8f897c', quoin: '#d8cfb9', ashlar: '#cdc3ac', drum: '#d2c8b1', foot: '#c3b9a2', cap: '#8f8a80', golem: '#7c776e', 'golem-dark': '#5d5852', 'golem-light': '#a29a8b' }[r] ?? '#b3a995'];
   if (m === 'timber') return [1, r === 'spar' || r === 'pole' ? '#6f5236' : '#553a26'];
   if (m === 'plaster') return [2, '#ece2c8'];
   if (m === 'tile') return [r.endsWith('-x') ? 8 : 3, r === 'ridge' ? '#9c4a2b' : '#c2643a'];

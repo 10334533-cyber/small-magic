@@ -1,6 +1,7 @@
 // What stands in the meadow to be broken: a hamlet at the foot of the path. A keep with its forecourt by the ford,
 // a cottage with its yard, garden and shed, a windmill on the pond's side, and the ruin of an abbey, its nave open
-// to the sky, looked down from where the path begins.
+// to the sky, looked down from where the path begins. And west of it all, a golem of stone twenty-two metres high,
+// standing still, facing the path: a thing to try the spells on.
 //
 // Each is built piece by piece, as it would be: stone laid in bond with its corners tied, a timber frame with panels
 // between its posts, purlins from gable to gable with the roof laid on them, boards on joists. Every piece is a
@@ -16,13 +17,14 @@ import { Builder, frame, len, lerp3, norm, sub } from './physics/builder.ts';
 
 const S2 = Math.SQRT1_2;
 /** Where each stands (x, z). */
-export const SITES = { keep: [-22, 17], cottage: [-10, 30], mill: [22.5, 20.5], abbey: [27, 42] };
+export const SITES = { keep: [-22, 17], cottage: [-10, 30], mill: [22.5, 20.5], abbey: [27, 42], golem: [-42, 46] };
 /** Ground made level: about (x, z), so far each way, easing back into the meadow over `fall`. Those of one group lie at one height. */
 export const PADS = [
   { name: 'keep', group: 'west', x: -22, z: 19.9, hx: 6.4, hz: 7.4, fall: 4.5 },
   { name: 'cottage', group: 'west', x: -10, z: 30.3, hx: 9.5, hz: 7.3, fall: 5 },
   { name: 'mill', x: 22.5, z: 20.9, hx: 3.6, hz: 4.2, fall: 4 },
   { name: 'abbey', x: 27, z: 42, hx: 10.6, hz: 5.6, fall: 5 },
+  { name: 'golem', x: -42, z: 46, hx: 7, hz: 7, fall: 6 },
 ];
 /** Lanes, from the path to each door. */
 export const LANES = [
@@ -302,6 +304,54 @@ export function plan(gnd, trees = [], parts = []) {
     wall(s, { along: 'y', at: -8.95, from: -4.4, to: 4.4, thick: 0.7, courses: 7, open: [{ a: -0.9, b: 0.9, c0: 0, c1: 6 }], reach: (c) => (c < 3 ? [-4.4, 4.4] : [-4.4, 3.6 - (c - 3) * 1.25]) });
     // and what has already fallen lies about
     for (const [x, y, w] of [[2.4, -3.4, 0.7], [3.9, -1.3, 0.7], [5.3, -3.6, 0.7], [1.0, -0.6, 1.1], [5.6, -0.9, 0.7], [-2.2, -0.4, 2], [4.4, -4.3, 0.7], [7.0, -3.0, 1.1]]) s.box('stone', x, y, 0, x + (w > 1.5 ? 1.4 : 0.7), y + (w > 1.5 ? 0.6 : 0.7), w > 1.5 ? 0.5 : w > 1 ? 0.5 : 0.8, { role: w > 1.5 ? 'ashlar' : 'drum', manual: true });
+  }
+
+  // ============================================================================================================ the golem
+  // Great dressed blocks, laid course on course like everything else here and welded where they touch, so that it
+  // stands by what holds it up and comes apart by what breaks: feet, two legs, a pelvis, a torso with a glowing core
+  // in its breast, broad shoulders with the arms hanging from them to great fists, a neck, and a head with a heavy
+  // brow over two red eyes. It faces east, toward the path (x here is its front).
+  {
+    const s = site('golem');
+    s.foot(-3, -5, 3, 5);
+    /** A block of it, tiled into nx by ny by nz blocks. */
+    const mass = (x0, x1, nx, y0, y1, ny, z0, z1, nz, role = 'golem', skip = null) => {
+      for (let k = 0; k < nz; k++) for (let i = 0; i < nx; i++) for (let j = 0; j < ny; j++) {
+        if (skip?.(i, j, k)) continue;
+        const ax = x0 + ((x1 - x0) * i) / nx, bx = x0 + ((x1 - x0) * (i + 1)) / nx, ay = y0 + ((y1 - y0) * j) / ny, by = y0 + ((y1 - y0) * (j + 1)) / ny, az = z0 + ((z1 - z0) * k) / nz, bz = z0 + ((z1 - z0) * (k + 1)) / nz;
+        s.box('stone', ax, ay, az, bx, by, bz, { role });
+      }
+    };
+    let z = 0;
+    for (const e of [-1, 1]) {
+      const [ya, yb] = e < 0 ? [-4.0, -0.9] : [0.9, 4.0];
+      // a foot, longer forward than back
+      mass(-1.6, 3.2, 3, ya, yb, 2, 0, 0.9, 1, 'golem-dark');
+      // a leg: five courses
+      mass(-1.4, 1.4, 2, e < 0 ? -3.85 : 1.05, e < 0 ? -1.05 : 3.85, 2, 0.9, 7.9, 5);
+    }
+    z = 7.9;
+    // the pelvis, across both legs
+    mass(-2.1, 2.1, 3, -4.2, 4.2, 6, z, z + 1.4, 1, 'golem-dark'); z += 1.4;
+    // the torso, five courses; its core, a glowing stone in the breast (second and third courses, front, middle)
+    const torso = z;
+    mass(-2.1, 2.1, 3, -3.6, 3.6, 5, z, z + 7.5, 5, 'golem', (i, j, k) => i === 2 && j === 2 && (k === 2 || k === 3));
+    s.box('stone', 0.7, -0.72, torso + 3.0, 1.9, 0.72, torso + 6.0, { role: 'golem-dark' });
+    s.box('board', 1.9, -0.6, torso + 3.3, 2.1, 0.6, torso + 5.7, { role: 'core' });
+    z += 7.5;
+    // the shoulders, broad, and the arms hanging from them to great fists
+    mass(-2.5, 2.5, 3, -7.6, 7.6, 9, z, z + 1.4, 1, 'golem-light');
+    for (const e of [-1, 1]) {
+      const [ya, yb] = e < 0 ? [-7.4, -5.4] : [5.4, 7.4];
+      mass(-1.1, 1.1, 2, ya, yb, 1, z - 7.0, z, 5);
+      mass(-1.6, 1.6, 2, e < 0 ? -7.8 : 5.0, e < 0 ? -5.0 : 7.8, 2, z - 8.8, z - 7.0, 1, 'golem-dark');
+    }
+    z += 1.4;
+    // the neck, and the head: a brow jutting over two red eyes
+    mass(-1.0, 1.0, 1, -1.0, 1.0, 1, z, z + 0.8, 1, 'golem-dark'); z += 0.8;
+    mass(-1.8, 1.8, 2, -1.8, 1.8, 2, z, z + 2.8, 2);
+    s.box('stone', 1.8, -1.9, z + 1.7, 2.5, 1.9, z + 2.4, { role: 'golem-light' });
+    for (const e of [-1, 1]) s.box('board', 1.8, e < 0 ? -1.3 : 0.5, z + 0.9, 1.95, e < 0 ? -0.5 : 1.3, z + 1.5, { role: 'eye' });
   }
 
   // ============================================================================================================ the trees
