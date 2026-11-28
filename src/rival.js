@@ -7,7 +7,8 @@
 // built stop it), keeps its distance, circles, and casts: fire thrown in an arc, a gust, frost poured, an explosion
 // gathered over them, a singularity, a tornado led at them, a Cleave across them, Hollow Purple, and now and then
 // its own domain. (Not the spell of time: that is the world's, and stops everyone.) It sees what is thrown at it and
-// gets out of the way: a dash to the side, a jump, out of a dome, away from an explosion being gathered.
+// gets out of the way: a dash to the side, a jump, out of a dome, away from an explosion being gathered. And it fights
+// from the air as much as on the ground: it dashes up, glides down slowly, and dashes up again, casting the while.
 //
 // For now nothing harms it: what reaches it flares on a ward and is turned. What reaches them throws them about.
 // N sends it away, and calls it back.
@@ -28,6 +29,8 @@ import { createZoltraak } from './zoltraak.js';
 const HOME = [24, 6], WAKE = 55, NEAR = 15, FAR = 30;
 /** A dash: how fast (m/s), how long (s), how long before another. */
 const DASH = 17, DASH_T = 0.24, DASH_WAIT = 0.75;
+/** In the air: how hard a dash up throws it (m/s), how long it glides after (s), how slowly it comes down gliding (m/s), how many dashes up in a row, how long on the ground between. */
+const LIFT = 10.5, GLIDE = 1.5, SINK = 1.4, CHAIN = 3, AIR_WAIT = [0.8, 2.2];
 /** The spells it casts, the colour of its crystal for each, and how long after each before it casts again (s). */
 const COLOURS = { grid: '#fff1c9', fire: '#ff7a1c', wind: '#dffff0', zoltraak: '#c9a8ff', great: '#f0dcff', singularity: '#a06bff', tornado: '#8fe0e4', cleave: '#ff3b3b', purple: '#b46bff', domain: '#ff2020' };
 const WAIT = { grid: 4, fire: 0.9, wind: 1.4, zoltraak: 2.6, great: 12, singularity: 9, tornado: 10, cleave: 3, purple: 7, domain: 40 };
@@ -81,7 +84,7 @@ export function createRival({ air, world, fx, fire, ruin, scene, camera, walker,
   const guard = createBarrier({ scene, camera, fx, heard, tint: [2.6, 0.5, 0.75], brushDot: false });
   const zolt = createZoltraak({ scene, camera, world, ruin, fx, heard, tint: [1.6, 0.55, 0.8], brushDot: false });
   const frame = { eye: new THREE.Vector3(), quat: new THREE.Quaternion() }, lookM = new THREE.Matrix4(), UP = new THREE.Vector3(0, 1, 0), zMark = new THREE.Vector3();
-  let guardT = -1, guardCool = 0, domStrike = 0;
+  let guardT = -1, guardCool = 0, domStrike = 0, glideT = 0, chain = 0, airWait = 1.5;
   const bolts = [], gusts = [];
   const tip = V(), eye = V(), chest0 = V(), target = V(), dir = V(), tmp = V(), tmp2 = V(), flat = V();
   let parried = false, blastWas = 'idle', holeWas = 'idle', present = true, awake = false, cast = null, castT = 0, wait = 1.5, strafe = 1, strafeT = 0, dashT = 0, dashWait = 0, jump = false, wardOn = 0, shake = 0, raise = 0;
@@ -398,10 +401,31 @@ export function createRival({ air, world, fx, fire, ruin, scene, camera, walker,
           dash.set(from.z, 0, -from.x).normalize(); if (Math.random() < 0.5) dash.negate();
           if (fleeing) dash.set(me.feet.x - run.x, 0, me.feet.z - run.z).normalize();
           dashT = DASH_T; dashWait = DASH_WAIT; jump = Math.random() < 0.35;
+          // (in the air, it dashes up as well as aside)
+          if (!me.grounded) { me.vel.y = Math.max(me.vel.y, LIFT * 0.6); glideT = GLIDE; }
           heard?.('windThrow', { charge: 0.3 });
           for (let i = 0; i < 26; i++) fx.spawn({ kind: 5, x: me.feet.x + rnd(0.4), y: me.feet.y + 0.3 + 1.4 * Math.random(), z: me.feet.z + rnd(0.4), vx: -dash.x * 10 + rnd(2), vy: rnd(1), vz: -dash.z * 10 + rnd(2), life: 0.35, size: [0.03, 0.03], colour: [0.75, 0.95, 1], alpha: 0.6, rot: 40 + 40 * Math.random() });
         }
         if (dashT > 0) { me.shove(dash.x * DASH * dt, dash.z * DASH * dt); dashT -= dt; }
+        // to the air: a dash up and aside, round them, and a glide down after; again, up to CHAIN times, before it lands
+        airWait -= dt;
+        const goUp = (me.grounded && airWait <= 0) || (!me.grounded && glideT > 0 && glideT < 0.45 && chain < CHAIN && Math.random() < 0.6);
+        if (goUp && dashT <= 0) {
+          chain = me.grounded ? 1 : chain + 1;
+          // (aside round them, and nearer or further as it wants to be)
+          const sx = -dz / (d || 1), sz = dx / (d || 1), keep = d > FAR ? 0.6 : d < NEAR ? -0.6 : 0;
+          dash.set(sx * strafe + (dx / (d || 1)) * keep, 0, sz * strafe + (dz / (d || 1)) * keep).normalize();
+          dashT = DASH_T; me.vel.y = LIFT; me.grounded = false; glideT = GLIDE;
+          if (Math.random() < 0.4) strafe = -strafe;
+          heard?.('windThrow', { charge: 0.4 });
+          for (let i = 0; i < 18; i++) { const a = (i / 18) * 6.283; fx.spawn({ kind: 7, x: me.feet.x + Math.cos(a) * 0.6, y: me.feet.y + 0.2, z: me.feet.z + Math.sin(a) * 0.6, vx: Math.cos(a) * 1.5, vy: -0.5, vz: Math.sin(a) * 1.5, life: 0.45, size: [0.2, 0.3], colour: [1, 0.55, 0.65] }); }
+        }
+        // the glide: down slowly, and wisps of air off it
+        if (glideT > 0) {
+          glideT = Math.max(0, glideT - dt);
+          if (!me.grounded) { me.vel.y = Math.max(me.vel.y, -SINK); if (Math.random() < 25 * dt) fx.spawn({ kind: 5, x: me.feet.x + rnd(0.3), y: me.feet.y + 0.3 + Math.random(), z: me.feet.z + rnd(0.3), vx: rnd(1), vy: 1.5, vz: rnd(1), life: 0.4, size: [0.014, 0.014], colour: [1, 0.8, 0.85], alpha: 0.5, rot: 30 + 30 * Math.random() }); }
+        }
+        if (me.grounded && chain > 0 && glideT <= 0) { chain = 0; airWait = AIR_WAIT[0] + (AIR_WAIT[1] - AIR_WAIT[0]) * Math.random(); }
         if (jump && me.grounded) { inp.jump = true; jump = false; }
         // casts: one at a time, and a breath between
         for (const k in cool) cool[k] = Math.max(0, cool[k] - dt);
@@ -412,7 +436,7 @@ export function createRival({ air, world, fx, fire, ruin, scene, camera, walker,
       me.update(dt, inp);
       // the figure: where it stands, a sway as it walks, the staff raised to cast
       fig.position.copy(me.feet); fig.rotation.y = me.yaw;
-      body.rotation.x = 0.08 * Math.min(1, me.speed / 4) + (dashT > 0 ? 0.25 : 0);
+      body.rotation.x = 0.08 * Math.min(1, me.speed / 4) + (dashT > 0 ? 0.25 : 0) + (!me.grounded ? 0.12 : 0);
       body.position.y = 0.03 * Math.abs(Math.sin(me.stride * 3.4));
       arm.rotation.x = -0.4 - 1.5 * raise; arm.rotation.z = -0.1;
       if (!cast) crystalMat.color.setRGB(2, 0.6, 0.3);
