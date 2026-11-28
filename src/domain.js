@@ -1,0 +1,228 @@
+// Domain Expansion: a world of one's own, laid over this one.
+//
+// Held, the staff gathers it: a dark ring is written round their feet and the motes of it turn there. While it is
+// held, the key of another spell says whose domain it is (DOMAINS): let go without one, and it comes to nothing.
+//   Cleave (9)  the Shrine. A dome of dark crimson rises from where they stand and closes over everything near; the
+//               day goes red and black. For some seconds everything inside it is cut, over and over, from every
+//               side: thin bright lines that are there and gone, and what they cross comes apart (`ruin.slash`):
+//               stones torn from their walls, trees felled, the turf scored. Then the dome falls away.
+// Its great moments are drawn as impact frames: an instant of the world in ink, black on white, then turned about
+// (the page's `ink`), with rays from where it struck.
+import * as THREE from 'three';
+import { AIR } from './air.js';
+
+/** Which spell's key makes which domain. */
+export const DOMAINS = { cleave: { kind: 'shrine', name: 'Malevolent Shrine' } };
+/** The dome's radius (m); how long it takes to rise, how long it stands, how long it takes to fall (s). */
+const R = 24, RISE = 1.1, LIVE = 7, FALL = 0.9, CUTS = 40, POOL = 256, CUT_LIFE = 0.3;
+
+export function createDomain({ air, world, fx, ruin, scene, heard }) {
+  const U = air.uniforms, rnd = fx.rnd, shared = () => Object.fromEntries(Object.keys(U).map((k) => [k, U[k]]));
+  const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
+
+  // --- the dome: dark crimson, seen through, brighter at its foot and where it is seen edge-on ---
+  const dome = new THREE.Mesh(new THREE.SphereGeometry(1, 96, 48, 0, Math.PI * 2, 0, Math.PI / 2), new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, side: THREE.DoubleSide,
+    uniforms: { ...shared(), uOn: { value: 0 }, uFlash: { value: 0 } },
+    vertexShader: /* glsl */ `varying vec3 vL; varying vec3 vW; varying vec3 vN;
+      void main() { vL = position; vN = normalize(mat3(modelMatrix) * normal); vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`,
+    fragmentShader: AIR + /* glsl */ `
+      uniform float uOn; uniform float uFlash; varying vec3 vL; varying vec3 vW; varying vec3 vN;
+      void main() {
+        float edge = 1.0 - abs(dot(normalize(vN), normalize(cameraPosition - vW)));
+        float foot = 1.0 - smoothstep(0.0, 0.25, vL.y);
+        // slow ragged bands of darker and redder over it, as of something moving behind the wall
+        float n = aNoise3(vL * 3.0 + vec3(0.0, -uNow * 0.25, 0.0)) * 0.65 + aNoise3(vL * 9.0 + vec3(uNow * 0.4, 0.0, 0.0)) * 0.35;
+        vec3 c = mix(vec3(0.12, 0.0, 0.015), vec3(0.9, 0.04, 0.05), smoothstep(0.3, 0.85, n));
+        // (and on it, faint, the cuts of it: thin bright lines that come and go)
+        vec2 g = vec2(atan(vL.z, vL.x) * 9.0, vL.y * 14.0);
+        float sl = abs(fract(g.x * 0.7 + g.y * 0.45 + floor(uNow * 3.0 + aHash(floor(g * 0.5)) * 7.0) * 0.37) - 0.5);
+        c += vec3(2.2, 0.3, 0.2) * smoothstep(0.03, 0.0, sl) * step(0.82, aHash(floor(g * 0.5) + floor(uNow * 4.0)));
+        c += vec3(2.6, 0.2, 0.08) * (pow(edge, 3.0) * 0.9 + foot * 1.2) + vec3(2.4, 0.6, 0.5) * uFlash;
+        float a = (0.55 + 0.35 * pow(edge, 2.0) + 0.3 * foot) * uOn;
+        gl_FragColor = vec4(c, a);
+      }`,
+  }));
+  dome.visible = false; dome.frustumCulled = false; dome.renderOrder = 8;
+  scene.add(dome);
+
+  // --- the cuts: thin lines, drawn out from one end in an instant, white-hot in the middle and red at their edges ---
+  const cg = new THREE.InstancedBufferGeometry();
+  cg.setAttribute('position', new THREE.Float32BufferAttribute([0, -1, 0, 1, -1, 0, 1, 1, 0, 0, 1, 0], 3));
+  cg.setIndex([0, 1, 2, 0, 2, 3]);
+  const aA = new THREE.InstancedBufferAttribute(new Float32Array(POOL * 3), 3), aB = new THREE.InstancedBufferAttribute(new Float32Array(POOL * 3), 3), aT = new THREE.InstancedBufferAttribute(new Float32Array(POOL * 2), 2);
+  for (const a of [aA, aB, aT]) a.setUsage(THREE.DynamicDrawUsage);
+  cg.setAttribute('aA', aA); cg.setAttribute('aB', aB); cg.setAttribute('aT', aT);
+  cg.instanceCount = POOL;
+  const cuts = new THREE.Mesh(cg, new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
+    uniforms: { uNowCut: { value: 0 } },
+    vertexShader: /* glsl */ `
+      attribute vec3 aA; attribute vec3 aB; attribute vec2 aT; uniform float uNowCut; varying float vY; varying float vOn; varying float vX;
+      void main() {
+        float age = uNowCut - aT.x, u = age / aT.y;
+        // (drawn out from its first end in a few hundredths of a second; then thinning to nothing)
+        float head = clamp(age / 0.035, 0.0, 1.0), on = step(0.0, age) * (1.0 - smoothstep(0.35, 1.0, u)) * step(u, 1.0);
+        vec3 p = mix(aA, aA + (aB - aA) * head, position.x);
+        vec3 across = normalize(cross(aB - aA + 1e-4, cameraPosition - p));
+        float w = (0.05 + 0.006 * distance(cameraPosition, p)) * sin(3.14159 * position.x) * (1.0 + 2.0 * (1.0 - smoothstep(0.0, 0.3, u)));
+        p += across * position.y * w * on;
+        vY = position.y; vOn = on; vX = position.x;
+        gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0);
+      }`,
+    fragmentShader: /* glsl */ `
+      varying float vY; varying float vOn; varying float vX;
+      void main() { float k = 1.0 - abs(vY); if (vOn <= 0.0) discard; gl_FragColor = vec4((vec3(4.0, 0.3, 0.15) * k + vec3(6.0, 5.6, 5.4) * pow(k, 5.0)) * vOn, 1.0); }`,
+  }));
+  cuts.frustumCulled = false; cuts.visible = false; cuts.renderOrder = 10;
+  scene.add(cuts);
+
+  const C = V(), tmp = V(), A = V(), B = V(), D = V(), struck = V();
+  const light = { x: 0, y: -999, z: 0, r: 1, c: [1, 1, 1], power: 0 };
+  let phase = 'idle', kind = null, since = 0, real = 0, choosing = 0, next = 0, clock = 0, made = 0, lastCut = -99, gashes = 0, cool = 0, slashedAt = 0;
+  let dark = 0, ink = 0, white = 0, shake = 0, fov = 0, flash = 0, inkLeft = 0, inkLen = 0, nextInk = 0, chosen = null;
+  aT.array.fill(-99); for (let i = 0; i < POOL; i++) aT.array[i * 2 + 1] = CUT_LIFE;
+
+  /** An impact frame: so long (s) of ink, black on white and then the other way, with rays from p. */
+  function impact(p, long = 0.09) { inkLeft = inkLen = long; struck.copy(p); heard?.('domain', { what: 'impact' }); }
+
+  /** One cut, from a to b. */
+  function cut(a, b) {
+    const i = made++ % POOL; lastCut = clock;
+    aA.array.set([a.x, a.y, a.z], i * 3); aB.array.set([b.x, b.y, b.z], i * 3); aT.array[i * 2] = clock; aT.array[i * 2 + 1] = CUT_LIFE * (0.7 + 0.6 * Math.random());
+    aA.needsUpdate = aB.needsUpdate = aT.needsUpdate = true;
+    // what it crosses comes apart
+    const hit = ruin ? ruin.slash(a, b, 0.35, 4 + 4 * Math.random()) : 0;
+    // sparks off it, and dust where it met something
+    tmp.copy(a).lerp(b, Math.random());
+    for (let q = 0; q < 5; q++) fx.spawn({ kind: 1, x: tmp.x, y: tmp.y, z: tmp.z, vx: rnd(5), vy: rnd(5), vz: rnd(5), life: 0.2 + 0.2 * Math.random(), size: [0.05, 0.012], colour: Math.random() < 0.5 ? [1, 0.25, 0.12] : [1, 0.9, 0.85], drag: 2 });
+    if (hit) for (let q = 0; q < 3; q++) fx.spawn({ kind: 2, x: tmp.x + rnd(0.6), y: tmp.y, z: tmp.z + rnd(0.6), vx: rnd(1), vy: 0.6 + Math.random(), vz: rnd(1), life: 1 + Math.random(), size: [0.4, 1.6], colour: [0.75, 0.68, 0.62], alpha: 0.3, drag: 1 });
+    // where it runs into the ground, the turf is scored (a few times a second, no more: each is the ground laid again)
+    const ga = world.ground(a.x, a.z), gb = world.ground(b.x, b.z);
+    if (world.digs && (a.y < ga + 0.15 || b.y < gb + 0.15) && gashes > 0 && Math.max(ga, gb) > world.water) {
+      gashes--;
+      world.gash([[a.x, a.z], [b.x, b.z]], 0.14, 0.12, { lip: 0.03, small: 2 });
+      for (let q = 0; q < 10; q++) { const t = Math.random(), x = a.x + (b.x - a.x) * t, z = a.z + (b.z - a.z) * t; fx.spawn({ kind: 4, x, y: world.ground(x, z) + 0.2, z, vx: rnd(2), vy: 1.5 + 2 * Math.random(), vz: rnd(2), life: 1 + Math.random(), size: [0.07, 0.07], colour: [0.3, 0.62, 0.12], grav: -5, drag: 0.8, rot: Math.random() * 6.283, spin: rnd(9) }); }
+    }
+    if (hit > 3 && clock - slashedAt > 0.12) { slashedAt = clock; heard?.('domain', { what: 'hit', n: hit }); }
+    heard?.('domain', { what: 'cut', p: tmp.clone() });
+    return hit;
+  }
+
+  /** Somewhere in the dome to cut: at a block or a tree, more often than not, else anywhere in it, never at their feet. */
+  function aim(out) {
+    const r = Math.random();
+    if (r < 0.5 && ruin) { const p = ruin.someNear(C, R * 0.92); if (p) return out.set(p.x + rnd(0.6), p.y + rnd(0.6), p.z + rnd(0.6)); }
+    if (r < 0.65) { const ts = world.trees.filter((t, k) => k && !t.gone && Math.hypot(t.x - C.x, t.z - C.z) < R * 0.9); if (ts.length) { const t = ts[Math.floor(Math.random() * ts.length)]; return out.set(t.x + rnd(0.5), t.y + 0.5 + Math.random() * Math.min(6, t.h ?? 6), t.z + rnd(0.5)); } }
+    for (let n = 0; n < 8; n++) {
+      const a = Math.random() * 6.283, d = 3 + (R * 0.9 - 3) * Math.sqrt(Math.random()), x = C.x + Math.cos(a) * d, z = C.z + Math.sin(a) * d;
+      out.set(x, Math.max(world.ground(x, z), world.water) + 0.1 + Math.random() * Math.random() * 7, z);
+      if (Math.hypot(x - C.x, z - C.z) > 3) return out;
+    }
+    return out;
+  }
+
+  function start(k, feet) {
+    kind = k; phase = 'rise'; since = 0; real = 0; next = 0; gashes = 0; nextInk = 1.6;
+    C.copy(feet); C.y = Math.max(world.ground(C.x, C.z), world.water);
+    heard?.('domain', { what: 'expand', kind });
+    // the first impact frame: as it is called
+    impact(tmp.copy(C).setY(C.y + 2), 0.1);
+    for (let i = 0; i < 160; i++) { const a = Math.random() * 6.283, s = 8 + 20 * Math.random(); fx.spawn({ kind: 1, x: C.x, y: C.y + 0.5, z: C.z, vx: Math.cos(a) * s, vy: rnd(3), vz: Math.sin(a) * s, life: 0.5 + 0.5 * Math.random(), size: [0.08, 0.02], colour: [1, 0.15, 0.08], drag: 1.5 }); }
+  }
+
+  const api = {
+    /** idle, choose (held, waiting for whose domain), rise, live, fall. */
+    get phase() { return phase; },
+    get busy() { return phase !== 'idle'; },
+    /** How it shows on the spell's rim: pulsing while it waits, full while it stands. */
+    get charge() { return phase === 'choose' ? 0.5 + 0.5 * Math.sin(choosing * 6) ** 2 : phase === 'rise' || phase === 'live' ? 1 : 0; },
+    get centre() { return C; }, get radius() { return R; }, get kind() { return kind; },
+    /** What the tip under the view says while it waits. */
+    get tip() { return Object.entries(DOMAINS).map(([, d]) => `9: ${d.name}`).join('   '); },
+    light,
+    /** For the page and the eye. ink: an impact frame (1 black on white, -1 turned about; 0 none), and where its rays come from. */
+    get dark() { return dark; }, get ink() { return ink; }, get struck() { return struck; }, get white() { return white; }, get shake() { return shake; }, get fov() { return fov; },
+    /** Each frame while it is the spell in hand: the button, and where they stand. */
+    hold(down, feet, dt) {
+      cool = Math.max(0, cool - dt);
+      if (phase === 'idle' && down && cool <= 0) { phase = 'choose'; choosing = 0; chosen = null; C.copy(feet); heard?.('domain', { what: 'gather' }); }
+      if (phase === 'choose') {
+        if (!down) { phase = 'idle'; cool = 0.3; heard?.('domain', { what: 'none' }); return; }
+        C.copy(feet); choosing += dt;
+        if (chosen) start(chosen, feet);
+      }
+    },
+    /**
+     * Another spell's key, while it is held. Says whether it was taken (it always is while it waits: the spell in hand
+     * is not changed by it). A spell with no domain is only refused.
+     */
+    choose(key) {
+      if (phase !== 'choose') return false;
+      if (DOMAINS[key]) chosen = DOMAINS[key].kind; else heard?.('domain', { what: 'none' });
+      return true;
+    },
+    /** Put away (another spell taken up): only while it waits. One that stands goes on. */
+    cancel() { if (phase === 'choose') { phase = 'idle'; cool = 0.3; } },
+    clear() { phase = 'idle'; kind = null; dark = 0; ink = 0; white = 0; shake = 0; fov = 0; inkLeft = 0; light.power = 0; dome.visible = false; cuts.visible = false; aT.array.fill(-99); aT.needsUpdate = true; },
+    update(dt, realDt, eye) {
+      clock += dt; cuts.material.uniforms.uNowCut.value = clock;
+      shake = 0; light.power = 0;
+      flash = Math.max(0, flash - realDt * 6);
+      white = Math.max(0, white - realDt * 3);
+      fov += (0 - fov) * Math.min(1, realDt * 4);
+      // an impact frame: ink, then turned about
+      if (inkLeft > 0) { inkLeft -= realDt; ink = inkLeft > inkLen / 2 ? 1 : inkLeft > 0 ? -1 : 0; if (inkLeft <= 0) white = Math.max(white, 0.35); } else ink = 0;
+      let wantDark = 0, on = 0;
+      if (phase === 'choose') {
+        // the motes of it turning round their feet, and a dark light
+        const n = 60 * realDt;
+        for (let q = Math.floor(n) + (Math.random() < n % 1 ? 1 : 0); q > 0; q--) { const a = Math.random() * 6.283, r = 1.2 + 0.8 * Math.random(); fx.spawn({ kind: 3, x: C.x + Math.cos(a) * r, y: C.y + 0.1 + Math.random() * 1.8, z: C.z + Math.sin(a) * r, vx: -Math.sin(a) * 2.5, vy: 0.4, vz: Math.cos(a) * 2.5, life: 0.5, size: [0.09, 0.03], colour: Math.random() < 0.6 ? [1, 0.12, 0.08] : [0.2, 0.02, 0.04] }); }
+        wantDark = 0.25;
+        Object.assign(light, { x: C.x, y: C.y + 1.5, z: C.z, r: 8, c: [1.6, 0.2, 0.1], power: 0.5 });
+      } else if (phase === 'rise' || phase === 'live' || phase === 'fall') {
+        since += dt; real += realDt;
+        let size = 1;
+        if (phase === 'rise') {
+          const u = Math.min(1, since / RISE);
+          size = 1 - (1 - u) ** 3; on = Math.min(1, u * 3);
+          shake = 0.5 * (1 - u) + 0.15; fov = Math.min(fov, -4 * (1 - u));
+          // (the ground shakes, dust runs out ahead of its foot)
+          const n = 140 * dt;
+          for (let q = Math.floor(n) + (Math.random() < n % 1 ? 1 : 0); q > 0; q--) { const a = Math.random() * 6.283, x = C.x + Math.cos(a) * R * size, z = C.z + Math.sin(a) * R * size; fx.spawn({ kind: 2, x, y: world.ground(x, z) + 0.3, z, vx: Math.cos(a) * 6, vy: 1 + Math.random(), vz: Math.sin(a) * 6, life: 1.2, size: [0.8, 3], colour: [0.3, 0.06, 0.06], alpha: 0.35, drag: 1.2 }); }
+          if (u >= 1) { phase = 'live'; since = 0; flash = 1; white = 0.4; impact(tmp.copy(C).setY(C.y + R * 0.6), 0.12); shake = 1; }
+        } else if (phase === 'live') {
+          on = 1;
+          // cuts, from everywhere, faster as it goes on
+          next -= dt; gashes = Math.min(4, gashes + dt * 5);
+          const rate = CUTS * (0.6 + 0.8 * Math.min(1, since / 2));
+          while (next <= 0) {
+            next += 1 / rate;
+            aim(A);
+            D.set(rnd(1), rnd(0.7), rnd(1)).normalize();
+            const len = 2 + 4 * Math.random();
+            B.copy(A).addScaledVector(D, len / 2); A.addScaledVector(D, -len / 2);
+            cut(A, B);
+          }
+          // now and then an impact frame on a cut
+          if ((nextInk -= realDt) <= 0) { nextInk = 1.4 + 1.2 * Math.random(); impact(tmp.copy(A).lerp(B, 0.5), 0.07); shake = 0.6; }
+          shake = Math.max(shake, 0.12);
+          if (since >= LIVE) { phase = 'fall'; since = 0; heard?.('domain', { what: 'end' }); }
+        } else {
+          const u = Math.min(1, since / FALL);
+          on = (1 - u) ** 2; size = 1 + 0.08 * u;
+          if (u >= 1) { phase = 'idle'; cool = 1.5; kind = null; }
+        }
+        dome.visible = on > 0.01; dome.position.copy(C); dome.scale.setScalar(Math.max(0.01, R * size));
+        dome.material.uniforms.uOn.value = on; dome.material.uniforms.uFlash.value = flash;
+        cuts.visible = phase !== 'rise';
+        wantDark = 0.85 * on;
+        Object.assign(light, { x: C.x, y: C.y + 6, z: C.z, r: R * 1.6, c: [2.2, 0.25, 0.12], power: on * (0.5 + 0.5 * flash) });
+        const far = Math.max(0, 1 - Math.hypot(C.x - eye.x, C.z - eye.z) / (R * 3));
+        shake *= far;
+      } else { dome.visible = false; cuts.visible = clock - lastCut < 1; }
+      dark += (wantDark - dark) * Math.min(1, realDt * (wantDark > dark ? 4 : 2));
+    },
+  };
+  return api;
+}

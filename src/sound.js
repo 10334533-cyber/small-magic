@@ -851,7 +851,7 @@ export function createSound({ offline = 0 } = {}) {
   /** Something that happens at an instant. */
   let bite = null;
   const wards = { you: null, foe: null };
-  let cleaveDraw = null, purpleHum = null, purpleEat = 0;
+  let cleaveDraw = null, purpleHum = null, purpleEat = 0, domainHum = null, domainCut = 0;
   function cue(what, o) {
     const at = t();
     // The Cleave: a soft glowing swoosh while the line is drawn; let go, a short ringing swoosh like a blade drawn,
@@ -862,6 +862,18 @@ export function createSound({ offline = 0 } = {}) {
     // Hollow Purple: a rising hum as the two are gathered; a ring as they meet; a deep tearing boom as it goes; the
     // crack of stone where it eats through what is built; and a last dull boom where it comes apart. (Made of what is
     // already here, until it has sounds of its own.)
+    // A domain: a low gathering while it waits; as it is called, a deep boom and a blade drawn; within it, the hiss of
+    // cuts over and over, and stone breaking where they meet the walls; an impact frame, a hard ring; then it falls quiet.
+    if (what === 'domain') {
+      if (o.what === 'gather') { domainHum?.stop(at + 0.05); domainHum = play('glint', { at, gain: 0.25, rate: 0.4, low: 1800, shape: [[0, 0.1], [1, 1], [8, 0.8]] }); return; }
+      if (o.what === 'none') { domainHum?.stop(at + 0.1); domainHum = null; return; }
+      if (o.what === 'expand') { domainHum?.stop(at + 0.05); domainHum = null; duck(at, 0.15, 1.2); play('boom', { at, gain: 1.0, rate: 0.6 }); play('slam', { at, gain: 0.7, rate: 0.5 }); play('shing', { at: at + 0.9, gain: 0.7, rate: 0.8, to: head }); return; }
+      if (o.what === 'cut') { if (at - domainCut > 0.05) { domainCut = at; play('slash', { at, gain: 0.18 + 0.15 * Math.random(), rate: 1.2 + 0.6 * Math.random(), air: 0.2 }); } return; }
+      if (o.what === 'hit') { play('rockbreak', { at, gain: Math.min(0.6, 0.15 + o.n / 40), rate: 0.9 + 0.3 * Math.random() }); return; }
+      if (o.what === 'impact') { play('clang', { at, gain: 0.45, rate: 0.7, to: head }); play('thump', { at, gain: 0.5, rate: 0.6, to: head }); return; }
+      if (o.what === 'end') { play('glint', { at, gain: 0.2, rate: 0.5, rev: true, low: 2000, shape: [[0, 1], [0.8, 0.001]] })?.stop(at + 1); return; }
+      return;
+    }
     if (what === 'purple') {
       if (o.what === 'gather') { purpleHum?.stop(at + 0.05); purpleHum = play('glint', { at, gain: 0.35, rate: 0.55, air: 0.3, shape: [[0, 0.1], [1.7, 1], [6, 0.8]] }); return; }
       if (o.what === 'fizzle') { purpleHum?.stop(at + 0.1); purpleHum = null; play('glint', { at, gain: 0.15, rate: 0.7, rev: true, low: 2500, shape: [[0, 1], [0.3, 0.001]] })?.stop(at + 0.35); return; }

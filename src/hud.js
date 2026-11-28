@@ -48,6 +48,12 @@ const EMBLEMS = {
     { d: 'M3 -6.6 A6.6 6.6 0 1 0 3 6.6 A6.6 6.6 0 1 0 3 -6.6 Z', thin: true },
     { d: 'M0 -5.9 A6.6 6.6 0 0 1 0 5.9 A6.6 6.6 0 0 1 0 -5.9 Z', fill: true },
   ],
+  // a dome over the ground, and a cut across it
+  domain: [
+    { d: 'M-9.4 5.4 H9.4 M-7.6 5.4 A7.6 7.6 0 0 1 7.6 5.4' },
+    { d: 'M-5.6 -1.6 L5.8 2.2', thin: true },
+    { d: 'M-4.4 3.6 L3.8 -5', thin: true },
+  ],
   // a funnel: bands of it, narrowing and leaning as they go down
   tornado: [{ d: 'M-9 -8 Q0 -5.4 9 -8 M-7 -4.2 Q0.4 -1.8 7.4 -4.4 M-4.6 -0.4 Q0.8 1.6 5.6 -0.6 M-2.4 3.4 Q1 5 4 3.2 M-0.4 7 Q1.2 8.2 2.6 7' }],
 };
@@ -78,8 +84,8 @@ export function spellBar(box, spells, art = 'ui/') {
     img.alt = ''; img.draggable = false; img.decoding = 'async';
     img.addEventListener('load', () => it.classList.add('painted'));
     img.addEventListener('error', () => img.remove());
-    img.src = `${art}${i + 1}.webp`;
-    it.appendChild(img);
+    // (a spell with no painted medallion of its own: the drawn one; its number's picture is another's, and not asked for)
+    if (s.art !== false) { img.src = `${art}${i + 1}.webp`; it.appendChild(img); }
     const key = document.createElement('i'); key.textContent = i < 9 ? i + 1 : i === 9 ? 0 : ''; it.appendChild(key);
     row.appendChild(it);
     return it;
