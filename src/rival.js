@@ -1,7 +1,9 @@
 // The rival: another mage in the meadow, with the same staff and nearly the same spells, who fights whoever walks it.
 //
 // A figure in a crimson robe and a tall hat, a staff in its right hand with a crystal that takes the colour of the
-// spell it is gathering. It walks the meadow as they do (a Walker of its own: the ground, trunks, stones and what is
+// spell it is gathering. Its spells are theirs (spells.js), the drawn ones too: it writes Zoltraak's circles in an arc
+// about itself and lets them go at them, or the great one; and when something of theirs comes at it, it may draw a
+// ward of its own (magenta) in its way instead of getting out of it. It walks the meadow as they do (a Walker of its own: the ground, trunks, stones and what is
 // built stop it), keeps its distance, circles, and casts: fire thrown in an arc, a gust, frost poured, an explosion
 // gathered over them, a singularity, a tornado led at them, a Cleave across them, Hollow Purple, and now and then
 // its own domain. (Not the spell of time: that is the world's, and stops everyone.) It sees what is thrown at it and
@@ -19,14 +21,18 @@ import { createHole } from './hole.js';
 import { createTwister } from './twister.js';
 import { createPurple } from './purple.js';
 import { createDomain } from './domain.js';
+import { createBarrier } from './barrier.js';
+import { createZoltraak } from './zoltraak.js';
 
 /** Where it first stands; how near they must come for it to fight (m); the distances it likes to keep (m). */
 const HOME = [24, 6], WAKE = 55, NEAR = 15, FAR = 30;
 /** A dash: how fast (m/s), how long (s), how long before another. */
 const DASH = 17, DASH_T = 0.24, DASH_WAIT = 0.75;
 /** The spells it casts, the colour of its crystal for each, and how long after each before it casts again (s). */
-const COLOURS = { fire: '#ff7a1c', wind: '#dffff0', frost: '#9fe6ff', explosion: '#ff4a1c', singularity: '#a06bff', tornado: '#8fe0e4', cleave: '#ff3b3b', purple: '#b46bff', domain: '#ff2020' };
-const WAIT = { fire: 0.9, wind: 1.4, frost: 1.2, explosion: 6, singularity: 9, tornado: 10, cleave: 3, purple: 7, domain: 40 };
+const COLOURS = { fire: '#ff7a1c', wind: '#dffff0', zoltraak: '#c9a8ff', great: '#f0dcff', singularity: '#a06bff', tornado: '#8fe0e4', cleave: '#ff3b3b', purple: '#b46bff', domain: '#ff2020' };
+const WAIT = { fire: 0.9, wind: 1.4, zoltraak: 2.6, great: 12, singularity: 9, tornado: 10, cleave: 3, purple: 7, domain: 40 };
+/** Its ward: how long it is drawn (s), and how long before another. */
+const GUARD = 0.3, GUARD_WAIT = 2.6;
 
 export function createRival({ air, world, fx, fire, ruin, scene, camera, walker, spells, cleave, barrier, heard }) {
   const rnd = fx.rnd, V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
@@ -71,6 +77,11 @@ export function createRival({ air, world, fx, fire, ruin, scene, camera, walker,
   // ---- its spells: its own great ones ----
   const blast = createBlast({ air, world, fx, fire, ruin, scene }), hole = createHole({ air, world, fx, fire, ruin, scene }), twister = createTwister({ air, world, fx, fire, ruin, scene });
   const purple = createPurple({ air, world, fx, ruin, scene, heard }), domain = createDomain({ air, world, fx, ruin, scene, camera, cleave, heard, strikes: false });
+  // (and the drawn ones, its own, in its own colours: its ward and its Zoltraak, drawn from its eye, looking at them)
+  const guard = createBarrier({ scene, camera, fx, heard, tint: [2.6, 0.5, 0.75], brushDot: false });
+  const zolt = createZoltraak({ scene, camera, world, ruin, fx, heard, tint: [1.6, 0.55, 0.8], brushDot: false });
+  const frame = { eye: new THREE.Vector3(), quat: new THREE.Quaternion() }, lookM = new THREE.Matrix4(), UP = new THREE.Vector3(0, 1, 0), zMark = new THREE.Vector3();
+  let guardT = -1, guardCool = 0, domStrike = 0;
   const bolts = [], gusts = [];
   const tip = V(), eye = V(), chest0 = V(), target = V(), dir = V(), tmp = V(), tmp2 = V(), flat = V();
   let parried = false, blastWas = 'idle', holeWas = 'idle', present = true, awake = false, cast = null, castT = 0, wait = 1.5, strafe = 1, strafeT = 0, dashT = 0, dashWait = 0, jump = false, wardOn = 0, shake = 0, raise = 0;
@@ -95,6 +106,12 @@ export function createRival({ air, world, fx, fire, ruin, scene, camera, walker,
   }
   /** Something reaches it: its ward flares, and turns it. */
   const warded = () => { if (wardOn < 0.5) heard?.('blocked'); wardOn = 1; };
+  /** How near the line a to b comes to p. */
+  const near = (a, b, p) => { const ab = tmp2.copy(b).sub(a), t = THREE.MathUtils.clamp(V().copy(p).sub(a).dot(ab) / Math.max(1e-6, ab.lengthSq()), 0, 1); return { d: a.clone().addScaledVector(ab, t).distanceTo(p), at: a.clone().addScaledVector(ab, t) }; };
+  // its Zoltraak's beams: their ward in the way stops them; passing by them, they are thrown; the great one breaks a ward
+  zolt.block = (a, b) => { const i = barrier ? barrier.between(a, b, 1) : -1; return i >= 0 ? barrier.where(i, V()) : null; };
+  zolt.passed = (a, b, great) => { const { d, at } = near(a, b, them(V())); if (d < (great ? 3.2 : 1.1)) strike(at, great ? 5 : 2.5, great ? 1.6 : 0.6); };
+  zolt.pierce = (p, r) => barrier?.ball(p, r);
 
   // ---- fire, wind and frost: its own, as theirs are made (spells.js) ----
   function throwFire(big) {
@@ -134,6 +151,8 @@ export function createRival({ air, world, fx, fire, ruin, scene, camera, walker,
     const p = spells?.purple;
     if (p && p.phase === 'fly') { const C = p.centre; tmp.copy(c).sub(C); if (tmp.length() < 28) { camera.getWorldDirection(tmp2); return out.copy(tmp2); } }
     if (p && p.phase === 'ready') { camera.getWorldDirection(tmp2); tmp.copy(c).sub(camera.position).normalize(); if (tmp.dot(tmp2) > 0.97) return out.copy(tmp2); }
+    const z = spells?.zoltraak;
+    if (z && (z.phase === 'fire' || z.phase === 'great')) { camera.getWorldDirection(tmp2); tmp.copy(c).sub(camera.position).normalize(); if (tmp.dot(tmp2) > 0.9) return out.copy(tmp2); }
     const cl = spells?.cleave;
     if (cl && cl.phase === 'strike') { camera.getWorldDirection(tmp2); return out.copy(tmp2).cross(V(0, 1, 0)).normalize(); }
     // places to be away from: an explosion gathered, a singularity, a tornado, their domain
@@ -154,8 +173,8 @@ export function createRival({ air, world, fx, fire, ruin, scene, camera, walker,
     add('fire', d < 40 ? 4 : 1);
     add('cleave', d < 32 ? 2.2 : 0.5);
     if (d < 24) add('wind', 1.6);
-    if (d < 18) add('frost', 1.4);
-    if (d > 12 && !spells?.blast?.busy && !(spells?.blast?.charge > 0)) add('explosion', 1.3);
+    add('zoltraak', d < 45 ? 2.4 : 1);
+    if (d < 60) add('great', 0.7);
     if (d > 14 && !spells?.hole?.busy) add('singularity', 0.9);
     if (d > 14 && !spells?.twister?.busy) add('tornado', 0.9);
     if (d > 10) add('purple', 1.1);
@@ -178,6 +197,11 @@ export function createRival({ air, world, fx, fire, ruin, scene, camera, walker,
       twister.begin(target);
     } else if (k === 'domain') {
       if (!domain.cast('shrine', me.feet)) cast = null;
+      else domStrike = 0.4;
+    } else if (k === 'zoltraak') {
+      them(zMark).addScaledVector(walker.vel, 0.5);
+    } else if (k === 'great') {
+      if (!zolt.great(frame)) cast = null;
     }
   }
   /** Each frame of a cast: says when it is done. */
@@ -222,6 +246,13 @@ export function createRival({ air, world, fx, fire, ruin, scene, camera, walker,
       purple.hold(castT < 1.95, eye, dir, dt);
       if (purple.phase === 'fly' || castT > 3) return true;
     } else if (k === 'domain') return castT > 1.2;
+    else if (k === 'zoltraak') {
+      // an arc of circles written about itself, over its head from one side to the other; then let go at them
+      const T = 0.75, u = Math.min(1, castT / T), a = -1.3 + 2.6 * u;
+      zolt.brushTo(0.5 * Math.sin(a), -0.32 * Math.cos(a));
+      zolt.hold(castT < T, dt, frame, zMark);
+      return castT > T && zolt.phase === 'idle';
+    } else if (k === 'great') return zolt.phase !== 'great' && castT > 0.7;
     return false;
   }
 
@@ -231,19 +262,21 @@ export function createRival({ air, world, fx, fire, ruin, scene, camera, walker,
     warded() { warded(); },
     /** Its fire in the air ({ p, v }), for whoever would see it. */
     get bolts() { return bolts; },
-    /** For trying things: it casts this spell now (fire, wind, frost, explosion, singularity, tornado, cleave, purple, domain), if it is casting nothing. */
-    castNow(k) { if (cast || !COLOURS[k]) return false; awake = true; begin(k); return true; },
-    /** Its own Hollow Purple (a Cleave cuts it in two: cutBy). */
-    get purple() { return purple; },
+    /** For trying things: it casts this spell now (fire, wind, zoltraak, great, singularity, tornado, cleave, purple, domain, barrier), if it is casting nothing. */
+    castNow(k) { if (k === 'barrier') { guardT = 0; guardCool = GUARD_WAIT; return true; } if (cast || !COLOURS[k]) return false; awake = true; begin(k); return true; },
+    /** Its own Hollow Purple (a Cleave cuts it in two: cutBy), ward, Zoltraak and domain. */
+    get purple() { return purple; }, get guard() { return guard; }, get zoltraak() { return zolt; }, get domain() { return domain; },
+    /** A beam of theirs passes from a to b (great: the great one): if it passes by it, its ward flares. */
+    passedBy(a, b, great) { if (present && near(a, b, chest0).d < (great ? 2.6 : 1.1)) warded(); },
     /** What it is casting now (null: nothing), for whoever watches. */
     get casting() { return cast; },
     /** Whether it is dashing out of the way of something. */
     get dashing() { return dashT > 0; },
-    get shake() { return shake + (blast.shake ?? 0) * 0.6 + (hole.shake ?? 0) * 0.5 + (twister.shake ?? 0) * 0.4 + (purple.shake ?? 0) * 0.4; },
+    get shake() { return shake + (blast.shake ?? 0) * 0.6 + (hole.shake ?? 0) * 0.5 + (twister.shake ?? 0) * 0.4 + (purple.shake ?? 0) * 0.4 + zolt.shake * 0.5; },
     get feet() { return me.feet; },
     /** It goes away, or comes back where it first stood. */
     toggle() { present = !present; fig.visible = present; if (!present) api.reset(true); else { me.feet.set(HOME[0], world.ground(HOME[0], HOME[1]), HOME[1]); awake = false; } },
-    reset(keepAway = false) { bolts.length = 0; gusts.length = 0; cast = null; blast.cancel(); hole.release(); twister.release(); purple.clear(); domain.clear(); awake = false; wait = 1.5; for (const k in cool) cool[k] = k === 'domain' ? 20 : 0; if (!keepAway) me.feet.set(HOME[0], world.ground(HOME[0], HOME[1]), HOME[1]); },
+    reset(keepAway = false) { bolts.length = 0; gusts.length = 0; cast = null; blast.cancel(); hole.release(); twister.release(); purple.clear(); domain.clear(); guard.clear(); zolt.clear(); guardT = -1; awake = false; wait = 1.5; for (const k in cool) cool[k] = k === 'domain' ? 20 : 0; if (!keepAway) me.feet.set(HOME[0], world.ground(HOME[0], HOME[1]), HOME[1]); },
     update(dt, realDt) {
       shake = Math.max(0, shake - realDt * 2);
       wardOn = Math.max(0, wardOn - realDt * 3);
@@ -251,6 +284,29 @@ export function createRival({ air, world, fx, fire, ruin, scene, camera, walker,
       // its great spells go on whatever it is doing
       blast.update(dt, realDt, camera.position); hole.update(dt, realDt, camera.position); twister.update(dt, realDt, camera.position); purple.update(dt, realDt, camera.position);
       domain.update(dt, realDt, camera.position);
+      guard.update(realDt, realDt); zolt.update(realDt);
+      // (where it looks from: its eye, at them)
+      frame.eye.copy(me.feet).setY(me.feet.y + 1.66); them(tmp); lookM.lookAt(frame.eye, tmp, UP); frame.quat.setFromRotationMatrix(lookM);
+      // its ward stops what of theirs comes through it: fire, and Hollow Purple leaves nothing of it
+      for (const b of spells?.bolts ?? []) if (guard.between(b.p, tmp.copy(b.p).addScaledVector(b.v, 0.04), 1) >= 0) b.life = 99;
+      if (spells?.purple?.phase === 'fly') guard.ball(spells.purple.centre, spells.purple.radius);
+      // drawing its ward: a spiral of cells before it, in a third of a second, then set
+      if (guardT >= 0) {
+        guardT += realDt;
+        const a = guardT * 26, r = Math.min(0.34, guardT * 1.5);
+        guard.brushTo(Math.cos(a) * r, Math.sin(a) * r * 0.8);
+        guard.hold(guardT < GUARD, realDt, frame);
+        if (guardT >= GUARD) guardT = -1;
+      }
+      guardCool = Math.max(0, guardCool - realDt);
+      // its domain, while it stands: a Cleave across them every second or so, from its eye, quick, in black and red
+      if (domain.phase === 'live' && cleave && cleave.phase === 'idle' && (domStrike -= realDt) <= 0) {
+        domStrike = 1.15;
+        them(tmp); dir.copy(tmp).sub(frame.eye); const D = dir.length(); dir.normalize();
+        const across = tmp2.crossVectors(dir, UP).normalize().applyAxisAngle(dir, Math.random() * Math.PI), h = Math.tan(0.35);
+        cleave.strike(frame.eye.clone(), dir.clone().addScaledVector(across, -h).normalize(), dir.clone().addScaledVector(across, h).normalize(), { reach: D + 10, red: true, quick: true, D, circle: false, after: false });
+        strike(tmp.clone().addScaledVector(across, 0.5), 3, 0.9);
+      }
       // and what they do to whoever is near: the explosion's blow, the singularity's throw, the tornado's grip, the purple's touch
       if (blast.phase === 'boom' && blastWas !== 'boom') { heard?.('golem', { what: 'slam' }); strike(blast.centre, 16, 1.4); }
       blastWas = blast.phase;
@@ -310,22 +366,25 @@ export function createRival({ air, world, fx, fire, ruin, scene, camera, walker,
         const theirs = spells?.purple;
         if (theirs?.phase !== 'fly') parried = false;
         else if (!parried && cleave) {
-          const c = theirs.centre, far = c.distanceTo(chest0);
-          if (far < 26 && far > 5) {
+          // (only when it is coming at it, and near: never as it leaves their staff)
+          const c = theirs.centre, far = c.distanceTo(chest0), toward = tmp.copy(chest0).sub(c).normalize().dot(spells.purple.way ?? tmp);
+          if (far < 14 && far > 5 && toward > 0.85) {
             parried = true;
-            if (Math.random() < 0.7) {
+            if (Math.random() < 0.5) {
               dir.copy(c).sub(eye); const D = dir.length(); dir.normalize();
               const across = tmp.crossVectors(dir, V(0, 1, 0)).normalize().applyAxisAngle(dir, (Math.random() - 0.5) * 1.6), h = Math.tan(0.3);
               const d0 = dir.clone().addScaledVector(across, -h).normalize(), d1 = dir.clone().addScaledVector(across, h).normalize();
               cleave.slice(eye.clone(), d0, d1, D + 8);
-              for (let i = 0; i <= 50; i++) { tmp2.copy(d0).lerp(d1, i / 50).normalize(); const p = eye.clone().addScaledVector(tmp2, D); fx.spawn({ kind: 3, x: p.x, y: p.y, z: p.z, life: 0.35, size: [0.25, 0.07], colour: i % 3 ? [1, 0.2, 0.12] : [1, 0.95, 0.9] }); }
+              for (let i = 0; i <= 90; i++) { tmp2.copy(d0).lerp(d1, i / 90).normalize(); const p = eye.clone().addScaledVector(tmp2, D); fx.spawn({ kind: 3, x: p.x, y: p.y, z: p.z, life: 0.6, size: [0.45, 0.12], colour: i % 3 ? [1, 0.2, 0.12] : [1, 0.95, 0.9] }); }
               heard?.('cleave', { what: 'release', span: 0.6 });
               raise = 1; crystalMat.color.set(COLOURS.cleave).multiplyScalar(2.4);
             }
           }
         }
         const from = threat(V());
-        if (from && dashWait <= 0 && dashT <= 0) {
+        // (a ward drawn in its way, more often than not when it can; else out of the way)
+        if (from && !fleeing && guardCool <= 0 && guardT < 0 && Math.random() < 0.55) { guardT = 0; guardCool = GUARD_WAIT; raise = 1; crystalMat.color.set('#7fe8ff').multiplyScalar(2.4); }
+        else if (from && dashWait <= 0 && dashT <= 0) {
           // to the side of the way it comes, the side away from where it is going
           dash.set(from.z, 0, -from.x).normalize(); if (Math.random() < 0.5) dash.negate();
           if (fleeing) dash.set(me.feet.x - run.x, 0, me.feet.z - run.z).normalize();

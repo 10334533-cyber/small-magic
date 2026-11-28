@@ -138,6 +138,8 @@ export function createPurple({ air, world, fx, ruin, scene, heard }) {
     /** Whether it went this frame (once). */
     get fired() { const f = fired; fired = false; return f; },
     get centre() { return phase === 'fly' || phase === 'fade' || phase === 'split' ? P : A; },
+    /** Which way it flies. */
+    get way() { return D; },
     /** Its radius now (m), as it flies. */
     get radius() { return phase === 'fly' ? R : 0; },
     /**

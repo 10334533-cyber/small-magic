@@ -1,7 +1,7 @@
 // Defensive magic: a ward drawn in the air, cell by cell.
 //
-// Held, the world slows almost to a stop, the view is held where it is, and the look moves a brush over it (as the
-// Cleave's does): wherever it goes, hexagons of pale blue light are laid, a few metres out, on a shell round where they
+// Held, the world slows almost to a stop, the look is held where it was (they can still move: what is being drawn
+// goes with them), and the look moves a brush over it (as the Cleave's does): wherever it goes, hexagons of pale blue light are laid, a few metres out, on a shell round where they
 // stood when they began, each one facing them, fitting to its neighbours as the cells of a comb do. Let go, the ward
 // is set: it flashes, and stands where it was drawn (it does not follow them) for LAST seconds, or until it is broken.
 //
@@ -18,7 +18,8 @@ const TALL = 1.6;
 /** How slow the world goes while it is drawn. */
 const SLOW = 0.12;
 
-export function createBarrier({ scene, camera, fx, heard }) {
+/** tint: what its light is multiplied by (the rival's is magenta); brushDot: whether the brush's point is seen. */
+export function createBarrier({ scene, camera, fx, heard, tint = [1, 1, 1], brushDot = true }) {
   const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), rnd = fx.rnd;
   // ---- the cells: one quad each, a hexagon drawn on it, laid on its own plane ----
   const g = new THREE.InstancedBufferGeometry();
@@ -30,7 +31,7 @@ export function createBarrier({ scene, camera, fx, heard }) {
   g.instanceCount = POOL;
   const mat = new THREE.ShaderMaterial({
     transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
-    uniforms: { uNow: { value: 0 } },
+    uniforms: { uNow: { value: 0 }, uTint: { value: new THREE.Vector3(...tint) } },
     vertexShader: /* glsl */ `
       attribute vec3 aC; attribute vec3 aR; attribute vec3 aU; attribute vec4 aS; uniform float uNow;
       varying vec2 vP; varying vec4 vS; varying float vAge;
@@ -42,7 +43,7 @@ export function createBarrier({ scene, camera, fx, heard }) {
         gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0);
       }`,
     fragmentShader: /* glsl */ `
-      varying vec2 vP; varying vec4 vS; varying float vAge; uniform float uNow;
+      varying vec2 vP; varying vec4 vS; varying float vAge; uniform float uNow; uniform vec3 uTint;
       float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
       void main() {
         if (vS.x < -50.0) discard;
@@ -60,7 +61,7 @@ export function createBarrier({ scene, camera, fx, heard }) {
         col += vec3(2.4, 2.8, 3.0) * hit * (0.4 + edge) + vec3(1.2, 1.6, 2.0) * crack;
         // (a flash as it is set)
         col *= 1.0 + 2.5 * exp(-vAge * 2.5) * step(0.0, vAge);
-        gl_FragColor = vec4(col * on, 1.0);
+        gl_FragColor = vec4(col * uTint * on, 1.0);
       }`,
   });
   const mesh = new THREE.Mesh(g, mat);
@@ -71,7 +72,7 @@ export function createBarrier({ scene, camera, fx, heard }) {
   dot.visible = false; dot.renderOrder = 12; scene.add(dot);
 
   // each cell: where it is, its plane, how it stands
-  const cells = Array.from({ length: POOL }, () => ({ live: false, c: V(), n: V(), r: V(), u: V(), hp: HP, born: 0, until: 0, gone: 0, struck: -99 }));
+  const cells = Array.from({ length: POOL }, () => ({ live: false, c: V(), off: V(), n: V(), r: V(), u: V(), hp: HP, born: 0, until: 0, gone: 0, struck: -99 }));
   let next = 0, clock = 0, phase = 'idle', t = 0, laid = 0, aimT = 0;
   const brush = { x: 0, y: 0 }, E0 = V(), Q0 = new THREE.Quaternion(), R0 = V(), U0 = V(), F0 = V();
   const taken = new Set(), tmp = V(), tmp2 = V(), dir = V();
@@ -94,7 +95,7 @@ export function createBarrier({ scene, camera, fx, heard }) {
     way(X / OUT, Y / OUT, dir);
     const i = next++ % POOL, c = cells[i];
     c.live = true; c.gone = 0; c.hp = HP; c.born = clock; c.until = Infinity; c.struck = -99;
-    c.c.copy(E0).addScaledVector(dir, OUT); c.n.copy(dir).negate();
+    c.off.copy(dir).multiplyScalar(OUT); c.c.copy(E0).add(c.off); c.n.copy(dir).negate();
     c.r.crossVectors(dir, U0).normalize(); c.u.crossVectors(c.r, dir).normalize();
     write(i);
     if (laid % 2 === 0) heard?.('barrier', { what: 'lay' });
@@ -112,6 +113,11 @@ export function createBarrier({ scene, camera, fx, heard }) {
       if (Math.hypot(cx - X, cy - Y) < CELL * 1.25) lay(q, r);
     }
     way(brush.x, -brush.y, dir); dot.position.copy(E0).addScaledVector(dir, OUT - 0.05);
+  }
+  /** While it is drawn, what is drawn goes with whoever draws it: kept where it is from their eye. */
+  function follow(eye) {
+    E0.copy(eye);
+    for (let i = 0; i < POOL; i++) { const c = cells[i]; if (c.live && c.until === Infinity) { c.c.copy(E0).add(c.off); write(i); } }
   }
   /** A cell is struck: it flares, cracks, and at the last breaks into shards. */
   function strike(i, much = 1) {
@@ -144,18 +150,25 @@ export function createBarrier({ scene, camera, fx, heard }) {
       brush.y = THREE.MathUtils.clamp(brush.y + dy, -half * 0.92, half * 0.92);
       return true;
     },
-    /** Each frame while it is the spell in hand: held, it draws; let go, the ward is set. */
-    hold(down, dt) {
+    /** The brush put somewhere (for one who draws without a mouse: rival.js), as turns from the middle of their look: x right, y down. */
+    brushTo(x, y) { brush.x = x; brush.y = y; },
+    /**
+     * Each frame while it is the spell in hand: held, it draws; let go, the ward is set. frame: whose eye and look it is
+     * drawn from ({ eye, quat }: theirs by default, the camera's); the look is taken as it begins, the eye followed.
+     */
+    hold(down, dt, frame = null) {
+      const eye = frame?.eye ?? camera.position;
       if (down && phase === 'idle') {
         phase = 'draw'; t = 0; aimT = 0; laid = 0; taken.clear(); brush.x = brush.y = 0;
-        E0.copy(camera.position); Q0.copy(camera.quaternion);
+        E0.copy(eye); Q0.copy(frame?.quat ?? camera.quaternion);
         R0.set(1, 0, 0).applyQuaternion(Q0); U0.set(0, 1, 0).applyQuaternion(Q0); F0.set(0, 0, -1).applyQuaternion(Q0);
         heard?.('barrier', { what: 'begin' });
       }
       if (phase === 'draw') {
         aimT += dt; t += dt;
+        follow(eye);
         paint();
-        dot.visible = true;
+        dot.visible = brushDot;
         if (!down) api.set();
       }
     },

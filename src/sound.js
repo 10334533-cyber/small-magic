@@ -873,6 +873,8 @@ export function createSound({ offline = 0 } = {}) {
       if (o.what === 'write') { play('glint', { at, gain: 0.07, rate: 2 + 0.3 * Math.random(), shape: [[0, 1], [0.2, 0.001]] })?.stop(at + 0.25); return; }
       if (o.what === 'begin') { play('glint', { at, gain: 0.25, rate: 1.4, rev: true, shape: [[0, 0.2], [0.25, 1], [0.5, 0.001]] })?.stop(at + 0.55); return; }
       if (o.what === 'fire') { play('wardzap', { at, gain: 0.3, rate: 1.6 + 0.3 * Math.random(), to: head }); play('snap', { at, gain: 0.18, rate: 1.8, to: head }); return; }
+      if (o.what === 'gather') { play('glint', { at, gain: 0.4, rate: 0.9, rev: true, shape: [[0, 0.2], [0.5, 1], [0.6, 0.001]] })?.stop(at + 0.65); return; }
+      if (o.what === 'great') { duck(at, 0.15, 0.8); play('boom', { at, gain: 1, rate: 1.1 }); play('wardzap', { at, gain: 0.8, rate: 0.55, to: head }); play('slash', { at, gain: 0.8, rate: 0.6, to: head }); play('rockbreak', { at: at + 0.1, gain: 0.6, rate: 0.8 }); return; }
       return;
     }
     if (what === 'barrier') {

@@ -53,7 +53,7 @@ export function createSpells({ world, air, fx, fire, staff, beam, ruin, blast, h
     addEventListener('keydown', (e) => { const n = ['Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5', 'Digit6', 'Digit7', 'Digit8', 'Digit9', 'Digit0'].indexOf(e.code); if (n >= 0 && n < SPELLS.length) select(n); });
     dom.addEventListener('wheel', (e) => select(selected + Math.sign(e.deltaY)));
   }
-  let lit = false;
+  let lit = false, altNow = false, altWas = false;
   // What is being cast, for whoever makes the sound of it: which spell; whether one is being gathered to throw and how far;
   // whether one is being poured, where it lands, how wide it has spread there, whether that is water. And `heard` is
   // told of what happens at an instant (a thing thrown, a thing landing, a tree shaken).
@@ -113,6 +113,8 @@ export function createSpells({ world, air, fx, fire, staff, beam, ruin, blast, h
   const api = {
     get selected() { return selected; }, select,
     get cast() { return cast; }, set hear(fn) { heard = fn; },
+    /** The other button (the right), held or not: with Zoltraak in hand, a press is the great one. */
+    set alt(v) { altNow = Boolean(v); },
     press() { down = true; }, release() { down = false; },
     get busy() { return bolts.length + gusts.length; },
     /** What is in the air: the fire bolts ({ p, v }) and the gusts ({ x, z, dx, dz, wide }), for whoever would get out of their way. */
@@ -172,9 +174,11 @@ export function createSpells({ world, air, fx, fire, staff, beam, ruin, blast, h
         hold = 0;
       } else if (spell.key === 'zoltraak' && zoltraak) {
         // Zoltraak: held, the look writes circles in the air; let go, they fire, one after another (zoltraak.js)
+        if (altNow && !altWas && zoltraak.phase === 'idle') zoltraak.great();
         zoltraak.hold(down && (cooldown <= 0 || zoltraak.phase === 'draw'), realDt);
         if (zoltraak.phase === 'draw') { power = 1.4 + 0.9 * zoltraak.charge; circle = 0.5 + 0.5 * zoltraak.charge; }
         else if (zoltraak.phase === 'fire') { power = 2.4; circle = 1; kick = Math.max(kick, 0.5); }
+        else if (zoltraak.phase === 'great') { power = 2 + 1.5 * zoltraak.charge; circle = 1; }
         hold = 0;
       } else if (spell.key === 'barrier' && barrier) {
         // Defensive Magic: held, the look draws hexagons of light; let go, they stand (barrier.js)
@@ -327,6 +331,7 @@ export function createSpells({ world, air, fx, fire, staff, beam, ruin, blast, h
         hold += 0;
       } else hold = 0;
 
+      altWas = altNow;
       cast.key = spell.key; cast.holding = (spell.key === 'fire' || spell.key === 'wind') && down && cooldown <= 0; cast.charge = cast.holding ? charge : 0;
       cast.pour = spell.pour && down ? spell.key : null; cast.target = cast.pour && target ? target : null;
       cast.spread = spell.key === 'frost' ? 1.2 + 4.3 * (1 - Math.exp(-hold * 0.55)) : 1.4 + 4.4 * (1 - Math.exp(-hold * 0.5));
