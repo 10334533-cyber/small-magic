@@ -1,0 +1,321 @@
+// The rival: another mage in the meadow, with the same staff and nearly the same spells, who fights whoever walks it.
+//
+// A figure in a crimson robe and a tall hat, a staff in its right hand with a crystal that takes the colour of the
+// spell it is gathering. It walks the meadow as they do (a Walker of its own: the ground, trunks, stones and what is
+// built stop it), keeps its distance, circles, and casts: fire thrown in an arc, a gust, frost poured, an explosion
+// gathered over them, a singularity, a tornado led at them, a Cleave across them, Hollow Purple, and now and then
+// its own domain. (Not the spell of time: that is the world's, and stops everyone.) It sees what is thrown at it and
+// gets out of the way: a dash to the side, a jump, out of a dome, away from an explosion being gathered.
+//
+// For now nothing harms it: what reaches it flares on a ward and is turned. What reaches them throws them about.
+// N sends it away, and calls it back.
+//
+// Its great spells are its own (blast, hole, twister, purple, domain: second ones, made for it), so that theirs and
+// its can be in the air together; the Cleave's cut is shared (cleave.slice: it only cuts). Measures: the meadow's.
+import * as THREE from 'three';
+import { Walker } from './player.js';
+import { createBlast } from './blast.js';
+import { createHole } from './hole.js';
+import { createTwister } from './twister.js';
+import { createPurple } from './purple.js';
+import { createDomain } from './domain.js';
+
+/** Where it first stands; how near they must come for it to fight (m); the distances it likes to keep (m). */
+const HOME = [24, 6], WAKE = 55, NEAR = 15, FAR = 30;
+/** A dash: how fast (m/s), how long (s), how long before another. */
+const DASH = 17, DASH_T = 0.24, DASH_WAIT = 0.75;
+/** The spells it casts, the colour of its crystal for each, and how long after each before it casts again (s). */
+const COLOURS = { fire: '#ff7a1c', wind: '#dffff0', frost: '#9fe6ff', explosion: '#ff4a1c', singularity: '#a06bff', tornado: '#8fe0e4', cleave: '#ff3b3b', purple: '#b46bff', domain: '#ff2020' };
+const WAIT = { fire: 0.9, wind: 1.4, frost: 1.2, explosion: 6, singularity: 9, tornado: 10, cleave: 3, purple: 7, domain: 40 };
+
+export function createRival({ air, world, fx, fire, ruin, scene, camera, walker, spells, cleave, heard }) {
+  const rnd = fx.rnd, V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
+  const me = new Walker(world);
+  me.feet.set(HOME[0], world.ground(HOME[0], HOME[1]), HOME[1]);
+
+  // ---- the figure ----
+  const mat = (c, glow = 0.35) => new THREE.MeshLambertMaterial({ color: c, emissive: new THREE.Color(c).multiplyScalar(glow) });
+  const fig = new THREE.Group(), body = new THREE.Group();
+  fig.add(body);
+  const robe = new THREE.Mesh(new THREE.LatheGeometry([[0, 0], [0.52, 0], [0.48, 0.12], [0.36, 0.7], [0.27, 1.12], [0.24, 1.3], [0, 1.32]].map(([x, y]) => new THREE.Vector2(x, y)), 18), mat('#6a1a26'));
+  const trim = new THREE.Mesh(new THREE.TorusGeometry(0.5, 0.03, 6, 24).rotateX(Math.PI / 2).translate(0, 0.05, 0), mat('#d9b25a', 0.5));
+  const belt = new THREE.Mesh(new THREE.TorusGeometry(0.29, 0.03, 6, 20).rotateX(Math.PI / 2).translate(0, 0.98, 0), mat('#d9b25a', 0.5));
+  const chest = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.25, 0.42, 12).translate(0, 1.42, 0), mat('#5a1520'));
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.15, 14, 10).translate(0, 1.72, 0), mat('#2a1a18', 0.2));
+  const hat = new THREE.Mesh(new THREE.ConeGeometry(0.24, 0.72, 14).translate(0, 2.12, 0).rotateZ(-0.08), mat('#3a0e18'));
+  const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.42, 0.03, 20).translate(0, 1.8, 0), mat('#3a0e18'));
+  const eyeMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(3, 0.6, 0.3) });
+  const eyes = [-1, 1].map((e) => { const m = new THREE.Mesh(new THREE.SphereGeometry(0.025, 6, 6), eyeMat); m.position.set(e * 0.06, 1.74, 0.135); return m; });
+  const armL = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.08, 0.6, 8).translate(0, -0.3, 0), mat('#5a1520'));
+  armL.position.set(0.27, 1.58, 0); armL.rotation.z = 0.25;
+  const arm = new THREE.Group(); arm.position.set(-0.27, 1.58, 0);
+  const armR = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.08, 0.6, 8).translate(0, -0.3, 0), mat('#5a1520'));
+  arm.add(armR);
+  // the staff, in its right hand, and its crystal
+  const staff = new THREE.Group(); staff.position.set(0, -0.56, 0.06); arm.add(staff);
+  staff.add(new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.035, 1.9, 7).translate(0, 0.35, 0), mat('#4a2a1a', 0.25)));
+  const crystalMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(2, 0.6, 0.3) });
+  const crystal = new THREE.Mesh(new THREE.OctahedronGeometry(0.1).scale(0.8, 1.5, 0.8).translate(0, 1.38, 0), crystalMat);
+  staff.add(crystal);
+  // its ward: a shell of light that flares where something reaches it
+  const ward = new THREE.Mesh(new THREE.SphereGeometry(1.3, 24, 16).translate(0, 1.1, 0), new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { uOn: { value: 0 }, uCol: { value: new THREE.Color(1.2, 1.6, 3) } },
+    vertexShader: /* glsl */ `varying vec3 vN; varying vec3 vW; void main() { vN = normalize(mat3(modelMatrix) * normal); vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`,
+    fragmentShader: /* glsl */ `uniform float uOn; uniform vec3 uCol; varying vec3 vN; varying vec3 vW; void main() { float f = 1.0 - abs(dot(normalize(vN), normalize(cameraPosition - vW))); gl_FragColor = vec4(uCol * pow(f, 2.5) * uOn, 1.0); }`,
+  }));
+  body.add(robe, trim, belt, chest, head, hat, brim, ...eyes, armL, arm);
+  fig.add(ward);
+  for (const m of [robe, trim, belt, chest, head, hat, brim, armL, armR, ...staff.children]) m.castShadow = true;
+  scene.add(fig);
+
+  // ---- its spells: its own great ones ----
+  const blast = createBlast({ air, world, fx, fire, ruin, scene }), hole = createHole({ air, world, fx, fire, ruin, scene }), twister = createTwister({ air, world, fx, fire, ruin, scene });
+  const purple = createPurple({ air, world, fx, ruin, scene, heard }), domain = createDomain({ air, world, fx, ruin, scene, camera, cleave, heard, strikes: false });
+  const bolts = [], gusts = [];
+  const tip = V(), eye = V(), chest0 = V(), target = V(), dir = V(), tmp = V(), tmp2 = V(), flat = V();
+  let blastWas = 'idle', holeWas = 'idle', present = true, awake = false, cast = null, castT = 0, wait = 1.5, strafe = 1, strafeT = 0, dashT = 0, dashWait = 0, jump = false, wardOn = 0, shake = 0, raise = 0;
+  const cool = Object.fromEntries(Object.keys(WAIT).map((k) => [k, k === 'domain' ? 20 : 0]));
+  const dash = V(), knock = V();
+  let knockT = 0;
+
+  /** Where they are: their feet, and their chest. */
+  const them = (out) => out.copy(walker.feet).setY(walker.feet.y + 1.2);
+  /** They are struck from p: thrown back and up, harder the nearer, within r. */
+  function strike(p, r, power = 1) {
+    them(tmp); const d = tmp.distanceTo(p);
+    if (d > r) return false;
+    const k = (1 - d / r) * power, dx = tmp.x - p.x, dz = tmp.z - p.z, l = Math.hypot(dx, dz) || 1;
+    knock.set((dx / l) * 14 * k, 0, (dz / l) * 14 * k); knockT = 0.5;
+    walker.vel.y = Math.max(walker.vel.y, 3 + 6 * k); walker.grounded = false;
+    shake = Math.max(shake, 0.35 * k);
+    heard?.('hitSoft');
+    return true;
+  }
+  /** Something reaches it: its ward flares, and turns it. */
+  const warded = () => { if (wardOn < 0.5) heard?.('blocked'); wardOn = 1; };
+
+  // ---- fire, wind and frost: its own, as theirs are made (spells.js) ----
+  function throwFire(big) {
+    them(target).addScaledVector(walker.vel, 0.6);
+    const sp = 34 - 10 * big, far = tmp.copy(target).sub(tip).length(), T = far / sp;
+    bolts.push({ p: tip.clone(), v: tmp.copy(target).sub(tip).divideScalar(T).setY((target.y - tip.y) / T + 0.5 * 3.2 * T), life: 0, big });
+    heard?.('fireThrow', { charge: big });
+  }
+  function burst(p, big) {
+    const onWater = world.ground(p.x, p.z) < world.water, r = 1.5 + 2.3 * big;
+    heard?.('fireBurst', { p, big, water: onWater });
+    for (let i = 0, n = 60 + 120 * big; i < n; i++) { const a = Math.random() * 6.283, up = Math.random(), sp = (2 + 7 * Math.random()) * (1 + big); fx.spawn({ kind: 0, x: p.x, y: p.y + 0.2, z: p.z, vx: Math.cos(a) * sp * (1 - up * 0.6), vy: 1 + up * sp * 0.8, vz: Math.sin(a) * sp * (1 - up * 0.6), life: 0.35 + 0.5 * Math.random(), size: [0.5 + 0.6 * big, 1 + 1.3 * big], colour: [1, 1, 1], drag: 2.4 }); }
+    for (let i = 0; i < 6 + 8 * big; i++) fx.spawn({ kind: 2, x: p.x + rnd(r * 0.5), y: p.y + 0.6 + Math.random(), z: p.z + rnd(r * 0.5), vx: rnd(1.2), vy: 1.8 + 1.8 * Math.random(), vz: rnd(1.2), life: 2.6 + 2 * Math.random(), size: [0.9 + big, 3.2 + 2.4 * big], colour: onWater ? [0.9, 0.93, 1] : [0.1, 0.1, 0.13], alpha: 0.5, wind: 1, drag: 0.5 });
+    fx.spawn({ kind: 6, x: p.x, y: p.y + 0.8, z: p.z, life: 0.28, size: [2 + 2.5 * big, 5 + 7 * big], colour: [1, 0.86, 0.55], alpha: 0.7 });
+    ruin?.blast(p, 1.7 + 2.1 * big, 1 + 0.9 * big);
+    if (!onWater) fire.ignite(p.x, p.z, r, 0.6);
+    strike(p, r + 1.5, 0.6 + 0.4 * big);
+  }
+  function throwWind() {
+    flat.set(dir.x, 0, dir.z).normalize();
+    gusts.push({ x: me.feet.x + flat.x * 1.5, z: me.feet.z + flat.z * 1.5, dx: flat.x, dz: flat.z, t: 0, life: 1.6, wide: 7, speed: 22, hit: false });
+    heard?.('windThrow', { charge: 1 });
+  }
+
+  // ---- seeing what comes at it ----
+  /** Is anything of theirs about to reach it? Says from which way (the way it is coming), or null; `run`: a place to get away from. */
+  const run = V();
+  let fleeing = false;
+  function threat(out) {
+    const c = chest0, look = 0.6;
+    let runFrom = false;
+    fleeing = false;
+    for (const b of spells?.bolts ?? []) {
+      for (let t = 0; t <= look; t += 0.05) { tmp.copy(b.p).addScaledVector(b.v, t); tmp.y -= 1.6 * t * t; if (tmp.distanceTo(c) < 2.4) return out.copy(b.v).normalize(); }
+    }
+    for (const g of spells?.gusts ?? []) { const ax = c.x - g.x, az = c.z - g.z, along = ax * g.dx + az * g.dz, side = Math.abs(ax * g.dz - az * g.dx); if (along > 0 && along < 14 && side < g.wide) return out.set(g.dx, 0, g.dz); }
+    const p = spells?.purple;
+    if (p && p.phase === 'fly') { const C = p.centre; tmp.copy(c).sub(C); if (tmp.length() < 28) { camera.getWorldDirection(tmp2); return out.copy(tmp2); } }
+    if (p && p.phase === 'ready') { camera.getWorldDirection(tmp2); tmp.copy(c).sub(camera.position).normalize(); if (tmp.dot(tmp2) > 0.97) return out.copy(tmp2); }
+    const cl = spells?.cleave;
+    if (cl && cl.phase === 'strike') { camera.getWorldDirection(tmp2); return out.copy(tmp2).cross(V(0, 1, 0)).normalize(); }
+    // places to be away from: an explosion gathered, a singularity, a tornado, their domain
+    const B = spells?.blast, H = spells?.hole, Tw = spells?.twister, D = spells?.domain;
+    if (B && B.charge > 0.25 && Math.hypot(B.centre.x - c.x, B.centre.z - c.z) < 15) { run.copy(B.centre); runFrom = true; }
+    else if (H && H.open && Math.hypot(H.ground.x - c.x, H.ground.z - c.z) < 18) { run.copy(H.ground); runFrom = true; }
+    else if (Tw && Tw.busy && Math.hypot(Tw.base.x - c.x, Tw.base.z - c.z) < 13) { run.copy(Tw.base); runFrom = true; }
+    else if (D && (D.phase === 'rise' || D.phase === 'live') && Math.hypot(D.centre.x - c.x, D.centre.z - c.z) < D.radius + 2) { run.copy(D.centre); runFrom = true; }
+    if (runFrom) { fleeing = true; return out.set(c.x - run.x, 0, c.z - run.z).normalize().negate(); }
+    return null;
+  }
+
+  // ---- choosing what to cast ----
+  function choose(d) {
+    const can = (k) => cool[k] <= 0;
+    const options = [];
+    const add = (k, w) => { if (can(k)) options.push([k, w]); };
+    add('fire', d < 40 ? 4 : 1);
+    add('cleave', d < 32 ? 2.2 : 0.5);
+    if (d < 24) add('wind', 1.6);
+    if (d < 18) add('frost', 1.4);
+    if (d > 12 && !spells?.blast?.busy && !(spells?.blast?.charge > 0)) add('explosion', 1.3);
+    if (d > 14 && !spells?.hole?.busy) add('singularity', 0.9);
+    if (d > 14 && !spells?.twister?.busy) add('tornado', 0.9);
+    if (d > 10) add('purple', 1.1);
+    if (d < 22) add('domain', 1.5);
+    let total = options.reduce((a, o) => a + o[1], 0), r = Math.random() * total;
+    for (const [k, w] of options) if ((r -= w) <= 0) return k;
+    return null;
+  }
+
+  function begin(k) {
+    cast = k; castT = 0; crystalMat.color.set(COLOURS[k]).multiplyScalar(2.4);
+    if (k === 'explosion') {
+      them(target); target.addScaledVector(walker.vel, 1.5); target.y = Math.max(world.ground(target.x, target.z), world.water);
+      blast.begin(target);
+    } else if (k === 'singularity') {
+      them(target); flat.set(target.x - me.feet.x, 0, target.z - me.feet.z).normalize(); target.addScaledVector(flat, 4); target.y = Math.max(world.ground(target.x, target.z), world.water);
+      hole.begin(target, eye);
+    } else if (k === 'tornado') {
+      them(target); flat.set(target.x - me.feet.x, 0, target.z - me.feet.z).normalize(); target.addScaledVector(flat, -6); target.y = Math.max(world.ground(target.x, target.z), world.water);
+      twister.begin(target);
+    } else if (k === 'domain') {
+      if (!domain.cast('shrine', me.feet)) cast = null;
+    }
+  }
+  /** Each frame of a cast: says when it is done. */
+  function casting(dt) {
+    castT += dt;
+    raise = Math.min(1, raise + dt * 4);
+    const k = cast;
+    if (k === 'fire') {
+      const n = 30 * dt; for (let q = Math.floor(n) + (Math.random() < n % 1 ? 1 : 0); q > 0; q--) fx.spawn({ kind: 0, x: tip.x + rnd(0.05), y: tip.y, z: tip.z + rnd(0.05), vy: 0.3, life: 0.25, size: [0.05, 0.08], colour: [1, 1, 1], alpha: 0.9 });
+      if (castT > 0.45) { throwFire(Math.random() < 0.3 ? 0.8 : 0.25); return true; }
+    } else if (k === 'wind') { if (castT > 0.35) { throwWind(); return true; } }
+    else if (k === 'frost') {
+      them(target);
+      const far = tip.distanceTo(target), n = 150 * dt;
+      for (let q = Math.floor(n) + (Math.random() < n % 1 ? 1 : 0); q > 0; q--) { const sp = 16 + 6 * Math.random(), life = Math.min(1.1, far / sp); dir.copy(target).sub(tip).normalize(); fx.spawn({ kind: Math.random() < 0.5 ? 1 : 3, x: tip.x, y: tip.y, z: tip.z, vx: dir.x * sp + rnd(0.9), vy: dir.y * sp + rnd(0.9), vz: dir.z * sp + rnd(0.9), life, size: [0.04, 0.09], colour: Math.random() < 0.5 ? [0.3, 0.72, 1] : [0.8, 0.95, 1] }); }
+      const g = walker.feet; world.mark(g.x, g.z, 2.5, 1, dt * 1.3); fire.quench(g.x, g.z, 2.5);
+      if (castT > 1.4) return true;
+    } else if (k === 'explosion') {
+      if (blast.gather(dt)) { blast.fire(); them(tmp); return true; }
+      if (castT > 9) { blast.cancel(); return true; }
+    } else if (k === 'singularity') {
+      if (hole.hold(dt) || castT > 3.2) { hole.release(); return true; }
+    } else if (k === 'tornado') {
+      them(target); target.y = Math.max(world.ground(target.x, target.z), world.water);
+      if (twister.steer(target, dt) || castT > 5.5) { twister.release(); return true; }
+    } else if (k === 'cleave') {
+      // a moment in which its crystal burns white, and then the cut, across them
+      if (castT < 0.55) { const n = 40 * dt; for (let q = Math.floor(n) + (Math.random() < n % 1 ? 1 : 0); q > 0; q--) fx.spawn({ kind: 3, x: tip.x + rnd(0.05), y: tip.y + rnd(0.05), z: tip.z + rnd(0.05), life: 0.25, size: [0.08, 0.03], colour: [1, 0.85, 0.8] }); return false; }
+      them(target); dir.copy(target).sub(eye); const D = dir.length(); dir.normalize();
+      const across = tmp.crossVectors(dir, V(0, 1, 0)).normalize().applyAxisAngle(dir, (Math.random() - 0.5) * 2.4), h = Math.tan(0.32);
+      const d0 = dir.clone().addScaledVector(across, -h).normalize(), d1 = dir.clone().addScaledVector(across, h).normalize();
+      cleave?.slice(eye.clone(), d0, d1, D + 14);
+      // seen as a line of light along it, where they are
+      for (let i = 0; i <= 60; i++) { tmp2.copy(d0).lerp(d1, i / 60).normalize(); const p = eye.clone().addScaledVector(tmp2, D); fx.spawn({ kind: 3, x: p.x, y: p.y, z: p.z, vx: rnd(0.3), vy: rnd(0.3), vz: rnd(0.3), life: 0.3 + 0.15 * Math.random(), size: [0.2, 0.06], colour: i % 3 ? [1, 0.2, 0.12] : [1, 0.95, 0.9] }); }
+      heard?.('cleave', { what: 'release', span: 0.64 }); heard?.('cleave', { what: 'hit', welds: 10, trees: 0, ground: 0 });
+      // (and if they stood in its sheet, they are thrown across it)
+      const n = tmp.crossVectors(d0, d1).normalize(); them(tmp2); const off = tmp2.clone().sub(eye).dot(n);
+      if (Math.abs(off) < 1.6) { knock.copy(n).multiplyScalar(Math.sign(off || 1) * 12); knock.y = 0; knockT = 0.4; walker.vel.y = Math.max(walker.vel.y, 5); walker.grounded = false; shake = Math.max(shake, 0.3); heard?.('hitSoft'); }
+      return true;
+    } else if (k === 'purple') {
+      them(target).addScaledVector(walker.vel, 0.5); dir.copy(target).sub(eye).normalize();
+      purple.hold(castT < 1.95, eye, dir, dt);
+      if (purple.phase === 'fly' || castT > 3) return true;
+    } else if (k === 'domain') return castT > 1.2;
+    return false;
+  }
+
+  const api = {
+    get present() { return present; },
+    /** What it is casting now (null: nothing), for whoever watches. */
+    get casting() { return cast; },
+    /** Whether it is dashing out of the way of something. */
+    get dashing() { return dashT > 0; },
+    get shake() { return shake + (blast.shake ?? 0) * 0.6 + (hole.shake ?? 0) * 0.5 + (twister.shake ?? 0) * 0.4 + (purple.shake ?? 0) * 0.4; },
+    get feet() { return me.feet; },
+    /** It goes away, or comes back where it first stood. */
+    toggle() { present = !present; fig.visible = present; if (!present) api.reset(true); else { me.feet.set(HOME[0], world.ground(HOME[0], HOME[1]), HOME[1]); awake = false; } },
+    reset(keepAway = false) { bolts.length = 0; gusts.length = 0; cast = null; blast.cancel(); hole.release(); twister.release(); purple.clear(); domain.clear(); awake = false; wait = 1.5; for (const k in cool) cool[k] = k === 'domain' ? 20 : 0; if (!keepAway) me.feet.set(HOME[0], world.ground(HOME[0], HOME[1]), HOME[1]); },
+    update(dt, realDt) {
+      shake = Math.max(0, shake - realDt * 2);
+      wardOn = Math.max(0, wardOn - realDt * 3);
+      ward.material.uniforms.uOn.value = wardOn * wardOn;
+      // its great spells go on whatever it is doing
+      blast.update(dt, realDt, camera.position); hole.update(dt, realDt, camera.position); twister.update(dt, realDt, camera.position); purple.update(dt, realDt, camera.position);
+      domain.update(dt, realDt, camera.position);
+      // and what they do to whoever is near: the explosion's blow, the singularity's throw, the tornado's grip, the purple's touch
+      if (blast.phase === 'boom' && blastWas !== 'boom') { heard?.('golem', { what: 'slam' }); strike(blast.centre, 16, 1.4); }
+      blastWas = blast.phase;
+      if (hole.phase === 'burst' && holeWas !== 'burst') strike(hole.centre, 22, 1.2);
+      if (hole.open && dt > 0) { them(tmp); const gx = hole.ground.x - tmp.x, gz = hole.ground.z - tmp.z, gl = Math.hypot(gx, gz); if (gl < 30 && gl > 1) walker.shove((gx / gl) * 4 * dt * (1 - gl / 30), (gz / gl) * 4 * dt * (1 - gl / 30)); }
+      holeWas = hole.phase;
+      if (twister.busy && dt > 0) { them(tmp); const tx = tmp.x - twister.base.x, tz = tmp.z - twister.base.z, tl = Math.hypot(tx, tz); if (tl < 7 && tl > 0.1) { walker.shove((-tz / tl * 9 - tx / tl * 2) * dt, (tx / tl * 9 - tz / tl * 2) * dt); if (walker.feet.y - world.ground(walker.feet.x, walker.feet.z) < 3.5) { walker.vel.y = Math.max(walker.vel.y, 3); walker.grounded = false; } } }
+      if (purple.phase === 'fly' && them(tmp).distanceTo(purple.centre) < 4) strike(purple.centre, 6, 1.4);
+      // they are carried where they were thrown
+      if (knockT > 0 && dt > 0) { walker.shove(knock.x * dt, knock.z * dt); knockT -= dt; knock.multiplyScalar(Math.exp(-dt * 4)); }
+      if (!present || dt <= 0) { fig.visible = present; return; }
+      // (where its eye, chest and staff's crystal are)
+      fig.position.copy(me.feet); fig.rotation.y = me.yaw; fig.updateMatrixWorld(true);
+      eye.copy(me.feet).setY(me.feet.y + 1.66); chest0.copy(me.feet).setY(me.feet.y + 1.1);
+      crystal.getWorldPosition(tip);
+      const f = walker.feet, dx = f.x - me.feet.x, dz = f.z - me.feet.z, d = Math.hypot(dx, dz);
+      if (!awake) { if (d < WAKE) { awake = true; heard?.('golem', { what: 'raise' }); } }
+      // its bolts and gusts in the air
+      for (let i = bolts.length - 1; i >= 0; i--) {
+        const b = bolts[i];
+        b.life += dt; b.v.y -= 3.2 * dt; b.p.addScaledVector(b.v, dt);
+        const n = 90 * dt; for (let q = Math.floor(n) + (Math.random() < n % 1 ? 1 : 0); q > 0; q--) fx.spawn({ kind: 0, x: b.p.x + rnd(0.15), y: b.p.y + rnd(0.15), z: b.p.z + rnd(0.15), vx: b.v.x * 0.12, vy: b.v.y * 0.12 + 0.8, vz: b.v.z * 0.12, life: 0.3, size: [0.15 + 0.2 * b.big, 0.3 + 0.3 * b.big], colour: [1, 1, 1] });
+        const floor = Math.max(world.ground(b.p.x, b.p.z), world.water);
+        if (b.p.y <= floor + 0.1 || b.life > 4 || them(tmp).distanceTo(b.p) < 1.2 || ruin?.touches(b.p, 0.3)) { if (b.p.y < floor) b.p.y = floor; burst(b.p, b.big); bolts.splice(i, 1); }
+      }
+      for (let i = gusts.length - 1; i >= 0; i--) {
+        const g = gusts[i];
+        g.t += dt; g.x += g.dx * g.speed * dt; g.z += g.dz * g.speed * dt;
+        const y = world.ground(g.x, g.z), n = 110 * dt;
+        for (let q = Math.floor(n) + (Math.random() < n % 1 ? 1 : 0); q > 0; q--) { const s = rnd(g.wide), back = 8 * Math.random(); fx.spawn({ kind: 5, x: g.x - g.dz * s - g.dx * back, y: y + 0.3 + 3 * Math.random() ** 2, z: g.z + g.dx * s - g.dz * back, vx: g.dx * g.speed * 1.1, vy: rnd(1), vz: g.dz * g.speed * 1.1, life: 0.35, size: [0.03, 0.03], colour: [0.94, 1, 0.97], alpha: 0.5, rot: 55 + 70 * Math.random() }); }
+        fire.fan(g.x, g.z, g.dx, g.dz, g.wide); ruin?.push(g.x, g.z, g.dx, g.dz, g.wide, 20, dt); ruin?.gust(g.x, g.z, g.dx, g.dz, g.wide, 0.8);
+        const ax = f.x - g.x, az = f.z - g.z;
+        if (!g.hit && Math.abs(ax * g.dz - az * g.dx) < g.wide && Math.abs(ax * g.dx + az * g.dz) < 2) { g.hit = true; knock.set(g.dx * 16, 0, g.dz * 16); knockT = 0.6; walker.vel.y = Math.max(walker.vel.y, 4); walker.grounded = false; heard?.('hitSoft'); }
+        if (g.t >= g.life) gusts.splice(i, 1);
+      }
+      // what of theirs reaches it: turned by its ward
+      for (const b of spells?.bolts ?? []) if (b.p.distanceTo(chest0) < 1.5) { warded(); b.life = 99; }
+      if (spells?.purple?.phase === 'fly' && spells.purple.centre.distanceTo(chest0) < 4) warded();
+      if (spells?.blast?.shockP > 0.3 && Math.hypot(spells.blast.centre.x - me.feet.x, spells.blast.centre.z - me.feet.z) < 14) warded();
+      // it faces them, keeps its distance, circles, and casts
+      const inp = { move: { x: 0, y: 0 }, look: { x: 0, y: 0 }, sprint: false, jump: false, jumpHeld: false };
+      if (awake) {
+        me.yaw = Math.atan2(dx, dz);
+        strafeT -= dt; if (strafeT <= 0) { strafe = Math.random() < 0.5 ? -1 : 1; strafeT = 1.5 + 2.5 * Math.random(); }
+        inp.move.y = d > FAR ? 1 : d < NEAR ? -1 : 0;
+        inp.move.x = cast ? strafe * 0.4 : strafe;
+        inp.sprint = d > FAR + 10 || d < NEAR - 5;
+        // out of the way of what comes at it
+        dashWait = Math.max(0, dashWait - dt);
+        const from = threat(V());
+        if (from && dashWait <= 0 && dashT <= 0) {
+          // to the side of the way it comes, the side away from where it is going
+          dash.set(from.z, 0, -from.x).normalize(); if (Math.random() < 0.5) dash.negate();
+          if (fleeing) dash.set(me.feet.x - run.x, 0, me.feet.z - run.z).normalize();
+          dashT = DASH_T; dashWait = DASH_WAIT; jump = Math.random() < 0.35;
+          heard?.('windThrow', { charge: 0.3 });
+          for (let i = 0; i < 26; i++) fx.spawn({ kind: 5, x: me.feet.x + rnd(0.4), y: me.feet.y + 0.3 + 1.4 * Math.random(), z: me.feet.z + rnd(0.4), vx: -dash.x * 10 + rnd(2), vy: rnd(1), vz: -dash.z * 10 + rnd(2), life: 0.35, size: [0.03, 0.03], colour: [0.75, 0.95, 1], alpha: 0.6, rot: 40 + 40 * Math.random() });
+        }
+        if (dashT > 0) { me.shove(dash.x * DASH * dt, dash.z * DASH * dt); dashT -= dt; }
+        if (jump && me.grounded) { inp.jump = true; jump = false; }
+        // casts: one at a time, and a breath between
+        for (const k in cool) cool[k] = Math.max(0, cool[k] - dt);
+        if (cast) { if (casting(dt)) { cool[cast] = WAIT[cast] * (0.8 + 0.4 * Math.random()); cast = null; wait = 0.8 + 0.9 * Math.random(); } }
+        else if ((wait -= dt) <= 0 && dashT <= 0) { const k = choose(d); if (k) begin(k); else wait = 0.5; }
+      }
+      if (!cast) raise = Math.max(0, raise - dt * 3);
+      me.update(dt, inp);
+      // the figure: where it stands, a sway as it walks, the staff raised to cast
+      fig.position.copy(me.feet); fig.rotation.y = me.yaw;
+      body.rotation.x = 0.08 * Math.min(1, me.speed / 4) + (dashT > 0 ? 0.25 : 0);
+      body.position.y = 0.03 * Math.abs(Math.sin(me.stride * 3.4));
+      arm.rotation.x = -0.4 - 1.5 * raise; arm.rotation.z = -0.1;
+      if (!cast) crystalMat.color.setRGB(2, 0.6, 0.3);
+      eyeMat.color.copy(crystalMat.color);
+    },
+  };
+  return api;
+}

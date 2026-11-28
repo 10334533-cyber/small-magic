@@ -19,7 +19,9 @@ Staff magic in a painted meadow, in two ways.
   that slides away with its grass still on it and breaks into blocks that can be climbed,
   cut again and blasted. West of the hamlet stands a golem of stone twenty-three metres high (`src/golem.js`): come near it,
   or hurt it, and it wakes, walks at you a great stride at a time, and brings its fist down on the ground before it;
-  what a spell breaks off it falls, and with too much of a leg or its pelvis gone it falls whole. R puts it all back.
+  what a spell breaks off it falls, and with too much of a leg or its pelvis gone it falls whole. And another mage
+  (`src/rival.js`) fights whoever walks the meadow with nearly the same spells (all but time), keeps its distance, and
+  dashes out of the way of what is thrown at it; for now nothing harms it. N sends it away and calls it back. R puts it all back.
 
 The world is drawn by code: there are no models or textures in it. What is painted or recorded: the spell
 medallions and the frame of the life bar, the wizard every player is seen as, the title's music, and recordings laid
@@ -57,6 +59,7 @@ The sandbox:
 | The Cleave (spell 9) | click to stop time, then drag a line and let go; right button to put it away | right trigger, then right trigger held and the right stick; left trigger |
 | Domain Expansion (spell 4) | hold, then 9 for the Shrine (Cleave's) | right trigger held, then a shoulder to the Cleave |
 | Hollow Purple (spell 0) | hold until blue and red meet, then let go | right trigger, the same |
+| Send the rival away, or call it back | N | — |
 | Reset the meadow | R | hold the top one of the four |
 | Pause | P | Start |
 

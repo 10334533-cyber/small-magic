@@ -23,7 +23,7 @@ const R = 24, RISE = 1.1, LIVE = 7, FALL = 0.9, CUTS = 40, POOL = 256, CUT_LIFE 
  * line. How wide each is (radians each side), and how far from its mark a slice is made from (m). */
 const STRIKE = 1.15, SLICE = 0.38, SPAN = [0.22, 0.42], SLICE_SPAN = [0.45, 0.8], NEAR = 6;
 
-export function createDomain({ air, world, fx, ruin, scene, camera, cleave, heard }) {
+export function createDomain({ air, world, fx, ruin, scene, camera, cleave, heard, strikes = true }) {
   const U = air.uniforms, rnd = fx.rnd, shared = () => Object.fromEntries(Object.keys(U).map((k) => [k, U[k]]));
   const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 
@@ -213,6 +213,8 @@ export function createDomain({ air, world, fx, ruin, scene, camera, cleave, hear
       if (DOMAINS[key]) chosen = DOMAINS[key].kind; else heard?.('domain', { what: 'none' });
       return true;
     },
+    /** Called at once, with no waiting on a key (another's domain: rival.js), over where they stand. */
+    cast(kind, feet) { if (phase !== 'idle') return false; start(kind, feet); return true; },
     /** Put away (another spell taken up): only while it waits. One that stands goes on. */
     cancel() { if (phase === 'choose') { phase = 'idle'; cool = 0.3; } },
     clear() { phase = 'idle'; kind = null; dark = 0; white = 0; shake = 0; fov = 0; light.power = 0; dome.visible = false; cuts.visible = false; aT.array.fill(-99); aT.needsUpdate = true; },
@@ -256,7 +258,7 @@ export function createDomain({ air, world, fx, ruin, scene, camera, cleave, hear
             cut(A, B);
           }
           // and every second or so, a true Cleave (its instant stops the world: the dome is timed by the clock on the wall)
-          if ((nextStrike -= realDt) <= 0 && strike(eye)) nextStrike = STRIKE * (0.85 + 0.3 * Math.random());
+          if (strikes && (nextStrike -= realDt) <= 0 && strike(eye)) nextStrike = STRIKE * (0.85 + 0.3 * Math.random());
           // and everywhere, slices, which stop nothing, on the clock on the wall
           if ((nextSlice -= realDt) <= 0) { slice(); nextSlice = SLICE * (0.8 + 0.4 * Math.random()); }
           shake = Math.max(shake, 0.12);

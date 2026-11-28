@@ -112,6 +112,8 @@ export function createSpells({ world, air, fx, fire, staff, beam, ruin, blast, h
     get cast() { return cast; }, set hear(fn) { heard = fn; },
     press() { down = true; }, release() { down = false; },
     get busy() { return bolts.length + gusts.length; },
+    /** What is in the air: the fire bolts ({ p, v }) and the gusts ({ x, z, dx, dz, wide }), for whoever would get out of their way. */
+    get bolts() { return bolts; }, get gusts() { return gusts; },
     /** Whatever is being cast or is in the air comes to nothing (the world is being put back). */
     reset() { bolts.length = 0; gusts.length = 0; if (channel) { channel = false; blast.cancel(); } if (tether) { tether = false; hole.release(); } if (leash) { leash = false; twister.release(); } cleave?.clear(); giant?.clear(); purple?.clear(); domain?.clear(); down = false; hold = 0; cooldown = 0.4; flash.power = 0; shock.power = 0; },
     /** How bright the last burst still is to the eye, 0 to 1. */
