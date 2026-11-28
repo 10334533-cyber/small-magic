@@ -4,10 +4,10 @@
 // held, the key of another spell says whose domain it is (DOMAINS): let go without one, and it comes to nothing.
 //   Cleave (9)  the Shrine. A dome of dark crimson rises from where they stand and closes over everything near; the
 //               day goes red and black. For some seconds everything inside it is cut, over and over: every second
-//               third of a second a true Cleave (cleave.js `strike`, quick), at anything in the dome wherever it
-//               is, cutting at it from close by, with the Cleave's impact frames (cut short, with no circle round
-//               the view; only for those in sight), the world parted along the line and its rings, in the Shrine's
-//               black and red; and between them, small cuts from every side, black-edged red lines that
+//               second or so a true Cleave where they look (cleave.js `strike`), with all of its instant (its impact
+//               frames, the world parted along the line, its rings) in the Shrine's black and red, with no circle
+//               round the view; every third of a second, anywhere in the dome, a slice (cleave.js `slice`): the
+//               same cut, made from close by its mark, with no instant and nothing stopped, seen as a long line; and between them, small cuts from every side, black-edged red lines that
 //               are there and gone, and what they cross comes apart (`ruin.slash`). Then the dome falls away.
 import * as THREE from 'three';
 import { AIR } from './air.js';
@@ -18,7 +18,10 @@ export const DOMAINS = { cleave: { kind: 'shrine', name: 'Malevolent Shrine' } }
 const R = 24, RISE = 1.1, LIVE = 7, FALL = 0.9, CUTS = 40, POOL = 256, CUT_LIFE = 0.3;
 
 /** How long between the Shrine's Cleaves (s of real time; the first comes as the dome closes); how wide each is (radians each side of what it is aimed at). */
-const STRIKE = 0.38, SPAN = [0.45, 0.8], NEAR = 6;
+/** The two kinds of the Shrine's cuts: a true Cleave where they look, with its instant, every STRIKE seconds; and
+ * everywhere, every SLICE seconds, a cut as the Cleave's that only cuts (cleave.slice: nothing stops), drawn as a
+ * line. How wide each is (radians each side), and how far from its mark a slice is made from (m). */
+const STRIKE = 1.15, SLICE = 0.38, SPAN = [0.22, 0.42], SLICE_SPAN = [0.45, 0.8], NEAR = 6;
 
 export function createDomain({ air, world, fx, ruin, scene, camera, cleave, heard }) {
   const U = air.uniforms, rnd = fx.rnd, shared = () => Object.fromEntries(Object.keys(U).map((k) => [k, U[k]]));
@@ -54,22 +57,22 @@ export function createDomain({ air, world, fx, ruin, scene, camera, cleave, hear
   const cg = new THREE.InstancedBufferGeometry();
   cg.setAttribute('position', new THREE.Float32BufferAttribute([0, -1, 0, 1, -1, 0, 1, 1, 0, 0, 1, 0], 3));
   cg.setIndex([0, 1, 2, 0, 2, 3]);
-  const aA = new THREE.InstancedBufferAttribute(new Float32Array(POOL * 3), 3), aB = new THREE.InstancedBufferAttribute(new Float32Array(POOL * 3), 3), aT = new THREE.InstancedBufferAttribute(new Float32Array(POOL * 2), 2);
-  for (const a of [aA, aB, aT]) a.setUsage(THREE.DynamicDrawUsage);
-  cg.setAttribute('aA', aA); cg.setAttribute('aB', aB); cg.setAttribute('aT', aT);
+  const aA = new THREE.InstancedBufferAttribute(new Float32Array(POOL * 3), 3), aB = new THREE.InstancedBufferAttribute(new Float32Array(POOL * 3), 3), aT = new THREE.InstancedBufferAttribute(new Float32Array(POOL * 2), 2), aW = new THREE.InstancedBufferAttribute(new Float32Array(POOL).fill(1), 1);
+  for (const a of [aA, aB, aT, aW]) a.setUsage(THREE.DynamicDrawUsage);
+  cg.setAttribute('aA', aA); cg.setAttribute('aB', aB); cg.setAttribute('aT', aT); cg.setAttribute('aW', aW);
   cg.instanceCount = POOL;
   const cuts = new THREE.Mesh(cg, new THREE.ShaderMaterial({
     transparent: true, depthWrite: false, side: THREE.DoubleSide,
     uniforms: { uNowCut: { value: 0 } },
     vertexShader: /* glsl */ `
-      attribute vec3 aA; attribute vec3 aB; attribute vec2 aT; uniform float uNowCut; varying float vY; varying float vOn; varying float vX;
+      attribute vec3 aA; attribute vec3 aB; attribute vec2 aT; attribute float aW; uniform float uNowCut; varying float vY; varying float vOn; varying float vX;
       void main() {
         float age = uNowCut - aT.x, u = age / aT.y;
         // (drawn out from its first end in a few hundredths of a second; then thinning to nothing)
         float head = clamp(age / 0.035, 0.0, 1.0), on = step(0.0, age) * (1.0 - smoothstep(0.35, 1.0, u)) * step(u, 1.0);
         vec3 p = mix(aA, aA + (aB - aA) * head, position.x);
         vec3 across = normalize(cross(aB - aA + 1e-4, cameraPosition - p));
-        float w = (0.08 + 0.008 * distance(cameraPosition, p)) * sin(3.14159 * position.x) * (1.0 + 2.0 * (1.0 - smoothstep(0.0, 0.3, u)));
+        float w = aW * (0.08 + 0.008 * distance(cameraPosition, p)) * sin(3.14159 * position.x) * (1.0 + 2.0 * (1.0 - smoothstep(0.0, 0.3, u)));
         p += across * position.y * w * on;
         vY = position.y; vOn = on; vX = position.x;
         gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0);
@@ -85,7 +88,7 @@ export function createDomain({ air, world, fx, ruin, scene, camera, cleave, hear
   const C = V(), tmp = V(), A = V(), B = V(), D = V(), struck = V();
   const light = { x: 0, y: -999, z: 0, r: 1, c: [1, 1, 1], power: 0 };
   let phase = 'idle', kind = null, since = 0, real = 0, choosing = 0, next = 0, clock = 0, made = 0, lastCut = -99, gashes = 0, cool = 0, slashedAt = 0;
-  let dark = 0, white = 0, shake = 0, fov = 0, flash = 0, nextStrike = 0, struckN = 0, chosen = null;
+  let dark = 0, white = 0, shake = 0, fov = 0, flash = 0, nextStrike = 0, nextSlice = 0, struckN = 0, chosen = null;
   const fwd = V(), aimAt = V(), d0 = V(), d1 = V(), across = V();
   aT.array.fill(-99); for (let i = 0; i < POOL; i++) aT.array[i * 2 + 1] = CUT_LIFE;
 
@@ -93,9 +96,30 @@ export function createDomain({ air, world, fx, ruin, scene, camera, cleave, hear
    * One of the Shrine's Cleaves: a true Cleave from the eye, across something in the dome that is before it (a block,
    * a tree, else anywhere in it ahead), reaching no further than the dome. Says whether it went.
    */
-  function strike() {
+  /** A true Cleave from the eye, across something in the dome before it (else anywhere ahead in it), with its instant and no circle round the view. Says whether it went. */
+  function strike(eye) {
     if (!cleave || cleave.phase !== 'idle') return false;
-    // at anything in the dome, wherever it is: the cut comes at it from close by, from a way of its own
+    camera.getWorldDirection(fwd);
+    let ok = false;
+    for (let n = 0; n < 14 && !ok; n++) {
+      aim(aimAt);
+      tmp.copy(aimAt).sub(eye);
+      const d = tmp.length();
+      ok = d > 4 && d < R * 2 && tmp.normalize().dot(fwd) > Math.cos(0.5);
+    }
+    if (!ok) { tmp.copy(fwd).applyAxisAngle(V(0, 1, 0), rnd(0.35)); tmp.y += rnd(0.2) - 0.12; tmp.normalize(); }
+    across.crossVectors(tmp, V(0, 1, 0)).normalize().applyAxisAngle(tmp, Math.random() * Math.PI);
+    const h = Math.tan(SPAN[0] + (SPAN[1] - SPAN[0]) * Math.random());
+    d0.copy(tmp).addScaledVector(across, -h).normalize(); d1.copy(tmp).addScaledVector(across, h).normalize();
+    // (no slowing of the world after it: with one every second the world would never be at its own pace)
+    cleave.strike(eye.clone(), d0, d1, { reach: R * 1.6, red: true, circle: false, after: false });
+    struckN++;
+    return true;
+  }
+
+  /** A slice, at anything in the dome wherever it is: from close by, a way of its own; it cuts, and is drawn as a long line. */
+  function slice() {
+    if (!cleave?.slice) return false;
     aim(aimAt);
     const a = Math.random() * 6.283;
     tmp.set(Math.cos(a), rnd(0.45), Math.sin(a)).normalize();
@@ -104,20 +128,24 @@ export function createDomain({ air, world, fx, ruin, scene, camera, cleave, hear
     from.y = Math.max(from.y, Math.max(world.ground(from.x, from.z), world.water) + 0.6);
     // (across it, at a slant of its own: never two alike)
     across.crossVectors(tmp, V(0, 1, 0)).normalize().applyAxisAngle(tmp, Math.random() * Math.PI);
-    const h = Math.tan(SPAN[0] + (SPAN[1] - SPAN[0]) * Math.random());
+    const h = Math.tan(SLICE_SPAN[0] + (SLICE_SPAN[1] - SLICE_SPAN[0]) * Math.random());
     d0.copy(tmp).addScaledVector(across, -h).normalize(); d1.copy(tmp).addScaledVector(across, h).normalize();
-    cleave.strike(from, d0, d1, { reach: NEAR * 2.4, red: true, quick: true, D: NEAR });
-    struckN++;
+    const r = cleave.slice(from, d0, d1, NEAR * 2.4);
+    // (seen as a line from end to end of it, where it passed its mark)
+    A.copy(from).addScaledVector(d0, NEAR * 1.15); B.copy(from).addScaledVector(d1, NEAR * 1.15);
+    cut(A, B, false, 2.2);
+    if (r && r.welds + r.pieces > 3) heard?.('domain', { what: 'hit', n: r.welds + r.pieces });
     return true;
   }
 
   /** One cut, from a to b. */
-  function cut(a, b) {
+  function cut(a, b, slash = true, thick = 1) {
     const i = made++ % POOL; lastCut = clock;
     aA.array.set([a.x, a.y, a.z], i * 3); aB.array.set([b.x, b.y, b.z], i * 3); aT.array[i * 2] = clock; aT.array[i * 2 + 1] = CUT_LIFE * (0.7 + 0.6 * Math.random());
     aA.needsUpdate = aB.needsUpdate = aT.needsUpdate = true;
     // what it crosses comes apart
-    const hit = ruin ? ruin.slash(a, b, 0.35, 4 + 4 * Math.random()) : 0;
+    aW.array[i] = thick; aW.needsUpdate = true;
+    const hit = slash && ruin ? ruin.slash(a, b, 0.35, 4 + 4 * Math.random()) : 0;
     // sparks off it, and dust where it met something
     tmp.copy(a).lerp(b, Math.random());
     for (let q = 0; q < 5; q++) fx.spawn({ kind: 1, x: tmp.x, y: tmp.y, z: tmp.z, vx: rnd(5), vy: rnd(5), vz: rnd(5), life: 0.2 + 0.2 * Math.random(), size: [0.05, 0.012], colour: Math.random() < 0.5 ? [1, 0.25, 0.12] : [1, 0.9, 0.85], drag: 2 });
@@ -148,7 +176,7 @@ export function createDomain({ air, world, fx, ruin, scene, camera, cleave, hear
   }
 
   function start(k, feet) {
-    kind = k; phase = 'rise'; since = 0; real = 0; next = 0; gashes = 0; nextStrike = 0; struckN = 0;
+    kind = k; phase = 'rise'; since = 0; real = 0; next = 0; gashes = 0; nextStrike = 0; nextSlice = 0.2; struckN = 0;
     C.copy(feet); C.y = Math.max(world.ground(C.x, C.z), world.water);
     heard?.('domain', { what: 'expand', kind });
     for (let i = 0; i < 160; i++) { const a = Math.random() * 6.283, s = 8 + 20 * Math.random(); fx.spawn({ kind: 1, x: C.x, y: C.y + 0.5, z: C.z, vx: Math.cos(a) * s, vy: rnd(3), vz: Math.sin(a) * s, life: 0.5 + 0.5 * Math.random(), size: [0.08, 0.02], colour: [1, 0.15, 0.08], drag: 1.5 }); }
@@ -228,7 +256,9 @@ export function createDomain({ air, world, fx, ruin, scene, camera, cleave, hear
             cut(A, B);
           }
           // and every second or so, a true Cleave (its instant stops the world: the dome is timed by the clock on the wall)
-          if ((nextStrike -= realDt) <= 0 && strike()) nextStrike = STRIKE * (0.85 + 0.3 * Math.random());
+          if ((nextStrike -= realDt) <= 0 && strike(eye)) nextStrike = STRIKE * (0.85 + 0.3 * Math.random());
+          // and everywhere, slices, which stop nothing, on the clock on the wall
+          if ((nextSlice -= realDt) <= 0) { slice(); nextSlice = SLICE * (0.8 + 0.4 * Math.random()); }
           shake = Math.max(shake, 0.12);
           if (real >= LIVE) { phase = 'fall'; since = 0; heard?.('domain', { what: 'end' }); }
         } else {

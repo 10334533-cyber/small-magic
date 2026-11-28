@@ -124,7 +124,7 @@ export function createCleave({ air, world, ruin, fx, scene, camera, heard }) {
   // what the finishing pass is told: the line on the screen (two ends, 0 to 1), which beat of the instant and how far
   // into it, the ring round the view as it is let go, the colours parting, and the rings going out from the line
   // (how far this cut reaches, and whether it is the Shrine's, black and red: a domain's cuts are; the staff's are not)
-  let reach = REACH, red = 0, quick = false, lineD = 20, seen = true;
+  let reach = REACH, red = 0, quick = false, lineD = 20, seen = true, ring = true, slow = true;
   const post = { red: 0, a: new THREE.Vector2(), b: new THREE.Vector2(), mode: 0, k: 0, lens: 0, fringe: 0, ring: 0, ringPower: 0, focus: 0, pulse: 0, written: 0, split: 0, atlas: world.atlas ?? null, C: new THREE.Vector3(), N: new THREE.Vector3(0, 1, 0), M: new THREE.Vector3(0, 0, 1), age: 0, haze: 0, frame: 0, circle: 0, camera };
   let ringAge = -1, haze = 0;
   const RING_HOLD = 0.1;
@@ -252,7 +252,7 @@ export function createCleave({ air, world, ruin, fx, scene, camera, heard }) {
     U.uCutO.value.set(eye.x, eye.y, eye.z, reach);
     U.uCutA.value.set(e1.x, e1.y, e1.z, theta);
     U.uCutB.value.set(e2.x, e2.y, e2.z, 0);
-    seam = SEAM; since = quick ? -1 : 0; shake = 0; haze = quick ? 0.35 : 1;
+    seam = SEAM; since = quick || !slow ? -1 : 0; shake = 0; haze = quick ? 0.35 : 1;
     // (the rings: round the middle of the cut, as far off as the first thing it crossed there, in the cut's own sheet
     // tipped a little about the line of the cut, so that the eye is just over it: they hug the cut, come at the eye
     // and pass under it, and far out lie along the cut itself)
@@ -337,7 +337,7 @@ export function createCleave({ air, world, ruin, fx, scene, camera, heard }) {
       const pressed = down && !lastDown;
       if (pressed && phase === 'idle') {
         // the first press takes the brush out: the world stops, the view is held where it is, and the brush is free
-        phase = 'aim'; aimT = 0; theta = 0; path.length = 0; reach = REACH; red = 0; post.red = 0; inkMat.uniforms.uRed.value = 0; quick = false;
+        phase = 'aim'; aimT = 0; theta = 0; path.length = 0; reach = REACH; red = 0; post.red = 0; inkMat.uniforms.uRed.value = 0; quick = false; ring = true; slow = true;
         euler.setFromQuaternion(camera.quaternion, 'YXZ'); brush.yaw = euler.y - Math.PI; brush.pitch = -euler.x; brush.x = 0; brush.y = 0;
         heard?.('cleave', { what: 'aim' });
       } else if (pressed && phase === 'aim') {
@@ -424,12 +424,14 @@ export function createCleave({ air, world, ruin, fx, scene, camera, heard }) {
         inkMat.uniforms.uFlare.value = flare; inkMat.uniforms.uSurge.value = ft < T.write ? flare : -1; inkMat.uniforms.uFade.value = 1; inkMat.uniforms.uCount.value = Math.max(4, Math.round(Math.abs(theta) / (INK * 2.6)));
         layRibbon(INK * (1 + 0.35 * flare));
         stroke.visible = ft < T.write;
-        if (ft < T.write) { post.circle = 1; post.written = flare; }
+        if (ft < T.write) { post.circle = ring ? 1 : 0; post.written = ring ? flare : 0; }
         else if (ft < T.duo) { post.mode = 1; post.k = fb - 2; post.circle = 2; }
         else if (ft < T.flash) { post.mode = 2; post.k = 0.1; post.circle = 3; }
         else if (ft < T.dark) { post.mode = 3; post.k = (fb - 4) / 4; post.circle = 2; }
         else if (ft < T.flash2) { post.mode = 2; post.k = 1.1; post.circle = 3; }
         else if (ft < T.back) { post.mode = 4; post.k = fb === 10 ? 0.35 : 0.72; }
+        // (a domain's: no circle round the view, at any beat)
+        if (!ring) { post.circle = 0; post.written = 0; }
         if (ft >= T.duo && !cutDone) cut();
         if (ft >= T.dark && landed) { heard?.('cleave', landed); landed = null; }
         if (ft >= T.rings && ringAge < 0 && cutDone && t < T.rings + F * 2) { ringAge = 0; post.reached = false; post.burst = false; kick(1); }
@@ -450,9 +452,24 @@ export function createCleave({ air, world, ruin, fx, scene, camera, heard }) {
       const lx = (post.b.x - post.a.x) * camera.aspect, ly = post.b.y - post.a.y;
       post.up = ((pn.x - mx) * camera.aspect * -ly + (pn.y - my) * lx) < 0 ? -1 : 1;
     },
+    /**
+     * A cut and nothing else: what lies in the sheet through `eyeAt` and the ways `from` and `to`, within `far` of it,
+     * comes apart along it, as the Cleave cuts. No instant, no line on the screen, the world not stopped, no seam lit;
+     * and it does not wait on a Cleave being made, or stop one. (A domain's, many to the second.) Says what it cut.
+     */
+    slice(eyeAt, from, to, far = 15) {
+      const a = from.clone().normalize(), b = to.clone().normalize(), N = V().crossVectors(a, b);
+      if (N.lengthSq() < 1e-10) return null;
+      N.normalize();
+      const E1 = a.clone(), E2 = V().crossVectors(N, E1).normalize(), th = Math.atan2(b.dot(E2), b.dot(E1));
+      if (N.y < 0) N.multiplyScalar(-1);
+      const down = V().set(0, -1, 0).addScaledVector(N, N.y);
+      const way = down.length() > 0.3 ? down.normalize() : b.clone().sub(a).normalize();
+      return ruin?.cleave?.({ eye: eyeAt.clone(), n: N, e1: E1, e2: E2, theta: th, reach: far, slide: way }) ?? null;
+    },
     /** For checks: draw a stroke from one direction to another and let go, as a player would. */
-    strike(eyeAt, from, to, { reach: far = REACH, red: shrine = false, quick: fast = false, D = 20 } = {}) {
-      reach = far; red = shrine ? 1 : 0; quick = fast; lineD = D; seen = true; post.red = red; inkMat.uniforms.uRed.value = red; seed = Math.random() * 100; inkMat.uniforms.uSeed.value = seed;
+    strike(eyeAt, from, to, { reach: far = REACH, red: shrine = false, quick: fast = false, D = 20, circle = true, after = true } = {}) {
+      reach = far; red = shrine ? 1 : 0; quick = fast; lineD = D; seen = true; ring = circle; slow = after; post.red = red; inkMat.uniforms.uRed.value = red; seed = Math.random() * 100; inkMat.uniforms.uSeed.value = seed;
       phase = 'draw'; lastDown = true; drawT = 0; eye.copy(eyeAt); d0.copy(from).normalize(); d1.copy(to).normalize(); path.length = 0; path.push(d0.clone(), d1.clone()); sheet();
       phase = 'strike'; t = 0; cutDone = false; lastDown = false;
       if (quick) onScreen();
