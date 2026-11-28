@@ -3,8 +3,9 @@
 // Held, the world all but stops, the look is held (they can still move: the circles go with them), and the look moves a
 // brush over it (as Defensive Magic's does): wherever it goes small circles of light are written in the air a few
 // metres out, each turning, each facing the mark (what the middle of the view rested on as the brush came out). Let go,
-// they fire, one after another, as fast as they were written: each a beam, white at its heart and edged in pale violet,
-// straight at the mark, so that all of them close on it. A beam goes until it meets something, and there it bores in.
+// they fire, one after another, as fast as they were written: each a shot, white at its heart and edged in pale
+// violet, that goes at the mark along an arc of its own (bowed out its own way, and as much as it likes), homing on it
+// as it moves, so that all of them close on it from every side. A shot goes until it meets something, and bores in.
 //
 // The other button: the great Zoltraak. Three great circles are written one behind another before the staff, and from
 // them one beam as wide as a man, straight along the look: it goes through what is built and what grows as if they were
@@ -67,7 +68,7 @@ export function createZoltraak({ scene, camera, world, ruin, fx, heard, tint = [
   const bg = new THREE.InstancedBufferGeometry();
   bg.setAttribute('position', new THREE.Float32BufferAttribute([0, -1, 0, 1, -1, 0, 1, 1, 0, 0, 1, 0], 3));
   bg.setIndex([0, 1, 2, 0, 2, 3]);
-  const BP = 96, bA = new THREE.InstancedBufferAttribute(new Float32Array(BP * 3), 3), bB = new THREE.InstancedBufferAttribute(new Float32Array(BP * 3), 3), bT = new THREE.InstancedBufferAttribute(new Float32Array(BP * 3).fill(-99), 3);
+  const BP = 720, bA = new THREE.InstancedBufferAttribute(new Float32Array(BP * 3), 3), bB = new THREE.InstancedBufferAttribute(new Float32Array(BP * 3), 3), bT = new THREE.InstancedBufferAttribute(new Float32Array(BP * 3).fill(-99), 3);
   for (const a of [bA, bB, bT]) a.setUsage(THREE.DynamicDrawUsage);
   bg.setAttribute('aA', bA); bg.setAttribute('aB', bB); bg.setAttribute('aT', bT);
   bg.instanceCount = BP;
@@ -131,31 +132,72 @@ export function createZoltraak({ scene, camera, world, ruin, fx, heard, tint = [
     for (let k = 0; k < 5; k++) fx.spawn({ kind: 3, x: o.c.x + rnd(0.15), y: o.c.y + rnd(0.15), z: o.c.z + rnd(0.15), vx: rnd(0.5), vy: rnd(0.5), vz: rnd(0.5), life: 0.35, size: [0.07, 0.025], colour: [0.85, 0.7, 1] });
   }
   /** A beam is drawn from a to b, so wide, seen so long. */
-  function beam(a, b, wide = 1, seen = BEAM) {
-    const j = nextB++ % BP;
+  function beam(a, b, wide = 1, seen = BEAM, at = null) {
+    const j = at !== null ? at % BP : nextB++ % BP;
     bA.array.set([a.x, a.y, a.z], j * 3); bB.array.set([b.x, b.y, b.z], j * 3); bT.array.set([clock, wide, seen], j * 3);
     bA.needsUpdate = bB.needsUpdate = bT.needsUpdate = true;
   }
-  /** A circle looses its beam at the mark: to the first thing in its way, and there it bores in. */
+  // ---- the shots: each goes from its circle to the mark along an arc of its own, and homes on it ----
+  /** How fast a shot goes along its arc (m/s); in how many pieces its arc is drawn; how far out of the straight its arc bows (of the way). */
+  const FLY = 95, SEGS = 12, BOW = [0.25, 0.6], TRAIL = 0.5;
+  const shots = [];
+  /** Where a shot is at u (0 to 1) along its arc, now: from where it left, bowed out its own way, to where the mark is. */
+  function arcAt(s, u, out) {
+    const a = s.a, b = mark, k = 1 - u;
+    // (the bow: square to the way, turned its own way about it, as much as the way is long)
+    tmp2.copy(b).sub(a); const len = tmp2.length(); tmp2.normalize();
+    const side = V().crossVectors(tmp2, U0); if (side.lengthSq() < 1e-6) side.set(1, 0, 0); side.normalize().applyAxisAngle(tmp2, s.turn);
+    const c = V().copy(a).lerp(b, 0.45).addScaledVector(side, len * s.bow);
+    return out.set(k * k * a.x + 2 * k * u * c.x + u * u * b.x, k * k * a.y + 2 * k * u * c.y + u * u * b.y, k * k * a.z + 2 * k * u * c.z + u * u * b.z);
+  }
+  /** A circle looses its shot. */
   function fire(o) {
     o.fired = true;
-    dir.copy(mark).sub(o.c).normalize();
-    const hit = world.aim(o.c, dir, REACH), block = ruin ? ruin.ray(o.c, dir, hit.dist) : null;
-    let far = block ?? (hit.none ? REACH : hit.dist), stopped = false;
-    const end = V().copy(o.c).addScaledVector(dir, far);
-    // (a ward in its way: it stops there)
-    const ward = hooks.block?.(o.c, end);
-    if (ward) { end.copy(ward); far = end.distanceTo(o.c); stopped = true; }
-    beam(o.c, end);
     writeCircle(o.i, o.c, o.r, o.u, clock - 1, clock, 0);
     if (clock - heardAt > 0.03) { heardAt = clock; heard?.('zoltraak', { what: 'fire' }); }
-    hooks.passed?.(o.c, end, false);
-    if (!stopped && hit.none && block === null) return;
-    // where it struck: what is built broken there, the ground scored, sparks and dust
-    if (!stopped) { ruin?.blast(end, 1.35, 1.6); if (block === null && hit.ground && !hit.water) world.mark(end.x, end.z, 0.35, 0, 0.9); }
-    for (let k = 0; k < 12; k++) fx.spawn({ kind: 1, x: end.x, y: end.y, z: end.z, vx: -dir.x * 4 + rnd(5), vy: 2 + rnd(4), vz: -dir.z * 4 + rnd(5), life: 0.3 + 0.4 * Math.random(), size: [0.06, 0.015], colour: Math.random() < 0.5 ? [1, 0.95, 1] : [0.8, 0.6, 1], grav: -8, drag: 1 });
+    shots.push({ a: o.c.clone(), u: 0, turn: Math.random() * Math.PI * 2, bow: BOW[0] + (BOW[1] - BOW[0]) * Math.random(), base: nextB, seg: 0, at: o.c.clone() });
+    nextB = (nextB + SEGS) % BP;
+  }
+  /** A shot comes to the end of its way, or meets something on it: there it bores in. */
+  function struckAt(end, way, stopped, hitGround) {
+    if (!stopped) { ruin?.blast(end, 1.35, 1.6); if (hitGround) world.mark(end.x, end.z, 0.35, 0, 0.9); }
+    for (let k = 0; k < 12; k++) fx.spawn({ kind: 1, x: end.x, y: end.y, z: end.z, vx: -way.x * 4 + rnd(5), vy: 2 + rnd(4), vz: -way.z * 4 + rnd(5), life: 0.3 + 0.4 * Math.random(), size: [0.06, 0.015], colour: Math.random() < 0.5 ? [1, 0.95, 1] : [0.8, 0.6, 1], grav: -8, drag: 1 });
     if (!stopped) for (let k = 0; k < 3; k++) fx.spawn({ kind: 2, x: end.x + rnd(0.3), y: end.y + 0.2, z: end.z + rnd(0.3), vx: rnd(1), vy: 0.8 + Math.random(), vz: rnd(1), life: 1 + Math.random(), size: [0.4, 1.6], colour: [0.7, 0.65, 0.62], alpha: 0.3, drag: 1 });
     fx.spawn({ kind: 6, x: end.x, y: end.y + 0.2, z: end.z, life: 0.12, size: [0.4, 2.2], colour: [0.85, 0.7, 1], alpha: 0.8 });
+  }
+  /** The shots go on: along their arcs, which bend after the mark as it moves; what they meet on the way stops them. */
+  function fly(realDt) {
+    for (let k = shots.length - 1; k >= 0; k--) {
+      const s = shots[k];
+      // (how far along: its arc's length, roughly, as it is now)
+      const len = s.a.distanceTo(mark) * (1 + 0.6 * s.bow), was = s.u;
+      s.u = Math.min(1, s.u + (FLY * realDt) / Math.max(1, len));
+      const from = s.at.clone(), to = arcAt(s, s.u, V());
+      // what is in the way of this stretch of it
+      const way = V().copy(to).sub(from), step = way.length(); way.normalize();
+      let end = null, stopped = false, ground = false;
+      if (step > 1e-4) {
+        const hit = world.aim(from, way, step), block = ruin ? ruin.ray(from, way, hit.dist) : null;
+        if (block !== null) end = V().copy(from).addScaledVector(way, block);
+        else if (!hit.none && hit.dist < step) { end = V().copy(from).addScaledVector(way, hit.dist); ground = hit.ground && !hit.water; }
+        const ward = hooks.block?.(from, end ?? to);
+        if (ward) { end = V().copy(ward); stopped = true; }
+        hooks.passed?.(from, end ?? to, false);
+      }
+      // (drawn: each piece of its arc as the head passes it, each fading in its own time)
+      const reach = end ? was + (s.u - was) * (from.distanceTo(end) / Math.max(1e-4, step)) : s.u;
+      while (s.seg < SEGS && (s.seg + 1) / SEGS <= reach + 1e-6) {
+        const p = arcAt(s, s.seg / SEGS, V()), q = arcAt(s, (s.seg + 1) / SEGS, V());
+        beam(p, q, 1, TRAIL, s.base + s.seg); s.seg++;
+      }
+      s.at.copy(end ?? to);
+      if (end || s.u >= 1) {
+        // (the last of it, to where it struck)
+        if (s.seg < SEGS) beam(arcAt(s, s.seg / SEGS, V()), s.at, 1, TRAIL, s.base + s.seg);
+        struckAt(s.at, way, stopped, ground || (!end && s.u >= 1));
+        shots.splice(k, 1);
+      }
+    }
   }
 
   /** The great one goes: one beam as wide as a man, along the look, through all but the land. */
@@ -209,6 +251,8 @@ export function createZoltraak({ scene, camera, world, ruin, fx, heard, tint = [
     },
     /** The brush put somewhere (for one who draws without a mouse), as turns from the middle of the look: x right, y down. */
     brushTo(x, y) { brush.x = x; brush.y = y; },
+    /** The mark moved (one who has no look to follow: the rival keeps it on them), for the shots to home on. */
+    aim(p) { mark.copy(p); },
     /**
      * Each frame while it is the spell in hand: held, circles are written where the brush goes; let go, they fire.
      * frame: whose eye and look ({ eye, quat }; the camera's by default; the look is taken as it begins, the eye
@@ -250,7 +294,7 @@ export function createZoltraak({ scene, camera, world, ruin, fx, heard, tint = [
       return true;
     },
     cancel() { if (phase === 'draw') { phase = volley.length ? 'fire' : 'idle'; dot.visible = false; } else if (phase === 'great') { phase = 'idle'; for (const g of greatRings) cS.array[g.i * 4] = -99; cS.needsUpdate = true; } },
-    clear() { phase = 'idle'; volley.length = 0; greatRings.length = 0; dot.visible = false; cS.array.fill(-99); cS.needsUpdate = true; bT.array.fill(-99); bT.needsUpdate = true; ink = 0; inkLeft = 0; },
+    clear() { phase = 'idle'; volley.length = 0; shots.length = 0; greatRings.length = 0; dot.visible = false; cS.array.fill(-99); cS.needsUpdate = true; bT.array.fill(-99); bT.needsUpdate = true; ink = 0; inkLeft = 0; },
     update(realDt) {
       clock += realDt; circleMat.uniforms.uNow.value = clock; beamMat.uniforms.uNow.value = clock;
       greatWait = Math.max(0, greatWait - realDt);
@@ -260,11 +304,12 @@ export function createZoltraak({ scene, camera, world, ruin, fx, heard, tint = [
       // (the circles not yet fired go with whoever wrote them)
       if (phase === 'fire' || phase === 'draw') { E0.copy(eye); for (const o of volley) if (!o.fired) { o.c.copy(E0).add(o.off); face(o); writeCircle(o.i, o.c, o.r, o.u, o.born, -99, 0); } }
       // (theirs, as they fire: the mark is wherever the middle of their look rests now, so the beams follow it)
-      if (phase === 'fire' && follow && !frameNow) {
+      if ((phase === 'fire' || shots.length) && follow && !frameNow) {
         camera.getWorldDirection(dir);
         const hit = world.aim(camera.position, dir, REACH), block = ruin ? ruin.ray(camera.position, dir, hit.dist) : null;
         mark.copy(camera.position).addScaledVector(dir, block ?? (hit.none ? 60 : hit.dist));
       }
+      fly(realDt);
       if (phase === 'fire') {
         // (a small impact frame as the first goes: an instant of ink, and turned about)
         if (firstShot) { firstShot = false; struck.copy(mark); ink = 1; inkLeft = 0.05; white = Math.max(white, 0.2); shake = Math.max(shake, 0.25); }

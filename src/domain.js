@@ -21,7 +21,7 @@ const R = 24, RISE = 1.1, LIVE = 7, FALL = 0.9, CUTS = 110, POOL = 512, CUT_LIFE
 /** The two kinds of the Shrine's cuts: a true Cleave where they look, with its instant, every STRIKE seconds; and
  * everywhere, every SLICE seconds, a cut as the Cleave's that only cuts (cleave.slice: nothing stops), drawn as a
  * line. How wide each is (radians each side), and how far from its mark a slice is made from (m). */
-const STRIKE = 3, SLICE = 0.16, SPAN = [0.22, 0.42], SLICE_SPAN = [0.25, 0.4], NEAR = 3.5;
+const STRIKE = 1.15, SLICE = 0.16, SPAN = [0.22, 0.42], SLICE_SPAN = [0.25, 0.4], NEAR = 3.5;
 
 export function createDomain({ air, world, fx, ruin, scene, camera, cleave, heard, strikes = true }) {
   const U = air.uniforms, rnd = fx.rnd, shared = () => Object.fromEntries(Object.keys(U).map((k) => [k, U[k]]));

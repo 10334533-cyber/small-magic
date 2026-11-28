@@ -293,7 +293,7 @@ export function createRival({ air, world, fx, fire, ruin, scene, camera, walker,
       // its great spells go on whatever it is doing
       blast.update(dt, realDt, camera.position); hole.update(dt, realDt, camera.position); twister.update(dt, realDt, camera.position); purple.update(dt, realDt, camera.position);
       domain.update(dt, realDt, camera.position);
-      guard.update(realDt, realDt); zolt.update(realDt);
+      guard.update(realDt, realDt); zolt.aim(them(V()).addScaledVector(walker.vel, 0.15)); zolt.update(realDt);
       // (where it looks from: its eye, at them)
       frame.eye.copy(me.feet).setY(me.feet.y + 1.66); them(tmp); lookM.lookAt(frame.eye, tmp, UP); frame.quat.setFromRotationMatrix(lookM);
       // its ward stops what of theirs comes through it: fire, and Hollow Purple leaves nothing of it
@@ -310,7 +310,7 @@ export function createRival({ air, world, fx, fire, ruin, scene, camera, walker,
       guardCool = Math.max(0, guardCool - realDt);
       // its domain, while it stands: a Cleave across them every second or so, from its eye, quick, in black and red
       if (domain.phase === 'live' && cleave && cleave.phase === 'idle' && (domStrike -= realDt) <= 0) {
-        domStrike = 3;
+        domStrike = 1.15;
         them(tmp); dir.copy(tmp).sub(frame.eye); const D = dir.length(); dir.normalize();
         const across = tmp2.crossVectors(dir, UP).normalize().applyAxisAngle(dir, Math.random() * Math.PI), h = Math.tan(0.35);
         cleave.strike(frame.eye.clone(), dir.clone().addScaledVector(across, -h).normalize(), dir.clone().addScaledVector(across, h).normalize(), { reach: D + 10, red: true, quick: true, D, circle: false, after: false });
