@@ -443,14 +443,70 @@ export async function createRuin({ air, meadow, scene, fx, say, turn }) {
   const rouseAll = () => { for (const C of comps) letGo(C); };
 
   const seenP = new Float32Array(ids.length * 3).fill(1e9), seenQ = new Float32Array(ids.length * 4), hq = new THREE.Quaternion();
+  // ---- drawn between the readings ----
+  // The physics goes in steps of a sixtieth of a second on the card, and where each piece is has to be read back from
+  // it, which takes a while: with the card busy drawing, a reading came back about seventeen times a second, some
+  // fifty milliseconds after it was asked for, and not evenly. Drawn where they were last read, falling stones stood
+  // still for several frames and then jumped. So the last few readings of every piece are kept, each with the step it
+  // was taken at, and the pieces are drawn as they were a little while ago, on a clock that runs as steadily as the
+  // physics' own: between the two readings either side of that moment. (How far behind is learnt from how late the
+  // readings come, so that there is nearly always one on either side.) A piece set somewhere since it was last read,
+  // or that went further between two readings than it could have by moving, is drawn where it is.
+  const RING = 4, ringP = Array.from({ length: RING }, () => new Float64Array(ids.length * 3)), ringQ = Array.from({ length: RING }, () => new Float64Array(ids.length * 4)), ringStep = new Float64Array(RING).fill(-1e9);
+  let ringAt = -1, readings = 0, behind = 3;
+  const simClock = () => world.stepCount + (world.owed ?? 0) / DT;
+  {
+    const read = world.read.bind(world);
+    world.read = (bodies) => {
+      if (world.reading) return read(bodies);
+      const step = world.stepCount, p = read(bodies);
+      p.then(() => {
+        // (how far the clock is past the reading before this one: drawn that far behind, the moment drawn is always between two)
+        if (readings > 0) behind += (Math.min(30, simClock() - ringStep[ringAt] + 0.5) - behind) * (simClock() - ringStep[ringAt] + 0.5 > behind ? 0.5 : 0.05);
+        ringAt = (ringAt + 1) % RING; ringStep[ringAt] = step; readings++;
+        const P = ringP[ringAt], Q = ringQ[ringAt];
+        for (let k = 0; k < ids.length; k++) { const body = s.bodies[ids[k]]; if (!body) continue; P.set(body.position, k * 3); Q.set(body.rotation, k * 4); }
+      }, () => {});
+      return p;
+    };
+  }
   let halvesNew = false;
   function draw() {
     let lo = Infinity, hi = -1;
     stir = 0;
+    // which two readings the moment drawn falls between, and how far along
+    let A = ringAt, B = ringAt, t = 1;
+    if (readings >= 2) {
+      const at = simClock() - behind;
+      for (let n = 0; n < RING - 1; n++) {
+        const b = (ringAt - n + RING) % RING, a = (b - 1 + RING) % RING;
+        if (ringStep[a] < -1e8) break;
+        if (at >= ringStep[a] || n === RING - 2) { A = a; B = b; t = Math.max(0, Math.min(1, (at - ringStep[a]) / Math.max(1, ringStep[b] - ringStep[a]))); break; }
+      }
+      // (past the newest: drawn at the newest)
+      if (at >= ringStep[ringAt]) { A = B = ringAt; t = 1; }
+    }
+    const P0 = ringP[A], P1 = ringP[B], Q0 = ringQ[A], Q1 = ringQ[B], PN = ringP[ringAt];
     for (let k = 0; k < ids.length; k++) {
       const piece = s.pieces[ids[k]];
       // (while time is gone back over they are drawn where they were, which the spell of time has written here)
-      if (!replay) { const body = s.bodies[ids[k]], own = cap[k]; pos.set(own ? own.p : body ? body.position : piece.pos, k * 3); rot.set(own ? own.q : body ? body.rotation : piece.rot, k * 4); }
+      if (!replay) {
+        const body = s.bodies[ids[k]], own = cap[k];
+        if (own || !body) { pos.set(own ? own.p : piece.pos, k * 3); rot.set(own ? own.q : piece.rot, k * 4); }
+        else {
+          const bp = body.position, a3 = k * 3, a4 = k * 4;
+          if (readings < 2 || A === B || bp[0] !== PN[a3] || bp[1] !== PN[a3 + 1] || bp[2] !== PN[a3 + 2] || Math.abs(P1[a3] - P0[a3]) + Math.abs(P1[a3 + 1] - P0[a3 + 1]) + Math.abs(P1[a3 + 2] - P0[a3 + 2]) > 3) {
+            if (readings >= 2 && A !== B && bp[0] === PN[a3] && bp[1] === PN[a3 + 1] && bp[2] === PN[a3 + 2]) { pos.set(P1.subarray(a3, a3 + 3), a3); rot.set(Q1.subarray(a4, a4 + 4), a4); }
+            else { pos.set(bp, a3); rot.set(body.rotation, a4); }
+          } else {
+            pos[a3] = P0[a3] + (P1[a3] - P0[a3]) * t; pos[a3 + 1] = P0[a3 + 1] + (P1[a3 + 1] - P0[a3 + 1]) * t; pos[a3 + 2] = P0[a3 + 2] + (P1[a3 + 2] - P0[a3 + 2]) * t;
+            // (turned the short way round, and made a turn again)
+            const sg = Q0[a4] * Q1[a4] + Q0[a4 + 1] * Q1[a4 + 1] + Q0[a4 + 2] * Q1[a4 + 2] + Q0[a4 + 3] * Q1[a4 + 3] < 0 ? -1 : 1;
+            const x = Q0[a4] + (Q1[a4] * sg - Q0[a4]) * t, y = Q0[a4 + 1] + (Q1[a4 + 1] * sg - Q0[a4 + 1]) * t, z = Q0[a4 + 2] + (Q1[a4 + 2] * sg - Q0[a4 + 2]) * t, w = Q0[a4 + 3] + (Q1[a4 + 3] * sg - Q0[a4 + 3]) * t;
+            const l = Math.hypot(x, y, z, w) || 1; rot[a4] = x / l; rot[a4 + 1] = y / l; rot[a4 + 2] = z / l; rot[a4 + 3] = w / l;
+          }
+        }
+      }
       if (partOfK[k]) continue;
       // (most of them stand still: only one that has moved since it was last drawn is drawn again, and only that stretch of them is sent to the card)
       const p3 = k * 3, q4 = k * 4;
