@@ -15,13 +15,13 @@ import { AIR } from './air.js';
 /** Which spell's key makes which domain. */
 export const DOMAINS = { cleave: { kind: 'shrine', name: 'Malevolent Shrine' } };
 /** The dome's radius (m); how long it takes to rise, how long it stands, how long it takes to fall (s). */
-const R = 24, RISE = 1.1, LIVE = 7, FALL = 0.9, CUTS = 40, POOL = 256, CUT_LIFE = 0.3;
+const R = 24, RISE = 1.1, LIVE = 7, FALL = 0.9, CUTS = 110, POOL = 512, CUT_LIFE = 0.16;
 
 /** How long between the Shrine's Cleaves (s of real time; the first comes as the dome closes); how wide each is (radians each side of what it is aimed at). */
 /** The two kinds of the Shrine's cuts: a true Cleave where they look, with its instant, every STRIKE seconds; and
  * everywhere, every SLICE seconds, a cut as the Cleave's that only cuts (cleave.slice: nothing stops), drawn as a
  * line. How wide each is (radians each side), and how far from its mark a slice is made from (m). */
-const STRIKE = 1.15, SLICE = 0.38, SPAN = [0.22, 0.42], SLICE_SPAN = [0.45, 0.8], NEAR = 6;
+const STRIKE = 1.15, SLICE = 0.16, SPAN = [0.22, 0.42], SLICE_SPAN = [0.25, 0.4], NEAR = 3.5;
 
 export function createDomain({ air, world, fx, ruin, scene, camera, cleave, heard, strikes = true }) {
   const U = air.uniforms, rnd = fx.rnd, shared = () => Object.fromEntries(Object.keys(U).map((k) => [k, U[k]]));
@@ -44,9 +44,9 @@ export function createDomain({ air, world, fx, ruin, scene, camera, cleave, hear
         // (and on it, faint, the cuts of it: thin bright lines that come and go)
         vec2 g = vec2(atan(vL.z, vL.x) * 9.0, vL.y * 14.0);
         float sl = abs(fract(g.x * 0.7 + g.y * 0.45 + floor(uNow * 3.0 + aHash(floor(g * 0.5)) * 7.0) * 0.37) - 0.5);
-        c += vec3(2.2, 0.3, 0.2) * smoothstep(0.03, 0.0, sl) * step(0.82, aHash(floor(g * 0.5) + floor(uNow * 4.0)));
+        c += vec3(0.9, 0.12, 0.08) * smoothstep(0.03, 0.0, sl) * step(0.9, aHash(floor(g * 0.5) + floor(uNow * 4.0)));
         c += vec3(2.6, 0.2, 0.08) * (pow(edge, 3.0) * 0.9 + foot * 1.2) + vec3(2.4, 0.6, 0.5) * uFlash;
-        float a = (0.55 + 0.35 * pow(edge, 2.0) + 0.3 * foot) * uOn;
+        float a = (0.32 + 0.3 * pow(edge, 2.0) + 0.25 * foot) * uOn;
         gl_FragColor = vec4(c, a);
       }`,
   }));
@@ -72,7 +72,7 @@ export function createDomain({ air, world, fx, ruin, scene, camera, cleave, hear
         float head = clamp(age / 0.035, 0.0, 1.0), on = step(0.0, age) * (1.0 - smoothstep(0.35, 1.0, u)) * step(u, 1.0);
         vec3 p = mix(aA, aA + (aB - aA) * head, position.x);
         vec3 across = normalize(cross(aB - aA + 1e-4, cameraPosition - p));
-        float w = aW * (0.08 + 0.008 * distance(cameraPosition, p)) * sin(3.14159 * position.x) * (1.0 + 2.0 * (1.0 - smoothstep(0.0, 0.3, u)));
+        float w = aW * (0.035 + 0.004 * distance(cameraPosition, p)) * sin(3.14159 * position.x) * (1.0 + 2.0 * (1.0 - smoothstep(0.0, 0.3, u)));
         p += across * position.y * w * on;
         vY = position.y; vOn = on; vX = position.x;
         gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0);
@@ -133,7 +133,7 @@ export function createDomain({ air, world, fx, ruin, scene, camera, cleave, hear
     const r = cleave.slice(from, d0, d1, NEAR * 2.4);
     // (seen as a line from end to end of it, where it passed its mark)
     A.copy(from).addScaledVector(d0, NEAR * 1.15); B.copy(from).addScaledVector(d1, NEAR * 1.15);
-    cut(A, B, false, 2.2);
+    cut(A, B, false, 1.3);
     if (r && r.welds + r.pieces > 3) heard?.('domain', { what: 'hit', n: r.welds + r.pieces });
     return true;
   }
@@ -148,8 +148,8 @@ export function createDomain({ air, world, fx, ruin, scene, camera, cleave, hear
     const hit = slash && ruin ? ruin.slash(a, b, 0.35, 4 + 4 * Math.random()) : 0;
     // sparks off it, and dust where it met something
     tmp.copy(a).lerp(b, Math.random());
-    for (let q = 0; q < 5; q++) fx.spawn({ kind: 1, x: tmp.x, y: tmp.y, z: tmp.z, vx: rnd(5), vy: rnd(5), vz: rnd(5), life: 0.2 + 0.2 * Math.random(), size: [0.05, 0.012], colour: Math.random() < 0.5 ? [1, 0.25, 0.12] : [1, 0.9, 0.85], drag: 2 });
-    if (hit) for (let q = 0; q < 3; q++) fx.spawn({ kind: 2, x: tmp.x + rnd(0.6), y: tmp.y, z: tmp.z + rnd(0.6), vx: rnd(1), vy: 0.6 + Math.random(), vz: rnd(1), life: 1 + Math.random(), size: [0.4, 1.6], colour: [0.75, 0.68, 0.62], alpha: 0.3, drag: 1 });
+    if (Math.random() < 0.3) for (let q = 0; q < 2; q++) fx.spawn({ kind: 1, x: tmp.x, y: tmp.y, z: tmp.z, vx: rnd(5), vy: rnd(5), vz: rnd(5), life: 0.2 + 0.2 * Math.random(), size: [0.05, 0.012], colour: Math.random() < 0.5 ? [1, 0.25, 0.12] : [1, 0.9, 0.85], drag: 2 });
+    if (hit && Math.random() < 0.3) for (let q = 0; q < 1; q++) fx.spawn({ kind: 2, x: tmp.x + rnd(0.6), y: tmp.y, z: tmp.z + rnd(0.6), vx: rnd(1), vy: 0.6 + Math.random(), vz: rnd(1), life: 1 + Math.random(), size: [0.4, 1.6], colour: [0.75, 0.68, 0.62], alpha: 0.3, drag: 1 });
     // where it runs into the ground, the turf is scored (a few times a second, no more: each is the ground laid again)
     const ga = world.ground(a.x, a.z), gb = world.ground(b.x, b.z);
     if (world.digs && (a.y < ga + 0.15 || b.y < gb + 0.15) && gashes > 0 && Math.max(ga, gb) > world.water) {
@@ -247,18 +247,18 @@ export function createDomain({ air, world, fx, ruin, scene, camera, cleave, hear
         } else if (phase === 'live') {
           on = 1;
           // cuts, from everywhere, faster as it goes on
-          next -= dt; gashes = Math.min(4, gashes + dt * 5);
+          next -= dt; gashes = Math.min(2, gashes + dt * 1.5);
           const rate = CUTS * (0.6 + 0.8 * Math.min(1, since / 2));
           while (next <= 0) {
             next += 1 / rate;
             aim(A);
             D.set(rnd(1), rnd(0.7), rnd(1)).normalize();
-            const len = 2 + 4 * Math.random();
+            const len = 0.8 + 1.6 * Math.random();
             B.copy(A).addScaledVector(D, len / 2); A.addScaledVector(D, -len / 2);
             cut(A, B);
           }
           // and every second or so, a true Cleave (its instant stops the world: the dome is timed by the clock on the wall)
-          if (strikes && (nextStrike -= realDt) <= 0 && strike(eye)) nextStrike = STRIKE * (0.85 + 0.3 * Math.random());
+          if (false && strikes && (nextStrike -= realDt) <= 0 && strike(eye)) nextStrike = STRIKE * (0.85 + 0.3 * Math.random());
           // and everywhere, slices, which stop nothing, on the clock on the wall
           if ((nextSlice -= realDt) <= 0) { slice(); nextSlice = SLICE * (0.8 + 0.4 * Math.random()); }
           shake = Math.max(shake, 0.12);
@@ -271,7 +271,7 @@ export function createDomain({ air, world, fx, ruin, scene, camera, cleave, hear
         dome.visible = on > 0.01; dome.position.copy(C); dome.scale.setScalar(Math.max(0.01, R * size));
         dome.material.uniforms.uOn.value = on; dome.material.uniforms.uFlash.value = flash;
         cuts.visible = phase !== 'rise';
-        wantDark = 0.85 * on;
+        wantDark = 0.6 * on;
         Object.assign(light, { x: C.x, y: C.y + 6, z: C.z, r: R * 1.6, c: [2.2, 0.25, 0.12], power: on * (0.5 + 0.5 * flash) });
         const far = Math.max(0, 1 - Math.hypot(C.x - eye.x, C.z - eye.z) / (R * 3));
         shake *= far;

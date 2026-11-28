@@ -1324,6 +1324,41 @@ export async function createRuin({ air, meadow, scene, fx, say, turn }) {
      * Every block it passes through is torn from its welds and the two sides of the cut are pushed apart across it, so
      * fast (m/s); a tree standing in its way goes over, away from it. Says how many blocks it touched.
      */
+    /**
+     * A net of cuts passes (grid.js): everything whose middle is within the square centred at c (the meadow's
+     * measures), across r and up u, `half` either way, and no more than `deep` before or behind it along d, is cut
+     * loose and parted (thrown a little across the nearest of its lines), and a tree standing in it goes over, away.
+     * `cell`: how far apart its lines are. Says how many blocks it cut.
+     */
+    sweep(c, d, r, u, half, deep, cell, speed) {
+      const C = toPhys(c), D = toPhys(d), Rr = toPhys(r), Uu = toPhys(u);
+      let n = 0;
+      for (const g of groves) {
+        if (g.state !== 'stand') continue;
+        const vx = g.x0 - c.x, vz = g.z0 - c.z;
+        if (Math.abs(vx * d.x + vz * d.z) > deep + 0.4 || Math.abs(vx * r.x + vz * r.z) > half) continue;
+        if (c.y - half > g.pivot[2] + g.H * 0.8 || c.y + half < g.pivot[2]) continue;
+        fall(g, D[0], D[1]);
+      }
+      for (let k = 0; k < ids.length; k++) {
+        const body = s.bodies[ids[k]];
+        if (!body || (partOfK[k] && !logK[k]) || cap[k]) continue;
+        const x = pos[k * 3] - C[0], y = pos[k * 3 + 1] - C[1], z = pos[k * 3 + 2] - C[2];
+        if (pos[k * 3 + 2] < -60) continue;
+        const a = x * D[0] + y * D[1] + z * D[2];
+        if (Math.abs(a) > deep) continue;
+        const pr = x * Rr[0] + y * Rr[1] + z * Rr[2], pu = x * Uu[0] + y * Uu[1] + z * Uu[2];
+        if (Math.abs(pr) > half || Math.abs(pu) > half) continue;
+        s.release(ids[k]); golemDrop(k, null);
+        // (thrown a little across the nearest line of the net, and on the way it was going)
+        const fr = pr / cell - Math.round(pr / cell), fu = pu / cell - Math.round(pu / cell), across = Math.abs(fr) < Math.abs(fu) ? Rr.map((v) => v * Math.sign(fr || 1)) : Uu.map((v) => v * Math.sign(fu || 1));
+        const m = s.mass[ids[k]], v = speed * (0.5 + Math.random());
+        body.applyImpulse([(across[0] * v + D[0] * v * 0.6) * m, (across[1] * v + D[1] * v * 0.6) * m, (across[2] * v + D[2] * v * 0.6 + 0.5) * m]);
+        n++;
+      }
+      if (n) { wake(); rouse(C[0], C[1], C[2], half + 3); }
+      return n;
+    },
     slash(a, b, wide, speed) {
       const A = toPhys(a), Bp = toPhys(b), E = [Bp[0] - A[0], Bp[1] - A[1], Bp[2] - A[2]], L2 = E[0] * E[0] + E[1] * E[1] + E[2] * E[2] || 1e-6;
       // across the cut: square to it and as level as may be

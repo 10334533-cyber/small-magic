@@ -29,12 +29,12 @@ const HOME = [24, 6], WAKE = 55, NEAR = 15, FAR = 30;
 /** A dash: how fast (m/s), how long (s), how long before another. */
 const DASH = 17, DASH_T = 0.24, DASH_WAIT = 0.75;
 /** The spells it casts, the colour of its crystal for each, and how long after each before it casts again (s). */
-const COLOURS = { fire: '#ff7a1c', wind: '#dffff0', zoltraak: '#c9a8ff', great: '#f0dcff', singularity: '#a06bff', tornado: '#8fe0e4', cleave: '#ff3b3b', purple: '#b46bff', domain: '#ff2020' };
-const WAIT = { fire: 0.9, wind: 1.4, zoltraak: 2.6, great: 12, singularity: 9, tornado: 10, cleave: 3, purple: 7, domain: 40 };
+const COLOURS = { grid: '#fff1c9', fire: '#ff7a1c', wind: '#dffff0', zoltraak: '#c9a8ff', great: '#f0dcff', singularity: '#a06bff', tornado: '#8fe0e4', cleave: '#ff3b3b', purple: '#b46bff', domain: '#ff2020' };
+const WAIT = { grid: 4, fire: 0.9, wind: 1.4, zoltraak: 2.6, great: 12, singularity: 9, tornado: 10, cleave: 3, purple: 7, domain: 40 };
 /** Its ward: how long it is drawn (s), and how long before another. */
 const GUARD = 0.3, GUARD_WAIT = 2.6;
 
-export function createRival({ air, world, fx, fire, ruin, scene, camera, walker, spells, cleave, barrier, heard }) {
+export function createRival({ air, world, fx, fire, ruin, scene, camera, walker, spells, cleave, barrier, grid, heard }) {
   const rnd = fx.rnd, V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
   const me = new Walker(world);
   me.feet.set(HOME[0], world.ground(HOME[0], HOME[1]), HOME[1]);
@@ -172,6 +172,7 @@ export function createRival({ air, world, fx, fire, ruin, scene, camera, walker,
     const add = (k, w) => { if (can(k)) options.push([k, w]); };
     add('fire', d < 40 ? 4 : 1);
     add('cleave', d < 32 ? 2.2 : 0.5);
+    if (grid && d < 70) add('grid', 1.2);
     if (d < 24) add('wind', 1.6);
     add('zoltraak', d < 45 ? 2.4 : 1);
     if (d < 60) add('great', 0.7);
@@ -253,6 +254,14 @@ export function createRival({ air, world, fx, fire, ruin, scene, camera, walker,
       zolt.hold(castT < T, dt, frame, zMark);
       return castT > T && zolt.phase === 'idle';
     } else if (k === 'great') return zolt.phase !== 'great' && castT > 0.7;
+    else if (k === 'grid') {
+      // a moment in which its crystal burns, then the lattice, at them
+      if (castT < 0.35) return false;
+      them(target).addScaledVector(walker.vel, 0.4); dir.copy(target).sub(frame.eye).normalize();
+      let hit = false;
+      grid.fire(frame.eye, dir, UP, { owner: 'rival', passed: (C, w) => { if (hit || !grid.within(them(tmp2), C, w)) return; hit = true; if (barrier && barrier.between(frame.eye, tmp2, 2) >= 0) return; knock.copy(w.d).multiplyScalar(14); knock.y = 0; knockT = 0.5; walker.vel.y = Math.max(walker.vel.y, 5); walker.grounded = false; shake = Math.max(shake, 0.4); heard?.('hitSoft'); } });
+      return true;
+    }
     return false;
   }
 
@@ -300,7 +309,7 @@ export function createRival({ air, world, fx, fire, ruin, scene, camera, walker,
       }
       guardCool = Math.max(0, guardCool - realDt);
       // its domain, while it stands: a Cleave across them every second or so, from its eye, quick, in black and red
-      if (domain.phase === 'live' && cleave && cleave.phase === 'idle' && (domStrike -= realDt) <= 0) {
+      if (false && domain.phase === 'live' && cleave && cleave.phase === 'idle' && (domStrike -= realDt) <= 0) {
         domStrike = 1.15;
         them(tmp); dir.copy(tmp).sub(frame.eye); const D = dir.length(); dir.normalize();
         const across = tmp2.crossVectors(dir, UP).normalize().applyAxisAngle(dir, Math.random() * Math.PI), h = Math.tan(0.35);

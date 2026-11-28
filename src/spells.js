@@ -37,7 +37,7 @@ export const SPELLS = [
 ].filter((s) => s.key !== 'colossus' || COLOSSUS);
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 
-export function createSpells({ world, air, fx, fire, staff, beam, ruin, blast, hole, twister, time, cleave, giant, purple, domain, barrier, zoltraak, camera, walker, dom, onSelect }) {
+export function createSpells({ world, air, fx, fire, staff, beam, ruin, blast, hole, twister, time, cleave, giant, purple, domain, barrier, zoltraak, grid, camera, walker, dom, onSelect }) {
   const U = air.uniforms, rnd = fx.rnd, cols = SPELLS.map((s) => new THREE.Color(s.colour));
   const dir = V(0, 0, -1), tip = V(0, 0, 0), tmp = V(0, 0, 0), flat = V(0, 0, 0);
   const bolts = [], gusts = [], flash = { x: 0, y: -999, z: 0, power: 0, r: 1, c: [1, 1, 1] }, shock = { x: 0, z: 0, r: 1, power: 0 };
@@ -53,7 +53,7 @@ export function createSpells({ world, air, fx, fire, staff, beam, ruin, blast, h
     addEventListener('keydown', (e) => { const n = ['Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5', 'Digit6', 'Digit7', 'Digit8', 'Digit9', 'Digit0'].indexOf(e.code); if (n >= 0 && n < SPELLS.length) select(n); });
     dom.addEventListener('wheel', (e) => select(selected + Math.sign(e.deltaY)));
   }
-  let lit = false, altNow = false, altWas = false;
+  let lit = false, altNow = false, altWas = false, gridPassed = null;
   // What is being cast, for whoever makes the sound of it: which spell; whether one is being gathered to throw and how far;
   // whether one is being poured, where it lands, how wide it has spread there, whether that is water. And `heard` is
   // told of what happens at an instant (a thing thrown, a thing landing, a tree shaken).
@@ -114,16 +114,18 @@ export function createSpells({ world, air, fx, fire, staff, beam, ruin, blast, h
     get selected() { return selected; }, select,
     get cast() { return cast; }, set hear(fn) { heard = fn; },
     /** The other button (the right), held or not: with Zoltraak in hand, a press is the great one. */
-    set alt(v) { altNow = Boolean(v); },
+    set alt(v) { altNow = Boolean(v); }, get alt() { return altNow; },
+    /** What their lattice passes through is told this (the rival's ward flares): fn(centre, web). */
+    set gridPassed(fn) { gridPassed = fn; },
     press() { down = true; }, release() { down = false; },
     get busy() { return bolts.length + gusts.length; },
     /** What is in the air: the fire bolts ({ p, v }) and the gusts ({ x, z, dx, dz, wide }), for whoever would get out of their way. */
     get bolts() { return bolts; }, get gusts() { return gusts; },
     /** Whatever is being cast or is in the air comes to nothing (the world is being put back). */
-    reset() { bolts.length = 0; gusts.length = 0; if (channel) { channel = false; blast.cancel(); } if (tether) { tether = false; hole.release(); } if (leash) { leash = false; twister.release(); } cleave?.clear(); giant?.clear(); purple?.clear(); domain?.clear(); barrier?.clear(); zoltraak?.clear(); down = false; hold = 0; cooldown = 0.4; flash.power = 0; shock.power = 0; },
+    reset() { bolts.length = 0; gusts.length = 0; if (channel) { channel = false; blast.cancel(); } if (tether) { tether = false; hole.release(); } if (leash) { leash = false; twister.release(); } cleave?.clear(); grid?.clear(); giant?.clear(); purple?.clear(); domain?.clear(); barrier?.clear(); zoltraak?.clear(); down = false; hold = 0; cooldown = 0.4; flash.power = 0; shock.power = 0; },
     /** How bright the last burst still is to the eye, 0 to 1. */
     get glare() { return flash.power * flash.power * Math.max(0, 1 - Math.hypot(flash.x - camera.position.x, flash.z - camera.position.z) / 50); },
-    blast, hole, twister, cleave, giant, purple, domain, barrier, zoltraak,
+    blast, hole, twister, cleave, giant, purple, domain, barrier, zoltraak, grid,
     update(dt, realDt = dt) {
       const spell = SPELLS[selected], col = cols[selected];
       camera.getWorldDirection(dir);
@@ -161,6 +163,8 @@ export function createSpells({ world, air, fx, fire, staff, beam, ruin, blast, h
         hold = 0;
       } else if (spell.key === 'cleave' && cleave) {
         // The Cleave: held, the staff draws its line across the view; let go, everything it crossed is cut (cleave.js)
+        // (the other button, while no line is out: a lattice of cuts, thrown: grid.js)
+        if (grid && altNow && !altWas && cleave.phase === 'idle') { camera.getWorldDirection(tmp); grid.fire(camera.position, tmp, V(0, 1, 0).applyQuaternion(camera.quaternion), { passed: gridPassed }); kick = 1.2; }
         const was = cleave.phase;
         cleave.hold(down && (cooldown <= 0 || cleave.phase !== 'idle'), camera.position, dir);
         if (cleave.phase === 'aim') { power = 1.1; circle = 0.25; }
@@ -398,6 +402,7 @@ export function createSpells({ world, air, fx, fire, staff, beam, ruin, blast, h
       purple?.update(dt, realDt, camera.position);
       barrier?.update(realDt, realDt);
       zoltraak?.update(realDt);
+      grid?.update(dt);
       domain?.update(dt, realDt, camera.position, Boolean(time && time.phase !== 'idle'));
       const hl0 = hole.light.power >= twister.light.power ? hole.light : twister.light, hl1 = purple && purple.light.power > hl0.power ? purple.light : hl0, hl = domain && domain.light.power > hl1.power ? domain.light : hl1, bl = blast.light.power >= hl.power ? blast.light : hl;
       if (bl.power > flash.power * flash.power) lamp(1, bl.x, bl.y, bl.z, bl.r, bl.c, bl.power); else lamp(1, flash.x, flash.y, flash.z, flash.r, flash.c, flash.power * flash.power);

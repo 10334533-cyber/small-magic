@@ -66,6 +66,7 @@ The sandbox:
 | Defensive Magic (spell 2) | hold, and move the mouse to draw; let go to set | right trigger held, and the right stick |
 | Hollow Purple (spell 0) | hold until blue and red meet, then let go | right trigger, the same |
 | Send the rival away, or call it back | N | — |
+| Cleave's lattice (spell 9) | right button: a net of cuts thrown along the look | left trigger |
 | Reset the meadow | R | hold the top one of the four |
 | Pause | P | Start |
 

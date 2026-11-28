@@ -898,7 +898,7 @@ export function createSound({ offline = 0 } = {}) {
       if (o.what === 'gather') { domainHum?.stop(at + 0.05); domainHum = play('glint', { at, gain: 0.25, rate: 0.4, low: 1800, shape: [[0, 0.1], [1, 1], [8, 0.8]] }); return; }
       if (o.what === 'none') { domainHum?.stop(at + 0.1); domainHum = null; return; }
       if (o.what === 'expand') { domainHum?.stop(at + 0.05); domainHum = null; duck(at, 0.15, 1.2); play('boom', { at, gain: 1.0, rate: 0.6 }); play('slam', { at, gain: 0.7, rate: 0.5 }); play('shing', { at: at + 0.9, gain: 0.7, rate: 0.8, to: head }); return; }
-      if (o.what === 'cut') { if (at - domainCut > 0.05) { domainCut = at; play('slash', { at, gain: 0.18 + 0.15 * Math.random(), rate: 1.2 + 0.6 * Math.random(), air: 0.2 }); } return; }
+      if (o.what === 'cut') { if (at - domainCut > 0.09) { domainCut = at; play('slash', { at, gain: 0.18 + 0.15 * Math.random(), rate: 1.2 + 0.6 * Math.random(), air: 0.2 }); } return; }
       if (o.what === 'hit') { play('rockbreak', { at, gain: Math.min(0.6, 0.15 + o.n / 40), rate: 0.9 + 0.3 * Math.random() }); return; }
       if (o.what === 'impact') { play('clang', { at, gain: 0.45, rate: 0.7, to: head }); play('thump', { at, gain: 0.5, rate: 0.6, to: head }); return; }
       if (o.what === 'end') { play('glint', { at, gain: 0.2, rate: 0.5, rev: true, low: 2000, shape: [[0, 1], [0.8, 0.001]] })?.stop(at + 1); return; }

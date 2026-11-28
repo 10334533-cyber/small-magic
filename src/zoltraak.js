@@ -82,7 +82,7 @@ export function createZoltraak({ scene, camera, world, ruin, fx, heard, tint = [
         float head = clamp(age / 0.03, 0.0, 1.0), on = step(0.0, age) * step(u, 1.0) * (1.0 - smoothstep(0.3, 1.0, u));
         vec3 p = mix(aA, mix(aA, aB, head), position.x);
         vec3 across = normalize(cross(aB - aA + 1e-4, cameraPosition - p));
-        float w = (0.12 * aT.y + 0.005 * distance(cameraPosition, p)) * (1.0 + 1.4 * (1.0 - smoothstep(0.0, 0.25, u))) * (0.6 + 0.4 * (1.0 - position.x));
+        float w = (0.26 * aT.y + 0.008 * distance(cameraPosition, p)) * (1.0 + 1.4 * (1.0 - smoothstep(0.0, 0.25, u))) * (0.6 + 0.4 * (1.0 - position.x));
         p += across * position.y * w * on;
         vY = position.y; vOn = on; vX = position.x;
         gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0);
@@ -103,7 +103,7 @@ export function createZoltraak({ scene, camera, world, ruin, fx, heard, tint = [
   const brush = { x: 0, y: 0 }, E0 = V(), Q0 = new THREE.Quaternion(), U0 = V(), mark = V(), dir = V(), tmp = V(), tmp2 = V(), last = { x: 1e9, y: 1e9 }, struck = V();
   const gEye = V(), gDir = V(), gU = V(), gR = V();
   const greatRings = [];
-  let frameNow = null;
+  let frameNow = null, follow = false, firstShot = false;
   /** The circles of the volley being written or fired: { i, off, c, r, u, fired } */
   const volley = [];
   const way = (x, y, out) => out.set(Math.sin(x) * Math.cos(y), Math.sin(y), -Math.cos(x) * Math.cos(y)).applyQuaternion(Q0);
@@ -220,6 +220,7 @@ export function createZoltraak({ scene, camera, world, ruin, fx, heard, tint = [
       if (down && phase === 'idle') {
         phase = 'draw'; aimT = 0; written = 0; volley.length = 0; brush.x = brush.y = 0; last.x = last.y = 1e9;
         E0.copy(eye); Q0.copy(frame?.quat ?? camera.quaternion); U0.set(0, 1, 0).applyQuaternion(Q0);
+        follow = !markAt;
         if (markAt) mark.copy(markAt);
         else {
           dir.set(0, 0, -1).applyQuaternion(Q0);
@@ -233,7 +234,7 @@ export function createZoltraak({ scene, camera, world, ruin, fx, heard, tint = [
         E0.copy(eye);
         if (Math.hypot(brush.x - last.x, brush.y - last.y) * OUT > APART) { write(); last.x = brush.x; last.y = brush.y; }
         way(brush.x, -brush.y, dir); dot.position.copy(E0).addScaledVector(dir, OUT - 0.05); dot.visible = brushDot;
-        if (!down) { phase = volley.length ? 'fire' : 'idle'; fireAt = 0; dot.visible = false; }
+        if (!down) { phase = volley.length ? 'fire' : 'idle'; fireAt = 0; dot.visible = false; firstShot = true; }
       }
     },
     /**
@@ -254,11 +255,19 @@ export function createZoltraak({ scene, camera, world, ruin, fx, heard, tint = [
       clock += realDt; circleMat.uniforms.uNow.value = clock; beamMat.uniforms.uNow.value = clock;
       greatWait = Math.max(0, greatWait - realDt);
       white = Math.max(0, white - realDt * 2); shake = Math.max(0, shake - realDt * 2.5); fov += (0 - fov) * Math.min(1, realDt * 4);
-      if (inkLeft > 0) { inkLeft -= realDt; ink = inkLeft > 0.05 ? 1 : inkLeft > 0 ? -1 : 0; } else ink = 0;
+      if (inkLeft > 0) { inkLeft -= realDt; ink = inkLeft > (inkLeft > 0.06 ? 0.05 : 0.025) ? 1 : inkLeft > 0 ? -1 : 0; } else ink = 0;
       const eye = frameNow?.eye ?? camera.position;
       // (the circles not yet fired go with whoever wrote them)
       if (phase === 'fire' || phase === 'draw') { E0.copy(eye); for (const o of volley) if (!o.fired) { o.c.copy(E0).add(o.off); face(o); writeCircle(o.i, o.c, o.r, o.u, o.born, -99, 0); } }
+      // (theirs, as they fire: the mark is wherever the middle of their look rests now, so the beams follow it)
+      if (phase === 'fire' && follow && !frameNow) {
+        camera.getWorldDirection(dir);
+        const hit = world.aim(camera.position, dir, REACH), block = ruin ? ruin.ray(camera.position, dir, hit.dist) : null;
+        mark.copy(camera.position).addScaledVector(dir, block ?? (hit.none ? 60 : hit.dist));
+      }
       if (phase === 'fire') {
+        // (a small impact frame as the first goes: an instant of ink, and turned about)
+        if (firstShot) { firstShot = false; struck.copy(mark); ink = 1; inkLeft = 0.05; white = Math.max(white, 0.2); shake = Math.max(shake, 0.25); }
         fireAt -= realDt;
         while (fireAt <= 0) {
           const o = volley.find((v) => !v.fired);
