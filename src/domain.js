@@ -112,7 +112,7 @@ export function createDomain({ air, world, fx, ruin, scene, camera, cleave, hear
     const h = Math.tan(SPAN[0] + (SPAN[1] - SPAN[0]) * Math.random());
     d0.copy(tmp).addScaledVector(across, -h).normalize(); d1.copy(tmp).addScaledVector(across, h).normalize();
     // (no slowing of the world after it: with one every second the world would never be at its own pace)
-    cleave.strike(eye.clone(), d0, d1, { reach: R * 1.6, red: true, circle: false, after: false });
+    cleave.strike(eye.clone(), d0, d1, { reach: R * 1.6, red: true, circle: false, after: false, pace: 2 });
     struckN++;
     return true;
   }

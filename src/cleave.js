@@ -38,6 +38,8 @@ const SHORTEST = 0.07;
 //   10-11  the day comes back through gold, its halves closing
 //   then the world is held still a frame more, and comes back slowly; the rings go out from frame 13.
 const F = 1 / 30;
+// How many times faster than that the instant runs (the impact frames shorter by as much): the staff's; a domain's says its own.
+const BRISK = 1.5;
 // (three frames first in which a charge runs the length of the seam, from where it was begun to the staff's point: then the instant)
 const T = { write: 3 * F, duo: 5 * F, flash: 6 * F, dark: 10 * F, flash2: 11 * F, back: 13 * F, still: 14 * F, rings: 14 * F };
 // The quick instant (a domain's, many to the second): the same beats, from the two colours on, a frame or two each:
@@ -124,7 +126,7 @@ export function createCleave({ air, world, ruin, fx, scene, camera, heard }) {
   // what the finishing pass is told: the line on the screen (two ends, 0 to 1), which beat of the instant and how far
   // into it, the ring round the view as it is let go, the colours parting, and the rings going out from the line
   // (how far this cut reaches, and whether it is the Shrine's, black and red: a domain's cuts are; the staff's are not)
-  let reach = REACH, red = 0, quick = false, lineD = 20, seen = true, ring = true, slow = true;
+  let reach = REACH, red = 0, quick = false, lineD = 20, seen = true, ring = true, slow = true, brisk = BRISK;
   const post = { red: 0, a: new THREE.Vector2(), b: new THREE.Vector2(), mode: 0, k: 0, lens: 0, fringe: 0, ring: 0, ringPower: 0, focus: 0, pulse: 0, written: 0, split: 0, atlas: world.atlas ?? null, C: new THREE.Vector3(), N: new THREE.Vector3(0, 1, 0), M: new THREE.Vector3(0, 0, 1), age: 0, haze: 0, frame: 0, circle: 0, camera };
   let ringAge = -1, haze = 0;
   const RING_HOLD = 0.1;
@@ -337,7 +339,7 @@ export function createCleave({ air, world, ruin, fx, scene, camera, heard }) {
       const pressed = down && !lastDown;
       if (pressed && phase === 'idle') {
         // the first press takes the brush out: the world stops, the view is held where it is, and the brush is free
-        phase = 'aim'; aimT = 0; theta = 0; path.length = 0; reach = REACH; red = 0; post.red = 0; inkMat.uniforms.uRed.value = 0; quick = false; ring = true; slow = true;
+        phase = 'aim'; aimT = 0; theta = 0; path.length = 0; reach = REACH; red = 0; post.red = 0; inkMat.uniforms.uRed.value = 0; quick = false; ring = true; slow = true; brisk = BRISK;
         euler.setFromQuaternion(camera.quaternion, 'YXZ'); brush.yaw = euler.y - Math.PI; brush.pitch = -euler.x; brush.x = 0; brush.y = 0;
         heard?.('cleave', { what: 'aim' });
       } else if (pressed && phase === 'aim') {
@@ -405,7 +407,8 @@ export function createCleave({ air, world, ruin, fx, scene, camera, heard }) {
         dot.visible = true; dot.position.copy(camera.position).addScaledVector(d1, LAY); dot.material.opacity = 1; dot.material.rotation = realT * 2.4;
       } else {
         // (the instant runs in real time: it is the world that is stopped)
-        t += dt > 0 ? dt : 1 / 60;
+        // (run faster than the reel, `brisk` times: each beat held that much less, and the world stopped that much less long)
+        t += (dt > 0 ? dt : 1 / 60) * brisk;
         if (quick) {
           // the quick instant: its beats a frame or two each, nothing round the view, nothing laid before the eye
           const f = Math.floor(t / F), beat = QUICK[Math.min(f, QUICK.length - 1)];
@@ -468,8 +471,8 @@ export function createCleave({ air, world, ruin, fx, scene, camera, heard }) {
       return ruin?.cleave?.({ eye: eyeAt.clone(), n: N, e1: E1, e2: E2, theta: th, reach: far, slide: way }) ?? null;
     },
     /** For checks: draw a stroke from one direction to another and let go, as a player would. */
-    strike(eyeAt, from, to, { reach: far = REACH, red: shrine = false, quick: fast = false, D = 20, circle = true, after = true } = {}) {
-      reach = far; red = shrine ? 1 : 0; quick = fast; lineD = D; seen = true; ring = circle; slow = after; post.red = red; inkMat.uniforms.uRed.value = red; seed = Math.random() * 100; inkMat.uniforms.uSeed.value = seed;
+    strike(eyeAt, from, to, { reach: far = REACH, red: shrine = false, quick: fast = false, D = 20, circle = true, after = true, pace = BRISK } = {}) {
+      reach = far; red = shrine ? 1 : 0; quick = fast; lineD = D; seen = true; ring = circle; slow = after; brisk = pace; post.red = red; inkMat.uniforms.uRed.value = red; seed = Math.random() * 100; inkMat.uniforms.uSeed.value = seed;
       phase = 'draw'; lastDown = true; drawT = 0; eye.copy(eyeAt); d0.copy(from).normalize(); d1.copy(to).normalize(); path.length = 0; path.push(d0.clone(), d1.clone()); sheet();
       phase = 'strike'; t = 0; cutDone = false; lastDown = false;
       if (quick) onScreen();
