@@ -21,13 +21,16 @@ export function createPurple({ air, world, fx, ruin, scene, heard }) {
   // A light that is a ball: hottest where it faces the eye, coloured at its rim, and stirring inside.
   const coreMat = (core, rim, swirl) => new THREE.ShaderMaterial({
     transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
-    uniforms: { ...shared(), uCore: { value: V(...core) }, uRim: { value: V(...rim) }, uOn: { value: 0 }, uSeed: { value: Math.random() * 20 }, uSwirl: { value: swirl } },
+    uniforms: { ...shared(), uCore: { value: V(...core) }, uRim: { value: V(...rim) }, uOn: { value: 0 }, uSeed: { value: Math.random() * 20 }, uSwirl: { value: swirl }, uClip: { value: new THREE.Vector4(0, 1, 0, -1e9) } },
     vertexShader: /* glsl */ `varying vec3 vN; varying vec3 vW; varying vec3 vL;
       void main() { vL = position; vN = normalize(mat3(modelMatrix) * normal); vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`,
     fragmentShader: AIR + /* glsl */ `
-      uniform vec3 uCore; uniform vec3 uRim; uniform float uOn; uniform float uSeed; uniform float uSwirl;
+      uniform vec3 uCore; uniform vec3 uRim; uniform float uOn; uniform float uSeed; uniform float uSwirl; uniform vec4 uClip;
       varying vec3 vN; varying vec3 vW; varying vec3 vL;
       void main() {
+        // (cut in two: what is on the far side of the cut is not there; at the cut, a rim of white)
+        float cutD = dot(uClip.xyz, vW) - uClip.w;
+        if (cutD < 0.0) discard;
         float f = clamp(dot(normalize(vN), normalize(cameraPosition - vW)), 0.0, 1.0);
         float t = uNow * uSwirl;
         float n = aNoise3(vL * 2.3 + vec3(t * 1.7 + uSeed, -t * 1.1, uSeed)) * 0.6 + aNoise3(vL * 5.5 - vec3(t * 3.1, uSeed, t * 2.3)) * 0.4;
@@ -35,27 +38,33 @@ export function createPurple({ air, world, fx, ruin, scene, heard }) {
         // (veins of white run through it)
         c += uCore * 0.6 * smoothstep(0.72, 0.8, n);
         float a = (0.3 + 0.7 * f) * (0.7 + 0.6 * n);
+        c += vec3(4.0, 3.4, 4.6) * (1.0 - smoothstep(0.0, 0.12, cutD)) * step(-1e8, uClip.w);
         gl_FragColor = vec4(c * a * uOn, 1.0);
       }`,
   });
   // and the glow round it, seen from inside a larger ball: brightest toward its middle, nothing at its edge
   const haloMat = (rim) => new THREE.ShaderMaterial({
     transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.BackSide,
-    uniforms: { uRim: { value: V(...rim) }, uOn: { value: 0 } },
+    uniforms: { uRim: { value: V(...rim) }, uOn: { value: 0 }, uClip: { value: new THREE.Vector4(0, 1, 0, -1e9) } },
     vertexShader: /* glsl */ `varying vec3 vN; varying vec3 vW;
       void main() { vN = normalize(mat3(modelMatrix) * normal); vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`,
     fragmentShader: /* glsl */ `
-      uniform vec3 uRim; uniform float uOn; varying vec3 vN; varying vec3 vW;
-      void main() { float f = abs(dot(normalize(vN), normalize(cameraPosition - vW))); gl_FragColor = vec4(uRim * pow(f, 3.0) * 0.55 * uOn, 1.0); }`,
+      uniform vec3 uRim; uniform float uOn; uniform vec4 uClip; varying vec3 vN; varying vec3 vW;
+      void main() { if (dot(uClip.xyz, vW) - uClip.w < 0.0) discard; float f = abs(dot(normalize(vN), normalize(cameraPosition - vW))); gl_FragColor = vec4(uRim * pow(f, 3.0) * 0.55 * uOn, 1.0); }`,
   });
   const ball = (core, rim, swirl) => {
     const g = new THREE.Group(), c = new THREE.Mesh(geo, coreMat(core, rim, swirl)), h = new THREE.Mesh(geo, haloMat(rim));
     h.scale.setScalar(1.9); g.add(c, h); g.visible = false; g.frustumCulled = c.frustumCulled = h.frustumCulled = false;
     c.renderOrder = 10; h.renderOrder = 9;
     scene.add(g);
-    return { g, set(p, r, on) { g.visible = on > 0.004 && r > 0.001; if (!g.visible) return; g.position.copy(p); g.scale.setScalar(r); c.material.uniforms.uOn.value = on; h.material.uniforms.uOn.value = on; } };
+    return { g, set(p, r, on) { g.visible = on > 0.004 && r > 0.001; if (!g.visible) return; g.position.copy(p); g.scale.setScalar(r); c.material.uniforms.uOn.value = on; h.material.uniforms.uOn.value = on; },
+      /** Only what is on the side of the plane (normal n, through a point at n·x = d) that n points to; or all of it (n null). */
+      clip(n, d) { for (const m of [c, h]) { if (n) m.material.uniforms.uClip.value.set(n.x, n.y, n.z, d); else m.material.uniforms.uClip.value.set(0, 1, 0, -1e9); } } };
   };
-  const blue = ball([2.0, 3.0, 4.4], [0.1, 0.35, 2.6], 1.4), red = ball([4.4, 2.4, 2.0], [2.8, 0.12, 0.08], 1.8), purple = ball([3.8, 3.0, 4.6], [1.7, 0.2, 3.4], 1.2);
+  const blue = ball([2.0, 3.0, 4.4], [0.1, 0.35, 2.6], 1.4), red = ball([4.4, 2.4, 2.0], [2.8, 0.12, 0.08], 1.8), purple = ball([3.8, 3.0, 4.6], [1.7, 0.2, 3.4], 1.2), other = ball([3.8, 3.0, 4.6], [1.7, 0.2, 3.4], 1.2);
+  // (cut in two by a Cleave: the way across the cut, the cut's plane, how long since, and where each half is)
+  const cutN = V(), H1 = V(), H2 = V(), tmp2 = V();
+  let cutOff = 0;
 
   const A = V(), P = V(), D = V(), R_ = V(), UP_ = V(), LB = V(), LR = V(), tmp = V(), WORLD_UP = V(0, 1, 0);
   const light = { x: 0, y: -999, z: 0, r: 1, c: [1, 1, 1], power: 0 };
@@ -128,7 +137,28 @@ export function createPurple({ air, world, fx, ruin, scene, heard }) {
     get charge() { return phase === 'gather' ? charge : phase === 'ready' ? 1 : 0; },
     /** Whether it went this frame (once). */
     get fired() { const f = fired; fired = false; return f; },
-    get centre() { return phase === 'fly' || phase === 'fade' ? P : A; },
+    get centre() { return phase === 'fly' || phase === 'fade' || phase === 'split' ? P : A; },
+    /** Its radius now (m), as it flies. */
+    get radius() { return phase === 'fly' ? R : 0; },
+    /**
+     * A cut is made (cleave.js onCut: the sheet through `eye` with normal `n`, from e1 round theta, out to reach). If it
+     * passes through it in flight, it is cut in two: the halves part across the cut and go out, and erase nothing
+     * more. Says whether it was cut.
+     */
+    cutBy({ eye: E, n, e1, e2, theta, reach }) {
+      if (phase !== 'fly') return false;
+      tmp.copy(P).sub(E);
+      const off = tmp.dot(n), far = tmp.length();
+      if (Math.abs(off) > R * 0.95 || far > reach + R) return false;
+      const a = Math.atan2(tmp.dot(e2), tmp.dot(e1)), lo = Math.min(0, theta) - 0.12, hi = Math.max(0, theta) + 0.12;
+      if (a < lo || a > hi) return false;
+      phase = 'split'; since = 0; cutN.copy(n); cutOff = off; H1.copy(P); H2.copy(P);
+      fired = false; flash = 1; white = Math.max(white, 0.25);
+      heard?.('purple', { what: 'cut', p: P.clone() });
+      // (light along the cut, where it passed through)
+      for (let i = 0; i < 120; i++) { const t = Math.random() * 6.283, u = Math.sqrt(Math.random()) * R; tmp2.copy(e1).multiplyScalar(Math.cos(t) * u).addScaledVector(V().crossVectors(n, e1), Math.sin(t) * u); fx.spawn({ kind: 1, x: P.x + tmp2.x - n.x * off, y: P.y + tmp2.y - n.y * off, z: P.z + tmp2.z - n.z * off, vx: n.x * (Math.random() < 0.5 ? -8 : 8) + rnd(3), vy: rnd(3), vz: n.z * (Math.random() < 0.5 ? -8 : 8) + rnd(3), life: 0.4 + 0.5 * Math.random(), size: [0.08, 0.02], colour: Math.random() < 0.5 ? [1, 0.9, 1] : [0.75, 0.35, 1], drag: 1.8 }); }
+      return true;
+    },
     light,
     get shake() { return shake; }, get fov() { return fov; }, get white() { return white; },
     /**
@@ -154,7 +184,7 @@ export function createPurple({ air, world, fx, ruin, scene, heard }) {
     /** It is put away (another spell is taken up): one gathered comes to nothing; one on its way goes on. */
     cancel() { if (phase === 'gather' || phase === 'ready') fizzle(); },
     /** It is all gone at once (the meadow is put back, or time wound back over it). */
-    clear() { phase = 'idle'; charge = 0; trench = []; shake = 0; white = 0; fov = 0; light.power = 0; blue.set(A, 0, 0); red.set(A, 0, 0); purple.set(A, 0, 0); },
+    clear() { phase = 'idle'; charge = 0; trench = []; shake = 0; white = 0; fov = 0; light.power = 0; blue.set(A, 0, 0); red.set(A, 0, 0); purple.set(A, 0, 0); other.set(A, 0, 0); purple.clip(null); other.clip(null); },
     update(dt, realDt, eye) {
       light.power = 0; shake = 0;
       flash = Math.max(0, flash - realDt * 4);
@@ -214,6 +244,18 @@ export function createPurple({ air, world, fx, ruin, scene, heard }) {
         Object.assign(light, { x: P.x, y: P.y, z: P.z, r: 34, c: [1.7, 0.55, 2.8], power: Math.min(1, since * 6) });
         const near = Math.max(0, 1 - P.distanceTo(eye) / 70);
         shake = 0.18 + 0.6 * near;
+      } else if (phase === 'split') {
+        // the two halves of it, parting across the cut and going on a little, fading; each only its own side of the cut
+        since += dt;
+        const u = Math.min(1, since / 0.75), part = 9 * since * (1 - 0.35 * u), on = (1 - u) ** 1.5;
+        P.addScaledVector(D, SPEED * 0.25 * dt * (1 - u));
+        H1.copy(P).addScaledVector(cutN, part); H2.copy(P).addScaledVector(cutN, -part);
+        // (the cut goes with it: through it where it was cut through it)
+        const plane = cutN.dot(P) - cutOff;
+        purple.clip(cutN, plane + part); other.clip(tmp.copy(cutN).negate(), -(plane - part));
+        purple.set(H1, R * (1 - 0.25 * u), on); other.set(H2, R * (1 - 0.25 * u), on);
+        Object.assign(light, { x: P.x, y: P.y, z: P.z, r: 30, c: [1.7, 0.55, 2.8], power: on });
+        if (u >= 1) { phase = 'idle'; cool = 0.6; purple.set(P, 0, 0); other.set(P, 0, 0); purple.clip(null); other.clip(null); }
       } else if (phase === 'fade') {
         since += dt;
         const u = Math.min(1, since / FADE);

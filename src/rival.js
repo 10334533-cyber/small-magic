@@ -28,7 +28,7 @@ const DASH = 17, DASH_T = 0.24, DASH_WAIT = 0.75;
 const COLOURS = { fire: '#ff7a1c', wind: '#dffff0', frost: '#9fe6ff', explosion: '#ff4a1c', singularity: '#a06bff', tornado: '#8fe0e4', cleave: '#ff3b3b', purple: '#b46bff', domain: '#ff2020' };
 const WAIT = { fire: 0.9, wind: 1.4, frost: 1.2, explosion: 6, singularity: 9, tornado: 10, cleave: 3, purple: 7, domain: 40 };
 
-export function createRival({ air, world, fx, fire, ruin, scene, camera, walker, spells, cleave, heard }) {
+export function createRival({ air, world, fx, fire, ruin, scene, camera, walker, spells, cleave, barrier, heard }) {
   const rnd = fx.rnd, V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
   const me = new Walker(world);
   me.feet.set(HOME[0], world.ground(HOME[0], HOME[1]), HOME[1]);
@@ -73,7 +73,7 @@ export function createRival({ air, world, fx, fire, ruin, scene, camera, walker,
   const purple = createPurple({ air, world, fx, ruin, scene, heard }), domain = createDomain({ air, world, fx, ruin, scene, camera, cleave, heard, strikes: false });
   const bolts = [], gusts = [];
   const tip = V(), eye = V(), chest0 = V(), target = V(), dir = V(), tmp = V(), tmp2 = V(), flat = V();
-  let blastWas = 'idle', holeWas = 'idle', present = true, awake = false, cast = null, castT = 0, wait = 1.5, strafe = 1, strafeT = 0, dashT = 0, dashWait = 0, jump = false, wardOn = 0, shake = 0, raise = 0;
+  let parried = false, blastWas = 'idle', holeWas = 'idle', present = true, awake = false, cast = null, castT = 0, wait = 1.5, strafe = 1, strafeT = 0, dashT = 0, dashWait = 0, jump = false, wardOn = 0, shake = 0, raise = 0;
   const cool = Object.fromEntries(Object.keys(WAIT).map((k) => [k, k === 'domain' ? 20 : 0]));
   const dash = V(), knock = V();
   let knockT = 0;
@@ -84,6 +84,8 @@ export function createRival({ air, world, fx, fire, ruin, scene, camera, walker,
   function strike(p, r, power = 1) {
     them(tmp); const d = tmp.distanceTo(p);
     if (d > r) return false;
+    // (a ward of theirs between: it takes the blow)
+    if (barrier && barrier.between(p, tmp, Math.max(1, Math.round(2 * power))) >= 0) return false;
     const k = (1 - d / r) * power, dx = tmp.x - p.x, dz = tmp.z - p.z, l = Math.hypot(dx, dz) || 1;
     knock.set((dx / l) * 14 * k, 0, (dz / l) * 14 * k); knockT = 0.5;
     walker.vel.y = Math.max(walker.vel.y, 3 + 6 * k); walker.grounded = false;
@@ -98,7 +100,7 @@ export function createRival({ air, world, fx, fire, ruin, scene, camera, walker,
   function throwFire(big) {
     them(target).addScaledVector(walker.vel, 0.6);
     const sp = 34 - 10 * big, far = tmp.copy(target).sub(tip).length(), T = far / sp;
-    bolts.push({ p: tip.clone(), v: tmp.copy(target).sub(tip).divideScalar(T).setY((target.y - tip.y) / T + 0.5 * 3.2 * T), life: 0, big });
+    bolts.push({ p: tip.clone(), v: tmp.copy(target).sub(tip).divideScalar(T).setY((target.y - tip.y) / T + 0.5 * 3.2 * T).clone(), life: 0, big });
     heard?.('fireThrow', { charge: big });
   }
   function burst(p, big) {
@@ -213,7 +215,7 @@ export function createRival({ air, world, fx, fire, ruin, scene, camera, walker,
       heard?.('cleave', { what: 'release', span: 0.64 }); heard?.('cleave', { what: 'hit', welds: 10, trees: 0, ground: 0 });
       // (and if they stood in its sheet, they are thrown across it)
       const n = tmp.crossVectors(d0, d1).normalize(); them(tmp2); const off = tmp2.clone().sub(eye).dot(n);
-      if (Math.abs(off) < 1.6) { knock.copy(n).multiplyScalar(Math.sign(off || 1) * 12); knock.y = 0; knockT = 0.4; walker.vel.y = Math.max(walker.vel.y, 5); walker.grounded = false; shake = Math.max(shake, 0.3); heard?.('hitSoft'); }
+      if (Math.abs(off) < 1.6 && !(barrier && barrier.between(eye, tmp2, 2) >= 0)) { knock.copy(n).multiplyScalar(Math.sign(off || 1) * 12); knock.y = 0; knockT = 0.4; walker.vel.y = Math.max(walker.vel.y, 5); walker.grounded = false; shake = Math.max(shake, 0.3); heard?.('hitSoft'); }
       return true;
     } else if (k === 'purple') {
       them(target).addScaledVector(walker.vel, 0.5); dir.copy(target).sub(eye).normalize();
@@ -225,6 +227,12 @@ export function createRival({ air, world, fx, fire, ruin, scene, camera, walker,
 
   const api = {
     get present() { return present; },
+    /** Its fire in the air ({ p, v }), for whoever would see it. */
+    get bolts() { return bolts; },
+    /** For trying things: it casts this spell now (fire, wind, frost, explosion, singularity, tornado, cleave, purple, domain), if it is casting nothing. */
+    castNow(k) { if (cast || !COLOURS[k]) return false; awake = true; begin(k); return true; },
+    /** Its own Hollow Purple (a Cleave cuts it in two: cutBy). */
+    get purple() { return purple; },
     /** What it is casting now (null: nothing), for whoever watches. */
     get casting() { return cast; },
     /** Whether it is dashing out of the way of something. */
@@ -248,6 +256,8 @@ export function createRival({ air, world, fx, fire, ruin, scene, camera, walker,
       if (hole.open && dt > 0) { them(tmp); const gx = hole.ground.x - tmp.x, gz = hole.ground.z - tmp.z, gl = Math.hypot(gx, gz); if (gl < 30 && gl > 1) walker.shove((gx / gl) * 4 * dt * (1 - gl / 30), (gz / gl) * 4 * dt * (1 - gl / 30)); }
       holeWas = hole.phase;
       if (twister.busy && dt > 0) { them(tmp); const tx = tmp.x - twister.base.x, tz = tmp.z - twister.base.z, tl = Math.hypot(tx, tz); if (tl < 7 && tl > 0.1) { walker.shove((-tz / tl * 9 - tx / tl * 2) * dt, (tx / tl * 9 - tz / tl * 2) * dt); if (walker.feet.y - world.ground(walker.feet.x, walker.feet.z) < 3.5) { walker.vel.y = Math.max(walker.vel.y, 3); walker.grounded = false; } } }
+      // (its Hollow Purple leaves nothing of a ward where it passes)
+      if (purple.phase === 'fly' && barrier) barrier.ball(purple.centre, purple.radius);
       if (purple.phase === 'fly' && them(tmp).distanceTo(purple.centre) < 4) strike(purple.centre, 6, 1.4);
       // they are carried where they were thrown
       if (knockT > 0 && dt > 0) { walker.shove(knock.x * dt, knock.z * dt); knockT -= dt; knock.multiplyScalar(Math.exp(-dt * 4)); }
@@ -261,7 +271,10 @@ export function createRival({ air, world, fx, fire, ruin, scene, camera, walker,
       // its bolts and gusts in the air
       for (let i = bolts.length - 1; i >= 0; i--) {
         const b = bolts[i];
-        b.life += dt; b.v.y -= 3.2 * dt; b.p.addScaledVector(b.v, dt);
+        b.life += dt; b.v.y -= 3.2 * dt; tmp2.copy(b.p); b.p.addScaledVector(b.v, dt);
+        // (a ward of theirs in its way: it bursts on it)
+        const cell = barrier ? barrier.between(tmp2, b.p, 1) : -1;
+        if (cell >= 0) { barrier.where(cell, b.p); burst(b.p, b.big); bolts.splice(i, 1); continue; }
         const n = 90 * dt; for (let q = Math.floor(n) + (Math.random() < n % 1 ? 1 : 0); q > 0; q--) fx.spawn({ kind: 0, x: b.p.x + rnd(0.15), y: b.p.y + rnd(0.15), z: b.p.z + rnd(0.15), vx: b.v.x * 0.12, vy: b.v.y * 0.12 + 0.8, vz: b.v.z * 0.12, life: 0.3, size: [0.15 + 0.2 * b.big, 0.3 + 0.3 * b.big], colour: [1, 1, 1] });
         const floor = Math.max(world.ground(b.p.x, b.p.z), world.water);
         if (b.p.y <= floor + 0.1 || b.life > 4 || them(tmp).distanceTo(b.p) < 1.2 || ruin?.touches(b.p, 0.3)) { if (b.p.y < floor) b.p.y = floor; burst(b.p, b.big); bolts.splice(i, 1); }
@@ -273,6 +286,7 @@ export function createRival({ air, world, fx, fire, ruin, scene, camera, walker,
         for (let q = Math.floor(n) + (Math.random() < n % 1 ? 1 : 0); q > 0; q--) { const s = rnd(g.wide), back = 8 * Math.random(); fx.spawn({ kind: 5, x: g.x - g.dz * s - g.dx * back, y: y + 0.3 + 3 * Math.random() ** 2, z: g.z + g.dx * s - g.dz * back, vx: g.dx * g.speed * 1.1, vy: rnd(1), vz: g.dz * g.speed * 1.1, life: 0.35, size: [0.03, 0.03], colour: [0.94, 1, 0.97], alpha: 0.5, rot: 55 + 70 * Math.random() }); }
         fire.fan(g.x, g.z, g.dx, g.dz, g.wide); ruin?.push(g.x, g.z, g.dx, g.dz, g.wide, 20, dt); ruin?.gust(g.x, g.z, g.dx, g.dz, g.wide, 0.8);
         const ax = f.x - g.x, az = f.z - g.z;
+        if (!g.hit && Math.abs(ax * g.dz - az * g.dx) < g.wide && Math.abs(ax * g.dx + az * g.dz) < 2 && barrier?.between(tmp.set(g.x - g.dx * 3, f.y + 1.2, g.z - g.dz * 3), them(tmp2), 1) >= 0) { g.hit = true; }
         if (!g.hit && Math.abs(ax * g.dz - az * g.dx) < g.wide && Math.abs(ax * g.dx + az * g.dz) < 2) { g.hit = true; knock.set(g.dx * 16, 0, g.dz * 16); knockT = 0.6; walker.vel.y = Math.max(walker.vel.y, 4); walker.grounded = false; heard?.('hitSoft'); }
         if (g.t >= g.life) gusts.splice(i, 1);
       }
@@ -290,6 +304,24 @@ export function createRival({ air, world, fx, fire, ruin, scene, camera, walker,
         inp.sprint = d > FAR + 10 || d < NEAR - 5;
         // out of the way of what comes at it
         dashWait = Math.max(0, dashWait - dt);
+        // their Hollow Purple coming at it: more often than not it is cut in two, a Cleave across it from the staff
+        const theirs = spells?.purple;
+        if (theirs?.phase !== 'fly') parried = false;
+        else if (!parried && cleave) {
+          const c = theirs.centre, far = c.distanceTo(chest0);
+          if (far < 26 && far > 5) {
+            parried = true;
+            if (Math.random() < 0.7) {
+              dir.copy(c).sub(eye); const D = dir.length(); dir.normalize();
+              const across = tmp.crossVectors(dir, V(0, 1, 0)).normalize().applyAxisAngle(dir, (Math.random() - 0.5) * 1.6), h = Math.tan(0.3);
+              const d0 = dir.clone().addScaledVector(across, -h).normalize(), d1 = dir.clone().addScaledVector(across, h).normalize();
+              cleave.slice(eye.clone(), d0, d1, D + 8);
+              for (let i = 0; i <= 50; i++) { tmp2.copy(d0).lerp(d1, i / 50).normalize(); const p = eye.clone().addScaledVector(tmp2, D); fx.spawn({ kind: 3, x: p.x, y: p.y, z: p.z, life: 0.35, size: [0.25, 0.07], colour: i % 3 ? [1, 0.2, 0.12] : [1, 0.95, 0.9] }); }
+              heard?.('cleave', { what: 'release', span: 0.6 });
+              raise = 1; crystalMat.color.set(COLOURS.cleave).multiplyScalar(2.4);
+            }
+          }
+        }
         const from = threat(V());
         if (from && dashWait <= 0 && dashT <= 0) {
           // to the side of the way it comes, the side away from where it is going

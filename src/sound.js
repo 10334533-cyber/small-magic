@@ -866,6 +866,16 @@ export function createSound({ offline = 0 } = {}) {
     // cuts over and over, and stone breaking where they meet the walls; an impact frame, a hard ring; then it falls quiet.
     // The golem: a grinding groan as it wakes; each step a deep thud; the fist raised, stone grinding; brought down, a
     // great slam; and when it falls, a long collapse. (Made of what is already here.)
+    // Defensive Magic: a soft chime as each pair of cells is laid; a clear ring as the ward is set; a hard crack where it
+    // is struck, glass where a cell breaks.
+    if (what === 'barrier') {
+      if (o.what === 'lay') { play('glint', { at, gain: 0.08, rate: 1.6 + 0.4 * Math.random(), shape: [[0, 1], [0.25, 0.001]] })?.stop(at + 0.3); return; }
+      if (o.what === 'begin') { play('glint', { at, gain: 0.3, rate: 1.2, rev: true, shape: [[0, 0.2], [0.3, 1], [0.6, 0.001]] })?.stop(at + 0.7); return; }
+      if (o.what === 'set') { play('wardzap', { at, gain: 0.5, rate: 1.3, to: head }); play('glint', { at, gain: 0.35, rate: 1.5 }); return; }
+      if (o.what === 'hit') { play('wardhit', { at, gain: 0.55, rate: 1.2, to: head }); return; }
+      if (o.what === 'break') { play('wardhit', { at, gain: 0.6, rate: 1.5, to: head }); play('snap', { at, gain: 0.45, rate: 1.6, to: head }); return; }
+      return;
+    }
     if (what === 'golem') {
       if (o.what === 'step') { const lv = 0.35 + 0.65 * hear({ x: o.x, z: o.z }).near; play('thump', { at, gain: 0.7 * lv, rate: 0.45 }); play('boom', { at, gain: 0.35 * lv, rate: 0.5, low: 500 }); return; }
       if (o.what === 'wake') { play('grind', { at, gain: 0.6, rate: 0.6, shape: [[0, 0.2], [0.5, 1], [2, 0.001]] })?.stop(at + 2.2); play('boom', { at, gain: 0.4, rate: 0.4 }); return; }
@@ -892,6 +902,7 @@ export function createSound({ offline = 0 } = {}) {
       if (o.what === 'fire') { purpleHum?.stop(at + 0.05); purpleHum = null; duck(at, 0.2, 0.7); play('boom', { at, gain: 0.9, rate: 1.25 }); play('slash', { at, gain: 0.7, rate: 0.5, to: head }); play('wardzap', { at, gain: 0.5, rate: 0.45, to: head }); return; }
       if (o.what === 'eat') { if (at - purpleEat > 0.15) { purpleEat = at; play('rockbreak', { at, gain: Math.min(0.7, 0.2 + o.n / 60), rate: 0.9 + 0.2 * Math.random() }); } return; }
       if (o.what === 'end') { play('boom', { at, gain: 0.45, rate: 0.8, air: 0.4 }); return; }
+      if (o.what === 'cut') { duck(at, 0.3, 0.5); play('shing', { at, gain: 0.9, rate: 0.85, to: head }); play('clang', { at, gain: 0.5, rate: 0.7, to: head }); play('wardzap', { at, gain: 0.6, rate: 0.6, to: head }); return; }
       return;
     }
     if (what === 'giant') {

@@ -3,7 +3,9 @@
 // The staff holds one spell at a time (1 to 4, or the wheel). The left button casts it: some are thrown when the
 // button is let go, and are bigger the longer it was held; some pour for as long as it is held.
 //   Fire    thrown. A bolt that bursts where it lands and sets light to what will burn. Held: a ball of it.
-//   Frost   poured. Cold that whitens the grass, puts out fire, freezes water hard enough to walk on, rimes a tree.
+//   Defensive Magic  drawn: held, the world all but stops and the look lays hexagons of light where it goes, a few metres
+//           out; let go, they stand, a ward that stops what comes through it (barrier.js). (It took Frost's place; Frost is
+//           still written below.)
 //   Wind    thrown. A gust that lays the grass flat ahead, strips leaves, and drives fire on. Held: a longer, wider one.
 //   Domain  held, and while it is held another spell's key says whose domain (domain.js): Cleave's is the Shrine, a
 //           dome in which everything is cut over and over. (It took the place of Growth, which is still written below.)
@@ -21,7 +23,7 @@ import * as THREE from 'three';
 export const COLOSSUS = new URLSearchParams(location.search).has('colossus');
 export const SPELLS = [
   { key: 'fire', name: 'Fire', colour: '#ff7a1c', pour: false, sides: 3 },
-  { key: 'frost', name: 'Frost', colour: '#9fe6ff', pour: true, sides: 6 },
+  { key: 'barrier', name: 'Defensive Magic', colour: '#7fe8ff', pour: false, sides: 6, art: false },
   { key: 'wind', name: 'Wind', colour: '#dffff0', pour: false, sides: 4 },
   { key: 'domain', name: 'Domain Expansion', colour: '#ff3b3b', pour: false, sides: 5, art: false },
   { key: 'explosion', name: 'Explosion', colour: '#ff4a1c', pour: false, sides: 8 },
@@ -34,7 +36,7 @@ export const SPELLS = [
 ].filter((s) => s.key !== 'colossus' || COLOSSUS);
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 
-export function createSpells({ world, air, fx, fire, staff, beam, ruin, blast, hole, twister, time, cleave, giant, purple, domain, camera, walker, dom, onSelect }) {
+export function createSpells({ world, air, fx, fire, staff, beam, ruin, blast, hole, twister, time, cleave, giant, purple, domain, barrier, camera, walker, dom, onSelect }) {
   const U = air.uniforms, rnd = fx.rnd, cols = SPELLS.map((s) => new THREE.Color(s.colour));
   const dir = V(0, 0, -1), tip = V(0, 0, 0), tmp = V(0, 0, 0), flat = V(0, 0, 0);
   const bolts = [], gusts = [], flash = { x: 0, y: -999, z: 0, power: 0, r: 1, c: [1, 1, 1] }, shock = { x: 0, z: 0, r: 1, power: 0 };
@@ -43,7 +45,7 @@ export function createSpells({ world, air, fx, fire, staff, beam, ruin, blast, h
   const select = (i) => {
     // (while a domain is held, another spell's key says whose it is, and the spell in hand stays as it is)
     if (SPELLS[selected]?.key === 'domain' && domain?.choose(SPELLS[((i % SPELLS.length) + SPELLS.length) % SPELLS.length].key)) return;
-    if (time && time.phase !== 'idle' && ((i % SPELLS.length) + SPELLS.length) % SPELLS.length !== selected) time.end(); if (channel) { channel = false; blast.cancel(); } if (tether) { tether = false; hole.release(); } if (leash) { leash = false; twister.release(); } cleave?.cancel(); purple?.cancel(); domain?.cancel(); if (giant?.busy && giant.phase !== 'after') giant.clear(); selected = ((i % SPELLS.length) + SPELLS.length) % SPELLS.length; hold = 0; onSelect?.(selected); };
+    if (time && time.phase !== 'idle' && ((i % SPELLS.length) + SPELLS.length) % SPELLS.length !== selected) time.end(); if (channel) { channel = false; blast.cancel(); } if (tether) { tether = false; hole.release(); } if (leash) { leash = false; twister.release(); } cleave?.cancel(); purple?.cancel(); domain?.cancel(); barrier?.cancel(); if (giant?.busy && giant.phase !== 'after') giant.clear(); selected = ((i % SPELLS.length) + SPELLS.length) % SPELLS.length; hold = 0; onSelect?.(selected); };
   if (dom) {
     dom.addEventListener('mousedown', (e) => { if (e.button === 0 && document.pointerLockElement === dom) down = true; });
     addEventListener('mouseup', (e) => { if (e.button === 0) down = false; });
@@ -115,10 +117,10 @@ export function createSpells({ world, air, fx, fire, staff, beam, ruin, blast, h
     /** What is in the air: the fire bolts ({ p, v }) and the gusts ({ x, z, dx, dz, wide }), for whoever would get out of their way. */
     get bolts() { return bolts; }, get gusts() { return gusts; },
     /** Whatever is being cast or is in the air comes to nothing (the world is being put back). */
-    reset() { bolts.length = 0; gusts.length = 0; if (channel) { channel = false; blast.cancel(); } if (tether) { tether = false; hole.release(); } if (leash) { leash = false; twister.release(); } cleave?.clear(); giant?.clear(); purple?.clear(); domain?.clear(); down = false; hold = 0; cooldown = 0.4; flash.power = 0; shock.power = 0; },
+    reset() { bolts.length = 0; gusts.length = 0; if (channel) { channel = false; blast.cancel(); } if (tether) { tether = false; hole.release(); } if (leash) { leash = false; twister.release(); } cleave?.clear(); giant?.clear(); purple?.clear(); domain?.clear(); barrier?.clear(); down = false; hold = 0; cooldown = 0.4; flash.power = 0; shock.power = 0; },
     /** How bright the last burst still is to the eye, 0 to 1. */
     get glare() { return flash.power * flash.power * Math.max(0, 1 - Math.hypot(flash.x - camera.position.x, flash.z - camera.position.z) / 50); },
-    blast, hole, twister, cleave, giant, purple, domain,
+    blast, hole, twister, cleave, giant, purple, domain, barrier,
     update(dt, realDt = dt) {
       const spell = SPELLS[selected], col = cols[selected];
       camera.getWorldDirection(dir);
@@ -166,6 +168,11 @@ export function createSpells({ world, air, fx, fire, staff, beam, ruin, blast, h
           for (let q = Math.floor(n) + (Math.random() < n % 1 ? 1 : 0); q > 0; q--) fx.spawn({ kind: 3, x: tip.x + rnd(0.04), y: tip.y + rnd(0.04), z: tip.z + rnd(0.04), vx: rnd(0.3), vy: rnd(0.3), vz: rnd(0.3), life: 0.25 + 0.2 * Math.random(), size: [0.06, 0.02], colour: [1, 0.95, 0.8] });
         } else if (cleave.phase === 'strike') { power = 1.6; circle = 1; }
         if (was === 'draw' && cleave.phase === 'strike') { kick = 1.5; cooldown = 0.9; }
+        hold = 0;
+      } else if (spell.key === 'barrier' && barrier) {
+        // Defensive Magic: held, the look draws hexagons of light; let go, they stand (barrier.js)
+        barrier.hold(down && (cooldown <= 0 || barrier.phase === 'draw'), realDt);
+        if (barrier.phase === 'draw') { power = 1.4 + 0.8 * barrier.charge; circle = 0.5 + 0.5 * barrier.charge; }
         hold = 0;
       } else if (spell.key === 'domain' && domain) {
         // Domain Expansion: held, it waits for another spell's key to say whose domain (domain.js)
@@ -377,6 +384,7 @@ export function createSpells({ world, air, fx, fire, staff, beam, ruin, blast, h
       hole.update(dt, realDt, camera.position);
       twister.update(dt, realDt, camera.position);
       purple?.update(dt, realDt, camera.position);
+      barrier?.update(realDt, realDt);
       domain?.update(dt, realDt, camera.position, Boolean(time && time.phase !== 'idle'));
       const hl0 = hole.light.power >= twister.light.power ? hole.light : twister.light, hl1 = purple && purple.light.power > hl0.power ? purple.light : hl0, hl = domain && domain.light.power > hl1.power ? domain.light : hl1, bl = blast.light.power >= hl.power ? blast.light : hl;
       if (bl.power > flash.power * flash.power) lamp(1, bl.x, bl.y, bl.z, bl.r, bl.c, bl.power); else lamp(1, flash.x, flash.y, flash.z, flash.r, flash.c, flash.power * flash.power);

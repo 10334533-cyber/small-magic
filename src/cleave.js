@@ -268,6 +268,7 @@ export function createCleave({ air, world, ruin, fx, scene, camera, heard }) {
     const down = tmp2.set(0, -1, 0).addScaledVector(nu, nu.y);
     const slide = down.length() > 0.3 ? down.normalize() : along(1, V()).sub(along(0, V())).addScaledVector(nu, -0).normalize();
     const r = ruin?.cleave?.({ eye, n: nu, e1, e2, theta, reach, slide }) ?? { welds: 0, pieces: 0, trees: 0 };
+    told({ eye: eye.clone(), n: nu.clone(), e1: e1.clone(), e2: e2.clone(), theta, reach });
     // (the sheet and the way down it, kept: what they were worked out in is used again below)
     const sheetN = nu.clone(), sheetWay = slide.clone();
     Object.assign(stats, r);
@@ -300,7 +301,12 @@ export function createCleave({ air, world, ruin, fx, scene, camera, heard }) {
     landed = { what: 'hit', welds: r.welds, pieces: r.pieces, trees: r.trees, ground: marked, p: along(0.5, V()).multiplyScalar(30).add(eye) };
   }
 
+  // (whoever would know of every cut made, by the staff, a domain or a rival: a Hollow Purple in its way is cut in two)
+  const hearers = [];
+  const told = (sheet) => { for (const f of hearers) f(sheet); };
   const api = {
+    /** fn(sheet) is told of every cut: { eye, n, e1, e2, theta, reach }, the sheet through eye with normal n, from e1 round to theta, so far. */
+    onCut(fn) { hearers.push(fn); },
     get phase() { return phase; },
     get busy() { return phase !== 'idle'; },
     /** How fast the world goes: stopped for the instant, and eased back. */
@@ -468,6 +474,7 @@ export function createCleave({ air, world, ruin, fx, scene, camera, heard }) {
       if (N.y < 0) N.multiplyScalar(-1);
       const down = V().set(0, -1, 0).addScaledVector(N, N.y);
       const way = down.length() > 0.3 ? down.normalize() : b.clone().sub(a).normalize();
+      told({ eye: eyeAt.clone(), n: N, e1: E1, e2: E2, theta: th, reach: far });
       return ruin?.cleave?.({ eye: eyeAt.clone(), n: N, e1: E1, e2: E2, theta: th, reach: far, slide: way }) ?? null;
     },
     /** For checks: draw a stroke from one direction to another and let go, as a player would. */

@@ -12,7 +12,9 @@ Staff magic in a painted meadow, in two ways.
   three rounds.
 - **The sandbox:** alone, with ten spells, from a fire bolt to a tornado, a black hole, the stopping and winding
   back of time, the Cleave, a line drawn across the view that cuts everything along it, Hollow Purple, a blue
-  light and a red one made one and thrown, which leaves nothing where it passed, and Domain Expansion (in place of
+  light and a red one made one and thrown, which leaves nothing where it passed (a Cleave cuts it in two),
+  Defensive Magic (in place of frost): held, the look draws tall hexagons of light a few metres out, which stop what
+  the rival throws for two seconds, and Domain Expansion (in place of
   growth): held, then another spell's key says whose domain, Cleave's being a dome in which everything is cut; a hamlet whose
   buildings and trees really come apart; and ground that breaks with them: an explosion leaves a crater that stones come to rest in, the Cleave
   leaves a small ravine where it meets the meadow, and on the hill at the north end it takes the whole top off:
@@ -58,6 +60,7 @@ The sandbox:
 | Sprint, jump | Shift held on, Space | press the left stick, bottom button |
 | The Cleave (spell 9) | click to stop time, then drag a line and let go; right button to put it away | right trigger, then right trigger held and the right stick; left trigger |
 | Domain Expansion (spell 4) | hold, then 9 for the Shrine (Cleave's) | right trigger held, then a shoulder to the Cleave |
+| Defensive Magic (spell 2) | hold, and move the mouse to draw; let go to set | right trigger held, and the right stick |
 | Hollow Purple (spell 0) | hold until blue and red meet, then let go | right trigger, the same |
 | Send the rival away, or call it back | N | — |
 | Reset the meadow | R | hold the top one of the four |
@@ -67,7 +70,7 @@ What is shown on screen follows what was last used: the keys and mouse, or the c
 with either. Two players need Patch (rooms are Patch's: `src/net.js`), so a match is tried there, on a version's
 test link; locally the title offers practice and the sandbox.
 
-Fire and wind are gathered while held and thrown when let go. Frost pours for as long as it is held.
+Fire and wind are gathered while held and thrown when let go. 
 The explosion is held until it goes; the singularity stays open while held; the tornado follows where you aim.
 Time: a press stops everything where it is (you walk on); held, time winds back and what was broken mends; a press
 lets it go again from there.
