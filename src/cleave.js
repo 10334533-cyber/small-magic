@@ -16,6 +16,8 @@
 //   update(realDt, camera)          each frame, whatever is in hand (the instant runs on, and the stroke is drawn)
 //   pace                            how fast the world goes (0 while the instant is frozen)
 //   post                            what the finishing pass is to do this frame (page.js `cleave`)
+//   strike(eye, from, to, { reach, red })  a cut made without the brush, as a domain makes them (domain.js): so far
+//                                   (m), and in the Shrine's black and red in place of indigo and gold
 import * as THREE from 'three';
 
 // How far it reaches (m), how far before the eye the stroke is laid (m), and how wide it is drawn (radians each side).
@@ -64,10 +66,10 @@ export function createCleave({ air, world, ruin, fx, scene, camera, heard }) {
   // with the runes of the game's circles, end to end.
   const inkMat = new THREE.ShaderMaterial({
     transparent: true, depthTest: false, depthWrite: false, side: THREE.DoubleSide,
-    uniforms: { uFade: { value: 1 }, uT: { value: 0 }, uSeed: { value: 0 }, uFlare: { value: 0 }, uSurge: { value: -1 }, uCount: { value: 12 }, tRunes: { value: world.atlas ?? null } },
+    uniforms: { uRed: { value: 0 }, uFade: { value: 1 }, uT: { value: 0 }, uSeed: { value: 0 }, uFlare: { value: 0 }, uSurge: { value: -1 }, uCount: { value: 12 }, tRunes: { value: world.atlas ?? null } },
     vertexShader: /* glsl */ `varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
     fragmentShader: /* glsl */ `
-      varying vec2 vUv; uniform float uFade; uniform float uT; uniform float uSeed; uniform float uFlare; uniform float uSurge; uniform float uCount; uniform sampler2D tRunes;
+      varying vec2 vUv; uniform float uRed; uniform float uFade; uniform float uT; uniform float uSeed; uniform float uFlare; uniform float uSurge; uniform float uCount; uniform sampler2D tRunes;
       void main() {
         float u = vUv.x, a = abs(vUv.y);
         float body = mix(0.08, 1.0, smoothstep(0.0, 0.32, u)) * (1.0 - 0.3 * smoothstep(0.94, 1.0, u));
@@ -101,6 +103,8 @@ export function createCleave({ air, world, ruin, fx, scene, camera, heard }) {
           alpha = max(alpha * (1.0 + uFlare), rune);
           col *= 1.0 + 0.8 * uFlare;
         }
+        // (the Shrine's: the same seam, red, on black)
+        if (uRed > 0.0) { float L = dot(col, vec3(0.3, 0.5, 0.2)); col = mix(col, L < 0.3 ? vec3(0.02, 0.0, 0.005) : vec3(1.0, 0.12, 0.07) * L + vec3(0.6, 0.05, 0.03) * max(L - 1.5, 0.0), uRed); }
         gl_FragColor = vec4(col, min(alpha, 1.0) * uFade);
       }`,
   });
@@ -113,7 +117,9 @@ export function createCleave({ air, world, ruin, fx, scene, camera, heard }) {
   let phase = 'idle', t = 0, theta = 0, drawn = 0, seam = 0, rings = -1, cutDone = false, lastDown = false, seed = 0, drawT = 0, since = -1, shake = 0;
   // what the finishing pass is told: the line on the screen (two ends, 0 to 1), which beat of the instant and how far
   // into it, the ring round the view as it is let go, the colours parting, and the rings going out from the line
-  const post = { a: new THREE.Vector2(), b: new THREE.Vector2(), mode: 0, k: 0, lens: 0, fringe: 0, ring: 0, ringPower: 0, focus: 0, pulse: 0, written: 0, split: 0, atlas: world.atlas ?? null, C: new THREE.Vector3(), N: new THREE.Vector3(0, 1, 0), M: new THREE.Vector3(0, 0, 1), age: 0, haze: 0, frame: 0, circle: 0, camera };
+  // (how far this cut reaches, and whether it is the Shrine's, black and red: a domain's cuts are; the staff's are not)
+  let reach = REACH, red = 0;
+  const post = { red: 0, a: new THREE.Vector2(), b: new THREE.Vector2(), mode: 0, k: 0, lens: 0, fringe: 0, ring: 0, ringPower: 0, focus: 0, pulse: 0, written: 0, split: 0, atlas: world.atlas ?? null, C: new THREE.Vector3(), N: new THREE.Vector3(0, 1, 0), M: new THREE.Vector3(0, 0, 1), age: 0, haze: 0, frame: 0, circle: 0, camera };
   let ringAge = -1, haze = 0;
   const RING_HOLD = 0.1;
   // The rings are a blast of air as well, going out from the middle of the cut over the ground: fast at first, as
@@ -225,14 +231,14 @@ export function createCleave({ air, world, ruin, fx, scene, camera, heard }) {
     // (the sheet faces up, so that what is above it is what slides)
     const up = n.y < 0 ? -1 : 1, nu = tmp.copy(n).multiplyScalar(up);
     U.uCut.value.set(nu.x, nu.y, nu.z, nu.dot(eye));
-    U.uCutO.value.set(eye.x, eye.y, eye.z, REACH);
+    U.uCutO.value.set(eye.x, eye.y, eye.z, reach);
     U.uCutA.value.set(e1.x, e1.y, e1.z, theta);
     U.uCutB.value.set(e2.x, e2.y, e2.z, 0);
     seam = SEAM; since = 0; shake = 0; haze = 1;
     // (the rings: round the middle of the cut, as far off as the first thing it crossed there, in the cut's own sheet
     // tipped a little about the line of the cut, so that the eye is just over it: they hug the cut, come at the eye
     // and pass under it, and far out lie along the cut itself)
-    const mid = along(0.5, V()), hit = world.aim(eye, mid, REACH), block = ruin ? ruin.ray(eye, mid, hit.dist) : null;
+    const mid = along(0.5, V()), hit = world.aim(eye, mid, reach), block = ruin ? ruin.ray(eye, mid, hit.dist) : null;
     const D = Math.min(55, Math.max(9, block ?? (hit.none ? 30 : hit.dist)));
     post.C.copy(eye).addScaledVector(mid, D);
     // (the page is given the cut's own sheet, and the way to its middle: it turns each ring about the line of the cut by its own slant)
@@ -241,7 +247,7 @@ export function createCleave({ air, world, ruin, fx, scene, camera, heard }) {
     // which way the halves go: down the sheet if it slopes; along the stroke if it lies flat
     const down = tmp2.set(0, -1, 0).addScaledVector(nu, nu.y);
     const slide = down.length() > 0.3 ? down.normalize() : along(1, V()).sub(along(0, V())).addScaledVector(nu, -0).normalize();
-    const r = ruin?.cleave?.({ eye, n: nu, e1, e2, theta, reach: REACH, slide }) ?? { welds: 0, pieces: 0, trees: 0 };
+    const r = ruin?.cleave?.({ eye, n: nu, e1, e2, theta, reach, slide }) ?? { welds: 0, pieces: 0, trees: 0 };
     // (the sheet and the way down it, kept: what they were worked out in is used again below)
     const sheetN = nu.clone(), sheetWay = slide.clone();
     Object.assign(stats, r);
@@ -251,19 +257,19 @@ export function createCleave({ air, world, ruin, fx, scene, camera, heard }) {
     for (let i = 0; i <= 120; i++) {
       along(i / 120, tmp);
       if (tmp.y > -0.002) continue;
-      const hit = world.aim(eye, tmp, REACH);
+      const hit = world.aim(eye, tmp, reach);
       if (!hit.ground || hit.water) continue;
       line.push([hit.point.x, hit.point.z]);
       world.mark(hit.point.x, hit.point.z, 0.35 + 0.004 * hit.dist, 0, 0.9);
       marked++;
       if (fx && i % 3 === 0) {
         for (let k = 0; k < 3; k++) fx.spawn({ kind: 4, x: hit.point.x, y: hit.point.y + 0.15, z: hit.point.z, vx: fx.rnd(1.2), vy: 1 + 2 * Math.random(), vz: fx.rnd(1.2), life: 1.2 + Math.random(), size: [0.05, 0.11], colour: [0.42, 0.6, 0.16], grav: -4, drag: 0.8 });
-        fx.spawn({ kind: 3, x: hit.point.x, y: hit.point.y + 0.1, z: hit.point.z, life: 0.5, size: [0.22, 0.06], colour: [1, 0.85, 0.5] });
+        fx.spawn({ kind: 3, x: hit.point.x, y: hit.point.y + 0.1, z: hit.point.z, life: 0.5, size: [0.22, 0.06], colour: red ? [1, 0.15, 0.08] : [1, 0.85, 0.5] });
       }
     }
     // (and the ground itself is cut: a furrow along that line, and its turf thrown up out of it in sods)
     // (a rise or the top of a hill that stood above the sheet is taken off whole, and slides: then there is no furrow, the cut is the whole face)
-    const capped = world.digs ? world.cap?.({ eye, n: sheetN, e1, e2, theta, reach: REACH, slide: sheetWay }) : false;
+    const capped = world.digs ? world.cap?.({ eye, n: sheetN, e1, e2, theta, reach, slide: sheetWay }) : false;
     if (capped) stats.cap = capped;
     // (anywhere on the meadow: a small ravine along the line, not a piece of the land taken off; that is the hill's alone, world.onHill)
     const furrow = world.digs && !capped ? line : [];
@@ -310,7 +316,7 @@ export function createCleave({ air, world, ruin, fx, scene, camera, heard }) {
       const pressed = down && !lastDown;
       if (pressed && phase === 'idle') {
         // the first press takes the brush out: the world stops, the view is held where it is, and the brush is free
-        phase = 'aim'; aimT = 0; theta = 0; path.length = 0;
+        phase = 'aim'; aimT = 0; theta = 0; path.length = 0; reach = REACH; red = 0; post.red = 0; inkMat.uniforms.uRed.value = 0;
         euler.setFromQuaternion(camera.quaternion, 'YXZ'); brush.yaw = euler.y - Math.PI; brush.pitch = -euler.x; brush.x = 0; brush.y = 0;
         heard?.('cleave', { what: 'aim' });
       } else if (pressed && phase === 'aim') {
@@ -334,7 +340,7 @@ export function createCleave({ air, world, ruin, fx, scene, camera, heard }) {
     cancel() { if (phase === 'draw' || phase === 'aim') { phase = 'idle'; stroke.visible = false; lastDown = true; heard?.('cleave', { what: 'cancel' }); } },
     update(dt) {
       // the seam and the rings run on after the instant, in the world's time
-      if (seam > 0) { seam = Math.max(0, seam - dt); const s = Math.min(1, seam / SEAM_OUT); U.uCutGlow.value.set(s * s * (3 - 2 * s) * 1.3, SEAM_W * (1 + 0.6 * (1 - s)), 0, 0); }
+      if (seam > 0) { seam = Math.max(0, seam - dt); const s = Math.min(1, seam / SEAM_OUT); U.uCutGlow.value.set(s * s * (3 - 2 * s) * 1.3, SEAM_W * (1 + 0.6 * (1 - s)), red, 0); }
       else U.uCutGlow.value.x = 0;
       post.mode = 0; post.k = 0; post.lens = 0; post.circle = 0; post.split = 0; post.written = 0;
       realT += dt; inkMat.uniforms.uT.value = realT;
@@ -412,9 +418,11 @@ export function createCleave({ air, world, ruin, fx, scene, camera, heard }) {
       post.up = ((pn.x - mx) * camera.aspect * -ly + (pn.y - my) * lx) < 0 ? -1 : 1;
     },
     /** For checks: draw a stroke from one direction to another and let go, as a player would. */
-    strike(eyeAt, from, to) {
+    strike(eyeAt, from, to, { reach: far = REACH, red: shrine = false } = {}) {
+      reach = far; red = shrine ? 1 : 0; post.red = red; inkMat.uniforms.uRed.value = red; seed = Math.random() * 100; inkMat.uniforms.uSeed.value = seed;
       phase = 'draw'; lastDown = true; drawT = 0; eye.copy(eyeAt); d0.copy(from).normalize(); d1.copy(to).normalize(); path.length = 0; path.push(d0.clone(), d1.clone()); sheet();
       phase = 'strike'; t = 0; cutDone = false; lastDown = false;
+      heard?.('cleave', { what: 'release', span: Math.abs(theta) });
     },
   };
   return api;

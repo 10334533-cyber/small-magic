@@ -375,7 +375,7 @@ export function createSpells({ world, air, fx, fire, staff, beam, ruin, blast, h
       hole.update(dt, realDt, camera.position);
       twister.update(dt, realDt, camera.position);
       purple?.update(dt, realDt, camera.position);
-      domain?.update(dt, realDt, camera.position);
+      domain?.update(dt, realDt, camera.position, Boolean(time && time.phase !== 'idle'));
       const hl0 = hole.light.power >= twister.light.power ? hole.light : twister.light, hl1 = purple && purple.light.power > hl0.power ? purple.light : hl0, hl = domain && domain.light.power > hl1.power ? domain.light : hl1, bl = blast.light.power >= hl.power ? blast.light : hl;
       if (bl.power > flash.power * flash.power) lamp(1, bl.x, bl.y, bl.z, bl.r, bl.c, bl.power); else lamp(1, flash.x, flash.y, flash.z, flash.r, flash.c, flash.power * flash.power);
       const [ground, tree] = fire.lamps();

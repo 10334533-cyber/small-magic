@@ -174,7 +174,7 @@ const cutTip = document.getElementById('cut-tip');
 const giant = staff && !duelling && COLOSSUS ? createGiant({ air, world, ruin, fx, scene, wizards, heard: (what, o) => sound?.cue(what, o) }) : null;
 const cleave = staff && !duelling ? createCleave({ air, world, ruin, fx, scene, camera, heard: (what, o) => sound?.cue(what, o) }) : null;
 const purple = staff && !duelling ? createPurple({ air, world, fx, ruin, scene, heard: (what, o) => sound?.cue(what, o) }) : null;
-const domain = staff && !duelling ? createDomain({ air, world, fx, ruin, scene, heard: (what, o) => sound?.cue(what, o) }) : null;
+const domain = staff && !duelling ? createDomain({ air, world, fx, ruin, scene, camera, cleave, heard: (what, o) => sound?.cue(what, o) }) : null;
 const spells = staff && !duelling ? createSpells({ world, air, fx, fire, staff, beam, ruin, blast, hole, twister, time, cleave, giant, purple, domain, camera, walker, dom: renderer.domElement, onSelect: (i) => spellsBar.select(i) }) : null;
 spellsBar.select(spells?.selected ?? 0);
 fitting.push(() => post.resize());
@@ -352,10 +352,8 @@ function tick(dt) {
   else if (twister.dark > hole.dark && twister.dark > blast.dark) { post.doom = twister.dark; post.doomTint(0.2 + 0.3 * twister.fire, 0.25 - 0.08 * twister.fire, 0.34 - 0.24 * twister.fire, 0.3); }
   else if ((domain?.dark ?? 0) > Math.max(hole.dark, blast.dark)) { post.doom = domain.dark; post.doomTint(0.42, 0.02, 0.03, 0.12); }
   else if (hole.dark > blast.dark) { post.doom = hole.dark; const g = hole.gone; post.doomTint(0.07 * (1 - g), 0.035 * (1 - g), 0.3 * (1 - 0.9 * g), 0.22 * (1 - g)); } else { post.doom = blast.dark; post.doomTint(0.5, 0.06, 0.05); }
-  post.ink = blast.ink !== 0 ? blast.ink : domain?.ink ? domain.ink : time.ink; post.wave = time.wave; post.rewind = time.streak; post.white = Math.max(blast.white, hole.white, twister.white, time.white, duel?.white ?? 0, purple?.white ?? 0, domain?.white ?? 0); post.blaze = blast.blaze * (1 - 0.88 * time.on);
-  // (a domain's impact frame: its rays come from where it struck)
-  if (domain?.ink && blast.ink === 0) post.shock(camera, domain.struck, 0, 0);
-  else if (time.shockP > 0) post.shock(camera, time.centre, time.shockR, time.shockP);
+  post.ink = blast.ink !== 0 ? blast.ink : time.ink; post.wave = time.wave; post.rewind = time.streak; post.white = Math.max(blast.white, hole.white, twister.white, time.white, duel?.white ?? 0, purple?.white ?? 0, domain?.white ?? 0); post.blaze = blast.blaze * (1 - 0.88 * time.on);
+  if (time.shockP > 0) post.shock(camera, time.centre, time.shockR, time.shockP);
   else if (hole.shockP > 0) post.shock(camera, hole.centre, hole.shockR, hole.shockP); else post.shock(camera, blastAt.copy(blast.centre).setY(blast.centre.y + 3), blast.shockR, blast.shockP);
   post.hole(camera, hole.centre, hole.radius, hole.power, hole.blur, hole.reach * 1.05);
   if (cleave) post.cleave(cleave.post);

@@ -68,7 +68,7 @@ vec3 cutSeam(vec3 w) {
   float a = atan(dot(v, uCutB.xyz), dot(v, uCutA.xyz));
   float inside = step(-0.035, a) * step(a, uCutA.w + 0.035) * step(far, uCutO.w);
   float k = 1.0 - smoothstep(wd * 0.25, wd, d);
-  return mix(vec3(2.4, 0.9, 0.22), vec3(3.2, 2.6, 1.6), k * k) * k * uCutGlow.x * inside;
+  return mix(mix(vec3(2.4, 0.9, 0.22), vec3(3.2, 2.6, 1.6), k * k), mix(vec3(2.6, 0.12, 0.06), vec3(3.4, 0.8, 0.5), k * k), uCutGlow.z) * k * uCutGlow.x * inside;
 }
 // Parts of trees, which can be moved: for each, where it was grown, where it is now (and whether it has moved at all), and how it is turned. (0: no part.)
 uniform sampler2D tParts; uniform sampler2D tHeight; uniform vec4 uMap; uniform mat4 uRide[16];

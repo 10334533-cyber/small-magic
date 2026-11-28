@@ -3,11 +3,11 @@
 // Held, the staff gathers it: a dark ring is written round their feet and the motes of it turn there. While it is
 // held, the key of another spell says whose domain it is (DOMAINS): let go without one, and it comes to nothing.
 //   Cleave (9)  the Shrine. A dome of dark crimson rises from where they stand and closes over everything near; the
-//               day goes red and black. For some seconds everything inside it is cut, over and over, from every
-//               side: thin bright lines that are there and gone, and what they cross comes apart (`ruin.slash`):
-//               stones torn from their walls, trees felled, the turf scored. Then the dome falls away.
-// Its great moments are drawn as impact frames: an instant of the world in ink, black on white, then turned about
-// (the page's `ink`), with rays from where it struck.
+//               day goes red and black. For some seconds everything inside it is cut, over and over: every second
+//               or so a true Cleave (cleave.js `strike`), aimed at what stands in the dome before the eye, with all
+//               of the Cleave's instant (its impact frames, the world parted along the line, its rings) drawn in
+//               the Shrine's black and red; and between them, small cuts from every side, black-edged red lines that
+//               are there and gone, and what they cross comes apart (`ruin.slash`). Then the dome falls away.
 import * as THREE from 'three';
 import { AIR } from './air.js';
 
@@ -16,7 +16,10 @@ export const DOMAINS = { cleave: { kind: 'shrine', name: 'Malevolent Shrine' } }
 /** The dome's radius (m); how long it takes to rise, how long it stands, how long it takes to fall (s). */
 const R = 24, RISE = 1.1, LIVE = 7, FALL = 0.9, CUTS = 40, POOL = 256, CUT_LIFE = 0.3;
 
-export function createDomain({ air, world, fx, ruin, scene, heard }) {
+/** How long between the Shrine's Cleaves (s of real time; the first comes as the dome closes); how wide each is (radians each side of what it is aimed at). */
+const STRIKE = 1.15, SPAN = [0.22, 0.42];
+
+export function createDomain({ air, world, fx, ruin, scene, camera, cleave, heard }) {
   const U = air.uniforms, rnd = fx.rnd, shared = () => Object.fromEntries(Object.keys(U).map((k) => [k, U[k]]));
   const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 
@@ -55,7 +58,7 @@ export function createDomain({ air, world, fx, ruin, scene, heard }) {
   cg.setAttribute('aA', aA); cg.setAttribute('aB', aB); cg.setAttribute('aT', aT);
   cg.instanceCount = POOL;
   const cuts = new THREE.Mesh(cg, new THREE.ShaderMaterial({
-    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
+    transparent: true, depthWrite: false, side: THREE.DoubleSide,
     uniforms: { uNowCut: { value: 0 } },
     vertexShader: /* glsl */ `
       attribute vec3 aA; attribute vec3 aB; attribute vec2 aT; uniform float uNowCut; varying float vY; varying float vOn; varying float vX;
@@ -65,14 +68,15 @@ export function createDomain({ air, world, fx, ruin, scene, heard }) {
         float head = clamp(age / 0.035, 0.0, 1.0), on = step(0.0, age) * (1.0 - smoothstep(0.35, 1.0, u)) * step(u, 1.0);
         vec3 p = mix(aA, aA + (aB - aA) * head, position.x);
         vec3 across = normalize(cross(aB - aA + 1e-4, cameraPosition - p));
-        float w = (0.05 + 0.006 * distance(cameraPosition, p)) * sin(3.14159 * position.x) * (1.0 + 2.0 * (1.0 - smoothstep(0.0, 0.3, u)));
+        float w = (0.08 + 0.008 * distance(cameraPosition, p)) * sin(3.14159 * position.x) * (1.0 + 2.0 * (1.0 - smoothstep(0.0, 0.3, u)));
         p += across * position.y * w * on;
         vY = position.y; vOn = on; vX = position.x;
         gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0);
       }`,
     fragmentShader: /* glsl */ `
       varying float vY; varying float vOn; varying float vX;
-      void main() { float k = 1.0 - abs(vY); if (vOn <= 0.0) discard; gl_FragColor = vec4((vec3(4.0, 0.3, 0.15) * k + vec3(6.0, 5.6, 5.4) * pow(k, 5.0)) * vOn, 1.0); }`,
+      // (red hot at its heart, and edged in black, so that it is read against the day as well as against the dark)
+      void main() { float k = 1.0 - abs(vY); if (vOn <= 0.0) discard; vec3 c = mix(vec3(0.015, 0.0, 0.004), vec3(3.2, 0.12, 0.06), smoothstep(0.35, 0.7, k)) + vec3(2.0, 0.5, 0.35) * pow(k, 8.0); gl_FragColor = vec4(c, smoothstep(0.0, 0.25, k) * vOn); }`,
   }));
   cuts.frustumCulled = false; cuts.visible = false; cuts.renderOrder = 10;
   scene.add(cuts);
@@ -80,11 +84,33 @@ export function createDomain({ air, world, fx, ruin, scene, heard }) {
   const C = V(), tmp = V(), A = V(), B = V(), D = V(), struck = V();
   const light = { x: 0, y: -999, z: 0, r: 1, c: [1, 1, 1], power: 0 };
   let phase = 'idle', kind = null, since = 0, real = 0, choosing = 0, next = 0, clock = 0, made = 0, lastCut = -99, gashes = 0, cool = 0, slashedAt = 0;
-  let dark = 0, ink = 0, white = 0, shake = 0, fov = 0, flash = 0, inkLeft = 0, inkLen = 0, nextInk = 0, chosen = null;
+  let dark = 0, white = 0, shake = 0, fov = 0, flash = 0, nextStrike = 0, struckN = 0, chosen = null;
+  const fwd = V(), aimAt = V(), d0 = V(), d1 = V(), across = V();
   aT.array.fill(-99); for (let i = 0; i < POOL; i++) aT.array[i * 2 + 1] = CUT_LIFE;
 
-  /** An impact frame: so long (s) of ink, black on white and then the other way, with rays from p. */
-  function impact(p, long = 0.09) { inkLeft = inkLen = long; struck.copy(p); heard?.('domain', { what: 'impact' }); }
+  /**
+   * One of the Shrine's Cleaves: a true Cleave from the eye, across something in the dome that is before it (a block,
+   * a tree, else anywhere in it ahead), reaching no further than the dome. Says whether it went.
+   */
+  function strike(eye) {
+    if (!cleave || cleave.phase !== 'idle') return false;
+    camera.getWorldDirection(fwd);
+    let ok = false;
+    for (let n = 0; n < 14 && !ok; n++) {
+      aim(aimAt);
+      tmp.copy(aimAt).sub(eye);
+      const d = tmp.length();
+      ok = d > 4 && d < R * 2 && tmp.normalize().dot(fwd) > Math.cos(0.5);
+    }
+    if (!ok) { const a = rnd(0.35), b = rnd(0.2); tmp.copy(fwd).applyAxisAngle(V(0, 1, 0), a); tmp.y += b - 0.12; tmp.normalize(); }
+    // (across it, at a slant of its own: never two alike)
+    across.crossVectors(tmp, V(0, 1, 0)).normalize().applyAxisAngle(tmp, Math.random() * Math.PI);
+    const h = Math.tan(SPAN[0] + (SPAN[1] - SPAN[0]) * Math.random());
+    d0.copy(tmp).addScaledVector(across, -h).normalize(); d1.copy(tmp).addScaledVector(across, h).normalize();
+    cleave.strike(eye.clone(), d0, d1, { reach: R * 1.6, red: true });
+    struckN++;
+    return true;
+  }
 
   /** One cut, from a to b. */
   function cut(a, b) {
@@ -123,11 +149,9 @@ export function createDomain({ air, world, fx, ruin, scene, heard }) {
   }
 
   function start(k, feet) {
-    kind = k; phase = 'rise'; since = 0; real = 0; next = 0; gashes = 0; nextInk = 1.6;
+    kind = k; phase = 'rise'; since = 0; real = 0; next = 0; gashes = 0; nextStrike = 0; struckN = 0;
     C.copy(feet); C.y = Math.max(world.ground(C.x, C.z), world.water);
     heard?.('domain', { what: 'expand', kind });
-    // the first impact frame: as it is called
-    impact(tmp.copy(C).setY(C.y + 2), 0.1);
     for (let i = 0; i < 160; i++) { const a = Math.random() * 6.283, s = 8 + 20 * Math.random(); fx.spawn({ kind: 1, x: C.x, y: C.y + 0.5, z: C.z, vx: Math.cos(a) * s, vy: rnd(3), vz: Math.sin(a) * s, life: 0.5 + 0.5 * Math.random(), size: [0.08, 0.02], colour: [1, 0.15, 0.08], drag: 1.5 }); }
   }
 
@@ -141,8 +165,8 @@ export function createDomain({ air, world, fx, ruin, scene, heard }) {
     /** What the tip under the view says while it waits. */
     get tip() { return Object.entries(DOMAINS).map(([, d]) => `9: ${d.name}`).join('   '); },
     light,
-    /** For the page and the eye. ink: an impact frame (1 black on white, -1 turned about; 0 none), and where its rays come from. */
-    get dark() { return dark; }, get ink() { return ink; }, get struck() { return struck; }, get white() { return white; }, get shake() { return shake; }, get fov() { return fov; },
+    /** For the page and the eye. */
+    get dark() { return dark; }, get white() { return white; }, get shake() { return shake; }, get fov() { return fov; },
     /** Each frame while it is the spell in hand: the button, and where they stand. */
     hold(down, feet, dt) {
       cool = Math.max(0, cool - dt);
@@ -164,15 +188,15 @@ export function createDomain({ air, world, fx, ruin, scene, heard }) {
     },
     /** Put away (another spell taken up): only while it waits. One that stands goes on. */
     cancel() { if (phase === 'choose') { phase = 'idle'; cool = 0.3; } },
-    clear() { phase = 'idle'; kind = null; dark = 0; ink = 0; white = 0; shake = 0; fov = 0; inkLeft = 0; light.power = 0; dome.visible = false; cuts.visible = false; aT.array.fill(-99); aT.needsUpdate = true; },
-    update(dt, realDt, eye) {
+    clear() { phase = 'idle'; kind = null; dark = 0; white = 0; shake = 0; fov = 0; light.power = 0; dome.visible = false; cuts.visible = false; aT.array.fill(-99); aT.needsUpdate = true; },
+    /** `held`: the spell of time has the world (stopped, or going back): the domain is stopped with it, on every clock. */
+    update(dt, realDt, eye, held = false) {
+      if (held) { dt = 0; realDt = 0; }
       clock += dt; cuts.material.uniforms.uNowCut.value = clock;
       shake = 0; light.power = 0;
       flash = Math.max(0, flash - realDt * 6);
       white = Math.max(0, white - realDt * 3);
       fov += (0 - fov) * Math.min(1, realDt * 4);
-      // an impact frame: ink, then turned about
-      if (inkLeft > 0) { inkLeft -= realDt; ink = inkLeft > inkLen / 2 ? 1 : inkLeft > 0 ? -1 : 0; if (inkLeft <= 0) white = Math.max(white, 0.35); } else ink = 0;
       let wantDark = 0, on = 0;
       if (phase === 'choose') {
         // the motes of it turning round their feet, and a dark light
@@ -190,7 +214,7 @@ export function createDomain({ air, world, fx, ruin, scene, heard }) {
           // (the ground shakes, dust runs out ahead of its foot)
           const n = 140 * dt;
           for (let q = Math.floor(n) + (Math.random() < n % 1 ? 1 : 0); q > 0; q--) { const a = Math.random() * 6.283, x = C.x + Math.cos(a) * R * size, z = C.z + Math.sin(a) * R * size; fx.spawn({ kind: 2, x, y: world.ground(x, z) + 0.3, z, vx: Math.cos(a) * 6, vy: 1 + Math.random(), vz: Math.sin(a) * 6, life: 1.2, size: [0.8, 3], colour: [0.3, 0.06, 0.06], alpha: 0.35, drag: 1.2 }); }
-          if (u >= 1) { phase = 'live'; since = 0; flash = 1; white = 0.4; impact(tmp.copy(C).setY(C.y + R * 0.6), 0.12); shake = 1; }
+          if (u >= 1) { phase = 'live'; since = 0; real = 0; flash = 1; shake = 1; }
         } else if (phase === 'live') {
           on = 1;
           // cuts, from everywhere, faster as it goes on
@@ -204,10 +228,10 @@ export function createDomain({ air, world, fx, ruin, scene, heard }) {
             B.copy(A).addScaledVector(D, len / 2); A.addScaledVector(D, -len / 2);
             cut(A, B);
           }
-          // now and then an impact frame on a cut
-          if ((nextInk -= realDt) <= 0) { nextInk = 1.4 + 1.2 * Math.random(); impact(tmp.copy(A).lerp(B, 0.5), 0.07); shake = 0.6; }
+          // and every second or so, a true Cleave (its instant stops the world: the dome is timed by the clock on the wall)
+          if ((nextStrike -= realDt) <= 0 && strike(eye)) nextStrike = STRIKE * (0.85 + 0.3 * Math.random());
           shake = Math.max(shake, 0.12);
-          if (since >= LIVE) { phase = 'fall'; since = 0; heard?.('domain', { what: 'end' }); }
+          if (real >= LIVE) { phase = 'fall'; since = 0; heard?.('domain', { what: 'end' }); }
         } else {
           const u = Math.min(1, since / FALL);
           on = (1 - u) ** 2; size = 1 + 0.08 * u;
