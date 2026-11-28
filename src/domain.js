@@ -15,13 +15,13 @@ import { AIR } from './air.js';
 /** Which spell's key makes which domain. */
 export const DOMAINS = { cleave: { kind: 'shrine', name: 'Malevolent Shrine' } };
 /** The dome's radius (m); how long it takes to rise, how long it stands, how long it takes to fall (s). */
-const R = 24, RISE = 1.1, LIVE = 7, FALL = 0.9, CUTS = 110, POOL = 512, CUT_LIFE = 0.16;
+const R = 24, RISE = 1.1, LIVE = 7, FALL = 0.9, CUTS = 110, POOL = 512, CUT_LIFE = 0.28;
 
 /** How long between the Shrine's Cleaves (s of real time; the first comes as the dome closes); how wide each is (radians each side of what it is aimed at). */
 /** The two kinds of the Shrine's cuts: a true Cleave where they look, with its instant, every STRIKE seconds; and
  * everywhere, every SLICE seconds, a cut as the Cleave's that only cuts (cleave.slice: nothing stops), drawn as a
  * line. How wide each is (radians each side), and how far from its mark a slice is made from (m). */
-const STRIKE = 1.15, SLICE = 0.16, SPAN = [0.22, 0.42], SLICE_SPAN = [0.25, 0.4], NEAR = 3.5;
+const STRIKE = 3, SLICE = 0.16, SPAN = [0.22, 0.42], SLICE_SPAN = [0.25, 0.4], NEAR = 3.5;
 
 export function createDomain({ air, world, fx, ruin, scene, camera, cleave, heard, strikes = true }) {
   const U = air.uniforms, rnd = fx.rnd, shared = () => Object.fromEntries(Object.keys(U).map((k) => [k, U[k]]));
@@ -72,7 +72,7 @@ export function createDomain({ air, world, fx, ruin, scene, camera, cleave, hear
         float head = clamp(age / 0.035, 0.0, 1.0), on = step(0.0, age) * (1.0 - smoothstep(0.35, 1.0, u)) * step(u, 1.0);
         vec3 p = mix(aA, aA + (aB - aA) * head, position.x);
         vec3 across = normalize(cross(aB - aA + 1e-4, cameraPosition - p));
-        float w = aW * (0.035 + 0.004 * distance(cameraPosition, p)) * sin(3.14159 * position.x) * (1.0 + 2.0 * (1.0 - smoothstep(0.0, 0.3, u)));
+        float w = aW * (0.07 + 0.007 * distance(cameraPosition, p)) * sin(3.14159 * position.x) * (1.0 + 2.0 * (1.0 - smoothstep(0.0, 0.3, u)));
         p += across * position.y * w * on;
         vY = position.y; vOn = on; vX = position.x;
         gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0);
@@ -133,7 +133,7 @@ export function createDomain({ air, world, fx, ruin, scene, camera, cleave, hear
     const r = cleave.slice(from, d0, d1, NEAR * 2.4);
     // (seen as a line from end to end of it, where it passed its mark)
     A.copy(from).addScaledVector(d0, NEAR * 1.15); B.copy(from).addScaledVector(d1, NEAR * 1.15);
-    cut(A, B, false, 1.3);
+    cut(A, B, false, 2);
     if (r && r.welds + r.pieces > 3) heard?.('domain', { what: 'hit', n: r.welds + r.pieces });
     return true;
   }
@@ -253,12 +253,12 @@ export function createDomain({ air, world, fx, ruin, scene, camera, cleave, hear
             next += 1 / rate;
             aim(A);
             D.set(rnd(1), rnd(0.7), rnd(1)).normalize();
-            const len = 0.8 + 1.6 * Math.random();
+            const len = 1.3 + 2.2 * Math.random();
             B.copy(A).addScaledVector(D, len / 2); A.addScaledVector(D, -len / 2);
             cut(A, B);
           }
           // and every second or so, a true Cleave (its instant stops the world: the dome is timed by the clock on the wall)
-          if (false && strikes && (nextStrike -= realDt) <= 0 && strike(eye)) nextStrike = STRIKE * (0.85 + 0.3 * Math.random());
+          if (strikes && (nextStrike -= realDt) <= 0 && strike(eye)) nextStrike = STRIKE * (0.85 + 0.3 * Math.random());
           // and everywhere, slices, which stop nothing, on the clock on the wall
           if ((nextSlice -= realDt) <= 0) { slice(); nextSlice = SLICE * (0.8 + 0.4 * Math.random()); }
           shake = Math.max(shake, 0.12);

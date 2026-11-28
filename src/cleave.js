@@ -443,7 +443,7 @@ export function createCleave({ air, world, ruin, fx, scene, camera, heard }) {
         if (!ring) { post.circle = 0; post.written = 0; }
         if (ft >= T.duo && !cutDone) cut();
         if (ft >= T.dark && landed) { heard?.('cleave', landed); landed = null; }
-        if (ft >= T.rings && ringAge < 0 && cutDone && t < T.rings + F * 2) { ringAge = 0; post.reached = false; post.burst = false; kick(1); }
+        if (ring && ft >= T.rings && ringAge < 0 && cutDone && t < T.rings + F * 2) { ringAge = 0; post.reached = false; post.burst = false; kick(1); }
         if (t > T.still + 0.4) { phase = 'idle'; stroke.visible = false; }
         }
       }

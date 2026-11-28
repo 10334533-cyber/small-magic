@@ -309,8 +309,8 @@ export function createRival({ air, world, fx, fire, ruin, scene, camera, walker,
       }
       guardCool = Math.max(0, guardCool - realDt);
       // its domain, while it stands: a Cleave across them every second or so, from its eye, quick, in black and red
-      if (false && domain.phase === 'live' && cleave && cleave.phase === 'idle' && (domStrike -= realDt) <= 0) {
-        domStrike = 1.15;
+      if (domain.phase === 'live' && cleave && cleave.phase === 'idle' && (domStrike -= realDt) <= 0) {
+        domStrike = 3;
         them(tmp); dir.copy(tmp).sub(frame.eye); const D = dir.length(); dir.normalize();
         const across = tmp2.crossVectors(dir, UP).normalize().applyAxisAngle(dir, Math.random() * Math.PI), h = Math.tan(0.35);
         cleave.strike(frame.eye.clone(), dir.clone().addScaledVector(across, -h).normalize(), dir.clone().addScaledVector(across, h).normalize(), { reach: D + 10, red: true, quick: true, D, circle: false, after: false });

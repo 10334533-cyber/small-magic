@@ -1330,6 +1330,50 @@ export async function createRuin({ air, meadow, scene, fx, say, turn }) {
      * loose and parted (thrown a little across the nearest of its lines), and a tree standing in it goes over, away.
      * `cell`: how far apart its lines are. Says how many blocks it cut.
      */
+    /**
+     * A net of cuts passes (grid.js), cutting exactly along its lines: every weld within the square centred at c
+     * (across r and up u, `half` either way, no more than `deep` along d) whose two pieces lie on either side of one
+     * of its lines (they are `cell` apart) is cut, and what was joined across that line is parted along it; what lies
+     * between two lines stays as it was. A tree standing in it goes over. Says how many welds it cut.
+     */
+    lattice(c, d, r, u, half, deep, cell, speed) {
+      const C = toPhys(c), D = toPhys(d), Rr = toPhys(r), Uu = toPhys(u);
+      const frame = (x, y, z) => [x * Rr[0] + y * Rr[1] + z * Rr[2], x * Uu[0] + y * Uu[1] + z * Uu[2], x * D[0] + y * D[1] + z * D[2]];
+      for (const g of groves) {
+        if (g.state !== 'stand') continue;
+        const vx = g.x0 - c.x, vz = g.z0 - c.z;
+        if (Math.abs(vx * d.x + vz * d.z) > deep + 0.4 || Math.abs(vx * r.x + vz * r.z) > half) continue;
+        if (c.y - half > g.pivot[2] + g.H * 0.8 || c.y + half < g.pivot[2]) continue;
+        fall(g, D[0], D[1]);
+      }
+      let n = 0;
+      const touched = new Set();
+      s.welds.forEach((w, i) => {
+        if (!s.joints[i]) return;
+        const ka = kOf.get(w.a), kb = kOf.get(w.b);
+        if (ka === undefined || kb === undefined || (partOfK[ka] && !logK[ka]) || (partOfK[kb] && !logK[kb])) return;
+        const a = frame(pos[ka * 3] - C[0], pos[ka * 3 + 1] - C[1], pos[ka * 3 + 2] - C[2]), b = frame(pos[kb * 3] - C[0], pos[kb * 3 + 1] - C[1], pos[kb * 3 + 2] - C[2]);
+        const mr = (a[0] + b[0]) / 2, mu = (a[1] + b[1]) / 2, md = (a[2] + b[2]) / 2;
+        if (Math.abs(md) > deep || Math.abs(mr) > half || Math.abs(mu) > half) return;
+        // (across a line: the two lie in different columns of the net, or different rows)
+        const col = (v) => Math.floor((v + half) / cell);
+        const acrossR = col(a[0]) !== col(b[0]), acrossU = col(a[1]) !== col(b[1]);
+        if (!acrossR && !acrossU) return;
+        if (s.cut(i)) {
+          n++;
+          golemDrop(ka, null); golemDrop(kb, null);
+          // (parted along the line it crossed: each pushed to its own side of it)
+          for (const [k, p] of [[ka, a], [kb, b]]) {
+            const body = s.bodies[ids[k]]; if (!body) continue;
+            const ax = acrossR ? Rr : Uu, sgn = Math.sign((acrossR ? p[0] - mr : p[1] - mu) || 1), m = s.mass[ids[k]], v = speed * (0.4 + 0.4 * Math.random());
+            body.applyImpulse([(ax[0] * sgn + D[0] * 0.3) * v * m, (ax[1] * sgn + D[1] * 0.3) * v * m, (ax[2] * sgn + D[2] * 0.3) * v * m]);
+            touched.add(k);
+          }
+        }
+      });
+      if (n) { wake(); rouse(C[0], C[1], C[2], half + 3); }
+      return n;
+    },
     sweep(c, d, r, u, half, deep, cell, speed) {
       const C = toPhys(c), D = toPhys(d), Rr = toPhys(r), Uu = toPhys(u);
       let n = 0;

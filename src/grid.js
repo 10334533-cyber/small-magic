@@ -1,15 +1,16 @@
 // The Cleave's other button: a lattice of cuts, thrown: sixteen squares by sixteen.
 //
-// A net of thin bright lines, a few to a side, square, a little turned, is loosed from before the staff and goes out
+// A net of thin bright lines, ten metres square, sixteen squares to a side, a little turned, is loosed from before the staff and goes out
 // along the look very fast; not a cut made in an instant along a line, but a thing that travels, and as it goes every
-// line of it cuts what it passes through (ruin.slash: stones torn from their walls and parted, trees felled). Where its
+// line of it cuts what it passes through, exactly along itself (ruin.lattice: what is joined across a line is cut
+// there and parted along it; what lies between two lines stays whole; trees felled). Where its
 // lowest lines go into the land, the land is scored. It goes so far, or until it is all under the ground.
 //
 // Several may be in the air at once, the rival's too (`owner`): what each passes through is told (`passed`).
 import * as THREE from 'three';
 
 /** How wide the net is (m), how many lines to a side, how fast it goes (m/s), how far (m), how wide each line cuts (m). */
-const SIZE = 6, LINES = 17, SPEED = 60, RANGE = 90, BITE = 0.45;
+const SIZE = 10, LINES = 17, SPEED = 60, RANGE = 90, BITE = 0.45;
 
 export function createGrid({ scene, world, ruin, fx, heard }) {
   const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), rnd = fx.rnd;
@@ -91,7 +92,7 @@ export function createGrid({ scene, world, ruin, fx, heard }) {
           const s = was + ((w.s - was) * q) / n;
           lines(w, s, out);
           // (its lines are so close that all it passes through is cut: one sweep of the square for the lot)
-          ruin?.sweep(tmp2.copy(w.o).addScaledVector(w.d, s), w.d, w.r, w.u, SIZE / 2, BITE + (w.s - was) / n / 2, SIZE / (LINES - 1), 5);
+          ruin?.lattice(tmp2.copy(w.o).addScaledVector(w.d, s), w.d, w.r, w.u, SIZE / 2, BITE + (w.s - was) / n / 2, SIZE / (LINES - 1), 4);
           // where its lowest lines go into the land, it is scored
           const lo = out[0], mid = A.copy(lo[0]).lerp(lo[1], 0.5), gy = world.ground(mid.x, mid.z);
           // (all of it gone into the land: its highest line under it too)
