@@ -16,8 +16,11 @@
 //   update(realDt, camera)          each frame, whatever is in hand (the instant runs on, and the stroke is drawn)
 //   pace                            how fast the world goes (0 while the instant is frozen)
 //   post                            what the finishing pass is to do this frame (page.js `cleave`)
-//   strike(eye, from, to, { reach, red })  a cut made without the brush, as a domain makes them (domain.js): so far
-//                                   (m), and in the Shrine's black and red in place of indigo and gold
+//   strike(eye, from, to, { reach, red, quick, D })  a cut made without the brush, as a domain makes them
+//                                   (domain.js): so far (m), in the Shrine's black and red in place of indigo and
+//                                   gold; quick: its instant cut short (QUICK), with no circle round the view and the
+//                                   world hardly stopped, and from an eye that need not be the one looking (its line
+//                                   on the screen is where the cut is, D metres out from that eye; out of sight, none)
 import * as THREE from 'three';
 
 // How far it reaches (m), how far before the eye the stroke is laid (m), and how wide it is drawn (radians each side).
@@ -37,6 +40,9 @@ const SHORTEST = 0.07;
 const F = 1 / 30;
 // (three frames first in which a charge runs the length of the seam, from where it was begun to the staff's point: then the instant)
 const T = { write: 3 * F, duo: 5 * F, flash: 6 * F, dark: 10 * F, flash2: 11 * F, back: 13 * F, still: 14 * F, rings: 14 * F };
+// The quick instant (a domain's, many to the second): the same beats, from the two colours on, a frame or two each:
+// [mode, k] for each frame. Nothing is written round the view; the cut is made at its first frame.
+const QUICK = [[1, 0], [1, 1], [2, 0.1], [3, 0], [3, 0.5], [3, 1], [2, 1.1], [4, 0.35], [4, 0.72]];
 // How long the seam glows (s), how wide its band is (m), and how long the rings go out (s).
 // (the line of light stays where the cut was, in the world: full while what was cut hangs above it, then out in SEAM_OUT, gone before anything falls back through it)
 const SEAM = 1.2, SEAM_OUT = 0.45, SEAM_W = 0.07, RINGS = 0.9;
@@ -118,7 +124,7 @@ export function createCleave({ air, world, ruin, fx, scene, camera, heard }) {
   // what the finishing pass is told: the line on the screen (two ends, 0 to 1), which beat of the instant and how far
   // into it, the ring round the view as it is let go, the colours parting, and the rings going out from the line
   // (how far this cut reaches, and whether it is the Shrine's, black and red: a domain's cuts are; the staff's are not)
-  let reach = REACH, red = 0;
+  let reach = REACH, red = 0, quick = false, lineD = 20, seen = true;
   const post = { red: 0, a: new THREE.Vector2(), b: new THREE.Vector2(), mode: 0, k: 0, lens: 0, fringe: 0, ring: 0, ringPower: 0, focus: 0, pulse: 0, written: 0, split: 0, atlas: world.atlas ?? null, C: new THREE.Vector3(), N: new THREE.Vector3(0, 1, 0), M: new THREE.Vector3(0, 0, 1), age: 0, haze: 0, frame: 0, circle: 0, camera };
   let ringAge = -1, haze = 0;
   const RING_HOLD = 0.1;
@@ -225,6 +231,18 @@ export function createCleave({ air, world, ruin, fx, scene, camera, heard }) {
     ribbon.computeBoundingSphere();
   }
 
+  /** A quick cut's line on the screen: where it is in the world, lineD out from its own eye, as the eye sees it. Says whether it is in sight. */
+  function onScreen() {
+    const pa = tmp.copy(eye).addScaledVector(along(0, tmp2), lineD).project(camera), ax = pa.x, ay = pa.y; post.a.set(ax * 0.5 + 0.5, ay * 0.5 + 0.5);
+    const pb = tmp.copy(eye).addScaledVector(along(1, tmp2), lineD).project(camera), bx = pb.x, by = pb.y; post.b.set(bx * 0.5 + 0.5, by * 0.5 + 0.5);
+    const toward = tmp.copy(eye).addScaledVector(along(0.5, tmp2), lineD).sub(camera.position);
+    camera.getWorldDirection(side);
+    // (behind the eye, or well off the side of the view: no instant on the screen for it)
+    seen = toward.dot(side) > 0 && Math.abs(ax) < 1.6 && Math.abs(bx) < 1.6 && Math.abs(ay) < 1.6 && Math.abs(by) < 1.6;
+    post.up = 1;
+    return seen;
+  }
+
   // ---- the cut ----
   function cut() {
     cutDone = true;
@@ -234,7 +252,7 @@ export function createCleave({ air, world, ruin, fx, scene, camera, heard }) {
     U.uCutO.value.set(eye.x, eye.y, eye.z, reach);
     U.uCutA.value.set(e1.x, e1.y, e1.z, theta);
     U.uCutB.value.set(e2.x, e2.y, e2.z, 0);
-    seam = SEAM; since = 0; shake = 0; haze = 1;
+    seam = SEAM; since = quick ? -1 : 0; shake = 0; haze = quick ? 0.35 : 1;
     // (the rings: round the middle of the cut, as far off as the first thing it crossed there, in the cut's own sheet
     // tipped a little about the line of the cut, so that the eye is just over it: they hug the cut, come at the eye
     // and pass under it, and far out lie along the cut itself)
@@ -285,6 +303,7 @@ export function createCleave({ air, world, ruin, fx, scene, camera, heard }) {
     get busy() { return phase !== 'idle'; },
     /** How fast the world goes: stopped for the instant, and eased back. */
     get pace() {
+      if (quick) return phase === 'strike' && t < 3 * F ? 0 : 1;
       if (phase === 'aim' || phase === 'draw') return 1 - (1 - SLOW) * Math.min(1, aimT / 0.22) ** 0.6;
       // (stopped until the first blink of light; from there the cut is made and the world goes on, slowly, so that
       // what is seen parting in the dark is the thing itself)
@@ -310,13 +329,15 @@ export function createCleave({ air, world, ruin, fx, scene, camera, heard }) {
     /** How far the staff's light is gathered (0 to 1), for the bar and the staff. */
     get charge() { return phase === 'draw' ? Math.min(1, Math.abs(theta) / 0.8) : phase === 'aim' ? 0.06 : 0; },
     post, stats,
+    /** A quick cut: whether it is in sight (its instant is drawn only then). */
+    get inSight() { return quick && seen; },
     /** The button: held, it draws; let go, it cuts (if enough was drawn). */
     hold(down, eyeAt, dir) {
       if (phase === 'strike') { lastDown = down; return; }
       const pressed = down && !lastDown;
       if (pressed && phase === 'idle') {
         // the first press takes the brush out: the world stops, the view is held where it is, and the brush is free
-        phase = 'aim'; aimT = 0; theta = 0; path.length = 0; reach = REACH; red = 0; post.red = 0; inkMat.uniforms.uRed.value = 0;
+        phase = 'aim'; aimT = 0; theta = 0; path.length = 0; reach = REACH; red = 0; post.red = 0; inkMat.uniforms.uRed.value = 0; quick = false;
         euler.setFromQuaternion(camera.quaternion, 'YXZ'); brush.yaw = euler.y - Math.PI; brush.pitch = -euler.x; brush.x = 0; brush.y = 0;
         heard?.('cleave', { what: 'aim' });
       } else if (pressed && phase === 'aim') {
@@ -367,8 +388,8 @@ export function createCleave({ air, world, ruin, fx, scene, camera, heard }) {
       else { focusK += (0 - focusK) * Math.min(1, dt * 14); punch *= Math.exp(-dt * 2.4); if (punch < 0.003) punch = 0; }
       // (the shell of glass reaches the eye: a second blow)
       // (the rings stand for three frames, RING_HOLD, before they burst: the wind goes with the burst, and the shell reaches the eye a little after)
-      if (ringAge >= RING_HOLD && !post.burst) { post.burst = true; blow(); }
-      if (ringAge > RING_HOLD + 0.09 && !post.reached) { post.reached = true; kick(1.6); }
+      if (ringAge >= RING_HOLD && !post.burst) { post.burst = true; if (!quick) blow(); }
+      if (ringAge > RING_HOLD + 0.09 && !post.reached) { post.reached = true; kick(quick ? 0.4 : 1.6); }
       post.pulse = 0;
       shake = Math.max(0, shake - dt * 1.6);
       post.focus = phase === 'aim' ? 0.62 * Math.min(1, aimT / 0.2) : phase === 'draw' ? 0.62 + 0.38 * Math.min(1, Math.abs(theta) / 0.45) : phase === 'strike' && t < T.duo ? 1 : phase === 'strike' ? 0 : Math.max(0, post.focus - dt * 6);
@@ -385,6 +406,16 @@ export function createCleave({ air, world, ruin, fx, scene, camera, heard }) {
       } else {
         // (the instant runs in real time: it is the world that is stopped)
         t += dt > 0 ? dt : 1 / 60;
+        if (quick) {
+          // the quick instant: its beats a frame or two each, nothing round the view, nothing laid before the eye
+          const f = Math.floor(t / F), beat = QUICK[Math.min(f, QUICK.length - 1)];
+          post.frame = f + 5; stroke.visible = false;
+          if (seen && f < QUICK.length) { post.mode = beat[0]; post.k = beat[1]; }
+          if (!cutDone) cut();
+          if (landed) { heard?.('cleave', landed); landed = null; }
+          // (no rings of runes going out from it: at three to the second they would be all that was seen)
+          if (f >= QUICK.length) phase = 'idle';
+        } else {
         // (whole frames of the reel's: everything below steps on them)
         const f = Math.floor(t / F), ft = f * F;
         post.frame = f;
@@ -403,9 +434,11 @@ export function createCleave({ air, world, ruin, fx, scene, camera, heard }) {
         if (ft >= T.dark && landed) { heard?.('cleave', landed); landed = null; }
         if (ft >= T.rings && ringAge < 0 && cutDone && t < T.rings + F * 2) { ringAge = 0; post.reached = false; post.burst = false; kick(1); }
         if (t > T.still + 0.4) { phase = 'idle'; stroke.visible = false; }
+        }
       }
       // the line on the screen: its two ends, laid before the eye (while it is drawn, struck, and its rings go out)
       if (phase === 'idle' && ringAge < 0) return;
+      if (quick) { if (!onScreen()) post.mode = 0; return; }
       const ex = camera.position;
       const pa = tmp.copy(ex).addScaledVector(along(0, tmp2), LAY).project(camera);
       post.a.set(pa.x * 0.5 + 0.5, pa.y * 0.5 + 0.5);
@@ -418,10 +451,11 @@ export function createCleave({ air, world, ruin, fx, scene, camera, heard }) {
       post.up = ((pn.x - mx) * camera.aspect * -ly + (pn.y - my) * lx) < 0 ? -1 : 1;
     },
     /** For checks: draw a stroke from one direction to another and let go, as a player would. */
-    strike(eyeAt, from, to, { reach: far = REACH, red: shrine = false } = {}) {
-      reach = far; red = shrine ? 1 : 0; post.red = red; inkMat.uniforms.uRed.value = red; seed = Math.random() * 100; inkMat.uniforms.uSeed.value = seed;
+    strike(eyeAt, from, to, { reach: far = REACH, red: shrine = false, quick: fast = false, D = 20 } = {}) {
+      reach = far; red = shrine ? 1 : 0; quick = fast; lineD = D; seen = true; post.red = red; inkMat.uniforms.uRed.value = red; seed = Math.random() * 100; inkMat.uniforms.uSeed.value = seed;
       phase = 'draw'; lastDown = true; drawT = 0; eye.copy(eyeAt); d0.copy(from).normalize(); d1.copy(to).normalize(); path.length = 0; path.push(d0.clone(), d1.clone()); sheet();
       phase = 'strike'; t = 0; cutDone = false; lastDown = false;
+      if (quick) onScreen();
       heard?.('cleave', { what: 'release', span: Math.abs(theta) });
     },
   };
