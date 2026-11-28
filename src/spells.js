@@ -11,6 +11,8 @@
 //   Explosion  gathered: held for some seconds until it goes by itself (blast.js). Let go sooner and it comes to nothing.
 //   Cleave  drawn: held while the staff is swept across what is to be cut, let go to cut it (cleave.js): a line, a
 //           frozen instant, and everything it crossed comes apart along it.
+//   Hollow Purple  gathered: held while a blue light and a red one come together before the eye; once they are one, let
+//           go, and a sphere goes straight out along the look, and what it passes through is gone (purple.js).
 // Every spell is a light, and where a poured one works it draws its seal on the ground.
 import * as THREE from 'three';
 
@@ -26,17 +28,18 @@ export const SPELLS = [
   { key: 'tornado', name: 'Tornado', colour: '#8fe0e4', pour: false, sides: 9 },
   { key: 'time', name: 'Time', colour: '#ffd98a', pour: false, sides: 12 },
   { key: 'cleave', name: 'Cleave', colour: '#fff1c9', pour: false, sides: 2 },
+  { key: 'purple', name: 'Hollow Purple', colour: '#b46bff', pour: false, sides: 6 },
   { key: 'colossus', name: 'Colossus', colour: '#ffd27a', pour: false, sides: 10, sandbox: true },
 ].filter((s) => s.key !== 'colossus' || COLOSSUS);
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 
-export function createSpells({ world, air, fx, fire, staff, beam, ruin, blast, hole, twister, time, cleave, giant, camera, walker, dom, onSelect }) {
+export function createSpells({ world, air, fx, fire, staff, beam, ruin, blast, hole, twister, time, cleave, giant, purple, camera, walker, dom, onSelect }) {
   const U = air.uniforms, rnd = fx.rnd, cols = SPELLS.map((s) => new THREE.Color(s.colour));
   const dir = V(0, 0, -1), tip = V(0, 0, 0), tmp = V(0, 0, 0), flat = V(0, 0, 0);
   const bolts = [], gusts = [], flash = { x: 0, y: -999, z: 0, power: 0, r: 1, c: [1, 1, 1] }, shock = { x: 0, z: 0, r: 1, power: 0 };
   let selected = 0, down = false, hold = 0, sealPower = 0, cooldown = 0, kick = 0, beamPower = 0, beamKind = 'frost', channel = false, tether = false, leash = false;
   const beamTo = V(0, 0, -1);
-  const select = (i) => { if (time && time.phase !== 'idle' && ((i % SPELLS.length) + SPELLS.length) % SPELLS.length !== selected) time.end(); if (channel) { channel = false; blast.cancel(); } if (tether) { tether = false; hole.release(); } if (leash) { leash = false; twister.release(); } cleave?.cancel(); if (giant?.busy && giant.phase !== 'after') giant.clear(); selected = ((i % SPELLS.length) + SPELLS.length) % SPELLS.length; hold = 0; onSelect?.(selected); };
+  const select = (i) => { if (time && time.phase !== 'idle' && ((i % SPELLS.length) + SPELLS.length) % SPELLS.length !== selected) time.end(); if (channel) { channel = false; blast.cancel(); } if (tether) { tether = false; hole.release(); } if (leash) { leash = false; twister.release(); } cleave?.cancel(); purple?.cancel(); if (giant?.busy && giant.phase !== 'after') giant.clear(); selected = ((i % SPELLS.length) + SPELLS.length) % SPELLS.length; hold = 0; onSelect?.(selected); };
   if (dom) {
     dom.addEventListener('mousedown', (e) => { if (e.button === 0 && document.pointerLockElement === dom) down = true; });
     addEventListener('mouseup', (e) => { if (e.button === 0) down = false; });
@@ -106,10 +109,10 @@ export function createSpells({ world, air, fx, fire, staff, beam, ruin, blast, h
     press() { down = true; }, release() { down = false; },
     get busy() { return bolts.length + gusts.length; },
     /** Whatever is being cast or is in the air comes to nothing (the world is being put back). */
-    reset() { bolts.length = 0; gusts.length = 0; if (channel) { channel = false; blast.cancel(); } if (tether) { tether = false; hole.release(); } if (leash) { leash = false; twister.release(); } cleave?.clear(); giant?.clear(); down = false; hold = 0; cooldown = 0.4; flash.power = 0; shock.power = 0; },
+    reset() { bolts.length = 0; gusts.length = 0; if (channel) { channel = false; blast.cancel(); } if (tether) { tether = false; hole.release(); } if (leash) { leash = false; twister.release(); } cleave?.clear(); giant?.clear(); purple?.clear(); down = false; hold = 0; cooldown = 0.4; flash.power = 0; shock.power = 0; },
     /** How bright the last burst still is to the eye, 0 to 1. */
     get glare() { return flash.power * flash.power * Math.max(0, 1 - Math.hypot(flash.x - camera.position.x, flash.z - camera.position.z) / 50); },
-    blast, hole, twister, cleave, giant,
+    blast, hole, twister, cleave, giant, purple,
     update(dt, realDt = dt) {
       const spell = SPELLS[selected], col = cols[selected];
       camera.getWorldDirection(dir);
@@ -127,7 +130,7 @@ export function createSpells({ world, air, fx, fire, staff, beam, ruin, blast, h
         // Time: pressed it stops, held it is wound back, pressed again it is let go (time.js)
         time?.hold(down, realDt, walker.feet, tip);
         // (a bolt or a gust that was on its way when time was wound back is unmade)
-        if (time?.phase === 'back') { bolts.length = 0; gusts.length = 0; }
+        if (time?.phase === 'back') { bolts.length = 0; gusts.length = 0; purple?.clear(); }
         hold = 0;
         // (the seal another spell left on the ground would stand there for as long as time did: it goes out)
         if (time && time.phase !== 'idle') { power = 1.6 + 0.5 * time.back; circle = 1; sealPower = Math.max(0, sealPower - realDt * 2.5); }
@@ -157,6 +160,13 @@ export function createSpells({ world, air, fx, fire, staff, beam, ruin, blast, h
           for (let q = Math.floor(n) + (Math.random() < n % 1 ? 1 : 0); q > 0; q--) fx.spawn({ kind: 3, x: tip.x + rnd(0.04), y: tip.y + rnd(0.04), z: tip.z + rnd(0.04), vx: rnd(0.3), vy: rnd(0.3), vz: rnd(0.3), life: 0.25 + 0.2 * Math.random(), size: [0.06, 0.02], colour: [1, 0.95, 0.8] });
         } else if (cleave.phase === 'strike') { power = 1.6; circle = 1; }
         if (was === 'draw' && cleave.phase === 'strike') { kick = 1.5; cooldown = 0.9; }
+        hold = 0;
+      } else if (spell.key === 'purple' && purple) {
+        // Hollow Purple: held, blue and red come together before the eye; once they are one, let go and it goes (purple.js)
+        purple.hold(down && (cooldown <= 0 || purple.phase === 'gather' || purple.phase === 'ready'), camera.position, dir, dt);
+        if (purple.phase === 'gather') { power = 1.2 + 1.5 * purple.charge; circle = 0.3 + 0.7 * purple.charge; }
+        else if (purple.phase === 'ready') { power = 2.8 + 0.4 * Math.sin(U.uNow.value * 22); circle = 1; }
+        if (purple.fired) { kick = 1.8; cooldown = 1.2; }
         hold = 0;
       } else if (spell.key === 'colossus' && giant) {
         // The Colossus: held, a giant is written behind them and raises his staff as they do; let go, his comes down (giant.js)
@@ -354,7 +364,8 @@ export function createSpells({ world, air, fx, fire, staff, beam, ruin, blast, h
       giant?.update(realDt);
       hole.update(dt, realDt, camera.position);
       twister.update(dt, realDt, camera.position);
-      const hl = hole.light.power >= twister.light.power ? hole.light : twister.light, bl = blast.light.power >= hl.power ? blast.light : hl;
+      purple?.update(dt, realDt, camera.position);
+      const hl0 = hole.light.power >= twister.light.power ? hole.light : twister.light, hl = purple && purple.light.power > hl0.power ? purple.light : hl0, bl = blast.light.power >= hl.power ? blast.light : hl;
       if (bl.power > flash.power * flash.power) lamp(1, bl.x, bl.y, bl.z, bl.r, bl.c, bl.power); else lamp(1, flash.x, flash.y, flash.z, flash.r, flash.c, flash.power * flash.power);
       const [ground, tree] = fire.lamps();
       lamp(2, ground.x, ground.y, ground.z, 15, [2.2, 0.85, 0.2], ground.power);

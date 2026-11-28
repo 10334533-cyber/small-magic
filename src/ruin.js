@@ -1161,6 +1161,36 @@ export async function createRuin({ air, meadow, scene, fx, say, turn }) {
       rouse(x, -z, null, wide + 3);
       for (const g of groves) if (g.state === 'stand' && power >= (g.tree.kind === 'pine' ? 0.5 : 0.8) && Math.hypot(g.x0 - x, g.z0 - z) < wide * 0.7 + 1) fall(g, dx, -dz);
     },
+    /**
+     * What is within r of p is not there any more (Hollow Purple): every block it reaches is torn from its welds and
+     * taken out of the world, far under it, held fast; a tree it reaches is broken into logs, which go the same way
+     * as it comes on. What stood on them is let go, and falls. Says how many blocks went. (Put back with the rest:
+     * `reset` puts every piece where it was built, and the spell of time where it was.)
+     */
+    erase(p, r) {
+      const c = toPhys(p);
+      let n = 0;
+      for (const g of groves) {
+        if (g.state === 'logs' || g.state === 'held') continue;
+        const cg = middle(g);
+        if (Math.hypot(cg[0] - c[0], cg[1] - c[1], cg[2] - c[2]) < r + g.H * 0.5) toLogs(g, () => [0, 0, 0]);
+      }
+      for (let k = 0; k < ids.length; k++) {
+        const body = s.bodies[ids[k]];
+        if (!body || (partOfK[k] && !logK[k]) || cap[k]) continue;
+        const x = pos[k * 3], y = pos[k * 3 + 1], z = pos[k * 3 + 2];
+        if (z < -60) continue;
+        const sz = s.pieces[ids[k]].size;
+        if (Math.hypot(x - c[0], y - c[1], z - c[2]) > r + Math.max(sz[0], sz[1], sz[2]) * 0.35) continue;
+        s.release(ids[k]);
+        body.set({ position: [x, y, -200], velocity: [0, 0, 0], angularVelocity: [0, 0, 0] });
+        body.setFixed(true);
+        if (fx && n < 60) fx.spawn({ kind: 3, x: ox + x, y: z, z: oz - y, vx: (Math.random() - 0.5) * 2, vy: 1 + Math.random() * 2, vz: (Math.random() - 0.5) * 2, life: 0.5 + 0.4 * Math.random(), size: [0.18, 0.05], colour: [0.85, 0.6, 1] });
+        n++;
+      }
+      if (n) { wake(); rouse(c[0], c[1], c[2], r + 4); }
+      return n;
+    },
     /** A blast goes off at p: every tree standing within r of it is thrown down, away from it. (Nothing else is touched.) */
     flatten(p, r) {
       let n = 0;

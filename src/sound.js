@@ -851,7 +851,7 @@ export function createSound({ offline = 0 } = {}) {
   /** Something that happens at an instant. */
   let bite = null;
   const wards = { you: null, foe: null };
-  let cleaveDraw = null;
+  let cleaveDraw = null, purpleHum = null, purpleEat = 0;
   function cue(what, o) {
     const at = t();
     // The Cleave: a soft glowing swoosh while the line is drawn; let go, a short ringing swoosh like a blade drawn,
@@ -859,6 +859,18 @@ export function createSound({ offline = 0 } = {}) {
     // the halves begin to slide, with masonry breaking under it.
     // The meadow put back as it was: a soft rush of light, and leaves settling.
     // The Colossus: a stand-in made of what is already recorded here, until he has sounds of his own.
+    // Hollow Purple: a rising hum as the two are gathered; a ring as they meet; a deep tearing boom as it goes; the
+    // crack of stone where it eats through what is built; and a last dull boom where it comes apart. (Made of what is
+    // already here, until it has sounds of its own.)
+    if (what === 'purple') {
+      if (o.what === 'gather') { purpleHum?.stop(at + 0.05); purpleHum = play('glint', { at, gain: 0.35, rate: 0.55, air: 0.3, shape: [[0, 0.1], [1.7, 1], [6, 0.8]] }); return; }
+      if (o.what === 'fizzle') { purpleHum?.stop(at + 0.1); purpleHum = null; play('glint', { at, gain: 0.15, rate: 0.7, rev: true, low: 2500, shape: [[0, 1], [0.3, 0.001]] })?.stop(at + 0.35); return; }
+      if (o.what === 'merge') { play('wardzap', { at, gain: 0.6, rate: 0.7, to: head }); play('clang', { at, gain: 0.25, rate: 0.6, to: head }); return; }
+      if (o.what === 'fire') { purpleHum?.stop(at + 0.05); purpleHum = null; duck(at, 0.2, 0.7); play('boom', { at, gain: 0.9, rate: 1.25 }); play('slash', { at, gain: 0.7, rate: 0.5, to: head }); play('wardzap', { at, gain: 0.5, rate: 0.45, to: head }); return; }
+      if (o.what === 'eat') { if (at - purpleEat > 0.15) { purpleEat = at; play('rockbreak', { at, gain: Math.min(0.7, 0.2 + o.n / 60), rate: 0.9 + 0.2 * Math.random() }); } return; }
+      if (o.what === 'end') { play('boom', { at, gain: 0.45, rate: 0.8, air: 0.4 }); return; }
+      return;
+    }
     if (what === 'giant') {
       if (o.what === 'rise') play('glint', { at, gain: 0.5, rate: 0.5 });
       else if (o.what === 'swing') play('slash', { at, gain: 0.6, rate: 0.45 });

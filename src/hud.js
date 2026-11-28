@@ -42,6 +42,12 @@ const EMBLEMS = {
   ],
   // a cut across the disc: one thin line, tapering to points, and the disc moved a little along it
   cleave: [{ d: 'M-10.4 7.4 L10.4 -7.4', thin: true }, { d: 'M-8.6 5.2 Q0 0.6 8.6 -5.8 Q0 -0.6 -8.6 5.2 Z', fill: true }],
+  // two lights, one blue and one red, overlapping, and where they overlap a third
+  purple: [
+    { d: 'M-3 -6.6 A6.6 6.6 0 1 0 -3 6.6 A6.6 6.6 0 1 0 -3 -6.6 Z', thin: true },
+    { d: 'M3 -6.6 A6.6 6.6 0 1 0 3 6.6 A6.6 6.6 0 1 0 3 -6.6 Z', thin: true },
+    { d: 'M0 -5.9 A6.6 6.6 0 0 1 0 5.9 A6.6 6.6 0 0 1 0 -5.9 Z', fill: true },
+  ],
   // a funnel: bands of it, narrowing and leaning as they go down
   tornado: [{ d: 'M-9 -8 Q0 -5.4 9 -8 M-7 -4.2 Q0.4 -1.8 7.4 -4.4 M-4.6 -0.4 Q0.8 1.6 5.6 -0.6 M-2.4 3.4 Q1 5 4 3.2 M-0.4 7 Q1.2 8.2 2.6 7' }],
 };
@@ -74,7 +80,7 @@ export function spellBar(box, spells, art = 'ui/') {
     img.addEventListener('error', () => img.remove());
     img.src = `${art}${i + 1}.webp`;
     it.appendChild(img);
-    const key = document.createElement('i'); key.textContent = i + 1; it.appendChild(key);
+    const key = document.createElement('i'); key.textContent = i < 9 ? i + 1 : i === 9 ? 0 : ''; it.appendChild(key);
     row.appendChild(it);
     return it;
   });
