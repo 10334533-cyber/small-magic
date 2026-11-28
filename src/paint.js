@@ -197,7 +197,17 @@ export function createDabs(material, depth) {
       const g = new THREE.InstancedBufferGeometry();
       g.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3));
       g.setIndex([0, 1, 2, 0, 2, 3]);
-      for (const k of Object.keys(cols)) g.setAttribute(k, new THREE.InstancedBufferAttribute(data[k].slice(0, n * cols[k]), cols[k]));
+      // The touches at the surface of a crown are drawn first, and those deep inside it last. A leaf's every pixel is
+      // worked out in full (it is lit, shadowed, hazed), and a crown is touch over touch: drawn inside first, the card
+      // worked out each pixel several times and kept only the last. Drawn outside first, what is behind is mostly
+      // found hidden before it is worked out at all. (Nothing looks different. At 2560 by 1440 the leaves were two
+      // thirds of the card's time each frame; this took about a fifth off the whole frame.)
+      const order = Array.from({ length: n }, (_, i) => i).sort((a, b) => data.dabC[b * 4 + 3] - data.dabC[a * 4 + 3]);
+      for (const k of Object.keys(cols)) {
+        const w = cols[k], src = data[k], a = new Float32Array(n * w);
+        for (let j = 0; j < n; j++) for (let c = 0; c < w; c++) a[j * w + c] = src[order[j] * w + c];
+        g.setAttribute(k, new THREE.InstancedBufferAttribute(a, w));
+      }
       g.instanceCount = n;
       const mesh = new THREE.Mesh(g, material);
       mesh.customDepthMaterial = depth;
