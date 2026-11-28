@@ -864,6 +864,17 @@ export function createSound({ offline = 0 } = {}) {
     // already here, until it has sounds of its own.)
     // A domain: a low gathering while it waits; as it is called, a deep boom and a blade drawn; within it, the hiss of
     // cuts over and over, and stone breaking where they meet the walls; an impact frame, a hard ring; then it falls quiet.
+    // The golem: a grinding groan as it wakes; each step a deep thud; the fist raised, stone grinding; brought down, a
+    // great slam; and when it falls, a long collapse. (Made of what is already here.)
+    if (what === 'golem') {
+      if (o.what === 'step') { const lv = 0.35 + 0.65 * hear({ x: o.x, z: o.z }).near; play('thump', { at, gain: 0.7 * lv, rate: 0.45 }); play('boom', { at, gain: 0.35 * lv, rate: 0.5, low: 500 }); return; }
+      if (o.what === 'wake') { play('grind', { at, gain: 0.6, rate: 0.6, shape: [[0, 0.2], [0.5, 1], [2, 0.001]] })?.stop(at + 2.2); play('boom', { at, gain: 0.4, rate: 0.4 }); return; }
+      if (o.what === 'raise') { play('grind', { at, gain: 0.45, rate: 0.8, shape: [[0, 0.3], [0.8, 1], [1.4, 0.001]] })?.stop(at + 1.5); return; }
+      if (o.what === 'swing') { play('slash', { at, gain: 0.6, rate: 0.4 }); return; }
+      if (o.what === 'slam') { duck(at, 0.25, 0.8); play('boom', { at, gain: 1.0, rate: 0.75 }); play('slam', { at, gain: 1.0, rate: 0.5 }); play('rockbreak', { at, gain: 0.6, rate: 0.8 }); return; }
+      if (o.what === 'fall') { play('slam', { at: at + 0.6, gain: 1.0, rate: 0.4 }); play('rockbreak', { at, gain: 0.7, rate: 0.6 }); play('grind', { at, gain: 0.6, rate: 0.5, shape: [[0, 0.3], [1, 1], [3, 0.001]] })?.stop(at + 3.2); return; }
+      return;
+    }
     if (what === 'domain') {
       if (o.what === 'gather') { domainHum?.stop(at + 0.05); domainHum = play('glint', { at, gain: 0.25, rate: 0.4, low: 1800, shape: [[0, 0.1], [1, 1], [8, 0.8]] }); return; }
       if (o.what === 'none') { domainHum?.stop(at + 0.1); domainHum = null; return; }

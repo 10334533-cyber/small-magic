@@ -17,7 +17,9 @@ Staff magic in a painted meadow, in two ways.
   buildings and trees really come apart; and ground that breaks with them: an explosion leaves a crater that stones come to rest in, the Cleave
   leaves a small ravine where it meets the meadow, and on the hill at the north end it takes the whole top off:
   that slides away with its grass still on it and breaks into blocks that can be climbed,
-  cut again and blasted. R puts it all back.
+  cut again and blasted. West of the hamlet stands a golem of stone twenty-three metres high (`src/golem.js`): come near it,
+  or hurt it, and it wakes, walks at you a great stride at a time, and brings its fist down on the ground before it;
+  what a spell breaks off it falls, and with too much of a leg or its pelvis gone it falls whole. R puts it all back.
 
 The world is drawn by code: there are no models or textures in it. What is painted or recorded: the spell
 medallions and the frame of the life bar, the wizard every player is seen as, the title's music, and recordings laid

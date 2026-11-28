@@ -37,8 +37,28 @@ export const LANES = [
 export const YARDS = [[-16, 32.7, -8, 35.3], [-26.4, 20.5, -17.6, 25.4], [20.6, 22.6, 24.4, 24.4]];
 export const GARDENS = [[-7.5, 34.0, -2.6, 36.9]];
 
+/**
+ * The golem's bones: each a name, the bone it hangs from, and the point it turns about, in the golem's own measures
+ * as it was built (x its front, y its left, z up from the ground under it). Its pieces are each given one (plan's
+ * `golem.pieces`), and while it lives they go where their bone takes them (golem.js).
+ */
+export const GOLEM_BONES = [
+  { name: 'root', parent: -1, pivot: [0, 0, 9.8] },
+  { name: 'torso', parent: 0, pivot: [0, 0, 10.6] },
+  { name: 'head', parent: 1, pivot: [0, 0, 19.2] },
+  { name: 'upperL', parent: 1, pivot: [0, 5.9, 17.6] },
+  { name: 'foreL', parent: 3, pivot: [0, 5.9, 11.3] },
+  { name: 'upperR', parent: 1, pivot: [0, -5.9, 17.6] },
+  { name: 'foreR', parent: 5, pivot: [0, -5.9, 11.3] },
+  { name: 'thighL', parent: 0, pivot: [0, 2.4, 9.0] },
+  { name: 'shinL', parent: 7, pivot: [0, 2.4, 4.8] },
+  { name: 'thighR', parent: 0, pivot: [0, -2.4, 9.0] },
+  { name: 'shinR', parent: 9, pivot: [0, -2.4, 4.8] },
+];
+
 export function plan(gnd, trees = [], parts = []) {
   const b = new Builder(11), R = b.random, floors = [], G = -0.19;
+  let golem = null;
 
   /** A site: the means to build there, measured from its middle and from the level its walls start at. (G: where the bare ground is, a little lower.) */
   const site = (name) => {
@@ -307,51 +327,83 @@ export function plan(gnd, trees = [], parts = []) {
   }
 
   // ============================================================================================================ the golem
-  // Great dressed blocks, laid course on course like everything else here and welded where they touch, so that it
-  // stands by what holds it up and comes apart by what breaks: feet, two legs, a pelvis, a torso with a glowing core
-  // in its breast, broad shoulders with the arms hanging from them to great fists, a neck, and a head with a heavy
-  // brow over two red eyes. It faces east, toward the path (x here is its front).
+  // A golem of dressed stone some twenty-three metres high, with the long arms of an ape, so that its fists can come
+  // down on the ground before it. It is laid like everything else here, course on course, each course split the other
+  // way from the one under it so that no joint runs through two, and welded where it touches; so it stands by what
+  // holds it up, and comes apart by what breaks. Feet with toes, shins with greaves and knee-caps, thighs, a pelvis
+  // with a belt of stone, a waist and a broad chest with plates on it and a glowing core in its breast, a ridge down
+  // its back, shoulders with pauldrons, upper arms, elbows, forearms, fists with fingers and a thumb, a neck, and a
+  // head with a brow, a jaw, horns and two red eyes. It faces east (x here is its front).
+  //
+  // Every piece is written down with the part of the body it belongs to (GOLEM_BONES), so that the golem can be moved
+  // (golem.js): while it lives its pieces are carried by its bones; what is broken off it is the physics' again.
   {
     const s = site('golem');
-    s.foot(-3, -5, 3, 5);
-    /** A block of it, tiled into nx by ny by nz blocks. */
-    const mass = (x0, x1, nx, y0, y1, ny, z0, z1, nz, role = 'golem', skip = null) => {
-      for (let k = 0; k < nz; k++) for (let i = 0; i < nx; i++) for (let j = 0; j < ny; j++) {
-        if (skip?.(i, j, k)) continue;
-        const ax = x0 + ((x1 - x0) * i) / nx, bx = x0 + ((x1 - x0) * (i + 1)) / nx, ay = y0 + ((y1 - y0) * j) / ny, by = y0 + ((y1 - y0) * (j + 1)) / ny, az = z0 + ((z1 - z0) * k) / nz, bz = z0 + ((z1 - z0) * (k + 1)) / nz;
-        s.box('stone', ax, ay, az, bx, by, bz, { role });
+    s.foot(-3.4, -5, 3.6, 5);
+    let bone = 0;
+    const pieces = [];
+    const put = (mat, x0, y0, z0, x1, y1, z1, role = 'golem') => { const id = s.box(mat, x0, y0, z0, x1, y1, z1, { role }); pieces.push([id, bone]); return id; };
+    /** Where a course is split along one way: n pieces; or, offset, half a piece at each end and n - 1 whole between, so its joints fall over the middles of those below. */
+    const cuts = (a, b, n, off) => { const w = (b - a) / n, out = [a]; if (off && n > 1) { for (let i = 0; i < n; i++) out.push(a + w * (i + 0.5)); out[out.length - 1] = b; } else for (let i = 1; i <= n; i++) out.push(a + w * i); return out; };
+    /** A mass of it in nz courses from z0 to z1, each split nx by ny, every other course offset one way and then the other, so the joints never line up. */
+    const courses = (x0, x1, y0, y1, z0, z1, nx, ny, nz, role = 'golem') => {
+      for (let k = 0; k < nz; k++) {
+        const xs = cuts(x0, x1, nx, k % 2 === 1), ys = cuts(y0, y1, ny, k % 2 === 0 && nz > 1), az = z0 + ((z1 - z0) * k) / nz, bz = z0 + ((z1 - z0) * (k + 1)) / nz;
+        for (let i = 0; i + 1 < xs.length; i++) for (let j = 0; j + 1 < ys.length; j++) put('stone', xs[i], ys[j], az, xs[i + 1], ys[j + 1], bz, role);
       }
     };
-    let z = 0;
-    for (const e of [-1, 1]) {
-      const [ya, yb] = e < 0 ? [-4.0, -0.9] : [0.9, 4.0];
-      // a foot, longer forward than back
-      mass(-1.6, 3.2, 3, ya, yb, 2, 0, 0.9, 1, 'golem-dark');
-      // a leg: five courses
-      mass(-1.4, 1.4, 2, e < 0 ? -3.85 : 1.05, e < 0 ? -1.05 : 3.85, 2, 0.9, 7.9, 5);
+    const B = GOLEM_BONES.reduce((o, b, i) => ((o[b.name] = i), o), {});
+    for (const e of [1, -1]) {
+      const side = e > 0 ? 'L' : 'R', Y = (a, b) => (e > 0 ? [a, b] : [-b, -a]);
+      // the leg below the knee, and the foot: a heel, three toes, a shin in four courses, a greave down its front, a knee-cap
+      bone = B['shin' + side];
+      { const [a, b] = Y(0.8, 4.0); put('stone', -1.6, a, 0, 1.2, b, 1.0, 'golem-dark'); const w = (b - a) / 3; for (let t = 0; t < 3; t++) put('stone', 1.2, a + w * t + 0.04, 0, 3.4 - (t === 1 ? 0 : 0.35), a + w * (t + 1) - 0.04, 0.85, 'golem-dark'); }
+      { const [a, b] = Y(1.0, 3.8); courses(-1.2, 1.2, a, b, 1.0, 4.8, 2, 3, 4); put('stone', 1.2, a + 0.25, 1.4, 1.55, b - 0.25, 3.1, 'golem-light'); put('stone', 1.2, a + 0.25, 3.1, 1.55, b - 0.25, 4.6, 'golem-light'); put('stone', 1.4, a + 0.5, 4.6, 2.0, b - 0.5, 5.5, 'golem-light'); }
+      // the thigh
+      bone = B['thigh' + side];
+      { const [a, b] = Y(0.9, 3.9); courses(-1.4, 1.4, a, b, 4.8, 9.0, 3, 2, 4); }
     }
-    z = 7.9;
-    // the pelvis, across both legs
-    mass(-2.1, 2.1, 3, -4.2, 4.2, 6, z, z + 1.4, 1, 'golem-dark'); z += 1.4;
-    // the torso, five courses; its core, a glowing stone in the breast (second and third courses, front, middle)
-    const torso = z;
-    mass(-2.1, 2.1, 3, -3.6, 3.6, 5, z, z + 7.5, 5, 'golem', (i, j, k) => i === 2 && j === 2 && (k === 2 || k === 3));
-    s.box('stone', 0.7, -0.72, torso + 3.0, 1.9, 0.72, torso + 6.0, { role: 'golem-dark' });
-    s.box('board', 1.9, -0.6, torso + 3.3, 2.1, 0.6, torso + 5.7, { role: 'core' });
-    z += 7.5;
-    // the shoulders, broad, and the arms hanging from them to great fists
-    mass(-2.5, 2.5, 3, -7.6, 7.6, 9, z, z + 1.4, 1, 'golem-light');
-    for (const e of [-1, 1]) {
-      const [ya, yb] = e < 0 ? [-7.4, -5.4] : [5.4, 7.4];
-      mass(-1.1, 1.1, 2, ya, yb, 1, z - 7.0, z, 5);
-      mass(-1.6, 1.6, 2, e < 0 ? -7.8 : 5.0, e < 0 ? -5.0 : 7.8, 2, z - 8.8, z - 7.0, 1, 'golem-dark');
+    // the pelvis, and a belt of stone round it
+    bone = B.root;
+    courses(-2.2, 2.2, -4.3, 4.3, 9.0, 10.6, 3, 6, 1, 'golem-dark');
+    for (const y of [-3.6, -1.2, 1.2]) put('stone', 2.2, y, 9.3, 2.55, y + 2.4, 10.3, 'golem-light');
+    // the waist, the chest, the core in its breast with plates about it, and the ridge down its back
+    bone = B.torso;
+    courses(-1.8, 1.8, -3.0, 3.0, 10.6, 12.6, 2, 4, 2);
+    put('stone', 1.8, -2.4, 10.9, 2.15, -0.1, 12.4, 'golem-light'); put('stone', 1.8, 0.1, 10.9, 2.15, 2.4, 12.4, 'golem-light');
+    courses(-2.4, 2.4, -4.2, 4.2, 12.6, 17.0, 3, 6, 4);
+    put('stone', 2.4, -1.4, 13.7, 2.75, 1.4, 15.9, 'golem-dark');
+    put('board', 2.75, -0.9, 14.0, 2.95, 0.9, 15.6, 'core');
+    for (const [a, b] of [[-4.0, -1.5], [1.5, 4.0]]) { put('stone', 2.4, a, 13.0, 2.8, b, 14.8, 'golem-light'); put('stone', 2.4, a, 14.9, 2.8, b, 16.6, 'golem-light'); }
+    for (let z = 12.7; z < 16.8; z += 1.1) put('stone', -2.95, -0.45, z, -2.4, 0.45, z + 1.0, 'golem-dark');
+    // the shoulders, and the neck
+    courses(-2.6, 2.6, -6.4, 6.4, 17.0, 18.2, 3, 8, 1, 'golem-light');
+    courses(-1.0, 1.0, -1.0, 1.0, 18.2, 19.0, 2, 2, 1, 'golem-dark');
+    for (const e of [1, -1]) {
+      const side = e > 0 ? 'L' : 'R', Y = (a, b) => (e > 0 ? [a, b] : [-b, -a]);
+      // a pauldron over the shoulder
+      { const [a, b] = Y(4.4, 7.3); courses(-1.9, 1.9, a, b, 18.2, 19.0, 2, 2, 1, 'golem-light'); const [c, d] = Y(4.9, 6.8); put('stone', -1.3, c, 19.0, 1.3, d, 19.5, 'golem-dark'); }
+      // the upper arm, five courses, and the elbow
+      bone = B['upper' + side];
+      { const [a, b] = Y(4.9, 6.9); courses(-1.1, 1.1, a, b, 11.6, 17.0, 2, 2, 5); const [c, d] = Y(4.75, 7.05); put('stone', -1.25, c, 11.0, 1.25, d, 11.6, 'golem-dark'); }
+      // the forearm, widening to the wrist; the fist; four fingers along its front and a thumb on its inside
+      bone = B['fore' + side];
+      { const [a, b] = Y(4.7, 7.1); courses(-1.3, 1.3, a, b, 4.6, 11.0, 2, 2, 5); }
+      { const [a, b] = Y(4.4, 7.4); courses(-1.7, 1.7, a, b, 2.6, 4.6, 2, 2, 2, 'golem-dark'); const w = (b - a) / 4; for (let f = 0; f < 4; f++) put('stone', 1.7, a + w * f + 0.05, 2.4, 2.35, a + w * (f + 1) - 0.05, 4.1, 'golem-dark'); const [c, d] = Y(4.0, 4.4); put('stone', 0.2, c, 2.9, 1.5, d, 4.3, 'golem-dark'); }
+      bone = B.torso;
     }
-    z += 1.4;
-    // the neck, and the head: a brow jutting over two red eyes
-    mass(-1.0, 1.0, 1, -1.0, 1.0, 1, z, z + 0.8, 1, 'golem-dark'); z += 0.8;
-    mass(-1.8, 1.8, 2, -1.8, 1.8, 2, z, z + 2.8, 2);
-    s.box('stone', 1.8, -1.9, z + 1.7, 2.5, 1.9, z + 2.4, { role: 'golem-light' });
-    for (const e of [-1, 1]) s.box('board', 1.8, e < 0 ? -1.3 : 0.5, z + 0.9, 1.95, e < 0 ? -0.5 : 1.3, z + 1.5, { role: 'eye' });
+    // the head: two courses, a jaw, a brow over the eyes, and horns
+    bone = B.head;
+    courses(-1.8, 1.8, -1.8, 1.8, 19.8, 22.4, 2, 3, 2);
+    put('stone', -1.6, -1.6, 19.0, 1.6, 1.6, 19.8, 'golem-dark');
+    put('stone', 1.8, -1.5, 19.8, 2.3, 1.5, 20.5, 'golem-dark');
+    put('stone', 1.8, -1.9, 21.4, 2.6, 1.9, 22.1, 'golem-light');
+    for (const e of [-1, 1]) {
+      put('board', 1.8, e < 0 ? -1.3 : 0.4, 20.6, 1.95, e < 0 ? -0.4 : 1.3, 21.3, 'eye');
+      put('stone', -0.6, e < 0 ? -1.7 : 1.1, 22.4, 0.4, e < 0 ? -1.1 : 1.7, 23.4, 'golem-light');
+      put('stone', -0.4, e < 0 ? -1.6 : 1.2, 23.4, 0.2, e < 0 ? -1.2 : 1.6, 24.2, 'golem-light');
+    }
+    golem = { O: s.O, pieces };
   }
 
   // ============================================================================================================ the trees
@@ -406,5 +458,7 @@ export function plan(gnd, trees = [], parts = []) {
     }
   }
   b.autoWeld();
-  return { builder: b, floors };
+  // (the golem is welded to nothing but itself: it stands on its flags, and when it walks it leaves them)
+  if (golem) { const inG = new Set(golem.pieces.map((p) => p[0])); for (let i = b.welds.length - 1; i >= 0; i--) { const w = b.welds[i]; if (inG.has(w.a) !== inG.has(w.b)) b.welds.splice(i, 1); } }
+  return { builder: b, floors, golem };
 }

@@ -281,6 +281,8 @@ export function createTime({ air, world, fx, fire, ruin, blast, hole, twister, s
   }
 
   return {
+    /** Something else that is written down as it goes and put back, as the great spells are (memory() and recall(o)): the golem. */
+    watch(key, o) { big[key] = o; lastBig[key] = JSON.stringify(o.memory()); },
     get phase() { return phase; },
     /** How fast the world's own time runs: not at all while it is stopped or wound back. */
     get pace() { return phase === 'idle' ? 1 : 0; },

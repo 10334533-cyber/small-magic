@@ -52,7 +52,7 @@ export async function createRuin({ air, meadow, scene, fx, say, turn }) {
 
   // the physics' measures: x as the meadow's, y the meadow's z the other way about, z up; the same origin
   const ox = 0, oy = 0, oz = 0, toPhys = (p) => [p.x, -p.z, p.y];
-  const { builder: built, floors } = plan((x, z) => meadow.ground(x, z), meadow.trees, meadow.parts);
+  const { builder: built, floors, golem: gm } = plan((x, z) => meadow.ground(x, z), meadow.trees, meadow.parts);
   for (const f of floors) meadow.pave(f);
   const TILES = 2304, MAX = Math.ceil((built.pieces.length + 64 + TILES) / 256) * 256;
   const world = await World.create({ device, maxBodies: MAX, gravity: [0, 0, -GRAVITY], iterations: ITERATIONS, dt: DT });
@@ -234,6 +234,38 @@ export async function createRuin({ air, meadow, scene, fx, say, turn }) {
   // lies on its trunk, its crown pressed against the ground and half its leaves shaken off; it is taken up whole and stripped bare as it is whirled; and when it is
   // destroyed its boughs go in leaves and splinters and its trunk is let go as logs, which the physics does well. The meadow draws it: it is told here where each part is.
   const kOf = new Map(); ids.forEach((i, k) => kOf.set(i, k));
+  // ---- the golem (structures.js): its pieces, the bone each goes with, and where each is on its bone ----
+  // While it lives (gLive) each piece it still carries (gOn) is held fast and slid each frame to where its bone takes
+  // it (golem.drive), pushing what it meets, and drawn there; what is broken off it, or no longer joined by an unbroken
+  // weld to the most of its pelvis, is the physics' again and falls. (Measures: the physics', from the golem's foot as built.)
+  const gBone = new Int8Array(ids.length).fill(-1), gOn = new Uint8Array(ids.length), gL = new Float64Array(ids.length * 3), gQ0 = new Float64Array(ids.length * 4);
+  const gT = new Float64Array(ids.length * 3), gR = new Float64Array(ids.length * 4), gPar = new Int32Array(ids.length), gKs = [], gWelds = [];
+  let gLive = false;
+  // (Its own welds, while it lives, are its will, not the physics': a weld between two of its pieces holds for it
+  // until something cuts it (a spell: Structure.cut, by way of release or a cleave). The physics may break those it
+  // finds stretched between two of its bones as they turn: those it still counts as holding. They are made again with
+  // the rest when the meadow is put back, or when time is wound back over them.)
+  const gCut = new Uint8Array(s.welds.length);
+  { const cut = s.cut.bind(s), reweld = s.reweld.bind(s), all = s.remakeAll.bind(s); s.cut = (i) => { gCut[i] = 1; return cut(i); }; s.reweld = (i) => { gCut[i] = 0; return reweld(i); }; s.remakeAll = () => { gCut.fill(0); return all(); }; }
+  if (gm) {
+    for (const [id, b] of gm.pieces) { const k = kOf.get(id); if (k === undefined) continue; const pc = s.pieces[id]; gBone[k] = b; gKs.push(k); gL.set([pc.pos[0] - gm.O[0], pc.pos[1] - gm.O[1], pc.pos[2] - gm.O[2]], k * 3); gQ0.set(pc.rot, k * 4); gT.set(pc.pos, k * 3); gR.set(pc.rot, k * 4); }
+    s.welds.forEach((w, i) => { const a = kOf.get(w.a), b = kOf.get(w.b); if (a !== undefined && b !== undefined && gBone[a] >= 0 && gBone[b] >= 0) gWelds.push([i, a, b]); });
+  }
+  const golemUp = () => { gLive = gKs.length > 0; for (const k of gKs) { gOn[k] = 1; gT[k * 3] = s.pieces[ids[k]].pos[0]; gT[k * 3 + 1] = s.pieces[ids[k]].pos[1]; gT[k * 3 + 2] = s.pieces[ids[k]].pos[2]; gR.set(s.pieces[ids[k]].rot, k * 4); } };
+  golemUp();
+  /** A piece is let go of by the golem: the physics' again, going as `vel` says (or as it was). */
+  const golemDrop = (k, vel) => { if (!gOn[k]) return; gOn[k] = 0; const body = s.bodies[ids[k]]; if (!body) return; body.setFixed(false); if (vel) body.set({ velocity: [vel[0] + (Math.random() - 0.5), vel[1] + (Math.random() - 0.5), vel[2]] }); };
+  /** What is no longer joined, by welds that hold, to the most of its pelvis falls off it. */
+  const golemLink = (vel) => {
+    for (const k of gKs) gPar[k] = k;
+    const find = (k) => { while (gPar[k] !== k) { gPar[k] = gPar[gPar[k]]; k = gPar[k]; } return k; };
+    for (const [i, a, b] of gWelds) if (!gCut[i] && gOn[a] && gOn[b]) { const ra = find(a), rb = find(b); if (ra !== rb) gPar[ra] = rb; }
+    const hips = new Map();
+    for (const k of gKs) if (gOn[k] && gBone[k] === 0) { const r = find(k); hips.set(r, (hips.get(r) ?? 0) + 1); }
+    let best = -1, most = 0;
+    for (const [r, n] of hips) if (n > most) { most = n; best = r; }
+    for (const k of gKs) if (gOn[k] && find(k) !== best) golemDrop(k, vel);
+  };
   const partOfK = new Int32Array(ids.length), logK = new Uint8Array(ids.length), groves = [], PT = air.parts, PW = PT.W, Ph = (v) => [v[0], -v[2], v[1]];
   const add3 = (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]], sub3 = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
   const spinOf = (ax, ang) => { const sh = Math.sin(ang / 2); return [ax[0] * sh, ax[1] * sh, ax[2] * sh, Math.cos(ang / 2)]; };
@@ -429,7 +461,7 @@ export async function createRuin({ air, meadow, scene, fx, say, turn }) {
     if (!C || C.live || renewing) return;
     C.live = true;
     const welds = new Set();
-    for (const k of C.ks) { if (!cap[k]) s.bodies[ids[k]]?.setFixed(false); for (const i of s.weldsOf[ids[k]]) welds.add(i); }
+    for (const k of C.ks) { if (!cap[k] && !(gLive && gOn[k])) s.bodies[ids[k]]?.setFixed(false); for (const i of s.weldsOf[ids[k]]) welds.add(i); }
     // (its welds are given back what they carried when it was put to rest: held fast, they had forgotten)
     s.recall(welds);
   };
@@ -495,6 +527,8 @@ export async function createRuin({ air, meadow, scene, fx, say, turn }) {
       if (!replay) {
         const body = s.bodies[ids[k]], own = cap[k];
         if (own || !body) { pos.set(own ? own.p : piece.pos, k * 3); rot.set(own ? own.q : piece.rot, k * 4); }
+        // (what the golem carries: where its bones put it, this frame, not where the card last said)
+        else if (gLive && gOn[k]) { pos[k * 3] = gT[k * 3]; pos[k * 3 + 1] = gT[k * 3 + 1]; pos[k * 3 + 2] = gT[k * 3 + 2]; rot[k * 4] = gR[k * 4]; rot[k * 4 + 1] = gR[k * 4 + 1]; rot[k * 4 + 2] = gR[k * 4 + 2]; rot[k * 4 + 3] = gR[k * 4 + 3]; }
         else {
           const bp = body.position, a3 = k * 3, a4 = k * 4;
           if (readings < 2 || A === B || bp[0] !== PN[a3] || bp[1] !== PN[a3 + 1] || bp[2] !== PN[a3 + 2] || Math.abs(P1[a3] - P0[a3]) + Math.abs(P1[a3 + 1] - P0[a3 + 1]) + Math.abs(P1[a3 + 2] - P0[a3 + 2]) > 3) {
@@ -637,6 +671,37 @@ export async function createRuin({ air, meadow, scene, fx, say, turn }) {
   const local = (k, v, out) => out.copy(v).applyQuaternion(inv.set(-rot[k * 4], -rot[k * 4 + 1], -rot[k * 4 + 2], rot[k * 4 + 3]));
   const api = {
     mesh, world, structure: s, count: ids.length,
+    /**
+     * The golem, if it is here: drive(M, Q, vel) each frame while it lives, M and Q being each bone's place (a
+     * Matrix4 from its own measures as built to the physics') and turn (a Quaternion), vel how fast it goes (the
+     * physics' measures, for what falls off it); fall() and it lives no more, and all of it is the physics'.
+     * counts() says how many pieces of each bone it still carries, and had.
+     */
+    golem: gKs.length ? {
+      O: gm.O, get live() { return gLive; },
+      counts() { const n = [], of = []; for (const k of gKs) { const b = gBone[k]; n[b] = (n[b] ?? 0) + gOn[k]; of[b] = (of[b] ?? 0) + 1; } return { n, of }; },
+      /** Where (the physics' measures) one of its pieces of a bone is, still carried: for where its fist or foot is. */
+      where(bone, out) { let x = 0, y = 0, z = 0, n = 0; for (const k of gKs) if (gOn[k] && gBone[k] === bone) { x += gT[k * 3]; y += gT[k * 3 + 1]; z += gT[k * 3 + 2]; n++; } return n ? out.set(x / n, y / n, z / n) : null; },
+      drive(M, Q, vel) {
+        if (!gLive || replay) return;
+        wake();
+        golemLink(vel);
+        for (const k of gKs) {
+          if (!gOn[k]) continue;
+          const body = s.bodies[ids[k]];
+          if (!body) continue;
+          if (cap[k]) { gOn[k] = 0; continue; }
+          const b = gBone[k], m = M[b].elements, q = Q[b], lx = gL[k * 3], ly = gL[k * 3 + 1], lz = gL[k * 3 + 2];
+          const x = m[0] * lx + m[4] * ly + m[8] * lz + m[12], y = m[1] * lx + m[5] * ly + m[9] * lz + m[13], z = m[2] * lx + m[6] * ly + m[10] * lz + m[14];
+          const ax = q.x, ay = q.y, az = q.z, aw = q.w, bx = gQ0[k * 4], by = gQ0[k * 4 + 1], bz = gQ0[k * 4 + 2], bw = gQ0[k * 4 + 3];
+          const qx = aw * bx + ax * bw + ay * bz - az * by, qy = aw * by - ax * bz + ay * bw + az * bx, qz = aw * bz + ax * by - ay * bx + az * bw, qw = aw * bw - ax * bx - ay * by - az * bz;
+          gT[k * 3] = x; gT[k * 3 + 1] = y; gT[k * 3 + 2] = z; gR[k * 4] = qx; gR[k * 4 + 1] = qy; gR[k * 4 + 2] = qz; gR[k * 4 + 3] = qw;
+          if (!body.fixed) body.setFixed(true);
+          body.moveTo([x, y, z], [qx, qy, qz, qw]);
+        }
+      },
+      fall(vel) { if (!gLive) return; for (const k of gKs) golemDrop(k, vel); gLive = false; wake(); },
+    } : null,
     get broken() { return s.broken; },
     /** How many blocks have moved more than half a metre from where they were built. */
     get fallen() { let f = 0; for (let k = 0; k < ids.length; k++) { const a = s.pieces[ids[k]].pos; if (Math.hypot(pos[k * 3] - a[0], pos[k * 3 + 1] - a[1], pos[k * 3 + 2] - a[2]) > 0.5) f++; } return f; },
@@ -737,6 +802,7 @@ export async function createRuin({ air, meadow, scene, fx, say, turn }) {
         body.setFixed(true);
       }
       const mended = s.remakeAll();
+      golemUp();
       sortOut();
       for (const C of comps) C.live = false;
       // (the welds are given what they first carried once the physics has taken a step: until then nothing is let go)
@@ -823,6 +889,8 @@ export async function createRuin({ air, meadow, scene, fx, say, turn }) {
         // down on them gently (as it is when the buildings are first raised), or tall slender things whip and shed
         // their poles; if things are in the air, weight stays as it is and they fall as they were falling.
         if (mended) { s.holdAbout(); easing = moving === 0 ? EASE : 0; mendIn = 4 + easing; }
+        // (the golem, if it lives: all of it is taken up again, and what is still not joined to it falls off it at once)
+        if (gLive) { for (const k of gKs) if (s.bodies[ids[k]] && pos[k * 3 + 2] > -60) gOn[k] = 1; golemLink(null); }
         return { set, mended };
       },
     },
@@ -836,7 +904,7 @@ export async function createRuin({ air, meadow, scene, fx, say, turn }) {
         if (pc.manual || partOfK[k]) continue;
         const hx = pc.size[0] / 2 + r, hy = pc.size[1] / 2 + r, dx = f.x - pos[k * 3], dy = -f.z - pos[k * 3 + 1];
         if (Math.abs(dx) >= hx || Math.abs(dy) >= hy) continue;
-        if (Math.abs(pos[k * 3] - pc.pos[0]) + Math.abs(pos[k * 3 + 1] - pc.pos[1]) + Math.abs(pos[k * 3 + 2] - pc.pos[2]) > 0.15) continue;
+        if (!(gLive && gOn[k]) && Math.abs(pos[k * 3] - pc.pos[0]) + Math.abs(pos[k * 3 + 1] - pc.pos[1]) + Math.abs(pos[k * 3 + 2] - pc.pos[2]) > 0.15) continue;
         const top = pos[k * 3 + 2] + pc.size[2] / 2;
         if (top < f.y + 0.45 || top - pc.size[2] > f.y + 1.7) continue;
         const px = hx - Math.abs(dx), py = hy - Math.abs(dy);
@@ -879,7 +947,7 @@ export async function createRuin({ air, meadow, scene, fx, say, turn }) {
     },
     /** Something bursts at p: the blocks nearest are torn from their welds, and all within `radius` are thrown from it.
      * (Thrown hard: a block low in a wall is pinned by the weight on it, and at under 10 m/s it stops within a hand's breadth.) */
-    blast(p, radius, power) {
+    blast(p, radius, power, { spare = false } = {}) {
       wake();
       const c = toPhys(p);
       rouse(c[0], c[1], c[2], radius + 3);
@@ -894,10 +962,12 @@ export async function createRuin({ air, meadow, scene, fx, say, turn }) {
       for (let k = 0; k < ids.length; k++) {
         const body = s.bodies[ids[k]];
         if (!body || (partOfK[k] && !logK[k])) continue;
+        // (the golem's own blow does not break its own fist)
+        if (spare && gLive && gOn[k]) continue;
         const dx = pos[k * 3] - c[0], dy = pos[k * 3 + 1] - c[1], dz = pos[k * 3 + 2] - c[2] + 0.3, d = Math.hypot(dx, dy, dz);
         if (d > radius) continue;
         const f = 1 - d / radius, mass = s.mass[ids[k]], v = (power * 12 * Math.pow(f, 1.5)) / Math.max(d, 0.3);
-        if (f > 0.42) s.release(ids[k]);
+        if (f > 0.42) { s.release(ids[k]); golemDrop(k, null); }
         body.applyImpulse([dx * v * mass, dy * v * mass, dz * v * mass]);
         body.applyAngularImpulse([(Math.random() - 0.5) * mass * f, (Math.random() - 0.5) * mass * f, (Math.random() - 0.5) * mass * f]);
         reached++;
@@ -1240,7 +1310,7 @@ export async function createRuin({ air, meadow, scene, fx, say, turn }) {
         if (z < -60) continue;
         const sz = s.pieces[ids[k]].size;
         if (Math.hypot(x - c[0], y - c[1], z - c[2]) > r + Math.max(sz[0], sz[1], sz[2]) * 0.35) continue;
-        s.release(ids[k]);
+        s.release(ids[k]); gOn[k] = 0;
         body.set({ position: [x, y, -200], velocity: [0, 0, 0], angularVelocity: [0, 0, 0] });
         body.setFixed(true);
         if (fx && n < 60) fx.spawn({ kind: 3, x: ox + x, y: z, z: oz - y, vx: (Math.random() - 0.5) * 2, vy: 1 + Math.random() * 2, vz: (Math.random() - 0.5) * 2, life: 0.5 + 0.4 * Math.random(), size: [0.18, 0.05], colour: [0.85, 0.6, 1] });
@@ -1276,7 +1346,7 @@ export async function createRuin({ air, meadow, scene, fx, say, turn }) {
         const t = Math.max(0, Math.min(1, ((x - A[0]) * E[0] + (y - A[1]) * E[1] + (z - A[2]) * E[2]) / L2)), dx = x - A[0] - E[0] * t, dy = y - A[1] - E[1] * t, dz = z - A[2] - E[2] * t;
         const sz = s.pieces[ids[k]].size;
         if (Math.hypot(dx, dy, dz) > wide + Math.max(sz[0], sz[1], sz[2]) * 0.5) continue;
-        s.release(ids[k]);
+        s.release(ids[k]); golemDrop(k, null);
         const side = dx * N[0] + dy * N[1] >= 0 ? 1 : -1, m = s.mass[ids[k]], v = speed * (0.6 + 0.8 * Math.random());
         body.applyImpulse([N[0] * side * v * m, N[1] * side * v * m, (0.3 + Math.random()) * v * 0.4 * m]);
         body.applyAngularImpulse([(Math.random() - 0.5) * m * 2, (Math.random() - 0.5) * m * 2, (Math.random() - 0.5) * m * 2]);
