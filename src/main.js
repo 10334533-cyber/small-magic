@@ -44,6 +44,7 @@ import { createDomain, DOMAINS } from './domain.js';
 import { createGolem } from './golem.js';
 import { createRival } from './rival.js';
 import { createBarrier } from './barrier.js';
+import { createZoltraak } from './zoltraak.js';
 
 const q = new URLSearchParams(location.search);
 const capture = q.has('capture'), testing = q.has('patch-test');
@@ -182,13 +183,16 @@ const golem = staff && !duelling && ruin?.golem ? createGolem({ ruin, world, fx,
 if (golem) time.watch('g', golem);
 // (Defensive Magic: hexagons drawn in the air, in Frost's place)
 const barrier = staff && !duelling ? createBarrier({ scene, camera, fx, heard: (what, o) => sound?.cue(what, o) }) : null;
+// (Zoltraak: circles drawn in the air that loose their beams one after another, in the Explosion's place)
+const zoltraak = staff && !duelling ? createZoltraak({ scene, camera, world, ruin, fx, heard: (what, o) => sound?.cue(what, o) }) : null;
 const domain = staff && !duelling ? createDomain({ air, world, fx, ruin, scene, camera, cleave, heard: (what, o) => sound?.cue(what, o) }) : null;
-const spells = staff && !duelling ? createSpells({ world, air, fx, fire, staff, beam, ruin, blast, hole, twister, time, cleave, giant, purple, domain, barrier, camera, walker, dom: renderer.domElement, onSelect: (i) => spellsBar.select(i) }) : null;
+const spells = staff && !duelling ? createSpells({ world, air, fx, fire, staff, beam, ruin, blast, hole, twister, time, cleave, giant, purple, domain, barrier, zoltraak, camera, walker, dom: renderer.domElement, onSelect: (i) => spellsBar.select(i) }) : null;
 spellsBar.select(spells?.selected ?? 0);
 // (another mage, who fights them with the same staff: N sends it away and calls it back)
 const rival = spells ? createRival({ air, world, fx, fire, ruin, scene, camera, walker, spells, cleave, barrier, heard: (what, o) => sound?.cue(what, o) }) : null;
 // (a Cleave's cut, whoever's, cuts a Hollow Purple in its way in two: theirs, or the rival's)
 cleave?.onCut((sheet) => { purple?.cutBy(sheet); rival?.purple.cutBy(sheet); });
+if (zoltraak) zoltraak.rival = rival;
 if (rival) addEventListener('keydown', (e) => { if (e.code === 'KeyN' && document.pointerLockElement) rival.toggle(); });
 fitting.push(() => post.resize());
 lap('staff');
@@ -240,7 +244,9 @@ function resetMeadow() {
 }
 // The sandbox has the duel's dash: the same bound on a gust, as far and as fast (duel.js, RULES.dash), upward with a
 // jump held, and one to spend at a time. Shift, or the right one of a pad's four. It has no medallion: it is not a spell.
-const hop = { t: 0, way: [0, 0], up: 0, far: 0, wait: 0, since: 9 }, HOP_COLOUR = [0.75, 0.95, 1];
+// (In the sandbox it has no wait, and it lets him go into a glide: as it sets him down he is lifted a little and comes
+// down slowly, carried on along the way it went, for GLIDE seconds or until he lands.)
+const hop = { t: 0, way: [0, 0], up: 0, far: 0, wait: 0, since: 9, glide: 0 }, HOP_COLOUR = [0.75, 0.95, 1], GLIDE = 1.4;
 function gustOn(dt, inp) {
   const D = RULES.dash;
   hop.wait = Math.max(0, hop.wait - dt);
@@ -248,7 +254,7 @@ function gustOn(dt, inp) {
     const sy = Math.sin(walker.yaw), cy = Math.cos(walker.yaw), x = inp.move.y * sy - inp.move.x * cy, z = inp.move.y * cy + inp.move.x * sy, l = Math.hypot(x, z);
     if (inp.jumpHeld) { hop.up = l > 0.1 ? 0.87 : 1; hop.way = l > 0.1 ? [(x / l) * 0.5, (z / l) * 0.5] : [0, 0]; hop.far = D.up; }
     else { hop.up = 0; hop.way = l > 0.1 ? [x / l, z / l] : [sy, cy]; hop.far = D.far; }
-    hop.t = D.takes; hop.wait = D.every;
+    hop.t = D.takes; hop.wait = 0; hop.glide = 0;
     // (where he left: a ring of runes, and the grass's leaves thrown up)
     const f = walker.feet;
     for (let i = 0; i < 12; i++) { const a = (i / 12) * 6.283; fx.spawn({ kind: 7, x: f.x + Math.cos(a) * 0.7, y: f.y + 0.25, z: f.z + Math.sin(a) * 0.7, vx: Math.cos(a) * 1.5, vy: 0.8, vz: Math.sin(a) * 1.5, life: 0.5, size: [0.2, 0.3], colour: HOP_COLOUR }); }
@@ -271,7 +277,18 @@ function gustOn(dt, inp) {
   }
   const rode = hop.t; hop.t = Math.max(0, hop.t - dt);
   // (as it sets him down he keeps some of its speed: a jump made then goes far)
-  if (rode > 0 && hop.t <= 0) { walker.vel.x += hop.way[0] * D.carry; walker.vel.z += hop.way[1] * D.carry; if (hop.up > 0) walker.vel.y = 2; walker.hang = false; }
+  if (rode > 0 && hop.t <= 0) { walker.vel.x += hop.way[0] * D.carry; walker.vel.z += hop.way[1] * D.carry; walker.vel.y = hop.up > 0 ? 2.2 : 1.8; walker.grounded = false; walker.hang = false; hop.glide = GLIDE; }
+  // the glide: down slowly, on along the way the dash went, the push dying away; it ends as he lands
+  if (hop.glide > 0) {
+    hop.glide = Math.max(0, hop.glide - dt);
+    if (walker.grounded && hop.glide < GLIDE - 0.15) hop.glide = 0;
+    else {
+      const k = hop.glide / GLIDE, f = walker.feet;
+      walker.vel.y = Math.max(walker.vel.y, -1.4 - 1.2 * (1 - k));
+      walker.shove(hop.way[0] * 7 * k * dt, hop.way[1] * 7 * k * dt);
+      if (Math.random() < 30 * dt) fx.spawn({ kind: 5, x: f.x + fx.rnd(0.4), y: f.y + 0.4 + 1.2 * Math.random(), z: f.z + fx.rnd(0.4), vx: -hop.way[0] * 6, vy: 0.4, vz: -hop.way[1] * 6, life: 0.4, size: [0.014, 0.014], colour: [0.92, 1, 0.96], alpha: 0.5, rot: 30 + 30 * Math.random() });
+    }
+  }
   hop.since = hop.t > 0 ? 0 : hop.since + dt;
 }
 function tick(dt) {
@@ -279,7 +296,7 @@ function tick(dt) {
   // (a blast all but stops time for the instant it lands)
   // (and the spell of time stops it, and winds it back)
   // (and the Cleave stops it for its instant)
-  const pace = clock.pace * blast.pace * hole.pace * time.pace * (cleave?.pace ?? 1) * (giant?.pace ?? 1) * (barrier?.pace ?? 1), back = time.back;
+  const pace = clock.pace * blast.pace * hole.pace * time.pace * (cleave?.pace ?? 1) * (giant?.pace ?? 1) * (barrier?.pace ?? 1) * (zoltraak?.pace ?? 1), back = time.back;
   // (a singularity opens the eye wider)
   const fovNow = world.fov + hole.fov + (duel?.fov ?? 0) + (cleave?.fov ?? 0) + (giant?.fov ?? 0) + (purple?.fov ?? 0) + (domain?.fov ?? 0) + (duel ? 0 : 9 * Math.sin(Math.PI * Math.min(1, hop.t / RULES.dash.takes)));
   if (Math.abs(camera.fov - fovNow) > 0.01) { camera.fov = fovNow; camera.updateProjectionMatrix(); }
@@ -296,7 +313,7 @@ function tick(dt) {
   // (and while its brush is out he stands where he is; the right button, or a pad's left trigger, puts it away)
   if (cleave?.locked && inp.strafe) cleave.cancel();
   // (and so does Defensive Magic's, while it is drawn)
-  if (cleave?.steer(inp.look.x, inp.look.y) || barrier?.steer(inp.look.x, inp.look.y)) { inp.look.x = 0; inp.look.y = 0; inp.move.x = 0; inp.move.y = 0; inp.jump = inp.jumpHeld = false; inp.sprint = false; inp.dash = false; inp.spell = 0; }
+  if (cleave?.steer(inp.look.x, inp.look.y) || barrier?.steer(inp.look.x, inp.look.y) || zoltraak?.steer(inp.look.x, inp.look.y)) { inp.look.x = 0; inp.look.y = 0; inp.move.x = 0; inp.move.y = 0; inp.jump = inp.jumpHeld = false; inp.sprint = false; inp.dash = false; inp.spell = 0; }
   // (and while a domain waits to be told whose it is, what to press)
   if (cutTip) { const waiting = domain?.phase === 'choose', say = waiting ? domain.tip : 'Drag to cut'; cutTip.hidden = !(cleave?.phase === 'aim' || waiting); if (cutTip.textContent !== say) cutTip.textContent = say; }
   // (while the giant stands they stand where they are, and turn: he turns with them)
@@ -579,7 +596,7 @@ if (!capture) {
         ? [[G('ls'), 'Move'], [G('rs'), 'Aim'], [G('south'), 'Jump, and again in the air'], [G('r2'), `Dash; upward with ${G('south')} held`], [`${G('r1')} tapped`, 'Lightning'], [`${G('r1')} held`, 'Fire, larger the longer'], [G('l2'), 'Ward'], [G('west'), 'Wall of stone'], [G('north'), 'Explosion'], [`${G('l1')} held`, 'Frost'], [G('r3'), 'Change the view'], [G('start'), 'Pause']]
         : [[G('ls'), 'Move'], [G('rs'), 'Look'], [G('l3'), 'Sprint'], [G('south'), 'Jump'], [G('east'), `Dash; upward with ${G('south')} held`], [G('r2'), 'Cast; hold for more'], ...(COLOSSUS ? [[`${G('r2')}, with the eleventh spell`, 'The Colossus: hold, then let go']] : []), [`${G('l1')} ${G('r1')}`, 'Change spell'], [`${G('r2')}, then ${G('r2')} held and ${G('rs')}`, 'Cleave: time stops; draw the line, let go to cut'], [G('l2'), 'Cleave: never mind'], [`${G('north')}, held`, 'Reset the meadow'], [G('r3'), 'Change the view'], [G('start'), 'Pause']])
         : duel ? [['W A S D', 'Move'], ['Space', 'Jump, and again in the air'], ['Shift', 'Dash; upward with Space'], ['Left button, tapped', 'Lightning'], ['Left button, held', 'Fire, larger the longer'], ['Right button', 'Ward'], ['F', 'Wall of stone'], ['Q or the wheel', 'Explosion'], ['E, held', 'Frost'], ['V', 'Change the view'], ['P or Esc', 'Pause'], ['M', 'Sound on or off']]
-        : [['W A S D', 'Move'], ['Shift', 'Dash; upward with Space. Held on, sprint'], ['Space', 'Jump'], ['Left button', 'Cast; hold for more'], ['1 to 0, or the wheel', 'Change spell'], ...(COLOSSUS ? [['The wheel, to the eleventh: hold, then let go', 'The Colossus: a giant strikes where the circle is']] : []), ['9: click, then drag', 'Cleave: time stops; draw the line, let go to cut'], ['0: hold until they meet, then let go', 'Hollow Purple: blue and red made one; what it passes is gone'], ['2: hold, and draw', 'Defensive Magic: hexagons of light where you draw; let go to set them'], ['4 held, then 9', 'Domain Expansion: the Shrine, where everything is cut'], ['N', 'The rival mage: send away, or call back'], ['Right button', 'Cleave: never mind'], ['R', 'Reset the meadow'], ['V', 'Change the view'], ['P or Esc', 'Pause'], ['M', 'Sound on or off'], ['H', 'Hide the line of controls']]).map(([a, b]) => key(a, b)).join('')}</div>`,
+        : [['W A S D', 'Move'], ['Shift', 'Dash; upward with Space. Held on, sprint'], ['Space', 'Jump'], ['Left button', 'Cast; hold for more'], ['1 to 0, or the wheel', 'Change spell'], ...(COLOSSUS ? [['The wheel, to the eleventh: hold, then let go', 'The Colossus: a giant strikes where the circle is']] : []), ['9: click, then drag', 'Cleave: time stops; draw the line, let go to cut'], ['0: hold until they meet, then let go', 'Hollow Purple: blue and red made one; what it passes is gone'], ['2: hold, and draw', 'Defensive Magic: hexagons of light where you draw; let go to set them'], ['5: hold, and draw', 'Zoltraak: circles where you draw; let go, they fire at what you looked at'], ['4 held, then 9', 'Domain Expansion: the Shrine, where everything is cut'], ['N', 'The rival mage: send away, or call back'], ['Right button', 'Cleave: never mind'], ['R', 'Reset the meadow'], ['V', 'Change the view'], ['P or Esc', 'Pause'], ['M', 'Sound on or off'], ['H', 'Hide the line of controls']]).map(([a, b]) => key(a, b)).join('')}</div>`,
       lines: [BACK],
     }),
     settings: () => ({

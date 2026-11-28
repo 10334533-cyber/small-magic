@@ -868,6 +868,13 @@ export function createSound({ offline = 0 } = {}) {
     // great slam; and when it falls, a long collapse. (Made of what is already here.)
     // Defensive Magic: a soft chime as each pair of cells is laid; a clear ring as the ward is set; a hard crack where it
     // is struck, glass where a cell breaks.
+    // Zoltraak: a small bright note as each circle is written; each beam a hard bright crack.
+    if (what === 'zoltraak') {
+      if (o.what === 'write') { play('glint', { at, gain: 0.07, rate: 2 + 0.3 * Math.random(), shape: [[0, 1], [0.2, 0.001]] })?.stop(at + 0.25); return; }
+      if (o.what === 'begin') { play('glint', { at, gain: 0.25, rate: 1.4, rev: true, shape: [[0, 0.2], [0.25, 1], [0.5, 0.001]] })?.stop(at + 0.55); return; }
+      if (o.what === 'fire') { play('wardzap', { at, gain: 0.3, rate: 1.6 + 0.3 * Math.random(), to: head }); play('snap', { at, gain: 0.18, rate: 1.8, to: head }); return; }
+      return;
+    }
     if (what === 'barrier') {
       if (o.what === 'lay') { play('glint', { at, gain: 0.08, rate: 1.6 + 0.4 * Math.random(), shape: [[0, 1], [0.25, 0.001]] })?.stop(at + 0.3); return; }
       if (o.what === 'begin') { play('glint', { at, gain: 0.3, rate: 1.2, rev: true, shape: [[0, 0.2], [0.3, 1], [0.6, 0.001]] })?.stop(at + 0.7); return; }

@@ -59,6 +59,12 @@ const EMBLEMS = {
     { d: 'M0 -9 L3.5 -7 L3.5 -3 L0 -1 L-3.5 -3 L-3.5 -7 Z M-3.5 -3 L-3.5 1 L-7 3 L-10.5 1 L-10.5 -3 L-7 -5 M3.5 -3 L7 -5 L10.5 -3 L10.5 1 L7 3 L3.5 1 Z M-3.5 1 L0 -1 L3.5 1 L3.5 5 L0 7 L-3.5 5 Z' },
     { d: 'M0 -7.4 L2.2 -6.1 L2.2 -3.9 L0 -2.6 L-2.2 -3.9 L-2.2 -6.1 Z', fill: true },
   ],
+  // a circle, and the beam it looses
+  zoltraak: [
+    { d: 'M-4.6 -6 A4.6 4.6 0 1 1 -4.6 3.2 A4.6 4.6 0 1 1 -4.6 -6 Z', thin: true },
+    { d: 'M-4.6 -3.6 L-3.2 -1.4 L-4.6 0.8 L-6 -1.4 Z', fill: true },
+    { d: 'M-0.4 -1.4 L10.4 -1.4' },
+  ],
   // a funnel: bands of it, narrowing and leaning as they go down
   tornado: [{ d: 'M-9 -8 Q0 -5.4 9 -8 M-7 -4.2 Q0.4 -1.8 7.4 -4.4 M-4.6 -0.4 Q0.8 1.6 5.6 -0.6 M-2.4 3.4 Q1 5 4 3.2 M-0.4 7 Q1.2 8.2 2.6 7' }],
 };

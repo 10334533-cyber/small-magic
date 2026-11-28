@@ -14,7 +14,8 @@ Staff magic in a painted meadow, in two ways.
   back of time, the Cleave, a line drawn across the view that cuts everything along it, Hollow Purple, a blue
   light and a red one made one and thrown, which leaves nothing where it passed (a Cleave cuts it in two),
   Defensive Magic (in place of frost): held, the look draws tall hexagons of light a few metres out, which stop what
-  the rival throws for two seconds, and Domain Expansion (in place of
+  the rival throws for two seconds, Zoltraak (in place of the explosion): held, the look writes small circles in the
+  air, and let go they fire their beams one after another at what was looked at, and Domain Expansion (in place of
   growth): held, then another spell's key says whose domain, Cleave's being a dome in which everything is cut; a hamlet whose
   buildings and trees really come apart; and ground that breaks with them: an explosion leaves a crater that stones come to rest in, the Cleave
   leaves a small ravine where it meets the meadow, and on the hill at the north end it takes the whole top off:
@@ -60,6 +61,7 @@ The sandbox:
 | Sprint, jump | Shift held on, Space | press the left stick, bottom button |
 | The Cleave (spell 9) | click to stop time, then drag a line and let go; right button to put it away | right trigger, then right trigger held and the right stick; left trigger |
 | Domain Expansion (spell 4) | hold, then 9 for the Shrine (Cleave's) | right trigger held, then a shoulder to the Cleave |
+| Zoltraak (spell 5) | hold, and move the mouse to write circles; let go, they fire at what you looked at | right trigger held, and the right stick |
 | Defensive Magic (spell 2) | hold, and move the mouse to draw; let go to set | right trigger held, and the right stick |
 | Hollow Purple (spell 0) | hold until blue and red meet, then let go | right trigger, the same |
 | Send the rival away, or call it back | N | — |

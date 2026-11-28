@@ -227,6 +227,8 @@ export function createRival({ air, world, fx, fire, ruin, scene, camera, walker,
 
   const api = {
     get present() { return present; },
+    /** Something reaches it: its ward flares, and turns it. */
+    warded() { warded(); },
     /** Its fire in the air ({ p, v }), for whoever would see it. */
     get bolts() { return bolts; },
     /** For trying things: it casts this spell now (fire, wind, frost, explosion, singularity, tornado, cleave, purple, domain), if it is casting nothing. */
