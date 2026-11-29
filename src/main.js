@@ -209,7 +209,7 @@ spellsBar.select(spells?.selected ?? 0);
 const rival = spells ? createRival({ air, world, fx, fire, ruin, scene, camera, walker, spells, cleave, barrier, grid, heard: (what, o) => sound?.cue(what, o) }) : null;
 // (a Cleave's cut, whoever's, cuts a Hollow Purple in its way in two: theirs, or the rival's)
 cleave?.onCut((sheet) => {
-  purple?.cutBy(sheet); rival?.purple.cutBy(sheet);
+  purple?.cutBy(sheet); rival?.purple.cutBy(sheet); slashes?.cutBy(sheet);
   // (a cut through the rival hurts it: one of theirs, that is, not its own, which start where it stands)
   if (rival?.present) {
     const c = new THREE.Vector3(rival.feet.x, rival.feet.y + 1.1, rival.feet.z), v = c.clone().sub(sheet.eye), far = v.length(), off = v.dot(sheet.n);
@@ -228,6 +228,15 @@ if (spells && slashes) {
     return false;
   };
   slashes.clash = (at) => rival?.clashAt(at);
+  // (a Cleave through a flying slash: the slash in two, and the Cleave's runes written along its line there, the
+  // instant struck, and space broken as glass along the cut)
+  slashes.cutSeen = (at, sheet) => {
+    const along = new THREE.Vector3().crossVectors(sheet.n, new THREE.Vector3(0, 1, 0)); if (along.lengthSq() < 0.05) along.copy(sheet.e1); along.normalize();
+    for (let k = -2; k <= 2; k++) sigils.add(at.clone().addScaledVector(along, k * 2.6), sheet.n.clone(), 1.4 - 0.2 * Math.abs(k), [2.6, 0.35, 0.2], { life: 0.9, spin: 3 * (k % 2 ? -1 : 1) });
+    impact.hit(at.clone(), 0.22, 0.45);
+    sky?.glassLine?.(at.clone().addScaledVector(along, -4), at.clone().addScaledVector(along, 4), 9, 200);
+    sound?.cue('clash', { p: at.clone() });
+  };
 }
 if (spells && grid && rival) spells.gridPassed = (C, w) => { if (rival.present && grid.within(new THREE.Vector3(rival.feet.x, rival.feet.y + 1.1, rival.feet.z), C, w)) rival.warded(25, 'grid', 1); };
 // (Red throws the rival and Blue drags it; Blue draws in fire and Zoltraak's shots, either side's)
