@@ -62,6 +62,17 @@ export function createRival({ air, world, fx, fire, ruin, scene, camera, walker,
   }
   const { fig, body, arm, staff, crystal, crystalMat, eyeMat } = makeMage({ robe: '#6a1a26', dark: '#3a0e18', trim: '#d9b25a', hat: '#3a0e18', skin: '#2a1a18', eyes: [3, 0.6, 0.3], crystal: [2, 0.6, 0.3], wood: '#4a2a1a', glow: 0.35 });
   fig.add(dummyFig);
+  // (held in Sky Manipulation's strand: drawn out along it, thinner across)
+  let heldT = 0, heldS = 1;
+  const heldAt = new THREE.Vector3(), heldDir = new THREE.Vector3(0, 1, 0), wantS = new THREE.Vector3(1, 1, 1), dl = new THREE.Vector3(), UPY = new THREE.Vector3(0, 1, 0);
+  function stretched(realDt) {
+    if (heldT > 0) {
+      dl.copy(heldDir).applyAxisAngle(UPY, -fig.rotation.y);
+      const s = heldS, n = 1 / Math.sqrt(s);
+      wantS.set(n + (s - n) * Math.abs(dl.x), n + (s - n) * Math.abs(dl.y), n + (s - n) * Math.abs(dl.z));
+    } else wantS.set(1, 1, 1);
+    fig.scale.lerp(wantS, Math.min(1, realDt * 10));
+  }
   scene.add(fig);
 
   // ---- its spells: its own great ones ----
@@ -339,6 +350,8 @@ export function createRival({ air, world, fx, fire, ruin, scene, camera, walker,
     rest(s) { calm = Math.max(calm, s); wait = Math.max(wait, s); meleeCool = Math.max(meleeCool, s); },
     /** It is thrown (v: m/s): along the ground for a moment, and up. */
     knock(v) { stunT = 0.6; dashT = 0; thrown.set(v.x, 0, v.z); thrownT = 0.6; if (v.y > 0) { me.vel.y = Math.max(me.vel.y, v.y); me.grounded = false; } },
+    /** Held in the strand of Sky Manipulation (at: where, its middle; null: let go): kept there, drawn out by stretch along dir. */
+    hold(at, stretch = 1, dir = null) { if (!at) { heldT = 0; return; } heldT = 0.2; heldAt.copy(at); heldS = stretch; if (dir) heldDir.copy(dir); },
     /** It is dragged (v: m/s) for this frame. */
     pull(v, dt) { me.shove(v.x * dt, v.z * dt); if (v.y > 0 && !me.grounded) me.vel.y = Math.max(me.vel.y, v.y * 0.5); },
     /** Its fire in the air ({ p, v }), for whoever would see it. */
@@ -369,6 +382,14 @@ export function createRival({ air, world, fx, fire, ruin, scene, camera, walker,
     reset(keepAway = false) { bolts.length = 0; gusts.length = 0; cast = null; blast.cancel(); hole.release(); twister.release(); purple.clear(); domain.clear(); guard.clear(); zolt.clear(); stone.clear(); gj.clear(); guardT = -1; awake = false; wait = 1.5; for (const k in cool) cool[k] = k === 'domain' ? 20 : 0; if (!keepAway) me.feet.set(HOME[0], world.ground(HOME[0], HOME[1]), HOME[1]); },
     update(dt, realDt) {
       shake = Math.max(0, shake - realDt * 2);
+      // (held in the strand: kept where it is held, off its feet)
+      if (heldT > 0) {
+        heldT -= realDt;
+        const k = Math.min(1, realDt * 10);
+        walker.shove((heldAt.x - walker.feet.x) * k, (heldAt.z - walker.feet.z) * k);
+        walker.feet.y += (Math.max(world.ground(walker.feet.x, walker.feet.z), heldAt.y - 1.1) - walker.feet.y) * k;
+        walker.vel.set(0, 0, 0); walker.grounded = false; stunT = Math.max(stunT, 0.2);
+      }
       wardOn = Math.max(0, wardOn - realDt * 3);
       if (thrownT > 0 && dt > 0) { me.shove(thrown.x * dt, thrown.z * dt); thrownT -= dt; thrown.multiplyScalar(Math.exp(-dt * 3)); }
       // its great spells go on whatever it is doing
@@ -411,7 +432,7 @@ export function createRival({ air, world, fx, fire, ruin, scene, camera, walker,
       if (knockT > 0 && dt > 0) { walker.shove(knock.x * dt, knock.z * dt); knockT -= dt; knock.multiplyScalar(Math.exp(-dt * 4)); }
       if (!present || dt <= 0) { fig.visible = present; return; }
       // (where its eye, chest and staff's crystal are)
-      fig.position.copy(me.feet); fig.rotation.y = me.yaw; fig.updateMatrixWorld(true);
+      fig.position.copy(me.feet); fig.rotation.y = me.yaw; stretched(realDt); fig.updateMatrixWorld(true);
       eye.copy(me.feet).setY(me.feet.y + 1.66); chest0.copy(me.feet).setY(me.feet.y + 1.1);
       crystal.localToWorld(tip.set(0, 1.4, 0));
       const f = walker.feet, dx = f.x - me.feet.x, dz = f.z - me.feet.z, d = Math.hypot(dx, dz);
@@ -538,7 +559,7 @@ export function createRival({ air, world, fx, fire, ruin, scene, camera, walker,
       if (!cast) raise = Math.max(0, raise - dt * 3);
       me.update(dt, inp);
       // the figure: where it stands, a sway as it walks, the staff raised to cast
-      fig.position.copy(me.feet); fig.rotation.y = me.yaw;
+      fig.position.copy(me.feet); fig.rotation.y = me.yaw; stretched(realDt);
       body.rotation.x = 0.08 * Math.min(1, me.speed / 4) + (dashT > 0 ? 0.25 : 0) + (!me.grounded ? 0.12 : 0);
       body.position.y = 0.03 * Math.abs(Math.sin(me.stride * 3.4));
       arm.rotation.x = -0.4 - 1.5 * raise; arm.rotation.z = -0.1; staff.rotation.x = -arm.rotation.x - 0.15 + 0.5 * raise;

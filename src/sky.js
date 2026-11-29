@@ -106,9 +106,72 @@ export function createSky({ world, ruin, fx, camera, heard, impact, scene }) {
     }
     glass.instanceMatrix.needsUpdate = true; gHue.needsUpdate = true;
   }
-  const hooks = { rival: null, bolts: null, hand: null };
+  const hooks = { rival: null, bolts: null, hand: null, zolts: null, mine: null };
   const to = new THREE.Vector2(0.5, 0.5), hand = V();
   let thin = 1, handSeen = false, d0 = 0;
+  // ---- what the strand has caught: shots (fire bolts, Zoltraak's), held in it as it is drawn, and the one it caught,
+  // held in it too and drawn out with it; all flung toward its tip when it snaps, and then theirs no more, but ours ----
+  const held = [];
+  let rivalHeld = false, rivalU = 0.4;
+  const END = V(), segD = V(), tmp3 = V();
+  /** How far p is from the strand (from where it was taken to end), and how far along it (0 to 1). */
+  function onStrand(p, end) {
+    segD.copy(end).sub(P); const L2 = Math.max(1e-6, segD.lengthSq());
+    const u = Math.max(0, Math.min(1, tmp3.copy(p).sub(P).dot(segD) / L2));
+    return { d: tmp3.copy(P).addScaledVector(segD, u).distanceTo(p), u };
+  }
+  /** The width of the strand there, in metres: broad where it was taken, thinner toward the hand. */
+  const widthAt = (u) => (R * 0.55) * (1 - u * (1 - thin) * 0.8) + 1;
+  const inStrand = (p, end) => { const o = onStrand(p, end); return o.d < widthAt(o.u) || p.distanceTo(P) < R * 1.4; };
+  function catchWhat(end) {
+    if (held.length < 48) for (const list of hooks.bolts?.() ?? []) for (let i = list.length - 1; i >= 0; i--) {
+      const b = list[i];
+      if (inStrand(b.p, end)) { const o = onStrand(b.p, end); list.splice(i, 1); held.push({ kind: 'bolt', o: b, u: Math.min(0.9, Math.max(0.05, o.u)), off: V(rnd(1), rnd(1), rnd(1)), seed: Math.random() * 6.283 }); }
+    }
+    for (const z of hooks.zolts?.() ?? []) for (const s of z?.take?.((p) => inStrand(p, end)) ?? []) {
+      const o = onStrand(s.p, end); held.push({ kind: 'zolt', o: s, u: Math.min(0.9, Math.max(0.05, o.u)), off: V(rnd(1), rnd(1), rnd(1)), seed: Math.random() * 6.283 });
+    }
+    const rv = hooks.rival;
+    if (rv?.present && !rivalHeld) { const c = V(rv.feet.x, rv.feet.y + 1.1, rv.feet.z), o = onStrand(c, end); if (o.d < widthAt(o.u) + 0.6 || c.distanceTo(P) < R * 1.4) { rivalHeld = true; rivalU = Math.min(0.75, Math.max(0.1, o.u)); } }
+  }
+  /** Each in its place in the strand: drawn along with it as it moves, a little astir. */
+  function holdWhat(end, realDt) {
+    const k = Math.min(1, tension / BREAK), stir = V();
+    for (const h of held) {
+      const w = widthAt(h.u) * 0.5;
+      stir.set(Math.sin(clock * 3 + h.seed), Math.cos(clock * 2.3 + h.seed), Math.sin(clock * 2.7 + h.seed * 2)).multiplyScalar(0.25);
+      tmp3.copy(P).lerp(end, h.u).addScaledVector(h.off, w).add(stir);
+      h.o.p.lerp(tmp3, Math.min(1, realDt * 9));
+      if (h.kind === 'bolt') { h.o.v.set(0, 0, 0); h.o.life = 0; }
+      fx.spawn({ kind: 6, x: h.o.p.x, y: h.o.p.y, z: h.o.p.z, life: 0.05, size: h.kind === 'bolt' ? [0.7 + 0.5 * (h.o.big ?? 0), 0.7] : [0.35, 1.1], colour: h.kind === 'bolt' ? [1, 0.5, 0.12] : [0.85, 0.7, 1], alpha: 0.7 });
+      if (Math.random() < 30 * realDt) fx.spawn({ kind: 1, x: h.o.p.x, y: h.o.p.y, z: h.o.p.z, vx: rnd(1.5), vy: rnd(1.5), vz: rnd(1.5), life: 0.2, size: [0.04, 0.01], colour: h.kind === 'bolt' ? [1, 0.6, 0.15] : [0.9, 0.75, 1] });
+    }
+    const rv = hooks.rival;
+    if (rivalHeld && rv?.present) {
+      tmp3.copy(P).lerp(end, rivalU);
+      rv.hold?.(tmp3, 1 + 1.6 * k, V().copy(end).sub(P).normalize());
+    } else rivalHeld = false;
+  }
+  /** It snaps: all it held flung toward its tip, and ours now. (k: how tight it was.) */
+  function flingWhat(end, k) {
+    const dir = V().copy(end).sub(P);
+    if (dir.lengthSq() < 0.25) dir.copy(worldDrag.lengthSq() > 1e-6 ? worldDrag : V(0, 0, -1).applyQuaternion(camera.quaternion));
+    dir.normalize();
+    for (const h of held) {
+      const spread = V(rnd(0.12), rnd(0.12), rnd(0.12));
+      if (h.kind === 'bolt') { h.o.v.copy(dir).add(spread).normalize().multiplyScalar(38 + 20 * k + 6 * Math.random()); h.o.v.y += 2; h.o.life = 0; hooks.mine?.bolts?.push(h.o); }
+      else hooks.mine?.zolt?.give?.(Object.assign(h.o, { v: V().copy(dir).add(spread).normalize() }));
+      fx.spawn({ kind: 6, x: h.o.p.x, y: h.o.p.y, z: h.o.p.z, life: 0.12, size: [0.6, 2], colour: [1.6, 1.6, 1.8], alpha: 0.9 });
+    }
+    held.length = 0;
+    const rv = hooks.rival;
+    if (rivalHeld && rv?.present) {
+      rv.hold?.(null);
+      rv.knock(V().copy(dir).multiplyScalar(18 + 26 * k).setY(5 + 8 * k));
+      rv.warded?.(Math.round(10 + 25 * k), null, 0);
+    }
+    rivalHeld = false;
+  }
   const P = V(), crackAt = V(), drag = new THREE.Vector2(), worldDrag = V(), tmp = V(), tmp2 = V(), proj = V();
   let charging = false, cT = 0, lastK = 0, grabbing = false, t = 0, tension = 0, clock = 0, power = 0, crackAmt = 0, crackR = CRACK_R, crackLife = CRACK_T, shake = 0, wasDown = false;
 
@@ -151,6 +214,7 @@ export function createSky({ world, ruin, fx, camera, heard, impact, scene }) {
     fallAsGlass(P, CRACK_R * 0.8, worldDrag.lengthSq() > 1e-6 ? worldDrag : null, 16, 380);
     if (handSeen) strandAsGlass(P, hand, R, worldDrag.lengthSq() > 1e-6 ? worldDrag : null, 13, 320);
     burst(P, 9, 3.2, true);
+    flingWhat(handSeen ? hand : camera.position, 1);
     throwFrom(P, 13, 32, 10, 30);
     endBurst(1, worldDrag.lengthSq() > 1e-6 ? worldDrag : null);
     impact?.hit(P.clone(), 0.14);
@@ -176,12 +240,16 @@ export function createSky({ world, ruin, fx, camera, heard, impact, scene }) {
     set bolts(fn) { hooks.bolts = fn; },
     /** The hollow purples there are: fn() gives a list of them (purple.js), each with bend(at, r, way, k). */
     set purples(fn) { hooks.purples = fn; },
+    /** The Zoltraaks whose shots it may catch: fn() gives a list of them (each with take(test) and give(shot)). */
+    set zolts(fn) { hooks.zolts = fn; },
+    /** Ours, to whom what it caught goes when it snaps: { bolts (the list), zolt (our Zoltraak) }. */
+    set mine(o) { hooks.mine = o; },
     /** Where the hand that holds it is: fn(out) gives it, or nothing (seen from the eye: the middle of the view). */
     set hand(fn) { hooks.hand = fn; },
     /** Where on the screen the strand is drawn to (0 to 1), and how thin it is there. */
     get to() { return to; }, get thin() { return thin; },
     /** For Zoltraak's shots (zoltraak.js sink): a shot in the grabbed space is turned to go the way it is pulled. */
-    sink(p) { if (!grabbing || p.distanceTo(P) > R * 1.8) return null; return { at: tmp2.copy(P).addScaledVector(worldDrag.lengthSq() > 1e-6 ? worldDrag : tmp.set(0, 1, 0), 40), r: 0 }; },
+    sink(p) { void p; return null; },
     /**
      * Each frame it is in hand: the left button, and where the look falls. Says 'released' as it is let go, 'broken'
      * as it breaks, else nothing.
@@ -231,8 +299,10 @@ export function createSky({ world, ruin, fx, camera, heard, impact, scene }) {
       { const k = Math.max(0, Math.min(1, (tension / BREAK - 0.45) / 0.55)); crackAt.copy(P); crackR = 2 + 7 * k; crackLife = 0.6; crackAmt = Math.max(crackAmt, Math.min(1, k * 1.3)); }
       // the rival in it drawn along; what flies through it turned
       const rv = hooks.rival;
-      if (rv?.present && worldDrag.lengthSq() > 1e-6) { tmp.set(rv.feet.x, rv.feet.y + 1.1, rv.feet.z); if (tmp.distanceTo(P) < R * 1.8) rv.pull(worldDrag.clone().normalize().multiplyScalar(14 + 22 * tension), realDt); }
-      for (const list of hooks.bolts?.() ?? []) for (const b of list) if (b.p.distanceTo(P) < R * 1.8) b.v.lerp(worldDrag.clone().normalize().multiplyScalar(b.v.length()), Math.min(1, realDt * 14));
+      void rv;
+      // (what flies into it, or stands in it, is caught and held in it)
+      END.copy(h ?? V().copy(camera.position).add(V(0, -0.4, 0)));
+      catchWhat(END); holdWhat(END, realDt);
       // (the hollow purple too, turned the way it is pulled as it passes)
       if (worldDrag.lengthSq() > 1e-6) for (const pu of hooks.purples?.() ?? []) pu?.bend?.(P, R * 2.2, worldDrag, Math.min(1, realDt * 12));
       // a shimmer where it is held
@@ -246,6 +316,7 @@ export function createSky({ world, ruin, fx, camera, heard, impact, scene }) {
         crackLife = 0.25;
         throwFrom(P, R + 1, 10 + 16 * tension, 4 + 4 * tension, 6 + 12 * tension, worldDrag.lengthSq() > 1e-6 ? worldDrag : null);
         burst(P, 2.5 + 3 * tension, 1 + 1.4 * tension, false);
+        flingWhat(handSeen ? hand : camera.position, Math.min(1, tension / BREAK));
         endBurst(Math.min(1, tension / BREAK), worldDrag.lengthSq() > 1e-6 ? worldDrag : null);
         impact?.hit(P.clone(), 0.04 + 0.04 * tension);
         shake = Math.max(shake, 0.4 + 0.6 * tension);
@@ -306,8 +377,8 @@ export function createSky({ world, ruin, fx, camera, heard, impact, scene }) {
       heard?.('blocked'); heard?.('golem', { what: 'slam', x: at.x, z: at.z });
       return true;
     },
-    cancel() { if (grabbing) { grabbing = false; power = 0; } if (charging) { charging = false; power = 0; } },
-    clear() { grabbing = false; charging = false; power = 0; crackAmt = 0; tension = 0; },
+    cancel() { if (grabbing) { grabbing = false; power = 0; flingWhat(handSeen ? hand : camera.position, 0); } if (charging) { charging = false; power = 0; } },
+    clear() { grabbing = false; charging = false; power = 0; crackAmt = 0; tension = 0; held.length = 0; if (rivalHeld) hooks.rival?.hold?.(null); rivalHeld = false; },
     update(realDt) {
       clock += realDt;
       shake = Math.max(0, shake - realDt * 2.5);

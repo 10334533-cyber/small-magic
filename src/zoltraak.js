@@ -199,7 +199,8 @@ export function createZoltraak({ scene, camera, world, ruin, fx, heard, tint = [
       // (drawn into a Blue near it, and gone in it)
       const sunk = hooks.sink?.(s.p);
       if (sunk && s.p.distanceTo(sunk.at) < sunk.r) { fx.spawn({ kind: 6, x: s.p.x, y: s.p.y, z: s.p.z, life: 0.1, size: [0.3, 1.2], colour: [0.5, 0.7, 1], alpha: 0.7 }); shots.splice(k, 1); continue; }
-      if (sunk) g.copy(sunk.at); else if (s.glanced !== undefined) g.copy(s.p).addScaledVector(s.v, 1e4); else goal(g);
+      if (s.straight && s.t > 2.5) { fx.spawn({ kind: 6, x: s.p.x, y: s.p.y, z: s.p.z, life: 0.08, size: [0.2, 0.8], colour: [0.85, 0.7, 1], alpha: 0.6 }); shots.splice(k, 1); continue; }
+      if (sunk) g.copy(sunk.at); else if (s.straight) g.copy(s.p).addScaledVector(s.v, 1e4); else if (s.glanced !== undefined) g.copy(s.p).addScaledVector(s.v, 1e4); else goal(g);
       const to = want.copy(g).sub(s.p), far = to.length();
       to.normalize();
       // (turned toward it: so far a turn each second, the more the longer it has flown; straight in at the last)
@@ -279,6 +280,10 @@ export function createZoltraak({ scene, camera, world, ruin, fx, heard, tint = [
     /** For the page and the eye: the great one's instant (ink: 1 black on white, -1 turned about, 0 none; struck: where its rays come from), the glare, the shake, the narrowing of the view. */
     get ink() { return ink; }, get struck() { return struck; }, get white() { return white; }, get shake() { return shake; }, get fov() { return fov; },
     /** What stands in a beam's way: fn(a, b) gives where it stops, or nothing; and what a beam passes: fn(a, b, great). */
+    /** Its shots in flight for which test(p) holds: taken out of its hands, and given back (each { p, v, t, speed }). */
+    take(test) { const out = []; for (let k = shots.length - 1; k >= 0; k--) if (test(shots[k].p)) out.push(shots.splice(k, 1)[0]); return out; },
+    /** A shot made its own: it flies straight on as it is turned (s.v), striking what it passes, a while. */
+    give(s) { s.straight = true; s.t = 0; delete s.glanced; shots.push(s); },
     set block(fn) { hooks.block = fn; }, set passed(fn) { hooks.passed = fn; },
     /** What the shots go after, if anything (else the mark): fn() gives a point or nothing, each frame. */
     set target(fn) { hooks.target = fn; },
