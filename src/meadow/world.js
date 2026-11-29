@@ -69,6 +69,9 @@ function raw(x, z) {
 const DN = 768, DCELL = MAP.size / DN, dugMap = new Float32Array(DN * DN), bareMap = new Float32Array(DN * DN);
 // (A hole can go this far below the water that lies under the meadow, at the height of the stream: then there is water in the bottom of it.)
 const SUNK = 2.6;
+/** Small holes (world.chip) a second, at most, all told. */
+const CHIPS = 14;
+let chipTokens = CHIPS;
 let dugAny = false;
 export function dugAt(x, z) {
   if (!dugAny) return 0;
@@ -873,6 +876,16 @@ export async function createWorld({ air, scene, say, turn }) {
      * a lip of earth thrown up round it and streaks of it flung further. No two are the same shape. Nothing grows in
      * it. It is put back with the rest (`unbare`), last dug first.
      */
+    /**
+     * A small hole, for a blow that lands (a shot, a fist, a pillar): as dig, but no more than so many a second all
+     * told, since each lays the physics' ground again there. Says whether it was dug. Never in the water.
+     */
+    chip(x, z, r, depth, o = {}) {
+      if (!world_.digs || chipTokens < 1 || ground(x, z) <= WATER + 0.05) return false;
+      chipTokens--;
+      world_.dig(x, z, r, depth, o);
+      return true;
+    },
     dig(x, z, r, depth, { lip = 0.17 * depth, rays = 1 } = {}) {
       if (caps.length) capBite(x, z, r);
       const at = (v, o) => Math.floor(((v - o) / MAP.size) * DN), far = r * 2.4, sd = x * 0.37 + z * 0.73;
@@ -969,7 +982,8 @@ export async function createWorld({ air, scene, say, turn }) {
       const all = new Map();
       for (const [i0, i1, j0, j1] of rects) for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
         const c = j * DN + i, x = MAP.x0 + (i + 0.5) * DCELL, z = MAP.z0 + (j + 0.5) * DCELL, y = planeAt(x, z), t = madeAt[c] + dugMap[c] - y;
-        if (t < 0.25) continue;
+        // (only what is thick enough to be a piece of the hill: a sheet that all but grazed the land took off a skin of turf, a shell standing on edge)
+        if (t < 0.8) continue;
         // (within the sweep of the stroke, and no further than it reaches)
         const vx = x - eye.x, vy = y - eye.y, vz = z - eye.z, far = Math.hypot(vx, vy, vz), a = Math.atan2(vx * e2.x + vy * e2.y + vz * e2.z, vx * e1.x + vy * e1.y + vz * e1.z);
         if (far > reach || a < -0.03 || a > theta + 0.03) continue;
@@ -985,7 +999,9 @@ export async function createWorld({ air, scene, say, turn }) {
         const cells = new Map(), stack = [c0];
         while (stack.length) { const c = stack.pop(), t = all.get(c); if (t === undefined || t < 0) continue; cells.set(c, t); all.set(c, -1); stack.push(c + 1, c - 1, c + DN, c - DN); }
         let top = 0; for (const t of cells.values()) top = Math.max(top, t);
-        if (cells.size >= 80 && top >= 1.4) pieces.push(cells);
+        // (not too great a piece: a whole hilltop, metres thick, slid off in stepped slabs and looked like nothing on earth;
+        // then the Cleave cuts its ravine instead, cleave.js)
+        if (cells.size >= 80 && cells.size <= 1200 && top >= 1.4 && top <= 3.5) pieces.push(cells);
       }
       if (!pieces.length) return recut ? { recut } : false;
       let told = null;
@@ -1274,6 +1290,7 @@ export async function createWorld({ air, scene, say, turn }) {
       return open;
     },
     update(dt, feet, camera, speed = 0) {
+      chipTokens = Math.min(CHIPS, chipTokens + dt * CHIPS);
       sky.position.copy(camera.position);
       // the grass parts round whoever walks in it
       U.uPush.value[0].set(feet.x, feet.z, 1.1, 0.5 + 0.25 * Math.min(1, speed / 4));

@@ -173,7 +173,7 @@ export function createDomain({ air, world, fx, ruin, scene, camera, cleave, hear
     const ga = world.ground(a.x, a.z), gb = world.ground(b.x, b.z);
     if (world.digs && (a.y < ga + 0.15 || b.y < gb + 0.15) && gashes > 0 && Math.max(ga, gb) > world.water) {
       gashes--;
-      world.gash([[a.x, a.z], [b.x, b.z]], 0.14, 0.12, { lip: 0.03, small: 2 });
+      world.gash([[a.x, a.z], [b.x, b.z]], 0.3, 0.75, { lip: 0.08, small: 2 });
       for (let q = 0; q < 10; q++) { const t = Math.random(), x = a.x + (b.x - a.x) * t, z = a.z + (b.z - a.z) * t; fx.spawn({ kind: 4, x, y: world.ground(x, z) + 0.2, z, vx: rnd(2), vy: 1.5 + 2 * Math.random(), vz: rnd(2), life: 1 + Math.random(), size: [0.07, 0.07], colour: [0.3, 0.62, 0.12], grav: -5, drag: 0.8, rot: Math.random() * 6.283, spin: rnd(9) }); }
     }
     if (hit > 3 && clock - slashedAt > 0.12) { slashedAt = clock; heard?.('domain', { what: 'hit', n: hit }); }
@@ -272,11 +272,13 @@ export function createDomain({ air, world, fx, ruin, scene, camera, cleave, hear
         } else if (phase === 'live') {
           on = 1;
           // slashes, a hundred for every great Cleave, everywhere in the dome, from every side, half of them before the eye; one in twelve cuts what it crosses
-          next -= realDt; gashes = Math.min(3, gashes + realDt * 2);
+          next -= realDt; gashes = Math.min(8, gashes + realDt * 8);
           while (next <= 0) {
             next += 1 / SLASHES;
             const vs = hooks.victims?.() ?? [];
             if (vs.length && Math.random() < AIMED) { const v = vs[Math.floor(Math.random() * vs.length)]; A.copy(v.p).add(tmp.set(rnd(0.6), rnd(0.6), rnd(0.6))); }
+            // (a third of them run along the ground, and score it)
+            else if (Math.random() < 0.33) { const a = Math.random() * 6.283, d = 2 + (R * 0.9 - 2) * Math.sqrt(Math.random()), x = C.x + Math.cos(a) * d, z = C.z + Math.sin(a) * d; A.set(x, world.ground(x, z) - 0.2, z); }
             else if (Math.random() < 0.5) { camera.getWorldDirection(fwd); A.copy(camera.position).addScaledVector(fwd, 4 + 16 * Math.random()).add(tmp.set(rnd(7), rnd(3.5), rnd(7))); } else aim(A);
             D.set(rnd(1), rnd(0.6), rnd(1)).normalize();
             const len = SLASH_LEN[0] + (SLASH_LEN[1] - SLASH_LEN[0]) * Math.random();

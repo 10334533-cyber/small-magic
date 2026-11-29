@@ -22,10 +22,10 @@ export function createLife({ parent = document.body } = {}) {
     #life .num { position: absolute; right: 8px; top: 0; font-size: 10px; line-height: 12px; letter-spacing: .05em; text-shadow: 0 1px 2px #000; }
     #life .hurt { position: absolute; inset: 0; box-shadow: inset 0 0 120px 30px #c0101a; opacity: 0; transition: opacity .35s; }
     #life .down { position: absolute; inset: 0; background: radial-gradient(#3a0006aa, #120002ee); opacity: 0; transition: opacity .5s; display: grid; place-items: center; font-size: 22px; letter-spacing: .3em; }
-    #life .stats { position: absolute; right: 24px; width: min(300px, 40vw); top: 46px; text-align: center; font-size: 11px; line-height: 1.6; letter-spacing: .08em; text-shadow: 0 1px 3px #000c; display: none; }
+    #life .stats { position: absolute; right: 24px; width: min(300px, 40vw); top: 92px; text-align: center; font-size: 11px; line-height: 1.6; letter-spacing: .08em; text-shadow: 0 1px 3px #000c; display: none; }
     #life .pop { position: absolute; font: 800 22px Georgia, serif; color: #fff; text-shadow: 0 0 6px #000, 0 2px 3px #000; transform: translate(-50%, -50%); transition: transform .8s ease-out, opacity .8s ease-in; letter-spacing: 0; }
     #life .pop.big { font-size: 34px; color: #ffd27a; }
-    #life .back { position: absolute; right: 24px; width: min(300px, 40vw); text-align: center; top: 60px; font-size: 11px; opacity: 0; transition: opacity .3s; text-shadow: 0 1px 3px #000a; }
+    #life .back { position: absolute; right: 24px; width: min(300px, 40vw); text-align: center; top: 92px; font-size: 11px; opacity: 0; transition: opacity .3s; text-shadow: 0 1px 3px #000a; }
   `;
   const style = document.createElement('style'); style.textContent = css; document.head.appendChild(style);
   const root = document.createElement('div'); root.id = 'life';

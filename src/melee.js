@@ -119,7 +119,7 @@ export function createMelee({ world, fx, camera, walker, heard, sigils, impact, 
     for (let k = 0; k < (m.big ? 40 : 18); k++) fx.spawn({ kind: 1, x: tmp.x, y: tmp.y, z: tmp.z, vx: dir.x * 8 + rnd(7), vy: rnd(6), vz: dir.z * 8 + rnd(7), life: 0.2 + 0.3 * Math.random(), size: [0.07, 0.02], colour: Math.random() < 0.5 ? [1, 0.95, 0.8] : [1, 0.6, 0.3], drag: 3 });
     fx.spawn({ kind: 6, x: tmp.x, y: tmp.y, z: tmp.z, life: 0.1, size: [0.4, m.big ? 3 : 1.6], colour: [1, 0.9, 0.7], alpha: 0.8 });
     heard?.('hitSoft');
-    if (m.big) heard?.('golem', { what: 'slam', x: tmp.x, z: tmp.z });
+    if (m.big) { heard?.('golem', { what: 'slam', x: tmp.x, z: tmp.z }); const f = r.feet; if (f.y < world.ground(f.x, f.z) + 1.5) world.chip?.(f.x, f.z, (m.up ?? 0) < 0 ? 2.8 : 1.8, (m.up ?? 0) < 0 ? 1.3 : 0.7); }
     score(m.pose, m.dmg * power);
     return true;
   }

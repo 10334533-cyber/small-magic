@@ -113,6 +113,15 @@ export function createGojo({ air, world, fx, ruin, scene, heard }) {
       hooks.sigils?.add(V().copy(eye).addScaledVector(d, 1.6), d, 0.95, [3.2, 0.35, 0.25], { life: 0.5, spin: 6 });
       hooks.sigils?.add(V().copy(eye).addScaledVector(d, 3.4), d, 1.8, [2.6, 0.3, 0.2], { life: 0.45, spin: -4 });
       ruin?.cone(eye, d, RED_HALF, RED_RANGE, 2.6);
+      // (the land under the cone is ploughed away from it: a furrow where it runs low, clods thrown on along it)
+      if (world.digs) {
+        const furrow = [];
+        for (let s = 3; s <= RED_RANGE; s += 1.5) { const x = eye.x + d.x * s, z = eye.z + d.z * s, y = eye.y + d.y * s, g = world.ground(x, z), wide = Math.tan(RED_HALF) * s; if (y - g < wide * 0.9 && g > world.water) furrow.push([x, z, wide, y - g]); }
+        if (furrow.length >= 2) {
+          world.gash(furrow.map((f) => [f[0], f[1]]), Math.min(3.5, 0.9 + furrow[furrow.length >> 1][2] * 0.35), 1.4, { lip: 0.35, small: 2 });
+          const m = furrow[furrow.length - 1]; ruin?.heave?.(m[0], m[1], 3, { sods: 8, clods: 20, power: 1.1 });
+        }
+      }
       // the rival, if it is in it: thrown back and up
       const r = hooks.rival;
       if (r?.present) {
@@ -227,6 +236,8 @@ export function createGojo({ air, world, fx, ruin, scene, heard }) {
           shake = Math.max(shake, 0.4 + 1.2 * Math.max(0, 1 - p.distanceTo(eye) / 40));
           heard?.('gojo', { what: 'burst', p: p.clone() });
           ruin?.blast(p, SHOT_BURST, 2.2);
+          // (a crater, if it burst on the land or near it)
+          if (world.digs && p.y < world.ground(p.x, p.z) + 2.5 && world.ground(p.x, p.z) > world.water) { world.dig(p.x, p.z, 3.2, 2); ruin?.heave?.(p.x, p.z, 3.2, { sods: 8, clods: 18, power: 1 }); }
           // (Red's cone, out of it, on along the way it went)
           const back = V().copy(p).addScaledVector(s.v, -1.5);
           ruin?.cone(back, s.v, HIT_HALF, HIT_RANGE, 2.6);
@@ -262,6 +273,12 @@ export function createGojo({ air, world, fx, ruin, scene, heard }) {
         blueBall.set(p, BLUE_R * (0.6 + 0.4 * open) * (1 + 0.08 * Math.sin(U.uNow.value * 30)), open);
         // stones and trees go round it
         if (dt > 0) ruin?.orbit(p, UP, BLUE_REACH, BLUE_R * 1.4, 0, dt);
+        // (near the land, it tears it up: a pit opens under it, and the sods go up into it)
+        if (dt > 0 && (blue.digT = (blue.digT ?? 0) - dt) <= 0) {
+          blue.digT = 0.3;
+          const g = world.ground(p.x, p.z);
+          if (p.y - g < BLUE_R + 4 && g > world.water && world.chip?.(p.x + rnd(1.5), p.z + rnd(1.5), 2.6, 0.7, { lip: 0.05, rays: 0 })) ruin?.heave?.(p.x, p.z, 3, { sods: 3, clods: 8, power: 0.5, up: 2.2 });
+        }
         // spells in the air are drawn into it, and are gone there
         boltsNear(p, BLUE_PULL, (b, off, d) => { b.v.addScaledVector(off.normalize(), -(60 + 140 * (1 - d / BLUE_PULL)) * dt); b.v.multiplyScalar(Math.exp(-dt * 1.5)); if (d < BLUE_R + 0.6) b.life = 99; });
         // the rival is dragged to it

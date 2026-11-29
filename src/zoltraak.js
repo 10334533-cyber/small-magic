@@ -172,7 +172,7 @@ export function createZoltraak({ scene, camera, world, ruin, fx, heard, tint = [
   }
   /** A shot comes to where it was going, or meets something on the way: there it bores in. */
   function struckAt(end, way, stopped, hitGround) {
-    if (!stopped) { ruin?.blast(end, 1.35, 1.6); if (hitGround) world.mark(end.x, end.z, 0.35, 0, 0.9); }
+    if (!stopped) { ruin?.blast(end, 1.35, 1.6); if (hitGround) { world.mark(end.x, end.z, 0.35, 0, 0.9); if (end.y < world.ground(end.x, end.z) + 0.8 && world.chip?.(end.x, end.z, 1.5, 0.9, { lip: 0.2 })) ruin?.heave?.(end.x, end.z, 1.5, { sods: 2, clods: 6, power: 0.55 }); } }
     for (let k = 0; k < 12; k++) fx.spawn({ kind: 1, x: end.x, y: end.y, z: end.z, vx: -way.x * 4 + rnd(5), vy: 2 + rnd(4), vz: -way.z * 4 + rnd(5), life: 0.3 + 0.4 * Math.random(), size: [0.06, 0.015], colour: Math.random() < 0.5 ? [1, 0.95, 1] : [0.8, 0.6, 1], grav: -8, drag: 1 });
     if (!stopped) for (let k = 0; k < 3; k++) fx.spawn({ kind: 2, x: end.x + rnd(0.3), y: end.y + 0.2, z: end.z + rnd(0.3), vx: rnd(1), vy: 0.8 + Math.random(), vz: rnd(1), life: 1 + Math.random(), size: [0.4, 1.6], colour: [0.7, 0.65, 0.62], alpha: 0.3, drag: 1 });
     fx.spawn({ kind: 6, x: end.x, y: end.y + 0.2, z: end.z, life: 0.12, size: [0.4, 2.2], colour: [0.85, 0.7, 1], alpha: 0.8 });
