@@ -436,12 +436,12 @@ export function createSky({ world, ruin, fx, camera, heard, impact, scene }) {
           if (!flyTrail.length || flyTrail[flyTrail.length - 1].distanceTo(tipF) > 1.2) { flyTrail.push(tipF.clone()); if (flyTrail.length > 60) flyTrail.splice(0, 2, flyTrail[0].clone().lerp(flyTrail[1], 0.5)); }
           const gnd = world.ground(tipF.x, tipF.z);
           if (far < 1.5 || (tipF.y < gnd + 0.2 && far < 9)) {
-            flyDone = true; flyWay.copy(tipV).normalize().negate(); flyWay.y = Math.abs(flyWay.y) * 0.5 + 0.08; flyWay.normalize();
+            flyDone = true; flyWay.copy(tipV).normalize();
             const e = tipF.clone(), kk = flyK;
             burst(e, 2.2 + 2.5 * kk, 1.4 + 1.6 * kk, true);
-            throwFrom(e, 3 + 3 * kk, 14 + 12 * kk, 5 + 4 * kk, Math.round(8 + 14 * kk), tmp2.copy(flyWay).negate());
+            throwFrom(e, 3 + 3 * kk, 14 + 12 * kk, 5 + 4 * kk, Math.round(8 + 14 * kk), flyWay);
             shards(e, Math.round(40 + 60 * kk), 9 + 8 * kk);
-            fallAsGlass(e, 1.2 + 1.8 * kk, tmp2.copy(flyWay).negate(), 7 + 6 * kk, Math.round(50 + 90 * kk));
+            fallAsGlass(e, 1.2 + 1.8 * kk, flyWay, 7 + 6 * kk, Math.round(50 + 90 * kk));
             crackAt.copy(e); crackR = 3 + 3 * kk; crackAmt = 1; crackLife = 0.35;
             impact?.hit(e, 0.12 + 0.1 * kk, 0.45);
             shake = Math.max(shake, 1.2 + 0.8 * kk); punch = 1;
