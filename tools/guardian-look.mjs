@@ -1,5 +1,6 @@
 // Stills of the guardian (to shots/guardian-*.jpg): at rest beside them from before it, from the side and close; the
-// great blow as it lands; the rush; and the casting of time (its hand to the sky, then the dial behind it, still).
+// great blow as it lands; the rush; and the casting of time (the world in its negative, its hand to the sky, then the
+// dial behind it, still, the world gone grey).
 // Runs dist/ as served at http://127.0.0.1:5550/, headless, the clock stepped by hand.
 //   node tools/guardian-look.mjs
 import { mkdirSync } from 'node:fs';
@@ -48,7 +49,8 @@ try {
   // the casting of time: its hand to the sky, and then the dial behind it, its hands still
   await at(4.6, 1.2, 1.6, 1.9);
   await p.evaluate(() => window.lab.spells.press()); await step(2); await p.evaluate(() => window.lab.spells.release());
-  await step(16); await shot('stop-raise');
+  await step(10); await shot('stop-negative');
+  await step(6); await shot('stop-raise');
   await step(30); await shot('stop-whirl');
   await step(80); await shot('stop-still');
   console.log(await p.evaluate(() => ({ phase: window.lab.time.phase, doing: window.lab.guardian.doing })));

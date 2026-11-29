@@ -261,7 +261,7 @@ export function createTime({ air, world, fx, fire, ruin, blast, hole, twister, s
   motes.frustumCulled = false; motes.visible = false; motes.renderOrder = 9;
   scene.add(motes);
 
-  let hands = 0.9, spin = 0, ripple = 0, streak = 0, inkFor = 0, wave = 9;
+  let hands = 0.9, spin = 0, ripple = 0, streak = 0, inkFor = 0, wave = 9, negT = 9;
   let warming = 0, on = 0, written = 0, angle = 0, real = 0, ring = -1, flash = 0, gold = 0;
   const centre = new THREE.Vector3();
   const cues = [];
@@ -271,7 +271,7 @@ export function createTime({ air, world, fx, fire, ruin, blast, hole, twister, s
     since = CELLS_EVERY; note(Math.max(acc, 1e-3)); acc = 0;
     phase = 'still'; frac = 0; speed = 0; wound = false; backFor = 0; most = Math.max(1, log.length);
     centre.set(tip?.x ?? feet.x, tip?.y ?? feet.y, tip?.z ?? feet.z);
-    inkFor = 0.09; wave = 0;
+    inkFor = 0.09; wave = 0; negT = 0;
     for (let i = 0; i < MOTES; i++) {
       const a = Math.random() * 6.283, r = 1.2 + 22 * Math.random() ** 0.7, x = feet.x + Math.cos(a) * r, z = feet.z + Math.sin(a) * r;
       mp[i * 3] = x; mp[i * 3 + 1] = world.ground(x, z) + 0.2 + 5.5 * Math.random() ** 1.6; mp[i * 3 + 2] = z; ms[i] = Math.random();
@@ -298,9 +298,12 @@ export function createTime({ air, world, fx, fire, ruin, blast, hole, twister, s
     get back() { return phase === 'back' && log.length ? speed : 0; },
     /** How much of what is written down is still ahead of where time now stands (1: none wound back; 0: all of it). */
     get left() { return phase === 'idle' ? 0 : Math.min(1, log.length / most); },
-    // (the colour is drained by half, toward a cold silver, so that fire is still fire; toward old gold while it winds back)
-    get dark() { return on * 0.86; },
-    get tint() { return [0.4 + 0.2 * gold, 0.47 + 0.02 * gold, 0.62 - 0.32 * gold, 0.5]; },
+    // (stopped, the colour is drained nearly to black and white, a little cold, so that fire is still a little fire;
+    // toward old gold while it winds back)
+    get dark() { return on * 0.9; },
+    get tint() { return [0.5 - 0.1 * gold, 0.5 - 0.03 * gold, 0.53 - 0.23 * gold, 0.14 + 0.36 * gold]; },
+    /** As it stops, as in the stories: the world in its negative, flickering, for a moment, before the grey. */
+    get neg() { if (negT < 0.09 || negT > 0.8) return 0; const t = negT - 0.09; return (t < 0.42 ? (t > 0.16 && t < 0.2 ? 0.35 : 1) : Math.max(0, 1 - (t - 0.42) / 0.29)); },
     get white() { return flash * 0.35; },
     get shockR() { return ring < 0 ? 0 : ring; },
     get shockP() { return ring < 0 ? 0 : Math.max(0, 1 - ring / 90) * 0.8; },
@@ -367,7 +370,7 @@ export function createTime({ air, world, fx, fire, ruin, blast, hole, twister, s
       // (its hands run back as far as time has; its band of hours creeps; rings of light run in while it is wound)
       hands -= went * 1.15; spin += went * 0.1; if (phase === 'back') ripple += dt * 0.75;
       streak += ((phase === 'back' ? 0.5 + 0.17 * speed : 0) - streak) * Math.min(1, dt * 6);
-      inkFor = Math.max(0, inkFor - dt);
+      inkFor = Math.max(0, inkFor - dt); if (negT < 9) negT += dt;
       if (wave < 9) { wave += dt * 3.4; if (wave > 1.5) wave = 9; }
       if (ring >= 0) { ring += dt * 150; if (ring > 90) ring = -1; }
       flash = Math.max(0, flash - dt * 4);
