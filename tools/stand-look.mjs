@@ -39,7 +39,7 @@ const send = async (key, name, after, { aim = [0, 0], stroke = [] } = {}) => {
   for (const [x, y] of stroke) { await steer(x, y); await step(1); }
   await shot(`${name}-drawn`);
   const before = await dummy();
-  await down(false); await step(8); await shot(`${name}-fly`);
+  await down(false); await step(4); await shot(`${name}-fly`);
   for (const [n, tag] of after) { await step(n); await shot(`${name}-${tag}`); }
   await step(150);
   console.log(name, 'dummy before', before, 'after', await dummy(), JSON.stringify(await p.evaluate(() => window.__k.splice(0))).slice(0, 200), 'crashes:', await p.evaluate(() => window.lab.guardian.crashes));
