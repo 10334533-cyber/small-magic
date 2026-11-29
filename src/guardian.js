@@ -10,14 +10,15 @@
 //                                                   stand, and the way they look
 //   hooks: hit(p) → whether it struck someone at p (main.js)
 import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
 /** Its height (m) about the caster's feet; where it floats (m: to the right, behind, up); how fast it strikes (blows a second). */
 const HOVER = 0.7, SIDE = 1.5, BACK = 0.15, RATE = 16;
 
-export function createGuardian({ scene, fx, ruin, heard }) {
+export function createGuardian({ scene, fx, ruin, heard, url = './models/guardian.glb' }) {
   const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
   const root = new THREE.Group(); root.visible = false; scene.add(root);
-  const body = new THREE.Group(); root.add(body);
+  let body = new THREE.Group(); root.add(body);
   // its stuff: violet light for the body, ivory plate, a sea-green glow, dark bronze for the trims
   const violet = new THREE.MeshStandardMaterial({ color: '#e8c33a', emissive: '#b8901a', emissiveIntensity: 0.45, roughness: 0.4, transparent: true, opacity: 0.92 });
   const plate = new THREE.MeshStandardMaterial({ color: '#f6f3ea', emissive: '#7a776e', emissiveIntensity: 0.3, roughness: 0.35, metalness: 0.15, flatShading: true, transparent: true, opacity: 0.95 });
@@ -35,18 +36,18 @@ export function createGuardian({ scene, fx, ruin, heard }) {
   // below the waist: no legs; it streams away in cones of fainter and fainter light
   for (let i = 0; i < 4; i++) add(body, new THREE.ConeGeometry(0.3 - i * 0.05, 0.6, 8, 1, true), wisp, Math.sin(i * 1.7) * 0.05, 0.85 - i * 0.38, -0.05 * i, Math.PI, 0, 0);
   // the head: a tall hood drawn to a point, a visor's single slit of light across it, a bronze band about the brow
-  const head = new THREE.Group(); head.position.set(0, 2.25, 0.02); body.add(head);
+  let head = new THREE.Group(); head.position.set(0, 2.25, 0.02); body.add(head);
   add(head, new THREE.ConeGeometry(0.27, 0.78, 7), plate, 0, 0.22, -0.03, -0.18, 0, 0);
   add(head, new THREE.SphereGeometry(0.2, 10, 8), violet, 0, 0.02, 0.03);
   add(head, new THREE.BoxGeometry(0.3, 0.035, 0.05), glow, 0, 0.03, 0.21);
   add(head, new THREE.TorusGeometry(0.235, 0.025, 5, 14), bronze, 0, 0.1, 0, Math.PI / 2 - 0.12, 0, 0);
   // behind the head, the broken ring of a clock's face: its hours marked, two of them gone
-  const halo = new THREE.Group(); halo.position.set(0, 2.32, -0.42); body.add(halo);
+  let halo = new THREE.Group(); halo.position.set(0, 2.32, -0.42); body.add(halo);
   add(halo, new THREE.TorusGeometry(0.62, 0.018, 6, 48, Math.PI * 2 * (10 / 12)), glow, 0, 0, 0, 0, 0, Math.PI / 3);
   for (let h = 0; h < 12; h++) { if (h === 4 || h === 5) continue; const a = (h / 12) * Math.PI * 2; add(halo, new THREE.BoxGeometry(0.03, 0.12, 0.02), bronze, Math.cos(a) * 0.52, Math.sin(a) * 0.52, 0, 0, 0, a + Math.PI / 2); }
-  const hand = add(halo, new THREE.BoxGeometry(0.02, 0.42, 0.02), glow, 0, 0.18, 0.01);
+  let hand = add(halo, new THREE.BoxGeometry(0.02, 0.42, 0.02), glow, 0, 0.18, 0.01);
   // the shoulders: great rounded pauldrons of ivory, each with a short bronze horn
-  const arms = [];
+  let arms = [];
   for (const sx of [-1, 1]) {
     const sh = new THREE.Group(); sh.position.set(0.52 * sx, 1.95, 0); body.add(sh);
     add(sh, new THREE.SphereGeometry(0.27, 10, 8, 0, Math.PI * 2, 0, Math.PI / 1.7), plate, 0, 0.04, 0);
@@ -78,7 +79,7 @@ export function createGuardian({ scene, fx, ruin, heard }) {
   // (a collar of six small plates about the neck)
   for (let c = 0; c < 6; c++) { const a = (c / 6) * Math.PI * 2; add(body, new THREE.BoxGeometry(0.14, 0.12, 0.04), plate, Math.sin(a) * 0.26, 2.07, Math.cos(a) * 0.26, -0.3, a, 0); }
   // (the core's ring of teeth, turning)
-  const coreRing = new THREE.Group(); coreRing.position.set(0, 1.66, 0.4); body.add(coreRing);
+  let coreRing = new THREE.Group(); coreRing.position.set(0, 1.66, 0.4); body.add(coreRing);
   add(coreRing, new THREE.TorusGeometry(0.16, 0.02, 5, 18), bronze, 0, 0, 0);
   for (let q = 0; q < 10; q++) { const a = (q / 10) * Math.PI * 2; add(coreRing, new THREE.BoxGeometry(0.04, 0.05, 0.03), bronze, Math.cos(a) * 0.19, Math.sin(a) * 0.19, 0, 0, 0, a); }
   // (the belly: ribbed, in narrowing rings)
@@ -86,12 +87,12 @@ export function createGuardian({ scene, fx, ruin, heard }) {
   // (a belt, a buckle of light, and plates hanging from it, that sway)
   add(body, new THREE.CylinderGeometry(0.33, 0.33, 0.09, 10), bronze, 0, 1.1, 0);
   add(body, new THREE.BoxGeometry(0.16, 0.13, 0.05), glow, 0, 1.1, 0.33);
-  const tassets = [];
-  for (let q = 0; q < 6; q++) { const a = (q / 6) * Math.PI * 2 + Math.PI / 6, g = new THREE.Group(); g.position.set(Math.sin(a) * 0.32, 1.05, Math.cos(a) * 0.32); g.rotation.y = a; body.add(g); add(g, new THREE.BoxGeometry(0.17, 0.42, 0.03), plate, 0, -0.21, 0.02); add(g, new THREE.BoxGeometry(0.17, 0.02, 0.035), bronze, 0, -0.4, 0.02); tassets.push(g); }
+  let tassets = [];
+  for (let q = 0; q < 6; q++) { const a = (q / 6) * Math.PI * 2 + Math.PI / 6, g = new THREE.Group(); g.position.set(Math.sin(a) * 0.32, 1.05, Math.cos(a) * 0.32); g.rotation.y = a; body.add(g); add(g, new THREE.BoxGeometry(0.17, 0.42, 0.03), plate, 0, -0.21, 0.02); add(g, new THREE.BoxGeometry(0.17, 0.02, 0.035), bronze, 0, -0.4, 0.02); g.userData.base = g.quaternion.clone(); tassets.push(g); }
   // (on its back, two blades like folded wings, edged in light)
   for (const sx of [-1, 1]) { const f = new THREE.Group(); f.position.set(0.18 * sx, 1.9, -0.3); f.rotation.set(0.35, 0.45 * sx, 0.55 * sx); body.add(f); add(f, new THREE.BoxGeometry(0.08, 1.1, 0.03), plate, 0, 0.45, 0); add(f, new THREE.ConeGeometry(0.06, 0.35, 4), plate, 0, 1.15, 0); add(f, new THREE.BoxGeometry(0.015, 1.15, 0.035), glow, 0.05, 0.48, 0); }
   // (about it, gears of brass turning in the air, each its own way)
-  const gears = [];
+  let gears = [];
   for (let q = 0; q < 3; q++) {
     const gq = new THREE.Group(), r = 0.14 + q * 0.06; gq.userData = { a: (q / 3) * Math.PI * 2, r: 1.0 + q * 0.15, y: 1.5 + q * 0.35, spin: (q % 2 ? -1 : 1) * (1.5 + q) };
     add(gq, new THREE.TorusGeometry(r, 0.022, 5, 16), bronze, 0, 0, 0);
@@ -106,12 +107,30 @@ export function createGuardian({ scene, fx, ruin, heard }) {
   for (let q = 0; q < 3; q++) add(head, new THREE.BoxGeometry(0.012, 0.05, 0.065), bronze, -0.05 + q * 0.05, -0.08, 0.2);
   // (the ring behind it: an inner ring, and a second hand)
   add(halo, new THREE.TorusGeometry(0.4, 0.01, 4, 40), bronze, 0, 0, 0);
-  const hand2 = add(halo, new THREE.BoxGeometry(0.015, 0.3, 0.02), plate, 0, 0.13, 0.015);
+  let hand2 = add(halo, new THREE.BoxGeometry(0.015, 0.3, 0.02), plate, 0, 0.13, 0.015);
   // (below, the wisps wound about with ribbons of light)
-  const ribbons = [];
-  for (let q = 0; q < 2; q++) { const rb = add(body, new THREE.TorusGeometry(0.22 - q * 0.05, 0.012, 4, 24, Math.PI * 1.4), glow, 0, 0.75 - q * 0.4, 0, Math.PI / 2, 0, 0); ribbons.push(rb); }
+  let ribbons = [];
+  for (let q = 0; q < 2; q++) { const rb = add(body, new THREE.TorusGeometry(0.22 - q * 0.05, 0.012, 4, 24, Math.PI * 1.4), glow, 0, 0.75 - q * 0.4, 0, Math.PI / 2, 0, 0); rb.userData.axis = 'z'; ribbons.push(rb); }
+  // The figure modelled in Blender (tools/guardian.py → public/models/guardian.glb): when it is here, it takes the place
+  // of the one above, its parts found by name and its stuff by the names of its materials; without it, the one above.
+  const smooth = (m) => { const c = m.clone(); c.flatShading = false; mats.push(c); return c; };
+  const stuff = { violet, plate: smooth(plate), glow, bronze: smooth(bronze), wisp };
+  wisp.side = THREE.DoubleSide;
+  new GLTFLoader().loadAsync(url).then((gltf) => {
+    const find = (n) => { const o = gltf.scene.getObjectByName(n); if (!o) throw new Error(`no ${n} in it`); return o; };
+    // (every part found first: if one is missing, the one drawn as shapes stays as it was)
+    const b = find('body'), h = find('head'), hl = find('halo'), h1 = find('hand'), h2 = find('hand2'), cr = find('coreRing');
+    const ar = ['L', 'R'].map((s, i) => ({ sh: find(`sh_${s}`), upper: find(`upper_${s}`), fore: find(`fore_${s}`), fist: find(`fist_${s}`), sx: i ? 1 : -1, t: 0 }));
+    const ts = [0, 1, 2, 3, 4, 5].map((q) => { const t = find(`tasset_${q}`); t.userData.base = t.quaternion.clone(); return t; });
+    const gs = [0, 1, 2].map((q) => { const g = find(`gear_${q}`); g.userData = { a: (q / 3) * Math.PI * 2, r: 1.0 + q * 0.15, y: 1.5 + q * 0.35, spin: (q % 2 ? -1 : 1) * (1.5 + q) }; return g; });
+    const rs = [0, 1].map((q) => { const r = find(`ribbon_${q}`); r.userData.axis = 'y'; return r; });
+    gltf.scene.traverse((o) => { if (o.isMesh) { const k = o.material?.name?.replace(/\.\d+$/, ''); o.material = stuff[k] ?? stuff.plate; o.frustumCulled = false; } });
+    root.remove(body); b.removeFromParent(); b.position.set(0, 0, 0); root.add(b);
+    body = b; head = h; halo = hl; hand = h1; hand2 = h2; coreRing = cr; arms = ar; tassets = ts; gears = gs; ribbons = rs;
+  }).catch((e) => console.info('Guardian: public/models/guardian.glb not here (tools/guardian.py makes it); it is drawn as shapes.', e?.message ?? ''));
   const hooks = { hit: null };
   let on = 0, clock = 0, out = 0, beat = 0, side = 0;
+  const sway = new THREE.Quaternion(), xAxis = V(1, 0, 0);
   const pos = V(), want = V(), fwd = V(), right = V(), tmp = V(), punchAt = V();
   return {
     set hit(fn) { hooks.hit = fn; },
@@ -135,8 +154,8 @@ export function createGuardian({ scene, fx, ruin, heard }) {
       halo.rotation.z = clock * 0.15; hand.rotation.z = -clock * 1.2; hand2.rotation.z = -clock * 7;
       coreRing.rotation.z = clock * 2;
       for (const g of gears) { const u = g.userData; g.position.set(Math.cos(u.a + clock * 0.4) * u.r, u.y + Math.sin(clock * 1.1 + u.a) * 0.1, Math.sin(u.a + clock * 0.4) * u.r - 0.2); g.rotation.set(0.4, u.a + clock * 0.4, clock * u.spin); }
-      tassets.forEach((t, q) => { t.rotation.x = Math.sin(clock * 2.2 + q) * 0.12 - (barrage ? 0.25 : 0); });
-      ribbons.forEach((r, q) => { r.rotation.z = clock * (q ? -2 : 2.5); });
+      tassets.forEach((t, q) => { sway.setFromAxisAngle(xAxis, Math.sin(clock * 2.2 + q) * 0.12 - (barrage ? 0.25 : 0)); t.quaternion.copy(t.userData.base).multiply(sway); });
+      ribbons.forEach((r, q) => { r.rotation[r.userData.axis] = clock * (q ? -2 : 2.5); });
       // the arms: at rest, crossed loosely before it; striking, one fist and then the other, out and back, fast
       if (barrage) {
         beat += realDt * RATE;
