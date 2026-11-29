@@ -410,6 +410,8 @@ export function createRival({ air, world, fx, fire, ruin, scene, camera, walker,
     /** How fast the world goes for it: slow while it gathers its Cleave, that they may meet it. */
     get pace() { if (clashT < 0.35) return 0.02; if (clashT < 1.2) return 0.15 + 0.85 * ((clashT - 0.35) / 0.85) ** 2; return cast === 'cleave' && castT < CLASH_GATHER && present ? CLASH_SLOW : 1; },
     /** The clash seen: the view drawn in, and white a moment. */
+    /** The clash: the world in negative for a third of a second, then back by degrees. */
+    get neg() { return clashT < 0.3 ? 1 : clashT < 1.1 ? 1 - ((clashT - 0.3) / 0.8) ** 0.7 : 0; },
     get fov() { return clashT < 0.6 ? -16 * (1 - clashT / 0.6) ** 2 : 0; }, get white() { return clashT < 0.18 ? 1 - clashT / 0.18 : 0; },
     /** It goes away, or comes back where it first stood. */
     /** A target dummy in its place: it thinks of nothing and casts nothing, is drawn as a dummy, and goes back where it stood. */
