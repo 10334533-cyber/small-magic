@@ -104,6 +104,8 @@ export function createDomain({ air, world, fx, ruin, scene, camera, cleave, hear
 
   const C = V(), tmp = V(), A = V(), B = V(), D = V(), D2 = V(), struck = V();
   const hooks = { victims: null };
+  // (asked once a frame: whoever may be hurt; the trees in the dome, once a second)
+  let cutHeardAt = -9, frameVictims = [], domeTrees = [], treesAt = -9;
   const light = { x: 0, y: -999, z: 0, r: 1, c: [1, 1, 1], power: 0 };
   let phase = 'idle', kind = null, since = 0, real = 0, choosing = 0, next = 0, clock = 0, made = 0, lastCut = -99, gashes = 0, cool = 0, slashedAt = 0;
   let dark = 0, white = 0, shake = 0, fov = 0, flash = 0, nextStrike = 0, nextSlice = 0, struckN = 0, chosen = null;
@@ -164,7 +166,7 @@ export function createDomain({ air, world, fx, ruin, scene, camera, cleave, hear
     // what it crosses comes apart
     aW.array[i] = thick; aW.needsUpdate = true;
     // (whoever it passes through is hurt)
-    if (thick < 1.5) for (const v of hooks.victims?.() ?? []) { const ab = tmp.copy(b).sub(a), t = Math.max(0, Math.min(1, D2.copy(v.p).sub(a).dot(ab) / Math.max(1e-6, ab.lengthSq()))); if (D2.copy(a).addScaledVector(ab, t).distanceTo(v.p) < 0.9) v.hurt(SLASH_DMG); }
+    if (thick < 1.5) for (const v of frameVictims) { const ab = tmp.copy(b).sub(a), t = Math.max(0, Math.min(1, D2.copy(v.p).sub(a).dot(ab) / Math.max(1e-6, ab.lengthSq()))); if (D2.copy(a).addScaledVector(ab, t).distanceTo(v.p) < 0.9) v.hurt(SLASH_DMG); }
     const pick = Math.random(); aK.array[i] = pick < 0.5 ? 0 : pick < 0.8 ? 1 : 2; aK.needsUpdate = true;
     const hit = slash && ruin ? ruin.slash(a, b, 0.35, 4 + 4 * Math.random()) : 0;
     // sparks off it, and dust where it met something
@@ -179,7 +181,7 @@ export function createDomain({ air, world, fx, ruin, scene, camera, cleave, hear
       for (let q = 0; q < 10; q++) { const t = Math.random(), x = a.x + (b.x - a.x) * t, z = a.z + (b.z - a.z) * t; fx.spawn({ kind: 4, x, y: world.ground(x, z) + 0.2, z, vx: rnd(2), vy: 1.5 + 2 * Math.random(), vz: rnd(2), life: 1 + Math.random(), size: [0.07, 0.07], colour: [0.3, 0.62, 0.12], grav: -5, drag: 0.8, rot: Math.random() * 6.283, spin: rnd(9) }); }
     }
     if (hit > 3 && clock - slashedAt > 0.12) { slashedAt = clock; heard?.('domain', { what: 'hit', n: hit }); }
-    heard?.('domain', { what: 'cut', p: tmp.clone() });
+    if (clock - cutHeardAt > 0.08) { cutHeardAt = clock; heard?.('domain', { what: 'cut', p: tmp.clone() }); }
     return hit;
   }
 
@@ -187,7 +189,7 @@ export function createDomain({ air, world, fx, ruin, scene, camera, cleave, hear
   function aim(out) {
     const r = Math.random();
     if (r < 0.5 && ruin) { const p = ruin.someNear(C, R * 0.92); if (p) return out.set(p.x + rnd(0.6), p.y + rnd(0.6), p.z + rnd(0.6)); }
-    if (r < 0.65) { const ts = world.trees.filter((t, k) => k && !t.gone && Math.hypot(t.x - C.x, t.z - C.z) < R * 0.9); if (ts.length) { const t = ts[Math.floor(Math.random() * ts.length)]; return out.set(t.x + rnd(0.5), t.y + 0.5 + Math.random() * Math.min(6, t.h ?? 6), t.z + rnd(0.5)); } }
+    if (r < 0.65) { const ts = domeTrees.length || clock - treesAt < 1 ? domeTrees : world.trees.filter((t, k) => k && !t.gone && Math.hypot(t.x - C.x, t.z - C.z) < R * 0.9); if (ts.length) { const t = ts[Math.floor(Math.random() * ts.length)]; return out.set(t.x + rnd(0.5), t.y + 0.5 + Math.random() * Math.min(6, t.h ?? 6), t.z + rnd(0.5)); } }
     for (let n = 0; n < 8; n++) {
       const a = Math.random() * 6.283, d = 3 + (R * 0.9 - 3) * Math.sqrt(Math.random()), x = C.x + Math.cos(a) * d, z = C.z + Math.sin(a) * d;
       out.set(x, Math.max(world.ground(x, z), world.water) + 0.1 + Math.random() * Math.random() * 7, z);
@@ -275,9 +277,11 @@ export function createDomain({ air, world, fx, ruin, scene, camera, cleave, hear
           on = 1;
           // slashes, a hundred for every great Cleave, everywhere in the dome, from every side, half of them before the eye; one in twelve cuts what it crosses
           next -= realDt; gashes = Math.min(30, gashes + realDt * 80);
+          frameVictims = hooks.victims?.() ?? [];
+          if (clock - treesAt > 1) { treesAt = clock; domeTrees = world.trees.filter((t, k) => k && !t.gone && Math.hypot(t.x - C.x, t.z - C.z) < R * 0.9); }
           while (next <= 0) {
             next += 1 / SLASHES;
-            const vs = hooks.victims?.() ?? [];
+            const vs = frameVictims;
             if (vs.length && Math.random() < AIMED) { const v = vs[Math.floor(Math.random() * vs.length)]; A.copy(v.p).add(tmp.set(rnd(0.6), rnd(0.6), rnd(0.6))); }
             // (a third of them run along the ground, and score it)
             else if (Math.random() < 0.33) { const a = Math.random() * 6.283, d = 2 + (R * 0.9 - 2) * Math.sqrt(Math.random()), x = C.x + Math.cos(a) * d, z = C.z + Math.sin(a) * d; A.set(x, world.ground(x, z) - 0.2, z); }
