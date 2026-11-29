@@ -341,7 +341,8 @@ export function createCleave({ air, world, ruin, fx, scene, camera, heard }) {
     get inSight() { return quick && seen; },
     /** The button: held, it draws; let go, it cuts (if enough was drawn). */
     hold(down, eyeAt, dir) {
-      if (phase === 'strike') { lastDown = down; return; }
+      // (once its instant is over, a press takes the brush out again at once: there is no waiting between one Cleave and the next)
+      if (phase === 'strike') { if (t > T.still && down && !lastDown) { phase = 'idle'; stroke.visible = false; } else { lastDown = down; return; } }
       const pressed = down && !lastDown;
       if (pressed && phase === 'idle') {
         // the first press takes the brush out: the world stops, the view is held where it is, and the brush is free

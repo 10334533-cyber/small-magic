@@ -194,7 +194,7 @@ export function createSpells({ world, air, fx, fire, staff, beam, ruin, blast, h
           const n = 30 * realDt;
           for (let q = Math.floor(n) + (Math.random() < n % 1 ? 1 : 0); q > 0; q--) fx.spawn({ kind: 3, x: tip.x + rnd(0.04), y: tip.y + rnd(0.04), z: tip.z + rnd(0.04), vx: rnd(0.3), vy: rnd(0.3), vz: rnd(0.3), life: 0.25 + 0.2 * Math.random(), size: [0.06, 0.02], colour: [1, 0.95, 0.8] });
         } else if (cleave.phase === 'strike') { power = 1.6; circle = 1; }
-        if (was === 'draw' && cleave.phase === 'strike') { kick = 1.5; cooldown = 0.9; }
+        if (was === 'draw' && cleave.phase === 'strike') kick = 1.5;
         hold = 0;
       } else if (spell.key === 'zoltraak' && zoltraak) {
         // Zoltraak: held, the look writes circles in the air; let go, they fire, one after another (zoltraak.js)
