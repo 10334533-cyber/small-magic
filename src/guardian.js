@@ -59,9 +59,57 @@ export function createGuardian({ scene, fx, ruin, heard }) {
     add(fore, new THREE.TorusGeometry(0.15, 0.025, 5, 10), bronze, 0, -0.06, 0, Math.PI / 2, 0, 0);
     const fist = add(fore, new THREE.BoxGeometry(0.22, 0.2, 0.22), plate, 0, -0.55, 0);
     add(fist, new THREE.BoxGeometry(0.24, 0.05, 0.08), bronze, 0, -0.04, 0.1);
+    add(sh, new THREE.SphereGeometry(0.31, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2.4), plate, 0, -0.06, 0);
+    add(sh, new THREE.TorusGeometry(0.3, 0.018, 5, 16), bronze, 0, -0.04, 0, Math.PI / 2, 0, 0);
+    add(sh, new THREE.BoxGeometry(0.05, 0.14, 0.24), glow, 0.27 * sx, -0.02, 0);
+    add(upper, new THREE.SphereGeometry(0.12, 8, 6), plate, 0, -0.56, 0);
+    add(upper, new THREE.ConeGeometry(0.05, 0.14, 4), bronze, 0, -0.56, -0.12, -Math.PI / 2, 0, 0);
+    for (let r = 0; r < 3; r++) add(fore, new THREE.TorusGeometry(0.155 - r * 0.012, 0.014, 4, 10), bronze, 0, -0.14 - r * 0.11, 0, Math.PI / 2, 0, 0);
+    add(fore, new THREE.BoxGeometry(0.03, 0.4, 0.02), glow, 0.13 * sx, -0.26, 0.06);
+    add(fore, new THREE.BoxGeometry(0.2, 0.22, 0.04), plate, 0, -0.3, 0.14);
+    for (let q = 0; q < 4; q++) add(fist, new THREE.BoxGeometry(0.045, 0.1, 0.06), plate, -0.075 + q * 0.05, -0.12, 0.08);
+    add(fist, new THREE.BoxGeometry(0.06, 0.12, 0.08), plate, 0.13 * sx, -0.02, 0.06, 0, 0, 0.3 * sx);
+    add(fist, new THREE.BoxGeometry(0.26, 0.06, 0.1), glow, 0, 0.06, 0.08);
     arms.push({ sh, upper, fore, fist, sx, t: 0 });
   }
 
+  // (the breast: three bands of plate one over the next, seams of light between)
+  for (let b = 0; b < 3; b++) { add(body, new THREE.CylinderGeometry(0.47 - b * 0.04, 0.44 - b * 0.04, 0.12, 8, 1, false, -Math.PI / 2, Math.PI), plate, 0, 1.96 - b * 0.16, 0.03); add(body, new THREE.CylinderGeometry(0.45 - b * 0.04, 0.45 - b * 0.04, 0.012, 8, 1, false, -Math.PI / 2, Math.PI), glow, 0, 1.89 - b * 0.16, 0.035); }
+  // (a collar of six small plates about the neck)
+  for (let c = 0; c < 6; c++) { const a = (c / 6) * Math.PI * 2; add(body, new THREE.BoxGeometry(0.14, 0.12, 0.04), plate, Math.sin(a) * 0.26, 2.07, Math.cos(a) * 0.26, -0.3, a, 0); }
+  // (the core's ring of teeth, turning)
+  const coreRing = new THREE.Group(); coreRing.position.set(0, 1.66, 0.4); body.add(coreRing);
+  add(coreRing, new THREE.TorusGeometry(0.16, 0.02, 5, 18), bronze, 0, 0, 0);
+  for (let q = 0; q < 10; q++) { const a = (q / 10) * Math.PI * 2; add(coreRing, new THREE.BoxGeometry(0.04, 0.05, 0.03), bronze, Math.cos(a) * 0.19, Math.sin(a) * 0.19, 0, 0, 0, a); }
+  // (the belly: ribbed, in narrowing rings)
+  for (let r = 0; r < 4; r++) add(body, new THREE.CylinderGeometry(0.3 - r * 0.02, 0.29 - r * 0.02, 0.07, 8), r % 2 ? violet : plate, 0, 1.4 - r * 0.08, 0);
+  // (a belt, a buckle of light, and plates hanging from it, that sway)
+  add(body, new THREE.CylinderGeometry(0.33, 0.33, 0.09, 10), bronze, 0, 1.1, 0);
+  add(body, new THREE.BoxGeometry(0.16, 0.13, 0.05), glow, 0, 1.1, 0.33);
+  const tassets = [];
+  for (let q = 0; q < 6; q++) { const a = (q / 6) * Math.PI * 2 + Math.PI / 6, g = new THREE.Group(); g.position.set(Math.sin(a) * 0.32, 1.05, Math.cos(a) * 0.32); g.rotation.y = a; body.add(g); add(g, new THREE.BoxGeometry(0.17, 0.42, 0.03), plate, 0, -0.21, 0.02); add(g, new THREE.BoxGeometry(0.17, 0.02, 0.035), bronze, 0, -0.4, 0.02); tassets.push(g); }
+  // (on its back, two blades like folded wings, edged in light)
+  for (const sx of [-1, 1]) { const f = new THREE.Group(); f.position.set(0.18 * sx, 1.9, -0.3); f.rotation.set(0.35, 0.45 * sx, 0.55 * sx); body.add(f); add(f, new THREE.BoxGeometry(0.08, 1.1, 0.03), plate, 0, 0.45, 0); add(f, new THREE.ConeGeometry(0.06, 0.35, 4), plate, 0, 1.15, 0); add(f, new THREE.BoxGeometry(0.015, 1.15, 0.035), glow, 0.05, 0.48, 0); }
+  // (about it, gears of brass turning in the air, each its own way)
+  const gears = [];
+  for (let q = 0; q < 3; q++) {
+    const gq = new THREE.Group(), r = 0.14 + q * 0.06; gq.userData = { a: (q / 3) * Math.PI * 2, r: 1.0 + q * 0.15, y: 1.5 + q * 0.35, spin: (q % 2 ? -1 : 1) * (1.5 + q) };
+    add(gq, new THREE.TorusGeometry(r, 0.022, 5, 16), bronze, 0, 0, 0);
+    for (let t = 0; t < 8; t++) { const a = (t / 8) * Math.PI * 2; add(gq, new THREE.BoxGeometry(0.04, 0.05, 0.03), bronze, Math.cos(a) * (r + 0.03), Math.sin(a) * (r + 0.03), 0, 0, 0, a); }
+    add(gq, new THREE.CylinderGeometry(0.03, 0.03, 0.04, 6), glow, 0, 0, 0, Math.PI / 2, 0, 0);
+    body.add(gq); gears.push(gq);
+  }
+  // (the head: a crest along the hood, guards at the cheeks, a plate below the visor)
+  add(head, new THREE.BoxGeometry(0.03, 0.5, 0.18), bronze, 0, 0.32, -0.06, -0.25, 0, 0);
+  for (const sx of [-1, 1]) add(head, new THREE.BoxGeometry(0.04, 0.2, 0.16), plate, 0.19 * sx, -0.06, 0.08, 0, 0.35 * sx, 0);
+  add(head, new THREE.BoxGeometry(0.22, 0.08, 0.06), plate, 0, -0.08, 0.18, 0.2, 0, 0);
+  for (let q = 0; q < 3; q++) add(head, new THREE.BoxGeometry(0.012, 0.05, 0.065), bronze, -0.05 + q * 0.05, -0.08, 0.2);
+  // (the ring behind it: an inner ring, and a second hand)
+  add(halo, new THREE.TorusGeometry(0.4, 0.01, 4, 40), bronze, 0, 0, 0);
+  const hand2 = add(halo, new THREE.BoxGeometry(0.015, 0.3, 0.02), plate, 0, 0.13, 0.015);
+  // (below, the wisps wound about with ribbons of light)
+  const ribbons = [];
+  for (let q = 0; q < 2; q++) { const rb = add(body, new THREE.TorusGeometry(0.22 - q * 0.05, 0.012, 4, 24, Math.PI * 1.4), glow, 0, 0.75 - q * 0.4, 0, Math.PI / 2, 0, 0); ribbons.push(rb); }
   const hooks = { hit: null };
   let on = 0, clock = 0, out = 0, beat = 0, side = 0;
   const pos = V(), want = V(), fwd = V(), right = V(), tmp = V(), punchAt = V();
@@ -84,7 +132,11 @@ export function createGuardian({ scene, fx, ruin, heard }) {
       root.position.copy(pos); root.scale.setScalar(0.6 + 0.4 * on);
       root.rotation.set(0, Math.atan2(fwd.x, fwd.z), 0);
       body.rotation.z = Math.sin(clock * 1.3) * 0.03;
-      halo.rotation.z = clock * 0.15; hand.rotation.z = -clock * 1.2;
+      halo.rotation.z = clock * 0.15; hand.rotation.z = -clock * 1.2; hand2.rotation.z = -clock * 7;
+      coreRing.rotation.z = clock * 2;
+      for (const g of gears) { const u = g.userData; g.position.set(Math.cos(u.a + clock * 0.4) * u.r, u.y + Math.sin(clock * 1.1 + u.a) * 0.1, Math.sin(u.a + clock * 0.4) * u.r - 0.2); g.rotation.set(0.4, u.a + clock * 0.4, clock * u.spin); }
+      tassets.forEach((t, q) => { t.rotation.x = Math.sin(clock * 2.2 + q) * 0.12 - (barrage ? 0.25 : 0); });
+      ribbons.forEach((r, q) => { r.rotation.z = clock * (q ? -2 : 2.5); });
       // the arms: at rest, crossed loosely before it; striking, one fist and then the other, out and back, fast
       if (barrage) {
         beat += realDt * RATE;
