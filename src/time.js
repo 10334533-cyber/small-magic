@@ -302,6 +302,8 @@ export function createTime({ air, world, fx, fire, ruin, blast, hole, twister, s
     // toward old gold while it winds back)
     get dark() { return on * 0.9; },
     get tint() { return [0.5 - 0.1 * gold, 0.5 - 0.03 * gold, 0.53 - 0.23 * gold, 0.14 + 0.36 * gold]; },
+    /** How hard the eye shakes: hard as it stops, dying away within a second. */
+    get shake() { return negT < 1 ? 1.4 * (1 - negT) ** 2 : 0; },
     /** As it stops, as in the stories: the world in its negative, flickering, for a moment, before the grey. */
     get neg() { if (negT < 0.09 || negT > 0.8) return 0; const t = negT - 0.09; return (t < 0.42 ? (t > 0.16 && t < 0.2 ? 0.35 : 1) : Math.max(0, 1 - (t - 0.42) / 0.29)); },
     get white() { return flash * 0.35; },
