@@ -17,6 +17,8 @@ const EMBLEMS = {
   // a snow crystal: six arms, each forked
   frost: [{ d: Array.from({ length: 6 }, (_, k) => { const a = (k / 6) * TAU - Math.PI / 2; return `M0 0L${P(9.6, a)}M${P(5.6, a)}L${P(8.4, a - 0.36)}M${P(5.6, a)}L${P(8.4, a + 0.36)}M${P(2.8, a)}L${P(4.6, a - 0.5)}M${P(2.8, a)}L${P(4.6, a + 0.5)}`; }).join('') }],
   // three lines of moving air, two of them curling over
+  // a cloth of space, drawn out and folded
+  sky: [{ d: 'M-9.6 -6 C-4 -9.4 2 -2.4 9.6 -6.4 M-9.6 0 C-4 -3.4 2 3.6 9.6 -0.4 M-9.6 6 C-4 2.6 2 9.6 9.6 5.6' }, { d: 'M-4 -8 L-1 9 M3.6 -6 L5 8', thin: true }],
   wind: [{ d: 'M-9.4 -3.4 H2.6 A3.1 3.1 0 1 0 -0.5 -6.5 M-9.4 1 H6.2 A3.3 3.3 0 1 1 2.9 4.3 M-9.4 5.4 H-1.6' }],
   // a shoot with two leaves
   growth: [

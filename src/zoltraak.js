@@ -83,6 +83,9 @@ export function createZoltraak({ scene, camera, world, ruin, fx, heard, tint = [
         float age = uNow - aT.x, u = age / aT.z;
         float trail = step(aT.y, 0.0), wide = abs(aT.y);
         float head = trail > 0.5 ? 1.0 : clamp(age / 0.03, 0.0, 1.0), on = step(0.0, age) * step(u, 1.0) * (1.0 - smoothstep(trail > 0.5 ? 0.0 : 0.3, 1.0, u));
+        // (an empty place in the pool, written -99 when all was put away, is nothing: read as a beam, it was a beam
+        // ninety-nine wide, from where the last one went, and the view was white with it until another was loosed there)
+        on *= step(-50.0, aT.x) * step(0.0, aT.z);
         vec3 p = mix(aA, mix(aA, aB, head), position.x);
         vec3 across = normalize(cross(aB - aA + 1e-4, cameraPosition - p));
         float w = (0.26 * wide + 0.008 * distance(cameraPosition, p)) * (trail > 0.5 ? 1.0 : (1.0 + 1.4 * (1.0 - smoothstep(0.0, 0.25, u))) * (0.6 + 0.4 * (1.0 - position.x)));

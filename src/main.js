@@ -46,6 +46,7 @@ import { createLife } from './life.js';
 import { createSigils } from './sigils.js';
 import { createImpact } from './impact.js';
 import { createMelee, MOVES as MELEE } from './melee.js';
+import { createSky } from './sky.js';
 import { createFigure } from './figure.js';
 import { createDomain, DOMAINS } from './domain.js';
 import { createGolem } from './golem.js';
@@ -229,6 +230,9 @@ let thirdBefore = third;
 const meleeBar = spellBar(document.getElementById('meleeBar'), MELEE);
 const melee = spells ? createMelee({ world, fx, camera, walker, heard: (what, o) => sound?.cue(what, o), sigils, impact, bar: meleeBar, onToggle: (on) => { spells.melee = on; spellsBar.shown?.(!on); meleeBar.shown?.(on); me?.sheathe?.(on); if (on) { thirdBefore = third; if (me) third = true; } else third = thirdBefore; } }) : null;
 if (melee) melee.rival = rival;
+// Sky Manipulation, on the 3 (sky.js): it drags and throws the rival, and turns what flies through it
+const sky = spells ? createSky({ world, ruin, fx, camera, heard: (what, o) => sound?.cue(what, o), sigils, impact }) : null;
+if (sky) { spells.sky = sky; sky.rival = rival; sky.bolts = () => [spells.bolts, rival?.bolts ?? []]; }
 // (the Shrine's small cuts hurt whoever they pass through: the rival, or the dummy)
 if (spells?.domain && rival) spells.domain.victims = () => (rival.present ? [{ p: new THREE.Vector3(rival.feet.x, rival.feet.y + 1.1, rival.feet.z), hurt: (n) => rival.warded(n, null, 0) }] : []);
 // Life: both are hurt by what strikes them; at none, one is down, and stands again a few seconds later (life.js)
@@ -246,7 +250,7 @@ if (rival && life) {
   life.where = () => { if (!rival.present) return null; sp.set(rival.feet.x, rival.feet.y + 2.1, rival.feet.z).project(camera); return sp.z < 1 ? { x: (sp.x * 0.5 + 0.5) * innerWidth, y: (-sp.y * 0.5 + 0.5) * innerHeight } : null; };
   addEventListener('keydown', (e) => { if (e.code === 'KeyB') { rival.dummy = !rival.dummy; life.dummy = rival.dummy; } });
 }
-if (gojo) { gojo.target = () => { if (!rival?.present) return null; const c = new THREE.Vector3(rival.feet.x, rival.feet.y + 1.1, rival.feet.z), f = new THREE.Vector3(); camera.getWorldDirection(f); return c.clone().sub(camera.position).normalize().dot(f) > Math.cos(0.3) ? c : null; }; gojo.rival = rival; gojo.bolts = () => [spells.bolts, rival?.bolts ?? []]; if (zoltraak) zoltraak.sink = (p) => gojo.sink(p); if (rival) rival.zoltraak.sink = (p) => gojo.sink(p); }
+if (gojo) { gojo.target = () => { if (!rival?.present) return null; const c = new THREE.Vector3(rival.feet.x, rival.feet.y + 1.1, rival.feet.z), f = new THREE.Vector3(); camera.getWorldDirection(f); return c.clone().sub(camera.position).normalize().dot(f) > Math.cos(0.3) ? c : null; }; gojo.rival = rival; gojo.bolts = () => [spells.bolts, rival?.bolts ?? []]; if (zoltraak) zoltraak.sink = (p) => gojo.sink(p) ?? sky?.sink(p) ?? null; if (rival) rival.zoltraak.sink = (p) => gojo.sink(p) ?? sky?.sink(p) ?? null; }
 if (zoltraak && rival) { zoltraak.block = (a, b) => { const i = rival.guard.between(a, b, 1); return i >= 0 ? { at: rival.guard.where(i, new THREE.Vector3()), n: rival.guard.normal(i, new THREE.Vector3()) } : null; }; zoltraak.passed = (a, b, great) => rival.passedBy(a, b, great); zoltraak.pierce = (p, r) => rival.guard.ball(p, r); zoltraak.target = () => { if (!rival.present) return null; const c = new THREE.Vector3(rival.feet.x, rival.feet.y + 1.1, rival.feet.z), f = new THREE.Vector3(); camera.getWorldDirection(f); return c.clone().sub(camera.position).normalize().dot(f) > Math.cos(0.22) ? c : null; }; }
 if (rival) addEventListener('keydown', (e) => { if (e.code === 'KeyN' && document.pointerLockElement) rival.toggle(); });
 fitting.push(() => post.resize());
@@ -408,7 +412,7 @@ function tick(dt) {
   const wide = !free && giant ? giant.view.k : 0;
   if (wide > 0) { camera.updateMatrixWorld(true); wideQ.setFromRotationMatrix(wideM.lookAt(giant.view.eye, giant.view.target, camera.up)); camera.position.lerp(giant.view.eye, wide); camera.quaternion.slerp(wideQ, wide); }
   // (and shakes the eye)
-  if (blast.shake + hole.shake + twister.shake + (duel?.shake ?? 0) + (cleave?.shake ?? 0) + (giant?.shake ?? 0) + (purple?.shake ?? 0) + (domain?.shake ?? 0) + (golem?.shake ?? 0) + (rival?.shake ?? 0) + (zoltraak?.shake ?? 0) + (grid?.shake ?? 0) + (gojo?.shake ?? 0) + (earth?.shake ?? 0) + (melee?.shake ?? 0) > 0.002) { const s = blast.shake + hole.shake + twister.shake * 0.5 + (duel?.shake ?? 0) + (cleave?.shake ?? 0) * 0.8 + (giant?.shake ?? 0) * 0.6 + (purple?.shake ?? 0) * 0.5 + (domain?.shake ?? 0) * 0.6 + (golem?.shake ?? 0) * 0.7 + (rival?.shake ?? 0) * 0.6 + (zoltraak?.shake ?? 0) * 0.7 + (gojo?.shake ?? 0) * 0.8 + (earth?.shake ?? 0) * 0.7 + (melee?.shake ?? 0) * 0.7; shaking += dt; camera.rotateX(Math.sin(shaking * 61) * Math.sin(shaking * 37 + 1) * 0.03 * s); camera.rotateY(Math.sin(shaking * 53 + 2) * Math.sin(shaking * 29) * 0.03 * s); camera.rotateZ(Math.sin(shaking * 47 + 4) * 0.018 * s); }
+  if (blast.shake + hole.shake + twister.shake + (duel?.shake ?? 0) + (cleave?.shake ?? 0) + (giant?.shake ?? 0) + (purple?.shake ?? 0) + (domain?.shake ?? 0) + (golem?.shake ?? 0) + (rival?.shake ?? 0) + (zoltraak?.shake ?? 0) + (grid?.shake ?? 0) + (gojo?.shake ?? 0) + (earth?.shake ?? 0) + (melee?.shake ?? 0) + (sky?.shake ?? 0) > 0.002) { const s = blast.shake + hole.shake + twister.shake * 0.5 + (duel?.shake ?? 0) + (cleave?.shake ?? 0) * 0.8 + (giant?.shake ?? 0) * 0.6 + (purple?.shake ?? 0) * 0.5 + (domain?.shake ?? 0) * 0.6 + (golem?.shake ?? 0) * 0.7 + (rival?.shake ?? 0) * 0.6 + (zoltraak?.shake ?? 0) * 0.7 + (gojo?.shake ?? 0) * 0.8 + (earth?.shake ?? 0) * 0.7 + (melee?.shake ?? 0) * 0.7 + (sky?.shake ?? 0) * 0.7; shaking += dt; camera.rotateX(Math.sin(shaking * 61) * Math.sin(shaking * 37 + 1) * 0.03 * s); camera.rotateY(Math.sin(shaking * 53 + 2) * Math.sin(shaking * 29) * 0.03 * s); camera.rotateZ(Math.sin(shaking * 47 + 4) * 0.018 * s); }
   // (and the Cleave's blows)
   if (cleave && (cleave.jolt.x || cleave.jolt.y || cleave.jolt.z)) { camera.rotateX(cleave.jolt.x); camera.rotateY(cleave.jolt.y); camera.rotateZ(cleave.jolt.z); }
   camera.updateMatrixWorld(true);
@@ -458,6 +462,7 @@ function tick(dt) {
   // (the great Zoltraak's instant, theirs or the rival's, is ink too)
   const zInk = zoltraak?.ink || rival?.zoltraak.ink || 0, zAt = zoltraak?.ink ? zoltraak.struck : rival?.zoltraak.struck;
   post.ink = blast.ink !== 0 ? blast.ink : gojo?.ink ? gojo.ink : rival?.gojo.ink ? rival.gojo.ink : impact.ink ? impact.ink : zInk !== 0 ? zInk : time.ink; post.wave = time.wave; post.rewind = time.streak; post.white = Math.max(blast.white, hole.white, twister.white, time.white, duel?.white ?? 0, purple?.white ?? 0, domain?.white ?? 0, zoltraak?.white ?? 0, rival?.zoltraak.white ?? 0, gojo?.white ?? 0, rival?.gojo.white ?? 0); post.blaze = blast.blaze * (1 - 0.88 * time.on);
+  if (sky) { sky.update(dt); post.sky(camera, sky.place, sky.radius, sky.power, sky.drag, sky.t); post.skyCrack(camera, sky.crackAt, sky.crackR, sky.crackAmt); }
   if (gojo?.ink && blast.ink === 0) post.shock(camera, gojo.struck, 0, 0);
   else if (rival?.gojo.ink && blast.ink === 0) post.shock(camera, rival.gojo.struck, 0, 0);
   else if (impact.ink && blast.ink === 0) post.shock(camera, impact.struck, 0, 0);

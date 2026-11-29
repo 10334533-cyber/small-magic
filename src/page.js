@@ -14,13 +14,17 @@ export function createPage(renderer) {
   scene.depthTexture = new THREE.DepthTexture(size.x, size.y, THREE.UnsignedIntType);
   const print = new THREE.ShaderMaterial({
     glslVersion: THREE.GLSL3, depthTest: false, depthWrite: false,
-    uniforms: { tDrawn: { value: scene.texture }, tDepth: { value: scene.depthTexture }, uSize: { value: size.clone() }, uSunUv: { value: new THREE.Vector3() }, uSunCol: { value: new THREE.Color('#fff0d2') }, uHeat: { value: 0 }, uCutLine: { value: new THREE.Vector4() }, uCutFx: { value: new THREE.Vector4() }, uCutRing: { value: new THREE.Vector2() }, uCutDraw: { value: new THREE.Vector4() }, uCutWorld: { value: new THREE.Vector4() }, uCutWorldN: { value: new THREE.Vector4(0, 1, 0, 0) }, uCutInvVP: { value: new THREE.Matrix4() }, uCutCam: { value: new THREE.Vector3() }, uCutMid: { value: new THREE.Vector3(0, 0, 1) }, uCutDome: { value: new THREE.Vector2(0.5, 0.5) }, uCutStep: { value: new THREE.Vector4() }, tRunes: { value: null }, uDoom: { value: 0 }, uDoomWarm: { value: 0 }, uRewind: { value: 0 }, uWave: { value: 9 }, uInk: { value: 0 }, uWhite: { value: 0 }, uBlaze: { value: 0 }, uShock: { value: new THREE.Vector4(0.5, 0.5, 0, 0) }, uHole: { value: new THREE.Vector4(0.5, 0.5, 0, 0) }, uHoleB: { value: new THREE.Vector4(0, 0, 0, 0) }, uHoleC: { value: new THREE.Vector4(0.1, 1000, 1, 1) }, uDoomCol: { value: new THREE.Vector3(0.5, 0.06, 0.05) }, uDoomKeep: { value: 0.05 }, uCutPal: { value: 0 } },
+    uniforms: { uSky: { value: new THREE.Vector4() }, uSkyDir: { value: new THREE.Vector4() }, uSkyCrack: { value: new THREE.Vector4() }, tDrawn: { value: scene.texture }, tDepth: { value: scene.depthTexture }, uSize: { value: size.clone() }, uSunUv: { value: new THREE.Vector3() }, uSunCol: { value: new THREE.Color('#fff0d2') }, uHeat: { value: 0 }, uCutLine: { value: new THREE.Vector4() }, uCutFx: { value: new THREE.Vector4() }, uCutRing: { value: new THREE.Vector2() }, uCutDraw: { value: new THREE.Vector4() }, uCutWorld: { value: new THREE.Vector4() }, uCutWorldN: { value: new THREE.Vector4(0, 1, 0, 0) }, uCutInvVP: { value: new THREE.Matrix4() }, uCutCam: { value: new THREE.Vector3() }, uCutMid: { value: new THREE.Vector3(0, 0, 1) }, uCutDome: { value: new THREE.Vector2(0.5, 0.5) }, uCutStep: { value: new THREE.Vector4() }, tRunes: { value: null }, uDoom: { value: 0 }, uDoomWarm: { value: 0 }, uRewind: { value: 0 }, uWave: { value: 9 }, uInk: { value: 0 }, uWhite: { value: 0 }, uBlaze: { value: 0 }, uShock: { value: new THREE.Vector4(0.5, 0.5, 0, 0) }, uHole: { value: new THREE.Vector4(0.5, 0.5, 0, 0) }, uHoleB: { value: new THREE.Vector4(0, 0, 0, 0) }, uHoleC: { value: new THREE.Vector4(0.1, 1000, 1, 1) }, uDoomCol: { value: new THREE.Vector3(0.5, 0.06, 0.05) }, uDoomKeep: { value: 0.05 }, uCutPal: { value: 0 } },
     vertexShader: QUAD,
     fragmentShader: /* glsl */ `
       precision highp float;
       uniform sampler2D tDrawn; uniform sampler2D tDepth; uniform vec2 uSize; uniform vec3 uSunUv; uniform vec3 uSunCol; uniform float uHeat; uniform vec4 uCutLine; uniform vec4 uCutFx; uniform vec2 uCutRing; uniform vec4 uCutDraw; uniform vec4 uCutWorld; uniform vec4 uCutWorldN; uniform mat4 uCutInvVP; uniform vec3 uCutCam; uniform vec3 uCutMid; uniform vec2 uCutDome; uniform vec4 uCutStep; uniform sampler2D tRunes; uniform float uDoom; uniform float uDoomWarm; uniform float uRewind; uniform float uWave; uniform float uInk; uniform float uWhite; uniform float uBlaze; uniform vec4 uShock; uniform vec4 uHole; uniform vec4 uHoleB; uniform vec4 uHoleC; uniform vec3 uDoomCol; uniform float uDoomKeep; uniform float uCutPal;
       in vec2 vUv;
       layout(location = 0) out vec4 outC;
+      // Sky Manipulation (sky.js): where the space before the eye is grabbed (x, y on the screen, how wide in heights of
+      // the view, how hard), the way it is drawn (x, y), the time; and where it has broken like glass (x, y, how wide, how much)
+      uniform vec4 uSky; uniform vec4 uSkyDir; uniform vec4 uSkyCrack;
+      vec2 skyHash(vec2 p) { return fract(sin(vec2(dot(p, vec2(127.1, 311.7)), dot(p, vec2(269.5, 183.3)))) * 43758.5453); }
       float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
       ${SIGIL}
       // The rim of the game's own circle, as every spell writes it (sigil.js): its two rings with the marks of a dial
@@ -164,9 +168,39 @@ export function createPage(renderer) {
         // (in the dark of the instant the picture itself is knocked about: each beat it is somewhere else, and a
         // little nearer or further)
         if (uCutFx.x > 2.5 && uCutFx.x < 3.5) { float jf = floor(uCutStep.x); at += (vec2(hash(vec2(jf, 1.0)), hash(vec2(jf, 2.0))) - 0.5) * vec2(0.016, 0.012); at = 0.5 + (at - 0.5) * (1.0 - 0.03 * hash(vec2(jf, 3.0))); }
+        // The space grabbed and drawn out like cloth: what is seen through it is drawn along the way it is pulled,
+        // rippling across, the more the nearer its middle; and where it broke, the picture is in shards, each a little
+        // out of place, with cracks between them.
+        vec2 skD = (vUv - uSky.xy) * asp0; float skL = length(skD);
+        float skF = uSky.w > 0.0 ? (1.0 - smoothstep(uSky.z * 0.2, uSky.z, skL)) * uSky.w : 0.0;
+        vec2 skDir = uSkyDir.xy;
+        if (skF > 0.0) {
+          float rip = 0.5 + 0.5 * sin(skL / max(uSky.z, 1e-3) * 16.0 - uSkyDir.z * 7.0);
+          vec2 across = vec2(-skDir.y, skDir.x);
+          float wav = sin(dot(skD, normalize(across + 1e-5)) * 55.0 + uSkyDir.z * 4.0) * sin(skL * 23.0 - uSkyDir.z * 2.0);
+          at -= (skDir * (0.55 + 0.45 * rip) + across * 0.22 * wav) * skF / asp0;
+        }
+        vec2 crD = (vUv - uSkyCrack.xy) * asp0; float crL = length(crD);
+        float crA = uSkyCrack.w > 0.0 ? uSkyCrack.w * (1.0 - smoothstep(uSkyCrack.z * 0.55, uSkyCrack.z, crL)) : 0.0, crEdge = 0.0;
+        if (crA > 0.0) {
+          // (shards: the cells about the place, smaller toward its middle; and cracks running out from it)
+          vec2 q = crD / max(uSkyCrack.z, 1e-3); float ql = length(q);
+          vec2 g = vec2(atan(q.y, q.x) * 2.2, sqrt(ql) * 6.0), gi = floor(g), gf = fract(g);
+          float d1 = 9.0, d2 = 9.0; vec2 near = vec2(0.0);
+          for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) { vec2 o = vec2(float(x), float(y)), pt = o + skyHash(gi + o) * 0.85; float d = length(pt - gf); if (d < d1) { d2 = d1; d1 = d; near = gi + o; } else if (d < d2) d2 = d; }
+          crEdge = (1.0 - smoothstep(0.0, 0.09, d2 - d1)) * crA * smoothstep(0.03, 0.12, ql);
+          at += (skyHash(near) - 0.5) * 0.03 * crA / asp0;
+        }
         at = clamp(at, vec2(0.002), vec2(0.998));
         float cLod = cEdge * cFocus * 2.4;
         vec3 c = textureLod(tDrawn, at, cLod).rgb;
+        // (and smeared along the way it is drawn, its colours parting at the edges of the pull)
+        if (skF > 0.02) {
+          vec3 sm = c; for (int i = 1; i <= 5; i++) sm += textureLod(tDrawn, clamp(at + skDir * skF * float(i) * 0.16 / asp0, vec2(0.002), vec2(0.998)), 0.0).rgb;
+          c = mix(c, sm / 6.0, min(1.0, skF * 3.0));
+          c.r = mix(c.r, textureLod(tDrawn, clamp(at + skDir * skF * 0.35 / asp0, vec2(0.002), vec2(0.998)), 0.0).r, min(1.0, skF * 2.0));
+          c *= 1.0 + 0.25 * skF;
+        }
         // (the colours part toward the edge of the view: as it is aimed, and as it comes back from the instant)
         float cSplit = uCutFx.w + cFocus * cEdge * 2.6;
         if (cSplit > 0.0) { vec2 fo = (vUv - 0.5) * min(cSplit, 2.6) * 0.009; c.r = textureLod(tDrawn, clamp(at + fo, vec2(0.002), vec2(0.998)), cLod).r; c.b = textureLod(tDrawn, clamp(at - fo, vec2(0.002), vec2(0.998)), cLod).b; }
@@ -335,6 +369,8 @@ export function createPage(renderer) {
             c = mix(c, uCutStep.y > 2.5 ? INDIGO : mix(GOLD, LIGHT, 0.4), min(I, 1.0));
           }
         }
+        // the cracks of broken space: iridescent, every colour in turn along them, and a white light in them
+        if (crEdge > 0.0) { vec3 iri = 0.55 + 0.45 * cos(6.2832 * (vec3(0.0, 0.33, 0.67) + crL * 7.0 + uSkyDir.z * 0.4)); c = mix(c, iri * 2.4 + 0.6, min(1.0, crEdge)); }
         outC = vec4(c, 1.0);
       }`,
   });
@@ -383,6 +419,24 @@ export function createPage(renderer) {
     },
     set white(v) { print.uniforms.uWhite.value = v; },
     set blaze(v) { print.uniforms.uBlaze.value = v; },
+    /**
+     * Space grabbed and drawn out (sky.js): about a place in the world, so wide (m), so hard (0: none), drawn along
+     * `drag` (on the screen: x right, y up, in heights of the view); `t` its clock.
+     */
+    sky(camera, place, radius, power, drag, t) {
+      const u = print.uniforms.uSky.value, d = camera.position.distanceTo(place);
+      v.copy(place).project(camera);
+      if (power <= 0 || v.z > 1 || v.z < -1) { u.w = 0; return; }
+      u.set(v.x * 0.5 + 0.5, v.y * 0.5 + 0.5, radius / (2 * Math.tan((camera.fov * Math.PI) / 360) * Math.max(d, 1)), power);
+      print.uniforms.uSkyDir.value.set(drag.x, drag.y, t, 0);
+    },
+    /** Space broken like glass about a place, so wide (m), so much (0 to 1: none to all). */
+    skyCrack(camera, place, radius, amount) {
+      const u = print.uniforms.uSkyCrack.value, d = camera.position.distanceTo(place);
+      v.copy(place).project(camera);
+      if (amount <= 0 || v.z > 1 || v.z < -1) { u.w = 0; return; }
+      u.set(v.x * 0.5 + 0.5, v.y * 0.5 + 0.5, radius / (2 * Math.tan((camera.fov * Math.PI) / 360) * Math.max(d, 1)), amount);
+    },
     /** The ring a blast sends out, as the eye sees it: round a place in the world, so far out, so strong. */
     shock(camera, place, radius, power) {
       const u = print.uniforms.uShock.value, d = camera.position.distanceTo(place);

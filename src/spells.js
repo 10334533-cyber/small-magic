@@ -7,6 +7,8 @@
 //   Defensive Magic  drawn: held, the world all but stops and the look lays hexagons of light where it goes, a few metres
 //           out; let go, they stand, a ward that stops what comes through it (barrier.js). (It took Frost's place; Frost is
 //           still written below.)
+//   Sky Manipulation  held, the space where the look falls is grabbed and drawn out as the look turns; let go, it
+//           snaps back; drawn too far, it breaks like glass. The other button: Thin Ice Breaker (sky.js). (It took Wind's place.)
 //   Wind    thrown. A gust that lays the grass flat ahead, strips leaves, and drives fire on. Held: a longer, wider one.
 //   Domain  held, and while it is held another spell's key says whose domain (domain.js): Cleave's is the Shrine, a
 //           dome in which everything is cut over and over. (It took the place of Growth, which is still written below.)
@@ -30,7 +32,7 @@ export const COLOSSUS = new URLSearchParams(location.search).has('colossus');
 export const SPELLS = [
   { key: 'earth', name: 'Earth', colour: '#d9933f', pour: false, sides: 3, art: false },
   { key: 'barrier', name: 'Defensive Magic', colour: '#7fe8ff', pour: false, sides: 6, art: false },
-  { key: 'wind', name: 'Wind', colour: '#dffff0', pour: false, sides: 4 },
+  { key: 'sky', name: 'Sky Manipulation', colour: '#f0dca0', pour: false, sides: 4, art: false },
   { key: 'domain', name: 'Domain Expansion', colour: '#ff3b3b', pour: false, sides: 5, art: false },
   { key: 'zoltraak', name: 'Zoltraak', colour: '#c9a8ff', pour: false, sides: 8, art: false },
   { key: 'blue', name: 'Blue', colour: '#4f8dff', pour: false, sides: 7, art: false },
@@ -42,9 +44,9 @@ export const SPELLS = [
 ].filter((s) => s.key !== 'colossus' || COLOSSUS);
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 /** How long each waits after it is cast (s): by how much it takes. Zoltraak's shots two seconds; the great ones twenty. */
-export const COOL = { zoltraak: 2, great: 20, cleave: 4, grid: 6, barrier: 4, sphere: 6, domain: 20, purple: 20, time: 15, earth: 6, blue: 8, red: 4, redshot: 3, wind: 2, fire: 2 };
+export const COOL = { sky: 5, skybreak: 4, zoltraak: 2, great: 20, cleave: 4, grid: 6, barrier: 4, sphere: 6, domain: 20, purple: 20, time: 15, earth: 6, blue: 8, red: 4, redshot: 3, wind: 2, fire: 2 };
 /** The other button's spell, for each that has one (it waits on its own). */
-const ALT = { cleave: 'grid', zoltraak: 'great', barrier: 'sphere', red: 'redshot' };
+const ALT = { sky: 'skybreak', cleave: 'grid', zoltraak: 'great', barrier: 'sphere', red: 'redshot' };
 
 export function createSpells({ world, air, fx, fire, staff, beam, ruin, blast, hole, twister, time, cleave, giant, purple, domain, barrier, zoltraak, grid, gojo, earth, camera, walker, dom, onSelect }) {
   const U = air.uniforms, rnd = fx.rnd, cols = SPELLS.map((s) => new THREE.Color(s.colour));
@@ -55,7 +57,7 @@ export function createSpells({ world, air, fx, fire, staff, beam, ruin, blast, h
   const select = (i) => {
     // (while a domain is held, another spell's key says whose it is, and the spell in hand stays as it is)
     if (SPELLS[selected]?.key === 'domain' && domain?.choose(SPELLS[((i % SPELLS.length) + SPELLS.length) % SPELLS.length].key)) return;
-    if (time && time.phase !== 'idle' && ((i % SPELLS.length) + SPELLS.length) % SPELLS.length !== selected) time.end(); if (channel) { channel = false; blast.cancel(); } if (tether) { tether = false; hole.release(); } if (leash) { leash = false; twister.release(); } cleave?.cancel(); purple?.cancel(); domain?.cancel(); barrier?.cancel(); zoltraak?.cancel(); earth?.cancel(); if (giant?.busy && giant.phase !== 'after') giant.clear(); selected = ((i % SPELLS.length) + SPELLS.length) % SPELLS.length; hold = 0; onSelect?.(selected); };
+    if (time && time.phase !== 'idle' && ((i % SPELLS.length) + SPELLS.length) % SPELLS.length !== selected) time.end(); if (channel) { channel = false; blast.cancel(); } if (tether) { tether = false; hole.release(); } if (leash) { leash = false; twister.release(); } cleave?.cancel(); purple?.cancel(); domain?.cancel(); barrier?.cancel(); zoltraak?.cancel(); earth?.cancel(); sky?.cancel(); if (giant?.busy && giant.phase !== 'after') giant.clear(); selected = ((i % SPELLS.length) + SPELLS.length) % SPELLS.length; hold = 0; onSelect?.(selected); };
   if (dom) {
     dom.addEventListener('mousedown', (e) => { if (e.button === 0 && document.pointerLockElement === dom) down = true; });
     addEventListener('mouseup', (e) => { if (e.button === 0) down = false; });
@@ -65,7 +67,7 @@ export function createSpells({ world, air, fx, fire, staff, beam, ruin, blast, h
     addEventListener('blur', () => { fourHeld = false; });
     dom.addEventListener('wheel', (e) => { if (meleeOn) return; if (fourHeld && domain) { domain.size = domain.size - Math.sign(e.deltaY) * 3; sizeShow(domain.size); return; } select(selected + Math.sign(e.deltaY)); });
   }
-  let lit = false, altNow = false, altWas = false, gridPassed = null, downWas = false, sigils = null, kickWas = 0, meleeOn = false;
+  let lit = false, altNow = false, altWas = false, gridPassed = null, downWas = false, sigils = null, kickWas = 0, meleeOn = false, sky = null;
   const cd = {}, raw = { down: false, alt: false };
   // (the 4 held: the wheel makes the domain wider or narrower, and says how wide)
   let fourHeld = false, sizeT = 0, sizeEl = null;
@@ -135,6 +137,8 @@ export function createSpells({ world, air, fx, fire, staff, beam, ruin, blast, h
     set gridPassed(fn) { gridPassed = fn; },
     /** Where the circles written as a spell is cast are drawn (sigils.js). */
     set sigils(s) { sigils = s; },
+    /** Sky Manipulation (sky.js). */
+    set sky(s) { sky = s; }, get sky() { return sky; },
     /** Melee in hand (melee.js): the buttons are its, and no spell is cast. */
     set melee(v) { meleeOn = Boolean(v); }, get melee() { return meleeOn; },
     /** The buttons as they are, whatever is in hand: { down, alt }. */
@@ -146,7 +150,7 @@ export function createSpells({ world, air, fx, fire, staff, beam, ruin, blast, h
     /** What is in the air: the fire bolts ({ p, v }) and the gusts ({ x, z, dx, dz, wide }), for whoever would get out of their way. */
     get bolts() { return bolts; }, get gusts() { return gusts; },
     /** Whatever is being cast or is in the air comes to nothing (the world is being put back). */
-    reset() { bolts.length = 0; gusts.length = 0; if (channel) { channel = false; blast.cancel(); } if (tether) { tether = false; hole.release(); } if (leash) { leash = false; twister.release(); } cleave?.clear(); grid?.clear(); giant?.clear(); purple?.clear(); gojo?.clear(); earth?.clear(); domain?.clear(); barrier?.clear(); zoltraak?.clear(); down = false; hold = 0; cooldown = 0.4; flash.power = 0; shock.power = 0; },
+    reset() { bolts.length = 0; gusts.length = 0; if (channel) { channel = false; blast.cancel(); } if (tether) { tether = false; hole.release(); } if (leash) { leash = false; twister.release(); } cleave?.clear(); grid?.clear(); giant?.clear(); purple?.clear(); gojo?.clear(); earth?.clear(); sky?.clear(); domain?.clear(); barrier?.clear(); zoltraak?.clear(); down = false; hold = 0; cooldown = 0.4; flash.power = 0; shock.power = 0; },
     /** How bright the last burst still is to the eye, 0 to 1. */
     get glare() { return flash.power * flash.power * Math.max(0, 1 - Math.hypot(flash.x - camera.position.x, flash.z - camera.position.z) / 50); },
     blast, hole, twister, cleave, giant, purple, domain, barrier, zoltraak, grid, gojo,
@@ -156,7 +160,7 @@ export function createSpells({ world, air, fx, fire, staff, beam, ruin, blast, h
       // (a spell that is waiting does not start, though one already begun goes on; with the melee in hand, none does)
       const rawDown = down, rawAlt = altNow; raw.down = down; raw.alt = altNow;
       for (const k in cd) cd[k] = Math.max(0, cd[k] - realDt);
-      const busyNow = Boolean(earth?.drawing) || (spell.key === 'zoltraak' && zoltraak && zoltraak.phase !== 'idle') || (spell.key === 'cleave' && cleave && cleave.phase !== 'idle') || (spell.key === 'barrier' && barrier?.phase === 'draw') || (spell.key === 'domain' && domain && domain.phase !== 'idle') || (spell.key === 'purple' && purple && (purple.phase === 'gather' || purple.phase === 'ready')) || (spell.key === 'time' && time && time.phase !== 'idle') || (spell.key === 'blue' && Boolean(gojo?.tracing));
+      const busyNow = Boolean(sky?.grabbing) || Boolean(earth?.drawing) || (spell.key === 'zoltraak' && zoltraak && zoltraak.phase !== 'idle') || (spell.key === 'cleave' && cleave && cleave.phase !== 'idle') || (spell.key === 'barrier' && barrier?.phase === 'draw') || (spell.key === 'domain' && domain && domain.phase !== 'idle') || (spell.key === 'purple' && purple && (purple.phase === 'gather' || purple.phase === 'ready')) || (spell.key === 'time' && time && time.phase !== 'idle') || (spell.key === 'blue' && Boolean(gojo?.tracing));
       if (meleeOn || ((cd[spell.key] ?? 0) > 0 && !busyNow)) down = false;
       if (meleeOn || (ALT[spell.key] && (cd[ALT[spell.key]] ?? 0) > 0)) altNow = false;
       const before = { z: zoltraak?.phase, c: cleave?.phase, b: barrier?.phase, d: domain?.phase, t: time?.phase, e: Boolean(earth?.drawing), bo: Boolean(gojo?.blueOpen) };
@@ -175,7 +179,7 @@ export function createSpells({ world, air, fx, fire, staff, beam, ruin, blast, h
         // Time: pressed it stops, held it is wound back, pressed again it is let go (time.js)
         time?.hold(down, realDt, walker.feet, tip);
         // (a bolt or a gust that was on its way when time was wound back is unmade)
-        if (time?.phase === 'back') { bolts.length = 0; gusts.length = 0; purple?.clear(); gojo?.clear(); earth?.clear(); domain?.clear(); }
+        if (time?.phase === 'back') { bolts.length = 0; gusts.length = 0; purple?.clear(); gojo?.clear(); earth?.clear(); sky?.clear(); domain?.clear(); }
         hold = 0;
         // (the seal another spell left on the ground would stand there for as long as time did: it goes out)
         if (time && time.phase !== 'idle') { power = 1.6 + 0.5 * time.back; circle = 1; sealPower = Math.max(0, sealPower - realDt * 2.5); }
@@ -192,6 +196,14 @@ export function createSpells({ world, air, fx, fire, staff, beam, ruin, blast, h
         } else if (leash) { leash = false; twister.release(); cooldown = 2.5; }
         // (its circle is on the ground from the first instant, and is gone once it has struck)
         if (leash) { power = 1.2 + 0.15 * Math.sin(U.uNow.value * 12); circle = 0.25; target = twister.base; seal = twister.mark; U.uSeal.value.z = 8; }
+        hold = 0;
+      } else if (spell.key === 'sky' && sky) {
+        // Sky Manipulation: held, the space where the look falls grabbed and drawn out; the other button, Thin Ice Breaker (sky.js)
+        const at = !hit.none && hit.dist < 35 ? tmp.copy(hit.point).addScaledVector(dir, -1) : tmp.copy(camera.position).addScaledVector(dir, 16);
+        const was = sky.hold(down, at, realDt);
+        if (was) { cd.sky = COOL.sky; kick = was === 'broken' ? 2 : 1.2; }
+        if (altNow && !altWas && !sky.grabbing && sky.breaker(at.clone())) { kick = 1.6; cd.skybreak = COOL.skybreak; }
+        if (sky.grabbing) { power = 1.3 + 0.8 * sky.tension; circle = 0.3 + 0.6 * Math.min(1, sky.tension); }
         hold = 0;
       } else if (spell.key === 'earth' && earth) {
         // Earth: held, circles written on the ground; let go, a pillar of rock out of each (earth.js)

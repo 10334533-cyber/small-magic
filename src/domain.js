@@ -77,6 +77,8 @@ export function createDomain({ air, world, fx, ruin, scene, camera, cleave, hear
         float age = uNowCut - aT.x, u = age / aT.y;
         // (drawn out from its first end in a few hundredths of a second; then thinning to nothing)
         float head = clamp(age / 0.035, 0.0, 1.0), on = step(0.0, age) * (1.0 - smoothstep(0.35, 1.0, u)) * step(u, 1.0);
+        // (an empty place, written -99 when all was put away, is nothing)
+        on *= step(-50.0, aT.x) * step(0.0, aT.y);
         vec3 p = mix(aA, aA + (aB - aA) * head, position.x);
         vec3 across = normalize(cross(aB - aA + 1e-4, cameraPosition - p));
         float w = aW * (0.035 + 0.0035 * distance(cameraPosition, p)) * sin(3.14159 * position.x) * (1.0 + 2.0 * (1.0 - smoothstep(0.0, 0.3, u)));
@@ -128,7 +130,7 @@ export function createDomain({ air, world, fx, ruin, scene, camera, cleave, hear
     const h = Math.tan(SPAN[0] + (SPAN[1] - SPAN[0]) * Math.random());
     d0.copy(tmp).addScaledVector(across, -h).normalize(); d1.copy(tmp).addScaledVector(across, h).normalize();
     // (no slowing of the world after it: with one every second the world would never be at its own pace)
-    cleave.strike(eye.clone(), d0, d1, { reach: R * 1.6, red: [1, 1, 0, 0.5][Math.floor(Math.random() * 4)], circle: true, after: false, pace: 7.5, stops: false, hold: false });
+    cleave.strike(eye.clone(), d0, d1, { reach: R * 1.6, red: [1, 1, 0, 0.5][Math.floor(Math.random() * 4)], circle: true, after: false, pace: 12, stops: false, hold: false });
     struckN++;
     return true;
   }
