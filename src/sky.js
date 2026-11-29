@@ -232,7 +232,7 @@ export function createSky({ world, ruin, fx, camera, heard, impact, scene }) {
     get tension() { return tension; },
     get shake() { return shake; },
     /** What the eye sees of it (page.js sky, skyCrack). */
-    get place() { return P; }, get radius() { return charging ? R * 1.3 : 42; },
+    get place() { return P; }, get radius() { return charging ? R * 1.3 : 14; },
     /** How much of the strand has cracked (0 to 1). */
     get strandCracked() { return grabbing ? Math.max(0, Math.min(1, (tension / BREAK - 0.62) / 0.38)) ** 1.3 : 0; }, get power() { return power; }, get drag() { return drag; }, get t() { return clock; },
     get crackAt() { return crackAt; }, get crackR() { return crackR; }, get crackAmt() { return crackAmt; },
