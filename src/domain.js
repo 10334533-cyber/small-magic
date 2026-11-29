@@ -4,11 +4,10 @@
 // held, the key of another spell says whose domain it is (DOMAINS): let go without one, and it comes to nothing.
 //   Cleave (9)  the Shrine. A dome of dark crimson rises from where they stand and closes over everything near; the
 //               day goes red and black. For some seconds everything inside it is cut, over and over: every second
-//               second or so a true Cleave where they look (cleave.js `strike`), with all of its instant (its impact
-//               frames, the world parted along the line, its rings) in the Shrine's black and red, with no circle
-//               round the view; every third of a second, anywhere in the dome, a slice (cleave.js `slice`): the
-//               same cut, made from close by its mark, with no instant and nothing stopped, seen as a long line; and between them, small cuts from every side, black-edged red lines that
-//               are there and gone, and what they cross comes apart (`ruin.slash`). Then the dome falls away.
+//               second or so a great Cleave where they look (cleave.js `strike`), with all of the Cleave's instant
+//               (its impact frames, the world parted along the line, its circle round the view and its rings) in the
+//               Shrine's black and red; and nothing else, no small cuts. A great circle of runes lies on the ground
+//               under it all the while (spells.js). Then the dome falls away.
 import * as THREE from 'three';
 import { AIR } from './air.js';
 
@@ -96,7 +95,7 @@ export function createDomain({ air, world, fx, ruin, scene, camera, cleave, hear
    * One of the Shrine's Cleaves: a true Cleave from the eye, across something in the dome that is before it (a block,
    * a tree, else anywhere in it ahead), reaching no further than the dome. Says whether it went.
    */
-  /** A true Cleave from the eye, across something in the dome before it (else anywhere ahead in it), with its instant and no circle round the view. Says whether it went. */
+  /** A true Cleave from the eye, across something in the dome before it (else anywhere ahead in it), with all of its instant and its circles, in black and red. Says whether it went. */
   function strike(eye) {
     if (!cleave || cleave.phase !== 'idle') return false;
     camera.getWorldDirection(fwd);
@@ -112,7 +111,7 @@ export function createDomain({ air, world, fx, ruin, scene, camera, cleave, hear
     const h = Math.tan(SPAN[0] + (SPAN[1] - SPAN[0]) * Math.random());
     d0.copy(tmp).addScaledVector(across, -h).normalize(); d1.copy(tmp).addScaledVector(across, h).normalize();
     // (no slowing of the world after it: with one every second the world would never be at its own pace)
-    cleave.strike(eye.clone(), d0, d1, { reach: R * 1.6, red: true, circle: false, after: false, pace: 2 });
+    cleave.strike(eye.clone(), d0, d1, { reach: R * 1.6, red: true, circle: true, after: false });
     struckN++;
     return true;
   }
@@ -246,21 +245,8 @@ export function createDomain({ air, world, fx, ruin, scene, camera, cleave, hear
           if (u >= 1) { phase = 'live'; since = 0; real = 0; flash = 1; shake = 1; }
         } else if (phase === 'live') {
           on = 1;
-          // cuts, from everywhere, faster as it goes on
-          next -= dt; gashes = Math.min(2, gashes + dt * 1.5);
-          const rate = CUTS * (0.6 + 0.8 * Math.min(1, since / 2));
-          while (next <= 0) {
-            next += 1 / rate;
-            aim(A);
-            D.set(rnd(1), rnd(0.7), rnd(1)).normalize();
-            const len = 1.3 + 2.2 * Math.random();
-            B.copy(A).addScaledVector(D, len / 2); A.addScaledVector(D, -len / 2);
-            cut(A, B);
-          }
           // and every second or so, a true Cleave (its instant stops the world: the dome is timed by the clock on the wall)
           if (strikes && (nextStrike -= realDt) <= 0 && strike(eye)) nextStrike = STRIKE * (0.85 + 0.3 * Math.random());
-          // and everywhere, slices, which stop nothing, on the clock on the wall
-          if ((nextSlice -= realDt) <= 0) { slice(); nextSlice = SLICE * (0.8 + 0.4 * Math.random()); }
           shake = Math.max(shake, 0.12);
           if (real >= LIVE) { phase = 'fall'; since = 0; heard?.('domain', { what: 'end' }); }
         } else {

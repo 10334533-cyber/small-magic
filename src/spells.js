@@ -223,7 +223,7 @@ export function createSpells({ world, air, fx, fire, staff, beam, ruin, blast, h
         // Domain Expansion: held, it waits for another spell's key to say whose domain (domain.js)
         domain.hold(down && cooldown <= 0, walker.feet, dt);
         if (domain.phase === 'choose') { power = 1.6 + 0.4 * Math.sin(U.uNow.value * 9); circle = 1; target = domain.centre; seal = 1; U.uSeal.value.z = 2.6; }
-        else if (domain.phase === 'rise' || domain.phase === 'live') { power = 2.4; circle = 0.4; kick = Math.max(kick, domain.phase === 'rise' ? 1.2 : 0); }
+        else if (domain.phase === 'rise' || domain.phase === 'live') { power = 2.4; circle = 1; target = domain.centre; seal = 1; U.uSeal.value.z = domain.radius; kick = Math.max(kick, domain.phase === 'rise' ? 1.2 : 0); }
         hold = 0;
       } else if (spell.key === 'purple' && purple) {
         // Hollow Purple: held, blue and red come together before the eye; once they are one, let go and it goes (purple.js)
