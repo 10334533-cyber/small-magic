@@ -81,6 +81,8 @@ export function createPurple({ air, world, fx, ruin, scene, heard }) {
   let trench = [];
   /** The sphere of the two made one: how wide it swells (m), how long it takes, how long it stands. */
   let RB = 9, eatT = 0;
+  /** How bright it is drawn: less for the sphere of the two made one, which is great and near, and was a blaze of white. */
+  let dim = 1;
   const BLOOM = 0.45, STAND = 0.35;
 
   /** The ground it ran through, cut away: what has been gathered of its path is gashed all at once. */
@@ -121,7 +123,7 @@ export function createPurple({ air, world, fx, ruin, scene, heard }) {
   }
 
   function launch(dir) {
-    phase = 'fly'; since = 0; went = 0; buried = 0; eaten = 0; trench = []; fired = true;
+    phase = 'fly'; since = 0; went = 0; buried = 0; eaten = 0; trench = []; fired = true; dim = 1;
     P.copy(A); D.copy(dir).normalize(); R = 0.3;
     white = 0.45; flash = 1; fov = -6;
     heard?.('purple', { what: 'fire' });
@@ -135,7 +137,7 @@ export function createPurple({ air, world, fx, ruin, scene, heard }) {
     phase = 'fade'; since = 0;
     heard?.('purple', { what: 'end', p: P.clone() });
     for (let i = 0; i < 160; i++) { const a = Math.random() * 6.283, b = Math.acos(2 * Math.random() - 1), s = 6 + 22 * Math.random(); fx.spawn({ kind: 1, x: P.x, y: P.y, z: P.z, vx: Math.sin(b) * Math.cos(a) * s, vy: Math.cos(b) * s, vz: Math.sin(b) * Math.sin(a) * s, life: 0.6 + 0.8 * Math.random(), size: [0.1, 0.03], colour: pick(VIOLET), drag: 1.2 }); }
-    fx.spawn({ kind: 6, x: P.x, y: P.y, z: P.z, life: 0.4, size: [R, R * 5], colour: [0.85, 0.6, 1], alpha: 0.8 });
+    fx.spawn({ kind: 6, x: P.x, y: P.y, z: P.z, life: 0.4, size: [R, R * (dim < 1 ? 1.6 : 5)], colour: [0.85, 0.6, 1], alpha: dim < 1 ? 0.25 : 0.8 });
   }
 
   const api = {
@@ -201,8 +203,8 @@ export function createPurple({ air, world, fx, ruin, scene, heard }) {
     },
     /** It swells out of `at`, as wide as r, all at once (Red and Blue have met there): a sphere in which nothing is left. */
     bloom(at, r) {
-      phase = 'bloom'; since = 0; P.copy(at); RB = r; R = 0.5; eatT = 0; fired = true;
-      white = 0.8; flash = 1; fov = -10;
+      phase = 'bloom'; since = 0; P.copy(at); RB = r; R = 0.5; eatT = 0; fired = true; dim = 0.36;
+      white = 0.3; flash = 1; fov = -10;
       heard?.('purple', { what: 'fire' });
     },
     /** It is put away (another spell is taken up): one gathered comes to nothing; one on its way goes on. */
@@ -274,15 +276,15 @@ export function createPurple({ air, world, fx, ruin, scene, heard }) {
         const u = Math.min(1, since / BLOOM);
         R = 0.5 + (RB - 0.5) * (1 - (1 - u) ** 3);
         if ((eatT -= dt) <= 0) { eatT = 0.05; if (ruin) eaten += ruin.erase(P, R); }
-        purple.set(P, R * (1 + 0.03 * Math.sin(U.uNow.value * 50)), 1);
-        const m = 300 * dt;
+        purple.set(P, R * (1 + 0.03 * Math.sin(U.uNow.value * 50)), dim);
+        const m = 140 * dt;
         for (let q = Math.floor(m) + (Math.random() < m % 1 ? 1 : 0); q > 0; q--) {
           const a = Math.random() * 6.283, b = Math.acos(2 * Math.random() - 1), ox = Math.sin(b) * Math.cos(a), oy = Math.cos(b), oz = Math.sin(b) * Math.sin(a), k = Math.random();
           if (k < 0.6) fx.spawn({ kind: 1, x: P.x + ox * R, y: P.y + oy * R, z: P.z + oz * R, vx: ox * (6 + 12 * Math.random()), vy: oy * (6 + 12 * Math.random()), vz: oz * (6 + 12 * Math.random()), life: 0.4 + 0.5 * Math.random(), size: [0.1, 0.025], colour: pick(VIOLET), drag: 1.5 });
           else fx.spawn({ kind: 2, x: P.x + ox * R, y: P.y + oy * R, z: P.z + oz * R, vx: ox * 3, vy: 0.5 + oy * 3, vz: oz * 3, life: 1.5 + Math.random(), size: [R * 0.2, R * 0.7], colour: [0.22, 0.1, 0.35], alpha: 0.3, drag: 0.8 });
         }
         if (eaten > 0 && realDt > 0 && (heardAt -= realDt) <= 0) { heard?.('purple', { what: 'eat', n: eaten, p: P.clone() }); eaten = 0; heardAt = 0.15; }
-        Object.assign(light, { x: P.x, y: P.y, z: P.z, r: 50, c: [1.9, 0.7, 3], power: 1 });
+        Object.assign(light, { x: P.x, y: P.y, z: P.z, r: 40, c: [1.9, 0.7, 3], power: 0.55 });
         shake = 0.5 + 1.2 * Math.max(0, 1 - P.distanceTo(eye) / 60);
         if (since >= BLOOM + STAND) {
           // (the land under it is gone too: a hollow where it touched)
@@ -305,7 +307,7 @@ export function createPurple({ air, world, fx, ruin, scene, heard }) {
       } else if (phase === 'fade') {
         since += dt;
         const u = Math.min(1, since / FADE);
-        purple.set(P, R * (1 + 0.6 * u), (1 - u) ** 2);
+        purple.set(P, R * (1 + 0.6 * u), dim * (1 - u) ** 2);
         Object.assign(light, { x: P.x, y: P.y, z: P.z, r: 40, c: [1.9, 0.7, 3], power: (1 - u) ** 2 });
         shake = 0.3 * (1 - u) * Math.max(0, 1 - P.distanceTo(eye) / 90);
         if (u >= 1) { phase = 'idle'; cool = 0.6; purple.set(P, 0, 0); }

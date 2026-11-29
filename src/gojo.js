@@ -70,16 +70,16 @@ export function createGojo({ air, world, fx, ruin, scene, heard }) {
   /** Red meets Blue at p, Red going along dir: purple, and a burst that tears all round it apart. */
   function merge(p, dir) {
     blue.on = false; blue.path = null; blueBall.set(p, 0, 0);
-    frames(p, 0.22, 0.45); white = 1; shake = 2.4; fov = -12; still = 0.18;
+    frames(p, 0.22, 0.45); white = 0.45; shake = 2.4; fov = -12; still = 0.18;
     heard?.('purple', { what: 'merge' });
     hooks.sigils?.add(p, dir, 7, [2.4, 0.9, 3.4], { life: 0.9, spin: 3 });
     hooks.sigils?.add(V().copy(p).setY(p.y - 2), UP, 11, [1.8, 0.6, 2.8], { life: 1.2, spin: -1.5 });
     ruin?.blast(p, BLOOM_R + 7, 3.2);
     const r = hooks.rival;
-    if (r?.present) { tmp.copy(r.feet).setY(r.feet.y + 1.1).sub(p); const d = tmp.length(); if (d < BLOOM_R + 15) { tmp.normalize().multiplyScalar(36 * (1 - d / (BLOOM_R + 15)) + 8); tmp.y = Math.max(tmp.y, 10); r.knock(tmp); r.warded?.(d < BLOOM_R + 1 ? 80 : 30, 'bloom', 1); } }
+    if (r?.present) { tmp.copy(r.feet).setY(r.feet.y + 1.1).sub(p); const d = tmp.length(); if (d < BLOOM_R + 15) { tmp.normalize().multiplyScalar(36 * (1 - d / (BLOOM_R + 15)) + 8); tmp.y = Math.max(tmp.y, 10); r.knock(tmp); r.warded?.(d < BLOOM_R + 1 ? 50 : 25, 'bloom', 1); } }
     for (let i = 0; i < 260; i++) { const a = Math.random() * 6.283, b = Math.acos(2 * Math.random() - 1), s = 10 + 40 * Math.random(); fx.spawn({ kind: 1, x: p.x, y: p.y, z: p.z, vx: Math.sin(b) * Math.cos(a) * s, vy: Math.cos(b) * s, vz: Math.sin(b) * Math.sin(a) * s, life: 0.4 + 0.6 * Math.random(), size: [0.12, 0.03], colour: Math.random() < 0.33 ? [0.5, 0.6, 1] : Math.random() < 0.5 ? [1, 0.3, 0.2] : [0.85, 0.5, 1], drag: 1.2 }); }
     for (let i = 0; i < 18; i++) fx.spawn({ kind: 2, x: p.x + rnd(3), y: p.y + rnd(2), z: p.z + rnd(3), vx: rnd(6), vy: 2 + 4 * Math.random(), vz: rnd(6), life: 2 + Math.random(), size: [2, 6], colour: [0.3, 0.15, 0.4], alpha: 0.35, drag: 1 });
-    fx.spawn({ kind: 6, x: p.x, y: p.y, z: p.z, life: 0.5, size: [2, 16], colour: [0.85, 0.55, 1], alpha: 1 });
+    fx.spawn({ kind: 6, x: p.x, y: p.y, z: p.z, life: 0.5, size: [2, 9], colour: [0.85, 0.55, 1], alpha: 0.4 });
     hollow.bloom(p, BLOOM_R);
   }
 
