@@ -184,7 +184,7 @@ export function createPage(renderer) {
         if (skF > 0.0) {
           vec2 across = vec2(-skAB.y, skAB.x) / max(length(skAB), 1e-4);
           float rip = sin(skT * 40.0 - uSkyDir.z * 9.0) * 0.5 + 0.5, wav = sin(dot(skOff, across) / max(skW, 1e-4) * 9.0 + uSkyDir.z * 5.0);
-          vec2 src = skAB * skT * 0.1 + skOff * (uSky.z / max(skW, 1e-4)) * 0.55 + across * wav * skW * 0.18 * (0.6 + 0.4 * rip);
+          vec2 src = skAB * skT * 0.1 + skOff * (uSky.z / max(skW, 1e-4)) * 0.55 + across * wav * skW * 0.09 * (0.6 + 0.4 * rip);
           at = mix(at, uSky.xy + src / asp0, skF * skF * (3.0 - 2.0 * skF));
           if (uSkyB.w > 0.0) {
             vec2 sg = vec2(skT * length(skAB) * 18.0, dot(skOff, across) / max(skW, 1e-4) * 2.2), si = floor(sg), sf = fract(sg);

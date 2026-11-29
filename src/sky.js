@@ -115,7 +115,7 @@ export function createSky({ world, ruin, fx, camera, heard, impact, scene }) {
   const rainbow = (k) => { const c = new THREE.Color().setHSL(k % 1, 0.9, 0.65); return [c.r * 2.4, c.g * 2.4, c.b * 2.4]; };
   /** Shards of broken space flung out from p: every colour. */
   function shards(p, n, speed) {
-    for (let i = 0; i < n; i++) { const a = Math.random() * 6.283, b = Math.acos(2 * Math.random() - 1), s = speed * (0.4 + Math.random()); fx.spawn({ kind: i % 2 ? 3 : 1, x: p.x, y: p.y, z: p.z, vx: Math.sin(b) * Math.cos(a) * s, vy: Math.cos(b) * s, vz: Math.sin(b) * Math.sin(a) * s, life: 0.5 + 0.6 * Math.random(), size: [0.14, 0.04], colour: rainbow(Math.random()), drag: 1.5 }); }
+    for (let i = 0; i < n; i++) { const a = Math.random() * 6.283, b = Math.acos(2 * Math.random() - 1), s = speed * (0.4 + Math.random()); fx.spawn({ kind: i % 2 ? 3 : 1, x: p.x, y: p.y, z: p.z, vx: Math.sin(b) * Math.cos(a) * s, vy: Math.cos(b) * s, vz: Math.sin(b) * Math.sin(a) * s, life: 0.5 + 0.6 * Math.random(), size: [0.14, 0.04], colour: Math.random() < 0.5 ? [1.6, 1.65, 1.75] : [0.9, 1.1, 1.4], drag: 1.5 }); }
   }
   /** Whoever is within r of p is thrown from it (or along `way`), and hurt. */
   function throwFrom(p, r, speed, up, dmg, way = null) {
@@ -166,9 +166,9 @@ export function createSky({ world, ruin, fx, camera, heard, impact, scene }) {
     get tension() { return tension; },
     get shake() { return shake; },
     /** What the eye sees of it (page.js sky, skyCrack). */
-    get place() { return P; }, get radius() { return charging ? R * 1.3 : 1.6; },
+    get place() { return P; }, get radius() { return charging ? R * 1.3 : 2.6; },
     /** How much of the strand has cracked (0 to 1). */
-    get strandCracked() { return grabbing ? Math.max(0, Math.min(1, (tension / BREAK - 0.3) / 0.7)) ** 1.3 : 0; }, get power() { return power; }, get drag() { return drag; }, get t() { return clock; },
+    get strandCracked() { return grabbing ? Math.max(0, Math.min(1, (tension / BREAK - 0.62) / 0.38)) ** 1.3 : 0; }, get power() { return power; }, get drag() { return drag; }, get t() { return clock; },
     get crackAt() { return crackAt; }, get crackR() { return crackR; }, get crackAmt() { return crackAmt; },
     /** Whom it drags and throws: { present, feet, knock(v), pull(v, dt), warded(n) }. */
     set rival(r) { hooks.rival = r; },
@@ -210,14 +210,12 @@ export function createSky({ world, ruin, fx, camera, heard, impact, scene }) {
       tmp.set(0, 0, -1).applyQuaternion(camera.quaternion);
       const ang = Math.acos(Math.max(-1, Math.min(1, tmp.dot(tmp2.copy(P).sub(camera.position).normalize()))));
       const far = ang / 1.3 + Math.max(0, camera.position.distanceTo(P) - d0) * 0.08;
-      tension = Math.min(BREAK + 0.01, far * 0.75 + t * 0.02);
-      thin = 1 / (1 + far * 0.8);
+      tension = Math.min(BREAK + 0.01, far * 0.5 + t * 0.01);
+      thin = 1 - 0.45 * Math.max(0, (tension / BREAK - 0.5) / 0.5) ** 1.5;
       // the hand that holds it, and the strand from it to where it was taken
       const h = hooks.hand?.(hand); handSeen = Boolean(h);
       if (h) { proj.copy(h).project(camera); to.set(proj.x * 0.5 + 0.5, proj.y * 0.5 + 0.5); } else to.set(0.5, 0.5);
       if (h) {
-        const n = 10;
-        for (let k = 0; k < n; k++) { const u = Math.random(), q = tmp.copy(h).lerp(P, u); fx.spawn({ kind: 3, x: q.x + rnd(0.15 * (1 - u) + 0.6 * u), y: q.y + rnd(0.15 * (1 - u) + 0.6 * u), z: q.z + rnd(0.15 * (1 - u) + 0.6 * u), life: 0.12, size: [0.06 + 0.1 * u, 0.02], colour: rainbow(u * 0.6 + clock * 0.4) }); }
         fx.spawn({ kind: 6, x: h.x, y: h.y, z: h.z, life: 0.06, size: [0.12, 0.5], colour: [1.6, 1.5, 1.2], alpha: 0.6 });
       }
       proj.copy(P).project(camera);
@@ -227,10 +225,10 @@ export function createSky({ world, ruin, fx, camera, heard, impact, scene }) {
       // what the eye sees: smeared along the pull (a slant, when it has hardly been pulled yet)
       const dir = far > 0.02 ? drag.clone().normalize() : new THREE.Vector2(0.8, -0.35).normalize();
       drag.copy(dir).multiplyScalar(0.11);
-      power = Math.min(1.4, 0.9 * tension);
+      power = Math.min(1.0, 0.22 + 0.5 * tension);
       // (cracks begin to run in it as it nears breaking)
       // (where it was taken, cracks run out early and far, the further the tighter it is)
-      { const k = Math.max(0, Math.min(1, (tension / BREAK - 0.12) / 0.88)); crackAt.copy(P); crackR = 2 + 7 * k; crackLife = 0.6; crackAmt = Math.max(crackAmt, Math.min(1, k * 1.3)); }
+      { const k = Math.max(0, Math.min(1, (tension / BREAK - 0.45) / 0.55)); crackAt.copy(P); crackR = 2 + 7 * k; crackLife = 0.6; crackAmt = Math.max(crackAmt, Math.min(1, k * 1.3)); }
       // the rival in it drawn along; what flies through it turned
       const rv = hooks.rival;
       if (rv?.present && worldDrag.lengthSq() > 1e-6) { tmp.set(rv.feet.x, rv.feet.y + 1.1, rv.feet.z); if (tmp.distanceTo(P) < R * 1.8) rv.pull(worldDrag.clone().normalize().multiplyScalar(14 + 22 * tension), realDt); }
@@ -238,7 +236,6 @@ export function createSky({ world, ruin, fx, camera, heard, impact, scene }) {
       // (the hollow purple too, turned the way it is pulled as it passes)
       if (worldDrag.lengthSq() > 1e-6) for (const pu of hooks.purples?.() ?? []) pu?.bend?.(P, R * 2.2, worldDrag, Math.min(1, realDt * 12));
       // a shimmer where it is held
-      if (Math.random() < 30 * realDt) { const a = Math.random() * 6.283; fx.spawn({ kind: 3, x: P.x + Math.cos(a) * R * 0.7, y: P.y + rnd(R * 0.5), z: P.z + Math.sin(a) * R * 0.7, vx: worldDrag.x * 8, vy: worldDrag.y * 8, vz: worldDrag.z * 8, life: 0.4, size: [0.08, 0.02], colour: rainbow(Math.random()) }); }
       shake = Math.max(shake, 0.05 + 0.45 * (tension / BREAK) ** 2);
       if (tension >= BREAK) return shatter();
       if (!down) {
