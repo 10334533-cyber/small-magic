@@ -178,7 +178,8 @@ export function createPage(renderer) {
         vec2 skAB = (uSkyB.xy - uSky.xy) * asp0, skRel = (vUv - uSky.xy) * asp0;
         float skT = clamp(dot(skRel, skAB) / max(dot(skAB, skAB), 1e-6), 0.0, 1.0);
         vec2 skOff = skRel - skAB * skT; float skL = length(skOff);
-        float skW = uSky.z * (pow(1.0 - skT, 0.8) * mix(1.0, uSkyB.z, skT) + 0.015);
+        // (its width as a logarithm of the way to the hand: broad nearly all along, then pinched, ever faster, to a point in it)
+        float skW = uSky.z * (log(1.0 + 60.0 * (1.0 - skT)) / log(61.0) * mix(1.0, uSkyB.z, skT) + 0.006);
         float skFold = 0.0, skFoldW = 0.0;
         float skF = uSky.w > 0.0 ? (1.0 - smoothstep(skW * 0.3, skW, skL)) * min(1.0, uSky.w) : 0.0;
         vec2 skDir = length(skAB) > 1e-4 ? -normalize(skAB) * 0.045 : uSkyDir.xy; float crEdgeS = 0.0, crSheen = 0.0, crTint = 0.0;
