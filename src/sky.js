@@ -193,6 +193,7 @@ export function createSky({ world, ruin, fx, camera, heard, impact, scene }) {
     for (let k = 0, j = 1; k < 8; k++) { const s = (L * k) / 7; while (j < pts.length - 1 && cum[j] < s) j++; const seg = Math.max(1e-6, cum[j] - cum[j - 1]); FPATH[k].copy(pts[j - 1]).lerp(pts[j], Math.max(0, Math.min(1, (s - cum[j - 1]) / seg))); }
   }
   const FLY_OUT = 4.5, FLY_FADE = 0.4;
+  let punch = 0;
   let flyFadeT = 0;
   let charging = false, cT = 0, lastK = 0, grabbing = false, t = 0, tension = 0, clock = 0, power = 0, crackAmt = 0, crackR = CRACK_R, crackLife = CRACK_T, shake = 0, wasDown = false;
 
@@ -364,7 +365,7 @@ export function createSky({ world, ruin, fx, camera, heard, impact, scene }) {
     get tipAt() { return flying || (grabbing && handSeen) ? hand : P; },
     /** How far it is gathered or drawn, 0 to 1: for the view opening and focusing as the Cleave's does. */
     get k() { return charging ? Math.min(1, cT / ICE_GATHER) : grabbing ? Math.min(1, tension / BREAK) : 0; },
-    get fov() { const k = api.k; return 14 * k * k; },
+    get fov() { const k = api.k; return 14 * k * k - 11 * punch * punch; },
     get focus() { const k = api.k; return k > 0 ? 0.62 + 0.38 * k : 0; },
     /**
      * Each frame it is in hand: the other button, and where the look falls. Held, Thin Ice Breaker is gathered; let
@@ -419,6 +420,7 @@ export function createSky({ world, ruin, fx, camera, heard, impact, scene }) {
       clock += realDt;
       shake = Math.max(0, shake - realDt * 2.5);
       glassStep(realDt);
+      punch = Math.max(0, punch - realDt * 2.8);
       if (crackAmt > 0 && !charging && !grabbing) crackAmt = Math.max(0, crackAmt - realDt / crackLife);
       if (flying) {
         flyT += realDt;
@@ -434,15 +436,15 @@ export function createSky({ world, ruin, fx, camera, heard, impact, scene }) {
           if (!flyTrail.length || flyTrail[flyTrail.length - 1].distanceTo(tipF) > 1.2) { flyTrail.push(tipF.clone()); if (flyTrail.length > 60) flyTrail.splice(0, 2, flyTrail[0].clone().lerp(flyTrail[1], 0.5)); }
           const gnd = world.ground(tipF.x, tipF.z);
           if (far < 1.5 || (tipF.y < gnd + 0.2 && far < 9)) {
-            flyDone = true; flyWay.copy(tipV).normalize();
+            flyDone = true; flyWay.copy(tipV).normalize().negate(); flyWay.y = Math.abs(flyWay.y) * 0.5 + 0.08; flyWay.normalize();
             const e = tipF.clone(), kk = flyK;
             burst(e, 2.2 + 2.5 * kk, 1.4 + 1.6 * kk, true);
-            throwFrom(e, 3 + 3 * kk, 14 + 12 * kk, 5 + 4 * kk, Math.round(8 + 14 * kk), flyWay);
+            throwFrom(e, 3 + 3 * kk, 14 + 12 * kk, 5 + 4 * kk, Math.round(8 + 14 * kk), tmp2.copy(flyWay).negate());
             shards(e, Math.round(40 + 60 * kk), 9 + 8 * kk);
-            fallAsGlass(e, 1.2 + 1.8 * kk, flyWay, 7 + 6 * kk, Math.round(50 + 90 * kk));
+            fallAsGlass(e, 1.2 + 1.8 * kk, tmp2.copy(flyWay).negate(), 7 + 6 * kk, Math.round(50 + 90 * kk));
             crackAt.copy(e); crackR = 3 + 3 * kk; crackAmt = 1; crackLife = 0.35;
-            impact?.hit(e, 0.04 + 0.06 * kk);
-            shake = Math.max(shake, 0.5 + 0.5 * kk);
+            impact?.hit(e, 0.12 + 0.1 * kk, 0.45);
+            shake = Math.max(shake, 1.2 + 0.8 * kk); punch = 1;
             heard?.('golem', { what: 'slam', x: e.x, z: e.z }); heard?.('purple', { what: 'cut', p: e });
           }
           catchWhat(tipF); holdWhat(tipF, realDt);
