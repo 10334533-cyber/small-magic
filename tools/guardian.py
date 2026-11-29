@@ -220,9 +220,11 @@ def build():
                        (0.46, 0.11, 0.13, 0.14), (0.6, 0.04, 0.05, 0.22), (0.66, 0.0, 0.0, 0.25)], seg=16, arc=(0.75, TAU - 0.75)),
         'plate', head, sub=1, solid=0.02)
     obj('visor', box(0.27, 0.03, 0.03), 'glow', head, loc=(0, -0.205, 0.035), sub=1, scale=(1, 1, 1))
-    obj('visor_frame', torus(0.16, 0.012, seg=24, side=4, arc=math.pi, plane='XZ'), 'bronze', head, loc=(0, -0.2, 0.035),
-        scale=(0.9, 1, 0.25))
-    obj('brow', torus(0.225, 0.02, seg=28, side=6), 'bronze', head, loc=(0, 0.0, 0.11), rot=(-0.12, 0, 0), scale=(1, 1.05, 1))
+    for dz in (-0.03, 0.03):
+        obj(f'visor_rim_{"lo" if dz < 0 else "hi"}', box(0.3, 0.025, 0.014), 'bronze', head, loc=(0, -0.2, 0.035 + dz), sub=1)
+    # (a circlet about the brow, open over the face, so it rings the hood and never crosses the eyes)
+    obj('brow', torus(0.235, 0.018, seg=28, side=6, arc=TAU - 1.9), 'bronze', head, loc=(0, 0.01, 0.12), rot=(0, 0, -math.pi / 2 + 0.95),
+        scale=(1, 1.05, 1))
     obj('crest', lathe([(0.0, 0.012, 0.05), (0.2, 0.012, 0.09), (0.4, 0.01, 0.07), (0.55, 0.006, 0.03)], seg=4),
         'bronze', head, loc=(0, 0.06, 0.18), rot=(0.35, 0, 0), sub=1)
     for sx in (-1, 1):
@@ -251,13 +253,20 @@ def build():
     # the shoulders: layered pauldrons, a horn, a seam of light; then the arm down to a great gauntlet and fist
     for sx, side in ((-1, 'L'), (1, 'R')):
         sh = pivot(f'sh_{side}', body, loc=(0.52 * sx, 0, 1.95))
-        obj(f'pauldron_top_{side}', sphere(0.26, 16, 10, cut=0.55), 'plate', sh, loc=(0.02 * sx, 0, 0.04), scale=(1.05, 1, 0.9), solid=0.02)
+        # (the pauldron as one shell, tipped so it falls away over the outside of the arm; its lames and trim go only
+        # over the outside, never in across the chest)
+        pd = pivot(f'pauldron_{side}', sh, loc=(0.03 * sx, 0, 0.0), rot=(0, 0.32 * sx, 0))
+        obj(f'pauldron_top_{side}', sphere(0.26, 16, 10, cut=0.55), 'plate', pd, loc=(0, 0, 0.04), scale=(1.05, 1, 0.85), solid=0.02)
+        arc = (math.pi / 2 * sx - 1.35, math.pi / 2 * sx + 1.35)
         for l in range(2):
-            obj(f'pauldron_lame_{side}{l}', lathe([(0.0, 0.29 + l * 0.02, 0.28 + l * 0.02), (-0.09, 0.3 + l * 0.025, 0.29 + l * 0.025)],
-                                                  seg=16, arc=(math.pi / 2 * sx - 1.4, math.pi / 2 * sx + 1.4)),
-                'plate', sh, loc=(0.02 * sx, 0, -0.03 - l * 0.08), sub=1, solid=0.018)
-        obj(f'pauldron_trim_{side}', torus(0.29, 0.016, seg=32, side=5), 'bronze', sh, loc=(0.02 * sx, 0, 0.0), scale=(1.05, 1, 1))
-        obj(f'pauldron_seam_{side}', box(0.04, 0.24, 0.12), 'glow', sh, loc=(0.27 * sx, 0, 0.02), rot=(0, 0.35 * sx, 0), sub=1)
+            r = 0.27 + l * 0.03
+            obj(f'pauldron_lame_{side}{l}', lathe([(0.0, r, r * 0.96), (-0.085, r + 0.035, (r + 0.035) * 0.96)], seg=16, arc=arc),
+                'plate', pd, loc=(0, 0, -0.01 - l * 0.075), sub=1, solid=0.016)
+            obj(f'pauldron_edge_{side}{l}', torus(r + 0.035, 0.011, seg=24, side=5, arc=2.7), 'bronze', pd,
+                loc=(0, 0, -0.095 - l * 0.075), rot=(0, 0, (0 if sx > 0 else math.pi) - 1.35), scale=(1, 0.96, 1))
+        obj(f'pauldron_trim_{side}', torus(0.268, 0.015, seg=24, side=5, arc=2.7), 'bronze', pd, loc=(0, 0, 0.005),
+            rot=(0, 0, (0 if sx > 0 else math.pi) - 1.35))
+        obj(f'pauldron_seam_{side}', box(0.035, 0.2, 0.1), 'glow', pd, loc=(0.255 * sx, 0, 0.05), rot=(0, 0.45 * sx, 0), sub=1)
         obj(f'horn_{side}', lathe([(0.0, 0.055, 0.055), (0.12, 0.04, 0.04, 0.0), (0.22, 0.02, 0.02, 0.02), (0.3, 0.0, 0.0, 0.05)], seg=8),
             'bronze', sh, loc=(0.12 * sx, 0, 0.2), rot=(0, 0.55 * sx, 0), sub=1)
         upper = pivot(f'upper_{side}', sh)
