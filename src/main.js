@@ -791,6 +791,9 @@ if (!capture) {
     if (menu && begun && net?.playing) { if (locked && !now) page('pause'); else if (now && menu.shown) shut(); }
     locked = now; if (now) byPad = false; told();
   });
+  // (while it is played, the keys are the game's, not the browser's: on a French keyboard the 4 is an apostrophe, and
+  // Firefox opens its quick find on one, which takes the focus and the mouse, and the game paused itself)
+  addEventListener('keydown', (e) => { if (begun && !paused && !menu?.shown && (/^(Digit|Numpad)/.test(e.code) || ['Quote', 'Slash', 'Backquote', 'Tab', 'Space', 'Backslash', 'Minus', 'Equal'].includes(e.code))) e.preventDefault(); }, { capture: true });
   addEventListener('keydown', (e) => {
     useDevice('keys');
     if (e.code === 'KeyH') hint.classList.toggle('off');

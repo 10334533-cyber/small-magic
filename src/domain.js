@@ -14,7 +14,9 @@ import { AIR } from './air.js';
 /** Which spell's key makes which domain. */
 export const DOMAINS = { cleave: { kind: 'shrine', name: 'Malevolent Shrine' } };
 /** The dome's radius (m); how long it takes to rise, how long it stands, how long it takes to fall (s). */
-const R = 24, RISE = 1.1, LIVE = 7, FALL = 0.9, CUTS = 110, POOL = 512, CUT_LIFE = 0.28;
+const R = 24, RISE = 1.1, LIVE = 7, FALL = 0.9, CUTS = 110, POOL = 1024, CUT_LIFE = 0.28;
+/** The Shrine's slashes, a hundred to each great Cleave there was (s⁻¹), and how long each is (m). */
+const SLASHES = 260, SLASH_LEN = [3.5, 11];
 
 /** How long between the Shrine's Cleaves (s of real time; the first comes as the dome closes); how wide each is (radians each side of what it is aimed at). */
 /** The two kinds of the Shrine's cuts: a true Cleave where they look, with its instant, every STRIKE seconds; and
@@ -54,17 +56,18 @@ export function createDomain({ air, world, fx, ruin, scene, camera, cleave, hear
 
   // --- the cuts: thin lines, drawn out from one end in an instant, white-hot in the middle and red at their edges ---
   const cg = new THREE.InstancedBufferGeometry();
-  cg.setAttribute('position', new THREE.Float32BufferAttribute([0, -1, 0, 1, -1, 0, 1, 1, 0, 0, 1, 0], 3));
-  cg.setIndex([0, 1, 2, 0, 2, 3]);
-  const aA = new THREE.InstancedBufferAttribute(new Float32Array(POOL * 3), 3), aB = new THREE.InstancedBufferAttribute(new Float32Array(POOL * 3), 3), aT = new THREE.InstancedBufferAttribute(new Float32Array(POOL * 2), 2), aW = new THREE.InstancedBufferAttribute(new Float32Array(POOL).fill(1), 1);
-  for (const a of [aA, aB, aT, aW]) a.setUsage(THREE.DynamicDrawUsage);
-  cg.setAttribute('aA', aA); cg.setAttribute('aB', aB); cg.setAttribute('aT', aT); cg.setAttribute('aW', aW);
+  // (a strip of a dozen pieces along it, so that it can be drawn thin at its ends and broad in its middle: a quad of
+  // its two ends alone was nothing wide anywhere, and not one cut was ever seen)
+  { const pos = [], idx = [], N = 12; for (let i = 0; i <= N; i++) pos.push(i / N, -1, 0, i / N, 1, 0); for (let i = 0; i < N; i++) idx.push(2 * i, 2 * i + 2, 2 * i + 3, 2 * i, 2 * i + 3, 2 * i + 1); cg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); cg.setIndex(idx); }
+  const aA = new THREE.InstancedBufferAttribute(new Float32Array(POOL * 3), 3), aB = new THREE.InstancedBufferAttribute(new Float32Array(POOL * 3), 3), aT = new THREE.InstancedBufferAttribute(new Float32Array(POOL * 2), 2), aW = new THREE.InstancedBufferAttribute(new Float32Array(POOL).fill(1), 1), aK = new THREE.InstancedBufferAttribute(new Float32Array(POOL), 1);
+  for (const a of [aA, aB, aT, aW, aK]) a.setUsage(THREE.DynamicDrawUsage);
+  cg.setAttribute('aA', aA); cg.setAttribute('aB', aB); cg.setAttribute('aT', aT); cg.setAttribute('aW', aW); cg.setAttribute('aK', aK);
   cg.instanceCount = POOL;
   const cuts = new THREE.Mesh(cg, new THREE.ShaderMaterial({
     transparent: true, depthWrite: false, side: THREE.DoubleSide,
     uniforms: { uNowCut: { value: 0 } },
     vertexShader: /* glsl */ `
-      attribute vec3 aA; attribute vec3 aB; attribute vec2 aT; attribute float aW; uniform float uNowCut; varying float vY; varying float vOn; varying float vX;
+      attribute vec3 aA; attribute vec3 aB; attribute vec2 aT; attribute float aW; attribute float aK; uniform float uNowCut; varying float vY; varying float vOn; varying float vX; varying float vK;
       void main() {
         float age = uNowCut - aT.x, u = age / aT.y;
         // (drawn out from its first end in a few hundredths of a second; then thinning to nothing)
@@ -73,13 +76,21 @@ export function createDomain({ air, world, fx, ruin, scene, camera, cleave, hear
         vec3 across = normalize(cross(aB - aA + 1e-4, cameraPosition - p));
         float w = aW * (0.07 + 0.007 * distance(cameraPosition, p)) * sin(3.14159 * position.x) * (1.0 + 2.0 * (1.0 - smoothstep(0.0, 0.3, u)));
         p += across * position.y * w * on;
-        vY = position.y; vOn = on; vX = position.x;
+        vY = position.y; vOn = on; vX = position.x; vK = aK;
         gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0);
       }`,
     fragmentShader: /* glsl */ `
-      varying float vY; varying float vOn; varying float vX;
+      varying float vY; varying float vOn; varying float vX; varying float vK;
       // (red hot at its heart, and edged in black, so that it is read against the day as well as against the dark)
-      void main() { float k = 1.0 - abs(vY); if (vOn <= 0.0) discard; vec3 c = mix(vec3(0.015, 0.0, 0.004), vec3(3.2, 0.12, 0.06), smoothstep(0.35, 0.7, k)) + vec3(2.0, 0.5, 0.35) * pow(k, 8.0); gl_FragColor = vec4(c, smoothstep(0.0, 0.25, k) * vOn); }`,
+      void main() {
+        float k = 1.0 - abs(vY); if (vOn <= 0.0) discard;
+        // three palettes: red edged in black; white-hot edged in red; black edged in red, a gash of night
+        vec3 red = mix(vec3(0.015, 0.0, 0.004), vec3(3.2, 0.12, 0.06), smoothstep(0.35, 0.7, k)) + vec3(2.0, 0.5, 0.35) * pow(k, 8.0);
+        vec3 white = mix(vec3(1.4, 0.06, 0.04), vec3(3.4, 3.2, 3.1), smoothstep(0.45, 0.8, k));
+        vec3 black = mix(vec3(2.2, 0.08, 0.05), vec3(0.01, 0.0, 0.0), smoothstep(0.3, 0.6, k));
+        vec3 c = vK < 0.5 ? red : vK < 1.5 ? white : black;
+        gl_FragColor = vec4(c, smoothstep(0.0, 0.25, k) * vOn);
+      }`,
   }));
   cuts.frustumCulled = false; cuts.visible = false; cuts.renderOrder = 10;
   scene.add(cuts);
@@ -111,7 +122,7 @@ export function createDomain({ air, world, fx, ruin, scene, camera, cleave, hear
     const h = Math.tan(SPAN[0] + (SPAN[1] - SPAN[0]) * Math.random());
     d0.copy(tmp).addScaledVector(across, -h).normalize(); d1.copy(tmp).addScaledVector(across, h).normalize();
     // (no slowing of the world after it: with one every second the world would never be at its own pace)
-    cleave.strike(eye.clone(), d0, d1, { reach: R * 1.6, red: true, circle: true, after: false, pace: 4.5, stops: false });
+    cleave.strike(eye.clone(), d0, d1, { reach: R * 1.6, red: [1, 1, 0, 0.5][Math.floor(Math.random() * 4)], circle: true, after: false, pace: 7.5, stops: false });
     struckN++;
     return true;
   }
@@ -144,6 +155,7 @@ export function createDomain({ air, world, fx, ruin, scene, camera, cleave, hear
     aA.needsUpdate = aB.needsUpdate = aT.needsUpdate = true;
     // what it crosses comes apart
     aW.array[i] = thick; aW.needsUpdate = true;
+    const pick = Math.random(); aK.array[i] = pick < 0.5 ? 0 : pick < 0.8 ? 1 : 2; aK.needsUpdate = true;
     const hit = slash && ruin ? ruin.slash(a, b, 0.35, 4 + 4 * Math.random()) : 0;
     // sparks off it, and dust where it met something
     tmp.copy(a).lerp(b, Math.random());
@@ -192,6 +204,8 @@ export function createDomain({ air, world, fx, ruin, scene, camera, cleave, hear
     get tip() { return Object.entries(DOMAINS).map(([, d]) => `9: ${d.name}`).join('   '); },
     light,
     /** For the page and the eye. */
+    /** How many cuts have been made (for looking into it). */
+    get made() { return made; },
     get dark() { return dark; }, get white() { return white; }, get shake() { return shake; }, get fov() { return fov; },
     /** Each frame while it is the spell in hand: the button, and where they stand. */
     hold(down, feet, dt) {
@@ -245,6 +259,16 @@ export function createDomain({ air, world, fx, ruin, scene, camera, cleave, hear
           if (u >= 1) { phase = 'live'; since = 0; real = 0; flash = 1; shake = 1; }
         } else if (phase === 'live') {
           on = 1;
+          // slashes, a hundred for every great Cleave, everywhere in the dome, from every side, half of them before the eye; one in twelve cuts what it crosses
+          next -= realDt; gashes = Math.min(3, gashes + realDt * 2);
+          while (next <= 0) {
+            next += 1 / SLASHES;
+            if (Math.random() < 0.5) { camera.getWorldDirection(fwd); A.copy(camera.position).addScaledVector(fwd, 4 + 16 * Math.random()).add(tmp.set(rnd(7), rnd(3.5), rnd(7))); } else aim(A);
+            D.set(rnd(1), rnd(0.6), rnd(1)).normalize();
+            const len = SLASH_LEN[0] + (SLASH_LEN[1] - SLASH_LEN[0]) * Math.random();
+            B.copy(A).addScaledVector(D, len / 2); A.addScaledVector(D, -len / 2);
+            cut(A, B, Math.random() < 0.08, 1.1 + 1.3 * Math.random());
+          }
           // and every second or so, a true Cleave (its instant stops the world: the dome is timed by the clock on the wall)
           if (strikes && (nextStrike -= realDt) <= 0 && strike(eye)) nextStrike = STRIKE * (0.85 + 0.3 * Math.random());
           shake = Math.max(shake, 0.12);
