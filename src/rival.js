@@ -386,9 +386,9 @@ export function createRival({ air, world, fx, fire, ruin, scene, camera, walker,
       if (heldT > 0) {
         heldT -= realDt;
         const k = Math.min(1, realDt * 10);
-        walker.shove((heldAt.x - walker.feet.x) * k, (heldAt.z - walker.feet.z) * k);
-        walker.feet.y += (Math.max(world.ground(walker.feet.x, walker.feet.z), heldAt.y - 1.1) - walker.feet.y) * k;
-        walker.vel.set(0, 0, 0); walker.grounded = false; stunT = Math.max(stunT, 0.2);
+        me.shove((heldAt.x - me.feet.x) * k, (heldAt.z - me.feet.z) * k);
+        me.feet.y += (Math.max(world.ground(me.feet.x, me.feet.z), heldAt.y - 1.1) - me.feet.y) * k;
+        me.vel.set(0, 0, 0); me.grounded = false; stunT = Math.max(stunT, 0.2);
       }
       wardOn = Math.max(0, wardOn - realDt * 3);
       if (thrownT > 0 && dt > 0) { me.shove(thrown.x * dt, thrown.z * dt); thrownT -= dt; thrown.multiplyScalar(Math.exp(-dt * 3)); }

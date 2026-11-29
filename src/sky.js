@@ -149,6 +149,8 @@ export function createSky({ world, ruin, fx, camera, heard, impact, scene }) {
     const rv = hooks.rival;
     if (rivalHeld && rv?.present) {
       tmp3.copy(P).lerp(end, rivalU);
+      // (never held on top of the one who holds it: kept two and a half metres out from the hand at least)
+      { const away = V().copy(tmp3).sub(end); away.y = 0; const d = away.length(); if (d < 2.5) { if (d < 1e-3) away.copy(P).sub(end).setY(0); if (away.lengthSq() < 1e-6) away.set(0, 0, -1).applyQuaternion(camera.quaternion).setY(0); tmp3.copy(end).addScaledVector(away.normalize(), 2.5).setY(tmp3.y); } }
       rv.hold?.(tmp3, 1 + 1.6 * k, V().copy(end).sub(P).normalize());
     } else rivalHeld = false;
   }
