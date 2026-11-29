@@ -67,7 +67,7 @@ export function createPurple({ air, world, fx, ruin, scene, heard }) {
       /** Only what is on the side of the plane (normal n, through a point at n·x = d) that n points to; or all of it (n null). */
       clip(n, d) { for (const m of [c, h]) { if (n) m.material.uniforms.uClip.value.set(n.x, n.y, n.z, d); else m.material.uniforms.uClip.value.set(0, 1, 0, -1e9); } } };
   };
-  const blue = ball([2.0, 3.0, 4.4], [0.1, 0.35, 2.6], 1.4), red = ball([4.4, 2.4, 2.0], [2.8, 0.12, 0.08], 1.8), purple = ball([3.8, 3.0, 4.6], [1.7, 0.2, 3.4], 1.2), other = ball([3.8, 3.0, 4.6], [1.7, 0.2, 3.4], 1.2);
+  const blue = ball([2.0, 3.0, 4.4], [0.1, 0.35, 2.6], 1.4), red = ball([4.4, 2.4, 2.0], [2.8, 0.12, 0.08], 1.8), purple = ball([2.7, 1.5, 3.9], [1.5, 0.15, 3.2], 1.2), other = ball([2.7, 1.5, 3.9], [1.5, 0.15, 3.2], 1.2);
   // (cut in two by a Cleave: the way across the cut, the cut's plane, how long since, and where each half is)
   const cutN = V(), H1 = V(), H2 = V(), tmp2 = V();
   let cutOff = 0;

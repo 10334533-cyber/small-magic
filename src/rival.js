@@ -36,7 +36,8 @@ const DASH = 17, DASH_T = 0.24, DASH_WAIT = 0.75;
 const LIFT = 10.5, GLIDE = 1.5, SINK = 1.4, CHAIN = 3, AIR_WAIT = [0.8, 2.2];
 /** The spells it casts, the colour of its crystal for each, and how long after each before it casts again (s). */
 const COLOURS = { red: '#ff3b2f', redshot: '#ff3b2f', blue: '#4f8dff', hollow: '#b46bff', earth: '#d9933f', grid: '#fff1c9', fire: '#ff7a1c', wind: '#dffff0', zoltraak: '#c9a8ff', great: '#f0dcff', singularity: '#a06bff', tornado: '#8fe0e4', cleave: '#ff3b3b', purple: '#b46bff', domain: '#ff2020' };
-const WAIT = { red: 2.6, redshot: 2.4, blue: 8, hollow: 12, earth: 3.5, grid: 4, fire: 0.9, wind: 1.4, zoltraak: 1.6, great: 12, singularity: 9, tornado: 10, cleave: 3, purple: 7, domain: 40 };
+// (each is waited on for between 0.8 and 1.2 of this: Zoltraak's shots never under two seconds, the great ones never under twenty)
+const WAIT = { red: 4.5, redshot: 3.5, blue: 9, hollow: 25, earth: 6, grid: 6.5, fire: 2.5, wind: 2.5, zoltraak: 2.5, great: 25, singularity: 9, tornado: 10, cleave: 4.5, purple: 25, domain: 40 };
 /** Its ward: how long it is drawn (s), and how long before another. */
 const GUARD = 0.3, GUARD_WAIT = 2.6;
 
@@ -46,7 +47,21 @@ export function createRival({ air, world, fx, fire, ruin, scene, camera, walker,
   me.feet.set(HOME[0], world.ground(HOME[0], HOME[1]), HOME[1]);
 
   // ---- the figure: a mage (mage.js) in a crimson robe, its eyes lit as its crystal is ----
+  const dummyFig = new THREE.Group();
+  {
+    const m = (c) => new THREE.MeshLambertMaterial({ color: c, emissive: new THREE.Color(c).multiplyScalar(0.25) });
+    const add = (g, mat, x, y, z) => { const o = new THREE.Mesh(g, mat); o.position.set(x, y, z); o.castShadow = true; dummyFig.add(o); return o; };
+    add(new THREE.CylinderGeometry(0.07, 0.09, 2.2, 8), m('#6b4a2c'), 0, 1.1, 0);
+    add(new THREE.CylinderGeometry(0.05, 0.05, 1.5, 8).rotateZ(Math.PI / 2), m('#6b4a2c'), 0, 1.5, 0);
+    add(new THREE.CylinderGeometry(0.3, 0.26, 0.85, 12), m('#c9a865'), 0, 1.25, 0);
+    for (const y of [0.92, 1.58]) add(new THREE.TorusGeometry(0.29, 0.025, 6, 16).rotateX(Math.PI / 2), m('#8a6a3a'), 0, y, 0);
+    add(new THREE.SphereGeometry(0.2, 12, 10), m('#cbb487'), 0, 1.9, 0);
+    for (let k = 0; k < 3; k++) add(new THREE.CircleGeometry(0.22 - k * 0.07, 20), m(k % 2 ? '#f2ece0' : '#c8322a'), 0, 1.3, 0.305 + k * 0.002);
+    add(new THREE.CylinderGeometry(0.35, 0.4, 0.06, 14), m('#6b4a2c'), 0, 0.03, 0);
+    dummyFig.visible = false;
+  }
   const { fig, body, arm, staff, crystal, crystalMat, eyeMat } = makeMage({ robe: '#6a1a26', dark: '#3a0e18', trim: '#d9b25a', hat: '#3a0e18', skin: '#2a1a18', eyes: [3, 0.6, 0.3], crystal: [2, 0.6, 0.3], wood: '#4a2a1a', glow: 0.35 });
+  fig.add(dummyFig);
   scene.add(fig);
 
   // ---- its spells: its own great ones ----
@@ -56,7 +71,7 @@ export function createRival({ air, world, fx, fire, ruin, scene, camera, walker,
   const guard = createBarrier({ scene, camera, fx, heard, tint: [2.6, 0.5, 0.75], brushDot: false });
   const zolt = createZoltraak({ scene, camera, world, ruin, fx, heard, tint: [1.6, 0.55, 0.8], brushDot: false });
   const frame = { eye: new THREE.Vector3(), quat: new THREE.Quaternion() }, lookM = new THREE.Matrix4(), UP = new THREE.Vector3(0, 1, 0), zMark = new THREE.Vector3();
-  let earthN = 0, hollowStep = 0, guardT = -1, guardCool = 0, domStrike = 0, glideT = 0, chain = 0, airWait = 1.5;
+  let dummyOn = false, homeT = 0, stunT = 0, meleeT = -1, meleeN = 0, meleeCool = 0, calm = 0, impactFn = null, earthN = 0, hollowStep = 0, guardT = -1, guardCool = 0, domStrike = 0, glideT = 0, chain = 0, airWait = 1.5;
   const bolts = [], gusts = [];
   const tip = V(), eye = V(), chest0 = V(), target = V(), dir = V(), tmp = V(), tmp2 = V(), flat = V();
   let parried = false, blastWas = 'idle', holeWas = 'idle', present = true, awake = false, cast = null, castT = 0, wait = 1.5, strafe = 1, strafeT = 0, dashT = 0, dashWait = 0, jump = false, wardOn = 0, shake = 0, raise = 0;
@@ -318,9 +333,11 @@ export function createRival({ air, world, fx, fire, ruin, scene, camera, walker,
     /** Whoever keeps count is told what it takes (onHurt) and what it does to them (onHurtThem): fn(n, key, gap). */
     set onHurt(fn) { hurtMe = fn; }, set onHurtThem(fn) { hurtThem = fn; },
     /** Where its circles are drawn (sigils.js), and whom its earth's blows are told to (impact frames). */
-    set sigils(s) { sigils = s; gj.sigils = s; }, set impact(fn) { stone.impact = fn; },
+    set sigils(s) { sigils = s; gj.sigils = s; }, set impact(fn) { stone.impact = fn; impactFn = fn; },
+    /** It holds off a while (they have just stood again): nothing cast, no blow struck. */
+    rest(s) { calm = Math.max(calm, s); wait = Math.max(wait, s); meleeCool = Math.max(meleeCool, s); },
     /** It is thrown (v: m/s): along the ground for a moment, and up. */
-    knock(v) { thrown.set(v.x, 0, v.z); thrownT = 0.6; if (v.y > 0) { me.vel.y = Math.max(me.vel.y, v.y); me.grounded = false; } },
+    knock(v) { stunT = 0.6; dashT = 0; thrown.set(v.x, 0, v.z); thrownT = 0.6; if (v.y > 0) { me.vel.y = Math.max(me.vel.y, v.y); me.grounded = false; } },
     /** It is dragged (v: m/s) for this frame. */
     pull(v, dt) { me.shove(v.x * dt, v.z * dt); if (v.y > 0 && !me.grounded) me.vel.y = Math.max(me.vel.y, v.y * 0.5); },
     /** Its fire in the air ({ p, v }), for whoever would see it. */
@@ -340,6 +357,13 @@ export function createRival({ air, world, fx, fire, ruin, scene, camera, walker,
     get shake() { return gj.shake * 0.7 + stone.shake * 0.5 + shake + (blast.shake ?? 0) * 0.6 + (hole.shake ?? 0) * 0.5 + (twister.shake ?? 0) * 0.4 + (purple.shake ?? 0) * 0.4 + zolt.shake * 0.5; },
     get feet() { return me.feet; },
     /** It goes away, or comes back where it first stood. */
+    /** A target dummy in its place: it thinks of nothing and casts nothing, is drawn as a dummy, and goes back where it stood. */
+    get dummy() { return dummyOn; },
+    set dummy(v) {
+      dummyOn = Boolean(v); dummyFig.visible = dummyOn; body.visible = !dummyOn;
+      cast = null; meleeT = -1; awake = false; guard.clear(); zolt.clear(); stone.clear(); gj.clear(); purple.clear(); domain.clear();
+      me.feet.set(HOME[0], world.ground(HOME[0], HOME[1]), HOME[1]);
+    },
     toggle() { present = !present; fig.visible = present; if (!present) api.reset(true); else { me.feet.set(HOME[0], world.ground(HOME[0], HOME[1]), HOME[1]); awake = false; } },
     reset(keepAway = false) { bolts.length = 0; gusts.length = 0; cast = null; blast.cancel(); hole.release(); twister.release(); purple.clear(); domain.clear(); guard.clear(); zolt.clear(); stone.clear(); gj.clear(); guardT = -1; awake = false; wait = 1.5; for (const k in cool) cool[k] = k === 'domain' ? 20 : 0; if (!keepAway) me.feet.set(HOME[0], world.ground(HOME[0], HOME[1]), HOME[1]); },
     update(dt, realDt) {
@@ -390,7 +414,9 @@ export function createRival({ air, world, fx, fire, ruin, scene, camera, walker,
       eye.copy(me.feet).setY(me.feet.y + 1.66); chest0.copy(me.feet).setY(me.feet.y + 1.1);
       crystal.localToWorld(tip.set(0, 1.4, 0));
       const f = walker.feet, dx = f.x - me.feet.x, dz = f.z - me.feet.z, d = Math.hypot(dx, dz);
-      if (!awake) { if (d < WAKE) { awake = true; heard?.('golem', { what: 'raise' }); } }
+      // (a target dummy: no mind of its own, nothing cast, never woken)
+      if (dummyOn) awake = false;
+      else if (!awake) { if (d < WAKE) { awake = true; heard?.('golem', { what: 'raise' }); } }
       // its bolts and gusts in the air
       for (let i = bolts.length - 1; i >= 0; i--) {
         const b = bolts[i];
@@ -419,11 +445,21 @@ export function createRival({ air, world, fx, fire, ruin, scene, camera, walker,
       if (spells?.blast?.shockP > 0.3 && Math.hypot(spells.blast.centre.x - me.feet.x, spells.blast.centre.z - me.feet.z) < 14) warded(25, 'blast', 1);
       // it faces them, keeps its distance, circles, and casts
       const inp = { move: { x: 0, y: 0 }, look: { x: 0, y: 0 }, sprint: false, jump: false, jumpHeld: false };
+      // (the dummy, thrown out of its place, goes back to it a while after the last blow)
+      if (dummyOn) {
+        homeT = thrownT > 0 || stunT > 0 || !me.grounded ? 0 : homeT + dt;
+        const hx = HOME[0] - me.feet.x, hz = HOME[1] - me.feet.z, hd = Math.hypot(hx, hz);
+        if (homeT > 1.5 && hd > 0.6) { me.yaw = Math.atan2(hx, hz); inp.move.y = 1; inp.sprint = hd > 6; }
+        else if (hd <= 0.6) { const ty = Math.atan2(walker.feet.x - me.feet.x, walker.feet.z - me.feet.z); me.yaw += Math.atan2(Math.sin(ty - me.yaw), Math.cos(ty - me.yaw)) * Math.min(1, dt * 4); }
+        stunT = Math.max(0, stunT - dt);
+      }
       if (awake) {
         me.yaw = Math.atan2(dx, dz);
         strafeT -= dt; if (strafeT <= 0) { strafe = Math.random() < 0.5 ? -1 : 1; strafeT = 1.5 + 2.5 * Math.random(); }
         inp.move.y = d > FAR ? 1 : d < NEAR ? -1 : 0;
         inp.move.x = cast ? strafe * 0.4 : strafe;
+        // (struck a moment ago: it reels, and neither walks nor dashes)
+        stunT = Math.max(0, stunT - dt); if (stunT > 0) { inp.move.x = inp.move.y = 0; inp.sprint = false; }
         inp.sprint = d > FAR + 10 || d < NEAR - 5;
         // out of the way of what comes at it
         dashWait = Math.max(0, dashWait - dt);
@@ -449,7 +485,7 @@ export function createRival({ air, world, fx, fire, ruin, scene, camera, walker,
         const from = threat(V());
         // (a ward drawn in its way, more often than not when it can; else out of the way)
         if (from && !fleeing && guardCool <= 0 && guardT < 0 && Math.random() < 0.55) { guardCool = GUARD_WAIT; if (Math.random() < 0.5) guard.sphere(V(me.feet.x, me.feet.y + 1.1, me.feet.z)); else guardT = 0; raise = 1; crystalMat.color.set('#7fe8ff').multiplyScalar(2.4); }
-        else if (from && dashWait <= 0 && dashT <= 0) {
+        else if (from && dashWait <= 0 && dashT <= 0 && stunT <= 0) {
           // to the side of the way it comes, the side away from where it is going
           dash.set(from.z, 0, -from.x).normalize(); if (Math.random() < 0.5) dash.negate();
           if (fleeing) dash.set(me.feet.x - run.x, 0, me.feet.z - run.z).normalize();
@@ -463,7 +499,7 @@ export function createRival({ air, world, fx, fire, ruin, scene, camera, walker,
         // to the air: a dash up and aside, round them, and a glide down after; again, up to CHAIN times, before it lands
         airWait -= dt;
         const goUp = (me.grounded && airWait <= 0) || (!me.grounded && glideT > 0 && glideT < 0.45 && chain < CHAIN && Math.random() < 0.6);
-        if (goUp && dashT <= 0) {
+        if (goUp && dashT <= 0 && stunT <= 0) {
           chain = me.grounded ? 1 : chain + 1;
           // (aside round them, and nearer or further as it wants to be)
           const sx = -dz / (d || 1), sz = dx / (d || 1), keep = d > FAR ? 0.6 : d < NEAR ? -0.6 : 0;
@@ -482,7 +518,20 @@ export function createRival({ air, world, fx, fire, ruin, scene, camera, walker,
         if (jump && me.grounded) { inp.jump = true; jump = false; }
         // casts: one at a time, and a breath between
         for (const k in cool) cool[k] = Math.max(0, cool[k] - dt);
-        if (cast) { if (casting(dt)) { cool[cast] = WAIT[cast] * (0.8 + 0.4 * Math.random()); cast = null; wait = 0.8 + 0.9 * Math.random(); } }
+        // close in, the staff: three blows, the last throws them (and nothing cast meanwhile)
+        meleeCool = Math.max(0, meleeCool - dt);
+        if (meleeT >= 0) {
+          meleeT += dt; raise = 1;
+          const at = [0.25, 0.55, 0.9];
+          while (meleeN < 3 && meleeT >= at[meleeN]) {
+            meleeN++;
+            if (them(V()).distanceTo(chest0) < 3.8) { const last = meleeN === 3; if (strike(chest0.clone().addScaledVector(them(V()).sub(chest0).normalize(), -0.6), 4.5, last ? 1.3 : 0.55, last ? 10 : 5)) impactFn?.(them(V()), last ? 0.08 : 0.035); }
+            heard?.('cleave', { what: 'draw' });
+          }
+          if (meleeT > 1.15) { meleeT = -1; meleeCool = 3.5; }
+        } else if (!cast && d < 3.2 && meleeCool <= 0 && Math.random() < 0.08) { meleeT = 0; meleeN = 0; }
+        if (meleeT >= 0) { /* (striking with the staff) */ }
+        else if (cast) { if (casting(dt)) { cool[cast] = WAIT[cast] * (0.8 + 0.4 * Math.random()); cast = null; wait = 0.8 + 0.9 * Math.random(); } }
         else if ((wait -= dt) <= 0 && dashT <= 0) { const k = choose(d); if (k) begin(k); else wait = 0.5; }
       }
       if (!cast) raise = Math.max(0, raise - dt * 3);

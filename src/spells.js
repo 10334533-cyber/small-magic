@@ -41,6 +41,10 @@ export const SPELLS = [
   { key: 'colossus', name: 'Colossus', colour: '#ffd27a', pour: false, sides: 10, sandbox: true },
 ].filter((s) => s.key !== 'colossus' || COLOSSUS);
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
+/** How long each waits after it is cast (s): by how much it takes. Zoltraak's shots two seconds; the great ones twenty. */
+export const COOL = { zoltraak: 2, great: 20, cleave: 4, grid: 6, barrier: 4, sphere: 6, domain: 20, purple: 20, time: 15, earth: 6, blue: 8, red: 4, redshot: 3, wind: 2, fire: 2 };
+/** The other button's spell, for each that has one (it waits on its own). */
+const ALT = { cleave: 'grid', zoltraak: 'great', barrier: 'sphere', red: 'redshot' };
 
 export function createSpells({ world, air, fx, fire, staff, beam, ruin, blast, hole, twister, time, cleave, giant, purple, domain, barrier, zoltraak, grid, gojo, earth, camera, walker, dom, onSelect }) {
   const U = air.uniforms, rnd = fx.rnd, cols = SPELLS.map((s) => new THREE.Color(s.colour));
@@ -55,10 +59,11 @@ export function createSpells({ world, air, fx, fire, staff, beam, ruin, blast, h
   if (dom) {
     dom.addEventListener('mousedown', (e) => { if (e.button === 0 && document.pointerLockElement === dom) down = true; });
     addEventListener('mouseup', (e) => { if (e.button === 0) down = false; });
-    addEventListener('keydown', (e) => { const n = ['Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5', 'Digit6', 'Digit7', 'Digit8', 'Digit9', 'Digit0'].indexOf(e.code); if (n >= 0 && n < SPELLS.length) select(n); });
-    dom.addEventListener('wheel', (e) => select(selected + Math.sign(e.deltaY)));
+    addEventListener('keydown', (e) => { const n = ['Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5', 'Digit6', 'Digit7', 'Digit8', 'Digit9', 'Digit0'].indexOf(e.code); if (n >= 0 && n < SPELLS.length && !meleeOn) select(n); });
+    dom.addEventListener('wheel', (e) => { if (!meleeOn) select(selected + Math.sign(e.deltaY)); });
   }
-  let lit = false, altNow = false, altWas = false, gridPassed = null, downWas = false, sigils = null, kickWas = 0;
+  let lit = false, altNow = false, altWas = false, gridPassed = null, downWas = false, sigils = null, kickWas = 0, meleeOn = false;
+  const cd = {}, raw = { down: false, alt: false };
   // What is being cast, for whoever makes the sound of it: which spell; whether one is being gathered to throw and how far;
   // whether one is being poured, where it lands, how wide it has spread there, whether that is water. And `heard` is
   // told of what happens at an instant (a thing thrown, a thing landing, a tree shaken).
@@ -124,6 +129,12 @@ export function createSpells({ world, air, fx, fire, staff, beam, ruin, blast, h
     set gridPassed(fn) { gridPassed = fn; },
     /** Where the circles written as a spell is cast are drawn (sigils.js). */
     set sigils(s) { sigils = s; },
+    /** Melee in hand (melee.js): the buttons are its, and no spell is cast. */
+    set melee(v) { meleeOn = Boolean(v); }, get melee() { return meleeOn; },
+    /** The buttons as they are, whatever is in hand: { down, alt }. */
+    get buttons() { return raw; },
+    /** How long each spell on the bar has yet to wait, and how long it waits in all: [left, of]. */
+    get cools() { return SPELLS.map((s) => [cd[s.key] ?? 0, COOL[s.key] ?? 1]); },
     press() { down = true; }, release() { down = false; },
     get busy() { return bolts.length + gusts.length; },
     /** What is in the air: the fire bolts ({ p, v }) and the gusts ({ x, z, dx, dz, wide }), for whoever would get out of their way. */
@@ -135,6 +146,13 @@ export function createSpells({ world, air, fx, fire, staff, beam, ruin, blast, h
     blast, hole, twister, cleave, giant, purple, domain, barrier, zoltraak, grid, gojo,
     update(dt, realDt = dt) {
       const spell = SPELLS[selected], col = cols[selected];
+      // (a spell that is waiting does not start, though one already begun goes on; with the melee in hand, none does)
+      const rawDown = down, rawAlt = altNow; raw.down = down; raw.alt = altNow;
+      for (const k in cd) cd[k] = Math.max(0, cd[k] - realDt);
+      const busyNow = Boolean(earth?.drawing) || (spell.key === 'zoltraak' && zoltraak && zoltraak.phase !== 'idle') || (spell.key === 'cleave' && cleave && cleave.phase !== 'idle') || (spell.key === 'barrier' && barrier?.phase === 'draw') || (spell.key === 'domain' && domain && domain.phase !== 'idle') || (spell.key === 'purple' && purple && (purple.phase === 'gather' || purple.phase === 'ready')) || (spell.key === 'time' && time && time.phase !== 'idle') || (spell.key === 'blue' && Boolean(gojo?.tracing));
+      if (meleeOn || ((cd[spell.key] ?? 0) > 0 && !busyNow)) down = false;
+      if (meleeOn || (ALT[spell.key] && (cd[ALT[spell.key]] ?? 0) > 0)) altNow = false;
+      const before = { z: zoltraak?.phase, c: cleave?.phase, b: barrier?.phase, d: domain?.phase, t: time?.phase, e: Boolean(earth?.drawing), bo: Boolean(gojo?.blueOpen) };
       camera.getWorldDirection(dir);
       staff.tip(camera, tip);
       const hit = world.aim(camera.position, dir, 70), reach = spell.key === 'frost' ? 17 : 34;
@@ -175,8 +193,8 @@ export function createSpells({ world, air, fx, fire, staff, beam, ruin, blast, h
         hold = 0;
       } else if (spell.key === 'red' && gojo) {
         // Red: pressed, a cone that throws all off; the other button, a light loosed far (gojo.js)
-        if (down && !downWas && gojo.red(camera.position, dir)) kick = 1.8;
-        if (altNow && !altWas) { const to = hit.none ? tmp.copy(camera.position).addScaledVector(dir, 200) : tmp.copy(hit.point); if (gojo.shoot(tip, to.sub(tip))) kick = Math.max(kick, 1); }
+        if (down && !downWas && gojo.red(camera.position, dir)) { kick = 1.8; cd.red = COOL.red; }
+        if (altNow && !altWas) { const to = hit.none ? tmp.copy(camera.position).addScaledVector(dir, 200) : tmp.copy(hit.point); if (gojo.shoot(tip, to.sub(tip))) { kick = Math.max(kick, 1); cd.redshot = COOL.redshot; } }
         power = 1.3 + (down ? 0.6 : 0); circle = 0.3;
         hold = 0;
       } else if (spell.key === 'blue' && gojo) {
@@ -192,7 +210,7 @@ export function createSpells({ world, air, fx, fire, staff, beam, ruin, blast, h
       } else if (spell.key === 'cleave' && cleave) {
         // The Cleave: held, the staff draws its line across the view; let go, everything it crossed is cut (cleave.js)
         // (the other button, while no line is out: a lattice of cuts, thrown: grid.js)
-        if (grid && altNow && !altWas && cleave.phase === 'idle') { camera.getWorldDirection(tmp); grid.fire(camera.position, tmp, V(0, 1, 0).applyQuaternion(camera.quaternion), { passed: gridPassed }); kick = 1.2; }
+        if (grid && altNow && !altWas && cleave.phase === 'idle') { cd.grid = COOL.grid; camera.getWorldDirection(tmp); grid.fire(camera.position, tmp, V(0, 1, 0).applyQuaternion(camera.quaternion), { passed: gridPassed }); kick = 1.2; }
         const was = cleave.phase;
         cleave.hold(down && (cooldown <= 0 || cleave.phase !== 'idle'), camera.position, dir);
         if (cleave.phase === 'aim') { power = 1.1; circle = 0.25; }
@@ -216,7 +234,7 @@ export function createSpells({ world, air, fx, fire, staff, beam, ruin, blast, h
         // Defensive Magic: held, the look draws hexagons of light; let go, they stand (barrier.js)
         barrier.hold(down && (cooldown <= 0 || barrier.phase === 'draw'), realDt);
         // (the other button: a small sphere of cells round them, that goes with them)
-        if (altNow && !altWas && barrier.sphere(V(walker.feet.x, walker.feet.y + 1.1, walker.feet.z))) kick = Math.max(kick, 0.6);
+        if (altNow && !altWas && barrier.sphere(V(walker.feet.x, walker.feet.y + 1.1, walker.feet.z))) { kick = Math.max(kick, 0.6); cd.sphere = COOL.sphere; }
         if (barrier.phase === 'draw') { power = 1.4 + 0.8 * barrier.charge; circle = 0.5 + 0.5 * barrier.charge; }
         hold = 0;
       } else if (spell.key === 'domain' && domain) {
@@ -230,7 +248,7 @@ export function createSpells({ world, air, fx, fire, staff, beam, ruin, blast, h
         purple.hold(down && (cooldown <= 0 || purple.phase === 'gather' || purple.phase === 'ready'), camera.position, dir, dt);
         if (purple.phase === 'gather') { power = 1.2 + 1.5 * purple.charge; circle = 0.3 + 0.7 * purple.charge; }
         else if (purple.phase === 'ready') { power = 2.8 + 0.4 * Math.sin(U.uNow.value * 22); circle = 1; }
-        if (purple.fired) { kick = 1.8; cooldown = 1.2; }
+        if (purple.fired) { kick = 1.8; cooldown = 1.2; cd.purple = COOL.purple; }
         hold = 0;
       } else if (spell.key === 'colossus' && giant) {
         // The Colossus: held, a giant is written behind them and raises his staff as they do; let go, his comes down (giant.js)
@@ -282,6 +300,7 @@ export function createSpells({ world, air, fx, fire, staff, beam, ruin, blast, h
           }
         } else if (hold > 0) {
           if (spell.key === 'fire') throwFire(charge, hit); else throwWind(charge);
+          cd[spell.key] = COOL[spell.key] ?? 2;
           hold = 0;
         }
       } else if (down) {
@@ -365,6 +384,15 @@ export function createSpells({ world, air, fx, fire, staff, beam, ruin, blast, h
         hold += 0;
       } else hold = 0;
 
+      // (what was let go this frame starts to wait)
+      if (before.z === 'draw' && zoltraak?.phase === 'fire') cd.zoltraak = COOL.zoltraak;
+      if (before.z !== 'great' && zoltraak?.phase === 'great') cd.great = COOL.great;
+      if (before.c === 'draw' && cleave?.phase === 'strike') cd.cleave = COOL.cleave;
+      if (before.b === 'draw' && barrier?.phase === 'idle') cd.barrier = COOL.barrier;
+      if (before.d === 'choose' && domain?.phase === 'rise') cd.domain = COOL.domain;
+      if (before.t && before.t !== 'idle' && time?.phase === 'idle') cd.time = COOL.time;
+      if (before.e && !earth?.drawing) cd.earth = COOL.earth;
+      if (!before.bo && gojo?.blueOpen) cd.blue = COOL.blue;
       altWas = altNow; downWas = down;
       cast.key = spell.key; cast.holding = (spell.key === 'fire' || spell.key === 'wind') && down && cooldown <= 0; cast.charge = cast.holding ? charge : 0;
       cast.pour = spell.pour && down ? spell.key : null; cast.target = cast.pour && target ? target : null;
@@ -464,6 +492,7 @@ export function createSpells({ world, air, fx, fire, staff, beam, ruin, blast, h
       if (sigils && kick - kickWas > 0.45) sigils.add(tmp.copy(tip).addScaledVector(dir, 0.6), dir, 0.42 + 0.2 * Math.min(2, kick), [col.r * 2.6, col.g * 2.6, col.b * 2.6], { life: 0.45, spin: 4 });
       kick = Math.max(0, kick - dt * 5);
       kickWas = kick;
+      down = rawDown; altNow = rawAlt;
     },
   };
   select(0);

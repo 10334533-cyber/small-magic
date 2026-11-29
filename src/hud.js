@@ -98,11 +98,17 @@ export function spellBar(box, spells, art = 'ui/') {
     // (a spell with no painted medallion of its own: the drawn one; its number's picture is another's, and not asked for)
     if (s.art !== false) { img.src = `${art}${i + 1}.webp`; it.appendChild(img); }
     const key = document.createElement('i'); key.textContent = i < 9 ? i + 1 : i === 9 ? 0 : ''; it.appendChild(key);
+    // (what it has yet to wait: a shadow that turns away, and the seconds)
+    const cool = document.createElement('b'); cool.style.cssText = 'position:absolute;inset:0;border-radius:50%;display:grid;place-items:center;font:700 15px Georgia,serif;color:#fff;text-shadow:0 1px 3px #000;pointer-events:none;'; it.appendChild(cool); it.cool = cool;
     row.appendChild(it);
     return it;
   });
   let now = -1, told = 0;
   return {
+    /** What each has yet to wait: [left, of] for each. */
+    cools(list) { list.forEach(([left, of], i) => { const c = items[i]?.cool; if (!c) return; if (left > 0.05) { c.textContent = Math.ceil(left); c.style.background = `conic-gradient(#000c ${(left / of) * 360}deg, #0000 0)`; } else if (c.textContent) { c.textContent = ''; c.style.background = ''; } }); },
+    /** Shown or not (the melee's bar takes its place). */
+    shown(v) { box.style.display = v ? '' : 'none'; },
     select(i) {
       if (i === now) return;
       if (items[now]) { items[now].classList.remove('on'); items[now].style.removeProperty('--g'); }

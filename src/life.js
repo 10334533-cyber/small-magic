@@ -22,6 +22,9 @@ export function createLife({ parent = document.body } = {}) {
     #life .num { position: absolute; right: 8px; top: 0; font-size: 10px; line-height: 12px; letter-spacing: .05em; text-shadow: 0 1px 2px #000; }
     #life .hurt { position: absolute; inset: 0; box-shadow: inset 0 0 120px 30px #c0101a; opacity: 0; transition: opacity .35s; }
     #life .down { position: absolute; inset: 0; background: radial-gradient(#3a0006aa, #120002ee); opacity: 0; transition: opacity .5s; display: grid; place-items: center; font-size: 22px; letter-spacing: .3em; }
+    #life .stats { position: absolute; right: 24px; width: min(300px, 40vw); top: 46px; text-align: center; font-size: 11px; line-height: 1.6; letter-spacing: .08em; text-shadow: 0 1px 3px #000c; display: none; }
+    #life .pop { position: absolute; font: 800 22px Georgia, serif; color: #fff; text-shadow: 0 0 6px #000, 0 2px 3px #000; transform: translate(-50%, -50%); transition: transform .8s ease-out, opacity .8s ease-in; letter-spacing: 0; }
+    #life .pop.big { font-size: 34px; color: #ffd27a; }
     #life .back { position: absolute; right: 24px; width: min(300px, 40vw); text-align: center; top: 60px; font-size: 11px; opacity: 0; transition: opacity .3s; text-shadow: 0 1px 3px #000a; }
   `;
   const style = document.createElement('style'); style.textContent = css; document.head.appendChild(style);
@@ -31,14 +34,18 @@ export function createLife({ parent = document.body } = {}) {
     <div class="down"><div>Vaincu</div></div>
     <div class="bar foe"><div class="name">Rival</div><div class="well"><div class="lost"></div><div class="left"></div><div class="num"></div></div></div>
     <div class="back"></div>
+    <div class="stats"></div>
     <div class="bar you"><div class="name">Vous</div><div class="well"><div class="lost"></div><div class="left"></div><div class="num"></div></div></div>`;
   parent.appendChild(root);
   const q = (s) => root.querySelector(s);
   const ui = { you: { left: q('.you .left'), lost: q('.you .lost'), num: q('.you .num'), bar: q('.you') }, rival: { left: q('.foe .left'), lost: q('.foe .lost'), num: q('.foe .num'), bar: q('.foe') } };
-  const hurtEl = q('.hurt'), downEl = q('.down'), backEl = q('.back');
+  const hurtEl = q('.hurt'), downEl = q('.down'), backEl = q('.back'), statsEl = q('.stats');
 
   const st = { you: { hp: MOST, down: 0, last: {} }, rival: { hp: MOST, down: 0, last: {} } };
-  const hooks = { down: null, up: null };
+  const hooks = { down: null, up: null, where: null };
+  // (the target dummy: it is never brought down; each blow is counted, and shown where it landed)
+  let dummy = false;
+  const log = [], tally = { total: 0, last: 0, lastAt: -99 };
   let clock = 0, flash = 0;
 
   function show(who) {
@@ -62,6 +69,19 @@ export function createLife({ parent = document.body } = {}) {
       const s = st[who];
       if (!s || s.down > 0 || n <= 0) return 0;
       if (key) { if (clock - (s.last[key] ?? -99) < gap) return 0; s.last[key] = clock; }
+      if (who === 'rival' && dummy) {
+        // counted, never taken off: a number where it landed, the last, the whole, and how much a second
+        if (clock - tally.lastAt > 5) { tally.total = 0; log.length = 0; }
+        tally.total += n; tally.last = n; tally.lastAt = clock; log.push([clock, n]);
+        const at = hooks.where?.();
+        if (at) {
+          const p = document.createElement('div'); p.className = 'pop' + (n >= 20 ? ' big' : ''); p.textContent = Math.round(n);
+          p.style.left = `${at.x + (Math.random() - 0.5) * 40}px`; p.style.top = `${at.y}px`; root.appendChild(p);
+          requestAnimationFrame(() => { p.style.transform = `translate(-50%, -50%) translate(${(Math.random() - 0.5) * 50}px, -70px)`; p.style.opacity = 0; });
+          setTimeout(() => p.remove(), 900);
+        }
+        return n;
+      }
       s.hp = Math.max(0, s.hp - n);
       show(who);
       if (who === 'you') { flash = Math.min(1, flash + 0.35 + n / 60); }
@@ -76,8 +96,18 @@ export function createLife({ parent = document.body } = {}) {
     reset() { for (const who of ['you', 'rival']) { st[who].hp = MOST; st[who].down = 0; st[who].last = {}; show(who); } downEl.style.opacity = 0; backEl.style.opacity = 0; },
     /** The rival's bar is shown only while it is there. */
     set rivalHere(v) { ui.rival.bar.style.opacity = v ? 1 : 0.25; },
+    /** The rival is a target dummy: never brought down, every blow counted. */
+    set dummy(v) { dummy = Boolean(v); st.rival.hp = MOST; show('rival'); q('.foe .name').textContent = dummy ? 'Mannequin' : 'Rival'; statsEl.style.display = dummy ? 'block' : 'none'; },
+    get dummy() { return dummy; },
+    /** Where on the screen the rival is now (for the numbers): fn() gives { x, y } or nothing. */
+    set where(fn) { hooks.where = fn; },
     update(realDt) {
       clock += realDt;
+      if (dummy) {
+        while (log.length && clock - log[0][0] > 4) log.shift();
+        const sum = log.reduce((a, l) => a + l[1], 0), span = log.length ? Math.max(1, clock - log[0][0]) : 1;
+        statsEl.innerHTML = `dernier coup <b>${Math.round(tally.last)}</b> · total <b>${Math.round(tally.total)}</b><br>DPS (4 s) <b>${(sum / span).toFixed(1)}</b>`;
+      }
       flash = Math.max(0, flash - realDt * 2.2);
       hurtEl.style.opacity = flash.toFixed(2);
       for (const who of ['you', 'rival']) {
