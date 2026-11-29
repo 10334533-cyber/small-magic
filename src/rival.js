@@ -66,21 +66,23 @@ export function createRival({ air, world, fx, fire, ruin, scene, camera, walker,
   let train = null, trainT = 0;
   // (the clash: while it gathers its Cleave the world goes slow, that they may meet it with theirs; if theirs is out
   // as it lets go, the two meet: sparks, steel on steel, and all about them cut)
-  let cleaveMine = false, clashArmed = false;
+  let cleaveMine = false, clashArmed = false, clashT = 9;
   const CLASH_SLOW = 0.3, CLASH_GATHER = 0.6;
   function clash(at, away) {
-    impactFn?.(at.clone(), 0.2);
-    shake = Math.max(shake, 1.6);
+    impactFn?.(at.clone(), 0.42, 0.4);
+    shake = Math.max(shake, 2.6); clashT = 0;
     heard?.('clash', { p: at.clone() });
     // sparks: a burst of them, white and gold and red, and a ring of light
-    for (let i = 0; i < 220; i++) { const a = Math.random() * 6.283, b = Math.acos(2 * Math.random() - 1), s = 6 + 22 * Math.random(); fx.spawn({ kind: 1, x: at.x, y: at.y, z: at.z, vx: Math.sin(b) * Math.cos(a) * s, vy: Math.cos(b) * s * 0.7 + 2, vz: Math.sin(b) * Math.sin(a) * s, life: 0.3 + 0.5 * Math.random(), size: [0.06, 0.014], colour: [[1, 0.95, 0.85], [1, 0.75, 0.3], [1, 0.25, 0.12]][i % 3], grav: -9, drag: 1.2 }); }
+    for (let i = 0; i < 600; i++) { const a = Math.random() * 6.283, b = Math.acos(2 * Math.random() - 1), s = 6 + 22 * Math.random(); fx.spawn({ kind: 1, x: at.x, y: at.y, z: at.z, vx: Math.sin(b) * Math.cos(a) * s, vy: Math.cos(b) * s * 0.7 + 2, vz: Math.sin(b) * Math.sin(a) * s, life: 0.4 + 0.9 * Math.random(), size: [0.09, 0.02], colour: [[1.6, 1.5, 1.3], [1.4, 0.9, 0.3], [1.4, 0.3, 0.12]][i % 3], grav: -9, drag: 1 }); }
+    for (let i = 0; i < 3; i++) fx.spawn({ kind: 6, x: at.x, y: at.y, z: at.z, life: 0.35 + 0.2 * i, size: [3 + 3 * i, 14 + 8 * i], colour: [1.8, 1.5, 1.2], alpha: 1 - 0.25 * i });
     fx.spawn({ kind: 6, x: at.x, y: at.y, z: at.z, life: 0.25, size: [1.5, 9], colour: [1.6, 1.4, 1.2], alpha: 1 });
     // and all about them, cut: slashes every way out from where they met
-    for (let i = 0; i < 9; i++) {
+    for (let i = 0; i < 16; i++) {
       const a = (i / 9) * 6.283 + Math.random() * 0.5, w = V(Math.cos(a), (Math.random() - 0.4) * 0.5, Math.sin(a)).normalize();
       const from = at.clone().addScaledVector(w, -2), side = tmp.crossVectors(w, V(0, 1, 0)).normalize().applyAxisAngle(w, Math.random() * Math.PI), h = Math.tan(0.25 + 0.2 * Math.random());
-      cleave?.slice(from, w.clone().addScaledVector(side, -h).normalize(), w.clone().addScaledVector(side, h).normalize(), 14 + 10 * Math.random());
-      for (let k = 0; k <= 24; k++) { const p = from.clone().addScaledVector(w.clone().addScaledVector(side, (k / 12 - 1) * h).normalize(), 9); fx.spawn({ kind: 3, x: p.x, y: p.y, z: p.z, life: 0.35, size: [0.3, 0.08], colour: k % 3 ? [1, 0.25, 0.12] : [1, 0.95, 0.9] }); }
+      cleave?.slice(from, w.clone().addScaledVector(side, -h).normalize(), w.clone().addScaledVector(side, h).normalize(), 22 + 14 * Math.random());
+      { const g0 = at.clone().addScaledVector(w, 2), g1 = at.clone().addScaledVector(w, 14 + 10 * Math.random()); if (world.digs) world.gash([[g0.x, g0.z], [g1.x, g1.z]], 0.35, 0.8, { lip: 0.1, small: 2, later: true }); }
+      for (let k = 0; k <= 40; k++) { const p = from.clone().addScaledVector(w.clone().addScaledVector(side, (k / 20 - 1) * h).normalize(), 12); fx.spawn({ kind: 3, x: p.x, y: p.y, z: p.z, life: 0.6, size: [0.45, 0.12], colour: k % 3 ? [1.4, 0.25, 0.12] : [1.6, 1.5, 1.4] }); }
     }
     // it is thrown back off the meeting
     knock.set(0, 0, 0); thrown.copy(away).setY(0).normalize().multiplyScalar(14); thrownT = 0.6; stunT = 1; me.vel.y = Math.max(me.vel.y, 5); me.grounded = false;
@@ -406,7 +408,9 @@ export function createRival({ air, world, fx, fire, ruin, scene, camera, walker,
     get shake() { return gj.shake * 0.7 + stone.shake * 0.5 + shake + (blast.shake ?? 0) * 0.6 + (hole.shake ?? 0) * 0.5 + (twister.shake ?? 0) * 0.4 + (purple.shake ?? 0) * 0.4 + zolt.shake * 0.5; },
     get feet() { return me.feet; },
     /** How fast the world goes for it: slow while it gathers its Cleave, that they may meet it. */
-    get pace() { return cast === 'cleave' && castT < CLASH_GATHER && present ? CLASH_SLOW : 1; },
+    get pace() { if (clashT < 0.35) return 0.02; if (clashT < 1.2) return 0.15 + 0.85 * ((clashT - 0.35) / 0.85) ** 2; return cast === 'cleave' && castT < CLASH_GATHER && present ? CLASH_SLOW : 1; },
+    /** The clash seen: the view drawn in, and white a moment. */
+    get fov() { return clashT < 0.6 ? -16 * (1 - clashT / 0.6) ** 2 : 0; }, get white() { return clashT < 0.18 ? 1 - clashT / 0.18 : 0; },
     /** It goes away, or comes back where it first stood. */
     /** A target dummy in its place: it thinks of nothing and casts nothing, is drawn as a dummy, and goes back where it stood. */
     get dummy() { return dummyOn; },
@@ -420,6 +424,7 @@ export function createRival({ air, world, fx, fire, ruin, scene, camera, walker,
     update(dt, realDt) {
       shake = Math.max(0, shake - realDt * 2);
       if (cleaveMine && cleave?.phase === 'idle') cleaveMine = false;
+      clashT += realDt;
       if (cast !== 'cleave') clashArmed = false;
       // (theirs out while it gathers, even with the world stopped for theirs: they have met it)
       else if (cleave && cleave.phase !== 'idle' && cleave.phase !== 'aim' && !cleaveMine) clashArmed = true;
