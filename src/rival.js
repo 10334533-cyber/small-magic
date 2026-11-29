@@ -69,6 +69,8 @@ export function createRival({ air, world, fx, fire, ruin, scene, camera, walker,
   let cleaveMine = false, clashArmed = false, clashT = 9;
   const CLASH_SLOW = 0.3, CLASH_GATHER = 0.6;
   let glassLineFn = null;
+  // (the clash's cuts, made a few each frame rather than all at once)
+  const cutsDue = [];
   function clash(at, away, c0, c1) {
     impactFn?.(at.clone(), 0.42, 0.4);
     shake = Math.max(shake, 2.6); clashT = 0;
@@ -83,14 +85,14 @@ export function createRival({ air, world, fx, fire, ruin, scene, camera, walker,
     for (let i = 0; i < 16; i++) {
       const a = (i / 9) * 6.283 + Math.random() * 0.5, w = V(Math.cos(a), (Math.random() - 0.4) * 0.5, Math.sin(a)).normalize();
       const from = at.clone().addScaledVector(w, -2), side = tmp.crossVectors(w, V(0, 1, 0)).normalize().applyAxisAngle(w, Math.random() * Math.PI), h = Math.tan(0.25 + 0.2 * Math.random());
-      cleave?.slice(from, w.clone().addScaledVector(side, -h).normalize(), w.clone().addScaledVector(side, h).normalize(), 22 + 14 * Math.random());
-      { const g0 = at.clone().addScaledVector(w, 2), g1 = at.clone().addScaledVector(w, 14 + 10 * Math.random()); if (world.digs) world.gash([[g0.x, g0.z], [g1.x, g1.z]], 0.35, 0.8, { lip: 0.1, small: 2, later: true }); }
+      { const s0 = w.clone().addScaledVector(side, -h).normalize(), s1 = w.clone().addScaledVector(side, h).normalize(), r = 22 + 14 * Math.random(), fr = from.clone(); cutsDue.push(() => cleave?.slice(fr, s0, s1, r)); }
+      { const g0 = at.clone().addScaledVector(w, 2), g1 = at.clone().addScaledVector(w, 14 + 10 * Math.random()); if (world.digs) cutsDue.push(() => world.gash([[g0.x, g0.z], [g1.x, g1.z]], 0.35, 0.8, { lip: 0.1, small: 2, later: true, relay: false })); }
       // (seen as the domain's cuts are: long, thick, and with them the line of the cut across its sheet)
       domain.mark(from.clone().addScaledVector(w.clone().addScaledVector(side, -h).normalize(), 12), from.clone().addScaledVector(w.clone().addScaledVector(side, h).normalize(), 12), 1.8, 0.9);
       domain.mark(at.clone().addScaledVector(w, 1.5), at.clone().addScaledVector(w, 18 + 10 * Math.random()), 1.4, 0.8);
     }
     // and the air all about cut, everywhere about the meeting, as in the Shrine: and what stands there cut with it
-    for (let i = 0; i < 90; i++) { const c = at.clone().add(V((Math.random() - 0.5) * 30, (Math.random() - 0.3) * 10, (Math.random() - 0.5) * 30)), dd = V(Math.random() - 0.5, (Math.random() - 0.5) * 0.6, Math.random() - 0.5).normalize(), L = 2 + 6 * Math.random(); const ca = c.clone().addScaledVector(dd, -L / 2), cb = c.clone().addScaledVector(dd, L / 2); domain.mark(ca, cb, 0.6 + 0.6 * Math.random(), 0.45 + 0.5 * Math.random()); ruin?.slash(ca, cb, 0.35, 4 + 4 * Math.random()); }
+    for (let i = 0; i < 90; i++) { const c = at.clone().add(V((Math.random() - 0.5) * 30, (Math.random() - 0.3) * 10, (Math.random() - 0.5) * 30)), dd = V(Math.random() - 0.5, (Math.random() - 0.5) * 0.6, Math.random() - 0.5).normalize(), L = 2 + 6 * Math.random(); const ca = c.clone().addScaledVector(dd, -L / 2), cb = c.clone().addScaledVector(dd, L / 2); domain.mark(ca, cb, 0.6 + 0.6 * Math.random(), 0.45 + 0.5 * Math.random()); { const pw = 4 + 4 * Math.random(); cutsDue.push(() => ruin?.slash(ca, cb, 0.35, pw)); } }
     // it is thrown back off the meeting
     knock.set(0, 0, 0); thrown.copy(away).setY(0).normalize().multiplyScalar(14); thrownT = 0.6; stunT = 1; me.vel.y = Math.max(me.vel.y, 5); me.grounded = false;
   }
@@ -436,6 +438,8 @@ export function createRival({ air, world, fx, fire, ruin, scene, camera, walker,
       shake = Math.max(0, shake - realDt * 2);
       if (cleaveMine && cleave?.phase === 'idle') cleaveMine = false;
       clashT += realDt;
+      // (as many as four thousandths of a second allow, each frame; at least one)
+      if (cutsDue.length) { const t0 = performance.now(); do cutsDue.shift()(); while (cutsDue.length && performance.now() - t0 < 4); }
       if (cast !== 'cleave') clashArmed = false;
       // (theirs out while it gathers, even with the world stopped for theirs: they have met it)
       // (theirs struck while it gathers: they meet now, at the instant of theirs, and its own goes nowhere)
