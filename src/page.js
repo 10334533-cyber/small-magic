@@ -441,6 +441,8 @@ export function createPage(renderer) {
   const stage = new THREE.Scene();
   stage.add(quad);
   const flat = new THREE.Camera(), v = new THREE.Vector3(), fwd = new THREE.Vector3();
+  const w2 = new THREE.Vector2(), vs = new THREE.Vector3();
+  const onScreen = (camera, p, out) => { vs.copy(p).applyMatrix4(camera.matrixWorldInverse); if (vs.z > -0.3) vs.z = -0.3; vs.applyMatrix4(camera.projectionMatrix); return out.set(vs.x * 0.5 + 0.5, vs.y * 0.5 + 0.5); };
   const domeAt = new THREE.Vector3();
   return {
     depth: scene.depthTexture,
@@ -487,9 +489,10 @@ export function createPage(renderer) {
      */
     sky(camera, place, radius, power, drag, t) {
       const u = print.uniforms.uSky.value, d = camera.position.distanceTo(place);
-      v.copy(place).project(camera);
-      if (power <= 0 || v.z > 1 || v.z < -1) { u.w = 0; return; }
-      u.set(v.x * 0.5 + 0.5, v.y * 0.5 + 0.5, radius / (2 * Math.tan((camera.fov * Math.PI) / 360) * Math.max(d, 1)), power);
+      if (power <= 0) { u.w = 0; return; }
+      // (where it was taken may be behind the eye, or right by it: drawn then from off to that side, no wider than up close)
+      onScreen(camera, place, w2);
+      u.set(w2.x, w2.y, Math.min(0.2, radius / (2 * Math.tan((camera.fov * Math.PI) / 360) * Math.max(d, 1))), power);
       print.uniforms.uSkyDir.value.set(drag.x, drag.y, t, 0);
     },
     /** Where the strand of grabbed space is drawn to (x, y on the screen, 0 to 1) and how thin it is there (0 to 1). */
