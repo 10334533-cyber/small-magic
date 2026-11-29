@@ -41,7 +41,7 @@ const F = 1 / 30;
 // How many times faster than that the instant runs (the impact frames shorter by as much): the staff's; a domain's says its own.
 const BRISK = 1.5;
 // (the palettes it is drawn in, one taken at random each time: as the Shrine's are, red and black, or white and red)
-const PALETTE = [1, 1, 0.5];
+const PALETTE = [1];
 // (three frames first in which a charge runs the length of the seam, from where it was begun to the staff's point: then the instant)
 const T = { write: 3 * F, duo: 5 * F, flash: 6 * F, dark: 10 * F, flash2: 11 * F, back: 13 * F, still: 14 * F, rings: 14 * F };
 // The quick instant (a domain's, many to the second): the same beats, from the two colours on, a frame or two each:

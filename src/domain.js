@@ -12,7 +12,9 @@ import * as THREE from 'three';
 import { AIR } from './air.js';
 
 /** Which spell's key makes which domain. */
-export const DOMAINS = { cleave: { kind: 'shrine', name: 'Malevolent Shrine' } };
+// (chosen by the key held with it: 1, the Shrine as it first was, its great Cleaves only, each with its whole instant, slower and
+// heavier; 2, as it is now, its cuts beyond number)
+export const DOMAINS = { earth: { kind: 'classic', name: 'Malevolent Shrine (first)', n: 1 }, barrier: { kind: 'shrine', name: 'Malevolent Shrine', n: 2 } };
 /** The dome's radius (m); how long it takes to rise, how long it stands, how long it takes to fall (s). */
 /** How wide it is: so wide unless changed (Domain held, and the wheel), between these. */
 const R0 = 24, R_MIN = 10, R_MAX = 60;
@@ -133,7 +135,9 @@ export function createDomain({ air, world, fx, ruin, scene, camera, cleave, hear
     const h = Math.tan(SPAN[0] + (SPAN[1] - SPAN[0]) * Math.random());
     d0.copy(tmp).addScaledVector(across, -h).normalize(); d1.copy(tmp).addScaledVector(across, h).normalize();
     // (no slowing of the world after it: with one every second the world would never be at its own pace)
-    cleave.strike(eye.clone(), d0, d1, { reach: R * 1.6, red: [1, 1, 0.5][Math.floor(Math.random() * 3)], circle: true, after: false, pace: 4, stops: false, hold: false });
+    // (the first Shrine's: each with the whole of its instant, the world stopped for it and slow after; now's: quick, the world going on)
+    if (kind === 'classic') cleave.strike(eye.clone(), d0, d1, { reach: R * 1.6, red: 1, circle: true, after: true, hold: false });
+    else cleave.strike(eye.clone(), d0, d1, { reach: R * 1.6, red: 1, circle: true, after: false, pace: 4, stops: false, hold: false });
     struckN++;
     return true;
   }
@@ -225,7 +229,7 @@ export function createDomain({ air, world, fx, ruin, scene, camera, cleave, hear
       aA.needsUpdate = aB.needsUpdate = aT.needsUpdate = aW.needsUpdate = aK.needsUpdate = true; cuts.visible = true;
     },
     /** What the tip under the view says while it waits. */
-    get tip() { return Object.entries(DOMAINS).map(([, d]) => `9: ${d.name}`).join('   '); },
+    get tip() { return Object.entries(DOMAINS).map(([, d]) => `${d.n}: ${d.name}`).join('   '); },
     light,
     /** For the page and the eye. */
     /** How many cuts have been made (for looking into it). */
@@ -287,7 +291,7 @@ export function createDomain({ air, world, fx, ruin, scene, camera, cleave, hear
           next -= realDt; gashes = Math.min(30, gashes + realDt * 80);
           frameVictims = hooks.victims?.() ?? [];
           if (clock - treesAt > 1) { treesAt = clock; domeTrees = world.trees.filter((t, k) => k && !t.gone && Math.hypot(t.x - C.x, t.z - C.z) < R * 0.9); }
-          while (next <= 0) {
+          while (kind !== 'classic' && next <= 0) {
             next += 1 / SLASHES;
             const vs = frameVictims;
             if (vs.length && Math.random() < AIMED) { const v = vs[Math.floor(Math.random() * vs.length)]; A.copy(v.p).add(tmp.set(rnd(0.6), rnd(0.6), rnd(0.6))); }
@@ -300,7 +304,7 @@ export function createDomain({ air, world, fx, ruin, scene, camera, cleave, hear
             cut(A, B, Math.random() < 0.008, 0.55 + 0.45 * Math.random());
           }
           // and every second or so, a true Cleave (its instant stops the world: the dome is timed by the clock on the wall)
-          if (strikes && (nextStrike -= realDt) <= 0 && strike(eye)) nextStrike = STRIKE * (0.85 + 0.3 * Math.random());
+          if (strikes && (nextStrike -= realDt) <= 0 && strike(eye)) nextStrike = (kind === 'classic' ? 1.1 : STRIKE) * (0.85 + 0.3 * Math.random());
           shake = Math.max(shake, 0.12);
           if (real >= LIVE) { phase = 'fall'; since = 0; heard?.('domain', { what: 'end' }); }
         } else {
