@@ -112,7 +112,7 @@ export function createSky({ world, ruin, fx, camera, heard, impact, scene }) {
   let thin = 1, handSeen = false, d0 = 0;
   // the strand is drawn where the look leads it: its tip a metre before them along the look, the way it has come kept,
   // so that it bends as the look sweeps; how tight it is, is how long it has been drawn
-  const PATH = Array.from({ length: 8 }, () => V()), trail = [], tip = V(), lastTip = V(), realHand = V(), lastDir = V(), lastAt = V();
+  const PATH = Array.from({ length: 8 }, () => V()), RAW = Array.from({ length: 8 }, () => V()), tipWant = V(), trail = [], tip = V(), lastTip = V(), realHand = V(), lastDir = V(), lastAt = V();
   let travel = 0;
   /** The point so far along the strand (0: where it was taken; 1: its tip). */
   function pathAt(u, out) {
@@ -128,7 +128,7 @@ export function createSky({ world, ruin, fx, camera, heard, impact, scene }) {
       const s = (L * k) / 7;
       while (j < pts.length - 1 && cum[j] < s) j++;
       const seg = Math.max(1e-6, cum[j] - cum[j - 1]);
-      PATH[k].copy(pts[j - 1]).lerp(pts[j], Math.max(0, Math.min(1, (s - cum[j - 1]) / seg)));
+      RAW[k].copy(pts[j - 1]).lerp(pts[j], Math.max(0, Math.min(1, (s - cum[j - 1]) / seg)));
     }
     return L;
   }
@@ -300,17 +300,21 @@ export function createSky({ world, ruin, fx, camera, heard, impact, scene }) {
       // its tip: a metre before them, along the look (never behind them); the way it has come kept, so that it bends
       const hr = hooks.hand?.(realHand);
       tmp.set(0, 0, -1).applyQuaternion(camera.quaternion);
-      tip.copy(camera.position).addScaledVector(tmp, (hr ? camera.position.distanceTo(hr) : 0) + 1);
+      tipWant.copy(camera.position).addScaledVector(tmp, (hr ? camera.position.distanceTo(hr) : 0) + 2);
+      if (Number.isNaN(lastTip.y)) tip.copy(tipWant); else tip.lerp(tipWant, 1 - Math.exp(-realDt * 9));
       // (drawn by the look's sweep about them, in turns, and by walking off)
-      { const c = camera.position, d = V(0, 0, -1).applyQuaternion(camera.quaternion);
+      { const c = hr ?? camera.position, d = V(0, 0, -1).applyQuaternion(camera.quaternion);
         if (!Number.isNaN(lastTip.y)) { const ang = Math.acos(Math.max(-1, Math.min(1, d.dot(lastDir)))), walk = c.distanceTo(lastAt); if (walk < 3) travel += ang + walk * 0.12; }
         lastDir.copy(d); lastAt.copy(c); lastTip.copy(tip); }
       const last = trail.length ? trail[trail.length - 1] : P;
       if (tip.distanceTo(last) > 0.35) { trail.push(tip.clone()); if (trail.length > 80) trail.splice(0, 2, trail[0].clone().lerp(trail[1], 0.5)); }
+      const fresh = Number.isNaN(PATH[0].y) || t <= realDt * 1.5;
       const L = lay();
+      for (let pass = 0; pass < 2; pass++) for (let k = 1; k < 7; k++) tmp3.copy(RAW[k - 1]).add(RAW[k + 1]).addScaledVector(RAW[k], 2).multiplyScalar(0.25), RAW[k].copy(tmp3);
+      { const a = fresh ? 1 : 1 - Math.exp(-realDt * 10); for (let k = 0; k < 8; k++) PATH[k].lerp(RAW[k], a); PATH[0].copy(P); }
       // how tight: by how far it has been drawn (the look's sweep, and walking), a little by how long it is held; the
       // same wherever it lies, before them or behind
-      tension = Math.min(BREAK + 0.01, travel * 0.25 + t * 0.01);
+      tension = Math.min(BREAK + 0.01, travel * 0.075 + t * 0.005);
       thin = 1 - 0.45 * Math.max(0, (tension / BREAK - 0.5) / 0.5) ** 1.5;
       // the strand ends at its tip, and the hand reaches for it
       hand.copy(tip); handSeen = true; const h = tip;
