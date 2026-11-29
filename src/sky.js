@@ -178,7 +178,7 @@ export function createSky({ world, ruin, fx, camera, heard, impact, scene }) {
   // let go before it breaks: the strand is sent off as it is, floating out slowly from the hand, and drifts back to
   // where it was taken after a while, there to fall apart; whoever it passes is struck
   let flying = false, flyT = 0, flyK = 0, flyHit = false;
-  const tipF = V(), tipV = V();
+  const tipF = V(), tipV = V(), tailF = V();
   const FLY_OUT = 1.1;
   let charging = false, cT = 0, lastK = 0, grabbing = false, t = 0, tension = 0, clock = 0, power = 0, crackAmt = 0, crackR = CRACK_R, crackLife = CRACK_T, shake = 0, wasDown = false;
 
@@ -237,7 +237,7 @@ export function createSky({ world, ruin, fx, camera, heard, impact, scene }) {
     get tension() { return tension; },
     get shake() { return shake; },
     /** What the eye sees of it (page.js sky, skyCrack). */
-    get place() { return P; }, get radius() { return charging ? R * 1.3 : 22; },
+    get place() { return flying ? tailF : P; }, get radius() { return charging ? R * 1.3 : flying ? 2.2 : 22; },
     /** How much of the strand has cracked (0 to 1). */
     get strandCracked() { return grabbing ? Math.max(0, Math.min(1, (tension / BREAK - 0.62) / 0.38)) ** 1.3 : 0; }, get power() { return power; }, get drag() { return drag; }, get t() { return clock; },
     get crackAt() { return crackAt; }, get crackR() { return crackR; }, get crackAmt() { return crackAmt; },
@@ -412,8 +412,9 @@ export function createSky({ world, ruin, fx, camera, heard, impact, scene }) {
           tipF.lerp(P, 1 - Math.exp(-realDt * 6));
         }
         const g = world.ground(tipF.x, tipF.z) + 0.4; if (tipF.y < g) { tipF.y = g; if (tipV.y < 0) tipV.y = 0; }
+        { const back = flyT < FLY_OUT && tipV.lengthSq() > 0.01 ? tmp.copy(tipV).negate().normalize() : tmp.copy(P).sub(tipF).normalize(); tailF.copy(tipF).addScaledVector(back, Math.min(5, tipF.distanceTo(P))); }
         proj.copy(tipF).project(camera); to.set(proj.x * 0.5 + 0.5, proj.y * 0.5 + 0.5); hand.copy(tipF); handSeen = true;
-        drag.set(proj.x, proj.y); tmp2.copy(P).project(camera); drag.sub(tmp.set(tmp2.x, tmp2.y, 0)); drag.x *= camera.aspect; if (drag.lengthSq() > 1e-8) drag.normalize().multiplyScalar(0.11);
+        drag.set(proj.x, proj.y); tmp2.copy(tailF).project(camera); drag.sub(tmp.set(tmp2.x, tmp2.y, 0)); drag.x *= camera.aspect; if (drag.lengthSq() > 1e-8) drag.normalize().multiplyScalar(0.11);
         const fade = flyT < FLY_OUT ? 1 : Math.min(1, tipF.distanceTo(P) / 3);
         power = Math.min(1.0, 0.22 + 0.5 * flyK * BREAK) * (0.6 + 0.4 * fade);
         // whoever it passes is struck, once
