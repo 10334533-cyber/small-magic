@@ -209,7 +209,7 @@ spellsBar.select(spells?.selected ?? 0);
 const rival = spells ? createRival({ air, world, fx, fire, ruin, scene, camera, walker, spells, cleave, barrier, grid, heard: (what, o) => sound?.cue(what, o) }) : null;
 // (a Cleave's cut, whoever's, cuts a Hollow Purple in its way in two: theirs, or the rival's)
 cleave?.onCut((sheet) => {
-  purple?.cutBy(sheet); rival?.purple.cutBy(sheet); slashes?.cutBy(sheet);
+  purple?.cutBy(sheet); rival?.purple.cutBy(sheet); slashes?.cutBy(sheet); golem?.cutBy(sheet);
   // (a cut through the rival hurts it: one of theirs, that is, not its own, which start where it stands)
   if (rival?.present) {
     const c = new THREE.Vector3(rival.feet.x, rival.feet.y + 1.1, rival.feet.z), v = c.clone().sub(sheet.eye), far = v.length(), off = v.dot(sheet.n);

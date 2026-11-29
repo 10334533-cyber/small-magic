@@ -96,7 +96,9 @@ export function createRival({ air, world, fx, fire, ruin, scene, camera, walker,
       domain.mark(at.clone().addScaledVector(w, 1.5), at.clone().addScaledVector(w, 18 + 10 * Math.random()), 1.4, 0.8);
     }
     // the ground beneath the meeting broken open: a crater, its turf and earth thrown up
-    { const gx = at.x, gz = at.z, g = world.ground(gx, gz); if (world.digs && at.y - g < 9 && g > world.water) cutsDue.unshift(() => { world.dig(gx, gz, 5.5, 2.6, { rays: 1.4 }); ruin?.heave?.(gx, gz, 5.5, { sods: 30, clods: 70, power: 1.6 }); ruin?.blast?.(V(gx, g + 0.5, gz), 6, 2.2); }); }
+    { const gx = at.x, gz = at.z, g = world.ground(gx, gz); if (world.digs && at.y - g < 12 && g > world.water) cutsDue.unshift(() => { world.dig(gx, gz, 9, 4.2, { rays: 1.8 }); ruin?.heave?.(gx, gz, 9, { sods: 60, clods: 140, power: 2.4 }); }); }
+    // (and the blow of it: what stands near is thrown down, far)
+    cutsDue.unshift(() => { ruin?.blast?.(at.clone(), 26, 5.5); ruin?.blast?.(at.clone(), 12, 7); });
     // and the air all about cut, everywhere about the meeting, as in the Shrine: and what stands there cut with it
     for (let i = 0; i < 90; i++) { const c = at.clone().add(V((Math.random() - 0.5) * 30, (Math.random() - 0.3) * 10, (Math.random() - 0.5) * 30)), dd = V(Math.random() - 0.5, (Math.random() - 0.5) * 0.6, Math.random() - 0.5).normalize(), L = 2 + 6 * Math.random(); const ca = c.clone().addScaledVector(dd, -L / 2), cb = c.clone().addScaledVector(dd, L / 2); domain.mark(ca, cb, 0.6 + 0.6 * Math.random(), 0.45 + 0.5 * Math.random()); { const pw = 4 + 4 * Math.random(); cutsDue.push(() => ruin?.slash(ca, cb, 0.35, pw)); } }
     // it is thrown back off the meeting

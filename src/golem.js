@@ -104,6 +104,28 @@ export function createGolem({ ruin, world, fx, walker, camera, heard }) {
 
   const api = {
     get phase() { return st.phase; },
+    /**
+     * A Cleave's sheet (cleave.js onCut), or a flying slash's: if it passes through the golem, it does not stand it:
+     * it falls, cut, and what is either side of the cut is thrown apart, broken.
+     */
+    cutBy({ eye, n, e1, e2, theta, reach }) {
+      if (!rig.live || st.phase === 'dead') return false;
+      const g = world.ground(st.x, st.z), p = new THREE.Vector3(), hits = [];
+      for (let h = 1; h <= 22; h += 1.5) {
+        p.set(st.x, g + h, st.z).sub(eye);
+        if (Math.abs(p.dot(n)) > 3.2 || p.length() > reach + 4) continue;
+        const a = Math.atan2(p.dot(e2), p.dot(e1)); if (a < Math.min(0, theta) - 0.2 || a > Math.max(0, theta) + 0.2) continue;
+        hits.push(g + h);
+      }
+      if (!hits.length) return false;
+      st.phase = 'dead'; heard?.('golem', { what: 'fall', x: st.x, z: st.z });
+      const away = new THREE.Vector3(st.x, 0, st.z).sub(new THREE.Vector3(eye.x, 0, eye.z)).normalize();
+      rig.fall([away.x * 6, -away.z * 6, 2]);
+      // (broken where it was cut, and thrown apart either side)
+      for (const y of hits) { const c = new THREE.Vector3(st.x, y, st.z); ruin.blast(c.clone().addScaledVector(n, 1.2), 5, 3.2); ruin.blast(c.clone().addScaledVector(n, -1.2), 5, 3.2); }
+      shake = Math.max(shake, 1.4 * near(st.x, st.z));
+      return true;
+    },
     /** How hard the eye is shaken. */
     get shake() { return shake; },
     update(dt, realDt) {
