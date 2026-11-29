@@ -129,6 +129,17 @@ export function createSky({ world, ruin, fx, camera, heard, impact, scene }) {
     const g = world.ground(p.x, p.z);
     if (crater && world.digs && p.y - g < r * 0.6 && g > world.water) { world.dig(p.x, p.z, r * 0.55, Math.min(2.5, r * 0.3)); ruin?.heave?.(p.x, p.z, r * 0.55, { sods: 8, clods: 18, power: 1 }); }
   }
+  /** The strand's other end, at the hand, goes off as well: glass, a blow, a flash; so hard (0 to 1). */
+  function endBurst(k, way) {
+    if (!handSeen) return;
+    const e = hand.clone();
+    fallAsGlass(e, 1.2 + 2.8 * k, way, 8 + 8 * k, Math.round(50 + 150 * k));
+    shards(e, Math.round(30 + 90 * k), 8 + 12 * k);
+    ruin?.blast(e, 2.5 + 5 * k, 1.2 + 2 * k);
+    throwFrom(e, 3 + 6 * k, 12 + 18 * k, 5 + 5 * k, Math.round(4 + 16 * k), way);
+    impact?.hit(e, 0.03 + 0.08 * k);
+    heard?.('golem', { what: 'slam', x: e.x, z: e.z });
+  }
   /** It breaks: the cracks, the blow, the rival thrown far. */
   function shatter() {
     grabbing = false; power = 0;
@@ -137,6 +148,7 @@ export function createSky({ world, ruin, fx, camera, heard, impact, scene }) {
     if (handSeen) strandAsGlass(P, hand, R, worldDrag.lengthSq() > 1e-6 ? worldDrag : null, 13, 320);
     burst(P, 9, 3.2, true);
     throwFrom(P, 13, 32, 10, 30);
+    endBurst(1, worldDrag.lengthSq() > 1e-6 ? worldDrag : null);
     impact?.hit(P.clone(), 0.14);
     shake = 1.8;
     shards(P, 160, 22);
@@ -229,6 +241,7 @@ export function createSky({ world, ruin, fx, camera, heard, impact, scene }) {
         crackLife = 0.25;
         throwFrom(P, R + 1, 10 + 16 * tension, 4 + 4 * tension, 6 + 12 * tension, worldDrag.lengthSq() > 1e-6 ? worldDrag : null);
         burst(P, 2.5 + 3 * tension, 1 + 1.4 * tension, false);
+        endBurst(Math.min(1, tension / BREAK), worldDrag.lengthSq() > 1e-6 ? worldDrag : null);
         impact?.hit(P.clone(), 0.04 + 0.04 * tension);
         shake = Math.max(shake, 0.4 + 0.6 * tension);
         heard?.('zoltraak', { what: 'fire' });
