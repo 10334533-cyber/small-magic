@@ -40,6 +40,8 @@ const SHORTEST = 0.07;
 const F = 1 / 30;
 // How many times faster than that the instant runs (the impact frames shorter by as much): the staff's; a domain's says its own.
 const BRISK = 1.5;
+// (the palettes it is drawn in, one taken at random each time: as the Shrine's are, red and black, or white and red, or indigo and gold)
+const PALETTE = [1, 1, 0, 0.5];
 // (three frames first in which a charge runs the length of the seam, from where it was begun to the staff's point: then the instant)
 const T = { write: 3 * F, duo: 5 * F, flash: 6 * F, dark: 10 * F, flash2: 11 * F, back: 13 * F, still: 14 * F, rings: 14 * F };
 // The quick instant (a domain's, many to the second): the same beats, from the two colours on, a frame or two each:
@@ -348,7 +350,7 @@ export function createCleave({ air, world, ruin, fx, scene, camera, heard }) {
       const pressed = down && !lastDown;
       if (pressed && phase === 'idle') {
         // the first press takes the brush out: the world stops, the view is held where it is, and the brush is free
-        phase = 'aim'; aimT = 0; theta = 0; path.length = 0; reach = REACH; red = 0; post.red = 0; inkMat.uniforms.uRed.value = 0; quick = false; ring = true; slow = true; brisk = BRISK; freezes = true; holds = true;
+        phase = 'aim'; aimT = 0; theta = 0; path.length = 0; reach = REACH; red = PALETTE[Math.floor(Math.random() * PALETTE.length)]; post.red = red; inkMat.uniforms.uRed.value = red; quick = false; ring = true; slow = true; brisk = BRISK; freezes = true; holds = true;
         euler.setFromQuaternion(camera.quaternion, 'YXZ'); brush.yaw = euler.y - Math.PI; brush.pitch = -euler.x; brush.x = 0; brush.y = 0;
         heard?.('cleave', { what: 'aim' });
       } else if (pressed && phase === 'aim') {

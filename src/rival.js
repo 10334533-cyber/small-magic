@@ -278,7 +278,7 @@ export function createRival({ air, world, fx, fire, ruin, scene, camera, walker,
       const d0 = dir.clone().addScaledVector(across, -h).normalize(), d1 = dir.clone().addScaledVector(across, h).normalize();
       // (the whole of a Cleave, as theirs is: its circles of runes where it cuts, its instant; else, if theirs is out, a slice)
       const whole = cleave?.phase === 'idle';
-      if (whole) cleave.strike(eye.clone(), d0, d1, { reach: D + 14, D: Math.max(4, Math.min(30, D)) }); else cleave?.slice(eye.clone(), d0, d1, D + 14);
+      if (whole) cleave.strike(eye.clone(), d0, d1, { reach: D + 14, D: Math.max(4, Math.min(30, D)), red: [1, 1, 0, 0.5][Math.floor(Math.random() * 4)] }); else cleave?.slice(eye.clone(), d0, d1, D + 14);
       // seen as a line of light along it, where they are
       if (!whole) for (let i = 0; i <= 60; i++) { tmp2.copy(d0).lerp(d1, i / 60).normalize(); const p = eye.clone().addScaledVector(tmp2, D); fx.spawn({ kind: 3, x: p.x, y: p.y, z: p.z, vx: rnd(0.3), vy: rnd(0.3), vz: rnd(0.3), life: 0.3 + 0.15 * Math.random(), size: [0.2, 0.06], colour: i % 3 ? [1, 0.2, 0.12] : [1, 0.95, 0.9] }); }
       heard?.('cleave', { what: 'release', span: 0.64 }); heard?.('cleave', { what: 'hit', welds: 10, trees: 0, ground: 0 });
