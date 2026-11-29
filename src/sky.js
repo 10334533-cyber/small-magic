@@ -56,9 +56,13 @@ export function createSky({ world, ruin, fx, camera, heard, impact, scene }) {
         float sun = pow(max(dot(r, uSun), 0.0), 220.0) * 14.0 + pow(max(dot(r, uSun), 0.0), 18.0) * 0.6;
         // (a thin film on it: every colour, faintly, as the light falls on it)
         vec3 film = 0.6 + 0.4 * cos(6.2832 * (vec3(0.0, 0.33, 0.67) + vH.x + cosv * 1.3));
-        float edge = min(vB.x, min(vB.y, vB.z)), rim = 1.0 - smoothstep(0.0, 0.05, edge);
-        vec3 c = env * film * (0.35 + 0.9 * fres) + vec3(1.0, 0.97, 0.9) * sun + vec3(1.4, 1.5, 1.6) * rim * (0.4 + fres);
-        float a = clamp(0.12 + 0.75 * fres + 0.5 * rim + min(sun, 1.0), 0.0, 1.0) * vH.y;
+        float edge = min(vB.x, min(vB.y, vB.z)), rim = 1.0 - smoothstep(0.0, 0.035, edge);
+        // (a band of light across it, that runs as it turns: glass catching the day)
+        float band = pow(max(0.0, sin(dot(vB.xy, vec2(9.0, 5.0)) + vH.x * 20.0 + dot(n, vec3(4.0, 3.0, 5.0)))), 12.0);
+        float rim2 = 1.0 - smoothstep(0.0, 0.11, edge);
+        vec3 c = env * film * (0.6 + 1.5 * fres) + vec3(1.0, 0.98, 0.94) * sun * 1.6 + vec3(1.2, 1.25, 1.3) * band * (0.5 + fres)
+          + vec3(2.2, 2.25, 2.35) * rim + vec3(1.1, 1.15, 1.2) * rim2 * 0.6;
+        float a = clamp(0.18 + 0.75 * fres + 0.9 * rim + 0.35 * rim2 + 0.6 * band + min(sun, 1.0), 0.0, 1.0) * vH.y;
         gl_FragColor = vec4(c, a);
       }`,
   });

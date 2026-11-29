@@ -185,13 +185,31 @@ export function createPage(renderer) {
           vec2 across = vec2(-skAB.y, skAB.x) / max(length(skAB), 1e-4);
           float rip = sin(skT * 40.0 - uSkyDir.z * 9.0) * 0.5 + 0.5, wav = sin(dot(skOff, across) / max(skW, 1e-4) * 9.0 + uSkyDir.z * 5.0);
           vec2 src = skAB * skT * 0.1 + skOff * (uSky.z / max(skW, 1e-4)) * 0.55 + across * wav * skW * 0.18 * (0.6 + 0.4 * rip);
-          at = mix(at, uSky.xy + src / asp0, skF);
+          at = mix(at, uSky.xy + src / asp0, skF * skF * (3.0 - 2.0 * skF));
           if (uSkyB.w > 0.0) {
             vec2 sg = vec2(skT * length(skAB) * 18.0, dot(skOff, across) / max(skW, 1e-4) * 2.2), si = floor(sg), sf = fract(sg);
             float e1 = 9.0, e2 = 9.0; vec2 sn = vec2(0.0);
             for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) { vec2 o = vec2(float(x), float(y)), pt = o + skyHash(si + o + 50.0) * 0.8; float d = length(pt - sf); if (d < e1) { e2 = e1; e1 = d; sn = si + o; } else if (d < e2) e2 = d; }
-            float lit = step(skyHash(sn + 7.0).x, uSkyB.w);
+            // (thinning out toward its sides, unevenly: no edge to be seen where the cracked panes end)
+            float sv = abs(dot(skOff, across)) / max(skW, 1e-4), sFade = 1.0 - smoothstep(0.25 + 0.3 * skyHash(sn + 4.0).x, 0.85, sv);
+            float lit = step(skyHash(sn + 7.0).x, uSkyB.w) * sFade;
             crEdgeS = (1.0 - smoothstep(0.0, 0.06, e2 - e1)) * lit * skF;
+            // cracks that run along it, out from where it was taken toward the hand, as far as it is drawn tight; jagged, branching
+            float sx = dot(skOff, across) / max(skW, 1e-4), sL = length(skAB);
+            for (int i = 0; i < 7; i++) {
+              float fi = float(i); vec2 hh = skyHash(vec2(fi, 17.3));
+              float lane = (hh.x - 0.5) * 1.3, reachT = clamp(uSkyB.w * (1.1 + 0.6 * hh.y) - 0.1 * hh.x, 0.0, 1.0);
+              if (skT < reachT) {
+                float along = skT * sL * 30.0;
+                float jag = (skyHash(vec2(floor(along), fi + 40.0)).x - 0.5) * 0.16 + sin(along * 0.9 + fi * 2.0) * 0.07 + skT * (hh.y - 0.5) * 0.5;
+                float off = abs(sx - lane - jag), w = 0.035 * (1.0 - 0.6 * skT / max(reachT, 1e-3));
+                float line = (1.0 - smoothstep(w * 0.3, w, off)) * (1.0 - smoothstep(0.55, 0.95, abs(sx)));
+                // (and branches off it)
+                float bseg = floor(along / 4.0); vec2 bh = skyHash(vec2(bseg, fi + 60.0));
+                if (bh.x > 0.5) { float b0 = (bseg + 0.5) * 4.0, bl = along - b0; if (bl > 0.0 && bl < 3.0 * bh.y) { float bo = abs(sx - lane - jag - (bh.y - 0.5 > 0.0 ? 1.0 : -1.0) * bl * 0.09); line = max(line, (1.0 - smoothstep(0.006, 0.02, bo)) * (1.0 - smoothstep(0.55, 0.95, abs(sx)))); } }
+                crEdgeS = max(crEdgeS, line * skF);
+              }
+            }
             vec2 sh = skyHash(sn + 31.0); float tl = sh.x * 6.2832, band = dot(sg, vec2(cos(tl), sin(tl))) * (0.9 + 0.8 * sh.y) + uSkyDir.z * (0.5 + sh.y);
             crSheen = max(crSheen, lit * skF * smoothstep(0.86, 1.0, sin(band)) * (0.3 + 0.7 * sh.y));
             crTint = max(crTint, lit * skF * (0.5 + 0.5 * sin(band * 0.35 + sh.x * 6.0)) * 0.16);
@@ -221,12 +239,13 @@ export function createPage(renderer) {
           vec2 g = vec2(atan(q.y, q.x) * 2.2, sqrt(ql) * 6.0), gi = floor(g), gf = fract(g);
           float d1 = 9.0, d2 = 9.0; vec2 near = vec2(0.0);
           for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) { vec2 o = vec2(float(x), float(y)), pt = o + skyHash(gi + o) * 0.85; float d = length(pt - gf); if (d < d1) { d2 = d1; d1 = d; near = gi + o; } else if (d < d2) d2 = d; }
-          float passed = step(ql, crFront * (0.45 + 0.45 * skyHash(near).x));
+          float rimFade = 1.0 - smoothstep(0.35 + 0.25 * skyHash(near + 4.0).x, 0.95, ql);
+          float passed = step(ql, crFront * (0.45 + 0.45 * skyHash(near).x)) * rimFade * step(ql * 0.6, skyHash(near + 9.0).y + 0.25);
           crEdge = max(crEdge, (1.0 - smoothstep(0.0, 0.045, d2 - d1)) * passed * 0.85);
           { vec2 sh = skyHash(near + 13.0); float tl = sh.x * 6.2832, band = dot(q, vec2(cos(tl), sin(tl))) * (16.0 + 14.0 * sh.y) + uSkyDir.z * (0.6 + sh.y), fade = passed * smoothstep(0.015, 0.06, ql) * min(1.0, crFront * 1.5);
             crSheen = max(crSheen, fade * smoothstep(0.84, 1.0, sin(band)) * (0.3 + 0.7 * sh.y));
             crTint = max(crTint, fade * (0.5 + 0.5 * sin(band * 0.3 + sh.x * 6.0)) * 0.2); }
-          crEdge *= smoothstep(0.015, 0.05, ql);
+          crEdge *= smoothstep(0.015, 0.05, ql) * (1.0 - smoothstep(0.7, 1.0, ql));
           at += (skyHash(near) - 0.5) * 0.008 * passed * crFront / asp0;
         }
         at = clamp(at, vec2(0.002), vec2(0.998));
@@ -410,8 +429,8 @@ export function createPage(renderer) {
         // the cracks of broken space: iridescent, every colour in turn along them, and a white light in them
         // (glass that has cracked: a line of white light along the crack, a darker one just by it where the pieces meet
         // out of true, and what is seen through it a little bent)
-        c += vec3(0.5, 0.62, 0.78) * crTint + vec3(1.05, 1.08, 1.15) * crSheen * 0.75;
-        if (crEdge > 0.0) { float ce = min(1.0, crEdge); vec3 through = textureLod(tDrawn, clamp(at + vec2(0.004, -0.003) * ce, vec2(0.002), vec2(0.998)), 0.0).rgb; c = mix(c, through * 0.55, ce * 0.6); c += vec3(1.25, 1.3, 1.38) * ce * 0.85 + vec3(0.6, 0.7, 0.8) * pow(ce, 3.0); }
+        c += vec3(0.5, 0.62, 0.78) * crTint + vec3(1.1, 1.12, 1.18) * crSheen * 1.2;
+        if (crEdge > 0.0) { float ce = min(1.0, crEdge); vec3 through = textureLod(tDrawn, clamp(at + vec2(0.004, -0.003) * ce, vec2(0.002), vec2(0.998)), 0.0).rgb; c = mix(c, through * 0.7, ce * 0.35); c += vec3(1.5, 1.52, 1.58) * ce * 1.1 + vec3(0.9, 0.95, 1.0) * pow(ce, 3.0); }
         outC = vec4(c, 1.0);
       }`,
   });
