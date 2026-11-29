@@ -438,7 +438,13 @@ export function createRival({ air, world, fx, fire, ruin, scene, camera, walker,
       clashT += realDt;
       if (cast !== 'cleave') clashArmed = false;
       // (theirs out while it gathers, even with the world stopped for theirs: they have met it)
-      else if (cleave && cleave.phase !== 'idle' && cleave.phase !== 'aim' && !cleaveMine) clashArmed = true;
+      // (theirs struck while it gathers: they meet now, at the instant of theirs, and its own goes nowhere)
+      else if (cleave && cleave.phase === 'strike' && !cleaveMine && present) {
+        const e0 = V(me.feet.x, me.feet.y + 1.66, me.feet.z), to = them(V()), dd = V().copy(to).sub(e0).normalize();
+        const ac = V().crossVectors(dd, V(0, 1, 0)).normalize().applyAxisAngle(dd, (Math.random() - 0.5) * 2.4), hh = Math.tan(0.32);
+        clash(e0.clone().lerp(to, 0.5), V().copy(e0).sub(to), dd.clone().addScaledVector(ac, -hh).normalize(), dd.clone().addScaledVector(ac, hh).normalize());
+        cast = null; clashArmed = false; cool.cleave = WAIT.cleave; wait = 1.2;
+      }
       // (held in the strand: kept where it is held, off its feet)
       if (heldT > 0) {
         heldT -= realDt;
