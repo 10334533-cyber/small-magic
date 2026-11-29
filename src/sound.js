@@ -894,6 +894,7 @@ export function createSound({ offline = 0 } = {}) {
       if (o.what === 'fall') { play('slam', { at: at + 0.6, gain: 1.0, rate: 0.4 }); play('rockbreak', { at, gain: 0.7, rate: 0.6 }); play('grind', { at, gain: 0.6, rate: 0.5, shape: [[0, 0.3], [1, 1], [3, 0.001]] })?.stop(at + 3.2); return; }
       return;
     }
+    if (what === 'clash') { duck(at, 0.2, 0.9); play('clang', { at, gain: 1, rate: 1.1, to: head }); play('clang', { at: at + 0.04, gain: 0.7, rate: 1.6, to: head }); play('shing', { at, gain: 0.9, rate: 1.2, to: head }); play('wardzap', { at, gain: 0.6, rate: 0.8, to: head }); play('slash', { at: at + 0.06, gain: 0.7, rate: 0.9, to: head }); play('boom', { at, gain: 0.5, rate: 1.5 }); return; }
     if (what === 'domain') {
       if (o.what === 'gather') { domainHum?.stop(at + 0.05); domainHum = play('glint', { at, gain: 0.25, rate: 0.4, low: 1800, shape: [[0, 0.1], [1, 1], [8, 0.8]] }); return; }
       if (o.what === 'none') { domainHum?.stop(at + 0.1); domainHum = null; return; }

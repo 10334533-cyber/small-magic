@@ -64,6 +64,27 @@ export function createRival({ air, world, fx, fire, ruin, scene, camera, walker,
   fig.add(dummyFig);
   // (training: null, or { mode: 'still' | 'move' | 'fight', spell: one of its own, or null, every: seconds between })
   let train = null, trainT = 0;
+  // (the clash: while it gathers its Cleave the world goes slow, that they may meet it with theirs; if theirs is out
+  // as it lets go, the two meet: sparks, steel on steel, and all about them cut)
+  let cleaveMine = false, clashArmed = false;
+  const CLASH_SLOW = 0.3, CLASH_GATHER = 0.6;
+  function clash(at, away) {
+    impactFn?.(at.clone(), 0.2);
+    shake = Math.max(shake, 1.6);
+    heard?.('clash', { p: at.clone() });
+    // sparks: a burst of them, white and gold and red, and a ring of light
+    for (let i = 0; i < 220; i++) { const a = Math.random() * 6.283, b = Math.acos(2 * Math.random() - 1), s = 6 + 22 * Math.random(); fx.spawn({ kind: 1, x: at.x, y: at.y, z: at.z, vx: Math.sin(b) * Math.cos(a) * s, vy: Math.cos(b) * s * 0.7 + 2, vz: Math.sin(b) * Math.sin(a) * s, life: 0.3 + 0.5 * Math.random(), size: [0.06, 0.014], colour: [[1, 0.95, 0.85], [1, 0.75, 0.3], [1, 0.25, 0.12]][i % 3], grav: -9, drag: 1.2 }); }
+    fx.spawn({ kind: 6, x: at.x, y: at.y, z: at.z, life: 0.25, size: [1.5, 9], colour: [1.6, 1.4, 1.2], alpha: 1 });
+    // and all about them, cut: slashes every way out from where they met
+    for (let i = 0; i < 9; i++) {
+      const a = (i / 9) * 6.283 + Math.random() * 0.5, w = V(Math.cos(a), (Math.random() - 0.4) * 0.5, Math.sin(a)).normalize();
+      const from = at.clone().addScaledVector(w, -2), side = tmp.crossVectors(w, V(0, 1, 0)).normalize().applyAxisAngle(w, Math.random() * Math.PI), h = Math.tan(0.25 + 0.2 * Math.random());
+      cleave?.slice(from, w.clone().addScaledVector(side, -h).normalize(), w.clone().addScaledVector(side, h).normalize(), 14 + 10 * Math.random());
+      for (let k = 0; k <= 24; k++) { const p = from.clone().addScaledVector(w.clone().addScaledVector(side, (k / 12 - 1) * h).normalize(), 9); fx.spawn({ kind: 3, x: p.x, y: p.y, z: p.z, life: 0.35, size: [0.3, 0.08], colour: k % 3 ? [1, 0.25, 0.12] : [1, 0.95, 0.9] }); }
+    }
+    // it is thrown back off the meeting
+    knock.set(0, 0, 0); thrown.copy(away).setY(0).normalize().multiplyScalar(14); thrownT = 0.6; stunT = 1; me.vel.y = Math.max(me.vel.y, 5); me.grounded = false;
+  }
   // (held in Sky Manipulation's strand: drawn out along it, thinner across)
   let heldT = 0, heldS = 1;
   const heldAt = new THREE.Vector3(), heldDir = new THREE.Vector3(0, 1, 0), wantS = new THREE.Vector3(1, 1, 1), dl = new THREE.Vector3(), UPY = new THREE.Vector3(0, 1, 0);
@@ -272,12 +293,16 @@ export function createRival({ air, world, fx, fire, ruin, scene, camera, walker,
       if (twister.steer(target, dt) || castT > 5.5) { twister.release(); return true; }
     } else if (k === 'cleave') {
       // a moment in which its crystal burns white, and then the cut, across them
-      if (castT < 0.55) { const n = 40 * dt; for (let q = Math.floor(n) + (Math.random() < n % 1 ? 1 : 0); q > 0; q--) fx.spawn({ kind: 3, x: tip.x + rnd(0.05), y: tip.y + rnd(0.05), z: tip.z + rnd(0.05), life: 0.25, size: [0.08, 0.03], colour: [1, 0.85, 0.8] }); return false; }
+      if (cleave && cleave.phase !== 'idle' && cleave.phase !== 'aim' && !cleaveMine) clashArmed = true;
+      if (castT < CLASH_GATHER) { const n = 40 * dt; for (let q = Math.floor(n) + (Math.random() < n % 1 ? 1 : 0); q > 0; q--) fx.spawn({ kind: 3, x: tip.x + rnd(0.05), y: tip.y + rnd(0.05), z: tip.z + rnd(0.05), life: 0.25, size: [0.08, 0.03], colour: [1, 0.85, 0.8] }); return false; }
       them(target); dir.copy(target).sub(eye); const D = dir.length(); dir.normalize();
       const across = tmp.crossVectors(dir, V(0, 1, 0)).normalize().applyAxisAngle(dir, (Math.random() - 0.5) * 2.4), h = Math.tan(0.32);
       const d0 = dir.clone().addScaledVector(across, -h).normalize(), d1 = dir.clone().addScaledVector(across, h).normalize();
+      // (theirs met it: the clash, and its own goes nowhere)
+      if (clashArmed) { clashArmed = false; const mid = eye.clone().lerp(them(V()), 0.5); clash(mid, V().copy(eye).sub(them(V()))); return true; }
       // (the whole of a Cleave, as theirs is: its circles of runes where it cuts, its instant; else, if theirs is out, a slice)
       const whole = cleave?.phase === 'idle';
+      if (whole) cleaveMine = true;
       if (whole) cleave.strike(eye.clone(), d0, d1, { reach: D + 14, D: Math.max(4, Math.min(30, D)), red: [1, 1, 0.5][Math.floor(Math.random() * 3)] }); else cleave?.slice(eye.clone(), d0, d1, D + 14);
       // seen as a line of light along it, where they are
       if (!whole) for (let i = 0; i <= 60; i++) { tmp2.copy(d0).lerp(d1, i / 60).normalize(); const p = eye.clone().addScaledVector(tmp2, D); fx.spawn({ kind: 3, x: p.x, y: p.y, z: p.z, vx: rnd(0.3), vy: rnd(0.3), vz: rnd(0.3), life: 0.3 + 0.15 * Math.random(), size: [0.2, 0.06], colour: i % 3 ? [1, 0.2, 0.12] : [1, 0.95, 0.9] }); }
@@ -380,6 +405,8 @@ export function createRival({ air, world, fx, fire, ruin, scene, camera, walker,
     get gojo() { return gj; },
     get shake() { return gj.shake * 0.7 + stone.shake * 0.5 + shake + (blast.shake ?? 0) * 0.6 + (hole.shake ?? 0) * 0.5 + (twister.shake ?? 0) * 0.4 + (purple.shake ?? 0) * 0.4 + zolt.shake * 0.5; },
     get feet() { return me.feet; },
+    /** How fast the world goes for it: slow while it gathers its Cleave, that they may meet it. */
+    get pace() { return cast === 'cleave' && castT < CLASH_GATHER && present ? CLASH_SLOW : 1; },
     /** It goes away, or comes back where it first stood. */
     /** A target dummy in its place: it thinks of nothing and casts nothing, is drawn as a dummy, and goes back where it stood. */
     get dummy() { return dummyOn; },
@@ -392,6 +419,10 @@ export function createRival({ air, world, fx, fire, ruin, scene, camera, walker,
     reset(keepAway = false) { bolts.length = 0; gusts.length = 0; cast = null; blast.cancel(); hole.release(); twister.release(); purple.clear(); domain.clear(); guard.clear(); zolt.clear(); stone.clear(); gj.clear(); guardT = -1; awake = false; wait = 1.5; for (const k in cool) cool[k] = k === 'domain' ? 20 : 0; if (!keepAway) me.feet.set(HOME[0], world.ground(HOME[0], HOME[1]), HOME[1]); },
     update(dt, realDt) {
       shake = Math.max(0, shake - realDt * 2);
+      if (cleaveMine && cleave?.phase === 'idle') cleaveMine = false;
+      if (cast !== 'cleave') clashArmed = false;
+      // (theirs out while it gathers, even with the world stopped for theirs: they have met it)
+      else if (cleave && cleave.phase !== 'idle' && cleave.phase !== 'aim' && !cleaveMine) clashArmed = true;
       // (held in the strand: kept where it is held, off its feet)
       if (heldT > 0) {
         heldT -= realDt;
