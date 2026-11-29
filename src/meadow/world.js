@@ -2,7 +2,9 @@
 // standing singly and in twos, a few dark pines at its edges, and on a rise at the far side a ring of standing
 // stones. Beyond are wooded hills, blue with distance, and one mountain.
 //
-// It is small, and what is in it is put there by hand. Only the grass, the flowers and the far woods are scattered.
+// What is in it is put there by hand. Only the grass, the flowers and the far woods are scattered. Round the meadow
+// the land rises away from the water, and hills stand about it, some high: all of it can be dug into, deep, and the
+// Cleave takes the tops off them.
 import * as THREE from 'three';
 import { GARDENS, LANES, PADS, YARDS } from '../structures.js';
 import { noise, rng } from '../noise.js';
@@ -14,12 +16,13 @@ import { createPaint, createDabs, createSolids } from '../paint.js';
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 const TAU = Math.PI * 2, C = (hex) => new THREE.Color(hex);
 export const WATER = -0.14;
-const HOME = [0, -4], EDGE = 84;
+const HOME = [0, -4], EDGE = 135;
 const CIRCLE = [5, -31], POND = [19, 5, 7.5];
-// (a hill at the meadow's north end, behind the hamlet, to stand on above its roofs: where, how far its foot is, how high)
-const HILL = [4, 72, 27, 9];
-/** Whether a place is on the hill: the one piece of land the Cleave cuts, for now. */
-const onHill = (x, z) => Math.hypot(x - HILL[0], z - HILL[1]) < HILL[2] + 3;
+// (hills: the first at the meadow's north end, behind the hamlet, to stand on above its roofs; the rest about the
+// meadow, further out, some high and steep. Each: where, how far its foot is, how high. A keep stands on the south-east one.)
+const HILLS = [[4, 72, 27, 9], [-78, 58, 30, 16], [74, 72, 28, 14], [-82, -48, 32, 18], [64, -62, 30, 20], [0, -98, 26, 12], [-118, 6, 22, 10], [118, 4, 24, 13]];
+/** Whether a place is on a hill: the land the Cleave cuts. */
+const onHill = (x, z) => HILLS.some(([hx, hz, r]) => Math.hypot(x - hx, z - hz) < r + 3);
 const STREAM = [[-140, 22], [-70, 12], [-34, 7], [-14, 2.5], [0, 4.5], [10, 3.5], [19, 5], [34, 1], [60, -8], [140, -24]];
 const WAY = [[0, 36], [-1, 26], [-3, 16], [-1.5, 8], [0, 4.5], [1.5, -2], [0.5, -12], [3, -22], [5, -30]];
 const STEPS = [[-0.9, 6.3], [-0.4, 5.2], [0.1, 4.2], [0.5, 3.2], [0.9, 2.3]];
@@ -51,9 +54,11 @@ function raw(x, z) {
   const roll_ = sstep(-1, -14, w);
   let h = 0.42 + (1.5 * noise(x * 0.014 + 2, z * 0.014) + 0.55 * noise(x * 0.045 + 7, z * 0.045) + 2.1) * roll_;
   h += 3.2 * sstep(26, 5, Math.hypot(x - CIRCLE[0], z - CIRCLE[1]));
-  h += HILL[3] * sstep(HILL[2], 4, Math.hypot(x - HILL[0], z - HILL[1]) + 2.5 * noise(x * 0.06 + 3, z * 0.06 + 9));
-  h += sstep(94, 250, r) * (14 + 20 * noise(x * 0.0042 + 11, z * 0.0042) + 7 * noise(x * 0.012, z * 0.012 + 3));
-  const bed = sstep(-1.5, 1.0, w) * sstep(150, 95, r);
+  for (const [hx, hz, hr, hh] of HILLS) h += hh * sstep(hr, hr * 0.32, Math.hypot(x - hx, z - hz) + 2.5 * noise(x * 0.06 + 3 + hx, z * 0.06 + 9 + hz));
+  // (the land rises away from the water, so that there is earth under it to dig a long way down into; and it rolls more, further out)
+  h += 3.2 * sstep(-3, -32, w) + sstep(55, 110, r) * 3.5 * (noise(x * 0.03 + 21, z * 0.03 + 4) + 0.6);
+  h += sstep(150, 320, r) * (14 + 20 * noise(x * 0.0042 + 11, z * 0.0042) + 7 * noise(x * 0.012, z * 0.012 + 3));
+  const bed = sstep(-1.5, 1.0, w) * sstep(215, 150, r);
   h = h * (1 - bed) - 0.8 * bed;
   for (const [sx, sz] of STEPS) { const d = Math.hypot(x - sx, z - sz); if (d < 0.7) h = Math.max(h, WATER + 0.1 - 0.9 * sstep(0.42, 0.7, d)); }
   return h;
@@ -61,9 +66,9 @@ function raw(x, z) {
 
 // The ground can be dug. How far each place has been moved from how it was made (m): below 0 dug out, above 0 heaped
 // up. One number for each cell of the picture of its height, read between cells as the picture is.
-const DN = 512, DCELL = MAP.size / DN, dugMap = new Float32Array(DN * DN), bareMap = new Float32Array(DN * DN);
+const DN = 768, DCELL = MAP.size / DN, dugMap = new Float32Array(DN * DN), bareMap = new Float32Array(DN * DN);
 // (A hole can go this far below the water that lies under the meadow, at the height of the stream: then there is water in the bottom of it.)
-const SUNK = 0.95;
+const SUNK = 2.6;
 let dugAny = false;
 export function dugAt(x, z) {
   if (!dugAny) return 0;
@@ -307,7 +312,7 @@ export async function createWorld({ air, scene, say, turn }) {
     U.tKind.value = tex(kind, THREE.RGBAFormat, THREE.UnsignedByteType);
   }
   // what has been done to the ground: nothing yet. Magic writes here.
-  const STATE = 256, state = new Uint8Array(STATE * STATE * 4), stateTex = new THREE.DataTexture(state, STATE, STATE, THREE.RGBAFormat, THREE.UnsignedByteType);
+  const STATE = 384, state = new Uint8Array(STATE * STATE * 4), stateTex = new THREE.DataTexture(state, STATE, STATE, THREE.RGBAFormat, THREE.UnsignedByteType);
   stateTex.magFilter = stateTex.minFilter = THREE.LinearFilter;
   stateTex.needsUpdate = true;
   U.tState.value = stateTex;
@@ -400,6 +405,10 @@ export async function createWorld({ air, scene, say, turn }) {
     lE0 *= 1.0 - 0.28 * (1.0 - smoothstep(0.0, 0.05, abs(lw - 1.0))) - 0.28 * (1.0 - smoothstep(0.0, 0.05, abs(lw - 2.0)));
     lE0 *= 0.9 + 0.2 * smoothstep(0.2, 0.8, aNoise(xz * 2.3 + 3.0));
     lE0 = mix(lE0, vec3(0.42, 0.39, 0.35), smoothstep(1.95, 2.1, lw) * smoothstep(0.66, 0.74, aNoise(xz * 2.6 + 40.0)) * 0.6);
+    // (deeper: grey rock, in beds, and then the dark rock under all)
+    lE0 = mix(lE0, vec3(0.4, 0.39, 0.38) * (0.85 + 0.3 * aNoise(vec2(xz.x * 0.3, lw * 3.0))), smoothstep(3.9, 4.2, lw));
+    lE0 = mix(lE0, vec3(0.2, 0.19, 0.21) * (0.85 + 0.3 * aNoise(xz * 1.7 + 77.0)), smoothstep(7.8, 8.4, lw));
+    lE0 *= 1.0 - 0.3 * (1.0 - smoothstep(0.0, 0.07, abs(lw - 4.05))) - 0.3 * (1.0 - smoothstep(0.0, 0.08, abs(lw - 8.1)));
     // (what was thrown out: clods, lighter where they have dried)
     vec3 lE1 = mix(${EARTH[0]} * 1.7, ${EARTH[1]} * 1.05, smoothstep(0.15, 0.85, aNoise(xz * 1.9 + 13.0)));
     lE0 = mix(lE0, lE1, smoothstep(0.0, 0.06, lHeap) * (1.0 - smoothstep(0.0, 0.1, lDeep)));
@@ -418,7 +427,7 @@ export async function createWorld({ air, scene, say, turn }) {
   if (lBare > 0.0) { float le = 1.1 * uMap.z; lHollow = clamp((0.25 * (texture2D(tHeight, uv + vec2(le, 0.0)).r + texture2D(tHeight, uv - vec2(le, 0.0)).r + texture2D(tHeight, uv + vec2(0.0, le)).r + texture2D(tHeight, uv - vec2(0.0, le)).r) - vWorld.y) * 1.3, 0.0, 0.8); }
   float lSun = smoothstep(-0.1, 0.55, dot(lN, uSun)) * outgoingLight.g * lSelf * (1.0 - 0.6 * lHollow);
   // (the bottom of a hole sees less of the sky)
-  vec3 lC = lit(lCol, lSun * mix(1.0, 0.62, lKind.a * (1.0 - lBare)), (1.0 - 0.55 * smoothstep(0.3, 2.4, lDeep)) * (1.0 - 0.75 * lHollow)) + lCol * lamps(vWorld);
+  vec3 lC = lit(lCol, lSun * mix(1.0, 0.62, lKind.a * (1.0 - lBare)), (1.0 - 0.55 * smoothstep(0.3, 2.4, lDeep) - 0.15 * smoothstep(3.0, 12.0, lDeep)) * (1.0 - 0.75 * lHollow)) + lCol * lamps(vWorld);
   // where it is alight the ground glows between the blades; and a seal is drawn on it in light
   float lTurf = (1.0 - lKind.r) * (1.0 - lKind.g) * (1.0 - lBare);
   lC += vec3(2.2, 0.55, 0.06) * lSt.b * smoothstep(0.35, 0.75, aNoise(xz * 5.0 + uNow * vec2(0.7, 1.3))) * lTurf;
@@ -469,7 +478,7 @@ export async function createWorld({ air, scene, say, turn }) {
 
   // ============================================================================================================= water
   {
-    const water = new THREE.Mesh(new THREE.CircleGeometry(190, 96).rotateX(-Math.PI / 2).translate(0, WATER, 0), new THREE.ShaderMaterial({
+    const water = new THREE.Mesh(new THREE.CircleGeometry(270, 120).rotateX(-Math.PI / 2).translate(0, WATER, 0), new THREE.ShaderMaterial({
       uniforms: { ...Object.fromEntries(Object.keys(U).map((k) => [k, U[k]])), uDeep: { value: C('#2a78a4') }, uShallow: { value: C('#6fd0c4') }, uSkyLow: { value: C('#b9e2ff') }, uSkyHigh: { value: C('#3f86ea') } },
       vertexShader: /* glsl */ `varying vec3 vWorld; void main() { vWorld = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
       fragmentShader: AIR + GROUND + /* glsl */ `
@@ -753,7 +762,7 @@ export async function createWorld({ air, scene, say, turn }) {
     // woods on the hills beyond: trees and pines, hundreds of them, small with distance
     let made = 0;
     for (let i = 0; i < 2400 && made < 300; i++) {
-      const a = R() * TAU, r = 100 + 240 * R() * R(), x = HOME[0] + Math.cos(a) * r, z = HOME[1] + Math.sin(a) * r;
+      const a = R() * TAU, r = 158 + 240 * R() * R(), x = HOME[0] + Math.cos(a) * r, z = HOME[1] + Math.sin(a) * r;
       if (wet(x, z) > -5 || noise(x * 0.02 + 5, z * 0.02) * 0.7 + noise(x * 0.07, z * 0.07) * 0.3 < -0.05) continue;
       if (R() < 0.3) pine(x, z, 13 + 6 * R(), true); else tree(x, z, { h: 8 + 5 * R(), spread: 3.6 + 1.6 * R(), pal: FAR, far: true });
       made++;
@@ -814,11 +823,11 @@ export async function createWorld({ air, scene, say, turn }) {
   // ============================================================================================================ the light
   // (the lamp is only there to throw shadows: see air.js)
   const lamp = new THREE.DirectionalLight('#ffffff', Math.PI);
-  lamp.position.copy(SUN).multiplyScalar(160).add(V(HOME[0], 0, HOME[1]));
+  lamp.position.copy(SUN).multiplyScalar(220).add(V(HOME[0], 0, HOME[1]));
   lamp.target.position.set(HOME[0], 0, HOME[1]);
   lamp.castShadow = true;
   lamp.shadow.mapSize.set(4096, 4096);
-  Object.assign(lamp.shadow.camera, { left: -84, right: 84, top: 84, bottom: -84, near: 20, far: 340 });
+  Object.assign(lamp.shadow.camera, { left: -140, right: 140, top: 140, bottom: -140, near: 20, far: 420 });
   lamp.shadow.camera.updateProjectionMatrix();
   lamp.shadow.bias = -0.0006;
   lamp.shadow.normalBias = 0.05;
@@ -834,12 +843,12 @@ export async function createWorld({ air, scene, say, turn }) {
     parts,
     /** The ground is torn bare about a place (where a tree was pulled up). */
     bare(x, z, r) {
-      const at = (v, o) => Math.floor(((v - o) / MAP.size) * 512);
+      const at = (v, o) => Math.floor(((v - o) / MAP.size) * DN);
       // (what was there is kept, so that the spell of time can put it back)
       const kept = { k: [], was: [] };
       (kindMap.bares ??= []).push(kept);
-      for (let j = Math.max(0, at(z - r, MAP.z0)); j <= Math.min(511, at(z + r, MAP.z0)); j++) for (let i = Math.max(0, at(x - r, MAP.x0)); i <= Math.min(511, at(x + r, MAP.x0)); i++) {
-        const d = Math.hypot(MAP.x0 + ((i + 0.5) / 512) * MAP.size - x, MAP.z0 + ((j + 0.5) / 512) * MAP.size - z) / r, k = (j * 512 + i) * 4;
+      for (let j = Math.max(0, at(z - r, MAP.z0)); j <= Math.min(DN - 1, at(z + r, MAP.z0)); j++) for (let i = Math.max(0, at(x - r, MAP.x0)); i <= Math.min(DN - 1, at(x + r, MAP.x0)); i++) {
+        const d = Math.hypot(MAP.x0 + ((i + 0.5) / DN) * MAP.size - x, MAP.z0 + ((j + 0.5) / DN) * MAP.size - z) / r, k = (j * DN + i) * 4;
         if (d < 1) { const f = 1 - d * d; kept.k.push(k); kept.was.push(kindMap[k], kindMap[k + 2], kindMap[k + 3]); kindMap[k] = Math.max(kindMap[k], 255 * f); kindMap[k + 2] *= 1 - f; kindMap[k + 3] *= 1 - f; }
       }
       U.tKind.value.needsUpdate = true;
@@ -951,17 +960,21 @@ export async function createWorld({ air, scene, say, turn }) {
       // (blocks cut before are cut again, before the land is: so that what this cut takes off the land is not cut by it twice)
       const recut = capRecut({ eye, n, d0, e1, e2, theta, reach, slide });
       // (only the hill is looked over, since only the hill is cut: looking over all the stroke could reach took as long as the cut)
-      const hr = HILL[2] + 3;
-      const i0 = Math.max(1, at(eye.x - reach, MAP.x0), at(HILL[0] - hr, MAP.x0)), i1 = Math.min(DN - 2, at(eye.x + reach, MAP.x0), at(HILL[0] + hr, MAP.x0)), j0 = Math.max(1, at(eye.z - reach, MAP.z0), at(HILL[1] - hr, MAP.z0)), j1 = Math.min(DN - 2, at(eye.z + reach, MAP.z0), at(HILL[1] + hr, MAP.z0));
+      const rects = [];
+      for (const [hx, hz, hrr] of HILLS) {
+        const hr = hrr + 3;
+        if (Math.hypot(hx - eye.x, hz - eye.z) > reach + hr) continue;
+        rects.push([Math.max(1, at(eye.x - reach, MAP.x0), at(hx - hr, MAP.x0)), Math.min(DN - 2, at(eye.x + reach, MAP.x0), at(hx + hr, MAP.x0)), Math.max(1, at(eye.z - reach, MAP.z0), at(hz - hr, MAP.z0)), Math.min(DN - 2, at(eye.z + reach, MAP.z0), at(hz + hr, MAP.z0))]);
+      }
       const all = new Map();
-      for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+      for (const [i0, i1, j0, j1] of rects) for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
         const c = j * DN + i, x = MAP.x0 + (i + 0.5) * DCELL, z = MAP.z0 + (j + 0.5) * DCELL, y = planeAt(x, z), t = madeAt[c] + dugMap[c] - y;
         if (t < 0.25) continue;
         // (within the sweep of the stroke, and no further than it reaches)
         const vx = x - eye.x, vy = y - eye.y, vz = z - eye.z, far = Math.hypot(vx, vy, vz), a = Math.atan2(vx * e2.x + vy * e2.y + vz * e2.z, vx * e1.x + vy * e1.y + vz * e1.z);
         if (far > reach || a < -0.03 || a > theta + 0.03) continue;
         if (PADS.some((p) => Math.abs(x - p.x) < p.hx + p.fall && Math.abs(z - p.z) < p.hz + p.fall)) continue;
-        // (the hill only, for now: across the meadow a sheet took off every rise behind the buildings, which is not good enough yet)
+        // (the hills only: across the meadow a sheet took off every rise behind the buildings, which is not good enough yet)
         if (!onHill(x, z)) continue;
         all.set(c, t);
       }
@@ -1208,16 +1221,16 @@ export async function createWorld({ air, scene, say, turn }) {
     /** A terrace is laid: it is walked on at its own height, and nothing grows through it. */
     pave(f) {
       floors.push(f);
-      const at = (v, o) => Math.floor(((v - o) / MAP.size) * 512);
-      for (let j = Math.max(0, at(f.z0 - 0.4, MAP.z0)); j <= Math.min(511, at(f.z1 + 0.4, MAP.z0)); j++) for (let i = Math.max(0, at(f.x0 - 0.4, MAP.x0)); i <= Math.min(511, at(f.x1 + 0.4, MAP.x0)); i++) { kindMap[(j * 512 + i) * 4] = 255; kindMap[(j * 512 + i) * 4 + 2] = 0; kindMap[(j * 512 + i) * 4 + 3] = 0; }
+      const at = (v, o) => Math.floor(((v - o) / MAP.size) * DN);
+      for (let j = Math.max(0, at(f.z0 - 0.4, MAP.z0)); j <= Math.min(DN - 1, at(f.z1 + 0.4, MAP.z0)); j++) for (let i = Math.max(0, at(f.x0 - 0.4, MAP.x0)); i <= Math.min(DN - 1, at(f.x1 + 0.4, MAP.x0)); i++) { kindMap[(j * DN + i) * 4] = 255; kindMap[(j * DN + i) * 4 + 2] = 0; kindMap[(j * DN + i) * 4 + 3] = 0; }
       U.tKind.value.needsUpdate = true;
     },
     /** What has been done to the ground, for whoever works on it: the numbers, how to find a place in them, and how to say they changed. */
     state: { N: STATE, data: state, cell: MAP.size / STATE, x0: MAP.x0, z0: MAP.z0, touch() { stateTex.needsUpdate = true; } },
     /** How well grass grows at a place, 0 to 1. */
     /** How much of a trodden path a place is, 0 to 1. */
-    pathAt(x, z) { const i = Math.floor(((x - MAP.x0) / MAP.size) * 512), j = Math.floor(((z - MAP.z0) / MAP.size) * 512); return i < 0 || j < 0 || i > 511 || j > 511 ? 0 : kindMap[(j * 512 + i) * 4] / 255; },
-    grassAt(x, z) { const i = Math.floor(((x - MAP.x0) / MAP.size) * 512), j = Math.floor(((z - MAP.z0) / MAP.size) * 512); return i < 0 || j < 0 || i > 511 || j > 511 ? 0 : kindMap[(j * 512 + i) * 4 + 3] / 255; },
+    pathAt(x, z) { const i = Math.floor(((x - MAP.x0) / MAP.size) * DN), j = Math.floor(((z - MAP.z0) / MAP.size) * DN); return i < 0 || j < 0 || i > DN - 1 || j > DN - 1 ? 0 : kindMap[(j * DN + i) * 4] / 255; },
+    grassAt(x, z) { const i = Math.floor(((x - MAP.x0) / MAP.size) * DN), j = Math.floor(((z - MAP.z0) / MAP.size) * DN); return i < 0 || j < 0 || i > DN - 1 || j > DN - 1 ? 0 : kindMap[(j * DN + i) * 4 + 3] / 255; },
     /** Says a tree has changed, so that its leaves and trunk show it. */
     treeChanged(t) { treeData.set([t.burnt * 255, t.frost * 255, t.burning * 255, (t.shake ?? 0) * 255], t.id * 4); treeTex.needsUpdate = true; },
     /** What a line from o along d first meets within `max`: the ground (or the water), or a tree's crown. */

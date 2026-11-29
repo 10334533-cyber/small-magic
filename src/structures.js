@@ -1,6 +1,7 @@
 // What stands in the meadow to be broken: a hamlet at the foot of the path. A keep with its forecourt by the ford,
 // a cottage with its yard, garden and shed, a windmill on the pond's side, and the ruin of an abbey, its nave open
-// to the sky, looked down from where the path begins. And west of it all, a golem of stone twenty-two metres high,
+// to the sky, looked down from where the path begins. Further out across the stream, more of the same: two keeps
+// on hills, two cottages and another mill. And west of it all, a golem of stone twenty-two metres high,
 // standing still, facing the path: a thing to try the spells on.
 //
 // Each is built piece by piece, as it would be: stone laid in bond with its corners tied, a timber frame with panels
@@ -17,7 +18,7 @@ import { Builder, frame, len, lerp3, norm, sub } from './physics/builder.ts';
 
 const S2 = Math.SQRT1_2;
 /** Where each stands (x, z). */
-export const SITES = { keep: [-22, 17], cottage: [-10, 30], mill: [22.5, 20.5], abbey: [27, 42], golem: [-42, 46] };
+export const SITES = { keep: [-22, 17], cottage: [-10, 30], mill: [22.5, 20.5], abbey: [27, 42], golem: [-42, 46], keep2: [64, -62], cottage2: [-56, -20], mill2: [46, -28], cottage3: [-30, -62], keep3: [-82, -48] };
 /** Ground made level: about (x, z), so far each way, easing back into the meadow over `fall`. Those of one group lie at one height. */
 export const PADS = [
   { name: 'keep', group: 'west', x: -22, z: 19.9, hx: 6.4, hz: 7.4, fall: 4.5 },
@@ -25,6 +26,11 @@ export const PADS = [
   { name: 'mill', x: 22.5, z: 20.9, hx: 3.6, hz: 4.2, fall: 4 },
   { name: 'abbey', x: 27, z: 42, hx: 10.6, hz: 5.6, fall: 5 },
   { name: 'golem', x: -42, z: 46, hx: 7, hz: 7, fall: 6 },
+  { name: 'keep2', x: 64, z: -59.1, hx: 6.4, hz: 7.4, fall: 6 },
+  { name: 'cottage2', x: -56, z: -19.7, hx: 9.5, hz: 7.3, fall: 5 },
+  { name: 'mill2', x: 46, z: -27.6, hx: 3.6, hz: 4.2, fall: 4 },
+  { name: 'cottage3', x: -30, z: -61.7, hx: 9.5, hz: 7.3, fall: 5 },
+  { name: 'keep3', x: -82, z: -45.1, hx: 6.4, hz: 7.4, fall: 6 },
 ];
 /** Lanes, from the path to each door. */
 export const LANES = [
@@ -152,8 +158,8 @@ export function plan(gnd, trees = [], parts = []) {
   };
 
   // ============================================================================================================ the keep, and its forecourt
-  {
-    const s = site('keep'), N = 26;
+  const buildKeep = (name) => {
+    const s = site(name), N = 26;
     s.foot(-3.3, -3.3, 3.3, 3.3);
     // six metres square and thirteen high: a door to the south, a window in each wall at two heights, and three bands of darker stone
     const openings = [{ wall: 'y-', c0: 0, c1: 5, w: 1.0 }];
@@ -182,11 +188,12 @@ export function plan(gnd, trees = [], parts = []) {
     // set down in it: a rack of barrels and a stack of crates
     for (const [x, y, z] of [[-4.2, -5.2, 0], [-4.2, -4.4, 0], [-4.15, -4.8, 0.9]]) s.box('board', x, y, G + z, x + 0.65, y + 0.65, G + z + 0.9, { role: 'barrel', manual: true });
     for (const [x, y, z] of [[3.4, -4.6, 0], [3.5, -5.5, 0], [3.45, -5.0, 0.75]]) s.box('board', x, y, G + z, x + 0.75, y + 0.75, G + z + 0.75, { role: 'crate', manual: true });
-  }
+  };
+  buildKeep('keep'); buildKeep('keep2'); buildKeep('keep3');
 
   // ============================================================================================================ the cottage: its yard, shed and garden
-  {
-    const s = site('cottage');
+  const buildCottage = (name) => {
+    const s = site(name);
     s.foot(-3.9, -2.7, 3.9, 2.7);
     // a low wall of stone all round, that the frame stands on
     for (const e of [-1, 1]) { for (let k = 0; k < 6; k++) s.box('stone', -3.75 + 1.25 * k, e * 2.4 - 0.15, 0, -2.5 + 1.25 * k, e * 2.4 + 0.15, 0.6, { role: 'base' }); for (let k = 0; k < 4; k++) s.box('stone', e * 3.6 - (e > 0 ? 0.15 : 0.1), -2.25 + 1.125 * k, 0, e * 3.6 + (e > 0 ? 0.1 : 0.15), -1.125 + 1.125 * k, 0.6, { role: 'base' }); }
@@ -243,11 +250,12 @@ export function plan(gnd, trees = [], parts = []) {
         for (let y = y0; y < y1 - 0.1; y += 1.55) for (const x of [x0, x1]) s.box('timber', x - 0.03, y + 0.06, G + z, x + 0.03, y + 1.49, G + z + 0.08, { role: 'pole' });
       }
     }
-  }
+  };
+  buildCottage('cottage'); buildCottage('cottage2'); buildCottage('cottage3');
 
   // ============================================================================================================ the windmill
-  {
-    const s = site('mill'), H = 0.5;
+  const buildMill = (name) => {
+    const s = site(name), H = 0.5;
     s.foot(-2.3, -2.3, 2.3, 2.3);
     // a base of stone five courses high, with a door in it
     ring(s, { n: 5, L: 0.8, courses: 5, H, openings: [{ wall: 'y-', c0: 0, c1: 4, w: 0.8 }], bands: [4] });
@@ -283,7 +291,8 @@ export function plan(gnd, trees = [], parts = []) {
     }
     // sacks of flour by the door
     for (const [x, y, z] of [[1.0, -3.3, 0], [1.75, -3.25, 0], [1.35, -3.3, 0.42], [-2.2, -3.1, 0]]) s.box('board', x, y, G + z, x + 0.7, y + 0.5, G + z + 0.42, { role: 'sack', manual: true });
-  }
+  };
+  buildMill('mill'); buildMill('mill2');
 
   // ============================================================================================================ the abbey, what is left of it
   {
@@ -432,17 +441,22 @@ export function plan(gnd, trees = [], parts = []) {
     b.span('ground', [i * T, -(j + 1) * T, top - 6], [(i + 1) * T, -j * T, top], { fixed: true, manual: true, role: 'ground' });
   }
   // (and further off, wherever anything may be thrown or a tree may fall, in broader squares)
-  const T2 = 8;
-  for (let i = Math.floor(-92 / T2); i <= Math.floor(92 / T2); i++) for (let j = Math.floor(-96 / T2); j <= Math.floor(88 / T2); j++) {
-    const cx = (i + 0.5) * T2, cz = (j + 0.5) * T2;
-    if (Math.hypot(cx, cz + 4) > 94 || Object.values(SITES).some(([wx, wz]) => Math.abs(cx - wx) < 20 && Math.abs(cz - wz) < 20)) continue;
+  // (where the land is steep, in squares a quarter as big, so that nothing lies far under the slope or over it)
+  const T2 = 8, square = (x0, z0, T, deeper) => {
+    let top = 1e9, hi = -1e9; for (let u = 0; u <= 1; u += 0.5) for (let v = 0; v <= 1; v += 0.5) { const g = gnd(x0 + u * T, z0 + v * T); top = Math.min(top, g); hi = Math.max(hi, g); }
+    if (deeper && hi - top > 0.9) { for (const [a, c] of [[0, 0], [1, 0], [0, 1], [1, 1]]) square(x0 + (a * T) / 2, z0 + (c * T) / 2, T / 2, deeper - 1); return; }
     // (never higher than the lowest of the meadow there: on a slope a square at its middle's height would bury the foot of whatever stands on it)
-    let top = 1e9; for (let u = 0; u <= 1; u += 0.5) for (let v = 0; v <= 1; v += 0.5) top = Math.min(top, gnd((i + u) * T2, (j + v) * T2)); top -= 0.1;
-    b.span('ground', [i * T2, -(j + 1) * T2, top - 6], [(i + 1) * T2, -j * T2, top], { fixed: true, manual: true, role: 'ground' });
+    top -= 0.1;
+    b.span('ground', [x0, -(z0 + T), top - 6], [x0 + T, -z0, top], { fixed: true, manual: true, role: 'ground' });
+  };
+  for (let i = Math.floor(-145 / T2); i <= Math.floor(145 / T2); i++) for (let j = Math.floor(-149 / T2); j <= Math.floor(141 / T2); j++) {
+    const cx = (i + 0.5) * T2, cz = (j + 0.5) * T2;
+    if (Math.hypot(cx, cz + 4) > 145 || Object.values(SITES).some(([wx, wz]) => Math.abs(cx - wx) < 20 && Math.abs(cz - wz) < 20)) continue;
+    square(i * T2, j * T2, T2, 1);
   }
   // (and far under all of it, one floor: whatever slips through the ground where it has been dug comes to rest there, out of sight, and the physics can rest too)
   b.group = 'ground';
-  b.span('ground', [-110, -110, -16], [110, 110, -14], { fixed: true, manual: true, role: 'bedrock' });
+  b.span('ground', [-170, -170, -16], [170, 170, -14], { fixed: true, manual: true, role: 'bedrock' });
   // ============================================================================================================ earth
   // What the ground is broken into, when it is broken: sods (a slab of earth with its turf on it) and clods. They are
   // pieces like the rest, so every spell does to them what it does to a stone. Until the ground is broken somewhere

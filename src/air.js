@@ -16,7 +16,7 @@ import * as THREE from 'three';
 import { SIGIL } from './sigil.js';
 
 export const SUN = new THREE.Vector3(-0.5, 0.56, -0.66).normalize();
-export const MAP = { x0: -128, z0: -128, size: 256 };
+export const MAP = { x0: -192, z0: -192, size: 384 };
 const lin = (hex, k = 1) => new THREE.Color(hex).multiplyScalar(k);
 
 export function createAir() {
