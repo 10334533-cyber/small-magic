@@ -1,5 +1,5 @@
-// Melee: the staff as a weapon, and the fists. Tab goes from spells to this and back; its own bar takes the place of
-// the spells'. Made after the fighters of Jujutsu Kaisen (Yuji's fists, Maki's and Toji's weapons) and fought as
+// Melee: the fists, the staff slung on the back. Tab goes from spells to this and back; its own bar (drawn as the
+// spells' is: hud.js) takes the place of the spells'. Made after the fighters of Jujutsu Kaisen (Yuji's fists, Maki's and Toji's weapons) and fought as
 // Devil May Cry is: strings of blows, a launcher and blows in the air, specials, a style that climbs as the blows
 // vary and falls when they stop or you are struck.
 //
@@ -10,7 +10,7 @@
 //   2  Black Flash      gathered; press the left button as the ring closes and it is a Black Flash: two and a half
 //                       times the blow, black and red, the world stopped. Miss the moment and it is a plain heavy punch.
 //   3  Stinger          a thrust that carries you to them, fast and far.
-//   4  Playful Cloud    the staff spun about you, striking all round, then a last blow.
+//   4  Manji Kick       spun about, striking all round, then a last blow.
 //   5  Chain            a chain thrown that drags them to you.
 //
 // Every blow that lands: hit-stop (the world held for a few hundredths of a second), impact frames, a shake, sparks,
@@ -33,25 +33,18 @@ const AIR = [
 const LAUNCH = { pose: 'up', dur: 0.45, at: 0.17, dmg: 7, push: 2, up: 13, jump: 11.5, lunge: 6, frames: 0.06, name: 'launcher' };
 /** The specials, on 1 to 5: what each is called, how long it waits after (s), its colour. */
 export const MOVES = [
-  { key: 'divergent', name: 'Divergent Fist', wait: 4, colour: '#7fd4ff' },
-  { key: 'flash', name: 'Black Flash', wait: 6, colour: '#ff2a2a' },
-  { key: 'stinger', name: 'Stinger', wait: 3, colour: '#ffd27a' },
-  { key: 'cloud', name: 'Playful Cloud', wait: 8, colour: '#b9f0c8' },
-  { key: 'chain', name: 'Chain', wait: 6, colour: '#c9c2b8' },
+  { key: 'divergent', name: 'Divergent Fist', wait: 4, colour: '#7fd4ff', sides: 5, art: false },
+  { key: 'flash', name: 'Black Flash', wait: 6, colour: '#ff2a2a', sides: 7, art: false },
+  { key: 'stinger', name: 'Stinger', wait: 3, colour: '#ffd27a', sides: 3, art: false },
+  { key: 'cloud', name: 'Manji Kick', wait: 8, colour: '#b9f0c8', sides: 6, art: false },
+  { key: 'chain', name: 'Chain', wait: 6, colour: '#c9c2b8', sides: 4, art: false },
 ];
 const RANKS = [[0, 'D', 'Dope'], [12, 'C', 'Crazy'], [28, 'B', 'Badass'], [48, 'A', 'Apocalyptic'], [72, 'S', 'Savage'], [100, 'SS', 'Sick Skills'], [135, 'SSS', 'Smokin\' Sexy Style']];
 
-export function createMelee({ world, fx, camera, walker, heard, sigils, impact, onToggle }) {
+export function createMelee({ world, fx, camera, walker, heard, sigils, impact, onToggle, bar: hud = null }) {
   const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), rnd = fx.rnd;
   // ---- the bar, the style, the ring of the Black Flash ----
   const css = `
-    #melee { position: fixed; left: 24px; top: 22px; display: none; gap: 10px; z-index: 19; font: 600 11px Georgia, serif; color: #f4ecd8; letter-spacing: .1em; }
-    #melee.on { display: flex; }
-    #melee .mv { position: relative; width: 62px; height: 62px; border-radius: 50%; background: radial-gradient(#1a1410, #0b0806); box-shadow: 0 0 0 2px var(--c), 0 2px 10px #000a; display: grid; place-items: center; text-align: center; font-size: 8.5px; line-height: 1.15; text-transform: uppercase; overflow: hidden; }
-    #melee .mv i { position: absolute; bottom: -2px; left: 50%; transform: translateX(-50%); font-style: normal; background: #0b0806; border-radius: 9px; padding: 1px 6px; box-shadow: 0 0 0 1px var(--c); font-size: 10px; }
-    #melee .mv b { position: absolute; inset: 0; border-radius: 50%; font-size: 15px; display: grid; place-items: center; color: #fff; text-shadow: 0 1px 3px #000; }
-    #meleeName { position: fixed; left: 26px; top: 96px; display: none; z-index: 19; font: 600 15px Georgia, serif; letter-spacing: .3em; color: #f4ecd8; text-transform: uppercase; text-shadow: 0 1px 4px #000a; }
-    #meleeName.on { display: block; }
     #style { position: fixed; right: 34px; top: 42%; z-index: 19; text-align: right; font: 700 italic 64px Georgia, serif; color: #fff; text-shadow: 0 0 18px #c0101a, 0 3px 6px #000; opacity: 0; transition: opacity .25s; pointer-events: none; }
     #style small { display: block; font: 600 italic 15px Georgia, serif; letter-spacing: .12em; }
     #style .hits { font: 700 20px Georgia, serif; font-style: normal; color: #ffd27a; }
@@ -61,13 +54,10 @@ export function createMelee({ world, fx, camera, walker, heard, sigils, impact, 
     #bigText { position: fixed; left: 0; right: 0; top: 30%; text-align: center; font: 900 italic 54px Georgia, serif; color: #000; -webkit-text-stroke: 2px #ff2a2a; text-shadow: 0 0 30px #ff2a2a; opacity: 0; transition: opacity .3s; pointer-events: none; z-index: 21; letter-spacing: .08em; }
   `;
   const style = document.createElement('style'); style.textContent = css; document.head.appendChild(style);
-  const bar = document.createElement('div'); bar.id = 'melee';
-  const slots = MOVES.map((m, i) => { const d = document.createElement('div'); d.className = 'mv'; d.style.setProperty('--c', m.colour); d.innerHTML = `<span>${m.name}</span><b></b><i>${i + 1}</i>`; bar.appendChild(d); return d.querySelector('b'); });
-  const nameEl = document.createElement('div'); nameEl.id = 'meleeName'; nameEl.textContent = 'Melee · Tab';
   const styleEl = document.createElement('div'); styleEl.id = 'style'; styleEl.innerHTML = '<span class="r">D</span><small class="w"></small><span class="hits"></span><div class="bar"><div></div></div>';
   const ring = document.createElement('div'); ring.id = 'flashRing'; const core = document.createElement('div'); core.id = 'flashCore';
   const big = document.createElement('div'); big.id = 'bigText';
-  for (const e of [bar, nameEl, styleEl, ring, core, big]) document.body.appendChild(e);
+  for (const e of [styleEl, ring, core, big]) document.body.appendChild(e);
   const rEl = styleEl.querySelector('.r'), wEl = styleEl.querySelector('.w'), hEl = styleEl.querySelector('.hits'), sBar = styleEl.querySelector('.bar div');
 
   const hooks = { rival: null };
@@ -155,7 +145,6 @@ export function createMelee({ world, fx, camera, walker, heard, sigils, impact, 
     set rival(r) { hooks.rival = r; },
     toggle() {
       on = !on; act = null; keys.clear();
-      bar.classList.toggle('on', on); nameEl.classList.toggle('on', on);
       onToggle?.(on);
       heard?.('zoltraak', { what: 'begin' });
     },
@@ -165,7 +154,8 @@ export function createMelee({ world, fx, camera, walker, heard, sigils, impact, 
     /** Each frame: the buttons as they are (down, alt), with the world's step and the wall clock's. */
     update(dt, realDt, down, alt) {
       stopT = Math.max(0, stopT - realDt); shake = Math.max(0, shake - realDt * 3);
-      for (let i = 0; i < wait.length; i++) { wait[i] = Math.max(0, wait[i] - realDt); slots[i].textContent = wait[i] > 0 ? Math.ceil(wait[i]) : ''; slots[i].style.background = wait[i] > 0 ? `conic-gradient(#000b ${(wait[i] / MOVES[i].wait) * 360}deg, #0000 0)` : ''; }
+      for (let i = 0; i < wait.length; i++) wait[i] = Math.max(0, wait[i] - realDt);
+      hud?.cools(wait.map((w, i) => [w, MOVES[i].wait]));
       // the style: falls when the blows stop
       hitT += realDt; since += realDt;
       if (hitT > 2.2) { stylePts = Math.max(0, stylePts - realDt * 9); if (hitT > 3) hits = 0; }
@@ -258,6 +248,7 @@ export function createMelee({ world, fx, camera, walker, heard, sigils, impact, 
         keys.delete(n);
         if (wait[n] > 0) continue;
         wait[n] = MOVES[n].wait;
+        hud?.select(n);
         const key = MOVES[n].key, c = new THREE.Color(MOVES[n].colour);
         sigils?.add(me(V()).addScaledVector(facing(V()), 0.8), facing(V()), 0.6, [c.r * 2.5, c.g * 2.5, c.b * 2.5], { life: 0.4, spin: 5 });
         if (key === 'divergent') return start({ pose: 'punch', dur: 0.5, at: 0.16, dmg: 7, push: 0.6, lunge: 14, special: key, colour: [0.6, 0.9, 1.2] });

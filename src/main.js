@@ -45,7 +45,7 @@ import { createEarth } from './earth.js';
 import { createLife } from './life.js';
 import { createSigils } from './sigils.js';
 import { createImpact } from './impact.js';
-import { createMelee } from './melee.js';
+import { createMelee, MOVES as MELEE } from './melee.js';
 import { createFigure } from './figure.js';
 import { createDomain, DOMAINS } from './domain.js';
 import { createGolem } from './golem.js';
@@ -226,7 +226,8 @@ if (earth) earth.impact = (p) => impact.hit(p, 0.06);
 // Melee: Tab goes from spells to the staff and fists and back; its bar takes the spells' place, and the view is
 // from behind while it is in hand (melee.js)
 let thirdBefore = third;
-const melee = spells ? createMelee({ world, fx, camera, walker, heard: (what, o) => sound?.cue(what, o), sigils, impact, onToggle: (on) => { spells.melee = on; spellsBar.shown?.(!on); if (on) { thirdBefore = third; if (me) third = true; } else third = thirdBefore; } }) : null;
+const meleeBar = spellBar(document.getElementById('meleeBar'), MELEE);
+const melee = spells ? createMelee({ world, fx, camera, walker, heard: (what, o) => sound?.cue(what, o), sigils, impact, bar: meleeBar, onToggle: (on) => { spells.melee = on; spellsBar.shown?.(!on); meleeBar.shown?.(on); me?.sheathe?.(on); if (on) { thirdBefore = third; if (me) third = true; } else third = thirdBefore; } }) : null;
 if (melee) melee.rival = rival;
 // Life: both are hurt by what strikes them; at none, one is down, and stands again a few seconds later (life.js)
 const life = rival ? createLife() : null;

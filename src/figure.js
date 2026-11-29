@@ -2,6 +2,9 @@
 // robe and a white beard, a staff in the right hand whose crystal is lit with the spell in hand. It stands in for the
 // wizard when the view is from behind (V): it goes where they go, leans as they run, and raises the staff as they
 // cast; and a spell leaves its crystal. It has what main.js asks of the wizard: body, held.heart, drive, update.
+//
+// With the melee in hand (melee.js) the staff is slung across the back and it fights with its fists: a guard, and
+// each blow drawn back, thrown, and recovered from, the body turning into it; every pose eased into from the last.
 import * as THREE from 'three';
 import { makeMage } from './mage.js';
 
@@ -11,19 +14,35 @@ export function createFigure({ scene }) {
   scene.add(fig);
 
   const at = new THREE.Vector3(0, 1.4, 0), colour = new THREE.Color();
-  const L = THREE.MathUtils.lerp, ease = (u) => 1 - (1 - u) ** 3;
-  /** The poses of the blows: the arm, the staff in the hand, the body turned and bent. */
-  function strike(pose, u) {
-    const e = ease(u), s = Math.sin(Math.PI * u);
-    if (pose === 'swing' || pose === 'swing2') { const d = pose === 'swing' ? 1 : -1; arm.rotation.x = -1.45; arm.rotation.z = -0.2; staff.rotation.x = 1.0; staff.rotation.z = d * L(0.9, -0.9, e); body.rotation.y = d * L(0.9, -0.9, e); }
-    else if (pose === 'thrust') { arm.rotation.x = -1.57; staff.rotation.x = 1.5; body.rotation.x = 0.25 * s; body.rotation.y = 0.3 * s; }
-    else if (pose === 'smash') { arm.rotation.x = L(-2.9, -0.5, e); staff.rotation.x = 0.4; body.rotation.x = 0.35 * e; }
-    else if (pose === 'up') { arm.rotation.x = L(-0.2, -2.9, e); staff.rotation.x = 0.2; body.rotation.x = -0.2 * s; }
-    else if (pose === 'punch') { armL.rotation.x = -1.6 * s; armL.rotation.z = 0; body.rotation.y = 0.5 * s; body.rotation.x = 0.15 * s; }
-    else if (pose === 'spin') { body.rotation.y = u * Math.PI * 6; arm.rotation.z = -1.3; arm.rotation.x = -0.3; staff.rotation.x = 1.5; }
-    else if (pose === 'throw') { arm.rotation.x = L(-2.6, -1.3, e); staff.rotation.x = 0.8; body.rotation.y = -0.4 * s; }
+  const L = THREE.MathUtils.lerp;
+  /** Ease in and out; and a blow's three parts: drawn back (to 0.3), thrown (to 0.5), recovered from (to 1). */
+  const smooth = (u) => u * u * (3 - 2 * u);
+  const phases = (u, a = 0.3, b = 0.5) => (u < a ? { k: 0, f: smooth(u / a) } : u < b ? { k: 1, f: smooth((u - a) / (b - a)) } : { k: 2, f: smooth((u - b) / (1 - b)) });
+  /** Through three poses: rest → drawn back → struck → back toward rest. */
+  const through = (u, rest, back, hit, a, b) => { const p = phases(u, a, b); return p.k === 0 ? L(rest, back, p.f) : p.k === 1 ? L(back, hit, p.f) : L(hit, rest, p.f * 0.85); };
+
+  // the pose as it is drawn, and as it is wanted: eased from one to the other each frame
+  const KEYS = ['ax', 'az', 'lx', 'lz', 'bx', 'by', 'bz', 'dy'];
+  const now = Object.fromEntries(KEYS.map((k) => [k, 0])), want = { ...now };
+  let stride = 0, raise = 0, lean = 0, kick = 0, sheathed = false, bob = 0;
+
+  /** The guard: fists up before the face, a little crouched, swaying. */
+  function guard() {
+    Object.assign(want, { ax: -1.25, az: 0.35, lx: -1.15, lz: -0.3, bx: 0.14 + 0.03 * Math.sin(bob * 2), by: 0.15, bz: 0, dy: -0.06 + 0.02 * Math.sin(bob * 4) });
   }
-  let stride = 0, raise = 0, lean = 0, kick = 0;
+  /** A blow's pose at u (0 to 1). */
+  function blow(pose, u) {
+    const s = Math.sin(Math.PI * u);
+    if (pose === 'swing') { want.ax = through(u, -1.25, -0.7, -1.6, 0.28, 0.48); want.az = through(u, 0.35, -0.9, 0.55, 0.28, 0.48); want.by = through(u, 0.15, 0.7, -0.75, 0.28, 0.48); want.bx = 0.2; }
+    else if (pose === 'swing2') { want.lx = through(u, -1.15, -0.7, -1.6, 0.28, 0.48); want.lz = through(u, -0.3, 0.9, -0.55, 0.28, 0.48); want.by = through(u, 0.15, -0.7, 0.75, 0.28, 0.48); want.bx = 0.2; }
+    else if (pose === 'thrust') { want.ax = through(u, -1.25, -0.6, -1.65, 0.3, 0.45); want.az = 0.05; want.by = through(u, 0.15, 0.5, -0.45, 0.3, 0.45); want.bx = through(u, 0.14, 0.05, 0.32, 0.3, 0.45); }
+    else if (pose === 'smash') { want.ax = through(u, -1.25, -3.0, -0.7, 0.35, 0.55); want.lx = through(u, -1.15, -2.9, -0.8, 0.35, 0.55); want.az = 0.25; want.lz = -0.25; want.bx = through(u, 0.14, -0.25, 0.45, 0.35, 0.55); want.dy = through(u, -0.06, 0.05, -0.18, 0.35, 0.55); }
+    else if (pose === 'up') { want.ax = through(u, -1.25, -0.2, -2.9, 0.3, 0.5); want.az = 0.2; want.bx = through(u, 0.14, 0.4, -0.3, 0.3, 0.5); want.dy = through(u, -0.06, -0.25, 0.1, 0.3, 0.5); want.by = through(u, 0.15, 0.4, -0.2, 0.3, 0.5); }
+    else if (pose === 'punch') { want.lx = through(u, -1.15, -0.5, -1.65, 0.32, 0.46); want.lz = 0; want.by = through(u, 0.15, -0.6, 0.6, 0.32, 0.46); want.bx = through(u, 0.14, 0.02, 0.3, 0.32, 0.46); want.dy = -0.08; }
+    else if (pose === 'spin') { want.by = u * Math.PI * 6; want.az = 1.35; want.lz = -1.35; want.ax = -0.2; want.lx = -0.2; want.bx = 0.08; want.dy = -0.1 * s; }
+    else if (pose === 'throw') { want.ax = through(u, -1.25, -2.7, -1.3, 0.3, 0.5); want.az = 0.1; want.by = through(u, 0.15, 0.5, -0.5, 0.3, 0.5); }
+  }
+
   const api = {
     /** What is shown or not (only from behind). */
     body: fig,
@@ -40,16 +59,33 @@ export function createFigure({ scene }) {
       if (o.colour) colour.set(o.colour).multiplyScalar(0.8 + 0.8 * Math.min(2, o.power ?? 1)); else colour.setRGB(0.6, 1.6, 2.4);
       crystalMat.color.copy(colour);
     },
-    update() {
-      body.rotation.x = lean; body.rotation.y = 0; staff.rotation.z = 0; armL.rotation.z = 0.25;
+    /** The staff slung across the back (the melee in hand), or in the hand again. */
+    sheathe(v) {
+      if (v === sheathed) return;
+      sheathed = v;
+      if (v) { body.add(staff); staff.position.set(0.12, 0.62, -0.36); staff.rotation.set(-0.12, 0, 0.42); }
+      else { arm.add(staff); staff.position.set(0, -0.62, 0.06); staff.rotation.set(0, 0, 0); }
+    },
+    update(dt = 1 / 60) {
+      bob += dt;
+      if (sheathed) return;
+      body.rotation.set(lean, 0, 0);
       body.position.y = 0.03 * Math.abs(Math.sin(stride * 3.4));
       arm.rotation.x = -0.4 - 1.4 * raise - 0.3 * kick; arm.rotation.z = -0.1;
       // (the staff kept upright in the hand as the arm comes up, leaning a little forward: its crystal ahead and high)
       staff.rotation.x = -arm.rotation.x - 0.15 + 0.5 * raise;
-      armL.rotation.x = 0.2 * Math.sin(stride * 3.4);
+      armL.rotation.x = 0.2 * Math.sin(stride * 3.4); armL.rotation.z = 0.25;
     },
-    /** A blow being struck (melee.js): its pose, and how far through it (0 to 1). Laid over what update did. */
-    swing(a) { if (a) strike(a.pose, a.u); },
+    /** With the melee in hand, each frame: a blow being struck (melee.js: { pose, u }), or the guard; eased into. */
+    swing(a) {
+      guard();
+      if (a) blow(a.pose, a.u);
+      const k = a?.pose === 'spin' ? 1 : 0.38;
+      for (const key of KEYS) now[key] += (want[key] - now[key]) * k;
+      arm.rotation.set(now.ax, 0, -now.az); armL.rotation.set(now.lx, 0, -now.lz);
+      body.rotation.set(lean * 0.5 + now.bx, now.by, now.bz);
+      body.position.y = now.dy + 0.02 * Math.abs(Math.sin(stride * 3.4));
+    },
   };
   return api;
 }

@@ -65,6 +65,17 @@ const EMBLEMS = {
     { d: 'M-4.6 -3.6 L-3.2 -1.4 L-4.6 0.8 L-6 -1.4 Z', fill: true },
     { d: 'M-0.4 -1.4 L10.4 -1.4' },
   ],
+  // the melee's (melee.js): a fist and the ring of its second impact; a bolt, black and red; a thrust and its speed;
+  // a whirl; three links of a chain
+  divergent: [
+    { d: 'M-5 -3 H3.6 A2 2 0 0 1 5.6 -1 V4 A3 3 0 0 1 2.6 7 H-2.6 A3 3 0 0 1 -5.6 4 V-1 A2 2 0 0 1 -5 -3 Z' },
+    { d: 'M-2.6 -3 V0.4 M0.2 -3 V0.4 M3 -3 V0.4', thin: true },
+    { d: 'M-9.6 1 A9.6 9.6 0 0 1 9.6 1 M-7.4 -1.2 A7.6 7.6 0 0 1 7.4 -1.2', thin: true },
+  ],
+  flash: [{ d: 'M2.4 -10 L-5.4 1.2 L-0.6 1.2 L-3.2 10 L6 -2.2 L1.2 -2.2 L4.4 -10 Z', fill: true }, { d: 'M-9 -6 L-6.4 -4.6 M8.6 4.6 L6 3.4 M-8.4 6.6 L-6 5', thin: true }],
+  stinger: [{ d: 'M-10 0 H6 M1.6 -4.4 L7.4 0 L1.6 4.4' }, { d: 'M-9.4 -5.2 H-3 M-9.4 5.2 H-3 M-6.6 -2.6 H-1.4 M-6.6 2.6 H-1.4', thin: true }],
+  cloud: [{ d: 'M0.6 0 A0.6 0.6 0 1 1 -0.6 0 A2.4 2.4 0 1 1 4.2 0 A4.2 4.2 0 1 1 -4.2 0 A6 6 0 1 1 7.8 0 A7.8 7.8 0 1 1 -7.8 0' }],
+  chain: [{ d: 'M-10 -2.6 H-6.4 A2.6 2.6 0 0 1 -6.4 2.6 H-10 A2.6 2.6 0 0 1 -10 -2.6 Z M-3.4 -2.6 H0.2 A2.6 2.6 0 0 1 0.2 2.6 H-3.4 A2.6 2.6 0 0 1 -3.4 -2.6 Z M3.2 -2.6 H6.8 A2.6 2.6 0 0 1 6.8 2.6 H3.2 A2.6 2.6 0 0 1 3.2 -2.6 Z' }, { d: 'M-6.6 0 H-3.2 M0 0 H3.4', thin: true }],
   // a funnel: bands of it, narrowing and leaning as they go down
   tornado: [{ d: 'M-9 -8 Q0 -5.4 9 -8 M-7 -4.2 Q0.4 -1.8 7.4 -4.4 M-4.6 -0.4 Q0.8 1.6 5.6 -0.6 M-2.4 3.4 Q1 5 4 3.2 M-0.4 7 Q1.2 8.2 2.6 7' }],
 };
