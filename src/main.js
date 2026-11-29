@@ -12,6 +12,7 @@
 //   ?nowizard      no wizards: neither the one by the start nor your own
 //   ?still         the wizard by the start stands still (for stills of him)
 //   ?first         begins seen through your own eyes, not from behind your wizard (V changes the view)
+import { createTraining } from './training.js';
 import * as THREE from 'three';
 import { createAir, SUN } from './air.js';
 import { createWorld } from './meadow/world.js';
@@ -243,9 +244,11 @@ if (life) {
   life.onDown = (who) => { if (who === 'rival' && rival.present) rival.toggle(); };
   life.onUp = (who) => { if (who === 'you') { const s = world.start; walker.place(s.x, s.z, s.yaw); walker.vel.set(0, 0, 0); rival.rest(3); } else if (!rival.present) rival.toggle(); };
 }
+let training = null;
 // For now a target dummy stands in the rival's place (B: the rival, and back)
 if (rival && life) {
   rival.dummy = true; life.dummy = true;
+  training = createTraining({ rival });
   const sp = new THREE.Vector3();
   life.where = () => { if (!rival.present) return null; sp.set(rival.feet.x, rival.feet.y + 2.1, rival.feet.z).project(camera); return sp.z < 1 ? { x: (sp.x * 0.5 + 0.5) * innerWidth, y: (-sp.y * 0.5 + 0.5) * innerHeight } : null; };
   addEventListener('keydown', (e) => { if (e.code === 'KeyB') { rival.dummy = !rival.dummy; life.dummy = rival.dummy; } });
@@ -858,11 +861,11 @@ if (!capture) {
     begin.textContent = 'Choose how to play';
     const modes = document.createElement('div'); modes.id = 'modes';
     modes.style.cssText = 'display:flex;gap:14px;justify-content:center;margin-top:14px;pointer-events:auto;';
-    for (const [m, text] of [['dummy', 'Target dummy'], ['rival', 'Against the rival']]) {
+    for (const [m, text] of [['dummy', 'Target dummy'], ['rival', 'Against the rival'], ['train', 'Training']]) {
       const b = document.createElement('button'); b.dataset.m = m; b.textContent = text;
       b.style.cssText = 'font:600 15px Georgia,serif;letter-spacing:.14em;text-transform:uppercase;color:#f6ead0;background:rgba(17,12,34,.72);border:1px solid #f1d9a4;border-radius:22px;padding:10px 22px;cursor:pointer;box-shadow:0 2px 12px #0008;';
       b.addEventListener('mouseenter', () => { b.style.background = 'rgba(60,40,90,.85)'; }); b.addEventListener('mouseleave', () => { b.style.background = 'rgba(17,12,34,.72)'; });
-      b.addEventListener('click', (e) => { e.stopPropagation(); const vs = m === 'rival'; rival.dummy = !vs; life.dummy = !vs; modes.remove(); start(false); });
+      b.addEventListener('click', (e) => { e.stopPropagation(); const vs = m !== 'dummy'; rival.dummy = !vs; life.dummy = m !== 'rival'; modes.remove(); start(false); if (m === 'train') training.start(); else training.stop(); });
       modes.appendChild(b);
     }
     begin.after(modes);

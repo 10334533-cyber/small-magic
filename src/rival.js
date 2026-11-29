@@ -62,6 +62,8 @@ export function createRival({ air, world, fx, fire, ruin, scene, camera, walker,
   }
   const { fig, body, arm, staff, crystal, crystalMat, eyeMat } = makeMage({ robe: '#6a1a26', dark: '#3a0e18', trim: '#d9b25a', hat: '#3a0e18', skin: '#2a1a18', eyes: [3, 0.6, 0.3], crystal: [2, 0.6, 0.3], wood: '#4a2a1a', glow: 0.35 });
   fig.add(dummyFig);
+  // (training: null, or { mode: 'still' | 'move' | 'fight', spell: one of its own, or null, every: seconds between })
+  let train = null, trainT = 0;
   // (held in Sky Manipulation's strand: drawn out along it, thinner across)
   let heldT = 0, heldS = 1;
   const heldAt = new THREE.Vector3(), heldDir = new THREE.Vector3(0, 1, 0), wantS = new THREE.Vector3(1, 1, 1), dl = new THREE.Vector3(), UPY = new THREE.Vector3(0, 1, 0);
@@ -357,6 +359,11 @@ export function createRival({ air, world, fx, fire, ruin, scene, camera, walker,
     /** Its fire in the air ({ p, v }), for whoever would see it. */
     get bolts() { return bolts; },
     /** For trying things: it casts this spell now (fire, wind, zoltraak, great, singularity, tornado, cleave, purple, domain, barrier), if it is casting nothing. */
+    /** Training (null: off): { mode: 'still' | 'move' | 'fight', spell: what it casts again and again (or null), every: seconds }. */
+    set training(o) { train = o; trainT = 0.5; if (o) { dummyOn = false; dummyFig.visible = false; body.visible = true; awake = true; } },
+    get training() { return train; },
+    /** What it can be made to cast, for training. */
+    get spellsKnown() { return Object.keys(COLOURS); },
     castNow(k) { if (k === 'barrier') { guardT = 0; guardCool = GUARD_WAIT; return true; } if (k === 'sphere') return guard.sphere(V(me.feet.x, me.feet.y + 1.1, me.feet.z)); if (cast || !COLOURS[k]) return false; awake = true; begin(k); return true; },
     /** Its own Hollow Purple (a Cleave cuts it in two: cutBy), ward, Zoltraak and domain. */
     get purple() { return purple; }, get guard() { return guard; }, get zoltraak() { return zolt; }, get domain() { return domain; },
@@ -374,7 +381,7 @@ export function createRival({ air, world, fx, fire, ruin, scene, camera, walker,
     /** A target dummy in its place: it thinks of nothing and casts nothing, is drawn as a dummy, and goes back where it stood. */
     get dummy() { return dummyOn; },
     set dummy(v) {
-      dummyOn = Boolean(v); dummyFig.visible = dummyOn; body.visible = !dummyOn;
+      dummyOn = Boolean(v); dummyFig.visible = dummyOn; body.visible = !dummyOn; if (dummyOn) train = null;
       cast = null; meleeT = -1; awake = false; guard.clear(); zolt.clear(); stone.clear(); gj.clear(); purple.clear(); domain.clear();
       me.feet.set(HOME[0], world.ground(HOME[0], HOME[1]), HOME[1]);
     },
@@ -475,6 +482,8 @@ export function createRival({ air, world, fx, fire, ruin, scene, camera, walker,
         else if (hd <= 0.6) { const ty = Math.atan2(walker.feet.x - me.feet.x, walker.feet.z - me.feet.z); me.yaw += Math.atan2(Math.sin(ty - me.yaw), Math.cos(ty - me.yaw)) * Math.min(1, dt * 4); }
         stunT = Math.max(0, stunT - dt);
       }
+      if (train && !dummyOn) awake = true;
+      const moves = !train || train.mode !== 'still', fights = !train || train.mode === 'fight';
       if (awake) {
         me.yaw = Math.atan2(dx, dz);
         strafeT -= dt; if (strafeT <= 0) { strafe = Math.random() < 0.5 ? -1 : 1; strafeT = 1.5 + 2.5 * Math.random(); }
@@ -483,6 +492,7 @@ export function createRival({ air, world, fx, fire, ruin, scene, camera, walker,
         // (struck a moment ago: it reels, and neither walks nor dashes)
         stunT = Math.max(0, stunT - dt); if (stunT > 0) { inp.move.x = inp.move.y = 0; inp.sprint = false; }
         inp.sprint = d > FAR + 10 || d < NEAR - 5;
+        if (!moves) { inp.move.x = inp.move.y = 0; inp.sprint = false; }
         // out of the way of what comes at it
         dashWait = Math.max(0, dashWait - dt);
         // their Hollow Purple coming at it: more often than not it is cut in two, a Cleave across it from the staff
@@ -506,8 +516,8 @@ export function createRival({ air, world, fx, fire, ruin, scene, camera, walker,
         }
         const from = threat(V());
         // (a ward drawn in its way, more often than not when it can; else out of the way)
-        if (from && !fleeing && guardCool <= 0 && guardT < 0 && Math.random() < 0.55) { guardCool = GUARD_WAIT; if (Math.random() < 0.5) guard.sphere(V(me.feet.x, me.feet.y + 1.1, me.feet.z)); else guardT = 0; raise = 1; crystalMat.color.set('#7fe8ff').multiplyScalar(2.4); }
-        else if (from && dashWait <= 0 && dashT <= 0 && stunT <= 0) {
+        if (from && fights && !fleeing && guardCool <= 0 && guardT < 0 && Math.random() < 0.55) { guardCool = GUARD_WAIT; if (Math.random() < 0.5) guard.sphere(V(me.feet.x, me.feet.y + 1.1, me.feet.z)); else guardT = 0; raise = 1; crystalMat.color.set('#7fe8ff').multiplyScalar(2.4); }
+        else if (from && moves && dashWait <= 0 && dashT <= 0 && stunT <= 0) {
           // to the side of the way it comes, the side away from where it is going
           dash.set(from.z, 0, -from.x).normalize(); if (Math.random() < 0.5) dash.negate();
           if (fleeing) dash.set(me.feet.x - run.x, 0, me.feet.z - run.z).normalize();
@@ -521,7 +531,7 @@ export function createRival({ air, world, fx, fire, ruin, scene, camera, walker,
         // to the air: a dash up and aside, round them, and a glide down after; again, up to CHAIN times, before it lands
         airWait -= dt;
         const goUp = (me.grounded && airWait <= 0) || (!me.grounded && glideT > 0 && glideT < 0.45 && chain < CHAIN && Math.random() < 0.6);
-        if (goUp && dashT <= 0 && stunT <= 0) {
+        if (goUp && moves && dashT <= 0 && stunT <= 0) {
           chain = me.grounded ? 1 : chain + 1;
           // (aside round them, and nearer or further as it wants to be)
           const sx = -dz / (d || 1), sz = dx / (d || 1), keep = d > FAR ? 0.6 : d < NEAR ? -0.6 : 0;
@@ -551,10 +561,15 @@ export function createRival({ air, world, fx, fire, ruin, scene, camera, walker,
             heard?.('cleave', { what: 'draw' });
           }
           if (meleeT > 1.15) { meleeT = -1; meleeCool = 3.5; }
-        } else if (!cast && d < 3.2 && meleeCool <= 0 && Math.random() < 0.08) { meleeT = 0; meleeN = 0; }
+        } else if (fights && !cast && d < 3.2 && meleeCool <= 0 && Math.random() < 0.08) { meleeT = 0; meleeN = 0; }
         if (meleeT >= 0) { /* (striking with the staff) */ }
         else if (cast) { if (casting(dt)) { cool[cast] = WAIT[cast] * (0.8 + 0.4 * Math.random()); cast = null; wait = 0.8 + 0.9 * Math.random(); } }
-        else if ((wait -= dt) <= 0 && dashT <= 0) { const k = choose(d); if (k) begin(k); else wait = 0.5; }
+        else if (fights && (wait -= dt) <= 0 && dashT <= 0) { const k = choose(d); if (k) begin(k); else wait = 0.5; }
+        // (training: the one attack, again and again, at its pace)
+        if (train?.spell && !cast && meleeT < 0 && (trainT -= dt) <= 0) {
+          trainT = train.every;
+          if (train.spell === 'melee') { meleeT = 0; meleeN = 0; } else api.castNow(train.spell);
+        }
       }
       if (!cast) raise = Math.max(0, raise - dt * 3);
       me.update(dt, inp);
