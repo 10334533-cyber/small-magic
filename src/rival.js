@@ -33,7 +33,7 @@ const DASH = 17, DASH_T = 0.24, DASH_WAIT = 0.75;
 const LIFT = 10.5, GLIDE = 1.5, SINK = 1.4, CHAIN = 3, AIR_WAIT = [0.8, 2.2];
 /** The spells it casts, the colour of its crystal for each, and how long after each before it casts again (s). */
 const COLOURS = { grid: '#fff1c9', fire: '#ff7a1c', wind: '#dffff0', zoltraak: '#c9a8ff', great: '#f0dcff', singularity: '#a06bff', tornado: '#8fe0e4', cleave: '#ff3b3b', purple: '#b46bff', domain: '#ff2020' };
-const WAIT = { grid: 4, fire: 0.9, wind: 1.4, zoltraak: 2.6, great: 12, singularity: 9, tornado: 10, cleave: 3, purple: 7, domain: 40 };
+const WAIT = { grid: 4, fire: 0.9, wind: 1.4, zoltraak: 1.6, great: 12, singularity: 9, tornado: 10, cleave: 3, purple: 7, domain: 40 };
 /** Its ward: how long it is drawn (s), and how long before another. */
 const GUARD = 0.3, GUARD_WAIT = 2.6;
 
@@ -115,6 +115,7 @@ export function createRival({ air, world, fx, fire, ruin, scene, camera, walker,
   zolt.block = (a, b) => { const i = barrier ? barrier.between(a, b, 1) : -1; return i >= 0 ? barrier.where(i, V()) : null; };
   zolt.passed = (a, b, great) => { const { d, at } = near(a, b, them(V())); if (d < (great ? 3.2 : 1.1)) strike(at, great ? 5 : 2.5, great ? 1.6 : 0.6); };
   zolt.pierce = (p, r) => barrier?.ball(p, r);
+  zolt.target = () => them(V());
 
   // ---- fire, wind and frost: its own, as theirs are made (spells.js) ----
   function throwFire(big) {
@@ -173,14 +174,10 @@ export function createRival({ air, world, fx, fire, ruin, scene, camera, walker,
     const can = (k) => cool[k] <= 0;
     const options = [];
     const add = (k, w) => { if (can(k)) options.push([k, w]); };
-    add('fire', d < 40 ? 4 : 1);
     add('cleave', d < 32 ? 2.2 : 0.5);
     if (grid && d < 70) add('grid', 1.2);
-    if (d < 24) add('wind', 1.6);
-    add('zoltraak', d < 45 ? 2.4 : 1);
-    if (d < 60) add('great', 0.7);
-    if (d > 14 && !spells?.hole?.busy) add('singularity', 0.9);
-    if (d > 14 && !spells?.twister?.busy) add('tornado', 0.9);
+    add('zoltraak', d < 50 ? 5 : 3);
+    if (d < 60) add('great', 1);
     if (d > 10) add('purple', 1.1);
     if (d < 22) add('domain', 1.5);
     let total = options.reduce((a, o) => a + o[1], 0), r = Math.random() * total;
@@ -296,7 +293,7 @@ export function createRival({ air, world, fx, fire, ruin, scene, camera, walker,
       // its great spells go on whatever it is doing
       blast.update(dt, realDt, camera.position); hole.update(dt, realDt, camera.position); twister.update(dt, realDt, camera.position); purple.update(dt, realDt, camera.position);
       domain.update(dt, realDt, camera.position);
-      guard.update(realDt, realDt); zolt.aim(them(V()).addScaledVector(walker.vel, 0.15)); zolt.update(realDt);
+      guard.update(realDt, realDt); zolt.aim(them(V())); zolt.update(realDt);
       // (where it looks from: its eye, at them)
       frame.eye.copy(me.feet).setY(me.feet.y + 1.66); them(tmp); lookM.lookAt(frame.eye, tmp, UP); frame.quat.setFromRotationMatrix(lookM);
       // its ward stops what of theirs comes through it: fire, and Hollow Purple leaves nothing of it
