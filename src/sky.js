@@ -182,8 +182,18 @@ export function createSky({ world, ruin, fx, camera, heard, impact, scene }) {
   // let go before it breaks: the strand is sent off as it is, floating out slowly from the hand, and drifts back to
   // where it was taken after a while, there to fall apart; whoever it passes is struck
   let flying = false, flyT = 0, flyK = 0, flyHit = false;
-  const tipF = V(), tipV = V(), tailF = V(), flyWay = V();
-  const FLY_OUT = 1.1, FLY_FADE = 0.4;
+  const tipF = V(), tipV = V(), tailF = V(), flyWay = V(), flyGoal = V(), flyFrom = V(), axisF = V(), wantF = V();
+  // (its way, as it goes: kept, that it be drawn bent as it went; and laid in eight points along it)
+  const flyTrail = [], FPATH = Array.from({ length: 8 }, () => V());
+  let flyDone = false, flySpeed = 40;
+  function layFlight() {
+    const pts = [flyFrom, ...flyTrail, tipF], cum = [0];
+    for (let i = 1; i < pts.length; i++) cum.push(cum[i - 1] + pts[i].distanceTo(pts[i - 1]));
+    const L = cum[cum.length - 1];
+    for (let k = 0, j = 1; k < 8; k++) { const s = (L * k) / 7; while (j < pts.length - 1 && cum[j] < s) j++; const seg = Math.max(1e-6, cum[j] - cum[j - 1]); FPATH[k].copy(pts[j - 1]).lerp(pts[j], Math.max(0, Math.min(1, (s - cum[j - 1]) / seg))); }
+  }
+  const FLY_OUT = 1.8, FLY_FADE = 0.4;
+  let flyFadeT = 0;
   let charging = false, cT = 0, lastK = 0, grabbing = false, t = 0, tension = 0, clock = 0, power = 0, crackAmt = 0, crackR = CRACK_R, crackLife = CRACK_T, shake = 0, wasDown = false;
 
   const rainbow = (k) => { const c = new THREE.Color().setHSL(k % 1, 0.9, 0.65); return [c.r * 2.4, c.g * 2.4, c.b * 2.4]; };
@@ -330,8 +340,14 @@ export function createSky({ world, ruin, fx, camera, heard, impact, scene }) {
         const k = Math.min(1, tension / BREAK);
         flingWhat(handSeen ? hand : camera.position, k, false);
         flying = true; flyT = 0; flyK = k; flyHit = false;
-        tipF.copy(handSeen ? hand : camera.position);
-        tipV.set(0, 0, -1).applyQuaternion(camera.quaternion).multiplyScalar(28 + 32 * k); tipV.y += 1; flyWay.copy(tipV).normalize();
+        tipF.copy(handSeen ? hand : camera.position); flyFrom.copy(tipF); flyTrail.length = 0; flyDone = false;
+        { const look = V(0, 0, -1).applyQuaternion(camera.quaternion), d = at ? at.distanceTo(camera.position) : 0;
+          flyGoal.copy(at && d > 4 && d < 70 ? at : V().copy(camera.position).addScaledVector(look, 40));
+          const to = V().copy(flyGoal).sub(tipF).normalize(), side = V().crossVectors(to, V(0, 1, 0));
+          if (side.lengthSq() < 1e-6) side.set(1, 0, 0);
+          side.normalize().applyAxisAngle(to, Math.random() * Math.PI * 2); if (side.y < 0) side.y = -side.y;
+          flySpeed = 32 + 22 * k;
+          tipV.copy(to).addScaledVector(side, Math.tan(0.45 + Math.random() * 0.55)).normalize().multiplyScalar(flySpeed); flyWay.copy(to); }
         power = Math.min(1.0, 0.22 + 0.5 * tension);
         shake = Math.max(shake, 0.2 + 0.3 * k);
         heard?.('zoltraak', { what: 'fire' });
@@ -342,6 +358,8 @@ export function createSky({ world, ruin, fx, camera, heard, impact, scene }) {
     get charging() { return charging; },
     /** Whether it has been sent off, and floats yet. */
     get flying() { return flying; },
+    /** Its way while sent off: eight points along it, from where it left the hand to its tip. */
+    get flightPath() { return FPATH; },
     /** Where its tip is: the hand, or where it floats. */
     get tipAt() { return flying || (grabbing && handSeen) ? hand : P; },
     /** How far it is gathered or drawn, 0 to 1: for the view opening and focusing as the Cleave's does. */
@@ -404,10 +422,16 @@ export function createSky({ world, ruin, fx, camera, heard, impact, scene }) {
       if (crackAmt > 0 && !charging && !grabbing) crackAmt = Math.max(0, crackAmt - realDt / crackLife);
       if (flying) {
         flyT += realDt;
-        if (flyT < FLY_OUT) {
+        if (!flyDone && flyT < FLY_OUT) {
           // out: slowing, rising and falling a little, swaying, as cloth on the air
-          tipV.multiplyScalar(Math.exp(-realDt * 1.4));
-          tipF.addScaledVector(tipV, realDt).add(tmp.set(Math.sin(clock * 1.7) * 0.6, Math.sin(clock * 2.3) * 0.45, Math.cos(clock * 1.3) * 0.6).multiplyScalar(realDt));
+          // (turned toward where it goes, ever harder the longer it flies: it cannot miss)
+          wantF.copy(flyGoal).sub(tipF); const far = wantF.length(); wantF.normalize();
+          const v = tmp.copy(tipV).normalize(), ang = Math.acos(Math.max(-1, Math.min(1, v.dot(wantF)))), most = far < 6 ? Math.PI : (3 + 14 * flyT) * realDt;
+          if (ang > 1e-4) { axisF.crossVectors(v, wantF); if (axisF.lengthSq() < 1e-10) axisF.set(0, 1, 0); v.applyAxisAngle(axisF.normalize(), Math.min(ang, most)); }
+          tipV.copy(v).multiplyScalar(flySpeed);
+          tipF.addScaledVector(tipV, realDt);
+          if (!flyTrail.length || flyTrail[flyTrail.length - 1].distanceTo(tipF) > 1.2) { flyTrail.push(tipF.clone()); if (flyTrail.length > 60) flyTrail.splice(0, 2, flyTrail[0].clone().lerp(flyTrail[1], 0.5)); }
+          if (far < 1.5) { flyDone = true; flyWay.copy(tipV).normalize(); }
           catchWhat(tipF); holdWhat(tipF, realDt);
         } else {
           if (held.length || rivalHeld || heldPurples.length) flingWhat(tipF, Math.max(0.5, flyK), true, flyWay);
@@ -418,13 +442,15 @@ export function createSky({ world, ruin, fx, camera, heard, impact, scene }) {
         { const back = flyT < FLY_OUT && tipV.lengthSq() > 0.01 ? tmp.copy(tipV).negate().normalize() : tmp.copy(P).sub(tipF).normalize(); tailF.copy(tipF).addScaledVector(back, Math.min(5, tipF.distanceTo(P))); }
         proj.copy(tipF).project(camera); to.set(proj.x * 0.5 + 0.5, proj.y * 0.5 + 0.5); hand.copy(tipF); handSeen = true;
         drag.set(proj.x, proj.y); tmp2.copy(P).project(camera); drag.sub(tmp.set(tmp2.x, tmp2.y, 0)); drag.x *= camera.aspect; if (drag.lengthSq() > 1e-8) drag.normalize().multiplyScalar(0.11);
-        const fade = flyT < FLY_OUT ? 1 : Math.max(0, 1 - (flyT - FLY_OUT) / FLY_FADE);
+        if (flyDone && !flyFadeT) flyFadeT = flyT;
+        const fade = !flyDone && flyT < FLY_OUT ? 1 : Math.max(0, 1 - (flyT - (flyFadeT || FLY_OUT)) / FLY_FADE);
+        layFlight();
         power = Math.min(1.0, 0.22 + 0.5 * flyK * BREAK) * fade;
         // whoever it passes is struck, once
         const rv = hooks.rival;
         if (!flyHit && !rivalHeld && rv?.present) { tmp.set(rv.feet.x, rv.feet.y + 1.1, rv.feet.z); const o = onStrand(tmp, tipF); if (o.d < 1.2 + 1.5 * (1 - o.u)) { flyHit = true; rv.knock(tmp2.copy(tipV.lengthSq() > 0.01 ? tipV : tmp.sub(P)).setY(0).normalize().multiplyScalar(10 + 14 * flyK).setY(4 + 4 * flyK)); rv.warded?.(Math.round(8 + 16 * flyK), null, 0); impact?.hit(tmp.clone(), 0.04 + 0.05 * flyK); } }
         // spent: gone
-        if (flyT > FLY_OUT + FLY_FADE) { flying = false; power = 0; }
+        if (fade <= 0) { flying = false; power = 0; flyFadeT = 0; }
       }
     },
   };
