@@ -66,7 +66,9 @@ export function createRival({ air, world, fx, fire, ruin, scene, camera, walker,
   let train = null, trainT = 0;
   // (the clash: while it gathers its Cleave the world goes slow, that they may meet it with theirs; if theirs is out
   // as it lets go, the two meet: sparks, steel on steel, and all about them cut)
-  let cleaveMine = false, clashArmed = false, clashT = 9;
+  let cleaveMine = false, clashArmed = false, clashT = 9, domPend = 0;
+  // (the first Shrine's Cleaves: each gathered a moment first, the world slow, that they may be met)
+  const DOM_GATHER = 0.6;
   const CLASH_SLOW = 0.3, CLASH_GATHER = 0.6;
   let glassLineFn = null, slashesRef = null;
   // (their flying slashes it has seen coming, and met or let be: each once)
@@ -271,7 +273,7 @@ export function createRival({ air, world, fx, fire, ruin, scene, camera, walker,
       them(target); flat.set(target.x - me.feet.x, 0, target.z - me.feet.z).normalize(); target.addScaledVector(flat, -6); target.y = Math.max(world.ground(target.x, target.z), world.water);
       twister.begin(target);
     } else if (k === 'domain') {
-      if (!domain.cast('shrine', me.feet)) cast = null;
+      if (!domain.cast(Math.random() < 0.5 ? 'classic' : 'shrine', me.feet)) cast = null;
       else domStrike = 0.4;
     } else if (k === 'earth') {
       earthN = 0;
@@ -429,7 +431,7 @@ export function createRival({ air, world, fx, fire, ruin, scene, camera, walker,
     /** A clash at `at` (two flying slashes met there): as when the Cleaves meet. */
     clashAt(at) { const w = V(Math.random() - 0.5, 0.2, Math.random() - 0.5).normalize(), s0 = V().crossVectors(w, V(0, 1, 0)).normalize(); clash(at, V().copy(me.feet).sub(at).setY(0.3), w.clone().addScaledVector(s0, -0.3).normalize(), w.clone().addScaledVector(s0, 0.3).normalize()); },
     /** How fast the world goes for it: slow while it gathers its Cleave, that they may meet it. */
-    get pace() { if (clashT < 0.35) return 0.02; if (clashT < 1.2) return 0.15 + 0.85 * ((clashT - 0.35) / 0.85) ** 2; return cast === 'cleave' && castT < CLASH_GATHER && present ? CLASH_SLOW : 1; },
+    get pace() { if (clashT < 0.35) return 0.02; if (clashT < 1.2) return 0.15 + 0.85 * ((clashT - 0.35) / 0.85) ** 2; return (cast === 'cleave' && castT < CLASH_GATHER) || domPend > 0 ? (present ? CLASH_SLOW : 1) : 1; },
     /** The clash seen: the view drawn in, and white a moment. */
     /** The clash: the world in negative for a third of a second, then back by degrees. */
     get neg() { return clashT < 0.3 ? 1 : clashT < 1.1 ? 1 - ((clashT - 0.3) / 0.8) ** 0.7 : 0; },
@@ -450,14 +452,15 @@ export function createRival({ air, world, fx, fire, ruin, scene, camera, walker,
       clashT += realDt;
       // (as many as four thousandths of a second allow, each frame; at least one)
       if (cutsDue.length) { const t0 = performance.now(); do cutsDue.shift()(); while (cutsDue.length && performance.now() - t0 < 4); }
-      if (cast !== 'cleave') clashArmed = false;
+      if (domain.phase !== 'live') domPend = 0;
+      if (cast !== 'cleave' && !(domPend > 0)) clashArmed = false;
       // (theirs out while it gathers, even with the world stopped for theirs: they have met it)
       // (theirs struck while it gathers: they meet now, at the instant of theirs, and its own goes nowhere)
       else if (cleave && cleave.phase === 'strike' && !cleaveMine && present) {
         const e0 = V(me.feet.x, me.feet.y + 1.66, me.feet.z), to = them(V()), dd = V().copy(to).sub(e0).normalize();
         const ac = V().crossVectors(dd, V(0, 1, 0)).normalize().applyAxisAngle(dd, (Math.random() - 0.5) * 2.4), hh = Math.tan(0.32);
         clash(e0.clone().lerp(to, 0.5), V().copy(e0).sub(to), dd.clone().addScaledVector(ac, -hh).normalize(), dd.clone().addScaledVector(ac, hh).normalize());
-        cast = null; clashArmed = false; cool.cleave = WAIT.cleave; wait = 1.2;
+        if (domPend > 0) domPend = 0; else { cast = null; cool.cleave = WAIT.cleave; wait = 1.2; } clashArmed = false;
       }
       // (held in the strand: kept where it is held, off its feet)
       if (heldT > 0) {
@@ -488,11 +491,19 @@ export function createRival({ air, world, fx, fire, ruin, scene, camera, walker,
       }
       guardCool = Math.max(0, guardCool - realDt);
       // its domain, while it stands: a Cleave across them every second or so, from its eye, quick, in black and red
-      if (domain.phase === 'live' && cleave && cleave.phase === 'idle' && (domStrike -= realDt) <= 0) {
+      if (domain.phase === 'live' && domain.kind === 'classic') {
+        if (domPend <= 0 && cleave && cleave.phase === 'idle' && (domStrike -= realDt) <= 0) { domStrike = 1.3; domPend = DOM_GATHER; raise = 1; crystalMat.color.set(COLOURS.cleave).multiplyScalar(2.8); heard?.('cleave', { what: 'draw' }); }
+        if (domPend > 0 && (domPend -= dt) <= 0 && cleave && cleave.phase === 'idle') {
+          them(tmp); dir.copy(tmp).sub(frame.eye); const D = dir.length(); dir.normalize();
+          const across = tmp2.crossVectors(dir, UP).normalize().applyAxisAngle(dir, Math.random() * Math.PI), h = Math.tan(0.35);
+          cleave.strike(frame.eye.clone(), dir.clone().addScaledVector(across, -h).normalize(), dir.clone().addScaledVector(across, h).normalize(), { reach: D + 10, red: 1, circle: true, after: true, hold: false }); cleaveMine = true;
+          strike(tmp.clone().addScaledVector(across, 0.5), 4, 1.1, 14);
+        }
+      } else if (domain.phase === 'live' && cleave && cleave.phase === 'idle' && (domStrike -= realDt) <= 0) {
         domStrike = 0.53;
         them(tmp); dir.copy(tmp).sub(frame.eye); const D = dir.length(); dir.normalize();
         const across = tmp2.crossVectors(dir, UP).normalize().applyAxisAngle(dir, Math.random() * Math.PI), h = Math.tan(0.35);
-        cleave.strike(frame.eye.clone(), dir.clone().addScaledVector(across, -h).normalize(), dir.clone().addScaledVector(across, h).normalize(), { reach: D + 10, red: 1, circle: true, after: false, pace: 12, stops: false, hold: false });
+        cleave.strike(frame.eye.clone(), dir.clone().addScaledVector(across, -h).normalize(), dir.clone().addScaledVector(across, h).normalize(), { reach: D + 10, red: 1, circle: true, after: false, pace: 12, stops: false, hold: false }); cleaveMine = true;
         strike(tmp.clone().addScaledVector(across, 0.5), 3, 0.9, 8);
       }
       // and what they do to whoever is near: the explosion's blow, the singularity's throw, the tornado's grip, the purple's touch
