@@ -232,7 +232,7 @@ if (spells && slashes) {
   // instant struck, and space broken as glass along the cut)
   slashes.cutSeen = (at, sheet) => {
     const along = new THREE.Vector3().crossVectors(sheet.n, new THREE.Vector3(0, 1, 0)); if (along.lengthSq() < 0.05) along.copy(sheet.e1); along.normalize();
-    for (let k = -2; k <= 2; k++) sigils.add(at.clone().addScaledVector(along, k * 2.6), sheet.n.clone(), 1.4 - 0.2 * Math.abs(k), [2.6, 0.35, 0.2], { life: 0.9, spin: 3 * (k % 2 ? -1 : 1) });
+    for (let k = -2; k <= 2; k++) sigils.add(at.clone().addScaledVector(along, k * 2.6), sheet.n.clone(), 1.4 - 0.2 * Math.abs(k), k % 2 ? [3, 2.9, 2.8] : [2.8, 0.18, 0.1], { life: 0.9, spin: 3 * (k % 2 ? -1 : 1) });
     impact.hit(at.clone(), 0.22, 0.45);
     sky?.glassLine?.(at.clone().addScaledVector(along, -4), at.clone().addScaledVector(along, 4), 9, 200);
     sound?.cue('clash', { p: at.clone() });

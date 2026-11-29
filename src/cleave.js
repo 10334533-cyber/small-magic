@@ -485,7 +485,7 @@ export function createCleave({ air, world, ruin, fx, scene, camera, heard }) {
       return ruin?.cleave?.({ eye: eyeAt.clone(), n: N, e1: E1, e2: E2, theta: th, reach: far, slide: way }) ?? null;
     },
     /** For checks: draw a stroke from one direction to another and let go, as a player would. */
-    strike(eyeAt, from, to, { reach: far = REACH, red: shrine = false, quick: fast = false, D = 20, circle = true, after = true, pace = BRISK, stops = true, hold = true } = {}) {
+    strike(eyeAt, from, to, { reach: far = REACH, red: shrine = PALETTE[Math.floor(Math.random() * PALETTE.length)], quick: fast = false, D = 20, circle = true, after = true, pace = BRISK, stops = true, hold = true } = {}) {
       freezes = stops; holds = hold;
       reach = far; red = typeof shrine === 'number' ? shrine : shrine ? 1 : 0; quick = fast; lineD = D; seen = true; ring = circle; slow = after; brisk = pace; post.red = red; inkMat.uniforms.uRed.value = red; seed = Math.random() * 100; inkMat.uniforms.uSeed.value = seed;
       phase = 'draw'; lastDown = true; drawT = 0; eye.copy(eyeAt); d0.copy(from).normalize(); d1.copy(to).normalize(); path.length = 0; path.push(d0.clone(), d1.clone()); sheet();
