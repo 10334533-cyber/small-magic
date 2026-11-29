@@ -3,7 +3,7 @@
 // it throws at them again and again, and how often. Its blows are counted, never taken off (as the dummy's are).
 
 const NAMES = {
-  red: 'Red', redshot: 'Red shot', blue: 'Blue', hollow: 'Hollow Purple (Gojo)', earth: 'Earth', grid: 'Flying slash', fire: 'Fire',
+  red: 'Red', redshot: 'Red shot', blue: 'Blue', hollow: 'Hollow Purple (Gojo)', earth: 'Earth', grid: 'Lattice', slash: 'Flying slash (Cleave)', fire: 'Fire',
   wind: 'Wind', zoltraak: 'Zoltraak', great: 'Great Zoltraak', singularity: 'Singularity', tornado: 'Tornado', cleave: 'Cleave',
   purple: 'Purple', domain: 'Domain', barrier: 'Barrier', melee: 'Staff (melee)',
 };
@@ -30,7 +30,7 @@ export function createTraining({ rival, parent = document.body }) {
     <div class="hint">T: show or hide this · click outside to play</div>`;
   parent.appendChild(root);
   const sel = root.querySelector('select');
-  for (const k of [...rival.spellsKnown, 'melee']) { const o = document.createElement('option'); o.value = k; o.textContent = NAMES[k] ?? k; sel.appendChild(o); }
+  for (const k of ['slash', ...rival.spellsKnown.filter((k) => k !== 'grid'), 'melee']) { const o = document.createElement('option'); o.value = k; o.textContent = NAMES[k] ?? k; sel.appendChild(o); }
   const state = { mode: 'fight', spell: null, every: 2 };
   const apply = () => {
     rival.training = { ...state };

@@ -233,7 +233,7 @@ export function createSpells({ world, air, fx, fire, staff, beam, ruin, blast, h
         // The Cleave: held, the staff draws its line across the view; let go, everything it crossed is cut (cleave.js)
         // (the other button, while no line is out: a lattice of cuts, thrown: grid.js)
         // (the other button: a flying slash, sent off from before them along the look, at a slant of its own)
-        if (slashes && altNow && !altWas && cleave.phase === 'idle') { cd.slash = COOL.slash; camera.getWorldDirection(tmp); slashes.fire(camera.position.clone().addScaledVector(tmp, 2.2), tmp.clone(), (Math.random() - 0.5) * 1.4, 'me'); kick = 1.2; }
+        if (slashes && altNow && !altWas && cleave.phase === 'idle') { cd.slash = COOL.slash; camera.getWorldDirection(tmp); slashes.fire(camera.position.clone().addScaledVector(tmp, 3.5), tmp.clone(), (Math.random() - 0.5) * 1.4, 'me'); kick = 1.2; }
         const was = cleave.phase;
         cleave.hold(down && (cooldown <= 0 || cleave.phase !== 'idle'), camera.position, dir);
         if (cleave.phase === 'aim') { power = 1.1; circle = 0.25; }

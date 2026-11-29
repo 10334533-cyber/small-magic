@@ -198,7 +198,7 @@ const barrier = staff && !duelling ? createBarrier({ scene, camera, fx, heard: (
 // (Zoltraak: circles drawn in the air that loose their beams one after another, in the Explosion's place)
 const zoltraak = staff && !duelling ? createZoltraak({ scene, camera, world, ruin, fx, heard: (what, o) => sound?.cue(what, o) }) : null;
 // (the Cleave's other button: a lattice of cuts, thrown; the rival throws it too)
-const slashes = staff && !duelling ? createSlashes({ scene, ruin, world, fx, heard: (what, o) => sound?.cue(what, o) }) : null;
+const slashes = staff && !duelling ? createSlashes({ scene, ruin, world, fx, cleave, heard: (what, o) => sound?.cue(what, o) }) : null;
 const grid = staff && !duelling ? createGrid({ scene, world, ruin, fx, heard: (what, o) => sound?.cue(what, o) }) : null;
 const domain = staff && !duelling ? createDomain({ air, world, fx, ruin, scene, camera, cleave, heard: (what, o) => sound?.cue(what, o) }) : null;
 const gojo = staff && !duelling ? createGojo({ air, world, fx, ruin, scene, heard: (what, o) => sound?.cue(what, o) }) : null;

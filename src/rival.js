@@ -86,11 +86,13 @@ export function createRival({ air, world, fx, fire, ruin, scene, camera, walker,
       const a = (i / 9) * 6.283 + Math.random() * 0.5, w = V(Math.cos(a), (Math.random() - 0.4) * 0.5, Math.sin(a)).normalize();
       const from = at.clone().addScaledVector(w, -2), side = tmp.crossVectors(w, V(0, 1, 0)).normalize().applyAxisAngle(w, Math.random() * Math.PI), h = Math.tan(0.25 + 0.2 * Math.random());
       { const s0 = w.clone().addScaledVector(side, -h).normalize(), s1 = w.clone().addScaledVector(side, h).normalize(), r = 22 + 14 * Math.random(), fr = from.clone(); cutsDue.push(() => cleave?.slice(fr, s0, s1, r)); }
-      { const g0 = at.clone().addScaledVector(w, 2), g1 = at.clone().addScaledVector(w, 14 + 10 * Math.random()); if (world.digs) cutsDue.push(() => world.gash([[g0.x, g0.z], [g1.x, g1.z]], 0.35, 0.8, { lip: 0.1, small: 2, later: true, relay: false })); }
+      { const g0 = at.clone().addScaledVector(w, 2), g1 = at.clone().addScaledVector(w, 14 + 10 * Math.random()); if (world.digs) cutsDue.push(() => { world.gash([[g0.x, g0.z], [g1.x, g1.z]], 0.5, 1.6 + Math.random(), { lip: 0.2, small: 2, later: true }); ruin?.heave?.((g0.x + g1.x) / 2, (g0.z + g1.z) / 2, 1.6, { sods: 4, clods: 10, power: 1.2 }); }); }
       // (seen as the domain's cuts are: long, thick, and with them the line of the cut across its sheet)
       domain.mark(from.clone().addScaledVector(w.clone().addScaledVector(side, -h).normalize(), 12), from.clone().addScaledVector(w.clone().addScaledVector(side, h).normalize(), 12), 1.8, 0.9);
       domain.mark(at.clone().addScaledVector(w, 1.5), at.clone().addScaledVector(w, 18 + 10 * Math.random()), 1.4, 0.8);
     }
+    // the ground beneath the meeting broken open: a crater, its turf and earth thrown up
+    { const gx = at.x, gz = at.z, g = world.ground(gx, gz); if (world.digs && at.y - g < 9 && g > world.water) cutsDue.unshift(() => { world.dig(gx, gz, 5.5, 2.6, { rays: 1.4 }); ruin?.heave?.(gx, gz, 5.5, { sods: 30, clods: 70, power: 1.6 }); ruin?.blast?.(V(gx, g + 0.5, gz), 6, 2.2); }); }
     // and the air all about cut, everywhere about the meeting, as in the Shrine: and what stands there cut with it
     for (let i = 0; i < 90; i++) { const c = at.clone().add(V((Math.random() - 0.5) * 30, (Math.random() - 0.3) * 10, (Math.random() - 0.5) * 30)), dd = V(Math.random() - 0.5, (Math.random() - 0.5) * 0.6, Math.random() - 0.5).normalize(), L = 2 + 6 * Math.random(); const ca = c.clone().addScaledVector(dd, -L / 2), cb = c.clone().addScaledVector(dd, L / 2); domain.mark(ca, cb, 0.6 + 0.6 * Math.random(), 0.45 + 0.5 * Math.random()); { const pw = 4 + 4 * Math.random(); cutsDue.push(() => ruin?.slash(ca, cb, 0.35, pw)); } }
     // it is thrown back off the meeting
@@ -404,7 +406,8 @@ export function createRival({ air, world, fx, fire, ruin, scene, camera, walker,
     get training() { return train; },
     /** What it can be made to cast, for training. */
     get spellsKnown() { return Object.keys(COLOURS); },
-    castNow(k) { if (k === 'barrier') { guardT = 0; guardCool = GUARD_WAIT; return true; } if (k === 'sphere') return guard.sphere(V(me.feet.x, me.feet.y + 1.1, me.feet.z)); if (cast || !COLOURS[k]) return false; awake = true; begin(k); return true; },
+    castNow(k) {
+      if (k === 'slash') k = 'grid'; if (k === 'barrier') { guardT = 0; guardCool = GUARD_WAIT; return true; } if (k === 'sphere') return guard.sphere(V(me.feet.x, me.feet.y + 1.1, me.feet.z)); if (cast || !COLOURS[k]) return false; awake = true; begin(k); return true; },
     /** Its own Hollow Purple (a Cleave cuts it in two: cutBy), ward, Zoltraak and domain. */
     get purple() { return purple; }, get guard() { return guard; }, get zoltraak() { return zolt; }, get domain() { return domain; },
     /** A beam of theirs passes from a to b (great: the great one): if it passes by it, its ward flares. */
