@@ -174,9 +174,9 @@ export function createSpells({ world, air, fx, fire, staff, beam, ruin, blast, h
       } else if (spell.key === 'blue' && gojo) {
         // Blue: pressed, it opens where the look meets something; the other button, held, draws a way for it (gojo.js)
         const at = !hit.none && hit.dist < 45 ? tmp.copy(hit.point) : tmp.copy(camera.position).addScaledVector(dir, 24);
-        if (!hit.none && hit.dist < 45) at.addScaledVector(dir, -1.2);
-        at.y = Math.max(at.y, Math.max(world.ground(at.x, at.z), world.water) + 1.4);
-        if (camera.position.distanceTo(at) < 5) at.copy(camera.position).addScaledVector(dir, 5);
+        if (!hit.none && hit.dist < 45) at.addScaledVector(dir, -2.6);
+        at.y = Math.max(at.y, Math.max(world.ground(at.x, at.z), world.water) + 2.8);
+        if (camera.position.distanceTo(at) < 8) at.copy(camera.position).addScaledVector(dir, 8);
         if (down && !downWas && !altNow) { gojo.blue(at); kick = 1.2; }
         gojo.trace(altNow, at);
         power = 1.3 + (gojo.blueOpen ? 0.5 : 0) + (gojo.tracing ? 0.6 : 0); circle = gojo.tracing ? 0.8 : 0.3;

@@ -73,6 +73,9 @@ export function createPurple({ air, world, fx, ruin, scene, heard }) {
   let phase = 'idle', t = 0, charge = 0, since = 0, R = 0, went = 0, buried = 0, cool = 0, fired = false;
   let shake = 0, fov = 0, white = 0, flash = 0, eaten = 0, heardAt = 0;
   let trench = [];
+  /** The sphere of the two made one: how wide it swells (m), how long it takes, how long it stands. */
+  let RB = 9, eatT = 0;
+  const BLOOM = 0.45, STAND = 0.35;
 
   /** The ground it ran through, cut away: what has been gathered of its path is gashed all at once. */
   function cut() {
@@ -137,11 +140,11 @@ export function createPurple({ air, world, fx, ruin, scene, heard }) {
     get charge() { return phase === 'gather' ? charge : phase === 'ready' ? 1 : 0; },
     /** Whether it went this frame (once). */
     get fired() { const f = fired; fired = false; return f; },
-    get centre() { return phase === 'fly' || phase === 'fade' || phase === 'split' ? P : A; },
+    get centre() { return phase === 'fly' || phase === 'fade' || phase === 'split' || phase === 'bloom' ? P : A; },
     /** Which way it flies. */
     get way() { return D; },
     /** Its radius now (m), as it flies. */
-    get radius() { return phase === 'fly' ? R : 0; },
+    get radius() { return phase === 'fly' || phase === 'bloom' ? R : 0; },
     /**
      * A cut is made (cleave.js onCut: the sheet through `eye` with normal `n`, from e1 round theta, out to reach). If it
      * passes through it in flight, it is cut in two: the halves part across the cut and go out, and erase nothing
@@ -189,6 +192,12 @@ export function createPurple({ air, world, fx, ruin, scene, heard }) {
       A.copy(at); R_.crossVectors(dir, WORLD_UP); if (R_.lengthSq() < 1e-4) R_.set(1, 0, 0); R_.normalize(); UP_.crossVectors(R_, dir).normalize();
       launch(dir); went = 6;
       return true;
+    },
+    /** It swells out of `at`, as wide as r, all at once (Red and Blue have met there): a sphere in which nothing is left. */
+    bloom(at, r) {
+      phase = 'bloom'; since = 0; P.copy(at); RB = r; R = 0.5; eatT = 0; fired = true;
+      white = 0.8; flash = 1; fov = -10;
+      heard?.('purple', { what: 'fire' });
     },
     /** It is put away (another spell is taken up): one gathered comes to nothing; one on its way goes on. */
     cancel() { if (phase === 'gather' || phase === 'ready') fizzle(); },
@@ -253,6 +262,28 @@ export function createPurple({ air, world, fx, ruin, scene, heard }) {
         Object.assign(light, { x: P.x, y: P.y, z: P.z, r: 34, c: [1.7, 0.55, 2.8], power: Math.min(1, since * 6) });
         const near = Math.max(0, 1 - P.distanceTo(eye) / 70);
         shake = 0.18 + 0.6 * near;
+      } else if (phase === 'bloom') {
+        // swelling out of the place where they met, and what is in it is not there afterwards
+        since += dt;
+        const u = Math.min(1, since / BLOOM);
+        R = 0.5 + (RB - 0.5) * (1 - (1 - u) ** 3);
+        if ((eatT -= dt) <= 0) { eatT = 0.05; if (ruin) eaten += ruin.erase(P, R); }
+        purple.set(P, R * (1 + 0.03 * Math.sin(U.uNow.value * 50)), 1);
+        const m = 300 * dt;
+        for (let q = Math.floor(m) + (Math.random() < m % 1 ? 1 : 0); q > 0; q--) {
+          const a = Math.random() * 6.283, b = Math.acos(2 * Math.random() - 1), ox = Math.sin(b) * Math.cos(a), oy = Math.cos(b), oz = Math.sin(b) * Math.sin(a), k = Math.random();
+          if (k < 0.6) fx.spawn({ kind: 1, x: P.x + ox * R, y: P.y + oy * R, z: P.z + oz * R, vx: ox * (6 + 12 * Math.random()), vy: oy * (6 + 12 * Math.random()), vz: oz * (6 + 12 * Math.random()), life: 0.4 + 0.5 * Math.random(), size: [0.1, 0.025], colour: pick(VIOLET), drag: 1.5 });
+          else fx.spawn({ kind: 2, x: P.x + ox * R, y: P.y + oy * R, z: P.z + oz * R, vx: ox * 3, vy: 0.5 + oy * 3, vz: oz * 3, life: 1.5 + Math.random(), size: [R * 0.2, R * 0.7], colour: [0.22, 0.1, 0.35], alpha: 0.3, drag: 0.8 });
+        }
+        if (eaten > 0 && realDt > 0 && (heardAt -= realDt) <= 0) { heard?.('purple', { what: 'eat', n: eaten, p: P.clone() }); eaten = 0; heardAt = 0.15; }
+        Object.assign(light, { x: P.x, y: P.y, z: P.z, r: 50, c: [1.9, 0.7, 3], power: 1 });
+        shake = 0.5 + 1.2 * Math.max(0, 1 - P.distanceTo(eye) / 60);
+        if (since >= BLOOM + STAND) {
+          // (the land under it is gone too: a hollow where it touched)
+          const g = world.ground(P.x, P.z), pen = g - (P.y - R);
+          if (world.digs && pen > 0.3 && g > world.water) { const above = P.y - g, chord = above > 0 ? Math.sqrt(Math.max(0, R * R - above * above)) : R; world.gash([[P.x - chord * 0.5, P.z], [P.x + chord * 0.5, P.z]], chord, Math.min(pen, R), { lip: 0.1 * pen, small: 2 }); ruin?.heave(P.x, P.z, chord, { sods: 10, clods: 24, power: 0.8, up: 1 }); }
+          end();
+        }
       } else if (phase === 'split') {
         // the two halves of it, parting across the cut and going on a little, fading; each only its own side of the cut
         since += dt;

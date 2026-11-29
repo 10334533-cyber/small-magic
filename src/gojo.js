@@ -3,25 +3,30 @@
 // Red (Reversal) throws everything off. Pressed, a cone of it bursts out along the look: what is built is torn and
 // thrown, the trees in it go over, the rival is thrown back through the air, what is flying in it is turned away; and
 // its instant is drawn as impact frames. The other button: a small red light loosed far along the look, very fast,
-// that bursts where it strikes and throws all round it off (an impact frame there too).
+// that turns after the rival as Zoltraak's shots do (if the rival was near the middle of the look as it went), and where
+// it strikes, Red's cone bursts out again, on along the way it was going (an impact frame there too).
 //
 // Blue (Lapse) draws everything in. Pressed, it opens where the look meets something (or some way out along it) and
-// stays five seconds: loose stones, trees torn up, all go round it; spells in the air are drawn into it and are gone
-// there; the rival is dragged toward it. The other button, held: the look draws a way through the air (shown as a
+// stays five seconds, great and dark: loose stones, trees torn up, all go round it; spells in the air are drawn into it and are gone
+// there (Red's light too, and then they are one); the rival is dragged toward it. The other button, held: the look draws a way through the air (shown as a
 // line of blue motes); let go, Blue goes along it (opened at its start if there was none).
 //
 // Red meets Blue (the cone reaches it, or the red light passes through it): the two are one, and purple. The greatest
 // impact frames, the world all but stopped for an instant, a burst that tears all round it apart, and out of it a
-// Hollow Purple goes on the way the Red was going.
+// Hollow Purple swells out of the place where they met, a sphere in which nothing is left, and is gone.
 import * as THREE from 'three';
 import { createPurple } from './purple.js';
 
 /** Red's cone: how far it reaches (m), how wide (half its angle, rad), how long before another (s). */
 const RED_RANGE = 22, RED_HALF = 0.42, RED_WAIT = 0.7;
 /** Red's light (the other button): how fast (m/s), how far (m), how wide it bursts (m), how long before another (s). */
-const SHOT_SPEED = 120, SHOT_RANGE = 220, SHOT_BURST = 7, SHOT_WAIT = 0.8;
+const SHOT_SPEED = 100, SHOT_RANGE = 220, SHOT_BURST = 4, SHOT_WAIT = 0.8;
+/** Red's light turning after the rival (as Zoltraak's shots): at first (rad/s), and more each second; straight in after so long (s) or so near (m). Its cone where it strikes: how far (m), how wide. */
+const TURN = 3, TURN_MORE = 14, LONGEST = 2.2, CLOSE = 8, HIT_RANGE = 15, HIT_HALF = 0.5;
 /** Blue: how long it stays (s), how big (m), how far it takes stones and trees (m), how far it draws spells and the rival (m), how fast it goes along a drawn way (m/s). */
-const BLUE_LIFE = 5, BLUE_R = 0.75, BLUE_REACH = 10, BLUE_PULL = 18, BLUE_SPEED = 16;
+const BLUE_LIFE = 5, BLUE_R = 2.2, BLUE_REACH = 18, BLUE_PULL = 30, BLUE_SPEED = 16;
+/** The purple of the two made one: how wide it swells (m). */
+const BLOOM_R = 9;
 
 export function createGojo({ air, world, fx, ruin, scene, heard }) {
   const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), rnd = fx.rnd, U = air.uniforms;
@@ -51,7 +56,7 @@ export function createGojo({ air, world, fx, ruin, scene, heard }) {
   const blueBall = ball([2.2, 3.2, 4.6], [0.1, 0.3, 2.8]);
   const redBalls = [0, 1, 2, 3].map(() => ball([4.6, 2.4, 2.0], [3.0, 0.1, 0.06]));
 
-  const hooks = { rival: null, bolts: null };
+  const hooks = { rival: null, bolts: null, target: null };
   const blue = { on: false, p: V(), t: 0, path: null, s: 0, born: 0 };
   const shots = [], trace = [];
   let traced = false, redWait = 0, shotWait = 0;
@@ -67,13 +72,13 @@ export function createGojo({ air, world, fx, ruin, scene, heard }) {
     blue.on = false; blue.path = null; blueBall.set(p, 0, 0);
     frames(p, 0.22, 0.45); white = 1; shake = 2.4; fov = -12; still = 0.18;
     heard?.('purple', { what: 'merge' });
-    ruin?.blast(p, 13, 3.2);
+    ruin?.blast(p, BLOOM_R + 7, 3.2);
     const r = hooks.rival;
-    if (r?.present) { tmp.copy(r.feet).setY(r.feet.y + 1.1).sub(p); const d = tmp.length(); if (d < 24) { tmp.normalize().multiplyScalar(36 * (1 - d / 24) + 8); tmp.y = Math.max(tmp.y, 10); r.knock(tmp); r.warded?.(); } }
+    if (r?.present) { tmp.copy(r.feet).setY(r.feet.y + 1.1).sub(p); const d = tmp.length(); if (d < BLOOM_R + 15) { tmp.normalize().multiplyScalar(36 * (1 - d / (BLOOM_R + 15)) + 8); tmp.y = Math.max(tmp.y, 10); r.knock(tmp); r.warded?.(); } }
     for (let i = 0; i < 260; i++) { const a = Math.random() * 6.283, b = Math.acos(2 * Math.random() - 1), s = 10 + 40 * Math.random(); fx.spawn({ kind: 1, x: p.x, y: p.y, z: p.z, vx: Math.sin(b) * Math.cos(a) * s, vy: Math.cos(b) * s, vz: Math.sin(b) * Math.sin(a) * s, life: 0.4 + 0.6 * Math.random(), size: [0.12, 0.03], colour: Math.random() < 0.33 ? [0.5, 0.6, 1] : Math.random() < 0.5 ? [1, 0.3, 0.2] : [0.85, 0.5, 1], drag: 1.2 }); }
     for (let i = 0; i < 18; i++) fx.spawn({ kind: 2, x: p.x + rnd(3), y: p.y + rnd(2), z: p.z + rnd(3), vx: rnd(6), vy: 2 + 4 * Math.random(), vz: rnd(6), life: 2 + Math.random(), size: [2, 6], colour: [0.3, 0.15, 0.4], alpha: 0.35, drag: 1 });
     fx.spawn({ kind: 6, x: p.x, y: p.y, z: p.z, life: 0.5, size: [2, 16], colour: [0.85, 0.55, 1], alpha: 1 });
-    hollow.loose(p, dir);
+    hollow.bloom(p, BLOOM_R);
   }
 
   /** What is flying within `far` of c (fire, of either side): fn(bolt, offset from c, distance). */
@@ -86,6 +91,8 @@ export function createGojo({ air, world, fx, ruin, scene, heard }) {
     light,
     /** Whom it throws and drags: { present, feet, knock(v), pull(v, dt), warded() }. */
     set rival(r) { hooks.rival = r; },
+    /** Whom Red's light goes after, if anyone, as it is loosed: fn() gives a point or nothing (the rival, near the middle of the look). */
+    set target(fn) { hooks.target = fn; },
     /** What is flying that Blue draws in and Red turns away: fn() gives lists of { p, v, life }. */
     set bolts(fn) { hooks.bolts = fn; },
     /** Blue, if it is open: where, for whatever flies near it to be drawn in (zoltraak.js asks this). */
@@ -126,7 +133,10 @@ export function createGojo({ air, world, fx, ruin, scene, heard }) {
     shoot(from, dir) {
       if (shotWait > 0 || shots.length >= redBalls.length) return false;
       shotWait = SHOT_WAIT;
-      shots.push({ p: from.clone(), v: dir.clone().normalize(), went: 0 });
+      const v = dir.clone().normalize(), lock = Boolean(hooks.target?.());
+      // (going after the rival, it is loosed a little off the straight, its own way, and comes round)
+      if (lock) { const side = V().crossVectors(v, UP); if (side.lengthSq() < 1e-6) side.set(1, 0, 0); side.normalize().applyAxisAngle(v, Math.random() * Math.PI * 2); if (side.y < 0) side.y = -side.y; v.addScaledVector(side, Math.tan(0.25 + 0.35 * Math.random())).normalize(); }
+      shots.push({ p: from.clone(), v, went: 0, t: 0, lock });
       heard?.('gojo', { what: 'shot' });
       shake = Math.max(shake, 0.35);
       for (let i = 0; i < 30; i++) fx.spawn({ kind: 1, x: from.x, y: from.y, z: from.z, vx: dir.x * 10 + rnd(5), vy: dir.y * 10 + rnd(5), vz: dir.z * 10 + rnd(5), life: 0.25, size: [0.06, 0.02], colour: [1, 0.3, 0.2], drag: 3 });
@@ -176,6 +186,14 @@ export function createGojo({ air, world, fx, ruin, scene, heard }) {
       for (let k = shots.length - 1; k >= 0; k--) {
         const s = shots[k], step = SHOT_SPEED * dt, from = s.p.clone();
         let end = null;
+        s.t += dt;
+        // (turned: into Blue, if it is near; after the rival, if it was loosed at it)
+        const r0 = hooks.rival, goal = blue.on && blue.p.distanceTo(s.p) < BLUE_PULL ? blue.p : s.lock && r0?.present ? tmp.copy(r0.feet).setY(r0.feet.y + 1.1) : null;
+        if (goal && dt > 0) {
+          const to = tmp2.copy(goal).sub(s.p), far = to.length(); to.normalize();
+          const ang = Math.acos(THREE.MathUtils.clamp(s.v.dot(to), -1, 1)), most = goal === blue.p ? 9 * dt : s.t > LONGEST || far < CLOSE ? Math.PI : (TURN + TURN_MORE * s.t) * dt;
+          if (ang > 1e-4) { const ax = V().crossVectors(s.v, to); if (ax.lengthSq() < 1e-10) ax.set(0, 1, 0); s.v.applyAxisAngle(ax.normalize(), Math.min(ang, most)).normalize(); }
+        }
         if (step > 0) {
           const hit = world.aim(from, s.v, step), block = ruin ? ruin.ray(from, s.v, hit.dist) : null;
           if (block !== null) end = from.clone().addScaledVector(s.v, block);
@@ -185,7 +203,7 @@ export function createGojo({ air, world, fx, ruin, scene, heard }) {
           if (blue.on) { const t = THREE.MathUtils.clamp(tmp.copy(blue.p).sub(from).dot(s.v) / Math.max(1e-4, to.distanceTo(from)), 0, 1); if (tmp2.copy(from).lerp(to, t).distanceTo(blue.p) < BLUE_R + 1.2) { merge(blue.p.clone(), s.v); redBalls[k].set(s.p, 0, 0); shots.splice(k, 1); continue; } }
           // (the rival in its way)
           const r = hooks.rival;
-          if (!end && r?.present) { tmp.copy(r.feet).setY(r.feet.y + 1.1); const t = THREE.MathUtils.clamp(tmp2.copy(tmp).sub(from).dot(s.v) / step, 0, 1); if (tmp2.copy(from).lerp(to, t).distanceTo(tmp) < 1.3) end = tmp2.clone(); }
+          if (!end && r?.present) { tmp.copy(r.feet).setY(r.feet.y + 1.1); const t = THREE.MathUtils.clamp(tmp2.copy(tmp).sub(from).dot(s.v) / step, 0, 1); if (tmp2.copy(from).lerp(to, t).distanceTo(tmp) < 1.4) end = tmp2.clone(); }
           s.p.copy(end ?? to); s.went += step;
         }
         redBalls[k].set(s.p, 0.32 * (1 + 0.15 * Math.sin(U.uNow.value * 60)), 1);
@@ -195,12 +213,19 @@ export function createGojo({ air, world, fx, ruin, scene, heard }) {
         if (end || s.went >= SHOT_RANGE) {
           const p = s.p;
           // it bursts: all round it thrown off
-          frames(p, 0.07, 0.5); white = Math.max(white, 0.25);
+          frames(p, 0.1, 0.5); white = Math.max(white, 0.3);
           shake = Math.max(shake, 0.4 + 1.2 * Math.max(0, 1 - p.distanceTo(eye) / 40));
           heard?.('gojo', { what: 'burst', p: p.clone() });
-          ruin?.blast(p, SHOT_BURST, 2.6);
+          ruin?.blast(p, SHOT_BURST, 2.2);
+          // (Red's cone, out of it, on along the way it went)
+          const back = V().copy(p).addScaledVector(s.v, -1.5);
+          ruin?.cone(back, s.v, HIT_HALF, HIT_RANGE, 2.6);
           const r = hooks.rival;
-          if (r?.present) { tmp.copy(r.feet).setY(r.feet.y + 1.1).sub(p); const d = tmp.length(); if (d < SHOT_BURST + 2) { tmp.normalize().multiplyScalar(30 * (1 - d / (SHOT_BURST + 2)) + 10); tmp.y = Math.max(tmp.y, 8); r.knock(tmp); r.warded?.(); } }
+          if (r?.present) {
+            tmp.copy(r.feet).setY(r.feet.y + 1.1).sub(back); const d = tmp.length();
+            if (d < 3.5 || (d < HIT_RANGE && tmp.normalize().dot(s.v) > Math.cos(HIT_HALF + 0.1))) { const k2 = 1 - Math.min(1, d / HIT_RANGE); tmp.copy(s.v).multiplyScalar(20 + 24 * k2); tmp.y = Math.max(tmp.y, 7 + 6 * k2); r.knock(tmp); r.warded?.(); }
+          }
+          for (let i = 0; i < 140; i++) { const a = Math.random() * 6.283, w = Math.sqrt(Math.random()) * Math.tan(HIT_HALF), sp = 25 + 35 * Math.random(); tmp.set(Math.cos(a) * w, Math.sin(a) * w, -1).normalize().applyQuaternion(new THREE.Quaternion().setFromUnitVectors(V(0, 0, -1), s.v)); fx.spawn({ kind: i % 3 ? 1 : 5, x: p.x, y: p.y, z: p.z, vx: tmp.x * sp, vy: tmp.y * sp, vz: tmp.z * sp, life: 0.25 + 0.25 * Math.random(), size: i % 3 ? [0.1, 0.025] : [0.03, 0.03], colour: Math.random() < 0.6 ? [1, 0.2, 0.12] : [1, 0.75, 0.6], drag: 2.5, rot: 20 }); }
           boltsNear(p, SHOT_BURST, (b, off) => b.v.copy(off.normalize()).multiplyScalar(40));
           for (let i = 0; i < 160; i++) { const a = Math.random() * 6.283, b = Math.acos(2 * Math.random() - 1), sp = 8 + 26 * Math.random(); fx.spawn({ kind: 1, x: p.x, y: p.y, z: p.z, vx: Math.sin(b) * Math.cos(a) * sp, vy: Math.cos(b) * sp, vz: Math.sin(b) * Math.sin(a) * sp, life: 0.3 + 0.4 * Math.random(), size: [0.1, 0.025], colour: Math.random() < 0.6 ? [1, 0.2, 0.12] : [1, 0.8, 0.6], drag: 1.5 }); }
           for (let i = 0; i < 8; i++) fx.spawn({ kind: 2, x: p.x + rnd(1.5), y: p.y + rnd(1), z: p.z + rnd(1.5), vx: rnd(4), vy: 1 + 2 * Math.random(), vz: rnd(4), life: 1.5 + Math.random(), size: [1, 4], colour: [0.35, 0.2, 0.2], alpha: 0.3, drag: 1 });
