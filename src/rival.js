@@ -89,7 +89,7 @@ export function createRival({ air, world, fx, fire, ruin, scene, camera, walker,
     for (let i = 0; i < 16; i++) {
       const a = (i / 9) * 6.283 + Math.random() * 0.5, w = V(Math.cos(a), (Math.random() - 0.4) * 0.5, Math.sin(a)).normalize();
       const from = at.clone().addScaledVector(w, -2), side = tmp.crossVectors(w, V(0, 1, 0)).normalize().applyAxisAngle(w, Math.random() * Math.PI), h = Math.tan(0.25 + 0.2 * Math.random());
-      { const s0 = w.clone().addScaledVector(side, -h).normalize(), s1 = w.clone().addScaledVector(side, h).normalize(), r = 22 + 14 * Math.random(), fr = from.clone(); cutsDue.push(() => cleave?.slice(fr, s0, s1, r)); }
+      { const s0 = w.clone().addScaledVector(side, -h).normalize(), s1 = w.clone().addScaledVector(side, h).normalize(), r = 22 + 14 * Math.random(), fr = from.clone(); cutsDue.push(() => cleave?.slice(fr, s0, s1, r, 'rival')); }
       { const g0 = at.clone().addScaledVector(w, 2), g1 = at.clone().addScaledVector(w, 14 + 10 * Math.random()); if (world.digs) cutsDue.push(() => { world.gash([[g0.x, g0.z], [g1.x, g1.z]], 0.5, 1.6 + Math.random(), { lip: 0.2, small: 2, later: true }); ruin?.heave?.((g0.x + g1.x) / 2, (g0.z + g1.z) / 2, 1.6, { sods: 4, clods: 10, power: 1.2 }); }); }
       // (seen as the domain's cuts are: long, thick, and with them the line of the cut across its sheet)
       domain.mark(from.clone().addScaledVector(w.clone().addScaledVector(side, -h).normalize(), 12), from.clone().addScaledVector(w.clone().addScaledVector(side, h).normalize(), 12), 1.8, 0.9);
@@ -322,7 +322,7 @@ export function createRival({ air, world, fx, fire, ruin, scene, camera, walker,
       // (the whole of a Cleave, as theirs is: its circles of runes where it cuts, its instant; else, if theirs is out, a slice)
       const whole = cleave?.phase === 'idle';
       if (whole) cleaveMine = true;
-      if (whole) cleave.strike(eye.clone(), d0, d1, { reach: D + 14, D: Math.max(4, Math.min(30, D)), red: 1 }); else cleave?.slice(eye.clone(), d0, d1, D + 14);
+      if (whole) cleave.strike(eye.clone(), d0, d1, { by: 'rival', reach: D + 14, D: Math.max(4, Math.min(30, D)), red: 1 }); else cleave?.slice(eye.clone(), d0, d1, D + 14, 'rival');
       // seen as a line of light along it, where they are
       if (!whole) for (let i = 0; i <= 60; i++) { tmp2.copy(d0).lerp(d1, i / 60).normalize(); const p = eye.clone().addScaledVector(tmp2, D); fx.spawn({ kind: 3, x: p.x, y: p.y, z: p.z, vx: rnd(0.3), vy: rnd(0.3), vz: rnd(0.3), life: 0.3 + 0.15 * Math.random(), size: [0.2, 0.06], colour: i % 3 ? [1, 0.2, 0.12] : [1, 0.95, 0.9] }); }
       heard?.('cleave', { what: 'release', span: 0.64 }); heard?.('cleave', { what: 'hit', welds: 10, trees: 0, ground: 0 });
@@ -498,14 +498,14 @@ export function createRival({ air, world, fx, fire, ruin, scene, camera, walker,
         if (domPend > 0 && (domPend -= dt) <= 0 && cleave && cleave.phase === 'idle') {
           them(tmp); dir.copy(tmp).sub(frame.eye); const D = dir.length(); dir.normalize();
           const across = tmp2.crossVectors(dir, UP).normalize().applyAxisAngle(dir, Math.random() * Math.PI), h = Math.tan(0.35);
-          cleave.strike(frame.eye.clone(), dir.clone().addScaledVector(across, -h).normalize(), dir.clone().addScaledVector(across, h).normalize(), { reach: D + 10, red: 1, circle: true, after: true, hold: false }); cleaveMine = true;
+          cleave.strike(frame.eye.clone(), dir.clone().addScaledVector(across, -h).normalize(), dir.clone().addScaledVector(across, h).normalize(), { by: 'rival', reach: D + 10, red: 1, circle: true, after: true, hold: false }); cleaveMine = true;
           strike(tmp.clone().addScaledVector(across, 0.5), 4, 1.1, 14);
         }
       } else if (domain.phase === 'live' && cleave && cleave.phase === 'idle' && (domStrike -= realDt) <= 0) {
         domStrike = 0.53;
         them(tmp); dir.copy(tmp).sub(frame.eye); const D = dir.length(); dir.normalize();
         const across = tmp2.crossVectors(dir, UP).normalize().applyAxisAngle(dir, Math.random() * Math.PI), h = Math.tan(0.35);
-        cleave.strike(frame.eye.clone(), dir.clone().addScaledVector(across, -h).normalize(), dir.clone().addScaledVector(across, h).normalize(), { reach: D + 10, red: 1, circle: true, after: false, pace: 12, stops: false, hold: false }); cleaveMine = true;
+        cleave.strike(frame.eye.clone(), dir.clone().addScaledVector(across, -h).normalize(), dir.clone().addScaledVector(across, h).normalize(), { by: 'rival', reach: D + 10, red: 1, circle: true, after: false, pace: 12, stops: false, hold: false }); cleaveMine = true;
         strike(tmp.clone().addScaledVector(across, 0.5), 3, 0.9, 8);
       }
       // and what they do to whoever is near: the explosion's blow, the singularity's throw, the tornado's grip, the purple's touch
@@ -590,7 +590,7 @@ export function createRival({ air, world, fx, fire, ruin, scene, camera, walker,
               dir.copy(c).sub(eye); const D = dir.length(); dir.normalize();
               const across = tmp.crossVectors(dir, V(0, 1, 0)).normalize().applyAxisAngle(dir, (Math.random() - 0.5) * 1.6), h = Math.tan(0.3);
               const d0 = dir.clone().addScaledVector(across, -h).normalize(), d1 = dir.clone().addScaledVector(across, h).normalize();
-              cleave.slice(eye.clone(), d0, d1, D + 8);
+              cleave.slice(eye.clone(), d0, d1, D + 8, 'rival');
               for (let i = 0; i <= 90; i++) { tmp2.copy(d0).lerp(d1, i / 90).normalize(); const p = eye.clone().addScaledVector(tmp2, D); fx.spawn({ kind: 3, x: p.x, y: p.y, z: p.z, life: 0.6, size: [0.45, 0.12], colour: i % 3 ? [1, 0.2, 0.12] : [1, 0.95, 0.9] }); }
               heard?.('cleave', { what: 'release', span: 0.6 });
               raise = 1; crystalMat.color.set(COLOURS.cleave).multiplyScalar(2.4);
@@ -606,7 +606,7 @@ export function createRival({ air, world, fx, fire, ruin, scene, camera, walker,
           if (Math.random() < 0.7) {
             dir.copy(s.p).addScaledVector(s.dir, 0.12 * 72 * 0.05).sub(eye); const D = dir.length(); dir.normalize();
             const across = tmp2.crossVectors(dir, V(0, 1, 0)).normalize().applyAxisAngle(dir, (Math.random() - 0.5) * 1.2), h = Math.tan(0.35);
-            cleave.slice(eye.clone(), dir.clone().addScaledVector(across, -h).normalize(), dir.clone().addScaledVector(across, h).normalize(), D + 10);
+            cleave.slice(eye.clone(), dir.clone().addScaledVector(across, -h).normalize(), dir.clone().addScaledVector(across, h).normalize(), D + 10, 'rival');
             heard?.('cleave', { what: 'release', span: 0.7 }); raise = 1; crystalMat.color.set(COLOURS.cleave).multiplyScalar(2.6);
           }
         }

@@ -129,6 +129,8 @@ export function createCleave({ air, world, ruin, fx, scene, camera, heard }) {
   // what the finishing pass is told: the line on the screen (two ends, 0 to 1), which beat of the instant and how far
   // into it, the ring round the view as it is let go, the colours parting, and the rings going out from the line
   // (how far this cut reaches, and whether it is the Shrine's, black and red: a domain's cuts are; the staff's are not)
+  // (whose it is: 'me' or 'rival', that what is theirs is not cut by it)
+  let by = 'me';
   let reach = REACH, red = 0, quick = false, lineD = 20, seen = true, ring = true, slow = true, brisk = BRISK;
   const post = { red: 0, a: new THREE.Vector2(), b: new THREE.Vector2(), mode: 0, k: 0, lens: 0, fringe: 0, ring: 0, ringPower: 0, focus: 0, pulse: 0, written: 0, split: 0, atlas: world.atlas ?? null, C: new THREE.Vector3(), N: new THREE.Vector3(0, 1, 0), M: new THREE.Vector3(0, 0, 1), age: 0, haze: 0, frame: 0, circle: 0, camera };
   let ringAge = -1, haze = 0;
@@ -306,7 +308,19 @@ export function createCleave({ air, world, ruin, fx, scene, camera, heard }) {
 
   // (whoever would know of every cut made, by the staff, a domain or a rival: a Hollow Purple in its way is cut in two)
   const hearers = [];
-  const told = (sheet) => { for (const f of hearers) f(sheet); };
+  const told = (sheet) => { sheet.by = by; for (const f of hearers) f(sheet); };
+  /** A slice of the Cleave, from an eye, between two ways, so far (api.slice, which says whose). */
+  function sliceAs(eyeAt, from, to, far = 15) {
+      const a = from.clone().normalize(), b = to.clone().normalize(), N = V().crossVectors(a, b);
+      if (N.lengthSq() < 1e-10) return null;
+      N.normalize();
+      const E1 = a.clone(), E2 = V().crossVectors(N, E1).normalize(), th = Math.atan2(b.dot(E2), b.dot(E1));
+      if (N.y < 0) N.multiplyScalar(-1);
+      const down = V().set(0, -1, 0).addScaledVector(N, N.y);
+      const way = down.length() > 0.3 ? down.normalize() : b.clone().sub(a).normalize();
+      told({ eye: eyeAt.clone(), n: N, e1: E1, e2: E2, theta: th, reach: far });
+      return ruin?.cleave?.({ eye: eyeAt.clone(), n: N, e1: E1, e2: E2, theta: th, reach: far, slide: way }) ?? null;
+    }
   const api = {
     /** fn(sheet) is told of every cut: { eye, n, e1, e2, theta, reach }, the sheet through eye with normal n, from e1 round to theta, so far. */
     onCut(fn) { hearers.push(fn); },
@@ -353,7 +367,7 @@ export function createCleave({ air, world, ruin, fx, scene, camera, heard }) {
       const pressed = down && !lastDown;
       if (pressed && phase === 'idle') {
         // the first press takes the brush out: the world stops, the view is held where it is, and the brush is free
-        phase = 'aim'; aimT = 0; theta = 0; path.length = 0; reach = REACH; red = PALETTE[Math.floor(Math.random() * PALETTE.length)]; post.red = red; inkMat.uniforms.uRed.value = red; quick = false; ring = true; slow = true; brisk = BRISK; freezes = true; holds = true;
+        by = 'me'; phase = 'aim'; aimT = 0; theta = 0; path.length = 0; reach = REACH; red = PALETTE[Math.floor(Math.random() * PALETTE.length)]; post.red = red; inkMat.uniforms.uRed.value = red; quick = false; ring = true; slow = true; brisk = BRISK; freezes = true; holds = true;
         euler.setFromQuaternion(camera.quaternion, 'YXZ'); brush.yaw = euler.y - Math.PI; brush.pitch = -euler.x; brush.x = 0; brush.y = 0;
         heard?.('cleave', { what: 'aim' });
       } else if (pressed && phase === 'aim') {
@@ -474,20 +488,15 @@ export function createCleave({ air, world, ruin, fx, scene, camera, heard }) {
      * comes apart along it, as the Cleave cuts. No instant, no line on the screen, the world not stopped, no seam lit;
      * and it does not wait on a Cleave being made, or stop one. (A domain's, many to the second.) Says what it cut.
      */
-    slice(eyeAt, from, to, far = 15) {
-      const a = from.clone().normalize(), b = to.clone().normalize(), N = V().crossVectors(a, b);
-      if (N.lengthSq() < 1e-10) return null;
-      N.normalize();
-      const E1 = a.clone(), E2 = V().crossVectors(N, E1).normalize(), th = Math.atan2(b.dot(E2), b.dot(E1));
-      if (N.y < 0) N.multiplyScalar(-1);
-      const down = V().set(0, -1, 0).addScaledVector(N, N.y);
-      const way = down.length() > 0.3 ? down.normalize() : b.clone().sub(a).normalize();
-      told({ eye: eyeAt.clone(), n: N, e1: E1, e2: E2, theta: th, reach: far });
-      return ruin?.cleave?.({ eye: eyeAt.clone(), n: N, e1: E1, e2: E2, theta: th, reach: far, slide: way }) ?? null;
+    slice(eyeAt, from, to, far = 15, whose = 'me') {
+      const was = by; by = whose;
+      try { return sliceAs(eyeAt, from, to, far); } finally { by = was; }
     },
+    /** Whose the Cleave is now ('me' or 'rival'). */
+    get by() { return by; },
     /** For checks: draw a stroke from one direction to another and let go, as a player would. */
-    strike(eyeAt, from, to, { reach: far = REACH, red: shrine = PALETTE[Math.floor(Math.random() * PALETTE.length)], quick: fast = false, D = 20, circle = true, after = true, pace = BRISK, stops = true, hold = true } = {}) {
-      freezes = stops; holds = hold;
+    strike(eyeAt, from, to, { by: whose = 'me', reach: far = REACH, red: shrine = PALETTE[Math.floor(Math.random() * PALETTE.length)], quick: fast = false, D = 20, circle = true, after = true, pace = BRISK, stops = true, hold = true } = {}) {
+      by = whose; freezes = stops; holds = hold;
       reach = far; red = typeof shrine === 'number' ? shrine : shrine ? 1 : 0; quick = fast; lineD = D; seen = true; ring = circle; slow = after; brisk = pace; post.red = red; inkMat.uniforms.uRed.value = red; seed = Math.random() * 100; inkMat.uniforms.uSeed.value = seed;
       phase = 'draw'; lastDown = true; drawT = 0; eye.copy(eyeAt); d0.copy(from).normalize(); d1.copy(to).normalize(); path.length = 0; path.push(d0.clone(), d1.clone()); sheet();
       phase = 'strike'; t = 0; cutDone = false; lastDown = false;

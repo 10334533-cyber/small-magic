@@ -81,7 +81,7 @@ export function createSlashes({ scene, ruin, world, fx, heard, cleave }) {
       const { eye: E, n, e1, e2, theta, reach } = sheet, t = V();
       for (let i = 0; i < MAX; i++) {
         const s = live[i];
-        if (!s.on || s.half) continue;
+        if (!s.on || s.half || s.owner === (sheet.by ?? 'me')) continue;
         t.copy(s.p).sub(E);
         const off = t.dot(n), far = t.length();
         if (Math.abs(off) > SPAN * 0.9 || far > reach + SPAN) continue;
