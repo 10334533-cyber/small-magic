@@ -41,6 +41,7 @@ import { createCleave } from './cleave.js';
 import { createGiant } from './giant.js';
 import { createPurple } from './purple.js';
 import { createGojo } from './gojo.js';
+import { createFigure } from './figure.js';
 import { createDomain, DOMAINS } from './domain.js';
 import { createGolem } from './golem.js';
 import { createRival } from './rival.js';
@@ -135,7 +136,8 @@ if (duelling && !wizards) {
   lack('No duel here: the wizard is not in this copy (MISSING_ASSETS.md says how to get him)');
   console.info('Duel: none, since public/people/wizard.glb is not here. MISSING_ASSETS.md in the repo says what he is and how to get him. The sandbox plays as it is.');
 }
-const other = wizards?.make() ?? null, me = wizards?.make() ?? null;
+// (no wizard in this copy: your own figure is one made here, so that the view from behind still has someone to be behind)
+const other = wizards?.make() ?? null, me = wizards?.make() ?? (duelling ? null : createFigure({ scene }));
 if (other) { const s = world.start; other.place(s.x + Math.sin(s.yaw) * 7, s.z + Math.cos(s.yaw) * 7, s.yaw + Math.PI); }
 const drill = other && !q.has('still') && !duelling ? rehearse(other, world) : null;
 if (me) me.body.visible = false;
