@@ -1,0 +1,14 @@
+// Impact frames for a blow that lands: the page's ink (black on white, then turned about), with rays from where it
+// landed, for a few hundredths of a second. A greater blow already being drawn is not cut short by a lesser one.
+import * as THREE from 'three';
+
+export function createImpact() {
+  let ink = 0, left = 0, flip = 0;
+  const struck = new THREE.Vector3();
+  return {
+    /** A blow lands at p: so long (s), turned about after `f` of it. */
+    hit(p, long = 0.07, f = 0.5) { if (left > 0 && long <= left) return; struck.copy(p); left = long; flip = long * (1 - f); ink = 1; },
+    get ink() { return ink; }, get struck() { return struck; },
+    update(realDt) { if (left > 0) { left -= realDt; ink = left > flip ? 1 : left > 0 ? -1 : 0; } else ink = 0; },
+  };
+}

@@ -56,7 +56,7 @@ export function createGojo({ air, world, fx, ruin, scene, heard }) {
   const blueBall = ball([2.2, 3.2, 4.6], [0.1, 0.3, 2.8]);
   const redBalls = [0, 1, 2, 3].map(() => ball([4.6, 2.4, 2.0], [3.0, 0.1, 0.06]));
 
-  const hooks = { rival: null, bolts: null, target: null };
+  const hooks = { rival: null, bolts: null, target: null, sigils: null };
   const blue = { on: false, p: V(), t: 0, path: null, s: 0, born: 0 };
   const shots = [], trace = [];
   let traced = false, redWait = 0, shotWait = 0;
@@ -72,6 +72,8 @@ export function createGojo({ air, world, fx, ruin, scene, heard }) {
     blue.on = false; blue.path = null; blueBall.set(p, 0, 0);
     frames(p, 0.22, 0.45); white = 1; shake = 2.4; fov = -12; still = 0.18;
     heard?.('purple', { what: 'merge' });
+    hooks.sigils?.add(p, dir, 7, [2.4, 0.9, 3.4], { life: 0.9, spin: 3 });
+    hooks.sigils?.add(V().copy(p).setY(p.y - 2), UP, 11, [1.8, 0.6, 2.8], { life: 1.2, spin: -1.5 });
     ruin?.blast(p, BLOOM_R + 7, 3.2);
     const r = hooks.rival;
     if (r?.present) { tmp.copy(r.feet).setY(r.feet.y + 1.1).sub(p); const d = tmp.length(); if (d < BLOOM_R + 15) { tmp.normalize().multiplyScalar(36 * (1 - d / (BLOOM_R + 15)) + 8); tmp.y = Math.max(tmp.y, 10); r.knock(tmp); r.warded?.(d < BLOOM_R + 1 ? 80 : 30, 'bloom', 1); } }
@@ -93,6 +95,8 @@ export function createGojo({ air, world, fx, ruin, scene, heard }) {
     set rival(r) { hooks.rival = r; },
     /** Whom Red's light goes after, if anyone, as it is loosed: fn() gives a point or nothing (the rival, near the middle of the look). */
     set target(fn) { hooks.target = fn; },
+    /** Where its circles are drawn (sigils.js). */
+    set sigils(s) { hooks.sigils = s; },
     /** What is flying that Blue draws in and Red turns away: fn() gives lists of { p, v, life }. */
     set bolts(fn) { hooks.bolts = fn; },
     /** Blue, if it is open: where, for whatever flies near it to be drawn in (zoltraak.js asks this). */
@@ -106,6 +110,8 @@ export function createGojo({ air, world, fx, ruin, scene, heard }) {
       const d = dir.clone().normalize();
       frames(tmp.copy(eye).addScaledVector(d, 5), 0.12, 0.5); white = Math.max(white, 0.35); shake = Math.max(shake, 1.3); fov = Math.min(fov, -7);
       heard?.('gojo', { what: 'red' });
+      hooks.sigils?.add(V().copy(eye).addScaledVector(d, 1.6), d, 0.95, [3.2, 0.35, 0.25], { life: 0.5, spin: 6 });
+      hooks.sigils?.add(V().copy(eye).addScaledVector(d, 3.4), d, 1.8, [2.6, 0.3, 0.2], { life: 0.45, spin: -4 });
       ruin?.cone(eye, d, RED_HALF, RED_RANGE, 2.6);
       // the rival, if it is in it: thrown back and up
       const r = hooks.rival;
@@ -138,6 +144,7 @@ export function createGojo({ air, world, fx, ruin, scene, heard }) {
       if (lock) { const side = V().crossVectors(v, UP); if (side.lengthSq() < 1e-6) side.set(1, 0, 0); side.normalize().applyAxisAngle(v, Math.random() * Math.PI * 2); if (side.y < 0) side.y = -side.y; v.addScaledVector(side, Math.tan(0.25 + 0.35 * Math.random())).normalize(); }
       shots.push({ p: from.clone(), v, went: 0, t: 0, lock });
       heard?.('gojo', { what: 'shot' });
+      hooks.sigils?.add(V().copy(from).addScaledVector(dir, 0.5), dir, 0.55, [3.2, 0.35, 0.25], { life: 0.4, spin: 7 });
       shake = Math.max(shake, 0.35);
       for (let i = 0; i < 30; i++) fx.spawn({ kind: 1, x: from.x, y: from.y, z: from.z, vx: dir.x * 10 + rnd(5), vy: dir.y * 10 + rnd(5), vz: dir.z * 10 + rnd(5), life: 0.25, size: [0.06, 0.02], colour: [1, 0.3, 0.2], drag: 3 });
       return true;
@@ -146,6 +153,9 @@ export function createGojo({ air, world, fx, ruin, scene, heard }) {
     blue(p) {
       blue.on = true; blue.p.copy(p); blue.t = 0; blue.path = null;
       heard?.('gojo', { what: 'blue' });
+      // (a great circle under it, and one standing about it, that go with it)
+      hooks.sigils?.add(V().copy(p).setY(p.y - BLUE_R), UP, BLUE_R * 1.9, [0.35, 0.8, 3.2], { life: BLUE_LIFE, spin: 1.4, follow: () => (blue.on ? tmp2.copy(blue.p).setY(blue.p.y - BLUE_R) : null) });
+      hooks.sigils?.add(p, V(0.3, 0.2, 1), BLUE_R * 1.5, [0.3, 0.6, 2.6], { life: BLUE_LIFE, spin: -2, follow: () => (blue.on ? tmp2.copy(blue.p) : null) });
       for (let i = 0; i < 50; i++) fx.spawn({ kind: 3, x: p.x + rnd(3), y: p.y + rnd(3), z: p.z + rnd(3), vx: 0, vy: 0, vz: 0, life: 0.4, size: [0.08, 0.02], colour: [0.4, 0.7, 1] });
     },
     /** Each frame Blue is in hand: the other button, and where the look is. Held, it draws a way; let go, Blue goes along it. */

@@ -58,7 +58,7 @@ export function createSpells({ world, air, fx, fire, staff, beam, ruin, blast, h
     addEventListener('keydown', (e) => { const n = ['Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5', 'Digit6', 'Digit7', 'Digit8', 'Digit9', 'Digit0'].indexOf(e.code); if (n >= 0 && n < SPELLS.length) select(n); });
     dom.addEventListener('wheel', (e) => select(selected + Math.sign(e.deltaY)));
   }
-  let lit = false, altNow = false, altWas = false, gridPassed = null, downWas = false;
+  let lit = false, altNow = false, altWas = false, gridPassed = null, downWas = false, sigils = null, kickWas = 0;
   // What is being cast, for whoever makes the sound of it: which spell; whether one is being gathered to throw and how far;
   // whether one is being poured, where it lands, how wide it has spread there, whether that is water. And `heard` is
   // told of what happens at an instant (a thing thrown, a thing landing, a tree shaken).
@@ -122,6 +122,8 @@ export function createSpells({ world, air, fx, fire, staff, beam, ruin, blast, h
     set alt(v) { altNow = Boolean(v); }, get alt() { return altNow; },
     /** What their lattice passes through is told this (the rival's ward flares): fn(centre, web). */
     set gridPassed(fn) { gridPassed = fn; },
+    /** Where the circles written as a spell is cast are drawn (sigils.js). */
+    set sigils(s) { sigils = s; },
     press() { down = true; }, release() { down = false; },
     get busy() { return bolts.length + gusts.length; },
     /** What is in the air: the fire bolts ({ p, v }) and the gusts ({ x, z, dx, dz, wide }), for whoever would get out of their way. */
@@ -458,7 +460,10 @@ export function createSpells({ world, air, fx, fire, staff, beam, ruin, blast, h
       else if (beamKind === 'singularity') beam.set(tip, beamTo, 0, 0.012, 0.28, [0.3, 0.12, 1], [1, 0.8, 1], beamPower * 1.1);
       else if (beamKind === 'frost') beam.set(tip, beamTo, 0, 0.02, 0.5, [0.16, 0.5, 1], [0.75, 0.95, 1], beamPower * 1.3);
       else beam.set(tip, beamTo, (7 * (span / 15) ** 2) / 8, 0.02, 0.36, [0.25, 0.85, 0.15], [1, 0.9, 0.4], beamPower * 1.1);
+      // (a spell let go from the staff: a circle of runes before it, in its colour)
+      if (sigils && kick - kickWas > 0.45) sigils.add(tmp.copy(tip).addScaledVector(dir, 0.6), dir, 0.42 + 0.2 * Math.min(2, kick), [col.r * 2.6, col.g * 2.6, col.b * 2.6], { life: 0.45, spin: 4 });
       kick = Math.max(0, kick - dt * 5);
+      kickWas = kick;
     },
   };
   select(0);

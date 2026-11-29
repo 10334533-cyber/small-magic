@@ -24,6 +24,7 @@ import { createPurple } from './purple.js';
 import { createDomain } from './domain.js';
 import { createBarrier } from './barrier.js';
 import { createEarth } from './earth.js';
+import { makeMage } from './mage.js';
 import { createZoltraak } from './zoltraak.js';
 
 /** Where it first stands; how near they must come for it to fight (m); the distances it likes to keep (m). */
@@ -43,38 +44,8 @@ export function createRival({ air, world, fx, fire, ruin, scene, camera, walker,
   const me = new Walker(world);
   me.feet.set(HOME[0], world.ground(HOME[0], HOME[1]), HOME[1]);
 
-  // ---- the figure ----
-  const mat = (c, glow = 0.35) => new THREE.MeshLambertMaterial({ color: c, emissive: new THREE.Color(c).multiplyScalar(glow) });
-  const fig = new THREE.Group(), body = new THREE.Group();
-  fig.add(body);
-  const robe = new THREE.Mesh(new THREE.LatheGeometry([[0, 0], [0.52, 0], [0.48, 0.12], [0.36, 0.7], [0.27, 1.12], [0.24, 1.3], [0, 1.32]].map(([x, y]) => new THREE.Vector2(x, y)), 18), mat('#6a1a26'));
-  const trim = new THREE.Mesh(new THREE.TorusGeometry(0.5, 0.03, 6, 24).rotateX(Math.PI / 2).translate(0, 0.05, 0), mat('#d9b25a', 0.5));
-  const belt = new THREE.Mesh(new THREE.TorusGeometry(0.29, 0.03, 6, 20).rotateX(Math.PI / 2).translate(0, 0.98, 0), mat('#d9b25a', 0.5));
-  const chest = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.25, 0.42, 12).translate(0, 1.42, 0), mat('#5a1520'));
-  const head = new THREE.Mesh(new THREE.SphereGeometry(0.15, 14, 10).translate(0, 1.72, 0), mat('#2a1a18', 0.2));
-  const hat = new THREE.Mesh(new THREE.ConeGeometry(0.24, 0.72, 14).translate(0, 2.12, 0).rotateZ(-0.08), mat('#3a0e18'));
-  const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.42, 0.03, 20).translate(0, 1.8, 0), mat('#3a0e18'));
-  const eyeMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(3, 0.6, 0.3) });
-  const eyes = [-1, 1].map((e) => { const m = new THREE.Mesh(new THREE.SphereGeometry(0.025, 6, 6), eyeMat); m.position.set(e * 0.06, 1.74, 0.135); return m; });
-  const armL = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.08, 0.6, 8).translate(0, -0.3, 0), mat('#5a1520'));
-  armL.position.set(0.27, 1.58, 0); armL.rotation.z = 0.25;
-  const arm = new THREE.Group(); arm.position.set(-0.27, 1.58, 0);
-  const armR = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.08, 0.6, 8).translate(0, -0.3, 0), mat('#5a1520'));
-  arm.add(armR);
-  // the staff, in its right hand, and its crystal
-  const staff = new THREE.Group(); staff.position.set(0, -0.56, 0.06); arm.add(staff);
-  staff.add(new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.035, 1.9, 7).translate(0, 0.35, 0), mat('#4a2a1a', 0.25)));
-  const crystalMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(2, 0.6, 0.3) });
-  const crystal = new THREE.Mesh(new THREE.OctahedronGeometry(0.1).scale(0.8, 1.5, 0.8).translate(0, 1.38, 0), crystalMat);
-  staff.add(crystal);
-  // its ward: a shell of light that flares where something reaches it
-  const ward = new THREE.Mesh(new THREE.SphereGeometry(1.3, 24, 16).translate(0, 1.1, 0), new THREE.ShaderMaterial({
-    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { uOn: { value: 0 }, uCol: { value: new THREE.Color(1.2, 1.6, 3) } },
-    vertexShader: /* glsl */ `varying vec3 vN; varying vec3 vW; void main() { vN = normalize(mat3(modelMatrix) * normal); vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`,
-    fragmentShader: /* glsl */ `uniform float uOn; uniform vec3 uCol; varying vec3 vN; varying vec3 vW; void main() { float f = 1.0 - abs(dot(normalize(vN), normalize(cameraPosition - vW))); gl_FragColor = vec4(uCol * pow(f, 2.5) * uOn, 1.0); }`,
-  }));
-  body.add(robe, trim, belt, chest, head, hat, brim, ...eyes, armL, arm);
-  for (const m of [robe, trim, belt, chest, head, hat, brim, armL, armR, ...staff.children]) m.castShadow = true;
+  // ---- the figure: a mage (mage.js) in a crimson robe, its eyes lit as its crystal is ----
+  const { fig, body, arm, staff, crystal, crystalMat, eyeMat } = makeMage({ robe: '#6a1a26', dark: '#3a0e18', trim: '#d9b25a', hat: '#3a0e18', skin: '#2a1a18', eyes: [3, 0.6, 0.3], crystal: [2, 0.6, 0.3], wood: '#4a2a1a', glow: 0.35 });
   scene.add(fig);
 
   // ---- its spells: its own great ones ----
@@ -206,8 +177,10 @@ export function createRival({ air, world, fx, fire, ruin, scene, camera, walker,
     return null;
   }
 
+  let sigils = null;
   function begin(k) {
     cast = k; castT = 0; crystalMat.color.set(COLOURS[k]).multiplyScalar(2.4);
+    if (sigils) { const c = new THREE.Color(COLOURS[k]).multiplyScalar(2.6); sigils.add(tip.clone(), them(V()).sub(tip).normalize(), 0.75, [c.r, c.g, c.b], { life: 0.7, spin: 3 }); }
     if (k === 'explosion') {
       them(target); target.addScaledVector(walker.vel, 1.5); target.y = Math.max(world.ground(target.x, target.z), world.water);
       blast.begin(target);
@@ -302,6 +275,8 @@ export function createRival({ air, world, fx, fire, ruin, scene, camera, walker,
     warded(n, key, gap) { warded(n, key, gap); },
     /** Whoever keeps count is told what it takes (onHurt) and what it does to them (onHurtThem): fn(n, key, gap). */
     set onHurt(fn) { hurtMe = fn; }, set onHurtThem(fn) { hurtThem = fn; },
+    /** Where its circles are drawn (sigils.js), and whom its earth's blows are told to (impact frames). */
+    set sigils(s) { sigils = s; }, set impact(fn) { stone.impact = fn; },
     /** It is thrown (v: m/s): along the ground for a moment, and up. */
     knock(v) { thrown.set(v.x, 0, v.z); thrownT = 0.6; if (v.y > 0) { me.vel.y = Math.max(me.vel.y, v.y); me.grounded = false; } },
     /** It is dragged (v: m/s) for this frame. */
@@ -369,7 +344,7 @@ export function createRival({ air, world, fx, fire, ruin, scene, camera, walker,
       // (where its eye, chest and staff's crystal are)
       fig.position.copy(me.feet); fig.rotation.y = me.yaw; fig.updateMatrixWorld(true);
       eye.copy(me.feet).setY(me.feet.y + 1.66); chest0.copy(me.feet).setY(me.feet.y + 1.1);
-      crystal.getWorldPosition(tip);
+      crystal.localToWorld(tip.set(0, 1.4, 0));
       const f = walker.feet, dx = f.x - me.feet.x, dz = f.z - me.feet.z, d = Math.hypot(dx, dz);
       if (!awake) { if (d < WAKE) { awake = true; heard?.('golem', { what: 'raise' }); } }
       // its bolts and gusts in the air
@@ -472,7 +447,7 @@ export function createRival({ air, world, fx, fire, ruin, scene, camera, walker,
       fig.position.copy(me.feet); fig.rotation.y = me.yaw;
       body.rotation.x = 0.08 * Math.min(1, me.speed / 4) + (dashT > 0 ? 0.25 : 0) + (!me.grounded ? 0.12 : 0);
       body.position.y = 0.03 * Math.abs(Math.sin(me.stride * 3.4));
-      arm.rotation.x = -0.4 - 1.5 * raise; arm.rotation.z = -0.1;
+      arm.rotation.x = -0.4 - 1.5 * raise; arm.rotation.z = -0.1; staff.rotation.x = -arm.rotation.x - 0.15 + 0.5 * raise;
       if (!cast) crystalMat.color.setRGB(2, 0.6, 0.3);
       eyeMat.color.copy(crystalMat.color);
     },

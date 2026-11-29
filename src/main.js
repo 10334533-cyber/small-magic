@@ -43,6 +43,8 @@ import { createPurple } from './purple.js';
 import { createGojo } from './gojo.js';
 import { createEarth } from './earth.js';
 import { createLife } from './life.js';
+import { createSigils } from './sigils.js';
+import { createImpact } from './impact.js';
 import { createFigure } from './figure.js';
 import { createDomain, DOMAINS } from './domain.js';
 import { createGolem } from './golem.js';
@@ -214,11 +216,17 @@ cleave?.onCut((sheet) => {
 if (spells && grid && rival) spells.gridPassed = (C, w) => { if (rival.present && grid.within(new THREE.Vector3(rival.feet.x, rival.feet.y + 1.1, rival.feet.z), C, w)) rival.warded(25, 'grid', 1); };
 // (Red throws the rival and Blue drags it; Blue draws in fire and Zoltraak's shots, either side's)
 if (earth) { earth.rival = rival; earth.block = (a, b) => rival.guard.between(a, b, 2) >= 0; }
+// Circles of runes as spells are cast, and impact frames as blows land
+const sigils = createSigils({ scene }), impact = createImpact();
+if (spells) spells.sigils = sigils;
+if (gojo) gojo.sigils = sigils;
+if (rival) { rival.sigils = sigils; rival.impact = (p) => impact.hit(p, 0.06); }
+if (earth) earth.impact = (p) => impact.hit(p, 0.06);
 // Life: both are hurt by what strikes them; at none, one is down, and stands again a few seconds later (life.js)
 const life = rival ? createLife() : null;
 if (life) {
-  rival.onHurt = (n, key, gap) => life.hurt('rival', n, key, gap);
-  rival.onHurtThem = (n, key, gap) => life.hurt('you', n, key, gap);
+  rival.onHurt = (n, key, gap) => { const t = life.hurt('rival', n, key, gap); if (t >= 15) impact.hit(new THREE.Vector3(rival.feet.x, rival.feet.y + 1.1, rival.feet.z), t >= 40 ? 0.12 : 0.07); };
+  rival.onHurtThem = (n, key, gap) => { const t = life.hurt('you', n, key, gap); if (t >= 15) impact.hit(new THREE.Vector3(walker.feet.x, walker.feet.y + 1.1, walker.feet.z), t >= 40 ? 0.12 : 0.07); };
   life.onDown = (who) => { if (who === 'rival' && rival.present) rival.toggle(); };
   life.onUp = (who) => { if (who === 'you') { const s = world.start; walker.place(s.x, s.z, s.yaw); walker.vel.set(0, 0, 0); } else if (!rival.present) rival.toggle(); };
 }
@@ -270,6 +278,7 @@ function resetMeadow() {
   golem?.reset();
   rival?.reset();
   life?.reset();
+  sigils.clear();
   fire.reset();
   world.state.data.set(state0); world.state.touch();
   world.trees.forEach((t, i) => { if (!t || !woods0[i]) return; t.burnt = woods0[i][0]; t.frost = woods0[i][1]; t.burning = 0; t.warm = 0; t.shake = 0; world.treeChanged(t); });
@@ -405,6 +414,7 @@ function tick(dt) {
   // (what the Cleave cut off the land: hung by the clock on the wall, slid by the world's)
   world.slide?.(dt * pace, dt, fx, ruin?.heave);
   rival?.update(dt * pace, dt);
+  sigils.update(dt); impact.update(dt);
   if (life) { life.update(dt); life.rivalHere = rival.present || life.isDown('rival'); }
   if (spells) spells.alt = inp.strafe;
   if (spells) spells.update(dt * pace, dt); else { blast.update(dt * pace, dt, camera.position); hole.update(dt * pace, dt, camera.position); twister.update(dt * pace, dt, camera.position); }
@@ -426,8 +436,9 @@ function tick(dt) {
   else if (hole.dark > blast.dark) { post.doom = hole.dark; const g = hole.gone; post.doomTint(0.07 * (1 - g), 0.035 * (1 - g), 0.3 * (1 - 0.9 * g), 0.22 * (1 - g)); } else { post.doom = blast.dark; post.doomTint(0.5, 0.06, 0.05); }
   // (the great Zoltraak's instant, theirs or the rival's, is ink too)
   const zInk = zoltraak?.ink || rival?.zoltraak.ink || 0, zAt = zoltraak?.ink ? zoltraak.struck : rival?.zoltraak.struck;
-  post.ink = blast.ink !== 0 ? blast.ink : gojo?.ink ? gojo.ink : zInk !== 0 ? zInk : time.ink; post.wave = time.wave; post.rewind = time.streak; post.white = Math.max(blast.white, hole.white, twister.white, time.white, duel?.white ?? 0, purple?.white ?? 0, domain?.white ?? 0, zoltraak?.white ?? 0, rival?.zoltraak.white ?? 0, gojo?.white ?? 0); post.blaze = blast.blaze * (1 - 0.88 * time.on);
+  post.ink = blast.ink !== 0 ? blast.ink : gojo?.ink ? gojo.ink : impact.ink ? impact.ink : zInk !== 0 ? zInk : time.ink; post.wave = time.wave; post.rewind = time.streak; post.white = Math.max(blast.white, hole.white, twister.white, time.white, duel?.white ?? 0, purple?.white ?? 0, domain?.white ?? 0, zoltraak?.white ?? 0, rival?.zoltraak.white ?? 0, gojo?.white ?? 0); post.blaze = blast.blaze * (1 - 0.88 * time.on);
   if (gojo?.ink && blast.ink === 0) post.shock(camera, gojo.struck, 0, 0);
+  else if (impact.ink && blast.ink === 0) post.shock(camera, impact.struck, 0, 0);
   else if (zInk !== 0 && blast.ink === 0) post.shock(camera, zAt, 0, 0);
   else if (time.shockP > 0) post.shock(camera, time.centre, time.shockR, time.shockP);
   else if (hole.shockP > 0) post.shock(camera, hole.centre, hole.shockR, hole.shockP); else post.shock(camera, blastAt.copy(blast.centre).setY(blast.centre.y + 3), blast.shockR, blast.shockP);

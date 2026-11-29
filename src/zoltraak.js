@@ -77,7 +77,7 @@ export function createZoltraak({ scene, camera, world, ruin, fx, heard, tint = [
     transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
     uniforms: { uNow: { value: 0 }, uTint: { value: new THREE.Vector3(...tint) } },
     vertexShader: /* glsl */ `
-      attribute vec3 aA; attribute vec3 aB; attribute vec3 aT; uniform float uNow; varying float vY; varying float vOn; varying float vX;
+      attribute vec3 aA; attribute vec3 aB; attribute vec3 aT; uniform float uNow; varying float vY; varying float vOn; varying float vX; varying float vL; varying float vFresh;
       void main() {
         // (aT: when it was loosed, how wide (1: an ordinary one), and how long it is seen)
         float age = uNow - aT.x, u = age / aT.z;
@@ -86,13 +86,23 @@ export function createZoltraak({ scene, camera, world, ruin, fx, heard, tint = [
         vec3 p = mix(aA, mix(aA, aB, head), position.x);
         vec3 across = normalize(cross(aB - aA + 1e-4, cameraPosition - p));
         float w = (0.26 * wide + 0.008 * distance(cameraPosition, p)) * (trail > 0.5 ? 1.0 : (1.0 + 1.4 * (1.0 - smoothstep(0.0, 0.25, u))) * (0.6 + 0.4 * (1.0 - position.x)));
-        p += across * position.y * w * on;
-        vY = position.y; vOn = on; vX = position.x;
+        // (drawn wider than the beam is, for the glow round it)
+        p += across * position.y * w * 1.6 * on;
+        vY = position.y * 1.6; vOn = on; vX = position.x; vL = position.x * length(aB - aA) + aT.x * 7.0; vFresh = 1.0 - smoothstep(0.0, 0.35, u);
         gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0);
       }`,
     fragmentShader: /* glsl */ `
-      varying float vY; varying float vOn; varying float vX; uniform vec3 uTint;
-      void main() { float k = 1.0 - abs(vY); if (vOn <= 0.0 || k <= 0.0) discard; gl_FragColor = vec4((vec3(0.7, 0.45, 1.6) * uTint * k * k + vec3(3.0, 2.9, 3.2) * pow(k, 6.0)) * vOn, 1.0); }`,
+      varying float vY; varying float vOn; varying float vX; varying float vL; varying float vFresh; uniform vec3 uTint; uniform float uNow;
+      void main() {
+        float y = abs(vY); if (vOn <= 0.0 || y >= 1.6) discard;
+        // a white-hot core, a violet body about it, and a soft glow further out; energy running along it, and a flicker
+        float core = exp(-y * y * 60.0), body = exp(-y * y * 7.0), glow = exp(-y * y * 1.6) * (1.0 - smoothstep(1.2, 1.6, y));
+        float run = 0.7 + 0.3 * sin(vL * 1.7 - uNow * 55.0) * sin(vL * 0.41 + uNow * 13.0), flick = 0.88 + 0.12 * sin(uNow * 97.0 + vL * 0.3);
+        // (a ring of light winding round it, brightest as it leaves)
+        float wind = pow(max(0.0, sin(vL * 3.1 - uNow * 70.0 + vY * 3.0)), 8.0) * body * (0.4 + vFresh);
+        vec3 col = vec3(3.3, 3.1, 3.6) * core * flick + vec3(0.85, 0.5, 1.9) * uTint * body * run + vec3(0.4, 0.2, 1.0) * uTint * glow * 0.45 + vec3(1.6, 1.3, 2.4) * wind;
+        gl_FragColor = vec4(col * vOn, 1.0);
+      }`,
   });
   const beams = new THREE.Mesh(bg, beamMat);
   beams.frustumCulled = false; beams.renderOrder = 12;

@@ -66,7 +66,7 @@ export function createEarth({ scene, world, ruin, fx, camera, heard }) {
   scene.add(mesh);
   aS.array.fill(-99); aS.needsUpdate = true;
 
-  const hooks = { rival: null, block: null };
+  const hooks = { rival: null, block: null, impact: null };
   const circles = [], pillars = [];
   let phase = 'idle', clock = 0, slot = 0, shake = 0, wait = 0;
   const mark = V(), tmp = V(), tmp2 = V();
@@ -100,7 +100,7 @@ export function createEarth({ scene, world, ruin, fx, camera, heard }) {
     // (only what is built is broken where it strikes; and its own pieces, roused by that, are kept standing)
     if (ruin?.touches(p, 1.2)) { ruin.blast(p, 2.2, 1.6); for (const sg of P.segs) ruin.keep(sg.k); }
     const r = hooks.rival;
-    if (r?.present && p.distanceTo(tmp.set(r.feet.x, r.feet.y + 1.1, r.feet.z)) < NEAR + 1 && !hooks.block?.(V().copy(p).addScaledVector(P.v, -3), p)) { tmp2.copy(P.v).multiplyScalar(22); tmp2.y = Math.max(tmp2.y, 8); r.knock(tmp2); r.warded?.(8); }
+    if (r?.present && p.distanceTo(tmp.set(r.feet.x, r.feet.y + 1.1, r.feet.z)) < NEAR + 1 && !hooks.block?.(V().copy(p).addScaledVector(P.v, -3), p)) { tmp2.copy(P.v).multiplyScalar(22); tmp2.y = Math.max(tmp2.y, 8); r.knock(tmp2); r.warded?.(8); hooks.impact?.(p.clone()); }
     for (let k = 0; k < 40; k++) fx.spawn({ kind: 1, x: p.x, y: p.y, z: p.z, vx: P.v.x * 6 + rnd(7), vy: 2 + rnd(6), vz: P.v.z * 6 + rnd(7), life: 0.4 + 0.4 * Math.random(), size: [0.08, 0.02], colour: [1, 0.75, 0.4], grav: -9, drag: 1 });
     for (let k = 0; k < 10; k++) fx.spawn({ kind: 2, x: p.x + rnd(1), y: p.y, z: p.z + rnd(1), vx: rnd(3), vy: 1 + 2 * Math.random(), vz: rnd(3), life: 1.5 + Math.random(), size: [0.8, 2.6], colour: [0.55, 0.47, 0.4], alpha: 0.35, drag: 1 });
   }
@@ -115,6 +115,8 @@ export function createEarth({ scene, world, ruin, fx, camera, heard }) {
     set rival(r) { hooks.rival = r; },
     /** A ward between: fn(a, b) says whether one stands between a and b (then the blow is taken by it). */
     set block(fn) { hooks.block = fn; },
+    /** Told where a pillar's blow lands on whom it went after: fn(p). */
+    set impact(fn) { hooks.impact = fn; },
     /** A circle written at p, by one who has no look to write with (the rival). */
     circleAt(p) {
       const at = V(p.x, Math.max(world.ground(p.x, p.z), world.water) + 0.08, p.z), c = { i: slot++ % POOL, p: at, born: clock, broke: -99, seed: Math.random() * 50, at: 0 };
