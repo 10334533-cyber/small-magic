@@ -61,14 +61,14 @@ export function createSpells({ world, air, fx, fire, staff, beam, ruin, blast, h
   if (dom) {
     dom.addEventListener('mousedown', (e) => { if (e.button === 0 && document.pointerLockElement === dom) down = true; });
     addEventListener('mouseup', (e) => { if (e.button === 0) down = false; });
-    addEventListener('keydown', (e) => { const n = ['Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5', 'Digit6', 'Digit7', 'Digit8', 'Digit9', 'Digit0'].indexOf(e.code); if (n >= 0 && n < SPELLS.length && !meleeOn && !(n === 5 && sixTaken)) select(n); });
+    addEventListener('keydown', (e) => { const n = ['Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5', 'Digit6', 'Digit7', 'Digit8', 'Digit9', 'Digit0'].indexOf(e.code); if (n >= 0 && n < SPELLS.length && !meleeOn && n !== taken) select(n); });
     addEventListener('keydown', (e) => { if (e.code === 'Digit4') fourHeld = true; });
     addEventListener('keyup', (e) => { if (e.code === 'Digit4') fourHeld = false; });
     addEventListener('blur', () => { fourHeld = false; });
     dom.addEventListener('wheel', (e) => { if (meleeOn) return; if (fourHeld && domain) { domain.size = domain.size - Math.sign(e.deltaY) * 3; sizeShow(domain.size); return; } select(selected + Math.sign(e.deltaY)); });
   }
-  // (6 is the stand's, when there is one: guardian.js)
-  let sixTaken = false;
+  // (a number that is the stand's, when there is one: 8, its bar's (guardian.js); -1, none)
+  let taken = -1;
   let lit = false, altNow = false, altWas = false, gridPassed = null, downWas = false, sigils = null, kickWas = 0, meleeOn = false, sky = null, slashes = null;
   const cd = {}, raw = { down: false, alt: false };
   // (the 4 held: the wheel makes the domain wider or narrower, and says how wide)
@@ -145,8 +145,8 @@ export function createSpells({ world, air, fx, fire, staff, beam, ruin, blast, h
     set slashes(s) { slashes = s; }, get slashes() { return slashes; },
     /** Melee in hand (melee.js): the buttons are its, and no spell is cast. */
     set melee(v) { meleeOn = Boolean(v); }, get melee() { return meleeOn; },
-    /** The 6 key goes to the stand's bar (guardian.js), not to the sixth spell. */
-    set six(v) { sixTaken = Boolean(v); },
+    /** A number key (0 for 1) that goes to the stand's bar (guardian.js), not to its spell. */
+    set taken(i) { taken = i; },
     /** The buttons as they are, whatever is in hand: { down, alt }. */
     get buttons() { return raw; },
     /** How long each spell on the bar has yet to wait, and how long it waits in all: [left, of]. */

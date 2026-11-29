@@ -262,10 +262,11 @@ if (spells?.domain && rival) spells.domain.victims = () => (rival.present ? [{ p
 // Life: both are hurt by what strikes them; at none, one is down, and stands again a few seconds later (life.js)
 const life = rival ? createLife() : null;
 // the guardian: out at their shoulder while the spell of time is in hand; its other button, a barrage of blows
-// (its own bar, on 6: each move sent along a way drawn with the mouse; 6 again, back to the spells)
+// (its own bar, on 8: each move sent along a way drawn as the Cleave is; 8 again, back to the spells. Time keeps its
+// place on the bar, and is taken by the wheel)
 const standBar = spellBar(document.getElementById('standBar'), STAND);
-const guardian = spells ? createGuardian({ scene, fx, ruin, time, impact, bar: standBar, heard: (what, o) => sound?.cue(what, o), onToggle: (on) => { if (on && melee?.on) melee.toggle(); spells.melee = on; spellsBar.shown?.(!on); standBar.shown?.(on); } }) : null;
-if (guardian) spells.six = true;
+const guardian = spells ? createGuardian({ scene, fx, ruin, time, impact, bar: standBar, ground: (x, z) => world.ground(x, z), heard: (what, o) => sound?.cue(what, o), onToggle: (on) => { if (on && melee?.on) melee.toggle(); spells.melee = on; spellsBar.shown?.(!on); standBar.shown?.(on); } }) : null;
+if (guardian) { spells.taken = 7; guardian.foe = () => (rival?.present ? new THREE.Vector3(rival.feet.x, rival.feet.y + 1.1, rival.feet.z) : null); }
 // (the dial of time is written behind the guardian only, not across the sky)
 if (guardian && time) time.sky = false;
 // (struck: thrown the way the blow goes, `dir`, as hard as `power`; the last blow of the rush hardest of all)
@@ -412,6 +413,8 @@ function tick(dt) {
   if (cleave?.locked && inp.strafe) cleave.cancel();
   // (and so does Defensive Magic's, while it is drawn)
   // (Defensive Magic's and Zoltraak's take only the look: he can still move, and what is drawn goes with him)
+  // (the stand's mark out: the look carries it, and they stand where they are, as for the Cleave)
+  if (guardian?.locked) { inp.move.x = 0; inp.move.y = 0; inp.jump = inp.jumpHeld = false; inp.sprint = false; inp.dash = false; }
   if (guardian?.steer(inp.look.x, inp.look.y) || barrier?.steer(inp.look.x, inp.look.y) || zoltraak?.steer(inp.look.x, inp.look.y)) { inp.look.x = 0; inp.look.y = 0; inp.spell = 0; }
   if (cleave?.steer(inp.look.x, inp.look.y)) { inp.look.x = 0; inp.look.y = 0; inp.move.x = 0; inp.move.y = 0; inp.jump = inp.jumpHeld = false; inp.sprint = false; inp.dash = false; inp.spell = 0; }
   // (and while a domain waits to be told whose it is, what to press)
@@ -501,7 +504,7 @@ function tick(dt) {
   const zInk = zoltraak?.ink || rival?.zoltraak.ink || 0, zAt = zoltraak?.ink ? zoltraak.struck : rival?.zoltraak.struck;
   post.neg = Math.max(rival?.neg ?? 0, time.neg ?? 0);
   post.ink = blast.ink !== 0 ? blast.ink : gojo?.ink ? gojo.ink : rival?.gojo.ink ? rival.gojo.ink : impact.ink ? impact.ink : zInk !== 0 ? zInk : time.ink; post.wave = time.wave; post.rewind = time.streak; post.white = Math.max(blast.white, hole.white, twister.white, time.white, duel?.white ?? 0, purple?.white ?? 0, domain?.white ?? 0, zoltraak?.white ?? 0, rival?.zoltraak.white ?? 0, gojo?.white ?? 0, rival?.gojo.white ?? 0, rival?.white ?? 0); post.blaze = blast.blaze * (1 - 0.88 * time.on);
-  if (guardian) { const timeIn = SPELLS[spells?.selected ?? 0]?.key === 'time'; const lk = new THREE.Vector3(); camera.getWorldDirection(lk); guardian.update(dt, { show: timeIn || guardian.standOn || (time && time.phase !== 'idle'), alt: timeIn && !guardian.standOn && Boolean(spells?.alt) && !paused, down: guardian.standOn && Boolean(spells?.buttons.down) && !paused, feet: walker.feet, look: lk, camera }); }
+  if (guardian) { const timeIn = SPELLS[spells?.selected ?? 0]?.key === 'time'; const lk = new THREE.Vector3(); camera.getWorldDirection(lk); guardian.update(dt, { show: timeIn || guardian.standOn || (time && time.phase !== 'idle'), alt: timeIn && !guardian.standOn && Boolean(spells?.alt) && !paused, down: guardian.standOn && Boolean(spells?.buttons.down) && !paused, cancel: guardian.standOn && Boolean(spells?.buttons.alt) && !paused, feet: walker.feet, look: lk, camera }); }
   if (sky) { sky.update(dt); post.sky(camera, sky.place, sky.radius, sky.power, sky.drag, sky.t, sky.flying ? 1 : 0); post.skyCrack(camera, sky.crackAt, sky.crackR, sky.crackAmt); post.skyTo(sky.to.x, sky.to.y, sky.thinSeen, sky.strandCracked); post.skyDepth(camera, sky.place, sky.tipAt, sky.crackAt); if (sky.flying) post.skyPath(camera, sky.flightPath); if (sky.focus > 0) post.focus = sky.focus; }
   if (gojo?.ink && blast.ink === 0) post.shock(camera, gojo.struck, 0, 0);
   else if (rival?.gojo.ink && blast.ink === 0) post.shock(camera, rival.gojo.struck, 0, 0);

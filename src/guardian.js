@@ -9,10 +9,10 @@
 // When time is stopped, it rears up with its hand to the sky, and the dial that is written across the sky (time.js)
 // is written behind it too: its hands whirl, and stand still as the world does; wound back, they run back.
 //
-// Its own bar, on 6 (6 again: back to the spells): 1 calls it back, 2 a great blow, 3 the rush, 4 time stopped. Sent,
-// it stays where the move ended until it is called back (or sent again, from there). The left button held,
-// the mouse draws the way it goes (a line of gold over the view; the eye holds still); let go, it flies along it and
-// does the move at its end. Every great blow: impact frames, the world held an instant, a shake; the last blow throws
+// Its own bar, on 8 (8 again: back to the spells): 1 calls it back, 2 a great blow, 3 the rush, 4 time stopped. Sent,
+// it stays where the move ended until it is called back (or sent again, from there). Sent as the Cleave is drawn: a
+// press takes its mark out, pressed again and held the way is drawn, let go it flies along it and does the move at
+// its end; on the foe, it holds to them. Every great blow: impact frames, the world held an instant, a shake; the last blow throws
 // whoever it strikes far, the way the drawing ended.
 //
 //   update(realDt, { show, alt, down, feet, look, camera })   each frame: whether it is out, whether the other button is down,
@@ -25,19 +25,19 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
 /** Its height (m) about the caster's feet; where it floats (m: to the right, behind, up); how fast it strikes (blows a second). */
 const HOVER = 0.45, SIDE = 1.75, BACK = 0.4, RATE = 16;
-/** The stand's own bar (6 goes to it and back): its moves, each sent along a way drawn with the mouse. */
+/** The stand's own bar (8 goes to it and back): its moves, each sent along a way drawn with the mouse. */
 export const STAND = [
   { key: 'standRecall', name: 'Stand: Recall', colour: '#cfe6ff', sides: 3, art: false },
   { key: 'standPunch', name: 'Stand: Punch', colour: '#ffd98a', sides: 4, art: false },
   { key: 'standOra', name: 'Stand: Ora Rush', colour: '#ffb347', sides: 8, art: false },
   { key: 'standWorld', name: 'Stand: Stop Time', colour: '#f6f3ea', sides: 12, art: false },
 ];
-/** Sent: how far ahead the way goes (m), how far a turn of the mouse carries it aside (m a radian), how fast it flies (m/s). */
-const AHEAD = 3, DEEP = 4.5, SWAY = 5, FLY = 22, REACH_END = 1.8;
+/** Sent: how fast it flies (m/s), how far short of the way's end it stops to strike (m), how fast the world goes while its mark is out. */
+const FLY = 26, REACH_END = 1.6, SLOW = 0.08;
 /** How long it rushes when sent to (s); how hard the last blow of the rush and the great blow throw (m/s). */
 const RUSH = 1.5, THROW_PUNCH = 24, THROW_RUSH = 34;
 
-export function createGuardian({ scene, fx, ruin, heard, time = null, impact = null, bar = null, onToggle = null, url = './models/guardian.glb' }) {
+export function createGuardian({ scene, fx, ruin, heard, time = null, impact = null, bar = null, onToggle = null, ground = null, url = './models/guardian.glb' }) {
   const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
   const root = new THREE.Group(); root.visible = false; scene.add(root);
   let body = new THREE.Group(); root.add(body);
@@ -176,64 +176,85 @@ export function createGuardian({ scene, fx, ruin, heard, time = null, impact = n
   let dialOn = 0, dialSize = 0, dialHands = 0.9, dialSpin = 0, dialWritten = 0, dialGold = 0, wasPhase = 'idle';
 
   const hooks = { hit: null };
-  // ---- the stand's bar (6): 1 calls it back behind them; a move chosen on 2 to 4; the left button held, the mouse draws where it goes (the eye
-  // held still meanwhile); let go, it flies there along the way drawn and does it. The last blow throws whoever it
-  // strikes the way the drawing ended: drawn up at the end, they go up; across, across. ----
-  let standOn = false, chosen = 0, drawing = false, downWas = false;
-  const drawn = [];                       // the way as drawn: turns of the mouse, added up (radians)
-  const way = [];                         // the way in the world, from where it floats
-  const eyeAt = V(), eyeF = V(), eyeR = V(), eyeU = V();
+  // ---- the stand's bar (8): 1 calls it back behind them; a move chosen on 2 to 4. Sent as the Cleave is drawn
+  // (cleave.js): a press takes its mark out (the world all but stops, the view is held, and the mouse carries the
+  // mark over the view); pressed again and held, the way is drawn from the mark; let go, it flies along it and does
+  // the move at its end. A press and let go without drawing sends it straight to the mark. The mark on the foe, or a
+  // way ending near them, holds to them: it flies to them however they move, and keeps before them as it strikes.
+  // The last blow throws whoever it strikes the way the drawing ended: drawn up at the end, they go up; across, across.
+  // The right button puts the mark away. ----
+  let standOn = false, chosen = 0, mode = 'idle', downWas = false, cancelWas = false;
+  const brush = { x: 0, y: 0 };            // the mark: turns from the middle of the held view (right, down)
+  const strokes = [];                       // the mark's places while the way was drawn
+  const way = [];                           // the way in the world, from where it floats
+  const heldQ = new THREE.Quaternion(), eyeAt = V(), eyeR = V(), eyeU = V(), eyeF = V();
+  let lockOn = false;
   // (`parked`: where it was left after a move, there until it is called back or sent again)
   let trip = null, perform = null, parked = null, final = false, pendingStop = 0;
   const kdir = V(0, 0.3, 1);              // the way a blow throws
   let hitStop = 0, shakeNow = 0, oraHits = 0, blows = 0;
   const lastBlow = V();
-  // (the way, drawn over the view as it is drawn: a line of gold, and a ring where it ends)
+  // (over the view: the mark, a ring of gold; the way, a dashed line of gold; a red ring on the foe when it holds to them)
   const svgNS = 'http://www.w3.org/2000/svg';
   const overlay = document.createElementNS(svgNS, 'svg');
   overlay.setAttribute('style', 'position:fixed;inset:0;width:100vw;height:100vh;pointer-events:none;z-index:18;display:none;overflow:visible');
   const line = document.createElementNS(svgNS, 'polyline');
   line.setAttribute('style', 'fill:none;stroke:#ffd98a;stroke-width:3;stroke-linecap:round;stroke-linejoin:round;filter:drop-shadow(0 0 6px #ffb347);stroke-dasharray:10 6');
-  const endRing = document.createElementNS(svgNS, 'circle');
-  endRing.setAttribute('r', '14'); endRing.setAttribute('style', 'fill:none;stroke:#fff3c4;stroke-width:2.5;filter:drop-shadow(0 0 6px #ffb347)');
-  overlay.append(line, endRing);
+  const mark = document.createElementNS(svgNS, 'circle');
+  mark.setAttribute('r', '9'); mark.setAttribute('style', 'fill:#fff6dc55;stroke:#fff3c4;stroke-width:2.5;filter:drop-shadow(0 0 6px #ffb347)');
+  const lockRing = document.createElementNS(svgNS, 'circle');
+  lockRing.setAttribute('r', '34'); lockRing.setAttribute('style', 'fill:none;stroke:#ff5a3c;stroke-width:3;stroke-dasharray:14 8;filter:drop-shadow(0 0 8px #ff3b2f)');
+  overlay.append(line, lockRing, mark);
   document.body.appendChild(overlay);
   let cam = null;
-  const proj = V();
+  const proj = V(), dirTmp = V(), hitTmp = V(), foeTmp = V();
+  const onScreen = (q) => { proj.copy(q).project(cam); return proj.z > 1 ? null : [((proj.x + 1) / 2 * innerWidth), ((1 - proj.y) / 2 * innerHeight)]; };
+  // the way from the held eye through the mark (as the Cleave's brush points)
+  const dirOf = (bx, by, out) => out.set(Math.tan(bx), -Math.tan(by), -1).normalize().applyQuaternion(heldQ);
+  // where a way from the eye comes to: the foe, if it passes near them; else the ground, or so far out
+  const foeChest = () => { const f = hooks.foe?.(); return f ? foeTmp.copy(f) : null; };
+  const hitAlong = (d, out) => {
+    const f = foeChest();
+    if (f) { const t = hitTmp.subVectors(f, eyeAt).dot(d); if (t > 0 && hitTmp.copy(eyeAt).addScaledVector(d, t).distanceTo(f) < 1.7) { out.copy(f); return true; } }
+    for (let t = 1.5; t < 40; t += 0.5) {
+      out.copy(eyeAt).addScaledVector(d, t);
+      const g = ground?.(out.x, out.z) ?? -1e9;
+      if (out.y < g + 0.3) { out.y = g + 1.3; return false; }
+    }
+    out.copy(eyeAt).addScaledVector(d, 18); return false;
+  };
   const drawOverlay = () => {
-    if (!cam || !way.length) { overlay.style.display = 'none'; return; }
-    const W = innerWidth, H = innerHeight, pts = [];
-    for (const q of way) { proj.copy(q).project(cam); if (proj.z > 1) continue; pts.push(`${((proj.x + 1) / 2 * W).toFixed(1)},${((1 - proj.y) / 2 * H).toFixed(1)}`); }
+    if (!cam || mode === 'idle') { overlay.style.display = 'none'; return; }
+    const pts = [];
+    for (const q of way) { const s = onScreen(q); if (s) pts.push(`${s[0].toFixed(1)},${s[1].toFixed(1)}`); }
     line.setAttribute('points', pts.join(' '));
-    const last = pts[pts.length - 1]?.split(',');
-    if (last) { endRing.setAttribute('cx', last[0]); endRing.setAttribute('cy', last[1]); }
+    dirOf(brush.x, brush.y, dirTmp); const onFoe = hitAlong(dirTmp, hitTmp);
+    const m = onScreen(hitTmp) ?? [innerWidth / 2, innerHeight / 2];
+    mark.setAttribute('cx', m[0]); mark.setAttribute('cy', m[1]);
+    const f = foeChest(), fs = f && (onFoe || lockOn) ? onScreen(f) : null;
+    lockRing.style.display = fs ? '' : 'none';
+    if (fs) { lockRing.setAttribute('cx', fs[0]); lockRing.setAttribute('cy', fs[1]); }
     overlay.style.display = '';
   };
-  // the drawing made into a way in the world: from where it floats, out before them (from their head, the way the eye
-  // looks, the view from behind or not), aside and up as the mouse went
-  const build = (feetY) => {
+  // the drawing made into a way in the world: from where it floats, through the places the mark was carried over
+  const build = () => {
     way.length = 0; way.push(pos.clone().setY(pos.y + 1.4));
-    let total = 0; for (let i = 1; i < drawn.length; i++) total += Math.hypot(drawn[i][0] - drawn[i - 1][0], drawn[i][1] - drawn[i - 1][1]);
-    const straight = total < 0.06;
-    const n = straight ? 1 : drawn.length;
-    let run = 0;
-    for (let i = 0; i < n; i++) {
-      if (i > 0) run += Math.hypot(drawn[i][0] - drawn[i - 1][0], drawn[i][1] - drawn[i - 1][1]);
-      const f = straight ? 1 : run / total, [dx, dy] = straight ? [0, 0] : drawn[i];
-      const q = eyeAt.clone().addScaledVector(eyeF, AHEAD + DEEP * f).addScaledVector(eyeR, dx * SWAY).addScaledVector(eyeU, -dy * SWAY);
-      q.y = Math.max(q.y, feetY + 0.6);
-      way.push(q);
-    }
+    lockOn = false;
+    const list = strokes.length ? strokes : [brush];
+    for (const s of list) { dirOf(s.x, s.y, dirTmp); const q = V(); if (hitAlong(dirTmp, q)) lockOn = true; else lockOn = false; way.push(q); }
+    // (a way that ends near the foe ends on them)
+    const f = foeChest(), end = way[way.length - 1];
+    if (f && end.distanceTo(f) < 3.2) { end.copy(f); lockOn = true; }
   };
   addEventListener('keydown', (e) => {
-    if (e.code === 'Digit6' && !e.repeat) { api.toggle(); return; }
+    if (e.code === 'Digit8' && !e.repeat) { api.toggle(); return; }
     if (!standOn) return;
     // 1: called back behind them, from wherever it was left; 2 to 4, the moves
     if (e.code === 'Digit1') { api.recall(); return; }
     const n = ['Digit2', 'Digit3', 'Digit4'].indexOf(e.code);
     if (n >= 0) { chosen = n; bar?.select(n + 1); }
   });
-  let faint = 1, on = 0, clock = 0, out = 0, beat = 0, side = 0, lean = 0, twist = 0, ora = 0;
+  let lunge = 0, faint = 1, on = 0, clock = 0, out = 0, beat = 0, side = 0, lean = 0, twist = 0, ora = 0;
   // (the button: a tap is one great blow; held, the rush. `held` how long it has been down; `punch` how far through
   // the great blow it is, -1 when there is none; `stop` how far through the casting of time, -1 when there is none)
   let wasAlt = false, held = 0, rushing = false, punch = -1, struck = false, stop = -1;
@@ -261,11 +282,15 @@ export function createGuardian({ scene, fx, ruin, heard, time = null, impact = n
 
   const api = {
     set hit(fn) { hooks.hit = fn; },
-    /** The stand's bar (6): in hand or not. */
+    /** The stand's bar (8): in hand or not. */
     get standOn() { return standOn; },
+    /** Its mark out or its way being drawn: the view is held, they stand where they are, the world all but stops. */
+    get locked() { return mode !== 'idle'; },
+    /** The foe's chest, or nothing (main.js): what its mark and its way hold to. */
+    set foe(fn) { hooks.foe = fn; },
     toggle(v = !standOn) {
       if (v === standOn) return;
-      standOn = v; drawing = false; drawn.length = 0; way.length = 0; overlay.style.display = 'none';
+      standOn = v; mode = 'idle'; strokes.length = 0; way.length = 0; overlay.style.display = 'none';
       if (!standOn) api.recall();
       bar?.select(chosen + 1); onToggle?.(standOn);
       heard?.('zoltraak', { what: 'begin' });
@@ -273,21 +298,23 @@ export function createGuardian({ scene, fx, ruin, heard, time = null, impact = n
     /** Called back: it leaves where it was and flies back to its place behind them. */
     recall() {
       if (!parked && !perform && !trip) return;
-      parked = null; perform = null; trip = null; rushing = false; punch = -1; final = false; drawing = false; way.length = 0; overlay.style.display = 'none';
+      parked = null; perform = null; trip = null; rushing = false; punch = -1; final = false; mode = 'idle'; way.length = 0; overlay.style.display = 'none';
       heard?.('golem', { what: 'step', x: pos.x, z: pos.z });
     },
     /** Whether it has been left somewhere, out of its place (for checks). */
     get away() { return Boolean(parked || perform || trip); },
-    /** While the way is being drawn, the mouse draws it and the eye holds still: true then. */
+    /** Its mark out or its way being drawn: the mouse carries the mark, and the eye holds still (true then). */
     steer(x, y) {
-      if (!drawing) return false;
-      const last = drawn[drawn.length - 1] ?? [0, 0];
-      const nx = Math.max(-0.9, Math.min(0.9, last[0] + x)), ny = Math.max(-0.7, Math.min(0.7, last[1] + y));
-      if (Math.hypot(nx - last[0], ny - last[1]) > 0.004) drawn.push([nx, ny]);
+      if (mode === 'idle' || !cam) return false;
+      const half = (cam.fov * Math.PI) / 360, wide = Math.atan(Math.tan(half) * cam.aspect);
+      brush.x = THREE.MathUtils.clamp(brush.x + x, -wide * 0.92, wide * 0.92);
+      brush.y = THREE.MathUtils.clamp(brush.y + y, -half * 0.88, half * 0.88);
+      const last = strokes[strokes.length - 1];
+      if (mode === 'draw' && (!last || Math.hypot(brush.x - last.x, brush.y - last.y) > 0.01)) strokes.push({ x: brush.x, y: brush.y });
       return true;
     },
-    /** The world held still for an instant as a great blow lands. */
-    get pace() { return hitStop > 0 ? 0.05 : 1; },
+    /** The world held still for an instant as a great blow lands; all but stopped while its mark is out. */
+    get pace() { return hitStop > 0 ? 0.05 : mode !== 'idle' ? SLOW : 1; },
     get shake() { return shakeNow; },
     /** Where its last blow landed, and how many it has thrown (for checks). */
     get lastBlow() { return lastBlow; }, get blows() { return blows; },
@@ -296,30 +323,39 @@ export function createGuardian({ scene, fx, ruin, heard, time = null, impact = n
     get at() { return root.position; },
     /** What it is doing, for stills and checks: 'rest', 'punch', 'rush' or 'stop'. */
     get doing() { return stop >= 0 ? 'stop' : punch >= 0 ? 'punch' : rushing ? 'rush' : 'rest'; },
-    update(realDt, { show = false, alt = false, down = false, feet = null, look = null, camera = null } = {}) {
+    update(realDt, { show = false, alt = false, down = false, cancel = false, feet = null, look = null, camera = null } = {}) {
       clock += realDt;
       hitStop = Math.max(0, hitStop - realDt); shakeNow = Math.max(0, shakeNow - realDt * 3);
       if (camera) cam = camera;
-      // the stand's bar: the way drawn while the button is down, and it is sent along it when it is let go
+      // the stand's bar, as the Cleave: a press takes the mark out; pressed again and held, the way is drawn; let go, it goes
       if (standOn && feet && look && cam) {
-        if (down && !downWas && !trip && !perform) {
-          drawing = true; drawn.length = 0; drawn.push([0, 0]);
-          eyeAt.copy(feet).setY(feet.y + 1.6); cam.getWorldDirection(eyeF); eyeR.crossVectors(eyeF, cam.up).normalize(); eyeU.crossVectors(eyeR, eyeF).normalize();
+        const pressed = down && !downWas;
+        if ((cancel && !cancelWas) && mode !== 'idle') { mode = 'idle'; way.length = 0; strokes.length = 0; heard?.('cleave', { what: 'cancel' }); }
+        else if (pressed && mode === 'idle' && !trip && !perform) {
+          mode = 'aim'; brush.x = 0; brush.y = 0; strokes.length = 0; way.length = 0;
+          heldQ.copy(cam.quaternion); cam.getWorldPosition(eyeAt); eyeF.set(0, 0, -1).applyQuaternion(heldQ); eyeR.set(1, 0, 0).applyQuaternion(heldQ); eyeU.set(0, 1, 0).applyQuaternion(heldQ);
+          heard?.('cleave', { what: 'aim' });
+        } else if (pressed && mode === 'aim') { mode = 'draw'; strokes.length = 0; strokes.push({ x: brush.x, y: brush.y }); heard?.('cleave', { what: 'draw' }); }
+        if (mode === 'draw') {
+          if (strokes.length > 1) build(); else way.length = 0;
+          if (!down) {
+            // a way drawn, or (a press and let go where the mark is) straight to the mark
+            const drew = strokes.length > 2;
+            if (!drew) strokes.length = 0;
+            build();
+            // (the way the last blow throws: the way the mark was going as the drawing ended, a little onward too;
+            // sent straight, straight on and a little up)
+            const n = strokes.length, lx = n > 1 ? strokes[n - 1].x - strokes[Math.max(0, n - 5)].x : 0, ly = n > 1 ? strokes[n - 1].y - strokes[Math.max(0, n - 5)].y : 0;
+            const end = way[way.length - 1], onward = V().subVectors(end, way[0]).setY(0).normalize();
+            const throwWay = Math.hypot(lx, ly) > 0.02 ? eyeR.clone().multiplyScalar(lx).addScaledVector(eyeU, -ly).normalize().add(onward.clone().multiplyScalar(0.45)).normalize() : onward.clone().setY(0.35).normalize();
+            let len = 0; for (let i = 1; i < way.length; i++) len += way[i].distanceTo(way[i - 1]);
+            if (len > 0.4) { parked = null; trip = { pts: way.map((q) => q.clone()), t: 0, len, stopAt: Math.max(0.2, len - REACH_END), move: chosen, throwWay, lock: lockOn }; heard?.('cleave', { what: 'release', span: 0.5 }); }
+            mode = 'idle'; way.length = 0; strokes.length = 0;
+          }
         }
-        if (drawing) { build(feet.y); drawOverlay(); }
-        if (!down && drawing) {
-          drawing = false; build(feet.y); overlay.style.display = 'none';
-          let len = 0; for (let i = 1; i < way.length; i++) len += way[i].distanceTo(way[i - 1]);
-          // (it stops short of the end, so that the blow lands where the way was drawn to)
-          // (the way the last blow throws: the way the mouse was going as the drawing ended, a little onward too;
-          // drawn straight, straight on and a little up)
-          const lx = drawn[drawn.length - 1][0] - drawn[Math.max(0, drawn.length - 6)][0], ly = drawn[drawn.length - 1][1] - drawn[Math.max(0, drawn.length - 6)][1];
-          const onward = V(eyeF.x, 0, eyeF.z).normalize(), throwWay = Math.hypot(lx, ly) > 0.01 ? eyeR.clone().multiplyScalar(lx).addScaledVector(eyeU, -ly).normalize().add(onward.multiplyScalar(0.45)).normalize() : onward.setY(0.3).normalize();
-          if (len > 0.2) parked = null;
-          if (len > 0.2) trip = { pts: way.map((q) => q.clone()), t: 0, len, stopAt: Math.max(0.2, len - REACH_END), move: chosen, throwWay };
-          way.length = 0;
-        }
-      } else if (drawing) { drawing = false; way.length = 0; overlay.style.display = 'none'; }
+        drawOverlay();
+      } else if (mode !== 'idle') { mode = 'idle'; way.length = 0; overlay.style.display = 'none'; }
+      cancelWas = cancel;
       downWas = down;
       // the button: down and let go soon, the great blow; held on, the rush, until it is let go
       if (alt && !wasAlt) held = 0;
@@ -334,7 +370,7 @@ export function createGuardian({ scene, fx, ruin, heard, time = null, impact = n
       on += ((show || busy ? 1 : 0) - on) * Math.min(1, realDt * 8);
       root.visible = on > 0.02;
       // (at rest in its place it is faint, so as not to stand in the way of the view; fainter still while the way is drawn)
-      faint += ((drawing ? 0.3 : (rushing || punch >= 0 || stop >= 0 || trip || perform || parked) ? 1 : 0.55) - faint) * Math.min(1, realDt * 8);
+      faint += ((mode !== 'idle' ? 0.3 : (rushing || punch >= 0 || stop >= 0 || trip || perform || parked) ? 1 : 0.55) - faint) * Math.min(1, realDt * 8);
       for (const m of mats) m.opacity = Math.min(m === glow ? 1 : 0.95, on * 0.95 * faint);
       wisp.opacity = 0.35 * on * faint;
       if (!root.visible || !feet || !look) { if (dial) dial.visible = false; punch = -1; stop = -1; rushing = false; return; }
@@ -342,6 +378,9 @@ export function createGuardian({ scene, fx, ruin, heard, time = null, impact = n
       // sent: it flies along the way, facing as it goes; at its end, it does what it was sent to do, there
       let face = null;
       if (trip) {
+        // (holding to the foe: its way's end goes where they go)
+        const f = trip.lock ? foeChest() : null;
+        if (f) { trip.pts[trip.pts.length - 1].copy(f); let len = 0; for (let i = 1; i < trip.pts.length; i++) len += trip.pts[i].distanceTo(trip.pts[i - 1]); trip.len = len; trip.stopAt = Math.max(0.2, len - REACH_END); }
         trip.t = Math.min(trip.stopAt, trip.t + realDt * FLY);
         let d = trip.t, i = 1;
         while (i < trip.pts.length - 1 && d > trip.pts[i].distanceTo(trip.pts[i - 1])) { d -= trip.pts[i].distanceTo(trip.pts[i - 1]); i++; }
@@ -353,7 +392,7 @@ export function createGuardian({ scene, fx, ruin, heard, time = null, impact = n
           // (the way the drawing ended is the way the last blow throws: mostly that, a little straight on)
           const n = trip.pts.length, endDir = V().subVectors(trip.pts[n - 1], trip.pts[Math.max(0, n - 4)]).normalize();
           kdir.copy(trip.throwWay);
-          perform = { move: trip.move, t: 0, at: trip.at.clone(), face: V(face.x, Math.max(-0.4, Math.min(0.4, endDir.y)), face.z).normalize() };
+          perform = { move: trip.move, t: 0, lock: trip.lock, at: trip.at.clone(), face: V(face.x, Math.max(-0.4, Math.min(0.4, endDir.y)), face.z).normalize() };
           trip = null; final = false;
           if (perform.move === 0) { punch = 0; struck = false; }
           else if (perform.move === 1) rushing = true;
@@ -361,7 +400,12 @@ export function createGuardian({ scene, fx, ruin, heard, time = null, impact = n
         }
       }
       if (perform) {
-        perform.t += realDt; face = perform.face;
+        perform.t += realDt;
+        // (held to the foe: it keeps before them, facing them, as they are struck and moved; not after the last blow
+        // has thrown them)
+        const f = perform.lock && !(struck && (final || perform.move === 0)) ? foeChest() : null;
+        if (f) { tmp.subVectors(f, perform.at.clone().setY(perform.at.y + 1.5)).setY(0); if (tmp.lengthSq() > 1e-4) { tmp.normalize(); perform.at.copy(f).addScaledVector(tmp, -REACH_END).setY(f.y - 1.5); perform.face.subVectors(f, perform.at.clone().setY(perform.at.y + 1.5)).normalize(); } }
+        face = perform.face;
         if (perform.move === 1 && rushing && perform.t > RUSH) { rushing = false; final = true; punch = 0; struck = false; }
         const done = perform.move === 2 ? perform.t > 1.3 : (perform.t > 0.1 && punch < 0 && !rushing);
         if (done) { parked = { at: perform.at.clone(), face: V(perform.face.x, 0, perform.face.z).normalize() }; perform = null; final = false; kdir.set(0, 0.3, 0); }
@@ -386,19 +430,23 @@ export function createGuardian({ scene, fx, ruin, heard, time = null, impact = n
       pos.lerp(want, Math.min(1, realDt * (p >= 0 ? 14 : 7)));
       if (trip) pos.copy(trip.at); else if (perform) pos.lerp(perform.at, Math.min(1, realDt * 20)); else if (parked) pos.lerp(parked.at.clone().setY(parked.at.y + Math.sin(clock * 1.8) * 0.08), Math.min(1, realDt * 10));
       if (rushing) pos.addScaledVector(right, (Math.random() - 0.5) * 0.03);
-      root.position.copy(pos); root.scale.setScalar(0.6 + 0.4 * on);
+      // (the weight of it: drawn back as it winds up, thrown forward through the blow and past it, then settling; in the
+      // rush, leaning in, jolted forward with every blow)
+      const lungeWant = p >= 0 ? (p < 0.28 ? -0.45 * ease(p / 0.28) : p < 0.5 ? -0.45 + 1.55 * ease(span(p, 0.28, 0.34)) : 1.1 * (1 - ease(span(p, 0.5, 1)))) : rushing ? 0.3 + 0.18 * Math.max(arms[0]?.t ?? 0, arms[1]?.t ?? 0) : 0;
+      lunge += (lungeWant - lunge) * Math.min(1, realDt * (p >= 0.28 && p < 0.36 ? 60 : 18));
+      root.position.copy(pos).addScaledVector(fwd, lunge); root.scale.setScalar(0.6 + 0.4 * on);
       root.rotation.set(0, Math.atan2(fwd.x, fwd.z), 0);
 
       // the body: in the great blow it winds back (turned away, leaning back), then throws itself into it; in the rush
       // it leans in and shakes; casting time, it rears up
-      let twistWant = 0, leanWant = rushing ? 0.22 : 0;
+      let twistWant = rushing ? (side ? -0.28 : 0.28) * Math.max(arms[side]?.t ?? 0, 0.3) : 0, leanWant = rushing ? 0.36 : 0;
       if (p >= 0) {
-        if (p < 0.28) { twistWant = 0.55 * ease(p / 0.28); leanWant = -0.15 * ease(p / 0.28); }
-        else if (p < 0.6) { twistWant = -0.45; leanWant = 0.3; }
-        else { twistWant = -0.45 * (1 - ease(span(p, 0.6, 1))); leanWant = 0.3 * (1 - ease(span(p, 0.6, 1))); }
+        if (p < 0.28) { twistWant = 0.95 * ease(p / 0.28); leanWant = -0.32 * ease(p / 0.28); }
+        else if (p < 0.6) { twistWant = -0.8; leanWant = 0.5; }
+        else { twistWant = -0.8 * (1 - ease(span(p, 0.6, 1))); leanWant = 0.5 * (1 - ease(span(p, 0.6, 1))); }
       }
       if (s >= 0) leanWant = -0.22 * Math.sin(Math.PI * clamp01(s * 1.4));
-      twist += (twistWant - twist) * Math.min(1, realDt * (p >= 0 && p > 0.28 ? 40 : 14));
+      twist += (twistWant - twist) * Math.min(1, realDt * (p >= 0 && p > 0.28 ? 60 : rushing ? 30 : 14));
       lean += (leanWant - lean) * Math.min(1, realDt * 14);
       body.rotation.set(lean, twist, Math.sin(clock * 1.3) * 0.03 + (rushing ? (Math.random() - 0.5) * 0.04 : 0));
 
@@ -437,15 +485,19 @@ export function createGuardian({ scene, fx, ruin, heard, time = null, impact = n
         a.t = Math.max(0, a.t - realDt * RATE * 0.9);
         const k = Math.sin(Math.PI * Math.min(1, a.t));
         // rest: down and a little forward. The rush: straight out, each blow a little elsewhere.
-        let ux = -0.35 - 1.25 * k - (rushing ? 0.2 : 0), uz = a.sx * (0.18 - 0.12 * k) + (a.spread ?? 0) * k, fx_ = -0.5 * (1 - k) - (rushing ? 0.3 * (1 - k) : 0);
+        let ux = -0.35 - (rushing ? 1.45 : 1.25) * k - (rushing ? 0.2 : 0), uz = a.sx * (0.18 - 0.16 * k) + (a.spread ?? 0) * k, fx_ = -0.5 * (1 - k) - (rushing ? 1.1 * (1 - k) : 0);
         if (rushing) ux += (a.rise ?? 0) * k;
         // the great blow: the right arm draws back to the shoulder, then is thrown out straight and held; the left guards
         if (p >= 0) {
           if (a.sx > 0) {
-            if (p < 0.28) { const w = ease(p / 0.28); ux = -0.35 + (0.25 - -0.35) * w; uz = a.sx * (0.18 + 0.35 * w); fx_ = -0.5 - 1.6 * w; }
-            else if (p < 0.6) { const w = ease(span(p, 0.28, 0.36)); ux = 0.25 + (-1.62 - 0.25) * w; uz = a.sx * (0.53 - 0.55 * w); fx_ = -2.1 * (1 - w); }
-            else { const w = ease(span(p, 0.6, 1)); ux = -1.62 + (-0.35 + 1.62) * w; uz = a.sx * (-0.02 + 0.2 * w); fx_ = -0.5 * w; }
-          } else { const w = Math.sin(Math.PI * clamp01(p)); ux = -0.35 - 0.6 * w; uz = a.sx * (0.18 - 0.35 * w); fx_ = -0.5 - 1.5 * w; }
+            if (p < 0.28) { const w = ease(p / 0.28); ux = -0.35 + (0.75 + 0.35) * w; uz = a.sx * (0.18 + 0.5 * w); fx_ = -0.5 - 1.85 * w; }
+            else if (p < 0.6) { const w = ease(span(p, 0.28, 0.34)); ux = 0.75 + (-1.72 - 0.75) * w; uz = a.sx * (0.68 - 0.76 * w); fx_ = -2.35 * (1 - w); }
+            else { const w = ease(span(p, 0.6, 1)); ux = -1.72 + (-0.35 + 1.72) * w; uz = a.sx * (-0.08 + 0.26 * w); fx_ = -0.5 * w; }
+          } else {
+            // (the other arm: up to guard in the wind-up, then thrown back to the hip as the blow goes out)
+            const g = ease(span(p, 0, 0.28)), back = ease(span(p, 0.28, 0.34)) * (1 - ease(span(p, 0.6, 1)));
+            ux = -0.35 - 0.9 * g * (1 - back) + 0.75 * back; uz = a.sx * (0.18 - 0.4 * g * (1 - back) + 0.2 * back); fx_ = -0.5 - 1.6 * g * (1 - back) - 1.3 * back;
+          }
         }
         // the casting of time: the right hand goes up, open to the sky, and comes down pointing before it as the dial stands
         if (s >= 0 && p < 0 && !rushing) {
