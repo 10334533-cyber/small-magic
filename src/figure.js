@@ -14,7 +14,7 @@ export function createFigure({ scene }) {
   scene.add(fig);
 
   const at = new THREE.Vector3(0, 1.4, 0), colour = new THREE.Color();
-  const L = THREE.MathUtils.lerp;
+  const L = THREE.MathUtils.lerp, DOWN = new THREE.Vector3(0, -1, 0);
   /** Ease in and out; and a blow's three parts: drawn back (to 0.3), thrown (to 0.5), recovered from (to 1). */
   const smooth = (u) => u * u * (3 - 2 * u);
   const phases = (u, a = 0.3, b = 0.5) => (u < a ? { k: 0, f: smooth(u / a) } : u < b ? { k: 1, f: smooth((u - a) / (b - a)) } : { k: 2, f: smooth((u - b) / (1 - b)) });
@@ -47,7 +47,7 @@ export function createFigure({ scene }) {
     /** What is shown or not (only from behind). */
     body: fig,
     /** Where a spell leaves it: the staff's crystal, in the world. */
-    held: { heart(out) { fig.updateMatrixWorld(true); return staff.localToWorld(out.copy(at)); } },
+    held: { heart(out) { fig.updateMatrixWorld(true); return staff.localToWorld(out.copy(at)); }, hand(out) { fig.updateMatrixWorld(true); return arm.localToWorld(out.set(0, -0.66, 0)); } },
     /** Where they are and what they are doing: { x, y, z, yaw, vx, vz, grounded, circle, kick, colour, power }. */
     drive(o) {
       fig.position.set(o.x, o.y, o.z); fig.rotation.y = o.yaw;
@@ -75,6 +75,17 @@ export function createFigure({ scene }) {
       // (the staff kept upright in the hand as the arm comes up, leaning a little forward: its crystal ahead and high)
       staff.rotation.x = -arm.rotation.x - 0.15 + 0.5 * raise;
       armL.rotation.x = 0.2 * Math.sin(stride * 3.4); armL.rotation.z = 0.25;
+    },
+    /** Its hand on space it has grabbed (sky.js): the arm out to it, the other out for balance, leaning back the tighter it is (u, 0 to 1). */
+    reach(target, u) {
+      guard();
+      Object.assign(want, { lx: -0.5, lz: -0.75, bx: -0.12 * u + 0.05, by: 0.3 + 0.25 * u, dy: -0.04 - 0.06 * u });
+      for (const key of KEYS) now[key] += (want[key] - now[key]) * 0.3;
+      armL.rotation.set(now.lx, 0, -now.lz);
+      body.rotation.set(lean * 0.5 + now.bx, now.by, 0); body.position.y = now.dy;
+      fig.updateMatrixWorld(true);
+      const d = body.worldToLocal(target.clone()).sub(arm.position);
+      if (d.lengthSq() > 1e-6) arm.quaternion.setFromUnitVectors(DOWN, d.normalize());
     },
     /** With the melee in hand, each frame: a blow being struck (melee.js: { pose, u }), or the guard; eased into. */
     swing(a) {

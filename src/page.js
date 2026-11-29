@@ -14,7 +14,7 @@ export function createPage(renderer) {
   scene.depthTexture = new THREE.DepthTexture(size.x, size.y, THREE.UnsignedIntType);
   const print = new THREE.ShaderMaterial({
     glslVersion: THREE.GLSL3, depthTest: false, depthWrite: false,
-    uniforms: { uSky: { value: new THREE.Vector4() }, uSkyDir: { value: new THREE.Vector4() }, uSkyCrack: { value: new THREE.Vector4() }, tDrawn: { value: scene.texture }, tDepth: { value: scene.depthTexture }, uSize: { value: size.clone() }, uSunUv: { value: new THREE.Vector3() }, uSunCol: { value: new THREE.Color('#fff0d2') }, uHeat: { value: 0 }, uCutLine: { value: new THREE.Vector4() }, uCutFx: { value: new THREE.Vector4() }, uCutRing: { value: new THREE.Vector2() }, uCutDraw: { value: new THREE.Vector4() }, uCutWorld: { value: new THREE.Vector4() }, uCutWorldN: { value: new THREE.Vector4(0, 1, 0, 0) }, uCutInvVP: { value: new THREE.Matrix4() }, uCutCam: { value: new THREE.Vector3() }, uCutMid: { value: new THREE.Vector3(0, 0, 1) }, uCutDome: { value: new THREE.Vector2(0.5, 0.5) }, uCutStep: { value: new THREE.Vector4() }, tRunes: { value: null }, uDoom: { value: 0 }, uDoomWarm: { value: 0 }, uRewind: { value: 0 }, uWave: { value: 9 }, uInk: { value: 0 }, uWhite: { value: 0 }, uBlaze: { value: 0 }, uShock: { value: new THREE.Vector4(0.5, 0.5, 0, 0) }, uHole: { value: new THREE.Vector4(0.5, 0.5, 0, 0) }, uHoleB: { value: new THREE.Vector4(0, 0, 0, 0) }, uHoleC: { value: new THREE.Vector4(0.1, 1000, 1, 1) }, uDoomCol: { value: new THREE.Vector3(0.5, 0.06, 0.05) }, uDoomKeep: { value: 0.05 }, uCutPal: { value: 0 } },
+    uniforms: { uSky: { value: new THREE.Vector4() }, uSkyDir: { value: new THREE.Vector4() }, uSkyCrack: { value: new THREE.Vector4() }, uSkyB: { value: new THREE.Vector4() }, tDrawn: { value: scene.texture }, tDepth: { value: scene.depthTexture }, uSize: { value: size.clone() }, uSunUv: { value: new THREE.Vector3() }, uSunCol: { value: new THREE.Color('#fff0d2') }, uHeat: { value: 0 }, uCutLine: { value: new THREE.Vector4() }, uCutFx: { value: new THREE.Vector4() }, uCutRing: { value: new THREE.Vector2() }, uCutDraw: { value: new THREE.Vector4() }, uCutWorld: { value: new THREE.Vector4() }, uCutWorldN: { value: new THREE.Vector4(0, 1, 0, 0) }, uCutInvVP: { value: new THREE.Matrix4() }, uCutCam: { value: new THREE.Vector3() }, uCutMid: { value: new THREE.Vector3(0, 0, 1) }, uCutDome: { value: new THREE.Vector2(0.5, 0.5) }, uCutStep: { value: new THREE.Vector4() }, tRunes: { value: null }, uDoom: { value: 0 }, uDoomWarm: { value: 0 }, uRewind: { value: 0 }, uWave: { value: 9 }, uInk: { value: 0 }, uWhite: { value: 0 }, uBlaze: { value: 0 }, uShock: { value: new THREE.Vector4(0.5, 0.5, 0, 0) }, uHole: { value: new THREE.Vector4(0.5, 0.5, 0, 0) }, uHoleB: { value: new THREE.Vector4(0, 0, 0, 0) }, uHoleC: { value: new THREE.Vector4(0.1, 1000, 1, 1) }, uDoomCol: { value: new THREE.Vector3(0.5, 0.06, 0.05) }, uDoomKeep: { value: 0.05 }, uCutPal: { value: 0 } },
     vertexShader: QUAD,
     fragmentShader: /* glsl */ `
       precision highp float;
@@ -24,6 +24,8 @@ export function createPage(renderer) {
       // Sky Manipulation (sky.js): where the space before the eye is grabbed (x, y on the screen, how wide in heights of
       // the view, how hard), the way it is drawn (x, y), the time; and where it has broken like glass (x, y, how wide, how much)
       uniform vec4 uSky; uniform vec4 uSkyDir; uniform vec4 uSkyCrack;
+      // (and where it is drawn to: the hand that holds it, x, y on the screen; how thin it is there, 0 to 1)
+      uniform vec4 uSkyB;
       vec2 skyHash(vec2 p) { return fract(sin(vec2(dot(p, vec2(127.1, 311.7)), dot(p, vec2(269.5, 183.3)))) * 43758.5453); }
       float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
       ${SIGIL}
@@ -171,14 +173,19 @@ export function createPage(renderer) {
         // The space grabbed and drawn out like cloth: what is seen through it is drawn along the way it is pulled,
         // rippling across, the more the nearer its middle; and where it broke, the picture is in shards, each a little
         // out of place, with cracks between them.
-        vec2 skD = (vUv - uSky.xy) * asp0; float skL = length(skD);
-        float skF = uSky.w > 0.0 ? (1.0 - smoothstep(uSky.z * 0.2, uSky.z, skL)) * uSky.w : 0.0;
-        vec2 skDir = uSkyDir.xy;
+        // (it is drawn out from where it was grabbed to the hand that holds it: a strand, broad where it was taken and
+        // thinner the further it is drawn, and what is seen in it is the space where it was taken, drawn out along it)
+        vec2 skAB = (uSkyB.xy - uSky.xy) * asp0, skRel = (vUv - uSky.xy) * asp0;
+        float skT = clamp(dot(skRel, skAB) / max(dot(skAB, skAB), 1e-6), 0.0, 1.0);
+        vec2 skOff = skRel - skAB * skT; float skL = length(skOff);
+        float skW = uSky.z * mix(1.0, uSkyB.z, smoothstep(0.0, 1.0, skT));
+        float skF = uSky.w > 0.0 ? (1.0 - smoothstep(skW * 0.3, skW, skL)) * min(1.0, uSky.w) : 0.0;
+        vec2 skDir = length(skAB) > 1e-4 ? -normalize(skAB) * 0.045 : uSkyDir.xy;
         if (skF > 0.0) {
-          float rip = 0.5 + 0.5 * sin(skL / max(uSky.z, 1e-3) * 16.0 - uSkyDir.z * 7.0);
-          vec2 across = vec2(-skDir.y, skDir.x);
-          float wav = sin(dot(skD, normalize(across + 1e-5)) * 55.0 + uSkyDir.z * 4.0) * sin(skL * 23.0 - uSkyDir.z * 2.0);
-          at -= (skDir * (0.55 + 0.45 * rip) + across * 0.22 * wav) * skF / asp0;
+          vec2 across = vec2(-skAB.y, skAB.x) / max(length(skAB), 1e-4);
+          float rip = sin(skT * 40.0 - uSkyDir.z * 9.0) * 0.5 + 0.5, wav = sin(dot(skOff, across) / max(skW, 1e-4) * 9.0 + uSkyDir.z * 5.0);
+          vec2 src = skAB * skT * 0.1 + skOff * (uSky.z / max(skW, 1e-4)) * 0.55 + across * wav * skW * 0.18 * (0.6 + 0.4 * rip);
+          at = mix(at, uSky.xy + src / asp0, skF);
         }
         vec2 crD = (vUv - uSkyCrack.xy) * asp0; float crL = length(crD);
         float crA = uSkyCrack.w > 0.0 ? uSkyCrack.w * (1.0 - smoothstep(uSkyCrack.z * 0.55, uSkyCrack.z, crL)) : 0.0, crEdge = 0.0;
@@ -430,6 +437,8 @@ export function createPage(renderer) {
       u.set(v.x * 0.5 + 0.5, v.y * 0.5 + 0.5, radius / (2 * Math.tan((camera.fov * Math.PI) / 360) * Math.max(d, 1)), power);
       print.uniforms.uSkyDir.value.set(drag.x, drag.y, t, 0);
     },
+    /** Where the strand of grabbed space is drawn to (x, y on the screen, 0 to 1) and how thin it is there (0 to 1). */
+    skyTo(x, y, thin) { print.uniforms.uSkyB.value.set(x, y, thin, 0); },
     /** Space broken like glass about a place, so wide (m), so much (0 to 1: none to all). */
     skyCrack(camera, place, radius, amount) {
       const u = print.uniforms.uSkyCrack.value, d = camera.position.distanceTo(place);

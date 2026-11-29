@@ -160,7 +160,7 @@ export function createSpells({ world, air, fx, fire, staff, beam, ruin, blast, h
       // (a spell that is waiting does not start, though one already begun goes on; with the melee in hand, none does)
       const rawDown = down, rawAlt = altNow; raw.down = down; raw.alt = altNow;
       for (const k in cd) cd[k] = Math.max(0, cd[k] - realDt);
-      const busyNow = Boolean(sky?.grabbing) || Boolean(earth?.drawing) || (spell.key === 'zoltraak' && zoltraak && zoltraak.phase !== 'idle') || (spell.key === 'cleave' && cleave && cleave.phase !== 'idle') || (spell.key === 'barrier' && barrier?.phase === 'draw') || (spell.key === 'domain' && domain && domain.phase !== 'idle') || (spell.key === 'purple' && purple && (purple.phase === 'gather' || purple.phase === 'ready')) || (spell.key === 'time' && time && time.phase !== 'idle') || (spell.key === 'blue' && Boolean(gojo?.tracing));
+      const busyNow = Boolean(sky?.grabbing) || Boolean(sky?.charging) || Boolean(earth?.drawing) || (spell.key === 'zoltraak' && zoltraak && zoltraak.phase !== 'idle') || (spell.key === 'cleave' && cleave && cleave.phase !== 'idle') || (spell.key === 'barrier' && barrier?.phase === 'draw') || (spell.key === 'domain' && domain && domain.phase !== 'idle') || (spell.key === 'purple' && purple && (purple.phase === 'gather' || purple.phase === 'ready')) || (spell.key === 'time' && time && time.phase !== 'idle') || (spell.key === 'blue' && Boolean(gojo?.tracing));
       if (meleeOn || ((cd[spell.key] ?? 0) > 0 && !busyNow)) down = false;
       if (meleeOn || (ALT[spell.key] && (cd[ALT[spell.key]] ?? 0) > 0)) altNow = false;
       const before = { z: zoltraak?.phase, c: cleave?.phase, b: barrier?.phase, d: domain?.phase, t: time?.phase, e: Boolean(earth?.drawing), bo: Boolean(gojo?.blueOpen) };
@@ -202,8 +202,9 @@ export function createSpells({ world, air, fx, fire, staff, beam, ruin, blast, h
         const at = !hit.none && hit.dist < 35 ? tmp.copy(hit.point).addScaledVector(dir, -1) : tmp.copy(camera.position).addScaledVector(dir, 16);
         const was = sky.hold(down, at, realDt);
         if (was) { cd.sky = COOL.sky; kick = was === 'broken' ? 2 : 1.2; }
-        if (altNow && !altWas && !sky.grabbing && sky.breaker(at.clone())) { kick = 1.6; cd.skybreak = COOL.skybreak; }
-        if (sky.grabbing) { power = 1.3 + 0.8 * sky.tension; circle = 0.3 + 0.6 * Math.min(1, sky.tension); }
+        if (!sky.grabbing && sky.charge(altNow, at.clone(), realDt)) { kick = 1.4 + sky.lastK; cd.skybreak = COOL.skybreak; }
+        // (its own way of being seen: no circle of runes about the staff)
+        if (sky.grabbing || sky.charging) { power = 1.3 + 1.0 * sky.k; circle = 0; }
         hold = 0;
       } else if (spell.key === 'earth' && earth) {
         // Earth: held, circles written on the ground; let go, a pillar of rock out of each (earth.js)
@@ -510,7 +511,7 @@ export function createSpells({ world, air, fx, fire, staff, beam, ruin, blast, h
       else if (beamKind === 'frost') beam.set(tip, beamTo, 0, 0.02, 0.5, [0.16, 0.5, 1], [0.75, 0.95, 1], beamPower * 1.3);
       else beam.set(tip, beamTo, (7 * (span / 15) ** 2) / 8, 0.02, 0.36, [0.25, 0.85, 0.15], [1, 0.9, 0.4], beamPower * 1.1);
       // (a spell let go from the staff: a circle of runes before it, in its colour)
-      if (sigils && kick - kickWas > 0.45) sigils.add(tmp.copy(tip).addScaledVector(dir, 0.6), dir, 0.42 + 0.2 * Math.min(2, kick), [col.r * 2.6, col.g * 2.6, col.b * 2.6], { life: 0.45, spin: 4 });
+      if (sigils && kick - kickWas > 0.45 && spell.key !== 'sky') sigils.add(tmp.copy(tip).addScaledVector(dir, 0.6), dir, 0.42 + 0.2 * Math.min(2, kick), [col.r * 2.6, col.g * 2.6, col.b * 2.6], { life: 0.45, spin: 4 });
       kick = Math.max(0, kick - dt * 5);
       kickWas = kick;
       down = rawDown; altNow = rawAlt;
