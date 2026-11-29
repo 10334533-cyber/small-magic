@@ -25,7 +25,8 @@ import * as THREE from 'three';
 
 // How far it reaches (m), how far before the eye the stroke is laid (m), and how wide it is drawn (radians each side).
 // (INK: half the breadth of the seam's ribbon, 6 m before the eye: its light is the middle third of that, the rest its glow and a rim of shade)
-const REACH = 95, LAY = 6, INK = 0.078, THIN = 0.0032;
+// (how far it reaches: as far as the world goes)
+const REACH = 2000, LAY = 6, INK = 0.078, THIN = 0.0032;
 // The shortest stroke that cuts (radians). Anything less is let go of.
 const SHORTEST = 0.07;
 // The instant, in beats of whole thirtieths of a second (each held, whatever the screen draws: the holding is its
