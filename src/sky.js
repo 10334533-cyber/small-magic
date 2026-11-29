@@ -157,7 +157,7 @@ export function createSky({ world, ruin, fx, camera, heard, impact, scene }) {
     } else rivalHeld = false;
   }
   /** It snaps: all it held flung toward its tip, and ours now. (k: how tight it was.) */
-  function flingWhat(end, k) {
+  function flingWhat(end, k, purplesToo = true, purpleWay = null) {
     const dir = V().copy(end).sub(P);
     if (dir.lengthSq() < 0.25) dir.copy(worldDrag.lengthSq() > 1e-6 ? worldDrag : V(0, 0, -1).applyQuaternion(camera.quaternion));
     dir.normalize();
@@ -168,7 +168,8 @@ export function createSky({ world, ruin, fx, camera, heard, impact, scene }) {
       fx.spawn({ kind: 6, x: h.o.p.x, y: h.o.p.y, z: h.o.p.z, life: 0.12, size: [0.6, 2], colour: [1.6, 1.6, 1.8], alpha: 0.9 });
     }
     held.length = 0;
-    { const look = V(0, 0, -1).applyQuaternion(camera.quaternion); for (const h of heldPurples) h.pu.keep(null, look); heldPurples.length = 0; }
+    if (purplesToo) { const way = purpleWay ?? V(0, 0, -1).applyQuaternion(camera.quaternion); for (const h of heldPurples) h.pu.keep(null, way); heldPurples.length = 0; }
+    else for (const h of heldPurples) h.u = 0.97;
     const rv = hooks.rival;
     if (rivalHeld && rv?.present) {
       rv.hold?.(null);
@@ -181,8 +182,8 @@ export function createSky({ world, ruin, fx, camera, heard, impact, scene }) {
   // let go before it breaks: the strand is sent off as it is, floating out slowly from the hand, and drifts back to
   // where it was taken after a while, there to fall apart; whoever it passes is struck
   let flying = false, flyT = 0, flyK = 0, flyHit = false;
-  const tipF = V(), tipV = V(), tailF = V();
-  const FLY_OUT = 1.1;
+  const tipF = V(), tipV = V(), tailF = V(), flyWay = V();
+  const FLY_OUT = 1.1, FLY_FADE = 0.4;
   let charging = false, cT = 0, lastK = 0, grabbing = false, t = 0, tension = 0, clock = 0, power = 0, crackAmt = 0, crackR = CRACK_R, crackLife = CRACK_T, shake = 0, wasDown = false;
 
   const rainbow = (k) => { const c = new THREE.Color().setHSL(k % 1, 0.9, 0.65); return [c.r * 2.4, c.g * 2.4, c.b * 2.4]; };
@@ -327,10 +328,10 @@ export function createSky({ world, ruin, fx, camera, heard, impact, scene }) {
         // held is flung as it goes
         grabbing = false;
         const k = Math.min(1, tension / BREAK);
-        flingWhat(handSeen ? hand : camera.position, k);
+        flingWhat(handSeen ? hand : camera.position, k, false);
         flying = true; flyT = 0; flyK = k; flyHit = false;
         tipF.copy(handSeen ? hand : camera.position);
-        tipV.set(0, 0, -1).applyQuaternion(camera.quaternion).multiplyScalar(28 + 32 * k); tipV.y += 1;
+        tipV.set(0, 0, -1).applyQuaternion(camera.quaternion).multiplyScalar(28 + 32 * k); tipV.y += 1; flyWay.copy(tipV).normalize();
         power = Math.min(1.0, 0.22 + 0.5 * tension);
         shake = Math.max(shake, 0.2 + 0.3 * k);
         heard?.('zoltraak', { what: 'fire' });
@@ -409,21 +410,21 @@ export function createSky({ world, ruin, fx, camera, heard, impact, scene }) {
           tipF.addScaledVector(tipV, realDt).add(tmp.set(Math.sin(clock * 1.7) * 0.6, Math.sin(clock * 2.3) * 0.45, Math.cos(clock * 1.3) * 0.6).multiplyScalar(realDt));
           catchWhat(tipF); holdWhat(tipF, realDt);
         } else {
-          if (held.length || rivalHeld) { flingWhat(tipF, Math.max(0.5, flyK)); }
-          // back: drifting home to where it was taken
-          tipF.lerp(P, 1 - Math.exp(-realDt * 6));
+          if (held.length || rivalHeld || heldPurples.length) flingWhat(tipF, Math.max(0.5, flyK), true, flyWay);
+          // (spent: it drifts on a little, and fades)
+          tipV.multiplyScalar(Math.exp(-realDt * 4)); tipF.addScaledVector(tipV, realDt);
         }
         const g = world.ground(tipF.x, tipF.z) + 0.4; if (tipF.y < g) { tipF.y = g; if (tipV.y < 0) tipV.y = 0; }
         { const back = flyT < FLY_OUT && tipV.lengthSq() > 0.01 ? tmp.copy(tipV).negate().normalize() : tmp.copy(P).sub(tipF).normalize(); tailF.copy(tipF).addScaledVector(back, Math.min(5, tipF.distanceTo(P))); }
         proj.copy(tipF).project(camera); to.set(proj.x * 0.5 + 0.5, proj.y * 0.5 + 0.5); hand.copy(tipF); handSeen = true;
         drag.set(proj.x, proj.y); tmp2.copy(P).project(camera); drag.sub(tmp.set(tmp2.x, tmp2.y, 0)); drag.x *= camera.aspect; if (drag.lengthSq() > 1e-8) drag.normalize().multiplyScalar(0.11);
-        const fade = flyT < FLY_OUT ? 1 : Math.min(1, tipF.distanceTo(P) / 3);
-        power = Math.min(1.0, 0.22 + 0.5 * flyK * BREAK) * (0.6 + 0.4 * fade);
+        const fade = flyT < FLY_OUT ? 1 : Math.max(0, 1 - (flyT - FLY_OUT) / FLY_FADE);
+        power = Math.min(1.0, 0.22 + 0.5 * flyK * BREAK) * fade;
         // whoever it passes is struck, once
         const rv = hooks.rival;
         if (!flyHit && !rivalHeld && rv?.present) { tmp.set(rv.feet.x, rv.feet.y + 1.1, rv.feet.z); const o = onStrand(tmp, tipF); if (o.d < 1.2 + 1.5 * (1 - o.u)) { flyHit = true; rv.knock(tmp2.copy(tipV.lengthSq() > 0.01 ? tipV : tmp.sub(P)).setY(0).normalize().multiplyScalar(10 + 14 * flyK).setY(4 + 4 * flyK)); rv.warded?.(Math.round(8 + 16 * flyK), null, 0); impact?.hit(tmp.clone(), 0.04 + 0.05 * flyK); } }
-        // home: it falls apart there, as glass
-        if (flyT > FLY_OUT && (tipF.distanceTo(P) < 0.8 || flyT > FLY_OUT + 0.8)) { flying = false; power = 0; }
+        // spent: gone
+        if (flyT > FLY_OUT + FLY_FADE) { flying = false; power = 0; }
       }
     },
   };
