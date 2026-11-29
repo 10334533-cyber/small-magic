@@ -216,6 +216,13 @@ export function createDomain({ air, world, fx, ruin, scene, camera, cleave, hear
     get size() { return R; }, set size(v) { R = Math.max(R_MIN, Math.min(R_MAX, v)); },
     /** Who its cuts hurt: fn() gives [{ p (their middle), hurt(n) }]. */
     set victims(fn) { hooks.victims = fn; }, get kind() { return kind; },
+    /** A cut only seen, from a to b, as the domain's are drawn (no harm, nothing cut): so thick, so long lived. */
+    mark(a, b, thick = 1, life = CUT_LIFE) {
+      const i = made++ % POOL; lastCut = clock;
+      aA.array.set([a.x, a.y, a.z], i * 3); aB.array.set([b.x, b.y, b.z], i * 3); aT.array[i * 2] = clock; aT.array[i * 2 + 1] = life * (0.7 + 0.6 * Math.random());
+      aW.array[i] = thick; const pick = Math.random(); aK.array[i] = pick < 0.5 ? 0 : pick < 0.8 ? 1 : 2;
+      aA.needsUpdate = aB.needsUpdate = aT.needsUpdate = aW.needsUpdate = aK.needsUpdate = true; cuts.visible = true;
+    },
     /** What the tip under the view says while it waits. */
     get tip() { return Object.entries(DOMAINS).map(([, d]) => `9: ${d.name}`).join('   '); },
     light,

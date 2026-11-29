@@ -85,8 +85,12 @@ export function createRival({ air, world, fx, fire, ruin, scene, camera, walker,
       const from = at.clone().addScaledVector(w, -2), side = tmp.crossVectors(w, V(0, 1, 0)).normalize().applyAxisAngle(w, Math.random() * Math.PI), h = Math.tan(0.25 + 0.2 * Math.random());
       cleave?.slice(from, w.clone().addScaledVector(side, -h).normalize(), w.clone().addScaledVector(side, h).normalize(), 22 + 14 * Math.random());
       { const g0 = at.clone().addScaledVector(w, 2), g1 = at.clone().addScaledVector(w, 14 + 10 * Math.random()); if (world.digs) world.gash([[g0.x, g0.z], [g1.x, g1.z]], 0.35, 0.8, { lip: 0.1, small: 2, later: true }); }
-      for (let k = 0; k <= 40; k++) { const p = from.clone().addScaledVector(w.clone().addScaledVector(side, (k / 20 - 1) * h).normalize(), 12); fx.spawn({ kind: 3, x: p.x, y: p.y, z: p.z, life: 0.6, size: [0.45, 0.12], colour: k % 3 ? [1.4, 0.25, 0.12] : [1.6, 1.5, 1.4] }); }
+      // (seen as the domain's cuts are: long, thick, and with them the line of the cut across its sheet)
+      domain.mark(from.clone().addScaledVector(w.clone().addScaledVector(side, -h).normalize(), 12), from.clone().addScaledVector(w.clone().addScaledVector(side, h).normalize(), 12), 1.8, 0.9);
+      domain.mark(at.clone().addScaledVector(w, 1.5), at.clone().addScaledVector(w, 18 + 10 * Math.random()), 1.4, 0.8);
     }
+    // and the air all about cut, everywhere about the meeting, as in the Shrine
+    for (let i = 0; i < 90; i++) { const c = at.clone().add(V((Math.random() - 0.5) * 30, (Math.random() - 0.3) * 10, (Math.random() - 0.5) * 30)), dd = V(Math.random() - 0.5, (Math.random() - 0.5) * 0.6, Math.random() - 0.5).normalize(), L = 2 + 6 * Math.random(); domain.mark(c.clone().addScaledVector(dd, -L / 2), c.clone().addScaledVector(dd, L / 2), 0.6 + 0.6 * Math.random(), 0.45 + 0.5 * Math.random()); }
     // it is thrown back off the meeting
     knock.set(0, 0, 0); thrown.copy(away).setY(0).normalize().multiplyScalar(14); thrownT = 0.6; stunT = 1; me.vel.y = Math.max(me.vel.y, 5); me.grounded = false;
   }
