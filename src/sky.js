@@ -192,7 +192,7 @@ export function createSky({ world, ruin, fx, camera, heard, impact, scene }) {
     const L = cum[cum.length - 1];
     for (let k = 0, j = 1; k < 8; k++) { const s = (L * k) / 7; while (j < pts.length - 1 && cum[j] < s) j++; const seg = Math.max(1e-6, cum[j] - cum[j - 1]); FPATH[k].copy(pts[j - 1]).lerp(pts[j], Math.max(0, Math.min(1, (s - cum[j - 1]) / seg))); }
   }
-  const FLY_OUT = 4.5, FLY_FADE = 0.4;
+  const FLY_OUT = 9, FLY_FADE = 0.4;
   let punch = 0;
   let flyFadeT = 0;
   let charging = false, cT = 0, lastK = 0, grabbing = false, t = 0, tension = 0, clock = 0, power = 0, crackAmt = 0, crackR = CRACK_R, crackLife = CRACK_T, shake = 0, wasDown = false;
@@ -343,12 +343,12 @@ export function createSky({ world, ruin, fx, camera, heard, impact, scene }) {
         flying = true; flyT = 0; flyK = k; flyHit = false;
         tipF.copy(handSeen ? hand : camera.position); flyFrom.copy(tipF); flyTrail.length = 0; flyDone = false;
         { const look = V(0, 0, -1).applyQuaternion(camera.quaternion), d = at ? at.distanceTo(camera.position) : 0;
-          flyGoal.copy(at && d > 4 && d < 210 ? at : V().copy(camera.position).addScaledVector(look, 120));
+          flyGoal.copy(at && d > 4 && d < 420 ? at : V().copy(camera.position).addScaledVector(look, 240));
           const to = V().copy(flyGoal).sub(tipF).normalize(), side = V().crossVectors(to, V(0, 1, 0));
           if (side.lengthSq() < 1e-6) side.set(1, 0, 0);
           side.normalize().applyAxisAngle(to, Math.random() * Math.PI * 2); if (side.y < 0) side.y = -side.y;
-          flySpeed = 50 + 30 * k;
-          tipV.copy(to).addScaledVector(side, Math.tan(0.85 + Math.random() * 0.45)).normalize().multiplyScalar(flySpeed); flyWay.copy(to); }
+          flySpeed = 40 + 24 * k;
+          tipV.copy(to).addScaledVector(side, Math.tan(0.4 + Math.random() * 0.35)).normalize().multiplyScalar(flySpeed); flyWay.copy(to); }
         power = Math.min(1.0, 0.22 + 0.5 * tension);
         shake = Math.max(shake, 0.2 + 0.3 * k);
         heard?.('zoltraak', { what: 'fire' });
