@@ -46,11 +46,16 @@ export function createPurple({ air, world, fx, ruin, scene, heard }) {
   const haloMat = (rim) => new THREE.ShaderMaterial({
     transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.BackSide,
     uniforms: { uRim: { value: V(...rim) }, uOn: { value: 0 }, uClip: { value: new THREE.Vector4(0, 1, 0, -1e9) } },
-    vertexShader: /* glsl */ `varying vec3 vN; varying vec3 vW;
-      void main() { vN = normalize(mat3(modelMatrix) * normal); vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`,
+    vertexShader: /* glsl */ `varying vec3 vN; varying vec3 vW; varying vec3 vC; varying float vR;
+      void main() { vN = normalize(mat3(modelMatrix) * normal); vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; vC = (modelMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz; vR = length(modelMatrix[0].xyz); gl_Position = projectionMatrix * viewMatrix * w; }`,
     fragmentShader: /* glsl */ `
-      uniform vec3 uRim; uniform float uOn; uniform vec4 uClip; varying vec3 vN; varying vec3 vW;
-      void main() { if (dot(uClip.xyz, vW) - uClip.w < 0.0) discard; float f = abs(dot(normalize(vN), normalize(cameraPosition - vW))); gl_FragColor = vec4(uRim * pow(f, 3.0) * 0.55 * uOn, 1.0); }`,
+      uniform vec3 uRim; uniform float uOn; uniform vec4 uClip; varying vec3 vN; varying vec3 vW; varying vec3 vC; varying float vR;
+      void main() {
+        if (dot(uClip.xyz, vW) - uClip.w < 0.0) discard;
+        // (seen from inside the glow it would fill the whole view: it goes as the eye comes into it)
+        float out_ = smoothstep(0.6, 1.05, distance(cameraPosition, vC) / vR);
+        float f = abs(dot(normalize(vN), normalize(cameraPosition - vW))); gl_FragColor = vec4(uRim * pow(f, 3.0) * 0.55 * uOn * out_, 1.0);
+      }`,
   });
   const ball = (core, rim, swirl) => {
     const g = new THREE.Group(), c = new THREE.Mesh(geo, coreMat(core, rim, swirl)), h = new THREE.Mesh(geo, haloMat(rim));

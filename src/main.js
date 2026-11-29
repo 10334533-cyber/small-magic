@@ -213,7 +213,7 @@ cleave?.onCut((sheet) => {
 // (their Zoltraak's beams stop on the rival's ward, the great one breaks it, and the rival's own ward flares as they pass it)
 if (spells && grid && rival) spells.gridPassed = (C, w) => { if (rival.present && grid.within(new THREE.Vector3(rival.feet.x, rival.feet.y + 1.1, rival.feet.z), C, w)) rival.warded(25, 'grid', 1); };
 // (Red throws the rival and Blue drags it; Blue draws in fire and Zoltraak's shots, either side's)
-if (earth) earth.rival = rival;
+if (earth) { earth.rival = rival; earth.block = (a, b) => rival.guard.between(a, b, 2) >= 0; }
 // Life: both are hurt by what strikes them; at none, one is down, and stands again a few seconds later (life.js)
 const life = rival ? createLife() : null;
 if (life) {

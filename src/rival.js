@@ -23,6 +23,7 @@ import { createTwister } from './twister.js';
 import { createPurple } from './purple.js';
 import { createDomain } from './domain.js';
 import { createBarrier } from './barrier.js';
+import { createEarth } from './earth.js';
 import { createZoltraak } from './zoltraak.js';
 
 /** Where it first stands; how near they must come for it to fight (m); the distances it likes to keep (m). */
@@ -32,8 +33,8 @@ const DASH = 17, DASH_T = 0.24, DASH_WAIT = 0.75;
 /** In the air: how hard a dash up throws it (m/s), how long it glides after (s), how slowly it comes down gliding (m/s), how many dashes up in a row, how long on the ground between. */
 const LIFT = 10.5, GLIDE = 1.5, SINK = 1.4, CHAIN = 3, AIR_WAIT = [0.8, 2.2];
 /** The spells it casts, the colour of its crystal for each, and how long after each before it casts again (s). */
-const COLOURS = { grid: '#fff1c9', fire: '#ff7a1c', wind: '#dffff0', zoltraak: '#c9a8ff', great: '#f0dcff', singularity: '#a06bff', tornado: '#8fe0e4', cleave: '#ff3b3b', purple: '#b46bff', domain: '#ff2020' };
-const WAIT = { grid: 4, fire: 0.9, wind: 1.4, zoltraak: 1.6, great: 12, singularity: 9, tornado: 10, cleave: 3, purple: 7, domain: 40 };
+const COLOURS = { earth: '#d9933f', grid: '#fff1c9', fire: '#ff7a1c', wind: '#dffff0', zoltraak: '#c9a8ff', great: '#f0dcff', singularity: '#a06bff', tornado: '#8fe0e4', cleave: '#ff3b3b', purple: '#b46bff', domain: '#ff2020' };
+const WAIT = { earth: 3.5, grid: 4, fire: 0.9, wind: 1.4, zoltraak: 1.6, great: 12, singularity: 9, tornado: 10, cleave: 3, purple: 7, domain: 40 };
 /** Its ward: how long it is drawn (s), and how long before another. */
 const GUARD = 0.3, GUARD_WAIT = 2.6;
 
@@ -83,7 +84,7 @@ export function createRival({ air, world, fx, fire, ruin, scene, camera, walker,
   const guard = createBarrier({ scene, camera, fx, heard, tint: [2.6, 0.5, 0.75], brushDot: false });
   const zolt = createZoltraak({ scene, camera, world, ruin, fx, heard, tint: [1.6, 0.55, 0.8], brushDot: false });
   const frame = { eye: new THREE.Vector3(), quat: new THREE.Quaternion() }, lookM = new THREE.Matrix4(), UP = new THREE.Vector3(0, 1, 0), zMark = new THREE.Vector3();
-  let guardT = -1, guardCool = 0, domStrike = 0, glideT = 0, chain = 0, airWait = 1.5;
+  let earthN = 0, guardT = -1, guardCool = 0, domStrike = 0, glideT = 0, chain = 0, airWait = 1.5;
   const bolts = [], gusts = [];
   const tip = V(), eye = V(), chest0 = V(), target = V(), dir = V(), tmp = V(), tmp2 = V(), flat = V();
   let parried = false, blastWas = 'idle', holeWas = 'idle', present = true, awake = false, cast = null, castT = 0, wait = 1.5, strafe = 1, strafeT = 0, dashT = 0, dashWait = 0, jump = false, wardOn = 0, shake = 0, raise = 0;
@@ -127,6 +128,14 @@ export function createRival({ air, world, fx, fire, ruin, scene, camera, walker,
   zolt.passed = (a, b, great) => { const { d, at } = near(a, b, them(V())); if (d < (great ? 3.2 : 1.1)) strike(at, great ? 5 : 2.5, great ? 1.6 : 0.6, great ? 30 : 4, great ? 'great' : null); };
   zolt.pierce = (p, r) => barrier?.ball(p, r);
   zolt.target = () => them(V());
+  // its earth magic: its pillars go after them, and a ward of theirs between takes the blow
+  const stone = createEarth({ scene, world, ruin, fx, camera, heard });
+  stone.rival = {
+    get present() { return true; }, get feet() { return walker.feet; },
+    knock(v) { knock.set(v.x, 0, v.z); knockT = 0.5; if (v.y > 0) { walker.vel.y = Math.max(walker.vel.y, v.y * 0.6); walker.grounded = false; } heard?.('hitSoft'); },
+    warded(n, key, gap) { hurtThem?.(n, key, gap ?? 0); },
+  };
+  stone.block = (a, b) => (barrier ? barrier.between(a, b, 2) >= 0 : false);
 
   // ---- fire, wind and frost: its own, as theirs are made (spells.js) ----
   function throwFire(big) {
@@ -188,6 +197,7 @@ export function createRival({ air, world, fx, fire, ruin, scene, camera, walker,
     add('cleave', d < 32 ? 2.2 : 0.5);
     if (grid && d < 70) add('grid', 1.2);
     add('zoltraak', d < 50 ? 5 : 3);
+    if (d < 55) add('earth', d < 40 ? 2.6 : 1.5);
     if (d < 60) add('great', 1);
     if (d > 10) add('purple', 1.1);
     if (d < 22) add('domain', 1.5);
@@ -210,6 +220,8 @@ export function createRival({ air, world, fx, fire, ruin, scene, camera, walker,
     } else if (k === 'domain') {
       if (!domain.cast('shrine', me.feet)) cast = null;
       else domStrike = 0.4;
+    } else if (k === 'earth') {
+      earthN = 0;
     } else if (k === 'zoltraak') {
       them(zMark).addScaledVector(walker.vel, 0.5);
     } else if (k === 'great') {
@@ -258,6 +270,14 @@ export function createRival({ air, world, fx, fire, ruin, scene, camera, walker,
       purple.hold(castT < 1.95, eye, dir, dt);
       if (purple.phase === 'fly' || castT > 3) return true;
     } else if (k === 'domain') return castT > 1.2;
+    else if (k === 'earth') {
+      // circles written on the ground before it, toward them, one after another; then they open
+      const n = Math.min(4, Math.floor(castT / 0.15) + 1);
+      them(tmp); flat.set(tmp.x - me.feet.x, 0, tmp.z - me.feet.z).normalize();
+      for (; earthN < n; earthN++) { const side = (earthN % 2 ? 1 : -1) * (1.5 + 1.5 * Math.random()), out = 3 + 2.6 * earthN; stone.circleAt(V(me.feet.x + flat.x * out - flat.z * side, 0, me.feet.z + flat.z * out + flat.x * side)); }
+      if (castT > 0.75) { stone.loose(); return true; }
+      return false;
+    }
     else if (k === 'zoltraak') {
       // an arc of circles written about itself, over its head from one side to the other; then let go at them
       const T = 0.75, u = Math.min(1, castT / T), a = -1.3 + 2.6 * u;
@@ -298,11 +318,11 @@ export function createRival({ air, world, fx, fire, ruin, scene, camera, walker,
     get casting() { return cast; },
     /** Whether it is dashing out of the way of something. */
     get dashing() { return dashT > 0; },
-    get shake() { return shake + (blast.shake ?? 0) * 0.6 + (hole.shake ?? 0) * 0.5 + (twister.shake ?? 0) * 0.4 + (purple.shake ?? 0) * 0.4 + zolt.shake * 0.5; },
+    get shake() { return stone.shake * 0.5 + shake + (blast.shake ?? 0) * 0.6 + (hole.shake ?? 0) * 0.5 + (twister.shake ?? 0) * 0.4 + (purple.shake ?? 0) * 0.4 + zolt.shake * 0.5; },
     get feet() { return me.feet; },
     /** It goes away, or comes back where it first stood. */
     toggle() { present = !present; fig.visible = present; if (!present) api.reset(true); else { me.feet.set(HOME[0], world.ground(HOME[0], HOME[1]), HOME[1]); awake = false; } },
-    reset(keepAway = false) { bolts.length = 0; gusts.length = 0; cast = null; blast.cancel(); hole.release(); twister.release(); purple.clear(); domain.clear(); guard.clear(); zolt.clear(); guardT = -1; awake = false; wait = 1.5; for (const k in cool) cool[k] = k === 'domain' ? 20 : 0; if (!keepAway) me.feet.set(HOME[0], world.ground(HOME[0], HOME[1]), HOME[1]); },
+    reset(keepAway = false) { bolts.length = 0; gusts.length = 0; cast = null; blast.cancel(); hole.release(); twister.release(); purple.clear(); domain.clear(); guard.clear(); zolt.clear(); stone.clear(); guardT = -1; awake = false; wait = 1.5; for (const k in cool) cool[k] = k === 'domain' ? 20 : 0; if (!keepAway) me.feet.set(HOME[0], world.ground(HOME[0], HOME[1]), HOME[1]); },
     update(dt, realDt) {
       shake = Math.max(0, shake - realDt * 2);
       wardOn = Math.max(0, wardOn - realDt * 3);
@@ -310,7 +330,7 @@ export function createRival({ air, world, fx, fire, ruin, scene, camera, walker,
       // its great spells go on whatever it is doing
       blast.update(dt, realDt, camera.position); hole.update(dt, realDt, camera.position); twister.update(dt, realDt, camera.position); purple.update(dt, realDt, camera.position);
       domain.update(dt, realDt, camera.position);
-      guard.update(realDt, realDt); guard.sphereAt(V(me.feet.x, me.feet.y + 1.1, me.feet.z)); zolt.aim(them(V())); zolt.update(realDt);
+      guard.update(realDt, realDt); guard.sphereAt(V(me.feet.x, me.feet.y + 1.1, me.feet.z)); zolt.aim(them(V())); zolt.update(realDt); stone.update(dt, realDt);
       // (where it looks from: its eye, at them)
       frame.eye.copy(me.feet).setY(me.feet.y + 1.66); them(tmp); lookM.lookAt(frame.eye, tmp, UP); frame.quat.setFromRotationMatrix(lookM);
       // its ward stops what of theirs comes through it: fire, and Hollow Purple leaves nothing of it
