@@ -88,8 +88,8 @@ export function createRival({ air, world, fx, fire, ruin, scene, camera, walker,
   const tip = V(), eye = V(), chest0 = V(), target = V(), dir = V(), tmp = V(), tmp2 = V(), flat = V();
   let parried = false, blastWas = 'idle', holeWas = 'idle', present = true, awake = false, cast = null, castT = 0, wait = 1.5, strafe = 1, strafeT = 0, dashT = 0, dashWait = 0, jump = false, wardOn = 0, shake = 0, raise = 0;
   const cool = Object.fromEntries(Object.keys(WAIT).map((k) => [k, k === 'domain' ? 20 : 0]));
-  const dash = V(), knock = V();
-  let knockT = 0;
+  const dash = V(), knock = V(), thrown = V();
+  let knockT = 0, thrownT = 0;
 
   /** Where they are: their feet, and their chest. */
   const them = (out) => out.copy(walker.feet).setY(walker.feet.y + 1.2);
@@ -277,6 +277,10 @@ export function createRival({ air, world, fx, fire, ruin, scene, camera, walker,
     get present() { return present; },
     /** Something reaches it: its ward flares, and turns it. */
     warded() { warded(); },
+    /** It is thrown (v: m/s): along the ground for a moment, and up. */
+    knock(v) { thrown.set(v.x, 0, v.z); thrownT = 0.6; if (v.y > 0) { me.vel.y = Math.max(me.vel.y, v.y); me.grounded = false; } },
+    /** It is dragged (v: m/s) for this frame. */
+    pull(v, dt) { me.shove(v.x * dt, v.z * dt); if (v.y > 0 && !me.grounded) me.vel.y = Math.max(me.vel.y, v.y * 0.5); },
     /** Its fire in the air ({ p, v }), for whoever would see it. */
     get bolts() { return bolts; },
     /** For trying things: it casts this spell now (fire, wind, zoltraak, great, singularity, tornado, cleave, purple, domain, barrier), if it is casting nothing. */
@@ -297,6 +301,7 @@ export function createRival({ air, world, fx, fire, ruin, scene, camera, walker,
     update(dt, realDt) {
       shake = Math.max(0, shake - realDt * 2);
       wardOn = Math.max(0, wardOn - realDt * 3);
+      if (thrownT > 0 && dt > 0) { me.shove(thrown.x * dt, thrown.z * dt); thrownT -= dt; thrown.multiplyScalar(Math.exp(-dt * 3)); }
       // its great spells go on whatever it is doing
       blast.update(dt, realDt, camera.position); hole.update(dt, realDt, camera.position); twister.update(dt, realDt, camera.position); purple.update(dt, realDt, camera.position);
       domain.update(dt, realDt, camera.position);

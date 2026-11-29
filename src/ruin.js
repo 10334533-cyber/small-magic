@@ -974,6 +974,35 @@ export async function createRuin({ air, meadow, scene, fx, say, turn }) {
       }
       return reached;
     },
+    /**
+     * A cone of force goes out from p along d (half its angle `half`, so far): what is built in it is torn from its welds
+     * near and thrown out along it, harder the nearer; the trees in it go over, away. Says how many it reached.
+     */
+    cone(p, d, half, range, power) {
+      wake();
+      const c = toPhys(p), D = toPhys(d), cosH = Math.cos(half);
+      rouse(c[0] + D[0] * range * 0.5, c[1] + D[1] * range * 0.5, c[2] + D[2] * range * 0.5, range * 0.6 + 3);
+      let reached = 0;
+      for (const g of groves) {
+        if (g.state === 'logs' || g.state === 'held') continue;
+        const cg = middle(g), dx = cg[0] - c[0], dy = cg[1] - c[1], dz = cg[2] - c[2], l = Math.hypot(dx, dy, dz);
+        if (l > range + 2 || (dx * D[0] + dy * D[1] + dz * D[2]) / Math.max(l, 1e-4) < Math.cos(half + 0.15)) continue;
+        if (l < range * 0.45) toLogs(g, () => { const sp = 14 + 10 * Math.random(); return [D[0] * sp + (Math.random() - 0.5) * 4, D[1] * sp + (Math.random() - 0.5) * 4, Math.max(3, D[2] * sp + 3)]; });
+        else fall(g, D[0], D[1]);
+      }
+      for (let k = 0; k < ids.length; k++) {
+        const body = s.bodies[ids[k]];
+        if (!body || (partOfK[k] && !logK[k])) continue;
+        const dx = pos[k * 3] - c[0], dy = pos[k * 3 + 1] - c[1], dz = pos[k * 3 + 2] - c[2], l = Math.hypot(dx, dy, dz);
+        if (l > range || l < 1e-3 || (dx * D[0] + dy * D[1] + dz * D[2]) / l < cosH) continue;
+        const f = 1 - l / range, mass = s.mass[ids[k]], v = power * (6 + 18 * f);
+        if (f > 0.35) { s.release(ids[k]); golemDrop(k, null); }
+        body.applyImpulse([(D[0] * 0.75 + (dx / l) * 0.25) * v * mass, (D[1] * 0.75 + (dy / l) * 0.25) * v * mass, ((D[2] * 0.75 + (dz / l) * 0.25) * v + 2 * f) * mass]);
+        body.applyAngularImpulse([(Math.random() - 0.5) * mass * f, (Math.random() - 0.5) * mass * f, (Math.random() - 0.5) * mass * f]);
+        reached++;
+      }
+      return reached;
+    },
     /** Something draws them to it. Those within `reach` of c are taken, the nearest first: torn from their welds, lifted
      * out of the physics, and carried round it by hand, in the plane whose normal is n, between 1.5 and 4 of its radii
      * out, faster the nearer in. `shut` (0 to 1): it is closing, and they are drawn in and whipped round.

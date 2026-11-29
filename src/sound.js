@@ -904,6 +904,15 @@ export function createSound({ offline = 0 } = {}) {
       if (o.what === 'end') { play('glint', { at, gain: 0.2, rate: 0.5, rev: true, low: 2000, shape: [[0, 1], [0.8, 0.001]] })?.stop(at + 1); return; }
       return;
     }
+    if (what === 'gojo') {
+      if (o.what === 'red') { duck(at, 0.25, 0.6); play('boom', { at, gain: 0.9, rate: 1.4 }); play('wardzap', { at, gain: 0.6, rate: 0.5, to: head }); play('slash', { at, gain: 0.5, rate: 0.6, to: head }); return; }
+      if (o.what === 'shot') { play('wardzap', { at, gain: 0.45, rate: 1.1, to: head }); return; }
+      if (o.what === 'burst') { play('boom', { at, gain: 0.7, rate: 1.2 }); play('rockbreak', { at, gain: 0.4, rate: 1 }); return; }
+      if (o.what === 'blue') { play('glint', { at, gain: 0.45, rate: 0.45, rev: true, shape: [[0, 0.2], [0.3, 1], [0.9, 0.001]] })?.stop(at + 1); play('wardzap', { at, gain: 0.3, rate: 0.4, to: head }); return; }
+      if (o.what === 'go') { play('glint', { at, gain: 0.3, rate: 0.8, shape: [[0, 1], [0.5, 0.001]] })?.stop(at + 0.6); return; }
+      if (o.what === 'shut') { play('glint', { at, gain: 0.25, rate: 0.6, rev: true, low: 2500, shape: [[0, 1], [0.4, 0.001]] })?.stop(at + 0.45); return; }
+      return;
+    }
     if (what === 'purple') {
       if (o.what === 'gather') { purpleHum?.stop(at + 0.05); purpleHum = play('glint', { at, gain: 0.35, rate: 0.55, air: 0.3, shape: [[0, 0.1], [1.7, 1], [6, 0.8]] }); return; }
       if (o.what === 'fizzle') { purpleHum?.stop(at + 0.1); purpleHum = null; play('glint', { at, gain: 0.15, rate: 0.7, rev: true, low: 2500, shape: [[0, 1], [0.3, 0.001]] })?.stop(at + 0.35); return; }

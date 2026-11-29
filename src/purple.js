@@ -183,6 +183,13 @@ export function createPurple({ air, world, fx, ruin, scene, heard }) {
         }
       } else if (phase === 'ready' && !down) launch(dir);
     },
+    /** Loosed at once from `at` along dir, gathered or not (Red and Blue have met there). Says whether it went. */
+    loose(at, dir) {
+      if (phase === 'fly' || phase === 'split') return false;
+      A.copy(at); R_.crossVectors(dir, WORLD_UP); if (R_.lengthSq() < 1e-4) R_.set(1, 0, 0); R_.normalize(); UP_.crossVectors(R_, dir).normalize();
+      launch(dir); went = 6;
+      return true;
+    },
     /** It is put away (another spell is taken up): one gathered comes to nothing; one on its way goes on. */
     cancel() { if (phase === 'gather' || phase === 'ready') fizzle(); },
     /** It is all gone at once (the meadow is put back, or time wound back over it). */

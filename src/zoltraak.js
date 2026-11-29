@@ -110,7 +110,7 @@ export function createZoltraak({ scene, camera, world, ruin, fx, heard, tint = [
   /** The circles of the volley being written or fired: { i, off, c, r, u, fired } */
   const volley = [];
   const way = (x, y, out) => out.set(Math.sin(x) * Math.cos(y), Math.sin(y), -Math.cos(x) * Math.cos(y)).applyQuaternion(Q0);
-  const hooks = { block: null, passed: null, pierce: null, target: null, glance: null };
+  const hooks = { block: null, passed: null, pierce: null, target: null, glance: null, sink: null };
 
   function writeCircle(i, c, r, u, born, fired, after, size = 1) {
     cC.array.set([c.x, c.y, c.z], i * 3); cR.array.set([r.x, r.y, r.z], i * 3); cU.array.set([u.x, u.y, u.z], i * 3); cS.array.set([born, fired, after, size], i * 4);
@@ -183,11 +183,14 @@ export function createZoltraak({ scene, camera, world, ruin, fx, heard, tint = [
       s.t += realDt;
       // (one that has glanced off a ward goes on as it was turned, a little while, and is spent)
       if (s.glanced !== undefined && s.t - s.glanced > GLANCE_LIFE) { fx.spawn({ kind: 6, x: s.p.x, y: s.p.y, z: s.p.z, life: 0.08, size: [0.2, 0.8], colour: [0.85, 0.7, 1], alpha: 0.6 }); shots.splice(k, 1); continue; }
-      if (s.glanced !== undefined) g.copy(s.p).addScaledVector(s.v, 1e4); else goal(g);
+      // (drawn into a Blue near it, and gone in it)
+      const sunk = hooks.sink?.(s.p);
+      if (sunk && s.p.distanceTo(sunk.at) < sunk.r) { fx.spawn({ kind: 6, x: s.p.x, y: s.p.y, z: s.p.z, life: 0.1, size: [0.3, 1.2], colour: [0.5, 0.7, 1], alpha: 0.7 }); shots.splice(k, 1); continue; }
+      if (sunk) g.copy(sunk.at); else if (s.glanced !== undefined) g.copy(s.p).addScaledVector(s.v, 1e4); else goal(g);
       const to = want.copy(g).sub(s.p), far = to.length();
       to.normalize();
       // (turned toward it: so far a turn each second, the more the longer it has flown; straight in at the last)
-      const ang = Math.acos(THREE.MathUtils.clamp(s.v.dot(to), -1, 1)), most = s.t > LONGEST || far < CLOSE ? Math.PI : (TURN + TURN_MORE * s.t) * realDt;
+      const ang = Math.acos(THREE.MathUtils.clamp(s.v.dot(to), -1, 1)), most = sunk ? 10 * realDt : s.t > LONGEST || far < CLOSE ? Math.PI : (TURN + TURN_MORE * s.t) * realDt;
       if (ang > 1e-4) { axis.crossVectors(s.v, to); if (axis.lengthSq() < 1e-10) axis.set(0, 1, 0); s.v.applyAxisAngle(axis.normalize(), Math.min(ang, most)).normalize(); }
       const step = Math.min(s.speed * realDt, far), from = s.p.clone(), next = V().copy(s.p).addScaledVector(s.v, step);
       // what is in the way of this stretch
@@ -268,6 +271,8 @@ export function createZoltraak({ scene, camera, world, ruin, fx, heard, tint = [
     set target(fn) { hooks.target = fn; },
     /** Whether what the shots go after is warded, so that they glance off it rather than strike: fn(). */
     set glance(fn) { hooks.glance = fn; },
+    /** What draws the shots in, if anything near: fn(p) gives { at, r } or nothing; within r of it a shot is gone. */
+    set sink(fn) { hooks.sink = fn; },
     /** What the great one breaks as it passes: fn(p, r). */
     set pierce(fn) { hooks.pierce = fn; },
     steer(dx, dy) {

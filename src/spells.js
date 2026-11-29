@@ -9,6 +9,10 @@
 //   Wind    thrown. A gust that lays the grass flat ahead, strips leaves, and drives fire on. Held: a longer, wider one.
 //   Domain  held, and while it is held another spell's key says whose domain (domain.js): Cleave's is the Shrine, a
 //           dome in which everything is cut over and over. (It took the place of Growth, which is still written below.)
+//   Blue    pressed, opens where the look meets something and draws all in for five seconds; the other button, held,
+//           draws a way for it to go along (gojo.js). (It took Singularity's place.)
+//   Red     pressed, a cone that throws all off; the other button, a red light loosed far that bursts where it
+//           strikes. Red meeting Blue makes a Hollow Purple (gojo.js). (It took Tornado's place.)
 //   Tornado  called down over a place (twister.js), then led about by where the staff points for as long as the button is down.
 //   Singularity  held open over a place for as long as the button is down (hole.js); let go, it shuts and throws out what it took.
 //   Zoltraak  drawn: held, the world all but stops and the look writes small circles in the air; let go, each looses a
@@ -28,8 +32,8 @@ export const SPELLS = [
   { key: 'wind', name: 'Wind', colour: '#dffff0', pour: false, sides: 4 },
   { key: 'domain', name: 'Domain Expansion', colour: '#ff3b3b', pour: false, sides: 5, art: false },
   { key: 'zoltraak', name: 'Zoltraak', colour: '#c9a8ff', pour: false, sides: 8, art: false },
-  { key: 'singularity', name: 'Singularity', colour: '#a06bff', pour: false, sides: 7 },
-  { key: 'tornado', name: 'Tornado', colour: '#8fe0e4', pour: false, sides: 9 },
+  { key: 'blue', name: 'Blue', colour: '#4f8dff', pour: false, sides: 7, art: false },
+  { key: 'red', name: 'Red', colour: '#ff3b2f', pour: false, sides: 9, art: false },
   { key: 'time', name: 'Time', colour: '#ffd98a', pour: false, sides: 12 },
   { key: 'cleave', name: 'Cleave', colour: '#fff1c9', pour: false, sides: 2 },
   { key: 'purple', name: 'Hollow Purple', colour: '#b46bff', pour: false, sides: 6 },
@@ -37,7 +41,7 @@ export const SPELLS = [
 ].filter((s) => s.key !== 'colossus' || COLOSSUS);
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 
-export function createSpells({ world, air, fx, fire, staff, beam, ruin, blast, hole, twister, time, cleave, giant, purple, domain, barrier, zoltraak, grid, camera, walker, dom, onSelect }) {
+export function createSpells({ world, air, fx, fire, staff, beam, ruin, blast, hole, twister, time, cleave, giant, purple, domain, barrier, zoltraak, grid, gojo, camera, walker, dom, onSelect }) {
   const U = air.uniforms, rnd = fx.rnd, cols = SPELLS.map((s) => new THREE.Color(s.colour));
   const dir = V(0, 0, -1), tip = V(0, 0, 0), tmp = V(0, 0, 0), flat = V(0, 0, 0);
   const bolts = [], gusts = [], flash = { x: 0, y: -999, z: 0, power: 0, r: 1, c: [1, 1, 1] }, shock = { x: 0, z: 0, r: 1, power: 0 };
@@ -53,7 +57,7 @@ export function createSpells({ world, air, fx, fire, staff, beam, ruin, blast, h
     addEventListener('keydown', (e) => { const n = ['Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5', 'Digit6', 'Digit7', 'Digit8', 'Digit9', 'Digit0'].indexOf(e.code); if (n >= 0 && n < SPELLS.length) select(n); });
     dom.addEventListener('wheel', (e) => select(selected + Math.sign(e.deltaY)));
   }
-  let lit = false, altNow = false, altWas = false, gridPassed = null;
+  let lit = false, altNow = false, altWas = false, gridPassed = null, downWas = false;
   // What is being cast, for whoever makes the sound of it: which spell; whether one is being gathered to throw and how far;
   // whether one is being poured, where it lands, how wide it has spread there, whether that is water. And `heard` is
   // told of what happens at an instant (a thing thrown, a thing landing, a tree shaken).
@@ -122,10 +126,10 @@ export function createSpells({ world, air, fx, fire, staff, beam, ruin, blast, h
     /** What is in the air: the fire bolts ({ p, v }) and the gusts ({ x, z, dx, dz, wide }), for whoever would get out of their way. */
     get bolts() { return bolts; }, get gusts() { return gusts; },
     /** Whatever is being cast or is in the air comes to nothing (the world is being put back). */
-    reset() { bolts.length = 0; gusts.length = 0; if (channel) { channel = false; blast.cancel(); } if (tether) { tether = false; hole.release(); } if (leash) { leash = false; twister.release(); } cleave?.clear(); grid?.clear(); giant?.clear(); purple?.clear(); domain?.clear(); barrier?.clear(); zoltraak?.clear(); down = false; hold = 0; cooldown = 0.4; flash.power = 0; shock.power = 0; },
+    reset() { bolts.length = 0; gusts.length = 0; if (channel) { channel = false; blast.cancel(); } if (tether) { tether = false; hole.release(); } if (leash) { leash = false; twister.release(); } cleave?.clear(); grid?.clear(); giant?.clear(); purple?.clear(); gojo?.clear(); domain?.clear(); barrier?.clear(); zoltraak?.clear(); down = false; hold = 0; cooldown = 0.4; flash.power = 0; shock.power = 0; },
     /** How bright the last burst still is to the eye, 0 to 1. */
     get glare() { return flash.power * flash.power * Math.max(0, 1 - Math.hypot(flash.x - camera.position.x, flash.z - camera.position.z) / 50); },
-    blast, hole, twister, cleave, giant, purple, domain, barrier, zoltraak, grid,
+    blast, hole, twister, cleave, giant, purple, domain, barrier, zoltraak, grid, gojo,
     update(dt, realDt = dt) {
       const spell = SPELLS[selected], col = cols[selected];
       camera.getWorldDirection(dir);
@@ -143,7 +147,7 @@ export function createSpells({ world, air, fx, fire, staff, beam, ruin, blast, h
         // Time: pressed it stops, held it is wound back, pressed again it is let go (time.js)
         time?.hold(down, realDt, walker.feet, tip);
         // (a bolt or a gust that was on its way when time was wound back is unmade)
-        if (time?.phase === 'back') { bolts.length = 0; gusts.length = 0; purple?.clear(); domain?.clear(); }
+        if (time?.phase === 'back') { bolts.length = 0; gusts.length = 0; purple?.clear(); gojo?.clear(); domain?.clear(); }
         hold = 0;
         // (the seal another spell left on the ground would stand there for as long as time did: it goes out)
         if (time && time.phase !== 'idle') { power = 1.6 + 0.5 * time.back; circle = 1; sealPower = Math.max(0, sealPower - realDt * 2.5); }
@@ -160,6 +164,22 @@ export function createSpells({ world, air, fx, fire, staff, beam, ruin, blast, h
         } else if (leash) { leash = false; twister.release(); cooldown = 2.5; }
         // (its circle is on the ground from the first instant, and is gone once it has struck)
         if (leash) { power = 1.2 + 0.15 * Math.sin(U.uNow.value * 12); circle = 0.25; target = twister.base; seal = twister.mark; U.uSeal.value.z = 8; }
+        hold = 0;
+      } else if (spell.key === 'red' && gojo) {
+        // Red: pressed, a cone that throws all off; the other button, a light loosed far (gojo.js)
+        if (down && !downWas && gojo.red(camera.position, dir)) kick = 1.8;
+        if (altNow && !altWas) { const to = hit.none ? tmp.copy(camera.position).addScaledVector(dir, 200) : tmp.copy(hit.point); if (gojo.shoot(tip, to.sub(tip))) kick = Math.max(kick, 1); }
+        power = 1.3 + (down ? 0.6 : 0); circle = 0.3;
+        hold = 0;
+      } else if (spell.key === 'blue' && gojo) {
+        // Blue: pressed, it opens where the look meets something; the other button, held, draws a way for it (gojo.js)
+        const at = !hit.none && hit.dist < 45 ? tmp.copy(hit.point) : tmp.copy(camera.position).addScaledVector(dir, 24);
+        if (!hit.none && hit.dist < 45) at.addScaledVector(dir, -1.2);
+        at.y = Math.max(at.y, Math.max(world.ground(at.x, at.z), world.water) + 1.4);
+        if (camera.position.distanceTo(at) < 5) at.copy(camera.position).addScaledVector(dir, 5);
+        if (down && !downWas && !altNow) { gojo.blue(at); kick = 1.2; }
+        gojo.trace(altNow, at);
+        power = 1.3 + (gojo.blueOpen ? 0.5 : 0) + (gojo.tracing ? 0.6 : 0); circle = gojo.tracing ? 0.8 : 0.3;
         hold = 0;
       } else if (spell.key === 'cleave' && cleave) {
         // The Cleave: held, the staff draws its line across the view; let go, everything it crossed is cut (cleave.js)
@@ -337,7 +357,7 @@ export function createSpells({ world, air, fx, fire, staff, beam, ruin, blast, h
         hold += 0;
       } else hold = 0;
 
-      altWas = altNow;
+      altWas = altNow; downWas = down;
       cast.key = spell.key; cast.holding = (spell.key === 'fire' || spell.key === 'wind') && down && cooldown <= 0; cast.charge = cast.holding ? charge : 0;
       cast.pour = spell.pour && down ? spell.key : null; cast.target = cast.pour && target ? target : null;
       cast.spread = spell.key === 'frost' ? 1.2 + 4.3 * (1 - Math.exp(-hold * 0.55)) : 1.4 + 4.4 * (1 - Math.exp(-hold * 0.5));
@@ -402,11 +422,12 @@ export function createSpells({ world, air, fx, fire, staff, beam, ruin, blast, h
       hole.update(dt, realDt, camera.position);
       twister.update(dt, realDt, camera.position);
       purple?.update(dt, realDt, camera.position);
+      gojo?.update(dt, realDt, camera.position);
       barrier?.update(realDt, realDt); if (walker) barrier?.sphereAt(V(walker.feet.x, walker.feet.y + 1.1, walker.feet.z));
       zoltraak?.update(realDt);
       grid?.update(dt);
       domain?.update(dt, realDt, camera.position, Boolean(time && time.phase !== 'idle'));
-      const hl0 = hole.light.power >= twister.light.power ? hole.light : twister.light, hl1 = purple && purple.light.power > hl0.power ? purple.light : hl0, hl = domain && domain.light.power > hl1.power ? domain.light : hl1, bl = blast.light.power >= hl.power ? blast.light : hl;
+      const hl0 = hole.light.power >= twister.light.power ? hole.light : twister.light, hl1 = purple && purple.light.power > hl0.power ? purple.light : hl0, hl2 = domain && domain.light.power > hl1.power ? domain.light : hl1, hl3 = gojo && gojo.light.power > hl2.power ? gojo.light : hl2, hl = gojo && gojo.hollow.light.power > hl3.power ? gojo.hollow.light : hl3, bl = blast.light.power >= hl.power ? blast.light : hl;
       if (bl.power > flash.power * flash.power) lamp(1, bl.x, bl.y, bl.z, bl.r, bl.c, bl.power); else lamp(1, flash.x, flash.y, flash.z, flash.r, flash.c, flash.power * flash.power);
       const [ground, tree] = fire.lamps();
       lamp(2, ground.x, ground.y, ground.z, 15, [2.2, 0.85, 0.2], ground.power);
