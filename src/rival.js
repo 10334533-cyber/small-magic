@@ -390,6 +390,8 @@ export function createRival({ air, world, fx, fire, ruin, scene, camera, walker,
 
   const api = {
     get present() { return present; },
+    /** What is drawn of them (the dummy or the wizard): copied for afterimages (guardian.js). */
+    get figure() { return fig; },
     /** Something reaches it: its ward flares, and turns it. */
     warded(n, key, gap) { warded(n, key, gap); },
     /** Whoever keeps count is told what it takes (onHurt) and what it does to them (onHurtThem): fn(n, key, gap). */

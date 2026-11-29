@@ -47,7 +47,7 @@ const send = async (key, name, after, { aim = [0, 0], stroke = [] } = {}) => {
 // a way from the left of the dummy, across to it, hooking up and to the right as it comes to them
 const HOOK = { aim: [-0.14, 0.04], stroke: [...Array(14).fill([0.01, 0]), ...Array(5).fill([0.008, -0.007])] };
 try {
-  await send('Digit2', 'punch', [[4, 'land'], [3, 'after']], HOOK);
+  await send('Digit2', 'punch', [[4, 'land'], [3, 'after'], [8, 'f1'], [7, 'f2'], [7, 'f3'], [7, 'f4']], HOOK);
   // left where the blow ended; 1 calls it back behind them
   const gap = () => p.evaluate(() => { const g = window.lab.guardian.at, f = window.lab.walker.feet; return +Math.hypot(g.x - f.x, g.z - f.z).toFixed(2); });
   await step(60); console.log('left out there:', await p.evaluate(() => window.lab.guardian.away), 'm from them:', await gap());

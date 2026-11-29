@@ -274,7 +274,11 @@ if (guardian) { spells.taken = 7; guardian.foe = () => (rival?.present ? new THR
 // (the dial of time is written behind the guardian only, not across the sky)
 if (guardian && time) time.sky = false;
 // (struck: thrown the way the blow goes, `dir`, as hard as `power`; the last blow of the rush hardest of all)
-if (guardian) guardian.hit = (p, heavy, dir, power = 3, big = false) => { if (!rival?.present) return false; const c = new THREE.Vector3(rival.feet.x, rival.feet.y + 1.1, rival.feet.z); if (c.distanceTo(p) > (big ? 3.2 : heavy ? 2.6 : 1.8)) return false; rival.warded?.(big ? 22 : heavy ? 14 : 3, 'guardian', heavy ? 0.2 : 0.06); const v = (dir ?? p.clone().sub(camera.position).setY(0).normalize()).clone().multiplyScalar(power); if (heavy) v.y = Math.max(v.y, 3); else v.y = 0; rival.knock(v, big ? 1.6 : heavy ? 1.4 : 0.6, heavy ? 1.2 : 3); impact.hit(c, big ? 0.2 : heavy ? 0.12 : 0.03); return true; };
+if (guardian) guardian.hit = (p, heavy, dir, power = 3, big = false, far = 0) => { if (!rival?.present) return false; const c = new THREE.Vector3(rival.feet.x, rival.feet.y + 1.1, rival.feet.z); if (c.distanceTo(p) > (big ? 3.2 : heavy ? 2.6 : 1.8)) return false; rival.warded?.(big ? 22 : heavy ? 14 : 3, 'guardian', heavy ? 0.2 : 0.06);
+  // (thrown `far` metres along the ground the way the blow went, a little up: as fast as that takes, carried 1.7 s and slowing)
+  if (far) { const h = (dir ?? new THREE.Vector3(0, 0, 1)).clone().setY(0); if (h.lengthSq() < 1e-4) h.set(0, 0, 1); h.normalize(); const secs = 1.7, drag = 0.9, sp = (far * drag) / (1 - Math.exp(-drag * secs)); const v = h.multiplyScalar(sp); v.y = Math.max(4, (dir?.y ?? 0) * 14); rival.knock(v, secs, drag); impact.hit(c, 0.16); return true; }
+  const v = (dir ?? p.clone().sub(camera.position).setY(0).normalize()).clone().multiplyScalar(power); if (heavy) v.y = Math.max(v.y, 3); else v.y = 0; rival.knock(v, big ? 1.6 : heavy ? 1.4 : 0.6, heavy ? 1.2 : 3); impact.hit(c, big ? 0.2 : heavy ? 0.12 : 0.03); return true; };
+if (guardian && rival) guardian.foeFigure = () => rival.figure;
 if (life) {
   rival.onHurt = (n, key, gap) => { const t = life.hurt('rival', n, key, gap); if (t >= 15) impact.hit(new THREE.Vector3(rival.feet.x, rival.feet.y + 1.1, rival.feet.z), t >= 40 ? 0.12 : 0.07); };
   rival.onHurtThem = (n, key, gap) => { const t = life.hurt('you', n, key, gap); if (t > 0) melee?.struck(); if (t >= 15) impact.hit(new THREE.Vector3(walker.feet.x, walker.feet.y + 1.1, walker.feet.z), t >= 40 ? 0.12 : 0.07); };

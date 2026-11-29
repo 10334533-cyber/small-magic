@@ -38,6 +38,8 @@ const FLY = 46, REACH_END = 1.6, SLOW = 0.08;
 const HOLD_MARK = 1.15, HOLD_END = 1.6, FOLLOW = 4;
 /** How long it rushes when sent to (s); how hard the last blow of the rush and the great blow throw (m/s). */
 const RUSH = 1.5, THROW_PUNCH = 24, THROW_RUSH = 34;
+/** The great blow sent from the stand's bar (2): how far it throws whoever it strikes (m), through whatever is in the way. */
+const PUNCH_FAR = 30;
 
 export function createGuardian({ scene, fx, ruin, heard, time = null, impact = null, bar = null, onToggle = null, ground = null, dig = null, chip = null, url = './models/guardian.glb' }) {
   const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
@@ -231,6 +233,26 @@ export function createGuardian({ scene, fx, ruin, heard, time = null, impact = n
   let hitStop = 0, shakeNow = 0, oraHits = 0, blows = 0;
   // (thrown by a great blow: how long they are watched for, how far into it, where they were, how fast they went)
   let flying = 0, flyFor = 0, haveLast = false, crashes = 0, lastSpeed = 0, lastVy = 0;
+  // (thrown far by the stand's great blow: `plough`, how long it goes on breaking through what is in its way; and the
+  // foe's afterimages left along the way, pale copies of their figure, fading)
+  let plough = 0, ploughEvery = 0, ghostEvery = 0, foeGhosts = [], foeGhostNext = 0;
+  const FOE_GHOSTS = 10;
+  const foeGhost = () => {
+    const fig = hooks.foeFigure?.(); if (!fig) return;
+    if (!foeGhosts.length) {
+      for (let i = 0; i < FOE_GHOSTS; i++) {
+        const m = new THREE.MeshBasicMaterial({ color: new THREE.Color(1.2, 1.1, 0.85), transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending });
+        const g = fig.clone(true);
+        g.traverse((o) => { if (o.isMesh || o.isSkinnedMesh) { o.material = m; o.frustumCulled = false; } });
+        g.visible = false; g.userData.m = m; scene.add(g); foeGhosts.push(g);
+      }
+    }
+    const g = foeGhosts[foeGhostNext]; foeGhostNext = (foeGhostNext + 1) % FOE_GHOSTS;
+    fig.updateMatrixWorld(true);
+    g.position.setFromMatrixPosition(fig.matrixWorld); g.quaternion.setFromRotationMatrix(fig.matrixWorld); g.scale.setFromMatrixScale(fig.matrixWorld);
+    g.traverse((o) => { if (o !== g && o.visible === false) o.visible = false; });
+    g.userData.m.opacity = 0.45; g.visible = true;
+  };
   const lastFoe = V(), flyV = V();
   const lastBlow = V();
   // (over the view: the mark, a ring of gold; the way, a dashed line of gold; a red ring on the foe when it holds to them)
@@ -308,7 +330,8 @@ export function createGuardian({ scene, fx, ruin, heard, time = null, impact = n
     lastBlow.copy(at); blows++;
     const big = heavy && final, throwBy = big ? THROW_RUSH : heavy ? THROW_PUNCH : 0.6;
     ruin?.blast(at, big ? 3.4 : heavy ? 2.4 : 1.3, big ? 7 : heavy ? 4.5 : 1.5);
-    const hitOk = hooks.hit?.(at.clone(), heavy, kdir.clone(), throwBy, big);
+    const far = heavy && !big && perform?.move === 0 ? PUNCH_FAR : 0;
+    const hitOk = hooks.hit?.(at.clone(), heavy, kdir.clone(), throwBy, big, far);
     // the ground under a blow is torn: a great blow digs a crater; the rush, a hole now and then
     const g = ground?.(at.x, at.z) ?? -1e9;
     if (heavy && at.y - g < 3) { dig?.(at.x, at.z, big ? 2.3 : 1.5, big ? 0.95 : 0.55); ruin?.heave?.(at.x, at.z, big ? 3 : 2, { sods: big ? 4 : 2, clods: big ? 12 : 6, power: 0.7, up: 3 }); }
@@ -318,6 +341,7 @@ export function createGuardian({ scene, fx, ruin, heard, time = null, impact = n
       const f = foeChest() ?? at;
       for (let r = 0; r < (heavy ? 3 : 1); r++) { const q = f.clone().addScaledVector(kdir, 0.9 + r * 0.9); fx.spawn({ kind: 6, x: q.x, y: q.y, z: q.z, life: heavy ? 0.12 + r * 0.04 : 0.06, size: heavy ? [0.9 + r * 0.5, 2.2 + r * 0.8] : [0.45, 1.0], colour: [1.6, 1.4, 0.8], alpha: heavy ? 0.7 - r * 0.15 : 0.4 }); }
       // (thrown: watched as they fly, for what they strike)
+      if (far) { plough = 1.9; ploughEvery = 0; ghostEvery = 0; }
       if (heavy) { flying = 3.5; flyFor = 0; haveLast = false; crashes = 0; }
     }
     // impact frames: long and hard for a great blow; for the rush, every fourth blow, a flicker
@@ -338,6 +362,8 @@ export function createGuardian({ scene, fx, ruin, heard, time = null, impact = n
     get locked() { return mode !== 'idle'; },
     /** The foe's chest, or nothing (main.js): what its mark and its way hold to. */
     set foe(fn) { hooks.foe = fn; },
+    /** The foe's figure (main.js): copied, pale, for its afterimages as it is thrown. */
+    set foeFigure(fn) { hooks.foeFigure = fn; },
     toggle(v = !standOn) {
       if (v === standOn) return;
       standOn = v; mode = 'idle'; strokes.length = 0; way.length = 0; overlay.style.display = 'none';
@@ -379,6 +405,27 @@ export function createGuardian({ scene, fx, ruin, heard, time = null, impact = n
       clock += realDt;
       hitStop = Math.max(0, hitStop - realDt); shakeNow = Math.max(0, shakeNow - realDt * 3);
       if (camera) cam = camera;
+      for (const g of foeGhosts) { if (!g.visible) continue; g.userData.m.opacity -= realDt * 1.4; if (g.userData.m.opacity <= 0) g.visible = false; }
+      if (plough > 0) {
+        plough -= realDt;
+        const f = foeChest(), still = hitStop > 0 || mode !== 'idle' || (time && time.phase !== 'idle');
+        if (f && !still) {
+          // it goes through what is in its way: the trees about it thrown down, what is built torn and thrown, the
+          // ground gouged where it passes low; rings of air go out from it as it goes, and it leaves pale copies of itself
+          ploughEvery -= realDt; ghostEvery -= realDt;
+          if (ploughEvery <= 0) {
+            ploughEvery = 0.05;
+            ruin?.flatten?.(f, 4);
+            ruin?.blast(f, 3, 7);
+            const gy = ground?.(f.x, f.z) ?? -1e9;
+            if (f.y - gy < 2.6) { chip?.(f.x, f.z, 1.5, 0.55); for (let k = 0; k < 6; k++) fx.spawn({ kind: 1, x: f.x, y: gy + 0.3, z: f.z, vx: (Math.random() - 0.5) * 10, vy: 3 + Math.random() * 7, vz: (Math.random() - 0.5) * 10, life: 0.5, size: [0.08, 0.02], colour: [0.55, 0.45, 0.32], drag: 1.5 }); }
+            fx.spawn({ kind: 6, x: f.x, y: f.y, z: f.z, life: 0.22, size: [1.2, 4.2], colour: [1.5, 1.35, 1.0], alpha: 0.55 });
+            fx.spawn({ kind: 6, x: f.x, y: f.y, z: f.z, life: 0.1, size: [0.6, 2.2], colour: [1.8, 1.7, 1.4], alpha: 0.7 });
+            shakeNow = Math.max(shakeNow, 0.35);
+          }
+          if (ghostEvery <= 0) { ghostEvery = 0.035; foeGhost(); }
+        }
+      }
       // thrown: if they are stopped short going fast (a trunk, a stone, a wall) or come down hard, what they struck breaks
       if (flying > 0) {
         flying -= realDt; flyFor += realDt;
