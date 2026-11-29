@@ -179,7 +179,7 @@ export function createSky({ world, ruin, fx, camera, heard, impact, scene }) {
   // where it was taken after a while, there to fall apart; whoever it passes is struck
   let flying = false, flyT = 0, flyK = 0, flyHit = false;
   const tipF = V(), tipV = V();
-  const FLY_OUT = 2.4;
+  const FLY_OUT = 0.9;
   let charging = false, cT = 0, lastK = 0, grabbing = false, t = 0, tension = 0, clock = 0, power = 0, crackAmt = 0, crackR = CRACK_R, crackLife = CRACK_T, shake = 0, wasDown = false;
 
   const rainbow = (k) => { const c = new THREE.Color().setHSL(k % 1, 0.9, 0.65); return [c.r * 2.4, c.g * 2.4, c.b * 2.4]; };
@@ -339,6 +339,8 @@ export function createSky({ world, ruin, fx, camera, heard, impact, scene }) {
     get charging() { return charging; },
     /** Whether it has been sent off, and floats yet. */
     get flying() { return flying; },
+    /** Where its tip is: the hand, or where it floats. */
+    get tipAt() { return flying || (grabbing && handSeen) ? hand : P; },
     /** How far it is gathered or drawn, 0 to 1: for the view opening and focusing as the Cleave's does. */
     get k() { return charging ? Math.min(1, cT / ICE_GATHER) : grabbing ? Math.min(1, tension / BREAK) : 0; },
     get fov() { const k = api.k; return 14 * k * k; },
@@ -405,8 +407,7 @@ export function createSky({ world, ruin, fx, camera, heard, impact, scene }) {
           tipF.addScaledVector(tipV, realDt).add(tmp.set(Math.sin(clock * 1.7) * 0.6, Math.sin(clock * 2.3) * 0.45, Math.cos(clock * 1.3) * 0.6).multiplyScalar(realDt));
         } else {
           // back: drifting home to where it was taken
-          tipF.lerp(P, 1 - Math.exp(-realDt * 1.6));
-          tipF.y += Math.sin(clock * 2.1) * 0.3 * realDt;
+          tipF.lerp(P, 1 - Math.exp(-realDt * 6));
         }
         const g = world.ground(tipF.x, tipF.z) + 0.4; if (tipF.y < g) { tipF.y = g; if (tipV.y < 0) tipV.y = 0; }
         proj.copy(tipF).project(camera); to.set(proj.x * 0.5 + 0.5, proj.y * 0.5 + 0.5); hand.copy(tipF); handSeen = true;
@@ -417,11 +418,7 @@ export function createSky({ world, ruin, fx, camera, heard, impact, scene }) {
         const rv = hooks.rival;
         if (!flyHit && rv?.present) { tmp.set(rv.feet.x, rv.feet.y + 1.1, rv.feet.z); const o = onStrand(tmp, tipF); if (o.d < 1.2 + 1.5 * (1 - o.u)) { flyHit = true; rv.knock(tmp2.copy(tipV.lengthSq() > 0.01 ? tipV : tmp.sub(P)).setY(0).normalize().multiplyScalar(10 + 14 * flyK).setY(4 + 4 * flyK)); rv.warded?.(Math.round(8 + 16 * flyK), null, 0); impact?.hit(tmp.clone(), 0.04 + 0.05 * flyK); } }
         // home: it falls apart there, as glass
-        if (flyT > FLY_OUT && tipF.distanceTo(P) < 0.8) {
-          flying = false; power = 0;
-          fallAsGlass(P, 2 + 3 * flyK, null, 5, Math.round(60 + 160 * flyK));
-          heard?.('zoltraak', { what: 'fire' });
-        }
+        if (flyT > FLY_OUT && (tipF.distanceTo(P) < 0.8 || flyT > FLY_OUT + 0.8)) { flying = false; power = 0; }
       }
     },
   };
