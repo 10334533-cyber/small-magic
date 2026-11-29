@@ -16,11 +16,11 @@ export const DOMAINS = { cleave: { kind: 'shrine', name: 'Malevolent Shrine' } }
 /** The dome's radius (m); how long it takes to rise, how long it stands, how long it takes to fall (s). */
 /** How wide it is: so wide unless changed (Domain held, and the wheel), between these. */
 const R0 = 24, R_MIN = 10, R_MAX = 60;
-const RISE = 1.1, LIVE = 7, FALL = 0.9, CUTS = 110, POOL = 1024, CUT_LIFE = 0.28;
+const RISE = 1.1, LIVE = 7, FALL = 0.9, CUTS = 110, POOL = 3072, CUT_LIFE = 0.28;
 /** The Shrine's slashes, a hundred to each great Cleave there was (s⁻¹), and how long each is (m). */
-const SLASHES = 260, SLASH_LEN = [2, 6];
+const SLASHES = 2600, SLASH_LEN = [2, 6];
 /** What a slash takes from whom it crosses; how many of them are aimed through someone (the rest anywhere). */
-const SLASH_DMG = 1, AIMED = 0.06;
+const SLASH_DMG = 1, AIMED = 0.006;
 
 /** How long between the Shrine's Cleaves (s of real time; the first comes as the dome closes); how wide each is (radians each side of what it is aimed at). */
 /** The two kinds of the Shrine's cuts: a true Cleave where they look, with its instant, every STRIKE seconds; and
@@ -167,13 +167,13 @@ export function createDomain({ air, world, fx, ruin, scene, camera, cleave, hear
     const hit = slash && ruin ? ruin.slash(a, b, 0.35, 4 + 4 * Math.random()) : 0;
     // sparks off it, and dust where it met something
     tmp.copy(a).lerp(b, Math.random());
-    if (Math.random() < 0.3) for (let q = 0; q < 2; q++) fx.spawn({ kind: 1, x: tmp.x, y: tmp.y, z: tmp.z, vx: rnd(5), vy: rnd(5), vz: rnd(5), life: 0.2 + 0.2 * Math.random(), size: [0.05, 0.012], colour: Math.random() < 0.5 ? [1, 0.25, 0.12] : [1, 0.9, 0.85], drag: 2 });
+    if (Math.random() < 0.05) for (let q = 0; q < 2; q++) fx.spawn({ kind: 1, x: tmp.x, y: tmp.y, z: tmp.z, vx: rnd(5), vy: rnd(5), vz: rnd(5), life: 0.2 + 0.2 * Math.random(), size: [0.05, 0.012], colour: Math.random() < 0.5 ? [1, 0.25, 0.12] : [1, 0.9, 0.85], drag: 2 });
     if (hit && Math.random() < 0.3) for (let q = 0; q < 1; q++) fx.spawn({ kind: 2, x: tmp.x + rnd(0.6), y: tmp.y, z: tmp.z + rnd(0.6), vx: rnd(1), vy: 0.6 + Math.random(), vz: rnd(1), life: 1 + Math.random(), size: [0.4, 1.6], colour: [0.75, 0.68, 0.62], alpha: 0.3, drag: 1 });
     // where it runs into the ground, the turf is scored (a few times a second, no more: each is the ground laid again)
     const ga = world.ground(a.x, a.z), gb = world.ground(b.x, b.z);
     if (world.digs && (a.y < ga + 0.15 || b.y < gb + 0.15) && gashes > 0 && Math.max(ga, gb) > world.water) {
       gashes--;
-      world.gash([[a.x, a.z], [b.x, b.z]], 0.3, 0.75, { lip: 0.08, small: 2 });
+      world.gash([[a.x, a.z], [b.x, b.z]], 0.3, 0.75, { lip: 0.08, small: 2, later: true });
       for (let q = 0; q < 10; q++) { const t = Math.random(), x = a.x + (b.x - a.x) * t, z = a.z + (b.z - a.z) * t; fx.spawn({ kind: 4, x, y: world.ground(x, z) + 0.2, z, vx: rnd(2), vy: 1.5 + 2 * Math.random(), vz: rnd(2), life: 1 + Math.random(), size: [0.07, 0.07], colour: [0.3, 0.62, 0.12], grav: -5, drag: 0.8, rot: Math.random() * 6.283, spin: rnd(9) }); }
     }
     if (hit > 3 && clock - slashedAt > 0.12) { slashedAt = clock; heard?.('domain', { what: 'hit', n: hit }); }
@@ -272,7 +272,7 @@ export function createDomain({ air, world, fx, ruin, scene, camera, cleave, hear
         } else if (phase === 'live') {
           on = 1;
           // slashes, a hundred for every great Cleave, everywhere in the dome, from every side, half of them before the eye; one in twelve cuts what it crosses
-          next -= realDt; gashes = Math.min(8, gashes + realDt * 8);
+          next -= realDt; gashes = Math.min(30, gashes + realDt * 80);
           while (next <= 0) {
             next += 1 / SLASHES;
             const vs = hooks.victims?.() ?? [];
@@ -283,7 +283,7 @@ export function createDomain({ air, world, fx, ruin, scene, camera, cleave, hear
             D.set(rnd(1), rnd(0.6), rnd(1)).normalize();
             const len = SLASH_LEN[0] + (SLASH_LEN[1] - SLASH_LEN[0]) * Math.random();
             B.copy(A).addScaledVector(D, len / 2); A.addScaledVector(D, -len / 2);
-            cut(A, B, Math.random() < 0.08, 0.55 + 0.45 * Math.random());
+            cut(A, B, Math.random() < 0.008, 0.55 + 0.45 * Math.random());
           }
           // and every second or so, a true Cleave (its instant stops the world: the dome is timed by the clock on the wall)
           if (strikes && (nextStrike -= realDt) <= 0 && strike(eye)) nextStrike = STRIKE * (0.85 + 0.3 * Math.random());

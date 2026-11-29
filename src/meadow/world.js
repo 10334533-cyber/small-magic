@@ -72,6 +72,8 @@ const SUNK = 2.6;
 /** Small holes (world.chip) a second, at most, all told. */
 const CHIPS = 14;
 let chipTokens = CHIPS;
+/** Gashes made with `later`: where the physics' ground is to be laid again, all together. */
+const pend = { box: null, small: 2, t: 0 };
 let dugAny = false;
 export function dugAt(x, z) {
   if (!dugAny) return 0;
@@ -924,7 +926,7 @@ export async function createWorld({ air, scene, say, turn }) {
      * its middle, its sides thrown up a little, wider in some places than others. Put back with the rest (`unbare`).
      * `small`: how finely the physics is to follow it (m).
      */
-    gash(pts, w, depth, { lip = 0.16 * depth, small = 2 } = {}) {
+    gash(pts, w, depth, { lip = 0.16 * depth, small = 2, later = false } = {}) {
       if (pts.length < 2) return 0;
       const at = (v, o) => Math.floor(((v - o) / MAP.size) * DN), far = w * 2.4;
       let x0 = 1e9, z0 = 1e9, x1 = -1e9, z1 = -1e9;
@@ -956,7 +958,9 @@ export async function createWorld({ air, scene, say, turn }) {
       }
       dugAny = true;
       U.tHeight.value.needsUpdate = true; U.tKind.value.needsUpdate = true;
-      world_.onDig?.(kept.box, small);
+      // (many at once, a domain's: the physics' ground is laid again for all of them together, a few times a second)
+      if (later) { const b = kept.box; pend.box = pend.box ? [Math.min(pend.box[0], b[0]), Math.min(pend.box[1], b[1]), Math.max(pend.box[2], b[2]), Math.max(pend.box[3], b[3])] : [...b]; pend.small = Math.max(pend.small, small); }
+      else world_.onDig?.(kept.box, small);
       return kept.dug.c.length;
     },
     /**
@@ -1291,6 +1295,8 @@ export async function createWorld({ air, scene, say, turn }) {
     },
     update(dt, feet, camera, speed = 0) {
       chipTokens = Math.min(CHIPS, chipTokens + dt * CHIPS);
+      pend.t += dt;
+      if (pend.box && pend.t > 0.2) { world_.onDig?.(pend.box, pend.small); pend.box = null; pend.t = 0; pend.small = 2; }
       sky.position.copy(camera.position);
       // the grass parts round whoever walks in it
       U.uPush.value[0].set(feet.x, feet.z, 1.1, 0.5 + 0.25 * Math.min(1, speed / 4));
