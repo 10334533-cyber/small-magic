@@ -44,9 +44,9 @@ export const SPELLS = [
 ].filter((s) => s.key !== 'colossus' || COLOSSUS);
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 /** How long each waits after it is cast (s): by how much it takes. Zoltraak's shots two seconds; the great ones twenty. */
-export const COOL = { sky: 5, skybreak: 4, zoltraak: 2, great: 20, cleave: 4, grid: 6, barrier: 4, sphere: 6, domain: 20, purple: 20, time: 15, earth: 6, blue: 8, red: 4, redshot: 3, wind: 2, fire: 2 };
+export const COOL = { slash: 0.7, sky: 5, skybreak: 4, zoltraak: 2, great: 20, cleave: 4, grid: 6, barrier: 4, sphere: 6, domain: 20, purple: 20, time: 15, earth: 6, blue: 8, red: 4, redshot: 3, wind: 2, fire: 2 };
 /** The other button's spell, for each that has one (it waits on its own). */
-const ALT = { sky: 'skybreak', cleave: 'grid', zoltraak: 'great', barrier: 'sphere', red: 'redshot' };
+const ALT = { sky: 'skybreak', cleave: 'slash', zoltraak: 'great', barrier: 'sphere', red: 'redshot' };
 
 export function createSpells({ world, air, fx, fire, staff, beam, ruin, blast, hole, twister, time, cleave, giant, purple, domain, barrier, zoltraak, grid, gojo, earth, camera, walker, dom, onSelect }) {
   const U = air.uniforms, rnd = fx.rnd, cols = SPELLS.map((s) => new THREE.Color(s.colour));
@@ -67,7 +67,7 @@ export function createSpells({ world, air, fx, fire, staff, beam, ruin, blast, h
     addEventListener('blur', () => { fourHeld = false; });
     dom.addEventListener('wheel', (e) => { if (meleeOn) return; if (fourHeld && domain) { domain.size = domain.size - Math.sign(e.deltaY) * 3; sizeShow(domain.size); return; } select(selected + Math.sign(e.deltaY)); });
   }
-  let lit = false, altNow = false, altWas = false, gridPassed = null, downWas = false, sigils = null, kickWas = 0, meleeOn = false, sky = null;
+  let lit = false, altNow = false, altWas = false, gridPassed = null, downWas = false, sigils = null, kickWas = 0, meleeOn = false, sky = null, slashes = null;
   const cd = {}, raw = { down: false, alt: false };
   // (the 4 held: the wheel makes the domain wider or narrower, and says how wide)
   let fourHeld = false, sizeT = 0, sizeEl = null;
@@ -139,6 +139,8 @@ export function createSpells({ world, air, fx, fire, staff, beam, ruin, blast, h
     set sigils(s) { sigils = s; },
     /** Sky Manipulation (sky.js). */
     set sky(s) { sky = s; }, get sky() { return sky; },
+    /** The flying slashes (slash.js): the Cleave's other button. */
+    set slashes(s) { slashes = s; }, get slashes() { return slashes; },
     /** Melee in hand (melee.js): the buttons are its, and no spell is cast. */
     set melee(v) { meleeOn = Boolean(v); }, get melee() { return meleeOn; },
     /** The buttons as they are, whatever is in hand: { down, alt }. */
@@ -230,7 +232,8 @@ export function createSpells({ world, air, fx, fire, staff, beam, ruin, blast, h
       } else if (spell.key === 'cleave' && cleave) {
         // The Cleave: held, the staff draws its line across the view; let go, everything it crossed is cut (cleave.js)
         // (the other button, while no line is out: a lattice of cuts, thrown: grid.js)
-        if (grid && altNow && !altWas && cleave.phase === 'idle') { cd.grid = COOL.grid; camera.getWorldDirection(tmp); grid.fire(camera.position, tmp, V(0, 1, 0).applyQuaternion(camera.quaternion), { passed: gridPassed }); kick = 1.2; }
+        // (the other button: a flying slash, sent off from before them along the look, at a slant of its own)
+        if (slashes && altNow && !altWas && cleave.phase === 'idle') { cd.slash = COOL.slash; camera.getWorldDirection(tmp); slashes.fire(camera.position.clone().addScaledVector(tmp, 2.2), tmp.clone(), (Math.random() - 0.5) * 1.4, 'me'); kick = 1.2; }
         const was = cleave.phase;
         cleave.hold(down && (cooldown <= 0 || cleave.phase !== 'idle'), camera.position, dir);
         if (cleave.phase === 'aim') { power = 1.1; circle = 0.25; }
@@ -484,7 +487,7 @@ export function createSpells({ world, air, fx, fire, staff, beam, ruin, blast, h
       earth?.update(dt, realDt);
       barrier?.update(realDt, realDt); if (walker) barrier?.sphereAt(V(walker.feet.x, walker.feet.y + 1.1, walker.feet.z));
       zoltraak?.update(realDt);
-      grid?.update(dt);
+      grid?.update(dt); slashes?.update(dt);
       domain?.update(dt, realDt, camera.position, Boolean(time && time.phase !== 'idle'));
       const hl0 = hole.light.power >= twister.light.power ? hole.light : twister.light, hl1 = purple && purple.light.power > hl0.power ? purple.light : hl0, hl2 = domain && domain.light.power > hl1.power ? domain.light : hl1, hl3 = gojo && gojo.light.power > hl2.power ? gojo.light : hl2, hl = gojo && gojo.hollow.light.power > hl3.power ? gojo.hollow.light : hl3, bl = blast.light.power >= hl.power ? blast.light : hl;
       if (bl.power > flash.power * flash.power) lamp(1, bl.x, bl.y, bl.z, bl.r, bl.c, bl.power); else lamp(1, flash.x, flash.y, flash.z, flash.r, flash.c, flash.power * flash.power);

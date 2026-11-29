@@ -3,7 +3,7 @@
 // it throws at them again and again, and how often. Its blows are counted, never taken off (as the dummy's are).
 
 const NAMES = {
-  red: 'Red', redshot: 'Red shot', blue: 'Blue', hollow: 'Hollow Purple (Gojo)', earth: 'Earth', grid: 'Grid', fire: 'Fire',
+  red: 'Red', redshot: 'Red shot', blue: 'Blue', hollow: 'Hollow Purple (Gojo)', earth: 'Earth', grid: 'Flying slash', fire: 'Fire',
   wind: 'Wind', zoltraak: 'Zoltraak', great: 'Great Zoltraak', singularity: 'Singularity', tornado: 'Tornado', cleave: 'Cleave',
   purple: 'Purple', domain: 'Domain', barrier: 'Barrier', melee: 'Staff (melee)',
 };

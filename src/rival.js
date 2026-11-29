@@ -68,7 +68,7 @@ export function createRival({ air, world, fx, fire, ruin, scene, camera, walker,
   // as it lets go, the two meet: sparks, steel on steel, and all about them cut)
   let cleaveMine = false, clashArmed = false, clashT = 9;
   const CLASH_SLOW = 0.3, CLASH_GATHER = 0.6;
-  let glassLineFn = null;
+  let glassLineFn = null, slashesRef = null;
   // (the clash's cuts, made a few each frame rather than all at once)
   const cutsDue = [];
   function clash(at, away, c0, c1) {
@@ -369,8 +369,9 @@ export function createRival({ air, world, fx, fire, ruin, scene, camera, walker,
       return castT > T && zolt.phase === 'idle';
     } else if (k === 'great') return zolt.phase !== 'great' && castT > 0.7;
     else if (k === 'grid') {
-      // a moment in which its crystal burns, then the lattice, at them
+      // a moment in which its crystal burns, then a flying slash at them (or, with none to throw, the lattice)
       if (castT < 0.35) return false;
+      if (slashesRef) { them(target).addScaledVector(walker.vel, 0.3); dir.copy(target).sub(frame.eye).normalize(); slashesRef.fire(frame.eye.clone().addScaledVector(dir, 1.5), dir.clone(), (Math.random() - 0.5) * 1.4, 'rival'); return true; }
       them(target).addScaledVector(walker.vel, 0.4); dir.copy(target).sub(frame.eye).normalize();
       let hit = false;
       grid.fire(frame.eye, dir, UP, { owner: 'rival', passed: (C, w) => { if (hit || !grid.within(them(tmp2), C, w)) return; hit = true; if (barrier && barrier.between(frame.eye, tmp2, 2) >= 0) return; knock.copy(w.d).multiplyScalar(14); knock.y = 0; knockT = 0.5; hurtThem?.(20, 'grid', 0.5); walker.vel.y = Math.max(walker.vel.y, 5); walker.grounded = false; shake = Math.max(shake, 0.4); heard?.('hitSoft'); } });
@@ -418,6 +419,10 @@ export function createRival({ air, world, fx, fire, ruin, scene, camera, walker,
     get feet() { return me.feet; },
     /** How space is broken as glass along a line (sky.js glassLine), for the clash. */
     set glassLine(fn) { glassLineFn = fn; },
+    /** The flying slashes it throws (slash.js), in place of its lattice. */
+    set slashes(s) { slashesRef = s; },
+    /** A clash at `at` (two flying slashes met there): as when the Cleaves meet. */
+    clashAt(at) { const w = V(Math.random() - 0.5, 0.2, Math.random() - 0.5).normalize(), s0 = V().crossVectors(w, V(0, 1, 0)).normalize(); clash(at, V().copy(me.feet).sub(at).setY(0.3), w.clone().addScaledVector(s0, -0.3).normalize(), w.clone().addScaledVector(s0, 0.3).normalize()); },
     /** How fast the world goes for it: slow while it gathers its Cleave, that they may meet it. */
     get pace() { if (clashT < 0.35) return 0.02; if (clashT < 1.2) return 0.15 + 0.85 * ((clashT - 0.35) / 0.85) ** 2; return cast === 'cleave' && castT < CLASH_GATHER && present ? CLASH_SLOW : 1; },
     /** The clash seen: the view drawn in, and white a moment. */

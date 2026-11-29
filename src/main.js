@@ -55,6 +55,7 @@ import { createRival } from './rival.js';
 import { createBarrier } from './barrier.js';
 import { createZoltraak } from './zoltraak.js';
 import { createGrid } from './grid.js';
+import { createSlashes } from './slash.js';
 
 const q = new URLSearchParams(location.search);
 const capture = q.has('capture'), testing = q.has('patch-test');
@@ -197,6 +198,7 @@ const barrier = staff && !duelling ? createBarrier({ scene, camera, fx, heard: (
 // (Zoltraak: circles drawn in the air that loose their beams one after another, in the Explosion's place)
 const zoltraak = staff && !duelling ? createZoltraak({ scene, camera, world, ruin, fx, heard: (what, o) => sound?.cue(what, o) }) : null;
 // (the Cleave's other button: a lattice of cuts, thrown; the rival throws it too)
+const slashes = staff && !duelling ? createSlashes({ scene, ruin, world, fx, heard: (what, o) => sound?.cue(what, o) }) : null;
 const grid = staff && !duelling ? createGrid({ scene, world, ruin, fx, heard: (what, o) => sound?.cue(what, o) }) : null;
 const domain = staff && !duelling ? createDomain({ air, world, fx, ruin, scene, camera, cleave, heard: (what, o) => sound?.cue(what, o) }) : null;
 const gojo = staff && !duelling ? createGojo({ air, world, fx, ruin, scene, heard: (what, o) => sound?.cue(what, o) }) : null;
@@ -216,6 +218,17 @@ cleave?.onCut((sheet) => {
   }
 });
 // (their Zoltraak's beams stop on the rival's ward, the great one breaks it, and the rival's own ward flares as they pass it)
+// the flying slashes: theirs strike the rival, the rival's strike them, and two that meet clash
+if (spells && slashes) {
+  spells.slashes = slashes; if (rival) rival.slashes = slashes;
+  const segD = (p, a, b) => { const ab = b.clone().sub(a), t = Math.max(0, Math.min(1, p.clone().sub(a).dot(ab) / Math.max(1e-6, ab.lengthSq()))); return a.clone().addScaledVector(ab, t).distanceTo(p); };
+  slashes.hit = (owner, a, b, s) => {
+    if (owner === 'me' && rival?.present) { const c = new THREE.Vector3(rival.feet.x, rival.feet.y + 1.1, rival.feet.z); if (segD(c, a, b) < 1.4) { rival.warded?.(16, 'slash', 0.25); rival.knock(s.dir.clone().setY(0).normalize().multiplyScalar(11).setY(3)); impact?.hit(c, 0.06); return true; } }
+    if (owner === 'rival') { const c = new THREE.Vector3(walker.feet.x, walker.feet.y + 1.1, walker.feet.z); if (segD(c, a, b) < 1.2) { life?.hurt('you', 14, 'slash', 0.3); walker.vel.addScaledVector(s.dir.clone().setY(0).normalize(), 8); walker.vel.y = Math.max(walker.vel.y, 3); walker.grounded = false; impact?.hit(c, 0.05); return true; } }
+    return false;
+  };
+  slashes.clash = (at) => rival?.clashAt(at);
+}
 if (spells && grid && rival) spells.gridPassed = (C, w) => { if (rival.present && grid.within(new THREE.Vector3(rival.feet.x, rival.feet.y + 1.1, rival.feet.z), C, w)) rival.warded(25, 'grid', 1); };
 // (Red throws the rival and Blue drags it; Blue draws in fire and Zoltraak's shots, either side's)
 if (earth) { earth.rival = rival; earth.block = (a, b) => rival.guard.between(a, b, 2) >= 0; }
@@ -223,7 +236,7 @@ if (earth) { earth.rival = rival; earth.block = (a, b) => rival.guard.between(a,
 const sigils = createSigils({ scene }), impact = createImpact();
 if (spells) spells.sigils = sigils;
 if (gojo) gojo.sigils = sigils;
-if (rival) { rival.sigils = sigils; rival.impact = (p) => impact.hit(p, 0.06); }
+if (rival) { rival.sigils = sigils; rival.impact = (p, long = 0.06, f) => impact.hit(p, long, f); }
 if (earth) earth.impact = (p) => impact.hit(p, 0.06);
 // Melee: Tab goes from spells to the staff and fists and back; its bar takes the spells' place, and the view is
 // from behind while it is in hand (melee.js)
