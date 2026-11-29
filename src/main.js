@@ -442,6 +442,7 @@ function tick(dt) {
   sigils.update(dt); impact.update(dt);
   if (melee && spells) melee.update(dt * pace, dt, spells.buttons.down, spells.buttons.alt);
   if (spells) spellsBar.cools?.(spells.cools);
+  { const le = document.getElementById('life'); if (le) le.style.visibility = begun ? 'visible' : 'hidden'; }
   if (life) { life.update(dt); life.rivalHere = rival.present || life.isDown('rival'); }
   if (spells) spells.alt = inp.strafe;
   if (spells) spells.update(dt * pace, dt); else { blast.update(dt * pace, dt, camera.position); hole.update(dt * pace, dt, camera.position); twister.update(dt * pace, dt, camera.position); }
@@ -464,7 +465,7 @@ function tick(dt) {
   // (the great Zoltraak's instant, theirs or the rival's, is ink too)
   const zInk = zoltraak?.ink || rival?.zoltraak.ink || 0, zAt = zoltraak?.ink ? zoltraak.struck : rival?.zoltraak.struck;
   post.ink = blast.ink !== 0 ? blast.ink : gojo?.ink ? gojo.ink : rival?.gojo.ink ? rival.gojo.ink : impact.ink ? impact.ink : zInk !== 0 ? zInk : time.ink; post.wave = time.wave; post.rewind = time.streak; post.white = Math.max(blast.white, hole.white, twister.white, time.white, duel?.white ?? 0, purple?.white ?? 0, domain?.white ?? 0, zoltraak?.white ?? 0, rival?.zoltraak.white ?? 0, gojo?.white ?? 0, rival?.gojo.white ?? 0); post.blaze = blast.blaze * (1 - 0.88 * time.on);
-  if (sky) { sky.update(dt); post.sky(camera, sky.place, sky.radius, sky.power, sky.drag, sky.t); post.skyCrack(camera, sky.crackAt, sky.crackR, sky.crackAmt); post.skyTo(sky.to.x, sky.to.y, sky.thin); if (sky.focus > 0) post.focus = sky.focus; }
+  if (sky) { sky.update(dt); post.sky(camera, sky.place, sky.radius, sky.power, sky.drag, sky.t); post.skyCrack(camera, sky.crackAt, sky.crackR, sky.crackAmt); post.skyTo(sky.to.x, sky.to.y, sky.thin, sky.strandCracked); if (sky.focus > 0) post.focus = sky.focus; }
   if (gojo?.ink && blast.ink === 0) post.shock(camera, gojo.struck, 0, 0);
   else if (rival?.gojo.ink && blast.ink === 0) post.shock(camera, rival.gojo.struck, 0, 0);
   else if (impact.ink && blast.ink === 0) post.shock(camera, impact.struck, 0, 0);
@@ -816,7 +817,7 @@ if (!capture) {
     // (which rules: against the game's own rival, anyone's keys; against a player, the room's maker's)
     if (dev && duel && KEYS[e.code] && !e.repeat && (!net.playing || net.state.maker)) pickRules(KEYS[e.code]);
   });
-  addEventListener('mousedown', () => { useDevice('keys'); if (!begun) { if (!titleOn) start(false); } else if (paused) { if (!menu) { dom.requestPointerLock?.()?.catch?.(() => {}); setPaused(false); } } else if (!locked && !menu?.shown && !testing) dom.requestPointerLock?.()?.catch?.(() => {}); });
+  addEventListener('mousedown', () => { useDevice('keys'); if (!begun) { if (!titleOn && !document.getElementById('modes')) start(false); } else if (paused) { if (!menu) { dom.requestPointerLock?.()?.catch?.(() => {}); setPaused(false); } } else if (!locked && !menu?.shown && !testing) dom.requestPointerLock?.()?.catch?.(() => {}); });
   // A pad, looked at every frame, even while the game is stopped: any of its buttons says it is what is in hand; in a
   // menu its d-pad or left stick moves, its bottom button chooses and its right one goes back; and Start stops the
   // game and starts it again (against another player, lays the menu over the fight and takes it off).
@@ -852,6 +853,20 @@ if (!capture) {
   bar?.style.setProperty('--p', 1);
   loading?.remove();
   if (begin) begin.hidden = titleOn;
+  // (the sandbox: first, which: against the rival, or a target dummy that counts every blow)
+  if (begin && !titleOn && rival && life && !testing) {
+    begin.textContent = 'Choose how to play';
+    const modes = document.createElement('div'); modes.id = 'modes';
+    modes.style.cssText = 'display:flex;gap:14px;justify-content:center;margin-top:14px;pointer-events:auto;';
+    for (const [m, text] of [['dummy', 'Target dummy'], ['rival', 'Against the rival']]) {
+      const b = document.createElement('button'); b.dataset.m = m; b.textContent = text;
+      b.style.cssText = 'font:600 15px Georgia,serif;letter-spacing:.14em;text-transform:uppercase;color:#f6ead0;background:rgba(17,12,34,.72);border:1px solid #f1d9a4;border-radius:22px;padding:10px 22px;cursor:pointer;box-shadow:0 2px 12px #0008;';
+      b.addEventListener('mouseenter', () => { b.style.background = 'rgba(60,40,90,.85)'; }); b.addEventListener('mouseleave', () => { b.style.background = 'rgba(17,12,34,.72)'; });
+      b.addEventListener('click', (e) => { e.stopPropagation(); const vs = m === 'rival'; rival.dummy = !vs; life.dummy = !vs; modes.remove(); start(false); });
+      modes.appendChild(b);
+    }
+    begin.after(modes);
+  }
   // (a duel: the cover goes, and there is the meadow with the menu over it)
   if (titleOn) { title.classList.add('gone'); setTimeout(() => { title.hidden = true; }, 1400); toTitle('main'); }
   if (testing) start(false);

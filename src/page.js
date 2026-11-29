@@ -180,23 +180,48 @@ export function createPage(renderer) {
         vec2 skOff = skRel - skAB * skT; float skL = length(skOff);
         float skW = uSky.z * mix(1.0, uSkyB.z, smoothstep(0.0, 1.0, skT));
         float skF = uSky.w > 0.0 ? (1.0 - smoothstep(skW * 0.3, skW, skL)) * min(1.0, uSky.w) : 0.0;
-        vec2 skDir = length(skAB) > 1e-4 ? -normalize(skAB) * 0.045 : uSkyDir.xy;
+        vec2 skDir = length(skAB) > 1e-4 ? -normalize(skAB) * 0.045 : uSkyDir.xy; float crEdgeS = 0.0;
         if (skF > 0.0) {
           vec2 across = vec2(-skAB.y, skAB.x) / max(length(skAB), 1e-4);
           float rip = sin(skT * 40.0 - uSkyDir.z * 9.0) * 0.5 + 0.5, wav = sin(dot(skOff, across) / max(skW, 1e-4) * 9.0 + uSkyDir.z * 5.0);
           vec2 src = skAB * skT * 0.1 + skOff * (uSky.z / max(skW, 1e-4)) * 0.55 + across * wav * skW * 0.18 * (0.6 + 0.4 * rip);
           at = mix(at, uSky.xy + src / asp0, skF);
+          if (uSkyB.w > 0.0) {
+            vec2 sg = vec2(skT * length(skAB) * 18.0, dot(skOff, across) / max(skW, 1e-4) * 2.2), si = floor(sg), sf = fract(sg);
+            float e1 = 9.0, e2 = 9.0; vec2 sn = vec2(0.0);
+            for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) { vec2 o = vec2(float(x), float(y)), pt = o + skyHash(si + o + 50.0) * 0.8; float d = length(pt - sf); if (d < e1) { e2 = e1; e1 = d; sn = si + o; } else if (d < e2) e2 = d; }
+            float lit = step(skyHash(sn + 7.0).x, uSkyB.w);
+            crEdgeS = (1.0 - smoothstep(0.0, 0.06, e2 - e1)) * lit * skF;
+          }
         }
         vec2 crD = (vUv - uSkyCrack.xy) * asp0; float crL = length(crD);
-        float crA = uSkyCrack.w > 0.0 ? uSkyCrack.w * (1.0 - smoothstep(uSkyCrack.z * 0.55, uSkyCrack.z, crL)) : 0.0, crEdge = 0.0;
-        if (crA > 0.0) {
-          // (shards: the cells about the place, smaller toward its middle; and cracks running out from it)
+        // Cracks in it, as glass cracks: they run, they do not grow. First a dozen out from the place, each at its own
+        // pace and as far as it will go, jagged; behind them the rings that join them, piece by piece, each when the
+        // run has passed it; and within that, the pieces of it a little out of place. (uSkyCrack.w: how far they have run.)
+        float crFront = uSkyCrack.w, crEdge = crEdgeS;
+        if (crFront > 0.0 && crL < uSkyCrack.z) {
           vec2 q = crD / max(uSkyCrack.z, 1e-3); float ql = length(q);
+          for (int i = 0; i < 16; i++) {
+            float fi = float(i); vec2 hh = skyHash(vec2(fi, 3.7));
+            float a0 = fi * 0.3927 + (hh.x - 0.5) * 0.5, len = 0.4 + 0.6 * hh.y;
+            float reach = len * clamp((crFront - 0.05 * hh.x) * (1.0 + 0.7 * skyHash(vec2(fi, 9.1)).x), 0.0, 1.0);
+            vec2 dv = vec2(cos(a0), sin(a0)); float along = dot(q, dv);
+            if (along > 0.0 && along < reach) {
+              float jag = (skyHash(vec2(floor(along * 26.0), fi)).x - 0.5) * 0.018 + sin(along * 41.0 + fi * 3.0) * 0.008 + along * along * (hh.x - 0.5) * 0.25;
+              float off = abs(dot(q, vec2(-dv.y, dv.x)) - jag), w = 0.0055 * (1.0 - 0.6 * along / max(reach, 1e-3));
+              crEdge = max(crEdge, 1.0 - smoothstep(w * 0.35, w, off));
+              // (and branches off it, here and there)
+              float bseg = floor(along * 7.0); vec2 bh = skyHash(vec2(bseg, fi + 20.0));
+              if (bh.x > 0.55) { vec2 bo = dv * ((bseg + 0.5) / 7.0); float ba = a0 + (bh.y - 0.5) * 1.6; vec2 bd = vec2(cos(ba), sin(ba)); float bl = dot(q - bo, bd); if (bl > 0.0 && bl < 0.12 * bh.y * clamp((reach - (bseg + 0.5) / 7.0) * 6.0, 0.0, 1.0)) crEdge = max(crEdge, 1.0 - smoothstep(0.0015, 0.004, abs(dot(q - bo, vec2(-bd.y, bd.x))))); }
+            }
+          }
           vec2 g = vec2(atan(q.y, q.x) * 2.2, sqrt(ql) * 6.0), gi = floor(g), gf = fract(g);
           float d1 = 9.0, d2 = 9.0; vec2 near = vec2(0.0);
           for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) { vec2 o = vec2(float(x), float(y)), pt = o + skyHash(gi + o) * 0.85; float d = length(pt - gf); if (d < d1) { d2 = d1; d1 = d; near = gi + o; } else if (d < d2) d2 = d; }
-          crEdge = (1.0 - smoothstep(0.0, 0.09, d2 - d1)) * crA * smoothstep(0.03, 0.12, ql);
-          at += (skyHash(near) - 0.5) * 0.03 * crA / asp0;
+          float passed = step(ql, crFront * (0.45 + 0.45 * skyHash(near).x));
+          crEdge = max(crEdge, (1.0 - smoothstep(0.0, 0.045, d2 - d1)) * passed * 0.85);
+          crEdge *= smoothstep(0.015, 0.05, ql);
+          at += (skyHash(near) - 0.5) * 0.008 * passed * crFront / asp0;
         }
         at = clamp(at, vec2(0.002), vec2(0.998));
         float cLod = cEdge * cFocus * 2.4;
@@ -377,7 +402,9 @@ export function createPage(renderer) {
           }
         }
         // the cracks of broken space: iridescent, every colour in turn along them, and a white light in them
-        if (crEdge > 0.0) { vec3 iri = 0.55 + 0.45 * cos(6.2832 * (vec3(0.0, 0.33, 0.67) + crL * 7.0 + uSkyDir.z * 0.4)); c = mix(c, iri * 2.4 + 0.6, min(1.0, crEdge)); }
+        // (glass that has cracked: a line of white light along the crack, a darker one just by it where the pieces meet
+        // out of true, and what is seen through it a little bent)
+        if (crEdge > 0.0) { float ce = min(1.0, crEdge); vec3 through = textureLod(tDrawn, clamp(at + vec2(0.004, -0.003) * ce, vec2(0.002), vec2(0.998)), 0.0).rgb; c = mix(c, through * 0.55, ce * 0.6); c += vec3(1.25, 1.3, 1.38) * ce * 0.85 + vec3(0.6, 0.7, 0.8) * pow(ce, 3.0); }
         outC = vec4(c, 1.0);
       }`,
   });
@@ -438,7 +465,7 @@ export function createPage(renderer) {
       print.uniforms.uSkyDir.value.set(drag.x, drag.y, t, 0);
     },
     /** Where the strand of grabbed space is drawn to (x, y on the screen, 0 to 1) and how thin it is there (0 to 1). */
-    skyTo(x, y, thin) { print.uniforms.uSkyB.value.set(x, y, thin, 0); },
+    skyTo(x, y, thin, cracked = 0) { print.uniforms.uSkyB.value.set(x, y, thin, cracked); },
     /** Space broken like glass about a place, so wide (m), so much (0 to 1: none to all). */
     skyCrack(camera, place, radius, amount) {
       const u = print.uniforms.uSkyCrack.value, d = camera.position.distanceTo(place);

@@ -150,7 +150,9 @@ export function createSky({ world, ruin, fx, camera, heard, impact, scene }) {
     get tension() { return tension; },
     get shake() { return shake; },
     /** What the eye sees of it (page.js sky, skyCrack). */
-    get place() { return P; }, get radius() { return R * 1.5; }, get power() { return power; }, get drag() { return drag; }, get t() { return clock; },
+    get place() { return P; }, get radius() { return charging ? R * 1.3 : 1.6; },
+    /** How much of the strand has cracked (0 to 1). */
+    get strandCracked() { return grabbing ? Math.max(0, Math.min(1, (tension / BREAK - 0.3) / 0.7)) ** 1.3 : 0; }, get power() { return power; }, get drag() { return drag; }, get t() { return clock; },
     get crackAt() { return crackAt; }, get crackR() { return crackR; }, get crackAmt() { return crackAmt; },
     /** Whom it drags and throws: { present, feet, knock(v), pull(v, dt), warded(n) }. */
     set rival(r) { hooks.rival = r; },
@@ -169,7 +171,11 @@ export function createSky({ world, ruin, fx, camera, heard, impact, scene }) {
     hold(down, at, realDt) {
       const pressed = down && !wasDown; wasDown = down;
       if (pressed && !grabbing) {
-        grabbing = true; t = 0; tension = 0; P.copy(at); d0 = camera.position.distanceTo(at);
+        grabbing = true; t = 0; tension = 0;
+        // (taken right before the hand that takes it: a pace out from it, along the look)
+        const hh = hooks.hand?.(hand); tmp.set(0, 0, -1).applyQuaternion(camera.quaternion);
+        if (hh) P.copy(hh).addScaledVector(tmp, 1.3); else P.copy(camera.position).addScaledVector(tmp, 2.6);
+        void at; d0 = camera.position.distanceTo(P);
         heard?.('zoltraak', { what: 'gather' });
       }
       if (!grabbing) return null;
@@ -180,12 +186,14 @@ export function createSky({ world, ruin, fx, camera, heard, impact, scene }) {
       const behind = proj.z > 1;
       const asp = camera.aspect;
       drag.set(-proj.x * asp * 0.5, -proj.y * 0.5);
-      const far = behind ? 1.4 : drag.length();
       if (behind) drag.set(-Math.sign(proj.x || 1) * 0.7, 0);
-      // (drawn further, it is tighter, but slowly: it can be drawn a long way, off the side of the view, before it breaks)
-      // (three times as far as it was: by how far across the view it is drawn, by how long, and by walking off from it)
-      tension = Math.min(BREAK + 0.01, far * 0.38 + t * 0.035 + Math.max(0, camera.position.distanceTo(P) - d0) * 0.018);
-      thin = 1 / (1 + far * 2.6);
+      // how far it is drawn: by how far they have turned from where they took it (it is taken right before them, so
+      // it is turning away that pulls it), and by walking off from it; a little by how long it is held
+      tmp.set(0, 0, -1).applyQuaternion(camera.quaternion);
+      const ang = Math.acos(Math.max(-1, Math.min(1, tmp.dot(tmp2.copy(P).sub(camera.position).normalize()))));
+      const far = ang / 1.3 + Math.max(0, camera.position.distanceTo(P) - d0) * 0.08;
+      tension = Math.min(BREAK + 0.01, far * 1.1 + t * 0.03);
+      thin = 1 / (1 + far * 2.2);
       // the hand that holds it, and the strand from it to where it was taken
       const h = hooks.hand?.(hand); handSeen = Boolean(h);
       if (h) { proj.copy(h).project(camera); to.set(proj.x * 0.5 + 0.5, proj.y * 0.5 + 0.5); } else to.set(0.5, 0.5);
@@ -203,7 +211,8 @@ export function createSky({ world, ruin, fx, camera, heard, impact, scene }) {
       drag.copy(dir).multiplyScalar(0.11);
       power = Math.min(1.4, 0.9 * tension);
       // (cracks begin to run in it as it nears breaking)
-      { const k = Math.max(0, Math.min(1, (tension - 0.8) / (BREAK - 0.8))); crackAt.copy(P); crackR = R * (0.5 + 0.9 * k); crackLife = 0.6; crackAmt = Math.max(crackAmt, 0.85 * k * k); }
+      // (where it was taken, cracks run out early and far, the further the tighter it is)
+      { const k = Math.max(0, Math.min(1, (tension / BREAK - 0.12) / 0.88)); crackAt.copy(P); crackR = 2 + 7 * k; crackLife = 0.6; crackAmt = Math.max(crackAmt, Math.min(1, k * 1.3)); }
       // the rival in it drawn along; what flies through it turned
       const rv = hooks.rival;
       if (rv?.present && worldDrag.lengthSq() > 1e-6) { tmp.set(rv.feet.x, rv.feet.y + 1.1, rv.feet.z); if (tmp.distanceTo(P) < R) rv.pull(worldDrag.clone().normalize().multiplyScalar(6 + 10 * tension), realDt); }
@@ -246,7 +255,7 @@ export function createSky({ world, ruin, fx, camera, heard, impact, scene }) {
       proj.copy(P).project(camera); to.set(proj.x * 0.5 + 0.5, proj.y * 0.5 + 0.5); thin = 1;
       drag.set(Math.cos(clock * 3), Math.sin(clock * 3)).multiplyScalar(0.05 * k);
       power = 0.7 * k * k;
-      crackAt.copy(P); crackR = ICE_R * (0.4 + 1.6 * k); crackLife = 0.5; crackAmt = Math.max(crackAmt, 0.8 * Math.max(0, (k - 0.15) / 0.85));
+      crackAt.copy(P); crackR = ICE_R * 2; crackLife = 0.5; crackAmt = Math.max(crackAmt, Math.max(0, (k - 0.08) / 0.92) ** 1.2);
       shake = Math.max(shake, 0.05 + 0.55 * k * k);
       if (Math.random() < 20 * realDt * k) shards(P, 2, 3 + 6 * k);
       if (down) return null;
