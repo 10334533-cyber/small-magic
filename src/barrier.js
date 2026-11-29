@@ -15,6 +15,8 @@ import * as THREE from 'three';
 const OUT = 4.2, CELL = 0.36, LAST = 2, HP = 3, POOL = 320, MOST = 140;
 /** How much taller than wide each cell is: drawn out upward, and the comb with it. (LAST is short: a parry, not a wall.) */
 const TALL = 1.6;
+/** The sphere (the other button): how wide (m), how many cells, how long it stands (s), how long before another (s). */
+const ORB_R = 1.5, ORB_CELLS = 64, ORB_LAST = 3, ORB_WAIT = 1.2;
 /** How slow the world goes while it is drawn. */
 const SLOW = 0.12;
 
@@ -34,16 +36,18 @@ export function createBarrier({ scene, camera, fx, heard, tint = [1, 1, 1], brus
     uniforms: { uNow: { value: 0 }, uTint: { value: new THREE.Vector3(...tint) } },
     vertexShader: /* glsl */ `
       attribute vec3 aC; attribute vec3 aR; attribute vec3 aU; attribute vec4 aS; uniform float uNow;
-      varying vec2 vP; varying vec4 vS; varying float vAge;
+      varying vec2 vP; varying vec4 vS; varying float vAge; varying float vNear;
       void main() {
         // (aS: when it was laid, how much it has left (0 to 1), when it was last struck, and how far gone (0 here, 1 gone))
         vS = aS; vAge = uNow - aS.x; vP = position.xy;
         float grow = smoothstep(0.0, 0.12, vAge) * (1.0 - aS.w);
         vec3 p = aC + (aR * position.x + aU * position.y * ${TALL.toFixed(2)}) * ${CELL.toFixed(3)} * 1.03 * mix(0.6, 1.0, grow);
+        // (faint when close to the eye: one inside a sphere of it can still see out)
+        vNear = mix(0.06, 1.0, smoothstep(1.2, 3.5, distance(cameraPosition, p)));
         gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0);
       }`,
     fragmentShader: /* glsl */ `
-      varying vec2 vP; varying vec4 vS; varying float vAge; uniform float uNow; uniform vec3 uTint;
+      varying vec2 vP; varying vec4 vS; varying float vAge; varying float vNear; uniform float uNow; uniform vec3 uTint;
       float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
       void main() {
         if (vS.x < -50.0) discard;
@@ -61,7 +65,7 @@ export function createBarrier({ scene, camera, fx, heard, tint = [1, 1, 1], brus
         col += vec3(2.4, 2.8, 3.0) * hit * (0.4 + edge) + vec3(1.2, 1.6, 2.0) * crack;
         // (a flash as it is set)
         col *= 1.0 + 2.5 * exp(-vAge * 2.5) * step(0.0, vAge);
-        gl_FragColor = vec4(col * uTint * on, 1.0);
+        gl_FragColor = vec4(col * uTint * on * vNear, 1.0);
       }`,
   });
   const mesh = new THREE.Mesh(g, mat);
@@ -73,7 +77,8 @@ export function createBarrier({ scene, camera, fx, heard, tint = [1, 1, 1], brus
 
   // each cell: where it is, its plane, how it stands
   const cells = Array.from({ length: POOL }, () => ({ live: false, c: V(), off: V(), n: V(), r: V(), u: V(), hp: HP, born: 0, until: 0, gone: 0, struck: -99 }));
-  let next = 0, clock = 0, phase = 'idle', t = 0, laid = 0, aimT = 0;
+  let next = 0, clock = 0, phase = 'idle', t = 0, laid = 0, aimT = 0, orbWait = 0;
+  const orbAt = V();
   const brush = { x: 0, y: 0 }, E0 = V(), Q0 = new THREE.Quaternion(), R0 = V(), U0 = V(), F0 = V();
   const taken = new Set(), tmp = V(), tmp2 = V(), dir = V();
 
@@ -94,7 +99,7 @@ export function createBarrier({ scene, camera, fx, heard, tint = [1, 1, 1], brus
     const X = CELL * Math.sqrt(3) * (q + r / 2), Y = CELL * 1.5 * r * TALL;
     way(X / OUT, Y / OUT, dir);
     const i = next++ % POOL, c = cells[i];
-    c.live = true; c.gone = 0; c.hp = HP; c.born = clock; c.until = Infinity; c.struck = -99;
+    c.live = true; c.gone = 0; c.hp = HP; c.born = clock; c.until = Infinity; c.struck = -99; c.orb = false;
     c.off.copy(dir).multiplyScalar(OUT); c.c.copy(E0).add(c.off); c.n.copy(dir).negate();
     c.r.crossVectors(dir, U0).normalize(); c.u.crossVectors(c.r, dir).normalize();
     write(i);
@@ -134,8 +139,28 @@ export function createBarrier({ scene, camera, fx, heard, tint = [1, 1, 1], brus
     write(i);
   }
 
+  /** The sphere, all at once: cells spread evenly over it, each facing out, each a little after the one before. */
+  function orb(centre) {
+    orbAt.copy(centre);
+    for (let k = 0; k < ORB_CELLS; k++) {
+      const y = 1 - (2 * (k + 0.5)) / ORB_CELLS, s = Math.sqrt(1 - y * y), a = k * 2.39996;
+      const out = V(Math.cos(a) * s, y, Math.sin(a) * s);
+      const i = next++ % POOL, c = cells[i];
+      c.live = true; c.gone = 0; c.hp = HP; c.born = clock + k * 0.004; c.until = clock + ORB_LAST; c.struck = -99; c.orb = true;
+      c.off.copy(out).multiplyScalar(ORB_R); c.c.copy(orbAt).add(c.off); c.n.copy(out);
+      c.r.crossVectors(Math.abs(out.y) > 0.95 ? tmp.set(1, 0, 0) : tmp.set(0, 1, 0), out).normalize(); c.u.crossVectors(out, c.r).normalize();
+      write(i);
+    }
+    heard?.('barrier', { what: 'set' });
+    for (let k = 0; k < 24; k++) { const a = Math.random() * 6.283, y = rnd(1); fx.spawn({ kind: 3, x: orbAt.x + Math.cos(a) * ORB_R, y: orbAt.y + y * ORB_R, z: orbAt.z + Math.sin(a) * ORB_R, vx: Math.cos(a) * 1.5, vy: rnd(1), vz: Math.sin(a) * 1.5, life: 0.5, size: [0.1, 0.03], colour: [0.6, 1.4, 1.8], drag: 2 }); }
+  }
+
   const api = {
     get phase() { return phase; },
+    /** The sphere (the other button): round centre (their chest), unless one stood a moment ago. Says whether it was cast. */
+    sphere(centre) { if (orbWait > 0 || phase === 'draw') return false; orbWait = ORB_WAIT; orb(centre); return true; },
+    /** Where the sphere's middle is now: it goes with whoever cast it. */
+    sphereAt(centre) { orbAt.copy(centre); for (let i = 0; i < POOL; i++) { const c = cells[i]; if (c.live && c.orb) { c.c.copy(orbAt).add(c.off); write(i); } } },
     /** While it is drawn the view is held and the world all but stopped. */
     get locked() { return phase === 'draw'; },
     get pace() { return phase === 'draw' ? 1 - (1 - SLOW) * Math.min(1, aimT / 0.15) : 1; },
@@ -181,7 +206,7 @@ export function createBarrier({ scene, camera, fx, heard, tint = [1, 1, 1], brus
     },
     /** Another spell taken up while it is drawn: what is drawn is set. */
     cancel() { if (phase === 'draw') api.set(); },
-    clear() { phase = 'idle'; dot.visible = false; for (let i = 0; i < POOL; i++) { cells[i].live = false; cells[i].gone = 0; write(i); } },
+    clear() { phase = 'idle'; orbWait = 0; dot.visible = false; for (let i = 0; i < POOL; i++) { cells[i].live = false; cells[i].gone = 0; write(i); } },
     /**
      * The first cell standing between a and b (anything coming from a at whoever is at b), or -1. Struck, by so much
      * (0: only asked), as it is found.
@@ -210,7 +235,7 @@ export function createBarrier({ scene, camera, fx, heard, tint = [1, 1, 1], brus
     /** Something that leaves nothing where it passes, so big, at c: the cells it reaches are gone. */
     ball(c, r) { for (let i = 0; i < POOL; i++) if (cells[i].live && cells[i].c.distanceTo(c) < r + CELL * TALL) shatter(i); },
     update(dt, realDt) {
-      clock += dt; mat.uniforms.uNow.value = clock;
+      clock += dt; mat.uniforms.uNow.value = clock; orbWait = Math.max(0, orbWait - realDt);
       for (let i = 0; i < POOL; i++) {
         const c = cells[i];
         if (c.live && clock > c.until) { c.live = false; c.gone = 0.001; }

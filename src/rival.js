@@ -10,7 +10,7 @@
 // gets out of the way: a dash to the side, a jump, out of a dome, away from an explosion being gathered. And it fights
 // from the air as much as on the ground: it dashes up, glides down slowly, and dashes up again, casting the while.
 //
-// For now nothing harms it: what reaches it flares on a ward and is turned. What reaches them throws them about.
+// For now nothing harms it: what reaches it strikes it, and no more. What reaches them throws them about.
 // N sends it away, and calls it back.
 //
 // Its great spells are its own (blast, hole, twister, purple, domain: second ones, made for it), so that theirs and
@@ -73,7 +73,6 @@ export function createRival({ air, world, fx, fire, ruin, scene, camera, walker,
     fragmentShader: /* glsl */ `uniform float uOn; uniform vec3 uCol; varying vec3 vN; varying vec3 vW; void main() { float f = 1.0 - abs(dot(normalize(vN), normalize(cameraPosition - vW))); gl_FragColor = vec4(uCol * pow(f, 2.5) * uOn, 1.0); }`,
   }));
   body.add(robe, trim, belt, chest, head, hat, brim, ...eyes, armL, arm);
-  fig.add(ward);
   for (const m of [robe, trim, belt, chest, head, hat, brim, armL, armR, ...staff.children]) m.castShadow = true;
   scene.add(fig);
 
@@ -107,8 +106,8 @@ export function createRival({ air, world, fx, fire, ruin, scene, camera, walker,
     heard?.('hitSoft');
     return true;
   }
-  /** Something reaches it: its ward flares, and turns it. */
-  const warded = () => { if (wardOn < 0.5) heard?.('blocked'); wardOn = 1; };
+  /** Something reaches it: struck, it is not harmed (yet). */
+  const warded = () => { if (wardOn < 0.5) heard?.('hitSoft'); wardOn = 1; };
   /** How near the line a to b comes to p. */
   /** A bolt of theirs turned aside: off the way it met a ward (n), sparks where it glanced; off the ward round it, put back out of it. */
   const deflect = (b, n, centre = null, r = 0) => {
@@ -298,7 +297,6 @@ export function createRival({ air, world, fx, fire, ruin, scene, camera, walker,
     update(dt, realDt) {
       shake = Math.max(0, shake - realDt * 2);
       wardOn = Math.max(0, wardOn - realDt * 3);
-      ward.material.uniforms.uOn.value = wardOn * wardOn;
       // its great spells go on whatever it is doing
       blast.update(dt, realDt, camera.position); hole.update(dt, realDt, camera.position); twister.update(dt, realDt, camera.position); purple.update(dt, realDt, camera.position);
       domain.update(dt, realDt, camera.position);
@@ -366,8 +364,8 @@ export function createRival({ air, world, fx, fire, ruin, scene, camera, walker,
         if (!g.hit && Math.abs(ax * g.dz - az * g.dx) < g.wide && Math.abs(ax * g.dx + az * g.dz) < 2) { g.hit = true; knock.set(g.dx * 16, 0, g.dz * 16); knockT = 0.6; walker.vel.y = Math.max(walker.vel.y, 4); walker.grounded = false; heard?.('hitSoft'); }
         if (g.t >= g.life) gusts.splice(i, 1);
       }
-      // what of theirs reaches it: turned by its ward
-      for (const b of spells?.bolts ?? []) if (b.p.distanceTo(chest0) < 1.5) { warded(); deflect(b, V().copy(b.p).sub(chest0), chest0, 1.55); }
+      // what of theirs reaches it: it is struck
+      for (const b of spells?.bolts ?? []) if (b.p.distanceTo(chest0) < 1.2) { warded(); b.life = 99; }
       if (spells?.purple?.phase === 'fly' && spells.purple.centre.distanceTo(chest0) < 4) warded();
       if (spells?.blast?.shockP > 0.3 && Math.hypot(spells.blast.centre.x - me.feet.x, spells.blast.centre.z - me.feet.z) < 14) warded();
       // it faces them, keeps its distance, circles, and casts

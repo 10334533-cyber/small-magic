@@ -187,6 +187,8 @@ export function createSpells({ world, air, fx, fire, staff, beam, ruin, blast, h
       } else if (spell.key === 'barrier' && barrier) {
         // Defensive Magic: held, the look draws hexagons of light; let go, they stand (barrier.js)
         barrier.hold(down && (cooldown <= 0 || barrier.phase === 'draw'), realDt);
+        // (the other button: a small sphere of cells round them, that goes with them)
+        if (altNow && !altWas && barrier.sphere(V(walker.feet.x, walker.feet.y + 1.1, walker.feet.z))) kick = Math.max(kick, 0.6);
         if (barrier.phase === 'draw') { power = 1.4 + 0.8 * barrier.charge; circle = 0.5 + 0.5 * barrier.charge; }
         hold = 0;
       } else if (spell.key === 'domain' && domain) {
@@ -400,7 +402,7 @@ export function createSpells({ world, air, fx, fire, staff, beam, ruin, blast, h
       hole.update(dt, realDt, camera.position);
       twister.update(dt, realDt, camera.position);
       purple?.update(dt, realDt, camera.position);
-      barrier?.update(realDt, realDt);
+      barrier?.update(realDt, realDt); if (walker) barrier?.sphereAt(V(walker.feet.x, walker.feet.y + 1.1, walker.feet.z));
       zoltraak?.update(realDt);
       grid?.update(dt);
       domain?.update(dt, realDt, camera.position, Boolean(time && time.phase !== 'idle'));
