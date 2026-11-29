@@ -185,7 +185,7 @@ export function createPage(renderer) {
         if (skF > 0.0) {
           vec2 across = vec2(-skAB.y, skAB.x) / max(length(skAB), 1e-4);
           float rip = sin(skT * 40.0 - uSkyDir.z * 9.0) * 0.5 + 0.5, wav = sin(dot(skOff, across) / max(skW, 1e-4) * 9.0 + uSkyDir.z * 5.0);
-          vec2 src = skAB * skT * 0.1 + skOff * (uSky.z / max(skW, 1e-4)) * 0.55 + across * wav * skW * 0.09 * (0.6 + 0.4 * rip);
+          vec2 src = skAB * skT * 0.1 + skOff * (uSky.z / max(skW, 1e-4)) * 0.55 + across * wav * min(skW, 0.12) * 0.09 * (0.6 + 0.4 * rip);
           at = mix(at, uSky.xy + src / asp0, skF * skF * (3.0 - 2.0 * skF));
           { float sxn = dot(skOff, across) / max(skW, 1e-4), ph = sxn * 9.0 + sin(skT * 5.0 + sxn * 2.0) * 0.8 + sin(uSkyDir.z * 1.3 + skT * 3.0) * 0.3;
             skFold = sin(ph); skFoldW = skF * smoothstep(0.0, 0.08, skT) * (1.0 - smoothstep(0.85, 1.0, abs(sxn)));
@@ -497,7 +497,7 @@ export function createPage(renderer) {
       if (power <= 0) { u.w = 0; return; }
       // (where it was taken may be behind the eye, or right by it: drawn then from off to that side, no wider than up close)
       onScreen(camera, place, w2);
-      u.set(w2.x, w2.y, Math.min(0.34, radius / (2 * Math.tan((camera.fov * Math.PI) / 360) * Math.max(d, 1))), power);
+      u.set(w2.x, w2.y, Math.min(2.5, radius / (2 * Math.tan((camera.fov * Math.PI) / 360) * Math.max(d, 1))), power);
       print.uniforms.uSkyDir.value.set(drag.x, drag.y, t, 0);
     },
     /** Where the strand of grabbed space is drawn to (x, y on the screen, 0 to 1) and how thin it is there (0 to 1). */
