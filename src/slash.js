@@ -70,6 +70,8 @@ export function createSlashes({ scene, ruin, world, fx, heard, cleave }) {
     set hit(fn) { hooks.hit = fn; }, set clash(fn) { hooks.clash = fn; },
     /** What is to be seen where a Cleave cuts one in two: fn(at, sheet, slash). */
     set cutSeen(fn) { hooks.cut = fn; }, get cutCount() { return cutCount; },
+    /** Whole slashes of 'owner' within r of p (for whoever would meet them): each { p, dir }. */
+    near(p, r, owner) { return live.filter((s) => s.on && !s.half && s.owner === owner && s.p.distanceTo(p) < r); },
     /**
      * A Cleave's sheet (cleave.js onCut): any slash in it is cut in two, the Cleave being the stronger; its halves fly
      * apart either side of the cut and are gone. (Not their own clean cuts as they go.)

@@ -69,6 +69,8 @@ export function createRival({ air, world, fx, fire, ruin, scene, camera, walker,
   let cleaveMine = false, clashArmed = false, clashT = 9;
   const CLASH_SLOW = 0.3, CLASH_GATHER = 0.6;
   let glassLineFn = null, slashesRef = null;
+  // (their flying slashes it has seen coming, and met or let be: each once)
+  const slashSeen = new WeakSet();
   // (the clash's cuts, made a few each frame rather than all at once)
   const cutsDue = [];
   function clash(at, away, c0, c1) {
@@ -580,6 +582,19 @@ export function createRival({ air, world, fx, fire, ruin, scene, camera, walker,
               heard?.('cleave', { what: 'release', span: 0.6 });
               raise = 1; crystalMat.color.set(COLOURS.cleave).multiplyScalar(2.4);
             }
+          }
+        }
+        // their flying slash coming at it: more often than not a Cleave across it, from the staff, and it is cut in two
+        if (slashesRef && cleave && !dummyOn) for (const s of slashesRef.near(chest0, 32, 'me')) {
+          if (slashSeen.has(s)) continue;
+          const to = tmp.copy(chest0).sub(s.p), d = to.length();
+          if (d < 7 || to.normalize().dot(s.dir) < 0.75) continue;
+          slashSeen.add(s);
+          if (Math.random() < 0.7) {
+            dir.copy(s.p).addScaledVector(s.dir, 0.12 * 72 * 0.05).sub(eye); const D = dir.length(); dir.normalize();
+            const across = tmp2.crossVectors(dir, V(0, 1, 0)).normalize().applyAxisAngle(dir, (Math.random() - 0.5) * 1.2), h = Math.tan(0.35);
+            cleave.slice(eye.clone(), dir.clone().addScaledVector(across, -h).normalize(), dir.clone().addScaledVector(across, h).normalize(), D + 10);
+            heard?.('cleave', { what: 'release', span: 0.7 }); raise = 1; crystalMat.color.set(COLOURS.cleave).multiplyScalar(2.6);
           }
         }
         const from = threat(V());
