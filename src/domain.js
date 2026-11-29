@@ -81,7 +81,8 @@ export function createDomain({ air, world, fx, ruin, scene, camera, cleave, hear
         on *= step(-50.0, aT.x) * step(0.0, aT.y);
         vec3 p = mix(aA, aA + (aB - aA) * head, position.x);
         vec3 across = normalize(cross(aB - aA + 1e-4, cameraPosition - p));
-        float w = aW * (0.035 + 0.0035 * distance(cameraPosition, p)) * sin(3.14159 * position.x) * (1.0 + 2.0 * (1.0 - smoothstep(0.0, 0.3, u)));
+        // (a blade's line, not a lens: thin, drawn to a point at either end)
+        float w = aW * (0.022 + 0.0022 * distance(cameraPosition, p)) * pow(sin(3.14159 * position.x), 1.8) * (1.0 + 0.8 * (1.0 - smoothstep(0.0, 0.3, u)));
         p += across * position.y * w * on;
         vY = position.y; vOn = on; vX = position.x; vK = aK;
         gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0);
