@@ -205,6 +205,8 @@ export function createBarrier({ scene, camera, fx, heard, tint = [1, 1, 1], brus
     },
     /** Where a cell is (for a burst on it). */
     where(i, out) { return out.copy(cells[i].c); },
+    /** Which way a cell faces (to turn what strikes it aside). */
+    normal(i, out) { return out.copy(cells[i].n); },
     /** Something that leaves nothing where it passes, so big, at c: the cells it reaches are gone. */
     ball(c, r) { for (let i = 0; i < POOL; i++) if (cells[i].live && cells[i].c.distanceTo(c) < r + CELL * TALL) shatter(i); },
     update(dt, realDt) {

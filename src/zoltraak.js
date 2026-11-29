@@ -110,7 +110,7 @@ export function createZoltraak({ scene, camera, world, ruin, fx, heard, tint = [
   /** The circles of the volley being written or fired: { i, off, c, r, u, fired } */
   const volley = [];
   const way = (x, y, out) => out.set(Math.sin(x) * Math.cos(y), Math.sin(y), -Math.cos(x) * Math.cos(y)).applyQuaternion(Q0);
-  const hooks = { block: null, passed: null, pierce: null, target: null };
+  const hooks = { block: null, passed: null, pierce: null, target: null, glance: null };
 
   function writeCircle(i, c, r, u, born, fired, after, size = 1) {
     cC.array.set([c.x, c.y, c.z], i * 3); cR.array.set([r.x, r.y, r.z], i * 3); cU.array.set([u.x, u.y, u.z], i * 3); cS.array.set([born, fired, after, size], i * 4);
@@ -142,6 +142,8 @@ export function createZoltraak({ scene, camera, world, ruin, fx, heard, tint = [
   // ---- the shots: each a thing that flies, loosed off its own way, and turning ever harder after its target ----
   /** How fast a shot flies (m/s); how hard it turns at first and how much harder each second (rad/s); how long before it goes straight in; how near is a hit (m); how long its trail is seen (s). */
   const FLY = 70, TURN = 3, TURN_MORE = 14, LONGEST = 2.2, NEAR_HIT = 1.1, CLOSE = 8, TRAIL = 0.45;
+  /** How long a shot turned aside by a ward flies on before it is spent (s); how much of its speed it keeps. */
+  const GLANCE_LIFE = 0.7, GLANCE_KEEP = 0.85;
   const shots = [];
   /** What a shot goes after now: the target if one is given (the rival near the middle of their look, or them for the rival's), else the mark. */
   const goal = (out) => out.copy(hooks.target?.() ?? mark);
@@ -165,13 +167,23 @@ export function createZoltraak({ scene, camera, world, ruin, fx, heard, tint = [
     if (!stopped) for (let k = 0; k < 3; k++) fx.spawn({ kind: 2, x: end.x + rnd(0.3), y: end.y + 0.2, z: end.z + rnd(0.3), vx: rnd(1), vy: 0.8 + Math.random(), vz: rnd(1), life: 1 + Math.random(), size: [0.4, 1.6], colour: [0.7, 0.65, 0.62], alpha: 0.3, drag: 1 });
     fx.spawn({ kind: 6, x: end.x, y: end.y + 0.2, z: end.z, life: 0.12, size: [0.4, 2.2], colour: [0.85, 0.7, 1], alpha: 0.8 });
   }
+  /** A shot turned aside where it met a ward (n: the way the ward faces, toward where the shot came from): it glances off, homing no more. */
+  function glance(s, at, n) {
+    s.v.reflect(n).normalize(); s.p.copy(at).addScaledVector(n, 0.15);
+    s.glanced = s.t; s.speed *= GLANCE_KEEP;
+    for (let k = 0; k < 14; k++) fx.spawn({ kind: 1, x: at.x, y: at.y, z: at.z, vx: s.v.x * 12 + n.x * 4 + rnd(5), vy: s.v.y * 12 + n.y * 4 + rnd(5), vz: s.v.z * 12 + n.z * 4 + rnd(5), life: 0.2 + 0.3 * Math.random(), size: [0.07, 0.015], colour: Math.random() < 0.5 ? [1, 0.95, 1] : [0.8, 0.6, 1], grav: -6, drag: 2 });
+    fx.spawn({ kind: 6, x: at.x, y: at.y, z: at.z, life: 0.1, size: [0.3, 1.6], colour: [0.9, 0.8, 1], alpha: 0.9 });
+    heard?.('blocked');
+  }
   /** The shots fly on: each turns toward its goal, ever harder, so that it cannot miss; what is in its way stops it. Each leaves its trail where it went. */
   function fly(realDt) {
     const g = V(), want = V(), axis = V();
     for (let k = shots.length - 1; k >= 0; k--) {
       const s = shots[k];
       s.t += realDt;
-      goal(g);
+      // (one that has glanced off a ward goes on as it was turned, a little while, and is spent)
+      if (s.glanced !== undefined && s.t - s.glanced > GLANCE_LIFE) { fx.spawn({ kind: 6, x: s.p.x, y: s.p.y, z: s.p.z, life: 0.08, size: [0.2, 0.8], colour: [0.85, 0.7, 1], alpha: 0.6 }); shots.splice(k, 1); continue; }
+      if (s.glanced !== undefined) g.copy(s.p).addScaledVector(s.v, 1e4); else goal(g);
       const to = want.copy(g).sub(s.p), far = to.length();
       to.normalize();
       // (turned toward it: so far a turn each second, the more the longer it has flown; straight in at the last)
@@ -186,17 +198,25 @@ export function createZoltraak({ scene, camera, world, ruin, fx, heard, tint = [
         const hit = world.aim(from, way, len), leaves = !!hit.tree, block = ruin ? ruin.ray(from, way, leaves ? len : hit.dist) : null;
         if (block !== null) end = V().copy(from).addScaledVector(way, block);
         else if (!hit.none && !leaves && hit.dist < len) { end = V().copy(from).addScaledVector(way, hit.dist); ground = hit.ground && !hit.water; }
-        const ward = hooks.block?.(from, end ?? next);
-        if (ward) { end = V().copy(ward); stopped = true; }
-        hooks.passed?.(from, end ?? next, false);
+        const ward = s.glanced !== undefined ? null : hooks.block?.(from, end ?? next);
+        if (ward) {
+          const at = V().copy(ward.at ?? ward), n = ward.n ? V().copy(ward.n) : V().copy(way).negate();
+          if (n.dot(way) > 0) n.negate();
+          beam(from, at, -1, TRAIL); glance(s, at, n); continue;
+        }
+        if (s.glanced === undefined) hooks.passed?.(from, end ?? next, false);
       }
       s.p.copy(end ?? next);
       // (its trail: this stretch of it, drawn the same width all along, fading in its own time)
       beam(from, s.p, -1, TRAIL);
+      if (s.glanced !== undefined && !end) continue;
       // at its goal, or stopped on the way
       // (it has come by its goal if any of this stretch passed near enough: not only where it ended)
       const t = len > 1e-4 ? THREE.MathUtils.clamp(V().copy(g).sub(from).dot(way) / len, 0, 1) : 1, by = V().copy(from).lerp(s.p, t).distanceTo(g) <= NEAR_HIT;
-      if (!end && by) { s.p.copy(from).lerp(next, t); hooks.passed?.(from, g, false); }
+      if (!end && by) {
+        s.p.copy(from).lerp(next, t); hooks.passed?.(from, g, false);
+        if (hooks.target?.() && hooks.glance?.()) { const n = V().copy(s.p).sub(g); if (n.lengthSq() < 1e-6) n.copy(way).negate(); n.normalize(); if (n.dot(way) > 0) n.addScaledVector(way, -2 * n.dot(way)).normalize(); glance(s, V().copy(g).addScaledVector(n, NEAR_HIT), n); continue; }
+      }
       if (end || by || far <= Math.max(NEAR_HIT, step + 1e-3)) {
         struckAt(s.p, way, stopped, ground || (!end && !hooks.target?.()));
         shots.splice(k, 1);
@@ -246,6 +266,8 @@ export function createZoltraak({ scene, camera, world, ruin, fx, heard, tint = [
     set block(fn) { hooks.block = fn; }, set passed(fn) { hooks.passed = fn; },
     /** What the shots go after, if anything (else the mark): fn() gives a point or nothing, each frame. */
     set target(fn) { hooks.target = fn; },
+    /** Whether what the shots go after is warded, so that they glance off it rather than strike: fn(). */
+    set glance(fn) { hooks.glance = fn; },
     /** What the great one breaks as it passes: fn(p, r). */
     set pierce(fn) { hooks.pierce = fn; },
     steer(dx, dy) {

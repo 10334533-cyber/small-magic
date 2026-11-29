@@ -110,9 +110,18 @@ export function createRival({ air, world, fx, fire, ruin, scene, camera, walker,
   /** Something reaches it: its ward flares, and turns it. */
   const warded = () => { if (wardOn < 0.5) heard?.('blocked'); wardOn = 1; };
   /** How near the line a to b comes to p. */
+  /** A bolt of theirs turned aside: off the way it met a ward (n), sparks where it glanced; off the ward round it, put back out of it. */
+  const deflect = (b, n, centre = null, r = 0) => {
+    if (n.lengthSq() < 1e-6) n.copy(b.v).negate();
+    n.normalize(); if (n.dot(b.v) > 0) n.negate();
+    if (centre) b.p.copy(centre).addScaledVector(n.copy(b.p).sub(centre).normalize(), r), n.copy(b.p).sub(centre).normalize();
+    b.v.reflect(n).multiplyScalar(0.8); b.p.addScaledVector(n, 0.1);
+    for (let k = 0; k < 10; k++) fx.spawn({ kind: 1, x: b.p.x, y: b.p.y, z: b.p.z, vx: n.x * 5 + rnd(4), vy: n.y * 5 + rnd(4), vz: n.z * 5 + rnd(4), life: 0.25 + 0.2 * Math.random(), size: [0.07, 0.015], colour: [1, 0.7, 0.3], grav: -6, drag: 2 });
+    heard?.('blocked');
+  };
   const near = (a, b, p) => { const ab = tmp2.copy(b).sub(a), t = THREE.MathUtils.clamp(V().copy(p).sub(a).dot(ab) / Math.max(1e-6, ab.lengthSq()), 0, 1); return { d: a.clone().addScaledVector(ab, t).distanceTo(p), at: a.clone().addScaledVector(ab, t) }; };
   // its Zoltraak's beams: their ward in the way stops them; passing by them, they are thrown; the great one breaks a ward
-  zolt.block = (a, b) => { const i = barrier ? barrier.between(a, b, 1) : -1; return i >= 0 ? barrier.where(i, V()) : null; };
+  zolt.block = (a, b) => { const i = barrier ? barrier.between(a, b, 1) : -1; return i >= 0 ? { at: barrier.where(i, V()), n: barrier.normal(i, V()) } : null; };
   zolt.passed = (a, b, great) => { const { d, at } = near(a, b, them(V())); if (d < (great ? 3.2 : 1.1)) strike(at, great ? 5 : 2.5, great ? 1.6 : 0.6); };
   zolt.pierce = (p, r) => barrier?.ball(p, r);
   zolt.target = () => them(V());
@@ -297,7 +306,7 @@ export function createRival({ air, world, fx, fire, ruin, scene, camera, walker,
       // (where it looks from: its eye, at them)
       frame.eye.copy(me.feet).setY(me.feet.y + 1.66); them(tmp); lookM.lookAt(frame.eye, tmp, UP); frame.quat.setFromRotationMatrix(lookM);
       // its ward stops what of theirs comes through it: fire, and Hollow Purple leaves nothing of it
-      for (const b of spells?.bolts ?? []) if (guard.between(b.p, tmp.copy(b.p).addScaledVector(b.v, 0.04), 1) >= 0) b.life = 99;
+      for (const b of spells?.bolts ?? []) { const i = guard.between(b.p, tmp.copy(b.p).addScaledVector(b.v, 0.04), 1); if (i >= 0) deflect(b, guard.normal(i, V())); }
       if (spells?.purple?.phase === 'fly') guard.ball(spells.purple.centre, spells.purple.radius);
       // drawing its ward: a spiral of cells before it, in a third of a second, then set
       if (guardT >= 0) {
@@ -358,7 +367,7 @@ export function createRival({ air, world, fx, fire, ruin, scene, camera, walker,
         if (g.t >= g.life) gusts.splice(i, 1);
       }
       // what of theirs reaches it: turned by its ward
-      for (const b of spells?.bolts ?? []) if (b.p.distanceTo(chest0) < 1.5) { warded(); b.life = 99; }
+      for (const b of spells?.bolts ?? []) if (b.p.distanceTo(chest0) < 1.5) { warded(); deflect(b, V().copy(b.p).sub(chest0), chest0, 1.55); }
       if (spells?.purple?.phase === 'fly' && spells.purple.centre.distanceTo(chest0) < 4) warded();
       if (spells?.blast?.shockP > 0.3 && Math.hypot(spells.blast.centre.x - me.feet.x, spells.blast.centre.z - me.feet.z) < 14) warded();
       // it faces them, keeps its distance, circles, and casts
