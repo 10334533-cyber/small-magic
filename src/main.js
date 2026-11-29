@@ -263,6 +263,8 @@ if (spells?.domain && rival) spells.domain.victims = () => (rival.present ? [{ p
 const life = rival ? createLife() : null;
 // the guardian: out at their shoulder while the spell of time is in hand; its other button, a barrage of blows
 const guardian = spells ? createGuardian({ scene, fx, ruin, time, heard: (what, o) => sound?.cue(what, o) }) : null;
+// (the dial of time is written behind the guardian only, not across the sky)
+if (guardian && time) time.sky = false;
 if (guardian) guardian.hit = (p, heavy) => { if (!rival?.present) return false; const c = new THREE.Vector3(rival.feet.x, rival.feet.y + 1.1, rival.feet.z); if (c.distanceTo(p) > (heavy ? 2.6 : 1.8)) return false; rival.warded?.(heavy ? 14 : 3, 'guardian', heavy ? 0.2 : 0.06); rival.knock(p.clone().sub(camera.position).setY(0).normalize().multiplyScalar(heavy ? 11 : 3).setY(heavy ? 4 : 1)); impact.hit(c, heavy ? 0.12 : 0.03); return true; };
 if (life) {
   rival.onHurt = (n, key, gap) => { const t = life.hurt('rival', n, key, gap); if (t >= 15) impact.hit(new THREE.Vector3(rival.feet.x, rival.feet.y + 1.1, rival.feet.z), t >= 40 ? 0.12 : 0.07); };

@@ -245,6 +245,8 @@ export function createTime({ air, world, fx, fire, ruin, blast, hole, twister, s
     return m;
   };
   const dials = [dial(215, 100)];
+  // (whether the dial is written across the sky: not when the guardian is there, who holds its own behind it)
+  let sky = true;
   // (motes that hang in the stopped air: they do not move, so walking among them shows that nothing else does either)
   const MOTES = 900, mp = new Float32Array(MOTES * 3), ms = new Float32Array(MOTES);
   const mg = new THREE.BufferGeometry();
@@ -284,6 +286,8 @@ export function createTime({ air, world, fx, fire, ruin, blast, hole, twister, s
     /** A dial of its own, drawn as the one in the sky is, one metre across its radius, standing in no scene: the
      * guardian holds one behind it (guardian.js), and turns its hands itself (its uniforms: uOn, uWritten, uHands,
      * uSpin, uGold, uRipple, uReal). */
+    /** Whether the great dial is written across the sky (main.js: not while the guardian holds one behind it). */
+    set sky(v) { sky = Boolean(v); }, get sky() { return sky; },
     dial() { const m = dial(1, 0); scene.remove(m); m.renderOrder = 5; return m; },
     /** Something else that is written down as it goes and put back, as the great spells are (memory() and recall(o)): the golem. */
     watch(key, o) { big[key] = o; lastBig[key] = JSON.stringify(o.memory()); },
@@ -368,7 +372,7 @@ export function createTime({ air, world, fx, fire, ruin, blast, hole, twister, s
       if (ring >= 0) { ring += dt * 150; if (ring > 90) ring = -1; }
       flash = Math.max(0, flash - dt * 4);
       const show = on > 0.004 || warming-- > 0;
-      dials.forEach((m) => { m.visible = show; const u = m.material.uniforms; u.uOn.value = on; u.uWritten.value = written; u.uHands.value = hands; u.uSpin.value = spin; u.uGold.value = gold; u.uRipple.value = ripple; u.uReal.value = real; });
+      dials.forEach((m) => { m.visible = show && sky; const u = m.material.uniforms; u.uOn.value = on; u.uWritten.value = written; u.uHands.value = hands; u.uSpin.value = spin; u.uGold.value = gold; u.uRipple.value = ripple; u.uReal.value = real; });
       motes.visible = show; motes.material.uniforms.uOn.value = on * 0.9; motes.material.uniforms.uReal.value = real;
     },
     /** After the world has moved on by dt of its own time: it is written down. */
