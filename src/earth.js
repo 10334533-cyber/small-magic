@@ -14,10 +14,19 @@ import * as THREE from 'three';
 /** Circles: how big (m), how far apart at least (m), how many at most. */
 const CIRCLE_R = 1.5, APART = 3.2, MOST = 8;
 /** Pillars: how fast each grows (m/s), how hard it turns after its mark (rad/s at first, and more each second), how long each piece is (m), how many pieces at most, how near is a strike (m), how far apart they start (s). */
-const SPEED = 34, TURN = 2.5, TURN_MORE = 9, SEG = 1.4, LONGEST = 70, NEAR = 1.4, STAGGER = 0.09;
+const SPEED = 34, TURN = 2.5, TURN_MORE = 9, SEG = 2.4, LONGEST = 45, NEAR = 2, STAGGER = 0.09;
+/** The spike at a pillar's head: how long, how broad at its foot (m). */
+const SPIKE_L = 4.2, SPIKE_R = 1.35;
 
 export function createEarth({ scene, world, ruin, fx, camera, heard }) {
   const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), rnd = fx.rnd;
+  // ---- the spikes: a point of rock at each pillar's head, going with it as it grows, gone when it comes down ----
+  const spikeGeo = new THREE.ConeGeometry(SPIKE_R, SPIKE_L, 6, 1); spikeGeo.translate(0, SPIKE_L / 2, 0);
+  const spikeMat = new THREE.MeshStandardMaterial({ color: '#7d6c58', roughness: 0.95, flatShading: true });
+  const spikes = Array.from({ length: MOST * 2 }, () => { const m = new THREE.Mesh(spikeGeo, spikeMat); m.visible = false; m.castShadow = true; scene?.add(m); return m; });
+  let spikeNext = 0;
+  const UPV = V(0, 1, 0);
+  const placeSpike = (P) => { if (!P.spike) return; P.spike.position.copy(P.head); P.spike.quaternion.setFromUnitVectors(UPV, P.v); P.spike.visible = true; };
   // ---- the circles: flat quads on the ground, each drawn with its runes ----
   const POOL = MOST * 2;
   const g = new THREE.InstancedBufferGeometry();
@@ -89,7 +98,7 @@ export function createEarth({ scene, world, ruin, fx, camera, heard }) {
     // (the ground round it breaks, and is thrown: not dug, since digging lets go of all that stands near, its neighbours' pillars too)
     ruin?.heave(c.p.x, c.p.z, 2.2, { sods: 4, clods: 10, power: 0.45 });
     for (let k = 0; k < 30; k++) fx.spawn({ kind: 2, x: c.p.x + rnd(1.6), y: c.p.y + 0.3, z: c.p.z + rnd(1.6), vx: rnd(3), vy: 1 + 3 * Math.random(), vz: rnd(3), life: 1.2 + Math.random(), size: [0.6, 2.4], colour: [0.55, 0.45, 0.36], alpha: 0.35, drag: 1 });
-    pillars.push({ head: c.p.clone().setY(c.p.y - 0.15), v: V(0, 1, 0), t: 0, since: 0, segs: [], done: false, broken: -1 });
+    pillars.push({ head: c.p.clone().setY(c.p.y - 0.15), v: V(0, 1, 0), t: 0, since: 0, segs: [], done: false, broken: -1, spike: spikes[spikeNext++ % spikes.length] });
   }
   /** A pillar reaches what it went after: it strikes. */
   function strike(P) {
@@ -147,7 +156,7 @@ export function createEarth({ scene, world, ruin, fx, camera, heard }) {
     },
     /** It is put away (another spell taken up) while circles are being written: they rise as they are. */
     cancel() { if (phase === 'draw') api.hold(false, camera.position, camera.getWorldDirection(tmp)); },
-    clear() { phase = 'idle'; circles.length = 0; pillars.length = 0; aS.array.fill(-99); aS.needsUpdate = true; },
+    clear() { phase = 'idle'; circles.length = 0; pillars.length = 0; for (const m of spikes) m.visible = false; aS.array.fill(-99); aS.needsUpdate = true; },
     update(dt, realDt) {
       clock += realDt; mat.uniforms.uNow.value = clock;
       shake = Math.max(0, shake - realDt * 2.5); wait = Math.max(0, wait - realDt);
@@ -159,7 +168,8 @@ export function createEarth({ scene, world, ruin, fx, camera, heard }) {
         const P = pillars[n];
         // broken somewhere: all of it beyond the break comes down
         // (only once it has struck: as it grows, what it smashes through near its head would count as its own breaking)
-        if (P.done && P.broken < 0) for (let i = 0; i < P.segs.length; i++) if (ruin?.loose(P.segs[i].k)) { P.broken = i; for (let j = i + 1; j < P.segs.length; j++) ruin.drop(P.segs[j].k); break; }
+        // (broken anywhere: it does not stand on what is left, it comes down whole, in pieces)
+        if (P.done && P.broken < 0) for (let i = 0; i < P.segs.length; i++) if (ruin?.loose(P.segs[i].k)) { P.broken = i; for (let j = 0; j < P.segs.length; j++) ruin.drop(P.segs[j].k); if (P.spike) { P.spike.visible = false; for (let q = 0; q < 14; q++) fx.spawn({ kind: 2, x: P.head.x + rnd(1), y: P.head.y + rnd(1), z: P.head.z + rnd(1), vx: rnd(3), vy: rnd(3), vz: rnd(3), life: 1.2, size: [0.6, 2], colour: [0.5, 0.43, 0.36], alpha: 0.35, drag: 1 }); } break; }
         if (P.broken >= 0) { pillars.splice(n, 1); continue; }
         if (P.done) continue;
         if (dt <= 0) continue;
@@ -176,7 +186,7 @@ export function createEarth({ scene, world, ruin, fx, camera, heard }) {
         const gy = Math.max(world.ground(P.head.x, P.head.z), world.water) + 0.4;
         if (P.head.y < gy && P.t > 0.3) { P.head.y = gy; if (P.v.y < 0) { P.v.y = 0; P.v.normalize(); } }
         // (through what is built it smashes its way)
-        if (ruin?.touches(P.head, 0.7)) { ruin.blast(P.head, 1.6, 1.2); for (const sg of P.segs) ruin.keep(sg.k); }
+        if (ruin?.touches(P.head, 1.2)) { ruin.blast(P.head, 2.6, 1.6); for (const sg of P.segs) ruin.keep(sg.k); }
         P.since += step;
         // a piece of rock laid for each stretch it has grown
         while (P.since >= SEG && P.segs.length < LONGEST) {
@@ -187,6 +197,7 @@ export function createEarth({ scene, world, ruin, fx, camera, heard }) {
           if (Math.random() < 0.5) fx.spawn({ kind: 2, x: mid.x + rnd(0.5), y: mid.y, z: mid.z + rnd(0.5), vx: rnd(1), vy: 0.5, vz: rnd(1), life: 1, size: [0.4, 1.4], colour: [0.55, 0.47, 0.4], alpha: 0.25, drag: 1 });
         }
         for (let k = 0; k < 3; k++) fx.spawn({ kind: 1, x: P.head.x + rnd(0.5), y: P.head.y + rnd(0.5), z: P.head.z + rnd(0.5), vx: rnd(3), vy: rnd(3), vz: rnd(3), life: 0.3, size: [0.06, 0.02], colour: [1, 0.7, 0.35], grav: -6, drag: 1 });
+        placeSpike(P);
         if (far <= NEAR || P.segs.length >= LONGEST) strike(P);
       }
     },
