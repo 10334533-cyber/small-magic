@@ -174,12 +174,14 @@ export function createSky({ world, ruin, fx, camera, heard, impact, scene }) {
     set rival(r) { hooks.rival = r; },
     /** What flies, to be turned as it passes through: fn() gives lists of { p, v }. */
     set bolts(fn) { hooks.bolts = fn; },
+    /** The hollow purples there are: fn() gives a list of them (purple.js), each with bend(at, r, way, k). */
+    set purples(fn) { hooks.purples = fn; },
     /** Where the hand that holds it is: fn(out) gives it, or nothing (seen from the eye: the middle of the view). */
     set hand(fn) { hooks.hand = fn; },
     /** Where on the screen the strand is drawn to (0 to 1), and how thin it is there. */
     get to() { return to; }, get thin() { return thin; },
     /** For Zoltraak's shots (zoltraak.js sink): a shot in the grabbed space is turned to go the way it is pulled. */
-    sink(p) { if (!grabbing || p.distanceTo(P) > R) return null; return { at: tmp2.copy(P).addScaledVector(worldDrag.lengthSq() > 1e-6 ? worldDrag : tmp.set(0, 1, 0), 40), r: 0 }; },
+    sink(p) { if (!grabbing || p.distanceTo(P) > R * 1.8) return null; return { at: tmp2.copy(P).addScaledVector(worldDrag.lengthSq() > 1e-6 ? worldDrag : tmp.set(0, 1, 0), 40), r: 0 }; },
     /**
      * Each frame it is in hand: the left button, and where the look falls. Says 'released' as it is let go, 'broken'
      * as it breaks, else nothing.
@@ -208,8 +210,8 @@ export function createSky({ world, ruin, fx, camera, heard, impact, scene }) {
       tmp.set(0, 0, -1).applyQuaternion(camera.quaternion);
       const ang = Math.acos(Math.max(-1, Math.min(1, tmp.dot(tmp2.copy(P).sub(camera.position).normalize()))));
       const far = ang / 1.3 + Math.max(0, camera.position.distanceTo(P) - d0) * 0.08;
-      tension = Math.min(BREAK + 0.01, far * 1.1 + t * 0.03);
-      thin = 1 / (1 + far * 2.2);
+      tension = Math.min(BREAK + 0.01, far * 0.75 + t * 0.02);
+      thin = 1 / (1 + far * 0.8);
       // the hand that holds it, and the strand from it to where it was taken
       const h = hooks.hand?.(hand); handSeen = Boolean(h);
       if (h) { proj.copy(h).project(camera); to.set(proj.x * 0.5 + 0.5, proj.y * 0.5 + 0.5); } else to.set(0.5, 0.5);
@@ -231,8 +233,10 @@ export function createSky({ world, ruin, fx, camera, heard, impact, scene }) {
       { const k = Math.max(0, Math.min(1, (tension / BREAK - 0.12) / 0.88)); crackAt.copy(P); crackR = 2 + 7 * k; crackLife = 0.6; crackAmt = Math.max(crackAmt, Math.min(1, k * 1.3)); }
       // the rival in it drawn along; what flies through it turned
       const rv = hooks.rival;
-      if (rv?.present && worldDrag.lengthSq() > 1e-6) { tmp.set(rv.feet.x, rv.feet.y + 1.1, rv.feet.z); if (tmp.distanceTo(P) < R) rv.pull(worldDrag.clone().normalize().multiplyScalar(6 + 10 * tension), realDt); }
-      for (const list of hooks.bolts?.() ?? []) for (const b of list) if (b.p.distanceTo(P) < R) b.v.lerp(worldDrag.clone().normalize().multiplyScalar(b.v.length()), Math.min(1, realDt * 6));
+      if (rv?.present && worldDrag.lengthSq() > 1e-6) { tmp.set(rv.feet.x, rv.feet.y + 1.1, rv.feet.z); if (tmp.distanceTo(P) < R * 1.8) rv.pull(worldDrag.clone().normalize().multiplyScalar(14 + 22 * tension), realDt); }
+      for (const list of hooks.bolts?.() ?? []) for (const b of list) if (b.p.distanceTo(P) < R * 1.8) b.v.lerp(worldDrag.clone().normalize().multiplyScalar(b.v.length()), Math.min(1, realDt * 14));
+      // (the hollow purple too, turned the way it is pulled as it passes)
+      if (worldDrag.lengthSq() > 1e-6) for (const pu of hooks.purples?.() ?? []) pu?.bend?.(P, R * 2.2, worldDrag, Math.min(1, realDt * 12));
       // a shimmer where it is held
       if (Math.random() < 30 * realDt) { const a = Math.random() * 6.283; fx.spawn({ kind: 3, x: P.x + Math.cos(a) * R * 0.7, y: P.y + rnd(R * 0.5), z: P.z + Math.sin(a) * R * 0.7, vx: worldDrag.x * 8, vy: worldDrag.y * 8, vz: worldDrag.z * 8, life: 0.4, size: [0.08, 0.02], colour: rainbow(Math.random()) }); }
       shake = Math.max(shake, 0.05 + 0.45 * (tension / BREAK) ** 2);

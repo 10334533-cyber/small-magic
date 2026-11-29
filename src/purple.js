@@ -151,6 +151,8 @@ export function createPurple({ air, world, fx, ruin, scene, heard }) {
     get centre() { return phase === 'fly' || phase === 'fade' || phase === 'split' || phase === 'bloom' ? P : A; },
     /** Which way it flies. */
     get way() { return D; },
+    /** In flight within r of `at`, it is turned toward `way` by k (0 to 1): Sky Manipulation drawing it aside. */
+    bend(at, r, way, k) { if (phase !== 'fly' || P.distanceTo(at) > r + R) return false; D.lerp(tmp.copy(way).normalize(), k).normalize(); return true; },
     /** Its radius now (m), as it flies. */
     get radius() { return phase === 'fly' || phase === 'bloom' ? R : 0; },
     /**
