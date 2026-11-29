@@ -123,6 +123,7 @@ export function createRival({ air, world, fx, fire, ruin, scene, camera, walker,
     warded(n, key, gap) { hurtThem?.(n, key, gap ?? 0); },
   };
   stone.block = (a, b) => (barrier ? barrier.between(a, b, 2) >= 0 : false);
+  domain.victims = () => [{ p: them(V()), hurt: (n) => hurtThem?.(n, null, 0) }];
   // its Red and Blue: thrown and dragged are they, and the two made one beside them hurt them most
   const gj = createGojo({ air, world, fx, ruin, scene, heard });
   gj.rival = {
@@ -393,7 +394,7 @@ export function createRival({ air, world, fx, fire, ruin, scene, camera, walker,
         domStrike = 0.53;
         them(tmp); dir.copy(tmp).sub(frame.eye); const D = dir.length(); dir.normalize();
         const across = tmp2.crossVectors(dir, UP).normalize().applyAxisAngle(dir, Math.random() * Math.PI), h = Math.tan(0.35);
-        cleave.strike(frame.eye.clone(), dir.clone().addScaledVector(across, -h).normalize(), dir.clone().addScaledVector(across, h).normalize(), { reach: D + 10, red: [1, 1, 0, 0.5][Math.floor(Math.random() * 4)], circle: true, after: false, pace: 7.5, stops: false });
+        cleave.strike(frame.eye.clone(), dir.clone().addScaledVector(across, -h).normalize(), dir.clone().addScaledVector(across, h).normalize(), { reach: D + 10, red: [1, 1, 0, 0.5][Math.floor(Math.random() * 4)], circle: true, after: false, pace: 7.5, stops: false, hold: false });
         strike(tmp.clone().addScaledVector(across, 0.5), 3, 0.9, 8);
       }
       // and what they do to whoever is near: the explosion's blow, the singularity's throw, the tornado's grip, the purple's touch

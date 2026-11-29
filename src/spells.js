@@ -60,10 +60,16 @@ export function createSpells({ world, air, fx, fire, staff, beam, ruin, blast, h
     dom.addEventListener('mousedown', (e) => { if (e.button === 0 && document.pointerLockElement === dom) down = true; });
     addEventListener('mouseup', (e) => { if (e.button === 0) down = false; });
     addEventListener('keydown', (e) => { const n = ['Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5', 'Digit6', 'Digit7', 'Digit8', 'Digit9', 'Digit0'].indexOf(e.code); if (n >= 0 && n < SPELLS.length && !meleeOn) select(n); });
-    dom.addEventListener('wheel', (e) => { if (!meleeOn) select(selected + Math.sign(e.deltaY)); });
+    addEventListener('keydown', (e) => { if (e.code === 'Digit4') fourHeld = true; });
+    addEventListener('keyup', (e) => { if (e.code === 'Digit4') fourHeld = false; });
+    addEventListener('blur', () => { fourHeld = false; });
+    dom.addEventListener('wheel', (e) => { if (meleeOn) return; if (fourHeld && domain) { domain.size = domain.size - Math.sign(e.deltaY) * 3; sizeShow(domain.size); return; } select(selected + Math.sign(e.deltaY)); });
   }
   let lit = false, altNow = false, altWas = false, gridPassed = null, downWas = false, sigils = null, kickWas = 0, meleeOn = false;
   const cd = {}, raw = { down: false, alt: false };
+  // (the 4 held: the wheel makes the domain wider or narrower, and says how wide)
+  let fourHeld = false, sizeT = 0, sizeEl = null;
+  const sizeShow = (r) => { if (!sizeEl) { sizeEl = document.createElement('div'); sizeEl.style.cssText = 'position:fixed;left:50%;top:62%;transform:translateX(-50%);font:600 15px Georgia,serif;letter-spacing:.2em;color:#ffd0c8;text-shadow:0 0 10px #c0101a,0 1px 3px #000;pointer-events:none;z-index:20;text-transform:uppercase;transition:opacity .3s;'; document.body.appendChild(sizeEl); } sizeEl.textContent = `Domaine · ${Math.round(r)} m`; sizeEl.style.opacity = 1; sizeT = 1.2; };
   // What is being cast, for whoever makes the sound of it: which spell; whether one is being gathered to throw and how far;
   // whether one is being poured, where it lands, how wide it has spread there, whether that is water. And `heard` is
   // told of what happens at an instant (a thing thrown, a thing landing, a tree shaken).
@@ -146,6 +152,7 @@ export function createSpells({ world, air, fx, fire, staff, beam, ruin, blast, h
     blast, hole, twister, cleave, giant, purple, domain, barrier, zoltraak, grid, gojo,
     update(dt, realDt = dt) {
       const spell = SPELLS[selected], col = cols[selected];
+      sizeT = Math.max(0, sizeT - realDt); if (sizeEl && sizeT <= 0) sizeEl.style.opacity = 0;
       // (a spell that is waiting does not start, though one already begun goes on; with the melee in hand, none does)
       const rawDown = down, rawAlt = altNow; raw.down = down; raw.alt = altNow;
       for (const k in cd) cd[k] = Math.max(0, cd[k] - realDt);
@@ -240,6 +247,8 @@ export function createSpells({ world, air, fx, fire, staff, beam, ruin, blast, h
       } else if (spell.key === 'domain' && domain) {
         // Domain Expansion: held, it waits for another spell's key to say whose domain (domain.js)
         domain.hold(down && cooldown <= 0, walker.feet, dt);
+        // (its size being chosen: its circle on the ground, as wide as it will be)
+        if (fourHeld && domain.phase === 'idle') { power = 1.4; circle = 0.4; target = walker.feet; seal = 0.7; U.uSeal.value.z = domain.size; }
         if (domain.phase === 'choose') { power = 1.6 + 0.4 * Math.sin(U.uNow.value * 9); circle = 1; target = domain.centre; seal = 1; U.uSeal.value.z = 2.6; }
         else if (domain.phase === 'rise' || domain.phase === 'live') { power = 2.4; circle = 1; target = domain.centre; seal = 1; U.uSeal.value.z = domain.radius; kick = Math.max(kick, domain.phase === 'rise' ? 1.2 : 0); }
         hold = 0;

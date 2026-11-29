@@ -1191,7 +1191,7 @@ export async function createRuin({ air, meadow, scene, fx, say, turn }) {
      * sliding along it (`slide`), what is below is barely moved, and a tree whose trunk it crosses loses all of it above
      * the cut, which slides off and goes over. Says how much it cut.
      */
-    cleave({ eye, n, e1, e2, theta, reach, slide }) {
+    cleave({ eye, n, e1, e2, theta, reach, slide, hang = true }) {
       wake();
       const E = toPhys(eye), N = toPhys(n), A = toPhys(e1), B = toPhys(e2), SL = toPhys(slide);
       const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], d0 = dot(N, E);
@@ -1300,7 +1300,9 @@ export async function createRuin({ air, meadow, scene, fx, say, turn }) {
           pieces++;
         }
         if (slab.ks.length) {
-          slab.D = [liftD[0] * liftL, liftD[1] * liftL, liftD[2] * liftL]; hung.push(slab);
+          // (a domain's Cleaves, one on another: what each cuts falls at once, not lifted and held a second and let go late)
+          if (hang) slab.D = [liftD[0] * liftL, liftD[1] * liftL, liftD[2] * liftL]; else { slab.D = [0, 0, 0]; slab.t = HANG; }
+          hung.push(slab);
         }
         // (what is below is left exactly as it stands. And every piece the cut passed through is shown cut, clean:
         // none is torn out of it. A little dust comes off the cut.)

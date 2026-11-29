@@ -229,6 +229,8 @@ let thirdBefore = third;
 const meleeBar = spellBar(document.getElementById('meleeBar'), MELEE);
 const melee = spells ? createMelee({ world, fx, camera, walker, heard: (what, o) => sound?.cue(what, o), sigils, impact, bar: meleeBar, onToggle: (on) => { spells.melee = on; spellsBar.shown?.(!on); meleeBar.shown?.(on); me?.sheathe?.(on); if (on) { thirdBefore = third; if (me) third = true; } else third = thirdBefore; } }) : null;
 if (melee) melee.rival = rival;
+// (the Shrine's small cuts hurt whoever they pass through: the rival, or the dummy)
+if (spells?.domain && rival) spells.domain.victims = () => (rival.present ? [{ p: new THREE.Vector3(rival.feet.x, rival.feet.y + 1.1, rival.feet.z), hurt: (n) => rival.warded(n, null, 0) }] : []);
 // Life: both are hurt by what strikes them; at none, one is down, and stands again a few seconds later (life.js)
 const life = rival ? createLife() : null;
 if (life) {
