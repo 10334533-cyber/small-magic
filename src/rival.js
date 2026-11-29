@@ -130,7 +130,7 @@ export function createRival({ air, world, fx, fire, ruin, scene, camera, walker,
   let parried = false, blastWas = 'idle', holeWas = 'idle', present = true, awake = false, cast = null, castT = 0, wait = 1.5, strafe = 1, strafeT = 0, dashT = 0, dashWait = 0, jump = false, wardOn = 0, shake = 0, raise = 0;
   const cool = Object.fromEntries(Object.keys(WAIT).map((k) => [k, k === 'domain' ? 20 : 0]));
   const dash = V(), knock = V(), thrown = V();
-  let knockT = 0, thrownT = 0;
+  let knockT = 0, thrownT = 0, thrownDrag = 3;
 
   /** Where they are: their feet, and their chest. */
   const them = (out) => out.copy(walker.feet).setY(walker.feet.y + 1.2);
@@ -399,7 +399,8 @@ export function createRival({ air, world, fx, fire, ruin, scene, camera, walker,
     /** It holds off a while (they have just stood again): nothing cast, no blow struck. */
     rest(s) { calm = Math.max(calm, s); wait = Math.max(wait, s); meleeCool = Math.max(meleeCool, s); },
     /** It is thrown (v: m/s): along the ground for a moment, and up. */
-    knock(v) { stunT = 0.6; dashT = 0; thrown.set(v.x, 0, v.z); thrownT = 0.6; if (v.y > 0) { me.vel.y = Math.max(me.vel.y, v.y); me.grounded = false; } },
+    /** Thrown: along v (m/s, and up by v.y), carried for `secs`, slowing by `drag` (a greater blow: longer, less: further). */
+    knock(v, secs = 0.6, drag = 3) { stunT = Math.max(0.6, secs); dashT = 0; thrown.set(v.x, 0, v.z); thrownT = secs; thrownDrag = drag; if (v.y > 0) { me.vel.y = Math.max(me.vel.y, v.y); me.grounded = false; } },
     /** Held in the strand of Sky Manipulation (at: where, its middle; null: let go): kept there, drawn out by stretch along dir. */
     hold(at, stretch = 1, dir = null) { if (!at) { heldT = 0; return; } heldT = 0.2; heldAt.copy(at); heldS = stretch; if (dir) heldDir.copy(dir); },
     /** It is dragged (v: m/s) for this frame. */
@@ -473,7 +474,7 @@ export function createRival({ air, world, fx, fire, ruin, scene, camera, walker,
         me.vel.set(0, 0, 0); me.grounded = false; stunT = Math.max(stunT, 0.2);
       }
       wardOn = Math.max(0, wardOn - realDt * 3);
-      if (thrownT > 0 && dt > 0) { me.shove(thrown.x * dt, thrown.z * dt); thrownT -= dt; thrown.multiplyScalar(Math.exp(-dt * 3)); }
+      if (thrownT > 0 && dt > 0) { me.shove(thrown.x * dt, thrown.z * dt); thrownT -= dt; thrown.multiplyScalar(Math.exp(-dt * thrownDrag)); }
       // its great spells go on whatever it is doing
       blast.update(dt, realDt, camera.position); hole.update(dt, realDt, camera.position); twister.update(dt, realDt, camera.position); purple.update(dt, realDt, camera.position);
       domain.update(dt, realDt, camera.position);

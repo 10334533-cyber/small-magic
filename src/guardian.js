@@ -37,7 +37,7 @@ const FLY = 26, REACH_END = 1.6, SLOW = 0.08;
 /** How long it rushes when sent to (s); how hard the last blow of the rush and the great blow throw (m/s). */
 const RUSH = 1.5, THROW_PUNCH = 24, THROW_RUSH = 34;
 
-export function createGuardian({ scene, fx, ruin, heard, time = null, impact = null, bar = null, onToggle = null, ground = null, url = './models/guardian.glb' }) {
+export function createGuardian({ scene, fx, ruin, heard, time = null, impact = null, bar = null, onToggle = null, ground = null, dig = null, chip = null, url = './models/guardian.glb' }) {
   const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
   const root = new THREE.Group(); root.visible = false; scene.add(root);
   let body = new THREE.Group(); root.add(body);
@@ -150,13 +150,28 @@ export function createGuardian({ scene, fx, ruin, heard, time = null, impact = n
     root.remove(body); b.removeFromParent(); b.position.set(0, 0, 0); root.add(b);
     body = b; head = h; halo = hl; hand = h1; hand2 = h2; coreRing = cr; arms = ar; tassets = ts; gears = gs; ribbons = rs;
     for (const g of ghosts) g.removeFromParent(); ghosts = [];
+    for (const g of spirits) g.removeFromParent(); spirits = [];
   }).catch((e) => console.info('Guardian: public/models/guardian.glb not here (tools/guardian.py makes it); it is drawn as shapes.', e?.message ?? ''));
   // The rush: arms of light that strike beside its own, more than it has, each blow a blur (made at the first rush,
   // from its own arms, and again if the figure is changed)
   let ghosts = [];
   const ghostLight = new THREE.MeshBasicMaterial({ color: new THREE.Color(1.25, 1.0, 0.45), transparent: true, opacity: 0, depthWrite: false });
   const SPOTS = [[-0.34, 0.16, 0.12], [0.34, 0.16, 0.12], [-0.22, -0.22, 0.2], [0.22, -0.22, 0.2], [-0.5, 0.36, -0.05], [0.5, 0.36, -0.05]];
+  // (and behind it, a spray of fists of spirit, greater than its own, thrown out past it and gone, over and over: the
+  // weight behind the rush)
+  let spirits = [];
+  const SPIRITS = 16;
   const rush = () => {
+    if (!spirits.length) {
+      for (let i = 0; i < SPIRITS; i++) {
+        const a = arms[i % 2], m = ghostLight.clone(), f = a.fist.clone(true), g = new THREE.Group();
+        f.traverse((o) => { if (o.isMesh) o.material = m; });
+        f.position.set(0, 0, 0); f.rotation.set(-Math.PI / 2, 0, 0); g.add(f); body.add(g);
+        g.userData = { m, t: Math.random(), rate: 0.7 + Math.random() * 0.7, base: V() };
+        const u = g.userData; u.base.set((Math.random() - 0.5) * 2.6, 1.1 + Math.random() * 1.7, -0.5 - Math.random() * 1.1); g.scale.setScalar(1.3 + Math.random() * 0.8);
+        spirits.push(g);
+      }
+    }
     if (ghosts.length) return;
     SPOTS.forEach(([x, y, z], i) => {
       const a = arms[i % 2], g = new THREE.Group(), u = a.upper.clone(true);
@@ -193,6 +208,9 @@ export function createGuardian({ scene, fx, ruin, heard, time = null, impact = n
   let trip = null, perform = null, parked = null, final = false, pendingStop = 0;
   const kdir = V(0, 0.3, 1);              // the way a blow throws
   let hitStop = 0, shakeNow = 0, oraHits = 0, blows = 0;
+  // (thrown by a great blow: how long they are watched for, how far into it, where they were, how fast they went)
+  let flying = 0, flyFor = 0, haveLast = false, crashes = 0, lastSpeed = 0, lastVy = 0;
+  const lastFoe = V(), flyV = V();
   const lastBlow = V();
   // (over the view: the mark, a ring of gold; the way, a dashed line of gold; a red ring on the foe when it holds to them)
   const svgNS = 'http://www.w3.org/2000/svg';
@@ -269,7 +287,18 @@ export function createGuardian({ scene, fx, ruin, heard, time = null, impact = n
     lastBlow.copy(at); blows++;
     const big = heavy && final, throwBy = big ? THROW_RUSH : heavy ? THROW_PUNCH : 0.6;
     ruin?.blast(at, big ? 3.4 : heavy ? 2.4 : 1.3, big ? 7 : heavy ? 4.5 : 1.5);
-    hooks.hit?.(at.clone(), heavy, kdir.clone(), throwBy, big);
+    const hitOk = hooks.hit?.(at.clone(), heavy, kdir.clone(), throwBy, big);
+    // the ground under a blow is torn: a great blow digs a crater; the rush, a hole now and then
+    const g = ground?.(at.x, at.z) ?? -1e9;
+    if (heavy && at.y - g < 3) { dig?.(at.x, at.z, big ? 2.3 : 1.5, big ? 0.95 : 0.55); ruin?.heave?.(at.x, at.z, big ? 3 : 2, { sods: big ? 4 : 2, clods: big ? 12 : 6, power: 0.7, up: 3 }); }
+    else if (!heavy && at.y - g < 2.6 && oraHits % 3 === 0) chip?.(at.x, at.z, 0.8, 0.22);
+    // struck: the blow goes on through them, in rings of air out of their back
+    if (hitOk) {
+      const f = foeChest() ?? at;
+      for (let r = 0; r < (heavy ? 3 : 1); r++) { const q = f.clone().addScaledVector(kdir, 0.9 + r * 0.9); fx.spawn({ kind: 6, x: q.x, y: q.y, z: q.z, life: heavy ? 0.12 + r * 0.04 : 0.06, size: heavy ? [0.9 + r * 0.5, 2.2 + r * 0.8] : [0.45, 1.0], colour: [1.6, 1.4, 0.8], alpha: heavy ? 0.7 - r * 0.15 : 0.4 }); }
+      // (thrown: watched as they fly, for what they strike)
+      if (heavy) { flying = 3.5; flyFor = 0; haveLast = false; crashes = 0; }
+    }
     // impact frames: long and hard for a great blow; for the rush, every fourth blow, a flicker
     if (heavy) { impact?.hit(at, big ? 0.22 : 0.14, 0.5); hitStop = big ? 0.14 : 0.09; shakeNow = Math.max(shakeNow, big ? 1.5 : 1.0); }
     else if (++oraHits % 4 === 0) { impact?.hit(at, 0.035, 0.5); shakeNow = Math.max(shakeNow, 0.25); }
@@ -318,6 +347,8 @@ export function createGuardian({ scene, fx, ruin, heard, time = null, impact = n
     get shake() { return shakeNow; },
     /** Where its last blow landed, and how many it has thrown (for checks). */
     get lastBlow() { return lastBlow; }, get blows() { return blows; },
+    /** How many times what they were thrown into has broken, since the last great blow (for checks). */
+    get crashes() { return crashes; },
     get shown() { return on > 0.02; },
     /** Where it floats (its feet, as it were). */
     get at() { return root.position; },
@@ -327,6 +358,32 @@ export function createGuardian({ scene, fx, ruin, heard, time = null, impact = n
       clock += realDt;
       hitStop = Math.max(0, hitStop - realDt); shakeNow = Math.max(0, shakeNow - realDt * 3);
       if (camera) cam = camera;
+      // thrown: if they are stopped short going fast (a trunk, a stone, a wall) or come down hard, what they struck breaks
+      if (flying > 0) {
+        flying -= realDt; flyFor += realDt;
+        const f = foeChest(), still = hitStop > 0 || mode !== 'idle' || (time && time.phase !== 'idle');
+        if (!f || still || realDt <= 0) haveLast = false;
+        else {
+          if (haveLast) {
+            flyV.subVectors(f, lastFoe).divideScalar(realDt);
+            const sp = Math.hypot(flyV.x, flyV.z);
+            const wall = flyFor > 0.12 && lastSpeed > 6 && sp < lastSpeed * 0.35, floor = flyFor > 0.2 && lastVy < -7 && flyV.y > -1;
+            if ((wall || floor) && crashes < 3) {
+              crashes++;
+              const at = f.clone(), gy = ground?.(at.x, at.z) ?? at.y - 1.1;
+              ruin?.blast(at, 3, 6.5);
+              dig?.(at.x, at.z, floor ? 2.6 : 1.9, floor ? 1.1 : 0.7);
+              ruin?.heave?.(at.x, at.z, floor ? 3.2 : 2.4, { sods: 5, clods: 14, power: 0.9, up: 4 });
+              impact?.hit(at, 0.1, 0.5); shakeNow = Math.max(shakeNow, 1.3); hitStop = Math.max(hitStop, 0.06);
+              for (let k = 0; k < 30; k++) fx.spawn({ kind: 1, x: at.x, y: gy + 0.3, z: at.z, vx: (Math.random() - 0.5) * 14, vy: 3 + Math.random() * 9, vz: (Math.random() - 0.5) * 14, life: 0.6, size: [0.09, 0.02], colour: [0.55, 0.45, 0.32], drag: 1.5 });
+              fx.spawn({ kind: 6, x: at.x, y: at.y, z: at.z, life: 0.18, size: [1.8, 4.2], colour: [1.4, 1.2, 0.9], alpha: 0.7 });
+              heard?.('golem', { what: 'step', x: at.x, z: at.z });
+            }
+            lastSpeed = sp; lastVy = flyV.y;
+          }
+          lastFoe.copy(f); haveLast = true;
+        }
+      }
       // the stand's bar, as the Cleave: a press takes the mark out; pressed again and held, the way is drawn; let go, it goes
       if (standOn && feet && look && cam) {
         const pressed = down && !downWas;
@@ -479,6 +536,15 @@ export function createGuardian({ scene, fx, ruin, heard, time = null, impact = n
         u.upper.position.z = 0.25 * k;
       }
 
+      for (const g of spirits) {
+        const u = g.userData; g.visible = ora > 0.03;
+        if (!g.visible) continue;
+        u.t += realDt * RATE * 0.3 * u.rate;
+        if (u.t >= 1) { u.t -= 1; u.base.set((Math.random() - 0.5) * 2.6, 1.1 + Math.random() * 1.7, -0.5 - Math.random() * 1.1); }
+        // (each thrown from behind, out past its shoulders, and gone)
+        g.position.copy(u.base).add(tmp.set(-u.base.x * 0.35 * u.t, 0, 2.2 * u.t));
+        u.m.opacity = 0.5 * ora * on * Math.sin(Math.PI * u.t);
+      }
       // the arms
       for (let i = 0; i < arms.length; i++) {
         const a = arms[i];

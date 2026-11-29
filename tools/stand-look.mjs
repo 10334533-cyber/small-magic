@@ -25,7 +25,7 @@ console.log('stand on:', await p.evaluate(() => window.lab.guardian.standOn));
 // before the dummy, seven and a half metres off, facing it
 await p.evaluate(() => { const { lab } = window, d = lab.rival.feet; lab.teleport(d.x - 7.5, d.z, d.x, d.z); });
 await step(30);
-await p.evaluate(() => { const r = window.lab.rival; window.__k = []; const k = r.knock.bind(r), w = r.warded.bind(r); r.knock = (v) => { window.__k.push(['knock', v.toArray().map((x) => +x.toFixed(1))]); return k(v); }; r.warded = (...a) => { window.__k.push(['hurt', a[0]]); return w(...a); }; });
+await p.evaluate(() => { const r = window.lab.rival; window.__k = []; const k = r.knock.bind(r), w = r.warded.bind(r); r.knock = (v, ...more) => { window.__k.push(['knock', v.toArray().map((x) => +x.toFixed(1))]); return k(v, ...more); }; r.warded = (...a) => { window.__k.push(['hurt', a[0]]); return w(...a); }; });
 const down = (v) => p.evaluate((v) => { window.__down = v; }, v);
 const steer = (x, y) => p.evaluate(([x, y]) => window.lab.guardian.steer(x, y), [x, y]);
 // as the Cleave: a press takes the mark out (here on the dummy, before them); `aim` carries it first; pressed again
@@ -41,8 +41,8 @@ const send = async (key, name, after, { aim = [0, 0], stroke = [] } = {}) => {
   const before = await dummy();
   await down(false); await step(8); await shot(`${name}-fly`);
   for (const [n, tag] of after) { await step(n); await shot(`${name}-${tag}`); }
-  await step(40);
-  console.log(name, 'dummy before', before, 'after', await dummy(), JSON.stringify(await p.evaluate(() => window.__k.splice(0))).slice(0, 300));
+  await step(150);
+  console.log(name, 'dummy before', before, 'after', await dummy(), JSON.stringify(await p.evaluate(() => window.__k.splice(0))).slice(0, 200), 'crashes:', await p.evaluate(() => window.lab.guardian.crashes));
 };
 // a way from the left of the dummy, across to it, hooking up and to the right as it comes to them
 const HOOK = { aim: [-0.14, 0.04], stroke: [...Array(14).fill([0.01, 0]), ...Array(5).fill([0.008, -0.007])] };
@@ -54,6 +54,7 @@ try {
   await p.keyboard.press('Digit1'); await step(50); await shot('recalled');
   console.log('called back:', !(await p.evaluate(() => window.lab.guardian.away)), 'm from them:', await gap());
   await step(10);
+  await step(240); // (the dummy walks back to its place first)
   await p.evaluate(() => { const { lab } = window, d = lab.rival.feet; lab.teleport(d.x - 7.5, d.z, d.x, d.z); }); await step(30);
   await send('Digit3', 'ora', [[30, 'rush'], [64, 'finish']]);
   await step(120);
