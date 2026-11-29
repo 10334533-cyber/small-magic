@@ -6,7 +6,7 @@
 // back a few seconds later, whole, where it first stood. The bars: yours at the foot of the view, the rival's at its
 // head, each with a trail that shows what was just lost, and a flash at the edge of the view when you are struck.
 
-const MOST = 100, YOU_BACK = 3, RIVAL_BACK = 4;
+const MOST = 100, YOU_BACK = 3, RIVAL_BACK = 4, NO_HARM = true;
 
 export function createLife({ parent = document.body } = {}) {
   const css = `
@@ -83,6 +83,8 @@ export function createLife({ parent = document.body } = {}) {
         }
         return n;
       }
+      // (for now, no one loses any: the blow lands, is seen and felt, but takes nothing)
+      if (NO_HARM) return n;
       s.hp = Math.max(0, s.hp - n);
       show(who);
       if (who === 'you') { flash = Math.min(1, flash + 0.35 + n / 60); }
