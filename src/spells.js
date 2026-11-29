@@ -48,13 +48,16 @@ export const COOL = { slash: 0.7, sky: 5, skybreak: 4, zoltraak: 2, great: 20, c
 /** The other button's spell, for each that has one (it waits on its own). */
 const ALT = { sky: 'skybreak', cleave: 'slash', zoltraak: 'great', barrier: 'sphere', red: 'redshot' };
 
-export function createSpells({ world, air, fx, fire, staff, beam, ruin, blast, hole, twister, time, cleave, giant, purple, domain, barrier, zoltraak, grid, gojo, earth, camera, walker, dom, onSelect }) {
+export function createSpells({ blueMoon = null, world, air, fx, fire, staff, beam, ruin, blast, hole, twister, time, cleave, giant, purple, domain, barrier, zoltraak, grid, gojo, earth, camera, walker, dom, onSelect }) {
   const U = air.uniforms, rnd = fx.rnd, cols = SPELLS.map((s) => new THREE.Color(s.colour));
   const dir = V(0, 0, -1), tip = V(0, 0, 0), tmp = V(0, 0, 0), flat = V(0, 0, 0);
   const bolts = [], gusts = [], flash = { x: 0, y: -999, z: 0, power: 0, r: 1, c: [1, 1, 1] }, shock = { x: 0, z: 0, r: 1, power: 0 };
+  // (Blue's bead held: blueMoon, gather.js)
+  let blueHeld = false;
   let selected = 0, down = false, hold = 0, sealPower = 0, cooldown = 0, kick = 0, beamPower = 0, beamKind = 'frost', channel = false, tether = false, leash = false;
   const beamTo = V(0, 0, -1);
   const select = (i) => {
+    if (blueHeld) { blueHeld = false; blueMoon?.release(); }
     // (while a domain is held, another spell's key says whose it is, and the spell in hand stays as it is)
     if (SPELLS[selected]?.key === 'domain' && domain?.choose(SPELLS[((i % SPELLS.length) + SPELLS.length) % SPELLS.length].key)) return;
     if (time && time.phase !== 'idle' && ((i % SPELLS.length) + SPELLS.length) % SPELLS.length !== selected) time.end(); if (channel) { channel = false; blast.cancel(); } if (tether) { tether = false; hole.release(); } if (leash) { leash = false; twister.release(); } cleave?.cancel(); purple?.cancel(); domain?.cancel(); barrier?.cancel(); zoltraak?.cancel(); earth?.cancel(); sky?.cancel(); if (giant?.busy && giant.phase !== 'after') giant.clear(); selected = ((i % SPELLS.length) + SPELLS.length) % SPELLS.length; hold = 0; onSelect?.(selected); };
@@ -156,7 +159,7 @@ export function createSpells({ world, air, fx, fire, staff, beam, ruin, blast, h
     /** What is in the air: the fire bolts ({ p, v }) and the gusts ({ x, z, dx, dz, wide }), for whoever would get out of their way. */
     get bolts() { return bolts; }, get gusts() { return gusts; },
     /** Whatever is being cast or is in the air comes to nothing (the world is being put back). */
-    reset() { bolts.length = 0; gusts.length = 0; if (channel) { channel = false; blast.cancel(); } if (tether) { tether = false; hole.release(); } if (leash) { leash = false; twister.release(); } cleave?.clear(); grid?.clear(); giant?.clear(); purple?.clear(); gojo?.clear(); earth?.clear(); sky?.clear(); domain?.clear(); barrier?.clear(); zoltraak?.clear(); down = false; hold = 0; cooldown = 0.4; flash.power = 0; shock.power = 0; },
+    reset() { bolts.length = 0; gusts.length = 0; if (channel) { channel = false; blast.cancel(); } if (tether) { tether = false; hole.release(); } if (leash) { leash = false; twister.release(); } cleave?.clear(); grid?.clear(); giant?.clear(); purple?.clear(); gojo?.clear(); blueHeld = false; blueMoon?.clear(); earth?.clear(); sky?.clear(); domain?.clear(); barrier?.clear(); zoltraak?.clear(); down = false; hold = 0; cooldown = 0.4; flash.power = 0; shock.power = 0; },
     /** How bright the last burst still is to the eye, 0 to 1. */
     get glare() { return flash.power * flash.power * Math.max(0, 1 - Math.hypot(flash.x - camera.position.x, flash.z - camera.position.z) / 50); },
     blast, hole, twister, cleave, giant, purple, domain, barrier, zoltraak, grid, gojo,
@@ -166,7 +169,7 @@ export function createSpells({ world, air, fx, fire, staff, beam, ruin, blast, h
       // (a spell that is waiting does not start, though one already begun goes on; with the melee in hand, none does)
       const rawDown = down, rawAlt = altNow; raw.down = down; raw.alt = altNow;
       for (const k in cd) cd[k] = Math.max(0, cd[k] - realDt);
-      const busyNow = Boolean(sky?.grabbing) || Boolean(sky?.charging) || Boolean(earth?.drawing) || (spell.key === 'zoltraak' && zoltraak && zoltraak.phase !== 'idle') || (spell.key === 'cleave' && cleave && cleave.phase !== 'idle') || (spell.key === 'barrier' && barrier?.phase === 'draw') || (spell.key === 'domain' && domain && domain.phase !== 'idle') || (spell.key === 'purple' && purple && (purple.phase === 'gather' || purple.phase === 'ready')) || (spell.key === 'time' && time && time.phase !== 'idle') || (spell.key === 'blue' && Boolean(gojo?.tracing));
+      const busyNow = blueHeld || Boolean(sky?.grabbing) || Boolean(sky?.charging) || Boolean(earth?.drawing) || (spell.key === 'zoltraak' && zoltraak && zoltraak.phase !== 'idle') || (spell.key === 'cleave' && cleave && cleave.phase !== 'idle') || (spell.key === 'barrier' && barrier?.phase === 'draw') || (spell.key === 'domain' && domain && domain.phase !== 'idle') || (spell.key === 'purple' && purple && (purple.phase === 'gather' || purple.phase === 'ready')) || (spell.key === 'time' && time && time.phase !== 'idle') || (spell.key === 'blue' && Boolean(gojo?.tracing));
       if (meleeOn || ((cd[spell.key] ?? 0) > 0 && !busyNow)) down = false;
       if (meleeOn || (ALT[spell.key] && (cd[ALT[spell.key]] ?? 0) > 0)) altNow = false;
       const before = { z: zoltraak?.phase, c: cleave?.phase, b: barrier?.phase, d: domain?.phase, t: time?.phase, e: Boolean(earth?.drawing), bo: Boolean(gojo?.blueOpen) };
@@ -229,9 +232,20 @@ export function createSpells({ world, air, fx, fire, staff, beam, ruin, blast, h
         if (!hit.none && hit.dist < 45) at.addScaledVector(dir, -2.6);
         at.y = Math.max(at.y, Math.max(world.ground(at.x, at.z), world.water) + 2.8);
         if (camera.position.distanceTo(at) < 8) at.copy(camera.position).addScaledVector(dir, 8);
-        if (down && !downWas && !altNow) { gojo.blue(at); kick = 1.2; }
+        if (down && !downWas && !altNow) {
+          gojo.blue(at); kick = 1.2;
+          // (and, as Gather does, the meadow goes up to it: to Blue's own light)
+          if (blueMoon && !blueMoon.busy) { blueMoon.begin(tip, camera.position, gojo.blueAt ?? at); blueHeld = true; }
+        }
+        // held, the meadow goes up to it; let go (or held as long as it can be), what it has made falls
+        if (blueHeld) {
+          // (it goes after Blue's light, wherever that is carried; Blue gone, it is let go)
+          if (gojo.blueOpen && down) { gojo.keepBlue(); blueMoon.follow(gojo.blueAt); }
+          if (!down || !gojo.blueOpen || blueMoon.hold(dt)) { blueMoon.release(); blueHeld = false; kick = Math.max(kick, 1.4); }
+          else { const h = blueMoon.heat; kick = Math.max(kick, blueMoon.tremble * (0.55 + 0.45 * Math.sin(U.uNow.value * 53) * Math.sin(U.uNow.value * 37))); target = blueMoon.ground; seal = 0.3 + 0.3 * h; }
+        }
         gojo.trace(altNow, at);
-        power = 1.3 + (gojo.blueOpen ? 0.5 : 0) + (gojo.tracing ? 0.6 : 0); circle = gojo.tracing ? 0.8 : 0.3;
+        power = 1.3 + (gojo.blueOpen ? 0.5 : 0) + (gojo.tracing ? 0.6 : 0) + (blueHeld ? 1.3 * blueMoon.heat : 0); circle = gojo.tracing ? 0.8 : blueHeld ? 0.3 + 0.7 * blueMoon.heat : 0.3;
         hold = 0;
       } else if (spell.key === 'cleave' && cleave) {
         // The Cleave: held, the staff draws its line across the view; let go, everything it crossed is cut (cleave.js)
@@ -487,6 +501,7 @@ export function createSpells({ world, air, fx, fire, staff, beam, ruin, blast, h
       hole.update(dt, realDt, camera.position);
       twister.update(dt, realDt, camera.position);
       purple?.update(dt, realDt, camera.position);
+      blueMoon?.update(dt, realDt, camera);
       gojo?.update(dt, realDt, camera.position);
       earth?.update(dt, realDt);
       barrier?.update(realDt, realDt); if (walker) barrier?.sphereAt(V(walker.feet.x, walker.feet.y + 1.1, walker.feet.z));

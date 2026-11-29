@@ -102,6 +102,8 @@ export function createGojo({ air, world, fx, ruin, scene, heard }) {
     /** Blue, if it is open: where, for whatever flies near it to be drawn in (zoltraak.js asks this). */
     sink(p) { if (!blue.on) return null; const d = p.distanceTo(blue.p); return d < BLUE_PULL ? { at: blue.p, r: BLUE_R + 0.4, d } : null; },
     get blueOpen() { return blue.on; }, get blueAt() { return blue.p; },
+    /** Blue kept open while what it gathers is still held (spells.js, gather.js): it does not run out meanwhile. */
+    keepBlue() { if (blue.on) blue.t = Math.min(blue.t, 1); },
     get tracing() { return trace.length > 0; },
     /** The cone, from the eye along the look. Says whether it went. */
     red(eye, dir) {
