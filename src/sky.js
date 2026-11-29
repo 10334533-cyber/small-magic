@@ -75,9 +75,8 @@ export function createSky({ world, ruin, fx, camera, heard, impact, scene }) {
   for (let i = 0; i < GLASS; i++) { gM.makeScale(0, 0, 0); glass.setMatrixAt(i, gM); }
   /** The whole strand of grabbed space falls as glass: from where it was taken (broad) to the hand (fine), thrown along `way`. */
   function strandAsGlass(from, toP, r, way, speed, n) {
-    let L = 0; for (let i = 0; i < 7; i++) L += PATH[i].distanceTo(PATH[i + 1]); void from; void toP;
-    const steps = Math.max(1, Math.round(L / 1.5));
-    for (let k = 0; k <= steps; k++) { const u = k / steps, at = pathAt(u, V()), w = r * (1 - 0.8 * u) * 0.6; fallAsGlass(at, Math.max(0.3, w), way, speed * (0.7 + 0.3 * (1 - u)), Math.max(3, Math.round((n / (steps + 1)) * (1.4 - u)))); }
+    const L = from.distanceTo(toP), steps = Math.max(1, Math.round(L / 1.5));
+    for (let k = 0; k <= steps; k++) { const u = k / steps, at = from.clone().lerp(toP, u), w = r * (1 - 0.8 * u) * 0.6; fallAsGlass(at, Math.max(0.3, w), way, speed * (0.7 + 0.3 * (1 - u)), Math.max(3, Math.round((n / (steps + 1)) * (1.4 - u)))); }
   }
   /** The cracks about `c`, so wide, fall as glass: thrown along `way` (or out from the middle), so hard. */
   function fallAsGlass(c, r, way, speed, n) {
@@ -110,28 +109,6 @@ export function createSky({ world, ruin, fx, camera, heard, impact, scene }) {
   const hooks = { rival: null, bolts: null, hand: null, zolts: null, mine: null };
   const to = new THREE.Vector2(0.5, 0.5), hand = V();
   let thin = 1, handSeen = false, d0 = 0;
-  // the strand is drawn where the look leads it: its tip a metre before them along the look, the way it has come kept,
-  // so that it bends as the look sweeps; how tight it is, is how long it has been drawn
-  const PATH = Array.from({ length: 8 }, () => V()), trail = [], tip = V(), lastTip = V(), realHand = V(), lastDir = V(), lastAt = V();
-  let travel = 0;
-  /** The point so far along the strand (0: where it was taken; 1: its tip). */
-  function pathAt(u, out) {
-    const f = Math.max(0, Math.min(1, u)) * 7, i = Math.min(6, Math.floor(f));
-    return out.copy(PATH[i]).lerp(PATH[i + 1], f - i);
-  }
-  /** The strand laid again through where it was taken, the way it came, and its tip: eight points, evenly along it. */
-  function lay() {
-    const pts = [P, ...trail, tip], cum = [0];
-    for (let i = 1; i < pts.length; i++) cum.push(cum[i - 1] + pts[i].distanceTo(pts[i - 1]));
-    const L = cum[cum.length - 1];
-    for (let k = 0, j = 1; k < 8; k++) {
-      const s = (L * k) / 7;
-      while (j < pts.length - 1 && cum[j] < s) j++;
-      const seg = Math.max(1e-6, cum[j] - cum[j - 1]);
-      PATH[k].copy(pts[j - 1]).lerp(pts[j], Math.max(0, Math.min(1, (s - cum[j - 1]) / seg)));
-    }
-    return L;
-  }
   // ---- what the strand has caught: shots (fire bolts, Zoltraak's), held in it as it is drawn, and the one it caught,
   // held in it too and drawn out with it; all flung toward its tip when it snaps, and then theirs no more, but ours ----
   const held = [];
@@ -139,13 +116,9 @@ export function createSky({ world, ruin, fx, camera, heard, impact, scene }) {
   const END = V(), segD = V(), tmp3 = V();
   /** How far p is from the strand (from where it was taken to end), and how far along it (0 to 1). */
   function onStrand(p, end) {
-    void end; let best = { d: Infinity, u: 0 };
-    for (let i = 0; i < 7; i++) {
-      segD.copy(PATH[i + 1]).sub(PATH[i]); const L2 = Math.max(1e-6, segD.lengthSq());
-      const s = Math.max(0, Math.min(1, tmp3.copy(p).sub(PATH[i]).dot(segD) / L2)), d = tmp3.copy(PATH[i]).addScaledVector(segD, s).distanceTo(p);
-      if (d < best.d) best = { d, u: (i + s) / 7 };
-    }
-    return best;
+    segD.copy(end).sub(P); const L2 = Math.max(1e-6, segD.lengthSq());
+    const u = Math.max(0, Math.min(1, tmp3.copy(p).sub(P).dot(segD) / L2));
+    return { d: tmp3.copy(P).addScaledVector(segD, u).distanceTo(p), u };
   }
   /** The width of the strand there, in metres: broad where it was taken, thinner toward the hand. */
   const widthAt = (u) => (R * 0.55) * (1 - u * (1 - thin) * 0.8) + 1;
@@ -167,7 +140,7 @@ export function createSky({ world, ruin, fx, camera, heard, impact, scene }) {
     for (const h of held) {
       const w = widthAt(h.u) * 0.5;
       stir.set(Math.sin(clock * 3 + h.seed), Math.cos(clock * 2.3 + h.seed), Math.sin(clock * 2.7 + h.seed * 2)).multiplyScalar(0.25);
-      pathAt(h.u, tmp3).addScaledVector(h.off, w).add(stir);
+      tmp3.copy(P).lerp(end, h.u).addScaledVector(h.off, w).add(stir);
       h.o.p.lerp(tmp3, Math.min(1, realDt * 9));
       if (h.kind === 'bolt') { h.o.v.set(0, 0, 0); h.o.life = 0; }
       fx.spawn({ kind: 6, x: h.o.p.x, y: h.o.p.y, z: h.o.p.z, life: 0.05, size: h.kind === 'bolt' ? [0.7 + 0.5 * (h.o.big ?? 0), 0.7] : [0.35, 1.1], colour: h.kind === 'bolt' ? [1, 0.5, 0.12] : [0.85, 0.7, 1], alpha: 0.7 });
@@ -175,13 +148,13 @@ export function createSky({ world, ruin, fx, camera, heard, impact, scene }) {
     }
     const rv = hooks.rival;
     if (rivalHeld && rv?.present) {
-      pathAt(rivalU, tmp3);
-      rv.hold?.(tmp3, 1 + 1.6 * k, V().copy(pathAt(Math.min(1, rivalU + 0.1), V())).sub(pathAt(Math.max(0, rivalU - 0.1), V())).normalize());
+      tmp3.copy(P).lerp(end, rivalU);
+      rv.hold?.(tmp3, 1 + 1.6 * k, V().copy(end).sub(P).normalize());
     } else rivalHeld = false;
   }
   /** It snaps: all it held flung toward its tip, and ours now. (k: how tight it was.) */
   function flingWhat(end, k) {
-    const dir = V().copy(end).sub(PATH[5]);
+    const dir = V().copy(end).sub(P);
     if (dir.lengthSq() < 0.25) dir.copy(worldDrag.lengthSq() > 1e-6 ? worldDrag : V(0, 0, -1).applyQuaternion(camera.quaternion));
     dir.normalize();
     for (const h of held) {
@@ -257,11 +230,7 @@ export function createSky({ world, ruin, fx, camera, heard, impact, scene }) {
     get tension() { return tension; },
     get shake() { return shake; },
     /** What the eye sees of it (page.js sky, skyCrack). */
-    get place() { return P; },
-    /** Where the hand reaches: the strand's tip while it is drawn, else where it was taken. */
-    get reachTo() { return grabbing ? tip : P; }, get travel() { return travel; },
-    /** The strand: eight points along it, where it was taken to its tip (all where it was taken, when there is none). */
-    get path() { if (!grabbing) for (const p of PATH) p.copy(P); return PATH; }, get radius() { return charging ? R * 1.3 : 2.6; },
+    get place() { return P; }, get radius() { return charging ? R * 1.3 : 2.6; },
     /** How much of the strand has cracked (0 to 1). */
     get strandCracked() { return grabbing ? Math.max(0, Math.min(1, (tension / BREAK - 0.62) / 0.38)) ** 1.3 : 0; }, get power() { return power; }, get drag() { return drag; }, get t() { return clock; },
     get crackAt() { return crackAt; }, get crackR() { return crackR; }, get crackAmt() { return crackAmt; },
@@ -292,36 +261,38 @@ export function createSky({ world, ruin, fx, camera, heard, impact, scene }) {
         // (taken right before the hand that takes it: a pace out from it, along the look)
         const hh = hooks.hand?.(hand); tmp.set(0, 0, -1).applyQuaternion(camera.quaternion);
         if (hh) P.copy(hh).addScaledVector(tmp, 1.3); else P.copy(camera.position).addScaledVector(tmp, 2.6);
-        void at; d0 = camera.position.distanceTo(P); trail.length = 0; travel = 0; lastTip.set(0, NaN, 0);
+        void at; d0 = camera.position.distanceTo(P);
         heard?.('zoltraak', { what: 'gather' });
       }
       if (!grabbing) return null;
       t += realDt;
-      // its tip: a metre before them, along the look (never behind them); the way it has come kept, so that it bends
-      const hr = hooks.hand?.(realHand);
+      // drawn: where the grabbed place is on the screen now, from the middle of the view (where it was taken), is how far it is pulled
+      proj.copy(P).project(camera);
+      // (behind the eye now: drawn as far as it can be across the view, and held still)
+      const behind = proj.z > 1;
+      const asp = camera.aspect;
+      drag.set(-proj.x * asp * 0.5, -proj.y * 0.5);
+      if (behind) drag.set(-Math.sign(proj.x || 1) * 0.7, 0);
+      // how far it is drawn: by how far they have turned from where they took it (it is taken right before them, so
+      // it is turning away that pulls it), and by walking off from it; a little by how long it is held
       tmp.set(0, 0, -1).applyQuaternion(camera.quaternion);
-      tip.copy(camera.position).addScaledVector(tmp, (hr ? camera.position.distanceTo(hr) : 0) + 1);
-      // (drawn by the look's sweep about them, in turns, and by walking off)
-      { const c = camera.position, d = V(0, 0, -1).applyQuaternion(camera.quaternion);
-        if (!Number.isNaN(lastTip.y)) { const ang = Math.acos(Math.max(-1, Math.min(1, d.dot(lastDir)))), walk = c.distanceTo(lastAt); if (walk < 3) travel += ang + walk * 0.12; }
-        lastDir.copy(d); lastAt.copy(c); lastTip.copy(tip); }
-      const last = trail.length ? trail[trail.length - 1] : P;
-      if (tip.distanceTo(last) > 0.35) { trail.push(tip.clone()); if (trail.length > 80) trail.splice(0, 2, trail[0].clone().lerp(trail[1], 0.5)); }
-      const L = lay();
-      // how tight: by how far it has been drawn (the look's sweep, and walking), a little by how long it is held; the
-      // same wherever it lies, before them or behind
-      tension = Math.min(BREAK + 0.01, travel * 0.25 + t * 0.01);
+      const ang = Math.acos(Math.max(-1, Math.min(1, tmp.dot(tmp2.copy(P).sub(camera.position).normalize()))));
+      const far = ang / 1.3 + Math.max(0, camera.position.distanceTo(P) - d0) * 0.08;
+      tension = Math.min(BREAK + 0.01, far * 0.5 + t * 0.01);
       thin = 1 - 0.45 * Math.max(0, (tension / BREAK - 0.5) / 0.5) ** 1.5;
-      // the strand ends at its tip, and the hand reaches for it
-      hand.copy(tip); handSeen = true; const h = tip;
-      proj.copy(tip).project(camera); to.set(proj.x * 0.5 + 0.5, proj.y * 0.5 + 0.5);
-      if (hr) fx.spawn({ kind: 6, x: hr.x, y: hr.y, z: hr.z, life: 0.06, size: [0.12, 0.5], colour: [1.6, 1.5, 1.2], alpha: 0.6 });
-      // the way it is pulled, in the world: as its tip points; and on the screen, the same
-      worldDrag.copy(tip).sub(PATH[5]); if (worldDrag.lengthSq() > 1e-6) worldDrag.normalize().multiplyScalar(0.5);
-      proj.copy(PATH[5]).project(camera); tmp2.copy(tip).project(camera);
-      drag.set((tmp2.x - proj.x) * camera.aspect, tmp2.y - proj.y);
-      const far = L;
-      drag.copy(far > 0.3 && drag.lengthSq() > 1e-8 ? drag.normalize() : new THREE.Vector2(0.8, -0.35).normalize()).multiplyScalar(0.11);
+      // the hand that holds it, and the strand from it to where it was taken
+      const h = hooks.hand?.(hand); handSeen = Boolean(h);
+      if (h) { proj.copy(h).project(camera); to.set(proj.x * 0.5 + 0.5, proj.y * 0.5 + 0.5); } else to.set(0.5, 0.5);
+      if (h) {
+        fx.spawn({ kind: 6, x: h.x, y: h.y, z: h.z, life: 0.06, size: [0.12, 0.5], colour: [1.6, 1.5, 1.2], alpha: 0.6 });
+      }
+      proj.copy(P).project(camera);
+      // (the way it is pulled, in the world: across the view as the screen's x, up it as its y)
+      tmp.set(1, 0, 0).applyQuaternion(camera.quaternion); tmp2.set(0, 1, 0).applyQuaternion(camera.quaternion);
+      worldDrag.copy(tmp).multiplyScalar(drag.x).addScaledVector(tmp2, drag.y);
+      // what the eye sees: smeared along the pull (a slant, when it has hardly been pulled yet)
+      const dir = far > 0.02 ? drag.clone().normalize() : new THREE.Vector2(0.8, -0.35).normalize();
+      drag.copy(dir).multiplyScalar(0.11);
       power = Math.min(1.0, 0.22 + 0.5 * tension);
       // (cracks begin to run in it as it nears breaking)
       // (where it was taken, cracks run out early and far, the further the tighter it is)
