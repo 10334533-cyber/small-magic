@@ -9,7 +9,8 @@
 // When time is stopped, it rears up with its hand to the sky, and the dial that is written across the sky (time.js)
 // is written behind it too: its hands whirl, and stand still as the world does; wound back, they run back.
 //
-// Its own bar, on 6 (6 again: back to the spells): 1 a great blow, 2 the rush, 3 time stopped. The left button held,
+// Its own bar, on 6 (6 again: back to the spells): 1 calls it back, 2 a great blow, 3 the rush, 4 time stopped. Sent,
+// it stays where the move ended until it is called back (or sent again, from there). The left button held,
 // the mouse draws the way it goes (a line of gold over the view; the eye holds still); let go, it flies along it and
 // does the move at its end. Every great blow: impact frames, the world held an instant, a shake; the last blow throws
 // whoever it strikes far, the way the drawing ended.
@@ -23,9 +24,10 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
 /** Its height (m) about the caster's feet; where it floats (m: to the right, behind, up); how fast it strikes (blows a second). */
-const HOVER = 0.7, SIDE = 1.5, BACK = 0.15, RATE = 16;
+const HOVER = 0.7, SIDE = 1.2, BACK = 0.7, RATE = 16;
 /** The stand's own bar (6 goes to it and back): its moves, each sent along a way drawn with the mouse. */
 export const STAND = [
+  { key: 'standRecall', name: 'Stand: Recall', colour: '#cfe6ff', sides: 3, art: false },
   { key: 'standPunch', name: 'Stand: Punch', colour: '#ffd98a', sides: 4, art: false },
   { key: 'standOra', name: 'Stand: Ora Rush', colour: '#ffb347', sides: 8, art: false },
   { key: 'standWorld', name: 'Stand: Stop Time', colour: '#f6f3ea', sides: 12, art: false },
@@ -174,14 +176,15 @@ export function createGuardian({ scene, fx, ruin, heard, time = null, impact = n
   let dialOn = 0, dialSize = 0, dialHands = 0.9, dialSpin = 0, dialWritten = 0, dialGold = 0, wasPhase = 'idle';
 
   const hooks = { hit: null };
-  // ---- the stand's bar (6): a move chosen on 1 to 3; the left button held, the mouse draws where it goes (the eye
+  // ---- the stand's bar (6): 1 calls it back behind them; a move chosen on 2 to 4; the left button held, the mouse draws where it goes (the eye
   // held still meanwhile); let go, it flies there along the way drawn and does it. The last blow throws whoever it
   // strikes the way the drawing ended: drawn up at the end, they go up; across, across. ----
   let standOn = false, chosen = 0, drawing = false, downWas = false;
   const drawn = [];                       // the way as drawn: turns of the mouse, added up (radians)
   const way = [];                         // the way in the world, from where it floats
   const eyeAt = V(), eyeF = V(), eyeR = V(), eyeU = V();
-  let trip = null, perform = null, final = false, pendingStop = 0;
+  // (`parked`: where it was left after a move, there until it is called back or sent again)
+  let trip = null, perform = null, parked = null, final = false, pendingStop = 0;
   const kdir = V(0, 0.3, 1);              // the way a blow throws
   let hitStop = 0, shakeNow = 0, oraHits = 0, blows = 0;
   const lastBlow = V();
@@ -225,8 +228,10 @@ export function createGuardian({ scene, fx, ruin, heard, time = null, impact = n
   addEventListener('keydown', (e) => {
     if (e.code === 'Digit6' && !e.repeat) { api.toggle(); return; }
     if (!standOn) return;
-    const n = ['Digit1', 'Digit2', 'Digit3'].indexOf(e.code);
-    if (n >= 0) { chosen = n; bar?.select(n); }
+    // 1: called back behind them, from wherever it was left; 2 to 4, the moves
+    if (e.code === 'Digit1') { api.recall(); return; }
+    const n = ['Digit2', 'Digit3', 'Digit4'].indexOf(e.code);
+    if (n >= 0) { chosen = n; bar?.select(n + 1); }
   });
   let on = 0, clock = 0, out = 0, beat = 0, side = 0, lean = 0, twist = 0, ora = 0;
   // (the button: a tap is one great blow; held, the rush. `held` how long it has been down; `punch` how far through
@@ -261,9 +266,18 @@ export function createGuardian({ scene, fx, ruin, heard, time = null, impact = n
     toggle(v = !standOn) {
       if (v === standOn) return;
       standOn = v; drawing = false; drawn.length = 0; way.length = 0; overlay.style.display = 'none';
-      bar?.select(chosen); onToggle?.(standOn);
+      if (!standOn) api.recall();
+      bar?.select(chosen + 1); onToggle?.(standOn);
       heard?.('zoltraak', { what: 'begin' });
     },
+    /** Called back: it leaves where it was and flies back to its place behind them. */
+    recall() {
+      if (!parked && !perform && !trip) return;
+      parked = null; perform = null; trip = null; rushing = false; punch = -1; final = false; drawing = false; way.length = 0; overlay.style.display = 'none';
+      heard?.('golem', { what: 'step', x: pos.x, z: pos.z });
+    },
+    /** Whether it has been left somewhere, out of its place (for checks). */
+    get away() { return Boolean(parked || perform || trip); },
     /** While the way is being drawn, the mouse draws it and the eye holds still: true then. */
     steer(x, y) {
       if (!drawing) return false;
@@ -301,6 +315,7 @@ export function createGuardian({ scene, fx, ruin, heard, time = null, impact = n
           // drawn straight, straight on and a little up)
           const lx = drawn[drawn.length - 1][0] - drawn[Math.max(0, drawn.length - 6)][0], ly = drawn[drawn.length - 1][1] - drawn[Math.max(0, drawn.length - 6)][1];
           const onward = V(eyeF.x, 0, eyeF.z).normalize(), throwWay = Math.hypot(lx, ly) > 0.01 ? eyeR.clone().multiplyScalar(lx).addScaledVector(eyeU, -ly).normalize().add(onward.multiplyScalar(0.45)).normalize() : onward.setY(0.3).normalize();
+          if (len > 0.2) parked = null;
           if (len > 0.2) trip = { pts: way.map((q) => q.clone()), t: 0, len, stopAt: Math.max(0.2, len - REACH_END), move: chosen, throwWay };
           way.length = 0;
         }
@@ -315,7 +330,7 @@ export function createGuardian({ scene, fx, ruin, heard, time = null, impact = n
       const phase = time?.phase ?? 'idle';
       if (phase !== 'idle' && wasPhase === 'idle') { stop = 0; dialWritten = 0; dialSize = 0; }
       wasPhase = phase;
-      const busy = rushing || punch >= 0 || stop >= 0 || standOn || trip || perform;
+      const busy = rushing || punch >= 0 || stop >= 0 || standOn || trip || perform || parked;
       on += ((show || busy ? 1 : 0) - on) * Math.min(1, realDt * 8);
       root.visible = on > 0.02;
       for (const m of mats) m.opacity = Math.min(m === glow ? 1 : 0.95, on * 0.95);
@@ -347,11 +362,12 @@ export function createGuardian({ scene, fx, ruin, heard, time = null, impact = n
         perform.t += realDt; face = perform.face;
         if (perform.move === 1 && rushing && perform.t > RUSH) { rushing = false; final = true; punch = 0; struck = false; }
         const done = perform.move === 2 ? perform.t > 1.3 : (perform.t > 0.1 && punch < 0 && !rushing);
-        if (done) { perform = null; final = false; kdir.set(0, 0.3, 0); }
+        if (done) { parked = { at: perform.at.clone(), face: V(perform.face.x, 0, perform.face.z).normalize() }; perform = null; final = false; kdir.set(0, 0.3, 0); }
       }
       // (time, stopped by the stand: the button of time pressed once, as by a tap)
       if (pendingStop === 1) { time?.hold(true, realDt, feet, pos.clone().setY(pos.y + 1.6)); pendingStop = 2; }
       else if (pendingStop === 2) { time?.hold(false, realDt, feet, pos); pendingStop = 0; }
+      if (!face && parked) face = parked.face;
       if (face) { fwd.set(face.x, 0, face.z); if (fwd.lengthSq() < 1e-4) fwd.set(look.x, 0, look.z); fwd.normalize(); right.set(-fwd.z, 0, fwd.x); look = face; }
       else if (!perform && !trip) kdir.copy(fwd).setY(0.3).normalize();
       if (punch >= 0) punch += realDt;
@@ -366,7 +382,7 @@ export function createGuardian({ scene, fx, ruin, heard, time = null, impact = n
       want.y += HOVER * (1 - Math.min(1, out)) + 0.2 * out + Math.sin(clock * 1.8) * 0.08 + (s >= 0 ? 0.35 * Math.sin(Math.PI * clamp01(s * 1.2)) : 0);
       if (pos.lengthSq() === 0) pos.copy(want);
       pos.lerp(want, Math.min(1, realDt * (p >= 0 ? 14 : 7)));
-      if (trip) pos.copy(trip.at); else if (perform) pos.lerp(perform.at, Math.min(1, realDt * 20));
+      if (trip) pos.copy(trip.at); else if (perform) pos.lerp(perform.at, Math.min(1, realDt * 20)); else if (parked) pos.lerp(parked.at.clone().setY(parked.at.y + Math.sin(clock * 1.8) * 0.08), Math.min(1, realDt * 10));
       if (rushing) pos.addScaledVector(right, (Math.random() - 0.5) * 0.03);
       root.position.copy(pos); root.scale.setScalar(0.6 + 0.4 * on);
       root.rotation.set(0, Math.atan2(fwd.x, fwd.z), 0);

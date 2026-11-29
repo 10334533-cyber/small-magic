@@ -1,4 +1,4 @@
-// The stand's bar (6), driven by hand: each move sent along a way drawn with the mouse (a curve up and to the right),
+// The stand's bar (6), driven by hand: 1 calls it back; each move sent along a way drawn with the mouse (a curve up and to the right),
 // stills to shots/stand-*.jpg (the way being drawn, the flight, the blow landing, the impact frame), and where the
 // dummy is thrown. Runs dist/ as served at http://127.0.0.1:5550/, headless, the clock stepped by hand.
 //   node tools/stand-look.mjs
@@ -38,11 +38,16 @@ const send = async (key, name, after) => {
   console.log(name, 'dummy before', before, 'after', await dummy(), JSON.stringify(await p.evaluate(() => window.__k.splice(0))).slice(0, 400), await p.evaluate(() => [window.lab.guardian.blows, window.lab.guardian.lastBlow.toArray().map((v) => +v.toFixed(2)), window.lab.rival.present]));
 };
 try {
-  await send('Digit1', 'punch', [[6, 'land'], [3, 'after']]);
+  await send('Digit2', 'punch', [[6, 'land'], [3, 'after']]);
+  // left where the blow ended; 1 calls it back behind them
+  const gap = () => p.evaluate(() => { const g = window.lab.guardian.at, f = window.lab.walker.feet; return +Math.hypot(g.x - f.x, g.z - f.z).toFixed(2); });
+  await step(60); console.log('left out there:', await p.evaluate(() => window.lab.guardian.away), 'm from them:', await gap());
+  await p.keyboard.press('Digit1'); await step(50); await shot('recalled');
+  console.log('called back:', !(await p.evaluate(() => window.lab.guardian.away)), 'm from them:', await gap());
+  await step(10);
+  await send('Digit3', 'ora', [[30, 'rush'], [64, 'finish']]);
   await step(120);
-  await send('Digit2', 'ora', [[30, 'rush'], [64, 'finish']]);
-  await step(120);
-  await send('Digit3', 'world', [[20, 'stop']]);
+  await send('Digit4', 'world', [[20, 'stop']]);
   console.log('time', await p.evaluate(() => window.lab.time.phase));
   await p.keyboard.press('Digit6');
   console.log('stand on after 6 again:', await p.evaluate(() => window.lab.guardian.standOn), 'spell bar shown:', await p.evaluate(() => document.getElementById('spells').style.display !== 'none'));

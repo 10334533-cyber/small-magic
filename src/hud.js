@@ -78,7 +78,8 @@ const EMBLEMS = {
   stinger: [{ d: 'M-10 0 H6 M1.6 -4.4 L7.4 0 L1.6 4.4' }, { d: 'M-9.4 -5.2 H-3 M-9.4 5.2 H-3 M-6.6 -2.6 H-1.4 M-6.6 2.6 H-1.4', thin: true }],
   cloud: [{ d: 'M0.6 0 A0.6 0.6 0 1 1 -0.6 0 A2.4 2.4 0 1 1 4.2 0 A4.2 4.2 0 1 1 -4.2 0 A6 6 0 1 1 7.8 0 A7.8 7.8 0 1 1 -7.8 0' }],
   chain: [{ d: 'M-10 -2.6 H-6.4 A2.6 2.6 0 0 1 -6.4 2.6 H-10 A2.6 2.6 0 0 1 -10 -2.6 Z M-3.4 -2.6 H0.2 A2.6 2.6 0 0 1 0.2 2.6 H-3.4 A2.6 2.6 0 0 1 -3.4 -2.6 Z M3.2 -2.6 H6.8 A2.6 2.6 0 0 1 6.8 2.6 H3.2 A2.6 2.6 0 0 1 3.2 -2.6 Z' }, { d: 'M-6.6 0 H-3.2 M0 0 H3.4', thin: true }],
-  // the stand's moves: a fist; blows in a rush, one over the next; a clock, its hands stopped
+  // the stand's moves: an arrow come back round; a fist; blows in a rush, one over the next; a clock, its hands stopped
+  standRecall: [{ d: 'M8 6 A8 8 0 1 0 -7 4 M-7 4 L-9.5 -1 M-7 4 L-2 2.5' }],
   standPunch: [{ d: 'M-7 -5 H3 A4 4 0 0 1 3 5 H-7 Z M-3 -5 V5 M1 -5 V5 M-7 -1 H-10 M-7 2.5 H-10' }],
   standOra: [{ d: 'M-10 -7 H2 M-7 -3.5 H6 M-10 0 H9 M-7 3.5 H6 M-10 7 H2' }, { d: 'M4 -9 L9 -7 M7 -1.5 L11 0 L7 1.5 M4 9 L9 7', thin: true }],
   standWorld: [{ d: 'M0 -9 A9 9 0 1 1 -0.01 -9 Z M0 0 V-6.5 M0 0 L4.5 2.6' }, { d: 'M0 -9 V-7.4 M9 0 H7.4 M0 9 V7.4 M-9 0 H-7.4', thin: true }],
