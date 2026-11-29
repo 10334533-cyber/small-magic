@@ -24,7 +24,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
 /** Its height (m) about the caster's feet; where it floats (m: to the right, behind, up); how fast it strikes (blows a second). */
-const HOVER = 0.7, SIDE = 1.2, BACK = 0.7, RATE = 16;
+const HOVER = 0.45, SIDE = 1.75, BACK = 0.4, RATE = 16;
 /** The stand's own bar (6 goes to it and back): its moves, each sent along a way drawn with the mouse. */
 export const STAND = [
   { key: 'standRecall', name: 'Stand: Recall', colour: '#cfe6ff', sides: 3, art: false },
@@ -233,7 +233,7 @@ export function createGuardian({ scene, fx, ruin, heard, time = null, impact = n
     const n = ['Digit2', 'Digit3', 'Digit4'].indexOf(e.code);
     if (n >= 0) { chosen = n; bar?.select(n + 1); }
   });
-  let on = 0, clock = 0, out = 0, beat = 0, side = 0, lean = 0, twist = 0, ora = 0;
+  let faint = 1, on = 0, clock = 0, out = 0, beat = 0, side = 0, lean = 0, twist = 0, ora = 0;
   // (the button: a tap is one great blow; held, the rush. `held` how long it has been down; `punch` how far through
   // the great blow it is, -1 when there is none; `stop` how far through the casting of time, -1 when there is none)
   let wasAlt = false, held = 0, rushing = false, punch = -1, struck = false, stop = -1;
@@ -333,8 +333,10 @@ export function createGuardian({ scene, fx, ruin, heard, time = null, impact = n
       const busy = rushing || punch >= 0 || stop >= 0 || standOn || trip || perform || parked;
       on += ((show || busy ? 1 : 0) - on) * Math.min(1, realDt * 8);
       root.visible = on > 0.02;
-      for (const m of mats) m.opacity = Math.min(m === glow ? 1 : 0.95, on * 0.95);
-      wisp.opacity = 0.35 * on;
+      // (at rest in its place it is faint, so as not to stand in the way of the view; fainter still while the way is drawn)
+      faint += ((drawing ? 0.3 : (rushing || punch >= 0 || stop >= 0 || trip || perform || parked) ? 1 : 0.55) - faint) * Math.min(1, realDt * 8);
+      for (const m of mats) m.opacity = Math.min(m === glow ? 1 : 0.95, on * 0.95 * faint);
+      wisp.opacity = 0.35 * on * faint;
       if (!root.visible || !feet || !look) { if (dial) dial.visible = false; punch = -1; stop = -1; rushing = false; return; }
       fwd.set(look.x, 0, look.z).normalize(); right.set(-fwd.z, 0, fwd.x);
       // sent: it flies along the way, facing as it goes; at its end, it does what it was sent to do, there
