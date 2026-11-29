@@ -56,7 +56,7 @@ import { createBarrier } from './barrier.js';
 import { createZoltraak } from './zoltraak.js';
 import { createGrid } from './grid.js';
 import { createSlashes } from './slash.js';
-import { createGuardian } from './guardian.js';
+import { createGuardian, STAND } from './guardian.js';
 
 const q = new URLSearchParams(location.search);
 const capture = q.has('capture'), testing = q.has('patch-test');
@@ -252,7 +252,7 @@ if (earth) earth.impact = (p) => impact.hit(p, 0.06);
 // from behind while it is in hand (melee.js)
 let thirdBefore = third;
 const meleeBar = spellBar(document.getElementById('meleeBar'), MELEE);
-const melee = spells ? createMelee({ world, fx, camera, walker, heard: (what, o) => sound?.cue(what, o), sigils, impact, bar: meleeBar, onToggle: (on) => { spells.melee = on; spellsBar.shown?.(!on); meleeBar.shown?.(on); me?.sheathe?.(on); if (on) { thirdBefore = third; if (me) third = true; } else third = thirdBefore; } }) : null;
+const melee = spells ? createMelee({ world, fx, camera, walker, heard: (what, o) => sound?.cue(what, o), sigils, impact, bar: meleeBar, onToggle: (on) => { if (on && guardian?.standOn) guardian.toggle(false); spells.melee = on; spellsBar.shown?.(!on); meleeBar.shown?.(on); me?.sheathe?.(on); if (on) { thirdBefore = third; if (me) third = true; } else third = thirdBefore; } }) : null;
 if (melee) melee.rival = rival;
 // Sky Manipulation, on the 3 (sky.js): it drags and throws the rival, and turns what flies through it
 const sky = spells ? createSky({ world, ruin, fx, camera, scene, heard: (what, o) => sound?.cue(what, o), impact }) : null;
@@ -262,10 +262,14 @@ if (spells?.domain && rival) spells.domain.victims = () => (rival.present ? [{ p
 // Life: both are hurt by what strikes them; at none, one is down, and stands again a few seconds later (life.js)
 const life = rival ? createLife() : null;
 // the guardian: out at their shoulder while the spell of time is in hand; its other button, a barrage of blows
-const guardian = spells ? createGuardian({ scene, fx, ruin, time, heard: (what, o) => sound?.cue(what, o) }) : null;
+// (its own bar, on 6: each move sent along a way drawn with the mouse; 6 again, back to the spells)
+const standBar = spellBar(document.getElementById('standBar'), STAND);
+const guardian = spells ? createGuardian({ scene, fx, ruin, time, impact, bar: standBar, heard: (what, o) => sound?.cue(what, o), onToggle: (on) => { if (on && melee?.on) melee.toggle(); spells.melee = on; spellsBar.shown?.(!on); standBar.shown?.(on); } }) : null;
+if (guardian) spells.six = true;
 // (the dial of time is written behind the guardian only, not across the sky)
 if (guardian && time) time.sky = false;
-if (guardian) guardian.hit = (p, heavy) => { if (!rival?.present) return false; const c = new THREE.Vector3(rival.feet.x, rival.feet.y + 1.1, rival.feet.z); if (c.distanceTo(p) > (heavy ? 2.6 : 1.8)) return false; rival.warded?.(heavy ? 14 : 3, 'guardian', heavy ? 0.2 : 0.06); rival.knock(p.clone().sub(camera.position).setY(0).normalize().multiplyScalar(heavy ? 11 : 3).setY(heavy ? 4 : 1)); impact.hit(c, heavy ? 0.12 : 0.03); return true; };
+// (struck: thrown the way the blow goes, `dir`, as hard as `power`; the last blow of the rush hardest of all)
+if (guardian) guardian.hit = (p, heavy, dir, power = 3, big = false) => { if (!rival?.present) return false; const c = new THREE.Vector3(rival.feet.x, rival.feet.y + 1.1, rival.feet.z); if (c.distanceTo(p) > (big ? 3.2 : heavy ? 2.6 : 1.8)) return false; rival.warded?.(big ? 22 : heavy ? 14 : 3, 'guardian', heavy ? 0.2 : 0.06); const v = (dir ?? p.clone().sub(camera.position).setY(0).normalize()).clone().multiplyScalar(power); if (heavy) v.y = Math.max(v.y, 3); else v.y = 0; rival.knock(v); impact.hit(c, big ? 0.2 : heavy ? 0.12 : 0.03); return true; };
 if (life) {
   rival.onHurt = (n, key, gap) => { const t = life.hurt('rival', n, key, gap); if (t >= 15) impact.hit(new THREE.Vector3(rival.feet.x, rival.feet.y + 1.1, rival.feet.z), t >= 40 ? 0.12 : 0.07); };
   rival.onHurtThem = (n, key, gap) => { const t = life.hurt('you', n, key, gap); if (t > 0) melee?.struck(); if (t >= 15) impact.hit(new THREE.Vector3(walker.feet.x, walker.feet.y + 1.1, walker.feet.z), t >= 40 ? 0.12 : 0.07); };
@@ -390,7 +394,7 @@ function tick(dt) {
   // (a blast all but stops time for the instant it lands)
   // (and the spell of time stops it, and winds it back)
   // (and the Cleave stops it for its instant)
-  const pace = clock.pace * blast.pace * hole.pace * time.pace * (cleave?.pace ?? 1) * (giant?.pace ?? 1) * (barrier?.pace ?? 1) * (zoltraak?.pace ?? 1) * (gojo?.pace ?? 1) * (rival?.gojo.pace ?? 1) * (rival?.pace ?? 1) * (melee?.pace ?? 1), back = time.back;
+  const pace = (guardian?.pace ?? 1) * clock.pace * blast.pace * hole.pace * time.pace * (cleave?.pace ?? 1) * (giant?.pace ?? 1) * (barrier?.pace ?? 1) * (zoltraak?.pace ?? 1) * (gojo?.pace ?? 1) * (rival?.gojo.pace ?? 1) * (rival?.pace ?? 1) * (melee?.pace ?? 1), back = time.back;
   // (a singularity opens the eye wider)
   const fovNow = world.fov + hole.fov + (duel?.fov ?? 0) + (cleave?.fov ?? 0) + (giant?.fov ?? 0) + (purple?.fov ?? 0) + (domain?.fov ?? 0) + (zoltraak?.fov ?? 0) + (gojo?.fov ?? 0) + (rival?.gojo.fov ?? 0) + (rival?.fov ?? 0) + (sky?.fov ?? 0) + (duel ? 0 : 9 * Math.sin(Math.PI * Math.min(1, hop.t / RULES.dash.takes)));
   if (Math.abs(camera.fov - fovNow) > 0.01) { camera.fov = fovNow; camera.updateProjectionMatrix(); }
@@ -408,7 +412,7 @@ function tick(dt) {
   if (cleave?.locked && inp.strafe) cleave.cancel();
   // (and so does Defensive Magic's, while it is drawn)
   // (Defensive Magic's and Zoltraak's take only the look: he can still move, and what is drawn goes with him)
-  if (barrier?.steer(inp.look.x, inp.look.y) || zoltraak?.steer(inp.look.x, inp.look.y)) { inp.look.x = 0; inp.look.y = 0; inp.spell = 0; }
+  if (guardian?.steer(inp.look.x, inp.look.y) || barrier?.steer(inp.look.x, inp.look.y) || zoltraak?.steer(inp.look.x, inp.look.y)) { inp.look.x = 0; inp.look.y = 0; inp.spell = 0; }
   if (cleave?.steer(inp.look.x, inp.look.y)) { inp.look.x = 0; inp.look.y = 0; inp.move.x = 0; inp.move.y = 0; inp.jump = inp.jumpHeld = false; inp.sprint = false; inp.dash = false; inp.spell = 0; }
   // (and while a domain waits to be told whose it is, what to press)
   if (cutTip) { const waiting = domain?.phase === 'choose', say = waiting ? domain.tip : 'Drag to cut'; cutTip.hidden = !(cleave?.phase === 'aim' || waiting); if (cutTip.textContent !== say) cutTip.textContent = say; }
@@ -443,7 +447,7 @@ function tick(dt) {
   const wide = !free && giant ? giant.view.k : 0;
   if (wide > 0) { camera.updateMatrixWorld(true); wideQ.setFromRotationMatrix(wideM.lookAt(giant.view.eye, giant.view.target, camera.up)); camera.position.lerp(giant.view.eye, wide); camera.quaternion.slerp(wideQ, wide); }
   // (and shakes the eye)
-  if (blast.shake + hole.shake + twister.shake + (duel?.shake ?? 0) + (cleave?.shake ?? 0) + (giant?.shake ?? 0) + (purple?.shake ?? 0) + (domain?.shake ?? 0) + (golem?.shake ?? 0) + (rival?.shake ?? 0) + (zoltraak?.shake ?? 0) + (grid?.shake ?? 0) + (gojo?.shake ?? 0) + (earth?.shake ?? 0) + (melee?.shake ?? 0) + (sky?.shake ?? 0) + (time?.shake ?? 0) > 0.002) { const s = blast.shake + hole.shake + twister.shake * 0.5 + (duel?.shake ?? 0) + (cleave?.shake ?? 0) * 0.8 + (giant?.shake ?? 0) * 0.6 + (purple?.shake ?? 0) * 0.5 + (domain?.shake ?? 0) * 0.6 + (golem?.shake ?? 0) * 0.7 + (rival?.shake ?? 0) * 0.6 + (zoltraak?.shake ?? 0) * 0.7 + (gojo?.shake ?? 0) * 0.8 + (earth?.shake ?? 0) * 0.7 + (melee?.shake ?? 0) * 0.7 + (sky?.shake ?? 0) * 0.7 + (time?.shake ?? 0); shaking += dt; camera.rotateX(Math.sin(shaking * 61) * Math.sin(shaking * 37 + 1) * 0.03 * s); camera.rotateY(Math.sin(shaking * 53 + 2) * Math.sin(shaking * 29) * 0.03 * s); camera.rotateZ(Math.sin(shaking * 47 + 4) * 0.018 * s); }
+  if (blast.shake + hole.shake + twister.shake + (duel?.shake ?? 0) + (cleave?.shake ?? 0) + (giant?.shake ?? 0) + (purple?.shake ?? 0) + (domain?.shake ?? 0) + (golem?.shake ?? 0) + (rival?.shake ?? 0) + (zoltraak?.shake ?? 0) + (grid?.shake ?? 0) + (gojo?.shake ?? 0) + (earth?.shake ?? 0) + (melee?.shake ?? 0) + (sky?.shake ?? 0) + (time?.shake ?? 0) + (guardian?.shake ?? 0) > 0.002) { const s = blast.shake + hole.shake + twister.shake * 0.5 + (duel?.shake ?? 0) + (cleave?.shake ?? 0) * 0.8 + (giant?.shake ?? 0) * 0.6 + (purple?.shake ?? 0) * 0.5 + (domain?.shake ?? 0) * 0.6 + (golem?.shake ?? 0) * 0.7 + (rival?.shake ?? 0) * 0.6 + (zoltraak?.shake ?? 0) * 0.7 + (gojo?.shake ?? 0) * 0.8 + (earth?.shake ?? 0) * 0.7 + (melee?.shake ?? 0) * 0.7 + (sky?.shake ?? 0) * 0.7 + (time?.shake ?? 0) + (guardian?.shake ?? 0); shaking += dt; camera.rotateX(Math.sin(shaking * 61) * Math.sin(shaking * 37 + 1) * 0.03 * s); camera.rotateY(Math.sin(shaking * 53 + 2) * Math.sin(shaking * 29) * 0.03 * s); camera.rotateZ(Math.sin(shaking * 47 + 4) * 0.018 * s); }
   // (and the Cleave's blows)
   if (cleave && (cleave.jolt.x || cleave.jolt.y || cleave.jolt.z)) { camera.rotateX(cleave.jolt.x); camera.rotateY(cleave.jolt.y); camera.rotateZ(cleave.jolt.z); }
   camera.updateMatrixWorld(true);
@@ -497,7 +501,7 @@ function tick(dt) {
   const zInk = zoltraak?.ink || rival?.zoltraak.ink || 0, zAt = zoltraak?.ink ? zoltraak.struck : rival?.zoltraak.struck;
   post.neg = Math.max(rival?.neg ?? 0, time.neg ?? 0);
   post.ink = blast.ink !== 0 ? blast.ink : gojo?.ink ? gojo.ink : rival?.gojo.ink ? rival.gojo.ink : impact.ink ? impact.ink : zInk !== 0 ? zInk : time.ink; post.wave = time.wave; post.rewind = time.streak; post.white = Math.max(blast.white, hole.white, twister.white, time.white, duel?.white ?? 0, purple?.white ?? 0, domain?.white ?? 0, zoltraak?.white ?? 0, rival?.zoltraak.white ?? 0, gojo?.white ?? 0, rival?.gojo.white ?? 0, rival?.white ?? 0); post.blaze = blast.blaze * (1 - 0.88 * time.on);
-  if (guardian) { const timeIn = SPELLS[spells?.selected ?? 0]?.key === 'time'; const lk = new THREE.Vector3(); camera.getWorldDirection(lk); guardian.update(dt, { show: timeIn || (time && time.phase !== 'idle'), alt: timeIn && Boolean(spells?.alt) && !paused, feet: walker.feet, look: lk }); }
+  if (guardian) { const timeIn = SPELLS[spells?.selected ?? 0]?.key === 'time'; const lk = new THREE.Vector3(); camera.getWorldDirection(lk); guardian.update(dt, { show: timeIn || guardian.standOn || (time && time.phase !== 'idle'), alt: timeIn && !guardian.standOn && Boolean(spells?.alt) && !paused, down: guardian.standOn && Boolean(spells?.buttons.down) && !paused, feet: walker.feet, look: lk, camera }); }
   if (sky) { sky.update(dt); post.sky(camera, sky.place, sky.radius, sky.power, sky.drag, sky.t, sky.flying ? 1 : 0); post.skyCrack(camera, sky.crackAt, sky.crackR, sky.crackAmt); post.skyTo(sky.to.x, sky.to.y, sky.thinSeen, sky.strandCracked); post.skyDepth(camera, sky.place, sky.tipAt, sky.crackAt); if (sky.flying) post.skyPath(camera, sky.flightPath); if (sky.focus > 0) post.focus = sky.focus; }
   if (gojo?.ink && blast.ink === 0) post.shock(camera, gojo.struck, 0, 0);
   else if (rival?.gojo.ink && blast.ink === 0) post.shock(camera, rival.gojo.struck, 0, 0);

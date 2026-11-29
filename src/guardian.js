@@ -9,16 +9,33 @@
 // When time is stopped, it rears up with its hand to the sky, and the dial that is written across the sky (time.js)
 // is written behind it too: its hands whirl, and stand still as the world does; wound back, they run back.
 //
-//   update(realDt, { show, alt, feet, look })   each frame: whether it is out, whether the other button is down,
-//                                               where they stand, and the way they look
-//   hooks: hit(p, heavy) → whether it struck someone at p; heavy for the great blow (main.js)
+// Its own bar, on 6 (6 again: back to the spells): 1 a great blow, 2 the rush, 3 time stopped. The left button held,
+// the mouse draws the way it goes (a line of gold over the view; the eye holds still); let go, it flies along it and
+// does the move at its end. Every great blow: impact frames, the world held an instant, a shake; the last blow throws
+// whoever it strikes far, the way the drawing ended.
+//
+//   update(realDt, { show, alt, down, feet, look, camera })   each frame: whether it is out, whether the other button is down,
+//                                               whether the left button is down (the stand's bar), where they
+//                                               stand, the way they look, and the camera
+//   steer(x, y) → true while the way is being drawn (the look is the mouse's)
+//   hooks: hit(p, heavy, dir, power, big) → whether it struck someone at p, thrown along dir as hard as power (main.js)
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
 /** Its height (m) about the caster's feet; where it floats (m: to the right, behind, up); how fast it strikes (blows a second). */
 const HOVER = 0.7, SIDE = 1.5, BACK = 0.15, RATE = 16;
+/** The stand's own bar (6 goes to it and back): its moves, each sent along a way drawn with the mouse. */
+export const STAND = [
+  { key: 'standPunch', name: 'Stand: Punch', colour: '#ffd98a', sides: 4, art: false },
+  { key: 'standOra', name: 'Stand: Ora Rush', colour: '#ffb347', sides: 8, art: false },
+  { key: 'standWorld', name: 'Stand: Stop Time', colour: '#f6f3ea', sides: 12, art: false },
+];
+/** Sent: how far ahead the way goes (m), how far a turn of the mouse carries it aside (m a radian), how fast it flies (m/s). */
+const AHEAD = 3, DEEP = 4.5, SWAY = 5, FLY = 22, REACH_END = 1.8;
+/** How long it rushes when sent to (s); how hard the last blow of the rush and the great blow throw (m/s). */
+const RUSH = 1.5, THROW_PUNCH = 24, THROW_RUSH = 34;
 
-export function createGuardian({ scene, fx, ruin, heard, time = null, url = './models/guardian.glb' }) {
+export function createGuardian({ scene, fx, ruin, heard, time = null, impact = null, bar = null, onToggle = null, url = './models/guardian.glb' }) {
   const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
   const root = new THREE.Group(); root.visible = false; scene.add(root);
   let body = new THREE.Group(); root.add(body);
@@ -157,6 +174,60 @@ export function createGuardian({ scene, fx, ruin, heard, time = null, url = './m
   let dialOn = 0, dialSize = 0, dialHands = 0.9, dialSpin = 0, dialWritten = 0, dialGold = 0, wasPhase = 'idle';
 
   const hooks = { hit: null };
+  // ---- the stand's bar (6): a move chosen on 1 to 3; the left button held, the mouse draws where it goes (the eye
+  // held still meanwhile); let go, it flies there along the way drawn and does it. The last blow throws whoever it
+  // strikes the way the drawing ended: drawn up at the end, they go up; across, across. ----
+  let standOn = false, chosen = 0, drawing = false, downWas = false;
+  const drawn = [];                       // the way as drawn: turns of the mouse, added up (radians)
+  const way = [];                         // the way in the world, from where it floats
+  const eyeAt = V(), eyeF = V(), eyeR = V(), eyeU = V();
+  let trip = null, perform = null, final = false, pendingStop = 0;
+  const kdir = V(0, 0.3, 1);              // the way a blow throws
+  let hitStop = 0, shakeNow = 0, oraHits = 0, blows = 0;
+  const lastBlow = V();
+  // (the way, drawn over the view as it is drawn: a line of gold, and a ring where it ends)
+  const svgNS = 'http://www.w3.org/2000/svg';
+  const overlay = document.createElementNS(svgNS, 'svg');
+  overlay.setAttribute('style', 'position:fixed;inset:0;width:100vw;height:100vh;pointer-events:none;z-index:18;display:none;overflow:visible');
+  const line = document.createElementNS(svgNS, 'polyline');
+  line.setAttribute('style', 'fill:none;stroke:#ffd98a;stroke-width:3;stroke-linecap:round;stroke-linejoin:round;filter:drop-shadow(0 0 6px #ffb347);stroke-dasharray:10 6');
+  const endRing = document.createElementNS(svgNS, 'circle');
+  endRing.setAttribute('r', '14'); endRing.setAttribute('style', 'fill:none;stroke:#fff3c4;stroke-width:2.5;filter:drop-shadow(0 0 6px #ffb347)');
+  overlay.append(line, endRing);
+  document.body.appendChild(overlay);
+  let cam = null;
+  const proj = V();
+  const drawOverlay = () => {
+    if (!cam || !way.length) { overlay.style.display = 'none'; return; }
+    const W = innerWidth, H = innerHeight, pts = [];
+    for (const q of way) { proj.copy(q).project(cam); if (proj.z > 1) continue; pts.push(`${((proj.x + 1) / 2 * W).toFixed(1)},${((1 - proj.y) / 2 * H).toFixed(1)}`); }
+    line.setAttribute('points', pts.join(' '));
+    const last = pts[pts.length - 1]?.split(',');
+    if (last) { endRing.setAttribute('cx', last[0]); endRing.setAttribute('cy', last[1]); }
+    overlay.style.display = '';
+  };
+  // the drawing made into a way in the world: from where it floats, out before them (from their head, the way the eye
+  // looks, the view from behind or not), aside and up as the mouse went
+  const build = (feetY) => {
+    way.length = 0; way.push(pos.clone().setY(pos.y + 1.4));
+    let total = 0; for (let i = 1; i < drawn.length; i++) total += Math.hypot(drawn[i][0] - drawn[i - 1][0], drawn[i][1] - drawn[i - 1][1]);
+    const straight = total < 0.06;
+    const n = straight ? 1 : drawn.length;
+    let run = 0;
+    for (let i = 0; i < n; i++) {
+      if (i > 0) run += Math.hypot(drawn[i][0] - drawn[i - 1][0], drawn[i][1] - drawn[i - 1][1]);
+      const f = straight ? 1 : run / total, [dx, dy] = straight ? [0, 0] : drawn[i];
+      const q = eyeAt.clone().addScaledVector(eyeF, AHEAD + DEEP * f).addScaledVector(eyeR, dx * SWAY).addScaledVector(eyeU, -dy * SWAY);
+      q.y = Math.max(q.y, feetY + 0.6);
+      way.push(q);
+    }
+  };
+  addEventListener('keydown', (e) => {
+    if (e.code === 'Digit6' && !e.repeat) { api.toggle(); return; }
+    if (!standOn) return;
+    const n = ['Digit1', 'Digit2', 'Digit3'].indexOf(e.code);
+    if (n >= 0) { chosen = n; bar?.select(n); }
+  });
   let on = 0, clock = 0, out = 0, beat = 0, side = 0, lean = 0, twist = 0, ora = 0;
   // (the button: a tap is one great blow; held, the rush. `held` how long it has been down; `punch` how far through
   // the great blow it is, -1 when there is none; `stop` how far through the casting of time, -1 when there is none)
@@ -168,8 +239,14 @@ export function createGuardian({ scene, fx, ruin, heard, time = null, url = './m
   const span = (t, a, b) => clamp01((t - a) / (b - a));
   // a blow lands: a burst of the ground or whatever is there, and whoever is there is struck
   const land = (at, heavy) => {
-    ruin?.blast(at, heavy ? 2.4 : 1.3, heavy ? 4.5 : 1.5);
-    hooks.hit?.(at.clone(), heavy);
+    // (the last blow of the rush is the greatest)
+    lastBlow.copy(at); blows++;
+    const big = heavy && final, throwBy = big ? THROW_RUSH : heavy ? THROW_PUNCH : 0.6;
+    ruin?.blast(at, big ? 3.4 : heavy ? 2.4 : 1.3, big ? 7 : heavy ? 4.5 : 1.5);
+    hooks.hit?.(at.clone(), heavy, kdir.clone(), throwBy, big);
+    // impact frames: long and hard for a great blow; for the rush, every fourth blow, a flicker
+    if (heavy) { impact?.hit(at, big ? 0.22 : 0.14, 0.5); hitStop = big ? 0.14 : 0.09; shakeNow = Math.max(shakeNow, big ? 1.5 : 1.0); }
+    else if (++oraHits % 4 === 0) { impact?.hit(at, 0.035, 0.5); shakeNow = Math.max(shakeNow, 0.25); }
     const n = heavy ? 26 : 6, v = heavy ? 14 : 8;
     for (let k = 0; k < n; k++) fx.spawn({ kind: 1, x: at.x, y: at.y, z: at.z, vx: fwd.x * v + (Math.random() - 0.5) * v * 0.8, vy: (Math.random() - 0.5) * v * 0.8, vz: fwd.z * v + (Math.random() - 0.5) * v * 0.8, life: heavy ? 0.35 : 0.2, size: [heavy ? 0.08 : 0.05, 0.012], colour: [1.8, 1.6, 0.7], drag: 2 });
     fx.spawn({ kind: 6, x: at.x, y: at.y, z: at.z, life: heavy ? 0.16 : 0.07, size: heavy ? [1.4, 3.6] : [0.5, 1.4], colour: [1.6, 1.4, 0.8], alpha: heavy ? 0.85 : 0.6 });
@@ -177,15 +254,58 @@ export function createGuardian({ scene, fx, ruin, heard, time = null, url = './m
   };
   const aimAt = (at, reach, spreadX, spreadY, look) => { at.copy(pos).addScaledVector(fwd, reach).addScaledVector(right, spreadX); at.y += 1.5 + spreadY; if (look.y) at.y += look.y * reach * 0.9; return at; };
 
-  return {
+  const api = {
     set hit(fn) { hooks.hit = fn; },
+    /** The stand's bar (6): in hand or not. */
+    get standOn() { return standOn; },
+    toggle(v = !standOn) {
+      if (v === standOn) return;
+      standOn = v; drawing = false; drawn.length = 0; way.length = 0; overlay.style.display = 'none';
+      bar?.select(chosen); onToggle?.(standOn);
+      heard?.('zoltraak', { what: 'begin' });
+    },
+    /** While the way is being drawn, the mouse draws it and the eye holds still: true then. */
+    steer(x, y) {
+      if (!drawing) return false;
+      const last = drawn[drawn.length - 1] ?? [0, 0];
+      const nx = Math.max(-0.9, Math.min(0.9, last[0] + x)), ny = Math.max(-0.7, Math.min(0.7, last[1] + y));
+      if (Math.hypot(nx - last[0], ny - last[1]) > 0.004) drawn.push([nx, ny]);
+      return true;
+    },
+    /** The world held still for an instant as a great blow lands. */
+    get pace() { return hitStop > 0 ? 0.05 : 1; },
+    get shake() { return shakeNow; },
+    /** Where its last blow landed, and how many it has thrown (for checks). */
+    get lastBlow() { return lastBlow; }, get blows() { return blows; },
     get shown() { return on > 0.02; },
     /** Where it floats (its feet, as it were). */
     get at() { return root.position; },
     /** What it is doing, for stills and checks: 'rest', 'punch', 'rush' or 'stop'. */
     get doing() { return stop >= 0 ? 'stop' : punch >= 0 ? 'punch' : rushing ? 'rush' : 'rest'; },
-    update(realDt, { show = false, alt = false, feet = null, look = null } = {}) {
+    update(realDt, { show = false, alt = false, down = false, feet = null, look = null, camera = null } = {}) {
       clock += realDt;
+      hitStop = Math.max(0, hitStop - realDt); shakeNow = Math.max(0, shakeNow - realDt * 3);
+      if (camera) cam = camera;
+      // the stand's bar: the way drawn while the button is down, and it is sent along it when it is let go
+      if (standOn && feet && look && cam) {
+        if (down && !downWas && !trip && !perform) {
+          drawing = true; drawn.length = 0; drawn.push([0, 0]);
+          eyeAt.copy(feet).setY(feet.y + 1.6); cam.getWorldDirection(eyeF); eyeR.crossVectors(eyeF, cam.up).normalize(); eyeU.crossVectors(eyeR, eyeF).normalize();
+        }
+        if (drawing) { build(feet.y); drawOverlay(); }
+        if (!down && drawing) {
+          drawing = false; build(feet.y); overlay.style.display = 'none';
+          let len = 0; for (let i = 1; i < way.length; i++) len += way[i].distanceTo(way[i - 1]);
+          // (it stops short of the end, so that the blow lands where the way was drawn to)
+          // (the way the last blow throws: the way the mouse was going as the drawing ended, a little onward too;
+          // drawn straight, straight on and a little up)
+          const lx = drawn[drawn.length - 1][0] - drawn[Math.max(0, drawn.length - 6)][0], ly = drawn[drawn.length - 1][1] - drawn[Math.max(0, drawn.length - 6)][1];
+          const onward = V(eyeF.x, 0, eyeF.z).normalize(), throwWay = Math.hypot(lx, ly) > 0.01 ? eyeR.clone().multiplyScalar(lx).addScaledVector(eyeU, -ly).normalize().add(onward.multiplyScalar(0.45)).normalize() : onward.setY(0.3).normalize();
+          if (len > 0.2) trip = { pts: way.map((q) => q.clone()), t: 0, len, stopAt: Math.max(0.2, len - REACH_END), move: chosen, throwWay };
+          way.length = 0;
+        }
+      } else if (drawing) { drawing = false; way.length = 0; overlay.style.display = 'none'; }
+      downWas = down;
       // the button: down and let go soon, the great blow; held on, the rush, until it is let go
       if (alt && !wasAlt) held = 0;
       if (alt) { held += realDt; if (held > TAP && punch < 0) rushing = true; }
@@ -195,13 +315,45 @@ export function createGuardian({ scene, fx, ruin, heard, time = null, url = './m
       const phase = time?.phase ?? 'idle';
       if (phase !== 'idle' && wasPhase === 'idle') { stop = 0; dialWritten = 0; dialSize = 0; }
       wasPhase = phase;
-      const busy = rushing || punch >= 0 || stop >= 0;
+      const busy = rushing || punch >= 0 || stop >= 0 || standOn || trip || perform;
       on += ((show || busy ? 1 : 0) - on) * Math.min(1, realDt * 8);
       root.visible = on > 0.02;
       for (const m of mats) m.opacity = Math.min(m === glow ? 1 : 0.95, on * 0.95);
       wisp.opacity = 0.35 * on;
       if (!root.visible || !feet || !look) { if (dial) dial.visible = false; punch = -1; stop = -1; rushing = false; return; }
       fwd.set(look.x, 0, look.z).normalize(); right.set(-fwd.z, 0, fwd.x);
+      // sent: it flies along the way, facing as it goes; at its end, it does what it was sent to do, there
+      let face = null;
+      if (trip) {
+        trip.t = Math.min(trip.stopAt, trip.t + realDt * FLY);
+        let d = trip.t, i = 1;
+        while (i < trip.pts.length - 1 && d > trip.pts[i].distanceTo(trip.pts[i - 1])) { d -= trip.pts[i].distanceTo(trip.pts[i - 1]); i++; }
+        const a = trip.pts[i - 1], b = trip.pts[i], seg = Math.max(1e-4, a.distanceTo(b));
+        tmp.copy(a).lerp(b, Math.min(1, d / seg));
+        trip.at = (trip.at ?? V()).copy(tmp).setY(tmp.y - 1.4);
+        face = trip.face = (trip.face ?? V()).subVectors(b, a).normalize();
+        if (trip.t >= trip.stopAt) {
+          // (the way the drawing ended is the way the last blow throws: mostly that, a little straight on)
+          const n = trip.pts.length, endDir = V().subVectors(trip.pts[n - 1], trip.pts[Math.max(0, n - 4)]).normalize();
+          kdir.copy(trip.throwWay);
+          perform = { move: trip.move, t: 0, at: trip.at.clone(), face: V(face.x, Math.max(-0.4, Math.min(0.4, endDir.y)), face.z).normalize() };
+          trip = null; final = false;
+          if (perform.move === 0) { punch = 0; struck = false; }
+          else if (perform.move === 1) rushing = true;
+          else pendingStop = 1;
+        }
+      }
+      if (perform) {
+        perform.t += realDt; face = perform.face;
+        if (perform.move === 1 && rushing && perform.t > RUSH) { rushing = false; final = true; punch = 0; struck = false; }
+        const done = perform.move === 2 ? perform.t > 1.3 : (perform.t > 0.1 && punch < 0 && !rushing);
+        if (done) { perform = null; final = false; kdir.set(0, 0.3, 0); }
+      }
+      // (time, stopped by the stand: the button of time pressed once, as by a tap)
+      if (pendingStop === 1) { time?.hold(true, realDt, feet, pos.clone().setY(pos.y + 1.6)); pendingStop = 2; }
+      else if (pendingStop === 2) { time?.hold(false, realDt, feet, pos); pendingStop = 0; }
+      if (face) { fwd.set(face.x, 0, face.z); if (fwd.lengthSq() < 1e-4) fwd.set(look.x, 0, look.z); fwd.normalize(); right.set(-fwd.z, 0, fwd.x); look = face; }
+      else if (!perform && !trip) kdir.copy(fwd).setY(0.3).normalize();
       if (punch >= 0) punch += realDt;
       if (stop >= 0) stop += realDt;
       const p = punch >= 0 ? punch / PUNCH : -1, s = stop >= 0 ? stop / STOP : -1;
@@ -214,6 +366,7 @@ export function createGuardian({ scene, fx, ruin, heard, time = null, url = './m
       want.y += HOVER * (1 - Math.min(1, out)) + 0.2 * out + Math.sin(clock * 1.8) * 0.08 + (s >= 0 ? 0.35 * Math.sin(Math.PI * clamp01(s * 1.2)) : 0);
       if (pos.lengthSq() === 0) pos.copy(want);
       pos.lerp(want, Math.min(1, realDt * (p >= 0 ? 14 : 7)));
+      if (trip) pos.copy(trip.at); else if (perform) pos.lerp(perform.at, Math.min(1, realDt * 20));
       if (rushing) pos.addScaledVector(right, (Math.random() - 0.5) * 0.03);
       root.position.copy(pos); root.scale.setScalar(0.6 + 0.4 * on);
       root.rotation.set(0, Math.atan2(fwd.x, fwd.z), 0);
@@ -245,7 +398,7 @@ export function createGuardian({ scene, fx, ruin, heard, time = null, url = './m
         beat += realDt * RATE;
         while (beat >= 1) {
           beat -= 1; side = 1 - side; const a = arms[side]; a.t = 1; a.spread = (Math.random() - 0.5) * 0.5; a.rise = (Math.random() - 0.5) * 0.5;
-          land(aimAt(punchAt, 2.4, (Math.random() - 0.5) * 1.2, (Math.random() - 0.5) * 1.0, look), false);
+          land(aimAt(punchAt, perform ? REACH_END : 2.4, (Math.random() - 0.5) * (perform ? 0.8 : 1.2), (Math.random() - 0.5) * (perform ? 0.7 : 1.0), look), false);
         }
       } else beat = 0;
       ghostLight.opacity = 0.55 * ora * on;
@@ -292,7 +445,7 @@ export function createGuardian({ scene, fx, ruin, heard, time = null, url = './m
         if (k > 0.6 || (p > 0.28 && p < 0.42 && a.sx > 0)) { a.fist.getWorldPosition(tmp); fx.spawn({ kind: 6, x: tmp.x, y: tmp.y, z: tmp.z, life: 0.08, size: [0.35, 0.35], colour: [1.6, 1.4, 0.6], alpha: 0.5 }); }
       }
       // the great blow lands as the arm is out
-      if (p >= 0.34 && !struck) { struck = true; land(aimAt(punchAt, 2.6, 0, 0, look), true); }
+      if (p >= 0.34 && !struck) { struck = true; land(aimAt(punchAt, perform ? REACH_END : 2.6, 0, 0, look), true); }
       if (p >= 1) punch = -1;
       if (s >= 1) stop = -1;
       head.rotation.x = (look.y ? -Math.asin(Math.max(-1, Math.min(1, look.y))) * 0.6 : 0) - (s >= 0 ? 0.35 * Math.sin(Math.PI * clamp01(s * 1.4)) : 0);
@@ -315,4 +468,5 @@ export function createGuardian({ scene, fx, ruin, heard, time = null, url = './m
       }
     },
   };
+  return api;
 }
