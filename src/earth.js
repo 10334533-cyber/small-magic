@@ -100,7 +100,7 @@ export function createEarth({ scene, world, ruin, fx, camera, heard }) {
     // (only what is built is broken where it strikes; and its own pieces, roused by that, are kept standing)
     if (ruin?.touches(p, 1.2)) { ruin.blast(p, 2.2, 1.6); for (const sg of P.segs) ruin.keep(sg.k); }
     const r = hooks.rival;
-    if (r?.present && p.distanceTo(tmp.set(r.feet.x, r.feet.y + 1.1, r.feet.z)) < NEAR + 1) { tmp2.copy(P.v).multiplyScalar(22); tmp2.y = Math.max(tmp2.y, 8); r.knock(tmp2); r.warded?.(); }
+    if (r?.present && p.distanceTo(tmp.set(r.feet.x, r.feet.y + 1.1, r.feet.z)) < NEAR + 1) { tmp2.copy(P.v).multiplyScalar(22); tmp2.y = Math.max(tmp2.y, 8); r.knock(tmp2); r.warded?.(15); }
     for (let k = 0; k < 40; k++) fx.spawn({ kind: 1, x: p.x, y: p.y, z: p.z, vx: P.v.x * 6 + rnd(7), vy: 2 + rnd(6), vz: P.v.z * 6 + rnd(7), life: 0.4 + 0.4 * Math.random(), size: [0.08, 0.02], colour: [1, 0.75, 0.4], grav: -9, drag: 1 });
     for (let k = 0; k < 10; k++) fx.spawn({ kind: 2, x: p.x + rnd(1), y: p.y, z: p.z + rnd(1), vx: rnd(3), vy: 1 + 2 * Math.random(), vz: rnd(3), life: 1.5 + Math.random(), size: [0.8, 2.6], colour: [0.55, 0.47, 0.4], alpha: 0.35, drag: 1 });
   }

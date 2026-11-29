@@ -10,7 +10,7 @@
 // gets out of the way: a dash to the side, a jump, out of a dome, away from an explosion being gathered. And it fights
 // from the air as much as on the ground: it dashes up, glides down slowly, and dashes up again, casting the while.
 //
-// For now nothing harms it: what reaches it strikes it, and no more. What reaches them throws them about.
+// What reaches it hurts it (life.js keeps count), and what reaches them hurts and throws them about.
 // N sends it away, and calls it back.
 //
 // Its great spells are its own (blast, hole, twister, purple, domain: second ones, made for it), so that theirs and
@@ -94,7 +94,9 @@ export function createRival({ air, world, fx, fire, ruin, scene, camera, walker,
   /** Where they are: their feet, and their chest. */
   const them = (out) => out.copy(walker.feet).setY(walker.feet.y + 1.2);
   /** They are struck from p: thrown back and up, harder the nearer, within r. */
-  function strike(p, r, power = 1) {
+  /** What it takes from them, and from itself, is told to whoever keeps count (life.js): fn(n, key, gap). */
+  let hurtThem = null, hurtMe = null;
+  function strike(p, r, power = 1, dmg = null, key = null) {
     them(tmp); const d = tmp.distanceTo(p);
     if (d > r) return false;
     // (a ward of theirs between: it takes the blow)
@@ -104,10 +106,11 @@ export function createRival({ air, world, fx, fire, ruin, scene, camera, walker,
     walker.vel.y = Math.max(walker.vel.y, 3 + 6 * k); walker.grounded = false;
     shake = Math.max(shake, 0.35 * k);
     heard?.('hitSoft');
+    hurtThem?.(dmg ?? Math.round(6 + 20 * k), key, key ? 1 : 0);
     return true;
   }
   /** Something reaches it: struck, it is not harmed (yet). */
-  const warded = () => { if (wardOn < 0.5) heard?.('hitSoft'); wardOn = 1; };
+  const warded = (n = 6, key = null, gap = 0.4) => { if (wardOn < 0.5) heard?.('hitSoft'); wardOn = 1; hurtMe?.(n, key, gap); };
   /** How near the line a to b comes to p. */
   /** A bolt of theirs turned aside: off the way it met a ward (n), sparks where it glanced; off the ward round it, put back out of it. */
   const deflect = (b, n, centre = null, r = 0) => {
@@ -121,7 +124,7 @@ export function createRival({ air, world, fx, fire, ruin, scene, camera, walker,
   const near = (a, b, p) => { const ab = tmp2.copy(b).sub(a), t = THREE.MathUtils.clamp(V().copy(p).sub(a).dot(ab) / Math.max(1e-6, ab.lengthSq()), 0, 1); return { d: a.clone().addScaledVector(ab, t).distanceTo(p), at: a.clone().addScaledVector(ab, t) }; };
   // its Zoltraak's beams: their ward in the way stops them; passing by them, they are thrown; the great one breaks a ward
   zolt.block = (a, b) => { const i = barrier ? barrier.between(a, b, 1) : -1; return i >= 0 ? { at: barrier.where(i, V()), n: barrier.normal(i, V()) } : null; };
-  zolt.passed = (a, b, great) => { const { d, at } = near(a, b, them(V())); if (d < (great ? 3.2 : 1.1)) strike(at, great ? 5 : 2.5, great ? 1.6 : 0.6); };
+  zolt.passed = (a, b, great) => { const { d, at } = near(a, b, them(V())); if (d < (great ? 3.2 : 1.1)) strike(at, great ? 5 : 2.5, great ? 1.6 : 0.6, great ? 30 : 4, great ? 'great' : null); };
   zolt.pierce = (p, r) => barrier?.ball(p, r);
   zolt.target = () => them(V());
 
@@ -248,7 +251,7 @@ export function createRival({ air, world, fx, fire, ruin, scene, camera, walker,
       heard?.('cleave', { what: 'release', span: 0.64 }); heard?.('cleave', { what: 'hit', welds: 10, trees: 0, ground: 0 });
       // (and if they stood in its sheet, they are thrown across it)
       const n = tmp.crossVectors(d0, d1).normalize(); them(tmp2); const off = tmp2.clone().sub(eye).dot(n);
-      if (Math.abs(off) < 1.6 && !(barrier && barrier.between(eye, tmp2, 2) >= 0)) { knock.copy(n).multiplyScalar(Math.sign(off || 1) * 12); knock.y = 0; knockT = 0.4; walker.vel.y = Math.max(walker.vel.y, 5); walker.grounded = false; shake = Math.max(shake, 0.3); heard?.('hitSoft'); }
+      if (Math.abs(off) < 1.6 && !(barrier && barrier.between(eye, tmp2, 2) >= 0)) { knock.copy(n).multiplyScalar(Math.sign(off || 1) * 12); knock.y = 0; knockT = 0.4; hurtThem?.(25, 'cleave', 0.5); walker.vel.y = Math.max(walker.vel.y, 5); walker.grounded = false; shake = Math.max(shake, 0.3); heard?.('hitSoft'); }
       return true;
     } else if (k === 'purple') {
       them(target).addScaledVector(walker.vel, 0.5); dir.copy(target).sub(eye).normalize();
@@ -267,7 +270,7 @@ export function createRival({ air, world, fx, fire, ruin, scene, camera, walker,
       if (castT < 0.35) return false;
       them(target).addScaledVector(walker.vel, 0.4); dir.copy(target).sub(frame.eye).normalize();
       let hit = false;
-      grid.fire(frame.eye, dir, UP, { owner: 'rival', passed: (C, w) => { if (hit || !grid.within(them(tmp2), C, w)) return; hit = true; if (barrier && barrier.between(frame.eye, tmp2, 2) >= 0) return; knock.copy(w.d).multiplyScalar(14); knock.y = 0; knockT = 0.5; walker.vel.y = Math.max(walker.vel.y, 5); walker.grounded = false; shake = Math.max(shake, 0.4); heard?.('hitSoft'); } });
+      grid.fire(frame.eye, dir, UP, { owner: 'rival', passed: (C, w) => { if (hit || !grid.within(them(tmp2), C, w)) return; hit = true; if (barrier && barrier.between(frame.eye, tmp2, 2) >= 0) return; knock.copy(w.d).multiplyScalar(14); knock.y = 0; knockT = 0.5; hurtThem?.(20, 'grid', 0.5); walker.vel.y = Math.max(walker.vel.y, 5); walker.grounded = false; shake = Math.max(shake, 0.4); heard?.('hitSoft'); } });
       return true;
     }
     return false;
@@ -276,7 +279,9 @@ export function createRival({ air, world, fx, fire, ruin, scene, camera, walker,
   const api = {
     get present() { return present; },
     /** Something reaches it: its ward flares, and turns it. */
-    warded() { warded(); },
+    warded(n, key, gap) { warded(n, key, gap); },
+    /** Whoever keeps count is told what it takes (onHurt) and what it does to them (onHurtThem): fn(n, key, gap). */
+    set onHurt(fn) { hurtMe = fn; }, set onHurtThem(fn) { hurtThem = fn; },
     /** It is thrown (v: m/s): along the ground for a moment, and up. */
     knock(v) { thrown.set(v.x, 0, v.z); thrownT = 0.6; if (v.y > 0) { me.vel.y = Math.max(me.vel.y, v.y); me.grounded = false; } },
     /** It is dragged (v: m/s) for this frame. */
@@ -288,7 +293,7 @@ export function createRival({ air, world, fx, fire, ruin, scene, camera, walker,
     /** Its own Hollow Purple (a Cleave cuts it in two: cutBy), ward, Zoltraak and domain. */
     get purple() { return purple; }, get guard() { return guard; }, get zoltraak() { return zolt; }, get domain() { return domain; },
     /** A beam of theirs passes from a to b (great: the great one): if it passes by it, its ward flares. */
-    passedBy(a, b, great) { if (present && near(a, b, chest0).d < (great ? 2.6 : 1.1)) warded(); },
+    passedBy(a, b, great) { if (present && near(a, b, chest0).d < (great ? 2.6 : 1.1)) warded(great ? 30 : 4, great ? 'great' : null, 1); },
     /** What it is casting now (null: nothing), for whoever watches. */
     get casting() { return cast; },
     /** Whether it is dashing out of the way of something. */
@@ -326,7 +331,7 @@ export function createRival({ air, world, fx, fire, ruin, scene, camera, walker,
         them(tmp); dir.copy(tmp).sub(frame.eye); const D = dir.length(); dir.normalize();
         const across = tmp2.crossVectors(dir, UP).normalize().applyAxisAngle(dir, Math.random() * Math.PI), h = Math.tan(0.35);
         cleave.strike(frame.eye.clone(), dir.clone().addScaledVector(across, -h).normalize(), dir.clone().addScaledVector(across, h).normalize(), { reach: D + 10, red: true, quick: true, D, circle: false, after: false });
-        strike(tmp.clone().addScaledVector(across, 0.5), 3, 0.9);
+        strike(tmp.clone().addScaledVector(across, 0.5), 3, 0.9, 8);
       }
       // and what they do to whoever is near: the explosion's blow, the singularity's throw, the tornado's grip, the purple's touch
       if (blast.phase === 'boom' && blastWas !== 'boom') { heard?.('golem', { what: 'slam' }); strike(blast.centre, 16, 1.4); }
@@ -337,7 +342,7 @@ export function createRival({ air, world, fx, fire, ruin, scene, camera, walker,
       if (twister.busy && dt > 0) { them(tmp); const tx = tmp.x - twister.base.x, tz = tmp.z - twister.base.z, tl = Math.hypot(tx, tz); if (tl < 7 && tl > 0.1) { walker.shove((-tz / tl * 9 - tx / tl * 2) * dt, (tx / tl * 9 - tz / tl * 2) * dt); if (walker.feet.y - world.ground(walker.feet.x, walker.feet.z) < 3.5) { walker.vel.y = Math.max(walker.vel.y, 3); walker.grounded = false; } } }
       // (its Hollow Purple leaves nothing of a ward where it passes)
       if (purple.phase === 'fly' && barrier) barrier.ball(purple.centre, purple.radius);
-      if (purple.phase === 'fly' && them(tmp).distanceTo(purple.centre) < 4) strike(purple.centre, 6, 1.4);
+      if (purple.phase === 'fly' && them(tmp).distanceTo(purple.centre) < 4) strike(purple.centre, 6, 1.4, 50, 'purple');
       // they are carried where they were thrown
       if (knockT > 0 && dt > 0) { walker.shove(knock.x * dt, knock.z * dt); knockT -= dt; knock.multiplyScalar(Math.exp(-dt * 4)); }
       if (!present || dt <= 0) { fig.visible = present; return; }
@@ -366,13 +371,13 @@ export function createRival({ air, world, fx, fire, ruin, scene, camera, walker,
         fire.fan(g.x, g.z, g.dx, g.dz, g.wide); ruin?.push(g.x, g.z, g.dx, g.dz, g.wide, 20, dt); ruin?.gust(g.x, g.z, g.dx, g.dz, g.wide, 0.8);
         const ax = f.x - g.x, az = f.z - g.z;
         if (!g.hit && Math.abs(ax * g.dz - az * g.dx) < g.wide && Math.abs(ax * g.dx + az * g.dz) < 2 && barrier?.between(tmp.set(g.x - g.dx * 3, f.y + 1.2, g.z - g.dz * 3), them(tmp2), 1) >= 0) { g.hit = true; }
-        if (!g.hit && Math.abs(ax * g.dz - az * g.dx) < g.wide && Math.abs(ax * g.dx + az * g.dz) < 2) { g.hit = true; knock.set(g.dx * 16, 0, g.dz * 16); knockT = 0.6; walker.vel.y = Math.max(walker.vel.y, 4); walker.grounded = false; heard?.('hitSoft'); }
+        if (!g.hit && Math.abs(ax * g.dz - az * g.dx) < g.wide && Math.abs(ax * g.dx + az * g.dz) < 2) { g.hit = true; knock.set(g.dx * 16, 0, g.dz * 16); knockT = 0.6; hurtThem?.(8, 'gust', 0.5); walker.vel.y = Math.max(walker.vel.y, 4); walker.grounded = false; heard?.('hitSoft'); }
         if (g.t >= g.life) gusts.splice(i, 1);
       }
       // what of theirs reaches it: it is struck
-      for (const b of spells?.bolts ?? []) if (b.p.distanceTo(chest0) < 1.2) { warded(); b.life = 99; }
-      if (spells?.purple?.phase === 'fly' && spells.purple.centre.distanceTo(chest0) < 4) warded();
-      if (spells?.blast?.shockP > 0.3 && Math.hypot(spells.blast.centre.x - me.feet.x, spells.blast.centre.z - me.feet.z) < 14) warded();
+      for (const b of spells?.bolts ?? []) if (b.p.distanceTo(chest0) < 1.2) { warded(8 + 8 * b.big); b.life = 99; }
+      if (spells?.purple?.phase === 'fly' && spells.purple.centre.distanceTo(chest0) < 4) warded(60, 'purple', 1);
+      if (spells?.blast?.shockP > 0.3 && Math.hypot(spells.blast.centre.x - me.feet.x, spells.blast.centre.z - me.feet.z) < 14) warded(25, 'blast', 1);
       // it faces them, keeps its distance, circles, and casts
       const inp = { move: { x: 0, y: 0 }, look: { x: 0, y: 0 }, sprint: false, jump: false, jumpHeld: false };
       if (awake) {

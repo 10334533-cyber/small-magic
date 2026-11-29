@@ -42,6 +42,7 @@ import { createGiant } from './giant.js';
 import { createPurple } from './purple.js';
 import { createGojo } from './gojo.js';
 import { createEarth } from './earth.js';
+import { createLife } from './life.js';
 import { createFigure } from './figure.js';
 import { createDomain, DOMAINS } from './domain.js';
 import { createGolem } from './golem.js';
@@ -200,11 +201,27 @@ spellsBar.select(spells?.selected ?? 0);
 // (another mage, who fights them with the same staff: N sends it away and calls it back)
 const rival = spells ? createRival({ air, world, fx, fire, ruin, scene, camera, walker, spells, cleave, barrier, grid, heard: (what, o) => sound?.cue(what, o) }) : null;
 // (a Cleave's cut, whoever's, cuts a Hollow Purple in its way in two: theirs, or the rival's)
-cleave?.onCut((sheet) => { purple?.cutBy(sheet); rival?.purple.cutBy(sheet); });
+cleave?.onCut((sheet) => {
+  purple?.cutBy(sheet); rival?.purple.cutBy(sheet);
+  // (a cut through the rival hurts it: one of theirs, that is, not its own, which start where it stands)
+  if (rival?.present) {
+    const c = new THREE.Vector3(rival.feet.x, rival.feet.y + 1.1, rival.feet.z), v = c.clone().sub(sheet.eye), far = v.length(), off = v.dot(sheet.n);
+    const a = Math.atan2(v.dot(sheet.e2), v.dot(sheet.e1)), lo = Math.min(0, sheet.theta) - 0.12, hi = Math.max(0, sheet.theta) + 0.12;
+    if (far > 2.5 && far < sheet.reach + 1 && Math.abs(off) < 1.2 && a >= lo && a <= hi) rival.warded(20, 'cut', 0.3);
+  }
+});
 // (their Zoltraak's beams stop on the rival's ward, the great one breaks it, and the rival's own ward flares as they pass it)
-if (spells && grid && rival) spells.gridPassed = (C, w) => { if (rival.present && grid.within(new THREE.Vector3(rival.feet.x, rival.feet.y + 1.1, rival.feet.z), C, w)) rival.warded(); };
+if (spells && grid && rival) spells.gridPassed = (C, w) => { if (rival.present && grid.within(new THREE.Vector3(rival.feet.x, rival.feet.y + 1.1, rival.feet.z), C, w)) rival.warded(25, 'grid', 1); };
 // (Red throws the rival and Blue drags it; Blue draws in fire and Zoltraak's shots, either side's)
 if (earth) earth.rival = rival;
+// Life: both are hurt by what strikes them; at none, one is down, and stands again a few seconds later (life.js)
+const life = rival ? createLife() : null;
+if (life) {
+  rival.onHurt = (n, key, gap) => life.hurt('rival', n, key, gap);
+  rival.onHurtThem = (n, key, gap) => life.hurt('you', n, key, gap);
+  life.onDown = (who) => { if (who === 'rival' && rival.present) rival.toggle(); };
+  life.onUp = (who) => { if (who === 'you') { const s = world.start; walker.place(s.x, s.z, s.yaw); walker.vel.set(0, 0, 0); } else if (!rival.present) rival.toggle(); };
+}
 if (gojo) { gojo.target = () => { if (!rival?.present) return null; const c = new THREE.Vector3(rival.feet.x, rival.feet.y + 1.1, rival.feet.z), f = new THREE.Vector3(); camera.getWorldDirection(f); return c.clone().sub(camera.position).normalize().dot(f) > Math.cos(0.3) ? c : null; }; gojo.rival = rival; gojo.bolts = () => [spells.bolts, rival?.bolts ?? []]; if (zoltraak) zoltraak.sink = (p) => gojo.sink(p); if (rival) rival.zoltraak.sink = (p) => gojo.sink(p); }
 if (zoltraak && rival) { zoltraak.block = (a, b) => { const i = rival.guard.between(a, b, 1); return i >= 0 ? { at: rival.guard.where(i, new THREE.Vector3()), n: rival.guard.normal(i, new THREE.Vector3()) } : null; }; zoltraak.passed = (a, b, great) => rival.passedBy(a, b, great); zoltraak.pierce = (p, r) => rival.guard.ball(p, r); zoltraak.target = () => { if (!rival.present) return null; const c = new THREE.Vector3(rival.feet.x, rival.feet.y + 1.1, rival.feet.z), f = new THREE.Vector3(); camera.getWorldDirection(f); return c.clone().sub(camera.position).normalize().dot(f) > Math.cos(0.22) ? c : null; }; }
 if (rival) addEventListener('keydown', (e) => { if (e.code === 'KeyN' && document.pointerLockElement) rival.toggle(); });
@@ -252,6 +269,7 @@ function resetMeadow() {
   ruin?.reset();
   golem?.reset();
   rival?.reset();
+  life?.reset();
   fire.reset();
   world.state.data.set(state0); world.state.touch();
   world.trees.forEach((t, i) => { if (!t || !woods0[i]) return; t.burnt = woods0[i][0]; t.frost = woods0[i][1]; t.burning = 0; t.warm = 0; t.shake = 0; world.treeChanged(t); });
@@ -387,6 +405,7 @@ function tick(dt) {
   // (what the Cleave cut off the land: hung by the clock on the wall, slid by the world's)
   world.slide?.(dt * pace, dt, fx, ruin?.heave);
   rival?.update(dt * pace, dt);
+  if (life) { life.update(dt); life.rivalHere = rival.present || life.isDown('rival'); }
   if (spells) spells.alt = inp.strafe;
   if (spells) spells.update(dt * pace, dt); else { blast.update(dt * pace, dt, camera.position); hole.update(dt * pace, dt, camera.position); twister.update(dt * pace, dt, camera.position); }
   fire.step(dt * pace, camera.position);
@@ -811,6 +830,7 @@ if (!capture) {
   net?.launched().then((code) => { if (code) net.join(code); });
 }
 lab.reset = resetMeadow;
+lab.life = life;
 lab.ready = true;
 // for the measuring tools
 window.__block = { ready: true, timings, set() {} };

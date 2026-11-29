@@ -74,7 +74,7 @@ export function createGojo({ air, world, fx, ruin, scene, heard }) {
     heard?.('purple', { what: 'merge' });
     ruin?.blast(p, BLOOM_R + 7, 3.2);
     const r = hooks.rival;
-    if (r?.present) { tmp.copy(r.feet).setY(r.feet.y + 1.1).sub(p); const d = tmp.length(); if (d < BLOOM_R + 15) { tmp.normalize().multiplyScalar(36 * (1 - d / (BLOOM_R + 15)) + 8); tmp.y = Math.max(tmp.y, 10); r.knock(tmp); r.warded?.(); } }
+    if (r?.present) { tmp.copy(r.feet).setY(r.feet.y + 1.1).sub(p); const d = tmp.length(); if (d < BLOOM_R + 15) { tmp.normalize().multiplyScalar(36 * (1 - d / (BLOOM_R + 15)) + 8); tmp.y = Math.max(tmp.y, 10); r.knock(tmp); r.warded?.(d < BLOOM_R + 1 ? 80 : 30, 'bloom', 1); } }
     for (let i = 0; i < 260; i++) { const a = Math.random() * 6.283, b = Math.acos(2 * Math.random() - 1), s = 10 + 40 * Math.random(); fx.spawn({ kind: 1, x: p.x, y: p.y, z: p.z, vx: Math.sin(b) * Math.cos(a) * s, vy: Math.cos(b) * s, vz: Math.sin(b) * Math.sin(a) * s, life: 0.4 + 0.6 * Math.random(), size: [0.12, 0.03], colour: Math.random() < 0.33 ? [0.5, 0.6, 1] : Math.random() < 0.5 ? [1, 0.3, 0.2] : [0.85, 0.5, 1], drag: 1.2 }); }
     for (let i = 0; i < 18; i++) fx.spawn({ kind: 2, x: p.x + rnd(3), y: p.y + rnd(2), z: p.z + rnd(3), vx: rnd(6), vy: 2 + 4 * Math.random(), vz: rnd(6), life: 2 + Math.random(), size: [2, 6], colour: [0.3, 0.15, 0.4], alpha: 0.35, drag: 1 });
     fx.spawn({ kind: 6, x: p.x, y: p.y, z: p.z, life: 0.5, size: [2, 16], colour: [0.85, 0.55, 1], alpha: 1 });
@@ -111,7 +111,7 @@ export function createGojo({ air, world, fx, ruin, scene, heard }) {
       const r = hooks.rival;
       if (r?.present) {
         tmp.copy(r.feet).setY(r.feet.y + 1.1).sub(eye); const far = tmp.length();
-        if (far < RED_RANGE && tmp.normalize().dot(d) > Math.cos(RED_HALF + 0.08)) { const k = 1 - far / RED_RANGE; tmp.copy(d).multiplyScalar(18 + 26 * k); tmp.y = Math.max(tmp.y, 7 + 6 * k); r.knock(tmp); r.warded?.(); }
+        if (far < RED_RANGE && tmp.normalize().dot(d) > Math.cos(RED_HALF + 0.08)) { const k = 1 - far / RED_RANGE; tmp.copy(d).multiplyScalar(18 + 26 * k); tmp.y = Math.max(tmp.y, 7 + 6 * k); r.knock(tmp); r.warded?.(22, 'red', 0.5); }
       }
       // what is flying in it is turned away
       boltsNear(eye, RED_RANGE, (b, off, far) => { if (off.normalize().dot(d) > Math.cos(RED_HALF)) b.v.copy(off).multiplyScalar(45); });
@@ -223,7 +223,7 @@ export function createGojo({ air, world, fx, ruin, scene, heard }) {
           const r = hooks.rival;
           if (r?.present) {
             tmp.copy(r.feet).setY(r.feet.y + 1.1).sub(back); const d = tmp.length();
-            if (d < 3.5 || (d < HIT_RANGE && tmp.normalize().dot(s.v) > Math.cos(HIT_HALF + 0.1))) { const k2 = 1 - Math.min(1, d / HIT_RANGE); tmp.copy(s.v).multiplyScalar(20 + 24 * k2); tmp.y = Math.max(tmp.y, 7 + 6 * k2); r.knock(tmp); r.warded?.(); }
+            if (d < 3.5 || (d < HIT_RANGE && tmp.normalize().dot(s.v) > Math.cos(HIT_HALF + 0.1))) { const k2 = 1 - Math.min(1, d / HIT_RANGE); tmp.copy(s.v).multiplyScalar(20 + 24 * k2); tmp.y = Math.max(tmp.y, 7 + 6 * k2); r.knock(tmp); r.warded?.(18, 'redshot', 0.3); }
           }
           for (let i = 0; i < 140; i++) { const a = Math.random() * 6.283, w = Math.sqrt(Math.random()) * Math.tan(HIT_HALF), sp = 25 + 35 * Math.random(); tmp.set(Math.cos(a) * w, Math.sin(a) * w, -1).normalize().applyQuaternion(new THREE.Quaternion().setFromUnitVectors(V(0, 0, -1), s.v)); fx.spawn({ kind: i % 3 ? 1 : 5, x: p.x, y: p.y, z: p.z, vx: tmp.x * sp, vy: tmp.y * sp, vz: tmp.z * sp, life: 0.25 + 0.25 * Math.random(), size: i % 3 ? [0.1, 0.025] : [0.03, 0.03], colour: Math.random() < 0.6 ? [1, 0.2, 0.12] : [1, 0.75, 0.6], drag: 2.5, rot: 20 }); }
           boltsNear(p, SHOT_BURST, (b, off) => b.v.copy(off.normalize()).multiplyScalar(40));
@@ -256,7 +256,7 @@ export function createGojo({ air, world, fx, ruin, scene, heard }) {
         boltsNear(p, BLUE_PULL, (b, off, d) => { b.v.addScaledVector(off.normalize(), -(60 + 140 * (1 - d / BLUE_PULL)) * dt); b.v.multiplyScalar(Math.exp(-dt * 1.5)); if (d < BLUE_R + 0.6) b.life = 99; });
         // the rival is dragged to it
         const r = hooks.rival;
-        if (r?.present && dt > 0) { tmp.copy(p).sub(r.feet).setY(p.y - r.feet.y - 1); const d = tmp.length(); if (d < BLUE_PULL && d > 1.2) r.pull(tmp.normalize().multiplyScalar(14 * (1 - d / BLUE_PULL) + 3), dt); }
+        if (r?.present && dt > 0) { tmp.copy(p).sub(r.feet).setY(p.y - r.feet.y - 1); const d = tmp.length(); if (d < BLUE_PULL && d > 1.2) r.pull(tmp.normalize().multiplyScalar(14 * (1 - d / BLUE_PULL) + 3), dt); if (d < BLUE_R + 3) r.warded?.(3, 'blue', 0.5); }
         // motes drawn into it from all round, and a ring of them going round
         const n = 90 * realDt;
         for (let q = Math.floor(n) + (Math.random() < n % 1 ? 1 : 0); q > 0; q--) {
