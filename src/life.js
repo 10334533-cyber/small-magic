@@ -109,7 +109,7 @@ export function createLife({ parent = document.body } = {}) {
       if (dummy) {
         while (log.length && clock - log[0][0] > 4) log.shift();
         const sum = log.reduce((a, l) => a + l[1], 0), span = log.length ? Math.max(1, clock - log[0][0]) : 1;
-        statsEl.innerHTML = `dernier coup <b>${Math.round(tally.last)}</b> · total <b>${Math.round(tally.total)}</b><br>DPS (4 s) <b>${(sum / span).toFixed(1)}</b>`;
+        statsEl.innerHTML = `last hit <b>${Math.round(tally.last)}</b> · total <b>${Math.round(tally.total)}</b><br>DPS (4 s) <b>${(sum / span).toFixed(1)}</b>`;
       }
       flash = Math.max(0, flash - realDt * 2.2);
       hurtEl.style.opacity = flash.toFixed(2);
