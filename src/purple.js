@@ -84,6 +84,7 @@ export function createPurple({ air, world, fx, ruin, scene, heard }) {
   /** How bright it is drawn: less for the sphere of the two made one, which is great and near, and was a blaze of white. */
   let dim = 1;
   const BLOOM = 0.45, STAND = 0.35;
+  let held = null;
 
   /** The ground it ran through, cut away: what has been gathered of its path is gashed all at once. */
   function cut() {
@@ -152,6 +153,9 @@ export function createPurple({ air, world, fx, ruin, scene, heard }) {
     /** Which way it flies. */
     get way() { return D; },
     /** In flight within r of `at`, it is turned toward `way` by k (0 to 1): Sky Manipulation drawing it aside. */
+    /** Held at 'at' (Sky Manipulation's strand has it): it neither goes on nor eats; null: let go, along 'way' (if given). */
+    keep(at, way = null) { if (phase !== 'fly') return false; if (at) { if (!held) held = V(); held.copy(at); } else { held = null; if (way) D.copy(way).normalize(); } return true; },
+    get held() { return Boolean(held); },
     bend(at, r, way, k) { if (phase !== 'fly' || P.distanceTo(at) > r + R) return false; D.lerp(tmp.copy(way).normalize(), k).normalize(); return true; },
     /** Its radius now (m), as it flies. */
     get radius() { return phase === 'fly' || phase === 'bloom' ? R : 0; },
@@ -252,7 +256,9 @@ export function createPurple({ air, world, fx, ruin, scene, heard }) {
         since += dt;
         R = 0.3 + (RMAX - 0.3) * (1 - (1 - Math.min(1, since / GROW)) ** 3);
         // (in steps no longer than a metre, so that it passes through nothing without touching it)
-        const step = SPEED * dt, n = Math.max(1, Math.ceil(step / 1));
+        // (held in a strand of grabbed space: drawn along with it, eating nothing)
+        if (held) { P.lerp(held, Math.min(1, realDt * 10)); }
+        const step = held ? 0 : SPEED * dt, n = held ? 0 : Math.max(1, Math.ceil(step / 1));
         for (let i = 0; i < n && phase === 'fly'; i++) {
           P.addScaledVector(D, step / n); went += step / n;
           eat(P, R);

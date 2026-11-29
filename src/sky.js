@@ -111,7 +111,7 @@ export function createSky({ world, ruin, fx, camera, heard, impact, scene }) {
   let thin = 1, handSeen = false, d0 = 0;
   // ---- what the strand has caught: shots (fire bolts, Zoltraak's), held in it as it is drawn, and the one it caught,
   // held in it too and drawn out with it; all flung toward its tip when it snaps, and then theirs no more, but ours ----
-  const held = [];
+  const held = [], heldPurples = [];
   let rivalHeld = false, rivalU = 0.4;
   const END = V(), segD = V(), tmp3 = V();
   /** How far p is from the strand (from where it was taken to end), and how far along it (0 to 1). */
@@ -131,6 +131,7 @@ export function createSky({ world, ruin, fx, camera, heard, impact, scene }) {
     for (const z of hooks.zolts?.() ?? []) for (const s of z?.take?.((p) => inStrand(p, end)) ?? []) {
       const o = onStrand(s.p, end); held.push({ kind: 'zolt', o: s, u: Math.min(0.9, Math.max(0.05, o.u)), off: V(rnd(1), rnd(1), rnd(1)), seed: Math.random() * 6.283 });
     }
+    for (const pu of hooks.purples?.() ?? []) if (pu && pu.phase === 'fly' && !pu.held && !heldPurples.some((h) => h.pu === pu) && inStrand(pu.centre, end)) { const o = onStrand(pu.centre, end); heldPurples.push({ pu, u: Math.min(0.8, Math.max(0.15, o.u)) }); }
     const rv = hooks.rival;
     if (rv?.present && !rivalHeld) { const c = V(rv.feet.x, rv.feet.y + 1.1, rv.feet.z), o = onStrand(c, end); if (o.d < widthAt(o.u) + 0.6 || c.distanceTo(P) < R * 1.4) { rivalHeld = true; rivalU = Math.min(0.75, Math.max(0.1, o.u)); } }
   }
@@ -146,6 +147,7 @@ export function createSky({ world, ruin, fx, camera, heard, impact, scene }) {
       fx.spawn({ kind: 6, x: h.o.p.x, y: h.o.p.y, z: h.o.p.z, life: 0.05, size: h.kind === 'bolt' ? [0.7 + 0.5 * (h.o.big ?? 0), 0.7] : [0.35, 1.1], colour: h.kind === 'bolt' ? [1, 0.5, 0.12] : [0.85, 0.7, 1], alpha: 0.7 });
       if (Math.random() < 30 * realDt) fx.spawn({ kind: 1, x: h.o.p.x, y: h.o.p.y, z: h.o.p.z, vx: rnd(1.5), vy: rnd(1.5), vz: rnd(1.5), life: 0.2, size: [0.04, 0.01], colour: h.kind === 'bolt' ? [1, 0.6, 0.15] : [0.9, 0.75, 1] });
     }
+    for (const h of heldPurples) h.pu.keep(tmp3.copy(P).lerp(end, h.u));
     const rv = hooks.rival;
     if (rivalHeld && rv?.present) {
       tmp3.copy(P).lerp(end, rivalU);
@@ -166,6 +168,7 @@ export function createSky({ world, ruin, fx, camera, heard, impact, scene }) {
       fx.spawn({ kind: 6, x: h.o.p.x, y: h.o.p.y, z: h.o.p.z, life: 0.12, size: [0.6, 2], colour: [1.6, 1.6, 1.8], alpha: 0.9 });
     }
     held.length = 0;
+    { const look = V(0, 0, -1).applyQuaternion(camera.quaternion); for (const h of heldPurples) h.pu.keep(null, look); heldPurples.length = 0; }
     const rv = hooks.rival;
     if (rivalHeld && rv?.present) {
       rv.hold?.(null);
@@ -237,7 +240,7 @@ export function createSky({ world, ruin, fx, camera, heard, impact, scene }) {
     get tension() { return tension; },
     get shake() { return shake; },
     /** What the eye sees of it (page.js sky, skyCrack). */
-    get place() { return flying ? tailF : P; }, get radius() { return charging ? R * 1.3 : flying ? 2.2 : 22; },
+    get place() { return P; }, get radius() { return charging ? R * 1.3 : flying ? 2.6 : 22; },
     /** How much of the strand has cracked (0 to 1). */
     get strandCracked() { return grabbing ? Math.max(0, Math.min(1, (tension / BREAK - 0.62) / 0.38)) ** 1.3 : 0; }, get power() { return power; }, get drag() { return drag; }, get t() { return clock; },
     get crackAt() { return crackAt; }, get crackR() { return crackR; }, get crackAmt() { return crackAmt; },
@@ -316,7 +319,6 @@ export function createSky({ world, ruin, fx, camera, heard, impact, scene }) {
       END.copy(h ?? V().copy(camera.position).add(V(0, -0.4, 0)));
       catchWhat(END); holdWhat(END, realDt);
       // (the hollow purple too, turned the way it is pulled as it passes)
-      if (worldDrag.lengthSq() > 1e-6) for (const pu of hooks.purples?.() ?? []) pu?.bend?.(P, R * 2.2, worldDrag, Math.min(1, realDt * 12));
       // a shimmer where it is held
       shake = Math.max(shake, 0.05 + 0.45 * (tension / BREAK) ** 2);
       if (tension >= BREAK) return shatter();
@@ -393,7 +395,7 @@ export function createSky({ world, ruin, fx, camera, heard, impact, scene }) {
       return true;
     },
     cancel() { if (grabbing) { grabbing = false; power = 0; flingWhat(handSeen ? hand : camera.position, 0); } if (charging) { charging = false; power = 0; } },
-    clear() { flying = false; grabbing = false; charging = false; power = 0; crackAmt = 0; tension = 0; held.length = 0; if (rivalHeld) hooks.rival?.hold?.(null); rivalHeld = false; },
+    clear() { flying = false; grabbing = false; charging = false; power = 0; crackAmt = 0; tension = 0; held.length = 0; for (const h of heldPurples) h.pu.keep(null); heldPurples.length = 0; if (rivalHeld) hooks.rival?.hold?.(null); rivalHeld = false; },
     update(realDt) {
       clock += realDt;
       shake = Math.max(0, shake - realDt * 2.5);
@@ -414,7 +416,7 @@ export function createSky({ world, ruin, fx, camera, heard, impact, scene }) {
         const g = world.ground(tipF.x, tipF.z) + 0.4; if (tipF.y < g) { tipF.y = g; if (tipV.y < 0) tipV.y = 0; }
         { const back = flyT < FLY_OUT && tipV.lengthSq() > 0.01 ? tmp.copy(tipV).negate().normalize() : tmp.copy(P).sub(tipF).normalize(); tailF.copy(tipF).addScaledVector(back, Math.min(5, tipF.distanceTo(P))); }
         proj.copy(tipF).project(camera); to.set(proj.x * 0.5 + 0.5, proj.y * 0.5 + 0.5); hand.copy(tipF); handSeen = true;
-        drag.set(proj.x, proj.y); tmp2.copy(tailF).project(camera); drag.sub(tmp.set(tmp2.x, tmp2.y, 0)); drag.x *= camera.aspect; if (drag.lengthSq() > 1e-8) drag.normalize().multiplyScalar(0.11);
+        drag.set(proj.x, proj.y); tmp2.copy(P).project(camera); drag.sub(tmp.set(tmp2.x, tmp2.y, 0)); drag.x *= camera.aspect; if (drag.lengthSq() > 1e-8) drag.normalize().multiplyScalar(0.11);
         const fade = flyT < FLY_OUT ? 1 : Math.min(1, tipF.distanceTo(P) / 3);
         power = Math.min(1.0, 0.22 + 0.5 * flyK * BREAK) * (0.6 + 0.4 * fade);
         // whoever it passes is struck, once
