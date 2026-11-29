@@ -281,6 +281,10 @@ export function createTime({ air, world, fx, fire, ruin, blast, hole, twister, s
   }
 
   return {
+    /** A dial of its own, drawn as the one in the sky is, one metre across its radius, standing in no scene: the
+     * guardian holds one behind it (guardian.js), and turns its hands itself (its uniforms: uOn, uWritten, uHands,
+     * uSpin, uGold, uRipple, uReal). */
+    dial() { const m = dial(1, 0); scene.remove(m); m.renderOrder = 5; return m; },
     /** Something else that is written down as it goes and put back, as the great spells are (memory() and recall(o)): the golem. */
     watch(key, o) { big[key] = o; lastBig[key] = JSON.stringify(o.memory()); },
     get phase() { return phase; },

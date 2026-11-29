@@ -262,8 +262,8 @@ if (spells?.domain && rival) spells.domain.victims = () => (rival.present ? [{ p
 // Life: both are hurt by what strikes them; at none, one is down, and stands again a few seconds later (life.js)
 const life = rival ? createLife() : null;
 // the guardian: out at their shoulder while the spell of time is in hand; its other button, a barrage of blows
-const guardian = spells ? createGuardian({ scene, fx, ruin, heard: (what, o) => sound?.cue(what, o) }) : null;
-if (guardian) guardian.hit = (p) => { if (!rival?.present) return false; const c = new THREE.Vector3(rival.feet.x, rival.feet.y + 1.1, rival.feet.z); if (c.distanceTo(p) > 1.8) return false; rival.warded?.(3, 'guardian', 0.06); rival.knock(p.clone().sub(camera.position).setY(0).normalize().multiplyScalar(3).setY(1)); impact.hit(c, 0.03); return true; };
+const guardian = spells ? createGuardian({ scene, fx, ruin, time, heard: (what, o) => sound?.cue(what, o) }) : null;
+if (guardian) guardian.hit = (p, heavy) => { if (!rival?.present) return false; const c = new THREE.Vector3(rival.feet.x, rival.feet.y + 1.1, rival.feet.z); if (c.distanceTo(p) > (heavy ? 2.6 : 1.8)) return false; rival.warded?.(heavy ? 14 : 3, 'guardian', heavy ? 0.2 : 0.06); rival.knock(p.clone().sub(camera.position).setY(0).normalize().multiplyScalar(heavy ? 11 : 3).setY(heavy ? 4 : 1)); impact.hit(c, heavy ? 0.12 : 0.03); return true; };
 if (life) {
   rival.onHurt = (n, key, gap) => { const t = life.hurt('rival', n, key, gap); if (t >= 15) impact.hit(new THREE.Vector3(rival.feet.x, rival.feet.y + 1.1, rival.feet.z), t >= 40 ? 0.12 : 0.07); };
   rival.onHurtThem = (n, key, gap) => { const t = life.hurt('you', n, key, gap); if (t > 0) melee?.struck(); if (t >= 15) impact.hit(new THREE.Vector3(walker.feet.x, walker.feet.y + 1.1, walker.feet.z), t >= 40 ? 0.12 : 0.07); };
@@ -495,7 +495,7 @@ function tick(dt) {
   const zInk = zoltraak?.ink || rival?.zoltraak.ink || 0, zAt = zoltraak?.ink ? zoltraak.struck : rival?.zoltraak.struck;
   post.neg = rival?.neg ?? 0;
   post.ink = blast.ink !== 0 ? blast.ink : gojo?.ink ? gojo.ink : rival?.gojo.ink ? rival.gojo.ink : impact.ink ? impact.ink : zInk !== 0 ? zInk : time.ink; post.wave = time.wave; post.rewind = time.streak; post.white = Math.max(blast.white, hole.white, twister.white, time.white, duel?.white ?? 0, purple?.white ?? 0, domain?.white ?? 0, zoltraak?.white ?? 0, rival?.zoltraak.white ?? 0, gojo?.white ?? 0, rival?.gojo.white ?? 0, rival?.white ?? 0); post.blaze = blast.blaze * (1 - 0.88 * time.on);
-  if (guardian) { const timeIn = SPELLS[spells?.selected ?? 0]?.key === 'time'; const lk = new THREE.Vector3(); camera.getWorldDirection(lk); guardian.update(dt, { show: timeIn || (time && time.phase !== 'idle'), barrage: timeIn && Boolean(spells?.alt) && !paused, feet: walker.feet, look: lk }); }
+  if (guardian) { const timeIn = SPELLS[spells?.selected ?? 0]?.key === 'time'; const lk = new THREE.Vector3(); camera.getWorldDirection(lk); guardian.update(dt, { show: timeIn || (time && time.phase !== 'idle'), alt: timeIn && Boolean(spells?.alt) && !paused, feet: walker.feet, look: lk }); }
   if (sky) { sky.update(dt); post.sky(camera, sky.place, sky.radius, sky.power, sky.drag, sky.t, sky.flying ? 1 : 0); post.skyCrack(camera, sky.crackAt, sky.crackR, sky.crackAmt); post.skyTo(sky.to.x, sky.to.y, sky.thinSeen, sky.strandCracked); post.skyDepth(camera, sky.place, sky.tipAt, sky.crackAt); if (sky.flying) post.skyPath(camera, sky.flightPath); if (sky.focus > 0) post.focus = sky.focus; }
   if (gojo?.ink && blast.ink === 0) post.shock(camera, gojo.struck, 0, 0);
   else if (rival?.gojo.ink && blast.ink === 0) post.shock(camera, rival.gojo.struck, 0, 0);

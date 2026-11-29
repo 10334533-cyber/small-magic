@@ -3,19 +3,22 @@
 // waist it streams away in wisps), and behind its head a broken ring like the face of a clock, its hours marked and
 // two of them missing. It floats at the caster's shoulder, swaying, and turns as they look.
 //
-// The other button, while the spell of time is in hand: it steps out before them and strikes, fist after fist, as
-// fast as it can, at what is before them (each blow a little blast, and whoever is there is struck).
+// The other button, while the spell of time is in hand: tapped, it winds back and throws one great blow before them
+// (a great burst, and whoever is there is thrown); held, it steps out and strikes, fist after fist, as fast as it
+// can, arms of light striking beside its own (each blow a little burst, and whoever is there is struck).
+// When time is stopped, it rears up with its hand to the sky, and the dial that is written across the sky (time.js)
+// is written behind it too: its hands whirl, and stand still as the world does; wound back, they run back.
 //
-//   update(realDt, { show, barrage, feet, look })   each frame: whether it is out, whether it strikes, where they
-//                                                   stand, and the way they look
-//   hooks: hit(p) → whether it struck someone at p (main.js)
+//   update(realDt, { show, alt, feet, look })   each frame: whether it is out, whether the other button is down,
+//                                               where they stand, and the way they look
+//   hooks: hit(p, heavy) → whether it struck someone at p; heavy for the great blow (main.js)
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
 /** Its height (m) about the caster's feet; where it floats (m: to the right, behind, up); how fast it strikes (blows a second). */
 const HOVER = 0.7, SIDE = 1.5, BACK = 0.15, RATE = 16;
 
-export function createGuardian({ scene, fx, ruin, heard, url = './models/guardian.glb' }) {
+export function createGuardian({ scene, fx, ruin, heard, time = null, url = './models/guardian.glb' }) {
   const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
   const root = new THREE.Group(); root.visible = false; scene.add(root);
   let body = new THREE.Group(); root.add(body);
@@ -55,10 +58,10 @@ export function createGuardian({ scene, fx, ruin, heard, url = './models/guardia
     // the arm: violet, the forearm in a great ivory gauntlet, the fist bronze-knuckled
     const upper = new THREE.Group(); sh.add(upper);
     add(upper, new THREE.CylinderGeometry(0.11, 0.09, 0.5, 8), violet, 0, -0.3, 0);
-    const fore = new THREE.Group(); fore.position.set(0, -0.56, 0); upper.add(fore);
+    const fore = new THREE.Group(); fore.name = `fore_${sx < 0 ? 'L' : 'R'}`; fore.position.set(0, -0.56, 0); upper.add(fore);
     add(fore, new THREE.CylinderGeometry(0.17, 0.12, 0.48, 6), plate, 0, -0.24, 0);
     add(fore, new THREE.TorusGeometry(0.15, 0.025, 5, 10), bronze, 0, -0.06, 0, Math.PI / 2, 0, 0);
-    const fist = add(fore, new THREE.BoxGeometry(0.22, 0.2, 0.22), plate, 0, -0.55, 0);
+    const fist = add(fore, new THREE.BoxGeometry(0.22, 0.2, 0.22), plate, 0, -0.55, 0); fist.name = `fist_${sx < 0 ? 'L' : 'R'}`;
     add(fist, new THREE.BoxGeometry(0.24, 0.05, 0.08), bronze, 0, -0.04, 0.1);
     add(sh, new THREE.SphereGeometry(0.31, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2.4), plate, 0, -0.06, 0);
     add(sh, new THREE.TorusGeometry(0.3, 0.018, 5, 16), bronze, 0, -0.04, 0, Math.PI / 2, 0, 0);
@@ -127,60 +130,189 @@ export function createGuardian({ scene, fx, ruin, heard, url = './models/guardia
     gltf.scene.traverse((o) => { if (o.isMesh) { const k = o.material?.name?.replace(/\.\d+$/, ''); o.material = stuff[k] ?? stuff.plate; o.frustumCulled = false; } });
     root.remove(body); b.removeFromParent(); b.position.set(0, 0, 0); root.add(b);
     body = b; head = h; halo = hl; hand = h1; hand2 = h2; coreRing = cr; arms = ar; tassets = ts; gears = gs; ribbons = rs;
+    for (const g of ghosts) g.removeFromParent(); ghosts = [];
   }).catch((e) => console.info('Guardian: public/models/guardian.glb not here (tools/guardian.py makes it); it is drawn as shapes.', e?.message ?? ''));
+  // The rush: arms of light that strike beside its own, more than it has, each blow a blur (made at the first rush,
+  // from its own arms, and again if the figure is changed)
+  let ghosts = [];
+  const ghostLight = new THREE.MeshBasicMaterial({ color: new THREE.Color(1.25, 1.0, 0.45), transparent: true, opacity: 0, depthWrite: false });
+  const SPOTS = [[-0.34, 0.16, 0.12], [0.34, 0.16, 0.12], [-0.22, -0.22, 0.2], [0.22, -0.22, 0.2], [-0.5, 0.36, -0.05], [0.5, 0.36, -0.05]];
+  const rush = () => {
+    if (ghosts.length) return;
+    SPOTS.forEach(([x, y, z], i) => {
+      const a = arms[i % 2], g = new THREE.Group(), u = a.upper.clone(true);
+      u.traverse((o) => { if (o.isMesh) o.material = ghostLight; });
+      g.position.copy(a.sh.position).add(V(x, y, z)); g.add(u); body.add(g);
+      const fore = u.getObjectByName(a.fore.name), fist = u.getObjectByName(a.fist.name);
+      g.userData = { upper: u, fore, fist, sx: a.sx, t: (i * 0.37) % 1, rate: 0.8 + 0.35 * ((i * 7) % 5) / 5, spread: 0 };
+      ghosts.push(g);
+    });
+  };
+  // The spell of time, as it is cast: the dial written across the sky is written behind it too, small; its hands
+  // whirl and then stand still, at the moment the world does. It stays there while time is stopped, its hands still,
+  // and runs back as time is wound back.
+  const dial = time?.dial?.() ?? null;
+  if (dial) { dial.rotation.x = Math.PI / 2; dial.position.set(0, 2.15, -0.75); dial.visible = false; root.add(dial); }
+  const D = dial?.material.uniforms;
+  let dialOn = 0, dialSize = 0, dialHands = 0.9, dialSpin = 0, dialWritten = 0, dialGold = 0, wasPhase = 'idle';
+
   const hooks = { hit: null };
-  let on = 0, clock = 0, out = 0, beat = 0, side = 0;
+  let on = 0, clock = 0, out = 0, beat = 0, side = 0, lean = 0, twist = 0, ora = 0;
+  // (the button: a tap is one great blow; held, the rush. `held` how long it has been down; `punch` how far through
+  // the great blow it is, -1 when there is none; `stop` how far through the casting of time, -1 when there is none)
+  let wasAlt = false, held = 0, rushing = false, punch = -1, struck = false, stop = -1;
+  const TAP = 0.2, PUNCH = 0.6, STOP = 1.7;
   const sway = new THREE.Quaternion(), xAxis = V(1, 0, 0);
   const pos = V(), want = V(), fwd = V(), right = V(), tmp = V(), punchAt = V();
+  const ease = (x) => x * x * (3 - 2 * x), clamp01 = (x) => Math.max(0, Math.min(1, x));
+  const span = (t, a, b) => clamp01((t - a) / (b - a));
+  // a blow lands: a burst of the ground or whatever is there, and whoever is there is struck
+  const land = (at, heavy) => {
+    ruin?.blast(at, heavy ? 2.4 : 1.3, heavy ? 4.5 : 1.5);
+    hooks.hit?.(at.clone(), heavy);
+    const n = heavy ? 26 : 6, v = heavy ? 14 : 8;
+    for (let k = 0; k < n; k++) fx.spawn({ kind: 1, x: at.x, y: at.y, z: at.z, vx: fwd.x * v + (Math.random() - 0.5) * v * 0.8, vy: (Math.random() - 0.5) * v * 0.8, vz: fwd.z * v + (Math.random() - 0.5) * v * 0.8, life: heavy ? 0.35 : 0.2, size: [heavy ? 0.08 : 0.05, 0.012], colour: [1.8, 1.6, 0.7], drag: 2 });
+    fx.spawn({ kind: 6, x: at.x, y: at.y, z: at.z, life: heavy ? 0.16 : 0.07, size: heavy ? [1.4, 3.6] : [0.5, 1.4], colour: [1.6, 1.4, 0.8], alpha: heavy ? 0.85 : 0.6 });
+    if (heavy || Math.random() < 0.35) heard?.('golem', { what: 'step', x: at.x, z: at.z });
+  };
+  const aimAt = (at, reach, spreadX, spreadY, look) => { at.copy(pos).addScaledVector(fwd, reach).addScaledVector(right, spreadX); at.y += 1.5 + spreadY; if (look.y) at.y += look.y * reach * 0.9; return at; };
+
   return {
     set hit(fn) { hooks.hit = fn; },
     get shown() { return on > 0.02; },
-    update(realDt, { show = false, barrage = false, feet = null, look = null } = {}) {
+    /** Where it floats (its feet, as it were). */
+    get at() { return root.position; },
+    /** What it is doing, for stills and checks: 'rest', 'punch', 'rush' or 'stop'. */
+    get doing() { return stop >= 0 ? 'stop' : punch >= 0 ? 'punch' : rushing ? 'rush' : 'rest'; },
+    update(realDt, { show = false, alt = false, feet = null, look = null } = {}) {
       clock += realDt;
-      on += ((show || barrage ? 1 : 0) - on) * Math.min(1, realDt * 8);
+      // the button: down and let go soon, the great blow; held on, the rush, until it is let go
+      if (alt && !wasAlt) held = 0;
+      if (alt) { held += realDt; if (held > TAP && punch < 0) rushing = true; }
+      if (!alt && wasAlt) { if (!rushing && punch < 0) { punch = 0; struck = false; } rushing = false; }
+      wasAlt = alt;
+      // time cast: it raises its hand, and the dial is written behind it
+      const phase = time?.phase ?? 'idle';
+      if (phase !== 'idle' && wasPhase === 'idle') { stop = 0; dialWritten = 0; dialSize = 0; }
+      wasPhase = phase;
+      const busy = rushing || punch >= 0 || stop >= 0;
+      on += ((show || busy ? 1 : 0) - on) * Math.min(1, realDt * 8);
       root.visible = on > 0.02;
       for (const m of mats) m.opacity = Math.min(m === glow ? 1 : 0.95, on * 0.95);
       wisp.opacity = 0.35 * on;
-      if (!root.visible || !feet || !look) return;
+      if (!root.visible || !feet || !look) { if (dial) dial.visible = false; punch = -1; stop = -1; rushing = false; return; }
       fwd.set(look.x, 0, look.z).normalize(); right.set(-fwd.z, 0, fwd.x);
-      // where it floats: at their shoulder, behind; striking, it steps out before them
-      out += ((barrage ? 1 : 0) - out) * Math.min(1, realDt * 12);
-      want.copy(feet).addScaledVector(right, SIDE * (1 - out)).addScaledVector(fwd, -BACK * (1 - out) + 1.6 * out); want.y += HOVER * (1 - out) + 0.2 * out + Math.sin(clock * 1.8) * 0.08;
+      if (punch >= 0) punch += realDt;
+      if (stop >= 0) stop += realDt;
+      const p = punch >= 0 ? punch / PUNCH : -1, s = stop >= 0 ? stop / STOP : -1;
+
+      // where it floats: at their shoulder, behind; striking, it steps out before them; casting time, a little up and out
+      const outWant = rushing ? 1 : p >= 0 ? (p < 0.25 ? 0.7 : p < 0.7 ? 1.15 : 0.6) : s >= 0 ? 0.45 : 0;
+      out += (outWant - out) * Math.min(1, realDt * (p >= 0 ? 18 : 12));
+      ora += ((rushing ? 1 : 0) - ora) * Math.min(1, realDt * 10);
+      want.copy(feet).addScaledVector(right, SIDE * (1 - Math.min(1, out))).addScaledVector(fwd, -BACK * (1 - Math.min(1, out)) + 1.6 * out);
+      want.y += HOVER * (1 - Math.min(1, out)) + 0.2 * out + Math.sin(clock * 1.8) * 0.08 + (s >= 0 ? 0.35 * Math.sin(Math.PI * clamp01(s * 1.2)) : 0);
       if (pos.lengthSq() === 0) pos.copy(want);
-      pos.lerp(want, Math.min(1, realDt * 7));
+      pos.lerp(want, Math.min(1, realDt * (p >= 0 ? 14 : 7)));
+      if (rushing) pos.addScaledVector(right, (Math.random() - 0.5) * 0.03);
       root.position.copy(pos); root.scale.setScalar(0.6 + 0.4 * on);
       root.rotation.set(0, Math.atan2(fwd.x, fwd.z), 0);
-      body.rotation.z = Math.sin(clock * 1.3) * 0.03;
-      halo.rotation.z = clock * 0.15; hand.rotation.z = -clock * 1.2; hand2.rotation.z = -clock * 7;
-      coreRing.rotation.z = clock * 2;
-      for (const g of gears) { const u = g.userData; g.position.set(Math.cos(u.a + clock * 0.4) * u.r, u.y + Math.sin(clock * 1.1 + u.a) * 0.1, Math.sin(u.a + clock * 0.4) * u.r - 0.2); g.rotation.set(0.4, u.a + clock * 0.4, clock * u.spin); }
-      tassets.forEach((t, q) => { sway.setFromAxisAngle(xAxis, Math.sin(clock * 2.2 + q) * 0.12 - (barrage ? 0.25 : 0)); t.quaternion.copy(t.userData.base).multiply(sway); });
-      ribbons.forEach((r, q) => { r.rotation[r.userData.axis] = clock * (q ? -2 : 2.5); });
-      // the arms: at rest, crossed loosely before it; striking, one fist and then the other, out and back, fast
-      if (barrage) {
+
+      // the body: in the great blow it winds back (turned away, leaning back), then throws itself into it; in the rush
+      // it leans in and shakes; casting time, it rears up
+      let twistWant = 0, leanWant = rushing ? 0.22 : 0;
+      if (p >= 0) {
+        if (p < 0.28) { twistWant = 0.55 * ease(p / 0.28); leanWant = -0.15 * ease(p / 0.28); }
+        else if (p < 0.6) { twistWant = -0.45; leanWant = 0.3; }
+        else { twistWant = -0.45 * (1 - ease(span(p, 0.6, 1))); leanWant = 0.3 * (1 - ease(span(p, 0.6, 1))); }
+      }
+      if (s >= 0) leanWant = -0.22 * Math.sin(Math.PI * clamp01(s * 1.4));
+      twist += (twistWant - twist) * Math.min(1, realDt * (p >= 0 && p > 0.28 ? 40 : 14));
+      lean += (leanWant - lean) * Math.min(1, realDt * 14);
+      body.rotation.set(lean, twist, Math.sin(clock * 1.3) * 0.03 + (rushing ? (Math.random() - 0.5) * 0.04 : 0));
+
+      // its own clock: in the casting of time, its hands whirl and then stand
+      const whirl = s >= 0 ? 30 * (1 - ease(span(s, 0.15, 0.62))) : 0;
+      halo.rotation.z = clock * 0.15; hand.rotation.z -= realDt * (1.2 + whirl); hand2.rotation.z -= realDt * (7 + whirl * 4);
+      coreRing.rotation.z = clock * 2 + (rushing ? clock * 10 : 0);
+      for (const g of gears) { const u = g.userData; g.position.set(Math.cos(u.a + clock * 0.4) * u.r, u.y + Math.sin(clock * 1.1 + u.a) * 0.1, Math.sin(u.a + clock * 0.4) * u.r - 0.2); g.rotation.set(0.4, u.a + clock * 0.4, clock * u.spin * (1 + whirl * 0.2)); }
+      tassets.forEach((t, q) => { sway.setFromAxisAngle(xAxis, Math.sin(clock * (rushing ? 9 : 2.2) + q) * (rushing ? 0.2 : 0.12) - (rushing || p >= 0 ? 0.25 : 0)); t.quaternion.copy(t.userData.base).multiply(sway); });
+      ribbons.forEach((r, q) => { r.rotation[r.userData.axis] = clock * (q ? -2 : 2.5) * (rushing ? 3 : 1); });
+
+      // the rush: one fist and then the other, out and back, fast, each a little elsewhere; and the arms of light
+      if (rushing) {
+        rush();
         beat += realDt * RATE;
         while (beat >= 1) {
-          beat -= 1; side = 1 - side; const a = arms[side]; a.t = 1;
-          // each blow lands a little before them, scattered about where they look
-          punchAt.copy(pos).addScaledVector(fwd, 2.4).addScaledVector(right, (Math.random() - 0.5) * 1.2); punchAt.y += 1.4 + (Math.random() - 0.5) * 1.0;
-          if (look.y) punchAt.y += look.y * 2;
-          ruin?.blast(punchAt, 1.3, 1.5);
-          hooks.hit?.(punchAt.clone());
-          for (let k = 0; k < 6; k++) fx.spawn({ kind: 1, x: punchAt.x, y: punchAt.y, z: punchAt.z, vx: fwd.x * 8 + (Math.random() - 0.5) * 6, vy: (Math.random() - 0.5) * 6, vz: fwd.z * 8 + (Math.random() - 0.5) * 6, life: 0.2, size: [0.05, 0.012], colour: [1.8, 1.6, 0.7], drag: 2 });
-          fx.spawn({ kind: 6, x: punchAt.x, y: punchAt.y, z: punchAt.z, life: 0.07, size: [0.5, 1.4], colour: [1.6, 1.4, 0.8], alpha: 0.6 });
-          if (Math.random() < 0.35) heard?.('golem', { what: 'step', x: punchAt.x, z: punchAt.z });
+          beat -= 1; side = 1 - side; const a = arms[side]; a.t = 1; a.spread = (Math.random() - 0.5) * 0.5; a.rise = (Math.random() - 0.5) * 0.5;
+          land(aimAt(punchAt, 2.4, (Math.random() - 0.5) * 1.2, (Math.random() - 0.5) * 1.0, look), false);
         }
       } else beat = 0;
-      for (const a of arms) {
+      ghostLight.opacity = 0.55 * ora * on;
+      for (const g of ghosts) {
+        const u = g.userData; g.visible = ora > 0.03;
+        if (!g.visible) continue;
+        u.t += realDt * RATE * 0.5 * u.rate;
+        if (u.t >= 1) { u.t -= 1; u.spread = (Math.random() - 0.5) * 0.6; u.rise = (Math.random() - 0.5) * 0.6; }
+        const k = Math.sin(Math.PI * u.t);
+        u.upper.rotation.set(-0.5 - 1.15 * k + (u.rise ?? 0) * k, 0, u.sx * 0.12 + (u.spread ?? 0) * k);
+        if (u.fore) u.fore.rotation.set(-0.9 * (1 - k), 0, 0);
+        u.upper.position.z = 0.25 * k;
+      }
+
+      // the arms
+      for (let i = 0; i < arms.length; i++) {
+        const a = arms[i];
         a.t = Math.max(0, a.t - realDt * RATE * 0.9);
         const k = Math.sin(Math.PI * Math.min(1, a.t));
-        // (rest: arms down and a little forward; the blow: straight out before it)
-        a.upper.rotation.set(-0.35 - 1.25 * k - (barrage ? 0.2 : 0), 0, a.sx * (0.18 - 0.12 * k));
-        a.fore.rotation.set(-0.5 * (1 - k) - (barrage ? 0.3 * (1 - k) : 0), 0, 0);
-        // (after-images of the fists as they go: a smear of violet light)
-        if (k > 0.6) { a.fist.getWorldPosition(tmp); fx.spawn({ kind: 6, x: tmp.x, y: tmp.y, z: tmp.z, life: 0.08, size: [0.35, 0.35], colour: [1.6, 1.4, 0.6], alpha: 0.5 }); }
+        // rest: down and a little forward. The rush: straight out, each blow a little elsewhere.
+        let ux = -0.35 - 1.25 * k - (rushing ? 0.2 : 0), uz = a.sx * (0.18 - 0.12 * k) + (a.spread ?? 0) * k, fx_ = -0.5 * (1 - k) - (rushing ? 0.3 * (1 - k) : 0);
+        if (rushing) ux += (a.rise ?? 0) * k;
+        // the great blow: the right arm draws back to the shoulder, then is thrown out straight and held; the left guards
+        if (p >= 0) {
+          if (a.sx > 0) {
+            if (p < 0.28) { const w = ease(p / 0.28); ux = -0.35 + (0.25 - -0.35) * w; uz = a.sx * (0.18 + 0.35 * w); fx_ = -0.5 - 1.6 * w; }
+            else if (p < 0.6) { const w = ease(span(p, 0.28, 0.36)); ux = 0.25 + (-1.62 - 0.25) * w; uz = a.sx * (0.53 - 0.55 * w); fx_ = -2.1 * (1 - w); }
+            else { const w = ease(span(p, 0.6, 1)); ux = -1.62 + (-0.35 + 1.62) * w; uz = a.sx * (-0.02 + 0.2 * w); fx_ = -0.5 * w; }
+          } else { const w = Math.sin(Math.PI * clamp01(p)); ux = -0.35 - 0.6 * w; uz = a.sx * (0.18 - 0.35 * w); fx_ = -0.5 - 1.5 * w; }
+        }
+        // the casting of time: the right hand goes up, open to the sky, and comes down pointing before it as the dial stands
+        if (s >= 0 && p < 0 && !rushing) {
+          if (a.sx > 0) {
+            const up = ease(span(s, 0, 0.22)), down = ease(span(s, 0.55, 0.7)), back = ease(span(s, 0.85, 1));
+            // (rest → up to the sky → out before it → rest)
+            ux = -0.35 + (-2.9 + 0.35) * up + (-1.45 + 2.9) * down + (-0.35 + 1.45) * back;
+            uz = a.sx * (0.18 + 0.15 * up - 0.3 * down + 0.15 * back);
+            fx_ = -0.5 + 0.3 * up + 0.1 * down - 0.4 * back;
+          } else { const w = Math.sin(Math.PI * clamp01(s * 1.1)); ux = -0.35 - 0.9 * w; uz = a.sx * (0.18 - 0.5 * w); fx_ = -0.5 - 1.3 * w; }
+        }
+        a.upper.rotation.set(ux, 0, uz);
+        a.fore.rotation.set(fx_, 0, 0);
+        // (after-images of the fists as they go: a smear of light)
+        if (k > 0.6 || (p > 0.28 && p < 0.42 && a.sx > 0)) { a.fist.getWorldPosition(tmp); fx.spawn({ kind: 6, x: tmp.x, y: tmp.y, z: tmp.z, life: 0.08, size: [0.35, 0.35], colour: [1.6, 1.4, 0.6], alpha: 0.5 }); }
       }
-      head.rotation.x = look.y ? -Math.asin(Math.max(-1, Math.min(1, look.y))) * 0.6 : 0;
+      // the great blow lands as the arm is out
+      if (p >= 0.34 && !struck) { struck = true; land(aimAt(punchAt, 2.6, 0, 0, look), true); }
+      if (p >= 1) punch = -1;
+      if (s >= 1) stop = -1;
+      head.rotation.x = (look.y ? -Math.asin(Math.max(-1, Math.min(1, look.y))) * 0.6 : 0) - (s >= 0 ? 0.35 * Math.sin(Math.PI * clamp01(s * 1.4)) : 0);
+
+      // the dial behind it: written as it is cast, its hands whirling and then still; there while time stands still,
+      // running back with it; gone when time goes on
+      if (dial) {
+        const held_ = phase !== 'idle';
+        dialOn += ((held_ ? (s >= 0 ? 1 : 0.75) : 0) - dialOn) * Math.min(1, realDt * (held_ ? 6 : 3));
+        dialSize += ((held_ ? 1 : 0.6) - dialSize) * Math.min(1, realDt * (s >= 0 && s < 0.3 ? 9 : 4));
+        if (held_) dialWritten = Math.min(1, dialWritten + realDt * 2.2);
+        const back = time?.back ?? 0;
+        dialHands -= realDt * (s >= 0 ? 40 * (1 - ease(span(s, 0.1, 0.62))) : 0) - realDt * back * 1.5;
+        dialSpin += realDt * (s >= 0 ? 2.5 * (1 - ease(span(s, 0.1, 0.62))) : 0) - realDt * back * 0.12;
+        dialGold += ((phase === 'back' ? 1 : 0) - dialGold) * Math.min(1, realDt * 5);
+        dial.visible = dialOn > 0.01;
+        dial.scale.setScalar(2.3 * (0.2 + 0.8 * ease(clamp01(dialSize))));
+        D.uOn.value = dialOn * on; D.uWritten.value = dialWritten; D.uHands.value = dialHands; D.uSpin.value = dialSpin; D.uGold.value = dialGold; D.uReal.value = clock;
+        if (phase === 'back') D.uRipple.value += realDt * 0.75;
+      }
     },
   };
 }
