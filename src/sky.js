@@ -192,7 +192,7 @@ export function createSky({ world, ruin, fx, camera, heard, impact, scene }) {
     const L = cum[cum.length - 1];
     for (let k = 0, j = 1; k < 8; k++) { const s = (L * k) / 7; while (j < pts.length - 1 && cum[j] < s) j++; const seg = Math.max(1e-6, cum[j] - cum[j - 1]); FPATH[k].copy(pts[j - 1]).lerp(pts[j], Math.max(0, Math.min(1, (s - cum[j - 1]) / seg))); }
   }
-  const FLY_OUT = 1.8, FLY_FADE = 0.4;
+  const FLY_OUT = 4.5, FLY_FADE = 0.4;
   let flyFadeT = 0;
   let charging = false, cT = 0, lastK = 0, grabbing = false, t = 0, tension = 0, clock = 0, power = 0, crackAmt = 0, crackR = CRACK_R, crackLife = CRACK_T, shake = 0, wasDown = false;
 
@@ -342,11 +342,11 @@ export function createSky({ world, ruin, fx, camera, heard, impact, scene }) {
         flying = true; flyT = 0; flyK = k; flyHit = false;
         tipF.copy(handSeen ? hand : camera.position); flyFrom.copy(tipF); flyTrail.length = 0; flyDone = false;
         { const look = V(0, 0, -1).applyQuaternion(camera.quaternion), d = at ? at.distanceTo(camera.position) : 0;
-          flyGoal.copy(at && d > 4 && d < 70 ? at : V().copy(camera.position).addScaledVector(look, 40));
+          flyGoal.copy(at && d > 4 && d < 210 ? at : V().copy(camera.position).addScaledVector(look, 120));
           const to = V().copy(flyGoal).sub(tipF).normalize(), side = V().crossVectors(to, V(0, 1, 0));
           if (side.lengthSq() < 1e-6) side.set(1, 0, 0);
           side.normalize().applyAxisAngle(to, Math.random() * Math.PI * 2); if (side.y < 0) side.y = -side.y;
-          flySpeed = 32 + 22 * k;
+          flySpeed = 50 + 30 * k;
           tipV.copy(to).addScaledVector(side, Math.tan(0.85 + Math.random() * 0.45)).normalize().multiplyScalar(flySpeed); flyWay.copy(to); }
         power = Math.min(1.0, 0.22 + 0.5 * tension);
         shake = Math.max(shake, 0.2 + 0.3 * k);
@@ -425,14 +425,15 @@ export function createSky({ world, ruin, fx, camera, heard, impact, scene }) {
         if (!flyDone && flyT < FLY_OUT) {
           // out: slowing, rising and falling a little, swaying, as cloth on the air
           // (turned toward where it goes, ever harder the longer it flies: it cannot miss)
-          wantF.copy(flyGoal).sub(tipF); const far = wantF.length(); wantF.normalize();
-          const v = tmp.copy(tipV).normalize(), ang = Math.acos(Math.max(-1, Math.min(1, v.dot(wantF)))), most = far < 5 ? Math.PI : (1.6 + 9 * flyT) * realDt;
+          wantF.copy(flyGoal).sub(tipF); const far = wantF.length(); wantF.normalize(); const gnd0 = world.ground(tipF.x, tipF.z);
+          const v = tmp.copy(tipV).normalize(), ang = Math.acos(Math.max(-1, Math.min(1, v.dot(wantF)))), most = far < 9 || flyT > 1.6 ? Math.PI : (2.5 + 12 * flyT) * realDt;
           if (ang > 1e-4) { axisF.crossVectors(v, wantF); if (axisF.lengthSq() < 1e-10) axisF.set(0, 1, 0); v.applyAxisAngle(axisF.normalize(), Math.min(ang, most)); }
           tipV.copy(v).multiplyScalar(flySpeed);
           tipF.addScaledVector(tipV, realDt);
+          if (tipF.y < gnd0 + 0.6 && far >= 9) { tipF.y = gnd0 + 0.6; if (tipV.y < 0) tipV.y = 0; }
           if (!flyTrail.length || flyTrail[flyTrail.length - 1].distanceTo(tipF) > 1.2) { flyTrail.push(tipF.clone()); if (flyTrail.length > 60) flyTrail.splice(0, 2, flyTrail[0].clone().lerp(flyTrail[1], 0.5)); }
           const gnd = world.ground(tipF.x, tipF.z);
-          if (far < 1.5 || tipF.y < gnd + 0.2) {
+          if (far < 1.5 || (tipF.y < gnd + 0.2 && far < 9)) {
             flyDone = true; flyWay.copy(tipV).normalize();
             const e = tipF.clone(), kk = flyK;
             burst(e, 2.2 + 2.5 * kk, 1.4 + 1.6 * kk, true);

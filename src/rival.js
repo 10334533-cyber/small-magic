@@ -286,8 +286,9 @@ export function createRival({ air, world, fx, fire, ruin, scene, camera, walker,
       return true;
     } else if (k === 'purple') {
       them(target).addScaledVector(walker.vel, 0.5); dir.copy(target).sub(eye).normalize();
-      purple.hold(castT < 1.95, eye, dir, dt);
-      if (purple.phase === 'fly' || castT > 3) return true;
+      // (held until it is gathered, however long it waits to begin: let go only once it is ready)
+      purple.hold(purple.phase !== 'ready' && castT < 4.5, eye, dir, dt);
+      if (purple.phase === 'fly' || castT > 5) return true;
     } else if (k === 'domain') return castT > 1.2;
     else if (k === 'red') {
       // a moment, and then Red's cone, at them
@@ -566,7 +567,9 @@ export function createRival({ air, world, fx, fire, ruin, scene, camera, walker,
         else if (cast) { if (casting(dt)) { cool[cast] = WAIT[cast] * (0.8 + 0.4 * Math.random()); cast = null; wait = 0.8 + 0.9 * Math.random(); } }
         else if (fights && (wait -= dt) <= 0 && dashT <= 0) { const k = choose(d); if (k) begin(k); else wait = 0.5; }
         // (training: the one attack, again and again, at its pace)
-        if (train?.spell && !cast && meleeT < 0 && (trainT -= dt) <= 0) {
+        // (one that is still out, its last not yet done, waits for it: else it would be cast for nothing)
+        const ready = train?.spell !== 'purple' || purple.phase === 'idle';
+        if (train?.spell && !cast && meleeT < 0 && (trainT -= dt) <= 0 && ready) {
           trainT = train.every;
           if (train.spell === 'melee') { meleeT = 0; meleeN = 0; } else api.castNow(train.spell);
         }
