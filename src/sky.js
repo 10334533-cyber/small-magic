@@ -13,6 +13,7 @@
 // the surface of the sky is struck with the fist there, as thin ice is: it breaks, and the blow goes through whatever
 // stands in it. The grab does the same as it is drawn tighter: the warp, then the cracks, come on by degrees.
 import * as THREE from 'three';
+import { SUN } from './air.js';
 
 /** The grab: how wide the space taken is (m), how far it is taken (m at most), how tight before it breaks. */
 const R = 7, REACH = 35, BREAK = 1.7;
@@ -23,7 +24,7 @@ export function createSky({ world, ruin, fx, camera, heard, impact, scene }) {
   const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), rnd = fx.rnd;
   // ---- glass: the cracks, at the end, fall as shards of it: thin triangles, every colour as they turn, that go the
   // way the blow went, fall, bounce off the land, and are gone in a second or two ----
-  const GLASS = 360;
+  const GLASS = 1100;
   const gg = new THREE.BufferGeometry();
   gg.setAttribute('position', new THREE.Float32BufferAttribute([0, 0.6, 0, -0.5, -0.35, 0, 0.55, -0.3, 0], 3));
   gg.setAttribute('normal', new THREE.Float32BufferAttribute([0, 0, 1, 0, 0, 1, 0, 0, 1], 3));
@@ -31,33 +32,48 @@ export function createSky({ world, ruin, fx, camera, heard, impact, scene }) {
   const gHue = new THREE.InstancedBufferAttribute(new Float32Array(GLASS * 2), 2); gHue.setUsage(THREE.DynamicDrawUsage);
   gg.setAttribute('aHue', gHue);
   const glassMat = new THREE.ShaderMaterial({
-    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
+    transparent: true, depthWrite: false, side: THREE.DoubleSide,
+    uniforms: { uSun: { value: SUN.clone() } },
     vertexShader: /* glsl */ `
-      attribute vec3 bary; attribute vec2 aHue; varying vec3 vB; varying vec2 vH; varying float vF;
+      attribute vec3 bary; attribute vec2 aHue; varying vec3 vB; varying vec2 vH; varying vec3 vN; varying vec3 vV;
       void main() {
         vB = bary; vH = aHue;
         vec4 w = modelMatrix * instanceMatrix * vec4(position, 1.0);
-        vec3 n = normalize(mat3(modelMatrix * instanceMatrix) * normal);
-        vF = abs(dot(n, normalize(cameraPosition - w.xyz)));
+        vN = normalize(mat3(modelMatrix * instanceMatrix) * normal);
+        vV = normalize(cameraPosition - w.xyz);
         gl_Position = projectionMatrix * viewMatrix * w;
       }`,
     fragmentShader: /* glsl */ `
-      varying vec3 vB; varying vec2 vH; varying float vF;
+      uniform vec3 uSun; varying vec3 vB; varying vec2 vH; varying vec3 vN; varying vec3 vV;
       void main() {
         if (vH.y <= 0.0) discard;
-        float edge = min(vB.x, min(vB.y, vB.z));
-        vec3 iri = 0.55 + 0.45 * cos(6.2832 * (vec3(0.0, 0.33, 0.67) + vH.x + vF * 0.8));
-        vec3 c = iri * (0.25 + 0.5 * (1.0 - vF)) + vec3(2.2, 2.3, 2.5) * (1.0 - smoothstep(0.0, 0.06, edge)) + iri * 1.6 * (1.0 - smoothstep(0.06, 0.2, edge));
-        gl_FragColor = vec4(c * vH.y, 1.0);
+        vec3 n = faceforward(vN, -vV, vN);
+        float cosv = abs(dot(n, vV)), fres = 0.04 + 0.96 * pow(1.0 - cosv, 5.0);
+        // what it reflects: the sky (paler at the horizon), the land below; the sun in it, sharp, as it turns into it
+        vec3 r = reflect(-vV, n);
+        vec3 sky = mix(vec3(0.78, 0.88, 1.0), vec3(0.32, 0.55, 0.95), smoothstep(0.0, 0.7, r.y));
+        vec3 env = r.y > 0.0 ? sky : mix(vec3(0.3, 0.42, 0.22), vec3(0.7, 0.8, 0.9), smoothstep(-0.25, 0.0, r.y));
+        float sun = pow(max(dot(r, uSun), 0.0), 220.0) * 14.0 + pow(max(dot(r, uSun), 0.0), 18.0) * 0.6;
+        // (a thin film on it: every colour, faintly, as the light falls on it)
+        vec3 film = 0.6 + 0.4 * cos(6.2832 * (vec3(0.0, 0.33, 0.67) + vH.x + cosv * 1.3));
+        float edge = min(vB.x, min(vB.y, vB.z)), rim = 1.0 - smoothstep(0.0, 0.05, edge);
+        vec3 c = env * film * (0.35 + 0.9 * fres) + vec3(1.0, 0.97, 0.9) * sun + vec3(1.4, 1.5, 1.6) * rim * (0.4 + fres);
+        float a = clamp(0.12 + 0.75 * fres + 0.5 * rim + min(sun, 1.0), 0.0, 1.0) * vH.y;
+        gl_FragColor = vec4(c, a);
       }`,
   });
   const glass = new THREE.InstancedMesh(gg, glassMat, GLASS);
   glass.instanceMatrix.setUsage(THREE.DynamicDrawUsage); glass.frustumCulled = false; glass.renderOrder = 12; glass.count = GLASS;
   scene?.add(glass);
-  const pieces = Array.from({ length: GLASS }, () => ({ live: false, p: V(), v: V(), q: new THREE.Quaternion(), spin: V(), s: 1, t: 0, life: 1, hue: 0 }));
+  const pieces = Array.from({ length: GLASS }, () => ({ live: false, p: V(), v: V(), q: new THREE.Quaternion(), spin: V(), s: 1, sx: 1, sy: 1, t: 0, life: 1, hue: 0 }));
   let nextGlass = 0;
   const gM = new THREE.Matrix4(), gS = V(), gQ = new THREE.Quaternion();
   for (let i = 0; i < GLASS; i++) { gM.makeScale(0, 0, 0); glass.setMatrixAt(i, gM); }
+  /** The whole strand of grabbed space falls as glass: from where it was taken (broad) to the hand (fine), thrown along `way`. */
+  function strandAsGlass(from, toP, r, way, speed, n) {
+    const L = from.distanceTo(toP), steps = Math.max(1, Math.round(L / 1.5));
+    for (let k = 0; k <= steps; k++) { const u = k / steps, at = from.clone().lerp(toP, u), w = r * (1 - 0.8 * u) * 0.6; fallAsGlass(at, Math.max(0.3, w), way, speed * (0.7 + 0.3 * (1 - u)), Math.max(3, Math.round((n / (steps + 1)) * (1.4 - u)))); }
+  }
   /** The cracks about `c`, so wide, fall as glass: thrown along `way` (or out from the middle), so hard. */
   function fallAsGlass(c, r, way, speed, n) {
     const right = V(1, 0, 0).applyQuaternion(camera.quaternion), up = V(0, 1, 0).applyQuaternion(camera.quaternion), facing = camera.quaternion;
@@ -68,7 +84,7 @@ export function createSky({ world, ruin, fx, camera, heard, impact, scene }) {
       const out = V().addScaledVector(right, Math.cos(a)).addScaledVector(up, Math.sin(a));
       g.v.copy(way ? way.clone().normalize().multiplyScalar(speed * (0.6 + 0.8 * Math.random())) : out.clone().multiplyScalar(speed * (0.5 + Math.random()))).addScaledVector(out, speed * 0.25).add(V(rnd(2), rnd(2) + 1.5, rnd(2)));
       g.q.copy(facing).multiply(new THREE.Quaternion().setFromAxisAngle(V(0, 0, 1), Math.random() * 6.283));
-      g.spin.set(rnd(9), rnd(9), rnd(9)); g.s = (0.25 + 0.75 * Math.random()) * Math.min(1.6, 0.25 + r * 0.09);
+      g.spin.set(rnd(9), rnd(9), rnd(9)); g.s = (0.08 + 1.4 * Math.random() ** 2.2) * Math.min(1.6, 0.35 + r * 0.1); g.sx = 0.5 + Math.random(); g.sy = 0.4 + 1.4 * Math.random();
     }
   }
   function glassStep(dt) {
@@ -81,14 +97,14 @@ export function createSky({ world, ruin, fx, camera, heard, impact, scene }) {
       const fl = Math.max(world.ground(g.p.x, g.p.z), world.water);
       if (g.p.y < fl + 0.03) { g.p.y = fl + 0.03; if (g.v.y < 0) g.v.y *= -0.3; g.v.x *= 0.6; g.v.z *= 0.6; g.spin.multiplyScalar(0.5); }
       gQ.setFromEuler(new THREE.Euler(g.spin.x * dt, g.spin.y * dt, g.spin.z * dt)); g.q.multiply(gQ);
-      gS.setScalar(g.s); gM.compose(g.p, g.q, gS); glass.setMatrixAt(i, gM);
+      gS.set(g.s * g.sx, g.s * g.sy, g.s); gM.compose(g.p, g.q, gS); glass.setMatrixAt(i, gM);
       gHue.setXY(i, g.hue, 1 - Math.max(0, (g.t / g.life - 0.55) / 0.45));
     }
     glass.instanceMatrix.needsUpdate = true; gHue.needsUpdate = true;
   }
   const hooks = { rival: null, bolts: null, hand: null };
   const to = new THREE.Vector2(0.5, 0.5), hand = V();
-  let thin = 1;
+  let thin = 1, handSeen = false, d0 = 0;
   const P = V(), crackAt = V(), drag = new THREE.Vector2(), worldDrag = V(), tmp = V(), tmp2 = V(), proj = V();
   let charging = false, cT = 0, lastK = 0, grabbing = false, t = 0, tension = 0, clock = 0, power = 0, crackAmt = 0, crackR = CRACK_R, crackLife = CRACK_T, shake = 0, wasDown = false;
 
@@ -117,7 +133,8 @@ export function createSky({ world, ruin, fx, camera, heard, impact, scene }) {
   function shatter() {
     grabbing = false; power = 0;
     crackAt.copy(P); crackAmt = 1; crackR = CRACK_R; crackLife = 0.35;
-    fallAsGlass(P, CRACK_R * 0.8, worldDrag.lengthSq() > 1e-6 ? worldDrag : null, 16, 220);
+    fallAsGlass(P, CRACK_R * 0.8, worldDrag.lengthSq() > 1e-6 ? worldDrag : null, 16, 380);
+    if (handSeen) strandAsGlass(P, hand, R, worldDrag.lengthSq() > 1e-6 ? worldDrag : null, 13, 320);
     burst(P, 9, 3.2, true);
     throwFrom(P, 13, 32, 10, 30);
     impact?.hit(P.clone(), 0.14);
@@ -152,22 +169,25 @@ export function createSky({ world, ruin, fx, camera, heard, impact, scene }) {
     hold(down, at, realDt) {
       const pressed = down && !wasDown; wasDown = down;
       if (pressed && !grabbing) {
-        grabbing = true; t = 0; tension = 0; P.copy(at);
+        grabbing = true; t = 0; tension = 0; P.copy(at); d0 = camera.position.distanceTo(at);
         heard?.('zoltraak', { what: 'gather' });
       }
       if (!grabbing) return null;
       t += realDt;
       // drawn: where the grabbed place is on the screen now, from the middle of the view (where it was taken), is how far it is pulled
       proj.copy(P).project(camera);
-      if (proj.z > 1) { grabbing = false; power = 0; return 'released'; }
+      // (behind the eye now: drawn as far as it can be across the view, and held still)
+      const behind = proj.z > 1;
       const asp = camera.aspect;
       drag.set(-proj.x * asp * 0.5, -proj.y * 0.5);
-      const far = drag.length();
+      const far = behind ? 1.4 : drag.length();
+      if (behind) drag.set(-Math.sign(proj.x || 1) * 0.7, 0);
       // (drawn further, it is tighter, but slowly: it can be drawn a long way, off the side of the view, before it breaks)
-      tension = Math.min(BREAK + 0.01, far * 1.15 + t * 0.1);
+      // (three times as far as it was: by how far across the view it is drawn, by how long, and by walking off from it)
+      tension = Math.min(BREAK + 0.01, far * 0.38 + t * 0.035 + Math.max(0, camera.position.distanceTo(P) - d0) * 0.018);
       thin = 1 / (1 + far * 2.6);
       // the hand that holds it, and the strand from it to where it was taken
-      const h = hooks.hand?.(hand);
+      const h = hooks.hand?.(hand); handSeen = Boolean(h);
       if (h) { proj.copy(h).project(camera); to.set(proj.x * 0.5 + 0.5, proj.y * 0.5 + 0.5); } else to.set(0.5, 0.5);
       if (h) {
         const n = 10;
@@ -195,7 +215,8 @@ export function createSky({ world, ruin, fx, camera, heard, impact, scene }) {
       if (!down) {
         // let go: it snaps back, and throws whoever was in it the way it was pulled
         grabbing = false; power = 0;
-        if (crackAmt > 0.05) fallAsGlass(P, crackR * 0.8, worldDrag.lengthSq() > 1e-6 ? worldDrag : null, 10, Math.round(30 + 120 * crackAmt));
+        if (crackAmt > 0.05) fallAsGlass(P, crackR * 0.8, worldDrag.lengthSq() > 1e-6 ? worldDrag : null, 10, Math.round(60 + 240 * crackAmt));
+        if (handSeen) strandAsGlass(P, hand, R, worldDrag.lengthSq() > 1e-6 ? worldDrag : null, 9, Math.round(40 + 260 * Math.min(1, tension / BREAK)));
         crackLife = 0.25;
         throwFrom(P, R + 1, 10 + 16 * tension, 4 + 4 * tension, 6 + 12 * tension, worldDrag.lengthSq() > 1e-6 ? worldDrag : null);
         burst(P, 2.5 + 3 * tension, 1 + 1.4 * tension, false);
@@ -240,9 +261,18 @@ export function createSky({ world, ruin, fx, camera, heard, impact, scene }) {
       lastK = k;
       const s = 0.6 + 1.4 * k, f = 0.7 + 0.6 * k;
       crackAt.copy(at); crackAmt = 1; crackR = ICE_R * s; crackLife = 0.3;
-      fallAsGlass(at, ICE_R * s * 0.85, null, 8 + 8 * k, Math.round(60 + 120 * k));
-      burst(at, 5 * s, 2.4 * f, true);
-      throwFrom(at, 7 * s, 22 * f, 7 * f, 10 + 20 * k);
+      fallAsGlass(at, ICE_R * s * 0.85, null, 8 + 8 * k, Math.round(120 + 300 * k));
+      // what stands about it is torn apart and thrown, twice over; the land under it blown out in a crater, and split
+      // in cracks that run out from it, longer the more it was gathered
+      ruin?.blast(at, 8 * s, 4 * f); ruin?.blast(at, 4 * s, 3 * f);
+      const g = world.ground(at.x, at.z);
+      if (world.digs && at.y - g < 6 * s && g > world.water) {
+        world.dig(at.x, at.z, 3.4 * s, Math.min(4.5, 1.6 * s));
+        ruin?.heave?.(at.x, at.z, 3.4 * s, { sods: Math.round(10 + 14 * k), clods: Math.round(24 + 30 * k), power: 1.2 + 0.6 * k });
+        const n = 5 + Math.round(4 * k), L = (6 + 10 * k) * s;
+        for (let q = 0; q < n; q++) { const a = (q / n) * 6.283 + rnd(0.4), pts = []; for (let u = 0.25; u <= 1.001; u += 0.25) pts.push([at.x + Math.cos(a + rnd(0.25)) * L * u, at.z + Math.sin(a + rnd(0.25)) * L * u]); world.gash(pts, 0.35 + 0.25 * k, 0.8 + 0.8 * k, { lip: 0.12, small: 2, later: true }); }
+      }
+      throwFrom(at, 9 * s, 26 * f, 8 * f, 14 + 26 * k);
       impact?.hit(at.clone(), 0.05 + 0.08 * k);
       shake = Math.max(shake, 0.8 + 0.9 * k);
       shards(at, Math.round(40 + 90 * k), 10 + 10 * k);
