@@ -175,8 +175,9 @@ export function createPage(renderer) {
         // out of place, with cracks between them.
         // (it is drawn out from where it was grabbed to the hand that holds it: a strand, broad where it was taken and
         // thinner the further it is drawn, and what is seen in it is the space where it was taken, drawn out along it)
+        vec2 skAtPre = at;
         vec2 skAB = (uSkyB.xy - uSky.xy) * asp0, skRel = (vUv - uSky.xy) * asp0;
-        float skT = clamp(dot(skRel, skAB) / max(dot(skAB, skAB), 1e-6), 0.0, 1.0);
+        float skTr = dot(skRel, skAB) / max(dot(skAB, skAB), 1e-6), skT = clamp(skTr, 0.0, 1.0);
         vec2 skOff = skRel - skAB * skT; float skL = length(skOff);
         // (its width as a logarithm of the way to the hand: broad nearly all along, then pinched, ever faster, to a point in it)
         float skW = uSky.z * (log(1.0 + 9.0 * (1.0 - skT)) / log(10.0) * mix(1.0, uSkyB.z, skT) + 0.006);
@@ -185,14 +186,16 @@ export function createPage(renderer) {
         float skSceneZ = uSkyNF.x * uSkyNF.y / (uSkyNF.y - textureLod(tDepth, vUv, 0.0).r * (uSkyNF.y - uSkyNF.x));
         float skF = uSky.w > 0.0 ? (1.0 - smoothstep(skW * 0.3, skW, skL)) * min(1.0, uSky.w) : 0.0;
         skF *= smoothstep(-0.9, 0.1, skSceneZ - mix(uSkyZ.x, uSkyZ.y, skT));
+        // (past where it was taken it does not end on a line: it fades, over about its own width)
+        float skBack = max(0.0, -skTr) * length(skAB) / max(uSky.z, 1e-4); skF *= 1.0 - smoothstep(0.0, 0.9, skBack);
         vec2 skDir = length(skAB) > 1e-4 ? -normalize(skAB) * 0.045 : uSkyDir.xy; float crEdgeS = 0.0, crSheen = 0.0, crTint = 0.0;
         if (skF > 0.0) {
           vec2 across = vec2(-skAB.y, skAB.x) / max(length(skAB), 1e-4);
           float rip = sin(skT * 40.0 - uSkyDir.z * 9.0) * 0.5 + 0.5, wav = sin(dot(skOff, across) / max(skW, 1e-4) * 9.0 + uSkyDir.z * 5.0);
-          vec2 src = skAB * skT * 0.1 + skOff * (uSky.z / max(skW, 1e-4)) * 0.55 + across * wav * min(skW, 0.12) * 0.09 * (0.6 + 0.4 * rip);
-          at = mix(at, uSky.xy + src / asp0, skF * skF * (3.0 - 2.0 * skF));
+          vec2 src = skAB * skT * 0.1 + skOff * min(uSky.z / max(skW, 1e-4), 3.0) * 0.55 + across * wav * min(skW, 0.12) * 0.09 * (0.6 + 0.4 * rip);
+          at = mix(at, uSky.xy + src / asp0, smoothstep(0.0, 0.35, skF));
           { float sxn = dot(skOff, across) / max(skW, 1e-4), ph = sxn * 6.0 + sin(skT * 7.0 - uSkyDir.z * 1.6 + sxn * 1.5) * 1.6 + sin(skT * 3.0 + uSkyDir.z * 0.9) * 0.6 + sin(sxn * 13.0 + skT * 4.0 - uSkyDir.z) * 0.25;
-            skFold = sin(ph); skFoldW = skF * smoothstep(0.0, 0.08, skT) * (1.0 - smoothstep(0.85, 1.0, abs(sxn)));
+            skFold = sin(ph); skFoldW = skF * (1.0 - smoothstep(0.85, 1.0, abs(sxn)));
             at += across * cos(ph) * 0.008 * skFoldW / asp0; }
           if (uSkyB.w > 0.0) {
             vec2 sg = vec2(skT * length(skAB) * 18.0, dot(skOff, across) / max(skW, 1e-4) * 2.2), si = floor(sg), sf = fract(sg);
@@ -266,6 +269,8 @@ export function createPage(renderer) {
         if (skF > 0.02) {
           vec3 sm = c; for (int i = 1; i <= 5; i++) sm += textureLod(tDrawn, clamp(at + skDir * skF * float(i) * 0.16 / asp0, vec2(0.002), vec2(0.998)), 0.0).rgb;
           c = mix(c, sm / 6.0, min(1.0, skF * 3.0));
+          // (its edges a fade of what it shows into what is there, not a seam)
+          c = mix(textureLod(tDrawn, clamp(skAtPre, vec2(0.002), vec2(0.998)), cLod).rgb, c, smoothstep(0.0, 0.85, skF));
           c.r = mix(c.r, textureLod(tDrawn, clamp(at + skDir * skF * 0.35 / asp0, vec2(0.002), vec2(0.998)), 0.0).r, min(1.0, skF * 2.0));
           c *= 1.0 + 0.25 * skF;
         }
