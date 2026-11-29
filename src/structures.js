@@ -471,6 +471,16 @@ export function plan(gnd, trees = [], parts = []) {
       b.box('earth', [X + (q % ROW) * GAP, Y + Math.floor(q / ROW) * GAP, Z + size[2] / 2 + 0.003], size, { manual: true, role: sod ? 'sod' : 'clod' });
     }
   }
+  // Rock: what earth magic raises its pillars of (earth.js). Kept on a shelf of their own, far off, until they are wanted.
+  {
+    const X = 520, Y = 0, Z = -30, GAP = 2.2, ROW = 20, N = 420;
+    b.span('ground', [X - 3, Y - 3, Z - 2], [X + ROW * GAP + 1, Y + Math.ceil(N / ROW) * GAP + 1, Z], { fixed: true, manual: true, role: 'shelf' });
+    // (each welded to the next, in one long chain: a pillar is made of a run of them, and the welds between those of
+    // one pillar are made again where they now meet, so that it stands and falls as one piece of rock, not as blocks)
+    const at = (q) => [X + (q % ROW) * GAP, Y + Math.floor(q / ROW) * GAP, Z + 0.75 + 0.003], ids = [];
+    for (let q = 0; q < N; q++) ids.push(b.box('stone', at(q), [1.2, 1.2, 1.5], { manual: true, role: 'pillar' }));
+    for (let q = 1; q < N; q++) { const a = at(q - 1), c = at(q); b.weld(ids[q - 1], ids[q], [(a[0] + c[0]) / 2, (a[1] + c[1]) / 2, (a[2] + c[2]) / 2]); }
+  }
   b.autoWeld();
   // (the golem is welded to nothing but itself: it stands on its flags, and when it walks it leaves them)
   if (golem) { const inG = new Set(golem.pieces.map((p) => p[0])); for (let i = b.welds.length - 1; i >= 0; i--) { const w = b.welds[i]; if (inG.has(w.a) !== inG.has(w.b)) b.welds.splice(i, 1); } }

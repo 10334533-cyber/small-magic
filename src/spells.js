@@ -2,7 +2,8 @@
 //
 // The staff holds one spell at a time (1 to 4, or the wheel). The left button casts it: some are thrown when the
 // button is let go, and are bigger the longer it was held; some pour for as long as it is held.
-//   Fire    thrown. A bolt that bursts where it lands and sets light to what will burn. Held: a ball of it.
+//   Earth   held, the look writes circles of runes on the ground; let go, out of each a pillar of rock rises and goes after
+//           the rival, and strikes it; the pillars stand until broken (earth.js). (It took Fire's place; Fire is still written below.)
 //   Defensive Magic  drawn: held, the world all but stops and the look lays hexagons of light where it goes, a few metres
 //           out; let go, they stand, a ward that stops what comes through it (barrier.js). (It took Frost's place; Frost is
 //           still written below.)
@@ -27,7 +28,7 @@ import * as THREE from 'three';
 /** The Colossus is not finished: he is in the game only when the address says ?colossus. */
 export const COLOSSUS = new URLSearchParams(location.search).has('colossus');
 export const SPELLS = [
-  { key: 'fire', name: 'Fire', colour: '#ff7a1c', pour: false, sides: 3 },
+  { key: 'earth', name: 'Earth', colour: '#d9933f', pour: false, sides: 3, art: false },
   { key: 'barrier', name: 'Defensive Magic', colour: '#7fe8ff', pour: false, sides: 6, art: false },
   { key: 'wind', name: 'Wind', colour: '#dffff0', pour: false, sides: 4 },
   { key: 'domain', name: 'Domain Expansion', colour: '#ff3b3b', pour: false, sides: 5, art: false },
@@ -41,7 +42,7 @@ export const SPELLS = [
 ].filter((s) => s.key !== 'colossus' || COLOSSUS);
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 
-export function createSpells({ world, air, fx, fire, staff, beam, ruin, blast, hole, twister, time, cleave, giant, purple, domain, barrier, zoltraak, grid, gojo, camera, walker, dom, onSelect }) {
+export function createSpells({ world, air, fx, fire, staff, beam, ruin, blast, hole, twister, time, cleave, giant, purple, domain, barrier, zoltraak, grid, gojo, earth, camera, walker, dom, onSelect }) {
   const U = air.uniforms, rnd = fx.rnd, cols = SPELLS.map((s) => new THREE.Color(s.colour));
   const dir = V(0, 0, -1), tip = V(0, 0, 0), tmp = V(0, 0, 0), flat = V(0, 0, 0);
   const bolts = [], gusts = [], flash = { x: 0, y: -999, z: 0, power: 0, r: 1, c: [1, 1, 1] }, shock = { x: 0, z: 0, r: 1, power: 0 };
@@ -50,7 +51,7 @@ export function createSpells({ world, air, fx, fire, staff, beam, ruin, blast, h
   const select = (i) => {
     // (while a domain is held, another spell's key says whose it is, and the spell in hand stays as it is)
     if (SPELLS[selected]?.key === 'domain' && domain?.choose(SPELLS[((i % SPELLS.length) + SPELLS.length) % SPELLS.length].key)) return;
-    if (time && time.phase !== 'idle' && ((i % SPELLS.length) + SPELLS.length) % SPELLS.length !== selected) time.end(); if (channel) { channel = false; blast.cancel(); } if (tether) { tether = false; hole.release(); } if (leash) { leash = false; twister.release(); } cleave?.cancel(); purple?.cancel(); domain?.cancel(); barrier?.cancel(); zoltraak?.cancel(); if (giant?.busy && giant.phase !== 'after') giant.clear(); selected = ((i % SPELLS.length) + SPELLS.length) % SPELLS.length; hold = 0; onSelect?.(selected); };
+    if (time && time.phase !== 'idle' && ((i % SPELLS.length) + SPELLS.length) % SPELLS.length !== selected) time.end(); if (channel) { channel = false; blast.cancel(); } if (tether) { tether = false; hole.release(); } if (leash) { leash = false; twister.release(); } cleave?.cancel(); purple?.cancel(); domain?.cancel(); barrier?.cancel(); zoltraak?.cancel(); earth?.cancel(); if (giant?.busy && giant.phase !== 'after') giant.clear(); selected = ((i % SPELLS.length) + SPELLS.length) % SPELLS.length; hold = 0; onSelect?.(selected); };
   if (dom) {
     dom.addEventListener('mousedown', (e) => { if (e.button === 0 && document.pointerLockElement === dom) down = true; });
     addEventListener('mouseup', (e) => { if (e.button === 0) down = false; });
@@ -126,7 +127,7 @@ export function createSpells({ world, air, fx, fire, staff, beam, ruin, blast, h
     /** What is in the air: the fire bolts ({ p, v }) and the gusts ({ x, z, dx, dz, wide }), for whoever would get out of their way. */
     get bolts() { return bolts; }, get gusts() { return gusts; },
     /** Whatever is being cast or is in the air comes to nothing (the world is being put back). */
-    reset() { bolts.length = 0; gusts.length = 0; if (channel) { channel = false; blast.cancel(); } if (tether) { tether = false; hole.release(); } if (leash) { leash = false; twister.release(); } cleave?.clear(); grid?.clear(); giant?.clear(); purple?.clear(); gojo?.clear(); domain?.clear(); barrier?.clear(); zoltraak?.clear(); down = false; hold = 0; cooldown = 0.4; flash.power = 0; shock.power = 0; },
+    reset() { bolts.length = 0; gusts.length = 0; if (channel) { channel = false; blast.cancel(); } if (tether) { tether = false; hole.release(); } if (leash) { leash = false; twister.release(); } cleave?.clear(); grid?.clear(); giant?.clear(); purple?.clear(); gojo?.clear(); earth?.clear(); domain?.clear(); barrier?.clear(); zoltraak?.clear(); down = false; hold = 0; cooldown = 0.4; flash.power = 0; shock.power = 0; },
     /** How bright the last burst still is to the eye, 0 to 1. */
     get glare() { return flash.power * flash.power * Math.max(0, 1 - Math.hypot(flash.x - camera.position.x, flash.z - camera.position.z) / 50); },
     blast, hole, twister, cleave, giant, purple, domain, barrier, zoltraak, grid, gojo,
@@ -147,7 +148,7 @@ export function createSpells({ world, air, fx, fire, staff, beam, ruin, blast, h
         // Time: pressed it stops, held it is wound back, pressed again it is let go (time.js)
         time?.hold(down, realDt, walker.feet, tip);
         // (a bolt or a gust that was on its way when time was wound back is unmade)
-        if (time?.phase === 'back') { bolts.length = 0; gusts.length = 0; purple?.clear(); gojo?.clear(); domain?.clear(); }
+        if (time?.phase === 'back') { bolts.length = 0; gusts.length = 0; purple?.clear(); gojo?.clear(); earth?.clear(); domain?.clear(); }
         hold = 0;
         // (the seal another spell left on the ground would stand there for as long as time did: it goes out)
         if (time && time.phase !== 'idle') { power = 1.6 + 0.5 * time.back; circle = 1; sealPower = Math.max(0, sealPower - realDt * 2.5); }
@@ -164,6 +165,11 @@ export function createSpells({ world, air, fx, fire, staff, beam, ruin, blast, h
         } else if (leash) { leash = false; twister.release(); cooldown = 2.5; }
         // (its circle is on the ground from the first instant, and is gone once it has struck)
         if (leash) { power = 1.2 + 0.15 * Math.sin(U.uNow.value * 12); circle = 0.25; target = twister.base; seal = twister.mark; U.uSeal.value.z = 8; }
+        hold = 0;
+      } else if (spell.key === 'earth' && earth) {
+        // Earth: held, circles written on the ground; let go, a pillar of rock out of each (earth.js)
+        earth.hold(down && (cooldown <= 0 || earth.drawing), camera.position, dir);
+        if (earth.drawing) { power = 1.3 + 0.9 * earth.charge; circle = 0.4 + 0.6 * earth.charge; }
         hold = 0;
       } else if (spell.key === 'red' && gojo) {
         // Red: pressed, a cone that throws all off; the other button, a light loosed far (gojo.js)
@@ -423,6 +429,7 @@ export function createSpells({ world, air, fx, fire, staff, beam, ruin, blast, h
       twister.update(dt, realDt, camera.position);
       purple?.update(dt, realDt, camera.position);
       gojo?.update(dt, realDt, camera.position);
+      earth?.update(dt, realDt);
       barrier?.update(realDt, realDt); if (walker) barrier?.sphereAt(V(walker.feet.x, walker.feet.y + 1.1, walker.feet.z));
       zoltraak?.update(realDt);
       grid?.update(dt);

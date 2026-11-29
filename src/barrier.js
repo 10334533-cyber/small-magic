@@ -28,18 +28,20 @@ export function createBarrier({ scene, camera, fx, heard, tint = [1, 1, 1], brus
   g.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3));
   g.setIndex([0, 1, 2, 0, 2, 3]);
   const aC = new THREE.InstancedBufferAttribute(new Float32Array(POOL * 3), 3), aR = new THREE.InstancedBufferAttribute(new Float32Array(POOL * 3), 3), aU = new THREE.InstancedBufferAttribute(new Float32Array(POOL * 3), 3), aS = new THREE.InstancedBufferAttribute(new Float32Array(POOL * 4), 4);
-  for (const a of [aC, aR, aU, aS]) a.setUsage(THREE.DynamicDrawUsage);
-  g.setAttribute('aC', aC); g.setAttribute('aR', aR); g.setAttribute('aU', aU); g.setAttribute('aS', aS);
+  // (aO: whether a cell is of the sphere: seen only where it is struck)
+  const aO = new THREE.InstancedBufferAttribute(new Float32Array(POOL), 1);
+  for (const a of [aC, aR, aU, aS, aO]) a.setUsage(THREE.DynamicDrawUsage);
+  g.setAttribute('aC', aC); g.setAttribute('aR', aR); g.setAttribute('aU', aU); g.setAttribute('aS', aS); g.setAttribute('aO', aO);
   g.instanceCount = POOL;
   const mat = new THREE.ShaderMaterial({
     transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
     uniforms: { uNow: { value: 0 }, uTint: { value: new THREE.Vector3(...tint) } },
     vertexShader: /* glsl */ `
-      attribute vec3 aC; attribute vec3 aR; attribute vec3 aU; attribute vec4 aS; uniform float uNow;
-      varying vec2 vP; varying vec4 vS; varying float vAge; varying float vNear;
+      attribute vec3 aC; attribute vec3 aR; attribute vec3 aU; attribute vec4 aS; attribute float aO; uniform float uNow;
+      varying vec2 vP; varying vec4 vS; varying float vAge; varying float vNear; varying float vOrb;
       void main() {
         // (aS: when it was laid, how much it has left (0 to 1), when it was last struck, and how far gone (0 here, 1 gone))
-        vS = aS; vAge = uNow - aS.x; vP = position.xy;
+        vS = aS; vAge = uNow - aS.x; vP = position.xy; vOrb = aO;
         float grow = smoothstep(0.0, 0.12, vAge) * (1.0 - aS.w);
         vec3 p = aC + (aR * position.x + aU * position.y * ${TALL.toFixed(2)}) * ${CELL.toFixed(3)} * 1.03 * mix(0.6, 1.0, grow);
         // (faint when close to the eye: one inside a sphere of it can still see out)
@@ -47,7 +49,7 @@ export function createBarrier({ scene, camera, fx, heard, tint = [1, 1, 1], brus
         gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0);
       }`,
     fragmentShader: /* glsl */ `
-      varying vec2 vP; varying vec4 vS; varying float vAge; varying float vNear; uniform float uNow; uniform vec3 uTint;
+      varying vec2 vP; varying vec4 vS; varying float vAge; varying float vNear; varying float vOrb; uniform float uNow; uniform vec3 uTint;
       float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
       void main() {
         if (vS.x < -50.0) discard;
@@ -56,6 +58,8 @@ export function createBarrier({ scene, camera, fx, heard, tint = [1, 1, 1], brus
         float m = max(q.x, q.x * 0.5 + q.y * 0.866) / 0.866;
         if (m > 1.0) discard;
         float on = smoothstep(0.0, 0.12, vAge) * (1.0 - vS.w);
+        // (a cell of the sphere is not seen, except for half a second where it is struck)
+        if (vOrb > 0.5) { float lit = clamp(1.0 - (uNow - vS.z) / 0.5, 0.0, 1.0); if (lit <= 0.0) discard; on = lit * (1.0 - vS.w); }
         float edge = smoothstep(0.78, 0.97, m), inner = smoothstep(0.55, 0.62, m) * (1.0 - smoothstep(0.62, 0.7, m));
         float hit = exp(-(uNow - vS.z) * 7.0);
         // cracks, more of them the less it has left
@@ -85,7 +89,7 @@ export function createBarrier({ scene, camera, fx, heard, tint = [1, 1, 1], brus
   function write(i) {
     const c = cells[i];
     aC.array.set([c.c.x, c.c.y, c.c.z], i * 3); aR.array.set([c.r.x, c.r.y, c.r.z], i * 3); aU.array.set([c.u.x, c.u.y, c.u.z], i * 3);
-    aS.array.set(c.live || c.gone > 0 ? [c.born, c.hp / HP, c.struck, c.gone] : [-99, 0, -99, 1], i * 4);
+    aS.array.set(c.live || c.gone > 0 ? [c.born, c.hp / HP, c.struck, c.gone] : [-99, 0, -99, 1], i * 4); aO.array[i] = c.orb ? 1 : 0; aO.needsUpdate = true;
     aC.needsUpdate = aR.needsUpdate = aU.needsUpdate = aS.needsUpdate = true;
   }
   /** The way from E0 for a place on the brush's plane of the view: x to the right, y up (radians, as from the middle of the view). */
@@ -152,7 +156,6 @@ export function createBarrier({ scene, camera, fx, heard, tint = [1, 1, 1], brus
       write(i);
     }
     heard?.('barrier', { what: 'set' });
-    for (let k = 0; k < 24; k++) { const a = Math.random() * 6.283, y = rnd(1); fx.spawn({ kind: 3, x: orbAt.x + Math.cos(a) * ORB_R, y: orbAt.y + y * ORB_R, z: orbAt.z + Math.sin(a) * ORB_R, vx: Math.cos(a) * 1.5, vy: rnd(1), vz: Math.sin(a) * 1.5, life: 0.5, size: [0.1, 0.03], colour: [0.6, 1.4, 1.8], drag: 2 }); }
   }
 
   const api = {

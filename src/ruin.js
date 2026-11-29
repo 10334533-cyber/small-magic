@@ -22,6 +22,7 @@ function lookOf(p) {
   const r = p.role, m = p.mat;
   if (m === 'earth') return [r === 'sod' ? 11 : 12, '#80603f'];
   if (r === 'paving') return [6, '#b7ab96'];
+  if (r === 'pillar') return [0, '#7d6c58'];
   if (r === 'footing') return [0, '#8d877b'];
   // (the golem's eyes and the core in its breast: a light behind them, red)
   if (r === 'eye' || r === 'core') return [10, r === 'core' ? '#ff6a22' : '#ff2a14'];
@@ -654,7 +655,11 @@ export async function createRuin({ air, meadow, scene, fx, say, turn }) {
   // ================================================================================================ the ground, broken
   // Sods and clods (structures.js): put where the ground is broken, at the height it was, and thrown. Sods are laid
   // over the place like paving that has cracked, each with a corner broken off it; clods anywhere among them.
-  const sodKs = [], clodKs = [];
+  const sodKs = [], clodKs = [], rockKs = [];
+  for (let k = 0; k < ids.length; k++) { const pc = s.pieces[ids[k]]; if (pc.mat === 'stone' && pc.role === 'pillar') rockKs.push(k); }
+  let rockNext = 0;
+  // (the weld from each rock to the one before it, in the chain they were built in)
+  const rockWeld = rockKs.map((k, q) => (q === 0 ? -1 : s.weldsOf[ids[k]].find((i) => { const w = s.welds[i]; return w.a === ids[rockKs[q - 1]] || w.b === ids[rockKs[q - 1]]; }) ?? -1));
   for (let k = 0; k < ids.length; k++) { const pc = s.pieces[ids[k]]; if (pc.mat === 'earth') (pc.role === 'sod' ? sodKs : clodKs).push(k); }
   let sodNext = 0, clodNext = 0;
   const lookAttr = mesh.geometry.attributes.aLook, clipAttr0 = mesh.geometry.attributes.aClip;
@@ -730,6 +735,44 @@ export async function createRuin({ air, meadow, scene, fx, say, turn }) {
      * it lay, and so many clods. `power`: how hard (1: a great blast). They go up and outward from the middle; what
      * was nearest the middle goes highest. (Call it once the hole is dug: they start from where the ground was.)
      */
+    /**
+     * A piece of rock off its shelf, set at p (the meadow's measures) lying along d, and held fast there as all that
+     * stands is: until a spell reaches it, and then it falls as any stone does (earth.js raises its pillars of these).
+     * The oldest is taken again once all have been used. Says which piece it is, or -1.
+     */
+    rock(p, d, join = false) {
+      if (!rockKs.length) return -1;
+      const q0 = rockNext++ % rockKs.length, k = rockKs[q0], body = s.bodies[ids[k]];
+      if (!body) return -1;
+      cap[k] = null;
+      const P = toPhys(p), D = toPhys(d), l = Math.hypot(D[0], D[1], D[2]) || 1;
+      let q = [-D[1] / l, D[0] / l, 0, 1 + D[2] / l];
+      const ql = Math.hypot(...q); q = ql < 1e-4 ? [1, 0, 0, 0] : q.map((v) => v / ql);
+      body.set({ position: P, rotation: q, velocity: [0, 0, 0], angularVelocity: [0, 0, 0] });
+      body.setFixed(true);
+      for (let a = 0; a < 3; a++) pos[k * 3 + a] = P[a];
+      for (let a = 0; a < 4; a++) rot[k * 4 + a] = q[a];
+      // (it is that piece now, where it is: so a weld made to it is made as it lies)
+      const pc = s.pieces[ids[k]]; pc.pos = [...P]; pc.rot = [...q];
+      // (no longer joined to the next in the chain, which may be of some other pillar)
+      const wn = rockWeld[(q0 + 1) % rockKs.length]; if (wn >= 0 && s.joints[wn]) s.cut(wn);
+      // joined to the piece before it, if that is of the same pillar: welded where the two meet; else free of it
+      const wp = rockWeld[q0];
+      if (wp >= 0) {
+        if (s.joints[wp]) s.cut(wp);
+        if (join) { const half = (pc.size[2] / 2) / l; s.welds[wp].at = [P[0] - D[0] * half, P[1] - D[1] * half, P[2] - D[2] * half]; s.reweld(wp); }
+      }
+      const C = comps[compOf[k]];
+      if (C) { C.live = false; for (let a = 0; a < 3; a++) { C.lo[a] = P[a] - 1; C.hi[a] = P[a] + 1; } }
+      wake();
+      return k;
+    },
+    /** Whether a piece has been let go (a spell reached it, or what it stood on). */
+    loose(k) { const C = comps[compOf[k]]; return !C || C.live; },
+    /** A piece is held fast again where it is (a pillar that smashed through something keeps its own pieces standing). */
+    keep(k) { const C = comps[compOf[k]], body = s.bodies[ids[k]]; if (!C || !body || cap[k]) return; C.live = false; body.set({ velocity: [0, 0, 0], angularVelocity: [0, 0, 0] }); body.setFixed(true); },
+    /** A piece is let go: what held it up is gone. */
+    drop(k) { const C = comps[compOf[k]]; if (C && !C.live) { letGo(C); wake(); } },
     heave(x, z, r, { sods = 24, clods = 48, power = 1, up = 1 } = {}) {
       wake();
       const rnd = (v) => (Math.random() - 0.5) * 2 * v;

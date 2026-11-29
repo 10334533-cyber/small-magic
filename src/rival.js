@@ -284,7 +284,7 @@ export function createRival({ air, world, fx, fire, ruin, scene, camera, walker,
     /** Its fire in the air ({ p, v }), for whoever would see it. */
     get bolts() { return bolts; },
     /** For trying things: it casts this spell now (fire, wind, zoltraak, great, singularity, tornado, cleave, purple, domain, barrier), if it is casting nothing. */
-    castNow(k) { if (k === 'barrier') { guardT = 0; guardCool = GUARD_WAIT; return true; } if (cast || !COLOURS[k]) return false; awake = true; begin(k); return true; },
+    castNow(k) { if (k === 'barrier') { guardT = 0; guardCool = GUARD_WAIT; return true; } if (k === 'sphere') return guard.sphere(V(me.feet.x, me.feet.y + 1.1, me.feet.z)); if (cast || !COLOURS[k]) return false; awake = true; begin(k); return true; },
     /** Its own Hollow Purple (a Cleave cuts it in two: cutBy), ward, Zoltraak and domain. */
     get purple() { return purple; }, get guard() { return guard; }, get zoltraak() { return zolt; }, get domain() { return domain; },
     /** A beam of theirs passes from a to b (great: the great one): if it passes by it, its ward flares. */
@@ -305,7 +305,7 @@ export function createRival({ air, world, fx, fire, ruin, scene, camera, walker,
       // its great spells go on whatever it is doing
       blast.update(dt, realDt, camera.position); hole.update(dt, realDt, camera.position); twister.update(dt, realDt, camera.position); purple.update(dt, realDt, camera.position);
       domain.update(dt, realDt, camera.position);
-      guard.update(realDt, realDt); zolt.aim(them(V())); zolt.update(realDt);
+      guard.update(realDt, realDt); guard.sphereAt(V(me.feet.x, me.feet.y + 1.1, me.feet.z)); zolt.aim(them(V())); zolt.update(realDt);
       // (where it looks from: its eye, at them)
       frame.eye.copy(me.feet).setY(me.feet.y + 1.66); them(tmp); lookM.lookAt(frame.eye, tmp, UP); frame.quat.setFromRotationMatrix(lookM);
       // its ward stops what of theirs comes through it: fire, and Hollow Purple leaves nothing of it
@@ -404,7 +404,7 @@ export function createRival({ air, world, fx, fire, ruin, scene, camera, walker,
         }
         const from = threat(V());
         // (a ward drawn in its way, more often than not when it can; else out of the way)
-        if (from && !fleeing && guardCool <= 0 && guardT < 0 && Math.random() < 0.55) { guardT = 0; guardCool = GUARD_WAIT; raise = 1; crystalMat.color.set('#7fe8ff').multiplyScalar(2.4); }
+        if (from && !fleeing && guardCool <= 0 && guardT < 0 && Math.random() < 0.55) { guardCool = GUARD_WAIT; if (Math.random() < 0.5) guard.sphere(V(me.feet.x, me.feet.y + 1.1, me.feet.z)); else guardT = 0; raise = 1; crystalMat.color.set('#7fe8ff').multiplyScalar(2.4); }
         else if (from && dashWait <= 0 && dashT <= 0) {
           // to the side of the way it comes, the side away from where it is going
           dash.set(from.z, 0, -from.x).normalize(); if (Math.random() < 0.5) dash.negate();
