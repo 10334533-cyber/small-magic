@@ -22,11 +22,11 @@ export function createPurple({ air, world, fx, ruin, scene, heard }) {
   const coreMat = (core, rim, swirl) => new THREE.ShaderMaterial({
     transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
     uniforms: { ...shared(), uCore: { value: V(...core) }, uRim: { value: V(...rim) }, uOn: { value: 0 }, uSeed: { value: Math.random() * 20 }, uSwirl: { value: swirl }, uClip: { value: new THREE.Vector4(0, 1, 0, -1e9) } },
-    vertexShader: /* glsl */ `varying vec3 vN; varying vec3 vW; varying vec3 vL;
-      void main() { vL = position; vN = normalize(mat3(modelMatrix) * normal); vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`,
+    vertexShader: /* glsl */ `varying vec3 vN; varying vec3 vW; varying vec3 vL; varying float vNear;
+      void main() { vL = position; vN = normalize(mat3(modelMatrix) * normal); vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; vec3 c = (modelMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz; vNear = smoothstep(1.15, 2.6, distance(cameraPosition, c) / length(modelMatrix[0].xyz)); gl_Position = projectionMatrix * viewMatrix * w; }`,
     fragmentShader: AIR + /* glsl */ `
       uniform vec3 uCore; uniform vec3 uRim; uniform float uOn; uniform float uSeed; uniform float uSwirl; uniform vec4 uClip;
-      varying vec3 vN; varying vec3 vW; varying vec3 vL;
+      varying vec3 vN; varying vec3 vW; varying vec3 vL; varying float vNear;
       void main() {
         // (cut in two: what is on the far side of the cut is not there; at the cut, a rim of white)
         float cutD = dot(uClip.xyz, vW) - uClip.w;
@@ -39,7 +39,8 @@ export function createPurple({ air, world, fx, ruin, scene, heard }) {
         c += uCore * 0.6 * smoothstep(0.72, 0.8, n);
         float a = (0.3 + 0.7 * f) * (0.7 + 0.6 * n);
         c += vec3(4.0, 3.4, 4.6) * (1.0 - smoothstep(0.0, 0.12, cutD)) * step(-1e8, uClip.w);
-        gl_FragColor = vec4(c * a * uOn, 1.0);
+        // (close to the eye it would be a wall of white over the whole view: it thins as the eye comes near it)
+        gl_FragColor = vec4(c * a * uOn * mix(0.12, 1.0, vNear), 1.0);
       }`,
   });
   // and the glow round it, seen from inside a larger ball: brightest toward its middle, nothing at its edge
