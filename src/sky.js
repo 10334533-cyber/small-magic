@@ -248,6 +248,8 @@ export function createSky({ world, ruin, fx, camera, heard, impact, scene }) {
     set hand(fn) { hooks.hand = fn; },
     /** Where on the screen the strand is drawn to (0 to 1), and how thin it is there. */
     get to() { return to; }, get thin() { return thin; },
+    /** How wide it is seen at the hand, against where it was taken: as wide (nearer the eye, wider), barely thinner as it tightens. */
+    get thinSeen() { if (!grabbing || !handSeen) return thin; const a = camera.position.distanceTo(P), b = Math.max(0.5, camera.position.distanceTo(hand)); return thin * Math.max(1, Math.min(2.2, a / b)); },
     /** For Zoltraak's shots (zoltraak.js sink): a shot in the grabbed space is turned to go the way it is pulled. */
     sink(p) { void p; return null; },
     /**
@@ -279,7 +281,7 @@ export function createSky({ world, ruin, fx, camera, heard, impact, scene }) {
       const ang = Math.acos(Math.max(-1, Math.min(1, tmp.dot(tmp2.copy(P).sub(camera.position).normalize()))));
       const far = ang / 1.3 + Math.max(0, camera.position.distanceTo(P) - d0) * 0.08;
       tension = Math.min(BREAK + 0.01, far * 0.5 + t * 0.01);
-      thin = 1 - 0.45 * Math.max(0, (tension / BREAK - 0.5) / 0.5) ** 1.5;
+      thin = 1 - 0.15 * Math.max(0, (tension / BREAK - 0.6) / 0.4) ** 2;
       // the hand that holds it, and the strand from it to where it was taken
       const h = hooks.hand?.(hand); handSeen = Boolean(h);
       if (h) { proj.copy(h).project(camera); to.set(proj.x * 0.5 + 0.5, proj.y * 0.5 + 0.5); } else to.set(0.5, 0.5);
