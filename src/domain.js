@@ -123,6 +123,15 @@ export function createDomain({ air, world, fx, ruin, scene, camera, cleave, hear
   function strike(eye) {
     if (!cleave || cleave.phase !== 'idle') return false;
     camera.getWorldDirection(fwd);
+    // (the first Shrine's: where they look, as their own Cleave would go, as strong, as far)
+    if (kind === 'classic') {
+      across.crossVectors(fwd, V(0, 1, 0)).normalize().applyAxisAngle(fwd, Math.random() * Math.PI);
+      const h = Math.tan(SPAN[0] + (SPAN[1] - SPAN[0]) * Math.random());
+      d0.copy(fwd).addScaledVector(across, -h).normalize(); d1.copy(fwd).addScaledVector(across, h).normalize();
+      cleave.strike(eye.clone(), d0, d1, { red: 1, circle: true, after: true, hold: false });
+      struckN++;
+      return true;
+    }
     let ok = false;
     for (let n = 0; n < 14 && !ok; n++) {
       aim(aimAt);
@@ -136,8 +145,7 @@ export function createDomain({ air, world, fx, ruin, scene, camera, cleave, hear
     d0.copy(tmp).addScaledVector(across, -h).normalize(); d1.copy(tmp).addScaledVector(across, h).normalize();
     // (no slowing of the world after it: with one every second the world would never be at its own pace)
     // (the first Shrine's: each with the whole of its instant, the world stopped for it and slow after; now's: quick, the world going on)
-    if (kind === 'classic') cleave.strike(eye.clone(), d0, d1, { reach: R * 1.6, red: 1, circle: true, after: true, hold: false });
-    else cleave.strike(eye.clone(), d0, d1, { reach: R * 1.6, red: 1, circle: true, after: false, pace: 4, stops: false, hold: false });
+    cleave.strike(eye.clone(), d0, d1, { reach: R * 1.6, red: 1, circle: true, after: false, pace: 4, stops: false, hold: false });
     struckN++;
     return true;
   }
