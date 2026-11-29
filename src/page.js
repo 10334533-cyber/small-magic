@@ -187,8 +187,6 @@ export function createPage(renderer) {
         vec2 skAB = skSeg * skCum, skFrom = uSkyPath[0];
         float skW = uSky.z * mix(1.0, uSkyB.z, smoothstep(0.0, 1.0, skT));
         float skF = uSky.w > 0.0 ? (1.0 - smoothstep(skW * 0.3, skW, skL)) * min(1.0, uSky.w) : 0.0;
-        // (and toward its tip, by them, it fades: what stands there is not drawn into it)
-        skF *= 1.0 - 0.9 * smoothstep(0.7, 1.0, skT);
         vec2 skDir = skCum > 1e-4 ? -skSeg * 0.045 : uSkyDir.xy; float crEdgeS = 0.0, crSheen = 0.0, crTint = 0.0;
         if (skF > 0.0) {
           vec2 across = vec2(-skSeg.y, skSeg.x);
