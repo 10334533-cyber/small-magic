@@ -233,7 +233,7 @@ const melee = spells ? createMelee({ world, fx, camera, walker, heard: (what, o)
 if (melee) melee.rival = rival;
 // Sky Manipulation, on the 3 (sky.js): it drags and throws the rival, and turns what flies through it
 const sky = spells ? createSky({ world, ruin, fx, camera, scene, heard: (what, o) => sound?.cue(what, o), impact }) : null;
-if (sky) { spells.sky = sky; sky.hand = (out) => (me?.held?.hand && third && !free ? me.held.hand(out) : null); sky.rival = rival; sky.bolts = () => [spells.bolts, rival?.bolts ?? []]; sky.purples = () => [purple, gojo?.hollow, rival?.purple, rival?.gojo?.hollow]; sky.zolts = () => [zoltraak, rival?.zoltraak]; sky.mine = { bolts: spells.bolts, zolt: zoltraak }; }
+if (sky) { if (rival) rival.glassLine = (a, b, sp, n) => sky.glassLine(a, b, sp, n); spells.sky = sky; sky.hand = (out) => (me?.held?.hand && third && !free ? me.held.hand(out) : null); sky.rival = rival; sky.bolts = () => [spells.bolts, rival?.bolts ?? []]; sky.purples = () => [purple, gojo?.hollow, rival?.purple, rival?.gojo?.hollow]; sky.zolts = () => [zoltraak, rival?.zoltraak]; sky.mine = { bolts: spells.bolts, zolt: zoltraak }; }
 // (the Shrine's small cuts hurt whoever they pass through: the rival, or the dummy)
 if (spells?.domain && rival) spells.domain.victims = () => (rival.present ? [{ p: new THREE.Vector3(rival.feet.x, rival.feet.y + 1.1, rival.feet.z), hurt: (n) => rival.warded(n, null, 0) }] : []);
 // Life: both are hurt by what strikes them; at none, one is down, and stands again a few seconds later (life.js)

@@ -310,6 +310,8 @@ export function createCleave({ air, world, ruin, fx, scene, camera, heard }) {
     /** fn(sheet) is told of every cut: { eye, n, e1, e2, theta, reach }, the sheet through eye with normal n, from e1 round to theta, so far. */
     onCut(fn) { hearers.push(fn); },
     get phase() { return phase; },
+    /** The sheet it cuts in: from where, and the way it faces (for where another meets it). */
+    get sheetEye() { return eye; }, get sheetN() { return side.crossVectors(d0, d1).normalize(); },
     get busy() { return phase !== 'idle'; },
     /** How fast the world goes: stopped for the instant, and eased back. */
     get pace() {

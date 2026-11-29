@@ -68,12 +68,15 @@ export function createRival({ air, world, fx, fire, ruin, scene, camera, walker,
   // as it lets go, the two meet: sparks, steel on steel, and all about them cut)
   let cleaveMine = false, clashArmed = false, clashT = 9;
   const CLASH_SLOW = 0.3, CLASH_GATHER = 0.6;
-  function clash(at, away) {
+  let glassLineFn = null;
+  function clash(at, away, c0, c1) {
     impactFn?.(at.clone(), 0.42, 0.4);
     shake = Math.max(shake, 2.6); clashT = 0;
     heard?.('clash', { p: at.clone() });
-    // sparks: a burst of them, white and gold and red, and a ring of light
-    for (let i = 0; i < 600; i++) { const a = Math.random() * 6.283, b = Math.acos(2 * Math.random() - 1), s = 6 + 22 * Math.random(); fx.spawn({ kind: 1, x: at.x, y: at.y, z: at.z, vx: Math.sin(b) * Math.cos(a) * s, vy: Math.cos(b) * s * 0.7 + 2, vz: Math.sin(b) * Math.sin(a) * s, life: 0.4 + 0.9 * Math.random(), size: [0.09, 0.02], colour: [[1.6, 1.5, 1.3], [1.4, 0.9, 0.3], [1.4, 0.3, 0.12]][i % 3], grav: -9, drag: 1 }); }
+    // where the two sheets meet: space broken there as glass, all along the line of their meeting; and a light
+    { const n1 = tmp.crossVectors(c0, c1).normalize(), n2 = cleave?.sheetN ?? V(0, 1, 0), along = V().crossVectors(n1, n2);
+      if (along.lengthSq() < 0.05) along.crossVectors(n1, V(0, 1, 0)); along.normalize();
+      glassLineFn?.(at.clone().addScaledVector(along, -6), at.clone().addScaledVector(along, 6), 12, 520); }
     for (let i = 0; i < 3; i++) fx.spawn({ kind: 6, x: at.x, y: at.y, z: at.z, life: 0.35 + 0.2 * i, size: [3 + 3 * i, 14 + 8 * i], colour: [1.8, 1.5, 1.2], alpha: 1 - 0.25 * i });
     fx.spawn({ kind: 6, x: at.x, y: at.y, z: at.z, life: 0.25, size: [1.5, 9], colour: [1.6, 1.4, 1.2], alpha: 1 });
     // and all about them, cut: slashes every way out from where they met
@@ -301,7 +304,7 @@ export function createRival({ air, world, fx, fire, ruin, scene, camera, walker,
       const across = tmp.crossVectors(dir, V(0, 1, 0)).normalize().applyAxisAngle(dir, (Math.random() - 0.5) * 2.4), h = Math.tan(0.32);
       const d0 = dir.clone().addScaledVector(across, -h).normalize(), d1 = dir.clone().addScaledVector(across, h).normalize();
       // (theirs met it: the clash, and its own goes nowhere)
-      if (clashArmed) { clashArmed = false; const mid = eye.clone().lerp(them(V()), 0.5); clash(mid, V().copy(eye).sub(them(V()))); return true; }
+      if (clashArmed) { clashArmed = false; const mid = eye.clone().lerp(them(V()), 0.5); clash(mid, V().copy(eye).sub(them(V())), d0, d1); return true; }
       // (the whole of a Cleave, as theirs is: its circles of runes where it cuts, its instant; else, if theirs is out, a slice)
       const whole = cleave?.phase === 'idle';
       if (whole) cleaveMine = true;
@@ -407,6 +410,8 @@ export function createRival({ air, world, fx, fire, ruin, scene, camera, walker,
     get gojo() { return gj; },
     get shake() { return gj.shake * 0.7 + stone.shake * 0.5 + shake + (blast.shake ?? 0) * 0.6 + (hole.shake ?? 0) * 0.5 + (twister.shake ?? 0) * 0.4 + (purple.shake ?? 0) * 0.4 + zolt.shake * 0.5; },
     get feet() { return me.feet; },
+    /** How space is broken as glass along a line (sky.js glassLine), for the clash. */
+    set glassLine(fn) { glassLineFn = fn; },
     /** How fast the world goes for it: slow while it gathers its Cleave, that they may meet it. */
     get pace() { if (clashT < 0.35) return 0.02; if (clashT < 1.2) return 0.15 + 0.85 * ((clashT - 0.35) / 0.85) ** 2; return cast === 'cleave' && castT < CLASH_GATHER && present ? CLASH_SLOW : 1; },
     /** The clash seen: the view drawn in, and white a moment. */

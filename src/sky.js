@@ -359,6 +359,8 @@ export function createSky({ world, ruin, fx, camera, heard, impact, scene }) {
     get charging() { return charging; },
     /** Whether it has been sent off, and floats yet. */
     get flying() { return flying; },
+    /** Space broken as glass all along a line, from a to b: its shards thrown out from it, so hard, so many. */
+    glassLine(a, b, speed, n) { const L = a.distanceTo(b), steps = Math.max(2, Math.round(L / 0.8)); for (let k = 0; k <= steps; k++) fallAsGlass(V().copy(a).lerp(b, k / steps), 0.7, null, speed, Math.max(2, Math.round(n / (steps + 1)))); },
     /** Its way while sent off: eight points along it, from where it left the hand to its tip. */
     get flightPath() { return FPATH; },
     /** Where its tip is: the hand, or where it floats. */
