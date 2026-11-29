@@ -179,7 +179,7 @@ export function createPage(renderer) {
         float skT = clamp(dot(skRel, skAB) / max(dot(skAB, skAB), 1e-6), 0.0, 1.0);
         vec2 skOff = skRel - skAB * skT; float skL = length(skOff);
         // (its width as a logarithm of the way to the hand: broad nearly all along, then pinched, ever faster, to a point in it)
-        float skW = uSky.z * (log(1.0 + 3.0 * (1.0 - skT)) / log(4.0) * mix(1.0, uSkyB.z, skT) + 0.006);
+        float skW = uSky.z * (log(1.0 + 9.0 * (1.0 - skT)) / log(10.0) * mix(1.0, uSkyB.z, skT) + 0.006);
         skW *= 1.0 + 0.16 * sin(skT * 11.0 - uSkyDir.z * 2.4) * sin(skT * 3.1416) + 0.06 * sin(skT * 23.0 + uSkyDir.z * 3.1);
         float skFold = 0.0, skFoldW = 0.0;
         float skSceneZ = uSkyNF.x * uSkyNF.y / (uSkyNF.y - textureLod(tDepth, vUv, 0.0).r * (uSkyNF.y - uSkyNF.x));
@@ -503,7 +503,7 @@ export function createPage(renderer) {
       if (power <= 0) { u.w = 0; return; }
       // (where it was taken may be behind the eye, or right by it: drawn then from off to that side, no wider than up close)
       onScreen(camera, place, w2);
-      u.set(w2.x, w2.y, Math.min(0.6, radius / (2 * Math.tan((camera.fov * Math.PI) / 360) * Math.max(d, 1))), power);
+      u.set(w2.x, w2.y, Math.min(0.9, radius / (2 * Math.tan((camera.fov * Math.PI) / 360) * Math.max(d, 1))), power);
       print.uniforms.uSkyDir.value.set(drag.x, drag.y, t, 0);
     },
     /** Where the strand of grabbed space is drawn to (x, y on the screen, 0 to 1) and how thin it is there (0 to 1). */
