@@ -251,7 +251,7 @@ export function createSky({ world, ruin, fx, camera, heard, impact, scene }) {
     get tension() { return tension; },
     get shake() { return shake; },
     /** What the eye sees of it (page.js sky, skyCrack). */
-    get place() { return P; }, get radius() { return charging ? R * 1.3 : flying ? 2.6 : 22; },
+    get place() { return P; }, get radius() { return charging ? R * 1.3 : flying ? 3.6 : 22; },
     /** How much of the strand has cracked (0 to 1). */
     get strandCracked() { return grabbing ? Math.max(0, Math.min(1, (tension / BREAK - 0.62) / 0.38)) ** 1.3 : 0; }, get power() { return power; }, get drag() { return drag; }, get t() { return clock; },
     get crackAt() { return crackAt; }, get crackR() { return crackR; }, get crackAmt() { return crackAmt; },
@@ -347,7 +347,7 @@ export function createSky({ world, ruin, fx, camera, heard, impact, scene }) {
           if (side.lengthSq() < 1e-6) side.set(1, 0, 0);
           side.normalize().applyAxisAngle(to, Math.random() * Math.PI * 2); if (side.y < 0) side.y = -side.y;
           flySpeed = 32 + 22 * k;
-          tipV.copy(to).addScaledVector(side, Math.tan(0.45 + Math.random() * 0.55)).normalize().multiplyScalar(flySpeed); flyWay.copy(to); }
+          tipV.copy(to).addScaledVector(side, Math.tan(0.85 + Math.random() * 0.45)).normalize().multiplyScalar(flySpeed); flyWay.copy(to); }
         power = Math.min(1.0, 0.22 + 0.5 * tension);
         shake = Math.max(shake, 0.2 + 0.3 * k);
         heard?.('zoltraak', { what: 'fire' });
@@ -426,12 +426,24 @@ export function createSky({ world, ruin, fx, camera, heard, impact, scene }) {
           // out: slowing, rising and falling a little, swaying, as cloth on the air
           // (turned toward where it goes, ever harder the longer it flies: it cannot miss)
           wantF.copy(flyGoal).sub(tipF); const far = wantF.length(); wantF.normalize();
-          const v = tmp.copy(tipV).normalize(), ang = Math.acos(Math.max(-1, Math.min(1, v.dot(wantF)))), most = far < 6 ? Math.PI : (3 + 14 * flyT) * realDt;
+          const v = tmp.copy(tipV).normalize(), ang = Math.acos(Math.max(-1, Math.min(1, v.dot(wantF)))), most = far < 5 ? Math.PI : (1.6 + 9 * flyT) * realDt;
           if (ang > 1e-4) { axisF.crossVectors(v, wantF); if (axisF.lengthSq() < 1e-10) axisF.set(0, 1, 0); v.applyAxisAngle(axisF.normalize(), Math.min(ang, most)); }
           tipV.copy(v).multiplyScalar(flySpeed);
           tipF.addScaledVector(tipV, realDt);
           if (!flyTrail.length || flyTrail[flyTrail.length - 1].distanceTo(tipF) > 1.2) { flyTrail.push(tipF.clone()); if (flyTrail.length > 60) flyTrail.splice(0, 2, flyTrail[0].clone().lerp(flyTrail[1], 0.5)); }
-          if (far < 1.5) { flyDone = true; flyWay.copy(tipV).normalize(); }
+          const gnd = world.ground(tipF.x, tipF.z);
+          if (far < 1.5 || tipF.y < gnd + 0.2) {
+            flyDone = true; flyWay.copy(tipV).normalize();
+            const e = tipF.clone(), kk = flyK;
+            burst(e, 2.2 + 2.5 * kk, 1.4 + 1.6 * kk, true);
+            throwFrom(e, 3 + 3 * kk, 14 + 12 * kk, 5 + 4 * kk, Math.round(8 + 14 * kk), flyWay);
+            shards(e, Math.round(40 + 60 * kk), 9 + 8 * kk);
+            fallAsGlass(e, 1.2 + 1.8 * kk, flyWay, 7 + 6 * kk, Math.round(50 + 90 * kk));
+            crackAt.copy(e); crackR = 3 + 3 * kk; crackAmt = 1; crackLife = 0.35;
+            impact?.hit(e, 0.04 + 0.06 * kk);
+            shake = Math.max(shake, 0.5 + 0.5 * kk);
+            heard?.('golem', { what: 'slam', x: e.x, z: e.z }); heard?.('purple', { what: 'cut', p: e });
+          }
           catchWhat(tipF); holdWhat(tipF, realDt);
         } else {
           if (held.length || rivalHeld || heldPurples.length) flingWhat(tipF, Math.max(0.5, flyK), true, flyWay);
@@ -445,7 +457,7 @@ export function createSky({ world, ruin, fx, camera, heard, impact, scene }) {
         if (flyDone && !flyFadeT) flyFadeT = flyT;
         const fade = !flyDone && flyT < FLY_OUT ? 1 : Math.max(0, 1 - (flyT - (flyFadeT || FLY_OUT)) / FLY_FADE);
         layFlight();
-        power = Math.min(1.0, 0.22 + 0.5 * flyK * BREAK) * fade;
+        power = Math.min(1.1, 0.75 + 0.35 * flyK) * fade;
         // whoever it passes is struck, once
         const rv = hooks.rival;
         if (!flyHit && !rivalHeld && rv?.present) { tmp.set(rv.feet.x, rv.feet.y + 1.1, rv.feet.z); const o = onStrand(tmp, tipF); if (o.d < 1.2 + 1.5 * (1 - o.u)) { flyHit = true; rv.knock(tmp2.copy(tipV.lengthSq() > 0.01 ? tipV : tmp.sub(P)).setY(0).normalize().multiplyScalar(10 + 14 * flyK).setY(4 + 4 * flyK)); rv.warded?.(Math.round(8 + 16 * flyK), null, 0); impact?.hit(tmp.clone(), 0.04 + 0.05 * flyK); } }
