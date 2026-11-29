@@ -178,7 +178,8 @@ export function createPage(renderer) {
         vec2 skAB = (uSkyB.xy - uSky.xy) * asp0, skRel = (vUv - uSky.xy) * asp0;
         float skT = clamp(dot(skRel, skAB) / max(dot(skAB, skAB), 1e-6), 0.0, 1.0);
         vec2 skOff = skRel - skAB * skT; float skL = length(skOff);
-        float skW = uSky.z * mix(1.0, uSkyB.z, smoothstep(0.0, 1.0, skT));
+        float skW = uSky.z * (pow(1.0 - skT, 0.8) * mix(1.0, uSkyB.z, skT) + 0.015);
+        float skFold = 0.0, skFoldW = 0.0;
         float skF = uSky.w > 0.0 ? (1.0 - smoothstep(skW * 0.3, skW, skL)) * min(1.0, uSky.w) : 0.0;
         vec2 skDir = length(skAB) > 1e-4 ? -normalize(skAB) * 0.045 : uSkyDir.xy; float crEdgeS = 0.0, crSheen = 0.0, crTint = 0.0;
         if (skF > 0.0) {
@@ -186,6 +187,9 @@ export function createPage(renderer) {
           float rip = sin(skT * 40.0 - uSkyDir.z * 9.0) * 0.5 + 0.5, wav = sin(dot(skOff, across) / max(skW, 1e-4) * 9.0 + uSkyDir.z * 5.0);
           vec2 src = skAB * skT * 0.1 + skOff * (uSky.z / max(skW, 1e-4)) * 0.55 + across * wav * skW * 0.09 * (0.6 + 0.4 * rip);
           at = mix(at, uSky.xy + src / asp0, skF * skF * (3.0 - 2.0 * skF));
+          { float sxn = dot(skOff, across) / max(skW, 1e-4), ph = sxn * 9.0 + sin(skT * 5.0 + sxn * 2.0) * 0.8 + sin(uSkyDir.z * 1.3 + skT * 3.0) * 0.3;
+            skFold = sin(ph); skFoldW = skF * smoothstep(0.0, 0.08, skT) * (1.0 - smoothstep(0.85, 1.0, abs(sxn)));
+            at += across * cos(ph) * 0.0045 * skFoldW / asp0; }
           if (uSkyB.w > 0.0) {
             vec2 sg = vec2(skT * length(skAB) * 18.0, dot(skOff, across) / max(skW, 1e-4) * 2.2), si = floor(sg), sf = fract(sg);
             float e1 = 9.0, e2 = 9.0; vec2 sn = vec2(0.0);
@@ -430,6 +434,7 @@ export function createPage(renderer) {
         // the cracks of broken space: iridescent, every colour in turn along them, and a white light in them
         // (glass that has cracked: a line of white light along the crack, a darker one just by it where the pieces meet
         // out of true, and what is seen through it a little bent)
+        if (skFoldW > 0.0) { float ridge = skFold * 0.5 + 0.5; c *= mix(1.0, 0.72 + 0.45 * ridge, skFoldW * 0.85); c += vec3(0.9, 0.95, 1.05) * pow(ridge, 10.0) * 0.35 * skFoldW; }
         vec3 crIri = 0.6 + 0.4 * cos(6.2832 * (vec3(0.0, 0.33, 0.67) + dot(vUv, vec2(2.6, 1.7)) + uSkyDir.z * 0.15));
         c += mix(vec3(0.5, 0.62, 0.78), crIri, 0.4) * crTint + mix(vec3(1.1, 1.12, 1.18), crIri * 1.3, 0.2) * crSheen * 1.2;
         if (crEdge > 0.0) { float ce = min(1.0, crEdge); vec3 through = textureLod(tDrawn, clamp(at + vec2(0.004, -0.003) * ce, vec2(0.002), vec2(0.998)), 0.0).rgb; c = mix(c, through * 0.7, ce * 0.35); c += vec3(1.5, 1.52, 1.58) * ce * 1.0 + vec3(0.9, 0.95, 1.0) * pow(ce, 3.0) + crIri * ce * 0.18; }
@@ -492,7 +497,7 @@ export function createPage(renderer) {
       if (power <= 0) { u.w = 0; return; }
       // (where it was taken may be behind the eye, or right by it: drawn then from off to that side, no wider than up close)
       onScreen(camera, place, w2);
-      u.set(w2.x, w2.y, Math.min(0.2, radius / (2 * Math.tan((camera.fov * Math.PI) / 360) * Math.max(d, 1))), power);
+      u.set(w2.x, w2.y, Math.min(0.34, radius / (2 * Math.tan((camera.fov * Math.PI) / 360) * Math.max(d, 1))), power);
       print.uniforms.uSkyDir.value.set(drag.x, drag.y, t, 0);
     },
     /** Where the strand of grabbed space is drawn to (x, y on the screen, 0 to 1) and how thin it is there (0 to 1). */
