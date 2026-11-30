@@ -14,7 +14,7 @@ export function createPage(renderer) {
   scene.depthTexture = new THREE.DepthTexture(size.x, size.y, THREE.UnsignedIntType);
   const print = new THREE.ShaderMaterial({
     glslVersion: THREE.GLSL3, depthTest: false, depthWrite: false,
-    uniforms: { uSky: { value: new THREE.Vector4() }, uSkyDir: { value: new THREE.Vector4() }, uSkyCrack: { value: new THREE.Vector4() }, uSkyCrO: { value: new THREE.Vector4() }, uSkyCrU: { value: new THREE.Vector4(1, 0, 0, 1) }, uSkyCrV: { value: new THREE.Vector4(0, 1, 0, 0) }, uSkyInvVP: { value: new THREE.Matrix4() }, uSkyCam: { value: new THREE.Vector3() }, uSkyFwd: { value: new THREE.Vector3(0, 0, -1) }, uCloth: { value: new THREE.Vector4(0, 0, 0, 30) }, uClothB: { value: new THREE.Vector4() }, uClothFold: { value: new THREE.Vector4() }, uClothInvVP: { value: new THREE.Matrix4() }, uClothCam: { value: new THREE.Vector3() }, uSkyB: { value: new THREE.Vector4() }, uSkyPath: { value: Array.from({ length: 64 }, () => new THREE.Vector2()) }, uSkyPathW: { value: new Float32Array(64) }, uQuake: { value: new THREE.Vector4() }, uSkyZ: { value: new THREE.Vector4(1, 1, 1, 0) }, uSkyNF: { value: new THREE.Vector2(0.12, 1000) }, tDrawn: { value: scene.texture }, tDepth: { value: scene.depthTexture }, uSize: { value: size.clone() }, uSunUv: { value: new THREE.Vector3() }, uSunCol: { value: new THREE.Color('#fff0d2') }, uHeat: { value: 0 }, uCutLine: { value: new THREE.Vector4() }, uCutFx: { value: new THREE.Vector4() }, uCutRing: { value: new THREE.Vector2() }, uCutDraw: { value: new THREE.Vector4() }, uCutWorld: { value: new THREE.Vector4() }, uCutWorldN: { value: new THREE.Vector4(0, 1, 0, 0) }, uCutInvVP: { value: new THREE.Matrix4() }, uCutCam: { value: new THREE.Vector3() }, uCutMid: { value: new THREE.Vector3(0, 0, 1) }, uCutDome: { value: new THREE.Vector2(0.5, 0.5) }, uCutStep: { value: new THREE.Vector4() }, tRunes: { value: null }, uDoom: { value: 0 }, uDoomWarm: { value: 0 }, uRewind: { value: 0 }, uWave: { value: 9 }, uInk: { value: 0 }, uWhite: { value: 0 }, uBlaze: { value: 0 }, uShock: { value: new THREE.Vector4(0.5, 0.5, 0, 0) }, uHole: { value: new THREE.Vector4(0.5, 0.5, 0, 0) }, uHoleB: { value: new THREE.Vector4(0, 0, 0, 0) }, uHoleC: { value: new THREE.Vector4(0.1, 1000, 1, 1) }, uDoomCol: { value: new THREE.Vector3(0.5, 0.06, 0.05) }, uDoomKeep: { value: 0.05 }, uCutPal: { value: 0 }, uNeg: { value: 0 }, uDust: { value: new THREE.Vector4() }, uDustB: { value: new THREE.Vector4(10, 0, 0, 8) }, uDustCam: { value: new THREE.Vector3() }, uDustInvVP: { value: new THREE.Matrix4() }, uDustNF: { value: new THREE.Vector2(0.12, 6000) } },
+    uniforms: { uSky: { value: new THREE.Vector4() }, uSkyDir: { value: new THREE.Vector4() }, uSkyCrack: { value: new THREE.Vector4() }, uSkyCrO: { value: new THREE.Vector4() }, uSkyCrU: { value: new THREE.Vector4(1, 0, 0, 1) }, uSkyCrV: { value: new THREE.Vector4(0, 1, 0, 0) }, uSkyInvVP: { value: new THREE.Matrix4() }, uSkyCam: { value: new THREE.Vector3() }, uSkyFwd: { value: new THREE.Vector3(0, 0, -1) }, uSkyWd: { value: new THREE.Vector4(0, 1, 0, 1) }, uSkyWf: { value: new THREE.Vector3(1, 1, 0) }, uCloth: { value: new THREE.Vector4(0, 0, 0, 30) }, uClothB: { value: new THREE.Vector4() }, uClothFold: { value: new THREE.Vector4() }, uClothInvVP: { value: new THREE.Matrix4() }, uClothCam: { value: new THREE.Vector3() }, uSkyB: { value: new THREE.Vector4() }, uSkyPath: { value: Array.from({ length: 64 }, () => new THREE.Vector2()) }, uSkyPathW: { value: new Float32Array(64) }, uQuake: { value: new THREE.Vector4() }, uSkyZ: { value: new THREE.Vector4(1, 1, 1, 0) }, uSkyNF: { value: new THREE.Vector2(0.12, 1000) }, tDrawn: { value: scene.texture }, tDepth: { value: scene.depthTexture }, uSize: { value: size.clone() }, uSunUv: { value: new THREE.Vector3() }, uSunCol: { value: new THREE.Color('#fff0d2') }, uHeat: { value: 0 }, uCutLine: { value: new THREE.Vector4() }, uCutFx: { value: new THREE.Vector4() }, uCutRing: { value: new THREE.Vector2() }, uCutDraw: { value: new THREE.Vector4() }, uCutWorld: { value: new THREE.Vector4() }, uCutWorldN: { value: new THREE.Vector4(0, 1, 0, 0) }, uCutInvVP: { value: new THREE.Matrix4() }, uCutCam: { value: new THREE.Vector3() }, uCutMid: { value: new THREE.Vector3(0, 0, 1) }, uCutDome: { value: new THREE.Vector2(0.5, 0.5) }, uCutStep: { value: new THREE.Vector4() }, tRunes: { value: null }, uDoom: { value: 0 }, uDoomWarm: { value: 0 }, uRewind: { value: 0 }, uWave: { value: 9 }, uInk: { value: 0 }, uWhite: { value: 0 }, uBlaze: { value: 0 }, uShock: { value: new THREE.Vector4(0.5, 0.5, 0, 0) }, uHole: { value: new THREE.Vector4(0.5, 0.5, 0, 0) }, uHoleB: { value: new THREE.Vector4(0, 0, 0, 0) }, uHoleC: { value: new THREE.Vector4(0.1, 1000, 1, 1) }, uDoomCol: { value: new THREE.Vector3(0.5, 0.06, 0.05) }, uDoomKeep: { value: 0.05 }, uCutPal: { value: 0 }, uNeg: { value: 0 }, uDust: { value: new THREE.Vector4() }, uDustB: { value: new THREE.Vector4(10, 0, 0, 8) }, uDustCam: { value: new THREE.Vector3() }, uDustInvVP: { value: new THREE.Matrix4() }, uDustNF: { value: new THREE.Vector2(0.12, 6000) } },
     vertexShader: QUAD,
     fragmentShader: /* glsl */ `
       precision highp float;
@@ -23,7 +23,7 @@ export function createPage(renderer) {
       layout(location = 0) out vec4 outC;
       // Sky Manipulation (sky.js): where the space before the eye is grabbed (x, y on the screen, how wide in heights of
       // the view, how hard), the way it is drawn (x, y), the time; and where it has broken like glass (x, y, how wide, how much)
-      uniform vec4 uSky; uniform vec4 uSkyDir; uniform vec4 uSkyCrack; uniform vec4 uSkyCrO; uniform vec4 uSkyCrU; uniform vec4 uSkyCrV; uniform mat4 uSkyInvVP; uniform vec3 uSkyCam; uniform vec3 uSkyFwd; uniform vec4 uCloth; uniform vec4 uClothB; uniform vec4 uClothFold; uniform mat4 uClothInvVP; uniform vec3 uClothCam; uniform vec2 uSkyPath[64]; uniform float uSkyPathW[64]; uniform vec4 uQuake; uniform vec4 uSkyZ; uniform vec2 uSkyNF;
+      uniform vec4 uSky; uniform vec4 uSkyDir; uniform vec4 uSkyCrack; uniform vec4 uSkyCrO; uniform vec4 uSkyCrU; uniform vec4 uSkyCrV; uniform mat4 uSkyInvVP; uniform vec3 uSkyCam; uniform vec3 uSkyFwd; uniform vec4 uSkyWd; uniform vec3 uSkyWf; uniform vec4 uCloth; uniform vec4 uClothB; uniform vec4 uClothFold; uniform mat4 uClothInvVP; uniform vec3 uClothCam; uniform vec2 uSkyPath[64]; uniform float uSkyPathW[64]; uniform vec4 uQuake; uniform vec4 uSkyZ; uniform vec2 uSkyNF;
       // (and where it is drawn to: the hand that holds it, x, y on the screen; how thin it is there, 0 to 1)
       uniform vec4 uSkyB;
       vec2 skyHash(vec2 p) { return fract(sin(vec2(dot(p, vec2(127.1, 311.7)), dot(p, vec2(269.5, 183.3)))) * 43758.5453); }
@@ -206,6 +206,19 @@ export function createPage(renderer) {
         // (its width as a logarithm of the way to the hand: broad nearly all along, then pinched, ever faster, to a point in it)
         float skW = uSky.z * mix(log(1.0 + 9.0 * (1.0 - skT)) / log(10.0) * mix(1.0, uSkyB.z, skT) + 0.006, 1.0 - 0.35 * smoothstep(0.85, 1.0, skT), uSkyDir.w);
         skW *= 1.0 + 0.16 * sin(skT * 11.0 - uSkyDir.z * 2.4) * sin(skT * 3.1416) + 0.06 * sin(skT * 23.0 + uSkyDir.z * 3.1);
+        // (held, it is a band of cloth whose breadth lies one way in the world, as it was taken: seen square it is broad,
+        // seen edge on, thin; seen aslant, slanted; never turned about itself as the eye goes round it. uSkyWd: which way
+        // its breadth goes on the screen at its two ends; uSkyWf: how square it is seen there; z: whether it is held)
+        if (uSkyDir.w < 0.5 && uSkyWf.z > 0.5 && length(skAB) > 1e-4) {
+          vec2 abn = skAB / length(skAB), pp = vec2(-abn.y, abn.x);
+          vec2 wd = normalize(mix(uSkyWd.xy, uSkyWd.zw, skT) + vec2(1e-5)); float wf = mix(uSkyWf.x, uSkyWf.y, skT);
+          float wp = dot(wd, pp) * wf, wa = dot(wd, abn) * wf;
+          if (abs(wp) < 0.18) wp = wp < 0.0 ? -0.18 : 0.18;
+          float bq = dot(skRel, pp), tn = bq / (wp * skW);
+          skTr = (dot(skRel, abn) - tn * wa * skW) / length(skAB); skT = clamp(skTr, 0.0, 1.0);
+          // (past either end it is not there: how far past, along it, counts as well as how far off it)
+          skOff = pp * bq + abn * (skTr - skT) * length(skAB); skL = length(skOff); skW *= abs(wp);
+        }
         // (sent off it is a tube going through the air: as wide as it is where it is, whatever the eye's distance; thin
         // at its tail, full along it, rounded at its head)
         if (uSkyDir.w > 0.5) skW = skTubeW * sqrt(max(0.0, 1.0 - pow(smoothstep(0.82, 1.0, skT), 2.0)) * 0.9 + 0.1) * (1.0 + 0.05 * sin(skT * 19.0 - uSkyDir.z * 6.0));
@@ -715,6 +728,14 @@ export function createPage(renderer) {
       const u = print.uniforms.uQuake.value;
       if (t < 0) { u.w = 0; return; }
       onScreen(camera, place, w2); u.set(w2.x, w2.y, t, Math.max(0.35, k));
+    },
+    /** The held strand's breadth (sky.js across): the way it lies in the world, from `from` to `to`; null: none. */
+    skyAcross(camera, from, to, W) {
+      const p = print.uniforms;
+      if (!W) { p.uSkyWf.value.z = 0; return; }
+      const end = (e, o) => { onScreen(camera, e, w2); const x0 = w2.x, y0 = w2.y; v.copy(e).add(W); onScreen(camera, v, w2); const dx = (w2.x - x0) * camera.aspect, dy = w2.y - y0, l = Math.hypot(dx, dy) || 1; p.uSkyWd.value.setComponent(o, dx / l); p.uSkyWd.value.setComponent(o + 1, dy / l); v.copy(e).sub(camera.position).normalize(); return Math.sqrt(Math.max(0, 1 - v.dot(W) ** 2)); };
+      const fa = end(from, 0), fb = end(to, 2);
+      p.uSkyWf.value.set(fa, fb, 1);
     },
     skyTo(x, y, thin, cracked = 0) { print.uniforms.uSkyB.value.set(x, y, thin, cracked); },
     /** Space broken like glass about a place, so wide (m), so much (0 to 1: none to all). */
