@@ -232,7 +232,7 @@ export function createGuardian({ scene, fx, ruin, heard, time = null, impact = n
   const kdir = V(0, 0.3, 1);              // the way a blow throws
   let hitStop = 0, shakeNow = 0, oraHits = 0, blows = 0;
   // (thrown by a great blow: how long they are watched for, how far into it, where they were, how fast they went)
-  let flying = 0, flyFor = 0, haveLast = false, crashes = 0, lastSpeed = 0, lastVy = 0;
+  let lastCrash = -9, flying = 0, flyFor = 0, haveLast = false, crashes = 0, lastSpeed = 0, lastVy = 0;
   // (thrown far by the stand's great blow: `plough`, how long it goes on breaking through what is in its way; and the
   // foe's afterimages left along the way, pale copies of their figure, fading)
   let plough = 0, ploughEvery = 0, ghostEvery = 0, foeGhosts = [], foeGhostNext = 0;
@@ -254,6 +254,9 @@ export function createGuardian({ scene, fx, ruin, heard, time = null, impact = n
     g.userData.m.opacity = 0.45; g.visible = true;
   };
   const lastFoe = V(), flyV = V();
+  // (a crash: the air bent in a ring going out from it, `shockR` m out, so strong; the picture in its negative for `NEG` s)
+  const shockAt = V(); let shockR = -1, shockP = 0, negT = 9;
+  const NEG = 0.11;
   const lastBlow = V();
   // (over the view: the mark, a ring of gold; the way, a dashed line of gold; a red ring on the foe when it holds to them)
   const svgNS = 'http://www.w3.org/2000/svg';
@@ -342,7 +345,7 @@ export function createGuardian({ scene, fx, ruin, heard, time = null, impact = n
       for (let r = 0; r < (heavy ? 3 : 1); r++) { const q = f.clone().addScaledVector(kdir, 0.9 + r * 0.9); fx.spawn({ kind: 6, x: q.x, y: q.y, z: q.z, life: heavy ? 0.12 + r * 0.04 : 0.06, size: heavy ? [0.9 + r * 0.5, 2.2 + r * 0.8] : [0.45, 1.0], colour: [1.6, 1.4, 0.8], alpha: heavy ? 0.7 - r * 0.15 : 0.4 }); }
       // (thrown: watched as they fly, for what they strike)
       if (far) { plough = 1.9; ploughEvery = 0; ghostEvery = 0; }
-      if (heavy) { flying = 3.5; flyFor = 0; haveLast = false; crashes = 0; }
+      if (heavy) { flying = 3.5; flyFor = 0; lastCrash = -9; haveLast = false; crashes = 0; }
     }
     // impact frames: long and hard for a great blow; for the rush, every fourth blow, a flicker
     if (heavy) { impact?.hit(at, big ? 0.22 : 0.14, 0.5); hitStop = big ? 0.14 : 0.09; shakeNow = Math.max(shakeNow, big ? 1.5 : 1.0); }
@@ -392,6 +395,9 @@ export function createGuardian({ scene, fx, ruin, heard, time = null, impact = n
     /** The world held still for an instant as a great blow lands; all but stopped while its mark is out. */
     get pace() { return hitStop > 0 ? 0.05 : mode !== 'idle' ? SLOW : 1; },
     get shake() { return shakeNow; },
+    /** A crash's bent air (page.js shock): where, how far out, how strong; and its instant of negative (0 to 1). */
+    get shockAt() { return shockAt; }, get shockR() { return Math.max(0, shockR); }, get shockP() { return shockR >= 0 ? shockP : 0; },
+    get neg() { return negT < NEG ? (negT < NEG * 0.5 ? 1 : 0.6) : 0; },
     /** Where its last blow landed, and how many it has thrown (for checks). */
     get lastBlow() { return lastBlow; }, get blows() { return blows; },
     /** How many times what they were thrown into has broken, since the last great blow (for checks). */
@@ -405,6 +411,8 @@ export function createGuardian({ scene, fx, ruin, heard, time = null, impact = n
       clock += realDt;
       hitStop = Math.max(0, hitStop - realDt); shakeNow = Math.max(0, shakeNow - realDt * 3);
       if (camera) cam = camera;
+      if (shockR >= 0) { shockR += realDt * 70; shockP = Math.max(0, 1 - shockR / 30) * 0.45; if (shockR > 30) shockR = -1; }
+      if (negT < 9) negT += realDt;
       for (const g of foeGhosts) { if (!g.visible) continue; g.userData.m.opacity -= realDt * 1.4; if (g.userData.m.opacity <= 0) g.visible = false; }
       if (plough > 0) {
         plough -= realDt;
@@ -436,13 +444,19 @@ export function createGuardian({ scene, fx, ruin, heard, time = null, impact = n
             flyV.subVectors(f, lastFoe).divideScalar(realDt);
             const sp = Math.hypot(flyV.x, flyV.z);
             const wall = flyFor > 0.12 && lastSpeed > 6 && sp < lastSpeed * 0.35, floor = flyFor > 0.2 && lastVy < -7 && flyV.y > -1;
-            if ((wall || floor) && crashes < 3) {
-              crashes++;
+            if ((wall || floor) && crashes < 3 && flyFor - lastCrash > 0.35) {
+              crashes++; lastCrash = flyFor;
               const at = f.clone(), gy = ground?.(at.x, at.z) ?? at.y - 1.1;
-              ruin?.blast(at, 3, 6.5);
-              dig?.(at.x, at.z, floor ? 2.6 : 1.9, floor ? 1.1 : 0.7);
-              ruin?.heave?.(at.x, at.z, floor ? 3.2 : 2.4, { sods: 5, clods: 14, power: 0.9, up: 4 });
-              impact?.hit(at, 0.1, 0.5); shakeNow = Math.max(shakeNow, 1.3); hitStop = Math.max(hitStop, 0.06);
+              // (a great burst, a wide crater, clods thrown; rings of air going out one after another, as many as
+              // in its flight; the air about it bent, a ring going out; and the picture turned to its negative an instant)
+              ruin?.blast(at, 5, 10);
+              ruin?.flatten?.(at, 7);
+              dig?.(at.x, at.z, floor ? 3.6 : 2.8, floor ? 1.5 : 1.0);
+              ruin?.heave?.(at.x, at.z, floor ? 4.5 : 3.4, { sods: 8, clods: 24, power: 1.2, up: 6 });
+              impact?.hit(at, 0.08, 0.5); shakeNow = Math.max(shakeNow, 1.8); hitStop = Math.max(hitStop, 0.08);
+              for (let r = 0; r < 7; r++) fx.spawn({ kind: 6, x: at.x, y: at.y + 0.2 * r, z: at.z, life: 0.16 + r * 0.06, size: [1.5 + r * 1.3, 4 + r * 2.6], colour: [1.5, 1.35, 1.0], alpha: 0.75 - r * 0.08 });
+              for (let k = 0; k < 40; k++) { const a = Math.random() * 6.283, sp = 8 + Math.random() * 16; fx.spawn({ kind: 2, x: at.x, y: gy + 0.5, z: at.z, vx: Math.cos(a) * sp, vy: 0.5 + Math.random() * 2, vz: Math.sin(a) * sp, life: 1.2 + Math.random(), size: [1, 4], colour: [0.6, 0.5, 0.38], alpha: 0.4, drag: 0.8 }); }
+              shockAt.copy(at); shockR = 0; shockP = 1; negT = 0;
               for (let k = 0; k < 30; k++) fx.spawn({ kind: 1, x: at.x, y: gy + 0.3, z: at.z, vx: (Math.random() - 0.5) * 14, vy: 3 + Math.random() * 9, vz: (Math.random() - 0.5) * 14, life: 0.6, size: [0.09, 0.02], colour: [0.55, 0.45, 0.32], drag: 1.5 });
               fx.spawn({ kind: 6, x: at.x, y: at.y, z: at.z, life: 0.18, size: [1.8, 4.2], colour: [1.4, 1.2, 0.9], alpha: 0.7 });
               heard?.('golem', { what: 'step', x: at.x, z: at.z });
