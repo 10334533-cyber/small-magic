@@ -351,7 +351,7 @@ const life = rival ? createLife() : null;
 // place on the bar, and is taken by the wheel)
 const standBar = spellBar(document.getElementById('standBar'), STAND);
 const guardian = spells ? createGuardian({ scene, fx, ruin, time, impact, bar: standBar, ground: (x, z) => world.ground(x, z), dig: (x, z, r, d) => { if (world.digs && world.ground(x, z) > world.water + 0.05) world.dig(x, z, r, d); }, chip: (x, z, r, d) => world.chip?.(x, z, r, d), heard: (what, o) => sound?.cue(what, o), onToggle: (on) => { if (on && melee?.on) melee.toggle(); spells.melee = on; spellsBar.shown?.(!on); standBar.shown?.(on); } }) : null;
-if (guardian) { spells.taken = 7; guardian.foe = () => (rival?.present ? new THREE.Vector3(rival.feet.x, rival.feet.y + 1.1, rival.feet.z) : null); }
+if (guardian) { guardian.foe = () => (rival?.present ? new THREE.Vector3(rival.feet.x, rival.feet.y + 1.1, rival.feet.z) : null); }
 // (the dial of time is written behind the guardian only, not across the sky)
 if (guardian && time) time.sky = false;
 // (struck: thrown the way the blow goes, `dir`, as hard as `power`; the last blow of the rush hardest of all)

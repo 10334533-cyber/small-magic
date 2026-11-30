@@ -309,9 +309,7 @@ export function createGuardian({ scene, fx, ruin, heard, time = null, impact = n
     const f = foeChest(), end = way[way.length - 1];
     if (f && end.distanceTo(f) < HOLD_END) { end.copy(f); lockOn = true; }
   };
-  addEventListener('keydown', (e) => {
-    if (e.code === 'Digit8' && !e.repeat) { api.toggle(); return; }
-  });
+  // (8 no longer brings up a bar of its own: it is Time's key again, and the stand stands behind whoever has Time in hand)
   let lunge = 0, faint = 1, on = 0, clock = 0, out = 0, beat = 0, side = 0, lean = 0, twist = 0, ora = 0;
   // (the button: a tap is one great blow; held, the rush. `held` how long it has been down; `punch` how far through
   // the great blow it is, -1 when there is none; `stop` how far through the casting of time, -1 when there is none)
