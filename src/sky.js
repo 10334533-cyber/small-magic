@@ -360,6 +360,21 @@ export function createSky({ world, ruin, fx, camera, heard, impact, scene }) {
     fallAsGlass(P, CRACK_R * 0.8, worldDrag.lengthSq() > 1e-6 ? worldDrag : null, 16, 380);
     if (handSeen) strandAsGlass(P, hand, R, worldDrag.lengthSq() > 1e-6 ? worldDrag : null, 13, 320);
     burst(P, 9, 3.2, true);
+    // and all along the strand, from where it was taken to the hand that drew it: what was in it torn apart, broad at
+    // its foot and finer toward the hand; the trees in it thrown down; the land under it ploughed along its length
+    { const end = handSeen ? hand.clone() : camera.position.clone(), L = P.distanceTo(end), steps = Math.max(2, Math.round(L / 2.5)), line = [];
+      for (let i = 1; i <= steps; i++) {
+        const u = i / steps, p = P.clone().lerp(end, u);
+        if (p.distanceTo(camera.position) < 2.5 || p.distanceTo(end) < 2) continue;
+        const r = 6.5 * (1 - u) + 2.5 * u;
+        ruin?.blast(p, r, 3.4 * (1 - 0.5 * u)); ruin?.flatten?.(p, r + 1.5);
+        throwFrom(p, r * 0.8, 20 * (1 - 0.4 * u), 7, Math.round(10 * (1 - 0.5 * u)));
+        const g = world.ground(p.x, p.z);
+        if (p.y - g < r) line.push([p.x, p.z]);
+        fx.spawn({ kind: 6, x: p.x, y: p.y, z: p.z, life: 0.16, size: [r * 0.5, r * 1.6], colour: [1.5, 1.55, 1.7], alpha: 0.6 });
+      }
+      if (world.digs && line.length > 1) world.gash?.([[P.x, P.z], ...line], 0.7, 1.1, { later: true });
+    }
     flingWhat(handSeen ? hand : camera.position, 1);
     throwFrom(P, 13, 32, 10, 30);
     endBurst(1, worldDrag.lengthSq() > 1e-6 ? worldDrag : null);
