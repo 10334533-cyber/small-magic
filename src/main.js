@@ -472,6 +472,8 @@ function tick(dt) {
   if (wide > 0) { camera.updateMatrixWorld(true); wideQ.setFromRotationMatrix(wideM.lookAt(giant.view.eye, giant.view.target, camera.up)); camera.position.lerp(giant.view.eye, wide); camera.quaternion.slerp(wideQ, wide); }
   // (and shakes the eye)
   if (blast.shake + hole.shake + twister.shake + (duel?.shake ?? 0) + (cleave?.shake ?? 0) + (giant?.shake ?? 0) + (purple?.shake ?? 0) + (domain?.shake ?? 0) + (golem?.shake ?? 0) + (rival?.shake ?? 0) + (zoltraak?.shake ?? 0) + (grid?.shake ?? 0) + (gojo?.shake ?? 0) + (earth?.shake ?? 0) + (melee?.shake ?? 0) + (sky?.shake ?? 0) + (time?.shake ?? 0) + (guardian?.shake ?? 0) + (blueMoon?.shake ?? 0) > 0.002) { const s = blast.shake + hole.shake + twister.shake * 0.5 + (duel?.shake ?? 0) + (cleave?.shake ?? 0) * 0.8 + (giant?.shake ?? 0) * 0.6 + (purple?.shake ?? 0) * 0.5 + (domain?.shake ?? 0) * 0.6 + (golem?.shake ?? 0) * 0.7 + (rival?.shake ?? 0) * 0.6 + (zoltraak?.shake ?? 0) * 0.7 + (gojo?.shake ?? 0) * 0.8 + (earth?.shake ?? 0) * 0.7 + (melee?.shake ?? 0) * 0.7 + (sky?.shake ?? 0) * 0.7 + (time?.shake ?? 0) + (guardian?.shake ?? 0) + (blueMoon?.shake ?? 0); shaking += dt; camera.rotateX(Math.sin(shaking * 61) * Math.sin(shaking * 37 + 1) * 0.03 * s); camera.rotateY(Math.sin(shaking * 53 + 2) * Math.sin(shaking * 29) * 0.03 * s); camera.rotateZ(Math.sin(shaking * 47 + 4) * 0.018 * s); }
+  // (and the quake after Thin Ice Breaker tilts the world, and it rocks back)
+  if (sky?.tilt) camera.rotateZ(sky.tilt);
   // (and the Cleave's blows)
   if (cleave && (cleave.jolt.x || cleave.jolt.y || cleave.jolt.z)) { camera.rotateX(cleave.jolt.x); camera.rotateY(cleave.jolt.y); camera.rotateZ(cleave.jolt.z); }
   camera.updateMatrixWorld(true);
@@ -529,11 +531,12 @@ function tick(dt) {
   post.ink = blast.ink !== 0 ? blast.ink : blueMoon && blueMoon.ink !== 0 ? blueMoon.ink : gojo?.ink ? gojo.ink : rival?.gojo.ink ? rival.gojo.ink : impact.ink ? impact.ink : zInk !== 0 ? zInk : time.ink; post.wave = time.wave; post.rewind = time.streak; post.white = Math.max(blast.white, blueMoon?.white ?? 0, hole.white, twister.white, time.white, duel?.white ?? 0, purple?.white ?? 0, domain?.white ?? 0, zoltraak?.white ?? 0, rival?.zoltraak.white ?? 0, gojo?.white ?? 0, rival?.gojo.white ?? 0, rival?.white ?? 0); post.blaze = blast.blaze * (1 - 0.88 * time.on);
   if (guardian) letThrowGo();
   if (guardian) { const timeIn = SPELLS[spells?.selected ?? 0]?.key === 'time'; const lk = new THREE.Vector3(); camera.getWorldDirection(lk); guardian.update(dt, { show: timeIn || guardian.standOn || (time && time.phase !== 'idle'), alt: (guardian.standOn ? Boolean(spells?.buttons.alt) : timeIn && Boolean(spells?.alt)) && !paused, down: guardian.standOn && Boolean(spells?.buttons.down) && !paused, cancel: guardian.standOn && Boolean(spells?.buttons.alt) && !paused, feet: walker.feet, look: lk, camera }); }
-  if (sky) { sky.update(dt); post.sky(camera, sky.place, sky.radius, sky.power, sky.drag, sky.t, sky.flying ? 1 : 0); post.skyCrack(camera, sky.crackAt, sky.crackR, sky.crackAmt); post.skyTo(sky.to.x, sky.to.y, sky.thinSeen, sky.strandCracked); post.skyDepth(camera, sky.place, sky.tipAt, sky.crackAt); if (sky.flying) post.skyPath(camera, sky.flightPath, sky.tube); if (sky.focus > 0) post.focus = sky.focus; }
+  if (sky) { sky.update(dt); post.sky(camera, sky.place, sky.radius, sky.power, sky.drag, sky.t, sky.flying ? 1 : 0); post.skyCrack(camera, sky.crackAt, sky.crackR, sky.crackAmt); post.skyTo(sky.to.x, sky.to.y, sky.thinSeen, sky.strandCracked); post.skyDepth(camera, sky.place, sky.tipAt, sky.crackAt); if (sky.flying) post.skyPath(camera, sky.flightPath, sky.tube); post.quake(camera, sky.quakeAt, sky.quakeT, sky.quakeK); if (sky.focus > 0) post.focus = sky.focus; }
   if (gojo?.ink && blast.ink === 0) post.shock(camera, gojo.struck, 0, 0);
   else if (rival?.gojo.ink && blast.ink === 0) post.shock(camera, rival.gojo.struck, 0, 0);
   else if (impact.ink && blast.ink === 0) post.shock(camera, impact.struck, 0, 0);
   else if (zInk !== 0 && blast.ink === 0) post.shock(camera, zAt, 0, 0);
+  else if (sky?.quakeP > 0) post.shock(camera, sky.quakeAt, sky.quakeR, sky.quakeP);
   else if (guardian?.shockP > 0) post.shock(camera, guardian.shockAt, guardian.shockR, guardian.shockP);
   else if (blueMoon?.shockP > 0) post.shock(camera, blueMoon.shockAt, blueMoon.shockR, blueMoon.shockP);
   else if (time.shockP > 0) post.shock(camera, time.centre, time.shockR, time.shockP);

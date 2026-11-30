@@ -22,5 +22,5 @@ try {
   for (let i = 0; i < 70; i++) await p.evaluate(() => window.lab.spells.sky.charge(true, window.__at(), 1 / 60)) && await step(1);
   await shot('1-gathered');
   await p.evaluate(() => window.lab.spells.sky.charge(false, window.__at(), 1 / 60));
-  for (const [n, tag] of [[3, '2-struck'], [8, '3-cracks'], [14, '4-thrown'], [30, '5-falling']]) { await step(n); await shot(tag); }
+  for (const [n, tag] of [[3, '2-struck'], [8, '3-cracks'], [14, '4-thrown'], [30, '5-falling'], [30, '6-quake'], [40, '7-aftershocks'], [60, '8-late']]) { await step(n); await shot(tag); }
 } finally { await b.close(); }

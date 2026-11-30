@@ -20,6 +20,9 @@ import { SUN } from './air.js';
 const R = 7, REACH = 35, BREAK = 1.7;
 /** The break: how wide the cracks are (m), how long they stay (s). Thin Ice Breaker: how wide, how long. */
 const CRACK_R = 10, CRACK_T = 1.3, ICE_R = 5.5, ICE_T = 0.8, ICE_GATHER = 1.6;
+/** After Thin Ice Breaker, the quake (as the Tremor-Tremor Fruit's): how long it goes on (s), when its aftershocks
+ *  come (s), how far each reaches out (m, at its gathering's full), how fast its rings of air go (m/s). */
+const QUAKE = 2.8, AFTER = [0.35, 0.8, 1.3, 1.9], AFTER_R = [14, 24, 36, 50], QUAKE_RING = 48;
 
 export function createSky({ world, ruin, fx, camera, heard, impact, scene }) {
   const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), rnd = fx.rnd;
@@ -227,6 +230,30 @@ export function createSky({ world, ruin, fx, camera, heard, impact, scene }) {
   let homing = true, struckBy = '', cruise = false;
   const prevF = V(), stepD = V();
   let punch = 0;
+  // (the quake after Thin Ice Breaker: how long since it was struck, -1 for none; how far it was gathered; which aftershock is next)
+  let quakeT = -1, quakeK = 0, quakeN = 0, quakeS = 1;
+  const quakeAt = V();
+  /** An aftershock: so far out from where it was struck, so hard. What is built shaken and thrown down in a ring there,
+   *  the trees in it thrown down, the land split along it, the water thrown up, dust rolling out low; whoever stands
+   *  in it knocked off their feet. */
+  function aftershock(R, hard) {
+    const c = quakeAt, g0 = world.ground(c.x, c.z);
+    for (let i = 0; i < 9; i++) {
+      const a = (i / 9) * 6.283 + rnd(0.3), p = V(c.x + Math.cos(a) * R, 0, c.z + Math.sin(a) * R); p.y = world.ground(p.x, p.z) + 1.2;
+      ruin?.blast(p, 5 + 3 * hard, 1.6 + 2.2 * hard);
+      ruin?.flatten?.(p, 6 + 4 * hard);
+      // (the land split along the ring, a short way, here and there)
+      if (world.digs && Math.random() < 0.6 && p.y - 1.2 > world.water) { const b = a + 0.35; world.gash?.([[p.x, p.z], [c.x + Math.cos(b) * R, c.z + Math.sin(b) * R]], 0.3 + 0.2 * hard, 0.5 + 0.6 * hard, { later: true }); }
+      const fl = world.ground(p.x, p.z);
+      if (fl <= world.water + 0.05) for (let k = 0; k < 10; k++) fx.spawn({ kind: 2, x: p.x + rnd(2), y: world.water + 0.2, z: p.z + rnd(2), vx: rnd(2), vy: 6 + 9 * Math.random(), vz: rnd(2), life: 1.2 + Math.random(), size: [0.8, 3.2], colour: [0.85, 0.92, 1], alpha: 0.5, drag: 0.5 });
+      else for (let k = 0; k < 6; k++) { const out = 6 + 8 * Math.random(); fx.spawn({ kind: 2, x: p.x + rnd(2), y: fl + 0.4, z: p.z + rnd(2), vx: Math.cos(a) * out, vy: 0.4 + Math.random(), vz: Math.sin(a) * out, life: 1.8 + Math.random(), size: [2, 6], colour: [0.6, 0.52, 0.42], alpha: 0.32, drag: 0.6 }); }
+    }
+    // (whoever stands within it is thrown, not far, and hurt a little)
+    throwFrom(V(c.x, g0 + 1, c.z), R + 4, 7 + 6 * hard, 5 + 3 * hard, Math.round(3 + 6 * hard));
+    impact?.hit(c.clone(), 0.03 + 0.03 * hard);
+    shake = Math.max(shake, 0.5 + 0.7 * hard);
+    heard?.('golem', { what: 'slam', x: c.x + rnd(R), z: c.z + rnd(R) });
+  }
   let flyFadeT = 0;
   let charging = false, cT = 0, lastK = 0, grabbing = false, t = 0, tension = 0, clock = 0, power = 0, crackAmt = 0, crackR = CRACK_R, crackLife = CRACK_T, shake = 0, wasDown = false;
 
@@ -397,6 +424,12 @@ export function createSky({ world, ruin, fx, camera, heard, impact, scene }) {
     get charging() { return charging; },
     /** Whether it has been sent off, and floats yet. */
     get flying() { return flying; },
+    /** The quake (after Thin Ice Breaker): where it was struck, how long ago (s, -1 for none), how hard (0 to 1). */
+    get quakeAt() { return quakeAt; }, get quakeT() { return quakeT; }, get quakeK() { return quakeK; },
+    /** Its rings of air going out over the land: how far out, how strong. */
+    get quakeR() { return quakeT < 0 ? 0 : (quakeT % 0.95) * QUAKE_RING; }, get quakeP() { return quakeT < 0 ? 0 : (1 - (quakeT % 0.95) / 0.95) * 0.7 * Math.exp(-quakeT * 0.5); },
+    /** The world tilted as it is struck, and rocking back, less and less (radians, about the look). */
+    get tilt() { if (quakeT < 0) return 0; const t = quakeT; return (0.05 + 0.08 * quakeK) * Math.sin(t * 3.1 + 0.4) * Math.exp(-t * 1.1) * Math.min(1, t * 12); },
     /** What the strand last struck (for checks): 'rival', 'built', 'tree', 'stone', 'ground', or ''. */
     get struckBy() { return struckBy; },
     /** Space broken as glass all along a line, from a to b: its shards thrown out from it, so hard, so many. */
@@ -453,13 +486,22 @@ export function createSky({ world, ruin, fx, camera, heard, impact, scene }) {
       impact?.hit(at.clone(), 0.05 + 0.08 * k);
       shake = Math.max(shake, 0.8 + 0.9 * k);
       shards(at, Math.round(40 + 90 * k), 10 + 10 * k);
+      // and the quake: the sky itself cracked across, the world tilted, aftershock after aftershock going out from it
+      quakeT = 0; quakeK = k; quakeN = 0; quakeAt.copy(at); quakeS = s;
       heard?.('blocked'); heard?.('golem', { what: 'slam', x: at.x, z: at.z });
       return true;
     },
     cancel() { if (grabbing) { grabbing = false; power = 0; flingWhat(handSeen ? hand : camera.position, 0); } if (charging) { charging = false; power = 0; } },
-    clear() { if (rivalRide) hooks.rival?.hold?.(null); rivalRide = false; flying = false; grabbing = false; charging = false; power = 0; crackAmt = 0; tension = 0; held.length = 0; for (const h of heldPurples) h.pu.keep(null); heldPurples.length = 0; if (rivalHeld) hooks.rival?.hold?.(null); rivalHeld = false; },
+    clear() { quakeT = -1; if (rivalRide) hooks.rival?.hold?.(null); rivalRide = false; flying = false; grabbing = false; charging = false; power = 0; crackAmt = 0; tension = 0; held.length = 0; for (const h of heldPurples) h.pu.keep(null); heldPurples.length = 0; if (rivalHeld) hooks.rival?.hold?.(null); rivalHeld = false; },
     update(realDt) {
       clock += realDt;
+      if (quakeT >= 0) {
+        quakeT += realDt;
+        while (quakeN < AFTER.length && quakeT >= AFTER[quakeN]) { aftershock(AFTER_R[quakeN] * (0.55 + 0.45 * quakeK) * Math.min(1.4, quakeS / 1.4), (1 - quakeN / AFTER.length) * (0.5 + 0.5 * quakeK)); quakeN++; }
+        // (the ground trembling under it all the while, less and less)
+        shake = Math.max(shake, (0.35 + 0.55 * quakeK) * Math.exp(-quakeT * 0.7));
+        if (quakeT > QUAKE) quakeT = -1;
+      }
       shake = Math.max(0, shake - realDt * 2.5);
       glassStep(realDt);
       punch = Math.max(0, punch - realDt * 2.8);

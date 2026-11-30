@@ -14,7 +14,7 @@ export function createPage(renderer) {
   scene.depthTexture = new THREE.DepthTexture(size.x, size.y, THREE.UnsignedIntType);
   const print = new THREE.ShaderMaterial({
     glslVersion: THREE.GLSL3, depthTest: false, depthWrite: false,
-    uniforms: { uSky: { value: new THREE.Vector4() }, uSkyDir: { value: new THREE.Vector4() }, uSkyCrack: { value: new THREE.Vector4() }, uSkyB: { value: new THREE.Vector4() }, uSkyPath: { value: Array.from({ length: 8 }, () => new THREE.Vector2()) }, uSkyPathW: { value: new Float32Array(8) }, uSkyZ: { value: new THREE.Vector4(1, 1, 1, 0) }, uSkyNF: { value: new THREE.Vector2(0.12, 1000) }, tDrawn: { value: scene.texture }, tDepth: { value: scene.depthTexture }, uSize: { value: size.clone() }, uSunUv: { value: new THREE.Vector3() }, uSunCol: { value: new THREE.Color('#fff0d2') }, uHeat: { value: 0 }, uCutLine: { value: new THREE.Vector4() }, uCutFx: { value: new THREE.Vector4() }, uCutRing: { value: new THREE.Vector2() }, uCutDraw: { value: new THREE.Vector4() }, uCutWorld: { value: new THREE.Vector4() }, uCutWorldN: { value: new THREE.Vector4(0, 1, 0, 0) }, uCutInvVP: { value: new THREE.Matrix4() }, uCutCam: { value: new THREE.Vector3() }, uCutMid: { value: new THREE.Vector3(0, 0, 1) }, uCutDome: { value: new THREE.Vector2(0.5, 0.5) }, uCutStep: { value: new THREE.Vector4() }, tRunes: { value: null }, uDoom: { value: 0 }, uDoomWarm: { value: 0 }, uRewind: { value: 0 }, uWave: { value: 9 }, uInk: { value: 0 }, uWhite: { value: 0 }, uBlaze: { value: 0 }, uShock: { value: new THREE.Vector4(0.5, 0.5, 0, 0) }, uHole: { value: new THREE.Vector4(0.5, 0.5, 0, 0) }, uHoleB: { value: new THREE.Vector4(0, 0, 0, 0) }, uHoleC: { value: new THREE.Vector4(0.1, 1000, 1, 1) }, uDoomCol: { value: new THREE.Vector3(0.5, 0.06, 0.05) }, uDoomKeep: { value: 0.05 }, uCutPal: { value: 0 }, uNeg: { value: 0 }, uDust: { value: new THREE.Vector4() }, uDustB: { value: new THREE.Vector4(10, 0, 0, 8) }, uDustCam: { value: new THREE.Vector3() }, uDustInvVP: { value: new THREE.Matrix4() }, uDustNF: { value: new THREE.Vector2(0.12, 6000) } },
+    uniforms: { uSky: { value: new THREE.Vector4() }, uSkyDir: { value: new THREE.Vector4() }, uSkyCrack: { value: new THREE.Vector4() }, uSkyB: { value: new THREE.Vector4() }, uSkyPath: { value: Array.from({ length: 8 }, () => new THREE.Vector2()) }, uSkyPathW: { value: new Float32Array(8) }, uQuake: { value: new THREE.Vector4() }, uSkyZ: { value: new THREE.Vector4(1, 1, 1, 0) }, uSkyNF: { value: new THREE.Vector2(0.12, 1000) }, tDrawn: { value: scene.texture }, tDepth: { value: scene.depthTexture }, uSize: { value: size.clone() }, uSunUv: { value: new THREE.Vector3() }, uSunCol: { value: new THREE.Color('#fff0d2') }, uHeat: { value: 0 }, uCutLine: { value: new THREE.Vector4() }, uCutFx: { value: new THREE.Vector4() }, uCutRing: { value: new THREE.Vector2() }, uCutDraw: { value: new THREE.Vector4() }, uCutWorld: { value: new THREE.Vector4() }, uCutWorldN: { value: new THREE.Vector4(0, 1, 0, 0) }, uCutInvVP: { value: new THREE.Matrix4() }, uCutCam: { value: new THREE.Vector3() }, uCutMid: { value: new THREE.Vector3(0, 0, 1) }, uCutDome: { value: new THREE.Vector2(0.5, 0.5) }, uCutStep: { value: new THREE.Vector4() }, tRunes: { value: null }, uDoom: { value: 0 }, uDoomWarm: { value: 0 }, uRewind: { value: 0 }, uWave: { value: 9 }, uInk: { value: 0 }, uWhite: { value: 0 }, uBlaze: { value: 0 }, uShock: { value: new THREE.Vector4(0.5, 0.5, 0, 0) }, uHole: { value: new THREE.Vector4(0.5, 0.5, 0, 0) }, uHoleB: { value: new THREE.Vector4(0, 0, 0, 0) }, uHoleC: { value: new THREE.Vector4(0.1, 1000, 1, 1) }, uDoomCol: { value: new THREE.Vector3(0.5, 0.06, 0.05) }, uDoomKeep: { value: 0.05 }, uCutPal: { value: 0 }, uNeg: { value: 0 }, uDust: { value: new THREE.Vector4() }, uDustB: { value: new THREE.Vector4(10, 0, 0, 8) }, uDustCam: { value: new THREE.Vector3() }, uDustInvVP: { value: new THREE.Matrix4() }, uDustNF: { value: new THREE.Vector2(0.12, 6000) } },
     vertexShader: QUAD,
     fragmentShader: /* glsl */ `
       precision highp float;
@@ -23,7 +23,7 @@ export function createPage(renderer) {
       layout(location = 0) out vec4 outC;
       // Sky Manipulation (sky.js): where the space before the eye is grabbed (x, y on the screen, how wide in heights of
       // the view, how hard), the way it is drawn (x, y), the time; and where it has broken like glass (x, y, how wide, how much)
-      uniform vec4 uSky; uniform vec4 uSkyDir; uniform vec4 uSkyCrack; uniform vec2 uSkyPath[8]; uniform float uSkyPathW[8]; uniform vec4 uSkyZ; uniform vec2 uSkyNF;
+      uniform vec4 uSky; uniform vec4 uSkyDir; uniform vec4 uSkyCrack; uniform vec2 uSkyPath[8]; uniform float uSkyPathW[8]; uniform vec4 uQuake; uniform vec4 uSkyZ; uniform vec2 uSkyNF;
       // (and where it is drawn to: the hand that holds it, x, y on the screen; how thin it is there, 0 to 1)
       uniform vec4 uSkyB;
       vec2 skyHash(vec2 p) { return fract(sin(vec2(dot(p, vec2(127.1, 311.7)), dot(p, vec2(269.5, 183.3)))) * 43758.5453); }
@@ -296,6 +296,40 @@ export function createPage(renderer) {
         }
         // (the cracks about the place, too, only where nothing stands before it)
         { float occ = smoothstep(-0.9, 0.1, skSceneZ - uSkyZ.z); crEdge = max(crEdgeS, crEdge * occ); crSheen = max(crSheen0, crSheen * occ); crTint = max(crTint0, crTint * occ); }
+        // The quake (Thin Ice Breaker's, after it is struck): the sky itself cracked, across the whole view, with
+        // nothing behind it to crack: great cracks running out from where it was struck to past the edges of the view,
+        // jagged and branching, rings of crack joining them, and the panes of sky between them knocked out of true.
+        // In front of all, as the air is. (uQuake: where it was struck on the screen, how long ago (s), how hard.)
+        if (uQuake.w > 0.0) {
+          vec2 qd = (vUv - uQuake.xy) * asp0; float ql = length(qd), qa = atan(qd.y, qd.x);
+          float run = clamp(uQuake.z * 2.4, 0.0, 1.0) * 1.9, qFade = 1.0 - smoothstep(1.9, 2.7, uQuake.z), qe = 0.0;
+          for (int i = 0; i < 22; i++) {
+            float fi = float(i); vec2 hh = skyHash(vec2(fi, 71.3));
+            float a0 = fi * 0.2856 + (hh.x - 0.5) * 0.24, reach = run * (0.55 + 0.75 * hh.y);
+            vec2 dv = vec2(cos(a0), sin(a0)); float along = dot(qd, dv);
+            if (along > 0.0 && along < reach) {
+              float jag = (skyHash(vec2(floor(along * 30.0), fi)).x - 0.5) * 0.02 + sin(along * 23.0 + fi) * 0.012 + along * along * (hh.x - 0.5) * 0.1;
+              float off = abs(dot(qd, vec2(-dv.y, dv.x)) - jag), w = 0.0055 * (1.0 - 0.55 * along / max(reach, 1e-3)) * (0.7 + 0.5 * uQuake.w);
+              qe = max(qe, 1.0 - smoothstep(w * 0.3, w, off));
+              float bseg = floor(along * 6.0); vec2 bh = skyHash(vec2(bseg, fi + 40.0));
+              if (bh.x > 0.5) { vec2 bo = dv * ((bseg + 0.5) / 6.0); float ba = a0 + (bh.y - 0.5) * 1.5; vec2 bd = vec2(cos(ba), sin(ba)); float bl = dot(qd - bo, bd);
+                if (bl > 0.0 && bl < 0.16 * bh.y * clamp((reach - (bseg + 0.5) / 6.0) * 5.0, 0.0, 1.0)) qe = max(qe, (1.0 - smoothstep(0.0012, 0.0035, abs(dot(qd - bo, vec2(-bd.y, bd.x))))) * 0.8); }
+            }
+          }
+          for (int r = 1; r <= 5; r++) {
+            float fr = float(r), R = fr * 0.2 * (0.85 + 0.3 * skyHash(vec2(fr, 5.0)).x);
+            if (R < run) { float ring = abs(ql - R - sin(qa * 7.0 + fr * 2.0) * 0.014 - (skyHash(vec2(floor(qa * 9.0), fr)).x - 0.5) * 0.01);
+              // (in pieces, each its own length: a ring of crack is never whole, and never even)
+              float cell = floor((qa + 3.1416) / 6.2832 * (5.0 + fr * 3.0) + skyHash(vec2(fr, 9.0)).x * 3.0), gap = step(0.42, skyHash(vec2(cell, fr + 11.0)).x);
+              qe = max(qe, (1.0 - smoothstep(0.0012, 0.0042, ring)) * gap * 0.85); }
+          }
+          vec2 pid = vec2(floor((qa + 3.1416) / 6.2832 * 22.0), floor(ql / 0.2));
+          float inside = step(ql, run) * smoothstep(0.02, 0.06, ql) * qFade;
+          at += (skyHash(pid + 3.0) - 0.5) * 0.016 * uQuake.w * inside;
+          crEdge = max(crEdge, qe * qFade * smoothstep(0.015, 0.04, ql));
+          crTint = max(crTint, inside * 0.07 * skyHash(pid).x);
+          crSheen = max(crSheen, inside * 0.25 * pow(smoothstep(0.92, 1.0, sin(dot(qd, vec2(13.0, 7.0)) + skyHash(pid).y * 6.0)), 2.0));
+        }
         at = clamp(at, vec2(0.002), vec2(0.998));
         float cLod = cEdge * cFocus * 2.4;
         vec3 c = textureLod(tDrawn, at, cLod).rgb;
@@ -607,6 +641,12 @@ export function createPage(renderer) {
     },
     /** The way the strand went when sent off (eight points, world), laid on the screen. */
     skyPath(camera, pts, radius = 1) { const a = print.uniforms.uSkyPath.value, w = print.uniforms.uSkyPathW.value, k = 2 * Math.tan((camera.fov * Math.PI) / 360); for (let i = 0; i < 8; i++) { onScreen(camera, pts[i], a[i]); w[i] = Math.min(0.5, radius / (k * Math.max(1, camera.position.distanceTo(pts[i])))); } },
+    /** The quake after Thin Ice Breaker: where it was struck, how long ago (s; below 0, none), how hard (0 to 1). */
+    quake(camera, place, t, k) {
+      const u = print.uniforms.uQuake.value;
+      if (t < 0) { u.w = 0; return; }
+      onScreen(camera, place, w2); u.set(w2.x, w2.y, t, Math.max(0.35, k));
+    },
     skyTo(x, y, thin, cracked = 0) { print.uniforms.uSkyB.value.set(x, y, thin, cracked); },
     /** Space broken like glass about a place, so wide (m), so much (0 to 1: none to all). */
     skyCrack(camera, place, radius, amount) {
