@@ -8,7 +8,7 @@
 //
 // The pillars are of rock: pieces of the physics, laid one on the next as each grows (ruin.rock). They stand until
 // something breaks them, and are never taken away by time; and broken somewhere along its length, all of a pillar
-// beyond the break comes down.
+// comes down: on its way to its mark as well (a pillar coming at you can be struck down), and then it goes no further.
 import * as THREE from 'three';
 
 /** Circles: how big (m), how far apart at least (m), how many at most. */
@@ -120,6 +120,8 @@ export function createEarth({ scene, world, ruin, fx, camera, heard }) {
     get drawing() { return phase === 'draw'; },
     get charge() { return circles.filter((c) => c.broke < -50).length / MOST; },
     get shake() { return shake; },
+    /** The pillars as they are (for checks): where each head is, how many pieces, whether it has struck. */
+    get pillars() { return pillars.map((P) => ({ head: P.head.clone(), segs: P.segs.length, done: P.done, broken: P.broken, mid: P.segs.length ? P.head.clone().addScaledVector(P.v, -SEG * P.segs.length * 0.5) : null })); },
     /** Whom the pillars go after: { present, feet, knock(v), warded() }. */
     set rival(r) { hooks.rival = r; },
     /** A ward between: fn(a, b) says whether one stands between a and b (then the blow is taken by it). */
@@ -166,10 +168,11 @@ export function createEarth({ scene, world, ruin, fx, camera, heard }) {
       // ---- the pillars ----
       for (let n = pillars.length - 1; n >= 0; n--) {
         const P = pillars[n];
-        // broken somewhere: all of it beyond the break comes down
-        // (only once it has struck: as it grows, what it smashes through near its head would count as its own breaking)
+        // broken somewhere: it comes down whole, in pieces, and goes after no one any more: as it grows and turns
+        // after its mark as well as once it has struck (so that it can be struck down on its way: parried)
+        // (but not by what it smashes through itself: its two head pieces are not counted while its head is in what is built)
         // (broken anywhere: it does not stand on what is left, it comes down whole, in pieces)
-        if (P.done && P.broken < 0) for (let i = 0; i < P.segs.length; i++) if (ruin?.loose(P.segs[i].k)) { P.broken = i; for (let j = 0; j < P.segs.length; j++) ruin.drop(P.segs[j].k); if (P.spike) { P.spike.visible = false; for (let q = 0; q < 14; q++) fx.spawn({ kind: 2, x: P.head.x + rnd(1), y: P.head.y + rnd(1), z: P.head.z + rnd(1), vx: rnd(3), vy: rnd(3), vz: rnd(3), life: 1.2, size: [0.6, 2], colour: [0.5, 0.43, 0.36], alpha: 0.35, drag: 1 }); } break; }
+        if (P.broken < 0) for (let i = 0; i < P.segs.length; i++) if (!(!P.done && clock - (P.smashT ?? -9) < 0.4 && i >= P.segs.length - 2) && ruin?.loose(P.segs[i].k)) { P.broken = i; for (let j = 0; j < P.segs.length; j++) ruin.drop(P.segs[j].k); if (P.spike) { P.spike.visible = false; for (let q = 0; q < 14; q++) fx.spawn({ kind: 2, x: P.head.x + rnd(1), y: P.head.y + rnd(1), z: P.head.z + rnd(1), vx: rnd(3), vy: rnd(3), vz: rnd(3), life: 1.2, size: [0.6, 2], colour: [0.5, 0.43, 0.36], alpha: 0.35, drag: 1 }); } break; }
         if (P.broken >= 0) { pillars.splice(n, 1); continue; }
         if (P.done) continue;
         if (dt <= 0) continue;
@@ -186,7 +189,7 @@ export function createEarth({ scene, world, ruin, fx, camera, heard }) {
         const gy = Math.max(world.ground(P.head.x, P.head.z), world.water) + 0.4;
         if (P.head.y < gy && P.t > 0.3) { P.head.y = gy; if (P.v.y < 0) { P.v.y = 0; P.v.normalize(); } }
         // (through what is built it smashes its way)
-        if (ruin?.touches(P.head, 1.2)) { ruin.blast(P.head, 2.6, 1.6); for (const sg of P.segs) ruin.keep(sg.k); }
+        if (ruin?.touches(P.head, 1.2)) { P.smashT = clock; ruin.blast(P.head, 2.6, 1.6); for (const sg of P.segs) ruin.keep(sg.k); }
         P.since += step;
         // a piece of rock laid for each stretch it has grown
         while (P.since >= SEG && P.segs.length < LONGEST) {
