@@ -532,11 +532,15 @@ function tick(dt) {
   if (guardian) letThrowGo();
   if (guardian) { const timeIn = SPELLS[spells?.selected ?? 0]?.key === 'time'; const lk = new THREE.Vector3(); camera.getWorldDirection(lk); guardian.update(dt, { show: timeIn || guardian.standOn || (time && time.phase !== 'idle'), alt: (guardian.standOn ? Boolean(spells?.buttons.alt) : timeIn && Boolean(spells?.alt)) && !paused, down: guardian.standOn && Boolean(spells?.buttons.down) && !paused, cancel: guardian.standOn && Boolean(spells?.buttons.alt) && !paused, feet: walker.feet, look: lk, camera }); }
   if (sky) { sky.update(dt); post.sky(camera, sky.place, sky.radius, sky.power, sky.drag, sky.t, sky.flying ? 1 : 0); post.skyCrack(camera, sky.crackAt, sky.crackR, sky.crackAmt); post.skyTo(sky.to.x, sky.to.y, sky.thinSeen, sky.strandCracked); post.skyDepth(camera, sky.place, sky.tipAt, sky.crackAt); if (sky.flying) post.skyPath(camera, sky.flightPath, sky.tubeWidths); post.quake(camera, sky.quakeAt, -1, 0); if (sky.focus > 0) post.focus = sky.focus; }
+  // (the rival's Sky Manipulation, seen from here: drawn when ours is not)
+  { const rs = rival?.sky; if (rs && !(sky?.power > 0) && rs.power > 0) { post.sky(camera, rs.place, rs.radius, rs.power, rs.drag, rs.t, rs.flying ? 1 : 0); const h = rs.tipAt.clone().project(camera); post.skyTo(h.x * 0.5 + 0.5, h.y * 0.5 + 0.5, 1, rs.strandCracked); post.skyDepth(camera, rs.place, rs.tipAt, rs.crackAt); if (rs.flying) post.skyPath(camera, rs.flightPath, rs.tubeWidths); }
+    if (rs && rs.crackAmt > 0 && !(sky?.crackAmt > 0)) post.skyCrack(camera, rs.crackAt, rs.crackR, rs.crackAmt); }
   if (gojo?.ink && blast.ink === 0) post.shock(camera, gojo.struck, 0, 0);
   else if (rival?.gojo.ink && blast.ink === 0) post.shock(camera, rival.gojo.struck, 0, 0);
   else if (impact.ink && blast.ink === 0) post.shock(camera, impact.struck, 0, 0);
   else if (zInk !== 0 && blast.ink === 0) post.shock(camera, zAt, 0, 0);
   else if (sky?.quakeP > 0) post.shock(camera, sky.quakeAt, sky.quakeR, sky.quakeP);
+  else if (rival?.sky?.quakeP > 0) post.shock(camera, rival.sky.quakeAt, rival.sky.quakeR, rival.sky.quakeP);
   else if (guardian?.shockP > 0) post.shock(camera, guardian.shockAt, guardian.shockR, guardian.shockP);
   else if (blueMoon?.shockP > 0) post.shock(camera, blueMoon.shockAt, blueMoon.shockR, blueMoon.shockP);
   else if (time.shockP > 0) post.shock(camera, time.centre, time.shockR, time.shockP);

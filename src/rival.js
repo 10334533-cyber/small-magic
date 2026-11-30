@@ -6,7 +6,8 @@
 // ward of its own (magenta) in its way instead of getting out of it. It walks the meadow as they do (a Walker of its own: the ground, trunks, stones and what is
 // built stop it), keeps its distance, circles, and casts: fire thrown in an arc, a gust, frost poured, an explosion
 // gathered over them, a singularity, a tornado led at them, a Cleave across them, Hollow Purple, and now and then
-// its own domain. (Not the spell of time: that is the world's, and stops everyone.) It sees what is thrown at it and
+// its own domain; and Sky Manipulation, as theirs: it takes them in the sky and throws them into what is built behind
+// them (or up), strikes Thin Ice Breaker on them, and takes what they throw at it in the sky and sends it back. (Not the spell of time: that is the world's, and stops everyone.) It sees what is thrown at it and
 // gets out of the way: a dash to the side, a jump, out of a dome, away from an explosion being gathered. And it fights
 // from the air as much as on the ground: it dashes up, glides down slowly, and dashes up again, casting the while.
 //
@@ -27,6 +28,7 @@ import { createEarth } from './earth.js';
 import { makeMage } from './mage.js';
 import { createGojo } from './gojo.js';
 import { createZoltraak } from './zoltraak.js';
+import { createSky } from './sky.js';
 
 /** Where it first stands; how near they must come for it to fight (m); the distances it likes to keep (m). */
 const HOME = [24, 6], WAKE = 55, NEAR = 15, FAR = 30;
@@ -35,9 +37,9 @@ const DASH = 17, DASH_T = 0.24, DASH_WAIT = 0.75;
 /** In the air: how hard a dash up throws it (m/s), how long it glides after (s), how slowly it comes down gliding (m/s), how many dashes up in a row, how long on the ground between. */
 const LIFT = 10.5, GLIDE = 1.5, SINK = 1.4, CHAIN = 3, AIR_WAIT = [0.8, 2.2];
 /** The spells it casts, the colour of its crystal for each, and how long after each before it casts again (s). */
-const COLOURS = { red: '#ff3b2f', redshot: '#ff3b2f', blue: '#4f8dff', hollow: '#b46bff', earth: '#d9933f', grid: '#fff1c9', fire: '#ff7a1c', wind: '#dffff0', zoltraak: '#c9a8ff', great: '#f0dcff', singularity: '#a06bff', tornado: '#8fe0e4', cleave: '#ff3b3b', purple: '#b46bff', domain: '#ff2020' };
+const COLOURS = { skythrow: '#f0dca0', skycatch: '#f0dca0', ice: '#cfe8ff', red: '#ff3b2f', redshot: '#ff3b2f', blue: '#4f8dff', hollow: '#b46bff', earth: '#d9933f', grid: '#fff1c9', fire: '#ff7a1c', wind: '#dffff0', zoltraak: '#c9a8ff', great: '#f0dcff', singularity: '#a06bff', tornado: '#8fe0e4', cleave: '#ff3b3b', purple: '#b46bff', domain: '#ff2020' };
 // (each is waited on for between 0.8 and 1.2 of this: Zoltraak's shots never under two seconds, the great ones never under twenty)
-const WAIT = { red: 4.5, redshot: 3.5, blue: 9, hollow: 25, earth: 6, grid: 6.5, fire: 2.5, wind: 2.5, zoltraak: 2.5, great: 25, singularity: 9, tornado: 10, cleave: 4.5, purple: 25, domain: 40 };
+const WAIT = { skythrow: 9, skycatch: 7, ice: 12, red: 4.5, redshot: 3.5, blue: 9, hollow: 25, earth: 6, grid: 6.5, fire: 2.5, wind: 2.5, zoltraak: 2.5, great: 25, singularity: 9, tornado: 10, cleave: 4.5, purple: 25, domain: 40 };
 /** Its ward: how long it is drawn (s), and how long before another. */
 const GUARD = 0.3, GUARD_WAIT = 2.6;
 
@@ -186,6 +188,38 @@ export function createRival({ air, world, fx, fire, ruin, scene, camera, walker,
     warded(n, key, gap) { hurtThem?.(n, key, gap ?? 0); },
   };
   gj.target = () => them(V());
+  // its Sky Manipulation (sky.js, as theirs is): looked through an eye of its own, at its head; whom it takes and
+  // throws is them, held in the strand and carried by it; what they throw it may take in the strand and send back
+  const skyEye = new THREE.PerspectiveCamera(70, 16 / 9, 0.1, 3000);
+  let impactRef = null, skyCatching = false;
+  const rsky = createSky({ world, ruin, fx, camera: skyEye, heard, impact: { hit: (p, d, f) => impactRef?.(p, d, f) }, scene });
+  let themHeldT = 0; const themHeldAt = V();
+  rsky.rival = {
+    get present() { return true; }, get feet() { return walker.feet; },
+    knock(v) { knock.set(v.x, 0, v.z); knockT = 0.6; if (v.y > 0) { walker.vel.y = Math.max(walker.vel.y, v.y * 0.7); walker.grounded = false; } heard?.('hitSoft'); },
+    hold(at) { if (!at) { themHeldT = 0; return; } themHeldT = 0.2; themHeldAt.copy(at); },
+    pull(v, dt) { walker.shove(v.x * dt, v.z * dt); },
+    warded(n, key, gap) { hurtThem?.(n, key ?? 'sky', gap ?? 0); },
+  };
+  rsky.hand = (out) => out.copy(tip);
+  rsky.bolts = () => [spells?.bolts ?? []];
+  rsky.zolts = () => [spells?.zoltraak];
+  rsky.purples = () => [spells?.purple];
+  rsky.mine = { bolts, zolt };
+  const skyLook = V(), skyFrom = V(), skyTo = V(), skyAim = V();
+  /** The eye it takes the sky with: at its head, looking at p. */
+  const eyeAt = (p) => { skyEye.position.copy(frame.eye); skyEye.lookAt(p); skyEye.updateMatrixWorld(); skyEye.updateProjectionMatrix(); };
+  /** Where to throw them: the nearest thing built behind them (as it sees it), else up into the air over them. */
+  function slamPoint(out) {
+    const c = them(V()), away = V(c.x - me.feet.x, 0, c.z - me.feet.z).normalize();
+    let best = null, bestD = 40;
+    for (let i = 0; i < 9; i++) {
+      const a = (i - 4) * 0.28, d = away.clone().applyAxisAngle(V(0, 1, 0), a);
+      const t = ruin?.ray?.(c, d, 40);
+      if (t !== null && t !== undefined && t > 3 && t < bestD) { bestD = t; best = c.clone().addScaledVector(d, t); }
+    }
+    return best ? out.copy(best) : out.copy(c).addScaledVector(away, 12).setY(c.y + 16);
+  }
 
   // ---- fire, wind and frost: its own, as theirs are made (spells.js) ----
   function throwFire(big) {
@@ -256,6 +290,10 @@ export function createRival({ air, world, fx, fire, ruin, scene, camera, walker,
     if (d < 90) add('redshot', 1.6);
     if (d < 40) add('blue', 0.9);
     if (d > 8 && d < 55) add('hollow', 1.1);
+    // Sky Manipulation: taking them and throwing them into what is built behind them (or up), near enough to reach;
+    // Thin Ice Breaker on them, harder to get out of near what is built
+    if (d > 5 && d < 26) add('skythrow', ruin?.touches?.(them(V()), 14) ? 3 : 1.8);
+    if (d > 6 && d < 35) add('ice', 1.3);
     let total = options.reduce((a, o) => a + o[1], 0), r = Math.random() * total;
     for (const [k, w] of options) if ((r -= w) <= 0) return k;
     return null;
@@ -285,6 +323,15 @@ export function createRival({ air, world, fx, fire, ruin, scene, camera, walker,
       them(zMark).addScaledVector(walker.vel, 0.5);
     } else if (k === 'great') {
       if (!zolt.great(frame)) cast = null;
+    } else if (k === 'skythrow') {
+      // taken where they stand: the strand holds them
+      them(skyAim); eyeAt(skyAim); rsky.hold(true, skyAim.clone(), 1 / 60);
+      skyFrom.copy(skyAim); slamPoint(skyTo);
+    } else if (k === 'skycatch') {
+      // the space a little before it, toward them, taken: what they throw is caught in it
+      them(tmp); flat.copy(tmp).sub(frame.eye).normalize(); skyAim.copy(frame.eye).addScaledVector(flat, 7); eyeAt(skyAim); rsky.hold(true, skyAim.clone(), 1 / 60); skyCatching = true;
+    } else if (k === 'ice') {
+      them(skyAim); eyeAt(skyAim);
     }
   }
   /** Each frame of a cast: says when it is done. */
@@ -376,6 +423,32 @@ export function createRival({ air, world, fx, fire, ruin, scene, camera, walker,
       zolt.hold(castT < T, dt, frame, zMark);
       return castT > T && zolt.phase === 'idle';
     } else if (k === 'great') return zolt.phase !== 'great' && castT > 0.7;
+    else if (k === 'skythrow') {
+      // held, it turns to where it will throw them, drawing the strand tight; then lets go: they go with it, and strike there
+      if (!rsky.grabbing) return true;
+      const u = Math.min(1, Math.max(0, (castT - 0.25) / 0.8));
+      skyLook.copy(skyFrom).lerp(skyTo, u * u * (3 - 2 * u)); eyeAt(skyLook);
+      if (castT < 0.35 && !rsky.holding.rival) { rsky.hold(true, skyLook.clone(), dt); return false; }
+      rsky.hold(castT < 1.15, skyLook.clone(), dt);
+      return castT >= 1.15;
+    } else if (k === 'skycatch') {
+      // held until what they threw is in it (or a moment), then turned on them and let go: it goes at them, with it all
+      if (!rsky.grabbing) { skyCatching = false; return true; }
+      const got = rsky.holding.shots + rsky.holding.purples;
+      const turn = castT > 1.6 || (got > 0 && castT > 0.6);
+      them(tmp);
+      if (turn) { skyLook.lerp(tmp, Math.min(1, dt * 6)); eyeAt(skyLook); } else { skyLook.copy(skyAim); }
+      const letGo = turn && skyEye.getWorldDirection(tmp2).dot(tmp.clone().sub(frame.eye).normalize()) > 0.9;
+      rsky.hold(!letGo, letGo ? them(V()) : skyAim.clone(), dt);
+      if (letGo) skyCatching = false;
+      return letGo || castT > 2.6;
+    } else if (k === 'ice') {
+      // Thin Ice Breaker gathered on them, and struck there
+      them(skyAim); eyeAt(skyAim);
+      if (castT < 1.25) { rsky.charge(true, skyAim.clone(), dt); return false; }
+      rsky.charge(false, skyAim.clone(), dt);
+      return true;
+    }
     else if (k === 'grid') {
       // a moment in which its crystal burns, then a flying slash at them (or, with none to throw, the lattice)
       if (castT < 0.35) return false;
@@ -397,7 +470,7 @@ export function createRival({ air, world, fx, fire, ruin, scene, camera, walker,
     /** Whoever keeps count is told what it takes (onHurt) and what it does to them (onHurtThem): fn(n, key, gap). */
     set onHurt(fn) { hurtMe = fn; }, set onHurtThem(fn) { hurtThem = fn; },
     /** Where its circles are drawn (sigils.js), and whom its earth's blows are told to (impact frames). */
-    set sigils(s) { sigils = s; gj.sigils = s; }, set impact(fn) { stone.impact = fn; impactFn = fn; },
+    set sigils(s) { sigils = s; gj.sigils = s; }, set impact(fn) { stone.impact = fn; impactFn = fn; impactRef = fn; },
     /** It holds off a while (they have just stood again): nothing cast, no blow struck. */
     rest(s) { calm = Math.max(calm, s); wait = Math.max(wait, s); meleeCool = Math.max(meleeCool, s); },
     /** It is thrown (v: m/s): along the ground for a moment, and up. */
@@ -427,7 +500,9 @@ export function createRival({ air, world, fx, fire, ruin, scene, camera, walker,
     get dashing() { return dashT > 0; },
     /** Its Red and Blue (their instants, for the page and the eye). */
     get gojo() { return gj; },
-    get shake() { return gj.shake * 0.7 + stone.shake * 0.5 + shake + (blast.shake ?? 0) * 0.6 + (hole.shake ?? 0) * 0.5 + (twister.shake ?? 0) * 0.4 + (purple.shake ?? 0) * 0.4 + zolt.shake * 0.5; },
+    /** Its Sky Manipulation (for the page to draw, and for checks). */
+    get sky() { return rsky; },
+    get shake() { return rsky.shake * 0.5 + gj.shake * 0.7 + stone.shake * 0.5 + shake + (blast.shake ?? 0) * 0.6 + (hole.shake ?? 0) * 0.5 + (twister.shake ?? 0) * 0.4 + (purple.shake ?? 0) * 0.4 + zolt.shake * 0.5; },
     get feet() { return me.feet; },
     /** How space is broken as glass along a line (sky.js glassLine), for the clash. */
     set glassLine(fn) { glassLineFn = fn; },
@@ -476,6 +551,14 @@ export function createRival({ air, world, fx, fire, ruin, scene, camera, walker,
         me.vel.set(0, 0, 0); me.grounded = false; stunT = Math.max(stunT, 0.2);
       }
       wardOn = Math.max(0, wardOn - realDt * 3);
+      if (themHeldT > 0) {
+        themHeldT -= realDt;
+        const kk = Math.min(1, realDt * 10);
+        walker.shove((themHeldAt.x - walker.feet.x) * kk, (themHeldAt.z - walker.feet.z) * kk);
+        walker.feet.y += (Math.max(world.ground(walker.feet.x, walker.feet.z), themHeldAt.y - 1.1) - walker.feet.y) * kk;
+        walker.vel.set(0, 0, 0); walker.grounded = false;
+      }
+      rsky.update(realDt);
       if (thrownT > 0 && dt > 0) { me.shove(thrown.x * dt, thrown.z * dt); thrownT -= dt; thrown.multiplyScalar(Math.exp(-dt * thrownDrag)); }
       // its great spells go on whatever it is doing
       blast.update(dt, realDt, camera.position); hole.update(dt, realDt, camera.position); twister.update(dt, realDt, camera.position); purple.update(dt, realDt, camera.position);
@@ -614,6 +697,11 @@ export function createRival({ air, world, fx, fire, ruin, scene, camera, walker,
           }
         }
         const from = threat(V());
+        // (what they throw at it: as often as not taken in the sky and sent back at them)
+        const thrown = (spells?.purple?.phase === 'fly') || (spells?.zoltraak && (spells.zoltraak.phase === 'fire' || spells.zoltraak.phase === 'great'));
+        // (a cast just begun is given up for it; one well under way, or a great one, is not)
+        const free = !cast || (castT < 0.3 && !['skythrow', 'ice', 'domain', 'great', 'purple', 'hollow'].includes(cast));
+        if (thrown && from && fights && free && meleeT < 0 && cool.skycatch <= 0 && !dummyOn && Math.random() < 0.6) { if (cast) { zolt.clear?.(); cast = null; } begin('skycatch'); }
         // (a ward drawn in its way, more often than not when it can; else out of the way)
         if (from && fights && !fleeing && guardCool <= 0 && guardT < 0 && Math.random() < 0.55) { guardCool = GUARD_WAIT; if (Math.random() < 0.5) guard.sphere(V(me.feet.x, me.feet.y + 1.1, me.feet.z)); else guardT = 0; raise = 1; crystalMat.color.set('#7fe8ff').multiplyScalar(2.4); }
         else if (from && moves && dashWait <= 0 && dashT <= 0 && stunT <= 0) {
