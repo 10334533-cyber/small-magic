@@ -276,9 +276,22 @@ if (guardian && time) time.sky = false;
 // (struck: thrown the way the blow goes, `dir`, as hard as `power`; the last blow of the rush hardest of all)
 if (guardian) guardian.hit = (p, heavy, dir, power = 3, big = false, far = 0) => { if (!rival?.present) return false; const c = new THREE.Vector3(rival.feet.x, rival.feet.y + 1.1, rival.feet.z); if (c.distanceTo(p) > (big ? 3.2 : heavy ? 2.6 : 1.8)) return false; rival.warded?.(big ? 22 : heavy ? 14 : 3, 'guardian', heavy ? 0.2 : 0.06);
   // (thrown `far` metres along the ground the way the blow went, a little up: as fast as that takes, carried 1.7 s and slowing)
-  if (far) { const h = (dir ?? new THREE.Vector3(0, 0, 1)).clone().setY(0); if (h.lengthSq() < 1e-4) h.set(0, 0, 1); h.normalize(); const secs = 1.7, drag = 0.9, sp = (far * drag) / (1 - Math.exp(-drag * secs)); const v = h.multiplyScalar(sp); v.y = Math.max(4, (dir?.y ?? 0) * 14); rival.knock(v, secs, drag); impact.hit(c, 0.16); return true; }
-  const v = (dir ?? p.clone().sub(camera.position).setY(0).normalize()).clone().multiplyScalar(power); if (heavy) v.y = Math.max(v.y, 3); else v.y = 0; rival.knock(v, big ? 1.6 : heavy ? 1.4 : 0.6, heavy ? 1.2 : 3); impact.hit(c, big ? 0.2 : heavy ? 0.12 : 0.03); return true; };
+  if (far) { const h = (dir ?? new THREE.Vector3(0, 0, 1)).clone().setY(0); if (h.lengthSq() < 1e-4) h.set(0, 0, 1); h.normalize(); const secs = 1.7, drag = 0.9, sp = (far * drag) / (1 - Math.exp(-drag * secs)); const v = h.multiplyScalar(sp); v.y = Math.max(4, (dir?.y ?? 0) * 14); throwRival(v, secs, drag); impact.hit(c, 0.16); return true; }
+  const v = (dir ?? p.clone().sub(camera.position).setY(0).normalize()).clone().multiplyScalar(power); if (heavy) v.y = Math.max(v.y, 3); else v.y = 0; throwRival(v, big ? 1.6 : heavy ? 1.4 : 0.6, heavy ? 1.2 : 3); impact.hit(c, big ? 0.2 : heavy ? 0.12 : 0.03); return true; };
 if (guardian && rival) guardian.foeFigure = () => rival.figure;
+// (struck while time is stopped: the throws are added up, and given all at once when time goes on; at most three
+// blows' worth. Otherwise at once.)
+const heldThrow = { v: new THREE.Vector3(), secs: 0, drag: 3, n: 0 };
+function throwRival(v, secs, drag) {
+  if (time && time.phase !== 'idle') { heldThrow.v.add(v); heldThrow.secs = Math.max(heldThrow.secs, secs); heldThrow.drag = Math.min(heldThrow.drag, drag); heldThrow.n++; return; }
+  rival.knock(v, secs, drag);
+}
+function letThrowGo() {
+  if (!heldThrow.n || (time && time.phase !== 'idle')) return;
+  const most = 3 * 40; if (heldThrow.v.length() > most) heldThrow.v.setLength(most);
+  rival?.knock(heldThrow.v.clone(), heldThrow.secs + 0.3 * Math.min(2, heldThrow.n - 1), heldThrow.drag);
+  heldThrow.v.set(0, 0, 0); heldThrow.secs = 0; heldThrow.drag = 3; heldThrow.n = 0;
+}
 if (life) {
   rival.onHurt = (n, key, gap) => { const t = life.hurt('rival', n, key, gap); if (t >= 15) impact.hit(new THREE.Vector3(rival.feet.x, rival.feet.y + 1.1, rival.feet.z), t >= 40 ? 0.12 : 0.07); };
   rival.onHurtThem = (n, key, gap) => { const t = life.hurt('you', n, key, gap); if (t > 0) melee?.struck(); if (t >= 15) impact.hit(new THREE.Vector3(walker.feet.x, walker.feet.y + 1.1, walker.feet.z), t >= 40 ? 0.12 : 0.07); };
@@ -514,6 +527,7 @@ function tick(dt) {
   const zInk = zoltraak?.ink || rival?.zoltraak.ink || 0, zAt = zoltraak?.ink ? zoltraak.struck : rival?.zoltraak.struck;
   post.neg = Math.max(rival?.neg ?? 0, time.neg ?? 0, guardian?.neg ?? 0);
   post.ink = blast.ink !== 0 ? blast.ink : blueMoon && blueMoon.ink !== 0 ? blueMoon.ink : gojo?.ink ? gojo.ink : rival?.gojo.ink ? rival.gojo.ink : impact.ink ? impact.ink : zInk !== 0 ? zInk : time.ink; post.wave = time.wave; post.rewind = time.streak; post.white = Math.max(blast.white, blueMoon?.white ?? 0, hole.white, twister.white, time.white, duel?.white ?? 0, purple?.white ?? 0, domain?.white ?? 0, zoltraak?.white ?? 0, rival?.zoltraak.white ?? 0, gojo?.white ?? 0, rival?.gojo.white ?? 0, rival?.white ?? 0); post.blaze = blast.blaze * (1 - 0.88 * time.on);
+  if (guardian) letThrowGo();
   if (guardian) { const timeIn = SPELLS[spells?.selected ?? 0]?.key === 'time'; const lk = new THREE.Vector3(); camera.getWorldDirection(lk); guardian.update(dt, { show: timeIn || guardian.standOn || (time && time.phase !== 'idle'), alt: (guardian.standOn ? Boolean(spells?.buttons.alt) : timeIn && Boolean(spells?.alt)) && !paused, down: guardian.standOn && Boolean(spells?.buttons.down) && !paused, cancel: guardian.standOn && Boolean(spells?.buttons.alt) && !paused, feet: walker.feet, look: lk, camera }); }
   if (sky) { sky.update(dt); post.sky(camera, sky.place, sky.radius, sky.power, sky.drag, sky.t, sky.flying ? 1 : 0); post.skyCrack(camera, sky.crackAt, sky.crackR, sky.crackAmt); post.skyTo(sky.to.x, sky.to.y, sky.thinSeen, sky.strandCracked); post.skyDepth(camera, sky.place, sky.tipAt, sky.crackAt); if (sky.flying) post.skyPath(camera, sky.flightPath); if (sky.focus > 0) post.focus = sky.focus; }
   if (gojo?.ink && blast.ink === 0) post.shock(camera, gojo.struck, 0, 0);

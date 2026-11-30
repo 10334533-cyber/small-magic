@@ -100,7 +100,7 @@ export function createLife({ parent = document.body } = {}) {
     /** The rival's bar is shown only while it is there. */
     set rivalHere(v) { ui.rival.bar.style.opacity = v ? 1 : 0.25; },
     /** The rival is a target dummy: never brought down, every blow counted. */
-    set dummy(v) { dummy = Boolean(v); st.rival.hp = MOST; show('rival'); q('.foe .name').textContent = dummy ? 'Mannequin' : 'Rival'; statsEl.style.display = dummy ? 'block' : 'none'; },
+    set dummy(v) { dummy = Boolean(v); st.rival.hp = MOST; show('rival'); q('.foe .name').textContent = dummy ? 'Dummy' : 'Rival'; statsEl.style.display = dummy ? 'block' : 'none'; },
     get dummy() { return dummy; },
     /** Where on the screen the rival is now (for the numbers): fn() gives { x, y } or nothing. */
     set where(fn) { hooks.where = fn; },

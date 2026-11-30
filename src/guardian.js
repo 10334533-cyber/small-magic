@@ -409,8 +409,9 @@ export function createGuardian({ scene, fx, ruin, heard, time = null, impact = n
       if (negT < 9) negT += realDt;
       for (const g of foeGhosts) { if (!g.visible) continue; g.userData.m.opacity -= realDt * 1.4; if (g.userData.m.opacity <= 0) g.visible = false; }
       if (plough > 0) {
-        plough -= realDt;
         const f = foeChest(), still = hitStop > 0 || mode !== 'idle' || (time && time.phase !== 'idle');
+        // (while time is stopped it waits: the throw has not been given yet)
+        if (!(time && time.phase !== 'idle')) plough -= realDt;
         if (f && !still) {
           // it goes through what is in its way: the trees about it thrown down, what is built torn and thrown, the
           // ground gouged where it passes low; rings of air go out from it as it goes, and it leaves pale copies of itself
@@ -430,7 +431,7 @@ export function createGuardian({ scene, fx, ruin, heard, time = null, impact = n
       }
       // thrown: if they are stopped short going fast (a trunk, a stone, a wall) or come down hard, what they struck breaks
       if (flying > 0) {
-        flying -= realDt; flyFor += realDt;
+        if (!(time && time.phase !== 'idle')) { flying -= realDt; flyFor += realDt; }
         const f = foeChest(), still = hitStop > 0 || mode !== 'idle' || (time && time.phase !== 'idle');
         if (!f || still || realDt <= 0) haveLast = false;
         else {
@@ -530,6 +531,12 @@ export function createGuardian({ scene, fx, ruin, heard, time = null, impact = n
       if (pendingStop === 1) { time?.hold(true, realDt, feet, pos.clone().setY(pos.y + 1.6)); pendingStop = 2; }
       else if (pendingStop === 2) { time?.hold(false, realDt, feet, pos); pendingStop = 0; }
       if (!face && parked) face = parked.face;
+      // (striking with the right button: a foe before them, near, is struck where they are, the stand going to them)
+      let assist = null;
+      if (!face && !perform && !trip && (punch >= 0 || rushing)) {
+        const f = foeChest();
+        if (f) { tmp.set(f.x - feet.x, 0, f.z - feet.z); const d = tmp.length(); if (d > 0.1 && d < 9 && tmp.divideScalar(d).dot(fwd) > 0.55) { face = V(tmp.x, 0, tmp.z); assist = f.clone(); } }
+      }
       if (face) { fwd.set(face.x, 0, face.z); if (fwd.lengthSq() < 1e-4) fwd.set(look.x, 0, look.z); fwd.normalize(); right.set(-fwd.z, 0, fwd.x); look = face; }
       else if (!perform && !trip) kdir.copy(fwd).setY(0.3).normalize();
       if (punch >= 0) punch += realDt;
@@ -544,6 +551,7 @@ export function createGuardian({ scene, fx, ruin, heard, time = null, impact = n
       want.y += HOVER * (1 - Math.min(1, out)) + 0.2 * out + Math.sin(clock * 1.8) * 0.08 + (s >= 0 ? 0.35 * Math.sin(Math.PI * clamp01(s * 1.2)) : 0);
       if (pos.lengthSq() === 0) pos.copy(want);
       pos.lerp(want, Math.min(1, realDt * (p >= 0 ? 14 : 7)));
+      if (assist) { want.copy(assist).addScaledVector(fwd, -2.3); want.y = assist.y - 1.5; pos.lerp(want, Math.min(1, realDt * 18)); }
       if (trip) pos.copy(trip.at); else if (perform) pos.lerp(perform.at, Math.min(1, realDt * 20)); else if (parked) pos.lerp(parked.at.clone().setY(parked.at.y + Math.sin(clock * 1.8) * 0.08), Math.min(1, realDt * 10));
       if (rushing) pos.addScaledVector(right, (Math.random() - 0.5) * 0.03);
       // (the weight of it: drawn back as it winds up, thrown forward through the blow and past it, then settling; in the
