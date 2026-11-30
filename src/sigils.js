@@ -23,6 +23,8 @@ export function createSigils({ scene }) {
       void main() {
         // (aC: middle, and radius; aR, aU: its plane; aS: when written, how long it lasts, its seed, how fast it turns; aK: its colour)
         vS = aS; vK = aK; vAge = uNow - aS.x; vP = position.xy;
+        // (one not written, or gone out: nothing of it is drawn, not even a pixel thrown away: it is put out of the view)
+        if (aS.x < -50.0 || vAge < 0.0 || vAge > aS.y) { gl_Position = vec4(0.0, 0.0, 2.0, 1.0); return; }
         float open = 1.0 - pow(1.0 - clamp(vAge / 0.16, 0.0, 1.0), 3.0);
         vec3 p = aC.xyz + (aR * position.x + aU * position.y) * aC.w * mix(0.35, 1.0, open);
         gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0);

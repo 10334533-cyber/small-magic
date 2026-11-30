@@ -67,6 +67,18 @@ function raw(x, z) {
 // The ground can be dug. How far each place has been moved from how it was made (m): below 0 dug out, above 0 heaped
 // up. One number for each cell of the picture of its height, read between cells as the picture is.
 const DN = 768, DCELL = MAP.size / DN, dugMap = new Float32Array(DN * DN), bareMap = new Float32Array(DN * DN);
+// The ground's two maps (tHeight, tKind) are sent to the card again when they change: the whole of each, or, for a
+// hole or a furrow, only the rows of it that were changed (a few dozen short rows, and not 768 by 768 every time the
+// ground is struck). Whatever else changes them sends the whole, and a whole asked for in a frame wins over its rows.
+const sendAll = (t) => { if (!t) return; t.clearUpdateRanges(); t.userData.all = true; t.needsUpdate = true; };
+const sendRows = (t, i0, j0, i1, j1) => { if (!t) return; if (t.userData.all) { t.needsUpdate = true; return; } for (let j = j0; j <= j1; j++) t.addUpdateRange((j * DN + i0) * 4, (i1 - i0 + 1) * 4); t.needsUpdate = true; };
+// (the rows a change touched: the cells of it, as indices into the maps)
+const sendCells = (U, cells) => {
+  if (!cells.length) return;
+  let i0 = DN, j0 = DN, i1 = -1, j1 = -1;
+  for (const c of cells) { const i = c % DN, j = (c - i) / DN; if (i < i0) i0 = i; if (i > i1) i1 = i; if (j < j0) j0 = j; if (j > j1) j1 = j; }
+  sendRows(U.tHeight.value, i0, j0, i1, j1); sendRows(U.tKind.value, i0, j0, i1, j1);
+};
 // (A hole can go this far below the water that lies under the meadow, at the height of the stream: then there is water in the bottom of it.)
 const SUNK = 2.6;
 /** Small holes (world.chip) a second, at most, all told. */
@@ -189,7 +201,7 @@ export async function createWorld({ air, scene, say, turn }) {
   // (a block is no more: its mesh, its number, and the grass that rode on it)
   const capGone = (bl) => { group.remove(bl.mesh); bl.mesh.geometry.dispose(); for (const c of bl.cells.keys()) if (bl.id && rideMap[c] === bl.id) { rideMap[c] = 0; show(c); } if (bl.id) { riding[bl.id] = false; U.uRide.value[bl.id - 1].identity(); bl.id = 0; } bl.cells = new Map(); };
   // (a cut, and all that was cut from what it cut, put away: reset, and time wound back past it)
-  const capDrop = (cap) => { for (const k of cap.kids) capDrop(k); for (const bl of cap.blocks) capGone(bl); cap.dead = true; const q = caps.indexOf(cap); if (q >= 0) caps.splice(q, 1); U.tHeight.value.needsUpdate = true; };
+  const capDrop = (cap) => { for (const k of cap.kids) capDrop(k); for (const bl of cap.blocks) capGone(bl); cap.dead = true; const q = caps.indexOf(cap); if (q >= 0) caps.splice(q, 1); sendAll(U.tHeight.value); };
   /**
    * The Cleave's sheet through blocks that were cut before: each one it passes through is cut again. What of a block
    * is above the sheet becomes a block of its own, in the same frame as the one it came off and lying as that one
@@ -233,7 +245,7 @@ export async function createWorld({ air, scene, say, turn }) {
         group.add(kid.mesh); capSome(kid);
         kc.bodies.push(capBody(kc, [kid], 2e9 + capRank++, bd)); capPose(kc, kc.bodies[0]);
         root.kids.push(kc); caps.push(kc);
-        U.tHeight.value.needsUpdate = true;
+        sendAll(U.tHeight.value);
         made++;
       }
     }
@@ -254,7 +266,7 @@ export async function createWorld({ air, scene, say, turn }) {
         }
         if (!gone) continue;
         if (bl.cells.size < 30) { capGone(bl); bd.blocks.splice(bd.blocks.indexOf(bl), 1); if (!bd.blocks.length) cp.bodies.splice(cp.bodies.indexOf(bd), 1); } else capRemesh(cp, bl);
-        U.tHeight.value.needsUpdate = true;
+        sendAll(U.tHeight.value);
       }
     }
   };
@@ -315,6 +327,7 @@ export async function createWorld({ air, scene, say, turn }) {
     const tex = (data, format, type) => { const t = new THREE.DataTexture(data, N, N, format, type); t.magFilter = t.minFilter = THREE.LinearFilter; t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; t.needsUpdate = true; return t; };
     U.tHeight.value = tex(h, THREE.RGBAFormat, THREE.HalfFloatType);
     U.tKind.value = tex(kind, THREE.RGBAFormat, THREE.UnsignedByteType);
+    for (const t of [U.tHeight.value, U.tKind.value]) { t.userData.all = true; t.onUpdate = () => { t.userData.all = false; }; }
   }
   // what has been done to the ground: nothing yet. Magic writes here.
   const STATE = 384, state = new Uint8Array(STATE * STATE * 4), stateTex = new THREE.DataTexture(state, STATE, STATE, THREE.RGBAFormat, THREE.UnsignedByteType);
@@ -879,7 +892,7 @@ export async function createWorld({ air, scene, say, turn }) {
         const d = Math.hypot(MAP.x0 + ((i + 0.5) / DN) * MAP.size - x, MAP.z0 + ((j + 0.5) / DN) * MAP.size - z) / r, k = (j * DN + i) * 4;
         if (d < 1) { const f = 1 - d * d; kept.k.push(k); kept.was.push(kindMap[k], kindMap[k + 2], kindMap[k + 3]); kindMap[k] = Math.max(kindMap[k], 255 * f); kindMap[k + 2] *= 1 - f; kindMap[k + 3] *= 1 - f; }
       }
-      U.tKind.value.needsUpdate = true;
+      sendAll(U.tKind.value);
     },
     /** How many times the ground has been torn bare; and back to how it was after only so many of them. */
     bared: 0,
@@ -893,8 +906,8 @@ export async function createWorld({ air, scene, say, turn }) {
         if (b.cap) b.cap.drop();
         if (b.dug) { for (let i = b.dug.c.length - 1; i >= 0; i--) { const c = b.dug.c[i]; dugMap[c] = b.dug.was[i]; bareMap[c] = b.dug.bare[i]; show(c); } box = box ? [Math.min(box[0], b.box[0]), Math.min(box[1], b.box[1]), Math.max(box[2], b.box[2]), Math.max(box[3], b.box[3])] : [...b.box]; }
       }
-      U.tKind.value.needsUpdate = true;
-      if (box) { dugAny = dugMap.some((v) => v !== 0); U.tHeight.value.needsUpdate = true; world_.onDig?.(box); }
+      sendAll(U.tKind.value);
+      if (box) { dugAny = dugMap.some((v) => v !== 0); sendAll(U.tHeight.value); world_.onDig?.(box); }
     },
     /**
      * The ground is dug out about a place: a bowl `r` across its half and `depth` deep, steep under its edge, with
@@ -942,7 +955,7 @@ export async function createWorld({ air, scene, say, turn }) {
         if (f > 0) { kept.k.push(k); kept.was.push(kindMap[k], kindMap[k + 2], kindMap[k + 3]); kindMap[k + 2] *= 1 - f; kindMap[k + 3] *= 1 - f; }
       }
       dugAny = true;
-      U.tHeight.value.needsUpdate = true; U.tKind.value.needsUpdate = true;
+      sendCells(U, kept.dug.c);
       if (later) world_.dugLater.push(kept.box); else world_.onDig?.(kept.box);
       return kept.dug.c.length;
     },
@@ -982,7 +995,7 @@ export async function createWorld({ air, scene, say, turn }) {
         if (f > 0) { kept.k.push(k); kept.was.push(kindMap[k], kindMap[k + 2], kindMap[k + 3]); kindMap[k + 2] *= 1 - f; kindMap[k + 3] *= 1 - f; }
       }
       dugAny = true;
-      U.tHeight.value.needsUpdate = true; U.tKind.value.needsUpdate = true;
+      sendCells(U, kept.dug.c);
       // (many at once, a domain's: the physics' ground is laid again for all of them together, a few times a second)
       if (!relay) { /* (a scratch: seen, but the physics' ground is not laid again for it) */ } else if (later) { const b = kept.box; pend.box = pend.box ? [Math.min(pend.box[0], b[0]), Math.min(pend.box[1], b[1]), Math.max(pend.box[2], b[2]), Math.max(pend.box[3], b[3])] : [...b]; pend.small = Math.max(pend.small, small); }
       else world_.onDig?.(kept.box, small);
@@ -1100,7 +1113,7 @@ export async function createWorld({ air, scene, say, turn }) {
         (kindMap.bares ??= []).push(kept);
         for (const [c, t] of thick) { kept.dug.c.push(c); kept.dug.was.push(dugMap[c]); kept.dug.bare.push(bareMap[c]); dugMap[c] -= t; bareMap[c] = 1; show(c); }
         dugAny = true;
-        U.tHeight.value.needsUpdate = true;
+        sendAll(U.tHeight.value);
         const cap = {
           n: n.clone(), planeAt, way, steep: Math.sqrt(Math.max(0, 1 - n.y * n.y)), t: 0, phase: 'hang', blocks, bodies: [], kids: [], most, mid: [mx / thick.size, mz / thick.size], dead: false,
           drop() { capDrop(cap); },
@@ -1268,7 +1281,7 @@ export async function createWorld({ air, scene, say, turn }) {
       floors.push(f);
       const at = (v, o) => Math.floor(((v - o) / MAP.size) * DN);
       for (let j = Math.max(0, at(f.z0 - 0.4, MAP.z0)); j <= Math.min(DN - 1, at(f.z1 + 0.4, MAP.z0)); j++) for (let i = Math.max(0, at(f.x0 - 0.4, MAP.x0)); i <= Math.min(DN - 1, at(f.x1 + 0.4, MAP.x0)); i++) { kindMap[(j * DN + i) * 4] = 255; kindMap[(j * DN + i) * 4 + 2] = 0; kindMap[(j * DN + i) * 4 + 3] = 0; }
-      U.tKind.value.needsUpdate = true;
+      sendAll(U.tKind.value);
     },
     /** What has been done to the ground, for whoever works on it: the numbers, how to find a place in them, and how to say they changed. */
     state: { N: STATE, data: state, cell: MAP.size / STATE, x0: MAP.x0, z0: MAP.z0, touch() { stateTex.needsUpdate = true; } },
@@ -1335,7 +1348,7 @@ export async function createWorld({ air, scene, say, turn }) {
       }
       if (!kept.k.length) return 0;
       (kindMap.bares ??= []).push(kept);
-      U.tKind.value.needsUpdate = true;
+      sendAll(U.tKind.value);
       return kept.k.length;
     },
     counts: { dabs: dabs.count, pieces: solids.count },

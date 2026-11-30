@@ -14,6 +14,12 @@ import { AIR, CELLS, shadowed } from './air.js';
 // A dab is four corners at one place; they are set out toward the eye here.
 const DAB_VERTEX = /* glsl */ `
   vec3 transformed = partAt(part, offset);
+  // (a touch that is out of the view, its tree included, with room for how far wind, a gust or a spell can move it:
+  // nothing more is worked out for it, and it is put out of the view. In the clip's own measure, so that the lamp's
+  // square view for the shadows is cut the same way)
+  { vec4 dCl = projectionMatrix * modelViewMatrix * vec4(transformed, 1.0); float dM = max(dabS.x, dabS.y) * 1.4 + 2.5;
+    vec2 dLim = vec2(abs(projectionMatrix[0][0]), abs(projectionMatrix[1][1])) * dM + dM + dCl.w;
+    if (dCl.w < -dM || abs(dCl.x) > dLim.x || abs(dCl.y) > dLim.y) { gl_Position = vec4(0.0, 0.0, 2.0, 1.0); return; } }
   float dSeed = fract(dabB.y);
   // what has happened to its tree: as it burns its leaves go, the outermost first and not all together
   vec4 dTree = texture2D(tTrees, vec2((tree + 0.5) / 64.0, 0.5));

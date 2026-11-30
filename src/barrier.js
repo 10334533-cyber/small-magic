@@ -42,6 +42,8 @@ export function createBarrier({ scene, camera, fx, heard, tint = [1, 1, 1], brus
       void main() {
         // (aS: when it was laid, how much it has left (0 to 1), when it was last struck, and how far gone (0 here, 1 gone))
         vS = aS; vAge = uNow - aS.x; vP = position.xy; vOrb = aO;
+        // (a cell not laid, gone, or of the sphere and not struck lately: nothing of it is drawn: it is put out of the view)
+        if (aS.x < -50.0 || aS.w >= 1.0 || (aO > 0.5 && uNow - aS.z >= 0.5)) { gl_Position = vec4(0.0, 0.0, 2.0, 1.0); return; }
         float grow = smoothstep(0.0, 0.12, vAge) * (1.0 - aS.w);
         vec3 p = aC + (aR * position.x + aU * position.y * ${TALL.toFixed(2)}) * ${CELL.toFixed(3)} * 1.03 * mix(0.6, 1.0, grow);
         // (faint when close to the eye: one inside a sphere of it can still see out)
