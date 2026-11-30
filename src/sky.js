@@ -520,7 +520,8 @@ export function createSky({ world, ruin, fx, camera, heard, impact, scene }) {
       power = Math.min(1.0, 0.22 + 0.5 * tension);
       // (cracks begin to run in it as it nears breaking)
       // (where it was taken, cracks run out early and far, the further the tighter it is)
-      { const k = Math.max(0, Math.min(1, (tension / BREAK - 0.06) / 0.94)); crackAt.copy(P); crackR = PANE_R0 + PANE_RK * k; crackLife = 0.6; crackAmt = Math.max(crackAmt, Math.min(1, k * 3)); crackWant = Math.max(crackWant, Math.min(1.15, k * 1.25));
+      { // (none while it is barely drawn: they begin past a third of the way to breaking)
+      const k = Math.max(0, Math.min(1, (tension / BREAK - 0.35) / 0.65)); crackAt.copy(P); crackR = PANE_R0 + PANE_RK * k; crackLife = 0.6; crackAmt = Math.max(crackAmt, Math.min(1, k * 3)); crackWant = Math.max(crackWant, Math.min(1.15, k * 1.25));
         // (and pieces of it come loose, more and more as it tightens, and float off it)
         const nn = 26 * k * k * realDt; for (let q = Math.floor(nn) + (Math.random() < nn % 1 ? 1 : 0); q > 0; q--) shed(1, crackR * crackGrow * 0.8); }
       // the rival in it drawn along; what flies through it turned
