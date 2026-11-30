@@ -14,11 +14,12 @@ import { AIR } from './air.js';
 /** Which spell's key makes which domain. */
 // (chosen by the key held with it: 1, the Shrine as it first was, its great Cleaves only, each with its whole instant, slower and
 // heavier; 2, as it is now, its cuts beyond number)
-export const DOMAINS = { earth: { kind: 'classic', name: 'Malevolent Shrine (first)', n: 1 }, barrier: { kind: 'shrine', name: 'Malevolent Shrine', n: 2 } };
+// (3, Sky Manipulation's: Takako Uro's Cloth of the Sky, raised here and worked by cloth.js: no dome, no cuts)
+export const DOMAINS = { earth: { kind: 'classic', name: 'Malevolent Shrine (first)', n: 1 }, barrier: { kind: 'shrine', name: 'Malevolent Shrine', n: 2 }, sky: { kind: 'cloth', name: 'Cloth of the Sky', n: 3 } };
 /** The dome's radius (m); how long it takes to rise, how long it stands, how long it takes to fall (s). */
 /** How wide it is: so wide unless changed (Domain held, and the wheel), between these. */
 const R0 = 24, R_MIN = 10, R_MAX = 60;
-const RISE = 1.1, LIVE = 7, FALL = 0.9, CUTS = 110, POOL = 3072, CUT_LIFE = 0.28;
+const RISE = 1.1, LIVE = 7, LIVE_CLOTH = 12, FALL = 0.9, CUTS = 110, POOL = 3072, CUT_LIFE = 0.28;
 /** The Shrine's slashes, a hundred to each great Cleave there was (s⁻¹), and how long each is (m). */
 const SLASHES = 2600, SLASH_LEN = [2, 6];
 /** What a slash takes from whom it crosses; how many of them are aimed through someone (the rest anywhere). */
@@ -215,7 +216,8 @@ export function createDomain({ air, world, fx, ruin, scene, camera, cleave, hear
     kind = k; phase = 'rise'; since = 0; real = 0; next = 0; gashes = 0; nextStrike = 0; nextSlice = 0.2; struckN = 0;
     C.copy(feet); C.y = Math.max(world.ground(C.x, C.z), world.water);
     heard?.('domain', { what: 'expand', kind });
-    for (let i = 0; i < 160; i++) { const a = Math.random() * 6.283, s = 8 + 20 * Math.random(); fx.spawn({ kind: 1, x: C.x, y: C.y + 0.5, z: C.z, vx: Math.cos(a) * s, vy: rnd(3), vz: Math.sin(a) * s, life: 0.5 + 0.5 * Math.random(), size: [0.08, 0.02], colour: [1, 0.15, 0.08], drag: 1.5 }); }
+    const cloth = k === 'cloth';
+    for (let i = 0; i < 160; i++) { const a = Math.random() * 6.283, s = 8 + 20 * Math.random(); fx.spawn({ kind: 1, x: C.x, y: C.y + 0.5, z: C.z, vx: Math.cos(a) * s, vy: rnd(3), vz: Math.sin(a) * s, life: 0.5 + 0.5 * Math.random(), size: [0.08, 0.02], colour: cloth ? [1.2 + rnd(0.4), 1.3, 1.7] : [1, 0.15, 0.08], drag: 1.5 }); }
   }
 
   const api = {
@@ -291,7 +293,7 @@ export function createDomain({ air, world, fx, ruin, scene, camera, cleave, hear
           shake = 0.5 * (1 - u) + 0.15; fov = Math.min(fov, -4 * (1 - u));
           // (the ground shakes, dust runs out ahead of its foot)
           const n = 140 * dt;
-          for (let q = Math.floor(n) + (Math.random() < n % 1 ? 1 : 0); q > 0; q--) { const a = Math.random() * 6.283, x = C.x + Math.cos(a) * R * size, z = C.z + Math.sin(a) * R * size; fx.spawn({ kind: 2, x, y: world.ground(x, z) + 0.3, z, vx: Math.cos(a) * 6, vy: 1 + Math.random(), vz: Math.sin(a) * 6, life: 1.2, size: [0.8, 3], colour: [0.3, 0.06, 0.06], alpha: 0.35, drag: 1.2 }); }
+          for (let q = Math.floor(n) + (Math.random() < n % 1 ? 1 : 0); q > 0; q--) { const a = Math.random() * 6.283, x = C.x + Math.cos(a) * R * size, z = C.z + Math.sin(a) * R * size; fx.spawn({ kind: 2, x, y: world.ground(x, z) + 0.3, z, vx: Math.cos(a) * 6, vy: 1 + Math.random(), vz: Math.sin(a) * 6, life: 1.2, size: [0.8, 3], colour: kind === 'cloth' ? [0.75, 0.8, 0.95] : [0.3, 0.06, 0.06], alpha: 0.35, drag: 1.2 }); }
           if (u >= 1) { phase = 'live'; since = 0; real = 0; flash = 1; shake = 1; }
         } else if (phase === 'live') {
           on = 1;
@@ -299,7 +301,7 @@ export function createDomain({ air, world, fx, ruin, scene, camera, cleave, hear
           next -= realDt; gashes = Math.min(30, gashes + realDt * 80);
           frameVictims = hooks.victims?.() ?? [];
           if (clock - treesAt > 1) { treesAt = clock; domeTrees = world.trees.filter((t, k) => k && !t.gone && Math.hypot(t.x - C.x, t.z - C.z) < R * 0.9); }
-          while (kind !== 'classic' && next <= 0) {
+          while (kind !== 'classic' && kind !== 'cloth' && next <= 0) {
             next += 1 / SLASHES;
             const vs = frameVictims;
             if (vs.length && Math.random() < AIMED) { const v = vs[Math.floor(Math.random() * vs.length)]; A.copy(v.p).add(tmp.set(rnd(0.6), rnd(0.6), rnd(0.6))); }
@@ -312,19 +314,19 @@ export function createDomain({ air, world, fx, ruin, scene, camera, cleave, hear
             cut(A, B, Math.random() < 0.008, 0.55 + 0.45 * Math.random());
           }
           // and every second or so, a true Cleave (its instant stops the world: the dome is timed by the clock on the wall)
-          if (strikes && (nextStrike -= realDt) <= 0 && strike(eye)) nextStrike = (kind === 'classic' ? 1.1 : STRIKE) * (0.85 + 0.3 * Math.random());
+          if (strikes && kind !== 'cloth' && (nextStrike -= realDt) <= 0 && strike(eye)) nextStrike = (kind === 'classic' ? 1.1 : STRIKE) * (0.85 + 0.3 * Math.random());
           shake = Math.max(shake, 0.12);
-          if (real >= LIVE) { phase = 'fall'; since = 0; heard?.('domain', { what: 'end' }); }
+          if (real >= (kind === 'cloth' ? LIVE_CLOTH : LIVE)) { phase = 'fall'; since = 0; heard?.('domain', { what: 'end' }); }
         } else {
           const u = Math.min(1, since / FALL);
           on = (1 - u) ** 2; size = 1 + 0.08 * u;
           if (u >= 1) { phase = 'idle'; cool = 1.5; kind = null; }
         }
-        dome.visible = on > 0.01; dome.position.copy(C); dome.scale.setScalar(Math.max(0.01, R * size));
+        dome.visible = on > 0.01 && kind !== 'cloth'; dome.position.copy(C); dome.scale.setScalar(Math.max(0.01, R * size));
         dome.material.uniforms.uOn.value = on; dome.material.uniforms.uFlash.value = flash;
-        cuts.visible = phase !== 'rise';
-        wantDark = 0.6 * on;
-        Object.assign(light, { x: C.x, y: C.y + 6, z: C.z, r: R * 1.6, c: [2.2, 0.25, 0.12], power: on * (0.5 + 0.5 * flash) });
+        cuts.visible = phase !== 'rise' && kind !== 'cloth';
+        wantDark = kind === 'cloth' ? 0 : 0.6 * on;
+        Object.assign(light, { x: C.x, y: C.y + 6, z: C.z, r: R * 1.6, c: kind === 'cloth' ? [1.2, 1.3, 1.7] : [2.2, 0.25, 0.12], power: on * (kind === 'cloth' ? 0.3 : 0.5 + 0.5 * flash) });
         const far = Math.max(0, 1 - Math.hypot(C.x - eye.x, C.z - eye.z) / (R * 3));
         shake *= far;
       } else { dome.visible = false; cuts.visible = clock - lastCut < 1; }

@@ -136,6 +136,9 @@ export function createRival({ air, world, fx, fire, ruin, scene, camera, walker,
 
   /** Where they are: their feet, and their chest. */
   const them = (out) => out.copy(walker.feet).setY(walker.feet.y + 1.2);
+  /** Where it aims at them: where they are, unless something (Uro's domain, cloth.js) puts them somewhere else to its eye. */
+  let skewFn = null;
+  const aimThem = (out) => { them(out); return skewFn ? skewFn(out, frame.eye) : out; };
   /** They are struck from p: thrown back and up, harder the nearer, within r. */
   /** What it takes from them, and from itself, is told to whoever keeps count (life.js): fn(n, key, gap). */
   let hurtThem = null, hurtMe = null;
@@ -223,7 +226,7 @@ export function createRival({ air, world, fx, fire, ruin, scene, camera, walker,
 
   // ---- fire, wind and frost: its own, as theirs are made (spells.js) ----
   function throwFire(big) {
-    them(target).addScaledVector(walker.vel, 0.6);
+    aimThem(target).addScaledVector(walker.vel, 0.6);
     const sp = 34 - 10 * big, far = tmp.copy(target).sub(tip).length(), T = far / sp;
     bolts.push({ p: tip.clone(), v: tmp.copy(target).sub(tip).divideScalar(T).setY((target.y - tip.y) / T + 0.5 * 3.2 * T).clone(), life: 0, big });
     heard?.('fireThrow', { charge: big });
@@ -304,13 +307,13 @@ export function createRival({ air, world, fx, fire, ruin, scene, camera, walker,
     cast = k; castT = 0; crystalMat.color.set(COLOURS[k]).multiplyScalar(2.4);
     if (sigils) { const c = new THREE.Color(COLOURS[k]).multiplyScalar(2.6); sigils.add(tip.clone(), them(V()).sub(tip).normalize(), 0.75, [c.r, c.g, c.b], { life: 0.7, spin: 3 }); }
     if (k === 'explosion') {
-      them(target); target.addScaledVector(walker.vel, 1.5); target.y = Math.max(world.ground(target.x, target.z), world.water);
+      aimThem(target); target.addScaledVector(walker.vel, 1.5); target.y = Math.max(world.ground(target.x, target.z), world.water);
       blast.begin(target);
     } else if (k === 'singularity') {
-      them(target); flat.set(target.x - me.feet.x, 0, target.z - me.feet.z).normalize(); target.addScaledVector(flat, 4); target.y = Math.max(world.ground(target.x, target.z), world.water);
+      aimThem(target); flat.set(target.x - me.feet.x, 0, target.z - me.feet.z).normalize(); target.addScaledVector(flat, 4); target.y = Math.max(world.ground(target.x, target.z), world.water);
       hole.begin(target, eye);
     } else if (k === 'tornado') {
-      them(target); flat.set(target.x - me.feet.x, 0, target.z - me.feet.z).normalize(); target.addScaledVector(flat, -6); target.y = Math.max(world.ground(target.x, target.z), world.water);
+      aimThem(target); flat.set(target.x - me.feet.x, 0, target.z - me.feet.z).normalize(); target.addScaledVector(flat, -6); target.y = Math.max(world.ground(target.x, target.z), world.water);
       twister.begin(target);
     } else if (k === 'domain') {
       if (!domain.cast(Math.random() < 0.5 ? 'classic' : 'shrine', me.feet)) cast = null;
@@ -344,7 +347,7 @@ export function createRival({ air, world, fx, fire, ruin, scene, camera, walker,
       if (castT > 0.45) { throwFire(Math.random() < 0.3 ? 0.8 : 0.25); return true; }
     } else if (k === 'wind') { if (castT > 0.35) { throwWind(); return true; } }
     else if (k === 'frost') {
-      them(target);
+      aimThem(target);
       const far = tip.distanceTo(target), n = 150 * dt;
       for (let q = Math.floor(n) + (Math.random() < n % 1 ? 1 : 0); q > 0; q--) { const sp = 16 + 6 * Math.random(), life = Math.min(1.1, far / sp); dir.copy(target).sub(tip).normalize(); fx.spawn({ kind: Math.random() < 0.5 ? 1 : 3, x: tip.x, y: tip.y, z: tip.z, vx: dir.x * sp + rnd(0.9), vy: dir.y * sp + rnd(0.9), vz: dir.z * sp + rnd(0.9), life, size: [0.04, 0.09], colour: Math.random() < 0.5 ? [0.3, 0.72, 1] : [0.8, 0.95, 1] }); }
       const g = walker.feet; world.mark(g.x, g.z, 2.5, 1, dt * 1.3); fire.quench(g.x, g.z, 2.5);
@@ -355,13 +358,13 @@ export function createRival({ air, world, fx, fire, ruin, scene, camera, walker,
     } else if (k === 'singularity') {
       if (hole.hold(dt) || castT > 3.2) { hole.release(); return true; }
     } else if (k === 'tornado') {
-      them(target); target.y = Math.max(world.ground(target.x, target.z), world.water);
+      aimThem(target); target.y = Math.max(world.ground(target.x, target.z), world.water);
       if (twister.steer(target, dt) || castT > 5.5) { twister.release(); return true; }
     } else if (k === 'cleave') {
       // a moment in which its crystal burns white, and then the cut, across them
       if (cleave && cleave.phase !== 'idle' && cleave.phase !== 'aim' && !cleaveMine) clashArmed = true;
       if (castT < CLASH_GATHER) { const n = 40 * dt; for (let q = Math.floor(n) + (Math.random() < n % 1 ? 1 : 0); q > 0; q--) fx.spawn({ kind: 3, x: tip.x + rnd(0.05), y: tip.y + rnd(0.05), z: tip.z + rnd(0.05), life: 0.25, size: [0.08, 0.03], colour: [1, 0.85, 0.8] }); return false; }
-      them(target); dir.copy(target).sub(eye); const D = dir.length(); dir.normalize();
+      aimThem(target); dir.copy(target).sub(eye); const D = dir.length(); dir.normalize();
       const across = tmp.crossVectors(dir, V(0, 1, 0)).normalize().applyAxisAngle(dir, (Math.random() - 0.5) * 2.4), h = Math.tan(0.32);
       const d0 = dir.clone().addScaledVector(across, -h).normalize(), d1 = dir.clone().addScaledVector(across, h).normalize();
       // (theirs met it: the clash, and its own goes nowhere)
@@ -378,7 +381,7 @@ export function createRival({ air, world, fx, fire, ruin, scene, camera, walker,
       if (Math.abs(off) < 1.6 && !(barrier && barrier.between(eye, tmp2, 2) >= 0)) { knock.copy(n).multiplyScalar(Math.sign(off || 1) * 12); knock.y = 0; knockT = 0.4; hurtThem?.(25, 'cleave', 0.5); walker.vel.y = Math.max(walker.vel.y, 5); walker.grounded = false; shake = Math.max(shake, 0.3); heard?.('hitSoft'); }
       return true;
     } else if (k === 'purple') {
-      them(target).addScaledVector(walker.vel, 0.5); dir.copy(target).sub(eye).normalize();
+      aimThem(target).addScaledVector(walker.vel, 0.5); dir.copy(target).sub(eye).normalize();
       // (held until it is gathered, however long it waits to begin: let go only once it is ready)
       purple.hold(purple.phase !== 'ready' && castT < 4.5, eye, dir, dt);
       if (purple.phase === 'fly' || castT > 5) return true;
@@ -452,8 +455,8 @@ export function createRival({ air, world, fx, fire, ruin, scene, camera, walker,
     else if (k === 'grid') {
       // a moment in which its crystal burns, then a flying slash at them (or, with none to throw, the lattice)
       if (castT < 0.35) return false;
-      if (slashesRef) { them(target).addScaledVector(walker.vel, 0.3); dir.copy(target).sub(frame.eye).normalize(); slashesRef.fire(frame.eye.clone().addScaledVector(dir, 1.5), dir.clone(), (Math.random() - 0.5) * 1.4, 'rival'); return true; }
-      them(target).addScaledVector(walker.vel, 0.4); dir.copy(target).sub(frame.eye).normalize();
+      if (slashesRef) { aimThem(target).addScaledVector(walker.vel, 0.3); dir.copy(target).sub(frame.eye).normalize(); slashesRef.fire(frame.eye.clone().addScaledVector(dir, 1.5), dir.clone(), (Math.random() - 0.5) * 1.4, 'rival'); return true; }
+      aimThem(target).addScaledVector(walker.vel, 0.4); dir.copy(target).sub(frame.eye).normalize();
       let hit = false;
       grid.fire(frame.eye, dir, UP, { owner: 'rival', passed: (C, w) => { if (hit || !grid.within(them(tmp2), C, w)) return; hit = true; if (barrier && barrier.between(frame.eye, tmp2, 2) >= 0) return; knock.copy(w.d).multiplyScalar(14); knock.y = 0; knockT = 0.5; hurtThem?.(20, 'grid', 0.5); walker.vel.y = Math.max(walker.vel.y, 5); walker.grounded = false; shake = Math.max(shake, 0.4); heard?.('hitSoft'); } });
       return true;
@@ -478,6 +481,10 @@ export function createRival({ air, world, fx, fire, ruin, scene, camera, walker,
     knock(v, secs = 0.6, drag = 3) { stunT = Math.max(0.6, secs); dashT = 0; thrown.set(v.x, 0, v.z); thrownT = secs; thrownDrag = drag; if (v.y > 0) { me.vel.y = Math.max(me.vel.y, v.y); me.grounded = false; } },
     /** Held in the strand of Sky Manipulation (at: where, its middle; null: let go): kept there, drawn out by stretch along dir. */
     hold(at, stretch = 1, dir = null) { if (!at) { heldT = 0; return; } heldT = 0.2; heldAt.copy(at); heldS = stretch; if (dir) heldDir.copy(dir); },
+    /** Where it aims, moved: fn(out, from) moves `out` (where they are) to where it will aim instead. */
+    set skew(fn) { skewFn = fn; },
+    /** The space it stands in folded: it is at `at` (its feet) at once, its way stopped. */
+    fold(at) { me.shove(at.x - me.feet.x, at.z - me.feet.z); me.feet.x = at.x; me.feet.z = at.z; me.feet.y = Math.max(world.ground(at.x, at.z), at.y); me.vel.set(0, 0, 0); thrownT = 0; knockT = 0; dashT = 0; },
     /** It is dragged (v: m/s) for this frame. */
     pull(v, dt) { me.shove(v.x * dt, v.z * dt); if (v.y > 0 && !me.grounded) me.vel.y = Math.max(me.vel.y, v.y * 0.5); },
     /** Its fire in the air ({ p, v }), for whoever would see it. */

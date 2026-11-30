@@ -10,8 +10,9 @@
 //   Sky Manipulation  held, the space where the look falls is grabbed and drawn out as the look turns; let go, it
 //           snaps back; drawn too far, it breaks like glass. The other button: Thin Ice Breaker (sky.js). (It took Wind's place.)
 //   Wind    thrown. A gust that lays the grass flat ahead, strips leaves, and drives fire on. Held: a longer, wider one.
-//   Domain  held, and while it is held another spell's key says whose domain (domain.js): Cleave's is the Shrine, a
-//           dome in which everything is cut over and over. (It took the place of Growth, which is still written below.)
+//   Domain  held, and while it is held another spell's key says whose domain (domain.js): 1 and 2 the Shrine, a
+//           dome in which everything is cut over and over; 3 Uro's Cloth of the Sky (cloth.js), worked with Sky
+//           Manipulation's buttons while it stands. (It took the place of Growth, which is still written below.)
 //   Blue    pressed, opens where the look meets something and draws all in for five seconds; the other button, held,
 //           draws a way for it to go along (gojo.js). (It took Singularity's place.)
 //   Red     pressed, a cone that throws all off; the other button, a red light loosed far that bursts where it
@@ -72,7 +73,7 @@ export function createSpells({ blueMoon = null, world, air, fx, fire, staff, bea
   }
   // (a number that is the stand's, when there is one: 8, its bar's (guardian.js); -1, none)
   let taken = -1;
-  let lit = false, altNow = false, altWas = false, gridPassed = null, downWas = false, sigils = null, kickWas = 0, meleeOn = false, sky = null, slashes = null;
+  let lit = false, altNow = false, altWas = false, gridPassed = null, downWas = false, sigils = null, kickWas = 0, meleeOn = false, sky = null, slashes = null, cloth = null;
   const cd = {}, raw = { down: false, alt: false };
   // (the 4 held: the wheel makes the domain wider or narrower, and says how wide)
   let fourHeld = false, sizeT = 0, sizeEl = null;
@@ -144,6 +145,8 @@ export function createSpells({ blueMoon = null, world, air, fx, fire, staff, bea
     set sigils(s) { sigils = s; },
     /** Sky Manipulation (sky.js). */
     set sky(s) { sky = s; }, get sky() { return sky; },
+    /** Uro's domain (cloth.js): while it stands, Sky Manipulation's buttons, and the Domain's, draw in it. */
+    set cloth(c) { cloth = c; }, get cloth() { return cloth; },
     /** The flying slashes (slash.js): the Cleave's other button. */
     set slashes(s) { slashes = s; }, get slashes() { return slashes; },
     /** Melee in hand (melee.js): the buttons are its, and no spell is cast. */
@@ -205,6 +208,12 @@ export function createSpells({ blueMoon = null, world, air, fx, fire, staff, bea
         } else if (leash) { leash = false; twister.release(); cooldown = 2.5; }
         // (its circle is on the ground from the first instant, and is gone once it has struck)
         if (leash) { power = 1.2 + 0.15 * Math.sin(U.uNow.value * 12); circle = 0.25; target = twister.base; seal = twister.mark; U.uSeal.value.z = 8; }
+        hold = 0;
+      } else if ((spell.key === 'sky' || spell.key === 'domain') && cloth?.live) {
+        // Uro's domain stands: the left button draws folds of space in it as far as the look goes; the other throws
+        // what it keeps, or folds the space looked at to her (cloth.js)
+        cloth.input(rawDown, rawAlt, dir, hit.none ? null : hit.point, realDt);
+        power = 1.3 + 0.5 * Number(rawDown); circle = 0;
         hold = 0;
       } else if (spell.key === 'sky' && sky) {
         // Sky Manipulation: held, the space where the look falls grabbed and drawn out; the other button, Thin Ice Breaker (sky.js)

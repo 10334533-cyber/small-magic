@@ -49,6 +49,7 @@ import { createSigils } from './sigils.js';
 import { createImpact } from './impact.js';
 import { createMelee, MOVES as MELEE } from './melee.js';
 import { createSky } from './sky.js';
+import { createCloth } from './cloth.js';
 import { createFigure } from './figure.js';
 import { createDomain, DOMAINS } from './domain.js';
 import { createGolem } from './golem.js';
@@ -262,6 +263,9 @@ if (melee) melee.rival = rival;
 const sky = spells ? createSky({ world, ruin, fx, camera, scene, heard: (what, o) => sound?.cue(what, o), impact }) : null;
 if (sky) { if (rival) rival.glassLine = (a, b, sp, n) => sky.glassLine(a, b, sp, n); spells.sky = sky; sky.hand = (out) => (me?.held?.hand && third && !free ? me.held.hand(out) : null); sky.rival = rival; sky.bolts = () => [spells.bolts, rival?.bolts ?? []]; sky.purples = () => [purple, gojo?.hollow, rival?.purple, rival?.gojo?.hollow]; sky.zolts = () => [zoltraak, rival?.zoltraak]; sky.mine = { bolts: spells.bolts, zolt: zoltraak }; }
 // (the Shrine's small cuts hurt whoever they pass through: the rival, or the dummy)
+// Uro's domain (cloth.js): raised by the Domain with Sky Manipulation's key; what it takes is the rival's, what it throws ours
+const cloth = spells ? createCloth({ world, ruin, fx, camera, heard: (what, o) => sound?.cue(what, o), impact, glass: (a, b, sp, n) => sky?.glassLine(a, b, sp, n) }) : null;
+if (cloth) { spells.cloth = cloth; cloth.rival = rival; cloth.me = () => walker.feet; cloth.foes = () => ({ bolts: [rival?.bolts ?? []], zolts: [rival?.zoltraak], purples: [rival?.purple, rival?.gojo?.hollow] }); cloth.mine = { bolts: spells.bolts, zolt: zoltraak }; if (rival) rival.skew = (out, from) => cloth.skew(out, from); }
 if (spells?.domain && rival) spells.domain.victims = () => (rival.present ? [{ p: new THREE.Vector3(rival.feet.x, rival.feet.y + 1.1, rival.feet.z), hurt: (n) => rival.warded(n, null, 0) }] : []);
 // Life: both are hurt by what strikes them; at none, one is down, and stands again a few seconds later (life.js)
 const life = rival ? createLife() : null;
@@ -531,10 +535,11 @@ function tick(dt) {
   post.ink = blast.ink !== 0 ? blast.ink : blueMoon && blueMoon.ink !== 0 ? blueMoon.ink : gojo?.ink ? gojo.ink : rival?.gojo.ink ? rival.gojo.ink : impact.ink ? impact.ink : zInk !== 0 ? zInk : time.ink; post.wave = time.wave; post.rewind = time.streak; post.white = Math.max(blast.white, blueMoon?.white ?? 0, hole.white, twister.white, time.white, duel?.white ?? 0, purple?.white ?? 0, domain?.white ?? 0, zoltraak?.white ?? 0, rival?.zoltraak.white ?? 0, gojo?.white ?? 0, rival?.gojo.white ?? 0, rival?.white ?? 0); post.blaze = blast.blaze * (1 - 0.88 * time.on);
   if (guardian) letThrowGo();
   if (guardian) { const timeIn = SPELLS[spells?.selected ?? 0]?.key === 'time'; const lk = new THREE.Vector3(); camera.getWorldDirection(lk); guardian.update(dt, { show: timeIn || guardian.standOn || (time && time.phase !== 'idle'), alt: (guardian.standOn ? Boolean(spells?.buttons.alt) : timeIn && Boolean(spells?.alt)) && !paused, down: guardian.standOn && Boolean(spells?.buttons.down) && !paused, cancel: guardian.standOn && Boolean(spells?.buttons.alt) && !paused, feet: walker.feet, look: lk, camera }); }
-  if (sky) { sky.update(dt); post.sky(camera, sky.place, sky.radius, sky.power, sky.drag, sky.t, sky.flying ? 1 : 0); post.skyCrack(camera, sky.crackAt, sky.crackR, sky.crackAmt); post.skyTo(sky.to.x, sky.to.y, sky.thinSeen, sky.strandCracked); post.skyDepth(camera, sky.place, sky.tipAt, sky.crackAt); if (sky.flying) post.skyPath(camera, sky.flightPath, sky.tubeWidths); post.quake(camera, sky.quakeAt, -1, 0); if (sky.focus > 0) post.focus = sky.focus; }
+  if (sky) { sky.update(dt); post.sky(camera, sky.place, sky.radius, sky.power, sky.drag, sky.t, sky.flying ? 1 : 0); post.skyCrack(camera, sky.crackAt, sky.crackR, sky.crackAmt, sky.crackGrow, sky.paneU, sky.paneV, sky.paneSeed); post.skyTo(sky.to.x, sky.to.y, sky.thinSeen, sky.strandCracked); post.skyDepth(camera, sky.place, sky.tipAt, sky.crackAt); if (sky.flying) post.skyPath(camera, sky.flightPath, sky.tubeWidths); post.quake(camera, sky.quakeAt, -1, 0); if (sky.focus > 0) post.focus = sky.focus; }
   // (the rival's Sky Manipulation, seen from here: drawn when ours is not)
+  if (cloth) { cloth.update(dt * pace, dt, spells?.domain?.kind === 'cloth' ? spells.domain : null); post.cloth(camera, cloth); }
   { const rs = rival?.sky; if (rs && !(sky?.power > 0) && rs.power > 0) { post.sky(camera, rs.place, rs.radius, rs.power, rs.drag, rs.t, rs.flying ? 1 : 0); const h = rs.tipAt.clone().project(camera); post.skyTo(h.x * 0.5 + 0.5, h.y * 0.5 + 0.5, 1, rs.strandCracked); post.skyDepth(camera, rs.place, rs.tipAt, rs.crackAt); if (rs.flying) post.skyPath(camera, rs.flightPath, rs.tubeWidths); }
-    if (rs && rs.crackAmt > 0 && !(sky?.crackAmt > 0)) post.skyCrack(camera, rs.crackAt, rs.crackR, rs.crackAmt); }
+    if (rs && rs.crackAmt > 0 && !(sky?.crackAmt > 0)) post.skyCrack(camera, rs.crackAt, rs.crackR, rs.crackAmt, rs.crackGrow, rs.paneU, rs.paneV, rs.paneSeed); }
   if (gojo?.ink && blast.ink === 0) post.shock(camera, gojo.struck, 0, 0);
   else if (rival?.gojo.ink && blast.ink === 0) post.shock(camera, rival.gojo.struck, 0, 0);
   else if (impact.ink && blast.ink === 0) post.shock(camera, impact.struck, 0, 0);
