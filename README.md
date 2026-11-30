@@ -18,8 +18,8 @@ Staff magic in a painted meadow, in two ways.
   air (they go with you as you move), and let go they fire their beams one after another at what was looked at,
   or with the right button one great beam through everything, and Domain Expansion (in place of
   growth): held, then another spell's key says whose domain, the Shrine's being a dome in which everything is cut, and
-  Sky Manipulation's Takako Uro's Cloth of the Sky, where all space is cloth (what is thrown at you is taken and kept, folds
-  drawn with the mouse carry whoever they catch, and the rival is never where it seems); a hamlet whose
+  Sky Manipulation's Takako Uro's Cloth of the Sky, where all space is cloth (what is thrown at you is taken and sent back,
+  Sky Manipulation reaches as far as you can click, and the rival is never where it seems); a hamlet whose
   buildings and trees really come apart; and ground that breaks with them: an explosion leaves a crater that stones come to rest in, the Cleave
   leaves a small ravine where it meets the meadow, and on the hill at the north end it takes the whole top off:
   that slides away with its grass still on it and breaks into blocks that can be climbed,
@@ -63,7 +63,7 @@ The sandbox:
 | Dash (upward with jump held) | Shift | right one of the four |
 | Sprint, jump | Shift held on, Space | press the left stick, bottom button |
 | The Cleave (spell 9) | click to stop time, then drag a line and let go; right button to put it away | right trigger, then right trigger held and the right stick; left trigger |
-| Domain Expansion (spell 4) | hold, then 1 or 2 for the Shrine, 3 for Cloth of the Sky; in Cloth of the Sky, hold the left button and move the mouse to draw a fold of space, the right button to throw what it keeps (or, keeping nothing, to fold the rival before you) | right trigger held, then a shoulder to the Cleave |
+| Domain Expansion (spell 4) | hold, then 1 or 2 for the Shrine, 3 for Cloth of the Sky; in Cloth of the Sky, the left button is Sky Manipulation at any distance (click where it starts, then the mouse moves a cursor that draws it out, the view held still; let go to send it), the right button Thin Ice Breaker as ever | right trigger held, then a shoulder to the Cleave |
 | Zoltraak (spell 5) | hold, and move the mouse to write circles; let go, they fire at what you looked at; the right button: the great one | right trigger held, and the right stick |
 | Defensive Magic (spell 2) | hold, and move the mouse to draw; let go to set | right trigger held, and the right stick |
 | Hollow Purple (spell 0) | hold until blue and red meet, then let go | right trigger, the same |

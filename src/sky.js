@@ -313,32 +313,37 @@ export function createSky({ world, ruin, fx, camera, heard, impact, scene }) {
     }
   }
   let crackGrow = 0, crackWant = 0;
+  // (taken at a distance, in Uro's domain: where it was clicked, and drawn out to where the cursor is, not to the hand)
+  let farMode = false, farDist = 40;
   const P = V(), crackAt = V(), drag = new THREE.Vector2(), worldDrag = V(), tmp = V(), tmp2 = V(), proj = V();
   // let go before it breaks: the strand is sent off as it is, floating out slowly from the hand, and drifts back to
   // where it was taken after a while, there to fall apart; whoever it passes is struck
   let flying = false, flyT = 0, flyK = 0, flyHit = false;
   const tipF = V(), tipV = V(), tailF = V(), flyWay = V(), flyGoal = V(), flyFrom = V(), axisF = V(), wantF = V();
-  // (its way, as it goes: kept, that it be drawn bent as it went; and laid in eight points along it)
-  const flyTrail = [], FPATH = Array.from({ length: 8 }, () => V());
+  // (its way, as it goes: kept, that it be drawn bent as it went; and laid in sixty-four points along it)
+  const flyTrail = [], FPATH = Array.from({ length: 64 }, () => V());
   let flyDone = false, flySpeed = 40;
   function layFlight() {
     // (the last CLOTH metres of the way it went, back from its tip)
     const all = [flyFrom, ...flyTrail, tipF]; let from = all.length - 1, back = 0;
     while (from > 0 && back < CLOTH) { back += all[from].distanceTo(all[from - 1]); from--; }
-    const pts = all.slice(from), cum = [0];
+    // (rounded: each corner cut, three times over, so that it is drawn as one smooth curve and never as a line of angles)
+    let pts = all.slice(from);
+    for (let it = 0; it < 3 && pts.length > 2; it++) { const q = [pts[0]]; for (let i = 0; i < pts.length - 1; i++) q.push(pts[i].clone().lerp(pts[i + 1], 0.25), pts[i].clone().lerp(pts[i + 1], 0.75)); q.push(pts[pts.length - 1]); pts = q; }
+    const cum = [0];
     for (let i = 1; i < pts.length; i++) cum.push(cum[i - 1] + pts[i].distanceTo(pts[i - 1]));
     const L = cum[cum.length - 1];
-    for (let k = 0, j = 1; k < 8; k++) { const s = (L * k) / 7; while (j < pts.length - 1 && cum[j] < s) j++; const seg = Math.max(1e-6, cum[j] - cum[j - 1]); FPATH[k].copy(pts[j - 1]).lerp(pts[j], Math.max(0, Math.min(1, (s - cum[j - 1]) / seg))); }
+    for (let k = 0, j = 1; k < 64; k++) { const s = (L * k) / 63; while (j < pts.length - 1 && cum[j] < s) j++; const seg = Math.max(1e-6, cum[j] - cum[j - 1]); FPATH[k].copy(pts[j - 1]).lerp(pts[j], Math.max(0, Math.min(1, (s - cum[j - 1]) / seg))); }
   }
   // (it goes on until it strikes the rival, the ground, a tree or what is built, or has gone as far as it was sent;
   // its cloth, drawn in the view, is all of its way)
-  const FLY_OUT = 60, FLY_FADE = 0.4, CLOTH = Infinity, TUBE = 0.7, TUBE_BASE = 2.6;
+  const FLY_OUT = 60, FLY_FADE = 0.4, CLOTH = Infinity, TUBE = 0.7, TUBE_BASE = 6;
   // (how far it goes, sent off: by how tight it was drawn, FLY_R0 m and FLY_RK m more at its tightest; let go before it
   // breaks, three times that)
   const FLY_R0 = 12, FLY_RK = 28, FLY_LET = 3;
-  let flyRange = 0, flyGone = 0, airLaid = false;
+  let flyRange = 0, flyGone = 0, airLaid = false, flyCrack = 0;
   let homing = true, struckBy = '', cruise = false;
-  const TW = new Float32Array(8);
+  const TW = new Float32Array(64);
   const prevF = V(), stepD = V();
   let punch = 0;
   // (the quake after Thin Ice Breaker: how long since it was struck, -1 for none; how far it was gathered; which aftershock is next)
@@ -444,8 +449,8 @@ export function createSky({ world, ruin, fx, camera, heard, impact, scene }) {
     get place() { return P; }, get radius() { return charging ? R * 1.3 : flying ? TUBE * 2 : 22; },
     /** Sent off: how wide its tube is (m). */
     get tube() { return TUBE; },
-    /** How wide it is (m) at each of the eight points of its way, from where it was taken (broad) to its head (fine). */
-    get tubeWidths() { for (let i = 0; i < 8; i++) TW[i] = TUBE_BASE + (TUBE - TUBE_BASE) * Math.pow(i / 7, 0.6); return TW; },
+    /** How wide it is (m) at each of the sixty-four points of its way, from where it was taken (broad) to its head (fine). */
+    get tubeWidths() { for (let i = 0; i < 64; i++) { const u = i / 63; TW[i] = TUBE + (TUBE_BASE - TUBE) * Math.pow(1 - u, 2.2); } return TW; },
     /** How much of the strand has cracked (0 to 1). */
     get strandCracked() { return grabbing ? Math.max(0, Math.min(1, (tension / BREAK - 0.62) / 0.38)) ** 1.3 : 0; }, get power() { return power; }, get drag() { return drag; }, get t() { return clock; },
     get crackAt() { return crackAt; }, get crackR() { return crackR; }, get crackAmt() { return crackAmt; },
@@ -475,13 +480,17 @@ export function createSky({ world, ruin, fx, camera, heard, impact, scene }) {
      * Each frame it is in hand: the left button, and where the look falls. Says 'released' as it is let go, 'broken'
      * as it breaks, else nothing.
      */
-    hold(down, at, realDt) {
+    hold(down, at, realDt, distant = false) {
+      // (taken at a distance, and the domain gone: it is let go)
+      if (grabbing && farMode && !distant) down = false;
       const pressed = down && !wasDown; wasDown = down;
       if (pressed && !grabbing && !flying) {
-        grabbing = true; t = 0; tension = 0; setPane(); crackGrow = 0; crackWant = 0;
+        grabbing = true; t = 0; tension = 0; setPane(); crackGrow = 0; crackWant = 0; farMode = distant;
         // (taken right before the hand that takes it: a pace out from it, along the look)
-        const hh = hooks.hand?.(hand); tmp.set(0, 0, -1).applyQuaternion(camera.quaternion);
-        if (hh) P.copy(hh).addScaledVector(tmp, 1.3); else P.copy(camera.position).addScaledVector(tmp, 2.6);
+        const hh = distant ? null : hooks.hand?.(hand); tmp.set(0, 0, -1).applyQuaternion(camera.quaternion);
+        // (at a distance: taken where it was clicked)
+        if (distant) { P.copy(at); farDist = Math.max(4, camera.position.distanceTo(at)); hand.copy(at); }
+        else if (hh) P.copy(hh).addScaledVector(tmp, 1.3); else P.copy(camera.position).addScaledVector(tmp, 2.6);
         void at; d0 = (hh ?? camera.position).distanceTo(P);
         heard?.('zoltraak', { what: 'gather' });
       }
@@ -502,10 +511,10 @@ export function createSky({ world, ruin, fx, camera, heard, impact, scene }) {
       tmp.y = 0; tmp.normalize(); tmp2.copy(P).sub(me0); tmp2.y = 0; tmp2.normalize();
       const ang = Math.acos(Math.max(-1, Math.min(1, tmp.dot(tmp2))));
       const far = ang / 1.3 + Math.max(0, me0.distanceTo(P) - d0) * 0.08;
-      tension = Math.min(BREAK + 0.01, far * 0.5 + t * 0.01);
+      tension = Math.min(BREAK + 0.01, farMode ? P.distanceTo(at) / 15 + t * 0.01 : far * 0.5 + t * 0.01);
       thin = 1 - 0.15 * Math.max(0, (tension / BREAK - 0.6) / 0.4) ** 2;
       // the hand that holds it, and the strand from it to where it was taken
-      const h = hooks.hand?.(hand); handSeen = Boolean(h);
+      const h = farMode ? hand.copy(at) : hooks.hand?.(hand); handSeen = Boolean(h);
       if (h) { proj.copy(h).project(camera); to.set(proj.x * 0.5 + 0.5, proj.y * 0.5 + 0.5); } else to.set(0.5, 0.5);
       if (h) {
         fx.spawn({ kind: 6, x: h.x, y: h.y, z: h.z, life: 0.06, size: [0.12, 0.5], colour: [1.6, 1.5, 1.2], alpha: 0.6 });
@@ -515,7 +524,8 @@ export function createSky({ world, ruin, fx, camera, heard, impact, scene }) {
       tmp.set(1, 0, 0).applyQuaternion(camera.quaternion); tmp2.set(0, 1, 0).applyQuaternion(camera.quaternion);
       worldDrag.copy(tmp).multiplyScalar(drag.x).addScaledVector(tmp2, drag.y);
       // what the eye sees: smeared along the pull (a slant, when it has hardly been pulled yet)
-      const dir = far > 0.02 ? drag.clone().normalize() : new THREE.Vector2(0.8, -0.35).normalize();
+      if (farMode) { tmp.copy(P).project(camera); tmp2.copy(at).project(camera); drag.set((tmp2.x - tmp.x) * asp, tmp2.y - tmp.y); worldDrag.subVectors(at, P); }
+      const dir = (farMode ? drag.lengthSq() > 1e-6 : far > 0.02) ? drag.clone().normalize() : new THREE.Vector2(0.8, -0.35).normalize();
       drag.copy(dir).multiplyScalar(0.11);
       power = Math.min(1.0, 0.22 + 0.5 * tension);
       // (cracks begin to run in it as it nears breaking)
@@ -541,11 +551,12 @@ export function createSky({ world, ruin, fx, camera, heard, impact, scene }) {
         const k = Math.min(1, tension / BREAK);
         if (rivalHeld) { rivalHeld = false; rivalRide = true; }
         flingWhat(handSeen ? hand : camera.position, k, false, null, false);
-        flying = true; airLaid = false; flyT = 0; flyK = k; flyHit = false; homing = true; struckBy = ''; flyRange = FLY_LET * (FLY_R0 + FLY_RK * k); flyGone = 0;
+        flying = true; airLaid = false; flyT = 0; flyK = k; flyCrack = crackAmt; flyHit = false; homing = true; struckBy = ''; flyRange = FLY_LET * (FLY_R0 + FLY_RK * k); flyGone = 0;
         tipF.copy(handSeen ? hand : camera.position); flyFrom.copy(P); flyTrail.length = 0; flyDone = false;
         { const look = V(0, 0, -1).applyQuaternion(camera.quaternion), d = at ? at.distanceTo(camera.position) : 0;
           // (where the look is: the place it meets, or far out along it; carrying someone, along the look, not at them)
           flyGoal.copy(at && d > 4 && d < 420 && !rivalRide ? at : V().copy(camera.position).addScaledVector(look, 240));
+          if (farMode) { const w = V().subVectors(hand, P); if (w.lengthSq() < 1) w.copy(look); flyGoal.copy(hand).addScaledVector(w.normalize(), 240); }
           cruise = world.ground(flyGoal.x, flyGoal.z) > flyGoal.y - 3;
           const to = V().copy(flyGoal).sub(tipF).normalize(), side = V().crossVectors(to, V(0, 1, 0));
           if (side.lengthSq() < 1e-6) side.set(1, 0, 0);
@@ -560,6 +571,8 @@ export function createSky({ world, ruin, fx, camera, heard, impact, scene }) {
       return null;
     },
     get charging() { return charging; },
+    /** Taken at a distance (Uro's domain): whether, and how far from the eye it was taken. */
+    get far() { return grabbing && farMode; }, get farDist() { return farDist; },
     /** Whether it has been sent off, and floats yet. */
     get flying() { return flying; },
     /** What it holds now (for checks): shots, Hollow Purples, the one it caught. */
@@ -574,7 +587,7 @@ export function createSky({ world, ruin, fx, camera, heard, impact, scene }) {
     get struckBy() { return struckBy; },
     /** Space broken as glass all along a line, from a to b: its shards thrown out from it, so hard, so many. */
     glassLine(a, b, speed, n) { const L = a.distanceTo(b), steps = Math.max(2, Math.round(L / 0.8)); for (let k = 0; k <= steps; k++) fallAsGlass(V().copy(a).lerp(b, k / steps), 0.7, null, speed, Math.max(2, Math.round(n / (steps + 1)))); },
-    /** Its way while sent off: eight points along it, from where it left the hand to its tip. */
+    /** Its way while sent off: sixty-four points along it, from where it left the hand to its tip. */
     get flightPath() { return FPATH; },
     /** Where its tip is: the hand, or where it floats. */
     get tipAt() { return flying || (grabbing && handSeen) ? hand : P; },
@@ -653,7 +666,9 @@ export function createSky({ world, ruin, fx, camera, heard, impact, scene }) {
       shake = Math.max(0, shake - realDt * 2.5);
       glassStep(realDt);
       punch = Math.max(0, punch - realDt * 2.8);
-      if (crackAmt > 0 && !charging && !grabbing) crackAmt = Math.max(0, crackAmt - realDt / crackLife);
+      // (while it flies, where it was taken is as it was while it was held: cracked, the cracks running on, pieces coming loose)
+      if (flying && !flyDone && flyCrack > 0) { crackAt.copy(P); crackAmt = Math.max(crackAmt, flyCrack); crackLife = 0.8; const nn = 26 * flyK * flyK * realDt; for (let q = Math.floor(nn) + (Math.random() < nn % 1 ? 1 : 0); q > 0; q--) shed(1, crackR * crackGrow * 0.8); }
+      else if (crackAmt > 0 && !charging && !grabbing) crackAmt = Math.max(0, crackAmt - realDt / crackLife);
       // (the cracks run out across the pane as far as they are let, quickly at first; gone, they are laid again from nothing)
       if (crackAmt <= 0) { crackGrow = 0; crackWant = 0; } else crackGrow += (crackWant - crackGrow) * Math.min(1, realDt * (crackWant > 1 ? 2.2 : 3.2));
       if (flying) {

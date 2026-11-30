@@ -171,6 +171,7 @@ export function createSpells({ blueMoon = null, world, air, fx, fire, staff, bea
       sizeT = Math.max(0, sizeT - realDt); if (sizeEl && sizeT <= 0) sizeEl.style.opacity = 0;
       // (a spell that is waiting does not start, though one already begun goes on; with the melee in hand, none does)
       const rawDown = down, rawAlt = altNow; raw.down = down; raw.alt = altNow;
+      if (cloth) cloth.armed = false;
       for (const k in cd) cd[k] = Math.max(0, cd[k] - realDt);
       const busyNow = blueHeld || Boolean(sky?.grabbing) || Boolean(sky?.charging) || Boolean(earth?.drawing) || (spell.key === 'zoltraak' && zoltraak && zoltraak.phase !== 'idle') || (spell.key === 'cleave' && cleave && cleave.phase !== 'idle') || (spell.key === 'barrier' && barrier?.phase === 'draw') || (spell.key === 'domain' && domain && domain.phase !== 'idle') || (spell.key === 'purple' && purple && (purple.phase === 'gather' || purple.phase === 'ready')) || (spell.key === 'time' && time && time.phase !== 'idle') || (spell.key === 'blue' && Boolean(gojo?.tracing));
       if (meleeOn || ((cd[spell.key] ?? 0) > 0 && !busyNow)) down = false;
@@ -209,11 +210,17 @@ export function createSpells({ blueMoon = null, world, air, fx, fire, staff, bea
         // (its circle is on the ground from the first instant, and is gone once it has struck)
         if (leash) { power = 1.2 + 0.15 * Math.sin(U.uNow.value * 12); circle = 0.25; target = twister.base; seal = twister.mark; U.uSeal.value.z = 8; }
         hold = 0;
-      } else if ((spell.key === 'sky' || spell.key === 'domain') && cloth?.live) {
-        // Uro's domain stands: the left button draws folds of space in it as far as the look goes; the other throws
-        // what it keeps, or folds the space looked at to her (cloth.js)
-        cloth.input(rawDown, rawAlt, dir, hit.none ? null : hit.point, realDt);
-        power = 1.3 + 0.5 * Number(rawDown); circle = 0;
+      } else if ((spell.key === 'sky' || spell.key === 'domain') && cloth?.live && sky) {
+        // Uro's domain stands: Sky Manipulation at any distance. The left button takes the space where the look is,
+        // and while it is held the mouse moves a cursor (the view still) that draws it out from there; let go, it is
+        // sent on the way it was drawn. The other button is Thin Ice Breaker, as ever (cloth.js, sky.js `far`).
+        cloth.armed = true; cloth.input(rawDown);
+        const cdir = cloth.aimDir(V()), ch = world.aim(camera.position, cdir, 160), cb = ruin ? ruin.ray(camera.position, cdir, ch.dist) : null;
+        const cat = cb !== null ? camera.position.clone().addScaledVector(cdir, cb) : !ch.none ? ch.point.clone() : camera.position.clone().addScaledVector(cdir, sky.far ? sky.farDist : 60);
+        const was = sky.hold(rawDown, cat, realDt, true);
+        if (was) kick = was === 'broken' ? 2 : 1.2;
+        if (!sky.grabbing) { const at = !hit.none && hit.dist < 35 ? tmp.copy(hit.point).addScaledVector(dir, -1) : tmp.copy(camera.position).addScaledVector(dir, 16); if (sky.charge(rawAlt, at.clone(), realDt)) kick = 1.4 + sky.lastK; }
+        if (sky.grabbing || sky.charging) { power = 1.3 + 1.0 * sky.k; circle = 0; }
         hold = 0;
       } else if (spell.key === 'sky' && sky) {
         // Sky Manipulation: held, the space where the look falls grabbed and drawn out; the other button, Thin Ice Breaker (sky.js)

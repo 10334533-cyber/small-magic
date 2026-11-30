@@ -16,7 +16,7 @@ await p.goto('http://127.0.0.1:5550/?capture&nopad&asleep');
 await p.waitForFunction(() => window.lab?.ready, null, { timeout: 90000 });
 const step = (n) => p.evaluate((n) => window.lab.step(1 / 60, n), n);
 const shot = (name) => p.screenshot({ path: `shots/sky-${aim}-${name}.jpg`, quality: 85 });
-const state = () => p.evaluate(() => { const { lab } = window, s = lab.spells.sky ?? lab.sky, f = lab.rival.feet; const tip = s?.flightPath?.[7]; return { flying: s?.flying, by: s?.struckBy, tip: tip ? tip.toArray().map((v) => Math.round(v)) : null, dummy: f.toArray().map((v) => +v.toFixed(1)) }; });
+const state = () => p.evaluate(() => { const { lab } = window, s = lab.spells.sky ?? lab.sky, f = lab.rival.feet; const tip = s?.flightPath?.[s.flightPath.length - 1]; return { flying: s?.flying, by: s?.struckBy, tip: tip ? tip.toArray().map((v) => Math.round(v)) : null, dummy: f.toArray().map((v) => +v.toFixed(1)) }; });
 try {
   await step(120);
   await p.evaluate((aim) => { const { lab } = window, f = lab.rival.feet; lab.teleport(f.x, f.z - 8, f.x, f.z); lab.spells.select(2); if (aim === 'sky') lab.walker.pitch = -0.6; if (aim === 'level') lab.walker.pitch = -0.05; if (aim === 'ground') lab.walker.pitch = 0.18; }, aim);

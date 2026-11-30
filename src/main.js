@@ -265,7 +265,7 @@ if (sky) { if (rival) rival.glassLine = (a, b, sp, n) => sky.glassLine(a, b, sp,
 // (the Shrine's small cuts hurt whoever they pass through: the rival, or the dummy)
 // Uro's domain (cloth.js): raised by the Domain with Sky Manipulation's key; what it takes is the rival's, what it throws ours
 const cloth = spells ? createCloth({ world, ruin, fx, camera, heard: (what, o) => sound?.cue(what, o), impact, glass: (a, b, sp, n) => sky?.glassLine(a, b, sp, n) }) : null;
-if (cloth) { spells.cloth = cloth; cloth.rival = rival; cloth.me = () => walker.feet; cloth.foes = () => ({ bolts: [rival?.bolts ?? []], zolts: [rival?.zoltraak], purples: [rival?.purple, rival?.gojo?.hollow] }); cloth.mine = { bolts: spells.bolts, zolt: zoltraak }; if (rival) rival.skew = (out, from) => cloth.skew(out, from); }
+if (cloth) { spells.cloth = cloth; cloth.rival = rival; cloth.me = () => walker.feet; cloth.foes = () => ({ bolts: [rival?.bolts ?? []], zolts: [rival?.zoltraak], purples: [rival?.purple, rival?.gojo?.hollow] }); cloth.mine = { bolts: spells.bolts, zolt: zoltraak }; cloth.held = () => Boolean(sky?.holding.rival); if (rival) rival.skew = (out, from) => cloth.skew(out, from); }
 if (spells?.domain && rival) spells.domain.victims = () => (rival.present ? [{ p: new THREE.Vector3(rival.feet.x, rival.feet.y + 1.1, rival.feet.z), hurt: (n) => rival.warded(n, null, 0) }] : []);
 // Life: both are hurt by what strikes them; at none, one is down, and stands again a few seconds later (life.js)
 const life = rival ? createLife() : null;
@@ -441,6 +441,8 @@ function tick(dt) {
   // (the stand's mark out: the look carries it, and they stand where they are, as for the Cleave)
   if (guardian?.locked) { inp.move.x = 0; inp.move.y = 0; inp.jump = inp.jumpHeld = false; inp.sprint = false; inp.dash = false; }
   if (guardian?.steer(inp.look.x, inp.look.y) || barrier?.steer(inp.look.x, inp.look.y) || zoltraak?.steer(inp.look.x, inp.look.y)) { inp.look.x = 0; inp.look.y = 0; inp.spell = 0; }
+  // (Uro's domain: while Sky Manipulation is drawn out at a distance, the mouse is a cursor, the view still)
+  if (cloth?.steer(inp.look.x, inp.look.y)) { inp.look.x = 0; inp.look.y = 0; }
   if (cleave?.steer(inp.look.x, inp.look.y)) { inp.look.x = 0; inp.look.y = 0; inp.move.x = 0; inp.move.y = 0; inp.jump = inp.jumpHeld = false; inp.sprint = false; inp.dash = false; inp.spell = 0; }
   // (and while a domain waits to be told whose it is, what to press)
   if (cutTip) { const waiting = domain?.phase === 'choose', say = waiting ? domain.tip : 'Drag to cut'; cutTip.hidden = !(cleave?.phase === 'aim' || waiting); if (cutTip.textContent !== say) cutTip.textContent = say; }
@@ -537,7 +539,9 @@ function tick(dt) {
   if (guardian) { const timeIn = SPELLS[spells?.selected ?? 0]?.key === 'time'; const lk = new THREE.Vector3(); camera.getWorldDirection(lk); guardian.update(dt, { show: timeIn || guardian.standOn || (time && time.phase !== 'idle'), alt: (guardian.standOn ? Boolean(spells?.buttons.alt) : timeIn && Boolean(spells?.alt)) && !paused, down: guardian.standOn && Boolean(spells?.buttons.down) && !paused, cancel: guardian.standOn && Boolean(spells?.buttons.alt) && !paused, feet: walker.feet, look: lk, camera }); }
   if (sky) { sky.update(dt); post.sky(camera, sky.place, sky.radius, sky.power, sky.drag, sky.t, sky.flying ? 1 : 0); post.skyCrack(camera, sky.crackAt, sky.crackR, sky.crackAmt, sky.crackGrow, sky.paneU, sky.paneV, sky.paneSeed); post.skyTo(sky.to.x, sky.to.y, sky.thinSeen, sky.strandCracked); post.skyDepth(camera, sky.place, sky.tipAt, sky.crackAt); if (sky.flying) post.skyPath(camera, sky.flightPath, sky.tubeWidths); post.quake(camera, sky.quakeAt, -1, 0); if (sky.focus > 0) post.focus = sky.focus; }
   // (the rival's Sky Manipulation, seen from here: drawn when ours is not)
-  if (cloth) { cloth.update(dt * pace, dt, spells?.domain?.kind === 'cloth' ? spells.domain : null); post.cloth(camera, cloth); }
+  if (cloth) { cloth.update(dt * pace, dt, spells?.domain?.kind === 'cloth' ? spells.domain : null); post.cloth(camera, cloth);
+    // (the mark in the middle of the view goes where the cursor is, while there is one, and is a ring)
+    const cu = cloth.cursor, am = document.getElementById('aim'); if (am) { am.style.transform = cu ? `translate(${(cu.x * innerWidth) / 2}px, ${(-cu.y * innerHeight) / 2}px) scale(3)` : ''; am.style.background = cu ? 'transparent' : ''; am.style.border = cu ? '1px solid rgba(255, 255, 255, 0.9)' : ''; } }
   { const rs = rival?.sky; if (rs && !(sky?.power > 0) && rs.power > 0) { post.sky(camera, rs.place, rs.radius, rs.power, rs.drag, rs.t, rs.flying ? 1 : 0); const h = rs.tipAt.clone().project(camera); post.skyTo(h.x * 0.5 + 0.5, h.y * 0.5 + 0.5, 1, rs.strandCracked); post.skyDepth(camera, rs.place, rs.tipAt, rs.crackAt); if (rs.flying) post.skyPath(camera, rs.flightPath, rs.tubeWidths); }
     if (rs && rs.crackAmt > 0 && !(sky?.crackAmt > 0)) post.skyCrack(camera, rs.crackAt, rs.crackR, rs.crackAmt, rs.crackGrow, rs.paneU, rs.paneV, rs.paneSeed); }
   if (gojo?.ink && blast.ink === 0) post.shock(camera, gojo.struck, 0, 0);

@@ -14,7 +14,7 @@ export function createPage(renderer) {
   scene.depthTexture = new THREE.DepthTexture(size.x, size.y, THREE.UnsignedIntType);
   const print = new THREE.ShaderMaterial({
     glslVersion: THREE.GLSL3, depthTest: false, depthWrite: false,
-    uniforms: { uSky: { value: new THREE.Vector4() }, uSkyDir: { value: new THREE.Vector4() }, uSkyCrack: { value: new THREE.Vector4() }, uSkyCrO: { value: new THREE.Vector4() }, uSkyCrU: { value: new THREE.Vector4(1, 0, 0, 1) }, uSkyCrV: { value: new THREE.Vector4(0, 1, 0, 0) }, uSkyInvVP: { value: new THREE.Matrix4() }, uSkyCam: { value: new THREE.Vector3() }, uSkyFwd: { value: new THREE.Vector3(0, 0, -1) }, uCloth: { value: new THREE.Vector4(0, 0, 0, 30) }, uClothB: { value: new THREE.Vector4() }, uClothFold: { value: new THREE.Vector4() }, uClothInvVP: { value: new THREE.Matrix4() }, uClothCam: { value: new THREE.Vector3() }, uClothPath: { value: Array.from({ length: 24 }, () => new THREE.Vector2()) }, uClothPathW: { value: new Float32Array(24) }, uSkyB: { value: new THREE.Vector4() }, uSkyPath: { value: Array.from({ length: 8 }, () => new THREE.Vector2()) }, uSkyPathW: { value: new Float32Array(8) }, uQuake: { value: new THREE.Vector4() }, uSkyZ: { value: new THREE.Vector4(1, 1, 1, 0) }, uSkyNF: { value: new THREE.Vector2(0.12, 1000) }, tDrawn: { value: scene.texture }, tDepth: { value: scene.depthTexture }, uSize: { value: size.clone() }, uSunUv: { value: new THREE.Vector3() }, uSunCol: { value: new THREE.Color('#fff0d2') }, uHeat: { value: 0 }, uCutLine: { value: new THREE.Vector4() }, uCutFx: { value: new THREE.Vector4() }, uCutRing: { value: new THREE.Vector2() }, uCutDraw: { value: new THREE.Vector4() }, uCutWorld: { value: new THREE.Vector4() }, uCutWorldN: { value: new THREE.Vector4(0, 1, 0, 0) }, uCutInvVP: { value: new THREE.Matrix4() }, uCutCam: { value: new THREE.Vector3() }, uCutMid: { value: new THREE.Vector3(0, 0, 1) }, uCutDome: { value: new THREE.Vector2(0.5, 0.5) }, uCutStep: { value: new THREE.Vector4() }, tRunes: { value: null }, uDoom: { value: 0 }, uDoomWarm: { value: 0 }, uRewind: { value: 0 }, uWave: { value: 9 }, uInk: { value: 0 }, uWhite: { value: 0 }, uBlaze: { value: 0 }, uShock: { value: new THREE.Vector4(0.5, 0.5, 0, 0) }, uHole: { value: new THREE.Vector4(0.5, 0.5, 0, 0) }, uHoleB: { value: new THREE.Vector4(0, 0, 0, 0) }, uHoleC: { value: new THREE.Vector4(0.1, 1000, 1, 1) }, uDoomCol: { value: new THREE.Vector3(0.5, 0.06, 0.05) }, uDoomKeep: { value: 0.05 }, uCutPal: { value: 0 }, uNeg: { value: 0 }, uDust: { value: new THREE.Vector4() }, uDustB: { value: new THREE.Vector4(10, 0, 0, 8) }, uDustCam: { value: new THREE.Vector3() }, uDustInvVP: { value: new THREE.Matrix4() }, uDustNF: { value: new THREE.Vector2(0.12, 6000) } },
+    uniforms: { uSky: { value: new THREE.Vector4() }, uSkyDir: { value: new THREE.Vector4() }, uSkyCrack: { value: new THREE.Vector4() }, uSkyCrO: { value: new THREE.Vector4() }, uSkyCrU: { value: new THREE.Vector4(1, 0, 0, 1) }, uSkyCrV: { value: new THREE.Vector4(0, 1, 0, 0) }, uSkyInvVP: { value: new THREE.Matrix4() }, uSkyCam: { value: new THREE.Vector3() }, uSkyFwd: { value: new THREE.Vector3(0, 0, -1) }, uCloth: { value: new THREE.Vector4(0, 0, 0, 30) }, uClothB: { value: new THREE.Vector4() }, uClothFold: { value: new THREE.Vector4() }, uClothInvVP: { value: new THREE.Matrix4() }, uClothCam: { value: new THREE.Vector3() }, uSkyB: { value: new THREE.Vector4() }, uSkyPath: { value: Array.from({ length: 64 }, () => new THREE.Vector2()) }, uSkyPathW: { value: new Float32Array(64) }, uQuake: { value: new THREE.Vector4() }, uSkyZ: { value: new THREE.Vector4(1, 1, 1, 0) }, uSkyNF: { value: new THREE.Vector2(0.12, 1000) }, tDrawn: { value: scene.texture }, tDepth: { value: scene.depthTexture }, uSize: { value: size.clone() }, uSunUv: { value: new THREE.Vector3() }, uSunCol: { value: new THREE.Color('#fff0d2') }, uHeat: { value: 0 }, uCutLine: { value: new THREE.Vector4() }, uCutFx: { value: new THREE.Vector4() }, uCutRing: { value: new THREE.Vector2() }, uCutDraw: { value: new THREE.Vector4() }, uCutWorld: { value: new THREE.Vector4() }, uCutWorldN: { value: new THREE.Vector4(0, 1, 0, 0) }, uCutInvVP: { value: new THREE.Matrix4() }, uCutCam: { value: new THREE.Vector3() }, uCutMid: { value: new THREE.Vector3(0, 0, 1) }, uCutDome: { value: new THREE.Vector2(0.5, 0.5) }, uCutStep: { value: new THREE.Vector4() }, tRunes: { value: null }, uDoom: { value: 0 }, uDoomWarm: { value: 0 }, uRewind: { value: 0 }, uWave: { value: 9 }, uInk: { value: 0 }, uWhite: { value: 0 }, uBlaze: { value: 0 }, uShock: { value: new THREE.Vector4(0.5, 0.5, 0, 0) }, uHole: { value: new THREE.Vector4(0.5, 0.5, 0, 0) }, uHoleB: { value: new THREE.Vector4(0, 0, 0, 0) }, uHoleC: { value: new THREE.Vector4(0.1, 1000, 1, 1) }, uDoomCol: { value: new THREE.Vector3(0.5, 0.06, 0.05) }, uDoomKeep: { value: 0.05 }, uCutPal: { value: 0 }, uNeg: { value: 0 }, uDust: { value: new THREE.Vector4() }, uDustB: { value: new THREE.Vector4(10, 0, 0, 8) }, uDustCam: { value: new THREE.Vector3() }, uDustInvVP: { value: new THREE.Matrix4() }, uDustNF: { value: new THREE.Vector2(0.12, 6000) } },
     vertexShader: QUAD,
     fragmentShader: /* glsl */ `
       precision highp float;
@@ -23,7 +23,7 @@ export function createPage(renderer) {
       layout(location = 0) out vec4 outC;
       // Sky Manipulation (sky.js): where the space before the eye is grabbed (x, y on the screen, how wide in heights of
       // the view, how hard), the way it is drawn (x, y), the time; and where it has broken like glass (x, y, how wide, how much)
-      uniform vec4 uSky; uniform vec4 uSkyDir; uniform vec4 uSkyCrack; uniform vec4 uSkyCrO; uniform vec4 uSkyCrU; uniform vec4 uSkyCrV; uniform mat4 uSkyInvVP; uniform vec3 uSkyCam; uniform vec3 uSkyFwd; uniform vec4 uCloth; uniform vec4 uClothB; uniform vec4 uClothFold; uniform mat4 uClothInvVP; uniform vec3 uClothCam; uniform vec2 uClothPath[24]; uniform float uClothPathW[24]; uniform vec2 uSkyPath[8]; uniform float uSkyPathW[8]; uniform vec4 uQuake; uniform vec4 uSkyZ; uniform vec2 uSkyNF;
+      uniform vec4 uSky; uniform vec4 uSkyDir; uniform vec4 uSkyCrack; uniform vec4 uSkyCrO; uniform vec4 uSkyCrU; uniform vec4 uSkyCrV; uniform mat4 uSkyInvVP; uniform vec3 uSkyCam; uniform vec3 uSkyFwd; uniform vec4 uCloth; uniform vec4 uClothB; uniform vec4 uClothFold; uniform mat4 uClothInvVP; uniform vec3 uClothCam; uniform vec2 uSkyPath[64]; uniform float uSkyPathW[64]; uniform vec4 uQuake; uniform vec4 uSkyZ; uniform vec2 uSkyNF;
       // (and where it is drawn to: the hand that holds it, x, y on the screen; how thin it is there, 0 to 1)
       uniform vec4 uSkyB;
       vec2 skyHash(vec2 p) { return fract(sin(vec2(dot(p, vec2(127.1, 311.7)), dot(p, vec2(269.5, 183.3)))) * 43758.5453); }
@@ -191,11 +191,11 @@ export function createPage(renderer) {
         vec2 skAB = (uSkyB.xy - uSky.xy) * asp0, skRel = (vUv - uSky.xy) * asp0;
         float skTr = dot(skRel, skAB) / max(dot(skAB, skAB), 1e-6), skT = clamp(skTr, 0.0, 1.0);
         vec2 skOff = skRel - skAB * skT; float skL = length(skOff); vec2 skBase = uSky.xy;
-        // (sent off, it is drawn along the way it went, bent as that was: the nearest place on it, of eight stretches)
+        // (sent off, it is drawn along the way it went, bent as that was: the nearest place on it, of sixty-three stretches)
         float skTubeW = 0.0;
         if (uSkyDir.w > 0.5) {
           float cum = 0.0, best = 1e9, atL = 0.0, wNear = 0.0; vec2 off = vec2(0.0), seg = vec2(1.0, 0.0), nearP = uSkyPath[0];
-          for (int i = 0; i < 7; i++) {
+          for (int i = 0; i < 63; i++) {
             vec2 a = uSkyPath[i] * asp0, b = uSkyPath[i + 1] * asp0, ab = b - a, rel = vUv * asp0 - a; float l = length(ab);
             float s = clamp(dot(rel, ab) / max(l * l, 1e-8), 0.0, 1.0); vec2 o = rel - ab * s; float d = length(o);
             if (d < best) { best = d; atL = cum + s * l; off = o; if (l > 1e-5) seg = ab / l; nearP = (a + ab * s) / asp0; wNear = mix(uSkyPathW[i], uSkyPathW[i + 1], s); }
@@ -349,8 +349,8 @@ export function createPage(renderer) {
         }
         // Cloth of the Sky (Takako Uro's domain, cloth.js): within it all space is one cloth. What is seen in it
         // ripples in slow folds, laid on the world itself (they stay where they are as the eye moves); its wall is the
-        // sky woven, warp and weft bent with the cloth, with seams of every colour; the ways she draws are bands of
-        // space drawn along themselves; and a fold, where someone was put somewhere else, a ring of it for a moment.
+        // sky woven, warp and weft bent with the cloth, with seams of every colour; and a fold, where someone was put
+        // somewhere else, a ring of it for a moment.
         vec3 clothGlow = vec3(0.0);
         if (uClothB.x > 0.001) {
           float con = uClothB.x, ct = uClothB.y;
@@ -384,21 +384,6 @@ export function createPage(renderer) {
               vec3 iri = 0.55 + 0.45 * cos(6.2832 * (vec3(0.0, 0.33, 0.67) + w * 1.6 + sn.y + ct * 0.03));
               at += vec2(cos(w * 9.0 + ct * 0.7), sin(w * 7.0 - ct * 0.6)) * 0.01 * wall / asp0;
               clothGlow += (iri * (thread * 0.06 + seam * 0.45) + vec3(0.75, 0.82, 1.0) * 0.05) * wall;
-            }
-          }
-          // (the ways drawn in it: three of seven points each)
-          for (int i = 0; i < 23; i++) {
-            float wa = uClothPathW[i], wb = uClothPathW[i + 1];
-            if (wa <= 0.0 || wb <= 0.0) continue;
-            vec2 pa = uClothPath[i] * asp0, pb = uClothPath[i + 1] * asp0, ab = pb - pa, rp = vUv * asp0 - pa; float l2 = max(dot(ab, ab), 1e-8);
-            float s = clamp(dot(rp, ab) / l2, 0.0, 1.0); vec2 o = rp - ab * s; float d = length(o), ww = mix(wa, wb, s);
-            if (d < ww) {
-              float k = 1.0 - d / ww; vec2 al = ab / sqrt(l2), ac = vec2(-al.y, al.x);
-              float rip = sin(d / ww * 12.0 - ct * 6.0 + s * 9.0 + float(i) * 1.3);
-              at += (al * 0.03 * k * k + ac * rip * 0.004 * k) / asp0;
-              float edge = smoothstep(0.0, 0.25, 1.0 - k) * smoothstep(0.0, 0.08, k) * (1.0 - smoothstep(0.25, 0.5, 1.0 - k));
-              vec3 iri = 0.55 + 0.45 * cos(6.2832 * (vec3(0.0, 0.33, 0.67) + s * 0.5 + float(i) * 0.14 + ct * 0.2));
-              clothGlow += iri * (edge * 0.5 + pow(max(rip, 0.0), 8.0) * 0.1 * k) + vec3(0.9, 0.95, 1.0) * k * 0.04;
             }
           }
           // (a fold, a moment)
@@ -715,16 +700,14 @@ export function createPage(renderer) {
       print.uniforms.uSkyZ.value.set(z(from), z(tip), z(crack), 0); print.uniforms.uSkyNF.value.set(camera.near, camera.far);
     },
     /** The way the strand went when sent off (eight points, world), laid on the screen. */
-    skyPath(camera, pts, radius = 1) { const a = print.uniforms.uSkyPath.value, w = print.uniforms.uSkyPathW.value, k = 2 * Math.tan((camera.fov * Math.PI) / 360); for (let i = 0; i < 8; i++) { onScreen(camera, pts[i], a[i]); const r = typeof radius === 'number' ? radius : radius[i]; w[i] = Math.min(0.5, r / (k * Math.max(1, camera.position.distanceTo(pts[i])))); } },
-    /** Uro's domain (cloth.js): its dome, how much of it, its ways and its last fold. */
+    skyPath(camera, pts, radius = 1) { const a = print.uniforms.uSkyPath.value, w = print.uniforms.uSkyPathW.value, k = 2 * Math.tan((camera.fov * Math.PI) / 360); for (let i = 0; i < 64; i++) { onScreen(camera, pts[i], a[i]); const r = typeof radius === 'number' ? radius : radius[i]; w[i] = Math.min(0.5, r / (k * Math.max(1, camera.position.distanceTo(pts[i])))); } },
+    /** Uro's domain (cloth.js): its dome, how much of it, and its last fold. */
     cloth(camera, o) {
       const p = print.uniforms;
       if (!o || o.on < 0.002) { p.uClothB.value.x = 0; return; }
       p.uCloth.value.set(o.centre.x, o.centre.y, o.centre.z, o.radius * (0.3 + 0.7 * Math.min(1, o.on * 1.4)));
       p.uClothB.value.set(o.on, o.t, 0, 0);
       p.uClothInvVP.value.multiplyMatrices(camera.matrixWorld, camera.projectionMatrixInverse); p.uClothCam.value.copy(camera.position);
-      const k = 2 * Math.tan((camera.fov * Math.PI) / 360), a = p.uClothPath.value, w = p.uClothPathW.value;
-      for (let i = 0; i < 24; i++) { const r = o.pathW[i]; if (r <= 0) { w[i] = 0; continue; } vs.copy(o.path[i]).applyMatrix4(camera.matrixWorldInverse); if (vs.z > -0.3) { w[i] = 0; continue; } onScreen(camera, o.path[i], a[i]); w[i] = Math.min(0.3, r / (k * Math.max(1, camera.position.distanceTo(o.path[i])))); }
       if (o.foldAge < 0.6) { v.copy(o.foldAt).project(camera); const f = p.uClothFold.value; if (v.z < 1) f.set(v.x * 0.5 + 0.5, v.y * 0.5 + 0.5, 0.02 + o.foldAge * 0.5, 1 - o.foldAge / 0.6); else f.w = 0; } else p.uClothFold.value.w = 0;
     },
     /** The quake after Thin Ice Breaker: where it was struck, how long ago (s; below 0, none), how hard (0 to 1). */
