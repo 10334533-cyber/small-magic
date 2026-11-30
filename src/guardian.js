@@ -27,10 +27,9 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 const HOVER = 0.45, SIDE = 1.75, BACK = 0.4, RATE = 16;
 /** The stand's own bar (8 goes to it and back): its moves, each sent along a way drawn with the mouse. */
 export const STAND = [
-  { key: 'standRecall', name: 'Stand: Recall', colour: '#cfe6ff', sides: 3, art: false },
-  { key: 'standPunch', name: 'Stand: Punch', colour: '#ffd98a', sides: 4, art: false },
-  { key: 'standOra', name: 'Stand: Ora Rush', colour: '#ffb347', sides: 8, art: false },
-  { key: 'standWorld', name: 'Stand: Stop Time', colour: '#f6f3ea', sides: 12, art: false },
+  { key: 'standPunch', name: 'Stand: Punch (right button)', colour: '#ffd98a', sides: 4, art: false },
+  { key: 'standOra', name: 'Stand: Ora Rush (right button, held)', colour: '#ffb347', sides: 8, art: false },
+  { key: 'standWorld', name: 'Stand: Stop Time (left button)', colour: '#f6f3ea', sides: 12, art: false },
 ];
 /** Sent: how fast it flies (m/s), how far short of the way's end it stops to strike (m), how fast the world goes while its mark is out. */
 const FLY = 46, REACH_END = 1.6, SLOW = 0.08;
@@ -312,11 +311,6 @@ export function createGuardian({ scene, fx, ruin, heard, time = null, impact = n
   };
   addEventListener('keydown', (e) => {
     if (e.code === 'Digit8' && !e.repeat) { api.toggle(); return; }
-    if (!standOn) return;
-    // 1: called back behind them, from wherever it was left; 2 to 4, the moves
-    if (e.code === 'Digit1') { api.recall(); return; }
-    const n = ['Digit2', 'Digit3', 'Digit4'].indexOf(e.code);
-    if (n >= 0) { chosen = n; bar?.select(n + 1); }
   });
   let lunge = 0, faint = 1, on = 0, clock = 0, out = 0, beat = 0, side = 0, lean = 0, twist = 0, ora = 0;
   // (the button: a tap is one great blow; held, the rush. `held` how long it has been down; `punch` how far through
@@ -333,7 +327,7 @@ export function createGuardian({ scene, fx, ruin, heard, time = null, impact = n
     lastBlow.copy(at); blows++;
     const big = heavy && final, throwBy = big ? THROW_RUSH : heavy ? THROW_PUNCH : 0.6;
     ruin?.blast(at, big ? 3.4 : heavy ? 2.4 : 1.3, big ? 7 : heavy ? 4.5 : 1.5);
-    const far = heavy && !big && perform?.move === 0 ? PUNCH_FAR : 0;
+    const far = heavy && !big ? PUNCH_FAR : 0;
     const hitOk = hooks.hit?.(at.clone(), heavy, kdir.clone(), throwBy, big, far);
     // the ground under a blow is torn: a great blow digs a crater; the rush, a hole now and then
     const g = ground?.(at.x, at.z) ?? -1e9;
@@ -344,7 +338,7 @@ export function createGuardian({ scene, fx, ruin, heard, time = null, impact = n
       const f = foeChest() ?? at;
       for (let r = 0; r < (heavy ? 3 : 1); r++) { const q = f.clone().addScaledVector(kdir, 0.9 + r * 0.9); fx.spawn({ kind: 6, x: q.x, y: q.y, z: q.z, life: heavy ? 0.12 + r * 0.04 : 0.06, size: heavy ? [0.9 + r * 0.5, 2.2 + r * 0.8] : [0.45, 1.0], colour: [1.6, 1.4, 0.8], alpha: heavy ? 0.7 - r * 0.15 : 0.4 }); }
       // (thrown: watched as they fly, for what they strike)
-      if (far) { plough = 1.9; ploughEvery = 0; ghostEvery = 0; }
+      if (far || big) { plough = big ? 2.2 : 1.9; ploughEvery = 0; ghostEvery = 0; }
       if (heavy) { flying = 3.5; flyFor = 0; lastCrash = -9; haveLast = false; crashes = 0; }
     }
     // impact frames: long and hard for a great blow; for the rush, every fourth blow, a flicker
@@ -466,40 +460,19 @@ export function createGuardian({ scene, fx, ruin, heard, time = null, impact = n
           lastFoe.copy(f); haveLast = true;
         }
       }
-      // the stand's bar, as the Cleave: a press takes the mark out; pressed again and held, the way is drawn; let go, it goes
-      if (standOn && feet && look && cam) {
-        const pressed = down && !downWas;
-        if ((cancel && !cancelWas) && mode !== 'idle') { mode = 'idle'; way.length = 0; strokes.length = 0; heard?.('cleave', { what: 'cancel' }); }
-        else if (pressed && mode === 'idle' && !trip && !perform) {
-          mode = 'aim'; brush.x = 0; brush.y = 0; strokes.length = 0; way.length = 0;
-          heldQ.copy(cam.quaternion); cam.getWorldPosition(eyeAt); eyeF.set(0, 0, -1).applyQuaternion(heldQ); eyeR.set(1, 0, 0).applyQuaternion(heldQ); eyeU.set(0, 1, 0).applyQuaternion(heldQ);
-          heard?.('cleave', { what: 'aim' });
-        } else if (pressed && mode === 'aim') { mode = 'draw'; strokes.length = 0; strokes.push({ x: brush.x, y: brush.y }); heard?.('cleave', { what: 'draw' }); }
-        if (mode === 'draw') {
-          if (strokes.length > 1) build(); else way.length = 0;
-          if (!down) {
-            // a way drawn, or (a press and let go where the mark is) straight to the mark
-            const drew = strokes.length > 2;
-            if (!drew) strokes.length = 0;
-            build();
-            // (the way the last blow throws: the way the mark was going as the drawing ended, a little onward too;
-            // sent straight, straight on and a little up)
-            const n = strokes.length, lx = n > 1 ? strokes[n - 1].x - strokes[Math.max(0, n - 5)].x : 0, ly = n > 1 ? strokes[n - 1].y - strokes[Math.max(0, n - 5)].y : 0;
-            const end = way[way.length - 1], onward = V().subVectors(end, way[0]).setY(0).normalize();
-            const throwWay = Math.hypot(lx, ly) > 0.02 ? eyeR.clone().multiplyScalar(lx).addScaledVector(eyeU, -ly).normalize().add(onward.clone().multiplyScalar(0.45)).normalize() : onward.clone().setY(0.35).normalize();
-            let len = 0; for (let i = 1; i < way.length; i++) len += way[i].distanceTo(way[i - 1]);
-            if (len > 0.4) { parked = null; trip = { pts: way.map((q) => q.clone()), t: 0, len, stopAt: Math.max(0.2, len - REACH_END), move: chosen, throwWay, lock: lockOn }; heard?.('cleave', { what: 'release', span: 0.5 }); }
-            mode = 'idle'; way.length = 0; strokes.length = 0;
-          }
-        }
-        drawOverlay();
-      } else if (mode !== 'idle') { mode = 'idle'; way.length = 0; overlay.style.display = 'none'; }
+      // the stand's bar: it stands behind them; the right button is its blow (held, the rush); the left stops time,
+      // or lets it go again
+      if (standOn && feet && look && down && !downWas) { pendingStop = 1; bar?.select(2); }
       cancelWas = cancel;
       downWas = down;
       // the button: down and let go soon, the great blow; held on, the rush, until it is let go
       if (alt && !wasAlt) held = 0;
-      if (alt) { held += realDt; if (held > TAP && punch < 0) rushing = true; }
-      if (!alt && wasAlt) { if (!rushing && punch < 0) { punch = 0; struck = false; } rushing = false; }
+      if (alt) { held += realDt; if (held > TAP && punch < 0 && !rushing) { rushing = true; if (standOn) bar?.select(1); } }
+      if (!alt && wasAlt) {
+        if (!rushing && punch < 0) { punch = 0; struck = false; final = false; if (standOn) bar?.select(0); }
+        // (the rush ends in one last great blow, the hardest)
+        else if (rushing) { rushing = false; punch = 0; struck = false; final = true; }
+      }
       wasAlt = alt;
       // time cast: it raises its hand, and the dial is written behind it
       const phase = time?.phase ?? 'idle';

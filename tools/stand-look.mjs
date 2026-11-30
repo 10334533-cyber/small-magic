@@ -1,7 +1,6 @@
-// The stand's bar (8), driven by hand: 1 calls it back; each move sent as the Cleave is drawn (the mark out, then a way
-// drawn across to the dummy, hooking up and to the right; or a press on the dummy, straight to it),
-// stills to shots/stand-*.jpg (the way being drawn, the flight, the blow landing, the impact frame), and where the
-// dummy is thrown. Runs dist/ as served at http://127.0.0.1:5550/, headless, the clock stepped by hand.
+// The stand's bar (8), driven by hand: it stands behind them; the right button a great blow (the dummy thrown 30 m,
+// through what is in its way), held the rush and its last great blow; the left button stops time. Stills to
+// shots/stand-*.jpg, and where the dummy went. Runs dist/ as served at http://127.0.0.1:5550/, headless, stepped by hand.
 //   node tools/stand-look.mjs
 import { mkdirSync } from 'node:fs';
 import { chromium } from 'playwright-core';
@@ -17,50 +16,28 @@ await p.goto('http://127.0.0.1:5550/?capture&nopad&asleep');
 await p.waitForFunction(() => window.lab?.ready, null, { timeout: 90000 });
 const step = (n) => p.evaluate((n) => window.lab.step(1 / 60, n), n);
 const shot = (name) => p.screenshot({ path: `shots/stand-${name}.jpg`, quality: 85 });
-const dummy = () => p.evaluate(() => { const r = window.lab.rival; return r?.present ? r.feet.toArray().map((v) => +v.toFixed(2)) : null; });
-await step(120);
-await p.keyboard.press('Digit8');
-await p.evaluate(() => { const u = window.lab.guardian.update.bind(window.lab.guardian); window.lab.guardian.update = (dt, o) => u(dt, { ...o, down: Boolean(window.__down) }); });
-console.log('stand on:', await p.evaluate(() => window.lab.guardian.standOn));
-// before the dummy, seven and a half metres off, facing it
-await p.evaluate(() => { const { lab } = window, d = lab.rival.feet; lab.teleport(d.x - 7.5, d.z, d.x, d.z); });
-await step(30);
-await p.evaluate(() => { const r = window.lab.rival; window.__k = []; const k = r.knock.bind(r), w = r.warded.bind(r); r.knock = (v, ...more) => { window.__k.push(['knock', v.toArray().map((x) => +x.toFixed(1))]); return k(v, ...more); }; r.warded = (...a) => { window.__k.push(['hurt', a[0]]); return w(...a); }; });
-const down = (v) => p.evaluate((v) => { window.__down = v; }, v);
-const steer = (x, y) => p.evaluate(([x, y]) => window.lab.guardian.steer(x, y), [x, y]);
-// as the Cleave: a press takes the mark out (here on the dummy, before them); `aim` carries it first; pressed again
-// and held, `stroke` draws the way (each a turn of the mouse); let go, it goes
-const send = async (key, name, after, { aim = [0, 0], stroke = [] } = {}) => {
-  await p.keyboard.press(key);
-  await down(true); await step(2); await down(false); await step(2);
-  console.log(name, 'mark out:', await p.evaluate(() => window.lab.guardian.locked));
-  await steer(aim[0], aim[1]); await step(1);
-  await down(true); await step(2);
-  for (const [x, y] of stroke) { await steer(x, y); await step(1); }
-  await shot(`${name}-drawn`);
-  const before = await dummy();
-  await down(false); await step(4); await shot(`${name}-fly`);
-  for (const [n, tag] of after) { await step(n); await shot(`${name}-${tag}`); }
-  await step(150);
-  console.log(name, 'dummy before', before, 'after', await dummy(), JSON.stringify(await p.evaluate(() => window.__k.splice(0))).slice(0, 200), 'crashes:', await p.evaluate(() => window.lab.guardian.crashes));
-};
-// a way from the left of the dummy, across to it, hooking up and to the right as it comes to them
-const HOOK = { aim: [-0.14, 0.04], stroke: [...Array(14).fill([0.01, 0]), ...Array(5).fill([0.008, -0.007])] };
+const dummy = () => p.evaluate(() => window.lab.rival.feet.toArray().map((v) => +v.toFixed(2)));
+const button = (which, v) => p.evaluate(([which, v]) => { window['__' + which] = v; }, [which, v]);
+// before the dummy, so far off, facing it
+const before = (d) => p.evaluate((d) => { const { lab } = window, f = lab.rival.feet; lab.teleport(f.x - d, f.z, f.x, f.z); }, d);
 try {
-  await send('Digit2', 'punch', [[4, 'land'], [3, 'after'], [8, 'f1'], [7, 'f2'], [7, 'f3'], [7, 'f4']], HOOK);
-  // left where the blow ended; 1 calls it back behind them
-  const gap = () => p.evaluate(() => { const g = window.lab.guardian.at, f = window.lab.walker.feet; return +Math.hypot(g.x - f.x, g.z - f.z).toFixed(2); });
-  await step(60); console.log('left out there:', await p.evaluate(() => window.lab.guardian.away), 'm from them:', await gap());
-  await p.keyboard.press('Digit1'); await step(50); await shot('recalled');
-  console.log('called back:', !(await p.evaluate(() => window.lab.guardian.away)), 'm from them:', await gap());
-  await step(10);
-  await step(240); // (the dummy walks back to its place first)
-  await p.evaluate(() => { const { lab } = window, d = lab.rival.feet; lab.teleport(d.x - 7.5, d.z, d.x, d.z); }); await step(30);
-  await send('Digit3', 'ora', [[30, 'rush'], [64, 'finish']]);
   await step(120);
-  await send('Digit4', 'world', [[20, 'stop']]);
+  await p.keyboard.press('Digit8');
+  await p.evaluate(() => { const u = window.lab.guardian.update.bind(window.lab.guardian); window.lab.guardian.update = (dt, o) => u(dt, { ...o, alt: Boolean(window.__alt), down: Boolean(window.__down) }); });
+  console.log('stand on:', await p.evaluate(() => window.lab.guardian.standOn));
+  await before(4); await step(40); await shot('rest');
+  // a tap of the right button: the great blow
+  let was = await dummy();
+  await button('alt', true); await step(4); await button('alt', false); await step(14); await shot('punch');
+  await step(150); console.log('punch: dummy from', was, 'to', await dummy(), 'm:', +Math.hypot((await dummy())[0] - was[0], (await dummy())[2] - was[2]).toFixed(1), 'crashes', await p.evaluate(() => window.lab.guardian.crashes));
+  // back to it, and the right button held: the rush, and let go, its last blow
+  await step(240); await before(4); await step(40);
+  was = await dummy();
+  await button('alt', true); await step(50); await shot('rush'); await step(40); await button('alt', false); await step(20); await shot('finish');
+  await step(150); const now = await dummy(); console.log('rush: dummy from', was, 'to', now, 'm:', +Math.hypot(now[0] - was[0], now[2] - was[2]).toFixed(1));
+  // the left button: time stopped
+  await button('down', true); await step(2); await button('down', false); await step(30); await shot('stop');
   console.log('time', await p.evaluate(() => window.lab.time.phase));
   await p.keyboard.press('Digit8');
-  console.log('stand on after 8 again:', await p.evaluate(() => window.lab.guardian.standOn), 'spell bar shown:', await p.evaluate(() => document.getElementById('spells').style.display !== 'none'));
-  await p.keyboard.press('Digit6'); await step(2); console.log('6 picks spell', await p.evaluate(() => window.lab.spells.selected), '(5: Blue)');
+  console.log('stand on after 8 again:', await p.evaluate(() => window.lab.guardian.standOn));
 } finally { await b.close(); }
