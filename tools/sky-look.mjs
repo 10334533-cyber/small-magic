@@ -19,7 +19,7 @@ const shot = (name) => p.screenshot({ path: `shots/sky-${aim}-${name}.jpg`, qual
 const state = () => p.evaluate(() => { const { lab } = window, s = lab.spells.sky ?? lab.sky, f = lab.rival.feet; const tip = s?.flightPath?.[7]; return { flying: s?.flying, by: s?.struckBy, tip: tip ? tip.toArray().map((v) => Math.round(v)) : null, dummy: f.toArray().map((v) => +v.toFixed(1)) }; });
 try {
   await step(120);
-  await p.evaluate((aim) => { const { lab } = window, f = lab.rival.feet; lab.teleport(f.x, f.z - 8, f.x, f.z); lab.spells.select(2); if (aim === 'sky') lab.walker.pitch = -0.6; if (aim === 'level') lab.walker.pitch = -0.05; }, aim);
+  await p.evaluate((aim) => { const { lab } = window, f = lab.rival.feet; lab.teleport(f.x, f.z - 8, f.x, f.z); lab.spells.select(2); if (aim === 'sky') lab.walker.pitch = -0.6; if (aim === 'level') lab.walker.pitch = -0.05; if (aim === 'ground') lab.walker.pitch = 0.18; }, aim);
   await step(10);
   const was = (await state()).dummy;
   await p.evaluate(() => window.lab.spells.press()); await step(40); await shot('held');

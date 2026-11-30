@@ -226,8 +226,9 @@ export function createSky({ world, ruin, fx, camera, heard, impact, scene }) {
   // (no end to how far it goes: on, for as long as it takes, until it strikes the rival, the ground, a tree or what
   // is built; past FLY_FAR m from where it was taken, or FLY_OUT s, it is let go as spent. Its cloth, drawn in the
   // view, is the last CLOTH m of its way: as dense far off as near.)
-  const FLY_OUT = 60, FLY_FADE = 0.4, FLY_FAR = 2500, CLOTH = 9, TUBE = 1.0;
+  const FLY_OUT = 60, FLY_FADE = 0.4, FLY_FAR = 2500, CLOTH = Infinity, TUBE = 0.7, TUBE_BASE = 2.6;
   let homing = true, struckBy = '', cruise = false;
+  const TW = new Float32Array(8);
   const prevF = V(), stepD = V();
   let punch = 0;
   // (the quake after Thin Ice Breaker: how long since it was struck, -1 for none; how far it was gathered; which aftershock is next)
@@ -315,6 +316,8 @@ export function createSky({ world, ruin, fx, camera, heard, impact, scene }) {
     get place() { return P; }, get radius() { return charging ? R * 1.3 : flying ? TUBE * 2 : 22; },
     /** Sent off: how wide its tube is (m). */
     get tube() { return TUBE; },
+    /** How wide it is (m) at each of the eight points of its way, from where it was taken (broad) to its head (fine). */
+    get tubeWidths() { for (let i = 0; i < 8; i++) TW[i] = TUBE_BASE + (TUBE - TUBE_BASE) * Math.pow(i / 7, 0.6); return TW; },
     /** How much of the strand has cracked (0 to 1). */
     get strandCracked() { return grabbing ? Math.max(0, Math.min(1, (tension / BREAK - 0.62) / 0.38)) ** 1.3 : 0; }, get power() { return power; }, get drag() { return drag; }, get t() { return clock; },
     get crackAt() { return crackAt; }, get crackR() { return crackR; }, get crackAmt() { return crackAmt; },
@@ -404,7 +407,7 @@ export function createSky({ world, ruin, fx, camera, heard, impact, scene }) {
         if (rivalHeld) { rivalHeld = false; rivalRide = true; }
         flingWhat(handSeen ? hand : camera.position, k, false);
         flying = true; flyT = 0; flyK = k; flyHit = false; homing = true; struckBy = '';
-        tipF.copy(handSeen ? hand : camera.position); flyFrom.copy(tipF); flyTrail.length = 0; flyDone = false;
+        tipF.copy(handSeen ? hand : camera.position); flyFrom.copy(P); flyTrail.length = 0; flyDone = false;
         { const look = V(0, 0, -1).applyQuaternion(camera.quaternion), d = at ? at.distanceTo(camera.position) : 0;
           // (where the look is: the place it meets, or far out along it; carrying someone, along the look, not at them)
           flyGoal.copy(at && d > 4 && d < 420 && !rivalRide ? at : V().copy(camera.position).addScaledVector(look, 240));
@@ -513,13 +516,13 @@ export function createSky({ world, ruin, fx, camera, heard, impact, scene }) {
           // (turned toward where it goes, ever harder the longer it flies: it cannot miss)
           wantF.copy(flyGoal).sub(tipF); const far = wantF.length(); wantF.normalize(); const gnd0 = world.ground(tipF.x, tipF.z);
           // (once it has come to where it was sent and found nothing there, it goes straight on: level, if it was going down)
-          if (homing && far < 3) { homing = false; if (cruise && tipV.y < 0) { tipV.y = 0; if (tipV.lengthSq() < 1e-4) tipV.copy(flyWay).setY(0); tipV.normalize().multiplyScalar(flySpeed); } }
+          if (homing && far < 3) { homing = false; if (false && cruise && tipV.y < 0) { tipV.y = 0; if (tipV.lengthSq() < 1e-4) tipV.copy(flyWay).setY(0); tipV.normalize().multiplyScalar(flySpeed); } }
           const v = tmp.copy(tipV).normalize(), ang = homing ? Math.acos(Math.max(-1, Math.min(1, v.dot(wantF)))) : 0, most = far < 9 || flyT > 1.6 ? Math.PI : (2.5 + 12 * flyT) * realDt;
           if (ang > 1e-4) { axisF.crossVectors(v, wantF); if (axisF.lengthSq() < 1e-10) axisF.set(0, 1, 0); v.applyAxisAngle(axisF.normalize(), Math.min(ang, most)); }
           tipV.copy(v).multiplyScalar(flySpeed);
           // (gone on past where it was sent: it keeps two metres and more over the land, rising with it where it rises
           // gently; a steep rise, a tree, a wall, it strikes)
-          if (!homing && cruise) { const ahead = world.ground(tipF.x + tipV.x * 0.15, tipF.z + tipV.z * 0.15), want = Math.max(gnd0, ahead) + 2.2; tipV.y = tipF.y < want ? Math.min(flySpeed * 0.45, (want - tipF.y) * 6) : Math.max(-flySpeed * 0.2, (want + 1 - tipF.y) * 2); }
+          if (false && !homing && cruise) { const ahead = world.ground(tipF.x + tipV.x * 0.15, tipF.z + tipV.z * 0.15), want = Math.max(gnd0, ahead) + 2.2; tipV.y = tipF.y < want ? Math.min(flySpeed * 0.45, (want - tipF.y) * 6) : Math.max(-flySpeed * 0.2, (want + 1 - tipF.y) * 2); }
           prevF.copy(tipF);
           tipF.addScaledVector(tipV, realDt);
           // (leaving the hand it may dip: it is kept off the ground a moment, and not after)
@@ -537,7 +540,8 @@ export function createSky({ world, ruin, fx, camera, heard, impact, scene }) {
           const rf = hooks.rival?.present ? hooks.rival.feet : null;
           if (!hitAt && flyT > 0.15) for (const c of world.colliders ?? []) { if (c.tree?.down || (rf && Math.hypot(c.x - rf.x, c.z - rf.z) < 2)) continue; if (Math.hypot(tipF.x - c.x, tipF.z - c.z) < c.r + 0.7 && tipF.y - gnd < 10) { hitAt = tipF.clone(); struckBy = c.tree ? 'tree' : 'stone'; break; } }
           // (the ground: struck going steeply down into it, or a rise too steep to go over; met grazing, it is gone over)
-          if (!hitAt && flyT > 0.3 && tipF.y < gnd + 0.15) { if (tipV.y < -flySpeed * 0.6 || (!homing && tipF.y < gnd - 0.3)) { hitAt = tipF.clone().setY(gnd + 0.3); struckBy = 'ground'; } else { homing = false; tipF.y = gnd + 0.2; } }
+          // (the ground, as anything else: where it goes into it, it strikes it)
+          if (!hitAt && flyT > 0.3 && tipF.y < gnd + 0.15) { hitAt = tipF.clone().setY(gnd + 0.3); struckBy = 'ground'; }
           if (!hitAt && (flyFrom.distanceTo(tipF) > FLY_FAR)) { flyDone = true; flyWay.copy(tipV).normalize(); }
           if ((hitAt || flyDone) && rivalRide) { rivalRide = false; const r = hooks.rival; if (r?.present) { r.hold?.(null); r.knock(V().copy(tipV).setY(0).normalize().multiplyScalar(22 + 26 * flyK).setY(6 + 6 * flyK)); r.warded?.(Math.round(16 + 26 * flyK), null, 0); flyHit = true; } }
           if (hitAt) {

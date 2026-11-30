@@ -208,7 +208,7 @@ export function createPage(renderer) {
         skW *= 1.0 + 0.16 * sin(skT * 11.0 - uSkyDir.z * 2.4) * sin(skT * 3.1416) + 0.06 * sin(skT * 23.0 + uSkyDir.z * 3.1);
         // (sent off it is a tube going through the air: as wide as it is where it is, whatever the eye's distance; thin
         // at its tail, full along it, rounded at its head)
-        if (uSkyDir.w > 0.5) skW = skTubeW * (0.25 + 0.75 * smoothstep(0.0, 0.45, skT)) * sqrt(max(0.0, 1.0 - pow(smoothstep(0.82, 1.0, skT), 2.0)) * 0.9 + 0.1) * (1.0 + 0.05 * sin(skT * 19.0 - uSkyDir.z * 6.0));
+        if (uSkyDir.w > 0.5) skW = skTubeW * sqrt(max(0.0, 1.0 - pow(smoothstep(0.82, 1.0, skT), 2.0)) * 0.9 + 0.1) * (1.0 + 0.05 * sin(skT * 19.0 - uSkyDir.z * 6.0));
         float skFold = 0.0, skFoldW = 0.0;
         float skSceneZ = uSkyNF.x * uSkyNF.y / (uSkyNF.y - textureLod(tDepth, vUv, 0.0).r * (uSkyNF.y - uSkyNF.x));
         float skF = uSky.w > 0.0 ? (1.0 - smoothstep(skW * 0.3, skW, skL)) * min(1.0, uSky.w) : 0.0;
@@ -640,7 +640,7 @@ export function createPage(renderer) {
       print.uniforms.uSkyZ.value.set(z(from), z(tip), z(crack), 0); print.uniforms.uSkyNF.value.set(camera.near, camera.far);
     },
     /** The way the strand went when sent off (eight points, world), laid on the screen. */
-    skyPath(camera, pts, radius = 1) { const a = print.uniforms.uSkyPath.value, w = print.uniforms.uSkyPathW.value, k = 2 * Math.tan((camera.fov * Math.PI) / 360); for (let i = 0; i < 8; i++) { onScreen(camera, pts[i], a[i]); w[i] = Math.min(0.5, radius / (k * Math.max(1, camera.position.distanceTo(pts[i])))); } },
+    skyPath(camera, pts, radius = 1) { const a = print.uniforms.uSkyPath.value, w = print.uniforms.uSkyPathW.value, k = 2 * Math.tan((camera.fov * Math.PI) / 360); for (let i = 0; i < 8; i++) { onScreen(camera, pts[i], a[i]); const r = typeof radius === 'number' ? radius : radius[i]; w[i] = Math.min(0.5, r / (k * Math.max(1, camera.position.distanceTo(pts[i])))); } },
     /** The quake after Thin Ice Breaker: where it was struck, how long ago (s; below 0, none), how hard (0 to 1). */
     quake(camera, place, t, k) {
       const u = print.uniforms.uQuake.value;
