@@ -529,7 +529,7 @@ function tick(dt) {
   post.ink = blast.ink !== 0 ? blast.ink : blueMoon && blueMoon.ink !== 0 ? blueMoon.ink : gojo?.ink ? gojo.ink : rival?.gojo.ink ? rival.gojo.ink : impact.ink ? impact.ink : zInk !== 0 ? zInk : time.ink; post.wave = time.wave; post.rewind = time.streak; post.white = Math.max(blast.white, blueMoon?.white ?? 0, hole.white, twister.white, time.white, duel?.white ?? 0, purple?.white ?? 0, domain?.white ?? 0, zoltraak?.white ?? 0, rival?.zoltraak.white ?? 0, gojo?.white ?? 0, rival?.gojo.white ?? 0, rival?.white ?? 0); post.blaze = blast.blaze * (1 - 0.88 * time.on);
   if (guardian) letThrowGo();
   if (guardian) { const timeIn = SPELLS[spells?.selected ?? 0]?.key === 'time'; const lk = new THREE.Vector3(); camera.getWorldDirection(lk); guardian.update(dt, { show: timeIn || guardian.standOn || (time && time.phase !== 'idle'), alt: (guardian.standOn ? Boolean(spells?.buttons.alt) : timeIn && Boolean(spells?.alt)) && !paused, down: guardian.standOn && Boolean(spells?.buttons.down) && !paused, cancel: guardian.standOn && Boolean(spells?.buttons.alt) && !paused, feet: walker.feet, look: lk, camera }); }
-  if (sky) { sky.update(dt); post.sky(camera, sky.place, sky.radius, sky.power, sky.drag, sky.t, sky.flying ? 1 : 0); post.skyCrack(camera, sky.crackAt, sky.crackR, sky.crackAmt); post.skyTo(sky.to.x, sky.to.y, sky.thinSeen, sky.strandCracked); post.skyDepth(camera, sky.place, sky.tipAt, sky.crackAt); if (sky.flying) post.skyPath(camera, sky.flightPath); if (sky.focus > 0) post.focus = sky.focus; }
+  if (sky) { sky.update(dt); post.sky(camera, sky.place, sky.radius, sky.power, sky.drag, sky.t, sky.flying ? 1 : 0); post.skyCrack(camera, sky.crackAt, sky.crackR, sky.crackAmt); post.skyTo(sky.to.x, sky.to.y, sky.thinSeen, sky.strandCracked); post.skyDepth(camera, sky.place, sky.tipAt, sky.crackAt); if (sky.flying) post.skyPath(camera, sky.flightPath, sky.tube); if (sky.focus > 0) post.focus = sky.focus; }
   if (gojo?.ink && blast.ink === 0) post.shock(camera, gojo.struck, 0, 0);
   else if (rival?.gojo.ink && blast.ink === 0) post.shock(camera, rival.gojo.struck, 0, 0);
   else if (impact.ink && blast.ink === 0) post.shock(camera, impact.struck, 0, 0);
@@ -598,15 +598,37 @@ function warmMagic() {
   time.warm();
   world.warm?.(true);
 }
+// And everything else that is drawn at all: in these frames each drawing of the world draws, once, every thing in it
+// that would not be drawn now (hidden, out of the view, or with none of its instances yet): a spell's circle, the
+// Cleave's line, a pillar of earth, the stand's dial. The card's driver builds what it needs for a thing only when it
+// is first really drawn (ANGLE, on Direct3D), and that took a tenth of a second or more the first time each was
+// cast. All is put back as it was after each drawing; nothing here is seen (the page is still covered).
+const render0 = renderer.render.bind(renderer);
+let warmAll = false;
+renderer.render = (s, c) => {
+  if (!warmAll || s !== scene) return render0(s, c);
+  const was = [];
+  s.traverse((o) => {
+    if (!o.visible) { was.push([o, 'visible', false]); o.visible = true; }
+    if (o.frustumCulled && (o.isMesh || o.isPoints || o.isLine)) { was.push([o, 'frustumCulled', true]); o.frustumCulled = false; }
+    const g = o.geometry;
+    if (g?.isInstancedBufferGeometry && g.instanceCount === 0) { was.push([g, 'instanceCount', 0]); g.instanceCount = 1; }
+    if (o.isInstancedMesh && o.count === 0) { was.push([o, 'count', 0]); o.count = 1; }
+  });
+  try { return render0(s, c); } finally { for (let i = was.length - 1; i >= 0; i--) { const [o, k, v] = was[i]; o[k] = v; } }
+};
 timings.warm = [];
 for (let i = 0; i < (capture ? 3 : 6); i++) {
   const t = performance.now();
   if (i > 0) warmMagic();
+  warmAll = i === 1 || i === 2;
   tick(1 / 60);
+  warmAll = false;
   if (!capture) { await gpuDone(); say('Letting the light in'); await turn(); }
   timings.warm.push(Math.round(performance.now() - t));
 }
 world.warm?.(false);
+renderer.render = render0;
 lap('first frames');
 
 let last = performance.now();

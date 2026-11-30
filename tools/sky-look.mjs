@@ -19,12 +19,12 @@ const shot = (name) => p.screenshot({ path: `shots/sky-${aim}-${name}.jpg`, qual
 const state = () => p.evaluate(() => { const { lab } = window, s = lab.spells.sky ?? lab.sky, f = lab.rival.feet; const tip = s?.flightPath?.[7]; return { flying: s?.flying, by: s?.struckBy, tip: tip ? tip.toArray().map((v) => Math.round(v)) : null, dummy: f.toArray().map((v) => +v.toFixed(1)) }; });
 try {
   await step(120);
-  await p.evaluate((aim) => { const { lab } = window, f = lab.rival.feet; lab.teleport(f.x, f.z - 8, f.x, f.z); lab.spells.select(2); if (aim === 'sky') lab.walker.pitch = 0.25; }, aim);
+  await p.evaluate((aim) => { const { lab } = window, f = lab.rival.feet; lab.teleport(f.x, f.z - 8, f.x, f.z); lab.spells.select(2); if (aim === 'sky') lab.walker.pitch = -0.6; if (aim === 'level') lab.walker.pitch = -0.05; }, aim);
   await step(10);
   const was = (await state()).dummy;
   await p.evaluate(() => window.lab.spells.press()); await step(40); await shot('held');
   await p.evaluate(() => window.lab.spells.release());
-  for (let i = 0; i < 12; i++) { await step(15); const s = await state(); console.log(i * 15, JSON.stringify(s)); if (i === 2) await shot('flying'); if (!s.flying) break; }
+  for (let i = 0; i < 40; i++) { await step(15); const s = await state(); console.log(i * 15, JSON.stringify(s)); if (i === 2) await shot('flying'); if (i === 8) await shot('flying2'); if (!s.flying) break; }
   await step(60); await shot('after');
   const now = (await state()).dummy;
   console.log('dummy carried', +Math.hypot(now[0] - was[0], now[2] - was[2]).toFixed(1), 'm');

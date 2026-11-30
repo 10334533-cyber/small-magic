@@ -14,7 +14,7 @@ export function createPage(renderer) {
   scene.depthTexture = new THREE.DepthTexture(size.x, size.y, THREE.UnsignedIntType);
   const print = new THREE.ShaderMaterial({
     glslVersion: THREE.GLSL3, depthTest: false, depthWrite: false,
-    uniforms: { uSky: { value: new THREE.Vector4() }, uSkyDir: { value: new THREE.Vector4() }, uSkyCrack: { value: new THREE.Vector4() }, uSkyB: { value: new THREE.Vector4() }, uSkyPath: { value: Array.from({ length: 8 }, () => new THREE.Vector2()) }, uSkyZ: { value: new THREE.Vector4(1, 1, 1, 0) }, uSkyNF: { value: new THREE.Vector2(0.12, 1000) }, tDrawn: { value: scene.texture }, tDepth: { value: scene.depthTexture }, uSize: { value: size.clone() }, uSunUv: { value: new THREE.Vector3() }, uSunCol: { value: new THREE.Color('#fff0d2') }, uHeat: { value: 0 }, uCutLine: { value: new THREE.Vector4() }, uCutFx: { value: new THREE.Vector4() }, uCutRing: { value: new THREE.Vector2() }, uCutDraw: { value: new THREE.Vector4() }, uCutWorld: { value: new THREE.Vector4() }, uCutWorldN: { value: new THREE.Vector4(0, 1, 0, 0) }, uCutInvVP: { value: new THREE.Matrix4() }, uCutCam: { value: new THREE.Vector3() }, uCutMid: { value: new THREE.Vector3(0, 0, 1) }, uCutDome: { value: new THREE.Vector2(0.5, 0.5) }, uCutStep: { value: new THREE.Vector4() }, tRunes: { value: null }, uDoom: { value: 0 }, uDoomWarm: { value: 0 }, uRewind: { value: 0 }, uWave: { value: 9 }, uInk: { value: 0 }, uWhite: { value: 0 }, uBlaze: { value: 0 }, uShock: { value: new THREE.Vector4(0.5, 0.5, 0, 0) }, uHole: { value: new THREE.Vector4(0.5, 0.5, 0, 0) }, uHoleB: { value: new THREE.Vector4(0, 0, 0, 0) }, uHoleC: { value: new THREE.Vector4(0.1, 1000, 1, 1) }, uDoomCol: { value: new THREE.Vector3(0.5, 0.06, 0.05) }, uDoomKeep: { value: 0.05 }, uCutPal: { value: 0 }, uNeg: { value: 0 }, uDust: { value: new THREE.Vector4() }, uDustB: { value: new THREE.Vector4(10, 0, 0, 8) }, uDustCam: { value: new THREE.Vector3() }, uDustInvVP: { value: new THREE.Matrix4() }, uDustNF: { value: new THREE.Vector2(0.12, 6000) } },
+    uniforms: { uSky: { value: new THREE.Vector4() }, uSkyDir: { value: new THREE.Vector4() }, uSkyCrack: { value: new THREE.Vector4() }, uSkyB: { value: new THREE.Vector4() }, uSkyPath: { value: Array.from({ length: 8 }, () => new THREE.Vector2()) }, uSkyPathW: { value: new Float32Array(8) }, uSkyZ: { value: new THREE.Vector4(1, 1, 1, 0) }, uSkyNF: { value: new THREE.Vector2(0.12, 1000) }, tDrawn: { value: scene.texture }, tDepth: { value: scene.depthTexture }, uSize: { value: size.clone() }, uSunUv: { value: new THREE.Vector3() }, uSunCol: { value: new THREE.Color('#fff0d2') }, uHeat: { value: 0 }, uCutLine: { value: new THREE.Vector4() }, uCutFx: { value: new THREE.Vector4() }, uCutRing: { value: new THREE.Vector2() }, uCutDraw: { value: new THREE.Vector4() }, uCutWorld: { value: new THREE.Vector4() }, uCutWorldN: { value: new THREE.Vector4(0, 1, 0, 0) }, uCutInvVP: { value: new THREE.Matrix4() }, uCutCam: { value: new THREE.Vector3() }, uCutMid: { value: new THREE.Vector3(0, 0, 1) }, uCutDome: { value: new THREE.Vector2(0.5, 0.5) }, uCutStep: { value: new THREE.Vector4() }, tRunes: { value: null }, uDoom: { value: 0 }, uDoomWarm: { value: 0 }, uRewind: { value: 0 }, uWave: { value: 9 }, uInk: { value: 0 }, uWhite: { value: 0 }, uBlaze: { value: 0 }, uShock: { value: new THREE.Vector4(0.5, 0.5, 0, 0) }, uHole: { value: new THREE.Vector4(0.5, 0.5, 0, 0) }, uHoleB: { value: new THREE.Vector4(0, 0, 0, 0) }, uHoleC: { value: new THREE.Vector4(0.1, 1000, 1, 1) }, uDoomCol: { value: new THREE.Vector3(0.5, 0.06, 0.05) }, uDoomKeep: { value: 0.05 }, uCutPal: { value: 0 }, uNeg: { value: 0 }, uDust: { value: new THREE.Vector4() }, uDustB: { value: new THREE.Vector4(10, 0, 0, 8) }, uDustCam: { value: new THREE.Vector3() }, uDustInvVP: { value: new THREE.Matrix4() }, uDustNF: { value: new THREE.Vector2(0.12, 6000) } },
     vertexShader: QUAD,
     fragmentShader: /* glsl */ `
       precision highp float;
@@ -23,7 +23,7 @@ export function createPage(renderer) {
       layout(location = 0) out vec4 outC;
       // Sky Manipulation (sky.js): where the space before the eye is grabbed (x, y on the screen, how wide in heights of
       // the view, how hard), the way it is drawn (x, y), the time; and where it has broken like glass (x, y, how wide, how much)
-      uniform vec4 uSky; uniform vec4 uSkyDir; uniform vec4 uSkyCrack; uniform vec2 uSkyPath[8]; uniform vec4 uSkyZ; uniform vec2 uSkyNF;
+      uniform vec4 uSky; uniform vec4 uSkyDir; uniform vec4 uSkyCrack; uniform vec2 uSkyPath[8]; uniform float uSkyPathW[8]; uniform vec4 uSkyZ; uniform vec2 uSkyNF;
       // (and where it is drawn to: the hand that holds it, x, y on the screen; how thin it is there, 0 to 1)
       uniform vec4 uSkyB;
       vec2 skyHash(vec2 p) { return fract(sin(vec2(dot(p, vec2(127.1, 311.7)), dot(p, vec2(269.5, 183.3)))) * 43758.5453); }
@@ -192,19 +192,23 @@ export function createPage(renderer) {
         float skTr = dot(skRel, skAB) / max(dot(skAB, skAB), 1e-6), skT = clamp(skTr, 0.0, 1.0);
         vec2 skOff = skRel - skAB * skT; float skL = length(skOff); vec2 skBase = uSky.xy;
         // (sent off, it is drawn along the way it went, bent as that was: the nearest place on it, of eight stretches)
+        float skTubeW = 0.0;
         if (uSkyDir.w > 0.5) {
-          float cum = 0.0, best = 1e9, atL = 0.0; vec2 off = vec2(0.0), seg = vec2(1.0, 0.0), nearP = uSkyPath[0];
+          float cum = 0.0, best = 1e9, atL = 0.0, wNear = 0.0; vec2 off = vec2(0.0), seg = vec2(1.0, 0.0), nearP = uSkyPath[0];
           for (int i = 0; i < 7; i++) {
             vec2 a = uSkyPath[i] * asp0, b = uSkyPath[i + 1] * asp0, ab = b - a, rel = vUv * asp0 - a; float l = length(ab);
             float s = clamp(dot(rel, ab) / max(l * l, 1e-8), 0.0, 1.0); vec2 o = rel - ab * s; float d = length(o);
-            if (d < best) { best = d; atL = cum + s * l; off = o; if (l > 1e-5) seg = ab / l; nearP = (a + ab * s) / asp0; }
+            if (d < best) { best = d; atL = cum + s * l; off = o; if (l > 1e-5) seg = ab / l; nearP = (a + ab * s) / asp0; wNear = mix(uSkyPathW[i], uSkyPathW[i + 1], s); }
             cum += l;
           }
-          skT = cum > 1e-5 ? atL / cum : 0.0; skTr = skT; skOff = off; skL = best; skAB = seg * max(cum, 1e-4); skBase = nearP;
+          skT = cum > 1e-5 ? atL / cum : 0.0; skTr = skT; skOff = off; skL = best; skAB = seg * max(cum, 1e-4); skBase = nearP; skTubeW = wNear;
         }
         // (its width as a logarithm of the way to the hand: broad nearly all along, then pinched, ever faster, to a point in it)
         float skW = uSky.z * mix(log(1.0 + 9.0 * (1.0 - skT)) / log(10.0) * mix(1.0, uSkyB.z, skT) + 0.006, 1.0 - 0.35 * smoothstep(0.85, 1.0, skT), uSkyDir.w);
         skW *= 1.0 + 0.16 * sin(skT * 11.0 - uSkyDir.z * 2.4) * sin(skT * 3.1416) + 0.06 * sin(skT * 23.0 + uSkyDir.z * 3.1);
+        // (sent off it is a tube going through the air: as wide as it is where it is, whatever the eye's distance; thin
+        // at its tail, full along it, rounded at its head)
+        if (uSkyDir.w > 0.5) skW = skTubeW * (0.25 + 0.75 * smoothstep(0.0, 0.45, skT)) * sqrt(max(0.0, 1.0 - pow(smoothstep(0.82, 1.0, skT), 2.0)) * 0.9 + 0.1) * (1.0 + 0.05 * sin(skT * 19.0 - uSkyDir.z * 6.0));
         float skFold = 0.0, skFoldW = 0.0;
         float skSceneZ = uSkyNF.x * uSkyNF.y / (uSkyNF.y - textureLod(tDepth, vUv, 0.0).r * (uSkyNF.y - uSkyNF.x));
         float skF = uSky.w > 0.0 ? (1.0 - smoothstep(skW * 0.3, skW, skL)) * min(1.0, uSky.w) : 0.0;
@@ -594,7 +598,7 @@ export function createPage(renderer) {
       print.uniforms.uSkyZ.value.set(z(from), z(tip), z(crack), 0); print.uniforms.uSkyNF.value.set(camera.near, camera.far);
     },
     /** The way the strand went when sent off (eight points, world), laid on the screen. */
-    skyPath(camera, pts) { const a = print.uniforms.uSkyPath.value; for (let i = 0; i < 8; i++) onScreen(camera, pts[i], a[i]); },
+    skyPath(camera, pts, radius = 1) { const a = print.uniforms.uSkyPath.value, w = print.uniforms.uSkyPathW.value, k = 2 * Math.tan((camera.fov * Math.PI) / 360); for (let i = 0; i < 8; i++) { onScreen(camera, pts[i], a[i]); w[i] = Math.min(0.5, radius / (k * Math.max(1, camera.position.distanceTo(pts[i])))); } },
     skyTo(x, y, thin, cracked = 0) { print.uniforms.uSkyB.value.set(x, y, thin, cracked); },
     /** Space broken like glass about a place, so wide (m), so much (0 to 1: none to all). */
     skyCrack(camera, place, radius, amount) {
