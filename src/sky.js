@@ -26,20 +26,34 @@ export function createSky({ world, ruin, fx, camera, heard, impact, scene }) {
   // ---- glass: the cracks, at the end, fall as shards of it: thin triangles, every colour as they turn, that go the
   // way the blow went, fall, bounce off the land, and are gone in a second or two ----
   const GLASS = 1100;
+  // (each shard a piece of a thick pane, cut as a cell fracture cuts it: an irregular polygon of six sides, its two
+  // faces and its cut edges; `bary`.x is how near the outline a point is, 1 on it, so that the edges are drawn bright)
   const gg = new THREE.BufferGeometry();
-  gg.setAttribute('position', new THREE.Float32BufferAttribute([0, 0.6, 0, -0.5, -0.35, 0, 0.55, -0.3, 0], 3));
-  gg.setAttribute('normal', new THREE.Float32BufferAttribute([0, 0, 1, 0, 0, 1, 0, 0, 1], 3));
-  gg.setAttribute('bary', new THREE.Float32BufferAttribute([1, 0, 0, 0, 1, 0, 0, 0, 1], 3));
+  { const P6 = [[0.05, 0.62], [-0.38, 0.4], [-0.52, -0.12], [-0.12, -0.5], [0.44, -0.36], [0.56, 0.18]], T = 0.035, pos = [], nor = [], bar = [], cor = [];
+    const tri = (a, b, c, n, ba, bb, bc, ca, cb, cc) => { pos.push(...a, ...b, ...c); nor.push(...n, ...n, ...n); bar.push(ba, 0, 0, bb, 0, 0, bc, 0, 0); cor.push(ca, cb, cc); };
+    for (let i = 0; i < 6; i++) { const a = P6[i], b = P6[(i + 1) % 6];
+      const j = (i + 1) % 6;
+      tri([0, 0, T], [a[0], a[1], T], [b[0], b[1], T], [0, 0, 1], 0, 1, 1, -1, i, j);
+      tri([0, 0, -T], [b[0], b[1], -T], [a[0], a[1], -T], [0, 0, -1], 0, 1, 1, -1, j, i);
+      const ex = b[0] - a[0], ey = b[1] - a[1], l = Math.hypot(ex, ey), sn = [ey / l, -ex / l, 0];
+      tri([a[0], a[1], T], [a[0], a[1], -T], [b[0], b[1], -T], sn, 1, 1, 1, i, i, j); tri([a[0], a[1], T], [b[0], b[1], -T], [b[0], b[1], T], sn, 1, 1, 1, i, j, j); }
+    gg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    gg.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+    gg.setAttribute('bary', new THREE.Float32BufferAttribute(bar, 3));
+    gg.setAttribute('corner', new THREE.Float32BufferAttribute(cor, 1)); }
   const gHue = new THREE.InstancedBufferAttribute(new Float32Array(GLASS * 2), 2); gHue.setUsage(THREE.DynamicDrawUsage);
   gg.setAttribute('aHue', gHue);
   const glassMat = new THREE.ShaderMaterial({
     transparent: true, depthWrite: false, side: THREE.DoubleSide,
     uniforms: { uSun: { value: SUN.clone() } },
     vertexShader: /* glsl */ `
-      attribute vec3 bary; attribute vec2 aHue; varying vec3 vB; varying vec2 vH; varying vec3 vN; varying vec3 vV;
+      attribute vec3 bary; attribute vec2 aHue; attribute float corner; varying vec3 vB; varying vec2 vH; varying vec3 vN; varying vec3 vV;
       void main() {
         vB = bary; vH = aHue;
-        vec4 w = modelMatrix * instanceMatrix * vec4(position, 1.0);
+        // (its outline drawn in or out at each corner by the shard's own chance: no two shards alike, long splinters and stubby chips)
+        vec3 pp = position;
+        if (corner >= 0.0) { float h = fract(sin(corner * 12.9898 + aHue.x * 78.233 * 13.0) * 43758.5453); pp.xy *= 0.35 + 1.05 * h; }
+        vec4 w = modelMatrix * instanceMatrix * vec4(pp, 1.0);
         vN = normalize(mat3(modelMatrix * instanceMatrix) * normal);
         vV = normalize(cameraPosition - w.xyz);
         gl_Position = projectionMatrix * viewMatrix * w;
@@ -57,13 +71,14 @@ export function createSky({ world, ruin, fx, camera, heard, impact, scene }) {
         float sun = pow(max(dot(r, uSun), 0.0), 220.0) * 14.0 + pow(max(dot(r, uSun), 0.0), 18.0) * 0.6;
         // (a thin film on it: every colour, faintly, as the light falls on it)
         vec3 film = 0.55 + 0.45 * cos(6.2832 * (vec3(0.0, 0.33, 0.67) + vH.x + cosv * 1.3));
-        float edge = min(vB.x, min(vB.y, vB.z)), rim = 1.0 - smoothstep(0.0, 0.035, edge);
+        float edge = 1.0 - vB.x, rim = 1.0 - smoothstep(0.0, 0.035, edge);
         // (a band of light across it, that runs as it turns: glass catching the day)
         float band = pow(max(0.0, sin(dot(vB.xy, vec2(9.0, 5.0)) + vH.x * 20.0 + dot(n, vec3(4.0, 3.0, 5.0)))), 12.0);
-        float rim2 = 1.0 - smoothstep(0.0, 0.11, edge);
-        vec3 c = env * film * (0.6 + 1.5 * fres) + vec3(1.0, 0.98, 0.94) * sun * 1.6 + vec3(1.2, 1.25, 1.3) * band * (0.5 + fres)
-          + vec3(2.2, 2.25, 2.35) * rim + mix(vec3(1.1, 1.15, 1.2), film * 1.4, 0.3) * rim2 * 0.6;
-        float a = clamp(0.18 + 0.75 * fres + 0.9 * rim + 0.35 * rim2 + 0.6 * band + min(sun, 1.0), 0.0, 1.0) * vH.y;
+        float rim2 = 1.0 - smoothstep(0.0, 0.2, edge);
+        vec3 film2 = mix(vec3(1.0), film, 0.25);
+        vec3 c = env * film2 * (0.45 + 1.6 * fres) + vec3(1.0, 0.98, 0.94) * sun * 1.8 + vec3(1.2, 1.25, 1.3) * band * (0.4 + fres)
+          + vec3(1.5, 2.0, 1.75) * rim;
+        float a = clamp(0.12 + 0.8 * fres + 0.95 * rim + 0.5 * band + min(sun, 1.0), 0.0, 1.0) * vH.y;
         gl_FragColor = vec4(c, a);
       }`,
   });
@@ -84,20 +99,26 @@ export function createSky({ world, ruin, fx, camera, heard, impact, scene }) {
     const right = V(1, 0, 0).applyQuaternion(camera.quaternion), up = V(0, 1, 0).applyQuaternion(camera.quaternion), facing = camera.quaternion;
     for (let k = 0; k < n; k++) {
       const g = pieces[nextGlass++ % GLASS], a = Math.random() * 6.283, d = r * Math.sqrt(Math.random()) * 0.95;
-      g.live = true; g.t = 0; g.life = 0.9 + 0.8 * Math.random(); g.hue = Math.random();
+      g.live = true; glassLive = true; g.t = 0; g.life = 1.1 + 0.9 * Math.random(); g.hue = Math.random();
       g.p.copy(c).addScaledVector(right, Math.cos(a) * d).addScaledVector(up, Math.sin(a) * d);
       const out = V().addScaledVector(right, Math.cos(a)).addScaledVector(up, Math.sin(a));
-      g.v.copy(way ? way.clone().normalize().multiplyScalar(speed * (0.6 + 0.8 * Math.random())) : out.clone().multiplyScalar(speed * (0.5 + Math.random()))).addScaledVector(out, speed * 0.25).add(V(rnd(2), rnd(2) + 1.5, rnd(2)));
+      // (thrown the way the break went: along `way`, or with none, away from the eye along the look; and out from its middle)
+      const brk = way ? way.clone().normalize() : V(0, 0, -1).applyQuaternion(facing);
+      g.v.copy(brk).multiplyScalar(speed * (0.8 + 0.9 * Math.random())).addScaledVector(out, speed * (way ? 0.3 : 0.55) * (0.5 + Math.random())).add(V(rnd(2), rnd(2) + 1.5, rnd(2)));
       g.q.copy(facing).multiply(new THREE.Quaternion().setFromAxisAngle(V(0, 0, 1), Math.random() * 6.283));
       g.spin.set(rnd(9), rnd(9), rnd(9)); g.s = (0.08 + 1.4 * Math.random() ** 2.2) * Math.min(1.6, 0.35 + r * 0.1); g.sx = 0.5 + Math.random(); g.sy = 0.4 + 1.4 * Math.random();
     }
   }
+  let glassLive = false;
   function glassStep(dt) {
+    if (!glassLive) return;
+    let any = false;
     for (let i = 0; i < GLASS; i++) {
       const g = pieces[i];
       if (!g.live) continue;
       g.t += dt;
       if (g.t >= g.life) { g.live = false; gM.makeScale(0, 0, 0); glass.setMatrixAt(i, gM); gHue.setXY(i, 0, 0); continue; }
+      any = true;
       g.v.y -= 14 * dt; g.v.multiplyScalar(Math.exp(-dt * 0.6)); g.p.addScaledVector(g.v, dt);
       const fl = Math.max(world.ground(g.p.x, g.p.z), world.water);
       if (g.p.y < fl + 0.03) { g.p.y = fl + 0.03; if (g.v.y < 0) g.v.y *= -0.3; g.v.x *= 0.6; g.v.z *= 0.6; g.spin.multiplyScalar(0.5); }
@@ -106,6 +127,7 @@ export function createSky({ world, ruin, fx, camera, heard, impact, scene }) {
       gHue.setXY(i, g.hue, 1 - Math.max(0, (g.t / g.life - 0.55) / 0.45));
     }
     glass.instanceMatrix.needsUpdate = true; gHue.needsUpdate = true;
+    glassLive = any;
   }
   const hooks = { rival: null, bolts: null, hand: null, zolts: null, mine: null };
   const to = new THREE.Vector2(0.5, 0.5), hand = V();

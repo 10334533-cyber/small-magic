@@ -291,7 +291,8 @@ export function createPage(renderer) {
             crSheen = max(crSheen, fade * pow(smoothstep(0.9, 1.0, sin(band)), 2.0) * (0.2 + 0.5 * sh.y) * step(0.45, sh.y));
             crTint = max(crTint, fade * (0.5 + 0.5 * sin(band * 0.3 + sh.x * 6.0)) * 0.2); }
           crEdge *= smoothstep(0.015, 0.05, ql) * (1.0 - smoothstep(0.85, 1.0, ql));
-          at += (skyHash(near) - 0.5) * 0.008 * passed * crFront / asp0;
+          at += (skyHash(near) - 0.5) * 0.014 * passed * crFront / asp0;
+          crTint = max(crTint, passed * 0.06 * skyHash(near + 2.0).x);
         }
         // (the cracks about the place, too, only where nothing stands before it)
         { float occ = smoothstep(-0.9, 0.1, skSceneZ - uSkyZ.z); crEdge = max(crEdgeS, crEdge * occ); crSheen = max(crSheen0, crSheen * occ); crTint = max(crTint0, crTint * occ); }
@@ -513,7 +514,14 @@ export function createPage(renderer) {
         if (skFoldW > 0.0) { float ridge = skFold * 0.5 + 0.5; c *= mix(1.0, 0.6 + 0.55 * ridge, skFoldW * 0.9); c += vec3(0.95, 0.97, 1.05) * pow(ridge, 6.0) * 0.3 * skFoldW; }
         vec3 crIri = 0.6 + 0.4 * cos(6.2832 * (vec3(0.0, 0.33, 0.67) + dot(vUv, vec2(2.6, 1.7)) + uSkyDir.z * 0.15));
         c += mix(vec3(0.5, 0.62, 0.78), crIri, 0.4) * crTint + mix(vec3(1.1, 1.12, 1.18), crIri * 1.3, 0.2) * crSheen * 1.2;
-        if (crEdge > 0.0) { float ce = min(1.0, crEdge); vec3 through = textureLod(tDrawn, clamp(at + vec2(0.004, -0.003) * ce, vec2(0.002), vec2(0.998)), 0.0).rgb; c = mix(c, through * 0.7, ce * 0.35); c += vec3(1.5, 1.52, 1.58) * ce * 1.0 + vec3(0.9, 0.95, 1.0) * pow(ce, 3.0) + crIri * ce * 0.18; }
+        if (crEdge > 0.0) {
+          // (a crack in glass: the split edge catches the light in a fine bright line; either side of it the edge is
+          // seen through the glass's thickness, dark and a little green; what is seen past it is bent)
+          float ce = min(1.0, crEdge), core = pow(ce, 4.0), halo = clamp(ce * (1.0 - ce) * 4.0, 0.0, 1.0);
+          vec3 through = textureLod(tDrawn, clamp(at + vec2(0.006, -0.004) * ce, vec2(0.002), vec2(0.998)), 0.0).rgb;
+          c = mix(c, through * vec3(0.42, 0.5, 0.46), halo * 0.55);
+          c += vec3(1.7, 1.75, 1.8) * core + vec3(0.6, 0.66, 0.7) * ce * 0.35 + crIri * core * 0.12;
+        }
         // (the world turned to its negative a moment, and back)
         if (uNeg > 0.0) c = mix(c, vec3(1.0) - clamp(c, 0.0, 1.0), uNeg);
         outC = vec4(c, 1.0);
