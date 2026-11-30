@@ -5,7 +5,7 @@
 // draws it out: what is seen through it is dragged along the way it is pulled, rippling, smeared (page.js). The
 // rival caught in it is drawn along with it; what flies through it (Zoltraak's shots, fire) is turned the way it is
 // pulled. The longer and the further it is pulled, the tighter it is: let go, it is sent off along the look as a
-// strand of cloth, as far as it has to go (there is no end to its range), bending the view about it, until it strikes
+// strand of cloth, as far as the tighter it was drawn (and three times that, let go before it breaks), bending the view about it, until it strikes
 // the rival, the ground, a tree or what is built, and breaks there, throwing whoever is in it. Pulled too far, it does not snap: it breaks, as glass breaks, and the world with it: cracks every colour at
 // once across the view, a blow that tears all round it apart and throws the rival far.
 //
@@ -286,10 +286,13 @@ export function createSky({ world, ruin, fx, camera, heard, impact, scene }) {
     const L = cum[cum.length - 1];
     for (let k = 0, j = 1; k < 8; k++) { const s = (L * k) / 7; while (j < pts.length - 1 && cum[j] < s) j++; const seg = Math.max(1e-6, cum[j] - cum[j - 1]); FPATH[k].copy(pts[j - 1]).lerp(pts[j], Math.max(0, Math.min(1, (s - cum[j - 1]) / seg))); }
   }
-  // (no end to how far it goes: on, for as long as it takes, until it strikes the rival, the ground, a tree or what
-  // is built; past FLY_FAR m from where it was taken, or FLY_OUT s, it is let go as spent. Its cloth, drawn in the
-  // view, is the last CLOTH m of its way: as dense far off as near.)
-  const FLY_OUT = 60, FLY_FADE = 0.4, FLY_FAR = 2500, CLOTH = Infinity, TUBE = 0.7, TUBE_BASE = 2.6;
+  // (it goes on until it strikes the rival, the ground, a tree or what is built, or has gone as far as it was sent;
+  // its cloth, drawn in the view, is all of its way)
+  const FLY_OUT = 60, FLY_FADE = 0.4, CLOTH = Infinity, TUBE = 0.7, TUBE_BASE = 2.6;
+  // (how far it goes, sent off: by how tight it was drawn, FLY_R0 m and FLY_RK m more at its tightest; let go before it
+  // breaks, three times that)
+  const FLY_R0 = 12, FLY_RK = 28, FLY_LET = 3;
+  let flyRange = 0, flyGone = 0;
   let homing = true, struckBy = '', cruise = false;
   const TW = new Float32Array(8);
   const prevF = V(), stepD = V();
@@ -484,7 +487,7 @@ export function createSky({ world, ruin, fx, camera, heard, impact, scene }) {
         const k = Math.min(1, tension / BREAK);
         if (rivalHeld) { rivalHeld = false; rivalRide = true; }
         flingWhat(handSeen ? hand : camera.position, k, false);
-        flying = true; flyT = 0; flyK = k; flyHit = false; homing = true; struckBy = '';
+        flying = true; flyT = 0; flyK = k; flyHit = false; homing = true; struckBy = ''; flyRange = FLY_LET * (FLY_R0 + FLY_RK * k); flyGone = 0;
         tipF.copy(handSeen ? hand : camera.position); flyFrom.copy(P); flyTrail.length = 0; flyDone = false;
         { const look = V(0, 0, -1).applyQuaternion(camera.quaternion), d = at ? at.distanceTo(camera.position) : 0;
           // (where the look is: the place it meets, or far out along it; carrying someone, along the look, not at them)
@@ -606,7 +609,7 @@ export function createSky({ world, ruin, fx, camera, heard, impact, scene }) {
           // gently; a steep rise, a tree, a wall, it strikes)
           if (false && !homing && cruise) { const ahead = world.ground(tipF.x + tipV.x * 0.15, tipF.z + tipV.z * 0.15), want = Math.max(gnd0, ahead) + 2.2; tipV.y = tipF.y < want ? Math.min(flySpeed * 0.45, (want - tipF.y) * 6) : Math.max(-flySpeed * 0.2, (want + 1 - tipF.y) * 2); }
           prevF.copy(tipF);
-          tipF.addScaledVector(tipV, realDt);
+          tipF.addScaledVector(tipV, realDt); flyGone += flySpeed * realDt;
           // (leaving the hand it may dip: it is kept off the ground a moment, and not after)
           if (flyT < 0.3 && tipF.y < gnd0 + 0.6) { tipF.y = gnd0 + 0.6; if (tipV.y < 0) tipV.y = 0; }
           if (!flyTrail.length || flyTrail[flyTrail.length - 1].distanceTo(tipF) > 1.2) { flyTrail.push(tipF.clone()); if (flyTrail.length > 60) flyTrail.splice(0, 2, flyTrail[0].clone().lerp(flyTrail[1], 0.5)); }
@@ -624,7 +627,8 @@ export function createSky({ world, ruin, fx, camera, heard, impact, scene }) {
           // (the ground: struck going steeply down into it, or a rise too steep to go over; met grazing, it is gone over)
           // (the ground, as anything else: where it goes into it, it strikes it)
           if (!hitAt && flyT > 0.3 && tipF.y < gnd + 0.15) { hitAt = tipF.clone().setY(gnd + 0.3); struckBy = 'ground'; }
-          if (!hitAt && (flyFrom.distanceTo(tipF) > FLY_FAR)) { flyDone = true; flyWay.copy(tipV).normalize(); }
+          // (gone as far as it was sent: spent, it lets go of what it carries, thrown on)
+          if (!hitAt && flyGone > flyRange) { flyDone = true; flyWay.copy(tipV).normalize(); }
           if ((hitAt || flyDone) && rivalRide) { rivalRide = false; const r = hooks.rival; if (r?.present) { r.hold?.(null); r.knock(V().copy(tipV).setY(0).normalize().multiplyScalar(22 + 26 * flyK).setY(6 + 6 * flyK)); r.warded?.(Math.round(16 + 26 * flyK), null, 0); flyHit = true; } }
           if (hitAt) {
             flyDone = true; flyWay.copy(tipV).normalize(); tipF.copy(hitAt);
