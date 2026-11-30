@@ -49,7 +49,7 @@ const DAB_PROJECT = /* glsl */ `
     // (a touch is laid on upright; if its part has been turned over, the touch is turned with it)
     vec2 dUp = (viewMatrix * vec4(partTurn(part, vec3(0.0, 1.0, 0.0)), 0.0)).xy;
     if (dot(dUp, dUp) > 1e-4) a += atan(-dUp.x, dUp.y);
-    vec2 o = position.xy * dabS * (1.0 - dGone);
+    vec2 o = position.xy * dabS * (dabB.z > 1.5 ? 1.0 : uLeafGrow) * (1.0 - dGone);
     mvPosition.xy += vec2(cos(a) * o.x - sin(a) * o.y, sin(a) * o.x + cos(a) * o.y);
     vC = position.xy; vDab = dabB;
   }
@@ -89,7 +89,9 @@ const DAB_SHAPE = /* glsl */ `
   }`;
 
 export function createPaint(air) {
-  const DAB_PARS = 'attribute vec3 offset; attribute vec3 crown; attribute vec4 dabC; attribute vec2 dabS; attribute vec4 dabB; attribute float tree; attribute float part; varying vec2 vC; flat varying vec4 vDab; flat varying vec4 vTree;';
+  // (how many times bigger each leaf is drawn, where a machine is given fewer of them: quality.js)
+  const leafGrow = { value: 1 };
+  const DAB_PARS = 'uniform float uLeafGrow; attribute vec3 offset; attribute vec3 crown; attribute vec4 dabC; attribute vec2 dabS; attribute vec4 dabB; attribute float tree; attribute float part; varying vec2 vC; flat varying vec4 vDab; flat varying vec4 vTree;';
   const leaf = shadowed(air, {
     side: THREE.DoubleSide, key: 'leaf', alphaToCoverage: true,
     vertexPars: DAB_PARS + 'flat varying vec3 vN; flat varying vec4 vCol; varying vec3 vWorld;',
@@ -111,10 +113,10 @@ export function createPaint(air) {
   dC += dAlb * lamps(vWorld) + vec3(2.6, 0.7, 0.08) * vTree.b * (0.45 + 0.55 * dTone);
   gl_FragColor = vec4(air(dC, vWorld), dA);`,
   });
-  leaf.onBeforeCompile = ((base) => (s) => { base(s); s.vertexShader = s.vertexShader.replace('#include <project_vertex>', DAB_PROJECT); })(leaf.onBeforeCompile);
+  leaf.onBeforeCompile = ((base) => (s) => { base(s); s.uniforms.uLeafGrow = leafGrow; s.vertexShader = s.vertexShader.replace('#include <project_vertex>', DAB_PROJECT); })(leaf.onBeforeCompile);
   const leafDepth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, side: THREE.DoubleSide });
   leafDepth.onBeforeCompile = (s) => {
-    air.share(s);
+    air.share(s); s.uniforms.uLeafGrow = leafGrow;
     s.vertexShader = AIR + DAB_PARS + '\n' + s.vertexShader.replace('#include <begin_vertex>', DAB_VERTEX).replace('#include <project_vertex>', DAB_PROJECT);
     s.fragmentShader = 'varying vec2 vC; flat varying vec4 vDab;\n' + s.fragmentShader.replace('void main() {', `void main() {${DAB_SHAPE}\n  if (dR > 1.0) discard;`);
   };
@@ -174,7 +176,7 @@ export function createPaint(air) {
   const solidDepth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });
   solidDepth.onBeforeCompile = (s) => { air.share(s); s.vertexShader = AIR + 'attribute float part;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n  transformed = partAt(part, transformed);'); };
   solidDepth.customProgramCacheKey = () => 'solid-depth';
-  return { leaf, leafDepth, solid, solidDepth, rock };
+  return { leaf, leafDepth, leafGrow, solid, solidDepth, rock };
 }
 
 /** Collects touches of the brush and makes one mesh of them. */
@@ -203,19 +205,26 @@ export function createDabs(material, depth) {
       const g = new THREE.InstancedBufferGeometry();
       g.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3));
       g.setIndex([0, 1, 2, 0, 2, 3]);
-      // The touches at the surface of a crown are drawn first, and those deep inside it last. A leaf's every pixel is
-      // worked out in full (it is lit, shadowed, hazed), and a crown is touch over touch: drawn inside first, the card
-      // worked out each pixel several times and kept only the last. Drawn outside first, what is behind is mostly
-      // found hidden before it is worked out at all. (Nothing looks different. At 2560 by 1440 the leaves were two
-      // thirds of the card's time each frame; this took about a fifth off the whole frame.)
-      const order = Array.from({ length: n }, (_, i) => i).sort((a, b) => data.dabC[b * 4 + 3] - data.dabC[a * 4 + 3]);
-      for (const k of Object.keys(cols)) {
-        const w = cols[k], src = data[k], a = new Float32Array(n * w);
-        for (let j = 0; j < n; j++) for (let c = 0; c < w; c++) a[j * w + c] = src[order[j] * w + c];
-        g.setAttribute(k, new THREE.InstancedBufferAttribute(a, w));
+      // (They are put in an order drawn by lot, the same lot every time, with the soft mass in the middle of each
+      // crown first: so the first so many of them, however many, are spread over every crown as the whole are.
+      // `less`, below, says how many are drawn. And within each sixteenth of that order, the touches at the surface of
+      // a crown come first and those deep inside it last: drawn outside first, what is behind is mostly found hidden
+      // before it is worked out at all, which took about a fifth off the whole frame at 2560 by 1440.)
+      {
+        // (the soft mass in the middle of each crown is always kept, as big as it was: it is what is seen between the leaves)
+        const order = new Uint32Array(n); let mass = 0;
+        for (let i = 0; i < n; i++) if (data.dabB[i * 4 + 2] === 2) order[mass++] = i;
+        for (let i = 0, at = mass; i < n; i++) if (data.dabB[i * 4 + 2] !== 2) order[at++] = i;
+        let s = 0x2545f491; const lot = () => { s ^= s << 13; s ^= s >>> 17; s ^= s << 5; return (s >>> 0) / 4294967296; };
+        for (let i = n - 1; i > mass; i--) { const j = mass + Math.floor(lot() * (i - mass + 1)), t = order[i]; order[i] = order[j]; order[j] = t; }
+        { const band = Math.max(1, Math.ceil((n - mass) / 16)); for (let b = mass; b < n; b += band) { const part = Array.from(order.subarray(b, Math.min(n, b + band))).sort((x, y) => data.dabC[y * 4 + 3] - data.dabC[x * 4 + 3]); order.set(part, b); } }
+        for (const k of Object.keys(cols)) { const c = cols[k], from = data[k], to = new Float32Array(n * c); for (let i = 0; i < n; i++) for (let a = 0; a < c; a++) to[i * c + a] = from[order[i] * c + a]; g.setAttribute(k, new THREE.InstancedBufferAttribute(to, c)); }
+        g.userData.mass = mass;
       }
       g.instanceCount = n;
       const mesh = new THREE.Mesh(g, material);
+      /** So many of the leaves are drawn (1: all): the soft middles always, and that share of the rest. */
+      mesh.userData.less = (share) => { const m = g.userData.mass; g.instanceCount = share >= 1 ? n : m + Math.max(1, Math.round((n - m) * share)); };
       mesh.customDepthMaterial = depth;
       mesh.castShadow = mesh.receiveShadow = true;
       mesh.frustumCulled = false;
