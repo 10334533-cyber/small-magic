@@ -270,17 +270,17 @@ export function createSky({ world, ruin, fx, camera, heard, impact, scene }) {
     } else rivalHeld = false;
   }
   /** It snaps: all it held flung toward its tip, and ours now. (k: how tight it was.) */
-  function flingWhat(end, k, purplesToo = true, purpleWay = null) {
+  function flingWhat(end, k, purplesToo = true, purpleWay = null, shotsToo = true) {
     const dir = V().copy(end).sub(P);
     if (dir.lengthSq() < 0.25) dir.copy(worldDrag.lengthSq() > 1e-6 ? worldDrag : V(0, 0, -1).applyQuaternion(camera.quaternion));
     dir.normalize();
-    for (const h of held) {
+    if (shotsToo) for (const h of held) {
       const spread = V(rnd(0.12), rnd(0.12), rnd(0.12));
       if (h.kind === 'bolt') { h.o.v.copy(dir).add(spread).normalize().multiplyScalar(38 + 20 * k + 6 * Math.random()); h.o.v.y += 2; h.o.life = 0; hooks.mine?.bolts?.push(h.o); }
       else hooks.mine?.zolt?.give?.(Object.assign(h.o, { v: V().copy(dir).add(spread).normalize() }));
       fx.spawn({ kind: 6, x: h.o.p.x, y: h.o.p.y, z: h.o.p.z, life: 0.12, size: [0.6, 2], colour: [1.6, 1.6, 1.8], alpha: 0.9 });
     }
-    held.length = 0;
+    if (shotsToo) held.length = 0;
     if (purplesToo) { const way = purpleWay ?? V(0, 0, -1).applyQuaternion(camera.quaternion); for (const h of heldPurples) h.pu.keep(null, way); heldPurples.length = 0; }
     else for (const h of heldPurples) h.u = 0.97;
     const rv = hooks.rival;
@@ -509,7 +509,7 @@ export function createSky({ world, ruin, fx, camera, heard, impact, scene }) {
         grabbing = false;
         const k = Math.min(1, tension / BREAK);
         if (rivalHeld) { rivalHeld = false; rivalRide = true; }
-        flingWhat(handSeen ? hand : camera.position, k, false);
+        flingWhat(handSeen ? hand : camera.position, k, false, null, false);
         flying = true; airLaid = false; flyT = 0; flyK = k; flyHit = false; homing = true; struckBy = ''; flyRange = FLY_LET * (FLY_R0 + FLY_RK * k); flyGone = 0;
         tipF.copy(handSeen ? hand : camera.position); flyFrom.copy(P); flyTrail.length = 0; flyDone = false;
         { const look = V(0, 0, -1).applyQuaternion(camera.quaternion), d = at ? at.distanceTo(camera.position) : 0;
@@ -531,6 +531,8 @@ export function createSky({ world, ruin, fx, camera, heard, impact, scene }) {
     get charging() { return charging; },
     /** Whether it has been sent off, and floats yet. */
     get flying() { return flying; },
+    /** What it holds now (for checks): shots, Hollow Purples, the one it caught. */
+    get holding() { return { shots: held.length, purples: heldPurples.length, rival: rivalHeld || rivalRide }; },
     /** The quake (after Thin Ice Breaker): where it was struck, how long ago (s, -1 for none), how hard (0 to 1). */
     get quakeAt() { return quakeAt; }, get quakeT() { return quakeT; }, get quakeK() { return quakeK; },
     /** Its rings of air going out over the land: how far out, how strong. */
