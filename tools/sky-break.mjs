@@ -26,6 +26,7 @@ try {
   for (let i = 0; i < 260 && !broke; i++) { await p.evaluate((i) => { const w = window.lab.walker; if (i < 50) w.yaw += 0.03; else { const d = Math.atan2(-Math.sin(w.yaw), -Math.cos(w.yaw)); w.feet.x += Math.sin(w.yaw) * 0.25; w.feet.z += Math.cos(w.yaw) * 0.25; } }, i); await step(1); broke = await p.evaluate(() => !window.lab.spells.sky.grabbing); if (i === 30) await p.screenshot({ path: 'shots/sky-break-1-drawn.jpg', quality: 85 }); }
   console.log('broke:', broke);
   await step(6); await p.screenshot({ path: 'shots/sky-break-2-broken.jpg', quality: 85 });
+  await step(16); await p.evaluate(() => { const w = window.lab.walker; w.yaw += Math.PI; }); await step(1); await p.screenshot({ path: 'shots/sky-break-2b-cracks.jpg', quality: 85 });
   await p.evaluate(() => window.lab.spells.release()); await step(90);
   await p.evaluate(() => { window.lab.walker.yaw -= 1.2; }); await step(2); await p.screenshot({ path: 'shots/sky-break-3-after.jpg', quality: 85 });
   console.log('torn before', JSON.stringify(before), 'after', JSON.stringify(await torn()));

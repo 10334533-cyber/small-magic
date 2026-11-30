@@ -24,7 +24,7 @@ try {
   const was = (await state()).dummy;
   await p.evaluate(() => window.lab.spells.press()); await step(40); await shot('held');
   await p.evaluate(() => window.lab.spells.release());
-  for (let i = 0; i < 40; i++) { await step(15); const s = await state(); console.log(i * 15, JSON.stringify(s)); if (i === 2) await shot('flying'); if (i === 8) await shot('flying2'); if (!s.flying) break; }
+  for (let i = 0; i < 40; i++) { await step(15); const s = await state(); console.log(i * 15, JSON.stringify(s)); if (i === 2) await shot('flying'); if (i === 8) await shot('flying2'); if (!s.flying) { await step(14); await shot('end'); break; } }
   await step(60); await shot('after');
   const now = (await state()).dummy;
   console.log('dummy carried', +Math.hypot(now[0] - was[0], now[2] - was[2]).toFixed(1), 'm');

@@ -136,6 +136,8 @@ export function createSky({ world, ruin, fx, camera, heard, impact, scene }) {
   // every way (mostly outward and level, some up, a few down), diverging as they go, jagged, branching; they run out
   // from it in half a second and stand a while, and go. Each a ribbon turned to the eye: a fine bright core, a glow. ----
   const DEEP = 30, CSEG = 1400;
+  // (how long since the cracks were laid, -1 for none; how long they stand)
+  let airT = -1, airLife = 2.8;
   const cg = new THREE.BufferGeometry();
   const cA = new Float32Array(CSEG * 4 * 3), cB = new Float32Array(CSEG * 4 * 3), cX = new Float32Array(CSEG * 4 * 4), cI = [];
   for (let i = 0; i < CSEG; i++) { const v = i * 4; cI.push(v, v + 1, v + 2, v + 1, v + 3, v + 2); for (let j = 0; j < 4; j++) { cX[(v + j) * 4] = j & 1 ? 1 : -1; cX[(v + j) * 4 + 1] = j >> 1; } }
@@ -167,8 +169,10 @@ export function createSky({ world, ruin, fx, camera, heard, impact, scene }) {
       }`,
   });
   const cracks3 = new THREE.Mesh(cg, crackMat); cracks3.frustumCulled = false; cracks3.visible = false; cracks3.renderOrder = 13; scene?.add(cracks3);
-  /** Lay the cracks about c (hard: 0 to 1): forty from it every way, each jagged and bending, branching. */
-  function layCracks(c, hard) {
+  /** Lay the cracks about c (hard: 0 to 1): forty from it every way, each jagged and bending, branching. Or, given
+   *  `way` (points in order), all along it: from each stretch of it a few, out from it to either side and diverging,
+   *  so far (m). They run from where each leaves. Their time is airT, how long they stand airLife. */
+  function layCracks(c, hard, way = null, far = 14) {
     let n = 0;
     const put = (a, b, ra, rb, w) => { if (n >= CSEG) return; const v = n * 4; for (let j = 0; j < 4; j++) { const e = j >> 1, q = (v + j) * 3; cA[q] = a.x; cA[q + 1] = a.y; cA[q + 2] = a.z; cB[q] = b.x; cB[q + 1] = b.y; cB[q + 2] = b.z; cX[(v + j) * 4 + 2] = e ? rb : ra; cX[(v + j) * 4 + 3] = w; } n++; };
     const run = (from, dir, len, w, r0, depth) => {
@@ -186,11 +190,29 @@ export function createSky({ world, ruin, fx, camera, heard, impact, scene }) {
         p.copy(q); r += step;
       }
     };
-    const N = Math.round(26 + 16 * hard);
-    for (let k = 0; k < N; k++) {
-      const a = (k / N) * 6.283 + rnd(0.15), up = Math.random() < 0.2 ? -0.35 * Math.random() : Math.random() * 0.75;
-      run(c, V(Math.cos(a), up, Math.sin(a)), DEEP * (0.45 + 0.55 * Math.random()) * (0.7 + 0.3 * hard), 0.06 + 0.05 * hard, 0, 0);
+    if (way && way.length > 1) {
+      // (the way laid in stretches of about three metres; from each, two to four cracks out from it, mostly across it)
+      let L = 0; for (let i = 1; i < way.length; i++) L += way[i].distanceTo(way[i - 1]);
+      const stops = Math.max(2, Math.min(40, Math.round(L / 3))), per = Math.max(2, Math.min(5, Math.floor(CSEG / (stops * 9))));
+      let j = 1, acc = 0;
+      for (let k = 0; k <= stops && n < CSEG; k++) {
+        const want = (L * k) / stops; while (j < way.length - 1 && acc + way[j].distanceTo(way[j - 1]) < want) { acc += way[j].distanceTo(way[j - 1]); j++; }
+        const a = way[j - 1], b = way[j], seg = Math.max(1e-4, a.distanceTo(b)), at = a.clone().lerp(b, Math.min(1, (want - acc) / seg)), along = V().subVectors(b, a).normalize();
+        const side = V().crossVectors(along, V(0, 1, 0)); if (side.lengthSq() < 1e-6) side.set(1, 0, 0); side.normalize();
+        const up = V().crossVectors(side, along).normalize();
+        for (let q = 0; q < per; q++) {
+          const ang = Math.random() * 6.283, out = side.clone().multiplyScalar(Math.cos(ang)).addScaledVector(up, Math.sin(ang) * 0.8).addScaledVector(along, rnd(0.5));
+          run(at, out, far * (0.4 + 0.6 * Math.random()) * (0.7 + 0.3 * hard), 0.045 + 0.04 * hard, 0, 1);
+        }
+      }
+    } else {
+      const N = Math.round(26 + 16 * hard);
+      for (let k = 0; k < N; k++) {
+        const a = (k / N) * 6.283 + rnd(0.15), up = Math.random() < 0.2 ? -0.35 * Math.random() : Math.random() * 0.75;
+        run(c, V(Math.cos(a), up, Math.sin(a)), DEEP * (0.45 + 0.55 * Math.random()) * (0.7 + 0.3 * hard), 0.06 + 0.05 * hard, 0, 0);
+      }
     }
+    airT = 0;
     // (what is left unused, drawn nowhere)
     for (let i = n; i < CSEG; i++) { const v = i * 4; for (let j = 0; j < 4; j++) { const q = (v + j) * 3; cA[q] = cA[q + 1] = cA[q + 2] = cB[q] = cB[q + 1] = cB[q + 2] = 0; cX[(v + j) * 4 + 2] = 1e9; } }
     cg.attributes.position.needsUpdate = true; cg.attributes.aB.needsUpdate = true; cg.attributes.aX.needsUpdate = true;
@@ -292,7 +314,7 @@ export function createSky({ world, ruin, fx, camera, heard, impact, scene }) {
   // (how far it goes, sent off: by how tight it was drawn, FLY_R0 m and FLY_RK m more at its tightest; let go before it
   // breaks, three times that)
   const FLY_R0 = 12, FLY_RK = 28, FLY_LET = 3;
-  let flyRange = 0, flyGone = 0;
+  let flyRange = 0, flyGone = 0, airLaid = false;
   let homing = true, struckBy = '', cruise = false;
   const TW = new Float32Array(8);
   const prevF = V(), stepD = V();
@@ -377,6 +399,7 @@ export function createSky({ world, ruin, fx, camera, heard, impact, scene }) {
         fx.spawn({ kind: 6, x: p.x, y: p.y, z: p.z, life: 0.16, size: [r * 0.5, r * 1.6], colour: [1.5, 1.55, 1.7], alpha: 0.6 });
       }
       if (world.digs && line.length > 1) world.gash?.([[P.x, P.z], ...line], 0.7, 1.1, { later: true });
+      layCracks(null, 1, [P.clone(), end], 16); airLife = 2.6;
     }
     flingWhat(handSeen ? hand : camera.position, 1);
     throwFrom(P, 13, 32, 10, 30);
@@ -487,7 +510,7 @@ export function createSky({ world, ruin, fx, camera, heard, impact, scene }) {
         const k = Math.min(1, tension / BREAK);
         if (rivalHeld) { rivalHeld = false; rivalRide = true; }
         flingWhat(handSeen ? hand : camera.position, k, false);
-        flying = true; flyT = 0; flyK = k; flyHit = false; homing = true; struckBy = ''; flyRange = FLY_LET * (FLY_R0 + FLY_RK * k); flyGone = 0;
+        flying = true; airLaid = false; flyT = 0; flyK = k; flyHit = false; homing = true; struckBy = ''; flyRange = FLY_LET * (FLY_R0 + FLY_RK * k); flyGone = 0;
         tipF.copy(handSeen ? hand : camera.position); flyFrom.copy(P); flyTrail.length = 0; flyDone = false;
         { const look = V(0, 0, -1).applyQuaternion(camera.quaternion), d = at ? at.distanceTo(camera.position) : 0;
           // (where the look is: the place it meets, or far out along it; carrying someone, along the look, not at them)
@@ -572,12 +595,12 @@ export function createSky({ world, ruin, fx, camera, heard, impact, scene }) {
       shards(at, Math.round(40 + 90 * k), 10 + 10 * k);
       // and the quake: the sky itself cracked across, the world tilted, aftershock after aftershock going out from it
       quakeT = 0; quakeK = k; quakeN = 0; quakeAt.copy(at); quakeS = s;
-      layCracks(at, k);
+      layCracks(at, k); airLife = QUAKE;
       heard?.('blocked'); heard?.('golem', { what: 'slam', x: at.x, z: at.z });
       return true;
     },
     cancel() { if (grabbing) { grabbing = false; power = 0; flingWhat(handSeen ? hand : camera.position, 0); } if (charging) { charging = false; power = 0; } },
-    clear() { quakeT = -1; cracks3.visible = false; if (rivalRide) hooks.rival?.hold?.(null); rivalRide = false; flying = false; grabbing = false; charging = false; power = 0; crackAmt = 0; tension = 0; held.length = 0; for (const h of heldPurples) h.pu.keep(null); heldPurples.length = 0; if (rivalHeld) hooks.rival?.hold?.(null); rivalHeld = false; },
+    clear() { quakeT = -1; airT = -1; cracks3.visible = false; if (rivalRide) hooks.rival?.hold?.(null); rivalRide = false; flying = false; grabbing = false; charging = false; power = 0; crackAmt = 0; tension = 0; held.length = 0; for (const h of heldPurples) h.pu.keep(null); heldPurples.length = 0; if (rivalHeld) hooks.rival?.hold?.(null); rivalHeld = false; },
     update(realDt) {
       clock += realDt;
       if (quakeT >= 0) {
@@ -588,8 +611,9 @@ export function createSky({ world, ruin, fx, camera, heard, impact, scene }) {
         if (quakeT > QUAKE) quakeT = -1;
       }
       // the cracks in the air: running out from it at sixty metres a second, standing, then going out
-      cracks3.visible = quakeT >= 0;
-      if (cracks3.visible) { crackMat.uniforms.uRun.value = Math.min(DEEP + 5, quakeT * 60); crackMat.uniforms.uOn.value = Math.min(1, quakeT * 30) * (1 - Math.max(0, (quakeT - 1.6) / (QUAKE - 1.6))); }
+      if (airT >= 0) { airT += realDt; if (airT > airLife) airT = -1; }
+      cracks3.visible = airT >= 0;
+      if (cracks3.visible) { crackMat.uniforms.uRun.value = Math.min(DEEP + 5, airT * 60); crackMat.uniforms.uOn.value = Math.min(1, airT * 30) * (1 - Math.max(0, (airT - (airLife - 1.2)) / 1.2)); }
       shake = Math.max(0, shake - realDt * 2.5);
       glassStep(realDt);
       punch = Math.max(0, punch - realDt * 2.8);
@@ -630,6 +654,7 @@ export function createSky({ world, ruin, fx, camera, heard, impact, scene }) {
           // (gone as far as it was sent: spent, it lets go of what it carries, thrown on)
           if (!hitAt && flyGone > flyRange) { flyDone = true; flyWay.copy(tipV).normalize(); }
           if ((hitAt || flyDone) && rivalRide) { rivalRide = false; const r = hooks.rival; if (r?.present) { r.hold?.(null); r.knock(V().copy(tipV).setY(0).normalize().multiplyScalar(22 + 26 * flyK).setY(6 + 6 * flyK)); r.warded?.(Math.round(16 + 26 * flyK), null, 0); flyHit = true; } }
+          if (hitAt || (flyDone && !airLaid)) { airLaid = true; layCracks(null, 0.4 + 0.6 * flyK, [flyFrom, ...flyTrail, hitAt ?? tipF], 10 + 8 * flyK); airLife = 2.4; }
           if (hitAt) {
             flyDone = true; flyWay.copy(tipV).normalize(); tipF.copy(hitAt);
             const e = tipF.clone(), kk = flyK;
