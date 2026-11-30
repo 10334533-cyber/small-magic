@@ -1347,8 +1347,10 @@ export class World {
   /** @internal A body's state: from the last readback, unless it was written since. */
   stateOf(body: Body, offset: number, n: number): number[] {
     if (this.readAt[body.index] >= body.written) {
-      const o = body.index * BODY_FLOATS + offset;
-      return Array.from(this.snapshot.subarray(o, o + n));
+      // (the same numbers as Array.from(subarray), without making a view and a copy of it for every body, every frame:
+      // small-magic reads thousands of these a frame)
+      const o = body.index * BODY_FLOATS + offset, d = this.snapshot;
+      return n === 3 ? [d[o], d[o + 1], d[o + 2]] : n === 4 ? [d[o], d[o + 1], d[o + 2], d[o + 3]] : Array.from(d.subarray(o, o + n));
     }
     const { position, rotation, velocity, angularVelocity } = body.state;
     return [...(offset === B_POS ? position : offset === B_ROT ? rotation : offset === B_VEL ? velocity : angularVelocity)];
