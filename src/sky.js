@@ -132,6 +132,69 @@ export function createSky({ world, ruin, fx, camera, heard, impact, scene }) {
     glass.instanceMatrix.needsUpdate = true; gHue.needsUpdate = true;
     glassLive = any;
   }
+  // ---- the quake's cracks in the air: not on the screen but in the world, about where it was struck, out to DEEP m
+  // every way (mostly outward and level, some up, a few down), diverging as they go, jagged, branching; they run out
+  // from it in half a second and stand a while, and go. Each a ribbon turned to the eye: a fine bright core, a glow. ----
+  const DEEP = 30, CSEG = 1400;
+  const cg = new THREE.BufferGeometry();
+  const cA = new Float32Array(CSEG * 4 * 3), cB = new Float32Array(CSEG * 4 * 3), cX = new Float32Array(CSEG * 4 * 4), cI = [];
+  for (let i = 0; i < CSEG; i++) { const v = i * 4; cI.push(v, v + 1, v + 2, v + 1, v + 3, v + 2); for (let j = 0; j < 4; j++) { cX[(v + j) * 4] = j & 1 ? 1 : -1; cX[(v + j) * 4 + 1] = j >> 1; } }
+  cg.setAttribute('position', new THREE.BufferAttribute(cA, 3)); cg.setAttribute('aB', new THREE.BufferAttribute(cB, 3)); cg.setAttribute('aX', new THREE.BufferAttribute(cX, 4)); cg.setIndex(cI);
+  const crackMat = new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
+    uniforms: { uRun: { value: 0 }, uOn: { value: 0 } },
+    // aX: x the side (-1, 1), y which end (0 at position, 1 at aB), z how far out along its crack this end is (m), w its width (m)
+    vertexShader: /* glsl */ `
+      attribute vec3 aB; attribute vec4 aX; uniform float uRun; varying float vS; varying float vR; varying float vF;
+      void main() {
+        vec3 a = position, b = aB, p = mix(a, b, aX.y);
+        vec4 va = viewMatrix * vec4(a, 1.0), vb = viewMatrix * vec4(b, 1.0), vp = mix(va, vb, aX.y);
+        vec3 d = vb.xyz - va.xyz; vec3 side = normalize(cross(d, vp.xyz) + vec3(1e-5));
+        float w = aX.w * (1.0 + 0.02 * length(vp.xyz));
+        vp.xyz += side * aX.x * w;
+        vS = aX.x; vR = aX.z; vF = aX.z / ${DEEP.toFixed(1)};
+        gl_Position = projectionMatrix * vp;
+      }`,
+    fragmentShader: /* glsl */ `
+      uniform float uRun; uniform float uOn; varying float vS; varying float vR; varying float vF;
+      void main() {
+        // (only as far out as it has run; the newest stretch brightest)
+        if (vR > uRun) discard;
+        float lead = 1.0 - smoothstep(0.0, 4.0, uRun - vR);
+        float x = abs(vS), core = 1.0 - smoothstep(0.0, 0.22, x), glow = exp(-x * 3.2) * 0.35;
+        vec3 c = vec3(1.6, 1.7, 1.85) * core + vec3(0.55, 0.75, 1.1) * glow;
+        gl_FragColor = vec4(c * uOn * (1.0 + lead) * (1.0 - 0.45 * vF), 1.0);
+      }`,
+  });
+  const cracks3 = new THREE.Mesh(cg, crackMat); cracks3.frustumCulled = false; cracks3.visible = false; cracks3.renderOrder = 13; scene?.add(cracks3);
+  /** Lay the cracks about c (hard: 0 to 1): forty from it every way, each jagged and bending, branching. */
+  function layCracks(c, hard) {
+    let n = 0;
+    const put = (a, b, ra, rb, w) => { if (n >= CSEG) return; const v = n * 4; for (let j = 0; j < 4; j++) { const e = j >> 1, q = (v + j) * 3; cA[q] = a.x; cA[q + 1] = a.y; cA[q + 2] = a.z; cB[q] = b.x; cB[q + 1] = b.y; cB[q + 2] = b.z; cX[(v + j) * 4 + 2] = e ? rb : ra; cX[(v + j) * 4 + 3] = w; } n++; };
+    const run = (from, dir, len, w, r0, depth) => {
+      const p = from.clone(), d = dir.clone().normalize(); let r = r0;
+      const steps = Math.max(3, Math.round(len / 1.3));
+      for (let i = 0; i < steps && n < CSEG; i++) {
+        // (it bends as it goes, and is jagged: each stretch a little off the last)
+        d.add(V(rnd(0.5), rnd(0.35), rnd(0.5))).normalize();
+        const step = len / steps * (0.7 + 0.6 * Math.random()), q = p.clone().addScaledVector(d, step);
+        const g = world.ground(q.x, q.z) + 0.15; if (q.y < g) { q.y = g; d.y = Math.abs(d.y) * 0.5; }
+        const wi = w * (1 - 0.7 * i / steps);
+        put(p, q, r, r + step, wi);
+        // (a branch now and then, off to one side, shorter, finer)
+        if (depth < 2 && Math.random() < 0.28) run(q, d.clone().add(V(rnd(1.4), rnd(0.8), rnd(1.4))), len * (0.25 + 0.3 * Math.random()), wi * 0.6, r + step, depth + 1);
+        p.copy(q); r += step;
+      }
+    };
+    const N = Math.round(26 + 16 * hard);
+    for (let k = 0; k < N; k++) {
+      const a = (k / N) * 6.283 + rnd(0.15), up = Math.random() < 0.2 ? -0.35 * Math.random() : Math.random() * 0.75;
+      run(c, V(Math.cos(a), up, Math.sin(a)), DEEP * (0.45 + 0.55 * Math.random()) * (0.7 + 0.3 * hard), 0.06 + 0.05 * hard, 0, 0);
+    }
+    // (what is left unused, drawn nowhere)
+    for (let i = n; i < CSEG; i++) { const v = i * 4; for (let j = 0; j < 4; j++) { const q = (v + j) * 3; cA[q] = cA[q + 1] = cA[q + 2] = cB[q] = cB[q + 1] = cB[q + 2] = 0; cX[(v + j) * 4 + 2] = 1e9; } }
+    cg.attributes.position.needsUpdate = true; cg.attributes.aB.needsUpdate = true; cg.attributes.aX.needsUpdate = true;
+  }
   const hooks = { rival: null, bolts: null, hand: null, zolts: null, mine: null };
   const to = new THREE.Vector2(0.5, 0.5), hand = V();
   let thin = 1, handSeen = false, d0 = 0;
@@ -491,11 +554,12 @@ export function createSky({ world, ruin, fx, camera, heard, impact, scene }) {
       shards(at, Math.round(40 + 90 * k), 10 + 10 * k);
       // and the quake: the sky itself cracked across, the world tilted, aftershock after aftershock going out from it
       quakeT = 0; quakeK = k; quakeN = 0; quakeAt.copy(at); quakeS = s;
+      layCracks(at, k);
       heard?.('blocked'); heard?.('golem', { what: 'slam', x: at.x, z: at.z });
       return true;
     },
     cancel() { if (grabbing) { grabbing = false; power = 0; flingWhat(handSeen ? hand : camera.position, 0); } if (charging) { charging = false; power = 0; } },
-    clear() { quakeT = -1; if (rivalRide) hooks.rival?.hold?.(null); rivalRide = false; flying = false; grabbing = false; charging = false; power = 0; crackAmt = 0; tension = 0; held.length = 0; for (const h of heldPurples) h.pu.keep(null); heldPurples.length = 0; if (rivalHeld) hooks.rival?.hold?.(null); rivalHeld = false; },
+    clear() { quakeT = -1; cracks3.visible = false; if (rivalRide) hooks.rival?.hold?.(null); rivalRide = false; flying = false; grabbing = false; charging = false; power = 0; crackAmt = 0; tension = 0; held.length = 0; for (const h of heldPurples) h.pu.keep(null); heldPurples.length = 0; if (rivalHeld) hooks.rival?.hold?.(null); rivalHeld = false; },
     update(realDt) {
       clock += realDt;
       if (quakeT >= 0) {
@@ -505,6 +569,9 @@ export function createSky({ world, ruin, fx, camera, heard, impact, scene }) {
         shake = Math.max(shake, (0.35 + 0.55 * quakeK) * Math.exp(-quakeT * 0.7));
         if (quakeT > QUAKE) quakeT = -1;
       }
+      // the cracks in the air: running out from it at sixty metres a second, standing, then going out
+      cracks3.visible = quakeT >= 0;
+      if (cracks3.visible) { crackMat.uniforms.uRun.value = Math.min(DEEP + 5, quakeT * 60); crackMat.uniforms.uOn.value = Math.min(1, quakeT * 30) * (1 - Math.max(0, (quakeT - 1.6) / (QUAKE - 1.6))); }
       shake = Math.max(0, shake - realDt * 2.5);
       glassStep(realDt);
       punch = Math.max(0, punch - realDt * 2.8);

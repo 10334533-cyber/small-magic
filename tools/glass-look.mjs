@@ -17,7 +17,7 @@ const step = (n) => p.evaluate((n) => window.lab.step(1 / 60, n), n);
 const shot = (name) => p.screenshot({ path: `shots/glass-${name}.jpg`, quality: 88 });
 try {
   await step(120);
-  await p.evaluate(() => { const { lab } = window; lab.spells.select(2); lab.walker.pitch = -0.05; window.__at = () => { const d = new lab.THREE.Vector3(); lab.camera.getWorldDirection(d); return lab.camera.position.clone().addScaledVector(d, 9); }; });
+  await p.evaluate(() => { const { lab } = window; lab.spells.select(2); lab.walker.pitch = -0.05; window.__at = () => { const d = new lab.THREE.Vector3(); lab.camera.getWorldDirection(d); return lab.camera.position.clone().addScaledVector(d, 14); }; });
   await step(4);
   for (let i = 0; i < 70; i++) await p.evaluate(() => window.lab.spells.sky.charge(true, window.__at(), 1 / 60)) && await step(1);
   await shot('1-gathered');
