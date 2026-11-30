@@ -178,7 +178,10 @@ class Pool {
       i++;
     }
     this.geometry.instanceCount = this.n;
-    for (const at of [this.iA, this.iB, this.iC, this.iD]) { at.clearUpdateRanges?.(); at.addUpdateRange?.(0, this.n * at.itemSize); at.needsUpdate = true; }
+    // (only what is alive is sent; and with none alive, nothing: a range of none is to WebGL all of it, to the end,
+    // and every frame with nothing in the air sent the whole of every pool again)
+    if (this.n > 0 || this.sent > 0) for (const at of [this.iA, this.iB, this.iC, this.iD]) { at.clearUpdateRanges?.(); at.addUpdateRange?.(0, Math.max(1, this.n) * at.itemSize); at.needsUpdate = true; }
+    this.sent = this.n;
   }
 }
 

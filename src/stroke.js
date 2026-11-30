@@ -178,7 +178,7 @@ export function createStrokes(scene, ground = null) {
       }
     }
     g.setDrawRange(0, seg * 6);
-    for (const k of Object.keys(attr)) { attr[k].clearUpdateRanges(); attr[k].addUpdateRange(0, seg * 4 * attr[k].itemSize); attr[k].needsUpdate = true; }
+    if (seg > 0) for (const k of Object.keys(attr)) { attr[k].clearUpdateRanges(); attr[k].addUpdateRange(0, seg * 4 * attr[k].itemSize); attr[k].needsUpdate = true; }
     mesh.visible = seg > 0;
     return seg;
   }

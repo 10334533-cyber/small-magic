@@ -190,7 +190,8 @@ export function createFlames(air, cap = 2800) {
         m++;
       }
     }
-    for (const at of [tP, tS]) { at.clearUpdateRanges?.(); at.addUpdateRange?.(0, m * 4); at.needsUpdate = true; }
+    // (none: nothing sent. A range of none is, to WebGL, all of it)
+    if (m > 0) for (const at of [tP, tS]) { at.clearUpdateRanges?.(); at.addUpdateRange?.(0, m * 4); at.needsUpdate = true; }
     tg.instanceCount = m;
     return m;
   };
@@ -211,7 +212,7 @@ export function createFlames(air, cap = 2800) {
       for (let i = 0; i < n; i++) { key[i] = (P[i * 4] - eye.x) ** 2 + (P[i * 4 + 2] - eye.z) ** 2; order[i] = i; }
       const sorted = order.subarray(0, n).sort((a, b) => key[b] - key[a]);
       for (let k = 0; k < n; k++) { const i = sorted[k] * 4; iP.array.set(P.subarray(i, i + 4), k * 4); iS.array.set(S.subarray(i, i + 4), k * 4); }
-      for (const at of [iP, iS]) { at.clearUpdateRanges?.(); at.addUpdateRange?.(0, n * 4); at.needsUpdate = true; }
+      if (n > 0) for (const at of [iP, iS]) { at.clearUpdateRanges?.(); at.addUpdateRange?.(0, n * 4); at.needsUpdate = true; }
       g.instanceCount = n;
     },
   };

@@ -624,6 +624,7 @@ export async function createRuin({ air, meadow, scene, fx, say, turn, slowCard =
     const P0 = ringP[A], P1 = ringP[B], Q0 = ringQ[A], Q1 = ringQ[B], PN = ringP[ringAt];
     for (let k = 0; k < ids.length; k++) {
       const piece = s.pieces[ids[k]];
+      const p3 = k * 3, q4 = k * 4;
       // (while time is gone back over they are drawn where they were, which the spell of time has written here)
       if (!replay) {
         const body = s.bodies[ids[k]], own = cap[k];
@@ -645,7 +646,7 @@ export async function createRuin({ air, meadow, scene, fx, say, turn, slowCard =
         }
       }
       // (put to rest, or let go again: see `abed`, above; and what has left the world, held where it is)
-      { const p3 = k * 3;
+      {
         if (!replay) {
           const body = s.bodies[ids[k]], own = cap[k];
           if (own || !body) { if (abed[k]) { abed[k] = 0; abedN--; } restFor[k] = 0; }
@@ -684,7 +685,7 @@ export async function createRuin({ air, meadow, scene, fx, say, turn, slowCard =
         mesh.setMatrixAt(ids.length + i, m.compose(P, Q, S.set(sz[0], sz[1], sz[2])).premultiply(base));
       }
       if (!moved) im.clearUpdateRanges?.();
-      im.addUpdateRange?.(ids.length * 16, halves.length * 16); im.needsUpdate = true; halvesNew = false;
+      if (halves.length) { im.addUpdateRange?.(ids.length * 16, halves.length * 16); im.needsUpdate = true; } halvesNew = false;
     }
   }
   draw();
