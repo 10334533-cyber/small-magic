@@ -44,6 +44,15 @@ export function createPage(renderer) {
         I += sgLine(abs(r - 0.705), 0.005, px) * step(0.36, fract((a - turn * 0.6) / 6.2832 * 30.0));
         return I;
       }
+      // (2D value noise, and folds of cloth made of it: noise whose own coordinates are pushed about by noise, strongly,
+      // as a noise texture's Distortion does, so that its bands are drawn into the flowing folds of a cloth)
+      float vn2(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y); }
+      float clothN(vec2 p, float t) {
+        vec2 w = vec2(vn2(p * 0.9 + vec2(0.0, t * 0.35)), vn2(p * 0.9 + vec2(5.2, 1.3) - vec2(t * 0.3, 0.0))) - 0.5;
+        vec2 w2 = vec2(vn2(p * 1.7 + w * 2.0 + 9.1), vn2(p * 1.7 + w * 2.0 + 3.7 + t * 0.2)) - 0.5;
+        vec2 q = p + w * 3.2 + w2 * 1.4;
+        return vn2(q) * 0.65 + vn2(q * 2.1 + 4.0) * 0.35;
+      }
       float vnoise(float x) { float i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f); return mix(hash(vec2(i, 1.7)), hash(vec2(i + 1.0, 1.7)), f); }
       // The Cleave's rings lie in the world, round the middle of the cut, each in a sheet of its own (N: which way
       // that sheet faces): where the ray through a point of the view meets it, and how far that is from the middle
@@ -208,9 +217,15 @@ export function createPage(renderer) {
           float rip = sin(skT * 40.0 - uSkyDir.z * 9.0) * 0.5 + 0.5, wav = sin(dot(skOff, across) / max(skW, 1e-4) * 9.0 + uSkyDir.z * 5.0);
           vec2 src = skAB * skT * 0.1 + skOff * min(uSky.z / max(skW, 1e-4), 3.0) * 0.55 + across * wav * min(skW, 0.12) * 0.09 * (0.6 + 0.4 * rip);
           at = mix(at, (uSkyDir.w > 0.5 ? skBase - skAB * skT * 0.1 / asp0 : uSky.xy) + src / asp0, smoothstep(0.0, 0.35, skF));
-          { float sxn = dot(skOff, across) / max(skW, 1e-4), ph = sxn * 6.0 + sin(skT * 7.0 - uSkyDir.z * 1.6 + sxn * 1.5) * 1.6 + sin(skT * 3.0 + uSkyDir.z * 0.9) * 0.6 + sin(sxn * 13.0 + skT * 4.0 - uSkyDir.z) * 0.25;
+          { float sxn = dot(skOff, across) / max(skW, 1e-4);
+            // (its folds: the cloth's noise along it and across it, in its own measures, moving as it does; laid over
+            // the folds it had, which run across it, so that it is still seen to be pulled one way)
+            vec2 cq = vec2(skT * length(skAB) * 7.0, sxn * 1.8);
+            float cn = clothN(cq, uSkyDir.z), cn2 = clothN(cq + vec2(0.37, 0.0), uSkyDir.z);
+            float ph = sxn * 3.0 + cn * 14.0 + sin(skT * 3.0 + uSkyDir.z * 0.9) * 0.6;
             skFold = sin(ph); skFoldW = skF * (1.0 - smoothstep(0.85, 1.0, abs(sxn)));
-            at += across * cos(ph) * 0.008 * skFoldW / asp0; }
+            vec2 along = skAB / max(length(skAB), 1e-4);
+            at += (across * cos(ph) * 0.013 + along * (cn2 - cn) * 0.9) * skFoldW / asp0; }
           if (uSkyB.w > 0.0) {
             vec2 sg = vec2(skT * length(skAB) * 18.0, dot(skOff, across) / max(skW, 1e-4) * 2.2), si = floor(sg), sf = fract(sg);
             float e1 = 9.0, e2 = 9.0; vec2 sn = vec2(0.0);
