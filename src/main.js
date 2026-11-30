@@ -959,7 +959,7 @@ if (!capture) {
       const b = document.createElement('button'); b.dataset.m = m; b.textContent = text;
       b.style.cssText = 'font:600 15px Georgia,serif;letter-spacing:.14em;text-transform:uppercase;color:#f6ead0;background:rgba(17,12,34,.72);border:1px solid #f1d9a4;border-radius:22px;padding:10px 22px;cursor:pointer;box-shadow:0 2px 12px #0008;';
       b.addEventListener('mouseenter', () => { b.style.background = 'rgba(60,40,90,.85)'; }); b.addEventListener('mouseleave', () => { b.style.background = 'rgba(17,12,34,.72)'; });
-      b.addEventListener('click', (e) => { e.stopPropagation(); const vs = m !== 'dummy'; rival.dummy = !vs; life.dummy = m !== 'rival'; modes.remove(); start(false); if (m === 'train') training.start(); else training.stop(); });
+      b.addEventListener('click', (e) => { e.stopPropagation(); const vs = m !== 'dummy'; rival.dummy = !vs; life.dummy = m !== 'rival'; life.harm = m === 'rival'; modes.remove(); start(false); if (m === 'train') training.start(); else training.stop(); });
       modes.appendChild(b);
     }
     begin.after(modes);

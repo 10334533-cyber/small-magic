@@ -6,12 +6,12 @@
 // back a few seconds later, whole, where it first stood. The bars: yours at the foot of the view, the rival's at its
 // head, each with a trail that shows what was just lost, and a flash at the edge of the view when you are struck.
 
-const MOST = 100, YOU_BACK = 3, RIVAL_BACK = 4, NO_HARM = true;
+const MOST = 100, YOU_BACK = 3, RIVAL_BACK = 4;
 
 export function createLife({ parent = document.body } = {}) {
   const css = `
     #life { position: fixed; inset: 0; pointer-events: none; z-index: 20; font: 600 12px/1 Georgia, serif; letter-spacing: .14em; color: #f4ecd8; text-transform: uppercase; }
-    #life .bar { display: none !important; }
+    #life:not(.harm) .bar { display: none !important; }
     #life .bar { position: absolute; left: 50%; transform: translateX(-50%); width: min(340px, 60vw); }
     #life .you { bottom: 26px; } #life .foe { top: 24px; left: auto; right: 24px; transform: none; width: min(300px, 40vw); }
     #life .name { text-align: center; margin-bottom: 6px; text-shadow: 0 1px 3px #000a; }
@@ -32,11 +32,11 @@ export function createLife({ parent = document.body } = {}) {
   const root = document.createElement('div'); root.id = 'life';
   root.innerHTML = `
     <div class="hurt"></div>
-    <div class="down"><div>Vaincu</div></div>
+    <div class="down"><div>Defeated</div></div>
     <div class="bar foe"><div class="name">Rival</div><div class="well"><div class="lost"></div><div class="left"></div><div class="num"></div></div></div>
     <div class="back"></div>
     <div class="stats"></div>
-    <div class="bar you"><div class="name">Vous</div><div class="well"><div class="lost"></div><div class="left"></div><div class="num"></div></div></div>`;
+    <div class="bar you"><div class="name">You</div><div class="well"><div class="lost"></div><div class="left"></div><div class="num"></div></div></div>`;
   parent.appendChild(root);
   const q = (s) => root.querySelector(s);
   const ui = { you: { left: q('.you .left'), lost: q('.you .lost'), num: q('.you .num'), bar: q('.you') }, rival: { left: q('.foe .left'), lost: q('.foe .lost'), num: q('.foe .num'), bar: q('.foe') } };
@@ -46,6 +46,8 @@ export function createLife({ parent = document.body } = {}) {
   const hooks = { down: null, up: null, where: null };
   // (the target dummy: it is never brought down; each blow is counted, and shown where it landed)
   let dummy = false;
+  // (whether blows take life, the bars are shown, and one can go down: only in the fight against the rival)
+  let harm = false;
   const log = [], tally = { total: 0, last: 0, lastAt: -99 };
   let clock = 0, flash = 0;
 
@@ -83,8 +85,8 @@ export function createLife({ parent = document.body } = {}) {
         }
         return n;
       }
-      // (for now, no one loses any: the blow lands, is seen and felt, but takes nothing)
-      if (NO_HARM) return n;
+      // (outside the fight against the rival no one loses any: the blow lands, is seen and felt, but takes nothing)
+      if (!harm) return n;
       s.hp = Math.max(0, s.hp - n);
       show(who);
       if (who === 'you') { flash = Math.min(1, flash + 0.35 + n / 60); }
@@ -102,6 +104,8 @@ export function createLife({ parent = document.body } = {}) {
     /** The rival is a target dummy: never brought down, every blow counted. */
     set dummy(v) { dummy = Boolean(v); st.rival.hp = MOST; show('rival'); q('.foe .name').textContent = dummy ? 'Dummy' : 'Rival'; statsEl.style.display = dummy ? 'block' : 'none'; },
     get dummy() { return dummy; },
+    /** Whether blows take life and one can go down (the fight against the rival), with the bars shown; set, both whole again. */
+    set harm(v) { harm = Boolean(v); root.classList.toggle("harm", harm); api.reset(); }, get harm() { return harm; },
     /** Where on the screen the rival is now (for the numbers): fn() gives { x, y } or nothing. */
     set where(fn) { hooks.where = fn; },
     update(realDt) {
@@ -117,7 +121,7 @@ export function createLife({ parent = document.body } = {}) {
         const s = st[who];
         if (s.down <= 0) continue;
         s.down -= realDt;
-        if (who === 'rival') { backEl.textContent = `Le rival revient dans ${Math.ceil(Math.max(0, s.down))}`; backEl.style.opacity = 1; }
+        if (who === 'rival') { backEl.textContent = `The rival is back in ${Math.ceil(Math.max(0, s.down))}`; backEl.style.opacity = 1; }
         if (s.down <= 0) {
           s.down = 0; s.hp = MOST; s.last = {}; show(who);
           if (who === 'you') downEl.style.opacity = 0; else backEl.style.opacity = 0;
