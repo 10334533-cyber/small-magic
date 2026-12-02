@@ -291,13 +291,14 @@ def make_head(name, res=0.0016):
         a_, b_ = H + Vector(a_), H + Vector(b_); d = b_ - a_
         e = mb.elements.new(type='CAPSULE'); e.co = (a_ + b_) / 2; e.radius = r * K_MB; e.size_x = d.length / 2; e.stiffness = stiff
         e.rotation = Vector((1, 0, 0)).rotation_difference(d.normalized())
-    el((0, 0.008, 0.014), (0.077, 0.084, 0.082))
-    el((0, 0.03, 0.002), (0.068, 0.062, 0.07))
-    el((0, -0.026, -0.022), (0.066, 0.056, 0.066))
+    # (a compact skull; the face an oval, soft, drawn in to a small round chin with no corner at the jaw)
+    el((0, 0.004, 0.016), (0.076, 0.079, 0.08))
+    el((0, 0.022, 0.0), (0.064, 0.056, 0.066))
+    el((0, -0.022, -0.026), (0.064, 0.056, 0.058), stiff=1.8)
+    el((0, -0.034, -0.058), (0.046, 0.044, 0.036), stiff=1.8)
     for k in (1, -1):
-        cap((0.058 * k, -0.004, -0.034), (0.012 * k, -0.056, -0.084), 0.016)
-        el((0.044 * k, -0.05, -0.036), (0.026, 0.018, 0.024), stiff=1.6)
-    el((0, -0.054, -0.084), (0.015, 0.014, 0.012))
+        el((0.038 * k, -0.046, -0.04), (0.022, 0.016, 0.02), stiff=1.4)
+    el((0, -0.048, -0.082), (0.017, 0.016, 0.012), stiff=1.8)
     el((0, -0.078, -0.03), (0.0055, 0.01, 0.011), stiff=2.8)
     cap((0, 0.01, -0.07), (0, 0.006, -0.13), 0.021)
     bpy.context.view_layer.update()
@@ -355,7 +356,7 @@ def face_image(name='RZ face'):
         a = np.maximum(a, f)
 
     line = lambda d, w: 1 - sm(w * 0.45, w, np.abs(d))
-    ex, ez = np.abs(X) - 0.0305, Z - 1.533
+    ex, ez = (np.abs(X) - 0.031) / 1.1, (Z - 1.532) / 1.1
     # --- the eye: its upper lid low and nearly straight, sloping a little down outward (her sleepy look); below, a curve ---
     up = 0.0098 - 19 * (ex + 0.002) ** 2 - 0.13 * ex
     lo = -0.0108 + 17 * ex * ex + 0.085 * ex
@@ -475,9 +476,9 @@ def hair_base(name):
     def ball(c, r, neg=False):
         e = mb.elements.new(type='BALL'); e.co = c; e.radius = r * K_MB; e.use_negative = neg
     H = HEAD_C
-    el(H + Vector((0, 0.004, 0.01)), (HR[0] * 1.05, HR[1] * 1.05, HR[2] * 1.04), stiff=2.6)
-    el(H + Vector((0, 0.03, -0.028)), (0.066, 0.06, 0.058), stiff=2.6)
-    BUN = H + Vector((0, 0.1, -0.05))
+    el(H + Vector((0, 0.0, 0.012)), (HR[0] * 1.03, HR[1] * 0.97, HR[2] * 1.02), stiff=2.6)
+    el(H + Vector((0, 0.018, -0.028)), (0.062, 0.05, 0.054), stiff=2.6)
+    BUN = H + Vector((0, 0.088, -0.05))
     el(H + Vector((0, 0.075, -0.045)), (0.028, 0.024, 0.024), stiff=2.6)
     # (her face, cut out of it: deep, so the cut is inside her head; her ears, and the nape of her neck under the knot)
     el(H + Vector((0, -0.085, -0.03)), (0.074, 0.075, 0.075), neg=True, stiff=3.0)
