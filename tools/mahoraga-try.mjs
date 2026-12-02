@@ -63,5 +63,39 @@ if (args.includes('--domain')) {
   }
   await ev(() => window.lab.spells.release());
 }
+if (args.includes('--spells')) {
+  // each spell at him in turn, from where they stand, the look on his middle: what it took off him, and what he learned
+  const aimAt = () => ev(() => { const { lab } = window, m = lab.mahoraga.marks(), c = m.length ? m[0].clone().lerp(m[1], 0.5) : lab.mahoraga.at, e = lab.camera.position, d = c.clone().sub(e); lab.walker.yaw = Math.atan2(d.x, d.z); lab.walker.pitch = -Math.atan2(d.y, Math.hypot(d.x, d.z)); });
+  const life = () => ev(() => window.lab.mahoraga.life);
+  const tryIt = async (name, i, holdMs, waitMs) => {
+    await ev((i) => window.lab.spells.select(i), i); await p.waitForTimeout(250); await aimAt();
+    const was = await life();
+    await ev(() => window.lab.spells.press());
+    for (let t = 0; t < holdMs; t += 100) { await aimAt(); await p.waitForTimeout(100); }
+    await ev(() => window.lab.spells.release());
+    await p.waitForTimeout(waitMs / 2); await shot(`spell-${name}`); await p.waitForTimeout(waitMs / 2);
+    console.log(name.padEnd(8), 'life', was.toFixed(3), '->', (await life()).toFixed(3), JSON.stringify(await ev(() => window.lab.mahoraga.adapt.known.map((o) => `${o.kind}:${o.level}:${o.toward.toFixed(2)}`))));
+  };
+  await ev(() => window.lab.teleport(window.lab.mahoraga.at.x + 14, window.lab.mahoraga.at.z + 2, window.lab.mahoraga.at.x, window.lab.mahoraga.at.z));
+  await tryIt('red', 6, 120, 1200);
+  await tryIt('zoltraak', 4, 900, 2200);
+  await tryIt('purple', 9, 2300, 1800);
+  await tryIt('earth', 0, 900, 2500);
+}
+if (args.includes('--hole')) {
+  // their Hollow Purple through him; then looked at from beside, close, as the hole closes
+  const aimAt = () => ev(() => { const { lab } = window, m = lab.mahoraga.marks(), c = m.length ? m[0].clone().lerp(m[1], 0.5) : lab.mahoraga.at, e = lab.camera.position, d = c.clone().sub(e); lab.walker.yaw = Math.atan2(d.x, d.z); lab.walker.pitch = -Math.atan2(d.y, Math.hypot(d.x, d.z)); });
+  await ev(() => window.lab.teleport(window.lab.mahoraga.at.x + 16, window.lab.mahoraga.at.z + 2, window.lab.mahoraga.at.x, window.lab.mahoraga.at.z));
+  await ev(() => window.lab.spells.select(9)); await p.waitForTimeout(250);
+  await ev(() => window.lab.spells.press());
+  for (let t = 0; t < 2300; t += 100) { await aimAt(); await p.waitForTimeout(100); }
+  await ev(() => window.lab.spells.release());
+  for (let i = 0; i < 14; i++) {
+    await p.waitForTimeout(300);
+    const st = await ev(() => { const { lab } = window, m = lab.mahoraga.at, e = lab.camera.position, dx = m.x - e.x, dz = m.z - e.z, l = Math.hypot(dx, dz) || 1; lab.view([m.x + (dx / l) * 2 - (dz / l) * 9, m.y + 3.4, m.z + (dz / l) * 2 + (dx / l) * 9], [m.x, m.y + 3.2, m.z]); return { life: lab.mahoraga.life.toFixed(3), hole: lab.mahoraga.holeOpen }; });
+    if (i % 2 === 0) await shot(`hole-${String(i).padStart(2, '0')}`);
+    console.log('hole', i, JSON.stringify(st));
+  }
+}
 console.log('errors', errors.slice(0, 12));
 await b.close();

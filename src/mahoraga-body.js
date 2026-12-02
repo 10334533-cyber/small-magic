@@ -542,7 +542,7 @@ function wheelGeometry() {
 // as he stands to be skinned, and how far across), driven in before he is skinned, so nothing is seen through; and the
 // stump of his left forearm (`uArm`, what is left of it being drawn in by its bone: see `fore`).
 function material(air, own) {
-  const m = new THREE.MeshLambertMaterial({ color: 0xffffff });
+  const m = new THREE.MeshLambertMaterial({ color: 0xffffff, side: THREE.DoubleSide });
   m.onBeforeCompile = (s) => {
     air.share(s);
     Object.assign(s.uniforms, own);
@@ -562,12 +562,18 @@ function material(air, own) {
       .replace('#include <project_vertex>', '#include <project_vertex>\n  vWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;');
     s.fragmentShader = AIR + /* glsl */ `
       uniform vec3 uEmerge; uniform float uHit; uniform float uBurn; uniform float uRime; uniform float uWound; uniform float uHeal; uniform vec2 uAdapt; uniform float uGone; uniform float uGlow; uniform vec3 uGlowCol; uniform float uInk; uniform float uLoyal; uniform vec2 uDam; uniform float uFront; uniform float uPulse; uniform float uArm;
-      uniform float uCap; uniform vec4 uSeamP; uniform float uSeamK; uniform vec4 uCutP[8]; uniform vec4 uCutC[8]; uniform vec2 uCutK[8];
+      uniform float uCap; uniform vec4 uSeamP; uniform float uSeamK; uniform vec4 uHoleA; uniform vec4 uHoleW; uniform vec4 uCutP[8]; uniform vec4 uCutC[8]; uniform vec2 uCutK[8];
       varying float vDent; varying vec3 vCol; varying vec4 vInfo; varying vec3 vWorld; varying vec3 vNw; varying vec3 vRest;
       ` + s.fragmentShader
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n  normal = directionalLights[0].direction;')
       .replace('#include <opaque_fragment>', /* glsl */ `
   float kind = vInfo.x, ao = vInfo.y, hgt = vInfo.z, extra = vInfo.w;
+  // (a hole through him, where a Hollow Purple went: along uHoleW from uHoleA, uHoleA.w across, as he stood)
+  float holeD = 9.0;
+  if (uHoleA.w > 0.001) {
+    holeD = length(cross(vRest - uHoleA.xyz, uHoleW.xyz)) + (aNoise3(vRest * 31.0) - 0.5) * 0.02;
+    if (holeD < uHoleA.w) discard;
+  }
   // (risen out of shadow: nothing of him under the shadow's face, and what has just come up through it still dripping)
   if (vWorld.y < uEmerge.x) discard;
   float n1 = aNoise3(vRest * 26.0), n2 = aNoise3(vRest * 61.0 + 7.0), n3 = aNoise3(vRest * 9.0 - 3.0);
@@ -678,6 +684,14 @@ function material(air, own) {
   c += vec3(1.6, 1.15, 0.45) * uLoyal * (1.0 - ao) * 0.6 * skin;
   // struck
   c = mix(c, vec3(1.0, 0.97, 0.9), uHit * 0.7);
+  // the hole: its edge raw and dark red, lit gold as it closes; and the inside of him, through it, red and wet
+  if (uHoleA.w > 0.001) {
+    float edge = 1.0 - smoothstep(uHoleA.w, uHoleA.w + 0.035, holeD);
+    vec3 raw2 = mix(vec3(0.22, 0.015, 0.03), vec3(0.55, 0.07, 0.08), aNoise3(vRest * 47.0));
+    if (!gl_FrontFacing && kind < 0.5) c = raw2 * (0.5 + 0.5 * shade);
+    c = mix(c, raw2, edge * 0.9);
+    c += vec3(2.4, 1.6, 0.7) * edge * uHoleW.w;
+  }
   // a half of him, cut through: what is seen through the cut is the inside of him, red and wet; and as the halves are
   // put back, light in the seam
   if (uCap > 0.5) {
@@ -760,6 +774,7 @@ export function createBody({ air, data = buildGeometry() }) {
     uEmerge: { value: new THREE.Vector3(-1e4, 0.6, 0) }, uHit: { value: 0 }, uBurn: { value: 0 }, uRime: { value: 0 }, uWound: { value: 0 }, uHeal: { value: 0 },
     uAdapt: { value: new THREE.Vector2(0, 0) }, uGone: { value: 0 }, uGlow: { value: 0.3 }, uGlowCol: { value: new THREE.Color(1.0, 0.86, 0.55) }, uInk: { value: 0 }, uLoyal: { value: 0 },
     uDam: { value: new THREE.Vector2() }, uFront: { value: 2 }, uPulse: { value: 0 }, uArm: { value: 0 }, uSites: { value: SITES.map(() => new THREE.Vector4()) },
+    uHoleA: { value: new THREE.Vector4() }, uHoleW: { value: new THREE.Vector4(0, 0, 1, 0) },
     uCutP: { value: Array.from({ length: 8 }, () => new THREE.Vector4()) }, uCutC: { value: Array.from({ length: 8 }, () => new THREE.Vector4()) }, uCutK: { value: Array.from({ length: 8 }, () => new THREE.Vector2()) },
   };
   // (each place a piece can be broken out of him, laid on his skin: the nearest point of it)
@@ -790,8 +805,8 @@ export function createBody({ air, data = buildGeometry() }) {
   const wheelOwn = { ...own, uEmerge: { value: new THREE.Vector3(-1e4, 0.6, 0) }, uHit: { value: 0 }, uBurn: { value: 0 }, uRime: { value: 0 }, uWound: { value: 0 }, uHeal: { value: 0 }, uAdapt: { value: new THREE.Vector2(0, 0) }, uGone: { value: 0 }, uInk: { value: 0 }, uGlow: { value: 0 }, uLoyal: { value: 0 },
     // (it is never broken, whatever is done to him)
     uDam: { value: new THREE.Vector2() }, uFront: { value: 2 }, uPulse: { value: 0 }, uArm: { value: 0 }, uSites: { value: SITES.map(() => new THREE.Vector4()) },
-    // (nor cut)
-    uCutC: { value: Array.from({ length: 8 }, () => new THREE.Vector4()) } };
+    // (nor cut, nor holed)
+    uCutC: { value: Array.from({ length: 8 }, () => new THREE.Vector4()) }, uHoleA: { value: new THREE.Vector4() } };
   const wheelMat = material(air, wheelOwn);
   wheelMat.customProgramCacheKey = () => 'mahoraga-wheel';
   const wheel = new THREE.Mesh(wgeo, wheelMat);
@@ -886,19 +901,21 @@ export function createBody({ air, data = buildGeometry() }) {
      * off along `plane` (a THREE.Plane in the world: what is on its far side is kept). `seam` is the plane the seam's
      * light is along (it moves with the half). Moved as a whole by its `matrixWorld`.
      */
-    half(plane, seam) {
+    half(plane, seam) { return api.piece([plane], seam); },
+    /** A piece of him as he stands now, held so: what is on the far side of every one of `planes` (THREE.Plane, the world). */
+    piece(planes, seam, shadow = true) {
       rig.updateMatrixWorld(true);
       const frozen = bones.map((b) => { const o = new THREE.Bone(); o.matrixWorld.copy(b.matrixWorld); o.matrixAutoUpdate = false; o.matrixWorldAutoUpdate = false; return o; });
       const skel = new THREE.Skeleton(frozen, mesh.skeleton.boneInverses.map((m) => m.clone()));
       const pieceOwn = { ...own, uCap: { value: 1 }, uSeamP: { value: seam.v }, uSeamK: seam.k };
       const m = material(air, pieceOwn);
-      m.side = THREE.DoubleSide; m.clippingPlanes = [plane]; m.clipShadows = true;
+      m.side = THREE.DoubleSide; m.clippingPlanes = planes.map((q) => q.clone()); m.clipShadows = true;
       const piece = new THREE.SkinnedMesh(geo, m);
       piece.bindMode = 'detached';
       piece.bind(skel, mesh.bindMatrix);
       piece.bindMatrixInverse.identity();
       piece.matrixAutoUpdate = false; piece.matrixWorldAutoUpdate = false; piece.matrixWorld.identity();
-      piece.castShadow = true; piece.receiveShadow = true; piece.frustumCulled = false;
+      piece.castShadow = shadow; piece.receiveShadow = true; piece.frustumCulled = false;
       // (where each of his joints was, in the world: what the half is held by, and lies on)
       piece.userData.joints = frozen.map((o) => new THREE.Vector3().setFromMatrixPosition(o.matrixWorld));
       piece.userData.dispose = () => { m.dispose(); skel.dispose(); };

@@ -40,7 +40,7 @@ export const SPELLS = [
   { key: 'red', name: 'Red', colour: '#ff3b2f', pour: false, sides: 9, art: false, says: 'A cone of force that throws everything before you off its feet. Red meeting Blue makes a Hollow Purple.', cast: 'Press to throw it; the other button looses a red light that bursts where it strikes' },
   { key: 'time', name: 'Time', colour: '#ffd98a', pour: false, sides: 12, says: 'Everything stops where it is, and you walk on. Wound back, what was broken mends. While it is in hand your stand is at your back.', cast: 'Press to stop time, hold to wind it back, press again to let it go; the right button, your stand\'s blow; held, its rush' },
   { key: 'cleave', name: 'Cleave', colour: '#fff1c9', pour: false, sides: 2, says: 'A line drawn across the view. Everything it crosses comes apart along it, the hill too, and Mahoraga with it, for a while.', cast: 'Click to stop time, drag the line, let go to cut; the other button throws a lattice of cuts' },
-  { key: 'purple', name: 'Hollow Purple', colour: '#b46bff', pour: false, sides: 6, says: 'Blue and red brought together before you. Once they are one, let go: a sphere goes straight out, and whatever it passes through is gone.', cast: 'Hold to gather, let go to throw' },
+  { key: 'purple', name: 'Hollow Purple', colour: '#b46bff', pour: false, sides: 6, says: 'Draw and Spurn, blue and red, brought together and made one, and thrown: whatever it passes through is simply gone, leaving a clean round trench.', cast: 'Hold to make it, let go to throw; hold on for its four lines, and it is unbound, nearly twice the size' },
   // (on -: the Ten Shadows, held through the words; Oddava's, mahoraga.js)
   { key: 'mahoraga', name: 'Mahoraga', colour: '#e6d6ae', pour: false, sides: 8, art: false, says: 'The Ten Shadows: the Divine General Mahoraga. He hunts you, and learns from each attack he survives; the wheel over his head turns, and he grows. Cut him with the Cleave and he puts himself back together.', cast: 'Hold through the four lines to summon him; let go sooner and nothing comes; bring him down to make him yours; once tamed, press - again to switch rituals' },
   { key: 'colossus', name: 'Colossus', colour: '#ffd27a', pour: false, sides: 10, sandbox: true },
@@ -177,7 +177,7 @@ export function createSpells({ mahoraga = null, entities = null, blueMoon = null
       const rawDown = down, rawAlt = altNow; raw.down = down; raw.alt = altNow;
       if (cloth) cloth.armed = false;
       for (const k in cd) cd[k] = Math.max(0, cd[k] - realDt);
-      const busyNow = blueHeld || Boolean(sky?.grabbing) || Boolean(sky?.charging) || Boolean(earth?.drawing) || (spell.key === 'zoltraak' && zoltraak && zoltraak.phase !== 'idle') || (spell.key === 'cleave' && cleave && cleave.phase !== 'idle') || (spell.key === 'barrier' && barrier?.phase === 'draw') || (spell.key === 'domain' && domain && domain.phase !== 'idle') || (spell.key === 'purple' && purple && (purple.phase === 'gather' || purple.phase === 'ready')) || (spell.key === 'time' && time && time.phase !== 'idle') || (spell.key === 'blue' && Boolean(gojo?.tracing));
+      const busyNow = blueHeld || Boolean(sky?.grabbing) || Boolean(sky?.charging) || Boolean(earth?.drawing) || (spell.key === 'zoltraak' && zoltraak && zoltraak.phase !== 'idle') || (spell.key === 'cleave' && cleave && cleave.phase !== 'idle') || (spell.key === 'barrier' && barrier?.phase === 'draw') || (spell.key === 'domain' && domain && domain.phase !== 'idle') || (spell.key === 'purple' && purple && purple.phase === 'form') || (spell.key === 'time' && time && time.phase !== 'idle') || (spell.key === 'blue' && Boolean(gojo?.tracing));
       if (meleeOn || ((cd[spell.key] ?? 0) > 0 && !busyNow)) down = false;
       // (held or felled by Mahoraga, nothing is cast: but the words go on being said)
       if (mahoraga?.locked && !(spell.key === 'mahoraga' && mahoraga.phase === 'ritual')) down = false;
@@ -309,10 +309,11 @@ export function createSpells({ mahoraga = null, entities = null, blueMoon = null
         else if (domain.phase === 'rise' || domain.phase === 'live') { power = 2.4; circle = 1; target = domain.centre; seal = 1; U.uSeal.value.z = domain.radius; kick = Math.max(kick, domain.phase === 'rise' ? 1.2 : 0); }
         hold = 0;
       } else if (spell.key === 'purple' && purple) {
-        // Hollow Purple: held, blue and red come together before the eye; once they are one, let go and it goes (purple.js)
-        purple.hold(down && (cooldown <= 0 || purple.phase === 'gather' || purple.phase === 'ready'), camera.position, dir, dt);
-        if (purple.phase === 'gather') { power = 1.2 + 1.5 * purple.charge; circle = 0.3 + 0.7 * purple.charge; }
-        else if (purple.phase === 'ready') { power = 2.8 + 0.4 * Math.sin(U.uNow.value * 22); circle = 1; }
+        // Hollow Purple, as Oddava made it: held, Draw and Spurn are made and brought together; let go once they are one,
+        // it is thrown; held on, its four lines are said, and it is more (lance.js)
+        purple.hold(down && (cooldown <= 0 || purple.phase === 'form'), dt, realDt, camera.position, dir, tip);
+        if (purple.phase === 'form') { const c = purple.charge; power = 1.3 + 1.2 * c + 0.8 * purple.chanted; circle = 0.3 + 0.7 * c; }
+        if (purple.phase === 'fly') { power = 2.2; circle = 1; }
         if (purple.fired) { kick = 1.8; cooldown = 1.2; cd.purple = COOL.purple; }
         hold = 0;
       } else if (spell.key === 'mahoraga' && mahoraga) {

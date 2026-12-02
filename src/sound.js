@@ -1148,8 +1148,118 @@ export function createSound({ offline = 0 } = {}) {
     }
     void dt;
   }
+  // The Void Lance. Draw is a deep hum that draws in, air rushing toward it; Red a harder buzz over it that pushes
+  // out. Brought together the two beat against each other, faster and faster, until they are one note; and the world
+  // goes quiet round it, a low chord that throbs, with a crackle in it. Each line of the incantation is a low bell,
+  // and the chord is said deeper with it. Thrown: a crack, the world stepped back, and a tearing roar that goes away
+  // from you, with the ground's rumble under it; and as it takes things, a hiss where each was.
+  let hp = null, hpTook = 0;
+  function hpLayer(v, nodes, gain, sources) { const g = G(0); chain(...nodes, g, v.bus); for (const s of sources) { s.start(); v.stuff.push(s); } env(g.gain, t(), [[0, 0.0001], [0.35, gain]], true); return g; }
+  function hpBegin() {
+    if (hp) hpEnd(0.05);
+    const v = { bus: G(0.9), stuff: [], layers: {} };
+    send(v.bus, { air: 0.3, hills: 0.1 });
+    // Blue: two sines a little apart, and air drawn in toward it
+    const b1 = O('sine', 55), b2 = O('sine', 110.6), bl = F('lowpass', 600, 0.7), bm = G(1);
+    b1.connect(bm); b2.connect(G(0.45)).connect(bm);
+    v.layers.blue = { g: hpLayer(v, [bm, bl], 0.42, [b1, b2]), o: [b1, b2] };
+    const nb = noise('pink', t()), nbf = F('bandpass', 900, 1.6), nbg = G(0);
+    chain(nb, nbf, nbg, v.bus); v.stuff.push(nb);
+    env(nbf.frequency, t(), [[0, 2600], [0.6, 500]], true); env(nbg.gain, t(), [[0, 0.0001], [0.5, 0.22], [0.62, 0.08]], true);
+    v.layers.air = { g: nbg, f: nbf };
+    hp = v;
+  }
+  function hpRed() {
+    const v = hp; if (!v) return;
+    const r = O('sawtooth', 82.4), r2 = O('square', 164.3), rf = F('bandpass', 700, 2.2), rm = G(1);
+    r.connect(rm); r2.connect(G(0.25)).connect(rm);
+    const g = hpLayer(v, [rm, shaper(2.5), rf], 0.13, [r, r2]);
+    env(rf.frequency, t(), [[0, 300], [0.4, 900]], true);
+    v.layers.red = { g, o: [r, r2] };
+  }
+  function hpMeet() {
+    const v = hp; if (!v) return;
+    const at = t(), T = 0.6;
+    // (each pulled to the same note: the beat between them quickens and is gone)
+    for (const o of v.layers.blue?.o ?? []) o.frequency.exponentialRampToValueAtTime(o.frequency.value * (73.42 / 55), at + T);
+    for (const o of v.layers.red?.o ?? []) o.frequency.exponentialRampToValueAtTime(o.frequency.value * (73.6 / 82.4), at + T);
+    if (v.layers.air) { env(v.layers.air.f.frequency, at, [[0, 500], [T, 3200]], true); env(v.layers.air.g.gain, at, [[0, 0.08], [T * 0.9, 0.3], [T, 0.0001]], true); }
+  }
+  function hpMade() {
+    const v = hp; if (!v) return;
+    const at = t();
+    for (const k of ['blue', 'red']) if (v.layers[k]) v.layers[k].g.gain.setTargetAtTime(0.0001, at, 0.05);
+    // the meeting: a ringing like struck glass, and a blow felt more than heard
+    for (const [f, g] of [[1174.7, 0.12], [1762, 0.07], [2349, 0.04]]) { const o = O('sine', f), e = G(0); chain(o, e, v.bus); env(e.gain, at, [[0, 0.0001], [0.004, g], [1.8, 0.0001]], true); o.start(at); o.stop(at + 1.9); }
+    thud(at, 0.7, 0.9, head);
+    // the chord it is: low, a fifth and an octave over it, each a little out so that it throbs
+    const m = G(1), lf = F('lowpass', 900, 0.8);
+    const os = [[73.42, 1], [73.9, 0.6], [110.1, 0.5], [146.8, 0.32], [220.4, 0.12]].map(([f, g]) => { const o = O(f > 200 ? 'triangle' : 'sine', f); o.connect(G(g)).connect(m); return o; });
+    const dg = hpLayer(v, [m, lf], 0.36, os);
+    // (and the crackle of it: noise let through in short uneven bursts)
+    const cn = noise('white', at), cf = F('highpass', 3500, 0.7), cg = G(0);
+    chain(cn, cf, cg, v.bus); v.stuff.push(cn);
+    for (const r of [31, 47, 73]) { const l = O('sine', r * (0.9 + 0.2 * R())); chain(l, G(0.017), cg.gain); l.start(at); v.stuff.push(l); }
+    v.layers.drone = { g: dg, o: os, crackle: cg, low: lf };
+    // (the world steps back from it)
+    beds.gain.setTargetAtTime(0.25, at, 0.4);
+  }
+  function hpWord(line, big) {
+    const at = t(), base = big ? 73.42 : [98, 110, 123.47, 130.81][line ?? 0] ?? 98;
+    // a low bell: its note, and the partials that make it a bell and not a tone
+    for (const [k, g, d] of [[1, 0.22, 3.2], [2.0, 0.08, 2.2], [2.76, 0.07, 1.6], [5.4, 0.03, 0.9]]) { const o = O('sine', base * k * (big ? 1 : 2)), e = G(0); chain(o, e, head); env(e.gain, at, [[0, 0.0001], [0.006, g * (big ? 1.2 : 0.8)], [d, 0.0001]], true); o.start(at); o.stop(at + d + 0.05); }
+    if (big) thud(at, 0.5, 1.2, head);
+    // (and the chord is said deeper)
+    if (hp?.layers.drone && line !== null && line !== undefined) { hp.layers.drone.g.gain.setTargetAtTime(0.36 + 0.06 * (line + 1), at, 0.2); hp.layers.drone.low.frequency.setTargetAtTime(900 + 250 * (line + 1), at, 0.3); }
+  }
+  function hpEnd(over = 0.15) {
+    const v = hp; if (!v) return;
+    const at = t();
+    v.bus.gain.cancelScheduledValues(at); v.bus.gain.setTargetAtTime(0, at, over / 3);
+    for (const s of v.stuff) s.stop(at + over * 2 + 0.05);
+    beds.gain.setTargetAtTime(1, at, 1.2);
+    hp = null;
+  }
+  function hpFire(o) {
+    const at = t(), big = 1 + 0.6 * (o.more ?? 0);
+    hpEnd(0.04);
+    duck(at, 0.12, 0.6);
+    // the crack of it going
+    { const n = noise('white', at, at + 0.12), hf = F('highpass', 1400, 0.7), e = G(0); chain(n, hf, e, shaper(2), head); env(e.gain, at, [[0, 0.0001], [0.003, 0.9], [0.11, 0.0001]], true); }
+    thud(at, 1.0 * big, 2.4, head);
+    // the roar, tearing, going away: lower as it goes, and duller
+    const rn = noise('pink', at, at + 4.2), rb = F('bandpass', 500, 0.9), rl = F('lowpass', 4000, 0.6), rg = G(0);
+    chain(rn, rb, rl, shaper(1.8), rg); send(rg, { air: 0.4, hills: 0.5 });
+    env(rb.frequency, at, [[0, 1800], [0.25, 900], [3.8, 160]], true); env(rl.frequency, at, [[0, 6000], [3.8, 500]], true);
+    env(rg.gain, at, [[0, 0.0001], [0.03, 0.75 * big], [0.8, 0.5 * big], [4.1, 0.0001]], true);
+    // and under it the ground's own note, falling
+    const sub = O('sine', 46), sg = G(0); chain(sub, sg, mix); env(sub.frequency, at, [[0, 46], [3, 27]], true); env(sg.gain, at, [[0, 0.0001], [0.05, 0.55 * big], [3.4, 0.0001]], true); sub.start(at); sub.stop(at + 3.5);
+    beds.gain.setTargetAtTime(0.3, at, 0.05); beds.gain.setTargetAtTime(1, at + 2.5, 2);
+  }
+  function hpTake(o) {
+    const at = t();
+    if (at - hpTook < 0.07) return;
+    hpTook = at;
+    const { pan, near } = hear(o.p), much = Math.min(1, ((o.n ?? 0) + 6 * (o.trees ?? 0)) / 30), n = noise('pink', at, at + 0.4), f = F('bandpass', 1200 + 1600 * R(), 1.2), e = G(0);
+    chain(n, f, e, P(pan)); send(e, { air: 0.3 });
+    env(e.gain, at, [[0, 0.0001], [0.01, (0.08 + 0.3 * much) * (0.3 + 0.7 * near)], [0.35, 0.0001]], true);
+  }
+  function lanceCue(o) {
+    const w = o.what;
+    if (w === 'begin') hpBegin();
+    else if (w === 'red') hpRed();
+    else if (w === 'meet') hpMeet();
+    else if (w === 'made') hpMade();
+    else if (w === 'word') hpWord(o.line, o.big);
+    else if (w === 'full') { if (hp?.layers.drone) { const sub = O('sine', 36.7), g = G(0); chain(sub, g, hp.bus); hp.stuff.push(sub); sub.start(); env(g.gain, t(), [[0, 0.0001], [0.4, 0.4]], true); } }
+    else if (w === 'fire') hpFire(o);
+    else if (w === 'take') hpTake(o);
+    else if (w === 'fizzle') { if (hp) for (const k in hp.layers) for (const os of hp.layers[k].o ?? []) os.frequency.exponentialRampToValueAtTime(os.frequency.value * 0.5, t() + 0.3); hpEnd(0.3); }
+    else if (w === 'stop') hpEnd(0.1);
+  }
   function cue(what, o) {
     if (what === 'mahoraga') { mahoragaCue(o); return; }
+    if (what === 'lance') { lanceCue(o); return; }
     if (what.startsWith('gather')) { moonCue(what, o); return; }
     const at = t();
     // The Cleave: a soft glowing swoosh while the line is drawn; let go, a short ringing swoosh like a blade drawn,
