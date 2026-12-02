@@ -27,7 +27,7 @@ await ev(() => window.lab.lize.force('impale'));
 let was = '', shot = 0;
 for (let i = 0; i < 170; i++) {
   await p.waitForTimeout(45);
-  const d = await ev(() => { const { lab } = window, d = lab.lize.debug, f = lab.walker.feet; return { act: d.act, stage: d.stage, ph: d.ph, n: d.n, y: d.y, py: +(f.y - lab.world.ground(f.x, f.z)).toFixed(1), life: Math.round(lab.summoner.life), most: lab.summoner.most }; });
+  const d = await ev(() => { const { lab } = window, d = lab.lize.debug, f = lab.walker.feet; return { act: d.act, stage: d.stage, ph: d.ph, n: d.n, y: d.y, py: +(f.y - lab.world.ground(f.x, f.z)).toFixed(1), px: +f.x.toFixed(1), pz: +f.z.toFixed(1), life: Math.round(lab.summoner.life), most: lab.summoner.most }; });
   const key = `${d.stage}/${d.ph}/${d.n}`;
   if (key !== was) { was = key; console.log(i, JSON.stringify(d)); }
   if (d.stage === 'hold' || d.stage === 'toss' || d.stage === 'combo' || (d.stage === 'after' && shot < 60)) { if (i % 2 === 0 || d.ph === 'carry' || d.ph === 'fling') await p.screenshot({ path: `shots/lize-impale-${String(shot++).padStart(2, '0')}-${d.stage}-${d.ph}${d.n}.png` }); }

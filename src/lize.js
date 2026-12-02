@@ -1283,9 +1283,11 @@ export function createLize({ air, world, ruin, fx, fire, scene, camera, walker, 
           // She is with them up there, and they do not come down. Each time: gone to ash; out of ash under them, or to
           // one side (a side, then the other); her bident drawn back, and she is thrown at them behind it, and they
           // are on its points again; borne on it through the air, up and across, fire after them; and thrown off it,
-          // further up. At the last she is over them: taken on it from above, and borne down on it into the ground.
+          // hard: to one side, far across the sky, where she is before them and meets them on it coming; back the
+          // other way; up; to the side again. At the last she is over them: taken on it from above, and borne down on
+          // it into the ground.
           a.s += dt; armWant = 1; a.tuck = 1; twoHand = true; grounded = false; hover = 1; vel.set(0, 0, 0); hoverY = me.pos.y;
-          const last = a.n >= 3, borne = a.ph === 'carry' || (a.ph === 'fling' && !a.flung);
+          const last = a.n >= 4, borne = a.ph === 'carry' || (a.ph === 'fling' && !a.flung);
           // (her facing and how she stands behind it, from where it points in the world; `reach`: drawn back, 0, to thrust out, 1)
           const aim = (d, reach) => {
             if (Math.hypot(d.x, d.z) > 0.3) yaw += wrap(Math.atan2(d.x, d.z) - yaw) * Math.min(1, dt * 14);
@@ -1301,14 +1303,19 @@ export function createLize({ air, world, ruin, fx, fire, scene, camera, walker, 
             if (Math.random() < 0.8) booms.tongue(spearTip.x + rnd(0.3), spearTip.y - 0.5, spearTip.z + rnd(0.3), 0.22 + 0.3 * Math.random(), 0.42, -a.dir.x * 3, 0, -a.dir.z * 3, Math.random() < 0.4 ? PALETTE.cinder : PALETTE.warm, 0.9);
           };
           // (when they are not: kept up there, slowed)
-          if (!borne) { walker.vel.x *= Math.exp(-dt * 3); walker.vel.z *= Math.exp(-dt * 3); walker.vel.y += (0.3 - walker.vel.y) * Math.min(1, dt * 5); walker.grounded = false; }
+          if (!borne) { walker.vel.x *= Math.exp(-dt * 2.4); walker.vel.z *= Math.exp(-dt * 2.4); walker.vel.y += (0.3 - walker.vel.y) * Math.min(1, dt * 5); walker.grounded = false;
+            // (thrown, they go burning)
+            if (Math.hypot(walker.vel.x, walker.vel.y, walker.vel.z) > 7 && Math.random() < 0.7) booms.tongue(Tm.x + rnd(0.3), Tm.y - 0.6 + rnd(0.3), Tm.z + rnd(0.3), 0.2 + 0.25 * Math.random(), 0.4, 0, 0, 0, Math.random() < 0.4 ? PALETTE.cinder : PALETTE.warm, 0.9); }
           if (player.felled) { if (player.held) player.release(me); a.stage = 'after'; a.s = 0; hover = 0; }
           else if (a.ph === 'in') {
             veilWant = 1;
-            if (a.s > 0.12) {
+            // (thrown to the side, they are let go a way before she is there)
+            if (a.s > [0.12, 0.25, 0.25, 0.14, 0.27][a.n]) {
               a.side = -a.side;
-              const F = fwdOf(a.camYaw, fwd), sd = a.side, hx = [0.8, 0.98, 0.65, 0.25][a.n], fl = [[0.6, 0.8], [0.75, 0.65], [-0.3, 0.95], [0, -1]][a.n];
-              a.dir = V(F.x * sd * hx, [0.6, 0.2, 0.75, -0.97][a.n], F.z * sd * hx).normalize();
+              const F = fwdOf(a.camYaw, fwd), sd = a.side, hx = [0.85, 1, 0.85, 1, 0.25][a.n], fl = [[0.97, 0.24], [0.96, 0.28], [0.25, 0.97], [0.99, 0.12], [0, -1]][a.n];
+              a.dir = V(F.x * sd * hx, [0.5, 0.06, 0.5, 0.04, -0.97][a.n], F.z * sd * hx).normalize();
+              // (how hard they go from it, and how much it climbs as it bears them)
+              a.fv = [21, 21, 13, 23, 0][a.n]; a.rise = [0.45, 0.08, 0.55, 0.08, 0][a.n];
               a.fling = V(F.x * sd * fl[0], fl[1], F.z * sd * fl[0]).normalize();
               me.pos.copy(Tm).addScaledVector(a.dir, -5.6); me.pos.y -= 1.0 * S;
               me.pos.y = Math.max(me.pos.y, ground(me.pos.x, me.pos.z) + 0.4); hoverY = me.pos.y;
@@ -1330,7 +1337,7 @@ export function createLize({ air, world, ruin, fx, fire, scene, camera, walker, 
               snap = 40; spearSnap = 40; aim(a.dir, 1); trail(dt, 0.04); me.pos.addScaledVector(a.dir, Math.min(38 * dt, Math.max(0, dist - 2.2)));
               if (dist < 2.55 || a.s > 0.3) {
                 player.hold(me); a.ph = 'carry'; a.s = 0; a.flung = false;
-                player.burn?.((last ? 5 : 3) * (player.most / 100), me);
+                player.burn?.((last ? 5 : 2.5) * (player.most / 100), me);
                 booms.burst(Tm.clone(), last ? 1.5 : 1.1, last ? PALETTE.pale : PALETTE.warm, 0.15); shake = Math.max(shake, last ? 0.9 : 0.6); white = Math.max(white, last ? 0.15 : 0.06); say('bang', { p: Tm.clone() });
               }
             }
@@ -1339,7 +1346,7 @@ export function createLize({ air, world, ruin, fx, fire, scene, camera, walker, 
             // (borne on it: up and across, slowing; at the last, down, and into the ground)
             veilWant = 0; snap = 30; spearSnap = 30; trail(dt, 0.05);
             const k2 = a.s / 0.44, v = last ? 30 : lerp(21, 6, ease(k2));
-            if (!last) { a.dir.y += 0.5 * dt; a.dir.normalize(); }
+            if (!last) { a.dir.y += a.rise * dt; a.dir.normalize(); }
             aim(a.dir, 1); me.pos.addScaledVector(a.dir, v * dt); hoverY = me.pos.y; pin(v);
             if (Math.random() < dt * 9) player.burn?.(0.5 * (player.most / 100), me);
             if (last) {
@@ -1359,7 +1366,7 @@ export function createLize({ air, world, ruin, fx, fire, scene, camera, walker, 
             if (!a.flung) {
               pin(0);
               if (k2 > 0.6) {
-                a.flung = true; player.release(me); walker.vel.copy(a.fling).multiplyScalar(11); walker.grounded = false;
+                a.flung = true; player.release(me); walker.vel.copy(a.fling).multiplyScalar(a.fv); walker.grounded = false;
                 player.burn?.(2 * (player.most / 100)); booms.burst(Tm.clone(), 1.0, PALETTE.warm, 0.2); shake = Math.max(shake, 0.5);
               }
             }
@@ -1374,7 +1381,7 @@ export function createLize({ air, world, ruin, fx, fire, scene, camera, walker, 
         }
         // (the eye, while she has them: back and to one side, on the two of them)
         if (grabLock && act === a) {
-          const c = tmp3.copy(player.pos).setY(player.pos.y + 0.8), sd = leftOf(a.camYaw, side), air = a.stage === 'combo', far = air ? 10.5 : 8.5;
+          const c = tmp3.copy(player.pos).setY(player.pos.y + 0.8), sd = leftOf(a.camYaw, side), air = a.stage === 'combo', far = air ? 12 : 8.5;
           const wantEye = tmp.copy(c).addScaledVector(sd, far * a.camSide).add(V(0, 2.2, 0)); wantEye.y = Math.max(wantEye.y, ground(wantEye.x, wantEye.z) + 1.5);
           if (!a.eyeSet) { a.eyeSet = true; view.eye.copy(wantEye); view.target.copy(c); }
           view.eye.lerp(wantEye, Math.min(1, dt * (air ? 6 : 3))); view.target.lerp(c, Math.min(1, dt * (air ? 9 : 5))); cineFov += (-6 - cineFov) * Math.min(1, dt * 3);
