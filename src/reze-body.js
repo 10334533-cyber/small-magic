@@ -122,8 +122,8 @@ function flesh() {
   E([0.068, 1.285, -0.066], [0.058, 0.068, 0.03], 0.03);
   E([0, 1.088, -0.006], [0.086, 0.094, 0.064], 0.06);
   E([0, 1.022, 0.022], [0.078, 0.058, 0.05], 0.04);
-  E([0, 0.952, 0], [0.132, 0.094, 0.088], 0.05);
-  E([0.098, 0.925, 0.002], [0.058, 0.078, 0.072], 0.04);
+  E([0, 0.952, 0], [0.122, 0.092, 0.086], 0.05);
+  E([0.088, 0.925, 0.002], [0.054, 0.076, 0.07], 0.04);
   E([0.058, 0.895, -0.05], [0.07, 0.08, 0.064], 0.03);
   // (and cut back in: the line of her spine, and the hollow at the base of her throat)
   C([0, 1.36, -0.088], [0, 1.08, -0.07], 0.007, 0.007, 0.012, true);
@@ -198,16 +198,16 @@ function hand() {
 function hair() {
   const { P, E, C } = solids();
   const H = v3(0, 1.574, -0.014), at = (x, y, z) => H.clone().add(v3(x, y, z));
-  E(at(0, 0.014, -0.006), [0.09, 0.1, 0.1], 0.02);
+  E(at(0, 0.02, -0.008), [0.088, 0.104, 0.098], 0.02);
   const bun = v3(0, 1.505, -0.118);
   E(bun, [0.034, 0.031, 0.03], 0.012); E(bun.clone().add(v3(0, 0.016, 0.014)), [0.03, 0.03, 0.026], 0.015);
   const lock = (root, mid, tip, r0, r1, r2) => { C(root, mid, r0, r1, 0.006); C(mid, tip, r1, r2, 0.006); };
   // (round the sides and the back: down from the crown, out over the skull, in at the end; at the back, up into the knot)
   for (const deg of [52, 68, 84, 100, 118, 136, 156, 180, 204, 224, 242, 260, 276, 292, 308]) {
     const a = deg * D2R, s = Math.sin(a), c = Math.cos(a), back = deg > 140 && deg < 220;
-    const root = at(s * 0.035, 0.093, c * 0.035 - 0.01), mid = at(s * 0.104, 0.004, c * 0.1);
-    const tip = back ? bun.clone().add(v3(s * 0.025, 0.005, 0.01)) : at(s * 0.094 - c * 0.006, -0.106 + (Math.abs(s) < 0.8 ? 0.01 : 0), c * 0.088 - 0.004);
-    lock(root, mid, tip, 0.026, 0.029, back ? 0.016 : 0.008);
+    const root = at(s * 0.03, 0.098, c * 0.03 - 0.01), mid = at(s * 0.092, 0.012, c * 0.09);
+    const tip = back ? bun.clone().add(v3(s * 0.025, 0.005, 0.01)) : at(s * 0.083 - c * 0.004, -0.104 + (Math.abs(s) < 0.8 ? 0.01 : 0), c * 0.08 - 0.004);
+    lock(root, mid, tip, 0.024, 0.024, back ? 0.015 : 0.007);
   }
   // (the fringe: from the front of the crown down to her brow, swept toward her right; one lock longer, between her eyes)
   for (const deg of [-44, -30, -16, -3, 11, 25, 39]) {
@@ -412,7 +412,7 @@ function skirt() {
 function shortsLegs() {
   const out = [];
   for (const [S, k] of SIDES) {
-    const ROWS = [[0.84, 0.084, 0.08], [0.78, 0.081, 0.078], [0.735, 0.08, 0.077]], N = 30;
+    const ROWS = [[0.84, 0.077, 0.074], [0.78, 0.073, 0.07], [0.735, 0.071, 0.068]], N = 30;
     const g = loft(ROWS.map(([y, rx, rz]) => Array.from({ length: N + 1 }, (_, j) => { const a = 0.18 + ((TAU - 0.36) * j) / N + (k > 0 ? Math.PI / 2 : -Math.PI / 2) * 0 + Math.PI * 0.5 * k; const cx = (0.088 + (0.89 - y) * 0.022) * k; return v3(cx + Math.sin(a) * rx, y, 0.006 + Math.cos(a) * rz); })), false);
     out.push(finish(g, { girlOf: same(COL.shorts, K.cloth), devilOf: same(COL.shorts, K.cloth), part: 5, weights: (q) => [[S + 'UpLeg', 0.8], ['Hips', 0.2 * sstep(q.y, 0.78, 0.84)]] }));
   }
@@ -494,19 +494,19 @@ const pick = (g) => Object.fromEntries(['position', 'normal', 'aCol', 'aCol2', '
  * Her shape, worked out: every point of her and what it is, as plain arrays, so that it can be done away from the page
  * (reze-worker.js) while the meadow is played in.
  */
-export function buildGeometry() {
+export function buildGeometry({ detail = 1 } = {}) {
   const t0 = performance.now();
-  const { geo: skinGeo, ao } = sculpt(flesh(), [-0.6, -0.01, -0.17, 0.6, 1.7, 0.2], 0.0062);
+  const { geo: skinGeo, ao } = sculpt(flesh(), [-0.6, -0.01, -0.17, 0.6, 1.7, 0.2], 0.0062 / detail);
   // (her hands, finer: the left made, the right its reflection)
-  const hd = hand(), { geo: handL } = sculpt(hd.P, hd.box, 0.0028, false), handR = mirrored(handL);
+  const hd = hand(), { geo: handL } = sculpt(hd.P, hd.box, 0.0028 / Math.min(detail, 1.5), false), handR = mirrored(handL);
   const handOf = (S) => ({ girlOf: same(COL.skin, K.skin), devilOf: same(COL.glove, K.gloss), part: 6, weights: (q) => nearest(q, [S + 'Fore', S + 'Hand'], 6) });
   const body = mergeGeometries([
     finish(skinGeo, { ao, girlOf: girl, devilOf: devil, weights: bodyWeights }),
     finish(handL, handOf('L')), finish(handR, handOf('R')),
     skirt(), ...shortsLegs(), collar(),
   ]);
-  const hairGeo = sculptedPiece(hair(), [-0.14, 1.38, -0.17, 0.14, 1.78, 0.16], 0.0042, COL.hair, K.hair, false);
-  const bombGeo = sculptedPiece(bomb(), [-0.13, 1.4, -0.24, 0.13, 1.83, 0.15], 0.0048, COL.iron, K.gloss);
+  const hairGeo = sculptedPiece(hair(), [-0.14, 1.38, -0.17, 0.14, 1.78, 0.16], 0.0042 / detail, COL.hair, K.hair, false);
+  const bombGeo = sculptedPiece(bomb(), [-0.13, 1.4, -0.24, 0.13, 1.83, 0.15], 0.0048 / detail, COL.iron, K.gloss);
   const cc = cords();
   const crownGeo = pieceGeo(cc.crown, COL.iron, K.gloss, 1);
   const armCords = Object.fromEntries(['LArm', 'LFore', 'RArm', 'RFore'].map((bn) => [bn, pick(pieceGeo(mergeGeometries(cc.arms.filter((a) => a.bone === bn).map((a) => a.g.toNonIndexed())), COL.glove, K.gloss))]));
