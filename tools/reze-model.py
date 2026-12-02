@@ -58,7 +58,7 @@ def toon(name, lit, shade, spec=0.0, rim=0.12, image=None, uv=None, mask_attr=No
     ramp = N('ShaderNodeValToRGB'); ramp.location = (-300, 0)
     ramp.color_ramp.interpolation = 'EASE'
     a, b = ramp.color_ramp.elements
-    a.position, b.position = (0.08, 0.16) if soft else (0.3, 0.36)
+    a.position, b.position = (0.05, 0.3) if soft else (0.16, 0.48)
     a.color, b.color = (*shade, 1), (*lit, 1)
     L(s2r.outputs['Color'], ramp.inputs['Fac'])
     col = ramp.outputs['Color']
@@ -106,12 +106,12 @@ def toon(name, lit, shade, spec=0.0, rim=0.12, image=None, uv=None, mask_attr=No
         # (a ring of light round the head at height `ring`, wavering, where it does not face the eye squarely)
         tc = N('ShaderNodeTexCoord'); sep = N('ShaderNodeSeparateXYZ'); L(tc.outputs['Object'], sep.inputs[0])
         ang = N('ShaderNodeMath'); ang.operation = 'ARCTAN2'; L(sep.outputs['X'], ang.inputs[0]); L(sep.outputs['Y'], ang.inputs[1])
-        a14 = N('ShaderNodeMath'); a14.operation = 'MULTIPLY'; a14.inputs[1].default_value = 24; L(ang.outputs[0], a14.inputs[0])
+        a14 = N('ShaderNodeMath'); a14.operation = 'MULTIPLY'; a14.inputs[1].default_value = 30; L(ang.outputs[0], a14.inputs[0])
         sn = N('ShaderNodeMath'); sn.operation = 'SINE'; L(a14.outputs[0], sn.inputs[0])
-        wob = N('ShaderNodeMath'); wob.operation = 'MULTIPLY_ADD'; wob.inputs[1].default_value = 0.0035; wob.inputs[2].default_value = ring; L(sn.outputs[0], wob.inputs[0])
+        wob = N('ShaderNodeMath'); wob.operation = 'MULTIPLY_ADD'; wob.inputs[1].default_value = 0.0018; wob.inputs[2].default_value = ring; L(sn.outputs[0], wob.inputs[0])
         dz = N('ShaderNodeMath'); dz.operation = 'SUBTRACT'; L(sep.outputs['Z'], dz.inputs[0]); L(wob.outputs[0], dz.inputs[1])
         ab = N('ShaderNodeMath'); ab.operation = 'ABSOLUTE'; L(dz.outputs[0], ab.inputs[0])
-        band = N('ShaderNodeMapRange'); band.inputs['From Min'].default_value = 0.003; band.inputs['From Max'].default_value = 0.008; band.inputs['To Min'].default_value = 0.32; band.inputs['To Max'].default_value = 0.0; band.clamp = True
+        band = N('ShaderNodeMapRange'); band.inputs['From Min'].default_value = 0.003; band.inputs['From Max'].default_value = 0.008; band.inputs['To Min'].default_value = 0.16; band.inputs['To Max'].default_value = 0.0; band.clamp = True
         L(ab.outputs[0], band.inputs['Value'])
         rg = N('ShaderNodeMix'); rg.data_type = 'RGBA'; rg.blend_type = 'ADD'; L(band.outputs['Result'], rg.inputs['Factor']); L(col, rg.inputs['A']); rg.inputs['B'].default_value = (0.55, 0.5, 0.95, 1)
         col = rg.outputs['Result']
@@ -264,35 +264,57 @@ HEAD_C = Vector((0, 0.008, 1.548))
 HR = (0.08, 0.088, 0.096)
 
 
-def make_head(name):
-    bpy.ops.mesh.primitive_uv_sphere_add(segments=72, ring_count=54, radius=1, location=(0, 0, 0))
-    ob = bpy.context.active_object; ob.name = name
-    for c in ob.users_collection:
-        c.objects.unlink(ob)
-    link(ob)
-    co = np.array([v.co[:] for v in ob.data.vertices])
-    ux, uy, uz = co[:, 0], co[:, 1], co[:, 2]
-    x, y, z = ux * HR[0], uy * HR[1], uz * HR[2]
-    low = np.clip(-uz, 0, 1)
-    front = np.clip(-uy, 0, 1)
-    # (the jaw: straight lines in from the cheeks to a small chin, a little forward)
-    x *= 1 - 0.4 * low ** 1.25
-    y = y * (1 - 0.3 * low * (uy > 0)) - 0.016 * low ** 2.4 * front
-    z += 0.008 * low ** 2
-    # (the face flatter than the skull; the cheeks a little full under the eyes)
-    y = np.where(uy < 0, y * (0.86 + 0.1 * low), y * 1.04)
-    x *= 1 + 0.03 * gauss((uz + 0.25) ** 2, 0.18) * front
-    # (a small nose, barely)
-    y -= 0.0035 * gauss(ux ** 2 * 4 + (uz + 0.12) ** 2, 0.06) * front ** 4
-    # (the back of the skull full and round)
-    y += 0.008 * np.clip(uy, 0, 1) ** 2 * np.clip(uz + 0.3, 0, 1)
-    co = np.stack([x, y, z], 1) + np.array(HEAD_C)
-    for v, p in zip(ob.data.vertices, co):
-        v.co = p
-    ob.data.update()
-    smooth_shade(ob)
-    sub = ob.modifiers.new('Sub', 'SUBSURF'); sub.levels = 1; sub.render_levels = 2
-    return ob
+def make_head(name, res=0.0016):
+    """Her head in melted volumes: a round skull, fuller behind; the face before it, flat; the cheeks; the jaw in two
+    straight lines down to a small chin; a small nose; her ears; laid out again finer and smoothed."""
+    mb = bpy.data.metaballs.new(name); mb.resolution = res; mb.render_resolution = res; mb.threshold = 0.6
+    ob = link(bpy.data.objects.new(name + ' mb', mb))
+    H = HEAD_C
+
+    def el(c, axes, neg=False, stiff=2.0):
+        e = mb.elements.new(type='ELLIPSOID'); r = max(axes)
+        e.co = H + Vector(c); e.radius = r * K_MB; e.size_x, e.size_y, e.size_z = (x / r for x in axes); e.use_negative = neg; e.stiffness = stiff
+
+    def cap(a_, b_, r, stiff=2.0):
+        a_, b_ = H + Vector(a_), H + Vector(b_); d = b_ - a_
+        e = mb.elements.new(type='CAPSULE'); e.co = (a_ + b_) / 2; e.radius = r * K_MB; e.size_x = d.length / 2; e.stiffness = stiff
+        e.rotation = Vector((1, 0, 0)).rotation_difference(d.normalized())
+    el((0, 0.008, 0.014), (0.077, 0.084, 0.082))
+    el((0, 0.03, 0.002), (0.068, 0.062, 0.07))
+    el((0, -0.026, -0.022), (0.066, 0.056, 0.066))
+    for k in (1, -1):
+        cap((0.058 * k, -0.004, -0.034), (0.012 * k, -0.056, -0.084), 0.016)
+        el((0.044 * k, -0.05, -0.036), (0.026, 0.018, 0.024), stiff=1.6)
+    el((0, -0.054, -0.084), (0.015, 0.014, 0.012))
+    el((0, -0.078, -0.03), (0.0055, 0.01, 0.011), stiff=2.8)
+    cap((0, 0.01, -0.07), (0, 0.006, -0.13), 0.021)
+    bpy.context.view_layer.update()
+    me = bpy.data.meshes.new_from_object(ob.evaluated_get(bpy.context.evaluated_depsgraph_get()))
+    out = link(bpy.data.objects.new(name, me))
+    bpy.data.objects.remove(ob); bpy.data.metaballs.remove(mb)
+    bm = bmesh.new(); bm.from_mesh(me); bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=1e-6); bm.to_mesh(me); bm.free()
+    rm = out.modifiers.new('Even', 'REMESH'); rm.mode = 'VOXEL'; rm.voxel_size = 0.0017
+    cs = out.modifiers.new('Settle', 'CORRECTIVE_SMOOTH'); cs.iterations = 8; cs.use_only_smooth = True
+    apply_all(out)
+    # (her ears: made apart and set on, between the height of her brow and of her nose: a rim, a hollow in it, a lobe)
+    bm = bmesh.new(); bm.from_mesh(out.data)
+    for k in (1, -1):
+        ret = bmesh.ops.create_uvsphere(bm, u_segments=24, v_segments=16, radius=1.0)
+        vs = ret['verts']
+        for v in vs:
+            x, y, z = v.co
+            # (flat, long, the top wider than the lobe; a hollow on its outer face; turned back a little)
+            w = 0.0145 * (1 - 0.25 * max(0.0, -z))
+            px, py, pz = x * 0.0055, y * w, z * 0.023
+            if x > 0.2:
+                px -= 0.0042 * math.exp(-((y * 1.3) ** 2 + (z - 0.1) ** 2) / 0.18)
+            py, pz = py * math.cos(0.25) - pz * math.sin(0.25), py * math.sin(0.25) + pz * math.cos(0.25)
+            v.co = Vector((HEAD_C.x + k * (0.0755 + px), HEAD_C.y + 0.012 + py, HEAD_C.z - 0.02 + pz))
+        if k < 0:
+            bmesh.ops.reverse_faces(bm, faces=list({f for v in vs for f in v.link_faces}))
+    bm.to_mesh(out.data); bm.free()
+    smooth_shade(out)
+    return out
 
 
 # ================================================================== her face, painted (projected from before her)
@@ -374,7 +396,7 @@ def face_uv(ob):
     uvs = np.stack([(co[lv, 0] + FX) / FS, (co[lv, 2] - FZ0) / FS], 1)
     uv.data.foreach_set('uv', uvs.astype(np.float32).ravel())
     at = me.attributes.new('Front', 'FLOAT', 'POINT')
-    at.data.foreach_set('value', sm(-0.02, -0.05, co[:, 1] - HEAD_C.y).astype(np.float32))
+    at.data.foreach_set('value', (sm(-0.03, -0.06, co[:, 1] - HEAD_C.y) * sm(0.06, 0.045, np.abs(co[:, 0]) - 0.0)).astype(np.float32))
 
 
 # ================================================================== her hair: many fine locks, laid over her skull
@@ -423,101 +445,123 @@ def lock_path(root_dir, tip, lift=1.07, n=16, curl=0.0, sag=0.0):
     return pts
 
 
-def ribbon(verts, faces, pts, width, cup=0.25, out_hint=None):
-    """A flat lock along `pts`, `width` at its widest, lying across the way out of the skull, its end pointed."""
+# ================================================================== her hair: a smooth volume, and big locks over it
+# The hair as it is drawn on her: smooth over the top of her head and pulled back to a small low knot; and over that
+# a few big locks, thick and tapering to a point: a fringe swept from her parting across her brow and over her right
+# eye; two or three broad locks either side, before her ears, their points turned in toward her chin.
+def hair_base(name):
+    mb = bpy.data.metaballs.new(name); mb.resolution = 0.0028; mb.render_resolution = 0.0028; mb.threshold = 0.6
+    ob = link(bpy.data.objects.new(name + ' mb', mb))
+
+    def el(c, axes, neg=False, stiff=2.0, rot=None):
+        e = mb.elements.new(type='ELLIPSOID'); r = max(axes)
+        e.co = c; e.radius = r * K_MB; e.size_x, e.size_y, e.size_z = (a / r for a in axes); e.use_negative = neg; e.stiffness = stiff
+        if rot is not None:
+            e.rotation = rot
+
+    def ball(c, r, neg=False):
+        e = mb.elements.new(type='BALL'); e.co = c; e.radius = r * K_MB; e.use_negative = neg
+    H = HEAD_C
+    el(H + Vector((0, 0.004, 0.01)), (HR[0] * 1.05, HR[1] * 1.05, HR[2] * 1.04), stiff=2.6)
+    el(H + Vector((0, 0.03, -0.028)), (0.066, 0.06, 0.058), stiff=2.6)
+    BUN = H + Vector((0, 0.1, -0.05))
+    el(H + Vector((0, 0.075, -0.045)), (0.028, 0.024, 0.024), stiff=2.6)
+    # (her face, cut out of it: deep, so the cut is inside her head; her ears, and the nape of her neck under the knot)
+    el(H + Vector((0, -0.085, -0.03)), (0.074, 0.075, 0.075), neg=True, stiff=3.0)
+    el(H + Vector((0, -0.11, 0.025)), (0.06, 0.05, 0.03), neg=True, stiff=3.0)
+    for k in (1, -1):
+        el(H + Vector((0.09 * k, 0.012, -0.024)), (0.012, 0.014, 0.02), neg=True, stiff=3.0)
+    el(H + Vector((0, 0.04, -0.125)), (0.055, 0.05, 0.04), neg=True, stiff=3.0)
+    bpy.context.view_layer.update()
+    me = bpy.data.meshes.new_from_object(ob.evaluated_get(bpy.context.evaluated_depsgraph_get()))
+    out = link(bpy.data.objects.new(name, me))
+    bpy.data.objects.remove(ob); bpy.data.metaballs.remove(mb)
+    bm = bmesh.new(); bm.from_mesh(me); bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=1e-5); bm.to_mesh(me); bm.free()
+    ls = out.modifiers.new('Smooth', 'LAPLACIANSMOOTH'); ls.lambda_factor = 0.5; ls.iterations = 4; ls.use_volume_preserve = True
+    apply_all(out)
+    smooth_shade(out)
+    return out, BUN
+
+
+def clump(verts, faces, pts, W, Hh, out_hint=None, ring=10, start=0.0):
+    """A lock: thick in the middle, thin at its edges (a lens across), swelling quickly from its root and tapering to a
+    point; lying across the way out of her head."""
     n = len(pts); base = len(verts)
     for i, p in enumerate(pts):
         t = i / (n - 1)
         tan = (pts[min(i + 1, n - 1)] - pts[max(i - 1, 0)]).normalized()
         _, out = ell_out(p)
-        if p.z < HEAD_C.z - HR[2] * 0.4:
-            out = Vector((p.x - HEAD_C.x, p.y - HEAD_C.y, 0)).normalized()
         if out_hint is not None:
-            out = (out + out_hint).normalized()
-        side = tan.cross(out).normalized()
-        w = width * (0.8 + 0.2 * math.sin(math.pi * min(1, t * 1.6))) * (1 - 0.82 * sm(0.62, 1.0, t))
-        bulge = out * w * cup
-        verts += [tuple(p + side * w / 2), tuple(p + bulge), tuple(p - side * w / 2)]
+            out = (out + out_hint * (0.3 + 0.7 * t)).normalized()
+        side = tan.cross(out).normalized(); out = side.cross(tan).normalized()
+        grow = min(1.0, (t + start) * 5) ** 0.6
+        w = W * grow * (1 - t) ** 0.85 + 0.0005
+        h = Hh * grow * (1 - t) ** 0.6 + 0.0004
+        for j in range(ring):
+            a = 2 * math.pi * j / ring
+            c, s = math.cos(a), math.sin(a)
+            verts.append(tuple(p + side * (c * w / 2) + out * (s * h / 2 * (1.0 if s > 0 else 0.45) * (1 - 0.35 * abs(c)))))
     for i in range(n - 1):
-        a = base + i * 3
-        faces += [(a, a + 3, a + 4, a + 1), (a + 1, a + 4, a + 5, a + 2)]
+        for j in range(ring):
+            a = base + i * ring + j; b = base + i * ring + (j + 1) % ring
+            faces.append((a, b, b + ring, a + ring))
+    faces.append(tuple(base + j for j in range(ring - 1, -1, -1)))
+    faces.append(tuple(base + (n - 1) * ring + j for j in range(ring)))
 
 
-def hair_object(name, verts, faces, thick=0.0011):
-    me = bpy.data.meshes.new(name); me.from_pydata(verts, [], faces); me.update()
-    ob = link(bpy.data.objects.new(name, me))
-    sol = ob.modifiers.new('Thick', 'SOLIDIFY'); sol.thickness = thick; sol.offset = -1
-    sub = ob.modifiers.new('Sub', 'SUBSURF'); sub.levels = 1; sub.render_levels = 2
-    smooth_shade(ob)
-    return ob
+def bezier(p0, p1, p2, p3, n=20):
+    return [p0 * (1 - t) ** 3 + p1 * 3 * (1 - t) ** 2 * t + p2 * 3 * (1 - t) * t * t + p3 * t ** 3 for t in np.linspace(0, 1, n)]
 
 
 def make_hair(prefix):
-    rng = np.random.default_rng(7)
-    parts = []
-    dirf = lambda th, el: Vector((math.sin(math.radians(th)) * math.cos(math.radians(el)), -math.cos(math.radians(th)) * math.cos(math.radians(el)), math.sin(math.radians(el))))
-    # (under it all, the crown, in the shade of the hair: no scalp shows between the locks)
-    bpy.ops.mesh.primitive_uv_sphere_add(segments=64, ring_count=40, radius=1)
-    cap = bpy.context.active_object; cap.name = prefix + ' under'
-    for c in cap.users_collection:
-        c.objects.unlink(cap)
-    link(cap)
-    bm = bmesh.new(); bm.from_mesh(cap.data)
-    for v in bm.verts:
-        d = v.co.copy()
-        v.co = on_skull(d, 1.018)
-    bmesh.ops.delete(bm, geom=[v for v in bm.verts if (v.co.z - HEAD_C.z) < (0.035 if v.co.y - HEAD_C.y < -0.03 else -0.06)], context='VERTS')
-    bm.to_mesh(cap.data); bm.free(); smooth_shade(cap)
-    parts.append(('under', cap))
-    BUN = HEAD_C + Vector((0, HR[1] * 1.12, -0.05))
-    for layer, lift, shorten in (('inner', 1.028, 0.014), ('outer', 1.045, 0.0)):
-        V_, F_ = [], []
-        # (round the sides and the back)
-        for th in np.arange(52, 309, 7.5 if layer == 'outer' else 10):
-            th = th + rng.uniform(-2.5, 2.5) + (4 if layer == 'inner' else 0)
-            el = 83 + rng.uniform(-4, 3)
-            side = abs(((th + 180) % 360) - 180)
-            if side > 128:
-                # (the back: up into the knot)
-                tip = BUN + Vector((math.sin(math.radians(th)) * 0.02, -0.005, rng.uniform(-0.01, 0.01)))
-                pts = lock_path(dirf(th, el), tip, lift, sag=-0.01)
-                w = 0.042 + rng.uniform(-0.006, 0.006)
-            else:
-                # (the sides: down past her jaw, longest just behind her face)
-                drop = 1.468 - 0.026 * sm(100, 62, side) + 0.014 * sm(100, 125, side) + shorten + rng.uniform(-0.014, 0.012)
-                r = 0.091 + 0.007 * rng.uniform(-0.6, 1)
-                tip = Vector((math.sin(math.radians(th)) * r, HEAD_C.y - math.cos(math.radians(th)) * r * 0.98, drop))
-                pts = lock_path(dirf(th, el), tip, lift)
-                w = 0.028 + rng.uniform(-0.004, 0.005)
-            ribbon(V_, F_, pts, w)
-        if layer == 'outer':
-            # (the fringe: long, from the front of her crown down across her brow to her eyes and cheeks, swept to her right; one lock between her eyes, longest)
-            for th, tx, tz, w in [(-52, -0.07, 1.49, 0.024), (-40, -0.055, 1.505, 0.026), (-28, -0.036, 1.51, 0.027), (-15, -0.012, 1.497, 0.022),
-                                  (-3, 0.008, 1.522, 0.026), (9, 0.026, 1.53, 0.026), (21, 0.044, 1.534, 0.025), (33, 0.061, 1.527, 0.024), (45, 0.073, 1.505, 0.022)]:
-                ty = HEAD_C.y - math.sqrt(max(0.0, 1 - (tx / (HR[0] * 1.08)) ** 2)) * HR[1] * 1.0 - 0.006
-                pts = lock_path(dirf(th * 0.55 + 6, 72), Vector((tx, ty, tz)), 1.05, n=18)
-                ribbon(V_, F_, pts, w, out_hint=Vector((0, -0.6, 0)))
-            # (a long lock either side of her face, before her ears, down to her neck)
-            for k in (1, -1):
-                for j, (dx, dz) in enumerate(((0.0, 0.0), (0.008, 0.02))):
-                    tip = Vector((k * (0.074 + dx), HEAD_C.y - 0.04 - dx, 1.43 + dz))
-                    ribbon(V_, F_, lock_path(dirf(k * (58 + 6 * j), 70), tip, 1.05, n=18), 0.022 - 0.004 * j, out_hint=Vector((0, -0.3, 0)))
-        ob = hair_object(f'{prefix} {layer}', V_, F_)
-        parts.append((layer, ob))
-    # (the knot, low at the back of her head, and the locks wound round it)
-    bpy.ops.mesh.primitive_uv_sphere_add(segments=24, ring_count=16, radius=0.026, location=BUN + Vector((0, 0.012, 0)))
-    bun = bpy.context.active_object; bun.name = prefix + ' knot'; bun.scale = (1.1, 0.85, 0.95)
-    for c in bun.users_collection:
-        c.objects.unlink(bun)
-    link(bun); smooth_shade(bun)
-    parts.append(('knot', bun))
-    # (and two short ends out of it, loose)
+    H = HEAD_C
+    base, BUN = hair_base(prefix + ' base')
     V_, F_ = [], []
+    P = lambda x, y, z: H + Vector((x, y, z))
+    # (the fringe: from her parting, a little to her left, swept over her brow; the biggest over her right eye)
+    for (r0, c1, c2, tip, W, Hh) in [
+        (P(0.022, -0.05, 0.096), P(0.0, -0.105, 0.075), P(-0.045, -0.108, 0.02), P(-0.05, -0.088, -0.038), 0.058, 0.014),
+        (P(0.03, -0.055, 0.092), P(0.02, -0.108, 0.07), P(-0.005, -0.106, 0.02), P(-0.012, -0.094, -0.02), 0.042, 0.012),
+        (P(0.045, -0.045, 0.09), P(0.05, -0.1, 0.07), P(0.045, -0.1, 0.03), P(0.035, -0.09, 0.004), 0.04, 0.011),
+        (P(0.0, -0.04, 0.1), P(-0.04, -0.095, 0.08), P(-0.07, -0.085, 0.02), P(-0.075, -0.065, -0.03), 0.045, 0.012),
+        (P(0.06, -0.03, 0.085), P(0.08, -0.08, 0.06), P(0.075, -0.075, 0.0), P(0.068, -0.065, -0.03), 0.036, 0.011),
+    ]:
+        clump(V_, F_, bezier(r0, c1, c2, tip), W, Hh, out_hint=Vector((0, -1, 0.2)))
+    # (either side: broad locks before her ears down to her jaw, their points turned in toward her chin)
     for k in (1, -1):
-        pts = [BUN + Vector((0.012 * k + 0.02 * k * s, 0.03 + 0.012 * s, -0.004 - 0.03 * s * s)) for s in np.linspace(0, 1, 10)]
-        ribbon(V_, F_, [Vector(p) for p in pts], 0.014, cup=0.3, out_hint=Vector((0, 1, 0)))
-    parts.append(('knotlocks', hair_object(prefix + ' knot locks', V_, F_)))
-    return [ob for _, ob in parts]
+        for (r0, c1, c2, tip, W, Hh) in [
+            (P(0.07, -0.02, 0.07), P(0.1, -0.05, 0.02), P(0.088, -0.06, -0.05), P(0.062, -0.058, -0.092), 0.045, 0.012),
+            (P(0.08, 0.015, 0.06), P(0.105, -0.01, 0.0), P(0.095, -0.025, -0.06), P(0.075, -0.03, -0.1), 0.05, 0.013),
+        ]:
+            m = lambda v: Vector((v.x * k, v.y, v.z)) + Vector((H.x * (1 - k), 0, 0))
+            clump(V_, F_, bezier(m(r0), m(c1), m(c2), m(tip)), W, Hh, out_hint=Vector((0.6 * k, -0.4, 0)))
+    # (over the top and back: broad locks pulled back into the knot, so that it reads as hair and not a cap)
+    for th in np.linspace(68, 292, 13):
+        a_ = math.radians(th); el_ = 55 + 25 * math.cos(math.radians(th - 180)) ** 2
+        d0 = Vector((math.sin(a_) * math.cos(math.radians(el_)), -math.cos(a_) * math.cos(math.radians(el_)), math.sin(math.radians(el_))))
+        pts = lock_path(d0, BUN + Vector((math.sin(a_) * 0.012, -0.012, 0.004)), 1.075, n=22)
+        clump(V_, F_, pts, 0.05, 0.009, start=0.25)
+    # (the knot: round, a little flattened, the tie round its root, and two or three ends out of it, hanging)
+    bpy.ops.mesh.primitive_uv_sphere_add(segments=40, ring_count=28, radius=0.027, location=BUN + Vector((0, 0.022, -0.006)))
+    knot = bpy.context.active_object; knot.name = prefix + ' knot'; knot.scale = (1.15, 0.9, 0.95)
+    for c in knot.users_collection:
+        c.objects.unlink(knot)
+    link(knot); smooth_shade(knot)
+    for j in range(6):
+        a0 = j * math.pi / 3
+        pts = [BUN + Vector((0, 0.022, -0.006)) + Vector((math.cos(a0 + t * 2.4) * 0.027 * 1.1, math.sin(a0 + t * 2.4) * 0.02 - 0.004, math.sin(t * math.pi) * 0.006 + (t - 0.5) * 0.02)) for t in np.linspace(0, 1, 12)]
+        clump(V_, F_, pts, 0.03, 0.006, out_hint=Vector((0, 1, 0)), start=0.3)
+    for k, (dx, ln) in enumerate([(-0.012, 0.07), (0.006, 0.085), (0.02, 0.06)]):
+        r0 = BUN + Vector((dx, 0.03, -0.02))
+        clump(V_, F_, bezier(r0, r0 + Vector((dx * 0.5, 0.012, -0.03)), r0 + Vector((dx * 1.2, 0.004, -ln * 0.75)), r0 + Vector((dx * 1.6, -0.006, -ln))), 0.02, 0.006, out_hint=Vector((0, 1, 0)))
+    me = bpy.data.meshes.new(prefix + ' locks'); me.from_pydata(V_, [], F_); me.update()
+    locks = link(bpy.data.objects.new(prefix + ' locks', me))
+    sub = locks.modifiers.new('Sub', 'SUBSURF'); sub.levels = 2; sub.render_levels = 2
+    smooth_shade(locks)
+    # (the tie: a dark band round the root of the knot)
+    tie = ring_tube(prefix + ' tie', BUN + Vector((0, 0.006, -0.004)), 0.014, 0.014, 0.004)
+    tie.rotation_euler = (math.radians(80), 0, 0)
+    return [base, locks, knot, tie]
 
 
 # ================================================================== what she wears: shells over her skin, each its own stuff
@@ -816,6 +860,187 @@ def dress_devil(body, prefix):
     return out
 
 
+
+# ================================================================== her bones, what each moves, and how she stands
+TOE = Vector((0.1, -0.095, 0.022))
+
+
+def bone_list():
+    B = [('pelvis', None, Vector((0, 0.0, 0.93)), Vector((0, 0.0, 1.04))), ('spine', 'pelvis', Vector((0, 0.0, 1.04)), Vector((0, 0.004, 1.19))),
+         ('chest', 'spine', Vector((0, 0.004, 1.19)), Vector((0, 0.012, 1.37))), ('neck', 'chest', Vector((0, 0.012, 1.37)), Vector((0, 0.01, 1.45))),
+         ('head', 'neck', Vector((0, 0.01, 1.45)), Vector((0, 0.01, 1.66)))]
+    for S, k in (('L', 1), ('R', -1)):
+        m = lambda v: Vector((v.x * k, v.y, v.z))
+        B += [(f'clav{S}', 'chest', m(Vector((0.025, 0.01, 1.355))), m(SH)), (f'arm{S}', f'clav{S}', m(SH), m(EL)), (f'fore{S}', f'arm{S}', m(EL), m(WR)),
+              (f'hand{S}', f'fore{S}', m(WR), m(WR + (WR - EL).normalized() * 0.1)),
+              (f'thigh{S}', 'pelvis', m(HIP), m(KNEE)), (f'shin{S}', f'thigh{S}', m(KNEE), m(ANK)), (f'foot{S}', f'shin{S}', m(ANK), m(TOE))]
+    return B
+
+
+def make_rig(name, x0):
+    ad = bpy.data.armatures.new(name); arm = link(bpy.data.objects.new(name, ad))
+    arm.location.x = x0
+    bpy.context.view_layer.objects.active = arm
+    for o in bpy.context.selected_objects:
+        o.select_set(False)
+    arm.select_set(True)
+    bpy.ops.object.mode_set(mode='EDIT')
+    for n, par, h, t in bone_list():
+        eb = ad.edit_bones.new(n); eb.head = h; eb.tail = t
+        if par:
+            eb.parent = ad.edit_bones[par]
+    bpy.ops.object.mode_set(mode='OBJECT')
+    ad.display_type = 'STICK'; arm.show_in_front = True
+    return arm
+
+
+def weigh(ob, arm):
+    """Each point of her skin and clothes given to the bones nearest it, within its part of her: legs to the leg, arms to
+    the arm and the collarbone, the rest to the trunk; softly, so that the joints bend round."""
+    me = ob.data
+    P = np.empty(len(me.vertices) * 3); me.vertices.foreach_get('co', P); P = P.reshape(-1, 3)
+    bl = bone_list(); names = [b[0] for b in bl]
+    D = np.stack([seg_dist(P, np.array(h), np.array(t))[0] for _, _, h, t in bl], 1)
+    x, z = P[:, 0], P[:, 2]
+    side = np.where(x >= 0, 'L', 'R')
+    am = arm_mask(P)
+    allow = np.zeros_like(D, dtype=bool)
+    idx = {n: i for i, n in enumerate(names)}
+    trunk = [idx[n] for n in ('pelvis', 'spine', 'chest', 'neck')]
+    for i in range(len(P)):
+        s_ = side[i]
+        if am[i] < 0.11 and abs(x[i]) > 0.11 and z[i] > 0.72 and not (abs(x[i]) < 0.2 and z[i] < 1.0):
+            ch = [idx[f'clav{s_}'], idx[f'arm{s_}'], idx[f'fore{s_}'], idx[f'hand{s_}']] + ([idx['chest']] if z[i] > 1.25 else [])
+        elif z[i] < 0.88 and abs(x[i]) > 0.012:
+            ch = [idx[f'thigh{s_}'], idx[f'shin{s_}'], idx[f'foot{s_}']] + ([idx['pelvis']] if z[i] > 0.8 else [])
+        else:
+            ch = trunk + ([idx[f'clav{s_}']] if z[i] > 1.3 and abs(x[i]) > 0.06 else []) + ([idx['thighL'], idx['thighR']] if z[i] < 0.95 else []) + ([idx['head']] if z[i] > 1.43 else [])
+        allow[i, ch] = True
+    W = np.where(allow, 1.0 / (D + 0.012) ** 4, 0.0)
+    order = np.argsort(-W, 1)[:, :3]
+    top = np.take_along_axis(W, order, 1); top /= top.sum(1, keepdims=True) + 1e-12
+    groups = {n: ob.vertex_groups.new(name=n) for n in names}
+    for c in range(3):
+        for bi in np.unique(order[:, c]):
+            sel = np.nonzero((order[:, c] == bi) & (top[:, c] > 0.01))[0]
+            q = np.round(top[sel, c] * 200).astype(int)
+            for qv in np.unique(q):
+                groups[names[bi]].add(sel[q == qv].tolist(), qv / 200, 'REPLACE' if c == 0 else 'ADD')
+    mod = ob.modifiers.new('Armature', 'ARMATURE'); mod.object = arm
+    # (the armature before the outline, so that the outline bends with her)
+    ob.modifiers.move(len(ob.modifiers) - 1, 0)
+
+
+def attach(ob, arm, bone=None):
+    mw = ob.matrix_world.copy()
+    ob.parent = arm
+    if bone:
+        ob.parent_type = 'BONE'; ob.parent_bone = bone
+    bpy.context.view_layer.update()
+    ob.matrix_world = mw
+
+
+def two_bone(S, T, L1, L2, pole):
+    d = T - S; dist = min(max(d.length, abs(L1 - L2) + 1e-4), (L1 + L2) * 0.999); d.normalize()
+    ca = (L1 * L1 + dist * dist - L2 * L2) / (2 * L1 * dist); sa = math.sqrt(max(0.0, 1 - ca * ca))
+    p = pole - d * pole.dot(d); p.normalize()
+    return S + d * (L1 * ca) + p * (L1 * sa), S + d * dist
+
+
+def aim(arm, name, to, roll_up=None):
+    """The bone turned (from how it stood) so that it points at `to` (armature space), its head where its parent puts it."""
+    pb = arm.pose.bones[name]; bpy.context.view_layer.update()
+    rest = pb.bone.matrix_local
+    head = (pb.parent.matrix @ pb.parent.bone.matrix_local.inverted() @ rest).to_translation() if pb.parent else rest.to_translation()
+    cur_dir = (rest.to_3x3() @ Vector((0, 1, 0))).normalized()
+    want = (to - head).normalized()
+    q = cur_dir.rotation_difference(want)
+    pb.matrix = Matrix.Translation(head) @ q.to_matrix().to_4x4() @ Matrix(rest.to_3x3()).to_4x4()
+    bpy.context.view_layer.update()
+
+
+def turn(arm, name, ex, ey, ez):
+    pb = arm.pose.bones[name]; pb.rotation_mode = 'XYZ'; pb.rotation_euler = (math.radians(ex), math.radians(ey), math.radians(ez))
+    bpy.context.view_layer.update()
+
+
+def pose_girl(arm):
+    """As she stands before she pulls the pin: her weight on her left leg, her right a step before it and across; her
+    hips a little to her left; her right hand up at her throat, a finger and thumb at the ring, the elbow out; her left
+    arm loose at her side, a little out; her head on one side, toward her hand, and down."""
+    turn(arm, 'pelvis', 0, 4, -3)
+    turn(arm, 'spine', 2, -2, 3)
+    turn(arm, 'chest', 3, -4, 3)
+    turn(arm, 'neck', 4, 0, -4)
+    turn(arm, 'head', 8, -6, -10)
+    L_up, L_fo = (EL - SH).length, (WR - EL).length
+    # (the right arm: the hand at her throat, the elbow out to her side and forward)
+    S = arm.pose.bones['armR'].head.copy()
+    e, w = two_bone(S, Vector((-0.045, -0.075, 1.385)), L_up, L_fo, Vector((-1, -0.3, -0.25)))
+    aim(arm, 'armR', e); aim(arm, 'foreR', w); aim(arm, 'handR', Vector((-0.01, -0.06, 1.43)))
+    # (the left arm: down, a little out from her, the hand turned in)
+    S = arm.pose.bones['armL'].head.copy()
+    e, w = two_bone(S, Vector((0.33, -0.05, 0.93)), L_up, L_fo, Vector((0.3, 1, 0)))
+    aim(arm, 'armL', e); aim(arm, 'foreL', w); aim(arm, 'handL', w + Vector((0.04, -0.02, -0.09)))
+    # (the right leg a step forward and in, the knee bent a little; the left straight under her)
+    Lt, Ls = (KNEE - HIP).length, (ANK - KNEE).length
+    S = arm.pose.bones['thighR'].head.copy()
+    k, a = two_bone(S, Vector((-0.03, -0.12, 0.09)), Lt, Ls, Vector((0.2, -1, 0)))
+    aim(arm, 'thighR', k); aim(arm, 'shinR', a); aim(arm, 'footR', a + Vector((0.02, -0.12, -0.065)))
+    S = arm.pose.bones['thighL'].head.copy()
+    k, a = two_bone(S, Vector((0.1, 0.02, 0.085)), Lt, Ls, Vector((0, -1, 0)))
+    aim(arm, 'thighL', k); aim(arm, 'shinL', a); aim(arm, 'footL', a + Vector((0.035, -0.12, -0.065)))
+
+
+def pose_devil(arm):
+    """As the drawing of her stands: her weight on her left leg, her right across it; her hips to her left; her left hand
+    on the charge; her right arm out and down, the fingers spread; her head down and to her right."""
+    turn(arm, 'pelvis', 0, 0, -4)
+    turn(arm, 'chest', 2, 4, 5)
+    turn(arm, 'neck', 6, 0, 5)
+    turn(arm, 'head', 6, -4, 10)
+    L_up, L_fo = (EL - SH).length, (WR - EL).length
+    S = arm.pose.bones['armR'].head.copy()
+    e, w = two_bone(S, Vector((-0.5, -0.08, 0.97)), L_up, L_fo, Vector((-0.2, 0.5, -1)))
+    aim(arm, 'armR', e); aim(arm, 'foreR', w); aim(arm, 'handR', w + Vector((-0.07, -0.02, -0.06)))
+    S = arm.pose.bones['armL'].head.copy()
+    e, w = two_bone(S, Vector((0.15, -0.17, 0.88)), L_up, L_fo, Vector((1, 0.4, 0)))
+    aim(arm, 'armL', e); aim(arm, 'foreL', w); aim(arm, 'handL', w + Vector((0.0, -0.03, -0.1)))
+    Lt, Ls = (KNEE - HIP).length, (ANK - KNEE).length
+    S = arm.pose.bones['thighR'].head.copy()
+    k, a = two_bone(S, Vector((0.0, -0.08, 0.088)), Lt, Ls, Vector((0.3, -1, 0)))
+    aim(arm, 'thighR', k); aim(arm, 'shinR', a); aim(arm, 'footR', a + Vector((0.03, -0.12, -0.065)))
+    S = arm.pose.bones['thighL'].head.copy()
+    k, a = two_bone(S, Vector((0.11, 0.01, 0.086)), Lt, Ls, Vector((0, -1, 0)))
+    aim(arm, 'thighL', k); aim(arm, 'shinL', a); aim(arm, 'footL', a + Vector((0.05, -0.11, -0.065)))
+
+
+def rig(objs, prefix, x0, posefn):
+    arm = make_rig(prefix + ' rig', x0)
+    RIGID = {'head': 'head', 'hair': 'head', 'bomb': 'head', 'spike': 'head', 'grille': 'head', 'choker': 'neck', 'pinring': 'neck', 'charge': 'thighL'}
+    for ob in objs:
+        if ob.type != 'MESH':
+            continue
+        b = next((v for k, v in RIGID.items() if k in ob.name.split(' ', 2)[-1]), None)
+        if b:
+            attach(ob, arm, b)
+        else:
+            # (deformed with her: its points, as she stands, moved by her bones)
+            loc = ob.matrix_world.copy()
+            if ob.data.users > 1:
+                ob.data = ob.data.copy()
+            # (its points in her measure: where they are less where her rig stands)
+            ob.data.transform(Matrix.Translation((-x0, 0, 0)) @ loc)
+            ob.matrix_world = Matrix.Translation((x0, 0, 0))
+            weigh(ob, arm)
+            attach(ob, arm)
+    bpy.context.view_layer.objects.active = arm
+    bpy.ops.object.mode_set(mode='POSE')
+    posefn(arm)
+    bpy.ops.object.mode_set(mode='OBJECT')
+    return arm
+
+
 # ================================================================== build
 FACE = face_image()
 M = {
@@ -827,13 +1052,10 @@ body = make_body('RZ girl body'); body.data.materials.append(M['skin']); outline
 headm = make_head('RZ girl head'); face_uv(headm); headm.data.materials.append(M['face']); outline(headm, 0.0025)
 GIRL = [body, headm]
 if upto('hair'):
-    M['hair'] = toon('RZ hair', C['hair'], C['hairS'], rim=0.2, spec=0.07)
+    M['hair'] = toon('RZ hair', C['hair'], C['hairS'], rim=0.16, spec=0.05)
     M['hairU'] = toon('RZ hair under', C['hair'], C['hairS'], rim=0.05)
     for h in make_hair('RZ girl hair'):
-        h.data.materials.append(M['hairU'] if h.name.endswith('under') else M['hair'])
-        if not h.name.endswith('under'):
-            outline(h, 0.0011)
-        GIRL.append(h)
+        h.data.materials.append(M.setdefault('black', toon('RZ black', C['black'], C['blackS'], spec=0.2, rim=0.2)) if h.name.endswith('tie') else M['hair']); outline(h, 0.0009); GIRL.append(h)
 if upto('clothes'):
     M.update({
         'white': toon('RZ white', C['white'], C['whiteS'], rim=0.1), 'shorts': toon('RZ shorts', C['shorts'], C['shortsS'], rim=0.16),
@@ -853,6 +1075,8 @@ for o in GIRL:
         o.matrix_world = PIVOT @ o.matrix_world
 for o in GIRL:
     o.location.x += GIRL_X
+if upto('all'):
+    rig(GIRL, 'RZ girl', GIRL_X, pose_girl)
 if upto('devil'):
     M.update({'glove': toon('RZ gloves', C['black'], C['blackS'], spec=0.12, rim=0.22), 'navy': toon('RZ waistcoat', C['navy'], C['navyS'], rim=0.16, ribs=0.35),
               'iron': toon('RZ bomb', C['iron'], C['ironS'], spec=0.25, rim=0.28), 'charge': toon('RZ charge', C['charge'], C['chargeS'], spec=0.2, rim=0.15)})
@@ -871,6 +1095,8 @@ if upto('devil'):
             o.matrix_world = PIVOT @ o.matrix_world
     for o in DEVIL:
         o.location.x -= GIRL_X
+    if upto('all'):
+        rig(DEVIL, 'RZ devil', -GIRL_X, pose_devil)
 
 # ---------------------------------------------------------------- light, world, the eye
 sc = bpy.context.scene
