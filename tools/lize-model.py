@@ -146,7 +146,7 @@ def srgb(h):
 C = {k: srgb(v) for k, v in {
     'skin': '#fae6dc', 'skinS': '#e0a9ac', 'hair': '#f3f1f8', 'hairS': '#b3aec6', 'dye': '#c8283a', 'dyeS': '#6e1222',
     'black': '#18171c', 'blackS': '#0a0a0c', 'tights': '#24212a', 'tightsS': '#0f0e12', 'boot': '#1d1b20', 'bootS': '#0b0a0d',
-    'gold': '#e2b04e', 'goldS': '#8a5f1c'}.items()}
+    'gold': '#e2b04e', 'goldS': '#8a5f1c', 'metal': '#b9bcc6', 'metalS': '#555863'}.items()}
 
 OUT = outline_mat()
 
@@ -206,7 +206,7 @@ def make_body(name, res=0.0034):
     ell((0, -0.006, 1.015), (0.08, 0.058, 0.07))
     ell((0, 0.006, 1.085), (0.075, 0.054, 0.06), stiff=1.6)
     ell((0, 0.006, 1.205), (0.094, 0.068, 0.11))
-    ell((0.05, -0.036, 1.214), (0.047, 0.037, 0.043), stiff=1.8)
+    ell((0.05, -0.037, 1.232), (0.047, 0.037, 0.043), stiff=1.8)
     ell((0, 0.0, 1.298), (0.077, 0.054, 0.044))
     ell((0.055, 0.046, 1.272), (0.044, 0.025, 0.056))
     cap((0.03, 0.014, 1.356), (0.115, 0.014, 1.318), 0.021)
@@ -729,6 +729,16 @@ def turn(arm, name, ex, ey, ez):
     bpy.context.view_layer.update()
 
 
+import json
+# (the ground under the heels of her boots: she is built on her bare soles and lifted onto her heels at the end)
+FLOOR = -0.045
+# (what swings, as it is made: each side lock's first point, its count of points over her skull and below her jaw, its
+# points from her jaw down; and the skirt's breadth down its length)
+SIDE_LOCKS, SKIRT_PROF, SKIRT_CY = [], [], [0.0]
+NSK, SK_LV = 16, [0.93, 0.77, 0.62, 0.46, 0.3]
+RING = 14
+
+
 def clump_d(verts, faces, mats, pts, W, Hh, dye=None, out_hint=None, ring=14, start=0.0, blunt=False):
     """A lock (as clump), each of its faces marked 0 (white) or 1 (dyed red) by how far along the lock it is."""
     f0 = len(faces); n = len(pts)
@@ -808,7 +818,9 @@ def make_hair(prefix):
                 p = jaw.lerp(end, t)
                 p += Vector((k * (0.009 * math.sin(2 * math.pi * 1.2 * t + ph) * t ** 0.7 + 0.016 * math.sin(math.pi * t)), 0.006 * math.cos(2 * math.pi * 1.5 * t + ph) * t, 0))
                 hang.append(p)
-            clump_d(V_, F_, M_, top + hang, W * rng.uniform(0.9, 1.1), Hh, dye=0.68 + rng.uniform(-0.05, 0.05), out_hint=Vector((0.5 * k, -0.6, 0)), start=0.15, blunt=True)
+            v0 = len(V_)
+            clump_d(V_, F_, M_, top + hang, W * rng.uniform(0.9, 1.1), Hh, dye=0.68 + rng.uniform(-0.05, 0.05), out_hint=Vector((0.5 * k, -0.6, 0)), start=0.15, blunt=True, ring=RING)
+            SIDE_LOCKS.append((v0, len(top), len(hang), [p.copy() for p in [top[-1]] + hang], k))
     # (over the top and back, under the hood: locks down to the nape)
     for th in np.linspace(110, 250, 9):
         a_ = math.radians(th)
@@ -906,32 +918,99 @@ def make_hood(name):
     return ob
 
 
-def boots(prefix):
+def boots(prefix, body):
+    """Boots to her calf, in black leather: high heeled, the foot arched down to the ball and a pointed toe; a thin sole;
+    a slender heel; a zip up the inside; a strap round the ankle with a small gold buckle; a band at the top."""
     out = {}
-    ring_a = np.linspace(0, 2 * math.pi, 32, endpoint=False)
+    me = body.data
+    P = np.empty(len(me.vertices) * 3); me.vertices.foreach_get('co', P); P = P.reshape(-1, 3)
+    RA = np.linspace(0, 2 * math.pi, 40, endpoint=False)
     for k in (1, -1):
+        cx = ANK.x * k
+        # (the line of the sole, heel to toe: high under the heel, down through the arch to the ball, nearly flat after)
+        def zs(t):
+            if t < 0.22:
+                return FLOOR + 0.078
+            if t < 0.68:
+                u = (t - 0.22) / 0.46
+                return FLOOR + 0.078 - 0.07 * (u * u * (3 - 2 * u))
+            return FLOOR + 0.008 + 0.007 * ((t - 0.68) / 0.32) ** 2
+        ys = lambda t: 0.05 - 0.19 * t
+        def wd(t):
+            w = 0.026 + 0.007 * math.sin(math.pi * min(1.0, t / 0.72)) ** 0.7
+            return w * ((1 - ((t - 0.72) / 0.28) ** 1.5) * 0.88 + 0.12 if t > 0.72 else 1.0)
+        def ht(t):
+            h = 0.074 - 0.028 * min(1.0, t / 0.45) - 0.026 * max(0.0, (t - 0.45) / 0.55) ** 0.8
+            return h * (1 - 0.65 * max(0.0, (t - 0.85) / 0.15))
+        def ring_at(y, z0, w, h, s=1.0):
+            out_r = []
+            for a in RA:
+                sa, ca = math.sin(a), math.cos(a)
+                sx = math.copysign(abs(sa) ** 0.75, sa)
+                out_r.append((cx + sx * w * s, y, z0 + h * s * (0.5 - 0.5 * ca) + h * (1 - s) * 0.4))
+            return out_r
+        rings = [ring_at(ys(0) + d, zs(0), wd(0), ht(0), sc_) for d, sc_ in ((0.016, 0.08), (0.013, 0.55), (0.008, 0.85))]
+        rings += [ring_at(ys(t), zs(t), wd(t), ht(t)) for t in np.linspace(0, 1, 48)]
+        rings.append(ring_at(ys(1) - 0.003, zs(1) + 0.004, wd(1) * 0.3, ht(1) * 0.3, 0.4))
+        foot = loft_mesh(f'{prefix} boot{k}', rings)
+        orient_out(foot, lambda c: Vector((cx, c.y, c.z - 0.01)))
+        foot.modifiers.new('Sub', 'SUBSURF').levels = 2
+        out[f'boot{k}'] = foot
+        # (the shaft: round her leg as it is, up to her calf, a little off it)
+        leg = P[(P[:, 0] * k > 0.015) & (np.abs(P[:, 0]) < 0.2)]
+        prof = []
+        for z in np.linspace(0.07, 0.31, 26):
+            b = leg[np.abs(leg[:, 2] - z) < 0.01]
+            prof.append((z, (b[:, 0].min() + b[:, 0].max()) / 2, (b[:, 1].min() + b[:, 1].max()) / 2, (b[:, 0].max() - b[:, 0].min()) / 2 + 0.006, (b[:, 1].max() - b[:, 1].min()) / 2 + 0.006))
+        prof = np.array(prof)
+        for c_ in range(1, 5):
+            prof[:, c_] = np.convolve(np.pad(prof[:, c_], 2, mode='edge'), np.ones(5) / 5, mode='valid')
         rings = []
-        for t in np.linspace(0, 1, 28):
-            yy = 0.035 - 0.16 * t
-            w = 0.036 + 0.012 * math.sin(math.pi * min(1, t * 1.2)) - 0.013 * max(0, (t - 0.82) / 0.18) ** 2
-            h = 0.062 * (1 - 0.5 * t) + 0.014 - 0.02 * max(0, (t - 0.85) / 0.15) ** 2
-            rings.append([(0.1 * k + math.sin(a) * w, yy, 0.016 + (math.cos(a) * 0.5 + 0.5) * h) for a in ring_a])
-        sh = loft_mesh(f'{prefix} boot{k}', rings); sh.modifiers.new('Sub', 'SUBSURF').levels = 2
-        out[f'boot{k}'] = sh
-        rings = []
-        for z in np.linspace(0.05, 0.21, 10):
-            r = 0.046 + 0.006 * (z - 0.05) / 0.16
-            rings.append([(ANK.x * k + math.sin(a) * r * 0.95, 0.008 + math.cos(a) * r * 1.05, z) for a in ring_a])
-        sf = loft_mesh(f'{prefix} shaft{k}', rings); sf.modifiers.new('Sub', 'SUBSURF').levels = 2
-        orient_out(sf, lambda c: Vector((ANK.x * k, 0.008, c.z)))
-        out[f'shaft{k}'] = sf
-        for nm, loc, sc_ in (('sole', (0.1 * k, -0.045, 0.008), (0.08, 0.205, 0.016)), ('heel', (0.1 * k, 0.035, 0.022), (0.06, 0.05, 0.03))):
-            bpy.ops.mesh.primitive_cube_add(size=1, location=loc)
-            so = bpy.context.active_object; so.name = f'{prefix} {nm}{k}'; so.scale = sc_
-            for c in so.users_collection:
-                c.objects.unlink(so)
-            link(so); b = so.modifiers.new('Bevel', 'BEVEL'); b.width = 0.004; b.segments = 3
-            out[f'{nm}{k}'] = so
+        for z, mx_, my_, rx_, ry_ in prof:
+            rx_, ry_ = max(rx_, 0.03), max(ry_, 0.034)
+            rings.append([(mx_ + math.sin(a) * rx_, my_ + math.cos(a) * ry_, z) for a in RA])
+        shaft = loft_mesh(f'{prefix} shaft{k}', rings)
+        orient_out(shaft, lambda c: Vector((cx, 0.008, c.z)))
+        sol = shaft.modifiers.new('Thick', 'SOLIDIFY'); sol.thickness = 0.0025; sol.offset = 1
+        shaft.modifiers.new('Sub', 'SUBSURF').levels = 1
+        out[f'shaft{k}'] = shaft
+        zt, mxt, myt, rxt, ryt = prof[-1]
+        out[f'cuff{k}'] = ring_tube(f'{prefix} cuff{k}', (mxt, myt, zt - 0.004), rxt + 0.003, ryt + 0.003, 0.0045)
+        # (the zip, up the inner side)
+        zp = [(mx_ - k * (rx_ + 0.0035), my_, z) for z, mx_, my_, rx_, ry_ in prof[2:-1]]
+        out[f'zip{k}'] = curve_strip(f'{prefix} zip{k}', zp, 0.004, 0.0015)
+        # (the strap round the ankle, its buckle on the outer side)
+        z_a, mxa, mya, rxa, rya = prof[3]
+        out[f'strap{k}'] = ring_tube(f'{prefix} strap{k}', (mxa, mya, z_a), rxa + 0.004, rya + 0.004, 0.0032, z_tilt=-0.25)
+        bpy.ops.mesh.primitive_cube_add(size=1, location=(mxa + k * (rxa + 0.007), mya, z_a))
+        bk = bpy.context.active_object; bk.name = f'{prefix} buckle{k}'; bk.scale = (0.003, 0.014, 0.011)
+        for c in bk.users_collection:
+            c.objects.unlink(bk)
+        link(bk); bv = bk.modifiers.new('Bevel', 'BEVEL'); bv.width = 0.0012; bv.segments = 2
+        out[f'buckle{k}'] = bk
+        # (the sole: a thin edge under the foot from the ball to the toe, and under the heel)
+        srings = []
+        for t in np.linspace(0.5, 1.0, 26):
+            w = wd(t) * 1.07 + 0.0015; z0 = zs(t) - 0.003
+            srings.append([(cx + math.copysign(abs(math.sin(a)) ** 0.4, math.sin(a)) * w, ys(t) - (0.004 if t > 0.99 else 0), z0 + 0.0035 * math.cos(a)) for a in RA])
+        srings.insert(0, [(x, y + 0.002, z) for x, y, z in [(cx + (p[0] - cx) * 0.2, p[1], p[2]) for p in srings[0]]])
+        srings.append([(cx + (p[0] - cx) * 0.15, p[1] - 0.002, p[2]) for p in srings[-1]])
+        out[f'sole{k}'] = loft_mesh(f'{prefix} sole{k}', srings)
+        # (the heel: slender, tapering to a small tip, set under the back of the heel and leaning a little back)
+        hr = []
+        for t in np.linspace(0, 1, 18):
+            hw = 0.0125 * (1 - t) + 0.0042 * t; hd = 0.0145 * (1 - t) + 0.0048 * t
+            yc = 0.038 + 0.008 * t - 0.004 * math.sin(math.pi * t); z = (FLOOR + 0.079) * (1 - t) + (FLOOR + 0.008) * t
+            hr.append([(cx + math.sin(a) * hw, yc + math.cos(a) * hd, z) for a in RA[::2]])
+        hr.append([(cx + (p[0] - cx) * 0.05, p[1], p[2] - 0.0005) for p in hr[-1]])
+        heel = loft_mesh(f'{prefix} heel{k}', hr)
+        orient_out(heel, lambda c: Vector((cx, 0.044, c.z)))
+        out[f'heel{k}'] = heel
+        bpy.ops.mesh.primitive_cylinder_add(vertices=16, radius=0.0055, depth=0.008, location=(cx, 0.046, FLOOR + 0.004))
+        tp = bpy.context.active_object; tp.name = f'{prefix} tip{k}'; tp.scale = (0.85, 1.0, 1.0)
+        for c in tp.users_collection:
+            c.objects.unlink(tp)
+        link(tp); out[f'tip{k}'] = tp
     return out
 
 
@@ -954,7 +1033,7 @@ def dress_lize(body, prefix):
     for co_, no_ in cuts[2:]:
         keep.append((Vector(co_), Vector(no_)))
     vg = body.vertex_groups.new(name='Covered')
-    hid = [v.index for v in body.data.vertices if v.co.z < 1.415 and all((v.co - c_).dot(n_) < -0.012 for c_, n_ in keep)]
+    hid = [v.index for v in body.data.vertices if v.co.z < 1.415 and not (abs(v.co.x) > 0.3 and any((v.co - c_).dot(n_) > -0.012 for c_, n_ in keep))]
     vg.add(hid, 1.0, 'REPLACE')
     mk = body.modifiers.new('Covered', 'MASK'); mk.vertex_group = 'Covered'; mk.invert_vertex_group = True
     # (the skirt of the robe: from her waist, flaring below her hips, to her calves, folded in long pleats)
@@ -973,12 +1052,14 @@ def dress_lize(body, prefix):
             rx = max(rx, ex_); ry = max(ry, ymax - cy, cy - ymin)
         s = (Z0 - z) / (Z0 - Z1)
         fl = 0.0 if z > 0.9 else (0.9 - z) * 0.16
+        SKIRT_PROF.append((z, rx + fl, ry + fl * 0.85))
         row = []
         for j in range(360):
             a = 2 * math.pi * j / 360
             pleat = 1 + (0.004 + 0.05 * s) * (abs(math.sin(9 * a + 0.4 * s)) - 0.5)
             row.append((math.sin(a) * (rx + fl) * pleat, cy - math.cos(a) * (ry + fl * 0.85) * pleat, z))
         rows.append(row)
+    SKIRT_CY[0] = cy
     sk = loft_mesh(prefix + ' skirt', rows)
     orient_out(sk, lambda c: Vector((0, cy, c.z)))
     paint(sk, lambda c: robe_colour((Z0 - c[2]) / (Z0 - Z1), math.atan2(c[0], cy - c[1]), c[2]))
@@ -988,8 +1069,8 @@ def dress_lize(body, prefix):
     w0 = rows[0]
     out['sash'] = ring_tube(prefix + ' sash', (0, cy, 1.055), max(abs(p[0]) for p in w0) + 0.002, max(abs(p[1] - cy) for p in w0) + 0.002, 0.007)
     # (black tights under it, to her waist)
-    out['tights'] = shell_of(body, prefix + ' tights', lambda P: (P[:, 2] < 1.0) & (arm_mask(P) > 0.06), lambda P: 0.0022 + 0 * P[:, 2], 0.001, cuts=[((0, 0, 0.98), (0, 0, 1))])
-    out.update(boots(prefix))
+    out['tights'] = shell_of(body, prefix + ' tights', lambda P: (P[:, 2] < 1.0) & (arm_mask(P) > 0.06), lambda P: 0.0022 + 0 * P[:, 2], 0.001, cuts=[((0, 0, 0.98), (0, 0, 1)), ((0, 0, 0.17), (0, 0, -1))])
+    out.update(boots(prefix, body))
     # (at her throat, on the collar: a small gold charm, a cross of two bars, hung from a ring)
     top = out['top']; bpy.context.view_layer.update()
     hit, loc, nrm, _ = top.ray_cast(Vector((0, -0.4, 1.4)), Vector((0, 1, 0)))
@@ -1011,17 +1092,131 @@ def pose_lize(arm):
     L_up, L_fo = (EL - SH).length, (WR - EL).length
     for S_, k in (('L', 1), ('R', -1)):
         S = arm.pose.bones[f'arm{S_}'].head.copy()
-        e, w = two_bone(S, Vector((0.225 * k, -0.02, 0.872)), L_up, L_fo, Vector((0.6 * k, 0.3, 0)))
+        e, w = two_bone(S, Vector((0.222 * k, -0.03, 0.862)), L_up, L_fo, Vector((0.15 * k, 0.6, 0)))
         aim(arm, f'arm{S_}', e); aim(arm, f'fore{S_}', w); aim(arm, f'hand{S_}', w + Vector((0.01 * k, -0.012, -0.1)))
 
 
+def add_springs(arm):
+    """Chains of bones for what swings: each long lock of her hair below her jaw, and her skirt in strips round her. Each
+    bone is marked with what it is ('hair' or 'cloth'), and the armature carries how each swings, for the game."""
+    bpy.context.view_layer.objects.active = arm
+    bpy.ops.object.mode_set(mode='EDIT')
+    eb = arm.data.edit_bones
+    made = []
+    for li, (v0, nt, nh, pts, k) in enumerate(SIDE_LOCKS):
+        P_ = [PIVOT @ p for p in pts]
+        idx = [round(j * (len(P_) - 1) / 4) for j in range(5)]
+        par = eb['head']
+        for j in range(4):
+            b = eb.new(f'hair{li}_{j}'); b.head = P_[idx[j]]; b.tail = P_[idx[j + 1]]; b.parent = par; b.use_connect = j > 0
+            par = b; made.append((b.name, 'hair'))
+    cy = SKIRT_CY[0]
+    zz = [r[0] for r in SKIRT_PROF][::-1]; rxs = [r[1] for r in SKIRT_PROF][::-1]; rys = [r[2] for r in SKIRT_PROF][::-1]
+    at = lambda a, z: Vector((math.sin(a) * float(np.interp(z, zz, rxs)) * 0.96, cy - math.cos(a) * float(np.interp(z, zz, rys)) * 0.96, z))
+    for i in range(NSK):
+        a = 2 * math.pi * i / NSK
+        par = eb['pelvis']
+        for j in range(4):
+            b = eb.new(f'skirt{i}_{j}'); b.head = at(a, SK_LV[j]); b.tail = at(a, SK_LV[j + 1]); b.parent = par; b.use_connect = j > 0
+            par = b; made.append((b.name, 'cloth'))
+    bpy.ops.object.mode_set(mode='OBJECT')
+    for n, kind in made:
+        arm.data.bones[n]['spring'] = kind
+    # (hair: light and quick to come back; cloth: heavier, slower, falling more)
+    arm.data['springs'] = json.dumps({'hair': {'stiffness': 0.55, 'drag': 0.35, 'gravity': 0.6, 'radius': 0.012},
+                                      'cloth': {'stiffness': 0.28, 'drag': 0.6, 'gravity': 1.0, 'radius': 0.02}})
+
+
+def put_weights(ob, W):
+    """`W`: {group: (indices, weights)}, each written in a few batches."""
+    for name, (idx, w) in W.items():
+        g = ob.vertex_groups.get(name) or ob.vertex_groups.new(name=name)
+        idx, w = np.asarray(idx), np.round(np.asarray(w) * 200).astype(int)
+        for q in np.unique(w):
+            if q > 0:
+                g.add(idx[w == q].tolist(), q / 200, 'REPLACE')
+    mod = ob.modifiers.new('Armature', 'ARMATURE'); mod.object = ob.parent if ob.parent and ob.parent.type == 'ARMATURE' else ARM_[0]
+    ob.modifiers.move(len(ob.modifiers) - 1, 0)
+
+
+def weigh_locks(ob):
+    """The locks: all carried by her head, but the long side locks below her jaw by their chains, softly from joint to joint."""
+    n_v = len(ob.data.vertices)
+    W = {}
+    def add(g, i, w):
+        W.setdefault(g, ([], []))[0].append(i); W[g][1].append(w)
+    owner = {}
+    for li, (v0, nt, nh, pts, k) in enumerate(SIDE_LOCKS):
+        n = nt + nh
+        for i in range(n * RING):
+            owner[v0 + i] = (li, i // RING, nt, nh)
+        owner[v0 + n * RING] = (li, 0, nt, nh); owner[v0 + n * RING + 1] = (li, n - 1, nt, nh)
+    for vi in range(n_v):
+        if vi not in owner:
+            add('head', vi, 1.0); continue
+        li, pi, nt, nh = owner[vi]
+        sp = (pi - (nt - 1)) / nh
+        if sp <= 0:
+            add('head', vi, 1.0); continue
+        x = min(sp * 4, 3.999); b = int(x); f = x - b
+        if f < 0.35:
+            t = 0.5 + f / 0.7
+            add(f'hair{li}_{b}', vi, t); add(f'hair{li}_{b - 1}' if b > 0 else 'head', vi, 1 - t)
+        else:
+            add(f'hair{li}_{b}', vi, 1.0)
+    put_weights(ob, W)
+
+
+def weigh_skirt(ob):
+    """The skirt: at the waist carried by her hips; below them by the two chains either side of each point, softly from
+    joint to joint down their length."""
+    me = ob.data
+    co = np.empty(len(me.vertices) * 3); me.vertices.foreach_get('co', co); co = co.reshape(-1, 3)
+    cy = SKIRT_CY[0]
+    W = {}
+    def add(g, i, w):
+        if w > 0.004:
+            W.setdefault(g, ([], []))[0].append(i); W[g][1].append(w)
+    for vi, (x, y, z) in enumerate(co):
+        hip = float(sm(0.885, 0.935, z))
+        if hip > 0:
+            add('pelvis', vi, hip)
+        if hip >= 1:
+            continue
+        a = math.atan2(x, cy - y) % (2 * math.pi)
+        fi = a / (2 * math.pi) * NSK; i0 = int(fi) % NSK; i1 = (i0 + 1) % NSK; fa = fi - int(fi)
+        j = 0
+        while j < 3 and z < SK_LV[j + 1]:
+            j += 1
+        f = min(1.0, max(0.0, (SK_LV[j] - z) / (SK_LV[j] - SK_LV[j + 1])))
+        along = [(j, 1.0)]
+        if f < 0.3 and j > 0:
+            t = 0.5 + f / 0.6; along = [(j, t), (j - 1, 1 - t)]
+        for ci, wa in ((i0, 1 - fa), (i1, fa)):
+            for jj, wj in along:
+                add(f'skirt{ci}_{jj}', vi, (1 - hip) * wa * wj)
+    put_weights(ob, W)
+
+
+ARM_ = [None]
+
+
 def rig(objs, prefix, x0, posefn):
-    arm = make_rig(prefix + ' rig', x0)
+    arm = make_rig(prefix + ' rig', x0); ARM_[0] = arm
+    add_springs(arm)
     RIGID = {'head': 'head', 'hair': 'head', 'hood': 'head', 'pendant': 'neck', 'bail': 'neck'}
     for ob in objs:
         if ob.type != 'MESH':
             continue
-        b = next((v for k, v in RIGID.items() if k in ob.name.split(' ', 2)[-1]), None)
+        nm = ob.name.split(' ', 2)[-1]
+        if nm.endswith('locks') or nm == 'skirt':
+            loc = ob.matrix_world.copy()
+            ob.data.transform(Matrix.Translation((-x0, 0, 0)) @ loc)
+            ob.matrix_world = Matrix.Translation((x0, 0, 0))
+            (weigh_locks if nm.endswith('locks') else weigh_skirt)(ob)
+            attach(ob, arm)
+            continue
+        b = next((v for k, v in RIGID.items() if k in nm), None)
         if b:
             attach(ob, arm, b)
         else:
@@ -1036,6 +1231,8 @@ def rig(objs, prefix, x0, posefn):
     bpy.ops.object.mode_set(mode='POSE')
     posefn(arm)
     bpy.ops.object.mode_set(mode='OBJECT')
+    # (up onto her heels)
+    arm.location.z = -FLOOR
     return arm
 
 
@@ -1058,12 +1255,12 @@ if upto('hair'):
         outline(h, 0.0009); LIZE.append(h)
 if upto('clothes'):
     M.update({'black': toon('LZ black', C['black'], C['blackS'], rim=0.14), 'robe': toon_attr('LZ robe', 'Dye', rim=0.14),
-              'tights': toon('LZ tights', C['tights'], C['tightsS'], spec=0.18, rim=0.2), 'boot': toon('LZ boots', C['boot'], C['bootS'], spec=0.3, rim=0.18),
-              'gold': toon('LZ gold', C['gold'], C['goldS'], spec=0.6, rim=0.3)})
+              'tights': toon('LZ tights', C['tights'], C['tightsS'], spec=0.18, rim=0.2), 'boot': toon('LZ boots', C['boot'], C['bootS'], spec=0.45, rim=0.22),
+              'gold': toon('LZ gold', C['gold'], C['goldS'], spec=0.6, rim=0.3), 'metal': toon('LZ metal', C['metal'], C['metalS'], spec=0.5, rim=0.25)})
     for k, ob in dress_lize(body, 'LZ lize').items():
-        m = 'robe' if k in ('skirt', 'hood') else 'tights' if k == 'tights' else 'gold' if k.startswith(('pendant', 'bail')) else 'boot' if k.startswith(('boot', 'shaft', 'sole', 'heel')) else 'black'
+        m = 'robe' if k in ('skirt', 'hood') else 'tights' if k == 'tights' else 'gold' if k.startswith(('pendant', 'bail', 'buckle')) else 'metal' if k.startswith('zip') else 'black' if k.startswith(('sole', 'tip')) else 'boot' if k.startswith(('boot', 'shaft', 'heel', 'strap', 'cuff')) else 'black'
         ob.data.materials.append(M[m])
-        if not k.startswith(('pendant', 'bail')):
+        if not k.startswith(('pendant', 'bail', 'zip', 'buckle', 'tip')):
             outline(ob, 0.002)
         LIZE.append(ob)
 # (her head a little larger, as it is drawn: scaled about the top of her neck)
