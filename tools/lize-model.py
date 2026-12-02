@@ -206,7 +206,7 @@ def make_body(name, res=0.0034):
     ell((0, -0.006, 1.015), (0.08, 0.058, 0.07))
     ell((0, 0.006, 1.085), (0.075, 0.054, 0.06), stiff=1.6)
     ell((0, 0.006, 1.205), (0.094, 0.068, 0.11))
-    ell((0.052, -0.04, 1.222), (0.05, 0.042, 0.046), stiff=2.6)
+    ell((0.05, -0.036, 1.214), (0.047, 0.037, 0.043), stiff=1.8)
     ell((0, 0.0, 1.298), (0.077, 0.054, 0.044))
     ell((0.055, 0.046, 1.272), (0.044, 0.025, 0.056))
     cap((0.03, 0.014, 1.356), (0.115, 0.014, 1.318), 0.021)
@@ -945,6 +945,18 @@ def dress_lize(body, prefix):
         cuts.append((tuple(w), tuple(d)))
     out['top'] = shell_of(body, prefix + ' top', lambda P: (P[:, 2] > 0.95) & (P[:, 2] < 1.5),
                           lambda P: 0.0042 + 0.0035 * sm(1.39, 1.43, P[:, 2]) + 0.004 * sm(1.0, 1.06, P[:, 2]) * sm(1.12, 1.06, P[:, 2]), 0.0016, cuts=cuts)
+    lsm = out['top'].modifiers.new('Drape', 'LAPLACIANSMOOTH'); lsm.lambda_factor = 1.2; lsm.iterations = 6; lsm.use_volume_preserve = True; lsm.use_normalized = True; lsm.lambda_border = 0.0
+    out['top'].modifiers.remove(out['top'].modifiers['Thick'])
+    apply_all(out['top'])
+    sol = out['top'].modifiers.new('Thick', 'SOLIDIFY'); sol.thickness = 0.0016; sol.offset = 1
+    # (her skin under the robe not drawn: it cannot then show through where she bends)
+    keep = []
+    for co_, no_ in cuts[2:]:
+        keep.append((Vector(co_), Vector(no_)))
+    vg = body.vertex_groups.new(name='Covered')
+    hid = [v.index for v in body.data.vertices if v.co.z < 1.415 and all((v.co - c_).dot(n_) < -0.012 for c_, n_ in keep)]
+    vg.add(hid, 1.0, 'REPLACE')
+    mk = body.modifiers.new('Covered', 'MASK'); mk.vertex_group = 'Covered'; mk.invert_vertex_group = True
     # (the skirt of the robe: from her waist, flaring below her hips, to her calves, folded in long pleats)
     me = body.data
     P = np.empty(len(me.vertices) * 3); me.vertices.foreach_get('co', P); P = P.reshape(-1, 3)
@@ -999,7 +1011,7 @@ def pose_lize(arm):
     L_up, L_fo = (EL - SH).length, (WR - EL).length
     for S_, k in (('L', 1), ('R', -1)):
         S = arm.pose.bones[f'arm{S_}'].head.copy()
-        e, w = two_bone(S, Vector((0.235 * k, -0.02, 0.89)), L_up, L_fo, Vector((0.3 * k, 1, 0)))
+        e, w = two_bone(S, Vector((0.225 * k, -0.02, 0.872)), L_up, L_fo, Vector((0.6 * k, 0.3, 0)))
         aim(arm, f'arm{S_}', e); aim(arm, f'fore{S_}', w); aim(arm, f'hand{S_}', w + Vector((0.01 * k, -0.012, -0.1)))
 
 
