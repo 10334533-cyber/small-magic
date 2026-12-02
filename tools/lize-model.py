@@ -259,10 +259,10 @@ def make_body(name, res=0.0034):
     ls = body.modifiers.new('Smooth', 'LAPLACIANSMOOTH'); ls.lambda_factor = 0.6; ls.iterations = 6; ls.use_volume_preserve = True; ls.use_normalized = True
     apply_all(body)
     # (laid out again in even squares, lighter, so that its light falls smooth)
-    rm = body.modifiers.new('Even', 'REMESH'); rm.mode = 'VOXEL'; rm.voxel_size = 0.0052; rm.adaptivity = 0.0
+    rm = body.modifiers.new('Even', 'REMESH'); rm.mode = 'VOXEL'; rm.voxel_size = 0.0036; rm.adaptivity = 0.0
     cs = body.modifiers.new('Settle', 'CORRECTIVE_SMOOTH'); cs.iterations = 6; cs.smooth_type = 'LENGTH_WEIGHTED'; cs.use_only_smooth = True
     apply_all(body)
-    retopo(body, 14000)
+    retopo(body, 32000)
     smooth_shade(body)
     return body
 
@@ -291,25 +291,27 @@ def make_head(name, res=0.0016):
     el((0, 0.004, 0.016), (0.076, 0.079, 0.08))
     el((0, 0.022, 0.0), (0.064, 0.056, 0.066))
     el((0, -0.022, -0.026), (0.064, 0.056, 0.058), stiff=1.8)
-    el((0, -0.034, -0.058), (0.046, 0.044, 0.036), stiff=1.8)
+    el((0, -0.035, -0.062), (0.047, 0.044, 0.04), stiff=1.8)
     for k in (1, -1):
-        el((0.038 * k, -0.046, -0.04), (0.022, 0.016, 0.02), stiff=1.4)
-    el((0, -0.048, -0.082), (0.017, 0.016, 0.012), stiff=1.8)
-    el((0, -0.078, -0.03), (0.0055, 0.01, 0.011), stiff=2.8)
+        el((0.04 * k, -0.046, -0.046), (0.026, 0.018, 0.026), stiff=1.4)
+    el((0, -0.05, -0.089), (0.021, 0.017, 0.013), stiff=1.8)
+    el((0, -0.067, -0.073), (0.019, 0.008, 0.008), stiff=2.4)
+    el((0, -0.079, -0.038), (0.006, 0.01, 0.012), stiff=2.8)
+    cap((0, -0.076, -0.01), (0, -0.08, -0.034), 0.0042, stiff=2.8)
     cap((0, 0.01, -0.07), (0, 0.006, -0.13), 0.021)
     bpy.context.view_layer.update()
     me = bpy.data.meshes.new_from_object(ob.evaluated_get(bpy.context.evaluated_depsgraph_get()))
     out = link(bpy.data.objects.new(name, me))
     bpy.data.objects.remove(ob); bpy.data.metaballs.remove(mb)
     bm = bmesh.new(); bm.from_mesh(me); bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=1e-6); bm.to_mesh(me); bm.free()
-    rm = out.modifiers.new('Even', 'REMESH'); rm.mode = 'VOXEL'; rm.voxel_size = 0.0017
+    rm = out.modifiers.new('Even', 'REMESH'); rm.mode = 'VOXEL'; rm.voxel_size = 0.0011
     cs = out.modifiers.new('Settle', 'CORRECTIVE_SMOOTH'); cs.iterations = 8; cs.use_only_smooth = True
     apply_all(out)
-    retopo(out, 9000)
+    retopo(out, 24000)
     # (her ears: made apart and set on, between the height of her brow and of her nose: a rim, a hollow in it, a lobe)
     bm = bmesh.new(); bm.from_mesh(out.data)
     for k in (1, -1):
-        ret = bmesh.ops.create_uvsphere(bm, u_segments=24, v_segments=16, radius=1.0)
+        ret = bmesh.ops.create_uvsphere(bm, u_segments=40, v_segments=28, radius=1.0)
         vs = ret['verts']
         for v in vs:
             x, y, z = v.co
@@ -328,7 +330,7 @@ def make_head(name, res=0.0016):
 
 
 # ================================================================== her face, painted (projected from before her)
-FX, FZ0, FS, NPX = 0.085, 1.44, 0.17, 2048
+FX, FZ0, FS, NPX = 0.085, 1.44, 0.17, 4096
 
 
 def sm(e0, e1, v):
@@ -348,73 +350,88 @@ def face_image(name='LZ face'):
         nonlocal c, a
         f = np.clip(f, 0, 1)
         col = np.asarray(col, dtype=np.float64)
-        c = c * (1 - f[..., None]) + (col if col.ndim > 1 else col[None, None, :]) * f[..., None]
-        a = np.maximum(a, f)
+        col = col if col.ndim > 1 else col[None, None, :]
+        na = a + f * (1 - a)
+        c = (c * (a * (1 - f))[..., None] + col * f[..., None]) / np.maximum(na, 1e-6)[..., None]
+        a = na
 
     line = lambda d, w: 1 - sm(w * 0.45, w, np.abs(d))
-    ex, ez = (np.abs(X) - 0.031) / 1.1, (Z - 1.532) / 1.1
-    # (the eye drawn smaller than its frame: everything in it scaled about its middle)
-    ex0, ez0 = ex, ez
-    ex, ez = (ex - 0.0025) / 0.8 + 0.0025, (ez + 0.001) / 0.8 - 0.001
-    # --- the eye, as the user drew it: the upper line a low roof, rising from the inner corner to a peak three
-    # quarters of the way out and falling short and steep to the outer end; below, a separate straight line; the
-    # corners left open; a round iris a little toward the outside, its top under the lid ---
-    E0, E1 = -0.0195, 0.0245
+    EYX, EYZ = 0.035, 1.545
+    ex, ez = (np.abs(X) - EYX) / 1.1, (Z - EYZ) / 1.1
+    exb, ezb = ex, ez
+    ex, ez = ex / 1.15, ez / 1.15
+    # --- round each eye a shade, deepest below it: the drawing's heavy, tired hollows ---
+    sock = 1 - sm(0.0, 1.0, np.hypot((ex - 0.001) / 0.027, (ez + 0.003) / 0.017))
+    over((0.58, 0.38, 0.43), 0.46 * sock)
+    # --- the eye: an almond, its upper lid heavy and low over the iris, the lower lid a deeper curve ---
+    E0, E1 = -0.0175, 0.0195
     W = E1 - E0
     tt = np.clip((ex - E0) / W, 0, 1)
-    PK, ZI, ZP, ZO = 0.76, 0.0034, 0.0111, 0.0022
-    rise = np.clip(tt / PK, 0, 1); fall = np.clip((tt - PK) / (1 - PK), 0, 1)
-    up = np.where(tt < PK, ZI + (ZP - ZI) * (rise + 0.12 * np.sin(np.pi * rise)), ZP + (ZO - ZP) * (fall ** 0.9))
-    lo = -0.0108 - 0.0008 * tt
-    # (the ends slanting, as drawn: the lower line starting further in than the upper, softly, the corners open)
-    fz = np.clip((ZI - ez) / (ZI - lo), 0, 1); gz = np.clip((ZO - ez) / (ZO - lo), 0, 1)
-    span = sm(0.0, 0.0028, ex - (E0 + 0.11 * W * fz)) * sm(0.0, 0.0022, (E1 - 0.08 * W * gz) - ex)
-    inside = sm(-0.0004, 0.0004, up - ez) * sm(-0.0004, 0.0004, ez - lo) * span
-    over((0.97, 0.96, 0.99), inside)
-    over((0.76, 0.72, 0.86), inside * sm(-0.0035, 0.0, ez - up + 0.0035))
-    # --- the iris: round, a little toward the outer side, its top cut by the lid; darker under it, light at the
-    # bottom; the pupil; two lights ---
-    ix, iz = (ex - (E0 + 0.56 * W)) / 0.0088, (ez + 0.0004) / 0.0096
+    up = 0.0004 + 0.0062 * np.sin(np.pi * tt ** 0.9) - 0.0016 * tt
+    lo = -0.0004 - 0.0058 * np.sin(np.pi * tt ** 1.05) + 0.0006 * tt
+    span = sm(E0 - 0.0004, E0 + 0.0012, ex) * sm(E1 + 0.0004, E1 - 0.0012, ex)
+    inside = sm(-0.0003, 0.0003, up - ez) * sm(-0.0003, 0.0003, ez - lo) * span
+    over((0.94, 0.91, 0.92), inside)
+    over((0.72, 0.62, 0.68), inside * sm(-0.003, 0.0, ez - up + 0.003))
+    # --- the iris: large, its top hidden under the lid; deep red to its rim, lighter and glossy below; the pupil; lights ---
+    ix, iz = (ex - 0.0008) / 0.0068, (ez + 0.0006) / 0.0072
     ir = np.hypot(ix, iz)
-    iris = (1 - sm(0.92, 1.0, ir)) * inside
-    g = sm(0.6, -0.9, iz)[..., None]
-    grad = np.array([0.3, 0.03, 0.06]) * (1 - g) + np.array([0.98, 0.4, 0.4]) * g
+    iris = (1 - sm(0.93, 1.0, ir)) * inside
+    g = sm(0.5, -0.9, iz)[..., None]
+    grad = np.array([0.32, 0.03, 0.06]) * (1 - g) + np.array([0.95, 0.32, 0.32]) * g
     over(grad, iris)
-    over((0.18, 0.02, 0.04), iris * np.clip(sm(0.72, 0.98, ir) * 0.8 + sm(-0.004, 0.0, ez - up + 0.004) * 0.8, 0, 1))
-    over((0.07, 0.01, 0.02), (1 - sm(0.28, 0.4, np.hypot(ix * 1.15, iz))) * inside)
-    over((1.0, 0.62, 0.55), iris * (1 - sm(0.12, 0.3, np.hypot(ix * 0.7, iz + 0.62))) * 0.6)
-    over((1, 1, 1), (1 - sm(0.12, 0.2, np.hypot(ix - 0.32, iz - 0.22))) * inside)
-    over((1, 1, 1), 0.75 * (1 - sm(0.06, 0.1, np.hypot(ix + 0.35, iz + 0.45))) * inside)
-    # --- the upper line: heavy, thickest at the peak, thinning to both ends ---
-    w_up = 0.0012 + 0.0017 * (1 - np.abs(tt - PK) / np.where(tt < PK, PK, 1 - PK))
-    lid = line(ez - up - w_up * 0.3, w_up) * sm(E0 - 0.001, E0 + 0.0005, ex) * sm(E1 + 0.001, E1 - 0.0005, ex)
-    over((0.11, 0.06, 0.1), lid)
-    # (the lower line: thin and straight, not reaching either corner; a faint fold over the upper lid)
-    over((0.36, 0.2, 0.26), 0.75 * line(ez - lo, 0.0009) * sm(E0 + 0.002, E0 + 0.005, ex) * sm(E1 - 0.001, E1 - 0.004, ex))
-    # (the fold over the eye, as drawn: a soft line above the roof from the inner end most of the way out, a short
-    # stroke falling from its inner end)
-    tc = np.clip(tt / 0.75, 0, 1)
-    crease = ZP + 0.0038 - 0.0022 * (1 - tc) ** 2 + 0.0008 * np.sin(np.pi * tc)
-    over((0.4, 0.24, 0.3), 0.8 * line(ez - crease, 0.0008) * sm(E0 - 0.001, E0 + 0.001, ex) * sm(0.8, 0.72, tt))
-    ax, az = E0 + 0.06 * W, ZP + 0.0016 - 0.0006
-    dx, dz = -0.0018, -0.0034
-    hs = np.clip(((ex - ax) * dx + (ez - az) * dz) / (dx * dx + dz * dz), 0, 1)
-    over((0.4, 0.24, 0.3), 0.75 * line(np.hypot(ex - ax - hs * dx, ez - az - hs * dz), 0.0008 * (1 - 0.5 * hs)))
-    ex, ez = ex0, ez0
-    # --- the brows: thick and straight, high above the eye, a little lower at the outer end ---
-    bt = np.clip((ex + 0.014) / 0.034, 0, 1)
-    bz = 0.034 - 0.0015 * bt
-    over((0.42, 0.34, 0.35), 0.85 * line(ez - bz, 0.0017 * (1 - 0.25 * bt)) * sm(-0.0155, -0.0135, ex) * sm(0.0205, 0.0185, ex))
-    # --- the blush: soft, and hatched across in short strokes ---
-    cx, cz = np.abs(X) - 0.043, Z - 1.513
-    over((0.96, 0.62, 0.64), 0.4 * (1 - sm(0.0, 0.016, np.hypot(cx, cz * 1.6))))
-    hatch = line(((X * np.sign(X) - 0.6 * (Z - 1.513)) % 0.0042) - 0.0021, 0.0007) * (1 - sm(0.006, 0.011, np.hypot(cx, cz * 1.8)))
-    over((0.88, 0.42, 0.46), 0.7 * hatch)
-    # --- the nose: a small shade under its tip; the mouth: small, a faint smile, the lip below a touch darker ---
-    over((0.86, 0.6, 0.6), 0.5 * (1 - sm(0.0008, 0.0022, np.hypot(X + 0.001, (Z - 1.5155) * 1.6))))
-    mz = Z - 1.4975 - 3.5 * X * X + 0.0012 * sm(0.004, 0.009, np.abs(X))
-    over((0.5, 0.26, 0.3), line(mz, 0.0011) * (np.abs(X) < 0.0095))
-    over((0.9, 0.62, 0.62), 0.3 * (1 - sm(0.0, 0.003, np.hypot(X, (Z - 1.4935) * 2.5))))
+    over((0.16, 0.01, 0.03), iris * np.clip(sm(0.7, 0.98, ir) * 0.85 + sm(-0.0035, 0.0, ez - up + 0.0035) * 0.75, 0, 1))
+    rays = 0.5 + 0.5 * np.sin(np.arctan2(iz, ix) * 22)
+    over((0.55, 0.08, 0.1), iris * sm(0.35, 0.6, ir) * (1 - sm(0.75, 0.9, ir)) * rays * 0.35)
+    over((0.06, 0.0, 0.01), (1 - sm(0.28, 0.38, np.hypot(ix * 1.1, iz))) * inside)
+    over((1.0, 0.6, 0.55), iris * (1 - sm(0.1, 0.34, np.hypot(ix * 0.7, iz + 0.55))) * 0.6)
+    over((1, 1, 1), (1 - sm(0.14, 0.24, np.hypot(ix + 0.05, iz - 0.12))) * inside)
+    over((1, 1, 1), 0.6 * (1 - sm(0.05, 0.09, np.hypot(ix + 0.35, iz + 0.45))) * inside)
+    # --- the upper lash line: dark, thickening outward, a short wing past the corner, a few lashes out from it ---
+    w_up = 0.0009 + 0.001 * sm(0.2, 1.0, tt)
+    lid = line(ez - up - w_up * 0.35, w_up) * sm(E0 - 0.0008, E0 + 0.0006, ex) * (ex < E1 + 0.0004)
+    upE = 0.0004 - 0.0016
+    def seg(ax, az, dx, dz, w0, w1):
+        h = np.clip(((ex - ax) * dx + (ez - az) * dz) / (dx * dx + dz * dz), 0, 1)
+        return line(np.hypot(ex - ax - h * dx, ez - az - h * dz), w0 + (w1 - w0) * h)
+    wing = seg(E1 - 0.0006, upE + 0.0003, 0.0038, 0.0012, 0.0015, 0.0004)
+    flicks = np.maximum.reduce([seg(E0 + f * W, 0.0004 + 0.0062 * np.sin(np.pi * f ** 0.9) - 0.0016 * f + 0.0008, 0.0012 + 0.0016 * f, 0.0015, 0.0005, 0.0002) for f in (0.62, 0.74, 0.86)])
+    over((0.09, 0.05, 0.06), np.maximum.reduce([lid, wing, flicks]))
+    # (under the eye: the lid's rim, reddish, and its lashes, brown, darker outward; the fold over the upper lid)
+    over((0.78, 0.42, 0.42), 0.5 * line(ez - lo + 0.0008, 0.0009) * sm(E0 + 0.002, E0 + 0.005, ex) * (ex < E1 - 0.001))
+    over((0.36, 0.2, 0.22), (0.3 + 0.5 * tt) * line(ez - lo + 0.0002, 0.0006) * sm(E0 + 0.002, E0 + 0.006, ex) * (ex < E1 - 0.0004))
+    crease = up + 0.0036 - 0.0006 * tt
+    over((0.5, 0.32, 0.34), 0.55 * line(ez - crease, 0.0008) * sm(0.08, 0.2, tt) * sm(0.98, 0.84, tt))
+    ex, ez = exb, ezb
+    # --- the brows: low, heavy and nearly straight, ash brown, soft at their edges, just under the fringe ---
+    bt = np.clip((ex + 0.018) / 0.043, 0, 1)
+    bz = 0.0205 + 0.0022 * np.sin(np.pi * bt) - 0.0012 * bt
+    over((0.44, 0.35, 0.36), 0.75 * line(ez - bz, 0.0022 * (1 - 0.35 * bt)) * sm(-0.0195, -0.016, ex) * sm(0.0265, 0.022, ex))
+    # --- the flush: on her cheeks low, toward the corners of her mouth ---
+    cx, cz = np.abs(X) - 0.044, Z - 1.49
+    over((0.94, 0.52, 0.48), 0.3 * (1 - sm(0.0, 0.022, np.hypot(cx, cz * 1.3))))
+    # --- the nose: longer; a shade down one side of it, its tip flushed red with a point of light, the nostrils ---
+    NZ = 1.508
+    over((0.8, 0.56, 0.56), 0.18 * sm(0.0015, 0.0045, X) * sm(0.009, 0.0045, X) * sm(NZ - 0.004, NZ + 0.002, Z) * sm(NZ + 0.03, NZ + 0.02, Z))
+    over((0.95, 0.5, 0.46), 0.6 * (1 - sm(0.0, 0.0095, np.hypot(X * 1.1, (Z - NZ) * 1.1))))
+    over((1, 0.92, 0.9), 0.7 * (1 - sm(0.0004, 0.0009, np.hypot(X, Z - NZ - 0.0014))))
+    for k in (1, -1):
+        over((0.52, 0.26, 0.27), 0.7 * (1 - sm(0.0006, 0.0013, np.hypot(X - 0.0031 * k, (Z - NZ + 0.0042) * 1.5))))
+    over((0.72, 0.46, 0.46), 0.25 * line(Z - NZ + 0.0062 + 30 * X * X, 0.0013) * (np.abs(X) < 0.006))
+    # --- the mouth: wide and full, closed; the upper lip with a soft bow, the lower fuller; coral, a light on the lower ---
+    MZ = 1.475
+    ux = np.clip(X / 0.0255, -1, 1)
+    lipline = MZ + 0.0006 * (1 - ux * ux) - 0.0004
+    top = lipline + 0.0044 * (1 - ux * ux) ** 0.65 - 0.0008 * np.exp(-(X / 0.0022) ** 2) + 0.0005 * np.exp(-((np.abs(X) - 0.0045) / 0.0026) ** 2)
+    lx = np.clip(X / 0.023, -1, 1)
+    bot = lipline - 0.0056 * (1 - lx * lx) ** 0.7
+    upper = sm(-0.0004, 0.0004, top - Z) * sm(-0.0002, 0.0002, Z - lipline) * (np.abs(X) < 0.0255)
+    lower = sm(-0.0004, 0.0004, lipline - Z) * sm(-0.0004, 0.0004, Z - bot) * (np.abs(X) < 0.023)
+    over((0.8, 0.42, 0.4), 0.8 * upper)
+    over((0.88, 0.5, 0.45), 0.8 * lower)
+    over((1.0, 0.78, 0.72), 0.35 * (1 - sm(0.0008, 0.003, np.hypot(X - 0.003, (Z - lipline + 0.0028) * 1.6))) * lower)
+    over((0.46, 0.2, 0.22), line(Z - lipline, 0.001) * sm(0.027, 0.023, np.abs(X)))
+    over((0.78, 0.54, 0.54), 0.2 * line(Z - bot + 0.0016, 0.0016) * (np.abs(X) < 0.016))
     img.pixels.foreach_set(np.concatenate([c, a[..., None]], -1).astype(np.float32).ravel())
     img.pack()
     return img
@@ -477,7 +494,7 @@ def lock_path(root_dir, tip, lift=1.07, n=16, curl=0.0, sag=0.0):
     return pts
 
 
-def clump(verts, faces, pts, W, Hh, out_hint=None, ring=10, start=0.0, blunt=False):
+def clump(verts, faces, pts, W, Hh, out_hint=None, ring=14, start=0.0, blunt=False):
     """A lock: thick in the middle, thin at its edges (a lens across), swelling quickly from its root and tapering to a
     point; lying across the way out of her head."""
     n = len(pts); base = len(verts)
@@ -707,7 +724,7 @@ def turn(arm, name, ex, ey, ez):
     bpy.context.view_layer.update()
 
 
-def clump_d(verts, faces, mats, pts, W, Hh, dye=None, out_hint=None, ring=10, start=0.0, blunt=False):
+def clump_d(verts, faces, mats, pts, W, Hh, dye=None, out_hint=None, ring=14, start=0.0, blunt=False):
     """A lock (as clump), each of its faces marked 0 (white) or 1 (dyed red) by how far along the lock it is."""
     f0 = len(faces); n = len(pts)
     clump(verts, faces, pts, W, Hh, out_hint=out_hint, ring=ring, start=start, blunt=blunt)
@@ -742,8 +759,7 @@ def hair_base(name):
     bpy.data.objects.remove(ob); bpy.data.metaballs.remove(mb)
     bm = bmesh.new(); bm.from_mesh(me); bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=1e-5); bm.to_mesh(me); bm.free()
     ls = out.modifiers.new('Smooth', 'LAPLACIANSMOOTH'); ls.lambda_factor = 0.5; ls.iterations = 4; ls.use_volume_preserve = True
-    rm = out.modifiers.new('Even', 'REMESH'); rm.mode = 'VOXEL'; rm.voxel_size = 0.0042
-    dec = out.modifiers.new('Lighter', 'DECIMATE'); dec.ratio = 0.6
+    rm = out.modifiers.new('Even', 'REMESH'); rm.mode = 'VOXEL'; rm.voxel_size = 0.0028
     apply_all(out)
     smooth_shade(out)
     return out
@@ -756,18 +772,18 @@ def make_hair(prefix):
     P = lambda x, y, z: H + Vector((x, y, z))
     rng = np.random.default_rng(5)
     # (the fringe: straight down from her crown over her brow, cut level just above her brows; white to its ends)
-    FZ = 0.024
+    FZ = 0.031
     for x in np.linspace(-0.064, 0.064, 12):
         u = x / 0.08
         ang = math.radians(u * 60)
         d0 = Vector((math.sin(ang) * 0.6, -0.42, 0.72))
         yf = -0.0847 * math.sqrt(max(0.06, 1 - u * u)) - 0.013
         tip = P(x * 1.04, yf, FZ + rng.uniform(-0.0025, 0.0025))
-        clump_d(V_, F_, M_, lock_path(d0, tip, lift=1.06, n=18), 0.026 * rng.uniform(0.85, 1.15), 0.007, out_hint=Vector((0, -1, 0.1)))
+        clump_d(V_, F_, M_, lock_path(d0, tip, lift=1.06, n=28), 0.03 * rng.uniform(0.9, 1.1), 0.007, out_hint=Vector((0, -1, 0.1)), blunt=True)
     for x in (-0.03, 0.018, 0.05):
         d0 = Vector((x * 6, -0.45, 0.75))
         tip = P(x + rng.uniform(-0.006, 0.006), -0.0847 * math.sqrt(max(0.06, 1 - (x / 0.08) ** 2)) - 0.016, FZ - 0.006)
-        clump_d(V_, F_, M_, lock_path(d0, tip, lift=1.07, n=18), 0.01, 0.004, out_hint=Vector((0, -1, 0.1)))
+        clump_d(V_, F_, M_, lock_path(d0, tip, lift=1.07, n=28), 0.01, 0.004, out_hint=Vector((0, -1, 0.1)))
     # (either side: long locks from her temples down past her jaw to her breast, in loose waves, their lengths red)
     for k in (1, -1):
         for (az, el_, x_end, y_end, z_end, W, Hh) in [
@@ -779,11 +795,11 @@ def make_hair(prefix):
             a_, e_ = math.radians(az), math.radians(el_)
             d0 = Vector((k * math.sin(a_) * math.cos(e_), -math.cos(a_) * math.cos(e_), math.sin(e_)))
             jaw = P(k * (x_end - 0.008), y_end - 0.022, -0.07)
-            top = lock_path(d0, jaw, lift=1.07, n=14)
+            top = lock_path(d0, jaw, lift=1.07, n=22)
             end = P(k * x_end * 1.16, y_end - 0.07, z_end)
             ph = rng.uniform(0, 6.28); hang = []
-            for i in range(1, 17):
-                t = i / 16
+            for i in range(1, 29):
+                t = i / 28
                 p = jaw.lerp(end, t)
                 p += Vector((k * (0.009 * math.sin(2 * math.pi * 1.2 * t + ph) * t ** 0.7 + 0.016 * math.sin(math.pi * t)), 0.006 * math.cos(2 * math.pi * 1.5 * t + ph) * t, 0))
                 hang.append(p)
@@ -793,7 +809,7 @@ def make_hair(prefix):
         a_ = math.radians(th)
         d0 = Vector((math.sin(a_) * 0.5, -math.cos(a_) * 0.5, 0.8))
         tip = P(math.sin(a_) * 0.07, 0.07 + 0.02 * abs(math.cos(a_)), -0.11)
-        clump_d(V_, F_, M_, lock_path(d0, tip, lift=1.07, n=18), 0.05, 0.01, dye=0.8)
+        clump_d(V_, F_, M_, lock_path(d0, tip, lift=1.07, n=28), 0.05, 0.01, dye=0.8)
     me = bpy.data.meshes.new(prefix + ' locks'); me.from_pydata(V_, [], F_); me.update()
     me.polygons.foreach_set('material_index', M_)
     locks = link(bpy.data.objects.new(prefix + ' locks', me))
@@ -856,7 +872,7 @@ def robe_colour(s, a, z=0.0):
 def make_hood(name):
     """A hood over the top and back of her head, framing her face, falling to her shoulders behind."""
     H = HEAD_C; rows = []
-    for e in np.linspace(88, -40, 34):
+    for e in np.linspace(88, -40, 64):
         er = math.radians(e)
         if e >= 0:
             hf, zz = math.cos(er), math.sin(er) * 0.118
@@ -865,8 +881,8 @@ def make_hood(name):
             hf, zz = 1.0 + 0.12 * s_, -0.215 * s_
         pm = math.radians(92 + 56 * sm(5, 75, e))
         row = []
-        for j in range(49):
-            ph = -pm + 2 * pm * j / 48
+        for j in range(97):
+            ph = -pm + 2 * pm * j / 96
             row.append(tuple(H + Vector((math.sin(ph) * 0.122 * max(hf, 0.05), math.cos(ph) * 0.128 * max(hf, 0.05) + 0.014, zz + 0.012))))
         rows.append(row)
     ob = loft_mesh(name, rows, closed=False)
@@ -895,13 +911,13 @@ def boots(prefix):
             w = 0.036 + 0.012 * math.sin(math.pi * min(1, t * 1.2)) - 0.013 * max(0, (t - 0.82) / 0.18) ** 2
             h = 0.062 * (1 - 0.5 * t) + 0.014 - 0.02 * max(0, (t - 0.85) / 0.15) ** 2
             rings.append([(0.1 * k + math.sin(a) * w, yy, 0.016 + (math.cos(a) * 0.5 + 0.5) * h) for a in ring_a])
-        sh = loft_mesh(f'{prefix} boot{k}', rings); sh.modifiers.new('Sub', 'SUBSURF').levels = 1
+        sh = loft_mesh(f'{prefix} boot{k}', rings); sh.modifiers.new('Sub', 'SUBSURF').levels = 2
         out[f'boot{k}'] = sh
         rings = []
         for z in np.linspace(0.05, 0.21, 10):
             r = 0.046 + 0.006 * (z - 0.05) / 0.16
             rings.append([(ANK.x * k + math.sin(a) * r * 0.95, 0.008 + math.cos(a) * r * 1.05, z) for a in ring_a])
-        sf = loft_mesh(f'{prefix} shaft{k}', rings); sf.modifiers.new('Sub', 'SUBSURF').levels = 1
+        sf = loft_mesh(f'{prefix} shaft{k}', rings); sf.modifiers.new('Sub', 'SUBSURF').levels = 2
         orient_out(sf, lambda c: Vector((ANK.x * k, 0.008, c.z)))
         out[f'shaft{k}'] = sf
         for nm, loc, sc_ in (('sole', (0.1 * k, -0.045, 0.008), (0.08, 0.205, 0.016)), ('heel', (0.1 * k, 0.035, 0.022), (0.06, 0.05, 0.03))):
@@ -930,7 +946,7 @@ def dress_lize(body, prefix):
     legs = P[(arm_mask(P) > 0.06) & (np.abs(P[:, 0]) < 0.24)]
     Z0, Z1 = 1.075, 0.3
     rows, rx, ry, cy = [], 0.0, 0.0, None
-    for i, z in enumerate(np.linspace(Z0, Z1, 44)):
+    for i, z in enumerate(np.linspace(Z0, Z1, 96)):
         b = legs[np.abs(legs[:, 2] - z) < 0.012]
         if len(b):
             ex_ = np.abs(b[:, 0]).max() + 0.014
@@ -941,8 +957,8 @@ def dress_lize(body, prefix):
         s = (Z0 - z) / (Z0 - Z1)
         fl = 0.0 if z > 0.9 else (0.9 - z) * 0.16
         row = []
-        for j in range(192):
-            a = 2 * math.pi * j / 192
+        for j in range(360):
+            a = 2 * math.pi * j / 360
             pleat = 1 + (0.004 + 0.05 * s) * (abs(math.sin(9 * a + 0.4 * s)) - 0.5)
             row.append((math.sin(a) * (rx + fl) * pleat, cy - math.cos(a) * (ry + fl * 0.85) * pleat, z))
         rows.append(row)
