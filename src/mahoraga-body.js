@@ -774,8 +774,8 @@ export function createBody({ air, data = buildGeometry() }) {
     uEmerge: { value: new THREE.Vector3(-1e4, 0.6, 0) }, uHit: { value: 0 }, uBurn: { value: 0 }, uRime: { value: 0 }, uWound: { value: 0 }, uHeal: { value: 0 },
     uAdapt: { value: new THREE.Vector2(0, 0) }, uGone: { value: 0 }, uGlow: { value: 0.3 }, uGlowCol: { value: new THREE.Color(1.0, 0.86, 0.55) }, uInk: { value: 0 }, uLoyal: { value: 0 },
     uDam: { value: new THREE.Vector2() }, uFront: { value: 2 }, uPulse: { value: 0 }, uArm: { value: 0 }, uSites: { value: SITES.map(() => new THREE.Vector4()) },
-    uHoleA: { value: new THREE.Vector4() }, uHoleW: { value: new THREE.Vector4(0, 0, 1, 0) },
-    uCutP: { value: Array.from({ length: 8 }, () => new THREE.Vector4()) }, uCutC: { value: Array.from({ length: 8 }, () => new THREE.Vector4()) }, uCutK: { value: Array.from({ length: 8 }, () => new THREE.Vector2()) },
+    uHoleA: { value: new THREE.Vector4(0, 0, 0, 0) }, uHoleW: { value: new THREE.Vector4(0, 0, 1, 0) },
+    uCutP: { value: Array.from({ length: 8 }, () => new THREE.Vector4()) }, uCutC: { value: Array.from({ length: 8 }, () => new THREE.Vector4(0, 0, 0, 0)) }, uCutK: { value: Array.from({ length: 8 }, () => new THREE.Vector2()) },
   };
   // (each place a piece can be broken out of him, laid on his skin: the nearest point of it)
   const sites = SITES.map((s, n) => {
@@ -806,7 +806,7 @@ export function createBody({ air, data = buildGeometry() }) {
     // (it is never broken, whatever is done to him)
     uDam: { value: new THREE.Vector2() }, uFront: { value: 2 }, uPulse: { value: 0 }, uArm: { value: 0 }, uSites: { value: SITES.map(() => new THREE.Vector4()) },
     // (nor cut, nor holed)
-    uCutC: { value: Array.from({ length: 8 }, () => new THREE.Vector4()) }, uHoleA: { value: new THREE.Vector4() } };
+    uCutC: { value: Array.from({ length: 8 }, () => new THREE.Vector4(0, 0, 0, 0)) }, uHoleA: { value: new THREE.Vector4(0, 0, 0, 0) } };
   const wheelMat = material(air, wheelOwn);
   wheelMat.customProgramCacheKey = () => 'mahoraga-wheel';
   const wheel = new THREE.Mesh(wgeo, wheelMat);

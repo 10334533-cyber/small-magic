@@ -55,11 +55,11 @@ if (args.includes('--domain')) {
   await p.waitForTimeout(400);
   await p.keyboard.press(val('shrine', 'Digit2'));
   await ev(() => { const { lab } = window, m = lab.mahoraga.at, e = lab.camera.position, dx = m.x - e.x, dz = m.z - e.z, l = Math.hypot(dx, dz); lab.view([m.x - dz / l * 10 - dx / l * 4, m.y + 3.5, m.z + dx / l * 10 - dz / l * 4], [m.x, m.y + 2.6, m.z]); });
-  for (let i = 0; i < 24; i++) {
-    await p.waitForTimeout(400);
+  for (let i = 0; i < 30; i++) {
+    await p.waitForTimeout(250);
     await ev(() => { const { lab } = window, m = lab.mahoraga.at, e = lab.camera.position, dx = m.x - e.x, dz = m.z - e.z, l = Math.hypot(dx, dz) || 1; lab.view([m.x - dz / l * 10, m.y + 3.5, m.z + dx / l * 10], [m.x, m.y + 2.6, m.z]); });
-    if (i % 3 === 0) await shot(`dom-${String(i).padStart(2, '0')}`);
-    console.log('dom', i, JSON.stringify(await state()), await ev(() => window.lab.domain?.phase ?? window.lab.spells.domain?.phase));
+    await shot(`dom-${String(i).padStart(2, '0')}`);
+    console.log('dom', i, JSON.stringify(await state()), await ev(() => window.lab.spells.domain?.phase), await ev(() => window.lab.mahoraga.sundered));
   }
   await ev(() => window.lab.spells.release());
 }
@@ -96,6 +96,12 @@ if (args.includes('--hole')) {
     if (i % 2 === 0) await shot(`hole-${String(i).padStart(2, '0')}`);
     console.log('hole', i, JSON.stringify(st));
   }
+}
+if (args.includes('--shrine')) {
+  // the Shrine's cuts about him, without the Shrine's own sights in the way: looked at from beside
+  await ev(() => { const { lab } = window; window.__sh = setInterval(() => lab.mahoraga.shrine(lab.mahoraga.at.clone(), 60), 40); const m = lab.mahoraga.at, e = lab.camera.position, dx = m.x - e.x, dz = m.z - e.z, l = Math.hypot(dx, dz) || 1; lab.view([m.x - (dz / l) * 12, m.y + 4, m.z + (dx / l) * 12], [m.x, m.y + 2.4, m.z]); });
+  for (let i = 0; i < 16; i++) { await p.waitForTimeout(180); await shot(`sh-${String(i).padStart(2, '0')}`); console.log('shrine', i, await ev(() => window.lab.mahoraga.pieces), (await ev(() => window.lab.mahoraga.life)).toFixed(3)); }
+  await ev(() => clearInterval(window.__sh));
 }
 console.log('errors', errors.slice(0, 12));
 await b.close();
