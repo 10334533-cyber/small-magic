@@ -357,6 +357,9 @@ def face_image(name='RZ face'):
 
     line = lambda d, w: 1 - sm(w * 0.45, w, np.abs(d))
     ex, ez = (np.abs(X) - 0.031) / 1.1, (Z - 1.532) / 1.1
+    # (the eye drawn smaller than its frame: everything in it scaled about its middle)
+    ex0, ez0 = ex, ez
+    ex, ez = (ex - 0.0025) / 0.8 + 0.0025, (ez + 0.001) / 0.8 - 0.001
     # --- the eye, as the user drew it: the upper line a low roof, rising from the inner corner to a peak three
     # quarters of the way out and falling short and steep to the outer end; below, a separate straight line; the
     # corners left open; a round iris a little toward the outside, its top under the lid ---
@@ -401,6 +404,7 @@ def face_image(name='RZ face'):
     dx, dz = -0.0018, -0.0034
     hs = np.clip(((ex - ax) * dx + (ez - az) * dz) / (dx * dx + dz * dz), 0, 1)
     over((0.4, 0.24, 0.3), 0.75 * line(np.hypot(ex - ax - hs * dx, ez - az - hs * dz), 0.0008 * (1 - 0.5 * hs)))
+    ex, ez = ex0, ez0
     # --- the brows: thick and straight, high above the eye, a little lower at the outer end ---
     bt = np.clip((ex + 0.014) / 0.034, 0, 1)
     bz = 0.034 - 0.0015 * bt
