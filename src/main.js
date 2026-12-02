@@ -317,6 +317,8 @@ const lifeShow = (() => {
 })();
 const spells = staff && !duelling ? createSpells({ mahoraga, entities, earth, gojo, blueMoon, world, air, fx, fire, staff, beam, ruin, blast, hole, twister, time, cleave, giant, purple, domain, barrier, zoltraak, grid, camera, walker, dom: renderer.domElement, onSelect: (i) => { spellsBar.select(i); book?.show(i); } }) : null;
 spellsBar.select(spells?.selected ?? 0);
+// (the key after 0 is written as this keyboard has it: ')' on a French one)
+navigator.keyboard?.getLayoutMap?.().then((m) => { const k = m.get('Minus'); if (k) { const i = SPELLS.findIndex((x) => x.key === 'mahoraga'); if (i >= 0) spellsBar.key?.(i, k); } }).catch(() => {});
 // The book of spells (book.js, from Oddava's game): the wizard's notebook, with his list of every spell and his study of
 // the one pointed at, what it does and how it is cast. Tab opens it (held, or struck and left up); the mouse moves a
 // point of light over it, and a click takes up the spell it is on. Every spell is carried, each on its own key.
@@ -698,6 +700,8 @@ function tick(dt) {
   sigils.update(dt); impact.update(dt);
   if (melee && spells) melee.update(dt * pace, dt, spells.buttons.down, spells.buttons.alt);
   if (spells) spellsBar.cools?.(spells.cools);
+  // (Mahoraga in hand: what he is now, at your side or the ritual, and how to change it)
+  if (spells) { const mh = mahoraga && SPELLS[spells.selected]?.key === 'mahoraga'; spellsBar.rename?.(mh ? mahoraga.label : SPELLS[spells.selected]?.name ?? ''); spellsBar.tip?.(mh ? mahoraga.tip : ''); }
   { const le = document.getElementById('life'); if (le) le.style.visibility = begun ? 'visible' : 'hidden'; }
   if (life) { life.update(dt); life.rivalHere = rival.present || life.isDown('rival'); }
   if (spells) spells.alt = inp.strafe;

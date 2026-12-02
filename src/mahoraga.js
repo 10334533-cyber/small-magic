@@ -321,7 +321,7 @@ function createShikigami({ air, world, ruin, fx, fire, scene, camera, walker, en
     body.own.uHoleA.value.set(A.x, A.y, A.z, r); body.own.uHoleW.value.set(W.x, W.y, W.z, 0);
     hole.open = 1; hole.r = r; hole.rate = 0.22 * (1 + 0.8 * lv);
     // (what was where it went: red, and dark, out of both sides of him)
-    for (let i = 0; i < 70 * HOLE_GRAVE[lv]; i++) { const s2 = i % 2 ? 1 : -1, sp = 4 + 10 * Math.random(); fx.spawn({ kind: 4, x: p.x + rnd(0.6), y: p.y + rnd(0.6), z: p.z + rnd(0.6), vx: w.x * sp * s2 + rnd(2), vy: 1 + Math.random() * 4, vz: w.z * sp * s2 + rnd(2), life: 0.9 + 0.7 * Math.random(), size: [0.06 + 0.1 * Math.random(), 0.05], colour: i % 3 ? [0.4, 0.02, 0.04] : [0.35, 0.1, 0.55], grav: -12, drag: 0.4, rot: Math.random() * TAU, spin: rnd(10) }); }
+    for (let i = 0; i < 70 * HOLE_GRAVE[lv]; i++) { const s2 = i % 2 ? 1 : -1, sp = 4 + 10 * Math.random(); fx.spawn({ kind: 4, x: p.x + rnd(0.6), y: p.y + rnd(0.6), z: p.z + rnd(0.6), vx: w.x * sp * s2 + rnd(2), vy: 1 + Math.random() * 4, vz: w.z * sp * s2 + rnd(2), life: 0.9 + 0.7 * Math.random(), size: [0.06 + 0.1 * Math.random(), 0.05], colour: i % 3 ? [0.012, 0.01, 0.018] : [0.012, 0.01, 0.018], grav: -12, drag: 0.4, rot: Math.random() * TAU, spin: rnd(10) }); if (Math.random() < 0.5) fx.spawn({ kind: 4, x: p.x + rnd(0.3), y: p.y + rnd(0.3), z: p.z + rnd(0.3), vx: rnd(0.6), vy: 0.6 + Math.random() * 1.2, vz: rnd(0.6), life: 1.4 + Math.random(), size: [0.12, 0.22], colour: [0.01, 0.008, 0.016], alpha: 0.45, grav: 0.5, drag: 0.8, spin: rnd(3) }); }
     say('sever', { p: p.clone() });
   }
   function closeHole(dt) {
@@ -428,7 +428,7 @@ function createShikigami({ air, world, ruin, fx, fire, scene, camera, walker, en
     if (g < 0.5) {
       const on = onHim(sheet.n.clone(), cutAt.clone());
       woundAt(on.n, on.d, on.c, 3, 0.22 * (1 + 2.2 * (1 - g * 3)), Math.min(1, g * 3.1), g < 0.1 ? 0.6 : 0);
-      for (let i = 0; i < Math.round(40 * g); i++) { const p = tmp.copy(cutAt).add(tmp2.set(rnd(1.2), rnd(0.4), rnd(1.2))); fx.spawn({ kind: 4, x: p.x, y: p.y, z: p.z, vx: sheet.n.x * rnd(3), vy: 1 + Math.random() * 2, vz: sheet.n.z * rnd(3), life: 0.8 + 0.6 * Math.random(), size: [0.05 + 0.06 * Math.random(), 0.05], colour: [0.42, 0.02, 0.03], grav: -12, drag: 0.4, rot: Math.random() * TAU, spin: rnd(10) }); }
+      for (let i = 0; i < Math.round(40 * g); i++) { const p = tmp.copy(cutAt).add(tmp2.set(rnd(1.2), rnd(0.4), rnd(1.2))); fx.spawn({ kind: 4, x: p.x, y: p.y, z: p.z, vx: sheet.n.x * rnd(3), vy: 1 + Math.random() * 2, vz: sheet.n.z * rnd(3), life: 0.8 + 0.6 * Math.random(), size: [0.05 + 0.06 * Math.random(), 0.05], colour: [0.012, 0.01, 0.018], grav: -12, drag: 0.4, rot: Math.random() * TAU, spin: rnd(10) }); if (Math.random() < 0.5) fx.spawn({ kind: 4, x: p.x + rnd(0.3), y: p.y + rnd(0.3), z: p.z + rnd(0.3), vx: rnd(0.6), vy: 0.6 + Math.random() * 1.2, vz: rnd(0.6), life: 1.4 + Math.random(), size: [0.12, 0.22], colour: [0.01, 0.008, 0.016], alpha: 0.45, grav: 0.5, drag: 0.8, spin: rnd(3) }); }
       shake = Math.max(shake, 0.25 + 1.6 * g); punch = Math.max(punch, g);
       say(g > 0.2 ? 'sever' : 'deflect', { p: cutAt.clone() });
       return true;
@@ -484,7 +484,7 @@ function createShikigami({ air, world, ruin, fx, fire, scene, camera, walker, en
     for (let i = 0; i < Math.round(46 * g); i++) {
       const p = tmp.copy(at).add(tmp2.set(rnd(1.4), rnd(0.5), rnd(1.4))); plane.projectPoint(p, p);
       const o = (i % 2 ? 1 : -1) * (1 + Math.random() * 3);
-      fx.spawn({ kind: 4, x: p.x, y: p.y, z: p.z, vx: n.x * o + rnd(1.5), vy: n.y * o + 1 + Math.random() * 3, vz: n.z * o + rnd(1.5), life: 0.9 + 0.8 * Math.random(), size: [0.05 + 0.08 * Math.random(), 0.05], colour: i % 3 ? [0.42, 0.02, 0.03] : [0.05, 0.01, 0.015], grav: -12, drag: 0.4, rot: Math.random() * TAU, spin: rnd(10) });
+      fx.spawn({ kind: 4, x: p.x, y: p.y, z: p.z, vx: n.x * o + rnd(1.5), vy: n.y * o + 1 + Math.random() * 3, vz: n.z * o + rnd(1.5), life: 0.9 + 0.8 * Math.random(), size: [0.05 + 0.08 * Math.random(), 0.05], colour: i % 3 ? [0.012, 0.01, 0.018] : [0.012, 0.01, 0.018], grav: -12, drag: 0.4, rot: Math.random() * TAU, spin: rnd(10) });
     }
     shake = Math.max(shake, 0.5 + 0.6 * g); punch = Math.max(punch, 0.6 * g);
     say('sever', { p: at.clone() });
@@ -558,7 +558,7 @@ function createShikigami({ air, world, ruin, fx, fire, scene, camera, walker, en
       }
       // (what comes out of him where he is cut)
       const mid = V(); for (const i of h.joints) mid.add(J[i]); mid.divideScalar(h.joints.length).applyMatrix4(h.M); plane.projectPoint(mid, mid);
-      for (let i = 0; i < bleed; i++) { const p = tmp.copy(mid).add(tmp2.set(rnd(0.9), rnd(0.4), rnd(0.9))); plane.projectPoint(p, p); const o = (i % 2 ? 1 : -1) * (1 + Math.random() * 3), nn = plane.normal; fx.spawn({ kind: 4, x: p.x, y: p.y, z: p.z, vx: nn.x * o + rnd(1.5), vy: nn.y * o + 1 + Math.random() * 3, vz: nn.z * o + rnd(1.5), life: 0.8 + 0.7 * Math.random(), size: [0.05 + 0.08 * Math.random(), 0.05], colour: i % 3 ? [0.42, 0.02, 0.03] : [0.05, 0.01, 0.015], grav: -12, drag: 0.4, rot: Math.random() * TAU, spin: rnd(10) }); }
+      for (let i = 0; i < bleed; i++) { const p = tmp.copy(mid).add(tmp2.set(rnd(0.9), rnd(0.4), rnd(0.9))); plane.projectPoint(p, p); const o = (i % 2 ? 1 : -1) * (1 + Math.random() * 3), nn = plane.normal; fx.spawn({ kind: 4, x: p.x, y: p.y, z: p.z, vx: nn.x * o + rnd(1.5), vy: nn.y * o + 1 + Math.random() * 3, vz: nn.z * o + rnd(1.5), life: 0.8 + 0.7 * Math.random(), size: [0.05 + 0.08 * Math.random(), 0.05], colour: i % 3 ? [0.012, 0.01, 0.018] : [0.012, 0.01, 0.018], grav: -12, drag: 0.4, rot: Math.random() * TAU, spin: rnd(10) }); if (Math.random() < 0.5) fx.spawn({ kind: 4, x: p.x + rnd(0.3), y: p.y + rnd(0.3), z: p.z + rnd(0.3), vx: rnd(0.6), vy: 0.6 + Math.random() * 1.2, vz: rnd(0.6), life: 1.4 + Math.random(), size: [0.12, 0.22], colour: [0.01, 0.008, 0.016], alpha: 0.45, grav: 0.5, drag: 0.8, spin: rnd(3) }); }
     }
     return n;
   }
@@ -621,7 +621,7 @@ function createShikigami({ air, world, ruin, fx, fire, scene, camera, walker, en
           }
         } else place(h);
         // (a little dark welling out of the cut all the while)
-        if (Math.random() < 14 * dt) { const p = tmp.copy(S2.at).applyMatrix4(h.M ?? M4.identity()); fx.spawn({ kind: 4, x: p.x + rnd(0.5), y: p.y, z: p.z + rnd(0.5), vx: rnd(0.4), vy: -0.5, vz: rnd(0.4), life: 1.2, size: [0.05, 0.04], colour: [0.3, 0.015, 0.025], grav: -6, drag: 0.5 }); }
+        if (Math.random() < 14 * dt) { const p = tmp.copy(S2.at).applyMatrix4(h.M ?? M4.identity()); fx.spawn({ kind: 4, x: p.x + rnd(0.5), y: p.y, z: p.z + rnd(0.5), vx: rnd(0.4), vy: -0.5, vz: rnd(0.4), life: 1.2, size: [0.05, 0.04], colour: [0.012, 0.01, 0.018], grav: -6, drag: 0.5 }); }
       } else {
         if (S2.mendFrom < 0) { for (const h2 of S2.halves) { h2.P0.copy(h2.P); h2.Q0.copy(h2.Q); } S2.mendFrom = S2.t; }
         const e = ease((S2.t - MEND_AT) / (MENDED - MEND_AT - 0.3));
@@ -2259,9 +2259,9 @@ export function createMahoraga(o) {
     /** What the spell is called where it is shown; and what pressing its key again would do, for whoever has not found it out. */
     get label() { return !kept.tamed ? 'Mahoraga' : kept.ritual ? 'Mahoraga · the ritual' : 'Mahoraga · at your side'; },
     get tip() {
-      if (!kept.tamed) return '';
-      if (kept.ritual) return allyOne.phase === 'ally' ? 'Hold to call the ritual: yours will fight it · = again: yours' : 'Hold to call the ritual · = again: at your side';
-      return allyOne.phase === 'ally' ? 'Click: he strikes where you aim · hold: he goes · = again: the ritual' : 'Hold to call him to your side · = again: the ritual';
+      if (!kept.tamed) return 'Hold through the four lines to call him';
+      if (kept.ritual) return allyOne.phase === 'ally' ? 'Hold: the ritual, and yours will fight it · right button: yours' : 'Hold: the ritual, untamed · right button: at your side';
+      return allyOne.phase === 'ally' ? 'Click: he strikes where you aim · hold: he goes · right button: the ritual' : 'Hold: he comes to your side · right button: the ritual, untamed';
     },
     get busy() { return both.some((m) => m.busy); },
     get debug() { return wildOne.debug; },

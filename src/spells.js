@@ -318,6 +318,8 @@ export function createSpells({ mahoraga = null, entities = null, blueMoon = null
         hold = 0;
       } else if (spell.key === 'mahoraga' && mahoraga) {
         // Mahoraga: held, the words are said; tamed and at their side, a press sends him where the staff points (mahoraga.js)
+        // (tamed, the other button turns him from at your side to the ritual, untamed, and back: whatever key he is on)
+        if (altNow && !altWas && !down) mahoraga.toggle();
         mahoraga.hold(down && (cooldown <= 0 || mahoraga.phase === 'ritual' || mahoraga.phase === 'ally'), dt, realDt, walker.feet, walker.yaw, hit.none ? null : hit.point);
         if (mahoraga.phase === 'ritual') { const c = mahoraga.charge; power = 1.1 + 1.2 * c; circle = 0.3 + 0.7 * c; target = walker.feet; seal = 0.4 + 0.6 * c; U.uSeal.value.z = 1.6 + 4 * c; }
         if (mahoraga.phase === 'ally' && down) { power = 1.6; circle = 0.6; if (!hit.none) { target = hit.point; seal = 0.8; U.uSeal.value.z = 4; } }

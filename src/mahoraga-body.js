@@ -563,6 +563,8 @@ function material(air, own) {
     s.fragmentShader = AIR + /* glsl */ `
       uniform vec3 uEmerge; uniform float uHit; uniform float uBurn; uniform float uRime; uniform float uWound; uniform float uHeal; uniform vec2 uAdapt; uniform float uGone; uniform float uGlow; uniform vec3 uGlowCol; uniform float uInk; uniform float uLoyal; uniform vec2 uDam; uniform float uFront; uniform float uPulse; uniform float uArm;
       uniform float uCap; uniform vec4 uSeamP; uniform float uSeamK; uniform vec4 uHoleA; uniform vec4 uHoleW; uniform vec4 uCutP[8]; uniform vec4 uCutC[8]; uniform vec2 uCutK[8];
+      // (what he is made of under his skin: shadow, black, stirring, a little violet deep in it)
+      vec3 shadowIn(vec3 p) { float a = aNoise3(p * 9.0 + vec3(0.0, uNow * 0.35, 0.0)), b = aNoise3(p * 23.0 - vec3(uNow * 0.5, 0.0, 0.0)); return vec3(0.006, 0.005, 0.01) + vec3(0.05, 0.035, 0.09) * pow(a * b, 2.2) * 3.0; }
       varying float vDent; varying vec3 vCol; varying vec4 vInfo; varying vec3 vWorld; varying vec3 vNw; varying vec3 vRest;
       ` + s.fragmentShader
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n  normal = directionalLights[0].direction;')
@@ -640,8 +642,8 @@ function material(air, own) {
     float d = abs(dot(vRest, uCutP[i].xyz) + uCutP[i].w + (n2 - 0.5) * 0.006);
     float w = 0.0025 + 0.012 * op;
     float line = (1.0 - smoothstep(w * 0.5, w, d)) * near, rim = (1.0 - smoothstep(w, w * 3.0 + 0.004, d)) * near;
-    c = mix(c, c * vec3(0.55, 0.42, 0.42), rim * op * 0.7);
-    c = mix(c, vec3(0.2, 0.012, 0.02) * (0.6 + 0.6 * n1), line * min(1.0, op * 2.0));
+    c = mix(c, c * vec3(0.35, 0.34, 0.4), rim * op * 0.7);
+    c = mix(c, shadowIn(vRest), line * min(1.0, op * 2.0));
     c += vec3(2.2, 1.6, 0.8) * max(line, rim * 0.5) * lit;
   }
   // broken: cracks, wider the more of him is gone, and bruised about them; then embers in the deepest. Behind the front
@@ -662,7 +664,7 @@ function material(air, own) {
     // (what is under his skin, where a piece is out of him or his arm is off)
     float stump = uArm * smoothstep(0.5, 0.57, vRest.x + (n1 - 0.5) * 0.05) * step(kind, 0.5);
     float raw = max(smoothstep(0.1, 0.4, vDent + (n2 - 0.5) * 0.25), stump);
-    vec3 under = vec3(0.04, 0.008, 0.012) * (0.4 + 1.2 * n2) * (0.5 + 0.5 * sky) + vec3(0.14, 0.012, 0.02) * (1.0 - smoothstep(0.2, 0.75, vDent)) * (1.0 - stump);
+    vec3 under = shadowIn(vRest);
     c = mix(c, under, raw * 0.96);
     c = mix(c, vec3(0.05, 0.012, 0.018), crack * 0.93 * (1.0 - raw));
     float ember = smoothstep(0.75, 0.95, dm) * crack * (1.0 - smoothstep(0.0, 0.45, wander / (0.02 + 0.06 * lv))) * smoothstep(0.45, 0.8, n3) * 0.5;
@@ -687,7 +689,7 @@ function material(air, own) {
   // the hole: its edge raw and dark red, lit gold as it closes; and the inside of him, through it, red and wet
   if (uHoleA.w > 0.001) {
     float edge = 1.0 - smoothstep(uHoleA.w, uHoleA.w + 0.035, holeD);
-    vec3 raw2 = mix(vec3(0.22, 0.015, 0.03), vec3(0.55, 0.07, 0.08), aNoise3(vRest * 47.0));
+    vec3 raw2 = shadowIn(vRest);
     if (!gl_FrontFacing && kind < 0.5) c = raw2 * (0.5 + 0.5 * shade);
     c = mix(c, raw2, edge * 0.9);
     c += vec3(2.4, 1.6, 0.7) * edge * uHoleW.w;
@@ -696,9 +698,7 @@ function material(air, own) {
   // put back, light in the seam
   if (uCap > 0.5) {
     if (!gl_FrontFacing && kind < 0.5) {
-      vec3 fl = mix(vec3(0.26, 0.02, 0.035), vec3(0.62, 0.1, 0.09), smoothstep(0.3, 0.8, n1)) * (0.55 + 0.6 * n2);
-      fl += vec3(0.9, 0.5, 0.45) * pow(n2, 8.0) * 1.5 * shade;
-      c = fl * (0.45 + 0.55 * shade);
+      c = shadowIn(vRest);
     }
     float sd = abs(dot(vWorld, uSeamP.xyz) + uSeamP.w);
     c += vec3(2.6, 1.9, 1.0) * (1.0 - smoothstep(0.0, 0.05 + 0.25 * uSeamK, sd)) * uSeamK * 1.6;

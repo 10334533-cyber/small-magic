@@ -128,6 +128,7 @@ export function spellBar(box, spells, art = 'ui/') {
   box.innerHTML = '';
   const row = document.createElement('div'); row.className = 'row'; box.appendChild(row);
   const name = document.createElement('div'); name.className = 'name'; box.appendChild(name);
+  const tipEl = document.createElement('div'); tipEl.className = 'tip'; box.appendChild(tipEl);
   const items = spells.map((s, i) => {
     const it = medallion(s, i, art);
     // (what it has yet to wait: a shadow that turns away, and the seconds)
@@ -150,6 +151,12 @@ export function spellBar(box, spells, art = 'ui/') {
       // (the name is written afresh each time, so that it is seen to change)
       name.classList.remove('in'); void name.offsetWidth; name.classList.add('in');
     },
+    /** The spell in hand is called otherwise for now (Mahoraga: at your side, or the ritual). */
+    rename(text) { if (name.textContent !== text) name.textContent = text; },
+    /** A line under its name: how it is used now. */
+    tip(text) { if (tipEl.textContent !== text) tipEl.textContent = text; },
+    /** The key a spell is on, as this keyboard has it written. */
+    key(i, text) { const b = items[i]?.querySelector('i'); if (b) b.textContent = text; },
     charge(v) {
       v = Math.max(0, Math.min(1, v));
       if (Math.abs(v - told) < 0.01 && !(v === 0 && told !== 0)) return;
