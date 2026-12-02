@@ -61,7 +61,7 @@ const SAID = [0.5, 2.05, 2.85, 3.7], COMMIT = 4.05, SAID_TAME = [0.3, 0.95, 1.45
 /** The summoning, after the last word (s): the shadow runs out; the wheel is made; he rises; he has risen; all stops; he turns; he arrives; and they are let go. */
 const BEAT = { wheel: 1.35, rise: 2.7, risen: 5.0, still: 5.1, arrive: 7.0, free: 8.1 };
 /** How much he can take (and nothing gives it back to him but the wheel); how far ahead he comes up (m). */
-const LIFE = 2600, AHEAD = 13;
+const LIFE = 5200, AHEAD = 13;
 /** Sent somewhere, how far off it must be for him to leap there (m). */
 const LEAPS = 18;
 /** What he can guard himself against, from before him, and how much of it then gets through. */

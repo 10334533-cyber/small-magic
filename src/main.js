@@ -356,7 +356,7 @@ cleave?.onCut((sheet) => {
 // the flying slashes: theirs strike the rival, the rival's strike them, and two that meet clash
 // Whom the spells strike: Mahoraga, while he is out and against them, and otherwise the rival. Each spell is given
 // its own: it is the rival in every way it was, but while Mahoraga is out what it does lands on him, as its own kind of
-// harm (what he is shown, and learns: adaptation.js), and ten times as hard, for he can take twenty-six times as much.
+// harm (what he is shown, and learns: adaptation.js), and ten times as hard, for he can take fifty-two times as much.
 const mhOut = () => Boolean(mahoraga?.entity?.alive);
 /** His middle, in the world (between his hips and his chest). */
 const mhMid = (out = new THREE.Vector3()) => { const m = mahoraga.marks(); return m.length > 1 ? out.copy(m[0]).lerp(m[1], 0.5) : out.copy(mahoraga.at); };
