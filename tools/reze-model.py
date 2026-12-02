@@ -392,11 +392,19 @@ def face_image(name='RZ face'):
     over((0.11, 0.06, 0.1), lid)
     # (the lower line: thin and straight, not reaching either corner; a faint fold over the upper lid)
     over((0.36, 0.2, 0.26), 0.75 * line(ez - lo, 0.0009) * sm(E0 + 0.002, E0 + 0.005, ex) * sm(E1 - 0.001, E1 - 0.004, ex))
-    over((0.52, 0.3, 0.34), 0.45 * line(ez - up - 0.0034, 0.0007) * (tt > 0.25) * (tt < 0.8))
-    # --- the brows: thin, high under the fringe, short, their inner ends lifted a little (a soft, troubled look) ---
-    bt = np.clip((ex + 0.012) / 0.03, 0, 1)
-    bz = 0.031 - 0.007 * bt + 0.0025 * np.sin(np.pi * bt)
-    over((0.24, 0.16, 0.3), 0.85 * line(ez - bz, 0.0011 * (1.2 - 0.5 * bt)) * (ex > -0.012) * (ex < 0.018))
+    # (the fold over the eye, as drawn: a soft line above the roof from the inner end most of the way out, a short
+    # stroke falling from its inner end)
+    tc = np.clip(tt / 0.75, 0, 1)
+    crease = ZP + 0.0038 - 0.0022 * (1 - tc) ** 2 + 0.0008 * np.sin(np.pi * tc)
+    over((0.4, 0.24, 0.3), 0.8 * line(ez - crease, 0.0008) * sm(E0 - 0.001, E0 + 0.001, ex) * sm(0.8, 0.72, tt))
+    ax, az = E0 + 0.06 * W, ZP + 0.0016 - 0.0006
+    dx, dz = -0.0018, -0.0034
+    hs = np.clip(((ex - ax) * dx + (ez - az) * dz) / (dx * dx + dz * dz), 0, 1)
+    over((0.4, 0.24, 0.3), 0.75 * line(np.hypot(ex - ax - hs * dx, ez - az - hs * dz), 0.0008 * (1 - 0.5 * hs)))
+    # --- the brows: thick and straight, high above the eye, a little lower at the outer end ---
+    bt = np.clip((ex + 0.014) / 0.034, 0, 1)
+    bz = 0.034 - 0.0015 * bt
+    over((0.2, 0.13, 0.26), 0.92 * line(ez - bz, 0.0017 * (1 - 0.25 * bt)) * sm(-0.0155, -0.0135, ex) * sm(0.0205, 0.0185, ex))
     # --- the blush: soft, and hatched across in short strokes ---
     cx, cz = np.abs(X) - 0.043, Z - 1.513
     over((0.96, 0.62, 0.64), 0.4 * (1 - sm(0.0, 0.016, np.hypot(cx, cz * 1.6))))
