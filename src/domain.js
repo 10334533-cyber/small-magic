@@ -381,16 +381,17 @@ function createShrine({ air, world, fx, ruin, scene, camera, cleave, heard, stri
     struckN++;
   }
 
+  /** What one cut wrote, at i, is all of the lists that goes to the card (not every list whole, many times a second). */
+  const sent = (i) => { for (const [at, n] of [[aA, 3], [aB, 3], [aT, 2], [aW, 1], [aK, 1]]) { at.addUpdateRange(i * n, n); at.needsUpdate = true; } };
   /** One cut, from a to b. */
   function cut(a, b, slash = true, thick = 1) {
     const i = made++ % POOL; lastCut = clock;
     aA.array.set([a.x, a.y, a.z], i * 3); aB.array.set([b.x, b.y, b.z], i * 3); aT.array[i * 2] = clock; aT.array[i * 2 + 1] = CUT_LIFE * (0.7 + 0.6 * Math.random());
-    aA.needsUpdate = aB.needsUpdate = aT.needsUpdate = true;
     // what it crosses comes apart
-    aW.array[i] = thick; aW.needsUpdate = true;
+    aW.array[i] = thick;
     // (whoever it passes through is hurt)
     if (thick < 1.5) for (const v of frameVictims) { const ab = tmp.copy(b).sub(a), t = Math.max(0, Math.min(1, D2.copy(v.p).sub(a).dot(ab) / Math.max(1e-6, ab.lengthSq()))); if (D2.copy(a).addScaledVector(ab, t).distanceTo(v.p) < 0.9) v.hurt(SLASH_DMG); }
-    const pick = Math.random(); aK.array[i] = pick < 0.5 ? 0 : pick < 0.8 ? 1 : 2; aK.needsUpdate = true;
+    const pick = Math.random(); aK.array[i] = pick < 0.5 ? 0 : pick < 0.8 ? 1 : 2; sent(i);
     const hit = slash && ruin ? ruin.slash(a, b, 0.35, 4 + 4 * Math.random()) : 0;
     // sparks off it, and dust where it met something
     tmp.copy(a).lerp(b, Math.random());
@@ -457,7 +458,7 @@ function createShrine({ air, world, fx, ruin, scene, camera, cleave, heard, stri
       const i = made++ % POOL; lastCut = clock;
       aA.array.set([a.x, a.y, a.z], i * 3); aB.array.set([b.x, b.y, b.z], i * 3); aT.array[i * 2] = clock; aT.array[i * 2 + 1] = life * (0.7 + 0.6 * Math.random());
       aW.array[i] = thick; const pick = Math.random(); aK.array[i] = pick < 0.5 ? 0 : pick < 0.8 ? 1 : 2;
-      aA.needsUpdate = aB.needsUpdate = aT.needsUpdate = aW.needsUpdate = aK.needsUpdate = true; cuts.visible = true;
+      sent(i); cuts.visible = true;
     },
     light,
     /** For looking at it: `still`, no storm and no Cleaves while it stands; `dry`, no water. */
@@ -497,7 +498,7 @@ function createShrine({ air, world, fx, ruin, scene, camera, cleave, heard, stri
     cast(kind, feet) { if (phase !== 'idle') return false; start(kind, feet); return true; },
     /** Put away (another spell taken up): only while it waits. One that stands goes on. */
     cancel() { if (phase === 'choose') { phase = 'idle'; cool = 0.3; } },
-    clear() { if (wet) heard?.('domain', { what: 'dry' }); wet = false; flooded = 0; water.visible = false; mirror.visible = false; U.uFlood.value.w = 0; for (const t of wu.uSegT.value) t.set(-99, 0); shards.visible = false; crack = 0; ringsOut(); grade = 0; within = 0; written = 0; phase = 'idle'; kind = null; black = 0; spread = 0; ink = 0; inks.length = 0; dark = 0; white = 0; shake = 0; fov = 0; light.power = 0; dome.visible = false; cuts.visible = false; aT.array.fill(-99); aT.needsUpdate = true; },
+    clear() { if (wet) heard?.('domain', { what: 'dry' }); wet = false; flooded = 0; water.visible = false; mirror.visible = false; U.uFlood.value.w = 0; for (const t of wu.uSegT.value) t.set(-99, 0); shards.visible = false; crack = 0; ringsOut(); grade = 0; within = 0; written = 0; phase = 'idle'; kind = null; black = 0; spread = 0; ink = 0; inks.length = 0; dark = 0; white = 0; shake = 0; fov = 0; light.power = 0; dome.visible = false; cuts.visible = false; aT.array.fill(-99); aT.clearUpdateRanges(); aT.needsUpdate = true; },
     /** `held`: the spell of time has the world (stopped, or going back): the domain is stopped with it, on every clock. */
     update(dt, realDt, eye, held = false, feet = null) {
       if (held) { dt = 0; realDt = 0; }
