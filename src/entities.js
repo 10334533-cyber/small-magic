@@ -126,7 +126,7 @@ export function createEntities() {
  */
 export function createPlayer({ walker, heard }) {
   const DOWN = 4.2, SPARED = 2.5, GUARD = 0.6, MOST = 100, MEND_AFTER = 5, MEND = 9;
-  let downFor = 0, spared = 0, struck = 0, felledAt = 0, clock = 0, life = MOST, hurtAt = -99, hits = 0, heldBy = null;
+  let downFor = 0, spared = 0, struck = 0, felledAt = 0, clock = 0, life = MOST, most = MOST, hurtAt = -99, hits = 0, heldBy = null;
   const letGo = () => me.release(heldBy);
   const me = {
     name: 'you', faction: 'player', alive: true, solid: false, radius: 0.38, height: 1.8,
@@ -139,7 +139,11 @@ export function createPlayer({ walker, heard }) {
     hold(by) { if (downFor > 0 || heldBy || spared > GUARD) return false; heldBy = by; walker.flying = false; return true; },
     release(by) { if (heldBy === by) { heldBy = null; walker.vel.set(0, 0, 0); walker.grounded = false; } },
     /** How much life is left, of how much; and how long since they were last hurt (s). */
-    get life() { return life; }, get most() { return MOST; }, get hurt() { return clock - hurtAt; },
+    get life() { return life; }, get most() { return most; }, get hurt() { return clock - hurtAt; },
+    /** How much they can take, changed (what is against them is so much more): what is left is as much of it as it was. */
+    set most(v) { const k = life / most; most = Math.max(1, v); life = most * k; },
+    /** Burnt: so much taken at once, without a blow of it (nothing thrown, no moment spared after); it does not fell them. */
+    burn(n) { if (downFor > 0 || heldBy) return; life = Math.max(1, life - n); hurtAt = clock; struck = Math.max(struck, 0.25); },
     takes(h) {
       if (downFor > 0 || (heldBy && h.from !== heldBy)) return;
       const push = h.push ?? 0, lift = h.lift ?? 0;
@@ -166,11 +170,11 @@ export function createPlayer({ walker, heard }) {
         // (thrown, they skid to a stop along the ground)
         if (walker.grounded) { walker.vel.x *= Math.exp(-dt * 3); walker.vel.z *= Math.exp(-dt * 3); }
         downFor -= dt;
-        if (downFor <= 0) { downFor = 0; spared = SPARED; life = MOST; }
-      } else if (clock - hurtAt > MEND_AFTER) life = Math.min(MOST, life + MEND * dt);
+        if (downFor <= 0) { downFor = 0; spared = SPARED; life = most; }
+      } else if (clock - hurtAt > MEND_AFTER) life = Math.min(most, life + MEND * (most / MOST) * dt);
     },
     /** Up again at once, and whole (the world is being put back). */
-    clear() { heldBy = null; downFor = 0; spared = 0; struck = 0; life = MOST; hurtAt = -99; },
+    clear() { heldBy = null; downFor = 0; spared = 0; struck = 0; most = MOST; life = MOST; hurtAt = -99; },
   };
   return me;
 }

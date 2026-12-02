@@ -284,6 +284,16 @@ export async function loadBody({ air, url = './models/lize.bin', face = './model
     const j = J.find((x) => x.name === of), o = new THREE.Object3D();
     REST[end] = v3(...j.tail); o.position.copy(REST[end]).sub(REST[of]); B[of].add(o); B[end] = o;
   }
+  // ---- her hands: which way each lies as she stands (along its fingers; across its palm toward her thumb; out of its
+  // palm), and the middle of its palm, to be asked for ----
+  const HANDS = {};
+  for (const S of SIDES) {
+    const u = REST[`${S}HandEnd`].clone().sub(REST[`${S}Hand`]).normalize();
+    const w = v3(0, 0, 1).addScaledVector(u, -u.z).normalize();
+    const n = v3().crossVectors(u, w).normalize(); if ((S === 'L' ? -1 : 1) * n.x < 0) n.negate();
+    const palm = new THREE.Object3D(); palm.position.copy(u).multiplyScalar(0.062).addScaledVector(n, 0.024); B[`${S}Hand`].add(palm);
+    HANDS[S] = { u, w, n, palm, bone: B[`${S}Hand`] };
+  }
   const LIMB = { arm: REST.LFore.distanceTo(REST.LArm), fore: REST.LHand.distanceTo(REST.LFore), thigh: REST.LLeg.distanceTo(REST.LUpLeg), shin: REST.LFoot.distanceTo(REST.LLeg) };
   const rig = new THREE.Group(); rig.add(bones[0]);
   const mesh = new THREE.SkinnedMesh(geo, material(air, own));
@@ -395,6 +405,23 @@ export async function loadBody({ air, url = './models/lize.bin', face = './model
       root.updateMatrixWorld(true);
       springs.step(clamp(p.dt ?? 1 / 60, 1 / 240, 1 / 20));
     },
+    /**
+     * A hand ('L', 'R') turned, after she is posed, to what it holds: 'grip', closed round something lying along `dir`
+     * (the world: a shaft across her palm); 'palm', her palm turned to face along `dir`. Gives the middle of her palm.
+     */
+    hand(side, kind, dir, out = v3()) {
+      const h = HANDS[side], bone = h.bone;
+      bone.getWorldQuaternion(q2);
+      const cur = a.copy(kind === 'grip' ? h.w : h.n).applyQuaternion(q2).normalize(), to = b.copy(dir).normalize();
+      if (kind === 'grip' && cur.dot(to) < 0) to.negate();
+      q.setFromUnitVectors(cur, to);
+      bone.parent.getWorldQuaternion(pq);
+      bone.quaternion.copy(pq.invert().multiply(q.multiply(q2)));
+      bone.updateMatrixWorld(true);
+      return h.palm.getWorldPosition(out);
+    },
+    /** The middle of a palm, in the world. */
+    palmAt(side, out = v3()) { return HANDS[side].palm.getWorldPosition(out); },
     /** Where a joint is in the world. */
     at(name, out = v3()) { return B[name].getWorldPosition(out); },
   };

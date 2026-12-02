@@ -392,6 +392,10 @@ export function createLize({ air, world, ruin, fx, fire, scene, camera, walker, 
   // (her bident: how much of it is there; the way it points, as she faces, wanted and eased toward; whether it follows her arm; its points, in the world)
   let spearShow = 0, spearW = [-0.06, 1, 0.1], spearSnap = 10, spearArm = false, twoHand = false;
   const spearP = [-0.06, 1, 0.1], spearTip = V(), spearDir = V(0, 1, 0), UP = V(0, 1, 0);
+  // (her hands: what each is asked to be turned to this frame (as she faces), and where the middle of each palm is)
+  const handAsk = { R: null, L: null }, palmR = V(), palmL = V(), dFwd = V(), dSide = V(), dDir = V();
+  /** Her hands joined, palm to palm, as in prayer. */
+  const joined = () => { handAsk.R = { kind: 'palm', dir: [1, 0.15, 0] }; handAsk.L = { kind: 'palm', dir: [-1, 0.15, 0] }; };
   // (what she leaves where she was, as she goes fast: how long till the next)
   let ghostT = 0;
   const trail = (dt, every) => { ghostT -= dt; if (ghostT <= 0) { ghostT = every; body.ghost(); } };
@@ -516,7 +520,7 @@ export function createLize({ air, world, ruin, fx, fire, scene, camera, walker, 
       for (let j = Math.floor(n + Math.random()); j > 0; j--) { const a = Math.random() * TAU, rr = b.r * Math.sqrt(Math.random()); booms.tongue(b.x + Math.cos(a) * rr, b.y + 0.12, b.z + Math.sin(a) * rr, 0.16 + 0.2 * Math.random(), 0.4 + 0.35 * Math.random(), rnd(0.8), 2 + Math.random() * 3, rnd(0.8), Math.random() < 0.3 ? PALETTE.cinder : PALETTE.warm, 0.45 + 0.4 * Math.random()); }
       if (Math.random() < dt * 5 * k) fx.spawn({ kind: 1, x: b.x + rnd(b.r), y: b.y + 0.2, z: b.z + rnd(b.r), vx: rnd(1), vy: 2 + Math.random() * 3, vz: rnd(1), life: 0.6 + 0.6 * Math.random(), size: [0.05, 0.02], colour: [1.8, 0.8, 0.25], grav: -3 });
       b.tick -= dt;
-      if (b.tick <= 0) { b.tick = 0.3; entities.harm({ kind: 'fire', at: tmp.set(b.x, b.y + 0.5, b.z), r: b.r, amount: 3.5, from: me }); }
+      if (b.tick <= 0) { b.tick = 0.3; const P2 = player.pos; if (Math.hypot(P2.x - b.x, P2.z - b.z) < b.r + 0.3 && Math.abs(P2.y - b.y) < 1.4) player.burn?.(2.5 * (player.most / 100)); }
     }
   }
 
@@ -1023,7 +1027,7 @@ export function createLize({ air, world, ruin, fx, fire, scene, camera, walker, 
         if (!a.stage) {
           faceT(10); veilWant = 1; snap = 9;
           W.hips = [0, -0.04, 0]; W.chest = [14, 0, 0]; W.neck = [8, 0, 0]; W.head = [14, 0, 0];
-          W.armL = { at: [0.035, 1.2, 0.2], bend: [1, -0.8, -0.2] }; W.armR = { at: [-0.035, 1.2, 0.2], bend: [-1, -0.8, -0.2] };
+          W.armL = { at: [0.035, 1.2, 0.2], bend: [1, -0.8, -0.2] }; W.armR = { at: [-0.035, 1.2, 0.2], bend: [-1, -0.8, -0.2] }; joined();
           if (Math.random() < 0.9) ashOff(1);
           if (once('left', 0.012)) body.ghost();
           if (a.t > (dom.live ? (dom.fury ? 0.13 : 0.2) : phase2 ? 0.26 : 0.34)) { a.stage = 'away'; a.away = 0; ashOff(10); say('dive', { p: me.pos.clone() }); }
@@ -1057,7 +1061,7 @@ export function createLize({ air, world, ruin, fx, fire, scene, camera, walker, 
         a.s += dt;
         if (a.stage === 'go') {
           veilWant = 1; vel.set(0, 0, 0);
-          W.armL = { at: [0.035, 1.2, 0.2], bend: [1, -0.8, -0.2] }; W.armR = { at: [-0.035, 1.2, 0.2], bend: [-1, -0.8, -0.2] }; W.head = [14, 0, 0];
+          W.armL = { at: [0.035, 1.2, 0.2], bend: [1, -0.8, -0.2] }; W.armR = { at: [-0.035, 1.2, 0.2], bend: [-1, -0.8, -0.2] }; joined(); W.head = [14, 0, 0];
           if (a.s > 0.26) {
             if (a.i >= a.n) { act = null; begin('ashstep', { dur: 9, to: 'behind' }); act.stage = 'away'; act.away = 0.3; return; }
             ashArrive(ashSpot('station', a.base + a.turn * a.i * (TAU / a.n) + rnd(0.2), 6 + Math.random() * 2, tmp2));
@@ -1092,6 +1096,8 @@ export function createLize({ air, world, ruin, fx, fire, scene, camera, walker, 
         if (once('said', 0.14)) hud?.words(['Vespers'], 1, ['name']);
         if (once('draw', 0.48)) {
           phase2 = true; lifeMax = LIFE * 3; life = lifeMax;
+          // (and whoever called her can take three times as much too)
+          player.most = 300;
           hud?.two(true); hud?.name(HP_NAME2); hud?.life(1);
           white = Math.max(white, 0.45); shake = Math.max(shake, 1.1); say('bang', { p: mid() });
           for (let i = 0; i < 10; i++) { const ang = (i / 10) * TAU, q = V(me.pos.x + Math.sin(ang) * 2.4, ground(me.pos.x, me.pos.z) + 0.5, me.pos.z + Math.cos(ang) * 2.4); later(i * 0.025, () => boom(q, 1.6, { hurt: 10, push: 14, lift: 5, power: 0.3, dark: 0, quiet: i > 0, pal: i % 2 ? PALETTE.cinder : PALETTE.warm })); }
@@ -1546,7 +1552,7 @@ export function createLize({ air, world, ruin, fx, fire, scene, camera, walker, 
     // (in the air: her arms out)
     if (!grounded && !act) { W.armL.at = [0.46, 1.14, 0.02]; W.armR.at = [-0.46, 1.14, 0.02]; }
     // (her bident: upright beside her, its foot off the ground; trailing behind her as she goes; unless she does something else with it)
-    spearArm = false; twoHand = false; spearSnap = 9;
+    spearArm = false; twoHand = false; spearSnap = 9; handAsk.R = handAsk.L = null;
     if (phase2) {
       const k = clamp(sp / RUN, 0, 1);
       spearW = [-0.08, 1 - 0.25 * k, 0.08 - 0.5 * k];
@@ -1602,6 +1608,13 @@ export function createLize({ air, world, ruin, fx, fire, scene, camera, walker, 
       swing: clamp(Math.hypot(vel.x, vel.z) / RUN, 0, 1) * Math.sin(gait * TAU) * 0.5 + (grounded ? 0 : 0.3),
     });
     swingK = 0; void swingK;
+    // ---- her hands, turned to what is asked of them; and where her palms are ----
+    // (with vectors of its own: what called this may still be using the shared ones)
+    fwdOf(yaw, dFwd); leftOf(yaw, dSide);
+    for (const S2 of ['R', 'L']) {
+      const h = handAsk[S2], out = S2 === 'R' ? palmR : palmL;
+      if (h) body.hand(S2, h.kind, dDir.set(0, 0, 0).addScaledVector(dSide, h.dir[0]).addScaledVector(UP, h.dir[1]).addScaledVector(dFwd, h.dir[2]), out); else body.palmAt(S2, out);
+    }
     // ---- her bident: in her right hand, pointing as it is wanted to (or along her arm), eased there ----
     if (body.bident) {
       spearShow += ((phase2 ? 1 : 0) - spearShow) * Math.min(1, dt * 3.5);
@@ -1609,9 +1622,10 @@ export function createLize({ air, world, ruin, fx, fire, scene, camera, walker, 
       if (bm.visible) {
         const want = spearArm ? [P.armR.at[0] + 0.137, P.armR.at[1] - 1.355, P.armR.at[2] + 0.004] : spearW, wl = Math.hypot(want[0], want[1], want[2]) || 1;
         for (let i = 0; i < 3; i++) spearP[i] += (want[i] / wl - spearP[i]) * Math.min(1, dt * spearSnap);
-        fwdOf(yaw, fwd); leftOf(yaw, side);
-        spearDir.set(0, 0, 0).addScaledVector(side, spearP[0]).addScaledVector(UP, spearP[1]).addScaledVector(fwd, spearP[2]).normalize();
-        body.at('RHand', bm.position); bm.quaternion.setFromUnitVectors(UP, spearDir); bm.scale.setScalar(S * spearShow);
+        spearDir.set(0, 0, 0).addScaledVector(dSide, spearP[0]).addScaledVector(UP, spearP[1]).addScaledVector(dFwd, spearP[2]).normalize();
+        // (in her palm, her hand closed round the way it lies; her left hand too, when both are on it)
+        body.hand('R', 'grip', spearDir, bm.position); if (twoHand) body.hand('L', 'grip', spearDir, palmL);
+        bm.quaternion.setFromUnitVectors(UP, spearDir); bm.scale.setScalar(S * spearShow);
         spearTip.copy(bm.position).addScaledVector(spearDir, body.bident.tip * S * spearShow);
         // (its points alight: a tongue of fire off them now and again)
         if (Math.random() < dt * 14 && veil < 0.5) booms.tongue(spearTip.x + rnd(0.03), spearTip.y - 0.1, spearTip.z + rnd(0.03), 0.06 + 0.07 * Math.random(), 0.3 + 0.2 * Math.random(), 0, 0, 0, PALETTE.warm, 1);
@@ -1719,7 +1733,7 @@ export function createLize({ air, world, ruin, fx, fire, scene, camera, walker, 
     const joinY = 1.04 + 0.006 * br;
     W.hips = [0.012 * sway, walking ? -0.012 * Math.abs(Math.sin(gait * TAU)) : 0, 0]; W.hipTurn = [0, 0, 1.5 * sway];
     W.chest = [5 + 1.1 * br, 0, -1.2 * sway]; W.neck = [9, 0, 0]; W.head = [15 + 0.6 * br, 1.5 * sway, 0];
-    W.armL = { at: [0.035, joinY, 0.17], bend: [1, -0.8, -0.2] }; W.armR = { at: [-0.035, joinY - 0.004, 0.18], bend: [-1, -0.8, -0.2] };
+    W.armL = { at: [0.035, joinY, 0.17], bend: [1, -0.8, -0.2] }; W.armR = { at: [-0.035, joinY - 0.004, 0.18], bend: [-1, -0.8, -0.2] }; joined();
     if (!walking) feetAt = [[0.085, 0.04], [-0.075, -0.03]];
     if (t > BEAT.reach - 1.1 && t < BEAT.boom) {
       // (her hands rise, joined, and part: the right turned up, the left beside it, sheltering; her head lifts to look,
@@ -1728,9 +1742,11 @@ export function createLize({ air, world, ruin, fx, fire, scene, camera, walker, 
       W.armR = { at: [lerp(-0.035, -0.13, part), lerp(joinY, 1.27, up) + 0.01 * br, lerp(0.18, 0.33, up)], bend: [-1, -0.7, -0.2] };
       W.armL = { at: [lerp(0.035, 0.07, part), lerp(joinY, 1.22, up) + 0.01 * br, lerp(0.17, 0.28, up)], bend: [1, -0.7, -0.2] };
       W.chest = [lerp(5, 2, up) + 1.1 * br, -3 * part, -1.2 * sway]; W.neck = [lerp(9, 5, look), 0, 0]; W.head = [lerp(15, 7, look), -7 * look, -3 * look];
+      // (her right palm turned up as her hands part; her left turned toward it, sheltering it)
+      handAsk.R = { kind: 'palm', dir: [lerp(1, 0.05, part), lerp(0.15, 1, part), 0.1 * part] }; handAsk.L = { kind: 'palm', dir: [-1, lerp(0.15, 0.5, part), 0] };
       if (t > BEAT.reach && t < BEAT.pull + 0.12) {
         // (the flame standing on her palm, small, growing a little as she looks at it)
-        const p = body.at('RHandEnd', tmp2), g = smooth(t, BEAT.reach, BEAT.pull); p.y += 0.06;
+        const p = tmp2.copy(palmR), g = smooth(t, BEAT.reach, BEAT.pull); p.y += 0.02;
         fx.spawn({ kind: 6, x: p.x, y: p.y, z: p.z, life: 0.09, size: [0.08 + 0.06 * g, 0.14 + 0.08 * g], colour: [1, 0.55, 0.2], alpha: 0.6 });
         if (Math.random() < 0.6) booms.tongue(p.x + rnd(0.008), p.y + 0.01, p.z + rnd(0.008), 0.022 + 0.022 * g, 0.3 + 0.15 * Math.random(), rnd(0.12), 0.25 + 0.25 * Math.random(), rnd(0.12), PALETTE.warm, 0.9);
         if (Math.random() < 0.3) fx.spawn({ kind: 1, x: p.x, y: p.y, z: p.z, vx: rnd(0.2), vy: 0.8 + Math.random(), vz: rnd(0.2), life: 0.4, size: [0.03, 0.012], colour: [1.9, 0.95, 0.3], grav: 1.5 });
@@ -1741,6 +1757,7 @@ export function createLize({ air, world, ruin, fx, fire, scene, camera, walker, 
         snap = lerp(5, 15, cl);
         W.armR = { at: [lerp(-0.13, -0.035, cl), lerp(1.27, 1.2, cl), lerp(0.33, 0.2, cl)], bend: [-1, -0.8, -0.2] }; W.armL = { at: [lerp(0.07, 0.035, cl), lerp(1.22, 1.2, cl), lerp(0.28, 0.2, cl)], bend: [1, -0.8, -0.2] };
         W.neck = [lerp(5, 9, cl), 0, 0]; W.head = [lerp(7, 13, cl), -7 * (1 - cl), 0];
+        handAsk.R = { kind: 'palm', dir: [lerp(0.05, 1, cl), lerp(1, 0.15, cl), 0] }; handAsk.L = { kind: 'palm', dir: [-1, lerp(0.5, 0.15, cl), 0] };
       }
     }
     if (t >= BEAT.pull + 0.05 && !cine.snap && t < BEAT.boom) { cine.snap = true; say('pin', { p: body.at('Neck') }); hud?.words(['Kindle.'], 0, ['boom']); }
@@ -1757,6 +1774,7 @@ export function createLize({ air, world, ruin, fx, fire, scene, camera, walker, 
     if (t >= BEAT.boom) {
       // (the heat of it takes her a little back; then her arms come down and open, the right after the left, and her
       // head comes up last, and a little to one side, to look at them)
+      handAsk.R = handAsk.L = null;
       const o = t - BEAT.boom, rec = smooth(o, 0, 0.35) * (1 - smooth(o, 0.45, 1.1)), openL = smooth(o, 0.35, 1.3), openR = smooth(o, 0.55, 1.6), up = smooth(o, 0.8, 2.0);
       snap = 4.5;
       W.hips = [0.018 * up + 0.006 * sway, -0.01 * rec, -0.015 * rec]; W.hipTurn = [0, 3 * up, 2.5 * up + 1.2 * sway];
@@ -1876,7 +1894,7 @@ export function createLize({ air, world, ruin, fx, fire, scene, camera, walker, 
       for (const b of bombs) { b.on = false; b.m.visible = false; }
       for (const m of marks) { m.on = false; m.m.visible = false; }
       if (body) { body.root.visible = false; body.own.uGone.value = 0; body.own.uFuse.value = 0; body.ghostsClear(); if (body.bident) body.bident.mesh.visible = false; }
-      phase2 = false; lifeMax = LIFE; spearShow = 0; hud?.two(false); hud?.name(HP_NAME);
+      phase2 = false; lifeMax = LIFE; spearShow = 0; hud?.two(false); hud?.name(HP_NAME); if (player.most !== 100) player.most = 100;
       U.uPush.value[1].w = 0;
       hud?.show(false); hud?.quiet(); hud?.end(false); hud?.rage(false);
       cool = 0.6;
