@@ -771,6 +771,8 @@ FLOOR = -0.045
 # points from her jaw down; and the skirt's breadth down its length)
 SIDE_LOCKS, SKIRT_PROF, SKIRT_CY = [], [], [0.0]
 NSK, SK_LV = 16, [0.93, 0.77, 0.62, 0.46, 0.3]
+# (the cape: its chains round her, how far down it each joint is (0 at her neck, 1 at its hem); and its shape, kept)
+NCP, CP_LV, CAPE = 12, [0.28, 0.52, 0.76, 1.0], {}
 RING = 14
 
 
@@ -981,32 +983,37 @@ def make_hood(name):
 
 
 def make_cape(name, body):
-    """A short cape from the base of her neck over her shoulders, lying on her as she is made (never inside her), in
-    soft folds toward its hem; black, ashen at the hem."""
+    """A cape, a long veil of the hood's cloth: from the base of her neck over her shoulders and her upper arms, to her
+    breast before, above her elbows at her sides, and down her back to her waist; lying on her as she is made, in soft
+    folds toward its hem; black, ashen at the hem."""
     me = body.data
     P = np.empty(len(me.vertices) * 3); me.vertices.foreach_get('co', P); P = P.reshape(-1, 3)
-    Zt, Zb, cy = 1.398, 1.228, 0.012
+    Zt, Zb, cy = 1.398, 1.03, 0.012
     prof, rx, f, b = [], 0.0, 0.0, 0.0
-    for z in np.linspace(Zt, Zb, 44):
+    for z in np.linspace(Zt, Zb, 80):
         sl = P[np.abs(P[:, 2] - z) < 0.01]
-        rx = max(rx, np.abs(sl[:, 0]).max() + 0.014); f = max(f, cy - sl[:, 1].min() + 0.014); b = max(b, sl[:, 1].max() - cy + 0.014)
+        # (over her arms as they hang, not as they are made, out from her)
+        rx = min(max(rx, np.abs(sl[:, 0]).max() + 0.014), 0.205 + 0.32 * max(0.0, 1.27 - z)); f = max(f, cy - sl[:, 1].min() + 0.014); b = max(b, sl[:, 1].max() - cy + 0.014)
         prof.append((z, rx, f, b))
     prof = np.array(prof)
     for c_ in range(1, 4):
         prof[:, c_] = np.convolve(np.pad(prof[:, c_], 3, mode='edge'), np.ones(7) / 7, mode='valid')
     zs = prof[::-1, 0]
     at = lambda z: tuple(float(np.interp(z, zs, prof[::-1, c_])) for c_ in (1, 2, 3))
-    hem = lambda a: 1.272 - 0.036 * math.cos(a) ** 2 - 0.004 * math.sin(5 * a + 1.0)
+    hem = lambda a: 1.14 + 0.075 * math.cos(a) - 0.015 * math.cos(a) ** 2 - 0.006 * math.sin(5 * a + 1.0)
+    def pt(a, s_, fold=1.0, inset=1.0):
+        sa, ca = math.sin(a), math.cos(a)
+        z = Zt - s_ * (Zt - hem(a))
+        rx, f, b = at(z)
+        return Vector((math.copysign(abs(sa) ** 0.82, sa) * rx * fold * inset, cy - math.copysign(abs(ca) ** 0.82, ca) * (f if ca > 0 else b) * fold * inset, z))
+    CAPE.update(Zt=Zt, cy=cy, hem=hem, pt=lambda a, s_: pt(a, s_, inset=0.97))
     rows = []
-    for i in range(40):
-        s_ = i / 39; sq = s_ ** 1.5
+    for i in range(64):
+        s_ = i / 63; sq = s_ ** 1.5
         row = []
         for j in range(180):
-            a = 2 * math.pi * j / 180; sa, ca = math.sin(a), math.cos(a)
-            z = Zt - s_ * (Zt - hem(a))
-            rx, f, b = at(z); rx = min(rx, 0.2)
-            fold = 1 + 0.035 * sq * (0.6 * math.sin(9 * a + 0.7) + 0.4 * math.sin(14 * a + 2.0))
-            row.append((math.copysign(abs(sa) ** 0.82, sa) * rx * fold, cy - math.copysign(abs(ca) ** 0.82, ca) * (f if ca > 0 else b) * fold, z))
+            a = 2 * math.pi * j / 180
+            row.append(tuple(pt(a, s_, fold=1 + 0.04 * sq * (0.6 * math.sin(9 * a + 0.7) + 0.4 * math.sin(14 * a + 2.0)))))
         rows.append(row)
     ob = loft_mesh(name, rows)
     orient_out(ob, lambda c: Vector((0, cy, c.z)))
@@ -1220,6 +1227,12 @@ def add_springs(arm):
         for j in range(4):
             b = eb.new(f'skirt{i}_{j}'); b.head = at(a, SK_LV[j]); b.tail = at(a, SK_LV[j + 1]); b.parent = par; b.use_connect = j > 0
             par = b; made.append((b.name, 'cloth'))
+    for i in range(NCP):
+        a = 2 * math.pi * i / NCP
+        par = eb['chest']
+        for j in range(3):
+            b = eb.new(f'cape{i}_{j}'); b.head = CAPE['pt'](a, CP_LV[j]); b.tail = CAPE['pt'](a, CP_LV[j + 1]); b.parent = par; b.use_connect = j > 0
+            par = b; made.append((b.name, 'cloth'))
     bpy.ops.object.mode_set(mode='OBJECT')
     for n, kind in made:
         arm.data.bones[n]['spring'] = kind
@@ -1300,12 +1313,34 @@ def weigh_skirt(ob):
 
 
 def weigh_cape(ob):
+    """The cape: round her neck and over her shoulders carried by her chest and, toward her shoulders, a little by her
+    collarbones; below that by the two chains either side of each point, softly from joint to joint."""
     me = ob.data
     co = np.empty(len(me.vertices) * 3); me.vertices.foreach_get('co', co); co = co.reshape(-1, 3)
-    wc = 0.55 * sm(0.07, 0.17, np.abs(co[:, 0]))
-    idx = np.arange(len(co))
-    L, R = co[:, 0] >= 0, co[:, 0] < 0
-    put_weights(ob, {'chest': (idx, 1 - wc), 'clavL': (idx[L], wc[L]), 'clavR': (idx[R], wc[R])})
+    Zt, cy, hem = CAPE['Zt'], CAPE['cy'], CAPE['hem']
+    W = {}
+    def add(g, i, w):
+        if w > 0.004:
+            W.setdefault(g, ([], []))[0].append(i); W[g][1].append(w)
+    for vi, (x, y, z) in enumerate(co):
+        a = math.atan2(x, cy - y) % (2 * math.pi)
+        sv = min(1.0, max(0.0, (Zt - z) / (Zt - hem(a))))
+        cw = float(sm(0.24, 0.42, sv)); wc = 0.55 * float(sm(0.07, 0.17, abs(x)))
+        add('chest', vi, (1 - cw) * (1 - wc)); add('clavL' if x >= 0 else 'clavR', vi, (1 - cw) * wc)
+        if cw <= 0:
+            continue
+        fi = a / (2 * math.pi) * NCP; i0 = int(fi) % NCP; i1 = (i0 + 1) % NCP; fa = fi - int(fi)
+        j = 0
+        while j < 2 and sv > CP_LV[j + 1]:
+            j += 1
+        f = min(1.0, max(0.0, (sv - CP_LV[j]) / (CP_LV[j + 1] - CP_LV[j])))
+        along = [(j, 1.0)]
+        if f < 0.3 and j > 0:
+            t = 0.5 + f / 0.6; along = [(j, t), (j - 1, 1 - t)]
+        for ci, wa in ((i0, 1 - fa), (i1, fa)):
+            for jj, wj in along:
+                add(f'cape{ci}_{jj}', vi, cw * wa * wj)
+    put_weights(ob, W)
 
 
 ARM_ = [None]
