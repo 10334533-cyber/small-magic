@@ -357,22 +357,25 @@ def face_image(name='RZ face'):
 
     line = lambda d, w: 1 - sm(w * 0.45, w, np.abs(d))
     ex, ez = (np.abs(X) - 0.031) / 1.1, (Z - 1.532) / 1.1
-    # --- the eye: its upper line a '<' lying on its side, the point at the outer corner: the lid falling to that corner
-    # and turning back in under it a short way; below, a soft curve that does not reach the point ---
-    E0, E1 = -0.0175, 0.032
-    tt = np.clip((ex - E0) / (E1 - E0), 0, 1)
-    up = 0.0082 - 0.0094 * tt + 0.0022 * np.sin(np.pi * tt ** 0.8)
-    upE1 = 0.0082 - 0.0094 + 0.0022 * np.sin(np.pi)
-    # (the turn back: from the point, in and down)
-    TB = (0.011, 0.0064)
-    back_x = lambda z: E1 - TB[0] * np.clip((upE1 - z) / TB[1], 0, 1)
-    lo = -0.0086 + 0.0019 * tt + 0.0009 * np.sin(np.pi * tt)
-    span = sm(E0 - 0.0012, E0 + 0.0008, ex) * sm(0.0004, -0.0008, ex - back_x(ez))
-    inside = sm(-0.0005, 0.0005, up - ez) * sm(-0.0005, 0.0005, ez - lo) * span
+    # --- the eye, as the user drew it: the upper line a low roof, rising from the inner corner to a peak three
+    # quarters of the way out and falling short and steep to the outer end; below, a separate straight line; the
+    # corners left open; a round iris a little toward the outside, its top under the lid ---
+    E0, E1 = -0.0195, 0.0245
+    W = E1 - E0
+    tt = np.clip((ex - E0) / W, 0, 1)
+    PK, ZI, ZP, ZO = 0.76, 0.0034, 0.0111, 0.0022
+    rise = np.clip(tt / PK, 0, 1); fall = np.clip((tt - PK) / (1 - PK), 0, 1)
+    up = np.where(tt < PK, ZI + (ZP - ZI) * (rise + 0.12 * np.sin(np.pi * rise)), ZP + (ZO - ZP) * (fall ** 0.9))
+    lo = -0.0108 - 0.0008 * tt
+    # (the ends slanting, as drawn: the lower line starting further in than the upper, softly, the corners open)
+    fz = np.clip((ZI - ez) / (ZI - lo), 0, 1); gz = np.clip((ZO - ez) / (ZO - lo), 0, 1)
+    span = sm(0.0, 0.0028, ex - (E0 + 0.11 * W * fz)) * sm(0.0, 0.0022, (E1 - 0.08 * W * gz) - ex)
+    inside = sm(-0.0004, 0.0004, up - ez) * sm(-0.0004, 0.0004, ez - lo) * span
     over((0.97, 0.96, 0.99), inside)
     over((0.76, 0.72, 0.86), inside * sm(-0.0035, 0.0, ez - up + 0.0035))
-    # --- the iris: large and tall, green, its top under the lid; darker under it, light at the bottom; the pupil; two lights ---
-    ix, iz = (ex - 0.0005) / 0.0092, (ez + 0.0006) / 0.0112
+    # --- the iris: round, a little toward the outer side, its top cut by the lid; darker under it, light at the
+    # bottom; the pupil; two lights ---
+    ix, iz = (ex - (E0 + 0.56 * W)) / 0.0088, (ez + 0.0004) / 0.0096
     ir = np.hypot(ix, iz)
     iris = (1 - sm(0.92, 1.0, ir)) * inside
     g = sm(0.6, -0.9, iz)[..., None]
@@ -383,19 +386,13 @@ def face_image(name='RZ face'):
     over((0.62, 0.95, 0.72), iris * (1 - sm(0.12, 0.3, np.hypot(ix * 0.7, iz + 0.62))) * 0.6)
     over((1, 1, 1), (1 - sm(0.12, 0.2, np.hypot(ix - 0.32, iz - 0.22))) * inside)
     over((1, 1, 1), 0.75 * (1 - sm(0.06, 0.1, np.hypot(ix + 0.35, iz + 0.45))) * inside)
-    # --- the lashes: a heavy line along the upper lid, thickest toward the point, and turning back in under it: the '<' ---
-    w_up = 0.0011 + 0.0021 * sm(E0, E1, ex)
-    lid = line(ez - up - w_up * 0.3, w_up) * (ex > E0 - 0.0005) * (ex < E1 + 0.0008)
-    # (the turn: the segment from the point (E1, upE1) in and down by TB, thick at the point and thinning)
-    sx, sz = ex - E1, ez - upE1
-    dxn, dzn = -TB[0], -TB[1]; L2 = dxn * dxn + dzn * dzn
-    st = np.clip((sx * dxn + sz * dzn) / L2, 0, 1)
-    dseg = np.hypot(sx - st * dxn, sz - st * dzn)
-    turn = line(dseg, 0.0023 * (1 - 0.6 * st))
-    over((0.11, 0.06, 0.1), np.maximum(lid, turn))
-    # (the lower lid: a thin soft line under the iris, fading at both ends; a faint fold over the upper lid)
-    over((0.42, 0.24, 0.3), 0.55 * line(ez - lo, 0.0008) * sm(E0 + 0.01, E0 + 0.018, ex) * sm(E1 - 0.006, E1 - 0.013, ex))
-    over((0.52, 0.3, 0.34), 0.45 * line(ez - up - 0.0036 + 0.0015 * tt, 0.0007) * (tt > 0.2) * (tt < 0.85))
+    # --- the upper line: heavy, thickest at the peak, thinning to both ends ---
+    w_up = 0.0012 + 0.0017 * (1 - np.abs(tt - PK) / np.where(tt < PK, PK, 1 - PK))
+    lid = line(ez - up - w_up * 0.3, w_up) * sm(E0 - 0.001, E0 + 0.0005, ex) * sm(E1 + 0.001, E1 - 0.0005, ex)
+    over((0.11, 0.06, 0.1), lid)
+    # (the lower line: thin and straight, not reaching either corner; a faint fold over the upper lid)
+    over((0.36, 0.2, 0.26), 0.75 * line(ez - lo, 0.0009) * sm(E0 + 0.002, E0 + 0.005, ex) * sm(E1 - 0.001, E1 - 0.004, ex))
+    over((0.52, 0.3, 0.34), 0.45 * line(ez - up - 0.0034, 0.0007) * (tt > 0.25) * (tt < 0.8))
     # --- the brows: thin, high under the fringe, short, their inner ends lifted a little (a soft, troubled look) ---
     bt = np.clip((ex + 0.012) / 0.03, 0, 1)
     bz = 0.031 - 0.007 * bt + 0.0025 * np.sin(np.pi * bt)
