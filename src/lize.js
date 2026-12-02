@@ -474,7 +474,7 @@ export function createLize({ air, world, ruin, fx, fire, scene, camera, walker, 
   const spearP = [-0.06, 1, 0.1], spearTip = V(), spearDir = V(0, 1, 0), UP = V(0, 1, 0);
   // (her hands: what each is asked to be turned to this frame (as she faces), and where the middle of each palm is)
   let spearLoose = null;
-  const handAsk = { R: null, L: null }, palmR = V(), palmL = V(), dFwd = V(), dSide = V(), dDir = V(), tipWas = V(), handWas = V();
+  const handAsk = { R: null, L: null }, palmR = V(), palmL = V(), dFwd = V(), dSide = V(), dDir = V(), dMid = V(), tipWas = V(), handWas = V();
   /** Her hands joined, palm to palm, as in prayer. */
   const joined = () => { handAsk.R = { kind: 'palm', dir: [1, 0.15, 0] }; handAsk.L = { kind: 'palm', dir: [-1, 0.15, 0] }; };
   // (what she leaves where she was, as she goes fast: how long till the next)
@@ -2016,7 +2016,7 @@ export function createLize({ air, world, ruin, fx, fire, scene, camera, walker, 
       if (h) body.hand(S2, h.kind, dDir.set(0, 0, 0).addScaledVector(dSide, h.dir[0]).addScaledVector(UP, h.dir[1]).addScaledVector(dFwd, h.dir[2]), out); else body.palmAt(S2, out);
     }
     // (without her bident, it is her burning hand that leaves it)
-    if (!phase2) { const e = body.at('RHandEnd', dDir), sp2 = e.distanceTo(handWas) / Math.max(dt, 1e-3); handWas.copy(e); sweep.push(e, body.at('RFore', tmp), armK > 0.5 && veil < 0.5 && sp2 > 6 && sp2 < 120); }
+    if (!phase2) { const e = body.at('RHandEnd', dDir), sp2 = e.distanceTo(handWas) / Math.max(dt, 1e-3); handWas.copy(e); sweep.push(e, body.at('RFore', dMid), armK > 0.5 && veil < 0.5 && sp2 > 6 && sp2 < 120); }
     // ---- her bident: in her right hand, pointing as it is wanted to (or along her arm), eased there ----
     if (body.bident) {
       spearShow += ((phase2 ? 1 : 0) - spearShow) * Math.min(1, dt * 3.5);
@@ -2039,7 +2039,7 @@ export function createLize({ air, world, ruin, fx, fire, scene, camera, walker, 
         // (its points alight: a tongue of fire off them now and again)
         // (the fire it leaves where it has been, when it is swung)
         const tipSp = spearTip.distanceTo(tipWas) / Math.max(dt, 1e-3); tipWas.copy(spearTip);
-        sweep.push(spearTip, tmp.copy(bm.position).lerp(spearTip, 0.68), spearShow > 0.9 && veil < 0.5 && tipSp > 7 && tipSp < 120);
+        sweep.push(spearTip, dMid.copy(bm.position).lerp(spearTip, 0.68), spearShow > 0.9 && veil < 0.5 && tipSp > 7 && tipSp < 120);
         if (Math.random() < dt * 14 && veil < 0.5) booms.tongue(spearTip.x + rnd(0.03), spearTip.y - 0.1, spearTip.z + rnd(0.03), 0.06 + 0.07 * Math.random(), 0.3 + 0.2 * Math.random(), 0, 0, 0, PALETTE.warm, 1);
       }
     }
