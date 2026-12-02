@@ -46,6 +46,8 @@ const EMBLEMS = {
   cleave: [{ d: 'M-10.4 7.4 L10.4 -7.4', thin: true }, { d: 'M-8.6 5.2 Q0 0.6 8.6 -5.8 Q0 -0.6 -8.6 5.2 Z', fill: true }],
   // (Mahoraga's: the eight-handled wheel)
   mahoraga: [{ d: 'M6 0 A6 6 0 1 0 -6 0 A6 6 0 1 0 6 0 Z', thin: true }, { d: 'M2.20 0.00 L9.20 0.00 M1.56 1.56 L6.51 6.51 M0.00 2.20 L0.00 9.20 M-1.56 1.56 L-6.51 6.51 M-2.20 0.00 L-9.20 0.00 M-1.56 -1.56 L-6.51 -6.51 M-0.00 -2.20 L-0.00 -9.20 M1.56 -1.56 L6.51 -6.51', thin: true }, { d: 'M12.10 0.00 A1.5 1.5 0 1 0 9.10 0.00 A1.5 1.5 0 1 0 12.10 0.00 Z M9.00 7.50 A1.5 1.5 0 1 0 6.00 7.50 A1.5 1.5 0 1 0 9.00 7.50 Z M1.50 10.60 A1.5 1.5 0 1 0 -1.50 10.60 A1.5 1.5 0 1 0 1.50 10.60 Z M-6.00 7.50 A1.5 1.5 0 1 0 -9.00 7.50 A1.5 1.5 0 1 0 -6.00 7.50 Z M-9.10 0.00 A1.5 1.5 0 1 0 -12.10 0.00 A1.5 1.5 0 1 0 -9.10 0.00 Z M-6.00 -7.50 A1.5 1.5 0 1 0 -9.00 -7.50 A1.5 1.5 0 1 0 -6.00 -7.50 Z M1.50 -10.60 A1.5 1.5 0 1 0 -1.50 -10.60 A1.5 1.5 0 1 0 1.50 -10.60 Z M9.00 -7.50 A1.5 1.5 0 1 0 6.00 -7.50 A1.5 1.5 0 1 0 9.00 -7.50 Z', fill: true }, { d: 'M2 0 A2 2 0 1 0 -2 0 A2 2 0 1 0 2 0 Z', fill: true }],
+  // (Reze's: something going off, and the ring of a pin pulled out of it)
+  reze: [{ d: 'M0.00 -8.80 L1.61 -3.88 L4.67 -4.67 L3.88 -1.61 L8.80 0.00 L3.88 1.61 L4.67 4.67 L1.61 3.88 L0.00 8.80 L-1.61 3.88 L-4.67 4.67 L-3.88 1.61 L-8.80 0.00 L-3.88 -1.61 L-4.67 -4.67 L-1.61 -3.88 Z', fill: true }, { d: 'M12.6 -8.4 A3 3 0 1 0 6.6 -8.4 A3 3 0 1 0 12.6 -8.4 Z M7.4 -6.3 L4.8 -3.6', thin: true }],
   // pillars of rock out of the ground
   earth: [{ d: 'M-9.6 8.4 H9.6' }, { d: 'M-6.6 8.4 L-5.8 -0.6 L-3.6 -2.8 L-2.6 8.4 Z M-1.6 8.4 L-1 -6.8 L1.4 -9.2 L2.4 8.4 Z M3.4 8.4 L4.2 0.6 L6.2 -1.4 L6.8 8.4 Z', fill: true }],
   // a dark bead, and all of it drawn in to it
@@ -98,7 +100,7 @@ const EMBLEMS = {
 const el = (tag, at, to) => { const e = document.createElementNS(NS, tag); for (const k in at) e.setAttribute(k, at[k]); to?.appendChild(e); return e; };
 
 /** One spell's medallion: what is drawn here, the painted one over it if it has one, and its key on a bead at its foot (the bar, and the book of spells). */
-export function medallion(s, i, art = 'ui/', key = i < 9 ? i + 1 : i === 9 ? 0 : i === 10 ? '-' : '') {
+export function medallion(s, i, art = 'ui/', key = i < 9 ? i + 1 : i === 9 ? 0 : i === 10 ? '-' : i === 11 ? '=' : '') {
   const it = document.createElement('div');
   it.className = 'spell'; it.style.setProperty('--c', s.colour);
   const svg = el('svg', { viewBox: '-20 -20 40 40' }, null);

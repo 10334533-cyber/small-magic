@@ -1043,6 +1043,32 @@ export function createSound({ offline = 0 } = {}) {
     return v;
   }
   function mhEnd(over = 0.8) { const v = mh; if (!v) return; const at = t(); v.bus.gain.cancelScheduledValues(at); v.bus.gain.setTargetAtTime(0, at, over / 3); for (const s of v.stuff) { try { s.stop(at + over * 2 + 0.1); } catch { /* done */ } } mh = null; }
+  // Reze: each word a dry low note under a breath; the fuse a hiss running out over the ground; the pin a small bright
+  // click of steel; every explosion a crack and a boom, the bigger the deeper and the longer, and what it breaks.
+  function rezeCue(o) {
+    const at = t(), w = o.what, h = heardAt(o.p), pan = h.pan, nr = o.p ? 0.25 + 0.75 * h.near : 1;
+    if (w === 'word') { bell(at, [130.8, 116.5, 98][o.n] ?? 98, o.n === 2 ? 0.35 : 0.2, o.n === 2 ? 4 : 2.5, head); voiceBreath(at + 0.02, 0.8 + 0.2 * o.n, 0.25, 500, 1100); }
+    else if (w === 'commit') {
+      // (the fuse: a hiss and sputter, running out)
+      const n = noise('white', at, at + 1.2), bp = F('bandpass', 3800, 1.2), e = G(0); env(bp.frequency, at, [[0, 3000], [1.1, 5200]], true); env(e.gain, at, [[0, 0.0001], [0.05, 0.22], [1.0, 0.18], [1.1, 0.0001]], true);
+      send(chain(n, bp, e), { air: 0.3 });
+      clicks(at, 14, 0.07, 0.05, 0, 4200);
+    }
+    else if (w === 'pin') { play('clang', { at, gain: 0.28, rate: 3.2, to: head }); play('glint', { at: at + 0.02, gain: 0.25, rate: 2.2, to: head }); }
+    else if (w === 'bang') { duck(at, 0.1, 0.9); boomAt(at, 1.1, 0, 3.2); play('rockbreak', { at, gain: 0.35, rate: 1.4 }); }
+    else if (w === 'boom' || w === 'mend' || w === 'gone') {
+      const b = Math.min(1.5, Math.max(0.3, o.big ?? 1));
+      if (b > 0.9) boomAt(at, (0.5 + 0.4 * b) * nr, pan, 1.4 + 1.6 * b);
+      else { play('boom', { at, gain: (0.4 + 0.5 * b) * nr, rate: 1.4 - 0.4 * b + 0.15 * Math.random(), pan, hills: 0.4 }); const c = noise('white', at, at + 0.12), e2 = G(0); env(e2.gain, at, [[0, 0.5 * b * nr], [0.1, 0.0001]], true); send(chain(c, F('highpass', 1200, 0.7), shaper(3), e2, P(pan)), { air: 0.4 }); }
+      if (b > 0.6) debris(0.25 * b * nr, pan);
+    }
+    else if (w === 'mark') { play('glint', { at, gain: 0.12 * nr, rate: 0.7, pan, shape: [[0, 0.2], [0.4, 1], [0.6, 0.001]] })?.stop(at + 0.65); }
+    else if (w === 'snap') { play('snap', { at, gain: 0.4 * nr, rate: 2.2, pan }); }
+    else if (w === 'throw' || w === 'dive') swoosh(at, 900, 220, 0.35, 0.3 * nr, { pan });
+    else if (w === 'cut') { play('slash', { at, gain: 0.5 * nr, rate: 1.1, pan }); play('shing', { at, gain: 0.3 * nr, rate: 1.4, pan }); }
+    else if (w === 'land') thud(at, 0.4 * (o.big ?? 0.5) * nr, 0.35, mix);
+    else if (w === 'hurt') play('thump', { at, gain: 0.3 * (o.big ?? 0.5) * nr, rate: 1.3, pan });
+  }
   function mahoragaCue(o) {
     const at = t(), w = o.what, h = heardAt(o.p), pan = h.pan, nr = o.p ? 0.25 + 0.75 * h.near : 1;
     if (w === 'begin') { mhEnd(0.1); mh = mhDrone(at, o.wild !== false); }
@@ -1260,6 +1286,7 @@ export function createSound({ offline = 0 } = {}) {
   }
   function cue(what, o) {
     if (what === 'mahoraga') { mahoragaCue(o); return; }
+    if (what === 'reze') { rezeCue(o); return; }
     if (what === 'lance') { lanceCue(o); return; }
     if (what.startsWith('gather')) { moonCue(what, o); return; }
     const at = t();
