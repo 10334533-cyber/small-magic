@@ -25,8 +25,8 @@ await look('hold-front', 3.2, 0.6, 1.4); await look('hold-side', 0.3, 3.4, 1.3);
 await ev(() => { window.lab.view(null); window.lab.lize.still = false; });
 await ev(() => window.lab.lize.force('impale'));
 let was = '', shot = 0;
-for (let i = 0; i < 170; i++) {
-  await p.waitForTimeout(45);
+for (let i = 0; i < 260; i++) {
+  await p.waitForTimeout(20);
   const d = await ev(() => { const { lab } = window, d = lab.lize.debug, f = lab.walker.feet; return { act: d.act, stage: d.stage, ph: d.ph, n: d.n, y: d.y, py: +(f.y - lab.world.ground(f.x, f.z)).toFixed(1), px: +f.x.toFixed(1), pz: +f.z.toFixed(1), life: Math.round(lab.summoner.life), most: lab.summoner.most }; });
   const key = `${d.stage}/${d.ph}/${d.n}`;
   if (key !== was) { was = key; console.log(i, JSON.stringify(d)); }
