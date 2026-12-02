@@ -371,12 +371,12 @@ function foeFor(kind, hard = 10) {
       const l = Math.hypot(v.x, v.z);
       mahoraga.harm(kind, 0, null, l > 0.01 ? new THREE.Vector3(v.x / l, 0, v.z / l) : null, l * 0.55, v.y > 6 && l > 0.01 ? v.y * 0.45 : 0);
     },
-    pull(v, dt) { if (!mhOut()) return rival?.pull(v, dt); const l = v.length(); if (l > 0.01 && dt > 0) mahoraga.harm('gravity', l * dt * 3, null, v.clone().divideScalar(l), l * dt * 1.2); },
+    pull(v, dt) { if (!mhOut()) return rival?.pull(v, dt); const l = v.length(); if (l > 0.01 && dt > 0) mahoraga.harm('blue', l * dt * 3, null, v.clone().divideScalar(l), l * dt * 1.2); },
     warded(n, key, gap) {
       if (!mhOut()) return rival?.warded(n, key, gap);
       const c = mhMid(), much = n * hard;
       mahoraga.harm(kind, much, c);
-      if (much >= 150) impact.hit(c, much >= 400 ? 0.12 : 0.06);
+      if (much >= 400) impact.hit(c, 0.08);
     },
     // (he is not held in a strand, nor folded into the sky: too great)
     hold(...a) { if (!mhOut()) return rival?.hold?.(...a); },
@@ -390,7 +390,7 @@ if (spells && slashes) {
   spells.slashes = slashes; if (rival) rival.slashes = slashes;
   const segD = (p, a, b) => { const ab = b.clone().sub(a), t = Math.max(0, Math.min(1, p.clone().sub(a).dot(ab) / Math.max(1e-6, ab.lengthSq()))); return a.clone().addScaledVector(ab, t).distanceTo(p); };
   slashes.hit = (owner, a, b, s) => {
-    if (owner === 'me' && mhOut()) { const c = mhMid(); if (segD(c, a, b) < 2.4) { mahoraga.gash(a, b, 0.7); mahoraga.harm('slash', 160, c, s.dir.clone().setY(0).normalize(), 4); impact?.hit(c, 0.06); return true; } }
+    if (owner === 'me' && mhOut()) { const c = mhMid(); if (segD(c, a, b) < 2.4) { mahoraga.gash(a, b, 0.7, 'lattice'); mahoraga.harm('lattice', 160, c, s.dir.clone().setY(0).normalize(), 4); return true; } }
     if (owner === 'me' && rival?.present) { const c = new THREE.Vector3(rival.feet.x, rival.feet.y + 1.1, rival.feet.z); if (segD(c, a, b) < 1.4) { rival.warded?.(16, 'slash', 0.25); rival.knock(s.dir.clone().setY(0).normalize().multiplyScalar(11).setY(3)); impact?.hit(c, 0.06); return true; } }
     if (owner === 'rival') { const c = new THREE.Vector3(walker.feet.x, walker.feet.y + 1.1, walker.feet.z); if (segD(c, a, b) < 1.2) { life?.hurt('you', 14, 'slash', 0.3); walker.vel.addScaledVector(s.dir.clone().setY(0).normalize(), 8); walker.vel.y = Math.max(walker.vel.y, 3); walker.grounded = false; impact?.hit(c, 0.05); return true; } }
     return false;
@@ -406,9 +406,9 @@ if (spells && slashes) {
     sound?.cue('clash', { p: at.clone() });
   };
 }
-if (spells && grid && rival) spells.gridPassed = (C, w) => { if (mhOut()) { const c = mhMid(); if (grid.within(c, C, w)) { mahoraga.harm('slash', 250, c); for (let k = 0; k < 3; k++) mahoraga.gash(c.clone().add(new THREE.Vector3(Math.random() * 3 - 1.5, Math.random() * 4 - 2, Math.random() * 3 - 1.5)), c.clone().add(new THREE.Vector3(Math.random() * 3 - 1.5, Math.random() * 4 - 2, Math.random() * 3 - 1.5)), 0.8); } } if (rival.present && grid.within(new THREE.Vector3(rival.feet.x, rival.feet.y + 1.1, rival.feet.z), C, w)) rival.warded(25, 'grid', 1); };
+if (spells && grid && rival) spells.gridPassed = (C, w) => { if (mhOut()) { const c = mhMid(); if (grid.within(c, C, w)) { mahoraga.harm('lattice', 250, c); for (let k = 0; k < 3; k++) mahoraga.gash(c.clone().add(new THREE.Vector3(Math.random() * 3 - 1.5, Math.random() * 4 - 2, Math.random() * 3 - 1.5)), c.clone().add(new THREE.Vector3(Math.random() * 3 - 1.5, Math.random() * 4 - 2, Math.random() * 3 - 1.5)), 0.8, 'lattice'); } } if (rival.present && grid.within(new THREE.Vector3(rival.feet.x, rival.feet.y + 1.1, rival.feet.z), C, w)) rival.warded(25, 'grid', 1); };
 // (Red throws the rival and Blue drags it; Blue draws in fire and Zoltraak's shots, either side's)
-if (earth) { earth.rival = foeFor('impact', 12); earth.block = (a, b) => !mhOut() && rival.guard.between(a, b, 2) >= 0; }
+if (earth) { earth.rival = foeFor('stone', 12); earth.block = (a, b) => !mhOut() && rival.guard.between(a, b, 2) >= 0; }
 // Circles of runes as spells are cast, and impact frames as blows land
 const sigils = createSigils({ scene }), impact = createImpact();
 if (spells) spells.sigils = sigils;
@@ -424,15 +424,15 @@ const melee = spells && q.has('melee') ? createMelee({ world, fx, camera, walker
 if (melee) melee.rival = rival;
 // Sky Manipulation, on the 3 (sky.js): it drags and throws the rival, and turns what flies through it
 const sky = spells ? createSky({ world, ruin, fx, camera, scene, heard: (what, o) => sound?.cue(what, o), impact }) : null;
-if (sky) { if (rival) rival.glassLine = (a, b, sp, n) => sky.glassLine(a, b, sp, n); spells.sky = sky; sky.hand = (out) => (me?.held?.hand && third && !free ? me.held.hand(out) : null); sky.rival = foeFor('impact', 10); sky.bolts = () => [spells.bolts, rival?.bolts ?? []]; sky.purples = () => [purple, gojo?.hollow, rival?.purple, rival?.gojo?.hollow]; sky.zolts = () => [zoltraak, rival?.zoltraak]; sky.mine = { bolts: spells.bolts, zolt: zoltraak }; }
+if (sky) { if (rival) rival.glassLine = (a, b, sp, n) => sky.glassLine(a, b, sp, n); spells.sky = sky; sky.hand = (out) => (me?.held?.hand && third && !free ? me.held.hand(out) : null); sky.rival = foeFor('space', 10); sky.bolts = () => [spells.bolts, rival?.bolts ?? []]; sky.purples = () => [purple, gojo?.hollow, rival?.purple, rival?.gojo?.hollow]; sky.zolts = () => [zoltraak, rival?.zoltraak]; sky.mine = { bolts: spells.bolts, zolt: zoltraak }; }
 // (the Shrine's small cuts hurt whoever they pass through: the rival, or the dummy)
 // Uro's domain (cloth.js): raised by the Domain with Sky Manipulation's key; what it takes is the rival's, what it throws ours
 const cloth = spells ? createCloth({ world, ruin, fx, camera, heard: (what, o) => sound?.cue(what, o), impact, glass: (a, b, sp, n) => sky?.glassLine(a, b, sp, n) }) : null;
-if (cloth) { spells.cloth = cloth; cloth.rival = foeFor('impact', 10); cloth.me = () => walker.feet; cloth.foes = () => ({ bolts: [rival?.bolts ?? []], zolts: [rival?.zoltraak], purples: [rival?.purple, rival?.gojo?.hollow] }); cloth.mine = { bolts: spells.bolts, zolt: zoltraak }; cloth.held = () => Boolean(sky?.holding.rival); if (rival) rival.skew = (out, from) => cloth.skew(out, from); }
+if (cloth) { spells.cloth = cloth; cloth.rival = foeFor('cloth', 10); cloth.me = () => walker.feet; cloth.foes = () => ({ bolts: [rival?.bolts ?? []], zolts: [rival?.zoltraak], purples: [rival?.purple, rival?.gojo?.hollow] }); cloth.mine = { bolts: spells.bolts, zolt: zoltraak }; cloth.held = () => Boolean(sky?.holding.rival); if (rival) rival.skew = (out, from) => cloth.skew(out, from); }
 if (spells?.domain) spells.domain.victims = () => [
   ...(rival?.present ? [{ p: new THREE.Vector3(rival.feet.x, rival.feet.y + 1.1, rival.feet.z), hurt: (n) => rival.warded(n, null, 0) }] : []),
   // (Mahoraga walks through the Shrine: each small cut that passes through him is a wound on him, which closes)
-  ...(mahoraga?.marks() ?? []).map((p) => ({ p, hurt: (n) => { const d = new THREE.Vector3(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).normalize().multiplyScalar(0.7); mahoraga.gash(p.clone().sub(d), p.clone().add(d), 0.4); mahoraga.harm('slash', 9 * n, p); } })),
+  ...(mahoraga?.marks() ?? []).map((p) => ({ p, hurt: (n) => { const d = new THREE.Vector3(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).normalize().multiplyScalar(0.7); mahoraga.gash(p.clone().sub(d), p.clone().add(d), 0.4, 'shrine'); mahoraga.harm('shrine', 9 * n, p); } })),
 ];
 // Life: both are hurt by what strikes them; at none, one is down, and stands again a few seconds later (life.js)
 const life = rival ? createLife() : null;
@@ -447,11 +447,11 @@ if (guardian && time) time.sky = false;
 // (struck: thrown the way the blow goes, `dir`, as hard as `power`; the last blow of the rush hardest of all)
 if (guardian) guardian.hit = (p, heavy, dir, power = 3, big = false, far = 0) => {
   // (Mahoraga: a great body to strike, and hard to move; each blow a blow to him, the last of the rush the hardest)
-  if (mhOut()) { const c = mhMid(); if (c.distanceTo(p) > (big ? 4.6 : heavy ? 4 : 3.2)) return false; const d = (dir ?? p.clone().sub(camera.position)).clone().setY(0).normalize(); mahoraga.harm('impact', big ? 280 : heavy ? 170 : 26, c, d, far ? 34 : big ? 24 : heavy ? 14 : 2.5, far || big ? 7 : 0); impact.hit(c, big ? 0.2 : heavy ? 0.12 : 0.03); return true; }
+  if (mhOut()) { const c = mhMid(); if (c.distanceTo(p) > (big ? 4.6 : heavy ? 4 : 3.2)) return false; const d = (dir ?? p.clone().sub(camera.position)).clone().setY(0).normalize(); mahoraga.harm('stand', big ? 280 : heavy ? 170 : 26, c, d, far ? 34 : big ? 24 : heavy ? 14 : 2.5, far || big ? 7 : 0); if (big || far) impact.hit(c, 0.12); return true; }
   if (!rival?.present) return false; const c = new THREE.Vector3(rival.feet.x, rival.feet.y + 1.1, rival.feet.z); if (c.distanceTo(p) > (big ? 3.2 : heavy ? 2.6 : 1.8)) return false; rival.warded?.(big ? 22 : heavy ? 14 : 3, 'guardian', heavy ? 0.2 : 0.06);
   // (thrown `far` metres along the ground the way the blow went, a little up: as fast as that takes, carried 1.7 s and slowing)
   if (far) { const h = (dir ?? new THREE.Vector3(0, 0, 1)).clone().setY(0); if (h.lengthSq() < 1e-4) h.set(0, 0, 1); h.normalize(); const secs = 1.7, drag = 0.9, sp = (far * drag) / (1 - Math.exp(-drag * secs)); const v = h.multiplyScalar(sp); v.y = Math.max(4, (dir?.y ?? 0) * 14); throwRival(v, secs, drag); impact.hit(c, 0.16); return true; }
-  const v = (dir ?? p.clone().sub(camera.position).setY(0).normalize()).clone().multiplyScalar(power); if (heavy) v.y = Math.max(v.y, 3); else v.y = 0; throwRival(v, big ? 1.6 : heavy ? 1.4 : 0.6, heavy ? 1.2 : 3); impact.hit(c, big ? 0.2 : heavy ? 0.12 : 0.03); return true; };
+  const v = (dir ?? p.clone().sub(camera.position).setY(0).normalize()).clone().multiplyScalar(power); if (heavy) v.y = Math.max(v.y, 3); else v.y = 0; throwRival(v, big ? 1.6 : heavy ? 1.4 : 0.6, heavy ? 1.2 : 3); if (heavy) impact.hit(c, big ? 0.2 : 0.12); return true; };
 if (guardian && rival) guardian.foeFigure = () => rival.figure;
 // (struck while time is stopped: the throws are added up, and given all at once when time goes on; at most three
 // blows' worth. Otherwise at once.)
@@ -481,8 +481,8 @@ if (rival && life) {
   life.where = () => { if (!rival.present) return null; sp.set(rival.feet.x, rival.feet.y + 2.1, rival.feet.z).project(camera); return sp.z < 1 ? { x: (sp.x * 0.5 + 0.5) * innerWidth, y: (-sp.y * 0.5 + 0.5) * innerHeight } : null; };
   addEventListener('keydown', (e) => { if (e.code === 'KeyB') { rival.dummy = !rival.dummy; life.dummy = rival.dummy; } });
 }
-if (gojo) { gojo.target = () => { const m = mhAim(0.3); if (m) return m; if (!rival?.present) return null; const c = new THREE.Vector3(rival.feet.x, rival.feet.y + 1.1, rival.feet.z), f = new THREE.Vector3(); camera.getWorldDirection(f); return c.clone().sub(camera.position).normalize().dot(f) > Math.cos(0.3) ? c : null; }; gojo.rival = foeFor('blast', 10); gojo.bolts = () => [spells.bolts, rival?.bolts ?? []]; if (zoltraak) zoltraak.sink = (p) => gojo.sink(p) ?? sky?.sink(p) ?? null; if (rival) rival.zoltraak.sink = (p) => gojo.sink(p) ?? sky?.sink(p) ?? null; }
-if (zoltraak && rival) { zoltraak.block = (a, b) => { const i = rival.guard.between(a, b, 1); return i >= 0 ? { at: rival.guard.where(i, new THREE.Vector3()), n: rival.guard.normal(i, new THREE.Vector3()) } : null; }; zoltraak.passed = (a, b, great) => { if (mhOut()) { const c = mhMid(), ab = b.clone().sub(a), t = Math.max(0, Math.min(1, c.clone().sub(a).dot(ab) / Math.max(1e-6, ab.lengthSq()))); if (a.clone().addScaledVector(ab, t).distanceTo(c) < (great ? 3.6 : 2.4)) { mahoraga.harm('blast', great ? 420 : 45, c, ab.setY(0).normalize(), great ? 10 : 1); if (great) impact.hit(c, 0.1); } } return rival.passedBy(a, b, great); }; zoltraak.pierce = (p, r) => rival.guard.ball(p, r); zoltraak.target = () => { const m = mhAim(0.22); if (m) return m; if (!rival.present) return null; const c = new THREE.Vector3(rival.feet.x, rival.feet.y + 1.1, rival.feet.z), f = new THREE.Vector3(); camera.getWorldDirection(f); return c.clone().sub(camera.position).normalize().dot(f) > Math.cos(0.22) ? c : null; }; }
+if (gojo) { gojo.target = () => { const m = mhAim(0.3); if (m) return m; if (!rival?.present) return null; const c = new THREE.Vector3(rival.feet.x, rival.feet.y + 1.1, rival.feet.z), f = new THREE.Vector3(); camera.getWorldDirection(f); return c.clone().sub(camera.position).normalize().dot(f) > Math.cos(0.3) ? c : null; }; gojo.rival = foeFor('red', 10); gojo.bolts = () => [spells.bolts, rival?.bolts ?? []]; if (zoltraak) zoltraak.sink = (p) => gojo.sink(p) ?? sky?.sink(p) ?? null; if (rival) rival.zoltraak.sink = (p) => gojo.sink(p) ?? sky?.sink(p) ?? null; }
+if (zoltraak && rival) { zoltraak.block = (a, b) => { const i = rival.guard.between(a, b, 1); return i >= 0 ? { at: rival.guard.where(i, new THREE.Vector3()), n: rival.guard.normal(i, new THREE.Vector3()) } : null; }; zoltraak.passed = (a, b, great) => { if (mhOut()) { const c = mhMid(), ab = b.clone().sub(a), t = Math.max(0, Math.min(1, c.clone().sub(a).dot(ab) / Math.max(1e-6, ab.lengthSq()))); if (a.clone().addScaledVector(ab, t).distanceTo(c) < (great ? 3.6 : 2.4)) { mahoraga.harm('zoltraak', great ? 200 : 16, c, ab.setY(0).normalize(), great ? 8 : 0.5); } } return rival.passedBy(a, b, great); }; zoltraak.pierce = (p, r) => rival.guard.ball(p, r); zoltraak.target = () => { const m = mhAim(0.22); if (m) return m; if (!rival.present) return null; const c = new THREE.Vector3(rival.feet.x, rival.feet.y + 1.1, rival.feet.z), f = new THREE.Vector3(); camera.getWorldDirection(f); return c.clone().sub(camera.position).normalize().dot(f) > Math.cos(0.22) ? c : null; }; }
 if (rival) addEventListener('keydown', (e) => { if (e.code === 'KeyN' && document.pointerLockElement) rival.toggle(); });
 fitting.push(() => post.resize());
 lap('staff');

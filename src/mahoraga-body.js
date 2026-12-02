@@ -503,6 +503,8 @@ function sword(L) {
 // ---- the wheel: a hub, eight spokes out from it, a ring through them, and a ball at the end of each spoke ----
 // Made in metres, not units: it is not on him. It lies flat, its axle upright, and turns about it.
 export const WHEEL_R = 1.12;
+/** As many planes as a piece of him can be cut off by (the rest of them cut nothing): so that every piece is drawn by the one program. */
+export const PIECE_PLANES = 12;
 function wheelGeometry() {
   const parts = [];
   const add = (g, colour, ao = 1) => {
@@ -903,22 +905,36 @@ export function createBody({ air, data = buildGeometry() }) {
      */
     half(plane, seam) { return api.piece([plane], seam); },
     /** A piece of him as he stands now, held so: what is on the far side of every one of `planes` (THREE.Plane, the world). */
-    piece(planes, seam, shadow = true) {
+    /**
+     * His bones as they are now, held so: what every piece of him cut now is drawn by. Worked out once and sent to the
+     * card once (it never moves again), not once a piece and every frame. Let go of with `dispose` once no piece is.
+     */
+    freeze() {
       rig.updateMatrixWorld(true);
       const frozen = bones.map((b) => { const o = new THREE.Bone(); o.matrixWorld.copy(b.matrixWorld); o.matrixAutoUpdate = false; o.matrixWorldAutoUpdate = false; return o; });
       const skel = new THREE.Skeleton(frozen, mesh.skeleton.boneInverses.map((m) => m.clone()));
+      skel.update(); skel.update = () => {};
+      skel.joints = frozen.map((o) => new THREE.Vector3().setFromMatrixPosition(o.matrixWorld));
+      return skel;
+    },
+    piece(planes, seam, shadow = true, held = null) {
+      const skel = held ?? api.freeze(), own2 = !held;
       const pieceOwn = { ...own, uCap: { value: 1 }, uSeamP: { value: seam.v }, uSeamK: seam.k };
       const m = material(air, pieceOwn);
-      m.side = THREE.DoubleSide; m.clippingPlanes = planes.map((q) => q.clone()); m.clipShadows = true;
+      m.side = THREE.DoubleSide; m.clipShadows = true;
+      m.clippingPlanes = planes.slice(0, PIECE_PLANES).map((q) => q.clone());
+      while (m.clippingPlanes.length < PIECE_PLANES) m.clippingPlanes.push(new THREE.Plane(new THREE.Vector3(0, 1, 0), 1e9));
       const piece = new THREE.SkinnedMesh(geo, m);
       piece.bindMode = 'detached';
       piece.bind(skel, mesh.bindMatrix);
       piece.bindMatrixInverse.identity();
       piece.matrixAutoUpdate = false; piece.matrixWorldAutoUpdate = false; piece.matrixWorld.identity();
       piece.castShadow = shadow; piece.receiveShadow = true; piece.frustumCulled = false;
+      // (a ray is never asked of it: three would pose every point of it to answer)
+      piece.raycast = () => {}; piece.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e4);
       // (where each of his joints was, in the world: what the half is held by, and lies on)
-      piece.userData.joints = frozen.map((o) => new THREE.Vector3().setFromMatrixPosition(o.matrixWorld));
-      piece.userData.dispose = () => { m.dispose(); skel.dispose(); };
+      piece.userData.joints = skel.joints;
+      piece.userData.dispose = () => { m.dispose(); if (own2) skel.dispose(); };
       return piece;
     },
     /** A bone's binding, as it is now: from him as he stood (units) into the world. */

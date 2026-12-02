@@ -18,7 +18,10 @@
 /** The phenomena there are, and how each is named where it is shown. */
 export const PHENOMENA = {
   fire: { name: 'Fire' }, cold: { name: 'Frost' }, impact: { name: 'Blows' }, wind: { name: 'Wind' }, blast: { name: 'Blast' }, gravity: { name: 'Gravity' },
-  time: { name: 'Stopped time' }, slash: { name: 'The Cleave' }, void: { name: 'Erasure' }, nova: { name: 'Annihilation' },
+  time: { name: 'Stopped time' }, slash: { name: 'The Cleave' }, void: { name: 'Hollow Purple' }, nova: { name: 'Annihilation' },
+  // (this game's spells, each its own: what he learns of one is nothing against another)
+  stone: { name: 'Earth' }, space: { name: 'Sky' }, cloth: { name: 'Cloth of the Sky' }, red: { name: 'Red' }, blue: { name: 'Blue' },
+  zoltraak: { name: 'Zoltraak' }, shrine: { name: 'The Shrine' }, lattice: { name: 'Flying Cuts' }, stand: { name: 'The Stand' },
 };
 /** How much of a phenomenon still reaches it, at each step it has taken toward it. */
 export const RESIST = [1, 0.5, 0.24, 0.07, 0];

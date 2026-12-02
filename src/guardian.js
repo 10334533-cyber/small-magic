@@ -341,7 +341,8 @@ export function createGuardian({ scene, fx, ruin, heard, time = null, impact = n
     }
     // impact frames: long and hard for a great blow; for the rush, every fourth blow, a flicker
     if (heavy) { impact?.hit(at, big ? 0.22 : 0.14, 0.5); hitStop = big ? 0.14 : 0.09; shakeNow = Math.max(shakeNow, big ? 1.5 : 1.0); }
-    else if (++oraHits % 4 === 0) { impact?.hit(at, 0.035, 0.5); shakeNow = Math.max(shakeNow, 0.25); }
+    // (the rush's own blows: no frames of their own, only a jolt; the last of it has them, as a great blow)
+    else if (++oraHits % 4 === 0) shakeNow = Math.max(shakeNow, 0.25);
     const n = heavy ? 26 : 6, v = heavy ? 14 : 8;
     for (let k = 0; k < n; k++) fx.spawn({ kind: 1, x: at.x, y: at.y, z: at.z, vx: fwd.x * v + (Math.random() - 0.5) * v * 0.8, vy: (Math.random() - 0.5) * v * 0.8, vz: fwd.z * v + (Math.random() - 0.5) * v * 0.8, life: heavy ? 0.35 : 0.2, size: [heavy ? 0.08 : 0.05, 0.012], colour: [1.8, 1.6, 0.7], drag: 2 });
     fx.spawn({ kind: 6, x: at.x, y: at.y, z: at.z, life: heavy ? 0.16 : 0.07, size: heavy ? [1.4, 3.6] : [0.5, 1.4], colour: [1.6, 1.4, 0.8], alpha: heavy ? 0.85 : 0.6 });
