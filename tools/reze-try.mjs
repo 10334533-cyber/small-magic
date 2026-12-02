@@ -41,12 +41,17 @@ if (args.includes('--close')) {
   await p.waitForTimeout(300); await shot('close');
 }
 if (args.includes('--moves')) {
-  for (const k of ['punch', 'kick', 'dash', 'throw', 'snap', 'chain', 'burst', 'dive', 'fireworks']) {
+  for (const k of (val('only', '') ? val('only', '').split(',') : ['punch', 'kick', 'dash', 'throw', 'snap', 'chain', 'burst', 'dive', 'flick', 'torpedo', 'fireworks'])) {
     await ev((k) => window.lab.reze.force(k), k);
     await p.waitForTimeout(k === 'fireworks' ? 2500 : k === 'dive' ? 1300 : 500); await shot(`move-${k}`);
     await p.waitForTimeout(k === 'fireworks' ? 3000 : 1200);
     console.log(k, JSON.stringify(await state()));
   }
+}
+if (args.includes('--grab')) {
+  // they jump: she takes them in the air, spins them, throws them down, and comes after them
+  await ev(() => { const { lab } = window; lab.summoner.clear?.(); lab.walker.feet.y += 4; lab.walker.vel.y = 9; lab.walker.grounded = false; });
+  for (let i = 0; i < 26; i++) { await p.waitForTimeout(200); if (i % 3 === 1) await shot(`grab-${String(i).padStart(2, '0')}`); console.log('grab', i, JSON.stringify(await state()), await ev(() => window.lab.reze.holding)); }
 }
 if (args.includes('--cut')) {
   await ev(() => {

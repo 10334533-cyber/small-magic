@@ -54,7 +54,9 @@ function keys(t, list) {
 // (how tall he is stood, against how he is made: SCALE, and more as he adapts: `S` in each of him, below)
 const GROWS = 0.12, GROWN = 2.2;
 /** What he learns more slowly than the rest, and how much more slowly (what he is shown of it counts for so much). */
-const SLOWLY = { barrage: 0.25 };
+const SLOWLY = {};
+/** How fast he learns, of everything (what he is shown counts for so much): four times more slowly than he did. */
+const ADAPT_PACE = 0.25;
 /** Where it is kept, from one visit to the next, whether he has been subjugated, and how he is to come. */
 const KEEP = 'small-magic.mahoraga';
 /** The words, and when each is said, held (s); and when it can no longer be taken back. Tamed, it is said faster. */
@@ -552,12 +554,16 @@ function createShikigami({ air, world, ruin, fx, fire, scene, camera, walker, en
         const P = h.P.clone().add(dC).sub(dC.clone().applyQuaternion(h.Q));
         const stands = h.stands && sundered.feet.every((f) => joints.includes(f));
         const out = plane.normal.clone().multiplyScalar(sg);
-        const c = { piece, bases, base: keep, seam: h.seam, joints, C, P, Q: h.Q.clone(), v: h.v.clone(), w: h.w.clone(), stands, P0: V(), Q0: new THREE.Quaternion(), rest: 0 };
+        const c = { piece, bases, base: keep, seam: h.seam, joints, C, P, Q: h.Q.clone(), v: h.v.clone().multiplyScalar(0.3), w: h.w.clone().multiplyScalar(0.5), stands, P0: V(), Q0: new THREE.Quaternion(), rest: 0 };
         if (!stands) {
           // (off along the cut and down it, a little apart, and over, away from it)
           c.v.addScaledVector(slopeOk ? slope : out, slopeOk ? slip : 0.5).addScaledVector(out, push);
           const axis = V(0, 1, 0).cross(out); if (axis.lengthSq() < 0.05) axis.set(0, 1, 0).cross(slopeOk ? slope : V(1, 0, 0));
           c.w.addScaledVector(axis.normalize(), 1.2 + Math.random() * 1.6);
+          // (never thrown hard, nor up: what is cut falls off him, it does not fly)
+          if (c.v.length() > 4) c.v.setLength(4);
+          c.v.y = Math.min(c.v.y, 1.2);
+          if (c.w.length() > 3.5) c.w.setLength(3.5);
         }
         place(c);
         sundered.halves.push(c);
@@ -614,6 +620,8 @@ function createShikigami({ air, world, ruin, fx, fire, scene, camera, walker, en
           // falling: as a body falls, turning, until it lies on the ground
           h.v.y -= 16 * dt;
           h.P.addScaledVector(h.v, dt);
+          // (and none of him goes far from where he was cut: what slides away stops a few metres off)
+          { const far = Math.hypot(h.P.x, h.P.z), most = 3.2; if (far > most) { h.P.x *= most / far; h.P.z *= most / far; h.v.x *= 0.2; h.v.z *= 0.2; } }
           const wl = h.w.length(); if (wl > 1e-4) h.Q.premultiply(Q0.setFromAxisAngle(tmp.copy(h.w).divideScalar(wl), wl * dt));
           place(h);
           let low = Infinity, lx = 0, lz = 0;
@@ -694,7 +702,7 @@ function createShikigami({ air, world, ruin, fx, fire, scene, camera, walker, en
     life -= dealt;
     if (dealt > 0) broken(kind, h);
     if (dealt >= TEAR && TEARS.has(kind)) tearArm(h);
-    adapt.expose(kind, raw * (SLOWLY[kind] ?? 1), dealt);
+    adapt.expose(kind, raw * ADAPT_PACE * (SLOWLY[kind] ?? 1), dealt);
     if (dealt > 2) hit = Math.min(1, Math.max(hit, 0.2 + dealt / 300));
     if (kind === 'fire' || kind === 'blast' || kind === 'nova' || kind === 'red' || kind === 'zoltraak') burn = Math.min(1, burn + dealt / (kind === 'nova' ? 1600 : 900));
     if (kind === 'cold') { rime = Math.min(1, rime + raw / 220 * res); status.chill = Math.min(1, status.chill + (raw / 160) * res); }
@@ -1911,7 +1919,7 @@ function createShikigami({ air, world, ruin, fx, fire, scene, camera, walker, en
       cool = Math.max(0, cool - realDt);
       // (his shape has just come: he is drawn small before the eye for a few frames, so the card builds him then)
       // (called before that was done: it is done with, and he is his own size)
-      if (warmFor > 0 && body && phase !== 'idle') { warmFor = 0; body.root.scale.setScalar(1); }
+      if (warmFor > 0 && body && phase !== 'idle') { warmFor = 0; body.root.scale.setScalar(1); if (warmPiece) warmPiece.visible = false; }
       if (warmFor > 0 && body && phase === 'idle') {
         warmFor--;
         body.root.visible = warmFor > 0; body.wheel.visible = warmFor > 0;

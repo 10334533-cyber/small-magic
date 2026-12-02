@@ -72,10 +72,12 @@ export function createBarrage({ scene, ruin, fx, heard }) {
   let held = 0, next = 0, rest = 0, slot = 0, clock = 0, on = false, made = 0, shake = 0;
   const tmp = V(), side = V(), up = V(0, 1, 0);
   /** One cut, across `at`, square to the look `dir`, at a slant of its own. */
-  function cut(at, dir, k) {
+  function cut(at, dir, k, eye = null) {
     side.crossVectors(dir, up); if (side.lengthSq() < 1e-4) side.set(1, 0, 0); side.normalize();
     side.applyAxisAngle(dir, (Math.random() - 0.5) * Math.PI * 1.6);
     const L = LONG[0] + (LONG[1] - LONG[0]) * Math.random(), c = tmp.copy(at).add(V((Math.random() - 0.5) * 2.6, (Math.random() - 0.5) * 2.6, (Math.random() - 0.5) * 2.6));
+    // (and as many again fall between the eye and what is aimed at, all along the way to it)
+    if (eye && Math.random() < 0.5) { const far = eye.distanceTo(at); if (far > 5) c.copy(eye).lerp(at, (3.5 + Math.random() * (far - 5)) / far).add(V((Math.random() - 0.5) * 2.2, (Math.random() - 0.5) * 1.8, (Math.random() - 0.5) * 2.2)); }
     const i = slot++ % MAX;
     aC.array.set([c.x, c.y, c.z, clock], i * 4); aA.array.set([side.x, side.y, side.z, L], i * 4);
     aC.addUpdateRange(i * 4, 4); aA.addUpdateRange(i * 4, 4); aC.needsUpdate = aA.needsUpdate = true;
@@ -105,7 +107,7 @@ export function createBarrage({ scene, ruin, fx, heard }) {
       // (faster and faster: the gap closes the longer it is held)
       const gap = GAP1 + (GAP0 - GAP1) * Math.exp(-held * QUICKEN), k = Math.max(0.25, gap / GAP0);
       const where = hooks.target?.() ?? at ?? tmp.copy(eye).addScaledVector(dir, 18);
-      while (next <= 0) { next += gap; cut(where.clone(), dir.clone().normalize(), k); }
+      while (next <= 0) { next += gap; cut(where.clone(), dir.clone().normalize(), k, eye.clone()); }
       if (held > MOST) { on = false; rest = REST; held = 0; }
     },
     update(dt) { clock += dt; now.value = clock; shake = Math.max(0, shake - dt * 4); },

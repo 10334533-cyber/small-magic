@@ -111,6 +111,8 @@ if (args.includes('--barrage')) {
   await p.keyboard.down('KeyF');
   for (let i = 0; i < 12; i++) { await p.waitForTimeout(250); if (i % 3 === 1) await shot(`barrage-${i}`); }
   await p.keyboard.up('KeyF');
+  // (and what is left of him lying about once he is whole again: pieces still in the scene)
+  for (let i = 0; i < 8; i++) { await p.waitForTimeout(700); console.log('after', i, JSON.stringify(await ev(() => ({ pieces: window.lab.mahoraga.pieces, sundered: window.lab.mahoraga.sundered, inScene: window.lab.scene.children.filter((o) => o.isSkinnedMesh && o.bindMode === 'detached' && o.visible && new window.lab.THREE.Vector3().setFromMatrixScale(o.matrixWorld).x > 0.1).length, mesh: window.lab.mahoraga.seen?.mesh })))); }
   console.log('barrage: cuts', await ev(() => window.lab.spells.barrage?.made ?? 'n/a'), 'life', (await ev(() => window.lab.mahoraga.life)).toFixed(3), 'moved', await ev((a) => window.lab.mahoraga.at.distanceTo(a).toFixed(1), at0), JSON.stringify(await ev(() => window.lab.mahoraga.adapt.known.map((o) => o.kind + ':' + o.level))));
 }
 console.log('errors', errors.slice(0, 12));

@@ -53,71 +53,95 @@ const HP_NAME = 'Reze · Bomb Devil';
 let sharedHud = null;
 
 // ===================================================================================== the explosions
-/** Fireballs: each a ball of flame boiling out from where it went off, white at its heart, going to black smoke as it rises. */
+// Explosions as they are drawn: not one ball of fire but a heap of round puffs, each blown out from where it went off
+// and slowing, swelling all at once and then going, coloured in flat bands, hot at the heart (white, then yellow) and
+// cooler out to its edge (orange, red), then smoke; and for the fireworks, every colour: pink, green, blue, violet.
+// Each palette is five colours from cool to hot; the hotter a puff (by how near the heart it was, how young it is,
+// how squarely it faces the eye) the further up them it is, a band at a time.
+/** The palettes: warm (her own), pink, green, blue, violet, and smoke. */
+export const PALETTE = { warm: 0, pink: 1, green: 2, blue: 3, violet: 4, smoke: 5 };
 function createBooms({ scene, air }) {
-  const MAX = 64, U = air.uniforms;
-  const base = new THREE.IcosahedronGeometry(1, 4);
+  const MAX = 1400, U = air.uniforms;
+  const base = new THREE.IcosahedronGeometry(1, 2);
   const g = new THREE.InstancedBufferGeometry();
   g.index = base.index; g.setAttribute('position', base.attributes.position);
-  const iA = new THREE.InstancedBufferAttribute(new Float32Array(MAX * 4), 4), iB = new THREE.InstancedBufferAttribute(new Float32Array(MAX * 4), 4);
-  for (const a of [iA, iB]) a.setUsage(THREE.DynamicDrawUsage);
-  g.setAttribute('iA', iA); g.setAttribute('iB', iB); g.instanceCount = MAX;
+  const iA = new THREE.InstancedBufferAttribute(new Float32Array(MAX * 4), 4), iB = new THREE.InstancedBufferAttribute(new Float32Array(MAX * 4), 4), iC = new THREE.InstancedBufferAttribute(new Float32Array(MAX * 4), 4);
+  for (const a of [iA, iB, iC]) a.setUsage(THREE.DynamicDrawUsage);
+  g.setAttribute('iA', iA); g.setAttribute('iB', iB); g.setAttribute('iC', iC); g.instanceCount = MAX;
   const clock = { value: 0 };
   const mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({
-    transparent: true, depthWrite: false,
     uniforms: { ...Object.fromEntries(Object.keys(U).map((k) => [k, U[k]])), uT: clock },
     vertexShader: AIR + /* glsl */ `
-      uniform float uT; attribute vec4 iA; attribute vec4 iB;
-      varying vec3 vN; varying float vAge; varying float vD; varying vec3 vW; varying float vDark; varying float vSeed;
+      uniform float uT; attribute vec4 iA; attribute vec4 iB; attribute vec4 iC;
+      varying vec3 vN; varying float vAge; varying float vHeat; varying float vPal; varying vec3 vW; varying float vSeed;
       void main() {
-        // iA: where it went off, and how big; iB: when, its own seed, how long it lasts, how dark its smoke
-        float age = (uT - iB.x) / iB.z;
+        // iA: where it went off and how big it swells; iB: when, how long it lasts, its palette, how hot; iC: the way it is blown, its seed
+        float ts = uT - iB.x, age = ts / iB.y;
         if (age < 0.0 || age > 1.0 || iA.w <= 0.0) { gl_Position = vec4(0.0, 0.0, 2.0, 1.0); return; }
         vec3 n = normalize(position);
-        float grow = 1.0 - exp(-age * 12.0);
-        // (it boils: lumps on lumps, rolling up and out as it goes)
-        vec3 q = n + vec3(iB.y * 17.0, -age * 0.9, iB.y * 5.0);
-        float d = aNoise3(q * 1.6) * 0.5 + aNoise3(q * 3.9 + 3.0) * 0.32 + aNoise3(q * 9.0 - 7.0) * 0.18;
-        float r = iA.w * (0.2 + 0.85 * grow) * (0.62 + 0.72 * d) * (1.0 + 0.25 * age);
-        vec3 p = n * r; if (p.y < 0.0) p.y *= 0.55;
-        p += iA.xyz + vec3(0.0, iA.w * age * age * 1.4, 0.0);
-        vN = n; vAge = age; vD = d; vW = p; vDark = iB.w; vSeed = iB.y;
+        // (blown out and slowing; and the smoke of it rising)
+        vec3 c = iA.xyz + iC.xyz * (1.0 - exp(-ts * 5.5)) / 5.5 + vec3(0.0, ts * ts * 0.5 * iA.w * (1.0 - iB.w * 0.5), 0.0);
+        // (swelling all at once, then going smaller as it goes)
+        float pop = 1.0 - pow(1.0 - clamp(age / 0.13, 0.0, 1.0), 3.0);
+        float r = iA.w * (0.3 + 0.7 * pop) * (1.0 - 0.75 * smoothstep(0.55, 1.0, age)) * (1.0 + 0.3 * age);
+        r *= 0.86 + 0.28 * aNoise3(n * 2.4 + iC.w * 31.0);
+        vec3 p = c + n * r;
+        vN = n; vAge = age; vHeat = iB.w; vPal = iB.z; vW = p; vSeed = iC.w;
         gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0);
       }`,
     fragmentShader: AIR + /* glsl */ `
-      varying vec3 vN; varying float vAge; varying float vD; varying vec3 vW; varying float vDark; varying float vSeed;
+      varying vec3 vN; varying float vAge; varying float vHeat; varying float vPal; varying vec3 vW; varying float vSeed;
+      vec3 pal(float p, float t) {
+        vec3 s0, s1, s2, s3, s4;
+        if (p < 0.5) { s0 = vec3(0.34, 0.08, 0.06); s1 = vec3(0.86, 0.22, 0.06); s2 = vec3(1.0, 0.55, 0.12); s3 = vec3(1.0, 0.86, 0.3); s4 = vec3(1.2, 1.16, 0.98); }
+        else if (p < 1.5) { s0 = vec3(0.34, 0.05, 0.3); s1 = vec3(0.86, 0.18, 0.6); s2 = vec3(1.0, 0.42, 0.85); s3 = vec3(1.0, 0.74, 0.96); s4 = vec3(1.2, 1.12, 1.2); }
+        else if (p < 2.5) { s0 = vec3(0.04, 0.24, 0.14); s1 = vec3(0.1, 0.6, 0.3); s2 = vec3(0.36, 0.95, 0.4); s3 = vec3(0.76, 1.0, 0.56); s4 = vec3(1.1, 1.2, 0.98); }
+        else if (p < 3.5) { s0 = vec3(0.06, 0.1, 0.4); s1 = vec3(0.12, 0.36, 0.95); s2 = vec3(0.3, 0.7, 1.0); s3 = vec3(0.62, 0.95, 1.0); s4 = vec3(1.05, 1.16, 1.2); }
+        else if (p < 4.5) { s0 = vec3(0.16, 0.05, 0.34); s1 = vec3(0.46, 0.16, 0.86); s2 = vec3(0.7, 0.42, 1.0); s3 = vec3(0.9, 0.76, 1.0); s4 = vec3(1.16, 1.12, 1.2); }
+        else { s0 = vec3(0.26, 0.25, 0.28); s1 = vec3(0.38, 0.37, 0.4); s2 = vec3(0.52, 0.5, 0.53); s3 = vec3(0.66, 0.64, 0.66); s4 = vec3(0.82, 0.8, 0.8); }
+        t = clamp(t, 0.0, 1.0) * 4.0;
+        return t < 1.0 ? mix(s0, s1, t) : t < 2.0 ? mix(s1, s2, t - 1.0) : t < 3.0 ? mix(s2, s3, t - 2.0) : mix(s3, s4, t - 3.0);
+      }
       void main() {
+        // (it is eaten away as it goes, in round holes)
+        float hole = aNoise3(vN * 3.2 + vSeed * 17.0);
+        if (vAge > 0.62 && hole < (vAge - 0.62) / 0.38 * 1.1) discard;
         vec3 Vv = normalize(cameraPosition - vW);
-        float face = max(dot(vN, Vv), 0.0), t = vAge;
-        // (the fine boil on its face, moving)
-        vec3 q = vN * 5.0 + vec3(vSeed * 9.0, -t * 3.0, 0.0);
-        float f = aNoise3(q) * 0.6 + aNoise3(q * 2.3 + 11.0) * 0.4;
-        // (hot where it faces the eye, where the boil is thick, early; cooling at its edges and as it goes; black smoke
-        // creeping over it from below and from its edges)
-        float heat = 1.2 - t * 2.3 + (vD - 0.5) * 1.3 + (f - 0.5) * 1.1 + face * 0.55 * (1.0 - t) - (1.0 - face) * 0.35;
-        heat = clamp(heat, 0.0, 1.0);
-        vec3 smoke = vec3(0.06, 0.052, 0.05) * (0.5 + 1.0 * max(dot(vN, uSun), 0.0)) + uSkyCol * 0.06;
-        vec3 c = mix(smoke, vec3(0.55, 0.07, 0.02), smoothstep(0.05, 0.22, heat));
-        c = mix(c, vec3(1.45, 0.42, 0.06), smoothstep(0.22, 0.48, heat));
-        c = mix(c, vec3(1.75, 1.1, 0.32), smoothstep(0.5, 0.78, heat));
-        c = mix(c, vec3(1.9, 1.75, 1.25), smoothstep(0.86, 1.0, heat));
-        c = mix(c, smoke * 0.5, vDark * (1.0 - smoothstep(0.3, 0.7, heat)));
-        // (it is eaten away at its edges, and from inside out as it goes)
-        float a = smoothstep(0.0, 0.25, (1.0 - t) * 1.25 - (1.0 - f) * 0.55 - (1.0 - face) * 0.35);
-        if (a < 0.01) discard;
-        gl_FragColor = vec4(heat > 0.25 ? c : air(c, vW), a);
+        float face = max(dot(vN, Vv), 0.0), lit = dot(vN, normalize(uSun + vec3(0.0, 0.6, 0.0)));
+        // (how hot: the heart of it, young, and facing the eye; then in flat bands, as it is painted)
+        float t = vHeat * (1.05 - vAge * 1.35) + face * 0.28 - 0.08 + step(0.15, lit) * 0.12;
+        t = floor(clamp(t, 0.0, 1.0) * 5.0 + 0.35) / 5.0;
+        vec3 c = pal(vPal, t);
+        // (its edge a tone darker, as an outline is)
+        c *= mix(0.62, 1.0, smoothstep(0.08, 0.3, face));
+        gl_FragColor = vec4(t < 0.25 ? air(c, vW) : c, 1.0);
       }`,
   }));
   mesh.frustumCulled = false; mesh.renderOrder = 7;
   scene.add(mesh);
   let slot = 0;
+  const put = (x, y, z, r, born, life, pal, heat, vx, vy, vz) => {
+    const i = slot++ % MAX;
+    iA.array.set([x, y, z, r], i * 4); iB.array.set([born, life, pal, heat], i * 4); iC.array.set([vx, vy, vz, Math.random()], i * 4);
+    for (const a of [iA, iB, iC]) { a.addUpdateRange(i * 4, 4); a.needsUpdate = true; }
+  };
   return {
     mesh, clock,
-    /** One ball of fire at p, `r` across at its most, lasting `life` s; `dark`: how black its smoke (0 to 1). */
-    add(p, r, life = 1.4, dark = 0.4) {
-      const i = slot++ % MAX;
-      iA.array.set([p.x, p.y, p.z, r], i * 4); iB.array.set([clock.value, Math.random(), life, dark], i * 4);
-      iA.addUpdateRange(i * 4, 4); iB.addUpdateRange(i * 4, 4); iA.needsUpdate = iB.needsUpdate = true;
+    /** An explosion at p, `r` (m) across at its most: a heap of puffs in palette `pal`; `smoke` how much smoke after it. */
+    burst(p, r, pal = 0, smoke = 0.4) {
+      const n = Math.round(clamp(7 + 6.5 * r, 8, 46)), T = clock.value;
+      // (its heart, white, first)
+      put(p.x, p.y, p.z, r * 0.55, T, 0.42 + 0.06 * r, pal, 1.25, 0, r * 0.4, 0);
+      for (let i = 0; i < n; i++) {
+        const u = Math.random() * 2 - 1, a = Math.random() * TAU, q = Math.sqrt(1 - u * u), d = V(Math.cos(a) * q, Math.abs(u) * 0.75 + 0.1 * u, Math.sin(a) * q).normalize();
+        const far = r * (0.15 + 0.75 * Math.random() ** 0.8), rad = r * (0.2 + 0.2 * Math.random()) * (1.05 - 0.45 * far / r);
+        put(p.x + d.x * far * 0.25, p.y + d.y * far * 0.25, p.z + d.z * far * 0.25, rad, T + (far / r) * 0.07, 0.6 + 0.4 * Math.random() + 0.1 * r, pal, 1.15 - 0.75 * far / r + 0.15 * Math.random(), d.x * far * 4.2, d.y * far * 4.2, d.z * far * 4.2);
+      }
+      // (and the smoke of it, after, rising)
+      for (let i = 0; i < Math.round(smoke * n * 0.3); i++) {
+        const a = Math.random() * TAU, far = r * 0.6 * Math.random();
+        put(p.x + Math.cos(a) * far, p.y + r * 0.2, p.z + Math.sin(a) * far, r * (0.25 + 0.15 * Math.random()), T + 0.25 + 0.2 * Math.random(), 1.4 + 0.8 * Math.random(), PALETTE.smoke, 0.35 + 0.2 * Math.random(), Math.cos(a) * r * 0.8, r * (1 + Math.random()), Math.sin(a) * r * 0.8);
+      }
     },
     update(dt) { clock.value += dt; },
     clear() { iA.array.fill(0); iA.clearUpdateRanges(); iA.needsUpdate = true; },
@@ -241,13 +265,18 @@ export function createReze({ air, world, ruin, fx, fire, scene, camera, walker, 
   const coolOf = {};
   let shake = 0, white = 0, fovK = 0, lockK = false, hitK = 0, burn = 0, gone = 0, endFor = 0;
   const view = { k: 0, eye: V(), target: V() };
-  let viewWant = 0, cineFov = 0;
+  let viewWant = 0, cineFov = 0, grabLock = false;
   // her feet, and the stride
   let gait = 0, speedNow = 0, feetAt = [[0.1, 0.03], [-0.1, -0.04]];
   const feet = [1, -1].map((k) => ({ k, at: V(), want: V() }));
   // what she is doing with herself, eased toward each frame
   const P = { hips: [0, 0, 0], hipTurn: [0, 0, 0], spine: [0, 0, 0], chest: [0, 0, 0], neck: [0, 0, 0], head: [0, 0, 0], armL: { at: [0.2, 0.83, 0.02], bend: [0.2, -0.3, -1] }, armR: { at: [-0.2, 0.83, 0.02], bend: [-0.2, -0.3, -1] } };
   const W = JSON.parse(JSON.stringify(P));
+  // (and how fast each is going there: she is sprung, not eased)
+  const zero = () => ({ hips: [0, 0, 0], hipTurn: [0, 0, 0], spine: [0, 0, 0], chest: [0, 0, 0], neck: [0, 0, 0], head: [0, 0, 0], armL: { at: [0, 0, 0], bend: [0, 0, 0] }, armR: { at: [0, 0, 0], bend: [0, 0, 0] } });
+  let PV = zero();
+  // (her arm a torpedo, and the fire under her skin: how much, and how much wanted)
+  let torpK = 0, torpWant = 0, fissK = 0, fissWant = 0;
   let snap = 12, swingK = 0;
 
   const fwdOf = (y, out) => out.set(Math.sin(y), 0, Math.cos(y));
@@ -264,13 +293,13 @@ export function createReze({ air, world, ruin, fx, fire, scene, camera, walker, 
    * `hurt`: how much it does to whoever is in it (none, if 0); `push`, `lift`: how hard it throws them; `power`: how hard
    * it breaks what is built (0: not at all).
    */
-  function boom(p, r, { hurt = 0, push = 0, lift = 0, power = 0.6, dark = 0.4, quiet = false, scorch = true } = {}) {
-    booms.add(p, r, 1.1 + 0.25 * r, dark);
-    // (one or two smaller balls about it, so that it is never round)
-    for (let i = 0; i < (r > 2 ? 3 : 1); i++) booms.add(tmp.copy(p).add(tmp2.set(rnd(r * 0.45), rnd(r * 0.25) + r * 0.15, rnd(r * 0.45))), r * (0.45 + 0.25 * Math.random()), 0.9 + 0.3 * r, dark + 0.2);
-    const n = Math.round(10 + 9 * r);
-    for (let i = 0; i < n; i++) { const a = Math.random() * TAU, u = Math.random() * 2 - 1, s = (6 + 14 * Math.random()) * (0.6 + 0.25 * r), q = Math.sqrt(1 - u * u); fx.spawn({ kind: 1, x: p.x, y: p.y, z: p.z, vx: Math.cos(a) * q * s, vy: u * s + 3, vz: Math.sin(a) * q * s, life: 0.35 + 0.5 * Math.random(), size: [0.07, 0.03], colour: [1.6, 0.75 + 0.4 * Math.random(), 0.22], grav: -14, drag: 1.2 }); }
-    for (let i = 0; i < Math.round(3 + 2.5 * r); i++) fx.spawn({ kind: 2, x: p.x + rnd(r * 0.5), y: p.y + rnd(r * 0.3) + r * 0.3, z: p.z + rnd(r * 0.5), vx: rnd(1.5), vy: 1.2 + Math.random() * 2, vz: rnd(1.5), life: 2.2 + 1.8 * Math.random(), size: [r * 0.7, r * 1.6 + 1.5], colour: [0.09, 0.08, 0.08], alpha: 0.42, drag: 1.4 });
+  const RAYS = [[1.6, 1.2, 0.5], [1.6, 0.6, 1.4], [0.7, 1.6, 0.6], [0.6, 1.2, 1.7], [1.2, 0.8, 1.7], [0.7, 0.6, 0.55]];
+  function boom(p, r, { hurt = 0, push = 0, lift = 0, power = 0.6, dark = 0.4, quiet = false, scorch = true, pal = PALETTE.warm } = {}) {
+    booms.burst(p, r, pal, dark);
+    // (rays of light thrown out of it, straight and fast; and sparks falling after)
+    const n = Math.round(12 + 8 * r), col = RAYS[pal] ?? RAYS[0];
+    for (let i = 0; i < n; i++) { const a = Math.random() * TAU, u = Math.random() * 2 - 1, s = (24 + 26 * Math.random()) * (0.6 + 0.2 * r), q = Math.sqrt(1 - u * u); fx.spawn({ kind: 1, x: p.x, y: p.y, z: p.z, vx: Math.cos(a) * q * s, vy: u * s + 2, vz: Math.sin(a) * q * s, life: 0.12 + 0.16 * Math.random(), size: [0.08, 0.03], colour: i % 4 ? col : [1.7, 1.7, 1.6], drag: 3 }); }
+    for (let i = 0; i < Math.round(4 + 3 * r); i++) { const a = Math.random() * TAU, u = Math.random(), s = 5 + 9 * Math.random(); fx.spawn({ kind: 1, x: p.x, y: p.y, z: p.z, vx: Math.cos(a) * s, vy: 4 + u * 10, vz: Math.sin(a) * s, life: 0.6 + 0.6 * Math.random(), size: [0.06, 0.03], colour: col, grav: -14, drag: 0.6 }); }
     fx.spawn({ kind: 6, x: p.x, y: p.y, z: p.z, life: 0.22 + 0.04 * r, size: [r * 3, r * 6], colour: [1, 0.55, 0.2], alpha: 0.5 });
     const g = ground(p.x, p.z), low = p.y - g < r * 0.9;
     if (low) {
@@ -310,6 +339,33 @@ export function createReze({ air, world, ruin, fx, fire, scene, camera, walker, 
       }
     }
   }
+  // ---- the sparks she flicks from her fingertips: each a light that curves in to them and goes off ----
+  const sparks = [];
+  const SPARK_PAL = [PALETTE.warm, PALETTE.warm, PALETTE.pink, PALETTE.violet];
+  function flickSpark(from, pal) {
+    const T = targetMid(tmp3), d = tmp.copy(T).sub(from).normalize();
+    sparks.push({ p: from.clone(), v: d.multiplyScalar(14).add(V(rnd(7), 4 + Math.random() * 4, rnd(7))), t: 0, pal, wait: Math.random() * 0.14 });
+  }
+  function sparksFrame(dt) {
+    const T = targetMid(tmp3);
+    for (let i = sparks.length - 1; i >= 0; i--) {
+      const s = sparks[i]; s.t += dt;
+      if (s.t < s.wait) continue;
+      // (it curves in to them, the faster the longer it flies)
+      const want = tmp.copy(T).sub(s.p).normalize().multiplyScalar(18 + 14 * Math.min(1, s.t));
+      s.v.lerp(want, Math.min(1, dt * 2.6)); s.p.addScaledVector(s.v, dt);
+      const col = RAYS[s.pal] ?? RAYS[0];
+      fx.spawn({ kind: 6, x: s.p.x, y: s.p.y, z: s.p.z, life: 0.07, size: [0.55, 0.8], colour: col, alpha: 0.9 });
+      fx.spawn({ kind: 1, x: s.p.x, y: s.p.y, z: s.p.z, vx: -s.v.x * 0.1 + rnd(1), vy: -s.v.y * 0.1 + rnd(1), vz: -s.v.z * 0.1 + rnd(1), life: 0.25, size: [0.07, 0.03], colour: col, drag: 2 });
+      const g = ground(s.p.x, s.p.z);
+      if (s.p.distanceTo(T) < 0.9 || s.p.y < g + 0.1 || s.t > 1.8 || (ruin && ruin.touches(s.p, 0.15))) {
+        sparks.splice(i, 1);
+        boom(s.p.clone().setY(Math.max(s.p.y, g + 0.45)), 1.45, { hurt: 8, push: 8, lift: 4, power: 0.35, pal: s.pal, quiet: Math.random() < 0.4, scorch: false });
+      }
+    }
+  }
+  /** Whether whoever called her is up in the air, off the ground (to be taken there). */
+  const aloft = () => !player.felled && !player.held && !walker.grounded && player.pos.y - ground(player.pos.x, player.pos.z) > 1.6;
   // ---- the marks on the ground, and what they come to ----
   function mark(p, delay, r = 3, amount = 24) {
     const m = marks.find((x) => !x.on); if (!m) return;
@@ -523,15 +579,15 @@ export function createReze({ air, world, ruin, fx, fire, scene, camera, walker, 
     const opts = [];
     const can = (kind, w) => { if ((coolOf[kind] ?? 0) <= 0 && w > 0) opts.push([kind, kind === lastAct ? w * 0.35 : w]); };
     if (d < 3.6) { can('punch', 4); can('kick', 3); can('burst', 2.2); can('escape', 0.8); }
-    else if (d < 13) { can('dash', 3.5); can('throw', 2.5); can('chain', 2); can('snap', 2); }
-    else { can('dash', 3); can('throw', 2.5); can('snap', 2.5); can('dive', 2.2); }
+    else if (d < 13) { can('dash', 3); can('throw', 2.2); can('chain', 1.8); can('snap', 1.8); can('flick', 2.6); can('torpedo', 2.2); }
+    else { can('dash', 2.5); can('throw', 2.2); can('snap', 2.2); can('dive', 2); can('flick', 2.2); can('torpedo', 2.6); }
     if (!opts.length) { begin('run', { dur: 0.5 }); return; }
     let r = Math.random() * opts.reduce((s, o) => s + o[1], 0), pick = opts[0][0];
     for (const [kind, w] of opts) { r -= w; if (r <= 0) { pick = kind; break; } }
     const fury = 1 + 0.5 * (1 - k);
     if (pick === 'escape') { escape(); coolOf.escape = 4; return; }
-    coolOf[pick] = { punch: 1.2, kick: 1.6, burst: 6, dash: 2.2, throw: 3.6, chain: 5, snap: 4.5, dive: 7 }[pick] / fury;
-    begin(pick, { dur: { punch: 0.62, kick: 0.66, burst: 0.95, dash: 0.75, throw: 0.95, chain: 1.25, snap: 1.5, dive: 3.2 }[pick] / (pick === 'dive' ? 1 : Math.sqrt(fury)) });
+    coolOf[pick] = { punch: 1.2, kick: 1.6, burst: 6, dash: 2.2, throw: 3.6, chain: 5, snap: 4.5, dive: 7, flick: 4, torpedo: 5.5 }[pick] / fury;
+    begin(pick, { dur: { punch: 0.62, kick: 0.66, burst: 0.95, dash: 0.75, throw: 0.95, chain: 1.25, snap: 1.5, dive: 3.2, flick: 1.15, torpedo: 9 }[pick] / (pick === 'dive' || pick === 'torpedo' ? 1 : Math.sqrt(fury)) });
   }
 
   // ---- each move: what she does with herself (W, as she faces), and what happens ----
@@ -674,9 +730,137 @@ export function createReze({ air, world, ruin, fx, fire, scene, camera, walker, 
           const ang = Math.random() * TAU, rr = Math.random() < 0.35 ? Math.random() * 2 : 2 + Math.random() * 7;
           const p = V(T.x + Math.sin(ang) * rr, 0, T.z + Math.cos(ang) * rr);
           if (Math.random() < 0.5) mark(p, 0.55 + Math.random() * 0.3, 2.4, 16);
-          else { p.y = ground(p.x, p.z) + 4 + Math.random() * 8; boom(p, 2 + Math.random() * 1.6, { hurt: 10, push: 8, lift: 4, power: 0.3, quiet: Math.random() < 0.6, scorch: false }); }
+          else { p.y = ground(p.x, p.z) + 4 + Math.random() * 8; boom(p, 2 + Math.random() * 1.6, { hurt: 10, push: 8, lift: 4, power: 0.3, quiet: Math.random() < 0.6, scorch: false, pal: [PALETTE.pink, PALETTE.green, PALETTE.blue, PALETTE.violet, PALETTE.warm][Math.floor(Math.random() * 5)] }); }
         }
         if (a.t >= a.dur - 0.6) hover = 0;
+        break;
+      }
+      case 'flick': {
+        // (her hands up before her, the fingertips alight; then a flick of every finger, and the sparks go)
+        faceT(10);
+        const up = smooth(u, 0.0, 0.35);
+        W.chest = [-6 * up, 0, 0]; W.head = [-6, 0, 8];
+        W.armL = { at: [lerp(0.3, 0.34, up), lerp(0.88, 1.32, up), lerp(0.08, 0.34, up)], bend: [1, -0.5, -0.5] };
+        W.armR = { at: [lerp(-0.3, -0.34, up), lerp(0.88, 1.32, up), lerp(0.08, 0.34, up)], bend: [-1, -0.5, -0.5] };
+        if (u > 0.5) { snap = 30; W.armL.at = [0.5, 1.2, 0.45]; W.armR.at = [-0.5, 1.2, 0.45]; }
+        if (u < 0.52) for (const hn of ['LHandEnd', 'RHandEnd']) { const p = body.at(hn, tmp2); for (let f = 0; f < 2; f++) fx.spawn({ kind: f ? 3 : 6, x: p.x + rnd(0.05), y: p.y + rnd(0.05), z: p.z + rnd(0.05), life: 0.08, size: f ? [0.12, 0.04] : [0.35, 0.5], colour: [1.8, 1.1, 0.4], alpha: 0.9 }); }
+        if (once('go', 0.5)) {
+          const n = 6 + Math.round(4 * (1 - life / LIFE));
+          for (let i = 0; i < n; i++) flickSpark(body.at(i % 2 ? 'LHandEnd' : 'RHandEnd', V()), SPARK_PAL[i % SPARK_PAL.length]);
+          say('snap', { p: mid() }); say('throw', { p: mid() });
+        }
+        break;
+      }
+      case 'torpedo': {
+        // (her right forearm becomes a torpedo; an explosion at her back, and she is fired at them, arm first)
+        if (a.stage !== 'fly') faceT(10);
+        if (!a.stage) {
+          torpWant = 1;
+          W.chest = [8, 24, 0]; W.hipTurn = [0, 18, 0]; W.hips = [0, -0.1, -0.04]; W.armR = { at: [-0.26, 1.2, -0.28], bend: [-1, 0, -0.3] }; W.armL = { at: [0.28, 1.12, 0.32], bend: [1, -0.3, -0.4] };
+          if (Math.random() < 0.6) { const e = body.at('RFore', tmp2); fx.spawn({ kind: 1, x: e.x, y: e.y, z: e.z, vx: rnd(3), vy: 1 + Math.random() * 3, vz: rnd(3), life: 0.3, size: [0.06, 0.03], colour: [1.8, 0.9, 0.3], grav: -8 }); }
+          if (a.t > 0.5) {
+            a.stage = 'fly'; a.fly = 0; a.puff = 0;
+            boom(bodyAt(-0.1, 1.15, -0.7), 1.7, { power: 0.3 });
+            const aimAt = targetMid(tmp2).addScaledVector(walker.vel, 0.18);
+            vel.copy(aimAt).sub(mid(tmp3)).normalize().multiplyScalar(34); grounded = false; hover = 0;
+            say('dive', { p: me.pos.clone() });
+          }
+        } else if (a.stage === 'fly') {
+          snap = 30; torpWant = 1;
+          W.hips = [0, 0, 0]; W.hipTurn = [0, -10, 0]; W.chest = [28, -12, 0]; W.head = [-22, 0, 0]; W.armR = { at: [-0.06, 1.32, 0.82], bend: [-1, 0, 0] }; W.armL = { at: [0.3, 0.98, -0.45], bend: [1, 0, -0.5] };
+          a.fly += dt; vel.y += GRAV * 0.92 * dt;
+          yaw += wrap(Math.atan2(vel.x, vel.z) - yaw) * Math.min(1, dt * 12);
+          // (driven by explosions, one after another at her elbow)
+          a.puff -= dt;
+          if (a.puff <= 0) { a.puff = 0.06; const e = body.at('RFore', tmp2); booms.burst(e.clone().addScaledVector(vel, -0.03), 0.7, PALETTE.warm, 0.6); }
+          const nose = body.at('RHandEnd', V()).addScaledVector(tmp3.copy(vel).normalize(), 0.3);
+          if (nose.distanceTo(targetMid(tmp3)) < 1.7 || a.fly > 0.8 || (grounded && a.fly > 0.12) || (ruin && ruin.touches(nose, 0.3))) {
+            boom(nose, 3.3, { hurt: 28, push: 26, lift: 10, power: 1.05, dark: 0.5 });
+            vel.multiplyScalar(0.12); a.stage = 'after'; a.after = 0; shake = Math.max(shake, 1);
+          }
+        } else {
+          a.after += dt; torpWant = 0; snap = 10;
+          W.chest = [10, 0, 0]; W.armR = { at: [-0.32, 1.0, 0.3], bend: [-1, -0.3, -0.5] };
+          if (a.after > 0.6) act = null;
+        }
+        break;
+      }
+      case 'grab': {
+        // In the air, they are hers: up to them on an explosion; hold of them; round and round, faster and faster, all
+        // the sky about them going off in every colour, the eye far back to see it; then down, thrown at the ground,
+        // and she after them on her explosions, and on them as they land.
+        const T = targetMid(tmp2);
+        if (!a.stage) {
+          a.stage = 'go'; a.go = 0;
+          boom(tmp3.copy(me.pos).setY(me.pos.y + 0.2), 2, { power: 0.3 });
+          grounded = false; hover = 0; say('dive', { p: me.pos.clone() });
+        }
+        if (a.stage === 'go') {
+          a.go += dt;
+          // (straight at them, wherever they go)
+          vel.copy(T).sub(mid(tmp3)).normalize().multiplyScalar(30);
+          yaw += wrap(Math.atan2(vel.x, vel.z) - yaw) * Math.min(1, dt * 14);
+          W.chest = [25, 0, 0]; W.head = [-15, 0, 0]; W.armL = { at: [0.16, 1.3, 0.62], bend: [1, 0, -0.5] }; W.armR = { at: [-0.16, 1.3, 0.62], bend: [-1, 0, -0.5] }; snap = 22;
+          if (Math.random() < 0.8) booms.burst(bodyAt(0, 0.6, -0.4, tmp3), 0.55, PALETTE.warm, 0.5);
+          if (mid(tmp3).distanceTo(T) < 1.9) {
+            if (player.hold(me)) {
+              a.stage = 'hold'; a.hold = 0; a.ang = Math.atan2(T.z - me.pos.z, T.x - me.pos.x); a.cam = a.ang + Math.PI * 0.6; a.next = 0;
+              a.C = me.pos.clone(); a.C.y = Math.max(me.pos.y, ground(me.pos.x, me.pos.z) + 5); hover = 1; hoverY = a.C.y; vel.set(0, 0, 0);
+              grabLock = true; viewWant = 1; shake = Math.max(shake, 0.6); say('bang', { p: T.clone() });
+            } else { act = null; break; }
+          }
+          if (a.go > 0.9) { act = null; break; }
+        } else if (a.stage === 'hold') {
+          a.hold += dt;
+          const k = clamp(a.hold / 2.6, 0, 1);
+          a.ang += lerp(4, 15, k * k) * dt;
+          // (she turns where she hangs; they go round her at arm's length)
+          me.pos.x += (a.C.x - me.pos.x) * Math.min(1, dt * 6); me.pos.z += (a.C.z - me.pos.z) * Math.min(1, dt * 6);
+          hoverY = a.C.y + Math.sin(a.hold * 3) * 0.3;
+          const R = 1.8, c = mid(tmp3);
+          walker.feet.set(c.x + Math.cos(a.ang) * R, c.y - 1.0 + Math.sin(a.ang * 2) * 0.25, c.z + Math.sin(a.ang) * R);
+          walker.vel.set(0, 0, 0); walker.grounded = false; walker.flying = false;
+          yaw = Math.atan2(Math.cos(a.ang), Math.sin(a.ang));
+          W.hips = [0, 0.05, 0]; W.chest = [-18, 0, 0]; W.head = [-10, 0, 0]; W.armL = { at: [0.12, 1.36, 0.66], bend: [1, -0.2, -0.3] }; W.armR = { at: [-0.12, 1.36, 0.66], bend: [-1, -0.2, -0.3] }; snap = 18; a.tuck = 1;
+          // (all about them going off, in every colour, quicker as they go faster)
+          a.next -= dt;
+          if (a.next <= 0) {
+            a.next = lerp(0.13, 0.05, k);
+            const th = Math.random() * TAU, ph = (Math.random() - 0.35) * 1.4, rr = 4.5 + Math.random() * 4;
+            const p = V(a.C.x + Math.cos(th) * Math.cos(ph) * rr, a.C.y + Math.sin(ph) * rr + 1, a.C.z + Math.sin(th) * Math.cos(ph) * rr);
+            { const toEye = tmp3.copy(view.eye).sub(a.C).setY(0).normalize(), off = V(p.x - a.C.x, 0, p.z - a.C.z), along = off.dot(toEye); if (along > 0) { p.x -= toEye.x * along * 2; p.z -= toEye.z * along * 2; } }
+            boom(p, 1.6 + Math.random() * 1.6, { power: 0, quiet: Math.random() < 0.55, scorch: false, pal: [PALETTE.pink, PALETTE.green, PALETTE.blue, PALETTE.violet, PALETTE.warm][Math.floor(Math.random() * 5)], dark: 0.1 });
+          }
+          // (the eye far back, going round them the other way, to see all of it)
+          a.cam -= dt * 0.35;
+          const far = lerp(14, 19, k);
+          view.eye.set(a.C.x + Math.cos(a.cam) * far, a.C.y + 4 + 2 * k, a.C.z + Math.sin(a.cam) * far);
+          view.eye.y = Math.max(view.eye.y, ground(view.eye.x, view.eye.z) + 2);
+          view.target.copy(a.C).setY(a.C.y + 0.6);
+          cineFov += (-8 - cineFov) * Math.min(1, dt * 2);
+          if (!player.held) { grabLock = false; viewWant = 0; act = null; hover = 0; break; }
+          if (a.hold > 2.7) {
+            // (and down: thrown at the ground, hard)
+            player.release(me);
+            const out = V(Math.cos(a.ang), 0, Math.sin(a.ang));
+            walker.vel.set(out.x * 14, -24, out.z * 14); walker.grounded = false;
+            entities.harm({ kind: 'blow', at: T.clone(), r: 1.5, amount: 14, from: me });
+            a.stage = 'thrown'; a.thrown = 0; hover = 0; a.tuck = 0; boom(T.clone(), 1.8, { power: 0, pal: PALETTE.warm });
+            say('throw', { p: T.clone() });
+          }
+        } else if (a.stage === 'thrown') {
+          a.thrown += dt; torpWant = 1;
+          view.target.lerp(walker.feet, Math.min(1, dt * 6));
+          W.chest = [10, 0, 0]; W.armR = { at: [-0.45, 1.3, 0.4], bend: [-1, 0, -0.3] }; W.armL = { at: [0.4, 1.1, -0.2], bend: [1, 0, -0.3] };
+          if (walker.grounded || a.thrown > 1.6) {
+            // (they hit the ground, and it goes up under them; and she is already coming, her arm a torpedo)
+            const f = walker.feet.clone();
+            boom(f.setY(ground(f.x, f.z) + 0.6), 3.2, { hurt: 14, push: 10, lift: 7, power: 0.9, dark: 0.5 });
+            grabLock = false; viewWant = 0; cineFov = 0;
+            act = null; coolOf.torpedo = 0; begin('torpedo', { dur: 9 }); act.t = 0.46;
+            break;
+          }
+        }
         break;
       }
       default: break;
@@ -739,10 +923,13 @@ export function createReze({ air, world, ruin, fx, fire, scene, camera, walker, 
   }
   /** What she does with herself, eased toward, and laid on her. */
   function dress(dt, at = me.pos) {
-    const k = 1 - Math.exp(-dt * snap);
-    const ease3 = (c, w) => { for (let i = 0; i < 3; i++) c[i] += (w[i] - c[i]) * k; };
-    for (const key of ['hips', 'hipTurn', 'spine', 'chest', 'neck', 'head']) ease3(P[key], W[key]);
-    for (const arm of ['armL', 'armR']) { ease3(P[arm].at, W[arm].at); ease3(P[arm].bend, W[arm].bend ?? [0, -0.3, -1]); }
+    // (each part of her is sprung toward where it is wanted: quickly there, overshooting a hair, and settling; never a jerk)
+    const k = snap, damp = 2 * k * 0.78, n = Math.max(1, Math.ceil(dt / (1 / 120))), h = dt / n;
+    const spring = (c, v, w) => { for (let s = 0; s < n; s++) for (let i = 0; i < 3; i++) { v[i] += (k * k * (w[i] - c[i]) - damp * v[i]) * h; c[i] += v[i] * h; } };
+    for (const key of ['hips', 'hipTurn', 'spine', 'chest', 'neck', 'head']) spring(P[key], PV[key], W[key]);
+    for (const arm of ['armL', 'armR']) { spring(P[arm].at, PV[arm].at, W[arm].at); spring(P[arm].bend, PV[arm].bend, W[arm].bend ?? [0, -0.3, -1]); }
+    torpK += (torpWant - torpK) * Math.min(1, dt * (torpWant > torpK ? 7 : 5)); body.torpedo = torpK;
+    fissK += (fissWant - fissK) * Math.min(1, dt * 6); body.fissure = fissK;
     body.root.visible = true;
     body.pose({
       at, yaw, hips: P.hips, hipTurn: P.hipTurn, spine: P.spine, chest: P.chest, neck: P.neck, head: P.head,
@@ -811,7 +998,8 @@ export function createReze({ air, world, ruin, fx, fire, scene, camera, walker, 
     for (const f of feet) { f.at.copy(me.pos).addScaledVector(leftOf(yaw, side), f.k * 0.1 * S).setY(me.pos.y + 0.078 * S); f.want.copy(f.at); }
     stance(0);
     for (const key of ['hips', 'hipTurn', 'spine', 'chest', 'neck', 'head']) P[key] = [...W[key]];
-    P.armL = { at: [...W.armL.at], bend: [...W.armL.bend] }; P.armR = { at: [...W.armR.at], bend: [...W.armR.bend] };
+    P.armL = { at: [...W.armL.at], bend: [...W.armL.bend] }; P.armR = { at: [...W.armR.at], bend: [...W.armR.bend] }; PV = zero();
+    torpK = torpWant = 0; fissK = fissWant = 0; body.torpedo = 0; body.fissure = 0; sparks.length = 0;
   }
   /** Her coming, beat by beat (after the last word). */
   function summonFrame(dt) {
@@ -899,7 +1087,7 @@ export function createReze({ air, world, ruin, fx, fire, scene, camera, walker, 
   /** Brought down: to her knees; the fuse in her burns down; and she goes up, and is gone. */
   function fall() {
     if (phase !== 'fight') return;
-    phase = 'fall'; t = 0; act = null; hover = 0; me.alive = false; entities.remove(me); life = 0;
+    phase = 'fall'; t = 0; act = null; hover = 0; grabLock = false; viewWant = 0; cineFov = 0; torpWant = 0; me.alive = false; entities.remove(me); life = 0;
     if (sundered.on) mend();
     hud?.life(0); say('fall', { p: me.pos.clone() });
   }
@@ -924,7 +1112,7 @@ export function createReze({ air, world, ruin, fx, fire, scene, camera, walker, 
   /** She has felled whoever called her: she turns from them, and goes up, and is gone. */
   function depart() {
     if (phase !== 'fight') return;
-    phase = 'depart'; t = 0; act = null; hover = 0; me.alive = false; entities.remove(me); unsunder(); body.root.visible = true;
+    phase = 'depart'; t = 0; act = null; hover = 0; grabLock = false; viewWant = 0; cineFov = 0; torpWant = 0; me.alive = false; entities.remove(me); unsunder(); body.root.visible = true;
     say('depart', { p: me.pos.clone() });
   }
   function departFrame(dt) {
@@ -946,7 +1134,7 @@ export function createReze({ air, world, ruin, fx, fire, scene, camera, walker, 
     toggle() { return false; },
     get life() { return life / LIFE; },
     get charge() { return phase === 'ritual' ? clamp(held / COMMIT, 0, 1) : 0; },
-    get locked() { return lockK; },
+    get locked() { return lockK || grabLock; },
     get pace() { return 1; }, get fov() { return 6 * fovK + cineFov; }, get shake() { return shake; }, get white() { return white; },
     get at() { return me.pos; },
     view,
@@ -972,12 +1160,14 @@ export function createReze({ air, world, ruin, fx, fire, scene, camera, walker, 
     harm(kind, amount, at = null, dir = null, push = 0, lift = 0) { takes({ kind, amount, at, dir, push, lift }); },
     marks() { return me.alive && body && !sundered.on ? [body.at('Hips', V()), body.at('Chest', V()), body.at('Head', V())] : me.alive && sundered.on ? [sundered.centre.clone()] : []; },
     /** (for trying it: what she does next) */
-    force(kind) { if (phase === 'fight') { if (kind === 'escape') escape(); else begin(kind, { dur: { punch: 0.62, kick: 0.66, burst: 0.95, dash: 0.75, throw: 0.95, chain: 1.25, snap: 1.5, dive: 3.2, fireworks: 5.2 }[kind] ?? 1 }); } },
+    force(kind) { if (phase === 'fight') { if (kind === 'escape') escape(); else begin(kind, { dur: { punch: 0.62, kick: 0.66, burst: 0.95, dash: 0.75, throw: 0.95, chain: 1.25, snap: 1.5, dive: 3.2, fireworks: 5.2, flick: 1.15, torpedo: 9, grab: 99 }[kind] ?? 1 }); } },
+    /** (for trying it: whether she has hold of them) */
+    get holding() { return act?.kind === 'grab' && act.stage === 'hold'; },
     /** (for trying it: straight to the fight, there) */
     skip(at, faceTo) { if (!body) return; spawn.copy(at); caster.copy(faceTo); manifest(); body.form = 1; body.head = false; body.pinTo(null); phase = 'fight'; me.alive = true; entities.add(me); hud?.show(true); hud?.life(1); },
     clear() {
       me.alive = false; entities.remove(me);
-      phase = 'idle'; t = 0; act = null; hover = 0; lockK = false; viewWant = 0; view.k = 0; cineFov = 0; endFor = 0; gone = 0; white = 0;
+      phase = 'idle'; t = 0; if (act?.kind === 'grab') player.release(me); act = null; hover = 0; lockK = false; grabLock = false; viewWant = 0; view.k = 0; cineFov = 0; sparks.length = 0; endFor = 0; gone = 0; white = 0;
       unsunder(); queue.length = 0; fuse.on = false;
       for (const b of bombs) { b.on = false; b.m.visible = false; }
       for (const m of marks) { m.on = false; m.m.visible = false; }
@@ -993,7 +1183,7 @@ export function createReze({ air, world, ruin, fx, fire, scene, camera, walker, 
       fovK += ((act?.kind === 'dash' || act?.stage === 'down' ? 1 : 0) - fovK) * Math.min(1, realDt * 6);
       pushT += dt; if (pushT > 0.5) U.uPush.value[1].w = Math.max(0, U.uPush.value[1].w - dt * 4);
       view.k += (viewWant - view.k) * Math.min(1, realDt * (viewWant > view.k ? 2.2 : 1.6));
-      bombsFrame(dt); marksFrame(dt); queueFrame(dt);
+      bombsFrame(dt); marksFrame(dt); queueFrame(dt); sparksFrame(dt);
       if (!body) return;
       body.own.uHit.value = body.wholeOwn.uHit.value = hitK; body.own.uBurn.value = body.wholeOwn.uBurn.value = burn;
       if (phase === 'ritual') { viewWant = 0; return; }
@@ -1007,6 +1197,8 @@ export function createReze({ air, world, ruin, fx, fire, scene, camera, walker, 
       body.own.uAnger.value = body.wholeOwn.uAnger.value = smooth(rage, 0.55, 0.85) * 0.5;
       hud?.life(clamp(life / LIFE, 0, 1)); hud?.rage(life / LIFE < 0.42);
       if (player.felled) { depart(); return; }
+      // (she let go of them, whatever made her: the eye is theirs again)
+      if (grabLock && act?.kind !== 'grab') { player.release(me); grabLock = false; viewWant = 0; cineFov = 0; }
       shrineFrame(dt);
       if (sundered.on) { sunderFrame(dt); return; }
       for (const k in coolOf) coolOf[k] -= dt;
@@ -1019,6 +1211,10 @@ export function createReze({ air, world, ruin, fx, fire, scene, camera, walker, 
         runToward(T, d > 11 ? 1 : d < 4 ? -0.7 : 0.25, dt);
         if (idleFor <= 0 && grounded) { idleFor = (0.25 + 0.5 * Math.random()) * (0.55 + 0.45 * life / LIFE); choose(); }
       }
+      // (they are up in the air, near enough: she goes up and takes them)
+      if ((!act || ['run', 'flinch', 'land', 'snap', 'throw', 'flick', 'chain', 'hop'].includes(act.kind)) && (coolOf.grab ?? 0) <= 0 && aloft() && Math.hypot(target().x - me.pos.x, target().z - me.pos.z) < 20) { coolOf.grab = 11; begin('grab', { dur: 99 }); }
+      fissWant = act && !['run', 'flinch', 'land', 'hop'].includes(act.kind) ? 1 : 0.3;
+      if (act?.kind !== 'torpedo') torpWant = 0;
       if (act) actFrame(dt);
       physics(dt);
       feetFrame(dt);

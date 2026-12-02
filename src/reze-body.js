@@ -539,7 +539,7 @@ function material(air, own, key = 'reze') {
       .replace('#include <defaultnormal_vertex>', '#include <defaultnormal_vertex>\n  vNw = normalize((vec4(transformedNormal, 0.0) * viewMatrix).xyz); vCol = aCol; vCol2 = aCol2; vInfo = aInfo; vRest = position;')
       .replace('#include <project_vertex>', '#include <project_vertex>\n  vWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;');
     s.fragmentShader = AIR + /* glsl */ `
-      uniform float uForm; uniform float uHead; uniform float uHit; uniform float uBurn; uniform float uCap; uniform float uGone; uniform float uFuse; uniform vec4 uSeamP; uniform float uSeamK; uniform float uAnger;
+      uniform float uForm; uniform float uHead; uniform float uHit; uniform float uBurn; uniform float uCap; uniform float uGone; uniform float uFuse; uniform vec4 uSeamP; uniform float uSeamK; uniform float uAnger; uniform float uFissure; uniform float uTorp;
       varying vec3 vCol; varying vec3 vCol2; varying vec4 vInfo; varying vec3 vWorld; varying vec3 vNw; varying vec3 vRest;
       // (what she is inside: dark, with the glow of powder burning through it)
       vec3 powder(vec3 p) { float a = aNoise3(p * 40.0 + vec3(0.0, uNow * 1.4, 0.0)), b = aNoise3(p * 95.0 - vec3(uNow * 2.0, 0.0, 0.0)); return vec3(0.03, 0.012, 0.01) + vec3(2.4, 0.7, 0.12) * pow(a * b, 2.0) * 2.4; }
@@ -554,6 +554,8 @@ function material(air, own, key = 'reze') {
   // (the devil's skirt only for the devil, slit up her right; the girl's shorts only for the girl)
   if (part > 0.5 && part < 1.5 && (!devil || (vRest.x < -0.06 && vRest.z > -0.03 && vRest.y < 0.88))) discard;
   if (part > 4.5 && part < 5.5 && devil) discard;
+  // (her right forearm and hand, while they are a torpedo: inside it)
+  if (uTorp > 0.6 && (part < 0.5 || (part > 5.5 && part < 6.5)) && vRest.x < -0.33 && vRest.y < 1.2) discard;
   float n1 = aNoise3(vRest * 31.0), n2 = aNoise3(vRest * 77.0 + 5.0), n3 = aNoise3(vRest * 11.0 - 3.0);
   if (uGone > 0.0 && uGone * 1.2 - (n3 * 0.6 + n1 * 0.4) > 0.0) discard;
   float kind = devil ? vInfo.z : vInfo.x, ao = vInfo.y;
@@ -632,6 +634,12 @@ function material(air, own, key = 'reze') {
   c *= mix(vec3(0.42, 0.4, 0.5), vec3(1.0), ao);
   c += a * uSunCol * fres * 0.25 * shade + vec3(0.5, 0.53, 0.58) * fres * 0.1;
   c += a * lamps(vWorld) * (0.35 + 0.65 * max(dot(N, normalize(uLamp[1].xyz - vWorld)), 0.0));
+  // the devil's fissures: lines of fire under her skin and through her gloves, brighter as she goes off
+  if (devil && uFissure > 0.01 && (part < 0.5 || (part > 5.5 && part < 6.5)) && kind != 4.0 && vRest.y > 0.6) {
+    float cr = abs(aNoise3(vRest * vec3(15.0, 10.0, 15.0)) - 0.5) + (n2 - 0.5) * 0.04;
+    float crack = (1.0 - smoothstep(0.0, 0.03 + 0.02 * uFissure, cr)) * smoothstep(0.3, 0.65, n3);
+    c = mix(c, vec3(2.2, 1.05, 0.28), crack * uFissure * (0.75 + 0.25 * sin(uNow * 9.0 + n1 * 7.0)));
+  }
   // scorched: soot, and embers in it a while
   float burn = (1.0 - smoothstep(uBurn * 1.2 - 0.2, uBurn * 1.2, n3 * 0.7 + n1 * 0.3)) * step(0.01, uBurn);
   c = mix(c, vec3(0.05, 0.04, 0.035) + vec3(1.6, 0.5, 0.1) * pow(max(n2 - 0.6, 0.0) * 2.5, 2.0) * min(uBurn, 1.0), burn * 0.85);
@@ -655,7 +663,7 @@ function material(air, own, key = 'reze') {
 export function createBody({ air, data = buildGeometry() }) {
   const own = {
     uForm: { value: 0 }, uHead: { value: 1 }, uHit: { value: 0 }, uBurn: { value: 0 }, uCap: { value: 0 }, uGone: { value: 0 }, uFuse: { value: 0 },
-    uSeamP: { value: new THREE.Vector4(0, 1, 0, 1e4) }, uSeamK: { value: 0 }, uAnger: { value: 0 },
+    uSeamP: { value: new THREE.Vector4(0, 1, 0, 1e4) }, uSeamK: { value: 0 }, uAnger: { value: 0 }, uFissure: { value: 0 }, uTorp: { value: 0 },
   };
   const mat = material(air, own);
   // (what is carried whole is drawn with the same light, but its own head is always there)
@@ -690,6 +698,17 @@ export function createBody({ air, data = buildGeometry() }) {
   hang('ribbon', data.ribbon, 'Chest', { shadow: false });
   const armCords = ['LArm', 'LFore', 'RArm', 'RFore'].map((bn) => hang('cords' + bn, data[bn], bn, { shadow: false }));
   const chargeM = hang('charge', data.charge, 'Hips');
+  // (her right forearm made a torpedo: grown out of her elbow, nose past her fingers, fins at the elbow)
+  const torpedo = (() => {
+    const prof = [[0, 0], [0.05, 0.012], [0.064, 0.06], [0.067, 0.42], [0.057, 0.52], [0.032, 0.585], [0, 0.62]];
+    const parts = [new THREE.LatheGeometry(prof.map(([r, y]) => new THREE.Vector2(r, y)), 22), new THREE.CylinderGeometry(0.069, 0.069, 0.03, 22).translate(0, 0.3, 0), new THREE.CylinderGeometry(0.069, 0.069, 0.02, 22).translate(0, 0.46, 0)];
+    for (let k = 0; k < 4; k++) parts.push(new THREE.BoxGeometry(0.005, 0.11, 0.06).translate(0, 0.07, 0.085).rotateY((k * Math.PI) / 2 + Math.PI / 4));
+    const g = pieceGeo(mergeGeometries(parts.map((x) => { x.deleteAttribute('uv'); return x.toNonIndexed(); })), COL.iron, K.gloss);
+    g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(v3(0, 1, 0), mx(LOWER, -1))).translate(0, 0, 0.004);
+    const m = new THREE.Mesh(g, wholeMat); m.castShadow = true; m.frustumCulled = false; m.visible = false; m.scale.setScalar(0.001);
+    B.RFore.add(m); hung.push({ m, bone: 'RFore' });
+    return m;
+  })();
   const chargeAt = v3(0.112, 0, 0.086); chargeM.position.add(chargeAt); chargeAt.copy(chargeM.position);
   // (the pin: in the ring at the front of her choker, a little to her right, until her hand takes it)
   const pin = new THREE.Mesh(geometry(data.pin), wholeMat); pin.frustumCulled = false;
@@ -738,9 +757,16 @@ export function createBody({ air, data = buildGeometry() }) {
     set form(v) {
       form = v; own.uForm.value = wholeOwn.uForm.value = v;
       hairM.visible = v < 0.5 && own.uHead.value > 0.5; chokerM.visible = v < 0.5; bombM.visible = crownM.visible = chargeM.visible = v >= 0.5;
-      for (const m of armCords) m.visible = v >= 0.5;
+      for (const m of armCords) m.visible = v >= 0.5 && !(m.name === 'cordsRFore' && torpedo.visible);
       if (v >= 0.5 && pin.parent === B.Neck) pin.visible = false;
     },
+    /** Her right forearm, how far a torpedo (0 her arm, 1 all torpedo). */
+    set torpedo(k) {
+      torpedo.visible = k > 0.02; torpedo.scale.set(Math.min(1, k * 1.15), k, Math.min(1, k * 1.15)); own.uTorp.value = wholeOwn.uTorp.value = k;
+      const c = armCords.find((m) => m.name === 'cordsRFore'); if (c) c.visible = form >= 0.5 && k < 0.6;
+    },
+    /** How much the fire under her skin shows (0 to 1). */
+    set fissure(k) { own.uFissure.value = wholeOwn.uFissure.value = k; },
     /** Her head there or not (the girl's, as it goes up). */
     set head(v) { own.uHead.value = v ? 1 : 0; hairM.visible = v && form < 0.5; },
     /** The pin, taken by her right hand (true), put back in the ring (false), or let fall (null). */
