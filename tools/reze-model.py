@@ -357,13 +357,17 @@ def face_image(name='RZ face'):
 
     line = lambda d, w: 1 - sm(w * 0.45, w, np.abs(d))
     ex, ez = (np.abs(X) - 0.031) / 1.1, (Z - 1.532) / 1.1
-    # --- the eye: long, a '<' lying on its side, its point at the outer corner: the upper lid a nearly straight line
-    # falling to that corner, the lower lid rising to meet it there; the inner end open and round ---
+    # --- the eye: its upper line a '<' lying on its side, the point at the outer corner: the lid falling to that corner
+    # and turning back in under it a short way; below, a soft curve that does not reach the point ---
     E0, E1 = -0.0175, 0.0225
     tt = np.clip((ex - E0) / (E1 - E0), 0, 1)
     up = 0.0082 - 0.0094 * tt + 0.0022 * np.sin(np.pi * tt ** 0.8)
-    lo = -0.0078 + 0.0072 * tt ** 1.25 - 0.0012 * np.sin(np.pi * tt)
-    span = sm(E0 - 0.0012, E0 + 0.0008, ex) * sm(E1 + 0.0004, E1 - 0.0016, ex)
+    upE1 = 0.0082 - 0.0094 + 0.0022 * np.sin(np.pi)
+    # (the turn back: from the point, in and down)
+    TB = (0.0095, 0.0058)
+    back_x = lambda z: E1 - TB[0] * np.clip((upE1 - z) / TB[1], 0, 1)
+    lo = -0.0086 + 0.0019 * tt + 0.0009 * np.sin(np.pi * tt)
+    span = sm(E0 - 0.0012, E0 + 0.0008, ex) * sm(0.0004, -0.0008, ex - back_x(ez))
     inside = sm(-0.0005, 0.0005, up - ez) * sm(-0.0005, 0.0005, ez - lo) * span
     over((0.97, 0.96, 0.99), inside)
     over((0.76, 0.72, 0.86), inside * sm(-0.0035, 0.0, ez - up + 0.0035))
@@ -379,13 +383,18 @@ def face_image(name='RZ face'):
     over((0.62, 0.95, 0.72), iris * (1 - sm(0.12, 0.3, np.hypot(ix * 0.7, iz + 0.62))) * 0.6)
     over((1, 1, 1), (1 - sm(0.12, 0.2, np.hypot(ix - 0.32, iz - 0.22))) * inside)
     over((1, 1, 1), 0.75 * (1 - sm(0.06, 0.1, np.hypot(ix + 0.35, iz + 0.45))) * inside)
-    # --- the lashes: a heavy line along the upper lid, thickest toward the point and run on past it a little ---
+    # --- the lashes: a heavy line along the upper lid, thickest toward the point, and turning back in under it: the '<' ---
     w_up = 0.0011 + 0.0021 * sm(E0, E1, ex)
-    lid = line(ez - up - w_up * 0.3, w_up) * (ex > E0 - 0.0005) * (ex < E1 + 0.001)
-    flick = line(ez - (up + 0.0004) + (ex - E1) * 0.55, 0.0017) * (ex > E1 - 0.002) * (ex < E1 + 0.006)
-    over((0.11, 0.06, 0.1), np.maximum(lid, flick))
-    # (the lower lid: a thin line from the point back, fading before the inner end; a faint fold over the upper lid)
-    over((0.36, 0.2, 0.26), 0.7 * line(ez - lo, 0.0009) * sm(E0 + 0.012, E0 + 0.02, ex) * (ex < E1 + 0.0005))
+    lid = line(ez - up - w_up * 0.3, w_up) * (ex > E0 - 0.0005) * (ex < E1 + 0.0008)
+    # (the turn: the segment from the point (E1, upE1) in and down by TB, thick at the point and thinning)
+    sx, sz = ex - E1, ez - upE1
+    dxn, dzn = -TB[0], -TB[1]; L2 = dxn * dxn + dzn * dzn
+    st = np.clip((sx * dxn + sz * dzn) / L2, 0, 1)
+    dseg = np.hypot(sx - st * dxn, sz - st * dzn)
+    turn = line(dseg, 0.0023 * (1 - 0.6 * st))
+    over((0.11, 0.06, 0.1), np.maximum(lid, turn))
+    # (the lower lid: a thin soft line under the iris, fading at both ends; a faint fold over the upper lid)
+    over((0.42, 0.24, 0.3), 0.55 * line(ez - lo, 0.0008) * sm(E0 + 0.01, E0 + 0.018, ex) * sm(E1 - 0.006, E1 - 0.013, ex))
     over((0.52, 0.3, 0.34), 0.45 * line(ez - up - 0.0036 + 0.0015 * tt, 0.0007) * (tt > 0.2) * (tt < 0.85))
     # --- the brows: thin, high under the fringe, short, their inner ends lifted a little (a soft, troubled look) ---
     bt = np.clip((ex + 0.012) / 0.03, 0, 1)
@@ -1080,7 +1089,7 @@ def rig(objs, prefix, x0, posefn):
 # ================================================================== build
 FACE = face_image()
 M = {
-    'skin': toon('RZ skin', C['skin'], C['skinS'], rim=0.1),
+    'skin': toon('RZ skin', C['skin'], C['skinS'], rim=0.08, soft=True),
     'face': toon('RZ face', C['skin'], C['skinS'], rim=0.08, image=FACE, uv='Face', mask_attr='Front', soft=True),
 }
 GIRL_X = 0.38
