@@ -39,6 +39,8 @@ export function createAdaptation({ need = [140, 260, 420, 600], heals = 0.75, on
     /** Every phenomenon it has been shown, with how far it has come toward each, for whoever shows it. */
     get known() { return Object.values(of).filter((o) => o.exposure > 0 || o.level > 0).map((o) => ({ kind: o.kind, level: o.level, toward: o.level >= STEPS ? 1 : Math.min(1, o.exposure / need[o.level]), analysing: now?.kind === o.kind })); },
     level(k) { return of[k]?.level ?? 0; },
+    /** So many steps toward k at once (for the tools that look at him: tools/mahoraga-try.mjs). */
+    teach(k, n) { get(k).level = Math.max(0, Math.min(STEPS, n)); },
     resist(k) { return RESIST[Math.min(STEPS, of[k]?.level ?? 0)]; },
     /** It was shown so much of a phenomenon (`raw`: as it came; `dealt`: what of it got through). */
     expose(k, raw, dealt = 0) {

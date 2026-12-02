@@ -301,6 +301,11 @@ function createShikigami({ air, world, ruin, fx, fire, scene, camera, walker, en
   // waits the while (it is not changed: mahoraga-mind.js). And every cut that does not take him apart, the Shrine's and
   // the like, is a wound on him that closes of itself, the sooner the more he has learned of the Cleave.
   const MEND_AT = 1.75, MENDED = 3.25, WOUNDS = 8;
+  // How grave what cuts him is, at each step he has taken toward the Cleave: not learned, it takes him apart; one step,
+  // he is cut through but the halves only shift along the cut and hold; then a deep wound, then a shallow one, and at
+  // the last a scratch that is shut as soon as it is made.
+  const GRAVE = [1, 0.55, 0.32, 0.14, 0.04];
+  const grave = () => GRAVE[Math.min(4, adapt.level('slash'))];
   const sundered = { on: false, t: 0, halves: [], mendFrom: -1, seamK: { value: 0 }, at: V(), rest: null, wasMend: false };
   const wounds = Array.from({ length: WOUNDS }, () => ({ t: 0, rate: 0.4, lit: 0 }));
   let woundNext = 0;
@@ -326,9 +331,9 @@ function createShikigami({ air, world, ruin, fx, fire, scene, camera, walker, en
     if (!body || !me.alive) return;
     const mid = tmp.copy(a).add(b).multiplyScalar(0.5), way = tmp2.copy(b).sub(a).normalize();
     const side = tmp3.set(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).cross(way).normalize();
-    const on = onHim(side.clone(), mid.clone());
-    woundAt(on.n, on.d, on.c, 0.08 + 0.12 * deep, 0.35 * (1 + 1.3 * adapt.level('slash')), Math.min(1, 0.55 + deep));
-    chips(mid, side, 3, false);
+    const on = onHim(side.clone(), mid.clone()), g = grave();
+    woundAt(on.n, on.d, on.c, (0.08 + 0.12 * deep) * (0.45 + 0.55 * g), 0.35 * (1 + 1.3 * adapt.level('slash')), Math.min(1, (0.55 + deep) * g * 1.2));
+    if (Math.random() < g * 1.5) chips(mid, side, Math.max(1, Math.round(3 * g)), false);
   }
   function closeWounds(dt) {
     if (!body) return;
@@ -362,18 +367,31 @@ function createShikigami({ air, world, ruin, fx, fire, scene, camera, walker, en
   /** The Shrine's Cleave through him: not taken apart, but a great wound, closing; and it hurts as a Cleave does. */
   function slashed(sheet) {
     const at = through(sheet); if (!at) return false;
-    const on = onHim(sheet.n.clone(), at.clone());
-    woundAt(on.n, on.d, on.c, 0.5, 0.3 * (1 + 1.3 * adapt.level('slash')), 1, 0);
+    const on = onHim(sheet.n.clone(), at.clone()), g = Math.min(1, grave() * 1.3);
+    woundAt(on.n, on.d, on.c, 0.5 * (0.4 + 0.6 * g), 0.3 * (1 + 1.3 * adapt.level('slash')), g, 0);
     takes({ kind: 'slash', amount: 300, at: sheet.eye.clone() });
-    chips(at, tmp3.copy(sheet.n), 10, false);
+    chips(at, tmp3.copy(sheet.n), Math.max(1, Math.round(10 * g)), false);
     return true;
   }
   function sunder(sheet) {
     if (!body || !me.alive || sundered.on || (phase !== 'fight' && phase !== 'ally')) return false;
-    if (!through(sheet)) return false;
-    // (it hurts him as the Cleave does, learned or not; brought down by it, he falls whole)
+    const cutAt = through(sheet);
+    if (!cutAt) return false;
+    // (how grave it is, by what he knew of the Cleave when it struck him)
+    const g = grave();
+    // (it hurts him as the Cleave does, so far as he has not learned it; brought down by it, he falls whole)
     takes({ kind: 'slash', amount: 480, at: sheet.eye.clone() });
     if (!me.alive || (phase !== 'fight' && phase !== 'ally')) return true;
+    // learned well enough, he is not taken apart: the cut is a wound across him, the shallower the more he knows
+    if (g < 0.5) {
+      const on = onHim(sheet.n.clone(), cutAt.clone());
+      woundAt(on.n, on.d, on.c, 3, 0.22 * (1 + 2.2 * (1 - g * 3)), Math.min(1, g * 3.1), g < 0.1 ? 0.6 : 0);
+      for (let i = 0; i < Math.round(40 * g); i++) { const p = tmp.copy(cutAt).add(tmp2.set(rnd(1.2), rnd(0.4), rnd(1.2))); fx.spawn({ kind: 4, x: p.x, y: p.y, z: p.z, vx: sheet.n.x * rnd(3), vy: 1 + Math.random() * 2, vz: sheet.n.z * rnd(3), life: 0.8 + 0.6 * Math.random(), size: [0.05 + 0.06 * Math.random(), 0.05], colour: [0.42, 0.02, 0.03], grav: -12, drag: 0.4, rot: Math.random() * TAU, spin: rnd(10) }); }
+      shake = Math.max(shake, 0.25 + 1.6 * g); punch = Math.max(punch, g);
+      say(g > 0.2 ? 'sever' : 'deflect', { p: cutAt.clone() });
+      return true;
+    }
+    sundered.grave = g;
     // (and the less it does to him, the sooner he is whole again)
     sundered.quick = adapt.level('slash');
     body.root.updateMatrixWorld(true);
@@ -406,7 +424,10 @@ function createShikigami({ air, world, ruin, fx, fire, scene, camera, walker, en
       const stands = feetSide[0] === sg && feetSide[1] === sg;
       const out = keep.normal.clone();
       const h = { piece, base: keep, seam, joints: mine2, C, P: V(), Q: new THREE.Quaternion(), v: V(), w: V(), stands, P0: V(), Q0: new THREE.Quaternion(), rest: 0 };
-      if (!stands) {
+      if (!stands && g < 1) {
+        // (he has learned it a little: the half only shifts along the cut, and catches)
+        h.slip = (slopeOk ? slope : out).clone().multiplyScalar(0.75).addScaledVector(out, 0.12);
+      } else if (!stands) {
         // (off along the cut, downhill, a little apart; and over, away from it)
         h.v.copy(slopeOk ? slope : out).multiplyScalar(slopeOk ? 2.4 : 0.6).addScaledVector(out, 0.9);
         const axis = V(0, 1, 0).cross(out); if (axis.lengthSq() < 0.05) axis.set(0, 1, 0).cross(slopeOk ? slope : V(1, 0, 0));
@@ -418,12 +439,12 @@ function createShikigami({ air, world, ruin, fx, fire, scene, camera, walker, en
     sundered.on = true; sundered.t = 0; sundered.mendFrom = -1; sundered.seamK.value = 0;
     act = null; air2 = null; slide.on = false; letGo(); vel.set(0, 0, 0);
     // (what comes out of him where he is cut: red, and dark)
-    for (let i = 0; i < 46; i++) {
+    for (let i = 0; i < Math.round(46 * g); i++) {
       const p = tmp.copy(at).add(tmp2.set(rnd(1.4), rnd(0.5), rnd(1.4))); plane.projectPoint(p, p);
       const o = (i % 2 ? 1 : -1) * (1 + Math.random() * 3);
       fx.spawn({ kind: 4, x: p.x, y: p.y, z: p.z, vx: n.x * o + rnd(1.5), vy: n.y * o + 1 + Math.random() * 3, vz: n.z * o + rnd(1.5), life: 0.9 + 0.8 * Math.random(), size: [0.05 + 0.08 * Math.random(), 0.05], colour: i % 3 ? [0.42, 0.02, 0.03] : [0.05, 0.01, 0.015], grav: -12, drag: 0.4, rot: Math.random() * TAU, spin: rnd(10) });
     }
-    shake = Math.max(shake, 1.1); punch = Math.max(punch, 0.6);
+    shake = Math.max(shake, 0.5 + 0.6 * g); punch = Math.max(punch, 0.6 * g);
     say('sever', { p: at.clone() });
     return true;
   }
@@ -434,7 +455,8 @@ function createShikigami({ air, world, ruin, fx, fire, scene, camera, walker, en
     const g = ground;
     for (const h of S2.halves) {
       if (S2.t < MEND_AT) {
-        if (!h.stands) {
+        if (h.slip) { h.P.copy(h.slip).multiplyScalar(ease(S2.t / 0.45)); place(h); }
+        else if (!h.stands) {
           // falling: as a body falls, turning, until it lies on the ground
           h.v.y -= 16 * dt;
           h.P.addScaledVector(h.v, dt);
@@ -457,7 +479,7 @@ function createShikigami({ air, world, ruin, fx, fire, scene, camera, walker, en
         const e = ease((S2.t - MEND_AT) / (MENDED - MEND_AT - 0.3));
         h.Q.copy(h.Q0).slerp(Q0.identity(), e);
         h.P.copy(h.P0).multiplyScalar(1 - e);
-        if (!h.stands) h.P.y += Math.sin(Math.PI * e) * (0.6 + 0.4 * h.P0.length() / 4);
+        if (!h.stands && !h.slip) h.P.y += Math.sin(Math.PI * e) * (0.6 + 0.4 * h.P0.length() / 4);
         place(h);
         // (shadow drawn out of the ground under the half and up into the seam: what puts him back together)
         if (!h.stands && Math.random() < 70 * dt * (1 - e)) {
@@ -1702,6 +1724,7 @@ function createShikigami({ air, world, ruin, fx, fire, scene, camera, walker, en
     /** Where he can be struck, in the world: his middle, his chest and his head (or none while he is not there). */
     marks() { return me.alive && body ? [body.at('Hips', V()), body.at('Chest', V()), body.at('Head', V())] : []; },
     get sundered() { return sundered.on; },
+    get adapt() { return adapt; },
     /** The world put back: he is gone, the shadow too, at once. */
     clear() {
       me.alive = false; entities.remove(me);

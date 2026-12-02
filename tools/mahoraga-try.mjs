@@ -36,6 +36,8 @@ await shot('fight');
 if (args.includes('--cut')) {
   // a Cleave of theirs straight through him, across at his waist (or `--cutY` up his height, 0 to 1; `--tilt` radians)
   const cy = Number(val('cutY', '0.45')), tilt = Number(val('tilt', '0.25'));
+  // (how far he has learned the Cleave before it: --level 0 to 4)
+  await ev((n) => window.lab.mahoraga.adapt.teach('slash', n), Number(val('level', '0')));
   await ev(({ cy, tilt }) => {
     const { lab, lab: { THREE } } = window, m = lab.mahoraga, at = m.at.clone(); at.y += 5.9 * cy;
     const eye = lab.camera.position.clone(), to = at.clone().sub(eye), far = to.length(); to.normalize();
@@ -45,7 +47,7 @@ if (args.includes('--cut')) {
   }, { cy, tilt });
   // (looked at from beside, close: --close)
   if (args.includes('--close')) await ev(() => { const { lab } = window, m = lab.mahoraga.at, e = lab.camera.position, dx = m.x - e.x, dz = m.z - e.z, l = Math.hypot(dx, dz); lab.view([m.x - dz / l * 11 - dx / l * 3, m.y + 3.2, m.z + dx / l * 11 - dz / l * 3], [m.x, m.y + 2.4, m.z]); });
-  for (let i = 0; i < 20; i++) { await p.waitForTimeout(220); if (i % 2 === 0) await shot(`cut-${String(i).padStart(2, '0')}`); console.log('cut', i, JSON.stringify(await state()), await ev(() => window.lab.mahoraga.sundered)); }
+  for (let i = 0; i < 20; i++) { await p.waitForTimeout(220); if (i % 2 === 0) await shot(`cut${val('level', '0')}-${String(i).padStart(2, '0')}`); console.log('cut', i, JSON.stringify(await state()), await ev(() => window.lab.mahoraga.sundered)); }
 }
 if (args.includes('--domain')) {
   // the Shrine (Domain, then 2), cast over where they stand, while he comes on through it
