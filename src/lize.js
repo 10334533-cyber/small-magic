@@ -50,7 +50,7 @@ const SAID = [0.35, 1.2, 2.0], COMMIT = 2.4;
 /** Her coming, after the last word (s): the embers go up in ash; she has walked out of it; her hands part; she closes them; she is alight; she stands so; she is let go. */
 const BEAT = { pop: 1.05, walk: 3.3, reach: 4.4, pull: 5.7, boom: 6.35, pose: 7.5, free: 9.6 };
 /** Her Vigil of Cinders: how wide (m: three times the Shrine's 24), how long it stands, rises and falls (s). */
-const DOME_R = 72, DOME_LIVE = 15, DOME_RISE = 1.4, DOME_FALL = 1.6;
+const DOME_R = 72, DOME_LIVE = 15, DOME_RISE = 1.9, DOME_FALL = 1.7;
 /** How fast she falls (m/s²); how fast she runs (m/s). */
 const GRAV = 24, RUN = 7.5;
 const HP_NAME = 'Sister Lize · the Ember Veil';
@@ -59,16 +59,15 @@ const HP_NAME = 'Sister Lize · the Ember Veil';
 let sharedHud = null;
 
 // ===================================================================================== the flames
-// Fire as it is drawn: not one ball of it but a heap of tongues, each blown out from where it went up, rising and
-// drawn out upward as it goes, licking, swelling all at once and then going, coloured in flat bands, hot at the heart
-// (white, then yellow) and cooler out to its edge (orange, red), then ash. Each palette is five colours from cool to
-// hot; the hotter a tongue (by how near the heart it was, how young it is, how squarely it faces the eye) the
-// further up them it is, a band at a time.
-/** The palettes: flame (her own), cinder (deep, red and black), pale (white-hot), and ash. */
+// Her fire is drawn, each tongue of it, by the card: an upright mark that faces the eye, and in it a flame that flows:
+// noise carried up through it bends it, more the higher, and tears its tip; broad at its foot and drawn to a point;
+// soot at its edge, then deep red, ember, and only at its heart anything bright; veins of ember in its dark edge, as
+// there are in her when she goes to ash. It leans the way it is thrown, sways, grows all at once and goes out upward.
+/** The palettes: flame (her own), cinder (deeper and redder), pale (white-hot), and ash. */
 export const PALETTE = { warm: 0, cinder: 1, pale: 2, smoke: 5 };
-function createBooms({ scene, air }) {
-  const MAX = 1400, U = air.uniforms;
-  const base = new THREE.IcosahedronGeometry(1, 2);
+function createBooms({ scene, air, fx }) {
+  const MAX = 1100, U = air.uniforms;
+  const base = new THREE.PlaneGeometry(2, 1, 1, 7).translate(0, 0.5, 0);
   const g = new THREE.InstancedBufferGeometry();
   g.index = base.index; g.setAttribute('position', base.attributes.position);
   const iA = new THREE.InstancedBufferAttribute(new Float32Array(MAX * 4), 4), iB = new THREE.InstancedBufferAttribute(new Float32Array(MAX * 4), 4), iC = new THREE.InstancedBufferAttribute(new Float32Array(MAX * 4), 4);
@@ -76,103 +75,88 @@ function createBooms({ scene, air }) {
   g.setAttribute('iA', iA); g.setAttribute('iB', iB); g.setAttribute('iC', iC); g.instanceCount = MAX;
   const clock = { value: 0 };
   const mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, side: THREE.DoubleSide,
     uniforms: { ...Object.fromEntries(Object.keys(U).map((k) => [k, U[k]])), uT: clock },
     vertexShader: AIR + /* glsl */ `
       uniform float uT; attribute vec4 iA; attribute vec4 iB; attribute vec4 iC;
-      varying vec3 vN; varying float vAge; varying float vHeat; varying float vPal; varying vec3 vW; varying float vSeed;
+      varying vec2 vU; varying float vAge; varying float vHeat; varying float vPal; varying float vSeed; varying float vOp;
       void main() {
-        // iA: where it went off and how big it swells; iB: when, how long it lasts, its palette, how hot; iC: the way it is blown, its seed
+        // iA: its foot and how wide it is; iB: when, how long it lasts, how hot, its palette; iC: the way it is thrown, its seed
         float ts = uT - iB.x, age = ts / iB.y;
         if (age < 0.0 || age > 1.0 || iA.w <= 0.0) { gl_Position = vec4(0.0, 0.0, 2.0, 1.0); return; }
-        vec3 n = normalize(position);
-        // (blown out and slowing; and the smoke of it rising)
-        // (fire, not ash: it rises, and is drawn out upward and narrower as it goes, licking)
-        float fl = step(iB.z, 4.5);
-        vec3 c = iA.xyz + iC.xyz * (1.0 - exp(-ts * 5.5)) / 5.5 + vec3(0.0, ts * ts * 0.5 * iA.w * (1.0 - iB.w * 0.5) + fl * ts * iA.w * 1.5, 0.0);
-        // (swelling all at once, then going smaller as it goes)
-        float pop = 1.0 - pow(1.0 - clamp(age / 0.13, 0.0, 1.0), 3.0);
-        float r = iA.w * (0.3 + 0.7 * pop) * (1.0 - 0.75 * smoothstep(0.55, 1.0, age)) * (1.0 + 0.3 * age);
-        r *= 0.86 + 0.28 * aNoise3(n * 2.4 + iC.w * 31.0);
-        vec3 q = n * r;
-        q.y *= 1.0 + fl * (1.1 + 1.5 * age); q.xz *= 1.0 - fl * 0.86 * smoothstep(-0.5, 1.0, n.y);
-        q.xz += fl * r * 0.34 * max(n.y + 0.2, 0.0) * vec2(sin(uT * 13.0 + iC.w * 40.0 + n.y * 4.0), cos(uT * 11.0 + iC.w * 31.0 + n.y * 3.0));
-        vec3 p = c + q;
-        vN = n; vAge = age; vHeat = iB.w; vPal = iB.z; vW = p; vSeed = iC.w;
+        vec3 foot = iA.xyz + iC.xyz * (1.0 - exp(-ts * 4.0)) / 4.0;
+        // (up all at once, and taller as it goes)
+        float grow = 1.0 - pow(1.0 - clamp(age / 0.16, 0.0, 1.0), 3.0);
+        // (no two alike: tall and thin or low and broad, some hardly there; and each leaps and sinks as it burns)
+        float sd = iC.w, tall = mix(1.2, 3.3, fract(sd * 7.31)), broad = mix(0.6, 1.3, fract(sd * 3.17));
+        float leap = 0.8 + 0.2 * sin(uT * (7.0 + 7.0 * fract(sd * 5.3)) + sd * 40.0) + 0.12 * sin(uT * 16.0 + sd * 90.0);
+        float w = iA.w * broad * (0.6 + 0.4 * grow), h = iA.w * tall * grow * (1.0 + 0.45 * age) * leap;
+        vOp = mix(0.38, 1.0, fract(sd * 11.7));
+        vec3 toEye = cameraPosition - foot; toEye.y = 0.0; toEye = normalize(toEye + vec3(1e-4, 0.0, 0.0));
+        vec3 right = vec3(toEye.z, 0.0, -toEye.x);
+        // (its tip carried the way it was thrown, and swaying)
+        float y = position.y;
+        // (it dances: bent one way and the other, its tip further than its middle, never in time with the next)
+        float bend = sin(uT * (2.6 + 2.0 * fract(sd * 9.1)) + sd * 30.0 + y * 2.2) * 0.3 + sin(uT * 7.3 + sd * 11.0 + y * 4.0) * 0.13;
+        vec3 lean = vec3(iC.x, 0.0, iC.z) * 0.05 * y * y + right * bend * w * y * (0.35 + y) + toEye * sin(uT * 3.3 + sd * 50.0) * 0.12 * w * y;
+        vec3 p = foot + right * position.x * w + vec3(0.0, y * h, 0.0) + lean;
+        vU = position.xy; vAge = age; vHeat = iB.z; vPal = iB.w; vSeed = iC.w;
         gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0);
       }`,
     fragmentShader: AIR + /* glsl */ `
       uniform float uT;
-      varying vec3 vN; varying float vAge; varying float vHeat; varying float vPal; varying vec3 vW; varying float vSeed;
-      vec3 pal(float p, float t) {
-        vec3 s0, s1, s2, s3, s4;
-        if (p < 0.5) { s0 = vec3(0.2, 0.03, 0.02); s1 = vec3(0.62, 0.1, 0.03); s2 = vec3(0.96, 0.36, 0.06); s3 = vec3(1.0, 0.7, 0.2); s4 = vec3(1.2, 1.1, 0.85); }
-        else if (p < 1.5) { s0 = vec3(0.1, 0.02, 0.02); s1 = vec3(0.46, 0.05, 0.04); s2 = vec3(0.84, 0.16, 0.06); s3 = vec3(1.0, 0.44, 0.12); s4 = vec3(1.15, 0.82, 0.5); }
-        else if (p < 4.5) { s0 = vec3(0.5, 0.2, 0.1); s1 = vec3(0.95, 0.5, 0.2); s2 = vec3(1.0, 0.8, 0.45); s3 = vec3(1.1, 1.0, 0.8); s4 = vec3(1.25, 1.25, 1.2); }
-        else { s0 = vec3(0.06, 0.055, 0.06); s1 = vec3(0.1, 0.095, 0.1); s2 = vec3(0.16, 0.15, 0.16); s3 = vec3(0.24, 0.23, 0.24); s4 = vec3(0.36, 0.34, 0.34); }
-        t = clamp(t, 0.0, 1.0) * 4.0;
-        return t < 1.0 ? mix(s0, s1, t) : t < 2.0 ? mix(s1, s2, t - 1.0) : t < 3.0 ? mix(s2, s3, t - 2.0) : mix(s3, s4, t - 3.0);
-      }
+      varying vec2 vU; varying float vAge; varying float vHeat; varying float vPal; varying float vSeed; varying float vOp;
+      float flow(vec2 q) { return aNoise(q) * 0.6 + aNoise(q * 2.3 + 7.1) * 0.28 + aNoise(q * 5.1 + 3.3) * 0.12; }
       void main() {
-        vec3 Vv = normalize(cameraPosition - vW);
-        float face = max(dot(vN, Vv), 0.0);
-        if (vPal > 4.5) {
-          // (ash: dark, eaten away in round holes as it thins, a few embers still in it)
-          float hole = aNoise3(vN * 3.2 + vSeed * 17.0);
-          hole = hole * 0.7 + aNoise3(vN * 9.0 + vSeed * 3.0) * 0.3;
-          if (hole < 0.18 + vAge * 0.9) discard;
-          vec3 c = pal(vPal, floor(clamp(vHeat * (1.0 - vAge) + face * 0.3, 0.0, 1.0) * 4.0 + 0.4) / 4.0) * mix(0.6, 1.0, smoothstep(0.08, 0.3, face));
-          c += vec3(1.5, 0.45, 0.1) * pow(aNoise3(vN * 14.0 + vSeed * 7.0), 7.0) * 3.0 * (1.0 - vAge);
-          gl_FragColor = vec4(air(c, vW), 1.0);
-          return;
-        }
-        // Fire as she is when she goes to ash: a dark body of soot and deep red, eaten from the first moment, ragged;
-        // the eating alight along its edge; veins of ember through what is left, wider and brighter the hotter it is;
-        // and only at the very heart of it, young, anything near white.
-        float n = aNoise3(vN * 3.0 + vSeed * 17.0) * 0.55 + aNoise3(vN * 8.5 + vSeed * 5.0 + vec3(0.0, -uT * 0.9, 0.0)) * 0.3 + aNoise3(vN * 21.0 + vSeed * 3.0 + vec3(0.0, -uT * 1.7, 0.0)) * 0.15;
-        float up = smoothstep(-0.6, 1.0, vN.y);
-        float gone = vAge * 0.95 - 0.06 + up * 0.3 + (1.0 - face) * 0.08;
-        if (n < gone) discard;
-        float edge = 1.0 - smoothstep(0.0, 0.07, n - gone);
-        float heat = clamp(vHeat * (1.15 - vAge * 1.2) + face * 0.15 + 0.3 - up * 0.55, 0.0, 1.0);
-        float cr = abs(aNoise3(vN * 5.5 + vSeed * 9.0 + vec3(0.0, -uT * 0.7, 0.0)) - 0.5), cr2 = abs(aNoise3(vN * 13.0 + vSeed * 4.0 + vec3(0.0, -uT * 1.3, 0.0)) - 0.5);
-        float crack = max(1.0 - smoothstep(0.0, 0.05 + 0.2 * heat * heat, cr), (1.0 - smoothstep(0.0, 0.02 + 0.05 * heat, cr2)) * 0.7);
-        vec3 soot = mix(vec3(0.05, 0.03, 0.034), vec3(0.5, 0.07, 0.025), smoothstep(0.2, 0.95, heat));
-        vec3 ember = pal(vPal, 0.4 + 0.5 * heat);
-        vec3 c = mix(soot, ember, max(crack * (0.3 + 0.7 * heat), edge));
-        c = mix(c, pal(vPal, 0.85), smoothstep(0.7, 1.0, heat) * smoothstep(0.3, 0.8, face) * 0.8);
-        // (its outline a tone darker, as a line is)
-        c *= mix(0.55, 1.0, smoothstep(0.06, 0.28, face));
-        gl_FragColor = vec4(mix(air(c, vW), c, smoothstep(0.3, 0.8, max(c.r, c.g))), 1.0);
+        vec2 u = vU; float t = uT * 1.7 + vSeed * 50.0;
+        // (what flows up through it: slow and broad, and quick and fine)
+        float n1 = flow(vec2(u.x * 1.5 + vSeed * 9.0, u.y * 2.1 - t * 1.4));
+        float n2 = flow(vec2(u.x * 3.4 - vSeed * 5.0, u.y * 4.4 - t * 2.5));
+        float x = u.x + ((n1 - 0.5) * 1.5 + (n2 - 0.5) * 0.6) * u.y;
+        // (its body: broad at its foot, drawn to a point; torn at its tip by what flows through it; going out with its life)
+        float wd = 0.85 * pow(max(1.0 - u.y, 0.0), 0.95) * (0.6 + 0.8 * n2) * smoothstep(0.0, 0.08, u.y + 0.015);
+        float m = 1.0 - abs(x) / max(wd, 1e-3);
+        m -= u.y * u.y * (0.15 + 1.2 * n1);
+        // (licks torn off it, above)
+        m += (n2 - 0.52) * 0.9 * smoothstep(0.35, 0.8, u.y) * (1.0 - smoothstep(0.3, 0.7, abs(x)));
+        m -= smoothstep(0.5, 1.0, vAge) * (0.55 + 0.6 * u.y);
+        m += (vHeat - 0.7) * 0.3 * (1.0 - u.y);
+        if (m < 0.03) discard;
+        // (soot at its edge; deep red; ember; its heart)
+        vec3 hot = vPal < 0.5 ? vec3(1.25, 0.82, 0.32) : vPal < 1.5 ? vec3(1.1, 0.34, 0.09) : vec3(1.3, 1.18, 0.9);
+        vec3 org = vPal < 0.5 ? vec3(1.0, 0.36, 0.05) : vPal < 1.5 ? vec3(0.8, 0.14, 0.03) : vec3(1.1, 0.62, 0.2);
+        vec3 c = mix(vec3(0.05, 0.028, 0.032), vec3(0.42, 0.035, 0.018), smoothstep(0.03, 0.26, m));
+        c = mix(c, org * 0.9, smoothstep(0.3, 0.6, m));
+        c = mix(c, hot, smoothstep(0.64, 0.95, m));
+        // (veins of ember in its dark edge)
+        float cr = abs(aNoise(vec2(x * 6.5 + vSeed * 3.0, u.y * 8.0 - t * 2.1)) - 0.5);
+        c += vec3(1.3, 0.42, 0.07) * (1.0 - smoothstep(0.0, 0.045, cr)) * (1.0 - smoothstep(0.2, 0.5, m)) * 0.9;
+        gl_FragColor = vec4(c, smoothstep(0.03, 0.11, m) * (0.82 + 0.18 * smoothstep(0.18, 0.46, m)) * vOp * mix(1.0, 0.6, u.y));
       }`,
   }));
   mesh.frustumCulled = false; mesh.renderOrder = 7;
   scene.add(mesh);
   let slot = 0;
-  const put = (x, y, z, r, born, life, pal, heat, vx, vy, vz) => {
+  const put = (x, y, z, w, born, life, heat, pal, vx, vy, vz) => {
     const i = slot++ % MAX;
-    iA.array.set([x, y, z, r], i * 4); iB.array.set([born, life, pal, heat], i * 4); iC.array.set([vx, vy, vz, Math.random()], i * 4);
+    iA.array.set([x, y, z, w], i * 4); iB.array.set([born, life, heat, pal > 2 ? 0 : pal], i * 4); iC.array.set([vx, vy, vz, Math.random()], i * 4);
     for (const a of [iA, iB, iC]) { a.addUpdateRange(i * 4, 4); a.needsUpdate = true; }
   };
   return {
     mesh, clock,
-    /** An explosion at p, `r` (m) across at its most: a heap of puffs in palette `pal`; `smoke` how much smoke after it. */
+    /** Fire going up at p, `r` (m) across at its most: a heart of it and tongues thrown out round it, in palette `pal`; `smoke` how much ash after it. */
     burst(p, r, pal = 0, smoke = 0.4) {
-      const n = Math.round(clamp(7 + 6.5 * r, 8, 46)), T = clock.value;
-      // (its heart, white, first)
-      put(p.x, p.y, p.z, r * 0.55, T, 0.42 + 0.06 * r, pal, 1.25, 0, r * 0.4, 0);
+      const n = Math.round(clamp(8 + 6 * r, 9, 40)), T = clock.value;
+      put(p.x, p.y - r * 0.45, p.z, r * 0.8, T, 0.62 + 0.08 * r, 1.15, pal, 0, 0, 0);
       for (let i = 0; i < n; i++) {
-        const u = Math.random() * 2 - 1, a = Math.random() * TAU, q = Math.sqrt(1 - u * u), d = V(Math.cos(a) * q, Math.abs(u) * 0.75 + 0.1 * u, Math.sin(a) * q).normalize();
-        const far = r * (0.15 + 0.75 * Math.random() ** 0.8), rad = r * (0.2 + 0.2 * Math.random()) * (1.05 - 0.45 * far / r);
-        put(p.x + d.x * far * 0.25, p.y + d.y * far * 0.25, p.z + d.z * far * 0.25, rad, T + (far / r) * 0.07, 0.6 + 0.4 * Math.random() + 0.1 * r, pal, 1.15 - 0.75 * far / r + 0.15 * Math.random(), d.x * far * 4.2, d.y * far * 4.2, d.z * far * 4.2);
+        const a = Math.random() * TAU, far = r * (0.2 + 0.75 * Math.random() ** 0.8), dx = Math.cos(a), dz = Math.sin(a);
+        put(p.x + dx * far * 0.45, p.y - r * 0.4 + Math.random() * r * 0.45, p.z + dz * far * 0.45, r * (0.12 + 0.5 * Math.random() ** 2) * (1.1 - 0.5 * far / r), T + (far / r) * 0.08 + Math.random() * 0.06, 0.5 + 0.5 * Math.random() + 0.08 * r, 1.1 - 0.65 * far / r, pal, dx * far * 3.4, 0, dz * far * 3.4);
       }
-      // (and the smoke of it, after, rising)
-      for (let i = 0; i < Math.round(smoke * n * 0.16); i++) {
-        const a = Math.random() * TAU, far = r * 0.6 * Math.random();
-        put(p.x + Math.cos(a) * far, p.y + r * 0.2, p.z + Math.sin(a) * far, r * (0.15 + 0.1 * Math.random()), T + 0.25 + 0.2 * Math.random(), 1.4 + 0.8 * Math.random(), PALETTE.smoke, 0.35 + 0.2 * Math.random(), Math.cos(a) * r * 0.8, r * (1 + Math.random()), Math.sin(a) * r * 0.8);
-      }
+      // (and the ash of it, after, rising and thinning)
+      for (let i = 0; i < Math.round(smoke * (4 + 2 * r)); i++) { const a = Math.random() * TAU, far = r * 0.6 * Math.random(); fx.spawn({ kind: 2, x: p.x + Math.cos(a) * far, y: p.y + r * (0.3 + 0.5 * Math.random()), z: p.z + Math.sin(a) * far, vx: Math.cos(a) * r * 0.5, vy: 0.8 + Math.random() * 1.4, vz: Math.sin(a) * r * 0.5, life: 1.1 + 0.9 * Math.random(), size: [0.35 * r, 1.1 * r], colour: [0.16, 0.15, 0.16], alpha: 0.42, drag: 1.3 }); }
     },
-    /** One tongue of it: at (x, y, z), `r` (m) across, `life` (s), blown (vx, vy, vz); `heat` how near white its heart. */
-    tongue(x, y, z, r, life, vx = 0, vy = 0, vz = 0, pal = 0, heat = 0.8) { put(x, y, z, r, clock.value, life, pal, heat, vx, vy, vz); },
+    /** One tongue of it: its foot at (x, y, z), about `r` (m) wide, `life` (s), thrown (vx, vy, vz); `heat` how bright its heart. */
+    tongue(x, y, z, r, life, vx = 0, vy = 0, vz = 0, pal = 0, heat = 0.8) { put(x, y, z, r * 1.5, clock.value, life, heat, pal, vx, vy * 0.2, vz); },
     update(dt) { clock.value += dt; },
     clear() { iA.array.fill(0); iA.clearUpdateRanges(); iA.needsUpdate = true; },
   };
@@ -197,7 +181,7 @@ export function createLize({ air, world, ruin, fx, fire, scene, camera, walker, 
     return Promise.resolve(compile(body.root)).catch(() => {}).then(shown);
   }).catch((e) => { console.warn('Lize could not be made:', e); return null; });
 
-  const booms = createBooms({ scene, air });
+  const booms = createBooms({ scene, air, fx });
 
   // ---- her coals: small, black, alight inside; and the marks on the ground before it goes up ----
   const bombMat = new THREE.MeshLambertMaterial({ color: '#1a0d0a', emissive: '#ff5a1e', emissiveIntensity: 1.5 });
@@ -427,165 +411,297 @@ export function createLize({ air, world, ruin, fx, fire, scene, camera, walker, 
     }
   }
 
-  // ---- her cleave: a crescent of fire cut across the air at them, ash after it; what it crosses, it burns ----
-  const cleaveGeo = (() => {
-    // (a crescent lying flat: its horns to either side, its edge forward; and a low fin along its edge, to be seen from the side of it)
-    const pos = [], uv = [], idx = [], N = 40;
-    for (let i = 0; i <= N; i++) {
-      const u = i / N * 2 - 1, th = u * 1.25, inner = 1 - 0.34 * Math.cos(u * Math.PI / 2);
-      pos.push(Math.sin(th), 0, Math.cos(th) - 0.55, Math.sin(th) * inner, 0, Math.cos(th) * inner - 0.55); uv.push(u, 1, u, 0);
-      if (i < N) { const a = i * 2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
-    }
-    const o = pos.length / 3;
-    for (let i = 0; i <= N; i++) {
-      const u = i / N * 2 - 1, th = u * 1.25, h = 0.09 * Math.cos(u * Math.PI / 2);
-      pos.push(Math.sin(th) * 0.97, h, Math.cos(th) * 0.97 - 0.55, Math.sin(th) * 0.97, -h, Math.cos(th) * 0.97 - 0.55); uv.push(u, 0.85, u, 0.85);
-      if (i < N) { const a = o + i * 2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
-    }
-    const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx);
-    return g;
-  })();
-  const cleaveMat = () => new THREE.ShaderMaterial({
+  // ---- her cleave: traced, as theirs is. Her burning hand is drawn across the air, and a seam of embers is written
+  // across the world where it points, through whoever called her; it smoulders there a moment, ash falling from it,
+  // the sheet from her hand to it shimmering; then it is cut: the seam goes white, and all along the sheet through her
+  // hand and the seam, fire. No runes: ember and ash. ----
+  const SEAM_HALF = 13, SEAM_DRAW = 0.2, SEAM_HOLD = 0.5, SEAM_AFTER = 0.55, SEAM_REACH = 46;
+  const seamGeo = (() => { const g = new THREE.PlaneGeometry(1, 2, 48, 1).translate(0.5, 0, 0); return g; })();
+  const seamMat = () => new THREE.ShaderMaterial({
     transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
-    uniforms: { ...Object.fromEntries(Object.keys(U).map((k) => [k, U[k]])), uT: booms.clock, uK: { value: 1 }, uSeed: { value: Math.random() * 9 } },
-    vertexShader: 'varying vec2 vU; void main() { vU = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-    fragmentShader: AIR + /* glsl */ `uniform float uT; uniform float uK; uniform float uSeed; varying vec2 vU;
+    uniforms: { ...Object.fromEntries(Object.keys(U).map((k) => [k, U[k]])), uT: booms.clock, uA: { value: V() }, uB: { value: V() }, uDraw: { value: 0 }, uK: { value: 0 }, uFade: { value: 1 }, uSeed: { value: Math.random() * 9 } },
+    vertexShader: /* glsl */ `uniform vec3 uA; uniform vec3 uB; uniform float uDraw; uniform float uK; varying vec2 vU; varying float vLen;
       void main() {
-        // (hot along its edge, torn behind it as fire is; its horns thin to nothing)
-        float n = aNoise3(vec3(vU.x * 7.0 + uSeed, vU.y * 3.0 - uT * 6.0, uSeed)), m = aNoise3(vec3(vU.x * 19.0, vU.y * 7.0 - uT * 11.0, uSeed + 3.0));
-        float heat = vU.y * (0.55 + 0.75 * n) + 0.25 * m * vU.y;
-        float a = smoothstep(0.18, 0.5, heat) * (1.0 - pow(abs(vU.x), 3.0)) * uK;
-        vec3 c = mix(vec3(1.0, 0.2, 0.04), vec3(1.0, 0.62, 0.16), smoothstep(0.3, 0.6, heat));
-        c = mix(c, vec3(1.3, 1.2, 0.95), smoothstep(0.7, 0.95, heat));
-        gl_FragColor = vec4(c * a * 1.9, 1.0);
+        // (a ribbon along the seam, as far as it is drawn yet, facing the eye)
+        vec3 p = mix(uA, uB, position.x * uDraw), along = normalize(uB - uA), side = normalize(cross(along, cameraPosition - p));
+        p += side * position.y * (0.34 + 0.5 * uK);
+        vU = vec2(position.x * uDraw, position.y); vLen = length(uB - uA);
+        gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0);
+      }`,
+    fragmentShader: AIR + /* glsl */ `uniform float uT; uniform float uDraw; uniform float uK; uniform float uFade; uniform float uSeed; varying vec2 vU; varying float vLen;
+      void main() {
+        float s = vU.x * vLen, v = vU.y;
+        // (a thin line, alight; fire licking off it to either side, flowing along it; where it is being written, brightest)
+        float n = aNoise(vec2(s * 1.6 + uSeed, v * 2.0 - uT * 3.2)) * 0.65 + aNoise(vec2(s * 4.4 - uSeed, v * 5.0 - uT * 6.0)) * 0.35;
+        float core = 1.0 - smoothstep(0.0, 0.07 + 0.12 * uK, abs(v));
+        float lick = clamp(1.0 - abs(v) * (1.05 + 1.5 * (1.0 - n)) - (1.0 - n) * 0.25, 0.0, 1.0);
+        float veins = 1.0 - smoothstep(0.0, 0.06, abs(aNoise(vec2(s * 3.0 + uSeed * 2.0, v * 4.0 + uT * 0.7)) - 0.5));
+        float tip = smoothstep(0.05, 0.0, uDraw - vU.x) * step(uDraw, 0.999);
+        vec3 c = vec3(0.75, 0.1, 0.02) * lick * (0.5 + 0.5 * veins) + vec3(1.2, 0.5, 0.1) * lick * lick * (0.4 + 0.6 * uK) + vec3(1.4, 1.1, 0.75) * core * (0.55 + 0.9 * uK) + vec3(1.5, 1.2, 0.8) * tip * core * 2.0;
+        c *= smoothstep(0.0, 0.03, vU.x) * smoothstep(0.0, 0.03, uDraw - vU.x + 0.001) * uFade;
+        gl_FragColor = vec4(c * 1.5, 1.0);
       }`,
   });
-  const cleaves = Array.from({ length: 5 }, () => { const m = new THREE.Mesh(cleaveGeo, cleaveMat()); m.visible = false; m.frustumCulled = false; m.renderOrder = 6; m.matrixAutoUpdate = false; scene.add(m); return { m, on: false, p: V(), dir: V(), a: V(), n: V(), w: 3, t: 0, life: 1.2, speed: 27, hit: false, far: 0, hug: 0 }; });
-  const cleaveM = new THREE.Matrix4();
-  /** A cleave, from before her at them: `roll` how far from level it is turned (radians; 0 lies flat, to be leapt over; near a quarter turn stands, to be stepped aside from). */
-  function castCleave(roll = 0, wide = 3) {
-    const c = cleaves.find((x) => !x.on); if (!c) return;
-    const from = bodyAt(0, 1.2, 0.5, V()), T = targetMid(tmp3).addScaledVector(walker.vel, 0.18);
-    c.dir.set(T.x - from.x, Math.abs(roll) > 0.3 ? (T.y - from.y) * 0.6 : 0, T.z - from.z).normalize();
-    c.a.set(c.dir.z, 0, -c.dir.x).normalize().applyAxisAngle(c.dir, roll); c.n.crossVectors(c.dir, c.a).normalize();
-    c.on = true; c.t = 0; c.hit = false; c.w = wide; c.far = 0; c.life = 1.25; c.speed = 27; c.p.copy(from); c.hug = Math.abs(roll) < 0.3 ? from.y - ground(from.x, from.z) : 0;
-    c.m.visible = true; c.m.material.uniforms.uK.value = 1;
-    say('dive', { p: from.clone() });
+  const sheetMat = () => new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
+    uniforms: { ...Object.fromEntries(Object.keys(U).map((k) => [k, U[k]])), uT: booms.clock, uK: { value: 0 }, uFade: { value: 1 } },
+    vertexShader: 'varying vec3 vW; varying vec2 vU; void main() { vU = uv; vW = position; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0); }',
+    fragmentShader: AIR + /* glsl */ `uniform float uT; uniform float uK; uniform float uFade; varying vec3 vW; varying vec2 vU;
+      void main() {
+        // (the sheet from her hand to the seam: hardly there, embers adrift in it; at the cut, alight from the seam back)
+        float n = aNoise3(vW * 0.9 + vec3(0.0, -uT * 0.6, 0.0)), sparks = smoothstep(0.86, 0.93, aNoise3(vW * 5.0 + vec3(0.0, -uT * 1.2, 0.0)));
+        float a = (0.035 + 0.05 * n) * vU.y + sparks * 0.5 * vU.y + uK * (0.25 + 0.6 * n) * smoothstep(0.0, 1.0, vU.y);
+        gl_FragColor = vec4(vec3(1.2, 0.42, 0.08) * a * uFade, 1.0);
+      }`,
+  });
+  const seams = Array.from({ length: 6 }, () => {
+    const line = new THREE.Mesh(seamGeo, seamMat()), sg = new THREE.BufferGeometry();
+    sg.setAttribute('position', new THREE.BufferAttribute(new Float32Array(9), 3)); sg.setAttribute('uv', new THREE.BufferAttribute(new Float32Array([0.5, 0, 0, 1, 1, 1]), 2));
+    const sheet = new THREE.Mesh(sg, sheetMat());
+    for (const m of [line, sheet]) { m.visible = false; m.frustumCulled = false; m.renderOrder = 6; m.matrixAutoUpdate = false; scene.add(m); }
+    return { line, sheet, on: false, eye: V(), A: V(), B: V(), n: V(), t: 0, cutDone: false, far: 0 };
+  });
+  /** A cleave traced from her hand through them: `roll` how far from level the seam lies (radians: 0 level, to be leapt over or ducked; a quarter turn standing, to be stepped aside from). */
+  function castCleave(roll = 0) {
+    const c = seams.find((x) => !x.on); if (!c) return;
+    c.eye.copy(body.at('RHand', tmp));
+    const mid0 = targetMid(tmp2).addScaledVector(walker.vel, 0.22), to = tmp3.copy(mid0).sub(c.eye);
+    c.far = to.length(); to.normalize();
+    const across = V(to.z, 0, -to.x).normalize(), up = V().crossVectors(to, across).normalize(); if (up.y < 0) up.negate();
+    const along = across.multiplyScalar(Math.cos(roll)).addScaledVector(up, Math.sin(roll));
+    c.A.copy(mid0).addScaledVector(along, -SEAM_HALF); c.B.copy(mid0).addScaledVector(along, SEAM_HALF);
+    c.n.crossVectors(tmp.copy(c.A).sub(c.eye), tmp2.copy(c.B).sub(c.eye)).normalize();
+    c.on = true; c.t = 0; c.cutDone = false;
+    const lu = c.line.material.uniforms; lu.uA.value.copy(c.A); lu.uB.value.copy(c.B); lu.uDraw.value = 0; lu.uK.value = 0; lu.uFade.value = 1; lu.uSeed.value = Math.random() * 9;
+    const su = c.sheet.material.uniforms; su.uK.value = 0; su.uFade.value = 1;
+    c.line.visible = c.sheet.visible = true;
+    say('snap', { p: c.eye.clone() });
+  }
+  /** Whether a point is in a seam's cut: near its sheet, between its ends as her hand saw them, not beyond its reach. */
+  function inCut(c, P) {
+    const q = tmp.copy(P).sub(c.eye), off = q.dot(c.n);
+    if (Math.abs(off) > 0.8) return false;
+    q.addScaledVector(c.n, -off);
+    if (q.length() > Math.min(SEAM_REACH, c.far + 10)) return false;
+    const a = tmp2.copy(c.A).sub(c.eye), b = tmp3.copy(c.B).sub(c.eye);
+    return V().crossVectors(a, q).dot(c.n) >= -0.5 && V().crossVectors(q, b).dot(c.n) >= -0.5;
   }
   function cleavesFrame(dt) {
-    for (const c of cleaves) {
+    for (const c of seams) {
       if (!c.on) continue;
-      c.t += dt; const step = c.speed * dt; c.p.addScaledVector(c.dir, step); c.far += step; c.w += dt * 1.6;
-      // (one lying flat keeps its height over the ground it crosses)
-      if (c.hug) c.p.y += (ground(c.p.x, c.p.z) + c.hug - c.p.y) * Math.min(1, dt * 10);
-      const k = 1 - smooth(c.t, c.life - 0.3, c.life);
-      c.m.material.uniforms.uK.value = k;
-      c.m.matrix.makeBasis(tmp.copy(c.a).multiplyScalar(c.w), tmp2.copy(c.n).multiplyScalar(c.w), tmp3.copy(c.dir).multiplyScalar(c.w)).setPosition(c.p); c.m.matrixWorld.copy(c.m.matrix);
-      // (fire off its edge, ash behind it, embers; and where a horn of it drags over the ground, the ground burns)
-      for (let i = 0; i < 4; i++) {
-        const th = rnd(1.2), q = cleaveM.identity() && tmp.copy(c.p).addScaledVector(c.a, Math.sin(th) * c.w).addScaledVector(c.dir, (Math.cos(th) - 0.6) * c.w);
-        if (i < 2) booms.tongue(q.x, q.y, q.z, 0.22 + 0.22 * Math.random(), 0.3 + 0.25 * Math.random(), c.dir.x * 9 + rnd(1.5), 1.5 + Math.random() * 3, c.dir.z * 9 + rnd(1.5), i ? PALETTE.cinder : PALETTE.warm, 0.6 + 0.4 * Math.random());
-        if (i === 0) fx.spawn({ kind: 2, x: q.x, y: q.y, z: q.z, vx: rnd(0.5), vy: 0.3 + Math.random() * 0.6, vz: rnd(0.5), life: 0.9 + 0.6 * Math.random(), size: [0.3, 0.9], colour: [0.22, 0.21, 0.22], alpha: 0.4, drag: 1.5 });
-        if (i === 1) fx.spawn({ kind: 1, x: q.x, y: q.y, z: q.z, vx: rnd(2), vy: 1 + Math.random() * 2, vz: rnd(2), life: 0.5, size: [0.05, 0.02], colour: [1.8, 0.8, 0.25], grav: -5 });
-        if (c.far > 2.4 && q.y < ground(q.x, q.z) + 0.3) { c.far = 0; burnAt(q.x, q.z, 0.8, 1.3); }
-      }
-      if (ruin && ruin.touches(c.p, 0.7)) ruin.blast(tmp.copy(c.p), 1.2, 0.55);
-      // (whoever it goes through: within its breadth, at its height, as it passes them)
-      if (!c.hit && !player.felled) {
-        const q = targetMid(tmp).sub(c.p), along = q.dot(c.dir);
-        if (Math.abs(q.dot(c.n)) < 0.78 && Math.abs(q.dot(c.a)) < c.w * 0.95 && along > -1.3 && along < step + 0.7) {
-          c.hit = true;
-          entities.harm({ kind: 'blow', at: targetMid(V()), r: 1.3, amount: 24, push: 13, lift: 4, from: me });
-          booms.burst(targetMid(V()), 1.1, PALETTE.warm, 0.3); shake = Math.max(shake, 0.5);
+      c.t += dt;
+      const draw = ease(c.t / SEAM_DRAW), cutAt = SEAM_DRAW + SEAM_HOLD, lu = c.line.material.uniforms, su = c.sheet.material.uniforms;
+      lu.uDraw.value = draw;
+      const head = tmp.copy(c.A).lerp(c.B, draw);
+      // (the sheet, from her hand to as much of the seam as is written)
+      const sp = c.sheet.geometry.attributes.position; sp.setXYZ(0, c.eye.x, c.eye.y, c.eye.z); sp.setXYZ(1, c.A.x, c.A.y, c.A.z); sp.setXYZ(2, head.x, head.y, head.z); sp.needsUpdate = true;
+      if (c.t < cutAt) {
+        // (written, and smouldering: sparks off the place it is being written, ash and embers falling from the length of it)
+        if (draw < 1) for (let i = 0; i < 3; i++) fx.spawn({ kind: 1, x: head.x, y: head.y, z: head.z, vx: rnd(4), vy: rnd(4), vz: rnd(4), life: 0.3 + 0.2 * Math.random(), size: [0.07, 0.02], colour: [1.9, 0.9, 0.3], drag: 2 });
+        for (let i = Math.floor(dt * 46 * draw + Math.random()); i > 0; i--) { const q = tmp2.copy(c.A).lerp(c.B, Math.random() * draw), ash = Math.random() < 0.6; fx.spawn({ kind: ash ? 2 : 1, x: q.x, y: q.y, z: q.z, vx: rnd(0.3), vy: ash ? -0.4 : 0.6, vz: rnd(0.3), life: 0.7 + 0.6 * Math.random(), size: ash ? [0.06, 0.1] : [0.045, 0.02], colour: ash ? [0.3, 0.29, 0.3] : [1.8, 0.75, 0.22], alpha: 0.8, grav: ash ? -1.2 : -3, drag: 0.6 }); }
+        lu.uK.value = 0.25 * smooth(c.t, cutAt - 0.18, cutAt); su.uK.value = 0.12 * smooth(c.t, cutAt - 0.18, cutAt);
+      } else if (!c.cutDone) {
+        // ---- the cut: all along the sheet, fire ----
+        c.cutDone = true;
+        lu.uK.value = 1; su.uK.value = 1;
+        say('boom', { p: tmp2.copy(c.A).lerp(c.B, 0.5).clone(), big: 0.6 }); say('snap', { p: c.eye.clone() });
+        white = Math.max(white, 0.16); shake = Math.max(shake, 0.6);
+        for (let i = 0; i <= 26; i++) {
+          const q = V().copy(c.A).lerp(c.B, i / 26), g = ground(q.x, q.z);
+          if (q.y < g - 0.4) continue;
+          booms.tongue(q.x, Math.max(q.y - 0.5, g), q.z, 0.4 + 0.45 * Math.random(), 0.45 + 0.4 * Math.random(), rnd(1.5), 0, rnd(1.5), i % 3 ? PALETTE.warm : PALETTE.cinder, 0.7 + 0.4 * Math.random());
+          if (i % 3 === 0) fx.spawn({ kind: 2, x: q.x, y: q.y, z: q.z, vx: rnd(0.8), vy: 0.6 + Math.random(), vz: rnd(0.8), life: 1 + 0.7 * Math.random(), size: [0.4, 1.3], colour: [0.17, 0.16, 0.17], alpha: 0.4, drag: 1.3 });
+          if (q.y - g < 1.4 && i % 2 === 0) burnAt(q.x, q.z, 0.9, 1.6);
+          if (ruin && ruin.touches(q, 0.7)) ruin.blast(q, 1.3, 0.6);
         }
+        // (and from her hand out to the seam, along the ground where the sheet meets it)
+        for (let i = 1; i <= 7; i++) { const q = V().copy(c.eye).lerp(tmp2.copy(c.A).lerp(c.B, 0.5), i / 8), g = ground(q.x, q.z); if (Math.abs(q.y - g) < 2.2) { booms.tongue(q.x, g, q.z, 0.35 + 0.3 * Math.random(), 0.4 + 0.3 * Math.random(), 0, 0, 0, PALETTE.cinder, 0.7); if (i % 2) burnAt(q.x, q.z, 0.7, 1.2); } }
+        for (const tr of world.trees ?? []) if (tr && inCut(c, V(tr.x, ground(tr.x, tr.z) + 2, tr.z))) { tr.shake = 1; world.treeChanged?.(tr); }
+        if (!player.felled && inCut(c, targetMid(V()))) {
+          entities.harm({ kind: 'blow', at: targetMid(V()), r: 1.3, amount: 30, push: 10, lift: 5, from: me });
+          booms.burst(targetMid(V()), 1.2, PALETTE.warm, 0.3); shake = Math.max(shake, 0.8);
+        }
+      } else {
+        const k = 1 - smooth(c.t, cutAt, cutAt + SEAM_AFTER);
+        lu.uK.value = k; lu.uFade.value = k; su.uK.value = k * k; su.uFade.value = k;
+        if (c.t > cutAt + SEAM_AFTER) { c.on = false; c.line.visible = c.sheet.visible = false; }
       }
-      const hx = c.p.x - world.home[0], hz = c.p.z - world.home[1];
-      if (c.t >= c.life || Math.hypot(hx, hz) > world.edge + 10) { c.on = false; c.m.visible = false; }
     }
   }
 
-  // ---- her Vigil of Cinders: a dome of ash over the meadow, a wall of fire at its foot ----
+  // ---- her Vigil of Cinders: a cathedral of ash closed over the meadow. Its wall is painted on the inside of a ball:
+  // tall pointed windows all round, leaded in diamonds, their glass red and black and lit from behind as by a fire;
+  // dark stone between them, ribs going up from each pier to meet overhead round a rose of the same glass; a wall of
+  // fire at its foot. The day goes dark and red under it. It is lit window by window as it rises; and at its end it
+  // is broken: the glass goes first, pane by pane, then the stone, and falls. ----
   const dome = (() => {
-    const uni = { ...Object.fromEntries(Object.keys(U).map((k) => [k, U[k]])), uT: booms.clock, uK: { value: 0 } };
-    const sky = new THREE.Mesh(new THREE.SphereGeometry(1, 64, 40), new THREE.ShaderMaterial({
+    const uni = { ...Object.fromEntries(Object.keys(U).map((k) => [k, U[k]])), uT: booms.clock, uK: { value: 0 }, uLit: { value: 0 }, uBreak: { value: 0 } };
+    const sky = new THREE.Mesh(new THREE.SphereGeometry(1, 96, 64), new THREE.ShaderMaterial({
       side: THREE.BackSide, uniforms: uni,
       vertexShader: 'varying vec3 vL; void main() { vL = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-      fragmentShader: AIR + /* glsl */ `uniform float uT; uniform float uK; varying vec3 vL;
+      fragmentShader: AIR + /* glsl */ `uniform float uT; uniform float uK; uniform float uLit; uniform float uBreak; varying vec3 vL;
+        const float BAYS = 16.0;
+        // (a pane of the glass: black, or red, deep or bright, a few like embers; flickering as if a fire moved behind it)
+        vec3 pane(vec2 cell, float bay) {
+          float hsh = aHash(cell + bay * 17.3), f = 0.6 + 0.4 * aNoise(vec2(uT * 0.8 + hsh * 40.0, bay));
+          vec3 c = hsh < 0.4 ? vec3(0.012, 0.008, 0.01) : hsh < 0.72 ? vec3(0.5, 0.02, 0.025) * f : hsh < 0.93 ? vec3(1.05, 0.07, 0.05) * f : vec3(1.3, 0.42, 0.1) * f;
+          return c;
+        }
         void main() {
-          vec3 d = normalize(vL); float h = d.y;
-          // (it rises from its foot, its edge ragged and alight; and falls away from its crown the same way)
-          float edge = uK * 1.3 - 0.25 + 0.08 * aNoise3(d * 9.0 + vec3(0.0, uT * 0.3, 0.0));
-          if (h > edge) discard;
-          // (ash for a sky: dark; a low red light along its foot; slow veins of fire in it; cinders adrift, going up)
-          float veins = pow(1.0 - abs(aNoise3(d * vec3(5.0, 9.0, 5.0) + vec3(0.0, -uT * 0.045, 0.0)) - 0.5) * 2.0, 10.0);
-          float motes = smoothstep(0.82, 0.9, aNoise3(d * 70.0 + vec3(0.0, -uT * 0.5, 0.0))) * smoothstep(0.55, 0.75, aNoise3(d * 23.0 - vec3(uT * 0.05)));
-          float cloud = aNoise3(d * vec3(3.0, 6.0, 3.0) + vec3(uT * 0.02, 0.0, 0.0));
-          vec3 c = vec3(0.034, 0.03, 0.034) * (0.6 + 0.8 * cloud);
-          c += vec3(0.95, 0.2, 0.04) * exp(-max(h, 0.0) * 6.0) * 0.6;
-          c += vec3(1.4, 0.42, 0.08) * veins * (0.2 + 0.8 * exp(-max(h, 0.0) * 2.2)) * (0.7 + 0.3 * sin(uT * 1.7 + d.x * 9.0));
-          c += vec3(1.6, 0.75, 0.25) * motes * 0.9;
-          c += vec3(2.2, 0.95, 0.3) * smoothstep(0.06, 0.0, edge - h) * step(uK, 0.999);
+          vec3 d = normalize(vL); float e = asin(clamp(d.y, -1.0, 1.0)), az = atan(d.z, d.x);
+          // (it rises from its foot, its edge ragged and alight)
+          float edge = uK * 1.75 - 0.3 + 0.06 * aNoise3(d * 9.0 + vec3(0.0, uT * 0.3, 0.0));
+          if (e > edge) discard;
+          float bayF = az / 6.2831853 * BAYS, bay = floor(bayF), bx = fract(bayF) - 0.5;
+          // ---- stone: dark, a little lighter in its courses; the piers between the bays, and their ribs going up ----
+          float course = aNoise(vec2(az * 30.0, e * 26.0)) * 0.5 + 0.5 * step(0.5, fract(e * 9.0 + 0.5 * step(0.5, fract(az * 8.0))));
+          vec3 c = vec3(0.03, 0.027, 0.032) * (0.7 + 0.5 * course);
+          float pier = smoothstep(0.38, 0.47, abs(bx));
+          c = mix(c, vec3(0.055, 0.048, 0.055), pier * step(e, 0.98));
+          float broken = 0.0, glow = 0.0;
+          // ---- a window in each bay: straight sides, a pointed head; diamonds of glass in lead; a bar up its middle ----
+          float e0 = 0.07, e1 = 0.56, e2 = 0.86, halfW = 0.3;
+          float wEdge = e < e1 ? halfW : halfW * (1.0 - pow(clamp((e - e1) / (e2 - e1), 0.0, 1.0), 1.7));
+          if (e > e0 && e < e2 && abs(bx) < wEdge) {
+            vec2 q = vec2(bx * 9.0, e * 9.0 * 1.25), dq = vec2(q.x + q.y, q.x - q.y);
+            vec2 cell = floor(dq), fr = abs(fract(dq) - 0.5);
+            float lead = smoothstep(0.42, 0.47, max(fr.x, fr.y));
+            float lit = smoothstep(0.0, 0.12, uLit - aHash(vec2(bay, 3.0)) * 0.85);
+            vec3 g = pane(cell, bay) * lit;
+            // (pane by pane, at the end, it is gone: what is beyond is seen through it)
+            if (uBreak > 0.0 && uBreak * 1.5 > aHash(cell * 1.7 + bay) + 0.08) { broken = 1.0; }
+            g = mix(g, vec3(0.008), lead);
+            g = mix(g, vec3(0.012), 1.0 - smoothstep(0.012, 0.02, abs(bx)));
+            g = mix(g, vec3(0.012), 1.0 - smoothstep(0.0, 0.025, wEdge - abs(bx)));
+            c = g; glow = lit;
+          } else {
+            // (the light of the glass on the stone about it)
+            float near = (1.0 - smoothstep(0.0, 0.16, abs(bx) - wEdge)) * step(e, e2 + 0.1) * step(e0 - 0.05, e);
+            c += vec3(0.32, 0.03, 0.02) * near * uLit * 0.6;
+          }
+          // ---- overhead: the ribs come together; between them the dark, and cinders adrift in it; a rose at the crown ----
+          float zen = 1.5708 - e;
+          if (e > e2 + 0.04) {
+            float rib = 1.0 - smoothstep(0.0, 0.045 + 0.05 * (1.0 - zen), 0.5 - abs(bx));
+            float web = aNoise3(d * vec3(6.0, 9.0, 6.0) + vec3(0.0, -uT * 0.04, 0.0));
+            c = vec3(0.022, 0.02, 0.024) * (0.6 + 0.6 * web) + vec3(0.06, 0.05, 0.058) * rib;
+            c += vec3(1.3, 0.4, 0.08) * pow(1.0 - abs(web - 0.5) * 2.0, 12.0) * 0.35 * uLit;
+            c += vec3(1.5, 0.7, 0.22) * smoothstep(0.84, 0.9, aNoise3(d * 60.0 + vec3(0.0, -uT * 0.5, 0.0))) * 0.7;
+          }
+          if (zen < 0.3) {
+            float r = zen / 0.3, a = atan(d.z, d.x);
+            vec2 cell = vec2(floor(a / 6.2831853 * (r < 0.45 ? 8.0 : 16.0)), floor(r * 3.0));
+            float ring = abs(fract(r * 3.0) - 0.5), spoke = abs(fract(a / 6.2831853 * (r < 0.45 ? 8.0 : 16.0)) - 0.5);
+            vec3 g = pane(cell + 40.0, 99.0) * smoothstep(0.5, 0.9, uLit);
+            g = mix(g, vec3(0.008), max(smoothstep(0.4, 0.46, ring), smoothstep(0.42, 0.47, spoke)));
+            if (uBreak > 0.0 && uBreak * 1.5 > aHash(cell * 2.3 + 7.0) + 0.08) broken = 1.0;
+            c = mix(c, g, 1.0 - smoothstep(0.93, 1.0, r)); glow = max(glow, smoothstep(0.5, 0.9, uLit));
+          }
+          // ---- its foot: the red of the fire that stands there ----
+          c += vec3(0.9, 0.16, 0.03) * exp(-max(e, 0.0) * 9.0) * 0.55;
+          // ---- broken: the glass first, then the stone in great pieces; the edges of what is left alight ----
+          vec2 big = floor(vec2(bayF * 2.0, e * 7.0));
+          float stone = aHash(big + 5.0) * 0.75 + 0.45;
+          if (uBreak * 1.5 > stone) broken = 1.0;
+          if (broken > 0.5) discard;
+          c += vec3(2.0, 0.8, 0.25) * smoothstep(0.12, 0.0, stone - uBreak * 1.5) * step(0.001, uBreak) * 0.8;
+          c += vec3(2.2, 0.95, 0.3) * smoothstep(0.05, 0.0, edge - e) * step(uK, 0.999);
           gl_FragColor = vec4(c, 1.0);
         }`,
     }));
     const wall = new THREE.Mesh(new THREE.CylinderGeometry(0.992, 0.992, 1, 128, 1, true), new THREE.ShaderMaterial({
-      side: THREE.BackSide, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: uni,
+      side: THREE.BackSide, transparent: true, depthWrite: false, uniforms: uni,
       vertexShader: 'varying vec2 vU; void main() { vU = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-      fragmentShader: AIR + /* glsl */ `uniform float uT; uniform float uK; varying vec2 vU;
+      fragmentShader: AIR + /* glsl */ `uniform float uT; uniform float uK; uniform float uBreak; varying vec2 vU;
         void main() {
-          // (tongues of it, standing, going up; taller here and there)
-          float a = vU.x * 330.0, v = vU.y;
-          float n = aNoise3(vec3(a, v * 9.0 - uT * 2.4, 1.0)) * 0.65 + aNoise3(vec3(a * 2.7, v * 21.0 - uT * 4.3, 5.0)) * 0.35;
-          float tall = 0.55 + 0.45 * aNoise3(vec3(a * 0.22, uT * 0.25, 9.0));
-          float f = clamp((n * 1.35 - v / tall) * 2.4, 0.0, 1.0) * smoothstep(0.0, 0.04, v) * uK;
-          vec3 c = mix(vec3(0.9, 0.14, 0.03), vec3(1.0, 0.6, 0.15), smoothstep(0.25, 0.7, f));
-          c = mix(c, vec3(1.25, 1.1, 0.8), smoothstep(0.8, 1.0, f));
-          gl_FragColor = vec4(c * f * 1.5, 1.0);
+          // (fire standing at its foot, all round: flowing up, taller here and there; soot at its edge, ember, its heart)
+          float a = vU.x * 300.0, v = vU.y;
+          float n = aNoise(vec2(a, v * 7.0 - uT * 2.0)) * 0.6 + aNoise(vec2(a * 2.6 + 4.0, v * 17.0 - uT * 3.7)) * 0.4;
+          float tall = 0.5 + 0.5 * aNoise(vec2(a * 0.21, uT * 0.22));
+          float m = clamp((n * 1.3 - v / tall) * 1.6, 0.0, 1.0) * smoothstep(0.0, 0.04, v) * uK * (1.0 - uBreak);
+          if (m < 0.03) discard;
+          vec3 c = mix(vec3(0.05, 0.028, 0.032), vec3(0.42, 0.035, 0.018), smoothstep(0.03, 0.26, m));
+          c = mix(c, vec3(0.92, 0.3, 0.05), smoothstep(0.3, 0.6, m));
+          c = mix(c, vec3(1.25, 0.82, 0.32), smoothstep(0.66, 0.96, m));
+          gl_FragColor = vec4(c, smoothstep(0.03, 0.12, m));
         }`,
     }));
     for (const m of [sky, wall]) { m.visible = false; m.frustumCulled = false; scene.add(m); }
     sky.renderOrder = -1; wall.renderOrder = 5;
     return { sky, wall, uni };
   })();
-  // on: it is there (rising, standing, falling); live: it stands, and she is all about them in it
-  const dom = { on: false, live: false, seen: 0, t: 0, C: V(), next: 0, k: 0 };
+  // on: it is there (the hush before it, rising, standing, broken); live: it stands, and she is all about them in it
+  const DOME_HUSH = 0.55;
+  const dom = { on: false, live: false, seen: 0, t: 0, C: V(), next: 0, k: 0, dark: 0, marked: false, broke: false };
   function domStart() {
-    dom.on = true; dom.live = false; dom.t = 0; dom.k = 0; dom.next = 1.6;
+    dom.on = true; dom.live = false; dom.t = 0; dom.k = 0; dom.dark = 0; dom.next = 2; dom.marked = false; dom.broke = false;
     dom.C.copy(me.pos); dom.C.y = ground(me.pos.x, me.pos.z);
     dome.sky.position.copy(dom.C); dome.sky.scale.setScalar(DOME_R); dome.sky.visible = true;
     dome.wall.position.copy(dom.C).setY(dom.C.y + 4); dome.wall.scale.set(DOME_R, 30, DOME_R); dome.wall.visible = true;
-    say('rage'); shake = Math.max(shake, 0.9);
+    dome.uni.uBreak.value = 0; dome.uni.uLit.value = 0; dome.uni.uK.value = 0;
+    say('rage'); say('word', { n: 2 }); shake = Math.max(shake, 0.9);
   }
-  function domEnd() { dom.on = dom.live = false; dom.k = 0; dome.sky.visible = dome.wall.visible = false; }
+  function domEnd() { dom.on = dom.live = false; dom.k = 0; dom.dark = 0; dome.sky.visible = dome.wall.visible = false; }
+  /** A point of its wall (the world), `az` round it and `el` up it (radians). */
+  const onWall = (az, el, out = V()) => out.set(dom.C.x + Math.cos(az) * Math.cos(el) * DOME_R, dom.C.y + Math.sin(el) * DOME_R, dom.C.z + Math.sin(az) * Math.cos(el) * DOME_R);
   function domFrame(dt) {
     if (!dom.on) return;
     dom.t += dt;
+    const tRise = DOME_HUSH + DOME_RISE, tEnd = tRise + DOME_LIVE;
     // (she is brought down in it: it does not outlast her)
-    if (phase === 'fall' && dom.t < DOME_RISE + DOME_LIVE) dom.t = DOME_RISE + DOME_LIVE;
-    const falling = dom.t > DOME_RISE + DOME_LIVE;
-    dom.k = falling ? 1 - smooth(dom.t, DOME_RISE + DOME_LIVE, DOME_RISE + DOME_LIVE + DOME_FALL) : ease(dom.t / DOME_RISE);
-    dom.live = dom.t > DOME_RISE && !falling && phase === 'fight';
-    dome.uni.uK.value = dom.k;
-    if (dom.t > DOME_RISE + DOME_LIVE + DOME_FALL || (phase !== 'fight' && phase !== 'fall')) { domEnd(); return; }
+    if (phase === 'fall' && dom.t < tEnd) dom.t = tEnd;
+    const breaking = dom.t > tEnd, bk = breaking ? clamp((dom.t - tEnd) / DOME_FALL, 0, 1) : 0;
+    dom.k = clamp((dom.t - DOME_HUSH) / DOME_RISE, 0, 1);
+    dom.live = dom.t > tRise && !breaking && phase === 'fight';
+    dome.uni.uK.value = ease(dom.k); dome.uni.uLit.value = clamp((dom.t - DOME_HUSH - DOME_RISE * 0.45) / 1.8, 0, 1); dome.uni.uBreak.value = bk;
+    // (how dark the day is under it: all but out in the hush before it, then dim and red; and the light back as it breaks)
+    const inside = Math.hypot(camera.position.x - dom.C.x, camera.position.z - dom.C.z) < DOME_R ? 1 : 0;
+    const want = (dom.t < DOME_HUSH ? 0.86 : breaking ? 0.56 * (1 - smooth(bk, 0.25, 0.9)) : lerp(0.86, 0.56, smooth(dom.t, DOME_HUSH, tRise))) * inside;
+    dom.dark += (want - dom.dark) * Math.min(1, dt * 7);
+    if (dom.t > tEnd + DOME_FALL || (phase !== 'fight' && phase !== 'fall')) { domEnd(); return; }
+    const T = target();
+    // ---- as it closes, the ground is marked by it: burnt in a great cross through where she stood, a ring of pits about that, its foot scorched ----
+    if (!dom.marked && dom.t > tRise) {
+      dom.marked = true;
+      say('word', { n: 2 }); shake = Math.max(shake, 0.7);
+      for (let arm = 0; arm < 4; arm++) for (let i = 1; i <= 6; i++) { const x = dom.C.x + Math.cos(arm * Math.PI / 2) * i * 5.5, z = dom.C.z + Math.sin(arm * Math.PI / 2) * i * 5.5; later(i * 0.05, () => { if (ground(x, z) > world.water) { fire?.scorch(x, z, 3); burnAt(x, z, 1.6, 2.4); booms.tongue(x, ground(x, z), z, 0.9, 0.7, 0, 0, 0, PALETTE.cinder, 0.8); } }); }
+      for (let i = 0; i < 8; i++) { const a = (i / 8) * TAU + 0.39, x = dom.C.x + Math.cos(a) * 10, z = dom.C.z + Math.sin(a) * 10; later(0.35 + i * 0.06, () => { if (world.digs && ground(x, z) > world.water + 0.3 && !ruin?.touches(V(x, ground(x, z) + 1, z), 2)) world.dig(x, z, 2.4, 0.55); boom(V(x, ground(x, z) + 0.5, z), 2, { power: 0.3, dark: 0.3, quiet: i > 1, pal: PALETTE.cinder }); }); }
+    }
     // (cinders and ash coming down about whoever is in it)
     const e = camera.position;
-    for (let i = Math.floor(dt * 70 * dom.k + Math.random()); i > 0; i--) {
+    for (let i = Math.floor(dt * 70 * dom.k * (1 - bk) + Math.random()); i > 0; i--) {
       const ember = Math.random() < 0.35;
       fx.spawn({ kind: ember ? 1 : 2, x: e.x + rnd(13), y: e.y + 1 + Math.random() * 7, z: e.z + rnd(13), vx: rnd(0.5), vy: ember ? 0.6 + Math.random() : -0.5 - Math.random() * 0.5, vz: rnd(0.5), life: 2 + 2 * Math.random(), size: ember ? [0.045, 0.02] : [0.06, 0.09], colour: ember ? [1.7, 0.7, 0.2] : [0.36, 0.34, 0.35], alpha: 0.8, grav: ember ? 0.3 : -0.25, drag: 0.5 });
     }
     // (none leave it: its wall burns whoever comes to it, and sends them back)
-    const T = target(), dx = T.x - dom.C.x, dz = T.z - dom.C.z, far = Math.hypot(dx, dz);
-    if (dom.k > 0.8 && far > DOME_R - 2.5) {
+    const dx = T.x - dom.C.x, dz = T.z - dom.C.z, far = Math.hypot(dx, dz);
+    if (dom.k > 0.8 && !breaking && far > DOME_R - 2.5) {
       walker.feet.x = dom.C.x + (dx / far) * (DOME_R - 2.6); walker.feet.z = dom.C.z + (dz / far) * (DOME_R - 2.6);
       walker.vel.x -= (dx / far) * 9 * dt * 10; walker.vel.z -= (dz / far) * 9 * dt * 10;
       if (Math.random() < dt * 4) entities.harm({ kind: 'fire', at: targetMid(V()), r: 1.5, amount: 4, from: me });
     }
+    // ---- its end: three cleaves traced through them at once; then the glass goes, pane by pane, and the stone after it, and falls ----
+    if (breaking) {
+      if (!dom.broke) {
+        dom.broke = true;
+        say('rage'); say('word', { n: 2 }); shake = Math.max(shake, 1.2); white = Math.max(white, 0.3);
+        if (phase === 'fight' && body && veil < 0.5) for (const roll of [0, 1.05, -1.05]) castCleave(roll);
+        if (world.digs && dom.C.y > world.water + 0.3) later(0.7, () => { world.dig(dom.C.x, dom.C.z, 5, 1); fire?.scorch(dom.C.x, dom.C.z, 8); });
+      }
+      // (what falls of it: red glass and black, and burning stone, from all round and from overhead)
+      for (let i = Math.floor(dt * 240 * (1 - bk) * (1 - bk) + Math.random()); i > 0; i--) {
+        const p = onWall(Math.random() * TAU, 0.08 + Math.random() * 1.4, tmp), red = Math.random() < 0.55, inx = (dom.C.x - p.x) / DOME_R, inz = (dom.C.z - p.z) / DOME_R;
+        fx.spawn({ kind: 4, x: p.x, y: p.y, z: p.z, vx: inx * (2 + Math.random() * 8), vy: rnd(2), vz: inz * (2 + Math.random() * 8), life: 2.2 + 1.5 * Math.random(), size: [1.4 + Math.random() * 1.8, 1.0], colour: red ? [0.95, 0.06, 0.05] : [0.04, 0.03, 0.04], grav: -9 });
+        if (Math.random() < 0.3) fx.spawn({ kind: 1, x: p.x, y: p.y, z: p.z, vx: inx * 6 + rnd(3), vy: rnd(3), vz: inz * 6 + rnd(3), life: 1.5, size: [0.5, 0.2], colour: [1.9, 0.8, 0.25], grav: -6 });
+      }
+      return;
+    }
     if (!dom.live) return;
-    // (her litany: over and over, a ring of fire stands up round them, a way out of it left here and there)
+    // (her litany: over and over, a bell, and a ring of fire stands up round them, a way out of it left here and there)
     dom.next -= dt;
     if (dom.next <= 0) {
       dom.next = 2.3 + 0.6 * Math.random();
+      say('word', { n: 1 });
       const n = 9, gap = Math.floor(Math.random() * n), rr = 5 + Math.random() * 2, a0 = Math.random() * TAU;
       for (let i = 0; i < n; i++) { if (i === gap || i === (gap + 1) % n) continue; const a = a0 + (i / n) * TAU; mark(V(T.x + Math.sin(a) * rr, 0, T.z + Math.cos(a) * rr), 0.95 + 0.03 * i, 2.1, 14); }
     }
@@ -765,7 +881,7 @@ export function createLize({ air, world, ruin, fx, fire, scene, camera, walker, 
         return;
       }
       case 'stations': {
-        // (about them, at one station after another: out of ash, a cleave cut at them from there, and gone again; and at the last, behind them)
+        // (about them, at one station after another: out of ash, a cleave traced through them from there, and gone again; and at the last, behind them)
         if (!a.stage) { a.stage = 'go'; a.i = 0; a.n = life / LIFE < 0.5 ? 4 : 3; a.base = Math.random() * TAU; a.s = 0; a.turn = Math.random() < 0.5 ? 1 : -1; ashOff(8); say('dive', { p: me.pos.clone() }); }
         a.s += dt;
         if (a.stage === 'go') {
@@ -780,7 +896,7 @@ export function createLize({ air, world, ruin, fx, fire, scene, camera, walker, 
           // (her right arm drawn back across her, alight)
           veilWant = 0; faceT(18); snap = 18; armWant = 1;
           W.hips = [0, -0.05, 0]; W.hipTurn = [0, 22, 0]; W.chest = [6, 30, 0]; W.head = [4, -20, 0]; W.armR = { at: [0.22, 1.25, 0.12], bend: [-0.4, -1, -0.3] }; W.armL = { at: [0.3, 1.0, -0.1], bend: [1, -0.3, -0.5] };
-          if (a.s > 0.3) { castCleave([0, 0.6, -0.6, 1.35][a.i % 4] * (a.turn), 2.8); a.stage = 'cut'; a.s = 0; }
+          if (a.s > 0.3) { castCleave([0, 0.6, -0.6, 1.35][a.i % 4] * (a.turn)); a.stage = 'cut'; a.s = 0; }
         } else {
           // (and across: the cleave is gone from her hand)
           snap = 38; armWant = 1; veilWant = a.s > 0.16 ? 1 : 0;
@@ -791,7 +907,7 @@ export function createLize({ air, world, ruin, fx, fire, scene, camera, walker, 
         return;
       }
       case 'cleave': {
-        // (her right arm drawn back across her, alight; then cut across the air before her, and a crescent of fire goes from it; brought low, a second, and a third)
+        // (her right arm drawn back across her, alight; then drawn across the air before her, and a seam of embers is written through them, and cut; brought low, a second, and a third)
         faceT(12); armWant = 1;
         const cuts = life / LIFE < 0.35 ? 3 : life / LIFE < 0.65 ? 2 : 1, each = 1 / cuts, i = Math.min(cuts - 1, Math.floor(u / each)), v = (u - i * each) / each, back = i % 2 === 1;
         if (v < 0.45) {
@@ -804,7 +920,7 @@ export function createLize({ air, world, ruin, fx, fire, scene, camera, walker, 
           W.hipTurn = [0, back ? 20 : -20, 0]; W.chest = [10, back ? 30 : -32, 0]; W.head = [2, back ? -12 : 14, 0];
           W.armR = { at: back ? [0.3, 1.15, 0.3] : [-0.62, 1.2, 0.3], bend: [-0.4, -1, -0.2] }; W.armL = { at: [0.25, 1.05, -0.2], bend: [1, -0.3, -0.5] };
         }
-        if (v >= 0.45 && !a.done['c' + i]) { a.done['c' + i] = true; castCleave([0, 0.62, 1.35][i] * (Math.random() < 0.5 ? 1 : -1) + rnd(0.08), 3); }
+        if (v >= 0.45 && !a.done['c' + i]) { a.done['c' + i] = true; castCleave([0, 0.62, 1.35][i] * (Math.random() < 0.5 ? 1 : -1) + rnd(0.08)); }
         break;
       }
       case 'vigil': {
@@ -816,7 +932,7 @@ export function createLize({ air, world, ruin, fx, fire, scene, camera, walker, 
         W.armL = { at: [lerp(0.035, 0.5, open), lerp(1.0, 1.24, k) + 0.1 * open, lerp(0.17, 0.12, open)], bend: [1, -0.8, -0.2] }; W.armR = { at: [lerp(-0.035, -0.5, open), lerp(1.0, 1.24, k) + 0.1 * open, lerp(0.17, 0.12, open)], bend: [-1, -0.8, -0.2] };
         a.tuck = 0;
         if (once('say', 0.12)) hud?.words(['Vigil of Cinders'], 1, ['name']);
-        if (once('rise', 0.4)) { domStart(); body.gust(V(0, 7, 0)); for (let i = 0; i < 10; i++) { const ang = (i / 10) * TAU, p = V(me.pos.x + Math.sin(ang) * 3, ground(me.pos.x, me.pos.z) + 0.5, me.pos.z + Math.cos(ang) * 3); later(i * 0.03, () => boom(p, 1.6, { power: 0, dark: 0, scorch: false, quiet: i > 0, pal: PALETTE.cinder })); } }
+        if (once('rise', 0.3)) { domStart(); body.gust(V(0, 7, 0)); for (let i = 0; i < 10; i++) { const ang = (i / 10) * TAU, p = V(me.pos.x + Math.sin(ang) * 3, ground(me.pos.x, me.pos.z) + 0.5, me.pos.z + Math.cos(ang) * 3); later(i * 0.03, () => boom(p, 1.6, { power: 0, dark: 0, scorch: false, quiet: i > 0, pal: PALETTE.cinder })); } }
         if (u > 0.85) { hover = 0; hud?.quiet(); }
         if (u >= 1) { hover = 0; lastAct = 'vigil'; }
         break;
@@ -1404,7 +1520,7 @@ export function createLize({ air, world, ruin, fx, fire, scene, camera, walker, 
     /** (for trying it: what she does next) */
     force(kind) { if (phase === 'fight') { if (kind === 'escape') escape(); else begin(kind, { dur: { punch: 0.62, kick: 0.66, burst: 0.95, dash: 0.75, throw: 0.95, chain: 1.25, snap: 1.5, dive: 3.2, fireworks: 5.2, flick: 1.15, lance: 9, ashstep: 9, stations: 99, cleave: 1, vigil: 3, grab: 99 }[kind] ?? 1 }); } },
     /** Her Vigil of Cinders: where it is, how wide, and how far risen (0 to 1). */
-    get vigil() { return dom.on ? { centre: dom.C, radius: DOME_R, k: dom.k, live: dom.live } : null; },
+    get vigil() { return dom.on ? { centre: dom.C, radius: DOME_R, k: dom.k, live: dom.live, dark: dom.dark } : null; },
     /** (for looking at her: she stands, and does nothing of herself) */
     set still(v) { still = Boolean(v); },
     /** (for trying it: whether she has hold of them) */
@@ -1415,7 +1531,7 @@ export function createLize({ air, world, ruin, fx, fire, scene, camera, walker, 
       me.alive = false; entities.remove(me);
       phase = 'idle'; t = 0; if (act?.kind === 'grab') player.release(me); act = null; hover = 0; lockK = false; grabLock = false; viewWant = 0; view.k = 0; cineFov = 0; sparks.length = 0; endFor = 0; gone = 0; white = 0;
       queue.length = 0; fuse.on = false; veil = veilWant = 0; me.solid = true; burns.length = 0; domEnd(); dom.seen = 0;
-      for (const c of cleaves) { c.on = false; c.m.visible = false; }
+      for (const c of seams) { c.on = false; c.line.visible = c.sheet.visible = false; }
       for (const b of bombs) { b.on = false; b.m.visible = false; }
       for (const m of marks) { m.on = false; m.m.visible = false; }
       if (body) { body.root.visible = false; body.own.uGone.value = 0; body.own.uFuse.value = 0; body.ghostsClear(); }
