@@ -15,13 +15,14 @@ upto = lambda s: ORDER.index(SECTION) >= ORDER.index(s)
 
 # ---------------------------------------------------------------- start clean (only what is ours)
 for o in list(bpy.data.objects):
-    if o.name.startswith(('Reze', 'RZ ')) or o.name == 'Cube':
+    if o.name.startswith(('Reze', 'RZ ', 'SM_Reze', 'ARM_Reze', 'LGT_Reze')) or o.name == 'Cube':
         bpy.data.objects.remove(o, do_unlink=True)
 for coll in [bpy.data.meshes, bpy.data.curves, bpy.data.armatures, bpy.data.materials, bpy.data.images]:
     for b in list(coll):
         if b.users == 0:
             coll.remove(b)
-COL = bpy.data.collections.get('Reze') or bpy.data.collections.new('Reze')
+COL = bpy.data.collections.get('COL_Reze') or bpy.data.collections.get('Reze') or bpy.data.collections.new('COL_Reze')
+COL.name = 'COL_Reze'
 if COL.name not in bpy.context.scene.collection.children:
     bpy.context.scene.collection.children.link(COL)
 
@@ -39,6 +40,16 @@ def apply_all(ob):
     ob.data = me
     if old.users == 0:
         bpy.data.meshes.remove(old)
+    return ob
+
+
+def retopo(ob, faces):
+    """Laid out again in clean quads over the same shape (QuadriFlow): few poles, even flow, so many faces."""
+    for o in bpy.context.selected_objects:
+        o.select_set(False)
+    bpy.context.view_layer.objects.active = ob; ob.select_set(True)
+    bpy.ops.object.quadriflow_remesh(mode='FACES', target_faces=faces, use_mesh_symmetry=True, use_preserve_sharp=False, use_preserve_boundary=False, smooth_normals=False, seed=0)
+    ob.select_set(False)
     return ob
 
 
@@ -255,6 +266,7 @@ def make_body(name, res=0.0034):
     rm = body.modifiers.new('Even', 'REMESH'); rm.mode = 'VOXEL'; rm.voxel_size = 0.0052; rm.adaptivity = 0.0
     cs = body.modifiers.new('Settle', 'CORRECTIVE_SMOOTH'); cs.iterations = 6; cs.smooth_type = 'LENGTH_WEIGHTED'; cs.use_only_smooth = True
     apply_all(body)
+    retopo(body, 14000)
     smooth_shade(body)
     return body
 
@@ -296,6 +308,7 @@ def make_head(name, res=0.0016):
     rm = out.modifiers.new('Even', 'REMESH'); rm.mode = 'VOXEL'; rm.voxel_size = 0.0017
     cs = out.modifiers.new('Settle', 'CORRECTIVE_SMOOTH'); cs.iterations = 8; cs.use_only_smooth = True
     apply_all(out)
+    retopo(out, 9000)
     # (her ears: made apart and set on, between the height of her brow and of her nose: a rim, a hollow in it, a lobe)
     bm = bmesh.new(); bm.from_mesh(out.data)
     for k in (1, -1):
@@ -478,6 +491,9 @@ def hair_base(name):
     bpy.data.objects.remove(ob); bpy.data.metaballs.remove(mb)
     bm = bmesh.new(); bm.from_mesh(me); bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=1e-5); bm.to_mesh(me); bm.free()
     ls = out.modifiers.new('Smooth', 'LAPLACIANSMOOTH'); ls.lambda_factor = 0.5; ls.iterations = 4; ls.use_volume_preserve = True
+    # (laid out evenly, and lighter: it does not bend, being carried whole by her head)
+    rm = out.modifiers.new('Even', 'REMESH'); rm.mode = 'VOXEL'; rm.voxel_size = 0.0042
+    dec = out.modifiers.new('Lighter', 'DECIMATE'); dec.ratio = 0.6
     apply_all(out)
     smooth_shade(out)
     return out, BUN
@@ -505,8 +521,14 @@ def clump(verts, faces, pts, W, Hh, out_hint=None, ring=10, start=0.0):
         for j in range(ring):
             a = base + i * ring + j; b = base + i * ring + (j + 1) % ring
             faces.append((a, b, b + ring, a + ring))
-    faces.append(tuple(base + j for j in range(ring - 1, -1, -1)))
-    faces.append(tuple(base + (n - 1) * ring + j for j in range(ring)))
+    for cap_i, ring_start in ((0, base), (1, base + (n - 1) * ring)):
+        c = Vector((0, 0, 0))
+        for j in range(ring):
+            c += Vector(verts[ring_start + j])
+        verts.append(tuple(c / ring)); ci = len(verts) - 1
+        for j in range(ring):
+            a, b = ring_start + j, ring_start + (j + 1) % ring
+            faces.append((b, a, ci) if cap_i == 0 else (a, b, ci))
 
 
 def bezier(p0, p1, p2, p3, n=20):
@@ -556,7 +578,7 @@ def make_hair(prefix):
         clump(V_, F_, bezier(r0, r0 + Vector((dx * 0.5, 0.012, -0.03)), r0 + Vector((dx * 1.2, 0.004, -ln * 0.75)), r0 + Vector((dx * 1.6, -0.006, -ln))), 0.02, 0.006, out_hint=Vector((0, 1, 0)))
     me = bpy.data.meshes.new(prefix + ' locks'); me.from_pydata(V_, [], F_); me.update()
     locks = link(bpy.data.objects.new(prefix + ' locks', me))
-    sub = locks.modifiers.new('Sub', 'SUBSURF'); sub.levels = 2; sub.render_levels = 2
+    sub = locks.modifiers.new('Sub', 'SUBSURF'); sub.levels = 1; sub.render_levels = 1
     smooth_shade(locks)
     # (the tie: a dark band round the root of the knot)
     tie = ring_tube(prefix + ' tie', BUN + Vector((0, 0.006, -0.004)), 0.014, 0.014, 0.004)
@@ -976,8 +998,8 @@ def pose_girl(arm):
     L_up, L_fo = (EL - SH).length, (WR - EL).length
     # (the right arm: the hand at her throat, the elbow out to her side and forward)
     S = arm.pose.bones['armR'].head.copy()
-    e, w = two_bone(S, Vector((-0.045, -0.075, 1.385)), L_up, L_fo, Vector((-1, -0.3, -0.25)))
-    aim(arm, 'armR', e); aim(arm, 'foreR', w); aim(arm, 'handR', Vector((-0.01, -0.06, 1.43)))
+    e, w = two_bone(S, Vector((-0.085, -0.09, 1.345)), L_up, L_fo, Vector((-1, -0.15, 0.45)))
+    aim(arm, 'armR', e); aim(arm, 'foreR', w); aim(arm, 'handR', Vector((-0.02, -0.07, 1.41)))
     # (the left arm: down, a little out from her, the hand turned in)
     S = arm.pose.bones['armL'].head.copy()
     e, w = two_bone(S, Vector((0.33, -0.05, 0.93)), L_up, L_fo, Vector((0.3, 1, 0)))
@@ -1060,7 +1082,7 @@ if upto('clothes'):
     M.update({
         'white': toon('RZ white', C['white'], C['whiteS'], rim=0.1), 'shorts': toon('RZ shorts', C['shorts'], C['shortsS'], rim=0.16),
         'stock': toon('RZ stockings', C['stock'], C['stockS'], spec=0.18, rim=0.2), 'shoe': toon('RZ loafers', C['shoe'], C['shoeS'], spec=0.3, rim=0.15),
-        'black': toon('RZ black', C['black'], C['blackS'], spec=0.2, rim=0.2), 'metal': toon('RZ metal', C['metal'], C['metalS'], spec=0.6, rim=0.3)})
+        'black': M.get('black') or toon('RZ black', C['black'], C['blackS'], spec=0.2, rim=0.2), 'metal': toon('RZ metal', C['metal'], C['metalS'], spec=0.6, rim=0.3)})
     WEAR = {'placket': 'white', **{f'button{i}': 'metal' for i in range(8)}, 'shirt': 'white', 'collar': 'white', 'flap1': 'white', 'flap-1': 'white', 'shorts': 'shorts', 'band': 'shorts', 'stockings': 'stock', 'shoes': 'shoe', **{f'{n}{k}': ('shoe' if n != 'sole' else 'black') for n in ('loafer', 'sole', 'strap') for k in (1, -1)},
             'bow1': 'black', 'bow-1': 'black', 'tail1': 'black', 'tail-1': 'black', 'choker': 'black', 'ring': 'metal'}
     for k, ob in dress_girl(body, 'RZ girl').items():
@@ -1116,4 +1138,34 @@ for o in bpy.data.objects:
 cam = sc.camera
 cam.location = (0, -3.4, 0.86); cam.rotation_euler = (math.radians(90), 0, 0); cam.data.lens = 50
 sc.render.resolution_x, sc.render.resolution_y = 1000, 1200
-print('built to', SECTION, [o.name for o in COL.objects])
+# (every mesh unwrapped, its own UV map, the face keeping its painting's map beside it)
+if upto('all'):
+    meshes = [o for o in COL.objects if o.type == 'MESH']
+    for o in meshes:
+        if 'UVMap' not in o.data.uv_layers:
+            uvl = o.data.uv_layers.new(name='UVMap')
+        o.data.uv_layers.active = o.data.uv_layers['UVMap']
+        o.data.uv_layers['UVMap'].active_render = True
+    for o in bpy.context.selected_objects:
+        o.select_set(False)
+    for o in meshes:
+        o.select_set(True)
+    bpy.context.view_layer.objects.active = meshes[0]
+    bpy.ops.object.mode_set(mode='EDIT')
+    bpy.ops.mesh.select_all(action='SELECT')
+    bpy.ops.uv.smart_project(angle_limit=math.radians(66), island_margin=0.003)
+    bpy.ops.object.mode_set(mode='OBJECT')
+    for o in meshes:
+        o.select_set(False)
+    # (the names the pack asks for: SM_ meshes, ARM_ rigs, MAT_ materials, LGT_ lights)
+    for o in list(COL.objects):
+        n = o.name
+        if n.startswith('RZ '):
+            parts = n[3:].split(' ')
+            who = parts[0].capitalize()
+            rest = '_'.join(w.capitalize() for w in parts[1:]) or 'Main'
+            o.name = ('ARM_Reze_' + who) if o.type == 'ARMATURE' else ('LGT_Reze_' + rest if o.type == 'LIGHT' else f'SM_Reze_{who}_{rest}')
+    for m in bpy.data.materials:
+        if m.name.startswith('RZ '):
+            m.name = 'MAT_Reze_' + '_'.join(w.capitalize() for w in m.name[3:].split(' '))
+print('built to', SECTION, len(COL.objects), 'objects')
