@@ -32,8 +32,8 @@ const t0 = Date.now(), at = (s) => p.waitForTimeout(Math.max(0, s * 1000 - (Date
 await ev(() => window.lab.spells.press());
 await at(1.5); await shot('0-words');
 await at(2.9); console.log(JSON.stringify(await state()));
-// (the beats after the last word, at 2.4 s: the embers, her in the ash, her hand up, closed, alight, the smoke, the pose)
-for (const [s, name] of [[3.0, '1-embers'], [4.0, '2-ash'], [5.2, '3-flame'], [6.0, '4-closed'], [6.55, '5-alight'], [7.0, '6-smoke'], [8.2, '7-pose'], [9.0, '8-pose2']]) { await at(s); await shot(name); console.log(name, JSON.stringify(await state())); }
+// (the beats after the last word, at 2.4 s: the embers, her walking out of the ash, stopped, the flame, her hands closed, alight, her arms open, the pose)
+for (const [s, name] of [[3.0, '1-embers'], [4.4, '2-walk'], [5.4, '3-stops'], [7.6, '4-flame'], [8.35, '5-closed'], [8.95, '6-alight'], [10.4, '7-open'], [11.6, '8-pose']]) { await at(s); await shot(name); console.log(name, JSON.stringify(await state())); }
 await ev(() => window.lab.spells.release());
 for (let i = 0; i < 12; i++) { await p.waitForTimeout(500); console.log('fight', (i + 1) * 0.5, JSON.stringify(await state())); if (i % 4 === 3) await shot(`fight-${i}`); }
 if (args.includes('--close')) {
@@ -41,9 +41,9 @@ if (args.includes('--close')) {
   await p.waitForTimeout(300); await shot('close');
 }
 if (args.includes('--moves')) {
-  for (const k of (val('only', '') ? val('only', '').split(',') : ['ashstep', 'punch', 'kick', 'dash', 'throw', 'snap', 'chain', 'burst', 'dive', 'flick', 'lance', 'fireworks'])) {
+  for (const k of (val('only', '') ? val('only', '').split(',') : ['ashstep', 'cleave', 'stations', 'vigil', 'punch', 'kick', 'dash', 'throw', 'snap', 'chain', 'burst', 'dive', 'flick', 'lance', 'fireworks'])) {
     await ev((k) => window.lab.lize.force(k), k);
-    await p.waitForTimeout(k === 'fireworks' ? 2500 : k === 'dive' ? 1300 : 500); await shot(`move-${k}`);
+    await p.waitForTimeout(k === 'fireworks' || k === 'vigil' ? 2500 : k === 'dive' || k === 'stations' ? 1300 : 500); await shot(`move-${k}`);
     await p.waitForTimeout(k === 'fireworks' ? 3000 : 1200);
     console.log(k, JSON.stringify(await state()));
   }

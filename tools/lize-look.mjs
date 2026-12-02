@@ -19,7 +19,8 @@ await p.waitForTimeout(1500);
 await look('front', 2.3, 0.5, 1.5); await look('side', 0.2, 2.4, 1.4); await look('back', -2.4, 0.6, 1.6); await look('face', 1.0, 0.25, 1.75, 1.72);
 for (const k of (process.argv[2] ?? 'ashstep,kick,lance').split(',')) {
   await ev((k) => window.lab.lize.force(k), k);
-  for (let i = 0; i < 5; i++) { await p.waitForTimeout(170); await look(`${k}-${i}`, 4.2, 2.0, 1.9, 1.2); }
+  const far = k === 'vigil' ? 9 : k === 'stations' || k === 'cleave' ? 7 : 4.2;
+  for (let i = 0; i < (k === 'vigil' ? 9 : 6); i++) { await p.waitForTimeout(k === 'vigil' ? 500 : 190); await look(`${k}-${i}`, far, far * 0.5, 1.9 + far * 0.12, 1.2); }
   await p.waitForTimeout(1200);
 }
 console.log('errors', errors);

@@ -116,6 +116,25 @@ function lineMaterial(air, own) {
   return m;
 }
 
+// (what is left of her where she was: her shape in ash, its edges alight, burning away upward)
+function ghostMaterial(air, age) {
+  const m = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, depthWrite: false, side: THREE.DoubleSide });
+  m.onBeforeCompile = (s) => {
+    air.share(s);
+    s.uniforms.uAge = age;
+    s.vertexShader = 'uniform float uAge; varying vec3 vRest;\n' + s.vertexShader.replace('#include <begin_vertex>', 'vec3 transformed = position + normal * 0.012 * uAge + vec3(0.0, 0.1 * uAge * uAge, 0.0); vRest = position;');
+    s.fragmentShader = AIR + 'uniform float uAge; varying vec3 vRest;\n' + s.fragmentShader.replace('#include <opaque_fragment>', /* glsl */ `
+  // (eaten from its edges inward and from its feet up, the eating alight)
+  float n = aNoise3(vRest * 13.0) * 0.6 + aNoise3(vRest * 37.0 + 2.0) * 0.4, gone = uAge * 1.25 - 0.12 + (1.0 - vRest.y / 1.8) * 0.12 * uAge;
+  if (n < gone) discard;
+  float edge = 1.0 - smoothstep(0.0, 0.1, n - gone);
+  vec3 c = mix(vec3(0.13, 0.12, 0.13), vec3(2.4, 0.85, 0.2), edge) + vec3(1.2, 0.3, 0.06) * pow(aNoise3(vRest * 60.0 - vec3(0.0, uNow * 1.5, 0.0)), 5.0) * 2.0;
+  gl_FragColor = vec4(c, mix(0.5 * (1.0 - 0.6 * uAge), 1.0, edge));`);
+  };
+  m.customProgramCacheKey = () => 'lize-ghost';
+  return m;
+}
+
 /** Her shape, read from the file. */
 function parse(buf) {
   const dv = new DataView(buf);
@@ -252,6 +271,20 @@ export async function loadBody({ air, url = './models/lize.bin', face = './model
   root.visible = false;
   const springs = createSprings(J, bones, B, head.springs, rig);
 
+  // ---- what she leaves where she was: her shape as she stood then, in ash, burning away ----
+  const GHOST_LIFE = 0.5, ghostRoot = new THREE.Group();
+  const ghosts = Array.from({ length: 8 }, () => {
+    const frozen = bones.map(() => { const o = new THREE.Bone(); o.matrixAutoUpdate = false; o.matrixWorldAutoUpdate = false; return o; });
+    const skel = new THREE.Skeleton(frozen, skeleton.boneInverses.map((m) => m.clone()));
+    const age = { value: 1 }, skin = new THREE.SkinnedMesh(geo, ghostMaterial(air, age));
+    skin.bindMode = 'detached'; skin.bind(skel, mesh.bindMatrix); skin.bindMatrixInverse.identity();
+    skin.matrixAutoUpdate = false; skin.matrixWorldAutoUpdate = false; skin.matrixWorld.identity();
+    skin.frustumCulled = false; skin.visible = false; skin.renderOrder = 3; skin.raycast = () => {};
+    ghostRoot.add(skin);
+    return { skin, frozen, skel, age, t: 9 };
+  });
+  let ghostAt = 0;
+
   // ---- posing (as the Divine General is posed: mahoraga-body.js) ----
   const posed = J.map((j, i) => (j.spring ? null : bones[i])).filter(Boolean);
   const q = new THREE.Quaternion(), q2 = new THREE.Quaternion(), pq = new THREE.Quaternion(), e = new THREE.Euler(0, 0, 0, 'YXZ');
@@ -293,6 +326,15 @@ export async function loadBody({ air, url = './models/lize.bin', face = './model
     set arm(k) { own.uArm.value = k; },
     /** What swings, as it hangs, at once; and a gust through it (m/s; `only`: 'hair', 'cape', 'skirt'). */
     settle() { springs.settle(); },
+    /** What she leaves behind her (to be put in the world, not carried by her): `ghost()` leaves her shape as she is now; `ghostsFrame(dt)` burns them away. */
+    ghosts: ghostRoot,
+    ghost() {
+      const g = ghosts[ghostAt++ % ghosts.length];
+      for (let i = 0; i < bones.length; i++) g.frozen[i].matrixWorld.copy(bones[i].matrixWorld);
+      g.skel.update(); g.t = 0; g.age.value = 0; g.skin.visible = true;
+    },
+    ghostsFrame(dt) { for (const g of ghosts) { if (!g.skin.visible) continue; g.t += dt; g.age.value = Math.min(1, g.t / GHOST_LIFE); if (g.t >= GHOST_LIFE) g.skin.visible = false; } },
+    ghostsClear() { for (const g of ghosts) { g.skin.visible = false; g.t = 9; } },
     gust(v, only) { springs.gust(v, only); },
     /**
      * Stands her. `at` the ground under her and `yaw` the way she faces; `hips` [x, y, z] how her hips are moved (m)

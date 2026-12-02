@@ -1,20 +1,24 @@
-// Lize: called into the meadow as the Divine General is (mahoraga.js), and as much against them.
+// Sister Lize: called into the meadow as the Divine General is (mahoraga.js), and as much against them.
 //
 // Held, the words are said, a line at a time, and the last is her name. Let go before it and nothing comes. Hold on,
 // and the eye is taken: a line of embers runs out over the ground from their feet to a place ahead, and goes up there
-// in ash; and in the ash a woman stands, in a black robe gone to ash and to red at its hem, a hood drawn down over her
-// eyes and a long veil from it, white hair out of it, red at its ends; her head bowed, her hands folded. Her right hand
-// rises, the palm up, and a small flame stands on it. "Burn." She closes her hand on it: a ring of fire goes up round
-// her, her hem and her hair catch and stay alight, her veil is thrown up. She lifts her head, and opens her arms; and
-// then the eye is let go, and she comes for them.
+// in ash; and out of the ash a sister walks, slowly, in a black habit gone to ash and to red at its hem, a hood drawn
+// down over her eyes and a long veil from it, white hair out of it, red at its ends; her head bowed, her hands joined.
+// She stops. Her hands part, and there is a small flame on her palm; she looks at it; and she closes her hands on it,
+// as in prayer. "Kindle." Fire goes up in a ring round her, her hem and her hair catch and stay alight, her veil is
+// thrown up. Her arms fall open, her head comes up; and then the eye is let go, and she comes for them.
 //
-// She does not run: she glides, upright, her veil after her; and she is never where she was. She goes to ash where
-// she stands and comes out of ash behind them, already striking; she throws herself at them on an explosion at her
-// back, and strikes with hands and feet that go off where they land; she throws coals, a handful at a time, that go
-// off where they come down; she points, and the ground under them is marked, and goes up; she sets her hand to the
-// ground and a line of explosions runs out from it; she goes up into the sky on one and comes down on them with
-// another; her right arm takes fire and she is fired at them, arm first; and close to her, all round her goes off at
-// once. Brought low, she goes up and fills the sky over them with it.
+// She keeps a vigil, and all she does is flame and ash. She does not run: she glides, upright; and she is never where
+// she was: she goes to ash where she stands and comes out of ash behind them, already striking, or about them, at
+// one station after another, and from each a cleave of fire and ash is cut across the air at them. Where her flames
+// come down the ground burns a while. She casts coals, a handful at a time; she points, and the ground under them is
+// marked, and a pillar of fire stands there; she sets her hand to the ground and a line of fire runs out from it; she
+// goes up and comes down on them; her right arm takes fire and she is thrown at them, arm first; and close to her,
+// all round her goes up at once.
+//
+// Brought down a way, she joins her hands and her Vigil of Cinders closes over the meadow: a dome of ash, three times
+// as wide as the Shrine, a wall of fire at its foot, cinders falling; and in it she is everywhere at once, a step
+// through ash and a stroke, over and over, while rings of fire stand up round whoever called her.
 //
 // What is done to her hurts her and throws her about, for she is light. A cut through her (a Cleave, the Shrine) does
 // not take her apart: it hurts, and ash and sparks come off her where it went. Brought down, she falls to her knees,
@@ -41,25 +45,27 @@ const rnd = (s = 1) => (Math.random() - 0.5) * 2 * s;
 /** How much she can take; how far ahead she comes (m). */
 const LIFE = 3600, AHEAD = 12;
 /** The words, and when each is said, held (s); and when it can no longer be taken back. */
-const WORDS = ['Ash on white…', '…and a red hem.', 'Lize'];
+const WORDS = ['A sister keeps her vigil…', '…in ash, by one small flame.', 'Lize'];
 const SAID = [0.35, 1.2, 2.0], COMMIT = 2.4;
-/** Her coming, after the last word (s): the embers go up in ash; her hand rises; she closes it; she is alight; she stands so; she is let go. */
-const BEAT = { pop: 1.05, reach: 2.55, pull: 3.45, boom: 4.05, pose: 5.0, free: 6.9 };
+/** Her coming, after the last word (s): the embers go up in ash; she has walked out of it; her hands part; she closes them; she is alight; she stands so; she is let go. */
+const BEAT = { pop: 1.05, walk: 3.3, reach: 4.4, pull: 5.7, boom: 6.35, pose: 7.5, free: 9.6 };
+/** Her Vigil of Cinders: how wide (m: three times the Shrine's 24), how long it stands, rises and falls (s). */
+const DOME_R = 72, DOME_LIVE = 15, DOME_RISE = 1.4, DOME_FALL = 1.6;
 /** How fast she falls (m/s²); how fast she runs (m/s). */
 const GRAV = 24, RUN = 7.5;
-const HP_NAME = 'Lize · the Ember Veil';
+const HP_NAME = 'Sister Lize · the Ember Veil';
 
 // (what is shown over the view is one, made once)
 let sharedHud = null;
 
-// ===================================================================================== the explosions
-// Explosions as they are drawn: not one ball of fire but a heap of round puffs, each blown out from where it went off
-// and slowing, swelling all at once and then going, coloured in flat bands, hot at the heart (white, then yellow) and
-// cooler out to its edge (orange, red), then smoke; and for the fireworks, every colour: pink, green, blue, violet.
-// Each palette is five colours from cool to hot; the hotter a puff (by how near the heart it was, how young it is,
-// how squarely it faces the eye) the further up them it is, a band at a time.
-/** The palettes: warm (her own), pink, green, blue, violet, and smoke. */
-export const PALETTE = { warm: 0, pink: 1, green: 2, blue: 3, violet: 4, smoke: 5 };
+// ===================================================================================== the flames
+// Fire as it is drawn: not one ball of it but a heap of tongues, each blown out from where it went up, rising and
+// drawn out upward as it goes, licking, swelling all at once and then going, coloured in flat bands, hot at the heart
+// (white, then yellow) and cooler out to its edge (orange, red), then ash. Each palette is five colours from cool to
+// hot; the hotter a tongue (by how near the heart it was, how young it is, how squarely it faces the eye) the
+// further up them it is, a band at a time.
+/** The palettes: flame (her own), cinder (deep, red and black), pale (white-hot), and ash. */
+export const PALETTE = { warm: 0, cinder: 1, pale: 2, smoke: 5 };
 function createBooms({ scene, air }) {
   const MAX = 1400, U = air.uniforms;
   const base = new THREE.IcosahedronGeometry(1, 2);
@@ -80,12 +86,17 @@ function createBooms({ scene, air }) {
         if (age < 0.0 || age > 1.0 || iA.w <= 0.0) { gl_Position = vec4(0.0, 0.0, 2.0, 1.0); return; }
         vec3 n = normalize(position);
         // (blown out and slowing; and the smoke of it rising)
-        vec3 c = iA.xyz + iC.xyz * (1.0 - exp(-ts * 5.5)) / 5.5 + vec3(0.0, ts * ts * 0.5 * iA.w * (1.0 - iB.w * 0.5), 0.0);
+        // (fire, not ash: it rises, and is drawn out upward and narrower as it goes, licking)
+        float fl = step(iB.z, 4.5);
+        vec3 c = iA.xyz + iC.xyz * (1.0 - exp(-ts * 5.5)) / 5.5 + vec3(0.0, ts * ts * 0.5 * iA.w * (1.0 - iB.w * 0.5) + fl * ts * iA.w * 1.5, 0.0);
         // (swelling all at once, then going smaller as it goes)
         float pop = 1.0 - pow(1.0 - clamp(age / 0.13, 0.0, 1.0), 3.0);
         float r = iA.w * (0.3 + 0.7 * pop) * (1.0 - 0.75 * smoothstep(0.55, 1.0, age)) * (1.0 + 0.3 * age);
         r *= 0.86 + 0.28 * aNoise3(n * 2.4 + iC.w * 31.0);
-        vec3 p = c + n * r;
+        vec3 q = n * r;
+        q.y *= 1.0 + fl * (0.5 + 1.25 * age); q.xz *= 1.0 - fl * 0.42 * smoothstep(-0.2, 1.0, n.y) * (0.4 + age);
+        q.xz += fl * r * 0.13 * max(n.y, 0.0) * vec2(sin(uT * 13.0 + iC.w * 40.0 + n.y * 4.0), cos(uT * 11.0 + iC.w * 31.0 + n.y * 3.0));
+        vec3 p = c + q;
         vN = n; vAge = age; vHeat = iB.w; vPal = iB.z; vW = p; vSeed = iC.w;
         gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0);
       }`,
@@ -94,11 +105,9 @@ function createBooms({ scene, air }) {
       vec3 pal(float p, float t) {
         vec3 s0, s1, s2, s3, s4;
         if (p < 0.5) { s0 = vec3(0.34, 0.08, 0.06); s1 = vec3(0.86, 0.22, 0.06); s2 = vec3(1.0, 0.55, 0.12); s3 = vec3(1.0, 0.86, 0.3); s4 = vec3(1.2, 1.16, 0.98); }
-        else if (p < 1.5) { s0 = vec3(0.34, 0.05, 0.3); s1 = vec3(0.86, 0.18, 0.6); s2 = vec3(1.0, 0.42, 0.85); s3 = vec3(1.0, 0.74, 0.96); s4 = vec3(1.2, 1.12, 1.2); }
-        else if (p < 2.5) { s0 = vec3(0.04, 0.24, 0.14); s1 = vec3(0.1, 0.6, 0.3); s2 = vec3(0.36, 0.95, 0.4); s3 = vec3(0.76, 1.0, 0.56); s4 = vec3(1.1, 1.2, 0.98); }
-        else if (p < 3.5) { s0 = vec3(0.06, 0.1, 0.4); s1 = vec3(0.12, 0.36, 0.95); s2 = vec3(0.3, 0.7, 1.0); s3 = vec3(0.62, 0.95, 1.0); s4 = vec3(1.05, 1.16, 1.2); }
-        else if (p < 4.5) { s0 = vec3(0.16, 0.05, 0.34); s1 = vec3(0.46, 0.16, 0.86); s2 = vec3(0.7, 0.42, 1.0); s3 = vec3(0.9, 0.76, 1.0); s4 = vec3(1.16, 1.12, 1.2); }
-        else { s0 = vec3(0.26, 0.25, 0.28); s1 = vec3(0.38, 0.37, 0.4); s2 = vec3(0.52, 0.5, 0.53); s3 = vec3(0.66, 0.64, 0.66); s4 = vec3(0.82, 0.8, 0.8); }
+        else if (p < 1.5) { s0 = vec3(0.1, 0.02, 0.02); s1 = vec3(0.46, 0.05, 0.04); s2 = vec3(0.84, 0.16, 0.06); s3 = vec3(1.0, 0.44, 0.12); s4 = vec3(1.15, 0.82, 0.5); }
+        else if (p < 4.5) { s0 = vec3(0.5, 0.2, 0.1); s1 = vec3(0.95, 0.5, 0.2); s2 = vec3(1.0, 0.8, 0.45); s3 = vec3(1.1, 1.0, 0.8); s4 = vec3(1.25, 1.25, 1.2); }
+        else { s0 = vec3(0.06, 0.055, 0.06); s1 = vec3(0.1, 0.095, 0.1); s2 = vec3(0.16, 0.15, 0.16); s3 = vec3(0.24, 0.23, 0.24); s4 = vec3(0.36, 0.34, 0.34); }
         t = clamp(t, 0.0, 1.0) * 4.0;
         return t < 1.0 ? mix(s0, s1, t) : t < 2.0 ? mix(s1, s2, t - 1.0) : t < 3.0 ? mix(s2, s3, t - 2.0) : mix(s3, s4, t - 3.0);
       }
@@ -138,9 +147,9 @@ function createBooms({ scene, air }) {
         put(p.x + d.x * far * 0.25, p.y + d.y * far * 0.25, p.z + d.z * far * 0.25, rad, T + (far / r) * 0.07, 0.6 + 0.4 * Math.random() + 0.1 * r, pal, 1.15 - 0.75 * far / r + 0.15 * Math.random(), d.x * far * 4.2, d.y * far * 4.2, d.z * far * 4.2);
       }
       // (and the smoke of it, after, rising)
-      for (let i = 0; i < Math.round(smoke * n * 0.3); i++) {
+      for (let i = 0; i < Math.round(smoke * n * 0.16); i++) {
         const a = Math.random() * TAU, far = r * 0.6 * Math.random();
-        put(p.x + Math.cos(a) * far, p.y + r * 0.2, p.z + Math.sin(a) * far, r * (0.25 + 0.15 * Math.random()), T + 0.25 + 0.2 * Math.random(), 1.4 + 0.8 * Math.random(), PALETTE.smoke, 0.35 + 0.2 * Math.random(), Math.cos(a) * r * 0.8, r * (1 + Math.random()), Math.sin(a) * r * 0.8);
+        put(p.x + Math.cos(a) * far, p.y + r * 0.2, p.z + Math.sin(a) * far, r * (0.15 + 0.1 * Math.random()), T + 0.25 + 0.2 * Math.random(), 1.4 + 0.8 * Math.random(), PALETTE.smoke, 0.35 + 0.2 * Math.random(), Math.cos(a) * r * 0.8, r * (1 + Math.random()), Math.sin(a) * r * 0.8);
       }
     },
     update(dt) { clock.value += dt; },
@@ -159,7 +168,7 @@ export function createLize({ air, world, ruin, fx, fire, scene, camera, walker, 
   let body = null, prepared = false;
   const ready = loadBody({ air }).then((made) => {
     body = made;
-    scene.add(onlyShown(body.root));
+    scene.add(onlyShown(body.root)); scene.add(body.ghosts);
     const shown = () => { if (phase === 'idle') { body.root.position.set(0, -500, 0); body.root.visible = false; } prepared = true; return body; };
     if (!compile) return shown();
     // (what she is drawn with, built by the card away from the frames)
@@ -221,7 +230,7 @@ export function createLize({ air, world, ruin, fx, fire, scene, camera, walker, 
     box.innerHTML = `<div class="n">${HP_NAME}</div><div class="b"><i class="lag"></i><i class="now"></i></div>`;
     const sayEl = document.createElement('div'); sayEl.id = 'lz-say';
     const end = document.createElement('div'); end.id = 'lz-end';
-    end.innerHTML = '<div class="r"></div><div class="w">Lize Defeated</div><div class="r"></div><div class="s">the embers go out</div>';
+    end.innerHTML = '<div class="r"></div><div class="w">Sister Lize Defeated</div><div class="r"></div><div class="s">her vigil is ended</div>';
     document.body.append(box, sayEl, end);
     const now = box.querySelector('.now'), lag = box.querySelector('.lag');
     let shownK = -1;
@@ -269,6 +278,9 @@ export function createLize({ air, world, ruin, fx, fire, scene, camera, walker, 
   // (what has been done of her coming)
   const cine = { snap: false, lit: false };
   let still = false;
+  // (what she leaves where she was, as she goes fast: how long till the next)
+  let ghostT = 0;
+  const trail = (dt, every) => { ghostT -= dt; if (ghostT <= 0) { ghostT = every; body.ghost(); } };
   let snap = 12, swingK = 0;
 
   const fwdOf = (y, out) => out.set(Math.sin(y), 0, Math.cos(y));
@@ -285,9 +297,13 @@ export function createLize({ air, world, ruin, fx, fire, scene, camera, walker, 
    * `hurt`: how much it does to whoever is in it (none, if 0); `push`, `lift`: how hard it throws them; `power`: how hard
    * it breaks what is built (0: not at all).
    */
-  const RAYS = [[1.6, 1.2, 0.5], [1.6, 0.6, 1.4], [0.7, 1.6, 0.6], [0.6, 1.2, 1.7], [1.2, 0.8, 1.7], [0.7, 0.6, 0.55]];
+  const RAYS = [[1.6, 1.1, 0.45], [1.7, 0.45, 0.2], [1.7, 1.4, 0.9], [1.6, 1.1, 0.45], [1.6, 1.1, 0.45], [0.7, 0.6, 0.55]];
   function boom(p, r, { hurt = 0, push = 0, lift = 0, power = 0.6, dark = 0.4, quiet = false, scorch = true, pal = PALETTE.warm } = {}) {
     booms.burst(p, r, pal, dark);
+    // (tongues of flame up out of it; ash coming down after; and where it was on the ground, it burns a while)
+    for (let i = 0; i < Math.round(4 + 4 * r); i++) { const a = Math.random() * TAU, rr = r * 0.6 * Math.sqrt(Math.random()); fx.spawn({ kind: 0, x: p.x + Math.cos(a) * rr, y: p.y + rnd(r * 0.2), z: p.z + Math.sin(a) * rr, vx: rnd(1.2), vy: 2.5 + Math.random() * 4.5, vz: rnd(1.2), life: 0.45 + 0.5 * Math.random(), size: [0.45 * r * (0.5 + 0.6 * Math.random()), 0.1], colour: [1.6, 0.7, 0.2], drag: 1.2 }); }
+    for (let i = 0; i < Math.round(3 + 2 * r); i++) { const a = Math.random() * TAU, rr = r * (0.3 + Math.random()); fx.spawn({ kind: 2, x: p.x + Math.cos(a) * rr, y: p.y + r * (0.6 + Math.random()), z: p.z + Math.sin(a) * rr, vx: rnd(0.6), vy: 0.3 * Math.random(), vz: rnd(0.6), life: 2 + 1.5 * Math.random(), size: [0.07, 0.1], colour: [0.34, 0.32, 0.33], alpha: 0.75, grav: -0.7, drag: 0.6 }); }
+    if (scorch && hurt > 0 && p.y - ground(p.x, p.z) < r * 0.9) burnAt(p.x, p.z, r * 0.55, 1.4 + 0.5 * r);
     // (rays of light thrown out of it, straight and fast; and sparks falling after)
     const n = Math.round(12 + 8 * r), col = RAYS[pal] ?? RAYS[0];
     for (let i = 0; i < n; i++) { const a = Math.random() * TAU, u = Math.random() * 2 - 1, s = (24 + 26 * Math.random()) * (0.6 + 0.2 * r), q = Math.sqrt(1 - u * u); fx.spawn({ kind: 1, x: p.x, y: p.y, z: p.z, vx: Math.cos(a) * q * s, vy: u * s + 2, vz: Math.sin(a) * q * s, life: 0.12 + 0.16 * Math.random(), size: [0.08, 0.03], colour: i % 4 ? col : [1.7, 1.7, 1.6], drag: 3 }); }
@@ -333,7 +349,7 @@ export function createLize({ air, world, ruin, fx, fire, scene, camera, walker, 
   }
   // ---- the sparks she flicks from her fingertips: each a light that curves in to them and goes off ----
   const sparks = [];
-  const SPARK_PAL = [PALETTE.warm, PALETTE.warm, PALETTE.pink, PALETTE.violet];
+  const SPARK_PAL = [PALETTE.warm, PALETTE.cinder, PALETTE.pale, PALETTE.warm];
   function flickSpark(from, pal) {
     const T = targetMid(tmp3), d = tmp.copy(T).sub(from).normalize();
     sparks.push({ p: from.clone(), v: d.multiplyScalar(14).add(V(rnd(7), 4 + Math.random() * 4, rnd(7))), t: 0, pal, wait: Math.random() * 0.14 });
@@ -372,6 +388,188 @@ export function createLize({ air, world, ruin, fx, fire, scene, camera, walker, 
       if (m.t >= m.delay) { m.on = false; m.m.visible = false; boom(tmp.copy(m.p).setY(m.p.y + 0.7), m.r * 0.85, { hurt: m.amount, push: 14, lift: 9, power: 0.7 }); }
     }
   }
+  // ---- where her fire has come down, the ground burns a while: tongues of flame over it, and it hurts to stand in ----
+  const burns = [];
+  function burnAt(x, z, r, life) {
+    if (burns.length >= 22) burns.shift();
+    burns.push({ x, z, y: ground(x, z), r, t: 0, life, tick: 0.2 });
+  }
+  function burnsFrame(dt) {
+    for (let i = burns.length - 1; i >= 0; i--) {
+      const b = burns[i]; b.t += dt;
+      if (b.t >= b.life) { burns.splice(i, 1); continue; }
+      const k = 1 - b.t / b.life, n = b.r * b.r * 14 * k * dt;
+      for (let j = Math.floor(n + Math.random()); j > 0; j--) { const a = Math.random() * TAU, rr = b.r * Math.sqrt(Math.random()); fx.spawn({ kind: 0, x: b.x + Math.cos(a) * rr, y: b.y + 0.1, z: b.z + Math.sin(a) * rr, vx: rnd(0.4), vy: 1.4 + Math.random() * 2.2, vz: rnd(0.4), life: 0.35 + 0.35 * Math.random(), size: [0.3 + 0.35 * Math.random(), 0.06], colour: [1.5, 0.6, 0.16], drag: 1 }); }
+      if (Math.random() < dt * 5 * k) fx.spawn({ kind: 1, x: b.x + rnd(b.r), y: b.y + 0.2, z: b.z + rnd(b.r), vx: rnd(1), vy: 2 + Math.random() * 3, vz: rnd(1), life: 0.6 + 0.6 * Math.random(), size: [0.05, 0.02], colour: [1.8, 0.8, 0.25], grav: -3 });
+      b.tick -= dt;
+      if (b.tick <= 0) { b.tick = 0.3; entities.harm({ kind: 'fire', at: tmp.set(b.x, b.y + 0.5, b.z), r: b.r, amount: 3.5, from: me }); }
+    }
+  }
+
+  // ---- her cleave: a crescent of fire cut across the air at them, ash after it; what it crosses, it burns ----
+  const cleaveGeo = (() => {
+    // (a crescent lying flat: its horns to either side, its edge forward; and a low fin along its edge, to be seen from the side of it)
+    const pos = [], uv = [], idx = [], N = 40;
+    for (let i = 0; i <= N; i++) {
+      const u = i / N * 2 - 1, th = u * 1.25, inner = 1 - 0.34 * Math.cos(u * Math.PI / 2);
+      pos.push(Math.sin(th), 0, Math.cos(th) - 0.55, Math.sin(th) * inner, 0, Math.cos(th) * inner - 0.55); uv.push(u, 1, u, 0);
+      if (i < N) { const a = i * 2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
+    }
+    const o = pos.length / 3;
+    for (let i = 0; i <= N; i++) {
+      const u = i / N * 2 - 1, th = u * 1.25, h = 0.09 * Math.cos(u * Math.PI / 2);
+      pos.push(Math.sin(th) * 0.97, h, Math.cos(th) * 0.97 - 0.55, Math.sin(th) * 0.97, -h, Math.cos(th) * 0.97 - 0.55); uv.push(u, 0.85, u, 0.85);
+      if (i < N) { const a = o + i * 2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx);
+    return g;
+  })();
+  const cleaveMat = () => new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
+    uniforms: { ...Object.fromEntries(Object.keys(U).map((k) => [k, U[k]])), uT: booms.clock, uK: { value: 1 }, uSeed: { value: Math.random() * 9 } },
+    vertexShader: 'varying vec2 vU; void main() { vU = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+    fragmentShader: AIR + /* glsl */ `uniform float uT; uniform float uK; uniform float uSeed; varying vec2 vU;
+      void main() {
+        // (hot along its edge, torn behind it as fire is; its horns thin to nothing)
+        float n = aNoise3(vec3(vU.x * 7.0 + uSeed, vU.y * 3.0 - uT * 6.0, uSeed)), m = aNoise3(vec3(vU.x * 19.0, vU.y * 7.0 - uT * 11.0, uSeed + 3.0));
+        float heat = vU.y * (0.55 + 0.75 * n) + 0.25 * m * vU.y;
+        float a = smoothstep(0.18, 0.5, heat) * (1.0 - pow(abs(vU.x), 3.0)) * uK;
+        vec3 c = mix(vec3(1.0, 0.2, 0.04), vec3(1.0, 0.62, 0.16), smoothstep(0.3, 0.6, heat));
+        c = mix(c, vec3(1.3, 1.2, 0.95), smoothstep(0.7, 0.95, heat));
+        gl_FragColor = vec4(c * a * 1.9, 1.0);
+      }`,
+  });
+  const cleaves = Array.from({ length: 5 }, () => { const m = new THREE.Mesh(cleaveGeo, cleaveMat()); m.visible = false; m.frustumCulled = false; m.renderOrder = 6; m.matrixAutoUpdate = false; scene.add(m); return { m, on: false, p: V(), dir: V(), a: V(), n: V(), w: 3, t: 0, life: 1.2, speed: 27, hit: false, far: 0, hug: 0 }; });
+  const cleaveM = new THREE.Matrix4();
+  /** A cleave, from before her at them: `roll` how far from level it is turned (radians; 0 lies flat, to be leapt over; near a quarter turn stands, to be stepped aside from). */
+  function castCleave(roll = 0, wide = 3) {
+    const c = cleaves.find((x) => !x.on); if (!c) return;
+    const from = bodyAt(0, 1.2, 0.5, V()), T = targetMid(tmp3).addScaledVector(walker.vel, 0.18);
+    c.dir.set(T.x - from.x, Math.abs(roll) > 0.3 ? (T.y - from.y) * 0.6 : 0, T.z - from.z).normalize();
+    c.a.set(c.dir.z, 0, -c.dir.x).normalize().applyAxisAngle(c.dir, roll); c.n.crossVectors(c.dir, c.a).normalize();
+    c.on = true; c.t = 0; c.hit = false; c.w = wide; c.far = 0; c.life = 1.25; c.speed = 27; c.p.copy(from); c.hug = Math.abs(roll) < 0.3 ? from.y - ground(from.x, from.z) : 0;
+    c.m.visible = true; c.m.material.uniforms.uK.value = 1;
+    say('dive', { p: from.clone() });
+  }
+  function cleavesFrame(dt) {
+    for (const c of cleaves) {
+      if (!c.on) continue;
+      c.t += dt; const step = c.speed * dt; c.p.addScaledVector(c.dir, step); c.far += step; c.w += dt * 1.6;
+      // (one lying flat keeps its height over the ground it crosses)
+      if (c.hug) c.p.y += (ground(c.p.x, c.p.z) + c.hug - c.p.y) * Math.min(1, dt * 10);
+      const k = 1 - smooth(c.t, c.life - 0.3, c.life);
+      c.m.material.uniforms.uK.value = k;
+      c.m.matrix.makeBasis(tmp.copy(c.a).multiplyScalar(c.w), tmp2.copy(c.n).multiplyScalar(c.w), tmp3.copy(c.dir).multiplyScalar(c.w)).setPosition(c.p); c.m.matrixWorld.copy(c.m.matrix);
+      // (fire off its edge, ash behind it, embers; and where a horn of it drags over the ground, the ground burns)
+      for (let i = 0; i < 4; i++) {
+        const th = rnd(1.2), q = cleaveM.identity() && tmp.copy(c.p).addScaledVector(c.a, Math.sin(th) * c.w).addScaledVector(c.dir, (Math.cos(th) - 0.6) * c.w);
+        fx.spawn({ kind: 0, x: q.x, y: q.y, z: q.z, vx: c.dir.x * 5 + rnd(0.8), vy: 1 + Math.random() * 2, vz: c.dir.z * 5 + rnd(0.8), life: 0.25 + 0.25 * Math.random(), size: [0.35 + 0.4 * Math.random(), 0.06], colour: [1.6, 0.65, 0.18], drag: 3 });
+        if (i === 0) fx.spawn({ kind: 2, x: q.x, y: q.y, z: q.z, vx: rnd(0.5), vy: 0.3 + Math.random() * 0.6, vz: rnd(0.5), life: 0.9 + 0.6 * Math.random(), size: [0.3, 0.9], colour: [0.22, 0.21, 0.22], alpha: 0.4, drag: 1.5 });
+        if (i === 1) fx.spawn({ kind: 1, x: q.x, y: q.y, z: q.z, vx: rnd(2), vy: 1 + Math.random() * 2, vz: rnd(2), life: 0.5, size: [0.05, 0.02], colour: [1.8, 0.8, 0.25], grav: -5 });
+        if (c.far > 2.4 && q.y < ground(q.x, q.z) + 0.3) { c.far = 0; burnAt(q.x, q.z, 0.8, 1.3); }
+      }
+      if (ruin && ruin.touches(c.p, 0.7)) ruin.blast(tmp.copy(c.p), 1.2, 0.55);
+      // (whoever it goes through: within its breadth, at its height, as it passes them)
+      if (!c.hit && !player.felled) {
+        const q = targetMid(tmp).sub(c.p), along = q.dot(c.dir);
+        if (Math.abs(q.dot(c.n)) < 0.78 && Math.abs(q.dot(c.a)) < c.w * 0.95 && along > -1.3 && along < step + 0.7) {
+          c.hit = true;
+          entities.harm({ kind: 'blow', at: targetMid(V()), r: 1.3, amount: 24, push: 13, lift: 4, from: me });
+          booms.burst(targetMid(V()), 1.1, PALETTE.warm, 0.3); shake = Math.max(shake, 0.5);
+        }
+      }
+      const hx = c.p.x - world.home[0], hz = c.p.z - world.home[1];
+      if (c.t >= c.life || Math.hypot(hx, hz) > world.edge + 10) { c.on = false; c.m.visible = false; }
+    }
+  }
+
+  // ---- her Vigil of Cinders: a dome of ash over the meadow, a wall of fire at its foot ----
+  const dome = (() => {
+    const uni = { ...Object.fromEntries(Object.keys(U).map((k) => [k, U[k]])), uT: booms.clock, uK: { value: 0 } };
+    const sky = new THREE.Mesh(new THREE.SphereGeometry(1, 64, 40), new THREE.ShaderMaterial({
+      side: THREE.BackSide, uniforms: uni,
+      vertexShader: 'varying vec3 vL; void main() { vL = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+      fragmentShader: AIR + /* glsl */ `uniform float uT; uniform float uK; varying vec3 vL;
+        void main() {
+          vec3 d = normalize(vL); float h = d.y;
+          // (it rises from its foot, its edge ragged and alight; and falls away from its crown the same way)
+          float edge = uK * 1.3 - 0.25 + 0.08 * aNoise3(d * 9.0 + vec3(0.0, uT * 0.3, 0.0));
+          if (h > edge) discard;
+          // (ash for a sky: dark; a low red light along its foot; slow veins of fire in it; cinders adrift, going up)
+          float veins = pow(1.0 - abs(aNoise3(d * vec3(5.0, 9.0, 5.0) + vec3(0.0, -uT * 0.045, 0.0)) - 0.5) * 2.0, 10.0);
+          float motes = smoothstep(0.82, 0.9, aNoise3(d * 70.0 + vec3(0.0, -uT * 0.5, 0.0))) * smoothstep(0.55, 0.75, aNoise3(d * 23.0 - vec3(uT * 0.05)));
+          float cloud = aNoise3(d * vec3(3.0, 6.0, 3.0) + vec3(uT * 0.02, 0.0, 0.0));
+          vec3 c = vec3(0.034, 0.03, 0.034) * (0.6 + 0.8 * cloud);
+          c += vec3(0.95, 0.2, 0.04) * exp(-max(h, 0.0) * 6.0) * 0.6;
+          c += vec3(1.4, 0.42, 0.08) * veins * (0.2 + 0.8 * exp(-max(h, 0.0) * 2.2)) * (0.7 + 0.3 * sin(uT * 1.7 + d.x * 9.0));
+          c += vec3(1.6, 0.75, 0.25) * motes * 0.9;
+          c += vec3(2.2, 0.95, 0.3) * smoothstep(0.06, 0.0, edge - h) * step(uK, 0.999);
+          gl_FragColor = vec4(c, 1.0);
+        }`,
+    }));
+    const wall = new THREE.Mesh(new THREE.CylinderGeometry(0.992, 0.992, 1, 128, 1, true), new THREE.ShaderMaterial({
+      side: THREE.BackSide, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: uni,
+      vertexShader: 'varying vec2 vU; void main() { vU = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+      fragmentShader: AIR + /* glsl */ `uniform float uT; uniform float uK; varying vec2 vU;
+        void main() {
+          // (tongues of it, standing, going up; taller here and there)
+          float a = vU.x * 330.0, v = vU.y;
+          float n = aNoise3(vec3(a, v * 9.0 - uT * 2.4, 1.0)) * 0.65 + aNoise3(vec3(a * 2.7, v * 21.0 - uT * 4.3, 5.0)) * 0.35;
+          float tall = 0.55 + 0.45 * aNoise3(vec3(a * 0.22, uT * 0.25, 9.0));
+          float f = clamp((n * 1.35 - v / tall) * 2.4, 0.0, 1.0) * smoothstep(0.0, 0.04, v) * uK;
+          vec3 c = mix(vec3(0.9, 0.14, 0.03), vec3(1.0, 0.6, 0.15), smoothstep(0.25, 0.7, f));
+          c = mix(c, vec3(1.25, 1.1, 0.8), smoothstep(0.8, 1.0, f));
+          gl_FragColor = vec4(c * f * 1.5, 1.0);
+        }`,
+    }));
+    for (const m of [sky, wall]) { m.visible = false; m.frustumCulled = false; scene.add(m); }
+    sky.renderOrder = -1; wall.renderOrder = 5;
+    return { sky, wall, uni };
+  })();
+  // on: it is there (rising, standing, falling); live: it stands, and she is all about them in it
+  const dom = { on: false, live: false, seen: 0, t: 0, C: V(), next: 0, k: 0 };
+  function domStart() {
+    dom.on = true; dom.live = false; dom.t = 0; dom.k = 0; dom.next = 1.6;
+    dom.C.copy(me.pos); dom.C.y = ground(me.pos.x, me.pos.z);
+    dome.sky.position.copy(dom.C); dome.sky.scale.setScalar(DOME_R); dome.sky.visible = true;
+    dome.wall.position.copy(dom.C).setY(dom.C.y + 4); dome.wall.scale.set(DOME_R, 30, DOME_R); dome.wall.visible = true;
+    say('rage'); shake = Math.max(shake, 0.9);
+  }
+  function domEnd() { dom.on = dom.live = false; dom.k = 0; dome.sky.visible = dome.wall.visible = false; }
+  function domFrame(dt) {
+    if (!dom.on) return;
+    dom.t += dt;
+    // (she is brought down in it: it does not outlast her)
+    if (phase === 'fall' && dom.t < DOME_RISE + DOME_LIVE) dom.t = DOME_RISE + DOME_LIVE;
+    const falling = dom.t > DOME_RISE + DOME_LIVE;
+    dom.k = falling ? 1 - smooth(dom.t, DOME_RISE + DOME_LIVE, DOME_RISE + DOME_LIVE + DOME_FALL) : ease(dom.t / DOME_RISE);
+    dom.live = dom.t > DOME_RISE && !falling && phase === 'fight';
+    dome.uni.uK.value = dom.k;
+    if (dom.t > DOME_RISE + DOME_LIVE + DOME_FALL || (phase !== 'fight' && phase !== 'fall')) { domEnd(); return; }
+    // (cinders and ash coming down about whoever is in it)
+    const e = camera.position;
+    for (let i = Math.floor(dt * 70 * dom.k + Math.random()); i > 0; i--) {
+      const ember = Math.random() < 0.35;
+      fx.spawn({ kind: ember ? 1 : 2, x: e.x + rnd(13), y: e.y + 1 + Math.random() * 7, z: e.z + rnd(13), vx: rnd(0.5), vy: ember ? 0.6 + Math.random() : -0.5 - Math.random() * 0.5, vz: rnd(0.5), life: 2 + 2 * Math.random(), size: ember ? [0.045, 0.02] : [0.06, 0.09], colour: ember ? [1.7, 0.7, 0.2] : [0.36, 0.34, 0.35], alpha: 0.8, grav: ember ? 0.3 : -0.25, drag: 0.5 });
+    }
+    // (none leave it: its wall burns whoever comes to it, and sends them back)
+    const T = target(), dx = T.x - dom.C.x, dz = T.z - dom.C.z, far = Math.hypot(dx, dz);
+    if (dom.k > 0.8 && far > DOME_R - 2.5) {
+      walker.feet.x = dom.C.x + (dx / far) * (DOME_R - 2.6); walker.feet.z = dom.C.z + (dz / far) * (DOME_R - 2.6);
+      walker.vel.x -= (dx / far) * 9 * dt * 10; walker.vel.z -= (dz / far) * 9 * dt * 10;
+      if (Math.random() < dt * 4) entities.harm({ kind: 'fire', at: targetMid(V()), r: 1.5, amount: 4, from: me });
+    }
+    if (!dom.live) return;
+    // (her litany: over and over, a ring of fire stands up round them, a way out of it left here and there)
+    dom.next -= dt;
+    if (dom.next <= 0) {
+      dom.next = 2.3 + 0.6 * Math.random();
+      const n = 9, gap = Math.floor(Math.random() * n), rr = 5 + Math.random() * 2, a0 = Math.random() * TAU;
+      for (let i = 0; i < n; i++) { if (i === gap || i === (gap + 1) % n) continue; const a = a0 + (i / n) * TAU; mark(V(T.x + Math.sin(a) * rr, 0, T.z + Math.cos(a) * rr), 0.95 + 0.03 * i, 2.1, 14); }
+    }
+  }
+
   // ---- what goes off one after another: a line of them, the sky over them ----
   const queue = [];
   const later = (at, fn) => queue.push({ at, fn });
@@ -388,14 +586,14 @@ export function createLize({ air, world, ruin, fx, fire, scene, camera, walker, 
     if (amount > 4) hitK = Math.min(1, hitK + 0.25 + amount / 300);
     if (h.kind === 'fire' || h.phenomenon === 'fire' || h.kind === 'blast' || h.kind === 'nova') burn = Math.min(1, burn + amount / 900);
     // (she is light: whatever throws, throws her)
-    if ((h.push > 0 || h.lift > 0) && h.dir && act?.kind !== 'ashstep') {
+    if ((h.push > 0 || h.lift > 0) && h.dir && !['ashstep', 'stations', 'vigil'].includes(act?.kind)) {
       vel.addScaledVector(tmp.set(h.dir.x, 0, h.dir.z).normalize(), (h.push ?? 0) * 1.3);
       if (h.lift > 0) { vel.y = Math.max(vel.y, h.lift * 1.2); grounded = false; }
       if ((h.push ?? 0) > 8 && act?.kind !== 'dive' && act?.kind !== 'fireworks') begin('flinch', { dur: 0.45 });
     }
     if (amount > 60) say('hurt', { p: mid(), big: Math.min(1, amount / 600) });
     if (life <= 0) fall();
-    else if (amount > 220 && Math.random() < 0.35 && act?.kind !== 'fireworks' && act?.kind !== 'ashstep') { act = null; escape(); }
+    else if (amount > 220 && Math.random() < 0.35 && !['fireworks', 'ashstep', 'stations', 'vigil'].includes(act?.kind)) { act = null; hover = 0; escape(); }
   }
 
   // ===================================================================================== cut
@@ -439,33 +637,65 @@ export function createLize({ air, world, ruin, fx, fire, scene, camera, walker, 
 
   // ===================================================================================== what she does
   function begin(kind, o = {}) { act = { kind, t: 0, dur: o.dur ?? 1, done: {}, ...o }; lastAct = kind; }
-  /** Out of the way: an explosion under her and she is thrown clear, back and to one side. */
-  function escape() {
-    const d = tmp.set(me.pos.x - target().x, 0, me.pos.z - target().z).normalize();
-    leftOf(yaw, side);
-    const dir = d.addScaledVector(side, Math.random() < 0.5 ? 0.9 : -0.9).normalize();
-    boom(tmp2.copy(me.pos).setY(me.pos.y + 0.3), 1.3, { power: 0.2, quiet: false });
-    vel.copy(dir).multiplyScalar(17).setY(7); grounded = false; hover = 0;
-    begin('hop', { dur: 0.7 });
+  /** Ash off her, where she stands. */
+  function ashOff(n, r = 0.35) { for (let i = 0; i < n; i++) { const p = bodyAt(rnd(r), 0.2 + Math.random() * 1.5, rnd(r), tmp2); fx.spawn({ kind: 2, x: p.x, y: p.y, z: p.z, vx: rnd(1.4), vy: 0.5 + Math.random() * 1.8, vz: rnd(1.4), life: 0.7 + 0.6 * Math.random(), size: [0.25, 0.95], colour: [0.2, 0.19, 0.2], alpha: 0.5, drag: 1.5 }); if (i % 3 === 0) fx.spawn({ kind: 1, x: p.x, y: p.y, z: p.z, vx: rnd(1.5), vy: 1 + Math.random() * 2, vz: rnd(1.5), life: 0.5 + 0.4 * Math.random(), size: [0.05, 0.02], colour: [1.8, 0.75, 0.22], grav: -2 }); } }
+  /** Whether she can stand at (x, z): in the meadow, out of the water, nothing built there, inside her Vigil while it stands. */
+  function standable(x, z) {
+    if (world.ground(x, z) < world.water + 0.1 || Math.hypot(x - world.home[0], z - world.home[1]) > world.edge - 7) return false;
+    if (dom.on && Math.hypot(x - dom.C.x, z - dom.C.z) > DOME_R - 6) return false;
+    return !(ruin && ruin.touches(V(x, world.ground(x, z) + 1, z), 0.8));
   }
+  /** Where a step through ash brings her out: 'behind' them as they face; 'around' them, anywhere; 'far' from them; or at `ang` about them, `far` off. */
+  function ashSpot(to, ang = 0, far = 6.5, out = V()) {
+    const T = target();
+    for (let i = 0; i < 9; i++) {
+      const a = to === 'behind' ? walker.yaw + Math.PI + [0, 0.7, -0.7, 1.5, -1.5, 3.14, 2.2, -2.2, 0.3][i] + rnd(0.3) : to === 'station' ? ang + i * 0.5 * (i % 2 ? 1 : -1) : Math.random() * TAU;
+      const d = to === 'behind' ? 2.5 : to === 'far' ? 10 + Math.random() * 4 : to === 'station' ? far : 5 + Math.random() * 4;
+      const x = T.x + Math.sin(a) * d, z = T.z + Math.cos(a) * d;
+      if (standable(x, z)) return out.set(x, ground(x, z), z);
+    }
+    return out.copy(me.pos);
+  }
+  /** She is there, out of ash, facing them. */
+  function ashArrive(at) {
+    me.pos.copy(at); grounded = true; hover = 0; vel.set(0, 0, 0);
+    yaw = Math.atan2(target().x - at.x, target().z - at.z);
+    for (const f of feet) { f.at.copy(me.pos).addScaledVector(leftOf(yaw, side), f.k * 0.09 * S).setY(me.pos.y + ANKLE * S); f.want.copy(f.at); }
+    body.settle(); ashOff(12, 0.5);
+    say('land', { p: me.pos.clone(), big: 0.3 });
+  }
+  /** Out of the way: she goes to ash, and is far off, and a cleave comes back from there. */
+  function escape() { begin('ashstep', { dur: 9, to: 'far', then: 'cleave' }); }
   /** What next: by how far they are, what she has just done, and what waits. */
   function choose() {
     const T = target(), d = Math.hypot(T.x - me.pos.x, T.z - me.pos.z), k = life / LIFE;
     for (const key in coolOf) coolOf[key] = Math.max(0, coolOf[key]);
+    // (brought down a way, and again lower: her Vigil closes over the meadow)
+    if (!dom.on && ((k < 0.74 && dom.seen === 0) || (k < 0.3 && dom.seen === 1))) { dom.seen++; begin('vigil', { dur: 3 }); return; }
+    // (in it she is everywhere: a step through ash, and a stroke, over and over)
+    if (dom.live) {
+      if (lastAct === 'ashstep' || lastAct === 'stations') { const next = ['cleave', 'cleave', 'flick', 'snap', 'lance', 'throw'][Math.floor(Math.random() * 6)]; begin(next, { dur: { cleave: 0.9, flick: 0.95, snap: 1.2, lance: 9, throw: 0.8 }[next] }); }
+      else if (Math.random() < 0.3) begin('stations', { dur: 99 });
+      else begin('ashstep', { dur: 9, to: Math.random() < 0.4 ? 'behind' : 'around' });
+      return;
+    }
     // (brought low, once and again: the sky)
     if ((k < 0.42 && rageSeen === 0) || (k < 0.16 && rageSeen === 1)) { rageSeen++; begin('fireworks', { dur: 5.2 }); say('rage'); return; }
+    // (between one stroke and the next, as often as not, she is somewhere else)
+    if (lastAct !== 'ashstep' && lastAct !== 'stations' && d > 3.6 && (coolOf.ashstep ?? 0) <= 0 && Math.random() < 0.28) { begin('ashstep', { dur: 9, to: 'around' }); return; }
     const opts = [];
     const can = (kind, w) => { if ((coolOf[kind] ?? 0) <= 0 && w > 0) opts.push([kind, kind === lastAct ? w * 0.35 : w]); };
-    if (d < 3.6) { can('punch', 4); can('kick', 3); can('burst', 2.2); can('escape', 0.8); }
-    else if (d < 13) { can('ashstep', 3); can('dash', 2.2); can('throw', 2.2); can('chain', 1.8); can('snap', 1.8); can('flick', 2.6); can('lance', 2.2); }
-    else { can('ashstep', 3.2); can('dash', 2); can('throw', 2.2); can('snap', 2.2); can('dive', 2); can('flick', 2.2); can('lance', 2.6); }
+    if (d < 3.6) { can('punch', 4); can('kick', 2.4); can('burst', 2.2); can('cleave', 2.4); can('escape', 1.4); }
+    else if (d < 13) { can('ashstep', 3); can('cleave', 3.4); can('stations', 2.2); can('dash', 1.4); can('throw', 1.8); can('chain', 1.8); can('snap', 1.8); can('flick', 2.2); can('lance', 2); }
+    else { can('ashstep', 3.2); can('cleave', 3); can('stations', 2.6); can('dash', 1.4); can('throw', 1.8); can('snap', 2.2); can('dive', 2); can('flick', 2); can('lance', 2.4); }
     if (!opts.length) { begin('run', { dur: 0.5 }); return; }
     let r = Math.random() * opts.reduce((s, o) => s + o[1], 0), pick = opts[0][0];
     for (const [kind, w] of opts) { r -= w; if (r <= 0) { pick = kind; break; } }
     const fury = 1 + 0.5 * (1 - k);
     if (pick === 'escape') { escape(); coolOf.escape = 4; return; }
-    coolOf[pick] = { punch: 1.2, kick: 1.6, burst: 6, dash: 2.2, throw: 3.6, chain: 5, snap: 4.5, dive: 7, flick: 4, lance: 5.5, ashstep: 5 }[pick] / fury;
-    begin(pick, { dur: { punch: 0.62, kick: 0.66, burst: 0.95, dash: 0.75, throw: 0.95, chain: 1.25, snap: 1.5, dive: 3.2, flick: 1.15, lance: 9, ashstep: 9 }[pick] / (pick === 'dive' || pick === 'lance' || pick === 'ashstep' ? 1 : Math.sqrt(fury)) });
+    if (pick === 'stations') { coolOf.stations = 9 / fury; begin('stations', { dur: 99 }); return; }
+    coolOf[pick] = { punch: 1.2, kick: 1.6, burst: 6, dash: 2.2, throw: 3.6, chain: 5, snap: 4.5, dive: 7, flick: 4, lance: 5.5, ashstep: 4, cleave: 2.4 }[pick] / fury;
+    begin(pick, { dur: { punch: 0.62, kick: 0.66, burst: 0.95, dash: 0.75, throw: 0.95, chain: 1.25, snap: 1.5, dive: 3.2, flick: 1.15, lance: 9, ashstep: 9, cleave: 1.0 }[pick] / (pick === 'dive' || pick === 'lance' || pick === 'ashstep' ? 1 : Math.sqrt(fury)) });
   }
 
   // ---- each move: what she does with herself (W, as she faces), and what happens ----
@@ -481,44 +711,94 @@ export function createLize({ air, world, ruin, fx, fire, scene, camera, walker, 
       case 'hop': W.hips = [0, -0.06, 0]; W.chest = [10, 0, 0]; W.armL.at = [0.5, 1.2, -0.1]; W.armR.at = [-0.5, 1.2, -0.1]; break;
       case 'land': W.hips = [0, -0.16 * (1 - u), 0]; W.chest = [18 * (1 - u), 0, 0]; break;
       case 'ashstep': {
-        // (she goes to ash where she stands, and is not there; then out of ash behind them, already striking)
-        const ash = (n, r = 0.35) => { for (let i = 0; i < n; i++) { const p = bodyAt(rnd(r), 0.2 + Math.random() * 1.5, rnd(r), tmp2); fx.spawn({ kind: 2, x: p.x, y: p.y, z: p.z, vx: rnd(1.4), vy: 0.5 + Math.random() * 1.8, vz: rnd(1.4), life: 0.7 + 0.6 * Math.random(), size: [0.25, 0.95], colour: [0.2, 0.19, 0.2], alpha: 0.5, drag: 1.5 }); } };
+        // (she goes to ash where she stands, and is not there; then out of ash where she meant, and what she meant to do there)
+        const to = a.to ?? 'behind';
         if (!a.stage) {
           faceT(10); veilWant = 1; snap = 9;
           W.hips = [0, -0.04, 0]; W.chest = [14, 0, 0]; W.neck = [8, 0, 0]; W.head = [14, 0, 0];
-          W.armL = { at: [0.1, 1.02, 0.17], bend: [1, -0.4, -0.3] }; W.armR = { at: [-0.1, 1.02, 0.17], bend: [-1, -0.4, -0.3] };
-          if (Math.random() < 0.9) ash(1);
-          if (a.t > 0.36) { a.stage = 'away'; a.away = 0; ash(10); say('dive', { p: me.pos.clone() }); }
+          W.armL = { at: [0.035, 1.2, 0.2], bend: [1, -0.8, -0.2] }; W.armR = { at: [-0.035, 1.2, 0.2], bend: [-1, -0.8, -0.2] };
+          if (Math.random() < 0.9) ashOff(1);
+          if (once('left', 0.012)) body.ghost();
+          if (a.t > (dom.live ? 0.2 : 0.34)) { a.stage = 'away'; a.away = 0; ashOff(10); say('dive', { p: me.pos.clone() }); }
         } else if (a.stage === 'away') {
           a.away += dt; veilWant = 1; vel.set(0, 0, 0);
-          if (a.away > 0.4) {
-            // (behind them as they face, a little to one side; kept to the meadow and out of the water)
-            let x = me.pos.x, z = me.pos.z;
-            for (const turn of [0, 0.7, -0.7, 1.5, -1.5, 3.14]) {
-              const ang = walker.yaw + Math.PI + turn + rnd(0.35), px = T.x + Math.sin(ang) * 2.5, pz = T.z + Math.cos(ang) * 2.5;
-              if (world.ground(px, pz) < world.water + 0.1 || Math.hypot(px - world.home[0], pz - world.home[1]) > world.edge - 7) continue;
-              if (ruin && ruin.touches(V(px, world.ground(px, pz) + 1, pz), 0.8)) continue;
-              x = px; z = pz; break;
-            }
-            me.pos.set(x, ground(x, z), z); grounded = true; hover = 0;
-            yaw = Math.atan2(T.x - x, T.z - z);
-            for (const f of feet) { f.at.copy(me.pos).addScaledVector(leftOf(yaw, side), f.k * 0.09 * S).setY(me.pos.y + ANKLE * S); f.want.copy(f.at); }
-            body.settle();
-            a.stage = 'back'; a.back = 0; ash(12, 0.5);
-            say('land', { p: me.pos.clone(), big: 0.3 });
-          }
+          if (a.away > (dom.live ? 0.24 : 0.38)) { ashArrive(ashSpot(to, 0, 0, tmp2)); a.stage = 'back'; a.back = 0; }
         } else {
-          // (out of the ash, her right hand already drawn back, alight)
-          a.back += dt; veilWant = 0; faceT(16); snap = 16; armWant = 0.7;
-          W.hips = [0, -0.07, -0.03]; W.hipTurn = [0, 25, 0]; W.chest = [8, 20, 0]; W.armR = { at: [-0.2, 1.28, -0.14], bend: [-1, -0.5, -0.2] }; W.armL = { at: [0.22, 1.16, 0.25], bend: [1, -0.3, -0.4] };
-          if (a.back > 0.3) {
-            // (near enough: her hand; too far: all about her at once)
-            const near = d < 3.4;
-            act = null; begin(near ? 'punch' : 'burst', { dur: near ? 0.5 : 0.8 }); if (near) act.t = 0.36 * act.dur;
+          a.back += dt; veilWant = 0; faceT(16); snap = 16;
+          if (to === 'behind') {
+            // (her right hand already drawn back, alight)
+            armWant = 0.7;
+            W.hips = [0, -0.07, -0.03]; W.hipTurn = [0, 25, 0]; W.chest = [8, 20, 0]; W.armR = { at: [-0.2, 1.28, -0.14], bend: [-1, -0.5, -0.2] }; W.armL = { at: [0.22, 1.16, 0.25], bend: [1, -0.3, -0.4] };
+          }
+          if (a.back > (to === 'behind' ? 0.3 : 0.16)) {
+            act = null;
+            if (to === 'behind') {
+              // (near enough: her hand; too far: all about her at once)
+              const near = d < 3.4;
+              begin(near ? 'punch' : 'burst', { dur: near ? 0.5 : 0.8 }); if (near) act.t = 0.36 * act.dur;
+            } else if (a.then) begin(a.then, { dur: { cleave: 0.9, flick: 0.95, snap: 1.2, lance: 9, throw: 0.8 }[a.then] ?? 1 });
+            else lastAct = 'ashstep';
             return;
           }
         }
         return;
+      }
+      case 'stations': {
+        // (about them, at one station after another: out of ash, a cleave cut at them from there, and gone again; and at the last, behind them)
+        if (!a.stage) { a.stage = 'go'; a.i = 0; a.n = life / LIFE < 0.5 ? 4 : 3; a.base = Math.random() * TAU; a.s = 0; a.turn = Math.random() < 0.5 ? 1 : -1; ashOff(8); say('dive', { p: me.pos.clone() }); }
+        a.s += dt;
+        if (a.stage === 'go') {
+          veilWant = 1; vel.set(0, 0, 0);
+          W.armL = { at: [0.035, 1.2, 0.2], bend: [1, -0.8, -0.2] }; W.armR = { at: [-0.035, 1.2, 0.2], bend: [-1, -0.8, -0.2] }; W.head = [14, 0, 0];
+          if (a.s > 0.26) {
+            if (a.i >= a.n) { act = null; begin('ashstep', { dur: 9, to: 'behind' }); act.stage = 'away'; act.away = 0.3; return; }
+            ashArrive(ashSpot('station', a.base + a.turn * a.i * (TAU / a.n) + rnd(0.2), 6 + Math.random() * 2, tmp2));
+            a.stage = 'draw'; a.s = 0;
+          }
+        } else if (a.stage === 'draw') {
+          // (her right arm drawn back across her, alight)
+          veilWant = 0; faceT(18); snap = 18; armWant = 1;
+          W.hips = [0, -0.05, 0]; W.hipTurn = [0, 22, 0]; W.chest = [6, 30, 0]; W.head = [4, -20, 0]; W.armR = { at: [0.22, 1.25, 0.12], bend: [-0.4, -1, -0.3] }; W.armL = { at: [0.3, 1.0, -0.1], bend: [1, -0.3, -0.5] };
+          if (a.s > 0.3) { castCleave([0, 0.6, -0.6, 1.35][a.i % 4] * (a.turn), 2.8); a.stage = 'cut'; a.s = 0; }
+        } else {
+          // (and across: the cleave is gone from her hand)
+          snap = 38; armWant = 1; veilWant = a.s > 0.16 ? 1 : 0;
+          W.hipTurn = [0, -20, 0]; W.chest = [10, -32, 0]; W.head = [2, 14, 0]; W.armR = { at: [-0.62, 1.2, 0.3], bend: [-0.4, -1, -0.2] }; W.armL = { at: [0.25, 1.05, -0.2], bend: [1, -0.3, -0.5] };
+          if (a.s > 0.16 && !a.done['off' + a.i]) { a.done['off' + a.i] = true; ashOff(8); body.ghost(); }
+          if (a.s > 0.3) { a.i++; a.stage = 'go'; a.s = 0.06; }
+        }
+        return;
+      }
+      case 'cleave': {
+        // (her right arm drawn back across her, alight; then cut across the air before her, and a crescent of fire goes from it; brought low, a second, and a third)
+        faceT(12); armWant = 1;
+        const cuts = life / LIFE < 0.35 ? 3 : life / LIFE < 0.65 ? 2 : 1, each = 1 / cuts, i = Math.min(cuts - 1, Math.floor(u / each)), v = (u - i * each) / each, back = i % 2 === 1;
+        if (v < 0.45) {
+          snap = 14;
+          W.hips = [0, -0.05, 0]; W.hipTurn = [0, back ? -22 : 22, 0]; W.chest = [6, back ? -30 : 30, 0]; W.head = [4, back ? 18 : -20, 0];
+          W.armR = { at: back ? [-0.6, 1.3, 0.05] : [0.22, 1.25, 0.12], bend: [-0.4, -1, -0.3] }; W.armL = { at: [0.3, 1.0, -0.1], bend: [1, -0.3, -0.5] };
+          if (Math.random() < 0.7) { const e = body.at('RHandEnd', tmp2); fx.spawn({ kind: 0, x: e.x, y: e.y, z: e.z, vx: rnd(0.5), vy: 1 + Math.random() * 1.5, vz: rnd(0.5), life: 0.25, size: [0.25, 0.05], colour: [1.6, 0.7, 0.2], drag: 1 }); }
+        } else {
+          snap = 38;
+          W.hipTurn = [0, back ? 20 : -20, 0]; W.chest = [10, back ? 30 : -32, 0]; W.head = [2, back ? -12 : 14, 0];
+          W.armR = { at: back ? [0.3, 1.15, 0.3] : [-0.62, 1.2, 0.3], bend: [-0.4, -1, -0.2] }; W.armL = { at: [0.25, 1.05, -0.2], bend: [1, -0.3, -0.5] };
+        }
+        if (v >= 0.45 && !a.done['c' + i]) { a.done['c' + i] = true; castCleave([0, 0.62, 1.35][i] * (Math.random() < 0.5 ? 1 : -1) + rnd(0.08), 3); }
+        break;
+      }
+      case 'vigil': {
+        // (she is lifted a little off the ground, her hands joined, her head bowed; and her Vigil of Cinders closes over the meadow)
+        faceT(6); snap = 6; guard = 0.3;
+        if (!a.up) { a.up = true; hover = 1; hoverY = ground(me.pos.x, me.pos.z) + 1.6; grounded = false; vel.set(0, 2, 0); ashOff(10, 0.6); hud?.words(['Vigil of Cinders'], 0, ['name']); }
+        const k = smooth(u, 0.0, 0.3), open = smooth(u, 0.55, 0.8);
+        W.hips = [0, 0, 0]; W.chest = [lerp(10, -8, open), 0, 0]; W.neck = [lerp(10, -4, open), 0, 0]; W.head = [lerp(18, -10, open), 0, 0];
+        W.armL = { at: [lerp(0.035, 0.5, open), lerp(1.0, 1.24, k) + 0.1 * open, lerp(0.17, 0.12, open)], bend: [1, -0.8, -0.2] }; W.armR = { at: [lerp(-0.035, -0.5, open), lerp(1.0, 1.24, k) + 0.1 * open, lerp(0.17, 0.12, open)], bend: [-1, -0.8, -0.2] };
+        a.tuck = 0;
+        if (once('say', 0.12)) hud?.words(['Vigil of Cinders'], 1, ['name']);
+        if (once('rise', 0.4)) { domStart(); body.gust(V(0, 7, 0)); for (let i = 0; i < 10; i++) { const ang = (i / 10) * TAU, p = V(me.pos.x + Math.sin(ang) * 3, ground(me.pos.x, me.pos.z) + 0.5, me.pos.z + Math.cos(ang) * 3); later(i * 0.03, () => boom(p, 1.6, { power: 0, dark: 0, scorch: false, quiet: i > 0, pal: PALETTE.cinder })); } }
+        if (u > 0.85) { hover = 0; hud?.quiet(); }
+        if (u >= 1) { hover = 0; lastAct = 'vigil'; }
+        break;
       }
       case 'punch': {
         faceT(14);
@@ -555,6 +835,7 @@ export function createLize({ air, world, ruin, fx, fire, scene, camera, walker, 
           vel.copy(lead).multiplyScalar(sp); vel.y = 2.5 + far * 0.08; grounded = false;
           a.dur = a.t + clamp(far / sp, 0.25, 0.8) + 0.05;
         }
+        if (a.done.go) trail(dt, 0.055);
         if (u > 0.3 && !a.done.end && d < 2.2) { a.done.end = true; vel.multiplyScalar(0.2); act = null; begin(Math.random() < 0.6 ? 'punch' : 'kick', { dur: 0.5 }); act.t = 0.4 * act.dur * 0.9; }
         break;
       }
@@ -622,6 +903,7 @@ export function createLize({ air, world, ruin, fx, fire, scene, camera, walker, 
             say('dive', { p: me.pos.clone() });
           }
         } else if (a.stage === 'down') {
+          trail(dt, 0.05);
           snap = 30; W.chest = [40, 0, 0]; W.head = [-35, 0, 0]; W.armR.at = [-0.08, 1.15, 0.75]; W.armR.bend = [-1, 0, 0]; W.armL.at = [0.3, 1.4, -0.3];
           if (grounded || a.t > a.dur - 0.5) {
             a.stage = 'after'; a.after = 0;
@@ -648,7 +930,7 @@ export function createLize({ air, world, ruin, fx, fire, scene, camera, walker, 
           const ang = Math.random() * TAU, rr = Math.random() < 0.35 ? Math.random() * 2 : 2 + Math.random() * 7;
           const p = V(T.x + Math.sin(ang) * rr, 0, T.z + Math.cos(ang) * rr);
           if (Math.random() < 0.5) mark(p, 0.55 + Math.random() * 0.3, 2.4, 16);
-          else { p.y = ground(p.x, p.z) + 4 + Math.random() * 8; boom(p, 2 + Math.random() * 1.6, { hurt: 10, push: 8, lift: 4, power: 0.3, quiet: Math.random() < 0.6, scorch: false, pal: [PALETTE.pink, PALETTE.green, PALETTE.blue, PALETTE.violet, PALETTE.warm][Math.floor(Math.random() * 5)] }); }
+          else { p.y = ground(p.x, p.z) + 4 + Math.random() * 8; boom(p, 2 + Math.random() * 1.6, { hurt: 10, push: 8, lift: 4, power: 0.3, quiet: Math.random() < 0.6, scorch: false, pal: [PALETTE.warm, PALETTE.cinder, PALETTE.pale][Math.floor(Math.random() * 3)] }); }
         }
         if (a.t >= a.dur - 0.6) hover = 0;
         break;
@@ -684,7 +966,7 @@ export function createLize({ air, world, ruin, fx, fire, scene, camera, walker, 
             say('dive', { p: me.pos.clone() });
           }
         } else if (a.stage === 'fly') {
-          snap = 30; armWant = 1;
+          snap = 30; armWant = 1; trail(dt, 0.05);
           W.hips = [0, 0, 0]; W.hipTurn = [0, -10, 0]; W.chest = [28, -12, 0]; W.head = [-22, 0, 0]; W.armR = { at: [-0.06, 1.32, 0.82], bend: [-1, 0, 0] }; W.armL = { at: [0.3, 0.98, -0.45], bend: [1, 0, -0.5] };
           a.fly += dt; vel.y += GRAV * 0.92 * dt;
           yaw += wrap(Math.atan2(vel.x, vel.z) - yaw) * Math.min(1, dt * 12);
@@ -747,7 +1029,7 @@ export function createLize({ air, world, ruin, fx, fire, scene, camera, walker, 
             const th = Math.random() * TAU, ph = (Math.random() - 0.35) * 1.4, rr = 4.5 + Math.random() * 4;
             const p = V(a.C.x + Math.cos(th) * Math.cos(ph) * rr, a.C.y + Math.sin(ph) * rr + 1, a.C.z + Math.sin(th) * Math.cos(ph) * rr);
             { const toEye = tmp3.copy(view.eye).sub(a.C).setY(0).normalize(), off = V(p.x - a.C.x, 0, p.z - a.C.z), along = off.dot(toEye); if (along > 0) { p.x -= toEye.x * along * 2; p.z -= toEye.z * along * 2; } }
-            boom(p, 1.6 + Math.random() * 1.6, { power: 0, quiet: Math.random() < 0.55, scorch: false, pal: [PALETTE.pink, PALETTE.green, PALETTE.blue, PALETTE.violet, PALETTE.warm][Math.floor(Math.random() * 5)], dark: 0.1 });
+            boom(p, 1.6 + Math.random() * 1.6, { power: 0, quiet: Math.random() < 0.55, scorch: false, pal: [PALETTE.warm, PALETTE.cinder, PALETTE.pale][Math.floor(Math.random() * 3)], dark: 0.1 });
           }
           // (the eye far back, going round them the other way, to see all of it)
           a.cam -= dt * 0.35;
@@ -910,7 +1192,7 @@ export function createLize({ air, world, ruin, fx, fire, scene, camera, walker, 
   /** She is there, at the place, facing whoever called her. */
   function manifest() {
     me.pos.copy(spawn); yaw = Math.atan2(caster.x - spawn.x, caster.z - spawn.z); vel.set(0, 0, 0); grounded = true; hover = 0; act = null;
-    life = LIFE; rage = 0; rageSeen = 0; burn = 0; gone = 0; hitK = 0; guard = 0;
+    life = LIFE; rage = 0; rageSeen = 0; burn = 0; gone = 0; hitK = 0; guard = 0; dom.seen = 0;
     for (const k in coolOf) delete coolOf[k];
     body.own.uGone.value = 0; body.own.uFuse.value = 0; veil = veilWant = 0; cine.snap = cine.lit = false; me.solid = true;
     for (const f of feet) { f.at.copy(me.pos).addScaledVector(leftOf(yaw, side), f.k * 0.1 * S).setY(me.pos.y + ANKLE * S); f.want.copy(f.at); }
@@ -934,56 +1216,76 @@ export function createLize({ air, world, ruin, fx, fire, scene, camera, walker, 
     }
     if (t >= BEAT.pop && fuse.on) {
       fuse.on = false; manifest(); hud?.quiet();
-      boom(tmp2.copy(spawn).setY(spawn.y + 0.6), 1.7, { power: 0, dark: 0.85, scorch: false });
+      boom(tmp2.copy(spawn).addScaledVector(toC, -2.6).setY(spawn.y + 0.6), 1.5, { power: 0, dark: 0.3, scorch: false });
       me.alive = false;
     }
     if (t < BEAT.pop) {
-      // (from behind them, the fuse running out ahead)
+      // (from behind them, the embers running out ahead)
       view.eye.copy(caster).addScaledVector(toC, 3.5).add(V(0, 2.6, 0)).addScaledVector(sideC, 1.2);
       view.target.copy(caster).lerp(spawn, 0.75).setY(spawn.y + 0.5);
       return;
     }
     const s = t - BEAT.pop;
-    // her: standing in the ash, her head bowed; her hand rises, a flame on it; she closes it; she is alight; and the pose
+    // her: out of the ash, walking, her head bowed and her hands joined; she stops; her hands part, a flame on her palm;
+    // she closes them on it; she is alight; her arms fall open, and her head comes up. Nothing of her moves all at once:
+    // her breath goes on under it, her weight shifts, and each part of her follows the one before it, a little late.
     stance(dt);
-    snap = 7; fissWant = t >= BEAT.boom ? 1 : 0;
-    W.head = [16, 0, 0]; W.neck = [8, 0, 0]; W.chest = [4, 0, 0];
-    W.armL = { at: [0.05, 0.98, 0.17], bend: [1, -0.4, -0.3] }; W.armR = { at: [-0.05, 0.97, 0.18], bend: [-1, -0.4, -0.3] };
-    if (t > BEAT.reach - 0.9 && t < BEAT.boom) {
-      // (her right hand up before her, the palm up; her head lifting a little to it)
-      const k = smooth(t, BEAT.reach - 0.9, BEAT.reach);
-      W.armR = { at: [lerp(-0.05, -0.17, k), lerp(0.97, 1.3, k), lerp(0.18, 0.36, k)], bend: [-1, -0.6, -0.2] };
-      W.head = [lerp(16, 6, k), 6 * k, -4 * k]; W.neck = [lerp(8, 3, k), 0, 0];
-      if (t > BEAT.reach - 0.25 && t < BEAT.pull) {
-        // (the flame standing on her palm)
-        const p = body.at('RHandEnd', tmp2); p.y += 0.07;
-        fx.spawn({ kind: 6, x: p.x, y: p.y, z: p.z, life: 0.09, size: [0.16, 0.24], colour: [1, 0.55, 0.2], alpha: 0.7 });
-        for (let i = 0; i < 2; i++) fx.spawn({ kind: 1, x: p.x + rnd(0.02), y: p.y, z: p.z + rnd(0.02), vx: rnd(0.25), vy: 0.9 + Math.random() * 1.1, vz: rnd(0.25), life: 0.22 + 0.15 * Math.random(), size: [0.06, 0.02], colour: [1.9, 0.95, 0.3], grav: 2 });
+    const br = Math.sin(t * 1.5), sway = Math.sin(t * 0.8 + 1);
+    snap = 5; fissWant = t >= BEAT.boom ? 1 : 0;
+    // (walking out of the ash: a few slow steps, from a little behind the place to it)
+    const wk = ease((t - BEAT.pop) / (BEAT.walk - BEAT.pop)), walking = t < BEAT.walk;
+    me.pos.copy(spawn).addScaledVector(toC, -2.6 * (1 - wk)); me.pos.y = ground(me.pos.x, me.pos.z);
+    vel.copy(toC).multiplyScalar(walking ? 1.5 * Math.sin(Math.PI * clamp((t - BEAT.pop) / (BEAT.walk - BEAT.pop), 0, 1)) + 0.35 : 0);
+    if (walking && Math.random() < 0.5) ashOff(1, 0.5);
+    // (as she stands when nothing else is asked of her: bowed, her hands joined low before her)
+    const joinY = 1.04 + 0.006 * br;
+    W.hips = [0.012 * sway, walking ? -0.012 * Math.abs(Math.sin(gait * TAU)) : 0, 0]; W.hipTurn = [0, 0, 1.5 * sway];
+    W.chest = [5 + 1.1 * br, 0, -1.2 * sway]; W.neck = [9, 0, 0]; W.head = [15 + 0.6 * br, 1.5 * sway, 0];
+    W.armL = { at: [0.035, joinY, 0.17], bend: [1, -0.8, -0.2] }; W.armR = { at: [-0.035, joinY - 0.004, 0.18], bend: [-1, -0.8, -0.2] };
+    if (!walking) feetAt = [[0.085, 0.04], [-0.075, -0.03]];
+    if (t > BEAT.reach - 1.1 && t < BEAT.boom) {
+      // (her hands rise, joined, and part: the right turned up, the left beside it, sheltering; her head lifts to look,
+      // after her hands, not with them)
+      const up = smooth(t, BEAT.reach - 1.1, BEAT.reach - 0.35), part = smooth(t, BEAT.reach - 0.5, BEAT.reach + 0.15), look = smooth(t, BEAT.reach - 0.6, BEAT.reach + 0.5);
+      W.armR = { at: [lerp(-0.035, -0.13, part), lerp(joinY, 1.27, up) + 0.01 * br, lerp(0.18, 0.33, up)], bend: [-1, -0.7, -0.2] };
+      W.armL = { at: [lerp(0.035, 0.07, part), lerp(joinY, 1.22, up) + 0.01 * br, lerp(0.17, 0.28, up)], bend: [1, -0.7, -0.2] };
+      W.chest = [lerp(5, 2, up) + 1.1 * br, -3 * part, -1.2 * sway]; W.neck = [lerp(9, 5, look), 0, 0]; W.head = [lerp(15, 7, look), -7 * look, -3 * look];
+      if (t > BEAT.reach && t < BEAT.pull + 0.12) {
+        // (the flame standing on her palm, small, growing a little as she looks at it)
+        const p = body.at('RHandEnd', tmp2), g = smooth(t, BEAT.reach, BEAT.pull); p.y += 0.06;
+        fx.spawn({ kind: 6, x: p.x, y: p.y, z: p.z, life: 0.09, size: [0.08 + 0.06 * g, 0.14 + 0.08 * g], colour: [1, 0.55, 0.2], alpha: 0.6 });
+        fx.spawn({ kind: 0, x: p.x + rnd(0.01), y: p.y, z: p.z + rnd(0.01), vx: rnd(0.1), vy: 0.5 + Math.random() * 0.5, vz: rnd(0.1), life: 0.25 + 0.15 * Math.random(), size: [0.035 + 0.035 * g, 0.012], colour: [1.7, 0.8, 0.25], drag: 0.5 });
+        if (Math.random() < 0.3) fx.spawn({ kind: 1, x: p.x, y: p.y, z: p.z, vx: rnd(0.2), vy: 0.8 + Math.random(), vz: rnd(0.2), life: 0.4, size: [0.03, 0.012], colour: [1.9, 0.95, 0.3], grav: 1.5 });
       }
       if (t > BEAT.pull) {
-        // (and she closes her hand on it, sharply)
-        snap = 40;
-        W.armR = { at: [-0.2, 1.2, 0.3], bend: [-1, -0.4, -0.3] }; W.head = [2, 8, 4];
+        // (and her hands close on it, as in prayer: quickly, but as hands close, not as a thing is switched)
+        const cl = smooth(t, BEAT.pull, BEAT.pull + 0.22);
+        snap = lerp(5, 15, cl);
+        W.armR = { at: [lerp(-0.13, -0.035, cl), lerp(1.27, 1.2, cl), lerp(0.33, 0.2, cl)], bend: [-1, -0.8, -0.2] }; W.armL = { at: [lerp(0.07, 0.035, cl), lerp(1.22, 1.2, cl), lerp(0.28, 0.2, cl)], bend: [1, -0.8, -0.2] };
+        W.neck = [lerp(5, 9, cl), 0, 0]; W.head = [lerp(7, 13, cl), -7 * (1 - cl), 0];
       }
     }
-    if (t >= BEAT.pull && !cine.snap && t < BEAT.boom) { cine.snap = true; say('pin', { p: body.at('Neck') }); hud?.words(['Burn.'], 0, ['boom']); }
-    if (t >= BEAT.pull + 0.25 && t < BEAT.boom) hud?.words(['Burn.'], 1, ['boom']);
+    if (t >= BEAT.pull + 0.05 && !cine.snap && t < BEAT.boom) { cine.snap = true; say('pin', { p: body.at('Neck') }); hud?.words(['Kindle.'], 0, ['boom']); }
+    if (t >= BEAT.pull + 0.25 && t < BEAT.boom) hud?.words(['Kindle.'], 1, ['boom']);
     if (t >= BEAT.boom && !cine.lit) {
       // (she is alight: fire goes up in a ring round her, her hem and her hair catch, her veil and her skirt are thrown up by it)
       cine.lit = true;
-      for (let i = 0; i < 8; i++) { const ang = (i / 8) * TAU, p = V(me.pos.x + Math.sin(ang) * 2, me.pos.y + 0.5, me.pos.z + Math.cos(ang) * 2); later(i * 0.025, () => boom(p, 1.5, { power: 0, dark: 0.3, scorch: false, quiet: i > 0 })); }
-      body.gust(V(0, 10, 0));
-      white = Math.max(white, 0.5); shake = Math.max(shake, 1);
+      for (let i = 0; i < 9; i++) { const ang = (i / 9) * TAU, p = V(me.pos.x + Math.sin(ang) * 2.1, me.pos.y + 0.5, me.pos.z + Math.cos(ang) * 2.1); later(i * 0.03, () => boom(p, 1.5, { power: 0, dark: 0, scorch: false, quiet: i > 0 })); }
+      body.gust(V(0, 9, 0));
+      white = Math.max(white, 0.45); shake = Math.max(shake, 0.9);
       say('bang', { p: mid() });
       hud?.quiet();
     }
-    if (t >= BEAT.boom && t < BEAT.pose) { W.armR = { at: [-0.3, 1.02, 0.2], bend: [-1, -0.3, -0.5] }; W.head = [-6, 0, 0]; W.neck = [0, 0, 0]; W.chest = [-6, 0, 0]; snap = 6; }
-    if (t >= BEAT.pose) {
-      // (the pose: her head lifted and a little on one side, her arms opened down and out from her, the palms forward)
-      snap = 6;
-      W.hips = [0.02, 0, 0]; W.hipTurn = [0, 4, 3]; W.chest = [-2, -3, 4]; W.neck = [2, 0, 4]; W.head = [4, -6, 8];
-      W.armR = { at: [-0.44, 0.99, 0.14], bend: [-0.4, -0.2, -1] }; W.armL = { at: [0.37, 0.96, 0.12], bend: [0.4, -0.2, -1] };
-      feetAt = [[0.1, 0.0], [-0.03, 0.06]];
+    if (t >= BEAT.boom) {
+      // (the heat of it takes her a little back; then her arms come down and open, the right after the left, and her
+      // head comes up last, and a little to one side, to look at them)
+      const o = t - BEAT.boom, rec = smooth(o, 0, 0.35) * (1 - smooth(o, 0.45, 1.1)), openL = smooth(o, 0.35, 1.3), openR = smooth(o, 0.55, 1.6), up = smooth(o, 0.8, 2.0);
+      snap = 4.5;
+      W.hips = [0.018 * up + 0.006 * sway, -0.01 * rec, -0.015 * rec]; W.hipTurn = [0, 3 * up, 2.5 * up + 1.2 * sway];
+      W.chest = [lerp(5, -2, up) - 7 * rec + 1.1 * br, -3 * up, 3 * up]; W.neck = [lerp(9, 2, up) - 4 * rec, 0, 3 * up]; W.head = [lerp(13, 3, up) - 8 * rec + 0.5 * br, -6 * up, 7 * up];
+      W.armL = { at: [lerp(0.035, 0.36, openL), lerp(1.2, 0.97, openL) + 0.012 * br, lerp(0.2, 0.11, openL)], bend: [lerp(1, 0.4, openL), lerp(-0.8, -0.2, openL), lerp(-0.2, -1, openL)] };
+      W.armR = { at: [lerp(-0.035, -0.43, openR), lerp(1.2, 1.0, openR) + 0.012 * br, lerp(0.2, 0.13, openR)], bend: [lerp(-1, -0.4, openR), lerp(-0.8, -0.2, openR), lerp(-0.2, -1, openR)] };
+      feetAt = [[0.1, 0.0], [-0.04, 0.05 * up + 0.01]];
       if (t > BEAT.pose + 0.6) { hud?.show(true); hud?.life(1); }
     }
     feetFrame(dt);
@@ -991,11 +1293,12 @@ export function createLize({ air, world, ruin, fx, fire, scene, camera, walker, 
     // the eye: to her face and her hand, close, as the flame stands on it; back, as she takes fire; on her as she stands
     const tall = TALL * S, face = tmp2.copy(spawn).setY(spawn.y + tall * 0.82);
     const eyeAt = (back, across, up) => { view.eye.copy(spawn).addScaledVector(toC, back).addScaledVector(sideC, across); view.eye.y = Math.max(spawn.y, ground(view.eye.x, view.eye.z)) + up; };
-    if (s < BEAT.reach - BEAT.pop - 0.6) { eyeAt(5.2, 0.9, 1.6); view.target.copy(spawn).setY(spawn.y + tall * 0.62); }
-    const close = t >= BEAT.reach - 1.2 && t < BEAT.boom + 0.1;
+    // (as she walks out: from before her and low, drawing back with her)
+    if (t < BEAT.reach - 1.3) { const k = ease((t - BEAT.pop) / (BEAT.reach - 1.3 - BEAT.pop)); eyeAt(lerp(6.2, 4.6, k), lerp(1.6, 0.9, k), lerp(1.1, 1.5, k)); view.target.copy(me.pos).setY(me.pos.y + tall * 0.6); }
+    const close = t >= BEAT.reach - 1.3 && t < BEAT.boom + 0.1; void s;
     cineFov += ((close ? -24 : 0) - cineFov) * Math.min(1, dt * (close ? 3 : 6));
     if (close) { eyeAt(1.7, -0.5, tall * 0.74); view.target.copy(face).setY(face.y - 0.16); view.target.addScaledVector(sideC, -0.14); }
-    else if (t < BEAT.pose) { eyeAt(4.8, -0.8, 1.7); view.target.copy(spawn).setY(spawn.y + tall * 0.72); }
+    else if (t >= BEAT.boom && t < BEAT.pose) { eyeAt(4.8, -0.8, 1.7); view.target.copy(spawn).setY(spawn.y + tall * 0.72); }
     else { const k = smooth(t, BEAT.pose, BEAT.free); eyeAt(lerp(3.4, 3.8, k), 0.0, tall * 0.5); view.target.copy(spawn).setY(spawn.y + tall * 0.5); cineFov += (-18 - cineFov) * Math.min(1, dt * 3); }
     if (t >= BEAT.free) {
       phase = 'fight'; lockK = false; viewWant = 0; cineFov = 0; me.alive = true; entities.add(me); idleFor = 0.4;
@@ -1057,7 +1360,7 @@ export function createLize({ air, world, ruin, fx, fire, scene, camera, walker, 
     get at() { return me.pos; },
     view,
     /** (for looking into what she is doing) */
-    get debug() { return { phase, act: act ? `${act.kind} ${(act.t / act.dur).toFixed(2)}` : '-', life: Math.round(life), y: +me.pos.y.toFixed(2), grounded, vel: +Math.hypot(vel.x, vel.z).toFixed(1), veil: +veil.toFixed(2) }; },
+    get debug() { return { phase, act: act ? `${act.kind} ${(act.t / act.dur).toFixed(2)}` : '-', life: Math.round(life), y: +me.pos.y.toFixed(2), grounded, vel: +Math.hypot(vel.x, vel.z).toFixed(1), veil: +veil.toFixed(2), vigil: dom.on ? +dom.k.toFixed(2) : 0, burns: burns.length }; },
     get pieces() { return 0; },
     get sundered() { return false; },
     get body() { return body; },
@@ -1078,7 +1381,9 @@ export function createLize({ air, world, ruin, fx, fire, scene, camera, walker, 
     harm(kind, amount, at = null, dir = null, push = 0, lift = 0) { takes({ kind, amount, at, dir, push, lift }); },
     marks() { return me.alive && body && veil < 0.6 ? [body.at('Hips', V()), body.at('Chest', V()), body.at('Head', V())] : []; },
     /** (for trying it: what she does next) */
-    force(kind) { if (phase === 'fight') { if (kind === 'escape') escape(); else begin(kind, { dur: { punch: 0.62, kick: 0.66, burst: 0.95, dash: 0.75, throw: 0.95, chain: 1.25, snap: 1.5, dive: 3.2, fireworks: 5.2, flick: 1.15, lance: 9, ashstep: 9, grab: 99 }[kind] ?? 1 }); } },
+    force(kind) { if (phase === 'fight') { if (kind === 'escape') escape(); else begin(kind, { dur: { punch: 0.62, kick: 0.66, burst: 0.95, dash: 0.75, throw: 0.95, chain: 1.25, snap: 1.5, dive: 3.2, fireworks: 5.2, flick: 1.15, lance: 9, ashstep: 9, stations: 99, cleave: 1, vigil: 3, grab: 99 }[kind] ?? 1 }); } },
+    /** Her Vigil of Cinders: where it is, how wide, and how far risen (0 to 1). */
+    get vigil() { return dom.on ? { centre: dom.C, radius: DOME_R, k: dom.k, live: dom.live } : null; },
     /** (for looking at her: she stands, and does nothing of herself) */
     set still(v) { still = Boolean(v); },
     /** (for trying it: whether she has hold of them) */
@@ -1088,10 +1393,11 @@ export function createLize({ air, world, ruin, fx, fire, scene, camera, walker, 
     clear() {
       me.alive = false; entities.remove(me);
       phase = 'idle'; t = 0; if (act?.kind === 'grab') player.release(me); act = null; hover = 0; lockK = false; grabLock = false; viewWant = 0; view.k = 0; cineFov = 0; sparks.length = 0; endFor = 0; gone = 0; white = 0;
-      queue.length = 0; fuse.on = false; veil = veilWant = 0; me.solid = true;
+      queue.length = 0; fuse.on = false; veil = veilWant = 0; me.solid = true; burns.length = 0; domEnd(); dom.seen = 0;
+      for (const c of cleaves) { c.on = false; c.m.visible = false; }
       for (const b of bombs) { b.on = false; b.m.visible = false; }
       for (const m of marks) { m.on = false; m.m.visible = false; }
-      if (body) { body.root.visible = false; body.own.uGone.value = 0; body.own.uFuse.value = 0; }
+      if (body) { body.root.visible = false; body.own.uGone.value = 0; body.own.uFuse.value = 0; body.ghostsClear(); }
       U.uPush.value[1].w = 0;
       hud?.show(false); hud?.quiet(); hud?.end(false); hud?.rage(false);
       cool = 0.6;
@@ -1103,7 +1409,7 @@ export function createLize({ air, world, ruin, fx, fire, scene, camera, walker, 
       fovK += ((act?.kind === 'dash' || act?.stage === 'down' ? 1 : 0) - fovK) * Math.min(1, realDt * 6);
       pushT += dt; if (pushT > 0.5) U.uPush.value[1].w = Math.max(0, U.uPush.value[1].w - dt * 4);
       view.k += (viewWant - view.k) * Math.min(1, realDt * (viewWant > view.k ? 2.2 : 1.6));
-      bombsFrame(dt); marksFrame(dt); queueFrame(dt); sparksFrame(dt);
+      bombsFrame(dt); marksFrame(dt); queueFrame(dt); sparksFrame(dt); burnsFrame(dt); cleavesFrame(dt); domFrame(dt); body?.ghostsFrame(dt);
       if (!body) return;
       body.own.uHit.value = hitK; body.own.uBurn.value = burn;
       if (phase === 'ritual') { viewWant = 0; return; }
@@ -1129,13 +1435,14 @@ export function createLize({ air, world, ruin, fx, fire, scene, camera, walker, 
         const T = target(), d = Math.hypot(T.x - me.pos.x, T.z - me.pos.z);
         yaw += wrap(Math.atan2(T.x - me.pos.x, T.z - me.pos.z) - yaw) * Math.min(1, dt * 8);
         runToward(T, d > 11 ? 1 : d < 4 ? -0.7 : 0.25, dt);
+        if (dom.live) idleFor = Math.min(idleFor, 0.1);
         if (idleFor <= 0 && grounded) { idleFor = (0.25 + 0.5 * Math.random()) * (0.55 + 0.45 * life / LIFE); choose(); }
       }
       // (they are up in the air, near enough: she goes up and takes them)
       if ((!act || ['run', 'flinch', 'land', 'snap', 'throw', 'flick', 'chain', 'hop'].includes(act.kind)) && (coolOf.grab ?? 0) <= 0 && !still && aloft() && Math.hypot(target().x - me.pos.x, target().z - me.pos.z) < 20) { coolOf.grab = 11; begin('grab', { dur: 99 }); }
       fissWant = act && !['run', 'flinch', 'land', 'hop'].includes(act.kind) ? 1 : 0.4;
-      if (act?.kind !== 'lance' && act?.kind !== 'ashstep') armWant = 0;
-      if (act?.kind !== 'ashstep') veilWant = 0;
+      if (!['lance', 'ashstep', 'stations', 'cleave'].includes(act?.kind)) armWant = 0;
+      if (act?.kind !== 'ashstep' && act?.kind !== 'stations') veilWant = 0;
       me.solid = veil < 0.6;
       if (act) actFrame(dt);
       physics(dt);
