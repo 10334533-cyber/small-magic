@@ -1,0 +1,1089 @@
+# Lize, modelled in Blender after the user's own drawing: white hair dyed red in its lengths, red eyes, a straight
+# fringe and long waved locks; a robe black and ashen, red at its hem, a black high collar with a small gold charm, and a
+# hood over the back of her head. Built in code: a body of melted volumes, a head with a painted face, locks of hair,
+# clothes as shells over her and lofted cloth; lit in two soft tones and drawn round with a dark line.
+#   exec in Blender with SECTION set to how far to build ('body', 'hair', 'clothes', 'all').
+import bpy, bmesh, math
+import numpy as np
+from mathutils import Vector, Matrix, Quaternion
+
+SECTION = globals().get('SECTION', 'all')
+ORDER = ['body', 'hair', 'clothes', 'all']
+upto = lambda s: ORDER.index(SECTION) >= ORDER.index(s)
+
+# ---------------------------------------------------------------- start clean (only what is ours)
+for o in list(bpy.data.objects):
+    if o.name.startswith(('LZ ', 'SM_Lize', 'ARM_Lize', 'LGT_Lize')) or o.name == 'Cube':
+        bpy.data.objects.remove(o, do_unlink=True)
+for coll in [bpy.data.meshes, bpy.data.curves, bpy.data.armatures, bpy.data.materials, bpy.data.images]:
+    for b in list(coll):
+        if b.users == 0:
+            coll.remove(b)
+COL = bpy.data.collections.get('COL_Lize') or bpy.data.collections.new('COL_Lize')
+if COL.name not in bpy.context.scene.collection.children:
+    bpy.context.scene.collection.children.link(COL)
+
+
+def link(ob):
+    COL.objects.link(ob)
+    return ob
+
+
+def apply_all(ob):
+    dg = bpy.context.evaluated_depsgraph_get()
+    me = bpy.data.meshes.new_from_object(ob.evaluated_get(dg))
+    old = ob.data
+    ob.modifiers.clear()
+    ob.data = me
+    if old.users == 0:
+        bpy.data.meshes.remove(old)
+    return ob
+
+
+def retopo(ob, faces):
+    """Laid out again in clean quads over the same shape (QuadriFlow): few poles, even flow, so many faces."""
+    for o in bpy.context.selected_objects:
+        o.select_set(False)
+    bpy.context.view_layer.objects.active = ob; ob.select_set(True)
+    bpy.ops.object.quadriflow_remesh(mode='FACES', target_faces=faces, use_mesh_symmetry=True, use_preserve_sharp=False, use_preserve_boundary=False, smooth_normals=False, seed=0)
+    ob.select_set(False)
+    return ob
+
+
+def smooth_shade(ob):
+    for p in ob.data.polygons:
+        p.use_smooth = True
+
+
+# ================================================================== materials: two soft tones, the game's way
+def toon(name, lit, shade, spec=0.0, rim=0.12, image=None, uv=None, mask_attr=None, ring=None, ribs=0.0, soft=False):
+    m = bpy.data.materials.new(name)
+    m.use_nodes = True
+    nt = m.node_tree; nt.nodes.clear(); N = nt.nodes.new; L = nt.links.new
+    out = N('ShaderNodeOutputMaterial'); out.location = (1300, 0)
+    diff = N('ShaderNodeBsdfDiffuse'); diff.location = (-700, 0)
+    s2r = N('ShaderNodeShaderToRGB'); s2r.location = (-500, 0); L(diff.outputs[0], s2r.inputs[0])
+    ramp = N('ShaderNodeValToRGB'); ramp.location = (-300, 0)
+    ramp.color_ramp.interpolation = 'EASE'
+    a, b = ramp.color_ramp.elements
+    a.position, b.position = (0.05, 0.3) if soft else (0.16, 0.48)
+    a.color, b.color = (*shade, 1), (*lit, 1)
+    L(s2r.outputs['Color'], ramp.inputs['Fac'])
+    col = ramp.outputs['Color']
+    if image is not None:
+        # (a picture over it, where its alpha says, on the front only: her face)
+        uvn = N('ShaderNodeUVMap'); uvn.uv_map = uv; uvn.location = (-700, 400)
+        tex = N('ShaderNodeTexImage'); tex.image = image; tex.extension = 'CLIP'; tex.location = (-500, 400); tex.interpolation = 'Cubic'
+        L(uvn.outputs['UV'], tex.inputs['Vector'])
+        fac = tex.outputs['Alpha']
+        if mask_attr:
+            at = N('ShaderNodeAttribute'); at.attribute_name = mask_attr; at.location = (-500, 650)
+            mm = N('ShaderNodeMath'); mm.operation = 'MULTIPLY'; mm.location = (-250, 500)
+            L(fac, mm.inputs[0]); L(at.outputs['Fac'], mm.inputs[1]); fac = mm.outputs[0]
+        # (the painting is lit too, but only half as much shaded)
+        sh = N('ShaderNodeMix'); sh.data_type = 'RGBA'; sh.blend_type = 'MULTIPLY'; sh.location = (-50, 350)
+        sh.inputs['Factor'].default_value = 0.5
+        L(tex.outputs['Color'], sh.inputs['A']); L(ramp.outputs['Color'], sh.inputs['B'])
+        norm = N('ShaderNodeMix'); norm.data_type = 'RGBA'; norm.blend_type = 'DIVIDE'; norm.location = (100, 350)
+        norm.inputs['Factor'].default_value = 1; L(sh.outputs['Result'], norm.inputs['A']); norm.inputs['B'].default_value = (*lit, 1)
+        mix = N('ShaderNodeMix'); mix.data_type = 'RGBA'; mix.location = (300, 200)
+        L(fac, mix.inputs['Factor']); L(col, mix.inputs['A']); L(norm.outputs['Result'], mix.inputs['B'])
+        col = mix.outputs['Result']
+    if ribs > 0:
+        tcr = N('ShaderNodeTexCoord'); wv = N('ShaderNodeTexWave'); wv.wave_type = 'BANDS'; wv.bands_direction = 'X'; wv.inputs['Scale'].default_value = 140; wv.inputs['Distortion'].default_value = 2
+        L(tcr.outputs['Object'], wv.inputs['Vector'])
+        rb = N('ShaderNodeMix'); rb.data_type = 'RGBA'; rb.blend_type = 'MULTIPLY'; rb.inputs['Factor'].default_value = ribs
+        L(col, rb.inputs['A']); L(wv.outputs['Color'], rb.inputs['B']); col = rb.outputs['Result']
+    lw = N('ShaderNodeLayerWeight'); lw.inputs['Blend'].default_value = 0.3; lw.location = (0, -300)
+    rimm = N('ShaderNodeMath'); rimm.operation = 'MULTIPLY'; rimm.inputs[1].default_value = rim; rimm.location = (200, -300)
+    L(lw.outputs['Facing'], rimm.inputs[0])
+    add = N('ShaderNodeMix'); add.data_type = 'RGBA'; add.blend_type = 'ADD'; add.location = (500, 0)
+    L(rimm.outputs[0], add.inputs['Factor']); L(col, add.inputs['A']); add.inputs['B'].default_value = (0.8, 0.8, 0.95, 1)
+    col = add.outputs['Result']
+    if spec > 0:
+        gl = N('ShaderNodeBsdfGlossy'); gl.inputs['Roughness'].default_value = 0.3; gl.location = (0, -550)
+        g2 = N('ShaderNodeShaderToRGB'); g2.location = (200, -550); L(gl.outputs[0], g2.inputs[0])
+        st = N('ShaderNodeValToRGB'); st.color_ramp.interpolation = 'CONSTANT'; st.color_ramp.elements[1].position = 0.5; st.location = (380, -550)
+        L(g2.outputs['Color'], st.inputs['Fac'])
+        sm = N('ShaderNodeMath'); sm.operation = 'MULTIPLY'; sm.inputs[1].default_value = spec; sm.location = (650, -550)
+        L(st.outputs['Color'], sm.inputs[0])
+        hi = N('ShaderNodeMix'); hi.data_type = 'RGBA'; hi.blend_type = 'ADD'; hi.location = (800, 0)
+        L(sm.outputs[0], hi.inputs['Factor']); L(col, hi.inputs['A']); hi.inputs['B'].default_value = (1, 1, 1, 1)
+        col = hi.outputs['Result']
+    if ring is not None:
+        # (a ring of light round the head at height `ring`, wavering, where it does not face the eye squarely)
+        tc = N('ShaderNodeTexCoord'); sep = N('ShaderNodeSeparateXYZ'); L(tc.outputs['Object'], sep.inputs[0])
+        ang = N('ShaderNodeMath'); ang.operation = 'ARCTAN2'; L(sep.outputs['X'], ang.inputs[0]); L(sep.outputs['Y'], ang.inputs[1])
+        a14 = N('ShaderNodeMath'); a14.operation = 'MULTIPLY'; a14.inputs[1].default_value = 30; L(ang.outputs[0], a14.inputs[0])
+        sn = N('ShaderNodeMath'); sn.operation = 'SINE'; L(a14.outputs[0], sn.inputs[0])
+        wob = N('ShaderNodeMath'); wob.operation = 'MULTIPLY_ADD'; wob.inputs[1].default_value = 0.0018; wob.inputs[2].default_value = ring; L(sn.outputs[0], wob.inputs[0])
+        dz = N('ShaderNodeMath'); dz.operation = 'SUBTRACT'; L(sep.outputs['Z'], dz.inputs[0]); L(wob.outputs[0], dz.inputs[1])
+        ab = N('ShaderNodeMath'); ab.operation = 'ABSOLUTE'; L(dz.outputs[0], ab.inputs[0])
+        band = N('ShaderNodeMapRange'); band.inputs['From Min'].default_value = 0.003; band.inputs['From Max'].default_value = 0.008; band.inputs['To Min'].default_value = 0.16; band.inputs['To Max'].default_value = 0.0; band.clamp = True
+        L(ab.outputs[0], band.inputs['Value'])
+        rg = N('ShaderNodeMix'); rg.data_type = 'RGBA'; rg.blend_type = 'ADD'; L(band.outputs['Result'], rg.inputs['Factor']); L(col, rg.inputs['A']); rg.inputs['B'].default_value = (0.55, 0.5, 0.95, 1)
+        col = rg.outputs['Result']
+    em = N('ShaderNodeEmission'); em.location = (1050, 0); L(col, em.inputs['Color'])
+    L(em.outputs[0], out.inputs['Surface'])
+    return m
+
+
+def outline_mat():
+    m = bpy.data.materials.get('LZ outline') or bpy.data.materials.new('LZ outline')
+    m.use_nodes = True
+    nt = m.node_tree; nt.nodes.clear()
+    em = nt.nodes.new('ShaderNodeEmission'); em.inputs['Color'].default_value = (0.05, 0.035, 0.05, 1)
+    out = nt.nodes.new('ShaderNodeOutputMaterial'); nt.links.new(em.outputs[0], out.inputs['Surface'])
+    m.use_backface_culling = True
+    return m
+
+
+def srgb(h):
+    h = h.lstrip('#'); c = [int(h[i:i + 2], 16) / 255 for i in (0, 2, 4)]
+    return tuple(x / 12.92 if x <= 0.04045 else ((x + 0.055) / 1.055) ** 2.4 for x in c)
+
+
+C = {k: srgb(v) for k, v in {
+    'skin': '#fae6dc', 'skinS': '#e0a9ac', 'hair': '#f3f1f8', 'hairS': '#b3aec6', 'dye': '#c8283a', 'dyeS': '#6e1222',
+    'black': '#18171c', 'blackS': '#0a0a0c', 'tights': '#24212a', 'tightsS': '#0f0e12', 'boot': '#1d1b20', 'bootS': '#0b0a0d',
+    'gold': '#e2b04e', 'goldS': '#8a5f1c'}.items()}
+
+OUT = outline_mat()
+
+
+def outline(ob, thick=0.0025):
+    ob.data.materials.append(OUT)
+    sol = ob.modifiers.new('Outline', 'SOLIDIFY')
+    sol.thickness = -thick; sol.use_flip_normals = True; sol.use_rim = False
+    sol.material_offset = len(ob.data.materials) - 1
+    sol.offset = 1
+
+
+# ================================================================== the body: volumes melted into one another
+# (each a ball or a capsule of a metaball; a ball of radius R has its surface at 0.574 R, so each is given as the
+# size it is to be. x: her left, y: behind her, z: up; she faces -y. Made for her left and read across.)
+K_MB = 1 / 0.574
+SH, EL, WR = Vector((0.152, 0.012, 1.328)), Vector((0.29, 0.02, 1.135)), Vector((0.412, 0.004, 0.952))
+HIP, KNEE, ANK = Vector((0.082, 0.0, 0.87)), Vector((0.096, -0.006, 0.48)), Vector((0.1, 0.014, 0.086))
+
+
+def gauss(d2, s):
+    return np.exp(-d2 / (2 * s * s))
+
+
+def make_body(name, res=0.0034):
+    mb = bpy.data.metaballs.new(name); mb.resolution = res; mb.render_resolution = res; mb.threshold = 0.6
+    ob = link(bpy.data.objects.new(name + ' mb', mb))
+
+    def put(kind, c, r, size=None, rot=None, stiff=2.0, neg=False):
+        for k in ((1, -1) if abs(c[0]) > 1e-6 else (1,)):
+            e = mb.elements.new(type=kind)
+            e.co = (c[0] * k, c[1], c[2]); e.radius = r * K_MB; e.stiffness = stiff; e.use_negative = neg
+            if size: e.size_x, e.size_y, e.size_z = size
+            if rot is not None:
+                q = rot.copy()
+                if k < 0:
+                    # (read across: the turn mirrored in x)
+                    q = Quaternion((q.w, q.x, -q.y, -q.z))
+                e.rotation = q
+
+    def ball(c, r, **o):
+        put('BALL', c, r, **o)
+
+    def ell(c, axes, **o):
+        r = max(axes)
+        put('ELLIPSOID', c, r, size=tuple(a / r for a in axes), **o)
+
+    def cap(a, b, r, **o):
+        a, b = Vector(a), Vector(b)
+        d = b - a
+        q = Vector((1, 0, 0)).rotation_difference(d.normalized())
+        put('CAPSULE', (a + b) / 2, r, size=(d.length / 2, 1, 1), rot=q, **o)
+    # --- the trunk: pelvis and hips, the bottom; the belly, the waist drawn in; the rib cage; the breast; the shoulders ---
+    ell((0, 0.006, 0.93), (0.1, 0.076, 0.084))
+    ell((0.07, 0.006, 0.905), (0.052, 0.064, 0.072))
+    ell((0.048, 0.04, 0.887), (0.055, 0.05, 0.066))
+    ell((0, -0.006, 1.015), (0.08, 0.058, 0.07))
+    ell((0, 0.006, 1.085), (0.075, 0.054, 0.06), stiff=1.6)
+    ell((0, 0.006, 1.205), (0.094, 0.068, 0.11))
+    ell((0.052, -0.04, 1.222), (0.05, 0.042, 0.046), stiff=2.6)
+    ell((0, 0.0, 1.3), (0.088, 0.056, 0.045))
+    ell((0.062, 0.046, 1.275), (0.048, 0.026, 0.058))
+    cap((0.035, 0.014, 1.352), (0.135, 0.014, 1.335), 0.026)
+    ell(SH + Vector((0.0, 0, -0.008)), (0.03, 0.032, 0.036))
+    # (the neck: long and thin)
+    cap((0, 0.012, 1.33), (0, 0.008, 1.475), 0.025, stiff=2.2)
+    # (a limb tapering along its length as `prof` says: (t, radius) pairs, in many short pieces so it has no joins)
+    def limb(a, b, prof, n=10):
+        rad = lambda t: float(np.interp(t, [p_[0] for p_ in prof], [p_[1] for p_ in prof]))
+        for i in range(n):
+            t0, t1 = i / n, (i + 1) / n
+            cap(a.lerp(b, t0), a.lerp(b, t1), rad((t0 + t1) / 2))
+    # --- the arm: the upper arm, the elbow small, the forearm full near the elbow, the wrist thin ---
+    limb(SH, EL, [(0, 0.031), (0.3, 0.029), (1, 0.022)])
+    limb(EL, WR, [(0, 0.022), (0.22, 0.0235), (1, 0.0158)])
+    # --- the hand: the palm in three, four fingers in three joints, a little curled, and the thumb ---
+    u = Vector((0.6, -0.04, -0.8)).normalized(); w = Vector((0, -1, 0)); w = (w - u * u.dot(w)).normalized(); n = u.cross(w).normalized()
+    if n.x > 0:
+        n = -n
+    Lp = lambda a, b, c: WR + u * a + w * b + n * c
+    for off in (-0.014, 0.0, 0.014):
+        cap(Lp(0.004, off * 0.6, 0), Lp(0.07, off * 1.1, 0), 0.0105)
+    cap(Lp(0.012, 0.016, 0.004), Lp(0.04, 0.022, 0.006), 0.012)
+    knuck = [0.021, 0.007, -0.007, -0.02]
+    for i, (s_, fan) in enumerate([(1.0, 0.1), (1.08, 0.03), (1.0, -0.04), (0.8, -0.11)]):
+        p = Lp(0.072, knuck[i], 0); d = u.copy()
+        d.rotate(Quaternion(n, fan))
+        for j, (ln, bend, r) in enumerate([(0.036, 10, 0.0075), (0.022, 22, 0.0068), (0.017, 16, 0.006)]):
+            d.rotate(Quaternion(d.cross(n).normalized(), math.radians(bend)))
+            q = p + d * ln * s_
+            cap(p, q, r); p = q
+    p = Lp(0.016, 0.022, 0.005); d = (u * 0.5 + w * 0.75 + n * 0.4).normalized()
+    for ln, r in ((0.03, 0.0088), (0.024, 0.0078), (0.019, 0.0068)):
+        q = p + d * ln; cap(p, q, r); p = q; d = (d + u * 0.25 + n * 0.15).normalized()
+    # --- the leg: the thigh full above, the inner thigh, the knee, the calf, the slim ankle, the foot ---
+    limb(HIP, KNEE, [(0, 0.058), (0.3, 0.054), (0.75, 0.044), (1, 0.039)], 14)
+    ell((0.058, 0.0, 0.8), (0.03, 0.042, 0.065), stiff=1.5)
+    limb(KNEE, ANK, [(0, 0.039), (0.12, 0.038), (0.3, 0.04), (0.6, 0.03), (0.92, 0.022), (1, 0.023)], 14)
+    cap((0.1, 0.028, 0.04), (0.1, -0.085, 0.026), 0.026)
+    bpy.context.view_layer.update()
+    dg = bpy.context.evaluated_depsgraph_get()
+    me = bpy.data.meshes.new_from_object(ob.evaluated_get(dg))
+    body = link(bpy.data.objects.new(name, me))
+    bpy.data.objects.remove(ob); bpy.data.metaballs.remove(mb)
+    # (made a little smoother, the cells of it gone)
+    bm = bmesh.new(); bm.from_mesh(me)
+    bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=1e-5)
+    bm.to_mesh(me); bm.free()
+    # (smoothed, keeping its volume: what is left of the pieces it was made of goes)
+    ls = body.modifiers.new('Smooth', 'LAPLACIANSMOOTH'); ls.lambda_factor = 0.6; ls.iterations = 6; ls.use_volume_preserve = True; ls.use_normalized = True
+    apply_all(body)
+    # (laid out again in even squares, lighter, so that its light falls smooth)
+    rm = body.modifiers.new('Even', 'REMESH'); rm.mode = 'VOXEL'; rm.voxel_size = 0.0052; rm.adaptivity = 0.0
+    cs = body.modifiers.new('Settle', 'CORRECTIVE_SMOOTH'); cs.iterations = 6; cs.smooth_type = 'LENGTH_WEIGHTED'; cs.use_only_smooth = True
+    apply_all(body)
+    retopo(body, 14000)
+    smooth_shade(body)
+    return body
+
+
+# ================================================================== the head: a face drawn as hers is, round above, coming to a small chin
+HEAD_C = Vector((0, 0.008, 1.548))
+HR = (0.08, 0.088, 0.096)
+
+
+def make_head(name, res=0.0016):
+    """Her head in melted volumes: a round skull, fuller behind; the face before it, flat; the cheeks; the jaw in two
+    straight lines down to a small chin; a small nose; her ears; laid out again finer and smoothed."""
+    mb = bpy.data.metaballs.new(name); mb.resolution = res; mb.render_resolution = res; mb.threshold = 0.6
+    ob = link(bpy.data.objects.new(name + ' mb', mb))
+    H = HEAD_C
+
+    def el(c, axes, neg=False, stiff=2.0):
+        e = mb.elements.new(type='ELLIPSOID'); r = max(axes)
+        e.co = H + Vector(c); e.radius = r * K_MB; e.size_x, e.size_y, e.size_z = (x / r for x in axes); e.use_negative = neg; e.stiffness = stiff
+
+    def cap(a_, b_, r, stiff=2.0):
+        a_, b_ = H + Vector(a_), H + Vector(b_); d = b_ - a_
+        e = mb.elements.new(type='CAPSULE'); e.co = (a_ + b_) / 2; e.radius = r * K_MB; e.size_x = d.length / 2; e.stiffness = stiff
+        e.rotation = Vector((1, 0, 0)).rotation_difference(d.normalized())
+    # (a compact skull; the face an oval, soft, drawn in to a small round chin with no corner at the jaw)
+    el((0, 0.004, 0.016), (0.076, 0.079, 0.08))
+    el((0, 0.022, 0.0), (0.064, 0.056, 0.066))
+    el((0, -0.022, -0.026), (0.064, 0.056, 0.058), stiff=1.8)
+    el((0, -0.034, -0.058), (0.046, 0.044, 0.036), stiff=1.8)
+    for k in (1, -1):
+        el((0.038 * k, -0.046, -0.04), (0.022, 0.016, 0.02), stiff=1.4)
+    el((0, -0.048, -0.082), (0.017, 0.016, 0.012), stiff=1.8)
+    el((0, -0.078, -0.03), (0.0055, 0.01, 0.011), stiff=2.8)
+    cap((0, 0.01, -0.07), (0, 0.006, -0.13), 0.021)
+    bpy.context.view_layer.update()
+    me = bpy.data.meshes.new_from_object(ob.evaluated_get(bpy.context.evaluated_depsgraph_get()))
+    out = link(bpy.data.objects.new(name, me))
+    bpy.data.objects.remove(ob); bpy.data.metaballs.remove(mb)
+    bm = bmesh.new(); bm.from_mesh(me); bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=1e-6); bm.to_mesh(me); bm.free()
+    rm = out.modifiers.new('Even', 'REMESH'); rm.mode = 'VOXEL'; rm.voxel_size = 0.0017
+    cs = out.modifiers.new('Settle', 'CORRECTIVE_SMOOTH'); cs.iterations = 8; cs.use_only_smooth = True
+    apply_all(out)
+    retopo(out, 9000)
+    # (her ears: made apart and set on, between the height of her brow and of her nose: a rim, a hollow in it, a lobe)
+    bm = bmesh.new(); bm.from_mesh(out.data)
+    for k in (1, -1):
+        ret = bmesh.ops.create_uvsphere(bm, u_segments=24, v_segments=16, radius=1.0)
+        vs = ret['verts']
+        for v in vs:
+            x, y, z = v.co
+            # (flat, long, the top wider than the lobe; a hollow on its outer face; turned back a little)
+            w = 0.0145 * (1 - 0.25 * max(0.0, -z))
+            px, py, pz = x * 0.0055, y * w, z * 0.023
+            if x > 0.2:
+                px -= 0.0042 * math.exp(-((y * 1.3) ** 2 + (z - 0.1) ** 2) / 0.18)
+            py, pz = py * math.cos(0.25) - pz * math.sin(0.25), py * math.sin(0.25) + pz * math.cos(0.25)
+            v.co = Vector((HEAD_C.x + k * (0.0755 + px), HEAD_C.y + 0.012 + py, HEAD_C.z - 0.02 + pz))
+        if k < 0:
+            bmesh.ops.reverse_faces(bm, faces=list({f for v in vs for f in v.link_faces}))
+    bm.to_mesh(out.data); bm.free()
+    smooth_shade(out)
+    return out
+
+
+# ================================================================== her face, painted (projected from before her)
+FX, FZ0, FS, NPX = 0.085, 1.44, 0.17, 2048
+
+
+def sm(e0, e1, v):
+    t = np.clip((v - e0) / (e1 - e0), 0, 1)
+    return t * t * (3 - 2 * t)
+
+
+def face_image(name='LZ face'):
+    img = bpy.data.images.get(name) or bpy.data.images.new(name, NPX, NPX, alpha=True)
+    if img.size[0] != NPX:
+        img.scale(NPX, NPX)
+    u = (np.arange(NPX) + 0.5) / NPX
+    X, Z = np.meshgrid(-FX + u * FS, FZ0 + u * FS)
+    c = np.zeros(X.shape + (3,)); a = np.zeros(X.shape)
+
+    def over(col, f):
+        nonlocal c, a
+        f = np.clip(f, 0, 1)
+        col = np.asarray(col, dtype=np.float64)
+        c = c * (1 - f[..., None]) + (col if col.ndim > 1 else col[None, None, :]) * f[..., None]
+        a = np.maximum(a, f)
+
+    line = lambda d, w: 1 - sm(w * 0.45, w, np.abs(d))
+    ex, ez = (np.abs(X) - 0.031) / 1.1, (Z - 1.532) / 1.1
+    # (the eye drawn smaller than its frame: everything in it scaled about its middle)
+    ex0, ez0 = ex, ez
+    ex, ez = (ex - 0.0025) / 0.8 + 0.0025, (ez + 0.001) / 0.8 - 0.001
+    # --- the eye, as the user drew it: the upper line a low roof, rising from the inner corner to a peak three
+    # quarters of the way out and falling short and steep to the outer end; below, a separate straight line; the
+    # corners left open; a round iris a little toward the outside, its top under the lid ---
+    E0, E1 = -0.0195, 0.0245
+    W = E1 - E0
+    tt = np.clip((ex - E0) / W, 0, 1)
+    PK, ZI, ZP, ZO = 0.76, 0.0034, 0.0111, 0.0022
+    rise = np.clip(tt / PK, 0, 1); fall = np.clip((tt - PK) / (1 - PK), 0, 1)
+    up = np.where(tt < PK, ZI + (ZP - ZI) * (rise + 0.12 * np.sin(np.pi * rise)), ZP + (ZO - ZP) * (fall ** 0.9))
+    lo = -0.0108 - 0.0008 * tt
+    # (the ends slanting, as drawn: the lower line starting further in than the upper, softly, the corners open)
+    fz = np.clip((ZI - ez) / (ZI - lo), 0, 1); gz = np.clip((ZO - ez) / (ZO - lo), 0, 1)
+    span = sm(0.0, 0.0028, ex - (E0 + 0.11 * W * fz)) * sm(0.0, 0.0022, (E1 - 0.08 * W * gz) - ex)
+    inside = sm(-0.0004, 0.0004, up - ez) * sm(-0.0004, 0.0004, ez - lo) * span
+    over((0.97, 0.96, 0.99), inside)
+    over((0.76, 0.72, 0.86), inside * sm(-0.0035, 0.0, ez - up + 0.0035))
+    # --- the iris: round, a little toward the outer side, its top cut by the lid; darker under it, light at the
+    # bottom; the pupil; two lights ---
+    ix, iz = (ex - (E0 + 0.56 * W)) / 0.0088, (ez + 0.0004) / 0.0096
+    ir = np.hypot(ix, iz)
+    iris = (1 - sm(0.92, 1.0, ir)) * inside
+    g = sm(0.6, -0.9, iz)[..., None]
+    grad = np.array([0.3, 0.03, 0.06]) * (1 - g) + np.array([0.98, 0.4, 0.4]) * g
+    over(grad, iris)
+    over((0.18, 0.02, 0.04), iris * np.clip(sm(0.72, 0.98, ir) * 0.8 + sm(-0.004, 0.0, ez - up + 0.004) * 0.8, 0, 1))
+    over((0.07, 0.01, 0.02), (1 - sm(0.28, 0.4, np.hypot(ix * 1.15, iz))) * inside)
+    over((1.0, 0.62, 0.55), iris * (1 - sm(0.12, 0.3, np.hypot(ix * 0.7, iz + 0.62))) * 0.6)
+    over((1, 1, 1), (1 - sm(0.12, 0.2, np.hypot(ix - 0.32, iz - 0.22))) * inside)
+    over((1, 1, 1), 0.75 * (1 - sm(0.06, 0.1, np.hypot(ix + 0.35, iz + 0.45))) * inside)
+    # --- the upper line: heavy, thickest at the peak, thinning to both ends ---
+    w_up = 0.0012 + 0.0017 * (1 - np.abs(tt - PK) / np.where(tt < PK, PK, 1 - PK))
+    lid = line(ez - up - w_up * 0.3, w_up) * sm(E0 - 0.001, E0 + 0.0005, ex) * sm(E1 + 0.001, E1 - 0.0005, ex)
+    over((0.11, 0.06, 0.1), lid)
+    # (the lower line: thin and straight, not reaching either corner; a faint fold over the upper lid)
+    over((0.36, 0.2, 0.26), 0.75 * line(ez - lo, 0.0009) * sm(E0 + 0.002, E0 + 0.005, ex) * sm(E1 - 0.001, E1 - 0.004, ex))
+    # (the fold over the eye, as drawn: a soft line above the roof from the inner end most of the way out, a short
+    # stroke falling from its inner end)
+    tc = np.clip(tt / 0.75, 0, 1)
+    crease = ZP + 0.0038 - 0.0022 * (1 - tc) ** 2 + 0.0008 * np.sin(np.pi * tc)
+    over((0.4, 0.24, 0.3), 0.8 * line(ez - crease, 0.0008) * sm(E0 - 0.001, E0 + 0.001, ex) * sm(0.8, 0.72, tt))
+    ax, az = E0 + 0.06 * W, ZP + 0.0016 - 0.0006
+    dx, dz = -0.0018, -0.0034
+    hs = np.clip(((ex - ax) * dx + (ez - az) * dz) / (dx * dx + dz * dz), 0, 1)
+    over((0.4, 0.24, 0.3), 0.75 * line(np.hypot(ex - ax - hs * dx, ez - az - hs * dz), 0.0008 * (1 - 0.5 * hs)))
+    ex, ez = ex0, ez0
+    # --- the brows: thick and straight, high above the eye, a little lower at the outer end ---
+    bt = np.clip((ex + 0.014) / 0.034, 0, 1)
+    bz = 0.034 - 0.0015 * bt
+    over((0.42, 0.34, 0.35), 0.85 * line(ez - bz, 0.0017 * (1 - 0.25 * bt)) * sm(-0.0155, -0.0135, ex) * sm(0.0205, 0.0185, ex))
+    # --- the blush: soft, and hatched across in short strokes ---
+    cx, cz = np.abs(X) - 0.043, Z - 1.513
+    over((0.96, 0.62, 0.64), 0.4 * (1 - sm(0.0, 0.016, np.hypot(cx, cz * 1.6))))
+    hatch = line(((X * np.sign(X) - 0.6 * (Z - 1.513)) % 0.0042) - 0.0021, 0.0007) * (1 - sm(0.006, 0.011, np.hypot(cx, cz * 1.8)))
+    over((0.88, 0.42, 0.46), 0.7 * hatch)
+    # --- the nose: a small shade under its tip; the mouth: small, a faint smile, the lip below a touch darker ---
+    over((0.86, 0.6, 0.6), 0.5 * (1 - sm(0.0008, 0.0022, np.hypot(X + 0.001, (Z - 1.5155) * 1.6))))
+    mz = Z - 1.4975 - 3.5 * X * X + 0.0012 * sm(0.004, 0.009, np.abs(X))
+    over((0.5, 0.26, 0.3), line(mz, 0.0011) * (np.abs(X) < 0.0095))
+    over((0.9, 0.62, 0.62), 0.3 * (1 - sm(0.0, 0.003, np.hypot(X, (Z - 1.4935) * 2.5))))
+    img.pixels.foreach_set(np.concatenate([c, a[..., None]], -1).astype(np.float32).ravel())
+    img.pack()
+    return img
+
+
+def face_uv(ob):
+    me = ob.data
+    uv = me.uv_layers.new(name='Face')
+    co = np.empty(len(me.vertices) * 3); me.vertices.foreach_get('co', co); co = co.reshape(-1, 3)
+    lv = np.empty(len(me.loops), dtype=np.int64); me.loops.foreach_get('vertex_index', lv)
+    uvs = np.stack([(co[lv, 0] + FX) / FS, (co[lv, 2] - FZ0) / FS], 1)
+    uv.data.foreach_set('uv', uvs.astype(np.float32).ravel())
+    at = me.attributes.new('Front', 'FLOAT', 'POINT')
+    at.data.foreach_set('value', (sm(-0.03, -0.06, co[:, 1] - HEAD_C.y) * sm(0.08, 0.07, np.abs(co[:, 0]))).astype(np.float32))
+
+
+# ================================================================== her hair: many fine locks, laid over her skull
+# Each lock is a flat ribbon, lying on the skull and then hanging, pointed at its end: from her crown round her head
+# down to her jaw and her neck; in front, a long fringe falling across her eyes, one lock between them; either side
+# of her face a long lock down to her neck; at the back, gathered up into a small low knot.
+def ell_out(p):
+    """How far out of her skull (in skull radii) a point is, and the way out of it there."""
+    q = (p - HEAD_C)
+    s_ = Vector((q.x / HR[0], q.y / HR[1], q.z / HR[2]))
+    n = Vector((q.x / HR[0] ** 2, q.y / HR[1] ** 2, q.z / HR[2] ** 2))
+    return s_.length, (n.normalized() if n.length > 1e-9 else Vector((0, 0, 1)))
+
+
+def on_skull(d, lift):
+    d = d.normalized()
+    return HEAD_C + Vector((d.x * HR[0], d.y * HR[1], d.z * HR[2])) * lift
+
+
+def lock_path(root_dir, tip, lift=1.07, n=16, curl=0.0, sag=0.0):
+    root_dir = root_dir.normalized()
+    tq = tip - HEAD_C
+    tip_dir = Vector((tq.x / HR[0], tq.y / HR[1], tq.z / HR[2])).normalized()
+    pts = []
+    for i in range(n):
+        t = i / (n - 1)
+        # (over the skull, the way round to where it ends; then straight to its end)
+        d = root_dir.slerp(tip_dir, min(1.0, t * 1.15)) if root_dir.dot(tip_dir) > -0.99 else root_dir
+        arc = on_skull(d, lift + 0.01 * t)
+        straight = on_skull(root_dir, lift).lerp(tip, t)
+        p = arc.lerp(straight, sm(0.45, 1.0, t) ** 1.2)
+        p.z -= sag * math.sin(math.pi * t) * 0.5
+        # (never inside her head)
+        s_, nrm = ell_out(p)
+        if s_ < lift * (0.98 + 0.03 * t):
+            p = HEAD_C + (p - HEAD_C) * (lift * (0.98 + 0.03 * t) / s_)
+        pts.append(p)
+    # (its end turned in toward her a little)
+    if curl:
+        for i in range(n):
+            t = i / (n - 1)
+            if t > 0.75:
+                k = (t - 0.75) / 0.25
+                axis = Vector((HEAD_C.x, HEAD_C.y, pts[i].z))
+                pts[i] = pts[i].lerp(axis, curl * k * k * 0.12)
+    return pts
+
+
+def clump(verts, faces, pts, W, Hh, out_hint=None, ring=10, start=0.0, blunt=False):
+    """A lock: thick in the middle, thin at its edges (a lens across), swelling quickly from its root and tapering to a
+    point; lying across the way out of her head."""
+    n = len(pts); base = len(verts)
+    for i, p in enumerate(pts):
+        t = i / (n - 1)
+        tan = (pts[min(i + 1, n - 1)] - pts[max(i - 1, 0)]).normalized()
+        _, out = ell_out(p)
+        if out_hint is not None:
+            out = (out + out_hint * (0.3 + 0.7 * t)).normalized()
+        side = tan.cross(out).normalized(); out = side.cross(tan).normalized()
+        grow = min(1.0, (t + start) * 5) ** 0.6
+        end = (1 - t ** 3) ** 0.55 if blunt else (1 - t) ** 0.85
+        w = W * grow * end + 0.0005
+        h = Hh * grow * ((1 - t ** 3) ** 0.5 if blunt else (1 - t) ** 0.6) + 0.0004
+        for j in range(ring):
+            a = 2 * math.pi * j / ring
+            c, s = math.cos(a), math.sin(a)
+            verts.append(tuple(p + side * (c * w / 2) + out * (s * h / 2 * (1.0 if s > 0 else 0.45) * (1 - 0.35 * abs(c)))))
+    for i in range(n - 1):
+        for j in range(ring):
+            a = base + i * ring + j; b = base + i * ring + (j + 1) % ring
+            faces.append((a, b, b + ring, a + ring))
+    for cap_i, ring_start in ((0, base), (1, base + (n - 1) * ring)):
+        c = Vector((0, 0, 0))
+        for j in range(ring):
+            c += Vector(verts[ring_start + j])
+        verts.append(tuple(c / ring)); ci = len(verts) - 1
+        for j in range(ring):
+            a, b = ring_start + j, ring_start + (j + 1) % ring
+            faces.append((b, a, ci) if cap_i == 0 else (a, b, ci))
+
+
+def bezier(p0, p1, p2, p3, n=20):
+    return [p0 * (1 - t) ** 3 + p1 * 3 * (1 - t) ** 2 * t + p2 * 3 * (1 - t) * t * t + p3 * t ** 3 for t in np.linspace(0, 1, n)]
+
+
+# ================================================================== what she wears: shells over her skin, each its own stuff
+def seg_dist(P, a, b):
+    a, b = np.array(a), np.array(b)
+    ab = b - a
+    t = np.clip(((P - a) @ ab) / (ab @ ab), 0, 1)
+    return np.linalg.norm(P - (a + t[:, None] * ab), axis=1), t
+
+
+def arm_mask(P):
+    # (how far each point is from the bones of her arms, either side, from the shoulder down)
+    d = np.full(len(P), 9.0)
+    Q = P.copy(); Q[:, 0] = np.abs(Q[:, 0])
+    for a, b in ((SH, EL), (EL, WR), (WR, WR + (WR - EL) * 0.7)):
+        dd, _ = seg_dist(Q, a, b); d = np.minimum(d, dd)
+    return d
+
+
+def shell_of(body, name, keep, offset, thick=0.0018, cuts=()):
+    """A piece of cloth: her skin where `keep(P)` says, lifted off it by `offset(P)` along its normal, given a thickness;
+    then cut clean along each plane in `cuts` ((a point, the way toward what is cut away)), so that its edges are straight."""
+    me = body.data
+    P = np.empty(len(me.vertices) * 3); me.vertices.foreach_get('co', P); P = P.reshape(-1, 3)
+    Nn = np.empty(len(me.vertices) * 3); me.vertices.foreach_get('normal', Nn); Nn = Nn.reshape(-1, 3)
+    k = keep(P)
+    new = bpy.data.meshes.new(name)
+    bm = bmesh.new(); bm.from_mesh(me)
+    bm.verts.ensure_lookup_table()
+    off = offset(P)
+    for v in bm.verts:
+        v.co = Vector(P[v.index] + Nn[v.index] * off[v.index])
+    bmesh.ops.delete(bm, geom=[v for v in bm.verts if not k[v.index]], context='VERTS')
+    for co_, no_ in cuts:
+        bmesh.ops.bisect_plane(bm, geom=bm.verts[:] + bm.edges[:] + bm.faces[:], plane_co=Vector(co_), plane_no=Vector(no_).normalized(), clear_outer=True)
+    bm.to_mesh(new); bm.free()
+    ob = link(bpy.data.objects.new(name, new))
+    sol = ob.modifiers.new('Thick', 'SOLIDIFY'); sol.thickness = thick; sol.offset = 1
+    smooth_shade(ob)
+    return ob
+
+
+def ring_tube(name, center, rx, ry, r, z_tilt=0.0, n=40):
+    bpy.ops.mesh.primitive_torus_add(major_radius=1, minor_radius=r, major_segments=n, minor_segments=10, location=center)
+    ob = bpy.context.active_object; ob.name = name
+    for c in ob.users_collection:
+        c.objects.unlink(ob)
+    link(ob)
+    ob.scale = (rx, ry, 1); ob.rotation_euler = (z_tilt, 0, 0)
+    bpy.context.view_layer.update()
+    apply_all(ob)
+    smooth_shade(ob)
+    return ob
+
+
+def curve_strip(name, pts, width, thick=0.0012, taper=None):
+    """A flat ribbon along points (a curve with a thin flat profile)."""
+    cu = bpy.data.curves.new(name, 'CURVE'); cu.dimensions = '3D'
+    sp = cu.splines.new('BEZIER'); sp.bezier_points.add(len(pts) - 1)
+    for bp, p in zip(sp.bezier_points, pts):
+        bp.co = p; bp.handle_left_type = bp.handle_right_type = 'AUTO'
+    for i, bp in enumerate(sp.bezier_points):
+        bp.radius = 1.0 if taper is None else taper[i]
+    prof = bpy.data.curves.new(name + ' profile', 'CURVE'); prof.dimensions = '2D'
+    ps = prof.splines.new('POLY'); ps.points.add(3)
+    for p, c in zip(ps.points, [(-width / 2, -thick / 2), (width / 2, -thick / 2), (width / 2, thick / 2), (-width / 2, thick / 2)]):
+        p.co = (c[0], c[1], 0, 1)
+    ps.use_cyclic_u = True
+    pob = bpy.data.objects.new(name + ' profile', prof)
+    cu.bevel_mode = 'OBJECT'; cu.bevel_object = pob; cu.use_fill_caps = True; cu.twist_mode = 'Z_UP'
+    ob = link(bpy.data.objects.new(name, cu))
+    bpy.context.view_layer.update()
+    dg = bpy.context.evaluated_depsgraph_get()
+    me = bpy.data.meshes.new_from_object(ob.evaluated_get(dg))
+    bpy.data.objects.remove(ob)
+    out = link(bpy.data.objects.new(name, me))
+    smooth_shade(out)
+    return out
+
+
+
+def loft_mesh(name, rings, closed=True):
+    n = len(rings[0]); verts = [p for r in rings for p in r]; faces = []
+    for i in range(len(rings) - 1):
+        for j in range(n if closed else n - 1):
+            a, b = i * n + j, i * n + (j + 1) % n
+            faces.append((a, b, b + n, a + n))
+    me = bpy.data.meshes.new(name); me.from_pydata(verts, [], faces); me.update()
+    ob = link(bpy.data.objects.new(name, me)); smooth_shade(ob)
+    return ob
+
+
+# ================================================================== her bones, what each moves, and how she stands
+TOE = Vector((0.1, -0.095, 0.022))
+
+
+def bone_list():
+    B = [('pelvis', None, Vector((0, 0.0, 0.93)), Vector((0, 0.0, 1.04))), ('spine', 'pelvis', Vector((0, 0.0, 1.04)), Vector((0, 0.004, 1.19))),
+         ('chest', 'spine', Vector((0, 0.004, 1.19)), Vector((0, 0.012, 1.37))), ('neck', 'chest', Vector((0, 0.012, 1.37)), Vector((0, 0.01, 1.45))),
+         ('head', 'neck', Vector((0, 0.01, 1.45)), Vector((0, 0.01, 1.66)))]
+    for S, k in (('L', 1), ('R', -1)):
+        m = lambda v: Vector((v.x * k, v.y, v.z))
+        B += [(f'clav{S}', 'chest', m(Vector((0.025, 0.01, 1.355))), m(SH)), (f'arm{S}', f'clav{S}', m(SH), m(EL)), (f'fore{S}', f'arm{S}', m(EL), m(WR)),
+              (f'hand{S}', f'fore{S}', m(WR), m(WR + (WR - EL).normalized() * 0.1)),
+              (f'thigh{S}', 'pelvis', m(HIP), m(KNEE)), (f'shin{S}', f'thigh{S}', m(KNEE), m(ANK)), (f'foot{S}', f'shin{S}', m(ANK), m(TOE))]
+    return B
+
+
+def make_rig(name, x0):
+    ad = bpy.data.armatures.new(name); arm = link(bpy.data.objects.new(name, ad))
+    arm.location.x = x0
+    bpy.context.view_layer.objects.active = arm
+    for o in bpy.context.selected_objects:
+        o.select_set(False)
+    arm.select_set(True)
+    bpy.ops.object.mode_set(mode='EDIT')
+    for n, par, h, t in bone_list():
+        eb = ad.edit_bones.new(n); eb.head = h; eb.tail = t
+        if par:
+            eb.parent = ad.edit_bones[par]
+    bpy.ops.object.mode_set(mode='OBJECT')
+    ad.display_type = 'STICK'; arm.show_in_front = True
+    return arm
+
+
+def weigh(ob, arm):
+    """Each point of her skin and clothes given to the bones nearest it, within its part of her: legs to the leg, arms to
+    the arm and the collarbone, the rest to the trunk; softly, so that the joints bend round."""
+    me = ob.data
+    P = np.empty(len(me.vertices) * 3); me.vertices.foreach_get('co', P); P = P.reshape(-1, 3)
+    bl = bone_list(); names = [b[0] for b in bl]
+    D = np.stack([seg_dist(P, np.array(h), np.array(t))[0] for _, _, h, t in bl], 1)
+    x, z = P[:, 0], P[:, 2]
+    side = np.where(x >= 0, 'L', 'R')
+    am = arm_mask(P)
+    allow = np.zeros_like(D, dtype=bool)
+    idx = {n: i for i, n in enumerate(names)}
+    trunk = [idx[n] for n in ('pelvis', 'spine', 'chest', 'neck')]
+    for i in range(len(P)):
+        s_ = side[i]
+        if am[i] < 0.11 and abs(x[i]) > 0.11 and z[i] > 0.72 and not (abs(x[i]) < 0.2 and z[i] < 1.0):
+            ch = [idx[f'clav{s_}'], idx[f'arm{s_}'], idx[f'fore{s_}'], idx[f'hand{s_}']] + ([idx['chest']] if z[i] > 1.25 else [])
+        elif z[i] < 0.88 and abs(x[i]) > 0.012:
+            ch = [idx[f'thigh{s_}'], idx[f'shin{s_}'], idx[f'foot{s_}']] + ([idx['pelvis']] if z[i] > 0.8 else [])
+        else:
+            ch = trunk + ([idx[f'clav{s_}']] if z[i] > 1.3 and abs(x[i]) > 0.06 else []) + ([idx['thighL'], idx['thighR']] if z[i] < 0.95 else []) + ([idx['head']] if z[i] > 1.43 else [])
+        allow[i, ch] = True
+    W = np.where(allow, 1.0 / (D + 0.012) ** 4, 0.0)
+    order = np.argsort(-W, 1)[:, :3]
+    top = np.take_along_axis(W, order, 1); top /= top.sum(1, keepdims=True) + 1e-12
+    groups = {n: ob.vertex_groups.new(name=n) for n in names}
+    for c in range(3):
+        for bi in np.unique(order[:, c]):
+            sel = np.nonzero((order[:, c] == bi) & (top[:, c] > 0.01))[0]
+            q = np.round(top[sel, c] * 200).astype(int)
+            for qv in np.unique(q):
+                groups[names[bi]].add(sel[q == qv].tolist(), qv / 200, 'REPLACE' if c == 0 else 'ADD')
+    mod = ob.modifiers.new('Armature', 'ARMATURE'); mod.object = arm
+    # (the armature before the outline, so that the outline bends with her)
+    ob.modifiers.move(len(ob.modifiers) - 1, 0)
+
+
+def attach(ob, arm, bone=None):
+    mw = ob.matrix_world.copy()
+    ob.parent = arm
+    if bone:
+        ob.parent_type = 'BONE'; ob.parent_bone = bone
+    bpy.context.view_layer.update()
+    ob.matrix_world = mw
+
+
+def two_bone(S, T, L1, L2, pole):
+    d = T - S; dist = min(max(d.length, abs(L1 - L2) + 1e-4), (L1 + L2) * 0.999); d.normalize()
+    ca = (L1 * L1 + dist * dist - L2 * L2) / (2 * L1 * dist); sa = math.sqrt(max(0.0, 1 - ca * ca))
+    p = pole - d * pole.dot(d); p.normalize()
+    return S + d * (L1 * ca) + p * (L1 * sa), S + d * dist
+
+
+def aim(arm, name, to, roll_up=None):
+    """The bone turned (from how it stood) so that it points at `to` (armature space), its head where its parent puts it."""
+    pb = arm.pose.bones[name]; bpy.context.view_layer.update()
+    rest = pb.bone.matrix_local
+    head = (pb.parent.matrix @ pb.parent.bone.matrix_local.inverted() @ rest).to_translation() if pb.parent else rest.to_translation()
+    cur_dir = (rest.to_3x3() @ Vector((0, 1, 0))).normalized()
+    want = (to - head).normalized()
+    q = cur_dir.rotation_difference(want)
+    pb.matrix = Matrix.Translation(head) @ q.to_matrix().to_4x4() @ Matrix(rest.to_3x3()).to_4x4()
+    bpy.context.view_layer.update()
+
+
+def turn(arm, name, ex, ey, ez):
+    pb = arm.pose.bones[name]; pb.rotation_mode = 'XYZ'; pb.rotation_euler = (math.radians(ex), math.radians(ey), math.radians(ez))
+    bpy.context.view_layer.update()
+
+
+def clump_d(verts, faces, mats, pts, W, Hh, dye=None, out_hint=None, ring=10, start=0.0, blunt=False):
+    """A lock (as clump), each of its faces marked 0 (white) or 1 (dyed red) by how far along the lock it is."""
+    f0 = len(faces); n = len(pts)
+    clump(verts, faces, pts, W, Hh, out_hint=out_hint, ring=ring, start=start, blunt=blunt)
+    for fi in range(len(faces) - f0):
+        if fi < (n - 1) * ring:
+            t = (fi // ring) / (n - 1)
+        else:
+            t = 0.0 if fi < (n - 1) * ring + ring else 1.0
+        mats.append(1 if (dye is not None and t >= dye) else 0)
+
+
+# ================================================================== her hair: white, its lengths dyed red; a straight fringe, long waved locks either side
+def hair_base(name):
+    mb = bpy.data.metaballs.new(name); mb.resolution = 0.0028; mb.render_resolution = 0.0028; mb.threshold = 0.6
+    ob = link(bpy.data.objects.new(name + ' mb', mb))
+
+    def el(c, axes, neg=False, stiff=2.0):
+        e = mb.elements.new(type='ELLIPSOID'); r = max(axes)
+        e.co = c; e.radius = r * K_MB; e.size_x, e.size_y, e.size_z = (a / r for a in axes); e.use_negative = neg; e.stiffness = stiff
+    H = HEAD_C
+    el(H + Vector((0, 0.0, 0.012)), (HR[0] * 1.03, HR[1] * 0.98, HR[2] * 1.02), stiff=2.6)
+    el(H + Vector((0, 0.028, -0.035)), (0.07, 0.06, 0.06), stiff=2.6)
+    # (her face cut out of it, deep; her ears; the nape of her neck)
+    el(H + Vector((0, -0.085, -0.03)), (0.074, 0.075, 0.075), neg=True, stiff=3.0)
+    el(H + Vector((0, -0.11, 0.025)), (0.06, 0.05, 0.03), neg=True, stiff=3.0)
+    for k in (1, -1):
+        el(H + Vector((0.09 * k, 0.012, -0.024)), (0.012, 0.014, 0.02), neg=True, stiff=3.0)
+    el(H + Vector((0, 0.04, -0.13)), (0.055, 0.05, 0.04), neg=True, stiff=3.0)
+    bpy.context.view_layer.update()
+    me = bpy.data.meshes.new_from_object(ob.evaluated_get(bpy.context.evaluated_depsgraph_get()))
+    out = link(bpy.data.objects.new(name, me))
+    bpy.data.objects.remove(ob); bpy.data.metaballs.remove(mb)
+    bm = bmesh.new(); bm.from_mesh(me); bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=1e-5); bm.to_mesh(me); bm.free()
+    ls = out.modifiers.new('Smooth', 'LAPLACIANSMOOTH'); ls.lambda_factor = 0.5; ls.iterations = 4; ls.use_volume_preserve = True
+    rm = out.modifiers.new('Even', 'REMESH'); rm.mode = 'VOXEL'; rm.voxel_size = 0.0042
+    dec = out.modifiers.new('Lighter', 'DECIMATE'); dec.ratio = 0.6
+    apply_all(out)
+    smooth_shade(out)
+    return out
+
+
+def make_hair(prefix):
+    H = HEAD_C
+    base = hair_base(prefix + ' base')
+    V_, F_, M_ = [], [], []
+    P = lambda x, y, z: H + Vector((x, y, z))
+    rng = np.random.default_rng(5)
+    # (the fringe: straight down from her crown over her brow, cut level just above her brows; white to its ends)
+    FZ = 0.024
+    for x in np.linspace(-0.064, 0.064, 12):
+        u = x / 0.08
+        ang = math.radians(u * 60)
+        d0 = Vector((math.sin(ang) * 0.6, -0.42, 0.72))
+        yf = -0.0847 * math.sqrt(max(0.06, 1 - u * u)) - 0.013
+        tip = P(x * 1.04, yf, FZ + rng.uniform(-0.0025, 0.0025))
+        clump_d(V_, F_, M_, lock_path(d0, tip, lift=1.06, n=18), 0.026 * rng.uniform(0.85, 1.15), 0.007, out_hint=Vector((0, -1, 0.1)))
+    for x in (-0.03, 0.018, 0.05):
+        d0 = Vector((x * 6, -0.45, 0.75))
+        tip = P(x + rng.uniform(-0.006, 0.006), -0.0847 * math.sqrt(max(0.06, 1 - (x / 0.08) ** 2)) - 0.016, FZ - 0.006)
+        clump_d(V_, F_, M_, lock_path(d0, tip, lift=1.07, n=18), 0.01, 0.004, out_hint=Vector((0, -1, 0.1)))
+    # (either side: long locks from her temples down past her jaw to her breast, in loose waves, their lengths red)
+    for k in (1, -1):
+        for (az, el_, x_end, y_end, z_end, W, Hh) in [
+            (70, 50, 0.09, -0.066, -0.18, 0.05, 0.016),
+            (82, 40, 0.1, -0.048, -0.225, 0.07, 0.022),
+            (94, 30, 0.108, -0.028, -0.24, 0.075, 0.024),
+            (106, 22, 0.112, -0.006, -0.21, 0.065, 0.02),
+        ]:
+            a_, e_ = math.radians(az), math.radians(el_)
+            d0 = Vector((k * math.sin(a_) * math.cos(e_), -math.cos(a_) * math.cos(e_), math.sin(e_)))
+            jaw = P(k * (x_end - 0.008), y_end - 0.022, -0.07)
+            top = lock_path(d0, jaw, lift=1.07, n=14)
+            end = P(k * x_end * 1.16, y_end - 0.07, z_end)
+            ph = rng.uniform(0, 6.28); hang = []
+            for i in range(1, 17):
+                t = i / 16
+                p = jaw.lerp(end, t)
+                p += Vector((k * (0.009 * math.sin(2 * math.pi * 1.2 * t + ph) * t ** 0.7 + 0.016 * math.sin(math.pi * t)), 0.006 * math.cos(2 * math.pi * 1.5 * t + ph) * t, 0))
+                hang.append(p)
+            clump_d(V_, F_, M_, top + hang, W * rng.uniform(0.9, 1.1), Hh, dye=0.68 + rng.uniform(-0.05, 0.05), out_hint=Vector((0.5 * k, -0.6, 0)), start=0.15, blunt=True)
+    # (over the top and back, under the hood: locks down to the nape)
+    for th in np.linspace(110, 250, 9):
+        a_ = math.radians(th)
+        d0 = Vector((math.sin(a_) * 0.5, -math.cos(a_) * 0.5, 0.8))
+        tip = P(math.sin(a_) * 0.07, 0.07 + 0.02 * abs(math.cos(a_)), -0.11)
+        clump_d(V_, F_, M_, lock_path(d0, tip, lift=1.07, n=18), 0.05, 0.01, dye=0.8)
+    me = bpy.data.meshes.new(prefix + ' locks'); me.from_pydata(V_, [], F_); me.update()
+    me.polygons.foreach_set('material_index', M_)
+    locks = link(bpy.data.objects.new(prefix + ' locks', me))
+    sub = locks.modifiers.new('Sub', 'SUBSURF'); sub.levels = 1; sub.render_levels = 1
+    smooth_shade(locks)
+    return [base, locks]
+
+
+# ================================================================== what she wears: a robe, black and ashen, red at its hem; a hood over the back of her head
+def orient_out(ob, center):
+    """Its faces turned to face away from `center(face centre)`."""
+    me = ob.data
+    s = 0.0
+    for p in me.polygons:
+        s += p.normal.dot(p.center - center(p.center))
+    if s < 0:
+        bm = bmesh.new(); bm.from_mesh(me); bmesh.ops.reverse_faces(bm, faces=bm.faces[:]); bm.to_mesh(me); bm.free(); me.update()
+
+
+def paint(ob, colfn):
+    """A colour on each of its points, `colfn(co) -> (r, g, b)` (linear), in the 'Dye' attribute."""
+    me = ob.data
+    at = me.color_attributes.get('Dye') or me.color_attributes.new('Dye', 'FLOAT_COLOR', 'POINT')
+    co = np.empty(len(me.vertices) * 3); me.vertices.foreach_get('co', co); co = co.reshape(-1, 3)
+    cols = np.array([(*colfn(c), 1.0) for c in co], dtype=np.float32)
+    at.data.foreach_set('color', cols.ravel())
+
+
+def toon_attr(name, attr, shade=(0.45, 0.42, 0.5), spec=0.0, rim=0.12):
+    """A toon stuff whose colour is read from the attribute `attr` on its points."""
+    m = toon(name, (1, 1, 1), shade, spec=spec, rim=rim)
+    nt = m.node_tree
+    ramp = next(n for n in nt.nodes if n.type == 'VALTORGB' and n.color_ramp.interpolation == 'EASE')
+    at = nt.nodes.new('ShaderNodeAttribute'); at.attribute_name = attr
+    mul = nt.nodes.new('ShaderNodeMix'); mul.data_type = 'RGBA'; mul.blend_type = 'MULTIPLY'; mul.inputs['Factor'].default_value = 1
+    links = [l for l in nt.links if l.from_node == ramp]
+    targets = [l.to_socket for l in links]
+    for l in links:
+        nt.links.remove(l)
+    nt.links.new(at.outputs['Color'], mul.inputs['A']); nt.links.new(ramp.outputs['Color'], mul.inputs['B'])
+    for ts in targets:
+        nt.links.new(mul.outputs['Result'], ts)
+    return m
+
+
+BLACK_L = np.array(srgb('#141217')); ASH_L = np.array(srgb('#6d6772')); ASH2_L = np.array(srgb('#a49eaa')); RED_L = np.array(srgb('#a3162a')); RED2_L = np.array(srgb('#e0353f'))
+
+
+def robe_colour(s, a, z=0.0):
+    """Down the robe (s from 0 at the waist to 1 at the hem, a round it): black, then ashen in streaks, then red."""
+    streak = 0.5 + 0.5 * math.sin(a * 23 + 2.5 * math.sin(a * 7) + z * 40)
+    fleck = 0.5 + 0.5 * math.sin(a * 61 + z * 140) * math.sin(a * 37 - z * 90)
+    ash_w = sm(0.22, 0.55, s) * (0.55 + 0.45 * streak)
+    c = BLACK_L * (1 - ash_w) + (ASH_L * (1 - 0.5 * fleck) + ASH2_L * 0.5 * fleck) * ash_w
+    red_w = sm(0.62 - 0.08 * streak, 0.9, s)
+    r = RED_L * (1 - sm(0.85, 1.0, s)) + RED2_L * sm(0.85, 1.0, s)
+    return tuple(c * (1 - red_w) + r * red_w)
+
+
+def make_hood(name):
+    """A hood over the top and back of her head, framing her face, falling to her shoulders behind."""
+    H = HEAD_C; rows = []
+    for e in np.linspace(88, -40, 34):
+        er = math.radians(e)
+        if e >= 0:
+            hf, zz = math.cos(er), math.sin(er) * 0.118
+        else:
+            s_ = -e / 40
+            hf, zz = 1.0 + 0.12 * s_, -0.215 * s_
+        pm = math.radians(92 + 56 * sm(5, 75, e))
+        row = []
+        for j in range(49):
+            ph = -pm + 2 * pm * j / 48
+            row.append(tuple(H + Vector((math.sin(ph) * 0.122 * max(hf, 0.05), math.cos(ph) * 0.128 * max(hf, 0.05) + 0.014, zz + 0.012))))
+        rows.append(row)
+    ob = loft_mesh(name, rows, closed=False)
+    orient_out(ob, lambda c: Vector((H.x, H.y + 0.01, min(c.z, H.z))))
+    # (black, ashen along the edge round her face and at its hem)
+    def col(c):
+        q = Vector(c) - H
+        ang = math.degrees(math.atan2(abs(q.x), q.y - 0.012))
+        e = math.degrees(math.atan2(q.z - 0.012, max(1e-6, math.hypot(q.x, q.y - 0.012))))
+        edge = 92 + 56 * sm(5, 75, e) - ang
+        w = sm(10, 3, edge) * 0.9 + sm(-0.12, -0.16, q.z) * 0.6
+        return tuple(BLACK_L * (1 - w) + ASH_L * w)
+    paint(ob, col)
+    sol = ob.modifiers.new('Thick', 'SOLIDIFY'); sol.thickness = 0.004; sol.offset = 1
+    ob.modifiers.new('Sub', 'SUBSURF').levels = 1
+    return ob
+
+
+def boots(prefix):
+    out = {}
+    ring_a = np.linspace(0, 2 * math.pi, 32, endpoint=False)
+    for k in (1, -1):
+        rings = []
+        for t in np.linspace(0, 1, 28):
+            yy = 0.035 - 0.16 * t
+            w = 0.036 + 0.012 * math.sin(math.pi * min(1, t * 1.2)) - 0.013 * max(0, (t - 0.82) / 0.18) ** 2
+            h = 0.062 * (1 - 0.5 * t) + 0.014 - 0.02 * max(0, (t - 0.85) / 0.15) ** 2
+            rings.append([(0.1 * k + math.sin(a) * w, yy, 0.016 + (math.cos(a) * 0.5 + 0.5) * h) for a in ring_a])
+        sh = loft_mesh(f'{prefix} boot{k}', rings); sh.modifiers.new('Sub', 'SUBSURF').levels = 1
+        out[f'boot{k}'] = sh
+        rings = []
+        for z in np.linspace(0.05, 0.21, 10):
+            r = 0.046 + 0.006 * (z - 0.05) / 0.16
+            rings.append([(ANK.x * k + math.sin(a) * r * 0.95, 0.008 + math.cos(a) * r * 1.05, z) for a in ring_a])
+        sf = loft_mesh(f'{prefix} shaft{k}', rings); sf.modifiers.new('Sub', 'SUBSURF').levels = 1
+        orient_out(sf, lambda c: Vector((ANK.x * k, 0.008, c.z)))
+        out[f'shaft{k}'] = sf
+        for nm, loc, sc_ in (('sole', (0.1 * k, -0.045, 0.008), (0.08, 0.205, 0.016)), ('heel', (0.1 * k, 0.035, 0.022), (0.06, 0.05, 0.03))):
+            bpy.ops.mesh.primitive_cube_add(size=1, location=loc)
+            so = bpy.context.active_object; so.name = f'{prefix} {nm}{k}'; so.scale = sc_
+            for c in so.users_collection:
+                c.objects.unlink(so)
+            link(so); b = so.modifiers.new('Bevel', 'BEVEL'); b.width = 0.004; b.segments = 3
+            out[f'{nm}{k}'] = so
+    return out
+
+
+def dress_lize(body, prefix):
+    out = {}
+    # (the bodice and its sleeves: her skin from the waist up, arms and all, to her wrists; a high collar round her neck)
+    cuts = [((0, 0, 1.0), (0, 0, -1)), ((0, 0, 1.432), (0, 0, 1))]
+    for k in (1, -1):
+        d = (WR - EL).normalized(); d = Vector((d.x * k, d.y, d.z))
+        w = Vector((WR.x * k, WR.y, WR.z)) - d * 0.012
+        cuts.append((tuple(w), tuple(d)))
+    out['top'] = shell_of(body, prefix + ' top', lambda P: (P[:, 2] > 0.95) & (P[:, 2] < 1.5),
+                          lambda P: 0.0042 + 0.0035 * sm(1.39, 1.43, P[:, 2]) + 0.004 * sm(1.0, 1.06, P[:, 2]) * sm(1.12, 1.06, P[:, 2]), 0.0016, cuts=cuts)
+    # (the skirt of the robe: from her waist, flaring below her hips, to her calves, folded in long pleats)
+    me = body.data
+    P = np.empty(len(me.vertices) * 3); me.vertices.foreach_get('co', P); P = P.reshape(-1, 3)
+    legs = P[(arm_mask(P) > 0.06) & (np.abs(P[:, 0]) < 0.24)]
+    Z0, Z1 = 1.075, 0.3
+    rows, rx, ry, cy = [], 0.0, 0.0, None
+    for i, z in enumerate(np.linspace(Z0, Z1, 44)):
+        b = legs[np.abs(legs[:, 2] - z) < 0.012]
+        if len(b):
+            ex_ = np.abs(b[:, 0]).max() + 0.014
+            ymin, ymax = b[:, 1].min() - 0.014, b[:, 1].max() + 0.014
+            if cy is None:
+                cy = (ymin + ymax) / 2
+            rx = max(rx, ex_); ry = max(ry, ymax - cy, cy - ymin)
+        s = (Z0 - z) / (Z0 - Z1)
+        fl = 0.0 if z > 0.9 else (0.9 - z) * 0.16
+        row = []
+        for j in range(192):
+            a = 2 * math.pi * j / 192
+            pleat = 1 + (0.004 + 0.05 * s) * (abs(math.sin(9 * a + 0.4 * s)) - 0.5)
+            row.append((math.sin(a) * (rx + fl) * pleat, cy - math.cos(a) * (ry + fl * 0.85) * pleat, z))
+        rows.append(row)
+    sk = loft_mesh(prefix + ' skirt', rows)
+    orient_out(sk, lambda c: Vector((0, cy, c.z)))
+    paint(sk, lambda c: robe_colour((Z0 - c[2]) / (Z0 - Z1), math.atan2(c[0], cy - c[1]), c[2]))
+    sol = sk.modifiers.new('Thick', 'SOLIDIFY'); sol.thickness = 0.002; sol.offset = 1
+    out['skirt'] = sk
+    # (a sash at her waist)
+    w0 = rows[0]
+    out['sash'] = ring_tube(prefix + ' sash', (0, cy, 1.055), max(abs(p[0]) for p in w0) + 0.002, max(abs(p[1] - cy) for p in w0) + 0.002, 0.007)
+    # (black tights under it, to her waist)
+    out['tights'] = shell_of(body, prefix + ' tights', lambda P: (P[:, 2] < 1.0) & (arm_mask(P) > 0.06), lambda P: 0.0022 + 0 * P[:, 2], 0.001, cuts=[((0, 0, 0.98), (0, 0, 1))])
+    out.update(boots(prefix))
+    # (at her throat, on the collar: a small gold charm, a cross of two bars, hung from a ring)
+    top = out['top']; bpy.context.view_layer.update()
+    hit, loc, nrm, _ = top.ray_cast(Vector((0, -0.4, 1.4)), Vector((0, 1, 0)))
+    c0 = (loc + nrm * 0.004) if hit else Vector((0, -0.05, 1.4))
+    for i, sgn in enumerate((1, -1)):
+        out[f'pendant{i}'] = curve_strip(f'{prefix} pendant{i}', [tuple(c0 + Vector((-0.007 * sgn, -0.001, 0.009))), tuple(c0 + Vector((0, -0.0015, 0))), tuple(c0 + Vector((0.007 * sgn, -0.001, -0.01)))], 0.0042, 0.0028)
+    out['bail'] = ring_tube(prefix + ' bail', tuple(c0 + Vector((0, 0.0, 0.012))), 0.0028, 0.0028, 0.0008)
+    out['bail'].rotation_euler = (math.radians(90), 0, 0)
+    out['hood'] = make_hood(prefix + ' hood')
+    return out
+
+
+def pose_lize(arm):
+    """Standing easy: her weight even, her arms down at her sides, her head a little on one side and down, looking out."""
+    turn(arm, 'pelvis', 0, 0, -2)
+    turn(arm, 'chest', 2, 0, 2)
+    turn(arm, 'neck', 3, 0, -3)
+    turn(arm, 'head', 7, -6, -6)
+    L_up, L_fo = (EL - SH).length, (WR - EL).length
+    for S_, k in (('L', 1), ('R', -1)):
+        S = arm.pose.bones[f'arm{S_}'].head.copy()
+        e, w = two_bone(S, Vector((0.255 * k, -0.02, 0.9)), L_up, L_fo, Vector((0.3 * k, 1, 0)))
+        aim(arm, f'arm{S_}', e); aim(arm, f'fore{S_}', w); aim(arm, f'hand{S_}', w + Vector((0.01 * k, -0.012, -0.1)))
+
+
+def rig(objs, prefix, x0, posefn):
+    arm = make_rig(prefix + ' rig', x0)
+    RIGID = {'head': 'head', 'hair': 'head', 'hood': 'head', 'pendant': 'neck', 'bail': 'neck'}
+    for ob in objs:
+        if ob.type != 'MESH':
+            continue
+        b = next((v for k, v in RIGID.items() if k in ob.name.split(' ', 2)[-1]), None)
+        if b:
+            attach(ob, arm, b)
+        else:
+            loc = ob.matrix_world.copy()
+            if ob.data.users > 1:
+                ob.data = ob.data.copy()
+            ob.data.transform(Matrix.Translation((-x0, 0, 0)) @ loc)
+            ob.matrix_world = Matrix.Translation((x0, 0, 0))
+            weigh(ob, arm)
+            attach(ob, arm)
+    bpy.context.view_layer.objects.active = arm
+    bpy.ops.object.mode_set(mode='POSE')
+    posefn(arm)
+    bpy.ops.object.mode_set(mode='OBJECT')
+    return arm
+
+
+# ================================================================== build
+FACE = face_image()
+M = {
+    'skin': toon('LZ skin', C['skin'], C['skinS'], rim=0.08, soft=True),
+    'face': toon('LZ face', C['skin'], C['skinS'], rim=0.08, image=FACE, uv='Face', mask_attr='Front', soft=True),
+}
+body = make_body('LZ lize body'); body.data.materials.append(M['skin']); outline(body, 0.003)
+headm = make_head('LZ lize head'); face_uv(headm); headm.data.materials.append(M['face']); outline(headm, 0.0025)
+LIZE = [body, headm]
+if upto('hair'):
+    M['hair'] = toon('LZ hair', C['hair'], C['hairS'], rim=0.12, spec=0.08)
+    M['dye'] = toon('LZ hair dye', C['dye'], C['dyeS'], rim=0.12, spec=0.06)
+    for h in make_hair('LZ lize hair'):
+        h.data.materials.append(M['hair'])
+        if h.name.endswith('locks'):
+            h.data.materials.append(M['dye'])
+        outline(h, 0.0009); LIZE.append(h)
+if upto('clothes'):
+    M.update({'black': toon('LZ black', C['black'], C['blackS'], rim=0.14), 'robe': toon_attr('LZ robe', 'Dye', rim=0.14),
+              'tights': toon('LZ tights', C['tights'], C['tightsS'], spec=0.18, rim=0.2), 'boot': toon('LZ boots', C['boot'], C['bootS'], spec=0.3, rim=0.18),
+              'gold': toon('LZ gold', C['gold'], C['goldS'], spec=0.6, rim=0.3)})
+    for k, ob in dress_lize(body, 'LZ lize').items():
+        m = 'robe' if k in ('skirt', 'hood') else 'tights' if k == 'tights' else 'gold' if k.startswith(('pendant', 'bail')) else 'boot' if k.startswith(('boot', 'shaft', 'sole', 'heel')) else 'black'
+        ob.data.materials.append(M[m])
+        if not k.startswith(('pendant', 'bail')):
+            outline(ob, 0.002)
+        LIZE.append(ob)
+# (her head a little larger, as it is drawn: scaled about the top of her neck)
+PIVOT = Matrix.Translation((0, 0.008, 1.432)) @ Matrix.Scale(1.1, 4) @ Matrix.Translation((0, -0.008, -1.462))
+for o in LIZE:
+    if any(w in o.name for w in ('head', 'hair', 'hood')):
+        o.matrix_world = PIVOT @ o.matrix_world
+if upto('all'):
+    rig(LIZE, 'LZ lize', 0.0, pose_lize)
+
+# ---------------------------------------------------------------- light, world, the eye
+sc = bpy.context.scene
+for e in [i.identifier for i in bpy.types.RenderSettings.bl_rna.properties['engine'].enum_items]:
+    if 'EEVEE' in e:
+        sc.render.engine = e; break
+sc.view_settings.view_transform = 'Standard'
+w = sc.world or bpy.data.worlds.new('World'); sc.world = w; w.use_nodes = True
+bg = w.node_tree.nodes.get('Background')
+if bg:
+    bg.inputs['Color'].default_value = (*srgb('#4a4060'), 1); bg.inputs['Strength'].default_value = 1
+sun = bpy.data.objects.get('LZ sun') or link(bpy.data.objects.new('LZ sun', bpy.data.lights.new('LZ sun', 'SUN')))
+sun.data.energy = 3; sun.rotation_euler = (math.radians(38), 0, math.radians(-50))
+cam = sc.camera
+if cam is None:
+    cam = bpy.data.objects.new('LZ camera', bpy.data.cameras.new('LZ camera')); sc.collection.objects.link(cam); sc.camera = cam
+cam.location = (0, -3.4, 0.86); cam.rotation_euler = (math.radians(90), 0, 0); cam.data.lens = 50
+sc.render.resolution_x, sc.render.resolution_y = 1000, 1200
+if upto('all'):
+    meshes = [o for o in COL.objects if o.type == 'MESH']
+    for o in meshes:
+        if 'UVMap' not in o.data.uv_layers:
+            o.data.uv_layers.new(name='UVMap')
+        o.data.uv_layers.active = o.data.uv_layers['UVMap']
+        o.data.uv_layers['UVMap'].active_render = True
+    for o in bpy.context.selected_objects:
+        o.select_set(False)
+    for o in meshes:
+        o.select_set(True)
+    bpy.context.view_layer.objects.active = meshes[0]
+    bpy.ops.object.mode_set(mode='EDIT')
+    bpy.ops.mesh.select_all(action='SELECT')
+    bpy.ops.uv.smart_project(angle_limit=math.radians(66), island_margin=0.003)
+    bpy.ops.object.mode_set(mode='OBJECT')
+    for o in meshes:
+        o.select_set(False)
+    # (the names the pack asks for: SM_ meshes, ARM_ rigs, MAT_ materials, LGT_ lights)
+    for o in list(COL.objects):
+        n = o.name
+        if n.startswith('LZ '):
+            parts = n[3:].split(' ')
+            rest = '_'.join(w.capitalize() for w in parts[1:]) or 'Main'
+            o.name = 'ARM_Lize' if o.type == 'ARMATURE' else ('LGT_Lize_' + rest if o.type == 'LIGHT' else f'SM_Lize_{rest}')
+    for m in bpy.data.materials:
+        if m.name.startswith('LZ '):
+            m.name = 'MAT_Lize_' + '_'.join(w.capitalize() for w in m.name[3:].split(' '))
+print('built to', SECTION, len(COL.objects), 'objects')
