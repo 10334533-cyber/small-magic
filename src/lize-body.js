@@ -30,12 +30,15 @@ function material(air, own) {
       .replace('#include <defaultnormal_vertex>', '#include <defaultnormal_vertex>\n  vNw = normalize((vec4(transformedNormal, 0.0) * viewMatrix).xyz); vCol = aCol; vInfo = aInfo; vFuv = aFuv; vRest = position;')
       .replace('#include <project_vertex>', '#include <project_vertex>\n  vWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;');
     s.fragmentShader = AIR + /* glsl */ `
-      uniform float uHit; uniform float uBurn; uniform float uGone; uniform float uFuse; uniform float uAnger; uniform float uEmber; uniform float uArm; uniform sampler2D uFace;
+      uniform float uHit; uniform float uBurn; uniform float uGone; uniform float uFuse; uniform float uAnger; uniform float uEmber; uniform float uArm; uniform sampler2D uFace; uniform vec3 uLight;
       varying vec3 vCol; varying vec2 vInfo; varying vec2 vFuv; varying vec3 vWorld; varying vec3 vNw; varying vec3 vRest;
       ` + s.fragmentShader
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n  normal = directionalLights[0].direction;')
       .replace('#include <opaque_fragment>', /* glsl */ `
   float kind = floor(vInfo.x + 0.5);
+  // (what gives light of itself: as it is painted, or, a crystal, as it is told)
+  float glow = 0.0; vec3 glowCol = vec3(0.0);
+  if (kind > 6.5) { glow = 1.0; glowCol = uLight; kind = 4.0; } else if (kind > 5.5) { glow = 1.0; glowCol = vCol; kind = 1.0; }
   float n1 = aNoise3(vRest * 31.0), n2 = aNoise3(vRest * 77.0 + 5.0), n3 = aNoise3(vRest * 11.0 - 3.0);
   // (going: eaten away into ash)
   if (uGone > 0.0 && uGone * 1.2 - (n3 * 0.6 + n1 * 0.4) > 0.0) discard;
@@ -95,6 +98,7 @@ function material(air, own) {
   // burning down, at the last: sparks in all of her, rising
   c += vec3(2.2, 0.8, 0.22) * uFuse * pow(aNoise3(vRest * 46.0 - vec3(0.0, uNow * 1.1, 0.0)), 4.0) * 3.0;
   c += vec3(1.8, 0.8, 0.3) * smoothstep(-0.08, 0.0, uGone * 1.2 - (n3 * 0.6 + n1 * 0.4)) * step(0.001, uGone) * 2.0;
+  c = mix(c, glowCol * (2.3 + 0.4 * sin(uNow * 2.3)), glow);
   c = mix(c, vec3(1.0, 0.95, 0.86), uHit * 0.7);
   gl_FragColor = vec4(air(c, vWorld), 1.0);`);
   };
@@ -172,10 +176,10 @@ function parse(buf) {
  * how it was going, is drawn toward how it hangs when she is still, falls, is kept its length from its joint and out of
  * her; and the bone is turned to point at it.
  */
-function createSprings(joints, bones, B, settings, rig) {
+function createSprings(joints, bones, B, settings, rig, { legs = 'skirt', tune = null } = {}) {
   const REST = joints.map((j) => v3(...j.head));
   // (how each kind swings: her hair as it was given; her veil held more to its shape, lying on her; her skirt between)
-  const TUNE = { hair: {}, cape: { stiffness: 1.15, gravity: 0.45, drag: 0.5 }, skirt: { stiffness: 0.6, gravity: 0.7 } };
+  const TUNE = { hair: {}, cape: { stiffness: 1.15, gravity: 0.45, drag: 0.5 }, skirt: { stiffness: 0.6, gravity: 0.7 }, ...(tune ?? {}) };
   const items = joints.map((j, i) => (j.spring ? {
     bone: bones[i], parent: bones[j.parent], group: j.name.replace(/\d.*$/, ''), set: { ...settings[j.spring], ...TUNE[j.name.replace(/\d.*$/, '')] },
     rest: v3(...j.tail).sub(REST[i]).normalize(), len: v3(...j.tail).distanceTo(REST[i]),
@@ -187,8 +191,8 @@ function createSprings(joints, bones, B, settings, rig) {
   const balls = [];
   for (const S of SIDES) {
     // (her legs, under the skirt)
-    balls.push(ball(`${S}UpLeg`, `${S}Leg`, 0.3, 0.092, 'skirt'), ball(`${S}UpLeg`, `${S}Leg`, 0.65, 0.082, 'skirt'), ball(`${S}UpLeg`, `${S}Leg`, 1, 0.07, 'skirt'),
-      ball(`${S}Leg`, `${S}Foot`, 0.4, 0.064, 'skirt'), ball(`${S}Leg`, `${S}Foot`, 0.8, 0.055, 'skirt'));
+    balls.push(ball(`${S}UpLeg`, `${S}Leg`, 0.3, 0.092, legs), ball(`${S}UpLeg`, `${S}Leg`, 0.65, 0.082, legs), ball(`${S}UpLeg`, `${S}Leg`, 1, 0.07, legs),
+      ball(`${S}Leg`, `${S}Foot`, 0.4, 0.064, legs), ball(`${S}Leg`, `${S}Foot`, 0.8, 0.055, legs));
     // (her arms, under the veil and beside her hair)
     balls.push(ball(`${S}Arm`, `${S}Fore`, 0, 0.062, 'cape hair'), ball(`${S}Arm`, `${S}Fore`, 0.5, 0.055, 'cape'), ball(`${S}Arm`, `${S}Fore`, 1, 0.052, 'cape'), ball(`${S}Fore`, `${S}Hand`, 0.5, 0.045, 'cape'));
   }
@@ -264,16 +268,21 @@ function parseBident(buf, air, own) {
   return { mesh, tip: head.tip, foot: head.foot };
 }
 
-/** She is stood up from her file. */
-export async function loadBody({ air, url = './models/lize.bin', face = './models/lize-face.png' }) {
-  const [buf, tex] = await Promise.all([fetch(url).then((r) => { if (!r.ok) throw new Error(`${url}: ${r.status}`); return r.arrayBuffer(); }), new THREE.TextureLoader().loadAsync(face)]);
+/**
+ * She is stood up from her file. (Another made as she is may be: `url` its file; `face` its face's painting, or none;
+ * `held` what it holds, made as her bident is, or none; `scale` how large it stands; `legs` what its legs keep out of
+ * them; `tune` how each kind of what swings on it does.)
+ */
+export async function loadBody({ air, url = './models/lize.bin', face = './models/lize-face.png', held = './models/lize-bident.bin', scale = SCALE, legs = 'skirt', tune = null }) {
+  const blank = () => { const t = new THREE.DataTexture(new Uint8Array([0, 0, 0, 0]), 1, 1); t.needsUpdate = true; return t; };
+  const [buf, tex] = await Promise.all([fetch(url).then((r) => { if (!r.ok) throw new Error(`${url}: ${r.status}`); return r.arrayBuffer(); }), face ? new THREE.TextureLoader().loadAsync(face) : blank()]);
   tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
   const { head, geo } = parse(buf);
-  const own = { uHit: { value: 0 }, uBurn: { value: 0 }, uGone: { value: 0 }, uFuse: { value: 0 }, uAnger: { value: 0 }, uEmber: { value: 0 }, uArm: { value: 0 }, uFace: { value: tex } };
+  const own = { uHit: { value: 0 }, uBurn: { value: 0 }, uGone: { value: 0 }, uFuse: { value: 0 }, uAnger: { value: 0 }, uEmber: { value: 0 }, uArm: { value: 0 }, uFace: { value: tex }, uLight: { value: new THREE.Color(0.56, 0.82, 1.0) } };
 
   // (her bident, if it is here: with a light of its own, so that it is alight whatever she is)
   let bident = null;
-  try { const bb = await fetch('./models/lize-bident.bin').then((r) => (r.ok ? r.arrayBuffer() : null)); if (bb) bident = parseBident(bb, air, { ...own, uEmber: { value: 1 }, uArm: { value: 0 } }); } catch (e) { console.info('Lize has no bident:', e?.message ?? e); }
+  if (held) try { const bb = await fetch(held).then((r) => (r.ok ? r.arrayBuffer() : null)); if (bb) bident = parseBident(bb, air, { ...own, uEmber: { value: 1 }, uArm: { value: 0 } }); } catch (e) { console.info('Lize has no bident:', e?.message ?? e); }
 
   // ---- the skeleton: each bone where its joint is, turned no way ----
   const J = head.joints, REST = {}, B = {};
@@ -305,9 +314,9 @@ export async function loadBody({ air, url = './models/lize.bin', face = './model
   const skeleton = new THREE.Skeleton(bones);
   mesh.bind(skeleton); line.bind(skeleton, mesh.bindMatrix);
   const root = new THREE.Group();
-  root.add(rig); rig.scale.setScalar(SCALE);
+  root.add(rig); rig.scale.setScalar(scale);
   root.visible = false;
-  const springs = createSprings(J, bones, B, head.springs, rig);
+  const springs = createSprings(J, bones, B, head.springs, rig, { legs, tune });
 
   // ---- what she leaves where she was: her shape as she stood then, in ash, burning away ----
   const GHOST_LIFE = 0.5, ghostRoot = new THREE.Group();
@@ -358,7 +367,9 @@ export async function loadBody({ air, url = './models/lize.bin', face = './model
     root, rig, mesh, bones: B, own, rest: REST, limb: LIMB, triangles: head.tris, bident,
     size: 1,
     /** The height of the top of her hood above her feet (m). */
-    get tall() { return TALL * SCALE * api.size; },
+    get tall() { return (head.tall ?? TALL) * scale * api.size; },
+    /** How high its ankle is over the ground it stands on (m, as it is made). */
+    ankle: head.ankle ?? ANKLE,
     /** How much the red of her is alight (0 to 1); and her right forearm and hand afire (0 to 1). */
     set ember(k) { own.uEmber.value = k; },
     set arm(k) { own.uArm.value = k; },
@@ -381,13 +392,13 @@ export async function loadBody({ air, url = './models/lize.bin', face = './model
      * bend (as she faces), pitch, yaw }; `dt` how long since the last (s), for what swings.
      */
     pose(p) {
-      root.position.set(p.at.x, p.at.y, p.at.z); root.rotation.set(0, p.yaw, 0); rig.scale.setScalar(SCALE * api.size);
+      root.position.set(p.at.x, p.at.y, p.at.z); root.rotation.set(0, p.yaw, 0); rig.scale.setScalar(scale * api.size);
       for (const bn of posed) bn.quaternion.identity();
       B.Hips.position.set(REST.Hips.x + (p.hips?.[0] ?? 0), REST.Hips.y + (p.hips?.[1] ?? 0), REST.Hips.z + (p.hips?.[2] ?? 0));
       turnLocal(B.Hips, p.hipTurn); turnLocal(B.Spine, p.spine); turnLocal(B.Chest, p.chest); turnLocal(B.Neck, p.neck); turnLocal(B.Head, p.head);
       turnLocal(B.LClav, p.armL?.clav); turnLocal(B.RClav, p.armR?.clav);
       root.updateMatrixWorld(true);
-      const sc = SCALE * api.size;
+      const sc = scale * api.size;
       for (const [S2, arm] of [['L', p.armL], ['R', p.armR]]) {
         if (!arm) continue;
         reach(B[S2 + 'Arm'], B[S2 + 'Fore'], B[S2 + 'Hand'], toWorld(arm.at, tgt), wayWorld(arm.bend ?? [0, -0.3, -1], bendW), LIMB.arm * sc, LIMB.fore * sc);
