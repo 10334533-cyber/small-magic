@@ -222,25 +222,6 @@ def make_body(name, res=0.0034):
     # --- the arm: the upper arm, the elbow small, the forearm full near the elbow, the wrist thin ---
     limb(SH, EL, [(0, 0.031), (0.3, 0.029), (1, 0.022)])
     limb(EL, WR, [(0, 0.022), (0.22, 0.0235), (1, 0.0158)])
-    # --- the hand: the palm in three, four fingers in three joints, a little curled, and the thumb ---
-    u = Vector((0.6, -0.04, -0.8)).normalized(); w = Vector((0, -1, 0)); w = (w - u * u.dot(w)).normalized(); n = u.cross(w).normalized()
-    if n.x > 0:
-        n = -n
-    Lp = lambda a, b, c: WR + u * a + w * b + n * c
-    for off in (-0.014, 0.0, 0.014):
-        cap(Lp(0.004, off * 0.6, 0), Lp(0.07, off * 1.1, 0), 0.0105)
-    cap(Lp(0.012, 0.016, 0.004), Lp(0.04, 0.022, 0.006), 0.012)
-    knuck = [0.021, 0.007, -0.007, -0.02]
-    for i, (s_, fan) in enumerate([(1.0, 0.1), (1.08, 0.03), (1.0, -0.04), (0.8, -0.11)]):
-        p = Lp(0.072, knuck[i], 0); d = u.copy()
-        d.rotate(Quaternion(n, fan))
-        for j, (ln, bend, r) in enumerate([(0.036, 10, 0.0075), (0.022, 22, 0.0068), (0.017, 16, 0.006)]):
-            d.rotate(Quaternion(d.cross(n).normalized(), math.radians(bend)))
-            q = p + d * ln * s_
-            cap(p, q, r); p = q
-    p = Lp(0.016, 0.022, 0.005); d = (u * 0.5 + w * 0.75 + n * 0.4).normalized()
-    for ln, r in ((0.03, 0.0088), (0.024, 0.0078), (0.019, 0.0068)):
-        q = p + d * ln; cap(p, q, r); p = q; d = (d + u * 0.25 + n * 0.15).normalized()
     # --- the leg: the thigh full above, the inner thigh, the knee, the calf, the slim ankle, the foot ---
     limb(HIP, KNEE, [(0, 0.058), (0.3, 0.054), (0.75, 0.044), (1, 0.039)], 14)
     ell((0.058, 0.0, 0.8), (0.03, 0.042, 0.065), stiff=1.5)
@@ -265,6 +246,53 @@ def make_body(name, res=0.0034):
     retopo(body, 32000)
     smooth_shade(body)
     return body
+
+
+def make_hands(name, res=0.0011):
+    """Her hands, made apart and finer than the rest of her: a slim palm, four fingers each in three joints, loosely
+    curled and apart from one another, the thumb forward of the palm; the wrist running up inside her sleeve."""
+    mb = bpy.data.metaballs.new(name); mb.resolution = res; mb.render_resolution = res; mb.threshold = 0.6
+    ob = link(bpy.data.objects.new(name + ' mb', mb))
+    # (a stiffer piece falls off faster outside itself, so stiff fingers side by side do not melt into one another)
+    Ks = lambda st: 1 / math.sqrt(1 - (0.6 / st) ** (1 / 3))
+
+    def cap(a, b, r, stiff=2.0):
+        for k in (1, -1):
+            a_, b_ = Vector((a.x * k, a.y, a.z)), Vector((b.x * k, b.y, b.z)); d = b_ - a_
+            e = mb.elements.new(type='CAPSULE'); e.co = (a_ + b_) / 2; e.radius = r * Ks(stiff); e.size_x = d.length / 2; e.stiffness = stiff
+            e.rotation = Vector((1, 0, 0)).rotation_difference(d.normalized())
+    # (along her forearm; across her palm toward her thumb; out of her palm)
+    u = (WR - EL).normalized(); w = Vector((0, -1, 0)); w = (w - u * u.dot(w)).normalized(); n = u.cross(w).normalized()
+    if n.x > 0:
+        n = -n
+    Lp = lambda a, b, c: WR + u * a + w * b + n * c
+    cap(Lp(-0.04, 0, 0), Lp(0.008, 0, 0), 0.015)
+    KN = [0.0245, 0.0085, -0.0075, -0.0225]
+    for i, b in enumerate(KN):
+        cap(Lp(0.012, b * 0.5, 0), Lp(0.084 - 0.005 * abs(i - 1.2), b, 0), 0.0088)
+    cap(Lp(0.012, 0.018, 0.005), Lp(0.044, 0.034, 0.011), 0.0102)
+    cap(Lp(0.02, -0.02, 0.003), Lp(0.06, -0.025, 0.003), 0.008)
+    for i, (b, L, fan, r_) in enumerate(zip(KN, (0.068, 0.076, 0.07, 0.055), (0.09, 0.02, -0.05, -0.12), (1.0, 1.02, 0.97, 0.86))):
+        pt = Lp(0.084 - 0.005 * abs(i - 1.2), b, 0); d = u.copy(); d.rotate(Quaternion(n, fan))
+        for frac, bend, r in ((0.46, 12 + 3 * i, 0.0071), (0.3, 20 + 2 * i, 0.0065), (0.24, 12, 0.0058)):
+            d.rotate(Quaternion(d.cross(n).normalized(), math.radians(bend)))
+            q = pt + d * L * frac
+            cap(pt, q, r * r_, stiff=8.0); pt = q
+    pt = Lp(0.044, 0.034, 0.011); d = (u * 0.85 + w * 0.4 + n * 0.3).normalized()
+    for ln, r in ((0.027, 0.0082), (0.023, 0.0071)):
+        q = pt + d * ln; cap(pt, q, r, stiff=8.0); pt = q; d = (d + u * 0.3 + n * 0.12).normalized()
+    bpy.context.view_layer.update()
+    me = bpy.data.meshes.new_from_object(ob.evaluated_get(bpy.context.evaluated_depsgraph_get()))
+    out = link(bpy.data.objects.new(name, me))
+    bpy.data.objects.remove(ob); bpy.data.metaballs.remove(mb)
+    bm = bmesh.new(); bm.from_mesh(me); bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=1e-6); bm.to_mesh(me); bm.free()
+    rm = out.modifiers.new('Even', 'REMESH'); rm.mode = 'VOXEL'; rm.voxel_size = 0.001
+    ls = out.modifiers.new('Smooth', 'LAPLACIANSMOOTH'); ls.lambda_factor = 0.9; ls.iterations = 8; ls.use_volume_preserve = True; ls.use_normalized = True
+    dec = out.modifiers.new('Lighter', 'DECIMATE'); dec.ratio = 0.5
+    cs = out.modifiers.new('Settle', 'CORRECTIVE_SMOOTH'); cs.iterations = 4; cs.use_only_smooth = True
+    apply_all(out)
+    smooth_shade(out)
+    return out
 
 
 # ================================================================== the head: a face drawn as hers is, round above, coming to a small chin
@@ -511,9 +539,16 @@ def clump(verts, faces, pts, W, Hh, out_hint=None, ring=14, start=0.0, blunt=Fal
             out = (out + out_hint * (0.3 + 0.7 * t)).normalized()
         side = tan.cross(out).normalized(); out = side.cross(tan).normalized()
         grow = min(1.0, (t + start) * 5) ** 0.6
-        end = (1 - t ** 3) ** 0.55 if blunt else (1 - t) ** 0.85
+        if blunt == 'cut':
+            end, eh = (1 - t ** 12) ** 0.5, (1 - 0.5 * t) * (1 - t ** 12) ** 0.5
+        elif blunt == 'soft':
+            end, eh = (1 - t ** 2.4) ** 0.8, (1 - t ** 2.4) ** 0.6
+        elif blunt:
+            end, eh = (1 - t ** 3) ** 0.55, (1 - t ** 3) ** 0.5
+        else:
+            end, eh = (1 - t) ** 0.85, (1 - t) ** 0.6
         w = W * grow * end + 0.0005
-        h = Hh * grow * ((1 - t ** 3) ** 0.5 if blunt else (1 - t) ** 0.6) + 0.0004
+        h = Hh * grow * eh + 0.0004
         for j in range(ring):
             a = 2 * math.pi * j / ring
             c, s = math.cos(a), math.sin(a)
@@ -739,16 +774,23 @@ NSK, SK_LV = 16, [0.93, 0.77, 0.62, 0.46, 0.3]
 RING = 14
 
 
-def clump_d(verts, faces, mats, pts, W, Hh, dye=None, out_hint=None, ring=14, start=0.0, blunt=False):
-    """A lock (as clump), each of its faces marked 0 (white) or 1 (dyed red) by how far along the lock it is."""
-    f0 = len(faces); n = len(pts)
+HAIR_L, DYE_L, DYE2_L = np.array(C['hair']), np.array(C['dye']), np.array(C['dyeS'])
+
+
+def clump_d(verts, faces, cols, pts, W, Hh, dye=None, out_hint=None, ring=14, start=0.0, blunt=False):
+    """A lock (as clump), each of its points given its colour: white, and from `dye` of the way along it turning red,
+    softly, and deeper red to its end."""
+    n = len(pts)
     clump(verts, faces, pts, W, Hh, out_hint=out_hint, ring=ring, start=start, blunt=blunt)
-    for fi in range(len(faces) - f0):
-        if fi < (n - 1) * ring:
-            t = (fi // ring) / (n - 1)
-        else:
-            t = 0.0 if fi < (n - 1) * ring + ring else 1.0
-        mats.append(1 if (dye is not None and t >= dye) else 0)
+
+    def col(t):
+        if dye is None:
+            return (*HAIR_L, 1.0)
+        k = float(sm(dye - 0.1, dye + 0.1, t)); deep = 0.5 * float(sm(dye + 0.1, 1.0, t))
+        return (*(HAIR_L * (1 - k) + (DYE_L * (1 - deep) + DYE2_L * deep) * k), 1.0)
+    for i in range(n):
+        cols.extend([col(i / (n - 1))] * ring)
+    cols.append(col(0.0)); cols.append(col(1.0))
 
 
 # ================================================================== her hair: white, its lengths dyed red; a straight fringe, long waved locks either side
@@ -760,8 +802,8 @@ def hair_base(name):
         e = mb.elements.new(type='ELLIPSOID'); r = max(axes)
         e.co = c; e.radius = r * K_MB; e.size_x, e.size_y, e.size_z = (a / r for a in axes); e.use_negative = neg; e.stiffness = stiff
     H = HEAD_C
-    el(H + Vector((0, 0.0, 0.012)), (HR[0] * 1.03, HR[1] * 0.98, HR[2] * 1.02), stiff=2.6)
-    el(H + Vector((0, 0.028, -0.035)), (0.07, 0.06, 0.06), stiff=2.6)
+    el(H + Vector((0, 0.0, 0.004)), (HR[0] * 1.0, HR[1] * 0.97, HR[2] * 1.0), stiff=2.6)
+    el(H + Vector((0, 0.026, -0.032)), (0.062, 0.054, 0.055), stiff=2.6)
     # (her face cut out of it, deep; her ears; the nape of her neck)
     el(H + Vector((0, -0.085, -0.03)), (0.074, 0.075, 0.075), neg=True, stiff=3.0)
     el(H + Vector((0, -0.11, 0.025)), (0.06, 0.05, 0.03), neg=True, stiff=3.0)
@@ -783,52 +825,60 @@ def hair_base(name):
 def make_hair(prefix):
     H = HEAD_C
     base = hair_base(prefix + ' base')
-    V_, F_, M_ = [], [], []
+    V_, F_, C_ = [], [], []
     P = lambda x, y, z: H + Vector((x, y, z))
     rng = np.random.default_rng(5)
-    # (the fringe: straight down from her crown over her brow, cut level just above her brows; white to its ends)
+    # (the fringe: broad locks laid side by side and over one another, straight down from her crown over her brow and
+    # cut level above her brows, a little longer toward her temples; a few fine strands in it)
     FZ = 0.031
-    for x in np.linspace(-0.064, 0.064, 12):
+    for i, x in enumerate(np.linspace(-0.066, 0.066, 13)):
         u = x / 0.08
         ang = math.radians(u * 60)
         d0 = Vector((math.sin(ang) * 0.6, -0.42, 0.72))
-        yf = -0.0847 * math.sqrt(max(0.06, 1 - u * u)) - 0.013
-        tip = P(x * 1.04, yf, FZ + rng.uniform(-0.0025, 0.0025))
-        clump_d(V_, F_, M_, lock_path(d0, tip, lift=1.06, n=28), 0.03 * rng.uniform(0.9, 1.1), 0.007, out_hint=Vector((0, -1, 0.1)), blunt=True)
-    for x in (-0.03, 0.018, 0.05):
+        yf = -0.0847 * math.sqrt(max(0.06, 1 - u * u)) - 0.015 - (0.0025 if i % 2 else 0.0)
+        tip = P(x * 1.04, yf, FZ + rng.uniform(-0.0015, 0.0015) - 0.006 * u * u)
+        clump_d(V_, F_, C_, lock_path(d0, tip, lift=1.09, n=28), 0.034 * rng.uniform(0.92, 1.08), 0.0065, out_hint=Vector((0, -1, 0.1)), blunt='cut')
+    for x in (-0.034, 0.012, 0.047):
         d0 = Vector((x * 6, -0.45, 0.75))
-        tip = P(x + rng.uniform(-0.006, 0.006), -0.0847 * math.sqrt(max(0.06, 1 - (x / 0.08) ** 2)) - 0.016, FZ - 0.006)
-        clump_d(V_, F_, M_, lock_path(d0, tip, lift=1.07, n=28), 0.01, 0.004, out_hint=Vector((0, -1, 0.1)))
-    # (either side: long locks from her temples down past her jaw to her breast, in loose waves, their lengths red)
+        tip = P(x + rng.uniform(-0.004, 0.004), -0.0847 * math.sqrt(max(0.06, 1 - (x / 0.08) ** 2)) - 0.019, FZ + 0.002)
+        clump_d(V_, F_, C_, lock_path(d0, tip, lift=1.1, n=28), 0.008, 0.0035, out_hint=Vector((0, -1, 0.1)), blunt='soft')
+    # (either side: locks from her temples down before her ears, past her jaw, to lie on her breast: broad ones and
+    # fine ones, none the same length, each waved a little its own way, their lengths turning red)
     for k in (1, -1):
-        for (az, el_, x_end, y_end, z_end, W, Hh) in [
-            (70, 50, 0.09, -0.066, -0.18, 0.05, 0.016),
-            (82, 40, 0.1, -0.048, -0.225, 0.07, 0.022),
-            (94, 30, 0.108, -0.028, -0.24, 0.075, 0.024),
-            (106, 22, 0.112, -0.006, -0.21, 0.065, 0.02),
+        for (az, el_, jx, jy, ex_, ey_, ez_, W, Hh, amp, waves) in [
+            (62, 52, 0.078, -0.082, 0.072, -0.114, -0.225, 0.03, 0.011, 0.006, 1.3),
+            (72, 44, 0.088, -0.066, 0.092, -0.114, -0.262, 0.036, 0.012, 0.008, 1.5),
+            (84, 36, 0.096, -0.048, 0.108, -0.112, -0.285, 0.04, 0.013, 0.009, 1.6),
+            (96, 28, 0.1, -0.034, 0.12, -0.1, -0.262, 0.04, 0.013, 0.008, 1.4),
+            (104, 24, 0.102, -0.024, 0.127, -0.076, -0.208, 0.034, 0.012, 0.006, 1.2),
+            (66, 48, 0.083, -0.076, 0.083, -0.116, -0.2, 0.012, 0.006, 0.005, 1.8),
+            (90, 32, 0.099, -0.04, 0.114, -0.114, -0.3, 0.014, 0.006, 0.006, 1.7),
         ]:
             a_, e_ = math.radians(az), math.radians(el_)
             d0 = Vector((k * math.sin(a_) * math.cos(e_), -math.cos(a_) * math.cos(e_), math.sin(e_)))
-            jaw = P(k * (x_end - 0.008), y_end - 0.022, -0.07)
-            top = lock_path(d0, jaw, lift=1.07, n=22)
-            end = P(k * x_end * 1.16, y_end - 0.07, z_end)
+            jaw = P(k * jx, jy, -0.07)
+            top = lock_path(d0, jaw, lift=1.09, n=22)
+            end = P(k * ex_ * rng.uniform(0.97, 1.03), ey_, ez_ * rng.uniform(0.94, 1.05))
             ph = rng.uniform(0, 6.28); hang = []
             for i in range(1, 29):
                 t = i / 28
-                p = jaw.lerp(end, t)
-                p += Vector((k * (0.009 * math.sin(2 * math.pi * 1.2 * t + ph) * t ** 0.7 + 0.016 * math.sin(math.pi * t)), 0.006 * math.cos(2 * math.pi * 1.5 * t + ph) * t, 0))
-                hang.append(p)
+                pt = jaw.lerp(end, t)
+                pt += Vector((k * amp * math.sin(2 * math.pi * waves * t + ph) * t ** 0.6, 0.6 * amp * math.cos(2 * math.pi * waves * t + ph) * t, 0))
+                # (its end turned in a little toward her)
+                pt += Vector((-k * 0.012 * max(0.0, t - 0.75) ** 1.5 * 8, 0, 0))
+                hang.append(pt)
             v0 = len(V_)
-            clump_d(V_, F_, M_, top + hang, W * rng.uniform(0.9, 1.1), Hh, dye=0.68 + rng.uniform(-0.05, 0.05), out_hint=Vector((0.5 * k, -0.6, 0)), start=0.15, blunt=True, ring=RING)
-            SIDE_LOCKS.append((v0, len(top), len(hang), [p.copy() for p in [top[-1]] + hang], k))
+            clump_d(V_, F_, C_, top + hang, W * rng.uniform(0.9, 1.1), Hh, dye=0.66 + rng.uniform(-0.06, 0.06), out_hint=Vector((0.5 * k, -0.6, 0)), start=0.15, blunt='soft', ring=RING)
+            SIDE_LOCKS.append((v0, len(top), len(hang), [q.copy() for q in [top[-1]] + hang], k))
     # (over the top and back, under the hood: locks down to the nape)
     for th in np.linspace(110, 250, 9):
         a_ = math.radians(th)
         d0 = Vector((math.sin(a_) * 0.5, -math.cos(a_) * 0.5, 0.8))
-        tip = P(math.sin(a_) * 0.07, 0.07 + 0.02 * abs(math.cos(a_)), -0.11)
-        clump_d(V_, F_, M_, lock_path(d0, tip, lift=1.07, n=28), 0.05, 0.01, dye=0.8)
+        tip = P(math.sin(a_) * 0.06, 0.05 + 0.015 * abs(math.cos(a_)), -0.08)
+        clump_d(V_, F_, C_, lock_path(d0, tip, lift=1.09, n=28), 0.05, 0.01)
     me = bpy.data.meshes.new(prefix + ' locks'); me.from_pydata(V_, [], F_); me.update()
-    me.polygons.foreach_set('material_index', M_)
+    assert len(C_) == len(V_), (len(C_), len(V_))
+    at = me.color_attributes.new('Dye', 'FLOAT_COLOR', 'POINT'); at.data.foreach_set('color', np.array(C_, dtype=np.float32).ravel())
     locks = link(bpy.data.objects.new(prefix + ' locks', me))
     sub = locks.modifiers.new('Sub', 'SUBSURF'); sub.levels = 1; sub.render_levels = 1
     smooth_shade(locks)
@@ -876,44 +926,96 @@ BLACK_L = np.array(srgb('#141217')); ASH_L = np.array(srgb('#6d6772')); ASH2_L =
 
 
 def robe_colour(s, a, z=0.0):
-    """Down the robe (s from 0 at the waist to 1 at the hem, a round it): black, then ashen in streaks, then red."""
-    streak = 0.5 + 0.5 * math.sin(a * 23 + 2.5 * math.sin(a * 7) + z * 40)
-    fleck = 0.5 + 0.5 * math.sin(a * 61 + z * 140) * math.sin(a * 37 - z * 90)
-    ash_w = sm(0.22, 0.55, s) * (0.55 + 0.45 * streak)
-    c = BLACK_L * (1 - ash_w) + (ASH_L * (1 - 0.5 * fleck) + ASH2_L * 0.5 * fleck) * ash_w
-    red_w = sm(0.62 - 0.08 * streak, 0.9, s)
-    r = RED_L * (1 - sm(0.85, 1.0, s)) + RED2_L * sm(0.85, 1.0, s)
+    """Down the robe (s from 0 at the waist to 1 at the hem, a round it): black, then ash drifting up into it unevenly,
+    then red, rising in tongues from the hem."""
+    n1 = 0.5 + 0.3 * math.sin(3 * a + 5 * z + 1.0) + 0.2 * math.sin(7 * a - 8 * z + 2.3)
+    n2 = 0.5 + 0.5 * math.sin(11 * a + 1.7 * math.sin(4 * a + 9 * z))
+    ash_w = float(sm(0.2 + 0.12 * n1, 0.5 + 0.12 * n1, s)) * (0.75 + 0.25 * n2)
+    c = BLACK_L * (1 - ash_w) + (ASH_L * (1 - 0.4 * n2) + ASH2_L * 0.4 * n2) * ash_w
+    red_w = float(sm(0.6 + 0.14 * (n1 - 0.5), 0.9, s))
+    r = RED_L * (1 - float(sm(0.85, 1.0, s))) + RED2_L * float(sm(0.85, 1.0, s))
     return tuple(c * (1 - red_w) + r * red_w)
 
 
 def make_hood(name):
-    """A hood over the top and back of her head, framing her face, falling to her shoulders behind."""
-    H = HEAD_C; rows = []
-    for e in np.linspace(88, -40, 64):
-        er = math.radians(e)
-        if e >= 0:
-            hf, zz = math.cos(er), math.sin(er) * 0.118
+    """A deep hood: over her crown and the back of her head, drawn forward past her brow, its front drooping to the
+    level of her eyes and hiding them; its sides hanging open either side of her face, wide enough for her hair to fall
+    out between them; behind, gathered in toward her nape and down onto her cape."""
+    H = HEAD_C
+    ZB = -0.17
+    rows = []
+    for v in np.linspace(0, 1, 76):
+        sv = math.sin(math.pi * v); y = 0.002 - 0.13 * math.cos(math.pi * v)
+        if v < 0.5:
+            f, ztop, hz = 1 - 0.1 * (1 - sv), 0.12 - 0.124 * (1 - sv) ** 1.3, 0.108 - 0.045 * (1 - sv)
         else:
-            s_ = -e / 40
-            hf, zz = 1.0 + 0.12 * s_, -0.215 * s_
-        pm = math.radians(92 + 56 * sm(5, 75, e))
+            f, ztop, hz = sv, 0.012 + 0.108 * sv, 0.108 * sv
+        wx, zc = 0.114 * f, ztop - hz
+        # (where its side ends below: a little wider than it is above; behind, drawn in toward her nape)
+        bx, by = wx * 1.15, (y * 0.62 if v < 0.5 else 0.006 + (y - 0.006) * (0.62 - 0.34 * float(sm(0.5, 0.8, v))))
         row = []
         for j in range(97):
-            ph = -pm + 2 * pm * j / 96
-            row.append(tuple(H + Vector((math.sin(ph) * 0.122 * max(hf, 0.05), math.cos(ph) * 0.128 * max(hf, 0.05) + 0.014, zz + 0.012))))
+            t = -1 + 2 * j / 96; sg = 1.0 if t >= 0 else -1.0
+            if abs(t) <= 0.55:
+                th = t / 0.55 * math.pi / 2
+                row.append(tuple(H + Vector((wx * math.sin(th), y, zc + hz * math.cos(th)))))
+            else:
+                d = (abs(t) - 0.55) / 0.45; e = d * d * (3 - 2 * d)
+                bulge = 0.012 * math.sin(math.pi * d) + 0.005 * d * math.sin(17 * sg * (1 - v) * math.pi)
+                rad = Vector((sg * wx, y - 0.002, 0)); rad = rad.normalized() if rad.length > 1e-6 else Vector((0, 1, 0))
+                row.append(tuple(H + Vector((sg * (wx + (bx - wx) * e), y + (by - y) * e, zc + (ZB - zc) * d)) + rad * bulge))
         rows.append(row)
     ob = loft_mesh(name, rows, closed=False)
+    bm = bmesh.new(); bm.from_mesh(ob.data); bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=1e-6); bm.to_mesh(ob.data); bm.free(); ob.data.update()
     orient_out(ob, lambda c: Vector((H.x, H.y + 0.01, min(c.z, H.z))))
-    # (black, ashen along the edge round her face and at its hem)
+    smooth_shade(ob)
+    # (black, ashen along its brim and its hem)
     def col(c):
         q = Vector(c) - H
-        ang = math.degrees(math.atan2(abs(q.x), q.y - 0.012))
-        e = math.degrees(math.atan2(q.z - 0.012, max(1e-6, math.hypot(q.x, q.y - 0.012))))
-        edge = 92 + 56 * sm(5, 75, e) - ang
-        w = sm(10, 3, edge) * 0.9 + sm(-0.12, -0.16, q.z) * 0.6
+        w = max(float(sm(-0.112, -0.127, q.y)), float(sm(ZB + 0.03, ZB + 0.004, q.z))) * 0.8
         return tuple(BLACK_L * (1 - w) + ASH_L * w)
     paint(ob, col)
-    sol = ob.modifiers.new('Thick', 'SOLIDIFY'); sol.thickness = 0.004; sol.offset = 1
+    sol = ob.modifiers.new('Thick', 'SOLIDIFY'); sol.thickness = 0.0025; sol.offset = 1
+    ob.modifiers.new('Sub', 'SUBSURF').levels = 1
+    return ob
+
+
+def make_cape(name, body):
+    """A short cape from the base of her neck over her shoulders, lying on her as she is made (never inside her), in
+    soft folds toward its hem; black, ashen at the hem."""
+    me = body.data
+    P = np.empty(len(me.vertices) * 3); me.vertices.foreach_get('co', P); P = P.reshape(-1, 3)
+    Zt, Zb, cy = 1.398, 1.228, 0.012
+    prof, rx, f, b = [], 0.0, 0.0, 0.0
+    for z in np.linspace(Zt, Zb, 44):
+        sl = P[np.abs(P[:, 2] - z) < 0.01]
+        rx = max(rx, np.abs(sl[:, 0]).max() + 0.014); f = max(f, cy - sl[:, 1].min() + 0.014); b = max(b, sl[:, 1].max() - cy + 0.014)
+        prof.append((z, rx, f, b))
+    prof = np.array(prof)
+    for c_ in range(1, 4):
+        prof[:, c_] = np.convolve(np.pad(prof[:, c_], 3, mode='edge'), np.ones(7) / 7, mode='valid')
+    zs = prof[::-1, 0]
+    at = lambda z: tuple(float(np.interp(z, zs, prof[::-1, c_])) for c_ in (1, 2, 3))
+    hem = lambda a: 1.272 - 0.036 * math.cos(a) ** 2 - 0.004 * math.sin(5 * a + 1.0)
+    rows = []
+    for i in range(40):
+        s_ = i / 39; sq = s_ ** 1.5
+        row = []
+        for j in range(180):
+            a = 2 * math.pi * j / 180; sa, ca = math.sin(a), math.cos(a)
+            z = Zt - s_ * (Zt - hem(a))
+            rx, f, b = at(z); rx = min(rx, 0.2)
+            fold = 1 + 0.035 * sq * (0.6 * math.sin(9 * a + 0.7) + 0.4 * math.sin(14 * a + 2.0))
+            row.append((math.copysign(abs(sa) ** 0.82, sa) * rx * fold, cy - math.copysign(abs(ca) ** 0.82, ca) * (f if ca > 0 else b) * fold, z))
+        rows.append(row)
+    ob = loft_mesh(name, rows)
+    orient_out(ob, lambda c: Vector((0, cy, c.z)))
+    def col(c):
+        a = math.atan2(c[0], cy - c[1]); sq = (Zt - c[2]) / (Zt - hem(a))
+        w = float(sm(0.5 + 0.12 * math.sin(5 * a + 1.3), 1.0, sq)) * 0.8
+        return tuple(BLACK_L * (1 - w) + ASH_L * w)
+    paint(ob, col)
+    sol = ob.modifiers.new('Thick', 'SOLIDIFY'); sol.thickness = 0.003; sol.offset = 1
     ob.modifiers.new('Sub', 'SUBSURF').levels = 1
     return ob
 
@@ -1017,23 +1119,20 @@ def boots(prefix, body):
 def dress_lize(body, prefix):
     out = {}
     # (the bodice and its sleeves: her skin from the waist up, arms and all, to her wrists; a high collar round her neck)
-    cuts = [((0, 0, 1.0), (0, 0, -1)), ((0, 0, 1.432), (0, 0, 1))]
+    cuts = [((0, 0, 1.432), (0, 0, 1))]
     for k in (1, -1):
         d = (WR - EL).normalized(); d = Vector((d.x * k, d.y, d.z))
         w = Vector((WR.x * k, WR.y, WR.z)) - d * 0.012
         cuts.append((tuple(w), tuple(d)))
-    out['top'] = shell_of(body, prefix + ' top', lambda P: (P[:, 2] > 0.95) & (P[:, 2] < 1.5),
+    out['top'] = shell_of(body, prefix + ' top', lambda P: ((P[:, 2] > 0.99) & (P[:, 2] < 1.5)) | ((np.abs(P[:, 0]) > 0.2) & (P[:, 2] > 0.88)),
                           lambda P: 0.0042 + 0.0035 * sm(1.39, 1.43, P[:, 2]) + 0.004 * sm(1.0, 1.06, P[:, 2]) * sm(1.12, 1.06, P[:, 2]), 0.0016, cuts=cuts)
     lsm = out['top'].modifiers.new('Drape', 'LAPLACIANSMOOTH'); lsm.lambda_factor = 1.2; lsm.iterations = 6; lsm.use_volume_preserve = True; lsm.use_normalized = True; lsm.lambda_border = 0.0
     out['top'].modifiers.remove(out['top'].modifiers['Thick'])
     apply_all(out['top'])
     sol = out['top'].modifiers.new('Thick', 'SOLIDIFY'); sol.thickness = 0.0016; sol.offset = 1
     # (her skin under the robe not drawn: it cannot then show through where she bends)
-    keep = []
-    for co_, no_ in cuts[2:]:
-        keep.append((Vector(co_), Vector(no_)))
     vg = body.vertex_groups.new(name='Covered')
-    hid = [v.index for v in body.data.vertices if v.co.z < 1.415 and not (abs(v.co.x) > 0.3 and any((v.co - c_).dot(n_) > -0.012 for c_, n_ in keep))]
+    hid = [v.index for v in body.data.vertices if v.co.z < 1.415]
     vg.add(hid, 1.0, 'REPLACE')
     mk = body.modifiers.new('Covered', 'MASK'); mk.vertex_group = 'Covered'; mk.invert_vertex_group = True
     # (the skirt of the robe: from her waist, flaring below her hips, to her calves, folded in long pleats)
@@ -1051,13 +1150,13 @@ def dress_lize(body, prefix):
                 cy = (ymin + ymax) / 2
             rx = max(rx, ex_); ry = max(ry, ymax - cy, cy - ymin)
         s = (Z0 - z) / (Z0 - Z1)
-        fl = 0.0 if z > 0.9 else (0.9 - z) * 0.16
+        fl = 0.0 if z > 0.9 else (0.9 - z) * 0.13 + 0.03 * ((0.9 - z) / 0.6) ** 2
         SKIRT_PROF.append((z, rx + fl, ry + fl * 0.85))
         row = []
         for j in range(360):
             a = 2 * math.pi * j / 360
-            pleat = 1 + (0.004 + 0.05 * s) * (abs(math.sin(9 * a + 0.4 * s)) - 0.5)
-            row.append((math.sin(a) * (rx + fl) * pleat, cy - math.cos(a) * (ry + fl * 0.85) * pleat, z))
+            pleat = 1 + (0.003 + 0.042 * s ** 1.2) * (0.5 * math.sin(7 * a + 1.3) + 0.3 * math.sin(12 * a + 0.5 + 0.9 * s) + 0.2 * math.sin(19 * a + 2.1 - 0.7 * s))
+            row.append((math.sin(a) * (rx + fl) * pleat, cy - math.cos(a) * (ry + fl * 0.85) * pleat, z + 0.008 * s * s * math.sin(5 * a + 0.8)))
         rows.append(row)
     SKIRT_CY[0] = cy
     sk = loft_mesh(prefix + ' skirt', rows)
@@ -1069,12 +1168,12 @@ def dress_lize(body, prefix):
     w0 = rows[0]
     out['sash'] = ring_tube(prefix + ' sash', (0, cy, 1.055), max(abs(p[0]) for p in w0) + 0.002, max(abs(p[1] - cy) for p in w0) + 0.002, 0.007)
     # (black tights under it, to her waist)
-    out['tights'] = shell_of(body, prefix + ' tights', lambda P: (P[:, 2] < 1.0) & (arm_mask(P) > 0.06), lambda P: 0.0022 + 0 * P[:, 2], 0.001, cuts=[((0, 0, 0.98), (0, 0, 1)), ((0, 0, 0.17), (0, 0, -1))])
+    out['tights'] = shell_of(body, prefix + ' tights', lambda P: (P[:, 2] < 1.0) & (arm_mask(P) > 0.06) & (np.abs(P[:, 0]) < 0.2), lambda P: 0.0022 + 0 * P[:, 2], 0.001, cuts=[((0, 0, 0.98), (0, 0, 1)), ((0, 0, 0.17), (0, 0, -1))])
     out.update(boots(prefix, body))
     # (at her throat, on the collar: a small gold charm, a cross of two bars, hung from a ring)
-    top = out['top']; bpy.context.view_layer.update()
-    hit, loc, nrm, _ = top.ray_cast(Vector((0, -0.4, 1.4)), Vector((0, 1, 0)))
-    c0 = (loc + nrm * 0.004) if hit else Vector((0, -0.05, 1.4))
+    out['cape'] = make_cape(prefix + ' cape', body); bpy.context.view_layer.update()
+    hit, loc, nrm, _ = out['cape'].ray_cast(Vector((0, -0.4, 1.368)), Vector((0, 1, 0)))
+    c0 = (loc + nrm * 0.006) if hit else Vector((0, -0.07, 1.368))
     for i, sgn in enumerate((1, -1)):
         out[f'pendant{i}'] = curve_strip(f'{prefix} pendant{i}', [tuple(c0 + Vector((-0.007 * sgn, -0.001, 0.009))), tuple(c0 + Vector((0, -0.0015, 0))), tuple(c0 + Vector((0.007 * sgn, -0.001, -0.01)))], 0.0042, 0.0028)
     out['bail'] = ring_tube(prefix + ' bail', tuple(c0 + Vector((0, 0.0, 0.012))), 0.0028, 0.0028, 0.0008)
@@ -1084,16 +1183,18 @@ def dress_lize(body, prefix):
 
 
 def pose_lize(arm):
-    """Standing easy: her weight even, her arms down at her sides, her head a little on one side and down, looking out."""
+    """Standing at ease: her arms loose at her sides, the elbows a little bent and back, the hands forward of her hips,
+    not the same either side; her head a little on one side and down, looking out."""
     turn(arm, 'pelvis', 0, 0, -2)
+    turn(arm, 'spine', 1, 0, 1)
     turn(arm, 'chest', 2, 0, 2)
     turn(arm, 'neck', 3, 0, -3)
     turn(arm, 'head', 7, -6, -6)
     L_up, L_fo = (EL - SH).length, (WR - EL).length
-    for S_, k in (('L', 1), ('R', -1)):
+    for S_, k, tgt in (('L', 1, Vector((0.212, -0.058, 0.882))), ('R', -1, Vector((-0.224, -0.036, 0.875)))):
         S = arm.pose.bones[f'arm{S_}'].head.copy()
-        e, w = two_bone(S, Vector((0.222 * k, -0.03, 0.862)), L_up, L_fo, Vector((0.15 * k, 0.6, 0)))
-        aim(arm, f'arm{S_}', e); aim(arm, f'fore{S_}', w); aim(arm, f'hand{S_}', w + Vector((0.01 * k, -0.012, -0.1)))
+        e, w = two_bone(S, tgt, L_up, L_fo, Vector((0.12 * k, 1, 0)))
+        aim(arm, f'arm{S_}', e); aim(arm, f'fore{S_}', w); aim(arm, f'hand{S_}', w + Vector((-0.012 * k, -0.02, -0.1)))
 
 
 def add_springs(arm):
@@ -1198,22 +1299,31 @@ def weigh_skirt(ob):
     put_weights(ob, W)
 
 
+def weigh_cape(ob):
+    me = ob.data
+    co = np.empty(len(me.vertices) * 3); me.vertices.foreach_get('co', co); co = co.reshape(-1, 3)
+    wc = 0.55 * sm(0.07, 0.17, np.abs(co[:, 0]))
+    idx = np.arange(len(co))
+    L, R = co[:, 0] >= 0, co[:, 0] < 0
+    put_weights(ob, {'chest': (idx, 1 - wc), 'clavL': (idx[L], wc[L]), 'clavR': (idx[R], wc[R])})
+
+
 ARM_ = [None]
 
 
 def rig(objs, prefix, x0, posefn):
     arm = make_rig(prefix + ' rig', x0); ARM_[0] = arm
     add_springs(arm)
-    RIGID = {'head': 'head', 'hair': 'head', 'hood': 'head', 'pendant': 'neck', 'bail': 'neck'}
+    RIGID = {'head': 'head', 'hair': 'head', 'hood': 'head', 'pendant': 'chest', 'bail': 'chest'}
     for ob in objs:
         if ob.type != 'MESH':
             continue
         nm = ob.name.split(' ', 2)[-1]
-        if nm.endswith('locks') or nm == 'skirt':
+        if nm.endswith('locks') or nm in ('skirt', 'cape'):
             loc = ob.matrix_world.copy()
             ob.data.transform(Matrix.Translation((-x0, 0, 0)) @ loc)
             ob.matrix_world = Matrix.Translation((x0, 0, 0))
-            (weigh_locks if nm.endswith('locks') else weigh_skirt)(ob)
+            (weigh_locks if nm.endswith('locks') else weigh_skirt if nm == 'skirt' else weigh_cape)(ob)
             attach(ob, arm)
             continue
         b = next((v for k, v in RIGID.items() if k in nm), None)
@@ -1244,21 +1354,20 @@ M = {
 }
 body = make_body('LZ lize body'); body.data.materials.append(M['skin']); outline(body, 0.003)
 headm = make_head('LZ lize head'); face_uv(headm); headm.data.materials.append(M['face']); outline(headm, 0.0025)
-LIZE = [body, headm]
+hands = make_hands('LZ lize hands'); hands.data.materials.append(M['skin']); outline(hands, 0.0014)
+LIZE = [body, headm, hands]
 if upto('hair'):
-    M['hair'] = toon('LZ hair', C['hair'], C['hairS'], rim=0.12, spec=0.08)
-    M['dye'] = toon('LZ hair dye', C['dye'], C['dyeS'], rim=0.12, spec=0.06)
+    M['hair'] = toon('LZ hair', C['hair'], C['hairS'], rim=0.12)
+    M['hairD'] = toon_attr('LZ hair locks', 'Dye', shade=tuple(np.array(C['hairS']) / np.array(C['hair'])), rim=0.12)
     for h in make_hair('LZ lize hair'):
-        h.data.materials.append(M['hair'])
-        if h.name.endswith('locks'):
-            h.data.materials.append(M['dye'])
+        h.data.materials.append(M['hairD'] if h.name.endswith('locks') else M['hair'])
         outline(h, 0.0009); LIZE.append(h)
 if upto('clothes'):
     M.update({'black': toon('LZ black', C['black'], C['blackS'], rim=0.14), 'robe': toon_attr('LZ robe', 'Dye', rim=0.14),
               'tights': toon('LZ tights', C['tights'], C['tightsS'], spec=0.18, rim=0.2), 'boot': toon('LZ boots', C['boot'], C['bootS'], spec=0.45, rim=0.22),
               'gold': toon('LZ gold', C['gold'], C['goldS'], spec=0.6, rim=0.3), 'metal': toon('LZ metal', C['metal'], C['metalS'], spec=0.5, rim=0.25)})
     for k, ob in dress_lize(body, 'LZ lize').items():
-        m = 'robe' if k in ('skirt', 'hood') else 'tights' if k == 'tights' else 'gold' if k.startswith(('pendant', 'bail', 'buckle')) else 'metal' if k.startswith('zip') else 'black' if k.startswith(('sole', 'tip')) else 'boot' if k.startswith(('boot', 'shaft', 'heel', 'strap', 'cuff')) else 'black'
+        m = 'robe' if k in ('skirt', 'hood', 'cape') else 'tights' if k == 'tights' else 'gold' if k.startswith(('pendant', 'bail', 'buckle')) else 'metal' if k.startswith('zip') else 'black' if k.startswith(('sole', 'tip')) else 'boot' if k.startswith(('boot', 'shaft', 'heel', 'strap', 'cuff')) else 'black'
         ob.data.materials.append(M[m])
         if not k.startswith(('pendant', 'bail', 'zip', 'buckle', 'tip')):
             outline(ob, 0.002)
