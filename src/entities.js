@@ -143,7 +143,7 @@ export function createPlayer({ walker, heard }) {
     /** How much they can take, changed (what is against them is so much more): what is left is as much of it as it was. */
     set most(v) { const k = life / most; most = Math.max(1, v); life = most * k; },
     /** Burnt: so much taken at once, without a blow of it (nothing thrown, no moment spared after); it does not fell them. */
-    burn(n) { if (downFor > 0 || heldBy) return; life = Math.max(1, life - n); hurtAt = clock; struck = Math.max(struck, 0.25); },
+    burn(n, by) { if (downFor > 0 || (heldBy && by !== heldBy)) return; life = Math.max(1, life - n); hurtAt = clock; struck = Math.max(struck, 0.25); },
     takes(h) {
       if (downFor > 0 || (heldBy && h.from !== heldBy)) return;
       const push = h.push ?? 0, lift = h.lift ?? 0;
