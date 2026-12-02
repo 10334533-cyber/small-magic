@@ -54,6 +54,7 @@ import { createSky } from './sky.js';
 import { createCloth } from './cloth.js';
 import { createFigure } from './figure.js';
 import { createMageFigure } from './mage-figure.js';
+import { createLockOn } from './lockon.js';
 import { createDomain, DOMAINS } from './domain.js';
 import { createGolem } from './golem.js';
 import { createRival } from './rival.js';
@@ -574,6 +575,8 @@ function resetMeadow() {
 // jump held, and one to spend at a time. Shift, or the right one of a pad's four. It has no medallion: it is not a spell.
 // (In the sandbox it has no wait, and it lets him go into a glide: as it sets him down he is lifted a little and comes
 // down slowly, carried on along the way it went, for GLIDE seconds or until he lands.)
+// (the eye held on a foe: the middle button of the mouse; lockon.js)
+const lockon = spells && !duel ? createLockOn({ camera, walker, entities, player }) : null;
 const hop = { t: 0, way: [0, 0], up: 0, far: 0, wait: 0, since: 9, glide: 0 }, HOP_COLOUR = [0.75, 0.95, 1], GLIDE = 1.4;
 function gustOn(dt, inp) {
   const D = RULES.dash;
@@ -630,7 +633,7 @@ function tick(dt) {
   // (and the Cleave stops it for its instant)
   const pace = (guardian?.pace ?? 1) * (blueMoon?.pace ?? 1) * clock.pace * blast.pace * hole.pace * time.pace * (cleave?.pace ?? 1) * (giant?.pace ?? 1) * (barrier?.pace ?? 1) * (zoltraak?.pace ?? 1) * (gojo?.pace ?? 1) * (rival?.gojo.pace ?? 1) * (rival?.pace ?? 1) * (melee?.pace ?? 1) * (mahoraga?.pace ?? 1) * (book?.pace ?? 1) * (purple?.pace ?? 1), back = time.back;
   // (a singularity opens the eye wider)
-  const fovNow = world.fov + hole.fov + (blueMoon?.fov ?? 0) + (duel?.fov ?? 0) + (cleave?.fov ?? 0) + (giant?.fov ?? 0) + (purple?.fov ?? 0) + (domain?.fov ?? 0) + (zoltraak?.fov ?? 0) + (gojo?.fov ?? 0) + (rival?.gojo.fov ?? 0) + (rival?.fov ?? 0) + (sky?.fov ?? 0) + (mahoraga?.fov ?? 0) + (lize?.fov ?? 0) + (duel ? 0 : 9 * Math.sin(Math.PI * Math.min(1, hop.t / RULES.dash.takes)));
+  const fovNow = world.fov + (lockon?.fov ?? 0) + hole.fov + (blueMoon?.fov ?? 0) + (duel?.fov ?? 0) + (cleave?.fov ?? 0) + (giant?.fov ?? 0) + (purple?.fov ?? 0) + (domain?.fov ?? 0) + (zoltraak?.fov ?? 0) + (gojo?.fov ?? 0) + (rival?.gojo.fov ?? 0) + (rival?.fov ?? 0) + (sky?.fov ?? 0) + (mahoraga?.fov ?? 0) + (lize?.fov ?? 0) + (duel ? 0 : 9 * Math.sin(Math.PI * Math.min(1, hop.t / RULES.dash.takes)));
   if (Math.abs(camera.fov - fovNow) > 0.01) { camera.fov = fovNow; camera.updateProjectionMatrix(); }
   air.uniforms.uNow.value += dt * pace - dt * back;
   const inp = input.read(dt);
@@ -671,6 +674,8 @@ function tick(dt) {
   if (giant?.locked) { inp.move.x = 0; inp.move.y = 0; inp.jump = inp.jumpHeld = false; inp.sprint = false; inp.dash = false; inp.spell = 0; }
   // (the Cleave's stopped and slowed time is his as well: he walks, jumps and falls as slowly as the world goes, and
   // only his look is his own. Otherwise he ran about at full speed among things hanging in the air.)
+  // (the eye held on a foe turns the way they look toward it, before they are moved)
+  if (lockon && !paused) lockon.frame(dt, inp, third && Boolean(me) && !free);
   walker.update(dt * (cleave?.pace ?? 1) * (book?.pace ?? 1), inp);
   if (spells && !duel) gustOn(dt * (cleave?.pace ?? 1) * (book?.pace ?? 1), inp);
   // (the title's eye: behind your own wizard and to his left, a little above his shoulder, swaying slowly. It looks
@@ -691,8 +696,9 @@ function tick(dt) {
     const keep = duel?.follow ?? (hop.since > 0.7 ? 0 : 6 + 39 * (hop.since / 0.7));
     if (keep > 0) camera.position.copy(anchor.lerp(camera.position, 1 - Math.exp(-dt * keep))); else anchor.copy(camera.position);
     camera.updateMatrixWorld(true);
-    camera.position.addScaledVector(behind.setFromMatrixColumn(camera.matrixWorld, 2), 3.3).addScaledVector(behind.setFromMatrixColumn(camera.matrixWorld, 0), 0.62);
-    camera.position.y = Math.max(camera.position.y + 0.22, world.ground(camera.position.x, camera.position.z) + 0.35);
+    // (held on a foe it stands further back, and over whichever shoulder keeps the foe clear of him)
+    camera.position.addScaledVector(behind.setFromMatrixColumn(camera.matrixWorld, 2), lockon?.back ?? 3.3).addScaledVector(behind.setFromMatrixColumn(camera.matrixWorld, 0), lockon?.lat ?? 0.62);
+    camera.position.y = Math.max(camera.position.y + (lockon?.up ?? 0.22), world.ground(camera.position.x, camera.position.z) + 0.35);
   }
   // (the giant: the eye is taken back and up behind him, so that he, they and what he strikes are all in it)
   // (and Mahoraga's summoning, the same way: the eye taken out to where he rises)
@@ -706,6 +712,7 @@ function tick(dt) {
   // (and the Cleave's blows)
   if (cleave && (cleave.jolt.x || cleave.jolt.y || cleave.jolt.z)) { camera.rotateX(cleave.jolt.x); camera.rotateY(cleave.jolt.y); camera.rotateZ(cleave.jolt.z); }
   camera.updateMatrixWorld(true);
+  lockon?.mark(!free && !titled);
   world.update(dt, walker.feet, camera, walker.speed);
   staff?.update(dt, walker, camera, world.sunAt?.(camera.position) ?? 1);
   if (me && !duel) {

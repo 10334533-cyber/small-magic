@@ -29,6 +29,8 @@ export class Input {
     addEventListener('blur', () => this.keys.clear());
     el.addEventListener('mousedown', (e) => {
       if (e.button === 2) this.mouse.right = true;
+      // (the middle button: the eye is held on a foe, or let go: lockon.js; and the page is not to scroll by it)
+      if (e.button === 1) { this.pressed.add('Mouse3'); e.preventDefault(); }
       // a click locks the mouse for looking, except while a panel or the replay wants the mouse
       if (e.button === 0 && this.lockable && document.pointerLockElement !== el) el.requestPointerLock?.()?.catch?.(() => {});
     });
@@ -60,7 +62,7 @@ export class Input {
       device: 'keyboard',
       // (from a pad only: the cast held, a step to the next spell or the last, pause pressed, any button down;
       // the view changed; and the duel's own buttons, `duel`: fire, ward and frost held, the rest pressed this frame)
-      cast: null, spell: 0, pause: false, any: false, view: false, duel: null,
+      cast: null, spell: 0, pause: false, any: false, view: false, duel: null, lock: this.pressed.has('Mouse3'),
       // (the book of spells: `bookHit`, Tab struck this frame, which opens it or shuts it; `mouse`, how far the mouse
       // itself has gone this frame, whatever the looking is set to: the book's point of light goes by it)
       bookHit: this.pressed.has('Tab'), bookHeld: k.has('Tab'), mouse: { x: this.mouse.x, y: this.mouse.y },

@@ -1,0 +1,122 @@
+// The eye held on a foe (the middle button of the mouse, pressed; pressed again, it is let go).
+//
+// It takes what is nearest the middle of the view, of what is against you; failing that, what is nearest you. Then the
+// way you look is not the mouse's but toward it: turned there smoothly, as a head is, never thrown; and when it is
+// gone a moment (a step through ash) the eye stays where it was looking and comes round to it when it is back.
+//
+// From behind your own figure the eye also moves over to one shoulder or the other, by where the foe is and how it
+// goes: when it is first taken, to the side that keeps it clear of you; after, to the side it is going toward (and
+// away from the side you are going toward), slowly, so that you are never standing in front of what you are fighting.
+// It draws back a little, comes in a little narrower, and a small ring is put on the foe.
+import * as THREE from 'three';
+
+const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
+const clamp = THREE.MathUtils.clamp, lerp = THREE.MathUtils.lerp, TAU = Math.PI * 2;
+const wrap = (a) => a - Math.round(a / TAU) * TAU;
+/** How fast the eye comes round (the frequency of the spring that brings it); and how high your own eye is (player.js). */
+const QUICK = 10.5, EYE = 1.66;
+/** The most the eye turns in a second, round and up or down (radians): it comes round, it is not thrown. */
+const TURN = 6.2, TILT = 3.4;
+
+export function createLockOn({ camera, walker, entities, player }) {
+  let target = null, k = 0, side = 1, sideS = 0.65, sideFor = 0, yawV = 0, pitchV = 0, lost = 0, seenFor = 0;
+  const aim = V(), last = V(), tv = V(), E = V(), d = V(), r = V(), f = V(), p = V();
+  const css = document.createElement('style');
+  css.textContent = `
+    #lockon { position: fixed; left: 0; top: 0; width: 0; height: 0; pointer-events: none; opacity: 0; transition: opacity 0.25s ease; z-index: 4; }
+    #lockon.on { opacity: 1; }
+    #lockon i { position: absolute; left: -1.7vh; top: -1.7vh; width: 3.4vh; height: 3.4vh; box-sizing: border-box; border: 0.16vh solid rgba(255, 238, 218, 0.92); border-radius: 50%;
+      box-shadow: 0 0 1.2vh rgba(255, 150, 70, 0.55), inset 0 0 0.7vh rgba(255, 150, 70, 0.35); transform: scale(2.6) rotate(60deg); transition: transform 0.38s cubic-bezier(0.2, 0.9, 0.2, 1); }
+    #lockon.on i { transform: scale(1) rotate(0deg); }
+    #lockon i::before { content: ''; position: absolute; left: 50%; top: 50%; width: 0.5vh; height: 0.5vh; margin: -0.25vh; border-radius: 50%; background: #fff3e2; box-shadow: 0 0 0.6vh rgba(255, 170, 90, 0.9); }
+    #lockon i::after { content: ''; position: absolute; inset: -0.9vh; border: 0.12vh dashed rgba(255, 205, 160, 0.5); border-radius: 50%; animation: lockon-turn 7s linear infinite; }
+    @keyframes lockon-turn { to { transform: rotate(360deg); } }
+    body.shot #lockon, body.menued #lockon, body.titled #lockon, body.booked #lockon { display: none; }`;
+  document.head.appendChild(css);
+  const el = document.createElement('div'); el.id = 'lockon'; el.innerHTML = '<i></i>'; document.body.appendChild(el);
+
+  const midOf = (o, out) => out.copy(o.pos).setY(o.pos.y + (o.height ?? 1.7) * 0.62);
+  const against = (o) => o && o !== player && o.alive && o.pos && entities.hostile(player, o);
+  /** What the eye would take: nearest the middle of the view; failing that, nearest you. */
+  function pick() {
+    camera.getWorldDirection(f);
+    let best = null, bs = Infinity;
+    for (const o of entities.list) {
+      if (!against(o)) continue;
+      midOf(o, p).sub(camera.position); const far = p.length();
+      if (far < 0.5 || far > 95) continue;
+      const ang = Math.acos(clamp(p.dot(f) / far, -1, 1));
+      if (ang >= 1.05 && far > 45) continue;
+      const s = ang < 1.05 ? ang + far / 150 : 2 + far / 40;
+      if (s < bs) { bs = s; best = o; }
+    }
+    return best;
+  }
+  function take(o) {
+    target = o; midOf(o, aim); last.copy(aim); tv.set(0, 0, 0); lost = 0; seenFor = 1; yawV = pitchV = 0;
+    // (the shoulder that keeps it clear of you: it is on the right of the view, you are put on the left)
+    camera.getWorldDirection(f); r.set(-f.z, 0, f.x).normalize();
+    side = p.copy(aim).sub(camera.position).dot(r) >= 0 ? 1 : -1; sideFor = 0;
+  }
+  /** Brought toward a want as a damped spring brings it: no jolt as it starts, none as it arrives. */
+  function ease(delta, v, dt) {
+    const e = Math.exp(-QUICK * dt), t = (v + QUICK * delta) * dt;
+    return [(delta + t) * e, (v - QUICK * t) * e];
+  }
+
+  return {
+    get on() { return Boolean(target); },
+    get target() { return target; },
+    /** How far it has hold (0 to 1, eased); and what that asks of the eye behind your figure: how far to the side (m, to the right), back, up; and how much narrower the view (degrees, to be added). */
+    get k() { return k; },
+    get lat() { return lerp(0.62, 0.98 * sideS, k); },
+    get back() { return 3.3 + 0.5 * k; },
+    get up() { return 0.22 + 0.1 * k; },
+    get fov() { return -4.5 * k; },
+    release() { target = null; },
+    /**
+     * Each frame, before they are moved: `inp.lock` takes or lets go; while it has hold, the way they look is turned
+     * toward the foe (and the mouse's looking is not theirs). `third`: the eye is behind their figure.
+     */
+    frame(dt, inp, third) {
+      if (inp.lock) { if (target) target = null; else { const o = pick(); if (o) take(o); } }
+      if (target && !(against(target) && entities.list.includes(target))) { lost += dt; if (lost > 0.9) target = null; } else lost = 0;
+      k += ((target ? 1 : 0) - k) * (1 - Math.exp(-dt * 5));
+      if (!target) { yawV = pitchV = 0; return; }
+      // (where it is: followed while it is there to be seen; gone to ash, the eye stays where it was looking)
+      const seen = lost === 0 && target.solid !== false;
+      if (seen) {
+        midOf(target, p);
+        if (p.distanceTo(last) < 5 && seenFor > 0.1) tv.lerp(d.copy(p).sub(last).divideScalar(Math.max(dt, 1e-3)), 0.15); else tv.set(0, 0, 0);
+        last.copy(p); aim.lerp(p, 1 - Math.exp(-dt * 20)); seenFor += dt;
+      } else { seenFor = 0; tv.multiplyScalar(Math.exp(-dt * 6)); }
+      // (which shoulder: the side it is going toward, as you see it; held a while before it is changed)
+      f.set(Math.sin(walker.yaw), 0, Math.cos(walker.yaw)); r.set(-f.z, 0, f.x);
+      const rel = tv.dot(r) - (walker.vel.x * r.x + walker.vel.z * r.z), want = rel > 1.6 ? 1 : rel < -1.6 ? -1 : side;
+      if (want !== side) { sideFor += dt; if (sideFor > 0.45) { side = want; sideFor = 0; } } else sideFor = 0;
+      sideS += (side - sideS) * (1 - Math.exp(-dt * 2.2));
+      // (the way to it from where the eye is: behind them it stands off to one side, and is turned in by as much)
+      E.copy(walker.feet); E.y += EYE; d.copy(aim).sub(E);
+      const D = Math.max(0.8, Math.hypot(d.x, d.z)), lat = third ? this.lat : 0, back = third ? this.back : 0;
+      const wantYaw = Math.atan2(d.x, d.z) + Math.asin(clamp(lat / D, -0.7, 0.7));
+      const eyeY = E.y + (third ? this.up : 0) + back * Math.sin(walker.pitch);
+      const wantPitch = clamp(-Math.atan2(aim.y - eyeY, D + back * Math.cos(walker.pitch)), -1.2, 1.2);
+      // (right on top of them, or under them, there is no way round to turn to: the eye keeps the way it has)
+      const near = Math.hypot(d.x, d.z) < 1.3;
+      let x; [x, yawV] = ease(near ? 0 : wrap(walker.yaw - wantYaw), near ? yawV * 0.8 : yawV, dt);
+      const yaw1 = near ? walker.yaw : wantYaw + x, pitch0 = walker.pitch;
+      walker.yaw += clamp(wrap(yaw1 - walker.yaw), -TURN * dt, TURN * dt); yawV = clamp(yawV, -TURN, TURN);
+      [x, pitchV] = ease(walker.pitch - wantPitch, pitchV, dt);
+      walker.pitch = pitch0 + clamp(wantPitch + x - pitch0, -TILT * dt, TILT * dt); pitchV = clamp(pitchV, -TILT, TILT);
+      inp.look.x = 0; inp.look.y = 0;
+    },
+    /** After the eye is where it is to be this frame: the ring put on the foe (`show`: or not at all). */
+    mark(show = true) {
+      if (!target || !show) { el.classList.remove('on'); return; }
+      p.copy(aim).project(camera);
+      if (p.z > 1 || Math.abs(p.x) > 1.2 || Math.abs(p.y) > 1.2) { el.classList.remove('on'); return; }
+      el.style.transform = `translate(${((p.x * 0.5 + 0.5) * innerWidth).toFixed(1)}px, ${((-p.y * 0.5 + 0.5) * innerHeight).toFixed(1)}px)`;
+      el.classList.add('on');
+    },
+  };
+}
