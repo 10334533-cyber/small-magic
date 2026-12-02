@@ -137,7 +137,7 @@ def srgb(h):
 
 C = {k: srgb(v) for k, v in {
     'skin': '#fae6dc', 'skinS': '#e0a9ac', 'white': '#f6f6f8', 'whiteS': '#b9b7cf', 'shorts': '#2b2c35', 'shortsS': '#15151b',
-    'stock': '#2a2b32', 'stockS': '#121217', 'hair': '#433d84', 'hairS': '#25214f', 'shoe': '#5a3426', 'shoeS': '#2e1812',
+    'stock': '#2a2b32', 'stockS': '#121217', 'hair': '#3b3878', 'hairS': '#1f1c45', 'shoe': '#5a3426', 'shoeS': '#2e1812',
     'black': '#18181c', 'blackS': '#0a0a0c', 'navy': '#262d45', 'navyS': '#12162a', 'iron': '#262c3f', 'ironS': '#11141f',
     'charge': '#5d6774', 'chargeS': '#2e333b', 'metal': '#d8dbe2', 'metalS': '#8a8d98'}.items()}
 
@@ -156,8 +156,8 @@ def outline(ob, thick=0.0025):
 # (each a ball or a capsule of a metaball; a ball of radius R has its surface at 0.574 R, so each is given as the
 # size it is to be. x: her left, y: behind her, z: up; she faces -y. Made for her left and read across.)
 K_MB = 1 / 0.574
-SH, EL, WR = Vector((0.158, 0.012, 1.332)), Vector((0.302, 0.022, 1.13)), Vector((0.43, 0.002, 0.945))
-HIP, KNEE, ANK = Vector((0.09, 0.0, 0.87)), Vector((0.096, -0.006, 0.48)), Vector((0.1, 0.014, 0.086))
+SH, EL, WR = Vector((0.152, 0.012, 1.328)), Vector((0.29, 0.02, 1.135)), Vector((0.412, 0.004, 0.952))
+HIP, KNEE, ANK = Vector((0.082, 0.0, 0.87)), Vector((0.096, -0.006, 0.48)), Vector((0.1, 0.014, 0.086))
 
 
 def gauss(d2, s):
@@ -193,19 +193,19 @@ def make_body(name, res=0.0034):
         q = Vector((1, 0, 0)).rotation_difference(d.normalized())
         put('CAPSULE', (a + b) / 2, r, size=(d.length / 2, 1, 1), rot=q, **o)
     # --- the trunk: pelvis and hips, the bottom; the belly, the waist drawn in; the rib cage; the breast; the shoulders ---
-    ell((0, 0.006, 0.93), (0.112, 0.08, 0.085))
-    ell((0.08, 0.006, 0.905), (0.06, 0.068, 0.075))
-    ell((0.05, 0.042, 0.885), (0.062, 0.055, 0.07))
+    ell((0, 0.006, 0.93), (0.1, 0.076, 0.084))
+    ell((0.07, 0.006, 0.905), (0.052, 0.064, 0.072))
+    ell((0.048, 0.04, 0.887), (0.055, 0.05, 0.066))
     ell((0, -0.006, 1.015), (0.08, 0.058, 0.07))
     ell((0, 0.006, 1.085), (0.075, 0.054, 0.06), stiff=1.6)
     ell((0, 0.006, 1.205), (0.094, 0.068, 0.11))
     ell((0.052, -0.04, 1.222), (0.05, 0.042, 0.046), stiff=2.6)
     ell((0, 0.0, 1.3), (0.088, 0.056, 0.045))
     ell((0.062, 0.046, 1.275), (0.048, 0.026, 0.058))
-    cap((0.035, 0.014, 1.352), (0.14, 0.014, 1.338), 0.03)
-    ell(SH + Vector((0.004, 0, -0.006)), (0.036, 0.038, 0.042))
+    cap((0.035, 0.014, 1.352), (0.135, 0.014, 1.335), 0.026)
+    ell(SH + Vector((0.0, 0, -0.008)), (0.03, 0.032, 0.036))
     # (the neck: long and thin)
-    cap((0, 0.012, 1.33), (0, 0.008, 1.475), 0.029, stiff=2.2)
+    cap((0, 0.012, 1.33), (0, 0.008, 1.475), 0.025, stiff=2.2)
     # (a limb tapering along its length as `prof` says: (t, radius) pairs, in many short pieces so it has no joins)
     def limb(a, b, prof, n=10):
         rad = lambda t: float(np.interp(t, [p_[0] for p_ in prof], [p_[1] for p_ in prof]))
@@ -213,8 +213,8 @@ def make_body(name, res=0.0034):
             t0, t1 = i / n, (i + 1) / n
             cap(a.lerp(b, t0), a.lerp(b, t1), rad((t0 + t1) / 2))
     # --- the arm: the upper arm, the elbow small, the forearm full near the elbow, the wrist thin ---
-    limb(SH, EL, [(0, 0.036), (0.35, 0.034), (1, 0.026)])
-    limb(EL, WR, [(0, 0.026), (0.25, 0.028), (1, 0.0185)])
+    limb(SH, EL, [(0, 0.031), (0.3, 0.029), (1, 0.022)])
+    limb(EL, WR, [(0, 0.022), (0.22, 0.0235), (1, 0.0158)])
     # --- the hand: the palm in three, four fingers in three joints, a little curled, and the thumb ---
     u = Vector((0.6, -0.04, -0.8)).normalized(); w = Vector((0, -1, 0)); w = (w - u * u.dot(w)).normalized(); n = u.cross(w).normalized()
     if n.x > 0:
@@ -235,7 +235,7 @@ def make_body(name, res=0.0034):
     for ln, r in ((0.03, 0.0088), (0.024, 0.0078), (0.019, 0.0068)):
         q = p + d * ln; cap(p, q, r); p = q; d = (d + u * 0.25 + n * 0.15).normalized()
     # --- the leg: the thigh full above, the inner thigh, the knee, the calf, the slim ankle, the foot ---
-    limb(HIP, KNEE, [(0, 0.066), (0.3, 0.06), (0.75, 0.047), (1, 0.041)], 14)
+    limb(HIP, KNEE, [(0, 0.058), (0.3, 0.054), (0.75, 0.044), (1, 0.039)], 14)
     ell((0.058, 0.0, 0.8), (0.03, 0.042, 0.065), stiff=1.5)
     limb(KNEE, ANK, [(0, 0.039), (0.12, 0.038), (0.3, 0.04), (0.6, 0.03), (0.92, 0.022), (1, 0.023)], 14)
     cap((0.1, 0.028, 0.04), (0.1, -0.085, 0.026), 0.026)
@@ -259,37 +259,44 @@ def make_body(name, res=0.0034):
     return body
 
 
-# ================================================================== the head: an egg, drawn in at the jaw to a small chin
+# ================================================================== the head: a face drawn as hers is, round above, coming to a small chin
 HEAD_C = Vector((0, 0.008, 1.548))
+HR = (0.08, 0.088, 0.096)
 
 
 def make_head(name):
-    bpy.ops.mesh.primitive_uv_sphere_add(segments=48, ring_count=32, radius=1, location=(0, 0, 0))
+    bpy.ops.mesh.primitive_uv_sphere_add(segments=72, ring_count=54, radius=1, location=(0, 0, 0))
     ob = bpy.context.active_object; ob.name = name
     for c in ob.users_collection:
         c.objects.unlink(ob)
     link(ob)
-    co = np.empty(len(ob.data.vertices) * 3); ob.data.vertices.foreach_get('co', co); co = co.reshape(-1, 3)
-    x, y, z = co[:, 0] * 0.082, co[:, 1] * 0.092, co[:, 2] * 0.098
-    # (the lower half drawn in: the jaw narrowing to a small chin, forward)
-    low = np.clip(-z / 0.098, 0, 1)
-    x *= 1 - 0.42 * low ** 1.4
-    y = y * (1 - 0.25 * low) - 0.018 * low ** 2 * (y < 0)
-    z = z - 0.012 * low ** 2
-    # (the cheeks soft; the back of the skull full; the face flatter)
-    y = np.where(y < 0, y * (0.92 + 0.08 * low), y * 1.06)
-    # (a small nose)
-    y -= 0.004 * gauss(x ** 2 * 3 + (z + 0.012) ** 2, 0.007) * (y < 0)
+    co = np.array([v.co[:] for v in ob.data.vertices])
+    ux, uy, uz = co[:, 0], co[:, 1], co[:, 2]
+    x, y, z = ux * HR[0], uy * HR[1], uz * HR[2]
+    low = np.clip(-uz, 0, 1)
+    front = np.clip(-uy, 0, 1)
+    # (the jaw: straight lines in from the cheeks to a small chin, a little forward)
+    x *= 1 - 0.4 * low ** 1.25
+    y = y * (1 - 0.3 * low * (uy > 0)) - 0.016 * low ** 2.4 * front
+    z += 0.008 * low ** 2
+    # (the face flatter than the skull; the cheeks a little full under the eyes)
+    y = np.where(uy < 0, y * (0.86 + 0.1 * low), y * 1.04)
+    x *= 1 + 0.03 * gauss((uz + 0.25) ** 2, 0.18) * front
+    # (a small nose, barely)
+    y -= 0.0035 * gauss(ux ** 2 * 4 + (uz + 0.12) ** 2, 0.06) * front ** 4
+    # (the back of the skull full and round)
+    y += 0.008 * np.clip(uy, 0, 1) ** 2 * np.clip(uz + 0.3, 0, 1)
     co = np.stack([x, y, z], 1) + np.array(HEAD_C)
-    ob.data.vertices.foreach_set('co', co.ravel())
+    for v, p in zip(ob.data.vertices, co):
+        v.co = p
     ob.data.update()
     smooth_shade(ob)
     sub = ob.modifiers.new('Sub', 'SUBSURF'); sub.levels = 1; sub.render_levels = 2
     return ob
 
 
-# ================================================================== her face, painted (front projection)
-FX, FZ0, FS, NPX = 0.07, 1.455, 0.14, 1024
+# ================================================================== her face, painted (projected from before her)
+FX, FZ0, FS, NPX = 0.07, 1.455, 0.14, 2048
 
 
 def sm(e0, e1, v):
@@ -299,40 +306,61 @@ def sm(e0, e1, v):
 
 def face_image(name='RZ face'):
     img = bpy.data.images.get(name) or bpy.data.images.new(name, NPX, NPX, alpha=True)
+    if img.size[0] != NPX:
+        img.scale(NPX, NPX)
     u = (np.arange(NPX) + 0.5) / NPX
     X, Z = np.meshgrid(-FX + u * FS, FZ0 + u * FS)
     c = np.zeros(X.shape + (3,)); a = np.zeros(X.shape)
 
     def over(col, f):
         nonlocal c, a
-        f = np.clip(f, 0, 1)[..., None]
-        c = c * (1 - f) + np.array(col) * f
-        a = np.maximum(a, f[..., 0])
-    ex, ez = np.abs(X) - 0.03, Z - 1.537
-    # (the eye: large, its top flatter than its bottom, its outer corner lifted)
-    ez2 = ez - 0.08 * ex
-    e = np.hypot(ex / 0.0185, np.where(ez2 > 0, ez2 / 0.0118, ez2 / 0.0145))
-    inside = 1 - sm(0.92, 1.0, e)
-    over((0.98, 0.98, 1.0), inside)
-    # (the iris: tall, green, darker at the top under the lid, light at the bottom; a ring round it; the pupil; two lights)
-    ix, iz = (ex + 0.0012) / 0.0102, (ez + 0.0005) / 0.0128
+        f = np.clip(f, 0, 1)
+        col = np.asarray(col, dtype=np.float64)
+        c = c * (1 - f[..., None]) + (col if col.ndim > 1 else col[None, None, :]) * f[..., None]
+        a = np.maximum(a, f)
+
+    line = lambda d, w: 1 - sm(w * 0.45, w, np.abs(d))
+    ex, ez = np.abs(X) - 0.0305, Z - 1.533
+    # --- the eye: its upper lid low and nearly straight, sloping a little down outward (her sleepy look); below, a curve ---
+    up = 0.0098 - 19 * (ex + 0.002) ** 2 - 0.13 * ex
+    lo = -0.0108 + 17 * ex * ex + 0.085 * ex
+    span = sm(-0.0185, -0.0165, ex) * sm(0.0215, 0.019, ex)
+    inside = sm(-0.0006, 0.0006, up - ez) * sm(-0.0006, 0.0006, ez - lo) * span
+    over((0.97, 0.96, 0.99), inside)
+    over((0.78, 0.74, 0.86), inside * sm(-0.004, 0.0, ez - up + 0.004))
+    # --- the iris: tall, green, cut by the lid; dark under it, light at the bottom; a dark rim; the pupil; two lights ---
+    ix, iz = (ex + 0.0006) / 0.0108, (ez + 0.0004) / 0.0132
     ir = np.hypot(ix, iz)
-    iris = (1 - sm(0.9, 1.0, ir)) * inside
-    g = sm(0.9, -0.8, iz)[..., None]
-    over(np.array([0.06, 0.3, 0.2]) * (1 - g) + np.array([0.42, 0.88, 0.58]) * g, iris)
-    over((0.03, 0.12, 0.08), (sm(0.75, 0.98, ir) * 0.7 + sm(0.2, 0.9, iz) * 0.35) * iris)
-    over((0.02, 0.05, 0.04), (1 - sm(0.32, 0.45, np.hypot(ix, iz * 1.1))) * inside)
-    over((1, 1, 1), (1 - sm(0.18, 0.26, np.hypot(ix - 0.32, iz - 0.42))) * inside)
-    over((1, 1, 1), 0.8 * (1 - sm(0.08, 0.13, np.hypot(ix + 0.3, iz + 0.5))) * inside)
-    # (the upper lid: a heavy black line, thick at the outer end and past it; the lower: thin; the brow, thin and high)
-    lid = sm(1.38, 1.1, e) * sm(0.84, 1.0, e) * (ez2 > -0.002)
-    wing = (1 - sm(0.0015, 0.0028, np.abs(ez - 0.0085 - (ex - 0.014) * 0.5))) * (ex > 0.012) * (ex < 0.027)
-    over((0.07, 0.04, 0.09), np.maximum(lid, wing))
-    over((0.3, 0.16, 0.2), sm(1.12, 1.0, e) * sm(0.94, 1.0, e) * (ez2 < -0.004) * 0.6)
-    over((0.24, 0.17, 0.3), (1 - sm(0.001, 0.0022, np.abs(ez - 0.027 + ex * ex * 12))) * (np.abs(ex) < 0.019))
-    # (the mouth: a short line; the blush)
-    over((0.55, 0.28, 0.32), (1 - sm(0.0008, 0.0016, np.abs(Z - 1.497 - X * X * 4))) * (np.abs(X) < 0.01))
-    over((0.97, 0.66, 0.68), 0.45 * (1 - sm(0.0, 0.017, np.hypot(np.abs(X) - 0.045, (Z - 1.514) * 1.6))))
+    iris = (1 - sm(0.92, 1.0, ir)) * inside
+    g = sm(0.6, -0.9, iz)[..., None]
+    grad = np.array([0.08, 0.32, 0.2]) * (1 - g) + np.array([0.5, 0.9, 0.6]) * g
+    over(grad, iris)
+    over((0.05, 0.2, 0.12), iris * np.clip(sm(0.72, 0.98, ir) * 0.8 + sm(-0.0045, 0.0, ez - up + 0.0045) * 0.75, 0, 1))
+    over((0.02, 0.06, 0.04), (1 - sm(0.3, 0.42, np.hypot(ix * 1.1, iz))) * inside)
+    over((0.62, 0.95, 0.72), iris * (1 - sm(0.12, 0.3, np.hypot(ix * 0.7, iz + 0.62))) * 0.6)
+    over((1, 1, 1), (1 - sm(0.12, 0.2, np.hypot(ix - 0.3, iz - 0.25))) * inside)
+    over((1, 1, 1), 0.75 * (1 - sm(0.06, 0.1, np.hypot(ix + 0.35, iz + 0.45))) * inside)
+    # --- the lashes: a heavy dark line along the upper lid, thickest outward and run on past the corner in a flick ---
+    w_up = 0.0013 + 0.0019 * sm(-0.016, 0.016, ex)
+    lid = line(ez - up - w_up * 0.3, w_up) * (ex > -0.0195) * (ex < 0.0225)
+    # (the lashes run on past the outer corner and down a little, following the lid)
+    flick = line(ez - (up + 0.0008) + (ex - 0.02) * 0.35, 0.0018) * (ex > 0.019) * (ex < 0.0265)
+    over((0.12, 0.06, 0.1), np.maximum(lid, flick))
+    # (the fold above the lid, faint; the lower lid, light and short, outward)
+    over((0.52, 0.3, 0.34), 0.5 * line(ez - up - 0.0042, 0.0008) * (ex > -0.008) * (ex < 0.017))
+    over((0.4, 0.22, 0.28), 0.65 * line(ez - lo, 0.001) * (ex > 0.004) * (ex < 0.02))
+    # --- the brows: thin, high, drawn a little together (a soft, troubled look) ---
+    over((0.25, 0.17, 0.3), 0.85 * line(ez - 0.0235 - 0.1 * ex + 10 * ex * ex, 0.0011) * (ex > -0.014) * (ex < 0.018))
+    # --- the blush: soft, and hatched across in short strokes ---
+    cx, cz = np.abs(X) - 0.043, Z - 1.513
+    over((0.96, 0.62, 0.64), 0.4 * (1 - sm(0.0, 0.016, np.hypot(cx, cz * 1.6))))
+    hatch = line(((X * np.sign(X) - 0.6 * (Z - 1.513)) % 0.0042) - 0.0021, 0.0007) * (1 - sm(0.006, 0.011, np.hypot(cx, cz * 1.8)))
+    over((0.88, 0.42, 0.46), 0.7 * hatch)
+    # --- the nose: a small shade under its tip; the mouth: small, a faint smile, the lip below a touch darker ---
+    over((0.86, 0.6, 0.6), 0.5 * (1 - sm(0.0008, 0.0022, np.hypot(X + 0.001, (Z - 1.5155) * 1.6))))
+    mz = Z - 1.4975 - 3.5 * X * X + 0.0012 * sm(0.004, 0.009, np.abs(X))
+    over((0.5, 0.26, 0.3), line(mz, 0.0011) * (np.abs(X) < 0.0095))
+    over((0.9, 0.62, 0.62), 0.3 * (1 - sm(0.0, 0.003, np.hypot(X, (Z - 1.4935) * 2.5))))
     img.pixels.foreach_set(np.concatenate([c, a[..., None]], -1).astype(np.float32).ravel())
     img.pack()
     return img
@@ -346,46 +374,76 @@ def face_uv(ob):
     uvs = np.stack([(co[lv, 0] + FX) / FS, (co[lv, 2] - FZ0) / FS], 1)
     uv.data.foreach_set('uv', uvs.astype(np.float32).ravel())
     at = me.attributes.new('Front', 'FLOAT', 'POINT')
-    at.data.foreach_set('value', sm(0.0, -0.03, co[:, 1] - HEAD_C.y).astype(np.float32))
+    at.data.foreach_set('value', sm(-0.02, -0.05, co[:, 1] - HEAD_C.y).astype(np.float32))
 
 
+# ================================================================== her hair: many fine locks, laid over her skull
+# Each lock is a flat ribbon, lying on the skull and then hanging, pointed at its end: from her crown round her head
+# down to her jaw and her neck; in front, a long fringe falling across her eyes, one lock between them; either side
+# of her face a long lock down to her neck; at the back, gathered up into a small low knot.
+def ell_out(p):
+    """How far out of her skull (in skull radii) a point is, and the way out of it there."""
+    q = (p - HEAD_C)
+    s_ = Vector((q.x / HR[0], q.y / HR[1], q.z / HR[2]))
+    n = Vector((q.x / HR[0] ** 2, q.y / HR[1] ** 2, q.z / HR[2] ** 2))
+    return s_.length, (n.normalized() if n.length > 1e-9 else Vector((0, 0, 1)))
 
-# ================================================================== her hair: a short bob, in locks, a fringe swept to her right, a small knot
-HR = (0.082, 0.092, 0.098)
+
+def on_skull(d, lift):
+    d = d.normalized()
+    return HEAD_C + Vector((d.x * HR[0], d.y * HR[1], d.z * HR[2])) * lift
 
 
-def tri(v):
-    # (a wave of points: 1 at each lock's tip, 0 between)
-    f = v - np.floor(v)
-    return 1 - np.abs(2 * f - 1)
+def lock_path(root_dir, tip, lift=1.07, n=16, curl=0.0, sag=0.0):
+    root_dir = root_dir.normalized()
+    tq = tip - HEAD_C
+    tip_dir = Vector((tq.x / HR[0], tq.y / HR[1], tq.z / HR[2])).normalized()
+    pts = []
+    for i in range(n):
+        t = i / (n - 1)
+        # (over the skull, the way round to where it ends; then straight to its end)
+        d = root_dir.slerp(tip_dir, min(1.0, t * 1.15)) if root_dir.dot(tip_dir) > -0.99 else root_dir
+        arc = on_skull(d, lift + 0.01 * t)
+        straight = on_skull(root_dir, lift).lerp(tip, t)
+        p = arc.lerp(straight, sm(0.45, 1.0, t) ** 1.2)
+        p.z -= sag * math.sin(math.pi * t) * 0.5
+        # (never inside her head)
+        s_, nrm = ell_out(p)
+        if s_ < lift * (0.98 + 0.03 * t):
+            p = HEAD_C + (p - HEAD_C) * (lift * (0.98 + 0.03 * t) / s_)
+        pts.append(p)
+    # (its end turned in toward her a little)
+    if curl:
+        for i in range(n):
+            t = i / (n - 1)
+            if t > 0.75:
+                k = (t - 0.75) / 0.25
+                axis = Vector((HEAD_C.x, HEAD_C.y, pts[i].z))
+                pts[i] = pts[i].lerp(axis, curl * k * k * 0.12)
+    return pts
 
 
-def shell(name, th_lo, th_hi, top, hem, flare, grooves, jag, n_th=96, n_lat=40, sweep=0.0, outset=1.08, thick=0.006):
-    """A shell of hair over her skull between azimuths th_lo..th_hi (degrees, 0 before her, + to her left), from the
-    elevation `top` (degrees) down to the height hem(th), flaring out as flare(t) says, grooved into `grooves` locks
-    whose ends hang `jag` lower than between them; swept toward her right by `sweep` radians at the hem."""
-    th = np.radians(np.linspace(th_lo, th_hi, n_th))
-    t = np.linspace(0, 1, n_lat)
-    z_top = HEAD_C.z + HR[2] * outset * math.sin(math.radians(top))
-    verts = []
-    for ti in t:
-        for a in th:
-            a2 = a - sweep * ti ** 1.5
-            hz = hem(math.degrees(a))
-            g = tri((math.degrees(a) - th_lo) / (th_hi - th_lo) * grooves)
-            fl = flare(ti) * (1 + 0.045 * ti ** 1.2 * (g - 0.5))
-            cx, cy = math.sin(a2), -math.cos(a2)
-            z = z_top + (hz - jag * g - z_top) * ti
-            # (the skull's girth at that height: narrower toward its crown)
-            rel = min(1.0, max(-1.0, (z - HEAD_C.z) / (HR[2] * outset)))
-            girth = math.sqrt(max(0.02, 1 - rel * rel)) if rel > 0 else 1.0
-            r = fl * girth
-            verts.append((HEAD_C.x + cx * HR[0] * outset * r, HEAD_C.y + cy * HR[1] * outset * r, z))
-    faces = []
-    for i in range(n_lat - 1):
-        for j in range(n_th - 1):
-            a = i * n_th + j
-            faces.append((a, a + 1, a + n_th + 1, a + n_th))
+def ribbon(verts, faces, pts, width, cup=0.25, out_hint=None):
+    """A flat lock along `pts`, `width` at its widest, lying across the way out of the skull, its end pointed."""
+    n = len(pts); base = len(verts)
+    for i, p in enumerate(pts):
+        t = i / (n - 1)
+        tan = (pts[min(i + 1, n - 1)] - pts[max(i - 1, 0)]).normalized()
+        _, out = ell_out(p)
+        if p.z < HEAD_C.z - HR[2] * 0.4:
+            out = Vector((p.x - HEAD_C.x, p.y - HEAD_C.y, 0)).normalized()
+        if out_hint is not None:
+            out = (out + out_hint).normalized()
+        side = tan.cross(out).normalized()
+        w = width * (0.8 + 0.2 * math.sin(math.pi * min(1, t * 1.6))) * (1 - 0.82 * sm(0.62, 1.0, t))
+        bulge = out * w * cup
+        verts += [tuple(p + side * w / 2), tuple(p + bulge), tuple(p - side * w / 2)]
+    for i in range(n - 1):
+        a = base + i * 3
+        faces += [(a, a + 3, a + 4, a + 1), (a + 1, a + 4, a + 5, a + 2)]
+
+
+def hair_object(name, verts, faces, thick=0.0011):
     me = bpy.data.meshes.new(name); me.from_pydata(verts, [], faces); me.update()
     ob = link(bpy.data.objects.new(name, me))
     sol = ob.modifiers.new('Thick', 'SOLIDIFY'); sol.thickness = thick; sol.offset = -1
@@ -395,48 +453,71 @@ def shell(name, th_lo, th_hi, top, hem, flare, grooves, jag, n_th=96, n_lat=40, 
 
 
 def make_hair(prefix):
+    rng = np.random.default_rng(7)
     parts = []
-    # (the crown: closed over the top of her head)
-    bpy.ops.mesh.primitive_uv_sphere_add(segments=64, ring_count=32, radius=1)
-    cap = bpy.context.active_object; cap.name = prefix + ' crown'
+    dirf = lambda th, el: Vector((math.sin(math.radians(th)) * math.cos(math.radians(el)), -math.cos(math.radians(th)) * math.cos(math.radians(el)), math.sin(math.radians(el))))
+    # (under it all, the crown, in the shade of the hair: no scalp shows between the locks)
+    bpy.ops.mesh.primitive_uv_sphere_add(segments=64, ring_count=40, radius=1)
+    cap = bpy.context.active_object; cap.name = prefix + ' under'
     for c in cap.users_collection:
         c.objects.unlink(cap)
     link(cap)
-    co = np.array([v.co[:] for v in cap.data.vertices])
-    keep = co[:, 2] > 0.25
-    co = co * np.array([HR[0] * 1.1, HR[1] * 1.1, HR[2] * 1.08]) + np.array([HEAD_C.x, HEAD_C.y + 0.006, HEAD_C.z + 0.004])
-    for v, c in zip(cap.data.vertices, co):
-        v.co = c
     bm = bmesh.new(); bm.from_mesh(cap.data)
-    bm.verts.ensure_lookup_table()
-    bmesh.ops.delete(bm, geom=[bm.verts[i] for i in range(len(keep)) if not keep[i]], context='VERTS')
-    bm.to_mesh(cap.data); bm.free()
-    smooth_shade(cap); parts.append(cap)
-    # (the bob: round the sides and the back, down to her jaw, the ends turned in; locks in it)
-    jaw = HEAD_C.z - 0.088
-
-    def hem_back(deg):
-        d = abs(((deg + 180) % 360) - 180)
-        return jaw + 0.012 * min(1.0, max(0.0, (d - 60) / 100))
-    flare = lambda t: 1.02 + 0.16 * t ** 1.6 - 0.07 * max(0.0, (t - 0.86) / 0.14) ** 2
-    parts.append(shell(prefix + ' bob', 48, 312, 62, hem_back, flare, 22, 0.014))
-    # (the fringe: from the front of her crown down to her brows in pointed locks, swept toward her right; one longer, between her eyes)
-    brow = HEAD_C.z + 0.008
-
-    def hem_front(deg):
-        return brow - (0.03 * (1 - abs(deg + 8) / 6) if -14 < deg < -2 else 0.0)
-    parts.append(shell(prefix + ' fringe', -62, 58, 70, hem_front, lambda t: 1.04 + 0.08 * t, 7, 0.014, n_th=80, n_lat=30, sweep=0.18, outset=1.1, thick=0.005))
-    # (a long lock either side of her face, before her ears, down to her chin)
-    for k in (1, -1):
-        parts.append(shell(f'{prefix} side{k}', 50 * k - 9, 50 * k + 9, 30, lambda d: jaw - 0.012, lambda t: 1.06 + 0.1 * t, 2, 0.02, n_th=16, n_lat=24, outset=1.1, thick=0.005))
-    # (the knot at the back of her head, low)
-    bpy.ops.mesh.primitive_uv_sphere_add(segments=24, ring_count=16, radius=0.032, location=(0, HEAD_C.y + HR[1] * 1.18, HEAD_C.z - 0.045))
-    bun = bpy.context.active_object; bun.name = prefix + ' knot'; bun.scale = (1.05, 0.85, 0.9)
+    for v in bm.verts:
+        d = v.co.copy()
+        v.co = on_skull(d, 1.018)
+    bmesh.ops.delete(bm, geom=[v for v in bm.verts if (v.co.z - HEAD_C.z) < (0.035 if v.co.y - HEAD_C.y < -0.03 else -0.06)], context='VERTS')
+    bm.to_mesh(cap.data); bm.free(); smooth_shade(cap)
+    parts.append(('under', cap))
+    BUN = HEAD_C + Vector((0, HR[1] * 1.12, -0.05))
+    for layer, lift, shorten in (('inner', 1.028, 0.014), ('outer', 1.045, 0.0)):
+        V_, F_ = [], []
+        # (round the sides and the back)
+        for th in np.arange(52, 309, 7.5 if layer == 'outer' else 10):
+            th = th + rng.uniform(-2.5, 2.5) + (4 if layer == 'inner' else 0)
+            el = 83 + rng.uniform(-4, 3)
+            side = abs(((th + 180) % 360) - 180)
+            if side > 128:
+                # (the back: up into the knot)
+                tip = BUN + Vector((math.sin(math.radians(th)) * 0.02, -0.005, rng.uniform(-0.01, 0.01)))
+                pts = lock_path(dirf(th, el), tip, lift, sag=-0.01)
+                w = 0.042 + rng.uniform(-0.006, 0.006)
+            else:
+                # (the sides: down past her jaw, longest just behind her face)
+                drop = 1.468 - 0.026 * sm(100, 62, side) + 0.014 * sm(100, 125, side) + shorten + rng.uniform(-0.014, 0.012)
+                r = 0.091 + 0.007 * rng.uniform(-0.6, 1)
+                tip = Vector((math.sin(math.radians(th)) * r, HEAD_C.y - math.cos(math.radians(th)) * r * 0.98, drop))
+                pts = lock_path(dirf(th, el), tip, lift)
+                w = 0.028 + rng.uniform(-0.004, 0.005)
+            ribbon(V_, F_, pts, w)
+        if layer == 'outer':
+            # (the fringe: long, from the front of her crown down across her brow to her eyes and cheeks, swept to her right; one lock between her eyes, longest)
+            for th, tx, tz, w in [(-52, -0.07, 1.49, 0.024), (-40, -0.055, 1.505, 0.026), (-28, -0.036, 1.51, 0.027), (-15, -0.012, 1.497, 0.022),
+                                  (-3, 0.008, 1.522, 0.026), (9, 0.026, 1.53, 0.026), (21, 0.044, 1.534, 0.025), (33, 0.061, 1.527, 0.024), (45, 0.073, 1.505, 0.022)]:
+                ty = HEAD_C.y - math.sqrt(max(0.0, 1 - (tx / (HR[0] * 1.08)) ** 2)) * HR[1] * 1.0 - 0.006
+                pts = lock_path(dirf(th * 0.55 + 6, 72), Vector((tx, ty, tz)), 1.05, n=18)
+                ribbon(V_, F_, pts, w, out_hint=Vector((0, -0.6, 0)))
+            # (a long lock either side of her face, before her ears, down to her neck)
+            for k in (1, -1):
+                for j, (dx, dz) in enumerate(((0.0, 0.0), (0.008, 0.02))):
+                    tip = Vector((k * (0.074 + dx), HEAD_C.y - 0.04 - dx, 1.43 + dz))
+                    ribbon(V_, F_, lock_path(dirf(k * (58 + 6 * j), 70), tip, 1.05, n=18), 0.022 - 0.004 * j, out_hint=Vector((0, -0.3, 0)))
+        ob = hair_object(f'{prefix} {layer}', V_, F_)
+        parts.append((layer, ob))
+    # (the knot, low at the back of her head, and the locks wound round it)
+    bpy.ops.mesh.primitive_uv_sphere_add(segments=24, ring_count=16, radius=0.026, location=BUN + Vector((0, 0.012, 0)))
+    bun = bpy.context.active_object; bun.name = prefix + ' knot'; bun.scale = (1.1, 0.85, 0.95)
     for c in bun.users_collection:
         c.objects.unlink(bun)
-    link(bun); smooth_shade(bun); parts.append(bun)
-    return parts
-
+    link(bun); smooth_shade(bun)
+    parts.append(('knot', bun))
+    # (and two short ends out of it, loose)
+    V_, F_ = [], []
+    for k in (1, -1):
+        pts = [BUN + Vector((0.012 * k + 0.02 * k * s, 0.03 + 0.012 * s, -0.004 - 0.03 * s * s)) for s in np.linspace(0, 1, 10)]
+        ribbon(V_, F_, [Vector(p) for p in pts], 0.014, cup=0.3, out_hint=Vector((0, 1, 0)))
+    parts.append(('knotlocks', hair_object(prefix + ' knot locks', V_, F_)))
+    return [ob for _, ob in parts]
 
 
 # ================================================================== what she wears: shells over her skin, each its own stuff
@@ -559,8 +640,8 @@ def dress_girl(body, prefix):
         z = P[:, 2]
         return (z > 0.6) & (z < 1.2) & (P_arm(P) > 0.045)
     SIDES = [((0.235, 0, 0), (1, 0, 0)), ((-0.235, 0, 0), (-1, 0, 0))]
-    out['shorts'] = shell_of(body, prefix + ' shorts', keep_shorts, lambda P: 0.0115 + (0.004 + 0.012 * sm(0.04, 0.11, np.abs(P[:, 0]))) * sm(0.86, 0.715, P[:, 2]) - 0.007 * sm(0.07, 0.03, np.abs(P[:, 0])) * sm(0.9, 0.82, P[:, 2]) + 0.002 * sm(1.0, 1.07, P[:, 2]), 0.002,
-                             cuts=[((0, 0, 0.715), (0, 0, -1)), ((0, 0, 1.075), (0, 0, 1))] + SIDES)
+    out['shorts'] = shell_of(body, prefix + ' shorts', keep_shorts, lambda P: 0.0095 + (0.003 + 0.007 * sm(0.04, 0.11, np.abs(P[:, 0]))) * sm(0.88, 0.755, P[:, 2]) - 0.007 * sm(0.07, 0.03, np.abs(P[:, 0])) * sm(0.9, 0.82, P[:, 2]) + 0.002 * sm(1.0, 1.07, P[:, 2]), 0.002,
+                             cuts=[((0, 0, 0.755), (0, 0, -1)), ((0, 0, 1.075), (0, 0, 1))] + SIDES)
     # (the waistband, a little proud, and its button)
     out['band'] = shell_of(body, prefix + ' band', lambda P: (P[:, 2] > 1.0) & (P[:, 2] < 1.12) & (P_arm(P) > 0.045), lambda P: 0.0145 + 0 * P[:, 2], 0.002,
                            cuts=[((0, 0, 1.05), (0, 0, -1)), ((0, 0, 1.078), (0, 0, 1))] + SIDES)
@@ -594,8 +675,8 @@ def dress_girl(body, prefix):
         out[f'bow{k}'] = curve_strip(f'{prefix} bow{k}', [(0.0, -0.036, 1.372), (0.014 * k, -0.04, 1.379), (0.02 * k, -0.04, 1.368), (0.003 * k, -0.037, 1.366)], 0.006, 0.0012)
         out[f'tail{k}'] = curve_strip(f'{prefix} tail{k}', [(0.002 * k, -0.038, 1.366), (0.008 * k, -0.046, 1.32), (0.012 * k, -0.07, 1.27), (0.016 * k, -0.082, 1.23)], 0.0055, 0.0012)
     # (the choker, black, high on her neck; and in it, at her throat a little to her right, a ring and a pin)
-    out['choker'] = ring_tube(prefix + ' choker', (0, 0.01, 1.438), 0.033, 0.032, 0.0055, z_tilt=-0.1)
-    out['ring'] = ring_tube(prefix + ' pinring', (-0.012, -0.024, 1.428), 0.008, 0.008, 0.0014)
+    out['choker'] = ring_tube(prefix + ' choker', (0, 0.01, 1.418), 0.029, 0.028, 0.0055, z_tilt=-0.1)
+    out['ring'] = ring_tube(prefix + ' pinring', (-0.012, -0.024, 1.408), 0.008, 0.008, 0.0014)
     out['ring'].rotation_euler = (math.radians(90), 0, math.radians(-20))
     return out
 
@@ -746,9 +827,13 @@ body = make_body('RZ girl body'); body.data.materials.append(M['skin']); outline
 headm = make_head('RZ girl head'); face_uv(headm); headm.data.materials.append(M['face']); outline(headm, 0.0025)
 GIRL = [body, headm]
 if upto('hair'):
-    M['hair'] = toon('RZ hair', C['hair'], C['hairS'], rim=0.18, ring=HEAD_C.z + 0.062)
+    M['hair'] = toon('RZ hair', C['hair'], C['hairS'], rim=0.2, spec=0.07)
+    M['hairU'] = toon('RZ hair under', C['hair'], C['hairS'], rim=0.05)
     for h in make_hair('RZ girl hair'):
-        h.data.materials.append(M['hair']); outline(h, 0.0022); GIRL.append(h)
+        h.data.materials.append(M['hairU'] if h.name.endswith('under') else M['hair'])
+        if not h.name.endswith('under'):
+            outline(h, 0.0011)
+        GIRL.append(h)
 if upto('clothes'):
     M.update({
         'white': toon('RZ white', C['white'], C['whiteS'], rim=0.1), 'shorts': toon('RZ shorts', C['shorts'], C['shortsS'], rim=0.16),
@@ -761,6 +846,11 @@ if upto('clothes'):
         if k in ('shirt', 'shorts', 'band', 'stockings', 'collar', 'choker', 'placket') or k.startswith(('loafer', 'sole')):
             outline(ob, 0.002)
         GIRL.append(ob)
+# (her head a little larger, as hers is drawn: scaled about the top of her neck)
+PIVOT = Matrix.Translation((0, 0.008, 1.432)) @ Matrix.Scale(1.1, 4) @ Matrix.Translation((0, -0.008, -1.462))
+for o in GIRL:
+    if 'head' in o.name or 'hair' in o.name:
+        o.matrix_world = PIVOT @ o.matrix_world
 for o in GIRL:
     o.location.x += GIRL_X
 if upto('devil'):
@@ -775,6 +865,10 @@ if upto('devil'):
         if not k.startswith(('grille', 'bow', 'tail', 'flap')):
             outline(ob, 0.002 if not k.startswith(('cord', 'spike')) else 0.0012)
         DEVIL.append(ob)
+    # (the bomb lower on her neck, as the girl's head is)
+    for o in DEVIL:
+        if any(w in o.name for w in ('bomb', 'spike', 'grille')):
+            o.matrix_world = PIVOT @ o.matrix_world
     for o in DEVIL:
         o.location.x -= GIRL_X
 
