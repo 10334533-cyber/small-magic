@@ -535,11 +535,11 @@ export function createLize({ air, world, ruin, fx, fire, scene, camera, walker, 
   // fire at its foot. The day goes dark and red under it. It is lit window by window as it rises; and at its end it
   // is broken: the glass goes first, pane by pane, then the stone, and falls. ----
   const dome = (() => {
-    const uni = { ...Object.fromEntries(Object.keys(U).map((k) => [k, U[k]])), uT: booms.clock, uK: { value: 0 }, uLit: { value: 0 }, uBreak: { value: 0 } };
+    const uni = { ...Object.fromEntries(Object.keys(U).map((k) => [k, U[k]])), uT: booms.clock, uK: { value: 0 }, uLit: { value: 0 }, uBreak: { value: 0 }, uCrack: { value: 0 } };
     const sky = new THREE.Mesh(new THREE.SphereGeometry(1, 96, 64), new THREE.ShaderMaterial({
       side: THREE.BackSide, uniforms: uni,
       vertexShader: 'varying vec3 vL; void main() { vL = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-      fragmentShader: AIR + /* glsl */ `uniform float uT; uniform float uK; uniform float uLit; uniform float uBreak; varying vec3 vL;
+      fragmentShader: AIR + /* glsl */ `uniform float uT; uniform float uK; uniform float uLit; uniform float uBreak; uniform float uCrack; varying vec3 vL;
         const float BAYS = 16.0;
         // (a pane of the glass: black, or red, deep or bright, a few like embers; flickering as if a fire moved behind it)
         vec3 pane(vec2 cell, float bay) {
@@ -568,11 +568,27 @@ export function createLize({ air, world, ruin, fx, fire, scene, camera, walker, 
             float lead = smoothstep(0.42, 0.47, max(fr.x, fr.y));
             float lit = smoothstep(0.0, 0.12, uLit - aHash(vec2(bay, 3.0)) * 0.85);
             vec3 g = pane(cell, bay) * lit;
-            // (pane by pane, at the end, it is gone: what is beyond is seen through it)
-            if (uBreak > 0.0 && uBreak * 1.5 > aHash(cell * 1.7 + bay) + 0.08) { broken = 1.0; }
+            // As it is held, it gives, by degrees, as a pane of the sky does drawn too tight: each window is struck
+            // somewhere, not all at the same time; cracks run out from there over its glass, further and further,
+            // light in them; and where they have run, pane after pane comes loose and is gone, and what is beyond
+            // is seen through it. At the end what glass is left goes all at once.
+            float hb = aHash(vec2(bay, 11.0)), ck = clamp(uCrack * 1.45 - hb * 0.45, 0.0, 1.0);
+            vec2 w2 = vec2((bx - (aHash(vec2(bay, 5.0)) - 0.5) * 0.3) * 0.3927, e - (0.22 + 0.36 * aHash(vec2(bay, 7.0))));
+            float wr = length(w2), front = ck * 0.62, wa = atan(w2.y, w2.x);
+            float inFront = step(wr, front) * step(0.001, ck);
+            if (inFront > 0.5 && ck * 0.8 > aHash(cell * 1.7 + bay) + 0.1 * wr / max(front, 1e-3)) broken = 1.0;
+            if (uBreak > 0.0 && uBreak * 4.5 > aHash(cell * 1.7 + bay) + 0.05) broken = 1.0;
             g = mix(g, vec3(0.008), lead);
             g = mix(g, vec3(0.012), 1.0 - smoothstep(0.012, 0.02, abs(bx)));
             g = mix(g, vec3(0.012), 1.0 - smoothstep(0.0, 0.025, wEdge - abs(bx)));
+            // (the cracks: out from where it was struck, jagged, a few running round between them; bright)
+            float jag = 0.11 * sin(wr * 46.0 + hb * 30.0) + 0.06 * sin(wr * 121.0 + hb * 11.0);
+            float ray = abs(fract(wa / 6.2831853 * 9.0 + hb + jag) - 0.5) * wr * 0.698;
+            float rnd2 = aNoise(vec2(wa * 3.0 + hb * 9.0, hb * 4.0));
+            float arc = abs(fract(wr * 15.0 + rnd2 * 2.0) - 0.5) / 15.0 + step(rnd2, 0.52);
+            float crk = (1.0 - smoothstep(0.0012, 0.0038, min(ray, arc))) * inFront * smoothstep(0.0, 0.04, front - wr + 0.02);
+            g = mix(g, vec3(1.7, 1.25, 0.9), crk);
+            g += vec3(1.2, 0.5, 0.15) * (1.0 - smoothstep(0.0, 0.03, abs(wr - front))) * step(0.001, ck) * step(ck, 0.999) * 0.5;
             c = g; glow = lit;
           } else {
             // (the light of the glass on the stone about it)
@@ -594,7 +610,8 @@ export function createLize({ air, world, ruin, fx, fire, scene, camera, walker, 
             float ring = abs(fract(r * 3.0) - 0.5), spoke = abs(fract(a / 6.2831853 * (r < 0.45 ? 8.0 : 16.0)) - 0.5);
             vec3 g = pane(cell + 40.0, 99.0) * smoothstep(0.5, 0.9, uLit);
             g = mix(g, vec3(0.008), max(smoothstep(0.4, 0.46, ring), smoothstep(0.42, 0.47, spoke)));
-            if (uBreak > 0.0 && uBreak * 1.5 > aHash(cell * 2.3 + 7.0) + 0.08) broken = 1.0;
+            if (uCrack * 0.9 - 0.25 > aHash(cell * 2.3 + 7.0) * (0.4 + 0.6 * r)) broken = 1.0;
+            if (uBreak > 0.0 && uBreak * 4.5 > aHash(cell * 2.3 + 7.0) + 0.05) broken = 1.0;
             c = mix(c, g, 1.0 - smoothstep(0.93, 1.0, r)); glow = max(glow, smoothstep(0.5, 0.9, uLit));
           }
           // ---- its foot: the red of the fire that stands there ----
@@ -631,7 +648,7 @@ export function createLize({ air, world, ruin, fx, fire, scene, camera, walker, 
     return { sky, wall, uni };
   })();
   // on: it is there (the hush before it, rising, standing, broken); live: it stands, and she is all about them in it
-  const DOME_HUSH = 0.55;
+  const DOME_HUSH = 0.55, DOME_GIVES = 6.5;
   const dom = { on: false, live: false, seen: 0, t: 0, C: V(), next: 0, k: 0, dark: 0, marked: false, broke: false };
   function domStart() {
     dom.on = true; dom.live = false; dom.t = 0; dom.k = 0; dom.dark = 0; dom.next = 2; dom.marked = false; dom.broke = false;
@@ -653,10 +670,12 @@ export function createLize({ air, world, ruin, fx, fire, scene, camera, walker, 
     const breaking = dom.t > tEnd, bk = breaking ? clamp((dom.t - tEnd) / DOME_FALL, 0, 1) : 0;
     dom.k = clamp((dom.t - DOME_HUSH) / DOME_RISE, 0, 1);
     dom.live = dom.t > tRise && !breaking && phase === 'fight';
-    dome.uni.uK.value = ease(dom.k); dome.uni.uLit.value = clamp((dom.t - DOME_HUSH - DOME_RISE * 0.45) / 1.8, 0, 1); dome.uni.uBreak.value = bk;
+    // (how far it has given: nothing for most of its standing, then by degrees over the last of it)
+    const crack = clamp((dom.t - (tEnd - DOME_GIVES)) / DOME_GIVES, 0, 1);
+    dome.uni.uK.value = ease(dom.k); dome.uni.uLit.value = clamp((dom.t - DOME_HUSH - DOME_RISE * 0.45) / 1.8, 0, 1); dome.uni.uBreak.value = bk; dome.uni.uCrack.value = crack;
     // (how dark the day is under it: all but out in the hush before it, then dim and red; and the light back as it breaks)
     const inside = Math.hypot(camera.position.x - dom.C.x, camera.position.z - dom.C.z) < DOME_R ? 1 : 0;
-    const want = (dom.t < DOME_HUSH ? 0.86 : breaking ? 0.56 * (1 - smooth(bk, 0.25, 0.9)) : lerp(0.86, 0.56, smooth(dom.t, DOME_HUSH, tRise))) * inside;
+    const want = (dom.t < DOME_HUSH ? 0.86 : breaking ? 0.56 * (1 - smooth(bk, 0.25, 0.9)) : lerp(0.86, 0.56, smooth(dom.t, DOME_HUSH, tRise)) * (1 - 0.32 * crack)) * inside;
     dom.dark += (want - dom.dark) * Math.min(1, dt * 7);
     if (dom.t > tEnd + DOME_FALL || (phase !== 'fight' && phase !== 'fall')) { domEnd(); return; }
     const T = target();
@@ -695,6 +714,15 @@ export function createLize({ air, world, ruin, fx, fire, scene, camera, walker, 
         if (Math.random() < 0.3) fx.spawn({ kind: 1, x: p.x, y: p.y, z: p.z, vx: inx * 6 + rnd(3), vy: rnd(3), vz: inz * 6 + rnd(3), life: 1.5, size: [0.5, 0.2], colour: [1.9, 0.8, 0.25], grav: -6 });
       }
       return;
+    }
+    // (as it gives: glass coming loose from the windows, a few pieces at a time and then many, red and black, drifting
+    // in off the wall and falling; and now and again the sound of one going)
+    if (crack > 0 && !breaking) {
+      for (let i = Math.floor(dt * (4 + 70 * crack * crack) + Math.random()); i > 0; i--) {
+        const az = ((Math.floor(Math.random() * 16) + 0.5 + rnd(0.25)) / 16) * TAU, p = onWall(az, 0.12 + Math.random() * 0.68, tmp), red = Math.random() < 0.55, inx = (dom.C.x - p.x) / DOME_R, inz = (dom.C.z - p.z) / DOME_R;
+        fx.spawn({ kind: 4, x: p.x + inx * 2, y: p.y, z: p.z + inz * 2, vx: inx * (1 + Math.random() * 3), vy: rnd(1), vz: inz * (1 + Math.random() * 3), life: 2.6 + 1.6 * Math.random(), size: [0.9 + Math.random() * 1.3, 0.7], colour: red ? [0.95, 0.06, 0.05] : [0.04, 0.03, 0.04], grav: -4.5 });
+      }
+      if (Math.random() < dt * (0.6 + 3 * crack)) say('snap', { p: onWall(Math.random() * TAU, 0.4, V()) });
     }
     if (!dom.live) return;
     // (her litany: over and over, a bell, and a ring of fire stands up round them, a way out of it left here and there)
