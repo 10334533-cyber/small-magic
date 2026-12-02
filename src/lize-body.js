@@ -240,12 +240,40 @@ function createSprings(joints, bones, B, settings, rig) {
   };
 }
 
+/** Her bident (tools/lize-bident.py → public/models/lize-bident.bin): it lies along y, held at 0, its points up. */
+function parseBident(buf, air, own) {
+  const dv = new DataView(buf);
+  if (String.fromCharCode(dv.getUint8(0), dv.getUint8(1), dv.getUint8(2), dv.getUint8(3)) !== 'LIZB') throw new Error('not her bident');
+  const hl = dv.getUint32(4, true), head = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 8, hl)));
+  let at = 8 + hl; const part = {};
+  head.arrays.forEach((name, i) => { part[name] = buf.slice(at, at + head.sizes[i]); at += head.sizes[i]; });
+  const N = head.verts, nb = new Int8Array(part.normal), cb = new Uint8Array(part.colour);
+  const normal = new Float32Array(N * 3), col = new Float32Array(N * 3), info = new Float32Array(N * 2), c = new THREE.Color();
+  for (let i = 0; i < N; i++) {
+    for (let k = 0; k < 3; k++) normal[i * 3 + k] = nb[i * 4 + k] / 127;
+    c.setRGB(cb[i * 4] / 255, cb[i * 4 + 1] / 255, cb[i * 4 + 2] / 255, THREE.SRGBColorSpace);
+    col[i * 3] = c.r; col[i * 3 + 1] = c.g; col[i * 3 + 2] = c.b; info[i * 2] = cb[i * 4 + 3];
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(part.position, 0, N * 3), 3));
+  g.setAttribute('normal', new THREE.BufferAttribute(normal, 3)); g.setAttribute('aCol', new THREE.BufferAttribute(col, 3));
+  g.setAttribute('aInfo', new THREE.BufferAttribute(info, 2)); g.setAttribute('aFuv', new THREE.BufferAttribute(new Float32Array(N * 2), 2));
+  g.setIndex(new THREE.BufferAttribute(new Uint16Array(part.index, 0, head.tris * 3), 1));
+  const mesh = new THREE.Mesh(g, material(air, own));
+  mesh.castShadow = true; mesh.frustumCulled = false; mesh.visible = false;
+  return { mesh, tip: head.tip, foot: head.foot };
+}
+
 /** She is stood up from her file. */
 export async function loadBody({ air, url = './models/lize.bin', face = './models/lize-face.png' }) {
   const [buf, tex] = await Promise.all([fetch(url).then((r) => { if (!r.ok) throw new Error(`${url}: ${r.status}`); return r.arrayBuffer(); }), new THREE.TextureLoader().loadAsync(face)]);
   tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
   const { head, geo } = parse(buf);
   const own = { uHit: { value: 0 }, uBurn: { value: 0 }, uGone: { value: 0 }, uFuse: { value: 0 }, uAnger: { value: 0 }, uEmber: { value: 0 }, uArm: { value: 0 }, uFace: { value: tex } };
+
+  // (her bident, if it is here: with a light of its own, so that it is alight whatever she is)
+  let bident = null;
+  try { const bb = await fetch('./models/lize-bident.bin').then((r) => (r.ok ? r.arrayBuffer() : null)); if (bb) bident = parseBident(bb, air, { ...own, uEmber: { value: 1 }, uArm: { value: 0 } }); } catch (e) { console.info('Lize has no bident:', e?.message ?? e); }
 
   // ---- the skeleton: each bone where its joint is, turned no way ----
   const J = head.joints, REST = {}, B = {};
@@ -317,7 +345,7 @@ export async function loadBody({ air, url = './models/lize.bin', face = './model
   const footQ = new THREE.Quaternion();
 
   const api = {
-    root, rig, mesh, bones: B, own, rest: REST, limb: LIMB, triangles: head.tris,
+    root, rig, mesh, bones: B, own, rest: REST, limb: LIMB, triangles: head.tris, bident,
     size: 1,
     /** The height of the top of her hood above her feet (m). */
     get tall() { return TALL * SCALE * api.size; },
