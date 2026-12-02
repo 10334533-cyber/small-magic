@@ -1,23 +1,25 @@
-// Reze, the Bomb Devil: called into the meadow as the Divine General is (mahoraga.js), and as much against them.
+// Lize: called into the meadow as the Divine General is (mahoraga.js), and as much against them.
 //
 // Held, the words are said, a line at a time, and the last is her name. Let go before it and nothing comes. Hold on,
-// and the eye is taken: a fuse runs out over the ground from their feet to a place ahead, burning, and goes up there;
-// and out of the smoke a girl walks, in a white shirt and a dark skirt, short dark hair, a black choker. She looks at
-// them. Her right hand goes up to her throat, a finger into the ring there, and she pulls the pin out of her own
-// neck, and holds it out. "Boom." Her head goes up. When the smoke clears it is a bomb, black, cords out of its crown
-// like a fuse, and she is dressed for it; and she stands, her head on one side, her right arm out and down, and
+// and the eye is taken: a line of embers runs out over the ground from their feet to a place ahead, and goes up there
+// in ash; and in the ash a woman stands, in a black robe gone to ash and to red at its hem, a hood drawn down over her
+// eyes and a long veil from it, white hair out of it, red at its ends; her head bowed, her hands folded. Her right hand
+// rises, the palm up, and a small flame stands on it. "Burn." She closes her hand on it: a ring of fire goes up round
+// her, her hem and her hair catch and stay alight, her veil is thrown up. She lifts her head, and opens her arms; and
 // then the eye is let go, and she comes for them.
 //
-// She is quick, and everything she does goes off: she throws herself at them on an explosion behind her, and strikes
-// with fists and feet that go off where they land; she throws bombs, a handful at a time, that go off where they come
-// down; she points, and the ground under them is marked, and goes up; she sets her hand to the ground and a line of
-// explosions runs out from it; she goes up into the sky on one and comes down on them with another; and close to
-// her, all round her goes off at once. Brought low, she goes up and fills the sky over them with it.
+// She does not run: she glides, upright, her veil after her; and she is never where she was. She goes to ash where
+// she stands and comes out of ash behind them, already striking; she throws herself at them on an explosion at her
+// back, and strikes with hands and feet that go off where they land; she throws coals, a handful at a time, that go
+// off where they come down; she points, and the ground under them is marked, and goes up; she sets her hand to the
+// ground and a line of explosions runs out from it; she goes up into the sky on one and comes down on them with
+// another; her right arm takes fire and she is fired at them, arm first; and close to her, all round her goes off at
+// once. Brought low, she goes up and fills the sky over them with it.
 //
-// What is done to her hurts her and throws her about, for she is light. Cut (a Cleave through her, the Shrine), she
-// comes apart where she was cut, and the pieces fall; and then she pulls the pin again, and she is whole in the smoke
-// of it. Brought down, she falls to her knees, and goes up, and is not there. And if she fells whoever called her,
-// she has done what she came for, and goes.
+// What is done to her hurts her and throws her about, for she is light. A cut through her (a Cleave, the Shrine) does
+// not take her apart: it hurts, and ash and sparks come off her where it went. Brought down, she falls to her knees,
+// burns down, and goes up, and is not there. And if she fells whoever called her, she has done what she came for, and
+// goes.
 //
 //   hold(down, dt, realDt, feet, yaw, aim)   each frame while it is in hand
 //   update(dt, realDt)                       each frame, whatever is in hand
@@ -25,7 +27,7 @@
 import * as THREE from 'three';
 import { AIR } from './air.js';
 import { onlyShown } from './cull.js';
-import { createBody, SCALE } from './reze-body.js';
+import { loadBody, SCALE, TALL, ANKLE } from './lize-body.js';
 import { createStatus } from './entities.js';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
@@ -39,15 +41,13 @@ const rnd = (s = 1) => (Math.random() - 0.5) * 2 * s;
 /** How much she can take; how far ahead she comes (m). */
 const LIFE = 3600, AHEAD = 12;
 /** The words, and when each is said, held (s); and when it can no longer be taken back. */
-const WORDS = ['A girl with a choker…', '…and a pin through it.', 'Reze'];
+const WORDS = ['Ash on white…', '…and a red hem.', 'Lize'];
 const SAID = [0.35, 1.2, 2.0], COMMIT = 2.4;
-/** Her coming, after the last word (s): the fuse goes up; her hand to her throat; the pin out; her head goes up; she stands so; she is let go. */
+/** Her coming, after the last word (s): the embers go up in ash; her hand rises; she closes it; she is alight; she stands so; she is let go. */
 const BEAT = { pop: 1.05, reach: 2.55, pull: 3.45, boom: 4.05, pose: 5.0, free: 6.9 };
 /** How fast she falls (m/s²); how fast she runs (m/s). */
 const GRAV = 24, RUN = 7.5;
-/** How long she is in pieces before she pulls the pin again (s): cut once, and in the Shrine. */
-const MEND = 1.45, MEND_SHRED = 0.7;
-const HP_NAME = 'Reze · Bomb Devil';
+const HP_NAME = 'Lize · the Ember Veil';
 
 // (what is shown over the view is one, made once)
 let sharedHud = null;
@@ -149,39 +149,28 @@ function createBooms({ scene, air }) {
 }
 
 // ===================================================================================== she
-export function createReze({ air, world, ruin, fx, fire, scene, camera, walker, entities, player, heard, spells: other = {}, compile = null }) {
+export function createLize({ air, world, ruin, fx, fire, scene, camera, walker, entities, player, heard, spells: other = {}, compile = null }) {
   const U = air.uniforms;
   const ground = (x, z) => Math.max(world.ground(x, z), world.water - 1.3);
-  const say = (what, o = {}) => heard?.('reze', { what, ...o });
+  const say = (what, o = {}) => heard?.('lize', { what, ...o });
   const S = SCALE;
 
-  // ---- her body: worked out away from the page ----
+  // ---- her body: fetched, and stood up (lize-body.js) ----
   let body = null, prepared = false;
-  const ready = new Promise((resolve) => {
-    const made = (data) => {
-      try { body = createBody({ air, ...(data ? { data } : {}) }); } catch (e) { console.warn('Reze could not be made:', e); resolve(null); return; }
-      scene.add(onlyShown(body.root));
-      const shown = () => { if (phase === 'idle') { body.root.position.set(0, -500, 0); body.root.visible = false; } prepared = true; resolve(body); };
-      if (compile) {
-        body.root.position.set(0, -500, 0); body.root.visible = true; body.form = 1;
-        // (what she is drawn with, and her pieces, built by the card away from the frames)
-        const warm = body.piece([new THREE.Plane(V(0, 1, 0), 1e4)], { v: new THREE.Vector4(0, 1, 0, 1e4), k: { value: 0 } });
-        warm.group.position.set(0, -500, 0); scene.add(warm.group); warm.place(new THREE.Matrix4().makeTranslation(0, -500, 0));
-        Promise.resolve(compile(body.root)).then(() => compile(warm.group)).catch(() => {}).then(() => { warm.dispose(); body.form = 0; shown(); });
-      } else shown();
-    };
-    try {
-      const w = new Worker(new URL('./reze-worker.js', import.meta.url), { type: 'module' });
-      w.onmessage = (e) => { made(e.data); w.terminate(); };
-      w.onerror = (e) => { console.warn('Reze worked out on the page instead:', e.message); w.terminate(); setTimeout(() => made(null), 0); };
-      setTimeout(() => w.postMessage(0), 900);
-    } catch { setTimeout(() => made(null), 900); }
-  });
+  const ready = loadBody({ air }).then((made) => {
+    body = made;
+    scene.add(onlyShown(body.root));
+    const shown = () => { if (phase === 'idle') { body.root.position.set(0, -500, 0); body.root.visible = false; } prepared = true; return body; };
+    if (!compile) return shown();
+    // (what she is drawn with, built by the card away from the frames)
+    body.root.position.set(0, -500, 0); body.root.visible = true;
+    return Promise.resolve(compile(body.root)).catch(() => {}).then(shown);
+  }).catch((e) => { console.warn('Lize could not be made:', e); return null; });
 
   const booms = createBooms({ scene, air });
 
-  // ---- her bombs: small, black, a spark at the fuse; and the marks on the ground before it goes up ----
-  const bombMat = new THREE.MeshLambertMaterial({ color: '#16171c' });
+  // ---- her coals: small, black, alight inside; and the marks on the ground before it goes up ----
+  const bombMat = new THREE.MeshLambertMaterial({ color: '#1a0d0a', emissive: '#ff5a1e', emissiveIntensity: 1.5 });
   const bombGeo = new THREE.SphereGeometry(0.16, 12, 8);
   const bombs = Array.from({ length: 14 }, () => { const m = new THREE.Mesh(bombGeo, bombMat); m.castShadow = true; m.visible = false; scene.add(m); return { m, on: false, p: V(), v: V(), t: 0, fuse: 2.5 }; });
   const markMat = () => new THREE.ShaderMaterial({
@@ -206,33 +195,33 @@ export function createReze({ air, world, ruin, fx, fire, scene, camera, walker, 
     if (typeof document === 'undefined') return null;
     const css = document.createElement('style');
     css.textContent = `
-      #rz { position: fixed; left: 50%; bottom: 7vh; transform: translateX(-50%); width: min(56vw, 86vh); display: flex; flex-direction: column; pointer-events: none; color: #f6eee4; font-family: 'Palatino Linotype', 'Book Antiqua', Palatino, Georgia, serif; text-align: center; opacity: 0; transition: opacity 1.2s ease; text-shadow: 0 0.1vh 0.6vh rgba(10, 4, 2, 0.85); }
-      #rz.on { opacity: 1; }
-      #rz .n { font-size: 1.45vh; letter-spacing: 0.34em; text-transform: uppercase; opacity: 0.88; }
-      #rz .b { position: relative; height: 0.62vh; margin: 0.9vh 0 0; background: rgba(14, 8, 6, 0.55); box-shadow: 0 0 0 1px rgba(246, 230, 214, 0.28); }
-      #rz .b i { position: absolute; inset: 0; transform-origin: left; }
-      #rz .b .lag { background: rgba(255, 140, 60, 0.6); transition: transform 0.9s ease 0.35s; }
-      #rz .b .now { background: linear-gradient(#fff3e6, #e0b9a0); }
-      #rz.rage .b .now { background: linear-gradient(#ffd2a8, #ff7a2a); }
-      #rz-say { position: fixed; left: 0; right: 0; bottom: 17vh; pointer-events: none; text-align: center; color: #f3ebe0; font: italic 2.7vh/1.4 'Palatino Linotype', 'Book Antiqua', Palatino, Georgia, serif; letter-spacing: 0.08em; text-shadow: 0 0 1.2vh rgba(0, 0, 0, 0.95), 0 0.2vh 0.4vh rgba(0, 0, 0, 0.9); }
-      #rz-say span { display: block; opacity: 0; transform: translateY(0.6vh); transition: opacity 0.8s ease, transform 0.8s ease, letter-spacing 2.2s ease; }
-      #rz-say span.in { opacity: 1; transform: none; }
-      #rz-say span.name { font-style: normal; font-size: 4.2vh; letter-spacing: 0.5em; text-transform: uppercase; }
-      #rz-say span.name.in { letter-spacing: 0.62em; }
-      #rz-say span.boom { font-style: normal; font-size: 5.4vh; letter-spacing: 0.3em; color: #fff1d6; }
-      #rz-end { position: fixed; left: 0; right: 0; top: 40vh; pointer-events: none; text-align: center; color: #f6ecdc; font-family: 'Palatino Linotype', 'Book Antiqua', Palatino, Georgia, serif; opacity: 0; transition: opacity 2s ease; text-shadow: 0 0 1.6vh rgba(0, 0, 0, 0.8); }
-      #rz-end.on { opacity: 1; }
-      #rz-end .r { width: 0; height: 1px; margin: 1.6vh auto; background: linear-gradient(90deg, transparent, #ff9a5a, transparent); transition: width 2.4s ease 0.3s; }
-      #rz-end.on .r { width: min(52vw, 70vh); }
-      #rz-end .w { font-size: 3.3vh; letter-spacing: 0.58em; text-transform: uppercase; padding-left: 0.58em; }
-      #rz-end .s { margin-top: 0.4vh; font-size: 1.4vh; letter-spacing: 0.3em; text-transform: uppercase; opacity: 0.7; }
-      body.shot #rz, body.shot #rz-say, body.shot #rz-end, body.menued #rz, body.menued #rz-say { display: none; }`;
+      #lz { position: fixed; left: 50%; bottom: 7vh; transform: translateX(-50%); width: min(56vw, 86vh); display: flex; flex-direction: column; pointer-events: none; color: #f6eee4; font-family: 'Palatino Linotype', 'Book Antiqua', Palatino, Georgia, serif; text-align: center; opacity: 0; transition: opacity 1.2s ease; text-shadow: 0 0.1vh 0.6vh rgba(10, 4, 2, 0.85); }
+      #lz.on { opacity: 1; }
+      #lz .n { font-size: 1.45vh; letter-spacing: 0.34em; text-transform: uppercase; opacity: 0.88; }
+      #lz .b { position: relative; height: 0.62vh; margin: 0.9vh 0 0; background: rgba(14, 8, 6, 0.55); box-shadow: 0 0 0 1px rgba(246, 230, 214, 0.28); }
+      #lz .b i { position: absolute; inset: 0; transform-origin: left; }
+      #lz .b .lag { background: rgba(255, 140, 60, 0.6); transition: transform 0.9s ease 0.35s; }
+      #lz .b .now { background: linear-gradient(#fff3e6, #e0b9a0); }
+      #lz.rage .b .now { background: linear-gradient(#ffd2a8, #ff7a2a); }
+      #lz-say { position: fixed; left: 0; right: 0; bottom: 17vh; pointer-events: none; text-align: center; color: #f3ebe0; font: italic 2.7vh/1.4 'Palatino Linotype', 'Book Antiqua', Palatino, Georgia, serif; letter-spacing: 0.08em; text-shadow: 0 0 1.2vh rgba(0, 0, 0, 0.95), 0 0.2vh 0.4vh rgba(0, 0, 0, 0.9); }
+      #lz-say span { display: block; opacity: 0; transform: translateY(0.6vh); transition: opacity 0.8s ease, transform 0.8s ease, letter-spacing 2.2s ease; }
+      #lz-say span.in { opacity: 1; transform: none; }
+      #lz-say span.name { font-style: normal; font-size: 4.2vh; letter-spacing: 0.5em; text-transform: uppercase; }
+      #lz-say span.name.in { letter-spacing: 0.62em; }
+      #lz-say span.boom { font-style: normal; font-size: 5.4vh; letter-spacing: 0.3em; color: #fff1d6; }
+      #lz-end { position: fixed; left: 0; right: 0; top: 40vh; pointer-events: none; text-align: center; color: #f6ecdc; font-family: 'Palatino Linotype', 'Book Antiqua', Palatino, Georgia, serif; opacity: 0; transition: opacity 2s ease; text-shadow: 0 0 1.6vh rgba(0, 0, 0, 0.8); }
+      #lz-end.on { opacity: 1; }
+      #lz-end .r { width: 0; height: 1px; margin: 1.6vh auto; background: linear-gradient(90deg, transparent, #ff9a5a, transparent); transition: width 2.4s ease 0.3s; }
+      #lz-end.on .r { width: min(52vw, 70vh); }
+      #lz-end .w { font-size: 3.3vh; letter-spacing: 0.58em; text-transform: uppercase; padding-left: 0.58em; }
+      #lz-end .s { margin-top: 0.4vh; font-size: 1.4vh; letter-spacing: 0.3em; text-transform: uppercase; opacity: 0.7; }
+      body.shot #lz, body.shot #lz-say, body.shot #lz-end, body.menued #lz, body.menued #lz-say { display: none; }`;
     document.head.appendChild(css);
-    const box = document.createElement('div'); box.id = 'rz';
+    const box = document.createElement('div'); box.id = 'lz';
     box.innerHTML = `<div class="n">${HP_NAME}</div><div class="b"><i class="lag"></i><i class="now"></i></div>`;
-    const sayEl = document.createElement('div'); sayEl.id = 'rz-say';
-    const end = document.createElement('div'); end.id = 'rz-end';
-    end.innerHTML = '<div class="r"></div><div class="w">Bomb Devil Defeated</div><div class="r"></div><div class="s">the pin is back in the ring</div>';
+    const sayEl = document.createElement('div'); sayEl.id = 'lz-say';
+    const end = document.createElement('div'); end.id = 'lz-end';
+    end.innerHTML = '<div class="r"></div><div class="w">Lize Defeated</div><div class="r"></div><div class="s">the embers go out</div>';
     document.body.append(box, sayEl, end);
     const now = box.querySelector('.now'), lag = box.querySelector('.lag');
     let shownK = -1;
@@ -252,7 +241,7 @@ export function createReze({ air, world, ruin, fx, fire, scene, camera, walker, 
 
   // ---- she, as an entity ----
   const me = {
-    name: 'Reze', faction: 'wild', alive: false, solid: true, radius: 0.45, height: 1.66 * S,
+    name: 'Lize', faction: 'wild', alive: false, solid: true, radius: 0.45, height: TALL * S,
     pos: V(), status: createStatus(),
     takes: (h) => takes(h),
   };
@@ -275,8 +264,11 @@ export function createReze({ air, world, ruin, fx, fire, scene, camera, walker, 
   // (and how fast each is going there: she is sprung, not eased)
   const zero = () => ({ hips: [0, 0, 0], hipTurn: [0, 0, 0], spine: [0, 0, 0], chest: [0, 0, 0], neck: [0, 0, 0], head: [0, 0, 0], armL: { at: [0, 0, 0], bend: [0, 0, 0] }, armR: { at: [0, 0, 0], bend: [0, 0, 0] } });
   let PV = zero();
-  // (her arm a torpedo, and the fire under her skin: how much, and how much wanted)
-  let torpK = 0, torpWant = 0, fissK = 0, fissWant = 0;
+  // (her right arm afire, and the red of her alight: how much, and how much wanted; and how far gone to ash she is, stepping)
+  let armK = 0, armWant = 0, fissK = 0, fissWant = 0, veil = 0, veilWant = 0;
+  // (what has been done of her coming)
+  const cine = { snap: false, lit: false };
+  let still = false;
   let snap = 12, swingK = 0;
 
   const fwdOf = (y, out) => out.set(Math.sin(y), 0, Math.cos(y));
@@ -389,151 +381,39 @@ export function createReze({ air, world, ruin, fx, fire, scene, camera, walker, 
   function takes(h) {
     if (!me.alive || phase !== 'fight') return;
     let amount = h.amount ?? 0;
-    if (sundered.on) amount *= 0.3;
+    // (gone to ash, between one place and the next, nothing reaches her)
+    if (veil > 0.6) return;
     if (guard > 0) amount *= 0.25;
     life -= amount;
     if (amount > 4) hitK = Math.min(1, hitK + 0.25 + amount / 300);
     if (h.kind === 'fire' || h.phenomenon === 'fire' || h.kind === 'blast' || h.kind === 'nova') burn = Math.min(1, burn + amount / 900);
     // (she is light: whatever throws, throws her)
-    if (!sundered.on && (h.push > 0 || h.lift > 0) && h.dir) {
+    if ((h.push > 0 || h.lift > 0) && h.dir && act?.kind !== 'ashstep') {
       vel.addScaledVector(tmp.set(h.dir.x, 0, h.dir.z).normalize(), (h.push ?? 0) * 1.3);
       if (h.lift > 0) { vel.y = Math.max(vel.y, h.lift * 1.2); grounded = false; }
       if ((h.push ?? 0) > 8 && act?.kind !== 'dive' && act?.kind !== 'fireworks') begin('flinch', { dur: 0.45 });
     }
     if (amount > 60) say('hurt', { p: mid(), big: Math.min(1, amount / 600) });
-    // (a Hollow Purple through her, or something as great: she is in pieces)
-    if (amount >= 600 && (h.kind === 'void' || h.kind === 'nova') && !sundered.on) shred(h.dir ?? fwdOf(yaw, V()), 3);
     if (life <= 0) fall();
-    else if (!sundered.on && amount > 220 && Math.random() < 0.35 && act?.kind !== 'fireworks') { act = null; escape(); }
+    else if (amount > 220 && Math.random() < 0.35 && act?.kind !== 'fireworks' && act?.kind !== 'ashstep') { act = null; escape(); }
   }
 
-  // ===================================================================================== cut, and put back
-  // A cut through her takes her apart along it: each piece of her is drawn from her as she was when it went through,
-  // cut off by the planes it is on the far side of, and moved as a whole. Cut again, the pieces it goes through are cut
-  // again. Then she pulls the pin, and it all goes up, and she is standing in the smoke, whole.
-  const sundered = { on: false, pieces: [], t: 0, mendAt: 0, joints: [], centre: V(), cuts: 0 };
-  /** Her joints as she is now, in the world. */
-  const jointsNow = () => body.joints.map((nm) => body.at(nm, V()));
-  /** A new piece of her, off `planes` (each in the world as she was cut), moved now by M. */
-  function makePiece(bases, M, v, w) {
-    const live = bases.map((b) => b.clone().applyMatrix4(M));
-    const last = bases[bases.length - 1];
-    const seam = { v: new THREE.Vector4(last.normal.x, last.normal.y, last.normal.z, last.constant), k: { value: 0 } };
-    const pc = body.piece(live, seam);
-    scene.add(pc.group);
-    const js = sundered.joints.filter((j) => bases.every((b) => b.distanceToPoint(j) > -0.02));
-    const C = V(); for (const j of js) C.add(j); C.divideScalar(Math.max(1, js.length));
-    return { pc, bases, live, seam, M: M.clone(), v: v.clone(), w: w.clone(), C, js, rest: false };
-  }
-  /** Taken apart along `plane` (the world now): every piece it goes through, in two. */
-  function cutAlong(plane, push = 2.5) {
-    if (!body) return false;
-    let any = false;
-    if (!sundered.on) {
-      // (the first cut: she is held as she is, and drawn as pieces from now on)
-      body.root.updateMatrixWorld(true);
-      sundered.joints = jointsNow(); sundered.centre.copy(mid()); sundered.pieces = [];
-      const one = { bases: [], M: new THREE.Matrix4(), v: vel.clone().multiplyScalar(0.3), w: V() };
-      sundered.on = true; sundered.t = 0; sundered.cuts = 0; body.root.visible = false;
-      act = null; vel.set(0, 0, 0); hover = 0;
-      sundered.pending = [one];
-    }
-    const list = sundered.pending ?? sundered.pieces, next = [];
-    sundered.pending = null;
-    const Mi = new THREE.Matrix4();
-    for (const p of list) {
-      if (p.bases.length >= 6 || sundered.pieces.length + next.length > 12) { next.push(p); continue; }
-      // (the cut, in the measure of the piece as it was cut)
-      Mi.copy(p.M).invert();
-      const local = plane.clone().applyMatrix4(Mi);
-      const js = sundered.joints.filter((j) => p.bases.every((b) => b.distanceToPoint(j) > -0.02));
-      const sd = js.map((j) => local.distanceToPoint(j));
-      if (js.length && (!sd.some((x) => x > 0.03) || !sd.some((x) => x < -0.03))) { next.push(p); continue; }
-      any = true;
-      for (const sg of [1, -1]) {
-        const keep = sg > 0 ? local.clone() : local.clone().negate();
-        const out = keep.normal.clone().transformDirection(p.M);
-        const v = p.v.clone().addScaledVector(out, push * (0.6 + 0.6 * Math.random())).add(V(0, 1 + Math.random() * 1.5, 0));
-        const w = V(rnd(1), rnd(1), rnd(1)).normalize().multiplyScalar(1.5 + Math.random() * 3);
-        next.push(makePiece([...p.bases, keep], p.M, v, w));
-      }
-      if (p.pc) { p.pc.dispose(); }
-    }
-    sundered.pieces = next.filter((p) => p.pc);
-    if (!any && !sundered.pieces.length) { sundered.on = false; body.root.visible = true; return false; }
-    sundered.cuts++;
-    // (what comes out of her where she is cut: sparks, and black)
-    const at = sundered.centre;
-    for (let i = 0; i < 26; i++) { const p = tmp.copy(at).add(tmp2.set(rnd(0.8), rnd(0.9), rnd(0.8))); plane.projectPoint(p, p); const o = (i % 2 ? 1 : -1) * (1 + Math.random() * 3); fx.spawn({ kind: i % 3 ? 1 : 4, x: p.x, y: p.y, z: p.z, vx: plane.normal.x * o + rnd(1.5), vy: plane.normal.y * o + 1 + Math.random() * 3, vz: plane.normal.z * o + rnd(1.5), life: 0.5 + 0.6 * Math.random(), size: i % 3 ? [0.06, 0.03] : [0.06, 0.05], colour: i % 3 ? [1.7, 0.7, 0.2] : [0.03, 0.02, 0.02], grav: -12, drag: 0.6, rot: Math.random() * TAU, spin: rnd(10) }); }
-    shake = Math.max(shake, 0.5);
-    say('cut', { p: at.clone() });
-    return true;
-  }
-  /** Torn apart by something great going through her, along `way`: so many cuts at once. */
-  function shred(way, n) {
-    const c = mid(V());
-    for (let i = 0; i < n; i++) {
-      const nrm = V(rnd(1), rnd(1), rnd(1)).normalize(); if (i === 0) nrm.crossVectors(way, V(0, 1, 0)).normalize();
-      cutAlong(new THREE.Plane().setFromNormalAndCoplanarPoint(nrm, c.clone().add(V(rnd(0.2), rnd(0.35), rnd(0.2)))), 4);
-    }
-    if (sundered.on) sundered.mendAt = sundered.t + MEND_SHRED + 0.5;
-  }
-  /** The pieces, each frame: falling, tumbling, coming to rest; then she is put back. */
-  const Mt = new THREE.Matrix4(), Mr = new THREE.Matrix4(), Mb = new THREE.Matrix4(), Qw = new THREE.Quaternion();
-  function sunderFrame(dt) {
-    sundered.t += dt;
-    for (const p of sundered.pieces) {
-      if (!p.rest) {
-        p.v.y -= GRAV * 0.8 * dt;
-        const c = tmp.copy(p.C).applyMatrix4(p.M), g = ground(c.x, c.z);
-        if (c.y + p.v.y * dt < g + 0.18) { p.v.y = Math.abs(p.v.y) * 0.25; p.v.x *= 0.5; p.v.z *= 0.5; p.w.multiplyScalar(0.5); if (Math.hypot(p.v.x, p.v.y, p.v.z) < 0.6) p.rest = true; }
-        // (moved by v, and turned about its middle by w)
-        const ang = p.w.length() * dt;
-        Mt.makeTranslation(p.v.x * dt, p.v.y * dt, p.v.z * dt);
-        if (ang > 1e-5) { Qw.setFromAxisAngle(tmp2.copy(p.w).normalize(), ang); Mr.makeTranslation(c.x, c.y, c.z).multiply(Mb.makeRotationFromQuaternion(Qw)).multiply(Mb.clone().makeTranslation(-c.x, -c.y, -c.z)); p.M.premultiply(Mr); }
-        p.M.premultiply(Mt);
-      }
-      p.live.forEach((l, i) => l.copy(p.bases[i]).applyMatrix4(p.M));
-      const last = p.live[p.live.length - 1]; p.seam.v.set(last.normal.x, last.normal.y, last.normal.z, last.constant);
-      p.seam.k.value = smooth(sundered.t, sundered.mendAt - 0.5, sundered.mendAt);
-      p.pc.place(p.M);
-    }
-    if (sundered.t >= sundered.mendAt) mend();
-  }
-  /** She pulls the pin again: what is left of her goes up, and she is standing in the smoke, whole. */
-  function mend() {
-    const at = V(); let n = 0;
-    for (const p of sundered.pieces) { at.add(tmp.copy(p.C).applyMatrix4(p.M)); n++; p.pc.dispose(); }
-    sundered.pieces = []; sundered.on = false;
-    if (n) at.divideScalar(n); else at.copy(sundered.centre);
-    const g = ground(at.x, at.z);
-    // (she comes back up where most of her was, on her feet)
-    me.pos.set(at.x, Math.max(g, Math.min(me.pos.y, at.y)), at.z); if (me.pos.y < g + 0.5) me.pos.y = g;
-    grounded = me.pos.y <= g + 0.02; vel.set(0, 0, 0);
-    boom(tmp.copy(me.pos).setY(me.pos.y + 1.1 * S), 2.8, { hurt: 14, push: 12, lift: 5, power: 0.5, dark: 0.6 });
-    say('mend', { p: me.pos.clone() });
-    body.root.visible = true; guard = 0.7; hitK = 1;
-    begin('land', { dur: 0.5 });
-  }
-  function unsunder() { for (const p of sundered.pieces) p.pc.dispose(); sundered.pieces = []; sundered.pending = null; sundered.on = false; }
-
-  /** A Cleave's sheet through her: says whether it took her apart. */
+  // ===================================================================================== cut
+  // A cut through her does not take her apart: it hurts her, and ash and sparks come off her along it.
+  /** A Cleave's sheet through her: says whether it went through her. */
   function sunder(sheet, kind = 'slash', amount = 480) {
-    if (!body || !me.alive || phase !== 'fight') return false;
+    if (!body || !me.alive || phase !== 'fight' || veil > 0.6) return false;
     const n = sheet.n, eye = sheet.eye;
     const m = mid(V()).sub(eye), along = m.length(), ang = Math.atan2(m.dot(sheet.e2), m.dot(sheet.e1));
     const lo = Math.min(0, sheet.theta) - 0.25, hi = Math.max(0, sheet.theta) + 0.25;
     if (along > sheet.reach + 4 || ang < lo || ang > hi) return false;
-    const plane = new THREE.Plane(n.clone(), -n.dot(eye));
-    if (!sundered.on) {
-      body.root.updateMatrixWorld(true);
-      const sd = jointsNow().map((p) => plane.distanceToPoint(p));
-      if (!sd.some((x) => x > 0.02) || !sd.some((x) => x < -0.02)) return false;
-    }
-    takes({ kind, amount, at: eye.clone() });
-    if (!me.alive || phase !== 'fight') return true;
-    if (!cutAlong(plane, 2.2)) return false;
-    sundered.mendAt = Math.max(sundered.mendAt, sundered.t + (kind === 'shrine' || kind === 'barrage' ? MEND_SHRED : MEND));
+    if (Math.abs(n.dot(m)) > 0.95 * S) return false;
+    takes({ kind, amount, at: eye.clone(), dir: m.clone().normalize(), push: 5 });
+    if (!me.alive) return true;
+    // (along the cut, across her)
+    const c = mid(V()), across = V().crossVectors(n, m).normalize().multiplyScalar(0.7 * S);
+    gash(c.clone().add(across), c.clone().sub(across), 1);
+    for (let i = 0; i < 8; i++) { const p = c.clone().addScaledVector(across, rnd(1)); fx.spawn({ kind: 2, x: p.x, y: p.y, z: p.z, vx: rnd(1.5), vy: 0.5 + Math.random() * 1.5, vz: rnd(1.5), life: 0.8 + 0.6 * Math.random(), size: [0.2, 0.8], colour: [0.2, 0.19, 0.2], alpha: 0.5, drag: 1.5 }); }
     return true;
   }
   /** A small cut across her (the Shrine's, a flying slash): it hurts, and sparks. */
@@ -542,7 +422,7 @@ export function createReze({ air, world, ruin, fx, fire, scene, camera, walker, 
     for (let i = 0; i < 6; i++) { const p = tmp.copy(a).lerp(b, Math.random()); fx.spawn({ kind: 1, x: p.x, y: p.y, z: p.z, vx: rnd(3), vy: 1 + Math.random() * 3, vz: rnd(3), life: 0.3 + 0.3 * Math.random(), size: [0.05, 0.02], colour: [1.7, 0.8, 0.25], grav: -10 }); }
     hitK = Math.min(1, hitK + 0.2 * deep);
   }
-  // ---- the Shrine: while she is in it she is cut, and cut, and goes up, and is cut again ----
+  // ---- the Shrine: while she is in it she is cut, and cut ----
   let shrineAt = null, shrineR = 0, shrineFor = 0, shrineNext = 0;
   function shrine(C, R) { shrineAt = C; shrineR = R; shrineFor = 0.15; }
   function shrineFrame(dt) {
@@ -552,11 +432,9 @@ export function createReze({ air, world, ruin, fx, fire, scene, camera, walker, 
     shrineNext -= dt;
     if (shrineNext > 0) return;
     shrineNext = 0.18 + 0.1 * Math.random();
-    if (sundered.on && sundered.cuts >= 5) return;
-    const c = sundered.on ? sundered.centre : mid(V());
-    const nrm = V(rnd(1), rnd(1), rnd(1)).normalize();
     takes({ kind: 'shrine', amount: 70 });
-    if (me.alive && phase === 'fight' && cutAlong(new THREE.Plane().setFromNormalAndCoplanarPoint(nrm, c.clone().add(V(rnd(0.3), rnd(0.5), rnd(0.3)))), 3.2)) sundered.mendAt = Math.max(sundered.mendAt, sundered.t + MEND_SHRED);
+    const c = mid(V()), d = V(rnd(1), rnd(1), rnd(1)).normalize().multiplyScalar(0.6 * S);
+    gash(c.clone().add(d), c.clone().sub(d), 0.8);
   }
 
   // ===================================================================================== what she does
@@ -579,15 +457,15 @@ export function createReze({ air, world, ruin, fx, fire, scene, camera, walker, 
     const opts = [];
     const can = (kind, w) => { if ((coolOf[kind] ?? 0) <= 0 && w > 0) opts.push([kind, kind === lastAct ? w * 0.35 : w]); };
     if (d < 3.6) { can('punch', 4); can('kick', 3); can('burst', 2.2); can('escape', 0.8); }
-    else if (d < 13) { can('dash', 3); can('throw', 2.2); can('chain', 1.8); can('snap', 1.8); can('flick', 2.6); can('torpedo', 2.2); }
-    else { can('dash', 2.5); can('throw', 2.2); can('snap', 2.2); can('dive', 2); can('flick', 2.2); can('torpedo', 2.6); }
+    else if (d < 13) { can('ashstep', 3); can('dash', 2.2); can('throw', 2.2); can('chain', 1.8); can('snap', 1.8); can('flick', 2.6); can('lance', 2.2); }
+    else { can('ashstep', 3.2); can('dash', 2); can('throw', 2.2); can('snap', 2.2); can('dive', 2); can('flick', 2.2); can('lance', 2.6); }
     if (!opts.length) { begin('run', { dur: 0.5 }); return; }
     let r = Math.random() * opts.reduce((s, o) => s + o[1], 0), pick = opts[0][0];
     for (const [kind, w] of opts) { r -= w; if (r <= 0) { pick = kind; break; } }
     const fury = 1 + 0.5 * (1 - k);
     if (pick === 'escape') { escape(); coolOf.escape = 4; return; }
-    coolOf[pick] = { punch: 1.2, kick: 1.6, burst: 6, dash: 2.2, throw: 3.6, chain: 5, snap: 4.5, dive: 7, flick: 4, torpedo: 5.5 }[pick] / fury;
-    begin(pick, { dur: { punch: 0.62, kick: 0.66, burst: 0.95, dash: 0.75, throw: 0.95, chain: 1.25, snap: 1.5, dive: 3.2, flick: 1.15, torpedo: 9 }[pick] / (pick === 'dive' || pick === 'torpedo' ? 1 : Math.sqrt(fury)) });
+    coolOf[pick] = { punch: 1.2, kick: 1.6, burst: 6, dash: 2.2, throw: 3.6, chain: 5, snap: 4.5, dive: 7, flick: 4, lance: 5.5, ashstep: 5 }[pick] / fury;
+    begin(pick, { dur: { punch: 0.62, kick: 0.66, burst: 0.95, dash: 0.75, throw: 0.95, chain: 1.25, snap: 1.5, dive: 3.2, flick: 1.15, lance: 9, ashstep: 9 }[pick] / (pick === 'dive' || pick === 'lance' || pick === 'ashstep' ? 1 : Math.sqrt(fury)) });
   }
 
   // ---- each move: what she does with herself (W, as she faces), and what happens ----
@@ -602,6 +480,46 @@ export function createReze({ air, world, ruin, fx, fire, scene, camera, walker, 
       case 'flinch': W.chest = [-14, 0, rnd(4)]; W.head = [-10, 0, 0]; W.armL.at = [0.32, 1.05, -0.12]; W.armR.at = [-0.32, 1.05, -0.12]; break;
       case 'hop': W.hips = [0, -0.06, 0]; W.chest = [10, 0, 0]; W.armL.at = [0.5, 1.2, -0.1]; W.armR.at = [-0.5, 1.2, -0.1]; break;
       case 'land': W.hips = [0, -0.16 * (1 - u), 0]; W.chest = [18 * (1 - u), 0, 0]; break;
+      case 'ashstep': {
+        // (she goes to ash where she stands, and is not there; then out of ash behind them, already striking)
+        const ash = (n, r = 0.35) => { for (let i = 0; i < n; i++) { const p = bodyAt(rnd(r), 0.2 + Math.random() * 1.5, rnd(r), tmp2); fx.spawn({ kind: 2, x: p.x, y: p.y, z: p.z, vx: rnd(1.4), vy: 0.5 + Math.random() * 1.8, vz: rnd(1.4), life: 0.7 + 0.6 * Math.random(), size: [0.25, 0.95], colour: [0.2, 0.19, 0.2], alpha: 0.5, drag: 1.5 }); } };
+        if (!a.stage) {
+          faceT(10); veilWant = 1; snap = 9;
+          W.hips = [0, -0.04, 0]; W.chest = [14, 0, 0]; W.neck = [8, 0, 0]; W.head = [14, 0, 0];
+          W.armL = { at: [0.1, 1.02, 0.17], bend: [1, -0.4, -0.3] }; W.armR = { at: [-0.1, 1.02, 0.17], bend: [-1, -0.4, -0.3] };
+          if (Math.random() < 0.9) ash(1);
+          if (a.t > 0.36) { a.stage = 'away'; a.away = 0; ash(10); say('dive', { p: me.pos.clone() }); }
+        } else if (a.stage === 'away') {
+          a.away += dt; veilWant = 1; vel.set(0, 0, 0);
+          if (a.away > 0.4) {
+            // (behind them as they face, a little to one side; kept to the meadow and out of the water)
+            let x = me.pos.x, z = me.pos.z;
+            for (const turn of [0, 0.7, -0.7, 1.5, -1.5, 3.14]) {
+              const ang = walker.yaw + Math.PI + turn + rnd(0.35), px = T.x + Math.sin(ang) * 2.5, pz = T.z + Math.cos(ang) * 2.5;
+              if (world.ground(px, pz) < world.water + 0.1 || Math.hypot(px - world.home[0], pz - world.home[1]) > world.edge - 7) continue;
+              if (ruin && ruin.touches(V(px, world.ground(px, pz) + 1, pz), 0.8)) continue;
+              x = px; z = pz; break;
+            }
+            me.pos.set(x, ground(x, z), z); grounded = true; hover = 0;
+            yaw = Math.atan2(T.x - x, T.z - z);
+            for (const f of feet) { f.at.copy(me.pos).addScaledVector(leftOf(yaw, side), f.k * 0.09 * S).setY(me.pos.y + ANKLE * S); f.want.copy(f.at); }
+            body.settle();
+            a.stage = 'back'; a.back = 0; ash(12, 0.5);
+            say('land', { p: me.pos.clone(), big: 0.3 });
+          }
+        } else {
+          // (out of the ash, her right hand already drawn back, alight)
+          a.back += dt; veilWant = 0; faceT(16); snap = 16; armWant = 0.7;
+          W.hips = [0, -0.07, -0.03]; W.hipTurn = [0, 25, 0]; W.chest = [8, 20, 0]; W.armR = { at: [-0.2, 1.28, -0.14], bend: [-1, -0.5, -0.2] }; W.armL = { at: [0.22, 1.16, 0.25], bend: [1, -0.3, -0.4] };
+          if (a.back > 0.3) {
+            // (near enough: her hand; too far: all about her at once)
+            const near = d < 3.4;
+            act = null; begin(near ? 'punch' : 'burst', { dur: near ? 0.5 : 0.8 }); if (near) act.t = 0.36 * act.dur;
+            return;
+          }
+        }
+        return;
+      }
       case 'punch': {
         faceT(14);
         // (in close on a little burst, the right fist back, then out, and it goes off where it lands)
@@ -751,11 +669,11 @@ export function createReze({ air, world, ruin, fx, fire, scene, camera, walker, 
         }
         break;
       }
-      case 'torpedo': {
-        // (her right forearm becomes a torpedo; an explosion at her back, and she is fired at them, arm first)
+      case 'lance': {
+        // (her right forearm takes fire; an explosion at her back, and she is fired at them, arm first)
         if (a.stage !== 'fly') faceT(10);
         if (!a.stage) {
-          torpWant = 1;
+          armWant = 1;
           W.chest = [8, 24, 0]; W.hipTurn = [0, 18, 0]; W.hips = [0, -0.1, -0.04]; W.armR = { at: [-0.26, 1.2, -0.28], bend: [-1, 0, -0.3] }; W.armL = { at: [0.28, 1.12, 0.32], bend: [1, -0.3, -0.4] };
           if (Math.random() < 0.6) { const e = body.at('RFore', tmp2); fx.spawn({ kind: 1, x: e.x, y: e.y, z: e.z, vx: rnd(3), vy: 1 + Math.random() * 3, vz: rnd(3), life: 0.3, size: [0.06, 0.03], colour: [1.8, 0.9, 0.3], grav: -8 }); }
           if (a.t > 0.5) {
@@ -766,7 +684,7 @@ export function createReze({ air, world, ruin, fx, fire, scene, camera, walker, 
             say('dive', { p: me.pos.clone() });
           }
         } else if (a.stage === 'fly') {
-          snap = 30; torpWant = 1;
+          snap = 30; armWant = 1;
           W.hips = [0, 0, 0]; W.hipTurn = [0, -10, 0]; W.chest = [28, -12, 0]; W.head = [-22, 0, 0]; W.armR = { at: [-0.06, 1.32, 0.82], bend: [-1, 0, 0] }; W.armL = { at: [0.3, 0.98, -0.45], bend: [1, 0, -0.5] };
           a.fly += dt; vel.y += GRAV * 0.92 * dt;
           yaw += wrap(Math.atan2(vel.x, vel.z) - yaw) * Math.min(1, dt * 12);
@@ -779,7 +697,7 @@ export function createReze({ air, world, ruin, fx, fire, scene, camera, walker, 
             vel.multiplyScalar(0.12); a.stage = 'after'; a.after = 0; shake = Math.max(shake, 1);
           }
         } else {
-          a.after += dt; torpWant = 0; snap = 10;
+          a.after += dt; armWant = 0; snap = 10;
           W.chest = [10, 0, 0]; W.armR = { at: [-0.32, 1.0, 0.3], bend: [-1, -0.3, -0.5] };
           if (a.after > 0.6) act = null;
         }
@@ -849,15 +767,15 @@ export function createReze({ air, world, ruin, fx, fire, scene, camera, walker, 
             say('throw', { p: T.clone() });
           }
         } else if (a.stage === 'thrown') {
-          a.thrown += dt; torpWant = 1;
+          a.thrown += dt; armWant = 1;
           view.target.lerp(walker.feet, Math.min(1, dt * 6));
           W.chest = [10, 0, 0]; W.armR = { at: [-0.45, 1.3, 0.4], bend: [-1, 0, -0.3] }; W.armL = { at: [0.4, 1.1, -0.2], bend: [1, 0, -0.3] };
           if (walker.grounded || a.thrown > 1.6) {
-            // (they hit the ground, and it goes up under them; and she is already coming, her arm a torpedo)
+            // (they hit the ground, and it goes up under them; and she is already coming, her arm afire)
             const f = walker.feet.clone();
             boom(f.setY(ground(f.x, f.z) + 0.6), 3.2, { hurt: 14, push: 10, lift: 7, power: 0.9, dark: 0.5 });
             grabLock = false; viewWant = 0; cineFov = 0;
-            act = null; coolOf.torpedo = 0; begin('torpedo', { dur: 9 }); act.t = 0.46;
+            act = null; coolOf.lance = 0; begin('lance', { dur: 9 }); act.t = 0.46;
             break;
           }
         }
@@ -877,46 +795,47 @@ export function createReze({ air, world, ruin, fx, fire, scene, camera, walker, 
 
   // ===================================================================================== how she stands
   function stance(dt) {
-    // (the devil's: weight low, loose, her head on one side; the girl's: standing)
-    const devil = body.form >= 0.5;
-    W.hips = devil ? [0, -0.05, 0] : [0.015, 0, 0]; W.hipTurn = devil ? [0, 0, 0] : [0, -6, 4]; W.spine = [0, 0, 0]; W.chest = devil ? [6, 0, 0] : [4, 0, 2]; W.neck = [0, 0, 0]; W.head = devil ? [6, 0, -12] : [6, 8, -13];
-    W.armL = { at: devil ? [0.3, 0.88, 0.08] : [0.03, 0.86, 0.13], bend: [0.5, 0, -1] }; W.armR = { at: devil ? [-0.3, 0.88, 0.08] : [-0.03, 0.85, 0.14], bend: [-0.5, 0, -1] };
-    feetAt = devil ? [[0.1, 0.03], [-0.1, -0.04]] : [[0.11, 0.06], [-0.1, -0.03]];
-    // (running: leaning into it, the arms going with the legs)
+    // (upright and still, her head a little bowed under the hood, her hands loose before her; breathing)
+    const br = Math.sin(t * 1.3);
+    W.hips = [0.012, 0, 0]; W.hipTurn = [0, -4, 2]; W.spine = [0, 0, 0]; W.chest = [3 + 0.8 * br, 0, 1.5]; W.neck = [4, 0, 0]; W.head = [8, 5, -5];
+    W.armL = { at: [0.21, 0.93 + 0.004 * br, 0.09], bend: [0.3, -0.2, -1] }; W.armR = { at: [-0.22, 0.93 + 0.004 * br, 0.07], bend: [-0.3, -0.2, -1] };
+    feetAt = [[0.085, 0.04], [-0.075, -0.03]];
+    // (going: she glides, upright, leaning only a little, her arms back and out from her, the veil after her)
     const sp = Math.hypot(vel.x, vel.z);
     if (grounded && sp > 0.6 && !act?.kneel) {
       const k = clamp(sp / RUN, 0, 1.4), s = Math.sin(gait * TAU);
-      W.chest[0] += 18 * k; W.hips[1] -= 0.04 * k; W.head[0] -= 10 * k;
-      W.armL.at = [0.22, 1.0 + 0.12 * k * Math.max(0, -s), 0.05 - 0.32 * k * s]; W.armR.at = [-0.22, 1.0 + 0.12 * k * Math.max(0, s), 0.05 + 0.32 * k * s];
-      W.armL.bend = [0.2, -1, -0.6]; W.armR.bend = [-0.2, -1, -0.6];
+      W.chest[0] += 9 * k; W.hips[1] -= 0.03 * k; W.head[0] -= 3 * k;
+      W.armL.at = [0.3, 0.96 + 0.03 * k * s, 0.02 - 0.16 * k]; W.armR.at = [-0.3, 0.96 - 0.03 * k * s, 0.02 - 0.16 * k];
+      W.armL.bend = [0.4, -0.6, -1]; W.armR.bend = [-0.4, -0.6, -1];
     }
-    // (in the air: her knees up a little, her arms out)
-    if (!grounded && !act) { W.armL.at = [0.48, 1.18, 0.05]; W.armR.at = [-0.48, 1.18, 0.05]; }
+    // (in the air: her arms out)
+    if (!grounded && !act) { W.armL.at = [0.46, 1.14, 0.02]; W.armR.at = [-0.46, 1.14, 0.02]; }
     void dt;
   }
   function feetFrame(dt) {
     fwdOf(yaw, fwd); leftOf(yaw, side);
     const sp = Math.hypot(vel.x, vel.z), along = sp > 0.05 ? tmp.set(vel.x / sp, 0, vel.z / sp) : fwd;
-    if (grounded && sp > 0.6) gait += dt * clamp(sp / 2.6, 1.1, 3.2);
+    if (grounded && sp > 0.6) gait += dt * clamp(sp / 1.9, 1.3, 4.2);
     for (const f of feet) {
       const base = tmp2.copy(me.pos).addScaledVector(side, f.k * 0.1 * S);
       if (act?.kneel) {
         // (one knee down, the other foot planted)
         const kn = act.kneel;
         base.addScaledVector(fwd, f.k > 0 ? 0.25 * S * kn : -0.32 * S * kn);
-        f.want.copy(base).setY(ground(base.x, base.z) + 0.08 * S);
+        f.want.copy(base).setY(ground(base.x, base.z) + ANKLE * S);
       } else if (act?.kickK && f.k < 0) {
         f.want.copy(bodyAt(-0.1, 0.62 + 0.4 * act.kickK, 0.15 + 0.55 * act.kickK));
       } else if (!grounded || act?.tuck) {
         // (in the air: hanging under her, the knees bent)
         f.want.copy(base).addScaledVector(fwd, (act?.tuck ? 0.15 : -0.05) * S).setY(me.pos.y + (act?.tuck ? 0.42 : 0.16) * S + (f.k > 0 ? 0.05 : 0));
       } else if (sp > 0.6) {
-        const ph = (gait + (f.k > 0 ? 0 : 0.5)) % 1, stride = clamp(sp * 0.13, 0.18, 0.62) * S;
+        // (short quick steps under the skirt: she seems to glide)
+        const ph = (gait + (f.k > 0 ? 0 : 0.5)) % 1, stride = clamp(sp * 0.085, 0.12, 0.42) * S;
         base.addScaledVector(along, -Math.cos(ph * TAU) * stride);
-        f.want.copy(base).setY(ground(base.x, base.z) + 0.078 * S + Math.max(0, Math.sin(ph * TAU)) * 0.2 * S);
+        f.want.copy(base).setY(ground(base.x, base.z) + ANKLE * S + Math.max(0, Math.sin(ph * TAU)) * 0.1 * S);
       } else {
         const fa = feetAt[f.k > 0 ? 0 : 1]; base.copy(me.pos).addScaledVector(side, fa[0] * S).addScaledVector(fwd, fa[1] * S);
-        f.want.copy(base).setY(ground(base.x, base.z) + 0.078 * S);
+        f.want.copy(base).setY(ground(base.x, base.z) + ANKLE * S);
       }
       f.at.lerp(f.want, Math.min(1, dt * 28));
     }
@@ -928,11 +847,12 @@ export function createReze({ air, world, ruin, fx, fire, scene, camera, walker, 
     const spring = (c, v, w) => { for (let s = 0; s < n; s++) for (let i = 0; i < 3; i++) { v[i] += (k * k * (w[i] - c[i]) - damp * v[i]) * h; c[i] += v[i] * h; } };
     for (const key of ['hips', 'hipTurn', 'spine', 'chest', 'neck', 'head']) spring(P[key], PV[key], W[key]);
     for (const arm of ['armL', 'armR']) { spring(P[arm].at, PV[arm].at, W[arm].at); spring(P[arm].bend, PV[arm].bend, W[arm].bend ?? [0, -0.3, -1]); }
-    torpK += (torpWant - torpK) * Math.min(1, dt * (torpWant > torpK ? 7 : 5)); body.torpedo = torpK;
-    fissK += (fissWant - fissK) * Math.min(1, dt * 6); body.fissure = fissK;
+    armK += (armWant - armK) * Math.min(1, dt * (armWant > armK ? 7 : 5)); body.arm = armK;
+    fissK += (fissWant - fissK) * Math.min(1, dt * 4); body.ember = fissK;
+    veil += (veilWant - veil) * Math.min(1, dt * (veilWant > veil ? 7 : 9)); body.own.uGone.value = Math.max(gone, veil > 0.02 ? veil : 0);
     body.root.visible = true;
     body.pose({
-      at, yaw, hips: P.hips, hipTurn: P.hipTurn, spine: P.spine, chest: P.chest, neck: P.neck, head: P.head,
+      dt, at, yaw, hips: P.hips, hipTurn: P.hipTurn, spine: P.spine, chest: P.chest, neck: P.neck, head: P.head,
       armL: { at: P.armL.at, bend: P.armL.bend, clav: W.armL.clav }, armR: { at: P.armR.at, bend: P.armR.bend, clav: W.armR.clav },
       legL: { at: feet[0].at, bend: [0, 0, 1] }, legR: { at: feet[1].at, bend: [0, 0, 1] },
       swing: clamp(Math.hypot(vel.x, vel.z) / RUN, 0, 1) * Math.sin(gait * TAU) * 0.5 + (grounded ? 0 : 0.3),
@@ -987,19 +907,17 @@ export function createReze({ air, world, ruin, fx, fire, scene, camera, walker, 
     fuse.on = true; fuse.from.copy(caster); fuse.to.copy(spawn); fuse.k = 0;
     say('commit', { p: caster.clone() });
   }
-  /** She is there, the girl, at the place, facing whoever called her. */
+  /** She is there, at the place, facing whoever called her. */
   function manifest() {
     me.pos.copy(spawn); yaw = Math.atan2(caster.x - spawn.x, caster.z - spawn.z); vel.set(0, 0, 0); grounded = true; hover = 0; act = null;
     life = LIFE; rage = 0; rageSeen = 0; burn = 0; gone = 0; hitK = 0; guard = 0;
     for (const k in coolOf) delete coolOf[k];
-    unsunder();
-    body.form = 0; body.head = true; body.pinTo(false);
-    body.own.uGone.value = 0; body.wholeOwn.uGone.value = 0;
-    for (const f of feet) { f.at.copy(me.pos).addScaledVector(leftOf(yaw, side), f.k * 0.1 * S).setY(me.pos.y + 0.078 * S); f.want.copy(f.at); }
+    body.own.uGone.value = 0; body.own.uFuse.value = 0; veil = veilWant = 0; cine.snap = cine.lit = false; me.solid = true;
+    for (const f of feet) { f.at.copy(me.pos).addScaledVector(leftOf(yaw, side), f.k * 0.1 * S).setY(me.pos.y + ANKLE * S); f.want.copy(f.at); }
     stance(0);
     for (const key of ['hips', 'hipTurn', 'spine', 'chest', 'neck', 'head']) P[key] = [...W[key]];
     P.armL = { at: [...W.armL.at], bend: [...W.armL.bend] }; P.armR = { at: [...W.armR.at], bend: [...W.armR.bend] }; PV = zero();
-    torpK = torpWant = 0; fissK = fissWant = 0; body.torpedo = 0; body.fissure = 0; sparks.length = 0;
+    armK = armWant = 0; fissK = fissWant = 0; body.arm = 0; body.ember = 0; sparks.length = 0; body.settle();
   }
   /** Her coming, beat by beat (after the last word). */
   function summonFrame(dt) {
@@ -1026,56 +944,57 @@ export function createReze({ air, world, ruin, fx, fire, scene, camera, walker, 
       return;
     }
     const s = t - BEAT.pop;
-    // her: standing, looking at them; her hand to her throat; the pin out; her head goes up; and the pose
+    // her: standing in the ash, her head bowed; her hand rises, a flame on it; she closes it; she is alight; and the pose
     stance(dt);
-    snap = 9;
-    W.head = [-4, 0, -4];
+    snap = 7; fissWant = t >= BEAT.boom ? 1 : 0;
+    W.head = [16, 0, 0]; W.neck = [8, 0, 0]; W.chest = [4, 0, 0];
+    W.armL = { at: [0.05, 0.98, 0.17], bend: [1, -0.4, -0.3] }; W.armR = { at: [-0.05, 0.97, 0.18], bend: [-1, -0.4, -0.3] };
     if (t > BEAT.reach - 0.9 && t < BEAT.boom) {
-      // (the right hand up to her throat, a finger in the ring)
+      // (her right hand up before her, the palm up; her head lifting a little to it)
       const k = smooth(t, BEAT.reach - 0.9, BEAT.reach);
-      W.armR = { at: [lerp(-0.03, -0.022, k), lerp(0.85, 1.43, k), lerp(0.14, 0.075, k)], bend: [-1, 0.5 * k, -0.2], clav: [0, 0, -10 * k] }; W.armL = { at: [0.17, 0.83, 0.05], bend: [0.3, -0.3, -1] };
-      W.head = [4, 4, -8 - 4 * k]; W.chest = [0, -6 * k, 0];
+      W.armR = { at: [lerp(-0.05, -0.17, k), lerp(0.97, 1.3, k), lerp(0.18, 0.36, k)], bend: [-1, -0.6, -0.2] };
+      W.head = [lerp(16, 6, k), 6 * k, -4 * k]; W.neck = [lerp(8, 3, k), 0, 0];
+      if (t > BEAT.reach - 0.25 && t < BEAT.pull) {
+        // (the flame standing on her palm)
+        const p = body.at('RHandEnd', tmp2); p.y += 0.07;
+        fx.spawn({ kind: 6, x: p.x, y: p.y, z: p.z, life: 0.09, size: [0.16, 0.24], colour: [1, 0.55, 0.2], alpha: 0.7 });
+        for (let i = 0; i < 2; i++) fx.spawn({ kind: 1, x: p.x + rnd(0.02), y: p.y, z: p.z + rnd(0.02), vx: rnd(0.25), vy: 0.9 + Math.random() * 1.1, vz: rnd(0.25), life: 0.22 + 0.15 * Math.random(), size: [0.06, 0.02], colour: [1.9, 0.95, 0.3], grav: 2 });
+      }
       if (t > BEAT.pull) {
-        // (and out: a sharp pull out to her right, and the pin is in her hand)
+        // (and she closes her hand on it, sharply)
         snap = 40;
-        W.armR = { at: [-0.42, 1.4, 0.16], bend: [-0.6, 0.4, -0.2], clav: [0, 0, -6] }; W.head = [-2, 10, 10]; W.chest = [0, 12, 0];
+        W.armR = { at: [-0.2, 1.2, 0.3], bend: [-1, -0.4, -0.3] }; W.head = [2, 8, 4];
       }
     }
-    if (t >= BEAT.pull && body.pin.parent !== body.bones.RHand && t < BEAT.boom) { body.pinTo(true); say('pin', { p: body.at('Neck') }); hud?.words(['Boom.'], 0, ['boom']); }
-    if (t >= BEAT.pull + 0.25 && t < BEAT.boom) hud?.words(['Boom.'], 1, ['boom']);
-    if (t >= BEAT.boom && body.own.uHead.value > 0.5 && body.form < 0.5) {
-      // (her head goes up)
-      body.head = false;
-      const h = body.at('Head', V()).add(V(0, 0.12, 0));
-      boom(h, 1.5, { power: 0, dark: 0.35, scorch: false, quiet: true });
-      boom(h.clone().add(V(0, 0.45, 0)), 1.0, { power: 0, dark: 0.6, quiet: true, scorch: false });
-      white = Math.max(white, 0.55); shake = Math.max(shake, 1.1);
-      say('bang', { p: h });
+    if (t >= BEAT.pull && !cine.snap && t < BEAT.boom) { cine.snap = true; say('pin', { p: body.at('Neck') }); hud?.words(['Burn.'], 0, ['boom']); }
+    if (t >= BEAT.pull + 0.25 && t < BEAT.boom) hud?.words(['Burn.'], 1, ['boom']);
+    if (t >= BEAT.boom && !cine.lit) {
+      // (she is alight: fire goes up in a ring round her, her hem and her hair catch, her veil and her skirt are thrown up by it)
+      cine.lit = true;
+      for (let i = 0; i < 8; i++) { const ang = (i / 8) * TAU, p = V(me.pos.x + Math.sin(ang) * 2, me.pos.y + 0.5, me.pos.z + Math.cos(ang) * 2); later(i * 0.025, () => boom(p, 1.5, { power: 0, dark: 0.3, scorch: false, quiet: i > 0 })); }
+      body.gust(V(0, 10, 0));
+      white = Math.max(white, 0.5); shake = Math.max(shake, 1);
+      say('bang', { p: mid() });
       hud?.quiet();
     }
-    if (t >= BEAT.boom + 0.32 && body.form < 0.5) {
-      // (in the smoke of it: the devil)
-      body.form = 1; body.head = false; body.pinTo(null);
-      for (let i = 0; i < 14; i++) fx.spawn({ kind: 2, x: me.pos.x + rnd(0.8), y: me.pos.y + 1.2 * S + rnd(0.7), z: me.pos.z + rnd(0.8), vx: rnd(1), vy: 0.8 + Math.random(), vz: rnd(1), life: 1.6 + Math.random(), size: [0.6, 1.8], colour: [0.08, 0.07, 0.07], alpha: 0.55, drag: 1.2 });
-    }
-    if (t >= BEAT.boom && t < BEAT.pose) { W.armR.at = [-0.35, 1.0, 0.18]; W.head = [0, 0, 0]; W.chest = [-6, 0, 0]; snap = 6; }
+    if (t >= BEAT.boom && t < BEAT.pose) { W.armR = { at: [-0.3, 1.02, 0.2], bend: [-1, -0.3, -0.5] }; W.head = [-6, 0, 0]; W.neck = [0, 0, 0]; W.chest = [-6, 0, 0]; snap = 6; }
     if (t >= BEAT.pose) {
-      // (the pose: her head on one side, her right arm out and down, the left hanging, her weight on one leg)
-      snap = 7;
-      W.hips = [0.035, -0.005, 0]; W.hipTurn = [0, 4, 5]; W.chest = [3, -4, 7]; W.neck = [6, 0, 6]; W.head = [16, -6, 14];
-      W.armR = { at: [-0.56, 0.97, 0.1], bend: [-0.3, -0.3, -1] }; W.armL = { at: [0.155, 0.86, 0.15], bend: [1, -0.2, -0.4] };
-      feetAt = [[0.12, -0.01], [-0.005, 0.07]];
+      // (the pose: her head lifted and a little on one side, her arms opened down and out from her, the palms forward)
+      snap = 6;
+      W.hips = [0.02, 0, 0]; W.hipTurn = [0, 4, 3]; W.chest = [-2, -3, 4]; W.neck = [2, 0, 4]; W.head = [4, -6, 8];
+      W.armR = { at: [-0.44, 0.99, 0.14], bend: [-0.4, -0.2, -1] }; W.armL = { at: [0.37, 0.96, 0.12], bend: [0.4, -0.2, -1] };
+      feetAt = [[0.1, 0.0], [-0.03, 0.06]];
       if (t > BEAT.pose + 0.6) { hud?.show(true); hud?.life(1); }
     }
     feetFrame(dt);
     dress(dt);
-    // the eye: to her face, close, as she pulls the pin; back, as her head goes up; on her as she stands
-    const tall = 1.66 * S, face = tmp2.copy(spawn).setY(spawn.y + tall * 0.88);
+    // the eye: to her face and her hand, close, as the flame stands on it; back, as she takes fire; on her as she stands
+    const tall = TALL * S, face = tmp2.copy(spawn).setY(spawn.y + tall * 0.82);
     const eyeAt = (back, across, up) => { view.eye.copy(spawn).addScaledVector(toC, back).addScaledVector(sideC, across); view.eye.y = Math.max(spawn.y, ground(view.eye.x, view.eye.z)) + up; };
     if (s < BEAT.reach - BEAT.pop - 0.6) { eyeAt(5.2, 0.9, 1.6); view.target.copy(spawn).setY(spawn.y + tall * 0.62); }
     const close = t >= BEAT.reach - 1.2 && t < BEAT.boom + 0.1;
     cineFov += ((close ? -24 : 0) - cineFov) * Math.min(1, dt * (close ? 3 : 6));
-    if (close) { eyeAt(1.45, -0.35, tall * 0.84); view.target.copy(face).setY(face.y - 0.18); view.target.addScaledVector(sideC, -0.12); }
+    if (close) { eyeAt(1.7, -0.5, tall * 0.74); view.target.copy(face).setY(face.y - 0.16); view.target.addScaledVector(sideC, -0.14); }
     else if (t < BEAT.pose) { eyeAt(4.8, -0.8, 1.7); view.target.copy(spawn).setY(spawn.y + tall * 0.72); }
     else { const k = smooth(t, BEAT.pose, BEAT.free); eyeAt(lerp(3.4, 3.8, k), 0.0, tall * 0.5); view.target.copy(spawn).setY(spawn.y + tall * 0.5); cineFov += (-18 - cineFov) * Math.min(1, dt * 3); }
     if (t >= BEAT.free) {
@@ -1084,11 +1003,10 @@ export function createReze({ air, world, ruin, fx, fire, scene, camera, walker, 
       say('fight', { p: me.pos.clone() });
     }
   }
-  /** Brought down: to her knees; the fuse in her burns down; and she goes up, and is gone. */
+  /** Brought down: to her knees; she burns down; and she goes up, and is gone. */
   function fall() {
     if (phase !== 'fight') return;
-    phase = 'fall'; t = 0; act = null; hover = 0; grabLock = false; viewWant = 0; cineFov = 0; torpWant = 0; me.alive = false; entities.remove(me); life = 0;
-    if (sundered.on) mend();
+    phase = 'fall'; t = 0; act = null; hover = 0; grabLock = false; viewWant = 0; cineFov = 0; armWant = 0; veilWant = 0; me.alive = false; entities.remove(me); life = 0;
     hud?.life(0); say('fall', { p: me.pos.clone() });
   }
   function fallFrame(dt) {
@@ -1097,7 +1015,7 @@ export function createReze({ air, world, ruin, fx, fire, scene, camera, walker, 
     const k = smooth(t, 0, 0.6);
     W.hips = [0, -0.42 * k, -0.05 * k]; W.chest = [28 * k, 0, 0]; W.head = [30 * k, 0, -10 * k]; W.armL.at = [0.25, 0.55, 0.2]; W.armR.at = [-0.25, 0.55, 0.2];
     act = { kind: 'kneel', kneel: k, t: 0, dur: 9 };
-    body.own.uFuse.value = body.wholeOwn.uFuse.value = 1;
+    body.own.uFuse.value = 1; fissWant = 1;
     if (t > 0.8 && t < 2.6 && Math.random() < dt * 6) fx.spawn({ kind: 1, x: me.pos.x + rnd(0.3), y: me.pos.y + 1.3 * S, z: me.pos.z + rnd(0.3), vx: rnd(2), vy: 2 + Math.random() * 2, vz: rnd(2), life: 0.4, size: [0.06, 0.03], colour: [1.9, 1, 0.3], grav: -8 });
     feetFrame(dt); dress(dt);
     act = null;
@@ -1106,13 +1024,13 @@ export function createReze({ air, world, ruin, fx, fire, scene, camera, walker, 
       boom(tmp.copy(me.pos).setY(me.pos.y + 1.1 * S), 3.6, { power: 0.3, dark: 0.7 });
       gone = 0.01; hud?.show(false); hud?.end(true); say('gone', { p: me.pos.clone() });
     }
-    if (gone > 0) { gone = Math.min(1, gone + dt * 2.2); body.own.uGone.value = body.wholeOwn.uGone.value = gone; }
+    if (gone > 0) { gone = Math.min(1, gone + dt * 2.2); body.own.uGone.value = gone; }
     if (t > 7) { hud?.end(false); api.clear(); }
   }
   /** She has felled whoever called her: she turns from them, and goes up, and is gone. */
   function depart() {
     if (phase !== 'fight') return;
-    phase = 'depart'; t = 0; act = null; hover = 0; grabLock = false; viewWant = 0; cineFov = 0; torpWant = 0; me.alive = false; entities.remove(me); unsunder(); body.root.visible = true;
+    phase = 'depart'; t = 0; act = null; hover = 0; grabLock = false; viewWant = 0; cineFov = 0; armWant = 0; veilWant = 0; me.alive = false; entities.remove(me); body.root.visible = true;
     say('depart', { p: me.pos.clone() });
   }
   function departFrame(dt) {
@@ -1120,7 +1038,7 @@ export function createReze({ air, world, ruin, fx, fire, scene, camera, walker, 
     stance(dt); W.head = [12, 0, -22]; W.armR.at = [-0.32, 1.65, 0.25];
     feetFrame(dt); dress(dt);
     if (t > 1.3 && !gone) { boom(tmp.copy(me.pos).setY(me.pos.y + 1), 2.6, { power: 0.2, dark: 0.7 }); gone = 0.01; hud?.show(false); }
-    if (gone > 0) { gone = Math.min(1, gone + dt * 3); body.own.uGone.value = body.wholeOwn.uGone.value = gone; }
+    if (gone > 0) { gone = Math.min(1, gone + dt * 3); body.own.uGone.value = gone; }
     if (t > 2.6) api.clear();
   }
 
@@ -1130,7 +1048,7 @@ export function createReze({ air, world, ruin, fx, fire, scene, camera, walker, 
     get phase() { return phase; },
     get ready() { return Boolean(body); }, whenReady: ready,
     get busy() { return phase !== 'idle'; },
-    get label() { return 'Reze'; }, get tip() { return ''; },
+    get label() { return 'Lize'; }, get tip() { return ''; },
     toggle() { return false; },
     get life() { return life / LIFE; },
     get charge() { return phase === 'ritual' ? clamp(held / COMMIT, 0, 1) : 0; },
@@ -1139,9 +1057,9 @@ export function createReze({ air, world, ruin, fx, fire, scene, camera, walker, 
     get at() { return me.pos; },
     view,
     /** (for looking into what she is doing) */
-    get debug() { return { phase, act: act ? `${act.kind} ${(act.t / act.dur).toFixed(2)}` : '-', life: Math.round(life), y: +me.pos.y.toFixed(2), grounded, vel: +Math.hypot(vel.x, vel.z).toFixed(1), pieces: sundered.pieces.length, form: body?.form ?? -1 }; },
-    get pieces() { return sundered.on ? sundered.pieces.length : 0; },
-    get sundered() { return sundered.on; },
+    get debug() { return { phase, act: act ? `${act.kind} ${(act.t / act.dur).toFixed(2)}` : '-', life: Math.round(life), y: +me.pos.y.toFixed(2), grounded, vel: +Math.hypot(vel.x, vel.z).toFixed(1), veil: +veil.toFixed(2) }; },
+    get pieces() { return 0; },
+    get sundered() { return false; },
     get body() { return body; },
     hold(down, dt, realDt, feet0, way) {
       if (phase === 'idle') { if (!down || cool > 0 || !prepared) return; start(feet0, way); }
@@ -1158,20 +1076,22 @@ export function createReze({ air, world, ruin, fx, fire, scene, camera, walker, 
     slashed() { return false; },
     shrine(C, R) { shrine(C, R); },
     harm(kind, amount, at = null, dir = null, push = 0, lift = 0) { takes({ kind, amount, at, dir, push, lift }); },
-    marks() { return me.alive && body && !sundered.on ? [body.at('Hips', V()), body.at('Chest', V()), body.at('Head', V())] : me.alive && sundered.on ? [sundered.centre.clone()] : []; },
+    marks() { return me.alive && body && veil < 0.6 ? [body.at('Hips', V()), body.at('Chest', V()), body.at('Head', V())] : []; },
     /** (for trying it: what she does next) */
-    force(kind) { if (phase === 'fight') { if (kind === 'escape') escape(); else begin(kind, { dur: { punch: 0.62, kick: 0.66, burst: 0.95, dash: 0.75, throw: 0.95, chain: 1.25, snap: 1.5, dive: 3.2, fireworks: 5.2, flick: 1.15, torpedo: 9, grab: 99 }[kind] ?? 1 }); } },
+    force(kind) { if (phase === 'fight') { if (kind === 'escape') escape(); else begin(kind, { dur: { punch: 0.62, kick: 0.66, burst: 0.95, dash: 0.75, throw: 0.95, chain: 1.25, snap: 1.5, dive: 3.2, fireworks: 5.2, flick: 1.15, lance: 9, ashstep: 9, grab: 99 }[kind] ?? 1 }); } },
+    /** (for looking at her: she stands, and does nothing of herself) */
+    set still(v) { still = Boolean(v); },
     /** (for trying it: whether she has hold of them) */
     get holding() { return act?.kind === 'grab' && act.stage === 'hold'; },
     /** (for trying it: straight to the fight, there) */
-    skip(at, faceTo) { if (!body) return; spawn.copy(at); caster.copy(faceTo); manifest(); body.form = 1; body.head = false; body.pinTo(null); phase = 'fight'; me.alive = true; entities.add(me); hud?.show(true); hud?.life(1); },
+    skip(at, faceTo) { if (!body) return; spawn.copy(at); caster.copy(faceTo); manifest(); fissK = fissWant = 1; phase = 'fight'; me.alive = true; entities.add(me); hud?.show(true); hud?.life(1); },
     clear() {
       me.alive = false; entities.remove(me);
       phase = 'idle'; t = 0; if (act?.kind === 'grab') player.release(me); act = null; hover = 0; lockK = false; grabLock = false; viewWant = 0; view.k = 0; cineFov = 0; sparks.length = 0; endFor = 0; gone = 0; white = 0;
-      unsunder(); queue.length = 0; fuse.on = false;
+      queue.length = 0; fuse.on = false; veil = veilWant = 0; me.solid = true;
       for (const b of bombs) { b.on = false; b.m.visible = false; }
       for (const m of marks) { m.on = false; m.m.visible = false; }
-      if (body) { body.root.visible = false; body.own.uGone.value = body.wholeOwn.uGone.value = 0; body.own.uFuse.value = body.wholeOwn.uFuse.value = 0; }
+      if (body) { body.root.visible = false; body.own.uGone.value = 0; body.own.uFuse.value = 0; }
       U.uPush.value[1].w = 0;
       hud?.show(false); hud?.quiet(); hud?.end(false); hud?.rage(false);
       cool = 0.6;
@@ -1185,7 +1105,7 @@ export function createReze({ air, world, ruin, fx, fire, scene, camera, walker, 
       view.k += (viewWant - view.k) * Math.min(1, realDt * (viewWant > view.k ? 2.2 : 1.6));
       bombsFrame(dt); marksFrame(dt); queueFrame(dt); sparksFrame(dt);
       if (!body) return;
-      body.own.uHit.value = body.wholeOwn.uHit.value = hitK; body.own.uBurn.value = body.wholeOwn.uBurn.value = burn;
+      body.own.uHit.value = hitK; body.own.uBurn.value = burn;
       if (phase === 'ritual') { viewWant = 0; return; }
       if (phase === 'summon') { summonFrame(dt); return; }
       if (phase === 'fall') { fallFrame(dt); return; }
@@ -1194,16 +1114,16 @@ export function createReze({ air, world, ruin, fx, fire, scene, camera, walker, 
       t += dt;
       burn = Math.max(0, burn - dt * 0.04);
       rage = 1 - life / LIFE;
-      body.own.uAnger.value = body.wholeOwn.uAnger.value = smooth(rage, 0.55, 0.85) * 0.5;
+      body.own.uAnger.value = smooth(rage, 0.55, 0.85) * 0.5;
       hud?.life(clamp(life / LIFE, 0, 1)); hud?.rage(life / LIFE < 0.42);
       if (player.felled) { depart(); return; }
       // (she let go of them, whatever made her: the eye is theirs again)
       if (grabLock && act?.kind !== 'grab') { player.release(me); grabLock = false; viewWant = 0; cineFov = 0; }
       shrineFrame(dt);
-      if (sundered.on) { sunderFrame(dt); return; }
       for (const k in coolOf) coolOf[k] -= dt;
       stance(dt);
-      if (!act) {
+      if (!act && still) { yaw += wrap(Math.atan2(target().x - me.pos.x, target().z - me.pos.z) - yaw) * Math.min(1, dt * 8); }
+      else if (!act) {
         idleFor -= dt;
         // (between moves: a moment, less the lower she is brought; moving the while)
         const T = target(), d = Math.hypot(T.x - me.pos.x, T.z - me.pos.z);
@@ -1212,9 +1132,11 @@ export function createReze({ air, world, ruin, fx, fire, scene, camera, walker, 
         if (idleFor <= 0 && grounded) { idleFor = (0.25 + 0.5 * Math.random()) * (0.55 + 0.45 * life / LIFE); choose(); }
       }
       // (they are up in the air, near enough: she goes up and takes them)
-      if ((!act || ['run', 'flinch', 'land', 'snap', 'throw', 'flick', 'chain', 'hop'].includes(act.kind)) && (coolOf.grab ?? 0) <= 0 && aloft() && Math.hypot(target().x - me.pos.x, target().z - me.pos.z) < 20) { coolOf.grab = 11; begin('grab', { dur: 99 }); }
-      fissWant = act && !['run', 'flinch', 'land', 'hop'].includes(act.kind) ? 1 : 0.3;
-      if (act?.kind !== 'torpedo') torpWant = 0;
+      if ((!act || ['run', 'flinch', 'land', 'snap', 'throw', 'flick', 'chain', 'hop'].includes(act.kind)) && (coolOf.grab ?? 0) <= 0 && !still && aloft() && Math.hypot(target().x - me.pos.x, target().z - me.pos.z) < 20) { coolOf.grab = 11; begin('grab', { dur: 99 }); }
+      fissWant = act && !['run', 'flinch', 'land', 'hop'].includes(act.kind) ? 1 : 0.4;
+      if (act?.kind !== 'lance' && act?.kind !== 'ashstep') armWant = 0;
+      if (act?.kind !== 'ashstep') veilWant = 0;
+      me.solid = veil < 0.6;
       if (act) actFrame(dt);
       physics(dt);
       feetFrame(dt);

@@ -1043,9 +1043,9 @@ export function createSound({ offline = 0 } = {}) {
     return v;
   }
   function mhEnd(over = 0.8) { const v = mh; if (!v) return; const at = t(); v.bus.gain.cancelScheduledValues(at); v.bus.gain.setTargetAtTime(0, at, over / 3); for (const s of v.stuff) { try { s.stop(at + over * 2 + 0.1); } catch { /* done */ } } mh = null; }
-  // Reze: each word a dry low note under a breath; the fuse a hiss running out over the ground; the pin a small bright
-  // click of steel; every explosion a crack and a boom, the bigger the deeper and the longer, and what it breaks.
-  function rezeCue(o) {
+  // Lize: each word a dry low note under a breath; the embers a hiss running out over the ground; her hand closing a
+  // small bright click; every explosion a crack and a boom, the bigger the deeper and the longer, and what it breaks.
+  function lizeCue(o) {
     const at = t(), w = o.what, h = heardAt(o.p), pan = h.pan, nr = o.p ? 0.25 + 0.75 * h.near : 1;
     if (w === 'word') { bell(at, [130.8, 116.5, 98][o.n] ?? 98, o.n === 2 ? 0.35 : 0.2, o.n === 2 ? 4 : 2.5, head); voiceBreath(at + 0.02, 0.8 + 0.2 * o.n, 0.25, 500, 1100); }
     else if (w === 'commit') {
@@ -1286,7 +1286,7 @@ export function createSound({ offline = 0 } = {}) {
   }
   function cue(what, o) {
     if (what === 'mahoraga') { mahoragaCue(o); return; }
-    if (what === 'reze') { rezeCue(o); return; }
+    if (what === 'lize') { lizeCue(o); return; }
     if (what === 'lance') { lanceCue(o); return; }
     if (what.startsWith('gather')) { moonCue(what, o); return; }
     const at = t();
