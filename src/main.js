@@ -63,6 +63,7 @@ import { createGuardian, STAND } from './guardian.js';
 import { createEntities, createPlayer } from './entities.js';
 import { createMahoraga } from './mahoraga.js';
 import { createBook } from './book.js';
+import { CITY, goTo } from './place.js';
 
 const q = new URLSearchParams(location.search);
 // (how much of the meadow this machine is given: quality.js)
@@ -1010,6 +1011,8 @@ if (!capture) {
         music && { do: 'music', text: 'Music', value: SET.music ? 'on' : 'off' },
         music && !begun && { do: 'piece', text: 'Piece', value: music.pieces.find((p) => p.id === SET.piece)?.name ?? '', off: !SET.music || !SET.sound },
         { do: 'view', text: 'View', value: SET.behind ? 'from behind him' : 'through his eyes' },
+        // (where it is played: the meadow, or Shibuya; changing it begins again there)
+        { do: 'place', text: 'Map', value: CITY ? 'Shibuya' : 'the meadow' },
         { do: 'quality', text: 'Quality', value: grade.fixed ? grade.name : GRADES.includes(SET.quality) ? SET.quality : `auto (${grade.name})`, off: grade.fixed },
         dev && { do: 'look', text: 'Looking about', value: LOOKS[SET.look] ?? 'as made' },
         { do: 'padkind', text: 'Controller shown as', value: KINDS.find(([k]) => k === SET.pad)?.[1] ?? KINDS[0][1] },
@@ -1060,6 +1063,7 @@ if (!capture) {
       else if (act === 'sound') { SET.sound = !SET.sound; settle(); menu.draw(); }
       else if (act === 'quality') { const all = ['auto', ...GRADES.slice().reverse()]; SET.quality = all[(all.indexOf(SET.quality) + 1) % all.length]; settle(); menu.draw(); }
       else if (act === 'music') { SET.music = !SET.music; settle(); menu.draw(); }
+      else if (act === 'place') goTo(CITY ? 'meadow' : 'shibuya');
       else if (act === 'menus') { const i = MENUS.findIndex(([k]) => k === SET.menu); SET.menu = MENUS[(i + 1) % MENUS.length][0]; settle(); menu.draw(); setTimeout(() => sound?.cue('menu', { what: 'choose', set: SET.menu }), 260); }
       else if (act === 'piece') { const all = music.pieces, i = all.findIndex((p) => p.id === SET.piece); SET.piece = all[(i + 1) % all.length].id; settle(); menu.draw(); }
       else if (act === 'view') { SET.behind = !SET.behind; settle(); menu.draw(); }

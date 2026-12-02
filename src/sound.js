@@ -13,6 +13,7 @@ import { FALL, HEIGHTS } from './blast.js';
 import { SHUT } from './hole.js';
 import { BOB } from './player.js';
 import { SITES } from './structures.js';
+import { CITY } from './place.js';
 
 // The rate the sound is made at. A sound card may run at another (44.1 kHz is common, a headset on a call far lower):
 // the browser is asked for this one all the same and converts, so it sounds as it was made. If it will not, the
@@ -1667,7 +1668,7 @@ export function createSound({ offline = 0 } = {}) {
     burnt /= 17; frozen /= 17; lush /= 17; wet /= RING.length;
     for (let i = 1; i < world.trees.length; i++) { const tr = world.trees[i]; if (tr.down || tr.burnt > 0.8 || !tr.clumps?.length) continue; near = Math.max(near, 1 - (Math.hypot(tr.x - f.x, tr.z - f.z) - (tr.r ?? 2) - 1) / 12); }
     near = Math.max(0, Math.min(1, near));
-    const mill = Math.max(0, 1 - Math.hypot(SITES.mill[0] - f.x, SITES.mill[1] - f.z) / 22), k = 1.2;
+    const mill = CITY ? 0 : Math.max(0, 1 - Math.hypot(SITES.mill[0] - f.x, SITES.mill[1] - f.z) / 22), k = 1.2;
     to(place.birds.g.gain, 2.4 * life * (1 - 0.85 * frozen) * (1 - 0.8 * burnt) * (1 + 0.5 * lush), k);
     to(place.trees.g.gain, 0.8 * near * (0.2 + 0.8 * life), k);
     to(place.grass.g.gain, 0.8 * world.grassAt(f.x, f.z) * (1 - burnt) * (1 - frozen), k);

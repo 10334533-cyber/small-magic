@@ -12,6 +12,7 @@ import { ball, block, knead, put, roll, sstep } from '../shape.js';
 import { AIR, GROUND, MAP, SUN, shadowed } from '../air.js';
 import { createGrass, createFlowers } from '../grass.js';
 import { createPaint, createDabs, createSolids } from '../paint.js';
+import { CITY } from '../place.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 const TAU = Math.PI * 2, C = (hex) => new THREE.Color(hex);
@@ -46,9 +47,11 @@ const streamLine = new THREE.CatmullRomCurve3(STREAM.map(([x, z]) => V(x, 0, z))
 const wayLine = new THREE.CatmullRomCurve3(WAY.map(([x, z]) => V(x, 0, z))).getPoints(60).map((p) => [p.x, p.z]);
 const nearStream = along(streamLine), nearWay = along(wayLine);
 /** How far inside the water's edge (x, z) is: above 0 in the stream or the pond. */
-const wet = (x, z) => Math.max(1.7 - nearStream(x, z), POND[2] - Math.hypot(x - POND[0], z - POND[1]) + 1.2 * noise(x * 0.3, z * 0.3));
+const wet = (x, z) => CITY ? -99 : Math.max(1.7 - nearStream(x, z), POND[2] - Math.hypot(x - POND[0], z - POND[1]) + 1.2 * noise(x * 0.3, z * 0.3));
 
 function raw(x, z) {
+  // (the city: level, above any water, and hills far off about it to close the view)
+  if (CITY) { const r = Math.hypot(x - HOME[0], z - HOME[1]); return 0.6 + sstep(170, 320, r) * (14 + 20 * noise(x * 0.0042 + 11, z * 0.0042) + 7 * noise(x * 0.012, z * 0.012 + 3)); }
   const w = wet(x, z), r = Math.hypot(x - HOME[0], z - HOME[1]);
   // (the land lies low and level by the water, and rolls away from it)
   const roll_ = sstep(-1, -14, w);
@@ -322,6 +325,7 @@ export async function createWorld({ air, scene, say, turn, grade = null }) {
       // (and thickest of all in a garden)
       const drift = Math.max(0.07 + 0.62 * sstep(0.12, 0.6, noise(x * 0.035 + 50, z * 0.035) + 0.5 * noise(x * 0.11, z * 0.11 + 9)), sstep(0, 0.5, inside(GARDENS, x, z))) * (1 - path) * (1 - shore);
       const grass = (1 - path) * sstep(WATER + 0.02, WATER + 0.22, y) * (1 - 0.55 * sstep(3.2, 1.6, ring));
+      if (CITY) { kind[k] = 255; kind[k + 1] = 0; kind[k + 2] = 0; kind[k + 3] = 0; continue; }
       kind[k] = path * 255; kind[k + 1] = shore * 255; kind[k + 2] = drift * 255; kind[k + 3] = grass * 255;
     }
     const tex = (data, format, type) => { const t = new THREE.DataTexture(data, N, N, format, type); t.magFilter = t.minFilter = THREE.LinearFilter; t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; t.needsUpdate = true; return t; };
@@ -432,6 +436,30 @@ export async function createWorld({ air, scene, say, turn, grade = null }) {
   lCol = mix(lCol, mix(uAsh * 0.7, vec3(0.2, 0.19, 0.18), smoothstep(0.4, 0.72, aNoise(xz * 1.9 + 11.0)) * 0.7 * lSt.r), max(lSt.r, min(1.0, lSt.b * 1.7)) * 0.92);
   lCol = mix(lCol, uEarth * (0.82 + 0.36 * smoothstep(0.3, 0.7, aNoise(xz * 1.3))), lKind.r);
   lCol = mix(lCol, mix(uSand, uEarth * 0.55, smoothstep(0.3, 0.8, aNoise(xz * 0.8))), lKind.g);
+  // (the city: its ground is asphalt, pavement and plaza, worked out here from where it is: two avenues crossing at
+  // the middle in a scramble crossing, its stripes across each arm and corner to corner over it, and side streets
+  // every hundred metres; place.js)
+  ${CITY ? `{
+    float cx = abs(xz.x), cz = abs(xz.y);
+    vec2 cg = mod(xz + 50.0, 100.0) - 50.0;
+    float cRoad = max(max(step(cz, 11.0), step(cx, 11.0)), max(step(abs(cg.x), 4.5), step(abs(cg.y), 4.5)) * step(30.0, max(cx, cz)));
+    float cWalk = max(max(step(cz, 15.5), step(cx, 15.5)), max(step(abs(cg.x), 7.5), step(abs(cg.y), 7.5)) * step(30.0, max(cx, cz))) * (1.0 - cRoad);
+    vec3 cAsph = vec3(0.13, 0.135, 0.15) * (0.82 + 0.32 * aNoise(xz * 0.9) + 0.12 * aNoise(xz * 7.0));
+    vec3 cPave = vec3(0.56, 0.55, 0.53) * (0.9 + 0.14 * aNoise(xz * 2.0));
+    cPave *= 1.0 - 0.16 * max(step(fract(xz.x * 1.25), 0.05), step(fract(xz.y * 1.25), 0.05));
+    vec3 cLot = vec3(0.42, 0.41, 0.4) * (0.9 + 0.12 * aNoise(xz * 1.3));
+    vec3 cc = mix(mix(cLot, cPave, cWalk), cAsph, cRoad);
+    // the crossing's stripes: across each arm (a ladder of white bars), and from corner to corner over the middle
+    float cArm = max(step(11.5, cx) * step(cx, 16.0) * step(cz, 11.0) * step(0.5, fract(xz.y * 0.85)), step(11.5, cz) * step(cz, 16.0) * step(cx, 11.0) * step(0.5, fract(xz.x * 0.85)));
+    float cd1 = abs(xz.x - xz.y) * 0.7071, cd2 = abs(xz.x + xz.y) * 0.7071;
+    float cDiag = step(cx, 11.0) * step(cz, 11.0) * max(step(cd1, 2.2) * step(0.5, fract((xz.x + xz.y) * 0.6)), step(cd2, 2.2) * step(0.5, fract((xz.x - xz.y) * 0.6)));
+    // (lines down the avenues: dashed between the lanes, solid at the stop lines)
+    float cLane = max(step(cz, 0.12) * step(16.5, cx) * step(fract(xz.x * 0.12), 0.5), step(cx, 0.12) * step(16.5, cz) * step(fract(xz.y * 0.12), 0.5));
+    float cStop = max(step(abs(cx - 17.0), 0.25) * step(cz, 11.0), step(abs(cz - 17.0), 0.25) * step(cx, 11.0));
+    float cWhite = max(max(cArm, cDiag), max(cLane, cStop)) * (0.85 + 0.15 * aNoise(xz * 3.0));
+    cc = mix(cc, vec3(0.86, 0.86, 0.84), cWhite * cRoad);
+    lCol = mix(lCol, cc, inMap);
+  }` : ''}
   // Dug ground. What is under the meadow lies in layers, and a hole shows them as rings down its sides: a dark line of
   // topsoil under the turf, brown earth, ochre clay, and stony ground at the bottom of a deep one. Earth thrown out
   // and heaped is loose: brown, and dark where it is damp. (None of it is one flat colour, and its edge is ragged.)
@@ -696,6 +724,7 @@ export async function createWorld({ air, scene, say, turn, grade = null }) {
     for (let i = 0; i < 2; i++) clump(V(x + (R() - 0.5) * r * 1.5, y + r * 0.34, z + (R() - 0.5) * r * 1.5), r * 0.62, pal, mid, { leaf: 0.15, dens: 170, squash: 0.7 });
     end();
   }
+  if (!CITY) {
   tree(-9, 15, { h: 11.5, spread: 5.2, lean: -0.6 });
   tree(12.5, 21, { h: 9, spread: 4.2, pal: WARM });
   tree(-23, -2, { h: 10, spread: 4.6, pal: WARM, lean: 0.5 });
@@ -711,6 +740,7 @@ export async function createWorld({ air, scene, say, turn, grade = null }) {
   for (const [x, z, h] of [[-40, -14, 17], [-44, -3, 15], [39, -26, 17], [43, -12, 14.5], [-33, -43, 16], [18, -55, 17.5], [-12, -58, 15.5], [-46, 12, 16], [46, 6, 15]]) pine(x, z, h);
   for (const [x, z, r] of [[-12.5, 12, 1.1], [15, 18.5, 0.9], [-20, 1, 1.0], [25.5, -10, 1.1], [-17, -22, 0.9], [9, 9.5, 0.8], [-7, -6, 0.9], [12, -20, 1.0], [-27, 13, 1.1], [33, 20, 1.0], [-3, -40, 0.9], [22, -33, 1.0], [26, 14, 0.8]]) bush(x, z, r, R() < 0.4 ? WARM : GREEN);
 
+  }
   // ===================================================================================================== rocks and stones
   say('Setting the stones');
   await turn();
@@ -721,11 +751,11 @@ export async function createWorld({ air, scene, say, turn, grade = null }) {
     solids.add(put(g, x, ground(x, z) + s * (0.3 - sink), z, R() * 6), any(ROCK), { scale: 0.9 / s + 0.5, moss: 0.4 });
     if (s > 0.7) colliders.push({ x, z, r: s * 0.85 });
   }
-  for (const [x, z, s] of [[-5.5, 6.5, 0.9], [-7, 5.4, 0.5], [4.5, 2.2, 0.7], [6, 6.2, 1.1], [13, 1, 0.8], [27, 7, 1.3], [24.5, 11.5, 0.7], [-18, 6.5, 1.0], [-21, 3.2, 0.6], [-3.5, 20, 0.6], [8, -8, 1.4], [9.6, -9.6, 0.6], [-10, -14, 0.9], [18, -24, 1.2], [-25, -16, 1.5], [-26.6, -14.2, 0.7], [33, -2, 1.0], [-30, 8, 0.8]]) boulder(x, z, s);
+  for (const [x, z, s] of CITY ? [] : [[-5.5, 6.5, 0.9], [-7, 5.4, 0.5], [4.5, 2.2, 0.7], [6, 6.2, 1.1], [13, 1, 0.8], [27, 7, 1.3], [24.5, 11.5, 0.7], [-18, 6.5, 1.0], [-21, 3.2, 0.6], [-3.5, 20, 0.6], [8, -8, 1.4], [9.6, -9.6, 0.6], [-10, -14, 0.9], [18, -24, 1.2], [-25, -16, 1.5], [-26.6, -14.2, 0.7], [33, -2, 1.0], [-30, 8, 0.8]]) boulder(x, z, s);
   // the ring of standing stones on the rise
   const stones = [];
   {
-    const [cx, cz] = CIRCLE, n = 7;
+    const [cx, cz] = CIRCLE, n = CITY ? 0 : 7;
     for (let i = 0; i < n; i++) {
       const a = (i / n) * TAU + 0.35, x = cx + Math.cos(a) * 6.2, z = cz + Math.sin(a) * 6.2, y = ground(x, z), h = 2.7 + 1.1 * R(), w = 0.95 + 0.35 * R(), d = 0.5 + 0.2 * R(), face = Math.atan2(cx - x, cz - z);
       const fallen = i === 4;
@@ -736,8 +766,8 @@ export async function createWorld({ air, scene, say, turn, grade = null }) {
       colliders.push({ x, z, r: fallen ? 1.2 : 0.7 });
       if (!fallen) stones.push({ x, y, z, h, d, face });
     }
-    solids.add(put(knead(turned_(1.5, 0.5), 0.05, 1.5, seed++, 4, 0.6), cx, ground(cx, cz) - 0.05, cz), ROCK[1], { scale: 0.8, moss: 0.3 });
-    colliders.push({ x: cx, z: cz, r: 1.5 });
+    if (!CITY) solids.add(put(knead(turned_(1.5, 0.5), 0.05, 1.5, seed++, 4, 0.6), cx, ground(cx, cz) - 0.05, cz), ROCK[1], { scale: 0.8, moss: 0.3 });
+    if (!CITY) colliders.push({ x: cx, z: cz, r: 1.5 });
   }
   function turned_(r, h) { const g = block(r * 2, h, r * 2, 0.16, 0.3); return g.translate(0, h / 2, 0); }
 

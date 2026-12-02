@@ -22,6 +22,16 @@ function lookOf(p) {
   const r = p.role, m = p.mat;
   if (m === 'earth') return [r === 'sod' ? 11 : 12, '#80603f'];
   if (r === 'paving') return [6, '#b7ab96'];
+  // (the city's: place.js, structures.js buildCity)
+  if (r === 'slab' || r === 'concrete') return [2, r === 'slab' ? '#8e8c88' : '#a9a7a2'];
+  if (r === 'facade') return [2, '#c9c6bf'];
+  if (r === 'window-warm') return [13, '#ffcf8a'];
+  if (r === 'window-cool') return [13, '#a9d8ff'];
+  if (r === 'window-shop') return [13, '#fff1d6'];
+  if (r === 'window-dark') return [9, '#28323d'];
+  if (r === 'screen') return [14, '#7fe0ff'];
+  if (r === 'frame') return [2, '#5a5c60'];
+  if (r?.startsWith('neon-')) return [14, { pink: '#ff4fb4', cyan: '#4ff2ff', green: '#5cf07a', yellow: '#ffe14f', sign: '#ff5a4f' }[r.slice(5)] ?? '#ffffff'];
   if (r === 'pillar') return [0, '#7d6c58'];
   if (r === 'footing') return [0, '#8d877b'];
   // (the golem's eyes and the core in its breast: a light behind them, red)
@@ -123,7 +133,12 @@ export async function createRuin({ air, meadow, scene, fx, say, turn, slowCard =
   float grey = 1.0, glow = 0.0;
   // how far above the ground this is: the foot of a wall is damp, and green
   float pUp = vWorld.y - texture2D(tHeight, mapUv(vWorld.xz)).r, damp = 1.0 - smoothstep(0.0, 1.5, pUp + (aNoise(vWorld.xz * 1.7 + vWorld.y) - 0.5) * 0.9);
-  if (look > 10.5) {
+  if (look > 12.5) {
+    // the city's lit glass (13): flat, a little brighter toward its top, the mullions dark down it; its neon and its
+    // screens (14): all light, breathing a little
+    if (look < 13.5) { float mull = 1.0 - smoothstep(0.0, 0.035, abs(fract(along * 0.75 + 0.5) - 0.5)); pAlb = vTint * 0.3; glow = (0.7 + 0.3 * vSeed.x + 0.25 * smoothstep(-1.0, 1.0, uv.y)) * (1.0 - 0.85 * mull); }
+    else { pAlb = vTint * 0.45; glow = 1.35 + 0.15 * sin(uNow * 2.6 + vSeed.x * 6.28); }
+  } else if (look > 10.5) {
     // earth broken out of the meadow: clods all through, a darker line of topsoil under the face that was uppermost,
     // and on a sod that face still has its turf, the green of the meadow where it lies
     pAlb = vTint * (0.78 + 0.4 * smoothstep(0.25, 0.75, aNoise3(vLocal * 3.2 + vSeed * 20.0))) * (0.9 + 0.2 * vSeed.x);
