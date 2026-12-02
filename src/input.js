@@ -61,6 +61,9 @@ export class Input {
       // (from a pad only: the cast held, a step to the next spell or the last, pause pressed, any button down;
       // the view changed; and the duel's own buttons, `duel`: fire, ward and frost held, the rest pressed this frame)
       cast: null, spell: 0, pause: false, any: false, view: false, duel: null,
+      // (the book of spells: `bookHit`, Tab struck this frame, which opens it or shuts it; `mouse`, how far the mouse
+      // itself has gone this frame, whatever the looking is set to: the book's point of light goes by it)
+      bookHit: this.pressed.has('Tab'), bookHeld: k.has('Tab'), mouse: { x: this.mouse.x, y: this.mouse.y },
     };
     this.mouse.x = this.mouse.y = this.mouse.wheel = 0;
     this.pressed.clear();

@@ -31,18 +31,18 @@ import * as THREE from 'three';
 /** The Colossus is not finished: he is in the game only when the address says ?colossus. */
 export const COLOSSUS = new URLSearchParams(location.search).has('colossus');
 export const SPELLS = [
-  { key: 'earth', name: 'Earth', colour: '#d9933f', pour: false, sides: 3, art: false },
-  { key: 'barrier', name: 'Defensive Magic', colour: '#7fe8ff', pour: false, sides: 6, art: false },
-  { key: 'sky', name: 'Sky Manipulation', colour: '#f0dca0', pour: false, sides: 4, art: false },
-  { key: 'domain', name: 'Domain Expansion', colour: '#ff3b3b', pour: false, sides: 5, art: false },
-  { key: 'zoltraak', name: 'Zoltraak', colour: '#c9a8ff', pour: false, sides: 8, art: false },
-  { key: 'blue', name: 'Blue', colour: '#4f8dff', pour: false, sides: 7, art: false },
-  { key: 'red', name: 'Red', colour: '#ff3b2f', pour: false, sides: 9, art: false },
-  { key: 'time', name: 'Time', colour: '#ffd98a', pour: false, sides: 12 },
-  { key: 'cleave', name: 'Cleave', colour: '#fff1c9', pour: false, sides: 2 },
-  { key: 'purple', name: 'Hollow Purple', colour: '#b46bff', pour: false, sides: 6 },
+  { key: 'earth', name: 'Earth', colour: '#d9933f', pour: false, sides: 3, art: false, says: 'Rings of runes written on the ground wherever you look. Let go, and a pillar of rock rises out of each and goes after your foe; the pillars stand until something breaks them.', cast: 'Hold and look about to write the rings, let go to raise them' },
+  { key: 'barrier', name: 'Defensive Magic', colour: '#7fe8ff', pour: false, sides: 6, art: false, says: 'The world all but stops while you lay hexagons of light where you look. Let go and they stand: a ward that stops what comes through it.', cast: 'Hold and look to lay the ward, let go to set it; the other button raises a sphere about you' },
+  { key: 'sky', name: 'Sky Manipulation', colour: '#f0dca0', pour: false, sides: 4, art: false, says: 'The space where you look is grabbed and drawn out as you turn. Let go and it snaps back; drawn too far, it breaks like glass.', cast: 'Hold and turn to stretch it, let go to snap it back; the other button: Thin Ice Breaker' },
+  { key: 'domain', name: 'Domain Expansion', colour: '#ff3b3b', pour: false, sides: 5, art: false, says: 'A domain rises about you: the Shrine, where everything inside is cut over and over, or Uro\'s Cloth of the Sky.', cast: 'Hold, then press 1 or 2 for the Shrine, 3 for the Cloth of the Sky; with 4 held, the wheel makes it wider or narrower' },
+  { key: 'zoltraak', name: 'Zoltraak', colour: '#c9a8ff', pour: false, sides: 8, art: false, says: 'The world all but stops and you write small circles in the air. Let go, and each looses a beam at what you were looking at, one after another.', cast: 'Hold and look to write the circles, let go to fire them; the other button: the great one' },
+  { key: 'blue', name: 'Blue', colour: '#4f8dff', pour: false, sides: 7, art: false, says: 'A dark bead opens where you aim, and the meadow goes up to it in slabs, stones and trees, crushed into a ball. Let go, and it falls.', cast: 'Hold to gather, let go to drop it; the other button, held, draws a way for it to go' },
+  { key: 'red', name: 'Red', colour: '#ff3b2f', pour: false, sides: 9, art: false, says: 'A cone of force that throws everything before you off its feet. Red meeting Blue makes a Hollow Purple.', cast: 'Press to throw it; the other button looses a red light that bursts where it strikes' },
+  { key: 'time', name: 'Time', colour: '#ffd98a', pour: false, sides: 12, says: 'Everything stops where it is, and you walk on. Wound back, what was broken mends. While it is in hand your stand is at your back.', cast: 'Press to stop time, hold to wind it back, press again to let it go; the right button, your stand\'s blow; held, its rush' },
+  { key: 'cleave', name: 'Cleave', colour: '#fff1c9', pour: false, sides: 2, says: 'A line drawn across the view. Everything it crosses comes apart along it, the hill too, and Mahoraga with it, for a while.', cast: 'Click to stop time, drag the line, let go to cut; the other button throws a lattice of cuts' },
+  { key: 'purple', name: 'Hollow Purple', colour: '#b46bff', pour: false, sides: 6, says: 'Blue and red brought together before you. Once they are one, let go: a sphere goes straight out, and whatever it passes through is gone.', cast: 'Hold to gather, let go to throw' },
   // (on -: the Ten Shadows, held through the words; Oddava's, mahoraga.js)
-  { key: 'mahoraga', name: 'Mahoraga', colour: '#e6d6ae', pour: false, sides: 8, art: false },
+  { key: 'mahoraga', name: 'Mahoraga', colour: '#e6d6ae', pour: false, sides: 8, art: false, says: 'The Ten Shadows: the Divine General Mahoraga. He hunts you, and learns from each attack he survives; the wheel over his head turns, and he grows. Cut him with the Cleave and he puts himself back together.', cast: 'Hold through the four lines to summon him; let go sooner and nothing comes; bring him down to make him yours; once tamed, press - again to switch rituals' },
   { key: 'colossus', name: 'Colossus', colour: '#ffd27a', pour: false, sides: 10, sandbox: true },
 ].filter((s) => s.key !== 'colossus' || COLOSSUS);
 const V = (x, y, z) => new THREE.Vector3(x, y, z);

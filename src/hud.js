@@ -44,9 +44,15 @@ const EMBLEMS = {
   ],
   // a cut across the disc: one thin line, tapering to points, and the disc moved a little along it
   cleave: [{ d: 'M-10.4 7.4 L10.4 -7.4', thin: true }, { d: 'M-8.6 5.2 Q0 0.6 8.6 -5.8 Q0 -0.6 -8.6 5.2 Z', fill: true }],
-  // two lights, one blue and one red, overlapping, and where they overlap a third
   // (Mahoraga's: the eight-handled wheel)
   mahoraga: [{ d: 'M6 0 A6 6 0 1 0 -6 0 A6 6 0 1 0 6 0 Z', thin: true }, { d: 'M2.20 0.00 L9.20 0.00 M1.56 1.56 L6.51 6.51 M0.00 2.20 L0.00 9.20 M-1.56 1.56 L-6.51 6.51 M-2.20 0.00 L-9.20 0.00 M-1.56 -1.56 L-6.51 -6.51 M-0.00 -2.20 L-0.00 -9.20 M1.56 -1.56 L6.51 -6.51', thin: true }, { d: 'M12.10 0.00 A1.5 1.5 0 1 0 9.10 0.00 A1.5 1.5 0 1 0 12.10 0.00 Z M9.00 7.50 A1.5 1.5 0 1 0 6.00 7.50 A1.5 1.5 0 1 0 9.00 7.50 Z M1.50 10.60 A1.5 1.5 0 1 0 -1.50 10.60 A1.5 1.5 0 1 0 1.50 10.60 Z M-6.00 7.50 A1.5 1.5 0 1 0 -9.00 7.50 A1.5 1.5 0 1 0 -6.00 7.50 Z M-9.10 0.00 A1.5 1.5 0 1 0 -12.10 0.00 A1.5 1.5 0 1 0 -9.10 0.00 Z M-6.00 -7.50 A1.5 1.5 0 1 0 -9.00 -7.50 A1.5 1.5 0 1 0 -6.00 -7.50 Z M1.50 -10.60 A1.5 1.5 0 1 0 -1.50 -10.60 A1.5 1.5 0 1 0 1.50 -10.60 Z M9.00 -7.50 A1.5 1.5 0 1 0 6.00 -7.50 A1.5 1.5 0 1 0 9.00 -7.50 Z', fill: true }, { d: 'M2 0 A2 2 0 1 0 -2 0 A2 2 0 1 0 2 0 Z', fill: true }],
+  // pillars of rock out of the ground
+  earth: [{ d: 'M-9.6 8.4 H9.6' }, { d: 'M-6.6 8.4 L-5.8 -0.6 L-3.6 -2.8 L-2.6 8.4 Z M-1.6 8.4 L-1 -6.8 L1.4 -9.2 L2.4 8.4 Z M3.4 8.4 L4.2 0.6 L6.2 -1.4 L6.8 8.4 Z', fill: true }],
+  // a dark bead, and all of it drawn in to it
+  blue: [{ d: 'M9.00 0.00 Q3.73 4.70 -0.11 3.60 M0.00 9.00 Q-4.70 3.73 -3.60 -0.11 M-9.00 0.00 Q-3.73 -4.70 0.11 -3.60 M-0.00 -9.00 Q4.70 -3.73 3.60 0.11', thin: true }, { d: 'M3.2 0 A3.2 3.2 0 1 0 -3.2 0 A3.2 3.2 0 1 0 3.2 0 Z', dark: true }],
+  // a red light, and all of it thrown off
+  red: [{ d: 'M4.60 0.00 L9.60 0.00 M3.25 3.25 L6.79 6.79 M0.00 4.60 L0.00 9.60 M-3.25 3.25 L-6.79 6.79 M-4.60 0.00 L-9.60 0.00 M-3.25 -3.25 L-6.79 -6.79 M-0.00 -4.60 L-0.00 -9.60 M3.25 -3.25 L6.79 -6.79' }, { d: 'M3.4 0 A3.4 3.4 0 1 0 -3.4 0 A3.4 3.4 0 1 0 3.4 0 Z', fill: true }],
+  // two lights, one blue and one red, overlapping, and where they overlap a third
   purple: [
     { d: 'M-3 -6.6 A6.6 6.6 0 1 0 -3 6.6 A6.6 6.6 0 1 0 -3 -6.6 Z', thin: true },
     { d: 'M3 -6.6 A6.6 6.6 0 1 0 3 6.6 A6.6 6.6 0 1 0 3 -6.6 Z', thin: true },
@@ -91,6 +97,31 @@ const EMBLEMS = {
 
 const el = (tag, at, to) => { const e = document.createElementNS(NS, tag); for (const k in at) e.setAttribute(k, at[k]); to?.appendChild(e); return e; };
 
+/** One spell's medallion: what is drawn here, the painted one over it if it has one, and its key on a bead at its foot (the bar, and the book of spells). */
+export function medallion(s, i, art = 'ui/', key = i < 9 ? i + 1 : i === 9 ? 0 : i === 10 ? '-' : '') {
+  const it = document.createElement('div');
+  it.className = 'spell'; it.style.setProperty('--c', s.colour);
+  const svg = el('svg', { viewBox: '-20 -20 40 40' }, null);
+  el('circle', { r: 18.6, class: 'disc' }, svg);
+  el('circle', { r: 18.6, class: 'rim' }, svg);
+  el('circle', { r: 15.8, class: 'rim in' }, svg);
+  // (a mark on the rim for each side of the spell's own circle, as it is drawn in the meadow)
+  for (let k = 0; k < s.sides; k++) { const a = (k / s.sides) * TAU - Math.PI / 2; el('path', { d: `M${P(15.8, a)}L${P(18.6, a)}`, class: 'tick' }, svg); }
+  el('circle', { r: 18.6, class: 'gathered', pathLength: 1, transform: 'rotate(-90)' }, svg);
+  const g = el('g', { class: 'emblem', transform: 'scale(1.02)' }, svg);
+  for (const p of EMBLEMS[s.key] ?? []) el('path', { d: p.d, class: p.fill ? 'full' : p.dark ? 'dark' : p.thin ? 'thin' : '' }, g);
+  it.appendChild(svg);
+  // The painted medallion, over what is drawn here. If its picture is not there, the drawn one stands in for it.
+  const img = document.createElement('img');
+  img.alt = ''; img.draggable = false; img.decoding = 'async';
+  img.addEventListener('load', () => it.classList.add('painted'));
+  img.addEventListener('error', () => img.remove());
+  // (a spell with no painted medallion of its own: the drawn one; its number's picture is another's, and not asked for)
+  if (s.art !== false) { img.src = `${art}${i + 1}.webp`; it.appendChild(img); }
+  const bead = document.createElement('i'); bead.textContent = key; it.appendChild(bead);
+  return it;
+}
+
 /** Fills `box` with the spells. Gives back `select(i)` and `charge(v)` (how far the spell in hand is gathered, 0 to 1). */
 export function spellBar(box, spells, art = 'ui/') {
   if (!box) return { select() {}, charge() {} };
@@ -98,26 +129,7 @@ export function spellBar(box, spells, art = 'ui/') {
   const row = document.createElement('div'); row.className = 'row'; box.appendChild(row);
   const name = document.createElement('div'); name.className = 'name'; box.appendChild(name);
   const items = spells.map((s, i) => {
-    const it = document.createElement('div');
-    it.className = 'spell'; it.style.setProperty('--c', s.colour);
-    const svg = el('svg', { viewBox: '-20 -20 40 40' }, null);
-    el('circle', { r: 18.6, class: 'disc' }, svg);
-    el('circle', { r: 18.6, class: 'rim' }, svg);
-    el('circle', { r: 15.8, class: 'rim in' }, svg);
-    // (a mark on the rim for each side of the spell's own circle, as it is drawn in the meadow)
-    for (let k = 0; k < s.sides; k++) { const a = (k / s.sides) * TAU - Math.PI / 2; el('path', { d: `M${P(15.8, a)}L${P(18.6, a)}`, class: 'tick' }, svg); }
-    el('circle', { r: 18.6, class: 'gathered', pathLength: 1, transform: 'rotate(-90)' }, svg);
-    const g = el('g', { class: 'emblem', transform: 'scale(1.02)' }, svg);
-    for (const p of EMBLEMS[s.key] ?? []) el('path', { d: p.d, class: p.fill ? 'full' : p.dark ? 'dark' : p.thin ? 'thin' : '' }, g);
-    it.appendChild(svg);
-    // The painted medallion, over what is drawn here. If its picture is not there, the drawn one stands in for it.
-    const img = document.createElement('img');
-    img.alt = ''; img.draggable = false; img.decoding = 'async';
-    img.addEventListener('load', () => it.classList.add('painted'));
-    img.addEventListener('error', () => img.remove());
-    // (a spell with no painted medallion of its own: the drawn one; its number's picture is another's, and not asked for)
-    if (s.art !== false) { img.src = `${art}${i + 1}.webp`; it.appendChild(img); }
-    const key = document.createElement('i'); key.textContent = i < 9 ? i + 1 : i === 9 ? 0 : i === 10 ? '-' : ''; it.appendChild(key);
+    const it = medallion(s, i, art);
     // (what it has yet to wait: a shadow that turns away, and the seconds)
     const cool = document.createElement('b'); cool.style.cssText = 'position:absolute;inset:0;border-radius:50%;display:grid;place-items:center;font:700 15px Georgia,serif;color:#fff;text-shadow:0 1px 3px #000;pointer-events:none;'; it.appendChild(cool); it.cool = cool;
     row.appendChild(it);

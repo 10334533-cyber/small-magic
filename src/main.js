@@ -62,6 +62,7 @@ import { createSlashes } from './slash.js';
 import { createGuardian, STAND } from './guardian.js';
 import { createEntities, createPlayer } from './entities.js';
 import { createMahoraga } from './mahoraga.js';
+import { createBook } from './book.js';
 
 const q = new URLSearchParams(location.search);
 // (how much of the meadow this machine is given: quality.js)
@@ -313,8 +314,25 @@ const lifeShow = (() => {
     if (hurt) hurt.style.opacity = red.toFixed(3);
   };
 })();
-const spells = staff && !duelling ? createSpells({ mahoraga, entities, earth, gojo, blueMoon, world, air, fx, fire, staff, beam, ruin, blast, hole, twister, time, cleave, giant, purple, domain, barrier, zoltraak, grid, camera, walker, dom: renderer.domElement, onSelect: (i) => spellsBar.select(i) }) : null;
+const spells = staff && !duelling ? createSpells({ mahoraga, entities, earth, gojo, blueMoon, world, air, fx, fire, staff, beam, ruin, blast, hole, twister, time, cleave, giant, purple, domain, barrier, zoltraak, grid, camera, walker, dom: renderer.domElement, onSelect: (i) => { spellsBar.select(i); book?.show(i); } }) : null;
 spellsBar.select(spells?.selected ?? 0);
+// The book of spells (book.js, from Oddava's game): the wizard's notebook, with his list of every spell and his study of
+// the one pointed at, what it does and how it is cast. Tab opens it (held, or struck and left up); the mouse moves a
+// point of light over it, and a click takes up the spell it is on. Every spell is carried, each on its own key.
+const BOOK_KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '0', '-'];
+let wheelHeld = false;
+const book = spells ? createBook({ box: document.getElementById('book'), spells: SPELLS, bar: SPELLS.map((_, i) => i), keys: BOOK_KEYS, runes: world.atlas?.image, heard: (what) => sound?.cue('menu', { what: what === 'open' ? 'move' : what }) }) : null;
+// (what the book gives back is taken up, if it is not in hand already: -1 is nothing chosen)
+const takeUp = (i) => { if (spells && i >= 0 && i !== spells.selected) spells.select(i); };
+if (book) {
+  book.told('keys', 'Point at a spell and let go of Tab, or click it', 'Click a spell to take it up · Tab shuts the book');
+  { let w = innerWidth, h = innerHeight; fitting.push(() => { if (innerWidth !== w || innerHeight !== h) { w = innerWidth; h = innerHeight; book.resize(); } }); }
+  // (a click with the book up is the book's: it takes what is pointed at, and is never a cast)
+  addEventListener('mousedown', (e) => { if (!book.shown || !begun || paused) return; e.stopPropagation(); e.preventDefault(); if (e.button === 0) takeUp(book.take()); else if (e.button === 2) { if (book.asking) book.refuse(); else book.drop(); } }, true);
+  addEventListener('mouseup', (e) => { if (e.button === 0 && book.shown && begun) takeUp(book.lift()); }, true);
+  const tip = document.getElementById('book-tip');
+  if (tip) { tip.querySelector('.k').innerHTML = '<span class="pb pill">Tab</span>'; tip.hidden = Boolean(capture); }
+}
 // (what is thrown, he can see coming)
 if (spells) mahoraga?.attach(spells);
 // (another mage, who fights them with the same staff: N sends it away and calls it back)
@@ -534,7 +552,7 @@ function tick(dt) {
   // (a blast all but stops time for the instant it lands)
   // (and the spell of time stops it, and winds it back)
   // (and the Cleave stops it for its instant)
-  const pace = (guardian?.pace ?? 1) * (blueMoon?.pace ?? 1) * clock.pace * blast.pace * hole.pace * time.pace * (cleave?.pace ?? 1) * (giant?.pace ?? 1) * (barrier?.pace ?? 1) * (zoltraak?.pace ?? 1) * (gojo?.pace ?? 1) * (rival?.gojo.pace ?? 1) * (rival?.pace ?? 1) * (melee?.pace ?? 1) * (mahoraga?.pace ?? 1), back = time.back;
+  const pace = (guardian?.pace ?? 1) * (blueMoon?.pace ?? 1) * clock.pace * blast.pace * hole.pace * time.pace * (cleave?.pace ?? 1) * (giant?.pace ?? 1) * (barrier?.pace ?? 1) * (zoltraak?.pace ?? 1) * (gojo?.pace ?? 1) * (rival?.gojo.pace ?? 1) * (rival?.pace ?? 1) * (melee?.pace ?? 1) * (mahoraga?.pace ?? 1) * (book?.pace ?? 1), back = time.back;
   // (a singularity opens the eye wider)
   const fovNow = world.fov + hole.fov + (blueMoon?.fov ?? 0) + (duel?.fov ?? 0) + (cleave?.fov ?? 0) + (giant?.fov ?? 0) + (purple?.fov ?? 0) + (domain?.fov ?? 0) + (zoltraak?.fov ?? 0) + (gojo?.fov ?? 0) + (rival?.gojo.fov ?? 0) + (rival?.fov ?? 0) + (sky?.fov ?? 0) + (mahoraga?.fov ?? 0) + (duel ? 0 : 9 * Math.sin(Math.PI * Math.min(1, hop.t / RULES.dash.takes)));
   if (Math.abs(camera.fov - fovNow) > 0.01) { camera.fov = fovNow; camera.updateProjectionMatrix(); }
@@ -543,6 +561,16 @@ function tick(dt) {
   if (deaf) { inp.move.x = inp.move.y = 0; inp.look.x = inp.look.y = 0; inp.jump = inp.jumpHeld = false; inp.sprint = false; inp.cast = null; inp.spell = 0; inp.zoom = 0; inp.duel = null; inp.view = false; }
   if (inp.view && me) third = !third;
   duel?.shape(inp);
+  // (the book of spells: while it is up the mouse moves its point of light and the view holds still, and nothing is
+  // cast under it. It does not break in on a spell that has the look to itself. What it gives back is in hand.)
+  if (book && spells && begun) {
+    const kept = Boolean(cleave?.locked || giant?.locked || mahoraga?.locked), up = book.shown;
+    takeUp(book.hold(Boolean(inp.bookHeld) && (up || !kept), Boolean(inp.bookHit) && !kept, spells.selected, dt));
+    if (up && !book.shown) { inp.jump = false; inp.dash = false; }
+    document.body.classList.toggle('booked', book.shown);
+    if (book.steer(inp.mouse?.x ?? 0, inp.mouse?.y ?? 0, null, dt)) { inp.look.x = 0; inp.look.y = 0; inp.jump = false; inp.dash = false; inp.strafe = false; inp.spell = 0; inp.zoom = 0; spells.release(); }
+    book.update(dt);
+  }
   if (inp.cast !== null && spells) { if (inp.cast !== padCast) { padCast = inp.cast; if (padCast) spells.press(); else spells.release(); } if (inp.spell) { if (domain?.phase === 'choose') domain.choose(Object.keys(DOMAINS)[0]); else spells.select(spells.selected + inp.spell); } }
   if (inp.any) sound?.wake();
   if (inp.reset && !deaf) resetMeadow();
@@ -567,8 +595,8 @@ function tick(dt) {
   if (giant?.locked) { inp.move.x = 0; inp.move.y = 0; inp.jump = inp.jumpHeld = false; inp.sprint = false; inp.dash = false; inp.spell = 0; }
   // (the Cleave's stopped and slowed time is his as well: he walks, jumps and falls as slowly as the world goes, and
   // only his look is his own. Otherwise he ran about at full speed among things hanging in the air.)
-  walker.update(dt * (cleave?.pace ?? 1), inp);
-  if (spells && !duel) gustOn(dt * (cleave?.pace ?? 1), inp);
+  walker.update(dt * (cleave?.pace ?? 1) * (book?.pace ?? 1), inp);
+  if (spells && !duel) gustOn(dt * (cleave?.pace ?? 1) * (book?.pace ?? 1), inp);
   // (the title's eye: behind your own wizard and to his left, a little above his shoulder, swaying slowly. It looks
   // along the way he faces and a little to the left of it, so that he stands large in the right of the view with
   // his rival beyond him, and the menu has the left.)
@@ -691,7 +719,7 @@ function tick(dt) {
 // (the measuring tools were written for a figure seen from behind: these are the same handles on one seen from within)
 const head = new THREE.Vector3();
 const lab = window.lab = {
-  grade, regrade, giant, rival, golem, grid, THREE, camera, input, post, renderer, scene, timings, world, walker, clock, air, fx, fire, flames, spells, ruin, blast, hole, twister, time, guardian, blueMoon, earth, mahoraga, entities, summoner: player, wizard: other, me, drill, duel, net, set third(v) { third = Boolean(v); }, get third() { return third; }, way: world.way, heightAt: world.ground, ground: world.ground, counts: world.counts,
+  grade, regrade, giant, rival, golem, grid, THREE, camera, input, post, renderer, scene, timings, world, walker, clock, air, fx, fire, flames, spells, ruin, blast, hole, twister, time, guardian, blueMoon, earth, mahoraga, entities, book, summoner: player, wizard: other, me, drill, duel, net, set third(v) { third = Boolean(v); }, get third() { return third; }, way: world.way, heightAt: world.ground, ground: world.ground, counts: world.counts,
   player: walker,
   follow: { get yaw() { return walker.yaw; }, set yaw(v) { walker.yaw = v; }, get pitch() { return walker.pitch; }, set pitch(v) { walker.pitch = v; }, want: 0, distance: 0, pivot: new THREE.Vector3() },
   doll: { man: { bones: { Head: { getWorldPosition: (v) => v.copy(walker.feet).setY(walker.feet.y + 1.66) } } } },
