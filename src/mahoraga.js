@@ -1877,6 +1877,8 @@ function createShikigami({ air, world, ruin, fx, fire, scene, camera, walker, en
     shrine(C, R) { shrine(C, R); },
     get holeOpen() { return hole.open; },
     get pieces() { return sundered.on ? sundered.halves.length : 0; },
+    /** For the tools: whether he is drawn, and how. */
+    get seen() { return body ? { root: body.root.visible, mesh: body.mesh.visible, sundered: sundered.on, shred: Boolean(sundered.shred), halves: sundered.halves.length, mendAt: sundered.mendAt, t: +sundered.t.toFixed(2), hole: +body.own.uHoleA.value.w.toFixed(3), emerge: +emerge.toFixed(1), emergeY: +emergeY.toFixed(2), size: +size.toFixed(2), y: +me.pos.y.toFixed(1), head: +body.at('HeadEnd', V()).y.toFixed(1), phase } : null; },
     /** Hurt by a kind of thing (the phenomena of adaptation.js), so much, from a place. */
     harm(kind, amount, at = null, dir = null, push = 0, lift = 0) { takes({ kind, amount, at, dir, push, lift }); },
     /** Where he can be struck, in the world: his middle, his chest and his head (or none while he is not there). */
@@ -1912,8 +1914,9 @@ function createShikigami({ air, world, ruin, fx, fire, scene, camera, walker, en
         warmFor--;
         body.root.visible = warmFor > 0; body.wheel.visible = warmFor > 0;
         if (warmFor > 0) { camera.getWorldDirection(tmp).multiplyScalar(6).add(camera.position); body.root.position.copy(tmp); body.root.scale.setScalar(0.004); body.wheelPivot.position.copy(tmp); body.wheel.scale.setScalar(0.004); }
-        if (warmPiece) { warmPiece.visible = warmFor > 0; if (warmFor > 0) warmPiece.matrixWorld.makeTranslation(tmp.x, tmp.y, tmp.z).multiply(M4.makeScale(0.004, 0.004, 0.004)); }
         else body.root.scale.setScalar(1);
+        // (and a piece of him beside, as small: the program the pieces of him are drawn with, built now)
+        if (warmPiece) { warmPiece.visible = warmFor > 0; if (warmFor > 0) warmPiece.matrixWorld.makeTranslation(tmp.x, tmp.y, tmp.z).multiply(M4.makeScale(0.004, 0.004, 0.004)); }
         warmRest = true;
       }
       slow = Math.max(0, slow - realDt);
@@ -2291,6 +2294,7 @@ export function createMahoraga(o) {
     shrine(C, R) { if (wildOne.entity.alive) wildOne.shrine(C, R); },
     get holeOpen() { return wildOne.holeOpen; },
     get pieces() { return wildOne.pieces; },
+    get seen() { return wildOne.seen; },
     harm(...a) { if (wildOne.entity.alive) wildOne.harm(...a); },
     marks() { return wildOne.entity.alive ? wildOne.marks() : []; },
     get sundered() { return wildOne.sundered; },
