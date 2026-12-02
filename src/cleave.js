@@ -131,6 +131,8 @@ export function createCleave({ air, world, ruin, fx, scene, camera, heard }) {
   // (how far this cut reaches, and whether it is the Shrine's, black and red: a domain's cuts are; the staff's are not)
   // (whose it is: 'me' or 'rival', that what is theirs is not cut by it)
   let by = 'me';
+  // (whether a cut cuts the land, and whether it harms what stands: the Shrine's last fan does neither, eight ravines and a hill's top in a second)
+  let lands = true, harms = true;
   let reach = REACH, red = 0, quick = false, lineD = 20, seen = true, ring = true, slow = true, brisk = BRISK;
   const post = { red: 0, a: new THREE.Vector2(), b: new THREE.Vector2(), mode: 0, k: 0, lens: 0, fringe: 0, ring: 0, ringPower: 0, focus: 0, pulse: 0, written: 0, split: 0, atlas: world.atlas ?? null, C: new THREE.Vector3(), N: new THREE.Vector3(0, 1, 0), M: new THREE.Vector3(0, 0, 1), age: 0, haze: 0, frame: 0, circle: 0, camera };
   let ringAge = -1, haze = 0;
@@ -272,7 +274,7 @@ export function createCleave({ air, world, ruin, fx, scene, camera, heard }) {
     // which way the halves go: down the sheet if it slopes; along the stroke if it lies flat
     const down = tmp2.set(0, -1, 0).addScaledVector(nu, nu.y);
     const slide = down.length() > 0.3 ? down.normalize() : along(1, V()).sub(along(0, V())).addScaledVector(nu, -0).normalize();
-    const r = ruin?.cleave?.({ eye, n: nu, e1, e2, theta, reach, slide, hang: holds }) ?? { welds: 0, pieces: 0, trees: 0 };
+    const r = (harms ? ruin?.cleave?.({ eye, n: nu, e1, e2, theta, reach, slide, hang: holds }) : null) ?? { welds: 0, pieces: 0, trees: 0 };
     told({ eye: eye.clone(), n: nu.clone(), e1: e1.clone(), e2: e2.clone(), theta, reach });
     // (the sheet and the way down it, kept: what they were worked out in is used again below)
     const sheetN = nu.clone(), sheetWay = slide.clone();
@@ -295,10 +297,10 @@ export function createCleave({ air, world, ruin, fx, scene, camera, heard }) {
     }
     // (and the ground itself is cut: a furrow along that line, and its turf thrown up out of it in sods)
     // (a rise or the top of a hill that stood above the sheet is taken off whole, and slides: then there is no furrow, the cut is the whole face)
-    const capped = world.digs ? world.cap?.({ eye, n: sheetN, e1, e2, theta, reach, slide: sheetWay }) : false;
+    const capped = world.digs && lands ? world.cap?.({ eye, n: sheetN, e1, e2, theta, reach, slide: sheetWay }) : false;
     if (capped) stats.cap = capped;
     // (anywhere on the meadow: a small ravine along the line, not a piece of the land taken off; that is the hill's alone, world.onHill)
-    const furrow = world.digs && !capped ? line : [];
+    const furrow = world.digs && lands && !capped ? line : [];
     if (furrow.length > 1) {
       world.gash(furrow, 1.2, 1.5);
       if (ruin?.heave) for (let i = 2; i < furrow.length; i += 4) ruin.heave(furrow[i][0], furrow[i][1], 1.1, { sods: 1, clods: 2, power: 0.5 });
@@ -367,7 +369,7 @@ export function createCleave({ air, world, ruin, fx, scene, camera, heard }) {
       const pressed = down && !lastDown;
       if (pressed && phase === 'idle') {
         // the first press takes the brush out: the world stops, the view is held where it is, and the brush is free
-        by = 'me'; phase = 'aim'; aimT = 0; theta = 0; path.length = 0; reach = REACH; red = PALETTE[Math.floor(Math.random() * PALETTE.length)]; post.red = red; inkMat.uniforms.uRed.value = red; quick = false; ring = true; slow = true; brisk = BRISK; freezes = true; holds = true;
+        by = 'me'; lands = true; harms = true; phase = 'aim'; aimT = 0; theta = 0; path.length = 0; reach = REACH; red = PALETTE[Math.floor(Math.random() * PALETTE.length)]; post.red = red; inkMat.uniforms.uRed.value = red; quick = false; ring = true; slow = true; brisk = BRISK; freezes = true; holds = true;
         euler.setFromQuaternion(camera.quaternion, 'YXZ'); brush.yaw = euler.y - Math.PI; brush.pitch = -euler.x; brush.x = 0; brush.y = 0;
         heard?.('cleave', { what: 'aim' });
       } else if (pressed && phase === 'aim') {
@@ -495,8 +497,8 @@ export function createCleave({ air, world, ruin, fx, scene, camera, heard }) {
     /** Whose the Cleave is now ('me' or 'rival'). */
     get by() { return by; },
     /** For checks: draw a stroke from one direction to another and let go, as a player would. */
-    strike(eyeAt, from, to, { by: whose = 'me', reach: far = REACH, red: shrine = PALETTE[Math.floor(Math.random() * PALETTE.length)], quick: fast = false, D = 20, circle = true, after = true, pace = BRISK, stops = true, hold = true } = {}) {
-      by = whose; freezes = stops; holds = hold;
+    strike(eyeAt, from, to, { by: whose = 'me', reach: far = REACH, red: shrine = PALETTE[Math.floor(Math.random() * PALETTE.length)], quick: fast = false, D = 20, circle = true, after = true, pace = BRISK, stops = true, hold = true, lands: land = true, harm = true } = {}) {
+      by = whose; freezes = stops; holds = hold; lands = land; harms = harm;
       reach = far; red = typeof shrine === 'number' ? shrine : shrine ? 1 : 0; quick = fast; lineD = D; seen = true; ring = circle; slow = after; brisk = pace; post.red = red; inkMat.uniforms.uRed.value = red; seed = Math.random() * 100; inkMat.uniforms.uSeed.value = seed;
       phase = 'draw'; lastDown = true; drawT = 0; eye.copy(eyeAt); d0.copy(from).normalize(); d1.copy(to).normalize(); path.length = 0; path.push(d0.clone(), d1.clone()); sheet();
       phase = 'strike'; t = 0; cutDone = false; lastDown = false;

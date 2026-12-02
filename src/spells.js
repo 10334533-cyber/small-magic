@@ -306,7 +306,7 @@ export function createSpells({ mahoraga = null, entities = null, blueMoon = null
         // (its size being chosen: its circle on the ground, as wide as it will be)
         if (fourHeld && domain.phase === 'idle') { power = 1.4; circle = 0.4; target = walker.feet; seal = 0.7; U.uSeal.value.z = domain.size; }
         if (domain.phase === 'choose') { power = 1.6 + 0.4 * Math.sin(U.uNow.value * 9); circle = 1; target = domain.centre; seal = 1; U.uSeal.value.z = 2.6; }
-        else if (domain.phase === 'rise' || domain.phase === 'live') { power = 2.4; circle = 1; target = domain.centre; seal = 1; U.uSeal.value.z = domain.radius; kick = Math.max(kick, domain.phase === 'rise' ? 1.2 : 0); }
+        else if (domain.phase === 'hush' || domain.phase === 'rise' || domain.phase === 'live' || domain.phase === 'finale') { power = 2.4; circle = 1; target = domain.centre; seal = 1; U.uSeal.value.z = domain.radius; kick = Math.max(kick, domain.phase === 'rise' ? 1.2 : 0); }
         hold = 0;
       } else if (spell.key === 'purple' && purple) {
         // Hollow Purple, as Oddava made it: held, Draw and Spurn are made and brought together; let go once they are one,
@@ -463,7 +463,7 @@ export function createSpells({ mahoraga = null, entities = null, blueMoon = null
       if (before.z !== 'great' && zoltraak?.phase === 'great') cd.great = COOL.great;
       if (before.c === 'draw' && cleave?.phase === 'strike') cd.cleave = COOL.cleave;
       if (before.b === 'draw' && barrier?.phase === 'idle') cd.barrier = COOL.barrier;
-      if (before.d === 'choose' && domain?.phase === 'rise') cd.domain = COOL.domain;
+      if (before.d === 'choose' && domain && domain.phase !== 'choose' && domain.phase !== 'idle') cd.domain = COOL.domain;
       if (before.t && before.t !== 'idle' && time?.phase === 'idle') cd.time = COOL.time;
       if (before.e && !earth?.drawing) cd.earth = COOL.earth;
       if (!before.bo && gojo?.blueOpen) cd.blue = COOL.blue;
@@ -538,7 +538,7 @@ export function createSpells({ mahoraga = null, entities = null, blueMoon = null
       barrier?.update(realDt, realDt); if (walker) barrier?.sphereAt(V(walker.feet.x, walker.feet.y + 1.1, walker.feet.z));
       zoltraak?.update(realDt);
       grid?.update(dt); slashes?.update(dt);
-      domain?.update(dt, realDt, camera.position, Boolean(time && time.phase !== 'idle'));
+      domain?.update(dt, realDt, camera.position, Boolean(time && time.phase !== 'idle'), walker.feet);
       const hl0 = hole.light.power >= twister.light.power ? hole.light : twister.light, hl1 = purple && purple.light.power > hl0.power ? purple.light : hl0, hl2 = domain && domain.light.power > hl1.power ? domain.light : hl1, hl3 = gojo && gojo.light.power > hl2.power ? gojo.light : hl2, hl = gojo && gojo.hollow.light.power > hl3.power ? gojo.hollow.light : hl3, bl = blast.light.power >= hl.power ? blast.light : hl;
       if (bl.power > flash.power * flash.power) lamp(1, bl.x, bl.y, bl.z, bl.r, bl.c, bl.power); else lamp(1, flash.x, flash.y, flash.z, flash.r, flash.c, flash.power * flash.power);
       const [ground, tree] = fire.lamps();

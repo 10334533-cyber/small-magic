@@ -407,11 +407,11 @@ function createShikigami({ air, world, ruin, fx, fire, scene, camera, walker, en
     chips(at, tmp3.copy(sheet.n), Math.max(1, Math.round(10 * g)), false);
     return true;
   }
-  function sunder(sheet) {
+  function sunder(sheet, kind = 'slash') {
     if (body && me.alive && sundered.on && sundered.mendFrom < 0) {
       const plane = new THREE.Plane(sheet.n.clone(), -sheet.n.dot(sheet.eye));
       if (!split(plane, { push: 0.9, slip: 2.4, bleed: 30 })) return false;
-      takes({ kind: 'slash', amount: 480, at: sheet.eye.clone() });
+      takes({ kind, amount: 480, at: sheet.eye.clone() });
       shake = Math.max(shake, 1); say('sever', { p: sundered.at.clone() });
       // (and he is the longer in pieces for it)
       if (sundered.mendAt < 50) { sundered.mendAt = Math.max(sundered.mendAt, sundered.t + 1.3); sundered.mended = sundered.mendAt + (sundered.shred ? 0.6 : 1.5); }
@@ -421,9 +421,9 @@ function createShikigami({ air, world, ruin, fx, fire, scene, camera, walker, en
     const cutAt = through(sheet);
     if (!cutAt) return false;
     // (how grave it is, by what he knew of the Cleave when it struck him)
-    const g = grave();
+    const g = grave(kind);
     // (it hurts him as the Cleave does, so far as he has not learned it; brought down by it, he falls whole)
-    takes({ kind: 'slash', amount: 480, at: sheet.eye.clone() });
+    takes({ kind, amount: 480, at: sheet.eye.clone() });
     if (!me.alive || (phase !== 'fight' && phase !== 'ally')) return true;
     // learned well enough, he is not taken apart: the cut is a wound across him, the shallower the more he knows
     if (g < 0.5) {
@@ -436,7 +436,7 @@ function createShikigami({ air, world, ruin, fx, fire, scene, camera, walker, en
     }
     sundered.grave = g; sundered.shred = false; sundered.mendAt = 1.75; sundered.mended = 3.25;
     // (and the less it does to him, the sooner he is whole again)
-    sundered.quick = adapt.level('slash');
+    sundered.quick = adapt.level(kind);
     body.root.updateMatrixWorld(true);
     const n = sheet.n, eye = sheet.eye;
     // (within the sweep of the cut, and no further than it reached)
@@ -1870,7 +1870,7 @@ function createShikigami({ air, world, ruin, fx, fire, scene, camera, walker, en
     /** The spells, once there are any: what is thrown, he can see coming. */
     attach(spells) { mine = spells; },
     /** A Cleave's sheet (cleave.onCut): through him, he is cut in two, and put back together. Says whether it was. */
-    sunder(sheet) { return sunder(sheet); },
+    sunder(sheet, kind) { return sunder(sheet, kind); },
     /** A small cut across him from a to b (the Shrine's): a wound that closes. */
     gash(a, b, deep, kind) { gash(a, b, deep, kind); },
     slashed(sheet) { return slashed(sheet); },
@@ -2288,7 +2288,7 @@ export function createMahoraga(o) {
     cancel() { for (const m of both) m.cancel(); },
     clear() { for (const m of both) m.clear(); },
     attach(spells) { for (const m of both) m.attach(spells); },
-    sunder(sheet) { return wildOne.entity.alive ? wildOne.sunder(sheet) : false; },
+    sunder(sheet, kind) { return wildOne.entity.alive ? wildOne.sunder(sheet, kind) : false; },
     gash(a, b, deep, kind) { if (wildOne.entity.alive) wildOne.gash(a, b, deep, kind); },
     slashed(sheet) { return wildOne.entity.alive ? wildOne.slashed(sheet) : false; },
     shrine(C, R) { if (wildOne.entity.alive) wildOne.shrine(C, R); },

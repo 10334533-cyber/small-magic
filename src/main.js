@@ -37,7 +37,7 @@ import { loadWizard, rehearse } from './wizard.js';
 import { createDuel, RULES } from './duel.js';
 import { createNet } from './net.js';
 import { createMenu } from './menu.js';
-import { createMusic } from './music.js';
+import { createMusic, createChant } from './music.js';
 import { createGather } from './gather.js';
 import { glyph, kindOf, padNow, KINDS } from './pads.js';
 import { createCleave } from './cleave.js';
@@ -286,7 +286,9 @@ const zoltraak = staff && !duelling ? createZoltraak({ scene, camera, world, rui
 // (the Cleave's other button: a lattice of cuts, thrown; the rival throws it too)
 const slashes = staff && !duelling ? createSlashes({ scene, ruin, world, fx, cleave, heard: (what, o) => sound?.cue(what, o) }) : null;
 const grid = staff && !duelling ? createGrid({ scene, world, ruin, fx, heard: (what, o) => sound?.cue(what, o) }) : null;
-const domain = staff && !duelling ? createDomain({ air, world, fx, ruin, scene, camera, cleave, heard: (what, o) => sound?.cue(what, o) }) : null;
+// (the Domain: the parent's Shrine, the same as it is there, and Uro's Cloth of the Sky; its music the parent's too)
+const domain = staff && !duelling ? createDomain({ air, world, fx, ruin, scene, camera, cleave, heard: (what, o) => sound?.cue(what, o), thrift: () => grade.name.startsWith('low') }) : null;
+const chant = domain && !q.has('nosound') && !q.has('nomusic') && !capture ? createChant({ ctx: () => sound?.ctx }) : null;
 const gojo = staff && !duelling ? createGojo({ air, world, fx, ruin, scene, heard: (what, o) => sound?.cue(what, o) }) : null;
 // Blue made as the parent's Gather is (gather.js, `blue`): held, a dark bead opens where it is aimed, and the meadow
 // goes up to it in slabs, stones and trees, and is made into a ball; let go, it falls (the sandbox's: not in a duel)
@@ -343,7 +345,8 @@ const rival = spells ? createRival({ air, world, fx, fire, ruin, scene, camera, 
 // (a Cleave's cut, whoever's, cuts a Hollow Purple in its way in two: theirs, or the rival's)
 cleave?.onCut((sheet) => {
   // (a Cleave of theirs through Mahoraga cuts him in two, and he is put back together; the Shrine's wound him: mahoraga.js)
-  if (sheet.by !== 'shrine') mahoraga?.sunder(sheet); else mahoraga?.slashed(sheet);
+  // (the Shrine's own Cleaves cut him as the Cleave does, and are learned as the Shrine's)
+  mahoraga?.sunder(sheet, sheet.by === 'shrine' ? 'shrine' : 'slash');
   purple?.cutBy(sheet); rival?.purple.cutBy(sheet); slashes?.cutBy(sheet); golem?.cutBy(sheet);
   // (a cut through the rival hurts it: one of theirs, that is, not its own, which start where it stands)
   if (rival?.present) {
@@ -720,6 +723,8 @@ function tick(dt) {
   post.doomWarm = time.dark > Math.max(twister.dark, hole.dark, blast.dark) ? 1 : 0;
   if (mahoraga && mahoraga.dark > Math.max(time.dark, twister.dark, hole.dark, blast.dark)) { post.doom = mahoraga.dark; const c = mahoraga.tint; post.doomTint(c[0], c[1], c[2], c[3]); }
   else if (purple && purple.dark > Math.max(time.dark, twister.dark, hole.dark, blast.dark)) { post.doom = purple.dark; post.doomTint(0.2, 0.05, 0.42, 0.3); }
+  // (the Shrine: the world goes out before it, and is dark under it)
+  else if (domain && (domain.black > 0 || domain.dark > Math.max(time.dark, twister.dark, hole.dark, blast.dark))) { const b = domain.black; post.doomWarm = 0; post.doom = Math.max(domain.dark, 0.985 * b); post.doomTint(0.5 * (1 - b), 0.03 * (1 - b), 0.035 * (1 - b), 0.14 * (1 - b)); }
   else if (time.dark > Math.max(twister.dark, hole.dark, blast.dark)) { post.doom = time.dark; const c = time.tint; post.doomTint(c[0], c[1], c[2], c[3]); }
   else if (twister.dark > hole.dark && twister.dark > blast.dark) { post.doom = twister.dark; post.doomTint(0.2 + 0.3 * twister.fire, 0.25 - 0.08 * twister.fire, 0.34 - 0.24 * twister.fire, 0.3); }
   else if (Math.max(domain?.dark ?? 0, rival?.domain.dark ?? 0) > Math.max(hole.dark, blast.dark)) { post.doom = Math.max(domain?.dark ?? 0, rival?.domain.dark ?? 0); post.doomTint(0.42, 0.02, 0.03, 0.12); }
@@ -729,7 +734,10 @@ function tick(dt) {
   // (the great Zoltraak's instant, theirs or the rival's, is ink too)
   const zInk = zoltraak?.ink || rival?.zoltraak.ink || 0, zAt = zoltraak?.ink ? zoltraak.struck : rival?.zoltraak.struck;
   post.neg = Math.max(rival?.neg ?? 0, time.neg ?? 0, guardian?.neg ?? 0);
-  post.ink = blast.ink !== 0 ? blast.ink : mahoraga?.ink ? mahoraga.ink : blueMoon && blueMoon.ink !== 0 ? blueMoon.ink : gojo?.ink ? gojo.ink : rival?.gojo.ink ? rival.gojo.ink : impact.ink ? impact.ink : zInk !== 0 ? zInk : time.ink; post.wave = time.wave; post.rewind = time.streak; post.white = Math.max(blast.white, blueMoon?.white ?? 0, hole.white, twister.white, time.white, duel?.white ?? 0, purple?.white ?? 0, domain?.white ?? 0, zoltraak?.white ?? 0, rival?.zoltraak.white ?? 0, gojo?.white ?? 0, rival?.gojo.white ?? 0, rival?.white ?? 0, mahoraga?.white ?? 0); post.blaze = blast.blaze * (1 - 0.88 * time.on);
+  post.sunDim = 1 - (domain?.grade ?? 0);
+  post.shrine?.(camera, domain && domain.grade > 0.003 ? { k: domain.grade, C: domain.centre, R: domain.radius, wet: domain.wet, now: domain.clock } : null);
+  if (domain) chant?.drive(domain, sound ? sound.quiet : true, dt);
+  post.ink = blast.ink !== 0 ? blast.ink : domain?.ink ? domain.ink : mahoraga?.ink ? mahoraga.ink : blueMoon && blueMoon.ink !== 0 ? blueMoon.ink : gojo?.ink ? gojo.ink : rival?.gojo.ink ? rival.gojo.ink : impact.ink ? impact.ink : zInk !== 0 ? zInk : time.ink; post.wave = time.wave; post.rewind = time.streak; post.white = Math.max(blast.white, blueMoon?.white ?? 0, hole.white, twister.white, time.white, duel?.white ?? 0, purple?.white ?? 0, domain?.white ?? 0, zoltraak?.white ?? 0, rival?.zoltraak.white ?? 0, gojo?.white ?? 0, rival?.gojo.white ?? 0, rival?.white ?? 0, mahoraga?.white ?? 0); post.blaze = blast.blaze * (1 - 0.88 * time.on);
   if (guardian) letThrowGo();
   if (guardian) { const timeIn = SPELLS[spells?.selected ?? 0]?.key === 'time'; const lk = new THREE.Vector3(); camera.getWorldDirection(lk); guardian.update(dt, { show: timeIn || guardian.standOn || (time && time.phase !== 'idle'), alt: (guardian.standOn ? Boolean(spells?.buttons.alt) : timeIn && Boolean(spells?.alt)) && !paused, down: guardian.standOn && Boolean(spells?.buttons.down) && !paused, cancel: guardian.standOn && Boolean(spells?.buttons.alt) && !paused, feet: walker.feet, look: lk, camera }); }
   if (sky) { sky.update(dt); post.sky(camera, sky.place, sky.radius, sky.power, sky.drag, sky.t, sky.flying ? 1 : 0); post.skyCrack(camera, sky.crackAt, sky.crackR, sky.crackAmt, sky.crackGrow, sky.paneU, sky.paneV, sky.paneSeed); post.skyTo(sky.to.x, sky.to.y, sky.thinSeen, sky.strandCracked); post.skyAcross(camera, sky.place, sky.tipAt, sky.across); post.skyDepth(camera, sky.place, sky.tipAt, sky.crackAt); if (sky.flying) post.skyPath(camera, sky.flightPath, sky.tubeWidths); post.quake(camera, sky.quakeAt, -1, 0); if (sky.focus > 0) post.focus = sky.focus; }
