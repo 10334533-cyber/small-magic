@@ -33,6 +33,7 @@ await ev(() => { window.T.step(0.9); window.T.eye(9, 3, 2.2, 7); }); await shot(
 await ev(() => { window.T.step(1.0); window.T.eye(9, 3, 2.2, 7); }); await shot('2-first');
 await ev(() => { window.T.step(1.4); window.T.eye(9, 3, 2.2, 7); }); await shot('3-storm');
 await ev(() => { window.T.step(0.5); window.T.eye(18, 14, 9, 5); }); await shot('4-storm-wide');
+for (let i = 0; i < 4; i++) { await ev(() => { window.T.step(0.09); window.T.eye(7, 3, 1.7, 5); }); await shot(`4b-blades-${i}`); }
 await ev(() => { window.T.step(1.2); window.T.eye(5, 2, 1.6, 9); }); await shot('5-storm-near');
 await ev(() => { window.T.step(1.5); window.T.eye(12, 6, 3, 6); }); await shot('6-great');
 await ev(() => { window.T.step(0.75); window.T.eye(14, 8, 4, 4); }); await shot('7-ends');

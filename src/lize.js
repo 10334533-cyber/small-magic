@@ -166,6 +166,61 @@ function createBooms({ scene, air, fx }) {
   };
 }
 
+// ===================================================================================== the blade of a cleave
+// Where one of her cleaves cuts, it is the Cleave's own cut (barrage.js) that is seen: a blade of black across the air,
+// pointed at both ends, opening out from its middle quicker than the eye and thinning as it goes, white in its first
+// instant; and light at its edges. Hers is not every colour: gold nearest the edge, then orange, then red, as fire is.
+function createBlades({ scene, clock }) {
+  const MAX = 64, LIFE = 0.4;
+  const g = new THREE.InstancedBufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3)); g.setIndex([0, 1, 2, 0, 2, 3]);
+  const aC = new THREE.InstancedBufferAttribute(new Float32Array(MAX * 4), 4), aA = new THREE.InstancedBufferAttribute(new Float32Array(MAX * 4), 4), aW = new THREE.InstancedBufferAttribute(new Float32Array(MAX), 1);
+  for (const a of [aC, aA, aW]) a.setUsage(THREE.DynamicDrawUsage);
+  aC.array.fill(-99); g.setAttribute('aC', aC); g.setAttribute('aA', aA); g.setAttribute('aW', aW); g.instanceCount = MAX;
+  const mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms: { uT: clock },
+    vertexShader: /* glsl */ `
+      attribute vec4 aC; attribute vec4 aA; attribute float aW; uniform float uT; varying vec2 vUv; varying float vAge; varying float vSeed;
+      void main() {
+        // (aC: its middle, and when it fell; aA: the way it lies, and how long it is; aW: how wide)
+        float age = (uT - aC.w) / ${LIFE.toFixed(3)};
+        vAge = age; vUv = position.xy; vSeed = fract(aC.w * 17.3);
+        if (age < 0.0 || age > 1.0 || aA.w <= 0.0) { gl_Position = vec4(0.0, 0.0, 2.0, 1.0); return; }
+        vec3 along = aA.xyz, toEye = normalize(cameraPosition - aC.xyz), across = normalize(cross(along, toEye));
+        float open = smoothstep(0.0, 0.1, age), wide = (0.42 * (1.0 - 0.5 * age) + 0.1) * aW;
+        vec3 p = aC.xyz + along * position.x * aA.w * 0.5 * (0.55 + 0.45 * open) + across * position.y * wide;
+        gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0);
+      }`,
+    fragmentShader: /* glsl */ `
+      varying vec2 vUv; varying float vAge; varying float vSeed;
+      void main() {
+        float x = vUv.x, half_ = pow(max(1.0 - x * x, 0.0), 0.7), y = vUv.y / max(half_, 0.001), ay = abs(y);
+        if (ay > 1.0) discard;
+        float core = 1.0 - smoothstep(0.06, 0.14, ay), t = vAge * 2.0 + vSeed * 7.0;
+        // (the light either side of the edge: gold nearest it, then orange, then red, each a little further out, running along it)
+        float run = 0.06 * sin(x * 7.0 + t * 5.0);
+        vec3 fr = vec3(1.9, 1.35, 0.6) * exp(-pow((ay - 0.2 - run) / 0.1, 2.0)) + vec3(1.8, 0.58, 0.1) * exp(-pow((ay - 0.37 - run) / 0.13, 2.0)) + vec3(1.15, 0.07, 0.04) * exp(-pow((ay - 0.58 - run) / 0.2, 2.0));
+        float flick = 0.72 + 0.28 * sin(x * 9.0 + t * 6.0) * sin(x * 3.0 - t * 4.0);
+        float glowA = clamp(max(fr.r, max(fr.g, fr.b)) * 0.55 * flick, 0.0, 1.0);
+        vec3 c = mix(fr * flick, vec3(0.0), core);
+        float flash = 1.0 - smoothstep(0.0, 0.12, vAge);
+        c = mix(c, vec3(1.9, 1.75, 1.5), flash * (1.0 - core) * 0.8);
+        float a = max(core * 0.97, clamp(glowA + flash * 0.4, 0.0, 0.88)) * (1.0 - smoothstep(0.5, 1.0, vAge));
+        gl_FragColor = vec4(c, a);
+      }`,
+  }));
+  mesh.frustumCulled = false; mesh.renderOrder = 8; scene.add(mesh);
+  let slot = 0; const d = new THREE.Vector3();
+  return {
+    /** A blade from a to b, `wide` times as wide as the Cleave's own. */
+    cut(a, b, wide = 1) {
+      const i = slot++ % MAX, L = d.copy(b).sub(a).length(); if (L < 0.01) return; d.multiplyScalar(1 / L);
+      aC.setXYZW(i, (a.x + b.x) / 2, (a.y + b.y) / 2, (a.z + b.z) / 2, clock.value); aA.setXYZW(i, d.x, d.y, d.z, L); aW.setX(i, wide);
+      aC.needsUpdate = aA.needsUpdate = aW.needsUpdate = true;
+    },
+  };
+}
+
 // ===================================================================================== a sweep of flame
 // What she swings leaves fire where it has been: a ribbon between where its point and its middle were, a moment ago
 // and now, flowing, hot at the edge that leads and at its point, torn and gone behind.
@@ -682,6 +737,7 @@ export function createLize({ air, world, ruin, fx, fire, scene, camera, walker, 
   const booms = createBooms({ scene, air, fx });
   const shards = createShards({ scene, air, world });
   const sweep = createSweep({ scene, air, clock: booms.clock });
+  const blades = createBlades({ scene, clock: booms.clock });
   const chains = createChains({ scene, air, fx, booms, ground, clock: booms.clock });
   const vespers = createVespers({ scene, air, camera, clock: booms.clock, world, shards });
   const chainMid = V();
@@ -982,7 +1038,7 @@ export function createLize({ air, world, ruin, fx, fire, scene, camera, walker, 
       void main() {
         // (a ribbon along the seam, as far as it is drawn yet, facing the eye)
         vec3 p = mix(uA, uB, position.x * uDraw), along = normalize(uB - uA), side = normalize(cross(along, cameraPosition - p));
-        p += side * position.y * (0.34 + 0.5 * uK);
+        p += side * position.y * (0.56 + 0.8 * uK);
         vU = vec2(position.x * uDraw, position.y); vLen = length(uB - uA);
         gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0);
       }`,
@@ -1067,7 +1123,11 @@ export function createLize({ air, world, ruin, fx, fire, scene, camera, walker, 
         lu.uK.value = 1; su.uK.value = 1;
         if (!c.quick) { say('boom', { p: tmp2.copy(c.A).lerp(c.B, 0.5).clone(), big: 0.6 }); white = Math.max(white, 0.16); }
         say('snap', { p: c.eye.clone() }); shake = Math.max(shake, c.quick ? 0.3 : 0.6);
-        const nq = c.quick ? 12 : 26;
+        // (the blade itself, as the Cleave's is: black, pointed, its edges alight; what stands in its way is cut; it sounds as the Cleave's does)
+        blades.cut(c.A, c.B, c.quick ? 2.3 : 3.8);
+        ruin?.slash?.(c.A.clone(), c.B.clone(), c.quick ? 0.18 : 0.3, c.quick ? 2 : 3.5);
+        heard?.('domain', { what: 'cut' });
+        const nq = c.quick ? 6 : 22;
         // (and where it meets the ground, the ground is opened along it, and burnt)
         if (c.wreck) for (let i = 0; i < (c.quick ? 2 : 5); i++) {
           const q = tmp2.copy(c.A).lerp(c.B, (i + 0.2 + 0.6 * Math.random()) / (c.quick ? 2 : 5)), g = ground(q.x, q.z);
