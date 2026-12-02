@@ -21,7 +21,7 @@ export const PHENOMENA = {
   time: { name: 'Stopped time' }, slash: { name: 'The Cleave' }, void: { name: 'Hollow Purple' }, nova: { name: 'Annihilation' },
   // (this game's spells, each its own: what he learns of one is nothing against another)
   stone: { name: 'Earth' }, space: { name: 'Sky' }, cloth: { name: 'Cloth of the Sky' }, red: { name: 'Red' }, blue: { name: 'Blue' },
-  zoltraak: { name: 'Zoltraak' }, shrine: { name: 'The Shrine' }, lattice: { name: 'Flying Cuts' }, stand: { name: 'The Stand' },
+  zoltraak: { name: 'Zoltraak' }, shrine: { name: 'The Shrine' }, lattice: { name: 'Flying Cuts' }, barrage: { name: 'Black Cuts' }, stand: { name: 'The Stand' },
 };
 /** How much of a phenomenon still reaches it, at each step it has taken toward it. */
 export const RESIST = [1, 0.5, 0.24, 0.07, 0];

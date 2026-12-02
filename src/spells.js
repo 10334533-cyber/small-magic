@@ -39,7 +39,7 @@ export const SPELLS = [
   { key: 'blue', name: 'Blue', colour: '#4f8dff', pour: false, sides: 7, art: false, says: 'A dark bead opens where you aim, and the meadow goes up to it in slabs, stones and trees, crushed into a ball. Let go, and it falls.', cast: 'Hold to gather, let go to drop it; the other button, held, draws a way for it to go' },
   { key: 'red', name: 'Red', colour: '#ff3b2f', pour: false, sides: 9, art: false, says: 'A cone of force that throws everything before you off its feet. Red meeting Blue makes a Hollow Purple.', cast: 'Press to throw it; the other button looses a red light that bursts where it strikes' },
   { key: 'time', name: 'Time', colour: '#ffd98a', pour: false, sides: 12, says: 'Everything stops where it is, and you walk on. Wound back, what was broken mends. While it is in hand your stand is at your back.', cast: 'Press to stop time, hold to wind it back, press again to let it go; the right button, your stand\'s blow; held, its rush' },
-  { key: 'cleave', name: 'Cleave', colour: '#fff1c9', pour: false, sides: 2, says: 'A line drawn across the view. Everything it crosses comes apart along it, the hill too, and Mahoraga with it, for a while.', cast: 'Click to stop time, drag the line, let go to cut; the other button throws a lattice of cuts' },
+  { key: 'cleave', name: 'Cleave', colour: '#fff1c9', pour: false, sides: 2, says: 'A line drawn across the view. Everything it crosses comes apart along it, the hill too, and Mahoraga with it, for a while.', cast: 'Click to stop time, drag the line, let go to cut; hold the other button for a barrage of black cuts, faster and faster, that drive back what they strike' },
   { key: 'purple', name: 'Hollow Purple', colour: '#b46bff', pour: false, sides: 6, says: 'Draw and Spurn, blue and red, brought together and made one, and thrown: whatever it passes through is simply gone, leaving a clean round trench.', cast: 'Hold to make it, let go to throw; hold on for its four lines, and it is unbound, nearly twice the size' },
   // (on -: the Ten Shadows, held through the words; Oddava's, mahoraga.js)
   { key: 'mahoraga', name: 'Mahoraga', colour: '#e6d6ae', pour: false, sides: 8, art: false, says: 'The Ten Shadows: the Divine General Mahoraga. He hunts you, and learns from each attack he survives; the wheel over his head turns, and he grows. Cut him with the Cleave and he puts himself back together.', cast: 'Hold through the four lines to summon him; let go sooner and nothing comes; bring him down to make him yours; once tamed, press - again to switch rituals' },
@@ -51,7 +51,7 @@ export const COOL = { slash: 0.7, sky: 5, skybreak: 4, zoltraak: 2, great: 20, c
 /** The other button's spell, for each that has one (it waits on its own). */
 const ALT = { sky: 'skybreak', cleave: 'slash', zoltraak: 'great', barrier: 'sphere', red: 'redshot' };
 
-export function createSpells({ mahoraga = null, entities = null, blueMoon = null, world, air, fx, fire, staff, beam, ruin, blast, hole, twister, time, cleave, giant, purple, domain, barrier, zoltraak, grid, gojo, earth, camera, walker, dom, onSelect }) {
+export function createSpells({ barrage = null, mahoraga = null, entities = null, blueMoon = null, world, air, fx, fire, staff, beam, ruin, blast, hole, twister, time, cleave, giant, purple, domain, barrier, zoltraak, grid, gojo, earth, camera, walker, dom, onSelect }) {
   const U = air.uniforms, rnd = fx.rnd, cols = SPELLS.map((s) => new THREE.Color(s.colour));
   const dir = V(0, 0, -1), tip = V(0, 0, 0), tmp = V(0, 0, 0), flat = V(0, 0, 0);
   const bolts = [], gusts = [], flash = { x: 0, y: -999, z: 0, power: 0, r: 1, c: [1, 1, 1] }, shock = { x: 0, z: 0, r: 1, power: 0 };
@@ -166,10 +166,10 @@ export function createSpells({ mahoraga = null, entities = null, blueMoon = null
     /** Something has struck a bolt out of its way: it goes off that way (Mahoraga's blade). */
     turnAside(b, way) { const i = bolts.indexOf(b); if (i < 0) return false; b.v.copy(way); b.life = Math.max(b.life ?? 0, 3.2); return true; },
     /** Whatever is being cast or is in the air comes to nothing (the world is being put back). */
-    reset() { bolts.length = 0; gusts.length = 0; if (channel) { channel = false; blast.cancel(); } if (tether) { tether = false; hole.release(); } if (leash) { leash = false; twister.release(); } cleave?.clear(); grid?.clear(); giant?.clear(); purple?.clear(); gojo?.clear(); blueHeld = false; blueMoon?.clear(); earth?.clear(); sky?.clear(); domain?.clear(); barrier?.clear(); zoltraak?.clear(); mahoraga?.clear(); down = false; hold = 0; cooldown = 0.4; flash.power = 0; shock.power = 0; },
+    reset() { bolts.length = 0; gusts.length = 0; if (channel) { channel = false; blast.cancel(); } if (tether) { tether = false; hole.release(); } if (leash) { leash = false; twister.release(); } cleave?.clear(); grid?.clear(); giant?.clear(); purple?.clear(); gojo?.clear(); blueHeld = false; blueMoon?.clear(); earth?.clear(); sky?.clear(); domain?.clear(); barrier?.clear(); zoltraak?.clear(); mahoraga?.clear(); barrage?.clear(); down = false; hold = 0; cooldown = 0.4; flash.power = 0; shock.power = 0; },
     /** How bright the last burst still is to the eye, 0 to 1. */
     get glare() { return flash.power * flash.power * Math.max(0, 1 - Math.hypot(flash.x - camera.position.x, flash.z - camera.position.z) / 50); },
-    blast, hole, twister, cleave, giant, purple, domain, barrier, zoltraak, grid, gojo,
+    blast, hole, twister, cleave, giant, purple, domain, barrier, zoltraak, grid, gojo, barrage,
     update(dt, realDt = dt) {
       const spell = SPELLS[selected], col = cols[selected];
       sizeT = Math.max(0, sizeT - realDt); if (sizeEl && sizeT <= 0) sizeEl.style.opacity = 0;
@@ -273,7 +273,9 @@ export function createSpells({ mahoraga = null, entities = null, blueMoon = null
         // The Cleave: held, the staff draws its line across the view; let go, everything it crossed is cut (cleave.js)
         // (the other button, while no line is out: a lattice of cuts, thrown: grid.js)
         // (the other button: a flying slash, sent off from before them along the look, at a slant of its own)
-        if (slashes && altNow && !altWas && cleave.phase === 'idle') { cd.slash = COOL.slash; camera.getWorldDirection(tmp); slashes.fire(camera.position.clone().addScaledVector(tmp, 3.5), tmp.clone(), (Math.random() - 0.5) * 1.4, 'me'); kick = 1.2; }
+        // (the other button, held, while no line is out: a barrage of black cuts on what is aimed at, faster and faster: barrage.js)
+        if (barrage) { barrage.hold(altNow && cleave.phase === 'idle', realDt, camera.position, dir, hit.none ? null : hit.point); if (barrage.on) { power = 1.8; circle = 0.6; kick = Math.max(kick, 0.5); } }
+        else if (slashes && altNow && !altWas && cleave.phase === 'idle') { cd.slash = COOL.slash; camera.getWorldDirection(tmp); slashes.fire(camera.position.clone().addScaledVector(tmp, 3.5), tmp.clone(), (Math.random() - 0.5) * 1.4, 'me'); kick = 1.2; }
         const was = cleave.phase;
         cleave.hold(down && (cooldown <= 0 || cleave.phase !== 'idle'), camera.position, dir);
         if (cleave.phase === 'aim') { power = 1.1; circle = 0.25; }

@@ -103,5 +103,15 @@ if (args.includes('--shrine')) {
   for (let i = 0; i < 16; i++) { await p.waitForTimeout(180); await shot(`sh-${String(i).padStart(2, '0')}`); console.log('shrine', i, await ev(() => window.lab.mahoraga.pieces), (await ev(() => window.lab.mahoraga.life)).toFixed(3)); }
   await ev(() => clearInterval(window.__sh));
 }
+if (args.includes('--barrage')) {
+  // the Cleave's other button held on him (F is the other button here), looked at from beside
+  await ev(() => window.lab.teleport(window.lab.mahoraga.at.x + 14, window.lab.mahoraga.at.z + 2, window.lab.mahoraga.at.x, window.lab.mahoraga.at.z));
+  await ev(() => window.lab.spells.select(8)); await p.waitForTimeout(300);
+  const at0 = await ev(() => window.lab.mahoraga.at.clone());
+  await p.keyboard.down('KeyF');
+  for (let i = 0; i < 12; i++) { await p.waitForTimeout(250); if (i % 3 === 1) await shot(`barrage-${i}`); }
+  await p.keyboard.up('KeyF');
+  console.log('barrage: cuts', await ev(() => window.lab.spells.barrage?.made ?? 'n/a'), 'life', (await ev(() => window.lab.mahoraga.life)).toFixed(3), 'moved', await ev((a) => window.lab.mahoraga.at.distanceTo(a).toFixed(1), at0), JSON.stringify(await ev(() => window.lab.mahoraga.adapt.known.map((o) => o.kind + ':' + o.level))));
+}
 console.log('errors', errors.slice(0, 12));
 await b.close();

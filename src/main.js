@@ -43,6 +43,7 @@ import { glyph, kindOf, padNow, KINDS } from './pads.js';
 import { createCleave } from './cleave.js';
 import { createGiant } from './giant.js';
 import { createLance } from './lance.js';
+import { createBarrage } from './barrage.js';
 import { createGojo } from './gojo.js';
 import { createEarth } from './earth.js';
 import { createLife } from './life.js';
@@ -318,7 +319,9 @@ const lifeShow = (() => {
     if (hurt) hurt.style.opacity = red.toFixed(3);
   };
 })();
-const spells = staff && !duelling ? createSpells({ mahoraga, entities, earth, gojo, blueMoon, world, air, fx, fire, staff, beam, ruin, blast, hole, twister, time, cleave, giant, purple, domain, barrier, zoltraak, grid, camera, walker, dom: renderer.domElement, onSelect: (i) => { spellsBar.select(i); book?.show(i); } }) : null;
+// (the Cleave's other button: a barrage of black cuts, faster and faster, that drive back what they strike)
+const barrage = staff && !duelling ? createBarrage({ scene, ruin, fx, heard: (what, o) => sound?.cue(what, o) }) : null;
+const spells = staff && !duelling ? createSpells({ barrage, mahoraga, entities, earth, gojo, blueMoon, world, air, fx, fire, staff, beam, ruin, blast, hole, twister, time, cleave, giant, purple, domain, barrier, zoltraak, grid, camera, walker, dom: renderer.domElement, onSelect: (i) => { spellsBar.select(i); book?.show(i); } }) : null;
 spellsBar.select(spells?.selected ?? 0);
 // (the key after 0 is written as this keyboard has it: ')' on a French one)
 navigator.keyboard?.getLayoutMap?.().then((m) => { const k = m.get('Minus'); if (k) { const i = SPELLS.findIndex((x) => x.key === 'mahoraga'); if (i >= 0) spellsBar.key?.(i, k); } }).catch(() => {});
@@ -457,6 +460,16 @@ if (guardian) guardian.hit = (p, heavy, dir, power = 3, big = false, far = 0) =>
   if (far) { const h = (dir ?? new THREE.Vector3(0, 0, 1)).clone().setY(0); if (h.lengthSq() < 1e-4) h.set(0, 0, 1); h.normalize(); const secs = 1.7, drag = 0.9, sp = (far * drag) / (1 - Math.exp(-drag * secs)); const v = h.multiplyScalar(sp); v.y = Math.max(4, (dir?.y ?? 0) * 14); throwRival(v, secs, drag); impact.hit(c, 0.16); return true; }
   const v = (dir ?? p.clone().sub(camera.position).setY(0).normalize()).clone().multiplyScalar(power); if (heavy) v.y = Math.max(v.y, 3); else v.y = 0; throwRival(v, big ? 1.6 : heavy ? 1.4 : 0.6, heavy ? 1.2 : 3); if (heavy) impact.hit(c, big ? 0.2 : 0.12); return true; };
 if (guardian && rival) guardian.foeFigure = () => rival.figure;
+// (the barrage's cuts: whoever is across one is struck and driven back along the look, the more the more of them)
+if (barrage) {
+  const segD2 = (p, a, b) => { const ab = b.clone().sub(a), t = Math.max(0, Math.min(1, p.clone().sub(a).dot(ab) / Math.max(1e-6, ab.lengthSq()))); return a.clone().addScaledVector(ab, t).distanceTo(p); };
+  barrage.target = () => { const m = mhAim(0.3); if (m) return m; if (!rival?.present) return null; const c = new THREE.Vector3(rival.feet.x, rival.feet.y + 1.1, rival.feet.z), f = new THREE.Vector3(); camera.getWorldDirection(f); return c.clone().sub(camera.position).normalize().dot(f) > Math.cos(0.3) && c.distanceTo(camera.position) < 60 ? c : null; };
+  barrage.hit = (at, a, b, dir, k) => {
+    const flat = dir.clone().setY(0).normalize();
+    if (mhOut()) { const c = mhMid(); if (segD2(c, a, b) < 2.8) { mahoraga.gash(a, b, 0.25 * k, 'barrage'); mahoraga.harm('barrage', 26 + 30 * k, c, flat, 4 + 4 * (1 - k)); } }
+    if (rival?.present) { const c = new THREE.Vector3(rival.feet.x, rival.feet.y + 1.1, rival.feet.z); if (segD2(c, a, b) < 1.8) { rival.warded?.(Math.round(2 + 3 * k), 'slash', 0.05); throwRival(flat.multiplyScalar(5 + 4 * (1 - k)).setY(1.2), 0.45, 3); } }
+  };
+}
 // (struck while time is stopped: the throws are added up, and given all at once when time goes on; at most three
 // blows' worth. Otherwise at once.)
 const heldThrow = { v: new THREE.Vector3(), secs: 0, drag: 3, n: 0 };
@@ -667,7 +680,7 @@ function tick(dt) {
   const wide = wideView ? wideView.k : 0;
   if (wide > 0) { camera.updateMatrixWorld(true); wideQ.setFromRotationMatrix(wideM.lookAt(wideView.eye, wideView.target, camera.up)); camera.position.lerp(wideView.eye, wide); camera.quaternion.slerp(wideQ, wide); }
   // (and shakes the eye)
-  if (blast.shake + hole.shake + twister.shake + (duel?.shake ?? 0) + (cleave?.shake ?? 0) + (giant?.shake ?? 0) + (purple?.shake ?? 0) + (domain?.shake ?? 0) + (golem?.shake ?? 0) + (rival?.shake ?? 0) + (zoltraak?.shake ?? 0) + (grid?.shake ?? 0) + (gojo?.shake ?? 0) + (earth?.shake ?? 0) + (melee?.shake ?? 0) + (sky?.shake ?? 0) + (time?.shake ?? 0) + (guardian?.shake ?? 0) + (blueMoon?.shake ?? 0) + (mahoraga?.shake ?? 0) > 0.002) { const s = blast.shake + hole.shake + twister.shake * 0.5 + (duel?.shake ?? 0) + (cleave?.shake ?? 0) * 0.8 + (giant?.shake ?? 0) * 0.6 + (purple?.shake ?? 0) * 0.5 + (domain?.shake ?? 0) * 0.6 + (golem?.shake ?? 0) * 0.7 + (rival?.shake ?? 0) * 0.6 + (zoltraak?.shake ?? 0) * 0.7 + (gojo?.shake ?? 0) * 0.8 + (earth?.shake ?? 0) * 0.7 + (melee?.shake ?? 0) * 0.7 + (sky?.shake ?? 0) * 0.7 + (time?.shake ?? 0) + (guardian?.shake ?? 0) + (blueMoon?.shake ?? 0) + (mahoraga?.shake ?? 0) * 0.75; shaking += dt; camera.rotateX(Math.sin(shaking * 61) * Math.sin(shaking * 37 + 1) * 0.03 * s); camera.rotateY(Math.sin(shaking * 53 + 2) * Math.sin(shaking * 29) * 0.03 * s); camera.rotateZ(Math.sin(shaking * 47 + 4) * 0.018 * s); }
+  if (blast.shake + hole.shake + twister.shake + (duel?.shake ?? 0) + (cleave?.shake ?? 0) + (giant?.shake ?? 0) + (purple?.shake ?? 0) + (domain?.shake ?? 0) + (golem?.shake ?? 0) + (rival?.shake ?? 0) + (zoltraak?.shake ?? 0) + (grid?.shake ?? 0) + (gojo?.shake ?? 0) + (earth?.shake ?? 0) + (melee?.shake ?? 0) + (sky?.shake ?? 0) + (time?.shake ?? 0) + (guardian?.shake ?? 0) + (blueMoon?.shake ?? 0) + (mahoraga?.shake ?? 0) + (barrage?.shake ?? 0) > 0.002) { const s = blast.shake + hole.shake + twister.shake * 0.5 + (duel?.shake ?? 0) + (cleave?.shake ?? 0) * 0.8 + (giant?.shake ?? 0) * 0.6 + (purple?.shake ?? 0) * 0.5 + (domain?.shake ?? 0) * 0.6 + (golem?.shake ?? 0) * 0.7 + (rival?.shake ?? 0) * 0.6 + (zoltraak?.shake ?? 0) * 0.7 + (gojo?.shake ?? 0) * 0.8 + (earth?.shake ?? 0) * 0.7 + (melee?.shake ?? 0) * 0.7 + (sky?.shake ?? 0) * 0.7 + (time?.shake ?? 0) + (guardian?.shake ?? 0) + (blueMoon?.shake ?? 0) + (mahoraga?.shake ?? 0) * 0.75 + (barrage?.shake ?? 0) * 0.5; shaking += dt; camera.rotateX(Math.sin(shaking * 61) * Math.sin(shaking * 37 + 1) * 0.03 * s); camera.rotateY(Math.sin(shaking * 53 + 2) * Math.sin(shaking * 29) * 0.03 * s); camera.rotateZ(Math.sin(shaking * 47 + 4) * 0.018 * s); }
   // (and the quake after Thin Ice Breaker tilts the world, and it rocks back)
   if (sky?.tilt) camera.rotateZ(sky.tilt);
   // (and the Cleave's blows)
@@ -697,6 +710,7 @@ function tick(dt) {
   world.slide?.(dt * pace, dt, fx, ruin?.heave);
   rival?.update(dt * pace, dt);
   entities.update(dt * pace, dt);
+  barrage?.update(dt);
   // (the Shrine standing, its quick cuts all through it: Mahoraga in it is taken to pieces, and put together, again and again)
   if (mahoraga && domain?.phase === 'live' && domain.kind === 'shrine') mahoraga.shrine(domain.centre, domain.radius);
   mahoraga?.update(dt * pace, dt);
