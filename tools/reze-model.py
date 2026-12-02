@@ -332,7 +332,7 @@ def make_head(name, res=0.0016):
 
 
 # ================================================================== her face, painted (projected from before her)
-FX, FZ0, FS, NPX = 0.07, 1.455, 0.14, 2048
+FX, FZ0, FS, NPX = 0.085, 1.44, 0.17, 2048
 
 
 def sm(e0, e1, v):
@@ -359,12 +359,12 @@ def face_image(name='RZ face'):
     ex, ez = (np.abs(X) - 0.031) / 1.1, (Z - 1.532) / 1.1
     # --- the eye: its upper line a '<' lying on its side, the point at the outer corner: the lid falling to that corner
     # and turning back in under it a short way; below, a soft curve that does not reach the point ---
-    E0, E1 = -0.0175, 0.0225
+    E0, E1 = -0.0175, 0.032
     tt = np.clip((ex - E0) / (E1 - E0), 0, 1)
     up = 0.0082 - 0.0094 * tt + 0.0022 * np.sin(np.pi * tt ** 0.8)
     upE1 = 0.0082 - 0.0094 + 0.0022 * np.sin(np.pi)
     # (the turn back: from the point, in and down)
-    TB = (0.0095, 0.0058)
+    TB = (0.011, 0.0064)
     back_x = lambda z: E1 - TB[0] * np.clip((upE1 - z) / TB[1], 0, 1)
     lo = -0.0086 + 0.0019 * tt + 0.0009 * np.sin(np.pi * tt)
     span = sm(E0 - 0.0012, E0 + 0.0008, ex) * sm(0.0004, -0.0008, ex - back_x(ez))
@@ -423,7 +423,7 @@ def face_uv(ob):
     uvs = np.stack([(co[lv, 0] + FX) / FS, (co[lv, 2] - FZ0) / FS], 1)
     uv.data.foreach_set('uv', uvs.astype(np.float32).ravel())
     at = me.attributes.new('Front', 'FLOAT', 'POINT')
-    at.data.foreach_set('value', (sm(-0.03, -0.06, co[:, 1] - HEAD_C.y) * sm(0.06, 0.045, np.abs(co[:, 0]) - 0.0)).astype(np.float32))
+    at.data.foreach_set('value', (sm(-0.03, -0.06, co[:, 1] - HEAD_C.y) * sm(0.08, 0.07, np.abs(co[:, 0]))).astype(np.float32))
 
 
 # ================================================================== her hair: many fine locks, laid over her skull
