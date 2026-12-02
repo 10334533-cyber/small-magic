@@ -575,6 +575,9 @@ const hop = { t: 0, way: [0, 0], up: 0, far: 0, wait: 0, since: 9, glide: 0 }, H
 function gustOn(dt, inp) {
   const D = RULES.dash;
   hop.wait = Math.max(0, hop.wait - dt);
+  // (in Sister Lize's chains there is no gust to ride in the air, nor upward: he is kept to the ground)
+  const chained = Boolean(lize?.chained);
+  if (chained) { if (!walker.grounded || inp.jumpHeld) inp.dash = false; if (hop.t > 0 && hop.up > 0) hop.t = Math.min(hop.t, 1e-4); }
   if (inp.dash && hop.t <= 0 && hop.wait <= 0 && !paused) {
     const sy = Math.sin(walker.yaw), cy = Math.cos(walker.yaw), x = inp.move.y * sy - inp.move.x * cy, z = inp.move.y * cy + inp.move.x * sy, l = Math.hypot(x, z);
     if (inp.jumpHeld) { hop.up = l > 0.1 ? 0.87 : 1; hop.way = l > 0.1 ? [(x / l) * 0.5, (z / l) * 0.5] : [0, 0]; hop.far = D.up; }
@@ -603,6 +606,7 @@ function gustOn(dt, inp) {
   const rode = hop.t; hop.t = Math.max(0, hop.t - dt);
   // (as it sets him down he keeps some of its speed: a jump made then goes far)
   if (rode > 0 && hop.t <= 0) { walker.vel.x += hop.way[0] * D.carry; walker.vel.z += hop.way[1] * D.carry; walker.vel.y = hop.up > 0 ? 2.2 : 1.8; walker.grounded = false; walker.hang = false; hop.glide = GLIDE; }
+  if (chained) hop.glide = 0;
   // the glide: down slowly, on along the way the dash went, the push dying away; it ends as he lands
   if (hop.glide > 0) {
     hop.glide = Math.max(0, hop.glide - dt);

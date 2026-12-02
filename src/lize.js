@@ -55,8 +55,8 @@ const DOME_R = 72, DOME_LIVE = 15, DOME_RISE = 1.9, DOME_FALL = 1.7;
 const GRAV = 24, RUN = 7.5;
 const HP_NAME = 'Sister Lize · the Ember Veil', HP_NAME2 = 'Sister Lize · Bident of Vespers';
 /** How long each thing she does takes (s; 99: until it is done); how long before she does it again; which are not hurried when she is. */
-const DUR = { punch: 0.62, kick: 0.66, burst: 0.95, dash: 0.75, throw: 0.95, chain: 1.25, snap: 1.5, dive: 3.2, flick: 1.15, lance: 9, ashstep: 9, cleave: 1.0, stations: 99, barrage: 99, thrust: 0.7, sweep: 0.85, impale: 99, skystep: 99, vault: 99, plunge: 99, skythrow: 99, flurry: 99, vigil: 3, fireworks: 5.2, grab: 99, ascend: 3.8 };
-const COOL = { punch: 1.2, kick: 1.6, burst: 6, dash: 2.2, throw: 3.6, chain: 5, snap: 4.5, dive: 7, flick: 4, lance: 5.5, ashstep: 4, cleave: 2.4, stations: 9, barrage: 6, impale: 9, thrust: 1.4, sweep: 2, skystep: 6, vault: 5, plunge: 6, skythrow: 8, flurry: 4.5 };
+const DUR = { punch: 0.62, kick: 0.66, burst: 0.95, dash: 0.75, throw: 0.95, chain: 1.25, snap: 1.5, dive: 3.2, flick: 1.15, lance: 9, ashstep: 9, cleave: 1.0, stations: 99, barrage: 99, thrust: 0.7, sweep: 0.85, impale: 99, skystep: 99, vault: 99, plunge: 99, skythrow: 99, flurry: 99, chains: 99, rush: 99, slashes: 99, vigil: 3, fireworks: 5.2, grab: 99, ascend: 3.8 };
+const COOL = { punch: 1.2, kick: 1.6, burst: 6, dash: 2.2, throw: 3.6, chain: 5, snap: 4.5, dive: 7, flick: 4, lance: 5.5, ashstep: 4, cleave: 2.4, stations: 9, barrage: 6, impale: 9, thrust: 1.4, sweep: 2, skystep: 6, vault: 5, plunge: 6, skythrow: 8, flurry: 4.5, chains: 9, rush: 2.2, slashes: 2.4 };
 const FIXED = ['dive', 'lance', 'ashstep', 'stations', 'barrage', 'impale'];
 
 // (what is shown over the view is one, made once)
@@ -212,6 +212,180 @@ function createSweep({ scene, air, clock }) {
   };
 }
 
+// ===================================================================================== her chains
+// Chains of forged iron, alight (tools/lize-chain.py → public/models/lize-chain.bin: one link, set again and again
+// along each chain, a quarter turned from the last; and the barb each ends in). They come up out of the ground in a
+// ring under whoever called her, go and find them wherever they are, and bring them down. Then they stay on them a
+// while, dragged after them over the ground: they do not slow them, but they do not let them leave it.
+function createChains({ scene, air, fx, booms, ground, clock }) {
+  const N = 7, KEEP = 4, PER = 80, HOLD = 30, RING = 3.2, TAU = Math.PI * 2;
+  const V3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
+  let links = null, barbs = null, heatL = null, heatB = null, pitch = 0.169, barbLen = 0.42;
+  fetch('./models/lize-chain.bin').then((r) => (r.ok ? r.arrayBuffer() : null)).then((buf) => { if (buf) make(buf); }).catch((e) => console.warn('her chains:', e));
+  function make(buf) {
+    const dv = new DataView(buf);
+    if (String.fromCharCode(dv.getUint8(0), dv.getUint8(1), dv.getUint8(2), dv.getUint8(3)) !== 'LIZC') throw new Error('not her chains');
+    const hl = dv.getUint32(4, true), head = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 8, hl)));
+    let at = 8 + hl; const part = {};
+    head.arrays.forEach((name, i) => { part[name] = buf.slice(at, at + head.sizes[i]); at += head.sizes[i]; });
+    const n = head.verts, nb = new Int8Array(part.normal), cb = new Uint8Array(part.colour);
+    const normal = new Float32Array(n * 3), col = new Float32Array(n * 3), kind = new Float32Array(n), c = new THREE.Color();
+    for (let i = 0; i < n; i++) {
+      for (let k = 0; k < 3; k++) normal[i * 3 + k] = nb[i * 4 + k] / 127;
+      c.setRGB(cb[i * 4] / 255, cb[i * 4 + 1] / 255, cb[i * 4 + 2] / 255, THREE.SRGBColorSpace);
+      col[i * 3] = c.r; col[i * 3 + 1] = c.g; col[i * 3 + 2] = c.b; kind[i] = cb[i * 4 + 3];
+    }
+    const aPos = new THREE.BufferAttribute(new Float32Array(part.position, 0, n * 3), 3), aNor = new THREE.BufferAttribute(normal, 3), aCol = new THREE.BufferAttribute(col, 3), aKind = new THREE.BufferAttribute(kind, 1);
+    const index = new Uint16Array(part.index, 0, head.tris * 3);
+    pitch = head.pitch; barbLen = head.barb;
+    const mat = new THREE.ShaderMaterial({
+      uniforms: { uSun: air.uniforms.uSun, uT: clock },
+      vertexShader: /* glsl */ `
+        attribute vec3 aCol; attribute float aKind; attribute float aHeat; varying vec3 vC; varying vec3 vN; varying vec3 vW; varying float vK; varying float vH;
+        void main() {
+          vec4 w = modelMatrix * instanceMatrix * vec4(position, 1.0);
+          vN = normalize(mat3(modelMatrix * instanceMatrix) * normal); vC = aCol; vK = aKind; vH = aHeat; vW = w.xyz;
+          gl_Position = projectionMatrix * viewMatrix * w;
+        }`,
+      fragmentShader: /* glsl */ `
+        uniform vec3 uSun; uniform float uT; varying vec3 vC; varying vec3 vN; varying vec3 vW; varying float vK; varying float vH;
+        void main() {
+          vec3 n = normalize(vN); float l = dot(n, normalize(uSun));
+          // (iron: dark, in two steps of light, a little of the sky on what is turned up)
+          vec3 c = vC * (0.5 + 0.9 * smoothstep(-0.1, 0.2, l) + 0.7 * smoothstep(0.55, 0.8, l)) + vec3(0.02, 0.022, 0.03) * max(n.y, 0.0);
+          // (alight: its heat comes and goes along it; what is turned down and in glows most)
+          float fl = 0.72 + 0.28 * sin(uT * 8.0 + vW.y * 6.0 + vW.x * 4.3 + vW.z * 3.1);
+          float h = clamp(vH, 0.0, 1.0) * fl, tip = 1.0 - step(0.5, abs(vK - 1.0));
+          vec3 hot = mix(vec3(0.95, 0.1, 0.02), vec3(2.1, 0.9, 0.24), h * h);
+          // (the heat runs along it in bands: iron between them, dark)
+          float band = 0.5 + 0.5 * sin(vW.y * 2.6 + vW.x * 1.9 + vW.z * 1.7 - uT * 3.2);
+          c = mix(c, hot, clamp(smoothstep(0.2, 1.0, h * (0.55 + 0.6 * band)) * (0.55 + 0.45 * (1.0 - smoothstep(-0.4, 0.5, l))), 0.0, 1.0));
+          c = mix(c, vec3(1.6, 0.75, 0.25) * (0.75 + 0.25 * fl), tip * (0.4 + 0.6 * step(0.02, vH)));
+          gl_FragColor = vec4(c, 1.0);
+        }`,
+    });
+    const geo = (name, max) => {
+      const g = new THREE.BufferGeometry(); g.setAttribute('position', aPos); g.setAttribute('normal', aNor); g.setAttribute('aCol', aCol); g.setAttribute('aKind', aKind);
+      const [i0, cnt] = head.parts[name]; g.setIndex(new THREE.BufferAttribute(index.slice(i0, i0 + cnt), 1));
+      const h = new THREE.InstancedBufferAttribute(new Float32Array(max), 1); h.setUsage(THREE.DynamicDrawUsage); g.setAttribute('aHeat', h);
+      return [g, h];
+    };
+    let g; [g, heatL] = geo('link', N * PER); links = new THREE.InstancedMesh(g, mat, N * PER);
+    [g, heatB] = geo('barb', N); barbs = new THREE.InstancedMesh(g, mat, N);
+    for (const m of [links, barbs]) { m.count = 0; m.frustumCulled = false; m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); scene.add(m); }
+  }
+  // (each: where it comes out of the ground, where its barb is, what it is at: 'bud' showing at the ground, 'reach'
+  // going for them, 'held' on them, 'back' going back down)
+  const chains = Array.from({ length: N }, (_, i) => ({ i, st: 'off', a: V3(), e: V3(), ang: (i / N) * TAU, s: 0, roll: Math.random() * 6, wave: 0 }));
+  let stage = 'idle', t = 0, bound = 0, yank = false, held = 0;
+  const centre = V3(), m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), q2 = new THREE.Quaternion(), Y = V3(0, 1, 0), tan = V3(), P = V3(), C = V3(), sc = V3(), tmp = V3(), want = V3();
+  const place = (c, r) => { c.a.set(centre.x + Math.sin(c.ang) * r, 0, centre.z + Math.cos(c.ang) * r); c.a.y = ground(c.a.x, c.a.z) - 0.05; };
+  const ember = (p, n, up = 2) => { for (let i = 0; i < n; i++) fx.spawn({ kind: 1, x: p.x + (Math.random() - 0.5) * 0.3, y: p.y + 0.1, z: p.z + (Math.random() - 0.5) * 0.3, vx: (Math.random() - 0.5) * 3, vy: up * (0.5 + Math.random()), vz: (Math.random() - 0.5) * 3, life: 0.35 + 0.4 * Math.random(), size: [0.05, 0.02], colour: [1.9, 0.8, 0.25], grav: -6 }); };
+  /** What is left of a chain goes to embers along its length. */
+  function shed(c) {
+    const n = Math.max(2, Math.round(c.a.distanceTo(c.e) / 0.5));
+    for (let i = 0; i <= n; i++) { tmp.copy(c.a).lerp(c.e, i / n); ember(tmp, 3, 3); if (i % 2 === 0) booms.tongue(tmp.x, tmp.y, tmp.z, 0.12 + 0.1 * Math.random(), 0.3, 0, 1, 0, PALETTE.cinder, 0.9); }
+  }
+  return {
+    /** How long they are on them yet (0: they are not). */
+    get bound() { return bound; },
+    get idle() { return stage === 'idle'; },
+    /** A ring of them begins to show in the ground under `at`. */
+    mark(at) { stage = 'mark'; t = 0; centre.copy(at); for (const c of chains) { c.st = 'bud'; c.s = 0; place(c, RING); c.e.copy(c.a); } },
+    /** While they only show: the ring goes where `at` goes. */
+    follow(at) { if (stage === 'mark') centre.lerp(at, 0.2); },
+    /** They come up out of the ground and go for them, one after another. */
+    erupt() { if (stage !== 'mark') return; stage = 'reach'; t = 0; held = 0; for (const c of chains) { c.st = 'reach'; c.s = -c.i * 0.03; c.wave = 0.9 + 0.8 * Math.random(); ember(c.a, 6, 5); } },
+    clear() { stage = 'idle'; bound = 0; yank = false; for (const c of chains) c.st = 'off'; if (links) { links.count = 0; barbs.count = 0; } },
+    /**
+     * `mid`: the middle of whoever called her; `walker`: them; `taken`: she has them herself just now (her chains
+     * leave them be the while). Says what happened this frame: 'latch' (the first of them is on them), 'down' (they
+     * have been brought to the ground by them), 'off' (they have come off), or nothing.
+     */
+    frame(dt, mid, walker, taken) {
+      let said = null; t += dt;
+      const g = ground(walker.feet.x, walker.feet.z), high = walker.feet.y - g;
+      if (stage === 'mark') {
+        for (const c of chains) {
+          place(c, RING); c.e.copy(c.a).setY(c.a.y + 0.1 + 0.22 * Math.min(1, t / 0.4));
+          if (Math.random() < dt * 14) { ember(c.a, 1, 3); booms.tongue(c.a.x, c.a.y, c.a.z, 0.1 + 0.1 * Math.random(), 0.3, 0, 0, 0, PALETTE.warm, 0.9); }
+        }
+        if (t > 3) this.clear();
+      } else if (stage === 'reach') {
+        const off = Math.hypot(mid.x - centre.x, mid.z - centre.z);
+        for (const c of chains) {
+          if (c.st === 'reach') {
+            c.s += dt; if (c.s < 0) continue;
+            want.copy(mid).sub(c.e); const left = want.length(), step = 62 * dt;
+            if (off > 9 || c.s > 1.1) c.st = 'back';
+            else if (left <= Math.max(step, 0.6)) { c.st = 'held'; c.e.copy(mid); held++; ember(c.e, 5, 2); if (held === 1) { said = 'latch'; bound = HOLD; yank = high > 0.6; } }
+            else c.e.addScaledVector(want, step / left);
+          }
+        }
+        if (chains.every((c) => c.st !== 'reach')) {
+          // (enough of them stay on them; the rest go back down)
+          let kept = 0; for (const c of chains) if (c.st === 'held' && ++kept > KEEP) c.st = 'back';
+          stage = bound > 0 ? 'held' : 'idle';
+        }
+      }
+      if (stage === 'held' || (stage === 'reach' && bound > 0)) {
+        if (stage === 'held') bound -= dt;
+        walker.flying = false;
+        // (brought down, fast, when they are first on them; and kept from going high after)
+        if (!taken) {
+          if (yank) { if (walker.grounded || high < 0.15) { yank = false; said = said ?? 'down'; } else walker.vel.y = Math.min(walker.vel.y, -52); }
+          else if (!walker.grounded && high > 2.9) walker.vel.y = Math.min(walker.vel.y, -30);
+        }
+        for (const c of chains) {
+          if (c.st !== 'held') continue;
+          // (its foot dragged after them over the ground, a little behind; its barb in them)
+          want.set(walker.feet.x + Math.sin(c.ang) * 1.5, 0, walker.feet.z + Math.cos(c.ang) * 1.5);
+          const was = tmp.copy(c.a); c.a.x += (want.x - c.a.x) * Math.min(1, dt * 4.5); c.a.z += (want.z - c.a.z) * Math.min(1, dt * 4.5); c.a.y = ground(c.a.x, c.a.z) - 0.05;
+          if (was.distanceTo(c.a) > 2.5 * dt && Math.random() < 0.5) ember(c.a, 1, 2.5);
+          c.e.set(mid.x + Math.sin(c.ang) * 0.2, mid.y - 0.05 + 0.25 * Math.sin(c.ang * 2), mid.z + Math.cos(c.ang) * 0.2);
+          if (Math.random() < dt * 9) { tmp.copy(c.a).lerp(c.e, Math.random()); booms.tongue(tmp.x, tmp.y - 0.1, tmp.z, 0.07 + 0.09 * Math.random(), 0.32, 0, 0.6, 0, Math.random() < 0.3 ? PALETTE.cinder : PALETTE.warm, 0.9); }
+        }
+        if (stage === 'held' && bound <= 0) { for (const c of chains) if (c.st === 'held') { shed(c); c.st = 'off'; } bound = 0; yank = false; stage = 'idle'; said = 'off'; }
+      }
+      // (those going back down: their barbs fall, and are drawn in)
+      let live = false;
+      for (const c of chains) {
+        if (c.st === 'back') { want.copy(c.a).sub(c.e); const left = want.length(), step = 34 * dt; if (left <= step) c.st = 'off'; else c.e.addScaledVector(want, step / left); }
+        if (c.st !== 'off') live = true;
+      }
+      if (stage === 'idle' && live) stage = 'idle';
+      if (!links) return said;
+      // ---- drawn: each a curve from the ground to its barb, links set along it ----
+      let nl = 0, nb = 0;
+      const cool = stage === 'held' ? Math.min(1, 0.12 + bound / 5) : 1;
+      for (const c of chains) {
+        if (c.st === 'off') continue;
+        const chord = c.a.distanceTo(c.e);
+        // (going for them it comes round in a curve; on them, on the ground, it hangs out and down; high, it is drawn straight)
+        C.copy(c.a).lerp(c.e, 0.5);
+        if (c.st === 'reach') { tan.set(Math.cos(c.ang), 0, -Math.sin(c.ang)); C.addScaledVector(tan, Math.sin(Math.min(1, c.s * 4) * Math.PI) * c.wave * Math.min(1.6, chord * 0.25)); }
+        else if (c.st === 'held') { const slack = Math.max(0, 1 - Math.max(0, high) / 2.4); C.x += Math.sin(c.ang) * 0.55 * slack; C.z += Math.cos(c.ang) * 0.55 * slack; C.y -= 0.45 * slack * Math.min(1, chord); }
+        const arc = (chord + c.a.distanceTo(C) + C.distanceTo(c.e)) * 0.5, size = Math.max(1.3, arc / (PER * pitch)), n = Math.max(1, Math.min(PER, Math.round(arc / (pitch * size))));
+        sc.setScalar(size);
+        for (let i = 0; i < n; i++) {
+          const s = (i + 0.5) / n, u = 1 - s;
+          P.set(u * u * c.a.x + 2 * u * s * C.x + s * s * c.e.x, u * u * c.a.y + 2 * u * s * C.y + s * s * c.e.y, u * u * c.a.z + 2 * u * s * C.z + s * s * c.e.z);
+          tan.set(2 * u * (C.x - c.a.x) + 2 * s * (c.e.x - C.x), 2 * u * (C.y - c.a.y) + 2 * s * (c.e.y - C.y), 2 * u * (C.z - c.a.z) + 2 * s * (c.e.z - C.z)).normalize();
+          q.setFromUnitVectors(Y, tan); q2.setFromAxisAngle(Y, c.roll + (i % 2) * Math.PI / 2); q.multiply(q2);
+          links.setMatrixAt(nl, m4.compose(P, q, sc)); heatL.array[nl] = (c.st === 'held' ? 0.25 + 0.75 * s * s : 0.5 + 0.5 * s) * cool; nl++;
+        }
+        tan.set(c.e.x - C.x, c.e.y - C.y, c.e.z - C.z); if (tan.lengthSq() < 1e-6) tan.set(0, 1, 0); tan.normalize();
+        q.setFromUnitVectors(Y, tan); sc.setScalar(size * 1.15);
+        P.copy(c.e).addScaledVector(tan, c.st === 'held' ? -barbLen * size * 0.9 : -barbLen * size * 0.2);
+        barbs.setMatrixAt(nb, m4.compose(P, q, sc)); heatB.array[nb] = cool; nb++;
+      }
+      links.count = nl; barbs.count = nb;
+      if (nl) { links.instanceMatrix.needsUpdate = true; heatL.needsUpdate = true; barbs.instanceMatrix.needsUpdate = true; heatB.needsUpdate = true; }
+      return said;
+    },
+  };
+}
+
 // ===================================================================================== what falls of her Vigil
 // The pieces of it fall as the pieces of the sky do when it is drawn too tight (sky.js): each a piece of a thick pane
 // or of stone, an uneven polygon, no two alike; let go, they are soon slowed by the air to a float, and come down at
@@ -329,6 +503,15 @@ export function createLize({ air, world, ruin, fx, fire, scene, camera, walker, 
   const booms = createBooms({ scene, air, fx });
   const shards = createShards({ scene, air, world });
   const sweep = createSweep({ scene, air, clock: booms.clock });
+  const chains = createChains({ scene, air, fx, booms, ground, clock: booms.clock });
+  const chainMid = V();
+  /** Her chains, this frame; and what they have just done to whoever called her. */
+  function chainsFrame(dt) {
+    const did = chains.frame(dt, chainMid.copy(walker.feet).setY(walker.feet.y + 0.95), walker, grabLock || player.held || act?.kind === 'impale');
+    if (did === 'latch') { player.burn?.(4 * (player.most / 100)); shake = Math.max(shake, 0.6); white = Math.max(white, 0.08); booms.burst(chainMid.clone(), 0.9, PALETTE.warm, 0.2); say('bang', { p: chainMid.clone() }); }
+    else if (did === 'down') { shake = Math.max(shake, 0.8); ring(walker.feet, 0.4, 3.4, 0.4); for (let i = 0; i < 8; i++) { const a2 = (i / 8) * TAU; booms.tongue(walker.feet.x + Math.cos(a2) * 0.8, walker.feet.y, walker.feet.z + Math.sin(a2) * 0.8, 0.2 + 0.2 * Math.random(), 0.35, Math.cos(a2) * 5, 0, Math.sin(a2) * 5, PALETTE.cinder, 0.9); } say('land', { p: walker.feet.clone(), big: 0.7 }); }
+    else if (did === 'off') say('snap', { p: chainMid.clone() });
+  }
   // ---- where she goes to ash, and where she comes out of it: a ring of embers on the ground, drawn in to her as she
   // goes, thrown out from her as she comes ----
   const rings = Array.from({ length: 6 }, () => {
@@ -1079,6 +1262,8 @@ export function createLize({ air, world, ruin, fx, fire, scene, camera, walker, 
     for (const key in coolOf) coolOf[key] = Math.max(0, coolOf[key]);
     // (brought down a way, her Vigil closes over the meadow; and once more, angrier, when she has her bident)
     if (!dom.on && (phase2 ? k < 0.62 && dom.seen < 2 : k < 0.78 && dom.seen < 1)) { dom.seen = phase2 ? 2 : 1; begin('vigil', { dur: phase2 ? 2.3 : 3 }); return; }
+    // (with her bident, whoever called her is put in her chains; and again, when they have come off)
+    if (phase2 && chains.bound <= 0 && chains.idle && (coolOf.chains ?? 0) <= 0 && d < 45 && !player.felled && !player.held) { coolOf.chains = COOL.chains; begin('chains', { dur: 99 }); return; }
     // (in it she is everywhere: a step through ash, and a stroke, over and over)
     if (dom.live) {
       if (lastAct === 'ashstep' || lastAct === 'stations') { const set = dom.fury ? ['barrage', 'barrage', 'cleave', 'impale', 'lance', 'thrust', 'sweep', 'plunge', 'skythrow', 'flurry'] : ['cleave', 'cleave', 'flick', 'snap', 'lance', 'throw', 'vault'], next = set[Math.floor(Math.random() * set.length)]; begin(next, { dur: DUR[next] }); }
@@ -1094,10 +1279,17 @@ export function createLize({ air, world, ruin, fx, fire, scene, camera, walker, 
     if (lastAct !== 'ashstep' && lastAct !== 'stations' && d > 3.6 && (coolOf.ashstep ?? 0) <= 0 && Math.random() < 0.28) { begin('ashstep', { dur: 9, to: 'around' }); return; }
     const opts = [];
     const can = (kind, w) => { if ((coolOf[kind] ?? 0) <= 0 && w > 0) opts.push([kind, kind === lastAct ? w * 0.35 : w]); };
-    if (phase2) {
+    if (phase2 && chains.bound > 0) {
+      // (they are in her chains, kept to the ground: she comes to them, and it is her bident, close to, again and again)
+      if (d < 4.6) { can('slashes', 5); can('flurry', 4.4); can('thrust', 4); can('sweep', 3.2); can('impale', 1.6); can('plunge', 1); can('escape', 0.4); }
+      else if (d < 13) { can('rush', 7); can('slashes', 2.6); can('flurry', 2.4); can('thrust', 2); can('impale', 2); can('plunge', 1.6); can('skythrow', 1); can('barrage', 0.8); }
+      else { can('rush', 5); can('plunge', 2.4); can('skythrow', 2); can('barrage', 1); }
+      if (!opts.length) { if (d > 4.6) { begin('rush', { dur: 99 }); return; } can('thrust', 1); }
+    }
+    else if (phase2) {
       // (with her bident: its point and its sweep close to; cleaves one on another, and the taking of them on its points, from further)
-      if (d < 4) { can('thrust', 3); can('flurry', 4); can('sweep', 3); can('impale', 3); can('burst', 1.2); can('cleave', 1.6); can('escape', 1); can('plunge', 2.6); can('skystep', 2.4); can('vault', 1.6); }
-      else if (d < 14) { can('ashstep', 2.2); can('barrage', 3.2); can('impale', 3); can('cleave', 1.8); can('stations', 2); can('lance', 1.2); can('flick', 1); can('snap', 1); can('thrust', 1.2); can('skystep', 4); can('plunge', 3.6); can('skythrow', 3.2); can('flurry', 2.4); can('vault', 1.8); }
+      if (d < 4) { can('thrust', 3); can('flurry', 4); can('slashes', 4); can('sweep', 3); can('impale', 3); can('burst', 1.2); can('cleave', 1.6); can('escape', 1); can('plunge', 2.6); can('skystep', 2.4); can('vault', 1.6); }
+      else if (d < 14) { can('rush', 3); can('slashes', 2); can('ashstep', 2.2); can('barrage', 3.2); can('impale', 3); can('cleave', 1.8); can('stations', 2); can('lance', 1.2); can('flick', 1); can('snap', 1); can('thrust', 1.2); can('skystep', 4); can('plunge', 3.6); can('skythrow', 3.2); can('flurry', 2.4); can('vault', 1.8); }
       else { can('ashstep', 2.6); can('barrage', 3); can('stations', 2.4); can('cleave', 1.8); can('dive', 1.2); can('lance', 1.5); can('snap', 1.2); can('skystep', 4); can('skythrow', 3.6); can('plunge', 3.2); }
     }
     else if (d < 3.6) { can('punch', 4); can('kick', 2.4); can('burst', 2.2); can('cleave', 2.4); can('escape', 1.4); can('vault', 3); can('skystep', 2.2); }
@@ -1136,6 +1328,14 @@ export function createLize({ air, world, ruin, fx, fire, scene, camera, walker, 
       if (!(along > -0.4 && along < reach && off < 1.15 && Math.abs(q.y) < 1.8)) return false;
       if (sear) player.burn?.(amount * (player.most / 100)); else entities.harm({ kind: 'blow', at: targetMid(V()), r: 1.2, amount, push, lift, from: me });
       booms.burst(targetMid(V()), sear ? 0.6 : 1.1, PALETTE.warm, 0.2); shake = Math.max(shake, sear ? 0.25 : 0.6);
+      return true;
+    };
+    // (her bident swung across before her: whether it finds them, within `reach` and before her)
+    const swipe = (reach, amount, push = 0, lift = 0) => {
+      fwdOf(yaw, fwd);
+      const q = targetMid(V()).sub(mid(V())), h = Math.hypot(q.x, q.z);
+      if (h > reach || Math.abs(q.y) > 1.8 || (h > 0.9 && (q.x * fwd.x + q.z * fwd.z) / h < 0.05)) return false;
+      entities.harm({ kind: 'blow', at: targetMid(V()), r: 1.2, amount, push, lift, from: me }); booms.burst(targetMid(V()), 1.0, PALETTE.warm, 0.2); shake = Math.max(shake, 0.5);
       return true;
     };
     // (down out of the air behind her bident, the way it points: true when its points have reached the ground)
@@ -1237,6 +1437,72 @@ export function createLize({ air, world, ruin, fx, fire, scene, camera, walker, 
         if (once('quiet', 0.86)) hud?.quiet();
         if (u >= 1) { lastAct = 'ascend'; for (const key in coolOf) coolOf[key] = 0; }
         break;
+      }
+      case 'chains': {
+        // Her bident stood up before her, her other hand held out to them, open: a ring shows in the ground under
+        // them, embers at seven places in it. Its foot is driven into the ground and her hand closes: chains come
+        // up out of each place, go and find them wherever they are, and bring them down. They stay on them after.
+        armWant = 1; faceT(8);
+        const tCall = 0.62, k2 = smooth(a.t, 0.42, tCall);
+        if (!a.marked) { a.marked = true; chains.mark(tmp2.copy(walker.feet)); say('mark', { p: walker.feet.clone() }); hud?.words(['Bound'], 0, ['name']); }
+        if (a.t < 0.36) chains.follow(walker.feet);
+        snap = a.t < 0.42 ? 12 : 30; spearSnap = snap;
+        W.hips = [0, -0.04 - 0.1 * k2, 0]; W.chest = [4 + 14 * k2, -8, 0]; W.head = [-2 + 10 * k2, 0, 0];
+        W.armR = { at: [-0.2, lerp(1.5, 1.08, k2), 0.36], bend: [-1, -0.5, -0.2] }; spearW = [0.02, 1, 0.04];
+        W.armL = { at: [0.26, lerp(1.5, 1.02, k2), lerp(0.52, 0.2, k2)], bend: [1, -0.4, -0.3] };
+        handAsk.L = { kind: 'palm', dir: [0, lerp(-0.2, -1, k2), lerp(1, 0.1, k2)] };
+        if (a.t < tCall && Math.random() < 0.7) { const h = body.at('LHandEnd', tmp2); booms.tongue(h.x + rnd(0.04), h.y, h.z + rnd(0.04), 0.07 + 0.07 * Math.random(), 0.3, 0, 0.6, 0, PALETTE.pale, 1); }
+        if (once('said', 0.002)) hud?.words(['Bound'], 1, ['name']);
+        if (a.t >= tCall && !a.cast) {
+          a.cast = true; chains.erupt(); shake = Math.max(shake, 0.5); ring(me.pos, 0.3, 2.6, 0.35); body.ghost(); say('slam', { p: me.pos.clone() });
+          const g = bodyAt(-0.2, 0, 0.36, V()); for (let i = 0; i < 6; i++) booms.tongue(g.x + rnd(0.3), g.y, g.z + rnd(0.3), 0.18 + 0.2 * Math.random(), 0.35, rnd(2), 0, rnd(2), PALETTE.warm, 0.9);
+        }
+        if (a.t > 1.2) { hud?.quiet(); act = null; }
+        return;
+      }
+      case 'rush': {
+        // (to them over the ground, low, her bident trailed after her, its points cutting sparks; and into it at once)
+        a.s = (a.s ?? 0) + dt; faceT(16); armWant = 0.5; snap = 20; trail(dt, 0.07);
+        if (!a.done.go) { a.done.go = true; body.ghost(); ashOff(6); say('dive', { p: me.pos.clone() }); }
+        if (grounded) { const l = Math.max(d, 0.01), sp = 21; vel.x += (toT.x / l * sp - vel.x) * Math.min(1, dt * 12); vel.z += (toT.z / l * sp - vel.z) * Math.min(1, dt * 12); }
+        W.hips = [0, -0.14, 0.1]; W.chest = [26, 10, 0]; W.head = [-14, -6, 0]; W.armR = { at: [-0.3, 0.92, -0.12], bend: [-0.6, -0.3, -1] }; spearW = [-0.35, -0.45, -0.8];
+        if (grounded && spearShow > 0.9 && Math.random() < 0.7) fx.spawn({ kind: 1, x: spearTip.x, y: ground(spearTip.x, spearTip.z) + 0.05, z: spearTip.z, vx: rnd(1.5), vy: 1 + Math.random() * 2, vz: rnd(1.5), life: 0.3 + 0.3 * Math.random(), size: [0.05, 0.02], colour: [1.9, 0.85, 0.3], grav: -8 });
+        if (d < 3.6 || a.s > 0.9) {
+          vel.multiplyScalar(0.35); act = null;
+          const set = d < 4.4 ? ['slashes', 'slashes', 'flurry', 'thrust', 'sweep'] : ['thrust', 'flurry'], nx = set[Math.floor(Math.random() * set.length)];
+          begin(nx, { dur: DUR[nx] }); if (nx === 'thrust' || nx === 'sweep') act.t = 0.2 * act.dur;
+          return;
+        }
+        return;
+      }
+      case 'slashes': {
+        // Her bident swung through them one way, and back the other, a step on with each; and a third time brought
+        // up over her and down: where it lands it goes up, and fire runs on along the ground from there.
+        armWant = 0.8; twoHand = true;
+        const each = 0.44, i = Math.min(2, Math.floor(a.t / each)), v = (a.t - i * each) / each;
+        if (i < 2) {
+          const sd = i ? -1 : 1, drawn = v < 0.36, sw = ease((v - 0.36) / 0.34), th = lerp(-1.95, 1.95, sw) * sd;
+          faceT(drawn ? 13 : 2); snap = drawn ? 18 : 38; spearSnap = snap;
+          W.hips = [0, -0.08, 0.04]; W.hipTurn = [0, lerp(-30, 30, sw) * sd, 0]; W.chest = [10, lerp(-38, 38, sw) * sd, 5 * sd]; W.head = [0, lerp(18, -12, sw) * sd, 0];
+          W.armR = { at: [-0.14 + 0.38 * Math.sin(th), 1.24 - 0.14 * sw, 0.3 + 0.22 * Math.cos(th)], bend: [-0.4, -1, -0.2] }; spearW = [Math.sin(th), 0.14 - 0.32 * sw, Math.cos(th)];
+          if (!drawn && !a.done['s' + i]) { a.done['s' + i] = true; if (grounded) vel.addScaledVector(fwdOf(yaw, fwd), d > 3 ? 9.5 : 3); say('snap', { p: me.pos.clone() }); if (i) body.ghost(); }
+          if (v > 0.52 && !a.done['h' + i]) { a.done['h' + i] = true; swipe(4.5, 16, 11, 3); }
+          if (!drawn && v < 0.72 && Math.random() < 0.8) booms.tongue(spearTip.x, spearTip.y - 0.2, spearTip.z, 0.16 + 0.16 * Math.random(), 0.3, 0, 0, 0, Math.random() < 0.4 ? PALETTE.cinder : PALETTE.warm, 0.9);
+        } else {
+          const up = v < 0.46, dn = ease((v - 0.46) / 0.18), el = lerp(2.05, -0.3, dn);
+          faceT(up ? 14 : 1); snap = up ? 14 : 42; spearSnap = snap; armWant = 1;
+          W.hips = [0, 0.03 - 0.16 * dn, 0.06 * dn]; W.chest = [lerp(-22, 32, dn), 0, 0]; W.head = [lerp(-8, 14, dn), 0, 0];
+          W.armR = { at: [-0.12, lerp(1.72, 0.98, dn), lerp(0.04, 0.62, dn)], bend: [-1, -0.5, 0] }; spearW = [0, Math.sin(el), Math.cos(el)];
+          if (up && Math.random() < 0.9) booms.tongue(spearTip.x + rnd(0.05), spearTip.y - 0.15, spearTip.z + rnd(0.05), 0.15 + 0.13 * Math.random(), 0.3, 0, 0, 0, PALETTE.pale, 1);
+          if (!up && !a.done.step) { a.done.step = true; if (grounded) vel.addScaledVector(fwdOf(yaw, fwd), d > 3 ? 8 : 2); body.ghost(); }
+          if (v > 0.6 && !a.done.slam) {
+            a.done.slam = true; stab(5, 24, 16, 7); shake = Math.max(shake, 0.6); say('slam', { p: me.pos.clone() });
+            const c = bodyAt(-0.1, 0, 3.1, V()); ring(c, 0.3, 2.6, 0.35);
+            for (let j = 0; j < 5; j++) { const g = bodyAt(-0.1, 0, 3.1 + j * 1.5, V()); later(j * 0.05, () => { burnAt(g.x, g.z, 0.9, 1.6); for (let m = 0; m < 3; m++) booms.tongue(g.x + rnd(0.4), ground(g.x, g.z), g.z + rnd(0.4), 0.3 + 0.3 * Math.random(), 0.45, 0, 0, 0, m ? PALETTE.warm : PALETTE.cinder, 0.9); }); }
+          }
+          if (a.t > each * 3 + 0.22) act = null;
+        }
+        return;
       }
       case 'skystep': {
         // In the air about them, at one place after another: out of ash up there, hung a moment. Without her bident, a
@@ -2264,11 +2530,13 @@ export function createLize({ air, world, ruin, fx, fire, scene, camera, walker, 
     get life() { return life / lifeMax; },
     get charge() { return phase === 'ritual' ? clamp(held / COMMIT, 0, 1) : 0; },
     get locked() { return lockK || grabLock; },
+    /** Whether whoever called her is in her chains: kept to the ground (no gust ridden in the air). */
+    get chained() { return chains.bound > 0; },
     get pace() { return 1; }, get fov() { return 6 * fovK + cineFov; }, get shake() { return shake; }, get white() { return white; },
     get at() { return me.pos; },
     view,
     /** (for looking into what she is doing) */
-    get debug() { return { phase, act: act ? `${act.kind} ${(act.t / act.dur).toFixed(2)}` : '-', life: Math.round(life), y: +me.pos.y.toFixed(2), grounded, vel: +Math.hypot(vel.x, vel.z).toFixed(1), veil: +veil.toFixed(2), two: phase2, stage: act?.stage ?? '', ph: act?.ph ?? '', n: act?.n ?? 0, vigil: dom.on ? +dom.k.toFixed(2) : 0, burns: burns.length }; },
+    get debug() { return { phase, act: act ? `${act.kind} ${(act.t / act.dur).toFixed(2)}` : '-', life: Math.round(life), y: +me.pos.y.toFixed(2), grounded, vel: +Math.hypot(vel.x, vel.z).toFixed(1), veil: +veil.toFixed(2), two: phase2, stage: act?.stage ?? '', ph: act?.ph ?? '', n: act?.n ?? 0, chained: +chains.bound.toFixed(1), vigil: dom.on ? +dom.k.toFixed(2) : 0, burns: burns.length }; },
     get pieces() { return 0; },
     get sundered() { return false; },
     get body() { return body; },
@@ -2306,7 +2574,7 @@ export function createLize({ air, world, ruin, fx, fire, scene, camera, walker, 
       for (const b of bombs) { b.on = false; b.m.visible = false; }
       for (const m of marks) { m.on = false; m.m.visible = false; }
       if (body) { body.root.visible = false; body.own.uGone.value = 0; body.own.uFuse.value = 0; body.ghostsClear(); if (body.bident) body.bident.mesh.visible = false; }
-      phase2 = false; lifeMax = LIFE; spearShow = 0; spearLoose = null; hud?.two(false); hud?.name(HP_NAME); if (player.most !== 100) player.most = 100;
+      phase2 = false; lifeMax = LIFE; spearShow = 0; spearLoose = null; chains.clear(); hud?.two(false); hud?.name(HP_NAME); if (player.most !== 100) player.most = 100;
       U.uPush.value[1].w = 0;
       hud?.show(false); hud?.quiet(); hud?.end(false); hud?.rage(false);
       cool = 0.6;
@@ -2318,7 +2586,7 @@ export function createLize({ air, world, ruin, fx, fire, scene, camera, walker, 
       fovK += ((act?.kind === 'dash' || act?.stage === 'down' ? 1 : 0) - fovK) * Math.min(1, realDt * 6);
       pushT += dt; if (pushT > 0.5) U.uPush.value[1].w = Math.max(0, U.uPush.value[1].w - dt * 4);
       view.k += (viewWant - view.k) * Math.min(1, realDt * (viewWant > view.k ? 2.2 : 1.6));
-      bombsFrame(dt); marksFrame(dt); queueFrame(dt); sparksFrame(dt); burnsFrame(dt); cleavesFrame(dt); domFrame(dt); shards.step(dt); ringsFrame(dt); body?.ghostsFrame(dt);
+      bombsFrame(dt); marksFrame(dt); queueFrame(dt); sparksFrame(dt); burnsFrame(dt); cleavesFrame(dt); domFrame(dt); shards.step(dt); ringsFrame(dt); chainsFrame(dt); body?.ghostsFrame(dt);
       if (!body) return;
       body.own.uHit.value = hitK; body.own.uBurn.value = burn;
       if (phase === 'ritual') { viewWant = 0; return; }
@@ -2350,7 +2618,7 @@ export function createLize({ air, world, ruin, fx, fire, scene, camera, walker, 
       // (they are up in the air, near enough: she goes up and takes them)
       if ((!act || ['run', 'flinch', 'land', 'snap', 'throw', 'flick', 'chain', 'hop'].includes(act.kind)) && (coolOf.grab ?? 0) <= 0 && !still && aloft() && Math.hypot(target().x - me.pos.x, target().z - me.pos.z) < 20) { coolOf.grab = 11; begin('grab', { dur: 99 }); }
       fissWant = act && !['run', 'flinch', 'land', 'hop'].includes(act.kind) ? 1 : 0.4;
-      if (!['lance', 'ashstep', 'stations', 'cleave', 'barrage', 'thrust', 'sweep', 'impale', 'skystep', 'vault', 'plunge', 'skythrow', 'flurry'].includes(act?.kind)) armWant = 0;
+      if (!['lance', 'ashstep', 'stations', 'cleave', 'barrage', 'thrust', 'sweep', 'impale', 'skystep', 'vault', 'plunge', 'skythrow', 'flurry', 'chains', 'rush', 'slashes'].includes(act?.kind)) armWant = 0;
       if (act?.kind !== 'ashstep' && act?.kind !== 'stations' && act?.stage !== 'combo') veilWant = 0;
       me.solid = veil < 0.6;
       if (act) actFrame(dt);
