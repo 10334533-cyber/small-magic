@@ -770,7 +770,7 @@ function tick(dt) {
   // (the Shrine: the world goes out before it, and is dark under it)
   else if (domain && (domain.black > 0 || domain.dark > Math.max(time.dark, twister.dark, hole.dark, blast.dark))) { const b = domain.black; post.doomWarm = 0; post.doom = Math.max(domain.dark, 0.985 * b); post.doomTint(0.5 * (1 - b), 0.03 * (1 - b), 0.035 * (1 - b), 0.14 * (1 - b)); }
   // (Lize's Vigil: the day dim and red under it, all but out in the hush before it)
-  else if ((lize?.vigil?.dark ?? 0) > Math.max(time.dark, twister.dark, hole.dark, blast.dark, 0.01)) { const d = lize.vigil.dark; post.doom = d; post.doomTint(0.46, 0.035, 0.03, 0.15); }
+  else if (Math.max(lize?.vigil?.dark ?? 0, lize?.dark ?? 0) > Math.max(time.dark, twister.dark, hole.dark, blast.dark, 0.01)) { const d = Math.max(lize.vigil?.dark ?? 0, lize.dark ?? 0); post.doom = d; post.doomTint(0.46, 0.035, 0.03, 0.15); }
   else if (time.dark > Math.max(twister.dark, hole.dark, blast.dark)) { post.doom = time.dark; const c = time.tint; post.doomTint(c[0], c[1], c[2], c[3]); }
   else if (twister.dark > hole.dark && twister.dark > blast.dark) { post.doom = twister.dark; post.doomTint(0.2 + 0.3 * twister.fire, 0.25 - 0.08 * twister.fire, 0.34 - 0.24 * twister.fire, 0.3); }
   else if (Math.max(domain?.dark ?? 0, rival?.domain.dark ?? 0) > Math.max(hole.dark, blast.dark)) { post.doom = Math.max(domain?.dark ?? 0, rival?.domain.dark ?? 0); post.doomTint(0.42, 0.02, 0.03, 0.12); }
@@ -780,7 +780,7 @@ function tick(dt) {
   // (the great Zoltraak's instant, theirs or the rival's, is ink too)
   const zInk = zoltraak?.ink || rival?.zoltraak.ink || 0, zAt = zoltraak?.ink ? zoltraak.struck : rival?.zoltraak.struck;
   post.neg = Math.max(rival?.neg ?? 0, time.neg ?? 0, guardian?.neg ?? 0);
-  post.sunDim = 1 - Math.max(domain?.grade ?? 0, Math.min(1, (lize?.vigil?.dark ?? 0) * 1.6));
+  post.sunDim = 1 - Math.max(domain?.grade ?? 0, Math.min(1, Math.max(lize?.vigil?.dark ?? 0, lize?.dark ?? 0) * 1.6));
   post.shrine?.(camera, domain && domain.grade > 0.003 ? { k: domain.grade, C: domain.centre, R: domain.radius, wet: domain.wet, now: domain.clock } : null);
   if (domain) chant?.drive(domain, sound ? sound.quiet : true, dt);
   post.ink = blast.ink !== 0 ? blast.ink : domain?.ink ? domain.ink : mahoraga?.ink ? mahoraga.ink : blueMoon && blueMoon.ink !== 0 ? blueMoon.ink : gojo?.ink ? gojo.ink : rival?.gojo.ink ? rival.gojo.ink : impact.ink ? impact.ink : zInk !== 0 ? zInk : time.ink; post.wave = time.wave; post.rewind = time.streak; post.white = Math.max(blast.white, blueMoon?.white ?? 0, hole.white, twister.white, time.white, duel?.white ?? 0, purple?.white ?? 0, domain?.white ?? 0, zoltraak?.white ?? 0, rival?.zoltraak.white ?? 0, gojo?.white ?? 0, rival?.gojo.white ?? 0, rival?.white ?? 0, mahoraga?.white ?? 0, lize?.white ?? 0); post.blaze = blast.blaze * (1 - 0.88 * time.on);

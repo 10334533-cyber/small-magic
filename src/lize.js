@@ -55,7 +55,7 @@ const DOME_R = 72, DOME_LIVE = 15, DOME_RISE = 1.9, DOME_FALL = 1.7;
 const GRAV = 24, RUN = 7.5;
 const HP_NAME = 'Sister Lize · the Ember Veil', HP_NAME2 = 'Sister Lize · Bident of Vespers';
 /** How long each thing she does takes (s; 99: until it is done); how long before she does it again; which are not hurried when she is. */
-const DUR = { punch: 0.62, kick: 0.66, burst: 0.95, dash: 0.75, throw: 0.95, chain: 1.25, snap: 1.5, dive: 3.2, flick: 1.15, lance: 9, ashstep: 9, cleave: 1.0, stations: 99, barrage: 99, thrust: 0.7, sweep: 0.85, impale: 99, skystep: 99, vault: 99, plunge: 99, skythrow: 99, flurry: 99, chains: 99, rush: 99, slashes: 99, vigil: 3, fireworks: 5.2, grab: 99, ascend: 3.8 };
+const DUR = { punch: 0.62, kick: 0.66, burst: 0.95, dash: 0.75, throw: 0.95, chain: 1.25, snap: 1.5, dive: 3.2, flick: 1.15, lance: 9, ashstep: 9, cleave: 1.0, stations: 99, barrage: 99, thrust: 0.7, sweep: 0.85, impale: 99, skystep: 99, vault: 99, plunge: 99, skythrow: 99, flurry: 99, chains: 99, rush: 99, slashes: 99, vigil: 3, fireworks: 7.6, grab: 99, ascend: 3.8 };
 const COOL = { punch: 1.2, kick: 1.6, burst: 6, dash: 2.2, throw: 3.6, chain: 5, snap: 4.5, dive: 7, flick: 4, lance: 5.5, ashstep: 4, cleave: 2.4, stations: 9, barrage: 6, impale: 9, thrust: 1.4, sweep: 2, skystep: 6, vault: 5, plunge: 6, skythrow: 8, flurry: 4.5, chains: 9, rush: 2.2, slashes: 2.4 };
 const FIXED = ['dive', 'lance', 'ashstep', 'stations', 'barrage', 'impale'];
 
@@ -209,6 +209,183 @@ function createSweep({ scene, air, clock }) {
     },
     /** She is somewhere else at once: nothing is left between there and here. */
     reset() { samples.length = 0; g.setDrawRange(0, 0); },
+  };
+}
+
+// ===================================================================================== the sky, when she takes up her bident
+// Vespers: the whole sky is made stained glass. First its frame is traced across it from the horizon up, alight at its
+// edge: great ribs to a rose at the crown, rings between; then the glass comes, pane after pane, in patches that grow
+// (the other way about from how such glass goes: each pane white-hot as it sets, then its own red or amber), and
+// pieces of glass go up to it from the ground all round. The day is lit through it after: the sun and the air red and
+// orange; and where the sun stands behind it, broad shafts of orange light come down through it to the ground.
+// When she is brought down it gives as her Vigil does: cracks of light through it, panes dropping out, then all of it
+// at once, in glass that falls as the sky's does (sky.js); and the day is the day again.
+function createVespers({ scene, air, camera, clock, world, shards }) {
+  const U = air.uniforms, V3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), rnd = (k = 1) => (Math.random() - 0.5) * 2 * k;
+  const uni = { ...Object.fromEntries(Object.keys(U).map((k) => [k, U[k]])), uT: clock, uK: { value: 0 }, uBreak: { value: 0 }, uSeed: { value: 0 } };
+  const sky = new THREE.Mesh(new THREE.SphereGeometry(1, 64, 40), new THREE.ShaderMaterial({
+    side: THREE.BackSide, uniforms: uni, depthWrite: false,
+    vertexShader: 'varying vec3 vL; void main() { vL = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+    fragmentShader: AIR + /* glsl */ `uniform float uT; uniform float uK; uniform float uBreak; uniform float uSeed; varying vec3 vL;
+      // (a pane's glass, by its chance: dark, deep red, red, orange, amber, a few pale as flame)
+      vec3 glass(float h) { return h < 0.14 ? vec3(0.05, 0.012, 0.016) : h < 0.4 ? vec3(0.6, 0.03, 0.028) : h < 0.64 ? vec3(1.0, 0.15, 0.04) : h < 0.83 ? vec3(1.15, 0.4, 0.06) : h < 0.95 ? vec3(1.25, 0.68, 0.18) : vec3(1.25, 0.95, 0.66); }
+      void main() {
+        vec3 d = normalize(vL);
+        if (d.y < -0.05) discard;
+        float zen = acos(clamp(d.y, -1.0, 1.0)), u = zen / 1.5708, az = atan(d.z, d.x) / 6.2831853 + 0.5, sz = max(sin(zen), 0.04);
+        // ---- how much light is behind the glass there: the sun's, wide about it; the sky's; clouds going over ----
+        float sd = max(dot(d, uSun), 0.0), cloud = 0.74 + 0.26 * aNoise3(d * 3.4 + vec3(uT * 0.012, 0.0, uSeed));
+        float light = (0.5 + 0.3 * u + 1.5 * pow(sd, 5.0) + 2.6 * pow(sd, 40.0)) * cloud;
+        // ---- the frame: twelve great ribs from the crown to the horizon, a ring between each tier and the next ----
+        float tier = (u - 0.14) / 0.86 * 7.0, band = clamp(floor(tier), 0.0, 6.0), fv = fract(tier), n = band < 1.0 ? 12.0 : band < 4.0 ? 24.0 : 48.0;
+        float rib = 1.0 - smoothstep(0.011, 0.016, (0.5 - abs(fract(az * 12.0) - 0.5)) / 12.0 * 6.2831853 * sz);
+        float ring = u > 0.14 ? 1.0 - smoothstep(0.03, 0.045, 0.5 - abs(fv - 0.5)) : 0.0;
+        float frame = max(rib, ring), pane = 0.0, hsh = 0.0, lead = 0.0, bleed = 0.0;
+        vec3 g = vec3(0.0);
+        if (u < 0.14) {
+          // (the rose at the crown: a boss of pale glass, twelve petals, a ring of twenty-four about them)
+          float r = u / 0.14, k = r < 0.62 ? 12.0 : 24.0, sp = abs(fract(az * k) - 0.5), rr = r < 0.2 ? 0.0 : r < 0.62 ? 1.0 : 2.0;
+          vec2 cell = vec2(floor(az * k), rr);
+          hsh = aHash(cell * 1.31 + 91.0); if (rr < 0.5) hsh = 0.97;
+          float edge = rr < 0.5 ? smoothstep(0.17, 0.2, r) : max(smoothstep(0.43, 0.47, sp), max(1.0 - smoothstep(0.0, 0.03, abs(r - 0.2) ), 1.0 - smoothstep(0.0, 0.03, abs(r - 0.62))));
+          // (each petal a pointed leaf: its glass does not reach its corners)
+          float leaf = rr > 0.5 && rr < 1.5 ? smoothstep(0.5, 0.42, sp + 0.34 * pow((r - 0.2) / 0.42, 2.2)) : 1.0;
+          pane = (1.0 - edge) * leaf * (1.0 - smoothstep(0.95, 1.0, r)); lead = edge; frame = max(frame * step(0.2, r), 1.0 - pane);
+        } else {
+          // (a window in each bay of each tier: straight sides, a pointed head toward the crown, a sill; diamonds of glass in lead; a bar up its middle)
+          float bx = fract(az * n) - 0.5, up = 1.0 - fv, halfW = 0.4, head = clamp((up - 0.6) / 0.33, 0.0, 1.0);
+          float w = up < 0.6 ? halfW : halfW * (1.0 - pow(head, 1.7));
+          float inside = step(abs(bx), w) * step(0.07, up) * step(up, 0.93);
+          float aspect = (0.86 * 1.5708 / 7.0) / (6.2831853 * sz / n);
+          vec2 q = vec2(bx * 5.0, up * 5.0 * aspect), dq = vec2(q.x + q.y, q.x - q.y), cell = floor(dq), fr = abs(fract(dq) - 0.5);
+          hsh = aHash(cell * 1.7 + vec2(floor(az * n) * 7.3, band * 13.1));
+          lead = max(smoothstep(0.42, 0.47, max(fr.x, fr.y)), 1.0 - smoothstep(0.012, 0.022, abs(bx)));
+          lead = max(lead, 1.0 - smoothstep(0.0, 0.03, w - abs(bx)));
+          pane = inside; frame = max(frame, 1.0 - inside);
+          bleed = (1.0 - smoothstep(0.0, 0.07, abs(bx) - w)) * (1.0 - inside);
+        }
+        // ---- how it comes: the frame traced up from the horizon; then the glass, in patches that grow ----
+        float edgeAt = 1.12 - uK * 2.7 + 0.05 * aNoise3(d * 8.0 + vec3(0.0, uT * 0.2, uSeed)), framed = step(edgeAt, u);
+        float th = 0.32 + 0.6 * (0.78 * aNoise3(d * 2.3 + uSeed * 3.1) + 0.22 * hsh), set = smoothstep(th, th + 0.06, uK);
+        // ---- how it goes: cracks of light through it; panes dropping out where they have run; the rest at the last ----
+        float gone = step(0.001, uBreak) * step(0.55 * aNoise3(d * 1.9 + uSeed * 5.0) + 0.45 * hsh, uBreak * 1.3 - 0.12);
+        float veins = abs(aNoise3(d * 13.0 + uSeed * 7.0) - 0.5), reach = step(aNoise3(d * 1.6 + 4.0 + uSeed), uBreak * 1.7);
+        float crack = (1.0 - smoothstep(0.004, 0.016, veins)) * reach * step(0.001, uBreak);
+        bool isPane = pane > 0.5 && frame < 0.5;
+        if (isPane && (uK < th || gone > 0.5)) discard;
+        if (!isPane && framed < 0.5) discard;
+        vec3 c;
+        if (isPane) {
+          g = glass(hsh) * light * (0.92 + 0.08 * sin(uT * 0.9 + hsh * 60.0));
+          g += vec3(1.7, 1.15, 0.6) * pow(sd, 300.0) * 1.6;
+          g = mix(g, vec3(0.012, 0.008, 0.01), lead);
+          // (as it sets: white-hot, its leads alight, cooling to what it is)
+          g = mix(vec3(2.0, 1.5, 0.9), g, set) + vec3(1.5, 0.55, 0.12) * lead * (1.0 - set);
+          c = g;
+        } else {
+          // (the frame: dark iron and stone, the glass's light on it beside each window; alight where it is being traced)
+          c = vec3(0.022, 0.016, 0.018) + vec3(0.42, 0.09, 0.03) * bleed * light * smoothstep(0.3, 0.9, uK);
+          c += vec3(1.9, 0.75, 0.2) * (1.0 - smoothstep(0.0, 0.05, u - edgeAt)) * step(uK, 0.6);
+        }
+        c = mix(c, vec3(1.9, 1.45, 1.0), crack);
+        // (toward the horizon it stands in the air's haze)
+        c = mix(c, uHaze * 0.85, smoothstep(0.86, 1.03, u) * 0.55);
+        gl_FragColor = vec4(c, 1.0);
+      }`,
+  }));
+  sky.frustumCulled = false; sky.visible = false; sky.renderOrder = -5; sky.scale.setScalar(2900); scene.add(sky);
+
+  // ---- the shafts: broad, orange, down through the glass from where the sun stands, each turned to face the eye ----
+  const NB = 11, bg = new THREE.InstancedBufferGeometry();
+  bg.setAttribute('position', new THREE.Float32BufferAttribute([-0.5, 0, 0, 0.5, 0, 0, 0.5, 1, 0, -0.5, 1, 0], 3)); bg.setIndex([0, 1, 2, 0, 2, 3]);
+  const aBase = new THREE.InstancedBufferAttribute(new Float32Array(NB * 3), 3), aAxis = new THREE.InstancedBufferAttribute(new Float32Array(NB * 3), 3), aDim = new THREE.InstancedBufferAttribute(new Float32Array(NB * 3), 3);
+  bg.setAttribute('aBase', aBase); bg.setAttribute('aAxis', aAxis); bg.setAttribute('aDim', aDim); bg.instanceCount = NB;
+  const beamU = { uT: clock, uK: { value: 0 } };
+  const beams = new THREE.Mesh(bg, new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, uniforms: beamU,
+    vertexShader: /* glsl */ `attribute vec3 aBase; attribute vec3 aAxis; attribute vec3 aDim; varying vec2 vU; varying float vSeed; varying float vFar;
+      void main() {
+        vec3 P = aBase + aAxis * (position.y * aDim.y), side = normalize(cross(aAxis, cameraPosition - P));
+        // (wider toward the ground, as light let in through a window is)
+        P += side * position.x * aDim.x * (1.3 - 0.55 * position.y);
+        vU = vec2(position.x, position.y); vSeed = aDim.z; vFar = distance(cameraPosition, P);
+        gl_Position = projectionMatrix * viewMatrix * vec4(P, 1.0);
+      }`,
+    fragmentShader: /* glsl */ `uniform float uT; uniform float uK; varying vec2 vU; varying float vSeed; varying float vFar;
+      float hh(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+      float nz(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(hh(i), hh(i + vec2(1.0, 0.0)), f.x), mix(hh(i + vec2(0.0, 1.0)), hh(i + vec2(1.0, 1.0)), f.x), f.y); }
+      void main() {
+        float x = abs(vU.x) * 2.0;
+        // (a shaft is many: bands of it brighter and dimmer across, as the leads and the colours of the glass divide it; dust adrift in it)
+        float bandsA = 0.5 + 0.5 * nz(vec2(vU.x * 9.0 + vSeed * 31.0, vU.y * 0.8 + uT * 0.01)), dust = 0.82 + 0.18 * nz(vec2(vU.x * 26.0 + vSeed * 7.0, vU.y * 44.0 - uT * 0.25));
+        float a = pow(max(1.0 - x, 0.0), 1.5) * smoothstep(0.0, 0.07, vU.y) * (1.0 - smoothstep(0.35, 1.0, vU.y)) * (0.35 + 0.65 * bandsA) * dust;
+        a *= uK * 0.46 * smoothstep(1.0, 9.0, vFar) * (0.82 + 0.18 * sin(uT * 0.21 + vSeed * 40.0));
+        vec3 c = mix(vec3(1.0, 0.3, 0.06), vec3(1.0, 0.62, 0.2), bandsA);
+        gl_FragColor = vec4(c, a);
+      }`,
+  }));
+  beams.frustumCulled = false; beams.visible = false; beams.renderOrder = 6; scene.add(beams);
+
+  // ---- the day's own light, to be given back; and what it is under her glass ----
+  const own = { sun: U.uSunCol.value.clone(), sky: U.uSkyCol.value.clone(), haze: U.uHaze.value.clone(), hazeSun: U.uHazeSun.value.clone() };
+  const red = { sun: new THREE.Color(1.5, 0.6, 0.2), sky: new THREE.Color(0.66, 0.2, 0.11), haze: new THREE.Color(0.74, 0.29, 0.14), hazeSun: new THREE.Color(1.25, 0.58, 0.2) };
+  let stage = 'off', t = 0, lit = 0, emit = 0;
+  const centre = V3(), tmpV = V3(), inw = V3();
+  const tint = () => { const r = Math.random(); return r < 0.3 ? [0.03, 0.02, 0.028] : r < 0.7 ? [0.8, 0.04, 0.04] : r < 0.92 ? [1.15, 0.36, 0.08] : [1.25, 0.8, 0.4]; };
+  function light(k) {
+    U.uSunCol.value.copy(own.sun).lerp(red.sun, k); U.uSkyCol.value.copy(own.sky).lerp(red.sky, k); U.uHaze.value.copy(own.haze).lerp(red.haze, k); U.uHazeSun.value.copy(own.hazeSun).lerp(red.hazeSun, k);
+  }
+  return {
+    /** How far the glass has come (0 to 1); and whether the sky is hers. */
+    get k() { return uni.uK.value; }, get on() { return stage !== 'off'; },
+    /** The sky begins to be made glass, about `at`. */
+    rise(at) {
+      stage = 'rise'; t = 0; centre.copy(at); uni.uK.value = 0; uni.uBreak.value = 0; uni.uSeed.value = Math.random() * 20; sky.visible = true; beams.visible = true;
+      const sun = U.uSun.value;
+      for (let i = 0; i < NB; i++) {
+        const a = Math.random() * 6.2832, r = 14 + 150 * Math.sqrt(Math.random()), x = at.x + Math.cos(a) * r, z = at.z + Math.sin(a) * r;
+        aBase.setXYZ(i, x, Math.max(world.ground(x, z), world.water) - 3, z);
+        tmpV.copy(sun).add(inw.set(rnd(0.07), rnd(0.03), rnd(0.07))).normalize(); aAxis.setXYZ(i, tmpV.x, tmpV.y, tmpV.z);
+        aDim.setXYZ(i, 12 + 22 * Math.random() ** 1.4, 330 + 120 * Math.random(), Math.random());
+      }
+      aBase.needsUpdate = aAxis.needsUpdate = aDim.needsUpdate = true;
+    },
+    /** It gives, about `at`: cracks, panes dropping, then all of it in falling glass. */
+    shatter(at) { if (stage === 'off' || stage === 'break') return; stage = 'break'; t = 0; centre.copy(at); },
+    /** At once: no glass, the day as it was. */
+    clear() { stage = 'off'; uni.uK.value = 0; uni.uBreak.value = 0; beamU.uK.value = 0; sky.visible = beams.visible = false; lit = 0; light(0); },
+    frame(dt) {
+      if (stage === 'off') { if (lit > 0) { lit = Math.max(0, lit - dt / 2.5); light(lit * lit * (3 - 2 * lit)); } return; }
+      t += dt; sky.position.set(camera.position.x, 0, camera.position.z);
+      if (stage === 'rise') {
+        uni.uK.value = Math.min(1, t / 7);
+        // (glass going up to it from the ground all round, while it is being made)
+        emit += dt * 85 * Math.sin(Math.PI * Math.min(1, t / 7));
+        for (; emit >= 1; emit--) {
+          const a = Math.random() * 6.2832, r = 9 + 70 * Math.sqrt(Math.random()), x = camera.position.x + Math.cos(a) * r, z = camera.position.z + Math.sin(a) * r;
+          tmpV.set(x, Math.max(world.ground(x, z), world.water) + 0.5 + 14 * Math.random(), z);
+          shards.spawn(tmpV, inw.set(rnd(1), 0.4 + Math.random(), rnd(1)), V3(rnd(2.5), 9 + 16 * Math.random(), rnd(2.5)), 0.4 + 1.5 * Math.random() ** 2, tint(), 1, { rise: 15 + 12 * Math.random(), life: 2.2 + 1.6 * Math.random() });
+        }
+        if (t >= 7) stage = 'up';
+      } else if (stage === 'break') {
+        uni.uBreak.value = Math.min(1, t / 2.6);
+        if (t >= 2.6) {
+          // (all that is left of it goes at once: glass from all round and from overhead, thrown in, slowed to a float)
+          for (let i = 0; i < 1700; i++) {
+            const az = Math.random() * 6.2832, el = Math.asin(0.04 + 0.96 * Math.random()), R = 62 + 34 * Math.random();
+            tmpV.set(centre.x + Math.cos(az) * Math.cos(el) * R, centre.y + Math.sin(el) * R, centre.z + Math.sin(az) * Math.cos(el) * R);
+            inw.set(centre.x - tmpV.x, centre.y - tmpV.y, centre.z - tmpV.z).normalize();
+            shards.spawn(tmpV, inw, V3().copy(inw).multiplyScalar(2 + Math.random() * 14).add(V3(rnd(2.5), rnd(2.5) + 1.2, rnd(2.5))), 0.5 + 2.4 * Math.random() ** 2.2, tint(), 1);
+          }
+          stage = 'off'; sky.visible = beams.visible = false; uni.uK.value = 0; uni.uBreak.value = 0; beamU.uK.value = 0;
+          return;
+        }
+      }
+      // (the day lit through it: red and orange as the glass comes; the shafts with it; both going as it gives)
+      const k = uni.uK.value, up = Math.min(1, Math.max(0, (k - 0.3) / 0.7)), giving = stage === 'break' ? 1 - uni.uBreak.value * 0.55 : 1;
+      lit = up * up * (3 - 2 * up) * giving; light(lit);
+      beamU.uK.value = Math.min(1, Math.max(0, (k - 0.55) / 0.45)) * (stage === 'break' ? Math.max(0, 1 - uni.uBreak.value * 1.6) : 1);
+    },
   };
 }
 
@@ -449,9 +626,9 @@ function createShards({ scene, air, world }) {
   const rnd = (k = 1) => (Math.random() - 0.5) * 2 * k;
   return {
     /** A piece let go at p, facing `inward`, going `v` (m/s): `size` (m), its colour, and whether it is glass (1) or stone (0). */
-    spawn(p, inward, v, size, tint, glassy) {
+    spawn(p, inward, v, size, tint, glassy, { rise = 0, life = 0 } = {}) {
       const i = next++ % MAX, g = pieces[i];
-      g.live = true; any = true; g.t = 0; g.life = 4 + 3.5 * Math.random(); g.hue = Math.random();
+      g.live = true; any = true; g.t = 0; g.life = life || 4 + 3.5 * Math.random(); g.hue = Math.random(); g.rise = rise;
       g.p.copy(p); g.v.copy(v);
       g.q.setFromUnitVectors(Z, face.copy(inward).normalize()).multiply(roll.setFromAxisAngle(Z, Math.random() * 6.283));
       g.spin.set(rnd(1.8), rnd(1.8), rnd(1.8)); g.s = size; g.sx = 0.5 + Math.random(); g.sy = 0.4 + 1.4 * Math.random();
@@ -467,7 +644,9 @@ function createShards({ scene, air, world }) {
         if (g.t >= g.life) { g.live = false; M.makeScale(0, 0, 0); mesh.setMatrixAt(i, M); aHue.setXY(i, 0, 0); continue; }
         any = true;
         // (thrown out, they are soon slowed by the air to a float, and fall slowly, each swaying and turning its own way)
-        g.v.y -= 1.7 * dt; g.v.multiplyScalar(Math.exp(-dt * 1.8)); g.p.addScaledVector(g.v, dt);
+        // (or, drawn up into the sky: faster and faster, hardly slowed)
+        if (g.rise) { g.v.y += g.rise * dt; g.v.multiplyScalar(Math.exp(-dt * 0.25)); } else { g.v.y -= 1.7 * dt; g.v.multiplyScalar(Math.exp(-dt * 1.8)); }
+        g.p.addScaledVector(g.v, dt);
         { const ph = g.hue * 40, tt = g.t; g.p.x += Math.sin(tt * 1.3 + ph) * 0.35 * dt; g.p.z += Math.cos(tt * 1.1 + ph * 1.7) * 0.35 * dt; g.p.y += Math.sin(tt * 2.1 + ph) * 0.12 * dt; }
         const fl = Math.max(world.ground(g.p.x, g.p.z), world.water);
         if (g.p.y < fl + 0.03) { g.p.y = fl + 0.03; if (g.v.y < 0) g.v.y *= -0.3; g.v.x *= 0.6; g.v.z *= 0.6; g.spin.multiplyScalar(0.5); }
@@ -504,6 +683,7 @@ export function createLize({ air, world, ruin, fx, fire, scene, camera, walker, 
   const shards = createShards({ scene, air, world });
   const sweep = createSweep({ scene, air, clock: booms.clock });
   const chains = createChains({ scene, air, fx, booms, ground, clock: booms.clock });
+  const vespers = createVespers({ scene, air, camera, clock: booms.clock, world, shards });
   const chainMid = V();
   /** Her chains, this frame; and what they have just done to whoever called her. */
   function chainsFrame(dt) {
@@ -635,6 +815,7 @@ export function createLize({ air, world, ruin, fx, fire, scene, camera, walker, 
   const coolOf = {};
   let shake = 0, white = 0, fovK = 0, lockK = false, hitK = 0, burn = 0, gone = 0, endFor = 0;
   const view = { k: 0, eye: V(), target: V() };
+  let wrath = 0;
   let viewWant = 0, viewT = 0, cineFov = 0, fovShown = 0, grabLock = false;
   // her feet, and the stride
   let gait = 0, speedNow = 0, feetAt = [[0.1, 0.03], [-0.1, -0.04]];
@@ -831,20 +1012,21 @@ export function createLize({ air, world, ruin, fx, fire, scene, camera, walker, 
         gl_FragColor = vec4(vec3(1.2, 0.42, 0.08) * a * uFade, 1.0);
       }`,
   });
-  const seams = Array.from({ length: 18 }, () => {
+  const seams = Array.from({ length: 46 }, () => {
     const line = new THREE.Mesh(seamGeo, seamMat()), sg = new THREE.BufferGeometry();
     sg.setAttribute('position', new THREE.BufferAttribute(new Float32Array(9), 3)); sg.setAttribute('uv', new THREE.BufferAttribute(new Float32Array([0.5, 0, 0, 1, 1, 1]), 2));
     const sheet = new THREE.Mesh(sg, sheetMat());
     for (const m of [line, sheet]) { m.visible = false; m.frustumCulled = false; m.renderOrder = 6; m.matrixAutoUpdate = false; scene.add(m); }
-    return { line, sheet, on: false, eye: V(), A: V(), B: V(), n: V(), t: 0, cutDone: false, far: 0, dT: SEAM_DRAW, hT: SEAM_HOLD, quick: false };
+    return { line, sheet, on: false, eye: V(), A: V(), B: V(), n: V(), t: 0, cutDone: false, far: 0, dT: SEAM_DRAW, hT: SEAM_HOLD, quick: false, wreck: false };
   });
   /** A cleave traced from her hand through them: `roll` how far from level the seam lies (radians: 0 level, to be leapt over or ducked; a quarter turn standing, to be stepped aside from). */
-  function castCleave(roll = 0, quick = false) {
+  function castCleave(roll = 0, quick = false, at = null, wreck = false) {
     const c = seams.find((x) => !x.on); if (!c) return;
-    c.quick = quick; c.dT = quick ? 0.07 : SEAM_DRAW; c.hT = quick ? 0.27 : SEAM_HOLD;
+    c.quick = quick; c.wreck = wreck; c.dT = quick ? 0.07 : SEAM_DRAW; c.hT = quick ? 0.27 : SEAM_HOLD;
     const half = quick ? 9 : SEAM_HALF;
     c.eye.copy(phase2 && spearShow > 0.5 ? spearTip : body.at('RHand', tmp));
-    const mid0 = targetMid(tmp2).addScaledVector(walker.vel, 0.22), to = tmp3.copy(mid0).sub(c.eye);
+    // (through them, a moment on as they go; or through a place given)
+    const mid0 = at ? tmp2.copy(at) : targetMid(tmp2).addScaledVector(walker.vel, 0.22), to = tmp3.copy(mid0).sub(c.eye);
     c.far = to.length(); to.normalize();
     const across = V(to.z, 0, -to.x).normalize(), up = V().crossVectors(to, across).normalize(); if (up.y < 0) up.negate();
     const along = across.multiplyScalar(Math.cos(roll)).addScaledVector(up, Math.sin(roll));
@@ -886,6 +1068,13 @@ export function createLize({ air, world, ruin, fx, fire, scene, camera, walker, 
         if (!c.quick) { say('boom', { p: tmp2.copy(c.A).lerp(c.B, 0.5).clone(), big: 0.6 }); white = Math.max(white, 0.16); }
         say('snap', { p: c.eye.clone() }); shake = Math.max(shake, c.quick ? 0.3 : 0.6);
         const nq = c.quick ? 12 : 26;
+        // (and where it meets the ground, the ground is opened along it, and burnt)
+        if (c.wreck) for (let i = 0; i < (c.quick ? 2 : 5); i++) {
+          const q = tmp2.copy(c.A).lerp(c.B, (i + 0.2 + 0.6 * Math.random()) / (c.quick ? 2 : 5)), g = ground(q.x, q.z);
+          if (q.y > g + 2.2 || g < world.water + 0.2) continue;
+          if (world.digs && !ruin?.touches(V(q.x, g + 1, q.z), 1.5)) world.dig(q.x, q.z, c.quick ? 1.3 : 2.2, c.quick ? 0.32 : 0.6);
+          fire?.scorch(q.x, q.z, c.quick ? 1.8 : 3); if (Math.random() < 0.5) burnAt(q.x, q.z, 0.9, 1.3);
+        }
         for (let i = 0; i <= nq; i++) {
           const q = V().copy(c.A).lerp(c.B, i / nq), g = ground(q.x, q.z);
           if (q.y < g - 0.4) continue;
@@ -1275,7 +1464,7 @@ export function createLize({ air, world, ruin, fx, fire, scene, camera, walker, 
       return;
     }
     // (brought low, once and again: the sky)
-    if ((k < 0.42 && rageSeen === 0) || (k < 0.16 && rageSeen === 1)) { rageSeen++; begin('fireworks', { dur: 5.2 }); say('rage'); return; }
+    if ((k < 0.42 && rageSeen === 0) || (k < 0.16 && rageSeen === 1)) { rageSeen++; begin('fireworks', { dur: 7.6 }); say('rage'); return; }
     // (between one stroke and the next, as often as not, she is somewhere else)
     if (lastAct !== 'ashstep' && lastAct !== 'stations' && d > 3.6 && (coolOf.ashstep ?? 0) <= 0 && Math.random() < 0.28) { begin('ashstep', { dur: 9, to: 'around' }); return; }
     const opts = [];
@@ -1427,7 +1616,7 @@ export function createLize({ air, world, ruin, fx, fire, scene, camera, walker, 
         if (once('say', 0.08)) { hud?.words(['Vespers'], 0, ['name']); say('rage'); say('word', { n: 2 }); ashOff(10, 0.6); }
         if (once('said', 0.14)) hud?.words(['Vespers'], 1, ['name']);
         if (once('draw', 0.48)) {
-          phase2 = true; lifeMax = LIFE * 3; life = lifeMax;
+          phase2 = true; lifeMax = LIFE * 3; life = lifeMax; vespers.rise(me.pos);
           // (and whoever called her can take three times as much too)
           player.most = 300;
           hud?.two(true); hud?.name(HP_NAME2); hud?.life(1);
@@ -2044,21 +2233,48 @@ export function createLize({ air, world, ruin, fx, fire, scene, camera, walker, 
         return;
       }
       case 'fireworks': {
-        // (up, and she stays up, her arms out; and all about them goes off, again and again)
-        if (!a.up) { a.up = true; boom(tmp2.copy(me.pos).setY(me.pos.y + 0.2), 2.4, { power: 0.4 }); vel.set(0, 16, 0); grounded = false; hover = 0; a.next = 0.7; }
-        if (a.t > 0.55 && hover === 0 && a.t < a.dur - 0.6) { hover = 1; hoverY = Math.max(me.pos.y, ground(me.pos.x, me.pos.z) + 9); }
-        faceT(6);
-        W.hips = [0, 0, 0]; W.chest = [-12, 0, 0]; W.head = [-18, 0, -8];
-        W.armL.at = [0.6, 1.75, 0.15]; W.armR.at = [-0.6, 1.75, 0.15];
-        a.next -= dt;
-        if (a.next <= 0 && a.t < a.dur - 0.7) {
-          a.next = 0.11 + 0.08 * Math.random();
-          const ang = Math.random() * TAU, rr = Math.random() < 0.35 ? Math.random() * 2 : 2 + Math.random() * 7;
-          const p = V(T.x + Math.sin(ang) * rr, 0, T.z + Math.cos(ang) * rr);
-          if (Math.random() < 0.5) mark(p, 0.55 + Math.random() * 0.3, 2.4, 16);
-          else { p.y = ground(p.x, p.z) + 4 + Math.random() * 8; boom(p, 2 + Math.random() * 1.6, { hurt: 10, push: 8, lift: 4, power: 0.3, quiet: Math.random() < 0.6, scorch: false, pal: [PALETTE.warm, PALETTE.cinder, PALETTE.pale][Math.floor(Math.random() * 3)] }); }
+        // Her Canticle of Ash. Up on a column of fire, and she stays up, her arms to the sky (her bident held up over
+        // her, when she has it), her head thrown back; the day darkens; a great ring is marked on the ground under
+        // her, fire standing at its edge. Then cleaves, traced down from her hands to the ground inside it: a few,
+        // then more, then a storm of them, through whoever called her and all about them, each opening and burning
+        // the ground where it cuts. At the last three great ones through them at once, crossed, and the ground goes
+        // up under her.
+        const ZONE = 27;
+        if (!a.up) {
+          a.up = true; a.C = V(me.pos.x, ground(me.pos.x, me.pos.z), me.pos.z); a.next = 1.1; a.n = 0;
+          boom(tmp2.copy(me.pos).setY(me.pos.y + 0.2), 2.8, { power: 0.5 }); vel.set(0, 20, 0); grounded = false; hover = 0;
+          ring(a.C, 1.5, ZONE, 1.0); body.gust(V(0, 9, 0)); hud?.words(['Canticle of Ash'], 0, ['name']);
         }
-        if (a.t >= a.dur - 0.6) hover = 0;
+        if (once('said', 0.03)) hud?.words(['Canticle of Ash'], 1, ['name']);
+        if (a.t > 0.5 && hover === 0 && a.t < a.dur - 0.7) { hover = 1; hoverY = Math.max(me.pos.y, a.C.y + 13); }
+        faceT(4); armWant = 1; snap = 7; a.tuck = 0;
+        const sway = Math.sin(a.t * 2.1), storm = smooth(a.t, 1.0, 3.4), live = a.t > 1.0 && a.t < a.dur - 1.6;
+        W.hips = [0, 0, 0]; W.chest = [-16, 5 * sway, 0]; W.neck = [-8, 0, 0]; W.head = [-22, 0, -6 * sway];
+        W.armL = { at: [0.5, 1.84, 0.1], bend: [1, -0.2, -0.5] }; W.armR = phase2 ? { at: [-0.3, 1.88, 0.12], bend: [-1, -0.2, -0.5] } : { at: [-0.5, 1.84, 0.1], bend: [-1, -0.2, -0.5] };
+        spearW = [0.02, 1, 0.03]; spearSnap = 9; handAsk.L = { kind: 'palm', dir: [0, 1, 0.2] }; if (!phase2) handAsk.R = { kind: 'palm', dir: [0, 1, 0.2] };
+        // (fire at the ring's edge; embers going up all round her; her hands alight)
+        for (let i = Math.floor(dt * 70 + Math.random()); i > 0; i--) { const ang = Math.random() * TAU, x = a.C.x + Math.sin(ang) * ZONE, z = a.C.z + Math.cos(ang) * ZONE, g = ground(x, z); if (g > world.water - 0.5) booms.tongue(x, Math.max(g, world.water), z, 0.7 + 1.6 * Math.random() ** 1.6, 0.6 + 0.6 * Math.random(), rnd(1), 0, rnd(1), Math.random() < 0.35 ? PALETTE.cinder : PALETTE.warm, 0.7); }
+        for (let i = Math.floor(dt * 50 + Math.random()); i > 0; i--) { const ang = Math.random() * TAU, rr = 1 + Math.random() * 5; fx.spawn({ kind: 1, x: me.pos.x + Math.cos(ang) * rr, y: me.pos.y - 2 + Math.random() * 4, z: me.pos.z + Math.sin(ang) * rr, vx: -Math.sin(ang) * 2, vy: 4 + Math.random() * 6, vz: Math.cos(ang) * 2, life: 0.8 + 0.8 * Math.random(), size: [0.06, 0.02], colour: [1.9, 0.8, 0.25], grav: 1.5, drag: 0.6 }); }
+        if (Math.random() < 0.8) booms.tongue(palmL.x + rnd(0.04), palmL.y, palmL.z + rnd(0.04), 0.1 + 0.1 * Math.random(), 0.3, 0, 0.8, 0, PALETTE.pale, 1);
+        a.next -= dt;
+        if (live && a.next <= 0) {
+          a.next = lerp(0.17, 0.042, storm) * (0.7 + 0.6 * Math.random()); a.n++;
+          // (a third of them through whoever called her; the rest close about them, or anywhere in the ring)
+          const r = Math.random(); let at2 = null;
+          if (r > 0.3) {
+            const near = r < 0.64, ang = Math.random() * TAU, rr = near ? 1.6 + Math.random() * 6.5 : Math.sqrt(Math.random()) * ZONE, cx = near ? T.x : a.C.x, cz = near ? T.z : a.C.z;
+            at2 = V(cx + Math.sin(ang) * rr, 0, cz + Math.cos(ang) * rr); at2.y = ground(at2.x, at2.z) + 0.3 + Math.random() * 1.5;
+          }
+          castCleave(rnd(1.5), true, at2, true);
+          if (a.n % 9 === 0) { shake = Math.max(shake, 0.45); say('snap', { p: me.pos.clone() }); }
+        }
+        if (once('great', (a.dur - 1.5) / a.dur)) { for (const rl of [0, 1.05, -1.05]) castCleave(rl, false, null, true); say('rage'); shake = Math.max(shake, 0.8); body.gust(V(0, 6, 0)); }
+        if (once('ends', (a.dur - 0.72) / a.dur)) {
+          boom(V(a.C.x, a.C.y + 0.6, a.C.z), 6.5, { hurt: 30, push: 20, lift: 10, power: 1.2, dark: 0.6 });
+          if (world.digs && a.C.y > world.water + 0.3) world.dig(a.C.x, a.C.z, 5.5, 1.2);
+          fire?.scorch(a.C.x, a.C.z, 10); ring(a.C, 1, ZONE * 1.15, 0.8); white = Math.max(white, 0.3); hud?.quiet();
+        }
+        if (a.t >= a.dur - 0.7) hover = 0;
         break;
       }
       case 'flick': {
@@ -2488,6 +2704,8 @@ export function createLize({ air, world, ruin, fx, fire, scene, camera, walker, 
     if (phase !== 'fight') return;
     phase = 'fall'; t = 0; act = null; hover = 0; grabLock = false; viewWant = 0; cineFov = 0; armWant = 0; veilWant = 0; me.alive = false; entities.remove(me); life = 0;
     hud?.life(0); say('fall', { p: me.pos.clone() });
+    // (and her sky with her)
+    vespers.shatter(player.pos); chains.clear();
   }
   function fallFrame(dt) {
     t += dt;
@@ -2512,6 +2730,7 @@ export function createLize({ air, world, ruin, fx, fire, scene, camera, walker, 
     if (phase !== 'fight') return;
     phase = 'depart'; t = 0; act = null; hover = 0; grabLock = false; viewWant = 0; cineFov = 0; armWant = 0; veilWant = 0; me.alive = false; entities.remove(me); body.root.visible = true;
     say('depart', { p: me.pos.clone() });
+    vespers.shatter(player.pos); chains.clear();
   }
   function departFrame(dt) {
     t += dt;
@@ -2562,6 +2781,8 @@ export function createLize({ air, world, ruin, fx, fire, scene, camera, walker, 
     /** (for trying it: what she does next) */
     force(kind) { if (phase === 'fight') { if (kind === 'escape') escape(); else begin(kind, { dur: DUR[kind] ?? 1 }); } },
     /** Her Vigil of Cinders: where it is, how wide, and how far risen (0 to 1). */
+    /** How dark the day is by what she does (her Canticle), 0 to 1. */
+    get dark() { return wrath * 0.5; },
     get vigil() { return dom.on ? { centre: dom.C, radius: DOME_R, k: dom.k, live: dom.live, dark: dom.dark } : null; },
     /** (for looking at her: she stands, and does nothing of herself) */
     set still(v) { still = Boolean(v); },
@@ -2577,7 +2798,7 @@ export function createLize({ air, world, ruin, fx, fire, scene, camera, walker, 
       for (const b of bombs) { b.on = false; b.m.visible = false; }
       for (const m of marks) { m.on = false; m.m.visible = false; }
       if (body) { body.root.visible = false; body.own.uGone.value = 0; body.own.uFuse.value = 0; body.ghostsClear(); if (body.bident) body.bident.mesh.visible = false; }
-      phase2 = false; lifeMax = LIFE; spearShow = 0; spearLoose = null; chains.clear(); hud?.two(false); hud?.name(HP_NAME); if (player.most !== 100) player.most = 100;
+      phase2 = false; lifeMax = LIFE; spearShow = 0; spearLoose = null; chains.clear(); vespers.clear(); hud?.two(false); hud?.name(HP_NAME); if (player.most !== 100) player.most = 100;
       U.uPush.value[1].w = 0;
       hud?.show(false); hud?.quiet(); hud?.end(false); hud?.rage(false);
       cool = 0.6;
@@ -2591,7 +2812,8 @@ export function createLize({ air, world, ruin, fx, fire, scene, camera, walker, 
       // (the eye taken, and given back: from rest to rest, never at speed from its first frame; and the view's narrowing never let go at once)
       viewT = clamp(viewT + (viewWant > viewT ? realDt / 0.8 : -realDt / 0.95), 0, 1); view.k = viewT * viewT * (3 - 2 * viewT);
       fovShown += (cineFov - fovShown) * Math.min(1, realDt * 5);
-      bombsFrame(dt); marksFrame(dt); queueFrame(dt); sparksFrame(dt); burnsFrame(dt); cleavesFrame(dt); domFrame(dt); shards.step(dt); ringsFrame(dt); chainsFrame(dt); body?.ghostsFrame(dt);
+      wrath += ((act?.kind === 'fireworks' ? 1 : 0) - wrath) * Math.min(1, realDt * (act?.kind === 'fireworks' ? 1.4 : 2.2));
+      bombsFrame(dt); marksFrame(dt); queueFrame(dt); sparksFrame(dt); burnsFrame(dt); cleavesFrame(dt); domFrame(dt); shards.step(dt); ringsFrame(dt); chainsFrame(dt); vespers.frame(dt); body?.ghostsFrame(dt);
       if (!body) return;
       body.own.uHit.value = hitK; body.own.uBurn.value = burn;
       if (phase === 'ritual') { viewWant = 0; return; }
@@ -2623,7 +2845,7 @@ export function createLize({ air, world, ruin, fx, fire, scene, camera, walker, 
       // (they are up in the air, near enough: she goes up and takes them)
       if ((!act || ['run', 'flinch', 'land', 'snap', 'throw', 'flick', 'chain', 'hop'].includes(act.kind)) && (coolOf.grab ?? 0) <= 0 && !still && aloft() && Math.hypot(target().x - me.pos.x, target().z - me.pos.z) < 20) { coolOf.grab = 11; begin('grab', { dur: 99 }); }
       fissWant = act && !['run', 'flinch', 'land', 'hop'].includes(act.kind) ? 1 : 0.4;
-      if (!['lance', 'ashstep', 'stations', 'cleave', 'barrage', 'thrust', 'sweep', 'impale', 'skystep', 'vault', 'plunge', 'skythrow', 'flurry', 'chains', 'rush', 'slashes'].includes(act?.kind)) armWant = 0;
+      if (!['lance', 'ashstep', 'stations', 'cleave', 'barrage', 'thrust', 'sweep', 'impale', 'skystep', 'vault', 'plunge', 'skythrow', 'flurry', 'chains', 'rush', 'slashes', 'fireworks'].includes(act?.kind)) armWant = 0;
       if (act?.kind !== 'ashstep' && act?.kind !== 'stations' && act?.stage !== 'combo') veilWant = 0;
       me.solid = veil < 0.6;
       if (act) actFrame(dt);
