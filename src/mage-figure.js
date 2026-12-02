@@ -26,8 +26,9 @@ export async function createMageFigure({ scene, air }) {
   const ANKLE = body.ankle, UP = V(0, 1, 0);
 
   // ---- where you are and what you are doing (drive); and how he is, eased toward what that asks ----
-  const s = { x: 0, y: 0, z: 0, yaw: 0, vx: 0, vz: 0, grounded: true, circle: 0, kick: 0 };
+  const s = { x: 0, y: 0, z: 0, yaw: 0, vx: 0, vz: 0, grounded: true, circle: 0, kick: 0, dash: 0 };
   const at = V(), fwd = V(), left = V(), dirW = V(), palm = V(), heart = V(0, 1.9, 0), footL = V(), footR = V(), tmp = V(), qYaw = new THREE.Quaternion(), colour = new THREE.Color();
+  let dashK = 0;
   let gait = 0, raise = 0, kick = 0, air_ = 0, run = 0, moving = 0, breath = 0, landed = 0, wasGrounded = true, shown = false, reachT = null, vy = 0, lastY = 0;
   // (what is asked of him each frame, and what he is drawn as: each number eased to its want)
   const P = { hipsY: 0, hipsZ: 0, chest: 0, chestYaw: 0, head: 0, rx: -0.26, ry: 1.2, rz: 0.22, lx: 0.25, ly: 0.9, lz: 0.02, sx: 0.06, sy: 1, sz: 0.12 }, W = { ...P };
@@ -53,7 +54,8 @@ export async function createMageFigure({ scene, air }) {
       const speed = Math.hypot(s.vx, s.vz), lz = s.vx * fwd.x + s.vz * fwd.z, lx = s.vx * left.x + s.vz * left.z;
       vy = (s.y - lastY) / dt; lastY = s.y; breath += dt;
       run += (Math.min(1, speed / 7.5) - run) * Math.min(1, dt * 8); moving += (smooth(speed, 0.25, 1.4) - moving) * Math.min(1, dt * 10);
-      air_ += ((s.grounded ? 0 : 1) - air_) * Math.min(1, dt * (s.grounded ? 14 : 8));
+      dashK += ((s.dash ? 1 : 0) - dashK) * Math.min(1, dt * (s.dash ? 22 : 9));
+      air_ += ((s.grounded && !s.dash ? 0 : 1) - air_) * Math.min(1, dt * (s.grounded && !s.dash ? 14 : s.dash ? 20 : 8));
       raise += (Math.min(1, (s.circle ?? 0) * 1.2 + (s.kick ?? 0) * 0.6) - raise) * Math.min(1, dt * 12); kick += ((s.kick ?? 0) - kick) * Math.min(1, dt * 18);
       if (s.grounded && !wasGrounded) landed = 1; wasGrounded = s.grounded; landed = Math.max(0, landed - dt * 4);
       // (his step: as long as he goes fast, the way he goes; one foot down while the other comes through)
@@ -75,16 +77,18 @@ export async function createMageFigure({ scene, air }) {
       const step = Math.sin(gait * TAU * 2), swing = Math.sin(gait * TAU);
       // ---- how he stands: lower and forward as he runs, sunk as he lands, back in the air ----
       W.hipsY = -0.02 - 0.035 * moving * Math.abs(step) * (0.5 + 0.5 * run) - 0.1 * landed - 0.03 * raise + 0.004 * Math.sin(breath * 1.7);
-      W.hipsZ = 0.02 * run;
+      W.hipsZ = 0.02 * run + 0.06 * dashK; W.hipsY -= 0.07 * dashK;
       W.chest = 4 + 13 * run + 5 * raise - 9 * air_ * smooth(vy, -2, 6) + 12 * landed + 0.8 * Math.sin(breath * 1.7);
-      W.chestYaw = -7 * moving * swing - 10 * raise - 16 * kick;
+      W.chest += 24 * dashK;
+      W.chestYaw = -7 * moving * swing * (1 - dashK) - 10 * raise - 16 * kick;
       W.head = 5 - 6 * raise - 8 * run + 10 * air_ * smooth(-vy, 0, 8);
       // (his right hand on his staff, before him: brought up and forward as a spell gathers, thrown out as it goes)
       W.rx = -0.26 + 0.05 * raise; W.ry = 1.2 + 0.2 * raise + 0.05 * kick + 0.015 * moving * step + 0.06 * air_; W.rz = 0.22 + 0.2 * raise + 0.2 * kick + 0.05 * run;
       W.sx = 0.06 - 0.06 * raise; W.sy = 1; W.sz = 0.1 + 0.16 * run + 0.5 * raise + 0.55 * kick - 0.2 * air_ * smooth(vy, 0, 6);
       // (his left arm: it hangs and swings as he goes; out a little in the air; forward, open, as a spell gathers)
       W.lx = 0.25 + 0.12 * air_ - 0.03 * raise; W.ly = 0.9 + 0.2 * air_ + 0.36 * raise; W.lz = 0.02 + 0.2 * moving * swing * (0.5 + 0.5 * run) + 0.34 * raise;
-      const k = Math.min(1, dt * 13); for (const key in P) P[key] += (W[key] - P[key]) * k;
+      W.lz -= 0.3 * dashK; W.ly -= 0.1 * dashK * air_; W.lx += 0.06 * dashK; W.rz += 0.06 * dashK; W.sz += 0.3 * dashK; W.head -= 14 * dashK;
+      const k = Math.min(1, dt * (13 + 12 * dashK)); for (const key in P) P[key] += (W[key] - P[key]) * k;
       const armL = { at: [P.lx, P.ly, P.lz], bend: [1, -0.3, -1] };
       if (reachT) {
         // (his free hand out to what he has hold of)

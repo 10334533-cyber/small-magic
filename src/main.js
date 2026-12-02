@@ -577,28 +577,42 @@ function resetMeadow() {
 // down slowly, carried on along the way it went, for GLIDE seconds or until he lands.)
 // (the eye held on a foe: the middle button of the mouse; lockon.js)
 const lockon = spells && !duel ? createLockOn({ camera, walker, entities, player }) : null;
-const hop = { t: 0, way: [0, 0], up: 0, far: 0, wait: 0, since: 9, glide: 0 }, HOP_COLOUR = [0.75, 0.95, 1], GLIDE = 1.4;
+const hop = { t: 0, way: [0, 0], up: 0, far: 0, wait: 0, since: 9, glide: 0, want: 0, v: [0, 0], ground: false, fov: 0, chain: 0 }, HOP_COLOUR = [0.75, 0.95, 1], GLIDE = 1.4;
+// (The sandbox's dash is its own, the duel keeping its rules: as far, but quicker; one may be begun before the last
+// has done, as soon as `again` of it has gone by, and a press made too soon is kept that long (`keeps`) and answered
+// then; he is not thrown from one way to the next but brought round to it; begun and ended on the ground, it sets him
+// down running, with no lift and no glide.)
+const GUST = { far: 7.5, up: 5.4, takes: 0.3, again: 0.2, keeps: 0.22, carry: 7 };
 function gustOn(dt, inp) {
-  const D = RULES.dash;
-  hop.wait = Math.max(0, hop.wait - dt);
+  const D = GUST;
+  hop.wait = Math.max(0, hop.wait - dt); hop.want = Math.max(0, hop.want - dt);
   // (in Sister Lize's chains there is no gust to ride in the air, nor upward: he is kept to the ground)
   const chained = Boolean(lize?.chained);
-  if (chained) { if (!walker.grounded || inp.jumpHeld) inp.dash = false; if (hop.t > 0 && hop.up > 0) hop.t = Math.min(hop.t, 1e-4); }
-  if (inp.dash && hop.t <= 0 && hop.wait <= 0 && !paused) {
+  if (chained) { if (!walker.grounded || inp.jumpHeld) { inp.dash = false; hop.want = 0; } if (hop.t > 0 && hop.up > 0) hop.t = Math.min(hop.t, 1e-4); }
+  if (inp.dash) hop.want = D.keeps;
+  if (hop.want > 0 && (hop.t <= 0 || D.takes - hop.t >= D.again) && hop.wait <= 0 && !paused) {
     const sy = Math.sin(walker.yaw), cy = Math.cos(walker.yaw), x = inp.move.y * sy - inp.move.x * cy, z = inp.move.y * cy + inp.move.x * sy, l = Math.hypot(x, z);
+    const chain = hop.t > 0 || hop.since < 0.12;
+    // (begun from another: he keeps the way he was going, and is brought round; begun from standing, from how he was moving)
+    if (hop.t <= 0) { hop.v[0] = walker.vel.x; hop.v[1] = walker.vel.z; }
     if (inp.jumpHeld) { hop.up = l > 0.1 ? 0.87 : 1; hop.way = l > 0.1 ? [(x / l) * 0.5, (z / l) * 0.5] : [0, 0]; hop.far = D.up; }
     else { hop.up = 0; hop.way = l > 0.1 ? [x / l, z / l] : [sy, cy]; hop.far = D.far; }
-    hop.t = D.takes; hop.wait = 0; hop.glide = 0;
-    // (where he left: a ring of runes, and the grass's leaves thrown up)
-    const f = walker.feet;
-    for (let i = 0; i < 12; i++) { const a = (i / 12) * 6.283; fx.spawn({ kind: 7, x: f.x + Math.cos(a) * 0.7, y: f.y + 0.25, z: f.z + Math.sin(a) * 0.7, vx: Math.cos(a) * 1.5, vy: 0.8, vz: Math.sin(a) * 1.5, life: 0.5, size: [0.2, 0.3], colour: HOP_COLOUR }); }
-    for (let i = 0; i < 14; i++) fx.spawn({ kind: 4, x: f.x + fx.rnd(0.5), y: f.y + 0.2, z: f.z + fx.rnd(0.5), vx: -hop.way[0] * 3 + fx.rnd(2), vy: 2 + 2 * Math.random(), vz: -hop.way[1] * 3 + fx.rnd(2), life: 0.9 + 0.6 * Math.random(), size: [0.07, 0.07], colour: [0.36, 0.7, 0.24], grav: -6, drag: 1, spin: fx.rnd(8) });
+    // (one after another without a breath between, each goes a little less far than the last, to a point)
+    hop.chain = chain ? hop.chain + 1 : 0; hop.far *= Math.max(0.78, 1 - 0.07 * hop.chain);
+    hop.ground = walker.grounded && hop.up === 0;
+    hop.t = D.takes; hop.wait = 0; hop.glide = 0; hop.want = 0;
+    // (where he left: a ring of runes, and the grass's leaves thrown up; fewer when one follows on another)
+    const f = walker.feet, n = chain ? 6 : 12;
+    for (let i = 0; i < n; i++) { const a = (i / n) * 6.283; fx.spawn({ kind: 7, x: f.x + Math.cos(a) * 0.7, y: f.y + 0.25, z: f.z + Math.sin(a) * 0.7, vx: Math.cos(a) * 1.5, vy: 0.8, vz: Math.sin(a) * 1.5, life: 0.5, size: [0.2, 0.3], colour: HOP_COLOUR }); }
+    for (let i = 0; i < (chain ? 6 : 14); i++) fx.spawn({ kind: 4, x: f.x + fx.rnd(0.5), y: f.y + 0.2, z: f.z + fx.rnd(0.5), vx: -hop.way[0] * 3 + fx.rnd(2), vy: 2 + 2 * Math.random(), vz: -hop.way[1] * 3 + fx.rnd(2), life: 0.9 + 0.6 * Math.random(), size: [0.07, 0.07], colour: [0.36, 0.7, 0.24], grav: -6, drag: 1, spin: fx.rnd(8) });
     sound?.cue('windThrow', { charge: 0 });
   }
   if (hop.t > 0) {
-    // (fastest as it takes him, easing as it sets him down; he does not fall while it has him)
-    const sp = (hop.far / D.takes) * 3 * (hop.t / D.takes) ** 2, f = walker.feet;
-    walker.shove(hop.way[0] * sp * dt, hop.way[1] * sp * dt);
+    // (fastest as it takes him, easing as it sets him down; he does not fall while it has him. How he goes is brought
+    // toward that, quickly: so one begun out of another, another way, comes round in a curve)
+    const sp = (hop.far / D.takes) * 2.2 * (hop.t / D.takes) ** 1.2, f = walker.feet, k = 1 - Math.exp(-dt * 20);
+    hop.v[0] += (hop.way[0] * sp - hop.v[0]) * k; hop.v[1] += (hop.way[1] * sp - hop.v[1]) * k;
+    walker.shove(hop.v[0] * dt, hop.v[1] * dt);
     f.y += hop.up * sp * dt; walker.vel.y = 0; walker.hang = true;
     if (hop.up > 0) walker.grounded = false;
     // (the gust he rides is seen: a ribbon of light and moving air where he has just been)
@@ -610,9 +624,16 @@ function gustOn(dt, inp) {
     fx.spawn({ kind: 6, x: f.x, y: f.y + 1.0, z: f.z, life: 0.32, size: [1.5, 0.5], colour: HOP_COLOUR, alpha: 0.22 });
   }
   const rode = hop.t; hop.t = Math.max(0, hop.t - dt);
-  // (as it sets him down he keeps some of its speed: a jump made then goes far)
-  if (rode > 0 && hop.t <= 0) { walker.vel.x += hop.way[0] * D.carry; walker.vel.z += hop.way[1] * D.carry; walker.vel.y = hop.up > 0 ? 2.2 : 1.8; walker.grounded = false; walker.hang = false; hop.glide = GLIDE; }
+  // (as it sets him down he keeps some of its speed: a jump made then goes far. On the ground still, he is set down
+  // running; in the air, he is lifted a little, and glides)
+  if (rode > 0 && hop.t <= 0) {
+    walker.vel.x = hop.way[0] * D.carry; walker.vel.z = hop.way[1] * D.carry; walker.hang = false;
+    if (hop.ground && walker.grounded) hop.glide = 0;
+    else { walker.vel.y = hop.up > 0 ? 2.2 : 1.8; walker.grounded = false; hop.glide = GLIDE; }
+  }
   if (chained) hop.glide = 0;
+  // (and the view opens a little while he goes, and closes after)
+  hop.fov += ((hop.t > 0 ? 4.5 : 0) - hop.fov) * Math.min(1, dt * (hop.t > 0 ? 14 : 5));
   // the glide: down slowly, on along the way the dash went, the push dying away; it ends as he lands
   if (hop.glide > 0) {
     hop.glide = Math.max(0, hop.glide - dt);
@@ -633,7 +654,7 @@ function tick(dt) {
   // (and the Cleave stops it for its instant)
   const pace = (guardian?.pace ?? 1) * (blueMoon?.pace ?? 1) * clock.pace * blast.pace * hole.pace * time.pace * (cleave?.pace ?? 1) * (giant?.pace ?? 1) * (barrier?.pace ?? 1) * (zoltraak?.pace ?? 1) * (gojo?.pace ?? 1) * (rival?.gojo.pace ?? 1) * (rival?.pace ?? 1) * (melee?.pace ?? 1) * (mahoraga?.pace ?? 1) * (book?.pace ?? 1) * (purple?.pace ?? 1), back = time.back;
   // (a singularity opens the eye wider)
-  const fovNow = world.fov + (lockon?.fov ?? 0) + hole.fov + (blueMoon?.fov ?? 0) + (duel?.fov ?? 0) + (cleave?.fov ?? 0) + (giant?.fov ?? 0) + (purple?.fov ?? 0) + (domain?.fov ?? 0) + (zoltraak?.fov ?? 0) + (gojo?.fov ?? 0) + (rival?.gojo.fov ?? 0) + (rival?.fov ?? 0) + (sky?.fov ?? 0) + (mahoraga?.fov ?? 0) + (lize?.fov ?? 0) + (duel ? 0 : 9 * Math.sin(Math.PI * Math.min(1, hop.t / RULES.dash.takes)));
+  const fovNow = world.fov + (lockon?.fov ?? 0) + hop.fov + hole.fov + (blueMoon?.fov ?? 0) + (duel?.fov ?? 0) + (cleave?.fov ?? 0) + (giant?.fov ?? 0) + (purple?.fov ?? 0) + (domain?.fov ?? 0) + (zoltraak?.fov ?? 0) + (gojo?.fov ?? 0) + (rival?.gojo.fov ?? 0) + (rival?.fov ?? 0) + (sky?.fov ?? 0) + (mahoraga?.fov ?? 0) + (lize?.fov ?? 0) + (duel ? 0 : 9 * Math.sin(Math.PI * Math.min(1, hop.t / RULES.dash.takes)));
   if (Math.abs(camera.fov - fovNow) > 0.01) { camera.fov = fovNow; camera.updateProjectionMatrix(); }
   air.uniforms.uNow.value += dt * pace - dt * back;
   const inp = input.read(dt);
@@ -693,7 +714,7 @@ function tick(dt) {
   // (from behind your own wizard: back along the way you look, a little over his right shoulder, never under the ground)
   if (third && me && !free) {
     // (in a dash the eye is left behind a moment and comes after, so that he is seen to go)
-    const keep = duel?.follow ?? (hop.since > 0.7 ? 0 : 6 + 39 * (hop.since / 0.7));
+    const keep = duel?.follow ?? (hop.since > 0.6 ? 0 : 10 + 35 * (hop.since / 0.6));
     if (keep > 0) camera.position.copy(anchor.lerp(camera.position, 1 - Math.exp(-dt * keep))); else anchor.copy(camera.position);
     camera.updateMatrixWorld(true);
     // (held on a foe it stands further back, and over whichever shoulder keeps the foe clear of him)
@@ -720,7 +741,7 @@ function tick(dt) {
     if (me.body.visible) {
       // (a spell that is poured is neither gathered nor thrown: his arms are not raised for it)
       const pours = Boolean(SPELLS[spells?.selected ?? 0]?.pour);
-      me.drive({ x: walker.feet.x, y: walker.feet.y, z: walker.feet.z, yaw: walker.yaw, vx: walker.vel.x, vz: walker.vel.z, grounded: walker.grounded, circle: pours ? 0 : spellNow.circle, kick: pours ? 0 : spellNow.kick, pour: Boolean(spells?.cast.pour), colour: spellNow.colour, power: spellNow.power });
+      me.drive({ x: walker.feet.x, y: walker.feet.y, z: walker.feet.z, yaw: walker.yaw, vx: walker.vel.x, vz: walker.vel.z, grounded: walker.grounded, circle: pours ? 0 : spellNow.circle, kick: pours ? 0 : spellNow.kick, dash: hop.t > 0 ? 1 : 0, pour: Boolean(spells?.cast.pour), colour: spellNow.colour, power: spellNow.power });
       me.update(dt * pace, camera);
       if (melee?.on) me.swing?.(melee.anim);
       // (space grabbed: the staff slung, the hand on it)
