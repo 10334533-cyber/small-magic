@@ -163,7 +163,7 @@ def outline(ob, thick=0.0025):
 # (each a ball or a capsule of a metaball; a ball of radius R has its surface at 0.574 R, so each is given as the
 # size it is to be. x: her left, y: behind her, z: up; she faces -y. Made for her left and read across.)
 K_MB = 1 / 0.574
-SH, EL, WR = Vector((0.152, 0.012, 1.328)), Vector((0.29, 0.02, 1.135)), Vector((0.412, 0.004, 0.952))
+SH, EL, WR = Vector((0.137, 0.012, 1.31)), Vector((0.275, 0.02, 1.117)), Vector((0.397, 0.004, 0.934))
 HIP, KNEE, ANK = Vector((0.082, 0.0, 0.87)), Vector((0.096, -0.006, 0.48)), Vector((0.1, 0.014, 0.086))
 
 
@@ -207,12 +207,12 @@ def make_body(name, res=0.0034):
     ell((0, 0.006, 1.085), (0.075, 0.054, 0.06), stiff=1.6)
     ell((0, 0.006, 1.205), (0.094, 0.068, 0.11))
     ell((0.052, -0.04, 1.222), (0.05, 0.042, 0.046), stiff=2.6)
-    ell((0, 0.0, 1.3), (0.088, 0.056, 0.045))
-    ell((0.062, 0.046, 1.275), (0.048, 0.026, 0.058))
-    cap((0.035, 0.014, 1.352), (0.135, 0.014, 1.335), 0.026)
-    ell(SH + Vector((0.0, 0, -0.008)), (0.03, 0.032, 0.036))
+    ell((0, 0.0, 1.298), (0.077, 0.054, 0.044))
+    ell((0.055, 0.046, 1.272), (0.044, 0.025, 0.056))
+    cap((0.03, 0.014, 1.356), (0.115, 0.014, 1.318), 0.021)
+    ell(SH + Vector((0.0, 0, -0.008)), (0.026, 0.029, 0.032))
     # (the neck: long and thin)
-    cap((0, 0.012, 1.33), (0, 0.008, 1.475), 0.025, stiff=2.2)
+    cap((0, 0.012, 1.33), (0, 0.008, 1.475), 0.0235, stiff=2.2)
     # (a limb tapering along its length as `prof` says: (t, radius) pairs, in many short pieces so it has no joins)
     def limb(a, b, prof, n=10):
         rad = lambda t: float(np.interp(t, [p_[0] for p_ in prof], [p_[1] for p_ in prof]))
@@ -999,7 +999,7 @@ def pose_lize(arm):
     L_up, L_fo = (EL - SH).length, (WR - EL).length
     for S_, k in (('L', 1), ('R', -1)):
         S = arm.pose.bones[f'arm{S_}'].head.copy()
-        e, w = two_bone(S, Vector((0.255 * k, -0.02, 0.9)), L_up, L_fo, Vector((0.3 * k, 1, 0)))
+        e, w = two_bone(S, Vector((0.235 * k, -0.02, 0.89)), L_up, L_fo, Vector((0.3 * k, 1, 0)))
         aim(arm, f'arm{S_}', e); aim(arm, f'fore{S_}', w); aim(arm, f'hand{S_}', w + Vector((0.01 * k, -0.012, -0.1)))
 
 
