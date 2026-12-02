@@ -867,6 +867,22 @@ export async function createRuin({ air, meadow, scene, fx, say, turn, slowCard =
     },
     /** Whether the physics is resting (nothing has moved for a while), and how far the piece that moved most went last frame. */
     get asleep() { return asleep; },
+    /** For the tools: pieces held in the air with nothing welded under them to the ground (each company of pieces not welded, by an unbroken weld, to anything fixed, whose lowest piece is over 1.5 m above the ground), and how many of them are held fast. */
+    floating() {
+      const N = s.pieces.length, parent = Int32Array.from({ length: N }, (_, i) => i), find = (i) => { while (parent[i] !== i) { parent[i] = parent[parent[i]]; i = parent[i]; } return i; };
+      const anchored = new Uint8Array(N);
+      s.welds.forEach((w, i) => { if (!s.joints[i]) return; const fa = s.pieces[w.a].fixed, fb = s.pieces[w.b].fixed; if (!fa && !fb) parent[find(w.a)] = find(w.b); });
+      s.welds.forEach((w, i) => { if (!s.joints[i]) return; const fa = s.pieces[w.a].fixed, fb = s.pieces[w.b].fixed; if (fa && !fb) anchored[find(w.b)] = 1; if (fb && !fa) anchored[find(w.a)] = 1; });
+      const low = new Map(), held = new Map(), count = new Map();
+      for (let k = 0; k < ids.length; k++) {
+        if (!s.bodies[ids[k]] || (partOfK[k] && !logK[k]) || pos[k * 3 + 2] < -60) continue;
+        const r = find(ids[k]); if (anchored[r]) continue;
+        const g = meadow.ground(pos[k * 3], -pos[k * 3 + 1]), h = pos[k * 3 + 2] - g - s.pieces[ids[k]].size[2] / 2;
+        low.set(r, Math.min(low.get(r) ?? 1e9, h)); count.set(r, (count.get(r) ?? 0) + 1); if (cap[k] === 0 && s.bodies[ids[k]].fixed) held.set(r, (held.get(r) ?? 0) + 1);
+      }
+      let n = 0, h = 0; for (const [r, lo] of low) if (lo > 1.5) { n += count.get(r); h += held.get(r) ?? 0; }
+      return { pieces: n, held: h };
+    },
     /** The card and the physics: its time for a step (ms), the frame's length (ms), and how far the physics is being held back for it (0 not at all, toward 1). */
     get card() { return { step: stepMs * slowCard, frame: frameMs, behind: cardBehind, clock: cardClock, every: world.dt, passes: solver.params.iterations, rung, share, best }; },
     get behind() { return cardBehind; },

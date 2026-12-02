@@ -11,9 +11,9 @@
 import * as THREE from 'three';
 
 /** At most so many cuts drawn at once; how long each lasts (s); how long one is (m). */
-const MAX = 72, LIFE = 0.26, LONG = [3.2, 6.5];
+const MAX = 72, LIFE = 0.34, LONG = [7, 13];
 /** Between cuts (s): at first, and at the quickest; how fast it gets there (a second). */
-const GAP0 = 0.2, GAP1 = 0.035, QUICKEN = 1.3;
+const GAP0 = 0.32, GAP1 = 0.09, QUICKEN = 1.1;
 /** How long it can be held before it stops by itself (s); how long it waits after (s). */
 const MOST = 3.2, REST = 2.2;
 
@@ -39,7 +39,7 @@ export function createBarrage({ scene, ruin, fx, heard }) {
         if (age < 0.0 || age > 1.0 || aA.w <= 0.0) { gl_Position = vec4(0.0, 0.0, 2.0, 1.0); return; }
         vec3 along = aA.xyz, toEye = normalize(cameraPosition - aC.xyz), across = normalize(cross(along, toEye));
         // (it opens out from its middle, quicker than the eye, and thins as it goes)
-        float open = smoothstep(0.0, 0.12, age), wide = 0.16 * (1.0 - 0.6 * age) + 0.05;
+        float open = smoothstep(0.0, 0.1, age), wide = 0.42 * (1.0 - 0.5 * age) + 0.1;
         vec3 p = aC.xyz + along * position.x * aA.w * 0.5 * (0.55 + 0.45 * open) + across * position.y * wide;
         gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0);
       }`,
@@ -47,15 +47,21 @@ export function createBarrage({ scene, ruin, fx, heard }) {
       varying vec2 vUv; varying float vAge; varying float vSeed;
       vec3 hue(float h) { return clamp(abs(fract(h + vec3(0.0, 0.333, 0.667)) * 6.0 - 3.0) - 1.0, 0.0, 1.0); }
       void main() {
-        // a blade: pointed at both ends, black through its middle, and at its edges every colour, as light split
-        float x = vUv.x, half_ = pow(max(1.0 - x * x, 0.0), 0.55), y = abs(vUv.y) / max(half_, 0.001);
-        if (y > 1.0) discard;
-        float core = 1.0 - smoothstep(0.38, 0.62, y), edge = smoothstep(0.38, 0.62, y) * (1.0 - smoothstep(0.82, 1.0, y));
-        vec3 split = hue(vUv.y * 0.9 + x * 0.35 + vSeed * 3.0) * 1.9;
-        vec3 c = mix(split, vec3(0.0), core);
+        // a blade: a thin edge of black, pointed at both ends; and about it light split into every colour, as
+        // through a prism, soft and seen through, its colours running along it and shifting as it goes
+        float x = vUv.x, half_ = pow(max(1.0 - x * x, 0.0), 0.7), y = vUv.y / max(half_, 0.001), ay = abs(y);
+        if (ay > 1.0) discard;
+        float core = 1.0 - smoothstep(0.06, 0.14, ay);
+        // (the light: either side of the edge, each colour a little further out than the last, fading to nothing)
+        float t = vAge * 2.0 + vSeed * 7.0;
+        vec3 split = vec3(exp(-pow((y - 0.26) / 0.13, 2.0)), exp(-pow((y - 0.0) / 0.15, 2.0)) * 0.0 + exp(-pow((abs(y) - 0.36) / 0.13, 2.0)), exp(-pow((y + 0.28) / 0.13, 2.0)));
+        split = mix(split, hue(x * 0.6 + y * 0.8 + t) * exp(-pow((ay - 0.42) / 0.22, 2.0)), 0.55);
+        float glowA = max(max(split.r, split.g), split.b) * (0.45 + 0.35 * sin(x * 9.0 + t * 6.0) * sin(x * 3.0 - t * 4.0));
+        vec3 c = mix(split * 2.2, vec3(0.0), core);
         // (as it falls, the first instant of it is white)
-        c = mix(c, vec3(1.6), (1.0 - smoothstep(0.0, 0.1, vAge)) * edge);
-        float a = (core * 0.96 + edge * 0.9) * (1.0 - smoothstep(0.55, 1.0, vAge));
+        float flash = 1.0 - smoothstep(0.0, 0.12, vAge);
+        c = mix(c, vec3(1.8), flash * (1.0 - core) * 0.8);
+        float a = max(core * 0.97, clamp(glowA + flash * 0.4, 0.0, 0.85)) * (1.0 - smoothstep(0.5, 1.0, vAge));
         gl_FragColor = vec4(c, a);
       }`,
   }));
@@ -69,7 +75,7 @@ export function createBarrage({ scene, ruin, fx, heard }) {
   function cut(at, dir, k) {
     side.crossVectors(dir, up); if (side.lengthSq() < 1e-4) side.set(1, 0, 0); side.normalize();
     side.applyAxisAngle(dir, (Math.random() - 0.5) * Math.PI * 1.6);
-    const L = LONG[0] + (LONG[1] - LONG[0]) * Math.random(), c = tmp.copy(at).add(V((Math.random() - 0.5) * 0.9, (Math.random() - 0.5) * 0.9, (Math.random() - 0.5) * 0.9));
+    const L = LONG[0] + (LONG[1] - LONG[0]) * Math.random(), c = tmp.copy(at).add(V((Math.random() - 0.5) * 2.6, (Math.random() - 0.5) * 2.6, (Math.random() - 0.5) * 2.6));
     const i = slot++ % MAX;
     aC.array.set([c.x, c.y, c.z, clock], i * 4); aA.array.set([side.x, side.y, side.z, L], i * 4);
     aC.addUpdateRange(i * 4, 4); aA.addUpdateRange(i * 4, 4); aC.needsUpdate = aA.needsUpdate = true;

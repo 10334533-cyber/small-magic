@@ -38,5 +38,27 @@ await p.waitForTimeout(500); await shot('qfront');
 await ev(() => { window.lab.spells.select(6); window.lab.walker.pitch = -0.15; });
 await p.waitForTimeout(300); await ev(() => window.lab.spells.press()); await p.waitForTimeout(150); await ev(() => window.lab.spells.release());
 await fps('as it comes down', 3000); await shot('red');
+if (args.includes('--wreck')) {
+  // what is left hanging: a Hollow Purple through the screen tower, a Cleave across the corner one, Red into the station, and then the world at rest
+  const float = async (label) => console.log(label, JSON.stringify(await ev(() => window.lab.ruin.floating())), 'asleep', await ev(() => window.lab.ruin.asleep));
+  const aim = (x, y, z) => ev(([x, y, z]) => { const { lab } = window, e = lab.camera.position, d = new lab.THREE.Vector3(x, y, z).sub(e); lab.walker.yaw = Math.atan2(d.x, d.z); lab.walker.pitch = -Math.atan2(d.y, Math.hypot(d.x, d.z)); }, [x, y, z]);
+  await ev(() => window.lab.view(null)); await ev(() => window.lab.teleport(0, 0, -20, 22)); await p.waitForTimeout(400);
+  await aim(-29, 12, 29); await ev(() => window.lab.spells.select(9)); await p.waitForTimeout(300); await ev(() => window.lab.spells.press()); await p.waitForTimeout(2300); await aim(-29, 12, 29); await ev(() => window.lab.spells.release()); await p.waitForTimeout(3000);
+  await float('after purple');
+  await ev(() => { const { lab, lab: { THREE } } = window, eye = lab.camera.position.clone(), to = new THREE.Vector3(29, 10, -29).sub(eye), far = to.length(); to.normalize(); const side = new THREE.Vector3().crossVectors(to, new THREE.Vector3(0, 1, 0)).normalize().applyAxisAngle(to, 0.35); lab.spells.cleave.strike(eye, to.clone().addScaledVector(side, -12 / far).normalize(), to.clone().addScaledVector(side, 12 / far).normalize(), {}); });
+  await p.waitForTimeout(4000); await float('after cleave');
+  await aim(-31, 4, -29); await ev(() => window.lab.spells.select(6)); await p.waitForTimeout(200); await ev(() => window.lab.spells.press()); await p.waitForTimeout(150); await ev(() => window.lab.spells.release());
+  for (let i = 0; i < 6; i++) { await p.waitForTimeout(3000); await float(`rest ${(i + 1) * 3}s`); }
+  await ev(() => window.lab.view([-10, 30, -45], [0, 5, 10])); await p.waitForTimeout(600); await shot('wreck');
+}
+if (args.includes('--blue')) {
+  // Blue held by the screen tower and the station, let go, and the world at rest: what is left in the air
+  const float = async (label) => console.log(label, JSON.stringify(await ev(() => window.lab.ruin.floating())), 'asleep', await ev(() => window.lab.ruin.asleep));
+  await ev(() => window.lab.view(null)); await float('before');
+  await ev(() => window.lab.teleport(-10, 10, -29, 29)); await p.waitForTimeout(300);
+  await ev(() => { const { lab } = window; lab.walker.pitch = -0.1; lab.spells.select(5); lab.spells.press(); }); await p.waitForTimeout(4000); await ev(() => window.lab.spells.release());
+  for (let i = 0; i < 7; i++) { await p.waitForTimeout(3000); await float(`after blue ${(i + 1) * 3}s`); }
+  await ev(() => window.lab.view([-5, 35, 5], [-29, 10, 29])); await p.waitForTimeout(600); await shot('blue');
+}
 console.log('errors', errors.slice(0, 8));
 await b.close();

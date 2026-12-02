@@ -466,7 +466,13 @@ if (barrage) {
   barrage.target = () => { const m = mhAim(0.3); if (m) return m; if (!rival?.present) return null; const c = new THREE.Vector3(rival.feet.x, rival.feet.y + 1.1, rival.feet.z), f = new THREE.Vector3(); camera.getWorldDirection(f); return c.clone().sub(camera.position).normalize().dot(f) > Math.cos(0.3) && c.distanceTo(camera.position) < 60 ? c : null; };
   barrage.hit = (at, a, b, dir, k) => {
     const flat = dir.clone().setY(0).normalize();
-    if (mhOut()) { const c = mhMid(); if (segD2(c, a, b) < 2.8) { mahoraga.gash(a, b, 0.25 * k, 'barrage'); mahoraga.harm('barrage', 26 + 30 * k, c, flat, 4 + 4 * (1 - k)); } }
+    if (mhOut()) { const c = mhMid(); if (segD2(c, a, b) < 3.2) {
+      // (a cut across him takes him apart along it, as the Cleave does, or cuts again the pieces of him it meets; it hurts as one of its cuts)
+      const eye = camera.position.clone(), va = a.clone().sub(eye), vb = b.clone().sub(eye), n = new THREE.Vector3().crossVectors(va, vb).normalize(), e1 = va.clone().normalize(), e2 = new THREE.Vector3().crossVectors(n, e1).normalize();
+      const cut = mahoraga.sunder({ eye, n, e1, e2, theta: Math.atan2(vb.dot(e2), vb.dot(e1)), reach: Math.max(va.length(), vb.length()) + 4 }, 'barrage', 26 + 30 * k);
+      if (!cut) { mahoraga.gash(a, b, 0.25 * k, 'barrage'); mahoraga.harm('barrage', 26 + 30 * k, c); }
+      mahoraga.harm('barrage', 0, c, flat, 4 + 4 * (1 - k));
+    } }
     if (rival?.present) { const c = new THREE.Vector3(rival.feet.x, rival.feet.y + 1.1, rival.feet.z); if (segD2(c, a, b) < 1.8) { rival.warded?.(Math.round(2 + 3 * k), 'slash', 0.05); throwRival(flat.multiplyScalar(5 + 4 * (1 - k)).setY(1.2), 0.45, 3); } }
   };
 }

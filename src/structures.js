@@ -507,13 +507,27 @@ function buildCity(b, gnd) {
   /** A window: lit warm or cool, or dark. */
   const pane = () => { const r = R(); return r < 0.42 ? 'window-warm' : r < 0.72 ? 'window-cool' : 'window-dark'; };
   /** Between two columns at a and b (x, y), one floor from z0: the sill and the glass over it, or a screen, as `fill` says. */
-  const bay = (a, c, z0, fill = null) => {
+  const bay = (a, c, z0, fill = null, ca = -1, cc = -1) => {
     const d = [c[0] - a[0], c[1] - a[1], 0], L = Math.hypot(d[0], d[1]), u = [d[0] / L, d[1] / L, 0];
-    const inner = L - COL, mid = [(a[0] + c[0]) / 2, (a[1] + c[1]) / 2], rot = frame(u);
+    const inner = L - COL, mid = [(a[0] + c[0]) / 2, (a[1] + c[1]) / 2];
     if (inner < 0.3) return;
-    const sill = 1.0, top = STOREY - SLAB;
-    b.box('plaster', [mid[0], mid[1], z0 + sill / 2], [inner, SKIN, sill], { rot, role: 'facade' });
-    b.box('glass', [mid[0], mid[1], z0 + sill + (top - sill) / 2], [inner, SKIN * 0.5, top - sill], { rot, role: fill ?? pane() });
+    const sill = 1.0, top = STOREY - SLAB, role = fill ?? pane();
+    if (Math.abs(u[0]) < 1e-6 || Math.abs(u[1]) < 1e-6) {
+      // (along x or along y: square pieces, welded to their columns, the slab over them and the sill under them by the builder)
+      const ax = Math.abs(u[1]) < 1e-6, h = inner / 2;
+      const box = (t, z1, z2) => (ax ? [[mid[0] - h, mid[1] - t / 2, z1], [mid[0] + h, mid[1] + t / 2, z2]] : [[mid[0] - t / 2, mid[1] - h, z1], [mid[0] + t / 2, mid[1] + h, z2]]);
+      const [s0, s1] = box(SKIN, z0, z0 + sill), [g0, g1] = box(SKIN * 0.5, z0 + sill, z0 + top);
+      b.span('plaster', s0, s1, { role: 'facade' }); b.span('glass', g0, g1, { role });
+      return;
+    }
+    const rot = frame(u);
+    const sid = b.box('plaster', [mid[0], mid[1], z0 + sill / 2], [inner, SKIN, sill], { rot, role: 'facade' });
+    const gid = b.box('glass', [mid[0], mid[1], z0 + sill + (top - sill) / 2], [inner, SKIN * 0.5, top - sill], { rot, role });
+    // (turned: welded by hand, each to both its columns, and the glass to its sill)
+    const end = (q, k) => [q[0] + u[0] * k * COL / 2, q[1] + u[1] * k * COL / 2];
+    const ea = end(a, 1), ec = end(c, -1);
+    for (const [id, z] of [[sid, z0 + sill / 2], [gid, z0 + sill + (top - sill) / 2]]) { if (ca >= 0) b.weld(id, ca, [ea[0], ea[1], z]); if (cc >= 0) b.weld(id, cc, [ec[0], ec[1], z]); }
+    b.weld(gid, sid, [mid[0], mid[1], z0 + sill]);
   };
   /** A slab over a floor, in tiles no wider than 7 m: over a box from (x0, y0) to (x1, y1), or only those tiles inside `keep`. */
   const slab = (x0, y0, x1, y1, z, keep = null) => {
@@ -528,8 +542,8 @@ function buildCity(b, gnd) {
   const column = (x, y, z0) => b.span('stone', [x - COL / 2, y - COL / 2, z0], [x + COL / 2, y + COL / 2, z0 + STOREY - SLAB], { role: 'concrete' });
   /** A sign of neon up a corner, from floor f0 to f1: a blade of light standing out from (x, y), along (ux, uy). */
   const neon = (x, y, ux, uy, z0, z1, colour) => {
-    const h = z1 - z0, rot = frame([ux, uy, 0]);
-    b.box('steel', [x + ux * 0.9, y + uy * 0.9, z0 + h / 2], [1.4, 0.3, h], { rot, role: 'neon-' + colour });
+    const sx = Math.sign(ux), y0 = y - Math.sign(uy) * COL / 2;
+    b.span('steel', sx > 0 ? [x, y0 - 0.15, z0] : [x - 1.4, y0 - 0.15, z0], sx > 0 ? [x + 1.4, y0 + 0.15, z1] : [x, y0 + 0.15, z1], { role: 'neon-' + colour });
   };
 
   /**
@@ -540,6 +554,8 @@ function buildCity(b, gnd) {
     b.group = name;
     const base = gnd(cx, cz) + 0.02, X0 = cx - w / 2, X1 = cx + w / 2, Y0 = -cz - d / 2, Y1 = -cz + d / 2;
     const nx = Math.max(2, Math.round(w / B)), ny = Math.max(2, Math.round(d / B));
+    // (the ground it is built on, fixed, for its feet to be welded to: as the hamlet's houses are)
+    b.span('ground', [X0 - 0.5, Y0 - 0.5, base - 3], [X1 + 0.5, Y1 + 0.5, base], { fixed: true, role: 'ground' });
     // (the corners of its bays, round its edge, in order)
     const ring = [];
     for (let i = 0; i < nx; i++) ring.push([X0 + COL / 2 + ((w - COL) * i) / nx, Y0 + COL / 2, 'y-']);
@@ -576,15 +592,18 @@ function buildCity(b, gnd) {
   const round = (name, cx, cz, r, n, sides = 12) => {
     b.group = name;
     const base = gnd(cx, cz) + 0.02, X = cx, Y = -cz;
+    b.span('ground', [X - r - 0.5, Y - r - 0.5, base - 3], [X + r + 0.5, Y + r + 0.5, base], { fixed: true, role: 'ground' });
     const pts = Array.from({ length: sides }, (_, k) => { const a = (k / sides) * Math.PI * 2; return [X + Math.cos(a) * (r - COL / 2), Y + Math.sin(a) * (r - COL / 2)]; });
     for (let f = 0; f < n; f++) {
       const z0 = base + f * STOREY;
-      pts.forEach((p, k) => { column(p[0], p[1], z0); bay(p, pts[(k + 1) % sides], z0, f === 0 ? 'window-shop' : null); });
+      const cols = pts.map((p) => column(p[0], p[1], z0));
+      pts.forEach((p, k) => bay(p, pts[(k + 1) % sides], z0, f === 0 ? 'window-shop' : null, cols[k], cols[(k + 1) % sides]));
       slab(X - r, Y - r, X + r, Y + r, z0 + STOREY, (x, y) => Math.hypot(x - X, y - Y) < r - 1.2);
     }
     // its name, up the side toward the crossing (the crossing is at the middle of the meadow, 0, 0)
     const a = Math.atan2(-Y, -X), u = [Math.cos(a), Math.sin(a)];
-    b.box('steel', [X + u[0] * (r + 0.6), Y + u[1] * (r + 0.6), base + (n * STOREY) / 2 + STOREY], [0.3, 2.6, n * STOREY - 3 * STOREY], { rot: frame([u[0], u[1], 0]), role: 'neon-sign' });
+    const sign = b.box('steel', [X + u[0] * (r + 0.6), Y + u[1] * (r + 0.6), base + (n * STOREY) / 2 + STOREY], [0.3, 2.6, n * STOREY - 3 * STOREY], { rot: frame([u[0], u[1], 0]), role: 'neon-sign' });
+    for (let f = 2; f < n - 1; f++) b.weldToAny(sign, [X + u[0] * (r - COL / 2), Y + u[1] * (r - COL / 2), base + f * STOREY + 1], 0.6);
   };
 
   // ---- about the crossing: its four corners ----

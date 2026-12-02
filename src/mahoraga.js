@@ -53,6 +53,8 @@ function keys(t, list) {
 
 // (how tall he is stood, against how he is made: SCALE, and more as he adapts: `S` in each of him, below)
 const GROWS = 0.12, GROWN = 2.2;
+/** What he learns more slowly than the rest, and how much more slowly (what he is shown of it counts for so much). */
+const SLOWLY = { barrage: 0.25 };
 /** Where it is kept, from one visit to the next, whether he has been subjugated, and how he is to come. */
 const KEEP = 'small-magic.mahoraga';
 /** The words, and when each is said, held (s); and when it can no longer be taken back. Tamed, it is said faster. */
@@ -407,11 +409,11 @@ function createShikigami({ air, world, ruin, fx, fire, scene, camera, walker, en
     chips(at, tmp3.copy(sheet.n), Math.max(1, Math.round(10 * g)), false);
     return true;
   }
-  function sunder(sheet, kind = 'slash') {
+  function sunder(sheet, kind = 'slash', amount = 480) {
     if (body && me.alive && sundered.on && sundered.mendFrom < 0) {
       const plane = new THREE.Plane(sheet.n.clone(), -sheet.n.dot(sheet.eye));
       if (!split(plane, { push: 0.9, slip: 2.4, bleed: 30 })) return false;
-      takes({ kind, amount: 480, at: sheet.eye.clone() });
+      takes({ kind, amount, at: sheet.eye.clone() });
       shake = Math.max(shake, 1); say('sever', { p: sundered.at.clone() });
       // (and he is the longer in pieces for it)
       if (sundered.mendAt < 50) { sundered.mendAt = Math.max(sundered.mendAt, sundered.t + 1.3); sundered.mended = sundered.mendAt + (sundered.shred ? 0.6 : 1.5); }
@@ -423,7 +425,7 @@ function createShikigami({ air, world, ruin, fx, fire, scene, camera, walker, en
     // (how grave it is, by what he knew of the Cleave when it struck him)
     const g = grave(kind);
     // (it hurts him as the Cleave does, so far as he has not learned it; brought down by it, he falls whole)
-    takes({ kind, amount: 480, at: sheet.eye.clone() });
+    takes({ kind, amount, at: sheet.eye.clone() });
     if (!me.alive || (phase !== 'fight' && phase !== 'ally')) return true;
     // learned well enough, he is not taken apart: the cut is a wound across him, the shallower the more he knows
     if (g < 0.5) {
@@ -692,7 +694,7 @@ function createShikigami({ air, world, ruin, fx, fire, scene, camera, walker, en
     life -= dealt;
     if (dealt > 0) broken(kind, h);
     if (dealt >= TEAR && TEARS.has(kind)) tearArm(h);
-    adapt.expose(kind, raw, dealt);
+    adapt.expose(kind, raw * (SLOWLY[kind] ?? 1), dealt);
     if (dealt > 2) hit = Math.min(1, Math.max(hit, 0.2 + dealt / 300));
     if (kind === 'fire' || kind === 'blast' || kind === 'nova' || kind === 'red' || kind === 'zoltraak') burn = Math.min(1, burn + dealt / (kind === 'nova' ? 1600 : 900));
     if (kind === 'cold') { rime = Math.min(1, rime + raw / 220 * res); status.chill = Math.min(1, status.chill + (raw / 160) * res); }
@@ -1870,7 +1872,7 @@ function createShikigami({ air, world, ruin, fx, fire, scene, camera, walker, en
     /** The spells, once there are any: what is thrown, he can see coming. */
     attach(spells) { mine = spells; },
     /** A Cleave's sheet (cleave.onCut): through him, he is cut in two, and put back together. Says whether it was. */
-    sunder(sheet, kind) { return sunder(sheet, kind); },
+    sunder(sheet, kind, amount) { return sunder(sheet, kind, amount); },
     /** A small cut across him from a to b (the Shrine's): a wound that closes. */
     gash(a, b, deep, kind) { gash(a, b, deep, kind); },
     slashed(sheet) { return slashed(sheet); },
@@ -2288,7 +2290,7 @@ export function createMahoraga(o) {
     cancel() { for (const m of both) m.cancel(); },
     clear() { for (const m of both) m.clear(); },
     attach(spells) { for (const m of both) m.attach(spells); },
-    sunder(sheet, kind) { return wildOne.entity.alive ? wildOne.sunder(sheet, kind) : false; },
+    sunder(sheet, kind, amount) { return wildOne.entity.alive ? wildOne.sunder(sheet, kind, amount) : false; },
     gash(a, b, deep, kind) { if (wildOne.entity.alive) wildOne.gash(a, b, deep, kind); },
     slashed(sheet) { return wildOne.entity.alive ? wildOne.slashed(sheet) : false; },
     shrine(C, R) { if (wildOne.entity.alive) wildOne.shrine(C, R); },
