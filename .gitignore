@@ -14,3 +14,4 @@ public/people/
 
 # online play on this PC (tools/rig.mjs): a copy of dist/ for the game host
 .rig/
+graphify-out/
