@@ -94,17 +94,18 @@ function createBooms({ scene, air }) {
         float r = iA.w * (0.3 + 0.7 * pop) * (1.0 - 0.75 * smoothstep(0.55, 1.0, age)) * (1.0 + 0.3 * age);
         r *= 0.86 + 0.28 * aNoise3(n * 2.4 + iC.w * 31.0);
         vec3 q = n * r;
-        q.y *= 1.0 + fl * (0.5 + 1.25 * age); q.xz *= 1.0 - fl * 0.42 * smoothstep(-0.2, 1.0, n.y) * (0.4 + age);
-        q.xz += fl * r * 0.13 * max(n.y, 0.0) * vec2(sin(uT * 13.0 + iC.w * 40.0 + n.y * 4.0), cos(uT * 11.0 + iC.w * 31.0 + n.y * 3.0));
+        q.y *= 1.0 + fl * (1.1 + 1.5 * age); q.xz *= 1.0 - fl * 0.86 * smoothstep(-0.5, 1.0, n.y);
+        q.xz += fl * r * 0.34 * max(n.y + 0.2, 0.0) * vec2(sin(uT * 13.0 + iC.w * 40.0 + n.y * 4.0), cos(uT * 11.0 + iC.w * 31.0 + n.y * 3.0));
         vec3 p = c + q;
         vN = n; vAge = age; vHeat = iB.w; vPal = iB.z; vW = p; vSeed = iC.w;
         gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0);
       }`,
     fragmentShader: AIR + /* glsl */ `
+      uniform float uT;
       varying vec3 vN; varying float vAge; varying float vHeat; varying float vPal; varying vec3 vW; varying float vSeed;
       vec3 pal(float p, float t) {
         vec3 s0, s1, s2, s3, s4;
-        if (p < 0.5) { s0 = vec3(0.34, 0.08, 0.06); s1 = vec3(0.86, 0.22, 0.06); s2 = vec3(1.0, 0.55, 0.12); s3 = vec3(1.0, 0.86, 0.3); s4 = vec3(1.2, 1.16, 0.98); }
+        if (p < 0.5) { s0 = vec3(0.2, 0.03, 0.02); s1 = vec3(0.62, 0.1, 0.03); s2 = vec3(0.96, 0.36, 0.06); s3 = vec3(1.0, 0.7, 0.2); s4 = vec3(1.2, 1.1, 0.85); }
         else if (p < 1.5) { s0 = vec3(0.1, 0.02, 0.02); s1 = vec3(0.46, 0.05, 0.04); s2 = vec3(0.84, 0.16, 0.06); s3 = vec3(1.0, 0.44, 0.12); s4 = vec3(1.15, 0.82, 0.5); }
         else if (p < 4.5) { s0 = vec3(0.5, 0.2, 0.1); s1 = vec3(0.95, 0.5, 0.2); s2 = vec3(1.0, 0.8, 0.45); s3 = vec3(1.1, 1.0, 0.8); s4 = vec3(1.25, 1.25, 1.2); }
         else { s0 = vec3(0.06, 0.055, 0.06); s1 = vec3(0.1, 0.095, 0.1); s2 = vec3(0.16, 0.15, 0.16); s3 = vec3(0.24, 0.23, 0.24); s4 = vec3(0.36, 0.34, 0.34); }
@@ -112,18 +113,36 @@ function createBooms({ scene, air }) {
         return t < 1.0 ? mix(s0, s1, t) : t < 2.0 ? mix(s1, s2, t - 1.0) : t < 3.0 ? mix(s2, s3, t - 2.0) : mix(s3, s4, t - 3.0);
       }
       void main() {
-        // (it is eaten away as it goes, in round holes)
-        float hole = aNoise3(vN * 3.2 + vSeed * 17.0);
-        if (vAge > 0.62 && hole < (vAge - 0.62) / 0.38 * 1.1) discard;
         vec3 Vv = normalize(cameraPosition - vW);
-        float face = max(dot(vN, Vv), 0.0), lit = dot(vN, normalize(uSun + vec3(0.0, 0.6, 0.0)));
-        // (how hot: the heart of it, young, and facing the eye; then in flat bands, as it is painted)
-        float t = vHeat * (1.05 - vAge * 1.35) + face * 0.28 - 0.08 + step(0.15, lit) * 0.12;
-        t = floor(clamp(t, 0.0, 1.0) * 5.0 + 0.35) / 5.0;
-        vec3 c = pal(vPal, t);
-        // (its edge a tone darker, as an outline is)
-        c *= mix(0.62, 1.0, smoothstep(0.08, 0.3, face));
-        gl_FragColor = vec4(t < 0.25 ? air(c, vW) : c, 1.0);
+        float face = max(dot(vN, Vv), 0.0);
+        if (vPal > 4.5) {
+          // (ash: dark, eaten away in round holes as it thins, a few embers still in it)
+          float hole = aNoise3(vN * 3.2 + vSeed * 17.0);
+          hole = hole * 0.7 + aNoise3(vN * 9.0 + vSeed * 3.0) * 0.3;
+          if (hole < 0.18 + vAge * 0.9) discard;
+          vec3 c = pal(vPal, floor(clamp(vHeat * (1.0 - vAge) + face * 0.3, 0.0, 1.0) * 4.0 + 0.4) / 4.0) * mix(0.6, 1.0, smoothstep(0.08, 0.3, face));
+          c += vec3(1.5, 0.45, 0.1) * pow(aNoise3(vN * 14.0 + vSeed * 7.0), 7.0) * 3.0 * (1.0 - vAge);
+          gl_FragColor = vec4(air(c, vW), 1.0);
+          return;
+        }
+        // Fire as she is when she goes to ash: a dark body of soot and deep red, eaten from the first moment, ragged;
+        // the eating alight along its edge; veins of ember through what is left, wider and brighter the hotter it is;
+        // and only at the very heart of it, young, anything near white.
+        float n = aNoise3(vN * 3.0 + vSeed * 17.0) * 0.55 + aNoise3(vN * 8.5 + vSeed * 5.0 + vec3(0.0, -uT * 0.9, 0.0)) * 0.3 + aNoise3(vN * 21.0 + vSeed * 3.0 + vec3(0.0, -uT * 1.7, 0.0)) * 0.15;
+        float up = smoothstep(-0.6, 1.0, vN.y);
+        float gone = vAge * 0.95 - 0.06 + up * 0.3 + (1.0 - face) * 0.08;
+        if (n < gone) discard;
+        float edge = 1.0 - smoothstep(0.0, 0.07, n - gone);
+        float heat = clamp(vHeat * (1.15 - vAge * 1.2) + face * 0.15 + 0.3 - up * 0.55, 0.0, 1.0);
+        float cr = abs(aNoise3(vN * 5.5 + vSeed * 9.0 + vec3(0.0, -uT * 0.7, 0.0)) - 0.5), cr2 = abs(aNoise3(vN * 13.0 + vSeed * 4.0 + vec3(0.0, -uT * 1.3, 0.0)) - 0.5);
+        float crack = max(1.0 - smoothstep(0.0, 0.05 + 0.2 * heat * heat, cr), (1.0 - smoothstep(0.0, 0.02 + 0.05 * heat, cr2)) * 0.7);
+        vec3 soot = mix(vec3(0.05, 0.03, 0.034), vec3(0.5, 0.07, 0.025), smoothstep(0.2, 0.95, heat));
+        vec3 ember = pal(vPal, 0.4 + 0.5 * heat);
+        vec3 c = mix(soot, ember, max(crack * (0.3 + 0.7 * heat), edge));
+        c = mix(c, pal(vPal, 0.85), smoothstep(0.7, 1.0, heat) * smoothstep(0.3, 0.8, face) * 0.8);
+        // (its outline a tone darker, as a line is)
+        c *= mix(0.55, 1.0, smoothstep(0.06, 0.28, face));
+        gl_FragColor = vec4(mix(air(c, vW), c, smoothstep(0.3, 0.8, max(c.r, c.g))), 1.0);
       }`,
   }));
   mesh.frustumCulled = false; mesh.renderOrder = 7;
@@ -152,6 +171,8 @@ function createBooms({ scene, air }) {
         put(p.x + Math.cos(a) * far, p.y + r * 0.2, p.z + Math.sin(a) * far, r * (0.15 + 0.1 * Math.random()), T + 0.25 + 0.2 * Math.random(), 1.4 + 0.8 * Math.random(), PALETTE.smoke, 0.35 + 0.2 * Math.random(), Math.cos(a) * r * 0.8, r * (1 + Math.random()), Math.sin(a) * r * 0.8);
       }
     },
+    /** One tongue of it: at (x, y, z), `r` (m) across, `life` (s), blown (vx, vy, vz); `heat` how near white its heart. */
+    tongue(x, y, z, r, life, vx = 0, vy = 0, vz = 0, pal = 0, heat = 0.8) { put(x, y, z, r, clock.value, life, pal, heat, vx, vy, vz); },
     update(dt) { clock.value += dt; },
     clear() { iA.array.fill(0); iA.clearUpdateRanges(); iA.needsUpdate = true; },
   };
@@ -301,7 +322,7 @@ export function createLize({ air, world, ruin, fx, fire, scene, camera, walker, 
   function boom(p, r, { hurt = 0, push = 0, lift = 0, power = 0.6, dark = 0.4, quiet = false, scorch = true, pal = PALETTE.warm } = {}) {
     booms.burst(p, r, pal, dark);
     // (tongues of flame up out of it; ash coming down after; and where it was on the ground, it burns a while)
-    for (let i = 0; i < Math.round(4 + 4 * r); i++) { const a = Math.random() * TAU, rr = r * 0.6 * Math.sqrt(Math.random()); fx.spawn({ kind: 0, x: p.x + Math.cos(a) * rr, y: p.y + rnd(r * 0.2), z: p.z + Math.sin(a) * rr, vx: rnd(1.2), vy: 2.5 + Math.random() * 4.5, vz: rnd(1.2), life: 0.45 + 0.5 * Math.random(), size: [0.45 * r * (0.5 + 0.6 * Math.random()), 0.1], colour: [1.6, 0.7, 0.2], drag: 1.2 }); }
+    for (let i = 0; i < Math.round(4 + 4 * r); i++) { const a = Math.random() * TAU, rr = r * 0.6 * Math.sqrt(Math.random()); booms.tongue(p.x + Math.cos(a) * rr, p.y + rnd(r * 0.2), p.z + Math.sin(a) * rr, r * (0.22 + 0.2 * Math.random()), 0.5 + 0.5 * Math.random(), rnd(2), 3 + Math.random() * 5, rnd(2), pal, 0.55 + 0.4 * Math.random()); }
     for (let i = 0; i < Math.round(3 + 2 * r); i++) { const a = Math.random() * TAU, rr = r * (0.3 + Math.random()); fx.spawn({ kind: 2, x: p.x + Math.cos(a) * rr, y: p.y + r * (0.6 + Math.random()), z: p.z + Math.sin(a) * rr, vx: rnd(0.6), vy: 0.3 * Math.random(), vz: rnd(0.6), life: 2 + 1.5 * Math.random(), size: [0.07, 0.1], colour: [0.34, 0.32, 0.33], alpha: 0.75, grav: -0.7, drag: 0.6 }); }
     if (scorch && hurt > 0 && p.y - ground(p.x, p.z) < r * 0.9) burnAt(p.x, p.z, r * 0.55, 1.4 + 0.5 * r);
     // (rays of light thrown out of it, straight and fast; and sparks falling after)
@@ -399,7 +420,7 @@ export function createLize({ air, world, ruin, fx, fire, scene, camera, walker, 
       const b = burns[i]; b.t += dt;
       if (b.t >= b.life) { burns.splice(i, 1); continue; }
       const k = 1 - b.t / b.life, n = b.r * b.r * 14 * k * dt;
-      for (let j = Math.floor(n + Math.random()); j > 0; j--) { const a = Math.random() * TAU, rr = b.r * Math.sqrt(Math.random()); fx.spawn({ kind: 0, x: b.x + Math.cos(a) * rr, y: b.y + 0.1, z: b.z + Math.sin(a) * rr, vx: rnd(0.4), vy: 1.4 + Math.random() * 2.2, vz: rnd(0.4), life: 0.35 + 0.35 * Math.random(), size: [0.3 + 0.35 * Math.random(), 0.06], colour: [1.5, 0.6, 0.16], drag: 1 }); }
+      for (let j = Math.floor(n + Math.random()); j > 0; j--) { const a = Math.random() * TAU, rr = b.r * Math.sqrt(Math.random()); booms.tongue(b.x + Math.cos(a) * rr, b.y + 0.12, b.z + Math.sin(a) * rr, 0.16 + 0.2 * Math.random(), 0.4 + 0.35 * Math.random(), rnd(0.8), 2 + Math.random() * 3, rnd(0.8), Math.random() < 0.3 ? PALETTE.cinder : PALETTE.warm, 0.45 + 0.4 * Math.random()); }
       if (Math.random() < dt * 5 * k) fx.spawn({ kind: 1, x: b.x + rnd(b.r), y: b.y + 0.2, z: b.z + rnd(b.r), vx: rnd(1), vy: 2 + Math.random() * 3, vz: rnd(1), life: 0.6 + 0.6 * Math.random(), size: [0.05, 0.02], colour: [1.8, 0.8, 0.25], grav: -3 });
       b.tick -= dt;
       if (b.tick <= 0) { b.tick = 0.3; entities.harm({ kind: 'fire', at: tmp.set(b.x, b.y + 0.5, b.z), r: b.r, amount: 3.5, from: me }); }
@@ -464,7 +485,7 @@ export function createLize({ air, world, ruin, fx, fire, scene, camera, walker, 
       // (fire off its edge, ash behind it, embers; and where a horn of it drags over the ground, the ground burns)
       for (let i = 0; i < 4; i++) {
         const th = rnd(1.2), q = cleaveM.identity() && tmp.copy(c.p).addScaledVector(c.a, Math.sin(th) * c.w).addScaledVector(c.dir, (Math.cos(th) - 0.6) * c.w);
-        fx.spawn({ kind: 0, x: q.x, y: q.y, z: q.z, vx: c.dir.x * 5 + rnd(0.8), vy: 1 + Math.random() * 2, vz: c.dir.z * 5 + rnd(0.8), life: 0.25 + 0.25 * Math.random(), size: [0.35 + 0.4 * Math.random(), 0.06], colour: [1.6, 0.65, 0.18], drag: 3 });
+        if (i < 2) booms.tongue(q.x, q.y, q.z, 0.22 + 0.22 * Math.random(), 0.3 + 0.25 * Math.random(), c.dir.x * 9 + rnd(1.5), 1.5 + Math.random() * 3, c.dir.z * 9 + rnd(1.5), i ? PALETTE.cinder : PALETTE.warm, 0.6 + 0.4 * Math.random());
         if (i === 0) fx.spawn({ kind: 2, x: q.x, y: q.y, z: q.z, vx: rnd(0.5), vy: 0.3 + Math.random() * 0.6, vz: rnd(0.5), life: 0.9 + 0.6 * Math.random(), size: [0.3, 0.9], colour: [0.22, 0.21, 0.22], alpha: 0.4, drag: 1.5 });
         if (i === 1) fx.spawn({ kind: 1, x: q.x, y: q.y, z: q.z, vx: rnd(2), vy: 1 + Math.random() * 2, vz: rnd(2), life: 0.5, size: [0.05, 0.02], colour: [1.8, 0.8, 0.25], grav: -5 });
         if (c.far > 2.4 && q.y < ground(q.x, q.z) + 0.3) { c.far = 0; burnAt(q.x, q.z, 0.8, 1.3); }
@@ -777,7 +798,7 @@ export function createLize({ air, world, ruin, fx, fire, scene, camera, walker, 
           snap = 14;
           W.hips = [0, -0.05, 0]; W.hipTurn = [0, back ? -22 : 22, 0]; W.chest = [6, back ? -30 : 30, 0]; W.head = [4, back ? 18 : -20, 0];
           W.armR = { at: back ? [-0.6, 1.3, 0.05] : [0.22, 1.25, 0.12], bend: [-0.4, -1, -0.3] }; W.armL = { at: [0.3, 1.0, -0.1], bend: [1, -0.3, -0.5] };
-          if (Math.random() < 0.7) { const e = body.at('RHandEnd', tmp2); fx.spawn({ kind: 0, x: e.x, y: e.y, z: e.z, vx: rnd(0.5), vy: 1 + Math.random() * 1.5, vz: rnd(0.5), life: 0.25, size: [0.25, 0.05], colour: [1.6, 0.7, 0.2], drag: 1 }); }
+          if (Math.random() < 0.7) { const e = body.at('RHandEnd', tmp2); booms.tongue(e.x, e.y, e.z, 0.09 + 0.06 * Math.random(), 0.25, rnd(0.6), 1.5 + Math.random() * 1.5, rnd(0.6), PALETTE.warm, 0.8); }
         } else {
           snap = 38;
           W.hipTurn = [0, back ? 20 : -20, 0]; W.chest = [10, back ? 30 : -32, 0]; W.head = [2, back ? -12 : 14, 0];
@@ -1254,7 +1275,7 @@ export function createLize({ air, world, ruin, fx, fire, scene, camera, walker, 
         // (the flame standing on her palm, small, growing a little as she looks at it)
         const p = body.at('RHandEnd', tmp2), g = smooth(t, BEAT.reach, BEAT.pull); p.y += 0.06;
         fx.spawn({ kind: 6, x: p.x, y: p.y, z: p.z, life: 0.09, size: [0.08 + 0.06 * g, 0.14 + 0.08 * g], colour: [1, 0.55, 0.2], alpha: 0.6 });
-        fx.spawn({ kind: 0, x: p.x + rnd(0.01), y: p.y, z: p.z + rnd(0.01), vx: rnd(0.1), vy: 0.5 + Math.random() * 0.5, vz: rnd(0.1), life: 0.25 + 0.15 * Math.random(), size: [0.035 + 0.035 * g, 0.012], colour: [1.7, 0.8, 0.25], drag: 0.5 });
+        if (Math.random() < 0.6) booms.tongue(p.x + rnd(0.008), p.y + 0.01, p.z + rnd(0.008), 0.022 + 0.022 * g, 0.3 + 0.15 * Math.random(), rnd(0.12), 0.25 + 0.25 * Math.random(), rnd(0.12), PALETTE.warm, 0.9);
         if (Math.random() < 0.3) fx.spawn({ kind: 1, x: p.x, y: p.y, z: p.z, vx: rnd(0.2), vy: 0.8 + Math.random(), vz: rnd(0.2), life: 0.4, size: [0.03, 0.012], colour: [1.9, 0.95, 0.3], grav: 1.5 });
       }
       if (t > BEAT.pull) {
