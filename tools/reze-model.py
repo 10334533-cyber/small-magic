@@ -357,36 +357,40 @@ def face_image(name='RZ face'):
 
     line = lambda d, w: 1 - sm(w * 0.45, w, np.abs(d))
     ex, ez = (np.abs(X) - 0.031) / 1.1, (Z - 1.532) / 1.1
-    # --- the eye: its upper lid low and nearly straight, sloping a little down outward (her sleepy look); below, a curve ---
-    up = 0.0098 - 19 * (ex + 0.002) ** 2 - 0.13 * ex
-    lo = -0.0108 + 17 * ex * ex + 0.085 * ex
-    span = sm(-0.0185, -0.0165, ex) * sm(0.0215, 0.019, ex)
-    inside = sm(-0.0006, 0.0006, up - ez) * sm(-0.0006, 0.0006, ez - lo) * span
+    # --- the eye: long, a '<' lying on its side, its point at the outer corner: the upper lid a nearly straight line
+    # falling to that corner, the lower lid rising to meet it there; the inner end open and round ---
+    E0, E1 = -0.0175, 0.0225
+    tt = np.clip((ex - E0) / (E1 - E0), 0, 1)
+    up = 0.0082 - 0.0094 * tt + 0.0022 * np.sin(np.pi * tt ** 0.8)
+    lo = -0.0078 + 0.0072 * tt ** 1.25 - 0.0012 * np.sin(np.pi * tt)
+    span = sm(E0 - 0.0012, E0 + 0.0008, ex) * sm(E1 + 0.0004, E1 - 0.0016, ex)
+    inside = sm(-0.0005, 0.0005, up - ez) * sm(-0.0005, 0.0005, ez - lo) * span
     over((0.97, 0.96, 0.99), inside)
-    over((0.78, 0.74, 0.86), inside * sm(-0.004, 0.0, ez - up + 0.004))
-    # --- the iris: tall, green, cut by the lid; dark under it, light at the bottom; a dark rim; the pupil; two lights ---
-    ix, iz = (ex + 0.0006) / 0.0108, (ez + 0.0004) / 0.0132
+    over((0.76, 0.72, 0.86), inside * sm(-0.0035, 0.0, ez - up + 0.0035))
+    # --- the iris: large and tall, green, its top under the lid; darker under it, light at the bottom; the pupil; two lights ---
+    ix, iz = (ex - 0.0005) / 0.0092, (ez + 0.0006) / 0.0112
     ir = np.hypot(ix, iz)
     iris = (1 - sm(0.92, 1.0, ir)) * inside
     g = sm(0.6, -0.9, iz)[..., None]
-    grad = np.array([0.08, 0.32, 0.2]) * (1 - g) + np.array([0.5, 0.9, 0.6]) * g
+    grad = np.array([0.07, 0.3, 0.19]) * (1 - g) + np.array([0.5, 0.9, 0.62]) * g
     over(grad, iris)
-    over((0.05, 0.2, 0.12), iris * np.clip(sm(0.72, 0.98, ir) * 0.8 + sm(-0.0045, 0.0, ez - up + 0.0045) * 0.75, 0, 1))
-    over((0.02, 0.06, 0.04), (1 - sm(0.3, 0.42, np.hypot(ix * 1.1, iz))) * inside)
+    over((0.04, 0.18, 0.11), iris * np.clip(sm(0.72, 0.98, ir) * 0.8 + sm(-0.004, 0.0, ez - up + 0.004) * 0.8, 0, 1))
+    over((0.02, 0.06, 0.04), (1 - sm(0.28, 0.4, np.hypot(ix * 1.15, iz))) * inside)
     over((0.62, 0.95, 0.72), iris * (1 - sm(0.12, 0.3, np.hypot(ix * 0.7, iz + 0.62))) * 0.6)
-    over((1, 1, 1), (1 - sm(0.12, 0.2, np.hypot(ix - 0.3, iz - 0.25))) * inside)
+    over((1, 1, 1), (1 - sm(0.12, 0.2, np.hypot(ix - 0.32, iz - 0.22))) * inside)
     over((1, 1, 1), 0.75 * (1 - sm(0.06, 0.1, np.hypot(ix + 0.35, iz + 0.45))) * inside)
-    # --- the lashes: a heavy dark line along the upper lid, thickest outward and run on past the corner in a flick ---
-    w_up = 0.0013 + 0.0019 * sm(-0.016, 0.016, ex)
-    lid = line(ez - up - w_up * 0.3, w_up) * (ex > -0.0195) * (ex < 0.0225)
-    # (the lashes run on past the outer corner and down a little, following the lid)
-    flick = line(ez - (up + 0.0008) + (ex - 0.02) * 0.35, 0.0018) * (ex > 0.019) * (ex < 0.0265)
-    over((0.12, 0.06, 0.1), np.maximum(lid, flick))
-    # (the fold above the lid, faint; the lower lid, light and short, outward)
-    over((0.52, 0.3, 0.34), 0.5 * line(ez - up - 0.0042, 0.0008) * (ex > -0.008) * (ex < 0.017))
-    over((0.4, 0.22, 0.28), 0.65 * line(ez - lo, 0.001) * (ex > 0.004) * (ex < 0.02))
-    # --- the brows: thin, high, drawn a little together (a soft, troubled look) ---
-    over((0.25, 0.17, 0.3), 0.85 * line(ez - 0.0235 - 0.1 * ex + 10 * ex * ex, 0.0011) * (ex > -0.014) * (ex < 0.018))
+    # --- the lashes: a heavy line along the upper lid, thickest toward the point and run on past it a little ---
+    w_up = 0.0011 + 0.0021 * sm(E0, E1, ex)
+    lid = line(ez - up - w_up * 0.3, w_up) * (ex > E0 - 0.0005) * (ex < E1 + 0.001)
+    flick = line(ez - (up + 0.0004) + (ex - E1) * 0.55, 0.0017) * (ex > E1 - 0.002) * (ex < E1 + 0.006)
+    over((0.11, 0.06, 0.1), np.maximum(lid, flick))
+    # (the lower lid: a thin line from the point back, fading before the inner end; a faint fold over the upper lid)
+    over((0.36, 0.2, 0.26), 0.7 * line(ez - lo, 0.0009) * sm(E0 + 0.012, E0 + 0.02, ex) * (ex < E1 + 0.0005))
+    over((0.52, 0.3, 0.34), 0.45 * line(ez - up - 0.0036 + 0.0015 * tt, 0.0007) * (tt > 0.2) * (tt < 0.85))
+    # --- the brows: thin, high under the fringe, short, their inner ends lifted a little (a soft, troubled look) ---
+    bt = np.clip((ex + 0.012) / 0.03, 0, 1)
+    bz = 0.031 - 0.007 * bt + 0.0025 * np.sin(np.pi * bt)
+    over((0.24, 0.16, 0.3), 0.85 * line(ez - bz, 0.0011 * (1.2 - 0.5 * bt)) * (ex > -0.012) * (ex < 0.018))
     # --- the blush: soft, and hatched across in short strokes ---
     cx, cz = np.abs(X) - 0.043, Z - 1.513
     over((0.96, 0.62, 0.64), 0.4 * (1 - sm(0.0, 0.016, np.hypot(cx, cz * 1.6))))
@@ -541,29 +545,38 @@ def make_hair(prefix):
     base, BUN = hair_base(prefix + ' base')
     V_, F_ = [], []
     P = lambda x, y, z: H + Vector((x, y, z))
-    # (the fringe: from her parting, a little to her left, swept over her brow; the biggest over her right eye)
+    rng = np.random.default_rng(11)
+    J = lambda v, a: v + Vector((rng.uniform(-a, a), rng.uniform(-a, a) * 0.5, rng.uniform(-a, a)))
+    # (the fringe: from her parting, a little to her left, swept over her brow; the biggest over her right eye; some
+    # broad, some thin, none the same length; fine strands loose between them)
     for (r0, c1, c2, tip, W, Hh) in [
-        (P(0.022, -0.05, 0.096), P(0.0, -0.105, 0.075), P(-0.045, -0.108, 0.02), P(-0.05, -0.088, -0.038), 0.058, 0.014),
-        (P(0.03, -0.055, 0.092), P(0.02, -0.108, 0.07), P(-0.005, -0.106, 0.02), P(-0.012, -0.094, -0.02), 0.042, 0.012),
-        (P(0.045, -0.045, 0.09), P(0.05, -0.1, 0.07), P(0.045, -0.1, 0.03), P(0.035, -0.09, 0.004), 0.04, 0.011),
-        (P(0.0, -0.04, 0.1), P(-0.04, -0.095, 0.08), P(-0.07, -0.085, 0.02), P(-0.075, -0.065, -0.03), 0.045, 0.012),
-        (P(0.06, -0.03, 0.085), P(0.08, -0.08, 0.06), P(0.075, -0.075, 0.0), P(0.068, -0.065, -0.03), 0.036, 0.011),
+        (P(0.022, -0.05, 0.096), P(0.0, -0.105, 0.075), P(-0.045, -0.108, 0.02), P(-0.052, -0.088, -0.045), 0.062, 0.015),
+        (P(0.03, -0.055, 0.092), P(0.02, -0.108, 0.07), P(-0.006, -0.106, 0.02), P(-0.014, -0.095, -0.028), 0.034, 0.011),
+        (P(0.045, -0.045, 0.09), P(0.052, -0.1, 0.068), P(0.046, -0.1, 0.032), P(0.038, -0.09, 0.012), 0.044, 0.012),
+        (P(0.0, -0.04, 0.1), P(-0.04, -0.095, 0.08), P(-0.07, -0.085, 0.02), P(-0.078, -0.06, -0.04), 0.05, 0.012),
+        (P(0.06, -0.03, 0.085), P(0.08, -0.08, 0.06), P(0.077, -0.075, -0.005), P(0.07, -0.064, -0.045), 0.03, 0.01),
+        (P(0.035, -0.06, 0.09), P(0.03, -0.11, 0.06), P(0.018, -0.104, 0.01), P(0.012, -0.096, -0.01), 0.022, 0.008),
     ]:
-        clump(V_, F_, bezier(r0, c1, c2, tip), W, Hh, out_hint=Vector((0, -1, 0.2)))
-    # (either side: broad locks before her ears down to her jaw, their points turned in toward her chin)
+        clump(V_, F_, bezier(r0, J(c1, 0.006), J(c2, 0.008), J(tip, 0.004)), W * rng.uniform(0.85, 1.15), Hh * rng.uniform(0.8, 1.2), out_hint=Vector((0, -1, 0.2)))
+    for (r0, c2, tip, W) in [(P(0.01, -0.07, 0.085), P(-0.012, -0.11, 0.0), P(-0.006, -0.098, -0.05), 0.012), (P(0.05, -0.06, 0.08), P(0.06, -0.1, -0.01), P(0.052, -0.088, -0.035), 0.011),
+                            (P(-0.03, -0.06, 0.09), P(-0.06, -0.1, -0.01), P(-0.064, -0.085, -0.06), 0.01), (P(0.065, -0.045, 0.07), P(0.085, -0.075, -0.03), P(0.07, -0.072, -0.075), 0.009)]:
+        clump(V_, F_, bezier(r0, J(r0.lerp(c2, 0.4) + Vector((0, -0.02, 0)), 0.004), J(c2, 0.006), tip), W, 0.005, out_hint=Vector((0, -1, 0.2)))
+    # (either side: locks before her ears down to her jaw, their points turned in toward her chin; not the same each side)
     for k in (1, -1):
         for (r0, c1, c2, tip, W, Hh) in [
             (P(0.07, -0.02, 0.07), P(0.1, -0.05, 0.02), P(0.088, -0.06, -0.05), P(0.062, -0.058, -0.092), 0.045, 0.012),
             (P(0.08, 0.015, 0.06), P(0.105, -0.01, 0.0), P(0.095, -0.025, -0.06), P(0.075, -0.03, -0.1), 0.05, 0.013),
+            (P(0.076, -0.004, 0.066), P(0.1, -0.03, 0.01), P(0.09, -0.042, -0.07), P(0.07, -0.046, -0.112), 0.016, 0.006),
         ]:
             m = lambda v: Vector((v.x * k, v.y, v.z)) + Vector((H.x * (1 - k), 0, 0))
-            clump(V_, F_, bezier(m(r0), m(c1), m(c2), m(tip)), W, Hh, out_hint=Vector((0.6 * k, -0.4, 0)))
-    # (over the top and back: broad locks pulled back into the knot, so that it reads as hair and not a cap)
-    for th in np.linspace(68, 292, 13):
-        a_ = math.radians(th); el_ = 55 + 25 * math.cos(math.radians(th - 180)) ** 2
+            grow = rng.uniform(-0.012, 0.01)
+            clump(V_, F_, bezier(m(r0), J(m(c1), 0.007), J(m(c2), 0.009), m(tip) + Vector((0, 0, grow))), W * rng.uniform(0.75, 1.2), Hh * rng.uniform(0.8, 1.2), out_hint=Vector((0.6 * k, -0.4, 0)))
+    # (over the top and back: locks pulled back into the knot, uneven in breadth and in where they start)
+    for th in np.linspace(68, 292, 15) + rng.uniform(-6, 6, 15):
+        a_ = math.radians(th); el_ = 55 + 25 * math.cos(math.radians(th - 180)) ** 2 + rng.uniform(-8, 8)
         d0 = Vector((math.sin(a_) * math.cos(math.radians(el_)), -math.cos(a_) * math.cos(math.radians(el_)), math.sin(math.radians(el_))))
-        pts = lock_path(d0, BUN + Vector((math.sin(a_) * 0.012, -0.012, 0.004)), 1.075, n=22)
-        clump(V_, F_, pts, 0.05, 0.009, start=0.25)
+        pts = lock_path(d0, BUN + Vector((math.sin(a_) * 0.012 + rng.uniform(-0.005, 0.005), -0.012, 0.004 + rng.uniform(-0.006, 0.006))), 1.075 + rng.uniform(-0.01, 0.012), n=22)
+        clump(V_, F_, pts, rng.uniform(0.032, 0.062), rng.uniform(0.006, 0.011), start=0.25)
     # (the knot: round, a little flattened, the tie round its root, and two or three ends out of it, hanging)
     bpy.ops.mesh.primitive_uv_sphere_add(segments=40, ring_count=28, radius=0.027, location=BUN + Vector((0, 0.022, -0.006)))
     knot = bpy.context.active_object; knot.name = prefix + ' knot'; knot.scale = (1.15, 0.9, 0.95)
