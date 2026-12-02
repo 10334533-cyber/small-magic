@@ -635,7 +635,7 @@ export function createLize({ air, world, ruin, fx, fire, scene, camera, walker, 
   const coolOf = {};
   let shake = 0, white = 0, fovK = 0, lockK = false, hitK = 0, burn = 0, gone = 0, endFor = 0;
   const view = { k: 0, eye: V(), target: V() };
-  let viewWant = 0, cineFov = 0, grabLock = false;
+  let viewWant = 0, viewT = 0, cineFov = 0, fovShown = 0, grabLock = false;
   // her feet, and the stride
   let gait = 0, speedNow = 0, feetAt = [[0.1, 0.03], [-0.1, -0.04]];
   const feet = [1, -1].map((k) => ({ k, at: V(), want: V() }));
@@ -1084,7 +1084,8 @@ export function createLize({ air, world, ruin, fx, fire, scene, camera, walker, 
     // (none leave it: its wall burns whoever comes to it, and sends them back)
     const dx = T.x - dom.C.x, dz = T.z - dom.C.z, far = Math.hypot(dx, dz);
     if (dom.k > 0.8 && !breaking && far > DOME_R - 2.5) {
-      walker.feet.x = dom.C.x + (dx / far) * (DOME_R - 2.6); walker.feet.z = dom.C.z + (dz / far) * (DOME_R - 2.6);
+      const inBy = Math.min(far - (DOME_R - 2.6), 34 * dt);
+      walker.feet.x -= (dx / far) * inBy; walker.feet.z -= (dz / far) * inBy;
       walker.vel.x -= (dx / far) * 9 * dt * 10; walker.vel.z -= (dz / far) * 9 * dt * 10;
       if (Math.random() < dt * 4) entities.harm({ kind: 'fire', at: targetMid(V()), r: 1.5, amount: 4, from: me });
     }
@@ -1762,7 +1763,8 @@ export function createLize({ air, world, ruin, fx, fire, scene, camera, walker, 
             if (player.hold(me)) {
               a.stage = 'hold'; a.s = 0; vel.set(0, 0, 0); grabLock = true; viewWant = 1; shake = Math.max(shake, 0.9); white = Math.max(white, 0.2);
               entities.harm({ kind: 'blow', at: Tm.clone(), r: 1.2, amount: 12, from: me }); booms.burst(Tm.clone(), 1.0, PALETTE.warm, 0.2); say('bang', { p: Tm.clone() });
-              a.side = Math.random() < 0.5 ? 1 : -1; a.camYaw = yaw; a.camSide = a.side;
+              a.side = Math.random() < 0.5 ? 1 : -1; a.camYaw = yaw; leftOf(yaw, side);
+              a.camSide = (camera.position.x - player.pos.x) * side.x + (camera.position.z - player.pos.z) * side.z >= 0 ? 1 : -1;
             } else { a.stage = 'after'; a.s = 0; }
           } else if (a.s > 0.38) { a.stage = 'after'; a.s = 0; vel.multiplyScalar(0.2); }
         } else if (a.stage === 'hold') {
@@ -1771,7 +1773,7 @@ export function createLize({ air, world, ruin, fx, fire, scene, camera, walker, 
           const k2 = ease(a.s / 0.42), el = lerp(0.05, 1.0, k2) + 0.04 * Math.sin(a.s * 9) * k2;
           W.hips = [0, -0.1 + 0.06 * k2, -0.08 * (1 - k2)]; W.hipTurn = [0, -8 * k2, 0]; W.chest = [8 - 18 * k2, -6 * k2, 0]; W.neck = [-6 * k2, 0, 0]; W.head = [-14 * k2, 0, 0];
           W.armR = { at: [-0.14, lerp(1.12, 1.5, k2), lerp(0.62, 0.42, k2)], bend: [-1, -0.5, 0] }; spearW = [0, Math.sin(el), Math.cos(el)];
-          walker.feet.copy(spearTip); walker.feet.y -= 1.0; walker.vel.set(0, 0, 0); walker.grounded = false; walker.flying = false;
+          walker.feet.lerp(tmp3.copy(spearTip).setY(spearTip.y - 1.0), a.s < 0.22 ? Math.min(1, dt * 16) : 1); walker.vel.set(0, 0, 0); walker.grounded = false; walker.flying = false;
           if (Math.random() < 0.7) booms.tongue(spearTip.x + rnd(0.3), spearTip.y - 0.6, spearTip.z + rnd(0.3), 0.22 + 0.25 * Math.random(), 0.4, 0, 0, 0, PALETTE.cinder, 0.9);
           if (Math.random() < dt * 5) player.burn?.(1 * (player.most / 100), me);
           if (!player.held) { a.stage = 'after'; a.s = 0; }
@@ -1801,7 +1803,8 @@ export function createLize({ air, world, ruin, fx, fire, scene, camera, walker, 
           const last = a.n >= 4, borne = a.ph === 'carry' || (a.ph === 'fling' && !a.flung);
           // (they are on its points: where it is, and where it will be a moment on)
           const pin = (v) => {
-            walker.feet.copy(spearTip).addScaledVector(a.dir, v * dt); walker.feet.y = Math.max(walker.feet.y - 1.0, ground(walker.feet.x, walker.feet.z)); walker.vel.set(0, 0, 0); walker.grounded = false; walker.flying = false;
+            tmp3.copy(spearTip).addScaledVector(a.dir, v * dt); tmp3.y = Math.max(tmp3.y - 1.0, ground(tmp3.x, tmp3.z));
+            walker.feet.lerp(tmp3, a.ph === 'carry' && a.s < 0.09 ? Math.min(1, dt * 26) : 1); walker.vel.set(0, 0, 0); walker.grounded = false; walker.flying = false;
             if (Math.random() < 0.3) booms.tongue(spearTip.x + rnd(0.15), spearTip.y - 0.3, spearTip.z + rnd(0.15), 0.1 + 0.12 * Math.random(), 0.26, -a.dir.x * 3, 0, -a.dir.z * 3, Math.random() < 0.5 ? PALETTE.cinder : PALETTE.warm, 0.9);
           };
           // (when they are not: kept up there, slowed)
@@ -2127,7 +2130,7 @@ export function createLize({ air, world, ruin, fx, fire, scene, camera, walker, 
           if (Math.random() < 0.8) booms.burst(bodyAt(0, 0.6, -0.4, tmp3), 0.55, PALETTE.warm, 0.5);
           if (mid(tmp3).distanceTo(T) < 1.9) {
             if (player.hold(me)) {
-              a.stage = 'hold'; a.hold = 0; a.ang = Math.atan2(T.z - me.pos.z, T.x - me.pos.x); a.cam = a.ang + Math.PI * 0.6; a.next = 0;
+              a.stage = 'hold'; a.hold = 0; a.ang = Math.atan2(T.z - me.pos.z, T.x - me.pos.x); a.cam = Math.atan2(camera.position.z - me.pos.z, camera.position.x - me.pos.x); a.next = 0;
               a.C = me.pos.clone(); a.C.y = Math.max(me.pos.y, ground(me.pos.x, me.pos.z) + 5); hover = 1; hoverY = a.C.y; vel.set(0, 0, 0);
               grabLock = true; viewWant = 1; shake = Math.max(shake, 0.6); say('bang', { p: T.clone() });
             } else { act = null; break; }
@@ -2136,12 +2139,12 @@ export function createLize({ air, world, ruin, fx, fire, scene, camera, walker, 
         } else if (a.stage === 'hold') {
           a.hold += dt;
           const k = clamp(a.hold / 2.6, 0, 1);
-          a.ang += lerp(4, 15, k * k) * dt;
+          a.ang += lerp(3.5, 11, k * k) * dt;
           // (she turns where she hangs; they go round her at arm's length)
           me.pos.x += (a.C.x - me.pos.x) * Math.min(1, dt * 6); me.pos.z += (a.C.z - me.pos.z) * Math.min(1, dt * 6);
           hoverY = a.C.y + Math.sin(a.hold * 3) * 0.3;
           const R = 1.8, c = mid(tmp3);
-          walker.feet.set(c.x + Math.cos(a.ang) * R, c.y - 1.0 + Math.sin(a.ang * 2) * 0.25, c.z + Math.sin(a.ang) * R);
+          walker.feet.lerp(tmp.set(c.x + Math.cos(a.ang) * R, c.y - 1.0 + Math.sin(a.ang * 2) * 0.25, c.z + Math.sin(a.ang) * R), a.hold < 0.3 ? Math.min(1, dt * 14) : 1);
           walker.vel.set(0, 0, 0); walker.grounded = false; walker.flying = false;
           yaw = Math.atan2(Math.cos(a.ang), Math.sin(a.ang));
           W.hips = [0, 0.05, 0]; W.chest = [-18, 0, 0]; W.head = [-10, 0, 0]; W.armL = { at: [0.12, 1.36, 0.66], bend: [1, -0.2, -0.3] }; W.armR = { at: [-0.12, 1.36, 0.66], bend: [-1, -0.2, -0.3] }; snap = 18; a.tuck = 1;
@@ -2155,9 +2158,9 @@ export function createLize({ air, world, ruin, fx, fire, scene, camera, walker, 
             boom(p, 1.6 + Math.random() * 1.6, { power: 0, quiet: Math.random() < 0.55, scorch: false, pal: [PALETTE.warm, PALETTE.cinder, PALETTE.pale][Math.floor(Math.random() * 3)], dark: 0.1 });
           }
           // (the eye far back, going round them the other way, to see all of it)
-          a.cam -= dt * 0.35;
-          const far = lerp(14, 19, k);
-          view.eye.set(a.C.x + Math.cos(a.cam) * far, a.C.y + 4 + 2 * k, a.C.z + Math.sin(a.cam) * far);
+          a.cam -= dt * 0.3;
+          const far = lerp(9, 12.5, k);
+          view.eye.set(a.C.x + Math.cos(a.cam) * far, a.C.y + 2.6 + 1.6 * k, a.C.z + Math.sin(a.cam) * far);
           view.eye.y = Math.max(view.eye.y, ground(view.eye.x, view.eye.z) + 2);
           view.target.copy(a.C).setY(a.C.y + 0.6);
           cineFov += (-8 - cineFov) * Math.min(1, dt * 2);
@@ -2532,7 +2535,7 @@ export function createLize({ air, world, ruin, fx, fire, scene, camera, walker, 
     get locked() { return lockK || grabLock; },
     /** Whether whoever called her is in her chains: kept to the ground (no gust ridden in the air). */
     get chained() { return chains.bound > 0; },
-    get pace() { return 1; }, get fov() { return 6 * fovK + cineFov; }, get shake() { return shake; }, get white() { return white; },
+    get pace() { return 1; }, get fov() { return 6 * fovK + fovShown; }, get shake() { return shake; }, get white() { return white; },
     get at() { return me.pos; },
     view,
     /** (for looking into what she is doing) */
@@ -2568,7 +2571,7 @@ export function createLize({ air, world, ruin, fx, fire, scene, camera, walker, 
     skip(at, faceTo) { if (!body) return; spawn.copy(at); caster.copy(faceTo); manifest(); fissK = fissWant = 1; phase = 'fight'; me.alive = true; entities.add(me); hud?.show(true); hud?.life(1); },
     clear() {
       me.alive = false; entities.remove(me);
-      phase = 'idle'; t = 0; if (act?.kind === 'grab') player.release(me); act = null; hover = 0; lockK = false; grabLock = false; viewWant = 0; view.k = 0; cineFov = 0; sparks.length = 0; endFor = 0; gone = 0; white = 0;
+      phase = 'idle'; t = 0; if (act?.kind === 'grab') player.release(me); act = null; hover = 0; lockK = false; grabLock = false; viewWant = 0; viewT = 0; fovShown = 0; view.k = 0; cineFov = 0; sparks.length = 0; endFor = 0; gone = 0; white = 0;
       queue.length = 0; fuse.on = false; veil = veilWant = 0; me.solid = true; burns.length = 0; domEnd(); dom.seen = 0; shards.clear();
       for (const c of seams) { c.on = false; c.line.visible = c.sheet.visible = false; }
       for (const b of bombs) { b.on = false; b.m.visible = false; }
@@ -2585,7 +2588,9 @@ export function createLize({ air, world, ruin, fx, fire, scene, camera, walker, 
       shake = Math.max(0, shake - realDt * 2.2); white = Math.max(0, white - realDt * 2.5); hitK = Math.max(0, hitK - dt * 5); guard = Math.max(0, guard - dt);
       fovK += ((act?.kind === 'dash' || act?.stage === 'down' ? 1 : 0) - fovK) * Math.min(1, realDt * 6);
       pushT += dt; if (pushT > 0.5) U.uPush.value[1].w = Math.max(0, U.uPush.value[1].w - dt * 4);
-      view.k += (viewWant - view.k) * Math.min(1, realDt * (viewWant > view.k ? 2.2 : 1.6));
+      // (the eye taken, and given back: from rest to rest, never at speed from its first frame; and the view's narrowing never let go at once)
+      viewT = clamp(viewT + (viewWant > viewT ? realDt / 0.8 : -realDt / 0.95), 0, 1); view.k = viewT * viewT * (3 - 2 * viewT);
+      fovShown += (cineFov - fovShown) * Math.min(1, realDt * 5);
       bombsFrame(dt); marksFrame(dt); queueFrame(dt); sparksFrame(dt); burnsFrame(dt); cleavesFrame(dt); domFrame(dt); shards.step(dt); ringsFrame(dt); chainsFrame(dt); body?.ghostsFrame(dt);
       if (!body) return;
       body.own.uHit.value = hitK; body.own.uBurn.value = burn;

@@ -16,7 +16,7 @@ const wrap = (a) => a - Math.round(a / TAU) * TAU;
 /** How fast the eye comes round (the frequency of the spring that brings it); and how high your own eye is (player.js). */
 const QUICK = 10.5, EYE = 1.66;
 /** The most the eye turns in a second, round and up or down (radians): it comes round, it is not thrown. */
-const TURN = 6.2, TILT = 3.4;
+const TURN = 4.8, TILT = 3.0;
 
 export function createLockOn({ camera, walker, entities, player }) {
   let target = null, k = 0, side = 1, sideS = 0.65, sideFor = 0, yawV = 0, pitchV = 0, lost = 0, seenFor = 0;
@@ -53,7 +53,7 @@ export function createLockOn({ camera, walker, entities, player }) {
     return best;
   }
   function take(o) {
-    target = o; midOf(o, aim); last.copy(aim); tv.set(0, 0, 0); lost = 0; seenFor = 1; yawV = pitchV = 0;
+    target = o; midOf(o, aim); last.copy(aim); tv.set(0, 0, 0); lost = 0; seenFor = 0.25; yawV = pitchV = 0;
     // (the shoulder that keeps it clear of you: it is on the right of the view, you are put on the left)
     camera.getWorldDirection(f); r.set(-f.z, 0, f.x).normalize();
     side = p.copy(aim).sub(camera.position).dot(r) >= 0 ? 1 : -1; sideFor = 0;
@@ -78,11 +78,13 @@ export function createLockOn({ camera, walker, entities, player }) {
      * Each frame, before they are moved: `inp.lock` takes or lets go; while it has hold, the way they look is turned
      * toward the foe (and the mouse's looking is not theirs). `third`: the eye is behind their figure.
      */
-    frame(dt, inp, third) {
+    frame(dt, inp, third, held = false) {
       if (inp.lock) { if (target) target = null; else { const o = pick(); if (o) take(o); } }
       if (target && !(against(target) && entities.list.includes(target))) { lost += dt; if (lost > 0.9) target = null; } else lost = 0;
       k += ((target ? 1 : 0) - k) * (1 - Math.exp(-dt * 5));
       if (!target) { yawV = pitchV = 0; return; }
+      // (something has them, and the eye is its own the while: this one waits)
+      if (held) { yawV = pitchV = 0; seenFor = 0; inp.look.x = 0; inp.look.y = 0; return; }
       // (where it is: followed while it is there to be seen; gone to ash, the eye stays where it was looking)
       const seen = lost === 0 && target.solid !== false;
       if (seen) {
@@ -105,9 +107,10 @@ export function createLockOn({ camera, walker, entities, player }) {
       const near = Math.hypot(d.x, d.z) < 1.3;
       let x; [x, yawV] = ease(near ? 0 : wrap(walker.yaw - wantYaw), near ? yawV * 0.8 : yawV, dt);
       const yaw1 = near ? walker.yaw : wantYaw + x, pitch0 = walker.pitch;
-      walker.yaw += clamp(wrap(yaw1 - walker.yaw), -TURN * dt, TURN * dt); yawV = clamp(yawV, -TURN, TURN);
+      const soft = 0.3 + 0.7 * clamp((seenFor - 0.04) / 0.4, 0, 1), turn = TURN * soft, tilt = TILT * soft;
+      walker.yaw += clamp(wrap(yaw1 - walker.yaw), -turn * dt, turn * dt); yawV = clamp(yawV, -turn, turn);
       [x, pitchV] = ease(walker.pitch - wantPitch, pitchV, dt);
-      walker.pitch = pitch0 + clamp(wantPitch + x - pitch0, -TILT * dt, TILT * dt); pitchV = clamp(pitchV, -TILT, TILT);
+      walker.pitch = pitch0 + clamp(wantPitch + x - pitch0, -tilt * dt, tilt * dt); pitchV = clamp(pitchV, -tilt, tilt);
       inp.look.x = 0; inp.look.y = 0;
     },
     /** After the eye is where it is to be this frame: the ring put on the foe (`show`: or not at all). */
