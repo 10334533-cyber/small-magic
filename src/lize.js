@@ -66,7 +66,7 @@ let sharedHud = null;
 /** The palettes: flame (her own), cinder (deeper and redder), pale (white-hot), and ash. */
 export const PALETTE = { warm: 0, cinder: 1, pale: 2, smoke: 5 };
 function createBooms({ scene, air, fx }) {
-  const MAX = 1100, U = air.uniforms;
+  const MAX = 1700, U = air.uniforms;
   const base = new THREE.PlaneGeometry(2, 1, 1, 7).translate(0, 0.5, 0);
   const g = new THREE.InstancedBufferGeometry();
   g.index = base.index; g.setAttribute('position', base.attributes.position);
@@ -114,7 +114,7 @@ function createBooms({ scene, air, fx }) {
         float n2 = flow(vec2(u.x * 3.4 - vSeed * 5.0, u.y * 4.4 - t * 2.5));
         float x = u.x + ((n1 - 0.5) * 1.5 + (n2 - 0.5) * 0.6) * u.y;
         // (its body: broad at its foot, drawn to a point; torn at its tip by what flows through it; going out with its life)
-        float wd = 0.85 * pow(max(1.0 - u.y, 0.0), 0.95) * (0.6 + 0.8 * n2) * smoothstep(0.0, 0.08, u.y + 0.015);
+        float wd = 0.85 * pow(max(1.0 - u.y, 0.0), 0.95) * (0.6 + 0.8 * n2) * pow(smoothstep(-0.03, 0.3, u.y), 0.75);
         float m = 1.0 - abs(x) / max(wd, 1e-3);
         m -= u.y * u.y * (0.15 + 1.2 * n1);
         // (licks torn off it, above)
@@ -131,7 +131,7 @@ function createBooms({ scene, air, fx }) {
         // (veins of ember in its dark edge)
         float cr = abs(aNoise(vec2(x * 6.5 + vSeed * 3.0, u.y * 8.0 - t * 2.1)) - 0.5);
         c += vec3(1.3, 0.42, 0.07) * (1.0 - smoothstep(0.0, 0.045, cr)) * (1.0 - smoothstep(0.2, 0.5, m)) * 0.9;
-        gl_FragColor = vec4(c, smoothstep(0.03, 0.11, m) * (0.82 + 0.18 * smoothstep(0.18, 0.46, m)) * vOp * mix(1.0, 0.6, u.y));
+        gl_FragColor = vec4(c, smoothstep(0.03, 0.11, m) * (0.82 + 0.18 * smoothstep(0.18, 0.46, m)) * vOp * mix(1.0, 0.6, u.y) * smoothstep(0.0, 0.24, u.y));
       }`,
   }));
   mesh.frustumCulled = false; mesh.renderOrder = 7;
@@ -162,6 +162,101 @@ function createBooms({ scene, air, fx }) {
   };
 }
 
+// ===================================================================================== what falls of her Vigil
+// The pieces of it fall as the pieces of the sky do when it is drawn too tight (sky.js): each a piece of a thick pane
+// or of stone, an uneven polygon, no two alike; let go, they are soon slowed by the air to a float, and come down at
+// a metre a second or less, each swaying and turning its own way, catching the light; they rest on the land a moment,
+// and are gone. Glass: red, or black, the day through its edges; stone: dark, its broken edges alight.
+function createShards({ scene, air, world }) {
+  const MAX = 2200, V3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
+  const gg = new THREE.BufferGeometry();
+  { const P6 = [[0.05, 0.62], [-0.38, 0.4], [-0.52, -0.12], [-0.12, -0.5], [0.44, -0.36], [0.56, 0.18]], T = 0.035, pos = [], nor = [], bar = [], cor = [];
+    const tri = (a, b, c, n, ba, bb, bc, ca, cb, cc) => { pos.push(...a, ...b, ...c); nor.push(...n, ...n, ...n); bar.push(ba, bb, bc); cor.push(ca, cb, cc); };
+    for (let i = 0; i < 6; i++) { const a = P6[i], b = P6[(i + 1) % 6], j = (i + 1) % 6;
+      tri([0, 0, T], [a[0], a[1], T], [b[0], b[1], T], [0, 0, 1], 0, 1, 1, -1, i, j);
+      tri([0, 0, -T], [b[0], b[1], -T], [a[0], a[1], -T], [0, 0, -1], 0, 1, 1, -1, j, i);
+      const ex = b[0] - a[0], ey = b[1] - a[1], l = Math.hypot(ex, ey), sn = [ey / l, -ex / l, 0];
+      tri([a[0], a[1], T], [a[0], a[1], -T], [b[0], b[1], -T], sn, 1, 1, 1, i, i, j); tri([a[0], a[1], T], [b[0], b[1], -T], [b[0], b[1], T], sn, 1, 1, 1, i, j, j); }
+    gg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); gg.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+    gg.setAttribute('rim', new THREE.Float32BufferAttribute(bar, 1)); gg.setAttribute('corner', new THREE.Float32BufferAttribute(cor, 1)); }
+  const aHue = new THREE.InstancedBufferAttribute(new Float32Array(MAX * 2), 2), aTint = new THREE.InstancedBufferAttribute(new Float32Array(MAX * 4), 4);
+  aHue.setUsage(THREE.DynamicDrawUsage); aTint.setUsage(THREE.DynamicDrawUsage);
+  gg.setAttribute('aHue', aHue); gg.setAttribute('aTint', aTint);
+  const mat = new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, side: THREE.DoubleSide,
+    uniforms: { uSun: air.uniforms.uSun },
+    vertexShader: /* glsl */ `
+      attribute float rim; attribute vec2 aHue; attribute vec4 aTint; attribute float corner; varying float vRim; varying vec2 vH; varying vec4 vT; varying vec3 vN; varying vec3 vV; varying vec2 vP;
+      void main() {
+        vRim = rim; vH = aHue; vT = aTint; vP = position.xy;
+        // (its outline drawn in or out at each corner by the piece's own chance: long splinters and stubby chips)
+        vec3 pp = position;
+        if (corner >= 0.0) { float h = fract(sin(corner * 12.9898 + aHue.x * 78.233 * 13.0) * 43758.5453); pp.xy *= 0.35 + 1.05 * h; }
+        vec4 w = modelMatrix * instanceMatrix * vec4(pp, 1.0);
+        vN = normalize(mat3(modelMatrix * instanceMatrix) * normal);
+        vV = normalize(cameraPosition - w.xyz);
+        gl_Position = projectionMatrix * viewMatrix * w;
+      }`,
+    fragmentShader: /* glsl */ `
+      uniform vec3 uSun; varying float vRim; varying vec2 vH; varying vec4 vT; varying vec3 vN; varying vec3 vV; varying vec2 vP;
+      void main() {
+        if (vH.y <= 0.0) discard;
+        vec3 n = faceforward(vN, -vV, vN);
+        float cosv = abs(dot(n, vV)), fres = 0.04 + 0.96 * pow(1.0 - cosv, 5.0);
+        vec3 r = reflect(-vV, n);
+        float sun = pow(max(dot(r, uSun), 0.0), 140.0) * 7.0 + pow(max(dot(r, uSun), 0.0), 16.0) * 0.4;
+        float edge = 1.0 - vRim, rimK = 1.0 - smoothstep(0.0, 0.05, edge);
+        // (a band of light across it, that runs as it turns)
+        float band = pow(max(0.0, sin(dot(vP, vec2(9.0, 5.0)) + vH.x * 20.0 + dot(n, vec3(4.0, 3.0, 5.0)))), 12.0);
+        vec3 glass = vT.rgb * (0.55 + 1.3 * fres) + (vT.rgb + 0.06) * band * 1.6 + vec3(1.0, 0.92, 0.85) * sun + vec3(1.7, 0.75, 0.3) * rimK * 0.8;
+        vec3 stone = vT.rgb * (0.55 + 0.6 * max(dot(n, uSun), 0.0)) + vec3(1.9, 0.62, 0.12) * rimK * (0.6 + 0.4 * sin(vH.x * 60.0));
+        vec3 c = mix(stone, glass, vT.a);
+        float a = mix(1.0, clamp(0.6 + 0.4 * fres + rimK + 0.4 * band + min(sun, 1.0), 0.0, 1.0), vT.a) * vH.y;
+        gl_FragColor = vec4(c, a);
+      }`,
+  });
+  const mesh = new THREE.InstancedMesh(gg, mat, MAX);
+  mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage); mesh.frustumCulled = false; mesh.renderOrder = 8; mesh.count = MAX;
+  scene.add(mesh);
+  const pieces = Array.from({ length: MAX }, () => ({ live: false, p: V3(), v: V3(), q: new THREE.Quaternion(), spin: V3(), s: 1, sx: 1, sy: 1, t: 0, life: 1, hue: 0 }));
+  const M = new THREE.Matrix4(), S = V3(), Q = new THREE.Quaternion(), E = new THREE.Euler(), Z = V3(0, 0, 1), face = V3(), roll = new THREE.Quaternion();
+  for (let i = 0; i < MAX; i++) { M.makeScale(0, 0, 0); mesh.setMatrixAt(i, M); }
+  let next = 0, any = false;
+  const rnd = (k = 1) => (Math.random() - 0.5) * 2 * k;
+  return {
+    /** A piece let go at p, facing `inward`, going `v` (m/s): `size` (m), its colour, and whether it is glass (1) or stone (0). */
+    spawn(p, inward, v, size, tint, glassy) {
+      const i = next++ % MAX, g = pieces[i];
+      g.live = true; any = true; g.t = 0; g.life = 4 + 3.5 * Math.random(); g.hue = Math.random();
+      g.p.copy(p); g.v.copy(v);
+      g.q.setFromUnitVectors(Z, face.copy(inward).normalize()).multiply(roll.setFromAxisAngle(Z, Math.random() * 6.283));
+      g.spin.set(rnd(1.8), rnd(1.8), rnd(1.8)); g.s = size; g.sx = 0.5 + Math.random(); g.sy = 0.4 + 1.4 * Math.random();
+      aTint.setXYZW(i, tint[0], tint[1], tint[2], glassy); aTint.needsUpdate = true;
+    },
+    step(dt) {
+      if (!any) return;
+      any = false;
+      for (let i = 0; i < MAX; i++) {
+        const g = pieces[i];
+        if (!g.live) continue;
+        g.t += dt;
+        if (g.t >= g.life) { g.live = false; M.makeScale(0, 0, 0); mesh.setMatrixAt(i, M); aHue.setXY(i, 0, 0); continue; }
+        any = true;
+        // (thrown out, they are soon slowed by the air to a float, and fall slowly, each swaying and turning its own way)
+        g.v.y -= 1.7 * dt; g.v.multiplyScalar(Math.exp(-dt * 1.8)); g.p.addScaledVector(g.v, dt);
+        { const ph = g.hue * 40, tt = g.t; g.p.x += Math.sin(tt * 1.3 + ph) * 0.35 * dt; g.p.z += Math.cos(tt * 1.1 + ph * 1.7) * 0.35 * dt; g.p.y += Math.sin(tt * 2.1 + ph) * 0.12 * dt; }
+        const fl = Math.max(world.ground(g.p.x, g.p.z), world.water);
+        if (g.p.y < fl + 0.03) { g.p.y = fl + 0.03; if (g.v.y < 0) g.v.y *= -0.3; g.v.x *= 0.6; g.v.z *= 0.6; g.spin.multiplyScalar(0.5); }
+        Q.setFromEuler(E.set(g.spin.x * dt, g.spin.y * dt, g.spin.z * dt)); g.q.multiply(Q);
+        S.set(g.s * g.sx, g.s * g.sy, g.s); M.compose(g.p, g.q, S); mesh.setMatrixAt(i, M);
+        aHue.setXY(i, g.hue, Math.min(1, g.t * 6) * (1 - Math.max(0, (g.t / g.life - 0.7) / 0.3)));
+      }
+      mesh.instanceMatrix.needsUpdate = true; aHue.needsUpdate = true;
+    },
+    clear() { for (let i = 0; i < MAX; i++) { pieces[i].live = false; M.makeScale(0, 0, 0); mesh.setMatrixAt(i, M); } mesh.instanceMatrix.needsUpdate = true; any = false; },
+  };
+}
+
 // ===================================================================================== she
 export function createLize({ air, world, ruin, fx, fire, scene, camera, walker, entities, player, heard, spells: other = {}, compile = null }) {
   const U = air.uniforms;
@@ -182,6 +277,7 @@ export function createLize({ air, world, ruin, fx, fire, scene, camera, walker, 
   }).catch((e) => { console.warn('Lize could not be made:', e); return null; });
 
   const booms = createBooms({ scene, air, fx });
+  const shards = createShards({ scene, air, world });
 
   // ---- her coals: small, black, alight inside; and the marks on the ground before it goes up ----
   const bombMat = new THREE.MeshLambertMaterial({ color: '#1a0d0a', emissive: '#ff5a1e', emissiveIntensity: 1.5 });
@@ -577,7 +673,6 @@ export function createLize({ air, world, ruin, fx, fire, scene, camera, walker, 
             float wr = length(w2), front = ck * 0.62, wa = atan(w2.y, w2.x);
             float inFront = step(wr, front) * step(0.001, ck);
             if (inFront > 0.5 && ck * 0.8 > aHash(cell * 1.7 + bay) + 0.1 * wr / max(front, 1e-3)) broken = 1.0;
-            if (uBreak > 0.0 && uBreak * 4.5 > aHash(cell * 1.7 + bay) + 0.05) broken = 1.0;
             g = mix(g, vec3(0.008), lead);
             g = mix(g, vec3(0.012), 1.0 - smoothstep(0.012, 0.02, abs(bx)));
             g = mix(g, vec3(0.012), 1.0 - smoothstep(0.0, 0.025, wEdge - abs(bx)));
@@ -611,7 +706,6 @@ export function createLize({ air, world, ruin, fx, fire, scene, camera, walker, 
             vec3 g = pane(cell + 40.0, 99.0) * smoothstep(0.5, 0.9, uLit);
             g = mix(g, vec3(0.008), max(smoothstep(0.4, 0.46, ring), smoothstep(0.42, 0.47, spoke)));
             if (uCrack * 0.9 - 0.25 > aHash(cell * 2.3 + 7.0) * (0.4 + 0.6 * r)) broken = 1.0;
-            if (uBreak > 0.0 && uBreak * 4.5 > aHash(cell * 2.3 + 7.0) + 0.05) broken = 1.0;
             c = mix(c, g, 1.0 - smoothstep(0.93, 1.0, r)); glow = max(glow, smoothstep(0.5, 0.9, uLit));
           }
           // ---- its foot: the red of the fire that stands there ----
@@ -619,9 +713,12 @@ export function createLize({ air, world, ruin, fx, fire, scene, camera, walker, 
           // ---- broken: the glass first, then the stone in great pieces; the edges of what is left alight ----
           vec2 big = floor(vec2(bayF * 2.0, e * 7.0));
           float stone = aHash(big + 5.0) * 0.75 + 0.45;
-          if (uBreak * 1.5 > stone) broken = 1.0;
           if (broken > 0.5) discard;
-          c += vec3(2.0, 0.8, 0.25) * smoothstep(0.12, 0.0, stone - uBreak * 1.5) * step(0.001, uBreak) * 0.8;
+          // (as it gives, the stone cracks: fine lines of light through it, in one place and then another, until they are everywhere)
+          float nearGo = smoothstep(0.0, 0.3, uCrack * 1.5 - (stone - 0.45) * 0.9);
+          float vein = 1.0 - smoothstep(0.0, 0.035, abs(aNoise(vec2(az * 46.0, e * 40.0)) - 0.5));
+          float vein2 = 1.0 - smoothstep(0.0, 0.02, abs(aNoise(vec2(az * 110.0 + 3.0, e * 96.0)) - 0.5));
+          c += vec3(1.9, 0.75, 0.22) * max(vein, vein2 * 0.7) * nearGo * 0.9;
           c += vec3(2.2, 0.95, 0.3) * smoothstep(0.05, 0.0, edge - e) * step(uK, 0.999);
           gl_FragColor = vec4(c, 1.0);
         }`,
@@ -640,7 +737,7 @@ export function createLize({ air, world, ruin, fx, fire, scene, camera, walker, 
           vec3 c = mix(vec3(0.05, 0.028, 0.032), vec3(0.42, 0.035, 0.018), smoothstep(0.03, 0.26, m));
           c = mix(c, vec3(0.92, 0.3, 0.05), smoothstep(0.3, 0.6, m));
           c = mix(c, vec3(1.25, 0.82, 0.32), smoothstep(0.66, 0.96, m));
-          gl_FragColor = vec4(c, smoothstep(0.03, 0.12, m));
+          gl_FragColor = vec4(c, smoothstep(0.03, 0.12, m) * 0.6);
         }`,
     }));
     for (const m of [sky, wall]) { m.visible = false; m.frustumCulled = false; scene.add(m); }
@@ -692,6 +789,12 @@ export function createLize({ air, world, ruin, fx, fire, scene, camera, walker, 
       const ember = Math.random() < 0.35;
       fx.spawn({ kind: ember ? 1 : 2, x: e.x + rnd(13), y: e.y + 1 + Math.random() * 7, z: e.z + rnd(13), vx: rnd(0.5), vy: ember ? 0.6 + Math.random() : -0.5 - Math.random() * 0.5, vz: rnd(0.5), life: 2 + 2 * Math.random(), size: ember ? [0.045, 0.02] : [0.06, 0.09], colour: ember ? [1.7, 0.7, 0.2] : [0.36, 0.34, 0.35], alpha: 0.8, grav: ember ? 0.3 : -0.25, drag: 0.5 });
     }
+    // (the fire at its foot stands in depth: tongues of it all round, great and small, a few paces deep before the wall)
+    if (!breaking) for (let i = Math.floor(dt * 230 * dom.k + Math.random()); i > 0; i--) {
+      const a = Math.random() * TAU, rr = DOME_R - 0.6 - 6.5 * Math.random() ** 1.6, x = dom.C.x + Math.cos(a) * rr, z = dom.C.z + Math.sin(a) * rr, g = world.ground(x, z);
+      if (g < world.water - 0.5) continue;
+      booms.tongue(x, Math.max(g, world.water), z, 0.9 + 2.6 * Math.random() ** 1.7, 0.7 + 0.7 * Math.random(), rnd(1.5), 0, rnd(1.5), Math.random() < 0.35 ? PALETTE.cinder : PALETTE.warm, 0.6 + 0.5 * Math.random());
+    }
     // (none leave it: its wall burns whoever comes to it, and sends them back)
     const dx = T.x - dom.C.x, dz = T.z - dom.C.z, far = Math.hypot(dx, dz);
     if (dom.k > 0.8 && !breaking && far > DOME_R - 2.5) {
@@ -706,22 +809,28 @@ export function createLize({ air, world, ruin, fx, fire, scene, camera, walker, 
         say('rage'); say('word', { n: 2 }); shake = Math.max(shake, 1.2); white = Math.max(white, 0.3);
         if (phase === 'fight' && body && veil < 0.5) for (const roll of [0, 1.05, -1.05]) castCleave(roll);
         if (world.digs && dom.C.y > world.water + 0.3) later(0.7, () => { world.dig(dom.C.x, dom.C.z, 5, 1); fire?.scorch(dom.C.x, dom.C.z, 8); });
-      }
-      // (what falls of it: red glass and black, and burning stone, from all round and from overhead)
-      for (let i = Math.floor(dt * 240 * (1 - bk) * (1 - bk) + Math.random()); i > 0; i--) {
-        const p = onWall(Math.random() * TAU, 0.08 + Math.random() * 1.4, tmp), red = Math.random() < 0.55, inx = (dom.C.x - p.x) / DOME_R, inz = (dom.C.z - p.z) / DOME_R;
-        fx.spawn({ kind: 4, x: p.x, y: p.y, z: p.z, vx: inx * (2 + Math.random() * 8), vy: rnd(2), vz: inz * (2 + Math.random() * 8), life: 2.2 + 1.5 * Math.random(), size: [1.4 + Math.random() * 1.8, 1.0], colour: red ? [0.95, 0.06, 0.05] : [0.04, 0.03, 0.04], grav: -9 });
-        if (Math.random() < 0.3) fx.spawn({ kind: 1, x: p.x, y: p.y, z: p.z, vx: inx * 6 + rnd(3), vy: rnd(3), vz: inz * 6 + rnd(3), life: 1.5, size: [0.5, 0.2], colour: [1.9, 0.8, 0.25], grav: -6 });
+        // (all of it goes at once: wall, roof and what glass was left are glass, red and black and a little like embers,
+        // from all round and from overhead, thrown in and soon slowed to a float, as the sky's is)
+        dome.sky.visible = false;
+        for (let i = 0; i < 1700; i++) {
+          const p = onWall(Math.random() * TAU, Math.asin(0.03 + 0.97 * Math.random()), tmp), inw = tmp2.set(dom.C.x - p.x, dom.C.y - p.y, dom.C.z - p.z).normalize(), r = Math.random();
+          p.addScaledVector(inw, 1 + Math.random() * 5);
+          shards.spawn(p, inw, V().copy(inw).multiplyScalar(2 + Math.random() * 13).add(V(rnd(2.5), rnd(2.5) + 1.2, rnd(2.5))), 0.45 + 2.1 * Math.random() ** 2.2, r < 0.42 ? [0.03, 0.02, 0.028] : r < 0.9 ? [0.8, 0.04, 0.04] : [1.15, 0.36, 0.08], 1);
+        }
       }
       return;
     }
     // (as it gives: glass coming loose from the windows, a few pieces at a time and then many, red and black, drifting
     // in off the wall and falling; and now and again the sound of one going)
     if (crack > 0 && !breaking) {
-      for (let i = Math.floor(dt * (4 + 70 * crack * crack) + Math.random()); i > 0; i--) {
-        const az = ((Math.floor(Math.random() * 16) + 0.5 + rnd(0.25)) / 16) * TAU, p = onWall(az, 0.12 + Math.random() * 0.68, tmp), red = Math.random() < 0.55, inx = (dom.C.x - p.x) / DOME_R, inz = (dom.C.z - p.z) / DOME_R;
-        fx.spawn({ kind: 4, x: p.x + inx * 2, y: p.y, z: p.z + inz * 2, vx: inx * (1 + Math.random() * 3), vy: rnd(1), vz: inz * (1 + Math.random() * 3), life: 2.6 + 1.6 * Math.random(), size: [0.9 + Math.random() * 1.3, 0.7], colour: red ? [0.95, 0.06, 0.05] : [0.04, 0.03, 0.04], grav: -4.5 });
-      }
+      const drop = (stone) => {
+        const az = stone ? Math.random() * TAU : ((Math.floor(Math.random() * 16) + 0.5 + rnd(0.25)) / 16) * TAU, p = onWall(az, stone ? 0.05 + Math.random() * 1.4 : 0.12 + Math.random() * 0.68, tmp);
+        const inw = tmp2.set(dom.C.x - p.x, dom.C.y - p.y, dom.C.z - p.z).normalize(), side = tmp3.set(-inw.z, 0, inw.x);
+        p.addScaledVector(inw, 1.5);
+        const v = V().copy(inw).multiplyScalar((Math.random() - 0.2) * 2.2).addScaledVector(side, rnd(0.7)).setY(rnd(0.5) - 0.2), r = Math.random();
+        shards.spawn(p, inw, v, stone ? 1.3 + 3.2 * Math.random() ** 2 : 0.5 + 1.9 * Math.random() ** 2, stone ? [0.05, 0.045, 0.052] : r < 0.42 ? [0.03, 0.02, 0.028] : r < 0.9 ? [0.8, 0.04, 0.04] : [1.15, 0.36, 0.08], stone ? 0 : 1);
+      };
+      for (let i = Math.floor(dt * (5 + 90 * crack * crack) + Math.random()); i > 0; i--) drop(false);
       if (Math.random() < dt * (0.6 + 3 * crack)) say('snap', { p: onWall(Math.random() * TAU, 0.4, V()) });
     }
     if (!dom.live) return;
@@ -1558,7 +1667,7 @@ export function createLize({ air, world, ruin, fx, fire, scene, camera, walker, 
     clear() {
       me.alive = false; entities.remove(me);
       phase = 'idle'; t = 0; if (act?.kind === 'grab') player.release(me); act = null; hover = 0; lockK = false; grabLock = false; viewWant = 0; view.k = 0; cineFov = 0; sparks.length = 0; endFor = 0; gone = 0; white = 0;
-      queue.length = 0; fuse.on = false; veil = veilWant = 0; me.solid = true; burns.length = 0; domEnd(); dom.seen = 0;
+      queue.length = 0; fuse.on = false; veil = veilWant = 0; me.solid = true; burns.length = 0; domEnd(); dom.seen = 0; shards.clear();
       for (const c of seams) { c.on = false; c.line.visible = c.sheet.visible = false; }
       for (const b of bombs) { b.on = false; b.m.visible = false; }
       for (const m of marks) { m.on = false; m.m.visible = false; }
@@ -1574,7 +1683,7 @@ export function createLize({ air, world, ruin, fx, fire, scene, camera, walker, 
       fovK += ((act?.kind === 'dash' || act?.stage === 'down' ? 1 : 0) - fovK) * Math.min(1, realDt * 6);
       pushT += dt; if (pushT > 0.5) U.uPush.value[1].w = Math.max(0, U.uPush.value[1].w - dt * 4);
       view.k += (viewWant - view.k) * Math.min(1, realDt * (viewWant > view.k ? 2.2 : 1.6));
-      bombsFrame(dt); marksFrame(dt); queueFrame(dt); sparksFrame(dt); burnsFrame(dt); cleavesFrame(dt); domFrame(dt); body?.ghostsFrame(dt);
+      bombsFrame(dt); marksFrame(dt); queueFrame(dt); sparksFrame(dt); burnsFrame(dt); cleavesFrame(dt); domFrame(dt); shards.step(dt); body?.ghostsFrame(dt);
       if (!body) return;
       body.own.uHit.value = hitK; body.own.uBurn.value = burn;
       if (phase === 'ritual') { viewWant = 0; return; }
