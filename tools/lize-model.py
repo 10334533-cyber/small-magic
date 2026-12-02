@@ -295,7 +295,7 @@ def make_head(name, res=0.0016):
     for k in (1, -1):
         el((0.04 * k, -0.046, -0.046), (0.026, 0.018, 0.026), stiff=1.4)
     el((0, -0.05, -0.089), (0.021, 0.017, 0.013), stiff=1.8)
-    el((0, -0.067, -0.073), (0.019, 0.008, 0.008), stiff=2.4)
+    el((0, -0.069, -0.0625), (0.02, 0.009, 0.011), stiff=2.4)
     el((0, -0.079, -0.038), (0.006, 0.01, 0.012), stiff=2.8)
     cap((0, -0.076, -0.01), (0, -0.08, -0.034), 0.0042, stiff=2.8)
     cap((0, 0.01, -0.07), (0, 0.006, -0.13), 0.021)
@@ -367,8 +367,12 @@ def face_image(name='LZ face'):
     E0, E1 = -0.0175, 0.0195
     W = E1 - E0
     tt = np.clip((ex - E0) / W, 0, 1)
-    up = 0.0004 + 0.0062 * np.sin(np.pi * tt ** 0.9) - 0.0016 * tt
-    lo = -0.0004 - 0.0058 * np.sin(np.pi * tt ** 1.05) + 0.0006 * tt
+    def upf(t):
+        rise = np.sin(np.pi / 2 * np.clip(t / 0.32, 0, 1)) ** 0.8
+        fall = np.clip((t - 0.32) / 0.68, 0, 1)
+        return -0.0002 + 0.0068 * rise - 0.0062 * fall ** 1.2 - 0.0008 * t
+    up = upf(tt)
+    lo = -0.0002 - 0.0052 * np.sin(np.pi * tt ** 1.4) + 0.0002 * tt
     span = sm(E0 - 0.0004, E0 + 0.0012, ex) * sm(E1 + 0.0004, E1 - 0.0012, ex)
     inside = sm(-0.0003, 0.0003, up - ez) * sm(-0.0003, 0.0003, ez - lo) * span
     over((0.94, 0.91, 0.92), inside)
@@ -390,13 +394,14 @@ def face_image(name='LZ face'):
     # --- the upper lash line: dark, thickening outward, a short wing past the corner, a few lashes out from it ---
     w_up = 0.0009 + 0.001 * sm(0.2, 1.0, tt)
     lid = line(ez - up - w_up * 0.35, w_up) * sm(E0 - 0.0008, E0 + 0.0006, ex) * (ex < E1 + 0.0004)
-    upE = 0.0004 - 0.0016
+    upE = float(upf(1.0))
     def seg(ax, az, dx, dz, w0, w1):
         h = np.clip(((ex - ax) * dx + (ez - az) * dz) / (dx * dx + dz * dz), 0, 1)
         return line(np.hypot(ex - ax - h * dx, ez - az - h * dz), w0 + (w1 - w0) * h)
     wing = seg(E1 - 0.0006, upE + 0.0003, 0.0038, 0.0012, 0.0015, 0.0004)
-    flicks = np.maximum.reduce([seg(E0 + f * W, 0.0004 + 0.0062 * np.sin(np.pi * f ** 0.9) - 0.0016 * f + 0.0008, 0.0012 + 0.0016 * f, 0.0015, 0.0005, 0.0002) for f in (0.62, 0.74, 0.86)])
+    flicks = np.maximum.reduce([seg(E0 + f * W, float(upf(f)) + 0.0008, 0.0012 + 0.0016 * f, 0.0015, 0.0005, 0.0002) for f in (0.62, 0.74, 0.86)])
     over((0.09, 0.05, 0.06), np.maximum.reduce([lid, wing, flicks]))
+    over((0.9, 0.58, 0.58), 0.7 * (1 - sm(0.0005, 0.0013, np.hypot(ex - (E0 + 0.0012), ez + 0.0003))))
     # (under the eye: the lid's rim, reddish, and its lashes, brown, darker outward; the fold over the upper lid)
     over((0.78, 0.42, 0.42), 0.5 * line(ez - lo + 0.0008, 0.0009) * sm(E0 + 0.002, E0 + 0.005, ex) * (ex < E1 - 0.001))
     over((0.36, 0.2, 0.22), (0.3 + 0.5 * tt) * line(ez - lo + 0.0002, 0.0006) * sm(E0 + 0.002, E0 + 0.006, ex) * (ex < E1 - 0.0004))
@@ -419,17 +424,17 @@ def face_image(name='LZ face'):
         over((0.52, 0.26, 0.27), 0.7 * (1 - sm(0.0006, 0.0013, np.hypot(X - 0.0031 * k, (Z - NZ + 0.0042) * 1.5))))
     over((0.72, 0.46, 0.46), 0.25 * line(Z - NZ + 0.0062 + 30 * X * X, 0.0013) * (np.abs(X) < 0.006))
     # --- the mouth: wide and full, closed; the upper lip with a soft bow, the lower fuller; coral, a light on the lower ---
-    MZ = 1.475
+    MZ = 1.4855
     ux = np.clip(X / 0.0255, -1, 1)
     lipline = MZ + 0.0006 * (1 - ux * ux) - 0.0004
-    top = lipline + 0.0044 * (1 - ux * ux) ** 0.65 - 0.0008 * np.exp(-(X / 0.0022) ** 2) + 0.0005 * np.exp(-((np.abs(X) - 0.0045) / 0.0026) ** 2)
+    top = lipline + 0.0062 * (1 - ux * ux) ** 0.6 - 0.0008 * np.exp(-(X / 0.0022) ** 2) + 0.0005 * np.exp(-((np.abs(X) - 0.0045) / 0.0026) ** 2)
     lx = np.clip(X / 0.023, -1, 1)
-    bot = lipline - 0.0056 * (1 - lx * lx) ** 0.7
+    bot = lipline - 0.008 * (1 - lx * lx) ** 0.65
     upper = sm(-0.0004, 0.0004, top - Z) * sm(-0.0002, 0.0002, Z - lipline) * (np.abs(X) < 0.0255)
     lower = sm(-0.0004, 0.0004, lipline - Z) * sm(-0.0004, 0.0004, Z - bot) * (np.abs(X) < 0.023)
     over((0.8, 0.42, 0.4), 0.8 * upper)
     over((0.88, 0.5, 0.45), 0.8 * lower)
-    over((1.0, 0.78, 0.72), 0.35 * (1 - sm(0.0008, 0.003, np.hypot(X - 0.003, (Z - lipline + 0.0028) * 1.6))) * lower)
+    over((1.0, 0.78, 0.72), 0.35 * (1 - sm(0.0008, 0.003, np.hypot(X - 0.003, (Z - lipline + 0.0038) * 1.5))) * lower)
     over((0.46, 0.2, 0.22), line(Z - lipline, 0.001) * sm(0.027, 0.023, np.abs(X)))
     over((0.78, 0.54, 0.54), 0.2 * line(Z - bot + 0.0016, 0.0016) * (np.abs(X) < 0.016))
     img.pixels.foreach_set(np.concatenate([c, a[..., None]], -1).astype(np.float32).ravel())
