@@ -1,6 +1,6 @@
 {
 	"project": "pmar/small-magic",
-	"version": "1.4.0",
+	"version": "1.4.1",
 	"channel": "public",
 	"files": "dist",
 	"recipe": {
