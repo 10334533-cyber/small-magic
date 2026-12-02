@@ -53,6 +53,7 @@ import { createMelee, MOVES as MELEE } from './melee.js';
 import { createSky } from './sky.js';
 import { createCloth } from './cloth.js';
 import { createFigure } from './figure.js';
+import { createMageFigure } from './mage-figure.js';
 import { createDomain, DOMAINS } from './domain.js';
 import { createGolem } from './golem.js';
 import { createRival } from './rival.js';
@@ -163,7 +164,9 @@ if (duelling && !wizards) {
   console.info('Duel: none, since public/people/wizard.glb is not here. MISSING_ASSETS.md in the repo says what he is and how to get him. The sandbox plays as it is.');
 }
 // (no wizard in this copy: your own figure is one made here, so that the view from behind still has someone to be behind)
-const other = wizards?.make() ?? null, me = wizards?.make() ?? (duelling ? null : createFigure({ scene }));
+// (he is a sorcerer made for this game, with a cloak that swings: mage-figure.js; without his file, the plain figure of figure.js)
+const mage = wizards || duelling || q.has('plain') ? null : await createMageFigure({ scene, air }).catch((e) => { console.warn('no sorcerer:', e?.message ?? e); return null; });
+const other = wizards?.make() ?? null, me = wizards?.make() ?? (duelling ? null : mage ?? createFigure({ scene }));
 if (other) { const s = world.start; other.place(s.x + Math.sin(s.yaw) * 7, s.z + Math.cos(s.yaw) * 7, s.yaw + Math.PI); }
 const drill = other && !q.has('still') && !duelling ? rehearse(other, world) : null;
 if (me) me.body.visible = false;

@@ -22,7 +22,7 @@ lin = lambda c: c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4
 rgb = lambda h: tuple(int(h[i:i + 2], 16) / 255 for i in (1, 3, 5))
 # (what he is made of: ink-blue cloth gone grey, a paler mantle, a wrap of dull linen, dark leather, strips of linen,
 # brass gone dull, dark wood, the dark under his hood, and the one cold light he carries)
-HEX = {'Robe': '#171a24', 'Mantle': '#20242f', 'Hood': '#191c27', 'Wrap': '#4d483f', 'Leather': '#2a1f19', 'Linen': '#857b66', 'Brass': '#7d6a3c', 'Wood': '#241b15', 'Dark': '#020203', 'Light': '#8fd0ff', 'Legs': '#111319'}
+HEX = {'Robe': '#232839', 'Mantle': '#323a4e', 'Hood': '#282e41', 'Wrap': '#6a6252', 'Leather': '#3a2a20', 'Linen': '#9a8f76', 'Brass': '#9a8346', 'Wood': '#33261c', 'Dark': '#020203', 'Light': '#8fd0ff', 'Legs': '#171a24'}
 # (the game's stuffs: 1 cloth, 3 leather, 4 metal, 6 what gives light of itself, 7 the crystal, lit with the spell in hand)
 CLOTH, LEATHER, METAL, GLOW, CRYSTAL = 1, 3, 4, 6, 7
 STUFF = {'Robe': CLOTH, 'Mantle': CLOTH, 'Hood': CLOTH, 'Wrap': CLOTH, 'Leather': LEATHER, 'Linen': CLOTH, 'Brass': METAL, 'Wood': LEATHER, 'Dark': CLOTH, 'Light': GLOW, 'Legs': CLOTH}
