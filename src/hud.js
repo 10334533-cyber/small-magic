@@ -45,6 +45,8 @@ const EMBLEMS = {
   // a cut across the disc: one thin line, tapering to points, and the disc moved a little along it
   cleave: [{ d: 'M-10.4 7.4 L10.4 -7.4', thin: true }, { d: 'M-8.6 5.2 Q0 0.6 8.6 -5.8 Q0 -0.6 -8.6 5.2 Z', fill: true }],
   // two lights, one blue and one red, overlapping, and where they overlap a third
+  // (Mahoraga's: the eight-handled wheel)
+  mahoraga: [{ d: 'M6 0 A6 6 0 1 0 -6 0 A6 6 0 1 0 6 0 Z', thin: true }, { d: 'M2.20 0.00 L9.20 0.00 M1.56 1.56 L6.51 6.51 M0.00 2.20 L0.00 9.20 M-1.56 1.56 L-6.51 6.51 M-2.20 0.00 L-9.20 0.00 M-1.56 -1.56 L-6.51 -6.51 M-0.00 -2.20 L-0.00 -9.20 M1.56 -1.56 L6.51 -6.51', thin: true }, { d: 'M12.10 0.00 A1.5 1.5 0 1 0 9.10 0.00 A1.5 1.5 0 1 0 12.10 0.00 Z M9.00 7.50 A1.5 1.5 0 1 0 6.00 7.50 A1.5 1.5 0 1 0 9.00 7.50 Z M1.50 10.60 A1.5 1.5 0 1 0 -1.50 10.60 A1.5 1.5 0 1 0 1.50 10.60 Z M-6.00 7.50 A1.5 1.5 0 1 0 -9.00 7.50 A1.5 1.5 0 1 0 -6.00 7.50 Z M-9.10 0.00 A1.5 1.5 0 1 0 -12.10 0.00 A1.5 1.5 0 1 0 -9.10 0.00 Z M-6.00 -7.50 A1.5 1.5 0 1 0 -9.00 -7.50 A1.5 1.5 0 1 0 -6.00 -7.50 Z M1.50 -10.60 A1.5 1.5 0 1 0 -1.50 -10.60 A1.5 1.5 0 1 0 1.50 -10.60 Z M9.00 -7.50 A1.5 1.5 0 1 0 6.00 -7.50 A1.5 1.5 0 1 0 9.00 -7.50 Z', fill: true }, { d: 'M2 0 A2 2 0 1 0 -2 0 A2 2 0 1 0 2 0 Z', fill: true }],
   purple: [
     { d: 'M-3 -6.6 A6.6 6.6 0 1 0 -3 6.6 A6.6 6.6 0 1 0 -3 -6.6 Z', thin: true },
     { d: 'M3 -6.6 A6.6 6.6 0 1 0 3 6.6 A6.6 6.6 0 1 0 3 -6.6 Z', thin: true },
@@ -115,7 +117,7 @@ export function spellBar(box, spells, art = 'ui/') {
     img.addEventListener('error', () => img.remove());
     // (a spell with no painted medallion of its own: the drawn one; its number's picture is another's, and not asked for)
     if (s.art !== false) { img.src = `${art}${i + 1}.webp`; it.appendChild(img); }
-    const key = document.createElement('i'); key.textContent = i < 9 ? i + 1 : i === 9 ? 0 : ''; it.appendChild(key);
+    const key = document.createElement('i'); key.textContent = i < 9 ? i + 1 : i === 9 ? 0 : i === 10 ? '-' : ''; it.appendChild(key);
     // (what it has yet to wait: a shadow that turns away, and the seconds)
     const cool = document.createElement('b'); cool.style.cssText = 'position:absolute;inset:0;border-radius:50%;display:grid;place-items:center;font:700 15px Georgia,serif;color:#fff;text-shadow:0 1px 3px #000;pointer-events:none;'; it.appendChild(cool); it.cool = cool;
     row.appendChild(it);

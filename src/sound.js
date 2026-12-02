@@ -67,7 +67,7 @@ export function createSound({ offline = 0 } = {}) {
   const ui = G(1); ui.connect(ctx.destination);
   const duck = (at, to, lasts) => env(hush.gain, at, [[0, 1], [0.012, to], [lasts * 0.55, to], [lasts, 1]]);
   // (what is always there, wind and the like, steps back for what is loud)
-  const beds = G(1); beds.connect(mix);
+  const beds = G(1), bedsHush = G(1); beds.connect(bedsHush); bedsHush.connect(mix);
 
   // the air round about: a burst of noise dying away, duller as it dies, with a few early returns
   const room = ctx.createConvolver(), roomIn = G(1);
@@ -969,7 +969,187 @@ export function createSound({ offline = 0 } = {}) {
     }
   }
 
+  /** A rush of air through a band that moves: `from` to `to` (Hz) over `lasts` seconds. */
+  function swoosh(at, from, to, lasts, level, o = {}) {
+    const band = F('bandpass', from, o.q ?? 1.4), e = G(0);
+    env(band.frequency, at, [[0, from], [lasts, to]], true);
+    env(e.gain, at, [[0, 0.0001], [o.rise ?? lasts * 0.35, level], [lasts, 0.0001]], true);
+    send(chain(noise(o.kind ?? 'pink', at, at + lasts + 0.05), band, e, P(o.pan ?? 0)), { air: o.air ?? 0.25, to: o.to ?? mix });
+  }
+  /** Steel: a few notes not in tune with one another, which is what makes it metal and not a bell. */
+  function steel(at, base, level, lasts, to = head, rise = 0) {
+    for (const [k, g, d] of [[1, 1, 1], [1.505, 0.55, 0.8], [2.41, 0.38, 0.6], [3.87, 0.22, 0.4], [5.13, 0.12, 0.25]]) {
+      const o = O('sine', base * k), e = G(0);
+      if (rise) o.frequency.exponentialRampToValueAtTime(base * k * (1 + rise), at + 0.12);
+      chain(o, e, to); env(e.gain, at, [[0, 0.0001], [0.003, level * g], [lasts * d, 0.0001]], true);
+      o.start(at); o.stop(at + lasts * d + 0.05);
+    }
+  }
+  // ---- The Ten Shadows: Mahoraga
+  // The words: each a deep temple bell, struck once, and a breath under it shaped like a voice; the last, his name, a
+  // bell an octave down with the ground's own note under it. Under all of the ritual a drone of two low notes that beat,
+  // and a heart. Then the shadow running out, a groan out of the ground as he rises, and silence: the world is taken
+  // away (`hush`) and a thin tone is left in the ears, until the ground goes out from under it all.
+  // The wheel: the sound of him. A ratchet's three clicks and then one great clank of iron, out of tune with itself, and
+  // a ring that hangs a long time after: every step he takes toward what is done to him.
+  // His feet: the ground struck, and the grass or water it is struck through. His blade: a deep tearing of air.
+  let mh = null, mhPres = null;
+  const heardAt = (p) => (p ? hear(p) : { pan: 0, near: 1, d: 0 });
+  function bell(at, base, level, lasts, to = mix, pan = 0) {
+    const out = P(pan); out.connect(to);
+    for (const [k, g, d] of [[0.5, 0.5, 1], [1, 1, 0.85], [2.0, 0.35, 0.6], [2.76, 0.3, 0.45], [5.4, 0.12, 0.25], [8.9, 0.05, 0.15]]) {
+      const o = O('sine', base * k), e = G(0); chain(o, e, out);
+      env(e.gain, at, [[0, 0.0001], [0.008, level * g], [lasts * d, 0.0001]], true); o.start(at); o.stop(at + lasts * d + 0.05);
+    }
+  }
+  function voiceBreath(at, lasts, level, from = 500, to = 1100, pan = 0) {
+    // (noise through two moving bands, as a mouth shapes a sound)
+    const n = noise('pink', at, at + lasts + 0.1), a = F('bandpass', from, 5), b = F('bandpass', from * 2.4, 6), e = G(0), m = G(1);
+    env(a.frequency, at, [[0, from], [lasts * 0.5, to], [lasts, from * 0.8]], true); env(b.frequency, at, [[0, from * 2.4], [lasts, to * 2.2]], true);
+    chain(n, a, m); chain(n, b, G(0.6), m);
+    env(e.gain, at, [[0, 0.0001], [lasts * 0.25, level], [lasts * 0.7, level * 0.6], [lasts, 0.0001]], true);
+    send(chain(m, e, P(pan)), { air: 0.5, hills: 0.3 });
+  }
+  function clicks(at, n, gap, level, pan = 0, hi = 2400) {
+    for (let i = 0; i < n; i++) { const when = at + i * gap, e = G(0); env(e.gain, when, [[0, level], [0.012, 0.0001]], true); send(chain(noise('white', when, when + 0.02), F('highpass', hi, 0.7), F('lowpass', hi * 3, 0.7), e, P(pan)), { air: 0.3 }); }
+  }
+  function clank(at, level, pan = 0, big = 1) {
+    // the wheel turning a notch: the ratchet, the iron, the ring that hangs on
+    clicks(at, 3, 0.034, 0.5 * level, pan, 1800);
+    const t0 = at + 0.1, out = P(pan); send(out, { air: 0.5, hills: 0.5 });
+    for (const [f, g, d] of [[82.4, 1, 2.6], [124.1, 0.6, 2.0], [198.6, 0.45, 1.6], [319.1, 0.3, 1.2], [517, 0.16, 0.8], [833, 0.08, 0.5]]) {
+      const o = O(f < 150 ? 'triangle' : 'sine', f * (big > 1 ? 0.84 : 1)), e = G(0); chain(o, e, out);
+      env(e.gain, t0, [[0, 0.0001], [0.004, 0.34 * level * g], [d * (0.8 + 0.5 * big), 0.0001]], true); o.start(t0); o.stop(t0 + d * (0.8 + 0.5 * big) + 0.05);
+    }
+    { const n = noise('white', t0, t0 + 0.08), e = G(0); env(e.gain, t0, [[0, 0.7 * level], [0.07, 0.0001]], true); send(chain(n, F('bandpass', 1500, 0.9), shaper(2), e, P(pan)), { air: 0.4 }); }
+    thud(t0, 0.55 * level * big, 0.9, mix);
+    play('clang', { at: t0, gain: 0.55 * level, rate: 0.55, pan, air: 0.5, hills: 0.4 });
+  }
+  function boomAt(at, level, pan = 0, lasts = 3) {
+    const sub = O('sine', 54), sg = G(0); chain(sub, sg, mix); env(sub.frequency, at, [[0, 58], [lasts, 22]], true); env(sg.gain, at, [[0, 0.0001], [0.02, 0.8 * level], [lasts, 0.0001]], true); sub.start(at); sub.stop(at + lasts + 0.1);
+    const n = noise('brown', at, at + lasts), lp = F('lowpass', 900, 0.6), e = G(0); env(lp.frequency, at, [[0, 1600], [lasts, 120]], true); env(e.gain, at, [[0, 0.0001], [0.01, 0.9 * level], [lasts, 0.0001]], true);
+    send(chain(n, lp, shaper(2.5), e, P(pan)), { air: 0.5, hills: 0.7 });
+    { const c = noise('white', at, at + 0.15), e2 = G(0); env(e2.gain, at, [[0, 0.8 * level], [0.13, 0.0001]], true); send(chain(c, F('highpass', 900, 0.7), shaper(3), e2, P(pan)), { air: 0.4 }); }
+    play('boom', { at, gain: 0.8 * level, rate: 0.6, pan, hills: 0.5 }); play('slam', { at, gain: 0.7 * level, rate: 0.5, pan, air: 0.3 });
+  }
+  function mhDrone(at, wild) {
+    const v = { bus: G(0), stuff: [] }; send(v.bus, { air: 0.4, hills: 0.4 });
+    env(v.bus.gain, at, [[0, 0.0001], [3.5, wild ? 0.5 : 0.25]], true);
+    for (const [f, g] of [[36.7, 0.5], [55, 0.32], [55.6, 0.32], [73.4, 0.12]]) { const o = O('sine', f), e = G(g); chain(o, e, v.bus); o.start(at); v.stuff.push(o); }
+    const n = noise('brown', at), lp = F('lowpass', 220, 0.7), ng = G(0.35); chain(n, lp, ng, v.bus); v.stuff.push(n); waver(ng, at, 0, [0.31, 0.53], 0.2);
+    // (a heart, slow and heavy)
+    for (let i = 0; i < 6; i++) { const when = at + 0.7 + i * 0.9; thud(when, 0.22 + 0.06 * i, 0.3, v.bus); thud(when + 0.22, 0.14 + 0.04 * i, 0.25, v.bus); }
+    return v;
+  }
+  function mhEnd(over = 0.8) { const v = mh; if (!v) return; const at = t(); v.bus.gain.cancelScheduledValues(at); v.bus.gain.setTargetAtTime(0, at, over / 3); for (const s of v.stuff) { try { s.stop(at + over * 2 + 0.1); } catch { /* done */ } } mh = null; }
+  function mahoragaCue(o) {
+    const at = t(), w = o.what, h = heardAt(o.p), pan = h.pan, nr = o.p ? 0.25 + 0.75 * h.near : 1;
+    if (w === 'begin') { mhEnd(0.1); mh = mhDrone(at, o.wild !== false); }
+    else if (w === 'word') {
+      const last = o.n === 3;
+      bell(at, last ? 55 : [98, 87.3, 73.4][o.n] ?? 98, last ? 0.5 : 0.3, last ? 6 : 4, head);
+      voiceBreath(at + 0.02, last ? 1.4 : 0.9 + 0.25 * o.n, last ? 0.5 : 0.3, last ? 300 : 420, last ? 700 : 950);
+      if (last) { thud(at, 0.7, 1.6, head); }
+      if (mh) mh.bus.gain.setTargetAtTime((o.wild === false ? 0.25 : 0.5) + 0.08 * (o.n + 1), at, 0.3);
+    }
+    else if (w === 'fizzle') mhEnd(0.9);
+    else if (w === 'commit') {
+      if (o.wild === false) { mhEnd(2.5); return; }
+      // (the shadow running out: a long tearing exhale of the ground, and a cluster of low notes climbing in it)
+      const n = noise('brown', at, at + 5), bp = F('bandpass', 90, 0.8), e = G(0); env(bp.frequency, at, [[0, 70], [4.8, 260]], true); env(e.gain, at, [[0, 0.0001], [0.6, 0.6], [4.5, 0.8], [5, 0.0001]], true);
+      send(chain(n, bp, shaper(1.6), e), { air: 0.5, hills: 0.6 });
+      for (const f of [110, 116.5, 130.8, 146.8]) { const os = O('sawtooth', f * 0.5), lp = F('lowpass', 300, 0.7), g = G(0); env(os.frequency, at, [[0, f * 0.5], [5, f * 0.62]], true); env(g.gain, at, [[0, 0.0001], [4.6, 0.05], [5.05, 0.0001]], true); chain(os, lp, g, mix); os.start(at); os.stop(at + 5.1); }
+      play('quake', { at, gain: 0.6, rate: 0.7, hills: 0.4 });
+    }
+    else if (w === 'wheel') { bell(at, 220, 0.1, 5, mix, pan); clicks(at + 0.2, 6, 0.09, 0.12, pan, 3000); const n = noise('white', at, at + 1.3), e = G(0); env(e.gain, at, [[0, 0.0001], [1.1, 0.14], [1.25, 0.0001]], true); send(chain(n, F('highpass', 4000, 0.5), e, P(pan)), { air: 0.6 }); }
+    else if (w === 'turn') clank(at, (o.first ? 1.2 : 1) * Math.max(0.55, nr), pan);
+    else if (w === 'analyse') { const n = Math.max(3, Math.floor((o.dur ?? 1) / 0.16)); for (let i = 0; i < n; i++) clicks(at + i * 0.16 * (1 - i / (n * 3)), 1, 0, 0.06 + 0.06 * (i / n), pan, 3200 + 600 * (i / n)); }
+    else if (w === 'rise') {
+      const os = O('sawtooth', 38), lp = F('lowpass', 160, 1.2), e = G(0); env(os.frequency, at, [[0, 33], [2.3, 46]], true); env(e.gain, at, [[0, 0.0001], [0.5, 0.35], [2.1, 0.45], [2.4, 0.0001]], true); chain(os, lp, shaper(2), e, P(pan)); send(e, { air: 0.4, hills: 0.5 }); os.start(at); os.stop(at + 2.5);
+      for (let i = 0; i < 24; i++) { const when = at + 2.4 * R(), e2 = G(0); env(e2.gain, when, [[0, 0.18 * R()], [0.06, 0.0001]], true); send(chain(noise('brown', when, when + 0.08), F('bandpass', 500 + 900 * R(), 3), e2, P(pan + (R() - 0.5) * 0.4)), { air: 0.3 }); }
+    }
+    else if (w === 'hush') {
+      // the world taken away, all at once; a thin tone left in the ears
+      duck(at, 0.02, 1.9); mhEnd(0.15);
+      const os = O('sine', 3520), e = G(0); env(e.gain, at, [[0, 0.0001], [0.3, 0.012], [1.8, 0.008], [1.9, 0.0001]], true); chain(os, e, ringing); os.start(at); os.stop(at + 2);
+    }
+    else if (w === 'arrive') { boomAt(at, 1.25, pan, 4); debris(1, pan); clank(at + 0.05, 0.6, pan); }
+    else if (w === 'step') {
+      const lvl = (o.w ?? 1) * (0.25 + 0.75 * h.near);
+      thud(at, 0.55 * lvl, 0.42, mix);
+      const sub = O('sine', 44), sg = G(0); chain(sub, sg, mix); env(sg.gain, at, [[0, 0.0001], [0.01, 0.35 * lvl], [0.35, 0.0001]], true); sub.start(at); sub.stop(at + 0.4);
+      play(o.wet ? 'lake' : 'landstep', { at, gain: 0.5 * lvl, rate: 0.6, pan, air: 0.2 });
+      if (o.wet) { const n = noise('pink', at, at + 0.5), e = G(0); env(e.gain, at, [[0, 0.3 * lvl], [0.45, 0.0001]], true); send(chain(n, F('bandpass', 900, 0.8), e, P(pan)), { air: 0.3 }); }
+    }
+    else if (w === 'swing') { const b = o.big ?? 0.6; swoosh(at, 420, 85, 0.5 + 0.2 * b, (0.35 + 0.4 * b) * nr, { pan, kind: 'brown', air: 0.35 }); swoosh(at + 0.05, 1800, 500, 0.35, 0.1 * b * nr, { pan }); play('swoosh', { at, gain: 0.6 * b * nr, rate: 0.55, pan }); }
+    else if (w === 'impact' || w === 'land' || w === 'rockHit') { const b = o.big ?? 1; boomAt(at, (0.55 + 0.45 * b) * nr, pan, 1.6 + 1.6 * b); debris(0.4 + 0.5 * b * nr, pan); }
+    else if (w === 'crash') { debris(0.5 * (o.big ?? 1) * nr, pan); thud(at, 0.4 * nr, 0.5, mix); play('rockbreak', { at, gain: 0.6 * nr, rate: 0.8, pan }); }
+    else if (w === 'hurt') { thud(at, 0.35 + 0.4 * (o.big ?? 0.3), 0.5, mix); play('struck', { at, gain: 0.4 * nr, rate: 0.6, pan }); }
+    else if (w === 'stagger') thud(at, 0.5, 0.8, mix);
+    else if (w === 'jump') { thud(at, 0.6 * nr, 0.6, mix); swoosh(at, 300, 900, 0.6, 0.25 * nr, { pan, kind: 'brown' }); }
+    else if (w === 'leap') thud(at, 0.25 * nr, 0.4, mix);
+    else if (w === 'tear') { const n = noise('brown', at, at + 0.9), bp = F('bandpass', 180, 1.5), e = G(0); env(e.gain, at, [[0, 0.0001], [0.1, 0.7 * nr], [0.85, 0.0001]], true); send(chain(n, bp, shaper(3), e, P(pan)), { air: 0.3 }); play('rockup', { at, gain: 0.8 * nr, rate: 0.7, pan }); }
+    // (the wheel's second notch: the ratchet and the iron again, less of it)
+    else if (w === 'notch') clank(at, 0.5 * Math.max(0.55, nr), pan, 0.8);
+    // (his arms brought across him; what he turns aside with the flat of the blade; and what he takes hold of)
+    else if (w === 'guard') { swoosh(at, 500, 160, 0.25, 0.2 * nr, { pan, kind: 'brown' }); clicks(at + 0.1, 1, 0, 0.25 * nr, pan, 1400); }
+    else if (w === 'deflect') { steel(at, 1318, 0.1 * nr, 0.9, mix); swoosh(at, 2200, 420, 0.25, 0.25 * nr, { pan }); thud(at, 0.3 * nr, 0.3, mix); play('shing', { at, gain: 0.5 * nr, pan }); }
+    else if (w === 'burst') { thud(at, 0.75 * nr, 0.5, mix); swoosh(at, 240, 1100, 0.5, 0.45 * nr, { pan, kind: 'brown', air: 0.3 }); debris(0.25 * nr, pan); }
+    else if (w === 'plant') { thud(at, 0.7 * nr, 0.6, mix); debris(0.3 * nr, pan); }
+    else if (w === 'seize') { thud(at, 0.7, 0.4, mix); clicks(at, 2, 0.03, 0.4, pan, 1100); play('struck', { at, gain: 0.6, rate: 0.6, pan }); }
+    // (a piece broken out of him: a dry crack, and crumbs of it)
+    else if (w === 'break') { clicks(at, 1, 0, 0.7 * nr, pan, 1200); clicks(at + 0.03, 4, 0.035, 0.22 * nr, pan, 2000); thud(at, 0.35 * nr, 0.35, mix); play('rockbreak', { at, gain: 0.4 * nr, rate: 1.25, pan }); }
+    // (his forearm taken off: the air cut, a heavy crack, and the weight of it gone)
+    else if (w === 'sever') { swoosh(at, 2600, 300, 0.3, 0.3 * nr, { pan }); clicks(at + 0.03, 3, 0.02, 0.9 * nr, pan, 900); thud(at + 0.03, 0.8 * nr, 0.7, mix); play('rockbreak', { at: at + 0.03, gain: 0.7 * nr, rate: 0.7, pan }); }
+    // (mended, under the wheel's clank: the cracking of him run backward, rising, and shut)
+    else if (w === 'mend') {
+      const b = o.big ?? 0.5, n = noise('pink', at + 0.15, at + 1.1), bp = F('bandpass', 400, 2.2), e = G(0);
+      env(bp.frequency, at + 0.15, [[0, 350], [0.85, 2600]], true); env(e.gain, at + 0.15, [[0, 0.0001], [0.75, (0.12 + 0.2 * b) * nr], [0.9, 0.0001]], true); send(chain(n, bp, e, P(pan)), { air: 0.4 });
+      for (let i = 0; i < 12; i++) clicks(at + 0.2 + 0.8 * Math.sqrt(i / 12), 1, 0, (0.06 + 0.02 * i) * (0.5 + b) * nr, pan, 1500 + 180 * i);
+      thud(at + 1.05, 0.3 * b * nr, 0.3, mix);
+    }
+    else if (w === 'throw') swoosh(at, 260, 120, 0.7, 0.4 * nr, { pan, kind: 'brown' });
+    else if (w === 'cut') {
+      // the world cut: a ringing too high for iron, a crack, and the sheet tearing outward and away
+      steel(at, 2349, 0.06, 2.2, head); steel(at, 1174.7, 0.05, 1.6, head);
+      { const c = noise('white', at, at + 0.1), e = G(0); env(e.gain, at, [[0, 0.9], [0.09, 0.0001]], true); chain(c, F('highpass', 2500, 0.7), shaper(2), e, head); }
+      swoosh(at + 0.03, 3000, 220, 1.5, 0.45, { rise: 0.02, air: 0.6 }); boomAt(at + 0.1, 0.7, pan, 2.4); play('slash', { at, gain: 0.9, rate: 0.7 }); play('cuthit', { at: at + 0.12, gain: 0.8, rate: 0.6 });
+    }
+    else if (w === 'parried') { steel(at, 1661, 0.12, 1.2, mix); clank(at, 0.5, pan); swoosh(at, 2000, 300, 0.4, 0.3, { pan }); play('shing', { at, gain: 0.7, pan }); }
+    else if (w === 'howl') voiceBreath(at, 1.4, 0.35 * nr, 160, 260, pan);
+    else if (w === 'hurtYou') { const b = o.big ?? 0.5; thud(at, 0.5 + 0.5 * b, 0.6, head); play('struck', { at, gain: 0.6 * b + 0.2, rate: 0.7, to: head }); const os = O('sine', 2900), e = G(0); env(e.gain, at, [[0, 0.0001], [0.03, 0.02 * b], [1.2, 0.0001]], true); chain(os, e, ringing); os.start(at); os.stop(at + 1.3); }
+    else if (w === 'felled') { duck(at, 0.15, 1.6); thud(at, 1.0, 1.4, head); const os = O('sine', 3300), e = G(0); env(e.gain, at, [[0, 0.0001], [0.05, 0.05], [3.4, 0.0001]], true); chain(os, e, ringing); os.start(at); os.stop(at + 3.5); play('struck', { at, gain: 0.9, rate: 0.5, to: head }); }
+    else if (w === 'void' || w === 'sink' || w === 'depart' || w === 'dissolve') {
+      const os = O('sine', 110), e = G(0); env(os.frequency, at, [[0, 110], [3, 41]], true); env(e.gain, at, [[0, 0.0001], [0.6, 0.18], [3, 0.0001]], true); chain(os, e, P(pan)); send(e, { air: 0.5, hills: 0.5 }); os.start(at); os.stop(at + 3.1);
+      const n = noise('brown', at, at + 3), e2 = G(0); env(e2.gain, at, [[0, 0.0001], [1.5, 0.3 * nr], [3, 0.0001]], true); send(chain(n, F('lowpass', 300, 0.7), e2, P(pan)), { air: 0.4 });
+    }
+    else if (w === 'fall') { duck(at, 0.25, 1.2); boomAt(at, 0.8, pan, 3); clank(at + 0.1, 0.7, pan, 1.2); }
+    else if (w === 'kneel') boomAt(at, 0.8 * nr, pan, 2.2);
+    else if (w === 'spin') { let when = at; for (let i = 0; i < 34; i++) { const gap = 0.13 * Math.exp(-i * 0.09) + 0.03 + 0.12 * Math.max(0, (i - 22) / 12) ** 2; clicks(when, 1, 0, 0.3, pan, 1600); when += gap; } }
+    else if (w === 'halt') { clank(at, 1.4, pan, 1.6); duck(at + 0.05, 0.3, 2.2); }
+    else if (w === 'subjugated') { for (const [f, d] of [[110, 0], [164.8, 0.5], [220, 1.0], [277.2, 1.5]]) bell(at + d, f, 0.09, 6, mix); }
+    else if (w === 'allyRise') { bell(at, 110, 0.12, 4, mix, pan); clicks(at + 0.6, 4, 0.12, 0.1, pan, 2600); }
+    else if (w === 'order') clicks(at, 2, 0.05, 0.25, pan, 1800);
+  }
+  /** His presence, while he is there: a pressure under hearing; and the meadow's own sounds stepping back. */
+  function mahoragaFeed(m, dt) {
+    const at = t(), hushK = m.hush ?? 0, alive = m.presence ?? 0;
+    bedsHush.gain.setTargetAtTime(1 - 0.94 * hushK, at, 0.5);
+    if (hushK > 0.3) hushed(4, 6);
+    if (alive > 0 && !mhPres) {
+      const v = { bus: G(0), stuff: [] }; send(v.bus, { air: 0.2 });
+      for (const [f, g] of [[30.9, 0.6], [46.2, 0.35], [61.7, 0.1]]) { const o = O('sine', f), e = G(g); chain(o, e, v.bus); o.start(at); v.stuff.push(o); }
+      const n = noise('brown', at), ng = G(0.25); chain(n, F('lowpass', 140, 0.7), ng, v.bus); v.stuff.push(n); waver(ng, at, 0, [0.21, 0.37], 0.2);
+      mhPres = v;
+    }
+    if (mhPres) {
+      mhPres.bus.gain.setTargetAtTime(alive * (0.08 + 0.32 * (m.near ?? 0)), at, 0.4);
+      if (alive <= 0) { const v = mhPres; mhPres = null; v.bus.gain.setTargetAtTime(0, at, 0.5); for (const s of v.stuff) { try { s.stop(at + 2); } catch { /* done */ } } }
+    }
+    void dt;
+  }
   function cue(what, o) {
+    if (what === 'mahoraga') { mahoragaCue(o); return; }
     if (what.startsWith('gather')) { moonCue(what, o); return; }
     const at = t();
     // The Cleave: a soft glowing swoosh while the line is drawn; let go, a short ringing swoosh like a blade drawn,
@@ -1385,7 +1565,8 @@ export function createSound({ offline = 0 } = {}) {
     cue, stepsAt,
     /** Whether a recording is there to be played. */
     has: (name) => Boolean(buffers[name]),
-    update(dt, { blast, hole, twister, time, ruin, camera, fire, cast, theirs, world, walker, gather }) {
+    update(dt, { blast, hole, twister, time, ruin, camera, fire, cast, theirs, world, walker, gather, mahoraga }) {
+      if (mahoraga) mahoragaFeed(mahoraga, dt);
       if (time) timeFeed(time, dt);
       const m = camera.matrixWorld.elements;
       eye.x = camera.position.x; eye.y = camera.position.y; eye.z = camera.position.z; eye.rx = m[0]; eye.rz = m[2];

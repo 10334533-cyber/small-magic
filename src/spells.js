@@ -41,6 +41,8 @@ export const SPELLS = [
   { key: 'time', name: 'Time', colour: '#ffd98a', pour: false, sides: 12 },
   { key: 'cleave', name: 'Cleave', colour: '#fff1c9', pour: false, sides: 2 },
   { key: 'purple', name: 'Hollow Purple', colour: '#b46bff', pour: false, sides: 6 },
+  // (on -: the Ten Shadows, held through the words; Oddava's, mahoraga.js)
+  { key: 'mahoraga', name: 'Mahoraga', colour: '#e6d6ae', pour: false, sides: 8, art: false },
   { key: 'colossus', name: 'Colossus', colour: '#ffd27a', pour: false, sides: 10, sandbox: true },
 ].filter((s) => s.key !== 'colossus' || COLOSSUS);
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
@@ -49,7 +51,7 @@ export const COOL = { slash: 0.7, sky: 5, skybreak: 4, zoltraak: 2, great: 20, c
 /** The other button's spell, for each that has one (it waits on its own). */
 const ALT = { sky: 'skybreak', cleave: 'slash', zoltraak: 'great', barrier: 'sphere', red: 'redshot' };
 
-export function createSpells({ blueMoon = null, world, air, fx, fire, staff, beam, ruin, blast, hole, twister, time, cleave, giant, purple, domain, barrier, zoltraak, grid, gojo, earth, camera, walker, dom, onSelect }) {
+export function createSpells({ mahoraga = null, entities = null, blueMoon = null, world, air, fx, fire, staff, beam, ruin, blast, hole, twister, time, cleave, giant, purple, domain, barrier, zoltraak, grid, gojo, earth, camera, walker, dom, onSelect }) {
   const U = air.uniforms, rnd = fx.rnd, cols = SPELLS.map((s) => new THREE.Color(s.colour));
   const dir = V(0, 0, -1), tip = V(0, 0, 0), tmp = V(0, 0, 0), flat = V(0, 0, 0);
   const bolts = [], gusts = [], flash = { x: 0, y: -999, z: 0, power: 0, r: 1, c: [1, 1, 1] }, shock = { x: 0, z: 0, r: 1, power: 0 };
@@ -61,11 +63,11 @@ export function createSpells({ blueMoon = null, world, air, fx, fire, staff, bea
     if (blueHeld) { blueHeld = false; blueMoon?.release(); }
     // (while a domain is held, another spell's key says whose it is, and the spell in hand stays as it is)
     if (SPELLS[selected]?.key === 'domain' && domain?.choose(SPELLS[((i % SPELLS.length) + SPELLS.length) % SPELLS.length].key)) return;
-    if (time && time.phase !== 'idle' && ((i % SPELLS.length) + SPELLS.length) % SPELLS.length !== selected) time.end(); if (channel) { channel = false; blast.cancel(); } if (tether) { tether = false; hole.release(); } if (leash) { leash = false; twister.release(); } cleave?.cancel(); purple?.cancel(); domain?.cancel(); barrier?.cancel(); zoltraak?.cancel(); earth?.cancel(); sky?.cancel(); if (giant?.busy && giant.phase !== 'after') giant.clear(); selected = ((i % SPELLS.length) + SPELLS.length) % SPELLS.length; hold = 0; onSelect?.(selected); };
+    if (time && time.phase !== 'idle' && ((i % SPELLS.length) + SPELLS.length) % SPELLS.length !== selected) time.end(); if (channel) { channel = false; blast.cancel(); } if (tether) { tether = false; hole.release(); } if (leash) { leash = false; twister.release(); } cleave?.cancel(); purple?.cancel(); domain?.cancel(); barrier?.cancel(); zoltraak?.cancel(); earth?.cancel(); sky?.cancel(); mahoraga?.cancel(); if (giant?.busy && giant.phase !== 'after') giant.clear(); selected = ((i % SPELLS.length) + SPELLS.length) % SPELLS.length; hold = 0; onSelect?.(selected); };
   if (dom) {
     dom.addEventListener('mousedown', (e) => { if (e.button === 0 && document.pointerLockElement === dom) down = true; });
     addEventListener('mouseup', (e) => { if (e.button === 0) down = false; });
-    addEventListener('keydown', (e) => { const n = ['Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5', 'Digit6', 'Digit7', 'Digit8', 'Digit9', 'Digit0'].indexOf(e.code); if (n >= 0 && n < SPELLS.length && !meleeOn && n !== taken) select(n); });
+    addEventListener('keydown', (e) => { const n = ['Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5', 'Digit6', 'Digit7', 'Digit8', 'Digit9', 'Digit0', 'Minus'].indexOf(e.code); if (n >= 0 && n < SPELLS.length && !meleeOn && n !== taken) { if (!e.repeat && n === selected && SPELLS[n].key === 'mahoraga') mahoraga?.toggle(); select(n); } });
     addEventListener('keydown', (e) => { if (e.code === 'Digit4') fourHeld = true; });
     addEventListener('keyup', (e) => { if (e.code === 'Digit4') fourHeld = false; });
     addEventListener('blur', () => { fourHeld = false; });
@@ -161,8 +163,10 @@ export function createSpells({ blueMoon = null, world, air, fx, fire, staff, bea
     get busy() { return bolts.length + gusts.length; },
     /** What is in the air: the fire bolts ({ p, v }) and the gusts ({ x, z, dx, dz, wide }), for whoever would get out of their way. */
     get bolts() { return bolts; }, get gusts() { return gusts; },
+    /** Something has struck a bolt out of its way: it goes off that way (Mahoraga's blade). */
+    turnAside(b, way) { const i = bolts.indexOf(b); if (i < 0) return false; b.v.copy(way); b.life = Math.max(b.life ?? 0, 3.2); return true; },
     /** Whatever is being cast or is in the air comes to nothing (the world is being put back). */
-    reset() { bolts.length = 0; gusts.length = 0; if (channel) { channel = false; blast.cancel(); } if (tether) { tether = false; hole.release(); } if (leash) { leash = false; twister.release(); } cleave?.clear(); grid?.clear(); giant?.clear(); purple?.clear(); gojo?.clear(); blueHeld = false; blueMoon?.clear(); earth?.clear(); sky?.clear(); domain?.clear(); barrier?.clear(); zoltraak?.clear(); down = false; hold = 0; cooldown = 0.4; flash.power = 0; shock.power = 0; },
+    reset() { bolts.length = 0; gusts.length = 0; if (channel) { channel = false; blast.cancel(); } if (tether) { tether = false; hole.release(); } if (leash) { leash = false; twister.release(); } cleave?.clear(); grid?.clear(); giant?.clear(); purple?.clear(); gojo?.clear(); blueHeld = false; blueMoon?.clear(); earth?.clear(); sky?.clear(); domain?.clear(); barrier?.clear(); zoltraak?.clear(); mahoraga?.clear(); down = false; hold = 0; cooldown = 0.4; flash.power = 0; shock.power = 0; },
     /** How bright the last burst still is to the eye, 0 to 1. */
     get glare() { return flash.power * flash.power * Math.max(0, 1 - Math.hypot(flash.x - camera.position.x, flash.z - camera.position.z) / 50); },
     blast, hole, twister, cleave, giant, purple, domain, barrier, zoltraak, grid, gojo,
@@ -175,6 +179,8 @@ export function createSpells({ blueMoon = null, world, air, fx, fire, staff, bea
       for (const k in cd) cd[k] = Math.max(0, cd[k] - realDt);
       const busyNow = blueHeld || Boolean(sky?.grabbing) || Boolean(sky?.charging) || Boolean(earth?.drawing) || (spell.key === 'zoltraak' && zoltraak && zoltraak.phase !== 'idle') || (spell.key === 'cleave' && cleave && cleave.phase !== 'idle') || (spell.key === 'barrier' && barrier?.phase === 'draw') || (spell.key === 'domain' && domain && domain.phase !== 'idle') || (spell.key === 'purple' && purple && (purple.phase === 'gather' || purple.phase === 'ready')) || (spell.key === 'time' && time && time.phase !== 'idle') || (spell.key === 'blue' && Boolean(gojo?.tracing));
       if (meleeOn || ((cd[spell.key] ?? 0) > 0 && !busyNow)) down = false;
+      // (held or felled by Mahoraga, nothing is cast: but the words go on being said)
+      if (mahoraga?.locked && !(spell.key === 'mahoraga' && mahoraga.phase === 'ritual')) down = false;
       if (meleeOn || (ALT[spell.key] && (cd[ALT[spell.key]] ?? 0) > 0)) altNow = false;
       const before = { z: zoltraak?.phase, c: cleave?.phase, b: barrier?.phase, d: domain?.phase, t: time?.phase, e: Boolean(earth?.drawing), bo: Boolean(gojo?.blueOpen) };
       camera.getWorldDirection(dir);
@@ -308,6 +314,12 @@ export function createSpells({ blueMoon = null, world, air, fx, fire, staff, bea
         if (purple.phase === 'gather') { power = 1.2 + 1.5 * purple.charge; circle = 0.3 + 0.7 * purple.charge; }
         else if (purple.phase === 'ready') { power = 2.8 + 0.4 * Math.sin(U.uNow.value * 22); circle = 1; }
         if (purple.fired) { kick = 1.8; cooldown = 1.2; cd.purple = COOL.purple; }
+        hold = 0;
+      } else if (spell.key === 'mahoraga' && mahoraga) {
+        // Mahoraga: held, the words are said; tamed and at their side, a press sends him where the staff points (mahoraga.js)
+        mahoraga.hold(down && (cooldown <= 0 || mahoraga.phase === 'ritual' || mahoraga.phase === 'ally'), dt, realDt, walker.feet, walker.yaw, hit.none ? null : hit.point);
+        if (mahoraga.phase === 'ritual') { const c = mahoraga.charge; power = 1.1 + 1.2 * c; circle = 0.3 + 0.7 * c; target = walker.feet; seal = 0.4 + 0.6 * c; U.uSeal.value.z = 1.6 + 4 * c; }
+        if (mahoraga.phase === 'ally' && down) { power = 1.6; circle = 0.6; if (!hit.none) { target = hit.point; seal = 0.8; U.uSeal.value.z = 4; } }
         hold = 0;
       } else if (spell.key === 'colossus' && giant) {
         // The Colossus: held, a giant is written behind them and raises his staff as they do; let go, his comes down (giant.js)
