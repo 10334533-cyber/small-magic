@@ -22,6 +22,8 @@ export const PHENOMENA = {
   // (this game's spells, each its own: what he learns of one is nothing against another)
   stone: { name: 'Earth' }, space: { name: 'Sky' }, cloth: { name: 'Cloth of the Sky' }, red: { name: 'Red' }, blue: { name: 'Blue' },
   zoltraak: { name: 'Zoltraak' }, shrine: { name: 'The Shrine' }, lattice: { name: 'Flying Cuts' }, barrage: { name: 'Black Cuts' }, stand: { name: 'The Stand' },
+  // (Sister Lize's, each its own: her fire, her bident, her chains, her glass, and her hands)
+  ember: { name: 'Embers' }, bident: { name: 'The Bident' }, chain: { name: 'Chains' }, vespers: { name: 'Vespers' }, ash: { name: 'Ash Hands' },
 };
 /** How much of a phenomenon still reaches it, at each step it has taken toward it. */
 export const RESIST = [1, 0.5, 0.24, 0.07, 0];

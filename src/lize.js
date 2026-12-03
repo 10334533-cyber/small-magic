@@ -716,7 +716,12 @@ function createShards({ scene, air, world }) {
 }
 
 // ===================================================================================== she
-export function createLize({ air, world, ruin, fx, fire, scene, camera, walker, entities, player, heard, spells: other = {}, compile = null }) {
+export function createLize({ air, world, ruin, fx, fire, scene, camera, walker: theirWalker, entities, player: you, heard, spells: other = {}, compile = null }) {
+  // Whoever she is against. It was only ever whoever plays; it may now be another she is against as well (Mahoraga,
+  // untamed, in the same place): `player` and `walker` below are whoever that is just now, in the one shape (an
+  // entity to be struck and held, and its feet), so that all she does to the one she does to the other. `you` is
+  // always whoever plays: their life, their eye, their leaving. (chooseFoe says which, and when it changes.)
+  let player = you, walker = theirWalker;
   const U = air.uniforms;
   const ground = (x, z) => Math.max(world.ground(x, z), world.water - 1.3);
   const say = (what, o = {}) => heard?.('lize', { what, ...o });
@@ -908,7 +913,28 @@ export function createLize({ air, world, ruin, fx, fire, scene, camera, walker, 
   const bodyAt = (x, y, z, out = V()) => { fwdOf(yaw, fwd); leftOf(yaw, side); return out.copy(me.pos).addScaledVector(side, x * S).addScaledVector(fwd, z * S).setY(me.pos.y + y * S); };
   const mid = (out = V()) => out.copy(me.pos).setY(me.pos.y + 1.05 * S);
   const target = () => player.pos;
-  const targetMid = (out = V()) => out.copy(player.pos).setY(player.pos.y + 1.0);
+  const targetMid = (out = V()) => out.copy(player.pos).setY(player.pos.y + (player === you ? 1.0 : 0.5 * (player.of?.height ?? 2)));
+  // ---- whom: whoever struck her last, if lately; else the nearer. Not changed while she has anyone, nor in the midst of a thing ----
+  let foeFor = 9, struckBy = null, struckAt = -99, foeClock = 0;
+  /** What a thing she does is, to one who learns what is done to him (Mahoraga: adaptation.js). */
+  const PHEN = { thrust: 'bident', sweep: 'bident', impale: 'bident', lance: 'bident', rush: 'bident', slashes: 'bident', flurry: 'bident', plunge: 'bident', skythrow: 'bident', vault: 'bident', chain: 'chain', chains: 'chain', snap: 'chain', vigil: 'vespers', stations: 'vespers', grab: 'ash', barrage: 'ash', punch: 'ash', kick: 'ash', flick: 'ash' };
+  const phen = () => PHEN[act?.kind] ?? 'ember';
+  function chooseFoe(dt) {
+    foeClock += dt; foeFor += dt;
+    const gone = player !== you && (player.felled || !player.alive);
+    if (!gone && (act || grabLock || player.held || !chains.idle || foeFor < 2.5)) return;
+    const near = (o) => Math.hypot(o.pos.x - me.pos.x, o.pos.z - me.pos.z) * (struckBy === o && foeClock - struckAt < 7 ? 0.35 : 1);
+    let best = you, bd = you.felled ? 1e9 : near(you);
+    for (const o of entities.list) {
+      if (o === me || o === you || !o.alive || !o.prey || o.prey.felled || !entities.hostile(me, o)) continue;
+      const d = near(o);
+      if (d < bd && Math.hypot(o.pos.x - me.pos.x, o.pos.z - me.pos.z) < 70) { bd = d; best = o; }
+    }
+    const want = best === you ? you : best.prey;
+    if (want === player) return;
+    if (grabLock) { if (player.held) player.release(me); grabLock = false; viewWant = 0; cineFov = 0; }
+    player = want; walker = best === you ? theirWalker : best.prey.walker; foeFor = 0;
+  }
 
   // ===================================================================================== going off
   /**
@@ -939,7 +965,7 @@ export function createLize({ air, world, ruin, fx, fire, scene, camera, walker, 
     }
     if (power > 0 && ruin) ruin.blast(tmp.copy(p), r * 0.85, power);
     for (const tr of world.trees ?? []) if (tr && Math.hypot(tr.x - p.x, tr.z - p.z) < r * 2.5) { tr.shake = 1; world.treeChanged?.(tr); }
-    if (hurt > 0 || push > 0) entities.harm({ kind: 'blow', at: p, r: r * 1.25, amount: hurt, push, lift, from: me, falloff: true });
+    if (hurt > 0 || push > 0) entities.harm({ kind: 'blow', at: p, r: r * 1.25, amount: hurt, push, lift, phenomenon: phen(), from: me, falloff: true });
     const near = Math.max(0, 1 - camera.position.distanceTo(p) / (25 + 8 * r));
     shake = Math.max(shake, (0.25 + 0.3 * r) * near);
     if (r >= 3.5) white = Math.max(white, 0.35 * near);
@@ -1147,7 +1173,7 @@ export function createLize({ air, world, ruin, fx, fire, scene, camera, walker, 
         if (!c.quick) for (let i = 1; i <= 7; i++) { const q = V().copy(c.eye).lerp(tmp2.copy(c.A).lerp(c.B, 0.5), i / 8), g = ground(q.x, q.z); if (Math.abs(q.y - g) < 2.2) { booms.tongue(q.x, g, q.z, 0.35 + 0.3 * Math.random(), 0.4 + 0.3 * Math.random(), 0, 0, 0, PALETTE.cinder, 0.7); if (i % 2) burnAt(q.x, q.z, 0.7, 1.2); } }
         for (const tr of world.trees ?? []) if (tr && inCut(c, V(tr.x, ground(tr.x, tr.z) + 2, tr.z))) { tr.shake = 1; world.treeChanged?.(tr); }
         if (!player.felled && inCut(c, targetMid(V()))) {
-          entities.harm({ kind: 'blow', at: targetMid(V()), r: 1.3, amount: c.quick ? 12 : 30, push: c.quick ? 6 : 10, lift: c.quick ? 2 : 5, from: me });
+          entities.harm({ kind: 'blow', at: targetMid(V()), r: 1.3, amount: c.quick ? 12 : 30, push: c.quick ? 6 : 10, lift: c.quick ? 2 : 5, phenomenon: phen(), from: me });
           booms.burst(targetMid(V()), 1.2, PALETTE.warm, 0.3); shake = Math.max(shake, 0.8);
         }
       } else {
@@ -1336,7 +1362,7 @@ export function createLize({ air, world, ruin, fx, fire, scene, camera, walker, 
       const inBy = Math.min(far - (DOME_R - 2.6), 34 * dt);
       walker.feet.x -= (dx / far) * inBy; walker.feet.z -= (dz / far) * inBy;
       walker.vel.x -= (dx / far) * 9 * dt * 10; walker.vel.z -= (dz / far) * 9 * dt * 10;
-      if (Math.random() < dt * 4) entities.harm({ kind: 'fire', at: targetMid(V()), r: 1.5, amount: 4, from: me });
+      if (Math.random() < dt * 4) entities.harm({ kind: 'fire', at: targetMid(V()), r: 1.5, amount: 4, phenomenon: phen(), from: me });
     }
     // ---- its end: three cleaves traced through them at once; then the glass goes, pane by pane, and the stone after it, and falls ----
     if (breaking) {
@@ -1392,6 +1418,9 @@ export function createLize({ air, world, ruin, fx, fire, scene, camera, walker, 
   function takes(h) {
     if (!me.alive || phase !== 'fight') return;
     let amount = h.amount ?? 0;
+    // (a blow from a body, another's: it is the weight of him behind it, not what it would be to one who plays)
+    if (h.kind === 'blow' || h.kind === 'shock') amount *= 7;
+    if (amount > 3 && h.from) { const by = h.from.faction === 'player' ? you : entities.list.includes(h.from) ? h.from : null; if (by) { struckBy = by; struckAt = foeClock; } }
     // (gone to ash, between one place and the next, nothing reaches her)
     if (veil > 0.6) return;
     if (guard > 0) amount *= 0.25;
@@ -1576,7 +1605,7 @@ export function createLize({ air, world, ruin, fx, fire, scene, camera, walker, 
       fwdOf(yaw, fwd);
       const q = targetMid(V()).sub(mid(V())), along = q.x * fwd.x + q.z * fwd.z, off = Math.hypot(q.x - fwd.x * along, q.z - fwd.z * along);
       if (!(along > -0.4 && along < reach && off < 1.15 && Math.abs(q.y) < 1.8)) return false;
-      if (sear) player.burn?.(amount * (player.most / 100)); else entities.harm({ kind: 'blow', at: targetMid(V()), r: 1.2, amount, push, lift, from: me });
+      if (sear) player.burn?.(amount * (player.most / 100)); else entities.harm({ kind: 'blow', at: targetMid(V()), r: 1.2, amount, push, lift, phenomenon: phen(), from: me });
       booms.burst(targetMid(V()), sear ? 0.6 : 1.1, PALETTE.warm, 0.2); shake = Math.max(shake, sear ? 0.25 : 0.6);
       return true;
     };
@@ -1585,7 +1614,7 @@ export function createLize({ air, world, ruin, fx, fire, scene, camera, walker, 
       fwdOf(yaw, fwd);
       const q = targetMid(V()).sub(mid(V())), h = Math.hypot(q.x, q.z);
       if (h > reach || Math.abs(q.y) > 1.8 || (h > 0.9 && (q.x * fwd.x + q.z * fwd.z) / h < 0.05)) return false;
-      entities.harm({ kind: 'blow', at: targetMid(V()), r: 1.2, amount, push, lift, from: me }); booms.burst(targetMid(V()), 1.0, PALETTE.warm, 0.2); shake = Math.max(shake, 0.5);
+      entities.harm({ kind: 'blow', at: targetMid(V()), r: 1.2, amount, push, lift, phenomenon: phen(), from: me }); booms.burst(targetMid(V()), 1.0, PALETTE.warm, 0.2); shake = Math.max(shake, 0.5);
       return true;
     };
     // (down out of the air behind her bident, the way it points: true when its points have reached the ground)
@@ -1678,7 +1707,7 @@ export function createLize({ air, world, ruin, fx, fire, scene, camera, walker, 
         if (once('draw', 0.48)) {
           phase2 = true; lifeMax = LIFE * 3; life = lifeMax; vespers.rise(me.pos);
           // (and whoever called her can take three times as much too)
-          player.most = 300;
+          you.most = 300;
           hud?.two(true); hud?.name(HP_NAME2); hud?.life(1);
           white = Math.max(white, 0.45); shake = Math.max(shake, 1.1); say('bang', { p: mid() });
           for (let i = 0; i < 10; i++) { const ang = (i / 10) * TAU, q = V(me.pos.x + Math.sin(ang) * 2.4, ground(me.pos.x, me.pos.z) + 0.5, me.pos.z + Math.cos(ang) * 2.4); later(i * 0.025, () => boom(q, 1.6, { hurt: 10, push: 14, lift: 5, power: 0.3, dark: 0, quiet: i > 0, pal: i % 2 ? PALETTE.cinder : PALETTE.warm })); }
@@ -1971,7 +2000,7 @@ export function createLize({ air, world, ruin, fx, fire, scene, camera, walker, 
           fwdOf(yaw, fwd);
           const q = tmp2.copy(targetMid(tmp3)).sub(mid(tmp)), along = q.x * fwd.x + q.z * fwd.z, off = Math.hypot(q.x - fwd.x * along, q.z - fwd.z * along);
           for (let i = 1; i <= 5; i++) { const pt = bodyAt(-0.1, 1.1, 0.6 + i * 0.62, V()); booms.tongue(pt.x, pt.y - 0.3, pt.z, 0.3 + 0.25 * Math.random(), 0.4, fwd.x * 6, 0, fwd.z * 6, i % 2 ? PALETTE.warm : PALETTE.cinder, 0.9); }
-          if (along > -0.4 && along < 4.4 && off < 1.15 && Math.abs(q.y) < 1.8) { entities.harm({ kind: 'blow', at: targetMid(V()), r: 1.2, amount: 24, push: 20, lift: 5, from: me }); booms.burst(targetMid(V()), 1.1, PALETTE.warm, 0.2); shake = Math.max(shake, 0.6); }
+          if (along > -0.4 && along < 4.4 && off < 1.15 && Math.abs(q.y) < 1.8) { entities.harm({ kind: 'blow', at: targetMid(V()), r: 1.2, amount: 24, push: 20, lift: 5, phenomenon: phen(), from: me }); booms.burst(targetMid(V()), 1.1, PALETTE.warm, 0.2); shake = Math.max(shake, 0.6); }
           const g = bodyAt(-0.1, 0, 3.4, V()); burnAt(g.x, g.z, 1, 1.4);
         }
         break;
@@ -1986,7 +2015,7 @@ export function createLize({ air, world, ruin, fx, fire, scene, camera, walker, 
         if (u > 0.3 && u < 0.78) { a.puff = (a.puff ?? 0) - dt; if (a.puff <= 0) { a.puff = 0.028; booms.tongue(spearTip.x, spearTip.y - 0.35, spearTip.z, 0.35 + 0.3 * Math.random(), 0.4, 0, 0, 0, Math.random() < 0.4 ? PALETTE.cinder : PALETTE.warm, 0.9); } }
         if (once('ghost', 0.4)) body.ghost();
         if (once('hit', 0.55)) {
-          if (d < 4.3 && Math.abs(targetMid(tmp3).y - mid(tmp2).y) < 1.7) { entities.harm({ kind: 'blow', at: targetMid(V()), r: 1.2, amount: 22, push: 17, lift: 7, from: me }); shake = Math.max(shake, 0.5); }
+          if (d < 4.3 && Math.abs(targetMid(tmp3).y - mid(tmp2).y) < 1.7) { entities.harm({ kind: 'blow', at: targetMid(V()), r: 1.2, amount: 22, push: 17, lift: 7, phenomenon: phen(), from: me }); shake = Math.max(shake, 0.5); }
           for (let i = 0; i < 10; i += 2) { const ang = (i / 10) * TAU; burnAt(me.pos.x + Math.sin(ang) * 3.4, me.pos.z + Math.cos(ang) * 3.4, 0.8, 1.2); }
           say('slam', { p: me.pos.clone() });
         }
@@ -2010,8 +2039,8 @@ export function createLize({ air, world, ruin, fx, fire, scene, camera, walker, 
           W.hips = [0, -0.1, 0.14]; W.chest = [20, -16, 0]; W.head = [-14, 0, 0]; W.armR = { at: [-0.1, 1.15, 0.72], bend: [-1, -0.5, 0] }; spearW = [0.03, 0.02, 1];
           if (mid(tmp3).distanceTo(Tm) < 2.7 && Math.abs(Tm.y - mid(tmp3).y) < 2) {
             if (player.hold(me)) {
-              a.stage = 'hold'; a.s = 0; vel.set(0, 0, 0); grabLock = true; viewWant = 1; shake = Math.max(shake, 0.9); white = Math.max(white, 0.2);
-              entities.harm({ kind: 'blow', at: Tm.clone(), r: 1.2, amount: 12, from: me }); booms.burst(Tm.clone(), 1.0, PALETTE.warm, 0.2); say('bang', { p: Tm.clone() });
+              a.stage = 'hold'; a.s = 0; vel.set(0, 0, 0); grabLock = true; viewWant = player === you ? 1 : 0; shake = Math.max(shake, 0.9); white = Math.max(white, 0.2);
+              entities.harm({ kind: 'blow', at: Tm.clone(), r: 1.2, amount: 12, phenomenon: phen(), from: me }); booms.burst(Tm.clone(), 1.0, PALETTE.warm, 0.2); say('bang', { p: Tm.clone() });
               a.side = Math.random() < 0.5 ? 1 : -1; a.camYaw = yaw; leftOf(yaw, side);
               a.camSide = (camera.position.x - player.pos.x) * side.x + (camera.position.z - player.pos.z) * side.z >= 0 ? 1 : -1;
             } else { a.stage = 'after'; a.s = 0; }
@@ -2408,7 +2437,7 @@ export function createLize({ air, world, ruin, fx, fire, scene, camera, walker, 
             if (player.hold(me)) {
               a.stage = 'hold'; a.hold = 0; a.ang = Math.atan2(T.z - me.pos.z, T.x - me.pos.x); a.cam = Math.atan2(camera.position.z - me.pos.z, camera.position.x - me.pos.x); a.next = 0;
               a.C = me.pos.clone(); a.C.y = Math.max(me.pos.y, ground(me.pos.x, me.pos.z) + 5); hover = 1; hoverY = a.C.y; vel.set(0, 0, 0);
-              grabLock = true; viewWant = 1; shake = Math.max(shake, 0.6); say('bang', { p: T.clone() });
+              grabLock = true; viewWant = player === you ? 1 : 0; shake = Math.max(shake, 0.6); say('bang', { p: T.clone() });
             } else { act = null; break; }
           }
           if (a.go > 0.9) { act = null; break; }
@@ -2446,7 +2475,7 @@ export function createLize({ air, world, ruin, fx, fire, scene, camera, walker, 
             player.release(me);
             const out = V(Math.cos(a.ang), 0, Math.sin(a.ang));
             walker.vel.set(out.x * 14, -24, out.z * 14); walker.grounded = false;
-            entities.harm({ kind: 'blow', at: T.clone(), r: 1.5, amount: 14, from: me });
+            entities.harm({ kind: 'blow', at: T.clone(), r: 1.5, amount: 14, phenomenon: phen(), from: me });
             a.stage = 'thrown'; a.thrown = 0; hover = 0; a.tuck = 0; boom(T.clone(), 1.8, { power: 0, pal: PALETTE.warm });
             say('throw', { p: T.clone() });
           }
@@ -2818,7 +2847,7 @@ export function createLize({ air, world, ruin, fx, fire, scene, camera, walker, 
     get at() { return me.pos; },
     view,
     /** (for looking into what she is doing) */
-    get debug() { return { phase, act: act ? `${act.kind} ${(act.t / act.dur).toFixed(2)}` : '-', life: Math.round(life), y: +me.pos.y.toFixed(2), grounded, vel: +Math.hypot(vel.x, vel.z).toFixed(1), veil: +veil.toFixed(2), two: phase2, stage: act?.stage ?? '', ph: act?.ph ?? '', n: act?.n ?? 0, chained: +chains.bound.toFixed(1), vigil: dom.on ? +dom.k.toFixed(2) : 0, burns: burns.length }; },
+    get debug() { return { foe: player === you ? 'you' : player.name, phase, act: act ? `${act.kind} ${(act.t / act.dur).toFixed(2)}` : '-', life: Math.round(life), y: +me.pos.y.toFixed(2), grounded, vel: +Math.hypot(vel.x, vel.z).toFixed(1), veil: +veil.toFixed(2), two: phase2, stage: act?.stage ?? '', ph: act?.ph ?? '', n: act?.n ?? 0, chained: +chains.bound.toFixed(1), vigil: dom.on ? +dom.k.toFixed(2) : 0, burns: burns.length }; },
     get pieces() { return 0; },
     get sundered() { return false; },
     get body() { return body; },
@@ -2858,7 +2887,7 @@ export function createLize({ air, world, ruin, fx, fire, scene, camera, walker, 
       for (const b of bombs) { b.on = false; b.m.visible = false; }
       for (const m of marks) { m.on = false; m.m.visible = false; }
       if (body) { body.root.visible = false; body.own.uGone.value = 0; body.own.uFuse.value = 0; body.ghostsClear(); if (body.bident) body.bident.mesh.visible = false; }
-      phase2 = false; lifeMax = LIFE; spearShow = 0; spearLoose = null; chains.clear(); vespers.clear(); hud?.two(false); hud?.name(HP_NAME); if (player.most !== 100) player.most = 100;
+      phase2 = false; lifeMax = LIFE; spearShow = 0; spearLoose = null; chains.clear(); vespers.clear(); hud?.two(false); hud?.name(HP_NAME); if (you.most !== 100) you.most = 100; player = you; walker = theirWalker; foeFor = 9; struckBy = null;
       U.uPush.value[1].w = 0;
       hud?.show(false); hud?.quiet(); hud?.end(false); hud?.rage(false);
       cool = 0.6;
@@ -2886,7 +2915,8 @@ export function createLize({ air, world, ruin, fx, fire, scene, camera, walker, 
       rage = 1 - life / lifeMax;
       body.own.uAnger.value = smooth(rage, 0.55, 0.85) * 0.5;
       hud?.life(clamp(life / lifeMax, 0, 1)); hud?.rage(life / lifeMax < 0.42);
-      if (player.felled) { depart(); return; }
+      if (you.felled) { depart(); return; }
+      chooseFoe(dt);
       // (she let go of them, whatever made her: the eye is theirs again)
       if (grabLock && act?.kind !== 'grab' && act?.kind !== 'impale') { if (player.held) player.release(me); grabLock = false; viewWant = 0; cineFov = 0; }
       shrineFrame(dt);
