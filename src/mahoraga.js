@@ -76,8 +76,13 @@ const lerp3 = (a, b, k) => [lerp(a[0], b[0], k), lerp(a[1], b[1], k), lerp(a[2],
 
 // (how tall he is stood, against how he is made: SCALE, and more as he adapts: `S` in each of him, below)
 const GROWS = 0.12, GROWN = 2.2;
-/** What he learns more slowly than the rest, and how much more slowly (what he is shown of it counts for so much). */
-const SLOWLY = {};
+/**
+ * What he learns at another pace than the rest (what he is shown of it counts for so much). Sister Lize's things, all
+ * of them faster: what she does is made to be taken by whoever plays, a little at a time and often, and at the pace
+ * of the rest he would be a quarter of an hour against her and never have learned two of them through (which is what
+ * wakes him). So he has her fire and her hands by a minute and a half or so of her, and is awake against her.
+ */
+const SLOWLY = { ember: 3.5, ash: 5, bident: 5.5, chain: 5.5, vespers: 5.5 };
 /** How fast he learns, of everything (what he is shown counts for so much): four times more slowly than he did. */
 const ADAPT_PACE = 0.25;
 /** Where it is kept, from one visit to the next, whether he has been subjugated, and how he is to come. */
@@ -996,7 +1001,8 @@ function createShikigami({ air, world, ruin, fx, fire, scene, camera, walker, en
     if (dealt > 30) say('hurt', { p: me.pos, kind, big: Math.min(1, dealt / 600) });
     // (what hurt him badly, and that he has not learned to stand against, rocks him)
     if (dealt > 240 && !unshaken && adapt.level(kind) < 2 && (!act || !['leap', 'stagger', 'thrown', 'aerial'].includes(act.kind))) begin('stagger', { heavy: dealt > 700 });
-    if (dealt > 140) { slow = Math.max(slow, 0.07); shake = Math.max(shake, 0.4 + dealt / 900); }
+    // (the world held a moment at a great blow: one of whoever plays'. Struck so by another, it only shakes, the less the further off)
+    if (dealt > 140) { const theirs = h.from && h.from !== player && h.from.faction !== 'player' && entities.list.includes(h.from); if (!theirs) slow = Math.max(slow, 0.07); shake = Math.max(shake, (0.4 + dealt / 900) * (theirs ? 0.5 * Math.max(0, 1 - camera.position.distanceTo(me.pos) / 32) : 1)); }
     if (life <= 0) die();
   }
   /** Whether what struck him came from before him. */

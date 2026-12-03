@@ -933,6 +933,7 @@ export function createLize({ air, world, ruin, fx, fire, scene, camera, walker: 
     const want = best === you ? you : best.prey;
     if (want === player) return;
     if (grabLock) { if (player.held) player.release(me); grabLock = false; viewWant = 0; cineFov = 0; }
+    if (!chains.idle) chains.clear();
     player = want; walker = best === you ? theirWalker : best.prey.walker; foeFor = 0;
   }
 
@@ -1047,7 +1048,11 @@ export function createLize({ air, world, ruin, fx, fire, scene, camera, walker: 
       for (let j = Math.floor(n + Math.random()); j > 0; j--) { const a = Math.random() * TAU, rr = b.r * Math.sqrt(Math.random()); booms.tongue(b.x + Math.cos(a) * rr, b.y + 0.12, b.z + Math.sin(a) * rr, 0.16 + 0.2 * Math.random(), 0.4 + 0.35 * Math.random(), rnd(0.8), 2 + Math.random() * 3, rnd(0.8), Math.random() < 0.3 ? PALETTE.cinder : PALETTE.warm, 0.45 + 0.4 * Math.random()); }
       if (Math.random() < dt * 5 * k) fx.spawn({ kind: 1, x: b.x + rnd(b.r), y: b.y + 0.2, z: b.z + rnd(b.r), vx: rnd(1), vy: 2 + Math.random() * 3, vz: rnd(1), life: 0.6 + 0.6 * Math.random(), size: [0.05, 0.02], colour: [1.8, 0.8, 0.25], grav: -3 });
       b.tick -= dt;
-      if (b.tick <= 0) { b.tick = 0.3; const P2 = player.pos; if (Math.hypot(P2.x - b.x, P2.z - b.z) < b.r + 0.3 && Math.abs(P2.y - b.y) < 1.4) player.burn?.(2.5 * (player.most / 100)); }
+      if (b.tick <= 0) {
+        b.tick = 0.3;
+        // (whoever stands in it: whoever she is against, and whoever plays if that is another)
+        for (const o of player === you ? [you] : [player, you]) { const P2 = o.pos; if (Math.hypot(P2.x - b.x, P2.z - b.z) < b.r + 0.3 && Math.abs(P2.y - b.y) < 1.4) o.burn?.(2.5 * (o.most / 100)); }
+      }
     }
   }
 
@@ -2840,14 +2845,18 @@ export function createLize({ air, world, ruin, fx, fire, scene, camera, walker: 
     toggle() { return false; },
     get life() { return life / lifeMax; },
     get charge() { return phase === 'ritual' ? clamp(held / COMMIT, 0, 1) : 0; },
-    get locked() { return lockK || grabLock; },
-    /** Whether whoever called her is in her chains: kept to the ground (no gust ridden in the air). */
-    get chained() { return chains.bound > 0; },
-    get pace() { return 1; }, get fov() { return 6 * fovK + fovShown; }, get shake() { return shake; }, get white() { return white; },
+    // (all of these are what whoever plays is given of her: their feet kept, their eye taken, their view drawn in. She
+    // may be against another just now (chooseFoe), and has hold of him, or has him in her chains: none of that is theirs.
+    // What shakes the ground still shakes it for them, the less the further off they stand; nothing goes white.)
+    get locked() { return lockK || (grabLock && player === you); },
+    /** Whether whoever plays is in her chains: kept to the ground (no gust ridden in the air). */
+    get chained() { return chains.bound > 0 && player === you; },
+    get pace() { return 1; }, get fov() { return (player === you ? 6 * fovK : 0) + fovShown; },
+    get shake() { return player === you ? shake : shake * 0.6 * Math.max(0, 1 - camera.position.distanceTo(me.pos) / 32); }, get white() { return player === you ? white : 0; },
     get at() { return me.pos; },
     view,
     /** (for looking into what she is doing) */
-    get debug() { return { foe: player === you ? 'you' : player.name, phase, act: act ? `${act.kind} ${(act.t / act.dur).toFixed(2)}` : '-', life: Math.round(life), y: +me.pos.y.toFixed(2), grounded, vel: +Math.hypot(vel.x, vel.z).toFixed(1), veil: +veil.toFixed(2), two: phase2, stage: act?.stage ?? '', ph: act?.ph ?? '', n: act?.n ?? 0, chained: +chains.bound.toFixed(1), vigil: dom.on ? +dom.k.toFixed(2) : 0, burns: burns.length }; },
+    get debug() { return { foe: player === you ? 'you' : player.name, phase, act: act ? `${act.kind} ${(act.t / act.dur).toFixed(2)}` : '-', life: Math.round(life), y: +me.pos.y.toFixed(2), grounded, vel: +Math.hypot(vel.x, vel.z).toFixed(1), veil: +veil.toFixed(2), two: phase2, stage: act?.stage ?? '', ph: act?.ph ?? '', n: act?.n ?? 0, chained: +chains.bound.toFixed(1), has: grabLock, vigil: dom.on ? +dom.k.toFixed(2) : 0, burns: burns.length }; },
     get pieces() { return 0; },
     get sundered() { return false; },
     get body() { return body; },
@@ -2900,7 +2909,7 @@ export function createLize({ air, world, ruin, fx, fire, scene, camera, walker: 
       pushT += dt; if (pushT > 0.5) U.uPush.value[1].w = Math.max(0, U.uPush.value[1].w - dt * 4);
       // (the eye taken, and given back: from rest to rest, never at speed from its first frame; and the view's narrowing never let go at once)
       viewT = clamp(viewT + (viewWant > viewT ? realDt / 0.8 : -realDt / 0.95), 0, 1); view.k = viewT * viewT * (3 - 2 * viewT);
-      fovShown += (cineFov - fovShown) * Math.min(1, realDt * 5);
+      fovShown += ((player === you ? cineFov : 0) - fovShown) * Math.min(1, realDt * 5);
       wrath += ((act?.kind === 'fireworks' ? 1 : 0) - wrath) * Math.min(1, realDt * (act?.kind === 'fireworks' ? 1.4 : 2.2));
       bombsFrame(dt); marksFrame(dt); queueFrame(dt); sparksFrame(dt); burnsFrame(dt); cleavesFrame(dt); domFrame(dt); shards.step(dt); ringsFrame(dt); chainsFrame(dt); vespers.frame(dt); body?.ghostsFrame(dt);
       if (!body) return;
