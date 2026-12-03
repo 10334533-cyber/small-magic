@@ -55,10 +55,12 @@ const DOME_R = 72, DOME_LIVE = 15, DOME_RISE = 1.9, DOME_FALL = 1.7;
 const GRAV = 24, RUN = 7.5;
 /** The taking of them in the air: how long she turns with them (s), three times round; and how fast they are let go at the ground (m/s). */
 const SPIN_FOR = 2.3, SPIN_THROWN = 62;
+/** Taken up into the air on her bident: how many times it is put through them at the last, each sooner than the one before. */
+const FLURRY_N = 14;
 const HP_NAME = 'Sister Lize · the Ember Veil', HP_NAME2 = 'Sister Lize · Bident of Vespers';
 /** How long each thing she does takes (s; 99: until it is done); how long before she does it again; which are not hurried when she is. */
-const DUR = { punch: 0.62, kick: 0.66, burst: 0.95, dash: 0.75, throw: 0.95, chain: 1.25, snap: 1.5, dive: 3.2, flick: 1.15, lance: 9, ashstep: 9, cleave: 1.0, stations: 99, barrage: 99, thrust: 0.7, sweep: 0.85, impale: 99, skystep: 99, vault: 99, plunge: 99, skythrow: 99, flurry: 99, chains: 99, rush: 99, slashes: 99, vigil: 3, fireworks: 7.6, grab: 99, ascend: 3.8 };
-const COOL = { punch: 1.2, kick: 1.6, burst: 6, dash: 2.2, throw: 3.6, chain: 5, snap: 4.5, dive: 7, flick: 4, lance: 5.5, ashstep: 4, cleave: 2.4, stations: 9, barrage: 6, impale: 9, thrust: 1.4, sweep: 2, skystep: 6, vault: 5, plunge: 6, skythrow: 8, flurry: 4.5, chains: 9, rush: 2.2, slashes: 2.4 };
+const DUR = { aerial: 99, punch: 0.62, kick: 0.66, burst: 0.95, dash: 0.75, throw: 0.95, chain: 1.25, snap: 1.5, dive: 3.2, flick: 1.15, lance: 9, ashstep: 9, cleave: 1.0, stations: 99, barrage: 99, thrust: 0.7, sweep: 0.85, impale: 99, skystep: 99, vault: 99, plunge: 99, skythrow: 99, flurry: 99, chains: 99, rush: 99, slashes: 99, vigil: 3, fireworks: 7.6, grab: 99, ascend: 3.8 };
+const COOL = { aerial: 9, punch: 1.2, kick: 1.6, burst: 6, dash: 2.2, throw: 3.6, chain: 5, snap: 4.5, dive: 7, flick: 4, lance: 5.5, ashstep: 4, cleave: 2.4, stations: 9, barrage: 6, impale: 9, thrust: 1.4, sweep: 2, skystep: 6, vault: 5, plunge: 6, skythrow: 8, flurry: 4.5, chains: 9, rush: 2.2, slashes: 2.4 };
 const FIXED = ['dive', 'lance', 'ashstep', 'stations', 'barrage', 'impale'];
 
 // (what is shown over the view is one, made once)
@@ -919,7 +921,7 @@ export function createLize({ air, world, ruin, fx, fire, scene, camera, walker: 
   // ---- whom: whoever struck her last, if lately; else the nearer. Not changed while she has anyone, nor in the midst of a thing ----
   let foeFor = 9, struckBy = null, struckAt = -99, foeClock = 0;
   /** What a thing she does is, to one who learns what is done to him (Mahoraga: adaptation.js). */
-  const PHEN = { thrust: 'bident', sweep: 'bident', impale: 'bident', lance: 'bident', rush: 'bident', slashes: 'bident', flurry: 'bident', plunge: 'bident', skythrow: 'bident', vault: 'bident', chain: 'chain', chains: 'chain', snap: 'chain', vigil: 'vespers', stations: 'vespers', grab: 'ash', barrage: 'ash', punch: 'ash', kick: 'ash', flick: 'ash' };
+  const PHEN = { thrust: 'bident', sweep: 'bident', impale: 'bident', lance: 'bident', rush: 'bident', slashes: 'bident', flurry: 'bident', plunge: 'bident', skythrow: 'bident', vault: 'bident', aerial: 'bident', chain: 'chain', chains: 'chain', snap: 'chain', vigil: 'vespers', stations: 'vespers', grab: 'ash', barrage: 'ash', punch: 'ash', kick: 'ash', flick: 'ash' };
   const phen = () => PHEN[act?.kind] ?? 'ember';
   function chooseFoe(dt) {
     foeClock += dt; foeFor += dt;
@@ -1567,15 +1569,15 @@ export function createLize({ air, world, ruin, fx, fire, scene, camera, walker: 
     const can = (kind, w) => { if ((coolOf[kind] ?? 0) <= 0 && w > 0) opts.push([kind, kind === lastAct ? w * 0.35 : w]); };
     if (phase2 && chains.bound > 0) {
       // (they are in her chains, kept to the ground: she comes to them, and it is her bident, close to, again and again)
-      if (d < 4.6) { can('slashes', 5); can('flurry', 4.4); can('thrust', 4); can('sweep', 3.2); can('impale', 1.6); can('plunge', 1); can('escape', 0.4); }
-      else if (d < 13) { can('rush', 7); can('slashes', 2.6); can('flurry', 2.4); can('thrust', 2); can('impale', 2); can('plunge', 1.6); can('skythrow', 1); can('barrage', 0.8); }
+      if (d < 4.6) { can('aerial', 3.4); can('slashes', 5); can('flurry', 4.4); can('thrust', 4); can('sweep', 3.2); can('impale', 1.6); can('plunge', 1); can('escape', 0.4); }
+      else if (d < 13) { can('aerial', 3); can('rush', 7); can('slashes', 2.6); can('flurry', 2.4); can('thrust', 2); can('impale', 2); can('plunge', 1.6); can('skythrow', 1); can('barrage', 0.8); }
       else { can('rush', 5); can('plunge', 2.4); can('skythrow', 2); can('barrage', 1); }
       if (!opts.length) { if (d > 4.6) { begin('rush', { dur: 99 }); return; } can('thrust', 1); }
     }
     else if (phase2) {
       // (with her bident: its point and its sweep close to; cleaves one on another, and the taking of them on its points, from further)
-      if (d < 4) { can('thrust', 3); can('flurry', 4); can('slashes', 4); can('sweep', 3); can('impale', 3); can('burst', 1.2); can('cleave', 1.6); can('escape', 1); can('plunge', 2.6); can('skystep', 2.4); can('vault', 1.6); }
-      else if (d < 14) { can('rush', 3); can('slashes', 2); can('ashstep', 2.2); can('barrage', 3.2); can('impale', 3); can('cleave', 1.8); can('stations', 2); can('lance', 1.2); can('flick', 1); can('snap', 1); can('thrust', 1.2); can('skystep', 4); can('plunge', 3.6); can('skythrow', 3.2); can('flurry', 2.4); can('vault', 1.8); }
+      if (d < 4) { can('aerial', 4); can('thrust', 3); can('flurry', 4); can('slashes', 4); can('sweep', 3); can('impale', 3); can('burst', 1.2); can('cleave', 1.6); can('escape', 1); can('plunge', 2.6); can('skystep', 2.4); can('vault', 1.6); }
+      else if (d < 14) { can('aerial', 3.2); can('rush', 3); can('slashes', 2); can('ashstep', 2.2); can('barrage', 3.2); can('impale', 3); can('cleave', 1.8); can('stations', 2); can('lance', 1.2); can('flick', 1); can('snap', 1); can('thrust', 1.2); can('skystep', 4); can('plunge', 3.6); can('skythrow', 3.2); can('flurry', 2.4); can('vault', 1.8); }
       else { can('ashstep', 2.6); can('barrage', 3); can('stations', 2.4); can('cleave', 1.8); can('dive', 1.2); can('lance', 1.5); can('snap', 1.2); can('skystep', 4); can('skythrow', 3.6); can('plunge', 3.2); }
     }
     else if (d < 3.6) { can('punch', 4); can('kick', 2.4); can('burst', 2.2); can('cleave', 2.4); can('escape', 1.4); can('vault', 3); can('skystep', 2.2); }
@@ -1949,6 +1951,159 @@ export function createLize({ air, world, ruin, fx, fire, scene, camera, walker: 
           } else { me.pos.addScaledVector(go, step / left); hoverY = me.pos.y; vel.set(0, 0, 0); yaw = Math.atan2(go.x, go.z); }
         }
         if (act === a && a.t > 6) { hover = 0; spearLoose = null; act = null; }
+        return;
+      }
+      case 'aerial': {
+        // To them, low; her bident brought up through them from under as she goes over backward, head over heels,
+        // up off the ground: and they are up there with her, and do not come down. Two times, or as many as five:
+        // over backward again to another side of them, and her bident through them from there, across, or down, or up.
+        // Then before them, level, and it is put through them again and again, each sooner after the last than the
+        // one before, until there is no telling one from the next; drawn right back, a breath; and the long one,
+        // all of her behind it, that sends them down at the ground. And she turns over once more, and is down.
+        armWant = 1; twoHand = true;
+        const Tm = targetMid(tmp2);
+        // (they are hers up there: where she has put them, and kept there)
+        const keep = () => { walker.feet.lerp(a.vTo, Math.min(1, dt * 11)); walker.vel.set(0, 0, 0); walker.grounded = false; walker.flying = false; };
+        const lost = () => !player.held || player.felled;
+        if (!a.stage) {
+          // (to them over the ground, as she rushes)
+          a.s = (a.s ?? 0) + dt; faceT(16); snap = 20; trail(dt, 0.07);
+          if (!a.done.go) { a.done.go = true; body.ghost(); ashOff(6); say('dive', { p: me.pos.clone() }); }
+          if (grounded && d > 3.2) { const l = Math.max(d, 0.01), sp = 21; vel.x += (toT.x / l * sp - vel.x) * Math.min(1, dt * 12); vel.z += (toT.z / l * sp - vel.z) * Math.min(1, dt * 12); }
+          W.hips = [0, -0.14, 0.1]; W.chest = [26, 10, 0]; W.head = [-14, -6, 0]; W.armR = { at: [-0.3, 0.92, -0.12], bend: [-0.6, -0.3, -1] }; spearW = [-0.35, -0.45, -0.8];
+          if (d < 3.4 || a.s > 0.8) { a.stage = 'wind'; a.s = 0; vel.multiplyScalar(0.3); }
+        } else if (a.stage === 'wind') {
+          // (low, turned from them, her bident down and back)
+          a.s += dt; faceT(16); snap = 18; spearSnap = 20;
+          W.hips = [0, -0.24, -0.04]; W.hipTurn = [0, 26, 0]; W.chest = [22, 26, 0]; W.head = [-10, -20, 0]; W.armR = { at: [-0.34, 0.84, -0.3], bend: [-1, -0.4, -0.4] }; spearW = [0.1, -0.55, 0.8];
+          if (Math.random() < 0.8) booms.tongue(spearTip.x + rnd(0.05), spearTip.y - 0.15, spearTip.z + rnd(0.05), 0.14 + 0.12 * Math.random(), 0.3, 0, 0, 0, PALETTE.pale, 1);
+          if (a.s > 0.2) {
+            a.stage = 'rise'; a.s = 0; a.from = me.pos.clone(); a.way = fwdOf(yaw, V()); a.has = false; a.vTo = V();
+            grounded = false; hover = 1; hoverY = me.pos.y; vel.set(0, 0, 0); ring(me.pos, 0.4, 3, 0.35); ashOff(8); body.ghost(); say('dive', { p: me.pos.clone() });
+          }
+        } else if (a.stage === 'rise') {
+          // (up through them, and over backward)
+          a.s += dt; a.tuck = 1; snap = 30; spearSnap = 40; trail(dt, 0.05);
+          const k2 = Math.min(1, a.s / 0.44), along = 1.3 * smooth(k2, 0, 0.3) - 2.5 * smooth(k2, 0.35, 1), el = lerp(-0.6, 2.2, smooth(k2, 0.08, 0.42));
+          me.pos.set(a.from.x + a.way.x * along, a.from.y + 4.4 * (1 - (1 - k2) * (1 - k2)), a.from.z + a.way.z * along); hoverY = me.pos.y; vel.set(0, 0, 0);
+          flip(TAU * smooth(k2, 0.22, 1));
+          W.hips = [0, 0, 0]; W.chest = [lerp(20, -24, smooth(k2, 0.1, 0.5)), 0, 0]; W.head = [-12, 0, 0];
+          W.armR = { at: [-0.14, lerp(0.9, 1.7, smooth(k2, 0.08, 0.42)), lerp(0.55, 0.2, smooth(k2, 0.2, 0.5))], bend: [-1, -0.5, 0] }; spearW = [0, Math.sin(el), Math.cos(el)];
+          if (k2 > 0.1 && k2 < 0.5 && Math.random() < 0.9) booms.tongue(spearTip.x, spearTip.y - 0.2, spearTip.z, 0.2 + 0.2 * Math.random(), 0.32, 0, 0, 0, Math.random() < 0.4 ? PALETTE.cinder : PALETTE.warm, 0.9);
+          if (k2 > 0.26 && !a.done.up) {
+            a.done.up = true;
+            const q = V().copy(Tm).sub(mid(V())), h = Math.hypot(q.x, q.z);
+            if (h < 4.6 && Math.abs(q.y) < 2.8 && (h < 1 || (q.x * a.way.x + q.z * a.way.z) / h > 0) && !player.felled && player.hold(me)) {
+              a.has = true; grabLock = true; viewWant = 0;
+              const F = walker.feet; a.vTo.set(F.x + a.way.x * 0.8, Math.max(ground(F.x, F.z) + 4.4, a.from.y + 3.8), F.z + a.way.z * 0.8);
+              player.burn?.(6 * (player.most / 100), me); booms.burst(Tm.clone(), 1.3, PALETTE.warm, 0.2); shake = Math.max(shake, 0.8); say('bang', { p: Tm.clone() });
+              for (let j = 0; j < 6; j++) booms.tongue(Tm.x + rnd(0.3), Tm.y - 0.6 + j * 0.5, Tm.z + rnd(0.3), 0.3 + 0.25 * Math.random(), 0.4, 0, 9, 0, j % 2 ? PALETTE.warm : PALETTE.cinder, 0.9);
+            }
+          }
+          if (a.has) { if (lost()) { a.has = false; } else keep(); }
+          if (k2 >= 1) {
+            if (a.has) { a.stage = 'cut'; a.s = 0; a.i = 0; a.n = (life / lifeMax < 0.5 ? 3 : 2) + Math.floor(Math.random() * (life / lifeMax < 0.5 ? 3 : 4)); a.ph = 'in'; a.set = false; a.turn = Math.random() < 0.5 ? 1 : -1; a.base = Math.atan2(me.pos.x - a.vTo.x, me.pos.z - a.vTo.z); }
+            else { a.stage = 'off'; a.s = 0; }
+          }
+        } else if (a.stage === 'cut') {
+          a.s += dt; a.tuck = 1;
+          if (lost()) { if (player.held) player.release(me); a.stage = 'off'; a.s = 0; return; }
+          keep();
+          const vc = tmp3.copy(a.vTo).setY(a.vTo.y + 1.0), kind = a.i % 3, sd = a.i % 2 ? -1 : 1;
+          if (a.ph === 'in') {
+            // (over backward, to another side of them: her bident drawn back for it as she comes round)
+            if (!a.set) { a.set = true; a.p0 = me.pos.clone(); a.base += a.turn * (1.8 + Math.random() * 0.7); a.p1 = V(vc.x + Math.sin(a.base) * 2.7, a.vTo.y + [0.7, 1.5, -0.7, 0.3, 1.1][a.i % 5], vc.z + Math.cos(a.base) * 2.7); a.p1.y = Math.max(a.p1.y, ground(a.p1.x, a.p1.z) + 1.5); }
+            const IN = Math.max(0.15, 0.22 - 0.02 * a.i), k2 = Math.min(1, a.s / IN), e = ease(k2);
+            me.pos.lerpVectors(a.p0, a.p1, e); me.pos.y += Math.sin(Math.PI * k2) * 1.0; hoverY = me.pos.y; vel.set(0, 0, 0);
+            yaw = Math.atan2(vc.x - me.pos.x, vc.z - me.pos.z); flip(TAU * e); snap = 26; spearSnap = 24; trail(dt, 0.05);
+            if (kind === 0) { W.chest = [8, 34 * sd, 0]; W.hipTurn = [0, 26 * sd, 0]; W.armR = { at: [-0.14 - 0.36 * sd, 1.24, 0.24], bend: [-0.4, -1, -0.2] }; spearW = [-Math.sin(1.9) * sd, 0.14, Math.cos(1.9)]; }
+            else if (kind === 1) { W.chest = [-22, 0, 0]; W.head = [-8, 0, 0]; W.armR = { at: [-0.12, 1.72, 0.04], bend: [-1, -0.5, 0] }; spearW = [0, Math.sin(2.05), Math.cos(2.05)]; }
+            else { W.chest = [22, 20, 0]; W.head = [-10, -14, 0]; W.armR = { at: [-0.3, 0.86, -0.2], bend: [-1, -0.4, -0.4] }; spearW = [0.08, -0.6, 0.8]; }
+            if (k2 >= 1) { a.ph = 'hit'; a.s = 0; body.ghost(); say('snap', { p: me.pos.clone() }); }
+          } else {
+            // (and through them: across, or down, or up)
+            const k2 = Math.min(1, a.s / 0.12), e = ease(k2); snap = 42; spearSnap = 44; hoverY = me.pos.y; vel.set(0, 0, 0);
+            yaw = Math.atan2(vc.x - me.pos.x, vc.z - me.pos.z);
+            if (kind === 0) { const th = lerp(-1.9, 1.9, e) * sd; W.hipTurn = [0, lerp(-30, 30, e) * sd, 0]; W.chest = [10, lerp(-38, 38, e) * sd, 0]; W.armR = { at: [-0.14 + 0.38 * Math.sin(th), 1.2, 0.3 + 0.22 * Math.cos(th)], bend: [-0.4, -1, -0.2] }; spearW = [Math.sin(th), 0.05, Math.cos(th)]; }
+            else if (kind === 1) { const el = lerp(2.05, -0.4, e); W.chest = [lerp(-22, 32, e), 0, 0]; W.head = [lerp(-8, 14, e), 0, 0]; W.armR = { at: [-0.12, lerp(1.72, 0.98, e), lerp(0.04, 0.62, e)], bend: [-1, -0.5, 0] }; spearW = [0, Math.sin(el), Math.cos(el)]; }
+            else { const el = lerp(-0.6, 1.9, e); W.chest = [lerp(22, -20, e), 0, 0]; W.head = [-10, 0, 0]; W.armR = { at: [-0.14, lerp(0.9, 1.68, e), lerp(0.55, 0.2, e)], bend: [-1, -0.5, 0] }; spearW = [0, Math.sin(el), Math.cos(el)]; }
+            if (Math.random() < 0.9) booms.tongue(spearTip.x, spearTip.y - 0.2, spearTip.z, 0.18 + 0.18 * Math.random(), 0.3, 0, 0, 0, Math.random() < 0.4 ? PALETTE.cinder : PALETTE.warm, 0.9);
+            if (k2 > 0.45 && !a.done['c' + a.i]) {
+              a.done['c' + a.i] = true;
+              player.burn?.(3 * (player.most / 100), me); booms.burst(Tm.clone(), 1.0, a.i % 2 ? PALETTE.cinder : PALETTE.warm, 0.2); shake = Math.max(shake, 0.5); say('bang', { p: Tm.clone() });
+              // (they are driven a little on by it, the way it went, and up)
+              const ax = vc.x - me.pos.x, az = vc.z - me.pos.z, al = Math.hypot(ax, az) || 1;
+              a.vTo.x += (ax / al) * 0.9; a.vTo.z += (az / al) * 0.9; a.vTo.y = Math.min(a.vTo.y + (kind === 1 ? -0.5 : 0.9), ground(a.vTo.x, a.vTo.z) + 11); a.vTo.y = Math.max(a.vTo.y, ground(a.vTo.x, a.vTo.z) + 3.4);
+              for (let j = 0; j < 5; j++) fx.spawn({ kind: 1, x: Tm.x, y: Tm.y, z: Tm.z, vx: (ax / al) * (8 + 8 * Math.random()) + rnd(4), vy: 2 + Math.random() * 6, vz: (az / al) * (8 + 8 * Math.random()) + rnd(4), life: 0.3 + 0.3 * Math.random(), size: [0.07, 0.03], colour: [1.9, 0.9, 0.3], grav: -9, drag: 1 });
+            }
+            if (a.s > 0.15) { a.i++; a.s = 0; a.set = false; if (a.i >= a.n) { a.stage = 'flurry'; a.gap = 0.22; a.next = 0.16; a.k = 0; a.since = 9; a.fw = V(vc.x - me.pos.x, 0, vc.z - me.pos.z).normalize(); } else a.ph = 'in'; }
+          }
+        } else if (a.stage === 'flurry' || a.stage === 'draw') {
+          a.s += dt; a.tuck = 1;
+          if (lost()) { if (player.held) player.release(me); a.stage = 'off'; a.s = 0; return; }
+          keep();
+          // (before them, level, her bident's length from them)
+          const sx = a.vTo.x - a.fw.x * 2.7, sz = a.vTo.z - a.fw.z * 2.7, sy = a.vTo.y + 1.0 - 1.05 * S, g = Math.min(1, dt * 12);
+          me.pos.x += (sx - me.pos.x) * g; me.pos.z += (sz - me.pos.z) * g; me.pos.y += (sy - me.pos.y) * g; hoverY = me.pos.y; vel.set(0, 0, 0);
+          yaw += wrap(Math.atan2(a.fw.x, a.fw.z) - yaw) * Math.min(1, dt * 16);
+          if (a.stage === 'flurry') {
+            // (put through them, and again, and again: each sooner after the last)
+            a.next -= dt; a.since += dt;
+            if (a.next <= 0) {
+              a.k++; a.since = 0; a.next = a.gap; a.gap = Math.max(0.045, a.gap * 0.86); a.hgt = [0, 0.16, -0.12, 0.2, -0.06, 0.1][a.k % 6];
+              const quick = clamp((0.22 - a.gap) / 0.17, 0, 1);
+              player.burn?.(0.6 * (player.most / 100), me); booms.burst(Tm.clone(), 0.5 + 0.3 * quick, a.k % 2 ? PALETTE.warm : PALETTE.pale, 0.15); shake = Math.max(shake, 0.2 + 0.35 * quick);
+              if (a.gap > 0.08 || a.k % 2 === 0) say('snap', { p: me.pos.clone() });
+              if (a.k % 3 === 0) body.ghost();
+              fwdOf(yaw, fwd);
+              for (let j = 1; j <= 4; j++) { const pt = bodyAt(-0.1, 1.1 + a.hgt, 0.9 + j * 0.85, V()); booms.tongue(pt.x, pt.y - 0.25, pt.z, 0.13 + 0.13 * Math.random() + 0.08 * quick, 0.24, fwd.x * 7, 0, fwd.z * 7, j % 2 ? PALETTE.warm : PALETTE.cinder, 0.9); }
+              // (sparks out of the back of them, and they are borne back a little by each)
+              for (let j = 0; j < 2 + Math.round(3 * quick); j++) fx.spawn({ kind: 1, x: Tm.x, y: Tm.y + rnd(0.4), z: Tm.z, vx: fwd.x * (10 + 12 * Math.random()) + rnd(3), vy: rnd(4), vz: fwd.z * (10 + 12 * Math.random()) + rnd(3), life: 0.2 + 0.25 * Math.random(), size: [0.07, 0.03], colour: [1.9, 0.95, 0.35], drag: 1.5 });
+              a.vTo.x += a.fw.x * 0.14; a.vTo.z += a.fw.z * 0.14;
+              if (a.k >= FLURRY_N) { a.stage = 'draw'; a.s = 0; }
+            }
+            const out = Math.sin(Math.min(1, (a.since / Math.max(a.gap, 0.06)) * 1.4) * Math.PI), hgt = a.hgt ?? 0;
+            snap = 46; spearSnap = 46;
+            W.hips = [0, -0.06, 0.06 * out]; W.hipTurn = [0, 16 - 28 * out, 0]; W.chest = [12, 16 - 30 * out, 0]; W.head = [-4, -10 + 10 * out, 0];
+            W.armR = { at: [-0.14, 1.12 + hgt * out, lerp(-0.12, 0.72, out)], bend: [-1, -0.5, -0.2 * (1 - out)] }; spearW = [0.05 * (a.k % 2 ? 1 : -1), hgt, 1];
+          } else {
+            // (drawn right back, turned side on to them, its points alight: a breath)
+            snap = 13; spearSnap = 15;
+            W.hips = [0, -0.1, -0.1]; W.hipTurn = [0, 30, 0]; W.chest = [18, 28, 0]; W.head = [-8, -22, 0]; W.armR = { at: [-0.34, 1.0, -0.34], bend: [-1, -0.4, -0.3] }; spearW = [0.06, 0.03, 1];
+            if (Math.random() < 0.95) booms.tongue(spearTip.x + rnd(0.06), spearTip.y - 0.15, spearTip.z + rnd(0.06), 0.18 + 0.16 * Math.random(), 0.3, 0, 0, 0, PALETTE.pale, 1);
+            if (a.s > 0.34) { a.stage = 'last'; a.s = 0; a.p0 = me.pos.clone(); body.ghost(); say('dive', { p: me.pos.clone() }); }
+          }
+        } else if (a.stage === 'last') {
+          // (the long one: all of her behind it, through where they are; and they go down at the ground)
+          a.s += dt; a.tuck = 1; snap = 44; spearSnap = 44; trail(dt, 0.04);
+          const k2 = Math.min(1, a.s / 0.11);
+          me.pos.set(a.p0.x + a.fw.x * 4.6 * k2, a.p0.y, a.p0.z + a.fw.z * 4.6 * k2); hoverY = me.pos.y; vel.set(0, 0, 0);
+          W.hips = [0, -0.06, 0.16]; W.hipTurn = [0, -18, 0]; W.chest = [20, -20, 0]; W.head = [-12, 0, 0]; W.armR = { at: [-0.1, 1.15, 0.72], bend: [-1, -0.5, 0] }; spearW = [0.03, -0.04, 1];
+          if (!a.done.last && k2 > 0.4) {
+            a.done.last = true;
+            if (player.held) {
+              player.release(me); walker.vel.set(a.fw.x * 22, -36, a.fw.z * 22); walker.grounded = false;
+              player.burn?.(8 * (player.most / 100));
+            }
+            boom(Tm.clone(), 2.3, { power: 0.5, pal: PALETTE.pale, dark: 0.2 }); shake = Math.max(shake, 0.95); white = Math.max(white, 0.12); say('slam', { p: Tm.clone() });
+            fwdOf(yaw, fwd); for (let j = 1; j <= 7; j++) { const pt = bodyAt(-0.1, 1.1, 0.6 + j * 0.8, V()); booms.tongue(pt.x, pt.y - 0.3, pt.z, 0.32 + 0.28 * Math.random(), 0.45, fwd.x * 7, 0, fwd.z * 7, j % 2 ? PALETTE.warm : PALETTE.cinder, 0.9); }
+          } else if (!a.done.last) keep();
+          if (a.s > 0.3) { a.stage = 'off'; a.s = 0; }
+        } else {
+          // (once more over backward, and down to the ground)
+          if (!a.off) {
+            a.off = true; a.s = 0; grabLock = false; a.p0 = me.pos.clone(); fwdOf(yaw, fwd);
+            let far = 3.2; while (far > 0.4 && !standable(me.pos.x - fwd.x * far, me.pos.z - fwd.z * far)) far -= 1;
+            a.p1 = V(me.pos.x - fwd.x * far, 0, me.pos.z - fwd.z * far); a.p1.y = ground(a.p1.x, a.p1.z); a.len = clamp(0.28 + (a.p0.y - a.p1.y) * 0.035, 0.3, 0.6);
+          }
+          a.s += dt; a.tuck = 1; snap = 16;
+          const k2 = Math.min(1, a.s / a.len);
+          me.pos.lerpVectors(a.p0, a.p1, k2); me.pos.y = lerp(a.p0.y, a.p1.y, k2 * k2) + 0.9 * Math.sin(Math.PI * Math.min(1, k2 * 1.6)) * (1 - k2); hoverY = me.pos.y; vel.set(0, 0, 0);
+          flip(TAU * ease(Math.min(1, k2 * 1.15)));
+          W.chest = [14, 0, 0]; W.armR = { at: [-0.3, 1.0, 0.1], bend: [-1, -0.4, -0.3] }; spearW = [-0.4, 0.5, 0.6]; W.armL = { at: [0.45, 1.15, 0], bend: [1, -0.3, -0.5] };
+          if (k2 >= 1) { hover = 0; grounded = true; me.pos.copy(a.p1); leanOn = false; ring(me.pos, 0.4, 3, 0.4); ashOff(8, 0.5); say('land', { p: me.pos.clone(), big: 0.4 }); act = null; begin('land', { dur: 0.3 }); }
+        }
+        if (act === a && a.t > 10) { if (player.held) player.release(me); grabLock = false; hover = 0; act = null; }
         return;
       }
       case 'flurry': {
@@ -2433,6 +2588,8 @@ export function createLize({ air, world, ruin, fx, fire, scene, camera, walker: 
         // moving; as they come up to speed they are drawn out level and further from her, her arm at its length, and
         // she is drawn the other way by them, leant back against it, her legs and her other arm flung out behind
         // her; the two of them go round the place between them, not round her. Let go, she is thrown back by it.
+        // With her bident it is not her hand that has them: they are on its points, at the end of it, both her hands
+        // on its shaft, and go round her at all its length; and are let go off it.
         const T = targetMid(tmp2);
         if (!a.stage) {
           a.stage = 'go'; a.go = 0;
@@ -2451,8 +2608,8 @@ export function createLize({ air, world, ruin, fx, fire, scene, camera, walker: 
               a.stage = 'hold'; a.hold = 0; a.psi0 = Math.atan2(T.x - me.pos.x, T.z - me.pos.z); a.turn = Math.random() < 0.5 ? 1 : -1; a.cam = Math.atan2(camera.position.z - me.pos.z, camera.position.x - me.pos.x); a.next = 0;
               // (the slant of it: over to one side or another, a little or nearly on end; and which hand has them: the one her bident is not in)
               { const b = Math.random() * TAU; a.tilt = new THREE.Quaternion().setFromAxisAngle(V(Math.cos(b), 0, Math.sin(b)), 0.3 + 0.95 * Math.random()); }
-              a.hand = phase2 ? 1 : -1; a.dir = V(); a.at = V(); a.laps = 0; a.plane = new THREE.Quaternion(); a.w = 0;
-              a.C = me.pos.clone(); a.C.y = Math.max(me.pos.y, ground(me.pos.x, me.pos.z) + 5); hover = 1; hoverY = a.C.y; vel.set(0, 0, 0);
+              a.spear = Boolean(phase2 && body.bident); a.dir = V(); a.at = V(); a.out = V(); a.laps = 0; a.plane = new THREE.Quaternion(); a.w = 0;
+              a.C = me.pos.clone(); a.C.y = Math.max(me.pos.y, ground(me.pos.x, me.pos.z) + (a.spear ? 6.2 : 5)); hover = 1; hoverY = a.C.y; vel.set(0, 0, 0);
               grabLock = true; viewWant = player === you ? 1 : 0; shake = Math.max(shake, 0.6); say('bang', { p: T.clone() });
             } else { act = null; break; }
           }
@@ -2468,21 +2625,29 @@ export function createLize({ air, world, ruin, fx, fire, scene, camera, walker: 
           a.dir.set(Math.sin(yaw), 0, Math.cos(yaw)).applyQuaternion(a.plane);
           leanOn = true; leanQ.setFromAxisAngle(leftOf(yaw, leanAxis), -back).premultiply(a.plane);
           // (she is drawn out from the middle of it, the other way from them: the more the faster)
-          const off = (0.1 + 0.55 * cf) * S, lag = Math.min(1, dt * 16);
+          const off = (a.spear ? 0.16 + 0.75 * cf : 0.1 + 0.55 * cf) * S, lag = Math.min(1, dt * 16);
           me.pos.x += (a.C.x - a.dir.x * off - me.pos.x) * lag; me.pos.z += (a.C.z - a.dir.z * off - me.pos.z) * lag; me.pos.y += (a.C.y - a.dir.y * off - me.pos.y) * lag; hoverY = me.pos.y; vel.set(0, 0, 0);
           // (they: hanging from her hand at first, below it; drawn out level, and further, as they go faster)
-          const sag = 1.5 * (1 - cf) ** 2 * on, R = (1.28 + 0.5 * cf) * S, c = mid(tmp3);
-          a.at.copy(a.dir).setY(a.dir.y - sag).normalize();
+          const sag = (a.spear ? 0.9 : 1.5) * (1 - cf) ** 2 * on, R = a.spear ? (0.5 + body.bident.tip) * S + 0.3 : (1.28 + 0.5 * cf) * S, c = mid(tmp3);
+          a.at.copy(a.dir).setY(a.dir.y - sag).normalize(); a.out.copy(a.at);
           // (their head to her hand, their feet away from her)
           if (player === you) { carry.on = true; carry.want.setFromUnitVectors(UP, carry.way.copy(a.at).negate()); }
           a.at.multiplyScalar(R).add(c); a.at.y = Math.max(a.at.y - 1.0, ground(a.at.x, a.at.z) + 0.1);
           walker.feet.lerp(a.at, a.hold < 0.3 ? Math.min(1, dt * 14) : 1);
           walker.vel.set(0, 0, 0); walker.grounded = false; walker.flying = false;
           // (one arm out to them, at its length; the other flung back and out; her head turned to them; her feet out behind her)
-          const hs = a.hand;
-          W.hips = [0, 0.04, 0]; W.hipTurn = [0, -12 * hs, 0]; W.chest = [-6, -18 * hs, 4 * hs * cf]; W.neck = [6, 8 * hs, 0]; W.head = [10 + 14 * cf, 12 * hs, 0];
-          const hold = { at: [0.07 * hs, 1.32 - 0.62 * back - 0.42 * sag, 0.84 - 0.12 * sag], bend: [hs, -0.25, -0.2] }, free = { at: [-(0.46 + 0.22 * cf) * hs, 1.1 + 0.22 * cf, -0.3 - 0.2 * cf], bend: [-hs, -0.3, -0.6] };
-          if (hs > 0) { W.armL = hold; W.armR = free; spearW = [-0.35, -0.2 + 0.25 * cf, -0.9]; spearSnap = 14; } else { W.armR = hold; W.armL = free; }
+          if (a.spear) {
+            // (both hands on its shaft, it out before her to them, the way they hang from it; her head down between her arms)
+            twoHand = true; armWant = 1; spearSnap = 60; fwdOf(yaw, fwd); leftOf(yaw, side);
+            spearW = [a.out.x * side.x + a.out.z * side.z, a.out.y, a.out.x * fwd.x + a.out.z * fwd.z];
+            W.hips = [0, 0.04, 0]; W.hipTurn = [0, 14, 0]; W.chest = [-4 - 8 * cf, 16, 0]; W.neck = [6, -8, 0]; W.head = [12 + 12 * cf, -10, 0];
+            W.armR = { at: [-0.12, 1.2 - 0.55 * back - 0.3 * sag, 0.46], bend: [-1, -0.5, 0] };
+            if (Math.random() < 0.5 + 0.5 * cf) booms.tongue(lerp(c.x, T.x, 0.75) + rnd(0.1), lerp(c.y, T.y, 0.75), lerp(c.z, T.z, 0.75) + rnd(0.1), 0.12 + 0.12 * Math.random(), 0.26, 0, 0, 0, Math.random() < 0.4 ? PALETTE.cinder : PALETTE.warm, 0.9);
+          } else {
+            const hs = -1;
+            W.hips = [0, 0.04, 0]; W.hipTurn = [0, -12 * hs, 0]; W.chest = [-6, -18 * hs, 4 * hs * cf]; W.neck = [6, 8 * hs, 0]; W.head = [10 + 14 * cf, 12 * hs, 0];
+            W.armR = { at: [0.07 * hs, 1.32 - 0.62 * back - 0.42 * sag, 0.84 - 0.12 * sag], bend: [hs, -0.25, -0.2] }; W.armL = { at: [-(0.46 + 0.22 * cf) * hs, 1.1 + 0.22 * cf, -0.3 - 0.2 * cf], bend: [-hs, -0.3, -0.6] };
+          }
           snap = 20; a.tuck = 1; a.trail = cf;
           // (the air torn by them as they go, and it is felt)
           if (cf > 0.12 && Math.random() < 0.5 + 0.5 * cf) { const sp = a.w * R * a.turn; fx.spawn({ kind: 5, x: T.x + rnd(0.4), y: T.y + rnd(0.5), z: T.z + rnd(0.4), vx: Math.cos(yaw) * sp * 0.5, vy: 0, vz: -Math.sin(yaw) * sp * 0.5, life: 0.16 + 0.12 * Math.random(), size: [0.02, 0.02], colour: [1, 0.9, 0.75], alpha: 0.5, rot: 30 + 40 * cf }); }
@@ -2532,8 +2697,8 @@ export function createLize({ air, world, ruin, fx, fire, scene, camera, walker: 
           a.w *= Math.exp(-dt * 5); yaw += a.turn * a.w * dt;
           if (a.thrown < 0.45) { const left = 1 - smooth(a.thrown, 0, 0.45); leanOn = true; a.plane.identity().slerp(a.tilt, left); leanQ.setFromAxisAngle(leftOf(yaw, leanAxis), -0.5 * left).premultiply(a.plane); a.trail = left; }
           view.target.lerp(walker.feet, Math.min(1, dt * 6));
-          W.chest = [22, 10 * a.hand, 0]; W.head = [14, 0, 0];
-          if (a.hand > 0) { W.armL = { at: [0.2, 0.8, 0.5], bend: [1, 0, -0.3] }; W.armR = { at: [-0.45, 1.2, -0.3], bend: [-1, 0, -0.3] }; } else { W.armR = { at: [-0.2, 0.8, 0.5], bend: [-1, 0, -0.3] }; W.armL = { at: [0.45, 1.2, -0.3], bend: [1, 0, -0.3] }; }
+          W.chest = [22, -10, 0]; W.head = [14, 0, 0];
+          if (a.spear) { twoHand = true; spearSnap = 30; spearW = [0.1, -0.75, 0.65]; W.armR = { at: [-0.14, 0.95, 0.5], bend: [-1, -0.5, 0] }; } else { W.armR = { at: [-0.2, 0.8, 0.5], bend: [-1, 0, -0.3] }; W.armL = { at: [0.45, 1.2, -0.3], bend: [1, 0, -0.3] }; }
           if (walker.grounded || a.thrown > 1.6) {
             // (they hit the ground, and it goes up under them; and she is already coming, her arm afire)
             const f = walker.feet.clone();
@@ -2990,7 +3155,7 @@ export function createLize({ air, world, ruin, fx, fire, scene, camera, walker: 
       if (you.felled) { depart(); return; }
       chooseFoe(dt);
       // (she let go of them, whatever made her: the eye is theirs again)
-      if (grabLock && act?.kind !== 'grab' && act?.kind !== 'impale') { if (player.held) player.release(me); grabLock = false; viewWant = 0; cineFov = 0; }
+      if (grabLock && act?.kind !== 'grab' && act?.kind !== 'impale' && act?.kind !== 'aerial') { if (player.held) player.release(me); grabLock = false; viewWant = 0; cineFov = 0; }
       shrineFrame(dt);
       for (const k in coolOf) coolOf[k] -= dt;
       stance(dt);
@@ -3007,7 +3172,7 @@ export function createLize({ air, world, ruin, fx, fire, scene, camera, walker: 
       // (they are up in the air, near enough: she goes up and takes them)
       if ((!act || ['run', 'flinch', 'land', 'snap', 'throw', 'flick', 'chain', 'hop'].includes(act.kind)) && (coolOf.grab ?? 0) <= 0 && !still && aloft() && Math.hypot(target().x - me.pos.x, target().z - me.pos.z) < 20) { coolOf.grab = 11; begin('grab', { dur: 99 }); }
       fissWant = act && !['run', 'flinch', 'land', 'hop'].includes(act.kind) ? 1 : 0.4;
-      if (!['lance', 'ashstep', 'stations', 'cleave', 'barrage', 'thrust', 'sweep', 'impale', 'skystep', 'vault', 'plunge', 'skythrow', 'flurry', 'chains', 'rush', 'slashes', 'fireworks'].includes(act?.kind)) armWant = 0;
+      if (!['lance', 'ashstep', 'stations', 'cleave', 'barrage', 'thrust', 'sweep', 'impale', 'skystep', 'vault', 'plunge', 'skythrow', 'flurry', 'chains', 'rush', 'slashes', 'fireworks', 'aerial'].includes(act?.kind)) armWant = 0;
       if (act?.kind !== 'ashstep' && act?.kind !== 'stations' && act?.stage !== 'combo') veilWant = 0;
       me.solid = veil < 0.6;
       if (act) actFrame(dt);
