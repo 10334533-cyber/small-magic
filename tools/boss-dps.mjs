@@ -1,20 +1,20 @@
 // What each of the two great foes takes from whoever stands against them, a second: Mahoraga (untamed, put there with
 // no ritual) and Sister Lize (as she is first, and after she takes up her bident), against one who stands still and
 // one who goes round them at a run. Headless, a frame at a time; they are made whole again whenever they are low.
-//   node tools/boss-dps.mjs [--url http://127.0.0.1:5550/] [--secs 40] [--only mahoraga,awake,lize,lize2]   (awake: Mahoraga with two spells learned to their end)
+//   node tools/boss-dps.mjs [--url http://127.0.0.1:5550/] [--secs 40] [--only mahoraga,awake,lize,lize2] [--map shibuya]   (awake: Mahoraga with two spells learned to their end)
 // Runs dist/ as served (npm run serve).
 import { chromium } from 'playwright-core';
 
 const args = process.argv.slice(2);
 const val = (n, d) => { const i = args.indexOf(`--${n}`); return i >= 0 ? args[i + 1] : d; };
-const url = val('url', 'http://127.0.0.1:5550/'), secs = Number(val('secs', '40')), only = val('only', 'mahoraga,lize,lize2').split(',');
+const url = val('url', 'http://127.0.0.1:5550/'), secs = Number(val('secs', '40')), only = val('only', 'mahoraga,lize,lize2').split(','), map = val('map', '');
 const b = await chromium.launch({ executablePath: process.env.CHROME, headless: true, args: ['--mute-audio', '--ignore-gpu-blocklist', '--use-angle=d3d11', '--enable-gpu'] });
 const errors = [];
 for (const who of only) for (const how of ['still', 'round']) {
   const p = await b.newPage({ viewport: { width: 640, height: 360 } });
   p.on('pageerror', (e) => errors.push(`${who}: ${e.message.slice(0, 300)}`));
   await p.addInitScript(() => { try { localStorage.removeItem('small-magic.mahoraga'); } catch { /* */ } });
-  await p.goto(`${url}?capture&nopad&nosound`);
+  await p.goto(`${url}?capture&nopad&nosound${map ? `&map=${map}` : ''}`);
   await p.waitForFunction(() => window.lab?.mahoraga?.ready && window.lab?.lize?.ready !== false, null, { timeout: 180000 });
   await p.evaluate(({ who }) => {
     const { lab, lab: { THREE } } = window;

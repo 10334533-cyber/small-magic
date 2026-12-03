@@ -334,7 +334,7 @@ export function createLance({ air, world, ruin, fx, fire, scene, camera, heard }
             // (where it skims water, the water is thrown up in a sheet either side)
             if (gy < world.water && orb.p.y - Rnow < world.water + 0.2) for (let i = 0; i < 10; i++) { const s = Math.random() < 0.5 ? -1 : 1; tmp.set(-way.z, 0, way.x).multiplyScalar(s); fx.spawn({ kind: 2, x: orb.p.x + tmp.x * Rnow, y: world.water + 0.3, z: orb.p.z + tmp.z * Rnow, vx: tmp.x * (4 + 6 * Math.random()) + way.x * 5, vy: 4 + 6 * Math.random(), vz: tmp.z * (4 + 6 * Math.random()) + way.z * 5, life: 1.2 + Math.random(), size: [0.8, 3.2], colour: [0.9, 0.93, 1], alpha: 0.5, drag: 0.8 }); }
           }
-          const off = Math.max(Math.abs(orb.p.x - MAP.x0 - MAP.size / 2), Math.abs(orb.p.z - MAP.z0 - MAP.size / 2)) > MAP.size / 2 + 40;
+          const off = Math.max(Math.abs(orb.p.x - MAP.x0 - MAP.size / 2), Math.abs(orb.p.z - MAP.z0 - MAP.size / 2)) > Math.max(MAP.size / 2, world.edge ?? 0) + 40;
           if (travelled > RANGE * (1 + 0.25 * more) || off || orb.p.y > 160) { phase = 'fade'; age = 0; heard?.('lance', { what: 'end' }); if (bored.length && world.digs) stats.cells += bore([bored[bored.length - 1], [orb.p.x, orb.p.y, orb.p.z]], Rnow * 0.97); }
         } else {
           // at the end of its way: it goes on a little, and goes out, drawn in on itself

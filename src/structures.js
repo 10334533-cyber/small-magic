@@ -16,6 +16,7 @@
 // Inside `plan` the measures are the physics' own: x east, y north (the meadow's z, the other way about), z up.
 import { Builder, frame, len, lerp3, norm, sub } from './physics/builder.ts';
 import { CITY } from './place.js';
+import { CARS, LAMPS, LOTS, PLAN, STOREY } from './city.js';
 
 const S2 = Math.SQRT1_2;
 /** Where each stands (x, z). */
@@ -439,7 +440,7 @@ export function plan(gnd, trees = [], parts = []) {
   // What falls must land on something: squares of ground five metres across, each as high as the meadow is there.
   b.group = 'ground';
   const T = 5, seen = new Set();
-  for (const [wx, wz] of Object.values(SITES)) for (let i = Math.floor((wx - 24) / T); i <= Math.floor((wx + 24) / T); i++) for (let j = Math.floor((wz - 24) / T); j <= Math.floor((wz + 24) / T); j++) {
+  if (!CITY) for (const [wx, wz] of Object.values(SITES)) for (let i = Math.floor((wx - 24) / T); i <= Math.floor((wx + 24) / T); i++) for (let j = Math.floor((wz - 24) / T); j <= Math.floor((wz + 24) / T); j++) {
     if (seen.has(i + ',' + j)) continue;
     seen.add(i + ',' + j);
     const top = gnd((i + 0.5) * T, (j + 0.5) * T) - 0.08;
@@ -454,14 +455,21 @@ export function plan(gnd, trees = [], parts = []) {
     top -= 0.1;
     b.span('ground', [x0, -(z0 + T), top - 6], [x0 + T, -z0, top], { fixed: true, manual: true, role: 'ground' });
   };
-  for (let i = Math.floor(-145 / T2); i <= Math.floor(145 / T2); i++) for (let j = Math.floor(-149 / T2); j <= Math.floor(141 / T2); j++) {
+  // (the city is level, and far wider: squares of twelve metres where its ground can be dug (the middle of it, as far
+  // as the picture of the ground's height reaches), and of twenty beyond, out to where anything can be thrown)
+  if (CITY) {
+    const far = PLAN.EDGE + 34, flat = (x0, z0, T) => { const top = gnd(x0 + T / 2, z0 + T / 2) - 0.1; b.span('ground', [x0, -(z0 + T), top - 6], [x0 + T, -z0, top], { fixed: true, manual: true, role: 'ground' }); };
+    for (let i = -16; i < 16; i++) for (let j = -16; j < 16; j++) if (Math.hypot((i + 0.5) * 12, (j + 0.5) * 12) < far + 9) flat(i * 12, j * 12, 12);
+    for (let i = -16; i < 16; i++) for (let j = -16; j < 16; j++) { const cx = (i + 0.5) * 20, cz = (j + 0.5) * 20; if (Math.max(Math.abs(cx), Math.abs(cz)) > 181 && Math.hypot(cx, cz) < far + 15) flat(i * 20, j * 20, 20); }
+    // (where the two meet, at the edge of what can be dug, they lie one over the other for a few metres: no harm)
+  } else for (let i = Math.floor(-145 / T2); i <= Math.floor(145 / T2); i++) for (let j = Math.floor(-149 / T2); j <= Math.floor(141 / T2); j++) {
     const cx = (i + 0.5) * T2, cz = (j + 0.5) * T2;
     if (Math.hypot(cx, cz + 4) > 145 || Object.values(SITES).some(([wx, wz]) => Math.abs(cx - wx) < 20 && Math.abs(cz - wz) < 20)) continue;
     square(i * T2, j * T2, T2, 1);
   }
   // (and far under all of it, one floor: whatever slips through the ground where it has been dug comes to rest there, out of sight, and the physics can rest too)
   b.group = 'ground';
-  b.span('ground', [-170, -170, -16], [170, 170, -14], { fixed: true, manual: true, role: 'bedrock' });
+  { const far = CITY ? PLAN.EDGE + 75 : 170; b.span('ground', [-far, -far, -16], [far, far, -14], { fixed: true, manual: true, role: 'bedrock' }); }
   // ============================================================================================================ earth
   // What the ground is broken into, when it is broken: sods (a slab of earth with its turf on it) and clods. They are
   // pieces like the rest, so every spell does to them what it does to a stone. Until the ground is broken somewhere
@@ -494,33 +502,29 @@ export function plan(gnd, trees = [], parts = []) {
 
 
 // ============================================================================================================ the city
-// Shibuya, after the arc of that name (place.js): a scramble crossing at the middle where two avenues meet, and about
-// it the towers of the crossing: a round one with its name lit up its side, one whose face is a great screen, the
-// station, long and low, and a tower with a hoarding on its roof; and along the avenues more of them, plainer.
-// Each is built floor by floor as the hamlet is, piece by piece: a slab of concrete laid in tiles, columns at the
-// corners of its bays, and between the columns a sill of concrete and a pane of glass over it, lit within or dark,
-// so that it comes down by what held it up. Neon signs run up their corners. (Measures here are the physics' own:
-// x east, y north, the meadow's z the other way about, z up.)
-const STOREY = 3.6, SLAB = 0.3, COL = 0.45, SKIN = 0.24;
+// Shibuya, after the arc of that name (place.js), by night: a scramble crossing at the middle where two avenues meet,
+// and about it a city of towers, half a kilometre across (city.js: its plan). At the crossing: a round tower with its
+// name lit up its side, one whose face is a great screen, the station, long and low, and a tower with a hoarding on
+// its roof; and block after block beyond them, plainer, some very tall.
+// Each is built as the hamlet is, piece by piece: columns at the corners of its bays, between them a panel of wall
+// and window, a slab of concrete laid in tiles over them, so that it comes down by what held it up. About the
+// crossing every floor is its own pieces; a block further out a piece is three floors high, and beyond that four:
+// there is ten times the city there was, and it is still pieces all through. Neon signs run up their corners; lamps
+// stand along the kerbs, and cars at them. (Measures here are the physics' own: x east, y north, the meadow's z the
+// other way about, z up.)
+const SLAB = 0.3, COL = 0.45, SKIN = 0.24;
+/** How each ring of blocks is built, from the crossing outward: floors to a piece, how wide a bay, how thick a column, how wide a tile of its slabs (m). */
+const TIERS = [{ rise: 1, bay: 5.2, col: 0.45, tile: 11 }, { rise: 3, bay: 6.8, col: 0.6, tile: 13 }, { rise: 4, bay: 9.5, col: 0.8, tile: 16 }];
 function buildCity(b, gnd) {
   const R = b.random;
   /** A window: lit warm or cool, or dark. */
   const pane = () => { const r = R(); return r < 0.42 ? 'window-warm' : r < 0.72 ? 'window-cool' : 'window-dark'; };
-  /** Between two columns at a and b (x, y), one floor from z0: the sill and the glass over it, or a screen, as `fill` says. */
+  /** Between two columns at a and b (x, y), one floor from z0: the sill and the glass over it, or a screen, as `fill` says. (The round tower's: its bays are turned.) */
   const bay = (a, c, z0, fill = null, ca = -1, cc = -1) => {
     const d = [c[0] - a[0], c[1] - a[1], 0], L = Math.hypot(d[0], d[1]), u = [d[0] / L, d[1] / L, 0];
     const inner = L - COL, mid = [(a[0] + c[0]) / 2, (a[1] + c[1]) / 2];
     if (inner < 0.3) return;
-    const sill = 1.0, top = STOREY - SLAB, role = fill ?? pane();
-    if (Math.abs(u[0]) < 1e-6 || Math.abs(u[1]) < 1e-6) {
-      // (along x or along y: square pieces, welded to their columns, the slab over them and the sill under them by the builder)
-      const ax = Math.abs(u[1]) < 1e-6, h = inner / 2;
-      const box = (t, z1, z2) => (ax ? [[mid[0] - h, mid[1] - t / 2, z1], [mid[0] + h, mid[1] + t / 2, z2]] : [[mid[0] - t / 2, mid[1] - h, z1], [mid[0] + t / 2, mid[1] + h, z2]]);
-      const [s0, s1] = box(SKIN, z0, z0 + sill), [g0, g1] = box(SKIN * 0.5, z0 + sill, z0 + top);
-      b.span('plaster', s0, s1, { role: 'facade' }); b.span('glass', g0, g1, { role });
-      return;
-    }
-    const rot = frame(u);
+    const sill = 1.0, top = STOREY - SLAB, role = fill ?? pane(), rot = frame(u);
     const sid = b.box('plaster', [mid[0], mid[1], z0 + sill / 2], [inner, SKIN, sill], { rot, role: 'facade' });
     const gid = b.box('glass', [mid[0], mid[1], z0 + sill + (top - sill) / 2], [inner, SKIN * 0.5, top - sill], { rot, role });
     // (turned: welded by hand, each to both its columns, and the glass to its sill)
@@ -529,70 +533,94 @@ function buildCity(b, gnd) {
     for (const [id, z] of [[sid, z0 + sill / 2], [gid, z0 + sill + (top - sill) / 2]]) { if (ca >= 0) b.weld(id, ca, [ea[0], ea[1], z]); if (cc >= 0) b.weld(id, cc, [ec[0], ec[1], z]); }
     b.weld(gid, sid, [mid[0], mid[1], z0 + sill]);
   };
-  /** A slab over a floor, in tiles no wider than 7 m: over a box from (x0, y0) to (x1, y1), or only those tiles inside `keep`. */
-  const slab = (x0, y0, x1, y1, z, keep = null) => {
-    const nx = Math.max(1, Math.ceil((x1 - x0) / 7)), ny = Math.max(1, Math.ceil((y1 - y0) / 7));
+  /** Between two columns of a square tower, a and q, from z0 up H: one panel, wall and windows together (its floors and their windows are painted on it: ruin.js). */
+  const panel = (a, q, z0, H, c, role, glass = false, shade = R()) => {
+    const ax = Math.abs(q[1] - a[1]) < 1e-6, inner = (ax ? Math.abs(q[0] - a[0]) : Math.abs(q[1] - a[1])) - c, mx = (a[0] + q[0]) / 2, my = (a[1] + q[1]) / 2, h = inner / 2, t = SKIN / 2;
+    if (inner < 0.3) return;
+    b.span(glass ? 'glass' : 'plaster', ax ? [mx - h, my - t, z0] : [mx - t, my - h, z0], ax ? [mx + h, my + t, z0 + H] : [mx + t, my + h, z0 + H], { role, shade });
+  };
+  /** A slab over a floor, in tiles no wider than `tile`: over a box from (x0, y0) to (x1, y1), or only those tiles inside `keep`. */
+  const slab = (x0, y0, x1, y1, z, keep = null, tile = 7) => {
+    const nx = Math.max(1, Math.ceil((x1 - x0) / tile)), ny = Math.max(1, Math.ceil((y1 - y0) / tile));
     for (let i = 0; i < nx; i++) for (let j = 0; j < ny; j++) {
       const a = x0 + ((x1 - x0) * i) / nx, c = x0 + ((x1 - x0) * (i + 1)) / nx, e = y0 + ((y1 - y0) * j) / ny, f = y0 + ((y1 - y0) * (j + 1)) / ny;
       if (keep && !keep((a + c) / 2, (e + f) / 2)) continue;
       b.span('stone', [a, e, z - SLAB], [c, f, z], { role: 'slab' });
     }
   };
-  /** A column from z0 up one floor, at (x, y). */
-  const column = (x, y, z0) => b.span('stone', [x - COL / 2, y - COL / 2, z0], [x + COL / 2, y + COL / 2, z0 + STOREY - SLAB], { role: 'concrete' });
-  /** A sign of neon up a corner, from floor f0 to f1: a blade of light standing out from (x, y), along (ux, uy). */
-  const neon = (x, y, ux, uy, z0, z1, colour) => {
-    const sx = Math.sign(ux), y0 = y - Math.sign(uy) * COL / 2;
-    b.span('steel', sx > 0 ? [x, y0 - 0.15, z0] : [x - 1.4, y0 - 0.15, z0], sx > 0 ? [x + 1.4, y0 + 0.15, z1] : [x, y0 + 0.15, z1], { role: 'neon-' + colour });
+  /** A column from z0 up h, at (x, y), c thick. */
+  const column = (x, y, z0, h = STOREY - SLAB, c = COL) => b.span('stone', [x - c / 2, y - c / 2, z0], [x + c / 2, y + c / 2, z0 + h], { role: 'concrete' });
+  /** What a thing is footed in: the ground under its walls, fixed, in strips no longer than 18 m (a wider piece of ground would be welded to every foot in the city). */
+  const footing = (x0, y0, x1, y1, top, apron = 1.7, inward = 1.2) => {
+    const strip = (a0, c0, a1, c1) => { const along = a1 - a0 > c1 - c0, n = Math.max(1, Math.ceil((along ? a1 - a0 : c1 - c0) / 18)); for (let k = 0; k < n; k++) b.span('ground', along ? [a0 + ((a1 - a0) * k) / n, c0, top - 1] : [a0, c0 + ((c1 - c0) * k) / n, top - 1], along ? [a0 + ((a1 - a0) * (k + 1)) / n, c1, top] : [a1, c0 + ((c1 - c0) * (k + 1)) / n, top], { fixed: true, role: 'ground' }); };
+    strip(x0 - apron, y0 - apron, x1 + apron, y0 + inward); strip(x0 - apron, y1 - inward, x1 + apron, y1 + apron);
+    strip(x0 - apron, y0 + inward, x0 + inward, y1 - inward); strip(x1 - inward, y0 + inward, x1 + apron, y1 - inward);
+  };
+  /** A small piece of ground, fixed, for one thing to stand on. */
+  const pad = (x0, y0, x1, y1, top) => b.span('ground', [x0, y0, top - 1], [x1, y1, top], { fixed: true, role: 'ground' });
+  /** A sign of neon up a corner, from z0 to z1: a blade of light standing out from (x, y), the way of (ux, uy). */
+  const neon = (x, y, ux, uy, z0, z1, colour, c = COL) => {
+    const sx = Math.sign(ux), y0 = y - Math.sign(uy) * c / 2;
+    b.span('steel', sx > 0 ? [x, y0 - 0.15, z0] : [x - 1.5, y0 - 0.15, z0], sx > 0 ? [x + 1.5, y0 + 0.15, z1] : [x, y0 + 0.15, z1], { role: 'neon-' + colour });
   };
 
-  /**
-   * A tower: its middle (cx, cz) in the meadow's measures, w across (x) by d deep (z), n floors, bays about `bay` wide.
-   * `screen`: the side ('x+', 'x-', 'y+', 'y-') whose middle bays are a great screen, from floor 2 up; `signs`: neon up its corners.
-   */
-  const tower = (name, cx, cz, w, d, n, { bay: B = 4.5, screen = null, signs = [], roof = null } = {}) => {
-    b.group = name;
+  /** A tower on its lot (city.js LOTS): floor on floor, or several floors to a piece, as its ring of blocks is built. */
+  const tower = (L) => {
+    b.group = L.name;
+    const T = TIERS[L.tier], { x: cx, z: cz, w, d, n } = L, c = T.col, tone = Math.floor(L.tone * 4);
     const base = gnd(cx, cz) + 0.02, X0 = cx - w / 2, X1 = cx + w / 2, Y0 = -cz - d / 2, Y1 = -cz + d / 2;
-    const nx = Math.max(2, Math.round(w / B)), ny = Math.max(2, Math.round(d / B));
-    // (the ground it is built on, fixed, for its feet to be welded to: as the hamlet's houses are)
-    b.span('ground', [X0 - 0.5, Y0 - 0.5, base - 3], [X1 + 0.5, Y1 + 0.5, base], { fixed: true, role: 'ground' });
+    const nx = Math.max(2, Math.round(w / T.bay)), ny = Math.max(2, Math.round(d / T.bay));
+    footing(X0, Y0, X1, Y1, base);
     // (the corners of its bays, round its edge, in order)
     const ring = [];
-    for (let i = 0; i < nx; i++) ring.push([X0 + COL / 2 + ((w - COL) * i) / nx, Y0 + COL / 2, 'y-']);
-    for (let j = 0; j < ny; j++) ring.push([X1 - COL / 2, Y0 + COL / 2 + ((d - COL) * j) / ny, 'x+']);
-    for (let i = nx; i > 0; i--) ring.push([X0 + COL / 2 + ((w - COL) * i) / nx, Y1 - COL / 2, 'y+']);
-    for (let j = ny; j > 0; j--) ring.push([X0 + COL / 2, Y0 + COL / 2 + ((d - COL) * j) / ny, 'x-']);
-    for (let f = 0; f < n; f++) {
-      const z0 = base + f * STOREY;
+    for (let i = 0; i < nx; i++) ring.push([X0 + c / 2 + ((w - c) * i) / nx, Y0 + c / 2, 'y-']);
+    for (let j = 0; j < ny; j++) ring.push([X1 - c / 2, Y0 + c / 2 + ((d - c) * j) / ny, 'x+']);
+    for (let i = nx; i > 0; i--) ring.push([X0 + c / 2 + ((w - c) * i) / nx, Y1 - c / 2, 'y+']);
+    for (let j = ny; j > 0; j--) ring.push([X0 + c / 2, Y0 + c / 2 + ((d - c) * j) / ny, 'x-']);
+    for (let f = 0; f < n; f += T.rise) {
+      const h = Math.min(T.rise, n - f), z0 = base + f * STOREY, H = h * STOREY - SLAB;
       ring.forEach((p, k) => {
-        column(p[0], p[1], z0);
-        const q = ring[(k + 1) % ring.length], side = p[2], cnt = side[0] === 'y' ? nx : ny, idx = side[0] === 'y' ? Math.round(Math.abs(p[0] - X0) / (w / nx)) : Math.round(Math.abs(p[1] - Y0) / (d / ny));
-        const onScreen = screen === side && f >= 2 && f < n - 1 && idx >= 1 && idx < cnt - 1;
-        bay(p, q, z0, onScreen ? 'screen' : f === 0 ? 'window-shop' : null);
+        column(p[0], p[1], z0, H, c);
+        const q = ring[(k + 1) % ring.length], side = p[2], cnt = side[0] === 'y' ? nx : ny, idx = side[0] === 'y' ? Math.round(Math.abs(Math.min(p[0], q[0]) - X0) / (w / nx)) : Math.round(Math.abs(Math.min(p[1], q[1]) - Y0) / (d / ny));
+        const onScreen = L.screen === side && f >= Math.max(2, T.rise) && f + h < n && (cnt < 3 || (idx >= 1 && idx < cnt - 1));
+        if (onScreen) panel(p, q, z0, H, c, 'screen' + Math.floor(L.tone * 6), true, 0);
+        else panel(p, q, z0, H, c, (f === 0 ? 'shopwall' : 'wall') + tone);
       });
-      slab(X0, Y0, X1, Y1, z0 + STOREY);
+      slab(X0, Y0, X1, Y1, z0 + h * STOREY, null, T.tile);
     }
     // (a parapet round the roof)
     const top = base + n * STOREY;
     b.span('stone', [X0, Y0, top], [X1, Y0 + 0.3, top + 0.9], { role: 'concrete' }); b.span('stone', [X0, Y1 - 0.3, top], [X1, Y1, top + 0.9], { role: 'concrete' });
     b.span('stone', [X0, Y0 + 0.3, top], [X0 + 0.3, Y1 - 0.3, top + 0.9], { role: 'concrete' }); b.span('stone', [X1 - 0.3, Y0 + 0.3, top], [X1, Y1 - 0.3, top + 0.9], { role: 'concrete' });
-    for (const [corner, colour, f0, f1] of signs) {
-      const x = corner.includes('x+') ? X1 : X0, y = corner.includes('y+') ? Y1 : Y0, ux = corner.includes('x+') ? 1 : -1, uy = corner.includes('y+') ? 1 : -1, l = Math.SQRT2;
-      neon(x, y, ux / l, uy / l, base + f0 * STOREY, base + f1 * STOREY, colour);
+    // (what stands on every roof: the house of its lifts; and on a tall one a red light, for whatever flies)
+    { const hx = Math.min(3.2, w / 5), hy = Math.min(2.6, d / 5), ox = (R() - 0.5) * (w - 2 * hx - 4), oy = (R() - 0.5) * (d - 2 * hy - 4);
+      b.span('stone', [cx + ox - hx, -cz + oy - hy, top], [cx + ox + hx, -cz + oy + hy, top + 2.8], { role: 'plant' });
+      if (n >= 15) b.span('steel', [cx + ox - 0.3, -cz + oy - 0.3, top + 2.8], [cx + ox + 0.3, -cz + oy + 0.3, top + 3.5], { role: 'beacon' }); }
+    for (const [corner, colour, f0, f1] of L.signs) {
+      const x = corner.includes('x+') ? X1 : X0, y = corner.includes('y+') ? Y1 : Y0, ux = corner.includes('x+') ? 1 : -1, uy = corner.includes('y+') ? 1 : -1;
+      // (in lengths no longer than its pieces of wall are high: each welded to the column it stands by)
+      for (let z = f0; z < f1 - 0.2; z += T.rise) neon(x, y, ux, uy, base + z * STOREY, base + Math.min(f1, z + T.rise) * STOREY - 0.12, colour, c);
     }
     // (a hoarding on its roof: a frame of steel, and the board on it, lit)
-    if (roof) {
-      const y = roof === 'y-' ? Y0 + 1.5 : Y1 - 1.5;
+    if (L.roof) {
+      const y = L.roof === 'y-' ? Y0 + 1.5 : Y1 - 1.5;
       for (const x of [X0 + 3, cx, X1 - 3]) b.span('steel', [x - 0.2, y - 0.2, top], [x + 0.2, y + 0.2, top + 5], { role: 'frame' });
-      b.span('steel', [X0 + 2, y - 0.15, top + 1], [X1 - 2, y + 0.15, top + 6], { role: 'screen' });
+      // (the board stands against the face of its frame, toward the street: one inside the other, they would be joined by nothing)
+      const e = L.roof === 'y-' ? -1 : 1;
+      b.span('steel', [X0 + 2, y + e * 0.2, top + 1], [X1 - 2, y + e * 0.5, top + 6], { role: 'screen' + Math.floor(L.lit * 6) % 6 });
     }
+    // (at its foot, by the door: a machine that sells drinks, lit)
+    { const side = L.face[0] ? (L.face[0] > 0 ? 'x+' : 'x-') : L.face[1] ? (L.face[1] > 0 ? 'y-' : 'y+') : ['x+', 'x-', 'y+', 'y-'][Math.floor(R() * 4)], kind = 'vend' + Math.floor(R() * 3);
+      const t = (R() - 0.5) * 0.6, g = 0.07;
+      if (side[0] === 'x') { const x = side === 'x+' ? X1 + g : X0 - g - 0.75, y = -cz + t * d; b.span('steel', [x, y - 0.55, base], [x + 0.75, y + 0.55, base + 1.85], { role: kind }); }
+      else { const y = side === 'y+' ? Y1 + g : Y0 - g - 0.75, x = cx + t * w; b.span('steel', [x - 0.55, y, base], [x + 0.55, y + 0.75, base + 1.85], { role: kind }); } }
   };
 
   /** A round tower (the crossing's own): about (cx, cz), radius r, n floors, `sides` facets; its name lit up the side toward the crossing. */
   const round = (name, cx, cz, r, n, sides = 12) => {
     b.group = name;
     const base = gnd(cx, cz) + 0.02, X = cx, Y = -cz;
-    b.span('ground', [X - r - 0.5, Y - r - 0.5, base - 3], [X + r + 0.5, Y + r + 0.5, base], { fixed: true, role: 'ground' });
+    footing(X - r, Y - r, X + r, Y + r, base, 0.6, 3.4);
     const pts = Array.from({ length: sides }, (_, k) => { const a = (k / sides) * Math.PI * 2; return [X + Math.cos(a) * (r - COL / 2), Y + Math.sin(a) * (r - COL / 2)]; });
     for (let f = 0; f < n; f++) {
       const z0 = base + f * STOREY;
@@ -600,24 +628,38 @@ function buildCity(b, gnd) {
       pts.forEach((p, k) => bay(p, pts[(k + 1) % sides], z0, f === 0 ? 'window-shop' : null, cols[k], cols[(k + 1) % sides]));
       slab(X - r, Y - r, X + r, Y + r, z0 + STOREY, (x, y) => Math.hypot(x - X, y - Y) < r - 1.2);
     }
-    // its name, up the side toward the crossing (the crossing is at the middle of the meadow, 0, 0)
-    const a = Math.atan2(-Y, -X), u = [Math.cos(a), Math.sin(a)];
+    // its name, up the side toward the crossing (the crossing is at the middle, 0, 0)
+    // (at the column nearest that way: it is to the columns that it is fixed)
+    const a = Math.round(Math.atan2(-Y, -X) / ((Math.PI * 2) / sides)) * ((Math.PI * 2) / sides), u = [Math.cos(a), Math.sin(a)];
     const sign = b.box('steel', [X + u[0] * (r + 0.6), Y + u[1] * (r + 0.6), base + (n * STOREY) / 2 + STOREY], [0.3, 2.6, n * STOREY - 3 * STOREY], { rot: frame([u[0], u[1], 0]), role: 'neon-sign' });
     for (let f = 2; f < n - 1; f++) b.weldToAny(sign, [X + u[0] * (r - COL / 2), Y + u[1] * (r - COL / 2), base + f * STOREY + 1], 0.6);
   };
 
-  // ---- about the crossing: its four corners ----
-  round('c109', 30, 30, 10, 11);
-  tower('qfront', -29, 29, 22, 20, 9, { screen: 'y-', signs: [['x+y-', 'cyan', 1, 7]] });
-  tower('station', -31, -29, 26, 22, 3, { bay: 6.5, signs: [['x+y+', 'green', 0.4, 2.6]] });
-  tower('corner', 29, -29, 20, 20, 7, { roof: 'y+', signs: [['x-y+', 'pink', 1, 6]] });
-  // ---- along the avenues: plainer, taller and lower ----
-  tower('east1', 68, 29, 18, 18, 12, { bay: 6, signs: [['x-y-', 'yellow', 2, 9]] });
-  tower('east2', 68, -29, 18, 16, 8, { bay: 6, roof: 'y+' });
-  tower('west1', -68, 29, 18, 16, 7, { bay: 6, signs: [['x+y-', 'pink', 1, 5]] });
-  tower('west2', -68, -29, 20, 16, 5, { bay: 6.5 });
-  tower('north1', 29, 68, 16, 18, 10, { bay: 6, signs: [['x-y-', 'cyan', 2, 8]] });
-  tower('north2', -29, 68, 18, 16, 6, { bay: 6 });
-  tower('south1', 29, -68, 18, 18, 6, { bay: 6, roof: 'y+' });
-  tower('south2', -29, -68, 16, 16, 9, { bay: 6, signs: [['x+y+', 'yellow', 1, 7]] });
+  for (const L of LOTS) { if (L.kind === 'round') round(L.name, L.x, L.z, L.w / 2, L.n); else tower(L); }
+
+  // ---- the street: its lamps, the lights at the crossing, and the cars ----
+  b.group = 'street';
+  for (const l of LAMPS) {
+    const g = gnd(l.x, l.z) + 0.02, X = l.x, Y = -l.z, ux = l.ux, uy = -l.uz, H = 7.4;
+    pad(X - 0.45, Y - 0.45, X + 0.45, Y + 0.45, g);
+    b.span('steel', [X - 0.12, Y - 0.12, g], [X + 0.12, Y + 0.12, g + H], { role: 'pole' });
+    // (its arm, out over the road, and the light in it)
+    b.span('steel', [X + (ux ? ux * 0.12 : -0.2), Y + (uy ? uy * 0.12 : -0.2), g + H - 0.24], [X + (ux ? ux * 2.5 : 0.2), Y + (uy ? uy * 2.5 : 0.2), g + H], { role: 'lamp' });
+  }
+  for (const sx of [1, -1]) for (const sy of [1, -1]) {
+    const X = sx * (PLAN.A + 1.3), Y = sy * (PLAN.A + 1.3), g = gnd(X, -Y) + 0.02;
+    pad(X - 0.4, Y - 0.4, X + 0.4, Y + 0.4, g);
+    b.span('steel', [X - 0.1, Y - 0.1, g], [X + 0.1, Y + 0.1, g + 5.6], { role: 'pole' });
+    // (one light for each road it stands at: red toward the one, green toward the other)
+    b.span('steel', [X - sx * 0.1, Y - 0.2, g + 4.2], [X - sx * 0.55, Y + 0.2, g + 5.5], { role: sx * sy > 0 ? 'signal-red' : 'signal-green' });
+    b.span('steel', [X - 0.2, Y - sy * 0.1, g + 4.2], [X + 0.2, Y - sy * 0.55, g + 5.5], { role: sx * sy > 0 ? 'signal-green' : 'signal-red' });
+  }
+  for (const c of CARS) {
+    const g = gnd(c.x, c.z) + 0.02, X = c.x, Y = -c.z, ax = c.along === 'x', hl = c.l / 2, hw = c.w / 2, low = c.h * (c.kind ? 0.42 : 0.56), tone = Math.floor(c.tone * 6);
+    pad(X - (ax ? hl : hw), Y - (ax ? hw : hl), X + (ax ? hl : hw), Y + (ax ? hw : hl), g);
+    b.span('steel', [X - (ax ? hl : hw), Y - (ax ? hw : hl), g], [X + (ax ? hl : hw), Y + (ax ? hw : hl), g + low], { role: (c.kind === 2 ? 'bus' : 'car') + tone, density: 0.9 });
+    // (what is over it: glass all round)
+    const il = c.kind ? hl - 0.25 : hl * 0.56, iw = hw - 0.12, off = c.kind ? 0 : -0.1 * hl;
+    b.span('glass', [X - (ax ? il : iw) + (ax ? off : 0), Y - (ax ? iw : il) + (ax ? 0 : off), g + low], [X + (ax ? il : iw) + (ax ? off : 0), Y + (ax ? iw : il) + (ax ? 0 : off), g + c.h], { role: c.kind === 2 ? 'bus-glass' : 'car-glass', density: 0.5 });
+  }
 }

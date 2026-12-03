@@ -14,6 +14,7 @@
 // And there is one clock, uNow, which everything that moves is a function of: it can be slowed, stopped or run back.
 import * as THREE from 'three';
 import { SIGIL } from './sigil.js';
+import { CITY } from './place.js';
 
 export const SUN = new THREE.Vector3(-0.5, 0.56, -0.66).normalize();
 export const MAP = { x0: -192, z0: -192, size: 384 };
@@ -23,11 +24,13 @@ export function createAir() {
   const uniforms = {
     uNow: { value: 0 },
     uSun: { value: SUN.clone() },
-    uSunCol: { value: lin('#fff0d2', 1.22) },
-    uSkyCol: { value: lin('#7c92ff', 0.72) },
-    uHaze: { value: lin('#8fbdf6') },
-    uHazeSun: { value: lin('#e9e2d2') },
-    uAirK: { value: 0.0044 },
+    // (the city is seen by night: its sun is a moon, pale and cold; what the sky gives is the glow of the city itself
+    // thrown back down, violet; and the air is dark, and a little clearer, so that the towers far off still show their lights)
+    uSunCol: { value: CITY ? lin('#b4c2ff', 0.36) : lin('#fff0d2', 1.22) },
+    uSkyCol: { value: CITY ? lin('#7a66e0', 0.36) : lin('#7c92ff', 0.72) },
+    uHaze: { value: lin(CITY ? '#231a3a' : '#8fbdf6') },
+    uHazeSun: { value: lin(CITY ? '#352b52' : '#e9e2d2') },
+    uAirK: { value: CITY ? 0.0031 : 0.0044 },
     uWind: { value: new THREE.Vector4(0.86, 0.5, 0.55, 0) },
     uPush: { value: [new THREE.Vector4(0, 0, 1, 0), new THREE.Vector4(0, 0, 1, 0), new THREE.Vector4(0, 0, 1, 0), new THREE.Vector4(0, 0, 1, 0)] },
     uRide: { value: Array.from({ length: 16 }, () => new THREE.Matrix4()) },

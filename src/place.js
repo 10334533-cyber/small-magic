@@ -1,5 +1,6 @@
-// Which place the game is played in: the meadow (as it always was), or Shibuya, a city crossing after the arc of that
-// name: a scramble crossing under towers of concrete and lit glass, every piece of which can be broken.
+// Which place the game is played in: the meadow (as it always was), or Shibuya, a city after the arc of that name,
+// by night: a scramble crossing under towers of concrete and lit glass, and block after block of them about it, half
+// a kilometre across, every piece of which can be broken (city.js: its plan).
 // Chosen by the address (?map=shibuya, ?map=meadow) or in Settings (kept from one visit to the next).
 const asked = (() => {
   try { const q = new URLSearchParams(location.search).get('map'); if (q) return q; } catch { /* no address */ }

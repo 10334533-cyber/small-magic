@@ -13,11 +13,13 @@ import { AIR, GROUND, MAP, SUN, shadowed } from '../air.js';
 import { createGrass, createFlowers } from '../grass.js';
 import { createPaint, createDabs, createSolids } from '../paint.js';
 import { CITY } from '../place.js';
+import { PLAN, REACH, SKYLINE } from '../city.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 const TAU = Math.PI * 2, C = (hex) => new THREE.Color(hex);
-export const WATER = -0.14;
-const HOME = [0, -4], EDGE = 135;
+// (under the city there is no water to dig down to: it lies lower than any hole can go)
+export const WATER = CITY ? -3.0 : -0.14;
+const HOME = [0, -4], EDGE = CITY ? PLAN.EDGE : 135;
 const CIRCLE = [5, -31], POND = [19, 5, 7.5];
 // (hills: the first at the meadow's north end, behind the hamlet, to stand on above its roofs; the rest about the
 // meadow, further out, some high and steep. Each: where, how far its foot is, how high. A keep stands on the south-east one.)
@@ -51,7 +53,7 @@ const wet = (x, z) => CITY ? -99 : Math.max(1.7 - nearStream(x, z), POND[2] - Ma
 
 function raw(x, z) {
   // (the city: level, above any water, and hills far off about it to close the view)
-  if (CITY) { const r = Math.hypot(x - HOME[0], z - HOME[1]); return 0.6 + sstep(170, 320, r) * (14 + 20 * noise(x * 0.0042 + 11, z * 0.0042) + 7 * noise(x * 0.012, z * 0.012 + 3)); }
+  if (CITY) { const r = Math.hypot(x - HOME[0], z - HOME[1]); return 0.6 + sstep(PLAN.FLAT, PLAN.FLAT + 240, r) * (14 + 20 * noise(x * 0.0042 + 11, z * 0.0042) + 7 * noise(x * 0.012, z * 0.012 + 3)); }
   const w = wet(x, z), r = Math.hypot(x - HOME[0], z - HOME[1]);
   // (the land lies low and level by the water, and rolls away from it)
   const roll_ = sstep(-1, -14, w);
@@ -83,7 +85,7 @@ const sendCells = (U, cells) => {
   sendRows(U.tHeight.value, i0, j0, i1, j1); sendRows(U.tKind.value, i0, j0, i1, j1);
 };
 // (A hole can go this far below the water that lies under the meadow, at the height of the stream: then there is water in the bottom of it.)
-const SUNK = 2.6;
+const SUNK = CITY ? -0.26 : 2.6;
 /** Small holes (world.chip) a second, at most, all told. */
 const CHIPS = 14;
 let chipTokens = CHIPS;
@@ -116,7 +118,8 @@ const nearLane = (x, z) => Math.min(...laneLines.map((f) => f(x, z)));
 const inside = (list, x, z) => Math.max(...list.map(([x0, z0, x1, z1]) => Math.min(x - x0, x1 - x, z - z0, z1 - z)));
 
 // What is under the meadow, going down: topsoil, earth, clay, stone.
-const EARTH = ['#3a2b20', '#80603f', '#b89060', '#6e5a48'].map((hex) => { const c = new THREE.Color(hex); return `vec3(${c.r.toFixed(4)}, ${c.g.toFixed(4)}, ${c.b.toFixed(4)})`; });
+// (Under the city: the black of the road, the grey of what it is laid on, pale concrete, and dark again.)
+const EARTH = (CITY ? ['#141518', '#55565b', '#8d8a83', '#47464a'] : ['#3a2b20', '#80603f', '#b89060', '#6e5a48']).map((hex) => { const c = new THREE.Color(hex); return `vec3(${c.r.toFixed(4)}, ${c.g.toFixed(4)}, ${c.b.toFixed(4)})`; });
 
 export async function createWorld({ air, scene, say, turn, grade = null }) {
   const U = air.uniforms, group = new THREE.Group(), R = rng(4242), any = (list) => list[Math.floor(R() * list.length)];
@@ -344,7 +347,7 @@ export async function createWorld({ air, scene, say, turn, grade = null }) {
   await turn();
   const sky = new THREE.Mesh(new THREE.SphereGeometry(3000, 48, 24), new THREE.ShaderMaterial({
     side: THREE.BackSide, depthWrite: false, depthTest: false,
-    uniforms: { uNow: U.uNow, uSun: U.uSun, uZenith: { value: C('#2f79e6') }, uHorizon: { value: C('#b9e2ff') }, uCloud: { value: C('#fffaf0').multiplyScalar(1.45) }, uCloudMid: { value: C('#f6e4ee') }, uCloudShade: { value: C('#9fb4ea') }, uEclipse: { value: new THREE.Vector4(0, 0, 0, 0.023) }, uBlow: { value: new THREE.Vector4(0, 1, 0, 0) }, uBlowK: { value: 0 } },
+    uniforms: { uNow: U.uNow, uSun: U.uSun, uZenith: { value: C(CITY ? '#050818' : '#2f79e6') }, uHorizon: { value: C(CITY ? '#30204a' : '#b9e2ff') }, uCloud: { value: CITY ? C('#3b2d4e') : C('#fffaf0').multiplyScalar(1.45) }, uCloudMid: { value: C(CITY ? '#231c38' : '#f6e4ee') }, uCloudShade: { value: C(CITY ? '#0e0e1e' : '#9fb4ea') }, uEclipse: { value: new THREE.Vector4(0, 0, 0, 0.023) }, uBlow: { value: new THREE.Vector4(0, 1, 0, 0) }, uBlowK: { value: 0 } },
     vertexShader: /* glsl */ `varying vec3 vDir; void main() { vDir = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
     fragmentShader: /* glsl */ `
       varying vec3 vDir; uniform float uNow; uniform vec3 uSun; uniform vec4 uEclipse; uniform vec4 uBlow; uniform float uBlowK; uniform vec3 uZenith; uniform vec3 uHorizon; uniform vec3 uCloud; uniform vec3 uCloudMid; uniform vec3 uCloudShade;
@@ -368,8 +371,11 @@ export async function createWorld({ air, scene, say, turn, grade = null }) {
         float up = clamp(d.y, 0.0, 1.0), toSun = max(dot(d, uSun), 0.0);
         vec3 col = mix(uHorizon, uZenith, pow(up, 0.55));
         // (the sun, and its glare: none of it when something stands before it)
-        col = mix(col, vec3(1.0, 0.93, 0.8), pow(toSun, 6.0) * 0.5 * (1.0 - uEclipse.y));
-        col += vec3(1.0, 0.9, 0.7) * (pow(toSun, 900.0) * 30.0 + pow(toSun, 60.0) * 0.5) * (1.0 - uEclipse.y);
+        ${CITY ? `// (night over the city: its own glow low in the sky, amber and rose; stars higher, few, for all its light; and the moon)
+        col = mix(col, mix(vec3(0.62, 0.27, 0.3), vec3(0.72, 0.4, 0.2), n2(d.xz * 2.0 + 3.0)), pow(1.0 - up, 7.0) * 0.6);
+        { vec2 sp = d.xz / (d.y + 0.4) * 190.0; float st = h2(floor(sp)); vec2 sf = fract(sp) - 0.5; col += vec3(0.85, 0.9, 1.0) * step(0.9965, st) * smoothstep(0.35, 0.05, length(sf)) * smoothstep(0.12, 0.5, d.y) * (0.55 + 0.45 * sin(uNow * 1.7 + st * 300.0)); }
+        col += vec3(0.8, 0.86, 1.0) * (smoothstep(0.99962, 0.99974, toSun) * (1.3 - 0.35 * n2(d.xy * 260.0)) + pow(toSun, 300.0) * 0.22 + pow(toSun, 24.0) * 0.07) * (1.0 - uEclipse.y);` : `col = mix(col, vec3(1.0, 0.93, 0.8), pow(toSun, 6.0) * 0.5 * (1.0 - uEclipse.y));
+        col += vec3(1.0, 0.9, 0.7) * (pow(toSun, 900.0) * 30.0 + pow(toSun, 60.0) * 0.5) * (1.0 - uEclipse.y);`}
         // clouds, painted in three tones: lit where they face the sun, rose in their bodies, blue underneath
         float c = cloud(d);
         if (c > 0.0) {
@@ -436,29 +442,64 @@ export async function createWorld({ air, scene, say, turn, grade = null }) {
   lCol = mix(lCol, mix(uAsh * 0.7, vec3(0.2, 0.19, 0.18), smoothstep(0.4, 0.72, aNoise(xz * 1.9 + 11.0)) * 0.7 * lSt.r), max(lSt.r, min(1.0, lSt.b * 1.7)) * 0.92);
   lCol = mix(lCol, uEarth * (0.82 + 0.36 * smoothstep(0.3, 0.7, aNoise(xz * 1.3))), lKind.r);
   lCol = mix(lCol, mix(uSand, uEarth * 0.55, smoothstep(0.3, 0.8, aNoise(xz * 0.8))), lKind.g);
-  // (the city: its ground is asphalt, pavement and plaza, worked out here from where it is: two avenues crossing at
-  // the middle in a scramble crossing, its stripes across each arm and corner to corner over it, and side streets
-  // every hundred metres; place.js)
+  // (the city: its ground is asphalt, pavement and lots, worked out here from where it is (city.js, its plan): two
+  // avenues crossing at the middle in a scramble crossing, its stripes across each arm and corner to corner over
+  // it, and streets every eighty metres, with their own stripes where they meet. It is night: what light lies on
+  // it is the street's own, from shop fronts along the pavements, the lamps over the avenues, the screens at the
+  // crossing, and all of it thrown back by the wet of the road.)
+  vec3 lCity = vec3(0.0), lWet = vec3(0.0);
   ${CITY ? `{
+    const float cA = ${PLAN.A.toFixed(1)}, cAW = ${PLAN.AW.toFixed(1)}, cP = ${PLAN.P.toFixed(1)}, cS = ${PLAN.S.toFixed(1)}, cSW = ${PLAN.SW.toFixed(1)}, cZ0 = ${PLAN.ZEB0.toFixed(1)}, cZ1 = ${PLAN.ZEB1.toFixed(1)}, cDG = ${PLAN.DIAG.toFixed(1)}, cRCH = ${REACH.toFixed(1)};
     float cx = abs(xz.x), cz = abs(xz.y);
-    vec2 cg = mod(xz + 50.0, 100.0) - 50.0;
-    float cRoad = max(max(step(cz, 11.0), step(cx, 11.0)), max(step(abs(cg.x), 4.5), step(abs(cg.y), 4.5)) * step(30.0, max(cx, cz)));
-    float cWalk = max(max(step(cz, 15.5), step(cx, 15.5)), max(step(abs(cg.x), 7.5), step(abs(cg.y), 7.5)) * step(30.0, max(cx, cz))) * (1.0 - cRoad);
-    vec3 cAsph = vec3(0.13, 0.135, 0.15) * (0.82 + 0.32 * aNoise(xz * 0.9) + 0.12 * aNoise(xz * 7.0));
-    vec3 cPave = vec3(0.56, 0.55, 0.53) * (0.9 + 0.14 * aNoise(xz * 2.0));
+    // (how far from the nearest street's middle line, each way; none nearer the middle than the first)
+    vec2 cg = abs(mod(xz + cP * 0.5, cP) - cP * 0.5);
+    float sX = step(cP * 0.5, cz) * step(cz, cRCH), sZ = step(cP * 0.5, cx) * step(cx, cRCH);
+    float aveX = step(cz, cA), aveZ = step(cx, cA), stX = step(cg.y, cS) * sX, stZ = step(cg.x, cS) * sZ;
+    float cRoad = max(max(aveX, aveZ), max(stX, stZ));
+    float cWalk = max(max(step(cz, cAW), step(cx, cAW)), max(step(cg.y, cSW) * sX, step(cg.x, cSW) * sZ)) * (1.0 - cRoad);
+    float cWet = smoothstep(0.5, 0.74, aNoise(xz * 0.21 + 5.0) * 0.7 + aNoise(xz * 0.9) * 0.3);
+    vec3 cAsph = vec3(0.115, 0.12, 0.135) * (0.8 + 0.3 * aNoise(xz * 0.9) + 0.12 * aNoise(xz * 7.0)) * (1.0 - 0.35 * cWet);
+    vec3 cPave = vec3(0.5, 0.49, 0.48) * (0.9 + 0.14 * aNoise(xz * 2.0));
     cPave *= 1.0 - 0.16 * max(step(fract(xz.x * 1.25), 0.05), step(fract(xz.y * 1.25), 0.05));
-    vec3 cLot = vec3(0.42, 0.41, 0.4) * (0.9 + 0.12 * aNoise(xz * 1.3));
+    // (the kerb: a pale line where pavement meets road)
+    float cKerb = cWalk * max(max(step(abs(cz - cA - 0.2), 0.2) * step(cA, cx), step(abs(cx - cA - 0.2), 0.2) * step(cA, cz)), max(step(abs(cg.y - cS - 0.2), 0.2) * sX, step(abs(cg.x - cS - 0.2), 0.2) * sZ));
+    cPave = mix(cPave, vec3(0.66, 0.65, 0.62), cKerb);
+    vec3 cLot = vec3(0.3, 0.3, 0.31) * (0.88 + 0.14 * aNoise(xz * 1.3)) * (1.0 - 0.14 * max(step(fract(xz.x / 3.0), 0.02), step(fract(xz.y / 3.0), 0.02)));
     vec3 cc = mix(mix(cLot, cPave, cWalk), cAsph, cRoad);
-    // the crossing's stripes: across each arm (a ladder of white bars), and from corner to corner over the middle
-    float cArm = max(step(11.5, cx) * step(cx, 16.0) * step(cz, 11.0) * step(0.5, fract(xz.y * 0.85)), step(11.5, cz) * step(cz, 16.0) * step(cx, 11.0) * step(0.5, fract(xz.x * 0.85)));
+    // the scramble's stripes: across each arm (a ladder of white bars), and from corner to corner over the middle
+    float cArm = max(step(cZ0, cx) * step(cx, cZ1) * step(cz, cA) * step(0.5, fract(xz.y * 0.8)), step(cZ0, cz) * step(cz, cZ1) * step(cx, cA) * step(0.5, fract(xz.x * 0.8)));
     float cd1 = abs(xz.x - xz.y) * 0.7071, cd2 = abs(xz.x + xz.y) * 0.7071;
-    float cDiag = step(cx, 11.0) * step(cz, 11.0) * max(step(cd1, 2.2) * step(0.5, fract((xz.x + xz.y) * 0.6)), step(cd2, 2.2) * step(0.5, fract((xz.x - xz.y) * 0.6)));
-    // (lines down the avenues: dashed between the lanes, solid at the stop lines)
-    float cLane = max(step(cz, 0.12) * step(16.5, cx) * step(fract(xz.x * 0.12), 0.5), step(cx, 0.12) * step(16.5, cz) * step(fract(xz.y * 0.12), 0.5));
-    float cStop = max(step(abs(cx - 17.0), 0.25) * step(cz, 11.0), step(abs(cz - 17.0), 0.25) * step(cx, 11.0));
-    float cWhite = max(max(cArm, cDiag), max(cLane, cStop)) * (0.85 + 0.15 * aNoise(xz * 3.0));
-    cc = mix(cc, vec3(0.86, 0.86, 0.84), cWhite * cRoad);
-    lCol = mix(lCol, cc, inMap);
+    float cDiag = step(cx, cA) * step(cz, cA) * max(step(cd1, cDG) * step(0.5, fract((xz.x + xz.y) * 0.5657)), step(cd2, cDG) * step(0.5, fract((xz.x - xz.y) * 0.5657)));
+    // (the lesser crossings: stripes over a street where it comes to an avenue or to another street, and over the avenue beside it)
+    float cMeetX = max(step(abs(cx - cAW - 2.0), 1.6), step(abs(cg.x - cSW - 2.0), 1.6) * sZ), cMeetZ = max(step(abs(cz - cAW - 2.0), 1.6), step(abs(cg.y - cSW - 2.0), 1.6) * sX);
+    float cZeb = max(stX * cMeetX * (1.0 - aveZ) * (1.0 - stZ) * step(0.5, fract(xz.y * 0.9)), stZ * cMeetZ * (1.0 - aveX) * (1.0 - stX) * step(0.5, fract(xz.x * 0.9)));
+    cZeb = max(cZeb, max(aveX * step(abs(cg.x - cSW - 2.0), 1.6) * sZ * step(0.5, fract(xz.y * 0.9)), aveZ * step(abs(cg.y - cSW - 2.0), 1.6) * sX * step(0.5, fract(xz.x * 0.9))));
+    // (lines down the avenues: one whole down the middle, broken ones between the lanes, and where to stop)
+    float far1 = step(cZ1 + 2.5, cx), far2 = step(cZ1 + 2.5, cz);
+    float cLane = max(step(cz, 0.14) * far1, step(cx, 0.14) * far2);
+    cLane = max(cLane, max(step(abs(cz - cA * 0.5), 0.1) * far1 * step(fract(xz.x * 0.11), 0.5), step(abs(cx - cA * 0.5), 0.1) * far2 * step(fract(xz.y * 0.11), 0.5)));
+    cLane = max(cLane, max(stX * step(cg.y, 0.09) * step(fract(xz.x * 0.14), 0.45) * step(cAW + 5.0, cx) * step(cSW + 5.0, cg.x), stZ * step(cg.x, 0.09) * step(fract(xz.y * 0.14), 0.45) * step(cAW + 5.0, cz) * step(cSW + 5.0, cg.y)));
+    float cStop = max(step(abs(cx - cZ1 - 1.6), 0.28) * step(cz, cA), step(abs(cz - cZ1 - 1.6), 0.28) * step(cx, cA));
+    float cWhite = max(max(max(cArm, cDiag), cZeb), max(cLane, cStop)) * (0.82 + 0.18 * aNoise(xz * 3.0));
+    cc = mix(cc, vec3(0.66, 0.66, 0.65), cWhite * cRoad);
+    lCol = cc;
+    // ---- its light ----
+    // (the colour of the street here: amber, rose, and now and then the blue of a sign)
+    vec3 cHue = mix(mix(vec3(1.0, 0.7, 0.42), vec3(0.95, 0.42, 0.8), aNoise(xz * 0.03)), vec3(0.4, 0.8, 1.0), 0.55 * smoothstep(0.55, 0.8, aNoise(xz * 0.021 + 9.0)));
+    float cIn = step(max(cx, cz), cRCH + 4.0);
+    lCity = cHue * (0.44 * cWalk + 0.13 * cRoad + 0.07) * cIn;
+    // (the lamps over the avenues, each a pool on the road under its arm; and those of the streets)
+    float lt1 = mod(cx - 30.0 + 13.5, 27.0) - 13.5, lt2 = mod(cz - 30.0 + 13.5, 27.0) - 13.5, la = cA - 1.2;
+    float cPool = exp(-(lt1 * lt1 + (cz - la) * (cz - la)) / 34.0) * step(16.0, cx) * step(cx, cRCH) + exp(-(lt2 * lt2 + (cx - la) * (cx - la)) / 34.0) * step(16.0, cz) * step(cz, cRCH);
+    float st1 = mod(xz.x + 226.0, 40.0) - 20.0, st2 = mod(xz.y + 226.0, 40.0) - 20.0;
+    cPool += 0.7 * (exp(-(st1 * st1 + cg.y * cg.y) / 40.0) * sX * step(cz, 2.5 * cP) * step(cAW, cx) + exp(-(st2 * st2 + cg.x * cg.x) / 40.0) * sZ * step(cx, 2.5 * cP) * step(cAW, cz)) * step(max(cx, cz), cRCH);
+    lCity += vec3(1.0, 0.84, 0.6) * cPool * 0.6;
+    // (the crossing itself, under its screens: lit by whatever picture they show now)
+    float cSc = floor(uNow / 5.0), cK = aHash(vec2(cSc, 3.0));
+    lCity += mix(vec3(0.9, 0.9, 1.0), 0.5 + 0.5 * cos(6.2832 * (cK + vec3(0.0, 0.33, 0.67))), 0.6) * (0.85 + 0.5 * exp(-fract(uNow / 5.0) * 30.0)) * exp(-dot(xz, xz) / 2600.0) * 0.36;
+    // (and the wet of the road throws it back: long smears of it, the brighter where water stands)
+    float cSmear = smoothstep(0.35, 0.8, aNoise(xz * vec2(0.9, 0.16) + 7.0)) * aveX + smoothstep(0.35, 0.8, aNoise(xz * vec2(0.16, 0.9) + 3.0)) * aveZ * (1.0 - aveX) + smoothstep(0.4, 0.8, aNoise(xz * 0.4 + 1.0)) * (1.0 - max(aveX, aveZ));
+    lWet = (cHue * 0.05 + lCity * 0.07) * cRoad * (0.35 + 0.65 * cSmear) * (0.5 + 1.2 * cWet) * (1.0 - cWhite) * cIn;
   }` : ''}
   // Dug ground. What is under the meadow lies in layers, and a hole shows them as rings down its sides: a dark line of
   // topsoil under the turf, brown earth, ochre clay, and stony ground at the bottom of a deep one. Earth thrown out
@@ -501,6 +542,7 @@ export async function createWorld({ air, scene, say, turn, grade = null }) {
   float lTurf = (1.0 - lKind.r) * (1.0 - lKind.g) * (1.0 - lBare);
   lC += vec3(2.2, 0.55, 0.06) * lSt.b * smoothstep(0.35, 0.75, aNoise(xz * 5.0 + uNow * vec2(0.7, 1.3))) * lTurf;
   lC += vec3(1.6, 0.3, 0.03) * lTurf * lSt.r * (1.0 - lSt.b) * smoothstep(0.78, 0.9, aNoise(xz * 9.0 + 17.0)) * (0.5 + 0.5 * sin(uNow * 2.0 + xz.x * 3.0)) * step(lSt.r, 0.98);
+  lC += lCol * lCity + lWet * (1.0 - lBare);
   lC += sealLight(xz) * 1.1;
   gl_FragColor = vec4(air(lC, vWorld), 1.0);`,
     });
@@ -833,7 +875,7 @@ export async function createWorld({ air, scene, say, turn, grade = null }) {
   {
     // woods on the hills beyond: trees and pines, hundreds of them, small with distance
     let made = 0;
-    for (let i = 0; i < 2400 && made < 300; i++) {
+    for (let i = 0; i < 2400 && made < (CITY ? 0 : 300); i++) {
       const a = R() * TAU, r = 158 + 240 * R() * R(), x = HOME[0] + Math.cos(a) * r, z = HOME[1] + Math.sin(a) * r;
       if (wet(x, z) > -5 || noise(x * 0.02 + 5, z * 0.02) * 0.7 + noise(x * 0.07, z * 0.07) * 0.3 < -0.05) continue;
       if (R() < 0.3) pine(x, z, 13 + 6 * R(), true); else tree(x, z, { h: 8 + 5 * R(), spread: 3.6 + 1.6 * R(), pal: FAR, far: true });
@@ -889,6 +931,42 @@ export async function createWorld({ air, scene, say, turn, grade = null }) {
     group.add(ranges);
   }
 
+  // (the city goes on beyond where anyone can go: towers, only seen, hundreds of them, each a box with its windows
+  // painted on it, some lit; a red light winking on the tall ones; all of it sinking into the night's own air)
+  if (CITY) {
+    const geo = new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0), seeds = new Float32Array(SKYLINE.length), m4 = new THREE.Matrix4();
+    const far = new THREE.InstancedMesh(geo, new THREE.ShaderMaterial({
+      uniforms: Object.fromEntries(Object.keys(U).map((k) => [k, U[k]])),
+      vertexShader: /* glsl */ `attribute float aSeed; varying vec3 vWorld; varying vec3 vAt; varying vec3 vSize; varying vec3 vN; varying float vSeed;
+        void main() { vSize = vec3(length(instanceMatrix[0].xyz), length(instanceMatrix[1].xyz), length(instanceMatrix[2].xyz)); vAt = position * vSize; vN = normal; vSeed = aSeed; vec4 w = modelMatrix * instanceMatrix * vec4(position, 1.0); vWorld = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`,
+      fragmentShader: AIR + /* glsl */ `
+        varying vec3 vWorld; varying vec3 vAt; varying vec3 vSize; varying vec3 vN; varying float vSeed;
+        void main() {
+          vec3 n = abs(vN); float s = n.x > 0.5 ? vAt.z : vAt.x, face = n.x > 0.5 ? 1.0 : 0.0;
+          vec3 col = vec3(0.016, 0.017, 0.026) + uSkyCol * 0.035 * (0.6 + 0.4 * vN.y);
+          // (lit from the street at its foot)
+          col += vec3(0.16, 0.08, 0.1) * exp(-vAt.y / 14.0);
+          if (n.y < 0.5) {
+            vec2 w = vec2(s / 3.1, vAt.y / 3.6), id = floor(w), f = fract(w);
+            float h = aHash(id + vec2(vSeed * 97.0 + face * 13.0, vSeed * 41.0)), h2 = aHash(id * 1.7 + vSeed * 7.0);
+            // (whole floors dark on some, whole floors lit on others: offices)
+            float row = aHash(vec2(id.y, vSeed * 19.0)), on = step(h, 0.16 + 0.5 * step(0.72, row) - 0.12 * step(row, 0.25)) * step(0.14, f.x) * step(f.x, 0.86) * step(0.3, f.y) * step(f.y, 0.86) * step(vAt.y, vSize.y - 1.6);
+            col += (h2 < 0.6 ? vec3(1.0, 0.78, 0.48) : h2 < 0.88 ? vec3(0.66, 0.84, 1.0) : vec3(1.0, 0.55, 0.75)) * on * (0.5 + 0.6 * h2);
+            // (a band of light round the top of a few, or a sign down a corner)
+            if (vSeed > 0.78) col += (0.5 + 0.5 * cos(6.2832 * (vSeed * 9.0 + vec3(0.0, 0.33, 0.67)))) * 0.9 * step(vSize.y - 2.6, vAt.y) * step(vAt.y, vSize.y - 1.2);
+            if (vSeed < 0.22 && face > 0.5) col += (0.5 + 0.5 * cos(6.2832 * (vSeed * 31.0 + vec3(0.1, 0.4, 0.75)))) * 1.1 * step(abs(s - (vSeed * 4.0 - 0.45) * vSize.z), 0.9) * step(vSize.y * 0.25, vAt.y) * step(vAt.y, vSize.y * 0.85);
+          }
+          // (the red light on a tall one)
+          if (vSize.y > 100.0) col += vec3(2.4, 0.12, 0.06) * step(vSize.y - 1.4, vAt.y) * step(abs(s), 1.2) * step(0.5, fract(uNow * 0.5 + vSeed * 5.0)) * step(n.y, 0.5);
+          gl_FragColor = vec4(air(col, vWorld), 1.0);
+        }`,
+    }), SKYLINE.length);
+    SKYLINE.forEach((t, k) => { m4.makeScale(t.w, t.h, t.d).setPosition(t.x, ground(t.x, t.z) - 0.4, t.z); far.setMatrixAt(k, m4); seeds[k] = t.seed; });
+    geo.setAttribute('aSeed', new THREE.InstancedBufferAttribute(seeds, 1));
+    far.frustumCulled = false;
+    group.add(far);
+  }
+
   const leaves = dabs.build();
   group.add(solids.build(), leaves);
   scene.add(group);
@@ -896,11 +974,11 @@ export async function createWorld({ air, scene, say, turn, grade = null }) {
   // ============================================================================================================ the light
   // (the lamp is only there to throw shadows: see air.js)
   const lamp = new THREE.DirectionalLight('#ffffff', Math.PI);
-  lamp.position.copy(SUN).multiplyScalar(220).add(V(HOME[0], 0, HOME[1]));
+  lamp.position.copy(SUN).multiplyScalar(CITY ? 420 : 220).add(V(HOME[0], 0, HOME[1]));
   lamp.target.position.set(HOME[0], 0, HOME[1]);
   lamp.castShadow = true;
   lamp.shadow.mapSize.set(grade?.shadow ?? 4096, grade?.shadow ?? 4096);
-  Object.assign(lamp.shadow.camera, { left: -140, right: 140, top: 140, bottom: -140, near: 20, far: 420 });
+  Object.assign(lamp.shadow.camera, CITY ? { left: -290, right: 290, top: 290, bottom: -290, near: 20, far: 900 } : { left: -140, right: 140, top: 140, bottom: -140, near: 20, far: 420 });
   lamp.shadow.camera.updateProjectionMatrix();
   lamp.shadow.bias = -0.0006;
   lamp.shadow.normalBias = 0.05;

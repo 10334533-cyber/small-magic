@@ -12,15 +12,18 @@ import { World } from 'three-avbd';
 import { shadowed } from './air.js';
 import { conj, qmul, rotate } from './physics/builder.ts';
 import { plan } from './structures.js';
+import { CITY } from './place.js';
 import { DT, GRAVITY, GROUND_GROUP, ITERATIONS, Structure } from './physics/structure.ts';
 import { MATS } from './physics/materials.ts';
 
 const sleep = (ms = 0) => new Promise((resolve) => setTimeout(resolve, ms));
 
-/** What each piece is painted as, and its colour: 0 stone, 1 timber, 2 plaster, 3 tile (8 the same, lying the other way), 4 boards, 5 brick, 6 paving, 7 hay, 9 cloth. */
+/** What each piece is painted as, and its colour: 0 stone, 1 timber, 2 plaster, 3 tile (8 the same, lying the other way), 4 boards, 5 brick, 6 paving, 7 hay, 9 cloth.
+ *  (The city's: 13 lit glass, 14 a light, 15 a wall of windows, 16 the same over a shop, 17 a screen, 18 a sign, 19 a car, 20 a light that winks.) */
 function lookOf(p) {
   const r = p.role, m = p.mat;
-  if (m === 'earth') return [r === 'sod' ? 11 : 12, '#80603f'];
+  // (broken out of the city's ground: slabs of road, and lumps of what is under it)
+  if (m === 'earth') return [r === 'sod' ? 11 : 12, CITY ? (r === 'sod' ? '#5a5b60' : '#77756f') : '#80603f'];
   if (r === 'paving') return [6, '#b7ab96'];
   // (the city's: place.js, structures.js buildCity)
   if (r === 'slab' || r === 'concrete') return [2, r === 'slab' ? '#8e8c88' : '#a9a7a2'];
@@ -29,9 +32,19 @@ function lookOf(p) {
   if (r === 'window-cool') return [13, '#a9d8ff'];
   if (r === 'window-shop') return [13, '#fff1d6'];
   if (r === 'window-dark') return [9, '#28323d'];
-  if (r === 'screen') return [14, '#7fe0ff'];
+  if (r?.startsWith('screen')) return [17, ['#7fe0ff', '#ff7fb0', '#ffd27f', '#9dff7f', '#b07fff', '#ffffff'][Number(r.slice(6)) || 0]];
   if (r === 'frame') return [2, '#5a5c60'];
-  if (r?.startsWith('neon-')) return [14, { pink: '#ff4fb4', cyan: '#4ff2ff', green: '#5cf07a', yellow: '#ffe14f', sign: '#ff5a4f' }[r.slice(5)] ?? '#ffffff'];
+  if (r?.startsWith('neon-')) return [18, { pink: '#ff4fb4', cyan: '#4ff2ff', green: '#5cf07a', yellow: '#ffe14f', sign: '#ff5a4f', violet: '#b06aff', orange: '#ff9a3a', white: '#f2f5ff' }[r.slice(5)] ?? '#ffffff'];
+  if (r?.startsWith('wall') || r?.startsWith('shopwall')) return [r[0] === 's' ? 16 : 15, ['#b9b6ae', '#a39a8c', '#6f747c', '#8c97a6'][Number(r.slice(-1))] ?? '#b0b0b0'];
+  if (r === 'plant') return [2, '#77797c'];
+  if (r === 'beacon') return [20, '#ff2a1c'];
+  if (r?.startsWith('vend')) return [14, ['#eaf4ff', '#ff5a52', '#58b8ff'][Number(r.slice(4))] ?? '#ffffff'];
+  if (r === 'pole') return [2, '#3c4046'];
+  if (r === 'lamp') return [14, '#ffd9a0'];
+  if (r === 'signal-red' || r === 'signal-green') return [14, r === 'signal-red' ? '#ff3a2a' : '#3aff9a'];
+  if (r === 'car-glass') return [9, '#1c232c'];
+  if (r === 'bus-glass') return [13, '#ffe9b8'];
+  if (r?.startsWith('car') || r?.startsWith('bus')) return [19, ['#d8dadd', '#16181c', '#b01e22', '#1d3f8a', '#e8c21a', '#5a5f66'][Number(r.slice(3))] ?? '#888888'];
   if (r === 'pillar') return [0, '#7d6c58'];
   if (r === 'footing') return [0, '#8d877b'];
   // (the golem's eyes and the core in its breast: a light behind them, red)
@@ -131,13 +144,81 @@ export async function createRuin({ air, meadow, scene, fx, say, turn, slowCard =
   float along = dot(vLocal, pLong), across = dot(vLocal, max(vec3(1.0) - pLong - vec3(greaterThan(nl, vec3(0.5))), 0.0));
   vec3 pAlb = vTint * (0.9 + 0.2 * vSeed.y);
   float grey = 1.0, glow = 0.0;
+  vec3 pGlow = vec3(1.9, 1.05, 0.42);
   // how far above the ground this is: the foot of a wall is damp, and green
   float pUp = vWorld.y - texture2D(tHeight, mapUv(vWorld.xz)).r, damp = 1.0 - smoothstep(0.0, 1.5, pUp + (aNoise(vWorld.xz * 1.7 + vWorld.y) - 0.5) * 0.9);
   if (look > 12.5) {
     // the city's lit glass (13): flat, a little brighter toward its top, the mullions dark down it; its neon and its
     // screens (14): all light, breathing a little
-    if (look < 13.5) { float mull = 1.0 - smoothstep(0.0, 0.035, abs(fract(along * 0.75 + 0.5) - 0.5)); pAlb = vTint * 0.3; glow = (0.7 + 0.3 * vSeed.x + 0.25 * smoothstep(-1.0, 1.0, uv.y)) * (1.0 - 0.85 * mull); }
-    else { pAlb = vTint * 0.45; glow = 1.35 + 0.15 * sin(uNow * 2.6 + vSeed.x * 6.28); }
+    // (how far along the piece's wider way across, and how wide that is; how high up it, from its foot)
+    float pw = max(vHalf.x, vHalf.y) * 2.0, ph = vHalf.x > vHalf.y ? vLocal.x : vLocal.y, hgt = vLocal.z + vHalf.z;
+    if (look < 13.5) { float mull = 1.0 - smoothstep(0.0, 0.035, abs(fract(along * 0.75 + 0.5) - 0.5)); pAlb = vTint * 0.3; glow = (0.7 + 0.3 * vSeed.x + 0.25 * smoothstep(-1.0, 1.0, uv.y)) * (1.0 - 0.85 * mull); pGlow = vTint * 1.55; }
+    else if (look < 14.5) { pAlb = vTint * 0.45; glow = 1.35 + 0.15 * sin(uNow * 2.6 + vSeed.x * 6.28); pGlow = vTint * 1.5; }
+    else if (look < 16.5) {
+      // a wall of a tower, as many floors of it as the piece is high: each floor its sill, its row of windows and
+      // the edge of the slab over them; every window lit or dark by its own chance, warm, cool, or (a few) rose;
+      // some with a blind half down. At the street (16) its lowest floor is a shop: glass nearly to the ground, all lit.
+      float fl = floor(hgt / 3.6), fy = hgt - fl * 3.6, nw = max(1.0, floor(pw / 2.6 + 0.5)), wx = (ph / pw + 0.5) * nw, ix = floor(wx), fw = fract(wx);
+      float h1 = pHash(vec2(ix + vSeed.x * 91.0, fl + vSeed.y * 57.0)), h2 = pHash(vec2(ix * 3.1 + vSeed.z * 33.0, fl * 7.3 + 2.0));
+      pAlb *= (0.9 + 0.12 * smoothstep(0.3, 0.7, aNoise(uv * 1.3 + vSeed.xy * 30.0))) * (1.0 - 0.22 * step(3.3, fy)) * (1.0 - 0.1 * step(fy, 0.12));
+      if (nl.z < 0.5) {
+        if (look > 15.5 && fl < 0.5) {
+          if (fy > 0.35 && fy < 2.75 && fw > 0.02 && fw < 0.98) {
+            // (its glass, in three lights to the bay; inside, shelves of goods)
+            float sw = fract(wx * 3.0), goods = pHash(floor(vec2(wx * 9.0, fy * 1.7)) + floor(vSeed.xy * 50.0));
+            pAlb = vec3(0.05, 0.06, 0.08);
+            glow = (0.42 + 0.3 * goods * step(0.3, fract(fy * 1.7))) * (1.0 - 0.8 * (step(sw, 0.03) + step(0.97, sw))) * (0.82 + 0.18 * smoothstep(0.35, 2.75, fy));
+            pGlow = mix(vec3(1.0, 0.92, 0.78), mix(vec3(0.72, 0.9, 1.0), vec3(1.0, 0.66, 0.86), step(0.5, vSeed.x)), step(0.6, vSeed.y)) * 1.2;
+          } else if (fy > 2.85 && fy < 3.45) {
+            // (and over it its board: its own colour, a row of marks along it)
+            vec2 gc = floor(vec2(wx * 8.0, (fy - 2.85) * 5.0));
+            vec3 sc = mix(0.5 + 0.5 * cos(6.2832 * (vSeed.z + vec3(0.0, 0.33, 0.67))), vec3(0.9), 0.3);
+            pAlb = sc * 0.2; glow = mix(0.7, 0.08, step(0.5, pHash(gc + floor(vSeed.xy * 31.0))) * step(0.5, gc.y) * step(gc.y, 1.5)); pGlow = sc * 1.25;
+          }
+        } else if (fy > 1.0 && fy < 3.25 && fw > 0.07 && fw < 0.93) {
+          // (a window: lit or dark by its own chance; lit, the lamps of its ceiling a brighter line along its top, and
+          // darker toward its floor; a blind half down some; one bar down its middle. A piece is warm or cool all
+          // through, a window here and there the other, and rarely rose.)
+          float on = step(h1, 0.14 + 0.5 * vSeed.z), blind = step(fract(h2 * 7.0), 0.38) * step(2.0 + 0.9 * h1, fy), wy = (fy - 1.0) / 2.25;
+          float warm = step(vSeed.x, 0.62); if (h2 > 0.82) warm = 1.0 - warm;
+          pAlb = vec3(0.04, 0.052, 0.078);
+          glow = on * (0.42 + 0.4 * h2) * (0.5 + 0.5 * smoothstep(0.0, 0.5, wy)) * (1.0 + 0.55 * step(0.84, wy) * step(0.3, fract(wx * 2.0 + h2))) * (1.0 - 0.55 * blind) * (1.0 - 0.85 * step(abs(fw - 0.5), 0.018));
+          pGlow = (h2 > 0.965 ? vec3(1.0, 0.55, 0.75) : mix(vec3(0.72, 0.86, 1.0), vec3(1.0, 0.8, 0.52), warm)) * 1.15;
+        }
+      }
+    } else if (look < 17.5) {
+      // a great screen: a picture that moves, the same picture across every piece of it: fields of colour drifting,
+      // bars of white crossing them, and every few seconds another picture, in a flash
+      // (each screen its own, and changing in its own time: told apart by the tint its tower gave it)
+      float k0 = fract(dot(vTint, vec3(7.3, 3.1, 5.9))), sT = uNow / 5.0 + k0 * 5.0;
+      float s = nl.x > 0.5 ? vWorld.z : vWorld.x, sc = floor(sT) + floor(k0 * 97.0), k1 = pHash(vec2(sc, 3.0)), k2 = pHash(vec2(sc, 9.0));
+      vec2 q = vec2(s, vWorld.y) * 0.16;
+      float n1 = aNoise(q * (1.0 + 2.0 * k1) + vec2(uNow * 0.5, sc * 7.0)), n2 = aNoise(q * 3.0 - vec2(0.0, uNow * 0.8) + sc);
+      vec3 pic = mix(0.5 + 0.5 * cos(6.2832 * (k1 + vec3(0.0, 0.33, 0.67))), 0.5 + 0.5 * cos(6.2832 * (k2 + vec3(0.2, 0.5, 0.9))), smoothstep(0.35, 0.65, n1));
+      pic = mix(pic, vec3(1.0), step(0.75, fract(q.x * 0.9 - uNow * 0.35 + floor(q.y * 1.3) * 0.37)) * step(0.5, n2) * 0.7);
+      vec2 px = fract(vec2(s, vWorld.y) * 3.0); pic *= 0.78 + 0.22 * step(0.16, px.x) * step(0.16, px.y);
+      pic += vec3(0.7) * exp(-fract(sT) * 30.0);
+      pAlb = pic * 0.25; glow = 1.0; pGlow = pic * 1.35;
+    } else if (look < 18.5) {
+      // a sign, standing out from a wall: a column of marks, dark on its light, one under another (no writing that
+      // can be read: blocks, as a sign in a tongue not known looks from the far side of the street); some flicker
+      float cellH = pw * 1.04, cell = floor(hgt / cellH), gy = fract(hgt / cellH), gx = ph / pw + 0.5;
+      vec2 gc = floor(vec2(min(gx, 1.0 - gx) * 2.0, gy) * vec2(3.0, 6.0));
+      float ink = step(0.42, pHash(gc + vec2(cell * 13.0 + 1.0, floor(vSeed.x * 40.0)))) * step(0.5, gc.y) * step(gc.y, 4.5) * step(0.08, min(gx, 1.0 - gx));
+      float on = 0.9 + 0.1 * sin(uNow * 3.0 + vSeed.x * 6.28);
+      if (vSeed.y > 0.86) on *= step(0.12, fract(uNow * 0.7 + vSeed.z)) * (0.6 + 0.4 * step(0.5, fract(uNow * 9.0 + vSeed.x)));
+      pAlb = vTint * 0.28; glow = mix(1.25, 0.1, ink) * on; pGlow = vTint * 1.6;
+    } else if (look < 19.5) {
+      // a car: its paint; the dark under it, and its wheels; its lamps at either end, white before it and red behind
+      float len = max(vHalf.x, vHalf.y), e = ph / len, zf = hgt / (2.0 * vHalf.z), across2 = abs(vHalf.x > vHalf.y ? vLocal.y : vLocal.x) / min(vHalf.x, vHalf.y);
+      pAlb = vTint * (0.92 + 0.14 * vSeed.y) * (0.85 + 0.25 * smoothstep(0.3, 1.0, zf));
+      pAlb = mix(pAlb, vec3(0.025), max(step(zf, 0.14), step(zf, 0.46) * (1.0 - smoothstep(0.1, 0.17, abs(abs(e) - 0.62)))));
+      if ((vHalf.x > vHalf.y ? nl.x : nl.y) > 0.5 && zf > 0.52 && zf < 0.82 && across2 > 0.5 && across2 < 0.92) { glow = 1.0; pGlow = e * (vSeed.x - 0.5) > 0.0 ? vec3(1.9, 1.8, 1.5) : vec3(1.9, 0.1, 0.06); }
+      grey = 0.0;
+    } else {
+      // the red light on a tall roof: it winks
+      pAlb = vTint * 0.3; glow = 0.25 + 2.2 * step(0.55, fract(uNow * 0.55 + vSeed.x)); pGlow = vTint;
+    }
   } else if (look > 10.5) {
     // earth broken out of the meadow: clods all through, a darker line of topsoil under the face that was uppermost,
     // and on a sod that face still has its turf, the green of the meadow where it lies
@@ -146,7 +227,7 @@ export async function createRuin({ air, meadow, scene, fx, say, turn, slowCard =
     if (look < 11.5) {
       pAlb = mix(vec3(0.045, 0.028, 0.016), pAlb, smoothstep(0.07, 0.15, eTop));
       vec3 eRoot, eTip; meadow(vWorld.xz, eRoot, eTip);
-      if (vNl.z > 0.5 && !pCap) pAlb = mix(eRoot * 1.5, eTip * 0.72, smoothstep(0.25, 0.75, aNoise(vLocal.xy * 6.0 + vSeed.xy * 30.0))) * (1.0 - 0.35 * (1.0 - smoothstep(0.0, 0.06, pEdge)));
+      if (vNl.z > 0.5 && !pCap) pAlb = ${CITY ? 'vec3(0.1, 0.105, 0.12) * (0.75 + 0.5 * aNoise(vLocal.xy * 5.0 + vSeed.xy * 30.0))' : 'mix(eRoot * 1.5, eTip * 0.72, smoothstep(0.25, 0.75, aNoise(vLocal.xy * 6.0 + vSeed.xy * 30.0)))'} * (1.0 - 0.35 * (1.0 - smoothstep(0.0, 0.06, pEdge)));
     }
     grey = 0.0;
   } else if (look > 9.5) {
@@ -222,7 +303,8 @@ export async function createRuin({ air, meadow, scene, fx, say, turn, slowCard =
   vec3 pSky = mix(uSkyCol, vec3(dot(uSkyCol, vec3(0.3333))), 0.6 * grey);
   vec3 pC = pAlb * (uSunCol * pL + pSky * (0.7 + 0.5 * (pN.y * 0.5 + 0.5)) + vec3(0.07, 0.09, 0.03) * (1.0 - pN.y) * 0.8);
   pC += pAlb * lamps(vWorld) * (0.4 + 0.6 * max(dot(pN, normalize(uLamp[0].xyz - vWorld)), 0.0));
-  pC += vec3(1.9, 1.05, 0.42) * glow;
+  pC += pGlow * glow;
+  ${CITY ? '// (the city by night: what is near the street is lit from it, rose and amber, less the higher it stands)\n  pC += pAlb * mix(vec3(1.0, 0.62, 0.4), vec3(0.85, 0.45, 0.9), aNoise(vWorld.xz * 0.03)) * 0.42 * exp(-max(pUp, 0.0) / 11.0) * (1.0 - 0.45 * max(pN.y, 0.0));' : ''}
   // (the line of light where the cut was: it stands only while what was cut hangs over it, and is gone before that comes down through it)
   pC += cutSeam(vWorld);
   // (a face the Cleave cut glows hot, and cools: it goes with the piece, wherever it is thrown)
@@ -254,6 +336,43 @@ export async function createRuin({ air, meadow, scene, fx, say, turn, slowCard =
   const pos = new Float32Array(ids.length * 3), rot = new Float32Array(ids.length * 4);
   // (pieces a spell has taken: carried by hand, out of the physics, until it lets them go)
   const cap = new Array(ids.length).fill(null);
+
+  // ---- the city's small lights (place.js): a lamp, a signal, the red light on a tall roof, a machine at a door. Each
+  // has a glow about it in the night's air, that goes where its piece goes (a lamp thrown down still burns where it
+  // lies) and is out when the piece is no more ----
+  let halo = null;
+  if (CITY) {
+    const of = { lamp: [5.2, '#ffd9a0', 0], 'signal-red': [2.0, '#ff3a2a', 0], 'signal-green': [2.0, '#3aff9a', 0], beacon: [9, '#ff2a1c', 1], vend0: [2.3, '#eaf4ff', 0], vend1: [2.3, '#ff5a52', 0], vend2: [2.3, '#58b8ff', 0] };
+    const ks = []; ids.forEach((i, k) => { if (of[s.pieces[i].role]) ks.push(k); });
+    const n = ks.length, at = new Float32Array(n * 3), dat = new Float32Array(n * 4), col = new Float32Array(n * 3), c = new THREE.Color();
+    ks.forEach((k, j) => { const pc = s.pieces[ids[k]], [size, hex, wink] = of[pc.role]; at.set([pc.pos[0], pc.pos[2], -pc.pos[1]], j * 3); dat.set([size, wink, Math.random(), 1], j * 4); c.set(hex); col.set([c.r, c.g, c.b], j * 3); });
+    const g = new THREE.InstancedBufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3)); g.setIndex([0, 1, 2, 0, 2, 3]);
+    const aAt = new THREE.InstancedBufferAttribute(at, 3), aDat = new THREE.InstancedBufferAttribute(dat, 4);
+    aAt.setUsage(THREE.DynamicDrawUsage); aDat.setUsage(THREE.DynamicDrawUsage);
+    g.setAttribute('aAt', aAt); g.setAttribute('aDat', aDat); g.setAttribute('aCol', new THREE.InstancedBufferAttribute(col, 3)); g.instanceCount = n;
+    const glow = new THREE.Mesh(g, new THREE.ShaderMaterial({
+      transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { uNow: air.uniforms.uNow, uAirK: air.uniforms.uAirK },
+      vertexShader: /* glsl */ `attribute vec3 aAt; attribute vec4 aDat; attribute vec3 aCol; uniform float uNow; uniform float uAirK; varying vec2 vUv; varying vec3 vCol;
+        void main() {
+          vec4 mv = viewMatrix * vec4(aAt, 1.0);
+          float on = aDat.w * (aDat.y > 0.5 ? step(0.55, fract(uNow * 0.55 + aDat.z)) : 0.92 + 0.08 * sin(uNow * 9.0 + aDat.z * 40.0));
+          vUv = position.xy; vCol = aCol * on * exp(-length(mv.xyz) * uAirK * 1.6);
+          mv.xy += position.xy * aDat.x; gl_Position = projectionMatrix * mv;
+        }`,
+      fragmentShader: /* glsl */ `varying vec2 vUv; varying vec3 vCol; void main() { float d = dot(vUv, vUv); if (d > 1.0) discard; gl_FragColor = vec4(vCol * (0.3 * exp(-d * 4.5) * (1.0 - d) + 0.45 * exp(-d * 60.0)), 1.0); }`,
+    }));
+    glow.frustumCulled = false; glow.renderOrder = 5; scene.add(glow);
+    halo = { frame() {
+      let moved = false, lit = false;
+      for (let j = 0; j < n; j++) {
+        const k = ks[j], live = s.bodies[ids[k]] ? 1 : 0, x = pos[k * 3], y = pos[k * 3 + 1], z = pos[k * 3 + 2];
+        if (dat[j * 4 + 3] !== live) { dat[j * 4 + 3] = live; lit = true; }
+        if ((x !== 0 || y !== 0 || z !== 0) && (at[j * 3] !== x || at[j * 3 + 1] !== z || at[j * 3 + 2] !== -y)) { at[j * 3] = x; at[j * 3 + 1] = z; at[j * 3 + 2] = -y; moved = true; }
+      }
+      if (moved) aAt.needsUpdate = true; if (lit) aDat.needsUpdate = true;
+    } };
+  }
 
   // ================================================================================================================ the trees
   // A tree is not a thing of the physics. Its trunk stands in it, held fast, to be struck; but the tree is moved by rule, all of a piece: it falls about its foot and
@@ -842,6 +961,7 @@ export async function createRuin({ air, meadow, scene, fx, say, turn, slowCard =
     /** How many blocks have moved more than half a metre from where they were built. */
     get fallen() { let f = 0; for (let k = 0; k < ids.length; k++) { const a = s.pieces[ids[k]].pos; if (Math.hypot(pos[k * 3] - a[0], pos[k * 3 + 1] - a[1], pos[k * 3 + 2] - a[2]) > 0.5) f++; } return f; },
     update(dt) {
+      halo?.frame();
       { const now = performance.now(); if (frameAt) frameMs += (Math.min(120, now - frameAt) - frameMs) * 0.08; frameAt = now; }
       // (on time: within an eighth of the shortest they have lately been. Late, the physics' share comes down a quarter to one a second; on time, it goes back up an eighth a second)
       if (frameMs < best) best = frameMs; else best += (frameMs - best) * 0.0005;
