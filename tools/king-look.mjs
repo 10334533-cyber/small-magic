@@ -1,6 +1,6 @@
 // Gilgamesh, looked at in the game (headless): stood still before the eye from the front, the side, behind and at his
 // face (shots/king-look-*.png); his coming (--summon: stills of each beat); then the moves named, a few stills of each.
-//   node tools/king-look.mjs [--summon] [--second] [--moves volley,rain,lance] [--far 9]     (dist/ as served: npm run serve)
+//   node tools/king-look.mjs [--summon] [--second] [--arms 3] [--moves volley,rain,lance] [--far 9]     (dist/ as served: npm run serve)
 import { mkdirSync } from 'node:fs';
 import { chromium } from 'playwright-core';
 
@@ -34,17 +34,29 @@ if (args.includes('--summon')) {
   for (const [s, name] of [[3.0, 's1-line'], [3.9, 's2-seal'], [4.6, 's3-out'], [5.6, 's4-walk'], [6.9, 's5-stops'], [7.6, 's6-array'], [8.4, 's7-hand'], [9.0, 's8-word'], [9.65, 's9-loose'], [10.3, 's10-landed'], [11.4, 's11-pose']]) { await at(s); await shot(name); console.log(name, await state()); }
   await ev(() => window.lab.spells.release());
   for (let i = 0; i < 14; i++) { await p.waitForTimeout(700); console.log('fight', await state()); if (i % 3 === 2) await shot(`fight-${i}`); }
+} else if (args.includes('--fight')) {
+  // (the whole of it, hurried: he is hurt a little every moment, whoever plays is kept whole; what he does is printed, and stills taken)
+  await ev(() => { const { lab } = window, f = lab.walker.feet; lab.king.skip({ x: f.x + 12, y: lab.world.ground(f.x + 12, f.z), z: f.z }, f); });
+  const per = Number(val('per', 260));
+  for (let i = 0; i < Number(val('n', 80)); i++) {
+    await p.waitForTimeout(650);
+    await ev((per) => { const { lab } = window; lab.summoner.clear?.(); if (lab.king.phase === 'fight') lab.king.harm('slash', per); }, per);
+    const st = await state(); console.log(i, st);
+    if (i % 4 === 1) await lookYou(`fight-${String(i).padStart(2, '0')}`, 8, 5, 4);
+    if (JSON.parse(st).phase === 'idle') break;
+  }
 } else {
   await ev(() => { const { lab } = window, f = lab.walker.feet; lab.king.still = true; lab.king.skip({ x: f.x + 7, y: lab.world.ground(f.x + 7, f.z), z: f.z }, f); });
   await p.waitForTimeout(1500);
   if (args.includes('--second')) { await ev(() => window.lab.king.force('second')); for (let i = 0; i < 7; i++) { await p.waitForTimeout(600); await look(`second-${i}`, 4.6, 1.6, 1.9, 1.5); } await p.waitForTimeout(800); }
+  if (val('arms', '')) { await ev((n) => window.lab.king.force('sprout', { n }), Number(val('arms', 0))); await p.waitForTimeout(1900); }
   await look('front', 3.0, 0.6, 1.6); await look('side', 0.2, 3.0, 1.5); await look('back', -3.0, 0.8, 1.8); await look('face', 1.15, 0.25, 1.9, 1.84); await look('chest', 1.5, -0.4, 1.5, 1.35);
   const far = Number(val('far', 0));
   for (const k of (val('moves', '') ? val('moves', '').split(',') : [])) {
     await ev(() => window.lab.summoner.clear?.());
     await ev((k) => window.lab.king.force(k), k);
-    const long = ['storm', 'parting'].includes(k), f = far || (long ? 16 : ['rain', 'encircle', 'volley', 'lance', 'chains', 'uprise'].includes(k) ? 11 : 5.5);
-    for (let i = 0; i < (long ? 14 : 8); i++) { await p.waitForTimeout(long ? 560 : 300); if (['rain', 'encircle', 'uprise', 'chains'].includes(k)) await lookYou(`${k}-${i}`, 9, 7, 5.5); else await look(`${k}-${i}`, f, f * 0.45, 2.2 + f * 0.16, 1.6 + (long ? 3 : 0)); }
+    const long = ['storm', 'parting', 'realm'].includes(k), f = far || (long ? 16 : ['rain', 'encircle', 'volley', 'lance', 'chains', 'uprise'].includes(k) ? 11 : 5.5);
+    for (let i = 0; i < (long ? 14 : 8); i++) { await p.waitForTimeout(long ? 560 : 300); if (k === 'realm') await lookYou(`${k}-${i}`, i % 2 ? 26 : 7, i % 2 ? 10 : 3, i % 2 ? 12 : 2.2); else if (['rain', 'encircle', 'uprise', 'chains', 'cross', 'seize'].includes(k)) await lookYou(`${k}-${i}`, 9, 7, 5.5); else await look(`${k}-${i}`, f, f * 0.45, 2.2 + f * 0.16, 1.6 + (long ? 3 : 0)); }
     console.log(k, await state());
     await p.waitForTimeout(long ? 2500 : 1500);
   }

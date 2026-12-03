@@ -406,6 +406,8 @@ export async function loadBody({ air, url = './models/lize.bin', face = './model
         reach(B[S2 + 'Arm'], B[S2 + 'Fore'], B[S2 + 'Hand'], toWorld(arm.at, tgt), wayWorld(arm.bend ?? [0, -0.3, -1], bendW), LIMB.arm * sc, LIMB.fore * sc);
         if (arm.hand) { turnLocal(B[S2 + 'Hand'], arm.hand); B[S2 + 'Hand'].updateMatrixWorld(true); }
       }
+      // (and whatever other limbs it has, each reached as an arm is: `limbs`, each { upper, lower, end: its bones' names; at, bend })
+      for (const x of p.limbs ?? []) reach(B[x.upper], B[x.lower], B[x.end], toWorld(x.at, tgt), wayWorld(x.bend ?? [0, -0.3, -1], bendW), REST[x.lower].distanceTo(REST[x.upper]) * sc, REST[x.end].distanceTo(REST[x.lower]) * sc);
       for (const [S2, leg] of [['L', p.legL], ['R', p.legR]]) {
         if (!leg) continue;
         reach(B[S2 + 'UpLeg'], B[S2 + 'Leg'], B[S2 + 'Foot'], leg.at, wayWorld(leg.bend ?? [0, 0, 1], bendW), LIMB.thigh * sc, LIMB.shin * sc);

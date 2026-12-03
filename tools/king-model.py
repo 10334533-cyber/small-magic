@@ -4,7 +4,8 @@
 # braids before them, two ribbons down his back; a broad collar of gold, lapis and carnelian; a breastplate with a
 # sun at its heart over a coat of scales; layered shoulders, each with a rosette; bare arms ringed with gold, bracers,
 # gauntlets; a wide belt, a long skirt of tufted wool open before him, a lapis apron hung between; greaves, and boots
-# with their toes turned up; and a long mantle of lapis sewn with gold stars, bordered and fringed with gold.
+# with their toes turned up; and a long mantle of lapis sewn with gold stars, bordered and fringed with gold. And
+# three pairs of arms more, out of his back, as his own are made: shown one pair after another as he is hurt.
 #
 #   exec in Blender with blender/king.blend open (SECTION = 'all', 'body' or 'arms'). It makes 'SM_King_*' (collection
 #   COL_King) as he stands to be skinned, his arms out and down; 'ARM_King', his bones, named as the game names them,
@@ -12,6 +13,8 @@
 #     public/models/king.bin         'LIZ1', as Lize is written (src/lize-body.js reads it)
 #     public/models/king-blade.bin   'LIZB': the sickle-sword he draws; it lies along y, held at 0, its point up
 #     public/models/king-arm0..5.bin 'LIZB': what his treasury throws: each lies along y, its point up, 0 at its middle
+#     public/models/king-bow.bin, king-shield.bin, king-tablet.bin  'LIZB': what his other hands hold (the shield and
+#                                    the tablet face the game's z)
 import bpy, bmesh, math, os, random, json, struct
 import numpy as np
 from mathutils import Vector, Matrix
@@ -72,6 +75,13 @@ for S, sx in (('L', 1), ('R', -1)):
     ARM[S] = (a, d)
     BONES += [(f'{S}Clav', (0.035 * sx, 0, 1.585), tuple(a), 'Chest'), (f'{S}Arm', tuple(a), tuple(f), f'{S}Clav'), (f'{S}Fore', tuple(f), tuple(h), f'{S}Arm'), (f'{S}Hand', tuple(h), tuple(h + d * 0.12), f'{S}Fore'),
               (f'{S}UpLeg', (0.105 * sx, 0, 1.03), (0.105 * sx, -0.005, 0.56), 'Hips'), (f'{S}Leg', (0.105 * sx, -0.005, 0.56), (0.105 * sx, 0.015, 0.105), f'{S}UpLeg'), (f'{S}Foot', (0.105 * sx, 0.015, 0.105), (0.105 * sx, -0.14, 0.02), f'{S}Leg')]
+# (his other arms, three pairs more, out of his back: the first up and out, the second straight out, the third down and out)
+XARM = {}
+for n, z, y, ang in ((1, 1.61, 0.07, 30), (2, 1.47, 0.085, 92), (3, 1.33, 0.07, 138)):
+    for S, sx in (('L', 1), ('R', -1)):
+        d = Vector((math.sin(rad(ang)) * sx, 0.1, math.cos(rad(ang)))).normalized(); a = Vector((0.185 * sx, y, z)); f = a + d * 0.32; h = f + d * 0.29
+        XARM[f'A{n}{S}'] = (a, d)
+        BONES += [(f'A{n}{S}Arm', tuple(a), tuple(f), 'Spine' if n == 3 else 'Chest'), (f'A{n}{S}Fore', tuple(f), tuple(h), f'A{n}{S}Arm'), (f'A{n}{S}Hand', tuple(h), tuple(h + d * 0.12), f'A{n}{S}Fore')]
 # (his trunk: how wide and deep at each height, and how far forward)
 TORSO = [(1.61, 0.1, 0.085, 0), (1.565, 0.2, 0.115, 0), (1.5, 0.225, 0.135, -0.005), (1.42, 0.215, 0.145, -0.012), (1.32, 0.19, 0.13, -0.008), (1.22, 0.165, 0.115, -0.004), (1.12, 0.168, 0.118, 0), (1.03, 0.182, 0.127, 0)]
 tz = [r[0] for r in TORSO][::-1]
@@ -178,6 +188,14 @@ def w_arm(S):
         k = smooth(s, 0.25, 0.39); k0 = 0.5 * (1 - smooth(s, 0.0, 0.08))
         return norm({f'{S}Clav': k0, f'{S}Arm': (1 - k) * (1 - k0), f'{S}Fore': k})
     return f
+def w_xarm(key):
+    a, d = XARM[key]
+    def f(p):
+        s = (p - a).dot(d)
+        if s > 0.57: return {key + 'Hand': 1.0} if s > 0.63 else norm({key + 'Fore': (0.63 - s) / 0.06, key + 'Hand': (s - 0.57) / 0.06})
+        k = smooth(s, 0.25, 0.39)
+        return norm({key + 'Arm': 1 - k, key + 'Fore': k})
+    return f
 def w_shoulder(S):
     return lambda p: norm({'Chest': 0.3, f'{S}Clav': 0.5, f'{S}Arm': 0.2 * smooth(abs(p.x), 0.2, 0.3)})
 def w_leg(S):
@@ -279,6 +297,35 @@ def add_rosette(bm, c, n, r, petals=8, lift=None, heart='Carnelian', petal='Gold
 def tube(name, path, radii, mat, weigh, n=10, subsurf=1, caps=(True, True), flat=1.0, side=None, **kw):
     bm = nbm(); add_tube(bm, path, radii, n, caps, flat, side)
     return obj(name, bm, mat, weigh, subsurf=subsurf, **kw)
+
+
+def arm_pieces(S, a, d, sx, W, socket=False):
+    """An arm: bare, ringed with gold above the elbow; a bracer, a line of light along it; a gauntlet."""
+    ax = d.cross(Y).normalized()
+    if ax.x * sx < 0: ax = -ax
+    P = lambda s, o=0.0, y=0.0: a + d * s + ax * o + Y * y
+    if socket:
+        bm = nbm(); add_ball(bm, P(0.0), 0.078, (1, 1, 1), None, (10, 6)); rr = add_tube(bm, [P(0.02), P(0.06)], [0.074, 0.07], 14); paint(bm, rr[1], 'GoldPale'); obj(f'SM_King_Socket{S}', bm, 'Gold', W)
+    tube(f'SM_King_Arm{S}', [P(-0.02), P(0.06), P(0.17), P(0.28), P(0.34), P(0.42)], [0.058, 0.062, 0.064, 0.05, 0.047, 0.045], 'Skin', W, 12, 1)
+    bm = nbm()
+    for k in range(3):
+        add_tube(bm, [P(0.15 + k * 0.022), P(0.168 + k * 0.022)], [0.0665, 0.0655], 14, tint='GoldPale' if k == 1 else None)
+    add_ball(bm, P(0.33, 0.0, 0.03), 0.04, (1, 0.8, 1), None, (8, 5))
+    rr = add_tube(bm, [P(0.365), P(0.385), P(0.39), P(0.415), P(0.42), P(0.5), P(0.585), P(0.605)], [0.059, 0.058, 0.0575, 0.056, 0.0555, 0.049, 0.043, 0.047], 14)
+    paint(bm, rr[0] + rr[1] + rr[-1], 'GoldPale'); paint(bm, rr[2] + rr[3], 'Lapis')
+    # (a fin of gold off the bracer, back past the elbow)
+    f0 = [bm.verts.new(P(0.38, 0.045, 0.02)), bm.verts.new(P(0.56, 0.04, 0.012)), bm.verts.new(P(0.33, 0.085, 0.07)), bm.verts.new(P(0.38, 0.045, -0.02)), bm.verts.new(P(0.56, 0.04, -0.012))]
+    for tri in ((0, 1, 2), (4, 3, 2), (0, 2, 3), (1, 4, 2)): bm.faces.new([f0[i] for i in tri])
+    paint(bm, [f0[2]], 'GoldPale')
+    obj(f'SM_King_Bracer{S}', bm, 'Gold', W)
+    bm = nbm(); add_tube(bm, [P(0.41, 0.052), P(0.5, 0.047), P(0.575, 0.043)], 0.0045, 6); obj(f'SM_King_BracerLine{S}', bm, 'Light', W)
+    bm = nbm()
+    add_tube(bm, [P(0.6), P(0.635), P(0.685), P(0.705)], [0.035, 0.046, 0.045, 0.036], 10, flat=0.5, side=Y)
+    for j, (y, L) in enumerate(((-0.03, 0.078), (-0.011, 0.088), (0.008, 0.082), (0.026, 0.066))):
+        add_tube(bm, [P(0.7, 0, y), P(0.7 + L * 0.5, -0.006, y), P(0.7 + L * 0.85, -0.02, y), P(0.7 + L, -0.034, y)], [0.0105, 0.0098, 0.009, 0.006], 6)
+        add_ball(bm, P(0.705, 0.012, y), 0.011, seg=(6, 4), tint='GoldPale')
+    add_tube(bm, [P(0.635, -0.004, -0.036), P(0.675, -0.012, -0.058), P(0.715, -0.022, -0.062)], [0.014, 0.0115, 0.007], 6)
+    obj(f'SM_King_Hand{S}', bm, 'Gold', W)
 
 
 def build_body():
@@ -491,28 +538,7 @@ def build_body():
         add_rosette(bm, Vector((sx * 0.15, -0.118, 1.535)), Vector((sx * 0.3, -1, 0.25)), 0.036, heart='Carnelian')
         obj(f'SM_King_ShoulderSign{S}', bm, 'Gold', W, smooth_=False)
 
-        # ---- his arms: bare, ringed with gold above the elbow; a bracer, a line of light along it; a gauntlet ----
-        ax = d.cross(Y).normalized() * sx; W = w_arm(S); P = lambda s, o=0.0, y=0.0: a + d * s + ax * o + Y * y
-        tube(f'SM_King_Arm{S}', [P(-0.02), P(0.06), P(0.17), P(0.28), P(0.34), P(0.42)], [0.058, 0.062, 0.064, 0.05, 0.047, 0.045], 'Skin', W, 12, 1)
-        bm = nbm()
-        for k in range(3):
-            add_tube(bm, [P(0.15 + k * 0.022), P(0.168 + k * 0.022)], [0.0665, 0.0655], 14, tint='GoldPale' if k == 1 else None)
-        add_ball(bm, P(0.33, 0.0, 0.03), 0.04, (1, 0.8, 1), None, (8, 5))
-        rr = add_tube(bm, [P(0.365), P(0.385), P(0.39), P(0.415), P(0.42), P(0.5), P(0.585), P(0.605)], [0.059, 0.058, 0.0575, 0.056, 0.0555, 0.049, 0.043, 0.047], 14)
-        paint(bm, rr[0] + rr[1] + rr[-1], 'GoldPale'); paint(bm, rr[2] + rr[3], 'Lapis')
-        # (a fin of gold off the bracer, back past the elbow)
-        f0 = [bm.verts.new(P(0.38, 0.045, 0.02)), bm.verts.new(P(0.56, 0.04, 0.012)), bm.verts.new(P(0.33, 0.085, 0.07)), bm.verts.new(P(0.38, 0.045, -0.02)), bm.verts.new(P(0.56, 0.04, -0.012))]
-        for tri in ((0, 1, 2), (4, 3, 2), (0, 2, 3), (1, 4, 2)): bm.faces.new([f0[i] for i in tri])
-        paint(bm, [f0[2]], 'GoldPale')
-        obj(f'SM_King_Bracer{S}', bm, 'Gold', W)
-        bm = nbm(); add_tube(bm, [P(0.41, 0.052), P(0.5, 0.047), P(0.575, 0.043)], 0.0045, 6); obj(f'SM_King_BracerLine{S}', bm, 'Light', W)
-        bm = nbm()
-        add_tube(bm, [P(0.6), P(0.635), P(0.685), P(0.705)], [0.035, 0.046, 0.045, 0.036], 10, flat=0.5, side=Y)
-        for j, (y, L) in enumerate(((-0.03, 0.078), (-0.011, 0.088), (0.008, 0.082), (0.026, 0.066))):
-            add_tube(bm, [P(0.7, 0, y), P(0.7 + L * 0.5, -0.006, y), P(0.7 + L * 0.85, -0.02, y), P(0.7 + L, -0.034, y)], [0.0105, 0.0098, 0.009, 0.006], 6)
-            add_ball(bm, P(0.705, 0.012, y), 0.011, seg=(6, 4), tint='GoldPale')
-        add_tube(bm, [P(0.635, -0.004, -0.036), P(0.675, -0.012, -0.058), P(0.715, -0.022, -0.062)], [0.014, 0.0115, 0.007], 6)
-        obj(f'SM_King_Hand{S}', bm, 'Gold', W)
+        arm_pieces(S, a, d, sx, w_arm(S))
 
         # ---- his legs: dark under the gold; a plate on each thigh, a knee with a rosette, a greave, a boot with its toe turned up ----
         lx = 0.105 * sx; W = w_leg(S)
@@ -533,6 +559,9 @@ def build_body():
         bm = nbm()
         for sd in (1, -1): add_tube(bm, [Vector((lx + sd * 0.052, 0.012, 0.44)), Vector((lx + sd * 0.047, 0.016, 0.3)), Vector((lx + sd * 0.042, 0.014, 0.18))], 0.004, 5)
         obj(f'SM_King_LegLine{S}', bm, 'Light', W)
+
+    # ---- his other arms ----
+    for key, (a, d) in XARM.items(): arm_pieces(key, a, d, 1 if key.endswith('L') else -1, w_xarm(key), socket=True)
 
     # ---- his belt: wide, gold, a rosette at its clasp ----
     bm = nbm(); N = 28
@@ -772,8 +801,38 @@ def build_arms():
     bm = nbm()
     for sx in (1, -1): add_tube(bm, [Vector((sx * 0.02, 0, 0.72)), Vector((sx * 0.011, 0, 1.36))], 0.006, 5)
     piece('arm5', bm, 'Light', True, x)
+    # ---- his bow: horn and gold, its ends turned back; its string a line of light ----
+    x = 1.7; bm = nbm(); pts = []; radii = []
+    for k in range(17):
+        t = k / 8 - 1; pts.append(Vector((0, -0.2 * (1 - t * t) + 0.16 * abs(t) ** 4, t * 0.8))); radii.append(0.024 * (1 - 0.72 * abs(t) ** 1.5))
+    add_tube(bm, pts, radii, 8)
+    for z in (-0.1, -0.05, 0.05, 0.1): add_tube(bm, [Vector((0, -0.2, z - 0.016)), Vector((0, -0.2, z + 0.016))], 0.029, 8, tint='Lapis')
+    for z in (-0.5, 0.5): add_tube(bm, [Vector((0, pts[2 if z < 0 else 14].y * 0 - 0.2 * (1 - (z / 0.8) ** 2) + 0.16 * abs(z / 0.8) ** 4, z - 0.02)), Vector((0, -0.2 * (1 - (z / 0.8) ** 2) + 0.16 * abs(z / 0.8) ** 4, z + 0.02))], 0.024, 8, tint='GoldPale')
+    add_rosette(bm, Vector((-0.026, -0.2, 0)), -X, 0.034, heart='Carnelian'); add_rosette(bm, Vector((0.026, -0.2, 0)), X, 0.034, heart='Carnelian')
+    piece('bow', bm, smooth_=True, x=x)
+    bm = nbm(); add_tube(bm, [pts[0], pts[-1]], 0.0045, 5); piece('bow', bm, 'Light', True, x)
+    # ---- his shield: round, domed, gold; a ring of lapis, his rosette at its heart, studs round its rim ----
+    x = 2.2; bm = nbm(); rings = []
+    for r_, y in ((0.0, -0.1), (0.1, -0.096), (0.24, -0.078), (0.36, -0.045), (0.43, -0.012), (0.45, 0.0), (0.43, 0.012)):
+        rings.append(ring(bm, Vector((0, y, 0)), X, Z, max(r_, 0.001), max(r_, 0.001), 28))
+    skin(bm, rings); paint(bm, rings[4] + rings[5] + rings[6], 'GoldPale'); paint(bm, rings[3], 'Lapis')
+    add_rosette(bm, Vector((0, -0.1, 0)), -Y, 0.15, heart='Carnelian')
+    for k in range(12): a = k * math.pi / 6; add_ball(bm, Vector((math.cos(a) * 0.395, -0.03, math.sin(a) * 0.395)), 0.02, seg=(6, 4), tint='GoldPale')
+    piece('shield', bm, smooth_=True, x=x)
+    # ---- the tablet: clay gone to gold, framed; rows of wedge-writing on it, alight ----
+    x = 2.8; bm = nbm(); bmesh.ops.create_cube(bm, size=1)
+    for v in bm.verts: v.co = Vector((v.co.x * 0.27, v.co.y * 0.036, v.co.z * 0.37))
+    bmesh.ops.bevel(bm, geom=bm.edges[:], offset=0.01, segments=1, affect='EDGES'); paint(bm, [v for v in bm.verts if abs(v.co.x) > 0.12 or abs(v.co.z) > 0.17], 'GoldPale')
+    piece('tablet', bm, x=x)
+    bm = nbm()
+    for r_ in range(7):
+        for k in range(5):
+            c = Vector((-0.09 + k * 0.045 + 0.008 * math.sin(r_ * 3.1 + k), -0.021, 0.135 - r_ * 0.045)); w = 0.013
+            v0 = bm.verts.new(c + Vector((-w, 0, w))); v1 = bm.verts.new(c + Vector((w, 0, w))); v2 = bm.verts.new(c + Vector((0, 0, -w * 0.6))); bm.faces.new((v0, v1, v2))
+            v3 = bm.verts.new(c + Vector((-0.002, 0, -w * 0.5))); v4 = bm.verts.new(c + Vector((0.002, 0, -w * 0.5))); v5 = bm.verts.new(c + Vector((0, 0, -w * 1.9))); bm.faces.new((v3, v4, v5))
+    piece('tablet', bm, 'Light', False, x)
     # (out: each lying along the game's y; written where it was made, then stood beside him to be looked at)
-    ENDS = {'blade': (1.75, -0.25), 'arm0': (0.66, -0.67), 'arm1': (1.2, -1.2), 'arm2': (0.8, -0.75), 'arm3': (0.82, -0.66), 'arm4': (0.76, -0.6), 'arm5': (1.62, -1.48)}
+    ENDS = {'blade': (1.75, -0.25), 'arm0': (0.66, -0.67), 'arm1': (1.2, -1.2), 'arm2': (0.8, -0.75), 'arm3': (0.82, -0.66), 'arm4': (0.76, -0.6), 'arm5': (1.62, -1.48), 'bow': (0.8, -0.8), 'shield': (0.45, -0.45), 'tablet': (0.185, -0.185)}
     for key, keep in made.items():
         where = [o.location.copy() for o, _ in keep]
         for o, _ in keep: o.location = (0, 0, 0)
