@@ -101,7 +101,7 @@ export function createPurple({ air, world, fx, ruin, scene, heard }) {
 
   /** It is at p, so big: what is there is not there any more. */
   function eat(p, r) {
-    if (ruin) eaten += ruin.erase(p, r);
+    if (ruin) eaten += ruin.erase(p, r, { dir: D });
     const g = world.ground(p.x, p.z), pen = g - (p.y - r);
     // (not under their own feet: the ground is cut only once it is a few metres out)
     if (pen > 0 && went > 5) {
@@ -283,7 +283,7 @@ export function createPurple({ air, world, fx, ruin, scene, heard }) {
         since += dt;
         const u = Math.min(1, since / BLOOM);
         R = 0.5 + (RB - 0.5) * (1 - (1 - u) ** 3);
-        if ((eatT -= dt) <= 0) { eatT = 0.05; if (ruin) eaten += ruin.erase(P, R); }
+        if ((eatT -= dt) <= 0) { eatT = 0.05; if (ruin) eaten += ruin.erase(P, R, {}); }
         purple.set(P, R * (1 + 0.03 * Math.sin(U.uNow.value * 50)), dim);
         const m = 140 * dt;
         for (let q = Math.floor(m) + (Math.random() < m % 1 ? 1 : 0); q > 0; q--) {

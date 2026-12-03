@@ -40,8 +40,9 @@ export function createLance({ air, world, ruin, fx, fire, scene, camera, heard }
   const hollow = (a, b, R) => {
     if (!ruin?.erase) return null;
     const d = Math.hypot(b.x - a.x, b.y - a.y, b.z - a.z), n = Math.max(1, Math.ceil(d / Math.max(0.5, R * 0.6)));
-    let gone = 0;
-    for (let i = 1; i <= n; i++) { const u = i / n; gone += ruin.erase({ x: a.x + (b.x - a.x) * u, y: a.y + (b.y - a.y) * u, z: a.z + (b.z - a.z) * u }, R) || 0; }
+    // (of what is wider than the ball only its own shape is taken: a round hole along its way, ruin.erase's `how`)
+    let gone = 0; const how = d > 1e-4 ? { dir: { x: (b.x - a.x) / d, y: (b.y - a.y) / d, z: (b.z - a.z) / d } } : {};
+    for (let i = 1; i <= n; i++) { const u = i / n; gone += ruin.erase({ x: a.x + (b.x - a.x) * u, y: a.y + (b.y - a.y) * u, z: a.z + (b.z - a.z) * u }, R, how) || 0; }
     return { gone, torn: 0, trees: 0 };
   };
   /** The ground it ran through, taken out: a round trench from the one point to the next, as deep as it went under. */

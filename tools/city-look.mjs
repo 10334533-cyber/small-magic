@@ -74,6 +74,7 @@ if (args.includes('--outer')) {
   await p.waitForTimeout(1500); await shot('outer-1'); await fps('as the far one comes down', 3000); await shot('outer-2');
   await p.waitForTimeout(5000); await view([t.x * k - 10, 30, t.z * k + 30], [t.x, 8, t.z], 'outer-3');
   await float('far tower, after');
+  console.log('of that tower:', JSON.stringify(await ev((name) => { const s = window.lab.ruin.structure, out = { bored: window.lab.ruin.bores, gone: {}, moved: {} }; s.pieces.forEach((q, i) => { if (q.group !== name || q.fixed) return; const b = s.bodies[i]?.position; if (!b) return; if (b[2] < -100) out.gone[q.role] = (out.gone[q.role] || 0) + 1; else if (Math.hypot(b[0] - q.pos[0], b[1] - q.pos[1], b[2] - q.pos[2]) > 0.5) out.moved[q.role] = (out.moved[q.role] || 0) + 1; }); return out; }, t.name)));
 }
 if (args.includes('--blue')) {
   // Blue held by the screen tower, let go, and the world at rest: what is left in the air

@@ -1086,6 +1086,8 @@ if (!capture) {
         : [['W A S D', 'Move'], ['Shift', 'Dash; upward with Space. Held on, sprint'], ['Space', 'Jump'], ['Left button', 'Cast; hold for more'], ['1 to 0, or the wheel', 'Change spell'], ...(COLOSSUS ? [['The wheel, to the eleventh: hold, then let go', 'The Colossus: a giant strikes where the circle is']] : []), ['9: click, then drag', 'Cleave: time stops; draw the line, let go to cut'], ['9, right button', 'Cleave: a lattice of cuts, thrown'], ['0: hold until they meet, then let go', 'Hollow Purple: blue and red made one; what it passes is gone'], ['2: hold, and draw', 'Defensive Magic: hexagons of light where you draw; let go to set them'], ['5: hold, and draw', 'Zoltraak: circles where you draw; let go, they fire at what you looked at'], ['5, right button', 'The great Zoltraak: one beam through everything'], ['4 held, then 9', 'Domain Expansion: the Shrine, where everything is cut'], ['N', 'The rival mage: send away, or call back'], ['Right button', 'Cleave: never mind'], ['R', 'Reset the meadow'], ['V', 'Change the view'], ['P or Esc', 'Pause'], ['M', 'Sound on or off'], ['H', 'Hide the line of controls']]).map(([a, b]) => key(a, b)).join('')}</div>`,
       lines: [BACK],
     }),
+    // (the sandbox: where first. Asked here and not among the settings, where it was missed.)
+    where: () => ({ title: 'Sandbox', text: '<p>Where</p>', lines: [{ do: 'go', place: 'meadow', text: 'The meadow', on: !CITY }, { do: 'go', place: 'shibuya', text: 'Shibuya by night', on: CITY }, BACK] }),
     settings: () => ({
       title: 'Settings',
       lines: [
@@ -1094,8 +1096,6 @@ if (!capture) {
         music && { do: 'music', text: 'Music', value: SET.music ? 'on' : 'off' },
         music && !begun && { do: 'piece', text: 'Piece', value: music.pieces.find((p) => p.id === SET.piece)?.name ?? '', off: !SET.music || !SET.sound },
         { do: 'view', text: 'View', value: SET.behind ? 'from behind him' : 'through his eyes' },
-        // (where it is played: the meadow, or Shibuya; changing it begins again there)
-        { do: 'place', text: 'Map', value: CITY ? 'Shibuya' : 'the meadow' },
         { do: 'quality', text: 'Quality', value: grade.fixed ? grade.name : GRADES.includes(SET.quality) ? SET.quality : `auto (${grade.name})`, off: grade.fixed },
         dev && { do: 'look', text: 'Looking about', value: LOOKS[SET.look] ?? 'as made' },
         { do: 'padkind', text: 'Controller shown as', value: KINDS.find(([k]) => k === SET.pad)?.[1] ?? KINDS[0][1] },
@@ -1131,7 +1131,7 @@ if (!capture) {
   };
   const menu = !testing ? createMenu({
     root: lobby, name: '<span class="logo" role="img" aria-label="Small Magic"></span>', under: duel ? 'a duel of wizards' : 'a meadow, and eight spells', pages,
-    hear: (what, l) => { if (l?.do !== 'menus') sound?.cue('menu', { set: SET.menu, what: what === 'choose' && ['practise', 'friend', 'quick', 'sandbox'].includes(l?.do) ? 'start' : what }); },
+    hear: (what, l) => { if (l?.do !== 'menus') sound?.cue('menu', { set: SET.menu, what: what === 'choose' && ['practise', 'friend', 'quick', 'go'].includes(l?.do) ? 'start' : what }); },
     act: (l) => {
       const act = l.do;
       if (act === 'resume') { dom.requestPointerLock?.()?.catch?.(() => {}); if (net?.playing) shut(); else setPaused(false); return; }
@@ -1141,7 +1141,8 @@ if (!capture) {
       else if (act === 'quick') net.quick();
       else if (act === 'warmup') { warming = true; seekSay('Looking for a rival'); start(device === 'pad'); }
       else if (act === 'copy') net.invite().then((r) => { copied = r; menu.draw(); });
-      else if (act === 'sandbox') { const u = new URL(location.href); u.searchParams.set('sandbox', ''); location.href = u.toString().replace('sandbox=', 'sandbox'); }
+      else if (act === 'sandbox') page('where');
+      else if (act === 'go') { try { localStorage.setItem('small-magic.map', l.place); } catch { /* nowhere to keep it */ } const u = new URL(location.href); u.searchParams.delete('map'); u.searchParams.set('sandbox', ''); location.href = u.toString().replace('sandbox=', 'sandbox'); }
       else if (act === 'pick') pickRules(l.rules);
       else if (act === 'sound') { SET.sound = !SET.sound; settle(); menu.draw(); }
       else if (act === 'quality') { const all = ['auto', ...GRADES.slice().reverse()]; SET.quality = all[(all.indexOf(SET.quality) + 1) % all.length]; settle(); menu.draw(); }
@@ -1277,6 +1278,24 @@ if (!capture) {
       modes.appendChild(b);
     }
     begin.after(modes);
+  }
+  // (and where: the meadow, or Shibuya by night. Asked here, on the cover, before the world is gone into, where it
+  // cannot be missed; the one they are in is the one lit, and the other is gone to by beginning again there.)
+  if (begin && !titleOn && !testing) {
+    const places = document.createElement('div'); places.id = 'places';
+    places.style.cssText = 'display:flex;gap:14px;align-items:center;margin:0 0 20px 0;pointer-events:auto;';
+    const word = document.createElement('span'); word.textContent = 'Map';
+    word.style.cssText = 'font:600 13px Georgia,serif;letter-spacing:.3em;text-transform:uppercase;color:#f1d9a4;opacity:.85;margin-right:4px;text-shadow:0 2px 10px #000a;';
+    places.appendChild(word);
+    for (const [p, text] of [['meadow', 'The meadow'], ['shibuya', 'Shibuya by night']]) {
+      const b = document.createElement('button'), here = (p === 'shibuya') === CITY; b.dataset.place = p; b.textContent = text;
+      b.style.cssText = `font:600 15px Georgia,serif;letter-spacing:.14em;text-transform:uppercase;color:${here ? '#1a1230' : '#f6ead0'};background:${here ? '#f1d9a4' : 'rgba(17,12,34,.72)'};border:1px solid #f1d9a4;border-radius:22px;padding:10px 22px;cursor:${here ? 'default' : 'pointer'};box-shadow:0 2px 12px #0008;`;
+      if (!here) { b.addEventListener('mouseenter', () => { b.style.background = 'rgba(60,40,90,.85)'; }); b.addEventListener('mouseleave', () => { b.style.background = 'rgba(17,12,34,.72)'; }); }
+      b.addEventListener('click', (e) => { e.stopPropagation(); if (here) return; b.textContent = 'Going there'; for (const o of places.querySelectorAll('button')) o.disabled = true; goTo(p); });
+      places.appendChild(b);
+    }
+    // (first: above how it is to be played, which is what begins it)
+    begin.before(places);
   }
   // (a duel: the cover goes, and there is the meadow with the menu over it)
   if (titleOn) { title.classList.add('gone'); setTimeout(() => { title.hidden = true; }, 1400); toTitle('main'); }

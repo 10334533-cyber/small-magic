@@ -118,9 +118,10 @@ export async function createRuin({ air, meadow, scene, fx, say, turn, slowCard =
   s.pieces.forEach((p, i) => { if (!p.fixed || p.role === 'tree') ids.push(i); else if (p.role === 'paving' || p.role === 'footing') terraces.push(i); });
   const material = shadowed(air, {
     key: 'piece', side: THREE.DoubleSide,
-    vertexPars: 'attribute float aLook; attribute vec3 aTint; attribute vec4 aCut; attribute vec4 aClip; flat varying vec4 vClip; flat varying vec3 vClipN; flat varying vec4 vCut; varying vec3 vLocal; flat varying vec3 vHalf; varying vec3 vNw; flat varying vec3 vNl; varying vec3 vWorld; flat varying vec3 vSeed; flat varying vec3 vTint; flat varying vec2 vLook;',
+    vertexPars: 'attribute vec4 aBore0; attribute vec4 aBore1; attribute vec4 aBoreD; flat varying vec4 vBore0; flat varying vec4 vBore1; flat varying vec4 vBoreD; attribute float aLook; attribute vec3 aTint; attribute vec4 aCut; attribute vec4 aClip; flat varying vec4 vClip; flat varying vec3 vClipN; flat varying vec4 vCut; varying vec3 vLocal; flat varying vec3 vHalf; varying vec3 vNw; flat varying vec3 vNl; varying vec3 vWorld; flat varying vec3 vSeed; flat varying vec3 vTint; flat varying vec2 vLook;',
     vertex: /* glsl */ `#include <begin_vertex>
   vec3 pScale = vec3(length(instanceMatrix[0].xyz), length(instanceMatrix[1].xyz), length(instanceMatrix[2].xyz));
+  vBore0 = aBore0; vBore1 = aBore1; vBoreD = aBoreD;
   vLocal = position * pScale; vHalf = pScale * 0.5; vNl = normal; vTint = aTint; vCut = aCut; vClip = aClip; vClipN = mat3(modelMatrix) * mat3(instanceMatrix) * (-aClip.xyz / pScale);
   vNw = normalize(mat3(modelMatrix) * mat3(instanceMatrix) * (normal / pScale));
   vWorld = (modelMatrix * instanceMatrix * vec4(position, 1.0)).xyz;
@@ -128,14 +129,22 @@ export async function createRuin({ air, meadow, scene, fx, say, turn, slowCard =
   vec3 pSlope = mat3(modelMatrix) * mat3(instanceMatrix) * (aLook > 7.5 ? vec3(1.0, 0.0, 0.0) : vec3(0.0, 1.0, 0.0));
   vLook = vec2(aLook, pSlope.y < 0.0 ? 1.0 : -1.0);
   float pId = float(gl_InstanceID) + aLook * 31.0; vSeed = fract(sin(vec3(pId * 12.9898, pId * 78.233, pId * 37.719)) * 43758.5453);`,
-    fragmentPars: 'flat varying vec4 vClip; flat varying vec3 vClipN; flat varying vec4 vCut; varying vec3 vLocal; flat varying vec3 vHalf; varying vec3 vNw; flat varying vec3 vNl; varying vec3 vWorld; flat varying vec3 vSeed; flat varying vec3 vTint; flat varying vec2 vLook;\nfloat pHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }',
+    fragmentPars: 'flat varying vec4 vBore0; flat varying vec4 vBore1; flat varying vec4 vBoreD; flat varying vec4 vClip; flat varying vec3 vClipN; flat varying vec4 vCut; varying vec3 vLocal; flat varying vec3 vHalf; varying vec3 vNw; flat varying vec3 vNl; varying vec3 vWorld; flat varying vec3 vSeed; flat varying vec3 vTint; flat varying vec2 vLook;\nfloat pHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }',
     fragment: /* glsl */ `
   // (a piece the Cleave passed through is drawn only on its own side of the cut, and the cut is closed: what is seen
   // of its far faces through the opening is drawn as the flat face of the cut. For a box that is exactly the face.)
+  // (And what Hollow Purple went through is a hole in it, round as the thing that made it: a bore along its way (or,
+  // where it stood and swelled, a ball), in the piece's own measure, so that it goes with the piece wherever that
+  // goes. Up to two to a piece. Through the hole the piece's far faces are seen, from inside: the stuff of it, bare.)
+  float pHole = 1e3;
+  if (vBore0.w != 0.0) { vec3 q = vLocal - vBore0.xyz; if (vBore0.w > 0.0) { vec3 d = vec3(sin(vBoreD.x) * cos(vBoreD.y), sin(vBoreD.x) * sin(vBoreD.y), cos(vBoreD.x)); pHole = length(q - d * dot(q, d)) - vBore0.w; } else pHole = length(q) + vBore0.w; }
+  if (vBore1.w != 0.0) { vec3 q = vLocal - vBore1.xyz; if (vBore1.w > 0.0) { vec3 d = vec3(sin(vBoreD.z) * cos(vBoreD.w), sin(vBoreD.z) * sin(vBoreD.w), cos(vBoreD.z)); pHole = min(pHole, length(q - d * dot(q, d)) - vBore1.w); } else pHole = min(pHole, length(q) + vBore1.w); }
+  if (pHole < 0.0) discard;
+  bool pBored = vBore0.w != 0.0;
   bool pClipped = dot(vClip.xyz, vClip.xyz) > 0.5;
-  if (pClipped ? dot(vClip.xyz, vLocal) < vClip.w : !gl_FrontFacing) discard;
-  bool pCap = pClipped && !gl_FrontFacing;
-  vec3 pN = pCap ? normalize(vClipN) : normalize(vNw), nl = abs(vNl);
+  if (pClipped ? dot(vClip.xyz, vLocal) < vClip.w : (!gl_FrontFacing && !pBored)) discard;
+  bool pCap = pClipped && !gl_FrontFacing, pIn = pBored && !pClipped && !gl_FrontFacing;
+  vec3 pN = pCap ? normalize(vClipN) : pIn ? -normalize(vNw) : normalize(vNw), nl = abs(vNl);
   // the two ways across the face that is seen, in the piece's own measure (m); how near its edge; its long way, and the way across that
   vec2 uv = nl.x > 0.5 ? vLocal.yz : nl.y > 0.5 ? vLocal.xz : vLocal.xy;
   vec3 pE = vHalf - abs(vLocal);
@@ -297,7 +306,9 @@ export async function createRuin({ air, meadow, scene, fx, say, turn, slowCard =
     grey = 0.0;
   }
   // (the face of a cut: the stuff of the piece, fresh, with none of its outside's weather or pattern)
-  if (pCap) { pAlb = vTint * (look > 0.5 && look < 1.5 || look > 3.5 && look < 4.5 ? 1.3 : 1.1) * (0.93 + 0.12 * aNoise(vWorld.xz * 3.0 + vWorld.y * 2.0)); glow = 0.0; }
+  if (pCap || pIn) { pAlb = (look > 12.5 ? vec3(0.42, 0.42, 0.44) : vTint) * (look > 0.5 && look < 1.5 || look > 3.5 && look < 4.5 ? 1.3 : 1.1) * (0.93 + 0.12 * aNoise(vWorld.xz * 3.0 + vWorld.y * 2.0)); glow = 0.0; }
+  // (the lip of a hole is seared: dark, and no light in it)
+  if (pBored) { float lip = smoothstep(0.0, 0.28, pHole); pAlb *= mix(0.22, 1.0, lip); glow *= lip; }
   float pL = smoothstep(-0.05, 0.5, dot(pN, uSun)) * outgoingLight.g;
   // (in shade stone is grey with a little of the sky in it; wood and tile keep more of the sky's blue; all take some warmth up from the grass)
   vec3 pSky = mix(uSkyCol, vec3(dot(uSkyCol, vec3(0.3333))), 0.6 * grey);
@@ -317,6 +328,7 @@ export async function createRuin({ air, meadow, scene, fx, say, turn, slowCard =
     mesh.geometry.setAttribute('aLook', new THREE.InstancedBufferAttribute(look, 1)); mesh.geometry.setAttribute('aTint', new THREE.InstancedBufferAttribute(tint, 3));
     mesh.geometry.setAttribute('aCut', new THREE.InstancedBufferAttribute(new Float32Array(n * 4), 4));
     mesh.geometry.setAttribute('aClip', new THREE.InstancedBufferAttribute(new Float32Array(n * 4), 4));
+    for (const name of ['aBore0', 'aBore1', 'aBoreD']) mesh.geometry.setAttribute(name, new THREE.InstancedBufferAttribute(new Float32Array(n * 4), 4));
     mesh.castShadow = true; mesh.receiveShadow = true; mesh.frustumCulled = false;
     scene.add(mesh);
     return mesh;
@@ -906,7 +918,14 @@ export async function createRuin({ air, meadow, scene, fx, say, turn, slowCard =
       for (let z = L.z0; z <= L.z1 + 1e-6 && !moved; z += 0.5) for (let x = L.x0; x <= L.x1 + 1e-6; x += 0.5) if (Math.abs(meadow.dugAt(x, z)) > 0.05) { moved = true; break; }
       if (moved !== L.down) { L.down = moved; if (moved) L.body.setCollisionGroups(0, 0); else L.body.setCollisionGroups(L.group, L.mask); }
       // (what was mortared to it over the hole is mortared to nothing now)
-      if (moved) for (const wi of s.weldsOf[L.i]) { if (!s.joints[wi]) continue; const w = s.welds[wi], o = w.a === L.i ? w.b : w.a, pc = s.pieces[o]; if (meadow.dugAt(pc.pos[0], -pc.pos[1]) < -0.12) s.release(o); }
+      // (a long piece is let go only if the ground is gone from under its ends as well as its middle: a wall nine metres
+      // long with a trench three wide dug under it still stands on the rest of its foot, and hangs from its columns)
+      if (moved) for (const wi of s.weldsOf[L.i]) {
+        if (!s.joints[wi]) continue;
+        const w = s.welds[wi], o = w.a === L.i ? w.b : w.a, pc = s.pieces[o], lx = pc.size[0] >= pc.size[1], h = 0.4 * (lx ? pc.size[0] : pc.size[1]);
+        const gone = (u) => meadow.dugAt(pc.pos[0] + (lx ? u : 0), -(pc.pos[1] + (lx ? 0 : u))) < -0.12;
+        if (gone(0) && (h < 1.2 || pc.rot[3] < 0.9999 || (gone(-h) && gone(h)))) s.release(o);
+      }
       for (let j = Math.floor(L.z0 / CELL); j * CELL < L.z1; j++) for (let i = Math.floor(L.x0 / CELL); i * CELL < L.x1; i++) cells.add(i + ',' + j);
     }
     // (the oldest holes give up their small tiles first, if there are too many: their ground is laid coarser)
@@ -951,6 +970,42 @@ export async function createRuin({ air, meadow, scene, fx, say, turn, slowCard =
 
   /** A point (or a direction) of the physics' own, into a block's own frame. */
   const local = (k, v, out) => out.copy(v).applyQuaternion(inv.set(-rot[k * 4], -rot[k * 4 + 1], -rot[k * 4 + 2], rot[k * 4 + 3]));
+  // ---- holes bored through pieces: what Hollow Purple passes through is not there afterwards, and of a piece wider
+  // than itself that is a round hole, not the whole piece. Two to a piece at most, each: where (in the piece's own
+  // frame, from its middle), how wide, and which way it runs (no way: a ball). Drawn by the pieces' shader; and
+  // whoever walks, and whatever is aimed, goes through them. ----
+  const bore = new Float32Array(ids.length * 14), bored = new Uint8Array(ids.length);
+  const boreAttr = [mesh.geometry.attributes.aBore0, mesh.geometry.attributes.aBore1], boreWay = mesh.geometry.attributes.aBoreD;
+  const boreInto = (k, c, d, r) => {
+    let slot = -1;
+    for (let q = 0; q < bored[k]; q++) {
+      const o = k * 14 + q * 7, ex = c.x - bore[o], ey = c.y - bore[o + 1], ez = c.z - bore[o + 2];
+      if (d && bore[o + 3] > 0) { const al = ex * bore[o + 4] + ey * bore[o + 5] + ez * bore[o + 6]; if (Math.abs(d.x * bore[o + 4] + d.y * bore[o + 5] + d.z * bore[o + 6]) > 0.995 && Math.hypot(ex - al * bore[o + 4], ey - al * bore[o + 5], ez - al * bore[o + 6]) < 0.6) slot = q; }
+      else if (!d && bore[o + 3] < 0 && Math.hypot(ex, ey, ez) < 0.6) slot = q;
+    }
+    const same = slot >= 0;
+    if (!same) {
+      // (a third: the first is forgotten)
+      if (bored[k] === 2) { bore.copyWithin(k * 14, k * 14 + 7, k * 14 + 14); slot = 1; } else slot = bored[k]++;
+      bore.set([c.x, c.y, c.z, 0, d ? d.x : 0, d ? d.y : 0, d ? d.z : 1], k * 14 + slot * 7);
+    }
+    const o = k * 14 + slot * 7, was = Math.abs(bore[o + 3]), now = Math.max(was, r);
+    if (same && now === was) return;
+    bore[o + 3] = d ? now : -now;
+    for (let q = 0; q < bored[k]; q++) { const b = k * 14 + q * 7; boreAttr[q].setXYZW(k, bore[b], bore[b + 1], bore[b + 2], bore[b + 3]); boreAttr[q].needsUpdate = true; }
+    boreWay.setXYZW(k, Math.acos(Math.max(-1, Math.min(1, bore[k * 14 + 6]))), Math.atan2(bore[k * 14 + 5], bore[k * 14 + 4]), Math.acos(Math.max(-1, Math.min(1, bored[k] > 1 ? bore[k * 14 + 13] : 1))), Math.atan2(bore[k * 14 + 12], bore[k * 14 + 11]));
+    boreWay.needsUpdate = true;
+  };
+  /** Whether a place in a piece's own frame is in one of its holes, further in than `slack` from its edge. */
+  const inBore = (k, x, y, z, slack = 0) => {
+    for (let q = 0; q < bored[k]; q++) {
+      const o = k * 14 + q * 7, ex = x - bore[o], ey = y - bore[o + 1], ez = z - bore[o + 2], r = bore[o + 3];
+      if (r > 0) { const al = ex * bore[o + 4] + ey * bore[o + 5] + ez * bore[o + 6]; if (Math.hypot(ex - al * bore[o + 4], ey - al * bore[o + 5], ez - al * bore[o + 6]) < r - slack) return true; }
+      else if (Math.hypot(ex, ey, ez) < -r - slack) return true;
+    }
+    return false;
+  };
+  const boresGone = () => { if (!bored.some((n) => n)) return; bore.fill(0); bored.fill(0); for (const a of [...boreAttr, boreWay]) { a.array.fill(0); a.needsUpdate = true; } };
   const api = {
     mesh, world, structure: s, count: ids.length,
     /**
@@ -1162,6 +1217,7 @@ export async function createRuin({ air, meadow, scene, fx, say, turn, slowCard =
       renewing = true;
       const cutAttr = mesh.geometry.attributes.aCut; cutAttr.array.fill(0); cutAttr.needsUpdate = true;
       const clipAttr = mesh.geometry.attributes.aClip; clipAttr.array.fill(0); clipAttr.needsUpdate = true;
+      boresGone();
       halves.length = 0; mesh.count = ids.length;
       seenP.fill(1e9);
       return { mended };
@@ -1247,6 +1303,8 @@ export async function createRuin({ air, meadow, scene, fx, say, turn, slowCard =
         return { set, mended };
       },
     },
+    /** How many pieces have a hole bored in them. */
+    get bores() { let n = 0; for (let k = 0; k < bored.length; k++) if (bored[k]) n++; return n; },
     /** How many trees no longer stand. */
     get treesDown() { return groves.filter((g) => g.state !== 'stand').length; },
     /** Whoever walks is kept out of what still stands where it was built (f: their feet, moved if need be). What has fallen, or is only set down, they walk through. */
@@ -1261,6 +1319,8 @@ export async function createRuin({ air, meadow, scene, fx, say, turn, slowCard =
         const top = pos[k * 3 + 2] + pc.size[2] / 2;
         if (top < f.y + 0.45 || top - pc.size[2] > f.y + 1.7) return;
         const px = hx - Math.abs(lx), py = hy - Math.abs(ly);
+        // (through a hole bored in it they go, if their middle is well inside it)
+        if (bored[k] && inBore(k, lx, ly, f.y + 0.9 - pos[k * 3 + 2], 0.3)) return;
         // (deep in something broad, a floor come down on or a roof fallen through: they are not thrown out of its
         // side, metres off, all at once. They are in it, and walk out of it.)
         if (!mine && Math.min(px, py) > 1.3) return;
@@ -1282,6 +1342,7 @@ export async function createRuin({ air, meadow, scene, fx, say, turn, slowCard =
         if (yawS[k] !== 0 || pc.size[0] < 1.6 || pc.size[1] < 1.6 || Math.abs(x - pos[k * 3]) > pc.size[0] / 2 || Math.abs(-z - pos[k * 3 + 1]) > pc.size[1] / 2) continue;
         if (Math.abs(pos[k * 3] - pc.pos[0]) + Math.abs(pos[k * 3 + 1] - pc.pos[1]) + Math.abs(pos[k * 3 + 2] - pc.pos[2]) > 0.15) continue;
         const top = pos[k * 3 + 2] + pc.size[2] / 2;
+        if (bored[k] && inBore(k, x - pos[k * 3], -z - pos[k * 3 + 1], pc.size[2] / 2)) continue;
         if (top <= y + 0.6 && (best === null || top > best)) best = top;
       }
       return best;
@@ -1307,6 +1368,8 @@ export async function createRuin({ air, meadow, scene, fx, say, turn, slowCard =
           t0 = Math.max(t0, ta); t1 = Math.min(t1, tb);
           if (t0 > t1) hit = false;
         }
+        // (a line that goes in at a hole and out at it has met nothing)
+        if (hit && bored[k] && inBore(k, loc.x + dl.x * t0, loc.y + dl.y * t0, loc.z + dl.z * t0) && inBore(k, loc.x + dl.x * t1, loc.y + dl.y * t1, loc.z + dl.z * t1)) hit = false;
         if (hit) { best.t = t0; best.any = true; }
       }
       return best.any ? best.t : null;
@@ -1812,8 +1875,10 @@ export async function createRuin({ air, meadow, scene, fx, say, turn, slowCard =
      * as it comes on. What stood on them is let go, and falls. Says how many blocks went. (Put back with the rest:
      * `reset` puts every piece where it was built, and the spell of time where it was.)
      */
-    erase(p, r) {
-      const c = toPhys(p);
+    erase(p, r, how = null) {
+      // (`how`, Hollow Purple's: what the ball does not hold whole is not taken whole. It is bored: a round hole the
+      // ball's own width along `how.dir`, the way it goes; or, with no way, where it stands, the ball's own shape.)
+      const c = toPhys(p), way = how?.dir ? dl.set(how.dir.x, -how.dir.z, how.dir.y).normalize().clone() : null;
       let n = 0;
       for (const g of groves) {
         if (g.state === 'logs' || g.state === 'held') continue;
@@ -1826,7 +1891,16 @@ export async function createRuin({ air, meadow, scene, fx, say, turn, slowCard =
         const x = pos[k * 3], y = pos[k * 3 + 1], z = pos[k * 3 + 2];
         if (z < -60) continue;
         const sz = s.pieces[ids[k]].size;
-        if (Math.hypot(x - c[0], y - c[1], z - c[2]) > r + Math.max(sz[0], sz[1], sz[2]) * 0.35) continue;
+        const off = Math.hypot(x - c[0], y - c[1], z - c[2]), big = Math.max(sz[0], sz[1], sz[2]);
+        if (how) {
+          if (off > r + radK[k]) continue;
+          // (how near the ball's middle the piece itself comes, in its own frame)
+          local(k, P.set(c[0] - x, c[1] - y, c[2] - z), loc);
+          const ex = Math.max(Math.abs(loc.x) - sz[0] / 2, 0), ey = Math.max(Math.abs(loc.y) - sz[1] / 2, 0), ez = Math.max(Math.abs(loc.z) - sz[2] / 2, 0);
+          if (ex * ex + ey * ey + ez * ez >= r * r) continue;
+          // (a small piece with its middle in the ball is gone; any other has a hole in it)
+          if (!(big < 1.6 * r && off < r) && !(gLive && gOn[k])) { const at = loc.clone(); boreInto(k, at, way ? local(k, P.copy(way), dl).clone() : null, r); continue; }
+        } else if (off > r + big * 0.35) continue;
         s.release(ids[k]); gOn[k] = 0;
         body.set({ position: [x, y, -200], velocity: [0, 0, 0], angularVelocity: [0, 0, 0] });
         body.setFixed(true);
