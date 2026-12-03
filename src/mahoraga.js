@@ -961,7 +961,7 @@ function createShikigami({ air, world, ruin, fx, fire, scene, camera, walker, en
     release(by) { if (seizedBy !== by) return; seizedBy = null; freedT = 0.07; },
     /** He takes hold of another in his left hand and lifts them before his face (it is theirs to be where his hand is: `fist`). Says whether he does. */
     clutch(who) {
-      if (seizedBy || clutched || !me.alive || phase !== 'fight' || sundered.on || !body || armOff || armGrow >= 0 || air2 || aloft || juggle.who || caught) return false;
+      if (seizedBy || clutched || !me.alive || (phase !== 'fight' && phase !== 'ally') || sundered.on || !body || armOff || armGrow >= 0 || air2 || aloft || juggle.who || caught) return false;
       act = null; begin('clutch'); if (act?.kind !== 'clutch') return false;
       clutched = who; yaw = Math.atan2(who.pos.x - me.pos.x, who.pos.z - me.pos.z); vel.set(0, 0, 0);
       say('swing', { p: me.pos, big: 0.7 });
