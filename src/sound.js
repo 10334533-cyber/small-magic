@@ -1099,6 +1099,33 @@ export function createSound({ offline = 0 } = {}) {
     else if (w === 'hurt') play('thump', { at, gain: 0.3 * big * nr, rate: 1.0, pan });
     else if (w === 'fall') { bell(at, 98, 0.3, 5, mix); play('glint', { at: at + 0.3, gain: 0.2, rate: 0.6 }); }
   }
+  // The Penitent: each word a low bell with a breath of wood in it; a cane thrown, a whip: a hiss and a crack; what
+  // comes up out of the ground, stone breaking and earth falling; his feeding, a dull blow and a held note; the
+  // Thicket, a long rising creak, and then the ground.
+  function briarCue(o) {
+    const at = t(), w = o.what, h = heardAt(o.p), pan = h.pan, nr = o.p ? 0.25 + 0.75 * h.near : 1, big = o.big ?? 0.5;
+    if (w === 'word') { bell(at, [123.5, 110, 82.4][o.n] ?? 82.4, o.n === 2 ? 0.36 : 0.22, o.n === 2 ? 4.5 : 2.8, head); clicks(at + 0.05, 3, 0.07, 0.05, 0, 900); }
+    else if (w === 'commit') { swoosh(at, 200, 900, 1.1, 0.24, {}); play('quake', { at, gain: 0.3, rate: 1.2 }); }
+    else if (w === 'dig') { clicks(at, 4, 0.03, 0.07 * nr, pan, 700); }
+    else if (w === 'tell') { swoosh(at, 500, 1500, 0.35, 0.14 * nr, { pan }); clicks(at, 5, 0.04, 0.06 * nr, pan, 1400); }
+    else if (w === 'lash') { swoosh(at, 3200, 600, 0.16 + 0.1 * big, (0.2 + 0.2 * big) * nr, { pan }); play('slash', { at: at + 0.08, gain: (0.2 + 0.25 * big) * nr, rate: 1.5 - 0.3 * big + 0.2 * Math.random(), pan }); }
+    else if (w === 'swing') { swoosh(at, 1800, 500, 0.2, (0.16 + 0.12 * big) * nr, { pan }); }
+    else if (w === 'sweep') { swoosh(at, 900, 300, 0.5, 0.3 * nr, { pan }); play('slash', { at: at + 0.1, gain: 0.3 * nr, rate: 0.8, pan }); }
+    else if (w === 'hit') { play('thump', { at, gain: 0.4 * nr, rate: 1.2 + 0.2 * Math.random(), pan }); play('slash', { at, gain: 0.25 * nr, rate: 1.3, pan }); }
+    else if (w === 'leap') { swoosh(at, 400, 1600, 0.4, 0.25 * nr, { pan }); thud(at, 0.25 * nr, 0.3, mix); }
+    else if (w === 'erupt') { const b = Math.min(1.5, Math.max(0.3, big)); play('rockbreak', { at, gain: (0.22 + 0.3 * b) * nr, rate: 1.4 - 0.4 * b + 0.2 * Math.random(), pan }); if (b > 0.9) { thud(at, 0.4 * b * nr, 0.5, mix); debris(0.2 * b * nr, pan); } }
+    else if (w === 'bound') { play('slash', { at, gain: 0.4, rate: 0.7, to: head }); clicks(at, 8, 0.02, 0.1, 0, 1800); }
+    else if (w === 'feed') { duck(at, 0.1, 0.6); play('thump', { at, gain: 0.6, rate: 0.7, to: head }); bell(at, 61.7, 0.3, 3.5, mix); bell(at + 0.05, 185, 0.08, 2.5, mix); }
+    else if (w === 'break') { play('rockbreak', { at, gain: 0.4 * nr, rate: 1.7, pan }); clicks(at, 12, 0.02, 0.12 * nr, pan, 2400); }
+    else if (w === 'pin') { bell(at, 164.8, 0.2, 3, head); clicks(at, 6, 0.05, 0.08, 0, 1200); }
+    else if (w === 'bang' || w === 'bloom') { duck(at, 0.1, 0.8); boomAt(at, 0.9, 0, 2.4); play('rockbreak', { at, gain: 0.45, rate: 0.8 }); debris(0.35, 0); }
+    else if (w === 'charge') { swoosh(at, 120, 1400, 3.0, 0.4, {}); bell(at, 55, 0.3, 4.5, mix); bell(at + 1.6, 82.4, 0.22, 3, mix); play('quake', { at, gain: 0.35, rate: 0.8 }); }
+    else if (w === 'land') thud(at, 0.45 * big * nr, 0.4, mix);
+    else if (w === 'hurt') play('thump', { at, gain: 0.3 * big * nr, rate: 1.1, pan });
+    else if (w === 'fall') { bell(at, 82.4, 0.3, 5, mix); bell(at + 0.6, 61.7, 0.25, 6, mix); }
+    else if (w === 'gone') { swoosh(at, 1200, 300, 1.4, 0.2 * nr, { pan }); bell(at, 247, 0.1, 4, mix, pan); }
+    else if (w === 'depart') { play('rockbreak', { at: at + 1.2, gain: 0.3 * nr, rate: 1.1, pan }); }
+  }
   function mahoragaCue(o) {
     const at = t(), w = o.what, h = heardAt(o.p), pan = h.pan, nr = o.p ? 0.25 + 0.75 * h.near : 1;
     if (w === 'begin') { mhEnd(0.1); mh = mhDrone(at, o.wild !== false); }
@@ -1318,6 +1345,7 @@ export function createSound({ offline = 0 } = {}) {
     if (what === 'mahoraga') { mahoragaCue(o); return; }
     if (what === 'lize') { lizeCue(o); return; }
     if (what === 'king') { kingCue(o); return; }
+    if (what === 'briar') { briarCue(o); return; }
     if (what === 'lance') { lanceCue(o); return; }
     if (what.startsWith('gather')) { moonCue(what, o); return; }
     const at = t();

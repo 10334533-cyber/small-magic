@@ -28,6 +28,8 @@ export const PHENOMENA = {
   compline: { name: 'Compline' },
   // (Gilgamesh's, each its own: what his treasury throws, his sickle-sword, and the Parting; his chains are chains)
   treasure: { name: 'The Treasury' }, sickle: { name: 'The Sickle' }, parting: { name: 'The Parting' },
+  // (the Penitent's: his canes and his thorned hand; and what comes up out of the ground)
+  briar: { name: 'The Briar' }, thicket: { name: 'The Thicket' },
 };
 /** How much of a phenomenon still reaches it, at each step it has taken toward it. */
 export const RESIST = [1, 0.5, 0.24, 0.07, 0];

@@ -47,6 +47,8 @@ export const SPELLS = [
   { key: 'lize', name: 'Lize', colour: '#ff5a3c', pour: false, sides: 5, art: false, says: 'Sister Lize, the Ember Veil. A sister walks out of the ash, hooded, her hands joined; she closes them on a small flame and takes fire, hem and hair. She glides, and is never where she was: she goes to ash and is behind you, or about you, a cleave of fire cut at you from each place. Where her flames fall the ground burns. Bring her down a way and her Vigil of Cinders closes over the meadow.', cast: 'Hold through the three lines to call her; let go sooner and nothing comes; bring her down before she fells you' },
   // (on the key after =: Gilgamesh, the golden king: king.js)
   { key: 'king', name: 'Gilgamesh', colour: '#f0c35a', pour: false, sides: 8, art: false, says: 'Gilgamesh, king of Uruk, the golden king, keeper of every treasure under heaven. He stands with his arms folded and his treasury is thrown at you out of seals, without a pause: behind him, over you, round you, under you. His chains hold you where you stand; his hand throws you through a seal into what he has made ready. He has eight arms, and shows them a pair at a time as he is hurt: bow and sickle-sword, spear and shield, tablet and mace; each pair makes him faster. Twice he raises Uruk about you, and none leave it; and at the last he parts heaven from earth along a lane of light.', cast: 'Hold through the three lines to call him; let go sooner and nothing comes; strike him hard while he holds his blade up, and it breaks' },
+  // (on the key after that: Brother Ansel, the Penitent: penitent.js)
+  { key: 'briar', name: 'Ansel', colour: '#c2182f', pour: false, sides: 5, art: false, says: 'Brother Ansel, the Penitent, of Sister Lize\'s house: he kept its fast forty years, and what he would not feed grew in him. He walks with his hands joined and the briar out of his back fights for him: a cane thrown like a whip, three from three sides, one up out of the ground under you, two round him low. A cane that takes hold of you draws you in, and he feeds, and is mended. Brought to half he stops asking to be forgiven: six canes, and his own thorned hand. Twice he kneels, and the ground about you comes up in rings.', cast: 'Hold through the three lines to call him; let go sooner and nothing comes; strike him hard while he has you or while he kneels, and it breaks; stand between the rings' },
   { key: 'colossus', name: 'Colossus', colour: '#ffd27a', pour: false, sides: 10, sandbox: true },
 ].filter((s) => s.key !== 'colossus' || COLOSSUS);
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
@@ -55,7 +57,7 @@ export const COOL = { slash: 0.7, sky: 5, skybreak: 4, zoltraak: 2, great: 20, c
 /** The other button's spell, for each that has one (it waits on its own). */
 const ALT = { sky: 'skybreak', cleave: 'slash', zoltraak: 'great', barrier: 'sphere', red: 'redshot' };
 
-export function createSpells({ king = null, lize = null, barrage = null, mahoraga = null, entities = null, blueMoon = null, world, air, fx, fire, staff, beam, ruin, blast, hole, twister, time, cleave, giant, purple, domain, barrier, zoltraak, grid, gojo, earth, camera, walker, dom, onSelect }) {
+export function createSpells({ briar = null, king = null, lize = null, barrage = null, mahoraga = null, entities = null, blueMoon = null, world, air, fx, fire, staff, beam, ruin, blast, hole, twister, time, cleave, giant, purple, domain, barrier, zoltraak, grid, gojo, earth, camera, walker, dom, onSelect }) {
   const U = air.uniforms, rnd = fx.rnd, cols = SPELLS.map((s) => new THREE.Color(s.colour));
   const dir = V(0, 0, -1), tip = V(0, 0, 0), tmp = V(0, 0, 0), flat = V(0, 0, 0);
   const bolts = [], gusts = [], flash = { x: 0, y: -999, z: 0, power: 0, r: 1, c: [1, 1, 1] }, shock = { x: 0, z: 0, r: 1, power: 0 };
@@ -67,7 +69,7 @@ export function createSpells({ king = null, lize = null, barrage = null, mahorag
     if (blueHeld) { blueHeld = false; blueMoon?.release(); }
     // (while a domain is held, another spell's key says whose it is, and the spell in hand stays as it is)
     if (SPELLS[selected]?.key === 'domain' && domain?.choose(SPELLS[((i % SPELLS.length) + SPELLS.length) % SPELLS.length].key)) return;
-    if (time && time.phase !== 'idle' && ((i % SPELLS.length) + SPELLS.length) % SPELLS.length !== selected) time.end(); if (channel) { channel = false; blast.cancel(); } if (tether) { tether = false; hole.release(); } if (leash) { leash = false; twister.release(); } cleave?.cancel(); purple?.cancel(); domain?.cancel(); barrier?.cancel(); zoltraak?.cancel(); earth?.cancel(); sky?.cancel(); mahoraga?.cancel(); lize?.cancel(); king?.cancel(); if (giant?.busy && giant.phase !== 'after') giant.clear(); selected = ((i % SPELLS.length) + SPELLS.length) % SPELLS.length; hold = 0; onSelect?.(selected); };
+    if (time && time.phase !== 'idle' && ((i % SPELLS.length) + SPELLS.length) % SPELLS.length !== selected) time.end(); if (channel) { channel = false; blast.cancel(); } if (tether) { tether = false; hole.release(); } if (leash) { leash = false; twister.release(); } cleave?.cancel(); purple?.cancel(); domain?.cancel(); barrier?.cancel(); zoltraak?.cancel(); earth?.cancel(); sky?.cancel(); mahoraga?.cancel(); lize?.cancel(); king?.cancel(); briar?.cancel(); if (giant?.busy && giant.phase !== 'after') giant.clear(); selected = ((i % SPELLS.length) + SPELLS.length) % SPELLS.length; hold = 0; onSelect?.(selected); };
   if (dom) {
     dom.addEventListener('mousedown', (e) => { if (e.button === 0 && document.pointerLockElement === dom) down = true; });
     addEventListener('mouseup', (e) => { if (e.button === 0) down = false; });
@@ -170,7 +172,7 @@ export function createSpells({ king = null, lize = null, barrage = null, mahorag
     /** Something has struck a bolt out of its way: it goes off that way (Mahoraga's blade). */
     turnAside(b, way) { const i = bolts.indexOf(b); if (i < 0) return false; b.v.copy(way); b.life = Math.max(b.life ?? 0, 3.2); return true; },
     /** Whatever is being cast or is in the air comes to nothing (the world is being put back). */
-    reset() { bolts.length = 0; gusts.length = 0; if (channel) { channel = false; blast.cancel(); } if (tether) { tether = false; hole.release(); } if (leash) { leash = false; twister.release(); } cleave?.clear(); grid?.clear(); giant?.clear(); purple?.clear(); gojo?.clear(); blueHeld = false; blueMoon?.clear(); earth?.clear(); sky?.clear(); domain?.clear(); barrier?.clear(); zoltraak?.clear(); mahoraga?.clear(); lize?.clear(); king?.clear(); barrage?.clear(); down = false; hold = 0; cooldown = 0.4; flash.power = 0; shock.power = 0; },
+    reset() { bolts.length = 0; gusts.length = 0; if (channel) { channel = false; blast.cancel(); } if (tether) { tether = false; hole.release(); } if (leash) { leash = false; twister.release(); } cleave?.clear(); grid?.clear(); giant?.clear(); purple?.clear(); gojo?.clear(); blueHeld = false; blueMoon?.clear(); earth?.clear(); sky?.clear(); domain?.clear(); barrier?.clear(); zoltraak?.clear(); mahoraga?.clear(); lize?.clear(); king?.clear(); briar?.clear(); barrage?.clear(); down = false; hold = 0; cooldown = 0.4; flash.power = 0; shock.power = 0; },
     /** How bright the last burst still is to the eye, 0 to 1. */
     get glare() { return flash.power * flash.power * Math.max(0, 1 - Math.hypot(flash.x - camera.position.x, flash.z - camera.position.z) / 50); },
     blast, hole, twister, cleave, giant, purple, domain, barrier, zoltraak, grid, gojo, barrage,
@@ -185,7 +187,7 @@ export function createSpells({ king = null, lize = null, barrage = null, mahorag
       if (meleeOn || ((cd[spell.key] ?? 0) > 0 && !busyNow)) down = false;
       // (held or felled by Mahoraga, nothing is cast: but the words go on being said)
       if (mahoraga?.locked && !(spell.key === 'mahoraga' && mahoraga.phase === 'ritual')) down = false;
-      if (lize?.locked || king?.locked) down = false;
+      if (lize?.locked || king?.locked || briar?.locked) down = false;
       if (meleeOn || (ALT[spell.key] && (cd[ALT[spell.key]] ?? 0) > 0)) altNow = false;
       const before = { z: zoltraak?.phase, c: cleave?.phase, b: barrier?.phase, d: domain?.phase, t: time?.phase, e: Boolean(earth?.drawing), bo: Boolean(gojo?.blueOpen) };
       camera.getWorldDirection(dir);
@@ -335,6 +337,11 @@ export function createSpells({ king = null, lize = null, barrage = null, mahorag
         // Lize: held, the words are said; at the last, she is called (lize.js)
         lize.hold(down && (cooldown <= 0 || lize.phase === 'ritual'), dt, realDt, walker.feet, walker.yaw, hit.none ? null : hit.point);
         if (lize.phase === 'ritual') { const c = lize.charge; power = 1.1 + 1.2 * c; circle = 0.3 + 0.7 * c; target = walker.feet; seal = 0.4 + 0.6 * c; U.uSeal.value.z = 1.6 + 4 * c; }
+        hold = 0;
+      } else if (spell.key === 'briar' && briar) {
+        // the Penitent: held, the words are said; at the last, he is called (penitent.js)
+        briar.hold(down && (cooldown <= 0 || briar.phase === 'ritual'), dt, realDt, walker.feet, walker.yaw, hit.none ? null : hit.point);
+        if (briar.phase === 'ritual') { const c = briar.charge; power = 1.1 + 1.2 * c; circle = 0.3 + 0.7 * c; target = walker.feet; seal = 0.4 + 0.6 * c; U.uSeal.value.z = 1.6 + 4 * c; }
         hold = 0;
       } else if (spell.key === 'king' && king) {
         // Gilgamesh: held, the words are said; at the last, he is called (king.js)

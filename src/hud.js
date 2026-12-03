@@ -49,6 +49,8 @@ const EMBLEMS = {
   // (Lize's: a flame, and a smaller one in it)
   lize: [{ d: 'M0.0 -9.4 C3.2 -5.6 6.6 -2.8 6.6 2.2 C6.6 6.2 3.7 9.0 0.0 9.0 C-3.7 9.0 -6.6 6.2 -6.6 2.2 C-6.6 -0.4 -5.2 -2.4 -3.6 -4.0 C-3.4 -2.2 -2.6 -1.0 -1.4 -0.4 C-1.8 -3.8 -1.2 -6.8 0.0 -9.4 Z', fill: true }, { d: 'M0.0 0.6 C1.7 2.2 2.7 3.6 2.7 5.2 C2.7 6.9 1.5 8.0 0.0 8.0 C-1.5 8.0 -2.7 6.9 -2.7 5.2 C-2.7 3.6 -1.7 2.2 0.0 0.6 Z', thin: true }],
   // (the king's: his crown, and a stone over each of its points)
+  // (the Penitent's: a ring of cane, thorns standing out of it, and a rose in it)
+  briar: [{ d: 'M0 -8.2 A8.2 8.2 0 1 0 0.01 -8.2 Z M0 -6.4 A6.4 6.4 0 1 1 -0.01 -6.4 Z', fill: true }, { d: 'M0 -8 L1.2 -12 L2.4 -7.6 Z M7 -4.2 L11 -5.4 L7.8 -2.2 Z M8 2 L11.6 4.2 L7.2 4.2 Z M2.6 7.6 L3 11.8 L0.4 8.2 Z M-4 7.2 L-6.6 10.6 L-5.8 6 Z M-8 1.6 L-12 1.4 L-8.2 -0.8 Z M-6.2 -5.2 L-9.4 -8 L-4.8 -6.6 Z', fill: true }, { d: 'M0 -3 A3 3 0 1 0 0.01 -3 Z', fill: true }],
   king: [{ d: 'M-8.6 5.4 L-9.6 -5.2 L-4.8 0.4 L0 -8.4 L4.8 0.4 L9.6 -5.2 L8.6 5.4 Z', fill: true }, { d: 'M-8.6 8.4 H8.6', thin: true }, { d: 'M-9.6 -7.6 A1.2 1.2 0 1 0 -9.6 -5.2 A1.2 1.2 0 1 0 -9.6 -7.6 Z M0 -10.8 A1.2 1.2 0 1 0 0 -8.4 A1.2 1.2 0 1 0 0 -10.8 Z M9.6 -7.6 A1.2 1.2 0 1 0 9.6 -5.2 A1.2 1.2 0 1 0 9.6 -7.6 Z', fill: true }],
   // pillars of rock out of the ground
   earth: [{ d: 'M-9.6 8.4 H9.6' }, { d: 'M-6.6 8.4 L-5.8 -0.6 L-3.6 -2.8 L-2.6 8.4 Z M-1.6 8.4 L-1 -6.8 L1.4 -9.2 L2.4 8.4 Z M3.4 8.4 L4.2 0.6 L6.2 -1.4 L6.8 8.4 Z', fill: true }],
@@ -102,7 +104,7 @@ const EMBLEMS = {
 const el = (tag, at, to) => { const e = document.createElementNS(NS, tag); for (const k in at) e.setAttribute(k, at[k]); to?.appendChild(e); return e; };
 
 /** One spell's medallion: what is drawn here, the painted one over it if it has one, and its key on a bead at its foot (the bar, and the book of spells). */
-export function medallion(s, i, art = 'ui/', key = i < 9 ? i + 1 : i === 9 ? 0 : i === 10 ? '-' : i === 11 ? '=' : s.key === 'king' ? '[' : '') {
+export function medallion(s, i, art = 'ui/', key = i < 9 ? i + 1 : i === 9 ? 0 : i === 10 ? '-' : i === 11 ? '=' : s.key === 'king' ? '[' : s.key === 'briar' ? ']' : '') {
   const it = document.createElement('div');
   it.className = 'spell'; it.style.setProperty('--c', s.colour);
   const svg = el('svg', { viewBox: '-20 -20 40 40' }, null);
