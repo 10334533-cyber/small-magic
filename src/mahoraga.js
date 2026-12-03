@@ -973,7 +973,7 @@ function createShikigami({ air, world, ruin, fx, fire, scene, camera, walker, en
     unclutch(torn = null) {
       if (!clutched) return;
       clutched = null; if (act?.kind === 'clutch') act = null;
-      if (torn) { tearArm({ dir: torn }); begin('stagger', { heavy: true }); shake = Math.max(shake, 0.9 * Math.max(0, 1 - camera.position.distanceTo(me.pos) / 50)); }
+      if (torn) { tearArm({ dir: torn }); begin('stagger', { heavy: true }); shake = Math.max(shake, 0.6 * Math.max(0, 1 - camera.position.distanceTo(me.pos) / 50)); }
     },
     /** Whether a blow of his is on its way just now (to be met by another's). */
     get striking() { return Boolean(act) && STRIKES.has(act.kind) && act.t / act.dur > 0.2 && act.t / act.dur < 0.55; },
@@ -1032,7 +1032,7 @@ function createShikigami({ air, world, ruin, fx, fire, scene, camera, walker, en
     // (what hurt him badly, and that he has not learned to stand against, rocks him)
     if (dealt > 240 && !unshaken && adapt.level(kind) < 2 && (!act || !['leap', 'stagger', 'thrown', 'aerial'].includes(act.kind))) begin('stagger', { heavy: dealt > 700 });
     // (the world held a moment at a great blow: one of whoever plays'. Struck so by another, it only shakes, the less the further off)
-    if (dealt > 140) { const theirs = others(h); if (!theirs) slow = Math.max(slow, 0.07); shake = Math.max(shake, (0.4 + dealt / 900) * (theirs ? 0.5 * Math.max(0, 1 - camera.position.distanceTo(me.pos) / 32) : 1)); }
+    if (dealt > 140) { const theirs = others(h); if (!theirs) slow = Math.max(slow, 0.07); shake = Math.max(shake, Math.min(1.3, 0.4 + dealt / 900) * (theirs ? 0.5 * Math.max(0, 1 - camera.position.distanceTo(me.pos) / 32) : 1)); }
     if (life <= 0) die(h);
   }
   /** Whether what struck him came from before him. */

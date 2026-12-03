@@ -54,9 +54,11 @@ for (const name of want) {
         // (a breath of her standing, then it begins)
         if (!g.started && g.f >= 24) {
           g.started = true; lab.lize.still = false;
-          if (sc.go === 'clash') { lab.mahoraga.wild.still = false; lab.mahoraga.wild.force('swing'); lab.lize.force('thrust'); }
+          if (sc.go === 'clash') { lab.mahoraga.wild.still = false; lab.mahoraga.wild.force('swing'); }
           else lab.lize.force(sc.go);
         }
+        // (her stroke a moment after his has begun, so that the two meet)
+        if (sc.go === 'clash' && g.f === 32) lab.lize.force('slashes');
         lab.step(1 / 60, 1); g.f++;
         const d = lab.lize.debug, key = `${d.act.split(' ')[0]}/${d.stage}`;
         if (key !== g.was) { g.was = key; g.log.push(`${g.f}:${key}`); }
