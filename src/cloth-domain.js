@@ -20,7 +20,7 @@ import { AIR } from './air.js';
 export const OLD_DOMAINS = { earth: { kind: 'classic', name: 'Malevolent Shrine (first)', n: 1 }, barrier: { kind: 'shrine', name: 'Malevolent Shrine', n: 2 }, sky: { kind: 'cloth', name: 'Cloth of the Sky', n: 3 } };
 /** The dome's radius (m); how long it takes to rise, how long it stands, how long it takes to fall (s). */
 /** How wide it is: so wide unless changed (Domain held, and the wheel), between these. */
-const R0 = 24, R_MIN = 10, R_MAX = 60;
+const R0 = 48, R_MIN = 20, R_MAX = 120;
 const RISE = 1.1, LIVE = 7, LIVE_CLOTH = 12, FALL = 0.9, CUTS = 110, POOL = 3072, CUT_LIFE = 0.28;
 /** The Shrine's slashes, a hundred to each great Cleave there was (s⁻¹), and how long each is (m). */
 const SLASHES = 2600, SLASH_LEN = [2, 6];

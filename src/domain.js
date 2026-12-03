@@ -18,15 +18,15 @@ import { createClothDomain } from './cloth-domain.js';
 export const KINDS = ['classic', 'shrine'];
 /** The dome's radius (m); how long it takes to rise, how long it stands, how long it takes to fall (s). */
 /** How wide it is: so wide unless changed (Domain held, and the wheel), between these. */
-const R0 = 24, R_MIN = 10, R_MAX = 60;
+const R0 = 48, R_MIN = 20, R_MAX = 120;
 /** (before it rises the world goes out, HUSH; of its rise, RING is its foot running out over the ground, and the rest its wall going up) */
 /** (its end: FAN great Cleaves, one every FAN_EVERY; then the last, and LAST_HOLD after it the dome breaks; its pieces are FALL in falling) */
 const FAN = 7, FAN_EVERY = 0.12, LAST_HOLD = 0.34;
 const HUSH = 0.75, RING = 0.3, RISE = 0.95, LIVE = 6.2, FALL = 1.7, CUTS = 110, POOL = 3072, CUT_LIFE = 0.28;
 /** The Shrine's slashes, a hundred to each great Cleave there was (s⁻¹), and how long each is (m). */
-const SLASHES = 2600, SLASH_LEN = [2, 6];
+const SLASHES = 6000, SLASH_LEN = [2, 6];
 /** What a slash takes from whom it crosses; how many of them are aimed through someone (the rest anywhere). */
-const SLASH_DMG = 0.4, AIMED = 0.006;
+const SLASH_DMG = 0.4, AIMED = 0.0026;
 
 /** How long between the Shrine's Cleaves (s of real time; the first comes as the dome closes); how wide each is (radians each side of what it is aimed at). */
 const STRIKE = 0.38, SPAN = [0.22, 0.42];

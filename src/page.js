@@ -720,9 +720,17 @@ export function createPage(renderer, samples = 4) {
           float mr = length(mv.xz), mth = atan(dot(mv, mL), dot(mv, mM));
           // (only what the cut reached: before him and to either side, as far as it went; and nothing of the sky)
           float mIn = step(1.5, mr) * (1.0 - smoothstep(128.0, 140.0, mr)) * (1.0 - smoothstep(1.42, 1.5, abs(mth))) * step(mz, 0.99999) * smoothstep(0.3, 0.7, mfw / mpt);
-          float mw = 1.15 + 1.7 * vn2(vec2(mp.x + mp.z, mp.z - mp.x) * 0.5 + mt * 0.04);
+          float mw = 1.5 + 0.9 * vn2(vec2(mp.x + mp.z, mp.z - mp.x) * 0.16 + mt * 0.03);
           float mleft = smoothstep(0.0, 0.3, uCutMark.x - 0.75 * vn2(vec2(mp.x - mp.z, mp.x + mp.z) * 0.7 + 11.0) * (1.0 - smoothstep(0.75, 1.0, uCutMark.x)));
-          float mline = (1.0 - smoothstep(mw * 0.6, mw * 1.35, mpx)) * mIn * mleft;
+          // (smooth: how much of the line lies on this point of the picture is taken over it and the four about it, so
+          // that its edge is soft and it is not broken where what it crosses is rough)
+          float mgr = clamp(mfw, mpt * 0.2, mpt * 6.0), mcov = (1.0 - smoothstep(mw * 0.45, mw * 1.5, mpx)) * 2.0;
+          for (int mi = 0; mi < 4; mi++) {
+            vec2 mo = (mi == 0 ? vec2(1.0, 0.0) : mi == 1 ? vec2(-1.0, 0.0) : mi == 2 ? vec2(0.0, 1.0) : vec2(0.0, -1.0)) * 1.25 / uSize;
+            float mz2 = textureLod(tDepth, vUv + mo, 0.0).r; vec4 mq2 = uCutInvVP * vec4((vUv + mo) * 2.0 - 1.0, mz2 * 2.0 - 1.0, 1.0);
+            mcov += 1.0 - smoothstep(mw * 0.45, mw * 1.5, abs(mq2.y / mq2.w - uCutWorld.y) / mgr);
+          }
+          float mline = smoothstep(0.08, 0.7, mcov / 6.0) * mIn * mleft;
           float mglow = exp(-mpx / 4.5) * 0.3 * mIn * mleft * uCutMark.x;
           // (the glint: where his blade is in its sweep, the line is a hard light and a soft one about it)
           float gs = (0.5 - mth / 3.0) - uCutMark.y, gk = step(-0.2, uCutMark.y) * step(uCutMark.y, 1.2) * mIn;

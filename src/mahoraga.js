@@ -1091,6 +1091,7 @@ function createShikigami({ air, world, ruin, fx, fire, scene, camera, walker, en
   const START = { swing: 0.16, backhand: 0.1, chop: 0.2, rise: 0.14, whirl: 0.14, lunge: 0.14, kick: 0.12 };
   // (what goes by its own clock, whatever he has learned)
   const STEADY = new Set(['leap', 'thrown', 'burst', 'guard', 'hold', 'aerial']);
+  const AMPLE = new Set(['swing', 'backhand', 'chop', 'rise', 'whirl', 'lunge', 'kick', 'punch', 'aerial']), STROKES = new Set(['swing', 'backhand', 'chop', 'rise', 'whirl', 'lunge', 'aerial']);
   const BLADED = new Set(['swing', 'chop', 'parry', 'worldcut', 'backhand', 'wave', 'whirl', 'lunge', 'rise', 'aerial']);
   function begin(kind, o = {}) {
     kind = fit(kind);
@@ -1102,6 +1103,13 @@ function createShikigami({ air, world, ruin, fx, fire, scene, camera, walker, en
     slide.on = false;
     mind.began(kind);
     act = { kind, t: 0, dur: (ACTS[kind]?.dur ?? 1) * (o.heavy ? 1.6 : 1), was: 0, hits: new Set(), after: last === 'burst' && kind !== 'burst', found: false, n: 0, tempo: 1, ...o };
+    // (how wide he goes about it, and how this one differs from the last of its kind: wider, once he has learned two things to their end)
+    const up2 = awake();
+    act.amp = AMPLE.has(kind) ? (up2 ? 1.34 : 1.16) : 1; act.vary = [Math.random() * 2 - 1, Math.random() * 2 - 1, Math.random() * 2 - 1];
+    // (and the stroke his blade leaves then: every blow's, faint; or only the one a string ends on, full. `markFrame`)
+    if (up2 && STROKES.has(kind)) {
+      if (irisMode === 'each') { act.iris = 0.6; act.surge = 1.2; } else if (o.finisher) { act.iris = 1; act.surge = 1.6; }
+    }
     last = kind;
     if (BLADED.has(kind)) trail.length = 0;
     if (kind === 'guard') say('guard', { p: me.pos });
@@ -1120,18 +1128,27 @@ function createShikigami({ air, world, ruin, fx, fire, scene, camera, walker, en
     if (!at || stillChain || act.asked || act.t / act.dur < at || air2 || slide.on || aloft || juggle.who || act.launched) return;
     act.asked = true;
     const o = mind.follow(act.kind, Boolean(act.found || act.hits.size), sense, act.n ?? 0);
-    if (!o) return;
+    if (!o) {
+      // (two things learned to their end: a string of his does not simply stop. It ends on one blow more, and that one is the worst of them)
+      if (!awake() || irisMode !== 'last' || (act.n ?? 0) < 1 || act.finisher || !sense.any || sense.up > 3 || !has('RHand') || sense.dist > 16) return;
+      const n = (act.n ?? 0) + 1, kind = sense.dist > 7 ? 'lunge' : act.kind === 'chop' ? 'whirl' : 'chop', from = (START[kind] ?? 0) * (ACTS[kind]?.dur ?? 1);
+      begin(kind, { second: true, n, tempo: quicken(n), t: from, was: from, finisher: true, asked: true });
+      stepIn(kind);
+      return;
+    }
     const n = (act.n ?? 0) + 1, from = (START[o.move] ?? 0) * (ACTS[o.move]?.dur ?? 1);
     begin(o.move, { second: true, n, tempo: quicken(n), t: from, was: from });
-    // (and he comes on after them as he goes into it: a step that takes him to where the blow will find them)
+    stepIn(o.move);
+  }
+  /** He comes on after them as he goes into a blow of a string: a step that takes him to where it will find them. */
+  function stepIn(move) {
     const T = target();
-    if (T && o.move !== 'lunge') {
-      const dx = T.p.x - me.pos.x, dz = T.p.z - me.pos.z, d = Math.hypot(dx, dz), want = d - (o.move === 'kick' ? 2.9 : o.move === 'punch' ? 2.6 : 3.4);
-      if (d > 0.5) yaw += wrap(Math.atan2(dx, dz) - yaw) * 0.75;
-      if (want > 0.6) {
-        const dir = V(dx / d, 0, dz / d), far = clearWay(dir, Math.min(want, 7));
-        if (far > 0.5) { slide.on = true; slide.light = true; slide.t = 0; slide.takes = 0.12 + 0.012 * far; slide.from.copy(me.pos); slide.to.copy(dir).multiplyScalar(far).add(me.pos); }
-      }
+    if (!T || move === 'lunge') return;
+    const dx = T.p.x - me.pos.x, dz = T.p.z - me.pos.z, d = Math.hypot(dx, dz), want = d - (move === 'kick' ? 2.9 : move === 'punch' ? 2.6 : 3.4);
+    if (d > 0.5) yaw += wrap(Math.atan2(dx, dz) - yaw) * 0.75;
+    if (want > 0.6) {
+      const dir = V(dx / d, 0, dz / d), far = clearWay(dir, Math.min(want, 7));
+      if (far > 0.5) { slide.on = true; slide.light = true; slide.t = 0; slide.takes = 0.12 + 0.012 * far; slide.from.copy(me.pos); slide.to.copy(dir).multiplyScalar(far).add(me.pos); }
     }
   }
   /** Up, over, and down on a place, landing in so many seconds. */
@@ -1148,7 +1165,7 @@ function createShikigami({ air, world, ruin, fx, fire, scene, camera, walker, en
   function strike(kind, at, r, amount, push, lift, to = null) {
     const blade = Boolean(to);
     const sustained = blade || act?.kind === 'punch' && at === fistL;
-    return entities.harm({ kind, at, r, amount: amount * might(), to, push, lift, from: me,
+    return entities.harm({ kind, at, r, amount: amount * might() * (act?.surge ?? 1), to, push, lift, from: me,
       // (the blade cuts as deep wherever along it they are: by how near they were, the first touch of it was all they had)
       phenomenon: blade ? 'slash' : null, exclude: sustained ? act?.hits : null, falloff: !blade });
   }
@@ -1636,6 +1653,7 @@ function createShikigami({ air, world, ruin, fx, fire, scene, camera, walker, en
       // (each quicker than the one before)
       a.T = Math.max(0.2, (0.46 * 0.86 ** a.k) / tempo) * (a.st === 'spike' ? 1.3 : 1);
       a.cu = CUTS[a.cut][0]; a.done = false; trail.length = 0; a.hits = new Set();
+      if (awake() && irisMode === 'last') a.iris = a.st === 'spike' ? 1 : 0;
       say('swing', { p: me.pos, big: a.st === 'spike' ? 1 : 0.6 });
     };
     const fall = () => { a.st = 'fall'; a.tl = 0; a.vy = Math.min(0, a.vy); if (!a.down && prey2) a.down = V(prey2.x, 0, prey2.z); };
@@ -1692,7 +1710,7 @@ function createShikigami({ air, world, ruin, fx, fire, scene, camera, walker, en
     a.found = true;
     if (a.st === 'spike') {
       juggle.who = null; who.release(me);
-      who.takes({ kind: 'blow', amount: 22 * might(), at: p, dir: V(f.x, 0, f.z), push: 6, lift: 0, from: me });
+      who.takes({ kind: 'blow', amount: 22 * might() * (a.iris === 1 ? 1.6 : a.surge ?? 1), at: p, dir: V(f.x, 0, f.z), push: 6, lift: 0, from: me });
       walker.vel.set(f.x * 9, -48, f.z * 9); walker.grounded = false;
       spiked.who = who; spiked.t = 0;
       a.down = V(walker.feet.x + f.x * 3, 0, walker.feet.z + f.z * 3);
@@ -1818,6 +1836,109 @@ function createShikigami({ air, world, ruin, fx, fire, scene, camera, walker, en
     punch = Math.max(punch, 0.6 * big);
     for (let i = 0; i < 26 * big; i++) { const a = Math.random() * TAU, b = Math.random() * Math.PI; fx.spawn({ kind: 1, x: p.x, y: p.y, z: p.z, vx: Math.sin(b) * Math.cos(a) * 14, vy: Math.cos(b) * 10 + 3, vz: Math.sin(b) * Math.sin(a) * 14, life: 0.35 + 0.4 * Math.random(), size: [0.08, 0.025], colour: [1, 0.92, 0.75], drag: 2, grav: -10 }); }
   }
+  // ---- learned to the end, twice over: the stroke his blade leaves ----
+  // Once two things have been learned to their end (two spells he has nothing more to fear from), the blows of his
+  // strings are another thing: wider, and no two quite alike; and where his blade goes fast it leaves a stroke in the
+  // air, as long as his arm swept: a thin white line as drawn with a brush, light split about it as through a prism,
+  // each colour a little further out and all of it running, and a glint that goes along it the way the blow went. It is
+  // there half a second and goes breaking up. Nothing of it is on the picture: it is in the world, where the blade was.
+  // Two ways of it (`iris`): 'each', every blow of a string leaves one, faint, and takes a fifth more; 'last', only the
+  // blow a string ends on, which is added to it for that, leaves one, full, and takes three fifths more.
+  let irisMode = (() => { try { return new URLSearchParams(location.search).get('iris') === 'each' ? 'each' : 'last'; } catch { return 'last'; } })();
+  const awake = () => Object.keys(PHENOMENA).filter((k) => adapt.level(k) >= STEPS).length >= 2;
+  const MARKS = 5, MARK_N = 30, MARK_LIFE = 0.62;
+  /** (the part of each blow in which the blade is going through: of the blow's length) */
+  const CUTTING = { swing: [0.4, 0.66], backhand: [0.25, 0.54], chop: [0.44, 0.6], rise: [0.4, 0.6], whirl: [0.36, 0.72], lunge: [0.36, 0.66] };
+  const markIdx = []; for (let i = 0; i < MARK_N - 1; i++) { const q = i * 2; markIdx.push(q, q + 1, q + 2, q + 1, q + 3, q + 2); }
+  const marks = Array.from({ length: MARKS }, () => {
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(MARK_N * 2 * 3), 3)); geo.setAttribute('aTan', new THREE.BufferAttribute(new Float32Array(MARK_N * 2 * 3), 3)); geo.setAttribute('aAt', new THREE.BufferAttribute(new Float32Array(MARK_N * 2 * 2), 2));
+    geo.setIndex(markIdx); geo.setDrawRange(0, 0);
+    const mat = new THREE.ShaderMaterial({
+      transparent: true, depthWrite: false, side: THREE.DoubleSide,
+      uniforms: { uAge: { value: 0 }, uK: { value: 1 }, uLen: { value: 1 }, uSeed: { value: 0 }, uWide: { value: 1 } },
+      vertexShader: /* glsl */ `
+        attribute vec3 aTan; attribute vec2 aAt; uniform float uWide; varying vec2 vAt;
+        void main() {
+          // (a ribbon along where the blade's point went, turned to face the eye: so wide to either side of that line)
+          vec4 mv = modelViewMatrix * vec4(position, 1.0); vec3 tv = normalize((modelViewMatrix * vec4(aTan, 0.0)).xyz + vec3(1e-5, 0.0, 0.0));
+          vec3 side = normalize(cross(tv, normalize(-mv.xyz)) + vec3(0.0, 1e-4, 0.0));
+          mv.xyz += side * aAt.y * uWide; vAt = aAt; gl_Position = projectionMatrix * mv;
+        }`,
+      fragmentShader: /* glsl */ `
+        uniform float uAge, uK, uLen, uSeed; varying vec2 vAt;
+        float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+        float vn2(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y); }
+        float fbm2(vec2 p) { return 0.55 * vn2(p) + 0.3 * vn2(p * 2.1 + 7.3) + 0.15 * vn2(p * 4.3 + 19.1); }
+        void main() {
+          // x: how far along the stroke (0 to 1, the way the blow went); m: the same in metres; y: across it (-1 to 1)
+          float m = vAt.x, x = m / max(uLen, 0.001), y = vAt.y, taper = pow(max(sin(3.1416 * clamp(x, 0.0, 1.0)), 0.0), 0.45);
+          float n1 = fbm2(vec2(m * 0.9 + uSeed, y * 2.0 + uAge * 1.2)), n2 = fbm2(vec2(m * 1.7 - uAge * 0.8 + uSeed * 3.0, y * 3.0 + 5.0)), n3 = fbm2(vec2(m * 2.6 + uSeed * 7.0, uAge * 1.5));
+          float yw = y + (n3 - 0.5) * 0.16;
+          // the line: thick and thin, wandering a hair; as it goes it breaks up along its length
+          float w = (0.016 + 0.05 * vn2(vec2(m * 3.0 + uSeed, 2.0))) * taper + 0.0005;
+          float left = smoothstep(0.0, 0.25, (1.0 - uAge) * 1.25 - 0.75 * vn2(vec2(m * 4.0, 11.0 + uSeed)) * smoothstep(0.45, 1.0, uAge));
+          float line = (1.0 - smoothstep(w * 0.6, w * 1.5, abs(yw))) * left;
+          // the light split about it: each colour a little further out, their order turning about, a film of them that runs, tongues off it
+          float wv = (0.3 + 0.75 * n2) * taper + 0.001, q = yw / wv, aq = abs(q);
+          vec3 split = vec3(exp(-pow((q - 0.3) / 0.17, 2.0)), exp(-pow((aq - 0.47) / 0.16, 2.0)), exp(-pow((q + 0.32) / 0.17, 2.0)));
+          split = mix(split, split.brg, smoothstep(0.42, 0.58, n1));
+          vec3 film = 0.5 + 0.5 * cos(6.2832 * (aq * 1.1 + x * 1.6 + uAge * 0.8 + 1.1 * n1 + 0.7 * n3 + vec3(0.0, 0.33, 0.67)));
+          split = mix(split, film * exp(-pow((aq - 0.55) / 0.36, 2.0)), 0.72) * (0.55 + 0.9 * n3);
+          split += film * smoothstep(0.5, 0.76, n3) * exp(-abs(yw) / 0.45) * 0.8;
+          split *= taper * uK * pow(1.0 - uAge, 1.3) * (1.0 - smoothstep(0.7, 1.0, abs(y)));
+          // the glint: along it once, the way the blow went
+          float gs = x - (uAge * 2.2 - 0.15);
+          float glint = (exp(-gs * gs / 0.003) * (exp(-abs(yw) / 0.12) * 1.1 + line * 1.4) + exp(-gs * gs / 0.03) * exp(-abs(yw) / 0.03) * 0.5) * taper * (1.0 - smoothstep(0.45, 0.6, uAge)) * (0.5 + 0.5 * uK);
+          vec3 col = split * 1.5 + vec3(1.0) * (line + glint);
+          float a = clamp(max(max(split.r, split.g), split.b) * 0.9 + line + glint, 0.0, 1.0);
+          gl_FragColor = vec4(col / max(a, 0.001), a);
+        }`,
+    });
+    const mesh = new THREE.Mesh(geo, mat); mesh.frustumCulled = false; mesh.visible = false; mesh.renderOrder = 10; scene.add(mesh);
+    return { mesh, geo, mat, on: false, age: 0, n: 0, len: 0, slow: 0, pts: [], last: V() };
+  });
+  let marking = null, tipWas = null;
+  function markLay(m) {
+    const P2 = m.geo.attributes.position, T2 = m.geo.attributes.aTan, A2 = m.geo.attributes.aAt, n = m.pts.length;
+    let len = 0;
+    for (let i = 0; i < n; i++) {
+      const p = m.pts[i], a = m.pts[Math.max(0, i - 1)], c = m.pts[Math.min(n - 1, i + 1)];
+      if (i) len += p.distanceTo(a);
+      tmp.copy(c).sub(a); if (tmp.lengthSq() < 1e-8) tmp.set(1, 0, 0); tmp.normalize();
+      for (let k = 0; k < 2; k++) { P2.setXYZ(i * 2 + k, p.x, p.y, p.z); T2.setXYZ(i * 2 + k, tmp.x, tmp.y, tmp.z); A2.setXY(i * 2 + k, len, k ? 1 : -1); }
+    }
+    P2.needsUpdate = T2.needsUpdate = A2.needsUpdate = true;
+    m.geo.setDrawRange(0, Math.max(0, n - 1) * 6); m.len = len; m.mat.uniforms.uLen.value = Math.max(len, 0.01);
+  }
+  function markFrame(dt) {
+    for (const m of marks) {
+      if (!m.on) continue;
+      if (m !== marking) { m.age += dt / MARK_LIFE; if (m.age >= 1) { m.on = false; m.mesh.visible = false; continue; } }
+      m.mat.uniforms.uAge.value = m === marking ? 0 : m.age;
+    }
+    if (!body || dt <= 0) return;
+    // (how fast the point of his blade is going)
+    const sp = tipWas ? blade1.distanceTo(tipWas) / dt : 0; (tipWas ??= V()).copy(blade1);
+    // (only while the blow itself is going through: not as he draws back for it, nor as he comes out of it)
+    const u = act ? act.t / act.dur : 0, span = act ? CUTTING[act.kind] : null;
+    const inCut = act?.kind === 'aerial' ? act.st === 'cut' || act.st === 'spike' : Boolean(span) && u >= span[0] && u <= span[1];
+    const k = act?.iris ?? 0, cutting = k > 0 && inCut && me.alive && has('RHand') && sp > 9 && sp < 600 && (!marking || marking.pts.length < MARK_N);
+    if (cutting) {
+      if (!marking) {
+        marking = marks.find((m) => !m.on) ?? marks.reduce((a, c) => (c.age > a.age ? c : a));
+        marking.on = true; marking.age = 0; marking.pts.length = 0; marking.slow = 0; marking.mesh.visible = true;
+        marking.mat.uniforms.uK.value = k; marking.mat.uniforms.uSeed.value = Math.random() * 50; marking.mat.uniforms.uWide.value = 0.75 + 0.75 * k;
+      }
+      const m = marking; m.slow = 0;
+      if (m.pts.length < MARK_N && (!m.pts.length || blade1.distanceTo(m.pts[m.pts.length - 1]) > 0.22)) { m.pts.push(blade1.clone()); markLay(m); }
+    } else if (marking) {
+      marking.slow += dt;
+      if (marking.slow > 0.06 || !act) { if (marking.pts.length < 3 || marking.len < 1.2) { marking.on = false; marking.mesh.visible = false; } marking = null; }
+    }
+  }
+  function marksOff() { marking = null; tipWas = null; for (const m of marks) { m.on = false; m.mesh.visible = false; } }
+
   // ---- the instant of the world-cutting slash, on the picture ----
   // Thirty frames of it, half a second, and nothing is stopped for them: the fight goes on under it. The picture goes to
   // two tones as the line of the cut is drawn across it, the way his blade went; a blink of white; then black, in
@@ -2130,7 +2251,8 @@ function createShikigami({ air, world, ruin, fx, fire, scene, camera, walker, en
     const T = target();
     if (act) {
       // (gone out of its reach before he has committed himself: he lets his arm down)
-      if (T && !air2 && mind.aborts(act.kind, act.t / act.dur, sense.dist)) { dropSlab(); letGo(); act = null; mind.plantFor(0.45); }
+      // (a blow of a string is not given up for their being out of reach: he comes on after them into it)
+      if (T && !air2 && !act.second && !slide.on && mind.aborts(act.kind, act.t / act.dur, sense.dist)) { dropSlab(); letGo(); act = null; mind.plantFor(0.45); }
       mind.update(dt, sense);
       return;
     }
@@ -2378,7 +2500,17 @@ function createShikigami({ air, world, ruin, fx, fire, scene, camera, walker, en
   function pose(dt, mode = 'fight') {
     if (!body) return;
     stand(dt, mode);
-    if (act) actPose(P, act.t / act.dur);
+    if (act) {
+      // (as he stands, kept: what he does is then made wider about that, and each time a little its own)
+      const k = act.amp ?? 1, was = k !== 1 ? { hips: [...P.hips], hipTurn: [...P.hipTurn], spine: [...P.spine], chest: [...P.chest], upper: [...P.upper], neck: [...P.neck], armL: [...P.armL.at], armR: [...P.armR.at] } : null;
+      actPose(P, act.t / act.dur);
+      if (was) {
+        for (const key of ['hips', 'hipTurn', 'spine', 'chest', 'upper', 'neck']) { const kk = key === 'hips' ? 1 + (k - 1) * 0.6 : k; for (let i = 0; i < 3; i++) P[key][i] = was[key][i] + (P[key][i] - was[key][i]) * kk; }
+        for (const sd of ['armL', 'armR']) { const a = P[sd].at, b0 = was[sd]; P[sd] = { ...P[sd], at: [b0[0] + (a[0] - b0[0]) * k, b0[1] + (a[1] - b0[1]) * k, b0[2] + (a[2] - b0[2]) * k] }; }
+        const w = Math.sin(Math.PI * clamp(act.t / act.dur, 0, 1)), v = act.vary ?? [0, 0, 0], g = (k - 1) * 3;
+        P.armR.at[0] += v[0] * 0.14 * w * g; P.armR.at[1] += v[1] * 0.12 * w * g; P.chest[1] += v[2] * 7 * w * g; P.spine[2] += v[0] * 4 * w * g; P.head[2] += v[1] * 5 * w * g; P.hips[0] += v[2] * 0.03 * w * g;
+      }
+    }
     // (a bolt struck aside as he walks: his blade up across him, and back)
     swat += dt;
     if (swat < 0.45 && (!act || act.kind === 'guard')) {
@@ -2572,7 +2704,7 @@ function createShikigami({ air, world, ruin, fx, fire, scene, camera, walker, en
   }
   function manifest(p, faceYaw, mode) {
     me.pos.copy(p); yaw = faceYaw; rootY = p.y; vel.set(0, 0, 0); act = null; air2 = null; order = null;
-    aloft = false; dropJuggle(); spiked.who = null; going.set(0, 0, 0); wasAt.copy(p); SOFT.on = false; loom = 0; stumpY = stumpWant = 0; cutT = -1; scars.length = 0; for (const w of waves) w.on = false; ghostsOff();
+    aloft = false; dropJuggle(); spiked.who = null; going.set(0, 0, 0); wasAt.copy(p); SOFT.on = false; loom = 0; stumpY = stumpWant = 0; cutT = -1; scars.length = 0; marksOff(); for (const w of waves) w.on = false; ghostsOff();
     for (const f of feet) { f.at.copy(p).addScaledVector(left(V()), f.k * 0.16 * S); f.at.y = ground(f.at.x, f.at.z); f.t = 1; }
     life = LIFE; lifeShown = LIFE; fury = 1; burn = rime = wound = heal = hit = 0; gone = 0; adaptPow = 0; adaptBand = 2;
     unbroken();
@@ -2638,10 +2770,12 @@ function createShikigami({ air, world, ruin, fx, fire, scene, camera, walker, en
       else if (kind === 'juggle') { if (player.hold(me)) { launch(player, fwd(V()), 23, 3); begin('aerial', o); } }
       else begin(kind, o);
     },
+    /** (how the stroke his blade leaves is given, once he has learned two things to their end: 'each' blow, or the 'last' of a string) */
+    get iris() { return irisMode; }, set iris(v) { irisMode = v === 'each' ? 'each' : 'last'; }, get awake() { return awake(); },
     get still() { return stillMind; }, set still(v) { stillMind = stillChain = Boolean(v); },
     /** (his mind his own, but no blow run on into another) */
     set single(v) { stillChain = Boolean(v); },
-    get trace() { return { act: act?.kind ?? '', u: act ? act.t / act.dur : 0, st: act?.st ?? '', k: act?.k ?? 0, n: act?.n ?? 0, tempo: act?.tempo ?? 1, aloft, juggle: Boolean(juggle.who), x: me.pos.x, y: rootY, z: me.pos.z, yaw, going: going.length(), ghosts: ghosts.filter((g) => g.visible).length, waves: waves.filter((w) => w.on).length, blade: [blade1.x, blade1.y, blade1.z], hand: P.armR?.at ?? null, live: Boolean(liveHalf()), limbs: [has('RHand') ? 'blade' : '', has('LHand') ? 'fist' : '', has('RFoot') ? 'foot' : ''].filter(Boolean).join('+'), pieces: sundered.halves.map((h) => ({ up: +(h.C.y + h.P.y - ground(h.C.x + h.P.x, h.C.z + h.P.z)).toFixed(2), far: +Math.hypot(h.P.x, h.P.z).toFixed(2), x: h.P.x, z: h.P.z, live: Boolean(h.live), v: +h.v.length().toFixed(1), stands: Boolean(h.stands) })), cut: sundered.on ? +sundered.t.toFixed(2) : -1 }; },
+    get trace() { return { act: act?.kind ?? '', u: act ? act.t / act.dur : 0, st: act?.st ?? '', k: act?.k ?? 0, n: act?.n ?? 0, tempo: act?.tempo ?? 1, aloft, juggle: Boolean(juggle.who), x: me.pos.x, y: rootY, z: me.pos.z, yaw, going: going.length(), ghosts: ghosts.filter((g) => g.visible).length, waves: waves.filter((w) => w.on).length, blade: [blade1.x, blade1.y, blade1.z], hand: P.armR?.at ?? null, awake: awake(), iris: act?.iris ?? 0, finisher: Boolean(act?.finisher), marks: marks.filter((m) => m.on).length, live: Boolean(liveHalf()), limbs: [has('RHand') ? 'blade' : '', has('LHand') ? 'fist' : '', has('RFoot') ? 'foot' : ''].filter(Boolean).join('+'), pieces: sundered.halves.map((h) => ({ up: +(h.C.y + h.P.y - ground(h.C.x + h.P.x, h.C.z + h.P.z)).toFixed(2), far: +Math.hypot(h.P.x, h.P.z).toFixed(2), x: h.P.x, z: h.P.z, live: Boolean(h.live), v: +h.v.length().toFixed(1), stands: Boolean(h.stands) })), cut: sundered.on ? +sundered.t.toFixed(2) : -1 }; },
     /** (for looking into what he is doing) */
     get debug() { return { act: act ? `${act.kind} ${(act.t / act.dur).toFixed(2)}` : '-', air: Boolean(air2), vel: Math.hypot(vel.x, vel.z).toFixed(1), yaw: yaw.toFixed(2), cool: JSON.stringify(coolOf), blade: [blade0.y.toFixed(1), blade1.y.toFixed(1)], fist: fistL.y.toFixed(1), state: mind.state, dist: sense.dist, face: sense.face, slide: slide.on, caught: Boolean(caught), wheel: wheelAngle, wheelWant, prey: prey?.name ?? '', threat: sense.threatLevel, vel2: Math.hypot(vel.x, vel.z), damage: damShown, out: breaks.filter((b) => b.open).length, armOff, mending, fore: body?.fore ?? 1 }; },
     get life() { return life / LIFE; },
@@ -2819,6 +2953,7 @@ function createShikigami({ air, world, ruin, fx, fire, scene, camera, walker, en
             // (and what he is cut off by goes where he has gone)
             { const L = liveHalf(); if (L) { body.root.updateMatrixWorld(true); placeLive(L); } }
             if (has('RHand')) drawSweep(); else { sweep.visible = false; trail.length = 0; }
+            markFrame(myDt);
           }
           carry(); juggleFrame(myDt); spikedFrame(myDt);
           // the felled summoner: the ritual is void, and he goes back into the shadow
@@ -2867,6 +3002,7 @@ function createShikigami({ air, world, ruin, fx, fire, scene, camera, walker, en
       if (phase !== 'fight' && phase !== 'ally') { dropJuggle(); spiked.who = null; if (aloft) { aloft = false; rootY = ground(me.pos.x, me.pos.z); } }
       // (what he has thrown and what he has split goes on, whatever he is doing; and the shadows he has left go out)
       waveFrame(dt); scarFrame(); instantFrame(realDt); ghostFrame(dt, realDt);
+      if (phase !== 'fight' && phase !== 'ally') { if (marking || marks.some((m) => m.on)) marksOff(); }
       if (body && me.alive) { tmp.copy(me.pos); }
     },
   };
