@@ -66,6 +66,8 @@ const SHAKE_MOST = 1.2;
  * whoever plays can take that is; how long the place burns after (s); and how much done to her as she draws breaks it.
  */
 const BOW_KINDLE = 1.05, BOW_GATHER = 0.9, BOW_RISE = 0.25, BOW_DRAW = 2.4, BOW_DRAW_OTHER = 2.0, BOW_SET = 0.6, SHAFT_SPEED = 135, PYRE_R = 11, PYRE_NEAR = 4, PYRE_TAKES = 0.5, PYRE_BURNS = 9, BOW_BREAKS = 700;
+// (her arrow, for whoever plays, with her bident: how long after she has risen before the first (s), and between one and the next)
+const COMPLINE_FIRST = 10, COOL_COMPLINE_THEIRS = 26;
 const HP_NAME = 'Sister Lize · the Ember Veil', HP_NAME2 = 'Sister Lize · Bident of Vespers';
 /** How long each thing she does takes (s; 99: until it is done); how long before she does it again; which are not hurried when she is. */
 const DUR = { clutched: 99, compline: 99, aerial: 99, punch: 0.62, kick: 0.66, burst: 0.95, dash: 0.75, throw: 0.95, chain: 1.25, snap: 1.5, dive: 3.2, flick: 1.15, lance: 9, ashstep: 9, cleave: 1.0, stations: 99, barrage: 99, thrust: 0.7, sweep: 0.85, impale: 99, skystep: 99, vault: 99, plunge: 99, skythrow: 99, flurry: 99, chains: 99, rush: 99, slashes: 99, vigil: 3, fireworks: 7.6, grab: 99, ascend: 3.8 };
@@ -1831,17 +1833,22 @@ export function createLize({ air, world, ruin, fx, fire, scene, camera, walker: 
     for (const key in coolOf) coolOf[key] = Math.max(0, coolOf[key]);
     // (brought down a way, her Vigil closes over the meadow; and once more, angrier, when she has her bident)
     if (!dom.on && (phase2 ? k < 0.62 && dom.seen < 2 : k < 0.78 && dom.seen < 1)) { dom.seen = phase2 ? 2 : 1; begin('vigil', { dur: phase2 ? 2.3 : 3 }); return; }
+    // (her arrow is due, and it is whoever plays she has to do with, and they are free of her chains: it is drawn
+    // before her chains are thrown again, for in them it could not be got away from)
+    const arrowDue = (coolOf.compline ?? 0) <= 0 && !shaft.on;
+    const him = arrowDue ? entities.list.find((o) => o !== me && o.alive && o.prey && !o.prey.felled && entities.hostile(me, o)) : null;
+    const arrowTheirs = arrowDue && !him && phase2 && !dom.live && chains.bound <= 0 && chains.idle && !player.felled && !player.held;
     // (with her bident, whoever called her is put in her chains; and again, when they have come off)
-    if (phase2 && chains.bound <= 0 && chains.idle && (coolOf.chains ?? 0) <= 0 && d < 45 && !player.felled && !player.held) { coolOf.chains = COOL.chains; begin('chains', { dur: 99 }); return; }
+    if (!arrowTheirs && phase2 && chains.bound <= 0 && chains.idle && (coolOf.chains ?? 0) <= 0 && d < 45 && !player.felled && !player.held) { coolOf.chains = COOL.chains; begin('chains', { dur: 99 }); return; }
     // (against Mahoraga, near: now and again he has her in his hand; and it costs him the arm)
     if (player !== you && d < 7.5 && (coolOf.clutched ?? 0) <= 0 && !dom.live && grounded && Math.random() < 0.6 && player.clutch?.(me)) { coolOf.clutched = 18; begin('clutched', { dur: 99 }); return; }
     // (her arrow. For one who has learned what she does and woken, it is what she has left; with her bident, for
-    // whoever plays as well, now and again, from far off: she is away from them first, if they are near)
+    // whoever plays as well, each time it is hers to draw again, Mahoraga there or not: never in her Vigil, never
+    // while they are in her chains; she is away from them first, if they are near)
     // If Mahoraga is there it is for him, whoever she was against.
-    if ((coolOf.compline ?? 0) <= 0 && !shaft.on) {
-      const him = entities.list.find((o) => o !== me && o.alive && o.prey && !o.prey.felled && entities.hostile(me, o));
-      if (him ? him.prey.awake || (phase2 && Math.random() < 0.3) : phase2 && !dom.live && chains.bound <= 0 && d > 7 && Math.random() < 0.3) {
-        coolOf.compline = COOL.compline;
+    if (arrowDue) {
+      if (him ? him.prey.awake || (phase2 && Math.random() < 0.3) : arrowTheirs) {
+        coolOf.compline = him ? COOL.compline : COOL_COMPLINE_THEIRS;
         if (him) turnTo(him);
         const T2 = target();
         if (Math.hypot(T2.x - me.pos.x, T2.z - me.pos.z) < 13) begin('ashstep', { dur: 9, to: 'far', then: 'compline' }); else begin('compline', { dur: 99 });
@@ -2047,7 +2054,7 @@ export function createLize({ air, world, ruin, fx, fire, scene, camera, walker: 
           body.gust(V(0, 9, 0)); body.ghost();
         }
         if (once('quiet', 0.86)) hud?.quiet();
-        if (u >= 1) { lastAct = 'ascend'; for (const key in coolOf) coolOf[key] = 0; }
+        if (u >= 1) { lastAct = 'ascend'; for (const key in coolOf) coolOf[key] = 0; if (player === you) coolOf.compline = COMPLINE_FIRST; }
         break;
       }
       case 'chains': {
