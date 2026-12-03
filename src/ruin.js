@@ -1005,6 +1005,38 @@ export async function createRuin({ air, meadow, scene, fx, say, turn, slowCard =
     }
     return false;
   };
+  // ---- what has fallen does not lie for ever: a piece that is no longer where it was built (broken off, thrown, come
+  // down with what it was part of; or earth thrown out of the ground) is gone half a minute after it left, in a breath
+  // of dust. So a street fought over stays a street, and the physics has less and less to carry, not more and more.
+  // (Not what a spell holds, nor the golem's own, nor a tree's logs, nor the rock a spell has raised. The spell of
+  // time brings them back, as it does whatever else is gone; and so does putting the meadow back.) ----
+  const LIES = 30, leftAt = new Float32Array(ids.length);
+  let sweepNow = 0, sweepIn = 0;
+  const sweep = (dt) => {
+    sweepNow += dt;
+    if ((sweepIn -= dt) > 0) return;
+    sweepIn = 0.25;
+    let n = 0, lx = 1e9, ly = 1e9, lz = 1e9, hx = -1e9, hy = -1e9, hz = -1e9;
+    for (let k = 0; k < ids.length; k++) {
+      const z = pos[k * 3 + 2];
+      if (z < -60) { leftAt[k] = 0; continue; }
+      const pc = s.pieces[ids[k]], x = pos[k * 3], y = pos[k * 3 + 1];
+      if (pc.role === 'pillar' || partOfK[k] || (x === 0 && y === 0 && z === 0)) continue;
+      if (Math.abs(x - pc.pos[0]) + Math.abs(y - pc.pos[1]) + Math.abs(z - pc.pos[2]) < 0.6 || cap[k] || (gLive && gOn[k])) { leftAt[k] = 0; continue; }
+      if (!leftAt[k]) { leftAt[k] = sweepNow; continue; }
+      if (sweepNow - leftAt[k] < LIES) continue;
+      const body = s.bodies[ids[k]];
+      if (!body) continue;
+      leftAt[k] = 0;
+      s.release(ids[k]); gOn[k] = 0;
+      body.set({ position: [x, y, -200], velocity: [0, 0, 0], angularVelocity: [0, 0, 0] });
+      body.setFixed(true);
+      if (fx && n < 14) fx.spawn({ kind: 2, x: ox + x, y: z + 0.2, z: oz - y, vx: (Math.random() - 0.5) * 0.8, vy: 0.4 + 0.6 * Math.random(), vz: (Math.random() - 0.5) * 0.8, life: 0.9 + 0.6 * Math.random(), size: [0.5, 1.6], colour: [0.72, 0.7, 0.68], alpha: 0.28, drag: 0.8 });
+      n++; lx = Math.min(lx, x); ly = Math.min(ly, y); lz = Math.min(lz, z); hx = Math.max(hx, x); hy = Math.max(hy, y); hz = Math.max(hz, z);
+    }
+    // (what lay on them is woken, to come down in its turn)
+    if (n) { wake(); rouse((lx + hx) / 2, (ly + hy) / 2, (lz + hz) / 2, Math.max(hx - lx, hy - ly, hz - lz) / 2 + 4); }
+  };
   const boresGone = () => { if (!bored.some((n) => n)) return; bore.fill(0); bored.fill(0); for (const a of [...boreAttr, boreWay]) { a.array.fill(0); a.needsUpdate = true; } };
   const api = {
     mesh, world, structure: s, count: ids.length,
@@ -1049,6 +1081,7 @@ export async function createRuin({ air, meadow, scene, fx, say, turn, slowCard =
       if (frameMs < best) best = frameMs; else best += (frameMs - best) * 0.0005;
       if (asleep) { /* (kept as it was: a card that was behind will be behind again) */ } else if (frameMs > Math.max(8, best * 1.125)) share = Math.max(0.5, share - 0.004 * Math.min(4, frameMs / best)); else share = Math.min(2, share + 0.002);
       if (replay) { draw(); for (const g of groves) { if (g.state !== 'stand' && g.state !== 'logs') follow(g); show(g); } if (stirred) { PT.tex.needsUpdate = true; stirred = false; } return; }
+      sweep(dt);
       if (easing > 0) { easing = Math.max(0, easing - dt); world.gravity = [0, 0, -GRAVITY * (1 - easing / EASE) ** 2]; }
       // (what a singularity held is given back to the physics, so many a frame: let go first, then set moving, as letting go stills a body)
       for (let n = 0; n < OUT && outgoing.length; n++) {
@@ -1217,7 +1250,7 @@ export async function createRuin({ air, meadow, scene, fx, say, turn, slowCard =
       renewing = true;
       const cutAttr = mesh.geometry.attributes.aCut; cutAttr.array.fill(0); cutAttr.needsUpdate = true;
       const clipAttr = mesh.geometry.attributes.aClip; clipAttr.array.fill(0); clipAttr.needsUpdate = true;
-      boresGone();
+      boresGone(); leftAt.fill(0);
       halves.length = 0; mesh.count = ids.length;
       seenP.fill(1e9);
       return { mended };
