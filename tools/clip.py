@@ -6,6 +6,10 @@
 #   python tools/clip.py look <film> [from] [to] [step]   a sheet of a film's stills, each with when it is: for choosing
 #   python tools/clip.py plan <shots.json>                what is shown when, where the beats fall, what is shown twice
 #   python tools/clip.py wide|tall|all <shots.json>       the clip itself (montage/), and a sheet of it to look at
+#   python tools/clip.py tok <shots.json>                 the tall one laid out for TikTok: its title under the tabs TikTok
+#                                                          lays over the top, its words on the foot of the picture, clear of
+#                                                          the name, the description and the bar it lays over the bottom
+#   python tools/clip.py retok <tall.mp4>                 a tall one already made (its stills gone), laid out again so
 #
 # shots.json:
 #   name    what the files are called: montage/<name>_twitter_16x9.mp4, montage/<name>_insta_9x16.mp4
@@ -25,6 +29,8 @@ ROOT = Path(__file__).resolve().parents[1]
 SRC, OUT = ROOT / 'shots', ROOT / 'montage'
 FPS, EASE, LIGHT = 60, 0.3, 30 * 1024 * 1024
 FB, FR = 'C\\:/Windows/Fonts/palab.ttf', 'C\\:/Windows/Fonts/pala.ttf'
+# (for TikTok, of 1920: where the title begins, under its tabs; where the picture begins; where the words are, on its foot)
+TOK_HEAD, TOK_PIC, TOK_SAYS = 226, 400, 1262
 
 def sm(x): x = max(0.0, min(1.0, x)); return x * x * (3 - 2 * x)
 def run(cmd): return subprocess.run([str(c) for c in cmd]).returncode
@@ -132,7 +138,7 @@ class Clip:
         for i, (a, b, line, under) in enumerate(self.says):
             if a < 0: a += self.total
             if b <= 0: b += self.total
-            if kind == 'tall' and i in self.tall: line, under = self.tall[i]
+            if kind in ('tall', 'tok') and i in self.tall: line, under = self.tall[i]
             when = f":enable='between(t,{a:.3f},{b:.3f})':alpha='if(lt(t,{a + 0.3:.3f}),(t-{a:.3f})/0.3,if(lt(t,{b - 0.3:.3f}),1,({b:.3f}-t)/0.3))'"
             if line: out.append(self.text(f'say_{kind}_{i}_0', line, big, FB, 'white', x, y, when))
             if under: out.append(self.text(f'say_{kind}_{i}_1', under, small, FR, '0xF2D58A', x, f'{y}+{gap}', when))
@@ -154,6 +160,13 @@ class Clip:
         if kind == 'wide':
             f.append(f"{cur}scale=1920:1080:flags=lanczos{self.texts('wide', 64, 38, '(w-text_w)/2', 'h*0.72', 76)},{fade}[v]")
             to, q = OUT / f'{self.name}_twitter_16x9.mp4', ['-crf', '19', '-maxrate', '14M', '-bufsize', '28M']
+        elif kind == 'tok':
+            # (as the tall one, for TikTok: it lays its tabs over the top tenth, its buttons down the right, and a name,
+            # a description and a bar over the last fifth. So: the title lower, the picture lower, the words on its foot.)
+            f.append(f"{cur}scale=1920:1080,split[a0][b0];[b0]scale=-2:1920,crop=1080:1920,boxblur=24:2,eq=brightness=-0.22:saturation=0.8[bg];[a0]crop=1080:1080:420:0[fg];[bg][fg]overlay=0:{TOK_PIC},"
+                     + self.text('head_0', self.head[0], 84, FB, 'white', '(w-text_w)/2', TOK_HEAD) + ',' + self.text('head_1', self.head[1], 36, FR, '0xF2D58A', '(w-text_w)/2', TOK_HEAD + 100)
+                     + f"{self.texts('tok', 60, 40, '(w-text_w)/2-36', str(TOK_SAYS), 88)},{fade}[v]")
+            to, q = OUT / f'{self.name}_tiktok_9x16.mp4', ['-crf', '20', '-maxrate', '12M', '-bufsize', '24M']
         else:
             # (the middle of the picture, square, over the whole of it blurred and darkened; a title above, the words below)
             f.append(f"{cur}scale=1920:1080,split[a0][b0];[b0]scale=-2:1920,crop=1080:1920,boxblur=24:2,eq=brightness=-0.22:saturation=0.8[bg];[a0]crop=1080:1080:420:0[fg];[bg][fg]overlay=0:330,"
@@ -172,10 +185,25 @@ class Clip:
             print(f'{light}  {light.stat().st_size / 1048576:.1f} MiB')
         sheet(to, self.work / f'{kind}.jpg', 2 if kind == 'wide' else 1, *((384, 216, 8) if kind == 'wide' else (216, 384, 10)))
 
+def retok(src):
+    """A tall clip already made, laid out again for TikTok (see `tok`): its title, its picture and its words are each
+    taken from where the tall one has them and set where TikTok leaves them be, over the whole of it blurred."""
+    src = Path(src); to = src.with_name(src.name.replace('_insta_9x16', '_tiktok_9x16'))
+    if to == src: to = src.with_name(src.stem + '_tiktok.mp4')
+    soft = "format=yuva420p,geq=lum='lum(X,Y)':cb='cb(X,Y)':cr='cr(X,Y)':a='255*min(1,min(Y,H-Y)/26)'"
+    f = (f"[0:v]split=4[a][b][c][d];[a]boxblur=34:3,eq=brightness=-0.16:saturation=0.8[bg];"
+         f"[b]crop=1080:210:0:100,{soft}[hd];[c]crop=1080:1080:0:330,scale=960:960:flags=lanczos[pic];[d]crop=1080:190:0:1450,{soft}[cap];"
+         f"[bg][hd]overlay=0:{TOK_HEAD - 38}[t1];[t1][pic]overlay=60:{TOK_PIC}[t2];[t2][cap]overlay=0:{TOK_PIC + 964}[v]")
+    if run(['ffmpeg', '-v', 'error', '-y', '-i', src, '-filter_complex', f, '-map', '[v]', '-map', '0:a?', '-c:v', 'libx264', '-preset', 'slow', '-pix_fmt', 'yuv420p', '-crf', '20', '-maxrate', '12M', '-bufsize', '24M', '-c:a', 'copy', '-movflags', '+faststart', to]): sys.exit(f'ffmpeg failed on {to.name}')
+    print(f'{to}  {to.stat().st_size / 1048576:.1f} MiB')
+    (OUT / '.work').mkdir(parents=True, exist_ok=True)
+    sheet(to, OUT / '.work' / f'{to.stem}.jpg', 1, 216, 384, 10)
+
 if __name__ == '__main__':
     a = sys.argv[1:]
     if len(a) >= 2 and a[0] == 'look': look(a[1], *[float(x) for x in a[2:5]])
-    elif len(a) == 2 and a[0] in ('plan', 'wide', 'tall', 'all'):
+    elif len(a) == 2 and a[0] == 'retok': retok(a[1])
+    elif len(a) == 2 and a[0] in ('plan', 'wide', 'tall', 'tok', 'all'):
         c = Clip(a[1]); c.plan()
         for kind in {'plan': [], 'all': ['wide', 'tall']}.get(a[0], [a[0]]): c.render(kind)
-    else: sys.exit('python tools/clip.py look <film> [from] [to] [step] | plan|wide|tall|all <shots.json>')
+    else: sys.exit('python tools/clip.py look <film> [from] [to] [step] | plan|wide|tall|tok|all <shots.json> | retok <tall.mp4>')
