@@ -16,7 +16,7 @@ const wrap = (a) => a - Math.round(a / TAU) * TAU;
 /** How fast the eye comes round (the frequency of the spring that brings it); and how high your own eye is (player.js). */
 const QUICK = 10.5, EYE = 1.66;
 /** The most the eye turns in a second, round and up or down (radians): it comes round, it is not thrown. */
-const TURN = 4.8, TILT = 3.0;
+const TURN = 4.0, TILT = 2.8;
 
 export function createLockOn({ camera, walker, entities, player }) {
   let target = null, k = 0, side = 1, sideS = 0.65, sideFor = 0, yawV = 0, pitchV = 0, lost = 0, seenFor = 0;
@@ -89,7 +89,8 @@ export function createLockOn({ camera, walker, entities, player }) {
       const seen = lost === 0 && target.solid !== false;
       if (seen) {
         midOf(target, p);
-        if (p.distanceTo(last) < 5 && seenFor > 0.1) tv.lerp(d.copy(p).sub(last).divideScalar(Math.max(dt, 1e-3)), 0.15); else tv.set(0, 0, 0);
+        // (elsewhere of a sudden: the eye does not whip round after it. It begins to turn slowly, as when it is first taken, and then comes round)
+        if (p.distanceTo(last) < 5 && seenFor > 0.1) tv.lerp(d.copy(p).sub(last).divideScalar(Math.max(dt, 1e-3)), 0.15); else { tv.set(0, 0, 0); if (seenFor > 0.1) seenFor = 0; }
         last.copy(p); aim.lerp(p, 1 - Math.exp(-dt * 20)); seenFor += dt;
       } else { seenFor = 0; tv.multiplyScalar(Math.exp(-dt * 6)); }
       // (which shoulder: the side it is going toward, as you see it; held a while before it is changed)
@@ -107,7 +108,7 @@ export function createLockOn({ camera, walker, entities, player }) {
       const near = Math.hypot(d.x, d.z) < 1.3;
       let x; [x, yawV] = ease(near ? 0 : wrap(walker.yaw - wantYaw), near ? yawV * 0.8 : yawV, dt);
       const yaw1 = near ? walker.yaw : wantYaw + x, pitch0 = walker.pitch;
-      const soft = 0.3 + 0.7 * clamp((seenFor - 0.04) / 0.4, 0, 1), turn = TURN * soft, tilt = TILT * soft;
+      const soft = 0.22 + 0.78 * clamp((seenFor - 0.08) / 0.55, 0, 1), turn = TURN * soft, tilt = TILT * soft;
       walker.yaw += clamp(wrap(yaw1 - walker.yaw), -turn * dt, turn * dt); yawV = clamp(yawV, -turn, turn);
       [x, pitchV] = ease(walker.pitch - wantPitch, pitchV, dt);
       walker.pitch = pitch0 + clamp(wantPitch + x - pitch0, -tilt * dt, tilt * dt); pitchV = clamp(pitchV, -tilt, tilt);

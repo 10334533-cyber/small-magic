@@ -69,6 +69,8 @@ export class Walker {
       if (!this.grounded) {
         this.vel.y -= 12.5 * dt; f.y += this.vel.y * dt; this.air += dt;
         if (f.y <= g && this.vel.y < 0) { f.y = g; this.landed = Math.min(1, -this.vel.y / 6); this.vel.y = 0; this.grounded = true; }
+        // (thrown at rising ground while still going up: over it, not into the hill and out of it again further on)
+        else if (f.y < g) f.y = g;
       }
     } else {
       // (a jump asked for a moment before landing is not lost; and there is one more to be had in the air)
@@ -85,6 +87,7 @@ export class Walker {
         if (this.hang) this.vel.y = 0; else this.vel.y -= (this.vel.y > 0 ? (inp.jumpHeld ? kit.gravity : kit.gravity * 2.4) : kit.fall) * dt;
         f.y += this.vel.y * dt;
         if (f.y <= g && this.vel.y <= 0) { f.y = g; this.landed = Math.min(1, -this.vel.y / 9); this.vel.y = 0; this.grounded = true; }
+        else if (f.y < g) f.y = g;
       }
     }
     this.landed = Math.max(0, this.landed - dt * 3.2);

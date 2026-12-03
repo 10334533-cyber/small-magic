@@ -1226,7 +1226,7 @@ function createShikigami({ air, world, ruin, fx, fire, scene, camera, walker, en
       // (however far the last blow threw them: he is beside them of a sudden for it; or, with nowhere to stand there, he goes at them along his point)
       const T = target(), n = (act.n ?? 0) + 1, to = sense.dist > 5.5 && T?.e ? about(T, 3.4) : null;
       const kind = sense.dist > 5.5 && !to ? 'lunge' : act.kind === 'chop' ? 'whirl' : 'chop', from = (START[kind] ?? 0) * (ACTS[kind]?.dur ?? 1);
-      if (to) flit(to, T);
+      if (to) { flitAt = realClock; flit(to, T); }
       begin(kind, { second: true, n, tempo: quicken(n), t: from, was: from, finisher: true, asked: true });
       if (!to) stepIn(kind);
       return;
@@ -1239,8 +1239,10 @@ function createShikigami({ air, world, ruin, fx, fire, scene, camera, walker, en
   function stepIn(move) {
     const T = target();
     if (!T || move === 'lunge' || move === 'flip' || move === 'blink') return;
-    // (two things learned to their end: as often as not he is simply there, at their side or behind them)
-    if (awake() && T.e && Math.random() < 0.72) { const to = about(T, move === 'kick' ? 2.9 : move === 'punch' ? 2.6 : 3.4); if (to) { flit(to, T); return; } }
+    // (two things learned to their end: where a step would not bring him to them, he is simply there, at their side.
+    // Only then, and once to a string: a thing that is elsewhere at every blow cannot be fought, nor looked at.)
+    { const reach = move === 'kick' ? 2.9 : move === 'punch' ? 2.6 : 3.4, far = Math.hypot(T.p.x - me.pos.x, T.p.z - me.pos.z);
+      if (awake() && T.e && far > reach + 2.2 && realClock - flitAt > 2.4 && Math.random() < 0.6) { const to = about(T, reach); if (to) { flitAt = realClock; flit(to, T); return; } } }
     const dx = T.p.x - me.pos.x, dz = T.p.z - me.pos.z, d = Math.hypot(dx, dz), want = d - (move === 'kick' ? 2.9 : move === 'punch' ? 2.6 : 3.4);
     if (d > 0.5) yaw += wrap(Math.atan2(dx, dz) - yaw) * 0.75;
     if (want > 0.6) {
@@ -2019,10 +2021,12 @@ function createShikigami({ air, world, ruin, fx, fire, scene, camera, walker, en
   // string, in place of the step that would have taken him to them. A shadow of him is left where he was.
   let blinkK = 0;
   /** A place about whoever he is after, so far off them, round from where he is by somewhat: where he can stand. */
+  let flitAt = -9;
   function about(T, far) {
     const bx = me.pos.x - T.p.x, bz = me.pos.z - T.p.z, base = Math.atan2(bx, bz);
     for (let i = 0; i < 6; i++) {
-      const a = base + (Math.random() < 0.5 ? 1 : -1) * (0.9 + 1.9 * Math.random()), x = T.p.x + Math.sin(a) * far, z = T.p.z + Math.cos(a) * far;
+      // (to one side of where he was, as they see it: most often not far round, so that he is still before them; now and then behind)
+      const a = base + (Math.random() < 0.5 ? 1 : -1) * (Math.random() < 0.78 ? 0.35 + 0.75 * Math.random() : 1.3 + 1.4 * Math.random()), x = T.p.x + Math.sin(a) * far, z = T.p.z + Math.cos(a) * far;
       if (Math.hypot(x - world.home[0], z - world.home[1]) < world.edge - 3 && Math.abs(ground(x, z) - T.p.y) < 3 && !(ruin?.touches(tmp3.set(x, ground(x, z) + 2, z), 1.6))) return V(x, ground(x, z), z);
     }
     return null;

@@ -118,7 +118,7 @@ export function createMind({ random = Math.random } = {}) {
     // the air, back from them or on toward them, and throws cuts at them as he turns)
     if (s.awake && !s.tamed && s.up < 8 && !s.nearOwn) {
       // (hardly ever where he was: from a little way off already, and again as soon as a breath has gone by)
-      if (s.dist > 5 && cool.blink <= 0 && !s.armOff) { cool.blink = 1.4 + 1.2 * random(); return give('blink'); }
+      if (s.dist > 6.5 && cool.blink <= 0 && !s.armOff) { cool.blink = 2.6 + 1.8 * random(); return give('blink'); }
       if (s.dist > 3.5 && s.dist < MOVES.flip.reach && s.face < 1.3 && cool.flip <= 0 && random() < 0.85) { cool.flip = 2 + 1.6 * random(); return give('flip'); }
     }
     // over his head, or far off: up after them, or the meadow thrown at them
@@ -195,7 +195,7 @@ export function createMind({ random = Math.random } = {}) {
       if (move === 'rise') cool.rise = 5;
       if (move === 'wave') cool.wave = held > ENRAGED ? 3.5 : 6;
       if (move === 'flip') cool.flip = Math.max(cool.flip, 1.8);
-      if (move === 'blink') cool.blink = Math.max(cool.blink, 1.2);
+      if (move === 'blink') cool.blink = Math.max(cool.blink, 2.2);
     },
     /**
      * Part-way through a blow: what it runs on into, if anything. `n`: how many he has strung together already (this
