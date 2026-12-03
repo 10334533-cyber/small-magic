@@ -1038,6 +1038,21 @@ export async function createRuin({ air, meadow, scene, fx, say, turn, slowCard =
     // (what lay on them is woken, to come down in its turn)
     if (n) { wake(); rouse((lx + hx) / 2, (ly + hy) / 2, (lz + hz) / 2, Math.max(hx - lx, hy - ly, hz - lz) / 2 + 4); }
   };
+  // ---- how far a thing is from a piece. A spell that reaches so far reaches a small piece if its middle is so near; but
+  // a wall of the city nine metres long and four floors high has its middle metres from where it is struck, and
+  // nothing struck it at all. Of a great piece it is the nearest of the piece itself that is measured to. (nearV: the
+  // way there from the place, each way.) ----
+  const nearV = [0, 0, 0], nP = new THREE.Vector3(), nL = new THREE.Vector3(), nQ = new THREE.Quaternion(), GREAT = 1.6;
+  const nearOf = (k, cx, cy, cz) => {
+    const x = pos[k * 3] - cx, y = pos[k * 3 + 1] - cy, z = pos[k * 3 + 2] - cz;
+    if (radK[k] < GREAT) { nearV[0] = x; nearV[1] = y; nearV[2] = z; return Math.hypot(x, y, z); }
+    const h = s.pieces[ids[k]].size;
+    nL.set(-x, -y, -z).applyQuaternion(nQ.set(-rot[k * 4], -rot[k * 4 + 1], -rot[k * 4 + 2], rot[k * 4 + 3]));
+    nP.set(Math.max(-h[0] / 2, Math.min(h[0] / 2, nL.x)), Math.max(-h[1] / 2, Math.min(h[1] / 2, nL.y)), Math.max(-h[2] / 2, Math.min(h[2] / 2, nL.z)));
+    nP.applyQuaternion(nQ.set(rot[k * 4], rot[k * 4 + 1], rot[k * 4 + 2], rot[k * 4 + 3]));
+    nearV[0] = x + nP.x; nearV[1] = y + nP.y; nearV[2] = z + nP.z;
+    return Math.hypot(nearV[0], nearV[1], nearV[2]);
+  };
   const boresGone = () => { if (!bored.some((n) => n)) return; bore.fill(0); bored.fill(0); for (const a of [...boreAttr, boreWay]) { a.array.fill(0); a.needsUpdate = true; } };
   const api = {
     mesh, world, structure: s, count: ids.length,
@@ -1439,7 +1454,7 @@ export async function createRuin({ air, meadow, scene, fx, say, turn, slowCard =
         if (!body || (partOfK[k] && !logK[k])) continue;
         // (the golem's own blow does not break its own fist)
         if (spare && gLive && gOn[k]) continue;
-        const dx = pos[k * 3] - c[0], dy = pos[k * 3 + 1] - c[1], dz = pos[k * 3 + 2] - c[2] + 0.3, d = Math.hypot(dx, dy, dz);
+        const d = nearOf(k, c[0], c[1], c[2] - 0.3), dx = nearV[0], dy = nearV[1], dz = nearV[2];
         if (d > radius) continue;
         const f = 1 - d / radius, mass = s.mass[ids[k]], v = (power * 12 * Math.pow(f, 1.5)) / Math.max(d, 0.3);
         if (f > 0.42) { s.release(ids[k]); golemDrop(k, null); }
@@ -1468,7 +1483,12 @@ export async function createRuin({ air, meadow, scene, fx, say, turn, slowCard =
       for (let k = 0; k < ids.length; k++) {
         const body = s.bodies[ids[k]];
         if (!body || (partOfK[k] && !logK[k])) continue;
-        const dx = pos[k * 3] - c[0], dy = pos[k * 3 + 1] - c[1], dz = pos[k * 3 + 2] - c[2], l = Math.hypot(dx, dy, dz);
+        let dx = pos[k * 3] - c[0], dy = pos[k * 3 + 1] - c[1], dz = pos[k * 3 + 2] - c[2], l = Math.hypot(dx, dy, dz);
+        if (radK[k] >= GREAT) {
+          // (a great piece: what of it is nearest the cone's own line, level with its middle along it)
+          const t = Math.max(0, Math.min(range, dx * D[0] + dy * D[1] + dz * D[2])), ax = c[0] + D[0] * t, ay = c[1] + D[1] * t, az = c[2] + D[2] * t;
+          nearOf(k, ax, ay, az); dx = ax + nearV[0] - c[0]; dy = ay + nearV[1] - c[1]; dz = az + nearV[2] - c[2]; l = Math.hypot(dx, dy, dz);
+        }
         if (l > range || l < 1e-3 || (dx * D[0] + dy * D[1] + dz * D[2]) / l < cosH) continue;
         const f = 1 - l / range, mass = s.mass[ids[k]], v = power * (6 + 18 * f);
         if (f > 0.35) { s.release(ids[k]); golemDrop(k, null); }
@@ -1525,7 +1545,7 @@ export async function createRuin({ air, meadow, scene, fx, say, turn, slowCard =
         if (own && (own.moon || own.tw)) continue;
         if (!own) {
           if (room <= 0) continue;
-          const d = Math.hypot(pos[k * 3] - pc[0], pos[k * 3 + 1] - pc[1], pos[k * 3 + 2] - pc[2]);
+          const d = nearOf(k, pc[0], pc[1], pc[2]);
           if (d > reachNow || Math.random() > (shut > 0 ? 1 : dt * 3.2 * (1 - d / reach) ** 2)) continue;
           room--;
           letGo(comps[compOf[k]]);
@@ -1585,7 +1605,7 @@ export async function createRuin({ air, meadow, scene, fx, say, turn, slowCard =
         if (own && own.moon) continue;
         if (!own) {
           if (!tw.on) continue;
-          const d = Math.hypot(pos[k * 3] - bx, pos[k * 3 + 1] - by), up = pos[k * 3 + 2] - bz;
+          const up = pos[k * 3 + 2] - bz - (radK[k] >= GREAT ? s.pieces[ids[k]].size[2] / 2 : 0), d = radK[k] >= GREAT ? (nearOf(k, bx, by, pos[k * 3 + 2]), Math.hypot(nearV[0], nearV[1])) : Math.hypot(pos[k * 3] - bx, pos[k * 3 + 1] - by);
           if (twRoom <= 0 || d > tw.reach || up > 9 || Math.random() > dt * 4 * (1 - d / tw.reach) ** 1.5) continue;
           twRoom--;
           letGo(comps[compOf[k]]);
@@ -1831,7 +1851,7 @@ export async function createRuin({ air, meadow, scene, fx, say, turn, slowCard =
           // (what a tree was broken into is taken whatever else is true)
           const want = moonWant.has(k);
           if (!want && (room <= 0 || rate <= 0)) continue;
-          const d = Math.hypot(pos[k * 3] - pg[0], pos[k * 3 + 1] - pg[1], pos[k * 3 + 2] - pg[2]);
+          const d = nearOf(k, pg[0], pg[1], pg[2]);
           if (!want && (d > reach || Math.random() > dt * rate * (1 - d / reach) ** 2)) continue;
           if (want) moonWant.delete(k);
           room--;
@@ -1934,6 +1954,13 @@ export async function createRuin({ air, meadow, scene, fx, say, turn, slowCard =
           if (ex * ex + ey * ey + ez * ez >= r * r) continue;
           // (a small piece with its middle in the ball is gone; any other has a hole in it)
           if (!(big < 1.6 * r && off < r) && !(gLive && gOn[k])) { const at = loc.clone(); boreInto(k, at, way ? local(k, P.copy(way), dl).clone() : null, r); continue; }
+        } else if (radK[k] >= GREAT && !(gLive && gOn[k])) {
+          // (a great piece, struck by something small: it is not gone whole. A bite is out of it, the thing's own shape.)
+          if (off > r + radK[k]) continue;
+          local(k, P.set(c[0] - x, c[1] - y, c[2] - z), loc);
+          const ex = Math.max(Math.abs(loc.x) - sz[0] / 2, 0), ey = Math.max(Math.abs(loc.y) - sz[1] / 2, 0), ez = Math.max(Math.abs(loc.z) - sz[2] / 2, 0);
+          if (ex * ex + ey * ey + ez * ez < r * r) boreInto(k, loc.clone(), null, r * 1.15);
+          continue;
         } else if (off > r + big * 0.35) continue;
         s.release(ids[k]); gOn[k] = 0;
         body.set({ position: [x, y, -200], velocity: [0, 0, 0], angularVelocity: [0, 0, 0] });
@@ -2012,8 +2039,9 @@ export async function createRuin({ air, meadow, scene, fx, say, turn, slowCard =
       for (let k = 0; k < ids.length; k++) {
         const body = s.bodies[ids[k]];
         if (!body || (partOfK[k] && !logK[k]) || cap[k]) continue;
-        const x = pos[k * 3] - C[0], y = pos[k * 3 + 1] - C[1], z = pos[k * 3 + 2] - C[2];
         if (pos[k * 3 + 2] < -60) continue;
+        nearOf(k, C[0], C[1], C[2]);
+        const x = nearV[0], y = nearV[1], z = nearV[2];
         const a = x * D[0] + y * D[1] + z * D[2];
         if (Math.abs(a) > deep) continue;
         const pr = x * Rr[0] + y * Rr[1] + z * Rr[2], pu = x * Uu[0] + y * Uu[1] + z * Uu[2];
