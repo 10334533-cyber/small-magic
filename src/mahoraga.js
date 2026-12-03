@@ -1088,7 +1088,8 @@ function createShikigami({ air, world, ruin, fx, fire, scene, camera, walker, en
     blink: { dur: 0.4, track: 0 }, flip: { dur: 1.3, track: 0.12 },
   };
   // (where in each blow it may run on into another; and how far into the next it is begun, being begun from a blow and not from standing)
-  const CHAIN = { swing: 0.7, backhand: 0.56, punch: 0.68, lunge: 0.66, rise: 0.66, kick: 0.64 };
+  // (a chop and a whirl run on into nothing; but he is asked all the same, for the blow a string of his ends on: `follow`)
+  const CHAIN = { swing: 0.7, backhand: 0.56, punch: 0.68, lunge: 0.66, rise: 0.66, kick: 0.64, chop: 0.74, whirl: 0.76 };
   const START = { swing: 0.16, backhand: 0.1, chop: 0.2, rise: 0.14, whirl: 0.14, lunge: 0.14, kick: 0.12 };
   // (what goes by its own clock, whatever he has learned)
   const STEADY = new Set(['leap', 'thrown', 'burst', 'guard', 'hold', 'aerial', 'blink', 'flip']);
@@ -1592,7 +1593,9 @@ function createShikigami({ air, world, ruin, fx, fire, scene, camera, walker, en
       act.fl = air2 ? (air2.wait > 0 ? 0 : clamp(air2.t / air2.T, 0, 1)) : act.landed ? 1 : act.fl ?? 0;
       { const T = target(); if (T) yaw += wrap(Math.atan2(T.p.x - me.pos.x, T.p.z - me.pos.z) - yaw) * Math.min(1, dt * 9); }
       const fw = act.flWas ?? 0; act.flWas = act.fl;
-      for (const at of [0.3, 0.62]) if (fw < at && act.fl >= at) { throwWave(f); say('swing', { p: me.pos, big: 0.7 }); }
+      if (fw < 0.3 && act.fl >= 0.3) { throwWave(f); say('swing', { p: me.pos, big: 0.7 }); }
+      // (and the last of what he throws as he turns is the cut itself: through them, at whatever angle his blade has)
+      if (fw < 0.62 && act.fl >= 0.62) { say('swing', { p: me.pos, big: 1 }); worldCut({ at: blade0.clone().lerp(blade1, 0.5) }); }
       // (down: and that is the end of it, a moment after)
       if (act.landed && act.t - act.landed > 0.3) act.dur = act.t;
     } else if (k === 'aerial') {
@@ -2027,12 +2030,12 @@ function createShikigami({ air, world, ruin, fx, fire, scene, camera, walker, en
   // his left round to his right; it stays a little over a second, and breaks up as it goes.
   // (The Cleave's own instant, page.js, in a palette of its own: `red` 2.)
   const INSTANT = 0.5, MARK = 1.3;
-  const post = { on: false, red: 2, a: new THREE.Vector2(), b: new THREE.Vector2(), up: 1, mode: 0, k: 0, lens: 0, fringe: 0, ring: 0, ringPower: 0, focus: 0, pulse: 0, written: 0, split: 0, atlas: null, C: V(), N: V(0, 1, 0), M: V(0, 0, 1), age: 0, haze: 0, frame: 0, circle: 0, camera, mark: 0, shine: -1 };
+  const post = { on: false, red: 2, a: new THREE.Vector2(), b: new THREE.Vector2(), up: 1, mode: 0, k: 0, lens: 0, fringe: 0, ring: 0, ringPower: 0, focus: 0, pulse: 0, written: 0, split: 0, atlas: null, C: V(), N: V(0, 1, 0), M: V(0, 0, 1), age: 0, haze: 0, frame: 0, circle: 0, camera, mark: 0, shine: -1, half: 1.5, reach: 140 };
   let cutT = -1, blurK = 0, zoomK = 0;
-  const cutL = V(), cutA = V(), cutB = V(), cutEnds = new THREE.Vector4();
+  const cutL = V(), cutP0 = V(), cutA = V(), cutB = V(), cutEnds = new THREE.Vector4();
   /** The line of the cut across the picture: where the sheet goes through whoever it was for, from his left to his right. */
   function cutLine() {
-    const T = target(), p0 = tmp.copy(T?.p ?? camera.position); p0.y = arcC.y;
+    const p0 = tmp.copy(cutP0);
     cutA.copy(p0).addScaledVector(cutL, 26).applyMatrix4(camera.matrixWorldInverse); cutB.copy(p0).addScaledVector(cutL, -26).applyMatrix4(camera.matrixWorldInverse);
     // (what of it is behind the eye is left off; all of it behind, or seen end on: straight across, a little under the middle)
     const near = -0.6;
@@ -2121,44 +2124,74 @@ function createShikigami({ air, world, ruin, fx, fire, scene, camera, walker, en
   // stood above it, whose top is taken off and slides. What is cut off does not hang: it goes at once, and is thrown
   // outward. And the ground under the middle of it is split, as far as the cut reached, in the same instant.
   const WCUT = { reach: 140, half: 1.5, takes: 70, wide: 1.6, deep: 2.6 };
-  let arcT = 9;
+  let arcT = 9, arcHalf = 1.5, arcReach = 140;
   const arcC = V(), arcA = V(), arcB = V(), arcN = V();
-  function worldCut() {
-    const f = fwd(V()), T = target();
-    const h = clamp((T ? T.p.y + 1.1 : me.pos.y + 2.5) - me.pos.y, 1.0, 6), c = V(me.pos.x, me.pos.y + h, me.pos.z);
-    const turn = WCUT.half, e1 = f.clone().applyAxisAngle(V(0, 1, 0), turn), e2 = V(0, 1, 0).cross(e1).normalize().negate();
-    arcC.copy(c); arcA.copy(e1); arcB.copy(e2); arcN.set(0, 1, 0); arcT = 0;
-    ruin?.cleave?.({ eye: c, n: V(0, 1, 0), e1, e2: e2.clone(), theta: turn * 2, reach: WCUT.reach, slide: f.clone(), hang: false });
-    // (the land: every rise that stood above the sheet has its top taken off)
-    if (world.digs) world.cap?.({ eye: c.clone(), n: V(0, 1, 0), e1: e1.clone(), e2: e2.clone(), theta: turn * 2, reach: WCUT.reach, slide: f.clone() });
-    // whoever is in the sheet's way is cut
-    for (const o of entities.list) {
-      if (!entities.hostile(me, o)) continue;
-      const dx = o.pos.x - c.x, dz = o.pos.z - c.z, d = Math.hypot(dx, dz), a = Math.acos(clamp((dx * f.x + dz * f.z) / (d || 1), -1, 1));
-      if (d < WCUT.reach && a < turn + 0.05 && c.y > o.pos.y - 0.2 && c.y < o.pos.y + o.height + 0.3) o.takes({ kind: 'blow', phenomenon: 'slash', amount: WCUT.takes * might(), at: c, dir: V(dx / (d || 1), 0, dz / (d || 1)), push: 26, lift: 9, from: me });
+  /**
+   * The cut. Level, from where he stands, over all that is before him (nothing given); or, thrown from the air as he
+   * goes over, a sheet through `at` and through whoever it is for, tilted about the line between them by `roll`: narrower,
+   * not so far, and it takes less. Everything else of it is the same: what the sheet goes through is cut and does not
+   * hang, the ground is scored where the sheet meets it, and its instant on the picture lies along it.
+   */
+  function worldCut(o = {}) {
+    const f = fwd(V()), T = target(), up = V(0, 1, 0), tilted = Boolean(o.at);
+    // (c: where it is from; d: the middle of its fan; eR: across it, the way the blade goes; n: what the sheet faces)
+    let c, d, eR, p0, half = WCUT.half, reach = WCUT.reach, takes = WCUT.takes;
+    if (tilted) {
+      c = o.at.clone(); p0 = T ? V(T.p.x, T.p.y + 1.1, T.p.z) : c.clone().addScaledVector(f, 12).setY(ground(c.x + f.x * 12, c.z + f.z * 12) + 1.1);
+      d = p0.clone().sub(c).normalize();
+      const side = up.clone().cross(d); if (side.lengthSq() < 0.01) side.copy(left(V())); side.normalize();
+      const over = d.clone().cross(side).normalize(), roll = o.roll ?? (Math.random() < 0.5 ? 1 : -1) * (0.5 + 0.5 * Math.random());
+      eR = side.multiplyScalar(-Math.cos(roll)).addScaledVector(over, Math.sin(roll)).normalize();
+      half = 0.8; reach = 110; takes = 45;
+    } else {
+      const h = clamp((T ? T.p.y + 1.1 : me.pos.y + 2.5) - me.pos.y, 1.0, 6);
+      c = V(me.pos.x, me.pos.y + h, me.pos.z); d = f.clone(); eR = left(V()).negate(); p0 = T ? V(T.p.x, c.y, T.p.z) : c.clone().addScaledVector(f, 9);
+    }
+    const n = eR.clone().cross(d).normalize();
+    const e1 = d.clone().multiplyScalar(Math.cos(half)).addScaledVector(eR, -Math.sin(half)), e2 = d.clone().multiplyScalar(Math.sin(half)).addScaledVector(eR, Math.cos(half));
+    arcC.copy(c); arcA.copy(e1); arcB.copy(e2); arcN.copy(n); arcT = 0; arcHalf = half; arcReach = reach;
+    ruin?.cleave?.({ eye: c, n: n.clone(), e1: e1.clone(), e2: e2.clone(), theta: half * 2, reach, slide: d.clone().setY(0).normalize(), hang: false });
+    // (the land: every rise that stood above the sheet has its top taken off; if the sheet is not too steep for that)
+    if (world.digs && Math.abs(n.y) >= 0.3) { const nn = n.y < 0 ? n.clone().negate() : n.clone(); world.cap?.({ eye: c.clone(), n: nn, e1: e1.clone(), e2: e2.clone(), theta: half * 2, reach, slide: d.clone().setY(0).normalize() }); }
+    // whoever the sheet goes through is cut
+    for (const e of entities.list) {
+      if (!entities.hostile(me, e)) continue;
+      const v = tmp.copy(e.pos).sub(c), s1 = v.dot(n), s2 = s1 + e.height * n.y, far = v.length();
+      const along = v.dot(d), across = v.dot(eR), ang = Math.atan2(Math.abs(across), along);
+      if (far < reach && ang < half + 0.05 && (s1 * s2 <= 0 || Math.min(Math.abs(s1), Math.abs(s2)) < 0.3)) e.takes({ kind: 'blow', phenomenon: 'slash', amount: takes * might(), at: c, dir: V(v.x, 0, v.z).normalize(), push: 26, lift: 9, from: me });
     }
     // (every tree in it shakes as it goes through)
-    for (const tr of world.trees) { if (!tr) continue; const dx = tr.x - c.x, dz = tr.z - c.z, d = Math.hypot(dx, dz) || 1; if (d < WCUT.reach && (dx * f.x + dz * f.z) / d > Math.cos(turn)) { tr.shake = 1; world.treeChanged(tr); } }
+    for (const tr of world.trees) { if (!tr) continue; const v = tmp.set(tr.x - c.x, 0, tr.z - c.z), far = v.length() || 1; if (far < reach && v.dot(d) / far > Math.cos(half)) { tr.shake = 1; world.treeChanged(tr); } }
     // (what was cut off, and whatever lies loose, thrown outward, all of it at once)
-    ruin?.puff?.(c, 0, WCUT.reach, 30, WCUT.reach);
-    // (and the ground is cut with it: split under the middle of it from his feet as far as the cut reached; and to
-    // either side of that, scored in a fan, long near the middle and shorter out toward its ends. Seen within a few
-    // frames; the physics' ground laid again for it a stretch at a time after)
+    ruin?.puff?.(c, 0, reach, 30, reach);
+    // (and the ground is cut with it. Level: split under the middle of it from his feet as far as it reached, and scored
+    // in a fan to either side. Tilted: one great scar where the sheet meets the ground, through under whoever it was for,
+    // both ways. Seen within a few frames; the physics' ground laid again for it a stretch at a time after)
     scars.length = 0;
-    scar(me.pos.x + f.x * 2, me.pos.z + f.z * 2, f, WCUT.reach * 0.88, WCUT.wide, WCUT.deep, 2.4, true);
-    for (const a of [-1.25, -0.95, -0.68, -0.44, -0.2, 0.2, 0.44, 0.68, 0.95, 1.25]) {
-      const d = f.clone().applyAxisAngle(V(0, 1, 0), a + rnd(0.07)), k = 1 - Math.abs(a) / 1.6;
-      scar(me.pos.x + d.x * 2.5, me.pos.z + d.z * 2.5, d, (26 + 50 * k) * (0.8 + 0.4 * Math.random()), 0.5 + 0.5 * k, 0.75 + 0.6 * k, 1.1);
+    if (tilted) {
+      const rise = up.clone().addScaledVector(n, -n.y); // (up the sheet)
+      const gy = ground(p0.x, p0.z), q = rise.lengthSq() > 1e-4 && rise.y > 0.05 ? p0.clone().addScaledVector(rise, -(p0.y - gy) / rise.y) : V(p0.x, gy, p0.z);
+      const along = n.clone().cross(up); along.y = 0; if (along.lengthSq() < 1e-4) along.copy(d).setY(0); along.normalize();
+      // (away from him first)
+      if (along.dot(d) < 0) along.negate();
+      scar(q.x, q.z, along, reach * 0.6, WCUT.wide * 0.85, WCUT.deep * 0.85, 1.4, true);
+      scar(q.x, q.z, along.clone().negate(), Math.min(40, Math.hypot(q.x - me.pos.x, q.z - me.pos.z) + 12), WCUT.wide * 0.85, WCUT.deep * 0.85, 1.4, true);
+      scars.sort((a2, b2) => Math.hypot(a2.pts[0][0] - q.x, a2.pts[0][1] - q.z) - Math.hypot(b2.pts[0][0] - q.x, b2.pts[0][1] - q.z));
+    } else {
+      scar(me.pos.x + f.x * 2, me.pos.z + f.z * 2, f, WCUT.reach * 0.88, WCUT.wide, WCUT.deep, 2.4, true);
+      for (const a of [-1.25, -0.95, -0.68, -0.44, -0.2, 0.2, 0.44, 0.68, 0.95, 1.25]) {
+        const dd = f.clone().applyAxisAngle(V(0, 1, 0), a + rnd(0.07)), k = 1 - Math.abs(a) / 1.6;
+        scar(me.pos.x + dd.x * 2.5, me.pos.z + dd.z * 2.5, dd, (26 + 50 * k) * (0.8 + 0.4 * Math.random()), 0.5 + 0.5 * k, 0.75 + 0.6 * k, 1.1);
+      }
+      // (the longest of them first, and the nearest stretches of each before the far ones)
+      scars.sort((p, q) => Math.hypot(p.pts[0][0] - me.pos.x, p.pts[0][1] - me.pos.z) - Math.hypot(q.pts[0][0] - me.pos.x, q.pts[0][1] - me.pos.z));
     }
-    // (the longest of them first, and the nearest stretches of each before the far ones)
-    scars.sort((p, q) => Math.hypot(p.pts[0][0] - me.pos.x, p.pts[0][1] - me.pos.z) - Math.hypot(q.pts[0][0] - me.pos.x, q.pts[0][1] - me.pos.z));
     say('cut', { p: c.clone() });
-    shake = Math.max(shake, 2);    say('cut', { p: c.clone() });
     shake = Math.max(shake, 2.4);
-    // (its instant on the picture: nothing is stopped for it)
-    cutT = 0; cutL.copy(left(V()));
-    // (where the sheet was, and the way he faced: the line it leaves is on the world, page.js)
-    post.C.copy(c); post.M.copy(f); post.N.set(0, 1, 0);
+    // (its instant on the picture: nothing is stopped for it. Its line: through whoever it was for, the way the blade went)
+    cutT = 0; cutP0.copy(p0); cutL.copy(eR).negate(); post.on = false;
+    // (where the sheet was, what it faced, and the middle of its fan: the line it leaves is on the world, page.js)
+    post.C.copy(c); post.M.copy(d); post.N.copy(n); post.half = half; post.reach = reach;
   }
 
   // ===================================================================================== what he is after
@@ -3261,11 +3294,11 @@ function createShikigami({ air, world, ruin, fx, fire, scene, camera, walker, en
     if (Math.random() < 20 * dt) fx.spawn({ kind: 2, x: thrown.p.x, y: thrown.p.y, z: thrown.p.z, life: 1, size: [0.6, 1.6], colour: [0.5, 0.44, 0.36], alpha: 0.3 });
   }
   function drawArc(k) {
-    const R = WCUT.reach, inner = R * (0.55 + 0.4 * smooth(k, 0, 0.5)), p = arcGeo.attributes.position;
+    const R = arcReach, inner = R * (0.55 + 0.4 * smooth(k, 0, 0.5)), p = arcGeo.attributes.position;
     for (let i = 0; i <= ARC_N; i++) {
-      const a = (i / ARC_N) * WCUT.half * 2, cx = Math.cos(a), sx = Math.sin(a);
-      const dx = arcA.x * cx + arcB.x * sx, dz = arcA.z * cx + arcB.z * sx;
-      p.setXYZ(i * 2, arcC.x + dx * inner, arcC.y, arcC.z + dz * inner); p.setXYZ(i * 2 + 1, arcC.x + dx * R, arcC.y, arcC.z + dz * R);
+      const a = (i / ARC_N) * arcHalf * 2, cx = Math.cos(a), sx = Math.sin(a);
+      const dx = arcA.x * cx + arcB.x * sx, dy = arcA.y * cx + arcB.y * sx, dz = arcA.z * cx + arcB.z * sx;
+      p.setXYZ(i * 2, arcC.x + dx * inner, arcC.y + dy * inner, arcC.z + dz * inner); p.setXYZ(i * 2 + 1, arcC.x + dx * R, arcC.y + dy * R, arcC.z + dz * R);
     }
     p.needsUpdate = true; arc.visible = true;
     arc.material.uniforms.uPower.value = (1 - smooth(k, 0.04, 0.9)) * 2.6;

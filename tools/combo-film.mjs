@@ -1,6 +1,7 @@
 // Mahoraga's strings once he has learned two things to their end, filmed: he is put before whoever plays (no ritual),
 // two spells taught him to the end, and left to fight; every frame is kept as a still, seen from beside the two of them.
-//   node tools/combo-film.mjs [--url http://127.0.0.1:5550/] [--iris each|last] [--secs 7] [--out shots/combo] [--plain] [--acts swing,flip,blink]
+//   node tools/combo-film.mjs [--url http://127.0.0.1:5550/] [--iris each|last] [--secs 7] [--out shots/combo] [--plain] [--acts swing,flip,blink] [--third]
+// (--third: seen as whoever plays sees it, from behind them, turned to him; else from beside the two of them.)
 // (--acts: what he is made to begin each time he has nothing in hand, in turn: a string from a cut, going over in the air, being elsewhere of a sudden.)
 // (--plain: nothing taught him, for comparing.) Runs dist/ as served (npm run serve). The stills are made into a film with ffmpeg.
 import { mkdirSync, rmSync } from 'node:fs';
@@ -9,7 +10,7 @@ import { chromium } from 'playwright-core';
 const args = process.argv.slice(2);
 const val = (n, d) => { const i = args.indexOf(`--${n}`); return i >= 0 ? args[i + 1] : d; };
 const url = val('url', 'http://127.0.0.1:5550/'), iris = val('iris', 'last'), secs = Number(val('secs', '7')), out = val('out', `shots/combo-${iris}`);
-const W = Number(val('w', '1280')), H = Number(val('h', '720')), acts = val('acts', 'swing').split(',');
+const W = Number(val('w', '1280')), H = Number(val('h', '720')), acts = val('acts', 'swing').split(','), third = args.includes('--third');
 rmSync(out, { recursive: true, force: true }); mkdirSync(out, { recursive: true });
 const b = await chromium.launch({ executablePath: process.env.CHROME, headless: true, args: ['--mute-audio', '--ignore-gpu-blocklist', '--use-angle=d3d11', '--enable-gpu'] });
 const p = await b.newPage({ viewport: { width: W, height: H } });
@@ -30,7 +31,7 @@ await p.evaluate(({ PX, PZ, iris, plain }) => {
 }, { PX, PZ, iris, plain: args.includes('--plain') });
 const seen = [];
 for (let i = 0; i < Math.round(secs * 60); i++) {
-  const t = await p.evaluate((acts) => {
+  const t = await p.evaluate(({ acts, third }) => {
     const { lab } = window, m = lab.mahoraga.wild, P = lab.summoner, w = lab.walker.feet;
     // (made whole again when low, unless he has them; and they stay about: brought back if thrown far)
     if (P.life < 0.4 * P.most && !P.held && !P.felled) { const k = P.most; P.clear(); P.most = k; }
@@ -46,9 +47,9 @@ for (let i = 0; i < Math.round(secs * 60); i++) {
     const dx = w.x - tr.x, dz = w.z - tr.z, l = Math.hypot(dx, dz) || 1, want = [mid[0] - (dz / l) * 13 + (dx / l) * 2, mid[1] + 2.2, mid[2] + (dx / l) * 13 + (dz / l) * 2];
     const e = window.__eye ??= { at: want.slice(), to: mid.slice() };
     for (let k = 0; k < 3; k++) { e.at[k] += (want[k] - e.at[k]) * 0.06; e.to[k] += (mid[k] - e.to[k]) * 0.12; }
-    lab.view(e.at, e.to);
+    if (third) { lab.third = true; lab.view(); if (!P.locked) lab.walker.yaw = Math.atan2(tr.x - w.x, tr.z - w.z); } else lab.view(e.at, e.to);
     return { act: tr.act, n: tr.n, iris: tr.iris, fin: tr.finisher, marks: tr.marks, awake: tr.awake, life: P.life };
-  }, acts);
+  }, { acts, third });
   if (t.act && (!seen.length || seen[seen.length - 1].act !== t.act || seen[seen.length - 1].n !== t.n)) seen.push({ act: t.act, n: t.n, iris: t.iris, fin: t.fin, at: i });
   if (t.marks) seen.marked = (seen.marked ?? 0) + 1;
   await p.screenshot({ path: `${out}/f_${String(i).padStart(4, '0')}.png` });
