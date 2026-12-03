@@ -635,8 +635,8 @@ export function createKing({ air, world, ruin, fx, fire, scene, camera, walker: 
         }` : /* glsl */ `uniform float uK; uniform float uT; uniform float uLen; varying vec2 vUv;
         void main() {
           float x = vUv.x, y = abs(vUv.y - 0.5) * 2.0, edge = smoothstep(0.1, 0.0, abs(y - 0.92));
-          float ch = fract(x * uLen / 7.0 - uT * 1.7 + y * 0.45), chev = smoothstep(0.14, 0.0, abs(ch - 0.5)) * step(y, 0.88);
-          float a = (edge + chev * (0.3 + 0.5 * uK) + smoothstep(0.12, 0.0, y) * uK * 1.6 + 0.06) * (0.7 + 0.3 * sin(uT * (8.0 + 30.0 * uK))) * smoothstep(0.0, 0.02, x) * (1.0 - smoothstep(0.8, 1.0, x));
+          float ch = fract(x * uLen / 9.0 - uT * 1.7 + y * 0.45), chev = smoothstep(0.05, 0.0, abs(ch - 0.5)) * step(y, 0.88) * 0.6;
+          float a = (edge * 1.3 + chev * (0.3 + 0.5 * uK) + smoothstep(0.1, 0.0, y) * uK * 1.6 + 0.1 * (1.0 - y)) * (0.7 + 0.3 * sin(uT * (8.0 + 30.0 * uK))) * smoothstep(0.0, 0.02, x) * (1.0 - smoothstep(0.8, 1.0, x));
           gl_FragColor = vec4(vec3(1.0, 0.74, 0.25) * a * 1.4 * smoothstep(0.0, 0.1, uK + 0.1), 1.0);
         }`,
     }));
@@ -1787,7 +1787,7 @@ export function createKing({ air, world, ruin, fx, fire, scene, camera, walker: 
     glowWant = t > BEAT.hand - 0.4 ? 1 : 0.35;
     if (t > BEAT.hand - 0.7 && t < BEAT.loose) { const k = smooth(t, BEAT.hand - 0.7, BEAT.hand); W.armR = { at: [lerp(0.13, -0.34, k), lerp(1.34, 1.78, k), lerp(0.2, 0.3, k)], bend: [-1, -0.5, -0.3] }; handAsk.R = { kind: 'palm', dir: [0.15, 0.8, 0.55] }; W.head = [lerp(-6, -12, k), 0, 0]; W.armL = { at: [0.34, 1.02, 0.0], bend: [0.4, -0.3, -1] }; }
     if (t >= BEAT.word - 0.3 && !cine.word) { cine.word = true; hud?.words(['Kneel.'], 0, ['boom']); say('pin', { p: mid() }); }
-    if (t >= BEAT.word && t < BEAT.loose + 0.4) hud?.words(['Kneel.'], 1, ['boom']);
+    if (t >= BEAT.word && t < BEAT.loose) hud?.words(['Kneel.'], 1, ['boom']);
     if (t >= BEAT.loose && t < BEAT.pose + 0.5) { loosed(); W.armL = { at: [0.34, 1.02, 0.0], bend: [0.4, -0.3, -1] }; W.head = [4, 0, 0]; }
     if (t >= BEAT.loose && !cine.loose) { cine.loose = true; say('bang', { p: mid() }); body.gust(toC.clone().multiplyScalar(-6)); hud?.quiet(); later(0.22, () => { white = Math.max(white, 0.35); shake = Math.max(shake, 0.9); ring(V(caster.x, ground(caster.x, caster.z), caster.z), 0.5, 7, 0.5); }); }
     if (t >= BEAT.pose + 0.6) { hud?.show(true); hud?.life(1); }
@@ -1888,7 +1888,7 @@ export function createKing({ air, world, ruin, fx, fire, scene, camera, walker: 
     harm(kind, amount, at = null, dir = null, push = 0, lift = 0) { takes({ kind, amount, at, dir, push, lift }); },
     marks() { return me.alive && body && veil < 0.6 ? [body.at('Hips', V()), body.at('Chest', V()), body.at('Head', V())] : []; },
     /** (for trying it: what he does next) */
-    force(kind, o = {}) { if (phase === 'fight') { if (kind === 'parting') begin('parting', { lanes: 1, stage: 'rise', ...o }); else if (kind === 'second') { life = LIFE * 0.5; takes({ kind: 'slash', amount: 1 }); } else begin(kind, o); } },
+    force(kind, o = {}) { if (phase === 'fight') { if (kind === 'seen') dom.seen = 2; else if (kind === 'realm') { dom.seen = phase2 ? 2 : 1; begin('realm'); } else if (kind === 'parting') begin('parting', { lanes: 1, stage: 'rise', ...o }); else if (kind === 'second') { life = LIFE * 0.5; takes({ kind: 'slash', amount: 1 }); } else begin(kind, o); } },
     set still(v) { still = Boolean(v); },
     /** (for trying it: straight to the fight, there) */
     skip(at, faceTo) { if (!body) return; spawn.copy(at); caster.copy(faceTo); manifest(); phase = 'fight'; me.alive = true; entities.add(me); hud?.show(true); hud?.life(1); },
