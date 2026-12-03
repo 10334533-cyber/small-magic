@@ -1384,6 +1384,24 @@ export function createLize({ air, world, ruin, fx, fire, scene, camera, walker: 
     c.line.visible = c.sheet.visible = true;
     if (!quick || Math.random() < 0.5) say('snap', { p: c.eye.clone() });
   }
+  /**
+   * A cut of hers, from `eye` across from A to B, through Mahoraga if he is in the way of it (theirs or not, so long
+   * as he is against her): he is cut by it as he is by their Cleave: in two while he knows nothing of it, and the
+   * part that is still him comes on; then, as he learns it, only opened, less each time; and at the end not at all.
+   * Says whether it went through the one she is against (so that it is not taken twice).
+   */
+  function cutsHim(eye, A, B, reach, amount) {
+    let his = false;
+    const e1 = V().copy(A).sub(eye).normalize(), b1 = V().copy(B).sub(eye).normalize(), n = V().crossVectors(e1, b1);
+    if (n.lengthSq() < 1e-6) return false;
+    n.normalize();
+    const e2 = V().crossVectors(n, e1).normalize(), sheet = { eye: eye.clone(), n, e1, e2, theta: Math.atan2(b1.dot(e2), b1.dot(e1)), reach };
+    for (const o of entities.list) {
+      if (o === me || !o.alive || !o.prey?.cut || o.prey.felled || !entities.hostile(me, o)) continue;
+      if (o.prey.cut(sheet, phen(), amount, me) && o.prey === player) his = true;
+    }
+    return his;
+  }
   /** Whether a point is in a seam's cut: near its sheet, between its ends as her hand saw them, not beyond its reach. */
   function inCut(c, P) {
     const q = tmp.copy(P).sub(c.eye), off = q.dot(c.n);
@@ -1436,7 +1454,9 @@ export function createLize({ air, world, ruin, fx, fire, scene, camera, walker: 
         // (and from her hand out to the seam, along the ground where the sheet meets it)
         if (!c.quick) for (let i = 1; i <= 7; i++) { const q = V().copy(c.eye).lerp(tmp2.copy(c.A).lerp(c.B, 0.5), i / 8), g = ground(q.x, q.z); if (Math.abs(q.y - g) < 2.2) { booms.tongue(q.x, g, q.z, 0.35 + 0.3 * Math.random(), 0.4 + 0.3 * Math.random(), 0, 0, 0, PALETTE.cinder, 0.7); if (i % 2) burnAt(q.x, q.z, 0.7, 1.2); } }
         for (const tr of world.trees ?? []) if (tr && inCut(c, V(tr.x, ground(tr.x, tr.z) + 2, tr.z))) { tr.shake = 1; world.treeChanged?.(tr); }
-        if (!player.felled && inCut(c, targetMid(V()))) {
+        // (Mahoraga, in the way of it, is cut by it)
+        const through = cutsHim(c.eye, c.A, c.B, Math.min(SEAM_REACH, c.far + 10), c.quick ? 12 : 30);
+        if (!player.felled && !through && inCut(c, targetMid(V()))) {
           entities.harm({ kind: 'blow', at: targetMid(V()), r: 1.3, amount: c.quick ? 12 : 30, push: c.quick ? 6 : 10, lift: c.quick ? 2 : 5, phenomenon: phen(), from: me });
           booms.burst(targetMid(V()), 1.2, PALETTE.warm, 0.3); shake = Math.max(shake, 0.8);
         }
@@ -1908,13 +1928,26 @@ export function createLize({ air, world, ruin, fx, fire, scene, camera, walker: 
       booms.burst(targetMid(V()), sear ? 0.6 : 1.1, PALETTE.warm, 0.2); shake = Math.max(shake, sear ? 0.25 : 0.6);
       return true;
     };
+    // (her bident through Mahoraga is a cut: across him at a slant, somewhere up him; or, swung level all round
+    // her, at the height it is held, which is through his legs. Says whether it went through him)
+    const cutAcross = (amount, level = false) => {
+      if (player === you) return false;
+      const tall = player.of?.height ?? 2, eye = mid(V()), T2 = targetMid(V());
+      if (level) T2.y = eye.y + 0.1; else T2.y += rnd(0.28) * tall;
+      const to = V().copy(T2).sub(eye), far = to.length(); to.divideScalar(Math.max(far, 1e-3));
+      const side = V(to.z, 0, -to.x).normalize(), up = V().crossVectors(to, side).normalize(), roll = rnd(level ? 0.06 : 0.45);
+      const along = side.multiplyScalar(Math.cos(roll)).addScaledVector(up, Math.sin(roll));
+      return cutsHim(eye, V().copy(T2).addScaledVector(along, -3.5), V().copy(T2).addScaledVector(along, 3.5), far + 3, amount);
+    };
     // (her bident swung across before her: whether it finds them, within `reach` and before her)
     const swipe = (reach, amount, push = 0, lift = 0) => {
       if (met()) return false;
       fwdOf(yaw, fwd);
       const q = targetMid(V()).sub(mid(V())), h = Math.hypot(q.x, q.z);
-      if (h > reach || Math.abs(q.y) > 1.8 || (h > 0.9 && (q.x * fwd.x + q.z * fwd.z) / h < 0.05)) return false;
-      entities.harm({ kind: 'blow', at: targetMid(V()), r: 1.2, amount, push, lift, phenomenon: phen(), from: me }); booms.burst(targetMid(V()), 1.0, PALETTE.warm, 0.2); shake = Math.max(shake, 0.5);
+      // (Mahoraga stands three times her height: his middle is well over her, and her bident reaches him all the same)
+      if (h > reach || Math.abs(q.y) > (player === you ? 1.8 : 1.8 + 0.5 * (player.of?.height ?? 2)) || (h > 0.9 && (q.x * fwd.x + q.z * fwd.z) / h < 0.05)) return false;
+      if (!cutAcross(amount)) entities.harm({ kind: 'blow', at: targetMid(V()), r: 1.2, amount, push, lift, phenomenon: phen(), from: me });
+      booms.burst(targetMid(V()), 1.0, PALETTE.warm, 0.2); shake = Math.max(shake, 0.5);
       return true;
     };
     // (down out of the air behind her bident, the way it points: true when its points have reached the ground)
@@ -2654,7 +2687,8 @@ export function createLize({ air, world, ruin, fx, fire, scene, camera, walker: 
         if (u > 0.3 && u < 0.78) { a.puff = (a.puff ?? 0) - dt; if (a.puff <= 0) { a.puff = 0.028; booms.tongue(spearTip.x, spearTip.y - 0.35, spearTip.z, 0.35 + 0.3 * Math.random(), 0.4, 0, 0, 0, Math.random() < 0.4 ? PALETTE.cinder : PALETTE.warm, 0.9); } }
         if (once('ghost', 0.4)) body.ghost();
         if (once('hit', 0.55)) {
-          if (d < 4.3 && Math.abs(targetMid(tmp3).y - mid(tmp2).y) < 1.7) { entities.harm({ kind: 'blow', at: targetMid(V()), r: 1.2, amount: 22, push: 17, lift: 7, phenomenon: phen(), from: me }); shake = Math.max(shake, 0.5); }
+          // (Mahoraga's legs are in the way of it, whatever his height: it goes through them)
+          if (d < 4.3 && (player !== you || Math.abs(targetMid(tmp3).y - mid(tmp2).y) < 1.7)) { if (!cutAcross(22, true)) entities.harm({ kind: 'blow', at: targetMid(V()), r: 1.2, amount: 22, push: 17, lift: 7, phenomenon: phen(), from: me }); shake = Math.max(shake, 0.5); }
           for (let i = 0; i < 10; i += 2) { const ang = (i / 10) * TAU; burnAt(me.pos.x + Math.sin(ang) * 3.4, me.pos.z + Math.cos(ang) * 3.4, 0.8, 1.2); }
           say('slam', { p: me.pos.clone() });
         }
