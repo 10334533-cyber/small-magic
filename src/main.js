@@ -314,7 +314,7 @@ const player = entities.add(createPlayer({ walker, heard: (what, o) => sound?.cu
 const mahoraga = staff && !duelling ? createMahoraga({ air, world, ruin, fx, fire, scene, camera, walker, entities, player, heard: (what, o) => sound?.cue(what, o), spells: { blast, hole, twister, purple, atomic: null, cleave, time }, grade, compile: (o) => renderer.compileAsync(o, camera, scene) }) : null;
 // (Lize, called as he is: lize.js)
 const lize = staff && !duelling ? createLize({ air, world, ruin, fx, fire, scene, camera, walker, entities, player, heard: (what, o) => sound?.cue(what, o), spells: { blast, hole, twister, purple, time }, compile: (o) => renderer.compileAsync(o, camera, scene) }) : null;
-// (Bilgames, the golden king, called as she is: king.js)
+// (Gilgamesh, the golden king, called as she is: king.js)
 const king = staff && !duelling ? createKing({ air, world, ruin, fx, fire, scene, camera, walker, entities, player, heard: (what, o) => sound?.cue(what, o), compile: (o) => renderer.compileAsync(o, camera, scene) }) : null;
 { const was = world.blockers; world.blockers = (f) => { was?.(f); entities.block(f); }; }
 // The ward (barrier.js) stands between whoever plays and all that is done to them, whoever does it: a blow, a cut

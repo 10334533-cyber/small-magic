@@ -45,8 +45,8 @@ export const SPELLS = [
   { key: 'mahoraga', name: 'Mahoraga', colour: '#e6d6ae', pour: false, sides: 8, art: false, says: 'The Ten Shadows: the Divine General Mahoraga. He hunts you, and learns from each attack he survives; the wheel over his head turns, and he grows. Cut him with the Cleave and he puts himself back together.', cast: 'Hold through the four lines to summon him; let go sooner and nothing comes; bring him down to make him yours; once tamed, press - again to switch rituals' },
   // (on =: Lize, as Mahoraga is called: lize.js)
   { key: 'lize', name: 'Lize', colour: '#ff5a3c', pour: false, sides: 5, art: false, says: 'Sister Lize, the Ember Veil. A sister walks out of the ash, hooded, her hands joined; she closes them on a small flame and takes fire, hem and hair. She glides, and is never where she was: she goes to ash and is behind you, or about you, a cleave of fire cut at you from each place. Where her flames fall the ground burns. Bring her down a way and her Vigil of Cinders closes over the meadow.', cast: 'Hold through the three lines to call her; let go sooner and nothing comes; bring her down before she fells you' },
-  // (on the key after =: Bilgames, the golden king: king.js)
-  { key: 'king', name: 'Bilgames', colour: '#f0c35a', pour: false, sides: 8, art: false, says: 'Bilgames, the golden king, keeper of every treasure under heaven. He walks out of a seal with his arms folded and does not unfold them: seals open behind him, over you, all round you, under you, and his treasury is thrown at you out of them. His chains hold you where you stand. Bring him to half and he draws his own blade; bring him low, and he parts heaven from earth along a lane of light: do not be standing in it.', cast: 'Hold through the three lines to call him; let go sooner and nothing comes; strike him hard while he holds his blade up, and it breaks' },
+  // (on the key after =: Gilgamesh, the golden king: king.js)
+  { key: 'king', name: 'Gilgamesh', colour: '#f0c35a', pour: false, sides: 8, art: false, says: 'Gilgamesh, the golden king, keeper of every treasure under heaven. He walks out of a seal with his arms folded and does not unfold them: seals open behind him, over you, all round you, under you, and his treasury is thrown at you out of them. His chains hold you where you stand. Bring him to half and he draws his own blade; bring him low, and he parts heaven from earth along a lane of light: do not be standing in it.', cast: 'Hold through the three lines to call him; let go sooner and nothing comes; strike him hard while he holds his blade up, and it breaks' },
   { key: 'colossus', name: 'Colossus', colour: '#ffd27a', pour: false, sides: 10, sandbox: true },
 ].filter((s) => s.key !== 'colossus' || COLOSSUS);
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
@@ -337,7 +337,7 @@ export function createSpells({ king = null, lize = null, barrage = null, mahorag
         if (lize.phase === 'ritual') { const c = lize.charge; power = 1.1 + 1.2 * c; circle = 0.3 + 0.7 * c; target = walker.feet; seal = 0.4 + 0.6 * c; U.uSeal.value.z = 1.6 + 4 * c; }
         hold = 0;
       } else if (spell.key === 'king' && king) {
-        // Bilgames: held, the words are said; at the last, he is called (king.js)
+        // Gilgamesh: held, the words are said; at the last, he is called (king.js)
         king.hold(down && (cooldown <= 0 || king.phase === 'ritual'), dt, realDt, walker.feet, walker.yaw, hit.none ? null : hit.point);
         if (king.phase === 'ritual') { const c = king.charge; power = 1.1 + 1.2 * c; circle = 0.3 + 0.7 * c; target = walker.feet; seal = 0.4 + 0.6 * c; U.uSeal.value.z = 1.6 + 4 * c; }
         hold = 0;

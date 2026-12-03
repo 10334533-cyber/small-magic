@@ -1,4 +1,4 @@
-# The golden king, made in Blender and brought out for the game: Bilgames, lord of Kulaba, as the old poems name him.
+# The golden king, made in Blender and brought out for the game: Gilgamesh, king of Uruk, as the old poem has him.
 # His own design: a stern bronze face, heavy-lidded, its brows and its long squared beard of lapis; a tall
 # horned crown, three pairs of horns about it and a sun on a stem at its top; hair in waves to his shoulders, two long
 # braids before them, two ribbons down his back; a broad collar of gold, lapis and carnelian; a breastplate with a

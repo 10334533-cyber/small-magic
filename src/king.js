@@ -1,6 +1,6 @@
-// Bilgames, the golden king: called into the meadow as Sister Lize is (lize.js), and as much against them.
+// Gilgamesh, the golden king: called into the meadow as Sister Lize is (lize.js), and as much against them.
 //
-// He is the king of the oldest poem there is, as the oldest tellings name him: Bilgames, lord of Kulaba, who built the
+// He is the king of the oldest poem there is, Gilgamesh, king of Uruk, two parts god and one part man, who built the
 // wall of Uruk and kept in his house every treasure under heaven. Here he is his own: a stern bronze face under a tall
 // horned crown, a long squared beard of lapis, a coat of golden scales, a mantle of lapis sewn with stars.
 //
@@ -47,12 +47,12 @@ const UP = V(0, 1, 0);
 const S = 1.0, TALL = 2.27, ANKLE = 0.105, LIFE = 4200, AHEAD = 15;
 /** With his own blade in his hand, what he can take is so many times what it was. */
 const SECOND = 2.5;
-const WORDS = ['Every treasure under heaven…', '…has one keeper.', 'Bilgames'];
+const WORDS = ['Every treasure under heaven…', '…has one keeper.', 'Gilgamesh'];
 const SAID = [0.35, 1.2, 2.0], COMMIT = 2.4;
 /** His coming, after the last word (s): the seal opens; he is out of it; he has walked and stops; his treasury opens behind him; his hand is up; the word; it falls; he stands so; the eye is let go. */
 const BEAT = { gate: 1.0, out: 1.7, walk: 4.1, array: 4.3, hand: 5.5, word: 6.3, loose: 7.1, pose: 7.9, free: 9.5 };
 const GRAV = 26, WALK = 2.3, STRIDE = 4.6;
-const HP_NAME = 'Bilgames · King of Uruk', HP_NAME2 = 'Bilgames · the Sickle of Kings';
+const HP_NAME = 'Gilgamesh · King of Uruk', HP_NAME2 = 'Gilgamesh · the Sickle of Kings';
 const GOLD = [1.9, 1.4, 0.5], PALE = [1.9, 1.75, 1.25], DUST = [0.42, 0.37, 0.3];
 /** How long each thing he does takes (s; 99: until it is done), and how long before he does it again. */
 const DUR = { volley: 2.7, rain: 3.2, encircle: 3.3, lance: 2.7, uprise: 3.4, gatestep: 1.15, backhand: 0.9, stomp: 1.5, chains: 3.4, ascend: 4.4, slash3: 2.5, cleave: 1.9, whirl: 1.7, storm: 8.2, parting: 99, flinch: 0.5, reel: 1.6 };
@@ -197,7 +197,7 @@ export function createKing({ air, world, ruin, fx, fire, scene, camera, walker: 
   const streaks = createStreaks({ scene });
 
   // ---- he, as an entity ----
-  const me = { name: 'Bilgames', faction: 'wild', alive: false, solid: true, radius: 0.5, height: TALL * S, pos: V(), status: createStatus(), takes: (h) => takes(h) };
+  const me = { name: 'Gilgamesh', faction: 'wild', alive: false, solid: true, radius: 0.5, height: TALL * S, pos: V(), status: createStatus(), takes: (h) => takes(h) };
 
   // ---- how things stand ----
   let phase = 'idle', held = 0, step = 0, t = 0, cool = 0, life = LIFE, lifeMax = LIFE, guard = 0, phase2 = false, rageSeen = 0, stormSeen = false;
@@ -279,7 +279,7 @@ export function createKing({ air, world, ruin, fx, fire, scene, camera, walker: 
     box.innerHTML = `<div class="n">${HP_NAME}</div><div class="b"><i class="lag"></i><i class="now"></i></div>`;
     const sayEl = document.createElement('div'); sayEl.id = 'kg-say';
     const end = document.createElement('div'); end.id = 'kg-end';
-    end.innerHTML = '<div class="r"></div><div class="w">Bilgames Defeated</div><div class="r"></div><div class="s">his treasury is shut</div>';
+    end.innerHTML = '<div class="r"></div><div class="w">Gilgamesh Defeated</div><div class="r"></div><div class="s">his treasury is shut</div>';
     document.body.append(box, sayEl, end);
     const now = box.querySelector('.now'), lag = box.querySelector('.lag');
     let shownK = -1;
@@ -1325,7 +1325,7 @@ export function createKing({ air, world, ruin, fx, fire, scene, camera, walker: 
     get phase() { return phase; },
     get ready() { return Boolean(body); }, whenReady: ready,
     get busy() { return phase !== 'idle'; },
-    get label() { return 'Bilgames'; }, get tip() { return ''; },
+    get label() { return 'Gilgamesh'; }, get tip() { return ''; },
     toggle() { return false; },
     get life() { return life / lifeMax; },
     get charge() { return phase === 'ritual' ? clamp(held / COMMIT, 0, 1) : 0; },

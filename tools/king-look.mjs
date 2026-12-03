@@ -1,4 +1,4 @@
-// Bilgames, looked at in the game (headless): stood still before the eye from the front, the side, behind and at his
+// Gilgamesh, looked at in the game (headless): stood still before the eye from the front, the side, behind and at his
 // face (shots/king-look-*.png); his coming (--summon: stills of each beat); then the moves named, a few stills of each.
 //   node tools/king-look.mjs [--summon] [--second] [--moves volley,rain,lance] [--far 9]     (dist/ as served: npm run serve)
 import { mkdirSync } from 'node:fs';
