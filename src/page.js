@@ -705,26 +705,31 @@ export function createPage(renderer, samples = 4) {
             }
           }
         }
-        // The mark of a cut, after its instant (the world-cutting slash's): a thin white line where it went across the
-        // picture, drawn as with a brush: it wanders a hair, swells and thins, and has a little light about it; a glint
-        // runs along it the way the blow went; and it goes as it came, breaking up along its length.
+        // The mark of a cut, after its instant (the world-cutting slash's): a thin white line, not laid on the picture but
+        // on the world: wherever the sheet of the cut goes through something that is there (a wall, a trunk, a roof, a
+        // rise of the ground, whoever stood in it), there is the line across it, level, at the height it was cut. As drawn
+        // with a brush, thick and thin; a little light about it; a glint goes along it the way the blade went, from his
+        // left round to his right; and it goes breaking up. (uCutWorld: a point of the sheet, which is level; uCutMid: the
+        // way he faced.)
         if (uCutMark.x > 0.0) {
-          vec2 md = normalize(cAB + vec2(1e-5)), mn = vec2(-md.y, md.x);
-          float mh = dot(cP, md) / max(length(cAB), 1e-4), ms = dot(cP, mn), mt = uCutStep.x, mx = mh * 2.0 - 1.0;
-          float mtaper = pow(max(1.0 - mx * mx, 0.0), 0.45) * step(0.0, mh) * step(mh, 1.0);
-          float mwob = (vn2(vec2(mh * 22.0, mt * 0.3)) - 0.5) * 0.0045 + (vn2(vec2(mh * 85.0 + 5.0, mt * 0.45)) - 0.5) * 0.0014;
-          float mw = (0.0009 + 0.0024 * vn2(vec2(mh * 38.0 - mt * 0.25, 3.0))) * mtaper + 0.00001, md2 = abs(ms - mwob);
-          // (as it goes, it is there only where the noise along it is still under what is left of it)
-          float mleft = smoothstep(0.0, 0.3, uCutMark.x - 0.75 * vn2(vec2(mh * 46.0, 11.0)) * (1.0 - smoothstep(0.75, 1.0, uCutMark.x)));
-          float mline = (1.0 - smoothstep(mw * 0.55, mw * 1.5, md2)) * mleft;
-          float mglow = exp(-md2 / (0.005 + 0.005 * vn2(vec2(mh * 11.0, mt * 0.2)))) * 0.3 * mtaper * mleft * uCutMark.x;
-          // (the glint: a hard point of light on the line, a soft one about it, and a streak of it lying along the line)
-          float gs = mh - uCutMark.y, gk = step(-0.2, uCutMark.y) * step(uCutMark.y, 1.2) * mtaper;
-          float glint = (exp(-gs * gs / 0.0009) * exp(-md2 / 0.016) * 1.5 + exp(-gs * gs / 0.012) * exp(-md2 / 0.0028) * 1.3 + exp(-abs(gs) / 0.004) * exp(-md2 / 0.045) * 0.5) * gk;
+          float mz = textureLod(tDepth, vUv, 0.0).r, mzz = 0.12 * uCutDraw.w / (uCutDraw.w - mz * (uCutDraw.w - 0.12));
+          vec4 mq = uCutInvVP * vec4(vUv * 2.0 - 1.0, mz * 2.0 - 1.0, 1.0); vec3 mp = mq.xyz / mq.w, mv = mp - uCutWorld.xyz;
+          // (how far off the sheet, in so many of the picture's own points: so that the line is as thin far off as near)
+          float mpt = mzz * 1.2 / uSize.y, mfw = fwidth(mv.y), mpx = abs(mv.y) / clamp(mfw, mpt * 0.2, mpt * 6.0), mt = uCutStep.x;
+          vec3 mM = normalize(vec3(uCutMid.x, 0.0, uCutMid.z) + vec3(0.0, 0.0, 1e-5)), mL = vec3(mM.z, 0.0, -mM.x);
+          float mr = length(mv.xz), mth = atan(dot(mv, mL), dot(mv, mM));
+          // (only what the cut reached: before him and to either side, as far as it went; and nothing of the sky)
+          float mIn = step(1.5, mr) * (1.0 - smoothstep(128.0, 140.0, mr)) * (1.0 - smoothstep(1.42, 1.5, abs(mth))) * step(mz, 0.99999) * smoothstep(0.3, 0.7, mfw / mpt);
+          float mw = 1.15 + 1.7 * vn2(vec2(mp.x + mp.z, mp.z - mp.x) * 0.5 + mt * 0.04);
+          float mleft = smoothstep(0.0, 0.3, uCutMark.x - 0.75 * vn2(vec2(mp.x - mp.z, mp.x + mp.z) * 0.7 + 11.0) * (1.0 - smoothstep(0.75, 1.0, uCutMark.x)));
+          float mline = (1.0 - smoothstep(mw * 0.6, mw * 1.35, mpx)) * mIn * mleft;
+          float mglow = exp(-mpx / 4.5) * 0.3 * mIn * mleft * uCutMark.x;
+          // (the glint: where his blade is in its sweep, the line is a hard light and a soft one about it)
+          float gs = (0.5 - mth / 3.0) - uCutMark.y, gk = step(-0.2, uCutMark.y) * step(uCutMark.y, 1.2) * mIn;
+          float glint = (exp(-gs * gs / 0.0016) * (exp(-mpx / 10.0) * 1.5 + mline * 1.4) + exp(-gs * gs / 0.02) * exp(-mpx / 3.0) * 0.6) * gk;
           c = mix(c, vec3(1.0), clamp(mline, 0.0, 1.0));
           c += vec3(1.0, 0.985, 0.95) * (mglow + glint);
-          // (a breath of colour either side of the glint, as through glass)
-          c += (0.5 + 0.5 * cos(6.2832 * (gs * 5.0 + ms * 40.0 + vec3(0.0, 0.33, 0.67)))) * exp(-gs * gs / 0.006) * exp(-md2 / 0.02) * 0.22 * gk;
+          c += (0.5 + 0.5 * cos(6.2832 * (gs * 5.0 + mpx * 0.05 + vec3(0.0, 0.33, 0.67)))) * exp(-gs * gs / 0.004) * exp(-mpx / 8.0) * 0.2 * gk;
         }
         // The game's circle round the view, from the instant it is let go: written round in two frames, turning a
         // notch each beat; gold, and indigo over the blinks of light.
@@ -801,7 +806,7 @@ export function createPage(renderer, samples = 4) {
       u.uCutWorldN.value.set(o.N.x, o.N.y, o.N.z, o.haze); if (o.M) u.uCutMid.value.copy(o.M);
       u.uCutStep.value.set(o.frame, o.circle, o.D ?? 20, o.split);
       u.uCutPal.value = o.red ?? 0; u.uCutMark.value.set(o.mark ?? 0, o.shine ?? 0);
-      if (o.age > 0 && o.camera) { u.uCutInvVP.value.multiplyMatrices(o.camera.matrixWorld, o.camera.projectionMatrixInverse); u.uCutCam.value.copy(o.camera.position); }
+      if ((o.age > 0 || o.mark > 0) && o.camera) { u.uCutInvVP.value.multiplyMatrices(o.camera.matrixWorld, o.camera.projectionMatrixInverse); u.uCutCam.value.copy(o.camera.position); }
     },
     set white(v) { print.uniforms.uWhite.value = v; },
     /** How far the picture is turned to its negative (0 to 1). */

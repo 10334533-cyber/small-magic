@@ -1824,10 +1824,11 @@ function createShikigami({ air, world, ruin, fx, fire, scene, camera, walker, en
   // charcoal, the picture itself cut along the line and its upper part lifted off it, splinters and rays thrown from
   // the line in every colour, further each frame; a blink again; and the day comes back through white. The eye is
   // drawn in a little as it lands, the picture is drawn out toward its edges, and all of it shakes.
-  // And after it, to mark the blow: a thin white line where the cut went across the picture, as drawn with a brush, a
-  // glint running along it the way his blade went; it stays most of a second, and breaks up as it goes.
+  // And after it, to mark the blow: a thin white line on the world itself, wherever the sheet went through something
+  // (a wall, a trunk, a rise of the ground), as drawn with a brush; a glint goes along it the way his blade went, from
+  // his left round to his right; it stays a little over a second, and breaks up as it goes.
   // (The Cleave's own instant, page.js, in a palette of its own: `red` 2.)
-  const INSTANT = 0.5, MARK = 0.95;
+  const INSTANT = 0.5, MARK = 1.3;
   const post = { on: false, red: 2, a: new THREE.Vector2(), b: new THREE.Vector2(), up: 1, mode: 0, k: 0, lens: 0, fringe: 0, ring: 0, ringPower: 0, focus: 0, pulse: 0, written: 0, split: 0, atlas: null, C: V(), N: V(0, 1, 0), M: V(0, 0, 1), age: 0, haze: 0, frame: 0, circle: 0, camera, mark: 0, shine: -1 };
   let cutT = -1, blurK = 0, zoomK = 0;
   const cutL = V(), cutA = V(), cutB = V(), cutEnds = new THREE.Vector4();
@@ -1958,6 +1959,8 @@ function createShikigami({ air, world, ruin, fx, fire, scene, camera, walker, en
     shake = Math.max(shake, 2.4);
     // (its instant on the picture: nothing is stopped for it)
     cutT = 0; cutL.copy(left(V()));
+    // (where the sheet was, and the way he faced: the line it leaves is on the world, page.js)
+    post.C.copy(c); post.M.copy(f); post.N.set(0, 1, 0);
   }
 
   // ===================================================================================== what he is after
