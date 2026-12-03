@@ -36,6 +36,16 @@
 // sky, the day goes dim, a lane of light is drawn along the ground to them: and he brings it down, and heaven and
 // earth are parted along it. What is done to him while he holds it up may break it.
 //
+// He does not stand on the ground: he hangs over it, a man's height up and more, his arms folded, his feet under him,
+// and goes where he goes without a step; he comes down to their height when his blade is for them, and to the ground
+// only to set his heel on it. And what he does is done to the place as much as to whoever is in it. Where a great
+// seal throws, where he steps through one, where they are thrown through one, a ring of bent space goes out, and
+// from the pillar on his blade as he holds it up. Where his blade goes through the air it leaves a slit, and in it the
+// night with stars in it that is in his seals. When his kingdom breaks, and along the lane where heaven is parted
+// from earth, the place breaks like glass and is whole again; and at the greatest of it the day is turned about, dark
+// for light, an instant. As he holds the Parting up the instant is held, in lapis and gold, again and again, each
+// sooner than the last.
+//
 // Brought down, he stands; gold runs through him in cracks; and he goes to dust of gold, upward. And if he fells
 // whoever called him, he turns, and goes back through a seal.
 //
@@ -67,6 +77,10 @@ const BEAT = { gate: 1.0, out: 1.7, walk: 4.1, array: 4.3, hand: 5.5, word: 6.3,
 const GRAV = 26, WALK = 3, STRIDE = 9;
 const HP_NAME = 'Gilgamesh · King of Uruk', HP_NAME2 = 'Gilgamesh · Two Parts God';
 const GOLD = [1.9, 1.4, 0.5], PALE = [1.9, 1.75, 1.25], DUST = [0.42, 0.37, 0.3];
+/** The instant held, in his colours (page.js `pyre`): lapis, gold, pale gold. */
+const FRAME_PAL = [[0.05, 0.09, 0.44], [1.0, 0.66, 0.14], [1.0, 0.9, 0.52]];
+/** How high over the ground he hangs: as he is first, with his second life, and when his blade is for them (m). */
+const FLOAT_HIGH = 2.6, FLOAT_HIGH2 = 3.6, FLOAT_LOW = 0.5;
 /** How long each thing he does takes (s; 99: until it is done), and how long before he does it again. */
 const DUR = { volley: 1.5, rain: 1.35, encircle: 1.45, cross: 1.4, lance: 1.75, uprise: 0.9, gatestep: 0.72, backhand: 0.7, stomp: 1.05, chains: 1.1, seize: 99, realm: 3.2, sprout: 1.3, ascend: 3.2, slash3: 1.5, flurry: 1.75, lunge: 0.75, cleave: 1.15, whirl: 1.15, storm: 8.2, parting: 99, flinch: 0.4, reel: 1.6 };
 const COOL = { volley: 1.2, rain: 3, encircle: 3.5, cross: 3, lance: 4, uprise: 3, gatestep: 3, backhand: 1.2, stomp: 3.5, chains: 6.5, seize: 8, slash3: 1.2, flurry: 3, lunge: 1.6, cleave: 2.4, whirl: 3, rush: 1.8 };
@@ -237,6 +251,8 @@ export function createKing({ air, world, ruin, fx, fire, scene, camera, walker: 
   let phase = 'idle', held = 0, step = 0, t = 0, cool = 0, life = LIFE, lifeMax = LIFE, guard = 0, phase2 = false, rageSeen = 0, stormSeen = false;
   const caster = V(), spawn = V(), vel = V(), tmp = V(), tmp2 = V(), tmp3 = V(), fwd = V(), side = V();
   let yaw = 0, grounded = true, hover = 0, hoverY = 0, act = null, lastAct = '', idleFor = 0;
+  // (hung over the ground: how high just now, and whether he is)
+  let floatH = 0, floating = false;
   const coolOf = {};
   let shake = 0, white = 0, lockK = false, hitK = 0, gone = 0, endFor = 0, dark = 0, darkWant = 0, glowK = 0.35, glowWant = 0.35;
   const view = { k: 0, eye: V(), target: V() };
@@ -450,7 +466,7 @@ export function createKing({ air, world, ruin, fx, fire, scene, camera, walker: 
           s.st = 'fly'; s.t = 0; s.gate.flash = 1; const gt = s.gate; later(0.35, () => gates.shut(gt)); s.gate = null;
           say('fire', { p: s.o.clone(), big: s.heavy ? 1 : 0.4 });
           sparks(s.o, s.heavy ? 14 : 4, 6, 1);
-          if (s.heavy) { flare(1.7); if (foe === you) white = Math.max(white, 0.14); }
+          if (s.heavy) { flare(1.7); if (foe === you) white = Math.max(white, 0.14); ripple(s.o, 0.45); instant(s.o, 0.05, 0.8); }
         }
       } else if (s.st === 'fly') {
         s.k = Math.min(1, s.k + dt * 9);
@@ -654,6 +670,8 @@ export function createKing({ air, world, ruin, fx, fire, scene, camera, walker: 
     k.on = true; k.t = 0; k.p.copy(p); k.d.copy(d).normalize(); k.w = w; k.speed = speed; k.hurt = hurt; k.life = life; k.hits.clear(); k.brk = 0;
     k.ac.crossVectors(UP, k.d); if (k.ac.lengthSq() < 1e-4) k.ac.set(1, 0, 0); k.ac.normalize().applyAxisAngle(k.d, roll);
     k.m.visible = true;
+    // (where his blade went through the air to throw it, the air is slit)
+    tear(p, k.ac, tmp3.crossVectors(k.d, k.ac), w * 0.44, w * 0.13, 0.85);
   }
   function wavesFrame(dt) {
     for (const k of waves) {
@@ -747,6 +765,10 @@ export function createKing({ air, world, ruin, fx, fire, scene, camera, walker: 
     const hits = new Set();
     for (const up of [0, 5, 11]) for (const o of entities.harm({ kind: 'blow', phenomenon: 'parting', at: tmp.copy(a).setY(a.y + up), to: tmp2.copy(b).setY(b.y + up), r: PART.wide * 0.5, amount: 62, dir: L.d.clone(), push: 30, lift: 15, from: me, exclude: hits, falloff: false })) hits.add(o);
     white = Math.max(white, 0.95); shake = Math.max(shake, 1.7);
+    // (heaven from earth: the instant held; the day turned about; the place broken along the lane, and a slit of his night standing over it)
+    instant(a, 0.16); invert(0.1); ripple(a, 1);
+    shatter(V().copy(a).lerp(b, 0.35).setY(a.y + 9), 30, 1.9, L.d.clone(), UP.clone());
+    tear(V().copy(a).lerp(b, 0.32).setY(a.y + 6.5), L.d, UP, PART.long * 0.3, 6, 1.8);
     say('part', { p: a.clone() });
     // (Mahoraga in its lane: cut in two along it, as a Cleave cuts him; and he puts himself back together)
     // (Mahoraga in its lane, untamed or theirs: cut in two where he stands in it)
@@ -850,7 +872,7 @@ export function createKing({ air, world, ruin, fx, fire, scene, camera, walker: 
     }
     // ---- his mace: raised, and brought down on the ground when they are near: a ring out along it ----
     ch.mace -= dt * h;
-    if (d < 8 && grounded && ch.mace <= 0.4) {
+    if (d < 8 && (grounded || floatH < 1.2) && ch.mace <= 0.4) {
       XW.A3R = ch.mace <= 0 ? { at: [-0.4, 0.5, 0.75], bend: [-0.7, -0.3, -0.5] } : { at: [-0.6, 2.0, 0.2], bend: [-0.7, -0.3, -0.5] }; xsnap = 24;
       if (ch.mace <= -0.12 && !ch.maceDone) { ch.maceDone = true; const p = bodyAt(-0.4, 0, 1.0, V()); p.y = ground(p.x, p.z); shock(p, 13, 18, 13); dust(p, 8, 2.2); sparks(p, 14, 9, 5); shake = Math.max(shake, 0.5); say('boom', { p: p.clone(), big: 0.8 }); if (ruin) ruin.blast(p.clone().setY(p.y + 0.5), 2.6, 0.5); }
       if (ch.mace <= -0.4) { ch.mace = 2.4 + Math.random(); ch.maceDone = false; }
@@ -1127,7 +1149,7 @@ export function createKing({ air, world, ruin, fx, fire, scene, camera, walker: 
     { const dx = me.pos.x - dom.C.x, dz = me.pos.z - dom.C.z, far = Math.hypot(dx, dz); if (far > REALM_R - 8) { me.pos.x = dom.C.x + (dx / far) * (REALM_R - 8); me.pos.z = dom.C.z + (dz / far) * (REALM_R - 8); } }
     if (breaking) {
       if (!dom.broke) {
-        dom.broke = true; shake = Math.max(shake, 0.9); white = Math.max(white, 0.25); say('break', { p: dom.C.clone() }); say('word', { n: 2 });
+        dom.broke = true; shake = Math.max(shake, 0.9); white = Math.max(white, 0.25); ripple(dom.C, 1); { const T3 = tPos(); shatter(V(T3.x, T3.y + 8, T3.z), 44, 1.7); } say('break', { p: dom.C.clone() }); say('word', { n: 2 });
         // (its end: every seal along its wall, at once)
         if (phase === 'fight') { const n = 22, a0 = Math.random() * TAU; for (let i = 0; i < n; i++) { const from = onWall(a0 + (i / n) * TAU, 2 + (i % 3) * 1.7, 5); launch({ from, aim: () => tMid(V()), fireAt: 0.7 + (i % 2) * 0.28, lock: 0.42, kind: i % 5, speed: 80 }); } }
       }
@@ -1177,6 +1199,63 @@ export function createKing({ air, world, ruin, fx, fire, scene, camera, walker: 
     }
     if (snareT <= 0 && chains.idle && preyOf() && !preyOf().held && !preyOf().felled && flatTo(foe) < 45 && me.alive) { snareT = (phase2 ? 8 : 10) * (0.8 + 0.4 * Math.random()); chains.cast(); }
   }
+
+  // ===================================================================================== space itself
+  // What he does to the place. A ring of bent space going out from somewhere (`ripple`); the place broken like
+  // glass about somewhere, and whole again
+  // (`shatter`); the day turned about an instant (`invert`); the instant held, in his colours (`instant`); and slits
+  // in the air with his night in them (`tear`). All but the last are drawn by the page (main.js reads them from him).
+  const bent = { at: V(), r1: 0, p: 0, t: 9, life: 0.6 };
+  const crackS = { at: V(), r: 1, amt: 0, grow: 0, t: 9, life: 0, U: null, V: null, seed: 0 };
+  const held3 = { at: V(), k: 0, flip: 1, left: 0, pal: FRAME_PAL };
+  let negK = 0, negFor = 0;
+  const ripple = (at, big = 0.5) => { const p = 0.45 + 0.55 * big; if (bent.t < bent.life && bent.p * (1 - bent.t / bent.life) > p) return; bent.at.copy(at); bent.r1 = 7 + 17 * big; bent.p = p; bent.t = 0; bent.life = 0.5 + 0.4 * big; };
+  const shatter = (at, r, secs = 1.3, U = null, V2 = null) => { crackS.at.copy(at); crackS.r = r; crackS.t = 0; crackS.life = secs; crackS.U = U; crackS.V = V2; crackS.seed = Math.random() * 100; };
+  const invert = (secs = 0.08) => { negFor = Math.max(negFor, secs); };
+  const instant = (at, long, k = 1) => { held3.at.copy(at); held3.left = Math.max(held3.left, long); held3.k = k; held3.flip = (held3.flip > 0 ? -1 : 1) * (1 + Math.floor(Math.random() * 6)); };
+  // ---- slits in the air: where his blade has gone through it, and over the lane of the Parting. In each, his night. ----
+  const tearMat = () => new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms: { uK: { value: 0 }, uT: clock, uSeed: { value: Math.random() * 50 }, uCells: { value: new THREE.Vector2(13, 9) } },
+    vertexShader: 'varying vec2 vP; void main() { vP = position.xy; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+    fragmentShader: /* glsl */ `uniform float uK; uniform float uT; uniform float uSeed; uniform vec2 uCells; varying vec2 vP;
+      void main() {
+        float x = vP.x, e = max(1.0 - x * x, 0.0), wav = 0.06 * sin(x * 9.0 + uSeed) * e;
+        float half_ = 0.82 * pow(e, 0.75) * uK, d = abs(vP.y - wav) - half_;
+        if (d > 0.14 || e <= 0.0) discard;
+        float inside = step(d, 0.0), deep = clamp(1.0 - abs(vP.y - wav) / max(half_, 0.01), 0.0, 1.0);
+        // (the night in it: lapis, deeper to its middle; stars, some of them winking)
+        vec2 g = vP * uCells + uSeed, gi = floor(g), gf = fract(g) - 0.5; float h = fract(sin(dot(gi, vec2(127.1, 311.7))) * 43758.5);
+        float star = step(0.8, h) * smoothstep(0.2, 0.0, length(gf - (vec2(h, fract(h * 7.3)) - 0.5) * 0.5)) * (0.55 + 0.45 * sin(uT * 5.0 + h * 40.0));
+        vec3 night = mix(vec3(0.05, 0.08, 0.36), vec3(0.008, 0.012, 0.07), deep) + star * vec3(1.7, 1.6, 1.25) * deep;
+        float rim = smoothstep(0.13, 0.0, abs(d)) * (0.75 + 0.25 * sin(x * 30.0 - uT * 14.0));
+        vec3 col = night * inside + vec3(2.3, 1.7, 0.6) * rim;
+        gl_FragColor = vec4(col, max(inside * 0.97, rim) * smoothstep(0.0, 0.15, uK));
+      }`,
+  });
+  const tears = Array.from({ length: 10 }, () => { const m = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), tearMat()); m.visible = false; m.frustumCulled = false; m.matrixAutoUpdate = false; m.renderOrder = 6; scene.add(m); return { m, on: false, t: 0, life: 1 }; });
+  const tX = V(), tY = V(), tN = V();
+  /** A slit at `at`, lying along `x`, gaping along `y` (both in the world), so long and so wide at its most (m), for so long (s). */
+  function tear(at, x, y, long, wide, life = 0.9) {
+    const k = tears.find((q) => !q.on) ?? tears[0];
+    tX.copy(x).normalize(); tY.copy(y).addScaledVector(tX, -tX.dot(y)); if (tY.lengthSq() < 1e-5) tY.copy(UP); tY.normalize(); tN.crossVectors(tX, tY);
+    k.m.matrix.makeBasis(tX.multiplyScalar(long), tY.multiplyScalar(wide), tN).setPosition(at.x, at.y, at.z); k.m.matrixWorldNeedsUpdate = true;
+    // (its stars as many as it is great, and round)
+    k.m.material.uniforms.uCells.value.set(Math.max(4, long * 2.6), Math.max(2, wide * 2.6));
+    k.on = true; k.t = 0; k.life = life; k.m.visible = true; k.m.material.uniforms.uK.value = 0;
+  }
+  function spaceFrame(dt, realDt) {
+    bent.t += dt; held3.left = Math.max(0, held3.left - realDt);
+    negFor = Math.max(0, negFor - realDt); negK += ((negFor > 0 ? 1 : 0) - negK) * Math.min(1, realDt * (negFor > 0 ? 45 : 16));
+    if (crackS.t < crackS.life) { crackS.t += dt; const u = crackS.t / crackS.life; crackS.amt = smooth(u, 0, 0.07) * (1 - smooth(u, 0.6, 1)); crackS.grow = 0.25 + 1.25 * smooth(u, 0, 0.3); } else crackS.amt = 0;
+    for (const k of tears) {
+      if (!k.on) continue;
+      k.t += dt; const u = k.t / k.life;
+      if (u >= 1) { k.on = false; k.m.visible = false; continue; }
+      // (it opens at once, stands, and closes from its ends)
+      k.m.material.uniforms.uK.value = smooth(u, 0, 0.12) * (1 - smooth(u, 0.6, 1));
+    }
+  }
+  function spaceClear() { bent.t = 9; crackS.t = 9; crackS.amt = 0; held3.left = 0; negFor = negK = 0; for (const k of tears) { k.on = false; k.m.visible = false; } }
 
   // ===================================================================================== the light of him
   // Behind his head a sun of gold: a ring, wedge-writing turning in it, eight long rays and eight short, a ring more
@@ -1498,7 +1577,7 @@ export function createKing({ air, world, ruin, fx, fire, scene, camera, walker: 
           yaw = Math.atan2(T2.x - at.x, T2.z - at.z); fwdOf(yaw, fwd);
           me.pos.copy(at).addScaledVector(fwd, -1.0); me.pos.y = ground(me.pos.x, me.pos.z); vel.set(0, 0, 0); grounded = true; hover = 0;
           settleFeet(); body.settle();
-          a.g2 = gates.open(bodyAt(0, 1.25, 0.2), fwd.clone(), 1.55); a.g2.rate = 10; a.g2.flash = 1; motes(mid(), 10, 0.6, 1.5);
+          a.g2 = gates.open(bodyAt(0, 1.25, 0.2), fwd.clone(), 1.55); a.g2.rate = 10; a.g2.flash = 1; motes(mid(), 10, 0.6, 1.5); ripple(me.pos, 0.35);
           say('step', { p: me.pos.clone() });
         } else {
           veilWant = a.t < 0.36 ? 1 : 0;
@@ -1593,6 +1672,8 @@ export function createKing({ air, world, ruin, fx, fire, scene, camera, walker: 
             // (through: and out of the other, where what he has made ready is)
             const g1 = a.g1, g2 = a.g2;
             g1.flash = 1; g2.flash = 1; sparks(g1.p, 16, 9, 2); if (!big) white = Math.max(white, 0.4); shake = Math.max(shake, 0.5);
+            // (through a seal and out of another: the place between is not whole for a moment)
+            ripple(g2.p, 0.7); shatter(g2.p, 5.5, 0.9); instant(g2.p, 0.07, 0.9);
             a.pm.copy(g2.p).addScaledVector(g2.n, 1.1 + (big ? off : 0)); w.feet.set(a.pm.x, a.pm.y - off, a.pm.z);
             P.release(me); heldP = null; grabLock = false;
             w.vel.copy(g2.n).multiplyScalar(a.out); w.grounded = false; w.flying = false; w.air = 0;
@@ -1614,7 +1695,7 @@ export function createKing({ air, world, ruin, fx, fire, scene, camera, walker: 
         W.armR = { at: [lerp(-0.33, -0.8, k), lerp(1.0, 1.85, k), 0.15], bend: [-0.3, -1, -0.2] }; W.armL = { at: [lerp(0.33, 0.8, k), lerp(1.0, 1.85, k), 0.15], bend: [0.3, -1, -0.2] };
         handAsk.R = { kind: 'palm', dir: [0, 1, 0.2] }; handAsk.L = { kind: 'palm', dir: [0, 1, 0.2] }; W.chest = [-10 * k, 0, 0]; W.head = [-16 * k, 0, 0];
         if (once('word', 0.1)) { hud?.words(['Behold Uruk.'], 0, ['boom']); say('pin', { p: mid() }); }
-        if (once('start', 0.55)) { domStart(); flare(2.4); spike(me.pos, 40, 2.4, 1.0); hud?.words(['Behold Uruk.'], 1, ['boom']); }
+        if (once('start', 0.55)) { domStart(); flare(2.4); spike(me.pos, 40, 2.4, 1.0); ripple(me.pos, 1); instant(mid(V()), 0.1); invert(0.07); hud?.words(['Behold Uruk.'], 1, ['boom']); }
         if (once('quiet', 2.5)) hud?.quiet();
         if (a.t >= a.dur) end(0.05);
         break;
@@ -1635,7 +1716,7 @@ export function createKing({ air, world, ruin, fx, fire, scene, camera, walker: 
         if (once('word', 0.2)) { hud?.words(['Two parts god.'], 0, ['boom']); say('pin', { p: mid() }); }
         const k = smooth(a.t, 0.2, 1.0) * (1 - smooth(a.t, 1.3, 1.7)), up = smooth(a.t, 1.35, 1.9);
         W.hips = [0, -0.16 * k, 0]; W.chest = [22 * k - 8 * up, 0, 0]; W.head = [18 * k - 12 * up, 0, 0];
-        if (once('draw', 1.35)) { phase2 = true; lifeMax = LIFE * SECOND; life = Math.max(life, 1); hud?.two(true); hud?.name(HP_NAME2); hud?.words(['Two parts god.'], 1, ['boom']); sproutTo(Math.max(2, arms + 1)); ring(me.pos, 0.5, 16, 0.7); spike(me.pos, 48, 3, 1.1); flare(2.6); shock(me.pos, 12, 20, 0); white = Math.max(white, 0.4); say('bang', { p: me.pos.clone() }); }
+        if (once('draw', 1.35)) { ripple(mid(V()), 1); instant(mid(V()), 0.12); invert(0.09); shatter(bodyAt(0, 2.4, -1.4, V()), 9, 1.2); phase2 = true; lifeMax = LIFE * SECOND; life = Math.max(life, 1); hud?.two(true); hud?.name(HP_NAME2); hud?.words(['Two parts god.'], 1, ['boom']); sproutTo(Math.max(2, arms + 1)); ring(me.pos, 0.5, 16, 0.7); spike(me.pos, 48, 3, 1.1); flare(2.6); shock(me.pos, 12, 20, 0); white = Math.max(white, 0.4); say('bang', { p: me.pos.clone() }); }
         if (phase2 && a.t < 2.6) life = Math.min(lifeMax, life + (lifeMax / 1.1) * dt);
         if (once('full', 2.6)) { life = lifeMax; hud?.quiet(); }
         if (a.t >= a.dur) end(0.05);
@@ -1767,7 +1848,7 @@ export function createKing({ air, world, ruin, fx, fire, scene, camera, walker: 
             if (Math.random() < dt * 40) { const an = Math.random() * TAU, rr = 2 + 7 * Math.random(); fx.spawn({ kind: 3, x: bladeTip.x + Math.cos(an) * rr, y: bladeTip.y - 3 + rnd(4), z: bladeTip.z + Math.sin(an) * rr, vx: -Math.cos(an) * rr * 1.4, vy: 5, vz: -Math.sin(an) * rr * 1.4, life: 0.6, size: [0.12, 0.03], colour: PALE }); }
             shake = Math.max(shake, 0.12 + 0.2 * hk);
             // (as he holds it up the light of him beats: a little, then more, and faster and faster)
-            a.beat = (a.beat ?? 0.6) - dt; if (a.beat <= 0) { a.beat = lerp(0.6, 0.13, hk); flare(1.2 + 1.3 * hk); white = Math.max(white, 0.04 + 0.12 * hk); spike(bladeTip, 8 + 26 * hk, 0.4 + 0.9 * hk, 0.18); }
+            a.beat = (a.beat ?? 0.6) - dt; if (a.beat <= 0) { a.beat = lerp(0.6, 0.13, hk); flare(1.2 + 1.3 * hk); white = Math.max(white, 0.04 + 0.12 * hk); spike(bladeTip, 8 + 26 * hk, 0.4 + 0.9 * hk, 0.18); if (hk > 0.18) { instant(bladeTip, lerp(0.04, 0.08, hk), 0.85); ripple(bladeTip, 0.12 + 0.35 * hk); } }
             if (hk > 0.75 && !a.done.quiet) { a.done.quiet = true; hud?.quiet(); }
           }
         } else {
@@ -1778,7 +1859,7 @@ export function createKing({ air, world, ruin, fx, fire, scene, camera, walker: 
           pillar.material.uniforms.uK.value = Math.max(0, 1 - s * 5); if (s > 0.2) pillar.visible = false;
           for (let i = 0; i < lanesN; i++) if (once('p' + i, fallAt + 0.1 + i * 0.42)) { part(i); lanes[i].fade = true; }
           if (s > 0.1 + (lanesN - 1) * 0.42 + 0.3) { hover = 0; darkWant = 0; }
-          if (s > 0.1 + (lanesN - 1) * 0.42 + 0.5 && grounded) { for (const L of lanes) L.fade = true; end(1.1); }
+          if (s > 0.1 + (lanesN - 1) * 0.42 + 0.5) { for (const L of lanes) L.fade = true; end(1.1); }
         }
         break;
       }
@@ -1872,7 +1953,8 @@ export function createKing({ air, world, ruin, fx, fire, scene, camera, walker: 
   // ===================================================================================== moving
   function physics(dt) {
     const g = ground(me.pos.x, me.pos.z);
-    if (hover > 0) { vel.y += ((hoverY - me.pos.y) * 7 - vel.y * 3.5) * dt; vel.x *= Math.exp(-dt * 3); vel.z *= Math.exp(-dt * 3); }
+    // (hung over the ground he is where he means to be sooner than one borne up by anything else)
+    if (hover > 0) { vel.y += ((hoverY - me.pos.y) * (floating ? 24 : 7) - vel.y * (floating ? 8.5 : 3.5)) * dt; vel.x *= Math.exp(-dt * 3); vel.z *= Math.exp(-dt * 3); }
     else if (!grounded) vel.y -= GRAV * dt;
     me.pos.addScaledVector(vel, dt);
     if (me.pos.y <= g) {
@@ -1888,9 +1970,24 @@ export function createKing({ air, world, ruin, fx, fire, scene, camera, walker: 
     if (ruin && breachT <= 0 && Math.hypot(vel.x, vel.z) > 1 && veil < 0.5 && ruin.touches(tmp.copy(me.pos).setY(me.pos.y + 1.1).addScaledVector(fwdOf(Math.atan2(vel.x, vel.z), fwd), 0.7), 0.6)) { breachT = 0.3; burst(tmp.clone(), 1.8, { power: 0.9, quiet: true }); }
   }
   let breachT = 0;
+  // ---- hung over the ground. High, his arms folded, while his treasury does his work; down to their height when his
+  // blade is for them; on the ground only to set his heel on it, and when he has just stepped out of a seal. (Under his
+  // sky of seals and the Parting he is as high as those put him.) ----
+  const OWN_AIR = new Set(['storm', 'parting']), LOW = new Set(['slash3', 'flurry', 'lunge', 'cleave', 'whirl', 'backhand', 'seize', 'rush']), DOWN = new Set(['stomp', 'gatestep', 'reel']);
+  function floatFrame(dt) {
+    const k = act?.kind, g = ground(me.pos.x, me.pos.z);
+    if (OWN_AIR.has(k)) { floating = false; floatH = Math.max(0, me.pos.y - g); return; }
+    const want = DOWN.has(k) ? 0 : LOW.has(k) ? FLOAT_LOW : phase2 ? FLOAT_HIGH2 : FLOAT_HIGH;
+    if (want === 0) floatH = Math.min(floatH, Math.max(0, me.pos.y - g));
+    floatH += (want - floatH) * Math.min(1, dt * (want === 0 ? 9 : want < floatH ? 6 : 1.7));
+    if (want === 0 && floatH < 0.1) { if (floating) { floating = false; hover = 0; } floatH = 0; return; }
+    floating = true; hover = 1; grounded = false;
+    // (over the ground under him; and, when he has come down for them, no lower than they are)
+    hoverY = Math.max(g, LOW.has(k) ? tPos().y - 0.3 : -1e9) + floatH + 0.2 * Math.sin(t * 1.25) * Math.min(1, floatH);
+  }
   function walkToward(T, speed, dt) {
     const to = tmp3.set(T.x - me.pos.x, 0, T.z - me.pos.z); if (to.lengthSq() < 1e-4) return; to.normalize().multiplyScalar(speed);
-    if (grounded) { vel.x += (to.x - vel.x) * Math.min(1, dt * 20); vel.z += (to.z - vel.z) * Math.min(1, dt * 20); }
+    if (grounded || floating) { vel.x += (to.x - vel.x) * Math.min(1, dt * (floating ? 9 : 20)); vel.z += (to.z - vel.z) * Math.min(1, dt * (floating ? 9 : 20)); }
   }
 
   // ===================================================================================== the button
@@ -1915,7 +2012,7 @@ export function createKing({ air, world, ruin, fx, fire, scene, camera, walker: 
   function commit() { phase = 'summon'; t = 0; for (const k in cine) delete cine[k]; say('commit', { p: caster.clone() }); }
   /** He is there, at the place, facing whoever called him. */
   function manifest(at = spawn) {
-    me.pos.copy(at); yaw = Math.atan2(caster.x - at.x, caster.z - at.z); vel.set(0, 0, 0); grounded = true; hover = 0; act = null;
+    me.pos.copy(at); yaw = Math.atan2(caster.x - at.x, caster.z - at.z); vel.set(0, 0, 0); grounded = true; hover = 0; act = null; floatH = 0; floating = false; spaceClear();
     life = LIFE; lifeMax = LIFE; phase2 = false; bladeShow = 0; rageSeen = 0; stormSeen = false; gone = 0; hitK = 0; guard = 0; dark = darkWant = 0;
     arms = 0; armK.fill(0); ch.bow = 1.5; ch.spear = 2.4; ch.tab = 3; ch.mace = 2; ch.shield = 0; dom.seen = 0; ambT = 1; snareT = 5; grabLock = false;
     hud?.two(false); hud?.name(HP_NAME); if (body.bident) body.bident.mesh.visible = false;
@@ -2040,6 +2137,13 @@ export function createKing({ air, world, ruin, fx, fire, scene, camera, walker: 
     get chained() { return chains.bound > 0 && foe === you; },
     get pace() { return 1; }, get fov() { return fovShown; },
     get shake() { return foe === you ? shake : shake * 0.6 * Math.max(0, 1 - camera.position.distanceTo(me.pos) / 32); }, get white() { return foe === you ? white : 0; },
+    /** Space, as he bends it (main.js gives these to the page): a ring of it going out; the place broken like glass;
+     * the day turned about; the instant held, in his colours. */
+    get shockAt() { return bent.at; }, get shockR() { return bent.r1 * ease(Math.min(1, bent.t / bent.life)); },
+    get shockP() { return bent.t < bent.life ? bent.p * (1 - bent.t / bent.life) ** 2 * Math.max(0, 1 - camera.position.distanceTo(bent.at) / 140) : 0; },
+    get crack() { return crackS.amt > 0.001 ? crackS : null; },
+    get neg() { return negK; },
+    get frame() { return held3.left > 0 ? held3 : null; },
     /** How dim the day is by what he does (his sky full of seals; the Parting), 0 to 1. */
     get dark() { return Math.max(dark, dom.dark); },
     /** What colour the dimmed day is: gold under his kingdom, lapis under his sky of seals and his Parting. */
@@ -2089,6 +2193,7 @@ export function createKing({ air, world, ruin, fx, fire, scene, camera, walker: 
     },
     update(dt, realDt) {
       clock.value += dt; clockT += dt;
+      spaceFrame(dt, realDt);
       // (what is drawn as light drawn out behind it, this frame: by whatever of his draws it, in any order)
       streaks.begin();
       frame(dt, realDt);
@@ -2131,7 +2236,7 @@ export function createKing({ air, world, ruin, fx, fire, scene, camera, walker: 
       // nearer; with his blade in a hand, he comes for them)
       yaw += wrap(Math.atan2(T.x - me.pos.x, T.z - me.pos.z) - yaw) * Math.min(1, dt * 7);
       if (arms >= 1 ? d > 4.5 && (phase2 || d > 15) : d > 24) walkToward(T, (arms >= 1 ? STRIDE : WALK) * (1 + 0.08 * arms), dt);
-      if (idleFor <= 0 && grounded) { idleFor = 0.04 + 0.08 * Math.random(); choose(); }
+      if (idleFor <= 0 && (grounded || floating)) { idleFor = 0.04 + 0.08 * Math.random(); choose(); }
     }
     if (act?.kind !== 'gatestep') veilWant = 0;
     me.solid = veil < 0.6;
@@ -2139,6 +2244,7 @@ export function createKing({ air, world, ruin, fx, fire, scene, camera, walker: 
     if (!still) ambient(dt);
     armsFrame(dt, still);
     if (act?.kind !== 'parting' && act?.kind !== 'storm' && darkWant > 0) darkWant = 0;
+    if (!still) floatFrame(dt); else if (floating) { floating = false; hover = 0; floatH = 0; }
     physics(dt);
     feetFrame(dt);
     dress(dt);

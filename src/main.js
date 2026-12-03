@@ -885,11 +885,11 @@ function tick(dt) {
   else if (hole.dark > blast.dark) { post.doom = hole.dark; const g = hole.gone; post.doomTint(0.07 * (1 - g), 0.035 * (1 - g), 0.3 * (1 - 0.9 * g), 0.22 * (1 - g)); } else { post.doom = blast.dark; post.doomTint(0.5, 0.06, 0.05); }
   // (the great Zoltraak's instant, theirs or the rival's, is ink too)
   const zInk = zoltraak?.ink || rival?.zoltraak.ink || 0, zAt = zoltraak?.ink ? zoltraak.struck : rival?.zoltraak.struck;
-  post.neg = Math.max(rival?.neg ?? 0, time.neg ?? 0, guardian?.neg ?? 0);
+  post.neg = Math.max(rival?.neg ?? 0, time.neg ?? 0, guardian?.neg ?? 0, king?.neg ?? 0);
   post.sunDim = 1 - Math.max(domain?.grade ?? 0, Math.min(1, Math.max(lize?.vigil?.dark ?? 0, lize?.dark ?? 0, (king?.dark ?? 0) * 0.5) * 1.6));
   post.shrine?.(camera, domain && domain.grade > 0.003 ? { k: domain.grade, C: domain.centre, R: domain.radius, wet: domain.wet, now: domain.clock } : null);
   if (domain) chant?.drive(domain, sound ? sound.quiet : true, dt);
-  post.pyre(camera, lize?.frame ?? null);
+  post.pyre(camera, lize?.frame ?? king?.frame ?? null);
   post.ink = blast.ink !== 0 ? blast.ink : domain?.ink ? domain.ink : mahoraga?.ink ? mahoraga.ink : blueMoon && blueMoon.ink !== 0 ? blueMoon.ink : gojo?.ink ? gojo.ink : rival?.gojo.ink ? rival.gojo.ink : impact.ink ? impact.ink : zInk !== 0 ? zInk : time.ink; post.wave = time.wave; post.rewind = Math.max(time.streak, mahoraga?.blur ?? 0); post.white = Math.max(blast.white, blueMoon?.white ?? 0, hole.white, twister.white, time.white, duel?.white ?? 0, purple?.white ?? 0, domain?.white ?? 0, zoltraak?.white ?? 0, rival?.zoltraak.white ?? 0, gojo?.white ?? 0, rival?.gojo.white ?? 0, rival?.white ?? 0, mahoraga?.white ?? 0, lize?.white ?? 0, king?.white ?? 0); post.blaze = blast.blaze * (1 - 0.88 * time.on);
   if (guardian) letThrowGo();
   if (guardian) { const timeIn = SPELLS[spells?.selected ?? 0]?.key === 'time'; const lk = new THREE.Vector3(); camera.getWorldDirection(lk); guardian.update(dt, { show: timeIn || guardian.standOn || (time && time.phase !== 'idle'), alt: (guardian.standOn ? Boolean(spells?.buttons.alt) : timeIn && Boolean(spells?.alt)) && !paused, down: guardian.standOn && Boolean(spells?.buttons.down) && !paused, cancel: guardian.standOn && Boolean(spells?.buttons.alt) && !paused, feet: walker.feet, look: lk, camera }); }
@@ -900,6 +900,8 @@ function tick(dt) {
     const cu = cloth.cursor, am = document.getElementById('aim'); if (am) { am.style.transform = cu ? `translate(${(cu.x * innerWidth) / 2}px, ${(-cu.y * innerHeight) / 2}px) scale(3)` : ''; am.style.background = cu ? 'transparent' : ''; am.style.border = cu ? '1px solid rgba(255, 255, 255, 0.9)' : ''; } }
   { const rs = rival?.sky; if (rs && !(sky?.power > 0) && rs.power > 0) { post.sky(camera, rs.place, rs.radius, rs.power, rs.drag, rs.t, rs.flying ? 1 : 0); const h = rs.tipAt.clone().project(camera); post.skyTo(h.x * 0.5 + 0.5, h.y * 0.5 + 0.5, 1, rs.strandCracked); post.skyAcross(camera, rs.place, rs.tipAt, null); post.skyDepth(camera, rs.place, rs.tipAt, rs.crackAt); if (rs.flying) post.skyPath(camera, rs.flightPath, rs.tubeWidths); }
     if (rs && rs.crackAmt > 0 && !(sky?.crackAmt > 0)) post.skyCrack(camera, rs.crackAt, rs.crackR, rs.crackAmt, rs.crackGrow, rs.paneU, rs.paneV, rs.paneSeed); }
+  // (Gilgamesh: the place itself broken like glass where a great thing of his is done, when nothing else has broken it)
+  { const c = king?.crack; if (c && !(sky?.crackAmt > 0)) post.skyCrack(camera, c.at, c.r, c.amt, c.grow, c.U, c.V, c.seed); else if (!sky) post.skyCrack(camera, blastAt, 1, 0); }
   if (gojo?.ink && blast.ink === 0) post.shock(camera, gojo.struck, 0, 0);
   else if (rival?.gojo.ink && blast.ink === 0) post.shock(camera, rival.gojo.struck, 0, 0);
   else if (impact.ink && blast.ink === 0) post.shock(camera, impact.struck, 0, 0);
@@ -907,6 +909,7 @@ function tick(dt) {
   else if (sky?.quakeP > 0) post.shock(camera, sky.quakeAt, sky.quakeR, sky.quakeP);
   else if (rival?.sky?.quakeP > 0) post.shock(camera, rival.sky.quakeAt, rival.sky.quakeR, rival.sky.quakeP);
   else if (mahoraga && mahoraga.shockP > 0.02) post.shock(camera, blastAt.copy(mahoraga.centre).setY(mahoraga.centre.y + 1.5), mahoraga.shockR, mahoraga.shockP * 0.7);
+  else if ((king?.shockP ?? 0) > 0.02) post.shock(camera, king.shockAt, king.shockR, king.shockP);
   else if (guardian?.shockP > 0) post.shock(camera, guardian.shockAt, guardian.shockR, guardian.shockP);
   else if (blueMoon?.shockP > 0) post.shock(camera, blueMoon.shockAt, blueMoon.shockR, blueMoon.shockP);
   else if (time.shockP > 0) post.shock(camera, time.centre, time.shockR, time.shockP);
