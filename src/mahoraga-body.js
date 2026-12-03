@@ -564,7 +564,7 @@ function material(air, own) {
       .replace('#include <project_vertex>', '#include <project_vertex>\n  vWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;');
     s.fragmentShader = AIR + /* glsl */ `
       uniform vec3 uEmerge; uniform float uHit; uniform float uBurn; uniform float uRime; uniform float uWound; uniform float uHeal; uniform vec2 uAdapt; uniform float uGone; uniform float uGlow; uniform vec3 uGlowCol; uniform float uInk; uniform float uLoyal; uniform vec2 uDam; uniform float uFront; uniform float uPulse; uniform float uArm;
-      uniform float uCap; uniform vec4 uSeamP; uniform float uSeamK; uniform vec4 uHoleA; uniform vec4 uHoleW; uniform vec4 uCutP[8]; uniform vec4 uCutC[8]; uniform vec2 uCutK[8];
+      uniform float uCap; uniform vec4 uSeamP; uniform float uSeamK; uniform vec4 uHoleA; uniform vec4 uHoleW; uniform vec4 uCutP[8]; uniform vec4 uCutC[8]; uniform vec2 uCutK[8]; uniform vec4 uStainC[10]; uniform vec4 uStainK[10];
       // (what he is made of under his skin: shadow, black, stirring, a little violet deep in it)
       vec3 shadowIn(vec3 p) { float a = aNoise3(p * 9.0 + vec3(0.0, uNow * 0.35, 0.0)), b = aNoise3(p * 23.0 - vec3(uNow * 0.5, 0.0, 0.0)); return vec3(0.006, 0.005, 0.01) + vec3(0.05, 0.035, 0.09) * pow(a * b, 2.2) * 3.0; }
       varying float vDent; varying vec3 vCol; varying vec4 vInfo; varying vec3 vWorld; varying vec3 vNw; varying vec3 vRest;
@@ -647,6 +647,55 @@ function material(air, own) {
     c = mix(c, c * vec3(0.35, 0.34, 0.4), rim * op * 0.7);
     c = mix(c, shadowIn(vRest), line * min(1.0, op * 2.0));
     c += vec3(2.2, 1.6, 0.8) * max(line, rim * 0.5) * lit;
+  }
+  // And what each thing that has struck him left where it struck (mahoraga.js, \`stains\`): each its own, so that he
+  // is read as what has been done to him. Where (as he stood) and how wide (uStainC); which, how much of it is left, a
+  // number of its own, and how fresh (uStainK). A blow: a bruise, livid, darker at its middle, the skin split about
+  // it. A blast, Red: a burn burst outward, black, embers in its cracks and a ring of them at its edge. Hollow
+  // Purple: a pit of nothing, its lip alight violet. Zoltraak: holes bored close together, white-hot at their rims.
+  // Blue: crushed, the bruise drawn round in a spiral, blue-black. The sky broken on him: cracks as in glass, every
+  // colour in them. Wind: scoured pale in streaks. Fire: charred there. Frost: a crust of it there. The black
+  // cuts: thin black lines, a fringe of colour along them.
+  if (kind < 2.5) for (int i = 0; i < 10; i++) {
+    float r = uStainC[i].w; if (r < 0.001) continue;
+    vec3 q = vRest - uStainC[i].xyz; float dq = length(q) / r;
+    if (dq > 1.35) continue;
+    float st = uStainK[i].x, k = uStainK[i].y, sd = uStainK[i].z, fresh = uStainK[i].w;
+    float ng = aNoise3(vRest * 9.0 + sd * 17.0), nf = aNoise3(vRest * 34.0 + sd * 5.0), edge = dq + (ng - 0.5) * 0.5;
+    float in1 = (1.0 - smoothstep(0.55, 1.0, edge)) * k, core = (1.0 - smoothstep(0.1, 0.5, edge)) * k;
+    float crack = (1.0 - smoothstep(0.0, 0.035, abs(aNoise3(vRest * 15.0 + sd * 3.0) - 0.5))) * (1.0 - smoothstep(0.7, 1.25, edge)) * k;
+    if (st > 10.5) {
+      c = mix(c, c * vec3(0.5, 0.36, 0.42), in1 * 0.7); c = mix(c, vec3(0.5, 0.46, 0.4) * (0.7 + 0.5 * nf), in1 * smoothstep(0.35, 0.7, ng) * 0.8);
+      c = mix(c, vec3(0.1, 0.06, 0.05), smoothstep(0.82, 0.95, aNoise3(vRest * vec3(8.0, 55.0, 8.0) + sd * 6.0)) * in1 * 0.8);
+    } else if (st < 1.5) {
+      c = mix(c, c * vec3(0.44, 0.25, 0.42), in1 * 0.85); c = mix(c, c * vec3(0.3, 0.14, 0.26), core * 0.7); c = mix(c, vec3(0.06, 0.015, 0.03), crack * 0.6);
+    } else if (st < 2.5) {
+      c = mix(c, vec3(0.05, 0.035, 0.03), in1 * 0.92);
+      c += vec3(2.2, 0.7, 0.12) * crack * (0.22 + fresh) + vec3(1.8, 0.5, 0.1) * (1.0 - smoothstep(0.0, 0.12, abs(edge - 0.8))) * fresh * k;
+    } else if (st < 3.5) {
+      c = mix(c, vec3(0.012, 0.006, 0.02), (1.0 - smoothstep(0.7, 0.85, edge)) * k);
+      c += vec3(1.5, 0.45, 2.6) * (1.0 - smoothstep(0.0, 0.14, abs(edge - 0.86))) * k * (0.45 + 0.8 * fresh) * (0.7 + 0.3 * sin(uNow * 6.0 + sd * 20.0));
+    } else if (st < 4.5) {
+      float nd = aNoise3(vRest * 46.0 + sd * 11.0), dots = smoothstep(0.62, 0.7, nd) * in1;
+      c = mix(c, vec3(0.03, 0.02, 0.05), dots); c += vec3(1.9, 1.3, 2.6) * max(smoothstep(0.5, 0.62, nd) * in1 - dots, 0.0) * (0.3 + fresh);
+    } else if (st < 5.5) {
+      float sp = 0.5 + 0.5 * sin(atan(q.y, q.x) * 3.0 + dq * 9.0 + sd * 6.0);
+      c = mix(c, c * vec3(0.16, 0.24, 0.6) + vec3(0.0, 0.01, 0.05), in1 * (0.55 + 0.45 * sp)); c = mix(c, vec3(0.02, 0.03, 0.1), in1 * smoothstep(0.75, 0.95, sp) * 0.8); c += vec3(0.2, 0.5, 1.6) * crack * (0.15 + fresh) * 0.7;
+    } else if (st < 6.5) {
+      float ln = max(1.0 - smoothstep(0.0, 0.032, abs(aNoise3(vRest * 9.0 + sd * 7.0) - 0.5)), (1.0 - smoothstep(0.0, 0.02, abs(aNoise3(vRest * 19.0 + sd * 2.0) - 0.5))) * 0.8) * (1.0 - smoothstep(0.8, 1.25, edge)) * k;
+      vec3 pr = 0.6 + 0.4 * cos(6.2832 * (ng * 2.0 + vec3(0.0, 0.33, 0.67)));
+      c = mix(c, c * vec3(0.8, 0.84, 0.95), in1 * 0.5); c = mix(c, pr * 1.5, ln * 0.92); c += pr * ln * (0.25 + fresh) * 0.8;
+    } else if (st < 7.5) {
+      float ln = smoothstep(0.55, 0.9, aNoise3(vRest * vec3(60.0, 5.0, 5.0) + sd * 9.0)) * in1;
+      c = mix(c, c * vec3(0.92, 0.6, 0.58), in1 * 0.6); c = mix(c, c * 1.5 + vec3(0.2, 0.17, 0.15), ln * 0.85); c = mix(c, vec3(0.3, 0.07, 0.07), smoothstep(0.8, 0.95, aNoise3(vRest * vec3(70.0, 6.0, 6.0) + sd * 4.0)) * in1 * 0.7);
+    } else if (st < 8.5) {
+      c = mix(c, vec3(0.045, 0.035, 0.03), in1 * 0.9); c += vec3(1.6, 0.5, 0.08) * pow(max(nf - 0.5, 0.0) * 2.4, 2.0) * in1 * (0.35 + fresh);
+    } else if (st < 9.5) {
+      c = mix(c, vec3(0.82, 0.92, 1.0) * (0.8 + 0.4 * ng) + vec3(1.0) * pow(nf, 14.0) * 2.5, in1 * 0.88);
+    } else {
+      float nb = abs(aNoise3(vRest * vec3(5.0, 26.0, 5.0) + sd * 13.0) - 0.5), ln = (1.0 - smoothstep(0.0, 0.012, nb)) * in1;
+      c = mix(c, vec3(0.0), ln); c += (0.5 + 0.5 * cos(6.2832 * (ng * 3.0 + vec3(0.0, 0.33, 0.67)))) * max((1.0 - smoothstep(0.012, 0.05, nb)) * in1 - ln, 0.0) * (0.25 + fresh);
+    }
   }
   // broken: cracks, wider the more of him is gone, and bruised about them; then embers in the deepest. Behind the front
   // of a repair he is as he will be when it is done
@@ -777,6 +826,7 @@ export function createBody({ air, data = buildGeometry() }) {
     uAdapt: { value: new THREE.Vector2(0, 0) }, uGone: { value: 0 }, uGlow: { value: 0.3 }, uGlowCol: { value: new THREE.Color(1.0, 0.86, 0.55) }, uInk: { value: 0 }, uLoyal: { value: 0 },
     uDam: { value: new THREE.Vector2() }, uFront: { value: 2 }, uPulse: { value: 0 }, uArm: { value: 0 }, uSites: { value: SITES.map(() => new THREE.Vector4()) },
     uHoleA: { value: new THREE.Vector4(0, 0, 0, 0) }, uHoleW: { value: new THREE.Vector4(0, 0, 1, 0) },
+    uStainC: { value: Array.from({ length: 10 }, () => new THREE.Vector4(0, 0, 0, 0)) }, uStainK: { value: Array.from({ length: 10 }, () => new THREE.Vector4()) },
     uCutP: { value: Array.from({ length: 8 }, () => new THREE.Vector4()) }, uCutC: { value: Array.from({ length: 8 }, () => new THREE.Vector4(0, 0, 0, 0)) }, uCutK: { value: Array.from({ length: 8 }, () => new THREE.Vector2()) },
   };
   // (each place a piece can be broken out of him, laid on his skin: the nearest point of it)
@@ -808,7 +858,8 @@ export function createBody({ air, data = buildGeometry() }) {
     // (it is never broken, whatever is done to him)
     uDam: { value: new THREE.Vector2() }, uFront: { value: 2 }, uPulse: { value: 0 }, uArm: { value: 0 }, uSites: { value: SITES.map(() => new THREE.Vector4()) },
     // (nor cut, nor holed)
-    uCutC: { value: Array.from({ length: 8 }, () => new THREE.Vector4(0, 0, 0, 0)) }, uHoleA: { value: new THREE.Vector4(0, 0, 0, 0) } };
+    uCutC: { value: Array.from({ length: 8 }, () => new THREE.Vector4(0, 0, 0, 0)) }, uHoleA: { value: new THREE.Vector4(0, 0, 0, 0) },
+    uStainC: { value: Array.from({ length: 10 }, () => new THREE.Vector4(0, 0, 0, 0)) }, uStainK: { value: Array.from({ length: 10 }, () => new THREE.Vector4()) } };
   const wheelMat = material(air, wheelOwn);
   wheelMat.customProgramCacheKey = () => 'mahoraga-wheel';
   const wheel = new THREE.Mesh(wgeo, wheelMat);

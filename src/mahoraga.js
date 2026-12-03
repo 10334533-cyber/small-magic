@@ -400,6 +400,49 @@ function createShikigami({ air, world, ruin, fx, fire, scene, camera, walker, en
     plTmp.setFromNormalAndCoplanarPoint(n, at).applyMatrix4(M4);
     return { n: plTmp.normal.clone(), d: plTmp.constant, c: at.clone().applyMatrix4(M4) };
   }
+  // ---- what each thing that strikes him leaves on him, where it struck: a bruise for a blow, a burst burn for a blast,
+  // a pit for Hollow Purple, holes for Zoltraak, and so on (mahoraga-body.js draws each its own way). Ten at most, the
+  // faintest giving up its place; each fades of itself, the sooner the more he has learned of what made it, and
+  // quickly once he has adapted to it. (Cuts are their own thing: `wounds`, above.) ----
+  const STAINS = 10, STAIN = { impact: 1, stand: 1, stone: 11, blast: 2, red: 2, nova: 2, void: 3, zoltraak: 4, blue: 5, gravity: 5, space: 6, cloth: 6, wind: 7, fire: 8, cold: 9, barrage: 10 };
+  const stains = Array.from({ length: STAINS }, () => ({ k: 0, rate: 0.03, fresh: 0, kind: null }));
+  function stainAt(kind, h, dealt) {
+    const style = STAIN[kind];
+    if (!body || !style || dealt < 6) return;
+    // (where: on the bone of him nearest where it struck, a little toward it; told nothing of where, on the side it came from)
+    const at = V(), names = ['Chest', 'Spine', 'Upper', 'Hips', 'LArm', 'RArm', 'LFore', 'RFore', 'LUpLeg', 'RUpLeg', 'LLeg', 'RLeg', 'Head'];
+    if (h.at) {
+      let bd = Infinity; const b = V();
+      for (const nm of names) { const d = body.at(nm, b).distanceToSquared(h.at); if (d < bd) { bd = d; at.copy(b); } }
+      const to = tmp3.copy(h.at).sub(at), l = to.length(); if (l > 1e-3) at.addScaledVector(to, Math.min(l, 0.45 * S) / l);
+    } else {
+      body.at(names[Math.floor(Math.random() * 10)], at);
+      if (h.dir) at.addScaledVector(h.dir, -0.3 * S);
+      at.x += (Math.random() - 0.5) * 0.4 * S; at.y += (Math.random() - 0.5) * 0.5 * S; at.z += (Math.random() - 0.5) * 0.4 * S;
+    }
+    const on = onHim(V(0, 1, 0), at), C = body.own.uStainC.value, K = body.own.uStainK.value, r = 0.11 + 0.21 * Math.min(1, dealt / 380);
+    // (one of its own kind already there is that one, grown; else it takes the place of the faintest)
+    let i = -1;
+    for (let j = 0; j < STAINS; j++) if (C[j].w > 0 && K[j].x === style && Math.hypot(C[j].x - on.c.x, C[j].y - on.c.y, C[j].z - on.c.z) < 0.55 * (C[j].w + r)) i = j;
+    if (i < 0) { let low = 9; for (let j = 0; j < STAINS; j++) { const v = C[j].w > 0 ? stains[j].k : -1; if (v < low) { low = v; i = j; } } C[i].set(on.c.x, on.c.y, on.c.z, r); K[i].z = Math.random(); }
+    else C[i].w = Math.min(0.4, Math.max(C[i].w, r) + 0.025);
+    Object.assign(stains[i], { k: 1, fresh: 1, kind, rate: 0.03 * (1 + 1.6 * adapt.level(kind)) });
+    K[i].x = style; K[i].y = 1; K[i].w = 1;
+  }
+  function closeStains(dt) {
+    if (!body) return;
+    const C = body.own.uStainC.value, K = body.own.uStainK.value;
+    for (let i = 0; i < STAINS; i++) {
+      if (C[i].w <= 0) continue;
+      const w = stains[i];
+      w.k -= dt * w.rate; w.fresh *= Math.exp(-dt * 1.3);
+      if (w.k <= 0) { C[i].w = 0; continue; }
+      K[i].y = smooth(w.k, 0, 0.35); K[i].w = w.fresh;
+    }
+  }
+  /** Those of one kind close quickly (he has adapted to it); or all are gone at once. */
+  function stainsOf(kind) { for (const w of stains) if (w.kind === kind) w.rate = Math.max(w.rate, 0.45); }
+  function stainsOff() { if (!body) return; for (let i = 0; i < STAINS; i++) { body.own.uStainC.value[i].w = 0; stains[i].k = 0; } }
   /** A cut across him from a to b (the world), that he is not taken apart by: a wound, closing. */
   function gash(a, b, deep = 0.5, kind = 'shrine') {
     if (!body || !me.alive) return;
@@ -897,6 +940,7 @@ function createShikigami({ air, world, ruin, fx, fire, scene, camera, walker, en
     if (dealt >= TEAR && TEARS.has(kind)) tearArm(h);
     adapt.expose(kind, raw * ADAPT_PACE * (SLOWLY[kind] ?? 1), dealt);
     if (dealt > 2) hit = Math.min(1, Math.max(hit, 0.2 + dealt / 300));
+    stainAt(kind, h, dealt);
     if (kind === 'fire' || kind === 'blast' || kind === 'nova' || kind === 'red' || kind === 'zoltraak') burn = Math.min(1, burn + dealt / (kind === 'nova' ? 1600 : 900));
     if (kind === 'cold') { rime = Math.min(1, rime + raw / 220 * res); status.chill = Math.min(1, status.chill + (raw / 160) * res); }
     if (kind === 'slash' || kind === 'void' || kind === 'blast' || kind === 'shrine' || kind === 'lattice' || kind === 'zoltraak') wound = Math.min(1, wound + dealt / 650);
@@ -988,6 +1032,7 @@ function createShikigami({ air, world, ruin, fx, fire, scene, camera, walker, en
     if (kind === 'fire' || kind === 'blast' || kind === 'nova' || kind === 'red' || kind === 'zoltraak') burnLess = burn * 0.85;
     if (kind === 'cold') { rime = 0; status.chill = 0; }
     if (kind === 'slash' || kind === 'void' || kind === 'blast' || kind === 'shrine' || kind === 'lattice' || kind === 'zoltraak') { heal = 1; woundLess = wound * 0.8; }
+    stainsOf(kind);
     mend(kind, life - was2);
     // (he stands while it mends him; and what he has not committed himself to, he leaves)
     if (mind.mend(grows) && act && !air2 && !slide.on && (act.kind === 'guard' || act.kind === 'burst' || MOVES[act.kind] && act.t / act.dur < MOVES[act.kind].commit)) { dropSlab(); letGo(); act = null; }
@@ -2853,7 +2898,7 @@ function createShikigami({ air, world, ruin, fx, fire, scene, camera, walker, en
   }
   function manifest(p, faceYaw, mode) {
     me.pos.copy(p); yaw = faceYaw; rootY = p.y; vel.set(0, 0, 0); act = null; air2 = null; order = null;
-    aloft = false; dropJuggle(); spiked.who = null; going.set(0, 0, 0); wasAt.copy(p); SOFT.on = false; loom = 0; stumpY = stumpWant = 0; cutT = -1; scars.length = 0; marksOff(); blinkK = 0; for (const w of waves) w.on = false; ghostsOff();
+    aloft = false; dropJuggle(); spiked.who = null; going.set(0, 0, 0); wasAt.copy(p); SOFT.on = false; loom = 0; stumpY = stumpWant = 0; cutT = -1; scars.length = 0; marksOff(); stainsOff(); blinkK = 0; for (const w of waves) w.on = false; ghostsOff();
     for (const f of feet) { f.at.copy(p).addScaledVector(left(V()), f.k * 0.16 * S); f.at.y = ground(f.at.x, f.at.z); f.t = 1; }
     life = LIFE; lifeShown = LIFE; fury = 1; burn = rime = wound = heal = hit = 0; gone = 0; adaptPow = 0; adaptBand = 2;
     unbroken();
@@ -3144,7 +3189,7 @@ function createShikigami({ air, world, ruin, fx, fire, scene, camera, walker, en
       // (grey, a little blue: the colour gone out of the day, and much of its light)
       tint[0] = 0.27; tint[1] = 0.28; tint[2] = 0.34; tint[3] = phase === 'fight' ? 0.3 : 0.16;
       dress(realDt);
-      closeWounds(dt); closeHole(dt);
+      closeWounds(dt); closeStains(dt); closeHole(dt);
       // (brought down, sent back or cleared while in two: whole at once)
       if (gaveLife && phase === 'idle') { gaveLife = false; if (player.most === 300) player.most = 100; }
       if (sundered.on && phase !== 'fight' && phase !== 'ally') unsunder();

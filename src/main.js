@@ -392,7 +392,7 @@ function foeFor(kind, hard = 10) {
       const l = Math.hypot(v.x, v.z);
       bossOf().harm(kind, 0, null, l > 0.01 ? new THREE.Vector3(v.x / l, 0, v.z / l) : null, l * 0.55, v.y > 6 && l > 0.01 ? v.y * 0.45 : 0);
     },
-    pull(v, dt) { if (!mhOut()) return rival?.pull(v, dt); const l = v.length(); if (l > 0.01 && dt > 0) bossOf().harm('blue', l * dt * 3, null, v.clone().divideScalar(l), l * dt * 1.2); },
+    pull(v, dt) { if (!mhOut()) return rival?.pull(v, dt); const l = v.length(); if (l > 0.01 && dt > 0) bossOf().harm('blue', l * dt * 1.2, null, v.clone().divideScalar(l), l * dt * 1.2); },
     warded(n, key, gap) {
       if (!mhOut()) return rival?.warded(n, key, gap);
       const c = mhMid(), much = n * hard;
