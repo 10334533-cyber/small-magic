@@ -79,7 +79,7 @@ test link; locally the title offers practice and the sandbox.
 Fire and wind are gathered while held and thrown when let go. 
 The explosion is held until it goes; the singularity stays open while held; the tornado follows where you aim.
 Time: a press stops everything where it is (you walk on); held, time winds back and what was broken mends; a press
-lets it go again from there.
+lets it go again from there; eight seconds after it stopped, it goes on of itself.
 M turns the sound on and off.
 
 Settings also has Quality: auto, low, medium or high. It is how much of the meadow a machine is given to draw: the

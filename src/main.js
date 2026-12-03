@@ -467,8 +467,8 @@ if (guardian && time) time.sky = false;
 // (struck: thrown the way the blow goes, `dir`, as hard as `power`; the last blow of the rush hardest of all)
 if (guardian) guardian.hit = (p, heavy, dir, power = 3, big = false, far = 0) => {
   // (Mahoraga: a great body to strike, and hard to move; each blow a blow to him, the last of the rush the hardest)
-  if (mhOut()) { const c = mhMid(); if (c.distanceTo(p) > (big ? 4.6 : heavy ? 4 : 3.2)) return false; const d = (dir ?? p.clone().sub(camera.position)).clone().setY(0).normalize(); bossOf().harm('stand', big ? 280 : heavy ? 170 : 26, c, d, far ? 34 : big ? 24 : heavy ? 14 : 2.5, far || big ? 7 : 0); if (big || far) impact.hit(c, 0.12); return true; }
-  if (!rival?.present) return false; const c = new THREE.Vector3(rival.feet.x, rival.feet.y + 1.1, rival.feet.z); if (c.distanceTo(p) > (big ? 3.2 : heavy ? 2.6 : 1.8)) return false; rival.warded?.(big ? 22 : heavy ? 14 : 3, 'guardian', heavy ? 0.2 : 0.06);
+  if (mhOut()) { const c = mhMid(); if (c.distanceTo(p) > (big ? 4.6 : heavy ? 4 : 3.2)) return false; const d = (dir ?? p.clone().sub(camera.position)).clone().setY(0).normalize(); bossOf().harm('stand', big ? 120 : heavy ? 75 : 10, c, d, far ? 34 : big ? 24 : heavy ? 14 : 2.5, far || big ? 7 : 0); if (big || far) impact.hit(c, 0.12); return true; }
+  if (!rival?.present) return false; const c = new THREE.Vector3(rival.feet.x, rival.feet.y + 1.1, rival.feet.z); if (c.distanceTo(p) > (big ? 3.2 : heavy ? 2.6 : 1.8)) return false; rival.warded?.(big ? 10 : heavy ? 6 : 1, 'guardian', heavy ? 0.2 : 0.06);
   // (thrown `far` metres along the ground the way the blow went, a little up: as fast as that takes, carried 1.7 s and slowing)
   if (far) { const h = (dir ?? new THREE.Vector3(0, 0, 1)).clone().setY(0); if (h.lengthSq() < 1e-4) h.set(0, 0, 1); h.normalize(); const secs = 1.7, drag = 0.9, sp = (far * drag) / (1 - Math.exp(-drag * secs)); const v = h.multiplyScalar(sp); v.y = Math.max(4, (dir?.y ?? 0) * 14); throwRival(v, secs, drag); impact.hit(c, 0.16); return true; }
   const v = (dir ?? p.clone().sub(camera.position).setY(0).normalize()).clone().multiplyScalar(power); if (heavy) v.y = Math.max(v.y, 3); else v.y = 0; throwRival(v, big ? 1.6 : heavy ? 1.4 : 0.6, heavy ? 1.2 : 3); if (heavy) impact.hit(c, big ? 0.2 : 0.12); return true; };
@@ -796,7 +796,7 @@ function tick(dt) {
   duel?.update(dt * pace);
   sound?.update(dt, { blast, hole, twister, time, ruin, camera, fire, cast: duel ? duel.cast : spells?.cast, theirs: duel?.theirs, world, walker, gather: blueMoon, mahoraga });
   // (the rim of the spell in hand fills as it is gathered, and stands full while it is poured or held open)
-  if (spells) { const c = spells.cast; spellsBar.charge(time.phase !== 'idle' ? time.left : c.holding ? c.charge : blast.charge > 0 ? blast.charge : cleave?.charge > 0 ? cleave.charge : giant?.charge > 0 ? giant.charge : purple?.charge > 0 ? purple.charge : domain?.charge > 0 ? domain.charge : mahoraga?.charge > 0 ? mahoraga.charge : lize?.charge > 0 ? lize.charge : c.pour || hole.phase === 'open' || twister.phase === 'gather' || twister.phase === 'live' ? 1 : 0); }
+  if (spells) { const c = spells.cast; spellsBar.charge(time.phase !== 'idle' ? time.remains : c.holding ? c.charge : blast.charge > 0 ? blast.charge : cleave?.charge > 0 ? cleave.charge : giant?.charge > 0 ? giant.charge : purple?.charge > 0 ? purple.charge : domain?.charge > 0 ? domain.charge : mahoraga?.charge > 0 ? mahoraga.charge : lize?.charge > 0 ? lize.charge : c.pour || hole.phase === 'open' || twister.phase === 'gather' || twister.phase === 'live' ? 1 : 0); }
   // (the day goes dark red for a blast being gathered, and violet for a singularity)
   // (and the grey of a storm for a whirlwind)
   // (and the cold silver of stopped time, gold while it is wound back)

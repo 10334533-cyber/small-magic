@@ -1,7 +1,8 @@
 // Time. Pressed, everything stops where it is: stones in the air, fire, smoke, leaves, the grass in mid sway. They
 // alone go on walking, through it. Held, time is wound back: what fell flies up and sets itself where it was, welds
 // close, trees stand, burnt ground is green again, smoke goes back down into its fire. Let go, it stands still
-// again at that moment; pressed once more, time is let go from there.
+// again at that moment; pressed once more, time is let go from there. It does not stay stopped for ever: eight
+// seconds after it stopped (wound back or not), it goes on of itself.
 //
 // How: while time runs, what changes is written down thirty times a second, each entry holding what it changed
 // from and to (the pieces that moved, the trees, the ground and its fire, how many welds had gone). Nothing is
@@ -16,6 +17,7 @@ import { SIGIL } from './sigil.js';
 
 const RATE = 30;            // entries a second while things are happening
 const MOST = 140e6;         // bytes of it kept; the oldest goes first
+const LASTS = 8;            // seconds time stays stopped (wound back or not) before it goes on of itself
 const CELLS_EVERY = 3;      // the ground is looked at every so many entries
 
 export function createTime({ air, world, fx, fire, ruin, blast, hole, twister, scene }) {
@@ -98,7 +100,7 @@ export function createTime({ air, world, fx, fire, ruin, blast, hole, twister, s
   }
 
   // --- going back over it ---
-  let phase = 'idle', frac = 0, speed = 0, wound = false, backFor = 0, pressed = false, heldFor = 0, fresh = false, woundNow = false, most = 1;
+  let phase = 'idle', frac = 0, speed = 0, wound = false, backFor = 0, pressed = false, heldFor = 0, fresh = false, woundNow = false, most = 1, stoppedFor = 0;
   const treeNow = new Map();
   const put = (e, f) => {
     // the pieces of an entry, somewhere between as it left them (f 0) and as it found them (f 1)
@@ -269,7 +271,7 @@ export function createTime({ air, world, fx, fire, ruin, blast, hole, twister, s
   function stop(feet, tip) {
     // (what has happened since the last entry is written down first, the ground with it, so that nothing is left out of what can be gone back over)
     since = CELLS_EVERY; note(Math.max(acc, 1e-3)); acc = 0;
-    phase = 'still'; frac = 0; speed = 0; wound = false; backFor = 0; most = Math.max(1, log.length);
+    phase = 'still'; frac = 0; speed = 0; wound = false; backFor = 0; most = Math.max(1, log.length); stoppedFor = 0;
     centre.set(tip?.x ?? feet.x, tip?.y ?? feet.y, tip?.z ?? feet.z);
     inkFor = 0.09; wave = 0; negT = 0;
     for (let i = 0; i < MOTES; i++) {
@@ -298,6 +300,8 @@ export function createTime({ air, world, fx, fire, ruin, blast, hole, twister, s
     get back() { return phase === 'back' && log.length ? speed : 0; },
     /** How much of what is written down is still ahead of where time now stands (1: none wound back; 0: all of it). */
     get left() { return phase === 'idle' ? 0 : Math.min(1, log.length / most); },
+    /** How much of the time it may stay stopped is left (1: just stopped; 0: it goes on). */
+    get remains() { return phase === 'idle' ? 0 : Math.max(0, 1 - stoppedFor / LASTS); },
     // (stopped, the colour is drained nearly to black and white, a little cold, so that fire is still a little fire;
     // toward old gold while it winds back)
     get dark() { return on * 0.9; },
@@ -350,6 +354,8 @@ export function createTime({ air, world, fx, fire, ruin, blast, hole, twister, s
     /** Before the world is drawn: if time is being wound back, the world is put back by so much. */
     before(dt) {
       real += dt; went = 0;
+      // (it does not stay stopped for ever: so long, wound back or not, and it goes on of itself)
+      if (phase !== 'idle') { stoppedFor += dt; if (stoppedFor >= LASTS) { woundNow = false; letGo(); cues.push('go'); } }
       if (phase === 'back') {
         backFor += dt;
         speed = 0.6 + 2.6 * Math.min(1, backFor / 3.5) ** 1.5;
