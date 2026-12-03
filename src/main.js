@@ -261,6 +261,8 @@ say('Raising the walls');
 await turn();
 const ruin = q.has('noruin') || duelling ? null : await createRuin({ air, meadow: world, scene, fx, say, turn, slowCard: Number(q.get('slowcard')) || 1, share0: grade.name === 'low' ? 0.6 : grade.name === 'medium' ? 1 : 2, rung0: grade.name === 'low' ? 1 : 0 }).catch((e) => { console.warn('no buildings:', e); return null; });
 if (ruin) world.blockers = (f) => { ruin.block(f); world.capBlock?.(f); };
+// (in the city, what is built can be stood on: a roof come down on, a floor under it when the roof is gone, a car)
+if (ruin && CITY) { const walk = world.walk.bind(world); world.walk = (x, z, y) => { const g = walk(x, z, y), t = y === undefined ? null : ruin.floor(x, z, y); return t !== null && t > g ? t : g; }; }
 // (no WebGPU, or it failed: the meadow and the spells are all there, the buildings are not, and they are told why)
 else if (!q.has('noruin') && !duelling) lack('No buildings here: this browser has no WebGPU');
 lap('ruin');

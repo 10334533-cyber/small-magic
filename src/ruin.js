@@ -411,6 +411,33 @@ export async function createRuin({ air, meadow, scene, fx, say, turn, slowCard =
     for (const [r, n] of hips) if (n > most) { most = n; best = r; }
     for (const k of gKs) if (gOn[k] && find(k) !== best) golemDrop(k, vel);
   };
+  // ---- for whoever walks: what is built, by the squares of ground it was built over ----
+  // Only what still stands where it was built stops them, so each piece is looked for where it was built: the pieces
+  // over each square of six metres are listed once, and a step looks at those of its own square, not at all of them
+  // (the city is twenty thousand). A piece that lies square is in it; and, in the city, one turned about the upright
+  // alone, as the round tower's walls and glass are (they were walked through). yawC, yawS: how each is turned.
+  const yawC = new Float32Array(ids.length).fill(1), yawS = new Float32Array(ids.length), radK = new Float32Array(ids.length), STAND = 6;
+  ids.forEach((i, k) => { const z = s.pieces[i].size; radK[k] = 0.5 * Math.hypot(z[0], z[1], z[2]); });
+  const standKey = (x, y) => (Math.floor(x / STAND) + 4096) * 8192 + Math.floor(y / STAND) + 4096;
+  let stood = null;
+  const standing = () => {
+    if (stood) return stood;
+    stood = new Map();
+    ids.forEach((i, k) => {
+      const pc = s.pieces[i], q = pc.rot;
+      if (pc.mat === 'earth' || pc.role === 'pillar' || pc.role === 'tree') return;
+      if (pc.manual) {
+        if (!CITY || Math.abs(q[0]) > 1e-4 || Math.abs(q[1]) > 1e-4 || Math.abs(q[3]) > 0.99999) return;
+        yawC[k] = 1 - 2 * q[2] * q[2]; yawS[k] = 2 * q[2] * q[3];
+      }
+      const ex = Math.abs(yawC[k]) * pc.size[0] / 2 + Math.abs(yawS[k]) * pc.size[1] / 2 + 0.65, ey = Math.abs(yawS[k]) * pc.size[0] / 2 + Math.abs(yawC[k]) * pc.size[1] / 2 + 0.65;
+      for (let a = Math.floor((pc.pos[0] - ex) / STAND); a <= Math.floor((pc.pos[0] + ex) / STAND); a++) for (let c = Math.floor((pc.pos[1] - ey) / STAND); c <= Math.floor((pc.pos[1] + ey) / STAND); c++) {
+        const key = (a + 4096) * 8192 + c + 4096, l = stood.get(key);
+        if (l) l.push(k); else stood.set(key, [k]);
+      }
+    });
+    return stood;
+  };
   /** Whether a piece (as the structure numbers them) is held fast: it is the ground, or its company has not been let go. */
   const heldFast = (id) => { const k = kOf.get(id); if (k === undefined) return true; const C = comps[compOf[k]]; return !C || !C.live; };
   const partOfK = new Int32Array(ids.length), logK = new Uint8Array(ids.length), groves = [], PT = air.parts, PW = PT.W, Ph = (v) => [v[0], -v[2], v[1]];
@@ -1225,17 +1252,39 @@ export async function createRuin({ air, meadow, scene, fx, say, turn, slowCard =
     /** Whoever walks is kept out of what still stands where it was built (f: their feet, moved if need be). What has fallen, or is only set down, they walk through. */
     block(f) {
       const r = 0.3;
-      for (let k = 0; k < ids.length; k++) {
-        const pc = s.pieces[ids[k]];
-        if (pc.manual || partOfK[k]) continue;
-        const hx = pc.size[0] / 2 + r, hy = pc.size[1] / 2 + r, dx = f.x - pos[k * 3], dy = -f.z - pos[k * 3 + 1];
-        if (Math.abs(dx) >= hx || Math.abs(dy) >= hy) continue;
-        if (!(gLive && gOn[k]) && Math.abs(pos[k * 3] - pc.pos[0]) + Math.abs(pos[k * 3 + 1] - pc.pos[1]) + Math.abs(pos[k * 3 + 2] - pc.pos[2]) > 0.15) continue;
+      const keep = (k) => {
+        const pc = s.pieces[ids[k]], mine = gLive && gOn[k];
+        if (partOfK[k]) return;
+        const dx = f.x - pos[k * 3], dy = -f.z - pos[k * 3 + 1], c = yawC[k], sn = yawS[k], lx = dx * c + dy * sn, ly = dy * c - dx * sn, hx = pc.size[0] / 2 + r, hy = pc.size[1] / 2 + r;
+        if (Math.abs(lx) >= hx || Math.abs(ly) >= hy) return;
+        if (!mine && Math.abs(pos[k * 3] - pc.pos[0]) + Math.abs(pos[k * 3 + 1] - pc.pos[1]) + Math.abs(pos[k * 3 + 2] - pc.pos[2]) > 0.15) return;
         const top = pos[k * 3 + 2] + pc.size[2] / 2;
-        if (top < f.y + 0.45 || top - pc.size[2] > f.y + 1.7) continue;
-        const px = hx - Math.abs(dx), py = hy - Math.abs(dy);
-        if (px < py) f.x += Math.sign(dx || 1) * px; else f.z -= Math.sign(dy || 1) * py;
+        if (top < f.y + 0.45 || top - pc.size[2] > f.y + 1.7) return;
+        const px = hx - Math.abs(lx), py = hy - Math.abs(ly);
+        // (deep in something broad, a floor come down on or a roof fallen through: they are not thrown out of its
+        // side, metres off, all at once. They are in it, and walk out of it.)
+        if (!mine && Math.min(px, py) > 1.3) return;
+        const ex = px < py ? Math.sign(lx || 1) * px : 0, ey = px < py ? 0 : Math.sign(ly || 1) * py;
+        f.x += ex * c - ey * sn; f.z -= ex * sn + ey * c;
+      };
+      const list = standing().get(standKey(f.x, -f.z));
+      if (list) for (let n = 0; n < list.length; n++) keep(list[n]);
+      // (the golem's pieces go where it goes: they are not where they were built)
+      if (gLive) for (const k of gKs) if (gOn[k]) keep(k);
+    },
+    /** What can be stood on at a place, by feet at height y: the top of the highest broad piece still standing there (a slab of a floor or a roof, the house on a roof, a car) that is not above a step up from them; or null. */
+    floor(x, z, y) {
+      const list = standing().get(standKey(x, -z));
+      if (!list) return null;
+      let best = null;
+      for (let n = 0; n < list.length; n++) {
+        const k = list[n], pc = s.pieces[ids[k]];
+        if (yawS[k] !== 0 || pc.size[0] < 1.6 || pc.size[1] < 1.6 || Math.abs(x - pos[k * 3]) > pc.size[0] / 2 || Math.abs(-z - pos[k * 3 + 1]) > pc.size[1] / 2) continue;
+        if (Math.abs(pos[k * 3] - pc.pos[0]) + Math.abs(pos[k * 3 + 1] - pc.pos[1]) + Math.abs(pos[k * 3 + 2] - pc.pos[2]) > 0.15) continue;
+        const top = pos[k * 3 + 2] + pc.size[2] / 2;
+        if (top <= y + 0.6 && (best === null || top > best)) best = top;
       }
+      return best;
     },
     /** How far along a line from o (the meadow's own measures) the first block is, within `max`; or null. */
     ray(o, d, max) {
@@ -1245,7 +1294,9 @@ export async function createRuin({ air, meadow, scene, fx, say, turn, slowCard =
         P.set(po[0] - pos[k * 3], po[1] - pos[k * 3 + 1], po[2] - pos[k * 3 + 2]);
         // (a quick look first: is the line anywhere near it)
         const along = -(P.x * d.x + P.y * -d.z + P.z * d.y);
-        if (along < -1 || along > best.t + 1) continue;
+        if (along < -1 - radK[k] || along > best.t + 1 + radK[k]) continue;
+        // (nor is it turned to unless the line passes within its reach)
+        if (P.x * P.x + P.y * P.y + P.z * P.z - (along * along) / (d.x * d.x + d.y * d.y + d.z * d.z || 1) > (radK[k] + 0.05) * (radK[k] + 0.05)) continue;
         local(k, P, loc); local(k, P.set(d.x, -d.z, d.y), dl);
         let t0 = 0, t1 = best.t, hit = true;
         for (let a = 0; a < 3 && hit; a++) {
@@ -1264,8 +1315,9 @@ export async function createRuin({ air, meadow, scene, fx, say, turn, slowCard =
     touches(p, r) {
       const pp = toPhys(p);
       for (let k = 0; k < ids.length; k++) {
-        const h = s.pieces[ids[k]].size;
-        local(k, P.set(pp[0] - pos[k * 3], pp[1] - pos[k * 3 + 1], pp[2] - pos[k * 3 + 2]), loc);
+        const h = s.pieces[ids[k]].size, qx = pp[0] - pos[k * 3], qy = pp[1] - pos[k * 3 + 1], qz = pp[2] - pos[k * 3 + 2], far = radK[k] + r;
+        if (qx * qx + qy * qy + qz * qz > far * far) continue;
+        local(k, P.set(qx, qy, qz), loc);
         const dx = Math.max(Math.abs(loc.x) - h[0] / 2, 0), dy = Math.max(Math.abs(loc.y) - h[1] / 2, 0), dz = Math.max(Math.abs(loc.z) - h[2] / 2, 0);
         if (dx * dx + dy * dy + dz * dz < r * r) return true;
       }

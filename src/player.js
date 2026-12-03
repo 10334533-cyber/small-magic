@@ -61,7 +61,10 @@ export class Walker {
     const g = (w.walk ?? w.ground)(f.x, f.z, f.y), kit = this.kit;
     if (!kit) {
       if (this.grounded) {
-        if (inp.jump) { this.vel.y = 4.6; this.grounded = false; this.air = 0; } else f.y = g;
+        if (inp.jump) { this.vel.y = 4.6; this.grounded = false; this.air = 0; }
+        // (the ground gone from under them, as off the edge of a roof stood on: they fall, and are not set down on the street all at once)
+        else if (f.y - g > 0.8) { this.grounded = false; this.air = 0; this.vel.y = 0; }
+        else f.y = g;
       }
       if (!this.grounded) {
         this.vel.y -= 12.5 * dt; f.y += this.vel.y * dt; this.air += dt;
