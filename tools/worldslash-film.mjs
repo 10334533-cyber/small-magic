@@ -14,6 +14,8 @@ const b = await chromium.launch({ executablePath: process.env.CHROME, headless: 
 const p = await b.newPage({ viewport: { width: W, height: H } });
 const errors = [];
 p.on('pageerror', (e) => errors.push(e.message.slice(0, 400)));
+// (a shader that does not compile is said on the console, not thrown: a black picture is not to be taken for a dark frame)
+p.on('console', (m) => { const t = m.text(); if (/Shader Error|not compiled|program not valid/.test(t)) errors.push(t.slice(0, 600)); });
 await p.addInitScript(() => { try { localStorage.removeItem('small-magic.mahoraga'); } catch { /* */ } });
 await p.goto(`${url}?capture&nopad&nosound`);
 await p.waitForFunction(() => window.lab?.mahoraga?.ready, null, { timeout: 180000 });
