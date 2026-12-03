@@ -596,12 +596,12 @@ export function createPage(renderer, samples = 4) {
             vec2 pc = cAB * (0.04 + 0.92 * h1) + ln * sgn * (0.006 + (0.02 + 0.2 * fract(h2 * 7.0) * fract(h2 * 7.0)) * ky) + ld * (hash(vec2(fi, 12.7)) - 0.5) * 0.05 * ky;
             float tilt = (hash(vec2(fi, 5.5)) - 0.5) * 1.1 + sgn * 0.3 * ky + (hash(vec2(fi, fs)) - 0.5) * 0.25;
             vec2 dr = ld * cos(tilt) + ln * sin(tilt), q = cP - pc;
-            float x = dot(q, dr), y = dot(q, vec2(-dr.y, dr.x)), len = 0.02 + 0.075 * hash(vec2(fi, 6.6)), wid = 0.002 + 0.0042 * hash(vec2(fi, 7.7));
-            if (mod(fi, 5.0) > 3.5) sliver = max(sliver, max(step(abs(x) / (len * 0.55) + abs(y) / (wid * 0.7), 1.0), step(abs(y) / (len * 0.55) + abs(x) / (wid * 0.7), 1.0)));
-            else sliver = max(sliver, step(abs(x) / len + abs(y) / wid, 1.0));
+            float x = dot(q, dr), y = dot(q, vec2(-dr.y, dr.x)), len = 0.02 + 0.075 * hash(vec2(fi, 6.6)), wid = 0.002 + 0.0042 * hash(vec2(fi, 7.7)); float keepS = 1.0; if (palW > 0.5) { keepS = step(mod(fi, 3.0), 0.5); len *= 1.7; wid = wid * 3.2 + 0.005; }
+            if (mod(fi, 5.0) > 3.5) sliver = max(sliver, keepS * max(step(abs(x) / (len * 0.55) + abs(y) / (wid * 0.7), 1.0), step(abs(y) / (len * 0.55) + abs(x) / (wid * 0.7), 1.0)));
+            else sliver = max(sliver, keepS * step(abs(x) / len + abs(y) / wid, 1.0));
           }
           // (a burst of rays from the middle of the cut, long along it and short across, every ray new each beat)
-          vec2 bq = cP - cAB * 0.5; float br = length(bq), ba = atan(dot(bq, ln), dot(bq, ld)), bt = ba / 6.2832 * 120.0 + hash(vec2(fo, 7.0));
+          vec2 bq = cP - cAB * 0.5; float br = length(bq), ba = atan(dot(bq, ln), dot(bq, ld)), bt = ba / 6.2832 * mix(120.0, 26.0, palW) + hash(vec2(fo, 7.0));
           float rid = floor(bt), rh = hash(vec2(rid, fo + 9.0)), rr = (0.04 + 0.62 * rh * rh) * (0.22 + 0.78 * abs(cos(ba))) * (0.75 + 0.45 * ky);
           float burst = step(0.004, br) * step(br, rr) * step(0.3, rh) * step(abs(fract(bt) - 0.5) * 2.0, (0.25 + 0.6 * hash(vec2(rid, 3.0))) * (1.0 - br / rr));
           burst = max(burst, exp(-br / 0.016));
@@ -650,18 +650,46 @@ export function createPage(renderer, samples = 4) {
             c = mix(c, LIGHT, cGap);
           }
           if (palW > 0.0) {
-            // Black and white, as drawn with charcoal: flecks of the other tone in strokes that run out from the middle
-            // of the cut, new each beat. And every colour in turn where it is cut: in what is thrown from the line, in
-            // the rays of the burst, and in a fringe to either side of the line itself.
+            // Black and white, in flat shapes and nothing fine: what is dark in black on white, or what is bright in white
+            // on black, by turns. Broad wedges of charcoal come in from the edges of the view toward the middle of the cut,
+            // hatched coarsely. And the cut itself is a black blade across the picture, pointed at both ends, with light
+            // split about it as through a prism: each colour a little further out than the last, running along it, a film
+            // of colours that shifts; and the picture itself is parted by it, so that every shape near the cut has an
+            // edge of red on one side and of blue on the other.
+            vec2 dn = ln / asp0; float near = exp(-abs(sd) / 0.42), disp = (0.003 + 0.012 * min(ky, 1.0)) * (0.3 + 0.7 * near);
+            float lc = dot(textureLod(tDrawn, at, 0.0).rgb, vec3(0.3, 0.59, 0.11)) + 0.02;
+            vec3 L3 = lum * vec3((dot(textureLod(tDrawn, at + dn * disp, 0.0).rgb, vec3(0.3, 0.59, 0.11)) + 0.02) / lc, 1.0, (dot(textureLod(tDrawn, at - dn * disp, 0.0).rgb, vec3(0.3, 0.59, 0.11)) + 0.02) / lc);
             vec2 gq = cP - cAB * 0.5; float ga = atan(gq.y, gq.x), gr = length(gq);
-            float stroke = step(0.7, hash(vec2(floor(ga * 300.0), floor(gr * 2.2 + fo * 1.7)))) * (0.4 + 0.6 * hash(floor(gl_FragCoord.xy * 0.5) + fo)) * smoothstep(0.16, 0.7, gr);
-            if (mode < 3.5) c = mix(c, vec3(1.0) - c, stroke * (mode > 1.5 && mode < 2.5 ? 0.7 : 0.2) * palW);
-            vec3 iris = 0.5 + 0.5 * cos(6.2832 * (hh * 1.9 + sd * 4.0 + fs * 0.07 + vec3(0.0, 0.33, 0.67)));
-            float thrown = mode < 1.5 ? 0.0 : mode < 3.5 ? max(sliver, burst * step(0.6, ky) * step(mode, 2.5) + burst * step(2.5, mode)) : 0.0;
-            c = mix(c, iris * (mode < 2.5 ? 0.85 : 1.25), min(thrown, 1.0) * 0.9 * palW);
-            float fringe = exp(-abs(sd) / (0.02 + 0.03 * ky)) * win * (1.0 - core);
-            c = mode < 2.5 ? mix(c, iris, fringe * 0.55 * palW) : mode < 3.5 ? c + iris * fringe * 0.7 * palW : c;
-            if (mode < 3.5) c = mix(c, vec3(mode > 1.5 && mode < 2.5 ? 0.0 : 1.0), core * palW);
+            float wc = ga / 6.2832 * 24.0 + hash(vec2(fo, 2.0)), wi = floor(wc), wh = hash(vec2(wi, fo * 1.3 + 4.0)), win0 = 0.2 + 0.45 * hash(vec2(wi, 9.0 + fo));
+            float wedge = step(0.52, wh) * step(abs(fract(wc) - 0.5) * 2.0, 0.9 * smoothstep(win0, win0 + 0.5, gr));
+            float ha = 0.7 + 1.6 * hash(vec2(fo, 6.0)), coarse = step(0.32, fract((gl_FragCoord.x * cos(ha) + gl_FragCoord.y * sin(ha)) * (1080.0 / uSize.y) / 17.0));
+            vec3 bw = c;
+            if (mode < 1.5) {
+              bw = smoothstep(vec3(0.34), vec3(0.38), L3);
+              bw = mix(bw, vec3(1.0), exp(-abs(sd) / (0.012 + 0.07 * ky)) * win * 0.9);
+            } else if (mode < 2.5) {
+              float aft = step(0.6, ky), d0 = aft > 0.5 ? 0.22 : 0.3;
+              bw = smoothstep(vec3(d0), vec3(d0 + 0.03), L3);
+              bw *= 1.0 - wedge * (0.55 + 0.45 * coarse);
+              bw = mix(bw, vec3(0.0), max(sliver, aft * burst));
+            } else if (mode < 3.5) {
+              float th = 0.2 + 0.13 * hash(vec2(fo, 5.0));
+              // (the dark: the blink turned about. What is dark in the view, in white; all the rest, the sky with it, black)
+              bw = (1.0 - smoothstep(vec3(th), vec3(th + 0.04), L3)) * 0.94;
+              bw = max(bw, vec3(wedge * 0.12));
+              bw = mix(bw, vec3(1.0), max(max(sliver, burst), cGap));
+            }
+            if (mode < 3.5) {
+              float tp = fs * 0.3, hx = hh * 2.0 - 1.0, taper = pow(max(1.0 - hx * hx * 0.97, 0.0), 0.6) * win;
+              float wv = (0.06 + 0.075 * min(ky, 1.0)) * taper + 1e-4, y = sd / wv, ay = abs(y);
+              vec3 split = vec3(exp(-pow((y - 0.3) / 0.17, 2.0)), exp(-pow((ay - 0.47) / 0.16, 2.0)), exp(-pow((y + 0.32) / 0.17, 2.0)));
+              vec3 film = 0.5 + 0.5 * cos(6.2832 * (ay * 1.3 + hh * 2.1 + tp + 0.22 * sin(hh * 21.0 + tp * 5.0) + 0.12 * sin(sd * 60.0 - tp * 7.0) + vec3(0.0, 0.33, 0.67)));
+              split = mix(split, film * exp(-pow((ay - 0.55) / 0.34, 2.0)), 0.6) * step(0.002, taper) * (0.78 + 0.22 * sin(hh * 38.0 + tp * 9.0) * sin(hh * 12.0 - tp * 6.0));
+              float most = max(max(split.r, split.g), split.b), blade = (1.0 - smoothstep(0.07, 0.12, ay)) * step(0.002, taper);
+              // (on white it is laid as colour; on black it is light)
+              bw = mode > 1.5 && mode < 2.5 ? mix(bw, split / max(most, 0.001), min(most, 1.0) * 0.9) : bw + split * 1.9;
+              c = mix(bw, vec3(0.0), blade);
+            }
           }
         }
         // The game's circle round the view, from the instant it is let go: written round in two frames, turning a

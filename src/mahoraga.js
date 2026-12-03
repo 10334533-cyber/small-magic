@@ -1860,9 +1860,9 @@ function createShikigami({ air, world, ruin, fx, fire, scene, camera, walker, en
     // (the line: where it was on the picture when he cut, and it stays there; drawn across in three frames)
     if (!post.on) cutLine();
     { const s2 = smooth(t, 0, 0.05); post.a.set(cutEnds.x, cutEnds.y); post.b.set(cutEnds.x + (cutEnds.z - cutEnds.x) * s2, cutEnds.y + (cutEnds.w - cutEnds.y) * s2); }
-    // (a new beat of it every two frames or so: the hatching laid another way, the rays new; what is thrown goes on smoothly between)
+    // (a new beat of it every four frames: the shapes laid anew, the rays new; what is thrown, and the colours about the line, go on smoothly between)
     post.on = true;
-    post.frame = 5 + t * 26;
+    post.frame = 5 + t * 15;
     if (t < 0.05) { post.mode = 1; post.k = t / 0.05; }
     else if (t < 0.085) { post.mode = 2; post.k = 0.1; }
     else if (t < 0.335) { post.mode = 3; post.k = (t - 0.085) / 0.25; }
