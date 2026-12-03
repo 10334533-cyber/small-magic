@@ -389,10 +389,12 @@ export async function loadBody({ air, url = './models/lize.bin', face = './model
      * Stands her. `at` the ground under her and `yaw` the way she faces; `hips` [x, y, z] how her hips are moved (m)
      * and `hipTurn` [pitch, yaw, roll] (degrees); `spine`, `chest`, `neck`, `head` how each is turned; `armL`, `armR`
      * { at: [x, y, z] as she faces (m), bend, clav, hand }; `legL`, `legR` { at: a point in the world for the ankle,
-     * bend (as she faces), pitch, yaw }; `dt` how long since the last (s), for what swings.
+     * bend (as she faces), pitch, yaw }; `dt` how long since the last (s), for what swings. `lean`: all of her turned
+     * so (a quaternion, in the world), about her middle, `pivot` (m) over `at`: head over heels, or over on her side.
      */
     pose(p) {
       root.position.set(p.at.x, p.at.y, p.at.z); root.rotation.set(0, p.yaw, 0); rig.scale.setScalar(scale * api.size);
+      if (p.lean) { const h = p.pivot ?? 1; root.quaternion.premultiply(p.lean); a.set(0, h, 0).applyQuaternion(p.lean); root.position.set(p.at.x - a.x, p.at.y + h - a.y, p.at.z - a.z); }
       for (const bn of posed) bn.quaternion.identity();
       B.Hips.position.set(REST.Hips.x + (p.hips?.[0] ?? 0), REST.Hips.y + (p.hips?.[1] ?? 0), REST.Hips.z + (p.hips?.[2] ?? 0));
       turnLocal(B.Hips, p.hipTurn); turnLocal(B.Spine, p.spine); turnLocal(B.Chest, p.chest); turnLocal(B.Neck, p.neck); turnLocal(B.Head, p.head);

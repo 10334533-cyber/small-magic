@@ -15,6 +15,8 @@ const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 const lerp = THREE.MathUtils.lerp, clamp = THREE.MathUtils.clamp, TAU = Math.PI * 2;
 const smooth = (x, a, b) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 const PALE = new THREE.Color(0.56, 0.82, 1.0);
+/** Held by something: how far over his feet the middle of him is, that he is turned about (m). */
+const HELD_AT = 1.0;
 
 export async function createMageFigure({ scene, air }) {
   // (his cloak and robe hang looser than her veil, and his legs keep both out of them)
@@ -38,7 +40,11 @@ export async function createMageFigure({ scene, air }) {
     body: fig,
     /** Where a spell leaves him: his staff's crystal, in the world; and his free hand. */
     held: { heart(out) { return out.copy(heart); }, hand(out) { return body.palmAt('L', out); } },
-    /** Where you are and what you are doing: { x, y, z, yaw, vx, vz, grounded, circle, kick, colour, power }. */
+    /**
+     * Where you are and what you are doing: { x, y, z, yaw, vx, vz, grounded, circle, kick, colour, power }.
+     * `carried`: { lean } when something has hold of you and you lie as it has you: all of you turned so (a
+     * quaternion, in the world) about your middle; your free arm up to what has you, your legs trailing.
+     */
     drive(o) {
       Object.assign(s, o);
       if (o.colour) colour.set(o.colour).multiplyScalar(0.55 + 0.5 * Math.min(2, o.power ?? 1)); else colour.copy(PALE);
@@ -73,7 +79,13 @@ export async function createMageFigure({ scene, air }) {
         out.copy(at).addScaledVector(left, sx * 0.085 + dx * along).addScaledVector(fwd, dz * along + 0.015).setY(at.y + ANKLE + lift);
         return pitch;
       };
-      const pitchL = foot(0, footL), pitchR = foot(1, footR);
+      let pitchL = foot(0, footL), pitchR = foot(1, footR);
+      const lean = s.carried?.lean ?? null;
+      if (lean) {
+        // (held: his feet are under him as he is turned, not under where he is; his legs all but straight, one a little before the other)
+        for (const [k, out] of [[0, footL], [1, footR]]) out.set(0, 0, 0).addScaledVector(left, (k ? -1 : 1) * 0.1).addScaledVector(fwd, k ? -0.14 : 0.1).setY(ANKLE + (k ? 0.04 : 0.14) - HELD_AT).applyQuaternion(lean).add(at).setY(out.y + HELD_AT);
+        pitchL = pitchR = 30;
+      }
       const step = Math.sin(gait * TAU * 2), swing = Math.sin(gait * TAU);
       // ---- how he stands: lower and forward as he runs, sunk as he lands, back in the air ----
       W.hipsY = -0.02 - 0.035 * moving * Math.abs(step) * (0.5 + 0.5 * run) - 0.1 * landed - 0.03 * raise + 0.004 * Math.sin(breath * 1.7);
@@ -88,6 +100,8 @@ export async function createMageFigure({ scene, air }) {
       // (his left arm: it hangs and swings as he goes; out a little in the air; forward, open, as a spell gathers)
       W.lx = 0.25 + 0.12 * air_ - 0.03 * raise; W.ly = 0.9 + 0.2 * air_ + 0.36 * raise; W.lz = 0.02 + 0.2 * moving * swing * (0.5 + 0.5 * run) + 0.34 * raise;
       W.lz -= 0.3 * dashK; W.ly -= 0.1 * dashK * air_; W.lx += 0.06 * dashK; W.rz += 0.06 * dashK; W.sz += 0.3 * dashK; W.head -= 14 * dashK;
+      // (held: his back arched, his free arm up over his head to what has him, his staff trailed)
+      if (lean) { W.chest = -16; W.chestYaw = 0; W.head = -18; W.lx = 0.13; W.ly = 1.78; W.lz = 0.08; W.rx = -0.34; W.ry = 1.02; W.rz = -0.06; W.sx = -0.2; W.sy = 0.55; W.sz = -0.8; W.hipsY = 0; }
       const k = Math.min(1, dt * (13 + 12 * dashK)); for (const key in P) P[key] += (W[key] - P[key]) * k;
       const armL = { at: [P.lx, P.ly, P.lz], bend: [1, -0.3, -1] };
       if (reachT) {
@@ -95,12 +109,12 @@ export async function createMageFigure({ scene, air }) {
         tmp.copy(reachT.target).sub(at); const rx2 = tmp.dot(left), rz2 = tmp.dot(fwd), l = Math.hypot(rx2, tmp.y - 1.4, rz2) || 1, far = 0.52;
         armL.at = [0.17 + (rx2 / l) * far, 1.4 + ((tmp.y - 1.4) / l) * far, (rz2 / l) * far]; reachT = null;
       }
-      body.pose({ dt, at, yaw: s.yaw, hips: [0, P.hipsY, P.hipsZ], hipTurn: [P.chest * 0.25, P.chestYaw * 0.3, 0], spine: [P.chest * 0.3, P.chestYaw * 0.3, 0], chest: [P.chest * 0.45, P.chestYaw * 0.4, 0],
+      body.pose({ dt, at, yaw: s.yaw, lean, pivot: HELD_AT, hips: [0, P.hipsY, P.hipsZ], hipTurn: [P.chest * 0.25, P.chestYaw * 0.3, 0], spine: [P.chest * 0.3, P.chestYaw * 0.3, 0], chest: [P.chest * 0.45, P.chestYaw * 0.4, 0],
         neck: [P.head * 0.4 - P.chest * 0.3, -P.chestYaw * 0.4, 0], head: [P.head * 0.6 - P.chest * 0.3, -P.chestYaw * 0.4, 0],
         armR: { at: [P.rx, P.ry, P.rz], bend: [-1, -0.5, -0.7] }, armL,
         legL: { at: footL, bend: [0.1, 0, 1], pitch: pitchL }, legR: { at: footR, bend: [-0.1, 0, 1], pitch: pitchR } });
       // ---- his staff: in his right hand, his hand closed round the way it stands; its crystal where a spell leaves ----
-      dirW.set(0, 0, 0).addScaledVector(left, P.sx).addScaledVector(UP, P.sy).addScaledVector(fwd, P.sz).normalize();
+      dirW.set(0, 0, 0).addScaledVector(left, P.sx).addScaledVector(UP, P.sy).addScaledVector(fwd, P.sz).normalize(); if (lean) dirW.applyQuaternion(lean);
       body.hand('R', 'grip', dirW, palm);
       staff.position.copy(palm); staff.quaternion.setFromUnitVectors(UP, dirW).multiply(qYaw.setFromAxisAngle(UP, s.yaw));
       heart.copy(palm).addScaledVector(dirW, TIP);

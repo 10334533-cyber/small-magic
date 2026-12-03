@@ -784,7 +784,7 @@ function tick(dt) {
     if (me.body.visible) {
       // (a spell that is poured is neither gathered nor thrown: his arms are not raised for it)
       const pours = Boolean(SPELLS[spells?.selected ?? 0]?.pour);
-      me.drive({ x: walker.feet.x, y: walker.feet.y, z: walker.feet.z, yaw: walker.yaw, vx: walker.vel.x, vz: walker.vel.z, grounded: walker.grounded, circle: pours ? 0 : spellNow.circle, kick: pours ? 0 : spellNow.kick, dash: hop.t > 0 ? 1 : 0, pour: Boolean(spells?.cast.pour), colour: spellNow.colour, power: spellNow.power });
+      me.drive({ carried: lize?.carried ?? null, x: walker.feet.x, y: walker.feet.y, z: walker.feet.z, yaw: walker.yaw, vx: walker.vel.x, vz: walker.vel.z, grounded: walker.grounded, circle: pours ? 0 : spellNow.circle, kick: pours ? 0 : spellNow.kick, dash: hop.t > 0 ? 1 : 0, pour: Boolean(spells?.cast.pour), colour: spellNow.colour, power: spellNow.power });
       me.update(dt * pace, camera);
       if (melee?.on) me.swing?.(melee.anim);
       // (space grabbed: the staff slung, the hand on it)
