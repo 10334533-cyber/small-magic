@@ -12,10 +12,16 @@
 //   began(move), ended(move, hit)   told as each thing he does begins and is over
 //   mend(full), punish(kind), plantFor(s), aborts(move, u, dist)
 //
+//   follow(move, hit, senses, n)   part-way through a blow: what it runs on into, if anything (his strings)
+//
+// His blows run on into one another: a cut comes back as a backhand, a backhand goes over into a chop, or under into a
+// rising cut that takes whoever it finds off the ground, and then he is up after them. The more he has learned and the
+// more he is hurt, the longer the string; and each blow of it is quicker than the one before (mahoraga.js).
+//
 // States: stalk, approach, commit, recover, read, guard, punish, mend.
 
 /** How fast he walks (m/s), always; how near he comes. */
-export const WALK = 2.6, NEAR = 3.4;
+export const WALK = 2.9, NEAR = 3.4;
 /** What each thing he does needs: when it lands (s), how far it reaches (m; and how near is too near for it, `near`), how squarely he must face, how far through it (0 to 1) it can still be held back, and how long he is planted after. */
 export const MOVES = {
   swing: { at: 0.68, reach: 5.2, near: 2.2, arc: 0.6, commit: 0.36, plant: 0.35 },
@@ -24,11 +30,22 @@ export const MOVES = {
   stomp: { at: 0.65, reach: 8, arc: 9, commit: 0.4, plant: 0.35 },
   grab: { at: 0.66, reach: 4.6, arc: 0.4, commit: 0.24, plant: 0.1, left: true },
   throw: { at: 1.6, reach: 70, arc: 9, commit: 0, plant: 0.4, left: true },
-  worldcut: { at: 1.5, reach: 55, arc: 9, commit: 0, plant: 0.6 },
+  worldcut: { at: 1.5, reach: 120, arc: 9, commit: 0, plant: 0.6 },
+  // (the cut come back the other way; all the way round him; a thrust, driven a long way; a cut up off the ground, that
+  // takes them into the air; and, once he has learned something of the Cleave, a cut thrown along the ground)
+  backhand: { at: 0.42, reach: 5.3, near: 1.8, arc: 0.8, commit: 0.2, plant: 0.3 },
+  whirl: { at: 0.75, reach: 5.6, arc: 9, commit: 0.3, plant: 0.5 },
+  lunge: { at: 0.6, reach: 10.5, near: 4.4, arc: 0.6, commit: 0.3, plant: 0.45 },
+  rise: { at: 0.55, reach: 4.9, near: 1.6, arc: 0.55, commit: 0.3, plant: 0.4 },
+  wave: { at: 0.55, reach: 50, near: 8, arc: 0.5, commit: 0.3, plant: 0.3 },
+  // (his foot, driven into them: it sends them a long way)
+  kick: { at: 0.5, reach: 4.4, arc: 0.5, commit: 0.3, plant: 0.4 },
 };
+/** What each blow may run on into. */
+const FOLLOWS = { swing: ['backhand', 'backhand', 'rise', 'kick'], backhand: ['chop', 'rise', 'whirl', 'swing', 'kick'], punch: ['rise', 'backhand', 'swing', 'kick'], lunge: ['backhand', 'whirl', 'rise'], rise: ['chop', 'backhand'], kick: ['lunge'] };
 /** How far a burst carries him at most; how long he must be planted after one (with whatever he struck at the end of it). */
 /** (`drawn`: the blade is drawn back as he comes, so much of the cut (s) done with when he is there: to back away from him is not enough. `step`: how far he drives on into it, m.) */
-export const BURST = { far: 12, least: 2.6, coil: 0.35, takes: 0.5, plant: 0.8, every: 3, drawn: 0.4, step: 1.4 };
+export const BURST = { far: 12, least: 2.6, coil: 0.35, takes: 0.5, plant: 0.8, every: 2.5, drawn: 0.4, step: 1.4 };
 const LEAP_FROM = 18, ENRAGED = 0.65, MEND = 1.2, MEND_EVERY = 5, PUNISH_EVERY = 5;
 
 export const createSenses = () => ({
@@ -37,7 +54,7 @@ export const createSenses = () => ({
 });
 
 export function createMind({ random = Math.random } = {}) {
-  const cool = { burst: 1.5, leap: 3, throw: 5, stomp: 0, grab: 6, guard: 0, cut: 6, parry: 0, dodge: 0 };
+  const cool = { burst: 1.5, leap: 3, throw: 5, stomp: 0, grab: 6, guard: 0, cut: 6, parry: 0, dodge: 0, lunge: 2, whirl: 2, rise: 3, wave: 4 };
   const order = { move: '', side: 1, second: false, drawn: 0 };
   let state = 'stalk', think = 0, plant = 0, read = 0, mending = 0, full = false, mendWait = 0, struck = 0, most = 1, waiting = 0, punishing = 0, punishWait = 0, punishKind = '', burstNext = false, dealt = null, last = '', held = 0;
   const recent = ['', ''];
@@ -53,14 +70,14 @@ export function createMind({ random = Math.random } = {}) {
   function blow(s, list) {
     for (const again of [false, true]) {
       let n = 0, pick = '';
-      for (const m of list) { if ((m === last && !again) || (m === 'stomp' && cool.stomp > 0) || !lands(m, s)) continue; n++; if (random() * n < 1) pick = m; }
+      for (const m of list) { if ((m === last && !again) || (m === 'stomp' && cool.stomp > 0) || (m === 'rise' && cool.rise > 0) || !lands(m, s)) continue; n++; if (random() * n < 1) pick = m; }
       if (pick) return pick;
     }
     return '';
   }
   const pause = (s) => {
     const rage = s.hurt > ENRAGED, bold = Math.min(1, s.learned / 16 + s.hurt * 0.5);
-    return (rage ? 0.5 + 0.4 * random() : (0.9 + 0.7 * random()) * (1 - 0.3 * bold)) * (s.general ? 0.5 : 1) * (s.tamed ? 1.3 : 1);
+    return (rage ? 0.35 + 0.3 * random() : (0.7 + 0.5 * random()) * (1 - 0.4 * bold)) * (s.general ? 0.5 : 1) * (s.tamed ? 1.3 : 1);
   };
   function decide(s) {
     if (!s.any) { state = 'stalk'; return null; }
@@ -92,8 +109,12 @@ export function createMind({ random = Math.random } = {}) {
       if (m) { punishing = 0; return give(m); }
       if (canBurst) { punishing = 0; return give('burst'); }
     }
+    // (the Cleave learned to its end: he turns it on the world of his own accord, from as far off as he likes)
+    if (!s.tamed && s.slash >= 4 && cool.cut <= 0 && s.dist > 8 && s.dist < MOVES.worldcut.reach && s.face < 1.2 && s.up < 8) { cool.cut = 16; return give('worldcut'); }
     // over his head, or far off: up after them, or the meadow thrown at them
     if (s.up > 3.5) {
+      // (whoever plays, he goes up to, and fights there as he does on the ground)
+      if (s.player && s.up < 45 && s.dist < 34 && cool.leap <= 0 && !s.nearOwn) { cool.leap = 4.5; return give('skyrush'); }
       if (s.up < 17 && s.dist < LEAP_FROM && cool.leap <= 0 && !s.nearOwn) return give('leap');
       if (cool.throw <= 0 && lands('throw', s)) { cool.throw = 5; return give('throw'); }
       state = 'approach';
@@ -101,15 +122,25 @@ export function createMind({ random = Math.random } = {}) {
     }
     if (s.dist > LEAP_FROM) {
       state = 'approach';
+      if (s.slash >= 2 && cool.wave <= 0 && !s.hidden && lands('wave', s)) return give('wave');
       if (s.dist > 22 && cool.throw <= 0 && waiting > 2.5 && lands('throw', s)) { cool.throw = 7; return give('throw'); }
       if (cool.leap <= 0 && !s.nearOwn && (waiting > 2 || s.fleeing)) return give('leap');
       return null;
     }
     // they draw something in, or back away, or have kept him off too long: he is on them
-    if (canBurst && (s.casting || s.fleeing || waiting > (s.tamed ? 3.5 : 2.4))) return give('burst');
-    // behind him, or close about his feet
-    if (s.dist < 4.5 && s.face > 1.2 && cool.stomp <= 0 && !s.nearOwn) return give('stomp');
-    const m = blow(s, s.player && cool.grab <= 0 && s.dist < 4.6 ? ['swing', 'chop', 'punch', 'grab'] : s.dist < 4.6 ? s.dist < 2.4 ? ['punch', 'stomp', 'swing', 'chop'] : ['swing', 'chop', 'punch'] : ['swing', 'chop']);
+    // (nor is going round him keeping off him: whoever runs, he goes after the sooner)
+    const moving = Math.hypot(s.vx, s.vz) > 3;
+    if (canBurst && (s.casting || s.fleeing || waiting > (s.tamed ? 3.5 : moving ? 1.1 : 2.4))) return give('burst');
+    // behind him, or close about his feet: all the way round, or his foot down
+    if (s.dist < 5.4 && s.face > 1.1 && !s.nearOwn) {
+      if (cool.whirl <= 0) return give('whirl');
+      if (s.dist < 4.5 && cool.stomp <= 0) return give('stomp');
+    }
+    // (a little way off, and before him: the point of the blade, driven at them; or, further, a cut thrown along the ground)
+    if (cool.lunge <= 0 && s.up < 2 && lands('lunge', s) && (s.fleeing || moving || random() < 0.45)) return give('lunge');
+    if (s.slash >= 2 && cool.wave <= 0 && !s.hidden && s.dist > 9 && lands('wave', s) && random() < 0.5) return give('wave');
+    const rises = s.player && cool.rise <= 0 ? ['rise'] : [];
+    const m = blow(s, s.player && cool.grab <= 0 && s.dist < 4.6 ? ['swing', 'chop', 'punch', 'grab', 'kick', ...rises] : s.dist < 4.6 ? s.dist < 2.4 ? ['punch', 'stomp', 'swing', 'chop', 'kick', ...rises] : ['swing', 'chop', 'punch', 'kick', ...rises] : ['swing', 'chop']);
     if (m) return give(m);
     if ((s.hidden || s.dist > 5) && s.dist < 7.5 && cool.stomp <= 0 && lands('stomp', s) && !s.nearOwn && (s.hidden || random() < 0.12)) return give('stomp');
     state = s.dist > 26 && !s.fleeing && waiting < 1 ? 'stalk' : 'approach';
@@ -149,14 +180,42 @@ export function createMind({ random = Math.random } = {}) {
       if (move === 'dodge') cool.dodge = 3;
       if (move === 'grab') cool.grab = 9;
       if (move === 'stomp') cool.stomp = 3;
+      if (move === 'lunge') cool.lunge = 2.6;
+      if (move === 'whirl') cool.whirl = 5;
+      if (move === 'rise') cool.rise = 5;
+      if (move === 'wave') cool.wave = held > ENRAGED ? 3.5 : 6;
+    },
+    /**
+     * Part-way through a blow: what it runs on into, if anything. `n`: how many he has strung together already (this
+     * one is the first: 0). The more he has learned and the more he is hurt, the longer he goes on; one that found
+     * nothing is the less likely to be followed.
+     */
+    follow(move, hit, s, n) {
+      const next = FOLLOWS[move];
+      if (!next || !s.any || s.up > 3 || (s.tamed && s.nearOwn) || mending > 0) return null;
+      const bold = Math.min(1, s.learned / 12 + s.hurt * 0.8);
+      if (n + 1 >= 3 + Math.round(3 * bold)) return null;
+      if (!hit && random() > 0.5 + 0.45 * bold) return null;
+      let pick = '', k = 0;
+      for (const m of next) {
+        const M = MOVES[m];
+        if ((m === 'rise' && (cool.rise > 0 || !s.player)) || (m === 'whirl' && cool.whirl > 0) || (M.left && s.armOff)) continue;
+        // (he turns after them as he goes: not so squarely before him as a first blow must be)
+        // (nor so near: he comes on after them into it, mahoraga.js)
+        const ok = m === 'whirl' ? s.dist < M.reach + 3 : s.face < M.arc + 0.9 && s.dist < M.reach + 6 && (s.general || s.dist > (M.near ?? 0) - 0.8);
+        if (!ok) continue;
+        k++; if (random() * k < 1) pick = m;
+      }
+      // (backed out of all of it: the point, after them)
+      if (!pick && move !== 'lunge' && s.dist > 8 && s.dist < MOVES.lunge.reach + 4 && s.face < 0.9) pick = 'lunge';
+      return pick ? give(pick, 1, true) : null;
     },
     /** Something he did is over: he is planted, and then he reads them. `s`: what he sensed last. */
-    ended(move, hit, s, afterBurst = false) {
+    ended(move, hit, s, afterBurst = false, n = 0) {
       if (move === 'burst') { burstNext = true; think = 0; return null; }
       if (move === 'guard' || move === 'dodge' || move === 'stagger' || move === 'thrown') { think = 0; state = 'approach'; return null; }
-      // a second blow, only if the first found them and they are still there
-      if (hit && !afterBurst && (move === 'swing' || move === 'punch') && struck % 2 === 0 && blow(s, move === 'swing' ? ['chop'] : ['punch'])) { struck++; return give(move === 'swing' ? 'chop' : 'punch', 1, true); }
-      plant = afterBurst ? BURST.plant : MOVES[move]?.plant ?? 0.5;
+      // (what a blow runs on into is asked part-way through it: `follow`. The longer the string, the longer he is planted after it)
+      plant = (afterBurst ? BURST.plant : MOVES[move]?.plant ?? 0.5) + Math.min(0.5, 0.12 * n);
       if (move === 'leap') { plant = 0.25; read = 0; think = 0; state = 'recover'; return null; }
       struck++;
       if (afterBurst || struck >= most) { read = pause(s); struck = 0; most = random() < 0.5 ? 1 : 2; } else read = Math.max(read, 0.5 * (s.general ? 0.5 : 1));
@@ -177,7 +236,7 @@ export function createMind({ random = Math.random } = {}) {
     punish(kind) { if (punishWait > 0) return; punishWait = PUNISH_EVERY; punishing = 2.5; punishKind = kind; read = 0; },
     saw(kind) { if (recent[0] !== kind) { recent[1] = recent[0]; recent[0] = kind; } },
     clear(tamed = false) {
-      Object.assign(cool, { burst: 1.5, leap: 3, throw: 5, stomp: 0, grab: 4, guard: 0, cut: 6, parry: 0, dodge: 0 });
+      Object.assign(cool, { burst: 1.5, leap: 3, throw: 5, stomp: 0, grab: 4, guard: 0, cut: 6, parry: 0, dodge: 0, lunge: 2, whirl: 2, rise: 3, wave: 4 });
       if (tamed) for (const k in cool) cool[k] = 0;
       state = 'stalk'; plant = read = mending = mendWait = waiting = punishing = punishWait = struck = held = 0; full = burstNext = false; dealt = null; last = ''; most = 1; recent[0] = recent[1] = '';
     },

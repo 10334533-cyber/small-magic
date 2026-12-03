@@ -909,6 +909,8 @@ export function createBody({ air, data = buildGeometry() }) {
      * His bones as they are now, held so: what every piece of him cut now is drawn by. Worked out once and sent to the
      * card once (it never moves again), not once a piece and every frame. Let go of with `dispose` once no piece is.
      */
+    /** (his bones as they go: what a piece of him that is still his own is drawn by) */
+    get skeleton() { return mesh.skeleton; },
     freeze() {
       rig.updateMatrixWorld(true);
       const frozen = bones.map((b) => { const o = new THREE.Bone(); o.matrixWorld.copy(b.matrixWorld); o.matrixAutoUpdate = false; o.matrixWorldAutoUpdate = false; return o; });
@@ -937,10 +939,29 @@ export function createBody({ air, data = buildGeometry() }) {
       piece.userData.dispose = () => { m.dispose(); if (own2) skel.dispose(); };
       return piece;
     },
+    /**
+     * A shadow of him, all one dark colour, as he stands at the moment it is taken (`userData.take()`): left where he
+     * was when he goes fast, and let fade (its material's opacity). Its bones are its own and do not move again until
+     * it is taken anew.
+     */
+    ghost() {
+      const frozen = bones.map(() => { const o = new THREE.Bone(); o.matrixAutoUpdate = false; o.matrixWorldAutoUpdate = false; return o; });
+      const skel = new THREE.Skeleton(frozen, mesh.skeleton.boneInverses.map((m) => m.clone()));
+      const m = new THREE.MeshBasicMaterial({ color: 0x030304, transparent: true, opacity: 0, depthWrite: false, fog: false });
+      const g = new THREE.SkinnedMesh(geo, m);
+      g.bindMode = 'detached'; g.bind(skel, mesh.bindMatrix); g.bindMatrixInverse.identity();
+      g.matrixAutoUpdate = false; g.matrixWorldAutoUpdate = false; g.matrixWorld.identity();
+      g.frustumCulled = false; g.raycast = () => {}; g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e4); g.visible = false; g.renderOrder = 3;
+      g.userData.take = () => { rig.updateMatrixWorld(true); for (let i = 0; i < bones.length; i++) frozen[i].matrixWorld.copy(bones[i].matrixWorld); };
+      g.userData.dispose = () => { m.dispose(); skel.dispose(); };
+      return g;
+    },
     /** A bone's binding, as it is now: from him as he stood (units) into the world. */
     bound(name, out = new THREE.Matrix4()) { return out.multiplyMatrices(B[name].matrixWorld, mesh.skeleton.boneInverses[INDEX[name]]); },
     /** The names of his joints, in the order `half`'s joints are in. */
     joints: ORDER,
+    /** (which joint each joint hangs from, by its place in `joints`: -1, none) */
+    parents: ORDER.map((n) => (PARENT[n] ? INDEX[PARENT[n]] : -1)),
   };
   // (a point of him as he stood, in each bone's own measures: less where the bone stood, for none of them was turned)
   for (const name of ORDER) api.bindInv[name] = new THREE.Matrix4().makeTranslation(-REST[name].x, -REST[name].y, -REST[name].z);
