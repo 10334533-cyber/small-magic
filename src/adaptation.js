@@ -24,6 +24,8 @@ export const PHENOMENA = {
   zoltraak: { name: 'Zoltraak' }, shrine: { name: 'The Shrine' }, lattice: { name: 'Flying Cuts' }, barrage: { name: 'Black Cuts' }, stand: { name: 'The Stand' },
   // (Sister Lize's, each its own: her fire, her bident, her chains, her glass, and her hands)
   ember: { name: 'Embers' }, bident: { name: 'The Bident' }, chain: { name: 'Chains' }, vespers: { name: 'Vespers' }, ash: { name: 'Ash Hands' },
+  // (and her arrow: shown it once, there is nothing left of him to have learned it)
+  compline: { name: 'Compline' },
 };
 /** How much of a phenomenon still reaches it, at each step it has taken toward it. */
 export const RESIST = [1, 0.5, 0.24, 0.07, 0];

@@ -409,7 +409,7 @@ function createShikigami({ air, world, ruin, fx, fire, scene, camera, walker, en
   // a pit for Hollow Purple, holes for Zoltraak, and so on (mahoraga-body.js draws each its own way). Ten at most, the
   // faintest giving up its place; each fades of itself, the sooner the more he has learned of what made it, and
   // quickly once he has adapted to it. (Cuts are their own thing: `wounds`, above.) ----
-  const STAINS = 10, STAIN = { impact: 1, stand: 1, stone: 11, blast: 2, red: 2, nova: 2, void: 3, zoltraak: 4, blue: 5, gravity: 5, space: 6, cloth: 6, wind: 7, fire: 8, cold: 9, barrage: 10, ember: 8, bident: 4, chain: 1, vespers: 6, ash: 1 };
+  const STAINS = 10, STAIN = { impact: 1, stand: 1, stone: 11, blast: 2, red: 2, nova: 2, void: 3, zoltraak: 4, blue: 5, gravity: 5, space: 6, cloth: 6, wind: 7, fire: 8, cold: 9, barrage: 10, ember: 8, bident: 4, chain: 1, vespers: 6, ash: 1, compline: 8 };
   const stains = Array.from({ length: STAINS }, () => ({ k: 0, rate: 0.03, fresh: 0, kind: null }));
   function stainAt(kind, h, dealt) {
     const style = STAIN[kind];
@@ -934,12 +934,21 @@ function createShikigami({ air, world, ruin, fx, fire, scene, camera, walker, en
   // hands, until they cannot take him at all. Let go, he is thrown the way he was sent (`vel`, set by whoever
   // let him go, a moment after), or falls where he is.
   let seizedBy = null, seizedFor = 0, freedT = 0;
+  // (another that he has in his left hand, lifted before his face: Sister Lize, who is where his hand is the while; and
+  // which of the things he does are a blow that can be met)
+  let clutched = null;
+  const STRIKES = new Set(['swing', 'chop', 'punch', 'backhand', 'whirl', 'lunge', 'rise', 'kick']);
+  // (what whoever plays has taken from him, and what another has; how he was ended: by another, and whether burnt to ash at a stroke)
+  let tookYours = 0, tookOthers = 0, slain = false, ashen = false;
+  const others = (h) => Boolean(h?.from && h.from !== player && h.from.faction !== 'player' && entities.list.includes(h.from));
   const preyVel = V();
   me.prey = {
     name: 'Mahoraga', of: me, most: 100,
     get pos() { return me.pos; }, get alive() { return me.alive; },
     get felled() { return !me.alive || (phase !== 'fight' && phase !== 'ally'); },
     get held() { return seizedBy !== null; }, get locked() { return seizedBy !== null; },
+    /** Whether he has learned two things through, and is awake. */
+    get awake() { return awake(); },
     get life() { return (100 * life) / LIFE; }, get hurt() { return 0; },
     hold(by) {
       // (what he has learned to its end has no hold on him: her hands close on nothing)
@@ -950,6 +959,26 @@ function createShikigami({ air, world, ruin, fx, fire, scene, camera, walker, en
       return true;
     },
     release(by) { if (seizedBy !== by) return; seizedBy = null; freedT = 0.07; },
+    /** He takes hold of another in his left hand and lifts them before his face (it is theirs to be where his hand is: `fist`). Says whether he does. */
+    clutch(who) {
+      if (seizedBy || clutched || !me.alive || phase !== 'fight' || sundered.on || !body || armOff || armGrow >= 0 || air2 || aloft || juggle.who || caught) return false;
+      act = null; begin('clutch'); if (act?.kind !== 'clutch') return false;
+      clutched = who; yaw = Math.atan2(who.pos.x - me.pos.x, who.pos.z - me.pos.z); vel.set(0, 0, 0);
+      say('swing', { p: me.pos, big: 0.7 });
+      return true;
+    },
+    get clutching() { return clutched !== null && act?.kind === 'clutch'; },
+    get fist() { return fistL; },
+    /** What he had in his hand is out of it: his arm torn off by it at the elbow (`torn`: the way it went), or only let go. */
+    unclutch(torn = null) {
+      if (!clutched) return;
+      clutched = null; if (act?.kind === 'clutch') act = null;
+      if (torn) { tearArm({ dir: torn }); begin('stagger', { heavy: true }); shake = Math.max(shake, 0.9 * Math.max(0, 1 - camera.position.distanceTo(me.pos) / 50)); }
+    },
+    /** Whether a blow of his is on its way just now (to be met by another's). */
+    get striking() { return Boolean(act) && STRIKES.has(act.kind) && act.t / act.dur > 0.2 && act.t / act.dur < 0.55; },
+    /** Met, blade on blade: what he was doing is over, and he is driven back by it. */
+    parried(dir) { act = null; vel.addScaledVector(dir, 16); begin('stagger', { heavy: false }); if (act) act.dur = 0.6; },
     /** Burnt in the hold: her fire, to be learned as hers. */
     burn(n, by) { takes({ kind: 'fire', phenomenon: 'ember', amount: n * 11, from: by ?? seizedBy }); },
     walker: {
@@ -986,6 +1015,7 @@ function createShikigami({ air, world, ruin, fx, fire, scene, camera, walker, en
     if (raw > THROWN && !rival) { mind.saw(kind); if (adapt.level(kind) >= 3) mind.punish(kind); }
     if (guarded && raw > THROWN) { say('deflect', { p: me.pos }); shake = Math.max(shake, 0.2); }
     life -= dealt;
+    if (others(h)) tookOthers += Math.min(dealt, LIFE); else tookYours += Math.min(dealt, LIFE);
     if (dealt > 0) broken(kind, h);
     if (dealt >= TEAR && TEARS.has(kind)) tearArm(h);
     adapt.expose(kind, raw * ADAPT_PACE * (SLOWLY[kind] ?? 1), dealt);
@@ -1002,8 +1032,8 @@ function createShikigami({ air, world, ruin, fx, fire, scene, camera, walker, en
     // (what hurt him badly, and that he has not learned to stand against, rocks him)
     if (dealt > 240 && !unshaken && adapt.level(kind) < 2 && (!act || !['leap', 'stagger', 'thrown', 'aerial'].includes(act.kind))) begin('stagger', { heavy: dealt > 700 });
     // (the world held a moment at a great blow: one of whoever plays'. Struck so by another, it only shakes, the less the further off)
-    if (dealt > 140) { const theirs = h.from && h.from !== player && h.from.faction !== 'player' && entities.list.includes(h.from); if (!theirs) slow = Math.max(slow, 0.07); shake = Math.max(shake, (0.4 + dealt / 900) * (theirs ? 0.5 * Math.max(0, 1 - camera.position.distanceTo(me.pos) / 32) : 1)); }
-    if (life <= 0) die();
+    if (dealt > 140) { const theirs = others(h); if (!theirs) slow = Math.max(slow, 0.07); shake = Math.max(shake, (0.4 + dealt / 900) * (theirs ? 0.5 * Math.max(0, 1 - camera.position.distanceTo(me.pos) / 32) : 1)); }
+    if (life <= 0) die(h);
   }
   /** Whether what struck him came from before him. */
   function before(h) {
@@ -1100,8 +1130,11 @@ function createShikigami({ air, world, ruin, fx, fire, scene, camera, walker, en
     }
     void h;
   }
-  function die() {
+  function die(h = null) {
     if (phase !== 'fight' && phase !== 'ally') return;
+    // (ended by another: the world is not stopped for whoever plays, nor their eye taken; and he is theirs to keep
+    // only if most of what he took was theirs. Burnt through at a stroke: he is ash where he stands.)
+    slain = others(h); ashen = Boolean(h?.ashen);
     life = 0; act = null; air2 = null; slide.on = false; letGo(); dropJuggle(); notch = 0;
     phase = 'fall'; t = 0; beats.clear();
     // (the wheel will not turn for this: he stays as broken as he is)
@@ -1111,7 +1144,8 @@ function createShikigami({ air, world, ruin, fx, fire, scene, camera, walker, en
     me.alive = false; entities.remove(me);
     if (wild) hud?.show(false);
     say('fall', { p: me.pos });
-    slow = 0.6;
+    slow = slain ? 0 : 0.6;
+    if (ashen) { burn = 1; say('dissolve', { p: me.pos }); }
     dropSlab();
   }
 
@@ -1178,7 +1212,7 @@ function createShikigami({ air, world, ruin, fx, fire, scene, camera, walker, en
     swing: { dur: 1.5, track: 0.38 }, chop: { dur: 1.9, track: 0.42 }, punch: { dur: 1.15, track: 0.36 }, stomp: { dur: 1.3, track: 0.3 },
     leap: { dur: 0, track: 0 }, throw: { dur: 2.3, track: 0.62 }, worldcut: { dur: 2.6, track: 0.5 },
     parry: { dur: 0.85, track: 0.4 }, dodge: { dur: 0.75, track: 0 }, guard: { dur: 1.25, track: 1 }, burst: { dur: BURST.coil + BURST.takes + 0.05, track: 0.35 },
-    grab: { dur: 2.2, track: 0.24 }, hold: { dur: 1.35, track: 0 }, stagger: { dur: 1.3, track: 0 }, thrown: { dur: 0, track: 0 }, seized: { dur: 99, track: 0 }, howl: { dur: 1.6, track: 0 },
+    grab: { dur: 2.2, track: 0.24 }, hold: { dur: 1.35, track: 0 }, stagger: { dur: 1.3, track: 0 }, thrown: { dur: 0, track: 0 }, seized: { dur: 99, track: 0 }, clutch: { dur: 99, track: 0 }, howl: { dur: 1.6, track: 0 },
     backhand: { dur: 1.1, track: 0.3 }, whirl: { dur: 1.5, track: 0.3 }, lunge: { dur: 1.25, track: 0.34 }, rise: { dur: 1.2, track: 0.36 }, wave: { dur: 1.3, track: 0.36 }, kick: { dur: 1.1, track: 0.36 },
     aerial: { dur: 99, track: 0 },
     blink: { dur: 0.4, track: 0 }, flip: { dur: 1.3, track: 0.12 },
@@ -1396,6 +1430,13 @@ function createShikigami({ air, world, ruin, fx, fire, scene, camera, walker, en
     } else if (k === 'dodge') {
       const d = Math.sin(Math.PI * u);
       P.hips[1] -= 0.18 * d; P.spine[0] += 14 * d; P.spine[2] += 14 * d * (act.side ?? 1);
+    } else if (k === 'clutch') {
+      // (his hand put out and closed on her; she is lifted before his face, and he looks at her, his hand closing the harder)
+      const tr = 0.014 * Math.sin(act.t * 33) * smooth(act.t, 0.8, 1.4);
+      P.armL = { at: flow(act.t, [[0, P.armL.at], [0.16, [0.1, 0.88, 1.05]], [0.5, [0.16, 1.5, 0.74]], [0.85, [0.17, 1.63, 0.68]], [99, [0.17, 1.63, 0.68]]]).map((x, i) => x + (i === 1 ? tr : 0)), bend: [0.8, -0.5, -0.2] };
+      P.spine[0] += flow(act.t, [[0, 0], [0.16, 24], [0.5, 4], [99, 2]]); P.hips[1] -= flow(act.t, [[0, 0], [0.16, 0.22], [0.5, 0.05], [99, 0.05]]);
+      P.chest[1] += flow(act.t, [[0, 0], [0.16, -14], [0.6, 4], [99, 4]]); P.neck[0] += 5 * smooth(act.t, 0.5, 0.9); P.head[0] += 7 * smooth(act.t, 0.5, 0.9);
+      P.armR.at = [-0.5, 0.86, -0.2];
     } else if (k === 'seized') {
       // (held: his back arched against it, his arms forced wide, his head thrown from side to side as he strains)
       const s1 = Math.sin(act.t * 9), s2 = Math.sin(act.t * 6.3 + 1), on = smooth(act.t, 0, 0.25);
@@ -2492,6 +2533,8 @@ function createShikigami({ air, world, ruin, fx, fire, scene, camera, walker, en
   function think(dt) {
     // (held, or just let go: nothing is his to decide)
     if (seizedBy || freedT > 0) return;
+    // (another in his hand: he has no mind for anything else, the little while it lasts)
+    if (clutched) { if (act?.kind !== 'clutch' || !clutched.alive || act.t > 5) { clutched = null; if (act?.kind === 'clutch') act = null; } return; }
     if (stillMind && !act) return;
     // (what he has learned all of, he walks through, and strikes it aside as he goes)
     if (sense.threat && sense.threatLevel >= 4 && sense.threatIn < 0.18 && sense.threat.p) aside(sense.threat);
@@ -2568,6 +2611,7 @@ function createShikigami({ air, world, ruin, fx, fire, scene, camera, walker, en
     // (held: he is where whoever has him puts him; let go: thrown, a moment after, as he was sent)
     if (seizedBy) { vel.set(0, 0, 0); rootY = me.pos.y; seizedFor += dt; if (!seizedBy.alive || seizedFor > 2 + 8 * adapt.resist('ash')) me.prey.release(seizedBy); return; }
     if (freedT > 0) { freedT -= dt; rootY = me.pos.y; if (freedT <= 0) thrownOff(); return; }
+    if (clutched && act?.kind === 'clutch') { vel.x *= Math.exp(-dt * 12); vel.z *= Math.exp(-dt * 12); }
     steerT -= dt;
     // (in the air of his own accord: where he is, is what he is doing there)
     if (aloft) { vel.set(0, 0, 0); return; }
@@ -2863,7 +2907,7 @@ function createShikigami({ air, world, ruin, fx, fire, scene, camera, walker, en
     const wo = body.wheelOwn;
     wo.uAdapt.value.set(0.5, adaptPow * 1.5 + (analysing ? 0.25 + 0.25 * Math.sin(performance.now() * 0.02) : 0));
     wo.uInk.value = Math.max(0, 1 - wheelShown * 1.4) + (phase === 'fall' && t > 4 ? 0 : 0);
-    wo.uGone.value = phase === 'fall' ? clamp((t - 4.2) / 2.5, 0, 1) : phase === 'depart' || phase === 'dismiss' ? gone : 0;
+    wo.uGone.value = phase === 'fall' ? (ashen ? clamp((t - 0.5) / 1.5, 0, 1) : clamp((t - 4.2) / 2.5, 0, 1)) : phase === 'depart' || phase === 'dismiss' ? gone : 0;
     // (the ring that goes out from it as it turns)
     haloT += dt;
     halo.visible = haloT < 1.2;
@@ -2905,6 +2949,7 @@ function createShikigami({ air, world, ruin, fx, fire, scene, camera, walker, en
   /** Whole, as he comes up. */
   function unbroken() {
     damShown = damTo = 0; mending = false; armOff = false; armGrow = -1; burnLess = woundLess = 0; lifeHold = 0;
+    tookYours = tookOthers = 0; slain = false; ashen = false; clutched = null;
     for (const b of breaks) { b.open = b.shut = false; b.k = 0; }
     if (body) { body.fore = 1; showBroken(0); }
   }
@@ -3369,8 +3414,32 @@ function createShikigami({ air, world, ruin, fx, fire, scene, camera, walker, en
   // ---- brought down: he staggers, goes to one knee, the wheel spins and stops dead, and he goes into shadow ----
   function fallFrame(dt, set) {
     // (tamed, brought down by another: he goes, and the world is not stopped for it)
-    const o = wild ? { dark: 0.55 * (1 - smooth(t, 5, 9.5)), hush: 0.9 * (1 - smooth(t, 6, 10.5)), lock: t > 0.2 && t < 6.2, view: t > 0.25 && t < 5.8 ? 1 : 0, pace: t < 1.0 ? 0.35 : 1 } : { dark: 0, hush: 0, lock: false, view: 0, pace: 1 };
+    const o = wild && !slain ? { dark: 0.55 * (1 - smooth(t, 5, 9.5)), hush: 0.9 * (1 - smooth(t, 6, 10.5)), lock: t > 0.2 && t < 6.2, view: t > 0.25 && t < 5.8 ? 1 : 0, pace: t < 1.0 ? 0.35 : 1 } : { dark: 0, hush: 0, lock: false, view: 0, pace: 1 };
     const L = left(V()), F = fwd(V());
+    if (ashen) {
+      // Burnt through: he stands as he was struck, arched back from it, black; and is ash, all of him at once, the
+      // wind taking it, embers going up out of where he was. The wheel does not turn. Nothing is left to keep.
+      vel.set(0, 0, 0); stand(dt, 'still'); lookYaw *= 0.9;
+      const s2 = smooth(t, 0, 0.28);
+      P.spine[0] -= 22 * s2; P.neck[0] -= 14 * s2; P.head[0] -= 24 * s2; P.armL.at = [0.8, 1.2 + 0.2 * s2, -0.12]; P.armR.at = [-0.8, 1.15 + 0.2 * s2, -0.12];
+      P.at.set(me.pos.x, rootY, me.pos.z); P.yaw = yaw;
+      const ank2 = (i) => { const f = feet[i]; return f.at.clone().setY(f.at.y + 0.095 * S); };
+      P.legL = { at: ank2(0), bend: [0.12, 0, 1] }; P.legR = { at: ank2(1), bend: [-0.12, 0, 1] };
+      if (body) { body.pose(P); body.blade(blade0, blade1); }
+      burn = 1; gone = smooth(t, 0.35, 2.3); wheelShown = 1 - smooth(t, 0.9, 2.1);
+      if (t < 2.6 && body) {
+        const live = 1 - smooth(t, 1.8, 2.6), n = 190 * dt * live;
+        for (let q = Math.floor(n) + (Math.random() < n % 1 ? 1 : 0); q > 0; q--) {
+          const y = me.pos.y + me.height * Math.random(), r = Math.random(), x = me.pos.x + rnd(1.1), z = me.pos.z + rnd(1.1);
+          if (r < 0.5) fx.spawn({ kind: 2, x, y, z, vx: 1.5 + rnd(1.2), vy: 0.6 + 1.6 * Math.random(), vz: rnd(1.2), life: 1.6 + 1.6 * Math.random(), size: [0.3, 1.3], colour: [0.13, 0.12, 0.12], alpha: 0.7, drag: 0.8, grav: -0.5 });
+          else if (r < 0.8) fx.spawn({ kind: 4, x, y, z, vx: 2 + rnd(2), vy: rnd(1.5), vz: rnd(2), life: 1.8 + 1.5 * Math.random(), size: [0.05 + 0.08 * Math.random(), 0.08], colour: [0.09, 0.08, 0.08], grav: -1.2, drag: 0.7, rot: Math.random() * 6.3, spin: rnd(9) });
+          else fx.spawn({ kind: 1, x, y, z, vx: rnd(2.5), vy: 2 + 4 * Math.random(), vz: rnd(2.5), life: 0.6 + 0.9 * Math.random(), size: [0.06, 0.03], colour: [1.9, 0.8, 0.25], grav: -3, drag: 0.6 });
+        }
+      }
+      if (t > 3.2) { phase = 'idle'; pool.visible = false; if (body) { body.root.visible = false; body.wheel.visible = false; } gone = 0; cool = 1; ashen = false; }
+      set(o);
+      return;
+    }
     // (the eye: low, to his side, looking up at him on his knee)
     view.eye.copy(me.pos).addScaledVector(F, 7.5).addScaledVector(L, -5.5).setY(me.pos.y + 1.3); view.target.copy(me.pos).setY(me.pos.y + 3.2);
     view.eye.y = Math.max(view.eye.y, world.ground(view.eye.x, view.eye.z) + 0.4);
@@ -3402,14 +3471,14 @@ function createShikigami({ air, world, ruin, fx, fire, scene, camera, walker, en
     if (pool.visible) { poolOwn.uPower.value = smooth(t, 3.9, 4.6) * (1 - smooth(t, 7.5, 9)); poolOwn.uR.value = 4 + 2 * smooth(t, 4, 6); poolOwn.uStir.value = 1; }
     wheelShown = 1 - smooth(t, 5.5, 7.2);
     // subjugated: kept for good
-    if (wild && once('end', 6.4)) {
+    if (wild && (!slain || tookYours >= tookOthers) && once('end', 6.4)) {
       hud?.end(true);
       const first = !kept.tamed; kept.tamed = true; kept.ritual = false; keep();
       say('subjugated', { first });
     }
     if (once('unend', 12.5)) hud?.end(false);
     if (t > 13) { phase = 'idle'; pool.visible = false; if (body) { body.root.visible = false; body.wheel.visible = false; } gone = 0; cool = 1; }
-    if (!wild && t > 7.6) { phase = 'idle'; pool.visible = false; if (body) { body.root.visible = false; body.wheel.visible = false; } gone = 0; cool = 1; }
+    if ((!wild || (slain && tookYours < tookOthers)) && t > 7.6) { phase = 'idle'; pool.visible = false; if (body) { body.root.visible = false; body.wheel.visible = false; } gone = 0; cool = 1; }
     set(o);
   }
   const beats = new Set();
