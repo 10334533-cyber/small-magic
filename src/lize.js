@@ -749,7 +749,7 @@ export function createLize({ air, world, ruin, fx, fire, scene, camera, walker: 
   /** Her chains, this frame; and what they have just done to whoever called her. */
   function chainsFrame(dt) {
     const did = chains.frame(dt, chainMid.copy(walker.feet).setY(walker.feet.y + 0.95), walker, grabLock || player.held || act?.kind === 'impale');
-    if (did === 'latch') { player.burn?.(4 * (player.most / 100)); shake = Math.max(shake, 0.6); white = Math.max(white, 0.08); booms.burst(chainMid.clone(), 0.9, PALETTE.warm, 0.2); say('bang', { p: chainMid.clone() }); }
+    if (did === 'latch') { player.burn?.(4 * (player.most / 100), me); shake = Math.max(shake, 0.6); white = Math.max(white, 0.08); booms.burst(chainMid.clone(), 0.9, PALETTE.warm, 0.2); say('bang', { p: chainMid.clone() }); }
     else if (did === 'down') { shake = Math.max(shake, 0.8); ring(walker.feet, 0.4, 3.4, 0.4); for (let i = 0; i < 8; i++) { const a2 = (i / 8) * TAU; booms.tongue(walker.feet.x + Math.cos(a2) * 0.8, walker.feet.y, walker.feet.z + Math.sin(a2) * 0.8, 0.2 + 0.2 * Math.random(), 0.35, Math.cos(a2) * 5, 0, Math.sin(a2) * 5, PALETTE.cinder, 0.9); } say('land', { p: walker.feet.clone(), big: 0.7 }); }
     else if (did === 'off') say('snap', { p: chainMid.clone() });
   }
@@ -1605,7 +1605,7 @@ export function createLize({ air, world, ruin, fx, fire, scene, camera, walker: 
       fwdOf(yaw, fwd);
       const q = targetMid(V()).sub(mid(V())), along = q.x * fwd.x + q.z * fwd.z, off = Math.hypot(q.x - fwd.x * along, q.z - fwd.z * along);
       if (!(along > -0.4 && along < reach && off < 1.15 && Math.abs(q.y) < 1.8)) return false;
-      if (sear) player.burn?.(amount * (player.most / 100)); else entities.harm({ kind: 'blow', at: targetMid(V()), r: 1.2, amount, push, lift, phenomenon: phen(), from: me });
+      if (sear) player.burn?.(amount * (player.most / 100), me); else entities.harm({ kind: 'blow', at: targetMid(V()), r: 1.2, amount, push, lift, phenomenon: phen(), from: me });
       booms.burst(targetMid(V()), sear ? 0.6 : 1.1, PALETTE.warm, 0.2); shake = Math.max(shake, sear ? 0.25 : 0.6);
       return true;
     };

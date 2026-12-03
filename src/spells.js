@@ -32,7 +32,7 @@ import * as THREE from 'three';
 export const COLOSSUS = new URLSearchParams(location.search).has('colossus');
 export const SPELLS = [
   { key: 'earth', name: 'Earth', colour: '#d9933f', pour: false, sides: 3, art: false, says: 'Rings of runes written on the ground wherever you look. Let go, and a pillar of rock rises out of each and goes after your foe; the pillars stand until something breaks them.', cast: 'Hold and look about to write the rings, let go to raise them' },
-  { key: 'barrier', name: 'Defensive Magic', colour: '#7fe8ff', pour: false, sides: 6, art: false, says: 'The world all but stops while you lay hexagons of light where you look. Let go and they stand: a ward that stops what comes through it.', cast: 'Hold and look to lay the ward, let go to set it; the other button raises a sphere about you' },
+  { key: 'barrier', name: 'Defensive Magic', colour: '#7fe8ff', pour: false, sides: 6, art: false, says: 'A ward of hexagons of light stands before you at once and turns as you look. It stops whatever comes through it, a blow, a cut, fire, a hand reaching for you: all but the greatest things, which break it. Let go and it stands where it was a moment.', cast: 'Hold to keep the ward before you, let go to leave it standing; the other button raises a sphere about you' },
   { key: 'sky', name: 'Sky Manipulation', colour: '#f0dca0', pour: false, sides: 4, art: false, says: 'The space where you look is grabbed and drawn out as you turn. Let go and it snaps back; drawn too far, it breaks like glass.', cast: 'Hold and turn to stretch it, let go to snap it back; the other button: Thin Ice Breaker' },
   { key: 'domain', name: 'Domain Expansion', colour: '#ff3b3b', pour: false, sides: 5, art: false, says: 'A domain rises about you: the Shrine, where everything inside is cut over and over, or Uro\'s Cloth of the Sky.', cast: 'Hold, then press 1 or 2 for the Shrine, 3 for the Cloth of the Sky; with 4 held, the wheel makes it wider or narrower' },
   { key: 'zoltraak', name: 'Zoltraak', colour: '#c9a8ff', pour: false, sides: 8, art: false, says: 'The world all but stops and you write small circles in the air. Let go, and each looses a beam at what you were looking at, one after another.', cast: 'Hold and look to write the circles, let go to fire them; the other button: the great one' },
@@ -49,7 +49,7 @@ export const SPELLS = [
 ].filter((s) => s.key !== 'colossus' || COLOSSUS);
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 /** How long each waits after it is cast (s): by how much it takes. Zoltraak's shots two seconds; the great ones twenty. */
-export const COOL = { slash: 0.7, sky: 5, skybreak: 4, zoltraak: 2, great: 20, cleave: 4, grid: 6, barrier: 4, sphere: 6, domain: 20, purple: 20, time: 15, earth: 6, blue: 8, red: 4, redshot: 3, wind: 2, fire: 2 };
+export const COOL = { slash: 0.7, sky: 5, skybreak: 4, zoltraak: 2, great: 20, cleave: 4, grid: 6, barrier: 4, sphere: 7, domain: 20, purple: 20, time: 15, earth: 6, blue: 8, red: 4, redshot: 3, wind: 2, fire: 2 };
 /** The other button's spell, for each that has one (it waits on its own). */
 const ALT = { sky: 'skybreak', cleave: 'slash', zoltraak: 'great', barrier: 'sphere', red: 'redshot' };
 
@@ -299,11 +299,11 @@ export function createSpells({ lize = null, barrage = null, mahoraga = null, ent
         else if (zoltraak.phase === 'great') { power = 2 + 1.5 * zoltraak.charge; circle = 1; }
         hold = 0;
       } else if (spell.key === 'barrier' && barrier) {
-        // Defensive Magic: held, the look draws hexagons of light; let go, they stand (barrier.js)
-        barrier.hold(down && (cooldown <= 0 || barrier.phase === 'draw'), realDt);
+        // Defensive Magic: held, a ward of hexagons of light stands before them and turns as they look; let go, it stands where it was (barrier.js)
+        barrier.hold(down && (cooldown <= 0 || barrier.phase !== 'idle'), realDt, { eye: V(walker.feet.x, walker.feet.y + 1.4, walker.feet.z), quat: camera.quaternion });
         // (the other button: a small sphere of cells round them, that goes with them)
         if (altNow && !altWas && barrier.sphere(V(walker.feet.x, walker.feet.y + 1.1, walker.feet.z))) { kick = Math.max(kick, 0.6); cd.sphere = COOL.sphere; }
-        if (barrier.phase === 'draw') { power = 1.4 + 0.8 * barrier.charge; circle = 0.5 + 0.5 * barrier.charge; }
+        if (barrier.phase !== 'idle') { power = 1.4 + 0.8 * barrier.charge; circle = 0.5 + 0.5 * barrier.charge; }
         hold = 0;
       } else if (spell.key === 'domain' && domain) {
         // Domain Expansion: held, it waits for another spell's key to say whose domain (domain.js)

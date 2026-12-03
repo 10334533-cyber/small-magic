@@ -289,7 +289,7 @@ const purple = staff && !duelling ? createLance({ air, world, ruin, fx, fire, sc
 const golem = staff && !duelling && ruin?.golem ? createGolem({ ruin, world, fx, walker, camera, heard: (what, o) => sound?.cue(what, o) }) : null;
 if (golem) time.watch('g', golem);
 // (Defensive Magic: hexagons drawn in the air, in Frost's place)
-const barrier = staff && !duelling ? createBarrier({ scene, camera, fx, heard: (what, o) => sound?.cue(what, o) }) : null;
+const barrier = staff && !duelling ? createBarrier({ scene, camera, fx, quick: true, heard: (what, o) => sound?.cue(what, o) }) : null;
 // (Zoltraak: circles drawn in the air that loose their beams one after another, in the Explosion's place)
 const zoltraak = staff && !duelling ? createZoltraak({ scene, camera, world, ruin, fx, heard: (what, o) => sound?.cue(what, o) }) : null;
 // (the Cleave's other button: a lattice of cuts, thrown; the rival throws it too)
@@ -312,6 +312,32 @@ const mahoraga = staff && !duelling ? createMahoraga({ air, world, ruin, fx, fir
 // (Lize, called as he is: lize.js)
 const lize = staff && !duelling ? createLize({ air, world, ruin, fx, fire, scene, camera, walker, entities, player, heard: (what, o) => sound?.cue(what, o), spells: { blast, hole, twister, purple, time }, compile: (o) => renderer.compileAsync(o, camera, scene) }) : null;
 { const was = world.blockers; world.blockers = (f) => { was?.(f); entities.block(f); }; }
+// The ward (barrier.js) stands between whoever plays and all that is done to them, whoever does it: a blow, a cut
+// thrown, fire, a hand that would take hold of them. What comes from the far side of a cell of it is stopped there,
+// and the cell is struck for it. All but the greatest things (the world-cutting slash, whatever takes a third of
+// their life at a stroke): those go through, and the ward about them is gone.
+if (barrier) {
+  const chest = new THREE.Vector3(), from = new THREE.Vector3(), at = new THREE.Vector3();
+  const takes = player.takes.bind(player), burn = player.burn.bind(player), hold = player.hold.bind(player);
+  /** The cell of the ward between them and whoever does a thing (or where it comes from), struck so much; -1: none. */
+  const wardFrom = (by, where, much) => {
+    chest.set(walker.feet.x, walker.feet.y + 1.1, walker.feet.z);
+    if (by?.pos) from.set(by.pos.x, by.pos.y + Math.min(2.4, 0.6 * (by.height ?? 2)), by.pos.z); else if (where) from.copy(where); else return -1;
+    if (from.distanceToSquared(chest) < 0.4) return -1;
+    return barrier.between(from, chest, much);
+  };
+  const spark = (i) => { barrier.where(i, at); for (let k = 0; k < 10; k++) fx.spawn({ kind: 3, x: at.x, y: at.y, z: at.z, vx: fx.rnd(4), vy: fx.rnd(4), vz: fx.rnd(4), life: 0.3 + 0.2 * Math.random(), size: [0.1, 0.03], colour: [0.6, 1, 1] }); };
+  player.takes = (h) => {
+    const amount = h.amount ?? 0, great = h.big || amount > 0.34 * player.most;
+    if (great) { chest.set(walker.feet.x, walker.feet.y + 1.1, walker.feet.z); barrier.ball(chest, 2.8); }
+    else if (amount > 0 || (h.push ?? 0) > 0) { const i = wardFrom(h.from, h.at, Math.max(0.5, Math.min(3, amount / (player.most * 0.07)))); if (i >= 0) { spark(i); return; } }
+    takes(h);
+  };
+  // (fire: what a foe sears them with is stopped as a blow is; what burns on the ground under them, only by a ward that is under them too: the sphere)
+  player.burn = (n, by) => { if (!player.held) { const i = by ? wardFrom(by, null, 0.5) : wardFrom(null, at.set(walker.feet.x, walker.feet.y - 0.9, walker.feet.z), 0.3); if (i >= 0) return; } burn(n, by); };
+  // (a hand that would take them closes on the ward: it does not have them, and what it closed on is broken)
+  player.hold = (by) => { const i = wardFrom(by, null, 0); if (i >= 0) { spark(i); barrier.ball(at, 1.2); return false; } return hold(by); };
+}
 // Your life against him, shown under the spells while something in the meadow is against you or you are still hurt;
 // and the edges of the view red a moment when you are struck (Oddava's bar: the rival's fight keeps its own, life.js).
 const lifeShow = (() => {

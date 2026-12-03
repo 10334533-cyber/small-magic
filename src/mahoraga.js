@@ -2287,7 +2287,7 @@ function createShikigami({ air, world, ruin, fx, fire, scene, camera, walker, en
       if (!entities.hostile(me, e)) continue;
       const v = tmp.copy(e.pos).sub(c), s1 = v.dot(n), s2 = s1 + e.height * n.y, far = v.length();
       const along = v.dot(d), across = v.dot(eR), ang = Math.atan2(Math.abs(across), along);
-      if (far < reach && ang < half + 0.05 && (s1 * s2 <= 0 || Math.min(Math.abs(s1), Math.abs(s2)) < 0.3)) e.takes({ kind: 'blow', phenomenon: 'slash', amount: takes * might(), at: c, dir: V(v.x, 0, v.z).normalize(), push: 26, lift: 9, from: me });
+      if (far < reach && ang < half + 0.05 && (s1 * s2 <= 0 || Math.min(Math.abs(s1), Math.abs(s2)) < 0.3)) e.takes({ kind: 'blow', phenomenon: 'slash', big: true, amount: takes * might(), at: c, dir: V(v.x, 0, v.z).normalize(), push: 26, lift: 9, from: me });
     }
     // (every tree in it shakes as it goes through)
     for (const tr of world.trees) { if (!tr) continue; const v = tmp.set(tr.x - c.x, 0, tr.z - c.z), far = v.length() || 1; if (far < reach && v.dot(d) / far > Math.cos(half)) { tr.shake = 1; world.treeChanged(tr); } }

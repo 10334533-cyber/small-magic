@@ -9,19 +9,27 @@
 // breaks on it, a blow is turned. Each takes so much (HP) and cracks as it is struck, and at the last shatters into
 // shards of light. Hollow Purple is another matter: what it passes through is not there afterwards, cells included
 // (`ball`). To stop that, it must be cut.
+//
+// Whoever plays has it quicker than that (`quick`): nothing is drawn. Held, a ward of some forty cells stands before
+// them at once, a little way out, wide enough to stand behind, and turns as they look; the world goes on, and so do
+// they. Let go, it stays where it was a moment. It can be held only so long, and when most of it is broken it is
+// gone, and there is a wait before another. (The rival still draws his, cell by cell, as above.)
 import * as THREE from 'three';
 
 /** How far out the cells are laid (m); a cell's radius, centre to corner (m); how long the ward stands (s); what a cell takes. */
 const OUT = 4.2, CELL = 0.36, LAST = 2, HP = 3, POOL = 320, MOST = 140;
 /** How much taller than wide each cell is: drawn out upward, and the comb with it. (LAST is short: a parry, not a wall.) */
 const TALL = 1.6;
-/** The sphere (the other button): how wide (m), how many cells, how long it stands (s), how long before another (s). */
-const ORB_R = 1.5, ORB_CELLS = 64, ORB_LAST = 3, ORB_WAIT = 1.2;
+/** The sphere (the other button): how wide (m), how many cells, how long it stands (s), how long before another (s: it keeps off
+ *  everything, from every side and from under them, so it is up less than half the time). */
+const ORB_R = 1.5, ORB_CELLS = 64, ORB_LAST = 3, ORB_WAIT = 7;
 /** How slow the world goes while it is drawn. */
 const SLOW = 0.12;
+/** The quick ward: how far out (m); how far its comb goes to either side and up and down (m); how long it can be held (s), how long it stands let go (s), how long before another (s). */
+const Q_OUT = 2.3, Q_WIDE = 2.0, Q_HIGH = 1.75, Q_HOLD = 6, Q_LAST = 2.5, Q_WAIT = 1.3;
 
 /** tint: what its light is multiplied by (the rival's is magenta); brushDot: whether the brush's point is seen. */
-export function createBarrier({ scene, camera, fx, heard, tint = [1, 1, 1], brushDot = true }) {
+export function createBarrier({ scene, camera, fx, heard, tint = [1, 1, 1], brushDot = true, quick = false }) {
   const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), rnd = fx.rnd;
   // ---- the cells: one quad each, a hexagon drawn on it, laid on its own plane ----
   const g = new THREE.InstancedBufferGeometry();
@@ -105,7 +113,7 @@ export function createBarrier({ scene, camera, fx, heard, tint = [1, 1, 1], brus
     const X = CELL * Math.sqrt(3) * (q + r / 2), Y = CELL * 1.5 * r * TALL;
     way(X / OUT, Y / OUT, dir);
     const i = next++ % POOL, c = cells[i];
-    c.live = true; c.gone = 0; c.hp = HP; c.born = clock; c.until = Infinity; c.struck = -99; c.orb = false;
+    c.live = true; c.gone = 0; c.hp = HP; c.born = clock; c.until = Infinity; c.struck = -99; c.orb = false; c.quick = false;
     c.off.copy(dir).multiplyScalar(OUT); c.c.copy(E0).add(c.off); c.n.copy(dir).negate();
     c.r.crossVectors(dir, U0).normalize(); c.u.crossVectors(c.r, dir).normalize();
     write(i);
@@ -145,6 +153,41 @@ export function createBarrier({ scene, camera, fx, heard, tint = [1, 1, 1], brus
     write(i);
   }
 
+  // ---- the quick ward: all of it at once, on a shell a little way out before them, each cell where the comb puts it ----
+  let upFor = 0, qWait = 0;
+  function quickLay() {
+    // (one that still stands from before gives way to it)
+    for (let i = 0; i < POOL; i++) if (cells[i].live && cells[i].quick) { cells[i].live = false; cells[i].gone = 0.001; write(i); }
+    for (let r = -6; r <= 6; r++) for (let q = -9; q <= 9; q++) {
+      const X = CELL * Math.sqrt(3) * (q + r / 2), Y = CELL * 1.5 * r * TALL;
+      if ((X / Q_WIDE) ** 2 + (Y / Q_HIGH) ** 2 > 1) continue;
+      let i = next++ % POOL; for (let n = 0; n < POOL && cells[i].live; n++) i = next++ % POOL;
+      const c = cells[i];
+      // (it opens from its middle outward)
+      c.live = true; c.gone = 0; c.hp = HP; c.born = clock + Math.hypot(X, Y) * 0.045; c.until = Infinity; c.struck = -99; c.orb = false; c.quick = true; c.hx = X; c.hy = Y;
+    }
+    quickTurn();
+  }
+  /** It is where they are and faces as they look: every cell of it put there again. Says how many of it stand. */
+  function quickTurn() {
+    R0.set(1, 0, 0).applyQuaternion(Q0); U0.set(0, 1, 0).applyQuaternion(Q0);
+    let n = 0;
+    for (let i = 0; i < POOL; i++) {
+      const c = cells[i];
+      if (!c.live || !c.quick || c.until !== Infinity) continue;
+      way(c.hx / Q_OUT, c.hy / Q_OUT, dir);
+      c.off.copy(dir).multiplyScalar(Q_OUT); c.c.copy(E0).add(c.off); c.n.copy(dir).negate();
+      c.r.crossVectors(dir, U0).normalize(); c.u.crossVectors(c.r, dir).normalize();
+      write(i); n++;
+    }
+    return n;
+  }
+  /** Let go, or held too long, or broken: what is left of it stands where it is a moment (or is gone at once), and there is a wait. */
+  function quickSet(broken) {
+    phase = 'idle'; qWait = Q_WAIT + (broken ? 1.4 : 0);
+    for (let i = 0; i < POOL; i++) { const c = cells[i]; if (c.live && c.quick && c.until === Infinity) { c.until = clock + (broken ? 0.12 : Q_LAST); write(i); } }
+  }
+
   /** The sphere, all at once: cells spread evenly over it, each facing out, each a little after the one before. */
   function orb(centre) {
     orbAt.copy(centre);
@@ -152,7 +195,7 @@ export function createBarrier({ scene, camera, fx, heard, tint = [1, 1, 1], brus
       const y = 1 - (2 * (k + 0.5)) / ORB_CELLS, s = Math.sqrt(1 - y * y), a = k * 2.39996;
       const out = V(Math.cos(a) * s, y, Math.sin(a) * s);
       const i = next++ % POOL, c = cells[i];
-      c.live = true; c.gone = 0; c.hp = HP; c.born = clock + k * 0.004; c.until = clock + ORB_LAST; c.struck = -99; c.orb = true;
+      c.live = true; c.gone = 0; c.hp = HP; c.born = clock + k * 0.004; c.until = clock + ORB_LAST; c.struck = -99; c.orb = true; c.quick = false;
       c.off.copy(out).multiplyScalar(ORB_R); c.c.copy(orbAt).add(c.off); c.n.copy(out);
       c.r.crossVectors(Math.abs(out.y) > 0.95 ? tmp.set(1, 0, 0) : tmp.set(0, 1, 0), out).normalize(); c.u.crossVectors(out, c.r).normalize();
       write(i);
@@ -169,7 +212,9 @@ export function createBarrier({ scene, camera, fx, heard, tint = [1, 1, 1], brus
     /** While it is drawn the view is held and the world all but stopped. */
     get locked() { return phase === 'draw'; },
     get pace() { return phase === 'draw' ? 1 - (1 - SLOW) * Math.min(1, aimT / 0.15) : 1; },
-    get charge() { return phase === 'draw' ? Math.min(1, laid / 40) : 0; },
+    get charge() { return phase === 'draw' ? Math.min(1, laid / 40) : phase === 'up' ? Math.max(0, 1 - upFor / Q_HOLD) : 0; },
+    /** The quick ward: whether another can be raised yet. */
+    get ready() { return phase === 'idle' && qWait <= 0; },
     /** How many cells stand. */
     get standing() { return cells.reduce((n, c) => n + (c.live ? 1 : 0), 0); },
     /** While it is drawn: the look moves the brush. Says whether the view is to stay still. */
@@ -188,6 +233,17 @@ export function createBarrier({ scene, camera, fx, heard, tint = [1, 1, 1], brus
      */
     hold(down, dt, frame = null) {
       const eye = frame?.eye ?? camera.position;
+      if (quick) {
+        // (held: it is before them at once, and turns as they look, a little after; let go, it stands where it was)
+        const quat = frame?.quat ?? camera.quaternion;
+        if (down && phase === 'idle' && qWait <= 0) { phase = 'up'; upFor = 0; E0.copy(eye); Q0.copy(quat); quickLay(); heard?.('barrier', { what: 'set' }); }
+        if (phase === 'up') {
+          upFor += dt; E0.copy(eye); Q0.slerp(quat, 1 - Math.exp(-dt * 16));
+          const left = quickTurn();
+          if (left < 8) quickSet(true); else if (!down || upFor > Q_HOLD) quickSet(false);
+        }
+        return;
+      }
       if (down && phase === 'idle') {
         phase = 'draw'; t = 0; aimT = 0; laid = 0; taken.clear(); brush.x = brush.y = 0;
         E0.copy(eye); Q0.copy(frame?.quat ?? camera.quaternion);
@@ -210,8 +266,8 @@ export function createBarrier({ scene, camera, fx, heard, tint = [1, 1, 1], brus
       if (laid) heard?.('barrier', { what: 'set' });
     },
     /** Another spell taken up while it is drawn: what is drawn is set. */
-    cancel() { if (phase === 'draw') api.set(); },
-    clear() { phase = 'idle'; orbWait = 0; dot.visible = false; for (let i = 0; i < POOL; i++) { cells[i].live = false; cells[i].gone = 0; write(i); } },
+    cancel() { if (phase === 'draw') api.set(); else if (phase === 'up') quickSet(false); },
+    clear() { phase = 'idle'; orbWait = 0; qWait = 0; dot.visible = false; for (let i = 0; i < POOL; i++) { cells[i].live = false; cells[i].gone = 0; write(i); } },
     /**
      * The first cell standing between a and b (anything coming from a at whoever is at b), or -1. Struck, by so much
      * (0: only asked), as it is found.
@@ -240,7 +296,7 @@ export function createBarrier({ scene, camera, fx, heard, tint = [1, 1, 1], brus
     /** Something that leaves nothing where it passes, so big, at c: the cells it reaches are gone. */
     ball(c, r) { for (let i = 0; i < POOL; i++) if (cells[i].live && cells[i].c.distanceTo(c) < r + CELL * TALL) shatter(i); },
     update(dt, realDt) {
-      clock += dt; mat.uniforms.uNow.value = clock; orbWait = Math.max(0, orbWait - realDt);
+      clock += dt; mat.uniforms.uNow.value = clock; orbWait = Math.max(0, orbWait - realDt); qWait = Math.max(0, qWait - realDt);
       for (let i = 0; i < POOL; i++) {
         const c = cells[i];
         if (c.live && clock > c.until) { c.live = false; c.gone = 0.001; }
