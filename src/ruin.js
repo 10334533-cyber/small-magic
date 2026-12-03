@@ -9,10 +9,10 @@
 // The physics has z up and its own origin at the foot of the tower: `toPhys` and the mesh's base matrix go between.
 import * as THREE from 'three';
 import { World } from 'three-avbd';
-import { shadowed } from './air.js';
+import { MAP, shadowed } from './air.js';
 import { conj, qmul, rotate } from './physics/builder.ts';
 import { plan } from './structures.js';
-import { CITY } from './place.js';
+import { CITY, VALE } from './place.js';
 import { DT, GRAVITY, GROUND_GROUP, ITERATIONS, Structure } from './physics/structure.ts';
 import { MATS } from './physics/materials.ts';
 
@@ -81,7 +81,8 @@ export async function createRuin({ air, meadow, scene, fx, say, turn, slowCard =
   const ox = 0, oy = 0, oz = 0, toPhys = (p) => [p.x, -p.z, p.y];
   const { builder: built, floors, golem: gm } = plan((x, z) => meadow.ground(x, z), meadow.trees, meadow.parts);
   for (const f of floors) meadow.pave(f);
-  const TILES = 2304, MAX = Math.ceil((built.pieces.length + 64 + TILES) / 256) * 256;
+  // (the Vale's ground is laid in tiles about whoever walks, as well as where it is dug: room for more of them)
+  const TILES = VALE ? 4608 : 2304, MAX = Math.ceil((built.pieces.length + 64 + TILES) / 256) * 256;
   const world = await World.create({ device, maxBodies: MAX, gravity: [0, 0, -GRAVITY], iterations: ITERATIONS, dt: DT });
   world.maxSubsteps = 2;
   // (room for a collapse's contacts up front: grown in doublings while everything comes down, each is a hitch)
@@ -945,7 +946,61 @@ export async function createRuin({ air, meadow, scene, fx, say, turn, slowCard =
     // (and whatever stands or lies there is let go, to find its new footing)
     rouse((x0 + x1) / 2, -(z0 + z1) / 2, null, Math.max(x1 - x0, z1 - z0) / 2 + 2);
   };
-  meadow.onDig = relay;
+  // ============================================================================================ the ground, about whoever walks
+  // The Vale is too wide for all its ground to be laid in the physics (structures.js lays it about what is built and
+  // about the old meadow, as squares). Everywhere else it is laid as they go: for some eighty metres about them, in
+  // squares of eight, each fitted to the land as it is there, sloping as it slopes, cut smaller where it bends, and
+  // in the hole's own shape where it has been dug; a few squares a frame, the nearest first, and taken up again
+  // once they are a long way off. So what is thrown, felled or broken out there lands on the ground it is seen to
+  // land on. What goes further than that falls through, out of sight.
+  const roam = VALE ? (() => {
+    const T = 8, REACH = 10, KEEP = 14, EACH = 10, side = Math.round(MAP.size), under = new Uint8Array(side * side), cells = new Map();
+    // (where a square of the built ground lies, metre by metre: nothing is laid over those)
+    for (const L of lands) { const i0 = Math.max(0, Math.floor(L.x0 - MAP.x0)), i1 = Math.min(side - 1, Math.ceil(L.x1 - MAP.x0) - 1), j0 = Math.max(0, Math.floor(L.z0 - MAP.z0)), j1 = Math.min(side - 1, Math.ceil(L.z1 - MAP.z0) - 1); for (let j = j0; j <= j1; j++) under.fill(1, j * side + i0, j * side + i1 + 1); }
+    const built = (x0, z0) => { for (let v = 0.5; v < T; v += 3.5) for (let u = 0.5; u < T; u += 3.5) { const i = Math.floor(x0 + u - MAP.x0), j = Math.floor(z0 + v - MAP.z0); if (i < 0 || j < 0 || i >= side || j >= side || !under[j * side + i]) return false; } return true; };
+    /** A stretch of the land as it is: one tile if one lies within a hand of all of it (or it is small enough), else four stretches each laid so. */
+    const fit = (list, x0, x1, z0, z1, deep) => {
+      const n = 5, cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, hs = [];
+      let sum = 0, sx = 0, sz = 0, sxx = 0, szz = 0, dug = false;
+      for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+        const x = x0 + (x1 - x0) * (i / (n - 1)), z = z0 + (z1 - z0) * (j / (n - 1)), h = meadow.ground(x, z);
+        if (!dug && Math.abs(meadow.dugAt(x, z)) > 0.05) dug = true;
+        hs.push(h); sum += h; sx += h * (x - cx); sz += h * (z - cz); sxx += (x - cx) ** 2; szz += (z - cz) ** 2;
+      }
+      // (dug: as a hole is laid anywhere, finely)
+      if (dug) { layGround(list, x0, x1, z0, z1, SMALL); return; }
+      const a = sum / hs.length, bx = sx / sxx, bz = sz / szz;
+      let off = 0;
+      for (let j = 0, q = 0; j < n; j++) for (let i = 0; i < n; i++, q++) off = Math.max(off, Math.abs(hs[q] - (a + bx * (x0 + (x1 - x0) * (i / (n - 1)) - cx) + bz * (z0 + (z1 - z0) * (j / (n - 1)) - cz))));
+      if (off <= 0.2 || deep >= 2 || tiles > TILES - 8) { groundTile(list, x0, x1, z0, z1, a - 0.05, bx, bz); return; }
+      fit(list, x0, cx, z0, cz, deep + 1); fit(list, cx, x1, z0, cz, deep + 1); fit(list, x0, cx, cz, z1, deep + 1); fit(list, cx, x1, cz, z1, deep + 1);
+    };
+    const lift = (key) => { const old = cells.get(key); if (old) { for (const b of old) b.remove(); tiles -= old.length; cells.delete(key); } };
+    let wait = 0;
+    return {
+      get squares() { return cells.size; },
+      /** Each frame: the squares about them that are not laid yet, the nearest first; and those far behind them taken up. */
+      frame(dt) {
+        const at = meadow.whereabouts;
+        if (!at || (wait -= dt) > 0) return;
+        wait = 0.08;
+        const ci = Math.floor(at.x / T), cj = Math.floor(at.z / T), want = [];
+        for (let j = cj - REACH; j <= cj + REACH; j++) for (let i = ci - REACH; i <= ci + REACH; i++) {
+          const d = Math.hypot(i - ci, j - cj);
+          if (d > REACH || cells.has(i * 4096 + j)) continue;
+          want.push([d, i, j]);
+        }
+        if (want.length) {
+          want.sort((a, b) => a[0] - b[0]);
+          for (const [, i, j] of want.slice(0, EACH)) { const list = []; if (!built(i * T, j * T) && tiles < TILES - 64) fit(list, i * T, (i + 1) * T, j * T, (j + 1) * T, 0); cells.set(i * 4096 + j, list); }
+        }
+        for (const key of [...cells.keys()]) { const i = Math.floor(key / 4096 + 0.5), j = key - i * 4096; if (Math.hypot(i - ci, j - cj) > KEEP) lift(key); }
+      },
+      /** The land was dug (or filled again) somewhere: the squares over it are laid afresh. */
+      redo(x0, z0, x1, z1) { for (let j = Math.floor(z0 / T); j <= Math.floor(z1 / T); j++) for (let i = Math.floor(x0 / T); i <= Math.floor(x1 / T); i++) lift(i * 4096 + j); wait = 0; },
+    };
+  })() : null;
+  meadow.onDig = roam ? (box, coarse) => { relay(box, coarse); roam.redo(box[0], box[1], box[2], box[3]); } : relay;
   // (a tree that stood on a top the Cleave took off the land has nothing under it: it comes down as logs, going the way the top goes)
   meadow.onCap = (inCap, way) => { for (const g of groves) if (g.state === 'stand' && inCap(g.x0, g.z0)) toLogs(g, () => [way.x * 3, -way.z * 3, 1 + Math.random()]); };
 
@@ -1092,6 +1147,7 @@ export async function createRuin({ air, meadow, scene, fx, say, turn, slowCard =
     get fallen() { let f = 0; for (let k = 0; k < ids.length; k++) { const a = s.pieces[ids[k]].pos; if (Math.hypot(pos[k * 3] - a[0], pos[k * 3 + 1] - a[1], pos[k * 3 + 2] - a[2]) > 0.5) f++; } return f; },
     update(dt) {
       halo?.frame();
+      roam?.frame(dt);
       { const now = performance.now(); if (frameAt) frameMs += (Math.min(120, now - frameAt) - frameMs) * 0.08; frameAt = now; }
       // (on time: within an eighth of the shortest they have lately been. Late, the physics' share comes down a quarter to one a second; on time, it goes back up an eighth a second)
       if (frameMs < best) best = frameMs; else best += (frameMs - best) * 0.0005;
@@ -1210,7 +1266,7 @@ export async function createRuin({ air, meadow, scene, fx, say, turn, slowCard =
       lookAttr.needsUpdate = true; clipAttr0.needsUpdate = true;
     },
     /** How many tiles of dug ground are laid in the physics, and over how many squares. */
-    get tiles() { return [tiles, laid.size, lands.filter((L) => L.down).length]; },
+    get tiles() { return [tiles, laid.size, lands.filter((L) => L.down).length, roam?.squares ?? 0]; },
     /**
      * What the Cleave lifted is carried up off its cut (fast: it is there in a fifth of a second, by the clock on the
      * wall, not the world's slowed one), held, and after a second let go, turning over as it falls.

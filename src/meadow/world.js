@@ -1688,6 +1688,8 @@ export async function createWorld({ air, scene, say, turn, grade = null }) {
       pend.t += dt;
       if (pend.box && pend.t > 0.2) { world_.onDig?.(pend.box, pend.small); pend.box = null; pend.t = 0; pend.small = 2; }
       sky.position.copy(camera.position);
+      // (where whoever walks is: the physics lays the Vale's ground about them, ruin.js)
+      world_.whereabouts = feet;
       if (squares.length) landFrame(camera.position);
       // (the Vale is too wide for one lamp to throw every shadow in it: the lamp goes with whoever walks, a few
       // metres at a step so that the shadows it throws do not swim)
