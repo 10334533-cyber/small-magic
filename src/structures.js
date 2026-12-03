@@ -447,7 +447,7 @@ export function plan(gnd, trees = [], parts = []) {
     if (!t || !t.parts?.length || !t.kind) continue;
     for (const id of t.parts) {
       const p = parts[id];
-      if (p.kind !== 'trunk') continue;
+      if (p.kind !== 'trunk' || p.light) continue;
       const a = Ph(p.a), e = Ph(p.b), d = sub(e, a), w = p.r * 1.8;
       p.piece = b.box('timber', lerp3(a, e, 0.5), [len(d), w, w], { rot: frame(norm(d)), manual: true, fixed: true, role: 'tree' });
     }

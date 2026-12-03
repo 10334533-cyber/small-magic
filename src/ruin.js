@@ -1291,7 +1291,17 @@ export async function createRuin({ air, meadow, scene, fx, say, turn, slowCard =
       what: (k) => { const p = s.pieces[ids[k]]; return `${p.role}/${p.mat}${p.manual ? '/manual' : ''} welds ${s.weldsOf[ids[k]].length} held ${s.weldsOf[ids[k]].filter((i) => s.joints[i]).length}`; },
       get replay() { return replay; },
       set replay(v) { replay = v; },
-      trees() { return groves.map((g) => ({ state: g.state, flag: g.flag, O: [...g.O], Q: [...g.Q], strip: g.strip, stripTo: g.stripTo, move: g.move ? JSON.parse(JSON.stringify(g.move)) : null, pivot: [...g.pivot], L: g.L, stump: g.stump ? [...g.stump] : null, burnt: g.tree.burnt, frost: g.tree.frost, burning: g.tree.burning })); },
+      // (a tree that stands as it stood when last asked is told of by the same words as then: in the Vale there are
+      // nine thousand of them, asked every frame, and nearly all of them are doing nothing)
+      trees() {
+        return groves.map((g) => {
+          const t = g.tree, k = g.kept;
+          if (k && g.state === 'stand' && !g.move && !g.stump && k.strip === g.strip && k.stripTo === g.stripTo && k.flag === g.flag && k.burnt === t.burnt && k.frost === t.frost && k.burning === t.burning) return k;
+          const o = { state: g.state, flag: g.flag, O: [...g.O], Q: [...g.Q], strip: g.strip, stripTo: g.stripTo, move: g.move ? JSON.parse(JSON.stringify(g.move)) : null, pivot: [...g.pivot], L: g.L, stump: g.stump ? [...g.stump] : null, burnt: t.burnt, frost: t.frost, burning: t.burning };
+          g.kept = g.state === 'stand' && !g.move && !g.stump ? o : null;
+          return o;
+        });
+      },
       /** A tree is put back as it was. `live`: time is let go again there, so its trunk in the physics is put back too. */
       setTree(n, o, live) {
         const g = groves[n], t = g.tree, logs = o.state === 'logs';

@@ -62,6 +62,8 @@ export function createTime({ air, world, fx, fire, ruin, blast, hole, twister, s
       }
       const trees = M.trees();
       for (let g = 0; g < trees.length; g++) {
+        // (told of by the very same words as before: nothing has happened to it)
+        if (trees[g] === lastTrees[g]) continue;
         const s = sig(trees[g]);
         if (s === lastSigs[g]) continue;
         (e.trees ??= []).push([g, lastTrees[g], trees[g]]);

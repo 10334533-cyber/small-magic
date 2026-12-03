@@ -10,6 +10,8 @@
 //   tKind    what it is: r bare earth (the path), g shore, b how thick flowers grow, a how well grass grows;
 //   tState   what has been done to it, which is what magic writes: r burnt, g frozen, b burning now, a overgrown.
 // Trees have their own small picture, tTrees, one point a tree: r how much of it has burnt away, g frost, b burning now.
+// (Sixty-three trees in the meadow, a row of points; in the Vale every tree of its woods is one too, some nine
+// thousand, so its picture is a square of them: TREES across, and as many rows as are needed.)
 // And whatever is alight or aglow is a lamp: four of them, which everything painted is also lit by.
 // And there is one clock, uNow, which everything that moves is a function of: it can be slowed, stopped or run back.
 import * as THREE from 'three';
@@ -18,6 +20,8 @@ import { CITY, VALE } from './place.js';
 
 export const SUN = new THREE.Vector3(-0.5, 0.56, -0.66).normalize();
 // (the square the ground's pictures are laid over: the meadow's, or the Vale's, thirty times it)
+/** How many trees a row of tTrees holds, how many rows it has; and how many parts of trees tParts has room for. */
+export const TREES = VALE ? 128 : 64, TREE_ROWS = VALE ? 128 : 1, PARTS = VALE ? 16384 : 512;
 export const MAP = VALE ? { x0: -1024, z0: -1024, size: 2048 } : { x0: -192, z0: -192, size: 384 };
 const lin = (hex, k = 1) => new THREE.Color(hex).multiplyScalar(k);
 
@@ -51,8 +55,8 @@ export function createAir() {
     uG1: { value: lin('#56b23a') }, uG2: { value: lin('#8cc63a') }, uG3: { value: lin('#cfd058') }, uG4: { value: lin('#2a8c46') },
     uEarth: { value: lin('#d4a468') }, uSand: { value: lin('#d9c896') }, uAsh: { value: lin('#2a2622') }, uFrost: { value: lin('#dff2ff') },
   };
-  // (the parts of trees: 512 of them at most, three rows: rest, now, turn)
-  const PW = 512, partData = new Float32Array(PW * 3 * 4);
+  // (the parts of trees: 512 of them at most, three rows: rest, now, turn. The Vale's woods have a part a tree: far more)
+  const PW = PARTS, partData = new Float32Array(PW * 3 * 4);
   for (let i = 0; i < PW; i++) partData[(2 * PW + i) * 4 + 3] = 1;
   const partTex = new THREE.DataTexture(partData, PW, 3, THREE.RGBAFormat, THREE.FloatType);
   partTex.magFilter = partTex.minFilter = THREE.NearestFilter; partTex.needsUpdate = true;

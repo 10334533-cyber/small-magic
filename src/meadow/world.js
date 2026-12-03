@@ -9,7 +9,7 @@ import * as THREE from 'three';
 import { GARDENS, LANES, PADS, YARDS } from '../structures.js';
 import { noise, rng } from '../noise.js';
 import { ball, block, knead, put, roll, sstep } from '../shape.js';
-import { AIR, GROUND, MAP, SUN, shadowed } from '../air.js';
+import { AIR, GROUND, MAP, PARTS, SUN, TREE_ROWS, TREES, shadowed } from '../air.js';
 import { createGrass, createFlowers } from '../grass.js';
 import { createPaint, createDabs, createSolids } from '../paint.js';
 import { CITY, VALE } from '../place.js';
@@ -327,12 +327,22 @@ export async function createWorld({ air, scene, say, turn, grade = null }) {
   };
   const show = (c) => { heightData[c * 4 + 3] = THREE.DataUtils.toHalfFloat(rideMap[c]); heightData[c * 4] = THREE.DataUtils.toHalfFloat(madeAt[c] + dugMap[c]); heightData[c * 4 + 1] = THREE.DataUtils.toHalfFloat(dugMap[c]); heightData[c * 4 + 2] = THREE.DataUtils.toHalfFloat(bareMap[c]); };
   // The trees magic can touch: where each is, the boughs of its crown, and what has happened to it. (0 is no tree.)
-  const trees = [null], treeData = new Uint8Array(64 * 4), treeTex = new THREE.DataTexture(treeData, 64, 1, THREE.RGBAFormat, THREE.UnsignedByteType);
+  const trees = [null], treeData = new Uint8Array(TREES * TREE_ROWS * 4), treeTex = new THREE.DataTexture(treeData, TREES, TREE_ROWS, THREE.RGBAFormat, THREE.UnsignedByteType);
   treeTex.magFilter = treeTex.minFilter = THREE.NearestFilter;
   treeTex.needsUpdate = true;
   U.tTrees.value = treeTex;
   let growing = null;
-  const begin = (x, z, y, h, r, far) => { growing = far ? null : { id: trees.length, x, z, y, h, r, clumps: [], parts: [], kind: null, burnt: 0, frost: 0, burning: 0, warm: 0 }; if (growing) trees.push(growing); dabs.tree = solids.tree = growing ? growing.id : 0; };
+  // (far: one of the far woods, only seen. far 2: one of the Vale's woods: few touches, but a tree that magic reaches, while there is room for it)
+  // (the trees by the square they grew in, sixty-four metres a side: made when first asked for, and again if more have been grown since)
+  let treesBy = null;
+  const TG = 64, aboutOut = [];
+  const treesAbout = (x0, z0, x1, z1) => {
+    if (!treesBy || treesBy.n !== trees.length) { treesBy = new Map(); treesBy.n = trees.length; for (let i = 1; i < trees.length; i++) { const key = Math.floor(trees[i].x / TG) * 4096 + Math.floor(trees[i].z / TG); if (!treesBy.has(key)) treesBy.set(key, []); treesBy.get(key).push(i); } }
+    aboutOut.length = 0;
+    for (let i = Math.floor(x0 / TG); i <= Math.floor(x1 / TG); i++) for (let j = Math.floor(z0 / TG); j <= Math.floor(z1 / TG); j++) { const list = treesBy.get(i * 4096 + j); if (list) for (const t of list) aboutOut.push(t); }
+    return aboutOut;
+  };
+  const begin = (x, z, y, h, r, far) => { growing = far === true || (far === 2 && (trees.length >= TREES * TREE_ROWS || parts.length >= PARTS - 1)) ? null : { id: trees.length, x, z, y, h, r, clumps: [], parts: [], kind: null, burnt: 0, frost: 0, burning: 0, warm: 0 }; if (growing) trees.push(growing); dabs.tree = solids.tree = growing ? growing.id : 0; };
   const end = () => { growing = null; dabs.tree = solids.tree = 0; dabs.part = solids.part = 0; };
   // The parts a tree is grown in, that it may be broken into: stretches of its trunk, and the boughs of its crown. (0 is no part.)
   const parts = [null];
@@ -823,14 +833,19 @@ export async function createWorld({ air, scene, say, turn, grade = null }) {
       // (the middle of the crown is one part; each bough that reaches out from it is another)
       core = newPart({ kind: 'crown', c: [mid.x, mid.y + spread * 0.5, mid.z], side: spread * 1.0, to: stem.ids[3], at: [top.x, top.y, top.z] });
       colliders.push({ x, z, r: r0 + 0.25, tree: growing });
-    } else solids.add(roll([V(x, y0, z), top], (t) => r0 * (1.2 - 0.8 * t), { around: far === 2 ? 4 : 6, every: far === 2 ? 3 : 1.5 }), bark, { bark: true, scale: 5 });
+    } else {
+      // (one of a wood: the whole of it is one part, so that it can go over, or be thrown, as one thing)
+      if (growing) { growing.kind = 'tree'; core = newPart({ kind: 'trunk', light: true, a: [x, y0, z], b: [top.x, top.y, top.z], c: [(x + top.x) / 2, (y0 + top.y) / 2, (z + top.z) / 2], r: r0, wide: 0 }); solids.part = core; colliders.push({ x, z, r: r0 + 0.2, tree: growing }); }
+      solids.add(roll([V(x, y0, z), top], (t) => r0 * (1.2 - 0.8 * t), { around: far === 2 ? 4 : 6, every: far === 2 ? 3 : 1.5 }), bark, { bark: true, scale: 5 });
+      solids.part = 0;
+    }
     // (one of a wood (far 2): there are thousands, so each is a few broad touches: a top and two boughs)
     const boughs = far === 2 ? 2 : far ? 4 : 7, opts = far === 2 ? { leaf: 0.95, dens: 7 } : far ? { leaf: 0.42, dens: 34 } : {};
     clump(top.clone().add(V(0, spread * 0.55, 0)), spread * 0.52, pal, mid, opts, core);
     if (!far) for (let i = 0; i < 3; i++) clump(top.clone().add(V((R() - 0.5) * spread * 0.9, spread * (0.5 + 0.3 * R()), (R() - 0.5) * spread * 0.9)), spread * 0.36, pal, mid, opts, core);
     for (let i = 0; i < boughs; i++) {
       const a = (i / boughs) * TAU + R() * 0.6, out = spread * (0.62 + 0.22 * R()), end = V(mid.x + Math.cos(a) * out, mid.y + (R() - 0.25) * spread * 0.4, mid.z + Math.sin(a) * out);
-      let bough = 0;
+      let bough = far ? core : 0;
       if (!far) {
         const from = fork.clone().lerp(top, R() * 0.7);
         bough = newPart({ kind: 'crown', c: [end.x, end.y + spread * 0.1, end.z], side: spread * 0.6, to: stem.at(from.y), at: [from.x, from.y, from.z] });
@@ -849,8 +864,15 @@ export async function createWorld({ air, scene, say, turn, grade = null }) {
     const y0 = ground(x, z) - 0.25, r0 = 0.16 + h * 0.016, mid = V(x, y0 + h * 0.6, z);
     begin(x, z, y0, h, h * 0.25, far);
     const pts = [V(x, y0, z), V(x + (R() - 0.5) * 0.3, y0 + h * 0.5, z + (R() - 0.5) * 0.3), V(x, y0 + h * 0.98, z)], rad = (t) => r0 * (1.25 - 1.1 * t) * (1 + 0.7 * Math.max(0, 0.08 - t) / 0.08);
-    let stem = null;
-    if (growing) {
+    let stem = null, whole = 0;
+    if (growing && far === 2) {
+      // (one of a wood: one part, all of it)
+      growing.kind = 'pine';
+      whole = newPart({ kind: 'trunk', light: true, a: [x, y0, z], b: [pts[2].x, pts[2].y, pts[2].z], c: [x, y0 + h * 0.49, z], r: r0, wide: 0 });
+      for (const t of [0.35, 0.6, 0.85]) growing.clumps.push([x, y0 + h * t, z, (1 - t) * h * 0.28 + 0.6, whole]);
+      colliders.push({ x, z, r: r0 + 0.2, tree: growing });
+      solids.part = whole; solids.add(knead(roll(pts, rad, { around: 5, every: 3 }), 0.02, 2.5, seed++), '#6a4030', { bark: true, scale: 12, moss: 0.2 }); solids.part = 0;
+    } else if (growing) {
       growing.kind = 'pine';
       // (each stretch of its stem carries the tiers of boughs that leave it there)
       stem = trunk(pts, rad, 5, '#6a4030', { around: 10, every: 0.5, amount: 0.02, grain: 2.5, scale: 12, moss: 0.2, wide: (f) => (f < 0.2 ? 0 : ((1 - (f - 0.2) / 0.8) ** 0.85 * h * 0.3 + 0.5) * 1.1) });
@@ -860,7 +882,7 @@ export async function createWorld({ air, scene, say, turn, grade = null }) {
     const wood = far === 2, tiers = wood ? Math.max(4, Math.round(h * 0.36)) : Math.round(h * 0.95), from = 0.2;
     for (let k = 0; k < tiers; k++) {
       const t = k / (tiers - 1), y = y0 + h * (from + (1 - from) * t), reach = (1 - t) ** 0.85 * h * 0.3 + 0.5, arms = wood ? 4 : far ? 5 : 7 + Math.floor(R() * 2);
-      dabs.part = stem ? stem.at(y) : 0;
+      dabs.part = stem ? stem.at(y) : whole;
       for (let j = 0; j < arms; j++) {
         const a = (j / arms) * TAU + k * 0.9 + R() * 0.5, dx = Math.cos(a), dz = Math.sin(a), len = reach * (0.75 + 0.4 * R()), steps = wood ? Math.max(2, Math.round(len / 1.7)) : Math.max(3, Math.round(len / (far ? 0.8 : 0.27)));
         for (let s = 1; s <= steps; s++) {
@@ -992,8 +1014,9 @@ export async function createWorld({ air, scene, say, turn, grade = null }) {
   // ========================================================================================================= the Vale's woods
   // Its trees and its boulders are where its file has them: thousands of them, so they are made in squares of a
   // quarter of a kilometre, each square its own leaves and its own solids, and a square that is out of sight is not
-  // drawn. They are things to see and to walk round, each a few broad touches; magic does not reach them yet (the
-  // trees it can burn, freeze and break are the meadow's own, at the middle).
+  // drawn. Each is a few broad touches, and one part: so it burns and freezes as the meadow's trees do, goes over
+  // whole when it is struck or cut, and is gone in leaves and splinters when it is broken up (it has no trunk in
+  // the physics to be left lying as logs: there are too many of them for that).
   const woods = [];
   if (VALE) {
     say('Planting the woods');
@@ -1008,7 +1031,6 @@ export async function createWorld({ air, scene, say, turn, grade = null }) {
       for (const q of c.trees) {
         const x = T[q], z = T[q + 1], h = T[q + 2];
         if (T[q + 3] > 0.5) pine(x, z, h, 2); else tree(x, z, { h, spread: h * (0.4 + 0.08 * R()), pal: any([GREEN, GREEN, WARM, FAR]), far: 2 });
-        colliders.push({ x, z, r: 0.2 + h * 0.03 });
       }
       for (const q of c.rocks) boulder(K[q], K[q + 1], K[q + 2]);
       const ball = new THREE.Sphere(V(MAP.x0 + (c.i + 0.5) * CW, 60, MAP.z0 + (c.j + 0.5) * CW), Math.hypot(CW * 0.71 + 14, 85));
@@ -1568,7 +1590,10 @@ export async function createWorld({ air, scene, say, turn, grade = null }) {
     /** What a line from o along d first meets within `max`: the ground (or the water), or a tree's crown. */
     aim(o, d, max = 70) {
       let hit = max, tree = null;
-      for (let i = 1; i < trees.length; i++) for (const [x, y, z, r] of trees[i].clumps) {
+      // (where there are thousands of trees, only those about the line are asked: they are kept by the square they grew in)
+      const some = trees.length > 400 ? treesAbout(Math.min(o.x, o.x + d.x * max) - 16, Math.min(o.z, o.z + d.z * max) - 16, Math.max(o.x, o.x + d.x * max) + 16, Math.max(o.z, o.z + d.z * max) + 16) : null;
+      for (let q = some ? 0 : 1, n = some ? some.length : trees.length; q < n; q++) for (const [x, y, z, r] of trees[some ? some[q] : q].clumps) {
+        const i = some ? some[q] : q;
         if (trees[i].burnt > 0.9) break;
         const lx = x - o.x, ly = y - o.y, lz = z - o.z, s = lx * d.x + ly * d.y + lz * d.z;
         if (s < 0 || s - r > hit) continue;

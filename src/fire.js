@@ -9,7 +9,7 @@
 // and how strongly each square burns is written to the ground's map, which the flames read between the squares, so
 // that fire grows out of the ground and its edge creeps.
 // A tree that fire burns under for long enough catches: its leaves glow, go, and its trunk is charred.
-const NEAR = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]];
+const NEAR = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]], HERE = [[0, 0], ...NEAR];
 
 const hash = (n) => { const s = Math.sin(n * 12.9898) * 43758.5453; return s - Math.floor(s); };
 
@@ -54,7 +54,7 @@ export function createFire({ world, air, fx, flames }) {
     for (let t = 1; t < world.trees.length; t++) {
       const tree = world.trees[t], c = at(tree.x, tree.z);
       if (!tree.burning && tree.burnt < 0.5 && tree.frost < 0.5 && c >= 0) {
-        let hot = 0; for (const [dx, dz] of [[0, 0], ...NEAR]) hot = Math.max(hot, heat[c + dx + dz * N] ?? 0);
+        let hot = 0; for (const [dx, dz] of HERE) hot = Math.max(hot, heat[c + dx + dz * N] ?? 0);
         tree.warm = hot > 0.6 ? tree.warm + dt : Math.max(0, tree.warm - dt * 0.5);
         if (tree.warm > 1.6) tree.burning = 1;
       }
