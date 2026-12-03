@@ -14,11 +14,11 @@ export function createPage(renderer, samples = 4) {
   scene.depthTexture = new THREE.DepthTexture(size.x, size.y, THREE.UnsignedIntType);
   const print = new THREE.ShaderMaterial({
     glslVersion: THREE.GLSL3, depthTest: false, depthWrite: false,
-    uniforms: { uSky: { value: new THREE.Vector4() }, uSkyDir: { value: new THREE.Vector4() }, uSkyCrack: { value: new THREE.Vector4() }, uSkyCrO: { value: new THREE.Vector4() }, uSkyCrU: { value: new THREE.Vector4(1, 0, 0, 1) }, uSkyCrV: { value: new THREE.Vector4(0, 1, 0, 0) }, uSkyInvVP: { value: new THREE.Matrix4() }, uSkyCam: { value: new THREE.Vector3() }, uSkyFwd: { value: new THREE.Vector3(0, 0, -1) }, uSkyWd: { value: new THREE.Vector4(0, 1, 0, 1) }, uSkyWf: { value: new THREE.Vector3(1, 1, 0) }, uCloth: { value: new THREE.Vector4(0, 0, 0, 30) }, uClothB: { value: new THREE.Vector4() }, uClothFold: { value: new THREE.Vector4() }, uClothInvVP: { value: new THREE.Matrix4() }, uClothCam: { value: new THREE.Vector3() }, uSkyB: { value: new THREE.Vector4() }, uSkyPath: { value: Array.from({ length: 64 }, () => new THREE.Vector2()) }, uSkyPathW: { value: new Float32Array(64) }, uQuake: { value: new THREE.Vector4() }, uSkyZ: { value: new THREE.Vector4(1, 1, 1, 0) }, uSkyNF: { value: new THREE.Vector2(0.12, 1000) }, tDrawn: { value: scene.texture }, tDepth: { value: scene.depthTexture }, uSize: { value: size.clone() }, uSunUv: { value: new THREE.Vector3() }, uSunCol: { value: new THREE.Color('#fff0d2') }, uHeat: { value: 0 }, uShrine: { value: new THREE.Vector4() }, uShrineB: { value: new THREE.Vector3() }, uShrineCam: { value: new THREE.Vector3() }, uShrineInvVP: { value: new THREE.Matrix4() }, uShrineVP: { value: new THREE.Matrix4() }, uShrineNF: { value: new THREE.Vector2(0.1, 1000) }, uCutLine: { value: new THREE.Vector4() }, uCutFx: { value: new THREE.Vector4() }, uCutRing: { value: new THREE.Vector2() }, uCutDraw: { value: new THREE.Vector4() }, uCutWorld: { value: new THREE.Vector4() }, uCutWorldN: { value: new THREE.Vector4(0, 1, 0, 0) }, uCutInvVP: { value: new THREE.Matrix4() }, uCutCam: { value: new THREE.Vector3() }, uCutMid: { value: new THREE.Vector3(0, 0, 1) }, uCutDome: { value: new THREE.Vector2(0.5, 0.5) }, uCutStep: { value: new THREE.Vector4() }, tRunes: { value: null }, uDoom: { value: 0 }, uDoomWarm: { value: 0 }, uRewind: { value: 0 }, uWave: { value: 9 }, uInk: { value: 0 }, uWhite: { value: 0 }, uBlaze: { value: 0 }, uShock: { value: new THREE.Vector4(0.5, 0.5, 0, 0) }, uHole: { value: new THREE.Vector4(0.5, 0.5, 0, 0) }, uHoleB: { value: new THREE.Vector4(0, 0, 0, 0) }, uHoleC: { value: new THREE.Vector4(0.1, 1000, 1, 1) }, uDoomCol: { value: new THREE.Vector3(0.5, 0.06, 0.05) }, uDoomKeep: { value: 0.05 }, uCutPal: { value: 0 }, uNeg: { value: 0 }, uDust: { value: new THREE.Vector4() }, uDustB: { value: new THREE.Vector4(10, 0, 0, 8) }, uDustCam: { value: new THREE.Vector3() }, uDustInvVP: { value: new THREE.Matrix4() }, uDustNF: { value: new THREE.Vector2(0.12, 6000) } },
+    uniforms: { uSky: { value: new THREE.Vector4() }, uSkyDir: { value: new THREE.Vector4() }, uSkyCrack: { value: new THREE.Vector4() }, uSkyCrO: { value: new THREE.Vector4() }, uSkyCrU: { value: new THREE.Vector4(1, 0, 0, 1) }, uSkyCrV: { value: new THREE.Vector4(0, 1, 0, 0) }, uSkyInvVP: { value: new THREE.Matrix4() }, uSkyCam: { value: new THREE.Vector3() }, uSkyFwd: { value: new THREE.Vector3(0, 0, -1) }, uSkyWd: { value: new THREE.Vector4(0, 1, 0, 1) }, uSkyWf: { value: new THREE.Vector3(1, 1, 0) }, uCloth: { value: new THREE.Vector4(0, 0, 0, 30) }, uClothB: { value: new THREE.Vector4() }, uClothFold: { value: new THREE.Vector4() }, uClothInvVP: { value: new THREE.Matrix4() }, uClothCam: { value: new THREE.Vector3() }, uSkyB: { value: new THREE.Vector4() }, uSkyPath: { value: Array.from({ length: 64 }, () => new THREE.Vector2()) }, uSkyPathW: { value: new Float32Array(64) }, uQuake: { value: new THREE.Vector4() }, uSkyZ: { value: new THREE.Vector4(1, 1, 1, 0) }, uSkyNF: { value: new THREE.Vector2(0.12, 1000) }, tDrawn: { value: scene.texture }, tDepth: { value: scene.depthTexture }, uSize: { value: size.clone() }, uSunUv: { value: new THREE.Vector3() }, uSunCol: { value: new THREE.Color('#fff0d2') }, uHeat: { value: 0 }, uShrine: { value: new THREE.Vector4() }, uShrineB: { value: new THREE.Vector3() }, uShrineCam: { value: new THREE.Vector3() }, uShrineInvVP: { value: new THREE.Matrix4() }, uShrineVP: { value: new THREE.Matrix4() }, uShrineNF: { value: new THREE.Vector2(0.1, 1000) }, uCutLine: { value: new THREE.Vector4() }, uCutFx: { value: new THREE.Vector4() }, uCutRing: { value: new THREE.Vector2() }, uCutDraw: { value: new THREE.Vector4() }, uCutWorld: { value: new THREE.Vector4() }, uCutWorldN: { value: new THREE.Vector4(0, 1, 0, 0) }, uCutInvVP: { value: new THREE.Matrix4() }, uCutCam: { value: new THREE.Vector3() }, uCutMid: { value: new THREE.Vector3(0, 0, 1) }, uCutDome: { value: new THREE.Vector2(0.5, 0.5) }, uCutStep: { value: new THREE.Vector4() }, tRunes: { value: null }, uDoom: { value: 0 }, uDoomWarm: { value: 0 }, uRewind: { value: 0 }, uWave: { value: 9 }, uInk: { value: 0 }, uWhite: { value: 0 }, uBlaze: { value: 0 }, uShock: { value: new THREE.Vector4(0.5, 0.5, 0, 0) }, uHole: { value: new THREE.Vector4(0.5, 0.5, 0, 0) }, uHoleB: { value: new THREE.Vector4(0, 0, 0, 0) }, uHoleC: { value: new THREE.Vector4(0.1, 1000, 1, 1) }, uDoomCol: { value: new THREE.Vector3(0.5, 0.06, 0.05) }, uDoomKeep: { value: 0.05 }, uCutPal: { value: 0 }, uCutMark: { value: new THREE.Vector2() }, uNeg: { value: 0 }, uDust: { value: new THREE.Vector4() }, uDustB: { value: new THREE.Vector4(10, 0, 0, 8) }, uDustCam: { value: new THREE.Vector3() }, uDustInvVP: { value: new THREE.Matrix4() }, uDustNF: { value: new THREE.Vector2(0.12, 6000) } },
     vertexShader: QUAD,
     fragmentShader: /* glsl */ `
       precision highp float;
-      uniform sampler2D tDrawn; uniform sampler2D tDepth; uniform vec2 uSize; uniform vec3 uSunUv; uniform vec3 uSunCol; uniform float uHeat; uniform vec4 uShrine; uniform vec3 uShrineB; uniform vec3 uShrineCam; uniform mat4 uShrineInvVP; uniform mat4 uShrineVP; uniform vec2 uShrineNF; uniform vec4 uCutLine; uniform vec4 uCutFx; uniform vec2 uCutRing; uniform vec4 uCutDraw; uniform vec4 uCutWorld; uniform vec4 uCutWorldN; uniform mat4 uCutInvVP; uniform vec3 uCutCam; uniform vec3 uCutMid; uniform vec2 uCutDome; uniform vec4 uCutStep; uniform sampler2D tRunes; uniform float uDoom; uniform float uDoomWarm; uniform float uRewind; uniform float uWave; uniform float uInk; uniform float uWhite; uniform float uBlaze; uniform vec4 uShock; uniform vec4 uHole; uniform vec4 uHoleB; uniform vec4 uHoleC; uniform vec3 uDoomCol; uniform float uDoomKeep; uniform float uCutPal; uniform float uNeg;
+      uniform sampler2D tDrawn; uniform sampler2D tDepth; uniform vec2 uSize; uniform vec3 uSunUv; uniform vec3 uSunCol; uniform float uHeat; uniform vec4 uShrine; uniform vec3 uShrineB; uniform vec3 uShrineCam; uniform mat4 uShrineInvVP; uniform mat4 uShrineVP; uniform vec2 uShrineNF; uniform vec4 uCutLine; uniform vec4 uCutFx; uniform vec2 uCutRing; uniform vec4 uCutDraw; uniform vec4 uCutWorld; uniform vec4 uCutWorldN; uniform mat4 uCutInvVP; uniform vec3 uCutCam; uniform vec3 uCutMid; uniform vec2 uCutDome; uniform vec4 uCutStep; uniform sampler2D tRunes; uniform float uDoom; uniform float uDoomWarm; uniform float uRewind; uniform float uWave; uniform float uInk; uniform float uWhite; uniform float uBlaze; uniform vec4 uShock; uniform vec4 uHole; uniform vec4 uHoleB; uniform vec4 uHoleC; uniform vec3 uDoomCol; uniform float uDoomKeep; uniform float uCutPal; uniform vec2 uCutMark; uniform float uNeg;
       in vec2 vUv;
       layout(location = 0) out vec4 outC;
       // Sky Manipulation (sky.js): where the space before the eye is grabbed (x, y on the screen, how wide in heights of
@@ -54,6 +54,7 @@ export function createPage(renderer, samples = 4) {
         return vn2(q) * 0.65 + vn2(q * 2.1 + 4.0) * 0.35;
       }
       float vnoise(float x) { float i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f); return mix(hash(vec2(i, 1.7)), hash(vec2(i + 1.0, 1.7)), f); }
+      float fbm2(vec2 p) { return 0.55 * vn2(p) + 0.3 * vn2(p * 2.1 + 7.3) + 0.15 * vn2(p * 4.3 + 19.1); }
       // The Cleave's rings lie in the world, round the middle of the cut, each in a sheet of its own (N: which way
       // that sheet faces): where the ray through a point of the view meets it, and how far that is from the middle
       // (1e4: it does not).
@@ -596,15 +597,16 @@ export function createPage(renderer, samples = 4) {
             vec2 pc = cAB * (0.04 + 0.92 * h1) + ln * sgn * (0.006 + (0.02 + 0.2 * fract(h2 * 7.0) * fract(h2 * 7.0)) * ky) + ld * (hash(vec2(fi, 12.7)) - 0.5) * 0.05 * ky;
             float tilt = (hash(vec2(fi, 5.5)) - 0.5) * 1.1 + sgn * 0.3 * ky + (hash(vec2(fi, fs)) - 0.5) * 0.25;
             vec2 dr = ld * cos(tilt) + ln * sin(tilt), q = cP - pc;
-            float x = dot(q, dr), y = dot(q, vec2(-dr.y, dr.x)), len = 0.02 + 0.075 * hash(vec2(fi, 6.6)), wid = 0.002 + 0.0042 * hash(vec2(fi, 7.7)); float keepS = 1.0; if (palW > 0.5) { keepS = step(mod(fi, 3.0), 0.5); len *= 1.7; wid = wid * 3.2 + 0.005; }
+            float x = dot(q, dr), y = dot(q, vec2(-dr.y, dr.x)), len = 0.02 + 0.075 * hash(vec2(fi, 6.6)), wid = 0.002 + 0.0042 * hash(vec2(fi, 7.7)); float keepS = 1.0; if (palW > 0.5) { keepS = step(mod(fi, 3.0), 0.5); len *= 1.1 + 1.5 * hash(vec2(fi, 21.0 + re)); y += (hash(vec2(fi, 31.0)) - 0.5) * 2.4 * x * x / max(len, 0.001); wid = (wid * 3.4 + 0.004) * (0.3 + 1.25 * vn2(vec2(x * 55.0 + fi * 7.0, fi * 3.0 + fo))); }
             if (mod(fi, 5.0) > 3.5) sliver = max(sliver, keepS * max(step(abs(x) / (len * 0.55) + abs(y) / (wid * 0.7), 1.0), step(abs(y) / (len * 0.55) + abs(x) / (wid * 0.7), 1.0)));
             else sliver = max(sliver, keepS * step(abs(x) / len + abs(y) / wid, 1.0));
           }
           // (a burst of rays from the middle of the cut, long along it and short across, every ray new each beat)
-          vec2 bq = cP - cAB * 0.5; float br = length(bq), ba = atan(dot(bq, ln), dot(bq, ld)), bt = ba / 6.2832 * mix(120.0, 26.0, palW) + hash(vec2(fo, 7.0));
+          vec2 bq = cP - cAB * (0.5 + palW * (hash(vec2(fo, 41.0)) - 0.5) * 0.5); float br = length(bq), ba = atan(dot(bq, ln), dot(bq, ld)) + palW * (fbm2(bq * 5.0 + fo * 1.7) - 0.5) * 1.1, bt = ba / 6.2832 * mix(120.0, 26.0, palW) + hash(vec2(fo, 7.0));
           float rid = floor(bt), rh = hash(vec2(rid, fo + 9.0)), rr = (0.04 + 0.62 * rh * rh) * (0.22 + 0.78 * abs(cos(ba))) * (0.75 + 0.45 * ky);
           float burst = step(0.004, br) * step(br, rr) * step(0.3, rh) * step(abs(fract(bt) - 0.5) * 2.0, (0.25 + 0.6 * hash(vec2(rid, 3.0))) * (1.0 - br / rr));
           burst = max(burst, exp(-br / 0.016));
+          burst *= mix(1.0, smoothstep(0.2, 0.42, vn2(vec2(rid * 5.0 + 3.0, br * 22.0 - fo))), palW * step(0.03, br));
           if (mode < 1.5) {
             float tone = smoothstep(0.2, 0.26, lum) + smoothstep(0.55, 0.62, lum);
             c = tone < 1.0 ? mix(INDIGO, VIOLET, tone) : mix(VIOLET, GOLD, tone - 1.0);
@@ -656,12 +658,18 @@ export function createPage(renderer, samples = 4) {
             // split about it as through a prism: each colour a little further out than the last, running along it, a film
             // of colours that shifts; and the picture itself is parted by it, so that every shape near the cut has an
             // edge of red on one side and of blue on the other.
-            vec2 dn = ln / asp0; float near = exp(-abs(sd) / 0.42), disp = (0.003 + 0.012 * min(ky, 1.0)) * (0.3 + 0.7 * near);
+            // (Nothing of it is ruled. Three fields of noise, drifting: by them the colours are parted more here and less
+            // there, and this way or that; the band of light about the blade swells and thins and wanders off it in
+            // tongues; the order of its colours turns about; the wedges are bent and their edges torn.)
+            vec2 nq = cP * 5.0; float n1 = fbm2(nq + vec2(fs * 0.21, 0.0)), n2 = fbm2(nq * 1.8 + vec2(11.0, fs * 0.17)), n3 = fbm2(vec2(hh * 9.0 - fs * 0.25, sd * 15.0 + 3.0));
+            float da = (n1 - 0.5) * 2.8; vec2 dn = (ln * cos(da) + ld * sin(da)) / asp0; float near = exp(-abs(sd) / 0.42), disp = (0.002 + 0.02 * min(ky, 1.0)) * (0.25 + 0.75 * near) * smoothstep(0.28, 0.72, n2) * 1.5;
             float lc = dot(textureLod(tDrawn, at, 0.0).rgb, vec3(0.3, 0.59, 0.11)) + 0.02;
             vec3 L3 = lum * vec3((dot(textureLod(tDrawn, at + dn * disp, 0.0).rgb, vec3(0.3, 0.59, 0.11)) + 0.02) / lc, 1.0, (dot(textureLod(tDrawn, at - dn * disp, 0.0).rgb, vec3(0.3, 0.59, 0.11)) + 0.02) / lc);
-            vec2 gq = cP - cAB * 0.5; float ga = atan(gq.y, gq.x), gr = length(gq);
-            float wc = ga / 6.2832 * 24.0 + hash(vec2(fo, 2.0)), wi = floor(wc), wh = hash(vec2(wi, fo * 1.3 + 4.0)), win0 = 0.2 + 0.45 * hash(vec2(wi, 9.0 + fo));
-            float wedge = step(0.52, wh) * step(abs(fract(wc) - 0.5) * 2.0, 0.9 * smoothstep(win0, win0 + 0.5, gr));
+            vec2 gq = cP - cAB * 0.5; float gr = length(gq), ga = atan(gq.y, gq.x) + (fbm2(gq * 3.2 + fo * 2.3) - 0.5) * 0.9;
+            float wc = ga / 6.2832 * 15.0 + hash(vec2(fo, 2.0)), wi = floor(wc), wh = hash(vec2(wi, fo * 1.3 + 4.0)), win0 = 0.16 + 0.5 * hash(vec2(wi, 9.0 + fo)) + (n1 - 0.5) * 0.3;
+            float wedge = step(0.5, wh) * step(abs(fract(wc) - 0.5) * 2.0, (0.35 + 0.6 * hash(vec2(wi, 6.0 + fo))) * smoothstep(win0, win0 + 0.5, gr) * (0.55 + 0.9 * vn2(vec2(wi * 3.0 + fo, gr * 8.0))));
+            // (and the tooth of the paper: a speckle of the other tone, where the charcoal did not take)
+            float tooth = step(0.83, vn2(gl_FragCoord.xy * 0.17 * (1080.0 / uSize.y) + fo * 13.0)) * smoothstep(0.45, 0.7, vn2(gl_FragCoord.xy * 0.02 * (1080.0 / uSize.y) + fo * 5.0));
             float ha = 0.7 + 1.6 * hash(vec2(fo, 6.0)), coarse = step(0.32, fract((gl_FragCoord.x * cos(ha) + gl_FragCoord.y * sin(ha)) * (1080.0 / uSize.y) / 17.0));
             vec3 bw = c;
             if (mode < 1.5) {
@@ -671,26 +679,52 @@ export function createPage(renderer, samples = 4) {
               float aft = step(0.6, ky), d0 = aft > 0.5 ? 0.22 : 0.3;
               bw = smoothstep(vec3(d0), vec3(d0 + 0.03), L3);
               bw *= 1.0 - wedge * (0.55 + 0.45 * coarse);
+              bw = mix(bw, vec3(1.0) - bw, tooth * 0.5);
               bw = mix(bw, vec3(0.0), max(sliver, aft * burst));
             } else if (mode < 3.5) {
               float th = 0.2 + 0.13 * hash(vec2(fo, 5.0));
               // (the dark: the blink turned about. What is dark in the view, in white; all the rest, the sky with it, black)
               bw = (1.0 - smoothstep(vec3(th), vec3(th + 0.04), L3)) * 0.94;
               bw = max(bw, vec3(wedge * 0.12));
+              bw = mix(bw, vec3(1.0) - bw, tooth * 0.4);
               bw = mix(bw, vec3(1.0), max(max(sliver, burst), cGap));
             }
             if (mode < 3.5) {
               float tp = fs * 0.3, hx = hh * 2.0 - 1.0, taper = pow(max(1.0 - hx * hx * 0.97, 0.0), 0.6) * win;
-              float wv = (0.06 + 0.075 * min(ky, 1.0)) * taper + 1e-4, y = sd / wv, ay = abs(y);
+              float wv = (0.05 + 0.085 * min(ky, 1.0)) * taper * (0.4 + 1.35 * n2) + 1e-4, y = (sd + (n3 - 0.5) * 0.06 * taper) / wv, ay = abs(y);
               vec3 split = vec3(exp(-pow((y - 0.3) / 0.17, 2.0)), exp(-pow((ay - 0.47) / 0.16, 2.0)), exp(-pow((y + 0.32) / 0.17, 2.0)));
-              vec3 film = 0.5 + 0.5 * cos(6.2832 * (ay * 1.3 + hh * 2.1 + tp + 0.22 * sin(hh * 21.0 + tp * 5.0) + 0.12 * sin(sd * 60.0 - tp * 7.0) + vec3(0.0, 0.33, 0.67)));
-              split = mix(split, film * exp(-pow((ay - 0.55) / 0.34, 2.0)), 0.6) * step(0.002, taper) * (0.78 + 0.22 * sin(hh * 38.0 + tp * 9.0) * sin(hh * 12.0 - tp * 6.0));
+              vec3 film = 0.5 + 0.5 * cos(6.2832 * (ay * 1.1 + hh * 1.6 + tp + 1.1 * n1 + 0.7 * n3 + vec3(0.0, 0.33, 0.67)));
+              split = mix(split, split.brg, smoothstep(0.42, 0.58, n1));
+              split = mix(split, film * exp(-pow((ay - 0.55) / 0.36, 2.0)), 0.72) * step(0.002, taper) * (0.55 + 0.9 * n3);
+              // (tongues of it, off the blade)
+              split += film * smoothstep(0.5, 0.76, n3) * exp(-abs(sd) / (0.09 + 0.13 * min(ky, 1.0))) * taper * 0.85;
               float most = max(max(split.r, split.g), split.b), blade = (1.0 - smoothstep(0.07, 0.12, ay)) * step(0.002, taper);
               // (on white it is laid as colour; on black it is light)
               bw = mode > 1.5 && mode < 2.5 ? mix(bw, split / max(most, 0.001), min(most, 1.0) * 0.9) : bw + split * 1.9;
               c = mix(bw, vec3(0.0), blade);
             }
           }
+        }
+        // The mark of a cut, after its instant (the world-cutting slash's): a thin white line where it went across the
+        // picture, drawn as with a brush: it wanders a hair, swells and thins, and has a little light about it; a glint
+        // runs along it the way the blow went; and it goes as it came, breaking up along its length.
+        if (uCutMark.x > 0.0) {
+          vec2 md = normalize(cAB + vec2(1e-5)), mn = vec2(-md.y, md.x);
+          float mh = dot(cP, md) / max(length(cAB), 1e-4), ms = dot(cP, mn), mt = uCutStep.x, mx = mh * 2.0 - 1.0;
+          float mtaper = pow(max(1.0 - mx * mx, 0.0), 0.45) * step(0.0, mh) * step(mh, 1.0);
+          float mwob = (vn2(vec2(mh * 22.0, mt * 0.3)) - 0.5) * 0.0045 + (vn2(vec2(mh * 85.0 + 5.0, mt * 0.45)) - 0.5) * 0.0014;
+          float mw = (0.0009 + 0.0024 * vn2(vec2(mh * 38.0 - mt * 0.25, 3.0))) * mtaper + 0.00001, md2 = abs(ms - mwob);
+          // (as it goes, it is there only where the noise along it is still under what is left of it)
+          float mleft = smoothstep(0.0, 0.3, uCutMark.x - 0.75 * vn2(vec2(mh * 46.0, 11.0)) * (1.0 - smoothstep(0.75, 1.0, uCutMark.x)));
+          float mline = (1.0 - smoothstep(mw * 0.55, mw * 1.5, md2)) * mleft;
+          float mglow = exp(-md2 / (0.005 + 0.005 * vn2(vec2(mh * 11.0, mt * 0.2)))) * 0.3 * mtaper * mleft * uCutMark.x;
+          // (the glint: a hard point of light on the line, a soft one about it, and a streak of it lying along the line)
+          float gs = mh - uCutMark.y, gk = step(-0.2, uCutMark.y) * step(uCutMark.y, 1.2) * mtaper;
+          float glint = (exp(-gs * gs / 0.0009) * exp(-md2 / 0.016) * 1.5 + exp(-gs * gs / 0.012) * exp(-md2 / 0.0028) * 1.3 + exp(-abs(gs) / 0.004) * exp(-md2 / 0.045) * 0.5) * gk;
+          c = mix(c, vec3(1.0), clamp(mline, 0.0, 1.0));
+          c += vec3(1.0, 0.985, 0.95) * (mglow + glint);
+          // (a breath of colour either side of the glint, as through glass)
+          c += (0.5 + 0.5 * cos(6.2832 * (gs * 5.0 + ms * 40.0 + vec3(0.0, 0.33, 0.67)))) * exp(-gs * gs / 0.006) * exp(-md2 / 0.02) * 0.22 * gk;
         }
         // The game's circle round the view, from the instant it is let go: written round in two frames, turning a
         // notch each beat; gold, and indigo over the blinks of light.
@@ -766,7 +800,7 @@ export function createPage(renderer, samples = 4) {
       if (o.age > 0 && o.camera) { domeAt.copy(o.C).project(o.camera); u.uCutDome.value.set(domeAt.x * 0.5 + 0.5, domeAt.y * 0.5 + 0.5); }
       u.uCutWorldN.value.set(o.N.x, o.N.y, o.N.z, o.haze); if (o.M) u.uCutMid.value.copy(o.M);
       u.uCutStep.value.set(o.frame, o.circle, o.D ?? 20, o.split);
-      u.uCutPal.value = o.red ?? 0;
+      u.uCutPal.value = o.red ?? 0; u.uCutMark.value.set(o.mark ?? 0, o.shine ?? 0);
       if (o.age > 0 && o.camera) { u.uCutInvVP.value.multiplyMatrices(o.camera.matrixWorld, o.camera.projectionMatrixInverse); u.uCutCam.value.copy(o.camera.position); }
     },
     set white(v) { print.uniforms.uWhite.value = v; },

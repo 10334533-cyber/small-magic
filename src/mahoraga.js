@@ -1824,9 +1824,11 @@ function createShikigami({ air, world, ruin, fx, fire, scene, camera, walker, en
   // charcoal, the picture itself cut along the line and its upper part lifted off it, splinters and rays thrown from
   // the line in every colour, further each frame; a blink again; and the day comes back through white. The eye is
   // drawn in a little as it lands, the picture is drawn out toward its edges, and all of it shakes.
+  // And after it, to mark the blow: a thin white line where the cut went across the picture, as drawn with a brush, a
+  // glint running along it the way his blade went; it stays most of a second, and breaks up as it goes.
   // (The Cleave's own instant, page.js, in a palette of its own: `red` 2.)
-  const INSTANT = 0.5;
-  const post = { on: false, red: 2, a: new THREE.Vector2(), b: new THREE.Vector2(), up: 1, mode: 0, k: 0, lens: 0, fringe: 0, ring: 0, ringPower: 0, focus: 0, pulse: 0, written: 0, split: 0, atlas: null, C: V(), N: V(0, 1, 0), M: V(0, 0, 1), age: 0, haze: 0, frame: 0, circle: 0, camera };
+  const INSTANT = 0.5, MARK = 0.95;
+  const post = { on: false, red: 2, a: new THREE.Vector2(), b: new THREE.Vector2(), up: 1, mode: 0, k: 0, lens: 0, fringe: 0, ring: 0, ringPower: 0, focus: 0, pulse: 0, written: 0, split: 0, atlas: null, C: V(), N: V(0, 1, 0), M: V(0, 0, 1), age: 0, haze: 0, frame: 0, circle: 0, camera, mark: 0, shine: -1 };
   let cutT = -1, blurK = 0, zoomK = 0;
   const cutL = V(), cutA = V(), cutB = V(), cutEnds = new THREE.Vector4();
   /** The line of the cut across the picture: where the sheet goes through whoever it was for, from his left to his right. */
@@ -1843,14 +1845,16 @@ function createShikigami({ air, world, ruin, fx, fire, scene, camera, walker, en
     }
     if (!ok) { const sg = tmp2.set(1, 0, 0).applyQuaternion(camera.quaternion).dot(cutL) > 0 ? 1 : -1; cutA.set(sg * 1.3, -0.12, 0); cutB.set(-sg * 1.3, -0.12, 0); }
     // (and it runs right across the picture, whatever length of it was before the eye)
-    const dx = cutB.x - cutA.x, dy = cutB.y - cutA.y, mx = (cutA.x + cutB.x) / 2, my = (cutA.y + cutB.y) / 2, l = Math.hypot(dx * camera.aspect, dy) || 1, far = 2.6 / l;
-    const ax = mx - dx * far * 0.5, ay = my - dy * far * 0.5, bx = mx + dx * far * 0.5, by = my + dy * far * 0.5;
+    // (from one side of it to the other, about the point of the line nearest the middle of the picture)
+    const asp = camera.aspect, dx = cutB.x - cutA.x, dy = cutB.y - cutA.y, l = Math.hypot(dx * asp, dy) || 1, ux = (dx * asp) / l, uy = dy / l;
+    const along = -(cutA.x * asp * ux + cutA.y * uy), mx = cutA.x + (ux * along) / asp, my = cutA.y + uy * along, half = asp * 1.1 + 0.25;
+    const ax = mx - (ux * half) / asp, ay = my - uy * half, bx = mx + (ux * half) / asp, by = my + uy * half;
     cutEnds.set(ax * 0.5 + 0.5, ay * 0.5 + 0.5, bx * 0.5 + 0.5, by * 0.5 + 0.5);
     post.up = dx >= 0 ? 1 : -1;
   }
   function instantFrame(realDt) {
     if (cutT < 0) {
-      if (post.on) { post.on = false; post.mode = 0; post.split = 0; post.fringe = 0; }
+      if (post.on) { post.on = false; post.mode = 0; post.split = 0; post.fringe = 0; post.mark = 0; post.shine = -1; }
       blurK = Math.max(0, blurK - realDt * 6); zoomK = Math.max(0, zoomK - realDt * 5);
       return;
     }
@@ -1867,13 +1871,17 @@ function createShikigami({ air, world, ruin, fx, fire, scene, camera, walker, en
     else if (t < 0.085) { post.mode = 2; post.k = 0.1; }
     else if (t < 0.335) { post.mode = 3; post.k = (t - 0.085) / 0.25; }
     else if (t < 0.385) { post.mode = 2; post.k = 1.1; }
-    else { post.mode = 4; post.k = 0.3 + 0.7 * smooth(t, 0.385, INSTANT); }
+    else if (t < INSTANT) { post.mode = 4; post.k = 0.3 + 0.7 * smooth(t, 0.385, INSTANT); }
+    else { post.mode = 0; post.k = 0; }
+    // (the mark of it: there as the day comes back; the glint along it once; gone, breaking up, most of a second after)
+    post.mark = smooth(t, 0.36, 0.5) * (1 - smooth(t, INSTANT + MARK - 0.5, INSTANT + MARK));
+    post.shine = -0.15 + 1.3 * ease(clamp((t - 0.46) / 0.46, 0, 1)) + (t > 0.92 ? 9 : 0);
     post.split = smooth(t, 0.04, 0.2) * (1 - smooth(t, 0.33, 0.46));
     post.fringe = 0.9 * (1 - smooth(t, 0.3, INSTANT));
     blurK = 0.8 * smooth(t, 0, 0.04) * (1 - smooth(t, 0.1, 0.45));
     zoomK = smooth(t, 0, 0.07) * (1 - smooth(t, 0.14, INSTANT));
     shake = Math.max(shake, 1.5 * (1 - smooth(t, 0.25, INSTANT)));
-    if (t >= INSTANT) cutT = -1;
+    if (t >= INSTANT + MARK) cutT = -1;
   }
 
   // ---- what the cut leaves on the ground: laid a few stretches a frame ----
