@@ -80,7 +80,8 @@ let sharedHud = null;
 // ===================================================================================== his seals
 // Each is a round mouth in the air: a ring of wedge-writing turning about a night with stars in it, a flower of eight
 // petals faint at its heart. It opens from a point, and when something comes through it a wave of light runs out to
-// its rim. One mesh draws them all.
+// its rim, and a ring of it is thrown off beyond; as what is in it makes ready, light gathers at its heart and rays stand
+// out of it. One mesh draws them all.
 function createGates({ scene, clock }) {
   const MAX = 128, list = [];
   const g = new THREE.InstancedBufferGeometry();
@@ -91,42 +92,60 @@ function createGates({ scene, clock }) {
   const mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({
     transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms: { uT: clock },
     vertexShader: /* glsl */ `
-      attribute vec4 aP; attribute vec4 aN; attribute vec4 aS; varying vec2 vUv; varying float vOpen; varying float vSeed; varying float vFlash;
+      attribute vec4 aP; attribute vec4 aN; attribute vec4 aS; varying vec2 vUv; varying float vOpen; varying float vSeed; varying float vFlash; varying float vCharge;
       void main() {
         vec3 n = normalize(aN.xyz), up = abs(n.y) > 0.95 ? vec3(1.0, 0.0, 0.0) : vec3(0.0, 1.0, 0.0);
         vec3 u = normalize(cross(up, n)), v = cross(n, u);
-        vUv = position.xy * 1.16; vOpen = aN.w; vSeed = aS.x; vFlash = aS.y;
+        // (drawn well out past its rim: its light, its rays, and the ring thrown off it when something goes through)
+        vUv = position.xy * 2.5; vOpen = aN.w; vSeed = aS.x; vFlash = aS.y; vCharge = aS.z;
         gl_Position = projectionMatrix * viewMatrix * vec4(aP.xyz + (u * vUv.x + v * vUv.y) * aP.w, 1.0);
       }`,
     fragmentShader: /* glsl */ `
-      uniform float uT; varying vec2 vUv; varying float vOpen; varying float vSeed; varying float vFlash;
+      uniform float uT; varying vec2 vUv; varying float vOpen; varying float vSeed; varying float vFlash; varying float vCharge;
       float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
       void main() {
         float R = vOpen, r = length(vUv);
-        if (R < 0.01 || r > R * 1.14) discard;
+        if (R < 0.01) discard;
         float q = r / R, a = atan(vUv.y, vUv.x), turn = vSeed > 0.5 ? 1.0 : -1.0;
-        // (the night in it: lapis, deeper at its heart; stars drawn slowly in toward it)
+        vec3 gold = vec3(1.9, 1.38, 0.48), hot = vec3(2.4, 2.05, 1.3);
+        if (q >= 1.0) {
+          // ---- outside its rim: its light; rays out of it, more the nearer it is to throwing; the ring thrown off it ----
+          float halo = exp(-(q - 1.0) * 6.0) * (0.5 + 0.5 * vCharge);
+          float rays = pow(abs(sin(a * 7.0 + vSeed * 20.0 + uT * 0.5 * turn)), 18.0) * exp(-(q - 1.0) * (3.2 - 1.6 * vCharge)) * (0.2 + 0.9 * vCharge + vFlash);
+          float rays2 = pow(abs(sin(a * 3.0 - vSeed * 9.0 - uT * 0.23 * turn)), 40.0) * exp(-(q - 1.0) * 1.7) * (0.12 + 0.6 * vCharge + 0.8 * vFlash);
+          float ringQ = 1.0 + (1.0 - vFlash) * 1.35, wave = smoothstep(0.1, 0.0, abs(q - ringQ)) * vFlash * 1.8;
+          // (as it opens: a ring of light out from it, once)
+          float born = (1.0 - smoothstep(0.55, 1.0, R)) * smoothstep(0.16, 0.0, abs(q - (1.0 + (1.0 - R) * 1.6)));
+          float I = halo + rays * 0.75 + rays2 * 0.6 + wave + born;
+          if (I < 0.012) discard;
+          gl_FragColor = vec4(mix(gold, hot, clamp(wave + vFlash * 0.5 + vCharge * 0.35, 0.0, 1.0)) * min(I, 2.2), clamp(I, 0.0, 1.0) * 0.92);
+          return;
+        }
+        // ---- the night in it: lapis, deeper at its heart; stars drawn slowly in toward it ----
         vec3 c = mix(vec3(0.008, 0.016, 0.075), vec3(0.03, 0.085, 0.36), q * q);
         vec2 sp = vec2(a * 2.546 + vSeed * 9.0 + uT * 0.12 * turn, q * 7.0 + uT * 0.35), cell = floor(sp), f = fract(sp) - 0.5;
         float h = hash(cell + vSeed * 17.0);
         c += vec3(1.7, 1.5, 1.0) * step(0.8, h) * smoothstep(0.14, 0.0, length(f + vec2(h - 0.9, fract(h * 7.0) - 0.5) * 0.5)) * (0.5 + 0.5 * sin(uT * 5.0 + h * 40.0)) * (1.0 - smoothstep(0.6, 0.72, q));
-        // (the flower at its heart)
+        // (the flower at its heart, brighter as it makes ready)
         float pet = abs(cos(a * 4.0 + vSeed * 6.28 - uT * 0.3 * turn));
         float ros = smoothstep(0.035, 0.0, abs(q - (0.2 + 0.3 * pet))) * 0.55 + smoothstep(0.03, 0.0, abs(q - 0.12)) * 0.5;
-        // (the writing round it: wedges, each a head and a tail, some turned in and some out)
+        // (the writing round it: wedges, each a head and a tail, some turned in and some out; and a second ring of it, within, turning the other way)
         float ang = a / 6.2832 + uT * 0.035 * turn, n = 24.0, u = fract(ang * n) - 0.5, v = (q - 0.75) / 0.15;
         float band = step(0.0, v) * step(v, 1.0), vv = mix(v, 1.0 - v, step(0.5, hash(vec2(floor(ang * n), vSeed * 31.0))));
         float wedge = band * max(step(abs(u), 0.34 * (1.0 - vv * 2.2)), step(abs(u), 0.05) * step(0.3, vv));
-        float rim = smoothstep(0.04, 0.0, abs(q - 1.0)) * 1.3 + 0.55 * smoothstep(0.02, 0.0, abs(q - 0.93)) + 0.55 * smoothstep(0.02, 0.0, abs(q - 0.72));
-        vec3 gold = vec3(1.9, 1.38, 0.48);
-        c = c * (1.0 - smoothstep(0.96, 1.0, q)) + gold * (rim + wedge * 0.85 + ros * 0.4);
+        float ang2 = a / 6.2832 - uT * 0.07 * turn, u2 = fract(ang2 * 14.0) - 0.5, v2 = (q - 0.56) / 0.1;
+        float wedge2 = step(0.0, v2) * step(v2, 1.0) * step(abs(u2), 0.3 * (1.0 - v2)) * 0.7;
+        float rim = smoothstep(0.04, 0.0, abs(q - 1.0)) * 1.5 + 0.55 * smoothstep(0.02, 0.0, abs(q - 0.93)) + 0.55 * smoothstep(0.02, 0.0, abs(q - 0.72)) + 0.4 * smoothstep(0.014, 0.0, abs(q - 0.53));
+        c = c * (1.0 - smoothstep(0.96, 1.0, q)) + gold * (rim + wedge * 0.85 + wedge2 + ros * (0.4 + 0.8 * vCharge)) * (1.0 + 0.5 * vCharge);
+        // (what is in it, making ready: light at its heart, and a star of four points on it)
+        float core = exp(-q * q * (16.0 - 10.0 * vCharge)) * vCharge;
+        float star = (exp(-abs(vUv.x) / R * 30.0) * exp(-abs(vUv.y) / R * 4.5) + exp(-abs(vUv.y) / R * 30.0) * exp(-abs(vUv.x) / R * 4.5)) * (vCharge * 0.8 + vFlash);
+        c += hot * (core * 1.5 + star * 1.2);
         // (something through it: light out from its heart to its rim)
         c += vec3(2.3, 2.0, 1.3) * vFlash * (smoothstep(0.3, 0.0, abs(q - (1.0 - vFlash))) + 0.3 * (1.0 - q));
         // (as it opens, its rim is white)
         c += vec3(1.6, 1.4, 1.0) * (1.0 - smoothstep(0.5, 1.0, R)) * smoothstep(0.7, 1.0, q);
-        float al = q < 1.0 ? 0.95 : smoothstep(1.14, 1.0, q) * 0.55;
-        if (q >= 1.0) c = gold * smoothstep(1.14, 1.0, q);
-        gl_FragColor = vec4(c, al);
+        gl_FragColor = vec4(c, 0.95);
       }`,
   }));
   mesh.frustumCulled = false; mesh.renderOrder = 6; scene.add(mesh);
@@ -136,7 +155,7 @@ function createGates({ scene, clock }) {
     open(p, n, r = 1) {
       let s = list.find((x) => !x.on);
       if (!s) { if (list.length < MAX) { s = { p: V(), n: V() }; list.push(s); } else s = list[0]; }
-      s.on = true; s.p.copy(p); s.n.copy(n).normalize(); s.r = r; s.k = 0; s.want = 1; s.flash = 0; s.seed = Math.random(); s.rate = 4.5;
+      s.on = true; s.p.copy(p); s.n.copy(n).normalize(); s.r = r; s.k = 0; s.want = 1; s.flash = 0; s.charge = 0; s.seed = Math.random(); s.rate = 4.5;
       return s;
     },
     shut(s, rate = 4) { if (s) { s.want = 0; s.rate = rate; } },
@@ -146,11 +165,11 @@ function createGates({ scene, clock }) {
       for (const s of list) {
         if (!s.on) continue;
         s.k += (s.want > s.k ? 1 : -1) * Math.min(Math.abs(s.want - s.k), dt * s.rate);
-        s.flash = Math.max(0, s.flash - dt * 2.6);
+        s.flash = Math.max(0, s.flash - dt * 2.6); s.charge = Math.max(0, s.charge - dt * 3);
         if (s.want <= 0 && s.k <= 0.01) { s.on = false; continue; }
         // (it opens past its size and settles)
         const o = s.k * (1 + 0.18 * Math.sin(Math.PI * clamp(s.k, 0, 1)) * (s.want > 0 ? 1 : 0));
-        aP.setXYZW(n, s.p.x, s.p.y, s.p.z, s.r); aN.setXYZW(n, s.n.x, s.n.y, s.n.z, Math.min(1, o)); aS.setXYZW(n, s.seed, s.flash, 0, 0); n++;
+        aP.setXYZW(n, s.p.x, s.p.y, s.p.z, s.r); aN.setXYZW(n, s.n.x, s.n.y, s.n.z, Math.min(1, o)); aS.setXYZW(n, s.seed, s.flash, s.charge, 0); n++;
       }
       g.instanceCount = n; aP.needsUpdate = aN.needsUpdate = aS.needsUpdate = true;
     },
@@ -159,7 +178,7 @@ function createGates({ scene, clock }) {
 
 // ===================================================================================== light drawn out behind what flies
 function createStreaks({ scene }) {
-  const MAX = 160;
+  const MAX = 420;
   const g = new THREE.InstancedBufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute([0, -1, 0, 1, -1, 0, 1, 1, 0, 0, 1, 0], 3)); g.setIndex([0, 1, 2, 0, 2, 3]);
   const aA = new THREE.InstancedBufferAttribute(new Float32Array(MAX * 4), 4), aB = new THREE.InstancedBufferAttribute(new Float32Array(MAX * 4), 4);
@@ -345,6 +364,7 @@ export function createKing({ air, world, ruin, fx, fire, scene, camera, walker: 
   function burst(p, r, { hurt = 0, push = 0, lift = 0, power = 0.5, quiet = false, dig = false, phen = 'treasure' } = {}) {
     sparks(p, Math.round(10 + 9 * r), 9 + 5 * r, 3); motes(p, Math.round(4 + 3 * r), r * 0.5, 2);
     fx.spawn({ kind: 6, x: p.x, y: p.y, z: p.z, life: 0.2 + 0.04 * r, size: [r * 2.6, r * 5], colour: [1, 0.78, 0.35], alpha: 0.55 });
+    if (r >= 1.8) spike(V(p.x, Math.min(p.y, ground(p.x, p.z) + 0.3), p.z), r >= 3 ? r * 4.5 : r * 2.6, r >= 3 ? r * 0.32 : r * 0.2, r >= 3 ? 0.5 : 0.3);
     const g = ground(p.x, p.z), low = p.y - g < r * 0.9;
     if (low) { dust(p, Math.round(5 + 3 * r), r); ring(tmp.set(p.x, g, p.z), 0.3, r * 1.5, 0.35); if (dig && world.digs && g > world.water) world.dig(p.x, p.z, r * 0.5, r * 0.2); }
     if (power > 0 && ruin) ruin.blast(V().copy(p), r * 0.85, power);
@@ -421,23 +441,27 @@ export function createKing({ air, world, ruin, fx, fire, scene, camera, walker: 
         if (s.aim && s.t < s.fireAt - s.lock) { sD.copy(s.aim()).sub(s.o); if (sD.lengthSq() > 1) { s.d.lerp(sD.normalize(), Math.min(1, dt * 9)).normalize(); s.gate.n.copy(s.d); } }
         // (out of the seal, its foot still in it: as much of it as has come)
         s.k = 0.08 + 0.57 * ease((s.t - 0.15) / Math.max(0.2, s.fireAt * 0.55));
+        s.gate.charge = Math.max(s.gate.charge, clamp(s.t / Math.max(0.2, s.fireAt), 0, 1) ** 2 * (s.heavy ? 1 : 0.8));
         if (s.t > s.fireAt - 0.12) s.k -= 0.1 * smooth(s.t, s.fireAt - 0.12, s.fireAt);
         s.p.copy(s.o).addScaledVector(s.d, -K.foot * s.size * s.k);
         if (s.t >= s.fireAt) {
           s.st = 'fly'; s.t = 0; s.gate.flash = 1; const gt = s.gate; later(0.35, () => gates.shut(gt)); s.gate = null;
           say('fire', { p: s.o.clone(), big: s.heavy ? 1 : 0.4 });
           sparks(s.o, s.heavy ? 14 : 4, 6, 1);
+          if (s.heavy) { flare(1.7); if (foe === you) white = Math.max(white, 0.14); }
         }
       } else if (s.st === 'fly') {
         s.k = Math.min(1, s.k + dt * 9);
         sA.copy(s.p).addScaledVector(s.d, K.tip * s.size * s.k);
         s.p.addScaledVector(s.d, s.speed * dt); s.far += s.speed * dt;
         sB.copy(s.p).addScaledVector(s.d, K.tip * s.size * s.k);
-        streaks.add(sD.copy(s.p).addScaledVector(s.d, K.foot * s.size - (s.heavy ? 9 : 5)), sB, s.heavy ? 0.55 : 0.2 * s.size, 0.9);
+        // (light drawn out behind it: a bright line of it, and a wider, fainter, longer one about that)
+        streaks.add(sD.copy(s.p).addScaledVector(s.d, K.foot * s.size - (s.heavy ? 10 : 6)), sB, s.heavy ? 0.6 : 0.22 * s.size, 1.0);
+        streaks.add(sD.copy(s.p).addScaledVector(s.d, K.foot * s.size - (s.heavy ? 20 : 11)), sB, (s.heavy ? 1.7 : 0.6) * s.size, 0.3);
         if (!s.harmless) {
           const hit = entities.harm({ kind: 'blow', phenomenon: 'treasure', at: sA, to: sB, r: s.heavy ? 1.3 : 0.6, amount: s.hurt, dir: sD.set(s.d.x, 0, s.d.z).normalize().clone(), push: s.push, lift: s.lift, from: me, exclude: s.hits, falloff: false });
           for (const o of hit) s.hits.add(o);
-          if (hit.length) { sparks(sB, 10, 10, 2); say('clang', { p: sB.clone(), big: 0.6 }); if (s.heavy) { burst(sB, 4.5, { hurt: s.hurt * 0.6, push: 16, lift: 8, power: 0.9 }); shotEnd(s); continue; } }
+          if (hit.length) { sparks(sB, 10, 10, 2); spike(sB, 3.5, 0.3, 0.22); say('clang', { p: sB.clone(), big: 0.6 }); if (s.heavy) { burst(sB, 4.5, { hurt: s.hurt * 0.6, push: 16, lift: 8, power: 0.9 }); shotEnd(s); continue; } }
         }
         const g = ground(sB.x, sB.z);
         if (sB.y <= g + 0.04 && s.d.y < 0.2) {
@@ -445,7 +469,7 @@ export function createKing({ air, world, ruin, fx, fire, scene, camera, walker: 
           sB.y = g; s.p.copy(sB).addScaledVector(s.d, -(K.tip * s.size - 0.38 * s.size)); s.st = 'stuck'; s.t = 0;
           if (s.heavy) burst(sB.setY(g + 0.4), 4.6, { hurt: s.harmless ? 0 : s.hurt, push: 18, lift: 9, power: 0.9, dig: true });
           else {
-            sparks(sB, 7, 7, 3); dust(sB, 4, 1); ring(sB, 0.2, 1.5 * s.size, 0.3);
+            sparks(sB, 7, 7, 3); dust(sB, 4, 1); ring(sB, 0.2, 1.5 * s.size, 0.3); spike(sB, 4 + 2.5 * Math.random(), 0.3 * s.size, 0.26);
             if (!s.harmless) entities.harm({ kind: 'blow', phenomenon: 'treasure', at: sB, r: 1.25, amount: s.hurt * 0.8, push: 5, lift: 3, from: me, exclude: s.hits });
             if (Math.random() < 0.6) say('clang', { p: sB.clone(), big: 0.35 });
             if (ruin && ruin.touches(sB, 0.6)) ruin.blast(sB.clone(), 1.2, 0.4);
@@ -564,7 +588,7 @@ export function createKing({ air, world, ruin, fx, fire, scene, camera, walker: 
             // (on whoever plays: kept where they stand. On another that can be held: he is taken hold of by them,
             // unless he has learned chains to their end, and then they break on him)
             const P = preyOf(), near = chest.distanceTo(lockP) < 1.7 + (foe === you ? 0 : foe.radius ?? 0), known = foe !== you && learned() >= 4;
-            if (P && near && !P.felled && !P.held && !known && (foe === you || P.hold(me))) { stage = 'held'; ct = 0; bound = HOLD; fresh = foe === you; other = foe === you ? null : P; tick = 0; anchor.copy(foe.pos); sparks(chest, 16, 7, 2); shake = Math.max(shake, 0.5); say('bound', { p: chest.clone() }); }
+            if (P && near && !P.felled && !P.held && !known && (foe === you || P.hold(me))) { stage = 'held'; ct = 0; bound = HOLD; fresh = foe === you; other = foe === you ? null : P; tick = 0; anchor.copy(foe.pos); sparks(chest, 16, 7, 2); spike(V(chest.x, ground(chest.x, chest.z), chest.z), 9, 0.6, 0.4); flare(1.5); shake = Math.max(shake, 0.5); say('bound', { p: chest.clone() }); }
             else { stage = 'back'; ct = 0; sparks(lockP, 8, 6, 2); if (known && near) { say('break', { p: chest.clone() }); sparks(chest, 24, 10, 3); } }
           }
         } else if (stage === 'held') {
@@ -644,6 +668,7 @@ export function createKing({ air, world, ruin, fx, fire, scene, camera, walker: 
       wM.makeBasis(tmp.copy(k.ac).multiplyScalar(half), tmp2.copy(k.d).multiplyScalar(half * 0.85), wN).setPosition(k.p);
       k.m.matrix.copy(wM); k.m.matrixWorldNeedsUpdate = true;
       k.m.material.uniforms.uK.value = Math.min(1, k.t * 12) * (1 - smooth(k.t, k.life * 0.6, k.life));
+      streaks.add(tmp.copy(k.p).addScaledVector(k.d, -4), k.p, half * 0.4, 0.4 * k.m.material.uniforms.uK.value);
       if (Math.random() < dt * 30) fx.spawn({ kind: 1, x: k.p.x + k.ac.x * rnd(half), y: k.p.y + k.ac.y * rnd(half), z: k.p.z + k.ac.z * rnd(half), vx: -k.d.x * 3, vy: 1, vz: -k.d.z * 3, life: 0.3, size: [0.05, 0.02], colour: GOLD, grav: -5 });
     }
   }
@@ -767,7 +792,7 @@ export function createKing({ air, world, ruin, fx, fire, scene, camera, walker: 
   function sproutTo(n) {
     if (n <= arms) return;
     arms = Math.min(3, n);
-    const p = mid(V()); burst(p, 2.6, { push: 16, lift: 5, hurt: 4, power: 0.3 }); ring(me.pos, 0.5, 11, 0.5); shake = Math.max(shake, 0.6); white = Math.max(white, 0.25); body.gust(V(0, 7, 0)); say('draw', { p });
+    const p = mid(V()); burst(p, 2.6, { push: 16, lift: 5, hurt: 4, power: 0.3 }); ring(me.pos, 0.5, 11, 0.5); spike(me.pos, 34, 2.2, 0.9); flare(2.3); shake = Math.max(shake, 0.6); white = Math.max(white, 0.25); body.gust(V(0, 7, 0)); say('draw', { p });
   }
   const xT = V(), xTo = V(), xRight = V(), xM = new THREE.Matrix4();
   /** An arrow off his bow, a spear out of his hand: thrown at once, with no seal. */
@@ -1148,6 +1173,71 @@ export function createKing({ air, world, ruin, fx, fire, scene, camera, walker: 
     if (snareT <= 0 && chains.idle && preyOf() && !preyOf().held && !preyOf().felled && flatTo(foe) < 45 && me.alive) { snareT = (phase2 ? 8 : 10) * (0.8 + 0.4 * Math.random()); chains.cast(); }
   }
 
+  // ===================================================================================== the light of him
+  // Behind his head a sun of gold: a ring, wedge-writing turning in it, eight long rays and eight short, a ring more
+  // for each pair of arms he has out; under his feet his seal, turning, and gold going up out of it. All of it
+  // brighter while he does something, and for a moment at each great thing. And where what is thrown comes down, or
+  // goes into something, a pillar of light stands a moment.
+  const halo = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, uniforms: { uK: { value: 0 }, uT: clock, uN: { value: 0 } },
+    vertexShader: 'varying vec2 vP; void main() { vP = position.xy; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+    fragmentShader: /* glsl */ `uniform float uK; uniform float uT; uniform float uN; varying vec2 vP;
+      void main() {
+        float r = length(vP), a = atan(vP.y, vP.x); if (r > 1.0) discard;
+        float ray = pow(abs(cos(a * 4.0 + uT * 0.12)), 70.0) * smoothstep(0.36, 0.42, r) * (1.0 - smoothstep(0.5, 1.0, r));
+        float ray2 = pow(abs(sin(a * 4.0 + uT * 0.12)), 110.0) * smoothstep(0.36, 0.42, r) * (1.0 - smoothstep(0.44, 0.74, r));
+        float ring = smoothstep(0.016, 0.0, abs(r - 0.42)) + 0.6 * smoothstep(0.011, 0.0, abs(r - 0.35));
+        float ang = a / 6.2832 - uT * 0.045, u = fract(ang * 18.0) - 0.5, v = (r - 0.357) / 0.055;
+        float wedge = step(0.0, v) * step(v, 1.0) * step(abs(u), 0.3 * (1.0 - v));
+        // (a ring more for each pair of arms: plain; broken, running round; plain again, and wide)
+        float extra = step(0.5, uN) * smoothstep(0.011, 0.0, abs(r - 0.52)) + step(1.5, uN) * smoothstep(0.012, 0.0, abs(r - 0.63)) * step(0.35, fract(a / 6.2832 * 12.0 + uT * 0.08)) + step(2.5, uN) * smoothstep(0.016, 0.0, abs(r - 0.78));
+        float glow = exp(-r * r * 7.0) * 0.3 + exp(-r * r * 2.2) * 0.1;
+        float I = (ring + wedge * 0.7 + ray * 1.3 + ray2 * 0.8 + extra * 0.85 + glow) * uK;
+        gl_FragColor = vec4(mix(vec3(1.9, 1.35, 0.45), vec3(2.3, 2.0, 1.3), clamp(ray + ring * 0.4, 0.0, 1.0)) * I, 1.0);
+      }`,
+  }));
+  halo.visible = false; halo.frustumCulled = false; halo.renderOrder = 5; scene.add(halo);
+  const footSeal = new THREE.Mesh(new THREE.CircleGeometry(1, 48).rotateX(-Math.PI / 2), markMat());
+  footSeal.visible = false; footSeal.frustumCulled = false; footSeal.renderOrder = 3; scene.add(footSeal);
+  let auraK = 0, auraWant = 0.4, auraAt = 0;
+  const hM = new THREE.Matrix4(), hF = V(), hS = V();
+  /** The light of him flares, for a moment. */
+  const flare = (k = 1.6) => { auraK = Math.max(auraK, k); };
+  function auraFrame(dt) {
+    const shown = body && body.root.visible && veil < 0.5 && gone < 0.3 && (phase === 'fight' || phase === 'summon' || phase === 'fall');
+    auraK += (auraWant - auraK) * Math.min(1, dt * (auraWant > auraK ? 6 : 2.2));
+    halo.visible = footSeal.visible = Boolean(shown);
+    if (!shown) return;
+    fwdOf(yaw, hF); leftOf(yaw, hS);
+    const R = 2.0 + 0.28 * arms;
+    hM.makeBasis(hS, UP, hF); halo.quaternion.setFromRotationMatrix(hM);
+    halo.position.copy(body.at('Head', tmp3)).addScaledVector(hF, -0.42).setY(tmp3.y + 0.06); halo.scale.setScalar(R);
+    halo.material.uniforms.uK.value = auraK * (1 - veil * 2); halo.material.uniforms.uN.value = arms;
+    footSeal.position.set(me.pos.x, ground(me.pos.x, me.pos.z) + 0.16, me.pos.z); footSeal.scale.setScalar((1.9 + 0.35 * arms) * Math.min(1.25, 0.55 + 0.45 * auraK)); footSeal.rotation.y += dt * 0.5;
+    // (gold going up about him, the more the brighter he is)
+    auraAt -= dt * (5 + 16 * auraK);
+    while (auraAt <= 0) {
+      auraAt += 1;
+      const an = Math.random() * TAU, rr = 0.5 + Math.random() * (1.2 + 0.3 * arms);
+      fx.spawn({ kind: 3, x: me.pos.x + Math.cos(an) * rr, y: me.pos.y + 0.1 + Math.random() * 0.6, z: me.pos.z + Math.sin(an) * rr, vx: -Math.cos(an) * 0.4, vy: 1.6 + 2.2 * Math.random(), vz: -Math.sin(an) * 0.4, life: 0.8 + 0.7 * Math.random(), size: [0.1, 0.03], colour: Math.random() < 0.5 ? GOLD : PALE });
+      if (auraK > 0.9 && Math.random() < 0.35) fx.spawn({ kind: 1, x: me.pos.x + Math.cos(an) * rr, y: me.pos.y + 0.2, z: me.pos.z + Math.sin(an) * rr, vx: 0, vy: 7 + 5 * Math.random(), vz: 0, life: 0.35, size: [0.05, 0.02], colour: PALE, drag: 0.5 });
+    }
+  }
+  // ---- pillars of light, where something of his lands ----
+  const spikes = [];
+  /** A pillar of light on p, `h` (m) high and `w` wide at its foot, for so long. */
+  function spike(p, h = 5, w = 0.35, life = 0.28) { if (spikes.length < 60) spikes.push({ p: p.clone(), h, w, life, t: 0 }); }
+  function spikesFrame(dt) {
+    for (let i = spikes.length - 1; i >= 0; i--) {
+      const s = spikes[i]; s.t += dt; const k = s.t / s.life;
+      if (k >= 1) { spikes.splice(i, 1); continue; }
+      // (it goes up fast, thins, and is gone from its foot)
+      const up = Math.min(1, k * 5), f = (1 - k) * (1 - k);
+      streaks.add(tmp.copy(s.p).setY(s.p.y + s.h * up), s.p, s.w * (0.4 + 0.6 * (1 - k)), 1.3 * f);
+      streaks.add(tmp.copy(s.p).setY(s.p.y + s.h * up * 0.55), s.p, s.w * 2.6, 0.5 * f);
+    }
+  }
+
   // ===================================================================================== what is done to him
   function takes(h) {
     if (!me.alive || phase !== 'fight') return;
@@ -1322,7 +1412,7 @@ export function createKing({ air, world, ruin, fx, fire, scene, camera, walker: 
     const faceT = (rate = 6) => { yaw += wrap(Math.atan2(tx, tz) - yaw) * Math.min(1, dt * rate); };
     const end = (idle = 0.05) => { act = null; idleFor = idle; };
     const fury = arms >= 2 ? 1 : 0;
-    glowWant = 1;
+    glowWant = 1; auraWant = 1;
     switch (a.kind) {
       case 'flinch': { W.chest = [-12, 0, 6]; W.head = [-10, 0, 0]; glowWant = 0.4; if (a.t >= a.dur) end(0.1); break; }
       case 'reel': {
@@ -1485,7 +1575,7 @@ export function createKing({ air, world, ruin, fx, fire, scene, camera, walker: 
             a.g1.rate = 5; say('gate', { p: a.g1.p.clone(), big: 1 });
           }
           if (a.s > 0.2 && !a.g2) trap(a, 0.76 - 0.2 + 0.24 + 0.1);
-          if (a.s >= 0.76) { a.stage = 'throw'; a.s = 0; a.p0 = a.pm.clone(); say('swing', { p: a.pm.clone(), big: 1 }); }
+          if (a.s >= 0.76) { a.stage = 'throw'; a.s = 0; a.p0 = a.pm.clone(); flare(1.7); say('swing', { p: a.pm.clone(), big: 1 }); }
         } else if (a.stage === 'throw') {
           // (and thrown: slowly, then fast, head first, into the seal)
           W.armL = { at: [0.1, 1.85, 0.9], bend: [1, -0.4, -0.3] }; W.chest = [10, 24, 0]; snap = 24; handAsk.L = { kind: 'palm', dir: [0, 0.2, 1] };
@@ -1519,7 +1609,7 @@ export function createKing({ air, world, ruin, fx, fire, scene, camera, walker: 
         W.armR = { at: [lerp(-0.33, -0.8, k), lerp(1.0, 1.85, k), 0.15], bend: [-0.3, -1, -0.2] }; W.armL = { at: [lerp(0.33, 0.8, k), lerp(1.0, 1.85, k), 0.15], bend: [0.3, -1, -0.2] };
         handAsk.R = { kind: 'palm', dir: [0, 1, 0.2] }; handAsk.L = { kind: 'palm', dir: [0, 1, 0.2] }; W.chest = [-10 * k, 0, 0]; W.head = [-16 * k, 0, 0];
         if (once('word', 0.1)) { hud?.words(['Behold Uruk.'], 0, ['boom']); say('pin', { p: mid() }); }
-        if (once('start', 0.55)) { domStart(); hud?.words(['Behold Uruk.'], 1, ['boom']); }
+        if (once('start', 0.55)) { domStart(); flare(2.4); spike(me.pos, 40, 2.4, 1.0); hud?.words(['Behold Uruk.'], 1, ['boom']); }
         if (once('quiet', 2.5)) hud?.quiet();
         if (a.t >= a.dur) end(0.05);
         break;
@@ -1540,7 +1630,7 @@ export function createKing({ air, world, ruin, fx, fire, scene, camera, walker: 
         if (once('word', 0.2)) { hud?.words(['Two parts god.'], 0, ['boom']); say('pin', { p: mid() }); }
         const k = smooth(a.t, 0.2, 1.0) * (1 - smooth(a.t, 1.3, 1.7)), up = smooth(a.t, 1.35, 1.9);
         W.hips = [0, -0.16 * k, 0]; W.chest = [22 * k - 8 * up, 0, 0]; W.head = [18 * k - 12 * up, 0, 0];
-        if (once('draw', 1.35)) { phase2 = true; lifeMax = LIFE * SECOND; life = Math.max(life, 1); hud?.two(true); hud?.name(HP_NAME2); hud?.words(['Two parts god.'], 1, ['boom']); sproutTo(Math.max(2, arms + 1)); ring(me.pos, 0.5, 16, 0.7); shock(me.pos, 12, 20, 0); white = Math.max(white, 0.4); say('bang', { p: me.pos.clone() }); }
+        if (once('draw', 1.35)) { phase2 = true; lifeMax = LIFE * SECOND; life = Math.max(life, 1); hud?.two(true); hud?.name(HP_NAME2); hud?.words(['Two parts god.'], 1, ['boom']); sproutTo(Math.max(2, arms + 1)); ring(me.pos, 0.5, 16, 0.7); spike(me.pos, 48, 3, 1.1); flare(2.6); shock(me.pos, 12, 20, 0); white = Math.max(white, 0.4); say('bang', { p: me.pos.clone() }); }
         if (phase2 && a.t < 2.6) life = Math.min(lifeMax, life + (lifeMax / 1.1) * dt);
         if (once('full', 2.6)) { life = lifeMax; hud?.quiet(); }
         if (a.t >= a.dur) end(0.05);
@@ -1671,6 +1761,8 @@ export function createKing({ air, world, ruin, fx, fire, scene, camera, walker: 
             pillar.visible = true; pillar.position.copy(bladeTip); pillar.scale.set(0.25 + 1.0 * hk, 260, 0.25 + 1.0 * hk); pillar.material.uniforms.uK.value = 0.35 + 0.65 * hk;
             if (Math.random() < dt * 40) { const an = Math.random() * TAU, rr = 2 + 7 * Math.random(); fx.spawn({ kind: 3, x: bladeTip.x + Math.cos(an) * rr, y: bladeTip.y - 3 + rnd(4), z: bladeTip.z + Math.sin(an) * rr, vx: -Math.cos(an) * rr * 1.4, vy: 5, vz: -Math.sin(an) * rr * 1.4, life: 0.6, size: [0.12, 0.03], colour: PALE }); }
             shake = Math.max(shake, 0.12 + 0.2 * hk);
+            // (as he holds it up the light of him beats: a little, then more, and faster and faster)
+            a.beat = (a.beat ?? 0.6) - dt; if (a.beat <= 0) { a.beat = lerp(0.6, 0.13, hk); flare(1.2 + 1.3 * hk); white = Math.max(white, 0.04 + 0.12 * hk); spike(bladeTip, 8 + 26 * hk, 0.4 + 0.9 * hk, 0.18); }
             if (hk > 0.75 && !a.done.quiet) { a.done.quiet = true; hud?.quiet(); }
           }
         } else {
@@ -1769,6 +1861,7 @@ export function createKing({ air, world, ruin, fx, fire, scene, camera, walker: 
       } else ribbonPush(bladeTip, bladeTip, false, dt);
     }
     props();
+    auraFrame(dt);
   }
 
   // ===================================================================================== moving
@@ -1979,6 +2072,7 @@ export function createKing({ air, world, ruin, fx, fire, scene, camera, walker: 
       queue.length = 0; veil = veilWant = 0; me.solid = true; shocks.length = 0;
       dropHeld(); shotsClear(); gates.clear(); chains.clear(); partClear(); domEnd(); dom.seen = 0; arms = 0; armK.fill(0); carry.k = 0; carry.hold = 0;
       for (const k in grip) if (grip[k]) grip[k].visible = false;
+      halo.visible = footSeal.visible = false; spikes.length = 0; auraK = 0;
       for (const k of marks) { k.on = false; k.m.visible = false; }
       for (const k of waves) { k.on = false; k.m.visible = false; }
       for (const r of rings) { r.on = false; r.m.visible = false; }
@@ -2004,7 +2098,7 @@ export function createKing({ air, world, ruin, fx, fire, scene, camera, walker: 
     dark += (darkWant - dark) * Math.min(1, realDt * (darkWant > dark ? 1.6 : 2.4));
     viewT = clamp(viewT + (viewWant > viewT ? realDt / 0.8 : -realDt / 0.95), 0, 1); view.k = viewT * viewT * (3 - 2 * viewT);
     fovShown += (cineFov - fovShown) * Math.min(1, realDt * 5);
-    queueFrame(dt); shotsFrame(dt); chains.frame(dt); gates.frame(dt); marksFrame(dt); ringsFrame(dt); wavesFrame(dt); shocksFrame(dt); partFrame(dt); domFrame(dt);
+    queueFrame(dt); shotsFrame(dt); chains.frame(dt); gates.frame(dt); marksFrame(dt); ringsFrame(dt); wavesFrame(dt); shocksFrame(dt); partFrame(dt); domFrame(dt); spikesFrame(dt);
     if (!body) return;
     body.own.uHit.value = hitK;
     if (phase === 'ritual') { viewWant = 0; return; }
@@ -2013,14 +2107,14 @@ export function createKing({ air, world, ruin, fx, fire, scene, camera, walker: 
     if (phase === 'depart') { departFrame(dt); return; }
     if (phase !== 'fight') return;
     t += dt;
-    body.own.uAnger.value = 0.12 * arms + (phase2 ? 0.2 * smooth(1 - life / lifeMax, 0.4, 0.9) : 0);
+    body.own.uAnger.value = 0.1 + 0.12 * arms + (phase2 ? 0.2 * smooth(1 - life / lifeMax, 0.4, 0.9) : 0);
     hud?.life(clamp(life / lifeMax, 0, 1));
     if (you.felled) { depart(); return; }
     chooseFoe(dt);
     shrineFrame(dt);
     const h = haste();
     for (const k in coolOf) coolOf[k] -= dt * h;
-    glowWant = 0.35 + 0.15 * arms;
+    glowWant = 0.35 + 0.15 * arms; auraWant = 0.34 + 0.1 * arms;
     stance(dt);
     const T = tPos(), d = flatTo(foe);
     // (they are in his chains: he comes for them and takes them, or the great lance does)
