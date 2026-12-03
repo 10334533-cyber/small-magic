@@ -267,6 +267,8 @@ export function createKing({ air, world, ruin, fx, fire, scene, camera, walker: 
   /** Whoever he is against, as one that can be held (the one who plays; or another made to be held as they are: Mahoraga's `prey`), and their feet; null if it cannot be. */
   const preyOf = () => (foe === you ? you : foe.prey ?? null);
   const walkerOf = () => (foe === you ? theirWalker : foe.prey?.walker ?? null);
+  /** Mahoraga himself, untamed or theirs, if that is who an entity is (to be cut, and asked what he has learned). */
+  const mhOf = (e) => (mahoraga ? [mahoraga.wild, mahoraga.ally].find((m) => m && m.entity === e) ?? null : null);
   const tYaw = () => (foe === you ? theirWalker.yaw : Math.atan2(me.pos.x - foe.pos.x, me.pos.z - foe.pos.z));
   const flatTo = (o) => Math.hypot(o.pos.x - me.pos.x, o.pos.z - me.pos.z);
   /** Where they will be when something thrown at `speed` from `from` gets there, if they go on as they are (`k`: how much of that is believed). */
@@ -522,7 +524,7 @@ export function createKing({ air, world, ruin, fx, fire, scene, camera, walker: 
     // (another that they hold is let go with them, unless his hand has taken it from them: `keep`)
     const off = (keep = false) => { if (other && keep !== true && other.held) other.release(me); other = null; for (const c of each) { if (c.g) gates.shut(c.g); c.g = null; } stage = 'idle'; bound = 0; links.count = 0; };
     /** How far another has come toward learning chains (0 to 4: at 4 they are nothing to it). */
-    const learned = () => (foe === mahoraga?.entity ? mahoraga.wild?.adapt?.level?.('chain') : foe.adaptation?.level?.('chain')) ?? 0;
+    const learned = () => mhOf(foe)?.adapt?.level?.('chain') ?? foe.adaptation?.level?.('chain') ?? 0;
     /**
      * Drawn tight on Mahoraga, they pull him apart: a cut along each chain, through the middle of him, and he is in
      * as many pieces as there are cuts. He puts himself back together, as he does; and each time it is done to him he
@@ -530,17 +532,17 @@ export function createKing({ air, world, ruin, fx, fire, scene, camera, walker: 
      */
     function tear() {
       // (each time it is as much as takes him one step further toward having learned it: four times, and he has)
-      const P = other, lvl = learned(), cuts = Math.max(1, Math.min(used, 4 - lvl)), each1 = [40, 70, 160, 440][Math.min(3, lvl)];
+      const M = mhOf(foe), P = other, lvl = learned(), cuts = Math.max(1, Math.min(used, 4 - lvl)), each1 = [40, 70, 160, 440][Math.min(3, lvl)];
       other = null; if (P.held) P.release(me);
       // (one cut, and then another, a moment apart: he comes apart piece by piece)
       const at = chest.clone();
       for (let i = 0; i < cuts; i++) {
         const o = each[i % used].o.clone();
         later(i * 0.13, () => {
-          if (!mahoraga.entity?.alive) return;
+          if (!M?.entity?.alive) return;
           const e1 = V().copy(at).sub(o), L = e1.length(); e1.normalize();
           const n = V().crossVectors(e1, UP); if (n.lengthSq() < 0.01) n.set(1, 0, 0); n.normalize().applyAxisAngle(e1, Math.random() * Math.PI);
-          if (mahoraga.sunder({ eye: o, n, e1, e2: V().crossVectors(n, e1).normalize(), theta: 0.3, reach: L + 6 }, 'chain', each1)) { sparks(at, 14, 12, 3); if (i) say('clang', { p: at.clone(), big: 0.9 }); }
+          if (M.sunder({ eye: o, n, e1, e2: V().crossVectors(n, e1).normalize(), theta: 0.3, reach: L + 6 }, 'chain', each1)) { sparks(at, 14, 12, 3); if (i) say('clang', { p: at.clone(), big: 0.9 }); }
         });
       }
       for (let i = 0; i < used; i++) { const c = each[i], k = Math.max(2, Math.round(c.o.distanceTo(chest) / 1.2)); for (let j = 0; j <= k; j++) sparks(p.copy(c.o).lerp(chest, j / k), 2, 5, 2); }
@@ -603,7 +605,7 @@ export function createKing({ air, world, ruin, fx, fire, scene, camera, walker: 
             // (they bite: a little, and often; it is how he comes to learn them)
             tick -= dt; if (tick <= 0) { tick = 0.45; entities.harm({ kind: 'blow', phenomenon: 'chain', at: chest, r: 1.2, amount: 5, from: me }); }
             // (Mahoraga: a breath of them drawn tight, and he is pulled apart along them)
-            if (ct > 0.75 && foe === mahoraga?.entity && typeof mahoraga.sunder === 'function') { tear(); return; }
+            if (ct > 0.75 && typeof mhOf(foe)?.sunder === 'function') { tear(); return; }
           }
           for (let i = 0; i < used; i++) each[i].e.copy(chest);
         } else if (stage === 'back') {
@@ -747,9 +749,12 @@ export function createKing({ air, world, ruin, fx, fire, scene, camera, walker: 
     white = Math.max(white, 0.95); shake = Math.max(shake, 1.7);
     say('part', { p: a.clone() });
     // (Mahoraga in its lane: cut in two along it, as a Cleave cuts him; and he puts himself back together)
-    { const M = mahoraga?.entity, n = V(-L.d.z, 0, L.d.x), eye = a.clone();
-      // (the cut is where he stands in the lane, not only along its middle)
-      if (M?.alive) { const o = n.dot(tmp.copy(M.pos).sub(a)); if (Math.abs(o) < PART.wide * 0.5 + (M.radius ?? 1)) { eye.addScaledVector(n, o); mahoraga.sunder?.({ eye, n, e1: L.d.clone(), e2: V(0, 1, 0), theta: Math.PI / 2, reach: PART.long }, 'parting', 700); } } }
+    // (Mahoraga in its lane, untamed or theirs: cut in two where he stands in it)
+    for (const M of mahoraga ? [mahoraga.wild, mahoraga.ally] : []) {
+      const E = M?.entity; if (!E?.alive || !entities.hostile(me, E)) continue;
+      const n = V(-L.d.z, 0, L.d.x), o = n.dot(tmp.copy(E.pos).sub(a));
+      if (Math.abs(o) < PART.wide * 0.5 + (E.radius ?? 1)) M.sunder?.({ eye: a.clone().addScaledVector(n, o), n, e1: L.d.clone(), e2: V(0, 1, 0), theta: Math.PI / 2, reach: PART.long }, 'parting', 700);
+    }
     const n = Math.floor(PART.long / 4);
     for (let k = 0; k < n; k++) later(k * 0.012, () => {
       const x = L.o.x + L.d.x * (2 + k * 4), z = L.o.z + L.d.z * (2 + k * 4), g = ground(x, z), p = V(x, g + 0.6, z);
@@ -1356,7 +1361,7 @@ export function createKing({ air, world, ruin, fx, fire, scene, camera, walker: 
       for (const o of entities.list) {
         if (o === me || !o.alive || s.hits.has(o) || !entities.hostile(me, o)) continue;
         const d = Math.hypot(o.pos.x - s.p.x, o.pos.z - s.p.z);
-        if (d >= r0 - 0.4 && d < s.r + 0.4) { s.hits.add(o); if (o.pos.y - ground(o.pos.x, o.pos.z) < 0.7) o.takes({ kind: 'blow', amount: s.hurt, at: s.p, dir: V(o.pos.x - s.p.x, 0, o.pos.z - s.p.z).normalize(), push: 9, lift: 8, from: me }); }
+        if (d >= r0 - 0.4 && d < s.r + 0.4) { s.hits.add(o); if (o.pos.y - ground(o.pos.x, o.pos.z) < 0.7) o.takes({ kind: 'blow', amount: s.hurt, at: s.p, dir: V(o.pos.x - s.p.x, 0, o.pos.z - s.p.z).normalize(), push: 9, lift: o === you ? 8 : 0, from: me }); }
       }
       if (Math.random() < dt * 40) { const a = Math.random() * TAU; fx.spawn({ kind: 2, x: s.p.x + Math.cos(a) * s.r, y: ground(s.p.x + Math.cos(a) * s.r, s.p.z + Math.sin(a) * s.r) + 0.2, z: s.p.z + Math.sin(a) * s.r, vx: Math.cos(a) * 2, vy: 1.2, vz: Math.sin(a) * 2, life: 0.8, size: [0.5, 1.6], colour: DUST, alpha: 0.3, drag: 2 }); }
       if (s.r >= s.far) shocks.splice(i, 1);

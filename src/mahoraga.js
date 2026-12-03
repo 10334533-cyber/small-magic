@@ -1026,9 +1026,12 @@ function createShikigami({ air, world, ruin, fx, fire, scene, camera, walker, en
     if (kind === 'cold') { rime = Math.min(1, rime + raw / 220 * res); status.chill = Math.min(1, status.chill + (raw / 160) * res); }
     if (kind === 'slash' || kind === 'void' || kind === 'blast' || kind === 'shrine' || kind === 'lattice' || kind === 'zoltraak') wound = Math.min(1, wound + dealt / 650);
     // driven: by wind, a blast or a pull, so far as he has not learned to stand against it
-    const brace = ['wind', 'gravity', 'blast', 'impact', 'stone', 'space', 'cloth', 'red', 'blue', 'stand', 'barrage'].includes(kind) ? adapt.resist(kind) : 1;
+    // (and by what Gilgamesh throws at him, his blade, his chains: each thing of the king's that he has learned moves him the less)
+    const brace = ['wind', 'gravity', 'blast', 'impact', 'stone', 'space', 'cloth', 'red', 'blue', 'stand', 'barrage', 'treasure', 'sickle', 'chain', 'parting'].includes(kind) ? adapt.resist(kind) : 1;
     if (h.push && h.dir) vel.addScaledVector(h.dir, h.push * brace * 0.6);
-    if (h.lift && (!rival || h.lift >= 7 && dealt > 65) && brace > 0.3 && !air2 && !aloft) leapTo(tmp3.copy(me.pos).addScaledVector(h.dir ?? fwd(), 4 + h.lift), 0.5 + 0.1 * h.lift, 'thrown');
+    // (Gilgamesh's things come many to the second: only the great ones take him off his feet, not each blade of them)
+    const kings = kind === 'treasure' || kind === 'sickle' || kind === 'chain' || kind === 'parting';
+    if (h.lift && (kings ? h.lift >= 7 && dealt > 150 : !rival || h.lift >= 7 && dealt > 65) && brace > 0.3 && !air2 && !aloft) leapTo(tmp3.copy(me.pos).addScaledVector(h.dir ?? fwd(), 4 + h.lift), 0.5 + 0.1 * h.lift, 'thrown');
     if (dealt > 30) say('hurt', { p: me.pos, kind, big: Math.min(1, dealt / 600) });
     // (what hurt him badly, and that he has not learned to stand against, rocks him)
     if (dealt > 240 && !unshaken && adapt.level(kind) < 2 && (!act || !['leap', 'stagger', 'thrown', 'aerial'].includes(act.kind))) begin('stagger', { heavy: dealt > 700 });
