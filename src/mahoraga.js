@@ -286,7 +286,7 @@ function createShikigami({ air, world, ruin, fx, fire, scene, camera, walker, en
     get adaptation() { return adapt; },
     get windingUp() {
       if (!act || act.t > act.dur * 0.36) return null;
-      if (['swing', 'chop', 'worldcut', 'backhand', 'whirl', 'lunge', 'rise', 'wave'].includes(act.kind)) return 'slash';
+      if (['swing', 'chop', 'worldcut', 'backhand', 'whirl', 'lunge', 'rise', 'wave', 'flip'].includes(act.kind)) return 'slash';
       return act.kind === 'stomp' || act.kind === 'punch' || act.kind === 'kick' ? 'impact' : null;
     },
     takes: (h) => takes(h),
@@ -431,7 +431,7 @@ function createShikigami({ air, world, ruin, fx, fire, scene, camera, walker, en
   // ground goes to nothing.
   const liveHalf = () => (sundered.on ? sundered.halves.find((h) => h.live) ?? null : null);
   /** What each thing he does is done with (a joint of his: whether he still has it). */
-  const NEEDS = { swing: 'RHand', chop: 'RHand', backhand: 'RHand', whirl: 'RHand', lunge: 'RHand', rise: 'RHand', wave: 'RHand', worldcut: 'RHand', parry: 'RHand', aerial: 'RHand', punch: 'LHand', grab: 'LHand', hold: 'LHand', throw: 'LHand', kick: 'RFoot', stomp: 'RFoot' };
+  const NEEDS = { swing: 'RHand', chop: 'RHand', backhand: 'RHand', whirl: 'RHand', lunge: 'RHand', rise: 'RHand', wave: 'RHand', worldcut: 'RHand', parry: 'RHand', aerial: 'RHand', flip: 'RHand', punch: 'LHand', grab: 'LHand', hold: 'LHand', throw: 'LHand', kick: 'RFoot', stomp: 'RFoot' };
   function has(name) {
     if (!sundered.on || sundered.shred) return true;
     const L = liveHalf();
@@ -1085,14 +1085,15 @@ function createShikigami({ air, world, ruin, fx, fire, scene, camera, walker, en
     grab: { dur: 2.2, track: 0.24 }, hold: { dur: 1.35, track: 0 }, stagger: { dur: 1.3, track: 0 }, thrown: { dur: 0, track: 0 }, howl: { dur: 1.6, track: 0 },
     backhand: { dur: 1.1, track: 0.3 }, whirl: { dur: 1.5, track: 0.3 }, lunge: { dur: 1.25, track: 0.34 }, rise: { dur: 1.2, track: 0.36 }, wave: { dur: 1.3, track: 0.36 }, kick: { dur: 1.1, track: 0.36 },
     aerial: { dur: 99, track: 0 },
+    blink: { dur: 0.4, track: 0 }, flip: { dur: 1.3, track: 0.12 },
   };
   // (where in each blow it may run on into another; and how far into the next it is begun, being begun from a blow and not from standing)
   const CHAIN = { swing: 0.7, backhand: 0.56, punch: 0.68, lunge: 0.66, rise: 0.66, kick: 0.64 };
   const START = { swing: 0.16, backhand: 0.1, chop: 0.2, rise: 0.14, whirl: 0.14, lunge: 0.14, kick: 0.12 };
   // (what goes by its own clock, whatever he has learned)
-  const STEADY = new Set(['leap', 'thrown', 'burst', 'guard', 'hold', 'aerial']);
-  const AMPLE = new Set(['swing', 'backhand', 'chop', 'rise', 'whirl', 'lunge', 'kick', 'punch', 'aerial']), STROKES = new Set(['swing', 'backhand', 'chop', 'rise', 'whirl', 'lunge', 'aerial']);
-  const BLADED = new Set(['swing', 'chop', 'parry', 'worldcut', 'backhand', 'wave', 'whirl', 'lunge', 'rise', 'aerial']);
+  const STEADY = new Set(['leap', 'thrown', 'burst', 'guard', 'hold', 'aerial', 'blink', 'flip']);
+  const AMPLE = new Set(['swing', 'backhand', 'chop', 'rise', 'whirl', 'lunge', 'kick', 'punch', 'aerial']), STROKES = new Set(['swing', 'backhand', 'chop', 'rise', 'whirl', 'lunge', 'aerial', 'flip']);
+  const BLADED = new Set(['swing', 'chop', 'parry', 'worldcut', 'backhand', 'wave', 'whirl', 'lunge', 'rise', 'aerial', 'flip']);
   function begin(kind, o = {}) {
     kind = fit(kind);
     // (rocked while he held it up, he lets it go; and whoever he had hold of)
@@ -1130,10 +1131,13 @@ function createShikigami({ air, world, ruin, fx, fire, scene, camera, walker, en
     const o = mind.follow(act.kind, Boolean(act.found || act.hits.size), sense, act.n ?? 0);
     if (!o) {
       // (two things learned to their end: a string of his does not simply stop. It ends on one blow more, and that one is the worst of them)
-      if (!awake() || irisMode !== 'last' || (act.n ?? 0) < 1 || act.finisher || !sense.any || sense.up > 3 || !has('RHand') || sense.dist > 16) return;
-      const n = (act.n ?? 0) + 1, kind = sense.dist > 7 ? 'lunge' : act.kind === 'chop' ? 'whirl' : 'chop', from = (START[kind] ?? 0) * (ACTS[kind]?.dur ?? 1);
+      if (!awake() || irisMode !== 'last' || (act.n ?? 0) < 1 || act.finisher || !sense.any || sense.up > 3 || !has('RHand') || sense.dist > 70) return;
+      // (however far the last blow threw them: he is beside them of a sudden for it; or, with nowhere to stand there, he goes at them along his point)
+      const T = target(), n = (act.n ?? 0) + 1, to = sense.dist > 5.5 && T?.e ? about(T, 3.4) : null;
+      const kind = sense.dist > 5.5 && !to ? 'lunge' : act.kind === 'chop' ? 'whirl' : 'chop', from = (START[kind] ?? 0) * (ACTS[kind]?.dur ?? 1);
+      if (to) flit(to, T);
       begin(kind, { second: true, n, tempo: quicken(n), t: from, was: from, finisher: true, asked: true });
-      stepIn(kind);
+      if (!to) stepIn(kind);
       return;
     }
     const n = (act.n ?? 0) + 1, from = (START[o.move] ?? 0) * (ACTS[o.move]?.dur ?? 1);
@@ -1143,7 +1147,9 @@ function createShikigami({ air, world, ruin, fx, fire, scene, camera, walker, en
   /** He comes on after them as he goes into a blow of a string: a step that takes him to where it will find them. */
   function stepIn(move) {
     const T = target();
-    if (!T || move === 'lunge') return;
+    if (!T || move === 'lunge' || move === 'flip' || move === 'blink') return;
+    // (two things learned to their end: as often as not he is simply there, at their side or behind them)
+    if (awake() && T.e && Math.random() < 0.45) { const to = about(T, move === 'kick' ? 2.9 : move === 'punch' ? 2.6 : 3.4); if (to) { flit(to, T); return; } }
     const dx = T.p.x - me.pos.x, dz = T.p.z - me.pos.z, d = Math.hypot(dx, dz), want = d - (move === 'kick' ? 2.9 : move === 'punch' ? 2.6 : 3.4);
     if (d > 0.5) yaw += wrap(Math.atan2(dx, dz) - yaw) * 0.75;
     if (want > 0.6) {
@@ -1343,6 +1349,21 @@ function createShikigami({ air, world, ruin, fx, fire, scene, camera, walker, en
       P.hips[1] += flow(u, [[0, 0], [c, -0.1], [m, -0.04], [1, 0]]); P.hips[2] += flow(u, [[0, 0], [c, -0.05], [m, 0.08], [1, 0]]);
       P.hipTurn[1] += flow(u, [[0, 0], [c, -10], [m, 14], [1, 0]]);
       P.armL.at = flow(u, [[0, P.armL.at], [m, [0.7, 1.2, 0.2]], [1, P.armL.at]]); P.armR.at = flow(u, [[0, P.armR.at], [m, [-0.72, 1.1, -0.2]], [1, P.armR.at]]);
+    } else if (k === 'blink') {
+      // (drawn in on himself as he goes, and out of it as he comes)
+      const d = Math.sin(Math.PI * clamp(u, 0, 1));
+      P.hips[1] -= 0.2 * d; P.spine[0] += 16 * d; P.neck[0] -= 10 * d; P.armL.at = lerp3(P.armL.at, [0.3, 1.0, 0.4], d); P.armR.at = lerp3(P.armR.at, [-0.3, 1.0, 0.4], d);
+    } else if (k === 'flip') {
+      // (gathered, and over: head over heels in the air, his knees drawn up, the blade thrown out across him twice as
+      // he turns, once each way; and down on his feet, low)
+      const fl = act.fl ?? 0, air = smooth(fl, 0.02, 0.1) * (1 - smooth(fl, 0.9, 1)), c = smooth(u, 0, 0.09) * (1 - air) * (act.landed ? 0 : 1), down = act.landed ? Math.exp(-(act.t - act.landed) * 5) : 0;
+      P.flip = (act.way ?? -1) * TAU * ease(fl);
+      P.tuck = air > 0.3 ? 1 : 0;
+      P.hips[1] -= 0.3 * c + 0.34 * down; P.spine[0] += 20 * c + 26 * down + 14 * air; P.chest[0] += 10 * air; P.neck[0] -= 12 * c + 12 * down;
+      P.armR = { at: flow(fl, [[0, P.armR.at], [0.18, [0.5, 1.5, 0.1]], [0.36, [-0.85, 0.6, 0.7]], [0.5, [-0.6, 1.5, 0.1]], [0.68, [0.75, 0.6, 0.7]], [0.86, [-0.3, 1.0, 0.5]], [1, P.armR.at]]), bend: [-0.3, -1, 0.2] };
+      P.armL.at = flow(fl, [[0, P.armL.at], [0.3, [0.7, 1.2, -0.1]], [0.7, [0.6, 1.3, 0.2]], [1, P.armL.at]]);
+      const tw = flow(fl, [[0, 0], [0.18, 30], [0.36, -30], [0.5, -26], [0.68, 32], [1, 0]]);
+      P.chest[1] += tw * 0.6; P.upper[1] += tw * 0.4; P.neck[1] -= tw * 0.5;
     } else if (k === 'aerial') {
       const a = act;
       if (a.st === 'leap' || !a.st) {
@@ -1546,6 +1567,34 @@ function createShikigami({ air, world, ruin, fx, fire, scene, camera, walker, en
         if (hits.length) { hits.forEach((h) => act.hits.add(h)); act.found = true; impact(foot, 1); say('impact', { p: foot.clone(), big: 0.9 }); }
         if (ruin?.touches(foot, 1.2) && !act.smashed) { act.smashed = true; ruinAt(foot, 4, 3.2); say('crash', { p: foot.clone(), big: 0.9 }); }
       }
+    } else if (k === 'blink') {
+      // (he goes to shadow; is there; and comes out of it striking)
+      const T = target();
+      if (u < 0.45 && !act.went) blinkK = Math.max(blinkK, smooth(u, 0, 0.4));
+      if (past(0.45) && T) { const to = about(T, 3.5 + Math.random()); if (to) flit(to, T); act.went = true; }
+      if (u >= 0.98 && T && act.went && !act.struck) {
+        act.struck = true;
+        const pick = ['swing', 'backhand', 'chop', 'whirl'][Math.floor(Math.random() * 4)];
+        begin(pick, { second: true, n: 1, tempo: quicken(1), t: (START[pick] ?? 0) * ACTS[pick].dur, was: (START[pick] ?? 0) * ACTS[pick].dur });
+        return;
+      }
+    } else if (k === 'flip') {
+      if (act.was === 0 && !act.set) {
+        // (back from them if they are near, on toward them if they are far; over backward, or forward)
+        act.set = true;
+        const T = target(), d = fwd(V()), near = sense.dist < 11, far = clearWay(near ? d.clone().negate() : d, near ? 7.5 : Math.min(9, Math.max(0, sense.dist - 9)));
+        const to = V(me.pos.x + d.x * far * (near ? -1 : 1), 0, me.pos.z + d.z * far * (near ? -1 : 1));
+        act.way = near ? -1 : 1; act.fl = 0;
+        air2 = { from: V(me.pos.x, rootY, me.pos.z), to: V(to.x, ground(to.x, to.z), to.z), T: 0.7, t: 0, top: Math.max(rootY, ground(to.x, to.z)) + 6, wait: 0.11 };
+        void T;
+      }
+      // (how far through the air he is; turned to them the while)
+      act.fl = air2 ? (air2.wait > 0 ? 0 : clamp(air2.t / air2.T, 0, 1)) : act.landed ? 1 : act.fl ?? 0;
+      { const T = target(); if (T) yaw += wrap(Math.atan2(T.p.x - me.pos.x, T.p.z - me.pos.z) - yaw) * Math.min(1, dt * 9); }
+      const fw = act.flWas ?? 0; act.flWas = act.fl;
+      for (const at of [0.3, 0.62]) if (fw < at && act.fl >= at) { throwWave(f); say('swing', { p: me.pos, big: 0.7 }); }
+      // (down: and that is the end of it, a moment after)
+      if (act.landed && act.t - act.landed > 0.3) act.dur = act.t;
     } else if (k === 'aerial') {
       aerialTick(dt);
       if (act) act.was = act.t;
@@ -1750,7 +1799,7 @@ function createShikigami({ air, world, ruin, fx, fire, scene, camera, walker, en
     w.d.copy(f);
     // (at where they will be, a little)
     if (T) { const tt = Math.hypot(T.p.x - me.pos.x, T.p.z - me.pos.z) / WAVE.speed; w.d.set(T.p.x + (T.v?.x ?? 0) * tt * 0.6 - me.pos.x, 0, T.p.z + (T.v?.z ?? 0) * tt * 0.6 - me.pos.z).normalize(); }
-    w.p.set(me.pos.x + w.d.x * 3, ground(me.pos.x, me.pos.z) + 2.3, me.pos.z + w.d.z * 3);
+    w.p.set(me.pos.x + w.d.x * 3, (air2 ? rootY : ground(me.pos.x, me.pos.z)) + 2.3, me.pos.z + w.d.z * 3);
     w.roll = (Math.random() < 0.5 ? 1 : -1) * (0.3 + 0.25 * Math.random());
     say('cut', { p: w.p.clone() }); shake = Math.max(shake, 0.5);
   }
@@ -1836,6 +1885,34 @@ function createShikigami({ air, world, ruin, fx, fire, scene, camera, walker, en
     punch = Math.max(punch, 0.6 * big);
     for (let i = 0; i < 26 * big; i++) { const a = Math.random() * TAU, b = Math.random() * Math.PI; fx.spawn({ kind: 1, x: p.x, y: p.y, z: p.z, vx: Math.sin(b) * Math.cos(a) * 14, vy: Math.cos(b) * 10 + 3, vz: Math.sin(b) * Math.sin(a) * 14, life: 0.35 + 0.4 * Math.random(), size: [0.08, 0.025], colour: [1, 0.92, 0.75], drag: 2, grav: -10 }); }
   }
+  // ---- two things learned to their end: he is somewhere else of a sudden, and goes over in the air ----
+  // He goes to shadow where he stands and is whole again somewhere about whoever he is after, a blade's length off
+  // them, at their side or behind them: of his own accord from far off (and strikes at once), or in the middle of a
+  // string, in place of the step that would have taken him to them. A shadow of him is left where he was.
+  let blinkK = 0;
+  /** A place about whoever he is after, so far off them, round from where he is by somewhat: where he can stand. */
+  function about(T, far) {
+    const bx = me.pos.x - T.p.x, bz = me.pos.z - T.p.z, base = Math.atan2(bx, bz);
+    for (let i = 0; i < 6; i++) {
+      const a = base + (Math.random() < 0.5 ? 1 : -1) * (0.9 + 1.9 * Math.random()), x = T.p.x + Math.sin(a) * far, z = T.p.z + Math.cos(a) * far;
+      if (Math.hypot(x - world.home[0], z - world.home[1]) < world.edge - 3 && Math.abs(ground(x, z) - T.p.y) < 3 && !(ruin?.touches(tmp3.set(x, ground(x, z) + 2, z), 1.6))) return V(x, ground(x, z), z);
+    }
+    return null;
+  }
+  /** Gone from where he is, and there: a shadow of him left behind, dark thrown off at both ends, and he comes back out of the dark. */
+  function flit(to, T) {
+    if (ghosts.length < GHOSTS) { const g = body.ghost(); scene.add(g); ghosts.push(g); }
+    { const g = ghosts[ghostN++ % ghosts.length]; g.userData.take(); g.userData.t = 0; g.visible = true; }
+    const dark = (p) => { for (let i = 0; i < 26; i++) { const a = Math.random() * TAU, r = 0.4 + 1.4 * Math.random(); fx.spawn({ kind: 4, x: p.x + Math.cos(a) * r, y: p.y + 0.3 + 5 * Math.random(), z: p.z + Math.sin(a) * r, vx: Math.cos(a) * (2 + 5 * Math.random()), vy: 1 + 4 * Math.random(), vz: Math.sin(a) * (2 + 5 * Math.random()), life: 0.5 + 0.4 * Math.random(), size: [0.16 + 0.2 * Math.random(), 0.05], colour: [0.012, 0.01, 0.02], alpha: 0.85, drag: 1.6, rot: Math.random() * TAU, spin: rnd(8) }); } };
+    dark(me.pos);
+    me.pos.set(to.x, ground(to.x, to.z), to.z); rootY = me.pos.y; vel.set(0, 0, 0); slide.on = false;
+    yaw = Math.atan2(T.p.x - me.pos.x, T.p.z - me.pos.z);
+    for (const f of feet) { f.at.copy(me.pos).addScaledVector(left(V()), f.k * 0.16 * S); f.at.y = ground(f.at.x, f.at.z); f.t = 1; f.pitch = 0; }
+    wasAt.set(me.pos.x, rootY, me.pos.z); going.set(0, 0, 0); SOFT.on = false; trail.length = 0; tipWas = null;
+    dark(me.pos); blinkK = 1;
+    say('burst', { p: me.pos.clone() });
+  }
+
   // ---- learned to the end, twice over: the stroke his blade leaves ----
   // Once two things have been learned to their end (two spells he has nothing more to fear from), the blows of his
   // strings are another thing: wider, and no two quite alike; and where his blade goes fast it leaves a stroke in the
@@ -1848,7 +1925,7 @@ function createShikigami({ air, world, ruin, fx, fire, scene, camera, walker, en
   const awake = () => Object.keys(PHENOMENA).filter((k) => adapt.level(k) >= STEPS).length >= 2;
   const MARKS = 5, MARK_N = 30, MARK_LIFE = 0.62;
   /** (the part of each blow in which the blade is going through: of the blow's length) */
-  const CUTTING = { swing: [0.4, 0.66], backhand: [0.25, 0.54], chop: [0.44, 0.6], rise: [0.4, 0.6], whirl: [0.36, 0.72], lunge: [0.36, 0.66] };
+  const CUTTING = { swing: [0.4, 0.66], backhand: [0.25, 0.54], chop: [0.44, 0.6], rise: [0.4, 0.6], whirl: [0.36, 0.72], lunge: [0.36, 0.66], flip: [0.16, 0.8] };
   const markIdx = []; for (let i = 0; i < MARK_N - 1; i++) { const q = i * 2; markIdx.push(q, q + 1, q + 2, q + 1, q + 3, q + 2); }
   const marks = Array.from({ length: MARKS }, () => {
     const geo = new THREE.BufferGeometry();
@@ -2106,7 +2183,7 @@ function createShikigami({ air, world, ruin, fx, fire, scene, camera, walker, en
   /** What he knows of it all, now: whoever he is after, what they are doing, and what is in the air toward him. */
   function senses(dt) {
     const s = sense, T = target(), { blast, purple, atomic, cleave } = other;
-    s.any = Boolean(T?.e); s.hurt = 1 - life / LIFE; s.learned = adapt.turns; s.slash = adapt.level('slash'); s.armOff = armOff; s.busy = Boolean(act) || Boolean(air2); s.tamed = !wild;
+    s.awake = awake(); s.any = Boolean(T?.e); s.hurt = 1 - life / LIFE; s.learned = adapt.turns; s.slash = adapt.level('slash'); s.armOff = armOff; s.busy = Boolean(act) || Boolean(air2); s.tamed = !wild;
     s.threat = null; s.threatLevel = 0; s.threatIn = 9; s.casting = s.fleeing = false;
     s.nearOwn = !wild && Math.hypot(walker.feet.x - (T?.p.x ?? me.pos.x), walker.feet.z - (T?.p.z ?? me.pos.z)) < 8;
     if (!T) return;
@@ -2290,6 +2367,7 @@ function createShikigami({ air, world, ruin, fx, fire, scene, camera, walker, en
       o.move = 'leap';
     }
     if (o.move === 'skyrush') { begin('aerial', { hunt: true }); return; }
+    if (o.move === 'blink' || o.move === 'flip') { begin(o.move); return; }
     if (o.move === 'leap') {
       const { dist, tx, tz, up } = sense, T2 = clamp(dist / 22, 0.75, 1.5), lead = Math.min(0.42 + T2, 12 / (Math.hypot(sense.vx, sense.vz) || 1));
       if (up > 3.5) leapTo(V(T.p.x, T.p.y, T.p.z), 0.75 + up * 0.03);
@@ -2399,11 +2477,11 @@ function createShikigami({ air, world, ruin, fx, fire, scene, camera, walker, en
     smash(dt);
   }
   function land() {
-    const p = V(air2.to.x, ground(air2.to.x, air2.to.z), air2.to.z), thrown2 = act?.kind === 'thrown';
+    const p = V(air2.to.x, ground(air2.to.x, air2.to.z), air2.to.z), thrown2 = act?.kind === 'thrown', flip2 = act?.kind === 'flip';
     me.pos.copy(p); rootY = p.y;
     air2 = null;
     if (act) act.landed = act.t;
-    touchDown(p, thrown2 ? 0.4 : 1, !thrown2);
+    touchDown(p, thrown2 ? 0.4 : flip2 ? 0.3 : 1, !thrown2 && !flip2);
   }
   /** He comes down on a place: his feet under him, the ground broken, whoever is there struck, everything about it shaken. */
   function touchDown(p, big, strikes) {
@@ -2472,7 +2550,7 @@ function createShikigami({ air, world, ruin, fx, fire, scene, camera, walker, en
     const sw = sway * 0.11;
     P.armL = { at: [0.45 + 0.05 * loom, 0.85 + 0.004 * b + 0.07 * loom, lerp(0.1, 0.14, fight) - sw + 0.18 * loom], bend: [0.5, -0.2, -1] };
     P.armR = { at: [-0.45 - 0.1 * loom, 0.88 + 0.004 * b - 0.04 * loom, lerp(0.12, 0.16, fight) + sw - 0.3 * loom], bend: [-0.5, -0.2, -1] };
-    P.kick = 0; P.wide = 0;
+    P.kick = 0; P.wide = 0; P.flip = 0;
         P.liftR = 0; P.tuck = 0; P.kneel = 0; P.kneelAt = null;
     // his head turns after what he is looking at
     const T = target();
@@ -2551,6 +2629,8 @@ function createShikigami({ air, world, ruin, fx, fire, scene, camera, walker, en
     if (P.kneelAt) { P.legR.at = P.kneelAt; P.legR.pitch = 55; }
     if (P.kick) P.legR.pitch = -50 * P.kick;
     soften(dt);
+    // (turned over in the air: his feet go round with the rest of him, about his middle)
+    if (P.flip) { P.flipAt = 0.5 * me.height; const piv = tmp.set(me.pos.x, P.at.y + P.flipAt, me.pos.z); for (const lg of [P.legL, P.legR]) lg.at = lg.at.clone().sub(piv).applyAxisAngle(L, P.flip).add(piv); }
     body.pose(P);
     body.blade(blade0, blade1); body.on('LHand', V(1.08, 1.53, -0.03), fistL); body.on('RHand', V(-1.08, 1.53, -0.03), fistR);
   }
@@ -2580,7 +2660,7 @@ function createShikigami({ air, world, ruin, fx, fire, scene, camera, walker, en
     adaptBand -= dt * FRONT_SPEED; adaptPow = Math.max(0, adaptPow - dt * (mending ? 0.55 : 0.9));
     showBroken(dt);
     o.uHit.value = hit; o.uBurn.value = burn; o.uRime.value = rime; o.uWound.value = wound; o.uHeal.value = heal;
-    o.uAdapt.value.set(adaptBand, adaptPow); o.uEmerge.value.set(emerge, 0.9 * S * 0.5, 0); o.uInk.value = inkK; o.uGone.value = gone;
+    o.uAdapt.value.set(adaptBand, adaptPow); o.uEmerge.value.set(emerge, 0.9 * S * 0.5, 0); o.uInk.value = inkK; o.uGone.value = Math.max(gone, blinkK * 0.9);
     o.uGlow.value = glow + 0.8 * (act?.kind === 'worldcut' ? smooth(act.t / act.dur, 0.1, 0.55) * 3 : 0) + 0.6 * adaptPow;
     // (the blade alight as he draws it back, and through the cut; and, the more he has learned, the paler and colder)
     if (act?.kind === 'burst') o.uGlow.value += 1.6 * smooth(act.t, BURST.coil, act.dur);
@@ -2704,7 +2784,7 @@ function createShikigami({ air, world, ruin, fx, fire, scene, camera, walker, en
   }
   function manifest(p, faceYaw, mode) {
     me.pos.copy(p); yaw = faceYaw; rootY = p.y; vel.set(0, 0, 0); act = null; air2 = null; order = null;
-    aloft = false; dropJuggle(); spiked.who = null; going.set(0, 0, 0); wasAt.copy(p); SOFT.on = false; loom = 0; stumpY = stumpWant = 0; cutT = -1; scars.length = 0; marksOff(); for (const w of waves) w.on = false; ghostsOff();
+    aloft = false; dropJuggle(); spiked.who = null; going.set(0, 0, 0); wasAt.copy(p); SOFT.on = false; loom = 0; stumpY = stumpWant = 0; cutT = -1; scars.length = 0; marksOff(); blinkK = 0; for (const w of waves) w.on = false; ghostsOff();
     for (const f of feet) { f.at.copy(p).addScaledVector(left(V()), f.k * 0.16 * S); f.at.y = ground(f.at.x, f.at.z); f.t = 1; }
     life = LIFE; lifeShown = LIFE; fury = 1; burn = rime = wound = heal = hit = 0; gone = 0; adaptPow = 0; adaptBand = 2;
     unbroken();
@@ -2948,6 +3028,7 @@ function createShikigami({ air, world, ruin, fx, fire, scene, camera, walker, en
             if (tmp3.lengthSq() < 6400) going.lerp(tmp3, Math.min(1, myDt * 14));
             wasAt.set(me.pos.x, rootY, me.pos.z);
             if (!sundered.on) stumpWant = 0;
+            if (act?.kind !== 'blink' || act.went) blinkK = Math.max(0, blinkK - myDt * 7);
             stumpY += (stumpWant - stumpY) * Math.min(1, myDt * 9);
             pose(myDt, wild ? 'fight' : 'ally');
             // (and what he is cut off by goes where he has gone)

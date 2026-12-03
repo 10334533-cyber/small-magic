@@ -730,7 +730,7 @@ export function createPage(renderer, samples = 4) {
             float mz2 = textureLod(tDepth, vUv + mo, 0.0).r; vec4 mq2 = uCutInvVP * vec4((vUv + mo) * 2.0 - 1.0, mz2 * 2.0 - 1.0, 1.0);
             mcov += 1.0 - smoothstep(mw * 0.45, mw * 1.5, abs(mq2.y / mq2.w - uCutWorld.y) / mgr);
           }
-          float mline = smoothstep(0.08, 0.7, mcov / 6.0) * mIn * mleft;
+          float mline = smoothstep(0.22, 0.75, mcov / 6.0) * mIn * mleft;
           float mglow = exp(-mpx / 4.5) * 0.3 * mIn * mleft * uCutMark.x;
           // (the glint: where his blade is in its sweep, the line is a hard light and a soft one about it)
           float gs = (0.5 - mth / 3.0) - uCutMark.y, gk = step(-0.2, uCutMark.y) * step(uCutMark.y, 1.2) * mIn;

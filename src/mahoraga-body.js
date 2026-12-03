@@ -867,6 +867,8 @@ export function createBody({ air, data = buildGeometry() }) {
      */
     pose(p) {
       root.position.set(p.at.x, p.at.y, p.at.z); root.rotation.set(0, p.yaw, 0); rig.scale.setScalar(SCALE * api.size);
+      // (turned over, head over heels, about a point so high up him: `flip` radians about the line through his hips from side to side)
+      if (p.flip) { const h = p.flipAt ?? 2.9, sp = Math.sin(p.flip), cp = Math.cos(p.flip); root.rotation.set(p.flip, p.yaw, 0, 'YXZ'); root.position.set(p.at.x - h * sp * Math.sin(p.yaw), p.at.y + h * (1 - cp), p.at.z - h * sp * Math.cos(p.yaw)); }
       for (let i = 0; i < bones.length; i++) bones[i].quaternion.copy(rest[i]);
       B.LFore.scale.setScalar(1);
       B.Hips.position.set(REST.Hips.x + (p.hips?.[0] ?? 0), REST.Hips.y + (p.hips?.[1] ?? 0), REST.Hips.z + (p.hips?.[2] ?? 0));
