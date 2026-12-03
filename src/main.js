@@ -359,6 +359,22 @@ const lifeShow = (() => {
     if (hurt) hurt.style.opacity = red.toFixed(3);
   };
 })();
+// Whatever is against them has its name and its life at the foot of the view (Mahoraga's, Sister Lize's, Gilgamesh's:
+// each made by its own, all in the one place). When there are several they stand one over another, in the order
+// they came, the first lowest; and what is said (the words of a summoning) stands over all of them.
+const barsStack = (() => {
+  if (typeof document === 'undefined') return null;
+  const css = document.createElement('style'); css.textContent = '#mh, #lz, #kg { transition-property: opacity, bottom; }'; document.head.appendChild(css);
+  const ids = ['mh', 'lz', 'kg'], order = [];
+  let wait = 0;
+  return (dt) => {
+    wait -= dt; if (wait > 0) return; wait = 0.2;
+    for (const id of ids) { const on = Boolean(document.getElementById(id)?.classList.contains('on')), i = order.indexOf(id); if (on && i < 0) order.push(id); else if (!on && i >= 0) order.splice(i, 1); }
+    let up = 0, over = 0;
+    for (const id of order) { const el = document.getElementById(id); el.style.bottom = up > 0 ? `calc(7vh + ${up.toFixed(0)}px)` : ''; over = up; up += el.offsetHeight + innerHeight * 0.024; }
+    for (const id of ids) { const el = document.getElementById(id); if (el && !order.includes(id)) el.style.bottom = ''; const s = document.getElementById(`${id}-say`); if (s) s.style.bottom = over > 0 ? `calc(17vh + ${over.toFixed(0)}px)` : ''; }
+  };
+})();
 // (the Cleave's other button: a barrage of black cuts, faster and faster, that drive back what they strike)
 const barrage = staff && !duelling ? createBarrage({ scene, ruin, fx, heard: (what, o) => sound?.cue(what, o) }) : null;
 const spells = staff && !duelling ? createSpells({ king, lize, barrage, mahoraga, entities, earth, gojo, blueMoon, world, air, fx, fire, staff, beam, ruin, blast, hole, twister, time, cleave, giant, purple, domain, barrier, zoltraak, grid, camera, walker, dom: renderer.domElement, onSelect: (i) => { spellsBar.select(i); book?.show(i); } }) : null;
@@ -847,7 +863,7 @@ function tick(dt) {
   lize?.update(dt * pace, dt);
   if (king && domain?.phase === 'live' && domain.kind === 'shrine') king.shrine(domain.centre, domain.radius);
   king?.update(dt * pace, dt);
-  lifeShow?.(dt);
+  lifeShow?.(dt); barsStack?.(dt);
   sigils.update(dt); impact.update(dt);
   if (melee && spells) melee.update(dt * pace, dt, spells.buttons.down, spells.buttons.alt);
   if (spells) spellsBar.cools?.(spells.cools);

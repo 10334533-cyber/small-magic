@@ -221,7 +221,10 @@ function createShikigami({ air, world, ruin, fx, fire, scene, camera, walker, en
   sweep.frustumCulled = false; sweep.visible = false; sweep.renderOrder = 9; scene.add(sweep);
   const trail = [];
 
-  // ---- what is shown over the view: his name and how much of him is left, what he has adapted to; the words; the end ----
+  // ---- what is shown over the view: his name and how much of him is left, what he has adapted to; the words; the end.
+  // That is the wild one's, at the foot of the view with whatever else is against them. Theirs, when he is at their
+  // side, has his own, smaller, under their own life at the top left: his name, what is left of him, and what he has
+  // learned, as it is learned (`ally`). ----
   const hud = sharedHud ??= (() => {
     if (typeof document === 'undefined') return null;
     const css = document.createElement('style');
@@ -252,21 +255,49 @@ function createShikigami({ air, world, ruin, fx, fire, scene, camera, walker, en
       #mh-end .w { font-size: 3.3vh; letter-spacing: 0.58em; text-transform: uppercase; padding-left: 0.58em; }
       #mh-end .s { margin-top: 0.4vh; font-size: 1.4vh; letter-spacing: 0.3em; text-transform: uppercase; opacity: 0.7; }
       #mh.warm, #mh-say.warm, #mh-end.warm, #mh-say.warm span { opacity: 0.012 !important; transition: none !important; }
-      body.shot #mh, body.shot #mh-say, body.shot #mh-end, body.menued #mh, body.menued #mh-say { display: none; }`;
+      body.shot #mh, body.shot #mh-say, body.shot #mh-end, body.menued #mh, body.menued #mh-say { display: none; }
+      #ma { position: fixed; left: 3.6vh; top: calc(2.8vh + clamp(46px, 7.4vh, 96px) * 1.75 + 6.4vh + 3.4vh); width: min(30vh, 38vw); pointer-events: none; color: #f2ece0; font-family: 'Palatino Linotype', 'Book Antiqua', Palatino, Georgia, serif; opacity: 0; transition: opacity 0.8s ease; text-shadow: 0 0.1vh 0.5vh rgba(4, 3, 10, 0.9); }
+      #ma.on { opacity: 1; }
+      #ma .n { display: flex; justify-content: space-between; align-items: baseline; font-size: 1.35vh; letter-spacing: 0.28em; text-transform: uppercase; opacity: 0.9; }
+      #ma .n em { font-style: normal; font-size: 1.1vh; letter-spacing: 0.2em; color: #e9c56e; }
+      #ma .b { position: relative; height: 0.7vh; margin: 0.55vh 0 0.75vh; background: rgba(8, 6, 14, 0.6); box-shadow: 0 0 0 1px rgba(226, 194, 122, 0.6), 0 0 0 2px rgba(10, 6, 20, 0.8); }
+      #ma .b i { position: absolute; inset: 0; transform-origin: left; }
+      #ma .b .lag { background: rgba(214, 168, 92, 0.55); transition: transform 0.9s ease 0.35s; }
+      #ma .b .now { background: linear-gradient(#f4eedf, #c9c1b2); }
+      #ma .a { display: flex; flex-wrap: wrap; gap: 0.6vh 1.4vh; font-size: 1.2vh; letter-spacing: 0.18em; text-transform: uppercase; }
+      #ma .a span { display: inline-flex; align-items: center; gap: 0.5vh; opacity: 0.8; transition: opacity 0.5s, color 0.5s; }
+      #ma .a span.x { color: #e9c56e; opacity: 1; }
+      #ma .a b { display: inline-block; width: 0.7vh; height: 0.7vh; border: 1px solid currentColor; transform: rotate(45deg); margin-left: 0.22vh; }
+      #ma .a b.f { background: currentColor; }
+      #ma .a span.t b:last-of-type { animation: mhPulse 0.5s ease-in-out infinite alternate; }
+      #ma.warm { opacity: 0.012 !important; transition: none !important; }
+      body.shot #ma, body.menued #ma, body.titled #ma { display: none; }`;
     document.head.appendChild(css);
     const box = document.createElement('div'); box.id = 'mh';
     box.innerHTML = `<div class="n">${HP_SHOW.name}</div><div class="b"><i class="lag"></i><i class="now"></i></div><div class="a"></div>`;
     const sayEl = document.createElement('div'); sayEl.id = 'mh-say';
     const end = document.createElement('div'); end.id = 'mh-end';
     end.innerHTML = '<div class="r"></div><div class="w">Divine General Subjugated</div><div class="r"></div><div class="s">Mahoraga comes at your side now \u00b7 use Settings to face the ritual again</div>';
-    document.body.append(box, sayEl, end);
+    const mine = document.createElement('div'); mine.id = 'ma';
+    mine.innerHTML = '<div class="n"><span>Mahoraga</span><em>at your side</em></div><div class="b"><i class="lag"></i><i class="now"></i></div><div class="a"></div>';
+    document.body.append(box, sayEl, end, mine);
     const now = box.querySelector('.now'), lag = box.querySelector('.lag'), list = box.querySelector('.a');
-    let shownK = -1, listed = '';
+    const mNow = mine.querySelector('.now'), mLag = mine.querySelector('.lag'), mList = mine.querySelector('.a');
+    let shownK = -1, listed = '', mOn = false, mK = -1, mListed = '';
+    /** What he has learned, written: each thing's name and its four steps, those taken filled; the one he is taking apart now, its next step beating. */
+    const pips = (list2) => list2.filter((o) => o.level > 0 || o.analysing).map((o) => `<span class="${o.level >= STEPS ? 'x' : ''}${o.analysing ? ' t' : ''}">${PHENOMENA[o.kind]?.name ?? o.kind}${Array.from({ length: STEPS }, (_, i) => `<b class="${i < o.level ? 'f' : ''}"></b>`).join('')}</span>`).join('');
     return {
+      /** Theirs, at their side: whether he is there, how much of him is left (0 to 1), what he has learned. */
+      ally(on, k, list2) {
+        if (on !== mOn) { mOn = on; mine.classList.toggle('on', on); }
+        if (!on) return;
+        if (Math.abs(k - mK) > 0.002) { mK = k; mNow.style.transform = `scaleX(${k})`; mLag.style.transform = `scaleX(${k})`; }
+        const html = pips(list2); if (html !== mListed) { mListed = html; mList.innerHTML = html; }
+      },
       show(on) { box.classList.toggle('on', on); },
       life(k) { if (Math.abs(k - shownK) < 0.002) return; shownK = k; now.style.transform = `scaleX(${k})`; lag.style.transform = `scaleX(${k})`; },
       known(list2) {
-        const html = list2.filter((o) => o.level > 0 || o.analysing).map((o) => `<span class="${o.level >= STEPS ? 'x' : ''}${o.analysing ? ' t' : ''}">${PHENOMENA[o.kind]?.name ?? o.kind}${Array.from({ length: STEPS }, (_, i) => `<b class="${i < o.level ? 'f' : ''}"></b>`).join('')}</span>`).join('');
+        const html = pips(list2);
         if (html !== listed) { listed = html; list.innerHTML = html; }
       },
       words(lines, n, from = 0) {
@@ -278,7 +309,8 @@ function createShikigami({ air, world, ruin, fx, fire, scene, camera, walker, en
       // (all of it laid out and painted, all but unseen, under the cover: the browser builds what it paints such a thing
       // with the first time it does, and the view stopped for a third of a second as the hunt began)
       warm(on) {
-        for (const el of [box, sayEl, end]) el.classList.toggle('warm', on);
+        for (const el of [box, sayEl, end, mine]) el.classList.toggle('warm', on);
+        this.ally(on, 0.6, on ? Object.keys(PHENOMENA).slice(0, 4).map((kind, i) => ({ kind, level: i + 1, analysing: i === 0 })) : []);
         if (on) { this.words(WORDS, 4); this.life(0.6); this.known(Object.keys(PHENOMENA).slice(0, 4).map((kind, i) => ({ kind, level: i + 1, analysing: i === 0 }))); }
         else { this.quiet(); this.life(1); this.known([]); }
       },
@@ -3167,6 +3199,8 @@ function createShikigami({ air, world, ruin, fx, fire, scene, camera, walker, en
     update(dt, realDt) {
       realClock += realDt;
       cool = Math.max(0, cool - realDt);
+      // (theirs: his own bar, while he is at their side)
+      if (!wild && warmFor <= 0) hud?.ally(phase === 'ally' && me.alive, clamp(lifeShown / LIFE, 0, 1), adapt.known);
       // (his shape has just come: he is drawn small before the eye for a few frames, so the card builds him then)
       // (called before that was done: it is done with, and he is his own size)
       if (warmFor > 0 && body && phase !== 'idle') { warmFor = 0; body.root.scale.setScalar(1); if (warmPiece) warmPiece.visible = false; }
