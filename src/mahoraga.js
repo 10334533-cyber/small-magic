@@ -587,7 +587,7 @@ function createShikigami({ air, world, ruin, fx, fire, scene, camera, walker, en
       // (the line of it, drawn across him, red and white)
       const along = V().crossVectors(n, Math.abs(n.y) > 0.9 ? V(1, 0, 0) : V(0, 1, 0)).normalize();
       for (let i = 0; i <= 24; i++) { const q = tmp.copy(p).addScaledVector(along, (i / 24 - 0.5) * 3.2); fx.spawn({ kind: 3, x: q.x, y: q.y, z: q.z, life: 0.22, size: [0.35, 0.08], colour: i % 3 ? [1, 0.18, 0.12] : [1, 0.95, 0.9] }); }
-      takes({ kind: 'shrine', amount: 70, at: p.clone() });
+      takes({ kind: 'shrine', amount: 28, at: p.clone() });
       shake = Math.max(shake, 0.35); if (Math.random() < 0.6) say('break', { p: p.clone() });
     }
     return cut;

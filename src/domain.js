@@ -26,7 +26,7 @@ const HUSH = 0.75, RING = 0.3, RISE = 0.95, LIVE = 6.2, FALL = 1.7, CUTS = 110, 
 /** The Shrine's slashes, a hundred to each great Cleave there was (s⁻¹), and how long each is (m). */
 const SLASHES = 2600, SLASH_LEN = [2, 6];
 /** What a slash takes from whom it crosses; how many of them are aimed through someone (the rest anywhere). */
-const SLASH_DMG = 1, AIMED = 0.006;
+const SLASH_DMG = 0.4, AIMED = 0.006;
 
 /** How long between the Shrine's Cleaves (s of real time; the first comes as the dome closes); how wide each is (radians each side of what it is aimed at). */
 const STRIKE = 0.38, SPAN = [0.22, 0.42];

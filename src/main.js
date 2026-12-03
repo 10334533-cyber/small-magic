@@ -357,14 +357,16 @@ const rival = spells ? createRival({ air, world, fx, fire, ruin, scene, camera, 
 cleave?.onCut((sheet) => {
   // (a Cleave of theirs through Mahoraga cuts him in two, and he is put back together; the Shrine's wound him: mahoraga.js)
   // (the Shrine's own Cleaves cut him as the Cleave does, and are learned as the Shrine's)
-  mahoraga?.sunder(sheet, sheet.by === 'shrine' ? 'shrine' : 'slash');
-  lize?.sunder(sheet, sheet.by === 'shrine' ? 'shrine' : 'slash');
+  // (a domain's Cleaves are many: each takes two fifths of what one of their own does)
+  const ofShrine = sheet.by === 'shrine';
+  mahoraga?.sunder(sheet, ofShrine ? 'shrine' : 'slash', ofShrine ? 190 : 480);
+  lize?.sunder(sheet, ofShrine ? 'shrine' : 'slash', ofShrine ? 190 : 480);
   purple?.cutBy(sheet); rival?.purple.cutBy(sheet); slashes?.cutBy(sheet); golem?.cutBy(sheet);
   // (a cut through the rival hurts it: one of theirs, that is, not its own, which start where it stands)
   if (rival?.present) {
     const c = new THREE.Vector3(rival.feet.x, rival.feet.y + 1.1, rival.feet.z), v = c.clone().sub(sheet.eye), far = v.length(), off = v.dot(sheet.n);
     const a = Math.atan2(v.dot(sheet.e2), v.dot(sheet.e1)), lo = Math.min(0, sheet.theta) - 0.12, hi = Math.max(0, sheet.theta) + 0.12;
-    if (far > 2.5 && far < sheet.reach + 1 && Math.abs(off) < 1.2 && a >= lo && a <= hi) rival.warded(20, 'cut', 0.3);
+    if (far > 2.5 && far < sheet.reach + 1 && Math.abs(off) < 1.2 && a >= lo && a <= hi) rival.warded(ofShrine ? 8 : 20, 'cut', 0.3);
   }
 });
 // (their Zoltraak's beams stop on the rival's ward, the great one breaks it, and the rival's own ward flares as they pass it)

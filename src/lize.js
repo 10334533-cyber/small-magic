@@ -1449,7 +1449,7 @@ export function createLize({ air, world, ruin, fx, fire, scene, camera, walker, 
     shrineNext -= dt;
     if (shrineNext > 0) return;
     shrineNext = 0.18 + 0.1 * Math.random();
-    takes({ kind: 'shrine', amount: 70 });
+    takes({ kind: 'shrine', amount: 28 });
     const c = mid(V()), d = V(rnd(1), rnd(1), rnd(1)).normalize().multiplyScalar(0.6 * S);
     gash(c.clone().add(d), c.clone().sub(d), 0.8);
   }
