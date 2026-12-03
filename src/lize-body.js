@@ -112,7 +112,7 @@ function lineMaterial(air, own) {
   m.onBeforeCompile = (s) => {
     air.share(s);
     Object.assign(s.uniforms, own);
-    s.vertexShader = 'varying vec3 vRest;\n' + s.vertexShader.replace('#include <begin_vertex>', 'vec3 transformed = position + normal * 0.0034; vRest = position;');
+    s.vertexShader = 'uniform float uLine; varying vec3 vRest;\n' + s.vertexShader.replace('#include <begin_vertex>', 'vec3 transformed = position + normal * uLine; vRest = position;');
     s.fragmentShader = AIR + 'uniform float uGone; varying vec3 vRest;\n' + s.fragmentShader
       .replace('#include <opaque_fragment>', 'if (uGone > 0.0 && uGone * 1.2 - (aNoise3(vRest * 11.0 - 3.0) * 0.6 + aNoise3(vRest * 31.0) * 0.4) > 0.0) discard;\n#include <opaque_fragment>');
   };
@@ -245,7 +245,7 @@ function createSprings(joints, bones, B, settings, rig, { legs = 'skirt', tune =
 }
 
 /** Her bident (tools/lize-bident.py → public/models/lize-bident.bin): it lies along y, held at 0, its points up. */
-function parseBident(buf, air, own) {
+export function parseBident(buf, air, own) {
   const dv = new DataView(buf);
   if (String.fromCharCode(dv.getUint8(0), dv.getUint8(1), dv.getUint8(2), dv.getUint8(3)) !== 'LIZB') throw new Error('not her bident');
   const hl = dv.getUint32(4, true), head = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 8, hl)));
@@ -271,14 +271,14 @@ function parseBident(buf, air, own) {
 /**
  * She is stood up from her file. (Another made as she is may be: `url` its file; `face` its face's painting, or none;
  * `held` what it holds, made as her bident is, or none; `scale` how large it stands; `legs` what its legs keep out of
- * them; `tune` how each kind of what swings on it does.)
+ * them; `tune` how each kind of what swings on it does; `outline` how thick the dark line round it is drawn, m.)
  */
-export async function loadBody({ air, url = './models/lize.bin', face = './models/lize-face.png', held = './models/lize-bident.bin', scale = SCALE, legs = 'skirt', tune = null }) {
+export async function loadBody({ air, url = './models/lize.bin', face = './models/lize-face.png', held = './models/lize-bident.bin', scale = SCALE, legs = 'skirt', tune = null, outline = 0.0034 }) {
   const blank = () => { const t = new THREE.DataTexture(new Uint8Array([0, 0, 0, 0]), 1, 1); t.needsUpdate = true; return t; };
   const [buf, tex] = await Promise.all([fetch(url).then((r) => { if (!r.ok) throw new Error(`${url}: ${r.status}`); return r.arrayBuffer(); }), face ? new THREE.TextureLoader().loadAsync(face) : blank()]);
   tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
   const { head, geo } = parse(buf);
-  const own = { uHit: { value: 0 }, uBurn: { value: 0 }, uGone: { value: 0 }, uFuse: { value: 0 }, uAnger: { value: 0 }, uEmber: { value: 0 }, uArm: { value: 0 }, uFace: { value: tex }, uLight: { value: new THREE.Color(0.56, 0.82, 1.0) } };
+  const own = { uHit: { value: 0 }, uBurn: { value: 0 }, uGone: { value: 0 }, uFuse: { value: 0 }, uAnger: { value: 0 }, uEmber: { value: 0 }, uArm: { value: 0 }, uFace: { value: tex }, uLight: { value: new THREE.Color(0.56, 0.82, 1.0) }, uLine: { value: outline } };
 
   // (her bident, if it is here: with a light of its own, so that it is alight whatever she is)
   let bident = null;

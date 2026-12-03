@@ -1069,6 +1069,36 @@ export function createSound({ offline = 0 } = {}) {
     else if (w === 'land') thud(at, 0.4 * (o.big ?? 0.5) * nr, 0.35, mix);
     else if (w === 'hurt') play('thump', { at, gain: 0.3 * (o.big ?? 0.5) * nr, rate: 1.3, pan });
   }
+  // The king: each word a low bell; a seal opening a bright ring with a breath under it; what is thrown a hiss and a
+  // ring of metal; what lands, metal on stone; his chains a run of small clicks; the Parting a rising wind, then the
+  // deepest thing there is.
+  function kingCue(o) {
+    const at = t(), w = o.what, h = heardAt(o.p), pan = h.pan, nr = o.p ? 0.25 + 0.75 * h.near : 1, big = o.big ?? 0.5;
+    if (w === 'word') { bell(at, [146.8, 130.8, 110][o.n] ?? 110, o.n === 2 ? 0.38 : 0.22, o.n === 2 ? 4.5 : 2.8, head); bell(at + 0.03, ([146.8, 130.8, 110][o.n] ?? 110) * 3, 0.05, 2, head); }
+    else if (w === 'commit') { swoosh(at, 500, 2400, 1.0, 0.22, {}); clicks(at, 10, 0.09, 0.04, 0, 5200); }
+    else if (w === 'gate') { bell(at, 392 - 90 * Math.min(1.4, big), (0.1 + 0.12 * big) * nr, 1.6 + big, mix, pan); play('glint', { at, gain: (0.1 + 0.1 * big) * nr, rate: 1.5 - 0.5 * Math.min(1, big), pan }); }
+    else if (w === 'fire') { swoosh(at, 2600, 500, 0.22 + 0.2 * big, (0.16 + 0.2 * big) * nr, { pan }); play('shing', { at, gain: (0.12 + 0.16 * big) * nr, rate: 1.5 - 0.5 * big + 0.3 * Math.random(), pan }); }
+    else if (w === 'clang') { play('clang', { at, gain: (0.16 + 0.26 * big) * nr, rate: 1.7 - 0.6 * big + 0.4 * Math.random(), pan }); }
+    else if (w === 'swing') { swoosh(at, 1400, 320, 0.3, (0.2 + 0.15 * big) * nr, { pan }); if (big > 0.8) play('slash', { at, gain: 0.35 * nr, rate: 0.9, pan }); }
+    else if (w === 'pin') { play('glint', { at, gain: 0.26, rate: 1.1, to: head }); bell(at, 220, 0.2, 3, head); }
+    else if (w === 'bang' || w === 'draw') { duck(at, 0.1, 0.8); boomAt(at, 0.9, 0, 2.6); play('shing', { at, gain: 0.5, rate: 0.7 }); play('clang', { at: at + 0.04, gain: 0.3, rate: 0.8 }); }
+    else if (w === 'boom' || w === 'gone') {
+      const b = Math.min(1.5, Math.max(0.3, big));
+      if (b > 0.9) boomAt(at, (0.5 + 0.4 * b) * nr, pan, 1.4 + 1.4 * b); else play('boom', { at, gain: (0.35 + 0.45 * b) * nr, rate: 1.5 - 0.4 * b + 0.15 * Math.random(), pan, hills: 0.4 });
+      play('clang', { at, gain: 0.2 * b * nr, rate: 0.9 + 0.3 * Math.random(), pan });
+      if (b > 0.6) debris(0.22 * b * nr, pan);
+    }
+    else if (w === 'chain') { clicks(at, 16, 0.012, 0.16 * nr, pan, 3400); play('shing', { at, gain: 0.3 * nr, rate: 2, pan }); }
+    else if (w === 'bound') { play('clang', { at, gain: 0.5, rate: 0.75, to: head }); clicks(at, 8, 0.03, 0.12, 0, 2600); }
+    else if (w === 'break') { play('rockbreak', { at, gain: 0.4 * nr, rate: 1.6, pan }); play('glint', { at, gain: 0.3 * nr, rate: 0.8, pan }); clicks(at, 12, 0.02, 0.12 * nr, pan, 4200); }
+    else if (w === 'step') swoosh(at, 700, 1800, 0.3, 0.2 * nr, { pan });
+    else if (w === 'rise') swoosh(at, 300, 1200, 0.9, 0.3 * nr, { pan });
+    else if (w === 'charge') { swoosh(at, 180, 2600, 3.0, 0.42, {}); bell(at, 73.4, 0.3, 4, mix); bell(at + 1.5, 110, 0.25, 3, mix); }
+    else if (w === 'part') { duck(at, 0.05, 1.6); boomAt(at, 1.5, 0, 4.2); play('rockbreak', { at, gain: 0.55, rate: 0.7 }); play('shing', { at, gain: 0.5, rate: 0.5 }); debris(0.5, 0); }
+    else if (w === 'land') thud(at, 0.5 * big * nr, 0.4, mix);
+    else if (w === 'hurt') play('thump', { at, gain: 0.3 * big * nr, rate: 1.0, pan });
+    else if (w === 'fall') { bell(at, 98, 0.3, 5, mix); play('glint', { at: at + 0.3, gain: 0.2, rate: 0.6 }); }
+  }
   function mahoragaCue(o) {
     const at = t(), w = o.what, h = heardAt(o.p), pan = h.pan, nr = o.p ? 0.25 + 0.75 * h.near : 1;
     if (w === 'begin') { mhEnd(0.1); mh = mhDrone(at, o.wild !== false); }
@@ -1287,6 +1317,7 @@ export function createSound({ offline = 0 } = {}) {
   function cue(what, o) {
     if (what === 'mahoraga') { mahoragaCue(o); return; }
     if (what === 'lize') { lizeCue(o); return; }
+    if (what === 'king') { kingCue(o); return; }
     if (what === 'lance') { lanceCue(o); return; }
     if (what.startsWith('gather')) { moonCue(what, o); return; }
     const at = t();
