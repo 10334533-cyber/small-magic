@@ -1150,7 +1150,7 @@ function createShikigami({ air, world, ruin, fx, fire, scene, camera, walker, en
     const T = target();
     if (!T || move === 'lunge' || move === 'flip' || move === 'blink') return;
     // (two things learned to their end: as often as not he is simply there, at their side or behind them)
-    if (awake() && T.e && Math.random() < 0.45) { const to = about(T, move === 'kick' ? 2.9 : move === 'punch' ? 2.6 : 3.4); if (to) { flit(to, T); return; } }
+    if (awake() && T.e && Math.random() < 0.72) { const to = about(T, move === 'kick' ? 2.9 : move === 'punch' ? 2.6 : 3.4); if (to) { flit(to, T); return; } }
     const dx = T.p.x - me.pos.x, dz = T.p.z - me.pos.z, d = Math.hypot(dx, dz), want = d - (move === 'kick' ? 2.9 : move === 'punch' ? 2.6 : 3.4);
     if (d > 0.5) yaw += wrap(Math.atan2(dx, dz) - yaw) * 0.75;
     if (want > 0.6) {
@@ -1356,23 +1356,25 @@ function createShikigami({ air, world, ruin, fx, fire, scene, camera, walker, en
       P.hips[1] -= 0.2 * d; P.spine[0] += 16 * d; P.neck[0] -= 10 * d; P.armL.at = lerp3(P.armL.at, [0.3, 1.0, 0.4], d); P.armR.at = lerp3(P.armR.at, [-0.3, 1.0, 0.4], d);
     } else if (k === 'flip') {
       // (Gathered, and over: head over heels, turning about as he goes, his knees drawn up, the blade thrown out across
-      // him as he turns. At the top of it he is head down, and there he stays, turned to them: the blade drawn back past
-      // his shoulder, his free hand out at them, open, and he is still. Then it is across, all at once; and he goes on
-      // over and comes down on his feet, low.)
-      const fl = act.fl ?? 0, air = smooth(fl, 0.02, 0.1) * (1 - smooth(fl, 0.9, 1)), c = smooth(u, 0, 0.09) * (1 - air) * (act.landed ? 0 : 1), down = act.landed ? Math.exp(-(act.t - act.landed) * 5) : 0;
+      // him again and again as he turns, a cut each time, one way and then the other. At the top of it he is head
+      // down, and there he stays, turned to them: the blade drawn back past his shoulder, his free hand out at them,
+      // open, and he is still. Then it is across, all at once; and he goes on over and comes down on his feet, low.)
+      const fl = act.fl ?? 0, N = act.N ?? 2, air = smooth(fl, 0.02, 0.1) * (1 - smooth(fl, 0.9, 1)), c = smooth(u, 0, 0.09) * (1 - air) * (act.landed ? 0 : 1), down = act.landed ? Math.exp(-(act.t - act.landed) * 5) : 0;
       const hk = act.hung ? clamp((act.hang ?? 0) / FLIP.ready, 0, 1) : 0, since = act.cut ? act.t - act.cut : -1;
       const wind = act.hung ? smooth(hk, 0, 0.5) * (since >= 0 ? 0 : 1) : 0, out = since >= 0 ? smooth(since, 0, 0.07) : 0, rest = since >= 0 ? smooth(since, 0.22, 0.6) : 0, held = since >= 0 ? out * (1 - rest) : 0;
-      // (half over at the top, and half about: head down, and facing them)
-      P.flip = (act.way ?? -1) * TAU * ease(fl); P.twist = TAU * ease(fl);
+      // (the more cuts he has to throw, the more times over on the way up: always head down at the top, and facing them)
+      const up2 = (act.turns ?? 0) + 0.5, turned = fl < 0.5 ? up2 * ease(fl / 0.5) : up2 + 0.5 * ease((fl - 0.5) / 0.5);
+      P.flip = (act.way ?? -1) * TAU * turned; P.twist = TAU * (fl < 0.5 ? 0.5 * ease(fl / 0.5) : 0.5 + 0.5 * ease((fl - 0.5) / 0.5));
       P.tuck = air > 0.3 ? 1 : 0;
       P.hips[1] -= 0.3 * c + 0.34 * down; P.spine[0] += 20 * c + 26 * down + 12 * air * (1 - wind) + 16 * wind + 22 * held; P.chest[0] += 8 * air; P.neck[0] -= 12 * c + 12 * down + 14 * wind;
-      // (the cut thrown as he turns; then, at the top, drawn back; then across)
-      let arm = flow(Math.min(fl, 0.5), [[0, P.armR.at], [0.12, [0.5, 1.5, 0.1]], [0.3, [-0.85, 0.6, 0.7]], [0.5, [-0.45, 1.0, 0.4]]]);
+      // (each cut: the blade from high at one side to low at the other, and back the other way for the next)
+      const sw = Math.min(fl / 0.5, 1) * N, tri = Math.cos(Math.PI * sw), going2 = smooth(fl, 0.02, 0.08);
+      let arm = lerp3(P.armR.at, [0.8 * tri, 1.05 + 0.45 * tri, 0.35 + 0.4 * (1 - Math.abs(tri))], going2);
       arm = lerp3(arm, [0.74, 1.5, -0.34], wind);
       if (since >= 0) arm = lerp3(lerp3([0.74, 1.5, -0.34], [-0.98, 0.5, 0.5], out), [-0.4, 0.95, 0.4], rest);
       P.armR = { at: arm, bend: [lerp(-0.3, 0.3, wind), -1, lerp(0.2, 0.6, wind)] };
-      P.armL.at = lerp3(lerp3(flow(Math.min(fl, 0.5), [[0, P.armL.at], [0.3, [0.7, 1.2, -0.1]], [0.5, [0.6, 1.2, 0.2]]]), [0.14, 1.3, 0.92], wind), [0.66, 1.0, -0.3], held);
-      const tw = flow(Math.min(fl, 0.5), [[0, 0], [0.12, 30], [0.3, -30], [0.5, 0]]) + 54 * wind - 44 * held;
+      P.armL.at = lerp3(lerp3(lerp3(P.armL.at, [0.66, 1.2, 0.0], going2), [0.14, 1.3, 0.92], wind), [0.66, 1.0, -0.3], held);
+      const tw = 32 * tri * going2 * (1 - wind) * (since >= 0 ? 0 : 1) + 54 * wind - 44 * held;
       P.chest[1] += tw * 0.6; P.upper[1] += tw * 0.4; P.neck[1] -= tw * 0.7;
     } else if (k === 'aerial') {
       const a = act;
@@ -1590,19 +1592,23 @@ function createShikigami({ air, world, ruin, fx, fire, scene, camera, walker, en
       }
     } else if (k === 'flip') {
       if (act.was === 0 && !act.set) {
-        // (back from them if they are near, on toward them if they are far; over backward, or forward)
+        // (back from them if they are near, on toward them if they are far; over backward, or forward. So many cuts
+        // thrown on the way up, two to five: the more of them, the higher and the longer he goes, and the more times over)
         act.set = true;
         const d = fwd(V()), near = sense.dist < 11, far = clearWay(near ? d.clone().negate() : d, near ? 7.5 : Math.min(9, Math.max(0, sense.dist - 9)));
         const to = V(me.pos.x + d.x * far * (near ? -1 : 1), 0, me.pos.z + d.z * far * (near ? -1 : 1));
+        act.N = act.N ?? 2 + Math.floor(Math.random() * 4); act.turns = act.N >= 4 ? 1 : 0; act.thrown = 0;
         act.way = near ? -1 : 1; act.fl = 0;
-        air2 = { from: V(me.pos.x, rootY, me.pos.z), to: V(to.x, ground(to.x, to.z), to.z), T: 0.8, t: 0, top: Math.max(rootY, ground(to.x, to.z)) + 7, wait: 0.11 };
+        air2 = { from: V(me.pos.x, rootY, me.pos.z), to: V(to.x, ground(to.x, to.z), to.z), T: 0.8 + 0.1 * (act.N - 2), t: 0, top: Math.max(rootY, ground(to.x, to.z)) + 7 + 0.9 * (act.N - 2), wait: 0.11 };
       }
       // (how far through the air he is; turned to them the while)
       act.fl = air2 ? clamp(air2.t / air2.T, 0, 1) : act.landed ? 1 : act.fl ?? 0;
       { const T = target(); if (T) yaw += wrap(Math.atan2(T.p.x - me.pos.x, T.p.z - me.pos.z) - yaw) * Math.min(1, dt * 9); }
-      const fw = act.flWas ?? 0; act.flWas = act.fl;
-      // (as he turns, a cut thrown along the ground)
-      if (fw < 0.25 && act.fl >= 0.25) { throwWave(f); say('swing', { p: me.pos, big: 0.7 }); }
+      // (as he turns, a cut thrown along the ground each time his blade comes across: a little to one side and then the other)
+      while (act.thrown < act.N && act.fl >= 0.5 * (act.thrown + 0.5) / act.N) {
+        const side = (act.thrown % 2 ? 1 : -1) * 0.07 * Math.ceil(act.thrown / 2);
+        throwWave(f, 0.55, side); say('swing', { p: me.pos, big: 0.6 }); act.thrown++;
+      }
       // (at the top of it he stays where he is, in the air, and makes ready: and is seen to)
       if (!act.hung && air2 && act.fl >= 0.5) { act.hung = true; act.hang = 0; air2.wait = FLIP.ready + FLIP.after; say('plant', { p: me.pos.clone() }); }
       if (act.hung && !act.cut) {
@@ -1800,7 +1806,7 @@ function createShikigami({ air, world, ruin, fx, fire, scene, camera, walker, en
   // ===================================================================================== a cut thrown
   // What he has learned of the Cleave, thrown: a blade of light that runs along the ground the way it was thrown, taller
   // than a man, and cuts whoever and whatever it comes to; the ground is scored under it.
-  const WAVE = { n: 3, speed: 46, far: 58, takes: 20 };
+  const WAVE = { n: 9, speed: 46, far: 58, takes: 20 };
   const waveGeo = (() => {
     const N = 20, R = 3.4, pos = [], uv = [], idx = [];
     for (let i = 0; i <= N; i++) {
@@ -1817,13 +1823,16 @@ function createShikigami({ air, world, ruin, fx, fire, scene, camera, walker, en
     return { m, on: false, p: V(), d: V(), far: 0, laid: 0, last: null, hits: new Set() };
   });
   const waveX = V(), waveY = V(), waveZ = V();
-  function throwWave(f) {
+  /** A cut thrown along the ground the way f (or at whoever he is after, turned aside by `aside` radians), taking so much of what one takes. */
+  function throwWave(f, power = 1, aside = 0) {
     const w = waves.find((o) => !o.on) ?? waves[0], T = target();
     w.on = true; w.far = 0; w.laid = 9; w.last = null; w.hits = new Set();
     w.d.copy(f);
     // (at where they will be, a little)
     if (T) { const tt = Math.hypot(T.p.x - me.pos.x, T.p.z - me.pos.z) / WAVE.speed; w.d.set(T.p.x + (T.v?.x ?? 0) * tt * 0.6 - me.pos.x, 0, T.p.z + (T.v?.z ?? 0) * tt * 0.6 - me.pos.z).normalize(); }
     w.p.set(me.pos.x + w.d.x * 3, (air2 ? rootY : ground(me.pos.x, me.pos.z)) + 2.3, me.pos.z + w.d.z * 3);
+    if (aside) w.d.applyAxisAngle(tmp3.set(0, 1, 0), aside);
+    w.power = power;
     w.roll = (Math.random() < 0.5 ? 1 : -1) * (0.3 + 0.25 * Math.random());
     say('cut', { p: w.p.clone() }); shake = Math.max(shake, 0.5);
   }
@@ -1834,7 +1843,7 @@ function createShikigami({ air, world, ruin, fx, fire, scene, camera, walker, en
       const gy = ground(w.p.x, w.p.z);
       w.p.y += (gy + 2.3 - w.p.y) * Math.min(1, dt * 10);
       // whoever is in its way: cut, once
-      const hits = entities.harm({ kind: 'blow', phenomenon: 'slash', at: tmp.set(w.p.x, gy + 0.3, w.p.z), to: tmp2.set(w.p.x, gy + 4.8, w.p.z), r: 1.3, amount: WAVE.takes * might(), dir: w.d, push: 16, lift: 6, from: me, exclude: w.hits, falloff: false });
+      const hits = entities.harm({ kind: 'blow', phenomenon: 'slash', at: tmp.set(w.p.x, gy + 0.3, w.p.z), to: tmp2.set(w.p.x, gy + 4.8, w.p.z), r: 1.3, amount: WAVE.takes * (w.power ?? 1) * might(), dir: w.d, push: 16, lift: 6, from: me, exclude: w.hits, falloff: false });
       if (hits.length) { hits.forEach((h) => w.hits.add(h)); impact(w.p, 0.5); }
       // what is built in its way, broken; the ground scored under it; the trees it passes, shaken
       if (w.laid > 3) {
@@ -2163,7 +2172,7 @@ function createShikigami({ air, world, ruin, fx, fire, scene, camera, walker, en
       const side = up.clone().cross(d); if (side.lengthSq() < 0.01) side.copy(left(V())); side.normalize();
       const over = d.clone().cross(side).normalize(), roll = o.roll ?? (Math.random() < 0.5 ? 1 : -1) * (0.5 + 0.5 * Math.random());
       eR = side.multiplyScalar(-Math.cos(roll)).addScaledVector(over, Math.sin(roll)).normalize();
-      half = 0.8; reach = 110; takes = 45;
+      half = 0.8; reach = 110; takes = 30;
     } else {
       const h = clamp((T ? T.p.y + 1.1 : me.pos.y + 2.5) - me.pos.y, 1.0, 6);
       c = V(me.pos.x, me.pos.y + h, me.pos.z); d = f.clone(); eR = left(V()).negate(); p0 = T ? V(T.p.x, c.y, T.p.z) : c.clone().addScaledVector(f, 9);

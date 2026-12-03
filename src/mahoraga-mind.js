@@ -41,7 +41,7 @@ export const MOVES = {
   // (his foot, driven into them: it sends them a long way)
   // (two things learned to their end: he is somewhere else, of a sudden; and goes over in the air, throwing cuts as he goes)
   blink: { at: 0.2, reach: 70, arc: 9, commit: 0, plant: 0.1 },
-  flip: { at: 0.45, reach: 44, near: 4, arc: 1.3, commit: 0, plant: 0.25 },
+  flip: { at: 0.45, reach: 44, near: 3, arc: 1.3, commit: 0, plant: 0.12 },
   kick: { at: 0.5, reach: 4.4, arc: 0.5, commit: 0.3, plant: 0.4 },
 };
 /** What each blow may run on into. */
@@ -117,8 +117,9 @@ export function createMind({ random = Math.random } = {}) {
     // (two things learned to their end, he is not to be kept off: of a sudden he is beside them; or he goes over in
     // the air, back from them or on toward them, and throws cuts at them as he turns)
     if (s.awake && !s.tamed && s.up < 8 && !s.nearOwn) {
-      if (s.dist > 9 && cool.blink <= 0 && !s.armOff) { cool.blink = 5 + 3 * random(); return give('blink'); }
-      if (s.dist > 4.5 && s.dist < MOVES.flip.reach && s.face < 1.3 && cool.flip <= 0 && random() < 0.6) { cool.flip = 5 + 3 * random(); return give('flip'); }
+      // (hardly ever where he was: from a little way off already, and again as soon as a breath has gone by)
+      if (s.dist > 5 && cool.blink <= 0 && !s.armOff) { cool.blink = 1.4 + 1.2 * random(); return give('blink'); }
+      if (s.dist > 3.5 && s.dist < MOVES.flip.reach && s.face < 1.3 && cool.flip <= 0 && random() < 0.85) { cool.flip = 2 + 1.6 * random(); return give('flip'); }
     }
     // over his head, or far off: up after them, or the meadow thrown at them
     if (s.up > 3.5) {
@@ -193,8 +194,8 @@ export function createMind({ random = Math.random } = {}) {
       if (move === 'whirl') cool.whirl = 5;
       if (move === 'rise') cool.rise = 5;
       if (move === 'wave') cool.wave = held > ENRAGED ? 3.5 : 6;
-      if (move === 'flip') cool.flip = Math.max(cool.flip, 4);
-      if (move === 'blink') cool.blink = Math.max(cool.blink, 4);
+      if (move === 'flip') cool.flip = Math.max(cool.flip, 1.8);
+      if (move === 'blink') cool.blink = Math.max(cool.blink, 1.2);
     },
     /**
      * Part-way through a blow: what it runs on into, if anything. `n`: how many he has strung together already (this
@@ -206,7 +207,7 @@ export function createMind({ random = Math.random } = {}) {
       if (!next || !s.any || s.up > 3 || (s.tamed && s.nearOwn) || mending > 0) return null;
       const bold = Math.min(1, s.learned / 12 + s.hurt * 0.8);
       if (n + 1 >= 3 + Math.round(3 * bold) + (s.awake ? 1 : 0)) return null;
-      if (s.awake && n >= 1 && cool.flip <= 0 && random() < 0.3) { cool.flip = 5; return give('flip', 1, true); }
+      if (s.awake && n >= 1 && cool.flip <= 0 && random() < 0.5) { cool.flip = 2.4; return give('flip', 1, true); }
       if (!hit && random() > 0.5 + 0.45 * bold) return null;
       let pick = '', k = 0;
       for (const m of next) {
