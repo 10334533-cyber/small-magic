@@ -369,7 +369,8 @@ export async function createRuin({ air, meadow, scene, fx, say, turn, slowCard =
         void main() {
           vec4 mv = viewMatrix * vec4(aAt, 1.0);
           float on = aDat.w * (aDat.y > 0.5 ? step(0.55, fract(uNow * 0.55 + aDat.z)) : 0.92 + 0.08 * sin(uNow * 9.0 + aDat.z * 40.0));
-          vUv = position.xy; vCol = aCol * on * exp(-length(mv.xyz) * uAirK * 1.6);
+          // (seen from right beside it the glow is nothing: or one lamp overhead would wash the whole view pale)
+          vUv = position.xy; vCol = aCol * on * exp(-length(mv.xyz) * uAirK * 1.6) * smoothstep(3.5, 16.0, length(mv.xyz));
           mv.xy += position.xy * aDat.x; gl_Position = projectionMatrix * mv;
         }`,
       fragmentShader: /* glsl */ `varying vec2 vUv; varying vec3 vCol; void main() { float d = dot(vUv, vUv); if (d > 1.0) discard; gl_FragColor = vec4(vCol * (0.3 * exp(-d * 4.5) * (1.0 - d) + 0.45 * exp(-d * 60.0)), 1.0); }`,

@@ -10,10 +10,12 @@
 # shots.json:
 #   name    what the files are called: montage/<name>_twitter_16x9.mp4, montage/<name>_insta_9x16.mp4
 #   song    { "file", "bpm", "last": when its last note is (s) }; left out: no sound.
+#   rate    how many stills each film has to the second of the game's time (120); rates: { film: its own }, where one differs.
 #   shots   [{ "film", "in": s into the film, "out": how long it is shown (s), "xf": the dissolve into it (s),
 #              "slow": [[from, to, speed], ...] (s into the shot), "rate": its speed all through,
 #              "keys": { a name: when in the film } (told where they fall on the beat) }]
-#   final   [shot, when in its film]: the moment the song's last note falls on.   tail: how long it goes on after (s).
+#   final   [shot, when in its film]: the moment the song's last note falls on.   tail: how long it goes on after (s),
+#           slower and slower: tail_speed [how fast at first, and never slower than] (0.5, 0.25).
 #   says    [[from, to, line, line under it], ...] (s; below nought: from the end).
 #   tall    { "i": [line, under] }: said otherwise on the tall one.   head: [title, line under it], at the top of the tall one.
 import json, os, subprocess, sys
@@ -63,8 +65,9 @@ class Clip:
     def __init__(self, path):
         J = json.load(open(path, encoding='utf-8'))
         self.name, self.shots = J.get('name') or Path(path).stem, J['shots']
-        self.rate, self.tail, self.says = J.get('rate', 120), J.get('tail', 1.5), J.get('says', [])
+        self.rate, self.tail, self.says, self.rates = J.get('rate', 120), J.get('tail', 1.5), J.get('says', []), J.get('rates', {})
         self.tall = {int(k): v for k, v in J.get('tall', {}).items()}
+        self.ends = J.get('tail_speed', [0.5, 0.25])
         self.head = J.get('head', [self.name.upper(), 'SMALL MAGIC  ·  LINK IN BIO'])
         self.song = J.get('song')
         self.per = 60 / self.song['bpm'] if self.song else 0.5
@@ -82,10 +85,10 @@ class Clip:
         if self.s0 < 0: sys.exit(f'the clip is longer than the song up to its last note, by {-self.s0:.2f} s')
 
     def speed(self, sh, o):
-        """How fast the film goes, so far into the shot: 1, but for the stretches that are slow, eased into and out of."""
+        """How fast the film goes, so far into the shot: 1, but for the stretches that are slow (or quick: a speed over 1, through what little happens in), eased into and out of."""
         s = 1.0
         for o0, o1, v in sh.get('slow', []):
-            s = min(s, 1 + (v - 1) * sm((o - (o0 - EASE)) / EASE) * (1 - sm((o - o1) / EASE)))
+            s *= 1 + (v - 1) * sm((o - (o0 - EASE)) / EASE) * (1 - sm((o - o1) / EASE))
         return s * sh.get('rate', 1)
     def times(self, sh):
         """Where in its film each frame of the shot is (s)."""
@@ -105,7 +108,7 @@ class Clip:
         used = {}
         for k, sh in enumerate(self.shots):
             fr = self.times(sh)
-            if round(fr[-1] * self.rate) >= len(film(sh['film'])): print(f'  (!) shot {k} runs past the end of {sh["film"]}')
+            if round(fr[-1] * self.rates.get(sh['film'], self.rate)) >= len(film(sh['film'])): print(f'  (!) shot {k} runs past the end of {sh["film"]}')
             for a, b in used.get(sh['film'], []):
                 if fr[0] < b and a < fr[-1]: print(f'  (!) shot {k} shows again what another shot of {sh["film"]} shows ({max(a, fr[0]):.2f}..{min(b, fr[-1]):.2f} s)')
             used.setdefault(sh['film'], []).append((fr[0], fr[-1]))
@@ -118,8 +121,8 @@ class Clip:
             if k == len(self.shots) - 1:
                 # (after the last note: it goes on, slower and slower, and goes out)
                 t, n = fr[-1], round(self.tail * FPS)
-                for i in range(n): t += max(0.25, 0.5 * (1 - i / n)) * sh.get('rate', 1) / FPS; fr.append(t)
-            (self.work / f'shot_{k}.txt').write_text(''.join(f"file '{fs[min(len(fs) - 1, max(0, round(x * self.rate)))].as_posix()}'\nduration {1 / FPS:.6f}\n" for x in fr))
+                for i in range(n): t += max(self.ends[1], self.ends[0] * (1 - i / n)) * sh.get('rate', 1) / FPS; fr.append(t)
+            (self.work / f'shot_{k}.txt').write_text(''.join(f"file '{fs[min(len(fs) - 1, max(0, round(x * self.rates.get(sh['film'], self.rate))))].as_posix()}'\nduration {1 / FPS:.6f}\n" for x in fr))
 
     def text(self, tag, txt, size, font, colour, x, y, when=''):
         p = self.work / f'{tag}.txt'; p.write_text(txt, encoding='utf-8')
