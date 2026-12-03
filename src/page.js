@@ -570,7 +570,9 @@ export function createPage(renderer, samples = 4) {
         // from white with black streaks. And as it is let go, a thin ring round the view.
         // The Cleave's own colours: the indigo and the parchment gold of the game's circles and its frames.
         // (or, struck by a domain, the Shrine's: black, and red)
-        vec3 INDIGO = mix(vec3(0.055, 0.04, 0.12), vec3(0.018, 0.004, 0.006), uCutPal), VIOLET = mix(vec3(0.3, 0.22, 0.5), vec3(0.32, 0.02, 0.03), uCutPal), GOLD = mix(vec3(0.96, 0.84, 0.56), vec3(0.95, 0.1, 0.07), uCutPal), LIGHT = mix(vec3(1.0, 0.97, 0.88), vec3(1.0, 0.32, 0.24), uCutPal);
+        // (or, past 1, toward 2: black and white, with every colour in turn where it is cut. The world-cutting slash's.)
+        float palR = min(uCutPal, 1.0), palW = clamp(uCutPal - 1.0, 0.0, 1.0);
+        vec3 INDIGO = mix(mix(vec3(0.055, 0.04, 0.12), vec3(0.018, 0.004, 0.006), palR), vec3(0.0), palW), VIOLET = mix(mix(vec3(0.3, 0.22, 0.5), vec3(0.32, 0.02, 0.03), palR), vec3(0.2), palW), GOLD = mix(mix(vec3(0.96, 0.84, 0.56), vec3(0.95, 0.1, 0.07), palR), vec3(0.94), palW), LIGHT = mix(mix(vec3(1.0, 0.97, 0.88), vec3(1.0, 0.32, 0.24), palR), vec3(1.0), palW);
         // (after: the rings, written in gold, on a shade of their own so that they are read against a bright day)
         if (cutBand > 0.0) c = mix(c, c * 0.42 + INDIGO * 0.5, min(cutBand * 0.72, 0.8));
         if (cutGold > 0.0) { c = mix(c, GOLD, min(cutGold, 1.0)); c += LIGHT * max(cutGold - 1.0, 0.0) * 0.5; }
@@ -646,6 +648,20 @@ export function createPage(renderer, samples = 4) {
           } else {
             c = mix(LIGHT, mix(c, GOLD, 0.35 * (1.0 - ky)), smoothstep(0.0, 1.0, ky));
             c = mix(c, LIGHT, cGap);
+          }
+          if (palW > 0.0) {
+            // Black and white, as drawn with charcoal: flecks of the other tone in strokes that run out from the middle
+            // of the cut, new each beat. And every colour in turn where it is cut: in what is thrown from the line, in
+            // the rays of the burst, and in a fringe to either side of the line itself.
+            vec2 gq = cP - cAB * 0.5; float ga = atan(gq.y, gq.x), gr = length(gq);
+            float stroke = step(0.7, hash(vec2(floor(ga * 300.0), floor(gr * 2.2 + fo * 1.7)))) * (0.4 + 0.6 * hash(floor(gl_FragCoord.xy * 0.5) + fo)) * smoothstep(0.16, 0.7, gr);
+            if (mode < 3.5) c = mix(c, vec3(1.0) - c, stroke * (mode > 1.5 && mode < 2.5 ? 0.7 : 0.2) * palW);
+            vec3 iris = 0.5 + 0.5 * cos(6.2832 * (hh * 1.9 + sd * 4.0 + fs * 0.07 + vec3(0.0, 0.33, 0.67)));
+            float thrown = mode < 1.5 ? 0.0 : mode < 3.5 ? max(sliver, burst * step(0.6, ky) * step(mode, 2.5) + burst * step(2.5, mode)) : 0.0;
+            c = mix(c, iris * (mode < 2.5 ? 0.85 : 1.25), min(thrown, 1.0) * 0.9 * palW);
+            float fringe = exp(-abs(sd) / (0.02 + 0.03 * ky)) * win * (1.0 - core);
+            c = mode < 2.5 ? mix(c, iris, fringe * 0.55 * palW) : mode < 3.5 ? c + iris * fringe * 0.7 * palW : c;
+            if (mode < 3.5) c = mix(c, vec3(mode > 1.5 && mode < 2.5 ? 0.0 : 1.0), core * palW);
           }
         }
         // The game's circle round the view, from the instant it is let go: written round in two frames, turning a

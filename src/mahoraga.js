@@ -1818,6 +1818,96 @@ function createShikigami({ air, world, ruin, fx, fire, scene, camera, walker, en
     punch = Math.max(punch, 0.6 * big);
     for (let i = 0; i < 26 * big; i++) { const a = Math.random() * TAU, b = Math.random() * Math.PI; fx.spawn({ kind: 1, x: p.x, y: p.y, z: p.z, vx: Math.sin(b) * Math.cos(a) * 14, vy: Math.cos(b) * 10 + 3, vz: Math.sin(b) * Math.sin(a) * 14, life: 0.35 + 0.4 * Math.random(), size: [0.08, 0.025], colour: [1, 0.92, 0.75], drag: 2, grav: -10 }); }
   }
+  // ---- the instant of the world-cutting slash, on the picture ----
+  // Thirty frames of it, half a second, and nothing is stopped for them: the fight goes on under it. The picture goes to
+  // two tones as the line of the cut is drawn across it, the way his blade went; a blink of white; then black, in
+  // charcoal, the picture itself cut along the line and its upper part lifted off it, splinters and rays thrown from
+  // the line in every colour, further each frame; a blink again; and the day comes back through white. The eye is
+  // drawn in a little as it lands, the picture is drawn out toward its edges, and all of it shakes.
+  // (The Cleave's own instant, page.js, in a palette of its own: `red` 2.)
+  const INSTANT = 0.5;
+  const post = { on: false, red: 2, a: new THREE.Vector2(), b: new THREE.Vector2(), up: 1, mode: 0, k: 0, lens: 0, fringe: 0, ring: 0, ringPower: 0, focus: 0, pulse: 0, written: 0, split: 0, atlas: null, C: V(), N: V(0, 1, 0), M: V(0, 0, 1), age: 0, haze: 0, frame: 0, circle: 0, camera };
+  let cutT = -1, blurK = 0, zoomK = 0;
+  const cutL = V(), cutA = V(), cutB = V(), cutEnds = new THREE.Vector4();
+  /** The line of the cut across the picture: where the sheet goes through whoever it was for, from his left to his right. */
+  function cutLine() {
+    const T = target(), p0 = tmp.copy(T?.p ?? camera.position); p0.y = arcC.y;
+    cutA.copy(p0).addScaledVector(cutL, 26).applyMatrix4(camera.matrixWorldInverse); cutB.copy(p0).addScaledVector(cutL, -26).applyMatrix4(camera.matrixWorldInverse);
+    // (what of it is behind the eye is left off; all of it behind, or seen end on: straight across, a little under the middle)
+    const near = -0.6;
+    let ok = cutA.z < near || cutB.z < near;
+    if (ok) {
+      if (cutA.z > near) cutA.lerp(cutB, (cutA.z - near) / (cutA.z - cutB.z)); else if (cutB.z > near) cutB.lerp(cutA, (cutB.z - near) / (cutB.z - cutA.z));
+      cutA.applyMatrix4(camera.projectionMatrix); cutB.applyMatrix4(camera.projectionMatrix);
+      ok = Math.hypot((cutB.x - cutA.x) * camera.aspect, cutB.y - cutA.y) > 0.5 && Number.isFinite(cutA.x + cutA.y + cutB.x + cutB.y);
+    }
+    if (!ok) { const sg = tmp2.set(1, 0, 0).applyQuaternion(camera.quaternion).dot(cutL) > 0 ? 1 : -1; cutA.set(sg * 1.3, -0.12, 0); cutB.set(-sg * 1.3, -0.12, 0); }
+    // (and it runs right across the picture, whatever length of it was before the eye)
+    const dx = cutB.x - cutA.x, dy = cutB.y - cutA.y, mx = (cutA.x + cutB.x) / 2, my = (cutA.y + cutB.y) / 2, l = Math.hypot(dx * camera.aspect, dy) || 1, far = 2.6 / l;
+    const ax = mx - dx * far * 0.5, ay = my - dy * far * 0.5, bx = mx + dx * far * 0.5, by = my + dy * far * 0.5;
+    cutEnds.set(ax * 0.5 + 0.5, ay * 0.5 + 0.5, bx * 0.5 + 0.5, by * 0.5 + 0.5);
+    post.up = dx >= 0 ? 1 : -1;
+  }
+  function instantFrame(realDt) {
+    if (cutT < 0) {
+      if (post.on) { post.on = false; post.mode = 0; post.split = 0; post.fringe = 0; }
+      blurK = Math.max(0, blurK - realDt * 6); zoomK = Math.max(0, zoomK - realDt * 5);
+      return;
+    }
+    cutT += realDt;
+    const t = cutT;
+    post.camera = camera;
+    // (the line: where it was on the picture when he cut, and it stays there; drawn across in three frames)
+    if (!post.on) cutLine();
+    { const s2 = smooth(t, 0, 0.05); post.a.set(cutEnds.x, cutEnds.y); post.b.set(cutEnds.x + (cutEnds.z - cutEnds.x) * s2, cutEnds.y + (cutEnds.w - cutEnds.y) * s2); }
+    // (a new beat of it every two frames or so: the hatching laid another way, the rays new; what is thrown goes on smoothly between)
+    post.on = true;
+    post.frame = 5 + t * 26;
+    if (t < 0.05) { post.mode = 1; post.k = t / 0.05; }
+    else if (t < 0.085) { post.mode = 2; post.k = 0.1; }
+    else if (t < 0.335) { post.mode = 3; post.k = (t - 0.085) / 0.25; }
+    else if (t < 0.385) { post.mode = 2; post.k = 1.1; }
+    else { post.mode = 4; post.k = 0.3 + 0.7 * smooth(t, 0.385, INSTANT); }
+    post.split = smooth(t, 0.04, 0.2) * (1 - smooth(t, 0.33, 0.46));
+    post.fringe = 0.9 * (1 - smooth(t, 0.3, INSTANT));
+    blurK = 0.8 * smooth(t, 0, 0.04) * (1 - smooth(t, 0.1, 0.45));
+    zoomK = smooth(t, 0, 0.07) * (1 - smooth(t, 0.14, INSTANT));
+    shake = Math.max(shake, 1.5 * (1 - smooth(t, 0.25, INSTANT)));
+    if (t >= INSTANT) cutT = -1;
+  }
+
+  // ---- what the cut leaves on the ground: laid a few stretches a frame ----
+  const scars = [];
+  function scarFrame() {
+    for (let n = 0; n < 5 && scars.length; n++) {
+      const s = scars.shift();
+      if (world.digs) world.gash(s.pts, s.wide, s.deep, { later: true, relay: false });
+      const [x, z] = s.pts[s.pts.length - 1], gy = world.ground(x, z);
+      if (s.heave) ruin?.heave?.(x, z, 1.2 + s.wide, { sods: 3, clods: 6, power: 0.9 });
+      for (const [px, pz] of s.pts) {
+        const py = world.ground(px, pz);
+        for (let i = 0; i < 2; i++) fx.spawn({ kind: 2, x: px + rnd(1.2), y: py + 0.4, z: pz + rnd(1.2), vx: rnd(3), vy: 2 + 3 * Math.random(), vz: rnd(3), life: 1.5 + Math.random(), size: [1.0, 3.2], colour: [0.46, 0.4, 0.33], alpha: 0.3, drag: 1.4 });
+        for (let i = 0; i < 3; i++) fx.spawn({ kind: 4, x: px + rnd(0.8), y: py + 0.3, z: pz + rnd(0.8), vx: rnd(6), vy: 5 + 9 * Math.random(), vz: rnd(6), life: 1.3 + Math.random(), size: [0.1 + 0.12 * Math.random(), 0.12], colour: Math.random() < 0.5 ? [0.3, 0.2, 0.1] : [0.18, 0.12, 0.07], grav: -16, drag: 0.4, rot: Math.random() * 6.3, spin: rnd(12) });
+      }
+      if (s.blast && ruin?.touches(tmp3.set(x, gy + 1.5, z), 4)) ruin.blast(tmp3, 6, 3.4);
+    }
+    if (world.dugLater?.length) world.tellDug?.(2);
+  }
+  /** A scar along the ground from (x, z) the way d, so far: its line wandering a little, cut into stretches; not through water. */
+  function scar(x0, z0, d, far, wide, deep, wander, blast = false) {
+    let line = [[x0, z0]], n = 0;
+    const lay = () => { if (line.length > 1) scars.push({ pts: line, wide, deep, heave: n++ % 2 === 0, blast }); line = [line[line.length - 1]]; };
+    const ph = Math.random() * 6.3;
+    for (let s2 = 4; s2 <= far; s2 += 4) {
+      const wob = (Math.sin(s2 * 0.21 + ph) * 0.55 + Math.sin(s2 * 0.057 + 1 + ph)) * wander * Math.min(1, s2 / 12);
+      const x = x0 + d.x * s2 - d.z * wob, z = z0 + d.z * s2 + d.x * wob;
+      if (Math.hypot(x - world.home[0], z - world.home[1]) > world.edge - 1) break;
+      if (world.ground(x, z) > world.water + 0.1) line.push([x, z]); else { lay(); line = [[x, z]]; continue; }
+      if (line.length >= 5) lay();
+    }
+    lay();
+  }
+
   // The world-cutting slash: what he learned of the Cleave turned on the world. He makes ready (he is seen to: actPose),
   // and then, in one instant, a level sheet a little above the ground, over all of the meadow before him and to either
   // side of him, and everything in it is cut: whatever is built, every tree, and the land itself, every rise that
@@ -1844,31 +1934,23 @@ function createShikigami({ air, world, ruin, fx, fire, scene, camera, walker, en
     for (const tr of world.trees) { if (!tr) continue; const dx = tr.x - c.x, dz = tr.z - c.z, d = Math.hypot(dx, dz) || 1; if (d < WCUT.reach && (dx * f.x + dz * f.z) / d > Math.cos(turn)) { tr.shake = 1; world.treeChanged(tr); } }
     // (what was cut off, and whatever lies loose, thrown outward, all of it at once)
     ruin?.puff?.(c, 0, WCUT.reach, 30, WCUT.reach);
-    // (and the ground under the middle of it is split, out from him: seen at once, the physics' ground laid again for
-    // it a stretch at a time after)
-    const most = WCUT.reach * 0.88, ax = me.pos.x + f.x * 5, az = me.pos.z + f.z * 5;
-    let line = [[ax, az]];
-    const lay = () => { if (line.length > 1 && world.digs) world.gash(line, WCUT.wide, WCUT.deep, { later: true, relay: false }); line = [line[line.length - 1]]; };
-    for (let s2 = 5, n = 0; s2 <= most; s2 += 5, n++) {
-      const wob = Math.sin(s2 * 0.21) * 1.3 + Math.sin(s2 * 0.057 + 1) * 2.4;
-      const x = ax + f.x * s2 - f.z * wob, z = az + f.z * s2 + f.x * wob;
-      if (Math.hypot(x - world.home[0], z - world.home[1]) > world.edge - 1) break;
-      const gy = world.ground(x, z);
-      // (not through water: it ends at the bank, and begins again beyond)
-      if (gy > world.water + 0.1) line.push([x, z]); else { lay(); line = [[x, z]]; continue; }
-      if (line.length >= 5) lay();
-      if (n % 2 === 0) ruin?.heave?.(x, z, 1.6, { sods: 4, clods: 8, power: 1 });
-      // (what stands along it is thrown apart)
-      if (ruin?.touches(tmp3.set(x, gy + 1.5, z), 4)) ruin.blast(tmp3, 6, 3.4);
-      for (let i = 0; i < 4; i++) fx.spawn({ kind: 2, x: x + rnd(1.5), y: gy + 0.4, z: z + rnd(1.5), vx: rnd(3), vy: 2 + 3 * Math.random(), vz: rnd(3), life: 1.6 + Math.random(), size: [1.2, 3.6], colour: [0.46, 0.4, 0.33], alpha: 0.3, drag: 1.4 });
-      for (let i = 0; i < 5; i++) fx.spawn({ kind: 4, x: x + rnd(1), y: gy + 0.3, z: z + rnd(1), vx: rnd(6), vy: 6 + 10 * Math.random(), vz: rnd(6), life: 1.4 + Math.random(), size: [0.12 + 0.12 * Math.random(), 0.12], colour: Math.random() < 0.5 ? [0.3, 0.2, 0.1] : [0.18, 0.12, 0.07], grav: -16, drag: 0.4, rot: Math.random() * 6.3, spin: rnd(12) });
+    // (and the ground is cut with it: split under the middle of it from his feet as far as the cut reached; and to
+    // either side of that, scored in a fan, long near the middle and shorter out toward its ends. Seen within a few
+    // frames; the physics' ground laid again for it a stretch at a time after)
+    scars.length = 0;
+    scar(me.pos.x + f.x * 2, me.pos.z + f.z * 2, f, WCUT.reach * 0.88, WCUT.wide, WCUT.deep, 2.4, true);
+    for (const a of [-1.25, -0.95, -0.68, -0.44, -0.2, 0.2, 0.44, 0.68, 0.95, 1.25]) {
+      const d = f.clone().applyAxisAngle(V(0, 1, 0), a + rnd(0.07)), k = 1 - Math.abs(a) / 1.6;
+      scar(me.pos.x + d.x * 2.5, me.pos.z + d.z * 2.5, d, (26 + 50 * k) * (0.8 + 0.4 * Math.random()), 0.5 + 0.5 * k, 0.75 + 0.6 * k, 1.1);
     }
-    lay();
+    // (the longest of them first, and the nearest stretches of each before the far ones)
+    scars.sort((p, q) => Math.hypot(p.pts[0][0] - me.pos.x, p.pts[0][1] - me.pos.z) - Math.hypot(q.pts[0][0] - me.pos.x, q.pts[0][1] - me.pos.z));
     say('cut', { p: c.clone() });
-    shake = Math.max(shake, 2); punch = 1.2; inkFor = 0.15; white = Math.max(white, 0.22); slow = Math.max(slow, 0.2);
+    shake = Math.max(shake, 2);    say('cut', { p: c.clone() });
+    shake = Math.max(shake, 2.4);
+    // (its instant on the picture: nothing is stopped for it)
+    cutT = 0; cutL.copy(left(V()));
   }
-  /** (the physics' ground, laid again under what he split, a stretch at a time) */
-  function riftFrame() { if (world.dugLater?.length) world.tellDug?.(2); }
 
   // ===================================================================================== what he is after
   /** What he means to strike now: whoever he is against, nearest; for a tamed one with none, where he was sent. */
@@ -2479,7 +2561,7 @@ function createShikigami({ air, world, ruin, fx, fire, scene, camera, walker, en
   }
   function manifest(p, faceYaw, mode) {
     me.pos.copy(p); yaw = faceYaw; rootY = p.y; vel.set(0, 0, 0); act = null; air2 = null; order = null;
-    aloft = false; dropJuggle(); spiked.who = null; going.set(0, 0, 0); wasAt.copy(p); SOFT.on = false; loom = 0; stumpY = stumpWant = 0; for (const w of waves) w.on = false; ghostsOff();
+    aloft = false; dropJuggle(); spiked.who = null; going.set(0, 0, 0); wasAt.copy(p); SOFT.on = false; loom = 0; stumpY = stumpWant = 0; cutT = -1; scars.length = 0; for (const w of waves) w.on = false; ghostsOff();
     for (const f of feet) { f.at.copy(p).addScaledVector(left(V()), f.k * 0.16 * S); f.at.y = ground(f.at.x, f.at.z); f.t = 1; }
     life = LIFE; lifeShown = LIFE; fury = 1; burn = rime = wound = heal = hit = 0; gone = 0; adaptPow = 0; adaptBand = 2;
     unbroken();
@@ -2558,7 +2640,9 @@ function createShikigami({ air, world, ruin, fx, fire, scene, camera, walker, en
     get sign() { return signK; },
     /** Whoever plays has no say: while the words are said, while he comes, while he falls, while they are felled. */
     get locked() { return lockK || player.locked; },
-    get pace() { return pace; }, get fov() { return -5 * fovK + 9 * punch; }, get shake() { return shake; },
+    get pace() { return pace; }, get fov() { return -5 * fovK + 9 * punch - 7 * zoomK; }, get shake() { return shake; },
+    /** (the instant of his world-cutting slash, for the picture: page.js's `cleave`; and how far the picture is drawn out toward its edges) */
+    get post() { return post; }, get blur() { return blurK; },
     get dark() { return dark; }, get tint() { return tint; }, get white() { return white; },
     /** The grey over everything, the sky too: the light going out of the day as he comes, and while he is in it. */
     get gloom() { return dark * (phase === 'fight' || phase === 'ally' ? 0.55 : 0.95); },
@@ -2771,7 +2855,7 @@ function createShikigami({ air, world, ruin, fx, fire, scene, camera, walker, en
       // (and whoever he had in the air is let go; he is on the ground)
       if (phase !== 'fight' && phase !== 'ally') { dropJuggle(); spiked.who = null; if (aloft) { aloft = false; rootY = ground(me.pos.x, me.pos.z); } }
       // (what he has thrown and what he has split goes on, whatever he is doing; and the shadows he has left go out)
-      waveFrame(dt); riftFrame(); ghostFrame(dt, realDt);
+      waveFrame(dt); scarFrame(); instantFrame(realDt); ghostFrame(dt, realDt);
       if (body && me.alive) { tmp.copy(me.pos); }
     },
   };
@@ -3019,6 +3103,7 @@ export function createMahoraga(o) {
     get charge() { return most('charge'); }, get sign() { return most('sign'); },
     get locked() { return wildOne.locked || allyOne.locked; },
     get pace() { return Math.min(wildOne.pace, allyOne.pace); }, get fov() { return wildOne.fov + allyOne.fov; }, get shake() { return wildOne.shake + allyOne.shake; },
+    get post() { return wildOne.post.on ? wildOne.post : allyOne.post; }, get blur() { return most('blur'); },
     get dark() { return most('dark'); }, get tint() { return (wildOne.dark >= allyOne.dark ? wildOne : allyOne).tint; }, get gloom() { return most('gloom'); }, get white() { return most('white'); },
     get ink() { return wildOne.ink || allyOne.ink; },
     get shockP() { return most('shockP'); }, get shockR() { return (wildOne.shockP >= allyOne.shockP ? wildOne : allyOne).shockR; }, get centre() { return (wildOne.shockP >= allyOne.shockP ? wildOne : allyOne).centre; },
