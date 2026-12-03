@@ -2424,11 +2424,21 @@ export function createLize({ air, world, ruin, fx, fire, scene, camera, walker: 
         // Then before them, level, and it is put through them again and again, each sooner after the last than the
         // one before, until there is no telling one from the next; drawn right back, a breath; and the long one,
         // all of her behind it, that sends them down at the ground. And she turns over once more, and is down.
+        // The eye is taken for all of it, from the moment they are hers: back from the two of them and to one
+        // side, far enough to have both, going slowly round; and given back as she comes down.
         armWant = 1; twoHand = true;
         const Tm = targetMid(tmp2);
         // (they are hers up there: where she has put them, and kept there)
         const keep = () => { walker.feet.lerp(a.vTo, Math.min(1, dt * 11)); walker.vel.set(0, 0, 0); walker.grounded = false; walker.flying = false; };
         const lost = () => !player.held || player.felled;
+        // (the eye, while they are hers up there)
+        if (a.has && player === you) {
+          const c = mid(a.eyeC), mx = (c.x + Tm.x) / 2, my = (c.y + Tm.y) / 2, mz = (c.z + Tm.z) / 2, far = 8.6 + 0.4 * Math.hypot(c.x - Tm.x, c.z - Tm.z);
+          a.cam += dt * 0.22;
+          a.eyeW.set(mx + Math.cos(a.cam) * far, my + 2.3, mz + Math.sin(a.cam) * far); a.eyeW.y = Math.max(a.eyeW.y, ground(a.eyeW.x, a.eyeW.z) + 1.6);
+          view.eye.lerp(a.eyeW, Math.min(1, dt * 4.5)); view.target.lerp(a.eyeC.set(mx, my + 0.9, mz), Math.min(1, dt * 8));
+          cineFov += (-4 - cineFov) * Math.min(1, dt * 2);
+        }
         if (!a.stage) {
           // (to them over the ground, as she rushes)
           a.s = (a.s ?? 0) + dt; faceT(16); snap = 20; trail(dt, 0.07);
@@ -2458,7 +2468,9 @@ export function createLize({ air, world, ruin, fx, fire, scene, camera, walker: 
             a.done.up = true;
             const q = V().copy(Tm).sub(mid(V())), h = Math.hypot(q.x, q.z);
             if (h < 4.6 && Math.abs(q.y) < 2.8 && (h < 1 || (q.x * a.way.x + q.z * a.way.z) / h > 0) && !player.felled && player.hold(me)) {
-              a.has = true; grabLock = true; viewWant = 0;
+              a.has = true; grabLock = true;
+              // (the eye goes out from where it is: the same side of them it was on)
+              if (player === you) { viewWant = 1; a.eyeW = V(); a.eyeC = V(); view.eye.copy(camera.position); view.target.copy(Tm); a.cam = Math.atan2(camera.position.z - Tm.z, camera.position.x - Tm.x); } else viewWant = 0;
               const F = walker.feet; a.vTo.set(F.x + a.way.x * 0.8, Math.max(ground(F.x, F.z) + 4.4, a.from.y + 3.8), F.z + a.way.z * 0.8);
               player.burn?.(6 * (player.most / 100), me); booms.burst(Tm.clone(), 1.3, PALETTE.warm, 0.2); shake = Math.max(shake, 0.6); say('bang', { p: Tm.clone() });
               for (let j = 0; j < 6; j++) booms.tongue(Tm.x + rnd(0.3), Tm.y - 0.6 + j * 0.5, Tm.z + rnd(0.3), 0.3 + 0.25 * Math.random(), 0.4, 0, 9, 0, j % 2 ? PALETTE.warm : PALETTE.cinder, 0.9);
@@ -2556,7 +2568,7 @@ export function createLize({ air, world, ruin, fx, fire, scene, camera, walker: 
         } else {
           // (once more over backward, and down to the ground)
           if (!a.off) {
-            a.off = true; a.s = 0; grabLock = false; a.p0 = me.pos.clone(); fwdOf(yaw, fwd);
+            a.off = true; a.s = 0; grabLock = false; a.has = false; viewWant = 0; cineFov = 0; a.p0 = me.pos.clone(); fwdOf(yaw, fwd);
             let far = 3.2; while (far > 0.4 && !standable(me.pos.x - fwd.x * far, me.pos.z - fwd.z * far)) far -= 1;
             a.p1 = V(me.pos.x - fwd.x * far, 0, me.pos.z - fwd.z * far); a.p1.y = ground(a.p1.x, a.p1.z); a.len = clamp(0.28 + (a.p0.y - a.p1.y) * 0.035, 0.3, 0.6);
           }
@@ -2567,7 +2579,7 @@ export function createLize({ air, world, ruin, fx, fire, scene, camera, walker: 
           W.chest = [14, 0, 0]; W.armR = { at: [-0.3, 1.0, 0.1], bend: [-1, -0.4, -0.3] }; spearW = [-0.4, 0.5, 0.6]; W.armL = { at: [0.45, 1.15, 0], bend: [1, -0.3, -0.5] };
           if (k2 >= 1) { hover = 0; grounded = true; me.pos.copy(a.p1); leanOn = false; ring(me.pos, 0.4, 3, 0.4); ashOff(8, 0.5); say('land', { p: me.pos.clone(), big: 0.4 }); act = null; begin('land', { dur: 0.3 }); }
         }
-        if (act === a && a.t > 10) { if (player.held) player.release(me); grabLock = false; hover = 0; act = null; }
+        if (act === a && a.t > 10) { if (player.held) player.release(me); grabLock = false; viewWant = 0; cineFov = 0; hover = 0; act = null; }
         return;
       }
       case 'flurry': {
