@@ -190,7 +190,7 @@ function createStreaks({ scene }) {
   };
 }
 
-export function createKing({ air, world, ruin, fx, fire, scene, camera, walker: theirWalker, entities, player: you, heard, compile = null }) {
+export function createKing({ air, world, ruin, fx, fire, scene, camera, walker: theirWalker, entities, player: you, heard, mahoraga = null, compile = null }) {
   const U = air.uniforms;
   const ground = (x, z) => Math.max(world.ground(x, z), world.water - 1.3);
   const say = (what, o = {}) => heard?.('king', { what, ...o });
@@ -245,6 +245,9 @@ export function createKing({ air, world, ruin, fx, fire, scene, camera, walker: 
   const tPos = () => foe.pos;
   const tMid = (out = V()) => out.copy(foe.pos).setY(foe.pos.y + (foe === you ? 1.0 : 0.5 * (foe.height ?? 2)));
   const tVel = (out) => (foe === you ? out.copy(theirWalker.vel) : out.set(0, 0, 0));
+  /** Whoever he is against, as one that can be held (the one who plays; or another made to be held as they are: Mahoraga's `prey`), and their feet; null if it cannot be. */
+  const preyOf = () => (foe === you ? you : foe.prey ?? null);
+  const walkerOf = () => (foe === you ? theirWalker : foe.prey?.walker ?? null);
   const tYaw = () => (foe === you ? theirWalker.yaw : Math.atan2(me.pos.x - foe.pos.x, me.pos.z - foe.pos.z));
   const flatTo = (o) => Math.hypot(o.pos.x - me.pos.x, o.pos.z - me.pos.z);
   /** Where they will be when something thrown at `speed` from `from` gets there, if they go on as they are (`k`: how much of that is believed). */
@@ -255,7 +258,7 @@ export function createKing({ air, world, ruin, fx, fire, scene, camera, walker: 
     if (act || foeFor < 3 || chains.bound > 0) return;
     let best = you, bd = you.felled ? 1e9 : flatTo(you);
     for (const o of entities.list) {
-      if (o === me || o === you || !o.alive || !entities.hostile(me, o)) continue;
+      if (o === me || o === you || !o.alive || o.prey?.felled || !entities.hostile(me, o)) continue;
       const d = flatTo(o) * (struckBy === o && clockT - struckAt < 7 ? 0.35 : 1);
       if (d < bd && flatTo(o) < 80) { bd = d; best = o; }
     }
@@ -339,13 +342,13 @@ export function createKing({ air, world, ruin, fx, fire, scene, camera, walker: 
   }
   function ringsFrame(dt) { for (const r of rings) { if (!r.on) continue; r.t += dt; const k = r.t / r.life; if (k >= 1) { r.on = false; r.m.visible = false; continue; } r.m.scale.setScalar(lerp(r.r0, r.r1, 1 - (1 - k) * (1 - k))); r.m.material.opacity = (1 - k) * 0.9; } }
   /** Something goes off at p, `r` (m) wide: gold thrown out, dust, what is built broken, whoever is in it struck. */
-  function burst(p, r, { hurt = 0, push = 0, lift = 0, power = 0.5, quiet = false, dig = false } = {}) {
+  function burst(p, r, { hurt = 0, push = 0, lift = 0, power = 0.5, quiet = false, dig = false, phen = 'treasure' } = {}) {
     sparks(p, Math.round(10 + 9 * r), 9 + 5 * r, 3); motes(p, Math.round(4 + 3 * r), r * 0.5, 2);
     fx.spawn({ kind: 6, x: p.x, y: p.y, z: p.z, life: 0.2 + 0.04 * r, size: [r * 2.6, r * 5], colour: [1, 0.78, 0.35], alpha: 0.55 });
     const g = ground(p.x, p.z), low = p.y - g < r * 0.9;
     if (low) { dust(p, Math.round(5 + 3 * r), r); ring(tmp.set(p.x, g, p.z), 0.3, r * 1.5, 0.35); if (dig && world.digs && g > world.water) world.dig(p.x, p.z, r * 0.5, r * 0.2); }
     if (power > 0 && ruin) ruin.blast(V().copy(p), r * 0.85, power);
-    if (hurt > 0 || push > 0) entities.harm({ kind: 'blow', at: p, r: r * 1.2, amount: hurt, push, lift, from: me, falloff: true });
+    if (hurt > 0 || push > 0) entities.harm({ kind: 'blow', phenomenon: phen, at: p, r: r * 1.2, amount: hurt, push, lift, from: me, falloff: true });
     const near = Math.max(0, 1 - camera.position.distanceTo(p) / (22 + 8 * r));
     shake = Math.max(shake, (0.2 + 0.28 * r) * near);
     if (r >= 3.5) white = Math.max(white, 0.3 * near);
@@ -432,7 +435,7 @@ export function createKing({ air, world, ruin, fx, fire, scene, camera, walker: 
         sB.copy(s.p).addScaledVector(s.d, K.tip * s.size * s.k);
         streaks.add(sD.copy(s.p).addScaledVector(s.d, K.foot * s.size - (s.heavy ? 9 : 5)), sB, s.heavy ? 0.55 : 0.2 * s.size, 0.9);
         if (!s.harmless) {
-          const hit = entities.harm({ kind: 'blow', at: sA, to: sB, r: s.heavy ? 1.3 : 0.6, amount: s.hurt, dir: sD.set(s.d.x, 0, s.d.z).normalize().clone(), push: s.push, lift: s.lift, from: me, exclude: s.hits, falloff: false });
+          const hit = entities.harm({ kind: 'blow', phenomenon: 'treasure', at: sA, to: sB, r: s.heavy ? 1.3 : 0.6, amount: s.hurt, dir: sD.set(s.d.x, 0, s.d.z).normalize().clone(), push: s.push, lift: s.lift, from: me, exclude: s.hits, falloff: false });
           for (const o of hit) s.hits.add(o);
           if (hit.length) { sparks(sB, 10, 10, 2); say('clang', { p: sB.clone(), big: 0.6 }); if (s.heavy) { burst(sB, 4.5, { hurt: s.hurt * 0.6, push: 16, lift: 8, power: 0.9 }); shotEnd(s); continue; } }
         }
@@ -443,7 +446,7 @@ export function createKing({ air, world, ruin, fx, fire, scene, camera, walker: 
           if (s.heavy) burst(sB.setY(g + 0.4), 4.6, { hurt: s.harmless ? 0 : s.hurt, push: 18, lift: 9, power: 0.9, dig: true });
           else {
             sparks(sB, 7, 7, 3); dust(sB, 4, 1); ring(sB, 0.2, 1.5 * s.size, 0.3);
-            if (!s.harmless) entities.harm({ kind: 'blow', at: sB, r: 1.25, amount: s.hurt * 0.8, push: 5, lift: 3, from: me, exclude: s.hits });
+            if (!s.harmless) entities.harm({ kind: 'blow', phenomenon: 'treasure', at: sB, r: 1.25, amount: s.hurt * 0.8, push: 5, lift: 3, from: me, exclude: s.hits });
             if (Math.random() < 0.6) say('clang', { p: sB.clone(), big: 0.35 });
             if (ruin && ruin.touches(sB, 0.6)) ruin.blast(sB.clone(), 1.2, 0.4);
           }
@@ -490,15 +493,46 @@ export function createKing({ air, world, ruin, fx, fire, scene, camera, walker: 
     });
     const links = new THREE.InstancedMesh(geo, mat, N * PER); links.count = 0; links.frustumCulled = false; links.instanceMatrix.setUsage(THREE.DynamicDrawUsage); scene.add(links);
     const each = Array.from({ length: N }, () => ({ g: null, o: V(), e: V(), k: 0 }));
-    let stage = 'idle', ct = 0, bound = 0, took = 0, fresh = false, used = 6;
+    let stage = 'idle', ct = 0, bound = 0, took = 0, fresh = false, used = 6, other = null, tick = 0;
     const lockP = V(), anchor = V(), m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), q2 = new THREE.Quaternion(), tan = V(), p = V(), sc = V(1, 1, 1), chest = V();
-    const off = () => { for (const c of each) { if (c.g) gates.shut(c.g); c.g = null; } stage = 'idle'; bound = 0; links.count = 0; };
+    // (another that they hold is let go with them, unless his hand has taken it from them: `keep`)
+    const off = (keep = false) => { if (other && keep !== true && other.held) other.release(me); other = null; for (const c of each) { if (c.g) gates.shut(c.g); c.g = null; } stage = 'idle'; bound = 0; links.count = 0; };
+    /** How far another has come toward learning chains (0 to 4: at 4 they are nothing to it). */
+    const learned = () => (foe === mahoraga?.entity ? mahoraga.wild?.adapt?.level?.('chain') : foe.adaptation?.level?.('chain')) ?? 0;
+    /**
+     * Drawn tight on Mahoraga, they pull him apart: a cut along each chain, through the middle of him, and he is in
+     * as many pieces as there are cuts. He puts himself back together, as he does; and each time it is done to him he
+     * has learned more of it, so that there are fewer cuts the next time, and at the last the chains break on him.
+     */
+    function tear() {
+      // (each time it is as much as takes him one step further toward having learned it: four times, and he has)
+      const P = other, lvl = learned(), cuts = Math.max(1, Math.min(used, 4 - lvl)), each1 = [40, 70, 160, 440][Math.min(3, lvl)];
+      other = null; if (P.held) P.release(me);
+      // (one cut, and then another, a moment apart: he comes apart piece by piece)
+      const at = chest.clone();
+      for (let i = 0; i < cuts; i++) {
+        const o = each[i % used].o.clone();
+        later(i * 0.13, () => {
+          if (!mahoraga.entity?.alive) return;
+          const e1 = V().copy(at).sub(o), L = e1.length(); e1.normalize();
+          const n = V().crossVectors(e1, UP); if (n.lengthSq() < 0.01) n.set(1, 0, 0); n.normalize().applyAxisAngle(e1, Math.random() * Math.PI);
+          if (mahoraga.sunder({ eye: o, n, e1, e2: V().crossVectors(n, e1).normalize(), theta: 0.3, reach: L + 6 }, 'chain', each1)) { sparks(at, 14, 12, 3); if (i) say('clang', { p: at.clone(), big: 0.9 }); }
+        });
+      }
+      for (let i = 0; i < used; i++) { const c = each[i], k = Math.max(2, Math.round(c.o.distanceTo(chest) / 1.2)); for (let j = 0; j <= k; j++) sparks(p.copy(c.o).lerp(chest, j / k), 2, 5, 2); }
+      sparks(chest, 36, 15, 4); motes(chest, 14, 1.2, 2); ring(V(chest.x, ground(chest.x, chest.z), chest.z), 0.5, 8, 0.4);
+      shake = Math.max(shake, 0.8); say('break', { p: chest.clone() }); say('bang', { p: chest.clone() });
+      lockP.copy(chest); stage = 'back'; ct = 0; bound = 0;
+    }
     function shatter() {
       for (const c of each) { if (!c.g) continue; const n = Math.max(2, Math.round(c.o.distanceTo(c.e) / 0.6)); for (let i = 0; i <= n; i++) sparks(p.copy(c.o).lerp(c.e, i / n), 3, 4, 2); }
       off();
     }
     return {
       get bound() { return bound; }, get idle() { return stage === 'idle'; },
+      /** Another that they hold (Mahoraga), as one that can be held; and it given over to his hand. */
+      get holds() { return other; },
+      handOver() { const o = other; off(true); return o; },
       /** Whether they have just been caught: said once. */
       take() { const f = fresh; fresh = false; return f; },
       /** So many seals open about them, and point. */
@@ -514,7 +548,7 @@ export function createKing({ air, world, ruin, fx, fire, scene, camera, walker: 
       },
       /** What is done to him while they are held is done to the chains too. */
       strain(n) { if (bound > 0) { took += n; if (took > BREAK) { say('break', { p: anchor.clone() }); shatter(); } } },
-      clear: off,
+      clear() { off(); },
       frame(dt) {
         if (stage === 'idle') return;
         ct += dt; tMid(chest);
@@ -527,16 +561,26 @@ export function createKing({ air, world, ruin, fx, fire, scene, camera, walker: 
           const k = clamp(ct / 0.11, 0, 1);
           for (let i = 0; i < used; i++) { const c = each[i]; c.e.copy(c.o).lerp(lockP, k); c.k = k; }
           if (k >= 1) {
-            if (foe === you && !you.felled && !you.held && chest.distanceTo(lockP) < 1.7) { stage = 'held'; ct = 0; bound = HOLD; fresh = true; anchor.copy(you.pos); sparks(chest, 16, 7, 2); shake = Math.max(shake, 0.5); say('bound', { p: chest.clone() }); }
-            else { stage = 'back'; ct = 0; sparks(lockP, 8, 6, 2); }
+            // (on whoever plays: kept where they stand. On another that can be held: he is taken hold of by them,
+            // unless he has learned chains to their end, and then they break on him)
+            const P = preyOf(), near = chest.distanceTo(lockP) < 1.7 + (foe === you ? 0 : foe.radius ?? 0), known = foe !== you && learned() >= 4;
+            if (P && near && !P.felled && !P.held && !known && (foe === you || P.hold(me))) { stage = 'held'; ct = 0; bound = HOLD; fresh = foe === you; other = foe === you ? null : P; tick = 0; anchor.copy(foe.pos); sparks(chest, 16, 7, 2); shake = Math.max(shake, 0.5); say('bound', { p: chest.clone() }); }
+            else { stage = 'back'; ct = 0; sparks(lockP, 8, 6, 2); if (known && near) { say('break', { p: chest.clone() }); sparks(chest, 24, 10, 3); } }
           }
         } else if (stage === 'held') {
           bound = Math.max(0, HOLD - ct);
-          if (foe !== you || you.felled || you.held || bound <= 0) { shatter(); return; }
-          // (kept where they stood, and on the ground)
-          const w = theirWalker, dx = w.feet.x - anchor.x, dz = w.feet.z - anchor.z, d = Math.hypot(dx, dz);
-          w.vel.x *= Math.exp(-dt * 14); w.vel.z *= Math.exp(-dt * 14); w.vel.y = Math.min(w.vel.y, 0);
-          if (d > 0.5) { w.feet.x = anchor.x + (dx / d) * 0.5; w.feet.z = anchor.z + (dz / d) * 0.5; }
+          if ((foe === you ? you.felled || you.held : !other || other.felled || !other.held) || bound <= 0) { shatter(); return; }
+          if (foe === you) {
+            // (kept where they stood, and on the ground)
+            const w = theirWalker, dx = w.feet.x - anchor.x, dz = w.feet.z - anchor.z, d = Math.hypot(dx, dz);
+            w.vel.x *= Math.exp(-dt * 14); w.vel.z *= Math.exp(-dt * 14); w.vel.y = Math.min(w.vel.y, 0);
+            if (d > 0.5) { w.feet.x = anchor.x + (dx / d) * 0.5; w.feet.z = anchor.z + (dz / d) * 0.5; }
+          } else {
+            // (they bite: a little, and often; it is how he comes to learn them)
+            tick -= dt; if (tick <= 0) { tick = 0.45; entities.harm({ kind: 'blow', phenomenon: 'chain', at: chest, r: 1.2, amount: 5, from: me }); }
+            // (Mahoraga: a breath of them drawn tight, and he is pulled apart along them)
+            if (ct > 0.75 && foe === mahoraga?.entity && typeof mahoraga.sunder === 'function') { tear(); return; }
+          }
           for (let i = 0; i < used; i++) each[i].e.copy(chest);
         } else if (stage === 'back') {
           const k = 1 - clamp(ct / 0.25, 0, 1);
@@ -576,7 +620,10 @@ export function createKing({ air, world, ruin, fx, fire, scene, camera, walker: 
   const waves = Array.from({ length: 12 }, () => { const m = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), waveMat()); m.visible = false; m.frustumCulled = false; m.matrixAutoUpdate = false; m.renderOrder = 7; scene.add(m); return { m, on: false, p: V(), d: V(), ac: V(), w: 4, t: 0, life: 1.2, speed: 34, hurt: 14, hits: new Set(), brk: 0 }; });
   const wN = V(), wM = new THREE.Matrix4();
   /** A crescent from p along d, `w` (m) from horn to horn, turned `roll` about the way it goes (0: lying level). */
+  let clashAt = -9;
   function wave(p, d, w = 5, roll = 0, { speed = 34, hurt = 14, life = 1.25 } = {}) {
+    // (his blade was met this instant: nothing is thrown off it)
+    if (clockT - clashAt < 0.05) return;
     const k = waves.find((x) => !x.on) ?? waves[0];
     k.on = true; k.t = 0; k.p.copy(p); k.d.copy(d).normalize(); k.w = w; k.speed = speed; k.hurt = hurt; k.life = life; k.hits.clear(); k.brk = 0;
     k.ac.crossVectors(UP, k.d); if (k.ac.lengthSq() < 1e-4) k.ac.set(1, 0, 0); k.ac.normalize().applyAxisAngle(k.d, roll);
@@ -589,7 +636,7 @@ export function createKing({ air, world, ruin, fx, fire, scene, camera, walker: 
       k.p.addScaledVector(k.d, k.speed * dt);
       const half = k.w * 0.5 * (0.7 + 0.5 * Math.min(1, k.t * 3));
       sA.copy(k.p).addScaledVector(k.ac, -half); sB.copy(k.p).addScaledVector(k.ac, half);
-      const hit = entities.harm({ kind: 'blow', at: sA, to: sB, r: 0.9, amount: k.hurt, dir: sD.set(k.d.x, 0, k.d.z).normalize().clone(), push: 13, lift: 5, from: me, exclude: k.hits, falloff: false });
+      const hit = entities.harm({ kind: 'blow', phenomenon: 'sickle', at: sA, to: sB, r: 0.9, amount: k.hurt, dir: sD.set(k.d.x, 0, k.d.z).normalize().clone(), push: 13, lift: 5, from: me, exclude: k.hits, falloff: false });
       for (const o of hit) { k.hits.add(o); sparks(tmp.copy(o.pos).setY(o.pos.y + 1), 10, 9, 2); }
       k.brk -= dt;
       if (ruin && k.brk <= 0 && ruin.touches(k.p, 1.2)) { k.brk = 0.12; ruin.blast(k.p.clone(), 2, 0.6); }
@@ -671,9 +718,13 @@ export function createKing({ air, world, ruin, fx, fire, scene, camera, walker: 
     const a = V().copy(L.o).addScaledVector(L.d, 2), b = V().copy(L.o).addScaledVector(L.d, PART.long); a.y = ground(a.x, a.z) + 1; b.y = ground(b.x, b.z) + 1;
     // (whoever is in the lane, at whatever height: looked for at three heights)
     const hits = new Set();
-    for (const up of [0, 5, 11]) for (const o of entities.harm({ kind: 'blow', at: tmp.copy(a).setY(a.y + up), to: tmp2.copy(b).setY(b.y + up), r: PART.wide * 0.5, amount: 62, dir: L.d.clone(), push: 30, lift: 15, from: me, exclude: hits, falloff: false })) hits.add(o);
+    for (const up of [0, 5, 11]) for (const o of entities.harm({ kind: 'blow', phenomenon: 'parting', at: tmp.copy(a).setY(a.y + up), to: tmp2.copy(b).setY(b.y + up), r: PART.wide * 0.5, amount: 62, dir: L.d.clone(), push: 30, lift: 15, from: me, exclude: hits, falloff: false })) hits.add(o);
     white = Math.max(white, 0.95); shake = Math.max(shake, 1.7);
     say('part', { p: a.clone() });
+    // (Mahoraga in its lane: cut in two along it, as a Cleave cuts him; and he puts himself back together)
+    { const M = mahoraga?.entity, n = V(-L.d.z, 0, L.d.x), eye = a.clone();
+      // (the cut is where he stands in the lane, not only along its middle)
+      if (M?.alive) { const o = n.dot(tmp.copy(M.pos).sub(a)); if (Math.abs(o) < PART.wide * 0.5 + (M.radius ?? 1)) { eye.addScaledVector(n, o); mahoraga.sunder?.({ eye, n, e1: L.d.clone(), e2: V(0, 1, 0), theta: Math.PI / 2, reach: PART.long }, 'parting', 700); } } }
     const n = Math.floor(PART.long / 4);
     for (let k = 0; k < n; k++) later(k * 0.012, () => {
       const x = L.o.x + L.d.x * (2 + k * 4), z = L.o.z + L.d.z * (2 + k * 4), g = ground(x, z), p = V(x, g + 0.6, z);
@@ -748,7 +799,7 @@ export function createKing({ air, world, ruin, fx, fire, scene, camera, walker: 
         if (d > 5.5) { loose(from, lead(from, 96, 0.9, V()), { size: 1.3, speed: 96, hurt: 15, push: 12, lift: 4, stay: 2 }); ch.spearGone = 0.7; say('fire', { p: from, big: 0.6 }); }
         else {
           const end = V().copy(from).addScaledVector(tmp3.set(T.x - from.x, T.y - from.y, T.z - from.z).normalize(), 4.8);
-          const hit = entities.harm({ kind: 'blow', at: from, to: end, r: 0.8, amount: 12, dir: to.clone(), push: 13, lift: 3, from: me, falloff: false });
+          const hit = entities.harm({ kind: 'blow', phenomenon: 'treasure', at: from, to: end, r: 0.8, amount: 12, dir: to.clone(), push: 13, lift: 3, from: me, falloff: false });
           streaks.add(from, end, 0.3, 0.9); if (hit.length) sparks(end, 8, 8, 2); say('swing', { p: from, big: 0.5 });
         }
       }
@@ -843,8 +894,8 @@ export function createKing({ air, world, ruin, fx, fire, scene, camera, walker: 
   // off, where his treasury has been made ready for them. How they lie as he has them (for their own figure:
   // mage-figure.js): hung from his hand; head first as they are thrown.
   const carry = { lean: new THREE.Quaternion(), want: new THREE.Quaternion(), k: 0, on: false, hold: 0 };
-  let grabLock = false;
-  function dropHeld() { if (grabLock) { if (you.held) you.release(me); grabLock = false; } }
+  let grabLock = false, heldP = null;
+  function dropHeld() { if (heldP) { if (heldP.held) heldP.release(me); heldP = null; } grabLock = false; }
   /** Where they will come out, and what waits for them there. `until`: how long from now until they are out (s). */
   function trap(a, until) {
     fwdOf(yaw, fwd);
@@ -1094,7 +1145,7 @@ export function createKing({ air, world, ruin, fx, fire, scene, camera, walker: 
       const from = Math.random() < 0.5 ? arcSpot(Math.floor(Math.random() * 9), 9, 3.8 + Math.random()) : V(T.x + Math.sin(an) * r, T.y + 1.5 + Math.random() * 5, T.z + Math.cos(an) * r);
       launch({ from, aim: () => lead(from, 72, sure ? 0.9 : 0.3, V()), fireAt: 0.58, lock: 0.18, hurt: 10 });
     }
-    if (snareT <= 0 && chains.idle && foe === you && !you.held && !you.felled && flatTo(you) < 45 && me.alive) { snareT = (phase2 ? 8 : 10) * (0.8 + 0.4 * Math.random()); chains.cast(); }
+    if (snareT <= 0 && chains.idle && preyOf() && !preyOf().held && !preyOf().felled && flatTo(foe) < 45 && me.alive) { snareT = (phase2 ? 8 : 10) * (0.8 + 0.4 * Math.random()); chains.cast(); }
   }
 
   // ===================================================================================== what is done to him
@@ -1190,7 +1241,19 @@ export function createKing({ air, world, ruin, fx, fire, scene, camera, walker: 
   /** What his blade strikes as it is swung: whoever is before him, within reach. */
   function strike(reach, hurt, push = 14, lift = 5, wide = 2.4) {
     const c = bodyAt(0, 1.2, reach * 0.55, V());
-    const hit = entities.harm({ kind: 'blow', at: c, r: wide, amount: hurt, dir: fwdOf(yaw, V()), push, lift, from: me, falloff: false });
+    // (his blade and another's, each on its way to the other, meet: neither lands; light, a ring of it out along the
+    // ground, and the two of them driven apart. Not often.)
+    const P = foe !== you ? preyOf() : null;
+    if (P?.striking && (coolOf.clash ?? 0) <= 0 && flatTo(foe) < 6.5 + (foe.radius ?? 0)) {
+      coolOf.clash = 5; clashAt = clockT;
+      const at = mid(V()).lerp(tMid(V()), 0.42), away = V(me.pos.x - foe.pos.x, 0, me.pos.z - foe.pos.z).normalize();
+      sparks(at, 40, 18, 3); motes(at, 12, 0.8, 2); ring(V(at.x, ground(at.x, at.z), at.z), 0.5, 7, 0.4); fx.spawn({ kind: 6, x: at.x, y: at.y, z: at.z, life: 0.22, size: [7, 12], colour: [1, 0.85, 0.5], alpha: 0.6 });
+      shake = Math.max(shake, 0.7); say('bang', { p: at.clone() }); say('clang', { p: at.clone(), big: 1 });
+      vel.addScaledVector(away, 13); P.parried?.(away.clone().negate());
+      begin('flinch');
+      return;
+    }
+    const hit = entities.harm({ kind: 'blow', phenomenon: 'sickle', at: c, r: wide, amount: hurt, dir: fwdOf(yaw, V()), push, lift, from: me, falloff: false });
     if (hit.length) { sparks(c, 14, 10, 3); shake = Math.max(shake, 0.5); say('clang', { p: c.clone(), big: 0.9 }); }
     if (ruin && ruin.touches(c, wide * 0.6)) ruin.blast(c.clone(), wide, 0.7);
   }
@@ -1223,7 +1286,9 @@ export function createKing({ air, world, ruin, fx, fire, scene, camera, walker: 
     if (phase2 && !dom.on && k < 0.36 && !stormSeen) { stormSeen = true; begin('storm'); return; }
     const opts = [];
     const can = (kind, w) => { if ((coolOf[kind] ?? 0) <= 0 && w > 0) opts.push([kind, kind === lastAct ? w * 0.3 : w]); };
-    const mine = foe === you && !you.held && !you.felled, armed = arms >= 1;
+    const P = preyOf(), mine = Boolean(P) && !P.held && !P.felled, armed = arms >= 1;
+    // (another that has learned two of his things through, and woken against him: the Parting, for that one)
+    if (armed && foe !== you && P?.awake && (coolOf.parting ?? 0) <= 0 && !dom.on) { coolOf.parting = 30; begin('parting', { lanes: 1, stage: 'rise' }); return; }
     if (armed && d < 6.5) { can('slash3', 5); can('flurry', 4); can('whirl', 3); can('cleave', 3.2); can('seize', mine ? 3 : 0); can('backhand', 1); can('stomp', 1.2); can('uprise', 1.4); can('cross', 1.2); can('encircle', 1); }
     else if (armed && d < 18) { can('lunge', phase2 ? 5 : 3); can('rush', phase2 ? 4 : 2); can('slash3', d < 10 ? 2.5 : 0); can('seize', mine && d < 11 ? 2.4 : 0); can('volley', 3); can('encircle', 2.2); can('cross', 2.2); can('rain', 2); can('lance', 1.8); can('chains', mine ? 2.8 : 0); can('uprise', 2.2); }
     else if (armed) { can('rush', phase2 ? 6 : 3); can('volley', 3.2); can('rain', 2.6); can('lance', 2.6); can('encircle', 2); can('cross', 2.2); can('chains', mine && d < 45 ? 2.4 : 0); }
@@ -1376,51 +1441,67 @@ export function createKing({ air, world, ruin, fx, fire, scene, camera, walker: 
         if (a.t >= a.dur) end();
         break;
       }
-      // ---- his hand on them: lifted by the collar, and thrown through a seal, to come out where his treasury waits ----
+      // ---- his hand on them: lifted by the collar, and thrown through a seal, to come out where his treasury waits.
+      // (Another that can be held, Mahoraga, is not lifted: he is held where he stands, a seal is opened behind him,
+      // and he is sent through it.) ----
       case 'seize': {
         fwdOf(yaw, fwd);
+        const P = preyOf(), w = walkerOf(), big = foe !== you, tall = big ? foe.height ?? 2 : 2, off = big ? tall * 0.5 : 1.0;
+        if (!P || !w) { end(0.1); break; }
         if (a.stage === 'reach') {
           faceT(16);
           W.armL = { at: [0.16, 1.5, 0.78], bend: [1, -0.5, 0] }; handAsk.L = { kind: 'palm', dir: [0, 0, 1] }; W.chest = [10, 14, 0]; snap = 18;
-          if (a.t < 0.34 && d > 1.8) { vel.x = fwd.x * 21; vel.z = fwd.z * 21; }
-          if (a.t > 0.1 && d < 2.4 && Math.abs(T.y - me.pos.y) < 2.8 && foe === you && !you.felled && !you.held) {
-            if (you.hold(me)) {
-              a.stage = 'hold'; a.s = 0; grabLock = true; chains.clear();
+          const near = 2.4 + (big ? foe.radius ?? 1 : 0);
+          if (a.t < 0.34 && d > near - 0.6) { vel.x = fwd.x * 21; vel.z = fwd.z * 21; }
+          if (a.t > 0.1 && d < near && Math.abs(T.y - me.pos.y) < 2.8 && !P.felled && (!P.held || chains.holds === P)) {
+            // (in his chains already, they are his: the chains go, and his hand has them)
+            if (chains.holds === P ? Boolean(chains.handOver()) : P.hold(me)) {
+              a.stage = 'hold'; a.s = 0; heldP = P; grabLock = !big; chains.clear();
               a.pm = tMid(V()); a.pv = V(); sparks(a.pm, 12, 6, 2); shake = Math.max(shake, 0.4); say('bound', { p: a.pm.clone() });
             } else { sparks(tMid(V()), 10, 7, 2); say('clang', { p: mid(), big: 0.6 }); begin('flinch'); }
           } else if (a.t > 0.55) end(0.1);
           break;
         }
         a.s += dt;
-        const w = theirWalker, hand = palmL;
+        const hand = palmL;
         if (a.stage === 'hold') {
-          // (at his arm's length, over his head: they hang from his hand, and swing as he moves them; then his arm is drawn back)
           const up = smooth(a.s, 0, 0.3), back = smooth(a.s, 0.5, 0.74);
-          W.armL = { at: [lerp(0.2, 0.34, up) + 0.2 * back, lerp(1.5, 2.2, up) - 0.2 * back, lerp(0.75, 0.45, up) - 0.75 * back], bend: [1, -0.4, -0.3] };
-          handAsk.L = { kind: 'grip', dir: [1, 0, 0] }; W.chest = [-6 * up, 14 - 44 * back, 0]; W.head = [-10 * up, 0, 0]; snap = 11;
-          a.pv.addScaledVector(tmp3.copy(hand).setY(hand.y - 0.62).sub(a.pm), 90 * dt).multiplyScalar(Math.exp(-dt * 9)); a.pv.y -= 6 * dt; a.pm.addScaledVector(a.pv, dt);
-          tmp3.copy(a.pm).sub(hand); if (tmp3.length() > 0.78) a.pm.copy(hand).addScaledVector(tmp3.normalize(), 0.78);
-          carry.on = true; carry.want.setFromUnitVectors(UP, tmp3.copy(hand).sub(a.pm).normalize());
-          w.feet.set(a.pm.x, a.pm.y - 1.0, a.pm.z); w.vel.set(0, 0, 0); w.grounded = false; w.flying = false;
-          if (a.s > 0.12 && !a.g1) { a.g1 = gates.open(bodyAt(0, 2.0, 6.5), fwd.clone().negate(), 1.9); a.g1.rate = 5; say('gate', { p: a.g1.p.clone(), big: 1 }); }
+          handAsk.L = { kind: 'grip', dir: [1, 0, 0] }; snap = 11;
+          if (!big) {
+            // (at his arm's length, over his head: they hang from his hand, and swing as he moves them; then his arm is drawn back)
+            W.armL = { at: [lerp(0.2, 0.34, up) + 0.2 * back, lerp(1.5, 2.2, up) - 0.2 * back, lerp(0.75, 0.45, up) - 0.75 * back], bend: [1, -0.4, -0.3] };
+            W.chest = [-6 * up, 14 - 44 * back, 0]; W.head = [-10 * up, 0, 0];
+            a.pv.addScaledVector(tmp3.copy(hand).setY(hand.y - 0.62).sub(a.pm), 90 * dt).multiplyScalar(Math.exp(-dt * 9)); a.pv.y -= 6 * dt; a.pm.addScaledVector(a.pv, dt);
+            tmp3.copy(a.pm).sub(hand); if (tmp3.length() > 0.78) a.pm.copy(hand).addScaledVector(tmp3.normalize(), 0.78);
+            carry.on = true; carry.want.setFromUnitVectors(UP, tmp3.copy(hand).sub(a.pm).normalize());
+            w.feet.set(a.pm.x, a.pm.y - off, a.pm.z); w.vel.set(0, 0, 0); w.grounded = false; w.flying = false;
+          } else {
+            // (his hand out at him, shut: held where he stands; then drawn back, to send him)
+            W.armL = { at: [0.2 + 0.25 * back, 1.6, 0.8 - 0.9 * back], bend: [1, -0.4, -0.3] }; W.chest = [0, 14 - 40 * back, 0];
+            w.vel.set(0, 0, 0);
+          }
+          if (a.s > 0.12 && !a.g1) {
+            a.g1 = big ? gates.open(V(P.pos.x + fwd.x * (2.2 + tall * 0.4), P.pos.y + off, P.pos.z + fwd.z * (2.2 + tall * 0.4)), fwd.clone().negate(), Math.max(1.9, tall * 0.7)) : gates.open(bodyAt(0, 2.0, 6.5), fwd.clone().negate(), 1.9);
+            a.g1.rate = 5; say('gate', { p: a.g1.p.clone(), big: 1 });
+          }
           if (a.s > 0.2 && !a.g2) trap(a, 0.76 - 0.2 + 0.24 + 0.1);
           if (a.s >= 0.76) { a.stage = 'throw'; a.s = 0; a.p0 = a.pm.clone(); say('swing', { p: a.pm.clone(), big: 1 }); }
         } else if (a.stage === 'throw') {
           // (and thrown: slowly, then fast, head first, into the seal)
           W.armL = { at: [0.1, 1.85, 0.9], bend: [1, -0.4, -0.3] }; W.chest = [10, 24, 0]; snap = 24; handAsk.L = { kind: 'palm', dir: [0, 0.2, 1] };
           const u = clamp(a.s / 0.24, 0, 1), uu = u * u, was = tmp3.copy(a.pm);
-          a.pm.copy(a.p0).lerp(a.g1.p, uu); a.pm.y += 0.5 * Math.sin(Math.PI * uu);
-          carry.on = true; carry.want.setFromUnitVectors(UP, tmp2.copy(a.g1.p).sub(a.p0).normalize());
-          streaks.add(was, a.pm, 0.5, 0.9);
-          w.feet.set(a.pm.x, a.pm.y - 1.0, a.pm.z); w.vel.set(0, 0, 0); w.grounded = false; w.flying = false;
+          a.pm.copy(a.p0).lerp(a.g1.p, uu); if (!big) a.pm.y += 0.5 * Math.sin(Math.PI * uu);
+          if (!big) { carry.on = true; carry.want.setFromUnitVectors(UP, tmp2.copy(a.g1.p).sub(a.p0).normalize()); }
+          streaks.add(was, a.pm, big ? 1.2 : 0.5, 0.9);
+          w.feet.set(a.pm.x, a.pm.y - off, a.pm.z); w.vel.set(0, 0, 0); w.grounded = false; w.flying = false;
           if (u >= 1) {
             // (through: and out of the other, where what he has made ready is)
             const g1 = a.g1, g2 = a.g2;
-            g1.flash = 1; g2.flash = 1; sparks(g1.p, 16, 9, 2); white = Math.max(white, 0.4); shake = Math.max(shake, 0.5);
-            a.pm.copy(g2.p).addScaledVector(g2.n, 1.1); w.feet.set(a.pm.x, a.pm.y - 1.0, a.pm.z);
-            you.release(me); grabLock = false;
+            g1.flash = 1; g2.flash = 1; sparks(g1.p, 16, 9, 2); if (!big) white = Math.max(white, 0.4); shake = Math.max(shake, 0.5);
+            a.pm.copy(g2.p).addScaledVector(g2.n, 1.1 + (big ? off : 0)); w.feet.set(a.pm.x, a.pm.y - off, a.pm.z);
+            P.release(me); heldP = null; grabLock = false;
             w.vel.copy(g2.n).multiplyScalar(a.out); w.grounded = false; w.flying = false; w.air = 0;
-            carry.want.setFromUnitVectors(UP, g2.n); carry.hold = 0.22;
+            if (!big) { carry.want.setFromUnitVectors(UP, g2.n); carry.hold = 0.22; }
             sparks(g2.p, 16, 9, 2); say('step', { p: g2.p.clone() });
             later(0.5, () => { gates.shut(g1); gates.shut(g2); });
             a.stage = 'after'; a.s = 0;
@@ -1502,7 +1583,7 @@ export function createKing({ air, world, ruin, fx, fire, scene, camera, walker: 
         } else {
           const k = ease((a.t - (t0 + n * gap) - 0.1) / 0.12);
           bladeW = [0, lerp(1, -0.5, k), lerp(-0.4, 0.86, k)]; XW.A1R = { at: [-0.12, lerp(2.3, 1.0, k), lerp(0.0, 0.68, k)], bend: [-0.7, -0.4, -0.6] }; W.chest = [lerp(-10, 22, k), 0, 0]; xsnap = 22; bladeSnap = 26;
-          if (once('last', t0 + n * gap + 0.2)) { const p = bodyAt(0, 0, 2.4, V()); p.y = ground(p.x, p.z) + 0.4; burst(p, 3.2, { hurt: 20, push: 18, lift: 9, power: 0.7, dig: true }); wave(tmp2.copy(p).setY(p.y + 2), fwd, 6, Math.PI / 2, { hurt: 14, speed: 40 }); shake = Math.max(shake, 0.6); }
+          if (once('last', t0 + n * gap + 0.2)) { const p = bodyAt(0, 0, 2.4, V()); p.y = ground(p.x, p.z) + 0.4; burst(p, 3.2, { hurt: 20, push: 18, lift: 9, power: 0.7, dig: true, phen: 'sickle' }); wave(tmp2.copy(p).setY(p.y + 2), fwd, 6, Math.PI / 2, { hurt: 14, speed: 40 }); shake = Math.max(shake, 0.6); }
         }
         if (a.t >= a.dur) end();
         break;
@@ -1526,10 +1607,10 @@ export function createKing({ air, world, ruin, fx, fire, scene, camera, walker: 
         if (a.t < 0.45 && d > 4.5) { fwdOf(yaw, fwd); vel.x = fwd.x * 9; vel.z = fwd.z * 9; }
         if (once('hit', 0.56)) {
           const p = bodyAt(0, 0, 2.6, V()); p.y = ground(p.x, p.z) + 0.4; fwdOf(yaw, fwd);
-          burst(p, 3.6, { hurt: 22, push: 18, lift: 9, power: 0.8, dig: true });
+          burst(p, 3.6, { hurt: 22, push: 18, lift: 9, power: 0.8, dig: true, phen: 'sickle' });
           wave(tmp2.copy(p).setY(p.y + 2.2), fwd, 7, Math.PI / 2, { hurt: 15, speed: 42, life: 1.3 });
           const f2 = fwd.clone();
-          for (let k = 1; k <= 6; k++) { const q = V().copy(p).addScaledVector(f2, k * 3.4); later(k * 0.04, () => { q.y = ground(q.x, q.z) + 0.3; burst(q, 1.9, { hurt: 13, push: 10, lift: 8, power: 0.5, quiet: k % 2 === 1 }); }); }
+          for (let k = 1; k <= 6; k++) { const q = V().copy(p).addScaledVector(f2, k * 3.4); later(k * 0.04, () => { q.y = ground(q.x, q.z) + 0.3; burst(q, 1.9, { hurt: 13, push: 10, lift: 8, power: 0.5, quiet: k % 2 === 1, phen: 'sickle' }); }); }
           shake = Math.max(shake, 0.8);
         }
         if (a.t >= a.dur) end();
@@ -1541,7 +1622,7 @@ export function createKing({ air, world, ruin, fx, fire, scene, camera, walker: 
         if (a.t < 0.18) faceT(10); else yaw += dt * 19 * sp;
         bladeW = [-0.9, 0.05, 0.35]; bladeSnap = 18; XW.A1R = { at: [-0.78, 1.45, 0.12], bend: [-0.3, -0.9, -0.3] }; xsnap = 18; W.hips = [0, -0.06, 0];
         for (const [key, at] of [['a', 0.3], ['b', 0.52], ['c', 0.74]]) if (once(key, at)) {
-          const c = mid(V()); const hit = entities.harm({ kind: 'blow', at: c, r: 4.6, amount: 14, push: 16, lift: 6, from: me, falloff: false }); if (hit.length) sparks(c, 12, 10, 3);
+          const c = mid(V()); const hit = entities.harm({ kind: 'blow', phenomenon: 'sickle', at: c, r: 4.6, amount: 14, push: 16, lift: 6, from: me, falloff: false }); if (hit.length) sparks(c, 12, 10, 3);
           const n = 5, a0 = Math.random() * TAU;
           for (let i = 0; i < n; i++) { const an = a0 + (i / n) * TAU; wave(V(me.pos.x + Math.sin(an) * 1.5, me.pos.y + 1.2, me.pos.z + Math.cos(an) * 1.5), V(Math.sin(an), 0, Math.cos(an)), 4.5, rnd(0.3), { hurt: 11, speed: 30, life: 1.0 }); }
           say('swing', { p: c, big: 1 });
@@ -1854,13 +1935,13 @@ export function createKing({ air, world, ruin, fx, fire, scene, camera, walker: 
     toggle() { return false; },
     get life() { return life / lifeMax; },
     get charge() { return phase === 'ritual' ? clamp(held / COMMIT, 0, 1) : 0; },
-    get locked() { return lockK || grabLock; },
+    get locked() { return lockK || (grabLock && foe === you); },
     /** Whoever plays, in his hand: { lean } how they lie, turned so about their middle; null when he has not got them. */
     get carried() { return carry.k > 0.002 ? carry : null; },
     /** Whether whoever plays is in his chains: kept where they stand, and on the ground. */
     get chained() { return chains.bound > 0 && foe === you; },
     get pace() { return 1; }, get fov() { return fovShown; },
-    get shake() { return foe === you ? shake : shake * 0.6 * Math.max(0, 1 - camera.position.distanceTo(me.pos) / 32); }, get white() { return white; },
+    get shake() { return foe === you ? shake : shake * 0.6 * Math.max(0, 1 - camera.position.distanceTo(me.pos) / 32); }, get white() { return foe === you ? white : 0; },
     /** How dim the day is by what he does (his sky full of seals; the Parting), 0 to 1. */
     get dark() { return Math.max(dark, dom.dark); },
     /** What colour the dimmed day is: gold under his kingdom, lapis under his sky of seals and his Parting. */
@@ -1943,7 +2024,7 @@ export function createKing({ air, world, ruin, fx, fire, scene, camera, walker: 
     stance(dt);
     const T = tPos(), d = flatTo(foe);
     // (they are in his chains: he comes for them and takes them, or the great lance does)
-    if (chains.take() && foe === you && (!act || HASTED.includes(act.kind))) { if (Math.random() < 0.6) begin('gatestep', { to: 'grab', then: 'seize' }); else begin('lance'); }
+    if (chains.take() && preyOf() && (!act || HASTED.includes(act.kind))) { if (Math.random() < 0.6) begin('gatestep', { to: 'grab', then: 'seize' }); else begin('lance'); }
     if (!act && still) { yaw += wrap(Math.atan2(T.x - me.pos.x, T.z - me.pos.z) - yaw) * Math.min(1, dt * 6); }
     else if (!act) {
       idleFor -= dt;

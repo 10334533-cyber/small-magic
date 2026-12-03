@@ -81,8 +81,9 @@ const GROWS = 0.12, GROWN = 2.2;
  * of them faster: what she does is made to be taken by whoever plays, a little at a time and often, and at the pace
  * of the rest he would be a quarter of an hour against her and never have learned two of them through (which is what
  * wakes him). So he has her fire and her hands by a minute and a half or so of her, and is awake against her.
+ * Gilgamesh's the same way: what his treasury throws, and his sickle.
  */
-const SLOWLY = { ember: 3.5, ash: 5, bident: 5.5, chain: 5.5, vespers: 5.5 };
+const SLOWLY = { ember: 3.5, ash: 5, bident: 5.5, chain: 5.5, vespers: 5.5, treasure: 0.7, sickle: 1.8, parting: 2 };
 /** How fast he learns, of everything (what he is shown counts for so much): four times more slowly than he did. */
 const ADAPT_PACE = 0.25;
 /** Where it is kept, from one visit to the next, whether he has been subjugated, and how he is to come. */
@@ -409,7 +410,7 @@ function createShikigami({ air, world, ruin, fx, fire, scene, camera, walker, en
   // a pit for Hollow Purple, holes for Zoltraak, and so on (mahoraga-body.js draws each its own way). Ten at most, the
   // faintest giving up its place; each fades of itself, the sooner the more he has learned of what made it, and
   // quickly once he has adapted to it. (Cuts are their own thing: `wounds`, above.) ----
-  const STAINS = 10, STAIN = { impact: 1, stand: 1, stone: 11, blast: 2, red: 2, nova: 2, void: 3, zoltraak: 4, blue: 5, gravity: 5, space: 6, cloth: 6, wind: 7, fire: 8, cold: 9, barrage: 10, ember: 8, bident: 4, chain: 1, vespers: 6, ash: 1, compline: 8 };
+  const STAINS = 10, STAIN = { impact: 1, stand: 1, stone: 11, blast: 2, red: 2, nova: 2, void: 3, zoltraak: 4, blue: 5, gravity: 5, space: 6, cloth: 6, wind: 7, fire: 8, cold: 9, barrage: 10, ember: 8, bident: 4, chain: 1, vespers: 6, ash: 1, compline: 8, treasure: 4, sickle: 4, parting: 8 };
   const stains = Array.from({ length: STAINS }, () => ({ k: 0, rate: 0.03, fresh: 0, kind: null }));
   function stainAt(kind, h, dealt) {
     const style = STAIN[kind];
