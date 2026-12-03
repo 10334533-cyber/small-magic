@@ -8,6 +8,8 @@ import { chromium } from 'playwright-core';
 const args = process.argv.slice(2);
 const val = (n, d) => { const i = args.indexOf(`--${n}`); return i >= 0 ? args[i + 1] : d; };
 const url = val('url', 'http://127.0.0.1:5550/'), out = val('out', 'shots/worldslash'), far = Number(val('far', '18'));
+// (--rate: stills to the second of the game's time: 120 is half speed when shown at 60. --jpg: stills as JPEG, quicker to take.)
+const rate = Number(val('rate', '60')), jpg = args.includes('--jpg');
 const before = Number(val('before', '1.1')), after = Number(val('after', '2.6')), W = Number(val('w', '1280')), H = Number(val('h', '720'));
 rmSync(out, { recursive: true, force: true }); mkdirSync(out, { recursive: true });
 const b = await chromium.launch({ executablePath: process.env.CHROME, headless: true, args: ['--mute-audio', '--ignore-gpu-blocklist', '--use-angle=d3d11', '--enable-gpu'] });
@@ -32,12 +34,12 @@ await p.evaluate(({ PX, PZ, far, side }) => {
 // (he makes ready for 1.56 s: what of that is not wanted is gone through unseen)
 const READY = 1.56, skip = Math.max(0, Math.round((READY - before) * 60));
 await p.evaluate((n) => window.lab.step(1 / 60, n), skip);
-const n = Math.round((before + after) * 60);
+const n = Math.round((before + after) * rate);
 let cutAt = -1;
 for (let i = 0; i < n; i++) {
-  const post = await p.evaluate(() => { window.lab.step(1 / 60, 1); return window.lab.mahoraga.post.on; });
+  const post = await p.evaluate((rate) => { window.lab.step(1 / rate, 1); const o = window.lab.mahoraga.post; return o.on && o.mode > 0; }, rate);
   if (post && cutAt < 0) cutAt = i;
-  await p.screenshot({ path: `${out}/f_${String(i).padStart(4, '0')}.png` });
+  await p.screenshot(jpg ? { path: `${out}/f_${String(i).padStart(4, '0')}.jpg`, type: 'jpeg', quality: 94 } : { path: `${out}/f_${String(i).padStart(4, '0')}.png` });
 }
 console.log(`${n} stills in ${out}; the cut at still ${cutAt}`);
 console.log(errors.length ? `ERRORS:\n${[...new Set(errors)].join('\n')}` : 'no errors on the page');
