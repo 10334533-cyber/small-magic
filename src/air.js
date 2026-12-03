@@ -14,10 +14,11 @@
 // And there is one clock, uNow, which everything that moves is a function of: it can be slowed, stopped or run back.
 import * as THREE from 'three';
 import { SIGIL } from './sigil.js';
-import { CITY } from './place.js';
+import { CITY, VALE } from './place.js';
 
 export const SUN = new THREE.Vector3(-0.5, 0.56, -0.66).normalize();
-export const MAP = { x0: -192, z0: -192, size: 384 };
+// (the square the ground's pictures are laid over: the meadow's, or the Vale's, thirty times it)
+export const MAP = VALE ? { x0: -1024, z0: -1024, size: 2048 } : { x0: -192, z0: -192, size: 384 };
 const lin = (hex, k = 1) => new THREE.Color(hex).multiplyScalar(k);
 
 export function createAir() {
@@ -30,7 +31,8 @@ export function createAir() {
     uSkyCol: { value: CITY ? lin('#7a66e0', 0.36) : lin('#7c92ff', 0.72) },
     uHaze: { value: lin(CITY ? '#231a3a' : '#8fbdf6') },
     uHazeSun: { value: lin(CITY ? '#352b52' : '#e9e2d2') },
-    uAirK: { value: CITY ? 0.0031 : 0.0044 },
+    // (the Vale is two kilometres across: its air is clearer, or nothing of it beyond the next hill would be seen)
+    uAirK: { value: CITY ? 0.0031 : VALE ? 0.0013 : 0.0044 },
     uWind: { value: new THREE.Vector4(0.86, 0.5, 0.55, 0) },
     uPush: { value: [new THREE.Vector4(0, 0, 1, 0), new THREE.Vector4(0, 0, 1, 0), new THREE.Vector4(0, 0, 1, 0), new THREE.Vector4(0, 0, 1, 0)] },
     uRide: { value: Array.from({ length: 16 }, () => new THREE.Matrix4()) },

@@ -12,20 +12,24 @@ import { ball, block, knead, put, roll, sstep } from '../shape.js';
 import { AIR, GROUND, MAP, SUN, shadowed } from '../air.js';
 import { createGrass, createFlowers } from '../grass.js';
 import { createPaint, createDabs, createSolids } from '../paint.js';
-import { CITY } from '../place.js';
+import { CITY, VALE } from '../place.js';
 import { PLAN, REACH, SKYLINE } from '../city.js';
+import { LAND, landHeight, landKind } from '../vale.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 const TAU = Math.PI * 2, C = (hex) => new THREE.Color(hex);
 // (under the city there is no water to dig down to: it lies lower than any hole can go)
 export const WATER = CITY ? -3.0 : -0.14;
-const HOME = [0, -4], EDGE = CITY ? PLAN.EDGE : 135;
+// (the Vale is the meadow at the middle of a country thirty times its size: the same home, and far further to go)
+const HOME = [0, -4], EDGE = CITY ? PLAN.EDGE : VALE ? LAND.edge : 135;
 const CIRCLE = [5, -31], POND = [19, 5, 7.5];
 // (hills: the first at the meadow's north end, behind the hamlet, to stand on above its roofs; the rest about the
 // meadow, further out, some high and steep. Each: where, how far its foot is, how high. A keep stands on the south-east one.)
-const HILLS = [[4, 72, 27, 9], [-78, 58, 30, 16], [74, 72, 28, 14], [-82, -48, 32, 18], [64, -62, 30, 20], [0, -98, 26, 12], [-118, 6, 22, 10], [118, 4, 24, 13]];
+// (The Vale's are its file's: the meadow's own seven, its many more (longer one way than the other, so each is given
+// room), its tableland and its massif.)
+const HILLS = VALE ? [...LAND.hills.map(([x, z, r, h], k) => [x, z, k < 7 ? r : r * 2.2, h]), [LAND.table[0], LAND.table[1], LAND.table[2] + 40, LAND.table[3]], [LAND.massif[0], LAND.massif[1], LAND.massif[2], LAND.massif[3]]] : [[4, 72, 27, 9], [-78, 58, 30, 16], [74, 72, 28, 14], [-82, -48, 32, 18], [64, -62, 30, 20], [0, -98, 26, 12], [-118, 6, 22, 10], [118, 4, 24, 13]];
 /** Whether a place is on a hill: the land the Cleave cuts. */
-const onHill = (x, z) => HILLS.some(([hx, hz, r]) => Math.hypot(x - hx, z - hz) < r + 3);
+const onHill = (x, z) => (VALE ? landHeight(x, z) > 6.5 : HILLS.some(([hx, hz, r]) => Math.hypot(x - hx, z - hz) < r + 3));
 const STREAM = [[-140, 22], [-70, 12], [-34, 7], [-14, 2.5], [0, 4.5], [10, 3.5], [19, 5], [34, 1], [60, -8], [140, -24]];
 const WAY = [[0, 36], [-1, 26], [-3, 16], [-1.5, 8], [0, 4.5], [1.5, -2], [0.5, -12], [3, -22], [5, -30]];
 const STEPS = [[-0.9, 6.3], [-0.4, 5.2], [0.1, 4.2], [0.5, 3.2], [0.9, 2.3]];
@@ -49,10 +53,43 @@ const streamLine = new THREE.CatmullRomCurve3(STREAM.map(([x, z]) => V(x, 0, z))
 const wayLine = new THREE.CatmullRomCurve3(WAY.map(([x, z]) => V(x, 0, z))).getPoints(60).map((p) => [p.x, p.z]);
 const nearStream = along(streamLine), nearWay = along(wayLine);
 /** How far inside the water's edge (x, z) is: above 0 in the stream or the pond. */
-const wet = (x, z) => CITY ? -99 : Math.max(1.7 - nearStream(x, z), POND[2] - Math.hypot(x - POND[0], z - POND[1]) + 1.2 * noise(x * 0.3, z * 0.3));
+// The Vale's running waters (its river, the water out of its lake, the one down its gorge): how far inside the edge
+// of the nearest each place is, kept for every cell near one. They are walked along once, and what is about them
+// marked: so their banks are as fine as the ground's own cells, which the file's heights (two metres apart) are not.
+// (How wide each is: tools/vale-map.py has the same, for the land was shaped about them there.)
+let runs = null;
+const RUN_N = VALE ? 2048 : 1, RUN_CELL = MAP.size / RUN_N;
+function running(x, z) {
+  if (!runs) {
+    runs = new Float32Array(RUN_N * RUN_N).fill(-99);
+    const half = { river: (px, pz) => 1.7 + 4.3 * sstep(110, 330, Math.hypot(px - HOME[0], pz - HOME[1])), outflow: () => 5.5, gorge: (px, pz) => 2.2 + 1.6 * sstep(100, 300, pz) };
+    for (const [name, line] of Object.entries(LAND.waters)) for (let q = 1; q < line.length; q++) {
+      const [ax, az] = line[q - 1], [bx, bz] = line[q], l = Math.hypot(bx - ax, bz - az), steps = Math.max(1, Math.ceil(l / 0.4));
+      for (let s = 0; s <= steps; s++) {
+        // (away from the meadow no water runs straight nor keeps one width: it wanders a few metres to either side of its line, and is here broad and there narrow)
+        const lx = ax + ((bx - ax) * s) / steps, lz = az + ((bz - az) * s) / steps, wild = sstep(120, 200, Math.hypot(lx - HOME[0], lz - HOME[1])), off = wild * 7 * (noise(lx * 0.045 + 31, lz * 0.045 + 7) + 0.35 * noise(lx * 0.13, lz * 0.13 + 3));
+        const px = lx - ((bz - az) / l) * off, pz = lz + ((bx - ax) / l) * off, hw = half[name](px, pz) * (1 + wild * 0.7 * noise(lx * 0.06 + 5, lz * 0.06 + 19)), r = hw + 4;
+        const i0 = Math.max(0, Math.floor((px - r - MAP.x0) / RUN_CELL)), i1 = Math.min(RUN_N - 1, Math.ceil((px + r - MAP.x0) / RUN_CELL)), j0 = Math.max(0, Math.floor((pz - r - MAP.z0) / RUN_CELL)), j1 = Math.min(RUN_N - 1, Math.ceil((pz + r - MAP.z0) / RUN_CELL));
+        for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) { const v = hw - Math.hypot(MAP.x0 + (i + 0.5) * RUN_CELL - px, MAP.z0 + (j + 0.5) * RUN_CELL - pz); if (v > runs[j * RUN_N + i]) runs[j * RUN_N + i] = v; }
+      }
+    }
+  }
+  const u = (x - MAP.x0) / RUN_CELL - 0.5, v = (z - MAP.z0) / RUN_CELL - 0.5, i = Math.floor(u), j = Math.floor(v);
+  if (i < 0 || j < 0 || i >= RUN_N - 1 || j >= RUN_N - 1) return -99;
+  const fu = u - i, fv = v - j, k = j * RUN_N + i, a = runs[k], b = runs[k + 1], c = runs[k + RUN_N], d = runs[k + RUN_N + 1];
+  if (a < -50 && b < -50 && c < -50 && d < -50) return -99;
+  // (at the rim of what was marked, where a corner knows nothing, the least of what the others know)
+  const low = Math.min(a < -50 ? 9 : a, b < -50 ? 9 : b, c < -50 ? 9 : c, d < -50 ? 9 : d) - 1.5, A = a < -50 ? low : a, B = b < -50 ? low : b, Cc = c < -50 ? low : c, D = d < -50 ? low : d;
+  const w = (A * (1 - fu) + B * fu) * (1 - fv) + (Cc * (1 - fu) + D * fu) * fv;
+  return Math.max(w, POND[2] - Math.hypot(x - POND[0], z - POND[1]) + 1.2 * noise(x * 0.3, z * 0.3));
+}
+// (the Vale's waters are its running ones, and wherever its land was made lower than the water (its lake, its mere): the further under, the further in)
+const wet = (x, z) => CITY ? -99 : VALE ? Math.max(running(x, z), (WATER + 0.3 - landHeight(x, z)) * 2.2) : Math.max(1.7 - nearStream(x, z), POND[2] - Math.hypot(x - POND[0], z - POND[1]) + 1.2 * noise(x * 0.3, z * 0.3));
 
 function raw(x, z) {
   // (the city: level, above any water, and hills far off about it to close the view)
+  // (the Vale: as it was made in Blender; the stepping stones of the ford as ever)
+  if (VALE) { let h = landHeight(x, z); const ws = running(x, z); if (ws > -3.4) { const soft = sstep(130, 220, Math.hypot(x - HOME[0], z - HOME[1])), bed = sstep(-1.5 - 1.8 * soft, 1.0, ws + soft * 0.9 * noise(x * 0.4, z * 0.4)); h = h * (1 - bed) - 0.8 * bed; } if (x > -2 && x < 2 && z > 1 && z < 8) for (const [sx, sz] of STEPS) { const d = Math.hypot(x - sx, z - sz); if (d < 0.7) h = Math.max(h, WATER + 0.1 - 0.9 * sstep(0.42, 0.7, d)); } return h; }
   if (CITY) { const r = Math.hypot(x - HOME[0], z - HOME[1]); return 0.6 + sstep(PLAN.FLAT, PLAN.FLAT + 240, r) * (14 + 20 * noise(x * 0.0042 + 11, z * 0.0042) + 7 * noise(x * 0.012, z * 0.012 + 3)); }
   const w = wet(x, z), r = Math.hypot(x - HOME[0], z - HOME[1]);
   // (the land lies low and level by the water, and rolls away from it)
@@ -71,7 +108,9 @@ function raw(x, z) {
 
 // The ground can be dug. How far each place has been moved from how it was made (m): below 0 dug out, above 0 heaped
 // up. One number for each cell of the picture of its height, read between cells as the picture is.
-const DN = 768, DCELL = MAP.size / DN, dugMap = new Float32Array(DN * DN), bareMap = new Float32Array(DN * DN);
+// (The Vale's cells are a metre across, not half of one: thirty times the ground at the meadow's fineness would be
+// more than a card will hold.)
+const DN = VALE ? 2048 : 768, DCELL = MAP.size / DN, dugMap = new Float32Array(DN * DN), bareMap = new Float32Array(DN * DN);
 // The ground's two maps (tHeight, tKind) are sent to the card again when they change: the whole of each, or, for a
 // hole or a furrow, only the rows of it that were changed (a few dozen short rows, and not 768 by 768 every time the
 // ground is struck). Whatever else changes them sends the whole, and a whole asked for in a frame wins over its rows.
@@ -101,16 +140,24 @@ export function dugAt(x, z) {
 }
 
 // Where something is built the ground is made level for it, easing back into the meadow round about (structures.js).
-let levelled = false;
+// (Where there are many of them, as in the Vale, each place asks only those near it: the map is cut in squares, and
+// each square keeps the few whose easing reaches into it.)
+let levelled = false, padsBy = null;
+const PG = 48, padKey = (x, z) => Math.floor(x / PG) * 4096 + Math.floor(z / PG);
 export function ground(x, z) {
   if (!levelled) {
     levelled = true;
     const groups = {};
     for (const p of PADS) { p.y = raw(p.x, p.z); (groups[p.group ?? p.name] ??= []).push(p); }
     for (const list of Object.values(groups)) { const y = list.reduce((a, p) => a + p.y, 0) / list.length; for (const p of list) p.y = y; }
+    if (PADS.length > 16) {
+      padsBy = new Map();
+      for (const p of PADS) for (let i = Math.floor((p.x - p.hx - p.fall) / PG); i <= Math.floor((p.x + p.hx + p.fall) / PG); i++) for (let j = Math.floor((p.z - p.hz - p.fall) / PG); j <= Math.floor((p.z + p.hz + p.fall) / PG); j++) { const key = i * 4096 + j; if (!padsBy.has(key)) padsBy.set(key, []); padsBy.get(key).push(p); }
+    }
   }
   let h = raw(x, z);
-  for (const p of PADS) { const d = Math.hypot(Math.max(Math.abs(x - p.x) - p.hx, 0), Math.max(Math.abs(z - p.z) - p.hz, 0)); if (d < p.fall) h += (p.y - h) * (1 - sstep(0, p.fall, d)); }
+  const near = padsBy ? padsBy.get(padKey(x, z)) : PADS;
+  if (near) for (const p of near) { const d = Math.hypot(Math.max(Math.abs(x - p.x) - p.hx, 0), Math.max(Math.abs(z - p.z) - p.hz, 0)); if (d < p.fall) h += (p.y - h) * (1 - sstep(0, p.fall, d)); }
   return dugAny ? h + dugAt(x, z) : h;
 }
 const laneLines = LANES.map((l) => along(new THREE.CatmullRomCurve3(l.map(([x, z]) => V(x, 0, z))).getPoints(24).map((p) => [p.x, p.z])));
@@ -123,7 +170,9 @@ const EARTH = (CITY ? ['#141518', '#55565b', '#8d8a83', '#47464a'] : ['#3a2b20',
 
 export async function createWorld({ air, scene, say, turn, grade = null }) {
   const U = air.uniforms, group = new THREE.Group(), R = rng(4242), any = (list) => list[Math.floor(R() * list.length)];
-  const paint = createPaint(air), dabs = createDabs(paint.leaf, paint.leafDepth), solids = createSolids(paint.solid, paint.solidDepth);
+  const paint = createPaint(air);
+  // (what is being added to: the meadow's own leaves and solids; or, while the Vale's woods are planted, those of the square of them in hand)
+  let dabs = createDabs(paint.leaf, paint.leafDepth), solids = createSolids(paint.solid, paint.solidDepth);
   const colliders = [], crowns = [], tmp = new THREE.Color(), nrm = V(0, 1, 0);
   let seed = 10, kindMap = null, heightData = null;
   const madeAt = new Float32Array(DN * DN);
@@ -317,9 +366,30 @@ export async function createWorld({ air, scene, say, turn, grade = null }) {
   await turn();
   {
     const N = DN, h = heightData = new Uint16Array(N * N * 4), kind = kindMap = new Uint8Array(N * N * 4);
+    // (the Vale's streets and its path are walked along once, and the ground under them marked: asking of each of
+    // four million cells how far it is from every street would take the morning)
+    let trod = null;
+    if (VALE) {
+      trod = new Float32Array(N * N);
+      const stamp = (x, z, r, soft) => {
+        const i0 = Math.max(0, Math.floor((x - r - MAP.x0) / DCELL)), i1 = Math.min(N - 1, Math.ceil((x + r - MAP.x0) / DCELL)), j0 = Math.max(0, Math.floor((z - r - MAP.z0) / DCELL)), j1 = Math.min(N - 1, Math.ceil((z + r - MAP.z0) / DCELL));
+        for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) { const cx = MAP.x0 + (i + 0.5) * DCELL, cz = MAP.z0 + (j + 0.5) * DCELL, d = Math.hypot(cx - x, cz - z) + soft * noise(cx * 0.6, cz * 0.6), v = sstep(r, r * 0.4, d); if (v > trod[j * N + i]) trod[j * N + i] = v; }
+      };
+      const walkLine = (line, r) => { for (let q = 1; q < line.length; q++) { const [ax, az] = line[q - 1], [bx, bz] = line[q], l = Math.hypot(bx - ax, bz - az), steps = Math.max(1, Math.ceil(l / 0.5)); for (let s = 0; s <= steps; s++) stamp(ax + ((bx - ax) * s) / steps, az + ((bz - az) * s) / steps, r, 0.35); } };
+      for (const [name, line] of Object.entries(LAND.streets)) walkLine(line, name === 'high' || name === 'cross' ? 2.4 : 1.8);
+      walkLine(LAND.way, 1.5);
+      stamp(LAND.square[0], LAND.square[1], LAND.square[2] + 2, 1.5);
+    }
     for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
       const x = MAP.x0 + ((i + 0.5) / N) * MAP.size, z = MAP.z0 + ((j + 0.5) / N) * MAP.size, k = (j * N + i) * 4, y = ground(x, z);
       madeAt[j * N + i] = y; h[(j * N + i) * 4] = THREE.DataUtils.toHalfFloat(y);
+      if (VALE) {
+        // (the Vale: its ways, its shores, flowers where they were sown, grass but for rock and the deep of the woods; tilled ground bare in strips)
+        const rock = landKind(x, z, 0), wood = landKind(x, z, 1), till = landKind(x, z, 3), dry = sstep(WATER + 0.05, WATER + 0.35, y);
+        const bare = sstep(0.25, 0.6, rock), path = Math.max(trod[j * N + i], 0.75 * till) * dry, shore = sstep(WATER + 0.75, WATER + 0.2, y);
+        kind[k] = path * 255; kind[k + 1] = shore * 255; kind[k + 2] = landKind(x, z, 2) * (1 - path) * (1 - shore) * (1 - bare) * 255; kind[k + 3] = (1 - path) * sstep(WATER + 0.02, WATER + 0.22, y) * (1 - 0.45 * wood) * (1 - bare) * 255;
+        continue;
+      }
       // the path, the lanes that leave it for each door, and the yards trodden bare
       const lane = Math.max(sstep(0.95, 0.35, nearLane(x, z) + 0.3 * noise(x * 0.7 + 9, z * 0.7)), 0.8 * sstep(-0.1, 0.6, inside(YARDS, x, z) + 0.5 * noise(x * 0.8, z * 0.8)));
       const path = Math.max(sstep(1.25, 0.5, nearWay(x, z) + 0.35 * noise(x * 0.6, z * 0.6)), lane) * sstep(WATER + 0.05, WATER + 0.35, y), w = wet(x, z);
@@ -337,7 +407,7 @@ export async function createWorld({ air, scene, say, turn, grade = null }) {
     for (const t of [U.tHeight.value, U.tKind.value]) { t.userData.all = true; t.onUpdate = () => { t.userData.all = false; }; }
   }
   // what has been done to the ground: nothing yet. Magic writes here.
-  const STATE = 384, state = new Uint8Array(STATE * STATE * 4), stateTex = new THREE.DataTexture(state, STATE, STATE, THREE.RGBAFormat, THREE.UnsignedByteType);
+  const STATE = VALE ? 1024 : 384, state = new Uint8Array(STATE * STATE * 4), stateTex = new THREE.DataTexture(state, STATE, STATE, THREE.RGBAFormat, THREE.UnsignedByteType);
   stateTex.magFilter = stateTex.minFilter = THREE.LinearFilter;
   stateTex.needsUpdate = true;
   U.tState.value = stateTex;
@@ -415,17 +485,34 @@ export async function createWorld({ air, scene, say, turn, grade = null }) {
   await turn();
   // (the land near by has a point for each cell of the picture of its height, and is set where the picture says as it
   // is drawn: so what is dug out of it, or heaped on it, is seen at once and costs nothing more)
-  const landNear = new THREE.PlaneGeometry(MAP.size - DCELL, MAP.size - DCELL, DN - 1, DN - 1).rotateX(-Math.PI / 2);
-  landNear.deleteAttribute('uv');
+  // The Vale's is too much for one sheet (four million points): it is laid in squares, a hundred and twenty-eight
+  // cells a side, each drawn as finely as how far off it is asks (every cell, every second, fourth, eighth,
+  // sixteenth), and not at all when it is out of sight. Each has a skirt hung down from its edge, so that where a
+  // fine square meets a coarse one nothing shows through between them.
+  const CHUNK = 128, LODS = [1, 2, 4, 8, 16];
+  const landNear = VALE ? null : new THREE.PlaneGeometry(MAP.size - DCELL, MAP.size - DCELL, DN - 1, DN - 1).rotateX(-Math.PI / 2);
+  landNear?.deleteAttribute('uv');
+  const chunkGeo = (step) => {
+    const n = CHUNK / step, pos = [], skirt = [], index = [], W2 = n + 3, at = (i, j) => (j + 1) * W2 + i + 1;
+    // (a ring of points more all round: the same places as the edge, hung lower)
+    for (let j = -1; j <= n + 1; j++) for (let i = -1; i <= n + 1; i++) { const e = i < 0 || j < 0 || i > n || j > n; pos.push(Math.min(n, Math.max(0, i)) * step * DCELL, 0, Math.min(n, Math.max(0, j)) * step * DCELL); skirt.push(e ? 1.5 + 1.2 * step : 0); }
+    for (let j = -1; j <= n; j++) for (let i = -1; i <= n; i++) index.push(at(i, j), at(i, j + 1), at(i + 1, j), at(i + 1, j), at(i, j + 1), at(i + 1, j + 1));
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('aSkirt', new THREE.Float32BufferAttribute(skirt, 1)); g.setIndex(index);
+    // (how high the land in it stands is not known here: a ball about all it could be)
+    g.boundingSphere = new THREE.Sphere(V(CHUNK * DCELL / 2, 55, CHUNK * DCELL / 2), Math.hypot(CHUNK * DCELL * 0.71, 75));
+    return g;
+  };
   const landMat = (near) => {
     const m = shadowed(air, {
       key: `land-${near}`,
-      vertexPars: 'varying vec3 vWorld; varying vec3 vNw;',
+      vertexPars: `varying vec3 vWorld; varying vec3 vNw;${near === 'square' ? ' attribute float aSkirt;' : ''}`,
       vertex: near ? /* glsl */ `#include <begin_vertex>
-  vec2 lUv = mapUv(position.xz); float lE = 1.0 / ${DN}.0;
-  transformed.y = texture2D(tHeight, lUv).r;
+  vec3 lAt = ${near === 'square' ? '(modelMatrix * vec4(position, 1.0)).xyz' : 'position'};
+  vec2 lUv = mapUv(lAt.xz); float lE = 1.0 / ${DN}.0;
+  transformed.y = texture2D(tHeight, lUv).r${near === 'square' ? ' - aSkirt' : ''};
   float lhx = texture2D(tHeight, lUv + vec2(lE, 0.0)).r - texture2D(tHeight, lUv - vec2(lE, 0.0)).r, lhz = texture2D(tHeight, lUv + vec2(0.0, lE)).r - texture2D(tHeight, lUv - vec2(0.0, lE)).r;
-  vWorld = transformed; vNw = normalize(vec3(-lhx, 2.0 * uMap.w * lE, -lhz));` : '#include <begin_vertex>\n  vWorld = position; vNw = normal;',
+  vWorld = vec3(lAt.x, transformed.y, lAt.z); vNw = normalize(vec3(-lhx, 2.0 * uMap.w * lE, -lhz));` : '#include <begin_vertex>\n  vWorld = position; vNw = normal;',
       fragmentPars: 'varying vec3 vWorld; varying vec3 vNw;',
       fragment: /* glsl */ `
   vec2 xz = vWorld.xz, uv = mapUv(xz);
@@ -442,6 +529,16 @@ export async function createWorld({ air, scene, say, turn, grade = null }) {
   lCol = mix(lCol, mix(uAsh * 0.7, vec3(0.2, 0.19, 0.18), smoothstep(0.4, 0.72, aNoise(xz * 1.9 + 11.0)) * 0.7 * lSt.r), max(lSt.r, min(1.0, lSt.b * 1.7)) * 0.92);
   lCol = mix(lCol, uEarth * (0.82 + 0.36 * smoothstep(0.3, 0.7, aNoise(xz * 1.3))), lKind.r);
   lCol = mix(lCol, mix(uSand, uEarth * 0.55, smoothstep(0.3, 0.8, aNoise(xz * 0.8))), lKind.g);
+  ${VALE ? `{
+    // (the Vale's steep and high ground is rock: grey, bedded, paler in bands; and snow lies on the heights, where it is not too steep to lie)
+    float vSteep = 1.0 - normalize(vNw).y, vHigh = vWorld.y;
+    float vRock = clamp(smoothstep(0.17, 0.3, vSteep + 0.06 * (aNoise(xz * 0.35) - 0.5)) + smoothstep(60.0, 94.0, vHigh + 10.0 * (aNoise(xz * 0.03) - 0.5)) * 0.85, 0.0, 1.0);
+    vec3 vStone = mix(vec3(0.3, 0.3, 0.33), vec3(0.58, 0.55, 0.5), smoothstep(0.3, 0.7, aNoise(vec2(xz.x * 0.07 + xz.y * 0.05, vHigh * 0.6)) * 0.6 + aNoise(xz * 0.9) * 0.4));
+    vStone *= 0.84 + 0.3 * aNoise(xz * 3.1);
+    lCol = mix(lCol, vStone, vRock * (1.0 - lKind.r) * (1.0 - lKind.g));
+    float vSnow = smoothstep(94.0, 106.0, vHigh + 7.0 * (aNoise(xz * 0.05 + 3.0) - 0.5)) * (1.0 - smoothstep(0.4, 0.6, vSteep));
+    lCol = mix(lCol, vec3(0.92, 0.95, 1.0), vSnow);
+  }` : ''}
   // (the city: its ground is asphalt, pavement and lots, worked out here from where it is (city.js, its plan): two
   // avenues crossing at the middle in a scramble crossing, its stripes across each arm and corner to corner over
   // it, and streets every eighty metres, with their own stripes where they meet. It is night: what light lies on
@@ -548,16 +645,38 @@ export async function createWorld({ air, scene, say, turn, grade = null }) {
     });
     return m;
   };
+  const squares = [];
   {
-    const near = new THREE.Mesh(landNear, landMat(true));
-    near.receiveShadow = true; near.frustumCulled = false;
-    const fg = new THREE.PlaneGeometry(1800, 1800, 300, 300).rotateX(-Math.PI / 2), p = fg.attributes.position;
-    for (let i = 0; i < p.count; i++) p.setY(i, ground(p.getX(i), p.getZ(i)) - 0.25);
+    if (VALE) {
+      const geos = LODS.map(chunkGeo), mat = landMat('square'), side = DN / CHUNK;
+      for (let j = 0; j < side; j++) for (let i = 0; i < side; i++) {
+        const m = new THREE.Mesh(geos[LODS.length - 1], mat);
+        m.position.set(MAP.x0 + (i * CHUNK + 0.5) * DCELL, 0, MAP.z0 + (j * CHUNK + 0.5) * DCELL); m.updateMatrix(); m.matrixAutoUpdate = false; m.updateMatrixWorld(true);
+        m.receiveShadow = true; m.frustumCulled = true;
+        squares.push({ m, geos, cx: m.position.x + CHUNK * DCELL / 2, cz: m.position.z + CHUNK * DCELL / 2, lod: LODS.length - 1 });
+        group.add(m);
+      }
+    } else {
+      const near = new THREE.Mesh(landNear, landMat(true));
+      near.receiveShadow = true; near.frustumCulled = false;
+      group.add(near);
+    }
+    // (beyond the square the pictures are laid over: land that is only seen. The Vale's goes on a long way past its mountains.)
+    const wide = VALE ? 6400 : 1800, fg = new THREE.PlaneGeometry(wide, wide, 300, 300).rotateX(-Math.PI / 2), p = fg.attributes.position;
+    for (let i = 0; i < p.count; i++) { const x = p.getX(i), z = p.getZ(i); p.setY(i, VALE ? ground(x, z) - 0.6 + 26 * sstep(0, 900, Math.max(Math.abs(x), Math.abs(z)) - MAP.size / 2) * (noise(x * 0.004 + 3, z * 0.004) + 0.4) : ground(x, z) - 0.25); }
     fg.computeVertexNormals();
     const far = new THREE.Mesh(fg, landMat(false));
     far.frustumCulled = false;
-    group.add(near, far);
+    group.add(far);
   }
+  /** Each square of the Vale's land, as fine as it need be from where the eye is. */
+  const landFrame = (eye) => {
+    const half = CHUNK * DCELL * 0.71;
+    for (const s of squares) {
+      const d = Math.hypot(eye.x - s.cx, eye.z - s.cz) - half, lod = d < 90 ? 0 : d < 230 ? 1 : d < 480 ? 2 : d < 950 ? 3 : 4;
+      if (lod !== s.lod) { s.lod = lod; s.m.geometry = s.geos[lod]; }
+    }
+  };
   // What is cut off the land (see `cap`): painted as the land is. On top, the green the meadow is where it came from,
   // as grass is seen from a little way off; beneath, and where it thins to nothing at its edge, the layers of the earth.
   const capMat = shadowed(air, {
@@ -590,7 +709,7 @@ export async function createWorld({ air, scene, say, turn, grade = null }) {
 
   // ============================================================================================================= water
   {
-    const water = new THREE.Mesh(new THREE.CircleGeometry(270, 120).rotateX(-Math.PI / 2).translate(0, WATER, 0), new THREE.ShaderMaterial({
+    const water = new THREE.Mesh(new THREE.CircleGeometry(VALE ? 1500 : 270, 120).rotateX(-Math.PI / 2).translate(0, WATER, 0), new THREE.ShaderMaterial({
       uniforms: { ...Object.fromEntries(Object.keys(U).map((k) => [k, U[k]])), uDeep: { value: C('#2a78a4') }, uShallow: { value: C('#6fd0c4') }, uSkyLow: { value: C('#b9e2ff') }, uSkyHigh: { value: C('#3f86ea') } },
       vertexShader: /* glsl */ `varying vec3 vWorld; void main() { vWorld = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
       fragmentShader: AIR + GROUND + /* glsl */ `
@@ -704,8 +823,9 @@ export async function createWorld({ air, scene, say, turn, grade = null }) {
       // (the middle of the crown is one part; each bough that reaches out from it is another)
       core = newPart({ kind: 'crown', c: [mid.x, mid.y + spread * 0.5, mid.z], side: spread * 1.0, to: stem.ids[3], at: [top.x, top.y, top.z] });
       colliders.push({ x, z, r: r0 + 0.25, tree: growing });
-    } else solids.add(roll([V(x, y0, z), top], (t) => r0 * (1.2 - 0.8 * t), { around: 6, every: 1.5 }), bark, { bark: true, scale: 5 });
-    const boughs = far ? 4 : 7, opts = far ? { leaf: 0.42, dens: 34 } : {};
+    } else solids.add(roll([V(x, y0, z), top], (t) => r0 * (1.2 - 0.8 * t), { around: far === 2 ? 4 : 6, every: far === 2 ? 3 : 1.5 }), bark, { bark: true, scale: 5 });
+    // (one of a wood (far 2): there are thousands, so each is a few broad touches: a top and two boughs)
+    const boughs = far === 2 ? 2 : far ? 4 : 7, opts = far === 2 ? { leaf: 0.95, dens: 7 } : far ? { leaf: 0.42, dens: 34 } : {};
     clump(top.clone().add(V(0, spread * 0.55, 0)), spread * 0.52, pal, mid, opts, core);
     if (!far) for (let i = 0; i < 3; i++) clump(top.clone().add(V((R() - 0.5) * spread * 0.9, spread * (0.5 + 0.3 * R()), (R() - 0.5) * spread * 0.9)), spread * 0.36, pal, mid, opts, core);
     for (let i = 0; i < boughs; i++) {
@@ -721,7 +841,7 @@ export async function createWorld({ air, scene, say, turn, grade = null }) {
       clump(end, spread * (0.4 + 0.12 * R()), pal, mid, opts, bough);
       if (!far) clump(V(end.x + (R() - 0.5) * spread * 0.5, end.y + spread * (0.22 + 0.2 * R()), end.z + (R() - 0.5) * spread * 0.5), spread * (0.3 + 0.1 * R()), pal, mid, opts, bough);
     }
-    for (let i = 0; i < (far ? 2 : 4); i++) clump(V(mid.x + (R() - 0.5) * spread * 0.9, mid.y + spread * (0.3 + 0.3 * R()), mid.z + (R() - 0.5) * spread * 0.9), spread * (0.34 + 0.1 * R()), pal, mid, opts, core);
+    for (let i = 0; i < (far === 2 ? 0 : far ? 2 : 4); i++) clump(V(mid.x + (R() - 0.5) * spread * 0.9, mid.y + spread * (0.3 + 0.3 * R()), mid.z + (R() - 0.5) * spread * 0.9), spread * (0.34 + 0.1 * R()), pal, mid, opts, core);
     end();
   }
   /** A pine: a tall dark stem, tiers of boughs that droop and lift at their ends, bare stubs low down. */
@@ -737,17 +857,17 @@ export async function createWorld({ air, scene, say, turn, grade = null }) {
       for (const t of [0.3, 0.5, 0.7, 0.88]) growing.clumps.push([x, y0 + h * t, z, (1 - t) * h * 0.28 + 0.6, stem.at(y0 + h * t)]);
       colliders.push({ x, z, r: r0 + 0.25, tree: growing });
     } else solids.add(knead(roll(pts, rad, { around: 6, every: 1.5 }), 0.02, 2.5, seed++), '#6a4030', { bark: true, scale: 12, moss: 0.2 });
-    const tiers = Math.round(h * 0.95), from = 0.2;
+    const wood = far === 2, tiers = wood ? Math.max(4, Math.round(h * 0.36)) : Math.round(h * 0.95), from = 0.2;
     for (let k = 0; k < tiers; k++) {
-      const t = k / (tiers - 1), y = y0 + h * (from + (1 - from) * t), reach = (1 - t) ** 0.85 * h * 0.3 + 0.5, arms = far ? 5 : 7 + Math.floor(R() * 2);
+      const t = k / (tiers - 1), y = y0 + h * (from + (1 - from) * t), reach = (1 - t) ** 0.85 * h * 0.3 + 0.5, arms = wood ? 4 : far ? 5 : 7 + Math.floor(R() * 2);
       dabs.part = stem ? stem.at(y) : 0;
       for (let j = 0; j < arms; j++) {
-        const a = (j / arms) * TAU + k * 0.9 + R() * 0.5, dx = Math.cos(a), dz = Math.sin(a), len = reach * (0.75 + 0.4 * R()), steps = Math.max(3, Math.round(len / (far ? 0.8 : 0.27)));
+        const a = (j / arms) * TAU + k * 0.9 + R() * 0.5, dx = Math.cos(a), dz = Math.sin(a), len = reach * (0.75 + 0.4 * R()), steps = wood ? Math.max(2, Math.round(len / 1.7)) : Math.max(3, Math.round(len / (far ? 0.8 : 0.27)));
         for (let s = 1; s <= steps; s++) {
           const u = s / steps, out = len * u, droop = -len * 0.34 * Math.sin(u * 2.4) + len * 0.1 * u * u;
           nrm.set(dx * 0.6, 0.75, dz * 0.6).normalize();
           ramp(PINE, (0.25 + 0.55 * u + 0.25 * (R() - 0.5)) * (0.7 + 0.3 * (nrm.dot(SUN) * 0.5 + 0.5)));
-          const w = (far ? 1.0 : 0.44) * (1.05 - 0.4 * u) * (0.85 + 0.3 * R());
+          const w = (wood ? 1.9 : far ? 1.0 : 0.44) * (1.05 - 0.4 * u) * (0.85 + 0.3 * R());
           // (the bough itself, under its needles: a dark flat mass, so that a pine is a solid thing and not a haze of lines)
           if (s % 2 === 1 || far) { const body = PINE.ramp[0].clone().lerp(PINE.ramp[1], 0.3 + 0.5 * u); dabs.add(x + dx * out * 0.96, y + droop - 0.1, z + dz * out * 0.96, { w: w * 1.15, h: w * 0.42, turn: (R() - 0.5) * 0.3, seed: R(), kind: 2, colour: body, normal: nrm.clone(), inner: 0.4 + 0.5 * u, sway: 0.3 + 0.5 * u }); }
           dabs.add(x + dx * out + (R() - 0.5) * 0.15, y + droop + (R() - 0.5) * 0.1, z + dz * out + (R() - 0.5) * 0.15, { w, h: w * 1.05, turn: (R() - 0.5) * 0.7, seed: R(), kind: 1, colour: tmp, normal: nrm.clone(), inner: 0.45 + 0.55 * u, sway: 0.3 + 0.5 * u });
@@ -869,13 +989,42 @@ export async function createWorld({ air, scene, say, turn, grade = null }) {
     world_.atlas = atlas;
   }
 
+  // ========================================================================================================= the Vale's woods
+  // Its trees and its boulders are where its file has them: thousands of them, so they are made in squares of a
+  // quarter of a kilometre, each square its own leaves and its own solids, and a square that is out of sight is not
+  // drawn. They are things to see and to walk round, each a few broad touches; magic does not reach them yet (the
+  // trees it can burn, freeze and break are the meadow's own, at the middle).
+  const woods = [];
+  if (VALE) {
+    say('Planting the woods');
+    await turn();
+    const T = LAND.trees, K = LAND.rocks, CW = 256, by = new Map(), keepD = dabs, keepS = solids;
+    const sq = (x, z) => { const i = Math.floor((x - MAP.x0) / CW), j = Math.floor((z - MAP.z0) / CW), key = j * 64 + i; if (!by.has(key)) by.set(key, { i, j, trees: [], rocks: [] }); return by.get(key); };
+    for (let q = 0; q < T.length; q += 4) sq(T[q], T[q + 1]).trees.push(q);
+    for (let q = 0; q < K.length; q += 3) sq(K[q], K[q + 1]).rocks.push(q);
+    let done = 0;
+    for (const c of by.values()) {
+      dabs = createDabs(paint.leaf, paint.leafDepth); solids = createSolids(paint.solid, paint.solidDepth);
+      for (const q of c.trees) {
+        const x = T[q], z = T[q + 1], h = T[q + 2];
+        if (T[q + 3] > 0.5) pine(x, z, h, 2); else tree(x, z, { h, spread: h * (0.4 + 0.08 * R()), pal: any([GREEN, GREEN, WARM, FAR]), far: 2 });
+        colliders.push({ x, z, r: 0.2 + h * 0.03 });
+      }
+      for (const q of c.rocks) boulder(K[q], K[q + 1], K[q + 2]);
+      const ball = new THREE.Sphere(V(MAP.x0 + (c.i + 0.5) * CW, 60, MAP.z0 + (c.j + 0.5) * CW), Math.hypot(CW * 0.71 + 14, 85));
+      for (const m of [c.trees.length ? dabs.build() : null, solids.build()]) { if (!m) continue; m.geometry.boundingSphere = ball; m.frustumCulled = true; group.add(m); if (m.userData.less) woods.push(m); }
+      if (++done % 6 === 0) await turn();
+    }
+    dabs = keepD; solids = keepS;
+  }
+
   // =========================================================================================================== far off
   say('Laying in the hills');
   await turn();
   {
     // woods on the hills beyond: trees and pines, hundreds of them, small with distance
     let made = 0;
-    for (let i = 0; i < 2400 && made < (CITY ? 0 : 300); i++) {
+    for (let i = 0; i < 2400 && made < (CITY || VALE ? 0 : 300); i++) {
       const a = R() * TAU, r = 158 + 240 * R() * R(), x = HOME[0] + Math.cos(a) * r, z = HOME[1] + Math.sin(a) * r;
       if (wet(x, z) > -5 || noise(x * 0.02 + 5, z * 0.02) * 0.7 + noise(x * 0.07, z * 0.07) * 0.3 < -0.05) continue;
       if (R() < 0.3) pine(x, z, 13 + 6 * R(), true); else tree(x, z, { h: 8 + 5 * R(), spread: 3.6 + 1.6 * R(), pal: FAR, far: true });
@@ -888,6 +1037,8 @@ export async function createWorld({ air, scene, say, turn, grade = null }) {
       { far: 1500, lo: 6.5, hi: 13, f: 1.7, pig: '#5f86c8', s: 19, wood: 0 },
       { far: 2400, lo: 8, hi: 14, f: 1.4, pig: '#8fa8e0', s: 29, wood: 0, peak: true },
     ];
+    // (the Vale has mountains of its own a kilometre off: the painted ones stand behind those)
+    if (VALE) for (const r of RANGES) r.far = r.far * 1.6 + 1500;
     const SEG = 720, pos = [], col = [], dat = [], index = [], pig = new THREE.Color();
     RANGES.forEach(({ far, lo, hi, f, pig: colour, s, wood, peak }, layer) => {
       const first = pos.length / 3;
@@ -980,6 +1131,8 @@ export async function createWorld({ air, scene, say, turn, grade = null }) {
   lamp.shadow.mapSize.set(grade?.shadow ?? 4096, grade?.shadow ?? 4096);
   Object.assign(lamp.shadow.camera, CITY ? { left: -290, right: 290, top: 290, bottom: -290, near: 20, far: 900 } : { left: -140, right: 140, top: 140, bottom: -140, near: 20, far: 420 });
   lamp.shadow.camera.updateProjectionMatrix();
+  if (VALE) { lamp.shadow.camera.far = 560; lamp.shadow.camera.updateProjectionMatrix(); }
+  let lampAt = [1e9, 0, 0];
   lamp.shadow.bias = -0.0006;
   lamp.shadow.normalBias = 0.05;
   lamp.shadow.radius = 1.4;
@@ -1374,6 +1527,7 @@ export async function createWorld({ air, scene, say, turn, grade = null }) {
      */
     less(g) {
       leaves.userData.less(g.leaves); paint.leafGrow.value = g.leaves < 1 ? g.leafSize : 1; leaves.castShadow = Boolean(g.leafShadow);
+      for (const m of woods) { m.userData.less(g.leaves); m.castShadow = Boolean(g.leafShadow); }
       for (const l of lawns) l.userData.less(g.grass, g.grassWide);
       if (lamp.shadow.mapSize.x !== g.shadow) { lamp.shadow.mapSize.set(g.shadow, g.shadow); lamp.shadow.map?.dispose(); lamp.shadow.map = null; }
     },
@@ -1509,6 +1663,10 @@ export async function createWorld({ air, scene, say, turn, grade = null }) {
       pend.t += dt;
       if (pend.box && pend.t > 0.2) { world_.onDig?.(pend.box, pend.small); pend.box = null; pend.t = 0; pend.small = 2; }
       sky.position.copy(camera.position);
+      if (squares.length) landFrame(camera.position);
+      // (the Vale is too wide for one lamp to throw every shadow in it: the lamp goes with whoever walks, a few
+      // metres at a step so that the shadows it throws do not swim)
+      if (VALE) { const cx = Math.round(feet.x / 8) * 8, cy = Math.round(feet.y / 8) * 8, cz = Math.round(feet.z / 8) * 8; if (cx !== lampAt[0] || cy !== lampAt[1] || cz !== lampAt[2]) { lampAt = [cx, cy, cz]; lamp.target.position.set(cx, cy, cz); lamp.position.copy(SUN).multiplyScalar(260).add(lamp.target.position); lamp.target.updateMatrixWorld(); lamp.updateMatrixWorld(); } }
       // the grass parts round whoever walks in it
       U.uPush.value[0].set(feet.x, feet.z, 1.1, 0.5 + 0.25 * Math.min(1, speed / 4));
     },

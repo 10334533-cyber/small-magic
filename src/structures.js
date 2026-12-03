@@ -14,15 +14,26 @@
 // those when it is made; all four are in the meadow's own measures (x, z).
 //
 // Inside `plan` the measures are the physics' own: x east, y north (the meadow's z, the other way about), z up.
-import { Builder, frame, len, lerp3, norm, sub } from './physics/builder.ts';
-import { CITY } from './place.js';
+import { Builder, frame, len, lerp3, norm, qmul, sub } from './physics/builder.ts';
+import { CITY, VALE } from './place.js';
 import { CARS, LAMPS, LOTS, PLAN, STOREY } from './city.js';
+import { LAND } from './vale.js';
 
 const S2 = Math.SQRT1_2;
 /** Where each stands (x, z). */
-export const SITES = { keep: [-22, 17], cottage: [-10, 30], mill: [22.5, 20.5], abbey: [27, 42], golem: [-42, 46], keep2: [64, -62], cottage2: [-56, -20], mill2: [46, -28], cottage3: [-30, -62], keep3: [-82, -48] };
+// (The Vale's are read from its file (vale.js): each a kind, a place, and how many quarter turns it is turned from how
+// the meadow's stand (counted as the physics counts: x east, y north; a cottage's door, south unturned, is then east,
+// north, west). Its level ground is turned with it.)
+const TURNS = {}, KIND = {};
+const PAD_OF = { keep: [6.4, 7.4, 6, 2.9], cottage: [9.5, 7.3, 5, 0.3], mill: [3.6, 4.2, 4, 0.4], abbey: [10.6, 5.6, 5, 0] };
+if (VALE) for (const o of LAND.built) { TURNS[o.name] = o.rot; KIND[o.name] = o.kind; }
+export const SITES = VALE ? Object.fromEntries(LAND.built.map((o) => [o.name, [o.x, o.z]])) : { keep: [-22, 17], cottage: [-10, 30], mill: [22.5, 20.5], abbey: [27, 42], golem: [-42, 46], keep2: [64, -62], cottage2: [-56, -20], mill2: [46, -28], cottage3: [-30, -62], keep3: [-82, -48] };
 /** Ground made level: about (x, z), so far each way, easing back into the meadow over `fall`. Those of one group lie at one height. */
-export const PADS = CITY ? [] : [
+const valePads = () => LAND.built.map((o) => {
+  const [hx, hz, fall, off] = PAD_OF[o.kind], k = o.rot, [dx, dz] = k === 1 ? [off, 0] : k === 2 ? [0, -off] : k === 3 ? [-off, 0] : [0, off];
+  return { name: o.name, x: o.x + dx, z: o.z + dz, hx: k % 2 ? hz : hx, hz: k % 2 ? hx : hz, fall };
+});
+export const PADS = VALE ? valePads() : CITY ? [] : [
   { name: 'keep', group: 'west', x: -22, z: 19.9, hx: 6.4, hz: 7.4, fall: 4.5 },
   { name: 'cottage', group: 'west', x: -10, z: 30.3, hx: 9.5, hz: 7.3, fall: 5 },
   { name: 'mill', x: 22.5, z: 20.9, hx: 3.6, hz: 4.2, fall: 4 },
@@ -35,15 +46,15 @@ export const PADS = CITY ? [] : [
   { name: 'keep3', x: -82, z: -45.1, hx: 6.4, hz: 7.4, fall: 6 },
 ];
 /** Lanes, from the path to each door. */
-export const LANES = CITY ? [] : [
+export const LANES = CITY || VALE ? [] : [
   [[-0.8, 31], [-5, 32.6], [-10.6, 33.1]],
   [[-10.6, 33.3], [-17, 31.4], [-21.6, 28], [-22, 20.6]],
   [[-0.7, 29], [8, 30], [16, 27], [22.5, 23.6]],
   [[0, 36], [8, 40], [17.6, 42]],
 ];
 /** Ground trodden bare (x0, z0, x1, z1), and ground sown with flowers. */
-export const YARDS = CITY ? [] : [[-16, 32.7, -8, 35.3], [-26.4, 20.5, -17.6, 25.4], [20.6, 22.6, 24.4, 24.4]];
-export const GARDENS = CITY ? [] : [[-7.5, 34.0, -2.6, 36.9]];
+export const YARDS = CITY || VALE ? [] : [[-16, 32.7, -8, 35.3], [-26.4, 20.5, -17.6, 25.4], [20.6, 22.6, 24.4, 24.4]];
+export const GARDENS = CITY || VALE ? [] : [[-7.5, 34.0, -2.6, 36.9]];
 
 /**
  * The golem's bones: each a name, the bone it hangs from, and the point it turns about, in the golem's own measures
@@ -71,18 +82,21 @@ export function plan(gnd, trees = [], parts = []) {
   /** A site: the means to build there, measured from its middle and from the level its walls start at. (G: where the bare ground is, a little lower.) */
   const site = (name) => {
     const [wx, wz] = SITES[name], pad = PADS.find((p) => p.name === name), base = gnd(wx, wz) + 0.15, O = [wx, -wz, base];
+    // (turned so many quarters: every measure given from its middle is turned about it, and a piece that lies at a slant is turned too)
+    const k = TURNS[name] ?? 0, tr = (x, y) => (k === 1 ? [-y, x] : k === 2 ? [-x, -y] : k === 3 ? [y, -x] : [x, y]);
+    const turn = k ? [0, 0, Math.sin((k * Math.PI) / 4), Math.cos((k * Math.PI) / 4)] : null;
     b.group = name;
     // the level ground itself, for the physics: things set down on it stay; walls built on it are footed in it
     b.span('ground', [pad.x - Math.min(pad.hx, 9.9), -(pad.z + pad.hz), base + G - 3], [pad.x + Math.min(pad.hx, 9.9), -(pad.z - pad.hz), base + G], { fixed: true, role: 'ground' });
-    const box = (mat, x0, y0, z0, x1, y1, z1, o = {}) => b.span(mat, [O[0] + x0, O[1] + y0, O[2] + z0], [O[0] + x1, O[1] + y1, O[2] + z1], o);
-    const at = (x, y, z) => [O[0] + x, O[1] + y, O[2] + z];
+    const box = (mat, x0, y0, z0, x1, y1, z1, o = {}) => { const [ax, ay] = tr(x0, y0), [bx, by] = tr(x1, y1); return b.span(mat, [O[0] + Math.min(ax, bx), O[1] + Math.min(ay, by), O[2] + z0], [O[0] + Math.max(ax, bx), O[1] + Math.max(ay, by), O[2] + z1], o); };
+    const at = (x, y, z) => { const [ax, ay] = tr(x, y); return [O[0] + ax, O[1] + ay, O[2] + z]; };
     /** What a building stands on: stone flags laid on the level ground, flush with its walls' feet. It is walked on.
      *  (Pieces like any other: they are mortared to the ground, to one another and to the walls on them, and can be
      *  broken up, thrown, and dropped into a hole. Nothing of a building is beyond breaking.) */
     const foot = (x0, y0, x1, y1, role = 'footing') => {
       const nx = Math.max(1, Math.round((x1 - x0) / 1.25)), ny = Math.max(1, Math.round((y1 - y0) / 1.25));
-      for (let i = 0; i < nx; i++) for (let j = 0; j < ny; j++) box('stone', x0 + ((x1 - x0) * i) / nx, y0 + ((y1 - y0) * j) / ny, G, x0 + ((x1 - x0) * (i + 1)) / nx, y0 + ((y1 - y0) * (j + 1)) / ny, 0, { role }); floors.push({ x0: wx + x0, x1: wx + x1, z0: wz - y1, z1: wz - y0, y: base }); };
-    return { O, box, at, foot };
+      for (let i = 0; i < nx; i++) for (let j = 0; j < ny; j++) box('stone', x0 + ((x1 - x0) * i) / nx, y0 + ((y1 - y0) * j) / ny, G, x0 + ((x1 - x0) * (i + 1)) / nx, y0 + ((y1 - y0) * (j + 1)) / ny, 0, { role }); { const [ax, ay] = tr(x0, y0), [bx, by] = tr(x1, y1); floors.push({ x0: wx + Math.min(ax, bx), x1: wx + Math.max(ax, bx), z0: wz - Math.max(ay, by), z1: wz - Math.min(ay, by), y: base }); } };
+    return { O, box, at, foot, turn, k };
   };
 
   /** Stone laid in a square ring, each course breaking joint with the last and bonded at the corners. Openings: { wall: 'y-' | 'y+' | 'x-' | 'x+', c0, c1, w, t }
@@ -147,7 +161,7 @@ export function plan(gnd, trees = [], parts = []) {
       const cA = eave - r * dc, cB = cA - dc, cm = (cA + cB) / 2, am = r0 + (k + 0.5) * da;
       const ang = ((along === 'x' ? -e : e) * Math.PI) / 4, rot = along === 'x' ? [Math.sin(ang / 2), 0, 0, Math.cos(ang / 2)] : [0, Math.sin(ang / 2), 0, Math.cos(ang / 2)];
       const size = along === 'x' ? [da, dc * Math.SQRT2, t] : [dc * Math.SQRT2, da, t];
-      const id = b.box('tile', s.at(...P(am, e * (cm + (t / 2) * S2), c0 - cm + (t / 2) * S2)), size, { rot, role: along === 'x' ? 'tile' : 'tile-x', shade: R() });
+      const id = b.box('tile', s.at(...P(am, e * (cm + (t / 2) * S2), c0 - cm + (t / 2) * S2)), size, { rot: s.turn ? qmul(s.turn, rot) : rot, role: (along === 'x') === (s.k % 2 === 0) ? 'tile' : 'tile-x', shade: R() });
       const aw = Math.min(a1, Math.max(a0, am));
       for (let i = 1; i < n; i++) { const c = h + 0.3 - 0.4 * i; if (c > cB - 0.06 && c < cA + 0.06) b.weldToAny(id, s.at(...P(aw, e * c, z0 + 0.4 * i + 0.1)), 0.02); }
       if (r === rows - 1) { b.weldToAny(id, s.at(...P(aw, 0, z0 + 0.4 * n + 0.1)), 0.02); tops.push([id, am, e]); }
@@ -193,7 +207,7 @@ export function plan(gnd, trees = [], parts = []) {
     for (const [x, y, z] of [[-4.2, -5.2, 0], [-4.2, -4.4, 0], [-4.15, -4.8, 0.9]]) s.box('board', x, y, G + z, x + 0.65, y + 0.65, G + z + 0.9, { role: 'barrel', manual: true });
     for (const [x, y, z] of [[3.4, -4.6, 0], [3.5, -5.5, 0], [3.45, -5.0, 0.75]]) s.box('board', x, y, G + z, x + 0.75, y + 0.75, G + z + 0.75, { role: 'crate', manual: true });
   };
-  buildKeep('keep'); buildKeep('keep2'); buildKeep('keep3');
+  if (!VALE) { buildKeep('keep'); buildKeep('keep2'); buildKeep('keep3'); }
 
   // ============================================================================================================ the cottage: its yard, shed and garden
   const buildCottage = (name) => {
@@ -255,7 +269,7 @@ export function plan(gnd, trees = [], parts = []) {
       }
     }
   };
-  buildCottage('cottage'); buildCottage('cottage2'); buildCottage('cottage3');
+  if (!VALE) { buildCottage('cottage'); buildCottage('cottage2'); buildCottage('cottage3'); }
 
   // ============================================================================================================ the windmill
   const buildMill = (name) => {
@@ -296,11 +310,11 @@ export function plan(gnd, trees = [], parts = []) {
     // sacks of flour by the door
     for (const [x, y, z] of [[1.0, -3.3, 0], [1.75, -3.25, 0], [1.35, -3.3, 0.42], [-2.2, -3.1, 0]]) s.box('board', x, y, G + z, x + 0.7, y + 0.5, G + z + 0.42, { role: 'sack', manual: true });
   };
-  buildMill('mill'); buildMill('mill2');
+  if (!VALE) { buildMill('mill'); buildMill('mill2'); }
 
   // ============================================================================================================ the abbey, what is left of it
-  {
-    const s = site('abbey');
+  const buildAbbey = (name) => {
+    const s = site(name);
     s.foot(-9.6, -4.75, 9.95, 4.75, 'paving');
     // The nave: two rows of five columns (a foot, six drums, a head), each row carrying an arcade: from each head the stones step out to either side
     // until they meet over the bay. The far row stands whole, with what is left of the wall above it; the near row is broken down toward the east.
@@ -337,7 +351,8 @@ export function plan(gnd, trees = [], parts = []) {
     wall(s, { along: 'y', at: -8.95, from: -4.4, to: 4.4, thick: 0.7, courses: 7, open: [{ a: -0.9, b: 0.9, c0: 0, c1: 6 }], reach: (c) => (c < 3 ? [-4.4, 4.4] : [-4.4, 3.6 - (c - 3) * 1.25]) });
     // and what has already fallen lies about
     for (const [x, y, w] of [[2.4, -3.4, 0.7], [3.9, -1.3, 0.7], [5.3, -3.6, 0.7], [1.0, -0.6, 1.1], [5.6, -0.9, 0.7], [-2.2, -0.4, 2], [4.4, -4.3, 0.7], [7.0, -3.0, 1.1]]) s.box('stone', x, y, 0, x + (w > 1.5 ? 1.4 : 0.7), y + (w > 1.5 ? 0.6 : 0.7), w > 1.5 ? 0.5 : w > 1 ? 0.5 : 0.8, { role: w > 1.5 ? 'ashlar' : 'drum', manual: true });
-  }
+  };
+  if (!VALE) buildAbbey('abbey');
 
   // ============================================================================================================ the golem
   // A golem of dressed stone some twenty-three metres high, with the long arms of an ape, so that its fists can come
@@ -350,7 +365,7 @@ export function plan(gnd, trees = [], parts = []) {
   //
   // Every piece is written down with the part of the body it belongs to (GOLEM_BONES), so that the golem can be moved
   // (golem.js): while it lives its pieces are carried by its bones; what is broken off it is the physics' again.
-  {
+  if (!VALE) {
     const s = site('golem');
     s.foot(-3.4, -5, 3.6, 5);
     let bone = 0;
@@ -419,6 +434,8 @@ export function plan(gnd, trees = [], parts = []) {
     golem = { O: s.O, pieces };
   }
 
+  // (the Vale's: a village, a hamlet by the lake, farmsteads, keeps, mills and two churches, each where its file has it)
+  if (VALE) for (const o of LAND.built) ({ keep: buildKeep, cottage: buildCottage, mill: buildMill, abbey: buildAbbey })[o.kind]?.(o.name);
   } else buildCity(b, gnd);
 
   // ============================================================================================================ the trees
@@ -469,7 +486,7 @@ export function plan(gnd, trees = [], parts = []) {
   }
   // (and far under all of it, one floor: whatever slips through the ground where it has been dug comes to rest there, out of sight, and the physics can rest too)
   b.group = 'ground';
-  { const far = CITY ? PLAN.EDGE + 75 : 170; b.span('ground', [-far, -far, -16], [far, far, -14], { fixed: true, manual: true, role: 'bedrock' }); }
+  { const far = CITY ? PLAN.EDGE + 75 : VALE ? 1100 : 170; b.span('ground', [-far, -far, -16], [far, far, -14], { fixed: true, manual: true, role: 'bedrock' }); }
   // ============================================================================================================ earth
   // What the ground is broken into, when it is broken: sods (a slab of earth with its turf on it) and clods. They are
   // pieces like the rest, so every spell does to them what it does to a stone. Until the ground is broken somewhere

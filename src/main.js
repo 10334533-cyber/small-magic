@@ -68,7 +68,7 @@ import { createMahoraga } from './mahoraga.js';
 import { createLize } from './lize.js';
 import { createKing } from './king.js';
 import { createBook } from './book.js';
-import { CITY, goTo } from './place.js';
+import { CITY, PLACE, VALE, goTo } from './place.js';
 
 const q = new URLSearchParams(location.search);
 // (how much of the meadow this machine is given: quality.js)
@@ -1175,7 +1175,7 @@ if (!capture) {
       lines: [BACK],
     }),
     // (the sandbox: where first. Asked here and not among the settings, where it was missed.)
-    where: () => ({ title: 'Sandbox', text: '<p>Where</p>', lines: [{ do: 'go', place: 'meadow', text: 'The meadow', on: !CITY }, { do: 'go', place: 'shibuya', text: 'Shibuya by night', on: CITY }, BACK] }),
+    where: () => ({ title: 'Sandbox', text: '<p>Where</p>', lines: [{ do: 'go', place: 'meadow', text: 'The meadow', on: PLACE === 'meadow' }, { do: 'go', place: 'vale', text: 'The Vale', on: VALE }, { do: 'go', place: 'shibuya', text: 'Shibuya by night', on: CITY }, BACK] }),
     settings: () => ({
       title: 'Settings',
       lines: [
@@ -1235,7 +1235,7 @@ if (!capture) {
       else if (act === 'sound') { SET.sound = !SET.sound; settle(); menu.draw(); }
       else if (act === 'quality') { const all = ['auto', ...GRADES.slice().reverse()]; SET.quality = all[(all.indexOf(SET.quality) + 1) % all.length]; settle(); menu.draw(); }
       else if (act === 'music') { SET.music = !SET.music; settle(); menu.draw(); }
-      else if (act === 'place') goTo(CITY ? 'meadow' : 'shibuya');
+      else if (act === 'place') goTo(CITY ? 'meadow' : VALE ? 'shibuya' : 'vale');
       else if (act === 'menus') { const i = MENUS.findIndex(([k]) => k === SET.menu); SET.menu = MENUS[(i + 1) % MENUS.length][0]; settle(); menu.draw(); setTimeout(() => sound?.cue('menu', { what: 'choose', set: SET.menu }), 260); }
       else if (act === 'piece') { const all = music.pieces, i = all.findIndex((p) => p.id === SET.piece); SET.piece = all[(i + 1) % all.length].id; settle(); menu.draw(); }
       else if (act === 'view') { SET.behind = !SET.behind; settle(); menu.draw(); }
@@ -1375,8 +1375,8 @@ if (!capture) {
     const word = document.createElement('span'); word.textContent = 'Map';
     word.style.cssText = 'font:600 13px Georgia,serif;letter-spacing:.3em;text-transform:uppercase;color:#f1d9a4;opacity:.85;margin-right:4px;text-shadow:0 2px 10px #000a;';
     places.appendChild(word);
-    for (const [p, text] of [['meadow', 'The meadow'], ['shibuya', 'Shibuya by night']]) {
-      const b = document.createElement('button'), here = (p === 'shibuya') === CITY; b.dataset.place = p; b.textContent = text;
+    for (const [p, text] of [['meadow', 'The meadow'], ['vale', 'The Vale'], ['shibuya', 'Shibuya by night']]) {
+      const b = document.createElement('button'), here = p === PLACE; b.dataset.place = p; b.textContent = text;
       b.style.cssText = `font:600 15px Georgia,serif;letter-spacing:.14em;text-transform:uppercase;color:${here ? '#1a1230' : '#f6ead0'};background:${here ? '#f1d9a4' : 'rgba(17,12,34,.72)'};border:1px solid #f1d9a4;border-radius:22px;padding:10px 22px;cursor:${here ? 'default' : 'pointer'};box-shadow:0 2px 12px #0008;`;
       if (!here) { b.addEventListener('mouseenter', () => { b.style.background = 'rgba(60,40,90,.85)'; }); b.addEventListener('mouseleave', () => { b.style.background = 'rgba(17,12,34,.72)'; }); }
       b.addEventListener('click', (e) => { e.stopPropagation(); if (here) return; b.textContent = 'Going there'; for (const o of places.querySelectorAll('button')) o.disabled = true; goTo(p); });
