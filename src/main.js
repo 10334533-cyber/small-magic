@@ -29,7 +29,7 @@ import { createRuin } from './ruin.js';
 import { createBlast } from './blast.js';
 import { createHole } from './hole.js';
 import { createTwister } from './twister.js';
-import { createSpells, SPELLS, COLOSSUS } from './spells.js';
+import { createSpells, SPELLS, COLOSSUS, CODES } from './spells.js';
 import { createSound } from './sound.js';
 import { createTime } from './time.js';
 import { spellBar } from './hud.js';
@@ -63,7 +63,7 @@ import { createZoltraak } from './zoltraak.js';
 import { createGrid } from './grid.js';
 import { createSlashes } from './slash.js';
 import { createGuardian, STAND } from './guardian.js';
-import { createEntities, createPlayer } from './entities.js';
+import { createEntities, createPlayer, reachOf } from './entities.js';
 import { createMahoraga } from './mahoraga.js';
 import { createLize } from './lize.js';
 import { createKing } from './king.js';
@@ -388,24 +388,35 @@ const barsStack = (() => {
 })();
 // (the Cleave's other button: a barrage of black cuts, faster and faster, that drive back what they strike)
 const barrage = staff && !duelling ? createBarrage({ scene, ruin, fx, heard: (what, o) => sound?.cue(what, o) }) : null;
-const spells = staff && !duelling ? createSpells({ briar, king, lize, barrage, mahoraga, entities, earth, gojo, blueMoon, world, air, fx, fire, staff, beam, ruin, blast, hole, twister, time, cleave, giant, purple, domain, barrier, zoltraak, grid, camera, walker, dom: renderer.domElement, onSelect: (i) => { spellsBar.select(i); book?.show(i); } }) : null;
+// Which spells the staff carries, and on which keys (the bar), is the player's to choose in the book of spells, and is
+// kept from one visit to the next, by the names the spells go by in the code.
+const keptBar = !capture && !testing;
+let carried = null;
+try { const kept = keptBar ? JSON.parse(localStorage.getItem('grimoire.bar') ?? 'null') : null; if (Array.isArray(kept)) carried = kept.map((id) => SPELLS.findIndex((x) => x.key === id)).filter((i) => i >= 0); } catch { /* nothing kept */ }
+const onBar = (bar) => { spellsBar.set(bar); book?.set(bar); if (keptBar) try { localStorage.setItem('grimoire.bar', JSON.stringify(bar.map((i) => SPELLS[i].key))); } catch { /* nowhere to keep it */ } };
+const spells = staff && !duelling ? createSpells({ carried, onBar, own: () => !book?.shown, briar, king, lize, barrage, mahoraga, entities, earth, gojo, blueMoon, world, air, fx, fire, staff, beam, ruin, blast, hole, twister, time, cleave, giant, purple, domain, barrier, zoltraak, grid, camera, walker, dom: renderer.domElement, onSelect: (i) => { spellsBar.select(i); book?.show(i); } }) : null;
 spellsBar.select(spells?.selected ?? 0);
 // (the key after 0 is written as this keyboard has it: ')' on a French one)
-navigator.keyboard?.getLayoutMap?.().then((m) => { for (const [code, key] of [['Minus', 'mahoraga'], ['Equal', 'lize'], ['BracketLeft', 'king'], ['BracketRight', 'briar']]) { const k = m.get(code); if (k) { const i = SPELLS.findIndex((x) => x.key === key); if (i >= 0) spellsBar.key?.(i, k); } } }).catch(() => {});
+navigator.keyboard?.getLayoutMap?.().then((m) => { for (const [code, slot] of [['Minus', 10], ['Equal', 11], ['BracketLeft', 12], ['BracketRight', 13]]) { const k = m.get(code); if (k && k.length === 1) spellsBar.key?.(slot, k); } }).catch(() => {});
 // The book of spells (book.js, from Oddava's game): the wizard's notebook, with his list of every spell and his study of
 // the one pointed at, what it does and how it is cast. Tab opens it (held, or struck and left up); the mouse moves a
-// point of light over it, and a click takes up the spell it is on. Every spell is carried, each on its own key.
-const BOOK_KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '0', '-', '='];
+// point of light over it, and a click takes up the spell it is on. There are more spells than keys: those carried
+// hang from it on ribbons; one that is on no key is put on one by the wheel of keys, which a click on it brings up to
+// ask which (or the right button held on any spell, or a number key pressed over it).
+const BOOK_KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '0', '-', '=', '[', ']'];
 let wheelHeld = false;
-const book = spells ? createBook({ box: document.getElementById('book'), spells: SPELLS, bar: SPELLS.map((_, i) => i), keys: BOOK_KEYS, runes: world.atlas?.image, heard: (what) => sound?.cue('menu', { what: what === 'open' ? 'move' : what }) }) : null;
+const book = spells ? createBook({ box: document.getElementById('book'), spells: SPELLS, bar: spells.bar, keys: BOOK_KEYS, tie: (slot, i) => spells.carry(slot, i), runes: world.atlas?.image, heard: (what) => sound?.cue('menu', { what: what === 'open' ? 'move' : what }) }) : null;
 // (what the book gives back is taken up, if it is not in hand already: -1 is nothing chosen)
 const takeUp = (i) => { if (spells && i >= 0 && i !== spells.selected) spells.select(i); };
 if (book) {
-  book.told('keys', 'Point at a spell and let go of Tab, or click it', 'Click a spell to take it up · Tab shuts the book');
+  spellsBar.set(spells.bar);
+  book.told('keys', 'Let go of Tab on a spell to take it · Right-click: choose its key', 'Click: take it · Right-click: choose its key · Tab: close', 'Move to a key and let go · or press that key', 'Click a key on the wheel, or press it · click away to leave it');
   { let w = innerWidth, h = innerHeight; fitting.push(() => { if (innerWidth !== w || innerHeight !== h) { w = innerWidth; h = innerHeight; book.resize(); } }); }
   // (a click with the book up is the book's: it takes what is pointed at, and is never a cast)
-  addEventListener('mousedown', (e) => { if (!book.shown || !begun || paused) return; e.stopPropagation(); e.preventDefault(); if (e.button === 0) takeUp(book.take()); else if (e.button === 2) { if (book.asking) book.refuse(); else book.drop(); } }, true);
-  addEventListener('mouseup', (e) => { if (e.button === 0 && book.shown && begun) takeUp(book.lift()); }, true);
+  addEventListener('mousedown', (e) => { if (!book.shown || !begun || paused) return; e.stopPropagation(); e.preventDefault(); if (e.button === 0) takeUp(book.take()); else if (e.button === 2) { if (book.asking) book.refuse(); else if (book.pointed >= 0 || book.wheeled) wheelHeld = true; else takeUp(book.drop()); } spells.release(); }, true);
+  addEventListener('mouseup', (e) => { if (e.button === 2) wheelHeld = false; else if (e.button === 0 && book.shown && begun) takeUp(book.lift()); }, true);
+  // (a number key with the book up ties the spell pointed at to that key, or the one its wheel of keys is round)
+  addEventListener('keydown', (e) => { if (book.shown && begun && !paused && !e.repeat) { const n = CODES.indexOf(e.code); if (n >= 0) takeUp(book.key(n)); } });
   const tip = document.getElementById('book-tip');
   if (tip) { tip.querySelector('.k').innerHTML = '<span class="pb pill">Tab</span>'; tip.hidden = Boolean(capture); }
 }
@@ -486,6 +497,76 @@ function foeFor(kind, hard = 10) {
     fold(...a) { if (!mhOut()) return rival?.fold?.(...a); },
   };
   return new Proxy(own, { get(t, k) { if (k in t) return Reflect.get(t, k); const v = rival?.[k]; return typeof v === 'function' ? v.bind(rival) : v; } });
+}
+// The staff's first spells (fire, frost, wind, growth, the explosion, the singularity, the tornado: the spells of the
+// game this one was made from) and whoever is against them. They are spells of the place: they burn it, freeze it,
+// tear it up. What they do to the one fought is said here, each as its own kind of harm, on the scale of the rest (a
+// bolt of fire is to the rival what a flying cut is; to one of the four, ten times that). Mahoraga sees the explosion,
+// the singularity, the tornado and fire underfoot for himself (mahoraga.js `watchSpells`), and the rival wards its own
+// bolts and the explosion (rival.js): those are not said twice.
+const old = { boomWas: 'idle', holeWas: 'idle', beat: 0, twist: 0, mid: new THREE.Vector3(), way: new THREE.Vector3() };
+function oldSpells(dt) {
+  if (!spells || !(dt > 0)) return;
+  const { blast, hole, twister } = spells, c = spells.cast;
+  const boom = blast.phase === 'boom' && old.boomWas !== 'boom', burst = hole.phase === 'burst' && old.holeWas !== 'burst';
+  old.boomWas = blast.phase; old.holeWas = hole.phase;
+  const B = bossOf(), E = B?.entity ?? null, R = !B && rival?.present ? rival : null;
+  if (!E && !R) return;
+  const feet = E ? E.pos : R.feet, tall = E ? E.height : 1.8, wide = E ? E.radius : 0.4, sees = B === mahoraga;
+  const mid = old.mid.set(feet.x, feet.y + tall * 0.5, feet.z);
+  const near = (q) => (E ? reachOf(E, q) : Math.hypot(q.x - mid.x, q.y - mid.y, q.z - mid.z) - 0.9);
+  const from = (q) => old.way.set(feet.x - q.x, 0, feet.z - q.z).normalize().clone();
+  // (what is done a little at a time is said to the rival twice a second, as blows are)
+  old.beat += dt; const beat = old.beat >= 0.5; if (beat) old.beat = 0;
+  // a bolt of fire: it bursts on them
+  if (E) for (const b of spells.bolts) {
+    if (b.life > 90 || near(b.p) > 0.45 + 0.35 * b.big) continue;
+    B.harm('fire', 90 + 150 * b.big, b.p.clone(), old.way.copy(b.v).setY(0).normalize().clone(), 3 + 6 * b.big);
+    impact.hit(b.p, 0.03 + 0.04 * b.big); b.life = 99;
+  }
+  // a gust: it throws them back, once
+  for (const g of spells.gusts) {
+    const ax = feet.x - g.x, az = feet.z - g.z;
+    if (g.hit.has(old) || Math.abs(ax * g.dz - az * g.dx) > g.wide + wide || Math.abs(ax * g.dx + az * g.dz) > 2.5 + wide) continue;
+    g.hit.add(old);
+    const way = new THREE.Vector3(g.dx, 0, g.dz);
+    if (E) B.harm('wind', 14 * g.wide, null, way, 17, 3); else { R.warded?.(5 + g.wide, 'gust', 0.4); R.knock(way.multiplyScalar(15).setY(4)); }
+  }
+  // frost poured over them, and growth: for as long as they stand in it
+  if (c.pour && c.target && Math.hypot(feet.x - c.target.x, feet.z - c.target.z) - wide < c.spread && Math.abs(feet.y - c.target.y) < 7) {
+    const kind = c.pour === 'frost' ? 'cold' : 'growth', much = c.pour === 'frost' ? 85 : 45;
+    if (E) B.harm(kind, much * dt, null); else if (beat) R.warded?.(much * 0.05, c.pour, 0);
+  }
+  // the explosion going off
+  if (boom && E && !sees) {
+    const d = reachOf(E, blast.centre);
+    if (d < 18) { const k = 1 - Math.max(0, d) / 18; B.harm('blast', 560 * k, blast.centre.clone(), from(blast.centre), 20 * k, 7 * k); B.harm('fire', 120 * k, null); impact.hit(mid, 0.1); }
+  }
+  // the singularity: it draws them in and grinds them while it is open, and throws them as it shuts
+  if (hole.phase === 'open' && !sees) {
+    const d = near(hole.centre), reach = hole.reach + 4;
+    if (d < reach) {
+      const k = 1 - Math.max(0, d) / reach, to = from(hole.centre).negate();
+      if (E) B.harm('gravity', 55 * k * dt, null, to, 30 * k * dt); else { R.pull(to.multiplyScalar(26 * k), dt); if (beat) R.warded?.(4 * k, 'hole', 0); }
+    }
+  }
+  if (burst && !sees) {
+    const d = near(hole.centre);
+    if (d < 22) { const k = 1 - Math.max(0, d) / 22; if (E) { B.harm('gravity', 300 * k, hole.centre.clone(), from(hole.centre), 18, 6); impact.hit(mid, 0.08); } else { R.warded?.(28 * k, 'hole', 0); R.knock(from(hole.centre).multiplyScalar(17).setY(7)); } }
+  }
+  // the tornado: it tears at them and drives them round, and now and again takes the rival off its feet
+  if (twister.down && !sees) {
+    const d = Math.hypot(twister.base.x - feet.x, twister.base.z - feet.z);
+    if (d < 11) {
+      const k = 1 - d / 11, round = new THREE.Vector3(-(twister.base.z - feet.z), 0, twister.base.x - feet.x).normalize();
+      if (E) { B.harm('wind', 50 * k * dt, null, round, 22 * k * dt); if (twister.fire > 0.3) B.harm('fire', 40 * k * dt, null); }
+      else {
+        R.pull(round.clone().multiplyScalar(14 * k).add(from(twister.base).multiplyScalar(-6 * k)), dt);
+        if (beat) R.warded?.(4 * k, 'twister', 0);
+        old.twist += dt * k; if (old.twist > 1.3) { old.twist = 0; R.knock(round.multiplyScalar(9).setY(10)); }
+      }
+    }
+  }
 }
 // (what the staff aims at by itself: his middle, if he is out and before the eye)
 const mhAim = (cone) => { if (!mhOut()) return null; const c = mhMid(), f = new THREE.Vector3(); camera.getWorldDirection(f); return c.clone().sub(camera.position).normalize().dot(f) > Math.cos(cone) ? c : null; };
@@ -791,6 +872,8 @@ function tick(dt) {
   if (book && spells && begun) {
     const kept = Boolean(cleave?.locked || giant?.locked || mahoraga?.locked || lize?.locked || king?.locked || briar?.locked), up = book.shown;
     takeUp(book.hold(Boolean(inp.bookHeld) && (up || !kept), Boolean(inp.bookHit) && !kept, spells.selected, dt));
+    if (!book.shown) wheelHeld = false;
+    takeUp(book.wheel(wheelHeld));
     if (up && !book.shown) { inp.jump = false; inp.dash = false; }
     document.body.classList.toggle('booked', book.shown);
     if (book.steer(inp.mouse?.x ?? 0, inp.mouse?.y ?? 0, null, dt)) { inp.look.x = 0; inp.look.y = 0; inp.jump = false; inp.dash = false; inp.strafe = false; inp.spell = 0; inp.zoom = 0; spells.release(); }
@@ -930,6 +1013,7 @@ function tick(dt) {
   if (life) { life.update(dt); life.rivalHere = rival.present || life.isDown('rival'); }
   if (spells) spells.alt = inp.strafe;
   foeFrame(dt, dt * pace);
+  oldSpells(dt * pace);
   if (spells) spells.update(dt * pace, dt); else { blast.update(dt * pace, dt, camera.position); hole.update(dt * pace, dt, camera.position); twister.update(dt * pace, dt, camera.position); }
   fire.step(dt * pace, camera.position);
   // (what the Cleave's blast throws is not slowed by the Cleave's own slowing of the world: by everything else, it is)
@@ -1005,6 +1089,7 @@ function tick(dt) {
 // (the measuring tools were written for a figure seen from behind: these are the same handles on one seen from within)
 const head = new THREE.Vector3();
 const lab = window.lab = {
+  SPELLS,
   grade, regrade, giant, rival, golem, grid, THREE, camera, input, post, renderer, scene, timings, world, walker, clock, air, fx, fire, flames, spells, ruin, blast, hole, twister, time, guardian, blueMoon, earth, mahoraga, lize, king, briar, entities, book, summoner: player, wizard: other, me, drill, duel, net, set third(v) { third = Boolean(v); }, get third() { return third; }, way: world.way, heightAt: world.ground, ground: world.ground, counts: world.counts,
   player: walker,
   follow: { get yaw() { return walker.yaw; }, set yaw(v) { walker.yaw = v; }, get pitch() { return walker.pitch; }, set pitch(v) { walker.pitch = v; }, want: 0, distance: 0, pivot: new THREE.Vector3() },

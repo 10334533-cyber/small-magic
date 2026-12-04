@@ -19,6 +19,8 @@
 export const PHENOMENA = {
   fire: { name: 'Fire' }, cold: { name: 'Frost' }, impact: { name: 'Blows' }, wind: { name: 'Wind' }, blast: { name: 'Blast' }, gravity: { name: 'Gravity' },
   time: { name: 'Stopped time' }, slash: { name: 'The Cleave' }, void: { name: 'Hollow Purple' }, nova: { name: 'Annihilation' },
+  // (and what is made to grow over him, where growth is poured)
+  growth: { name: 'Growth' },
   // (this game's spells, each its own: what he learns of one is nothing against another)
   stone: { name: 'Earth' }, space: { name: 'Sky' }, cloth: { name: 'Cloth of the Sky' }, red: { name: 'Red' }, blue: { name: 'Blue' },
   zoltraak: { name: 'Zoltraak' }, shrine: { name: 'The Shrine' }, lattice: { name: 'Flying Cuts' }, barrage: { name: 'Black Cuts' }, stand: { name: 'The Stand' },

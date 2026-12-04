@@ -123,7 +123,7 @@ export function medallion(s, i, art = 'ui/', key = i < 9 ? i + 1 : i === 9 ? 0 :
   img.addEventListener('load', () => it.classList.add('painted'));
   img.addEventListener('error', () => img.remove());
   // (a spell with no painted medallion of its own: the drawn one; its number's picture is another's, and not asked for)
-  if (s.art !== false) { img.src = `${art}${i + 1}.webp`; it.appendChild(img); }
+  if (s.art !== false) { img.src = `${art}${s.art ?? i + 1}.webp`; it.appendChild(img); }
   const bead = document.createElement('i'); bead.textContent = key; it.appendChild(bead);
   return it;
 }
@@ -143,7 +143,14 @@ export function spellBar(box, spells, art = 'ui/') {
     return it;
   });
   let now = -1, told = 0;
+  // (which are carried, and on which keys: until it is said, all of them, in their order. One in hand that is on no
+  // key is shown after the rest, for as long as it is in hand.)
+  let carried = null;
+  const labels = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '0', '-', '=', '[', ']'];
+  const lay = () => { if (!carried) return; items.forEach((it, i) => { const slot = carried.indexOf(i); it.style.display = slot >= 0 || i === now ? '' : 'none'; it.style.order = slot >= 0 ? slot : 99; const b = it.querySelector('i'); if (b) b.textContent = slot >= 0 ? labels[slot] ?? '' : ''; }); };
   return {
+    /** Which spells are carried, by key: the rest are not on the bar. */
+    set(bar) { carried = [...bar]; lay(); },
     /** What each has yet to wait: [left, of] for each. */
     cools(list) { list.forEach(([left, of], i) => { const c = items[i]?.cool; if (!c) return; if (left > 0.05) { c.textContent = Math.ceil(left); c.style.background = `conic-gradient(#000c ${(left / of) * 360}deg, #0000 0)`; } else if (c.textContent) { c.textContent = ''; c.style.background = ''; } }); },
     /** Shown or not (the melee's bar takes its place). */
@@ -151,7 +158,7 @@ export function spellBar(box, spells, art = 'ui/') {
     select(i) {
       if (i === now) return;
       if (items[now]) { items[now].classList.remove('on'); items[now].style.removeProperty('--g'); }
-      now = i; told = 0;
+      now = i; told = 0; lay();
       items[i]?.classList.add('on');
       name.textContent = spells[i]?.name ?? ''; name.style.setProperty('--c', spells[i]?.colour ?? '#fff');
       // (the name is written afresh each time, so that it is seen to change)
@@ -162,7 +169,7 @@ export function spellBar(box, spells, art = 'ui/') {
     /** A line under its name: how it is used now. */
     tip(text) { if (tipEl.textContent !== text) tipEl.textContent = text; },
     /** The key a spell is on, as this keyboard has it written. */
-    key(i, text) { const b = items[i]?.querySelector('i'); if (b) b.textContent = text; },
+    key(slot, text) { if (carried) { labels[slot] = text; lay(); } else { const b = items[slot]?.querySelector('i'); if (b) b.textContent = text; } },
     charge(v) {
       v = Math.max(0, Math.min(1, v));
       if (Math.abs(v - told) < 0.01 && !(v === 0 && told !== 0)) return;

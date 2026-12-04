@@ -49,15 +49,30 @@ export const SPELLS = [
   { key: 'king', name: 'Gilgamesh', colour: '#f0c35a', pour: false, sides: 8, art: false, says: 'Gilgamesh, king of Uruk, the golden king, keeper of every treasure under heaven. He stands with his arms folded and his treasury is thrown at you out of seals, without a pause: behind him, over you, round you, under you. His chains hold you where you stand; his hand throws you through a seal into what he has made ready. He has eight arms, and shows them a pair at a time as he is hurt: bow and sickle-sword, spear and shield, tablet and mace; each pair makes him faster. Twice he raises Uruk about you, and none leave it; and at the last he parts heaven from earth along a lane of light.', cast: 'Hold through the three lines to call him; let go sooner and nothing comes; strike him hard while he holds his blade up, and it breaks' },
   // (on the key after that: Brother Ansel, the Penitent: penitent.js)
   { key: 'briar', name: 'Ansel', colour: '#c2182f', pour: false, sides: 5, art: false, says: 'Brother Ansel, the Penitent, of Sister Lize\'s house: he kept its fast forty years, and what he would not feed grew in him. He walks with his hands joined and the briar out of his back fights for him: a cane thrown like a whip, three from three sides, one up out of the ground under you, two round him low. A cane that takes hold of you draws you in, and he feeds, and is mended. Once he kneels, and the ground about you comes up in rings. Brought to half he stops asking to be forgiven, and nothing more comes out of the ground: ten canes, four of them legs that carry him and hang him in the air; his thorned hand; three canes bound into a club that throws you a long way; a cane that takes you from far off and whirls you, or draws you up to be struck from place to place in the air. Twice he binds six into one great club and holds it over him.', cast: 'Hold through the three lines to call him; let go sooner and nothing comes; strike him hard while he has you, while he kneels or while he holds his great club up, and it breaks; stand between the rings; be out from before the club' },
+  // (the first spells of the game this one was made from, carried again: in the book, to be put on a key)
+  { key: 'fire', name: 'Fire', colour: '#ff7a1c', pour: false, sides: 3, art: 1, says: 'A bolt that bursts where it lands, and sets light to what will burn.', cast: 'Hold for a ball of it, let go to throw' },
+  { key: 'frost', name: 'Frost', colour: '#9fe6ff', pour: true, sides: 6, art: 2, says: 'Cold that whitens the grass, puts out fire, and freezes water hard enough to walk on.', cast: 'Hold to pour it' },
+  { key: 'wind', name: 'Wind', colour: '#dffff0', pour: false, sides: 4, art: 3, says: 'A gust that lays the grass flat, strips the leaves, and drives fire on.', cast: 'Hold for a wider one, let go to throw' },
+  { key: 'growth', name: 'Growth', colour: '#7dff5a', pour: true, sides: 5, art: 4, says: 'What was burnt or frozen comes back, and more: long grass, and flowers where there were none.', cast: 'Hold to pour it' },
+  { key: 'explosion', name: 'Explosion', colour: '#ff4a1c', pour: false, sides: 8, art: 5, says: 'Circles gather in the sky over a place, and then nothing is left standing there.', cast: 'Hold until it goes; let go sooner and it comes to nothing' },
+  { key: 'singularity', name: 'Singularity', colour: '#a06bff', pour: false, sides: 7, art: 6, says: 'A black hole, held open over a place. It takes in whatever is near, and throws it all out as it shuts.', cast: 'Hold it open, let go to shut it' },
+  { key: 'tornado', name: 'Tornado', colour: '#8fe0e4', pour: false, sides: 9, art: 7, says: 'A whirlwind called down over a place, and led about by where the staff points.', cast: 'Hold to lead it, let go to leave it' },
   { key: 'colossus', name: 'Colossus', colour: '#ffd27a', pour: false, sides: 10, sandbox: true },
 ].filter((s) => s.key !== 'colossus' || COLOSSUS);
+/**
+ * The keys spells are carried on, in their order, as a keyboard calls them. The staff carries one spell to a key (the
+ * bar): fewer than there are spells. Which are carried is the player's to choose, in the book of spells (book.js),
+ * and as made it is the first of the list.
+ */
+export const CODES = ['Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5', 'Digit6', 'Digit7', 'Digit8', 'Digit9', 'Digit0', 'Minus', 'Equal', 'BracketLeft', 'BracketRight'];
+export const CARRIED = CODES.length;
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 /** How long each waits after it is cast (s): by how much it takes. Zoltraak's shots two seconds; the great ones twenty. */
 export const COOL = { slash: 0.7, sky: 5, skybreak: 4, zoltraak: 2, great: 20, cleave: 4, grid: 6, barrier: 4, sphere: 7, domain: 20, purple: 20, time: 15, earth: 6, blue: 8, red: 4, redshot: 3, wind: 2, fire: 2 };
 /** The other button's spell, for each that has one (it waits on its own). */
 const ALT = { sky: 'skybreak', cleave: 'slash', zoltraak: 'great', barrier: 'sphere', red: 'redshot' };
 
-export function createSpells({ briar = null, king = null, lize = null, barrage = null, mahoraga = null, entities = null, blueMoon = null, world, air, fx, fire, staff, beam, ruin, blast, hole, twister, time, cleave, giant, purple, domain, barrier, zoltraak, grid, gojo, earth, camera, walker, dom, onSelect }) {
+export function createSpells({ briar = null, king = null, lize = null, barrage = null, mahoraga = null, entities = null, blueMoon = null, world, air, fx, fire, staff, beam, ruin, blast, hole, twister, time, cleave, giant, purple, domain, barrier, zoltraak, grid, gojo, earth, camera, walker, dom, onSelect, carried = null, onBar = null, own = () => true }) {
   const U = air.uniforms, rnd = fx.rnd, cols = SPELLS.map((s) => new THREE.Color(s.colour));
   const dir = V(0, 0, -1), tip = V(0, 0, 0), tmp = V(0, 0, 0), flat = V(0, 0, 0);
   const bolts = [], gusts = [], flash = { x: 0, y: -999, z: 0, power: 0, r: 1, c: [1, 1, 1] }, shock = { x: 0, z: 0, r: 1, power: 0 };
@@ -70,14 +85,20 @@ export function createSpells({ briar = null, king = null, lize = null, barrage =
     // (while a domain is held, another spell's key says whose it is, and the spell in hand stays as it is)
     if (SPELLS[selected]?.key === 'domain' && domain?.choose(SPELLS[((i % SPELLS.length) + SPELLS.length) % SPELLS.length].key)) return;
     if (time && time.phase !== 'idle' && ((i % SPELLS.length) + SPELLS.length) % SPELLS.length !== selected) time.end(); if (channel) { channel = false; blast.cancel(); } if (tether) { tether = false; hole.release(); } if (leash) { leash = false; twister.release(); } cleave?.cancel(); purple?.cancel(); domain?.cancel(); barrier?.cancel(); zoltraak?.cancel(); earth?.cancel(); sky?.cancel(); mahoraga?.cancel(); lize?.cancel(); king?.cancel(); briar?.cancel(); if (giant?.busy && giant.phase !== 'after') giant.clear(); selected = ((i % SPELLS.length) + SPELLS.length) % SPELLS.length; hold = 0; onSelect?.(selected); };
+  // The bar: the spells carried, one to a key (`carried`: which, as they were left; else the first of the list).
+  const bar = [...new Set((carried ?? []).filter((i) => Number.isInteger(i) && i >= 0 && i < SPELLS.length))].slice(0, CARRIED);
+  for (let i = 0; bar.length < Math.min(CARRIED, SPELLS.length); i++) if (!bar.includes(i)) bar.push(i);
+  /** To the next spell carried, or the one before (from one that is on no key: to the first). */
+  const step = (by) => { const at = bar.indexOf(selected); select(at < 0 ? bar[0] : bar[(at + Math.sign(by) + bar.length) % bar.length]); };
   if (dom) {
     dom.addEventListener('mousedown', (e) => { if (e.button === 0 && document.pointerLockElement === dom) down = true; });
     addEventListener('mouseup', (e) => { if (e.button === 0) down = false; });
-    addEventListener('keydown', (e) => { const n = ['Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5', 'Digit6', 'Digit7', 'Digit8', 'Digit9', 'Digit0', 'Minus', 'Equal', 'BracketLeft'].indexOf(e.code); if (n >= 0 && n < SPELLS.length && !meleeOn && n !== taken) { if (!e.repeat && n === selected && SPELLS[n].key === 'mahoraga') mahoraga?.toggle(); select(n); } });
+    // (a key calls the spell on it, and the wheel goes round those carried; not while the book of spells has them: `own`)
+    addEventListener('keydown', (e) => { const n = CODES.indexOf(e.code); if (n >= 0 && n < bar.length && !meleeOn && n !== taken && own()) { const i = bar[n]; if (!e.repeat && i === selected && SPELLS[i].key === 'mahoraga') mahoraga?.toggle(); select(i); } });
     addEventListener('keydown', (e) => { if (e.code === 'Digit4') fourHeld = true; });
     addEventListener('keyup', (e) => { if (e.code === 'Digit4') fourHeld = false; });
     addEventListener('blur', () => { fourHeld = false; });
-    dom.addEventListener('wheel', (e) => { if (meleeOn) return; if (fourHeld && domain) { domain.size = domain.size - Math.sign(e.deltaY) * 3; sizeShow(domain.size); return; } select(selected + Math.sign(e.deltaY)); });
+    dom.addEventListener('wheel', (e) => { if (meleeOn) return; if (fourHeld && domain) { domain.size = domain.size - Math.sign(e.deltaY) * 3; sizeShow(domain.size); return; } if (own()) step(Math.sign(e.deltaY)); });
   }
   // (a number that is the stand's, when there is one: 8, its bar's (guardian.js); -1, none)
   let taken = -1;
@@ -165,6 +186,17 @@ export function createSpells({ briar = null, king = null, lize = null, barrage =
     get buttons() { return raw; },
     /** How long each spell on the bar has yet to wait, and how long it waits in all: [left, of]. */
     get cools() { return SPELLS.map((s) => [cd[s.key] ?? 0, COOL[s.key] ?? 1]); },
+    /** The spells carried, by key. */
+    get bar() { return bar; },
+    step,
+    /** Puts a spell on a key. One already carried changes places with what was there. */
+    carry(slot, i) {
+      if (!(slot >= 0 && slot < bar.length && i >= 0 && i < SPELLS.length) || bar[slot] === i) return;
+      const from = bar.indexOf(i);
+      if (from >= 0) bar[from] = bar[slot];
+      bar[slot] = i;
+      onBar?.(bar);
+    },
     press() { down = true; }, release() { down = false; },
     get busy() { return bolts.length + gusts.length; },
     /** What is in the air: the fire bolts ({ p, v }) and the gusts ({ x, z, dx, dz, wide }), for whoever would get out of their way. */
