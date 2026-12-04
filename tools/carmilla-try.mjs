@@ -36,7 +36,7 @@ await p.evaluate(([far, second]) => {
   if (second) { lab.carmilla.force('second'); lab.step(1 / 60, 190); lab.summoner.clear(); }
   window.__c = { C, t: 0 };
 }, [far, args.includes('--second')]);
-await p.evaluate(([move]) => { const { lab } = window; lab.carmilla.force(move); }, [move]);
+await p.evaluate(([move, free]) => { const { lab } = window; if (move !== 'none') lab.carmilla.force(move); if (free) lab.carmilla.still = false; }, [move, args.includes('--free')]);
 const walk = args.includes('--walk');
 for (let i = 0; i < pics; i++) {
   const s = await p.evaluate(([every, eye, walk, keep]) => {
@@ -56,7 +56,7 @@ for (let i = 0; i < pics; i++) {
     else lab.view([mx + nx * back, gy + 2.4 + back * 0.12, mz + nz * back], [mx, gy + 1.2, mz]);
     lab.step(0, 1);
     const d = K.debug;
-    return `${g.t.toFixed(2)} ${d.act} ${d.stage} life ${d.life} you ${P.life.toFixed(0)} gone ${d.gone} marks ${d.marks} needles ${d.needles}${B ? ` ball ${d.ball} dancers ${d.dancers}` : ''}`;
+    return `${g.t.toFixed(2)} ${d.act} ${d.stage} life ${d.life} you ${P.life.toFixed(0)} gone ${d.gone} marks ${d.marks}${d.aloft ? ` aloft ${d.aloft} left ${d.left}` : ''}${d.orb ? ` orb ${d.orb}` : ''}${d.homers ? ` homers ${d.homers}` : ''}${d.held ? ' HELD' : ''}${B ? ` ball ${d.ball} dancers ${d.dancers}` : ''}`;
   }, [every, eye, walk, !args.includes('--mortal')]);
   await p.screenshot({ path: `shots/cm-try/${move}-${String(i).padStart(2, '0')}.png` });
   console.log(i, s);

@@ -20,13 +20,14 @@ await p.evaluate((only) => {
   const { lab, lab: { THREE } } = window;
   // (nothing over the view but her own: her words, her name and her life, and a film's bars)
   const hide = document.createElement('style'); hide.textContent = 'body > *:not(#view):not(#cm-say):not(#cm):not(#cm-end):not(#film) { display: none !important; }'; document.head.appendChild(hide);
-  // (an open place: nothing built within thirty paces, few trees, nearly level, dry)
+  // (an open place, wide enough for the Court's floor: nothing built within five and thirty paces, no tree near its
+  // middle and few on it at all, nearly level, dry)
   let C = [4, 30], best = 1e9; const o = new THREE.Vector3(), d = new THREE.Vector3();
-  for (let x = -70; x <= 70; x += 7) for (let z = -70; z <= 70; z += 7) {
+  for (let x = -160; x <= 160; x += 8) for (let z = -160; z <= 160; z += 8) {
     const g = lab.ground(x, z); if (g < (lab.world.water ?? -9) + 0.4) continue;
     let bad = 0, rough = 0;
-    for (let a = 0; a < 8; a++) { const cx = Math.cos(a * 0.785), cz = Math.sin(a * 0.785); if (lab.ruin.ray(o.set(x, g + 1.5, z), d.set(cx, 0, cz), 30) !== null) bad++; for (const far of [10, 22]) { const g2 = lab.ground(x + cx * far, z + cz * far); if (g2 < (lab.world.water ?? -9) + 0.3) bad++; rough += Math.abs(g2 - g); } }
-    for (const c of lab.world.colliders ?? []) if (c.tree && !c.tree.down && Math.hypot(c.x - x, c.z - z) < 24) bad += 0.6;
+    for (let a = 0; a < 8; a++) { const cx = Math.cos(a * 0.785), cz = Math.sin(a * 0.785); if (lab.ruin.ray(o.set(x, g + 1.5, z), d.set(cx, 0, cz), 35) !== null) bad++; for (const far of [10, 22, 32]) { const g2 = lab.ground(x + cx * far, z + cz * far); if (g2 < (lab.world.water ?? -9) + 0.3) bad++; rough += Math.abs(g2 - g); } }
+    for (const c of lab.world.colliders ?? []) if (c.tree && !c.tree.down) { const far = Math.hypot(c.x - x, c.z - z); if (far < 34) bad += far < 16 ? 4 : 0.7; }
     const cost = bad * 100 + rough * 2 + 0.02 * Math.hypot(x, z);
     if (cost < best) { best = cost; C = [x, z]; }
   }
@@ -37,14 +38,15 @@ await p.evaluate((only) => {
   // (the plan: one thing after another, each asked for once the one before is over and a breath has gone by. `far`: how
   // far off whoever plays keeps while it is done; `stand`: they stand still for it; `for`: it is let run so long, then
   // the next is asked whatever she is doing; `wait`: until she is doing nothing, and then so long besides)
-  const first = [{ kind: 'claws', far: 3.6, gap: 0.5 }, { kind: 'waltz', far: 9, gap: 0.6 }, { kind: 'lunge', far: 8, gap: 0.5, stand: true }, { kind: 'needles', far: 12, gap: 0.5 }, { kind: 'rain', far: 9, gap: 0.6 }, { kind: 'mist', far: 5, gap: 0.5 }];
+  const first = [{ kind: 'claws', far: 3.6, gap: 0.5 }, { kind: 'waltz', far: 5, gap: 0.6, stand: true }, { kind: 'lunge', far: 8, gap: 0.6, stand: true }, { kind: 'needles', far: 12, gap: 0.5 }, { kind: 'rain', far: 9, gap: 0.6 }, { kind: 'mist', far: 5, gap: 0.5 }];
   const ball = [{ kind: 'masquerade', far: 8, gap: 0.6, stand: true, for: 17.5 }, { kind: 'found', gap: 0, for: 3.4 }];
-  const court = [{ kind: 'second', far: 7, gap: 0.6 }, { kind: 'lash', far: 6, gap: 0.6 }, { kind: 'spout', far: 13, gap: 0.6 }, { kind: 'waltz', far: 9, gap: 0.6 }, { kind: 'crescent', far: 11, gap: 0.5 }, { kind: 'bite', far: 7, gap: 0.6, stand: true }, { kind: 'lunge', far: 7, gap: 0.6, stand: true }];
+  // (as the Court: among her dancers and out of them; aloft, where she is left to do as she will until she is down again; the waltz, stood for; and her bite)
+  const court = [{ kind: 'second', far: 7, gap: 0.6 }, { kind: 'veil', far: 7, gap: 0.6, stand: true, for: 5.2 }, { kind: 'takeoff', far: 9, gap: 0.5, free: true, for: 15.5 }, { kind: 'waltz', far: 5, gap: 0.8, stand: true }, { kind: 'veil', far: 7, gap: 0.6, for: 5.2 }, { kind: 'bite', far: 7, gap: 0.6, stand: true }];
   const fall = [{ kind: 'kill', gap: 0.8, for: 7.6 }];
   const plan = only === 'coming' ? [] : only === 'first' ? first : only === 'ball' ? ball : only === 'court' ? court : only === 'fall' ? fall : [...first, ...ball, ...court, ...fall];
   window.__g = { t: 0, was: '', log: [], eye: null, ey: null, ang: 2.2, C, at: 0, since: 0, begun: false, coming: !only || only === 'coming', plan };
 }, only);
-const most = Number(val('secs', only === 'coming' ? 11.5 : 110)), pics = Math.round(most * rate);
+const most = Number(val('secs', only === 'coming' ? 11.5 : 150)), pics = Math.round(most * rate);
 let n = 0, log = [], over = false;
 for (let f = 0; f < pics && !over; f++) {
   const s = await p.evaluate(({ dt, sub }) => {
@@ -66,13 +68,14 @@ for (let f = 0; f < pics && !over; f++) {
           if (!g.begun) {
             g.since += dt;
             if ((idle || g.since > 8 || step.kind === 'found' || step.kind === 'kill') && g.since >= (g.at ? g.plan[g.at - 1].gap ?? 0.5 : 0.8)) {
+              K.still = !step.free;
               if (step.kind === 'kill') K.harm('slash', 1e6, K.at); else if (step.kind === 'found') { K.force('found'); if (K.debug.act.startsWith('masquerade')) K.harm('slash', 400, K.at); } else K.force(step.kind);
               g.begun = true; g.since = 0; g.log.push(`${g.t.toFixed(2)}:ASK ${step.kind}`);
             }
           } else {
             g.since += dt; const d2 = K.debug;
             const over2 = step.for ? g.since >= step.for : g.since > 0.5 && (d2.act === '-' || (step.kind === 'second' && d2.two && !d2.act.startsWith('court')) || g.since > 26) && !K.locked;
-            if (over2) { g.at++; g.begun = false; g.since = 0; }
+            if (over2) { g.at++; g.begun = false; g.since = 0; K.still = true; }
           }
         } else { g.since += dt; if (g.since > 0.6) done = true; }
       } else if (g.end && g.t > g.end) done = true;

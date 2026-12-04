@@ -18,15 +18,34 @@
 //   far     needles of blood hung over her shoulder and thrown one after another; or she lifts her hand and it
 //           rains: marks about them, and a spear falls on each;
 //   struck  hard, she goes to mist, and is beside them or behind.
-// Brought to half she is not brought lower: the Crimson Court. Her life is made more, and a cup is in her hand: a
-// chalice of gold, full, and what is in it does as she wills. It stands out of the cup in streams, four of them,
-// and they go about her as ribbons do in water, never still, their ends turned toward whoever she is against.
-//   near    the streams lash: one rears over her, alight, a round is marked under them (it follows, and stops), and
-//           it comes down there; and the next, sooner; and at the last all four at once, on one great round;
-//   far     the cup is held out and a stream goes from it as a spear, down a lane told first; three, each aimed anew;
-//   and     crescents off a blade drawn from the cup, her lunge with it, the waltz, needles, the rain; and she is
-//           behind them in mist and bites: what she takes of them mends her.
-// All of it is told on the ground first.
+// Brought to half she is not brought lower: the Crimson Court. Her life is made more, and the night comes down and
+// stays until she is brought down. A red moon; the day all but out; rose petals falling out of the sky. Where they
+// stand is a ballroom's floor now, a great round of it: dark wood, laid in chevrons, polished, a thin line of gold
+// round its rim and a rose drawn fine in gold at its heart, nothing more; the grass under it is gone for as long. On the floor, dancers everywhere, turning; and one light, from over them, on whoever she is
+// against, that goes where they go. Round the floor, outside it, her court sits and watches: rows of them, each row
+// higher than the one before it, hooded and masked; they clap, some stand when a blow lands, and they throw roses
+// onto the floor. Nobody goes among them: the floor is where it is fought. From here she is two things, turn about.
+//   Among them. She is mist, and is one of the dancers (as in her hall: its eyes red now and again). One of them near
+//     whoever she is against stops, draws, its eyes alight; a round is marked under them (it follows, and stops); and
+//     the cloak is thrown off, bats, and it is she, there, plainly, a breath before she strikes: a lunge down a lane
+//     told at that moment, or, close, her claws all the way round. Then her curtsey: when she is to be struck. And
+//     the waltz with a partner; and her bite.
+//   Aloft. She goes over backward, heels over head, away from them; wings open from her back, a bat's, and she
+//     hangs in the air on them; and the cup is in her hand. What is in it stands out of it in streams and does as she
+//     wills: they lash on marked rounds, they go as spears down a marked lane, needles, the rain. Two or three of
+//     these; then she draws it all about her, a ball of it with her in it; and out of the ball go streams of it, one
+//     after another, a way apart, each turning after whoever she is against as it flies. Then it breaks, and she
+//     comes down.
+// The cup is hers only aloft: on the ground her hands are empty, or hold a blade drawn out of nothing.
+// The waltz. As she is first: she holds out an arm, and one of her court is there at the end of it, drawn in by the
+// hand to dance with her. As the Court: she takes a pair of her dancers as they dance, drinks one of them, and
+// dances with the one that is left. They turn across the floor at whoever she is against, in three time, rising
+// and falling, she once round under his hand. If it touches them: she puts them from her with one arm; turns on
+// her partner, her mouth at his throat, and is mended by him; casts what is left of him aside; and comes for them.
+// Then it is her dance: close, her arm round them and their hand held high in hers, she over them and they bent
+// back, twice round, and in the middle of it she lays them back over her arm, her mouth near their throat. Then
+// she throws them up, the eye drawn back to take it all in, and what she has drunk goes through them from every
+// side as they hang there.
 //
 // And her own: the Masquerade. "Shall we dance?" A hall is raised about them, and there is no way out of it: a round
 // room, columns and tall windows with a red moon in one of them, crimson hangings, a dome, lights hung from it; the
@@ -69,13 +88,16 @@ const HP_NAME = 'Carmilla · The Countess', HP_NAME2 = 'Carmilla · The Crimson 
 const BLOOD = [0.62, 0.02, 0.07], DEEP = [0.26, 0.0, 0.04], PALE = [1.6, 0.5, 0.5], NIGHT = [0.03, 0.02, 0.05];
 // (the instant held, in her colours: the dark of wine, blood, the pale of her)
 const FRAME_PAL = [[0.05, 0.0, 0.02], [0.82, 0.04, 0.1], [1.0, 0.86, 0.86]];
-const DUR = { lash: 99, spout: 99, waltz: 99, claws: 99, lunge: 99, needles: 99, rain: 99, mist: 99, court: 2.6, flurry: 99, crescent: 99, bite: 99, masquerade: 99, unmasked: 2.8, flinch: 0.4, stumble: 0.75 };
-const COOL = { lash: 2.4, spout: 3.4, waltz: 6, claws: 1.2, lunge: 2.6, needles: 3.4, rain: 6, mist: 3.2, flurry: 2.2, crescent: 3.2, bite: 7, };
+const DUR = { takeoff: 99, orb: 99, lash: 99, spout: 99, waltz: 99, claws: 99, lunge: 99, needles: 99, rain: 99, mist: 99, court: 2.6, flurry: 99, crescent: 99, bite: 99, masquerade: 99, unmasked: 2.8, flinch: 0.4, stumble: 0.75 };
+const COOL = { takeoff: 0, orb: 0, lash: 0, spout: 0, waltz: 7, claws: 1.2, lunge: 2.6, needles: 3.4, rain: 6, mist: 3.2, flurry: 2.2, crescent: 3.2, bite: 7, };
 // (the Masquerade: how wide its floor, how long it stands, how much she must take among them to be found; its measure, s a beat)
 // (and its hall: how far out its wall stands, how high to its cornice, how high its dome over that)
 const BALL = { R: 20, wall: 21.2, high: 10, dome: 7, lasts: 38, hush: 0.4, rise: 2.0, fall: 1.6, found: 12, beat: 0.36, mends: 0.06 };
 // (its dancers: rings of couples, [how far out, how many]; and what they wear)
-const RINGS = [[5, 3], [9, 5], [13, 6], [16.8, 8]], DN = 44;
+// (so many in her hall; the rest only under the Court's night, which has them over a square so wide, about whoever she is against)
+const RINGS = [[5, 3], [9, 5], [13, 6], [16.8, 8]], DN = 72, HALL = 44;
+// (the Court's floor: how far out it goes; and who watches from round it: rows of seats, [how far out, how high, how many])
+const ARENA = 30, TIERS = [[ARENA + 2.3, 1.05, 110], [ARENA + 4.5, 2.15, 118], [ARENA + 6.7, 3.25, 126]], SEATS = TIERS.reduce((n, r) => n + r[2], 0);
 const CLOAKS = [[0.2, 0.012, 0.03], [0.018, 0.028, 0.11], [0.2, 0.012, 0.03], [0.018, 0.028, 0.11], [0.05, 0.012, 0.075]];
 // (what the day is under it: the air far off, toward the moon, the sky's light, the moon's; the grass; bare earth)
 const NIGHTFALL = { uHaze: [0.03, 0.014, 0.06], uHazeSun: [0.2, 0.04, 0.06], uSkyCol: [0.17, 0.13, 0.25], uSunCol: [0.95, 0.78, 0.66], uG1: [0.028, 0.024, 0.07], uG2: [0.05, 0.04, 0.105], uG3: [0.11, 0.07, 0.13], uG4: [0.016, 0.012, 0.045], uEarth: [0.06, 0.035, 0.06] };
@@ -162,11 +184,22 @@ export function createCarmilla({ air, world, ruin, fx, fire, scene, camera, walk
   // (the blade of blood in her right hand: how much of it is there; and where it points, if she is pointing it)
   let bladeK = 0, bladeWant = 0, bladeAim = null;
   // (the Masquerade shown as a film: on, just now; and her mask: there, and how far from her hand to her face)
-  let filmOn = false, maskWant = 0, maskOn = 0;
+  let filmOn = false, wideOn = false, sightT = 0, maskWant = 0, maskOn = 0;
   const eyeV = V(), tgtV = V();
   // (her cup: how much of it is there; where its mouth is)
   let cupK = 0;
   const cupAt = V();
+  // (aloft: on her wings, so high; how many things she will do from there before the ball; her wings, how far open.
+  // And the ball of blood about her: how much of it is there.)
+  const flight = { on: false, left: 0, h: 0, hWant: 0, wing: 0 };
+  let orbK = 0, orbWant = 0, lastRanged = true;
+  // (all of her turned over, about her middle: heels over head)
+  const leanQ = new THREE.Quaternion(), legQ = V(), legA = V(), legB = V(), wingM = new THREE.Matrix4(), wingQ = new THREE.Quaternion(), q2 = new THREE.Quaternion();
+  let leanOn = false, leanPivot = 1;
+  // (whoever plays, in her hands: how they lie; and that they are not their own to move)
+  const carry = { lean: new THREE.Quaternion(), want: new THREE.Quaternion(), k: 0, on: false, hold: 0 };
+  let grabLock = false, heldP = null;
+  function dropHeld() { if (heldP) { if (heldP.held) heldP.release(me); heldP = null; } grabLock = false; }
   const bladeTo = V(), bladeTip = V();
 
   const fwdOf = (y, out) => out.set(Math.sin(y), 0, Math.cos(y));
@@ -426,11 +459,13 @@ export function createCarmilla({ air, world, ruin, fx, fire, scene, camera, walk
   });
   const sT = V(), sS = V(), sU = V(), sA = V(), sB = V();
   function streamsFrame(dt) {
-    const live = phase2 && phase === 'fight' && gone < 0.6 && cupK > 0.5 ? 1 : 0, T = tPos(), far = flatTo(foe);
+    const T = tPos(), far = flatTo(foe);
     fwdOf(yaw, dFwd); leftOf(yaw, dSide);
     for (const st of streams) {
-      st.k += (live - st.k) * Math.min(1, dt * (live ? 2.6 : 9));
-      if (st.k < 0.02) { st.mesh.visible = false; st.job = null; st.tip.copy(cupAt); st.tipV.set(0, 0, 0); st.c1.copy(cupAt); st.c2.copy(cupAt); st.fresh = true; continue; }
+      // (out of her cup; or, to go through whoever she has thrown up, out of the ground somewhere)
+      const R0 = st.root ?? cupAt, live = phase === 'fight' && !st.gone && (st.root ? 1 : phase2 && gone < 0.6 && cupK > 0.5 ? 1 : 0);
+      st.k += (live - st.k) * Math.min(1, dt * (st.root ? 16 : live ? 2.6 : 9));
+      if (st.k < 0.02) { st.mesh.visible = false; st.job = null; st.root = null; st.gone = false; st.tip.copy(R0); st.tipV.set(0, 0, 0); st.c1.copy(R0); st.c2.copy(R0); st.fresh = true; continue; }
       let rate = 4.5, thick = 1, glowW = 0, arc = 0.45; const j = st.job;
       if (j) {
         j.t += dt;
@@ -451,33 +486,44 @@ export function createCarmilla({ air, world, ruin, fx, fire, scene, camera, walk
             }
             if (j.t > j.tell + 0.42) st.job = null;
           }
+        } else if (j.kind === 'pierce') {
+          // (through them, from where it comes out of the ground to past them; and it stays in them a moment)
+          st.want.copy(j.at); rate = 36; thick = 1.15; glowW = 1; arc = 0.1;
+          if (!j.hit && j.t > 0.09) {
+            j.hit = true; const c = j.mid.clone();
+            if (heldP?.held) heldP.takes({ kind: 'blow', phenomenon: 'blood', amount: 3, at: R0.clone(), dir: sA.copy(j.at).sub(R0).normalize().clone(), push: 0, lift: 0, from: me });
+            drops(c, 14, 8); instant(c, 0.05, 0.6); shake = Math.max(shake, 0.35); say('spear', { p: c.clone() });
+          }
+          if (j.t > 0.5) { st.job = null; st.gone = true; }
         } else {
           // (a spear of it: gathered at the cup's mouth, short and thick and alight; and then all the way down its lane)
-          if (j.t < j.tell) { st.want.copy(cupAt).addScaledVector(j.dir, 0.7).setY(cupAt.y + 0.45); rate = 12; thick = 1.9; glowW = clamp(j.t / j.tell, 0, 1); arc = 0.25; }
+          if (j.t < j.tell) { st.want.copy(R0).addScaledVector(j.dir, 0.7).setY(R0.y + 0.45); rate = 12; thick = 1.9; glowW = clamp(j.t / j.tell, 0, 1); arc = 0.25; }
           else {
             st.want.copy(j.end); rate = 46; thick = 1.3; glowW = 1; arc = 0.05;
             if (!j.hit && j.t > j.tell + 0.07) {
               j.hit = true;
-              const hit = entities.harm({ kind: 'blow', phenomenon: 'blood', at: cupAt.clone(), to: j.end.clone(), r: 1.1, amount: j.hurt, dir: j.dir.clone(), push: 12, lift: 3, from: me, falloff: false });
+              const hit = entities.harm({ kind: 'blow', phenomenon: 'blood', at: R0.clone(), to: j.end.clone(), r: 1.1, amount: j.hurt, dir: j.dir.clone(), push: 12, lift: 3, from: me, falloff: false });
               for (const o of hit) { const c = tmp2.copy(o.pos).setY(o.pos.y + 1).clone(); drops(c, 18, 9); instant(c, 0.09, 0.85); shake = Math.max(shake, 0.5); say('hit', { p: c }); }
-              say('lunge', { p: cupAt.clone() });
+              say('lunge', { p: R0.clone() });
             }
             if (j.t > j.tell + 0.4) st.job = null;
           }
         }
-      } else {
-        // (about her as a ribbon goes in water: round her, up and down, each in its own time; its end turned toward them)
+      } else if (!st.gone) {
+        // (about her as a ribbon goes in water: round her, up and down, each in its own time; its end turned toward them.
+        // And when she draws it all about her: close round her, quickly)
         const th = st.i * (TAU / SN) + t * 0.26 + 1.1 * wob(t * 0.23 + st.i * 1.9), rr = 1.3 + 0.55 * wob(t * 0.41 + st.i * 2.3), hh = 1.6 + 0.85 * wob(t * 0.37 + st.i * 1.7);
         st.want.set(me.pos.x + Math.cos(th) * rr, me.pos.y + hh, me.pos.z + Math.sin(th) * rr);
         if (far < 16) st.want.lerp(tMid(sA), 0.1 + 0.06 * Math.sin(t * 1.3 + st.i));
         rate = 4.5 + 2 * Math.min(1, Math.hypot(vel.x, vel.z) / 8);
+        if (orbK > 0.05) { const a2 = st.i * (TAU / SN) + t * 5; mid(st.want); st.want.x += Math.cos(a2) * 1.1; st.want.y += 0.9 * Math.sin(t * 3.1 + st.i * 1.6); st.want.z += Math.sin(a2) * 1.1; rate = 11; }
       }
       // (its end, on a spring; its bends, after it)
       const w = rate, n2 = Math.max(1, Math.ceil(dt / (1 / 120))), h2 = dt / n2;
       for (let q = 0; q < n2; q++) { st.tipV.x += ((st.want.x - st.tip.x) * w * w - 2 * w * st.tipV.x) * h2; st.tipV.y += ((st.want.y - st.tip.y) * w * w - 2 * w * st.tipV.y) * h2; st.tipV.z += ((st.want.z - st.tip.z) * w * w - 2 * w * st.tipV.z) * h2; st.tip.addScaledVector(st.tipV, h2); }
       const gy = ground(st.tip.x, st.tip.z) + 0.12; if (st.tip.y < gy) st.tip.y = gy;
-      const sd2 = st.i % 2 ? 1 : -1, reach = sA.copy(st.tip).sub(cupAt).length();
-      sB.copy(cupAt).addScaledVector(sA, 0.16).addScaledVector(dSide, sd2 * 0.3).setY(cupAt.y + 0.5 + 0.18 * Math.sin(t * 1.1 + st.i) + 0.12 * reach * arc);
+      const sd2 = st.i % 2 ? 1 : -1, reach = sA.copy(st.tip).sub(R0).length();
+      sB.copy(R0).addScaledVector(sA, 0.16).addScaledVector(dSide, sd2 * 0.3).setY(R0.y + 0.5 + 0.18 * Math.sin(t * 1.1 + st.i) + 0.12 * reach * arc);
       st.c1.lerp(sB, Math.min(1, dt * 12));
       sB.copy(st.tip).addScaledVector(st.tipV, -0.07).addScaledVector(sA, -0.25); sB.y += 0.3 + 0.16 * reach * arc;
       st.c2.lerp(sB, Math.min(1, dt * (j ? 22 : 9)));
@@ -487,7 +533,7 @@ export function createCarmilla({ air, world, ruin, fx, fire, scene, camera, walk
       const amp = (j ? 0.06 : 0.26) * Math.min(1, reach / 2), quick = j && j.t >= j.tell ? 3.2 : j ? 1.6 : 1;
       for (let q = 0; q <= SS; q++) {
         const u = q / SS, v = 1 - u;
-        sA.set(0, 0, 0).addScaledVector(cupAt, v * v * v).addScaledVector(st.c1, 3 * v * v * u).addScaledVector(st.c2, 3 * v * u * u).addScaledVector(st.tip, u * u * u);
+        sA.set(0, 0, 0).addScaledVector(R0, v * v * v).addScaledVector(st.c1, 3 * v * v * u).addScaledVector(st.c2, 3 * v * u * u).addScaledVector(st.tip, u * u * u);
         const ph = u * 4.4 - t * 0.9 + st.i * 2.1, e = amp * Math.sin(Math.PI * Math.min(1, u * 1.2));
         sA.x += wob(ph) * e; sA.y += wob(ph * 1.3 + 4) * e * 0.8 - 0.1 * reach * u * v * (j ? 0.2 : 1); sA.z += wob(ph * 0.8 + 9) * e;
         if (st.fresh || q === 0) { st.pts[q].copy(sA); st.sp[q] = 0; }
@@ -521,7 +567,90 @@ export function createCarmilla({ air, world, ruin, fx, fire, scene, camera, walk
       if (st.drip <= 0) { st.drip = 0.25 + 0.6 * Math.random(); const pt = st.pts[8 + Math.floor(Math.random() * (SS - 12))]; fx.spawn({ kind: 4, x: pt.x, y: pt.y - 0.05, z: pt.z, vx: 0, vy: -0.4, vz: 0, life: 0.7, size: [0.045, 0.06], colour: BLOOD, alpha: 1, grav: -13, drag: 0.2 }); }
     }
   }
-  const streamsClear = () => { for (const st of streams) { st.k = 0; st.job = null; st.mesh.visible = false; st.glow = 0; } cup.visible = false; cupK = 0; };
+  const streamsClear = () => { for (const st of streams) { st.k = 0; st.job = null; st.root = null; st.mesh.visible = false; st.glow = 0; } cup.visible = false; cupK = 0; };
+  // ---- her wings: a bat's. An arm out from her back to a wrist, four fingers from it, skin between them, scalloped ----
+  const wings = (() => {
+    const W0 = [0.7, 0.5, -0.05], F = [[1.55, 1.0, -0.1], [1.95, 0.25, -0.12], [1.65, -0.55, -0.1], [1.0, -0.95, -0.06]], B = [0.18, -0.75, 0], O = [0, 0, 0];
+    const pos = [], bone = [];
+    const mix3 = (a, b, k) => a.map((v, q) => v + (b[q] - v) * k);
+    const tri = (a, ba, b, bb, c, bc) => { pos.push(...a, ...b, ...c); bone.push(ba, bb, bc); };
+    tri(O, 1, W0, 1, F[0], 0.35);
+    const edge = [...F, B];
+    for (let q = 0; q < edge.length - 1; q++) { const m = mix3(mix3(edge[q], edge[q + 1], 0.5), W0, 0.26); tri(W0, 1, edge[q], 1, m, 0); tri(W0, 1, m, 0, edge[q + 1], 1); }
+    tri(O, 1, W0, 1, B, 0.35);
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('aBone', new THREE.Float32BufferAttribute(bone, 1)); g.computeVertexNormals();
+    const mat = new THREE.ShaderMaterial({
+      uniforms: { uSun: air.uniforms.uSun }, side: THREE.DoubleSide,
+      vertexShader: 'attribute float aBone; varying float vBone; varying vec3 vN; varying vec3 vW; void main() { vBone = aBone; vN = normalize(mat3(modelMatrix) * normal); vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }',
+      fragmentShader: /* glsl */ `uniform vec3 uSun; varying float vBone; varying vec3 vN; varying vec3 vW;
+        void main() {
+          vec3 n = normalize(vN), e = normalize(cameraPosition - vW);
+          float b = smoothstep(0.8, 0.97, vBone), l = abs(dot(n, normalize(uSun))), f = pow(1.0 - abs(dot(n, e)), 2.0);
+          // (its skin: a dark red, the light through it; its bones black)
+          vec3 c = mix(vec3(0.09, 0.006, 0.016) * (0.6 + 0.7 * l) + vec3(0.2, 0.01, 0.03) * f, vec3(0.012, 0.004, 0.008), b);
+          gl_FragColor = vec4(c, 1.0);
+        }`,
+    });
+    return [1, -1].map(() => { const m = new THREE.Mesh(g, mat); m.visible = false; m.frustumCulled = false; scene.add(m); return m; });
+  })();
+  // ---- the ball of blood she draws about her; and the streams that go out of it after whoever she is against ----
+  const orb = new THREE.Mesh(new THREE.SphereGeometry(1, 30, 20), new THREE.ShaderMaterial({
+    uniforms: { uSun: air.uniforms.uSun, uT: clock },
+    vertexShader: 'uniform float uT; varying vec3 vN; varying vec3 vW; void main() { vec3 p = position * (1.0 + 0.07 * sin(position.y * 7.0 + uT * 5.0) + 0.05 * sin(position.x * 9.0 - uT * 4.0 + position.z * 6.0)); vN = normalize(mat3(modelMatrix) * normal); vec4 w = modelMatrix * vec4(p, 1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }',
+    fragmentShader: /* glsl */ `uniform vec3 uSun; uniform float uT; varying vec3 vN; varying vec3 vW;
+      void main() {
+        vec3 n = normalize(vN), e = normalize(cameraPosition - vW), s = normalize(uSun);
+        float l = dot(n, s), f = pow(1.0 - max(dot(n, e), 0.0), 2.0), flow = 0.5 + 0.5 * sin(vW.y * 9.0 - uT * 6.0 + vW.x * 5.0);
+        vec3 c = mix(vec3(0.02, 0.0, 0.004), vec3(0.15, 0.003, 0.016), 0.3 + 0.7 * smoothstep(-0.2, 0.5, l)) * (0.75 + 0.25 * flow);
+        c += vec3(0.7, 0.35, 0.35) * pow(max(dot(reflect(-s, n), e), 0.0), 26.0) * 0.6 + vec3(0.45, 0.02, 0.05) * f;
+        gl_FragColor = vec4(c, 1.0);
+      }`,
+  }));
+  orb.visible = false; orb.frustumCulled = false; scene.add(orb);
+  const HN = 14, HS = 18;
+  const homers = Array.from({ length: HN }, (_, i) => {
+    const n = (HS + 1) * SR, g = new THREE.BufferGeometry(), aU = new Float32Array(n), aA = new Float32Array(n), idx = [];
+    for (let j = 0; j <= HS; j++) for (let k = 0; k < SR; k++) { aU[j * SR + k] = j / HS; aA[j * SR + k] = k / SR; }
+    for (let j = 0; j < HS; j++) for (let k = 0; k < SR; k++) { const a = j * SR + k, b = j * SR + (k + 1) % SR; idx.push(a, b, a + SR, b, b + SR, a + SR); }
+    const P2 = new THREE.BufferAttribute(new Float32Array(n * 3), 3), N2 = new THREE.BufferAttribute(new Float32Array(n * 3), 3); P2.setUsage(THREE.DynamicDrawUsage); N2.setUsage(THREE.DynamicDrawUsage);
+    g.setAttribute('position', P2); g.setAttribute('normal', N2); g.setAttribute('aU', new THREE.BufferAttribute(aU, 1)); g.setAttribute('aA', new THREE.BufferAttribute(aA, 1)); g.setIndex(idx);
+    const mesh = new THREE.Mesh(g, streamMat()); mesh.visible = false; mesh.frustumCulled = false; mesh.material.uniforms.uGlow.value = 0.5; scene.add(mesh);
+    return { i, mesh, P2, N2, on: false, dead: 0, t: 0, p: V(), v: V(), pts: Array.from({ length: HS + 1 }, () => V()) };
+  });
+  /** One of them out of the ball, there, going that way: it flies out, and then turns after them, no faster than it can. */
+  function homerOut(from, dir) { const h = homers.find((x) => !x.on) ?? homers[0]; h.on = true; h.dead = 0; h.t = 0; h.p.copy(from); h.v.copy(dir).multiplyScalar(8); for (const q of h.pts) q.copy(from); return h; }
+  function homersFrame(dt) {
+    for (const h of homers) {
+      if (!h.on) continue;
+      h.t += dt;
+      if (!h.dead) {
+        const sp = Math.min(18, 8 + 22 * h.t), turn = h.t < 0.3 ? 0 : 2.3;
+        sT.copy(h.v).normalize(); sB.copy(tMid(sA)).sub(h.p).normalize();
+        const ang = Math.acos(clamp(sT.dot(sB), -1, 1)); if (turn > 0 && ang > 1e-3) sT.lerp(sB, Math.min(1, (turn * dt) / ang)).normalize();
+        h.v.copy(sT).multiplyScalar(sp); h.p.addScaledVector(h.v, dt);
+        let over = h.t > 3.4 || h.p.y < ground(h.p.x, h.p.z) + 0.1;
+        if (h.t > 0.3 && !over) { const hit = entities.harm({ kind: 'blow', phenomenon: 'blood', at: h.p, r: 0.85, amount: 5, dir: sT.clone(), push: 5, lift: 1, from: me, falloff: false }); if (hit.length) { over = true; shake = Math.max(shake, 0.3); say('hit', { p: h.p.clone(), big: 0.4 }); } }
+        if (over) { h.dead = 0.001; drops(h.p.clone(), 10, 6); }
+      } else { h.dead += dt; if (h.dead > 0.35) { h.on = false; h.mesh.visible = false; continue; } }
+      h.pts[0].copy(h.p);
+      for (let q = 1; q <= HS; q++) h.pts[q].lerp(h.pts[q - 1], 1 - Math.exp(-dt * 42));
+      const P2 = h.P2.array, N2 = h.N2.array, k = h.dead ? 1 - h.dead / 0.35 : 1;
+      for (let q = 0; q <= HS; q++) {
+        const u = q / HS, pt = h.pts[q];
+        sT.copy(h.pts[Math.max(0, q - 1)]).sub(h.pts[Math.min(HS, q + 1)]); if (sT.lengthSq() < 1e-10) sT.copy(h.v).normalize(); else sT.normalize();
+        sS.crossVectors(sT, Math.abs(sT.y) > 0.96 ? ZED : UP).normalize(); sU.crossVectors(sS, sT);
+        const r0 = 0.115 * k * Math.pow(1 - 0.92 * u, 0.9) * (0.7 + 0.4 * (0.5 + 0.5 * wob(u * 7 - t * 6 + h.i * 2))) * Math.min(1, 0.45 + u * 6) + 0.003;
+        for (let c = 0; c < SR; c++) {
+          const an = (c / SR) * TAU, cx = Math.cos(an), sx = Math.sin(an), o = (q * SR + c) * 3, nx = sS.x * cx + sU.x * sx, ny = sS.y * cx + sU.y * sx, nz = sS.z * cx + sU.z * sx;
+          const r = r0 * (1 + 0.15 * Math.sin(an * 2 + u * 9 + t * 3 + h.i));
+          P2[o] = pt.x + nx * r; P2[o + 1] = pt.y + ny * r; P2[o + 2] = pt.z + nz * r; N2[o] = nx; N2[o + 1] = ny; N2[o + 2] = nz;
+        }
+      }
+      h.P2.needsUpdate = true; h.N2.needsUpdate = true; h.mesh.visible = true;
+      if (!h.dead && Math.random() < dt * 9) drops(h.pts[3 + Math.floor(Math.random() * 8)].clone(), 1, 1.2);
+    }
+  }
+  const homersClear = () => { for (const h of homers) { h.on = false; h.mesh.visible = false; } orb.visible = false; orbK = orbWant = 0; };
   // Crescents thrown along the ground: an arc of it standing, going the way it was cut; whoever it passes is struck, once.
   const crescents = Array.from({ length: 4 }, () => {
     const m = new THREE.Mesh(new THREE.RingGeometry(0.66, 1, 30, 1, -1.2, 2.4), new THREE.ShaderMaterial({
@@ -562,10 +691,13 @@ export function createCarmilla({ air, world, ruin, fx, fire, scene, camera, walk
 
   // ===================================================================================== the Masquerade
   // on: it is there (the hush before it, rising, standing, going); live: it stands. her: which of the dancers is she.
-  const dom = { on: false, live: false, seen: 0, t: 0, C: V(), k: 0, dark: 0, endAt: null, found: false, her: -1, shown: false, took: 0, stabIn: 2, decoy: 0, decoyIn: 0, bar: 0, away: 0, moving: 0, moon: V(0.7, 0.42, 0.55).normalize() };
+  const dom = { open: false, on: false, live: false, seen: 0, t: 0, C: V(), k: 0, dark: 0, endAt: null, found: false, her: -1, shown: false, took: 0, stabIn: 2, decoy: 0, decoyIn: 0, bar: 0, away: 0, moving: 0, moon: V(0.7, 0.42, 0.55).normalize() };
   const daylight = {}, nightC = new THREE.Color();
   const D = Array.from({ length: DN }, (_, i) => ({ i, c: i >> 1, s: i & 1 ? -1 : 1, alive: false, fade: 0, st: 0, tt: 0, from: V(), to: V(), at: V(), yaw: 0, blade: 0, glint: 0, size: 1, mark: null, hurt: 6, tell: 0.8 }));
   const couples = []; RINGS.forEach(([r, n], ri) => { for (let j = 0; j < n; j++) couples.push({ r, a0: (j / n) * TAU + ri * 0.7, w: (ri % 2 ? -1 : 1) * 1.5 / r, ph: Math.random() * TAU, sg: (ri + j) % 2 ? -1 : 1 }); });
+  while (couples.length < DN / 2) couples.push({ r: 9, a0: 0, w: 0, ph: Math.random() * TAU, sg: couples.length % 2 ? -1 : 1 });
+  // (under the Court's night: each pair has its own place on the floor, and goes round a small round of its own there)
+  couples.forEach((c, j) => { const h = (n) => { const x = Math.sin((j + 1) * n) * 43758.5453; return x - Math.floor(x); }, rr = (ARENA - 4.5) * Math.sqrt((j + 0.6) / (DN / 2)), th = j * 2.39996; c.bx = Math.cos(th) * rr; c.bz = Math.sin(th) * rr; c.wr = 1.0 + 1.6 * h(37.719); c.ws = (0.22 + 0.25 * h(91.17)) * (j % 2 ? -1 : 1); });
   const ball = (() => {
     // ---- a dancer: a cloak to the ground, in folds, wide at its hem; a short mantle over its shoulders, edged in gold;
     // a cowl close about its head, its point fallen behind; a mask of porcelain; its arms in sleeves, held as a waltz
@@ -817,14 +949,145 @@ export function createCarmilla({ air, world, ruin, fx, fire, scene, camera, walk
     const lamps = new THREE.Group();
     for (let i = 0; i < 5; i++) { const m = new THREE.Mesh(lgeo, lmat); m.frustumCulled = false; if (i === 0) { m.position.set(0, 7.4, 0); m.scale.setScalar(2.5); } else { const a = (i / 4) * TAU + 0.6; m.position.set(Math.cos(a) * 11.5, 6.6, Math.sin(a) * 11.5); m.scale.setScalar(1.5); } lamps.add(m); }
     lamps.visible = false; scene.add(lamps);
-    return { mesh, aFx, floor, fl, lay, sky, su, hall, hu, lamps, partnerM, pFx };
+    // ---- the Court's floor: a ballroom's, and sober. Dark wood laid in chevrons, each board a shade its own, the grain
+    // along it; polished: the moon lies on it. A hair of brass near its rim, a darker band outside that; and at
+    // its heart the wood darker, one hair of brass round it. Laid on the ground itself, which is bare under it
+    // for as long as it lies ----
+    const PN = 72, pgeo = new THREE.PlaneGeometry(2, 2, PN, PN).rotateX(-Math.PI / 2), pp = pgeo.attributes.position, pP = new Float32Array(pp.count * 2);
+    for (let q = 0; q < pp.count; q++) { pP[q * 2] = pp.getX(q); pP[q * 2 + 1] = pp.getZ(q); }
+    pgeo.setAttribute('aP', new THREE.BufferAttribute(pP, 2));
+    const pu = { uK: { value: 0 }, uGo: { value: 0 }, uT: clock, uMoon: { value: dom.moon } };
+    const parquet = new THREE.Mesh(pgeo, new THREE.ShaderMaterial({
+      uniforms: pu, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3,
+      vertexShader: 'attribute vec2 aP; varying vec2 vP; varying vec3 vW; void main() { vP = aP; vW = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+      fragmentShader: /* glsl */ `uniform float uK; uniform float uGo; uniform float uT; uniform vec3 uMoon; varying vec2 vP; varying vec3 vW;
+        float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+        void main() {
+          float r = length(vP); if (r > uK || r > 1.0 || r < uGo * 1.05 - 0.05) discard;
+          vec2 m = vP * ${(ARENA + 1.2).toFixed(1)};
+          // (chevrons: columns of boards, slanted one way and then the other)
+          float col = floor(m.x / 0.62), fx = fract(m.x / 0.62), y2 = m.y + (mod(col, 2.0) < 0.5 ? fx : 1.0 - fx) * 0.62, row = floor(y2 / 0.16), fy = fract(y2 / 0.16);
+          float h1 = hash(vec2(col, row)), grain = 0.5 + 0.5 * sin((y2 * 34.0 + h1 * 20.0) + sin(m.x * 9.0 + h1 * 6.0) * 1.5);
+          vec3 c = mix(vec3(0.02, 0.01, 0.007), vec3(0.048, 0.024, 0.014), h1) * (0.86 + 0.2 * grain);
+          c *= 1.0 - 0.55 * max(smoothstep(0.06, 0.0, min(fy, 1.0 - fy)), smoothstep(0.03, 0.0, min(fx, 1.0 - fx)));
+          vec3 gold = vec3(0.16, 0.1, 0.035); float aa = fwidth(r) + 1e-5;
+          // (its heart: the wood darker there, one hair of brass round it; no more than that)
+          c *= 1.0 - 0.3 * (1.0 - smoothstep(0.15, 0.155, r));
+          float rose = smoothstep(0.0011 + aa, 0.0011, abs(r - 0.155)) * min(1.0, 0.0022 / aa);
+          c = mix(c, gold, clamp(rose, 0.0, 1.0) * 0.7);
+          // (its rim: one line of gold; the wood outside it darker)
+          c *= 1.0 - 0.4 * smoothstep(0.94, 0.945, r);
+          c = mix(c, gold, smoothstep(0.0013 + aa, 0.0013, abs(r - 0.94)) * min(1.0, 0.0026 / aa) * 0.7);
+          // (polished: the moon lies on it, a long light toward whoever looks; and it is a little brighter straight under the eye)
+          vec3 e = normalize(cameraPosition - vW), h = normalize(e + normalize(uMoon));
+          c += vec3(0.5, 0.13, 0.11) * pow(max(h.y, 0.0), 70.0) * 0.8 + vec3(0.1, 0.06, 0.05) * pow(1.0 - max(e.y, 0.0), 4.0) * 0.45;
+          // (laid from its heart outward, its edge alight as it goes)
+          c += vec3(0.9, 0.12, 0.14) * smoothstep(uK - 0.05, uK, r) * (1.0 - step(0.999, uK));
+          gl_FragColor = vec4(c, 1.0);
+        }`,
+    }));
+    parquet.visible = false; parquet.frustumCulled = false; scene.add(parquet);
+    const layP = (C) => { const RR = ARENA + 1.2; for (let q = 0; q < pp.count; q++) { const x = C.x + pP[q * 2] * RR, z = C.z + pP[q * 2 + 1] * RR; pp.setXYZ(q, x, ground(x, z) + 0.06, z); } pp.needsUpdate = true; };
+    // ---- round it: seats, in rows, each row higher than the one before; hung with wine, gold at the lip of each; a dark hanging behind ----
+    const prof = [[ARENA + 1.2, -9], [ARENA + 1.2, TIERS[0][1] - 0.45]];
+    TIERS.forEach(([r, h], q) => { prof.push([r - 1.1, h - 0.45], [r + 1.1, h - 0.45]); if (q < TIERS.length - 1) prof.push([r + 1.1, TIERS[q + 1][1] - 0.45]); });
+    prof.push([TIERS[2][0] + 1.1, 9.5]);
+    const su2 = { uK: { value: 0 }, uGo: { value: 0 }, uT: clock, uCheer: { value: 0 } };
+    const stands = new THREE.Mesh(new THREE.LatheGeometry(prof.map(([x, y]) => new THREE.Vector2(x, y)), 120), new THREE.ShaderMaterial({
+      side: THREE.DoubleSide, uniforms: su2,
+      vertexShader: 'varying vec3 vP; varying vec3 vN; void main() { vP = position; vN = normal; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+      fragmentShader: /* glsl */ `uniform float uK; uniform float uGo; uniform float uT; varying vec3 vP; varying vec3 vN;
+        void main() {
+          float h = vP.y, a = atan(vP.z, vP.x), r = length(vP.xz);
+          if (h > uK * 13.0 - 2.5 || h > 10.0 - uGo * 20.0) discard;
+          float flat_ = step(0.7, abs(vN.y));
+          // (what is sat on: dark wood, in boards; what stands: hangings of wine, in folds, a fringe of gold at their head)
+          vec3 wood = vec3(0.028, 0.014, 0.012) * (0.8 + 0.2 * step(0.5, fract(a * 40.0)));
+          float fold = 0.5 + 0.5 * sin(a * 150.0 + sin(h * 2.0) * 1.2);
+          vec3 drape = vec3(0.1, 0.006, 0.018) * (0.35 + 0.65 * fold);
+          vec3 c = mix(drape, wood, flat_);
+          float lip = 0.0;
+          lip = max(lip, smoothstep(0.1, 0.03, abs(h - ${(TIERS[0][1] - 0.5).toFixed(2)})) + smoothstep(0.1, 0.03, abs(h - ${(TIERS[1][1] - 0.5).toFixed(2)})) + smoothstep(0.1, 0.03, abs(h - ${(TIERS[2][1] - 0.5).toFixed(2)})));
+          c = mix(c, vec3(0.34, 0.22, 0.07), clamp(lip, 0.0, 1.0) * (1.0 - flat_) * 0.9);
+          // (the hanging behind them: night blue, darker upward)
+          float back = step(${(TIERS[2][0] + 1.0).toFixed(1)}, r) * step(${(TIERS[2][1] - 0.4).toFixed(2)}, h);
+          c = mix(c, vec3(0.018, 0.012, 0.045) * (0.4 + 0.6 * fold) * (1.0 - 0.6 * smoothstep(3.0, 9.5, h)), back);
+          c *= 0.25 + 0.75 * smoothstep(-4.0, 0.6, h);
+          gl_FragColor = vec4(c, 1.0);
+        }`,
+    }));
+    stands.visible = false; stands.frustumCulled = false; scene.add(stands);
+    // ---- and who sits there: hooded, masked, each in its seat: they clap, each in its own time; when a blow lands some
+    // of them are on their feet, their arms up ----
+    const sp2 = [], sn2 = [], sk2 = [];
+    const addS = (g, part) => { if (!g.attributes.normal) g.computeVertexNormals(); const n = g.index ? g.toNonIndexed() : g; sp2.push(...n.attributes.position.array); sn2.push(...n.attributes.normal.array); for (let q = 0; q < n.attributes.position.count; q++) sk2.push(part); };
+    addS(new THREE.LatheGeometry([[0.36, 0], [0.38, 0.22], [0.28, 0.58], [0.2, 0.86], [0.09, 0.97]].map(([x, y]) => new THREE.Vector2(x, y)), 9), 0);
+    addS(new THREE.SphereGeometry(0.155, 8, 6).translate(0, 1.12, -0.01), 0);
+    addS(new THREE.CircleGeometry(0.105, 10).scale(1, 1.25, 1).translate(0, 1.115, 0.14), 1);
+    for (const k of [1, -1]) addS(new THREE.BoxGeometry(0.08, 0.08, 0.38).translate(0.2 * k, 0.72, 0.26), 3);
+    const sgeo = new THREE.BufferGeometry();
+    sgeo.setAttribute('position', new THREE.Float32BufferAttribute(sp2, 3)); sgeo.setAttribute('normal', new THREE.Float32BufferAttribute(sn2, 3)); sgeo.setAttribute('aPart', new THREE.Float32BufferAttribute(sk2, 1));
+    const sCol = new THREE.InstancedBufferAttribute(new Float32Array(SEATS * 3), 3), sPh = new THREE.InstancedBufferAttribute(new Float32Array(SEATS), 1);
+    sgeo.setAttribute('aCol', sCol); sgeo.setAttribute('aPh', sPh);
+    const court = new THREE.InstancedMesh(sgeo, new THREE.ShaderMaterial({
+      uniforms: { uSun: air.uniforms.uSun, uT: clock, uCheer: su2.uCheer, uK: su2.uK, uGo: su2.uGo }, side: THREE.DoubleSide,
+      vertexShader: /* glsl */ `attribute float aPart; attribute vec3 aCol; attribute float aPh; uniform float uT; uniform float uCheer; uniform float uK; uniform float uGo;
+        varying vec3 vN; varying vec3 vL; varying float vPart; varying vec3 vCol; varying float vPh;
+        void main() {
+          vec3 p = position;
+          float up = uCheer * step(0.55, fract(aPh * 7.3)), clap = sin(uT * (7.0 + 4.0 * fract(aPh * 3.7)) + aPh * 40.0);
+          // (its hands: together and apart; over its head, when it is on its feet)
+          if (aPart > 2.5) { p.x -= sign(p.x) * (0.1 + 0.09 * clap); p.y += 0.1 + 0.62 * up; p.z -= 0.1 * up; }
+          p.y += 0.02 * sin(uT * 1.7 + aPh * 20.0) + 0.3 * up * (0.7 + 0.3 * sin(uT * 8.0 + aPh * 30.0));
+          p *= clamp(uK * 2.2 - 0.9 - fract(aPh * 9.1) * 0.25, 0.0, 1.0) * (1.0 - uGo);
+          vL = position; vPart = aPart; vCol = aCol; vPh = aPh;
+          vN = normalize(mat3(modelMatrix * instanceMatrix) * normal);
+          gl_Position = projectionMatrix * viewMatrix * modelMatrix * instanceMatrix * vec4(p, 1.0);
+        }`,
+      fragmentShader: /* glsl */ `uniform vec3 uSun; varying vec3 vN; varying vec3 vL; varying float vPart; varying vec3 vCol; varying float vPh;
+        void main() {
+          vec3 n = normalize(vN); if (!gl_FrontFacing) n = -n;
+          float l = dot(n, normalize(uSun)), lit = 0.45 + 0.8 * smoothstep(-0.2, 0.4, l);
+          vec3 c = vCol * lit;
+          if (vPart > 0.5 && vPart < 1.5) {
+            // (its mask: pale, or gold; two dark eyes)
+            c = mix(vec3(0.5, 0.48, 0.45), vec3(0.42, 0.28, 0.09), step(0.8, fract(vPh * 13.7))) * (0.7 + 0.4 * lit);
+            vec2 q = vec2(abs(vL.x) - 0.04, (vL.y - 1.14) * 2.2);
+            c = mix(c, vec3(0.02, 0.0, 0.01), 1.0 - smoothstep(0.016, 0.026, length(q)));
+          } else if (vPart > 2.5) c = vec3(0.4, 0.38, 0.36) * lit;
+          gl_FragColor = vec4(c, 1.0);
+        }`,
+    }), SEATS);
+    court.frustumCulled = false; court.visible = false; scene.add(court);
+    const seatAt = [];
+    { let q = 0; const rand2 = (n) => { const x = Math.sin(n * 91.345) * 43758.5453; return x - Math.floor(x); };
+      for (const [r, h, n] of TIERS) for (let k = 0; k < n; k++, q++) {
+        const a = (k / n) * TAU + rand2(q) * 0.02; seatAt.push([Math.cos(a) * r, h - 0.45, Math.sin(a) * r, Math.atan2(-Math.cos(a), -Math.sin(a))]);
+        const c = [CLOAKS[0], CLOAKS[1], CLOAKS[4], [0.1, 0.008, 0.04], [0.03, 0.03, 0.035]][Math.floor(rand2(q + 7) * 5)]; sCol.setXYZ(q, c[0], c[1], c[2]); sPh.setX(q, rand2(q + 3));
+      } }
+    /** Her court in its seats, about the floor's middle, on a level with it. */
+    const seat = (C) => { stands.position.copy(C); const mm = new THREE.Matrix4(), qq = new THREE.Quaternion(), vv = V(), one = V(1, 1, 1); seatAt.forEach(([x, y, z, yw], q) => { court.setMatrixAt(q, mm.compose(vv.set(C.x + x, C.y + y, C.z + z), qq.setFromAxisAngle(UP, yw), one)); }); court.instanceMatrix.needsUpdate = true; };
+    // ---- the light on whoever she is against, under the Court's night: a shaft of it from over them, and a round of it at their feet ----
+    const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 1.25, 18, 30, 1, true).translate(0, 9, 0), new THREE.ShaderMaterial({
+      transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, uniforms: { uA: { value: 0 } },
+      vertexShader: 'varying vec3 vP; varying vec3 vN; varying vec3 vW; void main() { vP = position; vN = normalize(mat3(modelMatrix) * normal); vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }',
+      // (faint, and fainter the nearer the eye is to it: it is to be seen from off, not looked through)
+      fragmentShader: 'uniform float uA; varying vec3 vP; varying vec3 vN; varying vec3 vW; void main() { float h = vP.y / 18.0, f = pow(abs(dot(normalize(vN), normalize(cameraPosition - vW))), 2.2), near = smoothstep(2.5, 9.0, distance(cameraPosition, vW)); gl_FragColor = vec4(vec3(1.0, 0.88, 0.7) * 0.05 * f * (0.25 + 0.75 * (1.0 - h)) * near * uA, 1.0); }',
+    }));
+    const pool = new THREE.Mesh(new THREE.CircleGeometry(1.9, 40).rotateX(-Math.PI / 2), new THREE.ShaderMaterial({
+      transparent: true, depthWrite: false, depthTest: false, blending: THREE.AdditiveBlending, uniforms: { uA: shaft.material.uniforms.uA },
+      vertexShader: 'varying vec3 vP; void main() { vP = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+      fragmentShader: 'uniform float uA; varying vec3 vP; void main() { float r = length(vP.xz) / 1.9; gl_FragColor = vec4(vec3(1.0, 0.82, 0.6) * (0.11 * (1.0 - smoothstep(0.3, 1.0, r)) + 0.1 * smoothstep(0.1, 0.0, abs(r - 0.92))) * uA, 1.0); }',
+    }));
+    const light = new THREE.Group(); light.add(shaft, pool); light.visible = false; shaft.frustumCulled = pool.frustumCulled = false; pool.renderOrder = 1; shaft.renderOrder = 6; scene.add(light);
+    return { mesh, aFx, floor, fl, lay, sky, su, hall, hu, lamps, partnerM, pFx, light, lightA: shaft.material.uniforms.uA, parquet, pu, layP, stands, su2, court, seat, seatAt };
   })();
   // Her partner, when she dances with one outside her hall: there (`want`) or going; where, which way he faces, his
   // cloak thrown out by the turning, his blade.
   const partner = { want: 0, fade: 0, at: V(), yaw: 0, sway: 0, blade: 0 };
   function partnerFrame(dt) {
     if (act?.kind !== 'waltz') partner.want = 0;
-    partner.fade += (partner.want - partner.fade) * Math.min(1, dt * (partner.want > partner.fade ? 5 : 7));
+    partner.fade += (partner.want - partner.fade) * Math.min(1, dt * (partner.want > partner.fade ? 3.2 : 5));
     if (partner.fade < 0.02 && !partner.want) { ball.partnerM.visible = false; return; }
     m4.compose(atV.copy(partner.at), qY.setFromAxisAngle(UP, partner.yaw), scV.set(1.04, 1.04, 1.04)); ball.partnerM.setMatrixAt(0, m4); ball.partnerM.instanceMatrix.needsUpdate = true;
     ball.pFx.setXYZW(0, partner.fade, partner.blade, 0, partner.sway); ball.pFx.needsUpdate = true; ball.partnerM.visible = true;
@@ -832,15 +1095,19 @@ export function createCarmilla({ air, world, ruin, fx, fire, scene, camera, walk
   const slotP = V();
   /** Where a dancer is in the dance just now (out), and which way it faces (returned): toward its partner. */
   function slot(i, out) {
-    const d = D[i], c = couples[d.c], a = c.a0 + c.w * dom.t, ph = c.sg * 1.9 * dom.t + c.ph, ox = Math.cos(ph) * 0.47 * d.s, oz = Math.sin(ph) * 0.47 * d.s;
-    out.set(dom.C.x + Math.cos(a) * c.r + ox, 0, dom.C.z + Math.sin(a) * c.r + oz); out.y = ground(out.x, out.z);
+    const d = D[i], c = couples[d.c], ph = c.sg * 1.9 * dom.t + c.ph, ox = Math.cos(ph) * 0.47 * d.s, oz = Math.sin(ph) * 0.47 * d.s;
+    if (dom.open) {
+      const wa = c.ws * dom.t + c.ph;
+      out.set(dom.C.x + c.bx + Math.cos(wa) * c.wr + ox, 0, dom.C.z + c.bz + Math.sin(wa) * c.wr + oz);
+    } else { const a = c.a0 + c.w * dom.t; out.set(dom.C.x + Math.cos(a) * c.r + ox, 0, dom.C.z + Math.sin(a) * c.r + oz); }
+    out.y = ground(out.x, out.z);
     return Math.atan2(-ox, -oz);
   }
   const hidden = () => dom.on && dom.endAt === null && act?.kind === 'masquerade' && (act.stage === 'hidden' || act.stage === 'step');
   /** A dancer that is not she goes to mist and bats. */
   function pop(i, quiet = false) {
     const d = D[i]; if (!d.alive || i === dom.her) return false;
-    d.alive = false; d.st = 0; if (d.mark) { d.mark.on = false; d.mark.m.visible = false; d.mark = null; }
+    d.alive = false; d.st = 0; d.back = 6 + 4 * Math.random(); if (d.mark) { d.mark.on = false; d.mark.m.visible = false; d.mark = null; }
     const p = d.at.clone().setY(d.at.y + 1); mist(p, 7, 0.4); bats(p, 5, 3, 0.3);
     if (!quiet) say('pop', { p });
     return true;
@@ -868,24 +1135,31 @@ export function createCarmilla({ air, world, ruin, fx, fire, scene, camera, walk
     say('draw', { p: d.at.clone() });
     return true;
   }
-  function domStart() {
+  function domStart(open = false) {
     if (dom.on) return;
+    dom.open = open;
     dom.on = true; dom.live = false; dom.t = 0; dom.k = 0; dom.dark = 0; dom.endAt = null; dom.found = false; dom.took = 0; dom.stabIn = 3.2; dom.decoyIn = 0; dom.bar = -1; dom.away = 0; dom.moving = 0; dom.shown = false;
-    dom.C.copy(tPos()).lerp(me.pos, 0.5); dom.C.y = ground(dom.C.x, dom.C.z); dom.stabIn = 99;
+    dom.C.copy(tPos()).lerp(me.pos, 0.5); dom.C.y = ground(dom.C.x, dom.C.z); dom.stabIn = open ? 3 : 99; dom.cheer = 0; dom.rose = 0.5; dom.hits = you.hits; dom.clap = 0;
     // (the moon hangs behind where she stood, as whoever she is against saw her)
     dom.moon.set(me.pos.x - tPos().x, 0, me.pos.z - tPos().z).normalize().multiplyScalar(0.9).setY(0.42).normalize();
-    for (const d of D) { d.alive = true; d.fade = 0; d.st = 0; d.blade = 0; d.glint = 0; d.mark = null; }
+    for (const d of D) { d.alive = open || d.i < HALL; d.fade = 0; d.st = 0; d.blade = 0; d.glint = 0; d.mark = null; }
     dom.her = -1;
-    ball.lay(dom.C); ball.floor.visible = true; ball.mesh.visible = true; ball.sky.scale.setScalar(SKY_R); ball.sky.position.copy(camera.position); ball.sky.visible = true;
+    if (!open) ball.lay(dom.C);
+    else {
+      // (the Court's floor, and her court about it; the ground under the floor is bared for as long: no grass stands through marble)
+      ball.layP(dom.C); ball.seat(dom.C); ball.pu.uK.value = 0; ball.pu.uGo.value = 0; ball.su2.uK.value = 0; ball.su2.uGo.value = 0; ball.su2.uCheer.value = 0;
+      if (world.mark) { world.mark(dom.C.x, dom.C.z, ARENA + 2.6, 0, 40); dom.bared = dom.C.clone(); }
+    }
+    ball.floor.visible = !open; ball.parquet.visible = ball.stands.visible = ball.court.visible = open; ball.mesh.visible = true; ball.sky.scale.setScalar(SKY_R); ball.sky.position.copy(camera.position); ball.sky.visible = true;
     ball.fl.uK.value = 0; ball.fl.uGo.value = 0; ball.su.uK.value = 0; ball.su.uLit.value = 0; ball.su.uBreak.value = 0;
     // (its hall, where the floor is; the moon in the window that is behind where she stood)
-    ball.hall.position.copy(dom.C); ball.hall.visible = true; ball.hu.uK.value = 0; ball.hu.uLit.value = 0; ball.hu.uBreak.value = 0; ball.hu.uMoon.value = Math.round((Math.atan2(dom.moon.z, dom.moon.x) / TAU) * 12);
+    ball.hall.position.copy(dom.C); ball.hall.visible = !open; ball.hu.uK.value = 0; ball.hu.uLit.value = 0; ball.hu.uBreak.value = 0; ball.hu.uMoon.value = Math.round((Math.atan2(dom.moon.z, dom.moon.x) / TAU) * 12);
     ball.lamps.position.copy(dom.C); ball.lamps.visible = false;
     for (const key of Object.keys(NIGHTFALL)) if (air.uniforms[key]) daylight[key] = air.uniforms[key].value.clone();
     say('charge', { p: me.pos.clone() }); shake = Math.max(shake, 0.5);
   }
   function nightfall(k) { for (const key of Object.keys(NIGHTFALL)) if (daylight[key]) air.uniforms[key].value.copy(daylight[key]).lerp(nightC.setRGB(...NIGHTFALL[key]), k); }
-  function domEnd() { if (dom.on) nightfall(0); dom.on = dom.live = false; dom.k = 0; dom.dark = 0; dom.her = -1; ball.floor.visible = ball.mesh.visible = ball.sky.visible = ball.hall.visible = ball.lamps.visible = false; for (const d of D) { d.alive = false; d.fade = 0; d.st = 0; d.mark = null; } }
+  function domEnd() { if (dom.on) nightfall(0); if (dom.bared && world.mark) { world.mark(dom.bared.x, dom.bared.z, ARENA + 2.6, 0, -40); dom.bared = null; } ball.parquet.visible = ball.stands.visible = ball.court.visible = false; dom.on = dom.live = false; dom.k = 0; dom.dark = 0; dom.her = -1; ball.floor.visible = ball.mesh.visible = ball.sky.visible = ball.hall.visible = ball.lamps.visible = ball.light.visible = false; dom.open = false; for (const d of D) { d.alive = false; d.fade = 0; d.st = 0; d.mark = null; } }
   /** It ends: every dancer left goes up, outward from `from`; the night goes. */
   function domBreak(from = dom.C) {
     if (!dom.on || dom.endAt !== null) return;
@@ -898,29 +1172,49 @@ export function createCarmilla({ air, world, ruin, fx, fire, scene, camera, walk
     if (!dom.on) return;
     dom.t += dt;
     if ((phase === 'fall' || phase === 'depart' || phase === 'idle') && dom.endAt === null) domBreak(me.pos);
-    const breaking = dom.endAt !== null, bk = breaking ? clamp((dom.t - dom.endAt) / BALL.fall, 0, 1) : 0, tRise = BALL.hush + BALL.rise;
+    const breaking = dom.endAt !== null, bk = breaking ? clamp((dom.t - dom.endAt) / BALL.fall, 0, 1) : 0, tRise = BALL.hush + BALL.rise, open = dom.open;
+    if (open) {
+      ball.pu.uK.value = ease(dom.k) * 1.02; ball.pu.uGo.value = bk; ball.su2.uK.value = clamp((dom.t - BALL.hush) / (BALL.rise * 1.5), 0, 1); ball.su2.uGo.value = bk;
+      // (her court: a blow landed, either way, and they are on their feet; and roses are thrown onto the floor, more of them then)
+      if (you.hits !== dom.hits) { dom.hits = you.hits; dom.cheer = 1; }
+      dom.cheer = Math.max(0, dom.cheer - dt * 0.7); ball.su2.uCheer.value += (ease(dom.cheer) - ball.su2.uCheer.value) * Math.min(1, dt * 6);
+      dom.clap -= dt; if (dom.cheer > 0.9 && dom.clap <= 0) { dom.clap = 1.6; say('applause', { big: 1 }); }
+      dom.rose -= dt;
+      if (dom.live && dom.rose <= 0) {
+        dom.rose = (0.5 - 0.38 * dom.cheer) * (0.6 + 0.8 * Math.random());
+        const st = ball.seatAt[Math.floor(Math.random() * SEATS)], far2 = Math.hypot(st[0], st[2]), ux = -st[0] / far2, uz = -st[2] / far2, sp2 = 7 + 6 * Math.random();
+        fx.spawn({ kind: 4, x: dom.C.x + st[0], y: dom.C.y + st[1] + 1.3, z: dom.C.z + st[2], vx: ux * sp2 + rnd(1.2), vy: 5 + 3 * Math.random(), vz: uz * sp2 + rnd(1.2), life: 2.4, size: [0.2, 0.14], colour: Math.random() < 0.75 ? [0.55, 0.012, 0.05] : [0.5, 0.46, 0.42], alpha: 1, grav: -9, drag: 0.25, spin: rnd(9) });
+      }
+      // (nobody goes among them: whoever she is against is kept on the floor, and she is)
+      if (dom.k > 0.5 && !breaking) {
+        const keep = (q, r) => { const x = q.x - dom.C.x, z = q.z - dom.C.z, far2 = Math.hypot(x, z); if (far2 <= r) return false; q.x = dom.C.x + (x / far2) * r; q.z = dom.C.z + (z / far2) * r; return true; };
+        if (foe === you && keep(theirWalker.feet, ARENA - 0.4)) { const x = theirWalker.feet.x - dom.C.x, z = theirWalker.feet.z - dom.C.z, far2 = Math.hypot(x, z) || 1, out = (theirWalker.vel.x * x + theirWalker.vel.z * z) / far2; if (out > 0) { theirWalker.vel.x -= (x / far2) * out; theirWalker.vel.z -= (z / far2) * out; } }
+        keep(me.pos, ARENA - 1);
+      }
+    }
     dom.k = clamp((dom.t - BALL.hush) / BALL.rise, 0, 1);
     dom.live = dom.t > tRise && !breaking && phase === 'fight';
     ball.fl.uK.value = ease(dom.k) * 1.02; ball.fl.uGo.value = bk;
     ball.su.uK.value = ease(dom.k); ball.su.uLit.value = clamp((dom.t - BALL.hush - BALL.rise * 0.4) / 1.4, 0, 1) * (1 - bk); ball.su.uBreak.value = bk;
     ball.sky.position.copy(camera.position);
     ball.hu.uK.value = ease(dom.k); ball.hu.uLit.value = ball.su.uLit.value; ball.hu.uBreak.value = bk;
-    ball.lamps.visible = dom.k > 0.55 && bk < 0.35; ball.lamps.scale.setScalar(Math.max(0.01, ease(clamp((dom.k - 0.55) / 0.4, 0, 1))));
+    ball.lamps.visible = !open && dom.k > 0.55 && bk < 0.35; ball.lamps.scale.setScalar(Math.max(0.01, ease(clamp((dom.k - 0.55) / 0.4, 0, 1))));
     // (there is no way out of it: whoever she is against is kept within its wall, and she is)
-    if (dom.k > 0.7 && !breaking) {
+    if (!open && dom.k > 0.7 && !breaking) {
       const keep = (q, r) => { const x = q.x - dom.C.x, z = q.z - dom.C.z, far = Math.hypot(x, z); if (far <= r) return false; q.x = dom.C.x + (x / far) * r; q.z = dom.C.z + (z / far) * r; return true; };
       if (foe === you && keep(theirWalker.feet, BALL.wall - 0.9)) { const x = theirWalker.feet.x - dom.C.x, z = theirWalker.feet.z - dom.C.z, far = Math.hypot(x, z) || 1, out = (theirWalker.vel.x * x + theirWalker.vel.z * z) / far; if (out > 0) { theirWalker.vel.x -= (x / far) * out; theirWalker.vel.z -= (z / far) * out; } }
       keep(me.pos, BALL.wall - 1.2);
     }
     nightfall(ease(dom.k) * (1 - smooth(bk, 0.1, 0.9)));
     // (dim in the hush before it; then only a little: it is a hall lit by candles, and whoever is in it is to be seen)
-    const want = dom.t < BALL.hush ? 0.5 : breaking ? 0.16 * (1 - smooth(bk, 0.2, 0.9)) : lerp(0.5, 0.16, smooth(dom.t, BALL.hush, tRise));
+    // (the Court's night is dark, and stays so: what is to be seen in it is what the one light is on)
+    const lit = open ? 0.4 : 0.16, want = dom.t < BALL.hush ? 0.5 : breaking ? lit * (1 - smooth(bk, 0.2, 0.9)) : lerp(0.5, lit, smooth(dom.t, BALL.hush, tRise));
     dom.dark += (want - dom.dark) * Math.min(1, dt * 6);
     if (breaking && dom.t > dom.endAt + BALL.fall) { domEnd(); return; }
     // (its measure: three beats to the bar, said to whatever plays it)
     if (dom.live) { const bar = Math.floor((dom.t - tRise) / (BALL.beat * 3)); if (bar !== dom.bar) { dom.bar = bar; say('waltz', { bar }); } }
     // (whoever she is against leaves the floor: it is laid again where they are)
-    if (dom.live && foe === you) {
+    if (!open && dom.live && foe === you) {
       const out = Math.hypot(tPos().x - dom.C.x, tPos().z - dom.C.z) > BALL.R + 1.5;
       dom.away = out ? dom.away + dt : 0;
       if (dom.away > 1.1 && dom.moving <= 0) dom.moving = 0.7;
@@ -930,10 +1224,11 @@ export function createCarmilla({ air, world, ruin, fx, fire, scene, camera, walk
     dom.decoyIn -= dt;
     if (dom.decoyIn <= 0 || !D[dom.decoy]?.alive || dom.decoy === dom.her) { dom.decoyIn = 2.5; const ok = D.filter((d) => d.alive && d.i !== dom.her); if (ok.length) dom.decoy = ok[Math.floor(Math.random() * ok.length)].i; }
     // (the others draw on them as they pass: the nearest that is not she, now and again)
-    if (dom.live && foe === you && !you.felled && !filmOn) {
+    // (under the Court's night: only while she is among them; and not so often)
+    if (dom.live && foe === you && !you.felled && !filmOn && !you.held && (!open || (act?.kind === 'masquerade' && act.stage === 'hidden'))) {
       dom.stabIn -= dt;
       if (dom.stabIn <= 0) {
-        dom.stabIn = (phase2 ? 1.5 : 2.3) + 0.8 * Math.random();
+        dom.stabIn = (open ? 2.6 : phase2 ? 1.5 : 2.3) + 0.8 * Math.random();
         let best = -1, bd = 9;
         for (const d of D) { if (!d.alive || d.st || d.i === dom.her) continue; const far = Math.hypot(d.at.x - tPos().x, d.at.z - tPos().z); if (far < bd && far > 1.8) { bd = far; best = d.i; } }
         if (best >= 0) stab(best, { tell: 0.85, hurt: phase2 ? 8 : 6 });
@@ -941,10 +1236,15 @@ export function createCarmilla({ air, world, ruin, fx, fire, scene, camera, walk
     }
     // ---- each of them, where it is ----
     // (she is among them, drawn as one of them, only when she has gone into the dance: not before, and not as she strikes)
+    sightT = Math.max(0, sightT - dt);
     const hush = dom.moving > 0 ? 0 : 1, T = tPos(), among = act?.kind === 'masquerade' && (['hidden', 'step', 'crowd'].includes(act.stage) || (act.stage === 'join' && act.s > 1.0));
     for (const d of D) {
       const mine2 = d.i === dom.her;
-      const wantFade = d.alive && (!mine2 || among) ? hush * ease(clamp((dom.t - BALL.hush - 0.5 - couples[d.c].r * 0.07) / 0.9, 0, 1)) : 0;
+      // (under the Court's night: one that was undone is there again in a while, somewhere off; and each is drawn only so far from them)
+      if (open && !d.alive && !breaking && d.i !== dom.her) { d.back = (d.back ?? 6) - dt; if (d.back <= 0 && Math.hypot(d.at.x - T.x, d.at.z - T.z) > 11) { d.alive = true; d.fade = 0; } }
+      let wantFade = d.alive && (!mine2 || among) ? hush * (open ? ease(clamp((dom.t - 0.5 - (d.c % 7) * 0.12) / 0.9, 0, 1)) : ease(clamp((dom.t - BALL.hush - 0.5 - couples[d.c].r * 0.07) / 0.9, 0, 1))) : 0;
+      // (while the eye is taken for her dance, none of them stands between it and the two of them: whoever would is not drawn)
+      if (sightT > 0 && wantFade > 0) { const sx = view.target.x - view.eye.x, sz = view.target.z - view.eye.z, sl = sx * sx + sz * sz, u = sl > 1e-4 ? ((d.at.x - view.eye.x) * sx + (d.at.z - view.eye.z) * sz) / sl : 0; if (u > -0.1 && u < 0.86) { const off2 = Math.hypot(d.at.x - view.eye.x - sx * u, d.at.z - view.eye.z - sz * u); wantFade *= clamp((off2 - 1.3) / 0.9, 0, 1); } }
       d.fade += (wantFade - d.fade) * Math.min(1, dt * (wantFade > d.fade ? 3 : 7));
       const yawS = slot(d.i, slotP); let yawD = yawS, bob = 0.05 * Math.abs(Math.sin(Math.PI * dom.t / BALL.beat + d.c)), sway = couples[d.c].sg * 0.75;
       if (d.st === 0) { d.at.copy(slotP); d.blade += (0 - d.blade) * Math.min(1, dt * 8); }
@@ -966,6 +1266,9 @@ export function createCarmilla({ air, world, ruin, fx, fire, scene, camera, walk
             if (hit.length) { drops(c, 10, 6); say('hit', { p: c.clone() }); shake = Math.max(shake, 0.3); }
             d.st = 3; d.tt = 0; d.from.copy(d.at); d.mark = null;
           }
+        } else if (d.st === 4) {
+          // (held where it stands: she has hold of it, or of its partner. Let go of, it goes back to its dancing)
+          d.at.copy(d.from); bob = 0; yawD = d.yaw; d.tt = 0; if (act?.kind !== 'waltz') d.st = 3;
         } else { const u = ease(d.tt / 0.6); d.at.lerpVectors(d.from, slotP, u); d.blade += (0 - d.blade) * Math.min(1, dt * 6); yawD = Math.atan2(d.to.x - d.at.x, d.to.z - d.at.z) * (1 - u) + yawS * u; if (d.tt >= 0.6) d.st = 0; }
       }
       // (she, among them: her eyes show red a moment, now and again; and when her blade is out, they burn)
@@ -976,8 +1279,15 @@ export function createCarmilla({ air, world, ruin, fx, fire, scene, camera, walk
       ball.aFx.setXYZW(d.i, d.fade, d.blade, d.glint, sway);
     }
     ball.mesh.instanceMatrix.needsUpdate = true; ball.aFx.needsUpdate = true;
+    // (the light on whoever she is against; and rose petals out of the sky, all about them)
+    ball.light.visible = open && foe === you && dom.k > 0.2; ball.lightA.value = ease(clamp((dom.k - 0.2) / 0.6, 0, 1)) * (1 - bk);
+    if (ball.light.visible) { ball.light.position.lerp(atV.set(T.x, ground(T.x, T.z) + 0.06, T.z), dom.t < 3 ? 1 : Math.min(1, dt * 10)); }
+    if (open && !breaking) {
+      const e = camera.position;
+      for (let q = Math.floor(dt * 30 * dom.k + Math.random()); q > 0; q--) fx.spawn({ kind: 4, x: e.x + rnd(17), y: e.y + 2 + Math.random() * 10, z: e.z + rnd(17), vx: rnd(0.5), vy: -0.7 - 0.7 * Math.random(), vz: rnd(0.5), life: 3 + 2.5 * Math.random(), size: [0.11, 0.075], colour: Math.random() < 0.6 ? [0.5, 0.015, 0.06] : [0.26, 0.006, 0.035], alpha: 0.95, grav: -0.5, drag: 1, spin: rnd(4) });
+    }
     // (lights adrift over the floor, as of candles)
-    if (dom.live && Math.random() < dt * 9) { const a = Math.random() * TAU, r = BALL.R * Math.sqrt(Math.random()); fx.spawn({ kind: 3, x: dom.C.x + Math.cos(a) * r, y: dom.C.y + 2.5 + 3 * Math.random(), z: dom.C.z + Math.sin(a) * r, vx: rnd(0.2), vy: 0.15, vz: rnd(0.2), life: 2.5 + 2 * Math.random(), size: [0.1, 0.1], colour: [2.2, 1.3, 0.5], drag: 0.5 }); }
+    if (!open && dom.live && Math.random() < dt * 9) { const a = Math.random() * TAU, r = BALL.R * Math.sqrt(Math.random()); fx.spawn({ kind: 3, x: dom.C.x + Math.cos(a) * r, y: dom.C.y + 2.5 + 3 * Math.random(), z: dom.C.z + Math.sin(a) * r, vx: rnd(0.2), vy: 0.15, vz: rnd(0.2), life: 2.5 + 2 * Math.random(), size: [0.1, 0.1], colour: [2.2, 1.3, 0.5], drag: 0.5 }); }
   }
 
   // ===================================================================================== what is done to her
@@ -990,7 +1300,9 @@ export function createCarmilla({ air, world, ruin, fx, fire, scene, camera, walk
     appear(); gone = Math.min(gone, 0.3);
     drops(p, 30, 10); bats(p, 20, 7, 0.6); instant(p, 0.16, 1); white = Math.max(white, 0.3); shake = Math.max(shake, 0.9);
     for (let j = 0; j < 14; j++) { const a2 = Math.random() * TAU, sp = 3 + 6 * Math.random(); fx.spawn({ kind: 4, x: p.x, y: p.y + 0.5, z: p.z, vx: Math.cos(a2) * sp, vy: 2 + 4 * Math.random(), vz: Math.sin(a2) * sp, life: 1.2, size: [0.1, 0.07], colour: [1.5, 1.45, 1.4], alpha: 1, grav: -9, drag: 0.6, spin: rnd(12) }); }
-    domBreak(me.pos); say('unmask', { p });
+    // (her hall breaks with her mask; the Court's night does not: it stands until she is brought down)
+    if (!dom.open) domBreak(me.pos);
+    say('unmask', { p });
     begin('unmasked');
   }
   function takes(h) {
@@ -1015,15 +1327,15 @@ export function createCarmilla({ air, world, ruin, fx, fire, scene, camera, walk
     if (amount > 4) hitK = Math.min(1, hitK + 0.2 + amount / 400);
     // (struck among them: found. Or struck enough as she stands shown, in her curtsey: found as well)
     if (act?.kind === 'masquerade' && dom.live) { dom.took += amount; if ((among && amount >= BALL.found) || dom.took > lifeMax * 0.05) { if (life > 0) { unmask(); return; } } }
-    if ((h.push > 0 || h.lift > 0) && h.dir && !['court', 'masquerade', 'unmasked', 'lunge', 'bite', 'mist', 'waltz'].includes(act?.kind)) {
+    if ((h.push > 0 || h.lift > 0) && h.dir && !['court', 'masquerade', 'unmasked', 'lunge', 'bite', 'mist', 'waltz', 'takeoff', 'orb'].includes(act?.kind)) {
       vel.addScaledVector(tmp.set(h.dir.x, 0, h.dir.z).normalize(), (h.push ?? 0) * 0.6);
       if (h.lift > 6) { vel.y = Math.max(vel.y, h.lift * 0.55); grounded = false; }
       if ((h.push ?? 0) > 14 && (!act || ['claws', 'needles'].includes(act.kind))) begin('flinch');
     }
-    if (amount > 60) say('hurt', { p: mid(), big: Math.min(1, amount / 600) });
+    if (amount > 60) { say('hurt', { p: mid(), big: Math.min(1, amount / 600) }); if (dom.open) dom.cheer = Math.max(dom.cheer, 0.8); }
     if (life <= 0) fall();
     // (struck hard, and not in the middle of something that holds her: she is mist, and somewhere else)
-    else if (amount > 200 && Math.random() < (phase2 ? 0.5 : 0.4) && (!act || ['claws', 'needles', 'flinch'].includes(act.kind)) && (coolOf.mist ?? 0) <= 0 && grounded) { coolOf.mist = COOL.mist; begin('mist', { stage: 'start' }); }
+    else if (amount > 200 && Math.random() < (phase2 ? 0.5 : 0.4) && (!act || ['claws', 'needles', 'flinch'].includes(act.kind)) && (coolOf.mist ?? 0) <= 0 && grounded && !flight.on) { coolOf.mist = COOL.mist; begin('mist', { stage: 'start' }); }
   }
   /** A Cleave's sheet through her: it does not take her apart; it hurts, and she bleeds along it. Her dancers, in two. */
   function sunder(sheet, kind = 'slash', amount = 480) {
@@ -1058,7 +1370,7 @@ export function createCarmilla({ air, world, ruin, fx, fire, scene, camera, walk
   }
 
   // ===================================================================================== what she does
-  function begin(kind, o = {}) { act = { kind, t: 0, s: 0, dur: o.dur ?? DUR[kind] ?? 1, done: {}, ...o }; lastAct = kind; }
+  function begin(kind, o = {}) { dropHeld(); act = { kind, t: 0, s: 0, dur: o.dur ?? DUR[kind] ?? 1, done: {}, ...o }; lastAct = kind; }
   function standable(x, z) {
     if (world.ground(x, z) < world.water + 0.1 || Math.hypot(x - world.home[0], z - world.home[1]) > world.edge - 8) return false;
     return !(ruin && ruin.touches(V(x, world.ground(x, z) + 1.2, z), 0.9));
@@ -1087,25 +1399,33 @@ export function createCarmilla({ air, world, ruin, fx, fire, scene, camera, walk
   function choose() {
     const d = flatTo(foe), k = life / lifeMax;
     const mine = foe === you && !you.held && !you.felled;
-    // (the Masquerade: once as she is first, once as the Court; for whoever plays)
-    if (mine && !dom.on && ((!phase2 && dom.seen < 1 && k < 0.8) || (phase2 && dom.seen < 2 && k < 0.66))) { dom.seen = phase2 ? 2 : 1; begin('masquerade', { stage: 'call' }); return; }
     const opts = [];
     const can = (kind, w) => { if ((coolOf[kind] ?? 0) <= 0 && w > 0) opts.push([kind, kind === lastAct ? w * 0.3 : w]); };
     if (phase2) {
-      if (d < 5.5) { can('lash', 5); can('claws', 2); can('waltz', 2.4); can('bite', mine ? 2.6 : 0); can('mist', 1.2); can('lunge', 1.2); }
-      else if (d < 14) { can('lash', d < 11 ? 3.4 : 0); can('spout', 3); can('lunge', 3); can('waltz', 3.2); can('crescent', 2.4); can('bite', mine ? 3 : 0); can('needles', 1.6); can('rain', 1.6); }
-      else { can('spout', 4); can('crescent', 3); can('needles', 2.4); can('rain', 2.4); can('lunge', d < 22 ? 2.4 : 0); can('bite', mine && d < 24 ? 2 : 0); }
-      if (!opts.length) { begin(d < 8 ? 'lash' : 'spout', { stage: 'start' }); return; }
+      // (aloft: what is in her cup, two things or three; and then the ball)
+      if (flight.on) {
+        if (flight.left-- > 0) { const ks = ['spout', 'lash', 'needles', 'rain'].filter((x) => x !== lastAct && (x !== 'lash' || d < 15)); begin(ks[Math.floor(Math.random() * ks.length)], { stage: 'start' }); }
+        else begin('orb', { stage: 'start' });
+        return;
+      }
+      // (turn about, more often than not: among her dancers and at them with her hands; or aloft with her cup)
+      const near = lastRanged ? Math.random() < 0.78 : Math.random() < 0.22; lastRanged = !near;
+      if (!near) { begin('takeoff', { stage: 'start' }); return; }
+      can('masquerade', dom.live && mine ? 5 : 0); can('waltz', d < 14 ? 2.6 : 0); can('bite', mine && d < 20 ? 2.2 : 0); can('claws', d < 4.4 ? 1.6 : 0); can('lunge', d < 20 ? 1.4 : 0);
+      if (!opts.length) { begin(d < 5 ? 'claws' : 'lunge', { stage: 'start' }); return; }
     } else {
+      // (her hall: once as she is first; for whoever plays)
+      if (mine && !dom.on && dom.seen < 1 && k < 0.8) { dom.seen = 1; begin('masquerade', { stage: 'call' }); return; }
       if (d < 4.4) { can('claws', 5); can('waltz', 2.4); can('mist', 1.4); can('lunge', 0.8); }
       else if (d < 13) { can('lunge', 4); can('waltz', 3.2); can('needles', 2.6); can('rain', 1.6); can('claws', d < 6 ? 2 : 0); }
       else { can('needles', 4); can('rain', 2.6); can('lunge', d < 20 ? 2 : 0); }
       if (!opts.length) { begin(d < 5 ? 'claws' : 'needles', { stage: 'start' }); return; }
     }
-    let r = Math.random() * opts.reduce((s, o) => s + o[1], 0), pick = opts[0][0];
+    let r = Math.random() * opts.reduce((s2, o) => s2 + o[1], 0), pick = opts[0][0];
     for (const [kind, w] of opts) { r -= w; if (r <= 0) { pick = kind; break; } }
     coolOf[pick] = COOL[pick] ?? 2;
-    begin(pick, { stage: 'start' });
+    // (as the Court, 'masquerade' is: into the dancers, and out of them at whoever she is against)
+    begin(pick, { stage: pick === 'masquerade' ? 'veil' : 'start' });
   }
 
   const laneWay = V(), was = V();
@@ -1153,45 +1473,220 @@ export function createCarmilla({ air, world, ruin, fx, fire, scene, camera, walk
         } else { faceT(5); snap = 9; sunk = 0.12 * (1 - smooth(a.s, 0.1, 0.45)); W.chest = [10, 0, 0]; if (a.s > 0.5) end(0.15); }
         break;
       }
-      // ---- with a partner: one of her court comes to her out of mist; she gives him her hand; and they turn across the
-      // ground at whoever she is against, round and round, a ring on the ground going with them: whoever they turn
-      // through is struck, again and again. Then he turns her out of his hand, her claws out and all the way round
-      // (as the Court: her blade, and a crescent off it at them); and he is mist ----
+      // ---- with a partner. As she is first: an arm held out, and one of her court is there at the end of it, coming to
+      // be seen as she draws him in by the hand. As the Court: she is mist, and is beside a pair of her dancers as
+      // they dance; they are held where they stand; she drinks one of them, and is mended, and it is mist; and the
+      // other is her partner. Then they turn across the ground at whoever she is against as a waltz is danced: in
+      // three, strong on the first beat and light on the two after, rising and falling with it, round to them and
+      // not straight at them, leaning out from one another; and once, halfway, she goes round under his lifted hand.
+      // A ring on the ground goes with them: whoever they turn through is struck.
+      // If that is whoever plays, and they can be held: she puts them from her with one arm, a few paces back, and
+      // they stay there; she turns on her partner, her mouth at his throat, and is mended by him as he pales; she
+      // casts what is left of him aside, and he is mist; and she comes for them. Then it is her dance, and she
+      // leads it: close, her arm round them, their hand held high in hers, she over them and they bent back from
+      // her; twice round; and in the middle of it she lays them back over her arm and bends over them, her mouth
+      // near their throat. Then she throws them up; the eye is drawn back to take it all in; and as they hang there
+      // what she has drunk comes up out of the ground about them and goes through them, from every side, eight
+      // times. Then they fall. Otherwise her partner turns her out of his hand at them, her claws out and all the way
+      // round (as the Court: a crescent off a blade), and is mist ----
       case 'waltz': {
-        const R2 = 0.47, turns = phase2 ? 1.7 : 2.0;
+        const R2 = 0.47, BT = 0.42, turns = phase2 ? 2.3 : 2.7, Pl = you, w = theirWalker;
+        const off = (ph, out, r = R2) => out.set(Math.sin(ph) * r, 0, Math.cos(ph) * r);
+        // (how she holds and is held: her right hand in his, out from them at the height of her shoulder; her left on his arm)
+        const hold = () => { W.armR = { at: [-0.46, 1.42, 0.3], bend: [-1, -0.5, -0.1] }; W.armL = { at: [0.2, 1.36, 0.44], bend: [1, -0.6, -0.1] }; };
+        // (her mouth at a throat: her arms round whoever it is, her head down and to one side)
+        const drink = () => { W.armR = { at: [-0.18, 1.48, 0.42], bend: [-1, -0.4, 0] }; W.armL = { at: [0.2, 1.36, 0.42], bend: [1, -0.5, 0] }; W.head = [22, -16, 6]; W.chest = [12, 0, 0]; sunk = 0.04; };
+        const drawn = (from) => { const at = tmp2.copy(from).setY(from.y + 1.1 + Math.random() * 0.5), to2 = bodyAt(0, 1.55, 0.12, tmp3).sub(at).multiplyScalar(3.2); fx.spawn({ kind: 4, x: at.x + rnd(0.2), y: at.y, z: at.z + rnd(0.2), vx: to2.x, vy: to2.y, vz: to2.z, life: 0.3, size: [0.05, 0.04], colour: BLOOD, alpha: 1, grav: 0, drag: 0 }); };
+        // The eye, from the moment they are hers, as it is taken for Lize's: back from the two of them and to one side,
+        // far enough to have both, and going slowly round them, the other way from the dance. Begun from where the
+        // eye was, so nothing jumps; nearer and drawn in for her dance, nearest as she bends over them; far back and
+        // up for the throw and what goes through them. Kept within the Court's floor, where there is one.
+        const eye = (far, up, tall, fovW, round = 0.22) => {
+          const cx = (me.pos.x + Pl.pos.x) / 2, cz = (me.pos.z + Pl.pos.z) / 2, cy = ground(cx, cz);
+          if (a.cam === undefined) { a.cam = Math.atan2(camera.position.z - cz, camera.position.x - cx); a.far = clamp(Math.hypot(camera.position.x - cx, camera.position.z - cz), 3, 14); a.up = clamp(camera.position.y - cy, 1, 7); a.tall = tall; view.eye.copy(camera.position); view.target.set(cx, cy + tall, cz); }
+          const q = Math.min(1, dt * 2.4);
+          a.cam += dt * round; a.far += (far - a.far) * q; a.up += (up - a.up) * q; a.tall += (tall - a.tall) * q;
+          eyeV.set(cx + Math.cos(a.cam) * a.far, cy + a.up, cz + Math.sin(a.cam) * a.far);
+          if (dom.open) { const ex = eyeV.x - dom.C.x, ez = eyeV.z - dom.C.z, ed = Math.hypot(ex, ez); if (ed > ARENA + 0.4) { eyeV.x = dom.C.x + (ex / ed) * (ARENA + 0.4); eyeV.z = dom.C.z + (ez / ed) * (ARENA + 0.4); } }
+          eyeV.y = Math.max(eyeV.y, ground(eyeV.x, eyeV.z) + 1.5); tgtV.set(cx, cy + a.tall, cz);
+          view.eye.lerp(eyeV, Math.min(1, dt * 4.5)); view.target.lerp(tgtV, Math.min(1, dt * 8)); viewWant = 1; view.loose = false; cineFov = fovW; wideOn = true; sightT = 0.25;
+        };
+        const wide = () => eye(11.5, 4.6, 3.0, 5, 0.16);
+        const pa = ball.partnerM.geometry.attributes;
         if (a.stage === 'start') {
-          faceT(40); a.C = bodyAt(0, 0, R2, V()); a.C.y = me.pos.y; a.ph = yaw + Math.PI; a.hitIn = 0.3;
-          bodyAt(0, 0, R2 * 2, partner.at); partner.at.y = ground(partner.at.x, partner.at.z); partner.yaw = yaw + Math.PI; partner.want = 1; partner.blade = 0; partner.sway = 0;
-          mist(tmp2.copy(partner.at).setY(partner.at.y + 1).clone(), 12, 0.45, 1.2); say('mist', { p: partner.at.clone(), big: 0.5 }); say('tell', { p: me.pos.clone() });
-          a.mk = mark(a.C, 2.1, 0.75 + turns + 0.1, 1.0); to('take');
+          a.hitIn = 0.3; a.weave = Math.random() < 0.5 ? 1 : -1; a.pair = null; say('tell', { p: me.pos.clone() });
+          // (as the Court: the nearest pair of her dancers, both of them there and dancing)
+          if (phase2 && dom.live && dom.open) {
+            let bd = 18;
+            for (let c = 0; c < DN / 2; c++) { const A = D[c * 2], B = D[c * 2 + 1]; if (!A.alive || !B.alive || A.st || B.st || A.fade < 0.6 || B.fade < 0.6) continue; const far2 = Math.hypot(A.at.x - me.pos.x, A.at.z - me.pos.z); if (far2 < bd) { bd = far2; a.pair = [A.i, B.i]; } }
+          }
+          if (a.pair) { vanish(); to('go'); }
+          else {
+            faceT(40); a.C = bodyAt(0, 0, R2, V()); a.C.y = me.pos.y; a.ph = yaw + Math.PI;
+            pa.aCol.setXYZ(0, ...CLOAKS[1]); pa.aCol.needsUpdate = true; pa.aKind.setX(0, 0); pa.aKind.needsUpdate = true;
+            bodyAt(-1.7, 0, 0.15, partner.at); partner.at.y = ground(partner.at.x, partner.at.z); partner.yaw = yaw + Math.PI / 2; partner.want = 1; partner.fade = 0; partner.blade = 0; partner.sway = 0;
+            a.mk = mark(a.C, 2.1, 1.05 + turns + 0.1, 1.0); to('draw');
+          }
         }
-        const off = (ph, out) => out.set(Math.sin(ph) * R2, 0, Math.cos(ph) * R2);
-        if (a.stage === 'take') {
-          // (her hand given: a breath, a bow of her head to him)
-          snap = 9; emberWant = 1; const k = smooth(a.s, 0, 0.5);
-          W.armR = { at: [lerp(-0.3, -0.33, k), lerp(0.86, 1.4, k), lerp(0.1, 0.44, k)], bend: [-1, -0.4, -0.2] }; W.armL = { at: [lerp(0.1, 0.2, k), lerp(1.08, 1.3, k), lerp(0.2, 0.42, k)], bend: [1, -0.6, -0.1] };
-          W.head = [10 * Math.sin(Math.PI * clamp(a.s / 0.6, 0, 1)), 0, 0]; W.chest = [-4 * k, 0, 0];
-          if (a.s >= 0.75) { say('swing', { p: mid(), big: 0.7 }); to('turn'); }
+        if (a.stage === 'draw') {
+          // (her arm out to one side, to nobody: and he is there at the end of it, and comes as she draws him in by the hand, round before her)
+          snap = 9; emberWant = 1; const k = ease(a.s / 0.9);
+          bodyAt(lerp(-1.7, 0, k), 0, lerp(0.15, R2 * 2, k), partner.at); partner.at.y = ground(partner.at.x, partner.at.z); partner.yaw = Math.atan2(me.pos.x - partner.at.x, me.pos.z - partner.at.z); partner.sway = 0.4 * Math.sin(Math.PI * k);
+          W.armR = { at: [lerp(-0.8, -0.46, k), lerp(1.22, 1.42, k), lerp(0.04, 0.3, k)], bend: [-1, -0.4, -0.1] }; W.armL = { at: [lerp(0.12, 0.2, k), lerp(1.06, 1.36, k), lerp(0.2, 0.44, k)], bend: [1, -0.6, -0.1] };
+          W.chest = [lerp(2, -10, k), lerp(-28, 8, k), 0]; W.head = [-4, lerp(-44, -14, k), 0]; W.hipTurn = [0, lerp(-10, 0, k), 0]; sunk = 0.05 * Math.sin(Math.PI * k);
+          if (a.s >= 1.05) { say('swing', { p: mid(), big: 0.7 }); to('turn'); }
+        } else if (a.stage === 'go') {
+          vel.set(0, 0, 0);
+          if (a.s >= 0.24) {
+            // (and she is there, beyond the one she will drink, the pair held where they stand)
+            const A = D[a.pair[0]], B = D[a.pair[1]]; A.st = B.st = 4; A.tt = B.tt = 0; A.from.copy(A.at); B.from.copy(B.at);
+            tmp2.copy(B.at).sub(A.at).setY(0).normalize(); appear(tmp3.copy(B.at).addScaledVector(tmp2, 0.78)); gone = 0.5; yaw = Math.atan2(-tmp2.x, -tmp2.z); to('seize');
+          }
+        } else if (a.stage === 'seize') {
+          const A = D[a.pair[0]], B = D[a.pair[1]];
+          vel.set(0, 0, 0); snap = 15; emberWant = 1; drink();
+          if (a.s > 0.15 && a.s < 0.85 && Math.random() < dt * 60) drawn(B.at);
+          if (a.s > 0.3 && a.s < 0.85) life = Math.min(lifeMax, life + lifeMax * 0.015 * (dt / 0.55));
+          if (!a.done.fed && a.s >= 0.3) { a.done.fed = true; hud?.fed(true); later(0.8, () => hud?.fed(false)); say('feed', { p: mid() }); }
+          if (!a.done.gone && a.s >= 0.85) { a.done.gone = true; B.st = 0; pop(B.i); }
+          if (a.s >= 1.1) {
+            // (and the one that is left is her partner: as it was, where it stood)
+            const src = ball.mesh.geometry.attributes;
+            pa.aCol.setXYZ(0, src.aCol.getX(A.i), src.aCol.getY(A.i), src.aCol.getZ(A.i)); pa.aCol.needsUpdate = true; pa.aKind.setX(0, src.aKind.getX(A.i)); pa.aKind.needsUpdate = true;
+            partner.at.copy(A.at); partner.yaw = A.yaw; partner.want = 1; partner.fade = 1; partner.sway = 0; partner.blade = 0;
+            A.alive = false; A.fade = 0; A.st = 0; A.back = 10 + 4 * Math.random();
+            a.C = V((me.pos.x + A.at.x) / 2, 0, (me.pos.z + A.at.z) / 2); a.C.y = ground(a.C.x, a.C.z); a.ph = Math.atan2(me.pos.x - a.C.x, me.pos.z - a.C.z); a.R = Math.hypot(me.pos.x - A.at.x, me.pos.z - A.at.z) / 2;
+            a.mk = mark(a.C, 2.1, 0.5 + turns + 0.1, 1.0); to('take2');
+          }
+        } else if (a.stage === 'take2') {
+          // (into its hold)
+          const k = ease(a.s / 0.5); off(a.ph, tmp2, lerp(a.R, R2, k)); snap = 10; emberWant = 1;
+          vel.x = (a.C.x + tmp2.x - me.pos.x) / Math.max(dt, 1e-3); vel.z = (a.C.z + tmp2.z - me.pos.z) / Math.max(dt, 1e-3); yaw += wrap(a.ph + Math.PI - yaw) * Math.min(1, dt * 14);
+          partner.at.set(a.C.x - tmp2.x, 0, a.C.z - tmp2.z); partner.at.y = ground(partner.at.x, partner.at.z); partner.yaw += wrap(a.ph - partner.yaw) * Math.min(1, dt * 14);
+          hold(); W.head = [-6, -12, 0];
+          if (a.s >= 0.5) { say('swing', { p: mid(), big: 0.7 }); to('turn'); }
         } else if (a.stage === 'turn') {
-          // (round and round, and on toward them; faster as it goes)
-          const u = clamp(a.s / turns, 0, 1), sp = (phase2 ? 8.4 : 6.6) * smooth(u, 0, 0.25), w2 = (phase2 ? 7.6 : 6.2) * (0.5 + 0.5 * smooth(u, 0, 0.3));
+          const u = clamp(a.s / turns, 0, 1), beat = (a.s / BT) % 3, b1 = beat < 1.5 ? beat : beat - 3, down = Math.exp(-(b1 * b1) / 0.2);
+          // (strong on the first beat: further, and round faster; light on the two after)
+          const sp = (phase2 ? 7.6 : 6.2) * smooth(u, 0, 0.2) * (0.65 + 0.7 * down), w2 = (phase2 ? 6.4 : 5.5) * (0.45 + 0.55 * smooth(u, 0, 0.25)) * (0.7 + 0.65 * down);
+          // (not straight at them: round to them, now to one side and now the other)
           const cx = T.x - a.C.x, cz = T.z - a.C.z, cl = Math.hypot(cx, cz);
-          if (cl > 0.5) { a.C.x += (cx / cl) * Math.min(cl - 0.4, sp * dt); a.C.z += (cz / cl) * Math.min(cl - 0.4, sp * dt); }
+          if (cl > 0.5) { const wv = 0.6 * Math.sin(a.s * 1.9) * a.weave * Math.min(1, cl / 5), c2 = Math.cos(wv), s2 = Math.sin(wv), dx = (cx * c2 - cz * s2) / cl, dz = (cx * s2 + cz * c2) / cl, go = Math.min(cl - 0.4, sp * dt); a.C.x += dx * go; a.C.z += dz * go; }
           a.C.y = ground(a.C.x, a.C.z); a.ph += w2 * dt; moveMark(a.mk, a.C);
           off(a.ph, tmp2); const nx = a.C.x + tmp2.x, nz = a.C.z + tmp2.z;
-          // (carried there by her own going, so that her feet step it and her cape is thrown out by it)
-          vel.x = (nx - me.pos.x) / Math.max(dt, 1e-3); vel.z = (nz - me.pos.z) / Math.max(dt, 1e-3); yaw = a.ph + Math.PI;
-          partner.at.set(a.C.x - tmp2.x, 0, a.C.z - tmp2.z); partner.at.y = ground(partner.at.x, partner.at.z) + 0.04 * Math.abs(Math.sin(a.s * 8.7)); partner.yaw = a.ph; partner.sway = 0.9 * smooth(u, 0, 0.3);
-          snap = 16; emberWant = 1; sunk = 0.05 + 0.04 * Math.abs(Math.sin(a.s * 8.7));
-          W.armR = { at: [-0.33, 1.4, 0.44], bend: [-1, -0.4, -0.2] }; W.armL = { at: [0.2, 1.3, 0.42], bend: [1, -0.6, -0.1] }; W.chest = [-9, 6, 5]; W.head = [-8, -26, 6]; W.hipTurn = [0, -8, 0];
+          vel.x = (nx - me.pos.x) / Math.max(dt, 1e-3); vel.z = (nz - me.pos.z) / Math.max(dt, 1e-3);
+          // (halfway: once round under his hand, hers lifted in it)
+          const t0 = turns * 0.5, under = clamp((a.s - t0) / 0.52, 0, 1), spinning = under > 0 && under < 1;
+          yaw = a.ph + Math.PI + TAU * ease(under);
+          partner.at.set(a.C.x - tmp2.x, 0, a.C.z - tmp2.z); partner.at.y = ground(partner.at.x, partner.at.z) + 0.05 * (1 - down); partner.yaw = a.ph; partner.sway = 0.95 * smooth(u, 0, 0.3) * (0.6 + 0.5 * down);
+          snap = 15; emberWant = 1; sunk = 0.13 * down - 0.02;
+          hold(); W.chest = [-12 + 4 * down, 8, 6]; W.head = [-10, -30, 8]; W.hipTurn = [0, -10, 0]; W.spine = [-4, 0, 3];
+          if (spinning) { W.armR = { at: [-0.1, 1.98, 0.16], bend: [-1, 0.2, -0.4] }; W.armL = { at: [0.34, 1.02, 0.1], bend: [1, -0.3, -0.5] }; W.chest = [-4, 0, 0]; W.head = [-6, 0, 0]; }
+          // (thrown out from him by the turning: all of her leans back from the middle of it)
+          else { leanOn = true; leanPivot = 0.15; leftOf(yaw, side); leanQ.setFromAxisAngle(side, -(0.07 + 0.07 * down)); }
           a.hitIn -= dt;
           if (a.hitIn <= 0) {
             a.hitIn = 0.33; const c = V(a.C.x, a.C.y + 1, a.C.z);
             const hit = entities.harm({ kind: 'blow', phenomenon: 'blood', at: c, r: 2.0, amount: phase2 ? 6 : 5, push: 7, lift: 2, from: me, falloff: false });
             if (hit.length) { drops(c, 10, 7); shake = Math.max(shake, 0.3); say('hit', { p: c.clone(), big: 0.4 }); }
+            // (it is whoever plays that they have turned through: and they are taken)
+            if (hit.includes(Pl) && foe === Pl && !Pl.felled && !a.done.tried) {
+              a.done.tried = true;
+              if (Pl.hold(me)) { heldP = Pl; grabLock = true; a.hp = Pl.pos.clone(); a.mk.on = false; a.mk.m.visible = false; vel.set(0, 0, 0); to('shove'); break; }
+            }
           }
           if (Math.random() < dt * 22) drops(bodyAt(rnd(0.3), 0.2, -0.3), 1, 2);
-          if (u >= 1) { partner.want = 0; mist(tmp2.copy(partner.at).setY(partner.at.y + 1).clone(), 10, 0.45, 1.2); a.mk.on = false; a.mk.m.visible = false; vel.x *= 0.3; vel.z *= 0.3; faceT(40); a.spun = 0; if (phase2) { fwdOf(yaw, laneWay); lane(me.pos, laneWay, 15, 1.3, 0.36, 2.4); } else mark(me.pos, 3.2, 0.34, 1.2); say('swing', { p: mid(), big: 0.9 }); to('out'); }
+          if (u >= 1) { partner.want = 0; mist(tmp2.copy(partner.at).setY(partner.at.y + 1).clone(), 10, 0.45, 1.2); a.mk.on = false; a.mk.m.visible = false; vel.x *= 0.3; vel.z *= 0.3; faceT(40); if (phase2) { fwdOf(yaw, laneWay); lane(me.pos, laneWay, 15, 1.3, 0.36, 2.4); } else mark(me.pos, 3.2, 0.34, 1.2); say('swing', { p: mid(), big: 0.9 }); to('out'); }
+        } else if (a.stage === 'shove') {
+          // (she puts them from her with one arm, not looking: a few paces back; and there they stay)
+          if (!a.done.sh) {
+            a.done.sh = true; a.away = V(a.hp.x - me.pos.x, 0, a.hp.z - me.pos.z).normalize(); a.hp2 = a.hp.clone().addScaledVector(a.away, 2.3); a.hp2.y = ground(a.hp2.x, a.hp2.z);
+            const c = V(a.hp.x, a.hp.y + 1.1, a.hp.z); instant(c, 0.07, 0.7); drops(c, 8, 6); shake = Math.max(shake, 0.4); say('swing', { p: c, big: 0.8 });
+          }
+          w.feet.lerp(a.hp2, Math.min(1, dt * 8)); w.vel.set(0, 0, 0); w.grounded = false;
+          carry.on = true; carry.want.setFromUnitVectors(UP, tmp3.set(a.away.x * 0.45, 1, a.away.z * 0.45).normalize());
+          vel.set(0, 0, 0); snap = 40; emberWant = 1; fwdOf(yaw, fwd); leftOf(yaw, side);
+          const lx = a.away.x * side.x + a.away.z * side.z, lz = a.away.x * fwd.x + a.away.z * fwd.z, arm = lx >= 0 ? 'armL' : 'armR';
+          hold(); W[arm] = { at: [lx * 0.8, 1.32, lz * 0.8], bend: [lx >= 0 ? 1 : -1, -0.3, -0.3] }; W.head = [-4, -10, 0]; W.chest = [-6, 0, 0];
+          eye(7.6, 2.3, 1.0, -4);
+          if (a.s >= 0.45) to('feed');
+        } else if (a.stage === 'feed') {
+          // (she is done with him: her mouth at his throat; he pales as she is mended; and what is left of him she casts aside, and it is mist)
+          w.feet.lerp(a.hp2, Math.min(1, dt * 12)); w.vel.set(0, 0, 0); w.grounded = false; carry.on = true; carry.want.setFromUnitVectors(UP, tmp3.set(a.away.x * 0.2, 1, a.away.z * 0.2).normalize());
+          vel.set(0, 0, 0); yaw += wrap(Math.atan2(partner.at.x - me.pos.x, partner.at.z - me.pos.z) - yaw) * Math.min(1, dt * 14); snap = 15; emberWant = 1; drink(); partner.sway = 0;
+          if (a.s > 0.15 && a.s < 0.95 && Math.random() < dt * 70) drawn(partner.at);
+          if (a.s > 0.25 && a.s < 0.95) { life = Math.min(lifeMax, life + lifeMax * 0.02 * (dt / 0.7)); if (Math.random() < dt * 30) fx.spawn({ kind: 3, x: me.pos.x + rnd(0.4), y: me.pos.y + 0.3 + Math.random() * 1.4, z: me.pos.z + rnd(0.4), vx: 0, vy: 1.6, vz: 0, life: 0.7, size: [0.1, 0.1], colour: [2.2, 0.2, 0.3], drag: 0.5 }); }
+          if (!a.done.fed && a.s >= 0.25) { a.done.fed = true; hud?.fed(true); later(0.9, () => hud?.fed(false)); say('feed', { p: mid() }); }
+          if (a.s >= 0.95) {
+            // (cast aside: flung from her by the arm, and gone as it goes)
+            if (!a.done.cast) { a.done.cast = true; partner.want = 0; leftOf(yaw, side); a.fling = side.clone().multiplyScalar(-1); mist(tmp2.copy(partner.at).setY(partner.at.y + 1).clone(), 9, 0.4, 1.4); say('mist', { p: partner.at.clone(), big: 0.5 }); }
+            partner.at.addScaledVector(a.fling, dt * 4.5); partner.sway = 0.8;
+            W.armR = { at: [-0.78, 1.2, 0.1], bend: [-1, -0.2, -0.3] }; W.armL = { at: [0.14, 1.1, 0.2], bend: [1, -0.5, -0.3] }; W.head = [-6, 0, 0]; W.chest = [-4, -16, 0]; sunk = 0; snap = 26;
+          }
+          eye(7.6, 2.3, 1.0, -4);
+          if (a.s >= 1.3) to('claim');
+        } else if (a.stage === 'claim') {
+          // (and she comes for them: unhurried, her hand out to be taken)
+          w.feet.lerp(a.hp2, Math.min(1, dt * 12)); w.vel.set(0, 0, 0); w.grounded = false; carry.on = true; carry.want.setFromUnitVectors(UP, tmp3.set(a.away.x * 0.15, 1, a.away.z * 0.15).normalize());
+          const gx = a.hp2.x - a.away.x * 0.76, gz = a.hp2.z - a.away.z * 0.76, far2 = Math.hypot(gx - me.pos.x, gz - me.pos.z), k = smooth(a.s, 0.1, 0.6);
+          if (far2 > 0.05) { const sp2 = Math.min(far2 / Math.max(dt, 1e-3), 5.5); vel.x = ((gx - me.pos.x) / far2) * sp2; vel.z = ((gz - me.pos.z) / far2) * sp2; } else vel.set(0, 0, 0);
+          yaw += wrap(Math.atan2(a.away.x, a.away.z) - yaw) * Math.min(1, dt * 9); snap = 10; emberWant = 1;
+          W.armR = { at: [-0.2, lerp(0.9, 1.34, k), lerp(0.14, 0.62, k)], bend: [-1, -0.6, 0.1] }; W.armL = { at: [0.2, 1.05, 0.22], bend: [1, -0.5, -0.3] }; W.head = [4, 0, 6]; W.chest = [4, 0, 0];
+          eye(7.0, 2.2, 1.0, -5);
+          if ((far2 < 0.12 && a.s > 0.45) || a.s > 1.2) {
+            a.C.set((me.pos.x + Pl.pos.x) / 2, 0, (me.pos.z + Pl.pos.z) / 2); a.R = clamp(Math.hypot(me.pos.x - Pl.pos.x, me.pos.z - Pl.pos.z) / 2, 0.36, 1.2);
+            a.ph0 = Math.atan2(me.pos.x - a.C.x, me.pos.z - a.C.z); say('swing', { p: mid(), big: 0.8 }); to('pair');
+          }
+        } else if (a.stage === 'pair') {
+          // Her dance. Close: her left arm round them, their hand held high in her right; she over them, and they bent back
+          // from her. Twice round, in three; and in the middle of it she lays them back over her arm, and bends over
+          // them, her mouth near their throat, and holds it; and brings them up, and round, and away.
+          const dur = 2.9, u = clamp(a.s / dur, 0, 1), dip = smooth(u, 0.47, 0.58) * (1 - smooth(u, 0.74, 0.83));
+          const prog = u < 0.5 ? 1.3 * ease(u / 0.5) : u < 0.8 ? 1.3 + 0.08 * ((u - 0.5) / 0.3) : 1.38 + 0.62 * ease((u - 0.8) / 0.2);
+          const beat = (a.s / BT) % 3, b1 = beat < 1.5 ? beat : beat - 3, down = Math.exp(-(b1 * b1) / 0.2) * (1 - dip);
+          const r = lerp(a.R, 0.37, smooth(u, 0, 0.2)), ph = a.ph0 + TAU * prog;
+          a.C.y = ground(a.C.x, a.C.z); off(ph, tmp2, r);
+          vel.x = (a.C.x + tmp2.x - me.pos.x) / Math.max(dt, 1e-3); vel.z = (a.C.z + tmp2.z - me.pos.z) / Math.max(dt, 1e-3); yaw = ph + Math.PI;
+          w.feet.set(a.C.x - tmp2.x, ground(a.C.x - tmp2.x, a.C.z - tmp2.z) + 0.04 * (1 - down) - 0.12 * dip, a.C.z - tmp2.z); w.vel.set(0, 0, 0); w.grounded = false;
+          // (they lie back from her: a little, as they turn; all the way, over her arm)
+          carry.on = true; carry.want.setFromUnitVectors(UP, tmp3.set(-tmp2.x / r * (0.32 + 1.5 * dip), 1, -tmp2.z / r * (0.32 + 1.5 * dip)).normalize());
+          snap = 14; emberWant = 1; sunk = 0.1 * down + 0.2 * dip;
+          W.armR = { at: [lerp(-0.42, -0.5, dip), lerp(1.52, 1.2, dip), lerp(0.3, 0.42, dip)], bend: [-1, -0.5, -0.1] }; W.armL = { at: [0.14, lerp(1.14, 1.0, dip), lerp(0.5, 0.58, dip)], bend: [1, -0.7, 0.2] };
+          W.chest = [8 + 24 * dip, 6, 4]; W.spine = [4 + 10 * dip, 0, 0]; W.head = [8 + 18 * dip, -20 + 12 * dip, 8]; W.hipTurn = [0, -8, 0];
+          // (she over them: all of her leans in to them, not out)
+          leanOn = true; leanPivot = 0.15; leftOf(yaw, side); leanQ.setFromAxisAngle(side, 0.05 + 0.1 * dip);
+          if (!a.done.dip && dip > 0.9) { a.done.dip = true; say('pin', { p: mid() }); instant(bodyAt(0, 1.3, 0.5, V()), 0.06, 0.5); }
+          if (dip > 0.6 && Math.random() < dt * 14) drops(bodyAt(0, 1.35, 0.5, V()), 1, 1.2);
+          eye(lerp(4.4, 3.3, dip), lerp(1.7, 1.4, dip), 1.1, -8 - 5 * dip, 0.34);
+          if (u >= 1) { a.tp = Pl.pos.clone(); a.tp.y = ground(a.tp.x, a.tp.z); a.out = V(a.tp.x - me.pos.x, 0, a.tp.z - me.pos.z).normalize(); vel.set(0, 0, 0); say('lunge', { p: mid() }); instant(mid(V()), 0.07, 0.7); to('toss'); }
+        } else if (a.stage === 'toss') {
+          // (and up: thrown from her hands, to hang over her; the eye goes back)
+          const u = clamp(a.s / 0.55, 0, 1), h = 5.2 * (1 - (1 - u) * (1 - u));
+          w.feet.set(a.tp.x + a.out.x * 1.6 * u, a.tp.y + h, a.tp.z + a.out.z * 1.6 * u); w.vel.set(0, 0, 0); w.grounded = false;
+          carry.on = true; carry.want.setFromUnitVectors(UP, tmp3.set(a.out.x, 0.25, a.out.z).normalize()); wide();
+          faceT(12); snap = 30; W.armR = { at: [-0.2, 2.0, 0.34], bend: [-1, 0.2, -0.3] }; W.armL = { at: [0.34, 1.7, 0.3], bend: [1, 0.2, -0.3] }; W.chest = [-16, 0, 0]; W.head = [-24, 0, 0];
+          if (u >= 1) { a.n = 0; a.next = 0; a.hang = w.feet.clone(); to('pierce'); }
+        } else if (a.stage === 'pierce') {
+          // (what she has drunk, up out of the ground about them, and through them: from every side, one after another)
+          w.feet.copy(a.hang); w.feet.y += 0.08 * Math.sin(a.s * 5); w.vel.set(0, 0, 0); w.grounded = false;
+          carry.on = true; carry.want.setFromUnitVectors(UP, tmp3.set(a.out.x, 0.25, a.out.z).normalize()); wide();
+          faceT(8); snap = 12; emberWant = 1; const beatK = Math.exp(-Math.pow(((a.s - a.next + 0.14) / 0.14) % 1 - 0.1, 2) / 0.03);
+          W.armR = { at: [-0.46, 1.5 + 0.3 * beatK, 0.3], bend: [-1, 0.1, -0.4] }; W.armL = { at: [0.46, 1.5 + 0.3 * beatK, 0.3], bend: [1, 0.1, -0.4] }; W.chest = [-12, 0, 0]; W.head = [-26, 0, 0];
+          if (a.n < 8 && a.s >= a.next) {
+            const st = streams.find((x) => !x.job && !x.root && !x.gone) ?? streams[a.n % SN], an = a.n * 2.4 + rnd(0.4), rr = 4.2 + rnd(0.8);
+            const root = V(a.hang.x + Math.cos(an) * rr, 0, a.hang.z + Math.sin(an) * rr); root.y = ground(root.x, root.z) + 0.05;
+            const m2 = V(a.hang.x, a.hang.y + 0.9, a.hang.z), past = m2.clone().sub(root).normalize().multiplyScalar(1.7).add(m2);
+            st.root = root; st.gone = false; st.job = { kind: 'pierce', t: 0, tell: 0, at: past, mid: m2, hit: false }; st.fresh = true; st.tip.copy(root); st.tipV.set(0, 0, 0); st.c1.copy(root); st.c2.copy(root); st.k = 0.3;
+            mark(root, 0.7, 0.3); a.n++; a.next = a.s + 0.14;
+          }
+          if (a.n >= 8 && a.s >= a.next + 0.5) to('drop');
+        } else if (a.stage === 'drop') {
+          // (and they fall)
+          if (!a.done.drop) { a.done.drop = true; const c = V(a.hang.x, a.hang.y + 0.9, a.hang.z); if (Pl.held) { Pl.takes({ kind: 'blow', phenomenon: 'blood', amount: 6, at: me.pos, dir: a.out.clone(), push: 0, lift: 0, from: me }); Pl.release(me); w.vel.set(a.out.x * 3, -5, a.out.z * 3); } heldP = null; grabLock = false; carry.hold = 0.3; drops(c, 34, 11); mist(c, 6, 0.7); instant(c, 0.13, 1); shake = Math.max(shake, 0.8); say('bloom', { p: c }); }
+          if (a.s < 0.55) wide();
+          faceT(5); snap = 8; const k = smooth(a.s, 0.1, 0.4) * (1 - smooth(a.s, 0.6, 0.85));
+          sunk = 0.22 * k; W.head = [12 * k, 0, 0]; W.armR = { at: [-0.46, 0.84, 0.16], bend: [-1, -0.2, -0.6] }; W.armL = { at: [0.4, 0.86, 0.02], bend: [1, -0.2, -0.6] };
+          if (a.s > 0.95) end(0.2);
         } else if (a.stage === 'out') {
           // (turned out of his hand: once round, her arm out low and the other over her head)
           snap = 40; emberWant = 1; const u = clamp(a.s / 0.36, 0, 1);
@@ -1204,12 +1699,58 @@ export function createCarmilla({ air, world, ruin, fx, fire, scene, camera, walk
             body.ghost();
           }
           if (a.s >= 0.42) to('bow');
-        } else {
+        } else if (a.stage === 'bow') {
           // (and a curtsey to where he was)
           faceT(5); snap = 8; const k = smooth(a.s, 0.0, 0.3) * (1 - smooth(a.s, 0.45, 0.7));
           sunk = 0.22 * k; W.head = [12 * k, 0, 0]; W.armR = { at: [-0.46, 0.84, 0.16], bend: [-1, -0.2, -0.6] }; W.armL = { at: [0.4, 0.86, 0.02], bend: [1, -0.2, -0.6] };
           if (a.s > 0.7) end(0.15);
         }
+        break;
+      }
+      // ---- aloft. She goes over backward, heels over head, away from them; her wings open; and she hangs on them, her
+      // cup in her hand ----
+      case 'takeoff': {
+        if (a.stage === 'start') { say('tell', { p: me.pos.clone() }); to('crouch'); }
+        if (a.stage === 'crouch') {
+          faceT(10); snap = 14; const k = smooth(a.s, 0, 0.26);
+          sunk = 0.36 * k; W.chest = [20 * k, 0, 0]; W.head = [-10 * k, 0, 0]; W.armR = { at: [-0.36, 0.9, -0.28 * k], bend: [-1, -0.2, -0.6] }; W.armL = { at: [0.36, 0.9, -0.28 * k], bend: [1, -0.2, -0.6] };
+          if (a.s >= 0.3) { fwdOf(yaw, fwd); vel.set(-fwd.x * 10.5, 9.8, -fwd.z * 10.5); grounded = false; body.ghost(); say('lunge', { p: me.pos.clone() }); to('flip'); }
+        } else if (a.stage === 'flip') {
+          // (over backward, once, her knees drawn up, her arms thrown back over her head)
+          const u = clamp(a.s / 0.64, 0, 1); snap = 24;
+          leanOn = true; leanPivot = 1.0; leftOf(yaw, side); leanQ.setFromAxisAngle(side, -TAU * (u * u * (3 - 2 * u)));
+          const tuck = Math.sin(Math.PI * u); sunk = 0.2 * tuck;
+          W.armR = { at: [-0.26, lerp(1.2, 1.9, tuck), lerp(0.1, -0.24, tuck)], bend: [-1, 0.3, -0.5] }; W.armL = { at: [0.26, lerp(1.2, 1.9, tuck), lerp(0.1, -0.24, tuck)], bend: [1, 0.3, -0.5] }; W.chest = [-22 * tuck, 0, 0]; W.head = [-16 * tuck, 0, 0];
+          a.gh = (a.gh ?? 0) - dt; if (a.gh <= 0) { a.gh = 0.08; body.ghost(); }
+          if (u >= 1) {
+            flight.on = true; flight.h = Math.max(0.5, me.pos.y - ground(me.pos.x, me.pos.z)); flight.hWant = 3.3; flight.left = 2 + (Math.random() < 0.4 ? 1 : 0);
+            vel.x *= 0.3; vel.z *= 0.3; const p = mid(V()); bats(p, 14, 6, 0.6); say('mist', { p, big: 0.8 }); to('rise');
+          }
+        } else { faceT(6); snap = 9; if (a.s >= 0.55) end(0.2); }
+        break;
+      }
+      // ---- the ball. She draws all that is in her cup about her, close: a ball of it, and she in it. Out of the ball
+      // go streams of it, one after another, a way apart: each flies out as it was thrown, and then turns after
+      // whoever she is against, no faster than it can. Then the ball breaks, and she comes down ----
+      case 'orb': {
+        if (a.stage === 'start') { say('charge', { p: me.pos.clone() }); a.n = 0; a.next = 0; to('gather'); }
+        faceT(4); emberWant = 1;
+        if (a.stage === 'gather' || a.stage === 'burst') {
+          // (curled in it: her knees up, her arms crossed on her breast, her head down)
+          orbWant = 1; guard = 0.2; snap = 8; sunk = 0.2;
+          W.armR = { at: [0.14, 1.3, 0.24], bend: [-1, -0.5, 0.1] }; W.armL = { at: [-0.14, 1.34, 0.22], bend: [1, -0.5, 0.1] }; W.head = [22, 0, 0]; W.chest = [14, 0, 0];
+        }
+        if (a.stage === 'gather') { if (a.s >= 1.05) { instant(mid(V()), 0.1, 0.9); shake = Math.max(shake, 0.5); say('bang', { p: mid() }); to('burst'); } }
+        else if (a.stage === 'burst') {
+          if (a.n < 12 && a.s >= a.next) {
+            const k = a.n, y = 0.85 - 1.25 * (k / 11), r = Math.sqrt(Math.max(0, 1 - y * y)), ph = k * 2.39996 + 0.7, dir = V(Math.cos(ph) * r, y, Math.sin(ph) * r), c = mid(V());
+            homerOut(c.addScaledVector(dir, 1.25), dir); drops(c.clone(), 6, 5); say('needle', { p: c.clone(), big: 0.7 }); a.n++; a.next = a.s + 0.21;
+          }
+          if (a.n >= 12 && a.s >= a.next + 0.45) { const c = mid(V()); orbWant = 0; drops(c, 40, 10); mist(c, 8, 0.8); say('bloom', { p: c }); flight.on = false; flight.hWant = 0; to('fall'); }
+        } else if (a.stage === 'fall') {
+          snap = 7; W.armR = { at: [-0.5, 1.3, 0.1], bend: [-1, -0.3, -0.4] }; W.armL = { at: [0.5, 1.3, 0.1], bend: [1, -0.3, -0.4] }; W.head = [8, 0, 0];
+          if ((grounded && a.s > 0.3) || a.s > 3) to('land');
+        } else { snap = 8; const k = smooth(a.s, 0.0, 0.3) * (1 - smooth(a.s, 0.55, 0.85)); sunk = 0.3 * k; W.head = [16 * k, 0, 0]; W.armR = { at: [-0.46, 0.84, 0.16], bend: [-1, -0.2, -0.6] }; W.armL = { at: [0.4, 0.86, 0.02], bend: [1, -0.2, -0.6] }; if (a.s > 0.95) end(0.2); }
         break;
       }
       // ---- the lunge: she draws back, a blade of blood in her hand, a lane told on the ground; and she is through them.
@@ -1301,7 +1842,7 @@ export function createCarmilla({ air, world, ruin, fx, fire, scene, camera, walk
       case 'mist': {
         if (a.stage === 'start') { vanish(); a.to = spot(Math.random() < 0.5 ? 'behind' : 'beside'); to('out'); }
         if (a.stage === 'out') { vel.set(0, 0, 0); if (a.s >= 0.24) { appear(a.to); yaw = Math.atan2(T.x - me.pos.x, T.z - me.pos.z); to('in'); } }
-        else { faceT(12); W.chest = [6, 0, 0]; if (a.s >= 0.3) { if (flatTo(foe) < 4.6 && Math.random() < 0.65 && !still) { begin(phase2 ? 'lash' : 'claws', { stage: 'start' }); break; } end(0.1); } }
+        else { faceT(12); W.chest = [6, 0, 0]; if (a.s >= 0.3) { if (flatTo(foe) < 4.6 && Math.random() < 0.65 && !still) { begin('claws', { stage: 'start' }); break; } end(0.1); } }
         break;
       }
       // ---- brought to half: the Crimson Court. Blood goes up round her; the blade is in her hand, and stays ----
@@ -1314,6 +1855,8 @@ export function createCarmilla({ air, world, ruin, fx, fire, scene, camera, walk
         if (up <= 0 && Math.random() < dt * 60) { const an = Math.random() * TAU, r = 1.6 * (1 - a.t / 1.4) + 0.3; fx.spawn({ kind: 1, x: me.pos.x + Math.cos(an) * r, y: me.pos.y + 0.1, z: me.pos.z + Math.sin(an) * r, vx: -Math.sin(an) * 3, vy: 3 + 3 * Math.random(), vz: Math.cos(an) * 3, life: 0.6, size: [0.08, 0.03], colour: [1.5, 0.06, 0.12], grav: 0, drag: 0.5 }); }
         if (once('burst', 1.2)) {
           phase2 = true; lifeMax = LIFE * SECOND; life = lifeMax; hud?.two(true); hud?.name(HP_NAME2); if (foe === you) you.most = 300;
+          // (and the night comes down, with no wall to it, and stays: what was left of her hall is gone at once)
+          if (dom.on) domEnd(); domStart(true); dom.seen = 2; lastRanged = true;
           const p = mid(V()); drops(p, 50, 11); bats(p, 26, 8, 0.7); mist(p, 12, 0.8); instant(p, 0.16, 1); white = Math.max(white, 0.3); shake = Math.max(shake, 1); marksClear();
           entities.harm({ kind: 'blow', phenomenon: 'blood', at: p, r: 5, amount: 6, push: 16, lift: 6, from: me });
           say('bloom', { p });
@@ -1367,7 +1910,13 @@ export function createCarmilla({ air, world, ruin, fx, fire, scene, camera, walk
         }
         if (jb && !jb.locked) {
           faceT(9);
-          if (jb.t >= jb.tell - 0.27) { jb.locked = true; fwdOf(yaw, jb.dir); const far = Math.min(26, d + 9); lane(me.pos, jb.dir, far, 1.15, 0.27 + 0.16, 2.4); jb.end.copy(me.pos).addScaledVector(jb.dir, far); jb.end.y = ground(jb.end.x, jb.end.z) + 1.0; say('pin', { p: me.pos.clone() }); }
+          if (jb.t >= jb.tell - 0.27) {
+            jb.locked = true; fwdOf(yaw, jb.dir);
+            // (from the air: down at where they stand, and on past it; the lane is told there, not from under her)
+            if (flight.h > 1) { lane(tmp2.copy(T).addScaledVector(jb.dir, -3.4), jb.dir, 7.5, 1.15, 0.27 + 0.16, 1.0); jb.end.copy(T).addScaledVector(jb.dir, 4.2); jb.end.y = ground(jb.end.x, jb.end.z) + 0.5; jb.dir.copy(jb.end).sub(cupAt).normalize(); }
+            else { const far = Math.min(26, d + 9); lane(me.pos, jb.dir, far, 1.15, 0.27 + 0.16, 2.4); jb.end.copy(me.pos).addScaledVector(jb.dir, far); jb.end.y = ground(jb.end.x, jb.end.z) + 1.0; }
+            say('pin', { p: me.pos.clone() });
+          }
           else { fwdOf(yaw, jb.dir); jb.end.copy(me.pos).addScaledVector(jb.dir, 2); }
         }
         if (a.i >= 3 && !streams.some((st) => st.job?.kind === 'spear')) end(0.25);
@@ -1446,6 +1995,12 @@ export function createCarmilla({ air, world, ruin, fx, fire, scene, camera, walk
           break;
         }
         if (!dom.on || dom.endAt !== null) { if (gone > 0.3) appear(); if (filmed) viewT = 0; hud?.quiet(); end(0.4); break; }
+        if (a.stage === 'veil') {
+          // (as the Court: she is mist, and is the nearest of them)
+          let best = -1, bd = 1e9; for (const x of D) { if (!x.alive || x.st || x.fade < 0.5) continue; const far2 = Math.hypot(x.at.x - me.pos.x, x.at.z - me.pos.z); if (far2 < bd) { bd = far2; best = x.i; } }
+          if (best < 0) { end(0.2); break; }
+          vanish(); dom.her = best; a.next = 0.9 + 1.2 * Math.random(); a.tries = 0; to('hidden');
+        }
         if (a.stage === 'hall') {
           // (the hall going up about them: from behind whoever she is against and over them, the two of them small in it)
           faceT(6); snap = 6; emberWant = 1;
@@ -1496,9 +2051,17 @@ export function createCarmilla({ air, world, ruin, fx, fire, scene, camera, walk
           // (she is one of them: where it is, there she is; nothing of herself shown)
           goneWant = 1; me.solid = false; vel.set(0, 0, 0); me.pos.copy(her.at); grounded = true; yaw = her.yaw;
           // (it has stood its time: the dance ends of itself, and she is mended by it)
-          if (dom.t > BALL.hush + BALL.rise + BALL.lasts || !D.some((x) => x.alive && x.i !== dom.her)) { appear(); life = Math.min(lifeMax, life + lifeMax * BALL.mends); hud?.fed(true); later(0.5, () => hud?.fed(false)); domBreak(me.pos); say('bow', { p: me.pos.clone() }); to('curtain'); break; }
+          if (!dom.open && (dom.t > BALL.hush + BALL.rise + BALL.lasts || !D.some((x) => x.alive && x.i !== dom.her))) { appear(); life = Math.min(lifeMax, life + lifeMax * BALL.mends); hud?.fed(true); later(0.5, () => hud?.fed(false)); domBreak(me.pos); say('bow', { p: me.pos.clone() }); to('curtain'); break; }
           a.next -= dt;
-          if (a.next <= 0 && dom.moving <= 0 && d < 17 && d > 2.5 && foe === you && !you.felled && her.st === 0) {
+          // (under the Court's night she goes through them unseen: the one that draws is one near whoever she is against, to one side of them or behind)
+          if (dom.open && a.next <= 0) {
+            const ok = D.filter((x) => x.alive && !x.st && x.fade > 0.6 && Math.hypot(x.at.x - T.x, x.at.z - T.z) > 3.6 && Math.hypot(x.at.x - T.x, x.at.z - T.z) < 9.5);
+            if (ok.length) { dom.her = ok[Math.floor(Math.random() * ok.length)].i; me.pos.copy(D[dom.her].at); }
+            else if (++a.tries > 12) { appear(spot('beside', V(), 5)); end(0.2); break; }
+            else { a.next = 0.3; break; }
+          }
+          const her1 = D[dom.her], d1 = Math.hypot(her1.at.x - T.x, her1.at.z - T.z);
+          if (a.next <= 0 && dom.moving <= 0 && d1 < 17 && d1 > 2.5 && foe === you && !you.felled && her1.st === 0) {
             stab(dom.her, { tell: 0.8, hers: true });
             // (as the Court: two of the others come at them with her)
             if (phase2) { let n = 0; for (const x of D) if (n < 2 && x.alive && !x.st && x.i !== dom.her && Math.hypot(x.at.x - T.x, x.at.z - T.z) < 13) { stab(x.i, { tell: 0.8, hurt: 7 }); n++; } }
@@ -1508,10 +2071,27 @@ export function createCarmilla({ air, world, ruin, fx, fire, scene, camera, walk
           goneWant = 1; me.solid = false; me.pos.copy(her.at); yaw = her.yaw; vel.set(0, 0, 0);
           if (a.s < 0.54) { moveMark(a.mk, T); a.at.copy(T); }
           if (a.s >= 0.8) {
-            // (and she is herself, for the length of a lunge)
-            me.pos.copy(her.at); appear(); gone = 0.45; laneWay.set(a.at.x - me.pos.x, 0, a.at.z - me.pos.z); a.far = clamp(laneWay.length() + 2.5, 4, 19); laneWay.normalize(); yaw = Math.atan2(laneWay.x, laneWay.z);
-            a.hits = new Set(); was.copy(me.pos); a.gone = 0; say('lunge', { p: me.pos.clone() }); to('thrust');
+            // (and it is she: the cloak thrown off, bats out of it; there, plainly, all of her at once. And how she will
+            // come is told now: a lane, or, close, a ring about her)
+            const hd = D[dom.her]; me.pos.copy(hd.at); hd.fade = 0; goneWant = 0; gone = 0; me.solid = true; settleFeet(); body.settle();
+            const p = mid(V()); bats(p, 18, 6, 0.6); mist(p, 5, 0.5, 1.4); drops(p, 10, 6); body.ghost(); instant(p, 0.06, 0.6); say('mist', { p, big: 0.9 });
+            laneWay.set(a.at.x - me.pos.x, 0, a.at.z - me.pos.z); const far0 = laneWay.length(); a.far = clamp(far0 + 2.5, 4, 19); laneWay.normalize(); yaw = Math.atan2(laneWay.x, laneWay.z);
+            a.spin = far0 < 3.6;
+            if (a.spin) mark(me.pos, 3.2, 0.36, 1.2); else lane(me.pos, laneWay, a.far, 1.2, 0.36, 2.0);
+            to('reveal');
           }
+        } else if (a.stage === 'reveal') {
+          // (a breath: seen, drawn back to strike)
+          snap = 22; emberWant = 1; vel.set(0, 0, 0);
+          if (a.spin) { sunk = 0.16; W.armR = { at: [0.12, 1.3, 0.34], bend: [-1, -0.3, -0.3] }; W.armL = { at: [0.3, 1.52, 0.16], bend: [1, 0.1, -0.5] }; W.chest = [8, -34, 0]; W.hipTurn = [0, -16, 0]; }
+          else { bladeWant = 1; bladeAim = bladeTo.copy(laneWay); sunk = 0.26; W.armR = { at: [-0.34, 1.28, -0.28], bend: [-1, 0.1, -0.6] }; W.armL = { at: [0.12, 1.42, 0.5], bend: [1, -0.4, 0.2] }; W.chest = [6, -34, 0]; W.hipTurn = [0, -14, 0]; W.head = [0, 30, 0]; }
+          if (a.s >= 0.32) { a.hits = new Set(); was.copy(me.pos); a.gone = 0; say(a.spin ? 'swing' : 'lunge', { p: me.pos.clone(), big: 0.9 }); to(a.spin ? 'spin' : 'thrust'); }
+        } else if (a.stage === 'spin') {
+          // (close: her claws, all the way round)
+          snap = 44; emberWant = 1; const u = clamp(a.s / 0.34, 0, 1); yaw += dt * (TAU / 0.34) * (u < 1 ? 1 : 0);
+          W.armR = { at: [-0.7, 1.02, 0.22], bend: [-1, -0.5, -0.2] }; W.armL = { at: [0.2, 1.72, 0.12], bend: [1, 0.3, -0.5] }; W.chest = [8, 0, -6]; W.head = [-4, 30, 0];
+          if (!a.done.all && a.s > 0.13) { a.done.all = true; const c = mid(V()), hit = entities.harm({ kind: 'blow', phenomenon: 'masquerade', at: c, r: 3.2, amount: phase2 ? 13 : 11, push: 13, lift: 4, from: me, falloff: false }); if (hit.length) { drops(c, 18, 9); shake = Math.max(shake, 0.5); instant(c, 0.08, 0.8); say('hit', { p: c.clone() }); } body.ghost(); }
+          if (a.s >= 0.4) to('curtsey');
         } else if (a.stage === 'thrust') {
           snap = 46; bladeWant = 1; emberWant = 1; bladeAim = bladeTo.copy(laneWay);
           vel.x = laneWay.x * 34; vel.z = laneWay.z * 34; a.gone += 34 * dt;
@@ -1527,7 +2107,8 @@ export function createCarmilla({ air, world, ruin, fx, fire, scene, camera, walk
           faceT(5); snap = 8; bladeWant = 1 - smooth(a.s, 0.3, 0.7);
           const k = smooth(a.s, 0.1, 0.5) * (1 - smooth(a.s, 0.85, 1.15));
           sunk = 0.3 * k; W.head = [16 * k, 0, 0]; W.chest = [8 * k, 0, 0]; W.armR = { at: [-0.46, 0.84, 0.16], bend: [-1, -0.2, -0.6] }; W.armL = { at: [0.4, 0.86, 0.02], bend: [1, -0.2, -0.6] };
-          if (a.s >= (phase2 ? 1.0 : 1.3)) { vanish(); to('melt'); }
+          // (under the Court's night that is the end of it: what she does next, she does; in her hall she is another of them)
+          if (a.s >= (phase2 ? 0.95 : 1.3)) { if (dom.open) end(0.15); else { vanish(); to('melt'); } }
         } else if (a.stage === 'melt') {
           vel.set(0, 0, 0);
           if (a.s >= 0.25) {
@@ -1557,16 +2138,17 @@ export function createCarmilla({ air, world, ruin, fx, fire, scene, camera, walk
   // ===================================================================================== how she stands
   function stance(dt) {
     const br = Math.sin(t * 1.2), sp = Math.hypot(vel.x, vel.z), going = grounded && sp > 0.5 ? clamp(sp / (phase2 ? GLIDE : WALK), 0, 1.3) : 0, s = Math.sin(gait * TAU);
-    snap = 9; sunk = 0; bladeAim = null; bladeWant = 0; maskWant = 0;
+    snap = 9; sunk = 0; bladeAim = null; bladeWant = 0; maskWant = 0; leanOn = false; orbWant = 0;
     if (!phase2) {
       // (upright, her chin up; one hand at her waist, the other loose at her side, its fingers a little open)
       W.hips = [0.006 * s * going, -0.012 * going, 0]; W.hipTurn = [0, 3 * s * going, 0]; W.spine = [-2, 0, 0]; W.chest = [-3 + 0.7 * br, -3 * s * going, 0]; W.neck = [-2, 0, 0]; W.head = [-5, 0, 0];
       W.armR = { at: [-0.3, 0.86 + 0.006 * br, 0.1 + 0.06 * s * going], bend: [-1, -0.5, -0.5] }; W.armL = { at: [0.1, 1.08 + 0.004 * br, 0.2], bend: [1, -0.5, -0.3] };
       feetAt = [[0.09, 0.03], [-0.09, -0.04]];
     } else {
-      // (her cup held before her in her left hand, at the height of her breast; her right hand loose, a little out from her)
+      // (her hands empty, one at her waist; aloft, her cup held before her in her left hand, at the height of her breast)
       W.hips = [0.01 * s * going, -0.03 - 0.03 * going, 0]; W.hipTurn = [0, 5 * s * going, 0]; W.spine = [0, 0, 0]; W.chest = [2 + 0.9 * br, -10 - 6 * s * going, 0]; W.neck = [-2, 0, 0]; W.head = [-6, 8, 0];
-      W.armR = { at: [-0.34, 0.9 + 0.01 * br, 0.16], bend: [-1, -0.4, -0.5] }; W.armL = { at: [0.2, 1.24 + 0.012 * br, 0.3], bend: [1, -0.7, -0.2] };
+      W.armR = { at: [-0.34, 0.9 + 0.01 * br, 0.16], bend: [-1, -0.4, -0.5] }; W.armL = flight.on ? { at: [0.2, 1.24 + 0.012 * br, 0.3], bend: [1, -0.7, -0.2] } : { at: [0.12, 1.06 + 0.004 * br, 0.2], bend: [1, -0.5, -0.3] };
+      if (flight.on) { W.chest = [-6 + 0.9 * br, -6, 0]; W.head = [4, 6, 0]; W.hips = [0, 0, 0]; }
       feetAt = [[0.1, 0.1], [-0.1, -0.12]];
     }
     void dt;
@@ -1620,10 +2202,13 @@ export function createCarmilla({ air, world, ruin, fx, fire, scene, camera, walk
     emberK += (emberWant - emberK) * Math.min(1, dt * 5); body.ember = emberK;
     gone += (goneWant - gone) * Math.min(1, dt * 13); body.own.uGone.value = endFor ? Math.max(gone, body.own.uGone.value) : gone;
     body.root.visible = gone < 0.985 || Boolean(endFor);
+    // (turned over: her legs go over with her)
+    let lL = feet[0].at, lR = feet[1].at;
+    if (leanOn) { legQ.set(at.x, at.y + leanPivot, at.z); lL = legA.copy(feet[0].at).sub(legQ).applyQuaternion(leanQ).add(legQ); lR = legB.copy(feet[1].at).sub(legQ).applyQuaternion(leanQ).add(legQ); }
     body.pose({
-      dt, at, yaw, hips: P.hips, hipTurn: P.hipTurn, spine: P.spine, chest: P.chest, neck: P.neck, head: P.head,
+      dt, at, yaw, lean: leanOn ? leanQ : undefined, pivot: leanPivot, hips: P.hips, hipTurn: P.hipTurn, spine: P.spine, chest: P.chest, neck: P.neck, head: P.head,
       armL: { at: P.armL.at, bend: P.armL.bend }, armR: { at: P.armR.at, bend: P.armR.bend },
-      legL: { at: feet[0].at, bend: [0.2, 0, 1] }, legR: { at: feet[1].at, bend: [-0.2, 0, 1] },
+      legL: { at: lL, bend: [0.2, 0, 1] }, legR: { at: lR, bend: [-0.2, 0, 1] },
     });
     body.palmAt('R', palmR); body.palmAt('L', palmL);
     // (the blade: out of her right palm, along her forearm, or where she points it)
@@ -1635,10 +2220,27 @@ export function createCarmilla({ air, world, ruin, fx, fire, scene, camera, walk
       if (Math.random() < dt * 14) drops(bladeTip.clone(), 1, 1);
     } else blade.visible = false;
     // (her cup: upright in her left hand, by its stem; and what stands out of it)
-    cupK += ((phase2 && phase === 'fight' && gone < 0.7 ? 1 : 0) - cupK) * Math.min(1, dt * 5);
+    cupK += ((flight.on && phase === 'fight' && gone < 0.7 ? 1 : 0) - cupK) * Math.min(1, dt * 5);
     if (cupK > 0.02) { const sc = 1.5 * S * cupK; cup.position.copy(palmL).setY(palmL.y - 0.085 * sc); cup.scale.setScalar(sc); cup.quaternion.setFromAxisAngle(UP, yaw); cup.visible = true; cupAt.copy(cup.position).setY(cup.position.y + 0.214 * sc); }
     else { cup.visible = false; cupAt.copy(palmL); }
     streamsFrame(dt);
+    // (her wings: out of her back, between her shoulders; beating; folded away when she is down)
+    flight.wing += ((flight.on || (act?.kind === 'orb' && act.stage !== 'land') ? 1 : 0) - flight.wing) * Math.min(1, dt * 4.5);
+    if (flight.wing > 0.03 && gone < 0.8) {
+      body.at('Chest', tmp2); fwdOf(yaw, dFwd); leftOf(yaw, dSide);
+      tmp2.addScaledVector(dFwd, -0.13 * S).setY(tmp2.y + 0.08 * S);
+      wingQ.setFromRotationMatrix(wingM.makeBasis(dSide, UP, dFwd));
+      const flap = 0.16 + 0.48 * Math.sin(t * 9.5), sweep = 0.3 + 1.1 * (1 - flight.wing), sc = 1.3 * S * flight.wing;
+      wings.forEach((m, q) => {
+        const sg = q ? -1 : 1;
+        m.position.copy(tmp2).addScaledVector(dSide, 0.06 * sg);
+        m.quaternion.copy(wingQ).multiply(q2.setFromAxisAngle(UP, sg * sweep)).multiply(qY.setFromAxisAngle(ZED, sg * flap));
+        m.scale.set(sg * sc, sc, sc); m.visible = true;
+      });
+    } else for (const m of wings) m.visible = false;
+    // (the ball of it about her)
+    orbK += (orbWant - orbK) * Math.min(1, dt * (orbWant > orbK ? 2.6 : 9));
+    if (orbK > 0.03) { mid(orb.position); orb.position.y += 0.1; orb.scale.setScalar(1.5 * orbK * (act?.stage === 'burst' ? 0.9 + 0.1 * Math.sin(t * 14) : 1)); orb.visible = true; } else orb.visible = false;
     // (her mask: in her left hand, or on her face)
     if (maskWant > 0 && gone < 0.85) {
       body.at('Head', tmp2); body.at('HeadEnd', tmp3); fwdOf(yaw, dFwd);
@@ -1650,15 +2252,18 @@ export function createCarmilla({ air, world, ruin, fx, fire, scene, camera, walk
 
   // ===================================================================================== moving
   function physics(dt) {
-    const g = ground(me.pos.x, me.pos.z);
-    if (!grounded) vel.y -= GRAV * dt;
+    const g = ground(me.pos.x, me.pos.z), hov = flight.h > 0.05;
+    // (aloft: she is kept so high over the ground under her, rising and falling a little as her wings beat)
+    if (hov) { vel.y = (g + flight.h + 0.14 * Math.sin(t * 2.1) - me.pos.y) * 7; grounded = false; }
+    else if (!grounded) vel.y -= GRAV * dt;
     me.pos.addScaledVector(vel, dt);
-    if (me.pos.y <= g) {
+    if (hov) { if (me.pos.y < g + 0.05) me.pos.y = g + 0.05; }
+    else if (me.pos.y <= g) {
       if (!grounded && vel.y < -8) { const p = me.pos.clone().setY(g); say('land', { p, big: Math.min(1, -vel.y / 26) }); }
       me.pos.y = g; if (vel.y < 0) vel.y = 0; grounded = true;
     } else if (grounded && me.pos.y > g + 0.35) grounded = false;
     else if (grounded) me.pos.y = g;
-    if (grounded) { const f = Math.exp(-dt * 9); vel.x *= f; vel.z *= f; } else { const f = Math.exp(-dt * 0.25); vel.x *= f; vel.z *= f; }
+    if (grounded) { const f = Math.exp(-dt * 9); vel.x *= f; vel.z *= f; } else { const f = Math.exp(-dt * (hov ? 1.6 : 0.25)); vel.x *= f; vel.z *= f; }
     const hx = me.pos.x - world.home[0], hz = me.pos.z - world.home[1], hd = Math.hypot(hx, hz), edge = world.edge - 6;
     if (hd > edge) { me.pos.x = world.home[0] + (hx / hd) * edge; me.pos.z = world.home[1] + (hz / hd) * edge; vel.x *= -0.3; vel.z *= -0.3; }
   }
@@ -1690,6 +2295,7 @@ export function createCarmilla({ air, world, ruin, fx, fire, scene, camera, walk
   /** She is there, at the place, facing whoever called her. */
   function manifest(at = spawn) {
     me.pos.copy(at); yaw = Math.atan2(caster.x - at.x, caster.z - at.z); vel.set(0, 0, 0); grounded = true; act = null; sunk = sunkP = 0;
+    flight.on = false; flight.h = flight.hWant = 0; flight.wing = 0; lastRanged = true; leanOn = false; dropHeld(); carry.k = 0;
     life = LIFE; lifeMax = LIFE; phase2 = false; dom.seen = 0; gone = goneWant = 0; hitK = 0; guard = 0; dark = darkWant = 0; emberK = emberWant = 0.1; open = false; bladeK = bladeWant = 0; held3.left = 0; endFor = 0;
     hud?.two(false); hud?.name(HP_NAME);
     for (const k in coolOf) delete coolOf[k];
@@ -1747,6 +2353,7 @@ export function createCarmilla({ air, world, ruin, fx, fire, scene, camera, walk
   function fall() {
     if (phase !== 'fight') return;
     if (gone > 0.3) appear();
+    dropHeld(); flight.on = false; flight.hWant = 0; orbWant = 0; for (const h of homers) if (h.on && !h.dead) h.dead = 0.001;
     phase = 'fall'; t = 0; act = null; viewWant = 0; cineFov = 0; darkWant = 0; me.alive = false; entities.remove(me); life = 0; open = false;
     marksClear(); needles.clear(); crescentsClear(); for (const st of streams) st.job = null;
     hud?.life(0); hud?.quiet(); say('fall', { p: me.pos.clone() });
@@ -1766,6 +2373,7 @@ export function createCarmilla({ air, world, ruin, fx, fire, scene, camera, walk
   function depart() {
     if (phase !== 'fight') return;
     if (gone > 0.3) appear();
+    dropHeld(); flight.on = false; flight.h = flight.hWant = 0; orbWant = 0;
     phase = 'depart'; t = 0; act = null; grounded = true; me.pos.y = ground(me.pos.x, me.pos.z); viewWant = 0; cineFov = 0; darkWant = 0; me.alive = false; entities.remove(me); body.root.visible = true; open = false;
     marksClear(); needles.clear(); crescentsClear();
     say('depart', { p: me.pos.clone() }); cine.went = false;
@@ -1791,10 +2399,11 @@ export function createCarmilla({ air, world, ruin, fx, fire, scene, camera, walk
     toggle() { return false; },
     get life() { return life / lifeMax; },
     get charge() { return phase === 'ritual' ? clamp(held / COMMIT, 0, 1) : 0; },
-    get locked() { return lockK; },
+    get locked() { return lockK || (grabLock && foe === you); },
     /** The Masquerade is being shown as a film shows it: black bars over and under the view (main.js). */
     get filmed() { return filmOn && phase === 'fight'; },
-    get carried() { return null; },
+    /** Whoever plays, in her hands: { lean } how they lie, turned so about their middle; null when she has not got them. */
+    get carried() { return carry.k > 0.002 ? carry : null; },
     get chained() { return false; },
     get pace() { return 1; }, get fov() { return fovShown; },
     get shake() { return Math.min(1.2, foe === you ? shake : shake * 0.6 * Math.max(0, 1 - camera.position.distanceTo(me.pos) / 32)); }, get white() { return foe === you ? white : 0; },
@@ -1802,12 +2411,12 @@ export function createCarmilla({ air, world, ruin, fx, fire, scene, camera, walk
     get frame() { return held3.left > 0 ? held3 : null; },
     /** How dim the day is by what she does (the Court's coming; the Masquerade), 0 to 1; and its colour: a night with wine in it. */
     get dark() { return Math.max(dark, dom.dark); },
-    get tint() { return dom.dark > dark ? [0.2, 0.06, 0.28, 0.2] : [0.4, 0.03, 0.08, 0.3]; },
+    get tint() { return dom.dark > dark ? (dom.open ? [0.07, 0.015, 0.1, 0.42] : [0.2, 0.06, 0.28, 0.2]) : [0.4, 0.03, 0.08, 0.3]; },
     /** The Masquerade: where it is, how wide, how far risen, how many still dance. */
     get ball() { return dom.on ? { centre: dom.C, radius: BALL.R, k: dom.k, live: dom.live, dancers: D.filter((d) => d.alive).length, her: dom.her, found: dom.found } : null; },
     get at() { return me.pos; },
     view,
-    get debug() { return { cup: +cupK.toFixed(2), streams: streams.filter((st) => st.job).length, foe: foe === you ? 'you' : foe.name, phase, act: act ? `${act.kind} ${act.t.toFixed(2)}` : '-', stage: act?.stage ?? '', life: Math.round(life), y: +me.pos.y.toFixed(2), grounded, two: phase2, gone: +gone.toFixed(2), solid: me.solid, needles: needles.list.filter((n) => n.on).length, marks: marks.filter((k) => k.on).length, ball: dom.on ? +dom.t.toFixed(1) : 0, dancers: D.filter((d) => d.alive).length, her: dom.her, dark: +Math.max(dark, dom.dark).toFixed(2) }; },
+    get debug() { return { aloft: flight.on ? +flight.h.toFixed(1) : 0, left: flight.left, orb: +orbK.toFixed(2), homers: homers.filter((h) => h.on).length, open: dom.open, held: Boolean(heldP), cup: +cupK.toFixed(2), streams: streams.filter((st) => st.job).length, foe: foe === you ? 'you' : foe.name, phase, act: act ? `${act.kind} ${act.t.toFixed(2)}` : '-', stage: act?.stage ?? '', life: Math.round(life), y: +me.pos.y.toFixed(2), grounded, two: phase2, gone: +gone.toFixed(2), solid: me.solid, needles: needles.list.filter((n) => n.on).length, marks: marks.filter((k) => k.on).length, ball: dom.on ? +dom.t.toFixed(1) : 0, dancers: D.filter((d) => d.alive).length, her: dom.her, dark: +Math.max(dark, dom.dark).toFixed(2) }; },
     get body() { return body; },
     /** (for the tools: where each dancer is, and whether it still dances) */
     get dancers() { return D.map((d) => ({ i: d.i, alive: d.alive, at: [+d.at.x.toFixed(2), +d.at.y.toFixed(2), +d.at.z.toFixed(2)], st: d.st, her: d.i === dom.her })); },
@@ -1844,7 +2453,7 @@ export function createCarmilla({ air, world, ruin, fx, fire, scene, camera, walk
       return gone > 0.5 ? [] : [body.at('Hips', V()), body.at('Chest', V()), body.at('Head', V())];
     },
     /** (for trying it: what she does next) */
-    force(kind, o = {}) { if (phase !== 'fight') return; if (kind === 'second') { life = LIFE * 0.5; takes({ kind: 'slash', amount: 1 }); } else if (kind === 'masquerade') { dom.seen = phase2 ? 2 : 1; begin('masquerade', { stage: 'call', ...o }); } else if (kind === 'seen') dom.seen = 2; else if (kind === 'found') { if (hidden()) unmask(); } else begin(kind, { stage: 'start', ...o }); },
+    force(kind, o = {}) { if (phase !== 'fight') return; if (kind === 'veil') begin('masquerade', { stage: 'veil', ...o }); else if (kind === 'second') { life = LIFE * 0.5; takes({ kind: 'slash', amount: 1 }); } else if (kind === 'masquerade') { dom.seen = phase2 ? 2 : 1; begin('masquerade', { stage: 'call', ...o }); } else if (kind === 'seen') dom.seen = 2; else if (kind === 'found') { if (hidden()) unmask(); } else begin(kind, { stage: 'start', ...o }); },
     set still(v) { still = Boolean(v); },
     /** (for trying it: straight to the fight, there) */
     skip(at, faceTo) { if (!body) return; spawn.copy(at); caster.copy(faceTo); manifest(); phase = 'fight'; me.alive = true; entities.add(me); hud?.show(true); hud?.life(1); },
@@ -1852,7 +2461,7 @@ export function createCarmilla({ air, world, ruin, fx, fire, scene, camera, walk
       me.alive = false; entities.remove(me);
       phase = 'idle'; t = 0; act = null; lockK = false; filmOn = false; maskWant = 0; maskM.visible = false; view.loose = false; viewWant = 0; viewT = 0; fovShown = 0; view.k = 0; cineFov = 0; endFor = 0; gone = goneWant = 0; white = 0; dark = darkWant = 0; open = false; bladeK = bladeWant = 0; blade.visible = false;
       queue.length = 0; me.solid = true; held3.left = 0;
-      marksClear(); needles.clear(); crescentsClear(); streamsClear(); domEnd(); dom.seen = 0; partner.want = 0; partner.fade = 0; ball.partnerM.visible = false;
+      marksClear(); needles.clear(); crescentsClear(); streamsClear(); homersClear(); for (const m of wings) m.visible = false; dropHeld(); carry.k = 0; carry.hold = 0; flight.on = false; flight.h = flight.hWant = 0; flight.wing = 0; leanOn = false; domEnd(); dom.seen = 0; partner.want = 0; partner.fade = 0; ball.partnerM.visible = false;
       if (body) { body.root.visible = false; body.own.uGone.value = 0; body.own.uFuse.value = 0; body.ghostsClear(); }
       phase2 = false; lifeMax = LIFE; foe = you; foeFor = 9; struckBy = null; if (you.most !== 100) you.most = 100;
       hud?.two(false); hud?.name(HP_NAME); hud?.show(false); hud?.quiet(); hud?.end(false); hud?.fed(false);
@@ -1863,11 +2472,13 @@ export function createCarmilla({ air, world, ruin, fx, fire, scene, camera, walk
   };
   function frame(dt, realDt) {
     cool = Math.max(0, cool - realDt);
+    carry.hold = Math.max(0, carry.hold - realDt); if (carry.hold > 0) carry.on = true;
+    carry.k = clamp(carry.k + (carry.on ? realDt * 9 : -realDt * 3), 0, 1); carry.on = false; carry.lean.identity().slerp(carry.want, ease(carry.k));
     shake = Math.max(0, shake - realDt * 2.2); white = Math.max(0, white - realDt * 2.5); hitK = Math.max(0, hitK - dt * 5); guard = Math.max(0, guard - dt);
     dark += (darkWant - dark) * Math.min(1, realDt * (darkWant > dark ? 1.6 : 2.4));
     viewT = clamp(viewT + (viewWant > viewT ? realDt / 0.8 : -realDt / 0.95), 0, 1); view.k = viewT * viewT * (3 - 2 * viewT);
     fovShown += (cineFov - fovShown) * Math.min(1, realDt * 5);
-    queueFrame(dt); marksFrame(dt); needles.frame(dt); crescentsFrame(dt); domFrame(dt); partnerFrame(dt);
+    queueFrame(dt); marksFrame(dt); needles.frame(dt); crescentsFrame(dt); domFrame(dt); partnerFrame(dt); homersFrame(dt);
     if (!body) return;
     body.own.uHit.value = hitK;
     if (phase === 'ritual') { viewWant = 0; return; }
@@ -1882,7 +2493,7 @@ export function createCarmilla({ air, world, ruin, fx, fire, scene, camera, walk
     shrineFrame(dt);
     for (const k in coolOf) coolOf[k] -= dt;
     emberWant = phase2 ? 0.45 : 0.1; open = false;
-    if (filmOn) { lockK = false; viewWant = 0; cineFov = 0; view.loose = false; filmOn = false; }
+    if (filmOn || wideOn) { lockK = false; viewWant = 0; cineFov = 0; view.loose = false; filmOn = false; wideOn = false; }
     stance(dt);
     const T = tPos(), d = flatTo(foe);
     if (!act && still) yaw += wrap(Math.atan2(T.x - me.pos.x, T.z - me.pos.z) - yaw) * Math.min(1, dt * 6);
@@ -1890,10 +2501,13 @@ export function createCarmilla({ air, world, ruin, fx, fire, scene, camera, walk
       idleFor -= dt;
       // (between one thing and the next: she turns to them, and comes on; as she is first, at her ease; as the Court, quickly)
       yaw += wrap(Math.atan2(T.x - me.pos.x, T.z - me.pos.z) - yaw) * Math.min(1, dt * 7);
-      if (phase2 ? d > 3.4 : d > 5) walkToward(T, phase2 ? GLIDE : WALK, dt);
-      if (idleFor <= 0 && grounded) { idleFor = phase2 ? 0.15 + 0.2 * Math.random() : 0.35 + 0.4 * Math.random(); choose(); }
+      // (aloft she keeps her distance from them, and goes slowly round them)
+      if (flight.on) { const want = d < 10 ? -1 : d > 16 ? 1 : 0; fwdOf(yaw, fwd); leftOf(yaw, side); vel.x += (fwd.x * want * 4.5 + side.x * 1.7 * Math.sin(t * 0.4) - vel.x) * Math.min(1, dt * 2); vel.z += (fwd.z * want * 4.5 + side.z * 1.7 * Math.sin(t * 0.4) - vel.z) * Math.min(1, dt * 2); }
+      else if (phase2 ? d > 3.4 : d > 5) walkToward(T, phase2 ? GLIDE : WALK, dt);
+      if (idleFor <= 0 && (grounded || flight.on)) { idleFor = phase2 ? 0.15 + 0.2 * Math.random() : 0.35 + 0.4 * Math.random(); choose(); }
     }
     if (act) actFrame(dt);
+    flight.h += (flight.hWant - flight.h) * Math.min(1, dt * (flight.hWant > flight.h ? 2.4 : 3)); if (!flight.on && flight.h < 0.08) flight.h = 0;
     if (act?.kind !== 'court' && darkWant > 0) darkWant = 0;
     physics(dt);
     feetFrame(dt);

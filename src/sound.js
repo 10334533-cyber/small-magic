@@ -1154,6 +1154,7 @@ export function createSound({ offline = 0 } = {}) {
     else if (w === 'bloom' || w === 'bang') { duck(at, 0.1, 0.8); boomAt(at, 0.8, 0, 2.2); play('shing', { at, gain: 0.4, rate: 0.6 }); bell(at, 98, 0.3, 4, mix); }
     else if (w === 'unmask') { play('crack', { at, gain: 0.5, rate: 1.5 }); play('clang', { at, gain: 0.25, rate: 1.7 }); play('shing', { at, gain: 0.4, rate: 0.9 }); clicks(at, 14, 0.02, 0.14, 0, 3200); }
     else if (w === 'break') { swoosh(at, 1800, 200, 1.4, 0.28, {}); bell(at, 110, 0.22, 4, mix); }
+    else if (w === 'applause') { for (let k = 0; k < 5; k++) clicks(at + k * 0.11, 9, 0.012 + 0.006 * k, 0.05, (k % 2 ? 0.6 : -0.6), 1500 + 400 * k); }
     else if (w === 'bow') { bell(at, 220, 0.14, 3, mix, pan); bell(at + 0.3, 164.8, 0.14, 4, mix, pan); }
     else if (w === 'waltz') {
       // (one bar of it: the low bell, the two after; and the three notes of the tune that fall in it)
