@@ -539,7 +539,7 @@ export function createRival({ air, world, fx, fire, ruin, scene, camera, walker,
     /** It is dragged (v: m/s) for this frame. */
     pull(v, dt) { me.shove(v.x * dt, v.z * dt); if (v.y > 0 && !me.grounded) me.vel.y = Math.max(me.vel.y, v.y * 0.5); },
     /** Its fire in the air ({ p, v }), for whoever would see it. */
-    get bolts() { return bolts; },
+    get bolts() { return bolts; }, get gusts() { return gusts; },
     /** For trying things: it casts this spell now (fire, wind, zoltraak, great, singularity, tornado, cleave, purple, domain, barrier), if it is casting nothing. */
     /** Training (null: off): { mode: 'still' | 'move' | 'fight', spell: what it casts again and again (or null), every: seconds }. */
     set training(o) { train = o; trainT = 0.5; if (o) { dummyOn = false; dummyFig.visible = false; body.visible = !figure; awake = true; } },
@@ -636,7 +636,9 @@ export function createRival({ air, world, fx, fire, ruin, scene, camera, walker,
         doomWas2 = rdoom.phase;
         // its sun come down: whoever stands in its circle is burnt and thrown
         const down = rzen.landed >= 0;
-        if (down && !sunWas2) { const S = rzen.ground, reach = rzen.reach * 1.1 + 3, ds = Math.hypot(f.x - S.x, f.z - S.z); if (ds < reach) { const k = 1 - ds / reach, l = Math.max(ds, 0.5); if (!stopped(tmp.set(S.x, S.y + 2.5, S.z), 3)) hurtThem?.(14 + 32 * k, 'zenith', 0); walker.vel.x += ((f.x - S.x) / l) * 14; walker.vel.z += ((f.z - S.z) / l) * 14; walker.vel.y = Math.max(walker.vel.y, 8); walker.grounded = false; } }
+        // (its own sun, caught in a strand and thrown back: it lands on it, and not on them)
+        if (down && !sunWas2 && rzen.turned) { const S = rzen.ground, reach = rzen.reach * 1.1 + 3, dr = Math.hypot(me.feet.x - S.x, me.feet.z - S.z); if (dr < reach) { const k = 1 - dr / reach, l = Math.max(dr, 0.5); hurtMe?.(30 + 45 * k, 'zenith', 0); thrown.set(((me.feet.x - S.x) / l) * 16, 0, ((me.feet.z - S.z) / l) * 16); thrownT = 1; thrownDrag = 3; me.vel.y = Math.max(me.vel.y, 9); me.grounded = false; stunT = Math.max(stunT, 1); } }
+        else if (down && !sunWas2) { const S = rzen.ground, reach = rzen.reach * 1.1 + 3, ds = Math.hypot(f.x - S.x, f.z - S.z); if (ds < reach) { const k = 1 - ds / reach, l = Math.max(ds, 0.5); if (!stopped(tmp.set(S.x, S.y + 2.5, S.z), 3)) hurtThem?.(14 + 32 * k, 'zenith', 0); walker.vel.x += ((f.x - S.x) / l) * 14; walker.vel.z += ((f.z - S.z) / l) * 14; walker.vel.y = Math.max(walker.vel.y, 8); walker.grounded = false; } }
         sunWas2 = down;
       }
       blast.update(dt, realDt, camera.position); hole.update(dt, realDt, camera.position); twister.update(dt, realDt, camera.position); purple.update(dt, realDt, camera.position);

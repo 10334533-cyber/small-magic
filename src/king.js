@@ -477,7 +477,7 @@ export function createKing({ air, world, ruin, fx, fire, scene, camera, walker: 
         streaks.add(sD.copy(s.p).addScaledVector(s.d, K.foot * s.size - (s.heavy ? 10 : 6)), sB, s.heavy ? 0.6 : 0.22 * s.size, 1.0);
         streaks.add(sD.copy(s.p).addScaledVector(s.d, K.foot * s.size - (s.heavy ? 20 : 11)), sB, (s.heavy ? 1.7 : 0.6) * s.size, 0.3);
         if (!s.harmless) {
-          const hit = entities.harm({ kind: 'blow', phenomenon: 'treasure', at: sA, to: sB, r: s.heavy ? 1.3 : 0.6, amount: s.hurt, dir: sD.set(s.d.x, 0, s.d.z).normalize().clone(), push: s.push, lift: s.lift, from: me, exclude: s.hits, falloff: false });
+          const hit = entities.harm({ kind: 'blow', phenomenon: 'treasure', at: sA, to: sB, r: s.heavy ? 1.3 : 0.6, amount: s.turned ? s.hurt * 18 : s.hurt, dir: sD.set(s.d.x, 0, s.d.z).normalize().clone(), push: s.push, lift: s.lift, from: s.turned ? 'player' : me, exclude: s.hits, falloff: false });
           for (const o of hit) s.hits.add(o);
           if (hit.length) { sparks(sB, 10, 10, 2); spike(sB, 3.5, 0.3, 0.22); say('clang', { p: sB.clone(), big: 0.6 }); if (s.heavy) { burst(sB, 4.5, { hurt: s.hurt * 0.6, push: 16, lift: 8, power: 0.9 }); shotEnd(s); continue; } }
         }
@@ -488,7 +488,7 @@ export function createKing({ air, world, ruin, fx, fire, scene, camera, walker: 
           if (s.heavy) burst(sB.setY(g + 0.4), 4.6, { hurt: s.harmless ? 0 : s.hurt, push: 18, lift: 9, power: 0.9, dig: true });
           else {
             sparks(sB, 7, 7, 3); dust(sB, 4, 1); ring(sB, 0.2, 1.5 * s.size, 0.3); spike(sB, 4 + 2.5 * Math.random(), 0.3 * s.size, 0.26);
-            if (!s.harmless) entities.harm({ kind: 'blow', phenomenon: 'treasure', at: sB, r: 1.25, amount: s.hurt * 0.8, push: 5, lift: 3, from: me, exclude: s.hits });
+            if (!s.harmless) entities.harm({ kind: 'blow', phenomenon: 'treasure', at: sB, r: 1.25, amount: s.hurt * 0.8, push: 5, lift: 3, from: s.turned ? 'player' : me, exclude: s.hits });
             if (Math.random() < 0.6) say('clang', { p: sB.clone(), big: 0.35 });
             if (ruin && ruin.touches(sB, 0.6)) ruin.blast(sB.clone(), 1.2, 0.4);
           }
@@ -2169,6 +2169,20 @@ export function createKing({ air, world, ruin, fx, fire, scene, camera, walker: 
     slashed() { return false; },
     shrine(C, R) { shrineAt = C; shrineR = R; shrineFor = 0.15; },
     harm(kind, amount, at = null, dir = null, push = 0, lift = 0) { takes({ kind, amount, at, dir, push, lift }); },
+    /** What he has thrown that is in the air now and not held, for whatever would catch it (sky.js): each where it is, taken (it stops, and is his no longer), carried, and sent on. */
+    get flying() {
+      const out = [];
+      for (const s of shots) {
+        if (s.st !== 'fly' || s.caught || s.dead) continue;
+        out.push(s.thing ??= {
+          get p() { return s.p; }, col: [1.7, 1.25, 0.4], big: s.heavy ? 2.4 : 1.2,
+          seize() { if (s.st !== 'fly' || s.caught) return false; s.caught = true; s.speed0 = s.speed; s.speed = 0; s.turned = true; s.range = 1e9; s.hits?.clear?.(); return true; },
+          carry(p) { s.p.copy(p); },
+          loose(way, speed) { s.caught = false; if (way) s.d.copy(way).normalize(); s.speed = Math.max(s.speed0 ?? 70, speed ?? 0) * 1.1; s.far = 0; s.range = 240; },
+        });
+      }
+      return out;
+    },
     marks() { return me.alive && body && veil < 0.6 ? [body.at('Hips', V()), body.at('Chest', V()), body.at('Head', V())] : []; },
     /** (for trying it: what he does next) */
     force(kind, o = {}) { if (phase === 'fight') { if (kind === 'seen') dom.seen = 2; else if (kind === 'realm') { dom.seen = phase2 ? 2 : 1; begin('realm'); } else if (kind === 'parting') begin('parting', { lanes: 1, stage: 'rise', ...o }); else if (kind === 'second') { life = LIFE * 0.5; takes({ kind: 'slash', amount: 1 }); } else begin(kind, o); } },

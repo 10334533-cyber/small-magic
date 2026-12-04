@@ -191,6 +191,8 @@ export function createZenith({ air, world, fx, ruin, scene, fire = null, heard =
   const dust = { on: false, C: V(), R: 0, T: 10, power: 0, floor: 0, tall: 8 };
 
   let phase = 'idle', t = 0, held = 0, R = 0, who = null, base = 0, high = 0, shake = 0, white = 0, fov = 0, kick = 0;
+  // (small-magic: caught in the air by a strand of the sky (sky.js), and thrown back: whose it is then)
+  let caught = false, turned = false;
   /** Where there was water in what it burnt (so many places in it, each [x, z]): steam goes up from them. */
   const pools = [], vents = [];
   /** What of a landing is still to be done, a piece a frame. */
@@ -304,6 +306,17 @@ export function createZenith({ air, world, fx, ruin, scene, fire = null, heard =
 
   return {
     get phase() { return phase; },
+    /** In the air, thrown, and not held by anything; taken out of its flight (says whether it was); carried to a place; and sent on to another, whoever's it was: `turned` from then on. */
+    get flying() { return phase === 'flight' && !caught; }, get turned() { return turned; },
+    seize() { if (phase !== 'flight' || caught) return false; caught = true; return true; },
+    carry(p) { if (caught && phase === 'flight') { C.copy(p); from.copy(p); } },
+    throwTo(g) {
+      if (!caught) return;
+      caught = false; if (phase !== 'flight') return;
+      if (g) { G.copy(g); G.y = Math.max(world.ground(G.x, G.z), world.water); turned = true; }
+      from.copy(C); t = 0;
+      flyT = Math.min(3, Math.max(0.7, (2 * from.distanceTo(tA.set(G.x, G.y + R * 0.4, G.z))) / (V0 + V1)));
+    },
     get busy() { return phase !== 'idle' && !(phase === 'after' && t > 2.4 && view.k < 0.02); },
     /** While they are carried by it they do not walk, jump or change spell. */
     get locked() { return phase === 'rise' || phase === 'aloft' || phase === 'flight' || (phase === 'after' && who?.aloft != null); },
@@ -330,7 +343,7 @@ export function createZenith({ air, world, fx, ruin, scene, fire = null, heard =
 
     /** Taken up: by whom (their feet, and the way they look). */
     begin(walker) {
-      who = walker; phase = 'form'; t = 0; held = 0; R = R0; W = R0; big = 0; aim.set(0, -999, 0); browned = 0; lit = 0; seed = Math.random() * 40;
+      who = walker; caught = false; turned = false; phase = 'form'; t = 0; held = 0; R = R0; W = R0; big = 0; aim.set(0, -999, 0); browned = 0; lit = 0; seed = Math.random() * 40;
       base = walker.feet.y; high = 0; view.k = 0; cloud.hide();
       sight(); seat(0, true);
       say('sunForm', { x: C.x, y: C.y, z: C.z }); sounding = true;
@@ -411,6 +424,8 @@ export function createZenith({ air, world, fx, ruin, scene, fire = null, heard =
         // (sparks let go of it, and round it, a little of its fire)
         if (Math.random() < dt * (6 + 26 * R / RMAX)) { tA.set(rnd(1), rnd(1), rnd(1)).normalize(); fx.spawn({ kind: 1, x: C.x + tA.x * R, y: C.y + tA.y * R, z: C.z + tA.z * R, vx: tA.x * (2 + 5 * Math.random()), vy: tA.y * 4 + 2, vz: tA.z * (2 + 5 * Math.random()), life: 0.6 + 0.8 * Math.random(), size: [0.05 + 0.006 * R, 0.02], colour: [1, 0.75, 0.25], grav: 2, drag: 1 }); }
       } else if (phase === 'flight') {
+        // (held in a strand: it goes nowhere, and its fall begins again from where it is let go)
+        if (caught) { t = 0; from.copy(C); }
         const s = Math.min(1, t / flyT), u = (V0 * s + (V1 - V0) * s * s * 0.5) / (V0 + (V1 - V0) * 0.5);
         tB.copy(C);
         C.lerpVectors(from, tA.set(G.x, G.y + R * 0.4, G.z), u);

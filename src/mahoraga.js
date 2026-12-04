@@ -3498,6 +3498,8 @@ function createShikigami({ air, world, ruin, fx, fire, scene, camera, walker, en
     drawn(place, k, kind = 'gravity', round = 3) { drawTo(place, k * adapt.resist(kind), round, kind); },
     /** Walking through the Shrine (0 to 1, eased): the Shrine's cuts in the air are drawn faint for as long (main.js). */
     get marching() { return march.k; },
+    /** The slab he threw, in the air and not held (null: none), for whatever would catch it (sky.js). */
+    get rock() { return thrown.on && !thrown.held && !thrown.caught ? rockThing : null; },
     /** For the tools: the eye's picture of the walk now, and how many it has had. */
     get marchCam() { return { kind: cam.kind, side: cam.side, ok: cam.ok, shots: cam.shots, zoom: +cam.zoom.toFixed(1), k: +view.k.toFixed(2) }; },
     /** Without let-up: four phenomena learned half way. */
@@ -3870,19 +3872,31 @@ function createShikigami({ air, world, ruin, fx, fire, scene, camera, walker, en
   const beats = new Set();
   function restoreWind() { if (windWas !== null) { U.uWind.value.z = windWas; windWas = null; } }
 
+  const rockThing = {
+    get p() { return thrown.p; }, col: [0.9, 0.75, 0.55], big: 2,
+    seize() { if (!thrown.on || thrown.held || thrown.caught) return false; thrown.caught = true; return true; },
+    carry(p) { thrown.p.copy(p); thrown.v.set(0, 0, 0); },
+    loose(way, speed) { thrown.caught = false; thrown.t = 0; if (way) { thrown.v.copy(way).normalize().multiplyScalar(Math.max(34, speed ?? 0)); thrown.v.y += 3; thrown.turned = true; } },
+  };
   // ---- the slab he threw, on its way ----
   function flyRock(dt) {
     if (thrown.held) { slab.position.copy(fistL); slab.rotation.x += dt * 0.5; return; }
+    // (held in a strand of the sky: it hangs there)
+    if (thrown.caught) { slab.position.copy(thrown.p); slab.rotation.x += dt * 0.5; return; }
     thrown.t += dt;
     thrown.v.y -= 14 * dt;
     const hops = Math.max(1, Math.ceil(thrown.v.length() * dt / 0.8));
     for (let h = 0; h < hops && thrown.on; h++) {
       thrown.p.addScaledVector(thrown.v, dt / hops);
       const g = Math.max(world.ground(thrown.p.x, thrown.p.z), world.water);
-      const struck = thrown.p.y < g + 0.6 || ruin?.touches(thrown.p, 1.2) || entities.touches(thrown.p, 1.4, me, false) || thrown.t > 5;
+      // (thrown back at him, it is he it lands on)
+      const onMe = thrown.turned && reachOf(me, thrown.p) < 1.5;
+      const struck = onMe || thrown.p.y < g + 0.6 || ruin?.touches(thrown.p, 1.2) || (!thrown.turned && entities.touches(thrown.p, 1.4, me, false)) || thrown.t > 5;
       if (struck) {
         thrown.on = false; slab.visible = false;
         const p = thrown.p.clone();
+        if (onMe) takes({ kind: 'stone', amount: 520, at: p, dir: tmp3.copy(thrown.v).setY(0).normalize().clone(), push: 12, lift: 4, crush: 0.5 });
+        thrown.turned = false;
         ruinAt(p, 6, 3.2, 1.8);
         strike('blow', p, 2.2, 30, 24, 8); strike('shock', p, 7, 8, 14, 5);
         burstAt(V(p.x, Math.max(g, p.y - 0.6), p.z), 0.6);
@@ -3986,6 +4000,7 @@ export function createMahoraga(o) {
     get seen() { return wildOne.seen; },
     harm(...a) { if (wildOne.entity.alive) wildOne.harm(...a); },
     drawn(...a) { if (wildOne.entity.alive) wildOne.drawn(...a); },
+    get rock() { return wildOne.rock; },
     get marching() { return wildOne.marching; },
     marks() { return wildOne.entity.alive ? wildOne.marks() : []; },
     get sundered() { return wildOne.sundered; },

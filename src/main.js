@@ -746,7 +746,27 @@ const melee = spells && q.has('melee') ? createMelee({ world, fx, camera, walker
 if (melee) melee.rival = rival;
 // Sky Manipulation, on the 3 (sky.js): it drags and throws the rival, and turns what flies through it
 const sky = spells ? createSky({ world, ruin, fx, camera, scene, heard: (what, o) => sound?.cue(what, o), impact }) : null;
-if (sky) { if (rival) rival.glassLine = (a, b, sp, n) => sky.glassLine(a, b, sp, n); spells.sky = sky; sky.hand = (out) => (me?.held?.hand && third && !free ? me.held.hand(out) : null); sky.rival = foeFor('space', 10); sky.bolts = () => [spells.bolts, rival?.bolts ?? []]; sky.purples = () => [purple, gojo?.hollow, rival?.purple, rival?.gojo?.hollow]; sky.zolts = () => [zoltraak, rival?.zoltraak]; sky.mine = { bolts: spells.bolts, zolt: zoltraak }; }
+// What Sky Manipulation's strand may catch beside the shots it always could (sky.js `things`): whatever is in the air on
+// its way to them, of anyone's. The rival's sun; Sister Lize's arrow; what Gilgamesh's treasury has thrown; the slab
+// Mahoraga threw; the rival's gusts. Each is taken out of its flight, held in the strand, and sent on where the strand
+// is sent: and is theirs then (the sun comes down on the rival, the arrow on her, the blades on him, the slab on him).
+const skyGusts = new Map();
+const skyThings = () => {
+  const out = [];
+  const z = rival?.zenith;
+  if (z?.flying) out.push(skyThings.sun ??= { get p() { return z.centre; }, col: [1.8, 0.9, 0.2], big: 3.5, seize: () => z.seize(), carry: (p) => z.carry(p), loose: (way) => { if (!way) { z.throwTo(null); return; } const to = rival.present ? new THREE.Vector3(rival.feet.x, 0, rival.feet.z) : z.centre.clone().addScaledVector(way, 60); z.throwTo(to); } });
+  const a = lize?.arrow; if (a) out.push(a);
+  for (const t of king?.flying ?? []) out.push(t);
+  const r = mahoraga?.rock; if (r) out.push(r);
+  for (const g of rival?.gusts ?? []) {
+    let t = skyGusts.get(g);
+    if (!t) { const at = new THREE.Vector3(); t = { g, col: [0.9, 1.3, 1.2], big: 1.6, get p() { return at.set(g.x, world.ground(g.x, g.z) + 1.3, g.z); }, seize() { const i = rival.gusts.indexOf(g); if (i < 0) return false; rival.gusts.splice(i, 1); return true; }, carry(p) { g.x = p.x; g.z = p.z; }, loose(way) { skyGusts.delete(g); if (!way) return; const l = Math.hypot(way.x, way.z) || 1; spells.gusts.push({ x: g.x, z: g.z, dx: way.x / l, dz: way.z / l, t: 0, life: 1.5, wide: g.wide ?? 5, speed: 24, hit: new Set() }); } }; skyGusts.set(g, t); }
+    out.push(t);
+  }
+  if (skyGusts.size > 24) for (const g of skyGusts.keys()) if (!rival?.gusts.includes(g)) skyGusts.delete(g);
+  return out;
+};
+if (sky) { sky.things = skyThings; if (rival) rival.glassLine = (a, b, sp, n) => sky.glassLine(a, b, sp, n); spells.sky = sky; sky.hand = (out) => (me?.held?.hand && third && !free ? me.held.hand(out) : null); sky.rival = foeFor('space', 10); sky.bolts = () => [spells.bolts, rival?.bolts ?? []]; sky.purples = () => [purple, gojo?.hollow, rival?.purple, rival?.gojo?.hollow]; sky.zolts = () => [zoltraak, rival?.zoltraak]; sky.mine = { bolts: spells.bolts, zolt: zoltraak }; }
 // (the Shrine's small cuts hurt whoever they pass through: the rival, or the dummy)
 // Uro's domain (cloth.js): raised by the Domain with Sky Manipulation's key; what it takes is the rival's, what it throws ours
 const cloth = spells ? createCloth({ world, ruin, fx, camera, heard: (what, o) => sound?.cue(what, o), impact, glass: (a, b, sp, n) => sky?.glassLine(a, b, sp, n) }) : null;

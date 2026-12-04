@@ -1164,9 +1164,17 @@ export function createLize({ air, world, ruin, fx, fire, scene, camera, walker: 
       fx.spawn({ kind: 1, x: bHead.x + Math.cos(a2) * q * rr, y: bHead.y + u * rr, z: bHead.z + Math.sin(a2) * q * rr, vx: -Math.cos(a2) * q * rr / life, vy: -u * rr / life, vz: -Math.sin(a2) * q * rr / life, life, size: [0.05 + 0.05 * bow.grow, 0.02], colour: Math.random() < 0.25 ? [2.4, 2.0, 1.4] : [1.9, 0.85, 0.28] });
     }
   }
+  const arrowThing = {
+    get p() { return bHead; }, col: [1.6, 0.8, 0.25], big: 2.2,
+    seize() { if (!shaft.on || shaft.caught) return false; shaft.caught = true; return true; },
+    carry(p) { shaft.p.copy(p).addScaledVector(shaft.d, -shaft.len); },
+    loose(way) { shaft.caught = false; if (way) { shaft.d.copy(way).normalize(); shaft.turned = true; } shaft.home = false; shaft.left = 400; shaft.t = 0; },
+  };
   /** The arrow, loosed: on its way, and what it comes to. */
   function shaftFrame(dt) {
     if (!shaft.on) return;
+    // (held in a strand of the sky: it burns where it is held, and goes nowhere)
+    if (shaft.caught) { bHead.copy(shaft.p).addScaledVector(shaft.d, shaft.len); arrowAt(shaft.p, shaft.d, shaft.len, shaft.th); arrowM.material.uniforms.uK.value = 1; fx.spawn({ kind: 6, x: bHead.x, y: bHead.y, z: bHead.z, life: 0.08, size: [5, 7], colour: [1, 0.66, 0.3], alpha: 0.7 }); return; }
     shaft.t += dt;
     // (at one who is here one moment and there the next, it turns after him)
     if (shaft.home && !player.felled) { bWant.copy(targetMid(tmp3)).sub(shaft.p).normalize(); shaft.d.lerp(bWant, Math.min(1, dt * 16)).normalize(); }
@@ -1177,11 +1185,13 @@ export function createLize({ air, world, ruin, fx, fire, scene, camera, walker: 
       booms.tongue(bHead.x + rnd(0.2), bHead.y, bHead.z + rnd(0.2), 0.35 + 0.4 * Math.random(), 0.4 + 0.3 * Math.random(), 0, 1.5, 0, i % 2 ? PALETTE.pale : PALETTE.warm, 0.9);
       if (i % 2 === 0) fx.spawn({ kind: 1, x: shaft.p.x, y: shaft.p.y, z: shaft.p.z, vx: rnd(5), vy: rnd(5), vz: rnd(5), life: 0.4 + 0.4 * Math.random(), size: [0.08, 0.03], colour: [2.2, 1.2, 0.45], drag: 1.5 });
       const g = ground(bHead.x, bHead.z);
-      if (bHead.y <= g + 0.15 || shaft.t > 1.5 || (!shaft.home && shaft.left <= 0) || bHead.distanceTo(targetMid(tmp3)) < (shaft.home ? 3 : 1.5) || (ruin && ruin.touches(bHead, 0.5))) hit = bHead.clone();
+      // (sent back at her, it is she it comes to)
+      const onHer = shaft.turned && Math.hypot(bHead.x - me.pos.x, bHead.z - me.pos.z) < 1.6 && bHead.y > me.pos.y - 0.5 && bHead.y < me.pos.y + me.height + 0.8;
+      if (onHer || bHead.y <= g + 0.15 || shaft.t > (shaft.turned ? 4 : 1.5) || (!shaft.home && shaft.left <= 0) || (!shaft.turned && bHead.distanceTo(targetMid(tmp3)) < (shaft.home ? 3 : 1.5)) || (ruin && ruin.touches(bHead, 0.5))) { hit = bHead.clone(); if (onHer) shaft.struckHer = true; }
     }
     arrowAt(shaft.p, shaft.d, shaft.len, shaft.th); arrowM.material.uniforms.uK.value = 1;
     fx.spawn({ kind: 6, x: bHead.x, y: bHead.y, z: bHead.z, life: 0.08, size: [5, 7], colour: [1, 0.66, 0.3], alpha: 0.7 });
-    if (hit) { shaft.on = false; pyre(hit); }
+    if (hit) { const hers = shaft.struckHer; shaft.on = false; shaft.turned = false; shaft.struckHer = false; pyre(hit); if (hers) takes({ kind: 'space', amount: 1400, at: hit, dir: shaft.d.clone().setY(0).normalize(), push: 14, lift: 5 }); }
   }
   /**
    * Where it comes down: the ground is opened there, wide and deep; what is built there is gone, and what stands about
@@ -3622,6 +3632,8 @@ export function createLize({ air, world, ruin, fx, fire, scene, camera, walker: 
     slashed() { return false; },
     shrine(C, R) { shrine(C, R); },
     harm(kind, amount, at = null, dir = null, push = 0, lift = 0) { takes({ kind, amount, at, dir, push, lift }); },
+    /** Her arrow, in the air and not held (null: none), for whatever would catch it (sky.js): where its head is; taken; carried; and sent on, hers no longer. */
+    get arrow() { return shaft.on && !shaft.caught ? arrowThing : null; },
     marks() { return me.alive && body && veil < 0.6 ? [body.at('Hips', V()), body.at('Chest', V()), body.at('Head', V())] : []; },
     /** (for trying it: what she does next) */
     force(kind) {
