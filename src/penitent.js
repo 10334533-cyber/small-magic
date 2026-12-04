@@ -124,7 +124,7 @@ export function createPenitent({ air, world, ruin, fx, fire, scene, camera, walk
   const coolOf = {};
   let shake = 0, white = 0, lockK = false, hitK = 0, gone = 0, endFor = 0, dark = 0, darkWant = 0, emberK = 0.12, emberWant = 0.12;
   const view = { k: 0, eye: V(), target: V() };
-  let viewWant = 0, viewT = 0, cineFov = 0, fovShown = 0, still = false;
+  let viewWant = 0, viewT = 0, cineFov = 0, fovShown = 0, still = false, aloft = false;
   let gait = 0, feetAt = [[0.11, 0.02], [-0.11, -0.03]];
   const feet = [1, -1].map((k) => ({ k, at: V(), want: V() }));
   const P = { hips: [0, 0, 0], hipTurn: [0, 0, 0], spine: [0, 0, 0], chest: [0, 0, 0], neck: [0, 0, 0], head: [0, 0, 0], armL: { at: [0.04, 1.1, 0.24], bend: [1, -0.6, 0.1] }, armR: { at: [-0.04, 1.1, 0.24], bend: [-1, -0.6, 0.1] } };
@@ -1422,7 +1422,7 @@ export function createPenitent({ air, world, ruin, fx, fire, scene, camera, walk
   function floatFrame(dt) {
     const g = ground(me.pos.x, me.pos.z), k = act?.kind;
     if (act?.air) { floating = true; hover = 1; grounded = false; floatH = Math.max(0.4, me.pos.y - g); return; }
-    const want = !phase2 ? 0 : act ? (FLOAT2[k] ?? 0) : flatTo(foe) > 6.5 && !still ? HANG : 0;
+    const want = !phase2 ? 0 : act ? (FLOAT2[k] ?? 0) : aloft || (flatTo(foe) > 6.5 && !still) ? HANG : 0;
     if (want === 0) floatH = Math.min(floatH, Math.max(0, me.pos.y - g));
     floatH += (want - floatH) * Math.min(1, dt * (want < floatH ? 7 : 3));
     if (want === 0 && floatH < 0.12) { if (floating) { floating = false; hover = 0; } floatH = 0; return; }
@@ -1612,6 +1612,8 @@ export function createPenitent({ air, world, ruin, fx, fire, scene, camera, walk
     /** (for trying it: what he does next) */
     force(kind, o = {}) { if (phase !== 'fight') return; if (kind === 'second') { life = LIFE * 0.5; takes({ kind: 'slash', amount: 1 }); } else if (kind === 'thicket') begin('thicket', { stage: 'root', ...o }); else if (kind === 'greatmaul') begin('greatmaul', { stage: 'raise', ...o }); else if (kind === 'garden') { dom.seen = phase2 ? 2 : 1; begin('garden'); } else if (kind === 'seen') dom.seen = 2; else begin(kind, { stage: 'start', ...o }); },
     set still(v) { still = Boolean(v); },
+    /** (for looking at him: hung from his canes though he does nothing) */
+    set aloft(v) { aloft = Boolean(v); },
     /** (for trying it: straight to the fight, there) */
     skip(at, faceTo) { if (!body) return; spawn.copy(at); caster.copy(faceTo); manifest(); phase = 'fight'; me.alive = true; entities.add(me); hud?.show(true); hud?.life(1); },
     clear() {

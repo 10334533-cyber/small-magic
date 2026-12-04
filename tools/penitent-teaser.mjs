@@ -1,7 +1,7 @@
 // Clean stills of the Penitent for showing him off (shots/teaser-penitent-*.png, 2560 x 1440, nothing drawn over the
 // picture): as he stands, his hands joined and the briar over him; his face; a cane thrown; with the briar out of him
 // as it will; and the Thicket coming up.
-//   node tools/penitent-teaser.mjs [stands,two,garden,thicket] [width]
+//   node tools/penitent-teaser.mjs [stands,two,garden,hero,melee,post,thicket] [width] [aspect, as 16:9 or 4:5] [a word put in the files' names]
 // Runs dist/ as served at http://127.0.0.1:5550/, headless and muted, with the clock stepped by hand.
 import { mkdirSync } from 'node:fs';
 import { chromium } from 'playwright-core';
@@ -10,7 +10,8 @@ import { guard } from './no-pointer-lock.mjs';
 guard(chromium);
 mkdirSync('shots', { recursive: true });
 const parts = (process.argv[2] ?? 'stands,two,garden,thicket').split(',');
-const W = Number(process.argv[3] ?? 2560), H = Math.round(W * 9 / 16);
+const [aw, ah] = (process.argv[4] ?? '16:9').split(':').map(Number), tag = process.argv[5] ? `${process.argv[5]}-` : '';
+const W = Number(process.argv[3] ?? 2560), H = Math.round(W * ah / aw), tall = ah > aw;
 const b = await chromium.launch({ executablePath: process.env.CHROME, headless: true, args: ['--mute-audio', '--ignore-gpu-blocklist', '--use-angle=d3d11', '--enable-gpu'] });
 const open = async (x = 10, z = 40) => {
   const p = await b.newPage({ viewport: { width: W, height: H } });
@@ -40,7 +41,7 @@ const open = async (x = 10, z = 40) => {
   }, [x, z]);
   return p;
 };
-const shot = async (p, name) => { await p.screenshot({ path: `shots/teaser-penitent-${name}.png` }); console.log('teaser-penitent-' + name); };
+const shot = async (p, name) => { await p.screenshot({ path: `shots/teaser-penitent-${tag}${name}.png` }); console.log(`teaser-penitent-${tag}${name}`); };
 const ev = (p, f, a) => p.evaluate(f, a);
 
 try {
@@ -107,6 +108,18 @@ try {
     await ev(p, () => { const T = window.T; T.step(0.14); T.him(10, 6, 2.5, 5); }); await shot(p, 'melee-10-air-down');
     await ev(p, () => { const T = window.T; T.step(4); T.near(9); T.go('greatmaul'); T.step(2.5); T.him(11, 6, 2, 7); }); await shot(p, 'melee-11-great-up');
     await ev(p, () => { const T = window.T; T.until((d) => d.stage === 'fall', 200); T.step(0.16); T.him(13, 8, 4, 2.5); }); await shot(p, 'melee-12-great-down');
+    await p.close();
+  }
+  if (parts.includes('post')) {
+    // ---- for a post: in his garden with the briar out as it will, hung from his canes; and his great club held up. Framed for a wide picture or a tall one ----
+    const p = await open();
+    await ev(p, (tall) => { const T = window.T, L = window.lab; T.set(8); T.two(); T.near(10); T.go('garden'); T.step(5.4); L.briar.aloft = true; T.step(1.4); if (tall) T.him(6.2, 1.6, 0.5, 3.3); else T.him(5.6, 2.6, 0.6, 3.3); }, tall); await shot(p, 'post-1-aloft');
+    await ev(p, (tall) => { if (tall) window.T.him(4.4, -1.2, 0.45, 3.2); else window.T.him(4.7, 2.0, 0.42, 2.75); }, tall); await shot(p, 'post-2-aloft');
+    await ev(p, (tall) => { if (tall) window.T.him(8.5, 0.6, 0.7, 4.2); else window.T.him(5.3, -2.3, 0.45, 2.85); }, tall); await shot(p, 'post-3-aloft');
+    // (with room left for what is written on it: beside him in a wide picture, under him in a tall one)
+    await ev(p, (tall) => { if (tall) window.T.him(7.8, 1.3, 0.42, 1.75); else window.T.him(5.2, 2.0, 0.42, 2.6, -2.7); }, tall); await shot(p, 'post-6-room');
+    await ev(p, (tall) => { const T = window.T; T.go('greatmaul'); T.step(2.25); if (tall) T.him(9.5, 2.2, 0.6, 7.2); else T.him(11, 5.5, 0.8, 6.4); }, tall); await shot(p, 'post-4-club');
+    await ev(p, (tall) => { if (tall) window.T.him(6.4, -1.6, 0.5, 6.6); else window.T.him(8, -4.2, 0.7, 6.2); }, tall); await shot(p, 'post-5-club');
     await p.close();
   }
   if (parts.includes('thicket')) {
