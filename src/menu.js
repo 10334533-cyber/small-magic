@@ -11,14 +11,15 @@
 //   after   what is written under them (HTML)
 //   esc     what Esc does here, if not 'back' (the name of one of its choices' `do`)
 // Moved by the arrows or W and S, chosen by Enter or Space, left by Esc; or by the mouse. `hear(what)` is told of
-// every move, choice and going back, for whoever makes a sound of it.
-export function createMenu({ root, name, under = '', pages, act, hear = () => {} }) {
+// every move, choice and going back, for whoever makes a sound of it; `marked(line, page)` of the line the light is
+// on, whenever that changes, for whoever shows something of it.
+export function createMenu({ root, name, under = '', pages, act, hear = () => {}, marked = () => {} }) {
   let page = null, at = 0, lines = [], esc = 'back';
   const kept = {};
   root.innerHTML = `<div class="col"><h1>${name}</h1><div class="under">${under}</div><div class="page"></div><div class="body"></div></div><div class="foot">Arrows move &middot; Enter chooses &middot; Esc goes back</div>`;
   const el = { page: root.querySelector('.page'), body: root.querySelector('.body'), foot: root.querySelector('.foot') };
   const can = (i) => lines[i] && !lines[i].off;
-  const mark = () => { for (const b of el.body.querySelectorAll('button')) b.classList.toggle('at', Number(b.dataset.i) === at); };
+  const mark = () => { for (const b of el.body.querySelectorAll('button')) b.classList.toggle('at', Number(b.dataset.i) === at); marked(lines[at] ?? null, page); };
   function draw() {
     if (!page || !pages[page]) return;
     const p = pages[page]();

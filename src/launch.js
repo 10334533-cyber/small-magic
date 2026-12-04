@@ -9,7 +9,7 @@
 // Whatever asks for the game by its address goes straight in, as it always did: ?sandbox, ?duel, ?capture (the
 // tools, as ?nopad, ?nosound, ?nomusic and ?asleep are theirs too), ?patch-test (Patch's own test), ?nowizard, ?shot.
 import { createMenu } from './menu.js';
-import { COFFEE, CREDITS, NAME } from './about.js';
+import { COFFEE, CREDITS, NAME, coffeePage, copyLink, followPage } from './about.js';
 
 const STRAIGHT = ['sandbox', 'duel', 'capture', 'patch-test', 'nowizard', 'shot', 'nopad', 'nosound', 'nomusic', 'asleep'];
 const BOSSES = [['mahoraga', 'Mahoraga', 'he learns from whatever he survives'], ['lize', 'Sister Lize', 'the Ember Veil'], ['king', 'Gilgamesh', 'the golden king'], ['briar', 'Brother Ansel', 'the Penitent']];
@@ -25,7 +25,7 @@ function ask() {
     const root = document.getElementById('launch');
     const last = kept('small-magic.last', {}), SET = { sound: true, music: true, behind: true, quality: 'auto', ...kept('small-magic.settings', {}) };
     let map0 = last.map; try { map0 ??= localStorage.getItem('small-magic.map'); } catch { /* nothing kept */ }
-    let mode = null, boss = null, copied = false;
+    let mode = null, boss = null, copied = null;
     const BACK = { do: 'back', text: 'Back' };
     const set = () => keep('small-magic.settings', SET);
     const pages = {
@@ -36,6 +36,7 @@ function ask() {
           { do: 'sandbox', text: 'Sandbox', value: 'a target dummy, and every spell' },
           { do: 'settings', text: 'Settings' },
           { do: 'credits', text: 'Credits' },
+          { do: 'follow', text: 'Follow the development' },
           COFFEE && { do: 'coffee', text: 'Buy me a coffee' },
         ],
       }),
@@ -55,8 +56,14 @@ function ask() {
         ],
       }),
       credits: () => ({ title: 'Credits', text: CREDITS, lines: [BACK] }),
-      coffee: () => ({ title: 'Buy me a coffee', text: `<p>${NAME} is free, and made in what hours there are. If it pleases you, a coffee keeps it growing.</p><p class="link">${COFFEE.replace(/^https?:\/\//, '')}</p>`, lines: [{ do: 'copy', text: copied ? 'Link copied' : 'Copy the link' }, BACK] }),
+      coffee: () => coffeePage(copied),
+      follow: () => followPage(copied),
     };
+    // The picture behind it is whoever of the four is pointed at; and, once one is chosen, that one, through the
+    // choosing of the place and the loading after it. (Sister Lize's is the cover's own, which is there under the rest.)
+    const title = document.getElementById('title'), art = document.getElementById('art'), arts = {};
+    const make = (k) => { if (k && k !== 'lize' && !arts[k]) { const e = arts[k] = document.createElement('div'); e.className = 'art'; e.style.backgroundImage = `url(ui/boss-${k}.webp)`; art.after(e); void e.offsetWidth; } };
+    const show = (k) => { make(k); for (const key in arts) arts[key].classList.toggle('on', key === k); };
     const end = (what, say) => {
       removeEventListener('keydown', onKey, true); cancelAnimationFrame(raf);
       menu.hide(); document.body.classList.remove('launching');
@@ -65,6 +72,7 @@ function ask() {
     };
     const menu = createMenu({
       root, name: `<span class="logo" role="img" aria-label="${NAME}"></span>`, under: 'sorcery, a rival, and four who will not be easy', pages,
+      marked: (l, page) => { if (!title) return; if (page === 'boss') for (const [k] of BOSSES) make(k); show(page === 'boss' ? l?.foe ?? null : page === 'where' && mode === 'boss' ? boss : null); },
       act: (l, page) => {
         const a = l.do;
         if (a === 'rival' || a === 'sandbox') { mode = a === 'rival' ? 'rival' : 'dummy'; boss = null; menu.show('where'); }
@@ -79,7 +87,7 @@ function ask() {
         else if (a === 'music') { SET.music = !SET.music; set(); menu.draw(); }
         else if (a === 'view') { SET.behind = !SET.behind; set(); menu.draw(); }
         else if (a === 'quality') { SET.quality = GRADES[(Math.max(0, GRADES.indexOf(SET.quality)) + 1) % GRADES.length]; set(); menu.draw(); }
-        else if (a === 'copy') { const done2 = () => { copied = true; menu.draw(); }; try { navigator.clipboard.writeText(COFFEE).then(done2, () => {}); } catch { /* not allowed here: it is written out to be copied by hand */ } }
+        else if (a === 'copylink') copyLink(l.link, (u) => { copied = u; menu.draw(); });
         else if (a === 'back') menu.show(page === 'where' && mode === 'boss' ? 'boss' : 'main');
         else if (pages[a]) menu.show(a);
       },

@@ -20,6 +20,9 @@
         font-family: 'Palatino Linotype', 'Book Antiqua', Palatino, Georgia, serif; animation: arrive 1.2s ease both; transition: opacity 1.1s ease; }
       #title.gone { opacity: 0; pointer-events: none; }
       #art { position: absolute; inset: 0; background: url(ui/cover.webp) 64% 50% / cover no-repeat; }
+      /* (whoever of the four the way in points at: over the cover, coming and going softly) */
+      #title .art { position: absolute; inset: 0; background: 64% 50% / cover no-repeat; opacity: 0; transition: opacity 0.55s ease; will-change: opacity; }
+      #title .art.on { opacity: 1; }
       #shade { position: absolute; inset: 0; background: linear-gradient(90deg, rgba(10, 7, 22, 0.8) 0, rgba(10, 7, 22, 0.52) 24%, rgba(10, 7, 22, 0.1) 46%, rgba(10, 7, 22, 0) 60%), linear-gradient(0deg, rgba(10, 7, 22, 0.55), rgba(10, 7, 22, 0) 30%), linear-gradient(180deg, rgba(10, 7, 22, 0.3), rgba(10, 7, 22, 0) 20%); }
       /* (motes: small warm lights rising and swaying, each at its own pace) */
       #motes i { position: absolute; width: 0.55vh; height: 0.55vh; border-radius: 50%; background: #fff0c4; box-shadow: 0 0 1.1vh 0.35vh rgba(255, 200, 120, 0.7); opacity: 0; will-change: transform, opacity; animation: mote var(--d, 11s) linear var(--w, 0s) infinite; }

@@ -70,7 +70,7 @@ import { createKing } from './king.js';
 import { createPenitent } from './penitent.js';
 import { createBook } from './book.js';
 import { CITY, PLACE, VALE, goTo } from './place.js';
-import { COFFEE, CREDITS, NAME } from './about.js';
+import { COFFEE, CREDITS, coffeePage, copyLink, followPage } from './about.js';
 
 const q = new URLSearchParams(location.search);
 // (how much of the meadow this machine is given: quality.js)
@@ -1142,7 +1142,7 @@ if (!capture) {
   // is on Patch); practice against the rival the game makes, and the sandbox, are there anywhere.
   const lobby = document.getElementById('lobby'), grab = document.getElementById('grab');
   const WHY = { left: 'Your rival left', lost: 'The connection was lost', room_full: 'That duel is full', room_not_found: 'That duel is over', room_needs_update: 'Reload the page to play' };
-  let copied = null, coffeeCopied = false;
+  let copied = null, linkCopied = null;
   // (in a game with the mouse let go and no menu up, they are told how to take it up again)
   const told = () => { if (grab) grab.hidden = !(begun && !paused && !locked && !menu?.shown && !testing && device !== 'pad'); };
   // (what is kept from one visit to the next)
@@ -1220,10 +1220,11 @@ if (!capture) {
     // (in a game: stopped, or, against another player, only the mouse let go, for their page goes on)
     pause: () => ({
       title: net?.playing ? '' : 'Paused', esc: 'resume',
-      lines: [{ do: 'resume', text: 'Resume' }, { do: 'controls', text: 'Controls' }, { do: 'settings', text: 'Settings' }, COFFEE && !net?.playing && { do: 'coffee', text: 'Buy me a coffee' }, { do: 'leave', text: net?.playing ? 'Leave the duel' : 'Leave to the title' }],
+      lines: [{ do: 'resume', text: 'Resume' }, { do: 'controls', text: 'Controls' }, { do: 'settings', text: 'Settings' }, !net?.playing && { do: 'follow', text: 'Follow the development' }, COFFEE && !net?.playing && { do: 'coffee', text: 'Buy me a coffee' }, { do: 'leave', text: net?.playing ? 'Leave the duel' : 'Leave to the title' }],
     }),
     // (a game on Patch opens no other page: where a coffee can be bought is written out, to be copied)
-    coffee: () => ({ title: 'Buy me a coffee', text: `<p>${NAME} is free, and made in what hours there are. If it pleases you, a coffee keeps it growing.</p><p class="link">${COFFEE.replace(/^https?:\/\//, '')}</p>`, lines: [{ do: 'copycoffee', text: coffeeCopied ? 'Link copied' : 'Copy the link' }, BACK] }),
+    coffee: () => coffeePage(linkCopied),
+    follow: () => followPage(linkCopied),
     // (the one chosen on the way in has been fought, and is gone: again, or stay in the place, or leave)
     after: () => ({
       title: 'The fight is over', esc: 'resume',
@@ -1267,7 +1268,7 @@ if (!capture) {
       else if (act === 'warmup') { warming = true; seekSay('Looking for a rival'); start(device === 'pad'); }
       else if (act === 'copy') net.invite().then((r) => { copied = r; menu.draw(); });
       else if (act === 'home') location.href = home();
-      else if (act === 'copycoffee') { try { navigator.clipboard.writeText(COFFEE).then(() => { coffeeCopied = true; menu.draw(); }, () => {}); } catch { /* not allowed here: it is written out to be copied by hand */ } }
+      else if (act === 'copylink') copyLink(l.link, (u) => { linkCopied = u; menu.draw(); });
       else if (act === 'pick') pickRules(l.rules);
       else if (act === 'sound') { SET.sound = !SET.sound; settle(); menu.draw(); }
       else if (act === 'quality') { const all = ['auto', ...GRADES.slice().reverse()]; SET.quality = all[(all.indexOf(SET.quality) + 1) % all.length]; settle(); menu.draw(); }
