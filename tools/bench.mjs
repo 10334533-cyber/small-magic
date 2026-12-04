@@ -3,7 +3,7 @@
 // (the physics busy), Blue gathering the meadow, the Domain, Hollow Purple. For each: frames a second (median, and the
 // slow ends: the 95th and 99th percentile frame), how long the page's own JavaScript took a frame, and the functions
 // that took most of it (a CPU profile). Frame time well over the JavaScript's is the card's.
-//   node tools/bench.mjs [--size 1920x1080] [--only idle,red] [--secs 5] [--json out.json] [--map vale|shibuya] [--q low|medium|high] [--url ...]
+//   node tools/bench.mjs [--size 1920x1080] [--only idle,red] [--secs 5] [--json out.json] [--map vale|shibuya] [--q low|medium|high] [--boss briar --only fight] [--url ...]
 // Runs dist/ as served at http://127.0.0.1:5550/ (npm run serve). Close what else uses the card: it counts.
 import { writeFileSync } from 'node:fs';
 import { chromium } from 'playwright-core';
@@ -25,7 +25,7 @@ await p.addInitScript(() => {
   const tick = (now) => { if (f.on && f.last) f.t.push(now - f.last); f.last = now; requestAnimationFrame(tick); };
   requestAnimationFrame(tick);
 });
-await p.goto(`${flag('url', 'http://127.0.0.1:5550/')}?nopad${flag('map', '') ? `&map=${flag('map', '')}` : ''}${flag('q', '') ? `&q=${flag('q', '')}` : ''}`);
+await p.goto(`${flag('url', 'http://127.0.0.1:5550/')}?nopad${flag('map', '') ? `&map=${flag('map', '')}` : ''}${flag('q', '') ? `&q=${flag('q', '')}` : ''}${flag('boss', '') ? `&sandbox=1&mode=boss&boss=${flag('boss', '')}` : ''}`);
 await p.waitForFunction(() => window.__block?.ready && window.lab?.ready, null, { timeout: 180000 });
 await p.mouse.click(W / 2, H / 2);
 // (a step, so that play has begun whatever scene comes first)
@@ -45,6 +45,9 @@ const SCENES = {
   rubble: { set: () => lab(() => window.lab.spells.select(0)) },
   blue: { set: () => lab(() => { const { lab } = window; lab.teleport(0, 36, 0, 0); lab.spells.select(5); lab.spells.press(); }), after: () => lab(() => window.lab.spells.release()) },
   domain: { set: () => lab(() => { const { lab } = window; lab.spells.select(3); lab.spells.press(); }), after: () => lab(() => window.lab.spells.release()) },
+  // one of the four fought (--boss king|lize|briar|mahoraga: he is called as the game begins); whoever plays is kept whole, and goes round him
+  fight: { set: async () => { await p.waitForFunction((b) => (b === 'mahoraga' ? window.lab.mahoraga.wild : window.lab[b])?.phase === 'fight', flag('boss', 'briar'), { timeout: 60000 }); await p.waitForTimeout(1500); await p.keyboard.down('KeyA'); },
+    during: async () => { for (let i = 0; i < secs * 3; i++) { await lab(() => { const P = window.lab.summoner; if (P && P.life < 0.6 * P.most && !P.held && !P.felled) { const k = P.most; P.clear(); P.most = k; } }); await p.waitForTimeout(300); } }, after: async () => { await p.keyboard.up('KeyA'); } },
   purple: { set: () => lab(() => { const { lab } = window; lab.spells.select(9); lab.spells.press(); }), during: async () => { await p.waitForTimeout(1500); await lab(() => window.lab.spells.release()); } },
 };
 const pct = (a, q) => { const s = [...a].sort((x, y) => x - y); return s[Math.min(s.length - 1, Math.floor(q * s.length))] ?? 0; };

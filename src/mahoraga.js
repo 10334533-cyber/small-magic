@@ -1347,7 +1347,7 @@ function createShikigami({ air, world, ruin, fx, fire, scene, camera, walker, en
         break;
       }
     }
-    for (const c of world.colliders) {
+    for (const c of (world.collidersNear ? [...world.collidersNear(me.pos.x + f.x * 1.2, me.pos.z + f.z * 1.2, 1.4)] : world.colliders)) {
       if (!c.tree || c.tree.down) continue;
       if (Math.hypot(c.x - me.pos.x - f.x * 1.2, c.z - me.pos.z - f.z * 1.2) < c.r + 1.3) {
         ruin?.blast(tmp3.set(c.x, world.ground(c.x, c.z) + 1.5, c.z), 2.6, 1.8);

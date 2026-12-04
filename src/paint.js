@@ -179,7 +179,11 @@ export function createPaint(air) {
   return { leaf, leafDepth, leafGrow, solid, solidDepth, rock };
 }
 
-/** Collects touches of the brush and makes one mesh of them. */
+// What a mesh is made of is the card's once it has been sent there: these are never read again here (they are not
+// changed, nor aimed at by their points), so the page's own copy of each is let go as it is sent.
+function sent() { this.array = null; }
+
+/** Collects touches of the brush and makes one mesh of them. (Once: after `build` nothing more can be added.) */
 export function createDabs(material, depth) {
   const c = new THREE.Color();
   let cap = 1 << 15, n = 0;
@@ -218,7 +222,10 @@ export function createDabs(material, depth) {
         let s = 0x2545f491; const lot = () => { s ^= s << 13; s ^= s >>> 17; s ^= s << 5; return (s >>> 0) / 4294967296; };
         for (let i = n - 1; i > mass; i--) { const j = mass + Math.floor(lot() * (i - mass + 1)), t = order[i]; order[i] = order[j]; order[j] = t; }
         { const band = Math.max(1, Math.ceil((n - mass) / 16)); for (let b = mass; b < n; b += band) { const part = Array.from(order.subarray(b, Math.min(n, b + band))).sort((x, y) => data.dabC[y * 4 + 3] - data.dabC[x * 4 + 3]); order.set(part, b); } }
-        for (const k of Object.keys(cols)) { const c = cols[k], from = data[k], to = new Float32Array(n * c); for (let i = 0; i < n; i++) for (let a = 0; a < c; a++) to[i * c + a] = from[order[i] * c + a]; g.setAttribute(k, new THREE.InstancedBufferAttribute(to, c)); }
+        for (const k of Object.keys(cols)) { const c = cols[k], from = data[k], to = new Float32Array(n * c); for (let i = 0; i < n; i++) for (let a = 0; a < c; a++) to[i * c + a] = from[order[i] * c + a]; g.setAttribute(k, new THREE.InstancedBufferAttribute(to, c).onUpload(sent)); }
+        // (what they were gathered in is let go: it was kept for as long as the mesh was, by whatever of this is still
+        // in hand, and in the Vale, with a gathering to each square of its woods, that was a hundred and fifty megabytes)
+        for (const k of Object.keys(cols)) data[k] = null;
         g.userData.mass = mass;
       }
       g.instanceCount = n;
@@ -238,7 +245,7 @@ export function createDabs(material, depth) {
  *  planes to a metre. moss: 0 to 1. */
 export function createSolids(material, depth) {
   const parts = [], T = new THREE.Color();
-  let k = 0, tree = 0, part = 0;
+  let k = 0, tree = 0, part = 0, made = 0;
   return {
     set tree(v) { tree = v; },
     set part(v) { part = v; },
@@ -256,16 +263,21 @@ export function createSolids(material, depth) {
       const m = g.attributes.position.count, pa = new Float32Array(m).fill(part), p = g.attributes.position;
       if (partOf) for (let i = 0; i < m; i += 3) pa[i] = pa[i + 1] = pa[i + 2] = partOf((p.getX(i) + p.getX(i + 1) + p.getX(i + 2)) / 3, (p.getY(i) + p.getY(i + 1) + p.getY(i + 2)) / 3, (p.getZ(i) + p.getZ(i + 1) + p.getZ(i + 2)) / 3);
       g.setAttribute('part', new THREE.BufferAttribute(pa, 1));
-      parts.push(g);
+      parts.push(g); made++;
       return g;
     },
     build() {
-      const mesh = new THREE.Mesh(mergeGeometries(parts), material);
+      const all = mergeGeometries(parts);
+      // (the pieces it was made of are let go, and the page's copy of the whole once the card has it)
+      parts.length = 0;
+      // (how far it reaches is found first, while its points can still be read: whoever asks after is told from that)
+      if (all) { all.computeBoundingSphere(); all.computeBoundingBox(); for (const name in all.attributes) all.attributes[name].onUpload(sent); }
+      const mesh = new THREE.Mesh(all, material);
       mesh.customDepthMaterial = depth;
       mesh.castShadow = mesh.receiveShadow = true;
       mesh.frustumCulled = false;
       return mesh;
     },
-    get count() { return parts.length; },
+    get count() { return made; },
   };
 }

@@ -21,7 +21,7 @@ await p.addInitScript(() => {
   wrap('linkProgram', function (o, a) { const t = performance.now(); const r = o.apply(this, a); if (c.on) { c.linkMs += performance.now() - t; c.links++; } return r; });
   for (const n of ['drawArrays', 'drawElements', 'drawArraysInstanced', 'drawElementsInstanced']) wrap(n, function (o, a) { if (c.on) c.draws++; return o.apply(this, a); });
 });
-await p.goto(`${url}?nopad`);
+await p.goto(`${url}?nopad${val("map", "") ? "&map=" + val("map", "") : ""}${val("q", "") ? "&q=" + val("q", "") : ""}`);
 await p.waitForFunction(() => window.__block?.ready && window.lab?.ready, null, { timeout: 180000 });
 await p.mouse.click(W / 2, H / 2);
 await p.keyboard.down('KeyW'); await p.waitForTimeout(400); if (scene !== 'walk') await p.keyboard.up('KeyW');

@@ -25,7 +25,7 @@ export class Walker {
     const w = this.world, f = this.feet, n = Math.max(1, Math.ceil(Math.hypot(dx, dz) / 0.25));
     for (let i = 0; i < n; i++) {
       f.x += dx / n; f.z += dz / n;
-      for (const c of w.colliders) {
+      for (const c of (w.collidersNear ? w.collidersNear(f.x, f.z, 1.6) : w.colliders)) {
         if (c.tree?.down) continue;
         const ex = f.x - c.x, ez = f.z - c.z, d = Math.hypot(ex, ez), min = c.r + 0.32;
         if (d < min && d > 1e-4) { f.x = c.x + (ex / d) * min; f.z = c.z + (ez / d) * min; }
@@ -48,7 +48,7 @@ export class Walker {
     this.vel.x += (wx - this.vel.x) * k; this.vel.z += (wz - this.vel.z) * k;
     f.x += this.vel.x * dt; f.z += this.vel.z * dt;
     // trunks and stones
-    for (const c of w.colliders) {
+    for (const c of (w.collidersNear ? w.collidersNear(f.x, f.z, 1.6) : w.colliders)) {
       if (c.tree?.down) continue;
       const dx = f.x - c.x, dz = f.z - c.z, d = Math.hypot(dx, dz), min = c.r + 0.32;
       if (d < min && d > 1e-4) { f.x = c.x + (dx / d) * min; f.z = c.z + (dz / d) * min; }

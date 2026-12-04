@@ -1176,8 +1176,25 @@ export async function createWorld({ air, scene, say, turn, grade = null }) {
   scene.add(lamp, lamp.target);
 
   const [sx, sz] = WAY[0];
+  // The trunks and stones near a place: kept by squares of the ground, so that whoever walks is not tried against
+  // every one of them every frame (there are thousands of trees in the Vale). They do not move once made: the
+  // squares are made again only when there are more or fewer of them. Given back in the order they were made in,
+  // which is the order they are tried in; in one list, used again the next time it is asked for.
+  const CSQ = 8, csq = new Map(), cnear = [];
+  let csqN = -1, cMost = 0;
+  const collidersNear = (x, z, r = 0) => {
+    if (csqN !== colliders.length) {
+      csq.clear(); cMost = 0; csqN = colliders.length;
+      for (let i = 0; i < colliders.length; i++) { const c = colliders[i]; c.i = i; if (c.r > cMost) cMost = c.r; const k = (Math.floor(c.x / CSQ) + 4096) * 8192 + Math.floor(c.z / CSQ) + 4096, l = csq.get(k); if (l) l.push(c); else csq.set(k, [c]); }
+    }
+    cnear.length = 0;
+    const R = r + cMost, i0 = Math.floor((x - R) / CSQ), i1 = Math.floor((x + R) / CSQ), j0 = Math.floor((z - R) / CSQ), j1 = Math.floor((z + R) / CSQ);
+    for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) { const l = csq.get((i + 4096) * 8192 + j + 4096); if (l) for (let n = 0; n < l.length; n++) cnear.push(l[n]); }
+    if (i1 > i0 || j1 > j0) cnear.sort((a, b) => a.i - b.i);
+    return cnear;
+  };
   Object.assign(world_, {
-    ground, colliders, home: HOME, edge: EDGE, water: WATER, trees, paint,
+    ground, colliders, collidersNear, home: HOME, edge: EDGE, water: WATER, trees, paint,
     /** The ground as it is walked on: frozen water bears a walker. */
     walk(x, z, y) { let g = ground(x, z); if (caps.length) { const t = capTop(x, z, y); if (t !== null && t > g && (y === undefined || t <= y + 0.75)) g = t; } if (g < WATER && state[(Math.floor((z - MAP.z0) / (MAP.size / STATE)) * STATE + Math.floor((x - MAP.x0) / (MAP.size / STATE))) * 4 + 1] > 110) g = WATER + 0.02; if (!dugAny || dugAt(x, z) > -0.2) for (const f of floors) if (x > f.x0 && x < f.x1 && z > f.z0 && z < f.z1 && f.y > g) g = f.y; return g; },
     /** The parts trees are grown in. */

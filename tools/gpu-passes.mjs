@@ -12,7 +12,7 @@ const [W, H] = val('size', '1920x1080').split('x').map(Number);
 const b = await chromium.launch({ executablePath: process.env.CHROME, headless: true, args: ['--mute-audio', '--ignore-gpu-blocklist', '--use-angle=d3d11', '--enable-gpu', '--disable-gpu-vsync', '--disable-frame-rate-limit'] });
 const p = await b.newPage({ viewport: { width: W, height: H } });
 await p.addInitScript(() => { Element.prototype.requestPointerLock = function () { return Promise.resolve(); }; });
-await p.goto(`${url}?nopad`);
+await p.goto(`${url}?nopad${val("map", "") ? "&map=" + val("map", "") : ""}${val("q", "") ? "&q=" + val("q", "") : ""}`);
 await p.waitForFunction(() => window.__block?.ready && window.lab?.ready, null, { timeout: 180000 });
 await p.mouse.click(W / 2, H / 2);
 await p.keyboard.down('KeyW'); await p.waitForTimeout(400); if (scene !== 'walk') await p.keyboard.up('KeyW');
