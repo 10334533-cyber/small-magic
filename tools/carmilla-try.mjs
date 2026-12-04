@@ -1,7 +1,7 @@
 // Carmilla, a move at a time and frame by frame (headless, the clock stopped and stepped): she is stood in an open
 // place before whoever plays, the move is asked for, and a still is taken every so many sixtieths of a second, from
 // the side, on the two of them. With what she is doing printed at each.
-//   node tools/carmilla-try.mjs --move lunge [--second] [--far 6] [--pics 14] [--every 6] [--url http://127.0.0.1:5553/] [--eye side|high|her|you|own] [--walk]
+//   node tools/carmilla-try.mjs --move lunge [--second] [--far 6] [--pics 14] [--every 6] [--url http://127.0.0.1:5553/] [--eye side|high|her|you|own] [--walk] [--hit N] [--then move@N]
 //   (the stills: shots/cm-try/<move>-NN.png)
 import { mkdirSync } from 'node:fs';
 import { chromium } from 'playwright-core';
@@ -12,7 +12,7 @@ const move = val('move', 'claws'), pics = Number(val('pics', 14)), every = Numbe
 mkdirSync('shots/cm-try', { recursive: true });
 const b = await chromium.launch({ executablePath: process.env.CHROME, headless: true, args: ['--mute-audio', '--ignore-gpu-blocklist', '--use-angle=d3d11', '--enable-gpu'] });
 const p = await b.newPage({ viewport: { width: 1280, height: 720 } });
-const errors = []; p.on('pageerror', (e) => errors.push(e.message.slice(0, 400)));
+const errors = []; p.on('pageerror', (e) => errors.push(e.message.slice(0, 400))); p.on('console', (m) => { if (m.type() === 'error' && !/Failed to load resource/.test(m.text())) errors.push('console: ' + m.text().slice(0, 600)); });
 await p.goto(`${val('url', 'http://127.0.0.1:5550/')}?capture&nopad&nosound`);
 await p.waitForFunction(() => window.lab?.carmilla?.ready, null, { timeout: 400000 });
 await p.evaluate(([far, second]) => {
@@ -39,6 +39,10 @@ await p.evaluate(([far, second]) => {
 await p.evaluate(([move, free]) => { const { lab } = window; if (move !== 'none') lab.carmilla.force(move); if (free) lab.carmilla.still = false; }, [move, args.includes('--free')]);
 const walk = args.includes('--walk');
 for (let i = 0; i < pics; i++) {
+  // (--then move@N: at the Nth still that move is asked for, whatever she is doing: a thing she does only aloft, after 'takeoff')
+  { const [m2, at2] = val('then', '@-1').split('@'); if (i === Number(at2)) await p.evaluate((m) => window.lab.carmilla.force(m), m2); }
+  // (--hit N: at the Nth still she is struck, from where whoever plays stands: to see what a blow does to her then)
+  if (i === Number(val('hit', -1))) await p.evaluate(() => { const { lab } = window, F = lab.walker.feet; lab.carmilla.entity.takes({ kind: 'blow', amount: 40, at: new lab.THREE.Vector3(F.x, F.y + 1.2, F.z), from: lab.summoner }); });
   const s = await p.evaluate(([every, eye, walk, keep]) => {
     const { lab } = window, K = lab.carmilla, F = lab.walker.feet, g = window.__c, P = lab.summoner;
     for (let k = 0; k < every; k++) {

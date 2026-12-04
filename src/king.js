@@ -408,10 +408,13 @@ export function createKing({ air, world, ruin, fx, fire, scene, camera, walker: 
         gl_FragColor = vec4(vec3(1.0, 0.72, 0.22) * al * 1.5, 1.0);
       }`,
   });
+  // (what is to come is no longer drawn on the ground: it was asked for that the fight be clean of it. A mark is still
+  // laid, and what it comes to still comes; it is only not shown. ?marks shows them again, to work on them)
+  const SHOWN = (() => { try { return new URLSearchParams(location.search).has('marks'); } catch { return false; } })();
   const marks = Array.from({ length: 30 }, () => { const m = new THREE.Mesh(new THREE.CircleGeometry(1, 40).rotateX(-Math.PI / 2), markMat()); m.visible = false; m.renderOrder = 4; m.frustumCulled = false; scene.add(m); return { m, on: false, t: 0, life: 1 }; });
   function mark(p, r, life) {
     const k = marks.find((x) => !x.on) ?? marks[0];
-    k.on = true; k.t = 0; k.life = life; k.m.position.set(p.x, ground(p.x, p.z) + 0.14, p.z); k.m.scale.setScalar(r); k.m.visible = true;
+    k.on = true; k.t = 0; k.life = life; k.m.position.set(p.x, ground(p.x, p.z) + 0.14, p.z); k.m.scale.setScalar(r); k.m.visible = SHOWN;
   }
   function marksFrame(dt) { for (const k of marks) { if (!k.on) continue; k.t += dt; k.m.material.uniforms.uK.value = clamp(k.t / k.life, 0, 1); if (k.t >= k.life + 0.08) { k.on = false; k.m.visible = false; } } }
 

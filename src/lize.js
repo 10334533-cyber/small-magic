@@ -819,6 +819,9 @@ export function createLize({ air, world, ruin, fx, fire, scene, camera, walker: 
         gl_FragColor = vec4(vec3(1.0, 0.36, 0.08) * a * 1.6, 1.0);
       }`,
   });
+  // (what is to come is no longer drawn on the ground: it was asked for that the fight be clean of it. A mark is still
+  // laid, and what it comes to still comes; it is only not shown. ?marks shows them again, to work on them)
+  const SHOWN = (() => { try { return new URLSearchParams(location.search).has('marks'); } catch { return false; } })();
   const marks = Array.from({ length: 14 }, () => { const m = new THREE.Mesh(new THREE.CircleGeometry(1, 40).rotateX(-Math.PI / 2), markMat()); m.visible = false; m.renderOrder = 4; m.frustumCulled = false; scene.add(m); return { m, on: false, p: V(), t: 0, delay: 1, r: 3, amount: 20 }; });
   // ---- Compline: the arrow. There is no bow to be seen: her left hand is out before her as if it had one, her right
   // drawn back, and between her hands and on beyond the left, an arrow of fire. All of it is there: a shaft, thin and
@@ -1295,7 +1298,7 @@ export function createLize({ air, world, ruin, fx, fire, scene, camera, walker: 
   function mark(p, delay, r = 3, amount = 24) {
     const m = marks.find((x) => !x.on); if (!m) return;
     m.on = true; m.t = 0; m.delay = delay; m.r = r; m.amount = amount; m.p.copy(p).setY(ground(p.x, p.z) + 0.06);
-    m.m.position.copy(m.p); m.m.scale.setScalar(r); m.m.visible = true; m.m.material.uniforms.uK.value = 0;
+    m.m.position.copy(m.p); m.m.scale.setScalar(r); m.m.visible = SHOWN; m.m.material.uniforms.uK.value = 0;
     say('mark', { p: m.p.clone() });
   }
   function marksFrame(dt) {
