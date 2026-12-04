@@ -55,10 +55,11 @@ export async function findCards(gl, pretend = false) {
   // the fast card is plainly another's)
   out.unused = Boolean(f && out.by && f !== out.by && ((s && s !== f && s === out.by) || BUILT_IN.test(raw)));
   if (out.unused) {
-    const ua = typeof navigator !== 'undefined' ? navigator.userAgent : '';
-    out.how = /Windows/i.test(ua) ? 'In Windows, open Settings > System > Display > Graphics, add your browser, set it to High performance, then restart the browser'
-      : /Mac OS X/i.test(ua) ? 'In System Settings > Battery, turn off automatic graphics switching, then restart the browser'
-        : 'Set your browser to use the high-performance graphics card in your system settings, then restart it';
+    // (played in a browser, or in Patch's own app, which is one: whichever it is, that is what is to be set)
+    const ua = typeof navigator !== 'undefined' ? navigator.userAgent : '', app = /Electron|Patch\//i.test(ua), what = app ? 'the Patch app' : 'the app you play in (your browser, or the Patch app)';
+    out.how = /Windows/i.test(ua) ? `In Windows, open Settings > System > Display > Graphics, add ${what}, set it to High performance, then restart it`
+      : /Mac OS X/i.test(ua) ? `In System Settings > Battery, turn off automatic graphics switching, then restart ${app ? 'the Patch app' : 'your browser or the Patch app'}`
+        : `Set ${what} to use the high-performance graphics card in your system settings, then restart it`;
   }
   return out;
 }
