@@ -636,6 +636,22 @@ function oldSpells(dt) {
     }
   }
 }
+// A film's black bars, over and under the view: brought in for a thing that is to be watched while it is played
+// (Mahoraga walking through the Shrine), and taken out after. What is written over the view is put away for as long.
+const film = (() => {
+  if (typeof document === 'undefined') return () => {};
+  const css = document.createElement('style');
+  css.textContent = `
+    #film i { position: fixed; left: 0; right: 0; height: 0; background: #000; pointer-events: none; z-index: 30; transition: height 0.9s cubic-bezier(0.2, 0.7, 0.2, 1); }
+    #film i.t { top: 0; } #film i.b { bottom: 0; }
+    body.filmed #film i { height: 12vh; }
+    body.filmed #spells, body.filmed #meleeBar, body.filmed #standBar, body.filmed #hint, body.filmed #aim, body.filmed #mylife, body.filmed #book-tip, body.filmed #reset-tip, body.filmed #cut-tip, body.filmed #lockon { opacity: 0 !important; transition: opacity 0.5s ease; }
+    body.menued #film, body.titled #film { display: none; }`;
+  document.head.appendChild(css);
+  const el = document.createElement('div'); el.id = 'film'; el.innerHTML = '<i class="t"></i><i class="b"></i>'; document.body.appendChild(el);
+  let on = false;
+  return (want) => { if (want !== on) { on = want; document.body.classList.toggle('filmed', on); } };
+})();
 // (what the staff aims at by itself: his middle, if he is out and before the eye)
 const mhAim = (cone) => { if (!mhOut()) return null; const c = mhMid(), f = new THREE.Vector3(); camera.getWorldDirection(f); return c.clone().sub(camera.position).normalize().dot(f) > Math.cos(cone) ? c : null; };
 if (spells && slashes) {
@@ -1065,8 +1081,10 @@ function tick(dt) {
   barrage?.update(dt);
   // (the Shrine standing, its quick cuts all through it: Mahoraga in it is taken to pieces, and put together, again and again)
   if (mahoraga && domain?.phase === 'live' && domain.kind === 'shrine') mahoraga.shrine(domain.centre, domain.radius);
+  if (mahoraga && domain?.phase === 'live' && (domain.kind === 'shrine' || domain.kind === 'classic')) mahoraga.domainAt(domain.centre, domain.radius);
   // (he walks through it: its cuts in the air are drawn faint for as long, so that he is what is looked at)
   if (domain && (mahoraga?.marching ?? 0) > 0) domain.faint = mahoraga.marching;
+  film((mahoraga?.marching ?? 0) > 0.04 && !paused);
   mahoraga?.update(dt * pace, dt);
   if (lize && domain?.phase === 'live' && domain.kind === 'shrine') lize.shrine(domain.centre, domain.radius);
   lize?.update(dt * pace, dt);

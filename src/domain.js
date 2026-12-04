@@ -211,13 +211,15 @@ function createShrine({ air, world, fx, ruin, scene, camera, cleave, heard, stri
     transparent: true, depthWrite: false, side: THREE.DoubleSide,
     uniforms: { uNowCut: { value: 0 }, uFaint: { value: 0 } },
     vertexShader: /* glsl */ `
-      attribute vec3 aA; attribute vec3 aB; attribute vec2 aT; attribute float aW; attribute float aK; uniform float uNowCut; varying float vY; varying float vOn; varying float vX; varying float vK;
+      attribute vec3 aA; attribute vec3 aB; attribute vec2 aT; attribute float aW; attribute float aK; uniform float uNowCut; uniform float uFaint; varying float vY; varying float vOn; varying float vX; varying float vK;
       void main() {
         float age = uNowCut - aT.x, u = age / aT.y;
         // (drawn out from its first end in a few hundredths of a second; then thinning to nothing)
         float head = clamp(age / 0.035, 0.0, 1.0), on = step(0.0, age) * (1.0 - smoothstep(0.35, 1.0, u)) * step(u, 1.0);
         // (an empty place, written -99 when all was put away, is nothing)
         on *= step(-50.0, aT.x) * step(0.0, aT.y);
+        // (when something in it is to be looked at and not they: four in five of them are not drawn, which ones settled by when each was made; the great ones always are)
+        on *= max(step(1.45, aW), step(fract(sin(aT.x * 91.73 + aA.x * 3.17 + aA.z * 1.31) * 43758.5453), 1.0 - 0.8 * uFaint));
         vec3 p = mix(aA, aA + (aB - aA) * head, position.x);
         vec3 across = normalize(cross(aB - aA + 1e-4, cameraPosition - p));
         // (a blade's line, not a lens: thin, drawn to a point at either end)
@@ -236,8 +238,7 @@ function createShrine({ air, world, fx, ruin, scene, camera, cleave, heard, stri
         vec3 white = mix(vec3(1.4, 0.06, 0.04), vec3(3.4, 3.2, 3.1), smoothstep(0.45, 0.8, k));
         vec3 black = mix(vec3(2.2, 0.08, 0.05), vec3(0.01, 0.0, 0.0), smoothstep(0.3, 0.6, k));
         vec3 c = vK < 0.5 ? red : vK < 1.5 ? white : black;
-        // (made faint, when something in it is to be looked at and not they: Mahoraga walking through it)
-        gl_FragColor = vec4(c * (1.0 - 0.55 * uFaint), smoothstep(0.0, 0.25, k) * vOn * (1.0 - 0.86 * uFaint));
+        gl_FragColor = vec4(c, smoothstep(0.0, 0.25, k) * vOn);
       }`,
   }));
   cuts.frustumCulled = false; cuts.visible = false; cuts.renderOrder = 10;
@@ -248,14 +249,16 @@ function createShrine({ air, world, fx, ruin, scene, camera, cleave, heard, stri
   const mirror = new THREE.Mesh(cg, new THREE.ShaderMaterial({
     transparent: true, depthWrite: false, depthTest: false, side: THREE.DoubleSide,
     blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.OneMinusDstAlphaFactor, blendDst: THREE.OneFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor,
-    uniforms: { ...shared(), uNowCut: cuts.material.uniforms.uNowCut, uWB: water.material.uniforms.uWB, uPond: water.material.uniforms.uPond },
+    uniforms: { ...shared(), uNowCut: cuts.material.uniforms.uNowCut, uFaint: cuts.material.uniforms.uFaint, uWB: water.material.uniforms.uWB, uPond: water.material.uniforms.uPond },
     vertexShader: AIR + /* glsl */ `
-      attribute vec3 aA; attribute vec3 aB; attribute vec2 aT; attribute float aW; attribute float aK; uniform float uNowCut; uniform vec4 uWB; uniform float uPond; varying float vY; varying float vOn; varying float vK; varying float vF;
+      attribute vec3 aA; attribute vec3 aB; attribute vec2 aT; attribute float aW; attribute float aK; uniform float uNowCut; uniform float uFaint; uniform vec4 uWB; uniform float uPond; varying float vY; varying float vOn; varying float vK; varying float vF;
       float levelAt(vec2 xz) { return max(texture2D(tHeight, (xz - uMap.xy) * uMap.z).r, uPond) + uWB.y; }
       void main() {
         float age = uNowCut - aT.x, u = age / aT.y;
         float head = clamp(age / 0.035, 0.0, 1.0), on = step(0.0, age) * (1.0 - smoothstep(0.35, 1.0, u)) * step(u, 1.0);
         on *= step(-50.0, aT.x) * step(0.0, aT.y);
+        // (when something in it is to be looked at and not they: four in five of them are not drawn, which ones settled by when each was made; the great ones always are)
+        on *= max(step(1.45, aW), step(fract(sin(aT.x * 91.73 + aA.x * 3.17 + aA.z * 1.31) * 43758.5453), 1.0 - 0.8 * uFaint));
         vec3 a = aA, b = aB; a.y = 2.0 * levelAt(a.xz) - a.y; b.y = 2.0 * levelAt(b.xz) - b.y;
         vec3 p = mix(a, a + (b - a) * head, position.x);
         // (in water that is never quite still)
@@ -469,7 +472,7 @@ function createShrine({ air, world, fx, ruin, scene, camera, cleave, heard, stri
     /** How many cuts have been made (for looking into it). */
     get made() { return made; },
     /** How far the world has gone out, 0 to 1 (before it rises); how far its foot has run, 0 to 1; the frame of ink to print (0, none). */
-    /** How faint its cuts in the air are drawn, 0 (as they are) to 1: said each frame by whoever wants them so, and it goes back by itself. */
+    /** How many of its cuts in the air are left out, 0 (none) to 1 (four in five, the great ones kept): said each frame by whoever wants it so, and it goes back by itself. */
     set faint(v) { faintWant = Math.max(faintWant, v); },
     get black() { return black; }, get spread() { return spread; }, get ink() { return ink; },
     /** How far whoever looks is in it, and it shut, 0 to 1: the page makes what stands in it dark and cold (page.js `shrine`). */

@@ -782,12 +782,15 @@ function createShikigami({ air, world, ruin, fx, fire, scene, camera, walker, en
   // between them; and how many pieces of him there may be at most)
   const SHRINE_CUTS = [7, 3, 0, 0, 0], CUT_EVERY = 0.22, PIECES = 10;
   // The walk. Three steps toward the Shrine taken, he no longer comes apart in it, and it has one thing left to do to
-  // him before it does nothing: he walks through it. Once to a Shrine, in the quick one: the world all but stops, the
+  // him before it does nothing: he walks through it. Once to a Shrine, the quick or the slow: the world all but stops, the
   // day goes out to black and a dark red, he stands pale in it and comes on at a walk, straight at whoever cast it,
   // unhurried, the cuts landing on him and closing as fast as they land; the cuts in the air are drawn faint for as
   // long, so that he is what is looked at; and each footfall, and the worst of the cuts, is a frame of two inks. At
   // the end of it he is on them. (`march`: read by main.js for the Shrine's cuts, `marching`.)
   const MARCH = { lasts: 6.2, pace: 0.3, speed: 3.6, near: 5.5 };
+  // (the Shrine in either of its kinds, the quick and the slow: where it stands, told each frame it does (`domainAt`). The walk is in both.)
+  let domAt = null, domR = 0, domFor = 0;
+  const inDomain = () => domFor > 0 && domAt && Math.hypot(me.pos.x - domAt.x, me.pos.z - domAt.z) < domR;
   const march = { on: false, done: false, t: 0, k: 0, step: 0, cut: 0, away: 0, tear: 0 };
   // (the rents the cuts make in him as he walks: eight at once at most, each where he stood (mahoraga-body.js `uTears`),
   // open in a twentieth of a second and closed again half a second after it was made)
@@ -818,10 +821,10 @@ function createShikigami({ air, world, ruin, fx, fire, scene, camera, walker, en
   function marchFrame(realDt, live) {
     for (const tr of tears) tr.t += realDt;
     // (a Shrine gone a while: the next one has its walk)
-    if (shrineFor <= 0) { march.away += realDt; if (march.away > 2) march.done = false; } else march.away = 0;
+    if (domFor <= 0) { march.away += realDt; if (march.away > 2) march.done = false; } else march.away = 0;
     if (!march.on) {
       march.k = Math.max(0, march.k - realDt * 2.2);
-      const T = live && !march.done && inShrine() && adapt.level('shrine') === 3 && !sundered.on && !act && !air2 && !aloft && !seizedBy ? target() : null;
+      const T = live && !march.done && inDomain() && adapt.level('shrine') === 3 && !sundered.on && !act && !air2 && !aloft && !seizedBy ? target() : null;
       if (T && Math.hypot(T.p.x - me.pos.x, T.p.z - me.pos.z) > MARCH.near + 2) { march.on = true; march.t = 0; march.step = 0.25; march.cut = 0.5; inkFor = 0.11; white = Math.max(white, 0.3); shake = Math.max(shake, 0.9); punch = Math.max(punch, 0.8); say('sever', { p: me.pos.clone() }); }
       return;
     }
@@ -840,12 +843,13 @@ function createShikigami({ air, world, ruin, fx, fire, scene, camera, walker, en
       for (let i = 0; i < 5; i++) fx.spawn({ kind: 1, x: p.x, y: p.y, z: p.z, vx: n.x * 5 + rnd(3), vy: 2 + 3 * Math.random(), vz: n.z * 5 + rnd(3), life: 0.5 + 0.4 * Math.random(), size: [0.09, 0.03], colour: [0.75, 0.04, 0.05], grav: -12, drag: 0.6 });
       wound = Math.min(1, wound + 0.05); heal = 1;
     }
-    if (!live || march.t >= MARCH.lasts || !inShrine() || !T || far < MARCH.near || sundered.on || seizedBy) {
+    // (an instant the world is held still in, as the slow Shrine's cuts hold it, is not the end of it)
+    if (march.t >= MARCH.lasts || !inDomain() || !T || far < MARCH.near || sundered.on || seizedBy) {
       march.on = false; march.done = true;
       // (the end of it: white, a frame, and he is on them)
       white = Math.max(white, 0.45); inkFor = 0.1; shake = Math.max(shake, 1.2); punch = Math.max(punch, 1);
       // (and not near enough yet: the rest of the way at once)
-      if (live && T && far > NEAR + BURST.least && inShrine() && !sundered.on && !seizedBy && !act) begin('burst');
+      if (live && T && far > NEAR + BURST.least && inDomain() && !sundered.on && !seizedBy && !act) begin('burst');
     }
   }
   let shrineAt = null, shrineR = 0, shrineFor = 0, shredCool = 0, shredNext = 0, shredLeft = 0;
@@ -3356,7 +3360,7 @@ function createShikigami({ air, world, ruin, fx, fire, scene, camera, walker, en
     get sign() { return signK; },
     /** Whoever plays has no say: while the words are said, while he comes, while he falls, while they are felled. */
     get locked() { return lockK || player.locked; },
-    get pace() { return pace; }, get fov() { return -5 * fovK + 9 * punch - 7 * zoomK; }, get shake() { return shake; },
+    get pace() { return pace; }, get fov() { return -5 * fovK + 9 * punch - 7 * zoomK - 8 * march.k; }, get shake() { return shake; },
     /** (the instant of his world-cutting slash, for the picture: page.js's `cleave`; and how far the picture is drawn out toward its edges) */
     get post() { return post; }, get blur() { return blurK; },
     get dark() { return dark; }, get tint() { return tint; }, get white() { return white; },
@@ -3398,6 +3402,8 @@ function createShikigami({ air, world, ruin, fx, fire, scene, camera, walker, en
     gash(a, b, deep, kind) { gash(a, b, deep, kind); },
     slashed(sheet) { return slashed(sheet); },
     shrine(C, R) { shrine(C, R); },
+    /** The Shrine, of either kind, stands about C, so wide: told each frame it does. */
+    domainAt(C, R) { domAt = C; domR = R; domFor = 0.15; },
     get holeOpen() { return hole.open; },
     get pieces() { return sundered.on ? sundered.halves.length : 0; },
     /** For the tools: whether he is drawn, and how. */
@@ -3518,7 +3524,7 @@ function createShikigami({ air, world, ruin, fx, fire, scene, camera, walker, en
           }
           if (mind.relentless) fury = Math.max(fury, 1.4);
           glowKick = Math.max(0, glowKick - realDt * 0.8);
-          shrineFor = Math.max(0, shrineFor - realDt); shredCool = Math.max(0, shredCool - myDt);
+          shrineFor = Math.max(0, shrineFor - realDt); domFor = Math.max(0, domFor - realDt); shredCool = Math.max(0, shredCool - myDt);
           if (!sundered.on || sundered.shred) shrineFrame(myDt);
           if (wild) marchFrame(realDt, myDt > 0);
           if (sundered.on) sunderFrame(myDt);
@@ -3885,6 +3891,7 @@ export function createMahoraga(o) {
     gash(a, b, deep, kind) { if (wildOne.entity.alive) wildOne.gash(a, b, deep, kind); },
     slashed(sheet) { return wildOne.entity.alive ? wildOne.slashed(sheet) : false; },
     shrine(C, R) { if (wildOne.entity.alive) wildOne.shrine(C, R); },
+    domainAt(C, R) { if (wildOne.entity.alive) wildOne.domainAt(C, R); },
     get holeOpen() { return wildOne.holeOpen; },
     get pieces() { return wildOne.pieces; },
     get seen() { return wildOne.seen; },
