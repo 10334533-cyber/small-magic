@@ -15,7 +15,7 @@ const bare = (u) => u.replace(/^https?:\/\//, '');
 const BACK = { do: 'back', text: 'Back' };
 export const coffeePage = (copied) => ({
   title: 'Buy me a coffee',
-  text: `<p>${NAME} is free. I make it alone, in my spare time. If you enjoy it, a coffee helps me keep adding to it.</p><p class="link">${bare(COFFEE)}</p>`,
+  text: `<p>${NAME} is free. I make it alone: countless hours and a lot of effort go into every boss, spell and map. If you enjoy it, a coffee helps me keep going.</p><p class="link">${bare(COFFEE)}</p>`,
   lines: [{ do: 'copylink', link: COFFEE, text: copied === COFFEE ? 'Link copied' : 'Copy the link' }, BACK],
 });
 export const followPage = (copied) => ({
