@@ -58,6 +58,7 @@ export const SPELLS = [
   { key: 'singularity', name: 'Singularity', colour: '#a06bff', pour: false, sides: 7, art: 6, says: 'A black hole, held open over a place. It takes in whatever is near, and throws it all out as it shuts.', cast: 'Hold it open, let go to shut it' },
   { key: 'tornado', name: 'Tornado', colour: '#8fe0e4', pour: false, sides: 9, art: 7, says: 'A whirlwind called down over a place, and led about by where the staff points.', cast: 'Hold to lead it, let go to leave it' },
   { key: 'zenith', name: 'Zenith', colour: '#ffb42a', pour: false, sides: 6, art: 'zenith', says: 'A sun made over the staff. It carries you up into the sky under it, and is thrown at where you look.', cast: 'Hold, and it lifts you; look where it should go; let go to throw it' },
+  { key: 'doom', name: 'Doom', colour: '#e8262a', pour: false, sides: 13, art: 'doom', says: 'A red hole opens in the sky over the place you look at. While you hold it, it pulls up everything under it: buildings, and whoever you are fighting. Let go, and it shuts and throws it all back down.', cast: 'Hold to keep it open, let go to shut it' },
   { key: 'colossus', name: 'Colossus', colour: '#ffd27a', pour: false, sides: 10, sandbox: true },
 ].filter((s) => s.key !== 'colossus' || COLOSSUS);
 /**
@@ -69,13 +70,13 @@ export const CODES = ['Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5', 'Digit6'
 export const CARRIED = CODES.length;
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 /** How long each waits after it is cast (s): by how much it takes. Zoltraak's shots two seconds; the great ones twenty. */
-export const COOL = { slash: 0.7, sky: 5, skybreak: 4, zoltraak: 2, great: 20, cleave: 4, grid: 6, barrier: 4, sphere: 7, domain: 20, purple: 20, time: 15, earth: 6, blue: 8, red: 4, redshot: 3, wind: 2, fire: 2 };
+export const COOL = { slash: 0.7, sky: 5, skybreak: 4, zoltraak: 2, great: 20, cleave: 4, grid: 6, barrier: 4, sphere: 7, domain: 20, purple: 20, time: 15, earth: 6, blue: 8, red: 4, redshot: 3, wind: 2, fire: 2, doom: 20 };
 /** The other button's spell, for each that has one (it waits on its own). */
 const ALT = { sky: 'skybreak', cleave: 'slash', zoltraak: 'great', barrier: 'sphere', red: 'redshot' };
 
-export function createSpells({ briar = null, king = null, lize = null, barrage = null, mahoraga = null, entities = null, blueMoon = null, world, air, fx, fire, staff, beam, ruin, blast, hole, twister, time, cleave, giant, purple, domain, barrier, zoltraak, grid, gojo, earth, camera, walker, dom, onSelect, carried = null, onBar = null, own = () => true, zenith = null }) {
-  // (Zenith's sun in hand: zenith.js)
-  let noon = false;
+export function createSpells({ briar = null, king = null, lize = null, barrage = null, mahoraga = null, entities = null, blueMoon = null, world, air, fx, fire, staff, beam, ruin, blast, hole, twister, time, cleave, giant, purple, domain, barrier, zoltraak, grid, gojo, earth, camera, walker, dom, onSelect, carried = null, onBar = null, own = () => true, zenith = null, doom = null }) {
+  // (Zenith's sun in hand: zenith.js; Doom's hole held open: doom.js)
+  let noon = false, dooming = false;
   const U = air.uniforms, rnd = fx.rnd, cols = SPELLS.map((s) => new THREE.Color(s.colour));
   const dir = V(0, 0, -1), tip = V(0, 0, 0), tmp = V(0, 0, 0), flat = V(0, 0, 0);
   const bolts = [], gusts = [], flash = { x: 0, y: -999, z: 0, power: 0, r: 1, c: [1, 1, 1] }, shock = { x: 0, z: 0, r: 1, power: 0 };
@@ -86,6 +87,7 @@ export function createSpells({ briar = null, king = null, lize = null, barrage =
   const select = (i) => {
     // (carried up under Zenith's sun, the spell in hand is not changed)
     if (zenith?.locked) return;
+    if (dooming) { dooming = false; doom.release(); cd.doom = COOL.doom; }
     if (blueHeld) { blueHeld = false; blueMoon?.release(); }
     // (while a domain is held, another spell's key says whose it is, and the spell in hand stays as it is)
     if (SPELLS[selected]?.key === 'domain' && domain?.choose(SPELLS[((i % SPELLS.length) + SPELLS.length) % SPELLS.length].key)) return;
@@ -209,10 +211,10 @@ export function createSpells({ briar = null, king = null, lize = null, barrage =
     /** Something has struck a bolt out of its way: it goes off that way (Mahoraga's blade). */
     turnAside(b, way) { const i = bolts.indexOf(b); if (i < 0) return false; b.v.copy(way); b.life = Math.max(b.life ?? 0, 3.2); return true; },
     /** Whatever is being cast or is in the air comes to nothing (the world is being put back). */
-    reset() { bolts.length = 0; gusts.length = 0; noon = false; zenith?.clear(); if (channel) { channel = false; blast.cancel(); } if (tether) { tether = false; hole.release(); } if (leash) { leash = false; twister.release(); } cleave?.clear(); grid?.clear(); giant?.clear(); purple?.clear(); gojo?.clear(); blueHeld = false; blueMoon?.clear(); earth?.clear(); sky?.clear(); domain?.clear(); barrier?.clear(); zoltraak?.clear(); mahoraga?.clear(); lize?.clear(); king?.clear(); briar?.clear(); barrage?.clear(); down = false; hold = 0; cooldown = 0.4; flash.power = 0; shock.power = 0; },
+    reset() { bolts.length = 0; gusts.length = 0; noon = false; zenith?.clear(); dooming = false; doom?.clear(); if (channel) { channel = false; blast.cancel(); } if (tether) { tether = false; hole.release(); } if (leash) { leash = false; twister.release(); } cleave?.clear(); grid?.clear(); giant?.clear(); purple?.clear(); gojo?.clear(); blueHeld = false; blueMoon?.clear(); earth?.clear(); sky?.clear(); domain?.clear(); barrier?.clear(); zoltraak?.clear(); mahoraga?.clear(); lize?.clear(); king?.clear(); briar?.clear(); barrage?.clear(); down = false; hold = 0; cooldown = 0.4; flash.power = 0; shock.power = 0; },
     /** How bright the last burst still is to the eye, 0 to 1. */
     get glare() { return flash.power * flash.power * Math.max(0, 1 - Math.hypot(flash.x - camera.position.x, flash.z - camera.position.z) / 50); },
-    blast, hole, twister, cleave, giant, purple, domain, zenith, barrier, zoltraak, grid, gojo, barrage,
+    blast, hole, twister, cleave, giant, purple, domain, zenith, doom, barrier, zoltraak, grid, gojo, barrage,
     update(dt, realDt = dt) {
       const spell = SPELLS[selected], col = cols[selected];
       sizeT = Math.max(0, sizeT - realDt); if (sizeEl && sizeT <= 0) sizeEl.style.opacity = 0;
@@ -220,7 +222,7 @@ export function createSpells({ briar = null, king = null, lize = null, barrage =
       const rawDown = down, rawAlt = altNow; raw.down = down; raw.alt = altNow;
       if (cloth) cloth.armed = false;
       for (const k in cd) cd[k] = Math.max(0, cd[k] - realDt);
-      const busyNow = blueHeld || Boolean(sky?.grabbing) || Boolean(sky?.charging) || Boolean(earth?.drawing) || (spell.key === 'zoltraak' && zoltraak && zoltraak.phase !== 'idle') || (spell.key === 'cleave' && cleave && cleave.phase !== 'idle') || (spell.key === 'barrier' && barrier?.phase === 'draw') || (spell.key === 'domain' && domain && domain.phase !== 'idle') || (spell.key === 'purple' && purple && purple.phase === 'form') || (spell.key === 'time' && time && time.phase !== 'idle') || (spell.key === 'blue' && Boolean(gojo?.tracing));
+      const busyNow = blueHeld || dooming || Boolean(sky?.grabbing) || Boolean(sky?.charging) || Boolean(earth?.drawing) || (spell.key === 'zoltraak' && zoltraak && zoltraak.phase !== 'idle') || (spell.key === 'cleave' && cleave && cleave.phase !== 'idle') || (spell.key === 'barrier' && barrier?.phase === 'draw') || (spell.key === 'domain' && domain && domain.phase !== 'idle') || (spell.key === 'purple' && purple && purple.phase === 'form') || (spell.key === 'time' && time && time.phase !== 'idle') || (spell.key === 'blue' && Boolean(gojo?.tracing));
       if (meleeOn || ((cd[spell.key] ?? 0) > 0 && !busyNow)) down = false;
       // (held or felled by Mahoraga, nothing is cast: but the words go on being said)
       if (mahoraga?.locked && !(spell.key === 'mahoraga' && mahoraga.phase === 'ritual')) down = false;
@@ -242,7 +244,7 @@ export function createSpells({ briar = null, king = null, lize = null, barrage =
         // Time: pressed it stops, held it is wound back, pressed again it is let go (time.js)
         time?.hold(down, realDt, walker.feet, tip);
         // (a bolt or a gust that was on its way when time was wound back is unmade)
-        if (time?.phase === 'back') { bolts.length = 0; gusts.length = 0; noon = false; zenith?.clear(); purple?.clear(); gojo?.clear(); earth?.clear(); sky?.clear(); domain?.clear(); }
+        if (time?.phase === 'back') { bolts.length = 0; gusts.length = 0; noon = false; zenith?.clear(); dooming = false; doom?.clear(); purple?.clear(); gojo?.clear(); earth?.clear(); sky?.clear(); domain?.clear(); }
         hold = 0;
         // (the seal another spell left on the ground would stand there for as long as time did: it goes out)
         if (time && time.phase !== 'idle') { power = 1.6 + 0.5 * time.back; circle = 1; sealPower = Math.max(0, sealPower - realDt * 2.5); }
@@ -397,6 +399,21 @@ export function createSpells({ briar = null, king = null, lize = null, barrage =
           if (zenith.aiming) { target = zenith.aim; seal = 0.45 + 0.55 * h; U.uSeal.value.z = zenith.reach; }
         }
         if (zenith.kick > 0) kick = Math.max(kick, 1.7 * zenith.kick);
+        hold = 0;
+      } else if (spell.key === 'doom' && doom) {
+        // Doom: held, a red hole stands open in the sky over the place looked at when it was begun, and takes what is
+        // under it; let go (or held to its end), it shuts and throws it back (doom.js). Then it waits.
+        if (down && cooldown <= 0 && (dooming || !doom.busy)) {
+          // (over the place looked at; looking at the sky, over the ground a way off before them)
+          if (!dooming) { dooming = doom.begin(hit.none ? tmp.set(camera.position.x + dir.x * 45, 0, camera.position.z + dir.z * 45) : hit.point); if (dooming) kick = 1.3; }
+          else if (doom.hold(dt)) { doom.release(); dooming = false; cd.doom = COOL.doom; }
+        } else if (dooming) { dooming = false; doom.release(); cd.doom = COOL.doom; }
+        if (dooming) {
+          const h = doom.heat; power = 1.5 + 1.3 * h + 0.2 * Math.sin(U.uNow.value * 19); circle = 0.4 + 0.6 * h;
+          target = doom.ground; seal = 0.5 + 0.5 * h; U.uSeal.value.z = doom.reach;
+          kick = Math.max(kick, 0.2 + 0.35 * h * (0.6 + 0.4 * Math.sin(U.uNow.value * 41)));
+        }
+        if (doom.kick > 0) kick = Math.max(kick, 1.5 * doom.kick);
         hold = 0;
       } else if (spell.key === 'colossus' && giant) {
         // The Colossus: held, a giant is written behind them and raises his staff as they do; let go, his comes down (giant.js)
@@ -608,13 +625,14 @@ export function createSpells({ briar = null, king = null, lize = null, barrage =
       purple?.update(dt, realDt, camera.position);
       blueMoon?.update(dt, realDt, camera);
       zenith?.update(dt, realDt, camera);
+      doom?.update(dt, realDt, camera);
       gojo?.update(dt, realDt, camera.position);
       earth?.update(dt, realDt);
       barrier?.update(realDt, realDt); if (walker) barrier?.sphereAt(V(walker.feet.x, walker.feet.y + 1.1, walker.feet.z));
       zoltraak?.update(realDt);
       grid?.update(dt); slashes?.update(dt);
       domain?.update(dt, realDt, camera.position, Boolean(time && time.phase !== 'idle'), walker.feet);
-      const hl0 = hole.light.power >= twister.light.power ? hole.light : twister.light, hl1 = purple && purple.light.power > hl0.power ? purple.light : hl0, hl2 = domain && domain.light.power > hl1.power ? domain.light : hl1, hl3 = gojo && gojo.light.power > hl2.power ? gojo.light : hl2, hl = gojo && gojo.hollow.light.power > hl3.power ? gojo.hollow.light : hl3, bl0 = blast.light.power >= hl.power ? blast.light : hl, bl = zenith && zenith.light.power > bl0.power ? zenith.light : bl0;
+      const hl0 = hole.light.power >= twister.light.power ? hole.light : twister.light, hl1 = purple && purple.light.power > hl0.power ? purple.light : hl0, hl2 = domain && domain.light.power > hl1.power ? domain.light : hl1, hl3 = gojo && gojo.light.power > hl2.power ? gojo.light : hl2, hl = gojo && gojo.hollow.light.power > hl3.power ? gojo.hollow.light : hl3, bl0 = blast.light.power >= hl.power ? blast.light : hl, bl1 = zenith && zenith.light.power > bl0.power ? zenith.light : bl0, bl = doom && doom.light.power > bl1.power ? doom.light : bl1;
       if (bl.power > flash.power * flash.power) lamp(1, bl.x, bl.y, bl.z, bl.r, bl.c, bl.power); else lamp(1, flash.x, flash.y, flash.z, flash.r, flash.c, flash.power * flash.power);
       const [ground, tree] = fire.lamps();
       lamp(2, ground.x, ground.y, ground.z, 15, [2.2, 0.85, 0.2], ground.power);

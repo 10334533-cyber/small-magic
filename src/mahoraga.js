@@ -3315,6 +3315,8 @@ function createShikigami({ air, world, ruin, fx, fire, scene, camera, walker, en
     get seen() { return body ? { root: body.root.visible, mesh: body.mesh.visible, sundered: sundered.on, shred: Boolean(sundered.shred), halves: sundered.halves.length, mendAt: sundered.mendAt, t: +sundered.t.toFixed(2), hole: +body.own.uHoleA.value.w.toFixed(3), emerge: +emerge.toFixed(1), emergeY: +emergeY.toFixed(2), size: +size.toFixed(2), y: +me.pos.y.toFixed(1), head: +body.at('HeadEnd', V()).y.toFixed(1), phase } : null; },
     /** Hurt by a kind of thing (the phenomena of adaptation.js), so much, from a place. */
     harm(kind, amount, at = null, dir = null, push = 0, lift = 0, crush = 0) { takes({ kind, amount, at, dir, push, lift, crush }); },
+    /** Something draws him out toward a place (0 to 1), as a singularity does: the less the more he has learned of it (`kind`). Said each frame it does. */
+    drawn(place, k, kind = 'gravity') { const w = k * adapt.resist(kind); if (w > pullWant) { pullWant = w; pullAt.copy(place); } },
     /** For the tools: what a spell is doing to the whole of his body now. */
     get warp() { return { pull: +pullK.toFixed(2), wring: +wringK.toFixed(2), squash: +squash.toFixed(2), moss: +moss.toFixed(2) }; },
     /** Where he can be struck, in the world: his middle, his chest and his head (or none while he is not there). */
@@ -3780,6 +3782,7 @@ export function createMahoraga(o) {
     get pieces() { return wildOne.pieces; },
     get seen() { return wildOne.seen; },
     harm(...a) { if (wildOne.entity.alive) wildOne.harm(...a); },
+    drawn(...a) { if (wildOne.entity.alive) wildOne.drawn(...a); },
     marks() { return wildOne.entity.alive ? wildOne.marks() : []; },
     get sundered() { return wildOne.sundered; },
     warm() {},
