@@ -1201,6 +1201,8 @@ function tick(dt) {
   sigils.update(dt); impact.update(dt);
   if (melee && spells) melee.update(dt * pace, dt, spells.buttons.down, spells.buttons.alt);
   if (spells) spellsBar.cools?.(spells.cools);
+  // (the stand's stop is Time's own, and waits with it)
+  if (spells && guardian) standBar.cools?.([[0, 1], [0, 1], spells.wait('time')]);
   // (Mahoraga in hand: what he is now, at your side or the ritual, and how to change it)
   if (spells) { const mh = mahoraga && SPELLS[spells.selected]?.key === 'mahoraga'; spellsBar.rename?.(mh ? mahoraga.label : SPELLS[spells.selected]?.name ?? ''); spellsBar.tip?.(mh ? mahoraga.tip : SPELLS[spells.selected]?.key === 'sky' && sky ? (sky.grabbing ? 'Turn away to pull it tight \u00b7 release to throw \u00b7 what flies near you is caught' : sky.charging ? 'Release to strike' : 'Hold: grab the sky \u00b7 Right button: Thin Ice Breaker') : ''); }
   { const le = document.getElementById('life'); if (le) le.style.visibility = begun ? 'visible' : 'hidden'; }

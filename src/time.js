@@ -109,6 +109,7 @@ export function createTime({ air, world, fx, fire, ruin, blast, hole, twister, s
   }
 
   // --- going back over it ---
+  let shut = false;
   let phase = 'idle', frac = 0, speed = 0, wound = false, backFor = 0, pressed = false, heldFor = 0, fresh = false, woundNow = false, most = 1, stoppedFor = 0;
   const treeNow = new Map();
   const put = (e, f) => {
@@ -308,6 +309,8 @@ export function createTime({ air, world, fx, fire, ruin, blast, hole, twister, s
     /** For the tools (?notecheck): how many pieces were passed over unlooked at, and how many of them had in truth moved. */
     get noteCheck() { return noteCheck; },
     get phase() { return phase; },
+    /** It waits (spells.js): a press does not stop it, by whichever hand (the staff's, the stand's). */
+    set shut(v) { shut = Boolean(v); }, get shut() { return shut; },
     /** How fast the world's own time runs: not at all while it is stopped or wound back. */
     get pace() { return phase === 'idle' ? 1 : 0; },
     /** How fast it is being wound back, in seconds of the world a second (0 when it is not). */
@@ -346,7 +349,7 @@ export function createTime({ air, world, fx, fire, ruin, blast, hole, twister, s
     hold(down, dt, feet, tip) {
       if (down && !pressed) {
         pressed = true; heldFor = 0;
-        if (phase === 'idle') { stop(feet, tip); fresh = true; } else fresh = false;
+        if (phase === 'idle' && !shut) { stop(feet, tip); fresh = true; } else fresh = false;
       } else if (!down && pressed) {
         pressed = false;
         // (a press that wound time back leaves it stopped; only a short press of its own lets it go)
