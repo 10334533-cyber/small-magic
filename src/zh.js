@@ -192,12 +192,15 @@ export const WORDS = {
   '(he will not leave.)': '（他赖着不走。）', 'still on page one.': '还停在第一页。', '(give him time.)': '（给他点时间。）', 'tea. then magic.': '先喝茶。再施法。', '(never the other way.)': '（顺序绝不能反。）',
 };
 
-// ---- a faster graphics card left unused (cards.js): what to do about it, said with a full stop in the menu and without elsewhere ----
-for (const [en, zh] of [
-  ['In Windows, open Settings > System > Display > Graphics, add your browser, set it to High performance, then restart the browser', '在 Windows 中打开「设置 > 系统 > 屏幕 > 显示卡」，添加你的浏览器，将其设为「高性能」，然后重启浏览器'],
-  ['In System Settings > Battery, turn off automatic graphics switching, then restart the browser', '在「系统设置 > 电池」中关闭「自动切换图形卡模式」，然后重启浏览器'],
-  ['Set your browser to use the high-performance graphics card in your system settings, then restart it', '请在系统设置中让浏览器使用高性能显卡，然后重启浏览器'],
-]) { WORDS[en] = zh; WORDS[`${en}.`] = `${zh}。`; }
+// ---- a faster graphics card left unused (cards.js): what to do about it, said with a full stop in the menu and without
+// elsewhere; of the Patch app if the game is played in it, else of whichever it is played in ----
+for (const [what, zhWhat, again, zhAgain] of [['the Patch app', ' Patch 应用', 'the Patch app', ' Patch 应用'], ['the app you play in (your browser, or the Patch app)', '你用来玩游戏的程序（浏览器或 Patch 应用）', 'your browser or the Patch app', '浏览器或 Patch 应用']]) {
+  for (const [en, zh] of [
+    [`In Windows, open Settings > System > Display > Graphics, add ${what}, set it to High performance, then restart it`, `在 Windows 中打开「设置 > 系统 > 屏幕 > 显示卡」，添加${zhWhat}，将其设为「高性能」，然后重启它`],
+    [`In System Settings > Battery, turn off automatic graphics switching, then restart ${again}`, `在「系统设置 > 电池」中关闭「自动切换图形卡模式」，然后重启${zhAgain}`],
+    [`Set ${what} to use the high-performance graphics card in your system settings, then restart it`, `请在系统设置中让${zhWhat}使用高性能显卡，然后重启它`],
+  ]) { WORDS[en] = zh; WORDS[`${en}.`] = `${zh}。`; }
+}
 WORDS['see Settings'] = '详见设置';
 
 // ---- how each spell is cast: said whole (on the view), and a step at a time (in the book) ----
