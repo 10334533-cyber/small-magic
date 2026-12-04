@@ -71,6 +71,8 @@ import { createPenitent } from './penitent.js';
 import { createBook } from './book.js';
 import { CITY, PLACE, VALE, goTo } from './place.js';
 import { COFFEE, CREDITS, NAME, coffeePage, copyLink, followPage } from './about.js';
+import { createPerf } from './perf.js';
+import release from '../patch.json';
 
 const q = new URLSearchParams(location.search);
 // (how much of the meadow this machine is given: quality.js)
@@ -120,9 +122,10 @@ renderer.setSize(innerWidth, innerHeight);
 renderer.autoClear = false;
 // A browser with its hardware acceleration off draws on the processor: a frame takes seconds, and loading minutes.
 // They are told what to change, at once, and nothing more is made. (?slow: go on all the same.)
+let cardName = '';
 {
   const gl = renderer.getContext(), named = gl.getExtension('WEBGL_debug_renderer_info');
-  const card = named ? String(gl.getParameter(named.UNMASKED_RENDERER_WEBGL)) : '';
+  const card = cardName = named ? String(gl.getParameter(named.UNMASKED_RENDERER_WEBGL)) : '';
   if (!capture && !q.has('slow') && /swiftshader|llvmpipe|softpipe|software|basic render/i.test(card)) {
     if (loading) { loading.textContent = 'Turn on hardware acceleration in your browser'; loading.classList.add('failed'); }
     console.warn('drawn on the processor:', card);
@@ -212,6 +215,7 @@ function costNow() {
   for (let i = 0; i < 10; i++) {
     const t = performance.now();
     renderer.shadowMap.needsUpdate = true;
+    world.sendMaps?.(renderer);
     post.render(scene, camera, null, SUN);
     gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
     if (i >= 2) least = Math.min(least, performance.now() - t);
@@ -739,7 +743,16 @@ function gustOn(dt, inp) {
   }
   hop.since = hop.t > 0 ? 0 : hop.since + dt;
 }
+// What the game costs on this machine, shown for whoever asks (F3, Settings, ?perf): perf.js.
+const perf = capture ? null : createPerf({ renderer, lines: () => [
+  `quality ${grade.name}${grade.auto ? ' (auto)' : ''}   pixel ratio ${renderer.getPixelRatio().toFixed(2)}   shadows ${grade.shadow}`,
+  `${PLACE}   ${MODE}${MODE === 'boss' && BOSS ? ' ' + BOSS : ''}   physics ${ruin ? (ruin.asleep ? 'asleep' : 'awake') : 'none'}   memory ${performance.memory ? Math.round(performance.memory.usedJSHeapSize / 1048576) + ' MB' : 'n/a'}`,
+  `${NAME} ${release.version}`,
+  cardName.replace(/^ANGLE \(/, '').slice(0, 64),
+] });
+if (perf) { addEventListener('keydown', (e) => { if (e.code === 'F3') { e.preventDefault(); perf.toggle(); } }); if (q.has('perf')) perf.toggle(true); }
 function tick(dt) {
+  perf?.begin();
   dt = Math.min(dt, 1 / 20);
   // (a blast all but stops time for the instant it lands)
   // (and the spell of time stops it, and winds it back)
@@ -964,7 +977,9 @@ function tick(dt) {
   // (in stopped time the eye has all the time it wants to get used to a glare: the blaze over the whole view and the closing of the eye for fire ease off)
   post.heat = Math.min(1, fire.glare * 0.85 + (spells?.glare ?? 0) * 0.6) * (1 - 0.6 * time.on);
   if (grade.shadowEvery > 1 && --shadowIn <= 0) { shadowIn = grade.shadowEvery; renderer.shadowMap.needsUpdate = true; }
+  world.sendMaps?.(renderer);
   post.render(scene, camera, free || (third && me) || (giant?.view.k ?? 0) > 0.03 ? null : staff, SUN);
+  perf?.end();
 }
 
 // (the measuring tools were written for a figure seen from behind: these are the same handles on one seen from within)
@@ -1214,6 +1229,7 @@ if (!capture) {
         { do: 'quality', text: 'Quality', value: grade.fixed ? grade.name : GRADES.includes(SET.quality) ? SET.quality : `auto (${grade.name})`, off: grade.fixed },
         dev && { do: 'look', text: 'Looking about', value: LOOKS[SET.look] ?? 'as made' },
         { do: 'padkind', text: 'Controller shown as', value: KINDS.find(([k]) => k === SET.pad)?.[1] ?? KINDS[0][1] },
+        perf && { do: 'perf', text: 'Performance display', value: perf.on ? 'on (F3)' : 'off (F3)' },
         BACK,
       ],
     }),
@@ -1278,6 +1294,7 @@ if (!capture) {
       else if (act === 'piece') { const all = music.pieces, i = all.findIndex((p) => p.id === SET.piece); SET.piece = all[(i + 1) % all.length].id; settle(); menu.draw(); }
       else if (act === 'view') { SET.behind = !SET.behind; settle(); menu.draw(); }
       else if (act === 'look') { SET.look = (SET.look + 1) % LOOK.length; settle(); menu.draw(); }
+      else if (act === 'perf') { perf?.toggle(); menu.draw(); }
       else if (act === 'padkind') { const i = KINDS.findIndex(([k]) => k === SET.pad); SET.pad = KINDS[(i + 1) % KINDS.length][0]; settle(); showDevice(); menu.draw(); }
       else if (act === 'back') { if (!begun && (net?.state.phase === 'waiting' || net?.state.phase === 'joining')) net.leave(); else page(begun ? 'pause' : 'main'); }
       else if (pages[act]) page(act);

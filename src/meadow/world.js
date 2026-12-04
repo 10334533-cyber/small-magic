@@ -111,11 +111,42 @@ function raw(x, z) {
 // (The Vale's cells are a metre across, not half of one: thirty times the ground at the meadow's fineness would be
 // more than a card will hold.)
 const DN = VALE ? 2048 : 768, DCELL = MAP.size / DN, dugMap = new Float32Array(DN * DN), bareMap = new Float32Array(DN * DN);
-// The ground's two maps (tHeight, tKind) are sent to the card again when they change: the whole of each, or, for a
-// hole or a furrow, only the rows of it that were changed (a few dozen short rows, and not 768 by 768 every time the
-// ground is struck). Whatever else changes them sends the whole, and a whole asked for in a frame wins over its rows.
-const sendAll = (t) => { if (!t) return; t.clearUpdateRanges(); t.userData.all = true; t.needsUpdate = true; };
-const sendRows = (t, i0, j0, i1, j1) => { if (!t) return; if (t.userData.all) { t.needsUpdate = true; return; } for (let j = j0; j <= j1; j++) t.addUpdateRange((j * DN + i0) * 4, (i1 - i0 + 1) * 4); t.needsUpdate = true; };
+// The ground's maps (tHeight, tKind, and tState, what has been done to it) are sent to the card again when they
+// change: once a frame at most, and then only the one stretch of each that changed. Every sending is a wait on the
+// card, so they are not sent as they change: a blow that digs, a Cleave that scores the ground along its length, a
+// fire, each mark a map in dozens of places a frame (sent row by row as they were marked, that was a hundred and
+// more sendings in a frame; and the state, before that, was sent whole twenty times a second whether anything had
+// changed or not). What changes is gathered: the least box round all of it since the last frame (`sendRows`), or the
+// whole (`sendAll`); and `sendMaps`, once a frame before it is drawn, sends each map's box in one piece (straight out
+// of the map's own numbers: three.js's copy of a stretch of one texture into another), or the whole where the box
+// is most of it.
+const pending = new Map();
+const pendingOf = (t) => { let p = pending.get(t); if (!p) pending.set(t, p = { all: false, i0: 0, j0: 0, i1: -1, j1: -1, from: null }); return p; };
+const sendAll = (t) => { if (!t) return; pendingOf(t).all = true; };
+const sendRows = (t, i0, j0, i1, j1) => {
+  if (!t) return;
+  const p = pendingOf(t), N = t.image.width, M = t.image.height;
+  i0 = Math.max(0, i0 | 0); j0 = Math.max(0, j0 | 0); i1 = Math.min(N - 1, i1 | 0); j1 = Math.min(M - 1, j1 | 0);
+  if (p.all || i1 < i0 || j1 < j0) return;
+  if (p.i1 >= 0) { i0 = Math.min(i0, p.i0); j0 = Math.min(j0, p.j0); i1 = Math.max(i1, p.i1); j1 = Math.max(j1, p.j1); }
+  p.i0 = i0; p.j0 = j0; p.i1 = i1; p.j1 = j1;
+};
+const sendBox = new THREE.Box2(), sendAt = new THREE.Vector2();
+/** What has changed of the ground's maps since the last frame is sent to the card: before the frame is drawn. */
+const sendMaps = (renderer) => {
+  for (const [t, p] of pending) {
+    if (!p.all && p.i1 < 0) continue;
+    const w = p.i1 - p.i0 + 1, h = p.j1 - p.j0 + 1;
+    if (p.all || !renderer?.copyTextureToTexture || w * h > t.image.width * t.image.height * 0.55) t.needsUpdate = true;
+    else {
+      // (out of a twin of it that the card never has: the same numbers, read as they are now)
+      p.from ??= new THREE.DataTexture(t.image.data, t.image.width, t.image.height, t.format, t.type);
+      sendBox.min.set(p.i0, p.j0); sendBox.max.set(p.i1 + 1, p.j1 + 1); sendAt.set(p.i0, p.j0);
+      renderer.copyTextureToTexture(p.from, t, sendBox, sendAt);
+    }
+    p.all = false; p.i1 = p.j1 = -1;
+  }
+};
 // (the rows a change touched: the cells of it, as indices into the maps)
 const sendCells = (U, cells) => {
   if (!cells.length) return;
@@ -414,28 +445,14 @@ export async function createWorld({ air, scene, say, turn, grade = null }) {
     const tex = (data, format, type) => { const t = new THREE.DataTexture(data, N, N, format, type); t.magFilter = t.minFilter = THREE.LinearFilter; t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; t.needsUpdate = true; return t; };
     U.tHeight.value = tex(h, THREE.RGBAFormat, THREE.HalfFloatType);
     U.tKind.value = tex(kind, THREE.RGBAFormat, THREE.UnsignedByteType);
-    for (const t of [U.tHeight.value, U.tKind.value]) { t.userData.all = true; t.onUpdate = () => { t.userData.all = false; }; }
   }
   // what has been done to the ground: nothing yet. Magic writes here.
   const STATE = VALE ? 1024 : 384, state = new Uint8Array(STATE * STATE * 4), stateTex = new THREE.DataTexture(state, STATE, STATE, THREE.RGBAFormat, THREE.UnsignedByteType);
   stateTex.magFilter = stateTex.minFilter = THREE.LinearFilter;
   stateTex.needsUpdate = true;
   U.tState.value = stateTex;
-  // It is sent to the card again when it changes: and, as the ground's own maps are (sendRows, above), only the rows
-  // of it that changed, where whoever changed it says which (a mark, a fire: some dozens of short rows), and not all
-  // of it every time (four megabytes of it in the Vale, twenty times a second while anything burnt, and, before this,
-  // whether anything burnt or not). A whole asked for in a frame wins over its rows; and a change over much of it is
-  // sent whole, which is then the cheaper.
-  stateTex.userData.all = true; stateTex.onUpdate = () => { stateTex.userData.all = false; };
-  const stateAll = () => { stateTex.clearUpdateRanges(); stateTex.userData.all = true; stateTex.needsUpdate = true; };
-  const stateRows = (i0, j0, i1, j1) => {
-    i0 = Math.max(0, i0 | 0); j0 = Math.max(0, j0 | 0); i1 = Math.min(STATE - 1, i1 | 0); j1 = Math.min(STATE - 1, j1 | 0);
-    if (i1 < i0 || j1 < j0) return;
-    if (stateTex.userData.all) { stateTex.needsUpdate = true; return; }
-    if (j1 - j0 > 255 || (i1 - i0 + 1) * (j1 - j0 + 1) > 262144 || stateTex.updateRanges.length > 1024) { stateAll(); return; }
-    for (let j = j0; j <= j1; j++) stateTex.addUpdateRange((j * STATE + i0) * 4, (i1 - i0 + 1) * 4);
-    stateTex.needsUpdate = true;
-  };
+  // (sent to the card again when it changes, and only then, by its one stretch that changed: `sendRows`, above)
+  const stateAll = () => sendAll(stateTex), stateRows = (i0, j0, i1, j1) => sendRows(stateTex, i0, j0, i1, j1);
 
   // ============================================================================================================ the sky
   say('Painting the sky');
@@ -1195,6 +1212,8 @@ export async function createWorld({ air, scene, say, turn, grade = null }) {
   };
   Object.assign(world_, {
     ground, colliders, collidersNear, home: HOME, edge: EDGE, water: WATER, trees, paint,
+    /** What has changed of the ground's maps is sent to the card: once a frame, before it is drawn. */
+    sendMaps,
     /** The ground as it is walked on: frozen water bears a walker. */
     walk(x, z, y) { let g = ground(x, z); if (caps.length) { const t = capTop(x, z, y); if (t !== null && t > g && (y === undefined || t <= y + 0.75)) g = t; } if (g < WATER && state[(Math.floor((z - MAP.z0) / (MAP.size / STATE)) * STATE + Math.floor((x - MAP.x0) / (MAP.size / STATE))) * 4 + 1] > 110) g = WATER + 0.02; if (!dugAny || dugAt(x, z) > -0.2) for (const f of floors) if (x > f.x0 && x < f.x1 && z > f.z0 && z < f.z1 && f.y > g) g = f.y; return g; },
     /** The parts trees are grown in. */

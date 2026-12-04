@@ -433,6 +433,42 @@ export async function createRuin({ air, meadow, scene, fx, say, turn, slowCard =
   const yawC = new Float32Array(ids.length).fill(1), yawS = new Float32Array(ids.length), radK = new Float32Array(ids.length), STAND = 6;
   ids.forEach((i, k) => { const z = s.pieces[i].size; radK[k] = 0.5 * Math.hypot(z[0], z[1], z[2]); });
   const standKey = (x, y) => (Math.floor(x / STAND) + 4096) * 8192 + Math.floor(y / STAND) + 4096;
+  // And every piece, wherever it has got to, is kept by the square of the ground it is over (eight metres), moved
+  // from one to the next as it is drawn (`inSquare`, from `draw`): so that a line or a ball asked about (`ray`,
+  // `touches`: the eye's way to whoever plays, every frame; where a spell is aimed; whatever a foe reaches with) is
+  // tried against the pieces near it and not against all of them (twenty-two thousand in the Vale, for each asking).
+  // The few great pieces (the squares of the ground under everything) are in no square: they are always tried.
+  // What is found is what was found before: only what could not have been met is left out. (?raycheck: both ways are
+  // gone, and how often they differ is counted: `rays`, below.)
+  const SQ = 8, GREATER = 6, sqs = new Map(), sqOf = new Int32Array(ids.length).fill(-1), sqAt = new Int32Array(ids.length), greats = [], near = [];
+  ids.forEach((i, k) => { if (radK[k] >= GREATER) { sqOf[k] = -2; greats.push(k); } });
+  const rayCheck = new URLSearchParams(location.search).has('raycheck') ? { n: 0, wrong: 0 } : null;
+  /** A piece is put in the square it is over now (it is drawn there). */
+  function inSquare(k) {
+    const was = sqOf[k]; if (was === -2) return;
+    let key = (Math.floor(pos[k * 3] / SQ) + 4096) * 8192 + Math.floor(pos[k * 3 + 1] / SQ) + 4096;
+    if (!(key >= 0 && key < 2147483647)) key = 0;
+    if (key === was) return;
+    if (was >= 0) { const l = sqs.get(was), i = sqAt[k], last = l.pop(); if (last !== k) { l[i] = last; sqAt[last] = i; } if (!l.length) sqs.delete(was); }
+    let l = sqs.get(key); if (!l) sqs.set(key, l = []);
+    sqAt[k] = l.length; l.push(k); sqOf[k] = key;
+  }
+  /** The pieces that could be within m of the line from (x0, y0) to (x1, y1) over the ground: into `near`. False: too wide a stretch to be worth it (all are to be tried). */
+  function nearLine(x0, y0, x1, y1, m) {
+    const i0 = Math.floor((Math.min(x0, x1) - m) / SQ), i1 = Math.floor((Math.max(x0, x1) + m) / SQ), j0 = Math.floor((Math.min(y0, y1) - m) / SQ), j1 = Math.floor((Math.max(y0, y1) + m) / SQ);
+    if (!((i1 - i0 + 1) * (j1 - j0 + 1) <= 1600)) return false;
+    near.length = 0;
+    const dx = x1 - x0, dy = y1 - y0, ll = dx * dx + dy * dy, reach = m + SQ * 0.7072, r2 = reach * reach;
+    for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) {
+      const l = sqs.get((i + 4096) * 8192 + j + 4096); if (!l) continue;
+      // (a square whose middle is further from the line than it could matter is passed over)
+      const cx = (i + 0.5) * SQ - x0, cy = (j + 0.5) * SQ - y0, t = ll > 1e-9 ? Math.max(0, Math.min(1, (cx * dx + cy * dy) / ll)) : 0, ex = cx - dx * t, ey = cy - dy * t;
+      if (ex * ex + ey * ey > r2) continue;
+      for (let n = 0; n < l.length; n++) near.push(l[n]);
+    }
+    for (let n = 0; n < greats.length; n++) near.push(greats[n]);
+    return true;
+  }
   let stood = null;
   const standing = () => {
     if (stood) return stood;
@@ -568,7 +604,7 @@ export async function createRuin({ air, meadow, scene, fx, say, turn, slowCard =
       if (p.k < 0) continue;
       const kept = g.stump?.has(p.id), body = s.bodies[ids[p.k]], at = kept ? [...p.rest] : poseOf(g, p.rest), q = kept ? [...p.rot0] : qmul(g.Q, p.rot0);
       p.log = true; logK[p.k] = 1; s.pieces[ids[p.k]].fixed = false;
-      pos.set(at, p.k * 3); rot.set(q, p.k * 4);
+      pos.set(at, p.k * 3); rot.set(q, p.k * 4); inSquare(p.k);
       if (!body) continue;
       body.setFixed(false);
       body.set({ position: at, rotation: q, velocity: velOf(at), angularVelocity: [(Math.random() - 0.5) * 4, (Math.random() - 0.5) * 4, (Math.random() - 0.5) * 4] });
@@ -893,6 +929,7 @@ export async function createRuin({ air, meadow, scene, fx, say, turn, slowCard =
       // (where it is drawn: where it is, as read between its readings above; kept for what goes with it)
       let x = pos[p3], y = pos[p3 + 1], z = pos[p3 + 2], qx = rot[q4], qy = rot[q4 + 1], qz = rot[q4 + 2], qw = rot[q4 + 3];
       drawP[p3] = x; drawP[p3 + 1] = y; drawP[p3 + 2] = z; drawQ[q4] = qx; drawQ[q4 + 1] = qy; drawQ[q4 + 2] = qz; drawQ[q4 + 3] = qw;
+      inSquare(k);
       if (partOfK[k]) continue;
       // (most of them stand still: only one that has moved since it was last drawn is drawn again, and only that stretch of them is sent to the card)
       const moved = Math.abs(x - seenP[p3]) + Math.abs(y - seenP[p3 + 1]) + Math.abs(z - seenP[p3 + 2]);
@@ -1230,6 +1267,8 @@ export async function createRuin({ air, meadow, scene, fx, say, turn, slowCard =
     },
     /** Whether the physics is resting (nothing has moved for a while), and how far the piece that moved most went last frame. */
     get asleep() { return asleep; },
+    /** For the tools (?raycheck): how many lines and balls were asked about both ways, and how many came out otherwise (there should be none). */
+    get rays() { return rayCheck; },
     /** For the tools: how many pieces are passed over as standing still; and how many of those are not, after all, where the physics has them (there should be none); `due`: those touched since the last frame, which the next goes through. */
     get calm() {
       let n = 0, wrong = 0, due = 0;
@@ -1289,6 +1328,7 @@ export async function createRuin({ air, meadow, scene, fx, say, turn, slowCard =
       body.set({ position: P, rotation: q, velocity: [0, 0, 0], angularVelocity: [0, 0, 0] });
       body.setFixed(true);
       for (let a = 0; a < 3; a++) pos[k * 3 + a] = P[a];
+      inSquare(k);
       for (let a = 0; a < 4; a++) rot[k * 4 + a] = q[a];
       // (it is that piece now, where it is: so a weld made to it is made as it lies)
       const pc = s.pieces[ids[k]]; pc.pos = [...P]; pc.rot = [...q];
@@ -1376,7 +1416,7 @@ export async function createRuin({ air, meadow, scene, fx, say, turn, slowCard =
       for (const g of groves) api.memory.setTree(g.n, trees0[g.n], true);
       pos.set(pos0); rot.set(rot0);
       for (let k = 0; k < ids.length; k++) {
-        cap[k] = null;
+        cap[k] = null; inSquare(k);
         const body = s.bodies[ids[k]];
         if (!body || partOfK[k]) continue;
         body.set({ position: [pos0[k * 3], pos0[k * 3 + 1], pos0[k * 3 + 2]], rotation: [rot0[k * 4], rot0[k * 4 + 1], rot0[k * 4 + 2], rot0[k * 4 + 3]], velocity: [0, 0, 0], angularVelocity: [0, 0, 0] });
@@ -1533,8 +1573,15 @@ export async function createRuin({ air, meadow, scene, fx, say, turn, slowCard =
     },
     /** How far along a line from o (the meadow's own measures) the first block is, within `max`; or null. */
     ray(o, d, max) {
-      const po = toPhys(o), best = { t: max, any: false };
-      for (let k = 0; k < ids.length; k++) {
+      const po = toPhys(o), some = nearLine(po[0], po[1], po[0] + d.x * max, po[1] - d.z * max, GREATER + 1.6), t = api.rayAmong(po, d, max, some ? near : null);
+      if (rayCheck && some) { rayCheck.n++; if (api.rayAmong(po, d, max, null) !== t) rayCheck.wrong++; }
+      return t;
+    },
+    /** @internal The same, among these pieces (null: all of them). */
+    rayAmong(po, d, max, list) {
+      const best = { t: max, any: false };
+      for (let n = 0, N = list ? list.length : ids.length; n < N; n++) {
+        const k = list ? list[n] : n;
         const h = s.pieces[ids[k]].size;
         P.set(po[0] - pos[k * 3], po[1] - pos[k * 3 + 1], po[2] - pos[k * 3 + 2]);
         // (a quick look first: is the line anywhere near it)
@@ -1560,8 +1607,14 @@ export async function createRuin({ air, meadow, scene, fx, say, turn, slowCard =
     },
     /** Whether a ball of radius r at p touches any block. */
     touches(p, r) {
-      const pp = toPhys(p);
-      for (let k = 0; k < ids.length; k++) {
+      const pp = toPhys(p), some = nearLine(pp[0], pp[1], pp[0], pp[1], GREATER + r + 0.1), hit = api.touchesAmong(pp, r, some ? near : null);
+      if (rayCheck && some) { rayCheck.n++; if (api.touchesAmong(pp, r, null) !== hit) rayCheck.wrong++; }
+      return hit;
+    },
+    /** @internal The same, among these pieces (null: all of them). */
+    touchesAmong(pp, r, list) {
+      for (let n = 0, N = list ? list.length : ids.length; n < N; n++) {
+        const k = list ? list[n] : n;
         const h = s.pieces[ids[k]].size, qx = pp[0] - pos[k * 3], qy = pp[1] - pos[k * 3 + 1], qz = pp[2] - pos[k * 3 + 2], far = radK[k] + r;
         if (qx * qx + qy * qy + qz * qz > far * far) continue;
         local(k, P.set(qx, qy, qz), loc);
