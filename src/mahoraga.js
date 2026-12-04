@@ -214,6 +214,21 @@ function createShikigami({ air, world, ruin, fx, fire, scene, camera, walker, en
   arcGeo.setAttribute('position', new THREE.BufferAttribute(arcPos, 3)); arcGeo.setAttribute('uv', new THREE.BufferAttribute(arcUv, 2)); arcGeo.setIndex(arcIdx);
   const arc = new THREE.Mesh(arcGeo, glowMat('void main() { float edge = pow(vUv.y, 14.0), body = vUv.y * 0.12, ends = sin(3.1416 * vUv.x); gl_FragColor = vec4(mix(uCol, vec3(1.0), edge) * (edge * 3.0 + body) * ends * uPower, 1.0); }'));
   arc.frustumCulled = false; arc.visible = false; arc.renderOrder = 9; scene.add(arc);
+  // (and where that cut is going to go, before it goes: a white line drawn through the air where the sheet will be, with
+  // a furrow of light about it and a head of light running down it. Three of them, at three distances from him; each a
+  // ribbon turned to the eye, as wide as it must be to be seen from where the eye is)
+  const AIM_N = 72, AIM_S = 3, aimGeo = new THREE.BufferGeometry(), aimPos = new Float32Array(AIM_S * (AIM_N + 1) * 2 * 3), aimUv = new Float32Array(AIM_S * (AIM_N + 1) * 2 * 2), aimK = new Float32Array(AIM_S * (AIM_N + 1) * 2), aimIdx = [];
+  for (let j = 0; j < AIM_S; j++) for (let i = 0; i <= AIM_N; i++) {
+    const v = (j * (AIM_N + 1) + i) * 2;
+    aimUv.set([i / AIM_N, 0, i / AIM_N, 1], v * 2); aimK[v] = aimK[v + 1] = j ? 0.3 : 1;
+    if (i < AIM_N) aimIdx.push(v, v + 1, v + 2, v + 1, v + 3, v + 2);
+  }
+  aimGeo.setAttribute('position', new THREE.BufferAttribute(aimPos, 3)); aimGeo.setAttribute('uv', new THREE.BufferAttribute(aimUv, 2)); aimGeo.setAttribute('aK', new THREE.BufferAttribute(aimK, 1)); aimGeo.setIndex(aimIdx);
+  const aimMat = glowMat('uniform float uTrace; uniform float uHead; uniform float uLock; varying float vK; void main() { float y = abs(vUv.y - 0.5) * 2.0; float drawn = smoothstep(uTrace, uTrace - 0.02, vUv.x); float core = smoothstep(0.2, 0.07, y); float glow = exp(-y * y * 6.0); float hd = exp(-pow((vUv.x - uHead) * 22.0, 2.0)); float wake = smoothstep(uHead - 0.3, uHead, vUv.x) * step(vUv.x, uHead); float run = 0.8 + 0.2 * sin(vUv.x * 260.0 - uNow * 34.0); float tip = exp(-pow((vUv.x - uTrace + 0.02) * 30.0, 2.0)) * (1.0 - uLock); vec3 c = vec3(1.0) * core * (0.9 + 2.6 * uLock + 2.0 * tip) + uCol * glow * (0.22 + 0.75 * uLock + 1.5 * wake + 1.2 * tip) * run + vec3(1.0, 0.96, 0.86) * glow * hd * 3.2; float ends = smoothstep(0.0, 0.03, vUv.x) * smoothstep(1.0, 0.97, vUv.x); gl_FragColor = vec4(c * drawn * ends * uPower * vK, 1.0); }');
+  aimMat.uniforms.uTrace = { value: 0 }; aimMat.uniforms.uHead = { value: -1 }; aimMat.uniforms.uLock = { value: 0 };
+  aimMat.vertexShader = 'attribute float aK; varying vec2 vUv; varying vec3 vW; varying float vK; void main() { vUv = uv; vK = aK; vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }';
+  const aimLine = new THREE.Mesh(aimGeo, aimMat);
+  aimLine.frustumCulled = false; aimLine.visible = false; aimLine.renderOrder = 9; scene.add(aimLine);
   // (the sweep of the blade: the sheet of air it has just passed through)
   const SWEEP = 14, swGeo = new THREE.BufferGeometry(), swPos = new Float32Array(SWEEP * 2 * 3), swUv = new Float32Array(SWEEP * 2 * 2), swIdx = [];
   for (let i = 0; i < SWEEP; i++) { swUv.set([i / (SWEEP - 1), 0, i / (SWEEP - 1), 1], i * 4); if (i < SWEEP - 1) { const a = i * 2; swIdx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); } }
@@ -1542,7 +1557,7 @@ function createShikigami({ air, world, ruin, fx, fire, scene, camera, walker, en
   // 0 to 1 through it), and what happens at its moments (`tick`, from the last frame's moment to this one's).
   const ACTS = {
     swing: { dur: 1.5, track: 0.38 }, chop: { dur: 1.9, track: 0.42 }, punch: { dur: 1.15, track: 0.36 }, stomp: { dur: 1.3, track: 0.3 },
-    leap: { dur: 0, track: 0 }, throw: { dur: 2.3, track: 0.62 }, worldcut: { dur: 2.6, track: 0.5 },
+    leap: { dur: 0, track: 0 }, throw: { dur: 2.3, track: 0.62 }, worldcut: { dur: 2.6, track: 0.36 },
     parry: { dur: 0.85, track: 0.4 }, dodge: { dur: 0.75, track: 0 }, guard: { dur: 1.25, track: 1 }, burst: { dur: BURST.coil + BURST.takes + 0.05, track: 0.35 },
     grab: { dur: 2.2, track: 0.24 }, hold: { dur: 1.35, track: 0 }, stagger: { dur: 1.3, track: 0 }, thrown: { dur: 0, track: 0 }, seized: { dur: 99, track: 0 }, clutch: { dur: 99, track: 0 }, howl: { dur: 1.6, track: 0 },
     backhand: { dur: 1.1, track: 0.3 }, whirl: { dur: 1.5, track: 0.3 }, lunge: { dur: 1.25, track: 0.34 }, rise: { dur: 1.2, track: 0.36 }, wave: { dur: 1.3, track: 0.36 }, kick: { dur: 1.1, track: 0.36 },
@@ -1891,8 +1906,13 @@ function createShikigami({ air, world, ruin, fx, fire, scene, camera, walker, en
       }
       if (past(0.56)) say('swing', { p: me.pos, big: 1 });
       if (u >= 0.58 && w <= 0.64) bladeHit(26, 22, 6);
+      // (where it will go: followed and drawn as he makes ready, then settled, and held lit till it goes)
+      if (u >= 0.1 && u < 0.6) {
+        if (!wAim.set) { cutPlane({}, wAim); if (u >= WCUT.set) wAim.set = true; }
+        wAim.on = true; wAim.k = smooth(u, 0.1, WCUT.set); wAim.lit = wAim.set ? clamp((u - WCUT.set) / (0.6 - WCUT.set), 0, 1) : 0;
+      }
       // (and all of it is cut in the one instant)
-      if (past(0.6)) worldCut();
+      if (past(0.6)) { worldCut({ plane: wAim.set ? wAim : null }); wAim.on = false; wAim.set = false; wAim.show = 0; }
     } else if (k === 'swing' || k === 'parry') {
       const [a, b] = [0.42, 0.62];
       // (out of a burst, he drives on into the cut)
@@ -2095,7 +2115,12 @@ function createShikigami({ air, world, ruin, fx, fire, scene, camera, walker, en
         shake = Math.max(shake, 0.3 * k2 * Math.max(0, 1 - camera.position.distanceTo(me.pos) / 60));
         if (act.hang >= FLIP.ready - 0.08 && !act.called) { act.called = true; say('swing', { p: me.pos, big: 1 }); }
         // (and then the cut itself: through them, at whatever angle his blade has)
-        if (act.hang >= FLIP.ready) { act.cut = act.t; worldCut({ at }); }
+        // (where it will go, settled a while before, and shown)
+        // (steep: a step to either side of its line is out of it)
+        act.roll ??= (Math.random() < 0.5 ? 1 : -1) * (0.8 + 0.4 * Math.random());
+        if (!wAim.set) { cutPlane({ at, roll: act.roll }, wAim); if (act.hang >= FLIP.set) wAim.set = true; }
+        wAim.on = true; wAim.k = smooth(act.hang, 0, FLIP.set); wAim.lit = wAim.set ? clamp((act.hang - FLIP.set) / (FLIP.ready - FLIP.set), 0, 1) : 0;
+        if (act.hang >= FLIP.ready) { act.cut = act.t; worldCut({ at, plane: wAim.set ? wAim : null }); wAim.on = false; wAim.set = false; wAim.show = 0; }
       }
       // (down: and that is the end of it, a moment after)
       if (act.landed && act.t - act.landed > 0.3) act.dur = act.t;
@@ -2139,7 +2164,7 @@ function createShikigami({ air, world, ruin, fx, fire, scene, camera, walker, en
   // has them in his hand. Each cut but the last burns them (it cannot fell them); the last is a blow.
   // (what his cuts in the air take, each: a little, and a little more each time)
   /** (going over in the air: how long he stays at the top of it making ready, and how long after the cut before he falls) */
-  const FLIP = { ready: 0.62, after: 0.16 };
+  const FLIP = { ready: 0.9, after: 0.16, set: 0.24 };
   const AIR_BURN = (k) => (5 + k) * might();
   const AIR_G = 22, HOLDS = 1.02, CUTS = { swing: [0.3, 0.52, 0.68], backhand: [0.14, 0.38, 0.54], chop: [0.3, 0.55, 0.72] };
   /** Whoever he has is thrown: up so fast, out along `dir` so fast; and goes as a thrown thing goes until let go. */
@@ -2631,7 +2656,11 @@ function createShikigami({ air, world, ruin, fx, fire, scene, camera, walker, en
   // side of him, and everything in it is cut: whatever is built, every tree, and the land itself, every rise that
   // stood above it, whose top is taken off and slides. What is cut off does not hang: it goes at once, and is thrown
   // outward. And the ground under the middle of it is split, as far as the cut reached, in the same instant.
-  const WCUT = { reach: 140, half: 1.5, takes: 70, wide: 1.6, deep: 2.6 };
+  // Where it goes is settled before it goes (`set`: how far through his making ready), and is shown from then: a white
+  // line drawn through the air where the sheet will be (drawAim). The sheet is low: `over` the ground under whoever it is
+  // for, which a jump clears; whoever is over it when it goes, or under it, or beside its fan, is not cut.
+  const WCUT = { reach: 140, half: 1.3, takes: 70, wide: 1.6, deep: 2.6, over: 0.4, set: 0.36, slack: 0.08 };
+  const wAim = { on: false, set: false, tilted: false, c: V(), d: V(), eR: V(), p0: V(), half: 1.3, reach: 140, takes: 70, k: 0, lit: 0, show: 0 };
   let arcT = 9, arcHalf = 1.5, arcReach = 140;
   const arcC = V(), arcA = V(), arcB = V(), arcN = V();
   /**
@@ -2640,21 +2669,43 @@ function createShikigami({ air, world, ruin, fx, fire, scene, camera, walker, en
    * not so far, and it takes less. Everything else of it is the same: what the sheet goes through is cut and does not
    * hang, the ground is scored where the sheet meets it, and its instant on the picture lies along it.
    */
-  function worldCut(o = {}) {
+  /**
+   * Where the cut would go, made now: into `out` (c: where it is from; d: the middle of its fan; eR: across it, the way
+   * the blade goes; p0: through whom). Level: over the ground under whoever it is for, not over their feet, so that one
+   * who has jumped has not carried it up with them; over their feet only if they stand well off the ground.
+   */
+  function cutPlane(o, out) {
     const f = fwd(V()), T = target(), up = V(0, 1, 0), tilted = Boolean(o.at);
-    // (c: where it is from; d: the middle of its fan; eR: across it, the way the blade goes; n: what the sheet faces)
-    let c, d, eR, p0, half = WCUT.half, reach = WCUT.reach, takes = WCUT.takes;
+    out.tilted = tilted;
     if (tilted) {
-      c = o.at.clone(); p0 = T ? V(T.p.x, T.p.y + 1.1, T.p.z) : c.clone().addScaledVector(f, 12).setY(ground(c.x + f.x * 12, c.z + f.z * 12) + 1.1);
-      d = p0.clone().sub(c).normalize();
-      const side = up.clone().cross(d); if (side.lengthSq() < 0.01) side.copy(left(V())); side.normalize();
-      const over = d.clone().cross(side).normalize(), roll = o.roll ?? (Math.random() < 0.5 ? 1 : -1) * (0.5 + 0.5 * Math.random());
-      eR = side.multiplyScalar(-Math.cos(roll)).addScaledVector(over, Math.sin(roll)).normalize();
-      half = 0.8; reach = 110; takes = 30;
+      out.c.copy(o.at);
+      if (T) out.p0.set(T.p.x, T.p.y + 1.1, T.p.z); else out.p0.copy(out.c).addScaledVector(f, 12).setY(ground(out.c.x + f.x * 12, out.c.z + f.z * 12) + 1.1);
+      out.d.copy(out.p0).sub(out.c).normalize();
+      const side = up.clone().cross(out.d); if (side.lengthSq() < 0.01) side.copy(left(V())); side.normalize();
+      const over = out.d.clone().cross(side).normalize(), roll = o.roll ?? (Math.random() < 0.5 ? 1 : -1) * (0.8 + 0.4 * Math.random());
+      out.eR.copy(side).multiplyScalar(-Math.cos(roll)).addScaledVector(over, Math.sin(roll)).normalize();
+      out.half = 0.8; out.reach = 110; out.takes = 30;
     } else {
-      const h = clamp((T ? T.p.y + 1.1 : me.pos.y + 2.5) - me.pos.y, 1.0, 6);
-      c = V(me.pos.x, me.pos.y + h, me.pos.z); d = f.clone(); eR = left(V()).negate(); p0 = T ? V(T.p.x, c.y, T.p.z) : c.clone().addScaledVector(f, 9);
+      let y = me.pos.y + 2.5;
+      if (T) { const g = ground(T.p.x, T.p.z); y = (T.p.y - g < 2.4 ? g : T.p.y) + WCUT.over; }
+      const h = clamp(y - me.pos.y, WCUT.over, 6);
+      out.c.set(me.pos.x, me.pos.y + h, me.pos.z); left(out.eR).negate();
+      if (T) out.p0.set(T.p.x, y, T.p.z); else out.p0.copy(out.c).addScaledVector(f, 9);
+      // (level, where they are not far over him or under him; else it leans up or down to them, and goes through at the
+      // same height over their ground)
+      const flat = Math.max(3, Math.hypot(out.p0.x - out.c.x, out.p0.z - out.c.z)), pitch = clamp(Math.atan2(out.p0.y - out.c.y, flat), -0.5, 0.5);
+      out.d.copy(f).multiplyScalar(Math.cos(pitch)); out.d.y = Math.sin(pitch);
+      out.half = WCUT.half; out.reach = WCUT.reach; out.takes = WCUT.takes;
     }
+    return out;
+  }
+  const planeNow = { tilted: false, c: V(), d: V(), eR: V(), p0: V(), half: 1.3, reach: 140, takes: 70 };
+  function worldCut(o = {}) {
+    // (as it was settled and shown, if it was; else as it would go now)
+    const pl = o.plane ?? cutPlane(o, planeNow), tilted = pl.tilted, up = V(0, 1, 0);
+    // (c: where it is from; d: the middle of its fan; eR: across it, the way the blade goes; n: what the sheet faces)
+    const c = pl.c.clone(), d = pl.d.clone(), eR = pl.eR.clone(), p0 = pl.p0.clone(), half = pl.half, reach = pl.reach, takes = pl.takes;
+    const f = tilted ? fwd(V()) : d.clone().setY(0).normalize();
     const n = eR.clone().cross(d).normalize();
     const e1 = d.clone().multiplyScalar(Math.cos(half)).addScaledVector(eR, -Math.sin(half)), e2 = d.clone().multiplyScalar(Math.sin(half)).addScaledVector(eR, Math.cos(half));
     arcC.copy(c); arcA.copy(e1); arcB.copy(e2); arcN.copy(n); arcT = 0; arcHalf = half; arcReach = reach;
@@ -2666,7 +2717,10 @@ function createShikigami({ air, world, ruin, fx, fire, scene, camera, walker, en
       if (!entities.hostile(me, e)) continue;
       const v = tmp.copy(e.pos).sub(c), s1 = v.dot(n), s2 = s1 + e.height * n.y, far = v.length();
       const along = v.dot(d), across = v.dot(eR), ang = Math.atan2(Math.abs(across), along);
-      if (far < reach && ang < half + 0.05 && (s1 * s2 <= 0 || Math.min(Math.abs(s1), Math.abs(s2)) < 0.3)) e.takes({ kind: 'blow', phenomenon: 'slash', big: true, amount: takes * might(), at: c, dir: V(v.x, 0, v.z).normalize(), push: 26, lift: 9, from: me });
+      // (cut: only whom the sheet goes through, between their feet and their head, and by more than a hand's breadth;
+      // one who is over it, having jumped, or under it, or outside its fan, is not, however near)
+      const lo = Math.min(s1, s2) + WCUT.slack, hi = Math.max(s1, s2) - WCUT.slack;
+      if (far < reach && ang < half && lo < 0 && hi > 0) e.takes({ kind: 'blow', phenomenon: 'slash', big: true, amount: takes * might(), at: c, dir: V(v.x, 0, v.z).normalize(), push: 26, lift: 9, from: me });
     }
     // (every tree in it shakes as it goes through)
     for (const tr of world.trees) { if (!tr) continue; const v = tmp.set(tr.x - c.x, 0, tr.z - c.z), far = v.length() || 1; if (far < reach && v.dot(d) / far > Math.cos(half)) { tr.shake = 1; world.treeChanged(tr); } }
@@ -3498,6 +3552,8 @@ function createShikigami({ air, world, ruin, fx, fire, scene, camera, walker, en
     drawn(place, k, kind = 'gravity', round = 3) { drawTo(place, k * adapt.resist(kind), round, kind); },
     /** Walking through the Shrine (0 to 1, eased): the Shrine's cuts in the air are drawn faint for as long (main.js). */
     get marching() { return march.k; },
+    /** For the tools: where the world-cutting slash is going to go, as it is shown. */
+    get cutAim() { return { on: wAim.on, set: wAim.set, tilted: wAim.tilted, k: +wAim.k.toFixed(2), lit: +wAim.lit.toFixed(2), y: +wAim.c.y.toFixed(2), show: +wAim.show.toFixed(2), c: wAim.c.toArray(), d: wAim.d.toArray(), eR: wAim.eR.toArray(), p0: wAim.p0.toArray() }; },
     /** The slab he threw, in the air and not held (null: none), for whatever would catch it (sky.js). */
     get rock() { return thrown.on && !thrown.held && !thrown.caught ? rockThing : null; },
     /** For the tools: the eye's picture of the walk now, and how many it has had. */
@@ -3554,6 +3610,7 @@ function createShikigami({ air, world, ruin, fx, fire, scene, camera, walker, en
       if (phase !== 'summon' && rocks.visible && warmFor <= 0) lift(realDt, false, 0);
       arcT += realDt;
       if (arcT < 0.9) drawArc(arcT); else arc.visible = false;
+      drawAim(realDt);
       // (and with him all that goes with him, unlit or of no size: the stones' shadow, the pool, and the light of his
       // blade and wheel were each built when first seen, and the view stopped for a tenth of a second in mid-fight)
       if (warmRest) {
@@ -3907,6 +3964,39 @@ function createShikigami({ air, world, ruin, fx, fire, scene, camera, walker, en
     }
     slab.position.copy(thrown.p); slab.rotation.x += thrown.spin.x * dt; slab.rotation.y += thrown.spin.y * dt; slab.rotation.z += thrown.spin.z * dt;
     if (Math.random() < 20 * dt) fx.spawn({ kind: 2, x: thrown.p.x, y: thrown.p.y, z: thrown.p.z, life: 1, size: [0.6, 1.6], colour: [0.5, 0.44, 0.36], alpha: 0.3 });
+  }
+  /**
+   * Where the world-cutting slash is going to go, drawn: arcs of the sheet, about where it is from. The chief of them
+   * through whoever it is for; one nearer him and one further, fainter (level only). Drawn out from the side his blade
+   * starts on as he makes ready; settled, it is whole, burns white, and a head of light runs down it and is at its end
+   * as he cuts. Left off in the middle (he was struck out of it), it goes out.
+   */
+  function drawAim(realDt) {
+    const k = act?.kind, mine = (k === 'worldcut' || k === 'flip') && wAim.on;
+    if (!mine) { wAim.on = false; wAim.set = false; }
+    wAim.show = mine ? Math.min(1, wAim.show + realDt * 7) : Math.max(0, wAim.show - realDt * 6);
+    if (wAim.show <= 0) { aimLine.visible = false; return; }
+    const A = wAim, p = aimGeo.attributes.position, eye = camera.position;
+    const e1 = tmp.copy(A.d).multiplyScalar(Math.cos(A.half)).addScaledVector(A.eR, -Math.sin(A.half)), e2 = tmp2.copy(A.d).multiplyScalar(Math.sin(A.half)).addScaledVector(A.eR, Math.cos(A.half));
+    const r0 = clamp(A.p0.distanceTo(A.c), 4, 90);
+    for (let j = 0; j < AIM_S; j++) {
+      const r = j === 0 ? r0 : A.tilted ? 0 : j === 1 ? Math.max(2.5, r0 * 0.5) : r0 + 16;
+      for (let i = 0; i <= AIM_N; i++) {
+        const a = (i / AIM_N) * A.half * 2, ca = Math.cos(a), sa = Math.sin(a), v = (j * (AIM_N + 1) + i) * 2;
+        const dx = e1.x * ca + e2.x * sa, dy = e1.y * ca + e2.y * sa, dz = e1.z * ca + e2.z * sa;
+        const x = A.c.x + dx * r, y = A.c.y + dy * r, z = A.c.z + dz * r;
+        // (along it here, and across it as the eye sees it)
+        const tx = -e1.x * sa + e2.x * ca, ty = -e1.y * sa + e2.y * ca, tz = -e1.z * sa + e2.z * ca;
+        const vx = x - eye.x, vy = y - eye.y, vz = z - eye.z, far = Math.hypot(vx, vy, vz) || 1;
+        let sx = ty * vz - tz * vy, sy = tz * vx - tx * vz, sz = tx * vy - ty * vx; const sl = Math.hypot(sx, sy, sz) || 1;
+        const wide = r > 0 ? (0.035 + 0.02 * far) / sl : 0; sx *= wide; sy *= wide; sz *= wide;
+        p.setXYZ(v, x - sx, y - sy, z - sz); p.setXYZ(v + 1, x + sx, y + sy, z + sz);
+      }
+    }
+    p.needsUpdate = true; aimLine.visible = true;
+    const u = aimMat.uniforms;
+    u.uTrace.value = A.k * 1.04; u.uLock.value = A.set ? 1 : 0; u.uHead.value = A.set ? A.lit : -1;
+    u.uPower.value = A.show * (A.set ? 1.5 + 1.2 * A.lit : 1.15);
   }
   function drawArc(k) {
     const R = arcReach, inner = R * (0.55 + 0.4 * smooth(k, 0, 0.5)), p = arcGeo.attributes.position;

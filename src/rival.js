@@ -551,7 +551,7 @@ export function createRival({ air, world, fx, fire, ruin, scene, camera, walker,
     /** Its own Hollow Purple (a Cleave cuts it in two: cutBy), ward, Zoltraak and domain. */
     get purple() { return purple; }, get guard() { return guard; }, get zoltraak() { return zolt; }, get domain() { return domain; },
     /** A beam of theirs passes from a to b (great: the great one): if it passes by it, its ward flares. */
-    passedBy(a, b, great) { if (present && near(a, b, chest0).d < (great ? 2.6 : 1.1)) warded(great ? 30 : 4, great ? 'great' : null, 1); },
+    passedBy(a, b, great) { if (present && near(a, b, chest0).d < (great ? 2.6 : 1.1)) warded(great ? 18 : 2.5, great ? 'great' : null, 1); },
     /** What it is casting now (null: nothing), for whoever watches. */
     get casting() { return cast; },
     /** Whether it is dashing out of the way of something. */

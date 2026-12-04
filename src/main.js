@@ -524,7 +524,7 @@ function foeFor(kind, hard = 10) {
       const l = Math.hypot(v.x, v.z);
       bossOf().harm(kind, 0, null, l > 0.01 ? new THREE.Vector3(v.x / l, 0, v.z / l) : null, l * 0.55, v.y > 6 && l > 0.01 ? v.y * 0.45 : 0);
     },
-    pull(v, dt) { if (!bossHit()) return rival?.pull(v, dt); const l = v.length(); if (l > 0.01 && dt > 0) bossOf().harm('blue', l * dt * 1.2, null, v.clone().divideScalar(l), l * dt * 1.2); },
+    pull(v, dt) { if (!bossHit()) return rival?.pull(v, dt); const l = v.length(); if (l > 0.01 && dt > 0) bossOf().harm('blue', l * dt * 0.7, null, v.clone().divideScalar(l), l * dt * 1.2); },
     warded(n, key, gap) {
       if (!bossHit()) return rival?.warded(n, key, gap);
       const c = mhMid(), much = n * hard;
@@ -583,7 +583,7 @@ function oldSpells(dt) {
   // as flat as paper the first time, and less each time he learns it: mahoraga.js `flatten`)
   if (fell) {
     const G = blueMoon.ground, reach = blueMoon.radius * 1.4 + 7, d = Math.hypot(feet.x - G.x, feet.z - G.z) - wide;
-    if (d < reach) { const k = 1 - Math.max(0, d) / reach; if (E) { B.harm('blue', 700 * k, G.clone(), from(G), 9 * k, 0, Math.min(1, k * 1.6)); impact.hit(mid, 0.12); } else { R.warded?.(45 * k, 'blue', 0); R.knock(from(G).multiplyScalar(14).setY(6)); } }
+    if (d < reach) { const k = 1 - Math.max(0, d) / reach; if (E) { B.harm('blue', 420 * k, G.clone(), from(G), 9 * k, 0, Math.min(1, k * 1.6)); impact.hit(mid, 0.12); } else { R.warded?.(27 * k, 'blue', 0); R.knock(from(G).multiplyScalar(14).setY(6)); } }
   }
   // Zenith's sun come down: all it burns is in its circle, and whoever stands in that is burnt, thrown, and pressed
   // flat under it (Mahoraga: as annihilation, which is what a sun landing on him is)
@@ -845,7 +845,7 @@ if (rival && life) {
   addEventListener('keydown', (e) => { if (e.code === 'KeyB') { rival.dummy = !rival.dummy; life.dummy = rival.dummy; } });
 }
 if (gojo) { gojo.target = () => { const m = mhAim(0.3); if (m) return m; if (!rival?.present) return null; const c = new THREE.Vector3(rival.feet.x, rival.feet.y + 1.1, rival.feet.z), f = new THREE.Vector3(); camera.getWorldDirection(f); return c.clone().sub(camera.position).normalize().dot(f) > Math.cos(0.3) ? c : null; }; gojo.rival = foeFor('red', 10); gojo.bolts = () => [spells.bolts, rival?.bolts ?? []]; if (zoltraak) zoltraak.sink = (p) => gojo.sink(p) ?? sky?.sink(p) ?? null; if (rival) rival.zoltraak.sink = (p) => gojo.sink(p) ?? sky?.sink(p) ?? null; }
-if (zoltraak && rival) { zoltraak.block = (a, b) => { const i = rival.guard.between(a, b, 1); return i >= 0 ? { at: rival.guard.where(i, new THREE.Vector3()), n: rival.guard.normal(i, new THREE.Vector3()) } : null; }; zoltraak.passed = (a, b, great) => { if (mhOut()) { const c = mhMid(), ab = b.clone().sub(a), t = Math.max(0, Math.min(1, c.clone().sub(a).dot(ab) / Math.max(1e-6, ab.lengthSq()))); if (a.clone().addScaledVector(ab, t).distanceTo(c) < (great ? 3.6 : 2.4)) { bossOf().harm('zoltraak', great ? 200 : 16, c, ab.setY(0).normalize(), great ? 8 : 0.5); } } return rival.passedBy(a, b, great); }; zoltraak.pierce = (p, r) => rival.guard.ball(p, r); zoltraak.target = () => { const m = mhAim(0.22); if (m) return m; if (!rival.present) return null; const c = new THREE.Vector3(rival.feet.x, rival.feet.y + 1.1, rival.feet.z), f = new THREE.Vector3(); camera.getWorldDirection(f); return c.clone().sub(camera.position).normalize().dot(f) > Math.cos(0.22) ? c : null; }; }
+if (zoltraak && rival) { zoltraak.block = (a, b) => { const i = rival.guard.between(a, b, 1); return i >= 0 ? { at: rival.guard.where(i, new THREE.Vector3()), n: rival.guard.normal(i, new THREE.Vector3()) } : null; }; zoltraak.passed = (a, b, great) => { if (mhOut()) { const c = mhMid(), ab = b.clone().sub(a), t = Math.max(0, Math.min(1, c.clone().sub(a).dot(ab) / Math.max(1e-6, ab.lengthSq()))); if (a.clone().addScaledVector(ab, t).distanceTo(c) < (great ? 3.6 : 2.4)) { bossOf().harm('zoltraak', great ? 120 : 10, c, ab.setY(0).normalize(), great ? 8 : 0.5); } } return rival.passedBy(a, b, great); }; zoltraak.pierce = (p, r) => rival.guard.ball(p, r); zoltraak.target = () => { const m = mhAim(0.22); if (m) return m; if (!rival.present) return null; const c = new THREE.Vector3(rival.feet.x, rival.feet.y + 1.1, rival.feet.z), f = new THREE.Vector3(); camera.getWorldDirection(f); return c.clone().sub(camera.position).normalize().dot(f) > Math.cos(0.22) ? c : null; }; }
 if (rival) addEventListener('keydown', (e) => { if (e.code === 'KeyN' && document.pointerLockElement) rival.toggle(); });
 fitting.push(() => post.resize());
 lap('staff');
