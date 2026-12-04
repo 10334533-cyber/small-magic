@@ -13,6 +13,7 @@ const WAYS = [
   { name: 'lize', path: ['Fight a boss', 'Sister Lize', 'The Vale'], foe: 'lize' },
   { name: 'king', path: ['Fight a boss', 'Gilgamesh', 'Shibuya by night'], foe: 'king' },
   { name: 'briar', path: ['Fight a boss', 'Brother Ansel', 'The Vale'], foe: 'briar' },
+  { name: 'carmilla', path: ['Fight a boss', 'Carmilla', 'The meadow'], foe: 'carmilla' },
   { name: 'rival', path: ['Rival', 'Shibuya by night'] },
   { name: 'sandbox', path: ['Sandbox', 'The meadow'] },
 ].filter((w) => !only.length || only.includes(w.name));

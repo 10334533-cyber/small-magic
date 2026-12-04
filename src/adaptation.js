@@ -32,6 +32,7 @@ export const PHENOMENA = {
   treasure: { name: 'The Treasury' }, sickle: { name: 'The Sickle' }, parting: { name: 'The Parting' },
   // (the Penitent's: his canes and his thorned hand; and what comes up out of the ground)
   briar: { name: 'The Briar' }, thicket: { name: 'The Thicket' },
+  blood: { name: 'The Blood' }, masquerade: { name: 'The Masquerade' },
 };
 /** How much of a phenomenon still reaches it, at each step it has taken toward it. */
 export const RESIST = [1, 0.5, 0.24, 0.07, 0];

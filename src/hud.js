@@ -51,6 +51,8 @@ const EMBLEMS = {
   // (the king's: his crown, and a stone over each of its points)
   // (the Penitent's: a ring of cane, thorns standing out of it, and a rose in it)
   briar: [{ d: 'M0 -8.2 A8.2 8.2 0 1 0 0.01 -8.2 Z M0 -6.4 A6.4 6.4 0 1 1 -0.01 -6.4 Z', fill: true }, { d: 'M0 -8 L1.2 -12 L2.4 -7.6 Z M7 -4.2 L11 -5.4 L7.8 -2.2 Z M8 2 L11.6 4.2 L7.2 4.2 Z M2.6 7.6 L3 11.8 L0.4 8.2 Z M-4 7.2 L-6.6 10.6 L-5.8 6 Z M-8 1.6 L-12 1.4 L-8.2 -0.8 Z M-6.2 -5.2 L-9.4 -8 L-4.8 -6.6 Z', fill: true }, { d: 'M0 -3 A3 3 0 1 0 0.01 -3 Z', fill: true }],
+  // (Carmilla's: a drop of blood, and a crown of three thorns over it)
+  carmilla: [{ d: 'M0 -3.4 C3.4 0.8 5.8 3.2 5.8 6.0 C5.8 9.2 3.2 11.2 0 11.2 C-3.2 11.2 -5.8 9.2 -5.8 6.0 C-5.8 3.2 -3.4 0.8 0 -3.4 Z', fill: true }, { d: 'M-7 -5.4 L-4.6 -11 L-2.4 -5.4 Z M-2 -6 L0 -12.4 L2 -6 Z M2.4 -5.4 L4.6 -11 L7 -5.4 Z', fill: true }],
   king: [{ d: 'M-8.6 5.4 L-9.6 -5.2 L-4.8 0.4 L0 -8.4 L4.8 0.4 L9.6 -5.2 L8.6 5.4 Z', fill: true }, { d: 'M-8.6 8.4 H8.6', thin: true }, { d: 'M-9.6 -7.6 A1.2 1.2 0 1 0 -9.6 -5.2 A1.2 1.2 0 1 0 -9.6 -7.6 Z M0 -10.8 A1.2 1.2 0 1 0 0 -8.4 A1.2 1.2 0 1 0 0 -10.8 Z M9.6 -7.6 A1.2 1.2 0 1 0 9.6 -5.2 A1.2 1.2 0 1 0 9.6 -7.6 Z', fill: true }],
   // pillars of rock out of the ground
   earth: [{ d: 'M-9.6 8.4 H9.6' }, { d: 'M-6.6 8.4 L-5.8 -0.6 L-3.6 -2.8 L-2.6 8.4 Z M-1.6 8.4 L-1 -6.8 L1.4 -9.2 L2.4 8.4 Z M3.4 8.4 L4.2 0.6 L6.2 -1.4 L6.8 8.4 Z', fill: true }],

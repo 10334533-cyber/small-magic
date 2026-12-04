@@ -1,5 +1,5 @@
 // The way in. Before anything of the world is made, whoever plays is asked what they have come for: one of the four
-// to be fought (Mahoraga, Sister Lize, Gilgamesh, Brother Ansel), the rival, or the sandbox and its target dummy; and
+// to be fought (Mahoraga, Sister Lize, Gilgamesh, Brother Ansel, Carmilla), the rival, or the sandbox and its target dummy; and
 // then where: the meadow, the Vale, Shibuya by night. Only then is the game itself loaded (main.js), once, and
 // straight into what was chosen: the choice is written into the address (?sandbox&mode=…&boss=…&map=…), which is
 // all main.js and place.js know of it, so that the page loaded again comes back to the same fight.
@@ -13,7 +13,7 @@ import { createMenu } from './menu.js';
 import { COFFEE, CREDITS, NAME, coffeePage, copyLink, followPage } from './about.js';
 
 const STRAIGHT = ['sandbox', 'duel', 'capture', 'patch-test', 'nowizard', 'shot', 'nopad', 'nosound', 'nomusic', 'asleep'];
-const BOSSES = [['mahoraga', 'Mahoraga', 'he adapts to every attack he survives'], ['lize', 'Sister Lize', 'the Ember Veil'], ['king', 'Gilgamesh', 'the golden king'], ['briar', 'Brother Ansel', 'the Penitent']];
+const BOSSES = [['mahoraga', 'Mahoraga', 'he adapts to every attack he survives'], ['lize', 'Sister Lize', 'the Ember Veil'], ['king', 'Gilgamesh', 'the golden king'], ['briar', 'Brother Ansel', 'the Penitent'], ['carmilla', 'Carmilla', 'of the Crimson Court']];
 const PLACES = [['meadow', 'The meadow', 'where it began', 'Waking the meadow'], ['vale', 'The Vale', 'two kilometres of country', 'Waking the Vale'], ['shibuya', 'Shibuya by night', 'a city to break', 'Waking Shibuya']];
 const GRADES = ['auto', 'low', 'medium', 'high'];
 const kept = (k, d) => { try { return JSON.parse(localStorage.getItem(k) ?? 'null') ?? d; } catch { return d; } };
@@ -32,7 +32,7 @@ function ask() {
     const pages = {
       main: () => ({
         lines: [
-          { do: 'boss', text: 'Fight a boss', value: 'four of them' },
+          { do: 'boss', text: 'Fight a boss', value: 'five of them' },
           { do: 'rival', text: 'Rival', value: 'a sorcerer with your spells' },
           { do: 'sandbox', text: 'Sandbox', value: 'a target dummy and every spell' },
           { do: 'settings', text: 'Settings' },
@@ -62,7 +62,7 @@ function ask() {
       coffee: () => coffeePage(copied),
       follow: () => followPage(copied),
     };
-    // The picture behind it is whoever of the four is pointed at; and, once one is chosen, that one, through the
+    // The picture behind it is whoever of them is pointed at; and, once one is chosen, that one, through the
     // choosing of the place and the loading after it. (Sister Lize's is the cover's own, which is there under the rest.)
     const title = document.getElementById('title'), art = document.getElementById('art'), arts = {};
     const make = (k) => { if (k && k !== 'lize' && !arts[k]) { const e = arts[k] = document.createElement('div'); e.className = 'art'; e.style.backgroundImage = `url(ui/boss-${k}.webp)`; art.after(e); void e.offsetWidth; } };
@@ -74,7 +74,7 @@ function ask() {
       done(what);
     };
     const menu = createMenu({
-      root, name: `<span class="logo" role="img" aria-label="${NAME}"></span>`, under: 'spells, a rival, and four bosses', pages,
+      root, name: `<span class="logo" role="img" aria-label="${NAME}"></span>`, under: 'spells, a rival, and five bosses', pages,
       marked: (l, page) => { if (!title) return; if (page === 'boss') for (const [k] of BOSSES) make(k); show(page === 'boss' ? l?.foe ?? null : page === 'where' && mode === 'boss' ? boss : null); },
       act: (l, page) => {
         const a = l.do;

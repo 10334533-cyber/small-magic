@@ -3,8 +3,8 @@
 // addresses). `tools/texts.mjs` goes through the game with Chinese chosen and lists what is still in English.
 export const WORDS = {
   // ---- the way in ----
-  'spells, a rival, and four bosses': '法术、对手与四位首领',
-  'Fight a boss': '挑战首领', 'four of them': '共四位',
+  'spells, a rival, and five bosses': '法术、对手与五位首领',
+  'Fight a boss': '挑战首领', 'five of them': '共五位',
   'Rival': '对手', 'a sorcerer with your spells': '与你使用同样法术的术师',
   'Sandbox': '沙盒', 'a target dummy and every spell': '一个木桩，以及全部法术',
   'Settings': '设置', 'Credits': '制作人员', 'Follow the development': '关注开发动态', 'Buy me a coffee': '请我喝杯咖啡',
@@ -13,6 +13,7 @@ export const WORDS = {
   'Sister Lize': '莉泽修女', 'the Ember Veil': '余烬之纱',
   'Gilgamesh': '吉尔伽美什', 'the golden king': '黄金之王',
   'Brother Ansel': '安塞尔修士', 'the Penitent': '悔罪者',
+  'Carmilla': '卡蜜拉', 'of the Crimson Court': '绯红宫廷之主',
   'The meadow': '草原', 'where it began': '一切开始的地方',
   'The Vale': '河谷', 'two kilometres of country': '两公里的原野',
   'Shibuya by night': '夜之涩谷', 'a city to break': '一座任你破坏的城市',
@@ -43,7 +44,7 @@ export const WORDS = {
   'Raising the walls': '正在筑起墙垣', 'Rolling out the grass': '正在铺开草地', 'Setting the stones': '正在安放石块', 'Taking up the staff': '正在拿起法杖',
   'No buildings here: this browser has no WebGPU': '此处没有建筑：当前浏览器不支持 WebGPU',
   'Turn on hardware acceleration in your browser': '请在浏览器中开启硬件加速',
-  'King of Uruk': '乌鲁克之王', 'The Penitent': '悔罪者', 'Ansel': '安塞尔', 'Lize': '莉泽',
+  'King of Uruk': '乌鲁克之王', 'The Penitent': '悔罪者', 'Ansel': '安塞尔', 'Lize': '莉泽', 'The Countess': '女伯爵', 'The Crimson Court': '绯红宫廷',
 
   // ---- the game's menu ----
   'Paused': '已暂停', 'Resume': '继续', 'Controls': '操作说明', 'Leave to the title': '返回标题界面', 'Back to the title': '返回标题界面',
@@ -84,12 +85,15 @@ export const WORDS = {
   'Gilgamesh Defeated': '吉尔伽美什已被击败', 'his treasury is shut': '他的宝库已然关闭',
   'Sister Lize Defeated': '莉泽修女已被击败', 'her vigil is ended': '她的守夜已经结束',
   'The Penitent Absolved': '悔罪者已获赦免', 'the briar is still': '荆棘归于沉寂',
+  'The Court Adjourned': '宫廷休会', 'the countess sleeps': '女伯爵已安眠',
+  'Carmilla · The Countess': '卡蜜拉 · 女伯爵', 'Carmilla · The Crimson Court': '卡蜜拉 · 绯红宫廷',
   'Eight-Handled Sword Divergent Sila Divine General Mahoraga': '八握剑异戒神将魔虚罗',
   // (the words said as each is called)
   'With this treasure, I summon…': '以此宝物，我召唤……', 'Eight-Handled Sword': '八握剑', 'Divergent Sila Divine General': '异戒神将',
   'A sister keeps her vigil…': '一位修女守着长夜……', '…in ash, by one small flame.': '……在灰烬里，伴着一簇小小的火苗。', 'Kindle.': '燃起吧。',
   'Every treasure under heaven…': '普天之下的一切珍宝……', '…has one keeper.': '……只有一位主人。', 'Kneel.': '跪下。',
   'I kept the fast forty years…': '我守斋四十年……', '…and it grew in me.': '……它却在我体内生长。', 'Forgive me.': '宽恕我。', 'Hortus conclusus.': '此乃紧闭之园。',
+  'The court is in session…': '宫廷开席……', '…and its lady is thirsty.': '……而它的女主人渴了。', 'Kneel.': '跪下。', 'Shall we dance?': '共舞一曲？',
   // (Mahoraga's spell, once he is theirs)
   'Hold through the four lines to call him': '按住直到念完四句咒文，将他召来',
   'Hold: the ritual, and yours will fight it': '按住：调伏仪式，你的魔虚罗将迎战', 'right button: yours': '右键：你的魔虚罗',
@@ -117,7 +121,7 @@ export const WORDS = {
   'Singularity': '奇点', 'Tornado': '龙卷', 'Zenith': '天顶', 'Doom': '末日', 'Colossus': '巨像',
   // ---- what Mahoraga learns ----
   'Annihilation': '湮灭', 'Ash Hands': '灰烬之手', 'Black Cuts': '黑斩', 'Blast': '爆炸', 'Blows': '殴打', 'Chains': '锁链', 'Cloth of the Sky': '天空之布', 'Compline': '夜祷',
-  'Embers': '余烬', 'Flying Cuts': '飞斩', 'Gravity': '重力', 'Sky': '天空', 'Stopped time': '停止的时间', 'The Bident': '双叉戟', 'The Briar': '荆棘', 'The Cleave': '捌',
+  'Embers': '余烬', 'Flying Cuts': '飞斩', 'Gravity': '重力', 'Sky': '天空', 'Stopped time': '停止的时间', 'The Bident': '双叉戟', 'The Blood': '鲜血', 'The Briar': '荆棘', 'The Masquerade': '假面舞会', 'The Cleave': '捌',
   'The Parting': '天地开辟', 'The Shrine': '御厨子', 'The Sickle': '镰剑', 'The Stand': '替身', 'The Thicket': '荆丛', 'The Treasury': '宝库', 'Vespers': '晚祷',
 
   // ---- the spells: what each is ----
@@ -152,6 +156,9 @@ export const WORDS = {
   'Watch the wheel. Change your attack when it turns.': '盯住法轮。它一转，就换一种攻击。',
   'Watch where the seals point. Never stand still. Jump his ring.': '看清法印指向哪里。绝不要站着不动。跳过他的光环。',
   'Do not let it take hold of you. Strike him while he has you. Never stand before the club.': '别让它缠住你。被他抓住时就狠狠打他。绝不要站在棍棒前面。',
+  'Watch the marks on the ground: move when they stop following you. At the ball, the dancer with red eyes is her. Strike her when she bows.': '留意地上的印记：它们一停止跟随你，就立刻移开。舞会上，红眼的舞者就是她。趁她行礼时出手。',
+  'Carmilla of the Crimson Court, a countess of the old blood. She does not hurry. Claws like a waltz, a lunge with a blade of blood, needles thrown one after another, spears raining on marked ground; hit her hard and she turns to mist and stands somewhere else. At half life the Crimson Court begins: she holds a chalice, and the blood in it fights for her: streams that lash at marked ground, spears of it down a marked lane, crescents thrown along the ground, and a bite that heals her. She also waltzes at you with a masked partner. Her domain is the Masquerade: a closed ballroom under a red moon, and a court of masked dancers she hides among. Find her and strike her to break it.': '绯红宫廷的卡蜜拉，古老血族的女伯爵。她从不着急。利爪如华尔兹，以血刃突刺，血针一根接一根掷出，血矛落在被标记的地面上；重创她，她便化作雾气，出现在别处。生命减半时，绯红宫廷开启：她手持圣杯，杯中之血为她而战：血流抽向被标记的地面，血矛沿标记的直线刺出，贴地掷出的血月斩，还有能为她疗伤的吸血一咬。她还会与一位戴面具的舞伴跳着华尔兹向你旋来。她的领域是假面舞会：红月之下一座封闭的舞厅，她就藏身在满场戴面具的舞者之中。找出她并击中她，领域便会破碎。',
+  'Hold through the words to call her': '按住直到念完咒文，将她召来',
   'Watch the ground under you. When it glows, move.': '留意脚下的地面。它一发光，就走开。',
   // (what the wizard wrote in its margins)
   'Hot Ball': '热球', 'no.': '不行。', 'Fwoosh': '呼啦', 'NO.': '绝对不行。', 'NOT at the hedge!!': '不许对着树篱！！', '(there is no hedge now.)': '（现在没有树篱了。）',

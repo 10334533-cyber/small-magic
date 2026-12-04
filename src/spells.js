@@ -49,6 +49,8 @@ export const SPELLS = [
   { key: 'king', name: 'Gilgamesh', colour: '#f0c35a', pour: false, sides: 8, art: false, says: 'Gilgamesh, king of Uruk, the golden king, keeper of every treasure under heaven. He stands with his arms folded and his treasury is thrown at you out of seals, without a pause: behind him, over you, round you, under you. His chains hold you where you stand; his hand throws you through a seal into what he has made ready. He has eight arms, and shows them a pair at a time as he is hurt: bow and sickle-sword, spear and shield, tablet and mace; each pair makes him faster. Twice he raises Uruk about you, and none leave it; and at the last he parts heaven from earth along a lane of light.', cast: 'Hold through the three lines to call him; let go sooner and nothing comes; strike him hard while he holds his blade up, and it breaks' },
   // (on the key after that: Brother Ansel, the Penitent: penitent.js)
   { key: 'briar', name: 'Ansel', colour: '#c2182f', pour: false, sides: 5, art: false, says: 'Brother Ansel, the Penitent, of Sister Lize\'s house: he kept its fast forty years, and what he would not feed grew in him. He walks with his hands joined and the briar out of his back fights for him: a cane thrown like a whip, three from three sides, one up out of the ground under you, two round him low. A cane that takes hold of you draws you in, and he feeds, and is mended. Once he kneels, and the ground about you comes up in rings. Brought to half he stops asking to be forgiven, and nothing more comes out of the ground: ten canes, four of them legs that carry him and hang him in the air; his thorned hand; three canes bound into a club that throws you a long way; a cane that takes you from far off and whirls you, or draws you up to be struck from place to place in the air. Twice he binds six into one great club and holds it over him.', cast: 'Hold through the three lines to call him; let go sooner and nothing comes; strike him hard while he has you, while he kneels or while he holds his great club up, and it breaks; stand between the rings; be out from before the club' },
+  // (and after him: Carmilla of the Crimson Court, and her Masquerade: carmilla.js)
+  { key: 'carmilla', name: 'Carmilla', colour: '#b3122c', pour: false, sides: 6, art: false, says: 'Carmilla of the Crimson Court, a countess of the old blood. She does not hurry. Claws like a waltz, a lunge with a blade of blood, needles thrown one after another, spears raining on marked ground; hit her hard and she turns to mist and stands somewhere else. At half life the Crimson Court begins: she holds a chalice, and the blood in it fights for her: streams that lash at marked ground, spears of it down a marked lane, crescents thrown along the ground, and a bite that heals her. She also waltzes at you with a masked partner. Her domain is the Masquerade: a closed ballroom under a red moon, and a court of masked dancers she hides among. Find her and strike her to break it.', cast: 'Hold through the words to call her' },
   // (the first spells of the game this one was made from, carried again: in the book, to be put on a key)
   { key: 'fire', name: 'Fire', colour: '#ff7a1c', pour: false, sides: 3, art: 1, says: 'A bolt that bursts where it lands, and sets light to what will burn.', cast: 'Hold for a ball of it, let go to throw' },
   { key: 'frost', name: 'Frost', colour: '#9fe6ff', pour: true, sides: 6, art: 2, says: 'Cold that whitens the grass, puts out fire, and freezes water hard enough to walk on.', cast: 'Hold to pour it' },
@@ -74,7 +76,7 @@ export const COOL = { slash: 0.7, sky: 5, skybreak: 4, zoltraak: 2, great: 20, c
 /** The other button's spell, for each that has one (it waits on its own). */
 const ALT = { sky: 'skybreak', cleave: 'slash', zoltraak: 'great', barrier: 'sphere', red: 'redshot' };
 
-export function createSpells({ briar = null, king = null, lize = null, barrage = null, mahoraga = null, entities = null, blueMoon = null, world, air, fx, fire, staff, beam, ruin, blast, hole, twister, time, cleave, giant, purple, domain, barrier, zoltraak, grid, gojo, earth, camera, walker, dom, onSelect, carried = null, onBar = null, own = () => true, zenith = null, doom = null }) {
+export function createSpells({ carmilla = null, briar = null, king = null, lize = null, barrage = null, mahoraga = null, entities = null, blueMoon = null, world, air, fx, fire, staff, beam, ruin, blast, hole, twister, time, cleave, giant, purple, domain, barrier, zoltraak, grid, gojo, earth, camera, walker, dom, onSelect, carried = null, onBar = null, own = () => true, zenith = null, doom = null }) {
   // (Zenith's sun in hand: zenith.js; Doom's hole held open: doom.js)
   let noon = false, dooming = false;
   const U = air.uniforms, rnd = fx.rnd, cols = SPELLS.map((s) => new THREE.Color(s.colour));
@@ -226,7 +228,7 @@ export function createSpells({ briar = null, king = null, lize = null, barrage =
       if (meleeOn || ((cd[spell.key] ?? 0) > 0 && !busyNow)) down = false;
       // (held or felled by Mahoraga, nothing is cast: but the words go on being said)
       if (mahoraga?.locked && !(spell.key === 'mahoraga' && mahoraga.phase === 'ritual')) down = false;
-      if (lize?.locked || king?.locked || briar?.locked) down = false;
+      if (lize?.locked || king?.locked || briar?.locked || carmilla?.locked) down = false;
       if (meleeOn || (ALT[spell.key] && (cd[ALT[spell.key]] ?? 0) > 0)) altNow = false;
       const before = { z: zoltraak?.phase, c: cleave?.phase, b: barrier?.phase, d: domain?.phase, t: time?.phase, e: Boolean(earth?.drawing), bo: Boolean(gojo?.blueOpen) };
       camera.getWorldDirection(dir);
@@ -381,6 +383,11 @@ export function createSpells({ briar = null, king = null, lize = null, barrage =
         // the Penitent: held, the words are said; at the last, he is called (penitent.js)
         briar.hold(down && (cooldown <= 0 || briar.phase === 'ritual'), dt, realDt, walker.feet, walker.yaw, hit.none ? null : hit.point);
         if (briar.phase === 'ritual') { const c = briar.charge; power = 1.1 + 1.2 * c; circle = 0.3 + 0.7 * c; target = walker.feet; seal = 0.4 + 0.6 * c; U.uSeal.value.z = 1.6 + 4 * c; }
+        hold = 0;
+      } else if (spell.key === 'carmilla' && carmilla) {
+        // Carmilla: held, the words are said; at the last, she is called (carmilla.js)
+        carmilla.hold(down && (cooldown <= 0 || carmilla.phase === 'ritual'), dt, realDt, walker.feet, walker.yaw, hit.none ? null : hit.point);
+        if (carmilla.phase === 'ritual') { const c = carmilla.charge; power = 1.1 + 1.2 * c; circle = 0.3 + 0.7 * c; target = walker.feet; seal = 0.4 + 0.6 * c; U.uSeal.value.z = 1.6 + 4 * c; }
         hold = 0;
       } else if (spell.key === 'king' && king) {
         // Gilgamesh: held, the words are said; at the last, he is called (king.js)

@@ -30,7 +30,7 @@ function material(air, own) {
       .replace('#include <defaultnormal_vertex>', '#include <defaultnormal_vertex>\n  vNw = normalize((vec4(transformedNormal, 0.0) * viewMatrix).xyz); vCol = aCol; vInfo = aInfo; vFuv = aFuv; vRest = position;')
       .replace('#include <project_vertex>', '#include <project_vertex>\n  vWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;');
     s.fragmentShader = AIR + /* glsl */ `
-      uniform float uHit; uniform float uBurn; uniform float uGone; uniform float uFuse; uniform float uAnger; uniform float uEmber; uniform float uArm; uniform sampler2D uFace; uniform vec3 uLight; uniform vec4 uDye;
+      uniform float uHit; uniform float uBurn; uniform float uGone; uniform float uFuse; uniform float uAnger; uniform float uEmber; uniform float uArm; uniform sampler2D uFace; uniform vec3 uLight; uniform vec3 uGlow; uniform vec4 uDye;
       varying vec3 vCol; varying vec2 vInfo; varying vec2 vFuv; varying vec3 vWorld; varying vec3 vNw; varying vec3 vRest;
       ` + s.fragmentShader
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n  normal = directionalLights[0].direction;')
@@ -99,7 +99,7 @@ function material(air, own) {
   c += vec3(1.6, 0.6, 0.15) * fres * uAnger * (0.6 + 0.4 * sin(uNow * 9.0));
   // burning down, at the last: sparks in all of her, rising
   c += vec3(2.2, 0.8, 0.22) * uFuse * pow(aNoise3(vRest * 46.0 - vec3(0.0, uNow * 1.1, 0.0)), 4.0) * 3.0;
-  c += vec3(1.8, 0.8, 0.3) * smoothstep(-0.08, 0.0, uGone * 1.2 - (n3 * 0.6 + n1 * 0.4)) * step(0.001, uGone) * 2.0;
+  c += uGlow * 0.75 * smoothstep(-0.08, 0.0, uGone * 1.2 - (n3 * 0.6 + n1 * 0.4)) * step(0.001, uGone) * 2.0;
   c = mix(c, glowCol * (2.3 + 0.4 * sin(uNow * 2.3)), glow);
   c = mix(c, vec3(1.0, 0.95, 0.86), uHit * 0.7);
   gl_FragColor = vec4(air(c, vWorld), 1.0);`);
@@ -123,18 +123,18 @@ function lineMaterial(air, own) {
 }
 
 // (what is left of her where she was: her shape in ash, its edges alight, burning away upward)
-function ghostMaterial(air, age) {
+function ghostMaterial(air, age, glow) {
   const m = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, depthWrite: false, side: THREE.DoubleSide });
   m.onBeforeCompile = (s) => {
     air.share(s);
-    s.uniforms.uAge = age;
+    s.uniforms.uAge = age; s.uniforms.uGlow = glow;
     s.vertexShader = 'uniform float uAge; varying vec3 vRest;\n' + s.vertexShader.replace('#include <begin_vertex>', 'vec3 transformed = position + normal * 0.012 * uAge + vec3(0.0, 0.1 * uAge * uAge, 0.0); vRest = position;');
-    s.fragmentShader = AIR + 'uniform float uAge; varying vec3 vRest;\n' + s.fragmentShader.replace('#include <opaque_fragment>', /* glsl */ `
+    s.fragmentShader = AIR + 'uniform float uAge; uniform vec3 uGlow; varying vec3 vRest;\n' + s.fragmentShader.replace('#include <opaque_fragment>', /* glsl */ `
   // (eaten from its edges inward and from its feet up, the eating alight)
   float n = aNoise3(vRest * 13.0) * 0.6 + aNoise3(vRest * 37.0 + 2.0) * 0.4, gone = uAge * 1.25 - 0.12 + (1.0 - vRest.y / 1.8) * 0.12 * uAge;
   if (n < gone) discard;
   float edge = 1.0 - smoothstep(0.0, 0.1, n - gone);
-  vec3 c = mix(vec3(0.13, 0.12, 0.13), vec3(2.4, 0.85, 0.2), edge) + vec3(1.2, 0.3, 0.06) * pow(aNoise3(vRest * 60.0 - vec3(0.0, uNow * 1.5, 0.0)), 5.0) * 2.0;
+  vec3 c = mix(vec3(0.13, 0.12, 0.13), uGlow, edge) + uGlow * 0.4 * pow(aNoise3(vRest * 60.0 - vec3(0.0, uNow * 1.5, 0.0)), 5.0) * 2.0;
   gl_FragColor = vec4(c, mix(0.5 * (1.0 - 0.6 * uAge), 1.0, edge));`);
   };
   m.customProgramCacheKey = () => 'lize-ghost';
@@ -273,14 +273,15 @@ export function parseBident(buf, air, own) {
 /**
  * She is stood up from her file. (Another made as she is may be: `url` its file; `face` its face's painting, or none;
  * `held` what it holds, made as her bident is, or none; `scale` how large it stands; `legs` what its legs keep out of
- * them; `tune` how each kind of what swings on it does; `outline` how thick the dark line round it is drawn, m.)
+ * them; `tune` how each kind of what swings on it does; `outline` how thick the dark line round it is drawn, m;
+ * `glow` the colour it is alight in where it goes to ash, and of what it leaves behind it: fire's, unless it is given.)
  */
-export async function loadBody({ air, url = './models/lize.bin', face = './models/lize-face.png', held = './models/lize-bident.bin', scale = SCALE, legs = 'skirt', tune = null, outline = 0.0034, dye = null }) {
+export async function loadBody({ air, url = './models/lize.bin', face = './models/lize-face.png', held = './models/lize-bident.bin', scale = SCALE, legs = 'skirt', tune = null, outline = 0.0034, dye = null, glow = null }) {
   const blank = () => { const t = new THREE.DataTexture(new Uint8Array([0, 0, 0, 0]), 1, 1); t.needsUpdate = true; return t; };
   const [buf, tex] = await Promise.all([fetch(url).then((r) => { if (!r.ok) throw new Error(`${url}: ${r.status}`); return r.arrayBuffer(); }), face ? new THREE.TextureLoader().loadAsync(face) : blank()]);
   tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
   const { head, geo } = parse(buf);
-  const own = { uHit: { value: 0 }, uBurn: { value: 0 }, uGone: { value: 0 }, uFuse: { value: 0 }, uAnger: { value: 0 }, uEmber: { value: 0 }, uArm: { value: 0 }, uFace: { value: tex }, uLight: { value: new THREE.Color(0.56, 0.82, 1.0) }, uLine: { value: outline }, uDye: { value: new THREE.Vector4(...(dye ?? [1, 1, 1, 0])) } };
+  const own = { uHit: { value: 0 }, uBurn: { value: 0 }, uGone: { value: 0 }, uFuse: { value: 0 }, uAnger: { value: 0 }, uEmber: { value: 0 }, uArm: { value: 0 }, uFace: { value: tex }, uGlow: { value: new THREE.Vector3(...(glow ?? [2.4, 0.85, 0.2])) }, uLight: { value: new THREE.Color(0.56, 0.82, 1.0) }, uLine: { value: outline }, uDye: { value: new THREE.Vector4(...(dye ?? [1, 1, 1, 0])) } };
 
   // (her bident, if it is here: with a light of its own, so that it is alight whatever she is)
   let bident = null;
@@ -325,7 +326,7 @@ export async function loadBody({ air, url = './models/lize.bin', face = './model
   const ghosts = Array.from({ length: 8 }, () => {
     const frozen = bones.map(() => { const o = new THREE.Bone(); o.matrixAutoUpdate = false; o.matrixWorldAutoUpdate = false; return o; });
     const skel = new THREE.Skeleton(frozen, skeleton.boneInverses.map((m) => m.clone()));
-    const age = { value: 1 }, skin = new THREE.SkinnedMesh(geo, ghostMaterial(air, age));
+    const age = { value: 1 }, skin = new THREE.SkinnedMesh(geo, ghostMaterial(air, age, own.uGlow));
     skin.bindMode = 'detached'; skin.bind(skel, mesh.bindMatrix); skin.bindMatrixInverse.identity();
     skin.matrixAutoUpdate = false; skin.matrixWorldAutoUpdate = false; skin.matrixWorld.identity();
     skin.frustumCulled = false; skin.visible = false; skin.renderOrder = 3; skin.raycast = () => {};

@@ -1127,6 +1127,46 @@ export function createSound({ offline = 0 } = {}) {
     else if (w === 'gone') { swoosh(at, 1200, 300, 1.4, 0.2 * nr, { pan }); bell(at, 247, 0.1, 4, mix, pan); }
     else if (w === 'depart') { play('rockbreak', { at: at + 1.2, gain: 0.3 * nr, rate: 1.1, pan }); }
   }
+  // Carmilla: each word a bell with a glint over it; her claws and her blade, a thin hiss; a needle, a small bright
+  // note; what she is when she is mist, a breath; the Masquerade, a waltz of bells: a low one on the first beat of
+  // each bar, two soft ones after it, and a slow tune over them, in a minor key.
+  const WALTZ = [[220, 261.6, 329.6], [220, 261.6, 329.6], [174.6, 220, 261.6], [164.8, 207.7, 246.9], [220, 261.6, 329.6], [146.8, 174.6, 220], [164.8, 207.7, 246.9], [220, 261.6, 329.6]];
+  const TUNE = [659.3, 0, 587.3, 523.3, 0, 493.9, 440, 523.3, 493.9, 415.3, 0, 493.9, 659.3, 0, 587.3, 698.5, 659.3, 587.3, 523.3, 493.9, 415.3, 440, 0, 0];
+  function carmillaCue(o) {
+    const at = t(), w = o.what, h = heardAt(o.p), pan = h.pan, nr = o.p ? 0.25 + 0.75 * h.near : 1, big = o.big ?? 0.5;
+    if (w === 'word') { bell(at, [146.8, 130.8, 98][o.n] ?? 98, o.n === 2 ? 0.36 : 0.22, o.n === 2 ? 4.5 : 2.8, head); play('glint', { at: at + 0.04, gain: 0.12, rate: 0.8 + 0.1 * o.n }); }
+    else if (w === 'commit') { swoosh(at, 240, 1100, 1.1, 0.22, {}); bell(at, 73.4, 0.25, 3.5, mix); }
+    else if (w === 'charge') { swoosh(at, 140, 1500, 2.4, 0.3, {}); bell(at, 55, 0.28, 4.5, mix); bell(at + 1.2, 82.4, 0.2, 3, mix); }
+    else if (w === 'charge2') { swoosh(at, 300, 1700, 0.9, 0.2 * nr, { pan }); bell(at, 196, 0.12, 2, mix, pan); }
+    else if (w === 'rise') { swoosh(at, 200, 900, 1.6, 0.22 * nr, { pan }); }
+    else if (w === 'tell') { swoosh(at, 700, 1900, 0.3, 0.12 * nr, { pan }); play('glint', { at, gain: 0.14 * nr, rate: 1.3, pan }); }
+    else if (w === 'pin') { bell(at, 196, 0.18, 2.6, head); play('glint', { at, gain: 0.16, rate: 1.0 }); }
+    else if (w === 'swing') { swoosh(at, 2400, 700, 0.16 + 0.08 * big, (0.14 + 0.14 * big) * nr, { pan }); }
+    else if (w === 'lunge') { swoosh(at, 3000, 500, 0.3, 0.3 * nr, { pan }); play('slash', { at: at + 0.05, gain: 0.3 * nr, rate: 1.4, pan }); }
+    else if (w === 'crescent') { swoosh(at, 1400, 300, 0.7, 0.3 * nr, { pan }); play('slash', { at, gain: 0.34 * nr, rate: 0.75, pan }); }
+    else if (w === 'needle') { play('glint', { at, gain: (0.08 + 0.14 * big) * nr, rate: 1.5 + 0.5 * Math.random(), pan }); if (big > 0.4) swoosh(at, 3600, 1200, 0.14, 0.12 * nr, { pan }); }
+    else if (w === 'spear') { thud(at, 0.3 * nr, 0.3, mix); play('slash', { at, gain: 0.22 * nr, rate: 1.1 + 0.3 * Math.random(), pan }); }
+    else if (w === 'hit') { play('thump', { at, gain: (0.24 + 0.2 * big) * nr, rate: 1.3 + 0.2 * Math.random(), pan }); play('slash', { at, gain: 0.2 * nr, rate: 1.5, pan }); }
+    else if (w === 'mist') { swoosh(at, 900, 250, 0.5, (0.1 + 0.12 * big) * nr, { pan }); }
+    else if (w === 'pop') { swoosh(at, 1500, 400, 0.3, 0.14 * nr, { pan }); clicks(at, 5, 0.03, 0.06 * nr, pan, 2200); }
+    else if (w === 'draw') { play('shing', { at, gain: 0.16 * nr, rate: 1.5 + 0.2 * Math.random(), pan }); }
+    else if (w === 'feed') { duck(at, 0.1, 0.6); play('thump', { at, gain: 0.55, rate: 0.75, to: head }); bell(at, 65.4, 0.28, 3.5, mix); bell(at + 0.05, 196, 0.08, 2.5, mix); }
+    else if (w === 'bloom' || w === 'bang') { duck(at, 0.1, 0.8); boomAt(at, 0.8, 0, 2.2); play('shing', { at, gain: 0.4, rate: 0.6 }); bell(at, 98, 0.3, 4, mix); }
+    else if (w === 'unmask') { play('crack', { at, gain: 0.5, rate: 1.5 }); play('clang', { at, gain: 0.25, rate: 1.7 }); play('shing', { at, gain: 0.4, rate: 0.9 }); clicks(at, 14, 0.02, 0.14, 0, 3200); }
+    else if (w === 'break') { swoosh(at, 1800, 200, 1.4, 0.28, {}); bell(at, 110, 0.22, 4, mix); }
+    else if (w === 'bow') { bell(at, 220, 0.14, 3, mix, pan); bell(at + 0.3, 164.8, 0.14, 4, mix, pan); }
+    else if (w === 'waltz') {
+      // (one bar of it: the low bell, the two after; and the three notes of the tune that fall in it)
+      const beat = 0.36, bar = Math.max(0, o.bar ?? 0), ch = WALTZ[bar % WALTZ.length];
+      bell(at, ch[0] / 2, 0.16, 1.6, mix); bell(at + beat, ch[1], 0.05, 0.9, mix, -0.3); bell(at + beat * 2, ch[2], 0.05, 0.9, mix, 0.3);
+      for (let k = 0; k < 3; k++) { const f = TUNE[(bar * 3 + k) % TUNE.length]; if (f) bell(at + beat * k, f, 0.075, 1.5, mix, 0.15 * Math.sin(bar + k)); }
+    }
+    else if (w === 'land') thud(at, 0.35 * big * nr, 0.4, mix);
+    else if (w === 'hurt') play('thump', { at, gain: 0.3 * big * nr, rate: 1.2, pan });
+    else if (w === 'fall') { bell(at, 98, 0.3, 5, mix); bell(at + 0.6, 73.4, 0.25, 6, mix); }
+    else if (w === 'gone') { swoosh(at, 1400, 300, 1.4, 0.22 * nr, { pan }); clicks(at, 16, 0.04, 0.08 * nr, pan, 2600); }
+    else if (w === 'depart') { swoosh(at + 1.3, 900, 250, 0.6, 0.16 * nr, { pan }); }
+  }
   function mahoragaCue(o) {
     const at = t(), w = o.what, h = heardAt(o.p), pan = h.pan, nr = o.p ? 0.25 + 0.75 * h.near : 1;
     if (w === 'begin') { mhEnd(0.1); mh = mhDrone(at, o.wild !== false); }
@@ -1347,6 +1387,7 @@ export function createSound({ offline = 0 } = {}) {
     if (what === 'lize') { lizeCue(o); return; }
     if (what === 'king') { kingCue(o); return; }
     if (what === 'briar') { briarCue(o); return; }
+    if (what === 'carmilla') { carmillaCue(o); return; }
     if (what === 'lance') { lanceCue(o); return; }
     if (what.startsWith('gather')) { moonCue(what, o); return; }
     const at = t();

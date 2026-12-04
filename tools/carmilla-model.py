@@ -1,0 +1,434 @@
+# Carmilla of the Crimson Court, made in Blender and brought out for the game. Her own design: a countess of the old
+# blood, tall and still. Pale gold hair, long and waved, down her back to her hips and before her shoulders, drawn
+# back from her brow under a low crown of black iron thorns with one red stone; red eyes. A suit of midnight leather
+# to her wrists and her ankles; over it a black corset laced before with silver; boots to the thigh, heeled; her
+# forearms and her hands in crimson, as if gloved in what she has drunk. A skirt open before her, black, lined and
+# hemmed in red, to her ankles; and a long white cape from a thick white collar, falling behind her to her calves,
+# its hem gone crimson as if it had been dragged through something.
+#
+# She is made as Sister Lize is, with Lize's own tools (tools/lize-model.py is read for them: the body of melted
+# volumes, the head with a painted face, locks of hair laid over the skull, clothes as shells over her skin and as
+# lofted cloth, the rig, what swings); only what she wears, her hair and her colours are hers and are here.
+#   exec in Blender with blender/carmilla.blend open, STAGE set to how far to build ('body', 'hair', 'clothes', 'all');
+#   then tools/carmilla-export.py writes public/models/carmilla.bin and carmilla-face.png.
+import bpy, bmesh, math, os, json
+import numpy as np
+from mathutils import Vector, Matrix
+
+STAGE = globals().get('STAGE', 'all')
+ORDER = ['body', 'hair', 'clothes', 'all']
+upto = lambda s: ORDER.index(STAGE) >= ORDER.index(s)
+ROOT = os.path.dirname(os.path.dirname(bpy.data.filepath))
+
+# ---- Lize's tools, under Carmilla's names (everything before her own building of herself) ----
+src = open(os.path.join(ROOT, 'tools', 'lize-model.py'), encoding='utf-8').read()
+src = src.split('# ================================================================== build')[0]
+for a, b in (("('LZ ', 'SM_Lize', 'ARM_Lize', 'LGT_Lize')", "('CM ', 'SM_Carmilla', 'ARM_Carmilla', 'LGT_Carmilla')"), ('COL_Lize', 'COL_Carmilla'), ("'LZ ", "'CM "), ('LZ face', 'CM face')):
+    src = src.replace(a, b)
+G = {'SECTION': 'all', '__name__': 'carmilla_tools', 'json': json}
+exec(compile(src, 'lize-model.py (as Carmilla)', 'exec'), G)
+link, toon, toon_attr, outline, srgb, sm = G['link'], G['toon'], G['toon_attr'], G['outline'], G['srgb'], G['sm']
+shell_of, loft_mesh, curve_strip, ring_tube, paint, orient_out, apply_all, smooth_shade = (G[k] for k in ('shell_of', 'loft_mesh', 'curve_strip', 'ring_tube', 'paint', 'orient_out', 'apply_all', 'smooth_shade'))
+arm_mask, lock_path, clump_d, hair_base, on_skull = G['arm_mask'], G['lock_path'], G['clump_d'], G['hair_base'], G['on_skull']
+SH, EL, WR, HEAD_C, HR, COL = G['SH'], G['EL'], G['WR'], G['HEAD_C'], G['HR'], G['COL']
+C = G['C']
+# (her colours: paler than Lize, her hair pale gold going to a deeper gold at its ends)
+C.update({k: srgb(v) for k, v in {'skin': '#f6e6e0', 'skinS': '#d3a3ad', 'hair': '#f3e7c4', 'hairS': '#b99f6e', 'dye': '#e6d29a', 'dyeS': '#c9ad72',
+                                  'suit': '#171a2b', 'suitS': '#07080f', 'corset': '#0e0e13', 'corsetS': '#040406', 'crimson': '#7d1022', 'crimsonS': '#33060f',
+                                  'silver': '#c9ccd8', 'silverS': '#5b5e6c', 'iron': '#1a1a21', 'ironS': '#08080b', 'ruby': '#d21b34', 'rubyS': '#5e0a17', 'white': '#efebe6', 'whiteS': '#aba3ad'}.items()})
+G['HAIR_L'], G['DYE_L'], G['DYE2_L'] = np.array(C['hair']), np.array(C['dye']), np.array(C['dyeS'])
+PIVOT = Matrix.Translation((0, 0.008, 1.432)) @ Matrix.Scale(1.08, 4) @ Matrix.Translation((0, -0.008, -1.462))
+G['PIVOT'] = PIVOT
+# (what swings: her skirt in twelve strips to her ankles; her cape as Lize's is, but long)
+G['NSK'], G['SK_LV'] = 12, [0.93, 0.73, 0.53, 0.33, 0.13]
+NSK = 12
+SIDE_LOCKS, SKIRT_PROF, SKIRT_CY, CAPE = G['SIDE_LOCKS'], G['SKIRT_PROF'], G['SKIRT_CY'], G['CAPE']
+WHITE_L, RED_L, RED2_L, BLACK_L = np.array(srgb('#efebe6')), np.array(srgb('#9c1428')), np.array(srgb('#5d0b18')), np.array(srgb('#0f0f14'))
+
+
+# ================================================================== her hair: long, waved, parted, a broad fall behind
+def cape_prof(P):
+    """How wide her cape is at each height, and how far it stands before and behind her: (z) -> (rx, front, back).
+    Her cape is made by it; and her hair, which lies over the cape behind, is laid by it too."""
+    Zt, Zb, cy = 1.398, 0.30, 0.012
+    prof, rx, f, b = [], 0.0, 0.0, 0.0
+    for z in np.linspace(Zt, Zb, 160):
+        if z > 1.03:
+            sl = P[np.abs(P[:, 2] - z) < 0.01]
+            rx = min(max(rx, np.abs(sl[:, 0]).max() + 0.016), 0.21 + 0.32 * max(0.0, 1.27 - z)); f = max(f, cy - sl[:, 1].min() + 0.016); b = max(b, sl[:, 1].max() - cy + 0.03)
+            prof.append((z, rx, f, b))
+        else:
+            # (below her waist it hangs clear of her skirt, and widens)
+            d = 1.03 - z
+            prof.append((z, rx + 0.16 * d, f, b + 0.085 + 0.2 * d))
+    prof = np.array(prof)
+    for c_ in range(1, 4):
+        prof[:, c_] = np.convolve(np.pad(prof[:, c_], 5, mode='edge'), np.ones(11) / 11, mode='valid')
+    zs = prof[::-1, 0]
+    return lambda z: tuple(float(np.interp(z, zs, prof[::-1, c_])) for c_ in (1, 2, 3))
+
+
+def make_hair(prefix, body):
+    H = HEAD_C
+    base = hair_base(prefix + ' base')
+    V_, F_, C_ = [], [], []
+    P = lambda x, y, z: H + Vector((x, y, z))
+    rng = np.random.default_rng(11)
+    RING = G['RING']
+    INV = PIVOT.inverted()
+    me = body.data
+    BP = np.empty(len(me.vertices) * 3); me.vertices.foreach_get('co', BP); BP = BP.reshape(-1, 3)
+    cape_at = cape_prof(BP)
+
+    def clear_y(x, z):
+        """How far behind her a lock must be at (x, z) to lie outside her collar and her cape (as she stands, made)."""
+        y = -1.0
+        e = 1 - (x / 0.128) ** 2
+        if e > 0 and z > 1.33:
+            y = 0.012 + (0.086 * math.sqrt(e) + 0.027) * float(sm(1.475, 1.44, z))
+        if z <= 1.398:
+            rx, f, b = cape_at(max(z, 0.31))
+            sa = min(1.0, abs(x) / (rx * 1.05)) ** (1 / 0.82)
+            y = max(y, 0.012 + max(0.0, 1 - sa * sa) ** 0.41 * b * 1.07 + 0.006)
+        return y
+
+    def add_lock(top, hang, k, W, Hh, dye, hint):
+        v0 = len(V_)
+        clump_d(V_, F_, C_, top + hang, W * rng.uniform(0.94, 1.06), Hh, dye=dye + rng.uniform(-0.05, 0.05), out_hint=hint, start=0.15, blunt='soft', ring=RING)
+        SIDE_LOCKS.append((v0, len(top), len(hang), [q.copy() for q in [top[-1]] + hang], k))
+
+    # ---- parted in the middle: from the parting, broad locks swept down either side of her head over her temples,
+    # full, each a little over the one behind it; the foremost draw her brow as a curtain drawn open ----
+    for k in (1, -1):
+        for i, yr in enumerate(np.linspace(-0.62, 0.5, 6)):
+            d0 = Vector((k * 0.07, yr, 1.0))
+            tip = P(k * (0.079 + 0.01 * min(1.0, i / 2)), -0.058 + 0.026 * i, -0.012 - 0.012 * i + 0.004 * i * i * 0.5)
+            clump_d(V_, F_, C_, lock_path(d0, tip, lift=1.13 - 0.008 * i, n=22), 0.046 * rng.uniform(0.94, 1.06), 0.013, out_hint=Vector((0.7 * k, -0.2, 0.5)), blunt='soft')
+    # (and over the back of her crown, between them)
+    for x in (-0.03, 0.0, 0.03):
+        clump_d(V_, F_, C_, lock_path(Vector((x * 4, 0.25, 1.0)), P(x * 1.6, 0.085, 0.0), lift=1.11, n=18), 0.05, 0.012, out_hint=Vector((0, 0.5, 0.6)), blunt='soft')
+
+    # ---- either side of her face: a lock by her cheek to her collarbone; then heavy waved tresses before her
+    # shoulders to her waist, and one off each shoulder ----
+    for k in (1, -1):
+        for (az, el_, jx, jy, ex_, ey_, ez_, W, Hh, amp, waves) in [
+            (40, 60, 0.068, -0.092, 0.06, -0.118, -0.25, 0.024, 0.009, 0.006, 1.2),
+            (56, 54, 0.078, -0.082, 0.07, -0.126, -0.44, 0.044, 0.014, 0.011, 1.5),
+            (72, 46, 0.09, -0.064, 0.098, -0.122, -0.52, 0.05, 0.015, 0.013, 1.6),
+            (88, 36, 0.098, -0.042, 0.124, -0.104, -0.47, 0.048, 0.015, 0.012, 1.4),
+            (104, 28, 0.101, -0.016, 0.146, -0.07, -0.41, 0.046, 0.014, 0.011, 1.5),
+        ]:
+            a_, e_ = math.radians(az), math.radians(el_)
+            d0 = Vector((k * math.sin(a_) * math.cos(e_), -math.cos(a_) * math.cos(e_), math.sin(e_)))
+            jaw = P(k * jx, jy, -0.07)
+            top = lock_path(d0, jaw, lift=1.1, n=22)
+            end = P(k * ex_ * rng.uniform(0.97, 1.03), ey_, ez_ * rng.uniform(0.95, 1.04))
+            ph = rng.uniform(0, 6.28); hang = []
+            for q in range(1, 29):
+                t = q / 28
+                pt = jaw.lerp(end, t)
+                pt += Vector((k * amp * math.sin(2 * math.pi * waves * t + ph) * t ** 0.6, -0.5 * amp * (1 + math.cos(2 * math.pi * waves * t + ph)) * t, 0))
+                pt += Vector((-k * 0.012 * max(0.0, t - 0.75) ** 1.5 * 8, 0, 0))
+                hang.append(pt)
+            add_lock(top, hang, k, W, Hh, 0.6, Vector((0.5 * k, -0.6, 0)))
+
+    # ---- behind: a broad fall from the whole back of her head, out over her collar and down her cape, lying on it:
+    # long tresses to her hips, and over them shorter ones to her waist; all waved, their ends apart ----
+    def back(th, layer, odd=0):
+        a_ = math.radians(th); sn, cs = math.sin(a_), -math.cos(a_)          # (cs: 1 straight behind her)
+        k = 1 if sn >= 0 else -1
+        d0 = Vector((sn * 0.5, cs * 0.5, 0.82))
+        out = Vector((sn * 0.93, cs * 0.93, -0.36 + 0.12 * layer))
+        leave = on_skull(out, 1.1 + 0.03 * layer + 0.012 * odd)
+        top = lock_path(d0, leave, lift=1.1 + 0.03 * layer + 0.012 * odd, n=22)
+        L = PIVOT @ leave
+        zend = (0.86 + 0.07 * abs(sn)) * rng.uniform(0.97, 1.04) if layer == 0 else (1.04 + 0.06 * abs(sn)) * rng.uniform(0.97, 1.05)
+        xend = sn * (0.235 if layer == 0 else 0.2) * rng.uniform(0.94, 1.06)
+        W, Hh, amp, waves = (0.07, 0.017, 0.016, 1.7) if layer == 0 else (0.062, 0.016, 0.014, 1.3)
+        n = 30; ph = rng.uniform(0, 6.28)
+        xs = [L.x + (xend - L.x) * (q / n) ** 0.85 for q in range(1, n + 1)]
+        zs_ = [L.z + (zend - L.z) * (q / n) for q in range(1, n + 1)]
+        ys = [max(L.y, clear_y(xs[q], zs_[q]) + Hh * 0.5 + 0.004 + 0.016 * layer) for q in range(n)]
+        for _ in range(3):
+            sm_ = [ys[0]] + [(ys[q - 1] + 2 * ys[q] + ys[q + 1]) / 4 for q in range(1, n - 1)] + [ys[-1]]
+            ys = [max(a1, b1) for a1, b1 in zip(sm_, ys)]
+        hang = []
+        for q in range(n):
+            t = (q + 1) / n
+            w = 2 * math.pi * waves * t + ph
+            pt = Vector((xs[q] + amp * math.sin(w) * t ** 0.6, ys[q] + 0.4 * amp * (1 + math.cos(w)) * t, zs_[q]))
+            hang.append(INV @ pt)
+        add_lock(top, hang, k, W, Hh, 0.55 if layer == 0 else 0.6, Vector((sn * 0.3, 1, 0)))
+    for i, th in enumerate(np.linspace(95, 265, 9)):
+        back(th, 0, i % 2)
+    for i, th in enumerate(np.linspace(126, 234, 5)):
+        back(th, 1, i % 2)
+    me = bpy.data.meshes.new(prefix + ' locks'); me.from_pydata(V_, [], F_); me.update()
+    assert len(C_) == len(V_), (len(C_), len(V_))
+    at = me.color_attributes.new('Dye', 'FLOAT_COLOR', 'POINT'); at.data.foreach_set('color', np.array(C_, dtype=np.float32).ravel())
+    locks = link(bpy.data.objects.new(prefix + ' locks', me))
+    sub = locks.modifiers.new('Sub', 'SUBSURF'); sub.levels = 1; sub.render_levels = 1
+    smooth_shade(locks)
+    return [base, locks]
+
+
+def cone_mesh(name, items, n=7):
+    """Small spikes: each (a foot, a point, how wide at the foot)."""
+    bm = bmesh.new()
+    for foot, tip, r in items:
+        foot, tip = Vector(foot), Vector(tip); ax = (tip - foot).normalized()
+        u = ax.cross(Vector((0, 0, 1)) if abs(ax.z) < 0.9 else Vector((1, 0, 0))).normalized(); v = ax.cross(u)
+        ring = [bm.verts.new(foot + (u * math.cos(2 * math.pi * i / n) + v * math.sin(2 * math.pi * i / n)) * r) for i in range(n)]
+        mid = [bm.verts.new(foot.lerp(tip, 0.55) + (u * math.cos(2 * math.pi * i / n) + v * math.sin(2 * math.pi * i / n)) * r * 0.5) for i in range(n)]
+        top = bm.verts.new(tip)
+        for i in range(n):
+            j = (i + 1) % n
+            bm.faces.new((ring[i], ring[j], mid[j], mid[i])); bm.faces.new((mid[i], mid[j], top))
+        bm.faces.new(ring[::-1])
+    me = bpy.data.meshes.new(name); bm.to_mesh(me); bm.free()
+    ob = link(bpy.data.objects.new(name, me)); smooth_shade(ob)
+    return ob
+
+
+def make_crown(prefix):
+    """A low crown of black iron: a band round her head above her brow, thorns standing out of it, tallest before; one red stone."""
+    out = {}
+    cz = HEAD_C.z + 0.052; cy = HEAD_C.y + 0.004
+    rx, ry = HR[0] * 1.045, HR[1] * 1.04
+    band = ring_tube(prefix + ' hairband', (0, cy, cz), rx, ry, 0.0052, z_tilt=math.radians(-9))
+    out['hairband'] = band
+    tilt = Matrix.Rotation(math.radians(-9), 3, 'X')
+    spikes = []
+    for i in range(13):
+        a = math.radians(-150 + 300 * i / 12); f = math.cos(a * 0.5) ** 2
+        foot = Vector((math.sin(a) * rx, -math.cos(a) * ry, 0)); outw = Vector((math.sin(a), -math.cos(a), 0))
+        h = 0.02 + 0.045 * f * (1.0 if i % 2 == 0 else 0.62)
+        tip = foot + Vector((0, 0, h)) + outw * (0.006 + 0.012 * (1 - f))
+        spikes.append((tuple(tilt @ foot + Vector((0, cy, cz))), tuple(tilt @ tip + Vector((0, cy, cz))), 0.0052))
+    out['hairthorns'] = cone_mesh(prefix + ' hairthorns', spikes)
+    bpy.ops.mesh.primitive_uv_sphere_add(radius=0.0085, segments=14, ring_count=8, location=tuple(tilt @ Vector((0, -ry - 0.003, 0.004)) + Vector((0, cy, cz))))
+    gem = bpy.context.active_object; gem.name = prefix + ' hairgem'
+    for c in gem.users_collection:
+        c.objects.unlink(gem)
+    link(gem); gem.scale = (0.85, 0.6, 1.25); bpy.context.view_layer.update(); apply_all(gem); smooth_shade(gem)
+    out['hairgem'] = gem
+    return out
+
+
+# ================================================================== what she wears
+def make_cape(name, body):
+    """Her cape: from the base of her neck over her shoulders, short before her (to her collarbones), and falling
+    behind her to her calves, wide, in long folds; white, its hem crimson."""
+    me = body.data
+    P = np.empty(len(me.vertices) * 3); me.vertices.foreach_get('co', P); P = P.reshape(-1, 3)
+    Zt, cy = 1.398, 0.012
+    at = cape_prof(P)
+    def hem(a):
+        back = float(sm(0.3 * math.pi, 0.72 * math.pi, abs(math.atan2(math.sin(a), math.cos(a)))))
+        return 1.25 + (0.34 - 1.25) * back ** 1.15 + 0.012 * math.sin(7 * a + 1.0) * back
+    def pt(a, s_, fold=1.0, inset=1.0):
+        sa, ca = math.sin(a), math.cos(a)
+        z = Zt - s_ * (Zt - hem(a))
+        rx, f, b = at(z)
+        return Vector((math.copysign(abs(sa) ** 0.82, sa) * rx * fold * inset, cy - math.copysign(abs(ca) ** 0.82, ca) * (f if ca > 0 else b) * fold * inset, z))
+    CAPE.update(Zt=Zt, cy=cy, hem=hem, pt=lambda a, s_: pt(a, s_, inset=0.97))
+    rows = []
+    for i in range(96):
+        s_ = i / 95; sq = s_ ** 1.4
+        rows.append([tuple(pt(2 * math.pi * j / 180, s_, fold=1 + 0.06 * sq * (0.6 * math.sin(9 * 2 * math.pi * j / 180 + 0.7) + 0.4 * math.sin(14 * 2 * math.pi * j / 180 + 2.0)))) for j in range(180)])
+    ob = loft_mesh(name, rows)
+    orient_out(ob, lambda c: Vector((0, cy, c.z)))
+    def col(c):
+        a = math.atan2(c[0], cy - c[1]); sq = (Zt - c[2]) / max(1e-4, Zt - hem(a))
+        n = 0.5 + 0.5 * math.sin(6 * a + 1.3)
+        w = float(sm(0.6 + 0.1 * n, 0.97, sq)) * float(sm(0.9, 0.5, c[2]))
+        deep = float(sm(0.85, 1.0, sq))
+        return tuple(WHITE_L * (1 - w) + (RED_L * (1 - deep) + RED2_L * deep) * w)
+    paint(ob, col)
+    sol = ob.modifiers.new('Thick', 'SOLIDIFY'); sol.thickness = 0.003; sol.offset = 1
+    ob.modifiers.new('Sub', 'SUBSURF').levels = 1
+    return ob
+
+
+def dress(body, prefix):
+    out = {}
+    me = body.data
+    P = np.empty(len(me.vertices) * 3); me.vertices.foreach_get('co', P); P = P.reshape(-1, 3)
+    # (the suit: all of her from her throat to her wrists and her ankles, close)
+    cuts = [((0, 0, 1.436), (0, 0, 1)), ((0, 0, 0.1), (0, 0, -1))]
+    for k in (1, -1):
+        d = (WR - EL).normalized(); d = Vector((d.x * k, d.y, d.z))
+        cuts.append((tuple(Vector((WR.x * k, WR.y, WR.z)) - d * 0.012), tuple(d)))
+    # (its sleeves end under her elbows: below them her forearms are in crimson, close on her skin)
+    elbows = []
+    for k in (1, -1):
+        d = (WR - EL).normalized(); d = Vector((d.x * k, d.y, d.z)); elbows.append((tuple(Vector((EL.x * k, EL.y, EL.z)) + d * 0.05), tuple(d)))
+    out['suit'] = shell_of(body, prefix + ' suit', lambda P: P[:, 2] < 1.5, lambda P: 0.0032 + 0.003 * sm(1.4, 1.435, P[:, 2]), 0.0014, cuts=cuts[:2] + elbows)
+    # (the corset: from under her breast to her hips, stiff, a point before and behind)
+    trunk = lambda P: (arm_mask(P) > 0.062) & (np.abs(P[:, 0]) < 0.2)
+    out['corset'] = shell_of(body, prefix + ' corset', lambda P: trunk(P) & (P[:, 2] > 0.95) & (P[:, 2] < 1.3), lambda P: 0.0078 + 0 * P[:, 2], 0.003,
+                             cuts=[((0, 0, 1.262), (0, 0.18, 1)), ((0, 0, 1.262), (0, -0.18, 1)), ((0, 0, 0.99), (0, 0.22, -1)), ((0, 0, 0.99), (0, -0.22, -1))])
+    bpy.context.view_layer.update()
+    # (its lacing: silver, crossed, down her front; and a silver edge above and below)
+    front = lambda x, z: (lambda h: (h[1] + h[2] * 0.0035) if h[0] else Vector((x, -0.1, z)))(out['corset'].ray_cast(Vector((x, -0.5, z)), Vector((0, 1, 0))))
+    zs_ = np.linspace(1.035, 1.235, 7)
+    for i in range(len(zs_) - 1):
+        for j, sg in enumerate((1, -1)):
+            a, b_ = front(0.026 * sg, zs_[i]), front(-0.026 * sg, zs_[i + 1])
+            out[f'lace{i * 2 + j}'] = curve_strip(f'{prefix} lace{i * 2 + j}', [tuple(a), tuple(a.lerp(b_, 0.5) + Vector((0, -0.002, 0))), tuple(b_)], 0.0042, 0.002)
+    for i, (z, rk) in enumerate(((1.258, 1.0), (1.0, 1.0))):
+        sl = P[trunk(P) & (np.abs(P[:, 2] - z) < 0.012)]
+        cyr = (sl[:, 1].min() + sl[:, 1].max()) / 2
+        out[f'trim{i}'] = ring_tube(f'{prefix} trim{i}', (0, cyr, z), np.abs(sl[:, 0]).max() + 0.011, (sl[:, 1].max() - sl[:, 1].min()) / 2 + 0.011, 0.0038)
+    # (her forearms in crimson, plated: from below her elbows to her wrists, a flare at the elbow)
+    fore = lambda P: (arm_mask(P) < 0.06) & (np.abs(P[:, 0]) > EL.x - 0.012)
+    for i, k in enumerate((1, -1)):
+        d = (WR - EL).normalized(); d = Vector((d.x * k, d.y, d.z)); e = Vector((EL.x * k, EL.y, EL.z))
+        out[f'gauntlet{i}'] = shell_of(body, f'{prefix} gauntlet{i}', lambda P, k=k: fore(P) & (P[:, 0] * k > 0), lambda P: 0.0042 + 0 * P[:, 2], 0.002,
+                                       cuts=[cuts[2 + i], (tuple(e + d * 0.03), tuple(-d))])
+    # (boots to the thigh, their tops cut on a slant, higher outside)
+    legs = lambda P: (P[:, 2] < 0.86) & (arm_mask(P) > 0.06) & (np.abs(P[:, 0]) < 0.2)
+    for i, k in enumerate((1, -1)):
+        side = lambda P, k=k: legs(P) & (P[:, 0] * k > 0)
+        out[f'greave{i}'] = shell_of(body, f'{prefix} greave{i}', side, lambda P: 0.0058 + 0.004 * sm(0.5, 0.44, P[:, 2]) * sm(0.38, 0.44, P[:, 2]), 0.0022, cuts=[((0.09 * k, 0, 0.74), (0.55 * k, 0, 1)), ((0, 0, 0.16), (0, 0, -1))])
+        sl = P[side(P) & (np.abs(P[:, 2] - 0.74) < 0.012)]
+        out[f'trim{i + 2}'] = ring_tube(f'{prefix} trim{i + 2}', (float(sl[:, 0].mean()), float(sl[:, 1].mean()), 0.742), (sl[:, 0].max() - sl[:, 0].min()) / 2 + 0.008, (sl[:, 1].max() - sl[:, 1].min()) / 2 + 0.008, 0.0034)
+        out[f'trim{i + 2}'].rotation_euler = (0, math.radians(-29 * k), 0); bpy.context.view_layer.update(); apply_all(out[f'trim{i + 2}'])
+    out.update(G['boots'](prefix, body))
+    # (the skirt: open before her, from her hips to her ankles, flaring, in long pleats; black, its hem red)
+    Z0, Z1 = 1.01, 0.13
+    lg = P[legs(P) | ((P[:, 2] >= 0.86) & trunk(P) & (P[:, 2] < 1.1))]
+    rows, rx, ry, cy = [], 0.0, 0.0, None
+    A0 = math.radians(52)
+    for i, z in enumerate(np.linspace(Z0, Z1, 110)):
+        b = lg[np.abs(lg[:, 2] - z) < 0.012]
+        if len(b):
+            ymin, ymax = b[:, 1].min() - 0.016, b[:, 1].max() + 0.016
+            if cy is None:
+                cy = (ymin + ymax) / 2
+            rx = max(rx, np.abs(b[:, 0]).max() + 0.016); ry = max(ry, ymax - cy, cy - ymin)
+        s = (Z0 - z) / (Z0 - Z1)
+        fl = 0.012 + 0.11 * s ** 1.3
+        SKIRT_PROF.append((z, rx + fl, ry + fl * 0.9))
+        row = []
+        for j in range(241):
+            a = A0 + (2 * math.pi - 2 * A0) * j / 240
+            pleat = 1 + (0.004 + 0.05 * s ** 1.2) * (0.5 * math.sin(7 * a + 1.3) + 0.3 * math.sin(12 * a + 0.5 + 0.9 * s) + 0.2 * math.sin(19 * a + 2.1 - 0.7 * s))
+            # (its two edges before her swept back a little as they fall)
+            edge = sm(0.0, 0.5, min(a - A0, 2 * math.pi - A0 - a)); sweep = (1 - edge) * 0.05 * s
+            row.append((math.sin(a) * (rx + fl) * pleat, cy - math.cos(a) * (ry + fl * 0.9) * pleat + sweep, z + 0.01 * s * s * math.sin(5 * a + 0.8)))
+        rows.append(row)
+    SKIRT_CY[0] = cy
+    sk = loft_mesh(prefix + ' skirt', rows, closed=False)
+    orient_out(sk, lambda c: Vector((0, cy, c.z)))
+    def skirt_col(c):
+        s = (Z0 - c[2]) / (Z0 - Z1); a = math.atan2(c[0], cy - c[1])
+        n = 0.5 + 0.5 * math.sin(5 * a + 0.6)
+        w = float(sm(0.72 + 0.08 * n, 0.98, s)); edge = float(sm(math.radians(64), math.radians(53), abs(a)))
+        w = max(w, edge * 0.85)
+        return tuple(BLACK_L * (1 - w) + RED_L * w)
+    paint(sk, skirt_col)
+    sol = sk.modifiers.new('Thick', 'SOLIDIFY'); sol.thickness = 0.002; sol.offset = 1
+    out['skirt'] = sk
+    out['sash'] = ring_tube(prefix + ' sash', (0, cy, 1.0), max(abs(p[0]) for p in rows[0]) + 0.004, max(abs(p[1] - cy) for p in rows[0]) + 0.004, 0.008)
+    # (the cape, and its collar: a thick white roll round her neck and over her shoulders)
+    out['cape'] = make_cape(prefix + ' cape', body); bpy.context.view_layer.update()
+    out['collar'] = ring_tube(prefix + ' collar', (0, 0.012, 1.378), 0.118, 0.086, 0.021, z_tilt=math.radians(-17))
+    # (a clasp of silver at her throat, a red stone in it)
+    hit, loc, nrm, _ = out['collar'].ray_cast(Vector((0, -0.4, 1.372)), Vector((0, 1, 0)))
+    c0 = (loc + nrm * 0.004) if hit else Vector((0, -0.1, 1.372))
+    bpy.ops.mesh.primitive_uv_sphere_add(radius=0.011, segments=14, ring_count=8, location=tuple(c0))
+    st = bpy.context.active_object; st.name = prefix + ' stone'
+    for c in st.users_collection:
+        c.objects.unlink(st)
+    link(st); st.scale = (1, 0.55, 1.3); bpy.context.view_layer.update(); apply_all(st); smooth_shade(st)
+    out['stone'] = st
+    out['clasp'] = ring_tube(prefix + ' clasp', tuple(c0), 0.0125, 0.0155, 0.0026); out['clasp'].rotation_euler = (math.radians(90), 0, 0); bpy.context.view_layer.update(); apply_all(out['clasp'])
+    # (her skin under all of it is not drawn. Marked last: a shell made of her skin after this would carry the mark
+    # with it, and the rig would read it as the first of its bones, her hips)
+    vg = body.vertex_groups.new(name='Covered')
+    vg.add([v.index for v in body.data.vertices if v.co.z < 1.42], 1.0, 'REPLACE')
+    mk = body.modifiers.new('Covered', 'MASK'); mk.vertex_group = 'Covered'; mk.invert_vertex_group = True
+    return out
+
+
+def pose(arm):
+    """Standing, a countess: upright, her weight a little on one hip, her arms loose, one hand turned out; her chin up."""
+    turn = G['turn']; two_bone = G['two_bone']; aim = G['aim']
+    turn(arm, 'pelvis', 0, 0, 2)
+    turn(arm, 'spine', -1, 0, -1)
+    turn(arm, 'chest', -2, 0, -2)
+    turn(arm, 'neck', -2, 0, 2)
+    turn(arm, 'head', -2, 0, -1)      # (her head level and square to whoever looks at her: her face is read straight)
+    L_up, L_fo = (EL - SH).length, (WR - EL).length
+    for S_, k, tgt in (('L', 1, Vector((0.235, -0.04, 0.89))), ('R', -1, Vector((-0.218, -0.07, 0.9)))):
+        S = arm.pose.bones[f'arm{S_}'].head.copy()
+        e, w = two_bone(S, tgt, L_up, L_fo, Vector((0.12 * k, 1, 0)))
+        aim(arm, f'arm{S_}', e); aim(arm, f'fore{S_}', w); aim(arm, f'hand{S_}', w + Vector((-0.012 * k, -0.02, -0.1)))
+
+
+# ================================================================== build
+# (her face is her own painting: tools/carmilla-face.py)
+FACEG = {'__name__': 'carmilla_face'}
+exec(compile(open(os.path.join(ROOT, 'tools', 'carmilla-face.py'), encoding='utf-8').read(), 'carmilla-face.py', 'exec'), FACEG)
+FACE = FACEG['face_image']()
+M = {'skin': toon('CM skin', C['skin'], C['skinS'], rim=0.08, soft=True),
+     'face': toon('CM face', C['skin'], C['skinS'], rim=0.08, image=FACE, uv='Face', mask_attr='Front', soft=True),
+     'crimson': toon('CM crimson', C['crimson'], C['crimsonS'], spec=0.5, rim=0.25)}
+body = G['make_body']('CM carmilla body'); body.data.materials.append(M['skin']); outline(body, 0.003)
+headm = G['make_head']('CM carmilla head'); G['face_uv'](headm); headm.data.materials.append(M['face']); outline(headm, 0.0025)
+hands = G['make_hands']('CM carmilla hands'); hands.data.materials.append(M['crimson']); outline(hands, 0.0014)
+ALL = [body, headm, hands]
+if upto('hair'):
+    M['hair'] = toon('CM hair', C['hair'], C['hairS'], rim=0.12)
+    M['hairD'] = toon_attr('CM hair locks', 'Dye', shade=tuple(np.array(C['hairS']) / np.array(C['hair'])), rim=0.12)
+    M['iron'] = toon('CM iron', C['iron'], C['ironS'], spec=0.5, rim=0.3); M['ruby'] = toon('CM ruby', C['ruby'], C['rubyS'], spec=0.8, rim=0.4)
+    for h in make_hair('CM carmilla hair', body):
+        h.data.materials.append(M['hairD'] if h.name.endswith('locks') else M['hair'])
+        outline(h, 0.0009); ALL.append(h)
+    for k, ob in make_crown('CM carmilla').items():
+        ob.data.materials.append(M['ruby'] if k == 'hairgem' else M['iron']); ALL.append(ob)
+if upto('clothes'):
+    M.update({'suit': toon('CM suit', C['suit'], C['suitS'], spec=0.25, rim=0.2), 'corset': toon('CM corset', C['corset'], C['corsetS'], spec=0.35, rim=0.22),
+              'silver': toon('CM silver', C['silver'], C['silverS'], spec=0.6, rim=0.3), 'white': toon('CM white', C['white'], C['whiteS'], rim=0.1),
+              'cloth': toon_attr('CM cloth', 'Dye', rim=0.14), 'boot': toon('CM boots', C['corset'], C['corsetS'], spec=0.45, rim=0.22)})
+    for k, ob in dress(body, 'CM carmilla').items():
+        m = ('cloth' if k in ('skirt', 'cape') else 'suit' if k == 'suit' else 'crimson' if k.startswith('gauntlet') else 'ruby' if k == 'stone' else 'white' if k == 'collar'
+             else 'silver' if k.startswith(('lace', 'trim', 'clasp', 'zip', 'buckle')) else 'corset' if k.startswith(('corset', 'sash', 'sole', 'tip')) else 'boot')
+        ob.data.materials.append(M[m])
+        if not k.startswith(('lace', 'trim', 'clasp', 'stone', 'zip', 'buckle', 'tip')):
+            outline(ob, 0.002)
+        ALL.append(ob)
+for o in ALL:
+    if any(w in o.name for w in ('head', 'hair')):
+        o.matrix_world = PIVOT @ o.matrix_world
+if upto('all'):
+    G['rig'](ALL, 'CM carmilla', 0.0, pose)
+
+# ---------------------------------------------------------------- light, world, the eye; and the names the pack asks for
+sc = bpy.context.scene
+for e in [i.identifier for i in bpy.types.RenderSettings.bl_rna.properties['engine'].enum_items]:
+    if 'EEVEE' in e:
+        sc.render.engine = e; break
+sc.view_settings.view_transform = 'Standard'
+w = sc.world or bpy.data.worlds.new('World'); sc.world = w; w.use_nodes = True
+bg = w.node_tree.nodes.get('Background')
+if bg:
+    bg.inputs['Color'].default_value = (*srgb('#3a3448'), 1); bg.inputs['Strength'].default_value = 1
+sun = bpy.data.objects.get('CM sun') or link(bpy.data.objects.new('CM sun', bpy.data.lights.new('CM sun', 'SUN')))
+sun.data.energy = 3; sun.rotation_euler = (math.radians(38), 0, math.radians(-50))
+if upto('all'):
+    meshes = [o for o in COL.objects if o.type == 'MESH']
+    for o in meshes:
+        if 'UVMap' not in o.data.uv_layers:
+            o.data.uv_layers.new(name='UVMap')
+    for o in list(COL.objects):
+        n = o.name
+        if n.startswith('CM '):
+            parts = n[3:].split(' ')
+            rest = '_'.join(w_.capitalize() for w_ in parts[1:]) or 'Main'
+            o.name = 'ARM_Carmilla' if o.type == 'ARMATURE' else ('LGT_Carmilla_' + rest if o.type == 'LIGHT' else f'SM_Carmilla_{rest}')
+    for m in bpy.data.materials:
+        if m.name.startswith('CM '):
+            m.name = 'MAT_Carmilla_' + '_'.join(w_.capitalize() for w_ in m.name[3:].split(' '))
+print('Carmilla built to', STAGE, len(COL.objects), 'objects')

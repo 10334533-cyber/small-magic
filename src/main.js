@@ -71,6 +71,7 @@ import { createMahoraga } from './mahoraga.js';
 import { createLize } from './lize.js';
 import { createKing } from './king.js';
 import { createPenitent } from './penitent.js';
+import { createCarmilla } from './carmilla.js';
 import { createBook } from './book.js';
 import { CITY, PLACE, VALE, goTo } from './place.js';
 import { COFFEE, CREDITS, NAME, coffeePage, copyLink, followPage } from './about.js';
@@ -345,6 +346,8 @@ const lize = staff && !duelling ? createLize({ air, world, ruin, fx, fire, scene
 const king = staff && !duelling ? createKing({ air, world, ruin, fx, fire, scene, camera, walker, entities, player, heard: (what, o) => sound?.cue(what, o), mahoraga, compile: (o) => renderer.compileAsync(o, camera, scene) }) : null;
 // (Brother Ansel, the Penitent, and the briar in him, called as they are: penitent.js)
 const briar = staff && !duelling ? createPenitent({ air, world, ruin, fx, fire, scene, camera, walker, entities, player, heard: (what, o) => sound?.cue(what, o), compile: (o) => renderer.compileAsync(o, camera, scene) }) : null;
+// (Carmilla of the Crimson Court, and her Masquerade, called as they are: carmilla.js)
+const carmilla = staff && !duelling ? createCarmilla({ air, world, ruin, fx, fire, scene, camera, walker, entities, player, heard: (what, o) => sound?.cue(what, o), compile: (o) => renderer.compileAsync(o, camera, scene) }) : null;
 { const was = world.blockers; world.blockers = (f) => { was?.(f); entities.block(f); }; }
 // The ward (barrier.js) stands between whoever plays and all that is done to them, whoever does it: a blow, a cut
 // thrown, fire, a hand that would take hold of them. What comes from the far side of a cell of it is stopped there,
@@ -417,7 +420,7 @@ const keptBar = !capture && !testing;
 let carried = null;
 try { const kept = keptBar ? JSON.parse(localStorage.getItem('grimoire.bar') ?? 'null') : null; if (Array.isArray(kept)) carried = kept.map((id) => SPELLS.findIndex((x) => x.key === id)).filter((i) => i >= 0); } catch { /* nothing kept */ }
 const onBar = (bar) => { spellsBar.set(bar); book?.set(bar); if (keptBar) try { localStorage.setItem('grimoire.bar', JSON.stringify(bar.map((i) => SPELLS[i].key))); } catch { /* nowhere to keep it */ } };
-const spells = staff && !duelling ? createSpells({ carried, onBar, own: () => !book?.shown, zenith, doom, briar, king, lize, barrage, mahoraga, entities, earth, gojo, blueMoon, world, air, fx, fire, staff, beam, ruin, blast, hole, twister, time, cleave, giant, purple, domain, barrier, zoltraak, grid, camera, walker, dom: renderer.domElement, onSelect: (i) => { spellsBar.select(i); book?.show(i); } }) : null;
+const spells = staff && !duelling ? createSpells({ carried, onBar, own: () => !book?.shown, zenith, doom, briar, carmilla, king, lize, barrage, mahoraga, entities, earth, gojo, blueMoon, world, air, fx, fire, staff, beam, ruin, blast, hole, twister, time, cleave, giant, purple, domain, barrier, zoltraak, grid, camera, walker, dom: renderer.domElement, onSelect: (i) => { spellsBar.select(i); book?.show(i); } }) : null;
 spellsBar.select(spells?.selected ?? 0);
 // The book of spells (book.js, from Oddava's game): the wizard's notebook, with his list of every spell and his study of
 // the one pointed at, what it does and how it is cast. Tab opens it (held, or struck and left up); the mouse moves a
@@ -457,6 +460,7 @@ cleave?.onCut((sheet) => {
   lize?.sunder(sheet, ofShrine ? 'shrine' : 'slash', ofShrine ? 190 : 480);
   king?.sunder(sheet, ofShrine ? 'shrine' : 'slash', ofShrine ? 190 : 480);
   briar?.sunder(sheet, ofShrine ? 'shrine' : 'slash', ofShrine ? 190 : 480);
+  carmilla?.sunder(sheet, ofShrine ? 'shrine' : 'slash', ofShrine ? 190 : 480);
   purple?.cutBy(sheet); rival?.purple.cutBy(sheet); slashes?.cutBy(sheet); golem?.cutBy(sheet);
   // (a cut through the rival hurts it: one of theirs, that is, not its own, which start where it stands)
   if (rival?.present) {
@@ -473,7 +477,7 @@ cleave?.onCut((sheet) => {
 // (and Lize the same way, while she is out and he is not)
 // (the one chosen on the way in: called for them, his words said through, as soon as the game is begun; and when he is
 // gone again, however it went, they are asked what next: `fightOver`, set where the menu is made)
-const foe = { who: MODE === 'boss' ? ({ mahoraga: mahoraga?.wild, lize, king, briar })[BOSS] ?? null : null, call: true, met: false, wait: 0, mine: false };
+const foe = { who: MODE === 'boss' ? ({ mahoraga: mahoraga?.wild, lize, king, briar, carmilla })[BOSS] ?? null : null, call: true, met: false, wait: 0, mine: false };
 let fightOver = null;
 // (While he is being called for them, the calling is not theirs to break: another spell taken in hand leaves a
 // calling unsaid, and so does his own spell in hand with its button not held, and whoever plays does both in the
@@ -493,7 +497,7 @@ function foeFrame(dt, slowed) {
   else if (foe.met && ph === 'idle') { foe.met = false; foe.wait = 2.2; }
   if (foe.wait > 0) { foe.wait -= dt; if (foe.wait <= 0) fightOver?.(); }
 }
-const bossOf = () => (mahoraga?.entity?.alive ? mahoraga : lize?.entity?.alive ? lize : king?.entity?.alive ? king : briar?.entity?.alive ? briar : null);
+const bossOf = () => (mahoraga?.entity?.alive ? mahoraga : lize?.entity?.alive ? lize : king?.entity?.alive ? king : briar?.entity?.alive ? briar : carmilla?.entity?.alive ? carmilla : null);
 const mhOut = () => Boolean(bossOf());
 /** His middle, in the world (between his hips and his chest). */
 const mhMid = (out = new THREE.Vector3()) => { const b = bossOf(), m = b.marks(); return m.length > 1 ? out.copy(m[0]).lerp(m[1], 0.5) : out.copy(b.at); };
@@ -700,7 +704,7 @@ function inkFrames(by, sign, realDt) {
   post.clock = performance.now() / 1000;
 }
 // A film's black bars, over and under the view: brought in for a thing that is to be watched while it is played
-// (Mahoraga walking through the Shrine), and taken out after. What is written over the view is put away for as long.
+// (Mahoraga walking through the Shrine; Carmilla going in among her dancers), and taken out after. What is written over the view is put away for as long.
 const film = (() => {
   if (typeof document === 'undefined') return () => {};
   const css = document.createElement('style');
@@ -787,6 +791,7 @@ if (spells?.domain) spells.domain.victims = () => [
   ...(lize?.marks() ?? []).map((p) => ({ p, hurt: (n) => lize.harm('shrine', 6 * n, p) })),
   ...(king?.marks() ?? []).map((p) => ({ p, hurt: (n) => king.harm('shrine', 6 * n, p) })),
   ...(briar?.marks() ?? []).map((p) => ({ p, hurt: (n) => briar.harm('shrine', 6 * n, p) })),
+  ...(carmilla?.marks() ?? []).map((p) => ({ p, hurt: (n) => carmilla.harm('shrine', 6 * n, p) })),
 ];
 // Life: both are hurt by what strikes them; at none, one is down, and stands again a few seconds later (life.js)
 const life = rival ? createLife() : null;
@@ -815,6 +820,8 @@ if (barrage) {
     const flat = dir.clone().setY(0).normalize();
     // (the Penitent's great briars: whatever of them a cut goes across is cut, wherever he is)
     briar?.cut?.(camera.position, a, b);
+    // (Carmilla's dancers: whichever of them a cut goes across is gone)
+    carmilla?.cut?.(camera.position, a, b);
     if (mhOut()) { const c = mhMid(); if (segD2(c, a, b) < 3.2) {
       // (a cut across him takes him apart along it, as the Cleave does, or cuts again the pieces of him it meets; it hurts as one of its cuts)
       const eye = camera.position.clone(), va = a.clone().sub(eye), vb = b.clone().sub(eye), n = new THREE.Vector3().crossVectors(va, vb).normalize(), e1 = va.clone().normalize(), e2 = new THREE.Vector3().crossVectors(n, e1).normalize();
@@ -1029,7 +1036,7 @@ function tick(dt) {
   // (and the Cleave stops it for its instant)
   const pace = (guardian?.pace ?? 1) * (blueMoon?.pace ?? 1) * (zenith?.pace ?? 1) * clock.pace * blast.pace * hole.pace * time.pace * (cleave?.pace ?? 1) * (giant?.pace ?? 1) * (barrier?.pace ?? 1) * (zoltraak?.pace ?? 1) * (gojo?.pace ?? 1) * (rival?.gojo.pace ?? 1) * (rival?.pace ?? 1) * (melee?.pace ?? 1) * (mahoraga?.pace ?? 1) * (book?.pace ?? 1) * (purple?.pace ?? 1), back = time.back;
   // (a singularity opens the eye wider)
-  const fovNow = world.fov + (lockon?.fov ?? 0) + hop.fov + hole.fov + (blueMoon?.fov ?? 0) + (zenith?.fov ?? 0) + (doom?.fov ?? 0) + (duel?.fov ?? 0) + (cleave?.fov ?? 0) + (giant?.fov ?? 0) + (purple?.fov ?? 0) + (domain?.fov ?? 0) + (zoltraak?.fov ?? 0) + (gojo?.fov ?? 0) + (rival?.gojo.fov ?? 0) + (rival?.fov ?? 0) + (sky?.fov ?? 0) + (mahoraga?.fov ?? 0) + (lize?.fov ?? 0) + (king?.fov ?? 0) + (briar?.fov ?? 0) + (duel ? 0 : 9 * Math.sin(Math.PI * Math.min(1, hop.t / RULES.dash.takes)));
+  const fovNow = world.fov + (lockon?.fov ?? 0) + hop.fov + hole.fov + (blueMoon?.fov ?? 0) + (zenith?.fov ?? 0) + (doom?.fov ?? 0) + (duel?.fov ?? 0) + (cleave?.fov ?? 0) + (giant?.fov ?? 0) + (purple?.fov ?? 0) + (domain?.fov ?? 0) + (zoltraak?.fov ?? 0) + (gojo?.fov ?? 0) + (rival?.gojo.fov ?? 0) + (rival?.fov ?? 0) + (sky?.fov ?? 0) + (mahoraga?.fov ?? 0) + (lize?.fov ?? 0) + (king?.fov ?? 0) + (briar?.fov ?? 0) + (carmilla?.fov ?? 0) + (duel ? 0 : 9 * Math.sin(Math.PI * Math.min(1, hop.t / RULES.dash.takes)));
   if (Math.abs(camera.fov - fovNow) > 0.01) { camera.fov = fovNow; camera.updateProjectionMatrix(); }
   air.uniforms.uNow.value += dt * pace - dt * back;
   const inp = input.read(dt);
@@ -1039,7 +1046,7 @@ function tick(dt) {
   // (the book of spells: while it is up the mouse moves its point of light and the view holds still, and nothing is
   // cast under it. It does not break in on a spell that has the look to itself. What it gives back is in hand.)
   if (book && spells && begun) {
-    const kept = Boolean(cleave?.locked || giant?.locked || mahoraga?.locked || lize?.locked || king?.locked || briar?.locked), up = book.shown;
+    const kept = Boolean(cleave?.locked || giant?.locked || mahoraga?.locked || lize?.locked || king?.locked || briar?.locked || carmilla?.locked), up = book.shown;
     takeUp(book.hold(Boolean(inp.bookHeld) && (up || !kept), Boolean(inp.bookHit) && !kept, spells.selected, dt));
     if (!book.shown) wheelHeld = false;
     takeUp(book.wheel(wheelHeld));
@@ -1067,13 +1074,13 @@ function tick(dt) {
   if (cutTip) { const waiting = domain?.phase === 'choose', say = waiting ? domain.tip : 'Drag to cut'; cutTip.hidden = !(cleave?.phase === 'aim' || waiting); if (cutTip.textContent !== say) cutTip.textContent = say; }
   // (while the giant stands they stand where they are, and turn: he turns with them)
   // (Mahoraga's summoning takes the eye a while, and felled or held by him nothing they press does anything)
-  if ((mahoraga?.locked && mahoraga.view.k > 0.3) || (lize?.locked && lize.view.k > 0.3) || (king?.locked && king.view.k > 0.3) || (briar?.locked && briar.view.k > 0.3)) { inp.look.x = 0; inp.look.y = 0; }
-  if (mahoraga?.locked || lize?.locked || king?.locked || briar?.locked) { inp.move.x = 0; inp.move.y = 0; inp.jump = inp.jumpHeld = false; inp.sprint = false; inp.dash = false; inp.spell = 0; }
+  if ((mahoraga?.locked && mahoraga.view.k > 0.3) || (lize?.locked && lize.view.k > 0.3) || (king?.locked && king.view.k > 0.3) || (briar?.locked && briar.view.k > 0.3) || (carmilla?.locked && carmilla.view.k > 0.3)) { inp.look.x = 0; inp.look.y = 0; }
+  if (mahoraga?.locked || lize?.locked || king?.locked || briar?.locked || carmilla?.locked) { inp.move.x = 0; inp.move.y = 0; inp.jump = inp.jumpHeld = false; inp.sprint = false; inp.dash = false; inp.spell = 0; }
   if (giant?.locked || zenith?.locked) { inp.move.x = 0; inp.move.y = 0; inp.jump = inp.jumpHeld = false; inp.sprint = false; inp.dash = false; inp.spell = 0; }
   // (the Cleave's stopped and slowed time is his as well: he walks, jumps and falls as slowly as the world goes, and
   // only his look is his own. Otherwise he ran about at full speed among things hanging in the air.)
   // (the eye held on a foe turns the way they look toward it, before they are moved)
-  if (lockon && !paused) lockon.frame(dt, inp, third && Boolean(me) && !free, Boolean(mahoraga?.locked || lize?.locked || king?.locked || briar?.locked || giant?.locked));
+  if (lockon && !paused) lockon.frame(dt, inp, third && Boolean(me) && !free, Boolean(mahoraga?.locked || lize?.locked || king?.locked || briar?.locked || carmilla?.locked || giant?.locked));
   walker.update(dt * (cleave?.pace ?? 1) * (book?.pace ?? 1), inp);
   if (spells && !duel) gustOn(dt * (cleave?.pace ?? 1) * (book?.pace ?? 1), inp);
   // (the title's eye: behind your own wizard and to his left, a little above his shoulder, swaying slowly. It looks
@@ -1100,7 +1107,7 @@ function tick(dt) {
   }
   // (the giant: the eye is taken back and up behind him, so that he, they and what he strikes are all in it)
   // (and Mahoraga's summoning, the same way: the eye taken out to where he rises)
-  const wideView = free ? null : [giant?.view, zenith?.view, mahoraga?.view, lize?.view, king?.view, briar?.view].reduce((m, v) => (v && v.k > (m?.k ?? 0) ? v : m), null);
+  const wideView = free ? null : [giant?.view, zenith?.view, mahoraga?.view, lize?.view, king?.view, briar?.view, carmilla?.view].reduce((m, v) => (v && v.k > (m?.k ?? 0) ? v : m), null);
   const wide = wideView ? wideView.k : 0;
   if (wide > 0) { camera.updateMatrixWorld(true); wideQ.setFromRotationMatrix(wideM.lookAt(wideView.eye, wideView.target, camera.up)); camera.position.lerp(wideView.eye, wide); camera.quaternion.slerp(wideQ, wide); }
   // The eye is never under the ground, nor inside what is built, nor is either between it and what it is looking at
@@ -1132,7 +1139,7 @@ function tick(dt) {
     } else seeK = 1;
   }
   // (and shakes the eye)
-  if ((zenith?.shake ?? 0) + (doom?.shake ?? 0) + (rival?.doom?.shake ?? 0) + (rival?.zenith?.shake ?? 0) * 0.6 + blast.shake + hole.shake + twister.shake + (duel?.shake ?? 0) + (cleave?.shake ?? 0) + (giant?.shake ?? 0) + (purple?.shake ?? 0) + (domain?.shake ?? 0) + (golem?.shake ?? 0) + (rival?.shake ?? 0) + (zoltraak?.shake ?? 0) + (grid?.shake ?? 0) + (gojo?.shake ?? 0) + (earth?.shake ?? 0) + (melee?.shake ?? 0) + (sky?.shake ?? 0) + (time?.shake ?? 0) + (guardian?.shake ?? 0) + (blueMoon?.shake ?? 0) + (mahoraga?.shake ?? 0) + (barrage?.shake ?? 0) + (lize?.shake ?? 0) + (king?.shake ?? 0) + (briar?.shake ?? 0) > 0.002) { const s = Math.min(SHAKE_MOST, (zenith?.shake ?? 0) + (doom?.shake ?? 0) + (rival?.doom?.shake ?? 0) + (rival?.zenith?.shake ?? 0) * 0.6 + blast.shake + hole.shake + twister.shake * 0.5 + (duel?.shake ?? 0) + (cleave?.shake ?? 0) * 0.8 + (giant?.shake ?? 0) * 0.6 + (purple?.shake ?? 0) * 0.5 + (domain?.shake ?? 0) * 0.6 + (golem?.shake ?? 0) * 0.7 + (rival?.shake ?? 0) * 0.6 + (zoltraak?.shake ?? 0) * 0.7 + (gojo?.shake ?? 0) * 0.8 + (earth?.shake ?? 0) * 0.7 + (melee?.shake ?? 0) * 0.7 + (sky?.shake ?? 0) * 0.7 + (time?.shake ?? 0) + (guardian?.shake ?? 0) + (blueMoon?.shake ?? 0) + (mahoraga?.shake ?? 0) * 0.75 + (barrage?.shake ?? 0) * 0.5 + (lize?.shake ?? 0) * 0.8 + (king?.shake ?? 0) * 0.8 + (briar?.shake ?? 0) * 0.8); shaking += dt; camera.rotateX(Math.sin(shaking * 61) * Math.sin(shaking * 37 + 1) * 0.03 * s); camera.rotateY(Math.sin(shaking * 53 + 2) * Math.sin(shaking * 29) * 0.03 * s); camera.rotateZ(Math.sin(shaking * 47 + 4) * 0.018 * s); }
+  if ((zenith?.shake ?? 0) + (doom?.shake ?? 0) + (rival?.doom?.shake ?? 0) + (rival?.zenith?.shake ?? 0) * 0.6 + blast.shake + hole.shake + twister.shake + (duel?.shake ?? 0) + (cleave?.shake ?? 0) + (giant?.shake ?? 0) + (purple?.shake ?? 0) + (domain?.shake ?? 0) + (golem?.shake ?? 0) + (rival?.shake ?? 0) + (zoltraak?.shake ?? 0) + (grid?.shake ?? 0) + (gojo?.shake ?? 0) + (earth?.shake ?? 0) + (melee?.shake ?? 0) + (sky?.shake ?? 0) + (time?.shake ?? 0) + (guardian?.shake ?? 0) + (blueMoon?.shake ?? 0) + (mahoraga?.shake ?? 0) + (barrage?.shake ?? 0) + (lize?.shake ?? 0) + (king?.shake ?? 0) + (briar?.shake ?? 0) + (carmilla?.shake ?? 0) > 0.002) { const s = Math.min(SHAKE_MOST, (zenith?.shake ?? 0) + (doom?.shake ?? 0) + (rival?.doom?.shake ?? 0) + (rival?.zenith?.shake ?? 0) * 0.6 + blast.shake + hole.shake + twister.shake * 0.5 + (duel?.shake ?? 0) + (cleave?.shake ?? 0) * 0.8 + (giant?.shake ?? 0) * 0.6 + (purple?.shake ?? 0) * 0.5 + (domain?.shake ?? 0) * 0.6 + (golem?.shake ?? 0) * 0.7 + (rival?.shake ?? 0) * 0.6 + (zoltraak?.shake ?? 0) * 0.7 + (gojo?.shake ?? 0) * 0.8 + (earth?.shake ?? 0) * 0.7 + (melee?.shake ?? 0) * 0.7 + (sky?.shake ?? 0) * 0.7 + (time?.shake ?? 0) + (guardian?.shake ?? 0) + (blueMoon?.shake ?? 0) + (mahoraga?.shake ?? 0) * 0.75 + (barrage?.shake ?? 0) * 0.5 + (lize?.shake ?? 0) * 0.8 + (king?.shake ?? 0) * 0.8 + (briar?.shake ?? 0) + (carmilla?.shake ?? 0) * 0.8); shaking += dt; camera.rotateX(Math.sin(shaking * 61) * Math.sin(shaking * 37 + 1) * 0.03 * s); camera.rotateY(Math.sin(shaking * 53 + 2) * Math.sin(shaking * 29) * 0.03 * s); camera.rotateZ(Math.sin(shaking * 47 + 4) * 0.018 * s); }
   // (and the quake after Thin Ice Breaker tilts the world, and it rocks back)
   if (sky?.tilt) camera.rotateZ(sky.tilt);
   // (and the Cleave's blows)
@@ -1180,7 +1187,7 @@ function tick(dt) {
   if (mahoraga && (domain?.phase === 'live' || domain?.phase === 'finale') && (domain.storm || domain.kind === 'classic')) mahoraga.domainAt(domain.centre, domain.radius);
   // (he walks through it: its cuts in the air are drawn faint for as long, so that he is what is looked at)
   if (domain && (mahoraga?.marching ?? 0) > 0) domain.faint = mahoraga.marching;
-  film((mahoraga?.marching ?? 0) > 0.04 && !paused);
+  film(((mahoraga?.marching ?? 0) > 0.04 || Boolean(carmilla?.filmed)) && !paused);
   mahoraga?.update(dt * pace, dt);
   if (lize && domain?.phase === 'live' && domain.storm) lize.shrine(domain.centre, domain.radius);
   lize?.update(dt * pace, dt);
@@ -1188,6 +1195,8 @@ function tick(dt) {
   king?.update(dt * pace, dt);
   if (briar && domain?.phase === 'live' && domain.storm) briar.shrine(domain.centre, domain.radius);
   briar?.update(dt * pace, dt);
+  if (carmilla && domain?.phase === 'live' && domain.storm) carmilla.shrine(domain.centre, domain.radius);
+  carmilla?.update(dt * pace, dt);
   lifeShow?.(dt); barsStack?.(dt);
   sigils.update(dt); impact.update(dt);
   if (melee && spells) melee.update(dt * pace, dt, spells.buttons.down, spells.buttons.alt);
@@ -1208,7 +1217,7 @@ function tick(dt) {
   duel?.update(dt * pace);
   sound?.update(dt, { blast, hole, twister, time, ruin, camera, fire, cast: duel ? duel.cast : spells?.cast, theirs: duel?.theirs, world, walker, gather: blueMoon, mahoraga });
   // (the rim of the spell in hand fills as it is gathered, and stands full while it is poured or held open)
-  if (spells) { const c = spells.cast; spellsBar.charge(time.phase !== 'idle' ? time.remains : zenith?.heat > 0 ? zenith.heat : doom?.heat > 0 ? doom.heat : c.holding ? c.charge : blast.charge > 0 ? blast.charge : cleave?.charge > 0 ? cleave.charge : giant?.charge > 0 ? giant.charge : purple?.charge > 0 ? purple.charge : domain?.charge > 0 ? domain.charge : mahoraga?.charge > 0 ? mahoraga.charge : lize?.charge > 0 ? lize.charge : king?.charge > 0 ? king.charge : briar?.charge > 0 ? briar.charge : c.pour || hole.phase === 'open' || twister.phase === 'gather' || twister.phase === 'live' ? 1 : 0); }
+  if (spells) { const c = spells.cast; spellsBar.charge(time.phase !== 'idle' ? time.remains : zenith?.heat > 0 ? zenith.heat : doom?.heat > 0 ? doom.heat : c.holding ? c.charge : blast.charge > 0 ? blast.charge : cleave?.charge > 0 ? cleave.charge : giant?.charge > 0 ? giant.charge : purple?.charge > 0 ? purple.charge : domain?.charge > 0 ? domain.charge : mahoraga?.charge > 0 ? mahoraga.charge : lize?.charge > 0 ? lize.charge : king?.charge > 0 ? king.charge : briar?.charge > 0 ? briar.charge : carmilla?.charge > 0 ? carmilla.charge : c.pour || hole.phase === 'open' || twister.phase === 'gather' || twister.phase === 'live' ? 1 : 0); }
   // (the day goes dark red for a blast being gathered, and violet for a singularity)
   // (and the grey of a storm for a whirlwind)
   // (and the cold silver of stopped time, gold while it is wound back)
@@ -1225,6 +1234,8 @@ function tick(dt) {
   else if ((king?.dark ?? 0) > Math.max(time.dark, twister.dark, hole.dark, blast.dark, 0.01)) { post.doom = king.dark; const c = king.tint; post.doomTint(c[0], c[1], c[2], c[3]); }
   // (the Penitent's Thicket: the day gone to the dark of a rose)
   else if ((briar?.dark ?? 0) > Math.max(time.dark, twister.dark, hole.dark, blast.dark, 0.01)) { post.doom = briar.dark; const c = briar.tint; post.doomTint(c[0], c[1], c[2], c[3]); }
+  // (Carmilla's Court coming, and her Masquerade: the day gone to a night with wine in it)
+  else if ((carmilla?.dark ?? 0) > Math.max(time.dark, twister.dark, hole.dark, blast.dark, 0.01)) { post.doom = carmilla.dark; const c = carmilla.tint; post.doomTint(c[0], c[1], c[2], c[3]); }
   else if (time.dark > Math.max(twister.dark, hole.dark, blast.dark)) { post.doom = time.dark; const c = time.tint; post.doomTint(c[0], c[1], c[2], c[3]); }
   else if (twister.dark > hole.dark && twister.dark > blast.dark) { post.doom = twister.dark; post.doomTint(0.2 + 0.3 * twister.fire, 0.25 - 0.08 * twister.fire, 0.34 - 0.24 * twister.fire, 0.3); }
   else if (Math.max(domain?.dark ?? 0, rival?.domain.dark ?? 0) > Math.max(hole.dark, blast.dark)) { post.doom = Math.max(domain?.dark ?? 0, rival?.domain.dark ?? 0); post.doomTint(0.42, 0.02, 0.03, 0.12); }
@@ -1234,12 +1245,12 @@ function tick(dt) {
   // (the great Zoltraak's instant, theirs or the rival's, is ink too)
   const zInk = zoltraak?.ink || rival?.zoltraak.ink || 0, zAt = zoltraak?.ink ? zoltraak.struck : rival?.zoltraak.struck;
   post.neg = Math.max(rival?.neg ?? 0, time.neg ?? 0, guardian?.neg ?? 0, king?.neg ?? 0);
-  post.sunDim = 1 - Math.max(domain?.grade ?? 0, Math.min(1, Math.max(lize?.vigil?.dark ?? 0, lize?.dark ?? 0, (king?.dark ?? 0) * 0.5, (briar?.dark ?? 0) * 0.5) * 1.6));
+  post.sunDim = 1 - Math.max(domain?.grade ?? 0, Math.min(1, Math.max(lize?.vigil?.dark ?? 0, lize?.dark ?? 0, (king?.dark ?? 0) * 0.5, (briar?.dark ?? 0) * 0.5, (carmilla?.dark ?? 0) * 0.5) * 1.6));
   post.shrine?.(camera, domain && domain.grade > 0.003 ? { k: domain.grade, C: domain.centre, R: domain.radius, wet: domain.wet, now: domain.clock } : null);
   if (domain) chant?.drive(domain, sound ? sound.quiet : true, dt);
-  post.pyre(camera, lize?.frame ?? king?.frame ?? briar?.frame ?? null);
+  post.pyre(camera, lize?.frame ?? king?.frame ?? briar?.frame ?? carmilla?.frame ?? null);
   const inkBy = blast.ink !== 0 ? 'blast' : domain?.ink ? 'domain' : mahoraga?.ink ? 'mahoraga' : blueMoon && blueMoon.ink !== 0 ? 'blue' : gojo?.ink ? 'gojo' : rival?.gojo.ink ? 'gojo' : impact.ink ? 'impact' : zInk !== 0 ? 'zoltraak' : time.ink ? 'time' : null;
-  inkFrames(inkBy, inkBy === 'time' ? time.ink : inkBy === 'domain' ? domain.ink : 1, dt); post.wave = time.wave; post.rewind = Math.max(time.streak, mahoraga?.blur ?? 0); post.white = Math.max(blast.white, blueMoon?.white ?? 0, zenith?.white ?? 0, doom?.white ?? 0, rival?.doom?.white ?? 0, rival?.zenith?.white ?? 0, hole.white, twister.white, time.white, duel?.white ?? 0, purple?.white ?? 0, domain?.white ?? 0, zoltraak?.white ?? 0, rival?.zoltraak.white ?? 0, gojo?.white ?? 0, rival?.gojo.white ?? 0, rival?.white ?? 0, mahoraga?.white ?? 0, lize?.white ?? 0, king?.white ?? 0, briar?.white ?? 0); const sunNow = zenith?.busy ? zenith : rival?.zenith?.busy ? rival.zenith : zenith;
+  inkFrames(inkBy, inkBy === 'time' ? time.ink : inkBy === 'domain' ? domain.ink : 1, dt); post.wave = time.wave; post.rewind = Math.max(time.streak, mahoraga?.blur ?? 0); post.white = Math.max(blast.white, blueMoon?.white ?? 0, zenith?.white ?? 0, doom?.white ?? 0, rival?.doom?.white ?? 0, rival?.zenith?.white ?? 0, hole.white, twister.white, time.white, duel?.white ?? 0, purple?.white ?? 0, domain?.white ?? 0, zoltraak?.white ?? 0, rival?.zoltraak.white ?? 0, gojo?.white ?? 0, rival?.gojo.white ?? 0, rival?.white ?? 0, mahoraga?.white ?? 0, lize?.white ?? 0, king?.white ?? 0, briar?.white ?? 0, carmilla?.white ?? 0); const sunNow = zenith?.busy ? zenith : rival?.zenith?.busy ? rival.zenith : zenith;
   post.blaze = Math.max(blast.blaze * (1 - 0.88 * time.on), sunNow?.blaze ?? 0);
   if (guardian) letThrowGo();
   if (guardian) { const timeIn = SPELLS[spells?.selected ?? 0]?.key === 'time'; const lk = new THREE.Vector3(); camera.getWorldDirection(lk); guardian.update(dt, { show: timeIn || guardian.standOn || (time && time.phase !== 'idle'), alt: (guardian.standOn ? Boolean(spells?.buttons.alt) : timeIn && Boolean(spells?.alt)) && !paused, down: guardian.standOn && Boolean(spells?.buttons.down) && !paused, cancel: guardian.standOn && Boolean(spells?.buttons.alt) && !paused, feet: walker.feet, look: lk, camera }); }
@@ -1292,7 +1303,7 @@ function tick(dt) {
 const head = new THREE.Vector3();
 const lab = window.lab = {
   SPELLS, lockon, life, impact,
-  grade, regrade, giant, zenith, doom, rival, golem, grid, THREE, camera, input, post, renderer, scene, timings, world, walker, clock, air, fx, fire, flames, spells, ruin, blast, hole, twister, time, guardian, blueMoon, earth, mahoraga, lize, king, briar, entities, book, summoner: player, wizard: other, me, drill, duel, net, set third(v) { third = Boolean(v); }, get third() { return third; }, way: world.way, heightAt: world.ground, ground: world.ground, counts: world.counts,
+  grade, regrade, giant, zenith, doom, rival, golem, grid, THREE, camera, input, post, renderer, scene, timings, world, walker, clock, air, fx, fire, flames, spells, ruin, blast, hole, twister, time, guardian, blueMoon, earth, mahoraga, lize, king, briar, carmilla, entities, book, summoner: player, wizard: other, me, drill, duel, net, set third(v) { third = Boolean(v); }, get third() { return third; }, way: world.way, heightAt: world.ground, ground: world.ground, counts: world.counts,
   player: walker,
   follow: { get yaw() { return walker.yaw; }, set yaw(v) { walker.yaw = v; }, get pitch() { return walker.pitch; }, set pitch(v) { walker.pitch = v; }, want: 0, distance: 0, pivot: new THREE.Vector3() },
   doll: { man: { bones: { Head: { getWorldPosition: (v) => v.copy(walker.feet).setY(walker.feet.y + 1.66) } } } },
