@@ -57,7 +57,8 @@ export class Input {
       jump: this.pressed.has('Space'), jumpHeld: k.has('Space'),
       // (the sandbox: Shift pressed is a dash, and held on is a sprint; a duel reads its own keys)
       dash: this.pressed.has('ShiftLeft') || this.pressed.has('ShiftRight'), resetHold: 0,
-      look: { x: this.mouse.x * this.sensitivity, y: this.mouse.y * this.sensitivity },
+      // (the mouse turned about, if they have asked for it (Settings): `invertOf` says how, for the view they are in now: 1 up and down, 2 left and right, 3 both)
+      look: { x: this.mouse.x * this.sensitivity * ((this.invertOf?.() ?? 0) & 2 ? -1 : 1), y: this.mouse.y * this.sensitivity * ((this.invertOf?.() ?? 0) & 1 ? -1 : 1) },
       zoom: this.mouse.wheel,
       device: 'keyboard',
       // (from a pad only: the cast held, a step to the next spell or the last, pause pressed, any button down;

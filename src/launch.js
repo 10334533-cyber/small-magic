@@ -51,6 +51,8 @@ function ask() {
           { do: 'sound', text: 'Sound', value: SET.sound ? 'on' : 'off' },
           { do: 'music', text: 'Music', value: SET.music ? 'on' : 'off', off: !SET.sound },
           { do: 'view', text: 'View', value: SET.behind ? 'from behind him' : 'through his eyes' },
+          { do: 'invert3', text: 'Invert mouse (third person)', value: ['off', 'up / down', 'left / right', 'both'][SET.invert3 | 0] ?? 'off' },
+          { do: 'invert1', text: 'Invert mouse (first person)', value: ['off', 'up / down', 'left / right', 'both'][SET.invert1 | 0] ?? 'off' },
           { do: 'quality', text: 'Quality', value: GRADES.includes(SET.quality) ? SET.quality : 'auto' },
           BACK,
         ],
@@ -86,6 +88,7 @@ function ask() {
         } else if (a === 'sound') { SET.sound = !SET.sound; set(); menu.draw(); }
         else if (a === 'music') { SET.music = !SET.music; set(); menu.draw(); }
         else if (a === 'view') { SET.behind = !SET.behind; set(); menu.draw(); }
+        else if (a === 'invert3' || a === 'invert1') { SET[a] = ((SET[a] | 0) + 1) % 4; set(); menu.draw(); }
         else if (a === 'quality') { SET.quality = GRADES[(Math.max(0, GRADES.indexOf(SET.quality)) + 1) % GRADES.length]; set(); menu.draw(); }
         else if (a === 'copylink') copyLink(l.link, (u) => { copied = u; menu.draw(); });
         else if (a === 'back') menu.show(page === 'where' && mode === 'boss' ? 'boss' : 'main');

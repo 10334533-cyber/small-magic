@@ -1346,7 +1346,9 @@ if (!capture) {
   // (in a game with the mouse let go and no menu up, they are told how to take it up again)
   const told = () => { if (grab) grab.hidden = !(begun && !paused && !locked && !menu?.shown && !testing && device !== 'pad'); };
   // (what is kept from one visit to the next)
-  const SET = { sound: true, music: true, piece: 'achaidh', menu: 'paper', behind: true, look: 2, pad: 'auto', quality: 'auto' };
+  const SET = { sound: true, music: true, piece: 'achaidh', menu: 'paper', behind: true, look: 2, pad: 'auto', quality: 'auto', invert3: 0, invert1: 0 };
+  // (the mouse turned about: not at all, up and down, left and right, or both; one choice for the view from behind him and one for the view through his eyes)
+  const INVERTS = ['off', 'up / down', 'left / right', 'both'];
   const MENUS = [['paper', 'paper'], ['clicks', 'soft clicks'], ['balafon', 'a balafon'], ['off', 'none']];
   try { Object.assign(SET, JSON.parse(localStorage.getItem('small-magic.settings') ?? '{}')); } catch { /* nothing kept */ }
   const LOOK = [0.6, 0.8, 1, 1.3, 1.7], LOOKS = ['slow', 'gentle', 'as made', 'quick', 'fast'], look0 = input.sensitivity;
@@ -1362,6 +1364,7 @@ if (!capture) {
     if (music) { music.quiet = !SET.sound; music.off = !SET.music; music.piece = SET.piece; }
     third = Boolean(SET.behind) && Boolean(me) && !q.has('first');
     input.sensitivity = look0 * (LOOK[SET.look] ?? 1); input.padLook = LOOK[SET.look] ?? 1;
+    input.invertOf = () => (third ? SET.invert3 : SET.invert1) | 0;
     try { localStorage.setItem('small-magic.settings', JSON.stringify(SET)); } catch { /* nowhere to keep it */ }
   };
   // (what only ?dev can change is as made for everyone else, whatever was kept from a visit with ?dev)
@@ -1411,6 +1414,8 @@ if (!capture) {
         music && { do: 'music', text: 'Music', value: SET.music ? 'on' : 'off' },
         music && !begun && { do: 'piece', text: 'Piece', value: music.pieces.find((p) => p.id === SET.piece)?.name ?? '', off: !SET.music || !SET.sound },
         { do: 'view', text: 'View', value: SET.behind ? 'from behind him' : 'through his eyes' },
+        { do: 'invert3', text: 'Invert mouse (third person)', value: INVERTS[SET.invert3 | 0] ?? 'off' },
+        { do: 'invert1', text: 'Invert mouse (first person)', value: INVERTS[SET.invert1 | 0] ?? 'off' },
         { do: 'quality', text: 'Quality', value: grade.fixed ? grade.name : GRADES.includes(SET.quality) ? SET.quality : `auto (${grade.name})`, off: grade.fixed },
         dev && { do: 'look', text: 'Looking about', value: LOOKS[SET.look] ?? 'as made' },
         { do: 'padkind', text: 'Controller shown as', value: KINDS.find(([k]) => k === SET.pad)?.[1] ?? KINDS[0][1] },
@@ -1478,6 +1483,7 @@ if (!capture) {
       else if (act === 'menus') { const i = MENUS.findIndex(([k]) => k === SET.menu); SET.menu = MENUS[(i + 1) % MENUS.length][0]; settle(); menu.draw(); setTimeout(() => sound?.cue('menu', { what: 'choose', set: SET.menu }), 260); }
       else if (act === 'piece') { const all = music.pieces, i = all.findIndex((p) => p.id === SET.piece); SET.piece = all[(i + 1) % all.length].id; settle(); menu.draw(); }
       else if (act === 'view') { SET.behind = !SET.behind; settle(); menu.draw(); }
+      else if (act === 'invert3' || act === 'invert1') { SET[act] = ((SET[act] | 0) + 1) % INVERTS.length; settle(); menu.draw(); }
       else if (act === 'look') { SET.look = (SET.look + 1) % LOOK.length; settle(); menu.draw(); }
       else if (act === 'perf') { perf?.toggle(); menu.draw(); }
       else if (act === 'padkind') { const i = KINDS.findIndex(([k]) => k === SET.pad); SET.pad = KINDS[(i + 1) % KINDS.length][0]; settle(); showDevice(); menu.draw(); }
