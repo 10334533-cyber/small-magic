@@ -19,6 +19,7 @@ import { createWorld } from './meadow/world.js';
 import { createStaff } from './staff.js';
 import { createPage } from './page.js';
 import { GRADES, gradeNamed, qualityOf } from './quality.js';
+import { cardLine, findCards, tidy as tidyCard } from './cards.js';
 import { Walker } from './player.js';
 import { Input } from './input.js';
 import { createFx } from './fx.js';
@@ -134,6 +135,10 @@ let cardName = '';
     await new Promise(() => {});
   }
 }
+// (and whether a faster card stands in the machine unused, the browser drawing on the processor's own: found out
+// while the rest is made, and said where it will be read: on the cover, as play begins, in Settings, on F3. cards.js)
+let cards = null;
+if (!capture) findCards(renderer.getContext(), q.has('twocards')).then((c) => { cards = c; if (c.unused) { lack(cardLine(c)); console.warn(`${cardLine(c)}. ${c.how}.`); } }).catch(() => {});
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFShadowMap;
 // (the shadows made only every so many frames, where a machine is given less: asked for by hand, below, before each such frame)
@@ -235,16 +240,20 @@ function findGrade() {
 }
 // What it chose is said once, small, under the spells, for four seconds as play first begins: only where it chose less
 // than all of it, and only with Settings at `auto` (who chose for themselves knows).
-const gradeNote = { el: document.getElementById('grade-note'), at: 0, done: false };
+// (Before it, and for longer, if a faster card stands unused: that, which matters more.)
+const gradeNote = { el: document.getElementById('grade-note'), at: 0, done: false, card: false, lasts: 4000, again: false };
 function sayGrade(now) {
   if (gradeNote.done || !gradeNote.el) return;
   if (!gradeNote.at) {
     if (!begun || capture || testing) return;
-    if (!grade.auto || grade.name === GRADES[0]) { gradeNote.done = true; return; }
-    gradeNote.at = now; gradeNote.el.textContent = `Quality: ${grade.name} · change in Settings`; gradeNote.el.hidden = false;
+    const card = gradeNote.card ? '' : cardLine(cards);
+    gradeNote.card = true;
+    if (!card && (!grade.auto || grade.name === GRADES[0])) { gradeNote.done = true; return; }
+    gradeNote.at = now; gradeNote.again = Boolean(card); gradeNote.lasts = card ? 12000 : 4000;
+    gradeNote.el.textContent = card ? `${card} · see Settings` : `Quality: ${grade.name} · change in Settings`; gradeNote.el.hidden = false;
     requestAnimationFrame(() => gradeNote.el.classList.add('on'));
-  } else if (now - gradeNote.at > 5200) { gradeNote.el.hidden = true; gradeNote.done = true; }
-  else if (now - gradeNote.at > 4000) gradeNote.el.classList.remove('on');
+  } else if (now - gradeNote.at > gradeNote.lasts + 1200) { gradeNote.el.hidden = true; if (gradeNote.again) gradeNote.at = 0; else gradeNote.done = true; }
+  else if (now - gradeNote.at > gradeNote.lasts) gradeNote.el.classList.remove('on');
 }
 // And as a second look, in case that could not be done (the window was not being looked at as it loaded) or was wrong: in the first seconds of play, each time the middle frame of fifty is long (under about
 // forty a second) twice running, the measure goes down one; what it comes to is kept for the next visit. Only while
@@ -1008,7 +1017,8 @@ const perf = capture ? null : createPerf({ renderer, lines: () => [
   `quality ${grade.name}${grade.auto ? ' (auto)' : ''}   pixel ratio ${renderer.getPixelRatio().toFixed(2)}   shadows ${grade.shadow}`,
   `${PLACE}   ${MODE}${MODE === 'boss' && BOSS ? ' ' + BOSS : ''}   physics ${ruin ? (ruin.asleep ? 'asleep' : 'awake') : 'none'}   memory ${performance.memory ? Math.round(performance.memory.usedJSHeapSize / 1048576) + ' MB' : 'n/a'}`,
   `${NAME} ${release.version}`,
-  cardName.replace(/^ANGLE \(/, '').slice(0, 64),
+  `drawn by ${(cards?.drawn || tidyCard(cardName) || 'a card the browser will not name').slice(0, 56)}`,
+  ...(cards?.unused ? [`a faster card is unused: ${cards.fast.name}`] : []),
 ] });
 if (perf) { addEventListener('keydown', (e) => { if (e.code === 'F3') { e.preventDefault(); perf.toggle(); } }); if (q.has('perf')) perf.toggle(true); }
 function tick(dt) {
@@ -1520,6 +1530,8 @@ if (!capture) {
     }),
     settings: () => ({
       title: 'Settings',
+      // (a faster card unused: said here, with what is to be done about it)
+      text: cards?.unused ? `<p class="small">${cardLine(cards)}.</p><p class="small">${cards.how}.</p>` : '',
       lines: [
         { do: 'sound', text: 'Sound', value: SET.sound ? 'on' : 'off' },
         dev && { do: 'menus', text: 'Menu sounds', value: MENUS.find(([k]) => k === SET.menu)?.[1] ?? 'paper', off: !SET.sound },
