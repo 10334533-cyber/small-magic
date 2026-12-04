@@ -368,9 +368,17 @@ function createShikigami({ air, world, ruin, fx, fire, scene, camera, walker, en
   // drawn out toward a singularity, like a thread into it; wrung by a whirlwind; pressed flat by what comes down on
   // him; overgrown where growth is poured. Each the less the more of it he has learned: flat as paper the first time
   // a thing falls on him, and at the last he stands under it.
-  let pullK = 0, pullWant = 0, wringK = 0, wringWant = 0, squash = 0, squashHold = 0, moss = 0;
-  const pullAt = V();
-  const flatten = (k) => { if (k > squash) { squash = Math.min(0.94, k); squashHold = 0.5 + 0.9 * squash; } };
+  let pullK = 0, pullWant = 0, wringK = 0, wringWant = 0, squash = 0, squashV = 0, squashHold = 0, moss = 0, pullR = 2.6, pullPhi = 0;
+  const pullAt = V(), pullCol = V(0.7, 0.4, 1.5), PULL_COL = { gravity: [0.7, 0.4, 1.5], doom: [1.7, 0.16, 0.08] };
+  /** Drawn out toward a place (0 to 1, as it comes), about which what is taken goes round so far off (m); in whose light. */
+  const drawTo = (place, w, round, kind) => { if (w > pullWant) { pullWant = w; pullAt.copy(place); pullR = round; const c = PULL_COL[kind] ?? PULL_COL.gravity; pullCol.set(c[0], c[1], c[2]); } };
+  /** Pressed flat (0 to 1): dust goes out from under him; he lies so a moment, and springs back up out of it. */
+  const flatten = (k) => {
+    if (k <= Math.max(squash, 0.05)) return;
+    squash = Math.min(0.95, k); squashV = 0; squashHold = 0.45 + 0.85 * squash;
+    for (let i = 0, n = 26 * squash; i < n; i++) { const a = Math.random() * 6.283, sp = 5 + 8 * Math.random(); fx.spawn({ kind: 2, x: me.pos.x + Math.cos(a) * 1.4, y: me.pos.y + 0.3, z: me.pos.z + Math.sin(a) * 1.4, vx: Math.cos(a) * sp, vy: 0.6 + Math.random(), vz: Math.sin(a) * sp, life: 1.2 + Math.random(), size: [1.2, 3.6], colour: [0.5, 0.46, 0.4], alpha: 0.35, drag: 2.2 }); }
+    shake = Math.max(shake, 0.25 * squash);
+  };
   const watch = { boomWas: 'idle', holeWas: 'idle', atomicWas: 'idle', atomicHit: false, cutSeen: 0, purpleWas: 'idle', purpleHit: false, purpleP: V(), purpleV: V(), purpleSeen: false, twistT: 0 };
   let order = null, holdFor = 0, pressed = false;
   // how broken he is shown: `damShown` now, `damTo` what it will be once the wheel has mended what it has (the same, but
@@ -2610,7 +2618,7 @@ function createShikigami({ air, world, ruin, fx, fire, scene, camera, walker, en
         const k = 1 - Math.max(0, d) / reach2, r = adapt.resist('gravity');
         takes({ kind: 'gravity', amount: 55 * k * dt });
         // (and he is drawn out toward it, a thread of him going in: the less the more he knows of it)
-        pullWant = Math.min(1, k * 1.5) * r; pullAt.copy(hole.centre);
+        drawTo(hole.centre, Math.min(1, k * 1.5) * r, hole.radius * 2.3 + 1.2, 'gravity');
         tmp3.set(hole.centre.x - me.pos.x, 0, hole.centre.z - me.pos.z).normalize();
         vel.addScaledVector(tmp3, 30 * k * r * dt);
       }
@@ -3057,7 +3065,11 @@ function createShikigami({ air, world, ruin, fx, fire, scene, camera, walker, en
     adaptBand -= dt * FRONT_SPEED; adaptPow = Math.max(0, adaptPow - dt * (mending ? 0.55 : 0.9));
     showBroken(dt);
     pullK += (pullWant - pullK) * Math.min(1, dt * (pullWant > pullK ? 3.2 : 7)); wringK += (wringWant - wringK) * Math.min(1, dt * (wringWant > wringK ? 2.4 : 5)); pullWant = 0; wringWant = 0;
-    if (squashHold > 0) squashHold -= dt; else squash = squash < 0.004 ? 0 : squash * Math.exp(-dt * 3.4);
+    // (flat, he lies so a moment; then he comes up out of it as a thing does that was pressed: past how he stands, thin, and back)
+    if (squashHold > 0) squashHold -= dt;
+    else if (squash !== 0 || squashV !== 0) { const W2 = 12.5, Z = 0.3, h = Math.min(dt, 1 / 30); squashV += (-W2 * W2 * squash - 2 * Z * W2 * squashV) * h; squash = Math.max(-0.3, squash + squashV * h); if (Math.abs(squash) < 0.004 && Math.abs(squashV) < 0.05) { squash = 0; squashV = 0; } }
+    // (where he stands about what draws him: the way round it begins from there; straight under it, from before him)
+    { const dx = me.pos.x - pullAt.x, dz = me.pos.z - pullAt.z, rho = Math.hypot(dx, dz); if (pullK < 0.02 || rho > 0.8) pullPhi = rho > 0.8 ? Math.atan2(dz, dx) : pullPhi; o.uPullB.value.set(pullR, 5.4, pullPhi, rho); o.uPullCol.value.copy(pullCol); }
     moss = Math.max(0, moss - dt * 0.035 * (1 + adapt.level('growth')));
     o.uPull.value.set(pullAt.x, pullAt.y, pullAt.z, pullK * 0.9); o.uWring.value.set(me.pos.x, me.pos.y, me.pos.z, wringK); o.uSquash.value.set(me.pos.x, me.pos.y, me.pos.z, squash); o.uMoss.value = moss;
     o.uHit.value = hit; o.uBurn.value = burn; o.uRime.value = rime; o.uWound.value = wound; o.uHeal.value = heal;
@@ -3188,7 +3200,7 @@ function createShikigami({ air, world, ruin, fx, fire, scene, camera, walker, en
     me.pos.copy(p); yaw = faceYaw; rootY = p.y; vel.set(0, 0, 0); act = null; air2 = null; order = null;
     aloft = false; dropJuggle(); spiked.who = null; going.set(0, 0, 0); wasAt.copy(p); SOFT.on = false; loom = 0; stumpY = stumpWant = 0; cutT = -1; scars.length = 0; marksOff(); stainsOff(); blinkK = 0; for (const w of waves) w.on = false; ghostsOff();
     for (const f of feet) { f.at.copy(p).addScaledVector(left(V()), f.k * 0.16 * S); f.at.y = ground(f.at.x, f.at.z); f.t = 1; }
-    life = LIFE; lifeShown = LIFE; fury = 1; burn = rime = wound = heal = hit = 0; pullK = wringK = squash = squashHold = moss = 0; gone = 0; adaptPow = 0; adaptBand = 2;
+    life = LIFE; lifeShown = LIFE; fury = 1; burn = rime = wound = heal = hit = 0; pullK = wringK = squash = squashV = squashHold = moss = 0; gone = 0; adaptPow = 0; adaptBand = 2;
     unbroken();
     adapt.clear(); wheelAngle = wheelWant = wheelSpin = 0; status.chill = status.burning = 0;
     watch.purpleWas = 'idle';
@@ -3316,7 +3328,7 @@ function createShikigami({ air, world, ruin, fx, fire, scene, camera, walker, en
     /** Hurt by a kind of thing (the phenomena of adaptation.js), so much, from a place. */
     harm(kind, amount, at = null, dir = null, push = 0, lift = 0, crush = 0) { takes({ kind, amount, at, dir, push, lift, crush }); },
     /** Something draws him out toward a place (0 to 1), as a singularity does: the less the more he has learned of it (`kind`). Said each frame it does. */
-    drawn(place, k, kind = 'gravity') { const w = k * adapt.resist(kind); if (w > pullWant) { pullWant = w; pullAt.copy(place); } },
+    drawn(place, k, kind = 'gravity', round = 3) { drawTo(place, k * adapt.resist(kind), round, kind); },
     /** For the tools: what a spell is doing to the whole of his body now. */
     get warp() { return { pull: +pullK.toFixed(2), wring: +wringK.toFixed(2), squash: +squash.toFixed(2), moss: +moss.toFixed(2) }; },
     /** Where he can be struck, in the world: his middle, his chest and his head (or none while he is not there). */

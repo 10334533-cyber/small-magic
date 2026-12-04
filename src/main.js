@@ -410,14 +410,12 @@ try { const kept = keptBar ? JSON.parse(localStorage.getItem('grimoire.bar') ?? 
 const onBar = (bar) => { spellsBar.set(bar); book?.set(bar); if (keptBar) try { localStorage.setItem('grimoire.bar', JSON.stringify(bar.map((i) => SPELLS[i].key))); } catch { /* nowhere to keep it */ } };
 const spells = staff && !duelling ? createSpells({ carried, onBar, own: () => !book?.shown, zenith, doom, briar, king, lize, barrage, mahoraga, entities, earth, gojo, blueMoon, world, air, fx, fire, staff, beam, ruin, blast, hole, twister, time, cleave, giant, purple, domain, barrier, zoltraak, grid, camera, walker, dom: renderer.domElement, onSelect: (i) => { spellsBar.select(i); book?.show(i); } }) : null;
 spellsBar.select(spells?.selected ?? 0);
-// (the key after 0 is written as this keyboard has it: ')' on a French one)
-navigator.keyboard?.getLayoutMap?.().then((m) => { for (const [code, slot] of [['Minus', 10], ['Equal', 11], ['BracketLeft', 12], ['BracketRight', 13]]) { const k = m.get(code); if (k && k.length === 1) spellsBar.key?.(slot, k); } }).catch(() => {});
 // The book of spells (book.js, from Oddava's game): the wizard's notebook, with his list of every spell and his study of
 // the one pointed at, what it does and how it is cast. Tab opens it (held, or struck and left up); the mouse moves a
 // point of light over it, and a click takes up the spell it is on. There are more spells than keys: those carried
 // hang from it on ribbons; one that is on no key is put on one by the wheel of keys, which a click on it brings up to
 // ask which (or the right button held on any spell, or a number key pressed over it).
-const BOOK_KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '0', '-', '=', '[', ']'];
+const BOOK_KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9'];
 let wheelHeld = false;
 const book = spells ? createBook({ box: document.getElementById('book'), spells: SPELLS, bar: spells.bar, keys: BOOK_KEYS, tie: (slot, i) => spells.carry(slot, i), runes: world.atlas?.image, heard: (what) => sound?.cue('menu', { what: what === 'open' ? 'move' : what }) }) : null;
 // (what the book gives back is taken up, if it is not in hand already: -1 is nothing chosen)
@@ -497,6 +495,8 @@ const aimOff = (q) => 1 - q.sub(camera.position).normalize().dot(aimF);
 const bossHit = () => {
   if (!mhOut()) return false;
   if (!rival?.present || rival.dummy || !life?.harm || life.isDown('rival')) return true;
+  // (the eye held on one of them: that one)
+  if (lockon?.target) return lockon.target !== rivalMark;
   camera.getWorldDirection(aimF);
   return aimOff(mhMid(aimP)) <= aimOff(aimP.set(rival.feet.x, rival.feet.y + 1.1, rival.feet.z));
 };
@@ -595,7 +595,7 @@ function oldSpells(dt) {
     const G = doom.ground, d = Math.hypot(feet.x - G.x, feet.z - G.z) - wide;
     if (d < doom.reach) {
       const k = (1 - Math.max(0, d) / doom.reach) * doom.grip, up = old.way.set(doom.centre.x - feet.x, doom.centre.y - feet.y, doom.centre.z - feet.z).normalize().clone();
-      if (E) { B.harm('doom', (70 + 110 * doom.grown) * k * dt, null, new THREE.Vector3(up.x, 0, up.z).normalize(), 10 * k * dt); B.drawn?.(doom.centre, Math.min(1, k * 1.5), 'doom'); }
+      if (E) { B.harm('doom', (70 + 110 * doom.grown) * k * dt, null, new THREE.Vector3(up.x, 0, up.z).normalize(), 10 * k * dt); B.drawn?.(doom.centre, Math.min(1, k * 1.5), 'doom', doom.radius * 1.5 + 1); }
       else { R.pull(up.multiplyScalar(16 * k), dt); if (beat) R.warded?.(5 * k, 'doom', 0); old.lift += dt * k; if (old.lift > 1.1) { old.lift = 0; R.knock(new THREE.Vector3(0, 9, 0)); } }
     }
   }
@@ -817,7 +817,8 @@ function resetMeadow() {
 // (In the sandbox it has no wait, and it lets him go into a glide: as it sets him down he is lifted a little and comes
 // down slowly, carried on along the way it went, for GLIDE seconds or until he lands.)
 // (the eye held on a foe: the middle button of the mouse; lockon.js)
-const lockon = spells && !duel ? createLockOn({ camera, walker, entities, player }) : null;
+const rivalMark = { foe: true, solid: true, height: 1.8, get alive() { return Boolean(rival?.present) && !life?.isDown?.('rival'); }, get pos() { return rival.feet; } };
+const lockon = spells && !duel ? createLockOn({ camera, walker, entities, player, others: () => (rival ? [rivalMark] : []) }) : null;
 const hop = { t: 0, way: [0, 0], up: 0, far: 0, wait: 0, since: 9, glide: 0, want: 0, v: [0, 0], took: [0, 0], ground: false, fov: 0, chain: 0 }, HOP_COLOUR = [0.75, 0.95, 1], GLIDE = 1.4;
 // (The sandbox's dash is its own, the duel keeping its rules: half as far and a third as long; one may be begun before the last
 // has done, as soon as `again` of it has gone by, and a press made too soon is kept that long (`keeps`) and answered
@@ -1166,7 +1167,7 @@ function tick(dt) {
 // (the measuring tools were written for a figure seen from behind: these are the same handles on one seen from within)
 const head = new THREE.Vector3();
 const lab = window.lab = {
-  SPELLS,
+  SPELLS, lockon, life,
   grade, regrade, giant, zenith, doom, rival, golem, grid, THREE, camera, input, post, renderer, scene, timings, world, walker, clock, air, fx, fire, flames, spells, ruin, blast, hole, twister, time, guardian, blueMoon, earth, mahoraga, lize, king, briar, entities, book, summoner: player, wizard: other, me, drill, duel, net, set third(v) { third = Boolean(v); }, get third() { return third; }, way: world.way, heightAt: world.ground, ground: world.ground, counts: world.counts,
   player: walker,
   follow: { get yaw() { return walker.yaw; }, set yaw(v) { walker.yaw = v; }, get pitch() { return walker.pitch; }, set pitch(v) { walker.pitch = v; }, want: 0, distance: 0, pivot: new THREE.Vector3() },
@@ -1397,7 +1398,7 @@ if (!capture) {
         ? [[G('ls'), 'Move'], [G('rs'), 'Aim'], [G('south'), 'Jump, and again in the air'], [G('r2'), `Dash; upward with ${G('south')} held`], [`${G('r1')} tapped`, 'Lightning'], [`${G('r1')} held`, 'Fire, larger the longer'], [G('l2'), 'Ward'], [G('west'), 'Wall of stone'], [G('north'), 'Explosion'], [`${G('l1')} held`, 'Frost'], [G('r3'), 'Change the view'], [G('start'), 'Pause']]
         : [[G('ls'), 'Move'], [G('rs'), 'Look'], [G('l3'), 'Sprint'], [G('south'), 'Jump'], [G('east'), `Dash; upward with ${G('south')} held`], [G('r2'), 'Cast; hold for more'], ...(COLOSSUS ? [[`${G('r2')}, with the eleventh spell`, 'The Colossus: hold, then let go']] : []), [`${G('l1')} ${G('r1')}`, 'Change spell'], [`${G('r2')}, then ${G('r2')} held and ${G('rs')}`, 'Cleave: time stops; draw the line, let go to cut'], [G('l2'), 'Cleave: never mind'], [`${G('north')}, held`, 'Reset the meadow'], [G('r3'), 'Change the view'], [G('start'), 'Pause']])
         : duel ? [['W A S D', 'Move'], ['Space', 'Jump, and again in the air'], ['Shift', 'Dash; upward with Space'], ['Left button, tapped', 'Lightning'], ['Left button, held', 'Fire, larger the longer'], ['Right button', 'Ward'], ['F', 'Wall of stone'], ['Q or the wheel', 'Explosion'], ['E, held', 'Frost'], ['V', 'Change the view'], ['P or Esc', 'Pause'], ['M', 'Sound on or off']]
-        : [['W A S D', 'Move'], ['Shift', 'Dash; upward with Space. Held on, sprint'], ['Space', 'Jump'], ['Left button', 'Cast; hold for more'], ['1 to 0, or the wheel', 'Change spell'], ...(COLOSSUS ? [['The wheel, to the eleventh: hold, then let go', 'The Colossus: a giant strikes where the circle is']] : []), ['9: click, then drag', 'Cleave: time stops; draw the line, let go to cut'], ['9, right button', 'Cleave: a lattice of cuts, thrown'], ['0: hold until they meet, then let go', 'Hollow Purple: blue and red made one; what it passes is gone'], ['2: hold, and draw', 'Defensive Magic: hexagons of light where you draw; let go to set them'], ['5: hold, and draw', 'Zoltraak: circles where you draw; let go, they fire at what you looked at'], ['5, right button', 'The great Zoltraak: one beam through everything'], ['4 held, then 9', 'Domain Expansion: the Shrine, where everything is cut'], ['N', 'The rival mage: send away, or call back'], ['Right button', 'Cleave: never mind'], ['R', 'Reset the meadow'], ['V', 'Change the view'], ['P or Esc', 'Pause'], ['M', 'Sound on or off'], ['H', 'Hide the line of controls']]).map(([a, b]) => key(a, b)).join('')}</div>`,
+        : [['W A S D', 'Move'], ['Shift', 'Dash; upward with Space. Held on, sprint'], ['Space', 'Jump'], ['Left button', 'Cast; hold for more'], ['1 to 9, or the wheel', 'Change spell'], ['Tab', 'The book of spells: click a spell to take it; one with no key asks which key'], ...(COLOSSUS ? [['The wheel, to the eleventh: hold, then let go', 'The Colossus: a giant strikes where the circle is']] : []), ['9: click, then drag', 'Cleave: time stops; draw the line, let go to cut'], ['9, right button', 'Cleave: a lattice of cuts, thrown'], ['0: hold until they meet, then let go', 'Hollow Purple: blue and red made one; what it passes is gone'], ['2: hold, and draw', 'Defensive Magic: hexagons of light where you draw; let go to set them'], ['5: hold, and draw', 'Zoltraak: circles where you draw; let go, they fire at what you looked at'], ['5, right button', 'The great Zoltraak: one beam through everything'], ['4 held, then 9', 'Domain Expansion: the Shrine, where everything is cut'], ['N', 'The rival mage: send away, or call back'], ['Right button', 'Cleave: never mind'], ['R', 'Reset the meadow'], ['V', 'Change the view'], ['P or Esc', 'Pause'], ['M', 'Sound on or off'], ['H', 'Hide the line of controls']]).map(([a, b]) => key(a, b)).join('')}</div>`,
       lines: [BACK],
     }),
     settings: () => ({

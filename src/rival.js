@@ -177,6 +177,13 @@ export function createRival({ air, world, fx, fire, ruin, scene, camera, walker,
     return true;
   }
   /** Something reaches it: struck, it is not harmed (yet). */
+  // A ward of theirs between where a thing comes from and them takes it (barrier.js `between`: the cell cracks for it).
+  // Every spell of this one's asks: the bolts, the gusts, the cuts and the blows did already; Red, Blue, what the sky
+  // throws, its domain's cuts, its Doom and its sun's landing ask it here. Hollow Purple is not asked: what that
+  // passes through is not there afterwards, cells and all.
+  const shield = V(), shieldTo = V();
+  const stopped = (fromP, much = 1) => Boolean(barrier) && barrier.between(shield.copy(fromP), them(shieldTo), much) >= 0;
+  const unstopped = (key) => typeof key === 'string' && /purple|hollow/i.test(key);
   const warded = (n = 6, key = null, gap = 0.4) => { if (wardOn < 0.5) heard?.('hitSoft'); wardOn = 1; hurtMe?.(n, key, gap); };
   /** How near the line a to b comes to p. */
   /** A bolt of theirs turned aside: off the way it met a ward (n), sparks where it glanced; off the ward round it, put back out of it. */
@@ -202,14 +209,15 @@ export function createRival({ air, world, fx, fire, ruin, scene, camera, walker,
     warded(n, key, gap) { hurtThem?.(n, key, gap ?? 0); },
   };
   stone.block = (a, b) => (barrier ? barrier.between(a, b, 2) >= 0 : false);
-  domain.victims = () => [{ p: them(V()), hurt: (n) => hurtThem?.(n, null, 0) }];
+  // (its domain's cuts come from every side: each from somewhere about them, so that a ward before them takes a share of them and a ward all round them takes them all)
+  domain.victims = () => [{ p: them(V()), hurt: (n) => { const a = Math.random() * 6.283, c = them(V()); if (stopped(c.set(c.x + Math.cos(a) * 7, c.y + 1.5 * Math.random(), c.z + Math.sin(a) * 7), 1)) return; hurtThem?.(n, null, 0); } }];
   // its Red and Blue: thrown and dragged are they, and the two made one beside them hurt them most
   const gj = createGojo({ air, world, fx, ruin, scene, heard });
   gj.rival = {
     get present() { return true; }, get feet() { return walker.feet; },
     knock(v) { knock.set(v.x, 0, v.z); knockT = 0.6; if (v.y > 0) { walker.vel.y = Math.max(walker.vel.y, v.y * 0.7); walker.grounded = false; } heard?.('hitSoft'); },
     pull(v, dt) { walker.shove(v.x * dt, v.z * dt); },
-    warded(n, key, gap) { hurtThem?.(n, key, gap ?? 0); },
+    warded(n, key, gap) { if (!unstopped(key) && stopped(eye, n >= 20 ? 2 : 1)) return; hurtThem?.(n, key, gap ?? 0); },
   };
   gj.target = () => them(V());
   // its Sky Manipulation (sky.js, as theirs is): looked through an eye of its own, at its head; whom it takes and
@@ -223,7 +231,7 @@ export function createRival({ air, world, fx, fire, ruin, scene, camera, walker,
     knock(v) { knock.set(v.x, 0, v.z); knockT = 0.6; if (v.y > 0) { walker.vel.y = Math.max(walker.vel.y, v.y * 0.7); walker.grounded = false; } heard?.('hitSoft'); },
     hold(at) { if (!at) { themHeldT = 0; return; } themHeldT = 0.2; themHeldAt.copy(at); },
     pull(v, dt) { walker.shove(v.x * dt, v.z * dt); },
-    warded(n, key, gap) { hurtThem?.(n, key ?? 'sky', gap ?? 0); },
+    warded(n, key, gap) { if (stopped(eye, n >= 20 ? 2 : 1)) return; hurtThem?.(n, key ?? 'sky', gap ?? 0); },
   };
   rsky.hand = (out) => out.copy(tip);
   rsky.bolts = () => [spells?.bolts ?? []];
@@ -614,13 +622,14 @@ export function createRival({ air, world, fx, fire, ruin, scene, camera, walker,
           const k = (1 - d / rdoom.reach) * rdoom.grip;
           walker.vel.y += 30 * k * dt; if (k > 0.45) walker.grounded = false;
           if (d > 0.5) walker.shove(((G.x - f.x) / d) * 4 * k * dt, ((G.z - f.z) / d) * 4 * k * dt);
-          hurtThem?.(2 + 3 * k, 'doom', 0.5);
+          // (a ward over them takes it: the one all round them does)
+          if (!stopped(rdoom.centre, 0)) hurtThem?.(1.2 + 1.8 * k, 'doom', 0.5);
         }
-        if (rdoom.phase === 'shut' && doomWas2 === 'open' && d < rdoom.reach * 1.15) { const k = 1 - d / (rdoom.reach * 1.15), l = Math.max(d, 0.5); hurtThem?.(8 + 14 * k, 'doomShut', 0); walker.vel.x += ((f.x - G.x) / l) * 9; walker.vel.z += ((f.z - G.z) / l) * 9; walker.vel.y = Math.max(walker.vel.y, 6); walker.grounded = false; }
+        if (rdoom.phase === 'shut' && doomWas2 === 'open' && d < rdoom.reach * 1.15) { const k = 1 - d / (rdoom.reach * 1.15), l = Math.max(d, 0.5); if (!stopped(rdoom.centre, 2)) hurtThem?.(6 + 10 * k, 'doomShut', 0); walker.vel.x += ((f.x - G.x) / l) * 9; walker.vel.z += ((f.z - G.z) / l) * 9; walker.vel.y = Math.max(walker.vel.y, 6); walker.grounded = false; }
         doomWas2 = rdoom.phase;
         // its sun come down: whoever stands in its circle is burnt and thrown
         const down = rzen.landed >= 0;
-        if (down && !sunWas2) { const S = rzen.ground, reach = rzen.reach * 1.1 + 3, ds = Math.hypot(f.x - S.x, f.z - S.z); if (ds < reach) { const k = 1 - ds / reach, l = Math.max(ds, 0.5); hurtThem?.(14 + 32 * k, 'zenith', 0); walker.vel.x += ((f.x - S.x) / l) * 14; walker.vel.z += ((f.z - S.z) / l) * 14; walker.vel.y = Math.max(walker.vel.y, 8); walker.grounded = false; } }
+        if (down && !sunWas2) { const S = rzen.ground, reach = rzen.reach * 1.1 + 3, ds = Math.hypot(f.x - S.x, f.z - S.z); if (ds < reach) { const k = 1 - ds / reach, l = Math.max(ds, 0.5); if (!stopped(tmp.set(S.x, S.y + 2.5, S.z), 3)) hurtThem?.(14 + 32 * k, 'zenith', 0); walker.vel.x += ((f.x - S.x) / l) * 14; walker.vel.z += ((f.z - S.z) / l) * 14; walker.vel.y = Math.max(walker.vel.y, 8); walker.grounded = false; } }
         sunWas2 = down;
       }
       blast.update(dt, realDt, camera.position); hole.update(dt, realDt, camera.position); twister.update(dt, realDt, camera.position); purple.update(dt, realDt, camera.position);

@@ -8,6 +8,10 @@
 // goes: when it is first taken, to the side that keeps it clear of you; after, to the side it is going toward (and
 // away from the side you are going toward), slowly, so that you are never standing in front of what you are fighting.
 // It draws back a little, comes in a little narrower, and a small ring is put on the foe.
+//
+// Where there are several: the look thrown to one side while the eye is held (the mouse flicked, or the stick) takes
+// the eye over to the foe next on that side, with nothing pressed, and it comes round to that one as it came to the
+// first. And when the one held is gone for good, the eye goes to another if there is one.
 import * as THREE from 'three';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
@@ -17,8 +21,11 @@ const wrap = (a) => a - Math.round(a / TAU) * TAU;
 const QUICK = 10.5, EYE = 1.66;
 /** The most the eye turns in a second, round and up or down (radians): it comes round, it is not thrown. */
 const TURN = 4.0, TILT = 2.8;
+/** How far the look must be thrown to one side, in a moment, to go over to the next foe (radians of looking); and how long before it can be thrown again (s). */
+const FLICK = 0.1, AGAIN = 0.4;
 
-export function createLockOn({ camera, walker, entities, player }) {
+export function createLockOn({ camera, walker, entities, player, others = () => [] }) {
+  let flick = 0, again = 0;
   let target = null, k = 0, side = 1, sideS = 0.65, sideFor = 0, yawV = 0, pitchV = 0, lost = 0, seenFor = 0;
   const aim = V(), last = V(), tv = V(), E = V(), d = V(), r = V(), f = V(), p = V();
   const css = document.createElement('style');
@@ -36,12 +43,31 @@ export function createLockOn({ camera, walker, entities, player }) {
   const el = document.createElement('div'); el.id = 'lockon'; el.innerHTML = '<i></i>'; document.body.appendChild(el);
 
   const midOf = (o, out) => out.copy(o.pos).setY(o.pos.y + (o.height ?? 1.7) * 0.62);
-  const against = (o) => o && o !== player && o.alive && o.pos && entities.hostile(player, o);
+  // (who can be held: whatever is against you of what is in the meadow; and what main.js says beside (`others`: the rival, which is not one of those))
+  const against = (o) => o && o !== player && o.alive && o.pos && (o.foe === true || entities.hostile(player, o));
+  const here = (o) => o.foe === true || entities.list.includes(o);
+  const all = () => { const more = others(); return more.length ? [...entities.list, ...more] : entities.list; };
+  /** The foe next over from the one held, on that side of the view (1: to its right), or null. */
+  function beside(way) {
+    camera.getWorldDirection(f); f.y = 0; f.normalize(); r.set(-f.z, 0, f.x);
+    midOf(target, p).sub(camera.position); const a0 = Math.atan2(p.dot(r), p.dot(f));
+    let best = null, bs = Infinity;
+    for (const o of all()) {
+      if (o === target || !against(o)) continue;
+      midOf(o, p).sub(camera.position); const far = Math.hypot(p.x, p.z);
+      if (far < 0.5 || far > 95) continue;
+      const a = wrap(Math.atan2(p.dot(r), p.dot(f)) - a0) * way;
+      if (a <= 0.015) continue;
+      const s = a + far / 220;
+      if (s < bs) { bs = s; best = o; }
+    }
+    return best;
+  }
   /** What the eye would take: nearest the middle of the view; failing that, nearest you. */
   function pick() {
     camera.getWorldDirection(f);
     let best = null, bs = Infinity;
-    for (const o of entities.list) {
+    for (const o of all()) {
       if (!against(o)) continue;
       midOf(o, p).sub(camera.position); const far = p.length();
       if (far < 0.5 || far > 95) continue;
@@ -80,11 +106,14 @@ export function createLockOn({ camera, walker, entities, player }) {
      */
     frame(dt, inp, third, held = false) {
       if (inp.lock) { if (target) target = null; else { const o = pick(); if (o) take(o); } }
-      if (target && !(against(target) && entities.list.includes(target))) { lost += dt; if (lost > 0.9) target = null; } else lost = 0;
+      if (target && !(against(target) && here(target))) { lost += dt; if (lost > 0.9) { target = null; const o = pick(); if (o) take(o); } } else lost = 0;
       k += ((target ? 1 : 0) - k) * (1 - Math.exp(-dt * 5));
       if (!target) { yawV = pitchV = 0; return; }
       // (something has them, and the eye is its own the while: this one waits)
-      if (held) { yawV = pitchV = 0; seenFor = 0; inp.look.x = 0; inp.look.y = 0; return; }
+      if (held) { yawV = pitchV = 0; seenFor = 0; flick = 0; inp.look.x = 0; inp.look.y = 0; return; }
+      // (the look thrown to one side: over to the foe next on that side)
+      again = Math.max(0, again - dt); flick = flick * Math.exp(-dt * 7) + (inp.look.x || 0);
+      if (again <= 0 && Math.abs(flick) > FLICK) { const o = beside(Math.sign(flick)); flick = 0; if (o) { take(o); again = AGAIN; } }
       // (where it is: followed while it is there to be seen; gone to ash, the eye stays where it was looking)
       const seen = lost === 0 && target.solid !== false;
       if (seen) {
