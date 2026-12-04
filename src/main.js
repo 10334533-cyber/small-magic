@@ -509,6 +509,8 @@ function rivalAlly(dt, slowed) {
   if (!W || !rival || !life?.harm || MODE !== 'rival') return;
   if (!rivalCall.done && !rivalCall.on && rival.present && !life.isDown('rival') && !life.isDown('you') && life.hp('rival') < 55 && W.phase === 'idle' && !bossOf()) rivalCall.on = true;
   if (rivalCall.on) { const ph = W.phase; if (ph === 'idle' || ph === 'ritual' || ph === 'fizzle') W.hold(true, slowed, dt, rival.feet, rival.yaw); else { rivalCall.on = false; rivalCall.done = true; } }
+  // (and while he is out, it stands back and lets him do the work)
+  rival.passive = W.phase !== 'idle' && W.phase !== 'ritual' && W.phase !== 'fizzle' && Boolean(mahoraga.entity?.alive);
   if (life.isDown('rival') && (rivalCall.done || rivalCall.on)) { if (W.phase !== 'idle') W.clear(); rivalCall.on = false; rivalCall.done = false; }
 }
 function foeFor(kind, hard = 10) {

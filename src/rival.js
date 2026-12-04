@@ -147,6 +147,11 @@ export function createRival({ air, world, fx, fire, ruin, scene, camera, walker,
   }
   let castWas = null;
   let parried = false, blastWas = 'idle', holeWas = 'idle', present = true, awake = false, cast = null, castT = 0, wait = 1.5, strafe = 1, strafeT = 0, dashT = 0, dashWait = 0, jump = false, wardOn = 0, shake = 0, raise = 0;
+  // With the one it called at its side it stands back and lets him do the work (`passive`, said by main.js while he
+  // is out): it casts a third as often, and only its small things (no Doom, no sun, no domain, nothing of the great
+  // ones, nothing that takes hold of them); it does not close with the staff; and it keeps further off.
+  let passive = false;
+  const LIGHT = new Set(['fire', 'wind', 'zoltraak', 'earth', 'grid', 'redshot', 'cleave']);
   const cool = Object.fromEntries(Object.keys(WAIT).map((k) => [k, k === 'domain' ? 20 : k === 'doom' ? 12 : k === 'zenith' ? 16 : 0]));
   // Its Doom and its Zenith (doom.js, zenith.js): its own of each, opened over them and thrown at them. What either
   // does to them is said in `update`; the page shows whichever of the two wizards' is out (main.js).
@@ -309,7 +314,7 @@ export function createRival({ air, world, fx, fire, ruin, scene, camera, walker,
   function choose(d) {
     const can = (k) => cool[k] <= 0;
     const options = [];
-    const add = (k, w) => { if (can(k)) options.push([k, w]); };
+    const add = (k, w) => { if (can(k) && (!passive || LIGHT.has(k))) options.push([k, w]); };
     add('cleave', d < 32 ? 2.2 : 0.5);
     if (grid && d < 70) add('grid', 1.2);
     add('zoltraak', d < 50 ? 5 : 3);
@@ -514,6 +519,8 @@ export function createRival({ air, world, fx, fire, ruin, scene, camera, walker,
     warded(n, key, gap) { warded(n, key, gap); },
     /** Whoever keeps count is told what it takes (onHurt) and what it does to them (onHurtThem): fn(n, key, gap). */
     set onHurt(fn) { hurtMe = fn; }, set onHurtThem(fn) { hurtThem = fn; },
+    /** Standing back, while the one it called fights for it. */
+    set passive(v) { const on = Boolean(v); if (on && !passive) wait = Math.max(wait, 2.5); passive = on; }, get passive() { return passive; },
     /** Its Doom and its Zenith, for the page to show; and which way it faces. */
     doom: rdoom, zenith: rzen, get yaw() { return me.yaw; },
     /** Where its circles are drawn (sigils.js), and whom its earth's blows are told to (impact frames). */
@@ -793,7 +800,7 @@ export function createRival({ air, world, fx, fire, ruin, scene, camera, walker,
         if (goUp && moves && dashT <= 0 && stunT <= 0) {
           chain = me.grounded ? 1 : chain + 1;
           // (aside round them, and nearer or further as it wants to be)
-          const sx = -dz / (d || 1), sz = dx / (d || 1), keep = d > FAR ? 0.6 : d < NEAR ? -0.6 : 0;
+          const sx = -dz / (d || 1), sz = dx / (d || 1), keep = d > FAR * (passive ? 1.7 : 1) ? 0.6 : d < NEAR * (passive ? 2.4 : 1) ? -0.6 : 0;
           dash.set(sx * strafe + (dx / (d || 1)) * keep, 0, sz * strafe + (dz / (d || 1)) * keep).normalize();
           dashT = DASH_T; me.vel.y = LIFT; me.grounded = false; glideT = GLIDE;
           if (Math.random() < 0.4) strafe = -strafe;
@@ -820,9 +827,9 @@ export function createRival({ air, world, fx, fire, ruin, scene, camera, walker,
             heard?.('cleave', { what: 'draw' });
           }
           if (meleeT > 1.15) { meleeT = -1; meleeCool = 3.5; }
-        } else if (fights && !cast && d < 3.2 && meleeCool <= 0 && Math.random() < 0.08) { meleeT = 0; meleeN = 0; }
+        } else if (fights && !passive && !cast && d < 3.2 && meleeCool <= 0 && Math.random() < 0.08) { meleeT = 0; meleeN = 0; }
         if (meleeT >= 0) { /* (striking with the staff) */ }
-        else if (cast) { if (casting(dt)) { cool[cast] = WAIT[cast] * (0.8 + 0.4 * Math.random()); cast = null; wait = 0.8 + 0.9 * Math.random(); } }
+        else if (cast) { if (casting(dt)) { cool[cast] = WAIT[cast] * (0.8 + 0.4 * Math.random()) * (passive ? 2 : 1); cast = null; wait = passive ? 3.2 + 2.6 * Math.random() : 0.8 + 0.9 * Math.random(); } }
         else if (fights && (wait -= dt) <= 0 && dashT <= 0) { const k = choose(d); if (k) begin(k); else wait = 0.5; }
         // (training: the one attack, again and again, at its pace)
         // (one that is still out, its last not yet done, waits for it: else it would be cast for nothing)
