@@ -30,7 +30,7 @@ function material(air, own) {
       .replace('#include <defaultnormal_vertex>', '#include <defaultnormal_vertex>\n  vNw = normalize((vec4(transformedNormal, 0.0) * viewMatrix).xyz); vCol = aCol; vInfo = aInfo; vFuv = aFuv; vRest = position;')
       .replace('#include <project_vertex>', '#include <project_vertex>\n  vWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;');
     s.fragmentShader = AIR + /* glsl */ `
-      uniform float uHit; uniform float uBurn; uniform float uGone; uniform float uFuse; uniform float uAnger; uniform float uEmber; uniform float uArm; uniform sampler2D uFace; uniform vec3 uLight;
+      uniform float uHit; uniform float uBurn; uniform float uGone; uniform float uFuse; uniform float uAnger; uniform float uEmber; uniform float uArm; uniform sampler2D uFace; uniform vec3 uLight; uniform vec4 uDye;
       varying vec3 vCol; varying vec2 vInfo; varying vec2 vFuv; varying vec3 vWorld; varying vec3 vNw; varying vec3 vRest;
       ` + s.fragmentShader
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n  normal = directionalLights[0].direction;')
@@ -43,6 +43,8 @@ function material(air, own) {
   // (going: eaten away into ash)
   if (uGone > 0.0 && uGone * 1.2 - (n3 * 0.6 + n1 * 0.4) > 0.0) discard;
   vec3 a = vCol;
+  // (dyed: what it is painted in, gone to shades of one colour: the rival is your own figure, in red)
+  if (uDye.a > 0.0) a = mix(a, uDye.rgb * (0.2 + 2.7 * dot(a, vec3(0.3, 0.59, 0.11))), uDye.a);
   float painted = 0.0, eyes = 0.0;
   if (kind > 4.5) {
     // (her face: what is painted on it, where it faces forward; her eyes are the red in it, at their height)
@@ -273,12 +275,12 @@ export function parseBident(buf, air, own) {
  * `held` what it holds, made as her bident is, or none; `scale` how large it stands; `legs` what its legs keep out of
  * them; `tune` how each kind of what swings on it does; `outline` how thick the dark line round it is drawn, m.)
  */
-export async function loadBody({ air, url = './models/lize.bin', face = './models/lize-face.png', held = './models/lize-bident.bin', scale = SCALE, legs = 'skirt', tune = null, outline = 0.0034 }) {
+export async function loadBody({ air, url = './models/lize.bin', face = './models/lize-face.png', held = './models/lize-bident.bin', scale = SCALE, legs = 'skirt', tune = null, outline = 0.0034, dye = null }) {
   const blank = () => { const t = new THREE.DataTexture(new Uint8Array([0, 0, 0, 0]), 1, 1); t.needsUpdate = true; return t; };
   const [buf, tex] = await Promise.all([fetch(url).then((r) => { if (!r.ok) throw new Error(`${url}: ${r.status}`); return r.arrayBuffer(); }), face ? new THREE.TextureLoader().loadAsync(face) : blank()]);
   tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
   const { head, geo } = parse(buf);
-  const own = { uHit: { value: 0 }, uBurn: { value: 0 }, uGone: { value: 0 }, uFuse: { value: 0 }, uAnger: { value: 0 }, uEmber: { value: 0 }, uArm: { value: 0 }, uFace: { value: tex }, uLight: { value: new THREE.Color(0.56, 0.82, 1.0) }, uLine: { value: outline } };
+  const own = { uHit: { value: 0 }, uBurn: { value: 0 }, uGone: { value: 0 }, uFuse: { value: 0 }, uAnger: { value: 0 }, uEmber: { value: 0 }, uArm: { value: 0 }, uFace: { value: tex }, uLight: { value: new THREE.Color(0.56, 0.82, 1.0) }, uLine: { value: outline }, uDye: { value: new THREE.Vector4(...(dye ?? [1, 1, 1, 0])) } };
 
   // (her bident, if it is here: with a light of its own, so that it is alight whatever she is)
   let bident = null;

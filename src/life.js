@@ -13,7 +13,15 @@ export function createLife({ parent = document.body } = {}) {
     #life { position: fixed; inset: 0; pointer-events: none; z-index: 20; font: 600 12px/1 Georgia, serif; letter-spacing: .14em; color: #f4ecd8; text-transform: uppercase; }
     #life:not(.harm) .bar { display: none !important; }
     #life .bar { position: absolute; left: 50%; transform: translateX(-50%); width: min(340px, 60vw); }
-    #life .you { bottom: 26px; } #life .foe { top: 24px; left: auto; right: 24px; transform: none; width: min(300px, 40vw); }
+    #life .you, #life .foe { display: none !important; }
+    #rv { position: fixed; left: 50%; bottom: 7vh; transform: translateX(-50%); width: min(56vw, 86vh); display: flex; flex-direction: column; pointer-events: none; z-index: 20; color: #f6eee4; font-family: 'Palatino Linotype', 'Book Antiqua', Palatino, Georgia, serif; text-align: center; opacity: 0; transition: opacity 1.2s ease, bottom 0.4s ease; text-shadow: 0 0.1vh 0.6vh rgba(10, 4, 4, 0.9); }
+    #rv.on { opacity: 1; } #rv.on.away { opacity: 0.3; }
+    #rv .n { font-size: 1.45vh; letter-spacing: 0.34em; text-transform: uppercase; opacity: 0.88; padding-left: 0.34em; }
+    #rv .b { position: relative; height: 0.62vh; margin: 0.9vh 0 0; background: rgba(14, 8, 6, 0.55); box-shadow: 0 0 0 1px rgba(246, 230, 214, 0.28); }
+    #rv .b i { position: absolute; inset: 0; transform-origin: left; }
+    #rv .b .lag { background: rgba(255, 140, 60, 0.6); transition: transform 0.9s ease 0.35s; }
+    #rv .b .now { background: linear-gradient(#ff9c7a, #c8102a); transition: transform 0.12s ease; }
+    body.shot #rv, body.menued #rv, body.titled #rv { display: none; }
     #life .name { text-align: center; margin-bottom: 6px; text-shadow: 0 1px 3px #000a; }
     #life .well { position: relative; height: 12px; border-radius: 7px; background: #0008; box-shadow: 0 0 0 1px #f4ecd855, 0 2px 8px #0007; overflow: hidden; }
     #life .lost, #life .left { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 7px; }
@@ -38,6 +46,11 @@ export function createLife({ parent = document.body } = {}) {
     <div class="stats"></div>
     <div class="bar you"><div class="name">You</div><div class="well"><div class="lost"></div><div class="left"></div><div class="num"></div></div></div>`;
   parent.appendChild(root);
+  // (the rival's name and life, at the foot of the view where Mahoraga's are, Sister Lize's and the rest: main.js stands them one over another)
+  const rv = document.createElement('div'); rv.id = 'rv'; rv.innerHTML = '<div class="n">The Rival</div><div class="b"><i class="lag"></i><i class="now"></i></div>'; parent.appendChild(rv);
+  const rvLag = rv.querySelector('.lag'), rvNow = rv.querySelector('.now'), rvName = rv.querySelector('.n');
+  let rvHere = true;
+  const rvShown = () => { rv.classList.toggle('on', harm); rv.classList.toggle('away', !rvHere); };
   const q = (s) => root.querySelector(s);
   const ui = { you: { left: q('.you .left'), lost: q('.you .lost'), num: q('.you .num'), bar: q('.you') }, rival: { left: q('.foe .left'), lost: q('.foe .lost'), num: q('.foe .num'), bar: q('.foe') } };
   const hurtEl = q('.hurt'), downEl = q('.down'), backEl = q('.back'), statsEl = q('.stats');
@@ -54,6 +67,7 @@ export function createLife({ parent = document.body } = {}) {
   function show(who) {
     const s = st[who], u = ui[who], w = `${(100 * Math.max(0, s.hp)) / MOST}%`;
     u.left.style.width = w; u.lost.style.width = w; u.num.textContent = Math.ceil(Math.max(0, s.hp));
+    if (who === 'rival') { const k = Math.max(0, s.hp) / MOST; rvNow.style.transform = `scaleX(${k})`; rvLag.style.transform = `scaleX(${k})`; }
   }
   show('you'); show('rival');
 
@@ -100,12 +114,12 @@ export function createLife({ parent = document.body } = {}) {
     /** Both whole again (the meadow put back). */
     reset() { for (const who of ['you', 'rival']) { st[who].hp = MOST; st[who].down = 0; st[who].last = {}; show(who); } downEl.style.opacity = 0; backEl.style.opacity = 0; },
     /** The rival's bar is shown only while it is there. */
-    set rivalHere(v) { ui.rival.bar.style.opacity = v ? 1 : 0.25; },
+    set rivalHere(v) { if (Boolean(v) !== rvHere) { rvHere = Boolean(v); rvShown(); } },
     /** The rival is a target dummy: never brought down, every blow counted. */
-    set dummy(v) { dummy = Boolean(v); st.rival.hp = MOST; show('rival'); q('.foe .name').textContent = dummy ? 'Dummy' : 'Rival'; statsEl.style.display = dummy ? 'block' : 'none'; },
+    set dummy(v) { dummy = Boolean(v); st.rival.hp = MOST; show('rival'); q('.foe .name').textContent = dummy ? 'Dummy' : 'Rival'; rvName.textContent = dummy ? 'The Dummy' : 'The Rival'; statsEl.style.display = dummy ? 'block' : 'none'; },
     get dummy() { return dummy; },
     /** Whether blows take life and one can go down (the fight against the rival), with the bars shown; set, both whole again. */
-    set harm(v) { harm = Boolean(v); root.classList.toggle("harm", harm); api.reset(); }, get harm() { return harm; },
+    set harm(v) { harm = Boolean(v); root.classList.toggle("harm", harm); api.reset(); rvShown(); }, get harm() { return harm; },
     /** Where on the screen the rival is now (for the numbers): fn() gives { x, y } or nothing. */
     set where(fn) { hooks.where = fn; },
     update(realDt) {

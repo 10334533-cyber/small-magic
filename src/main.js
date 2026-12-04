@@ -356,6 +356,9 @@ if (barrier) {
     const amount = h.amount ?? 0, great = h.big || amount > 0.34 * player.most;
     if (great) { chest.set(walker.feet.x, walker.feet.y + 1.1, walker.feet.z); barrier.ball(chest, 2.8); }
     else if (amount > 0 || (h.push ?? 0) > 0) { const i = wardFrom(h.from, h.at, Math.max(0.5, Math.min(3, amount / (player.most * 0.07)))); if (i >= 0) { spark(i); return; } }
+    // (in the fight against the rival there is one count of their life, the rival's fight's own (life.js): what the
+    // one it called to its side takes from them is taken from that, and they are thrown as they would be)
+    if (life?.harm) { if (amount > 0) life.hurt('you', amount * 0.6, null, 0); takes({ ...h, amount: 0 }); return; }
     takes(h);
   };
   // (fire: what a foe sears them with is stopped as a blow is; what burns on the ground under them, only by a ward that is under them too: the sphere)
@@ -371,7 +374,9 @@ const lifeShow = (() => {
   const left = el.querySelector('.left'), lost = el.querySelector('.lost');
   let shownK = -1, on = false, hitsWas = 0, red = 0;
   return (dt) => {
-    const k = Math.max(0, Math.min(1, player.life / player.most)), want = entities.list.some((e) => entities.hostile(player, e)) || k < 0.999 || player.felled;
+    // (against the rival, whose fight keeps its own count of their life (life.js): that one, in this same bar)
+    const duelK = life?.harm ? life.hp('you') / 100 : -1;
+    const k = duelK >= 0 ? Math.max(0, Math.min(1, duelK)) : Math.max(0, Math.min(1, player.life / player.most)), want = duelK >= 0 || entities.list.some((e) => entities.hostile(player, e)) || k < 0.999 || player.felled;
     if (want !== on) { on = want; el.classList.toggle('on', on); }
     if (Math.abs(k - shownK) > 0.002) { shownK = k; left.style.transform = `scaleX(${k})`; lost.style.transform = `scaleX(${k})`; el.classList.toggle('low', k < 0.3); }
     if (player.hits !== hitsWas) { hitsWas = player.hits; red = 1; }
@@ -384,8 +389,8 @@ const lifeShow = (() => {
 // they came, the first lowest; and what is said (the words of a summoning) stands over all of them.
 const barsStack = (() => {
   if (typeof document === 'undefined') return null;
-  const css = document.createElement('style'); css.textContent = '#mh, #lz, #kg { transition-property: opacity, bottom; }'; document.head.appendChild(css);
-  const ids = ['mh', 'lz', 'kg'], order = [];
+  const css = document.createElement('style'); css.textContent = '#mh, #lz, #kg, #rv { transition-property: opacity, bottom; }'; document.head.appendChild(css);
+  const ids = ['rv', 'mh', 'lz', 'kg'], order = [];
   let wait = 0;
   return (dt) => {
     wait -= dt; if (wait > 0) return; wait = 0.2;
@@ -432,7 +437,9 @@ if (book) {
 // (what is thrown, he can see coming)
 if (spells) mahoraga?.attach(spells);
 // (another mage, who fights them with the same staff: N sends it away and calls it back)
-const rival = spells ? createRival({ air, world, fx, fire, ruin, scene, camera, walker, spells, cleave, barrier, grid, heard: (what, o) => sound?.cue(what, o) }) : null;
+// (the rival's figure: your own, in red)
+const rivalFigure = spells && mage ? await createMageFigure({ scene, air, dye: [1.0, 0.1, 0.08, 0.86], light: new THREE.Color(1.0, 0.25, 0.16) }).catch((e) => { console.warn('no red sorcerer:', e?.message ?? e); return null; }) : null;
+const rival = spells ? createRival({ figure: rivalFigure, air, world, fx, fire, ruin, scene, camera, walker, spells, cleave, barrier, grid, heard: (what, o) => sound?.cue(what, o) }) : null;
 // (a Cleave's cut, whoever's, cuts a Hollow Purple in its way in two: theirs, or the rival's)
 cleave?.onCut((sheet) => {
   // (a Cleave of theirs through Mahoraga cuts him in two, and he is put back together; the Shrine's wound him: mahoraga.js)
@@ -483,27 +490,48 @@ const bossOf = () => (mahoraga?.entity?.alive ? mahoraga : lize?.entity?.alive ?
 const mhOut = () => Boolean(bossOf());
 /** His middle, in the world (between his hips and his chest). */
 const mhMid = (out = new THREE.Vector3()) => { const b = bossOf(), m = b.marks(); return m.length > 1 ? out.copy(m[0]).lerp(m[1], 0.5) : out.copy(b.at); };
+// (When the rival has called one of them to its side, both are out: what is cast then strikes whichever of the two is
+// nearer the middle of the view. Else: the one of the four that is out, and otherwise the rival.)
+const aimF = new THREE.Vector3(), aimP = new THREE.Vector3();
+const aimOff = (q) => 1 - q.sub(camera.position).normalize().dot(aimF);
+const bossHit = () => {
+  if (!mhOut()) return false;
+  if (!rival?.present || rival.dummy || !life?.harm || life.isDown('rival')) return true;
+  camera.getWorldDirection(aimF);
+  return aimOff(mhMid(aimP)) <= aimOff(aimP.set(rival.feet.x, rival.feet.y + 1.1, rival.feet.z));
+};
+// The rival calls Mahoraga to its side: once in a fight, when it has lost near half its life. His words are said where
+// it stands, and he comes up before it; he is against whoever plays, as the wild one is, and it is not his to strike.
+// When the rival is brought down he goes with it.
+const rivalCall = { on: false, done: false };
+function rivalAlly(dt, slowed) {
+  const W = mahoraga?.wild;
+  if (!W || !rival || !life?.harm || MODE !== 'rival') return;
+  if (!rivalCall.done && !rivalCall.on && rival.present && !life.isDown('rival') && !life.isDown('you') && life.hp('rival') < 55 && W.phase === 'idle' && !bossOf()) rivalCall.on = true;
+  if (rivalCall.on) { const ph = W.phase; if (ph === 'idle' || ph === 'ritual' || ph === 'fizzle') W.hold(true, slowed, dt, rival.feet, rival.yaw); else { rivalCall.on = false; rivalCall.done = true; } }
+  if (life.isDown('rival') && (rivalCall.done || rivalCall.on)) { if (W.phase !== 'idle') W.clear(); rivalCall.on = false; rivalCall.done = false; }
+}
 function foeFor(kind, hard = 10) {
   const feet = new THREE.Vector3();
   const own = {
     get present() { return mhOut() || Boolean(rival?.present); },
     // (where the rival's feet would be, were his chest at his middle: the spells aim at the chest)
-    get feet() { if (!mhOut()) return rival?.feet; mhMid(feet).y -= 1.1; return feet; },
+    get feet() { if (!bossHit()) return rival?.feet; mhMid(feet).y -= 1.1; return feet; },
     knock(v, ...a) {
-      if (!mhOut()) return rival?.knock(v, ...a);
+      if (!bossHit()) return rival?.knock(v, ...a);
       const l = Math.hypot(v.x, v.z);
       bossOf().harm(kind, 0, null, l > 0.01 ? new THREE.Vector3(v.x / l, 0, v.z / l) : null, l * 0.55, v.y > 6 && l > 0.01 ? v.y * 0.45 : 0);
     },
-    pull(v, dt) { if (!mhOut()) return rival?.pull(v, dt); const l = v.length(); if (l > 0.01 && dt > 0) bossOf().harm('blue', l * dt * 1.2, null, v.clone().divideScalar(l), l * dt * 1.2); },
+    pull(v, dt) { if (!bossHit()) return rival?.pull(v, dt); const l = v.length(); if (l > 0.01 && dt > 0) bossOf().harm('blue', l * dt * 1.2, null, v.clone().divideScalar(l), l * dt * 1.2); },
     warded(n, key, gap) {
-      if (!mhOut()) return rival?.warded(n, key, gap);
+      if (!bossHit()) return rival?.warded(n, key, gap);
       const c = mhMid(), much = n * hard;
       bossOf().harm(kind, much, c);
       if (much >= 400) impact.hit(c, 0.08);
     },
     // (he is not held in a strand, nor folded into the sky: too great)
-    hold(...a) { if (!mhOut()) return rival?.hold?.(...a); },
-    fold(...a) { if (!mhOut()) return rival?.fold?.(...a); },
+    hold(...a) { if (!bossHit()) return rival?.hold?.(...a); },
+    fold(...a) { if (!bossHit()) return rival?.fold?.(...a); },
   };
   return new Proxy(own, { get(t, k) { if (k in t) return Reflect.get(t, k); const v = rival?.[k]; return typeof v === 'function' ? v.bind(rival) : v; } });
 }
@@ -999,7 +1027,7 @@ function tick(dt) {
     } else seeK = 1;
   }
   // (and shakes the eye)
-  if ((zenith?.shake ?? 0) + (doom?.shake ?? 0) + blast.shake + hole.shake + twister.shake + (duel?.shake ?? 0) + (cleave?.shake ?? 0) + (giant?.shake ?? 0) + (purple?.shake ?? 0) + (domain?.shake ?? 0) + (golem?.shake ?? 0) + (rival?.shake ?? 0) + (zoltraak?.shake ?? 0) + (grid?.shake ?? 0) + (gojo?.shake ?? 0) + (earth?.shake ?? 0) + (melee?.shake ?? 0) + (sky?.shake ?? 0) + (time?.shake ?? 0) + (guardian?.shake ?? 0) + (blueMoon?.shake ?? 0) + (mahoraga?.shake ?? 0) + (barrage?.shake ?? 0) + (lize?.shake ?? 0) + (king?.shake ?? 0) + (briar?.shake ?? 0) > 0.002) { const s = Math.min(SHAKE_MOST, (zenith?.shake ?? 0) + (doom?.shake ?? 0) + blast.shake + hole.shake + twister.shake * 0.5 + (duel?.shake ?? 0) + (cleave?.shake ?? 0) * 0.8 + (giant?.shake ?? 0) * 0.6 + (purple?.shake ?? 0) * 0.5 + (domain?.shake ?? 0) * 0.6 + (golem?.shake ?? 0) * 0.7 + (rival?.shake ?? 0) * 0.6 + (zoltraak?.shake ?? 0) * 0.7 + (gojo?.shake ?? 0) * 0.8 + (earth?.shake ?? 0) * 0.7 + (melee?.shake ?? 0) * 0.7 + (sky?.shake ?? 0) * 0.7 + (time?.shake ?? 0) + (guardian?.shake ?? 0) + (blueMoon?.shake ?? 0) + (mahoraga?.shake ?? 0) * 0.75 + (barrage?.shake ?? 0) * 0.5 + (lize?.shake ?? 0) * 0.8 + (king?.shake ?? 0) * 0.8 + (briar?.shake ?? 0) * 0.8); shaking += dt; camera.rotateX(Math.sin(shaking * 61) * Math.sin(shaking * 37 + 1) * 0.03 * s); camera.rotateY(Math.sin(shaking * 53 + 2) * Math.sin(shaking * 29) * 0.03 * s); camera.rotateZ(Math.sin(shaking * 47 + 4) * 0.018 * s); }
+  if ((zenith?.shake ?? 0) + (doom?.shake ?? 0) + (rival?.doom?.shake ?? 0) + (rival?.zenith?.shake ?? 0) * 0.6 + blast.shake + hole.shake + twister.shake + (duel?.shake ?? 0) + (cleave?.shake ?? 0) + (giant?.shake ?? 0) + (purple?.shake ?? 0) + (domain?.shake ?? 0) + (golem?.shake ?? 0) + (rival?.shake ?? 0) + (zoltraak?.shake ?? 0) + (grid?.shake ?? 0) + (gojo?.shake ?? 0) + (earth?.shake ?? 0) + (melee?.shake ?? 0) + (sky?.shake ?? 0) + (time?.shake ?? 0) + (guardian?.shake ?? 0) + (blueMoon?.shake ?? 0) + (mahoraga?.shake ?? 0) + (barrage?.shake ?? 0) + (lize?.shake ?? 0) + (king?.shake ?? 0) + (briar?.shake ?? 0) > 0.002) { const s = Math.min(SHAKE_MOST, (zenith?.shake ?? 0) + (doom?.shake ?? 0) + (rival?.doom?.shake ?? 0) + (rival?.zenith?.shake ?? 0) * 0.6 + blast.shake + hole.shake + twister.shake * 0.5 + (duel?.shake ?? 0) + (cleave?.shake ?? 0) * 0.8 + (giant?.shake ?? 0) * 0.6 + (purple?.shake ?? 0) * 0.5 + (domain?.shake ?? 0) * 0.6 + (golem?.shake ?? 0) * 0.7 + (rival?.shake ?? 0) * 0.6 + (zoltraak?.shake ?? 0) * 0.7 + (gojo?.shake ?? 0) * 0.8 + (earth?.shake ?? 0) * 0.7 + (melee?.shake ?? 0) * 0.7 + (sky?.shake ?? 0) * 0.7 + (time?.shake ?? 0) + (guardian?.shake ?? 0) + (blueMoon?.shake ?? 0) + (mahoraga?.shake ?? 0) * 0.75 + (barrage?.shake ?? 0) * 0.5 + (lize?.shake ?? 0) * 0.8 + (king?.shake ?? 0) * 0.8 + (briar?.shake ?? 0) * 0.8); shaking += dt; camera.rotateX(Math.sin(shaking * 61) * Math.sin(shaking * 37 + 1) * 0.03 * s); camera.rotateY(Math.sin(shaking * 53 + 2) * Math.sin(shaking * 29) * 0.03 * s); camera.rotateZ(Math.sin(shaking * 47 + 4) * 0.018 * s); }
   // (and the quake after Thin Ice Breaker tilts the world, and it rocks back)
   if (sky?.tilt) camera.rotateZ(sky.tilt);
   // (and the Cleave's blows)
@@ -1052,6 +1080,7 @@ function tick(dt) {
   if (spells) spells.alt = inp.strafe;
   foeFrame(dt, dt * pace);
   oldSpells(dt * pace);
+  rivalAlly(dt, dt * pace);
   if (spells) spells.update(dt * pace, dt); else { blast.update(dt * pace, dt, camera.position); hole.update(dt * pace, dt, camera.position); twister.update(dt * pace, dt, camera.position); }
   fire.step(dt * pace, camera.position);
   // (what the Cleave's blast throws is not slowed by the Cleave's own slowing of the world: by everything else, it is)
@@ -1065,7 +1094,8 @@ function tick(dt) {
   // (and the grey of a storm for a whirlwind)
   // (and the cold silver of stopped time, gold while it is wound back)
   post.doomWarm = time.dark > Math.max(twister.dark, hole.dark, blast.dark) ? 1 : 0;
-  if (doom && doom.dark > Math.max(time.dark, twister.dark, hole.dark, blast.dark, mahoraga?.dark ?? 0, 0.01)) { post.doom = doom.dark; post.doomTint(0.62, 0.03, 0.02, 0.2); }
+  const doomDark = Math.max(doom?.dark ?? 0, rival?.doom?.dark ?? 0);
+  if (doomDark > Math.max(time.dark, twister.dark, hole.dark, blast.dark, mahoraga?.dark ?? 0, 0.01)) { post.doom = doomDark; post.doomTint(0.62, 0.03, 0.02, 0.2); }
   else if (mahoraga && mahoraga.dark > Math.max(time.dark, twister.dark, hole.dark, blast.dark)) { post.doom = mahoraga.dark; const c = mahoraga.tint; post.doomTint(c[0], c[1], c[2], c[3]); }
   else if (purple && purple.dark > Math.max(time.dark, twister.dark, hole.dark, blast.dark)) { post.doom = purple.dark; post.doomTint(0.2, 0.05, 0.42, 0.3); }
   // (the Shrine: the world goes out before it, and is dark under it)
@@ -1089,7 +1119,8 @@ function tick(dt) {
   post.shrine?.(camera, domain && domain.grade > 0.003 ? { k: domain.grade, C: domain.centre, R: domain.radius, wet: domain.wet, now: domain.clock } : null);
   if (domain) chant?.drive(domain, sound ? sound.quiet : true, dt);
   post.pyre(camera, lize?.frame ?? king?.frame ?? briar?.frame ?? null);
-  post.ink = blast.ink !== 0 ? blast.ink : domain?.ink ? domain.ink : mahoraga?.ink ? mahoraga.ink : blueMoon && blueMoon.ink !== 0 ? blueMoon.ink : gojo?.ink ? gojo.ink : rival?.gojo.ink ? rival.gojo.ink : impact.ink ? impact.ink : zInk !== 0 ? zInk : time.ink; post.wave = time.wave; post.rewind = Math.max(time.streak, mahoraga?.blur ?? 0); post.white = Math.max(blast.white, blueMoon?.white ?? 0, zenith?.white ?? 0, doom?.white ?? 0, hole.white, twister.white, time.white, duel?.white ?? 0, purple?.white ?? 0, domain?.white ?? 0, zoltraak?.white ?? 0, rival?.zoltraak.white ?? 0, gojo?.white ?? 0, rival?.gojo.white ?? 0, rival?.white ?? 0, mahoraga?.white ?? 0, lize?.white ?? 0, king?.white ?? 0, briar?.white ?? 0); post.blaze = Math.max(blast.blaze * (1 - 0.88 * time.on), zenith?.blaze ?? 0);
+  post.ink = blast.ink !== 0 ? blast.ink : domain?.ink ? domain.ink : mahoraga?.ink ? mahoraga.ink : blueMoon && blueMoon.ink !== 0 ? blueMoon.ink : gojo?.ink ? gojo.ink : rival?.gojo.ink ? rival.gojo.ink : impact.ink ? impact.ink : zInk !== 0 ? zInk : time.ink; post.wave = time.wave; post.rewind = Math.max(time.streak, mahoraga?.blur ?? 0); post.white = Math.max(blast.white, blueMoon?.white ?? 0, zenith?.white ?? 0, doom?.white ?? 0, rival?.doom?.white ?? 0, rival?.zenith?.white ?? 0, hole.white, twister.white, time.white, duel?.white ?? 0, purple?.white ?? 0, domain?.white ?? 0, zoltraak?.white ?? 0, rival?.zoltraak.white ?? 0, gojo?.white ?? 0, rival?.gojo.white ?? 0, rival?.white ?? 0, mahoraga?.white ?? 0, lize?.white ?? 0, king?.white ?? 0, briar?.white ?? 0); const sunNow = zenith?.busy ? zenith : rival?.zenith?.busy ? rival.zenith : zenith;
+  post.blaze = Math.max(blast.blaze * (1 - 0.88 * time.on), sunNow?.blaze ?? 0);
   if (guardian) letThrowGo();
   if (guardian) { const timeIn = SPELLS[spells?.selected ?? 0]?.key === 'time'; const lk = new THREE.Vector3(); camera.getWorldDirection(lk); guardian.update(dt, { show: timeIn || guardian.standOn || (time && time.phase !== 'idle'), alt: (guardian.standOn ? Boolean(spells?.buttons.alt) : timeIn && Boolean(spells?.alt)) && !paused, down: guardian.standOn && Boolean(spells?.buttons.down) && !paused, cancel: guardian.standOn && Boolean(spells?.buttons.alt) && !paused, feet: walker.feet, look: lk, camera }); }
   if (sky) { sky.update(dt); post.sky(camera, sky.place, sky.radius, sky.power, sky.drag, sky.t, sky.flying ? 1 : 0); post.skyCrack(camera, sky.crackAt, sky.crackR, sky.crackAmt, sky.crackGrow, sky.paneU, sky.paneV, sky.paneSeed); post.skyTo(sky.to.x, sky.to.y, sky.thinSeen, sky.strandCracked); post.skyAcross(camera, sky.place, sky.tipAt, sky.across); post.skyDepth(camera, sky.place, sky.tipAt, sky.crackAt); if (sky.flying) post.skyPath(camera, sky.flightPath, sky.tubeWidths); post.quake(camera, sky.quakeAt, -1, 0); if (sky.focus > 0) post.focus = sky.focus; }
@@ -1111,17 +1142,19 @@ function tick(dt) {
   else if ((king?.shockP ?? 0) > 0.02) post.shock(camera, king.shockAt, king.shockR, king.shockP);
   else if (guardian?.shockP > 0) post.shock(camera, guardian.shockAt, guardian.shockR, guardian.shockP);
   else if (doom?.shockP > 0) post.shock(camera, doom.shockAt, doom.shockR, doom.shockP);
-  else if (zenith?.shockP > 0) post.shock(camera, zenith.shockAt, zenith.shockR, zenith.shockP);
+  else if (sunNow?.shockP > 0) post.shock(camera, sunNow.shockAt, sunNow.shockR, sunNow.shockP);
+  else if (rival?.doom?.shockP > 0) post.shock(camera, rival.doom.shockAt, rival.doom.shockR, rival.doom.shockP);
   else if (blueMoon?.shockP > 0) post.shock(camera, blueMoon.shockAt, blueMoon.shockR, blueMoon.shockP);
   else if (time.shockP > 0) post.shock(camera, time.centre, time.shockR, time.shockP);
   else if (hole.shockP > 0) post.shock(camera, hole.centre, hole.shockR, hole.shockP); else post.shock(camera, blastAt.copy(blast.centre).setY(blast.centre.y + 3), blast.shockR, blast.shockP);
   // (the sky bent round Blue's ball as it is crushed; its landing's impact frames; its ball of dust)
-  if (doom && doom.power > 0 && hole.phase === 'idle') post.hole(camera, doom.centre, doom.radius, doom.power, doom.blur, doom.radius * 4);
+  const doomNow = doom && doom.power > 0 ? doom : rival?.doom?.power > 0 ? rival.doom : null;
+  if (doomNow && hole.phase === 'idle') post.hole(camera, doomNow.centre, doomNow.radius, doomNow.power, doomNow.blur, doomNow.radius * 4);
   else if (blueMoon && blueMoon.lens > 0 && hole.phase === 'idle') post.hole(camera, blueMoon.centre, blueMoon.radius * 0.75, blueMoon.lens, blueMoon.lensPull, 0, blueMoon.radius * 3); else post.hole(camera, hole.centre, hole.radius, hole.power, hole.blur, hole.reach * 1.05);
   { const cp = blueMoon?.post.on ? blueMoon.post : mahoraga?.post?.on ? mahoraga.post : cleave?.post; if (cp) post.cleave(cp); }
-  post.dust?.(camera, zenith?.dust.on ? zenith.dust : blueMoon?.dust);
-  post.nova?.(zenith?.nova);
-  post.sear?.(camera, zenith?.sear, air.uniforms.uNow.value);
+  post.dust?.(camera, sunNow?.dust.on ? sunNow.dust : blueMoon?.dust);
+  post.nova?.(sunNow?.nova);
+  post.sear?.(camera, sunNow?.sear, air.uniforms.uNow.value);
   // (in stopped time the eye has all the time it wants to get used to a glare: the blaze over the whole view and the closing of the eye for fire ease off)
   post.heat = Math.min(1, fire.glare * 0.85 + (spells?.glare ?? 0) * 0.6) * (1 - 0.6 * time.on);
   if (grade.shadowEvery > 1 && --shadowIn <= 0) { shadowIn = grade.shadowEvery; renderer.shadowMap.needsUpdate = true; }

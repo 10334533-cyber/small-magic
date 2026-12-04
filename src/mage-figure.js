@@ -18,9 +18,9 @@ const PALE = new THREE.Color(0.56, 0.82, 1.0);
 /** Held by something: how far over his feet the middle of him is, that he is turned about (m). */
 const HELD_AT = 1.0;
 
-export async function createMageFigure({ scene, air }) {
+export async function createMageFigure({ scene, air, dye = null, light = null }) {
   // (his cloak and robe hang looser than her veil, and his legs keep both out of them)
-  const body = await loadBody({ air, url: './models/mage.bin', face: null, held: './models/mage-staff.bin', scale: 1, legs: 'skirt cape',
+  const body = await loadBody({ air, dye, url: './models/mage.bin', face: null, held: './models/mage-staff.bin', scale: 1, legs: 'skirt cape',
     tune: { cape: { stiffness: 0.42, gravity: 0.95, drag: 0.5 }, skirt: { stiffness: 0.5, gravity: 0.85 }, hair: { stiffness: 0.4, gravity: 0.9, drag: 0.4 } } });
   if (!body.bident) throw new Error('his staff is not here');
   const fig = new THREE.Group(), staff = body.bident.mesh, TIP = body.bident.tip;
@@ -47,7 +47,7 @@ export async function createMageFigure({ scene, air }) {
      */
     drive(o) {
       Object.assign(s, o);
-      if (o.colour) colour.set(o.colour).multiplyScalar(0.55 + 0.5 * Math.min(2, o.power ?? 1)); else colour.copy(PALE);
+      if (o.colour) colour.set(o.colour).multiplyScalar(0.55 + 0.5 * Math.min(2, o.power ?? 1)); else colour.copy(light ?? PALE);
       body.own.uLight.value.copy(colour);
     },
     /** His hand on space it has grabbed (sky.js): his free arm out to it, the next time he is posed. */

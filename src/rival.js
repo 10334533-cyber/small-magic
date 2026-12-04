@@ -29,6 +29,8 @@ import { makeMage } from './mage.js';
 import { createGojo } from './gojo.js';
 import { createZoltraak } from './zoltraak.js';
 import { createSky } from './sky.js';
+import { createDoom } from './doom.js';
+import { createZenith } from './zenith.js';
 
 /** Where it first stands; how near they must come for it to fight (m); the distances it likes to keep (m). */
 const HOME = [24, 6], WAKE = 55, NEAR = 15, FAR = 30;
@@ -37,13 +39,13 @@ const DASH = 17, DASH_T = 0.24, DASH_WAIT = 0.75;
 /** In the air: how hard a dash up throws it (m/s), how long it glides after (s), how slowly it comes down gliding (m/s), how many dashes up in a row, how long on the ground between. */
 const LIFT = 10.5, GLIDE = 1.5, SINK = 1.4, CHAIN = 3, AIR_WAIT = [0.8, 2.2];
 /** The spells it casts, the colour of its crystal for each, and how long after each before it casts again (s). */
-const COLOURS = { skythrow: '#f0dca0', skycatch: '#f0dca0', ice: '#cfe8ff', red: '#ff3b2f', redshot: '#ff3b2f', blue: '#4f8dff', hollow: '#b46bff', earth: '#d9933f', grid: '#fff1c9', fire: '#ff7a1c', wind: '#dffff0', zoltraak: '#c9a8ff', great: '#f0dcff', singularity: '#a06bff', tornado: '#8fe0e4', cleave: '#ff3b3b', purple: '#b46bff', domain: '#ff2020' };
+const COLOURS = { skythrow: '#f0dca0', skycatch: '#f0dca0', ice: '#cfe8ff', red: '#ff3b2f', redshot: '#ff3b2f', blue: '#4f8dff', hollow: '#b46bff', earth: '#d9933f', grid: '#fff1c9', fire: '#ff7a1c', wind: '#dffff0', zoltraak: '#c9a8ff', great: '#f0dcff', singularity: '#a06bff', tornado: '#8fe0e4', cleave: '#ff3b3b', purple: '#b46bff', domain: '#ff2020', doom: '#e8262a', zenith: '#ffb42a' };
 // (each is waited on for between 0.8 and 1.2 of this: Zoltraak's shots never under two seconds, the great ones never under twenty)
-const WAIT = { skythrow: 9, skycatch: 7, ice: 12, red: 4.5, redshot: 3.5, blue: 9, hollow: 25, earth: 6, grid: 6.5, fire: 2.5, wind: 2.5, zoltraak: 2.5, great: 25, singularity: 9, tornado: 10, cleave: 4.5, purple: 25, domain: 40 };
+const WAIT = { skythrow: 9, skycatch: 7, ice: 12, red: 4.5, redshot: 3.5, blue: 9, hollow: 25, earth: 6, grid: 6.5, fire: 2.5, wind: 2.5, zoltraak: 2.5, great: 25, singularity: 9, tornado: 10, cleave: 4.5, purple: 25, domain: 40, doom: 28, zenith: 34 };
 /** Its ward: how long it is drawn (s), and how long before another. */
 const GUARD = 0.3, GUARD_WAIT = 2.6;
 
-export function createRival({ air, world, fx, fire, ruin, scene, camera, walker, spells, cleave, barrier, grid, heard }) {
+export function createRival({ air, world, fx, fire, ruin, scene, camera, walker, spells, cleave, barrier, grid, heard, figure = null }) {
   const rnd = fx.rnd, V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
   const me = new Walker(world);
   me.feet.set(HOME[0], world.ground(HOME[0], HOME[1]), HOME[1]);
@@ -129,8 +131,27 @@ export function createRival({ air, world, fx, fire, ruin, scene, camera, walker,
   let dummyOn = false, homeT = 0, stunT = 0, meleeT = -1, meleeN = 0, meleeCool = 0, calm = 0, impactFn = null, earthN = 0, hollowStep = 0, guardT = -1, guardCool = 0, domStrike = 0, glideT = 0, chain = 0, airWait = 1.5;
   const bolts = [], gusts = [];
   const tip = V(), eye = V(), chest0 = V(), target = V(), dir = V(), tmp = V(), tmp2 = V(), flat = V();
+  // Its figure, when it is given one: the sorcerer whoever plays is (mage-figure.js), dyed red, posed from where it is
+  // and what it does as theirs is from them. The figure it had stays under it unseen: where its staff's crystal is, is
+  // still read off that one.
+  if (figure) body.visible = false;
+  let twinKick = 0;
+  function twin(realDt) {
+    if (!figure) return;
+    const on = present && !dummyOn;
+    figure.body.visible = on;
+    if (!on) return;
+    twinKick = Math.max(0, twinKick - realDt * 3); if (cast === null && castWas !== null) twinKick = 1; castWas = cast;
+    figure.drive({ x: me.feet.x, y: me.feet.y, z: me.feet.z, yaw: me.yaw, vx: me.vel.x, vz: me.vel.z, grounded: me.grounded, circle: cast ? Math.min(1, raise) : 0, kick: twinKick, dash: dashT > 0 ? 1 : 0, colour: '#ff3a26', power: cast ? 1.6 : 0.8 });
+    figure.update(realDt);
+  }
+  let castWas = null;
   let parried = false, blastWas = 'idle', holeWas = 'idle', present = true, awake = false, cast = null, castT = 0, wait = 1.5, strafe = 1, strafeT = 0, dashT = 0, dashWait = 0, jump = false, wardOn = 0, shake = 0, raise = 0;
-  const cool = Object.fromEntries(Object.keys(WAIT).map((k) => [k, k === 'domain' ? 20 : 0]));
+  const cool = Object.fromEntries(Object.keys(WAIT).map((k) => [k, k === 'domain' ? 20 : k === 'doom' ? 12 : k === 'zenith' ? 16 : 0]));
+  // Its Doom and its Zenith (doom.js, zenith.js): its own of each, opened over them and thrown at them. What either
+  // does to them is said in `update`; the page shows whichever of the two wizards' is out (main.js).
+  const rdoom = createDoom({ air, world, fx, ruin, scene }), rzen = createZenith({ air, world, fx, ruin, scene, fire });
+  let doomWas2 = 'idle', sunWas2 = false;
   const dash = V(), knock = V(), thrown = V();
   let knockT = 0, thrownT = 0, thrownDrag = 3;
 
@@ -288,6 +309,9 @@ export function createRival({ air, world, fx, fire, ruin, scene, camera, walker,
     if (d < 60) add('great', 1);
     if (d > 10) add('purple', 1.1);
     if (d < 22) add('domain', 1.5);
+    // (Doom over them, not too far off; Zenith from a way off, where there is the time for it)
+    if (d < 70) add('doom', 0.9);
+    if (d > 16) add('zenith', 0.7);
     // Red and Blue: the cone near, the light far, Blue to drag them, and the two made one beside them
     if (d < 18) add('red', 2.4);
     if (d < 90) add('redshot', 1.6);
@@ -309,6 +333,10 @@ export function createRival({ air, world, fx, fire, ruin, scene, camera, walker,
     if (k === 'explosion') {
       aimThem(target); target.addScaledVector(walker.vel, 1.5); target.y = Math.max(world.ground(target.x, target.z), world.water);
       blast.begin(target);
+    } else if (k === 'doom') {
+      them(target); if (!rdoom.begin(target)) cast = null;
+    } else if (k === 'zenith') {
+      if (rzen.busy) cast = null; else rzen.begin(me);
     } else if (k === 'singularity') {
       aimThem(target); flat.set(target.x - me.feet.x, 0, target.z - me.feet.z).normalize(); target.addScaledVector(flat, 4); target.y = Math.max(world.ground(target.x, target.z), world.water);
       hole.begin(target, eye);
@@ -355,6 +383,12 @@ export function createRival({ air, world, fx, fire, ruin, scene, camera, walker,
     } else if (k === 'explosion') {
       if (blast.gather(dt)) { blast.fire(); them(tmp); return true; }
       if (castT > 9) { blast.cancel(); return true; }
+    } else if (k === 'doom') {
+      if (rdoom.hold(dt) || castT > 4.5) { rdoom.release(); return true; }
+    } else if (k === 'zenith') {
+      // (carried up under it, it looks down at them: where it looks is where its sun goes)
+      them(tmp); const hx = tmp.x - me.feet.x, hz = tmp.z - me.feet.z; me.yaw = Math.atan2(hx, hz); me.pitch = Math.atan2(me.feet.y + 1.66 - tmp.y + 1, Math.max(3, Math.hypot(hx, hz)));
+      if (rzen.hold(dt) || (rzen.phase === 'aloft' && castT > 7.2) || castT > 13) { rzen.release(); me.pitch = 0.04; return true; }
     } else if (k === 'singularity') {
       if (hole.hold(dt) || castT > 3.2) { hole.release(); return true; }
     } else if (k === 'tornado') {
@@ -472,6 +506,8 @@ export function createRival({ air, world, fx, fire, ruin, scene, camera, walker,
     warded(n, key, gap) { warded(n, key, gap); },
     /** Whoever keeps count is told what it takes (onHurt) and what it does to them (onHurtThem): fn(n, key, gap). */
     set onHurt(fn) { hurtMe = fn; }, set onHurtThem(fn) { hurtThem = fn; },
+    /** Its Doom and its Zenith, for the page to show; and which way it faces. */
+    doom: rdoom, zenith: rzen, get yaw() { return me.yaw; },
     /** Where its circles are drawn (sigils.js), and whom its earth's blows are told to (impact frames). */
     set sigils(s) { sigils = s; gj.sigils = s; }, set impact(fn) { stone.impact = fn; impactFn = fn; impactRef = fn; },
     /** It holds off a while (they have just stood again): nothing cast, no blow struck. */
@@ -491,7 +527,7 @@ export function createRival({ air, world, fx, fire, ruin, scene, camera, walker,
     get bolts() { return bolts; },
     /** For trying things: it casts this spell now (fire, wind, zoltraak, great, singularity, tornado, cleave, purple, domain, barrier), if it is casting nothing. */
     /** Training (null: off): { mode: 'still' | 'move' | 'fight', spell: what it casts again and again (or null), every: seconds }. */
-    set training(o) { train = o; trainT = 0.5; if (o) { dummyOn = false; dummyFig.visible = false; body.visible = true; awake = true; } },
+    set training(o) { train = o; trainT = 0.5; if (o) { dummyOn = false; dummyFig.visible = false; body.visible = !figure; awake = true; } },
     get training() { return train; },
     /** What it can be made to cast, for training. */
     get spellsKnown() { return Object.keys(COLOURS); },
@@ -527,12 +563,12 @@ export function createRival({ air, world, fx, fire, ruin, scene, camera, walker,
     /** A target dummy in its place: it thinks of nothing and casts nothing, is drawn as a dummy, and goes back where it stood. */
     get dummy() { return dummyOn; },
     set dummy(v) {
-      dummyOn = Boolean(v); dummyFig.visible = dummyOn; body.visible = !dummyOn; if (dummyOn) train = null;
+      dummyOn = Boolean(v); dummyFig.visible = dummyOn; body.visible = !dummyOn && !figure; if (dummyOn) train = null;
       cast = null; meleeT = -1; awake = false; guard.clear(); zolt.clear(); stone.clear(); gj.clear(); purple.clear(); domain.clear();
       me.feet.set(HOME[0], world.ground(HOME[0], HOME[1]), HOME[1]);
     },
     toggle() { present = !present; fig.visible = present; if (!present) api.reset(true); else { me.feet.set(HOME[0], world.ground(HOME[0], HOME[1]), HOME[1]); awake = false; } },
-    reset(keepAway = false) { bolts.length = 0; gusts.length = 0; cast = null; blast.cancel(); hole.release(); twister.release(); purple.clear(); domain.clear(); guard.clear(); zolt.clear(); stone.clear(); gj.clear(); guardT = -1; awake = false; wait = 1.5; for (const k in cool) cool[k] = k === 'domain' ? 20 : 0; if (!keepAway) me.feet.set(HOME[0], world.ground(HOME[0], HOME[1]), HOME[1]); },
+    reset(keepAway = false) { bolts.length = 0; gusts.length = 0; cast = null; rdoom.clear(); rzen.clear(); me.aloft = null; me.pitch = 0.04; blast.cancel(); hole.release(); twister.release(); purple.clear(); domain.clear(); guard.clear(); zolt.clear(); stone.clear(); gj.clear(); guardT = -1; awake = false; wait = 1.5; for (const k in cool) cool[k] = k === 'domain' ? 20 : 0; if (!keepAway) me.feet.set(HOME[0], world.ground(HOME[0], HOME[1]), HOME[1]); },
     update(dt, realDt) {
       shake = Math.max(0, shake - realDt * 2);
       if (cleaveMine && cleave?.phase === 'idle') cleaveMine = false;
@@ -568,6 +604,25 @@ export function createRival({ air, world, fx, fire, ruin, scene, camera, walker,
       rsky.update(realDt);
       if (thrownT > 0 && dt > 0) { me.shove(thrown.x * dt, thrown.z * dt); thrownT -= dt; thrown.multiplyScalar(Math.exp(-dt * thrownDrag)); }
       // its great spells go on whatever it is doing
+      // its Doom: left open only while it is casting it; while it is open over them they are drawn up and ground, and as it shuts they are thrown
+      rdoom.update(dt, realDt, camera); rzen.update(dt, realDt, camera);
+      if (cast !== 'doom' && rdoom.phase === 'open') rdoom.release();
+      if (cast !== 'zenith' && (rzen.phase === 'form' || rzen.phase === 'rise' || rzen.phase === 'aloft')) { rzen.release(); me.pitch = 0.04; }
+      {
+        const f = walker.feet, G = rdoom.ground, d = Math.hypot(f.x - G.x, f.z - G.z);
+        if (rdoom.phase === 'open' && d < rdoom.reach && dt > 0) {
+          const k = (1 - d / rdoom.reach) * rdoom.grip;
+          walker.vel.y += 30 * k * dt; if (k > 0.45) walker.grounded = false;
+          if (d > 0.5) walker.shove(((G.x - f.x) / d) * 4 * k * dt, ((G.z - f.z) / d) * 4 * k * dt);
+          hurtThem?.(2 + 3 * k, 'doom', 0.5);
+        }
+        if (rdoom.phase === 'shut' && doomWas2 === 'open' && d < rdoom.reach * 1.15) { const k = 1 - d / (rdoom.reach * 1.15), l = Math.max(d, 0.5); hurtThem?.(8 + 14 * k, 'doomShut', 0); walker.vel.x += ((f.x - G.x) / l) * 9; walker.vel.z += ((f.z - G.z) / l) * 9; walker.vel.y = Math.max(walker.vel.y, 6); walker.grounded = false; }
+        doomWas2 = rdoom.phase;
+        // its sun come down: whoever stands in its circle is burnt and thrown
+        const down = rzen.landed >= 0;
+        if (down && !sunWas2) { const S = rzen.ground, reach = rzen.reach * 1.1 + 3, ds = Math.hypot(f.x - S.x, f.z - S.z); if (ds < reach) { const k = 1 - ds / reach, l = Math.max(ds, 0.5); hurtThem?.(14 + 32 * k, 'zenith', 0); walker.vel.x += ((f.x - S.x) / l) * 14; walker.vel.z += ((f.z - S.z) / l) * 14; walker.vel.y = Math.max(walker.vel.y, 8); walker.grounded = false; } }
+        sunWas2 = down;
+      }
       blast.update(dt, realDt, camera.position); hole.update(dt, realDt, camera.position); twister.update(dt, realDt, camera.position); purple.update(dt, realDt, camera.position);
       domain.update(dt, realDt, camera.position);
       guard.update(realDt, realDt); guard.sphereAt(V(me.feet.x, me.feet.y + 1.1, me.feet.z)); zolt.aim(them(V())); zolt.update(realDt); stone.update(dt, realDt); gj.update(dt, realDt, camera.position);
@@ -613,6 +668,7 @@ export function createRival({ air, world, fx, fire, ruin, scene, camera, walker,
       if (purple.phase === 'fly' && them(tmp).distanceTo(purple.centre) < 4) strike(purple.centre, 6, 1.4, 50, 'purple');
       // they are carried where they were thrown
       if (knockT > 0 && dt > 0) { walker.shove(knock.x * dt, knock.z * dt); knockT -= dt; knock.multiplyScalar(Math.exp(-dt * 4)); }
+      twin(realDt);
       if (!present || dt <= 0) { fig.visible = present; return; }
       // (where its eye, chest and staff's crystal are)
       fig.position.copy(me.feet); fig.rotation.y = me.yaw; stretched(realDt); fig.updateMatrixWorld(true);
