@@ -1110,7 +1110,7 @@ export function createPenitent({ air, world, ruin, fx, fire, scene, camera, walk
   const carry = { lean: new THREE.Quaternion(), want: new THREE.Quaternion(), k: 0, on: false, hold: 0 };
   let grabLock = false, heldP = null;
   // (and of Mahoraga: bound in his canes (`boundHim`), or himself in Mahoraga's hand (`inFist`))
-  let boundHim = null, inFist = null, bindN = 0, fistN = 0, clashN = 0, choppedN = 0;
+  let boundHim = null, inFist = null, bindN = 0, fistN = 0, clashN = 0, choppedN = 0, cutN = 0;
   function dropHeld() {
     if (heldP) { if (heldP.held) heldP.release(me); heldP = null; } grabLock = false;
     if (boundHim) { if (boundHim.held) boundHim.release(me); boundHim = null; hud?.fed(false); }
@@ -1222,6 +1222,32 @@ export function createPenitent({ air, world, ruin, fx, fire, scene, camera, walk
   }
   function settleFeet() { for (const f of feet) { f.at.copy(me.pos).addScaledVector(leftOf(yaw, side), f.k * 0.11 * S).setY(me.pos.y + ANKLE * S); f.want.copy(f.at); } }
   /** What his thorned hand strikes as it is swung: whoever is before him, within reach. */
+  /**
+   * A cut of his through Mahoraga, if it is Mahoraga he is against and near enough: the claws of his hand, at a slant
+   * somewhere up him; or his canes swung level all round him, which is through the legs. Mahoraga is cut by it as he
+   * is by a Cleave, and by Sister Lize's bident: in two while he knows nothing of the briar, and the part that is
+   * still him comes on; then, as he learns it, only opened, less each time; and at the end not at all. Not twice in a
+   * few seconds: he is to be seen whole between. Says whether it went through him.
+   */
+  function cutsHim(amount, level = false, within = 6) {
+    const him = giant();
+    if (!him?.cut || (coolOf.sever ?? 0) > 0 || flatTo(foe) > within) return false;
+    const tall = foe.height ?? 4, eye = mid(V()), T2 = tMid(V());
+    if (level) T2.y = eye.y + 0.1; else T2.y += rnd(0.28) * tall;
+    const to = V().copy(T2).sub(eye), far = to.length(); to.divideScalar(Math.max(far, 1e-3));
+    const side = V(to.z, 0, -to.x).normalize(), up = V().crossVectors(to, side).normalize(), roll = rnd(level ? 0.06 : 0.45);
+    const along = side.multiplyScalar(Math.cos(roll)).addScaledVector(up, Math.sin(roll));
+    const A = V().copy(T2).addScaledVector(along, -3.5), B = V().copy(T2).addScaledVector(along, 3.5);
+    const e1 = A.sub(eye).normalize(), b1 = B.sub(eye).normalize(), n = V().crossVectors(e1, b1);
+    if (n.lengthSq() < 1e-6) return false;
+    n.normalize();
+    const e2 = V().crossVectors(n, e1).normalize();
+    if (!him.cut({ eye: eye.clone(), n, e1, e2, theta: Math.atan2(b1.dot(e2), b1.dot(e1)), reach: far + 3 }, 'briar', amount, me)) return false;
+    coolOf.sever = 5.5; cutN++;
+    petals(T2.clone(), 22, 8, 0.8); splinters(T2.clone(), 14, 12); say('hit', { p: T2.clone() }); instant(T2.clone(), 0.07, 0.85);
+    shake = Math.max(shake, 0.6 * Math.max(0, 1 - camera.position.distanceTo(T2) / 40));
+    return true;
+  }
   function strike(reach, hurt, push = 8, lift = 2, wide = 1.7) {
     const c = bodyAt(0, 1.1, reach * 0.6, V());
     const hit = entities.harm({ kind: 'blow', phenomenon: 'briar', at: c, r: wide, amount: hurt, dir: fwdOf(yaw, V()), push, lift, from: me, falloff: false });
@@ -1446,7 +1472,7 @@ export function createPenitent({ air, world, ruin, fx, fire, scene, camera, walk
           const u = (a.t - tell) / 0.5, ang = yaw + Math.PI + u * TAU * 1.05;
           sunk = 0.3 * (1 - smooth(u, 0.6, 1.2));
           a.c.forEach((c, i) => { const an = ang + i * Math.PI, R = 6.2; c.tip.set(me.pos.x + Math.sin(an) * R, 0, me.pos.z + Math.cos(an) * R); c.tip.y = ground(c.tip.x, c.tip.z) + 0.4; c.straight = 1; c.rate = 30; c.lenWant = 7.4; c.glowWant = u < 1 ? 1 : 0; c.thick = 1.15; if (u < 1 && Math.random() < dt * 40) { petals(tipOf(c), 1, 2, 0.2); dust(tipOf(c), 1, 0.6); } });
-          if (once('ring', tell)) { shock(me.pos, 7.2, 15, 10); say('sweep', { p: me.pos.clone() }); shake = Math.max(shake, 0.3); }
+          if (once('ring', tell)) { cutsHim(15, true, 7.4); shock(me.pos, 7.2, 15, 10); say('sweep', { p: me.pos.clone() }); shake = Math.max(shake, 0.3); }
           yaw += dt * 5 * (u < 1 ? 1 : 0);
         }
         if (a.t >= a.dur) end();
@@ -1491,7 +1517,7 @@ export function createPenitent({ air, world, ruin, fx, fire, scene, camera, walk
         } else if (a.stage === 'cut') {
           snap = 46;
           W[arm] = { at: [-sx * 0.36, hi ? 0.7 : 1.05, 0.66], bend: [sx, -0.5, 0.2] }; W.chest = [hi ? 26 : 12, -sx * 30, 0]; W.hipTurn = [0, -sx * 12, 0];
-          if (!a.done['hit' + a.i] && a.s > 0.05) { a.done['hit' + a.i] = true; strike(2.2, 8 + (hi ? 3 : 0), 7, hi ? 5 : 2); if (a.i % 3 === 2) body.ghost(); }
+          if (!a.done['hit' + a.i] && a.s > 0.05) { a.done['hit' + a.i] = true; if (!(hi && cutsHim(11, false, 5.5))) strike(2.2, 8 + (hi ? 3 : 0), 7, hi ? 5 : 2); if (a.i % 3 === 2) body.ghost(); }
           if (a.s >= a.gap * 0.5) { a.i++; a.gap = Math.max(0.16, a.gap * 0.86); if (a.i >= a.n) to('breath'); else to('wind'); }
         } else if (a.stage === 'breath') {
           faceT(9); snap = 12; W.chest = [18, 0, 0]; sunk = 0.2;
@@ -2132,8 +2158,8 @@ export function createPenitent({ air, world, ruin, fx, fire, scene, camera, walk
     get garden() { return dom.on ? { centre: dom.C, radius: dom.R, k: dom.k, live: dom.live } : null; },
     get at() { return me.pos; },
     view,
-    /** For the tools: how often he has bound Mahoraga, been in his hand, met his blade, and had a great briar cut by it. */
-    get versus() { return { bound: bindN, clutched: fistN, clashes: clashN, chopped: choppedN, binding: Boolean(boundHim), inHand: Boolean(inFist) }; },
+    /** For the tools: how often he has bound Mahoraga, been in his hand, met his blade, had a great briar cut by it, and cut him. */
+    get versus() { return { bound: bindN, clutched: fistN, clashes: clashN, chopped: choppedN, cut: cutN, binding: Boolean(boundHim), inHand: Boolean(inFist) }; },
     get debug() { return { foe: foe === you ? 'you' : foe.name, phase, act: act ? `${act.kind} ${act.t.toFixed(2)}` : '-', stage: act?.stage ?? '', life: Math.round(life), y: +me.pos.y.toFixed(2), grounded, two: phase2, canes: canes.filter((c) => c.shown > 0.5).length, busy: canes.filter((c) => c.job).length, spikes: spikes.list.length, has: grabLock, fed: fedN, hang: +floatH.toFixed(1), garden: dom.on ? +dom.t.toFixed(1) : 0, dark: +Math.max(dark, dom.dark).toFixed(2) }; },
     get body() { return body; },
     /** (for trying it: his canes, each { p: its points, len, job }) */
