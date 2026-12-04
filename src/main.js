@@ -535,6 +535,8 @@ if (barrage) {
   barrage.target = () => { const m = mhAim(0.3); if (m) return m; if (!rival?.present) return null; const c = new THREE.Vector3(rival.feet.x, rival.feet.y + 1.1, rival.feet.z), f = new THREE.Vector3(); camera.getWorldDirection(f); return c.clone().sub(camera.position).normalize().dot(f) > Math.cos(0.3) && c.distanceTo(camera.position) < 60 ? c : null; };
   barrage.hit = (at, a, b, dir, k) => {
     const flat = dir.clone().setY(0).normalize();
+    // (the Penitent's great briars: whatever of them a cut goes across is cut, wherever he is)
+    briar?.cut?.(camera.position, a, b);
     if (mhOut()) { const c = mhMid(); if (segD2(c, a, b) < 3.2) {
       // (a cut across him takes him apart along it, as the Cleave does, or cuts again the pieces of him it meets; it hurts as one of its cuts)
       const eye = camera.position.clone(), va = a.clone().sub(eye), vb = b.clone().sub(eye), n = new THREE.Vector3().crossVectors(va, vb).normalize(), e1 = va.clone().normalize(), e2 = new THREE.Vector3().crossVectors(n, e1).normalize();
