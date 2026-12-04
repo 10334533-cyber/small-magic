@@ -101,7 +101,7 @@ export function createSpells({ briar = null, king = null, lize = null, barrage =
     dom.addEventListener('mousedown', (e) => { if (e.button === 0 && document.pointerLockElement === dom) down = true; });
     addEventListener('mouseup', (e) => { if (e.button === 0) down = false; });
     // (a key calls the spell on it, and the wheel goes round those carried; not while the book of spells has them: `own`)
-    addEventListener('keydown', (e) => { const n = CODES.indexOf(e.code); if (n >= 0 && n < bar.length && !meleeOn && n !== taken && own()) { const i = bar[n]; if (!e.repeat && i === selected && SPELLS[i].key === 'mahoraga') mahoraga?.toggle(); select(i); } });
+    addEventListener('keydown', (e) => { const n = CODES.indexOf(e.code); if (n >= 0 && n < 3 && !meleeOn && own() && SPELLS[selected]?.key === 'domain' && domain?.choose(['earth', 'barrier', 'sky'][n])) return; if (n >= 0 && n < bar.length && !meleeOn && n !== taken && own()) { const i = bar[n]; if (!e.repeat && i === selected && SPELLS[i].key === 'mahoraga') mahoraga?.toggle(); select(i); } });
     addEventListener('keydown', (e) => { if (e.code === 'Digit4') fourHeld = true; });
     addEventListener('keyup', (e) => { if (e.code === 'Digit4') fourHeld = false; });
     addEventListener('blur', () => { fourHeld = false; });

@@ -1063,6 +1063,8 @@ function tick(dt) {
   barrage?.update(dt);
   // (the Shrine standing, its quick cuts all through it: Mahoraga in it is taken to pieces, and put together, again and again)
   if (mahoraga && domain?.phase === 'live' && domain.kind === 'shrine') mahoraga.shrine(domain.centre, domain.radius);
+  // (he walks through it: its cuts in the air are drawn faint for as long, so that he is what is looked at)
+  if (domain && (mahoraga?.marching ?? 0) > 0) domain.faint = mahoraga.marching;
   mahoraga?.update(dt * pace, dt);
   if (lize && domain?.phase === 'live' && domain.kind === 'shrine') lize.shrine(domain.centre, domain.radius);
   lize?.update(dt * pace, dt);

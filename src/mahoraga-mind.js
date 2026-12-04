@@ -57,6 +57,7 @@ export const createSenses = () => ({
 });
 
 export function createMind({ random = Math.random } = {}) {
+  let relentless = false;
   const cool = { burst: 1.5, leap: 3, throw: 5, stomp: 0, grab: 6, guard: 0, cut: 6, parry: 0, dodge: 0, lunge: 2, whirl: 2, rise: 3, wave: 4, blink: 2, flip: 3 };
   const order = { move: '', side: 1, second: false, drawn: 0 };
   let state = 'stalk', think = 0, plant = 0, read = 0, mending = 0, full = false, mendWait = 0, struck = 0, most = 1, waiting = 0, punishing = 0, punishWait = 0, punishKind = '', burstNext = false, dealt = null, last = '', held = 0;
@@ -166,19 +167,27 @@ export function createMind({ random = Math.random } = {}) {
     get mending() { return mending > 0 && full; },
     get enraged() { return held > ENRAGED; },
     get dealt() { return dealt; },
+    /**
+     * Without let-up (mahoraga.js: four phenomena learned half way, each): what he waits on between one thing and the
+     * next goes by more than twice as fast, the time he stands planted after a blow, the time he spends reading
+     * them, and what each of his moves waits before it can be done again; and he makes up his mind twice as often.
+     * As Gilgamesh is, once his gates are open: there is no breath between one blow and the next.
+     */
+    set relentless(v) { relentless = Boolean(v); }, get relentless() { return relentless; },
     update(dt, s) {
-      for (const k in cool) cool[k] = Math.max(0, cool[k] - dt);
+      const q = relentless ? 2.4 : 1;
+      for (const k in cool) cool[k] = Math.max(0, cool[k] - dt * q);
       const wasMend = mending;
-      plant = Math.max(0, plant - dt); mending = Math.max(0, mending - dt); mendWait = Math.max(0, mendWait - dt); punishing = Math.max(0, punishing - dt); punishWait = Math.max(0, punishWait - dt);
+      plant = Math.max(0, plant - dt * q); mending = Math.max(0, mending - dt); mendWait = Math.max(0, mendWait - dt); punishing = Math.max(0, punishing - dt); punishWait = Math.max(0, punishWait - dt);
       // (what he reads, he reads while nothing else holds him)
-      if (!s.busy && plant <= 0 && mending <= 0) read = Math.max(0, read - dt);
+      if (!s.busy && plant <= 0 && mending <= 0) read = Math.max(0, read - dt * q * (relentless ? 1.5 : 1));
       if (wasMend > 0 && mending <= 0 && full) { punishing = Math.max(punishing, 1.5); read = 0; full = false; }
       held = s.hurt;
       if (s.any && !s.busy && s.dist > 5) waiting += dt; else if (s.dist <= 5) waiting = 0;
       if (s.busy) return null;
       think -= dt;
       if (think > 0) return null;
-      think = 0.1;
+      think = relentless ? 0.05 : 0.1;
       return decide(s);
     },
     began(move) {

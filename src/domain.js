@@ -206,9 +206,10 @@ function createShrine({ air, world, fx, ruin, scene, camera, cleave, heard, stri
   for (const a of [aA, aB, aT, aW, aK]) a.setUsage(THREE.DynamicDrawUsage);
   cg.setAttribute('aA', aA); cg.setAttribute('aB', aB); cg.setAttribute('aT', aT); cg.setAttribute('aW', aW); cg.setAttribute('aK', aK);
   cg.instanceCount = POOL;
+  let faintWant = 0;
   const cuts = new THREE.Mesh(cg, new THREE.ShaderMaterial({
     transparent: true, depthWrite: false, side: THREE.DoubleSide,
-    uniforms: { uNowCut: { value: 0 } },
+    uniforms: { uNowCut: { value: 0 }, uFaint: { value: 0 } },
     vertexShader: /* glsl */ `
       attribute vec3 aA; attribute vec3 aB; attribute vec2 aT; attribute float aW; attribute float aK; uniform float uNowCut; varying float vY; varying float vOn; varying float vX; varying float vK;
       void main() {
@@ -226,7 +227,7 @@ function createShrine({ air, world, fx, ruin, scene, camera, cleave, heard, stri
         gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0);
       }`,
     fragmentShader: /* glsl */ `
-      varying float vY; varying float vOn; varying float vX; varying float vK;
+      varying float vY; varying float vOn; varying float vX; varying float vK; uniform float uFaint;
       // (red hot at its heart, and edged in black, so that it is read against the day as well as against the dark)
       void main() {
         float k = 1.0 - abs(vY); if (vOn <= 0.0) discard;
@@ -235,7 +236,8 @@ function createShrine({ air, world, fx, ruin, scene, camera, cleave, heard, stri
         vec3 white = mix(vec3(1.4, 0.06, 0.04), vec3(3.4, 3.2, 3.1), smoothstep(0.45, 0.8, k));
         vec3 black = mix(vec3(2.2, 0.08, 0.05), vec3(0.01, 0.0, 0.0), smoothstep(0.3, 0.6, k));
         vec3 c = vK < 0.5 ? red : vK < 1.5 ? white : black;
-        gl_FragColor = vec4(c, smoothstep(0.0, 0.25, k) * vOn);
+        // (made faint, when something in it is to be looked at and not they: Mahoraga walking through it)
+        gl_FragColor = vec4(c * (1.0 - 0.55 * uFaint), smoothstep(0.0, 0.25, k) * vOn * (1.0 - 0.86 * uFaint));
       }`,
   }));
   cuts.frustumCulled = false; cuts.visible = false; cuts.renderOrder = 10;
@@ -467,6 +469,8 @@ function createShrine({ air, world, fx, ruin, scene, camera, cleave, heard, stri
     /** How many cuts have been made (for looking into it). */
     get made() { return made; },
     /** How far the world has gone out, 0 to 1 (before it rises); how far its foot has run, 0 to 1; the frame of ink to print (0, none). */
+    /** How faint its cuts in the air are drawn, 0 (as they are) to 1: said each frame by whoever wants them so, and it goes back by itself. */
+    set faint(v) { faintWant = Math.max(faintWant, v); },
     get black() { return black; }, get spread() { return spread; }, get ink() { return ink; },
     /** How far whoever looks is in it, and it shut, 0 to 1: the page makes what stands in it dark and cold (page.js `shrine`). */
     get grade() { return grade; },
@@ -503,6 +507,7 @@ function createShrine({ air, world, fx, ruin, scene, camera, cleave, heard, stri
     update(dt, realDt, eye, held = false, feet = null) {
       if (held) { dt = 0; realDt = 0; }
       clock += dt; cuts.material.uniforms.uNowCut.value = clock;
+      { const u = cuts.material.uniforms.uFaint; u.value += (faintWant - u.value) * Math.min(1, realDt * (faintWant > u.value ? 1.1 : 2.5)); faintWant = 0; }
       shake = 0; light.power = 0;
       flash = Math.max(0, flash - realDt * 6);
       white = Math.max(0, white - realDt * 3);
@@ -634,6 +639,7 @@ export function createDomain(o) {
     get light() { return on().light; },
     set still(v) { shrine.still = v; }, set dry(v) { shrine.dry = v; },
     get made() { return shrine.made; },
+    set faint(v) { shrine.faint = v; },
     get black() { return shrine.black; }, get spread() { return shrine.spread; }, get ink() { return shrine.ink; }, get grade() { return shrine.grade; }, get wet() { return shrine.wet; }, get clock() { return shrine.clock; },
     get dark() { return Math.max(shrine.dark, cloth.dark); }, get white() { return Math.max(shrine.white, cloth.white); }, get shake() { return shrine.shake + cloth.shake; }, get fov() { return shrine.fov + cloth.fov; },
     get tip() { return Object.values(DOMAINS).map((d) => `${d.n}: ${d.name}`).join('   '); },

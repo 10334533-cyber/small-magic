@@ -83,7 +83,8 @@ const GROWS = 0.12, GROWN = 2.2;
  * wakes him). So he has her fire and her hands by a minute and a half or so of her, and is awake against her.
  * Gilgamesh's the same way: what his treasury throws, and his sickle.
  */
-const SLOWLY = { ember: 3.5, ash: 5, bident: 5.5, chain: 5.5, vespers: 5.5, treasure: 0.7, sickle: 1.8, parting: 2 };
+// (the Shrine: half as fast as he learned it, so that there is the time to see him walk through it)
+const SLOWLY = { shrine: 0.5, ember: 3.5, ash: 5, bident: 5.5, chain: 5.5, vespers: 5.5, treasure: 0.7, sickle: 1.8, parting: 2 };
 /** How fast he learns, of everything (what he is shown counts for so much): four times more slowly than he did. */
 const ADAPT_PACE = 0.25;
 /** Where it is kept, from one visit to the next, whether he has been subjugated, and how he is to come. */
@@ -369,6 +370,8 @@ function createShikigami({ air, world, ruin, fx, fire, scene, camera, walker, en
   // him; overgrown where growth is poured. Each the less the more of it he has learned: flat as paper the first time
   // a thing falls on him, and at the last he stands under it.
   let pullK = 0, pullWant = 0, wringK = 0, wringWant = 0, squash = 0, squashV = 0, squashHold = 0, moss = 0, pullR = 2.6, pullPhi = 0;
+  const tmpC = new THREE.Color();
+  let unrelentT = 0, glowKick = 0;
   const pullAt = V(), pullCol = V(0.7, 0.4, 1.5), PULL_COL = { gravity: [0.7, 0.4, 1.5], doom: [1.7, 0.16, 0.08] };
   /** Drawn out toward a place (0 to 1, as it comes), about which what is taken goes round so far off (m); in whose light. */
   const drawTo = (place, w, round, kind) => { if (w > pullWant) { pullWant = w; pullAt.copy(place); pullR = round; const c = PULL_COL[kind] ?? PULL_COL.gravity; pullCol.set(c[0], c[1], c[2]); } };
@@ -778,6 +781,44 @@ function createShikigami({ air, world, ruin, fx, fire, scene, camera, walker, en
   // (how many cuts go through him before he is put together, at each step he has taken toward the Cleave; how long
   // between them; and how many pieces of him there may be at most)
   const SHRINE_CUTS = [7, 3, 0, 0, 0], CUT_EVERY = 0.22, PIECES = 10;
+  // The walk. Three steps toward the Shrine taken, he no longer comes apart in it, and it has one thing left to do to
+  // him before it does nothing: he walks through it. Once to a Shrine, in the quick one: the world all but stops, the
+  // day goes out to black and a dark red, he stands pale in it and comes on at a walk, straight at whoever cast it,
+  // unhurried, the cuts landing on him and closing as fast as they land; the cuts in the air are drawn faint for as
+  // long, so that he is what is looked at; and each footfall, and the worst of the cuts, is a frame of two inks. At
+  // the end of it he is on them. (`march`: read by main.js for the Shrine's cuts, `marching`.)
+  const MARCH = { lasts: 6.2, pace: 0.3, speed: 3.6, near: 5.5 };
+  const march = { on: false, done: false, t: 0, k: 0, step: 0, cut: 0, away: 0 };
+  function marchFrame(realDt, live) {
+    // (a Shrine gone a while: the next one has its walk)
+    if (shrineFor <= 0) { march.away += realDt; if (march.away > 2) march.done = false; } else march.away = 0;
+    if (!march.on) {
+      march.k = Math.max(0, march.k - realDt * 2.2);
+      const T = live && !march.done && inShrine() && adapt.level('shrine') === 3 && !sundered.on && !act && !air2 && !aloft && !seizedBy ? target() : null;
+      if (T && Math.hypot(T.p.x - me.pos.x, T.p.z - me.pos.z) > MARCH.near + 2) { march.on = true; march.t = 0; march.step = 0.25; march.cut = 0.5; inkFor = 0.11; white = Math.max(white, 0.3); shake = Math.max(shake, 0.9); punch = Math.max(punch, 0.8); say('sever', { p: me.pos.clone() }); }
+      return;
+    }
+    march.t += realDt; march.k = Math.min(1, march.k + realDt * 2.4);
+    const T = target(), far = T ? Math.hypot(T.p.x - me.pos.x, T.p.z - me.pos.z) : 0;
+    // (each footfall: the ground shakes, and one frame in two inks; and now and again the worst of the cuts, drawn across him)
+    march.step -= realDt; march.cut -= realDt;
+    if (march.step <= 0) { march.step = 0.78; inkFor = Math.max(inkFor, 0.07); shake = Math.max(shake, 0.55); punch = Math.max(punch, 0.35); say('step', { p: me.pos.clone(), w: 1.4, wet: false }); }
+    if (march.cut <= 0) {
+      march.cut = 0.16 + 0.22 * Math.random();
+      const p = tmp.set(me.pos.x + rnd(0.9), me.pos.y + 0.8 + 4.6 * Math.random(), me.pos.z + rnd(0.9)), n = tmp2.set(Math.random() - 0.5, (Math.random() - 0.5) * 1.3, Math.random() - 0.5).normalize();
+      const along = tmp3.crossVectors(n, Math.abs(n.y) > 0.9 ? V(1, 0, 0) : V(0, 1, 0)).normalize();
+      for (let i = 0; i <= 22; i++) fx.spawn({ kind: 3, x: p.x + along.x * (i / 22 - 0.5) * 3.4, y: p.y + along.y * (i / 22 - 0.5) * 3.4, z: p.z + along.z * (i / 22 - 0.5) * 3.4, life: 0.2, size: [0.4, 0.07], colour: i % 3 ? [1, 0.14, 0.1] : [1, 0.96, 0.9] });
+      for (let i = 0; i < 5; i++) fx.spawn({ kind: 1, x: p.x, y: p.y, z: p.z, vx: n.x * 5 + rnd(3), vy: 2 + 3 * Math.random(), vz: n.z * 5 + rnd(3), life: 0.5 + 0.4 * Math.random(), size: [0.09, 0.03], colour: [0.75, 0.04, 0.05], grav: -12, drag: 0.6 });
+      wound = Math.min(1, wound + 0.05); heal = 1;
+    }
+    if (!live || march.t >= MARCH.lasts || !inShrine() || !T || far < MARCH.near || sundered.on || seizedBy) {
+      march.on = false; march.done = true;
+      // (the end of it: white, a frame, and he is on them)
+      white = Math.max(white, 0.45); inkFor = 0.1; shake = Math.max(shake, 1.2); punch = Math.max(punch, 1);
+      // (and not near enough yet: the rest of the way at once)
+      if (live && T && far > NEAR + BURST.least && inShrine() && !sundered.on && !seizedBy && !act) begin('burst');
+    }
+  }
   let shrineAt = null, shrineR = 0, shrineFor = 0, shredCool = 0, shredNext = 0, shredLeft = 0;
   /** The Shrine stands about C, so wide (domain.js, while it cuts): told each frame it does. */
   function shrine(C, R) { shrineAt = C; shrineR = R; shrineFor = 0.15; }
@@ -1206,7 +1247,7 @@ function createShikigami({ air, world, ruin, fx, fire, scene, camera, walker, en
     if (h.lift && (kings || briars ? h.lift >= 7 && dealt > 150 : !rival || h.lift >= 7 && dealt > 65) && brace > 0.3 && !air2 && !aloft) leapTo(tmp3.copy(me.pos).addScaledVector(h.dir ?? fwd(), 4 + h.lift), 0.5 + 0.1 * h.lift, 'thrown');
     if (dealt > 30) say('hurt', { p: me.pos, kind, big: Math.min(1, dealt / 600) });
     // (what hurt him badly, and that he has not learned to stand against, rocks him)
-    if (dealt > 240 && !unshaken && adapt.level(kind) < 2 && (!act || !['leap', 'stagger', 'thrown', 'aerial'].includes(act.kind))) begin('stagger', { heavy: dealt > 700 });
+    if (dealt > 240 && !unshaken && !march.on && adapt.level(kind) < 2 && (!act || !['leap', 'stagger', 'thrown', 'aerial'].includes(act.kind))) begin('stagger', { heavy: dealt > 700 });
     // (the world held a moment at a great blow: one of whoever plays'. Struck so by another, it only shakes, the less the further off)
     if (dealt > 140) { const theirs = others(h); if (!theirs) slow = Math.max(slow, 0.07); shake = Math.max(shake, Math.min(1.3, 0.4 + dealt / 900) * (theirs ? 0.5 * Math.max(0, 1 - camera.position.distanceTo(me.pos) / 32) : 1)); }
     if (life <= 0) die(h);
@@ -2715,6 +2756,8 @@ function createShikigami({ air, world, ruin, fx, fire, scene, camera, walker, en
   function think(dt) {
     // (held, or just let go: nothing is his to decide)
     if (seizedBy || freedT > 0) return;
+    // (walking through the Shrine: he does nothing else)
+    if (march.on) return;
     // (another in his hand: he has no mind for anything else, the little while it lasts)
     if (clutched) { if (act?.kind !== 'clutch' || !clutched.alive || act.t > 5) { clutched = null; if (act?.kind === 'clutch') act = null; } return; }
     if (stillMind && !act) return;
@@ -2815,7 +2858,8 @@ function createShikigami({ air, world, ruin, fx, fire, scene, camera, walker, en
         // (he walks; he never runs. What he is not let walk by, his mind says: he reads them, is planted, is mended)
         steer(T.p, want);
         if (avoid.lengthSq() > 0.5) want.add(avoid.clone().multiplyScalar(1.4)).normalize();
-        wantSp = mind.walks || !T.e ? WALK * status.pace : 0;
+        // (without let-up, he comes on faster than he walks)
+        wantSp = march.on ? MARCH.speed : mind.walks || !T.e ? WALK * status.pace * (mind.relentless ? 1.35 : 1) : 0;
       }
       // he faces what he is after (or the way he goes, when it is not in front of him)
       const goal = Math.atan2(dx, dz), facing = want.lengthSq() > 0.01 && Math.abs(wrap(Math.atan2(want.x, want.z) - goal)) > 0.6 ? Math.atan2(want.x, want.z) : goal;
@@ -3079,6 +3123,10 @@ function createShikigami({ air, world, ruin, fx, fire, scene, camera, walker, en
     if (act?.kind === 'burst') o.uGlow.value += 1.6 * smooth(act.t, BURST.coil, act.dur);
     if (act && (act.kind === 'swing' || act.kind === 'chop')) o.uGlow.value += 1.6 * smooth(act.t / act.dur, 0.05, 0.38) * (1 - smooth(act.t / act.dur, 0.6, 0.85));
     { const k = Math.min(1, adapt.turns / 10); o.uGlowCol.value.setRGB(1 - 0.22 * k, 0.86 - 0.02 * k, 0.55 + 0.5 * k); }
+    // (walking through the Shrine: pale, lit of himself, against the dark it has made)
+    if (glowKick > 0) o.uGlow.value += 1.4 * glowKick;
+    o.uPale.value = march.k;
+    if (march.k > 0) { o.uGlow.value += 0.62 * march.k; o.uGlowCol.value.lerp(tmpC.setRGB(1, 0.97, 0.93), march.k); }
     o.uLoyal.value = wild ? 0 : 1;
     // the wheel: over his head, a little behind it, lagging his movements; turning a notch at a time, overshooting and settling
     const w = body.wheelPivot, head = body.at('HeadEnd', tmp3);
@@ -3329,6 +3377,10 @@ function createShikigami({ air, world, ruin, fx, fire, scene, camera, walker, en
     harm(kind, amount, at = null, dir = null, push = 0, lift = 0, crush = 0) { takes({ kind, amount, at, dir, push, lift, crush }); },
     /** Something draws him out toward a place (0 to 1), as a singularity does: the less the more he has learned of it (`kind`). Said each frame it does. */
     drawn(place, k, kind = 'gravity', round = 3) { drawTo(place, k * adapt.resist(kind), round, kind); },
+    /** Walking through the Shrine (0 to 1, eased): the Shrine's cuts in the air are drawn faint for as long (main.js). */
+    get marching() { return march.k; },
+    /** Without let-up: four phenomena learned half way. */
+    get relentless() { return mind.relentless; },
     /** For the tools: what a spell is doing to the whole of his body now. */
     get warp() { return { pull: +pullK.toFixed(2), wring: +wringK.toFixed(2), squash: +squash.toFixed(2), moss: +moss.toFixed(2) }; },
     /** Where he can be struck, in the world: his middle, his chest and his head (or none while he is not there). */
@@ -3427,8 +3479,19 @@ function createShikigami({ air, world, ruin, fx, fire, scene, camera, walker, en
           adapt.update(myDt);
           choose(myDt);
           fury = Math.max(fury, 1 + 0.06 * adapt.turns + 0.3 * (1 - life / LIFE));
+          // (four things learned half way: from then on he does not let up. Counted twice a second; the moment it comes, a frame of two inks and the day white an instant)
+          if ((unrelentT -= realDt) <= 0) {
+            unrelentT = 0.5;
+            let half = 0; for (const k2 of adapt.known) if (k2.level >= 2) half++;
+            const on = wild && half >= 4;
+            if (on && !mind.relentless) { inkFor = Math.max(inkFor, 0.11); white = Math.max(white, 0.35); shake = Math.max(shake, 1.1); punch = Math.max(punch, 0.9); glowKick = 1; say('sever', { p: me.pos.clone() }); }
+            mind.relentless = on;
+          }
+          if (mind.relentless) fury = Math.max(fury, 1.4);
+          glowKick = Math.max(0, glowKick - realDt * 0.8);
           shrineFor = Math.max(0, shrineFor - realDt); shredCool = Math.max(0, shredCool - myDt);
           if (!sundered.on || sundered.shred) shrineFrame(myDt);
+          if (wild) marchFrame(realDt, myDt > 0);
           if (sundered.on) sunderFrame(myDt);
           if ((!sundered.on || liveHalf()) && myDt > 0) {
             // (off the ground and doing nothing there: he comes down)
@@ -3491,9 +3554,12 @@ function createShikigami({ air, world, ruin, fx, fire, scene, camera, walker, en
       if (view.k < 0.002) view.k = 0;
       if (phase !== 'ritual') fovK = Math.max(0, fovK - realDt * 2);
       white = Math.max(0, white - realDt * 3);
+      // (walking through the Shrine: the world all but stopped, and the day gone to black and a dark red)
+      if (march.k > 0) { worldPace = Math.min(worldPace, 1 - (1 - MARCH.pace) * march.k); dark = Math.max(dark, 0.86 * march.k); }
       pace = Math.min(worldPace, slow > 0 ? 0.08 : 1);
       // (grey, a little blue: the colour gone out of the day, and much of its light)
       tint[0] = 0.27; tint[1] = 0.28; tint[2] = 0.34; tint[3] = phase === 'fight' ? 0.3 : 0.16;
+      if (march.k > 0) { const m = march.k; tint[0] += (0.34 - tint[0]) * m; tint[1] += (0.015 - tint[1]) * m; tint[2] += (0.03 - tint[2]) * m; tint[3] += (0.1 - tint[3]) * m; }
       dress(realDt);
       closeWounds(dt); closeStains(dt); closeHole(dt);
       // (brought down, sent back or cleared while in two: whole at once)
@@ -3795,6 +3861,7 @@ export function createMahoraga(o) {
     get seen() { return wildOne.seen; },
     harm(...a) { if (wildOne.entity.alive) wildOne.harm(...a); },
     drawn(...a) { if (wildOne.entity.alive) wildOne.drawn(...a); },
+    get marching() { return wildOne.marching; },
     marks() { return wildOne.entity.alive ? wildOne.marks() : []; },
     get sundered() { return wildOne.sundered; },
     warm() {},

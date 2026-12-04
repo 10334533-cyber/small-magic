@@ -604,7 +604,7 @@ function material(air, own) {
   gl_Position = projectionMatrix * mvPosition;
   vWorld = wPos.xyz;`);
     s.fragmentShader = AIR + /* glsl */ `
-      uniform vec3 uEmerge; uniform float uHit; uniform float uBurn; uniform float uRime; uniform float uMoss; uniform vec3 uPullCol; varying float vUp; varying float vPulled; uniform float uWound; uniform float uHeal; uniform vec2 uAdapt; uniform float uGone; uniform float uGlow; uniform vec3 uGlowCol; uniform float uInk; uniform float uLoyal; uniform vec2 uDam; uniform float uFront; uniform float uPulse; uniform float uArm;
+      uniform vec3 uEmerge; uniform float uHit; uniform float uBurn; uniform float uRime; uniform float uMoss; uniform float uPale; uniform vec3 uPullCol; varying float vUp; varying float vPulled; uniform float uWound; uniform float uHeal; uniform vec2 uAdapt; uniform float uGone; uniform float uGlow; uniform vec3 uGlowCol; uniform float uInk; uniform float uLoyal; uniform vec2 uDam; uniform float uFront; uniform float uPulse; uniform float uArm;
       uniform float uCap; uniform vec4 uSeamP; uniform float uSeamK; uniform vec4 uHoleA; uniform vec4 uHoleW; uniform vec4 uCutP[8]; uniform vec4 uCutC[8]; uniform vec2 uCutK[8]; uniform vec4 uStainC[10]; uniform vec4 uStainK[10];
       // (what he is made of under his skin: shadow, black, stirring, a little violet deep in it)
       vec3 shadowIn(vec3 p) { float a = aNoise3(p * 9.0 + vec3(0.0, uNow * 0.35, 0.0)), b = aNoise3(p * 23.0 - vec3(uNow * 0.5, 0.0, 0.0)); return vec3(0.006, 0.005, 0.01) + vec3(0.05, 0.035, 0.09) * pow(a * b, 2.2) * 3.0; }
@@ -816,7 +816,26 @@ function material(air, own) {
     float sd = abs(dot(vWorld, uSeamP.xyz) + uSeamP.w);
     c += vec3(2.6, 1.9, 1.0) * (1.0 - smoothstep(0.0, 0.05 + 0.25 * uSeamK, sd)) * uSeamK * 1.6;
   }
-  gl_FragColor = vec4(air(c, vWorld), 1.0);`);
+  vec3 lit = air(c, vWorld);
+  // Walking through the Shrine he is drawn, not lit: bone white in three flat tones (by a light of his own, from over
+  // whoever looks: what light is left in that place would leave him a shape and no more), and inked. The ink: his
+  // outline, where he turns away from the eye; every crease of him, where his surface turns sharply (his brow, his
+  // jaw and teeth, the wings of his head, his ribs, his fingers); what is painted dark on him; and his cuts, in red.
+  if (uPale > 0.0) {
+    vec3 pn = normalize(vNw); vec3 pv = normalize(cameraPosition - vWorld); if (dot(pn, pv) < 0.0) pn = -pn;
+    float nl = dot(pn, normalize(pv * 0.5 + vec3(0.28, 0.8, 0.12)));
+    float tone = 0.36 + 0.36 * smoothstep(0.02, 0.1, nl) + 0.3 * smoothstep(0.5, 0.6, nl);
+    float outline = smoothstep(0.7, 0.84, 1.0 - dot(pn, pv));
+    float crease = smoothstep(0.3, 0.75, length(fwidth(pn)) * 5.0);
+    float painted = smoothstep(0.3, 0.12, dot(vCol, vec3(0.3, 0.59, 0.11)));
+    float ink = clamp(max(max(outline, crease * 0.92), painted * 0.9), 0.0, 1.0);
+    // (the Shrine's own cold is laid over all that stands in it: he is drawn the warmer for it, so that he comes out bone and not blue)
+    vec3 bone = mix(vec3(1.0, 0.7, 0.68), vec3(1.5, 1.0, 0.88), smoothstep(0.4, 0.75, tone)) * tone * 1.75;
+    vec3 pale = mix(bone, vec3(0.03, 0.0, 0.01), ink);
+    pale = mix(pale, vec3(1.5, 0.05, 0.04), cut * 0.9);
+    lit = mix(lit, pale, uPale);
+  }
+  gl_FragColor = vec4(lit, 1.0);`);
   };
   m.customProgramCacheKey = () => 'mahoraga';
   return m;
@@ -884,7 +903,7 @@ export function createBody({ air, data = buildGeometry() }) {
   for (const [n, size] of [['position', 3], ['normal', 3], ['aCol', 3], ['aInfo', 4]]) wgeo.setAttribute(n, new THREE.BufferAttribute(data.wheel[n], size));
 
   const own = {
-    uPull: { value: new THREE.Vector4(0, 0, 0, 0) }, uPullB: { value: new THREE.Vector4(2, 5, 0, 4) }, uPullCol: { value: new THREE.Vector3(0.7, 0.4, 1.5) }, uSquash: { value: new THREE.Vector4(0, 0, 0, 0) }, uWring: { value: new THREE.Vector4(0, 0, 0, 0) }, uMoss: { value: 0 },
+    uPull: { value: new THREE.Vector4(0, 0, 0, 0) }, uPullB: { value: new THREE.Vector4(2, 5, 0, 4) }, uPullCol: { value: new THREE.Vector3(0.7, 0.4, 1.5) }, uSquash: { value: new THREE.Vector4(0, 0, 0, 0) }, uWring: { value: new THREE.Vector4(0, 0, 0, 0) }, uMoss: { value: 0 }, uPale: { value: 0 },
     uEmerge: { value: new THREE.Vector3(-1e4, 0.6, 0) }, uHit: { value: 0 }, uBurn: { value: 0 }, uRime: { value: 0 }, uWound: { value: 0 }, uHeal: { value: 0 },
     uAdapt: { value: new THREE.Vector2(0, 0) }, uGone: { value: 0 }, uGlow: { value: 0.3 }, uGlowCol: { value: new THREE.Color(1.0, 0.86, 0.55) }, uInk: { value: 0 }, uLoyal: { value: 0 },
     uDam: { value: new THREE.Vector2() }, uFront: { value: 2 }, uPulse: { value: 0 }, uArm: { value: 0 }, uSites: { value: SITES.map(() => new THREE.Vector4()) },
