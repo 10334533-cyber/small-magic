@@ -421,6 +421,21 @@ export async function createWorld({ air, scene, say, turn, grade = null }) {
   stateTex.magFilter = stateTex.minFilter = THREE.LinearFilter;
   stateTex.needsUpdate = true;
   U.tState.value = stateTex;
+  // It is sent to the card again when it changes: and, as the ground's own maps are (sendRows, above), only the rows
+  // of it that changed, where whoever changed it says which (a mark, a fire: some dozens of short rows), and not all
+  // of it every time (four megabytes of it in the Vale, twenty times a second while anything burnt, and, before this,
+  // whether anything burnt or not). A whole asked for in a frame wins over its rows; and a change over much of it is
+  // sent whole, which is then the cheaper.
+  stateTex.userData.all = true; stateTex.onUpdate = () => { stateTex.userData.all = false; };
+  const stateAll = () => { stateTex.clearUpdateRanges(); stateTex.userData.all = true; stateTex.needsUpdate = true; };
+  const stateRows = (i0, j0, i1, j1) => {
+    i0 = Math.max(0, i0 | 0); j0 = Math.max(0, j0 | 0); i1 = Math.min(STATE - 1, i1 | 0); j1 = Math.min(STATE - 1, j1 | 0);
+    if (i1 < i0 || j1 < j0) return;
+    if (stateTex.userData.all) { stateTex.needsUpdate = true; return; }
+    if (j1 - j0 > 255 || (i1 - i0 + 1) * (j1 - j0 + 1) > 262144 || stateTex.updateRanges.length > 1024) { stateAll(); return; }
+    for (let j = j0; j <= j1; j++) stateTex.addUpdateRange((j * STATE + i0) * 4, (i1 - i0 + 1) * 4);
+    stateTex.needsUpdate = true;
+  };
 
   // ============================================================================================================ the sky
   say('Painting the sky');
@@ -1580,7 +1595,9 @@ export async function createWorld({ air, scene, say, turn, grade = null }) {
       sendAll(U.tKind.value);
     },
     /** What has been done to the ground, for whoever works on it: the numbers, how to find a place in them, and how to say they changed. */
-    state: { N: STATE, data: state, cell: MAP.size / STATE, x0: MAP.x0, z0: MAP.z0, touch() { stateTex.needsUpdate = true; } },
+    state: { N: STATE, data: state, cell: MAP.size / STATE, x0: MAP.x0, z0: MAP.z0,
+      /** They have changed: all of them; or, said which, only the squares i0..i1 by j0..j1 (as indices into them). */
+      touch(i0, j0, i1, j1) { if (i0 === undefined) stateAll(); else stateRows(i0, j0, i1, j1); } },
     /** How well grass grows at a place, 0 to 1. */
     /** How much of a trodden path a place is, 0 to 1. */
     pathAt(x, z) { const i = Math.floor(((x - MAP.x0) / MAP.size) * DN), j = Math.floor(((z - MAP.z0) / MAP.size) * DN); return i < 0 || j < 0 || i > DN - 1 || j > DN - 1 ? 0 : kindMap[(j * DN + i) * 4] / 255; },
@@ -1670,7 +1687,7 @@ export async function createWorld({ air, scene, say, turn, grade = null }) {
         const d = Math.hypot(MAP.x0 + (i + 0.5) * cell - x, MAP.z0 + (j + 0.5) * cell - z) / radius;
         if (d < 1) { const k = (j * STATE + i) * 4 + channel; state[k] = Math.min(255, Math.max(0, state[k] + amount * 255 * (1 - d * d))); }
       }
-      stateTex.needsUpdate = true;
+      stateRows(i0, j0, i1, j1);
     },
     /** How much sun reaches a place, 0 to 1: less under a tree. */
     sunAt(p) {

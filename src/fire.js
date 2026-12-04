@@ -22,14 +22,19 @@ export function createFire({ world, air, fx, flames }) {
   // (what will burn: grass that is not frozen, and not so fresh from a growth spell that it is still too green to catch)
   const can = (i) => i >= 0 && fuel[i] > 0.05 && data[i * 4 + 1] < 70 && U.uNow.value >= green[i];
   const light = (i, h = 1, far = 1) => { if (!can(i)) return false; heat[i] = Math.max(heat[i], h); reach[i] = Math.max(reach[i], far); active.add(i); return true; };
+  // (the squares within r of a place have changed: only they are sent to the card)
+  const touched = (x, z, r) => { const n = Math.ceil(r / cell) + 1, i = Math.floor((x - S.x0) / cell), j = Math.floor((z - S.z0) / cell); S.touch(i - n, j - n, i + n, j + n); };
   const each = (x, z, r, fn) => { const n = Math.ceil(r / cell); const c = at(x, z); if (c < 0) return; const ci = c % N, cj = Math.floor(c / N); for (let j = Math.max(0, cj - n); j <= Math.min(N - 1, cj + n); j++) for (let i = Math.max(0, ci - n); i <= Math.min(N - 1, ci + n); i++) { const k = j * N + i, d = Math.hypot(X(k) - x, Z(k) - z); if (d <= r) fn(k, d); } };
   let acc = 0, glare = 0, glow = { x: 0, y: -999, z: 0, power: 0 }, treeGlow = { x: 0, y: -999, z: 0, power: 0 };
   const foot = new Float32Array(N * N).fill(NaN);
 
   function sim(dt) {
     const w = U.uWind.value, wx = w.x, wz = w.y;
+    // (what of the ground is written to below: the squares alight as this begins. Only their rows are sent; and with nothing alight, nothing is)
+    let i0 = N, j0 = N, i1 = -1, j1 = -1;
     for (const i of [...active]) {
       const k = i * 4;
+      { const ci = i % N, cj = (i - ci) / N; if (ci < i0) i0 = ci; if (ci > i1) i1 = ci; if (cj < j0) j0 = cj; if (cj > j1) j1 = cj; }
       if (fuel[i] > 0) {
         heat[i] = Math.min(1, heat[i] + dt * 0.85);
         fuel[i] -= dt * 0.17 * (0.75 + 0.5 * Math.random());
@@ -51,8 +56,12 @@ export function createFire({ world, air, fx, flames }) {
     }
     // trees: one that fire burns under catches; one alight burns through, and drops fire under itself
     let tg = null;
+    // (with nothing alight anywhere, a tree that is neither burning nor warm stays as it is: it is not gone into. There are thousands of them in the Vale)
+    const cold = active.size === 0;
     for (let t = 1; t < world.trees.length; t++) {
-      const tree = world.trees[t], c = at(tree.x, tree.z);
+      const tree = world.trees[t];
+      if (cold && !tree.burning && !(tree.warm > 0)) continue;
+      const c = at(tree.x, tree.z);
       if (!tree.burning && tree.burnt < 0.5 && tree.frost < 0.5 && c >= 0) {
         let hot = 0; for (const [dx, dz] of HERE) hot = Math.max(hot, heat[c + dx + dz * N] ?? 0);
         tree.warm = hot > 0.6 ? tree.warm + dt : Math.max(0, tree.warm - dt * 0.5);
@@ -67,7 +76,7 @@ export function createFire({ world, air, fx, flames }) {
       }
     }
     treeGlow = tg ? { x: tg.x, y: tg.y + tg.h * 0.6, z: tg.z, power: tg.burning * (1 - 0.6 * tg.burnt) } : { x: 0, y: -999, z: 0, power: 0 };
-    S.touch();
+    if (i1 >= 0) S.touch(i0, j0, i1, j1);
   }
 
   return {
@@ -79,11 +88,11 @@ export function createFire({ world, air, fx, flames }) {
     memory: { heat, fuel, reach, active },
     /** Nothing burns, and nothing has: every fire out, and the grass whole to burn again. (The marks on the ground are the world's to clear.) */
     reset() { heat.fill(0); reach.fill(0); green.fill(0); fuel.set(full); active.clear(); glare = 0; },
-    ignite(x, z, r, far = 1) { let any = false; each(x, z, r, (k, d) => { if (light(k, 0.55 - 0.45 * (d / r), far)) any = true; }); if (any) S.touch(); return any; },
+    ignite(x, z, r, far = 1) { let any = false; each(x, z, r, (k, d) => { if (light(k, 0.55 - 0.45 * (d / r), far)) any = true; }); if (any) touched(x, z, r); return any; },
     /** Puts out what is burning within r of a place. Says how much there was. */
-    quench(x, z, r) { let n = 0; each(x, z, r, (k) => { if (heat[k] > 0) { heat[k] = 0; data[k * 4 + 2] = 0; active.delete(k); n++; } }); if (n) S.touch(); return n; },
+    quench(x, z, r) { let n = 0; each(x, z, r, (k) => { if (heat[k] > 0) { heat[k] = 0; data[k * 4 + 2] = 0; active.delete(k); n++; } }); if (n) touched(x, z, r); return n; },
     /** The grass comes back within r of a place: by `amount` of the way. */
-    regrow(x, z, r, amount) { each(x, z, r, (k, d) => { if (heat[k] > 0) return; const a = amount * (1 - (d / r) ** 2); data[k * 4] = Math.max(0, data[k * 4] - a * 255); fuel[k] = full[k] * (1 - data[k * 4] / 255) * (1 + 0.6 * data[k * 4 + 3] / 255); green[k] = U.uNow.value + 4; }); S.touch(); },
+    regrow(x, z, r, amount) { each(x, z, r, (k, d) => { if (heat[k] > 0) return; const a = amount * (1 - (d / r) ** 2); data[k * 4] = Math.max(0, data[k * 4] - a * 255); fuel[k] = full[k] * (1 - data[k * 4] / 255) * (1 + 0.6 * data[k * 4 + 3] / 255); green[k] = U.uNow.value + 4; }); touched(x, z, r); },
     /** A gust through fire: it leaps ahead, along (dx, dz), from what is burning within r of a place. */
     fan(x, z, dx, dz, r) { each(x, z, r, (k) => { if (heat[k] > 0.5) reach[k] = 1; if (heat[k] > 0.5 && Math.random() < 0.35) { const far = 1.5 + Math.random() * 3.5; light(at(X(k) + dx * far + rnd(0.8), Z(k) + dz * far + rnd(0.8)), 0.05); } }); },
     /** A blast: the ground within r is burnt bare at once, burns out in a moment, and leaves its edge alight. */
@@ -93,12 +102,12 @@ export function createFire({ world, air, fx, flames }) {
         data[k * 4] = 255; data[k * 4 + 3] = 0; green[k] = 0;
         fuel[k] = full[k] * 0.12; heat[k] = 1; reach[k] = 0.9; active.add(k);
       });
-      S.touch();
+      touched(x, z, r * 1.15);
     },
     /** How many squares are well alight within r of a place. */
     near(x, z, r) { let n = 0; each(x, z, r, (k) => { if (heat[k] > 0.3) n++; }); return n; },
     /** Something drinks the fire within r of a place: so much of it a second goes out. Says where it went from. */
-    drain(x, z, r, rate, dt) { const out = []; each(x, z, r, (k) => { if (heat[k] > 0.1 && Math.random() < rate * dt) { out.push([X(k), Z(k)]); heat[k] = 0; data[k * 4 + 2] = 0; active.delete(k); } }); if (out.length) S.touch(); return out; },
+    drain(x, z, r, rate, dt) { const out = []; each(x, z, r, (k) => { if (heat[k] > 0.1 && Math.random() < rate * dt) { out.push([X(k), Z(k)]); heat[k] = 0; data[k * 4 + 2] = 0; active.delete(k); } }); if (out.length) touched(x, z, r); return out; },
     /** A tree is set alight outright. */
     kindle(tree) { if (tree && tree.burnt < 0.9 && tree.frost < 0.5) tree.burning = 1; },
     /** Where the fire's light is, for the lamps: the ground's nearest the eye, and a tree's. */

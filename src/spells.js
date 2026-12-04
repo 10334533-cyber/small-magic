@@ -129,7 +129,7 @@ export function createSpells({ briar = null, king = null, lize = null, barrage =
       if (i < 0 || j < 0 || i >= S.N || j >= S.N) continue;
       if (Math.hypot(S.x0 + (i + 0.5) * S.cell - x, S.z0 + (j + 0.5) * S.cell - z) < r) { had += S.data[(j * S.N + i) * 4 + 1]; S.data[(j * S.N + i) * 4 + 1] = 0; }
     }
-    if (had) S.touch();
+    if (had) S.touch(Math.floor((x - r - S.x0) / S.cell), Math.floor((z - r - S.z0) / S.cell), Math.ceil((x + r - S.x0) / S.cell), Math.ceil((z + r - S.z0) / S.cell));
     return had;
   }
 

@@ -709,7 +709,7 @@ export async function createRuin({ air, meadow, scene, fx, say, turn, slowCard =
       if (n) list.length = n; else beds.delete(key);
     }
   };
-  const noBeds = () => { abed.fill(0); restFor.fill(0); beds.clear(); abedN = 0; };
+  const noBeds = () => { abed.fill(0); restFor.fill(0); beds.clear(); abedN = 0; calm.fill(0); };
   const sortOut = () => {
     const parent = Int32Array.from({ length: s.pieces.length }, (_, i) => i), find = (i) => { while (parent[i] !== i) { parent[i] = parent[parent[i]]; i = parent[i]; } return i; };
     s.welds.forEach((w, i) => { if (s.joints[i] && !s.pieces[w.a].fixed && !s.pieces[w.b].fixed) parent[find(w.a)] = find(w.b); });
@@ -758,6 +758,41 @@ export async function createRuin({ air, meadow, scene, fx, say, turn, slowCard =
   // physics' own: between the two readings either side of that moment. (How far behind is learnt from how late the
   // readings come, so that there is nearly always one on either side.) A piece set somewhere since it was last read,
   // or that went further between two readings than it could have by moving, is drawn where it is.
+  // What stands still is passed over. Nearly every piece, nearly always, is held fast where it was built, or lies
+  // where it came to rest: and for each of them, every frame, the loop below asked the physics where it was, worked
+  // out where to draw it between its readings, found it had not moved, and went on to the next (three milliseconds a
+  // frame in the Vale, whose village is twenty-two thousand pieces). So a piece is marked (`calm`) once all of this
+  // is so: it is held fast; nothing has taken it up (a spell's hold, the golem); every reading kept of it says the
+  // same, and that is where it was last drawn; and it is not part of a tree. From then it is passed over, for as
+  // long as nothing has written to its body (the physics counts every write: `writes`; while that count has not
+  // moved since the last frame no body has been touched at all, and none is looked at), no reading of it differs,
+  // and it is neither taken up nor let out of its bed. The moment any of that is not so it is gone through as before,
+  // that same frame. Nothing of the physics is changed by it, and nothing is drawn otherwise: it is only not asked.
+  // (calm: 1 as read, 2 as read and abed, 3 where it was set and not yet read, 4 that and abed.)
+  const readAt = world.readAt, snap = world.snapshot, quick = Boolean(readAt && snap && typeof world.writes === 'number') && !new URLSearchParams(location.search).has('nocalm');
+  const calm = new Uint8Array(ids.length), wrote = new Float64Array(ids.length);
+  let writesSeen = -1;
+  /** Marks a piece that needs nothing more done for it, if that is what it is (see above). Where it is: x, y, z, and turned qx..qw. */
+  function settle(k, x, y, z, qx, qy, qz, qw) {
+    const body = s.bodies[ids[k]];
+    if (!body || !body.fixed || cap[k] || (gLive && gOn[k]) || partOfK[k]) return;
+    const bi = body.index, fresh = readAt[bi] >= body.written, k3 = k * 3, k4 = k * 4;
+    let bx, by, bz, rx, ry, rz, rw;
+    if (fresh) { const o = bi * 40; bx = snap[o]; by = snap[o + 1]; bz = snap[o + 2]; rx = snap[o + 4]; ry = snap[o + 5]; rz = snap[o + 6]; rw = snap[o + 7]; }
+    else { const bp = body.position, br = body.rotation; bx = bp[0]; by = bp[1]; bz = bp[2]; rx = br[0]; ry = br[1]; rz = br[2]; rw = br[3]; }
+    // (it is drawn where the physics has it)
+    if (x !== Math.fround(bx) || y !== Math.fround(by) || z !== Math.fround(bz) || Math.abs(qx - rx) + Math.abs(qy - ry) + Math.abs(qz - rz) + Math.abs(qw - rw) > 1e-6) return;
+    // (and every reading kept of it says so)
+    let same = true;
+    for (let n = 0; n < RING && same; n++) { if (ringStep[n] < -1e8) continue; const Pn = ringP[n], Qn = ringQ[n]; same = Pn[k3] === bx && Pn[k3 + 1] === by && Pn[k3 + 2] === bz && Qn[k4] === rx && Qn[k4 + 1] === ry && Qn[k4 + 2] === rz && Qn[k4 + 3] === rw; }
+    if (!same) {
+      // (where it was set, and not yet read: it is drawn where it was set for as long as the newest reading says otherwise, or there are not yet two)
+      if (fresh) return;
+      const PN = ringP[ringAt];
+      if (readings >= 2 && bx === PN[k3] && by === PN[k3 + 1] && bz === PN[k3 + 2]) return;
+    }
+    wrote[k] = body.written; calm[k] = (fresh ? 1 : 3) + (abed[k] ? 1 : 0);
+  }
   const RING = 4, ringP = Array.from({ length: RING }, () => new Float64Array(ids.length * 3)), ringQ = Array.from({ length: RING }, () => new Float64Array(ids.length * 4)), ringStep = new Float64Array(RING).fill(-1e9);
   let ringAt = -1, readings = 0, behind = 3;
   const simClock = () => world.stepCount + (world.owed ?? 0) / (world.dt || DT);
@@ -770,8 +805,18 @@ export async function createRuin({ air, meadow, scene, fx, say, turn, slowCard =
         // (how far the clock is past the reading before this one: drawn that far behind, the moment drawn is always between two)
         if (readings > 0) behind += (Math.min(30, simClock() - ringStep[ringAt] + 0.5) - behind) * (simClock() - ringStep[ringAt] + 0.5 > behind ? 0.5 : 0.05);
         ringAt = (ringAt + 1) % RING; ringStep[ringAt] = step; readings++;
-        const P = ringP[ringAt], Q = ringQ[ringAt];
-        for (let k = 0; k < ids.length; k++) { const body = s.bodies[ids[k]]; if (!body) continue; P.set(body.position, k * 3); Q.set(body.rotation, k * 4); }
+        const P = ringP[ringAt], Q = ringQ[ringAt], was = (ringAt - 1 + RING) % RING, had = readings > 1 && ringStep[was] > -1e8, P_ = ringP[was], Q_ = ringQ[was];
+        // (the first of them: whatever was passed over is looked at afresh)
+        if (!had) calm.fill(0);
+        for (let k = 0; k < ids.length; k++) {
+          const body = s.bodies[ids[k]]; if (!body) continue;
+          const k3 = k * 3, k4 = k * 4, bi = body.index;
+          // (out of the record itself where it is the newer, and not through an array made for every piece)
+          if (quick && readAt[bi] >= body.written) { const o = bi * 40; P[k3] = snap[o]; P[k3 + 1] = snap[o + 1]; P[k3 + 2] = snap[o + 2]; Q[k4] = snap[o + 4]; Q[k4 + 1] = snap[o + 5]; Q[k4 + 2] = snap[o + 6]; Q[k4 + 3] = snap[o + 7]; }
+          else { P.set(body.position, k3); Q.set(body.rotation, k4); }
+          // (one passed over: no longer, if this reading is not the one before it; or if it was where it was set, and has now been read)
+          if (calm[k] && (calm[k] > 2 || P[k3] !== P_[k3] || P[k3 + 1] !== P_[k3 + 1] || P[k3 + 2] !== P_[k3 + 2] || Q[k4] !== Q_[k4] || Q[k4 + 1] !== Q_[k4 + 1] || Q[k4 + 2] !== Q_[k4 + 2] || Q[k4 + 3] !== Q_[k4 + 3])) calm[k] = 0;
+        }
       }, () => {});
       return p;
     };
@@ -798,6 +843,16 @@ export async function createRuin({ air, meadow, scene, fx, say, turn, slowCard =
     }
     const P0 = ringP[A], P1 = ringP[B], Q0 = ringQ[A], Q1 = ringQ[B], PN = ringP[ringAt];
     for (let k = 0; k < ids.length; k++) {
+      // (one that stands still, and nothing has touched: passed over; it only goes on resting)
+      const c = calm[k];
+      if (c !== 0) {
+        if (!replay && abed[k] === ((c - 1) & 1) && !cap[k] && !(gLive && gOn[k])) {
+          let still = world.writes === writesSeen;
+          if (!still) { const body = s.bodies[ids[k]]; still = Boolean(body) && body.written === wrote[k] && body.fixed; }
+          if (still) { if (c & 1) restFor[k] += bedDt; continue; }
+        }
+        calm[k] = 0;
+      }
       const piece = s.pieces[ids[k]];
       const p3 = k * 3, q4 = k * 4;
       // (while time is gone back over they are drawn where they were, which the spell of time has written here)
@@ -841,7 +896,7 @@ export async function createRuin({ air, meadow, scene, fx, say, turn, slowCard =
       if (partOfK[k]) continue;
       // (most of them stand still: only one that has moved since it was last drawn is drawn again, and only that stretch of them is sent to the card)
       const moved = Math.abs(x - seenP[p3]) + Math.abs(y - seenP[p3 + 1]) + Math.abs(z - seenP[p3 + 2]);
-      if (moved < 2e-5 && Math.abs(qx - seenQ[q4]) + Math.abs(qy - seenQ[q4 + 1]) + Math.abs(qz - seenQ[q4 + 2]) + Math.abs(qw - seenQ[q4 + 3]) < 2e-5) continue;
+      if (moved < 2e-5 && Math.abs(qx - seenQ[q4]) + Math.abs(qy - seenQ[q4 + 1]) + Math.abs(qz - seenQ[q4 + 2]) + Math.abs(qw - seenQ[q4 + 3]) < 2e-5) { if (quick && !replay) settle(k, x, y, z, qx, qy, qz, qw); continue; }
       seenP[p3] = x; seenP[p3 + 1] = y; seenP[p3 + 2] = z; seenQ[q4] = qx; seenQ[q4 + 1] = qy; seenQ[q4 + 2] = qz; seenQ[q4 + 3] = qw;
       m.compose(P.set(x, y, z), Q.set(qx, qy, qz, qw), S.set(piece.size[0], piece.size[1], piece.size[2])).premultiply(base);
       mesh.setMatrixAt(k, m);
@@ -849,6 +904,7 @@ export async function createRuin({ air, meadow, scene, fx, say, turn, slowCard =
       if (moved > stir) stir = moved;
       if (moved > 0.05 && moved < 5 && compOf[k] >= 0 && comps[compOf[k]]?.live) rouse(pos[p3], pos[p3 + 1], pos[p3 + 2], 1.4, big);
     }
+    writesSeen = quick ? world.writes : -1;
     const im = mesh.instanceMatrix, moved = hi >= lo;
     if (moved) { im.clearUpdateRanges?.(); im.addUpdateRange?.(lo * 16, (hi - lo + 1) * 16); im.needsUpdate = true; }
     // (the other halves: each where the piece it goes with has carried it)
@@ -1174,6 +1230,19 @@ export async function createRuin({ air, meadow, scene, fx, say, turn, slowCard =
     },
     /** Whether the physics is resting (nothing has moved for a while), and how far the piece that moved most went last frame. */
     get asleep() { return asleep; },
+    /** For the tools: how many pieces are passed over as standing still; and how many of those are not, after all, where the physics has them (there should be none); `due`: those touched since the last frame, which the next goes through. */
+    get calm() {
+      let n = 0, wrong = 0, due = 0;
+      for (let k = 0; k < ids.length; k++) {
+        const c = calm[k];
+        if (!c) continue; n++;
+        const body = s.bodies[ids[k]], bp = body?.position, br = body?.rotation;
+        // (one touched since the last frame was drawn: it will be gone through in the next, as it would have been)
+        if (!body || body.written !== wrote[k] || !body.fixed || cap[k] || abed[k] !== ((c - 1) & 1) || (gLive && gOn[k])) { due++; continue; }
+        if (pos[k * 3] !== Math.fround(bp[0]) || pos[k * 3 + 1] !== Math.fround(bp[1]) || pos[k * 3 + 2] !== Math.fround(bp[2]) || Math.abs(rot[k * 4] - br[0]) + Math.abs(rot[k * 4 + 1] - br[1]) + Math.abs(rot[k * 4 + 2] - br[2]) + Math.abs(rot[k * 4 + 3] - br[3]) > 1e-5 || Math.abs(seenP[k * 3] - pos[k * 3]) + Math.abs(seenP[k * 3 + 1] - pos[k * 3 + 1]) + Math.abs(seenP[k * 3 + 2] - pos[k * 3 + 2]) > 2e-5) wrong++;
+      }
+      return { n, of: ids.length, wrong, due };
+    },
     /** For the tools: pieces held in the air with nothing welded under them to the ground (each company of pieces not welded, by an unbroken weld, to anything fixed, whose lowest piece is over 1.5 m above the ground), and how many of them are held fast. */
     floating() {
       const N = s.pieces.length, parent = Int32Array.from({ length: N }, (_, i) => i), find = (i) => { while (parent[i] !== i) { parent[i] = parent[parent[i]]; i = parent[i]; } return i; };
@@ -1324,7 +1393,7 @@ export async function createRuin({ air, meadow, scene, fx, say, turn, slowCard =
       const clipAttr = mesh.geometry.attributes.aClip; clipAttr.array.fill(0); clipAttr.needsUpdate = true;
       boresGone(); leftAt.fill(0);
       halves.length = 0; mesh.count = ids.length;
-      seenP.fill(1e9);
+      seenP.fill(1e9); calm.fill(0);
       return { mended };
     },
     /** For the spell of time: where every piece is drawn (written to while time is gone back over), what has broken, and each tree as it is. */
@@ -1346,7 +1415,7 @@ export async function createRuin({ air, meadow, scene, fx, say, turn, slowCard =
       /** What a piece is (for looking into what goes wrong). */
       what: (k) => { const p = s.pieces[ids[k]]; return `${p.role}/${p.mat}${p.manual ? '/manual' : ''} welds ${s.weldsOf[ids[k]].length} held ${s.weldsOf[ids[k]].filter((i) => s.joints[i]).length}`; },
       get replay() { return replay; },
-      set replay(v) { replay = v; },
+      set replay(v) { replay = v; calm.fill(0); },
       // (a tree that stands as it stood when last asked is told of by the same words as then: in the Vale there are
       // nine thousand of them, asked every frame, and nearly all of them are doing nothing)
       trees() {

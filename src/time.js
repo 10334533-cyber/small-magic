@@ -130,13 +130,16 @@ export function createTime({ air, world, fx, fire, ruin, blast, hole, twister, s
     if (e.trees) for (const [n, a] of e.trees) { M.setTree(n, a, false); treeNow.set(n, a); }
     if (e.cells) {
       const c = e.cells;
+      // (only the squares put back are sent to the card)
+      let i0 = N, j0 = N, i1 = -1, j1 = -1;
       for (let i = 0; i < c.k.length; i++) {
         const k = c.k[i], o = k * 4;
+        { const ci = k % N, cj = (k - ci) / N; if (ci < i0) i0 = ci; if (ci > i1) i1 = ci; if (cj < j0) j0 = cj; if (cj > j1) j1 = cj; }
         data[o] = c.da[i * 4]; data[o + 1] = c.da[i * 4 + 1]; data[o + 2] = c.da[i * 4 + 2]; data[o + 3] = c.da[i * 4 + 3];
         F.heat[k] = c.fa[i * 3]; F.fuel[k] = c.fa[i * 3 + 1]; F.reach[k] = c.fa[i * 3 + 2];
         if (F.heat[k] > 0) F.active.add(k); else F.active.delete(k);
       }
-      S.touch();
+      if (i1 >= 0) S.touch(i0, j0, i1, j1);
     }
     if (e.big) for (const key in e.big) big[key].recall(e.big[key][0]);
     if (e.bareA !== e.bareB) world.unbare(e.bareA);
