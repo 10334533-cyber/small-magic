@@ -439,12 +439,23 @@ cleave?.onCut((sheet) => {
 // (and Lize the same way, while she is out and he is not)
 // (the one chosen on the way in: called for them, his words said through, as soon as the game is begun; and when he is
 // gone again, however it went, they are asked what next: `fightOver`, set where the menu is made)
-const foe = { who: MODE === 'boss' ? ({ mahoraga: mahoraga?.wild, lize, king, briar })[BOSS] ?? null : null, call: true, met: false, wait: 0 };
+const foe = { who: MODE === 'boss' ? ({ mahoraga: mahoraga?.wild, lize, king, briar })[BOSS] ?? null : null, call: true, met: false, wait: 0, mine: false };
 let fightOver = null;
+// (While he is being called for them, the calling is not theirs to break: another spell taken in hand leaves a
+// calling unsaid, and so does his own spell in hand with its button not held, and whoever plays does both in the
+// first seconds of a fight. Then he never came; and Mahoraga, whose words left unsaid die away for a second before he
+// is as he was, was taken for come and gone, and they were asked what next, over and over. So until he has come,
+// only the calling made here reaches him.)
+if (foe.who) {
+  const F = foe.who, hold0 = F.hold.bind(F), cancel0 = F.cancel?.bind(F);
+  F.hold = (...a) => { if (!foe.call || foe.mine) hold0(...a); };
+  F.cancel = () => { if (!foe.call) cancel0?.(); };
+}
 function foeFrame(dt, slowed) {
   const F = foe.who; if (!F || !begun) return;
   const ph = F.phase;
-  if (foe.call) { if (ph === 'idle' || ph === 'ritual') F.hold(true, slowed, dt, walker.feet, walker.yaw); else { foe.call = false; foe.met = true; } }
+  // (called until he is on his way: `summon`, or already there; words left unsaid, or dying away, are said again)
+  if (foe.call) { if (ph === 'idle' || ph === 'ritual' || ph === 'fizzle') { foe.mine = true; F.hold(true, slowed, dt, walker.feet, walker.yaw); foe.mine = false; } else { foe.call = false; foe.met = true; } }
   else if (foe.met && ph === 'idle') { foe.met = false; foe.wait = 2.2; }
   if (foe.wait > 0) { foe.wait -= dt; if (foe.wait <= 0) fightOver?.(); }
 }
