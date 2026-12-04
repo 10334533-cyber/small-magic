@@ -58,7 +58,7 @@ export const createSenses = () => ({
 
 export function createMind({ random = Math.random } = {}) {
   let relentless = false;
-  const cool = { burst: 1.5, leap: 3, throw: 5, stomp: 0, grab: 6, guard: 0, cut: 6, parry: 0, dodge: 0, lunge: 2, whirl: 2, rise: 3, wave: 4, blink: 2, flip: 3 };
+  const cool = { burst: 1.5, leap: 3, throw: 9, stomp: 0, grab: 6, guard: 0, cut: 6, parry: 0, dodge: 0, lunge: 2, whirl: 2, rise: 3, wave: 4, blink: 2, flip: 3 };
   const order = { move: '', side: 1, second: false, drawn: 0 };
   let state = 'stalk', think = 0, plant = 0, read = 0, mending = 0, full = false, mendWait = 0, struck = 0, most = 1, waiting = 0, punishing = 0, punishWait = 0, punishKind = '', burstNext = false, dealt = null, last = '', held = 0;
   const recent = ['', ''];
@@ -127,14 +127,14 @@ export function createMind({ random = Math.random } = {}) {
       // (whoever plays, he goes up to, and fights there as he does on the ground)
       if (s.player && s.up < 45 && s.dist < 34 && cool.leap <= 0 && !s.nearOwn) { cool.leap = 4.5; return give('skyrush'); }
       if (s.up < 17 && s.dist < LEAP_FROM && cool.leap <= 0 && !s.nearOwn) return give('leap');
-      if (cool.throw <= 0 && lands('throw', s)) { cool.throw = 5; return give('throw'); }
+      if (cool.throw <= 0 && lands('throw', s)) { cool.throw = 14; return give('throw'); }
       state = 'approach';
       return null;
     }
     if (s.dist > LEAP_FROM) {
       state = 'approach';
       if (s.slash >= 2 && cool.wave <= 0 && !s.hidden && lands('wave', s)) return give('wave');
-      if (s.dist > 22 && cool.throw <= 0 && waiting > 2.5 && lands('throw', s)) { cool.throw = 7; return give('throw'); }
+      if (s.dist > 22 && cool.throw <= 0 && waiting > 2.5 && lands('throw', s)) { cool.throw = 16; return give('throw'); }
       if (cool.leap <= 0 && !s.nearOwn && (waiting > 2 || s.fleeing)) return give('leap');
       return null;
     }
@@ -176,7 +176,8 @@ export function createMind({ random = Math.random } = {}) {
     set relentless(v) { relentless = Boolean(v); }, get relentless() { return relentless; },
     update(dt, s) {
       const q = relentless ? 2.4 : 1;
-      for (const k in cool) cool[k] = Math.max(0, cool[k] - dt * q);
+      // (the meadow thrown at them waits as long as it ever did: it is not what he does without let-up)
+      for (const k in cool) cool[k] = Math.max(0, cool[k] - dt * (k === 'throw' ? 1 : q));
       const wasMend = mending;
       plant = Math.max(0, plant - dt * q); mending = Math.max(0, mending - dt); mendWait = Math.max(0, mendWait - dt); punishing = Math.max(0, punishing - dt); punishWait = Math.max(0, punishWait - dt);
       // (what he reads, he reads while nothing else holds him)
