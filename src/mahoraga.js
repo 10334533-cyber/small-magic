@@ -1074,7 +1074,7 @@ function createShikigami({ air, world, ruin, fx, fire, scene, camera, walker, en
   // he is where he is put, and strains against it: for ten seconds at most, and less the more he has learned of her
   // hands, until they cannot take him at all. Let go, he is thrown the way he was sent (`vel`, set by whoever
   // let him go, a moment after), or falls where he is.
-  let seizedBy = null, seizedFor = 0, freedT = 0;
+  let seizedBy = null, seizedFor = 0, freedT = 0, seizedAs = 'ash', thrownAt = -99;
   // (another that he has in his left hand, lifted before his face: Sister Lize, who is where his hand is the while; and
   // which of the things he does are a blow that can be met)
   let clutched = null;
@@ -1091,10 +1091,10 @@ function createShikigami({ air, world, ruin, fx, fire, scene, camera, walker, en
     /** Whether he has learned two things through, and is awake. */
     get awake() { return awake(); },
     get life() { return (100 * life) / LIFE; }, get hurt() { return 0; },
-    hold(by) {
-      // (what he has learned to its end has no hold on him: her hands close on nothing)
-      if (seizedBy || !me.alive || (phase !== 'fight' && phase !== 'ally') || sundered.on || !body || adapt.level('ash') >= STEPS) return false;
-      seizedBy = by; seizedFor = 0; freedT = 0; preyVel.set(0, 0, 0);
+    hold(by, as = 'ash') {
+      // (what he has learned to its end has no hold on him: her hands close on nothing, and so do his canes. `as`: what the hold is learned as)
+      if (seizedBy || !me.alive || (phase !== 'fight' && phase !== 'ally') || sundered.on || !body || adapt.level(as) >= STEPS) return false;
+      seizedBy = by; seizedFor = 0; freedT = 0; seizedAs = as; preyVel.set(0, 0, 0);
       dropJuggle(); dropSlab(); letGo(); spiked.who = null; air2 = null; aloft = false; slide.on = false; vel.set(0, 0, 0);
       act = null; begin('seized');
       return true;
@@ -1175,11 +1175,17 @@ function createShikigami({ air, world, ruin, fx, fire, scene, camera, walker, en
     if (kind === 'slash' || kind === 'void' || kind === 'blast' || kind === 'shrine' || kind === 'lattice' || kind === 'zoltraak') wound = Math.min(1, wound + dealt / 650);
     // driven: by wind, a blast or a pull, so far as he has not learned to stand against it
     // (and by what Gilgamesh throws at him, his blade, his chains: each thing of the king's that he has learned moves him the less)
-    const brace = ['wind', 'gravity', 'blast', 'impact', 'stone', 'space', 'cloth', 'red', 'blue', 'stand', 'barrage', 'treasure', 'sickle', 'chain', 'parting'].includes(kind) ? adapt.resist(kind) : 1;
+    const brace = ['wind', 'gravity', 'blast', 'impact', 'stone', 'space', 'cloth', 'red', 'blue', 'stand', 'barrage', 'treasure', 'sickle', 'chain', 'parting', 'briar', 'thicket'].includes(kind) ? adapt.resist(kind) : 1;
     if (h.push && h.dir) vel.addScaledVector(h.dir, h.push * brace * 0.6);
     // (Gilgamesh's things come many to the second: only the great ones take him off his feet, not each blade of them)
     const kings = kind === 'treasure' || kind === 'sickle' || kind === 'chain' || kind === 'parting';
-    if (h.lift && (kings ? h.lift >= 7 && dealt > 150 : !rival || h.lift >= 7 && dealt > 65) && brace > 0.3 && !air2 && !aloft) leapTo(tmp3.copy(me.pos).addScaledVector(h.dir ?? fwd(), 4 + h.lift), 0.5 + 0.1 * h.lift, 'thrown');
+    // (and so with Brother Ansel's briar, whose canes and great briars come at him one after another: each of them
+    // took him off his feet, and he was in the air for most of a fight with him, thrown again as he came down. Only
+    // his club does now, and the great blow; and not twice in a breath)
+    const briars = kind === 'briar' || kind === 'thicket';
+    if (briars && (thrownAt > air.uniforms.uNow.value - 3.2 || dealt <= 150)) h = { ...h, lift: 0 };
+    else if (briars && h.lift >= 7) thrownAt = air.uniforms.uNow.value;
+    if (h.lift && (kings || briars ? h.lift >= 7 && dealt > 150 : !rival || h.lift >= 7 && dealt > 65) && brace > 0.3 && !air2 && !aloft) leapTo(tmp3.copy(me.pos).addScaledVector(h.dir ?? fwd(), 4 + h.lift), 0.5 + 0.1 * h.lift, 'thrown');
     if (dealt > 30) say('hurt', { p: me.pos, kind, big: Math.min(1, dealt / 600) });
     // (what hurt him badly, and that he has not learned to stand against, rocks him)
     if (dealt > 240 && !unshaken && adapt.level(kind) < 2 && (!act || !['leap', 'stagger', 'thrown', 'aerial'].includes(act.kind))) begin('stagger', { heavy: dealt > 700 });
@@ -2761,7 +2767,7 @@ function createShikigami({ air, world, ruin, fx, fire, scene, camera, walker, en
   // ===================================================================================== how he goes
   function move(dt) {
     // (held: he is where whoever has him puts him; let go: thrown, a moment after, as he was sent)
-    if (seizedBy) { vel.set(0, 0, 0); rootY = me.pos.y; seizedFor += dt; if (!seizedBy.alive || seizedFor > 2 + 8 * adapt.resist('ash')) me.prey.release(seizedBy); return; }
+    if (seizedBy) { vel.set(0, 0, 0); rootY = me.pos.y; seizedFor += dt; if (!seizedBy.alive || seizedFor > 2 + 8 * adapt.resist(seizedAs)) me.prey.release(seizedBy); return; }
     if (freedT > 0) { freedT -= dt; rootY = me.pos.y; if (freedT <= 0) thrownOff(); return; }
     if (clutched && act?.kind === 'clutch') { vel.x *= Math.exp(-dt * 12); vel.z *= Math.exp(-dt * 12); }
     steerT -= dt;

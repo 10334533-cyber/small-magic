@@ -72,7 +72,7 @@ const ROSE = [0.75, 0.05, 0.1], BLOOD = [0.42, 0.02, 0.05], DUST = [0.36, 0.31, 
 /** The instant held, in his colours (page.js `pyre`): the dark of the cane, rose, the pale of a petal. */
 const FRAME_PAL = [[0.07, 0.01, 0.02], [0.86, 0.06, 0.14], [1.0, 0.78, 0.76]];
 /** How long each thing he does takes (s; 99: until it is done), and how long before he does it again. */
-const DUR = { lash: 0.8, lashes: 99, spear: 1.15, sweep: 1.15, backstep: 99, pounce: 99, devour: 99, grab: 99, skyward: 99, garden: 3.0, claws: 99, maul: 1.5, batter: 1.4, rush: 99, greatmaul: 99, ascend: 3.0, thicket: 99, flinch: 0.4, reel: 1.6 };
+const DUR = { clutched: 99, lash: 0.8, lashes: 99, spear: 1.15, sweep: 1.15, backstep: 99, pounce: 99, devour: 99, grab: 99, skyward: 99, garden: 3.0, claws: 99, maul: 1.5, batter: 1.4, rush: 99, greatmaul: 99, ascend: 3.0, thicket: 99, flinch: 0.4, reel: 1.6 };
 const COOL = { lash: 0.5, lashes: 2.4, spear: 2.2, sweep: 3, backstep: 3.2, pounce: 3.4, devour: 9, claws: 1.5, grab: 3.4, skyward: 5.5, maul: 2.6, batter: 2.8, rush: 2.2 };
 /** Where the briar comes out of him (tools/penitent-model.py: as he is made, y up, facing +z): each stump's end, and the way it points. Four; and two more when it comes as it will. */
 const ROOTS = [
@@ -232,7 +232,8 @@ export function createPenitent({ air, world, ruin, fx, fire, scene, camera, walk
   }
   // ---- the instant held, in his colours (drawn by the page: main.js reads `frame`) ----
   const held3 = { at: V(), k: 0, flip: 1, left: 0, pal: FRAME_PAL };
-  const instant = (at, long, k = 1) => { held3.at.copy(at); held3.left = Math.max(held3.left, long); held3.k = k; held3.flip = (held3.flip > 0 ? -1 : 1) * (1 + Math.floor(Math.random() * 6)); };
+  // (against another, and far from whoever plays, it is not theirs to see: the picture is left as it is)
+  const instant = (at, long, k = 1) => { if (foe !== you) { k *= clamp(1.5 - camera.position.distanceTo(at) / 36, 0, 1); if (k < 0.2) return; } held3.at.copy(at); held3.left = Math.max(held3.left, long); held3.k = k; held3.flip = (held3.flip > 0 ? -1 : 1) * (1 + Math.floor(Math.random() * 6)); };
 
   // ---- marks on the ground, before something comes up out of it: a round of it, or a ring; thorns drawn round its edge, turning ----
   const markMat = () => new THREE.ShaderMaterial({
@@ -757,9 +758,24 @@ export function createPenitent({ air, world, ruin, fx, fire, scene, camera, walk
     }
     if (v.t > 6 && !v.asleep) { v.asleep = true; v.sleptAt = v.t; }
   }
+  /** A great briar within reach of Mahoraga's blade as he strikes is cut through by it (as a Cleave cuts one). */
+  function chopped(v) {
+    const him = giant(); if (!him?.striking) return false;
+    const H = foe.height ?? 4, count = v.n + 1;
+    for (let i = 1; i < count; i++) {
+      const A = v.pts[i - 1], B = i < v.n ? v.pts[i] : v.head, mx = (A.x + B.x) / 2, my = (A.y + B.y) / 2, mz = (A.z + B.z) / 2;
+      if (Math.hypot(mx - foe.pos.x, mz - foe.pos.z) > 3.6 || my < foe.pos.y + 0.3 || my > foe.pos.y + H * 1.05) continue;
+      // (his blade comes across before him: the cut lies across his way, leaning)
+      const X = V(mx, my, mz), n = V(B.x - A.x, B.y - A.y, B.z - A.z).normalize().add(V(rnd(0.5), 0.5 + rnd(0.3), rnd(0.5))).normalize();
+      sever(v, i, X, n); choppedN++; say('hit', { p: X.clone() }); shake = Math.max(shake, 0.3 * Math.max(0, 1 - camera.position.distanceTo(X) / 40));
+      return true;
+    }
+    return false;
+  }
   function vinesFrame(dt) {
     for (const v of vines) {
       if (!v.on) continue;
+      if (!v.solid && (v.state === 'grow' || v.state === 'stand') && chopped(v)) { vineDraw(v); continue; }
       v.t += dt; v.glowK = 0; v.flash = Math.max(0, (v.flash ?? 0) - dt * 2.4);
       if ((phase !== 'fight' || act?.kind === 'reel') && v.state !== 'wither') { v.state = 'wither'; v.t = 0; v.lash = null; }
       if (v.state === 'tell') {
@@ -1093,7 +1109,32 @@ export function createPenitent({ air, world, ruin, fx, fire, scene, camera, walk
   // ===================================================================================== whoever plays, in his briar
   const carry = { lean: new THREE.Quaternion(), want: new THREE.Quaternion(), k: 0, on: false, hold: 0 };
   let grabLock = false, heldP = null;
-  function dropHeld() { if (heldP) { if (heldP.held) heldP.release(me); heldP = null; } grabLock = false; }
+  // (and of Mahoraga: bound in his canes (`boundHim`), or himself in Mahoraga's hand (`inFist`))
+  let boundHim = null, inFist = null, bindN = 0, fistN = 0, clashN = 0, choppedN = 0;
+  function dropHeld() {
+    if (heldP) { if (heldP.held) heldP.release(me); heldP = null; } grabLock = false;
+    if (boundHim) { if (boundHim.held) boundHim.release(me); boundHim = null; hud?.fed(false); }
+    if (inFist) { if (inFist.clutching) inFist.unclutch(); inFist = null; hover = 0; floatH = 0; floating = false; }
+  }
+  /** Another like him, who can be held and can hold: Mahoraga, as one to be seized (his `prey`). Null: whoever plays, or none such. */
+  const giant = () => (foe !== you && foe.alive && foe.prey && !foe.prey.felled ? foe.prey : null);
+  /**
+   * His club and Mahoraga's blade, each on its way to the other, meet: neither lands. Splinters and light, the canes
+   * of the club thrown apart, the two of them driven back from one another. Not often. Says whether they met.
+   */
+  function met(p) {
+    const him = giant();
+    if (!him?.striking || (coolOf.clash ?? 0) > 0 || flatTo(foe) > 8.5) return false;
+    coolOf.clash = 6; clashN++;
+    const c = mid(V()).lerp(tMid(V()), 0.45), away = V(me.pos.x - foe.pos.x, 0, me.pos.z - foe.pos.z).normalize();
+    for (let j = 0; j < 36; j++) { const a2 = Math.random() * TAU, u2 = Math.random() * 2 - 1, q2 = Math.sqrt(1 - u2 * u2), sp = 9 + 18 * Math.random(); fx.spawn({ kind: j % 3 ? 1 : 3, x: c.x, y: c.y, z: c.z, vx: Math.cos(a2) * q2 * sp, vy: u2 * sp + 3, vz: Math.sin(a2) * q2 * sp, life: 0.25 + 0.35 * Math.random(), size: j % 3 ? [0.08, 0.03] : [0.3, 0.06], colour: j % 4 ? [2.2, 0.5, 0.45] : [2.6, 2.3, 2.0], drag: 2, grav: -6 }); }
+    splinters(c, 22, 13); petals(c, 26, 8, 0.6); instant(c, 0.09, 0.9); say('slam', { p: c.clone(), big: 1 }); say('hit', { p: c.clone() });
+    shake = Math.max(shake, 0.7 * Math.max(0, 1 - camera.position.distanceTo(c) / 40));
+    vel.addScaledVector(away, 14); vel.y = Math.max(vel.y, 2.5); grounded = false;
+    him.parried?.(away.clone().negate());
+    act = null; for (const cc of canes) free(cc); begin('flinch', { dur: 0.5 });
+    return true;
+  }
 
   // ===================================================================================== what is done to him
   function takes(h) {
@@ -1219,15 +1260,19 @@ export function createPenitent({ air, world, ruin, fx, fire, scene, camera, walk
     const opts = [];
     const can = (kind, w) => { if ((coolOf[kind] ?? 0) <= 0 && w > 0) opts.push([kind, kind === lastAct ? w * 0.3 : w]); };
     const mine = foe === you && !you.held && !you.felled;
+    // (against Mahoraga: now and again, close by, Mahoraga has him in his hand, and it costs Mahoraga the arm; and a
+    // cane sent for Mahoraga binds him where he stands, for as long as he has not learned to tear out of it)
+    const him = giant(), binds = him && !him.held && !him.clutching ? 1 : 0;
+    if (him && d < 7.5 && (coolOf.clutched ?? 0) <= 0 && grounded && Math.random() < 0.5 && him.clutch?.(me)) { coolOf.clutched = 20; begin('clutched', { dur: 99, air: true }); return; }
     if (phase2) {
       // (nothing of the ground: his hand, his club, a cane to take hold of them, and the air)
-      if (d < 5) { can('claws', 5); can('maul', 3.4); can('batter', 3); can('skyward', mine ? 3.4 : 0); can('sweep', 1.2); can('grab', mine ? 1.6 : 0); }
-      else if (d < 13) { can('grab', mine ? 4.6 : 0); can('lashes', 2.4); can('batter', d < 9 ? 2.6 : 0); can('maul', d < 8 ? 2.2 : 0); can('rush', 3.4); }
-      else { can('grab', mine && d < 26 ? 5 : 0); can('rush', 4.6); can('lashes', d < 20 ? 1.2 : 0); }
+      if (d < 5) { can('claws', 5); can('maul', 3.4); can('batter', 3); can('skyward', mine ? 3.4 : 0); can('sweep', 1.2); can('grab', mine ? 1.6 : binds * 2.2); }
+      else if (d < 13) { can('grab', mine ? 4.6 : binds * 3.6); can('lashes', 2.4); can('batter', d < 9 ? 2.6 : 0); can('maul', d < 8 ? 2.2 : 0); can('rush', 3.4); }
+      else { can('grab', mine && d < 26 ? 5 : d < 22 ? binds * 3 : 0); can('rush', 4.6); can('lashes', d < 20 ? 1.2 : 0); }
       if (!opts.length) { begin(d < 6 ? 'claws' : 'rush', { stage: 'start' }); return; }
     } else {
       if (d < 4.6) { can('sweep', 3); can('lash', 1.6); can('lashes', 1.6); can('devour', mine ? 3 : 0); can('backstep', 1.8); }
-      else if (d < 14) { can('lash', 3); can('lashes', 3.4); can('spear', 2.4); can('devour', mine ? 2.6 : 0); can('pounce', 2.2); }
+      else if (d < 14) { can('lash', 3); can('lashes', 3.4); can('spear', 2.4); can('devour', mine ? 2.6 : 0); can('grab', binds * 2.6); can('pounce', 2.2); }
       else { can('spear', 3.2); can('pounce', 4.2); can('lashes', d < 20 ? 1.6 : 0); }
       if (!opts.length) { begin(d < 16 ? 'lash' : 'spear'); return; }
     }
@@ -1252,6 +1297,7 @@ export function createPenitent({ air, world, ruin, fx, fire, scene, camera, walk
   const bound = (list, tip, { rate = 14, club = 1, th = 1.5, glow = 1, bow = null, straight = 0.8, len = 0 } = {}) => list.forEach((c, k) => { c.tip.copy(tip); c.bind = { k, n: list.length }; c.club = club; c.thick = th; c.rate = rate; c.straight = straight; c.glowWant = glow; c.lenWant = len || c.root.distanceTo(tip) * 1.12 + 0.5; if (bow) c.bow.copy(bow); });
   /** His club lands at p: whoever is within `r` (m) is struck and thrown away from him, a long way. Nothing comes out of the ground: only dust. */
   function blow(p, r, { hurt = 20, push = 26, lift = 9, dir = null } = {}) {
+    if (met(p)) return false;
     const out = dir ?? V(p.x - me.pos.x, 0, p.z - me.pos.z).normalize();
     const hit = entities.harm({ kind: 'blow', phenomenon: 'briar', at: V(p.x, p.y + 0.6, p.z), r, amount: hurt, dir: out, push, lift, from: me, falloff: false });
     dust(p, Math.round(8 + 3 * r), r * 1.2); petals(V(p.x, p.y + 0.6, p.z), 14 + hit.length * 10, 6, r * 0.4); splinters(V(p.x, p.y + 0.4, p.z), 12, 10);
@@ -1272,6 +1318,80 @@ export function createPenitent({ air, world, ruin, fx, fire, scene, camera, walk
     for (const c of canes) if (c.job?.kind === 'held') { c.under = false; c.bow.set(0, 0, 0); c.thick = 1; c.straight = 0; c.curl = 0; c.bind = null; c.club = 0; }
     switch (a.kind) {
       case 'flinch': { W.chest = [-14, 0, 8]; W.head = [-12, 0, 0]; if (a.t >= a.dur) end(0.1); break; }
+      case 'clutched': {
+        // Mahoraga has him: his hand closed on him, and he lifted in it before that face, his arms held to his sides,
+        // his feet off the ground. The briar will not be held: it comes out of him between the fingers, every cane
+        // of it, alight; and then they go round the forearm and draw tight, a bite with each turn, thorns in and
+        // through; and the arm is off at the elbow. He drops out of what is left of the hand, is thrown clear by his
+        // canes, and is down on his feet a way off. (If he is let go before, or Mahoraga is made to, he is only out of it.)
+        if (!a.stage) inFist = giant();
+        const him = inFist, has = Boolean(him?.clutching), F = has ? him.fist : null;
+        if (!a.stage) { a.stage = 'caught'; fistN++; a.n = 0; a.next = 0; grounded = false; hover = 1; hoverY = me.pos.y; vel.set(0, 0, 0); a.away = V(me.pos.x - foe.pos.x, 0, me.pos.z - foe.pos.z).normalize(); a.cs = canes.filter((cc) => cc.i < Math.min(canesN, ARMS) && cc.shown > 0.5 && !cc.job).map(take); say('hurt', { p: mid(V()), big: 0.6 }); }
+        if (a.stage !== 'off' && !has) { a.stage = 'off'; a.s = 0; a.torn = false; }
+        if (a.stage !== 'off') {
+          // (he is where the hand is: his middle in it; facing him)
+          const want = tmp3.copy(F).setY(F.y - 1.0 * S);
+          me.pos.lerp(want, Math.min(1, dt * (a.stage === 'caught' ? 9 : 30))); hoverY = me.pos.y; vel.set(0, 0, 0); grounded = false; hover = 1;
+          yaw += wrap(Math.atan2(foe.pos.x - me.pos.x, foe.pos.z - me.pos.z) - yaw) * Math.min(1, dt * 12);
+          a.away.set(me.pos.x - foe.pos.x, 0, me.pos.z - foe.pos.z); if (a.away.lengthSq() > 1e-4) a.away.normalize();
+          // (the hand closing on him: it takes from him, a little, all the while)
+          takes({ kind: 'crush', amount: 110 * dt, from: foe });
+          if (act !== a) break;
+        }
+        if (a.stage === 'caught' || a.stage === 'held') {
+          // (held to his sides, his head thrown back; he strains in it, and the briar comes out between the fingers)
+          const st = Math.sin(a.s * 23) * smooth(a.s, 0.3, 0.7), hot = smooth(a.s, 0.4, 1.4);
+          snap = 16; W.hips = [0.012 * st, 0, 0]; W.chest = [-12 + 3 * st, 5 * st, 0]; W.head = [-24 + 4 * st, 9 * st, 0];
+          W.armL = { at: [0.19, 0.84, 0.03], bend: [0.3, -0.2, -1] }; W.armR = { at: [-0.19, 0.84, 0.03], bend: [-0.3, -0.2, -1] };
+          a.cs.forEach((cc, q) => {
+            const ang = (q / a.cs.length) * TAU + 0.5 * Math.sin(a.s * 2 + q), up = 0.3 + 0.5 * Math.sin(q * 1.9), out = lerp(0.6, 3.2 + 0.5 * (q % 3), hot) + 0.15 * st;
+            cc.tip.set(F.x + Math.cos(ang) * out, F.y + up * out * 0.6, F.z + Math.sin(ang) * out); cc.straight = 0.9; cc.rate = 26; cc.thick = 1.1 + 0.3 * hot; cc.glowWant = hot; cc.lenWant = cc.root.distanceTo(cc.tip) * 1.1 + 0.4; cc.under = false; cc.bow.set(0, 0, 0);
+          });
+          if (Math.random() < dt * (6 + 30 * hot)) { petals(V(F.x + rnd(0.5), F.y + rnd(0.5), F.z + rnd(0.5)), 2, 4, 0.2); if (hot > 0.4) splinters(V(F.x + rnd(0.4), F.y + rnd(0.4), F.z + rnd(0.4)), 2, 6); }
+          if (hot > 0.3 && Math.random() < dt * 9) him.of?.takes({ kind: 'blow', phenomenon: 'briar', amount: 1.6, at: F.clone(), from: me });
+          if (a.stage === 'caught' && a.s > 0.5) { a.stage = 'held'; say('tell', { p: F.clone() }); }
+          if (a.s > 1.5) { a.stage = 'rend'; a.s = 0; a.next = 0; instant(F, 0.06, 0.8); say('erupt', { p: F.clone(), big: 1 }); }
+        } else if (a.stage === 'rend') {
+          // (round the forearm, and round: a bite with each turn, from the hand back toward the elbow)
+          const N = 6, each = lerp(0.16, 0.09, clamp(a.n / N, 0, 1)), th = a.s * 26;
+          snap = 40; W.chest = [8, 22 * Math.sin(th * 0.5), 0]; W.head = [10, 0, 0];
+          W.armL = { at: [0.3, 1.25, 0.45], bend: [1, -0.6, -0.2] }; W.armR = { at: [-0.3, 1.25, 0.45], bend: [-1, -0.6, -0.2] }; handAsk.R = { kind: 'palm', dir: [0, 0, 1] }; handAsk.L = { kind: 'palm', dir: [0, 0, 1] };
+          const E = tmp2.copy(F).addScaledVector(a.away, 0.2 + 0.3 * a.n).setY(F.y - 0.1 - 0.12 * a.n);
+          a.cs.forEach((cc, q) => { const ang = th * (q % 2 ? 1 : -1) + (q / a.cs.length) * TAU, r = 0.62 + 0.1 * Math.sin(th + q); cc.tip.set(E.x + Math.cos(ang) * r, E.y + 0.5 * Math.sin(ang * 0.5 + q), E.z + Math.sin(ang) * r); cc.straight = 0.4; cc.rate = 44; cc.thick = 1.35; cc.glowWant = 1; cc.lenWant = cc.root.distanceTo(cc.tip) * 1.25 + 1.2; cc.under = false; });
+          a.next -= dt;
+          if (a.next <= 0 && a.n < N) {
+            a.next = each; a.n++;
+            const p = E.clone(); splinters(p, 10, 11); petals(p, 10, 7, 0.4); say('lash', { p, big: 0.7 });
+            shake = Math.max(shake, (0.2 + 0.04 * a.n) * Math.max(0, 1 - camera.position.distanceTo(p) / 40));
+            for (let j = 0; j < 8; j++) { const a2 = Math.random() * TAU, sp = 6 + 10 * Math.random(); fx.spawn({ kind: 4, x: p.x, y: p.y, z: p.z, vx: Math.cos(a2) * sp, vy: 1 + 5 * Math.random(), vz: Math.sin(a2) * sp, life: 0.7 + 0.5 * Math.random(), size: [0.12, 0.08], colour: BLOOD, alpha: 0.95, grav: -8, drag: 1 }); }
+            him.of?.takes({ kind: 'blow', phenomenon: 'briar', amount: 7, at: p, from: me });
+            if (a.n === 3 || a.n === 5) instant(p, 0.05, 0.85);
+          }
+          if (a.n >= N && a.next <= 0) {
+            // (and it is off)
+            const p = E.clone(); splinters(p, 28, 14); petals(p, 44, 9, 0.8); instant(p, 0.14, 1); say('slam', { p, big: 1.2 }); say('erupt', { p, big: 1 });
+            shake = Math.max(shake, 0.8 * Math.max(0, 1 - camera.position.distanceTo(p) / 50));
+            him.of?.takes({ kind: 'blow', phenomenon: 'briar', amount: 54, at: p, from: me });
+            if (him.clutching) him.unclutch(a.away.clone());
+            a.stage = 'off'; a.s = 0; a.torn = true;
+          }
+        } else {
+          // (out of the hand: his canes throw him clear, over and down, and he is on his feet a way off)
+          if (!a.off) {
+            a.off = true; a.s = 0; inFist = null; a.p0 = me.pos.clone();
+            a.p1 = V(me.pos.x + a.away.x * 7, 0, me.pos.z + a.away.z * 7); a.p1.y = ground(a.p1.x, a.p1.z); a.len = clamp(0.4 + (a.p0.y - a.p1.y) * 0.035, 0.4, 0.75);
+            petals(mid(V()), 14, 6, 0.5); say('lash', { p: me.pos.clone(), big: 0.8 });
+          }
+          const k2 = Math.min(1, a.s / a.len);
+          me.pos.lerpVectors(a.p0, a.p1, k2); me.pos.y = lerp(a.p0.y, a.p1.y, k2 * k2) + 1.1 * Math.sin(Math.PI * Math.min(1, k2 * 1.5)) * (1 - k2); hoverY = me.pos.y; vel.set(0, 0, 0);
+          yaw = Math.atan2(-a.away.x, -a.away.z);
+          a.cs.forEach((cc, q) => { bodyAt(q % 2 ? -1.6 - 0.3 * q : 1.6 + 0.3 * q, 0.3 - 1.2 * (1 - k2), -1.4, cc.tip); cc.rate = 16; cc.lenWant = 3.6; cc.straight = 0.3; cc.glowWant = a.torn ? 0.8 * (1 - k2) : 0.2; });
+          W.chest = [14, 0, 0]; W.head = [-8, 0, 0];
+          if (k2 >= 1) { a.air = false; hover = 0; floatH = 0; floating = false; grounded = true; me.pos.copy(a.p1); dust(me.pos.clone(), 6, 1.6); say('land', { p: me.pos.clone(), big: 0.5 }); coolOf.grab = Math.max(coolOf.grab ?? 0, 2); end(0.35); }
+        }
+        if (act === a && a.t > 9) { if (him?.clutching) him.unclutch(); a.air = false; hover = 0; floatH = 0; floating = false; end(0.2); }
+        break;
+      }
       case 'reel': {
         // (what he held is broken: he is down on a knee, and is a while getting up)
         const k = smooth(a.t, 0, 0.25) * (1 - smooth(a.t, a.dur - 0.5, a.dur));
@@ -1411,9 +1531,43 @@ export function createPenitent({ air, world, ruin, fx, fire, scene, camera, walk
           c.tip.copy(a.aim); c.straight = 1; c.rate = 44; c.lenWant = c.root.distanceTo(a.aim) * 1.08 + 0.4; c.glowWant = 1;
           if (u >= 1 || (there && a.s > 0.06)) {
             if (foe === Pl && there && Pl.hold(me)) { has(); const r = Math.random(); to(a.kind === 'devour' ? 'drag' : (a.then ?? (r < 0.42 ? 'flail' : r < 0.76 ? 'hoist' : 'drag'))); }
+            // (Mahoraga: he is not taken up, he is too great for it: he is bound where he stands)
+            else if (giant() && tipOf(c).distanceTo(tMid(tmp2)) < 3.2 && giant().hold(me, 'briar')) { boundHim = giant(); bindN++; petals(tMid(V()), 18, 6, 0.8); say('bound', { p: tMid(V()) }); shake = Math.max(shake, 0.3 * Math.max(0, 1 - camera.position.distanceTo(me.pos) / 40)); to('bind'); }
             else { petals(tipOf(c), 6, 4, 0.3); to('miss'); }
           }
         } else if (a.stage === 'miss') { c.rate = 8; c.glowWant = 0; if (a.s > 0.4) end(0.2); }
+        else if (a.stage === 'bind') {
+          // Mahoraga bound: the cane that took him, and two more after it, go round him and round, arms and body, and
+          // draw tight; and through them Ansel feeds, and is mended, and it takes from Mahoraga, who learns it as he
+          // learns all of it: so that he is held the less long each time, and at the last not at all. When he tears
+          // out of them they burst, and Ansel is thrown back a step by it.
+          faceT(8);
+          const him = boundHim, held = Boolean(him?.held), H = foe.height ?? 4, k = smooth(a.s, 0, 0.5);
+          a.cs ??= [c, ...takeSome([2, 3, 0, 1, 4, 5].filter((i) => i !== c.i), 2)];
+          a.cs.forEach((cc, q) => {
+            const ang = a.s * (2.4 + 0.5 * q) * (q % 2 ? -1 : 1) + q * 2.1, r = lerp(2.2, 0.75 + 0.2 * q, k), y = H * (0.3 + 0.2 * q) + 0.25 * Math.sin(a.s * 3 + q);
+            cc.tip.set(foe.pos.x + Math.cos(ang) * r, foe.pos.y + y, foe.pos.z + Math.sin(ang) * r); cc.straight = 0.55; cc.rate = 34; cc.thick = 1.8; cc.under = false;
+            cc.lenWant = cc.root.distanceTo(cc.tip) * 1.18 + 1.4; cc.glowWant = 0.55 + 0.45 * Math.sin(a.s * 9 + q * 2); cc.bow.set(0, 0.6, 0);
+          });
+          // (he draws on them, leaning back, his hands closed before him)
+          sunk = 0.12 * k; snap = 10; W.chest = [-14 * k, 0, 0]; W.head = [-18 * k, 0, 0]; W.armL = { at: [0.26, 1.15, 0.42], bend: [1, -0.5, -0.3] }; W.armR = { at: [-0.26, 1.15, 0.42], bend: [-1, -0.5, -0.3] };
+          handAsk.R = { kind: 'palm', dir: [0, 0, 1] }; handAsk.L = { kind: 'palm', dir: [0, 0, 1] };
+          if (held) {
+            life = Math.min(lifeMax, life + lifeMax * 0.014 * dt); hud?.fed(true);
+            foe.takes?.({ kind: 'blow', phenomenon: 'briar', amount: 8 * dt, at: tMid(tmp2).clone(), from: me });
+            if (Math.random() < dt * 14) petals(tMid(tmp2).clone().add(V(rnd(1), rnd(H * 0.3), rnd(1))), 2, 3, 0.3);
+            if (Math.random() < dt * 5) fx.spawn({ kind: 4, x: foe.pos.x + rnd(0.6), y: foe.pos.y + H * 0.5, z: foe.pos.z + rnd(0.6), vx: (me.pos.x - foe.pos.x) * 0.9, vy: 1.5, vz: (me.pos.z - foe.pos.z) * 0.9, life: 1, size: [0.12, 0.08], colour: BLOOD, alpha: 0.95, drag: 0.4 });
+          }
+          if (act !== a) break;
+          if (!held || a.s > 4.4) {
+            // (out of them: torn, if it was his doing; or let go)
+            const tore = !held;
+            for (const cc of a.cs) { const q2 = tipOf(cc); splinters(q2, tore ? 12 : 4, 10); petals(q2, tore ? 14 : 5, 6, 0.5); }
+            if (tore) { say('hit', { p: tMid(V()) }); shake = Math.max(shake, 0.45 * Math.max(0, 1 - camera.position.distanceTo(me.pos) / 40)); vel.addScaledVector(V(me.pos.x - foe.pos.x, 0, me.pos.z - foe.pos.z).normalize(), 9); }
+            dropHeld(); coolOf.grab = 7;
+            if (tore) { act = null; for (const cc of canes) free(cc); begin('flinch', { dur: 0.55 }); } else end(0.3);
+          }
+        }
         else if (a.stage === 'crouch') {
           // (from close by: he sinks, a cane drawn back low behind him)
           faceT(10); const k = smooth(a.s, 0, 0.28);
@@ -1978,6 +2132,8 @@ export function createPenitent({ air, world, ruin, fx, fire, scene, camera, walk
     get garden() { return dom.on ? { centre: dom.C, radius: dom.R, k: dom.k, live: dom.live } : null; },
     get at() { return me.pos; },
     view,
+    /** For the tools: how often he has bound Mahoraga, been in his hand, met his blade, and had a great briar cut by it. */
+    get versus() { return { bound: bindN, clutched: fistN, clashes: clashN, chopped: choppedN, binding: Boolean(boundHim), inHand: Boolean(inFist) }; },
     get debug() { return { foe: foe === you ? 'you' : foe.name, phase, act: act ? `${act.kind} ${act.t.toFixed(2)}` : '-', stage: act?.stage ?? '', life: Math.round(life), y: +me.pos.y.toFixed(2), grounded, two: phase2, canes: canes.filter((c) => c.shown > 0.5).length, busy: canes.filter((c) => c.job).length, spikes: spikes.list.length, has: grabLock, fed: fedN, hang: +floatH.toFixed(1), garden: dom.on ? +dom.t.toFixed(1) : 0, dark: +Math.max(dark, dom.dark).toFixed(2) }; },
     get body() { return body; },
     /** (for trying it: his canes, each { p: its points, len, job }) */
@@ -2012,7 +2168,7 @@ export function createPenitent({ air, world, ruin, fx, fire, scene, camera, walk
     harm(kind, amount, at = null, dir = null, push = 0, lift = 0) { takes({ kind, amount, at, dir, push, lift }); },
     marks() { return me.alive && body ? [body.at('Hips', V()), body.at('Chest', V()), body.at('Head', V())] : []; },
     /** (for trying it: what he does next) */
-    force(kind, o = {}) { if (phase !== 'fight') return; if (kind === 'second') { life = LIFE * 0.5; takes({ kind: 'slash', amount: 1 }); } else if (kind === 'thicket') begin('thicket', { stage: 'root', ...o }); else if (kind === 'greatmaul') begin('greatmaul', { stage: 'raise', ...o }); else if (kind === 'garden') { dom.seen = phase2 ? 2 : 1; begin('garden'); } else if (kind === 'seen') dom.seen = 2; else begin(kind, { stage: 'start', ...o }); },
+    force(kind, o = {}) { if (phase !== 'fight') return; if (kind === 'clutched') { const him = giant(); if (him?.clutch?.(me)) begin('clutched', { dur: 99, air: true }); } else if (kind === 'second') { life = LIFE * 0.5; takes({ kind: 'slash', amount: 1 }); } else if (kind === 'thicket') begin('thicket', { stage: 'root', ...o }); else if (kind === 'greatmaul') begin('greatmaul', { stage: 'raise', ...o }); else if (kind === 'garden') { dom.seen = phase2 ? 2 : 1; begin('garden'); } else if (kind === 'seen') dom.seen = 2; else begin(kind, { stage: 'start', ...o }); },
     set still(v) { still = Boolean(v); },
     /** (for looking at him: hung from his canes though he does nothing) */
     set aloft(v) { aloft = Boolean(v); },
