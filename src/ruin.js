@@ -766,6 +766,7 @@ export async function createRuin({ air, meadow, scene, fx, say, turn, slowCard =
   };
   const letGo = (C) => {
     if (!C || renewing) return;
+    C.quiet = 0;
     if (C.live) { if (C.abed > 0) for (const k of C.ks) if (abed[k]) unbed(k); return; }
     C.live = true;
     const welds = new Set();
@@ -781,8 +782,88 @@ export async function createRuin({ air, meadow, scene, fx, say, turn, slowCard =
     for (const C of comps) { C.live = false; for (const k of C.ks) if (!cap[k]) s.bodies[ids[k]]?.setFixed(true); }
   };
   /** Whatever stands within r of a place (in the physics' measures; z left out: at any height) is let go. */
-  const rouse = (x, y, z, r, list = comps) => { if (list === comps) stirBeds(x, y, z, r); for (const C of list) if (!C.live && x + r > C.lo[0] && x - r < C.hi[0] && y + r > C.lo[1] && y - r < C.hi[1] && (z === null || (z + r > C.lo[2] && z - r < C.hi[2]))) letGo(C); };
+  // (one that is live already, and has been still a while: it has not been still, if this reaches it; see `restSome`)
+  const rouse = (x, y, z, r, list = comps) => { if (list === comps) stirBeds(x, y, z, r); for (const C of list) if ((!C.live || C.quiet > 0.4) && x + r > C.lo[0] && x - r < C.hi[0] && y + r > C.lo[1] && y - r < C.hi[1] && (z === null || (z + r > C.lo[2] && z - r < C.hi[2]))) { if (C.live) C.quiet = 0; else letGo(C); } };
   const rouseAll = () => { for (const C of comps) letGo(C); };
+  // ---- and a company that has come to rest is held fast again, by itself ----
+  // All were held fast again only once the whole world had come to rest, and while a foe is fought it never does.
+  // In the city every tower a blow came near was let go, whole, and stayed live for as long as the fight went on: in
+  // a minute and a half seventeen thousand of its eighteen thousand pieces, every one of them worked by the card at
+  // every step and gone through by the page at every frame, to the end of the fight. So a company none of whose
+  // pieces has stirred, that no spell has reached and that nothing has gone fast by, for as long as the whole world
+  // must be still to be put to rest (`STILL`, `QUIET`: the same measures), is put to rest by itself. What its welds
+  // carry is kept first (as `holdAll` keeps it: held fast they forget, and the world goes on meanwhile); once that is
+  // had, if it has still not stirred, it is sorted afresh into what its welds still hold together, and each part of
+  // six pieces or more is held fast: let go again as any is, by a spell's reach or by what moves fast near it. Its
+  // smaller parts and its loose stones are left live, as they were: those are put to bed one by one, and woken by
+  // what moves beside them. (Looked for every three quarters of a second, among the companies of six or more; one
+  // keeping at a time. ?norest, for the tools: none is put to rest so, as it was, to measure what it saves.)
+  // Measured in the city, Mahoraga fought for three minutes, whoever plays casting all the while: 15,700 pieces
+  // live at the end without it, 5,000 or so with it, coming and going; the page's work a frame 4.6 ms for 3.6.
+  const STILL = 1.5e-3, QUIET = 2.5, partOf = new Int32Array(ids.length), noRest = new URLSearchParams(location.search).has('norest');
+  let restIn = 0, keeping = false, restedN = 0, restDt = 0, restRead = -1;
+  const holdOne = (C) => {
+    const ci = compOf[C.ks[0]];
+    if (comps[ci] !== C) return false;
+    const find = (k) => { while (partOf[k] !== k) { partOf[k] = partOf[partOf[k]]; k = partOf[k]; } return k; };
+    for (const k of C.ks) partOf[k] = k;
+    for (const k of C.ks) {
+      // (not while a spell has hold of any of it, or the golem carries it)
+      if (cap[k] || (gLive && gOn[k])) return false;
+      for (const i of s.weldsOf[ids[k]]) {
+        if (!s.joints[i]) continue;
+        const w = s.welds[i], other = w.a === ids[k] ? w.b : w.a;
+        if (s.pieces[other].fixed) continue;
+        const o = kOf.get(other);
+        // (joined to a piece of another company, by a weld the spell of time has made again: left as it is)
+        if (o === undefined || compOf[o] !== ci) return false;
+        const ra = find(k), rb = find(o);
+        if (ra !== rb) partOf[ra] = rb;
+      }
+    }
+    const parts = new Map();
+    for (const k of C.ks) { const r = find(k), l = parts.get(r); if (l) l.push(k); else parts.set(r, [k]); }
+    let c = ci;
+    for (const ks of parts.values()) {
+      const whole = ks.length >= 6, N = { ks, lo: [1e9, 1e9, 1e9], hi: [-1e9, -1e9, -1e9], live: !whole, quiet: 0, abed: 0 };
+      comps[c] = N;
+      for (const k of ks) {
+        compOf[k] = c;
+        const sz = s.pieces[ids[k]].size, reach = Math.max(sz[0], sz[1], sz[2]) * 0.6;
+        for (let a = 0; a < 3; a++) { N.lo[a] = Math.min(N.lo[a], pos[k * 3 + a] - reach); N.hi[a] = Math.max(N.hi[a], pos[k * 3 + a] + reach); }
+        if (!whole) { if (abed[k]) N.abed++; continue; }
+        if (abed[k]) { abed[k] = 0; abedN--; }
+        restFor[k] = 0;
+        s.bodies[ids[k]]?.setFixed(true);
+      }
+      c = comps.length;
+    }
+    return true;
+  };
+  const restSome = (dt) => {
+    if (noRest) return;
+    // (still is only known of what has been read: the time counts once a new reading has come and shown nothing stir,
+    // and a quarter of a second of it at most for each, so that it is ten readings at the least)
+    restDt += dt;
+    if (readings === restRead) return;
+    const seen = Math.min(restDt, 0.25); restDt = 0; restRead = readings;
+    for (const C of big) if (C.live) C.quiet = (C.quiet ?? 0) + seen;
+    if ((restIn -= seen) > 0 || keeping || asleep || renewing || mendIn > 0 || easing > 0 || hung.length || outgoing.length) return;
+    restIn = 0.75;
+    let due = null;
+    for (const C of big) if (C.live && C.quiet > QUIET) (due ??= []).push(C);
+    if (!due) return;
+    const welds = new Set();
+    for (const C of due) for (const k of C.ks) for (const i of s.weldsOf[ids[k]]) if (s.joints[i]) welds.add(i);
+    keeping = true;
+    s.keep(welds).then(() => {
+      keeping = false;
+      if (replay || asleep || renewing || mendIn > 0 || easing > 0 || hung.length || outgoing.length) return;
+      let any = false;
+      for (const C of due) if (C.live && C.quiet > QUIET && holdOne(C)) { any = true; restedN++; }
+      if (any) big = comps.filter((X) => X.ks.length >= 6);
+    }, () => { keeping = false; });
+  };
 
   const seenP = new Float32Array(ids.length * 3).fill(1e9), seenQ = new Float32Array(ids.length * 4), hq = new THREE.Quaternion();
   // ---- drawn between the readings ----
@@ -866,9 +947,14 @@ export async function createRuin({ air, meadow, scene, fx, say, turn, slowCard =
   // longer than a frame, a piece is drawn between the two)
   const snapAP = new Float32Array(ids.length * 3), snapAQ = new Float32Array(ids.length * 4), snapBP = new Float32Array(ids.length * 3), snapBQ = new Float32Array(ids.length * 4), drawP = new Float32Array(ids.length * 3), drawQ = new Float32Array(ids.length * 4);
   let snapAt = -1e9, snapEvery = 33, smoothing = false;
+  // (the stretches of pieces that have moved, to be sent to the card: one stretch from the first that moved to the
+  // last was nearly all of them whenever two things moved far apart in their order, a stone here and a clod of the
+  // street there: a megabyte, every frame a reading came. Now each run of them is sent by itself, runs nearer than
+  // `GAP` pieces sent as one; `RUNS` of them at most, the last taking in all that is left.)
+  const GAP = 192, RUNS = 24, runLo = new Int32Array(RUNS), runHi = new Int32Array(RUNS);
   function draw() {
     drawNo++;
-    let lo = Infinity, hi = -1;
+    let lo = Infinity, hi = -1, runs = 0;
     stir = 0;
     // which two readings the moment drawn falls between, and how far along
     let A = ringAt, B = ringAt, t = 1;
@@ -942,13 +1028,15 @@ export async function createRuin({ air, meadow, scene, fx, say, turn, slowCard =
       seenP[p3] = x; seenP[p3 + 1] = y; seenP[p3 + 2] = z; seenQ[q4] = qx; seenQ[q4 + 1] = qy; seenQ[q4 + 2] = qz; seenQ[q4 + 3] = qw;
       m.compose(P.set(x, y, z), Q.set(qx, qy, qz, qw), S.set(piece.size[0], piece.size[1], piece.size[2])).premultiply(base);
       mesh.setMatrixAt(k, m);
-      if (k < lo) lo = k; if (k > hi) hi = k;
+      if (hi >= 0 && k - hi > GAP && runs < RUNS) { runLo[runs] = lo; runHi[runs++] = hi; lo = k; }
+      if (k < lo) lo = k; hi = k;
       if (moved > stir) stir = moved;
+      if (moved > STILL) { const C = comps[compOf[k]]; if (C) C.quiet = 0; }
       if (moved > 0.05 && moved < 5 && compOf[k] >= 0 && comps[compOf[k]]?.live) rouse(pos[p3], pos[p3 + 1], pos[p3 + 2], 1.4, big);
     }
     writesSeen = quick ? world.writes : -1;
     const im = mesh.instanceMatrix, moved = hi >= lo;
-    if (moved) { im.clearUpdateRanges?.(); im.addUpdateRange?.(lo * 16, (hi - lo + 1) * 16); im.needsUpdate = true; }
+    if (moved) { im.clearUpdateRanges?.(); for (let r = 0; r < runs; r++) im.addUpdateRange?.(runLo[r] * 16, (runHi[r] - runLo[r] + 1) * 16); im.addUpdateRange?.(lo * 16, (hi - lo + 1) * 16); im.needsUpdate = true; }
     // (the other halves: each where the piece it goes with has carried it)
     if (halves.length && (moved || halvesNew)) {
       for (let i = 0; i < halves.length; i++) {
@@ -1301,6 +1389,7 @@ export async function createRuin({ air, meadow, scene, fx, say, turn, slowCard =
       // (welds made again by the spell of time are unbreakable for a moment, then as strong as they were)
       if (dt > 0 && mendIn > 0 && (mendIn -= dt) <= 0 && s.rearm(350) > 0) mendIn = 1e-6;
       bedDt = dt; draw(); bedDt = 0; grow(dt);
+      if (dt > 0) restSome(dt);
       if (dt > 0) { if (stir > 1.5e-3 || cap.some(Boolean)) wake(); else if ((quiet += dt) > 2.5 && !asleep && !renewing && !hung.length && mendIn <= 0 && easing <= 0 && !outgoing.length) { asleep = true; holdAll(); } }
     },
     /** Whether the physics is resting (nothing has moved for a while), and how far the piece that moved most went last frame. */
@@ -1358,6 +1447,8 @@ export async function createRuin({ air, meadow, scene, fx, say, turn, slowCard =
     get behind() { return cardBehind; },
     /** How many loose pieces have been put to rest by themselves. */
     get abed() { return abedN; },
+    /** How many companies have been put to rest by themselves, the world still going. */
+    get rested() { return restedN; },
     /** How many welds have been made again for being seen broken just after the meadow was put back. */
     get remended() { return remended; },
     /** Which they are (as the structure numbers its pieces): for looking into it. */

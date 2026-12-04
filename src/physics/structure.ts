@@ -283,11 +283,12 @@ export class Structure {
    * nothing, and forget what they carried; let go again they would take their whole load up from nothing, and the
    * tall and the slender would break. `recall` gives a weld back what it carried when this was last called.
    */
-  keep(only: Iterable<number> | null = null): void {
+  keep(only: Iterable<number> | null = null): Promise<void> {
     // (only: the welds to keep afresh. Those of pieces that were already held fast are left as they were kept before:
     // by now they have forgotten, and to keep them again would be to keep nothing.)
+    // (It says when they are kept: pieces held fast while the world goes on are held only then, see ruin.js `restSome`.)
     const list = only ? [...only] : null;
-    void this.world.solver.readJoints().then((d: Float32Array) => {
+    return this.world.solver.readJoints().then((d: Float32Array) => {
       if (!this.first) {
         // (the first time, the structure newly raised: each weld's record is kept by the weld as well, for `renew`)
         this.first = new Float32Array(this.welds.length * JOINT_FLOATS);

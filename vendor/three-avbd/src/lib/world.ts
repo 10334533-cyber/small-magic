@@ -526,13 +526,16 @@ export class Joint {
   /** Let go of the two bodies (they collide with each other again). */
   remove(): void {
     if (this.state !== 'held') return;
-    this.state = 'removed';
+    this.state = 'removed'; this.latest = null;
     this.world.removeJoint(this);
   }
 
   /** @internal Seen broken at a readback. */
   markBroken(): void {
-    this.state = 'broken';
+    // (small-magic) and the readback its record was in is let go of: a joint that has broken is kept by whoever made
+    // it (to know which it was), and each kept the whole of the readback it was seen broken in, every joint's record:
+    // ten megabytes for each readback in which a weld of the city broke, for as long as the game ran.
+    this.state = 'broken'; this.latest = null;
   }
 }
 
