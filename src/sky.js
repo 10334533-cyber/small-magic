@@ -341,7 +341,7 @@ export function createSky({ world, ruin, fx, camera, heard, impact, scene }) {
       if (!foe || gone) { sent.splice(i, 1); continue; }
       const far = wantS.copy(foe).sub(o.p).length(); wantS.divideScalar(far || 1);
       if (s.kind === 'bolt' && far < 1.6 + 0.5 * (o.big ?? 0)) {
-        rv.warded?.(Math.round(7 + 8 * (o.big ?? 0)), 'sky', 0);
+        rv.warded?.(Math.round(5 + 5 * (o.big ?? 0)), 'sky', 0);
         rv.knock?.(V().copy(o.v).setY(0).normalize().multiplyScalar(5).setY(2));
         fx.spawn({ kind: 6, x: foe.x, y: foe.y, z: foe.z, life: 0.18, size: [1, 4], colour: [1.8, 1.2, 0.6], alpha: 0.9 });
         // (it bursts where they are: spells.js, on a bolt whose time is up; and is not said to them again)
