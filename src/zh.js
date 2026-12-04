@@ -1,0 +1,238 @@
+// The game's words in Chinese (simplified): what i18n.js says them as. Looked for whole, as each is written in the
+// English; names that are nobody's but the game's or a person's are left as they are (Grimoire Showdown, pmar, the
+// addresses). `tools/texts.mjs` goes through the game with Chinese chosen and lists what is still in English.
+export const WORDS = {
+  // ---- the way in ----
+  'spells, a rival, and four bosses': '法术、对手与四位首领',
+  'Fight a boss': '挑战首领', 'four of them': '共四位',
+  'Rival': '对手', 'a sorcerer with your spells': '与你使用同样法术的术师',
+  'Sandbox': '沙盒', 'a target dummy and every spell': '一个木桩，以及全部法术',
+  'Settings': '设置', 'Credits': '制作人员', 'Follow the development': '关注开发动态', 'Buy me a coffee': '请我喝杯咖啡',
+  'Back': '返回', 'Choose a boss': '选择首领', 'Choose a map': '选择地图',
+  'Mahoraga': '魔虚罗', 'he adapts to every attack he survives': '每挨过一种攻击，他便适应一种',
+  'Sister Lize': '莉泽修女', 'the Ember Veil': '余烬之纱',
+  'Gilgamesh': '吉尔伽美什', 'the golden king': '黄金之王',
+  'Brother Ansel': '安塞尔修士', 'the Penitent': '悔罪者',
+  'The meadow': '草原', 'where it began': '一切开始的地方',
+  'The Vale': '河谷', 'two kilometres of country': '两公里的原野',
+  'Shibuya by night': '夜之涩谷', 'a city to break': '一座任你破坏的城市',
+  'Waking the meadow': '正在唤醒草原', 'Waking the Vale': '正在唤醒河谷', 'Waking Shibuya': '正在唤醒涩谷',
+  'Sound': '音效', 'Music': '音乐', 'View': '视角', 'Quality': '画质', 'on': '开', 'off': '关',
+  'from behind him': '第三人称（身后）', 'through his eyes': '第一人称',
+  'Invert mouse (third person)': '反转鼠标（第三人称）', 'Invert mouse (first person)': '反转鼠标（第一人称）',
+  'up / down': '上下', 'left / right': '左右', 'both': '全部',
+  'auto': '自动', 'low': '低', 'medium': '中', 'high': '高',
+  'Controls and more settings are in the pause menu, in game: P or Esc': '操作说明和更多设置在游戏内的暂停菜单里：按 P 或 Esc',
+  'Arrows move': '方向键移动', 'Enter chooses': '回车确认', 'Esc goes back': 'Esc 返回',
+  'Could not start: reload the page': '无法启动：请刷新页面',
+  'Click to play': '点击开始游戏', 'Click to begin': '点击开始', 'Click to carry on': '点击继续', 'Click, or press any button, to begin': '点击或按任意键开始',
+  // (who made what)
+  'is made by pmar. It grew out of Small Magic, which is made by blendi, with Patch: the meadow, the staff and the first spells come from it.': '由 pmar 制作。它脱胎于 blendi 用 Patch 制作的 Small Magic：草原、法杖和最初的法术都来自那里。',
+  'Mahoraga is built on a first version made by Oddava (@oddava on X).': '魔虚罗以 Oddava（X：@oddava）制作的最初版本为基础。',
+  'Music: "Achaidh Cheide", "Enchanted Valley" and "Evening Fall (Harp)" by Kevin MacLeod (incompetech.com), licensed Creative Commons: By Attribution 4.0, creativecommons.org/licenses/by/4.0': '音乐：Kevin MacLeod（incompetech.com）的《Achaidh Cheide》《Enchanted Valley》《Evening Fall (Harp)》，采用知识共享署名 4.0 许可，creativecommons.org/licenses/by/4.0',
+  'The meadow, the staff, the spells and their circles are made in code. The medallions and the frame of a life are painted with image models.': '草原、法杖、法术及其法阵均由代码生成。徽章和生命条的边框由图像模型绘制。',
+  'The wizard and his moves are from Mixamo. The recordings are from the Sonniss GDC Game Audio Bundles.': '巫师及其动作来自 Mixamo。录音来自 Sonniss GDC 游戏音频合集。',
+  'Built on three.js, and on three-avbd by Steven Bobyn for what breaks.': '基于 three.js 构建；破坏效果使用 Steven Bobyn 的 three-avbd。',
+  'Grimoire Showdown is free. I make it alone: countless hours and a lot of effort go into every boss, spell and map. If you enjoy it, a coffee helps me keep going.': 'Grimoire Showdown 完全免费。我独自一人制作：每一位首领、每一个法术、每一张地图都花了无数个小时和大量心血。如果你喜欢它，一杯咖啡能帮我继续做下去。',
+  'Copy the link': '复制链接', 'Link copied': '链接已复制',
+  'New bosses, spells and maps are shown here first.': '新的首领、法术和地图会最先在这里公布。',
+  'Copy the Instagram link': '复制 Instagram 链接', 'Copy the X link': '复制 X 链接', 'Instagram link copied': 'Instagram 链接已复制', 'X link copied': 'X 链接已复制',
+
+  // ---- loading ----
+  'Growing the trees': '正在栽种树木', 'Laying in the hills': '正在铺设山丘', 'Letting the light in': '正在引入光线', 'Painting the sky': '正在描绘天空',
+  'Raising the walls': '正在筑起墙垣', 'Rolling out the grass': '正在铺开草地', 'Setting the stones': '正在安放石块', 'Taking up the staff': '正在拿起法杖',
+  'No buildings here: this browser has no WebGPU': '此处没有建筑：当前浏览器不支持 WebGPU',
+  'Turn on hardware acceleration in your browser': '请在浏览器中开启硬件加速',
+  'King of Uruk': '乌鲁克之王', 'The Penitent': '悔罪者', 'Ansel': '安塞尔', 'Lize': '莉泽',
+
+  // ---- the game's menu ----
+  'Paused': '已暂停', 'Resume': '继续', 'Controls': '操作说明', 'Leave to the title': '返回标题界面', 'Back to the title': '返回标题界面',
+  'Controller shown as': '手柄按键显示为', 'by the controller': '跟随手柄', 'Performance display': '性能显示', 'on (F3)': '开（F3）', 'off (F3)': '关（F3）',
+  'Menu sounds': '菜单音效', 'Piece': '曲目', 'Rules': '规则', 'Play a friend': '与好友对战', 'Practise': '练习', 'Practise while you wait': '等待时先练习',
+  'Quick match': '快速匹配', 'Stay here': '留在这里', 'The fight is over': '战斗结束', 'Looking about': '环顾四周', 'Looking for a rival': '正在寻找对手',
+  'Send your friend the link': '把链接发给好友', 'change in Settings': '可在设置中更改', 'Reset': '重置', 'Spellbook': '法术书',
+  // (the controls)
+  'Move': '移动', 'Look': '视角', 'Aim': '瞄准', 'Sprint': '奔跑', 'Jump': '跳跃', 'Pause': '暂停', 'Ward': '屏障', 'Lightning': '闪电', 'Wall of stone': '石墙',
+  'Jump, and again in the air': '跳跃，空中可再跳一次', 'Fire, larger the longer': '火焰，按得越久越大',
+  'Dash; upward with Space': '冲刺；配合空格可向上', 'Dash; upward with Space. Held on, sprint': '冲刺；配合空格可向上。按住不放则奔跑',
+  'Cast; hold for more': '施法；按住可蓄力', 'Change spell': '切换法术', 'Change the view': '切换视角', 'Reset the meadow': '重置草原', 'Sound on or off': '开关声音',
+  'Hide the line of controls': '隐藏操作提示栏', 'Left button': '鼠标左键', 'Right button': '鼠标右键', 'Space': '空格', 'P or Esc': 'P 或 Esc',
+  'Left button, tapped': '轻点鼠标左键', 'Left button, held': '按住鼠标左键', 'Q or the wheel': 'Q 或滚轮', 'E, held': '按住 E',
+  '1 to 9, or the wheel': '1 至 9，或滚轮', '9: click, then drag': '9：点击后拖动', '9, right button': '9，鼠标右键', '5, right button': '5，鼠标右键',
+  '0: hold until they meet, then let go': '0：按住直到二者相合，再松开', '2: hold, and draw': '2：按住并描绘', '5: hold, and draw': '5：按住并描绘', '4 held, then 9': '按住 4，再按 9',
+  'The book of spells: click a spell to take it; one with no key asks which key': '法术书：点击法术即可取用；尚未绑定按键的法术会询问用哪个键',
+  'Cleave: time stops; draw the line, let go to cut': '捌：时间停止；画出一线，松开即斩',
+  'Cleave: a lattice of cuts, thrown': '捌：掷出一张斩击之网', 'Cleave: never mind': '捌：取消',
+  'Hollow Purple: blue and red made one; what it passes is gone': '虚式「茈」：苍与赫合而为一；所过之处荡然无存',
+  'Defensive Magic: hexagons of light where you draw; let go to set them': '防御魔法：在描绘之处生成光之六边形；松开即固定',
+  'Zoltraak: circles where you draw; let go, they fire at what you looked at': '佐尔特拉克：在描绘之处生成法阵；松开后，它们射向你注视的目标',
+  'The great Zoltraak: one beam through everything': '大佐尔特拉克：一道贯穿万物的光束',
+  'Domain Expansion: the Shrine, where everything is cut': '领域展开：御厨子，其中的一切都被斩切',
+  'The rival mage: send away, or call back': '对手术师：遣走，或召回',
+  'The Colossus: hold, then let go': '巨像：按住，然后松开', 'The Colossus: a giant strikes where the circle is': '巨像：巨人击向法阵所在之处',
+  // (the line of controls on the view)
+  'WASD move': 'WASD 移动', 'Shift dashes, hold to sprint': 'Shift 冲刺，按住奔跑', 'Space jump': '空格跳跃', 'Left button casts, hold for more': '左键施法，按住蓄力',
+  'Middle button holds the eye on a foe': '中键锁定敌人', 'M: sound on or off': 'M：开关声音', 'H: the controls': 'H：操作说明',
+  '1 to 9 or the wheel changes spell': '1 至 9 或滚轮切换法术', 'V changes the view': 'V 切换视角', 'P pauses': 'P 暂停', 'H hides this': 'H 隐藏此栏',
+  'Drag to cut': '拖动以斩切',
+
+  // ---- lives, and what is said of a fight ----
+  'You': '你', 'The Rival': '对手', 'The rival': '对手', 'Dummy': '木桩', 'The Dummy': '木桩', 'Defeated': '落败',
+  'last hit': '上次伤害', '· total': '· 总计', 'DPS (4 s)': '每秒伤害（4 秒）',
+  'at your side': '与你并肩', 'the ritual': '调伏仪式',
+  'Divine General Subjugated': '神将已调伏', 'Mahoraga comes at your side now': '从此魔虚罗将与你并肩作战', 'use Settings to face the ritual again': '可在设置中重新挑战调伏仪式',
+  'Gilgamesh Defeated': '吉尔伽美什已被击败', 'his treasury is shut': '他的宝库已然关闭',
+  'Sister Lize Defeated': '莉泽修女已被击败', 'her vigil is ended': '她的守夜已经结束',
+  'The Penitent Absolved': '悔罪者已获赦免', 'the briar is still': '荆棘归于沉寂',
+  'Eight-Handled Sword Divergent Sila Divine General Mahoraga': '八握剑异戒神将魔虚罗',
+  // (the words said as each is called)
+  'With this treasure, I summon…': '以此宝物，我召唤……', 'Eight-Handled Sword': '八握剑', 'Divergent Sila Divine General': '异戒神将',
+  'A sister keeps her vigil…': '一位修女守着长夜……', '…in ash, by one small flame.': '……在灰烬里，伴着一簇小小的火苗。', 'Kindle.': '燃起吧。',
+  'Every treasure under heaven…': '普天之下的一切珍宝……', '…has one keeper.': '……只有一位主人。', 'Kneel.': '跪下。',
+  'I kept the fast forty years…': '我守斋四十年……', '…and it grew in me.': '……它却在我体内生长。', 'Forgive me.': '宽恕我。', 'Hortus conclusus.': '此乃紧闭之园。',
+  // (Mahoraga's spell, once he is theirs)
+  'Hold through the four lines to call him': '按住直到念完四句咒文，将他召来',
+  'Hold: the ritual, and yours will fight it': '按住：调伏仪式，你的魔虚罗将迎战', 'right button: yours': '右键：你的魔虚罗',
+  'Hold: the ritual, untamed': '按住：调伏仪式（未调伏）', 'right button: at your side': '右键：与你并肩',
+  'Click: he strikes where you aim': '点击：他攻击你瞄准之处', 'hold: he goes': '按住：他离去', 'right button: the ritual': '右键：调伏仪式',
+  'Hold: he comes to your side': '按住：他来到你身边', 'right button: the ritual, untamed': '右键：调伏仪式（未调伏）',
+  // (Sky Manipulation)
+  'Turn away to pull it tight': '转开视线将它拉紧', 'release to throw': '松开即掷出', 'what flies near you is caught': '飞近你的东西会被接住',
+  'Release to strike': '松开即击出', 'Hold: grab the sky': '按住：抓住天空', 'Right button: Thin Ice Breaker': '右键：薄冰碎',
+  'gathering': '蓄力中', 'about to break': '即将破碎', 'release to throw it back': '松开即掷回', 'turn away to pull': '转开视线来拉扯',
+  // (the Domain)
+  'Malevolent Shrine': '伏魔御厨子', 'Malevolent Shrine (first)': '伏魔御厨子（初式）', 'Malevolent Shrine (open)': '伏魔御厨子（无壁）', 'Domain': '领域', 'Domaine': '领域',
+  // (the stand, and the melee)
+  'Stand: Ora Rush (right button, held)': '替身：连打（按住右键）', 'Stand: Punch (right button)': '替身：出拳（右键）', 'Stand: Stop Time (left button)': '替身：时间停止（左键）',
+  'Black Flash': '黑闪', 'Chain': '连击', 'Divergent Fist': '径庭拳', 'Manji Kick': '卍踢', 'Stinger': '突刺',
+  // (the training board)
+  'Training': '训练', 'Still': '静止', 'Moves': '移动', 'Fights': '战斗', 'Attack, again and again': '反复使用的攻击', 'Every': '每隔', 's': '秒', 'None': '无',
+  'T: show or hide this': 'T：显示或隐藏此面板', 'click outside to play': '点击面板之外继续游戏',
+  'Great Zoltraak': '大佐尔特拉克', 'Flying slash (Cleave)': '飞斩（捌）', 'Hollow Purple (Gojo)': '虚式「茈」', 'Red shot': '赫之光弹', 'Staff (melee)': '法杖（近战）',
+  'Purple': '茈', 'ice': '冰', 'skycatch': '天空操术：接住', 'skythrow': '天空操术：掷回',
+
+  // ---- the spells: their names ----
+  'Earth': '大地', 'Blue': '苍', 'Sky Manipulation': '天空操术', 'Defensive Magic': '防御魔法', 'Zoltraak': '佐尔特拉克', 'Hollow Purple': '虚式「茈」', 'Red': '赫',
+  'Domain Expansion': '领域展开', 'Cleave': '捌', 'Time': '时间', 'Fire': '火焰', 'Frost': '冰霜', 'Wind': '疾风', 'Growth': '生长', 'Explosion': '爆裂',
+  'Singularity': '奇点', 'Tornado': '龙卷', 'Zenith': '天顶', 'Doom': '末日', 'Colossus': '巨像',
+  // ---- what Mahoraga learns ----
+  'Annihilation': '湮灭', 'Ash Hands': '灰烬之手', 'Black Cuts': '黑斩', 'Blast': '爆炸', 'Blows': '殴打', 'Chains': '锁链', 'Cloth of the Sky': '天空之布', 'Compline': '夜祷',
+  'Embers': '余烬', 'Flying Cuts': '飞斩', 'Gravity': '重力', 'Sky': '天空', 'Stopped time': '停止的时间', 'The Bident': '双叉戟', 'The Briar': '荆棘', 'The Cleave': '捌',
+  'The Parting': '天地开辟', 'The Shrine': '御厨子', 'The Sickle': '镰剑', 'The Stand': '替身', 'The Thicket': '荆丛', 'The Treasury': '宝库', 'Vespers': '晚祷',
+
+  // ---- the spells: what each is ----
+  'A bolt that bursts where it lands, and sets light to what will burn.': '一枚落地即炸的火弹，能点燃一切可燃之物。',
+  'A gust that lays the grass flat, strips the leaves, and drives fire on.': '一阵压平青草、卷走树叶、助长火势的狂风。',
+  'Cold that whitens the grass, puts out fire, and freezes water hard enough to walk on.': '让青草结霜、扑灭火焰的寒气，还能把水冻得足以行走。',
+  'What was burnt or frozen comes back, and more: long grass, and flowers where there were none.': '被烧毁或冻结的一切重新生长，而且更盛：长长的草，以及原本没有的花。',
+  'Circles gather in the sky over a place, and then nothing is left standing there.': '法阵在某处上空聚集，随后那里再无一物矗立。',
+  'A black hole, held open over a place. It takes in whatever is near, and throws it all out as it shuts.': '在某处上方撑开的黑洞。它吞入附近的一切，闭合时又全部抛出。',
+  'A whirlwind called down over a place, and led about by where the staff points.': '召到某处的龙卷风，随法杖所指而移动。',
+  'A sun made over the staff. It carries you up into the sky under it, and is thrown at where you look.': '在法杖上方造出的一轮太阳。它带着你升入空中，再被掷向你注视之处。',
+  'A red hole opens in the sky over the place you look at. While you hold it, it pulls up everything under it: buildings, and whoever you are fighting. Let go, and it shuts and throws it all back down.': '你注视之处的上空裂开一个红色的洞。按住期间，它把下方的一切吸上去：建筑，还有你的对手。松开后它闭合，并把一切砸回地面。',
+  'Rings of runes written on the ground wherever you look. Let go, and a pillar of rock rises out of each and goes after your foe; the pillars stand until something breaks them.': '在你注视的地面写下符文之环。松开后，每个环中升起一根岩柱，追击你的敌人；岩柱会一直矗立，直到被打碎。',
+  'A dark bead opens where you aim, and the meadow goes up to it in slabs, stones and trees, crushed into a ball. Let go, and it falls.': '你瞄准之处张开一颗暗珠，草原的地块、石头和树木被吸上去，压成一个球。松开，它便落下。',
+  'The space where you look is grabbed and drawn out as you turn. Let go and it snaps back; drawn too far, it breaks like glass.': '抓住你注视的那片空间，随你转身而被拉长。松开它便弹回；拉得太远，它会像玻璃一样碎裂。',
+  'A ward of hexagons of light stands before you at once and turns as you look. It stops whatever comes through it, a blow, a cut, fire, a hand reaching for you: all but the greatest things, which break it. Let go and it stands where it was a moment.': '一面由光之六边形组成的屏障瞬间立在你面前，并随你的视线转动。它挡下穿过的一切：打击、斩击、火焰、伸向你的手——除了最强大的东西，那会击碎它。松开后，它在原处再停留片刻。',
+  'The world all but stops and you write small circles in the air. Let go, and each looses a beam at what you were looking at, one after another.': '世界几乎静止，你在空中写下小小的法阵。松开后，每个法阵依次向你注视的目标射出一道光束。',
+  'A cone of force that throws everything before you off its feet. Red meeting Blue makes a Hollow Purple.': '一道把你面前的一切掀翻的锥形冲击。赫与苍相遇，便成虚式「茈」。',
+  'Draw and Spurn, blue and red, brought together and made one, and thrown: whatever it passes through is simply gone, leaving a clean round trench.': '吸引与排斥，苍与赫，合而为一并掷出：它穿过的一切都凭空消失，只留下一道光滑的圆形沟壑。',
+  'A domain rises about you: the Shrine, where everything inside is cut over and over. Its third kind has no walls and covers the whole map.': '领域在你周围升起：御厨子，其中的一切被反复斩切。第三种没有墙壁，覆盖整张地图。',
+  'A line drawn across the view. Everything it crosses comes apart along it, the hill too, and Mahoraga with it, for a while.': '在视野中画出一条线。它穿过的一切都沿线分开，山丘也一样，魔虚罗也一样——暂时如此。',
+  'Everything stops where it is, and you walk on. Wound back, what was broken mends. While it is in hand your stand is at your back.': '一切停在原地，而你继续前行。倒转时间，破碎的东西会复原。手持此法术时，你的替身就在你身后。',
+  'The Ten Shadows: the Divine General Mahoraga. He hunts you, and learns from each attack he survives; the wheel over his head turns, and he grows. Cut him with the Cleave and he puts himself back together.': '十种影法术：神将魔虚罗。他追猎你，并从每一次挨过的攻击中学习；头顶的法轮转动，他便成长。用「捌」把他斩开，他会自己拼回去。',
+  'Sister Lize, the Ember Veil. A sister walks out of the ash, hooded, her hands joined; she closes them on a small flame and takes fire, hem and hair. She glides, and is never where she was: she goes to ash and is behind you, or about you, a cleave of fire cut at you from each place. Where her flames fall the ground burns. Bring her down a way and her Vigil of Cinders closes over the meadow.': '莉泽修女，余烬之纱。一位修女从灰烬中走出，戴着兜帽，双手合十；她拢住一簇小小的火苗，随即衣摆与发梢一同燃起。她滑行而过，从不停留在原处：化作灰烬，出现在你身后或四周，每到一处便向你斩出一道火焰。她的火焰落下之处，大地燃烧。把她的生命削去一截，她的「余烬守夜」便会笼罩整片草原。',
+  'Gilgamesh, king of Uruk, the golden king, keeper of every treasure under heaven. He stands with his arms folded and his treasury is thrown at you out of seals, without a pause: behind him, over you, round you, under you. His chains hold you where you stand; his hand throws you through a seal into what he has made ready. He has eight arms, and shows them a pair at a time as he is hurt: bow and sickle-sword, spear and shield, tablet and mace; each pair makes him faster. Twice he raises Uruk about you, and none leave it; and at the last he parts heaven from earth along a lane of light.': '吉尔伽美什，乌鲁克之王，黄金之王，普天之下一切珍宝的主人。他抱臂而立，宝库中的兵器从法印里不停地向你射来：从他身后、你的头顶、四周、脚下。他的锁链把你锁在原地；他的手把你掷过法印，送进他早已备好的陷阱。他有八条手臂，每受一次重创便亮出一对：弓与镰剑，矛与盾，泥板与钉锤；每多一对，他就更快。他会两次在你周围升起乌鲁克城，无人能离开；最后，他沿着一道光之甬道分开天与地。',
+  'Brother Ansel, the Penitent, of Sister Lize\'s house: he kept its fast forty years, and what he would not feed grew in him. He walks with his hands joined and the briar out of his back fights for him: a cane thrown like a whip, three from three sides, one up out of the ground under you, two round him low. A cane that takes hold of you draws you in, and he feeds, and is mended. Once he kneels, and the ground about you comes up in rings. Brought to half he stops asking to be forgiven, and nothing more comes out of the ground: ten canes, four of them legs that carry him and hang him in the air; his thorned hand; three canes bound into a club that throws you a long way; a cane that takes you from far off and whirls you, or draws you up to be struck from place to place in the air. Twice he binds six into one great club and holds it over him.': '安塞尔修士，悔罪者，与莉泽修女同出一院：他守斋四十年，而他不肯喂养的东西在他体内生长。他双手合十而行，背上长出的荆棘替他战斗：一根荆条像鞭子般甩出，三根从三面袭来，一根从你脚下破土，两根贴地环绕他。缠住你的荆条会把你拖过去，他便进食、疗伤。他会跪下一次，你周围的地面随之成环隆起。生命降到一半时，他不再祈求宽恕，地下也不再冒出什么：十根荆条，其中四根是把他托起、悬在空中的腿；他长满尖刺的手；三根荆条捆成一根把你打飞老远的棍棒；一根荆条从远处卷住你，把你抡起，或者吊到空中四处击打。他会两次把六根荆条捆成一根巨棒，高举过头。',
+
+  // ---- the book ----
+  'Spells': '法术', 'Click: take it': '点击：取用', 'Right-click: choose its key': '右键：选择按键', 'Tab: close': 'Tab：关闭',
+  'Click a key on the wheel, or press it': '点击轮盘上的按键，或直接按下它', 'click away to leave it': '点击别处则保持原样', 'which key?': '用哪个键？',
+  'tied to ribbon': '系在丝带', 'none.': '没有。', 'the cat ate one.': '猫吃掉了一个。', '(not drawn yet. ask me later.)': '（还没画。以后再问我。）',
+  'Watch the wheel. Change your attack when it turns.': '盯住法轮。它一转，就换一种攻击。',
+  'Watch where the seals point. Never stand still. Jump his ring.': '看清法印指向哪里。绝不要站着不动。跳过他的光环。',
+  'Do not let it take hold of you. Strike him while he has you. Never stand before the club.': '别让它缠住你。被他抓住时就狠狠打他。绝不要站在棍棒前面。',
+  'Watch the ground under you. When it glows, move.': '留意脚下的地面。它一发光，就走开。',
+  // (what the wizard wrote in its margins)
+  'Hot Ball': '热球', 'no.': '不行。', 'Fwoosh': '呼啦', 'NO.': '绝对不行。', 'NOT at the hedge!!': '不许对着树篱！！', '(there is no hedge now.)': '（现在没有树篱了。）',
+  'was my good quill.': '这曾是我最好的羽毛笔。', 'it sets light to what will burn. everything will burn.': '它点燃一切可燃之物。而一切都可燃。', 'hats lost:': '丢掉的帽子：',
+  'warm. keep it away from the book.': '暖和。别让它靠近这本书。', 'note to self: buy a bucket. (see Singularity.)': '备忘：买个水桶。（见「奇点」。）', 'then stamp on it.': '然后踩灭它。', 'boils tea. eventually.': '能烧茶。迟早能。',
+  'Brr': '嘶', 'Cold Pour': '冷浇', 'NOT on the stairs!!': '不许在楼梯上用！！', '(twice.)': '（两次。）', 'he was in the pond. he did not mind.': '他当时在池塘里。他不介意。',
+  'the duck was fine. the duck is ALWAYS fine.': '鸭子没事。鸭子永远没事。', 'falls on the ice:': '在冰上摔倒：', 'puts out Fire. ask me how I know.': '能灭掉「火焰」。别问我怎么知道的。',
+  'do not lick the staff. do not ask.': '别舔法杖。别问。', 'then walk slowly.': '然后慢慢走。', 'the cat slid.': '猫滑出去了。',
+  'Big Puff': '大喘气', 'Huff': '呼', 'NOT on washing day!!': '晾衣服那天不许用！！', '(the robes are in the next valley.)': '（袍子在隔壁山谷了。）', 'hen. airborne.': '母鸡。升空了。',
+  'it drives fire on. do NOT help Fire.': '它助长火势。千万别帮「火焰」的忙。', 'smells of somewhere else.': '有股别处的味道。', 'note to self: nail the hat on.': '备忘：把帽子钉在头上。', 'then hold your hat.': '然后按住帽子。', 'me, after my hat.': '我，在追我的帽子。',
+  'Sorry': '对不起', 'too honest.': '太老实了。', 'Undo': '撤销', 'NOT in the house!!': '不许在屋里用！！', '(the kitchen is a meadow now.)': '（厨房现在是一片草地了。）', 'was a seed at breakfast.': '早饭时它还是颗种子。',
+  'it brings back what was burnt. that is why I have it.': '它让烧掉的东西长回来。所以我才留着它。', 'things put right:': '修好的东西：', 'the flowers hum. a different tune.': '花在哼歌。调子不一样。',
+  'the snail approves. the snail approves of nothing else.': '蜗牛表示赞许。蜗牛对别的一概不赞许。', 'then say sorry.': '然后说声对不起。', 'he lives here now.': '他现在住这儿了。', 'Gerald.': '杰拉德。',
+  'Boom': '轰', 'too small a word.': '这个词太小了。', 'The Loud One': '很吵的那个', 'COUNT TO THREE. THEN RUN.': '数到三。然后跑。', '(I counted to two.)': '（我数到了二。）', 'hen. deaf now.': '母鸡。现在聋了。',
+  'the keep was there on Tuesday.': '星期二那座塔楼还在。', 'eyebrows left:': '剩下的眉毛：', 'the circles are the pretty part.': '法阵是好看的部分。',
+  'let go sooner and it comes to nothing. so do NOT sneeze.': '提前松开就前功尽弃。所以千万别打喷嚏。', 'then run. further.': '然后跑。再远点。', 'me. further.': '我。在更远的地方。',
+  'The Nothing': '虚无', 'Hungry Dot': '饿点', 'DO NOT LOOK IN.': '不要往里看。', '(it looks back.)': '（它会看回来。）', 'the bucket.': '水桶。',
+  'it took the well. and the bucket. and Tuesday.': '它吞了井。还有水桶。还有星期二。', 'taken so far:': '目前被吞掉的：', 'it is not hungry. it is just rude.': '它不是饿。它只是没礼貌。',
+  'let go BEFORE it is full. I do not know what full is.': '要在它吃饱之前松开。我不知道它怎样才算饱。', 'then count the hens.': '然后数数母鸡。', 'the snail saw everything.': '蜗牛全都看见了。',
+  'Big Wind': '大风', 'The Twirler': '转转', 'NOT near the cottage!!': '不许在小屋附近用！！', '(there is no cottage now.)': '（现在没有小屋了。）', 'hen. cross.': '母鸡。生气了。',
+  'it follows the staff. do NOT scratch your nose.': '它跟着法杖走。千万别挠鼻子。', 'hens aloft:': '飞上天的母鸡：', 'it hums at night.': '它夜里会嗡嗡响。',
+  'note to self: tie down the shed. and the cat.': '备忘：把棚子拴牢。还有猫。', 'then run.': '然后跑。', 'me, leaving.': '我，正在离开。', 'the cat walked in it.': '猫从上面走过。',
+  'my favourite': '我的最爱', 'Wait': '等等', 'Again': '再来', 'again.': '又来。', 'stop it.': '别闹了。', 'WIND IT BACK. SAY NOTHING.': '倒回去。什么也别说。',
+  '(nobody saw. nobody will.)': '（没人看见。以后也不会有。）', 'the hens remember.': '母鸡们记得。', 'everything stops. the tea stays hot. USE THIS.': '一切都停了。茶还是热的。好好利用这点。',
+  'Tuesdays this week:': '这周的星期二：', 'I wrote this page tomorrow.': '这一页是我明天写的。', 'if you can read this I have not wound back far enough.': '如果你读得到这句，说明我倒得还不够远。',
+  'then act natural.': '然后装作若无其事。', 'still warm.': '还热着。', 'Gerald. (again.)': '杰拉德。（又是他。）', 'again? again.': '又来？又来。',
+  'The Line': '那条线', 'too modest.': '太谦虚了。', 'Snip': '咔嚓', 'MEASURE TWICE.': '量两次。', '(I measured once.)': '（我只量了一次。）', 'my quill. both of it.': '我的羽毛笔。两截都是。',
+  'the hill came off whole. it is in the stream now.': '那座山丘整个掉下来了。现在在小溪里。', 'things in two:': '变成两半的东西：', 'the line is the quiet part.': '那条线是安静的部分。',
+  'never draw it toward the bo': '绝不要朝着这本书画', 'then step back.': '然后退后。', 'the cat is fine. I checked. twice.': '猫没事。我检查过了。两次。',
+  'Hollow One': '空的那个', 'too bleak.': '太凄凉了。', 'Both At Once': '两个一起', 'DO NOT POINT AT THE WELL.': '不要对着井。', '(there is no well. or ground under it.)': '（已经没有井了。井下面的地也没了。）',
+  'gone. not even dust.': '没了。连灰都不剩。', 'Draw pulls in. Spurn pushes out. Together they erase.': '吸引往里拉。排斥往外推。合在一起就是抹除。', 'things unmade:': '被抹掉的东西：',
+  'hold on and it remembers the words.': '一直按住，它就会想起那几句咒文。', 'note to self: never fire downhill toward the cottage.': '备忘：绝不要朝山下小屋的方向发射。',
+  'then look at the trench.': '然后看看那道沟。', 'me, peering over the edge.': '我，正从边上往下瞧。', 'careful': '小心',
+  'Everything Gone': '全没了', 'honest.': '很老实。', 'The Quiet One': '安静的那个', 'it is NOT quiet.': '它一点也不安静。', 'STAND INSIDE THE BARRIER!!': '站在结界里面！！',
+  '(the barrier is the whole point.)': '（结界才是重点。）', 'hen. outside. somehow fine.': '母鸡。在外面。居然没事。', 'hold it longer and there is no meadow left.': '按得再久一点，草原就一点不剩了。',
+  'meadows dusted:': '化成灰的草原：', 'the lines rise up from the earth first.': '那些线条先从地里升起来。', 'do NOT cast indoors. there is no indoors after.': '千万别在室内施放。放完就没有室内了。',
+  'then press R.': '然后按 R。', 'was here.': '到此一游。', 'LOST: one bucket.': '寻物：水桶一个。', '(see Singularity)': '（见「奇点」）', 'NOT mine.': '不是我的。',
+  '(he will not leave.)': '（他赖着不走。）', 'still on page one.': '还停在第一页。', '(give him time.)': '（给他点时间。）', 'tea. then magic.': '先喝茶。再施法。', '(never the other way.)': '（顺序绝不能反。）',
+};
+
+// ---- how each spell is cast: said whole (on the view), and a step at a time (in the book) ----
+const cap = (s) => s[0].toUpperCase() + s.slice(1);
+/** A spell's casting: its steps, [English, Chinese] each; `sep` what joins them in the English (';' or ','). */
+function cast(sep, ...steps) {
+  WORDS[steps.map(([en]) => en).join(`${sep} `)] = steps.map(([, zh]) => zh).join(sep === ';' ? '；' : '，');
+  for (const [en, zh] of steps) WORDS[`${cap(en)}.`] = `${zh}。`;
+}
+cast(',', ['hold for a ball of it', '按住凝成火球'], ['let go to throw', '松开掷出']);
+cast(',', ['hold for a wider one', '按住让它更宽'], ['let go to throw', '松开掷出']);
+cast(',', ['hold to pour it', '按住倾泻']);
+cast(';', ['hold until it goes', '一直按住直到它发动'], ['let go sooner and it comes to nothing', '提前松开则前功尽弃']);
+cast(',', ['hold it open', '按住让它张开'], ['let go to shut it', '松开让它闭合']);
+cast(',', ['hold to keep it open', '按住让它保持张开'], ['let go to shut it', '松开让它闭合']);
+cast(',', ['hold to lead it', '按住引导它'], ['let go to leave it', '松开任它留下']);
+cast(';', ['hold, and it lifts you', '按住，它会把你托起'], ['look where it should go', '看向它该去的地方'], ['let go to throw it', '松开将它掷出']);
+cast(',', ['hold and look about to write the rings', '按住并环顾四周写下符文之环'], ['let go to raise them', '松开升起岩柱']);
+cast(';', ['hold to gather, let go to drop it', '按住聚集，松开让它落下'], ['the other button, held, draws a way for it to go', '按住另一键，可为它画出行进路线']);
+cast(';', ['hold and turn to stretch it, let go to snap it back', '按住并转身将它拉长，松开让它弹回'], ['the other button: Thin Ice Breaker', '另一键：薄冰碎']);
+cast(';', ['hold to keep the ward before you, let go to leave it standing', '按住让屏障保持在你面前，松开让它留在原地'], ['the other button raises a sphere about you', '另一键在你周围升起一个球形屏障']);
+cast(';', ['hold and look to write the circles, let go to fire them', '按住并移动视线写下法阵，松开发射'], ['the other button: the great one', '另一键：大佐尔特拉克']);
+cast(';', ['press to throw it', '按下掷出'], ['the other button looses a red light that bursts where it strikes', '另一键射出一道命中即炸的红光']);
+cast(';', ['hold to make it, let go to throw', '按住凝聚，松开掷出'], ['hold on for its four lines, and it is unbound, nearly twice the size', '一直按住念完四句咒文，它便解除束缚，体积近乎翻倍']);
+cast(';', ['hold, then press 1 or 2 for the Shrine, 3 for the Open Shrine', '按住，再按 1 或 2 展开御厨子，按 3 展开无壁御厨子'], ['with 4 held, the wheel makes it wider or narrower', '按住 4 时，滚轮可调整领域大小']);
+cast(';', ['click to stop time, drag the line, let go to cut', '点击停止时间，拖出一线，松开即斩'], ['hold the other button for a barrage of black cuts, faster and faster, that drive back what they strike', '按住另一键放出越来越快的黑斩连击，击退命中的目标']);
+cast(';', ['press to stop time, hold to wind it back, press again to let it go', '按下停止时间，按住倒转时间，再按一次恢复流动'], ['the right button, your stand\'s blow', '右键：替身出拳'], ['held, its rush', '按住：替身连打']);
+cast(';', ['hold through the four lines to summon him', '按住直到念完四句咒文，将他召唤出来'], ['let go sooner and nothing comes', '提前松开则什么也不会来'], ['bring him down to make him yours', '击倒他，他便归你所有'], ['once tamed, press - again to switch rituals', '调伏之后，再按 - 可切换仪式']);
+cast(';', ['hold through the three lines to call her', '按住直到念完三句咒文，将她召来'], ['let go sooner and nothing comes', '提前松开则什么也不会来'], ['bring her down before she fells you', '在她击倒你之前击倒她']);
+cast(';', ['hold through the three lines to call him', '按住直到念完三句咒文，将他召来'], ['let go sooner and nothing comes', '提前松开则什么也不会来'], ['strike him hard while he holds his blade up, and it breaks', '趁他高举刀刃时狠狠打他，刀刃就会碎裂']);
+cast(';', ['hold through the three lines to call him', '按住直到念完三句咒文，将他召来'], ['let go sooner and nothing comes', '提前松开则什么也不会来'], ['strike him hard while he has you, while he kneels or while he holds his great club up, and it breaks', '趁他抓住你、跪下或高举巨棒时狠狠打他，棍棒就会碎裂'], ['stand between the rings', '站在光环之间'], ['be out from before the club', '别站在棍棒前面']);
+
+/** What has a number or a name in it: [what it looks like, what it is said as (m: what was found; t: says a piece)]. */
+export const RULES = [
+  [/^The rival is back in (\d+)$/, (m) => `对手将在 ${m[1]} 秒后归来`],
+  [/^Call (.+) again$/, (m, t) => `再次召唤${t(m[1])}`],
+  [/^Quality: (\w+)$/, (m, t) => `画质：${t(m[1])}`],
+  [/^auto \((\w+)\)$/, (m, t) => `自动（${t(m[1])}）`],
+  [/^(\d): (.+)$/, (m, t) => `${m[1]}：${t(m[2])}`],
+  [/^(\d+) of them, so far\.$/, (m) => `目前共 ${m[1]} 个。`],
+  [/^Dash; upward with (.+) held$/, (m) => `冲刺；按住 ${m[1]} 可向上`],
+  [/^(.+), held$/, (m) => `按住 ${m[1]}`],
+  [/^(\S+) tapped$/, (m) => `轻按 ${m[1]}`],
+  [/^(\S+) held$/, (m) => `按住 ${m[1]}`],
+  [/^— (.+)$/, (m, t) => `—— ${t(m[1])}`],
+];

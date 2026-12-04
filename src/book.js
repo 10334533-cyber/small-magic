@@ -31,6 +31,7 @@ import { SIGIL } from './sigil.js';
 import { medallion } from './hud.js';
 import { rng } from './noise.js';
 import { NOTES, FEET } from './notes.js';
+import { t, tongue } from './i18n.js';
 
 const NS = 'http://www.w3.org/2000/svg';
 /** The book is 157 of its own measure across (--u in the page's styles: a hundredth of the window's height, where the window is wide enough for that). Its pages, in that measure. */
@@ -157,6 +158,8 @@ export function createBook({ box: root, spells, bar: bar0, keys = ['1', '2', '3'
   const scrawl = (page, text, x, y, { size = 1.95, rot = 0, c = '', w = 0 } = {}) => {
     const e = put(el('div', `note ${c}${w ? ' wrap' : ''}`, page), x, y, { rot: rot + jit(1.4), w: w || undefined });
     e.style.fontSize = `calc(var(--u) * ${size})`;
+    // (said in the tongue chosen before it is written a word at a time; its words are then left alone: i18n.js)
+    text = t(text); e.dataset.keep = '';
     // (His capitals are a flourish apiece, and a row of them cannot be read. So what he shouts is written large
     // and underlined instead: any run of words in capitals with a long one in it. The short ones stand: NOT, NO.)
     const said = text.split(' '), caps = said.map((word) => { const core = word.replace(/[^A-Za-z]/g, ''); return core.length > 1 && core === core.toUpperCase(); }), loud = said.map(() => false);
@@ -254,7 +257,7 @@ export function createBook({ box: root, spells, bar: bar0, keys = ['1', '2', '3'
     Ls = inked(L, LEFT);
     put(el('div', 'h', L, 'Spells'), 0, 0).style.fontSize = 'calc(var(--u) * 5.2)';
     stroke(Ls, line(0, 6.5, 17, 6.5 + jit(0.25))); stroke(Ls, line(0.6, 7.12, 15.8, 7.05 + jit(0.25)), { w: 0.14 });
-    const count = put(el('div', 'note', L, `${words(n)} of them, so far.`), 0, 2.6, { rot: -2 }), cw = where(count, L).w;
+    const count = put(el('div', 'note', L, `${tongue() === 'en' ? words(n) : n} of them, so far.`), 0, 2.6, { rot: -2 }), cw = where(count, L).w;
     put(count, (leaf === 0 ? 53.4 : 61) - cw, 2.6, { rot: -2 });
     if (leaf === 0) { doodle(L, 'cat', 54.6, -2.2, 7.6, 5); const e = scrawl(L, 'the cat ate one.', 0, 5.9, { size: 1.75, rot: 2, c: 'red' }), w = where(e, L).w; e.style.left = `calc(var(--u) * ${(51.6 - w).toFixed(2)})`; arrow(Ls, 52.2, 6.6, 55.2, 4.9, { c: RED, bend: -0.2 }); }
     for (let k = 0; k < per && leaf * per + k < n; k++) {

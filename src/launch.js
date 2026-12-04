@@ -8,6 +8,7 @@
 // the game's own menu (P, or Esc).
 // Whatever asks for the game by its address goes straight in, as it always did: ?sandbox, ?duel, ?capture (the
 // tools, as ?nopad, ?nosound, ?nomusic and ?asleep are theirs too), ?patch-test (Patch's own test), ?nowizard, ?shot.
+import './i18n.js';
 import { createMenu } from './menu.js';
 import { COFFEE, CREDITS, NAME, coffeePage, copyLink, followPage } from './about.js';
 
