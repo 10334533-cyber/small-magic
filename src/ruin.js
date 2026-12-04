@@ -943,6 +943,24 @@ export async function createRuin({ air, meadow, scene, fx, say, turn, slowCard =
     };
   }
   let halvesNew = false;
+  /** One of the other halves is no more (the last of them takes its place). `whole`: and the piece it was cut from is drawn whole again. */
+  const dropHalf = (i, whole) => {
+    const G = mesh.geometry.attributes, last = halves.length - 1, a = ids.length + i, z = ids.length + last;
+    if (whole) G.aClip.setXYZW(halves[i].src, 0, 0, 0, 0);
+    if (i !== last) {
+      G.aClip.setXYZW(a, G.aClip.getX(z), G.aClip.getY(z), G.aClip.getZ(z), G.aClip.getW(z)); G.aCut.setXYZW(a, G.aCut.getX(z), G.aCut.getY(z), G.aCut.getZ(z), G.aCut.getW(z));
+      G.aLook.setX(a, G.aLook.getX(z)); G.aTint.setXYZ(a, G.aTint.getX(z), G.aTint.getY(z), G.aTint.getZ(z));
+      halves[i] = halves[last];
+    }
+    halves.pop();
+  };
+  /** Those of them that are to go, go: `which(h)` says. Says how many went. */
+  const dropHalves = (which, whole) => {
+    let n = 0;
+    for (let i = halves.length - 1; i >= 0; i--) if (which(halves[i])) { dropHalf(i, whole); n++; }
+    if (n) { const G = mesh.geometry.attributes; G.aClip.needsUpdate = G.aCut.needsUpdate = G.aLook.needsUpdate = G.aTint.needsUpdate = true; mesh.count = ids.length + halves.length; halvesNew = true; }
+    return n;
+  };
   // (where every piece was at the step before the last that has been read back, and at the last: while the steps are
   // longer than a frame, a piece is drawn between the two)
   const snapAP = new Float32Array(ids.length * 3), snapAQ = new Float32Array(ids.length * 4), snapBP = new Float32Array(ids.length * 3), snapBQ = new Float32Array(ids.length * 4), drawP = new Float32Array(ids.length * 3), drawQ = new Float32Array(ids.length * 4);
@@ -1310,6 +1328,11 @@ export async function createRuin({ air, meadow, scene, fx, say, turn, slowCard =
     }
     // (what lay on them is woken, to come down in its turn)
     if (n) { wake(); rouse((lx + hx) / 2, (ly + hy) / 2, (lz + hz) / 2, Math.max(hx - lx, hy - ly, hz - lz) / 2 + 4); }
+    // (and the other half of a piece a cut passed through, where it went with no piece and stayed where it was: when
+    // the piece it was cut from is gone, so is it. They stayed for ever: after a fight in which the world was cut a
+    // few times over, twelve hundred of them, slabs of floors and lengths of wall and signs, a hundred hanging in the
+    // air over where their towers had stood, and no room left for any new one.)
+    if (halves.length) dropHalves((h) => h.host < 0 && pos[h.src * 3 + 2] < -60, true);
   };
   // ---- how far a thing is from a piece. A spell that reaches so far reaches a small piece if its middle is so near; but
   // a wall of the city nine metres long and four floors high has its middle metres from where it is struck, and
@@ -1600,6 +1623,10 @@ export async function createRuin({ air, meadow, scene, fx, say, turn, slowCard =
       holdFar(x, z, r, on = true) { let n = 0; for (let k = 0; k < ids.length; k++) { const body = s.bodies[ids[k]]; if (!body || partOfK[k] || cap[k]) continue; if (Math.hypot(pos[k * 3] - x, -pos[k * 3 + 1] - z) > r) { body.setFixed(on); n++; } } wake(); return n; },
       /** What a piece is (for looking into what goes wrong). */
       what: (k) => { const p = s.pieces[ids[k]]; return `${p.role}/${p.mat}${p.manual ? '/manual' : ''} welds ${s.weldsOf[ids[k]].length} held ${s.weldsOf[ids[k]].filter((i) => s.joints[i]).length}`; },
+      /** For looking into what is left hanging: the other halves of what a cut passed through, each with the piece it was cut from, the piece it goes with (-1: none, it stays where it is) and where it is drawn (the physics' measures); how many companies a cut still holds in the air; and how a piece is held. */
+      get halves() { return halves.map((h, i) => { const e = mesh.instanceMatrix.array, o = (ids.length + i) * 16; return { src: ids[h.src], host: h.host < 0 ? -1 : ids[h.host], at: [e[o + 12], -e[o + 14], e[o + 13]] }; }); },
+      get hung() { return hung.length; },
+      why(id) { const k = kOf.get(id); if (k === undefined) return null; const C = comps[compOf[k]]; return { k, abed: abed[k], calm: calm[k], live: C ? C.live : null, of: C ? C.ks.length : 0, held: Boolean(cap[k]), still: +restFor[k].toFixed(1), left: leftAt[k] ? +(sweepNow - leftAt[k]).toFixed(0) : 0 }; },
       get replay() { return replay; },
       set replay(v) { replay = v; calm.fill(0); },
       // (a tree that stands as it stood when last asked is told of by the same words as then: in the Vale there are
@@ -2037,10 +2064,22 @@ export async function createRuin({ air, meadow, scene, fx, say, turn, slowCard =
         const p = [pos[k * 3], pos[k * 3 + 1], pos[k * 3 + 2]], sd = side(p), r = reachOf(k);
         if (Math.abs(sd) > r - 0.025) return false;
         const up = sd > 0, n = [lv.x, lv.y, lv.z];
-        let host = -1, best = 2.5 ** 2;
-        for (const o of others) { const d = (pos[o * 3] - p[0]) ** 2 + (pos[o * 3 + 1] - p[1]) ** 2 + (pos[o * 3 + 2] - p[2]) ** 2; if (d < best) { best = d; host = o; } }
-        // (its other half would be the upper one, and there is nothing above to carry it: it is left whole)
+        // (the nearest on the other side: within two and a half metres of its middle, or, of a great piece, a wall four
+        // floors high or the slab of a floor, whatever of it comes within the piece's own reach. It was the middle of
+        // each that was measured to, and a great piece's is metres from anything: its other half went with nothing,
+        // and stayed drawn where it was, in the air, when all the tower had come down from under it.)
+        const far = Math.max(2.5, radK[k] + 0.25);
+        let host = -1, best = far;
+        for (const o of others) {
+          const dx = pos[o * 3] - p[0], dy = pos[o * 3 + 1] - p[1], dz = pos[o * 3 + 2] - p[2], most = far + radK[o];
+          if (dx * dx + dy * dy + dz * dz > most * most) continue;
+          const d = nearOf(o, p[0], p[1], p[2]);
+          if (d < best) { best = d; host = o; }
+        }
+        // (its other half would be the upper one, and there is nothing above to carry it: it is left whole. And so is
+        // one whose other half would be left by itself off the ground: only what stands on the ground leaves a stump)
         if (host < 0 && !up) return false;
+        if (host < 0) { const sz = s.pieces[ids[k]].size; local(k, lv.set(0, 0, 1), lv); if (p[2] - (Math.abs(lv.x) * sz[0] + Math.abs(lv.y) * sz[1] + Math.abs(lv.z) * sz[2]) * 0.5 > meadow.ground(p[0], -p[1]) + 1.5) return false; }
         const q = [rot[k * 4], rot[k * 4 + 1], rot[k * 4 + 2], rot[k * 4 + 3]];
         let rp = p, rq = q;
         if (host >= 0) {
@@ -2057,6 +2096,8 @@ export async function createRuin({ air, meadow, scene, fx, say, turn, slowCard =
         halves.push({ src: k, host, rp, rq });
         return true;
       };
+      // (room for these: the halves that went with a piece that is gone, and are drawn nowhere, are struck off)
+      if (halves.length > HALVES - 500) dropHalves((h) => h.host >= 0 && pos[h.host * 3 + 2] < -60, false);
       // The halves. What is above the cut moves as one: it slides along the cut and tips over its far edge, every
       // piece given the velocity of one body turning (so its welds are not wrung); what is below is pressed a little
       // the other way. (Pushed alone it went a few centimetres: the stone's friction takes a metre a second at once.)
