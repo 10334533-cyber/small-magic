@@ -1102,6 +1102,8 @@ export function createBody({ air, data = buildGeometry() }) {
       g.matrixAutoUpdate = false; g.matrixWorldAutoUpdate = false; g.matrixWorld.identity();
       g.frustumCulled = false; g.raycast = () => {}; g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e4); g.visible = false; g.renderOrder = 3;
       g.userData.take = () => { rig.updateMatrixWorld(true); for (let i = 0; i < bones.length; i++) frozen[i].matrixWorld.copy(bones[i].matrixWorld); };
+      /** The shadow as taken, set so far off from where it was taken. */
+      g.userData.shift = (x, y, z) => { for (const o of frozen) { const e = o.matrixWorld.elements; e[12] += x; e[13] += y; e[14] += z; } };
       g.userData.dispose = () => { m.dispose(); skel.dispose(); };
       return g;
     },

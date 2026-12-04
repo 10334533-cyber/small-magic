@@ -2370,7 +2370,7 @@ function createShikigami({ air, world, ruin, fx, fire, scene, camera, walker, en
   // ===================================================================================== shadows of him, left behind
   // When he goes fast (a burst, a thrust, round on himself, through the air) a shadow of him is left where he was, a few
   // times a second, all black, and goes out in a third of a second.
-  const GHOSTS = 7, GHOST_LIFE = 0.34, ghosts = [];
+  const GHOSTS = 14, GHOST_LIFE = 0.34, ghosts = [];
   let ghostT = 0, ghostN = 0;
   function ghostFrame(dt, realDt) {
     if (!body) return;
@@ -2380,14 +2380,15 @@ function createShikigami({ air, world, ruin, fx, fire, scene, camera, walker, en
       ghostT = 0.05;
       if (ghosts.length < GHOSTS) { const g = body.ghost(); scene.add(g); ghosts.push(g); }
       const g = ghosts[ghostN++ % ghosts.length];
-      g.userData.take(); g.userData.t = 0; g.visible = true;
+      g.userData.take(); g.userData.t = 0; g.userData.strong = 0; g.visible = true;
     }
     for (const g of ghosts) {
       if (!g.visible) continue;
       g.userData.t += realDt;
-      const k = g.userData.t / GHOST_LIFE;
+      // (one left along a way he went all at once is there a little longer the further along it: `t` begun below nought)
+      const k = Math.max(0, g.userData.t) / GHOST_LIFE;
       if (k >= 1) { g.visible = false; continue; }
-      g.material.opacity = 0.62 * (1 - k) ** 1.5;
+      g.material.opacity = (g.userData.strong ? 0.82 : 0.62) * (1 - k) ** 1.5;
     }
   }
   function ghostsOff() { for (const g of ghosts) g.visible = false; }
@@ -2435,10 +2436,26 @@ function createShikigami({ air, world, ruin, fx, fire, scene, camera, walker, en
     }
     return null;
   }
-  /** Gone from where he is, and there: a shadow of him left behind, dark thrown off at both ends, and he comes back out of the dark. */
+  /**
+   * Gone from where he is, and there: not as one who was in one place and is in another, but as one gone too fast to
+   * be seen going. Shadows of him are left all along the way between, the one where he stood and six more to where
+   * he comes, each as he was when he went; they go out one after another, from where he was toward where he is, so
+   * that the eye is taken along the way he went; lines of the air drawn after him; dark thrown off at both ends.
+   */
   function flit(to, T) {
-    if (ghosts.length < GHOSTS) { const g = body.ghost(); scene.add(g); ghosts.push(g); }
-    { const g = ghosts[ghostN++ % ghosts.length]; g.userData.take(); g.userData.t = 0; g.visible = true; }
+    // (in time that is stopped, he in it: there is no being somewhere else of a sudden where nothing else moves. He is
+    // seen to go, very fast: rushFrame)
+    if (other.time && other.time.phase !== 'idle') {
+      rush.on = true; rush.t = 0; rush.n = 0; rush.T = T; rush.from.copy(me.pos); rush.to.set(to.x, ground(to.x, to.z), to.z);
+      rush.dur = clamp(rush.from.distanceTo(rush.to) / 105, 0.14, 0.3);
+      vel.set(0, 0, 0); slide.on = false; say('burst', { p: me.pos.clone() });
+      return;
+    }
+    const ghostNew = () => { if (ghosts.length < GHOSTS) { const g = body.ghost(); scene.add(g); ghosts.push(g); } const g = ghosts[ghostN++ % ghosts.length]; g.userData.take(); g.userData.t = 0; g.userData.strong = 1; g.visible = true; return g; };
+    ghostNew();
+    { const fx0 = me.pos.x, fy0 = me.pos.y, fz0 = me.pos.z, ty0 = ground(to.x, to.z), wx = to.x - fx0, wy = ty0 - fy0, wz = to.z - fz0, far = Math.hypot(wx, wy, wz) || 1, N = 6;
+      for (let i = 1; i <= N; i++) { const f = i / (N + 0.6), g = ghostNew(); g.userData.shift(wx * f, ground(fx0 + wx * f, fz0 + wz * f) - fy0, wz * f); g.userData.t = -0.055 * i; }
+      for (let i = 0, n = Math.min(70, 12 + far * 3); i < n; i++) { const f = Math.random(); fx.spawn({ kind: 1, x: fx0 + wx * f + rnd(1), y: ground(fx0 + wx * f, fz0 + wz * f) + 0.5 + 4.8 * Math.random(), z: fz0 + wz * f + rnd(1), vx: (wx / far) * 60, vy: (wy / far) * 60, vz: (wz / far) * 60, life: 0.16 + 0.14 * Math.random(), size: [0.13, 0.02], colour: [0.95, 0.95, 1.1] }); } }
     const dark = (p) => { for (let i = 0; i < 26; i++) { const a = Math.random() * TAU, r = 0.4 + 1.4 * Math.random(); fx.spawn({ kind: 4, x: p.x + Math.cos(a) * r, y: p.y + 0.3 + 5 * Math.random(), z: p.z + Math.sin(a) * r, vx: Math.cos(a) * (2 + 5 * Math.random()), vy: 1 + 4 * Math.random(), vz: Math.sin(a) * (2 + 5 * Math.random()), life: 0.5 + 0.4 * Math.random(), size: [0.16 + 0.2 * Math.random(), 0.05], colour: [0.012, 0.01, 0.02], alpha: 0.85, drag: 1.6, rot: Math.random() * TAU, spin: rnd(8) }); } };
     dark(me.pos);
     me.pos.set(to.x, ground(to.x, to.z), to.z); rootY = me.pos.y; vel.set(0, 0, 0); slide.on = false;
@@ -2447,6 +2464,30 @@ function createShikigami({ air, world, ruin, fx, fire, scene, camera, walker, en
     wasAt.set(me.pos.x, rootY, me.pos.z); going.set(0, 0, 0); SOFT.on = false; trail.length = 0; tipWas = null;
     dark(me.pos); blinkK = 1;
     say('burst', { p: me.pos.clone() });
+  }
+
+  // ---- the same, in time that is stopped: gone there as fast as can be seen, and seen ----
+  // A hundred metres a second: there in a fifth of a second or so, his own. A shadow of him left at every seventh of
+  // the way, lines of the air after him, his feet under him all the while; turned the way he goes, and to them as he
+  // comes.
+  const rush = { on: false, t: 0, dur: 0.2, n: 0, T: null, from: V(), to: V() };
+  function rushFrame(realDt) {
+    rush.t += realDt;
+    const u = Math.min(1, rush.t / rush.dur), e = u * u * (3 - 2 * u), wx = rush.to.x - rush.from.x, wz = rush.to.z - rush.from.z, far = Math.hypot(wx, wz) || 1;
+    me.pos.x = rush.from.x + wx * e; me.pos.z = rush.from.z + wz * e; me.pos.y = ground(me.pos.x, me.pos.z); rootY = me.pos.y; vel.set(0, 0, 0);
+    const T = rush.T, toThem = T ? Math.atan2(T.p.x - me.pos.x, T.p.z - me.pos.z) : yaw, along = Math.atan2(wx, wz);
+    yaw = u < 0.7 ? along : along + wrap(toThem - along) * smooth(u, 0.7, 1);
+    for (const f of feet) { f.at.copy(me.pos).addScaledVector(left(V()), f.k * 0.16 * S); f.at.y = ground(f.at.x, f.at.z); f.t = 1; f.pitch = 0; }
+    while (rush.n < Math.floor(e * 7) && body) {
+      rush.n++;
+      if (ghosts.length < GHOSTS) { const g = body.ghost(); scene.add(g); ghosts.push(g); }
+      const g = ghosts[ghostN++ % ghosts.length]; g.userData.take(); g.userData.t = -0.04 * rush.n; g.userData.strong = 1; g.visible = true;
+    }
+    for (let i = 0; i < 6; i++) fx.spawn({ kind: 1, x: me.pos.x + rnd(1), y: me.pos.y + 0.5 + 4.8 * Math.random(), z: me.pos.z + rnd(1), vx: (-wx / far) * 40, vy: 0, vz: (-wz / far) * 40, life: 0.16 + 0.12 * Math.random(), size: [0.13, 0.02], colour: [0.95, 0.95, 1.1] });
+    if (u >= 1) {
+      rush.on = false; yaw = toThem;
+      wasAt.set(me.pos.x, rootY, me.pos.z); going.set(0, 0, 0); SOFT.on = false; trail.length = 0; tipWas = null;
+    }
   }
 
   // ---- learned to the end, twice over: the stroke his blade leaves ----
@@ -2458,7 +2499,8 @@ function createShikigami({ air, world, ruin, fx, fire, scene, camera, walker, en
   // Two ways of it (`iris`): 'each', every blow of a string leaves one, faint, and takes a fifth more; 'last', only the
   // blow a string ends on, which is added to it for that, leaves one, full, and takes three fifths more.
   let irisMode = (() => { try { return new URLSearchParams(location.search).get('iris') === 'each' ? 'each' : 'last'; } catch { return 'last'; } })();
-  const awake = () => Object.keys(PHENOMENA).filter((k) => adapt.level(k) >= STEPS).length >= 2;
+  // (awake: two things learned to their third step of four, and not only to their end)
+  const awake = () => Object.keys(PHENOMENA).filter((k) => adapt.level(k) >= STEPS - 1).length >= 2;
   const MARKS = 5, MARK_N = 30, MARK_LIFE = 0.62;
   /** (the part of each blow in which the blade is going through: of the blow's length) */
   const CUTTING = { swing: [0.4, 0.66], backhand: [0.25, 0.54], chop: [0.44, 0.6], rise: [0.4, 0.6], whirl: [0.36, 0.72], lunge: [0.36, 0.66], flip: [0.08, 0.5] };
@@ -3417,7 +3459,7 @@ function createShikigami({ air, world, ruin, fx, fire, scene, camera, walker, en
   }
   function manifest(p, faceYaw, mode) {
     me.pos.copy(p); yaw = faceYaw; rootY = p.y; vel.set(0, 0, 0); act = null; air2 = null; order = null;
-    aloft = false; dropJuggle(); spiked.who = null; going.set(0, 0, 0); wasAt.copy(p); SOFT.on = false; loom = 0; stumpY = stumpWant = 0; cutT = -1; scars.length = 0; marksOff(); stainsOff(); blinkK = 0; for (const w of waves) w.on = false; ghostsOff();
+    aloft = false; dropJuggle(); spiked.who = null; going.set(0, 0, 0); wasAt.copy(p); SOFT.on = false; loom = 0; stumpY = stumpWant = 0; cutT = -1; scars.length = 0; marksOff(); stainsOff(); blinkK = 0; rush.on = false; for (const w of waves) w.on = false; ghostsOff();
     for (const f of feet) { f.at.copy(p).addScaledVector(left(V()), f.k * 0.16 * S); f.at.y = ground(f.at.x, f.at.z); f.t = 1; }
     life = LIFE; lifeShown = LIFE; fury = 1; burn = rime = wound = heal = hit = 0; pullK = wringK = squash = squashV = squashHold = moss = 0; gone = 0; adaptPow = 0; adaptBand = 2;
     unbroken();
@@ -3488,6 +3530,7 @@ function createShikigami({ air, world, ruin, fx, fire, scene, camera, walker, en
     get still() { return stillMind; }, set still(v) { stillMind = stillChain = Boolean(v); },
     /** (his mind his own, but no blow run on into another) */
     set single(v) { stillChain = Boolean(v); },
+    get rushing() { return rush.on; },
     get trace() { return { act: act?.kind ?? '', u: act ? act.t / act.dur : 0, st: act?.st ?? '', k: act?.k ?? 0, n: act?.n ?? 0, tempo: act?.tempo ?? 1, aloft, juggle: Boolean(juggle.who), x: me.pos.x, y: rootY, z: me.pos.z, yaw, going: going.length(), ghosts: ghosts.filter((g) => g.visible).length, waves: waves.filter((w) => w.on).length, blade: [blade1.x, blade1.y, blade1.z], hand: P.armR?.at ?? null, awake: awake(), iris: act?.iris ?? 0, finisher: Boolean(act?.finisher), marks: marks.filter((m) => m.on).length, live: Boolean(liveHalf()), limbs: [has('RHand') ? 'blade' : '', has('LHand') ? 'fist' : '', has('RFoot') ? 'foot' : ''].filter(Boolean).join('+'), pieces: sundered.halves.map((h) => ({ up: +(h.C.y + h.P.y - ground(h.C.x + h.P.x, h.C.z + h.P.z)).toFixed(2), far: +Math.hypot(h.P.x, h.P.z).toFixed(2), x: h.P.x, z: h.P.z, live: Boolean(h.live), v: +h.v.length().toFixed(1), stands: Boolean(h.stands), on: Boolean(h.on), seen: h.piece.visible, s: h.s ?? 1 })), cut: sundered.on ? +sundered.t.toFixed(2) : -1 }; },
     /** (for looking into what he is doing) */
     get debug() { return { act: act ? `${act.kind} ${(act.t / act.dur).toFixed(2)}` : '-', air: Boolean(air2), vel: Math.hypot(vel.x, vel.z).toFixed(1), yaw: yaw.toFixed(2), cool: JSON.stringify(coolOf), blade: [blade0.y.toFixed(1), blade1.y.toFixed(1)], fist: fistL.y.toFixed(1), state: mind.state, dist: sense.dist, face: sense.face, slide: slide.on, caught: Boolean(caught), wheel: wheelAngle, wheelWant, prey: prey?.name ?? '', threat: sense.threatLevel, vel2: Math.hypot(vel.x, vel.z), damage: damShown, out: breaks.filter((b) => b.open).length, armOff, mending, fore: body?.fore ?? 1 }; },
@@ -3751,6 +3794,7 @@ function createShikigami({ air, world, ruin, fx, fire, scene, camera, walker, en
       // (and whoever he had in the air is let go; he is on the ground)
       if (phase !== 'fight' && phase !== 'ally') { dropJuggle(); spiked.who = null; if (aloft) { aloft = false; rootY = ground(me.pos.x, me.pos.z); } }
       // (what he has thrown and what he has split goes on, whatever he is doing; and the shadows he has left go out)
+      if (rush.on) rushFrame(realDt);
       waveFrame(dt); scarFrame(); instantFrame(realDt); ghostFrame(dt, realDt);
       if (phase !== 'fight' && phase !== 'ally') { if (marking || marks.some((m) => m.on)) marksOff(); }
       if (body && me.alive) { tmp.copy(me.pos); }
