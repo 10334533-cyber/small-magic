@@ -787,11 +787,12 @@ function createShikigami({ air, world, ruin, fx, fire, scene, camera, walker, en
   // unhurried, the cuts landing on him and closing as fast as they land; the cuts in the air are drawn faint for as
   // long, so that he is what is looked at; and each footfall, and the worst of the cuts, is a frame of two inks. At
   // the end of it he is on them. (`march`: read by main.js for the Shrine's cuts, `marching`.)
-  const MARCH = { lasts: 6.2, pace: 0.3, speed: 3.6, near: 5.5 };
+  const MARCH = { lasts: 7, pace: 0.3, speed: 3.6, near: 5.5 };
   // (the Shrine in either of its kinds, the quick and the slow: where it stands, told each frame it does (`domainAt`). The walk is in both.)
   let domAt = null, domR = 0, domFor = 0;
   const inDomain = () => domFor > 0 && domAt && Math.hypot(me.pos.x - domAt.x, me.pos.z - domAt.z) < domR;
-  const march = { on: false, done: false, t: 0, k: 0, step: 0, cut: 0, away: 0, tear: 0, idle: 0 };
+  // (`last`: how far into its end it is, 0 to 1: the world goes slower yet as he comes near, or as the walk runs out; `hold`: how long that is held after it ends, before the world is let go)
+  const march = { on: false, done: false, t: 0, k: 0, step: 0, cut: 0, away: 0, tear: 0, idle: 0, last: 0, hold: 0 };
   // (the rents the cuts make in him as he walks: eight at once at most, each where he stood (mahoraga-body.js `uTears`),
   // open in a twentieth of a second and closed again half a second after it was made)
   // (between which of his joints, and how far off the line between them: his trunk is broad, his limbs are not)
@@ -823,17 +824,19 @@ function createShikigami({ air, world, ruin, fx, fire, scene, camera, walker, en
     // (a Shrine gone a while: the next one has its walk)
     if (domFor <= 0) { march.away += realDt; if (march.away > 2) march.done = false; } else march.away = 0;
     if (!march.on) {
-      march.k = Math.max(0, march.k - realDt * 2.2);
+      // (the end of it is held a moment, slowest of all, he already on his way; then the world is let go, quickly)
+      if (march.hold > 0) march.hold -= realDt; else { march.k = Math.max(0, march.k - realDt * 2.2); march.last = Math.max(0, march.last - realDt * 2.5); }
       // (Owed to every Shrine from his third step toward it on, the fourth too. And it waits its turn: whatever he is
       // doing is done first, to its end. A blow is not broken off for it, nor a string of them between one and the
       // next, nor the moment he stands planted after one: he has done nothing for a little while when it begins.)
       march.idle = act || air2 || aloft || !mind.ready ? 0 : march.idle + realDt;
       const T = live && !march.done && inDomain() && adapt.level('shrine') >= 3 && !sundered.on && march.idle > 0.4 && !seizedBy ? target() : null;
-      if (T && Math.hypot(T.p.x - me.pos.x, T.p.z - me.pos.z) > MARCH.near + 2) { march.on = true; march.t = 0; march.step = 0.25; march.cut = 0.5; inkFor = 0.11; white = Math.max(white, 0.3); shake = Math.max(shake, 0.9); punch = Math.max(punch, 0.8); say('sever', { p: me.pos.clone() }); }
+      if (T && Math.hypot(T.p.x - me.pos.x, T.p.z - me.pos.z) > MARCH.near + 2) { march.on = true; march.t = 0; march.last = 0; march.hold = 0; march.step = 0.25; march.cut = 0.5; inkFor = 0.11; white = Math.max(white, 0.3); shake = Math.max(shake, 0.9); punch = Math.max(punch, 0.8); say('sever', { p: me.pos.clone() }); }
       return;
     }
     march.t += realDt; march.k = Math.min(1, march.k + realDt * 2.4);
     const T = target(), far = T ? Math.hypot(T.p.x - me.pos.x, T.p.z - me.pos.z) : 0;
+    march.last = Math.max(march.last, smooth(march.t, MARCH.lasts - 1.9, MARCH.lasts), T ? 1 - smooth(far, MARCH.near, MARCH.near + 3.5) : 0);
     // (each footfall: the ground shakes, and one frame in two inks; and now and again the worst of the cuts, drawn across him)
     march.step -= realDt; march.cut -= realDt; march.tear -= realDt;
     // (rents in him, one after another, fast)
@@ -849,7 +852,7 @@ function createShikigami({ air, world, ruin, fx, fire, scene, camera, walker, en
     }
     // (an instant the world is held still in, as the slow Shrine's cuts hold it, is not the end of it)
     if (march.t >= MARCH.lasts || !inDomain() || !T || far < MARCH.near || sundered.on || seizedBy) {
-      march.on = false; march.done = true;
+      march.on = false; march.done = true; march.last = 1; march.hold = 0.55;
       // (the end of it: white, a frame, and he is on them)
       white = Math.max(white, 0.45); inkFor = 0.1; shake = Math.max(shake, 1.2); punch = Math.max(punch, 1);
       // (and not near enough yet: the rest of the way at once)
@@ -3594,7 +3597,7 @@ function createShikigami({ air, world, ruin, fx, fire, scene, camera, walker, en
       if (phase !== 'ritual') fovK = Math.max(0, fovK - realDt * 2);
       white = Math.max(0, white - realDt * 3);
       // (walking through the Shrine: the world all but stopped, and the day gone to black and a dark red)
-      if (march.k > 0) { worldPace = Math.min(worldPace, 1 - (1 - MARCH.pace) * march.k); dark = Math.max(dark, 0.86 * march.k); }
+      if (march.k > 0) { const deep = MARCH.pace - (MARCH.pace - 0.11) * march.last; worldPace = Math.min(worldPace, 1 - (1 - deep) * march.k); dark = Math.max(dark, 0.86 * march.k); }
       pace = Math.min(worldPace, slow > 0 ? 0.08 : 1);
       // (grey, a little blue: the colour gone out of the day, and much of its light)
       tint[0] = 0.27; tint[1] = 0.28; tint[2] = 0.34; tint[3] = phase === 'fight' ? 0.3 : 0.16;
