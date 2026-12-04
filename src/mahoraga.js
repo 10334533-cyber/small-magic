@@ -30,7 +30,7 @@
 import { onlyShown } from './cull.js';
 import * as THREE from 'three';
 import { AIR } from './air.js';
-import { createBody, SCALE, rockGeometry, PIECE_PLANES } from './mahoraga-body.js';
+import { createBody, SCALE, rockGeometry, PIECE_PLANES, REST } from './mahoraga-body.js';
 import { createAdaptation, PHENOMENA, RESIST, STEPS } from './adaptation.js';
 import { createMind, createSenses, WALK, NEAR, BURST, MOVES } from './mahoraga-mind.js';
 import { createStatus, reachOf, segReachOf } from './entities.js';
@@ -788,8 +788,35 @@ function createShikigami({ air, world, ruin, fx, fire, scene, camera, walker, en
   // long, so that he is what is looked at; and each footfall, and the worst of the cuts, is a frame of two inks. At
   // the end of it he is on them. (`march`: read by main.js for the Shrine's cuts, `marching`.)
   const MARCH = { lasts: 6.2, pace: 0.3, speed: 3.6, near: 5.5 };
-  const march = { on: false, done: false, t: 0, k: 0, step: 0, cut: 0, away: 0 };
+  const march = { on: false, done: false, t: 0, k: 0, step: 0, cut: 0, away: 0, tear: 0 };
+  // (the rents the cuts make in him as he walks: eight at once at most, each where he stood (mahoraga-body.js `uTears`),
+  // open in a twentieth of a second and closed again half a second after it was made)
+  // (between which of his joints, and how far off the line between them: his trunk is broad, his limbs are not)
+  const TEAR_AT = [['Spine', 'Upper', 0.15], ['Spine', 'Upper', 0.15], ['Chest', 'Upper', 0.17], ['Hips', 'Spine', 0.13], ['LArm', 'LFore', 0.04], ['RArm', 'RFore', 0.04], ['LFore', 'LHand', 0.03], ['RFore', 'RHand', 0.03], ['LUpLeg', 'LLeg', 0.05], ['RUpLeg', 'RLeg', 0.05], ['Neck', 'Head', 0.05]], TEAR_LASTS = 0.5;
+  const tears = Array.from({ length: 8 }, () => ({ t: 9, p: V(), w: V(0, 1, 0), long: 2, r: 0 }));
+  function tearNow() {
+    // (?notears, for the tools: he is looked at walking with none)
+    if (location.search.includes('notears')) return;
+    const tr = tears.reduce((a, c) => (c.t > a.t ? c : a)), [ja, jb, off] = TEAR_AT[Math.floor(Math.random() * TEAR_AT.length)], A = REST[ja], B = REST[jb];
+    if (!A || !B) return;
+    const at = tmp.copy(A).lerp(B, Math.random());
+    const big = Math.random() < 0.3;
+    // (on his skin, not in the middle of him: before him or behind, out from the line of the bone by about how thick he is
+    // there; a rent runs along his skin, and a hole goes straight through him, front to back)
+    const deep = off > 0.1 ? 0.12 : off + 0.015, side = Math.random() < 0.7 ? 1 : -1;
+    tr.t = 0; tr.p.set(at.x + rnd(off), at.y + rnd(off * 0.6), at.z + side * deep);
+    if (big) tr.w.set(rnd(0.15), rnd(0.15), 1).normalize(); else tr.w.set(Math.random() - 0.5, (Math.random() - 0.5) * 1.4, 0).normalize();
+    tr.long = big ? 5 : 3 + 3.5 * Math.random(); tr.r = big ? 0.05 + 0.04 * Math.random() : 0.028 + 0.02 * Math.random();
+  }
+  function tearsFrame(o) {
+    for (let i = 0; i < 8; i++) {
+      const tr = tears[i];
+      const k = tr.t >= TEAR_LASTS ? 0 : Math.min(1, tr.t / 0.04) * (1 - smooth(tr.t, 0.24, TEAR_LASTS));
+      o.uTears.value[i].set(tr.p.x, tr.p.y, tr.p.z, tr.r * k); o.uTearW.value[i].set(tr.w.x, tr.w.y, tr.w.z, tr.long);
+    }
+  }
   function marchFrame(realDt, live) {
+    for (const tr of tears) tr.t += realDt;
     // (a Shrine gone a while: the next one has its walk)
     if (shrineFor <= 0) { march.away += realDt; if (march.away > 2) march.done = false; } else march.away = 0;
     if (!march.on) {
@@ -801,7 +828,9 @@ function createShikigami({ air, world, ruin, fx, fire, scene, camera, walker, en
     march.t += realDt; march.k = Math.min(1, march.k + realDt * 2.4);
     const T = target(), far = T ? Math.hypot(T.p.x - me.pos.x, T.p.z - me.pos.z) : 0;
     // (each footfall: the ground shakes, and one frame in two inks; and now and again the worst of the cuts, drawn across him)
-    march.step -= realDt; march.cut -= realDt;
+    march.step -= realDt; march.cut -= realDt; march.tear -= realDt;
+    // (rents in him, one after another, fast)
+    if (march.tear <= 0) { march.tear = 0.06 + 0.07 * Math.random(); tearNow(); }
     if (march.step <= 0) { march.step = 0.78; inkFor = Math.max(inkFor, 0.07); shake = Math.max(shake, 0.55); punch = Math.max(punch, 0.35); say('step', { p: me.pos.clone(), w: 1.4, wet: false }); }
     if (march.cut <= 0) {
       march.cut = 0.16 + 0.22 * Math.random();
@@ -3125,7 +3154,7 @@ function createShikigami({ air, world, ruin, fx, fire, scene, camera, walker, en
     { const k = Math.min(1, adapt.turns / 10); o.uGlowCol.value.setRGB(1 - 0.22 * k, 0.86 - 0.02 * k, 0.55 + 0.5 * k); }
     // (walking through the Shrine: pale, lit of himself, against the dark it has made)
     if (glowKick > 0) o.uGlow.value += 1.4 * glowKick;
-    o.uPale.value = march.k;
+    o.uPale.value = march.k; tearsFrame(o);
     if (march.k > 0) { o.uGlow.value += 0.62 * march.k; o.uGlowCol.value.lerp(tmpC.setRGB(1, 0.97, 0.93), march.k); }
     o.uLoyal.value = wild ? 0 : 1;
     // the wheel: over his head, a little behind it, lagging his movements; turning a notch at a time, overshooting and settling

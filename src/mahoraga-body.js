@@ -604,7 +604,7 @@ function material(air, own) {
   gl_Position = projectionMatrix * mvPosition;
   vWorld = wPos.xyz;`);
     s.fragmentShader = AIR + /* glsl */ `
-      uniform vec3 uEmerge; uniform float uHit; uniform float uBurn; uniform float uRime; uniform float uMoss; uniform float uPale; uniform vec3 uPullCol; varying float vUp; varying float vPulled; uniform float uWound; uniform float uHeal; uniform vec2 uAdapt; uniform float uGone; uniform float uGlow; uniform vec3 uGlowCol; uniform float uInk; uniform float uLoyal; uniform vec2 uDam; uniform float uFront; uniform float uPulse; uniform float uArm;
+      uniform vec3 uEmerge; uniform float uHit; uniform float uBurn; uniform float uRime; uniform float uMoss; uniform float uPale; uniform vec4 uTears[8]; uniform vec4 uTearW[8]; uniform vec3 uPullCol; varying float vUp; varying float vPulled; uniform float uWound; uniform float uHeal; uniform vec2 uAdapt; uniform float uGone; uniform float uGlow; uniform vec3 uGlowCol; uniform float uInk; uniform float uLoyal; uniform vec2 uDam; uniform float uFront; uniform float uPulse; uniform float uArm;
       uniform float uCap; uniform vec4 uSeamP; uniform float uSeamK; uniform vec4 uHoleA; uniform vec4 uHoleW; uniform vec4 uCutP[8]; uniform vec4 uCutC[8]; uniform vec2 uCutK[8]; uniform vec4 uStainC[10]; uniform vec4 uStainK[10];
       // (what he is made of under his skin: shadow, black, stirring, a little violet deep in it)
       vec3 shadowIn(vec3 p) { float a = aNoise3(p * 9.0 + vec3(0.0, uNow * 0.35, 0.0)), b = aNoise3(p * 23.0 - vec3(uNow * 0.5, 0.0, 0.0)); return vec3(0.006, 0.005, 0.01) + vec3(0.05, 0.035, 0.09) * pow(a * b, 2.2) * 3.0; }
@@ -618,6 +618,18 @@ function material(air, own) {
   if (uHoleA.w > 0.001) {
     holeD = length(cross(vRest - uHoleA.xyz, uHoleW.xyz)) + (aNoise3(vRest * 31.0) - 0.5) * 0.02;
     if (holeD < uHoleA.w) discard;
+  }
+  // (torn: rents and holes right through him, where the Shrine's cuts land as he walks through it. Each is laid on him
+  // as he stood (uTears: where, and how wide it is now; uTearW: which way it runs, and how much longer than wide), its
+  // edge ragged; it is there in an instant and closed again in half a second. What is seen through one is the inside of
+  // him, dark; its lip is raw.)
+  float tearLip = 0.0;
+  for (int i = 0; i < 8; i++) {
+    float tr = uTears[i].w; if (tr < 0.002) continue;
+    vec3 td = vRest - uTears[i].xyz; float ta = dot(td, uTearW[i].xyz);
+    float tl = length(vec2(ta / uTearW[i].w, length(td - uTearW[i].xyz * ta))) / tr + (aNoise3(vRest * 64.0 + float(i) * 3.1) - 0.5) * 0.55;
+    if (tl < 1.0) discard;
+    tearLip = max(tearLip, 1.0 - smoothstep(1.0, 1.0 + 0.012 / tr, tl));
   }
   // (risen out of shadow: nothing of him under the shadow's face, and what has just come up through it still dripping)
   if (vWorld.y < uEmerge.x) discard;
@@ -830,11 +842,13 @@ function material(air, own) {
     float painted = smoothstep(0.3, 0.12, dot(vCol, vec3(0.3, 0.59, 0.11)));
     float ink = clamp(max(max(outline, crease * 0.92), painted * 0.9), 0.0, 1.0);
     // (the Shrine's own cold is laid over all that stands in it: he is drawn the warmer for it, so that he comes out bone and not blue)
-    vec3 bone = mix(vec3(1.0, 0.7, 0.68), vec3(1.5, 1.0, 0.88), smoothstep(0.4, 0.75, tone)) * tone * 1.75;
+    vec3 bone = mix(vec3(1.0, 0.7, 0.68), vec3(1.5, 1.0, 0.88), smoothstep(0.4, 0.75, tone)) * tone * 1.25;   // (no brighter: past this the Shrine's page turns what is light to its cold blue)
     vec3 pale = mix(bone, vec3(0.03, 0.0, 0.01), ink);
     pale = mix(pale, vec3(1.5, 0.05, 0.04), cut * 0.9);
     lit = mix(lit, pale, uPale);
   }
+  lit = mix(lit, vec3(1.25, 0.03, 0.03), tearLip);
+  if (!gl_FrontFacing && uPale > 0.0) lit = mix(lit, vec3(0.2, 0.0, 0.012), uPale * 0.92);
   gl_FragColor = vec4(lit, 1.0);`);
   };
   m.customProgramCacheKey = () => 'mahoraga';
@@ -903,7 +917,7 @@ export function createBody({ air, data = buildGeometry() }) {
   for (const [n, size] of [['position', 3], ['normal', 3], ['aCol', 3], ['aInfo', 4]]) wgeo.setAttribute(n, new THREE.BufferAttribute(data.wheel[n], size));
 
   const own = {
-    uPull: { value: new THREE.Vector4(0, 0, 0, 0) }, uPullB: { value: new THREE.Vector4(2, 5, 0, 4) }, uPullCol: { value: new THREE.Vector3(0.7, 0.4, 1.5) }, uSquash: { value: new THREE.Vector4(0, 0, 0, 0) }, uWring: { value: new THREE.Vector4(0, 0, 0, 0) }, uMoss: { value: 0 }, uPale: { value: 0 },
+    uPull: { value: new THREE.Vector4(0, 0, 0, 0) }, uPullB: { value: new THREE.Vector4(2, 5, 0, 4) }, uPullCol: { value: new THREE.Vector3(0.7, 0.4, 1.5) }, uSquash: { value: new THREE.Vector4(0, 0, 0, 0) }, uWring: { value: new THREE.Vector4(0, 0, 0, 0) }, uMoss: { value: 0 }, uPale: { value: 0 }, uTears: { value: Array.from({ length: 8 }, () => new THREE.Vector4(0, 0, 0, 0)) }, uTearW: { value: Array.from({ length: 8 }, () => new THREE.Vector4(0, 1, 0, 2)) },
     uEmerge: { value: new THREE.Vector3(-1e4, 0.6, 0) }, uHit: { value: 0 }, uBurn: { value: 0 }, uRime: { value: 0 }, uWound: { value: 0 }, uHeal: { value: 0 },
     uAdapt: { value: new THREE.Vector2(0, 0) }, uGone: { value: 0 }, uGlow: { value: 0.3 }, uGlowCol: { value: new THREE.Color(1.0, 0.86, 0.55) }, uInk: { value: 0 }, uLoyal: { value: 0 },
     uDam: { value: new THREE.Vector2() }, uFront: { value: 2 }, uPulse: { value: 0 }, uArm: { value: 0 }, uSites: { value: SITES.map(() => new THREE.Vector4()) },
