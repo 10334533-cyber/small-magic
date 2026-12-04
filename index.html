@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Small Magic</title>
+    <title>Grimoire Showdown</title>
     <link rel="icon" href="data:," />
     <link rel="preload" as="image" href="ui/cover.webp">
     <style>
@@ -30,7 +30,7 @@
       @keyframes mote { 0% { transform: translate(0, 0) scale(0.6); opacity: 0; } 12% { opacity: var(--o, 0.8); } 50% { transform: translate(var(--x, 2vh), -9vh) scale(1); } 88% { opacity: var(--o, 0.8); } 100% { transform: translate(calc(var(--x, 2vh) * -0.6), -19vh) scale(0.7); opacity: 0; } }
       #front { position: absolute; left: 9vh; top: 13vh; width: min(78vh, 84vw); }
       /* the name: its own lettering, flat and of one colour (ui/logo.webp is only its shape) */
-      .logo { display: block; width: min(70vh, 78vw); aspect-ratio: 1500 / 171; background: #f4dca6; -webkit-mask: url(ui/logo.webp) center / contain no-repeat; mask: url(ui/logo.webp) center / contain no-repeat; filter: drop-shadow(0 0.3vh 1.6vh rgba(10, 7, 22, 0.7)); }
+      .logo { display: block; width: min(46vh, 72vw); aspect-ratio: 1498 / 434; background: #f4dca6; -webkit-mask: url(ui/logo.webp) center / contain no-repeat; mask: url(ui/logo.webp) center / contain no-repeat; filter: drop-shadow(0 0.3vh 1.6vh rgba(10, 7, 22, 0.7)); }
       /* the seven spells, lit one after another as the loading goes */
       #sigil { display: flex; gap: 1.5vh; margin: 6.4vh 0 0 0.4vh; --p: 0.02; }
       #sigil img { width: 5.4vh; height: 5.4vh; opacity: calc(0.2 + 0.8 * clamp(0, (var(--p) - var(--from, 0)) / 0.07, 1)); transform: scale(calc(0.86 + 0.14 * clamp(0, (var(--p) - var(--from, 0)) / 0.07, 1))); transition: opacity 0.8s ease, transform 0.8s cubic-bezier(0.2, 0.7, 0.2, 1.4); filter: drop-shadow(0 0.3vh 0.8vh rgba(10, 7, 22, 0.7)); }
@@ -344,7 +344,7 @@
       <div id="shade"></div>
       <div id="motes"></div>
       <div id="front">
-        <span class="logo" role="img" aria-label="Small Magic"></span>
+        <span class="logo" role="img" aria-label="Grimoire Showdown"></span>
         <div id="sigil"></div>
         <div id="said"><span id="loading">Waking the meadow</span><span id="begin" hidden>Click to begin</span></div>
       </div>

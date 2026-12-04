@@ -70,7 +70,7 @@ import { createKing } from './king.js';
 import { createPenitent } from './penitent.js';
 import { createBook } from './book.js';
 import { CITY, PLACE, VALE, goTo } from './place.js';
-import { COFFEE, CREDITS, coffeePage, copyLink, followPage } from './about.js';
+import { COFFEE, CREDITS, NAME, coffeePage, copyLink, followPage } from './about.js';
 
 const q = new URLSearchParams(location.search);
 // (how much of the meadow this machine is given: quality.js)
@@ -1255,7 +1255,7 @@ if (!capture) {
     toTitle('main');
   };
   const menu = !testing ? createMenu({
-    root: lobby, name: '<span class="logo" role="img" aria-label="Small Magic"></span>', under: duel ? 'a duel of wizards' : 'sorcery, a rival, and four who will not be easy', pages,
+    root: lobby, name: `<span class="logo" role="img" aria-label="${NAME}"></span>`, under: duel ? 'a duel of wizards' : 'spells, a rival, and four bosses', pages,
     hear: (what, l) => { if (l?.do !== 'menus') sound?.cue('menu', { set: SET.menu, what: what === 'choose' && ['practise', 'friend', 'quick'].includes(l?.do) ? 'start' : what }); },
     act: (l) => {
       const act = l.do;

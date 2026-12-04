@@ -12,7 +12,7 @@ import { createMenu } from './menu.js';
 import { COFFEE, CREDITS, NAME, coffeePage, copyLink, followPage } from './about.js';
 
 const STRAIGHT = ['sandbox', 'duel', 'capture', 'patch-test', 'nowizard', 'shot', 'nopad', 'nosound', 'nomusic', 'asleep'];
-const BOSSES = [['mahoraga', 'Mahoraga', 'he learns from whatever he survives'], ['lize', 'Sister Lize', 'the Ember Veil'], ['king', 'Gilgamesh', 'the golden king'], ['briar', 'Brother Ansel', 'the Penitent']];
+const BOSSES = [['mahoraga', 'Mahoraga', 'he adapts to every attack he survives'], ['lize', 'Sister Lize', 'the Ember Veil'], ['king', 'Gilgamesh', 'the golden king'], ['briar', 'Brother Ansel', 'the Penitent']];
 const PLACES = [['meadow', 'The meadow', 'where it began', 'Waking the meadow'], ['vale', 'The Vale', 'two kilometres of country', 'Waking the Vale'], ['shibuya', 'Shibuya by night', 'a city to break', 'Waking Shibuya']];
 const GRADES = ['auto', 'low', 'medium', 'high'];
 const kept = (k, d) => { try { return JSON.parse(localStorage.getItem(k) ?? 'null') ?? d; } catch { return d; } };
@@ -32,21 +32,21 @@ function ask() {
       main: () => ({
         lines: [
           { do: 'boss', text: 'Fight a boss', value: 'four of them' },
-          { do: 'rival', text: 'Rival', value: 'a sorcerer with your own spells' },
-          { do: 'sandbox', text: 'Sandbox', value: 'a target dummy, and every spell' },
+          { do: 'rival', text: 'Rival', value: 'a sorcerer with your spells' },
+          { do: 'sandbox', text: 'Sandbox', value: 'a target dummy and every spell' },
           { do: 'settings', text: 'Settings' },
           { do: 'credits', text: 'Credits' },
           { do: 'follow', text: 'Follow the development' },
           COFFEE && { do: 'coffee', text: 'Buy me a coffee' },
         ],
       }),
-      boss: () => ({ title: 'Fight a boss', text: '<p>Whom</p>', lines: [...BOSSES.map(([k, text, value]) => ({ do: 'foe', foe: k, text, value, on: k === last.boss })), BACK] }),
+      boss: () => ({ title: 'Fight a boss', text: '<p>Choose a boss</p>', lines: [...BOSSES.map(([k, text, value]) => ({ do: 'foe', foe: k, text, value, on: k === last.boss })), BACK] }),
       where: () => ({
-        title: mode === 'boss' ? BOSSES.find(([k]) => k === boss)?.[1] ?? '' : mode === 'rival' ? 'Rival' : 'Sandbox', text: '<p>Where</p>',
+        title: mode === 'boss' ? BOSSES.find(([k]) => k === boss)?.[1] ?? '' : mode === 'rival' ? 'Rival' : 'Sandbox', text: '<p>Choose a map</p>',
         lines: [...PLACES.map(([k, text, value]) => ({ do: 'go', place: k, text, value, on: k === (map0 ?? 'meadow') })), BACK],
       }),
       settings: () => ({
-        title: 'Settings', after: '<p class="small">The controls, and the rest of the settings, are in the game: P, or Esc</p>',
+        title: 'Settings', after: '<p class="small">Controls and more settings are in the pause menu, in game: P or Esc</p>',
         lines: [
           { do: 'sound', text: 'Sound', value: SET.sound ? 'on' : 'off' },
           { do: 'music', text: 'Music', value: SET.music ? 'on' : 'off', off: !SET.sound },
@@ -71,7 +71,7 @@ function ask() {
       done(what);
     };
     const menu = createMenu({
-      root, name: `<span class="logo" role="img" aria-label="${NAME}"></span>`, under: 'sorcery, a rival, and four who will not be easy', pages,
+      root, name: `<span class="logo" role="img" aria-label="${NAME}"></span>`, under: 'spells, a rival, and four bosses', pages,
       marked: (l, page) => { if (!title) return; if (page === 'boss') for (const [k] of BOSSES) make(k); show(page === 'boss' ? l?.foe ?? null : page === 'where' && mode === 'boss' ? boss : null); },
       act: (l, page) => {
         const a = l.do;
