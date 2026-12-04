@@ -637,36 +637,58 @@ function oldSpells(dt) {
   }
 }
 // The frames of an impact. Whatever lands says so for an instant (its `ink`); what is drawn for it is a run of drawings
-// in ink (page.js `inkFrame`: five kinds), as a film of drawings has its impact frames: several, each held about a
-// fourteenth of a second and each drawn afresh, going from the blow's colour and black with cracks, to white with
-// lines of speed, to a burst of white on black, to what is there in black and white and the same turned about. How
-// many, by how great the blow is: two for a flying cut, a dozen for the Explosion. The world goes slower under the
-// greater ones, as a blow that lands holds it. A greater run is not cut short by a lesser blow.
-const INK_RUNS = { tiny: [2, 1], small: [3, 2, 1], light: [2, 1, 4], mid: [3, 3, 2, 1, 4], big: [3, 3, 2, 2, 1, 1, 5, 4], huge: [3, 3, 3, 2, 2, 1, 1, 5, 5, 4, 4, 2] };
-const INK_RANK = { tiny: 0, small: 1, light: 1, mid: 2, big: 3, huge: 4 }, INK_PACE = { tiny: 1, small: 1, light: 1, mid: 0.55, big: 0.35, huge: 0.22 }, INK_HOLD = 1 / 14;
-const inkRun = { list: null, i: 0, t: 0, seed: 1, rank: -1, was: null, pace: 1, at: new THREE.Vector3(), has: false, col: [1, 0.1, 0.05], uv: [0.5, 0.5] };
+// in ink (page.js `inkFrame`: five kinds), as a film of drawings has its impact frames, and moving all through as the
+// world-cutting slash's does: about thirty pictures in half a second, no two alike, the game going on under them at
+// its own pace. Each drawing moves for as long as it is up and the next comes in over it from where the blow landed.
+// Which drawings, in what order, and how many spikes and lines and cracks, by chance each time; how many, by how
+// great the blow. Not every blow has them: one in five of whoever plays' own, by chance, so that they stay a thing
+// seen now and again; every one of the four's and the rival's; the great spells' always; and none at all while a
+// Shrine stands, his walk through it included (there is enough over the view in a Shrine).
+const INK_N = { tiny: 2, small: 3, mid: 5, big: 8, huge: 12 }, INK_RANK = { tiny: 0, small: 1, mid: 2, big: 3, huge: 4 }, INK_LASTS = { tiny: 0.34, small: 0.45, mid: 0.5, big: 0.52, huge: 0.8 }, INK_ODDS = 0.2;
+const inkRun = { list: null, t: 0, H: 0.1, X: 0.04, seed: 1, run: 1, rank: -1, was: null, skip: false, at: new THREE.Vector3(), has: false, col: [1, 0.1, 0.05], uv: [0.5, 0.5] };
 const inkCol = new THREE.Color();
+/** A run of n drawings: dark ones (1, 3, 4) and light ones (2, 5), turned about more often than not, none twice running. */
+function inkList(n) {
+  const out = []; let dark = Math.random() < 0.7;
+  for (let i = 0; i < n; i++) { const pool = dark ? [1, 3, 4] : [2, 5]; let k; do k = pool[Math.floor(Math.random() * pool.length)]; while (k === out[out.length - 1]); out.push(k); if (Math.random() < 0.72) dark = !dark; }
+  return out;
+}
 function inkFrames(by, sign, realDt) {
   const R = inkRun;
+  // (in a Shrine, and all through his walk in one: none. There is enough over the view.)
+  if (domain?.phase === 'live' || domain?.phase === 'finale' || (mahoraga?.marching ?? 0) > 0.02) { by = null; R.list = null; R.rank = -1; }
+  if (!by) R.skip = false;
   if (by && by !== R.was) {
-    const long = impact.long ?? 0.07;
-    const tier = by === 'blast' ? 'huge' : by === 'blue' ? 'big' : by === 'domain' || by === 'time' ? 'light' : by === 'mahoraga' ? ((mahoraga?.marching ?? 0) > 0.05 ? 'small' : 'mid') : by === 'impact' ? (long < 0.05 ? 'tiny' : long < 0.09 ? 'small' : long < 0.13 ? 'mid' : 'big') : 'mid';
-    if (!R.list || INK_RANK[tier] >= R.rank) {
-      R.list = INK_RUNS[tier]; R.i = 0; R.t = 0; R.rank = INK_RANK[tier]; R.seed = 1 + Math.random() * 90; R.pace = INK_PACE[tier];
+    const long = impact.long ?? 0.07, boss = by === 'mahoraga' || (by === 'impact' && impact.sure), always = boss || by === 'blast' || by === 'blue' || by === 'time';
+    const tier = by === 'blast' ? 'huge' : by === 'blue' ? 'big' : by === 'time' ? 'small' : by === 'mahoraga' ? ((mahoraga?.marching ?? 0) > 0.05 ? 'small' : 'mid') : by === 'impact' ? (long < 0.05 ? 'tiny' : long < 0.09 ? 'small' : long < 0.13 ? 'mid' : 'big') : 'mid';
+    if (by === 'domain' || (!always && Math.random() > INK_ODDS)) R.skip = true;
+    else if (!R.list || INK_RANK[tier] >= R.rank) {
+      const n = INK_N[tier];
+      R.list = inkList(n); R.t = 0; R.rank = INK_RANK[tier]; R.seed = 1 + Math.random() * 90; R.run = 1 + Math.random() * 90; R.skip = false;
+      R.H = INK_LASTS[tier] / (n + 0.45); R.X = Math.min(0.45 * R.H, 0.06);
       // (where it landed, and in what colour)
       R.has = true;
       if (by === 'impact') R.at.copy(impact.struck); else if (by === 'blast') R.at.copy(blast.centre); else if (by === 'blue' && blueMoon) R.at.copy(blueMoon.shockAt ?? blueMoon.centre); else if (by === 'mahoraga' && mahoraga?.entity?.alive) { R.at.copy(mahoraga.entity.pos); R.at.y += 3.4; } else R.has = false;
-      const c = by === 'blast' ? [1, 0.36, 0.05] : by === 'domain' ? [1, 0.06, 0.05] : by === 'mahoraga' ? [1, 0.78, 0.25] : by === 'blue' ? [0.22, 0.48, 1] : by === 'time' ? [1, 0.8, 0.35] : null;
+      const c = by === 'blast' ? [1, 0.36, 0.05] : by === 'mahoraga' ? [1, 0.78, 0.25] : by === 'blue' ? [0.22, 0.48, 1] : by === 'time' ? [1, 0.8, 0.35] : null;
       if (c) R.col = c; else { inkCol.set(SPELLS[spells?.selected ?? 0]?.colour ?? '#ff2a14'); R.col = [inkCol.r * 1.2, inkCol.g * 1.2, inkCol.b * 1.2]; }
     }
   }
   R.was = by;
-  if (R.list) { R.t += realDt; while (R.t >= INK_HOLD) { R.t -= INK_HOLD; R.i++; R.seed += 7.31; } if (R.i >= R.list.length) { R.list = null; R.rank = -1; } }
+  if (R.list) { R.t += realDt; if (R.t >= R.X + R.list.length * R.H) { R.list = null; R.rank = -1; } }
   if (R.has && (R.list || by)) { const v = R.at.clone().project(camera); R.uv = v.z < 1 && Math.abs(v.x) < 1.6 && Math.abs(v.y) < 1.6 ? [v.x * 0.5 + 0.5, v.y * 0.5 + 0.5] : [0.5, 0.5]; } else if (!R.has) R.uv = [0.5, 0.5];
-  // (a run of them; or, where the thing goes on being said after its run (time stopped, a domain's black), the one drawing, still)
-  if (R.list) post.inkFrame(R.list[R.i], R.seed, R.i / R.list.length, R.uv[0], R.uv[1], R.col);
-  else if (by) post.inkFrame(sign > 0 ? 4 : 5, 3.7, 2, R.uv[0], R.uv[1], R.col);
+  if (R.list) {
+    const { H, X, list } = R, grows = X / (H + X);
+    // (the first comes in over the game; then each is up its while, the next coming in over the last of it; the last gives way to the game)
+    if (R.t < X) post.inkFrame(0, list[0], R.t / X, 0, (R.t / X) * grows, R.seed - 7.31, R.run, R.uv[0], R.uv[1], R.col);
+    else {
+      const i = Math.min(list.length - 1, Math.floor((R.t - X) / H)), at = R.t - X - i * H, into = at > H - X ? (at - (H - X)) / X : 0;
+      post.inkFrame(list[i], i + 1 < list.length ? list[i + 1] : 0, into, (X + at) / (H + X), into * grows, R.seed + 7.31 * i, R.run, R.uv[0], R.uv[1], R.col);
+    }
+  }
+  // (a thing that goes on being said after its run, as time stopped is: the one drawing, still)
+  else if (by && !R.skip) post.inkFrame(sign > 0 ? 4 : 5, 0, 0, 2, 0, 3.7, 1, R.uv[0], R.uv[1], R.col);
   else post.inkFrame(0);
+  post.clock = performance.now() / 1000;
 }
 // A film's black bars, over and under the view: brought in for a thing that is to be watched while it is played
 // (Mahoraga walking through the Shrine), and taken out after. What is written over the view is put away for as long.
@@ -713,7 +735,7 @@ if (earth) { earth.rival = foeFor('stone', 12); earth.block = (a, b) => !mhOut()
 const sigils = createSigils({ scene }), impact = createImpact();
 if (spells) spells.sigils = sigils;
 if (gojo) gojo.sigils = sigils;
-if (rival) { rival.sigils = sigils; rival.impact = (p, long = 0.06, f) => impact.hit(p, long, f); }
+if (rival) { rival.sigils = sigils; rival.impact = (p, long = 0.06, f) => impact.hit(p, long, f, true); }
 if (earth) earth.impact = (p) => impact.hit(p, 0.06);
 // Melee: Tab goes from spells to the staff and fists and back; its bar takes the spells' place, and the view is
 // from behind while it is in hand (melee.js)
@@ -789,7 +811,7 @@ function letThrowGo() {
 }
 if (life) {
   rival.onHurt = (n, key, gap) => { const t = life.hurt('rival', n, key, gap); if (t >= 15) impact.hit(new THREE.Vector3(rival.feet.x, rival.feet.y + 1.1, rival.feet.z), t >= 40 ? 0.12 : 0.07); };
-  rival.onHurtThem = (n, key, gap) => { const t = life.hurt('you', n, key, gap); if (t > 0) melee?.struck(); if (t >= 15) impact.hit(new THREE.Vector3(walker.feet.x, walker.feet.y + 1.1, walker.feet.z), t >= 40 ? 0.12 : 0.07); };
+  rival.onHurtThem = (n, key, gap) => { const t = life.hurt('you', n, key, gap); if (t > 0) melee?.struck(); if (t >= 15) impact.hit(new THREE.Vector3(walker.feet.x, walker.feet.y + 1.1, walker.feet.z), t >= 40 ? 0.12 : 0.07, 0.5, true); };
   life.onDown = (who) => { if (who === 'rival' && rival.present) rival.toggle(); };
   life.onUp = (who) => { if (who === 'you') { const s = world.start; walker.place(s.x, s.z, s.yaw); walker.vel.set(0, 0, 0); rival.rest(3); } else if (!rival.present) rival.toggle(); };
 }
@@ -975,7 +997,7 @@ function tick(dt) {
   // (a blast all but stops time for the instant it lands)
   // (and the spell of time stops it, and winds it back)
   // (and the Cleave stops it for its instant)
-  const pace = (guardian?.pace ?? 1) * (blueMoon?.pace ?? 1) * (zenith?.pace ?? 1) * (inkRun.list ? inkRun.pace : 1) * clock.pace * blast.pace * hole.pace * time.pace * (cleave?.pace ?? 1) * (giant?.pace ?? 1) * (barrier?.pace ?? 1) * (zoltraak?.pace ?? 1) * (gojo?.pace ?? 1) * (rival?.gojo.pace ?? 1) * (rival?.pace ?? 1) * (melee?.pace ?? 1) * (mahoraga?.pace ?? 1) * (book?.pace ?? 1) * (purple?.pace ?? 1), back = time.back;
+  const pace = (guardian?.pace ?? 1) * (blueMoon?.pace ?? 1) * (zenith?.pace ?? 1) * clock.pace * blast.pace * hole.pace * time.pace * (cleave?.pace ?? 1) * (giant?.pace ?? 1) * (barrier?.pace ?? 1) * (zoltraak?.pace ?? 1) * (gojo?.pace ?? 1) * (rival?.gojo.pace ?? 1) * (rival?.pace ?? 1) * (melee?.pace ?? 1) * (mahoraga?.pace ?? 1) * (book?.pace ?? 1) * (purple?.pace ?? 1), back = time.back;
   // (a singularity opens the eye wider)
   const fovNow = world.fov + (lockon?.fov ?? 0) + hop.fov + hole.fov + (blueMoon?.fov ?? 0) + (zenith?.fov ?? 0) + (doom?.fov ?? 0) + (duel?.fov ?? 0) + (cleave?.fov ?? 0) + (giant?.fov ?? 0) + (purple?.fov ?? 0) + (domain?.fov ?? 0) + (zoltraak?.fov ?? 0) + (gojo?.fov ?? 0) + (rival?.gojo.fov ?? 0) + (rival?.fov ?? 0) + (sky?.fov ?? 0) + (mahoraga?.fov ?? 0) + (lize?.fov ?? 0) + (king?.fov ?? 0) + (briar?.fov ?? 0) + (duel ? 0 : 9 * Math.sin(Math.PI * Math.min(1, hop.t / RULES.dash.takes)));
   if (Math.abs(camera.fov - fovNow) > 0.01) { camera.fov = fovNow; camera.updateProjectionMatrix(); }
@@ -1055,7 +1077,9 @@ function tick(dt) {
   // (whoever plays, seen from behind; whatever a boss has taken it to look at; what a film looks at). It comes in
   // toward that instead: at once when something comes between, and goes out again at its ease when the way is clear.
   {
-    const focus = wide > 0.5 ? wideView.target : free ? free.target : third && me ? eyeAt.position : null;
+    // (a picture taken as a film takes it has chosen its own place, clear of what is built, and is not brought in: brought in past what the Shrine
+    // throws about, it was up against the face of whoever it looked at)
+    const focus = wide > 0.5 ? (wideView.loose ? null : wideView.target) : free ? free.target : third && me ? eyeAt.position : null;
     seeNear = false;
     if (focus) {
       seeWay.copy(camera.position).sub(focus); const far = seeWay.length();
@@ -1113,7 +1137,8 @@ function tick(dt) {
   barrage?.update(dt);
   // (the Shrine standing, its quick cuts all through it: Mahoraga in it is taken to pieces, and put together, again and again)
   if (mahoraga && domain?.phase === 'live' && domain.kind === 'shrine') mahoraga.shrine(domain.centre, domain.radius);
-  if (mahoraga && domain?.phase === 'live' && (domain.kind === 'shrine' || domain.kind === 'classic')) mahoraga.domainAt(domain.centre, domain.radius);
+  // (to its very end: the quick one stands only a few seconds, and its last moments are his walk's too)
+  if (mahoraga && (domain?.phase === 'live' || domain?.phase === 'finale') && (domain.kind === 'shrine' || domain.kind === 'classic')) mahoraga.domainAt(domain.centre, domain.radius);
   // (he walks through it: its cuts in the air are drawn faint for as long, so that he is what is looked at)
   if (domain && (mahoraga?.marching ?? 0) > 0) domain.faint = mahoraga.marching;
   film((mahoraga?.marching ?? 0) > 0.04 && !paused);
@@ -1207,7 +1232,12 @@ function tick(dt) {
   const doomNow = doom && doom.power > 0 ? doom : rival?.doom?.power > 0 ? rival.doom : null;
   if (doomNow && hole.phase === 'idle') post.hole(camera, doomNow.centre, doomNow.radius, doomNow.power, doomNow.blur, doomNow.radius * 4);
   else if (blueMoon && blueMoon.lens > 0 && hole.phase === 'idle') post.hole(camera, blueMoon.centre, blueMoon.radius * 0.75, blueMoon.lens, blueMoon.lensPull, 0, blueMoon.radius * 3); else post.hole(camera, hole.centre, hole.radius, hole.power, hole.blur, hole.reach * 1.05);
-  { const cp = blueMoon?.post.on ? blueMoon.post : mahoraga?.post?.on ? mahoraga.post : cleave?.post; if (cp) post.cleave(cp); }
+  {
+    const cp = blueMoon?.post.on ? blueMoon.post : mahoraga?.post?.on ? mahoraga.post : cleave?.post;
+    // (the Shrine's own cuts have none of the Cleave's instant: no frames of it, no ring written round the view. There is enough over the view in a Shrine.)
+    if (cp && cp === cleave?.post && cp.red > 0.5) { const m = cp.mode, r = cp.ringPower, w = cp.written; cp.mode = 0; cp.ringPower = 0; cp.written = 0; post.cleave(cp); cp.mode = m; cp.ringPower = r; cp.written = w; }
+    else if (cp) post.cleave(cp);
+  }
   post.dust?.(camera, sunNow?.dust.on ? sunNow.dust : blueMoon?.dust);
   post.nova?.(sunNow?.nova);
   post.sear?.(camera, sunNow?.sear, air.uniforms.uNow.value);

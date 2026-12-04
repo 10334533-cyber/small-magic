@@ -792,7 +792,7 @@ function createShikigami({ air, world, ruin, fx, fire, scene, camera, walker, en
   let domAt = null, domR = 0, domFor = 0;
   const inDomain = () => domFor > 0 && domAt && Math.hypot(me.pos.x - domAt.x, me.pos.z - domAt.z) < domR;
   // (`last`: how far into its end it is, 0 to 1: the world goes slower yet as he comes near, or as the walk runs out; `hold`: how long that is held after it ends, before the world is let go)
-  const march = { on: false, done: false, t: 0, k: 0, step: 0, cut: 0, away: 0, tear: 0, idle: 0, last: 0, hold: 0 };
+  const march = { on: false, done: false, t: 0, k: 0, step: 0, cut: 0, away: 0, tear: 0, idle: 0, last: 0, hold: 0, leapt: false };
   // (the rents the cuts make in him as he walks: eight at once at most, each where he stood (mahoraga-body.js `uTears`),
   // open in a twentieth of a second and closed again half a second after it was made)
   // (between which of his joints, and how far off the line between them: his trunk is broad, his limbs are not)
@@ -825,16 +825,19 @@ function createShikigami({ air, world, ruin, fx, fire, scene, camera, walker, en
   // his face, and over his own shoulder at them. One is only taken if the eye there is in nothing built, nothing
   // built stands between it and what it looks at, and the ground does not; else its other side is tried, then
   // another picture; with none to be had the eye is left whoever plays' own.
-  const CAMS = ['profile', 'front', 'shoulder', 'high', 'face', 'behind'], CAM_ZOOM = { profile: [-3, 2], front: [5, 9], shoulder: [3, 7], high: [-1, 4], face: [9, 13], behind: [4, 8] };
+  const CAMS = ['profile', 'front', 'shoulder', 'high', 'face', 'behind'], CAM_ZOOM = { profile: [-6, -2], front: [-2, 2], shoulder: [-1, 3], high: [-4, 0], face: [1, 4], behind: [-2, 2] };
   const cam = { order: [], t: 0, kind: null, side: 1, zoom: 8, ok: false, shots: 0, live: false }, camE = V(), camT = V();
   function camAt(kind, side, T, eye, tgt) {
     const m = me.pos, y = T.p, dx = y.x - m.x, dz = y.z - m.z, d = Math.hypot(dx, dz) || 1, fx = dx / d, fz = dz / d, sx = -fz * side, sz = fx * side, mx = (m.x + y.x) / 2, mz = (m.z + y.z) / 2;
-    if (kind === 'profile') { const off = d * 0.55 + 9; eye.set(mx + sx * off, m.y + 3.2, mz + sz * off); tgt.set(mx, m.y + 2.8, mz); }
-    else if (kind === 'front') { eye.set(m.x + fx * 7.2 + sx * 1.4, m.y + 1.25, m.z + fz * 7.2 + sz * 1.4); tgt.set(m.x, m.y + 4.1, m.z); }
-    else if (kind === 'shoulder') { eye.set(y.x + fx * 4.6 + sx * 1.9, y.y + 2.1, y.z + fz * 4.6 + sz * 1.9); tgt.set(m.x, m.y + 3.6, m.z); }
-    else if (kind === 'high') { eye.set(mx + sx * 8 + fx * 3, m.y + 12, mz + sz * 8 + fz * 3); tgt.set(mx, m.y + 1.5, mz); }
-    else if (kind === 'face') { eye.set(m.x + fx * 5.4 - sx * 1.1, m.y + 4.0, m.z + fz * 5.4 - sz * 1.1); tgt.set(m.x, m.y + 4.45, m.z); }
-    else { eye.set(m.x - fx * 6.5 + sx * 2.4, m.y + 4.8, m.z - fz * 6.5 + sz * 2.4); tgt.set(y.x, y.y + 1.3, y.z); }
+    // (He is near six metres tall: what the eye looks at is his chest and his head, by his own height, and it stands
+    // far enough off for both to be in it. `chest`, `head`: how high those are.)
+    const H = me.height, chest = m.y + H * 0.72, head = m.y + H * 0.9;
+    if (kind === 'profile') { const off = d * 0.55 + 11; eye.set(mx + sx * off, m.y + H * 0.6, mz + sz * off); tgt.set(mx, m.y + H * 0.62, mz); }
+    else if (kind === 'front') { eye.set(m.x + fx * 9 + sx * 1.6, m.y + 1.4, m.z + fz * 9 + sz * 1.6); tgt.set(m.x, chest + 0.3, m.z); }
+    else if (kind === 'shoulder') { eye.set(y.x + fx * 4.6 + sx * 1.9, y.y + 2.1, y.z + fz * 4.6 + sz * 1.9); tgt.set(m.x, chest, m.z); }
+    else if (kind === 'high') { eye.set(mx + sx * 8 + fx * 3, m.y + H + 7, mz + sz * 8 + fz * 3); tgt.set(m.x + (mx - m.x) * 0.5, m.y + H * 0.55, m.z + (mz - m.z) * 0.5); }
+    else if (kind === 'face') { eye.set(m.x + fx * 6.4 - sx * 1.3, head - 0.6, m.z + fz * 6.4 - sz * 1.3); tgt.set(m.x, chest + 0.55, m.z); }
+    else { eye.set(m.x - fx * 7 + sx * 2.6, head + 0.5, m.z - fz * 7 + sz * 2.6); tgt.set(y.x, y.y + 1.6, y.z); }
     eye.y = Math.max(eye.y, ground(eye.x, eye.z) + 0.8);
   }
   function camClear(eye, tgt, strict) {
@@ -863,7 +866,7 @@ function createShikigami({ air, world, ruin, fx, fire, scene, camera, walker, en
         const z = CAM_ZOOM[cam.kind]; cam.zoom = z[0] + (z[1] - z[0]) * Math.random();
         cam.order.splice(k, 1); if (!cam.order.length) cam.order = CAMS.filter((c) => c !== cam.kind);
         // (a cut: the eye is there at once, not carried there through whatever stands between)
-        view.eye.copy(camE); view.target.copy(camT); view.k = 1; cam.live = true;
+        view.eye.copy(camE); view.target.copy(camT); view.k = 1; view.loose = true; cam.live = true;
         break;
       }
       if (!cam.ok) cam.kind = 'none';
@@ -874,22 +877,35 @@ function createShikigami({ air, world, ruin, fx, fire, scene, camera, walker, en
     // (something built come to where the eye is, as what the Shrine has cut flies about: another picture)
     if (ruin?.touches?.(view.eye, 0.5)) { cam.bad = (cam.bad ?? 0) + realDt; if (cam.bad > 0.12) { cam.t = 0; cam.bad = 0; } } else cam.bad = 0;
     // (drawn in a little, all through each)
-    cam.zoom += realDt * 0.9;
+    cam.zoom += realDt * 0.35;
     return true;
   }
   function marchFrame(realDt, live) {
     for (const tr of tears) tr.t += realDt;
     // (a Shrine gone a while: the next one has its walk)
-    if (domFor <= 0) { march.away += realDt; if (march.away > 2) march.done = false; } else march.away = 0;
+    if (domFor <= 0) { march.away += realDt; if (march.away > 2) { march.done = false; march.leapt = false; } } else march.away = 0;
     if (!march.on) {
       // (the end of it is held a moment, slowest of all, he already on his way; then the world is let go, quickly)
       if (march.hold > 0) march.hold -= realDt; else { march.k = Math.max(0, march.k - realDt * 2.2); march.last = Math.max(0, march.last - realDt * 2.5); }
       // (Owed to every Shrine from his third step toward it on, the fourth too. And it waits its turn: whatever he is
       // doing is done first, to its end. A blow is not broken off for it, nor a string of them between one and the
       // next, nor the moment he stands planted after one: he has done nothing for a little while when it begins.)
-      march.idle = act || air2 || aloft || !mind.ready ? 0 : march.idle + realDt;
-      const T = live && !march.done && inDomain() && adapt.level('shrine') >= 3 && !sundered.on && march.idle > 0.4 && !seizedBy ? target() : null;
-      if (T && Math.hypot(T.p.x - me.pos.x, T.p.z - me.pos.z) > MARCH.near + 2) { march.on = true; march.t = 0; march.last = 0; march.hold = 0; cam.order = CAMS.slice().sort(() => Math.random() - 0.5); cam.kind = null; cam.t = 0; cam.shots = 0; march.step = 0.25; march.cut = 0.5; inkFor = 0.11; white = Math.max(white, 0.3); shake = Math.max(shake, 0.9); punch = Math.max(punch, 0.8); say('sever', { p: me.pos.clone() }); }
+      march.idle = act || air2 || aloft ? 0 : march.idle + realDt;
+      const T = live && !march.done && inDomain() && adapt.level('shrine') >= 3 && !sundered.on && march.idle > 0.25 && !seizedBy ? target() : null;
+      // (Too near them for a walk, which is where he mostly is: he goes back from them in one leap first, once, as far
+      // as the Shrine has room for; and the walk begins when he has landed.)
+      if (T && !march.leapt && Math.hypot(T.p.x - me.pos.x, T.p.z - me.pos.z) <= MARCH.near + 2) {
+        march.leapt = true;
+        let dx = me.pos.x - T.p.x, dz = me.pos.z - T.p.z; const d = Math.hypot(dx, dz) || 1; dx /= d; dz /= d;
+        let best = null, room = -1;
+        for (const a of [0, 0.7, -0.7, 1.4, -1.4, 2.4, -2.4, Math.PI]) {
+          const c = Math.cos(a), s2 = Math.sin(a), x = T.p.x + (dx * c - dz * s2) * 16, z = T.p.z + (dx * s2 + dz * c) * 16;
+          const inside = domR - Math.hypot(x - domAt.x, z - domAt.z), fits = Math.hypot(x - world.home[0], z - world.home[1]) < world.edge - 4 && Math.abs(ground(x, z) - me.pos.y) < 4 && !ruin?.touches?.(tmp.set(x, ground(x, z) + 2.5, z), 2.2);
+          if (fits && inside > 3 && inside > room) { room = inside; best = [x, z]; if (a === 0) break; }
+        }
+        if (best) { leapTo(V(best[0], 0, best[1]), 0.85); march.idle = 0; return; }
+      }
+      if (T && Math.hypot(T.p.x - me.pos.x, T.p.z - me.pos.z) > MARCH.near + 2) { march.on = true; march.t = 0; march.last = 0; march.hold = 0; inkFor = 0; cam.order = CAMS.slice().sort(() => Math.random() - 0.5); cam.kind = null; cam.t = 0; cam.shots = 0; march.step = 0.25; march.cut = 0.5; white = Math.max(white, 0.3); shake = Math.max(shake, 0.9); punch = Math.max(punch, 0.8); say('sever', { p: me.pos.clone() }); }
       return;
     }
     march.t += realDt; march.k = Math.min(1, march.k + realDt * 2.4);
@@ -899,7 +915,7 @@ function createShikigami({ air, world, ruin, fx, fire, scene, camera, walker, en
     march.step -= realDt; march.cut -= realDt; march.tear -= realDt;
     // (rents in him, one after another, fast)
     if (march.tear <= 0) { march.tear = 0.06 + 0.07 * Math.random(); tearNow(); }
-    if (march.step <= 0) { march.step = 0.78; inkFor = Math.max(inkFor, 0.07); shake = Math.max(shake, 0.55); punch = Math.max(punch, 0.35); say('step', { p: me.pos.clone(), w: 1.4, wet: false }); }
+    if (march.step <= 0) { march.step = 0.78; shake = Math.max(shake, 0.55); punch = Math.max(punch, 0.35); say('step', { p: me.pos.clone(), w: 1.4, wet: false }); }
     if (march.cut <= 0) {
       march.cut = 0.16 + 0.22 * Math.random();
       const p = tmp.set(me.pos.x + rnd(0.9), me.pos.y + 0.8 + 4.6 * Math.random(), me.pos.z + rnd(0.9)), n = tmp2.set(Math.random() - 0.5, (Math.random() - 0.5) * 1.3, Math.random() - 0.5).normalize();
@@ -912,7 +928,7 @@ function createShikigami({ air, world, ruin, fx, fire, scene, camera, walker, en
     if (march.t >= MARCH.lasts || !inDomain() || !T || far < MARCH.near || sundered.on || seizedBy) {
       march.on = false; march.done = true; march.last = 1; march.hold = 0.55;
       // (the end of it: white, a frame, and he is on them)
-      white = Math.max(white, 0.45); inkFor = 0.1; shake = Math.max(shake, 1.2); punch = Math.max(punch, 1);
+      white = Math.max(white, 0.45); shake = Math.max(shake, 1.2); punch = Math.max(punch, 1);
       // (and not near enough yet: the rest of the way at once)
       if (live && T && far > NEAR + BURST.least && inDomain() && !sundered.on && !seizedBy && !act) begin('burst');
     }
@@ -3656,7 +3672,7 @@ function createShikigami({ air, world, ruin, fx, fire, scene, camera, walker, en
       lockK = wantLock;
       // (walking through the Shrine: the eye is taken for it, where it can be)
       if ((march.on || march.hold > 0) && marchCam(realDt)) wantView = 1;
-      else if (cam.live) { cam.live = false; view.k = 0; }
+      else if (cam.live) { cam.live = false; view.k = 0; view.loose = false; }
       viewWant = wantView;
       view.k += (viewWant - view.k) * Math.min(1, realDt * (viewWant > view.k ? 6 : 2.2));
       if (view.k < 0.002) view.k = 0;

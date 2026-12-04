@@ -842,7 +842,7 @@ function material(air, own) {
     float painted = smoothstep(0.3, 0.12, dot(vCol, vec3(0.3, 0.59, 0.11)));
     float ink = clamp(max(max(outline, crease * 0.92), painted * 0.9), 0.0, 1.0);
     // (the Shrine's own cold is laid over all that stands in it: he is drawn the warmer for it, so that he comes out bone and not blue)
-    vec3 bone = mix(vec3(1.0, 0.7, 0.68), vec3(1.5, 1.0, 0.88), smoothstep(0.4, 0.75, tone)) * tone * 1.25;   // (no brighter: past this the Shrine's page turns what is light to its cold blue)
+    vec3 bone = mix(vec3(1.0, 0.7, 0.68), vec3(1.5, 1.0, 0.88), smoothstep(0.4, 0.75, tone)) * tone * 1.3;   // (no brighter: past this the Shrine's page turns what is light to its cold blue)
     vec3 pale = mix(bone, vec3(0.03, 0.0, 0.01), ink);
     pale = mix(pale, vec3(1.5, 0.05, 0.04), cut * 0.9);
     lit = mix(lit, pale, uPale);

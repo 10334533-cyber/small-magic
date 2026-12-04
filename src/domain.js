@@ -219,7 +219,7 @@ function createShrine({ air, world, fx, ruin, scene, camera, cleave, heard, stri
         // (an empty place, written -99 when all was put away, is nothing)
         on *= step(-50.0, aT.x) * step(0.0, aT.y);
         // (when something in it is to be looked at and not they: all but one in twenty-five of them are not drawn, which ones settled by when each was made; the great ones always are)
-        on *= max(step(1.45, aW), step(fract(sin(aT.x * 91.73 + aA.x * 3.17 + aA.z * 1.31) * 43758.5453), 1.0 - 0.96 * uFaint));
+        on *= max(step(1.45, aW), step(fract(sin(aT.x * 91.73 + aA.x * 3.17 + aA.z * 1.31) * 43758.5453), 1.0 - 0.985 * uFaint));
         vec3 p = mix(aA, aA + (aB - aA) * head, position.x);
         vec3 across = normalize(cross(aB - aA + 1e-4, cameraPosition - p));
         // (a blade's line, not a lens: thin, drawn to a point at either end)
@@ -258,7 +258,7 @@ function createShrine({ air, world, fx, ruin, scene, camera, cleave, heard, stri
         float head = clamp(age / 0.035, 0.0, 1.0), on = step(0.0, age) * (1.0 - smoothstep(0.35, 1.0, u)) * step(u, 1.0);
         on *= step(-50.0, aT.x) * step(0.0, aT.y);
         // (when something in it is to be looked at and not they: all but one in twenty-five of them are not drawn, which ones settled by when each was made; the great ones always are)
-        on *= max(step(1.45, aW), step(fract(sin(aT.x * 91.73 + aA.x * 3.17 + aA.z * 1.31) * 43758.5453), 1.0 - 0.96 * uFaint));
+        on *= max(step(1.45, aW), step(fract(sin(aT.x * 91.73 + aA.x * 3.17 + aA.z * 1.31) * 43758.5453), 1.0 - 0.985 * uFaint));
         vec3 a = aA, b = aB; a.y = 2.0 * levelAt(a.xz) - a.y; b.y = 2.0 * levelAt(b.xz) - b.y;
         vec3 p = mix(a, a + (b - a) * head, position.x);
         // (in water that is never quite still)
@@ -510,7 +510,7 @@ function createShrine({ air, world, fx, ruin, scene, camera, cleave, heard, stri
     update(dt, realDt, eye, held = false, feet = null) {
       if (held) { dt = 0; realDt = 0; }
       clock += dt; cuts.material.uniforms.uNowCut.value = clock;
-      { const u = cuts.material.uniforms.uFaint; u.value += (faintWant - u.value) * Math.min(1, realDt * (faintWant > u.value ? 1.1 : 2.5)); faintWant = 0; }
+      { const u = cuts.material.uniforms.uFaint; u.value += (faintWant - u.value) * Math.min(1, realDt * (faintWant > u.value ? 5 : 2.5)); faintWant = 0; }
       shake = 0; light.power = 0;
       flash = Math.max(0, flash - realDt * 6);
       white = Math.max(0, white - realDt * 3);
