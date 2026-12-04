@@ -636,6 +636,38 @@ function oldSpells(dt) {
     }
   }
 }
+// The frames of an impact. Whatever lands says so for an instant (its `ink`); what is drawn for it is a run of drawings
+// in ink (page.js `inkFrame`: five kinds), as a film of drawings has its impact frames: several, each held about a
+// fourteenth of a second and each drawn afresh, going from the blow's colour and black with cracks, to white with
+// lines of speed, to a burst of white on black, to what is there in black and white and the same turned about. How
+// many, by how great the blow is: two for a flying cut, a dozen for the Explosion. The world goes slower under the
+// greater ones, as a blow that lands holds it. A greater run is not cut short by a lesser blow.
+const INK_RUNS = { tiny: [2, 1], small: [3, 2, 1], light: [2, 1, 4], mid: [3, 3, 2, 1, 4], big: [3, 3, 2, 2, 1, 1, 5, 4], huge: [3, 3, 3, 2, 2, 1, 1, 5, 5, 4, 4, 2] };
+const INK_RANK = { tiny: 0, small: 1, light: 1, mid: 2, big: 3, huge: 4 }, INK_PACE = { tiny: 1, small: 1, light: 1, mid: 0.55, big: 0.35, huge: 0.22 }, INK_HOLD = 1 / 14;
+const inkRun = { list: null, i: 0, t: 0, seed: 1, rank: -1, was: null, pace: 1, at: new THREE.Vector3(), has: false, col: [1, 0.1, 0.05], uv: [0.5, 0.5] };
+const inkCol = new THREE.Color();
+function inkFrames(by, sign, realDt) {
+  const R = inkRun;
+  if (by && by !== R.was) {
+    const long = impact.long ?? 0.07;
+    const tier = by === 'blast' ? 'huge' : by === 'blue' ? 'big' : by === 'domain' || by === 'time' ? 'light' : by === 'mahoraga' ? ((mahoraga?.marching ?? 0) > 0.05 ? 'small' : 'mid') : by === 'impact' ? (long < 0.05 ? 'tiny' : long < 0.09 ? 'small' : long < 0.13 ? 'mid' : 'big') : 'mid';
+    if (!R.list || INK_RANK[tier] >= R.rank) {
+      R.list = INK_RUNS[tier]; R.i = 0; R.t = 0; R.rank = INK_RANK[tier]; R.seed = 1 + Math.random() * 90; R.pace = INK_PACE[tier];
+      // (where it landed, and in what colour)
+      R.has = true;
+      if (by === 'impact') R.at.copy(impact.struck); else if (by === 'blast') R.at.copy(blast.centre); else if (by === 'blue' && blueMoon) R.at.copy(blueMoon.shockAt ?? blueMoon.centre); else if (by === 'mahoraga' && mahoraga?.entity?.alive) { R.at.copy(mahoraga.entity.pos); R.at.y += 3.4; } else R.has = false;
+      const c = by === 'blast' ? [1, 0.36, 0.05] : by === 'domain' ? [1, 0.06, 0.05] : by === 'mahoraga' ? [1, 0.78, 0.25] : by === 'blue' ? [0.22, 0.48, 1] : by === 'time' ? [1, 0.8, 0.35] : null;
+      if (c) R.col = c; else { inkCol.set(SPELLS[spells?.selected ?? 0]?.colour ?? '#ff2a14'); R.col = [inkCol.r * 1.2, inkCol.g * 1.2, inkCol.b * 1.2]; }
+    }
+  }
+  R.was = by;
+  if (R.list) { R.t += realDt; while (R.t >= INK_HOLD) { R.t -= INK_HOLD; R.i++; R.seed += 7.31; } if (R.i >= R.list.length) { R.list = null; R.rank = -1; } }
+  if (R.has && (R.list || by)) { const v = R.at.clone().project(camera); R.uv = v.z < 1 && Math.abs(v.x) < 1.6 && Math.abs(v.y) < 1.6 ? [v.x * 0.5 + 0.5, v.y * 0.5 + 0.5] : [0.5, 0.5]; } else if (!R.has) R.uv = [0.5, 0.5];
+  // (a run of them; or, where the thing goes on being said after its run (time stopped, a domain's black), the one drawing, still)
+  if (R.list) post.inkFrame(R.list[R.i], R.seed, R.i / R.list.length, R.uv[0], R.uv[1], R.col);
+  else if (by) post.inkFrame(sign > 0 ? 4 : 5, 3.7, 2, R.uv[0], R.uv[1], R.col);
+  else post.inkFrame(0);
+}
 // A film's black bars, over and under the view: brought in for a thing that is to be watched while it is played
 // (Mahoraga walking through the Shrine), and taken out after. What is written over the view is put away for as long.
 const film = (() => {
@@ -943,7 +975,7 @@ function tick(dt) {
   // (a blast all but stops time for the instant it lands)
   // (and the spell of time stops it, and winds it back)
   // (and the Cleave stops it for its instant)
-  const pace = (guardian?.pace ?? 1) * (blueMoon?.pace ?? 1) * (zenith?.pace ?? 1) * clock.pace * blast.pace * hole.pace * time.pace * (cleave?.pace ?? 1) * (giant?.pace ?? 1) * (barrier?.pace ?? 1) * (zoltraak?.pace ?? 1) * (gojo?.pace ?? 1) * (rival?.gojo.pace ?? 1) * (rival?.pace ?? 1) * (melee?.pace ?? 1) * (mahoraga?.pace ?? 1) * (book?.pace ?? 1) * (purple?.pace ?? 1), back = time.back;
+  const pace = (guardian?.pace ?? 1) * (blueMoon?.pace ?? 1) * (zenith?.pace ?? 1) * (inkRun.list ? inkRun.pace : 1) * clock.pace * blast.pace * hole.pace * time.pace * (cleave?.pace ?? 1) * (giant?.pace ?? 1) * (barrier?.pace ?? 1) * (zoltraak?.pace ?? 1) * (gojo?.pace ?? 1) * (rival?.gojo.pace ?? 1) * (rival?.pace ?? 1) * (melee?.pace ?? 1) * (mahoraga?.pace ?? 1) * (book?.pace ?? 1) * (purple?.pace ?? 1), back = time.back;
   // (a singularity opens the eye wider)
   const fovNow = world.fov + (lockon?.fov ?? 0) + hop.fov + hole.fov + (blueMoon?.fov ?? 0) + (zenith?.fov ?? 0) + (doom?.fov ?? 0) + (duel?.fov ?? 0) + (cleave?.fov ?? 0) + (giant?.fov ?? 0) + (purple?.fov ?? 0) + (domain?.fov ?? 0) + (zoltraak?.fov ?? 0) + (gojo?.fov ?? 0) + (rival?.gojo.fov ?? 0) + (rival?.fov ?? 0) + (sky?.fov ?? 0) + (mahoraga?.fov ?? 0) + (lize?.fov ?? 0) + (king?.fov ?? 0) + (briar?.fov ?? 0) + (duel ? 0 : 9 * Math.sin(Math.PI * Math.min(1, hop.t / RULES.dash.takes)));
   if (Math.abs(camera.fov - fovNow) > 0.01) { camera.fov = fovNow; camera.updateProjectionMatrix(); }
@@ -1142,7 +1174,8 @@ function tick(dt) {
   post.shrine?.(camera, domain && domain.grade > 0.003 ? { k: domain.grade, C: domain.centre, R: domain.radius, wet: domain.wet, now: domain.clock } : null);
   if (domain) chant?.drive(domain, sound ? sound.quiet : true, dt);
   post.pyre(camera, lize?.frame ?? king?.frame ?? briar?.frame ?? null);
-  post.ink = blast.ink !== 0 ? blast.ink : domain?.ink ? domain.ink : mahoraga?.ink ? mahoraga.ink : blueMoon && blueMoon.ink !== 0 ? blueMoon.ink : gojo?.ink ? gojo.ink : rival?.gojo.ink ? rival.gojo.ink : impact.ink ? impact.ink : zInk !== 0 ? zInk : time.ink; post.wave = time.wave; post.rewind = Math.max(time.streak, mahoraga?.blur ?? 0); post.white = Math.max(blast.white, blueMoon?.white ?? 0, zenith?.white ?? 0, doom?.white ?? 0, rival?.doom?.white ?? 0, rival?.zenith?.white ?? 0, hole.white, twister.white, time.white, duel?.white ?? 0, purple?.white ?? 0, domain?.white ?? 0, zoltraak?.white ?? 0, rival?.zoltraak.white ?? 0, gojo?.white ?? 0, rival?.gojo.white ?? 0, rival?.white ?? 0, mahoraga?.white ?? 0, lize?.white ?? 0, king?.white ?? 0, briar?.white ?? 0); const sunNow = zenith?.busy ? zenith : rival?.zenith?.busy ? rival.zenith : zenith;
+  const inkBy = blast.ink !== 0 ? 'blast' : domain?.ink ? 'domain' : mahoraga?.ink ? 'mahoraga' : blueMoon && blueMoon.ink !== 0 ? 'blue' : gojo?.ink ? 'gojo' : rival?.gojo.ink ? 'gojo' : impact.ink ? 'impact' : zInk !== 0 ? 'zoltraak' : time.ink ? 'time' : null;
+  inkFrames(inkBy, inkBy === 'time' ? time.ink : inkBy === 'domain' ? domain.ink : 1, dt); post.wave = time.wave; post.rewind = Math.max(time.streak, mahoraga?.blur ?? 0); post.white = Math.max(blast.white, blueMoon?.white ?? 0, zenith?.white ?? 0, doom?.white ?? 0, rival?.doom?.white ?? 0, rival?.zenith?.white ?? 0, hole.white, twister.white, time.white, duel?.white ?? 0, purple?.white ?? 0, domain?.white ?? 0, zoltraak?.white ?? 0, rival?.zoltraak.white ?? 0, gojo?.white ?? 0, rival?.gojo.white ?? 0, rival?.white ?? 0, mahoraga?.white ?? 0, lize?.white ?? 0, king?.white ?? 0, briar?.white ?? 0); const sunNow = zenith?.busy ? zenith : rival?.zenith?.busy ? rival.zenith : zenith;
   post.blaze = Math.max(blast.blaze * (1 - 0.88 * time.on), sunNow?.blaze ?? 0);
   if (guardian) letThrowGo();
   if (guardian) { const timeIn = SPELLS[spells?.selected ?? 0]?.key === 'time'; const lk = new THREE.Vector3(); camera.getWorldDirection(lk); guardian.update(dt, { show: timeIn || guardian.standOn || (time && time.phase !== 'idle'), alt: (guardian.standOn ? Boolean(spells?.buttons.alt) : timeIn && Boolean(spells?.alt)) && !paused, down: guardian.standOn && Boolean(spells?.buttons.down) && !paused, cancel: guardian.standOn && Boolean(spells?.buttons.alt) && !paused, feet: walker.feet, look: lk, camera }); }
@@ -1189,7 +1222,7 @@ function tick(dt) {
 // (the measuring tools were written for a figure seen from behind: these are the same handles on one seen from within)
 const head = new THREE.Vector3();
 const lab = window.lab = {
-  SPELLS, lockon, life,
+  SPELLS, lockon, life, impact,
   grade, regrade, giant, zenith, doom, rival, golem, grid, THREE, camera, input, post, renderer, scene, timings, world, walker, clock, air, fx, fire, flames, spells, ruin, blast, hole, twister, time, guardian, blueMoon, earth, mahoraga, lize, king, briar, entities, book, summoner: player, wizard: other, me, drill, duel, net, set third(v) { third = Boolean(v); }, get third() { return third; }, way: world.way, heightAt: world.ground, ground: world.ground, counts: world.counts,
   player: walker,
   follow: { get yaw() { return walker.yaw; }, set yaw(v) { walker.yaw = v; }, get pitch() { return walker.pitch; }, set pitch(v) { walker.pitch = v; }, want: 0, distance: 0, pivot: new THREE.Vector3() },

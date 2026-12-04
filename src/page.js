@@ -17,11 +17,11 @@ export function createPage(renderer, samples = 4) {
   scene.depthTexture = new THREE.DepthTexture(size.x, size.y, THREE.UnsignedIntType);
   const print = new THREE.ShaderMaterial({
     glslVersion: THREE.GLSL3, depthTest: false, depthWrite: false,
-    uniforms: { uSear: { value: new THREE.Vector4(0.5, 0.5, 0, 0) }, uSearB: { value: new THREE.Vector4(0, 0, 0, 0) }, uNova: { value: new THREE.Vector4(0, 0, 0, 0) }, uNovaAt: { value: new THREE.Vector3(0.5, 0.5, 0.1) }, uPyre: { value: new THREE.Vector4(0.5, 0.5, 0, 1) }, uPyreA: { value: new THREE.Vector3(0.44, 0.03, 0.0) }, uPyreB: { value: new THREE.Vector3(1.0, 0.42, 0.04) }, uPyreC: { value: new THREE.Vector3(1.0, 0.86, 0.32) }, uSky: { value: new THREE.Vector4() }, uSkyDir: { value: new THREE.Vector4() }, uSkyCrack: { value: new THREE.Vector4() }, uSkyCrO: { value: new THREE.Vector4() }, uSkyCrU: { value: new THREE.Vector4(1, 0, 0, 1) }, uSkyCrV: { value: new THREE.Vector4(0, 1, 0, 0) }, uSkyInvVP: { value: new THREE.Matrix4() }, uSkyCam: { value: new THREE.Vector3() }, uSkyFwd: { value: new THREE.Vector3(0, 0, -1) }, uSkyWd: { value: new THREE.Vector4(0, 1, 0, 1) }, uSkyWf: { value: new THREE.Vector3(1, 1, 0) }, uCloth: { value: new THREE.Vector4(0, 0, 0, 30) }, uClothB: { value: new THREE.Vector4() }, uClothFold: { value: new THREE.Vector4() }, uClothInvVP: { value: new THREE.Matrix4() }, uClothCam: { value: new THREE.Vector3() }, uSkyB: { value: new THREE.Vector4() }, uSkyPath: { value: Array.from({ length: 64 }, () => new THREE.Vector2()) }, uSkyPathW: { value: new Float32Array(64) }, uQuake: { value: new THREE.Vector4() }, uSkyZ: { value: new THREE.Vector4(1, 1, 1, 0) }, uSkyNF: { value: new THREE.Vector2(0.12, 1000) }, tDrawn: { value: scene.texture }, tDepth: { value: scene.depthTexture }, uSize: { value: size.clone() }, uSunUv: { value: new THREE.Vector3() }, uSunCol: { value: new THREE.Color('#fff0d2') }, uHeat: { value: 0 }, uShrine: { value: new THREE.Vector4() }, uShrineB: { value: new THREE.Vector3() }, uShrineCam: { value: new THREE.Vector3() }, uShrineInvVP: { value: new THREE.Matrix4() }, uShrineVP: { value: new THREE.Matrix4() }, uShrineNF: { value: new THREE.Vector2(0.1, 1000) }, uCutLine: { value: new THREE.Vector4() }, uCutFx: { value: new THREE.Vector4() }, uCutRing: { value: new THREE.Vector2() }, uCutDraw: { value: new THREE.Vector4() }, uCutWorld: { value: new THREE.Vector4() }, uCutWorldN: { value: new THREE.Vector4(0, 1, 0, 0) }, uCutInvVP: { value: new THREE.Matrix4() }, uCutCam: { value: new THREE.Vector3() }, uCutMid: { value: new THREE.Vector3(0, 0, 1) }, uCutDome: { value: new THREE.Vector2(0.5, 0.5) }, uCutStep: { value: new THREE.Vector4() }, tRunes: { value: null }, uDoom: { value: 0 }, uDoomWarm: { value: 0 }, uRewind: { value: 0 }, uWave: { value: 9 }, uInk: { value: 0 }, uWhite: { value: 0 }, uBlaze: { value: 0 }, uShock: { value: new THREE.Vector4(0.5, 0.5, 0, 0) }, uHole: { value: new THREE.Vector4(0.5, 0.5, 0, 0) }, uHoleB: { value: new THREE.Vector4(0, 0, 0, 0) }, uHoleC: { value: new THREE.Vector4(0.1, 1000, 1, 1) }, uDoomCol: { value: new THREE.Vector3(0.5, 0.06, 0.05) }, uDoomKeep: { value: 0.05 }, uCutPal: { value: 0 }, uCutMark: { value: new THREE.Vector4() }, uNeg: { value: 0 }, uDust: { value: new THREE.Vector4() }, uDustB: { value: new THREE.Vector4(10, 0, 0, 8) }, uDustCam: { value: new THREE.Vector3() }, uDustInvVP: { value: new THREE.Matrix4() }, uDustNF: { value: new THREE.Vector2(0.12, 6000) } },
+    uniforms: { uInkB: { value: new THREE.Vector2(0, 0) }, uInkAt: { value: new THREE.Vector2(0.5, 0.5) }, uInkCol: { value: new THREE.Vector3(1, 0.1, 0.05) }, uSear: { value: new THREE.Vector4(0.5, 0.5, 0, 0) }, uSearB: { value: new THREE.Vector4(0, 0, 0, 0) }, uNova: { value: new THREE.Vector4(0, 0, 0, 0) }, uNovaAt: { value: new THREE.Vector3(0.5, 0.5, 0.1) }, uPyre: { value: new THREE.Vector4(0.5, 0.5, 0, 1) }, uPyreA: { value: new THREE.Vector3(0.44, 0.03, 0.0) }, uPyreB: { value: new THREE.Vector3(1.0, 0.42, 0.04) }, uPyreC: { value: new THREE.Vector3(1.0, 0.86, 0.32) }, uSky: { value: new THREE.Vector4() }, uSkyDir: { value: new THREE.Vector4() }, uSkyCrack: { value: new THREE.Vector4() }, uSkyCrO: { value: new THREE.Vector4() }, uSkyCrU: { value: new THREE.Vector4(1, 0, 0, 1) }, uSkyCrV: { value: new THREE.Vector4(0, 1, 0, 0) }, uSkyInvVP: { value: new THREE.Matrix4() }, uSkyCam: { value: new THREE.Vector3() }, uSkyFwd: { value: new THREE.Vector3(0, 0, -1) }, uSkyWd: { value: new THREE.Vector4(0, 1, 0, 1) }, uSkyWf: { value: new THREE.Vector3(1, 1, 0) }, uCloth: { value: new THREE.Vector4(0, 0, 0, 30) }, uClothB: { value: new THREE.Vector4() }, uClothFold: { value: new THREE.Vector4() }, uClothInvVP: { value: new THREE.Matrix4() }, uClothCam: { value: new THREE.Vector3() }, uSkyB: { value: new THREE.Vector4() }, uSkyPath: { value: Array.from({ length: 64 }, () => new THREE.Vector2()) }, uSkyPathW: { value: new Float32Array(64) }, uQuake: { value: new THREE.Vector4() }, uSkyZ: { value: new THREE.Vector4(1, 1, 1, 0) }, uSkyNF: { value: new THREE.Vector2(0.12, 1000) }, tDrawn: { value: scene.texture }, tDepth: { value: scene.depthTexture }, uSize: { value: size.clone() }, uSunUv: { value: new THREE.Vector3() }, uSunCol: { value: new THREE.Color('#fff0d2') }, uHeat: { value: 0 }, uShrine: { value: new THREE.Vector4() }, uShrineB: { value: new THREE.Vector3() }, uShrineCam: { value: new THREE.Vector3() }, uShrineInvVP: { value: new THREE.Matrix4() }, uShrineVP: { value: new THREE.Matrix4() }, uShrineNF: { value: new THREE.Vector2(0.1, 1000) }, uCutLine: { value: new THREE.Vector4() }, uCutFx: { value: new THREE.Vector4() }, uCutRing: { value: new THREE.Vector2() }, uCutDraw: { value: new THREE.Vector4() }, uCutWorld: { value: new THREE.Vector4() }, uCutWorldN: { value: new THREE.Vector4(0, 1, 0, 0) }, uCutInvVP: { value: new THREE.Matrix4() }, uCutCam: { value: new THREE.Vector3() }, uCutMid: { value: new THREE.Vector3(0, 0, 1) }, uCutDome: { value: new THREE.Vector2(0.5, 0.5) }, uCutStep: { value: new THREE.Vector4() }, tRunes: { value: null }, uDoom: { value: 0 }, uDoomWarm: { value: 0 }, uRewind: { value: 0 }, uWave: { value: 9 }, uInk: { value: 0 }, uWhite: { value: 0 }, uBlaze: { value: 0 }, uShock: { value: new THREE.Vector4(0.5, 0.5, 0, 0) }, uHole: { value: new THREE.Vector4(0.5, 0.5, 0, 0) }, uHoleB: { value: new THREE.Vector4(0, 0, 0, 0) }, uHoleC: { value: new THREE.Vector4(0.1, 1000, 1, 1) }, uDoomCol: { value: new THREE.Vector3(0.5, 0.06, 0.05) }, uDoomKeep: { value: 0.05 }, uCutPal: { value: 0 }, uCutMark: { value: new THREE.Vector4() }, uNeg: { value: 0 }, uDust: { value: new THREE.Vector4() }, uDustB: { value: new THREE.Vector4(10, 0, 0, 8) }, uDustCam: { value: new THREE.Vector3() }, uDustInvVP: { value: new THREE.Matrix4() }, uDustNF: { value: new THREE.Vector2(0.12, 6000) } },
     vertexShader: QUAD,
     fragmentShader: /* glsl */ `
       precision highp float;
-      uniform sampler2D tDrawn; uniform sampler2D tDepth; uniform vec4 uSear; uniform vec4 uSearB; uniform vec4 uNova; uniform vec3 uNovaAt; uniform vec4 uPyre; uniform vec3 uPyreA; uniform vec3 uPyreB; uniform vec3 uPyreC; uniform vec2 uSize; uniform vec3 uSunUv; uniform vec3 uSunCol; uniform float uHeat; uniform vec4 uShrine; uniform vec3 uShrineB; uniform vec3 uShrineCam; uniform mat4 uShrineInvVP; uniform mat4 uShrineVP; uniform vec2 uShrineNF; uniform vec4 uCutLine; uniform vec4 uCutFx; uniform vec2 uCutRing; uniform vec4 uCutDraw; uniform vec4 uCutWorld; uniform vec4 uCutWorldN; uniform mat4 uCutInvVP; uniform vec3 uCutCam; uniform vec3 uCutMid; uniform vec2 uCutDome; uniform vec4 uCutStep; uniform sampler2D tRunes; uniform float uDoom; uniform float uDoomWarm; uniform float uRewind; uniform float uWave; uniform float uInk; uniform float uWhite; uniform float uBlaze; uniform vec4 uShock; uniform vec4 uHole; uniform vec4 uHoleB; uniform vec4 uHoleC; uniform vec3 uDoomCol; uniform float uDoomKeep; uniform float uCutPal; uniform vec4 uCutMark; uniform float uNeg;
+      uniform sampler2D tDrawn; uniform sampler2D tDepth; uniform vec4 uSear; uniform vec4 uSearB; uniform vec4 uNova; uniform vec3 uNovaAt; uniform vec2 uInkB; uniform vec2 uInkAt; uniform vec3 uInkCol; uniform vec4 uPyre; uniform vec3 uPyreA; uniform vec3 uPyreB; uniform vec3 uPyreC; uniform vec2 uSize; uniform vec3 uSunUv; uniform vec3 uSunCol; uniform float uHeat; uniform vec4 uShrine; uniform vec3 uShrineB; uniform vec3 uShrineCam; uniform mat4 uShrineInvVP; uniform mat4 uShrineVP; uniform vec2 uShrineNF; uniform vec4 uCutLine; uniform vec4 uCutFx; uniform vec2 uCutRing; uniform vec4 uCutDraw; uniform vec4 uCutWorld; uniform vec4 uCutWorldN; uniform mat4 uCutInvVP; uniform vec3 uCutCam; uniform vec3 uCutMid; uniform vec2 uCutDome; uniform vec4 uCutStep; uniform sampler2D tRunes; uniform float uDoom; uniform float uDoomWarm; uniform float uRewind; uniform float uWave; uniform float uInk; uniform float uWhite; uniform float uBlaze; uniform vec4 uShock; uniform vec4 uHole; uniform vec4 uHoleB; uniform vec4 uHoleC; uniform vec3 uDoomCol; uniform float uDoomKeep; uniform float uCutPal; uniform vec4 uCutMark; uniform float uNeg;
       in vec2 vUv;
       layout(location = 0) out vec4 outC;
       // Sky Manipulation (sky.js): where the space before the eye is grabbed (x, y on the screen, how wide in heights of
@@ -575,14 +575,49 @@ export function createPage(renderer, samples = 4) {
         c = pow(clamp(c, 0.0, 1.0), vec3(1.0 / 2.2));
         // a little more depth in the darks, and the corners eased
         c = mix(c, c * c * (3.0 - 2.0 * c), 0.22);
-        // the instant it lands: ink. Black and white and nothing between, with rays from the place, then the same turned about.
+        // The instant it lands: frames drawn in ink, as a film of drawings has them. Not one picture turned about, but a
+        // run of them, each held a moment and each drawn afresh (main.js, inkFrames, says which, and in what order): of
+        // five kinds. (1) Black, a burst of white spikes from the place, each its own length, and what is lit drawn in
+        // white line. (2) White, lines of speed in black from the edge of the view in toward the place, what is dark
+        // in black. (3) The blow's own colour and black: jagged cracks out from the place and a blot where it landed.
+        // (4) What is there in white with black line, on black, its brightest in the colour. (5) The same turned
+        // about. (uInk: which; uInkB: this drawing's own number, and how far through the run; uInkAt: the place on the
+        // view; uInkCol: the colour.)
         if (uInk != 0.0) {
-          float k = smoothstep(0.3, 0.36, dot(c, vec3(0.299, 0.587, 0.114))), cell = floor(atan(sd.y, sd.x) * 44.0);
-          float ray = step(0.74, hash(vec2(cell, 3.0))) * smoothstep(0.3, 0.42, sl - 0.3 * hash(vec2(cell, 9.0)));
-          // (and the burst itself: a hard disc of light at the place)
-          k = max(k, 1.0 - smoothstep(0.0, 0.006, sl - (uInk > 0.0 ? 0.07 : 0.13)));
-          k = mix(k, 1.0 - k, ray);
-          c = uInk > 0.0 ? vec3(k) : vec3(1.0 - k);
+          float seed = uInkB.x, prog = uInkB.y;
+          vec2 iq = (vUv - uInkAt) * asp0; float ir = length(iq), ia = atan(iq.y, iq.x) / 6.2831853 + 0.5;
+          float lum = dot(c, vec3(0.299, 0.587, 0.114));
+          vec2 ipx = 1.6 / uSize;
+          vec3 ex = textureLod(tDrawn, at + vec2(ipx.x, 0.0), 0.0).rgb - textureLod(tDrawn, at - vec2(ipx.x, 0.0), 0.0).rgb;
+          vec3 ey = textureLod(tDrawn, at + vec2(0.0, ipx.y), 0.0).rgb - textureLod(tDrawn, at - vec2(0.0, ipx.y), 0.0).rgb;
+          float edge = smoothstep(0.35, 0.95, (length(ex) + length(ey)) / (dot(textureLod(tDrawn, at, 0.0).rgb, vec3(0.333)) + 0.06));
+          float sa = ia * 46.0 + seed * 7.0, sf = fract(sa) - 0.5, slen = 0.1 + 0.62 * pow(hash(vec2(floor(sa), seed)), 2.0) * (0.6 + 0.8 * prog);
+          float spike = step(abs(sf), 0.5 * (1.0 - ir / slen)) * step(ir, slen);
+          float wa = ia * 64.0 + seed * 3.0, wf = fract(wa) - 0.5, wh = hash(vec2(floor(wa), seed + 5.0));
+          float wedge = step(0.42, wh) * step(abs(wf), 0.5 * smoothstep(0.16 + 0.5 * hash(vec2(floor(wa), seed + 9.0)), 1.0, ir) * (0.5 + 0.5 * wh));
+          float ja = ia + (sn2(vec2(ir * 11.0, seed * 13.0)) - 0.5) * 0.09 + (sn2(vec2(ir * 37.0, seed * 5.0)) - 0.5) * 0.025;
+          float ca = ja * 7.0 + seed, ch = hash(vec2(floor(ca), seed + 2.0)), ca2 = ja * 17.0 + seed * 2.0;
+          float crack = step(abs(fract(ca) - 0.5), (0.02 + 0.035 * ch) / (0.25 + ir * 2.2)) * step(ir, 0.5 + 0.9 * ch);
+          crack = max(crack, step(abs(fract(ca2) - 0.5), 0.012 / (0.2 + ir)) * step(0.22 + 0.3 * ch, ir) * step(0.5, hash(vec2(floor(ca2), seed))));
+          float blot = 1.0 - smoothstep(0.0, 0.012, ir - (0.04 + 0.03 * sn2(vec2(ia * 40.0, seed * 3.0))));
+          // (a thing that goes on being said after its run, as time stopped is: the drawing alone, with no burst and no lines in it)
+          if (prog > 1.5) { spike = 0.0; wedge = 0.0; blot = 0.0; }
+          if (uInk < 1.5) {
+            float k = max(max(spike, blot), edge * step(0.18, lum));
+            c = vec3(k) + uInkCol * exp(-ir * 5.5) * 0.9 * (1.0 - k);
+          } else if (uInk < 2.5) {
+            c = vec3(1.0 - max(max(wedge, edge), 1.0 - smoothstep(0.2, 0.24, lum)));
+          } else if (uInk < 3.5) {
+            c = uInkCol * (0.55 + 0.6 * smoothstep(0.4, 0.45, lum)) * smoothstep(0.1, 0.14, lum) * (1.0 - 0.55 * smoothstep(0.25, 0.9, ir));
+            c = mix(c, vec3(0.0), max(max(crack, blot), edge * 0.8));
+            c += vec3(1.0) * spike * step(ir, 0.17);
+          } else if (uInk < 4.5) {
+            c = vec3(smoothstep(0.3, 0.34, lum) * (1.0 - edge));
+            c = mix(c, uInkCol * 1.4, smoothstep(0.8, 0.84, lum) * 0.85);
+            c = max(c, vec3(spike * step(ir, 0.14)));
+          } else {
+            c = vec3(1.0 - max(smoothstep(0.34, 0.38, lum) * (1.0 - edge), max(spike, wedge * step(0.5, ir))));
+          }
         } else c = mix(c, vec3(1.0, 0.97, 0.9), uWhite);
         // Sister Lize's arrow, as it is drawn (lize.js): the instant held, in fire. What is dark in the view is black
         // going to a deep red, what is light is orange going to white; a cross of light through where the arrow's
@@ -887,6 +922,12 @@ export function createPage(renderer, samples = 4) {
       print.uniforms.uHoleC.value.set(camera.near, camera.far, radius, -v.copy(place).applyMatrix4(camera.matrixWorldInverse).z + back);
     },
     set ink(v) { print.uniforms.uInk.value = v; },
+    /** A frame of an impact, drawn in ink: which of the five drawings (0: none), this one's own number, how far through the run of them (0 to 1), where on the view (0 to 1 each way), and the blow's colour. */
+    inkFrame(kind, seed = 0, through = 0, x = 0.5, y = 0.5, col = null) {
+      const u = print.uniforms; u.uInk.value = kind;
+      if (!kind) return;
+      u.uInkB.value.set(seed, through); u.uInkAt.value.set(x, y); if (col) u.uInkCol.value.set(col[0], col[1], col[2]);
+    },
     /**
      * An instant held, in colour (lize.js, king.js `frame`): about a place in the world, so much (0: none), which way
      * about and which; `pal`: its three colours, dark to light (none given: fire's).
