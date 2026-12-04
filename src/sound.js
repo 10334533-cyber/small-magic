@@ -1114,6 +1114,7 @@ export function createSound({ offline = 0 } = {}) {
     else if (w === 'hit') { play('thump', { at, gain: 0.4 * nr, rate: 1.2 + 0.2 * Math.random(), pan }); play('slash', { at, gain: 0.25 * nr, rate: 1.3, pan }); }
     else if (w === 'leap') { swoosh(at, 400, 1600, 0.4, 0.25 * nr, { pan }); thud(at, 0.25 * nr, 0.3, mix); }
     else if (w === 'erupt') { const b = Math.min(1.5, Math.max(0.3, big)); play('rockbreak', { at, gain: (0.22 + 0.3 * b) * nr, rate: 1.4 - 0.4 * b + 0.2 * Math.random(), pan }); if (b > 0.9) { thud(at, 0.4 * b * nr, 0.5, mix); debris(0.2 * b * nr, pan); } }
+    else if (w === 'slam') { const b = Math.min(1.5, Math.max(0.4, big)); thud(at, 0.6 * b * nr, 0.5, mix); play('rockbreak', { at, gain: 0.3 * b * nr, rate: 0.9 + 0.2 * Math.random(), pan }); play('thump', { at, gain: 0.5 * b * nr, rate: 0.7, pan }); if (b > 0.9) debris(0.18 * nr, pan); }
     else if (w === 'bound') { play('slash', { at, gain: 0.4, rate: 0.7, to: head }); clicks(at, 8, 0.02, 0.1, 0, 1800); }
     else if (w === 'feed') { duck(at, 0.1, 0.6); play('thump', { at, gain: 0.6, rate: 0.7, to: head }); bell(at, 61.7, 0.3, 3.5, mix); bell(at + 0.05, 185, 0.08, 2.5, mix); }
     else if (w === 'break') { play('rockbreak', { at, gain: 0.4 * nr, rate: 1.7, pan }); clicks(at, 12, 0.02, 0.12 * nr, pan, 2400); }

@@ -17,18 +17,26 @@
 // to be jumped. They set themselves in the ground and throw him: he comes down on them, canes first. And he is
 // hungry. A cane goes out for them and, if it has them, draws them in across the ground to his hands; and he feeds;
 // and what was done to him is some of it undone; and he throws them from him. Struck hard while he has them, he lets
-// go.
+// go. And once, hurt, he kneels and puts every cane into the ground; the ground about them is marked, ring within
+// ring; and it comes up, ring after ring, outward, and last of all under where they stood. Between the rings nothing
+// comes up; what is done to him while he kneels may break it.
 //
 // Twice he raises his garden about them, the Enclosed Garden: a hedge of thorn all round, an arcade cut in it, a
 // vault of woven cane over it and a great rose of light at its crown. In it the ground comes up under them without a
 // pause; none leave it; and he is fed by whatever is torn in it.
 //
-// Brought to half, he stops asking to be forgiven. The briar comes out of him as it will: six canes, thicker, every
-// rose alight; what he can take is made more. He goes bent, his hands open, and runs; his thorned hand is for them,
-// three strokes and five, each sooner than the last; and whatever he is doing, a cane that is free is thrown at them
-// besides. And twice, brought low, he kneels and puts every cane into the ground; the day goes dim and red; the
-// ground about them is marked, ring within ring; and then it comes up, ring after ring, outward, and last of all
-// under where they stood. What is done to him while he kneels may break it. Between the rings nothing comes up.
+// Brought to half, he stops asking to be forgiven. The briar comes out of him as it will: ten canes, thicker, every
+// rose alight; what he can take is made more. And from then nothing more comes out of the ground: it is all him. Four
+// of his canes are legs to him: set in the ground, they lift him and carry him over it at a run, and from them he hangs
+// in the air. His thorned hand is for them, three strokes and five, each sooner than the last. He binds three canes into
+// one, a club with a knot for a head, and brings it down on them, or round across them: and they are thrown a long way.
+// A cane goes out for them from far off, again and again; and what it has, it whirls about him and beats on the ground
+// twice before it lets go; or draws up into the air; or brings in to be fed on. A cane up from under them, and they are
+// in the air with him: he goes after them hung from his canes, strikes them from one place to another, each sooner than
+// the last, and then all his club comes down on them and they are put into the ground. His garden, the second time, has
+// nothing of the ground in it either: in it he is only quicker. And twice, brought low, he goes up on his canes, binds
+// six of them into one great club and holds it over him; the day goes dim and red; and it falls along the ground
+// before him. What is done to him while he holds it up may break it.
 //
 // Brought down, he kneels; the briar falls from him and is petals; and he goes to ash, upward. And if he fells
 // whoever called him, he turns from them and the ground takes him back.
@@ -58,26 +66,32 @@ const WORDS = ['I kept the fast forty years…', '…and it grew in me.', 'Ansel
 const SAID = [0.35, 1.2, 2.0], COMMIT = 2.4;
 /** His coming, after the last word (s): the briar has run to the place; the ground breaks; he is out of it; his canes unfold; the word; they come down; he stands so; the eye is let go. */
 const BEAT = { creep: 1.2, rise: 1.35, risen: 3.3, canes: 3.5, word: 5.5, slam: 6.3, pose: 7.0, free: 8.1 };
-const GRAV = 26, WALK = 2.3, RUN = 8.2;
+const GRAV = 26, WALK = 2.3, RUN = 8.2, STRIDE = 12;
 const HP_NAME = 'Ansel · The Penitent', HP_NAME2 = 'Ansel · The Briar';
 const ROSE = [0.75, 0.05, 0.1], BLOOD = [0.42, 0.02, 0.05], DUST = [0.36, 0.31, 0.26], BARK = [0.1, 0.07, 0.05];
 /** The instant held, in his colours (page.js `pyre`): the dark of the cane, rose, the pale of a petal. */
 const FRAME_PAL = [[0.07, 0.01, 0.02], [0.86, 0.06, 0.14], [1.0, 0.78, 0.76]];
 /** How long each thing he does takes (s; 99: until it is done), and how long before he does it again. */
-const DUR = { lash: 0.8, lashes: 99, spear: 1.15, sweep: 1.15, backstep: 99, pounce: 99, devour: 99, garden: 3.0, claws: 99, ascend: 3.0, thicket: 99, flinch: 0.4, reel: 1.6 };
-const COOL = { lash: 0.5, lashes: 2.4, spear: 2.2, sweep: 3, backstep: 3.2, pounce: 3.4, devour: 9, claws: 1.5 };
+const DUR = { lash: 0.8, lashes: 99, spear: 1.15, sweep: 1.15, backstep: 99, pounce: 99, devour: 99, grab: 99, skyward: 99, garden: 3.0, claws: 99, maul: 1.5, batter: 1.4, rush: 99, greatmaul: 99, ascend: 3.0, thicket: 99, flinch: 0.4, reel: 1.6 };
+const COOL = { lash: 0.5, lashes: 2.4, spear: 2.2, sweep: 3, backstep: 3.2, pounce: 3.4, devour: 9, claws: 1.5, grab: 3.4, skyward: 5.5, maul: 2.6, batter: 2.8, rush: 2.2 };
 /** Where the briar comes out of him (tools/penitent-model.py: as he is made, y up, facing +z): each stump's end, and the way it points. Four; and two more when it comes as it will. */
 const ROOTS = [
   { at: [0.085, 1.585, -0.215], way: [0.5, 0.67, -0.55] }, { at: [-0.085, 1.585, -0.215], way: [-0.5, 0.67, -0.55] },
   { at: [0.115, 1.43, -0.225], way: [0.72, -0.14, -0.68] }, { at: [-0.115, 1.43, -0.225], way: [-0.72, -0.14, -0.68] },
   { at: [0.03, 1.52, -0.24], way: [0.22, 0.92, -0.32] }, { at: [-0.03, 1.5, -0.24], way: [-0.22, 0.92, -0.32] },
+  { at: [0.07, 1.36, -0.23], way: [0.55, -0.35, -0.75] }, { at: [-0.07, 1.36, -0.23], way: [-0.55, -0.35, -0.75] },
+  { at: [0.05, 1.3, -0.22], way: [0.3, -0.5, -0.8] }, { at: [-0.05, 1.3, -0.22], way: [-0.3, -0.5, -0.8] },
 ];
 /** Where each cane is held when it has nothing to do: as he faces (m): the upper pair up over his shoulders and before him, the lower out to his sides, the last two high behind. */
-const IDLE = [[1.0, 2.75, 0.75], [-1.0, 2.75, 0.75], [1.9, 1.15, 0.2], [-1.9, 1.15, 0.2], [0.7, 3.5, -0.5], [-0.7, 3.5, -0.5]];
+const IDLE = [[1.0, 2.75, 0.75], [-1.0, 2.75, 0.75], [1.9, 1.15, 0.2], [-1.9, 1.15, 0.2], [0.7, 3.5, -0.5], [-0.7, 3.5, -0.5], [1.5, 0.7, -1.2], [-1.5, 0.7, -1.2], [0.9, 2.1, -1.7], [-0.9, 2.1, -1.7]];
 /** The Thicket: how long he kneels (s), how long before it comes that it no longer follows them, its rings (m from where they stood), how wide each is, and how much done to him as he kneels breaks it. */
 const THICK = { hold: 3.0, set: 0.85, rings: [6, 11, 16, 21], band: 1.15, heart: 3.2, breaks: 950 };
 /** How much of his life a feeding gives him back; how much done to him while he has them makes him let go. */
 const FED = 0.055, LETS_GO = 240;
+/** The great blow: how long he holds it up (s), how long before it falls that it no longer follows them, how far it reaches and how wide (m), and how much done to him as he holds it up breaks it. */
+const GREAT = { hold: 2.8, set: 0.7, long: 15, wide: 2.8, breaks: 950 };
+/** How many of his canes are arms (the rest, when the briar is out as it will, are what he hangs from); how high he hangs as he goes, and for what he does from the air (m). */
+const ARMS = 6, HANG = 2.3, FLOAT2 = { lash: 1.9, lashes: 1.9, grab: 1.9, batter: 1.2, rush: 2.6, garden: 2.2 };
 
 let sharedHud = null;
 
@@ -104,7 +118,9 @@ export function createPenitent({ air, world, ruin, fx, fire, scene, camera, walk
   // ---- how things stand ----
   let phase = 'idle', held = 0, step = 0, t = 0, cool = 0, life = LIFE, lifeMax = LIFE, guard = 0, phase2 = false, rage = 0, fedN = 0;
   const caster = V(), spawn = V(), vel = V(), tmp = V(), tmp2 = V(), tmp3 = V(), fwd = V(), side = V();
-  let yaw = 0, grounded = true, act = null, lastAct = '', idleFor = 0, sunk = 0;
+  let yaw = 0, grounded = true, act = null, lastAct = '', idleFor = 0, sunk = 0, thickSeen = false;
+  // (hung from his canes: how high just now, and whether he is)
+  let floatH = 0, floating = false, hover = 0, hoverY = 0;
   const coolOf = {};
   let shake = 0, white = 0, lockK = false, hitK = 0, gone = 0, endFor = 0, dark = 0, darkWant = 0, emberK = 0.12, emberWant = 0.12;
   const view = { k: 0, eye: V(), target: V() };
@@ -319,7 +335,7 @@ export function createPenitent({ air, world, ruin, fx, fire, scene, camera, walk
   // drawn toward the shape that is wanted of it (out of him the way its stump points, and round to where its end is
   // wanted), slowly when it only hangs there, at once when it is thrown. It is drawn as it lies: a cane, tapering,
   // thorns along it, roses on it (one more for each time he has fed). Each has work of its own, whatever he is doing.
-  const SEG = 30, RAD = 7, TH = 18, RS = 3, NC = 6, VERTS = (SEG + 1) * RAD + TH * 4;
+  const SEG = 30, RAD = 7, TH = 18, RS = 3, NC = 10, VERTS = (SEG + 1) * RAD + TH * 4;
   const caneMat = () => new THREE.ShaderMaterial({
     uniforms: { uSun: air.uniforms.uSun, uT: clock, uGlow: { value: 0 } }, side: THREE.DoubleSide,
     vertexShader: 'attribute vec3 aCol; attribute float aGlow; varying vec3 vN; varying vec3 vW; varying vec3 vCol; varying float vGlow; void main() { vec4 w = modelMatrix * vec4(position, 1.0); vN = normal; vW = w.xyz; vCol = aCol; vGlow = aGlow; gl_Position = projectionMatrix * viewMatrix * w; }',
@@ -347,7 +363,7 @@ export function createPenitent({ air, world, ruin, fx, fire, scene, camera, walk
     g.setAttribute('position', new THREE.BufferAttribute(pos, 3).setUsage(THREE.DynamicDrawUsage)); g.setAttribute('normal', new THREE.BufferAttribute(nor, 3).setUsage(THREE.DynamicDrawUsage));
     g.setAttribute('aCol', new THREE.BufferAttribute(col, 3)); g.setAttribute('aGlow', new THREE.BufferAttribute(glo, 1)); g.setIndex(idx);
     const mesh = new THREE.Mesh(g, caneMat()); mesh.frustumCulled = false; mesh.visible = false; mesh.castShadow = true; scene.add(mesh);
-    return { i, mesh, pos, nor, p: Array.from({ length: SEG + 1 }, () => V()), q: Array.from({ length: SEG + 1 }, () => V()), root: V(), way: V(), tip: V(), bow: V(), rate: 3, straight: 0, curl: 0, len: 2.6, lenWant: 2.6, shown: 0, shownWant: 0, glow: 0, glowWant: 0, under: false, job: null, fresh: true, thick: 1 };
+    return { i, mesh, pos, nor, p: Array.from({ length: SEG + 1 }, () => V()), q: Array.from({ length: SEG + 1 }, () => V()), root: V(), way: V(), tip: V(), bow: V(), rate: 3, straight: 0, curl: 0, bind: null, club: 0, foot: V(), stepT: 0, len: 2.6, lenWant: 2.6, shown: 0, shownWant: 0, glow: 0, glowWant: 0, under: false, job: null, fresh: true, thick: 1 };
   });
   // (a rose: its heart shut, five petals close about it, eight laid back; it opens along its own y)
   const roses = (() => {
@@ -374,7 +390,7 @@ export function createPenitent({ air, world, ruin, fx, fire, scene, camera, walk
           gl_FragColor = vec4(c, 1.0);
         }`,
     });
-    const mesh = new THREE.InstancedMesh(g, mat, 6 * 3); mesh.frustumCulled = false; mesh.castShadow = true; mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage); mesh.visible = false; scene.add(mesh);
+    const mesh = new THREE.InstancedMesh(g, mat, 10 * 3); mesh.frustumCulled = false; mesh.castShadow = true; mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage); mesh.visible = false; scene.add(mesh);
     return mesh;
   })();
   const roseM = new THREE.Matrix4();
@@ -397,6 +413,8 @@ export function createPenitent({ air, world, ruin, fx, fire, scene, camera, walk
     const bez = (u, out) => out.copy(c.root).multiplyScalar((1 - u) * (1 - u)).addScaledVector(ctrl, 2 * u * (1 - u)).addScaledVector(c.tip, u * u);
     if (c.fresh || pts[0].distanceTo(c.root) > 6) { for (let k = 0; k <= SEG; k++) { bez(k / SEG, pts[k]); prev[k].copy(pts[k]); } c.fresh = false; }
     const damp = Math.pow(0.84, dt * 60), pull = Math.min(1, dt * c.rate);
+    // (bound with others into one: each goes round the line of it, so that they lie twisted together)
+    if (c.bind) { cT.copy(c.tip).sub(c.root).normalize(); cU.crossVectors(cT, Math.abs(cT.y) < 0.9 ? UP : cA.set(1, 0, 0)).normalize(); cV.crossVectors(cT, cU); }
     pts[0].copy(c.root); prev[0].copy(c.root);
     for (let k = 1; k <= SEG; k++) {
       const p = pts[k], u = k / SEG;
@@ -406,6 +424,7 @@ export function createPenitent({ air, world, ruin, fx, fire, scene, camera, walk
       p.x += Math.sin(clock.value * 1.7 + c.i * 2.1 + u * 4) * 0.0025 * u; p.y += Math.cos(clock.value * 1.3 + c.i + u * 5) * 0.002 * u;
       bez(u, cB);
       if (c.curl > 0.001) { const w = Math.sin(u * Math.PI * 1.6 + c.i * 1.3 + clock.value * 0.5) * c.curl * u * (1 - 0.6 * u) * L; cB.x += Math.cos(c.i * 2.4) * w; cB.y += 0.5 * w * Math.sin(c.i * 1.7 + 1); cB.z += Math.sin(c.i * 2.4) * w; }
+      if (c.bind) { const ph = (c.bind.k / c.bind.n) * TAU + u * 11, rr = 0.075 * thick * c.thick * smooth(u, 0.12, 0.3) * (1 + 0.9 * c.club * smooth(u, 0.5, 0.85)); cB.addScaledVector(cU, Math.cos(ph) * rr).addScaledVector(cV, Math.sin(ph) * rr); }
       p.lerp(cB, pull * (0.35 + 0.65 * u));
     }
     for (let it = 0; it < 2; it++) for (let k = 1; k <= SEG; k++) { cD.copy(pts[k]).sub(pts[k - 1]); const l = cD.length() || 1e-4; pts[k].copy(pts[k - 1]).addScaledVector(cD, seg / l); }
@@ -417,7 +436,7 @@ export function createPenitent({ air, world, ruin, fx, fire, scene, camera, walk
     for (let k = 0; k <= SEG; k++) {
       cT.copy(pts[Math.min(SEG, k + 1)]).sub(pts[Math.max(0, k - 1)]).normalize();
       cU.addScaledVector(cT, -cU.dot(cT)).normalize(); cV.crossVectors(cT, cU);
-      const u = k / SEG, r = k === SEG ? 0.004 : sz * lerp(0.058, 0.014, Math.pow(u, 0.8));
+      const u = k / SEG, r = (k === SEG ? 0.004 + 0.03 * c.club * sz : sz * lerp(0.058, 0.014, Math.pow(u, 0.8))) * (1 + 1.5 * c.club * smooth(u, 0.5, 0.86));
       const f = frames[k]; f.t.copy(cT); f.u.copy(cU); f.v.copy(cV); f.r = r;
       for (let j = 0; j < RAD; j++) {
         const a = (j / RAD) * TAU, cx = Math.cos(a), sx = Math.sin(a), nx = cU.x * cx + cV.x * sx, ny = cU.y * cx + cV.y * sx, nz = cU.z * cx + cV.z * sx;
@@ -445,8 +464,8 @@ export function createPenitent({ air, world, ruin, fx, fire, scene, camera, walk
   const tipOf = (c, out = V()) => out.copy(c.p[SEG]);
   /** A cane that has nothing to do (of those he has), the ones named first if they are free. */
   function freeCane(first = []) {
-    for (const i of first) if (i < canesN && !canes[i].job && canes[i].shown > 0.7) return canes[i];
-    const order = Array.from({ length: canesN }, (_, i) => i).sort(() => Math.random() - 0.5);
+    for (const i of first) if (i < Math.min(canesN, ARMS) && !canes[i].job && canes[i].shown > 0.7) return canes[i];
+    const order = Array.from({ length: Math.min(canesN, ARMS) }, (_, i) => i).sort(() => Math.random() - 0.5);
     for (const i of order) if (!canes[i].job && canes[i].shown > 0.7) return canes[i];
     return null;
   }
@@ -466,7 +485,8 @@ export function createPenitent({ air, world, ruin, fx, fire, scene, camera, walk
   function caneJob(c, dt) {
     const j = c.job;
     if (j?.kind === 'held') { j.t += dt; return; }                                              // (what he is doing has it, and has said how it lies)
-    c.under = false; c.bow.set(0, 0, 0); c.thick = 1; c.straight = 0; c.curl = 0;
+    c.under = false; c.bow.set(0, 0, 0); c.thick = 1; c.straight = 0; c.curl = 0; c.bind = null; c.club = 0;
+    if (!j && c.i >= ARMS && floatH > 0.3 && phase === 'fight') { stilt(c, dt); return; }
     if (!j) {
       // (held as it is held: the upper canes arched over him toward them, the lower out and low, all of them breathing)
       const I = IDLE[c.i], br = Math.sin(clock.value * 1.15 + c.i * 1.9), k2 = phase2 ? 1.2 : 1;
@@ -508,6 +528,18 @@ export function createPenitent({ air, world, ruin, fx, fire, scene, camera, walk
       if (!j.done && j.t >= j.tell) { j.done = true; erupt(j.at, j.r, { n: 9, h: 2.6, hurt: j.hurt, push: 6, lift: 9, power: 0.5 }); }
       if (j.t > j.tell + 0.3) c.job = null;
     }
+  }
+  /** A cane that is a leg to him: its end set in the ground out from under him; when he has gone too far from it, it is lifted and set down again further on. */
+  function stilt(c, dt) {
+    const k = c.i - ARMS, sx = k % 2 ? -1 : 1, sz2 = k < 2 ? 1 : -1, sp = Math.hypot(vel.x, vel.z);
+    fwdOf(yaw, fwd); leftOf(yaw, side);
+    const ix = me.pos.x + side.x * sx * 2.0 + fwd.x * sz2 * 1.6 + vel.x * 0.2, iz = me.pos.z + side.z * sx * 2.0 + fwd.z * sz2 * 1.6 + vel.z * 0.2;
+    c.stepT = Math.max(0, c.stepT - dt);
+    const far = Math.hypot(c.foot.x - ix, c.foot.z - iz), other = canes[ARMS + (k ^ 1)];
+    if (far > 9 || (far > 1.6 + 0.12 * sp && c.stepT <= 0 && other.stepT <= 0.04)) { c.foot.set(ix, ground(ix, iz), iz); if (far <= 9) { c.stepT = 0.13; if (Math.random() < 0.5) say('dig', { p: c.foot.clone() }); } }
+    c.tip.copy(c.foot); c.tip.y += c.stepT > 0 ? 1.1 * Math.sin((Math.PI * c.stepT) / 0.13) : -0.3; c.under = c.stepT <= 0;
+    cD.copy(c.foot).sub(c.root).setY(0);
+    c.rate = 30; c.straight = 0.45; c.lenWant = c.root.distanceTo(c.tip) * 1.14 + 0.4; c.bow.set(cD.x * 0.3, 0.9 + 0.2 * floatH, cD.z * 0.3); c.thick = 1.35; c.glowWant = 0;
   }
   function canesFrame(dt) {
     thick += (thickWant - thick) * Math.min(1, dt * 2);
@@ -628,7 +660,7 @@ export function createPenitent({ air, world, ruin, fx, fire, scene, camera, walk
   }
   function domEnd() { dom.on = dom.live = false; dom.k = 0; dom.dark = 0; garden.sky.visible = garden.wall.visible = garden.sign.visible = false; }
   /** A place is marked, and the ground comes up there a moment after. */
-  function sow(p, r = 1.8, wait = 0.72, o = {}) { const at = p.clone(); mark(at, r, wait); later(wait, () => { if (phase === 'fight') erupt(at, r, { n: 6, h: 2.3, hurt: 11, push: 5, lift: 8, power: 0.4, ...o }); }); }
+  function sow(p, r = 1.8, wait = 0.72, o = {}) { const at = p.clone(); mark(at, r, wait); later(wait, () => { if (phase === 'fight' && !phase2) erupt(at, r, { n: 6, h: 2.3, hurt: 11, push: 5, lift: 8, power: 0.4, ...o }); }); }
   function domFrame(dt) {
     if (!dom.on) return;
     dom.t += dt;
@@ -666,7 +698,7 @@ export function createPenitent({ air, world, ruin, fx, fire, scene, camera, walk
       if (!dom.broke) {
         dom.broke = true; shake = Math.max(shake, 0.9); white = Math.max(white, 0.25); say('break', { p: dom.C.clone() });
         // (its end: the ground under where they stand, once, greatly)
-        if (phase === 'fight') { const T = tPos().clone(); sow(T, 3.4, 0.95, { n: 16, h: 5.5, stay: 1.8, hurt: 26, push: 12, lift: 11, power: 0.9, big: true }); }
+        if (phase === 'fight' && !dom.fury && !phase2) { const T = tPos().clone(); sow(T, 3.4, 0.95, { n: 16, h: 5.5, stay: 1.8, hurt: 26, push: 12, lift: 11, power: 0.9, big: true }); }
       }
       // (and it comes down as petals)
       for (let i = Math.floor(dt * 150 * (1 - bk) + Math.random()); i > 0; i--) { const az = Math.random() * TAU, rr = (GARDEN_R - 2) * Math.sqrt(Math.random()); fx.spawn({ kind: 4, x: dom.C.x + Math.cos(az) * rr, y: dom.C.y + 4 + Math.random() * 30, z: dom.C.z + Math.sin(az) * rr, vx: rnd(1), vy: -1.5 - 2 * Math.random(), vz: rnd(1), life: 2 + Math.random() * 1.5, size: [0.3, 0.2], colour: Math.random() < 0.6 ? ROSE : BLOOD, alpha: 0.9, grav: -1, drag: 0.6 }); }
@@ -675,6 +707,8 @@ export function createPenitent({ air, world, ruin, fx, fire, scene, camera, walk
     if (!dom.live) return;
     // (he is fed by whatever is torn in it)
     if (you.hits > dom.hits) { const n = you.hits - dom.hits; dom.hits = you.hits; if (foe === you && life < lifeMax) { life = Math.min(lifeMax, life + lifeMax * 0.007 * n); hud?.fed(true); later(0.3, () => hud?.fed(false)); for (const c of canes) c.glow = Math.max(c.glow, 0.8); } }
+    // (with the briar out as it will, nothing of the ground: in it he is only quicker)
+    if (dom.fury || phase2) return;
     // (the ground under them, without a pause: where they are, or where they are going)
     const T = tPos();
     dom.under -= dt;
@@ -721,10 +755,11 @@ export function createPenitent({ air, world, ruin, fx, fire, scene, camera, walk
     }
     if (amount > 4) hitK = Math.min(1, hitK + 0.2 + amount / 400);
     // (struck hard enough as he has them, or as he kneels: he lets go, or it is broken)
-    if (act?.kind === 'devour' && (act.stage === 'drag' || act.stage === 'bite')) { act.took = (act.took ?? 0) + amount; if (act.took > LETS_GO) { const p = mid(V()); splinters(p, 16, 9); petals(p, 14, 5, 0.5); say('break', { p }); dropHeld(); free(act.c); begin('reel', { dur: 1.1 }); return; } }
+    if (['devour', 'grab', 'skyward'].includes(act?.kind) && ['drag', 'bite', 'flail', 'hoist', 'jug', 'spike'].includes(act.stage)) { act.took = (act.took ?? 0) + amount; if (act.took > LETS_GO * (phase2 ? 1.4 : 1)) { const p = mid(V()); splinters(p, 16, 9); petals(p, 14, 5, 0.5); say('break', { p }); dropHeld(); begin('reel', { dur: 1.1 }); return; } }
+    if (act?.kind === 'greatmaul' && act.stage === 'raise') { act.took = (act.took ?? 0) + amount; if (act.took > GREAT.breaks) { const p = mid(V()); splinters(p, 30, 12); petals(p, 30, 7, 0.8); darkWant = 0; say('break', { p }); shake = Math.max(shake, 0.7); begin('reel'); return; } }
     if (act?.kind === 'thicket' && act.stage === 'root') { act.took = (act.took ?? 0) + amount; if (act.took > THICK.breaks) { const p = mid(V()); splinters(p, 30, 12); petals(p, 30, 7, 0.8); for (const k of marks) { k.on = false; k.m.visible = false; } darkWant = 0; say('break', { p }); shake = Math.max(shake, 0.7); begin('reel'); return; } }
     // (he is light: what throws, moves him)
-    if ((h.push > 0 || h.lift > 0) && h.dir && !['ascend', 'devour', 'thicket', 'garden', 'pounce'].includes(act?.kind)) {
+    if ((h.push > 0 || h.lift > 0) && h.dir && !['ascend', 'devour', 'grab', 'skyward', 'thicket', 'greatmaul', 'garden', 'pounce', 'maul', 'batter', 'rush'].includes(act?.kind)) {
       vel.addScaledVector(tmp.set(h.dir.x, 0, h.dir.z).normalize(), (h.push ?? 0) * 0.6);
       if (h.lift > 6) { vel.y = Math.max(vel.y, h.lift * 0.55); grounded = false; }
       if ((h.push ?? 0) > 14 && (!act || ['lash', 'spear'].includes(act.kind))) begin('flinch');
@@ -732,7 +767,7 @@ export function createPenitent({ air, world, ruin, fx, fire, scene, camera, walk
     if (amount > 60) say('hurt', { p: mid(), big: Math.min(1, amount / 600) });
     if (life <= 0) fall();
     // (hurt badly enough, and often enough, he is thrown clear of them by his canes)
-    else if (amount > 240 && Math.random() < 0.35 && (!act || ['lash', 'spear', 'lashes'].includes(act.kind)) && (coolOf.backstep ?? 0) <= 0 && grounded) { coolOf.backstep = 3; begin('backstep', { stage: 'start' }); }
+    else if (amount > 240 && Math.random() < 0.35 && (!act || ['lash', 'spear', 'lashes'].includes(act.kind)) && (coolOf.backstep ?? 0) <= 0 && grounded && !phase2) { coolOf.backstep = 3; begin('backstep', { stage: 'start' }); }
   }
   /** A Cleave's sheet through him: it does not take him apart; it hurts, and petals come off him along it. */
   function sunder(sheet, kind = 'slash', amount = 480) {
@@ -816,20 +851,29 @@ export function createPenitent({ air, world, ruin, fx, fire, scene, camera, walk
   function choose() {
     const d = flatTo(foe), k = life / lifeMax;
     // (his garden: once before he is brought to half, once after)
-    if (!dom.on && (phase2 ? k < 0.8 && dom.seen < 2 : k < 0.7 && dom.seen < 1)) { dom.seen = phase2 ? 2 : 1; begin('garden'); return; }
-    // (brought low, once and again: the Thicket)
-    if (phase2 && !dom.on && ((k < 0.5 && rage === 0) || (k < 0.2 && rage === 1))) { rage++; begin('thicket', { stage: 'root' }); return; }
+    if (!dom.on && (phase2 ? k < 0.8 && dom.seen < 2 : k < 0.82 && dom.seen < 1)) { dom.seen = phase2 ? 2 : 1; begin('garden'); return; }
+    // (as he is first, hurt, once: the Thicket. With the briar out as it will, brought low, once and again: the great blow)
+    if (!phase2 && !dom.on && k < 0.64 && !thickSeen) { thickSeen = true; begin('thicket', { stage: 'root' }); return; }
+    if (phase2 && !dom.on && ((k < 0.5 && rage === 0) || (k < 0.2 && rage === 1))) { rage++; begin('greatmaul', { stage: 'raise' }); return; }
     const opts = [];
     const can = (kind, w) => { if ((coolOf[kind] ?? 0) <= 0 && w > 0) opts.push([kind, kind === lastAct ? w * 0.3 : w]); };
     const mine = foe === you && !you.held && !you.felled;
-    if (d < 4.6) { can('sweep', 3); can('claws', phase2 ? 5.5 : 0); can('lash', 1.6); can('lashes', 1.6); can('devour', mine ? 3 : 0); can('backstep', phase2 ? 0.5 : 1.8); }
-    else if (d < 14) { can('lash', 3); can('lashes', 3.4); can('spear', 2.4); can('devour', mine ? 2.6 : 0); can('pounce', phase2 ? 4 : 2.2); }
-    else { can('spear', 3.2); can('pounce', 4.2); can('lashes', d < 20 ? 1.6 : 0); }
-    if (!opts.length) { begin(d < 16 ? 'lash' : 'spear'); return; }
+    if (phase2) {
+      // (nothing of the ground: his hand, his club, a cane to take hold of them, and the air)
+      if (d < 5) { can('claws', 5); can('maul', 3.4); can('batter', 3); can('skyward', mine ? 3.4 : 0); can('sweep', 1.2); can('grab', mine ? 1.6 : 0); }
+      else if (d < 13) { can('grab', mine ? 4.6 : 0); can('lashes', 2.4); can('batter', d < 9 ? 2.6 : 0); can('maul', d < 8 ? 2.2 : 0); can('rush', 3.4); }
+      else { can('grab', mine && d < 26 ? 5 : 0); can('rush', 4.6); can('lashes', d < 20 ? 1.2 : 0); }
+      if (!opts.length) { begin(d < 6 ? 'claws' : 'rush', { stage: 'start' }); return; }
+    } else {
+      if (d < 4.6) { can('sweep', 3); can('lash', 1.6); can('lashes', 1.6); can('devour', mine ? 3 : 0); can('backstep', 1.8); }
+      else if (d < 14) { can('lash', 3); can('lashes', 3.4); can('spear', 2.4); can('devour', mine ? 2.6 : 0); can('pounce', 2.2); }
+      else { can('spear', 3.2); can('pounce', 4.2); can('lashes', d < 20 ? 1.6 : 0); }
+      if (!opts.length) { begin(d < 16 ? 'lash' : 'spear'); return; }
+    }
     let r = Math.random() * opts.reduce((s, o) => s + o[1], 0), pick = opts[0][0];
     for (const [kind, w] of opts) { r -= w; if (r <= 0) { pick = kind; break; } }
     coolOf[pick] = COOL[pick] ?? 2;
-    if (pick === 'pounce' || pick === 'devour' || pick === 'backstep' || pick === 'claws' || pick === 'lashes') begin(pick, { stage: 'start' }); else begin(pick);
+    begin(pick, { stage: 'start' });
   }
   /** Whatever he is doing, with the briar out as it will: a cane that is free is thrown at them besides. */
   let ambT = 2;
@@ -839,16 +883,32 @@ export function createPenitent({ air, world, ruin, fx, fire, scene, camera, walk
     const d = flatTo(foe); ambT = 1.1 + 0.9 * Math.random();
     if (d < 15 && d > 1.5) whip(freeCane([4, 5]), () => lead(0.3, 0.6), { tell: 0.42, hurt: 7, push: 5, lift: 1 });
   }
+  /** In his garden, with the briar out as it will, he is only quicker. */
+  const haste = () => (phase2 && dom.live ? 1.22 : 1);
+  /** Canes that are free, taken in hand to be bound into one: so many of them, these first. */
+  const takeSome = (first, n) => { const out = []; for (const i of first) { if (out.length >= n) break; const c = canes[i]; if (i < Math.min(canesN, ARMS) && c.shown > 0.7 && !c.job) out.push(take(c)); } return out; };
+  /** Those canes, bound into one club, its head at `tip`. */
+  const bound = (list, tip, { rate = 14, club = 1, th = 1.5, glow = 1, bow = null, straight = 0.8, len = 0 } = {}) => list.forEach((c, k) => { c.tip.copy(tip); c.bind = { k, n: list.length }; c.club = club; c.thick = th; c.rate = rate; c.straight = straight; c.glowWant = glow; c.lenWant = len || c.root.distanceTo(tip) * 1.12 + 0.5; if (bow) c.bow.copy(bow); });
+  /** His club lands at p: whoever is within `r` (m) is struck and thrown away from him, a long way. Nothing comes out of the ground: only dust. */
+  function blow(p, r, { hurt = 20, push = 26, lift = 9, dir = null } = {}) {
+    const out = dir ?? V(p.x - me.pos.x, 0, p.z - me.pos.z).normalize();
+    const hit = entities.harm({ kind: 'blow', phenomenon: 'briar', at: V(p.x, p.y + 0.6, p.z), r, amount: hurt, dir: out, push, lift, from: me, falloff: false });
+    dust(p, Math.round(8 + 3 * r), r * 1.2); petals(V(p.x, p.y + 0.6, p.z), 14 + hit.length * 10, 6, r * 0.4); splinters(V(p.x, p.y + 0.4, p.z), 12, 10);
+    if (ruin) ruin.blast(V(p.x, p.y + 0.8, p.z), r, 0.9);
+    const near = Math.max(0, 1 - camera.position.distanceTo(p) / 34);
+    shake = Math.max(shake, (hit.length ? 1 : 0.75) * near); instant(V(p.x, p.y + 1, p.z), hit.length ? 0.12 : 0.07, hit.length ? 1 : 0.6); say('slam', { p: p.clone(), big: Math.min(1.5, r / 2.6) });
+    return hit.length > 0;
+  }
 
   function actFrame(dt) {
-    const a = act; a.t += dt; a.s += dt;
+    const a = act, hs = haste(); a.t += dt * hs; a.s += dt * hs;
     const T = tPos(), toT = tmp.set(T.x - me.pos.x, 0, T.z - me.pos.z), d = toT.length(), tx = toT.x, tz = toT.z;
     const once = (key, sec) => { if (a.t >= sec && !a.done[key]) { a.done[key] = true; return true; } return false; };
     const faceT = (rate = 6) => { yaw += wrap(Math.atan2(tx, tz) - yaw) * Math.min(1, dt * rate); };
-    const end = (idle = 0.08) => { for (const c of canes) free(c); act = null; idleFor = idle; };
+    const end = (idle = 0.08) => { dropHeld(); for (const c of canes) free(c); act = null; idleFor = idle; };
     const to = (stage) => { a.stage = stage; a.s = 0; };
     emberWant = Math.max(emberWant, phase2 ? 1 : 0.4);
-    for (const c of canes) if (c.job?.kind === 'held') { c.under = false; c.bow.set(0, 0, 0); c.thick = 1; c.straight = 0; c.curl = 0; }
+    for (const c of canes) if (c.job?.kind === 'held') { c.under = false; c.bow.set(0, 0, 0); c.thick = 1; c.straight = 0; c.curl = 0; c.bind = null; c.club = 0; }
     switch (a.kind) {
       case 'flinch': { W.chest = [-14, 0, 8]; W.head = [-12, 0, 0]; if (a.t >= a.dur) end(0.1); break; }
       case 'reel': {
@@ -952,52 +1012,76 @@ export function createPenitent({ air, world, ruin, fx, fire, scene, camera, walk
           if (a.s >= a.gap * 0.5) { a.i++; a.gap = Math.max(0.16, a.gap * 0.86); if (a.i >= a.n) to('breath'); else to('wind'); }
         } else if (a.stage === 'breath') {
           faceT(9); snap = 12; W.chest = [18, 0, 0]; sunk = 0.2;
-          if (a.s > 0.28) { for (const i of [0, 1]) whip(freeCane([i]), () => tMid(V()), { tell: 0.2, hurt: 12, push: 14, lift: 5 }); to('last'); }
+          if (a.s > 0.26) { if (d < 7.5) { begin(Math.random() < 0.55 ? 'maul' : 'batter', { stage: 'start', quick: true }); break; } for (const i of [0, 1]) whip(freeCane([i]), () => tMid(V()), { tell: 0.2, hurt: 12, push: 14, lift: 5 }); to('last'); }
         } else { faceT(4); W.chest = [-8, 0, 0]; if (a.s > 0.62) end(0.12); }
         break;
       }
-      // ---- a cane goes out for them; if it has them it draws them in to his hands; he feeds, and is mended; and he throws them from him ----
-      case 'devour': {
-        const Pl = you;
-        if (a.stage === 'start') { a.c = take(freeCane([0, 1])); if (!a.c) { end(); break; } say('tell', { p: me.pos.clone() }); to('reach'); }
+      // ---- a cane goes out for them (from far off, with the briar out as it will); if it has them: it draws them in to
+      // his hands, and he feeds, and is mended, and throws them from him; or it whirls them about him and beats them on
+      // the ground twice before it lets go; or it draws them up into the air, and he goes after them. And, from close
+      // by, a cane up from under them does the same ----
+      case 'devour': case 'grab': case 'skyward': {
+        const Pl = you, w = theirWalker;
+        if (a.stage === 'start') {
+          a.c = take(freeCane(a.kind === 'skyward' ? [2, 3, 0, 1] : [0, 1])); if (!a.c) { end(); break; }
+          say('tell', { p: me.pos.clone() }); to(a.kind === 'skyward' ? 'crouch' : 'reach');
+        }
         const c = a.c;
+        const has = () => { heldP = Pl; grabLock = true; a.p0 = Pl.pos.clone(); petals(tMid(V()), 12, 5, 0.4); say('bound', { p: tMid(V()) }); shake = Math.max(shake, 0.4); };
+        const holdCane = (th = 1.2) => { c.tip.copy(w.feet).setY(w.feet.y + 1.0); c.straight = 1; c.rate = 44; c.lenWant = c.root.distanceTo(c.tip) * 1.05 + 0.3; c.glowWant = 1; c.thick = th; };
+        const keep = (at, rate = 30) => { w.feet.lerp(at, Math.min(1, dt * rate)); w.vel.set(0, 0, 0); w.grounded = false; };
+        const lie = (x, y, z) => { carry.on = true; carry.want.setFromUnitVectors(UP, tmp3.set(x, y, z).normalize()); };
         if (a.stage === 'reach') {
           // (every cane spread wide, alight: this is the one to be out of the way of)
           faceT(9); const k = smooth(a.s, 0, 0.5);
           W.armL = { at: [0.5, 1.2, 0.2], bend: [1, -0.4, -0.4] }; W.armR = { at: [-0.5, 1.2, 0.2], bend: [-1, -0.4, -0.4] }; W.head = [-12 * k, 0, 0]; W.chest = [-6 * k, 0, 0];
           handAsk.R = { kind: 'palm', dir: [0, 0.2, 1] }; handAsk.L = { kind: 'palm', dir: [0, 0.2, 1] };
-          for (const o of canes) if (!o.job && o.i < canesN) { o.glowWant = k; o.bow.set(0, 1.4, 0); }
+          for (const o of canes) if (!o.job && o.i < Math.min(canesN, ARMS)) { o.glowWant = k; o.bow.set(0, 1.4, 0); }
           bodyAt(c.i % 2 ? -1.4 : 1.4, 3.1, -1.6, c.tip); c.rate = 10; c.lenWant = 4; c.glowWant = 0.4 + 0.6 * k; c.bow.set(0, 1, 0);
-          if (a.s >= 0.55) { a.aim = lead(0.16, 0.55); a.from = tipOf(c); say('lash', { p: mid(), big: 1 }); to('shoot'); }
+          if (a.s >= (phase2 ? 0.46 : 0.55)) { a.aim = lead(0.16, 0.55); say('lash', { p: mid(), big: 1 }); to('shoot'); }
         } else if (a.stage === 'shoot') {
           // (it is there in a moment; if they are where it comes, it has them)
           const u = clamp(a.s / 0.26, 0, 1), there = tipOf(c).distanceTo(tMid(tmp2)) < 1.3;
           c.tip.copy(a.aim); c.straight = 1; c.rate = 44; c.lenWant = c.root.distanceTo(a.aim) * 1.08 + 0.4; c.glowWant = 1;
           if (u >= 1 || (there && a.s > 0.06)) {
-            const got = foe === Pl && there && Pl.hold(me);
-            if (got) { heldP = Pl; grabLock = true; a.p0 = Pl.pos.clone(); petals(tMid(V()), 12, 5, 0.4); say('bound', { p: tMid(V()) }); shake = Math.max(shake, 0.4); to('drag'); }
+            if (foe === Pl && there && Pl.hold(me)) { has(); const r = Math.random(); to(a.kind === 'devour' ? 'drag' : (a.then ?? (r < 0.42 ? 'flail' : r < 0.76 ? 'hoist' : 'drag'))); }
             else { petals(tipOf(c), 6, 4, 0.3); to('miss'); }
           }
         } else if (a.stage === 'miss') { c.rate = 8; c.glowWant = 0; if (a.s > 0.4) end(0.2); }
+        else if (a.stage === 'crouch') {
+          // (from close by: he sinks, a cane drawn back low behind him)
+          faceT(10); const k = smooth(a.s, 0, 0.28);
+          sunk = 0.4 * k; W.chest = [22 * k, 0, 0]; W.head = [-14 * k, 0, 0];
+          bodyAt(c.i % 2 ? -0.9 : 0.9, 0.25, -2.2, c.tip); c.rate = 14; c.lenWant = 3.4; c.glowWant = k; c.bow.set(0, -0.3, 0);
+          // (and he is in under their guard as it comes)
+          if (a.s >= 0.32) { fwdOf(yaw, fwd); const go = clamp(d - 2.3, 0, 4) / 0.14; vel.x = fwd.x * go; vel.z = fwd.z * go; say('lash', { p: mid(), big: 1 }); to('up'); }
+        } else if (a.stage === 'up') {
+          // (and it comes up from under them)
+          const u = clamp(a.s / 0.16, 0, 1);
+          bodyAt(0, lerp(0.3, 4.6, u), lerp(1.2, 2.6, u), c.tip); c.straight = 1; c.rate = 46; c.lenWant = 5.6; c.glowWant = 1; c.thick = 1.25;
+          snap = 30; W.chest = [-16, 0, 0]; W.armR = { at: [-0.3, 1.9, 0.4], bend: [-1, 0, -0.4] };
+          if (!a.done.up && a.s > 0.06) {
+            a.done.up = true;
+            if (foe === Pl && d < 3.6 && Math.abs(T.y - me.pos.y) < 2.6 && Pl.hold(me)) { has(); to('hoist'); }
+            else strike(2.6, 12, 6, 15, 2.0);
+          }
+          if (a.stage === 'up' && a.s > 0.5) end(0.2);
+        }
         else if (a.stage === 'drag') {
           // (drawn in: it hangs a moment, taut, and then they come all at once, laid along the pull)
           faceT(10);
-          const u = clamp(a.s / 0.62, 0, 1), k = u * u * u, hand = bodyAt(0, 1.05, 0.72), w = theirWalker;
+          const u = clamp(a.s / 0.62, 0, 1), k = u * u * u, hand = bodyAt(0, 1.05, 0.72);
           const at = tmp2.copy(a.p0).lerp(hand, k); at.y = Math.max(at.y, ground(at.x, at.z) + 0.1) + 0.5 * Math.sin(Math.PI * k);
-          w.feet.lerp(at, Math.min(1, dt * 30)); w.vel.set(0, 0, 0); w.grounded = false;
-          c.tip.copy(w.feet).setY(w.feet.y + 1.0); c.straight = 1; c.rate = 44; c.lenWant = c.root.distanceTo(c.tip) * 1.05 + 0.3; c.glowWant = 1; c.thick = 1.2;
-          carry.on = true; carry.want.setFromUnitVectors(UP, tmp3.copy(a.p0).sub(hand).setY(0.35).normalize());
+          keep(at); holdCane(); lie(a.p0.x - hand.x, 0.35, a.p0.z - hand.z);
           W.chest = [-12 + 18 * k, 0, 0]; W.armL = { at: [0.18, 1.2, 0.5], bend: [1, -0.5, 0] }; W.armR = { at: [-0.18, 1.2, 0.5], bend: [-1, -0.5, 0] };
-          if (!Pl.held) { free(c); end(0.2); break; }
+          if (!Pl.held) { end(0.2); break; }
           if (u >= 1) to('bite');
         } else if (a.stage === 'bite') {
-          const hand = bodyAt(0, 0.62, 0.62), w = theirWalker;
-          w.feet.lerp(hand, Math.min(1, dt * 18)); w.vel.set(0, 0, 0); w.grounded = false;
-          c.tip.copy(w.feet).setY(w.feet.y + 1.0); c.straight = 1; c.rate = 40; c.lenWant = 2.2; c.glowWant = 1;
-          carry.on = true; carry.want.setFromUnitVectors(UP, tmp3.set(0, 1, 0).addScaledVector(fwdOf(yaw, fwd), 0.5).normalize());
+          keep(bodyAt(0, 0.62, 0.62), 18); holdCane(1); c.lenWant = 2.2;
+          fwdOf(yaw, fwd); lie(fwd.x * 0.5, 1, fwd.z * 0.5);
           const k = smooth(a.s, 0.05, 0.3);
           W.chest = [30 * k, 0, 0]; W.head = [26 * k, 0, 0]; W.armL = { at: [0.16, 1.18, 0.48], bend: [1, -0.5, 0] }; W.armR = { at: [-0.16, 1.18, 0.48], bend: [-1, -0.5, 0] }; snap = 18;
-          if (!Pl.held) { free(c); end(0.2); break; }
+          if (!Pl.held) { end(0.2); break; }
           if (!a.done.fed && a.s > 0.34) {
             a.done.fed = true; const p = tMid(V());
             Pl.takes({ kind: 'blow', phenomenon: 'briar', amount: 20, at: me.pos, dir: fwdOf(yaw, V()), push: 0, lift: 0, from: me });
@@ -1009,14 +1093,186 @@ export function createPenitent({ air, world, ruin, fx, fire, scene, camera, walk
         } else if (a.stage === 'throw') {
           if (!a.done.thrown) {
             a.done.thrown = true; fwdOf(yaw, fwd); const out = fwd.clone();
-            if (Pl.held) { Pl.takes({ kind: 'blow', phenomenon: 'briar', amount: 5, at: me.pos, dir: out, push: 0, lift: 0, from: me }); Pl.release(me); theirWalker.vel.set(out.x * 19, 8.5, out.z * 19); }
+            if (Pl.held) { Pl.takes({ kind: 'blow', phenomenon: 'briar', amount: 5, at: me.pos, dir: out, push: 0, lift: 0, from: me }); Pl.release(me); w.vel.set(out.x * 19, 8.5, out.z * 19); }
             heldP = null; grabLock = false; carry.want.setFromUnitVectors(UP, out.setY(0.4).normalize()); carry.hold = 0.25; free(c); say('swing', { p: mid(), big: 1 });
             vel.addScaledVector(fwd, -4);
           }
           snap = 30; W.chest = [-16, 0, 0]; W.armL = { at: [0.3, 1.45, 0.7], bend: [1, -0.3, 0] }; W.armR = { at: [-0.3, 1.45, 0.7], bend: [-1, -0.3, 0] };
           if (a.s > 0.6) end(0.25);
+        } else if (a.stage === 'flail') {
+          // (whirled about him on the cane: it hangs before it goes, gathers, is flung wide by its own going; he is
+          // drawn the other way and leans back from it, turning with it; and they are beaten on the ground, and whirled
+          // back the other way, and beaten on it again, and let go)
+          if (!a.done.f0) { a.done.f0 = true; a.th = Math.atan2(w.feet.x - me.pos.x, w.feet.z - me.pos.z); a.R = clamp(Math.hypot(w.feet.x - me.pos.x, w.feet.z - me.pos.z), 4, 13); a.dirn = Math.random() < 0.5 ? 1 : -1; a.ph = Math.random() * TAU; a.om = 1.2; a.turned = 0; a.slams = 0; a.low = w.feet.y - ground(w.feet.x, w.feet.z); say('swing', { p: mid(), big: 1 }); }
+          if (!Pl.held) { end(0.2); break; }
+          const round = a.slams === 0 ? TAU * 1.1 : TAU * 0.75;
+          a.om = Math.min(12.5, a.om + dt * (a.slams ? 16 : 10));
+          a.turned += a.om * dt; a.th += a.dirn * a.om * dt; a.R += (5.6 + 0.26 * a.om - a.R) * Math.min(1, dt * 3);
+          const down = smooth(a.turned, round - 1.0, round - 0.05), up = smooth(a.om, 1.2, 6.5);
+          const hgt = lerp(a.low, 1.3 + 3.4 * Math.sin(Math.min(Math.PI, a.turned * 0.55 + 0.2)) ** 2 + 0.8 * Math.sin(a.turned * 1.7 + a.ph), up) * (1 - down) + 0.2 * down;
+          const rx = Math.sin(a.th), rz = Math.cos(a.th), px = me.pos.x + rx * a.R, pz = me.pos.z + rz * a.R;
+          keep(tmp2.set(px, Math.max(ground(px, pz), me.pos.y) + hgt, pz), 34); holdCane(1.35);
+          c.bow.set(-rz * a.dirn * a.R * 0.02 * a.om, 0.4, rx * a.dirn * a.R * 0.02 * a.om);                              // (the cane lags behind what it carries)
+          lie(rx, 0.25 + 0.5 * (1 - up), rz);
+          yaw += wrap(a.th - yaw) * Math.min(1, dt * 14); snap = 16;
+          W.hips = [0, -0.06, -0.12 * up]; W.chest = [-16 * up, 0, a.dirn * 8]; W.head = [-6, 0, 0]; W.armL = { at: [0.14, 1.3, 0.5], bend: [1, -0.5, 0] }; W.armR = { at: [-0.14, 1.32, 0.52], bend: [-1, -0.5, 0] };
+          vel.x -= rx * 1.4 * up * dt * 10; vel.z -= rz * 1.4 * up * dt * 10;
+          if (a.turned >= round) {
+            const p = w.feet.clone(); p.y = ground(p.x, p.z);
+            Pl.burn?.(12 * (Pl.most / 100), me); dust(p, 12, 3); petals(V(p.x, p.y + 0.5, p.z), 22, 7, 0.6); splinters(V(p.x, p.y + 0.3, p.z), 12, 10);
+            if (ruin) ruin.blast(V(p.x, p.y + 0.8, p.z), 2.6, 0.9);
+            shake = Math.max(shake, 0.9); instant(V(p.x, p.y + 0.8, p.z), 0.1, 0.9); say('slam', { p, big: 1 });
+            a.slams++; a.turned = 0; a.dirn *= -1; a.om = 3; a.low = 0.2;
+            if (a.slams >= 2) {
+              const out = V(rx, 0, rz);
+              if (Pl.held) { Pl.takes({ kind: 'blow', phenomenon: 'briar', amount: 6, at: me.pos, dir: out, push: 0, lift: 0, from: me }); Pl.release(me); w.vel.set(out.x * 25, 9.5, out.z * 25); }
+              heldP = null; grabLock = false; carry.want.setFromUnitVectors(UP, V(rx, 0.35, rz).normalize()); carry.hold = 0.3; free(c);
+              vel.addScaledVector(out, -7); to('after');
+            }
+          }
+        } else if (a.stage === 'hoist') {
+          // (drawn up into the air: it hangs a moment, and then they go up; and he goes up on his canes after them)
+          a.air = true; const g = ground(me.pos.x, me.pos.z);
+          if (!a.done.h0) { a.done.h0 = true; a.p0 = w.feet.clone(); a.top = V().copy(me.pos).lerp(a.p0, 0.4); a.top.y = Math.max(g, ground(a.top.x, a.top.z)) + 7.2; say('swing', { p: mid(), big: 1 }); }
+          if (!Pl.held) { a.air = false; end(0.2); break; }
+          const u = clamp(a.s / 0.52, 0, 1), k = u * u;
+          keep(tmp2.copy(a.p0).lerp(a.top, k), 34); holdCane(1.3); lie(a.top.x - a.p0.x, a.top.y - a.p0.y, a.top.z - a.p0.z);
+          faceT(10); hoverY = g + 4.6 * k; W.chest = [-18, 0, 0]; W.head = [-24, 0, 0]; W.armR = { at: [-0.3, 1.95, 0.3], bend: [-1, 0, -0.4] };
+          if (u >= 1) { a.jn = 0; a.jset = false; to('jug'); }
+        } else if (a.stage === 'jug') {
+          // (in the air with him: struck from one place to another, each sooner than the last; he goes after them hung
+          // from his canes, and is there as they arrive)
+          a.air = true;
+          if (!Pl.held) { a.air = false; end(0.2); break; }
+          if (!a.jset) {
+            a.jset = true; a.jfrom = w.feet.clone(); const an = Math.random() * TAU, far = 4.2 + Math.random() * 1.6;
+            a.jto = V(a.jfrom.x + Math.sin(an) * far, 0, a.jfrom.z + Math.cos(an) * far); a.jto.y = ground(a.jto.x, a.jto.z) + 6.2 + 1.3 * a.jn + rnd(0.6);
+            a.jdur = Math.max(0.2, 0.36 * 0.84 ** a.jn); a.js = 0; a.jsx = a.jn % 2 ? 1 : -1;
+          }
+          a.js += dt; const u = clamp(a.js / a.jdur, 0, 1), k = 1 - (1 - u) * (1 - u), dx = a.jto.x - a.jfrom.x, dy = a.jto.y - a.jfrom.y, dz = a.jto.z - a.jfrom.z;
+          w.feet.copy(a.jfrom).lerp(a.jto, k); w.vel.set(0, 0, 0); w.grounded = false; lie(dx, dy, dz); holdCane(1.1);
+          const hl = Math.hypot(dx, dz) || 1, sx2 = a.jto.x - (dx / hl) * 1.7, sz2 = a.jto.z - (dz / hl) * 1.7;
+          vel.x = (sx2 - me.pos.x) * 11; vel.z = (sz2 - me.pos.z) * 11; hoverY = a.jto.y - 0.9;
+          yaw += wrap(Math.atan2(w.feet.x - me.pos.x, w.feet.z - me.pos.z) - yaw) * Math.min(1, dt * 16);
+          const arm = a.jsx < 0 ? 'armR' : 'armL'; snap = u < 0.62 ? 20 : 46;
+          if (u < 0.62) { W[arm] = { at: [a.jsx * 0.62, 1.75, -0.1], bend: [a.jsx, 0.1, -0.7] }; W.chest = [-8, a.jsx * 24, 0]; }
+          else { W[arm] = { at: [-a.jsx * 0.34, 1.0, 0.66], bend: [a.jsx, -0.5, 0.2] }; W.chest = [18, -a.jsx * 28, 0]; }
+          if (u >= 1) {
+            const p = tMid(V()); Pl.burn?.(6 * (Pl.most / 100), me); petals(p, 14, 6, 0.4); splinters(p, 8, 9); shake = Math.max(shake, 0.45); say('hit', { p });
+            if (a.jn === 1) instant(p, 0.06, 0.6); body.ghost();
+            a.jn++; a.jset = false; if (a.jn >= 3) to('spike');
+          }
+        } else if (a.stage === 'spike') {
+          // (a breath, held over them, three canes bound into one above him; and it comes down, and they are put into the ground)
+          a.air = true; const wind = 0.36;
+          if (!a.done.m) { a.done.m = true; a.m = takeSome([1, 4, 5, 0, 2, 3].filter((i) => i !== c.i), 3); a.pt = w.feet.clone(); hoverY = a.pt.y + 0.4; say('tell', { p: mid() }); }
+          vel.x *= Math.exp(-dt * 8); vel.z *= Math.exp(-dt * 8);
+          if (a.s < wind) {
+            if (!Pl.held) { a.air = false; end(0.2); break; }
+            const k = smooth(a.s, 0, wind * 0.8); keep(a.pt, 30); holdCane(1.1); lie(0, 1, 0.2);
+            bound(a.m, bodyAt(0, 3.4 + 1.8 * k, -1.2), { rate: 16, club: k, th: 1 + 0.6 * k, glow: k, bow: V(0, 1.6, 0) });
+            snap = 12; W.armL = { at: [0.3, 2.0, -0.1], bend: [1, 0.2, -0.6] }; W.armR = { at: [-0.3, 2.0, -0.1], bend: [-1, 0.2, -0.6] }; W.chest = [-22 * k, 0, 0];
+          } else {
+            if (!a.done.down) {
+              a.done.down = true; fwdOf(yaw, fwd); const p = tMid(V());
+              if (Pl.held) { Pl.takes({ kind: 'blow', phenomenon: 'briar', amount: 14, at: me.pos, dir: V(fwd.x, 0, fwd.z), push: 0, lift: 0, from: me }); Pl.release(me); w.vel.set(fwd.x * 8, -36, fwd.z * 8); }
+              heldP = null; grabLock = false; carry.want.setFromUnitVectors(UP, V(-fwd.x * 0.3, 1, -fwd.z * 0.3).normalize()); carry.hold = 0.35; free(c);
+              petals(p, 26, 8, 0.5); splinters(p, 14, 11); instant(p, 0.14, 1); shake = Math.max(shake, 1); say('slam', { p, big: 1.2 }); a.gp = V(p.x + fwd.x * 1.5, ground(p.x, p.z), p.z + fwd.z * 1.5);
+            }
+            bound(a.m, V(a.gp.x, a.gp.y + 0.4, a.gp.z), { rate: 50, club: 1, th: 1.7, straight: 1 });
+            snap = 44; W.armL = { at: [0.2, 0.9, 0.7], bend: [1, -0.5, 0.2] }; W.armR = { at: [-0.2, 0.9, 0.7], bend: [-1, -0.5, 0.2] }; W.chest = [36, 0, 0];
+            // (where they come to the ground: dust, and what is built there broken)
+            if (!a.done.land && foe === Pl && (w.grounded || a.s > wind + 0.6)) { a.done.land = true; const p = Pl.pos.clone(); dust(p, 12, 3); petals(V(p.x, p.y + 0.4, p.z), 14, 6, 0.6); shake = Math.max(shake, 0.7); if (ruin) ruin.blast(V(p.x, p.y + 0.8, p.z), 2.4, 0.8); say('land', { p, big: 1 }); }
+            if (a.s > wind + 0.7) { a.air = false; end(0.25); }
+          }
+        } else if (a.stage === 'after') { snap = 20; W.chest = [-16, 0, 0]; if (a.s > 0.55) end(0.2); }
+        if (act === a && a.t > 9) { dropHeld(); a.air = false; end(0.2); }
+        break;
+      }
+      // ---- three canes bound into one, a knot for its head: lifted over him, and brought down on them. They are thrown a long way ----
+      case 'maul': {
+        const wind = a.quick ? 0.42 : 0.6, lock = 0.15;
+        if (once('take', 0)) { a.m = takeSome([0, 1, 4, 5, 2, 3], 3); if (a.m.length < 2) { end(); break; } a.at = T.clone(); say('tell', { p: me.pos.clone() }); }
+        if (a.t < wind) {
+          const k = smooth(a.t, 0, wind * 0.8);
+          if (a.t < wind - lock) { faceT(10); a.at.copy(T); }
+          bound(a.m, bodyAt(0, 3.0 + 2.8 * k, -1.0 - 1.0 * k), { rate: 13, club: k, th: 1 + 0.6 * k, glow: k, bow: V(0, 2.2, 0) });
+          snap = 11; W.armL = { at: [0.28, 1.5 + 0.55 * k, -0.05], bend: [1, 0.2, -0.6] }; W.armR = { at: [-0.28, 1.5 + 0.55 * k, -0.05], bend: [-1, 0.2, -0.6] }; W.chest = [-20 * k, 0, 0]; W.head = [-12 * k, 0, 0];
+        } else {
+          const s = a.t - wind, far = Math.min(7.5, Math.hypot(a.at.x - me.pos.x, a.at.z - me.pos.z)), hp = bodyAt(0, 0, Math.max(2.4, far)); hp.y = ground(hp.x, hp.z);
+          bound(a.m, V(hp.x, hp.y + 0.35, hp.z), { rate: 50, club: 1, th: 1.7, straight: 1, bow: V(0, Math.max(0, 3.5 * (1 - s / 0.09)), 0) });
+          snap = 44; W.armL = { at: [0.2, 0.85, 0.72], bend: [1, -0.5, 0.2] }; W.armR = { at: [-0.2, 0.85, 0.72], bend: [-1, -0.5, 0.2] }; W.chest = [36, 0, 0]; sunk = 0.25 * (1 - smooth(s, 0.3, 0.7));
+          if (once('hit', wind + 0.1)) blow(hp, 3.0, { hurt: 20, push: 27, lift: 9 });
         }
-        if (act === a && a.t > 4.5) { dropHeld(); free(c); end(0.2); }
+        if (a.t >= wind + 0.85) end(0.15);
+        break;
+      }
+      // ---- the same club, drawn back to one side, and brought round across them: they are thrown aside, a long way ----
+      case 'batter': {
+        const wind = a.quick ? 0.38 : 0.52, swing = 0.24;
+        if (once('take', 0)) { a.m = takeSome([2, 3, 0, 1, 4, 5], 3); if (a.m.length < 2) { end(); break; } a.sg = Math.random() < 0.5 ? 1 : -1; a.R = clamp(d + 1.3, 4.6, 8.5); a.hits = new Set(); say('tell', { p: me.pos.clone() }); }
+        if (a.t < wind) {
+          faceT(9); const k = smooth(a.t, 0, wind * 0.8);
+          bound(a.m, bodyAt(a.sg * a.R * 0.9, 1.6, -a.R * 0.5), { rate: 13, club: k, th: 1 + 0.6 * k, glow: k, bow: V(0, 0.8, 0) });
+          snap = 11; W.chest = [0, a.sg * 34 * k, 0]; W.hipTurn = [0, a.sg * 14 * k, 0]; W[a.sg > 0 ? 'armL' : 'armR'] = { at: [a.sg * 0.7, 1.35, -0.2], bend: [a.sg, 0, -0.6] };
+        } else {
+          const u = clamp((a.t - wind) / swing, 0, 1), ang = a.sg * lerp(2.1, -2.1, u * u * (3 - 2 * u));
+          fwdOf(yaw, fwd); leftOf(yaw, side);
+          const tip = V(me.pos.x + (side.x * Math.sin(ang) + fwd.x * Math.cos(ang)) * a.R, me.pos.y + 1.1, me.pos.z + (side.z * Math.sin(ang) + fwd.z * Math.cos(ang)) * a.R);
+          tip.y = Math.max(tip.y, ground(tip.x, tip.z) + 0.5);
+          const way = V(-(side.x * Math.cos(ang) - fwd.x * Math.sin(ang)) * a.sg, 0, -(side.z * Math.cos(ang) - fwd.z * Math.sin(ang)) * a.sg).normalize();
+          bound(a.m, tip, { rate: 55, club: 1, th: 1.7, straight: 1 });
+          snap = 44; W.chest = [8, -a.sg * 40 * u + a.sg * 34 * (1 - u), 0]; W.hipTurn = [0, -a.sg * 14 * u, 0];
+          if (u > 0.05 && u < 1) {
+            // (whoever its outer half meets as it goes round is thrown the way it is going)
+            const cm = a.m[0];
+            for (let q = Math.floor(SEG * 0.4); q < SEG; q += 3) {
+              const hit = entities.harm({ kind: 'blow', phenomenon: 'briar', at: cm.p[q], to: cm.p[Math.min(SEG, q + 3)], r: 1.0, amount: 16, dir: way.clone(), push: 30, lift: 6, from: me, falloff: false, exclude: a.hits });
+              for (const o of hit) { a.hits.add(o); const p = o.pos.clone().setY(o.pos.y + 1); petals(p, 18, 7, 0.4); splinters(p, 12, 11); shake = Math.max(shake, 0.9); instant(p, 0.1, 0.9); say('slam', { p, big: 1 }); }
+            }
+            if (ruin && ruin.touches(tip, 1.2)) ruin.blast(tip.clone(), 2.4, 0.9);
+          }
+          if (once('hiss', wind)) say('sweep', { p: me.pos.clone() });
+        }
+        if (a.t >= wind + swing + 0.6) end(0.15);
+        break;
+      }
+      // ---- over the ground on his canes, to them: and then his hand, or his club, or a cane up from under them ----
+      case 'rush': {
+        if (a.stage === 'start') { a.to = spot(Math.random() < 0.5 ? 'behind' : 'near'); say('leap', { p: me.pos.clone() }); to('go'); }
+        const dx = a.to.x - me.pos.x, dz = a.to.z - me.pos.z, far = Math.hypot(dx, dz);
+        if (far > 1.6 && a.s < 0.9) { vel.x = (dx / far) * 28; vel.z = (dz / far) * 28; yaw += wrap(Math.atan2(dx, dz) - yaw) * Math.min(1, dt * 12); W.chest = [26, 0, 0]; W.head = [-22, 0, 0]; if (Math.random() < dt * 14) body.ghost(); }
+        else { vel.x *= 0.3; vel.z *= 0.3; const mine2 = foe === you && !you.held && !you.felled, r = Math.random(); begin(r < 0.36 ? 'claws' : r < 0.6 ? 'maul' : r < 0.8 || !mine2 ? 'batter' : 'skyward', { stage: 'start', quick: true }); }
+        break;
+      }
+      // ---- the great blow: he goes up on his canes, binds six of them into one, and holds it over him; and it falls along the ground before him ----
+      case 'greatmaul': {
+        a.air = true; const g = ground(me.pos.x, me.pos.z);
+        if (a.stage === 'raise') {
+          if (!a.done.take) { a.done.take = true; a.m = takeSome([0, 1, 2, 3, 4, 5], 6); a.next = 0.5; say('charge', { p: me.pos.clone() }); }
+          const charge = clamp(a.s / GREAT.hold, 0, 1), k = smooth(a.s, 0, 0.8);
+          hoverY = g + 4.0 * k; darkWant = 0.3 + 0.45 * charge; snap = 7;
+          if (a.s < GREAT.hold - GREAT.set) faceT(4); else if (!a.done.set) { a.done.set = true; say('pin', { p: T.clone() }); }
+          bound(a.m, bodyAt(0, 6.5 + 4.5 * k, -1.5 - 2.5 * k), { rate: 9, club: k, th: 1.2 + 1.3 * charge, glow: 0.3 + 0.7 * charge, bow: V(0, 3, 0), len: 9 + 5 * k });
+          W.armL = { at: [0.3, 2.0, -0.08], bend: [1, 0.2, -0.6] }; W.armR = { at: [-0.3, 2.0, -0.08], bend: [-1, 0.2, -0.6] }; W.chest = [-22 * k, 0, 0]; W.head = [-14, 0, 0];
+          // (the instant held, again and again, each sooner than the last: and not at the very end)
+          if (a.s >= a.next && a.s < GREAT.hold - 0.12) { instant(a.m[0] ? tipOf(a.m[0]) : mid(V()), lerp(0.04, 0.085, charge), 0.4 + 0.5 * charge); a.next = a.s + lerp(0.62, 0.09, charge * charge); shake = Math.max(shake, 0.1 + 0.25 * charge); }
+          if (Math.random() < dt * (6 + 30 * charge) && a.m[0]) petals(tipOf(a.m[0]), 1, 3, 0.6);
+          if (a.s >= GREAT.hold) to('fall');
+        } else if (a.stage === 'fall') {
+          fwdOf(yaw, fwd); const fw = V(fwd.x, 0, fwd.z), end2 = V(me.pos.x + fw.x * GREAT.long, 0, me.pos.z + fw.z * GREAT.long); end2.y = ground(end2.x, end2.z) + 0.4;
+          bound(a.m, end2, { rate: 60, club: 1, th: 2.6, straight: 1, len: GREAT.long + 3, bow: V(0, Math.max(0, 5 * (1 - a.s / 0.1)), 0) });
+          snap = 44; W.armL = { at: [0.2, 0.8, 0.75], bend: [1, -0.5, 0.2] }; W.armR = { at: [-0.2, 0.8, 0.75], bend: [-1, -0.5, 0.2] }; W.chest = [40, 0, 0]; hoverY = g + 2.2;
+          if (!a.done.hit && a.s > 0.12) {
+            a.done.hit = true; darkWant = 0;
+            const from = V(me.pos.x + fw.x * 2, g + 1, me.pos.z + fw.z * 2);
+            entities.harm({ kind: 'blow', phenomenon: 'briar', at: from, to: V(end2.x, end2.y + 0.6, end2.z), r: GREAT.wide, amount: 38, dir: fw.clone(), push: 34, lift: 12, from: me, falloff: false });
+            for (let q = 2; q <= GREAT.long; q += 2.2) { const p = V(me.pos.x + fw.x * q, 0, me.pos.z + fw.z * q); p.y = ground(p.x, p.z); dust(p, 5, 2.4); petals(V(p.x, p.y + 0.8, p.z), 10, 7, 1); splinters(V(p.x, p.y + 0.4, p.z), 6, 11); if (ruin) ruin.blast(V(p.x, p.y + 0.8, p.z), 2.6, 1); }
+            const midp = V(me.pos.x + fw.x * 8, g + 1.5, me.pos.z + fw.z * 8);
+            instant(midp, 0.18, 1); white = Math.max(white, 0.3); shake = Math.max(shake, 1.2); say('bang', { p: midp });
+          }
+          if (a.s > 0.95) { a.air = false; to('rise'); }
+        } else { W.chest = [20, 0, 0]; if (a.s > 0.5) end(0.3); }
         break;
       }
       // ---- his garden: he lifts his joined hands, and says its name; and it is raised about them ----
@@ -1032,7 +1288,7 @@ export function createPenitent({ air, world, ruin, fx, fire, scene, camera, walk
         if (a.t >= a.dur) end(0.2);
         break;
       }
-      // ---- brought to half: the briar comes out of him as it will ----
+      // ---- brought to half: the briar comes out of him as it will: ten canes, and from here nothing more of the ground ----
       case 'ascend': {
         guard = 0.3; darkWant = 0.35 * (1 - smooth(a.t, 2.2, 3.0));
         const k = smooth(a.t, 0, 0.5), up = smooth(a.t, 1.2, 1.5);
@@ -1040,10 +1296,10 @@ export function createPenitent({ air, world, ruin, fx, fire, scene, camera, walk
         W.armL = { at: [lerp(0.1, 0.75, up), lerp(1.0, 1.3, up), lerp(0.3, 0.05, up)], bend: [1, -0.4, -0.3] }; W.armR = { at: [lerp(-0.1, -0.75, up), lerp(1.0, 1.3, up), lerp(0.3, 0.05, up)], bend: [-1, -0.4, -0.3] };
         if (up <= 0) { for (const c of canes) if (c.i < 4) { take(c); bodyAt(rnd(1.2), 0.9 + rnd(0.5), -0.6 + rnd(0.6), c.tip); c.rate = 6; c.lenWant = 1.8; c.glowWant = k; } if (Math.random() < dt * 20) petals(mid(V()), 1, 2, 0.4); }
         if (once('burst', 1.2)) {
-          phase2 = true; lifeMax = LIFE * SECOND; life = lifeMax; canesN = 6; thickWant = 1.35; hud?.two(true); hud?.name(HP_NAME2); if (foe === you) you.most = 300;
+          phase2 = true; lifeMax = LIFE * SECOND; life = lifeMax; canesN = NC; thickWant = 1.3; hud?.two(true); hud?.name(HP_NAME2); if (foe === you) you.most = 300;
           for (const c of canes) free(c);
           const p = mid(V()); petals(p, 60, 9, 0.8); splinters(p, 30, 12); instant(p, 0.16, 1); white = Math.max(white, 0.3); shake = Math.max(shake, 1);
-          for (let i = 0; i < 8; i++) { const an = (i / 8) * TAU; erupt(V(me.pos.x + Math.sin(an) * 3, 0, me.pos.z + Math.cos(an) * 3), 1.4, { n: 4, h: 2.2, hurt: i ? 0 : 10, push: i ? 0 : 16, lift: i ? 0 : 6, quiet: i > 0 }); }
+          dust(me.pos, 14, 4); for (const m of marks) { m.on = false; m.m.visible = false; }
           entities.harm({ kind: 'blow', phenomenon: 'thicket', at: p, r: 5, amount: 8, push: 16, lift: 6, from: me });
           for (const c of canes) { c.glow = 1; c.fresh = c.i >= 4; }
           say('bloom', { p });
@@ -1095,6 +1351,8 @@ export function createPenitent({ air, world, ruin, fx, fire, scene, camera, walk
       W.armR = { at: [-0.36, 0.78 + 0.02 * br, 0.26 + 0.2 * s * going], bend: [-1, -0.2, -0.4] }; W.armL = { at: [0.36, 0.8 + 0.02 * br, 0.26 - 0.2 * s * going], bend: [1, -0.2, -0.4] };
       feetAt = [[0.17, 0.08], [-0.17, -0.1]];
     }
+    // (hung from his canes: his legs under him, his arms loose)
+    if (floating && !act) { W.chest = [12, 0, 0]; W.hips = [0, 0, 0]; }
     void dt;
   }
   function feetFrame(dt) {
@@ -1143,7 +1401,8 @@ export function createPenitent({ air, world, ruin, fx, fire, scene, camera, walk
   let breachT = 0;
   function physics(dt) {
     const g = ground(me.pos.x, me.pos.z);
-    if (!grounded) vel.y -= GRAV * dt;
+    if (hover > 0) { vel.y += ((hoverY - me.pos.y) * 30 - vel.y * 10) * dt; vel.x *= Math.exp(-dt * 3.5); vel.z *= Math.exp(-dt * 3.5); }
+    else if (!grounded) vel.y -= GRAV * dt;
     me.pos.addScaledVector(vel, dt);
     if (me.pos.y <= g) {
       if (!grounded && vel.y < -8) { const p = me.pos.clone().setY(g); say('land', { p, big: Math.min(1, -vel.y / 26) }); shake = Math.max(shake, 0.3); dust(p, 6, 1.6); }
@@ -1157,9 +1416,21 @@ export function createPenitent({ air, world, ruin, fx, fire, scene, camera, walk
     breachT -= dt;
     if (ruin && breachT <= 0 && Math.hypot(vel.x, vel.z) > 1 && ruin.touches(tmp.copy(me.pos).setY(me.pos.y + 1.1).addScaledVector(fwdOf(Math.atan2(vel.x, vel.z), fwd), 0.7), 0.6)) { breachT = 0.3; const p = tmp.clone(); ruin.blast(p, 1.8, 0.8); splinters(p, 8, 7); }
   }
+  // ---- hung from his canes, with the briar out as it will. Four of them are legs to him: he goes over the ground on
+  // them, a man's height up and more, and throws his canes from there; he comes down for what his hand and his club
+  // do; and what he does in the air puts him where it wants him (`act.air`: it sets how high). ----
+  function floatFrame(dt) {
+    const g = ground(me.pos.x, me.pos.z), k = act?.kind;
+    if (act?.air) { floating = true; hover = 1; grounded = false; floatH = Math.max(0.4, me.pos.y - g); return; }
+    const want = !phase2 ? 0 : act ? (FLOAT2[k] ?? 0) : flatTo(foe) > 6.5 && !still ? HANG : 0;
+    if (want === 0) floatH = Math.min(floatH, Math.max(0, me.pos.y - g));
+    floatH += (want - floatH) * Math.min(1, dt * (want < floatH ? 7 : 3));
+    if (want === 0 && floatH < 0.12) { if (floating) { floating = false; hover = 0; } floatH = 0; return; }
+    floating = true; hover = 1; grounded = false; hoverY = g + floatH + 0.14 * Math.sin(t * 1.7);
+  }
   function walkToward(T, speed, dt) {
     const to = tmp3.set(T.x - me.pos.x, 0, T.z - me.pos.z); if (to.lengthSq() < 1e-4) return; to.normalize().multiplyScalar(speed);
-    if (grounded) { vel.x += (to.x - vel.x) * Math.min(1, dt * 18); vel.z += (to.z - vel.z) * Math.min(1, dt * 18); }
+    if (grounded || floating) { vel.x += (to.x - vel.x) * Math.min(1, dt * (floating ? 9 : 18)); vel.z += (to.z - vel.z) * Math.min(1, dt * (floating ? 9 : 18)); }
   }
 
   // ===================================================================================== the button
@@ -1184,7 +1455,7 @@ export function createPenitent({ air, world, ruin, fx, fire, scene, camera, walk
   function commit() { phase = 'summon'; t = 0; for (const k in cine) delete cine[k]; say('commit', { p: caster.clone() }); }
   /** He is there, at the place, facing whoever called him. */
   function manifest(at = spawn) {
-    me.pos.copy(at); yaw = Math.atan2(caster.x - at.x, caster.z - at.z); vel.set(0, 0, 0); grounded = true; act = null; sunk = sunkP = 0;
+    me.pos.copy(at); yaw = Math.atan2(caster.x - at.x, caster.z - at.z); vel.set(0, 0, 0); grounded = true; act = null; sunk = sunkP = 0; floatH = 0; floating = false; hover = 0; thickSeen = false;
     life = LIFE; lifeMax = LIFE; phase2 = false; rage = 0; dom.seen = 0; fedN = 0; gone = 0; hitK = 0; guard = 0; dark = darkWant = 0; emberK = emberWant = 0.12;
     canesN = 4; thick = thickWant = 1; ambT = 2; grabLock = false; held3.left = 0;
     hud?.two(false); hud?.name(HP_NAME);
@@ -1254,7 +1525,7 @@ export function createPenitent({ air, world, ruin, fx, fire, scene, camera, walk
   /** Brought down: he kneels; the briar falls from him and is petals; and he goes to ash. */
   function fall() {
     if (phase !== 'fight') return;
-    dropHeld(); phase = 'fall'; t = 0; act = null; viewWant = 0; cineFov = 0; darkWant = 0; me.alive = false; entities.remove(me); life = 0;
+    dropHeld(); phase = 'fall'; t = 0; act = null; floatH = 0; floating = false; hover = 0; viewWant = 0; cineFov = 0; darkWant = 0; me.alive = false; entities.remove(me); life = 0;
     for (const c of canes) c.job = null;
     for (const k of marks) { k.on = false; k.m.visible = false; }
     hud?.life(0); say('fall', { p: me.pos.clone() });
@@ -1276,7 +1547,7 @@ export function createPenitent({ air, world, ruin, fx, fire, scene, camera, walk
   /** He has felled whoever called him: he turns from them, and the ground takes him back. */
   function depart() {
     if (phase !== 'fight') return;
-    dropHeld(); phase = 'depart'; t = 0; act = null; viewWant = 0; cineFov = 0; darkWant = 0; me.alive = false; entities.remove(me); body.root.visible = true;
+    dropHeld(); phase = 'depart'; t = 0; act = null; floatH = 0; floating = false; hover = 0; grounded = true; me.pos.y = ground(me.pos.x, me.pos.z); viewWant = 0; cineFov = 0; darkWant = 0; me.alive = false; entities.remove(me); body.root.visible = true;
     for (const c of canes) c.job = null;
     say('depart', { p: me.pos.clone() }); cine.at = me.pos.clone(); cine.sank = false;
   }
@@ -1318,7 +1589,7 @@ export function createPenitent({ air, world, ruin, fx, fire, scene, camera, walk
     get garden() { return dom.on ? { centre: dom.C, radius: GARDEN_R, k: dom.k, live: dom.live } : null; },
     get at() { return me.pos; },
     view,
-    get debug() { return { foe: foe === you ? 'you' : foe.name, phase, act: act ? `${act.kind} ${act.t.toFixed(2)}` : '-', stage: act?.stage ?? '', life: Math.round(life), y: +me.pos.y.toFixed(2), grounded, two: phase2, canes: canes.filter((c) => c.shown > 0.5).length, busy: canes.filter((c) => c.job).length, spikes: spikes.list.length, has: grabLock, fed: fedN, garden: dom.on ? +dom.t.toFixed(1) : 0, dark: +Math.max(dark, dom.dark).toFixed(2) }; },
+    get debug() { return { foe: foe === you ? 'you' : foe.name, phase, act: act ? `${act.kind} ${act.t.toFixed(2)}` : '-', stage: act?.stage ?? '', life: Math.round(life), y: +me.pos.y.toFixed(2), grounded, two: phase2, canes: canes.filter((c) => c.shown > 0.5).length, busy: canes.filter((c) => c.job).length, spikes: spikes.list.length, has: grabLock, fed: fedN, hang: +floatH.toFixed(1), garden: dom.on ? +dom.t.toFixed(1) : 0, dark: +Math.max(dark, dom.dark).toFixed(2) }; },
     get body() { return body; },
     /** (for trying it: his canes, each { p: its points, len, job }) */
     get canes() { return canes; },
@@ -1339,13 +1610,13 @@ export function createPenitent({ air, world, ruin, fx, fire, scene, camera, walk
     harm(kind, amount, at = null, dir = null, push = 0, lift = 0) { takes({ kind, amount, at, dir, push, lift }); },
     marks() { return me.alive && body ? [body.at('Hips', V()), body.at('Chest', V()), body.at('Head', V())] : []; },
     /** (for trying it: what he does next) */
-    force(kind, o = {}) { if (phase !== 'fight') return; if (kind === 'second') { life = LIFE * 0.5; takes({ kind: 'slash', amount: 1 }); } else if (kind === 'thicket') begin('thicket', { stage: 'root', ...o }); else if (kind === 'garden') { dom.seen = phase2 ? 2 : 1; begin('garden'); } else if (kind === 'seen') dom.seen = 2; else begin(kind, { stage: 'start', ...o }); },
+    force(kind, o = {}) { if (phase !== 'fight') return; if (kind === 'second') { life = LIFE * 0.5; takes({ kind: 'slash', amount: 1 }); } else if (kind === 'thicket') begin('thicket', { stage: 'root', ...o }); else if (kind === 'greatmaul') begin('greatmaul', { stage: 'raise', ...o }); else if (kind === 'garden') { dom.seen = phase2 ? 2 : 1; begin('garden'); } else if (kind === 'seen') dom.seen = 2; else begin(kind, { stage: 'start', ...o }); },
     set still(v) { still = Boolean(v); },
     /** (for trying it: straight to the fight, there) */
     skip(at, faceTo) { if (!body) return; spawn.copy(at); caster.copy(faceTo); manifest(); phase = 'fight'; me.alive = true; entities.add(me); hud?.show(true); hud?.life(1); },
     clear() {
       me.alive = false; entities.remove(me);
-      phase = 'idle'; t = 0; act = null; lockK = false; viewWant = 0; viewT = 0; fovShown = 0; view.k = 0; cineFov = 0; endFor = 0; gone = 0; white = 0; dark = darkWant = 0;
+      phase = 'idle'; t = 0; act = null; floatH = 0; floating = false; hover = 0; lockK = false; viewWant = 0; viewT = 0; fovShown = 0; view.k = 0; cineFov = 0; endFor = 0; gone = 0; white = 0; dark = darkWant = 0;
       queue.length = 0; me.solid = true; shocks.length = 0; held3.left = 0;
       dropHeld(); canesClear(); spikes.clear(); domEnd(); dom.seen = 0; carry.k = 0; carry.hold = 0;
       for (const k of marks) { k.on = false; k.m.visible = false; }
@@ -1388,12 +1659,13 @@ export function createPenitent({ air, world, ruin, fx, fire, scene, camera, walk
       idleFor -= dt;
       // (between one thing and the next: he turns to them, and comes on; as he is first, at a walk; after, at a run)
       yaw += wrap(Math.atan2(T.x - me.pos.x, T.z - me.pos.z) - yaw) * Math.min(1, dt * 7);
-      if (phase2 ? d > 3 : d > 6.5) walkToward(T, phase2 ? RUN : WALK, dt);
-      if (idleFor <= 0 && grounded) { idleFor = phase2 ? 0.1 + 0.15 * Math.random() : 0.3 + 0.35 * Math.random(); choose(); }
+      if (phase2 ? d > 3 : d > 6.5) walkToward(T, phase2 ? (floating ? STRIDE : RUN) : WALK, dt);
+      if (idleFor <= 0 && (grounded || floating)) { idleFor = phase2 ? 0.1 + 0.15 * Math.random() : 0.3 + 0.35 * Math.random(); choose(); }
     }
     if (act) actFrame(dt);
     if (!still) ambient(dt);
-    if (act?.kind !== 'thicket' && act?.kind !== 'ascend' && darkWant > 0) darkWant = 0;
+    if (act?.kind !== 'thicket' && act?.kind !== 'greatmaul' && act?.kind !== 'ascend' && darkWant > 0) darkWant = 0;
+    floatFrame(dt);
     physics(dt);
     feetFrame(dt);
     dress(dt);

@@ -320,7 +320,7 @@ export function createBook({ box: root, spells, bar: bar0, keys = ['1', '2', '3'
     const down = Math.max(32.4, top + 1.2);
     if (s.key === 'mahoraga') scrawl(R, 'Watch the wheel. Change your attack when it turns.', 5, down + 2, { size: 2.2, rot: -3, w: 32 });
     if (s.key === 'king') scrawl(R, 'Watch where the seals point. Never stand still. Jump his ring.', 5, down + 2, { size: 2.2, rot: -3, w: 32 });
-    else if (s.key === 'briar') scrawl(R, 'Do not let it take hold of you. Strike him while he feeds. Stand between the rings.', 5, down + 2, { size: 2.2, rot: -3, w: 32 });
+    else if (s.key === 'briar') scrawl(R, 'Do not let it take hold of you. Strike him while he has you. Never stand before the club.', 5, down + 2, { size: 2.2, rot: -3, w: 32 });
     else if (s.key === 'lize') scrawl(R, 'Watch the ground under you. When it glows, move.', 5, down + 2, { size: 2.2, rot: -3, w: 32 });
     else { const d = put(picture(R, `study-${s.key}`, 'drawing'), -1.4, down, { w: 46, rot: -0.8 }), none = scrawl(R, '(not drawn yet. ask me later.)', 5, 44, { size: 2.2, rot: -4, w: 30 }); none.hidden = true; d.addEventListener('error', () => { none.hidden = false; }); }
     // down the edge of the page: his warning, what he added, what he stuck in, his second thought, his tally

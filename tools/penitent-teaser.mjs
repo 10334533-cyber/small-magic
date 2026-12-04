@@ -33,7 +33,9 @@ const open = async (x = 10, z = 40) => {
       /** He is before them, `far` off, and does nothing till he is told. */
       set(far = 6) { const f = L.walker.feet; L.briar.skip({ x: f.x + far, y: L.world.ground(f.x + far, f.z), z: f.z }, f); L.briar.still = true; L.step(1 / 60, 90); },
       two() { L.briar.force('second'); this.until((d) => d.two && !d.act.startsWith('ascend'), 600); L.briar.still = true; L.step(1 / 60, 60); },
-      go(kind) { L.briar.still = false; L.briar.force(kind); L.step(1 / 60, 1); L.briar.still = true; },
+      go(kind, o = {}) { L.briar.still = false; L.briar.force(kind, o); L.step(1 / 60, 1); L.briar.still = true; },
+      /** Whoever plays, put `far` before him (the change throws them back). */
+      near(far) { const m = L.briar.at; L.teleport(m.x - far, m.z, m.x, m.z); L.summoner.clear(); L.step(1 / 60, 12); },
     };
   }, [x, z]);
   return p;
@@ -86,6 +88,25 @@ try {
     await ev(p, () => { window.T.him(2.7, 1.2, 1.2, 1.75); }); await shot(p, 'hero-5-garden-close');
     await ev(p, () => { const T = window.T; T.go('lashes'); T.step(0.56); T.him(5.2, 3.2, 1.3, 1.9); }); await shot(p, 'hero-6-garden-lash');
     await ev(p, () => { const T = window.T; T.step(0.5); T.you(3.4, 1.9, 1.7, 2.2); }); await shot(p, 'hero-7-garden-you');
+    await p.close();
+  }
+  if (parts.includes('melee')) {
+    // ---- with the briar out as it will: hung from his canes; his club, over him and round; a cane's taking; the air; the great blow ----
+    let p = await open();
+    await ev(p, () => { const T = window.T, L = window.lab; T.set(7); T.two(); T.near(14); L.briar.still = false; T.step(0.9); L.briar.still = true; T.him(6.5, 3.4, 1.4, 2.6); }); await shot(p, 'melee-1-hangs');
+    await ev(p, () => { const T = window.T; T.near(5); T.go('maul'); T.step(0.5); T.him(6.2, 3.6, 1.5, 3.2); }); await shot(p, 'melee-2-maul-up');
+    await ev(p, () => { const T = window.T; T.step(0.2); T.him(6.2, 3.6, 1.5, 1.6); }); await shot(p, 'melee-3-maul-down');
+    await ev(p, () => { const T = window.T; T.step(2); T.near(5); T.go('batter'); T.step(0.46); T.him(7, 2, 3.5, 1.4); }); await shot(p, 'melee-4-batter-back');
+    await ev(p, () => { const T = window.T; T.step(0.17); T.him(7, 2, 3.5, 1.4); }); await shot(p, 'melee-5-batter-round');
+    await p.close();
+    p = await open();
+    await ev(p, () => { const T = window.T; T.set(7); T.two(); T.near(11); T.go('grab', { then: 'flail' }); T.until((d) => d.stage === 'flail', 200); T.step(0.75); T.him(11, 6, 3, 2); }); await shot(p, 'melee-6-flail');
+    await ev(p, () => { const T = window.T; T.step(0.35); T.him(11, 6, 3, 2); }); await shot(p, 'melee-7-flail');
+    await ev(p, () => { const T = window.T; T.step(4); T.near(11); T.go('grab', { then: 'hoist' }); T.until((d) => d.stage === 'jug', 300); T.step(0.2); T.him(10, 6, 2.5, 6); }); await shot(p, 'melee-8-air');
+    await ev(p, () => { const T = window.T; T.until((d) => d.stage === 'spike', 300); T.step(0.3); T.him(10, 6, 2.5, 7); }); await shot(p, 'melee-9-air-club');
+    await ev(p, () => { const T = window.T; T.step(0.14); T.him(10, 6, 2.5, 5); }); await shot(p, 'melee-10-air-down');
+    await ev(p, () => { const T = window.T; T.step(4); T.near(9); T.go('greatmaul'); T.step(2.5); T.him(11, 6, 2, 7); }); await shot(p, 'melee-11-great-up');
+    await ev(p, () => { const T = window.T; T.until((d) => d.stage === 'fall', 200); T.step(0.16); T.him(13, 8, 4, 2.5); }); await shot(p, 'melee-12-great-down');
     await p.close();
   }
   if (parts.includes('thicket')) {
