@@ -781,8 +781,8 @@ function createShikigami({ air, world, ruin, fx, fire, scene, camera, walker, en
   // (how many cuts go through him before he is put together, at each step he has taken toward the Cleave; how long
   // between them; and how many pieces of him there may be at most)
   const SHRINE_CUTS = [7, 3, 0, 0, 0], CUT_EVERY = 0.22, PIECES = 10;
-  // The walk. Three steps toward the Shrine taken, he no longer comes apart in it, and it has one thing left to do to
-  // him before it does nothing: he walks through it. Once to a Shrine, the quick or the slow: the world all but stops, the
+  // The walk. Three steps toward the Shrine taken, he no longer comes apart in it, and from then on, the fourth step
+  // taken too, there is one thing every Shrine still does: he walks through it. Once to a Shrine, the quick or the slow: the world all but stops, the
   // day goes out to black and a dark red, he stands pale in it and comes on at a walk, straight at whoever cast it,
   // unhurried, the cuts landing on him and closing as fast as they land; the cuts in the air are drawn faint for as
   // long, so that he is what is looked at; and each footfall, and the worst of the cuts, is a frame of two inks. At
@@ -791,7 +791,7 @@ function createShikigami({ air, world, ruin, fx, fire, scene, camera, walker, en
   // (the Shrine in either of its kinds, the quick and the slow: where it stands, told each frame it does (`domainAt`). The walk is in both.)
   let domAt = null, domR = 0, domFor = 0;
   const inDomain = () => domFor > 0 && domAt && Math.hypot(me.pos.x - domAt.x, me.pos.z - domAt.z) < domR;
-  const march = { on: false, done: false, t: 0, k: 0, step: 0, cut: 0, away: 0, tear: 0 };
+  const march = { on: false, done: false, t: 0, k: 0, step: 0, cut: 0, away: 0, tear: 0, idle: 0 };
   // (the rents the cuts make in him as he walks: eight at once at most, each where he stood (mahoraga-body.js `uTears`),
   // open in a twentieth of a second and closed again half a second after it was made)
   // (between which of his joints, and how far off the line between them: his trunk is broad, his limbs are not)
@@ -824,7 +824,11 @@ function createShikigami({ air, world, ruin, fx, fire, scene, camera, walker, en
     if (domFor <= 0) { march.away += realDt; if (march.away > 2) march.done = false; } else march.away = 0;
     if (!march.on) {
       march.k = Math.max(0, march.k - realDt * 2.2);
-      const T = live && !march.done && inDomain() && adapt.level('shrine') === 3 && !sundered.on && !act && !air2 && !aloft && !seizedBy ? target() : null;
+      // (Owed to every Shrine from his third step toward it on, the fourth too. And it waits its turn: whatever he is
+      // doing is done first, to its end. A blow is not broken off for it, nor a string of them between one and the
+      // next, nor the moment he stands planted after one: he has done nothing for a little while when it begins.)
+      march.idle = act || air2 || aloft || !mind.ready ? 0 : march.idle + realDt;
+      const T = live && !march.done && inDomain() && adapt.level('shrine') >= 3 && !sundered.on && march.idle > 0.4 && !seizedBy ? target() : null;
       if (T && Math.hypot(T.p.x - me.pos.x, T.p.z - me.pos.z) > MARCH.near + 2) { march.on = true; march.t = 0; march.step = 0.25; march.cut = 0.5; inkFor = 0.11; white = Math.max(white, 0.3); shake = Math.max(shake, 0.9); punch = Math.max(punch, 0.8); say('sever', { p: me.pos.clone() }); }
       return;
     }
