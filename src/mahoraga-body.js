@@ -548,7 +548,7 @@ function material(air, own) {
   m.onBeforeCompile = (s) => {
     air.share(s);
     Object.assign(s.uniforms, own);
-    s.vertexShader = 'attribute vec3 aCol; attribute vec4 aInfo; varying vec3 vCol; varying vec4 vInfo; varying vec3 vWorld; varying vec3 vNw; varying vec3 vRest; varying float vDent; uniform vec4 uSites[6];\n' + s.vertexShader
+    s.vertexShader = 'attribute vec3 aCol; attribute vec4 aInfo; varying vec3 vCol; varying vec4 vInfo; varying vec3 vWorld; varying vec3 vNw; varying vec3 vRest; varying float vDent; uniform vec4 uSites[6]; uniform vec4 uPull; uniform vec4 uSquash; uniform vec4 uWring;\n' + s.vertexShader
       .replace('#include <beginnormal_vertex>', /* glsl */ `#include <beginnormal_vertex>
   vec3 dentBy = vec3(0.0); vDent = 0.0;
   if (aInfo.x < 0.5) for (int i = 0; i < 6; i++) {
@@ -561,9 +561,21 @@ function material(air, own) {
   }`)
       .replace('#include <begin_vertex>', '#include <begin_vertex>\n  transformed += dentBy;')
       .replace('#include <defaultnormal_vertex>', '#include <defaultnormal_vertex>\n  vNw = normalize((vec4(transformedNormal, 0.0) * viewMatrix).xyz); vCol = aCol; vInfo = aInfo; vRest = position;')
-      .replace('#include <project_vertex>', '#include <project_vertex>\n  vWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+      // What is done to the whole of him by a spell, in the world and not in his bones: wrung about his own axis by a
+      // whirlwind, the more the higher (`uWring`: a place on the axis, and the turn to a metre); pressed flat on the
+      // ground and spread by what comes down on him (`uSquash`: the place under him, and how flat); and drawn out
+      // toward a point, which is what a singularity does to a body (`uPull`): what of him is nearest it goes most of
+      // the way there, what is furthest (his feet: `uWring` has where they are) hardly stirs, and so he is a thread.
+      .replace('#include <project_vertex>', /* glsl */ `
+  vec4 wPos = modelMatrix * vec4(transformed, 1.0);
+  if (uWring.w != 0.0) { float wa = uWring.w * max(wPos.y - uWring.y, 0.0), wc = cos(wa), ws = sin(wa); vec2 wq = wPos.xz - uWring.xz; wPos.xz = uWring.xz + vec2(wq.x * wc - wq.y * ws, wq.x * ws + wq.y * wc) * (1.0 - 0.035 * min(abs(wa), 6.0)); }
+  if (uSquash.w > 0.001) { wPos.y = uSquash.y + (wPos.y - uSquash.y) * (1.0 - uSquash.w); wPos.xz = uSquash.xz + (wPos.xz - uSquash.xz) * (1.0 + 0.85 * uSquash.w); }
+  if (uPull.w > 0.001) { vec3 pd = uPull.xyz - wPos.xyz; float pq = clamp((length(uPull.xyz - uWring.xyz) - length(pd)) / 6.2, 0.0, 1.0); wPos.xyz += pd * min(0.9, uPull.w * (0.05 + 0.84 * pow(pq, 2.2))); }
+  vec4 mvPosition = viewMatrix * wPos;
+  gl_Position = projectionMatrix * mvPosition;
+  vWorld = wPos.xyz;`);
     s.fragmentShader = AIR + /* glsl */ `
-      uniform vec3 uEmerge; uniform float uHit; uniform float uBurn; uniform float uRime; uniform float uWound; uniform float uHeal; uniform vec2 uAdapt; uniform float uGone; uniform float uGlow; uniform vec3 uGlowCol; uniform float uInk; uniform float uLoyal; uniform vec2 uDam; uniform float uFront; uniform float uPulse; uniform float uArm;
+      uniform vec3 uEmerge; uniform float uHit; uniform float uBurn; uniform float uRime; uniform float uMoss; uniform float uWound; uniform float uHeal; uniform vec2 uAdapt; uniform float uGone; uniform float uGlow; uniform vec3 uGlowCol; uniform float uInk; uniform float uLoyal; uniform vec2 uDam; uniform float uFront; uniform float uPulse; uniform float uArm;
       uniform float uCap; uniform vec4 uSeamP; uniform float uSeamK; uniform vec4 uHoleA; uniform vec4 uHoleW; uniform vec4 uCutP[8]; uniform vec4 uCutC[8]; uniform vec2 uCutK[8]; uniform vec4 uStainC[10]; uniform vec4 uStainK[10];
       // (what he is made of under his skin: shadow, black, stirring, a little violet deep in it)
       vec3 shadowIn(vec3 p) { float a = aNoise3(p * 9.0 + vec3(0.0, uNow * 0.35, 0.0)), b = aNoise3(p * 23.0 - vec3(uNow * 0.5, 0.0, 0.0)); return vec3(0.006, 0.005, 0.01) + vec3(0.05, 0.035, 0.09) * pow(a * b, 2.2) * 3.0; }
@@ -629,6 +641,9 @@ function material(air, own) {
   // rimed: a crust of white frost, glinting
   float rime = (1.0 - smoothstep(uRime * 1.2 - 0.25, uRime * 1.2, n1 * 0.6 + n2 * 0.4 + (1.0 - sky) * 0.3)) * step(0.01, uRime);
   c = mix(c, vec3(0.82, 0.92, 1.0) * (0.75 + 0.5 * sky) + vec3(1.0) * pow(n2, 18.0) * 3.0, rime * 0.85);
+  // overgrown: moss and small leaves over him, thickest where he faces the sky, and flowers in it
+  float moss = (1.0 - smoothstep(uMoss * 1.3 - 0.3, uMoss * 1.3, n2 * 0.5 + n3 * 0.5 - sky * 0.22)) * step(0.01, uMoss);
+  c = mix(c, vec3(0.13, 0.36, 0.08) * (0.65 + 0.7 * n1) + vec3(1.0, 0.82, 0.45) * step(0.9, n3) * step(0.55, n1) * 0.8, moss * 0.9);
   // cut: dark seams across him, and as the front of a repair closes them, light in them
   float seam = abs(aNoise3(vRest * vec3(4.0, 13.0, 4.0) + 11.0) + (n1 - 0.5) * 0.28 - 0.5);
   float cut = (1.0 - smoothstep(0.0, 0.03, seam)) * smoothstep(0.35, 0.6, n3) * min(uWound * 1.5, 1.0) * skin;
@@ -822,6 +837,7 @@ export function createBody({ air, data = buildGeometry() }) {
   for (const [n, size] of [['position', 3], ['normal', 3], ['aCol', 3], ['aInfo', 4]]) wgeo.setAttribute(n, new THREE.BufferAttribute(data.wheel[n], size));
 
   const own = {
+    uPull: { value: new THREE.Vector4(0, 0, 0, 0) }, uSquash: { value: new THREE.Vector4(0, 0, 0, 0) }, uWring: { value: new THREE.Vector4(0, 0, 0, 0) }, uMoss: { value: 0 },
     uEmerge: { value: new THREE.Vector3(-1e4, 0.6, 0) }, uHit: { value: 0 }, uBurn: { value: 0 }, uRime: { value: 0 }, uWound: { value: 0 }, uHeal: { value: 0 },
     uAdapt: { value: new THREE.Vector2(0, 0) }, uGone: { value: 0 }, uGlow: { value: 0.3 }, uGlowCol: { value: new THREE.Color(1.0, 0.86, 0.55) }, uInk: { value: 0 }, uLoyal: { value: 0 },
     uDam: { value: new THREE.Vector2() }, uFront: { value: 2 }, uPulse: { value: 0 }, uArm: { value: 0 }, uSites: { value: SITES.map(() => new THREE.Vector4()) },

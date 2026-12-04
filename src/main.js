@@ -504,12 +504,13 @@ function foeFor(kind, hard = 10) {
 // bolt of fire is to the rival what a flying cut is; to one of the four, ten times that). Mahoraga sees the explosion,
 // the singularity, the tornado and fire underfoot for himself (mahoraga.js `watchSpells`), and the rival wards its own
 // bolts and the explosion (rival.js): those are not said twice.
-const old = { boomWas: 'idle', holeWas: 'idle', beat: 0, twist: 0, mid: new THREE.Vector3(), way: new THREE.Vector3() };
+const old = { boomWas: 'idle', holeWas: 'idle', landedWas: false, beat: 0, twist: 0, mid: new THREE.Vector3(), way: new THREE.Vector3() };
 function oldSpells(dt) {
   if (!spells || !(dt > 0)) return;
   const { blast, hole, twister } = spells, c = spells.cast;
   const boom = blast.phase === 'boom' && old.boomWas !== 'boom', burst = hole.phase === 'burst' && old.holeWas !== 'burst';
   old.boomWas = blast.phase; old.holeWas = hole.phase;
+  const landed = (blueMoon?.landed ?? -1) >= 0, fell = landed && !old.landedWas; old.landedWas = landed;
   const B = bossOf(), E = B?.entity ?? null, R = !B && rival?.present ? rival : null;
   if (!E && !R) return;
   const feet = E ? E.pos : R.feet, tall = E ? E.height : 1.8, wide = E ? E.radius : 0.4, sees = B === mahoraga;
@@ -537,6 +538,12 @@ function oldSpells(dt) {
     const kind = c.pour === 'frost' ? 'cold' : 'growth', much = c.pour === 'frost' ? 85 : 45;
     if (E) B.harm(kind, much * dt, null); else if (beat) R.warded?.(much * 0.05, c.pour, 0);
   }
+  // what Blue's bead had gathered, come down: it lands on them, and one of the four is pressed flat under it (Mahoraga
+  // as flat as paper the first time, and less each time he learns it: mahoraga.js `flatten`)
+  if (fell) {
+    const G = blueMoon.ground, reach = blueMoon.radius * 1.4 + 7, d = Math.hypot(feet.x - G.x, feet.z - G.z) - wide;
+    if (d < reach) { const k = 1 - Math.max(0, d) / reach; if (E) { B.harm('blue', 700 * k, G.clone(), from(G), 9 * k, 0, Math.min(1, k * 1.6)); impact.hit(mid, 0.12); } else { R.warded?.(45 * k, 'blue', 0); R.knock(from(G).multiplyScalar(14).setY(6)); } }
+  }
   // the explosion going off
   if (boom && E && !sees) {
     const d = reachOf(E, blast.centre);
@@ -544,7 +551,7 @@ function oldSpells(dt) {
   }
   // the singularity: it draws them in and grinds them while it is open, and throws them as it shuts
   if (hole.phase === 'open' && !sees) {
-    const d = near(hole.centre), reach = hole.reach + 4;
+    const d = near(hole.centre), reach = Math.max(hole.reach + 4, 26);
     if (d < reach) {
       const k = 1 - Math.max(0, d) / reach, to = from(hole.centre).negate();
       if (E) B.harm('gravity', 55 * k * dt, null, to, 30 * k * dt); else { R.pull(to.multiplyScalar(26 * k), dt); if (beat) R.warded?.(4 * k, 'hole', 0); }

@@ -364,6 +364,13 @@ function createShikigami({ air, world, ruin, fx, fire, scene, camera, walker, en
   const tint = [0.36, 0.37, 0.43, 0.22];
   // what he looks like now
   let wheelAngle = 0, wheelWant = 0, wheelSpin = 0, wheelShown = 0, wheelBob = 0, burn = 0, rime = 0, wound = 0, heal = 0, hit = 0, adaptBand = 2, adaptPow = 0, emerge = -1e4, inkK = 0, gone = 0, haloT = 9, glow = 0.3;
+  // What a spell does to the whole of his body, each its own (mahoraga-body.js: uPull, uWring, uSquash, uMoss):
+  // drawn out toward a singularity, like a thread into it; wrung by a whirlwind; pressed flat by what comes down on
+  // him; overgrown where growth is poured. Each the less the more of it he has learned: flat as paper the first time
+  // a thing falls on him, and at the last he stands under it.
+  let pullK = 0, pullWant = 0, wringK = 0, wringWant = 0, squash = 0, squashHold = 0, moss = 0;
+  const pullAt = V();
+  const flatten = (k) => { if (k > squash) { squash = Math.min(0.94, k); squashHold = 0.5 + 0.9 * squash; } };
   const watch = { boomWas: 'idle', holeWas: 'idle', atomicWas: 'idle', atomicHit: false, cutSeen: 0, purpleWas: 'idle', purpleHit: false, purpleP: V(), purpleV: V(), purpleSeen: false, twistT: 0 };
   let order = null, holdFor = 0, pressed = false;
   // how broken he is shown: `damShown` now, `damTo` what it will be once the wheel has mended what it has (the same, but
@@ -1172,6 +1179,9 @@ function createShikigami({ air, world, ruin, fx, fire, scene, camera, walker, en
     stainAt(kind, h, dealt);
     if (kind === 'fire' || kind === 'ember' || kind === 'blast' || kind === 'nova' || kind === 'red' || kind === 'zoltraak') burn = Math.min(1, burn + dealt / (kind === 'nova' ? 1600 : 900));
     if (kind === 'cold') { rime = Math.min(1, rime + raw / 220 * res); status.chill = Math.min(1, status.chill + (raw / 160) * res); }
+    // (growth: it grows over him and holds him back, until he has learned to tear out of it)
+    if (kind === 'growth') { moss = Math.min(1, moss + (raw / 150) * res); status.chill = Math.min(0.85, status.chill + (raw / 110) * res); }
+    if (h.crush) flatten(h.crush * res);
     if (kind === 'slash' || kind === 'void' || kind === 'blast' || kind === 'shrine' || kind === 'lattice' || kind === 'zoltraak') wound = Math.min(1, wound + dealt / 650);
     // driven: by wind, a blast or a pull, so far as he has not learned to stand against it
     // (and by what Gilgamesh throws at him, his blade, his chains: each thing of the king's that he has learned moves him the less)
@@ -1270,6 +1280,7 @@ function createShikigami({ air, world, ruin, fx, fire, scene, camera, walker, en
     life = Math.min(LIFE, life + healed);
     if (kind === 'fire' || kind === 'blast' || kind === 'nova' || kind === 'red' || kind === 'zoltraak') burnLess = burn * 0.85;
     if (kind === 'cold') { rime = 0; status.chill = 0; }
+    if (kind === 'growth') { moss = 0; status.chill = 0; }
     if (kind === 'slash' || kind === 'void' || kind === 'blast' || kind === 'shrine' || kind === 'lattice' || kind === 'zoltraak') { heal = 1; woundLess = wound * 0.8; }
     stainsOf(kind);
     mend(kind, life - was2);
@@ -2593,10 +2604,13 @@ function createShikigami({ air, world, ruin, fx, fire, scene, camera, walker, en
     watch.boomWas = blast?.phase ?? 'idle';
     // a singularity: it draws him in and grinds him while it is open; its going off throws him
     if (hole && hole.phase === 'open') {
-      const d = reachOf(me, hole.centre), reach2 = hole.reach + 4;
+      // (it stands high over the place it was opened on: it has him from the ground under it)
+      const d = reachOf(me, hole.centre), reach2 = Math.max(hole.reach + 4, 26);
       if (d < reach2) {
         const k = 1 - Math.max(0, d) / reach2, r = adapt.resist('gravity');
         takes({ kind: 'gravity', amount: 55 * k * dt });
+        // (and he is drawn out toward it, a thread of him going in: the less the more he knows of it)
+        pullWant = Math.min(1, k * 1.5) * r; pullAt.copy(hole.centre);
         tmp3.set(hole.centre.x - me.pos.x, 0, hole.centre.z - me.pos.z).normalize();
         vel.addScaledVector(tmp3, 30 * k * r * dt);
       }
@@ -2609,6 +2623,8 @@ function createShikigami({ air, world, ruin, fx, fire, scene, camera, walker, en
       if (d < 11) {
         const k = 1 - d / 11, r = adapt.resist('wind');
         takes({ kind: 'wind', amount: 50 * k * dt });
+        // (and wrung by it, as a cloth is)
+        wringWant = 0.55 * Math.min(1, k * 1.6) * r;
         if (twister.fire > 0.3) takes({ kind: 'fire', amount: 40 * k * dt });
         tmp3.set(-(twister.base.z - me.pos.z), 0, twister.base.x - me.pos.x).normalize();
         vel.addScaledVector(tmp3, 22 * k * r * dt);
@@ -3040,6 +3056,10 @@ function createShikigami({ air, world, ruin, fx, fire, scene, camera, walker, en
     if (phase === 'fight' || phase === 'ally') { burn = Math.max(0, burn - dt * 0.006); rime = Math.max(0, rime - dt * 0.05 * (1 + adapt.level('cold'))); }
     adaptBand -= dt * FRONT_SPEED; adaptPow = Math.max(0, adaptPow - dt * (mending ? 0.55 : 0.9));
     showBroken(dt);
+    pullK += (pullWant - pullK) * Math.min(1, dt * (pullWant > pullK ? 3.2 : 7)); wringK += (wringWant - wringK) * Math.min(1, dt * (wringWant > wringK ? 2.4 : 5)); pullWant = 0; wringWant = 0;
+    if (squashHold > 0) squashHold -= dt; else squash = squash < 0.004 ? 0 : squash * Math.exp(-dt * 3.4);
+    moss = Math.max(0, moss - dt * 0.035 * (1 + adapt.level('growth')));
+    o.uPull.value.set(pullAt.x, pullAt.y, pullAt.z, pullK * 0.9); o.uWring.value.set(me.pos.x, me.pos.y, me.pos.z, wringK); o.uSquash.value.set(me.pos.x, me.pos.y, me.pos.z, squash); o.uMoss.value = moss;
     o.uHit.value = hit; o.uBurn.value = burn; o.uRime.value = rime; o.uWound.value = wound; o.uHeal.value = heal;
     o.uAdapt.value.set(adaptBand, adaptPow); o.uEmerge.value.set(emerge, 0.9 * S * 0.5, 0); o.uInk.value = inkK; o.uGone.value = Math.max(gone, blinkK * 0.9);
     o.uGlow.value = glow + 0.8 * (act?.kind === 'worldcut' ? smooth(act.t / act.dur, 0.1, 0.55) * 3 : act?.kind === 'flip' && act.hung && !act.cut ? smooth(act.hang / FLIP.ready, 0, 0.8) * 3 : 0) + 0.6 * adaptPow;
@@ -3168,7 +3188,7 @@ function createShikigami({ air, world, ruin, fx, fire, scene, camera, walker, en
     me.pos.copy(p); yaw = faceYaw; rootY = p.y; vel.set(0, 0, 0); act = null; air2 = null; order = null;
     aloft = false; dropJuggle(); spiked.who = null; going.set(0, 0, 0); wasAt.copy(p); SOFT.on = false; loom = 0; stumpY = stumpWant = 0; cutT = -1; scars.length = 0; marksOff(); stainsOff(); blinkK = 0; for (const w of waves) w.on = false; ghostsOff();
     for (const f of feet) { f.at.copy(p).addScaledVector(left(V()), f.k * 0.16 * S); f.at.y = ground(f.at.x, f.at.z); f.t = 1; }
-    life = LIFE; lifeShown = LIFE; fury = 1; burn = rime = wound = heal = hit = 0; gone = 0; adaptPow = 0; adaptBand = 2;
+    life = LIFE; lifeShown = LIFE; fury = 1; burn = rime = wound = heal = hit = 0; pullK = wringK = squash = squashHold = moss = 0; gone = 0; adaptPow = 0; adaptBand = 2;
     unbroken();
     adapt.clear(); wheelAngle = wheelWant = wheelSpin = 0; status.chill = status.burning = 0;
     watch.purpleWas = 'idle';
@@ -3294,7 +3314,9 @@ function createShikigami({ air, world, ruin, fx, fire, scene, camera, walker, en
     /** For the tools: whether he is drawn, and how. */
     get seen() { return body ? { root: body.root.visible, mesh: body.mesh.visible, sundered: sundered.on, shred: Boolean(sundered.shred), halves: sundered.halves.length, mendAt: sundered.mendAt, t: +sundered.t.toFixed(2), hole: +body.own.uHoleA.value.w.toFixed(3), emerge: +emerge.toFixed(1), emergeY: +emergeY.toFixed(2), size: +size.toFixed(2), y: +me.pos.y.toFixed(1), head: +body.at('HeadEnd', V()).y.toFixed(1), phase } : null; },
     /** Hurt by a kind of thing (the phenomena of adaptation.js), so much, from a place. */
-    harm(kind, amount, at = null, dir = null, push = 0, lift = 0) { takes({ kind, amount, at, dir, push, lift }); },
+    harm(kind, amount, at = null, dir = null, push = 0, lift = 0, crush = 0) { takes({ kind, amount, at, dir, push, lift, crush }); },
+    /** For the tools: what a spell is doing to the whole of his body now. */
+    get warp() { return { pull: +pullK.toFixed(2), wring: +wringK.toFixed(2), squash: +squash.toFixed(2), moss: +moss.toFixed(2) }; },
     /** Where he can be struck, in the world: his middle, his chest and his head (or none while he is not there). */
     marks() { return me.alive && body ? [body.at('Hips', V()), body.at('Chest', V()), body.at('Head', V())] : []; },
     get sundered() { return sundered.on; },
