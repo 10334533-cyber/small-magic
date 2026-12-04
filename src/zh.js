@@ -192,6 +192,14 @@ export const WORDS = {
   '(he will not leave.)': '（他赖着不走。）', 'still on page one.': '还停在第一页。', '(give him time.)': '（给他点时间。）', 'tea. then magic.': '先喝茶。再施法。', '(never the other way.)': '（顺序绝不能反。）',
 };
 
+// ---- a faster graphics card left unused (cards.js): what to do about it, said with a full stop in the menu and without elsewhere ----
+for (const [en, zh] of [
+  ['In Windows, open Settings > System > Display > Graphics, add your browser, set it to High performance, then restart the browser', '在 Windows 中打开「设置 > 系统 > 屏幕 > 显示卡」，添加你的浏览器，将其设为「高性能」，然后重启浏览器'],
+  ['In System Settings > Battery, turn off automatic graphics switching, then restart the browser', '在「系统设置 > 电池」中关闭「自动切换图形卡模式」，然后重启浏览器'],
+  ['Set your browser to use the high-performance graphics card in your system settings, then restart it', '请在系统设置中让浏览器使用高性能显卡，然后重启浏览器'],
+]) { WORDS[en] = zh; WORDS[`${en}.`] = `${zh}。`; }
+WORDS['see Settings'] = '详见设置';
+
 // ---- how each spell is cast: said whole (on the view), and a step at a time (in the book) ----
 const cap = (s) => s[0].toUpperCase() + s.slice(1);
 /** A spell's casting: its steps, [English, Chinese] each; `sep` what joins them in the English (';' or ','). */
@@ -224,6 +232,7 @@ cast(';', ['hold through the three lines to call him', '按住直到念完三句
 
 /** What has a number or a name in it: [what it looks like, what it is said as (m: what was found; t: says a piece)]. */
 export const RULES = [
+  [/^The game is running on your slower graphics card \((.+)\), not your (.+) card(\.?)$/, (m) => `游戏正在用较慢的显卡（${m[1]}）运行，而不是你的 ${m[2]} 显卡${m[3] ? '。' : ''}`],
   [/^The rival is back in (\d+)$/, (m) => `对手将在 ${m[1]} 秒后归来`],
   [/^Call (.+) again$/, (m, t) => `再次召唤${t(m[1])}`],
   [/^Quality: (\w+)$/, (m, t) => `画质：${t(m[1])}`],
