@@ -39,6 +39,12 @@ export function jointBend(joints: ArrayLike<number>, slot: number): number {
  * Slot `slot` of a `readJoints()` result as a JointState (written into `into`, if given: decoding
  * a whole readback allocates nothing that way).
  */
+/** (small-magic) Whether slot `slot` of a `readJoints()` result is a joint that broke: all that a readback has to know of each at once. */
+export function jointBroken(joints: ArrayLike<number>, slot: number): boolean {
+  const o = slot * JOINT_FLOATS;
+  return joints[o + J_PEN_LIN + 3] === 0 && joints[o + J_PEN_ANG + 3] === 0;
+}
+
 export function decodeJoint(joints: ArrayLike<number>, slot: number, into?: JointState): JointState {
   const o = slot * JOINT_FLOATS;
   const state = into ?? { linear: 0, angular: 0, broken: false, rest: [0, 0, 0, 1], bend: 0 };

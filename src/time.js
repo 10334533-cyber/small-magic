@@ -41,16 +41,23 @@ export function createTime({ air, world, fx, fire, ruin, blast, hole, twister, s
   const woods = world.trees, lastFire = woods.map((w) => (w ? [w.burnt ?? 0, w.frost ?? 0, w.burning ?? 0, w.warm ?? 0] : null));
   const scratch = M ? new Uint16Array(M.count) : null;
 
+  // (?notecheck, for the tools: every one passed over is looked at all the same, and those that had moved are counted: there should be none)
+  const noteCheck = new URLSearchParams(location.search).has('notecheck') ? { n: 0, wrong: 0 } : null;
+  let looked = 0;
   function note(dt) {
     const e = { t: wt, dt, idx: null, a: null, b: null, trees: null, fires: null, cells: null, big: null, bareA: bareNow, bareB: bareNow, keptA: keptNow, keptB: keptNow, size: 64 };
     let any = false;
     if (M) {
-      const { pos, rot, count } = M;
+      const { pos, rot, count } = M, changed = M.changed ?? null;
       let n = 0;
       for (let k = 0; k < count; k++) {
+        // (one not gone through since this last looked is where it was: most of them, nearly always)
+        if (changed && changed[k] <= looked && !noteCheck) continue;
         const p = k * 3, q = k * 4;
+        if (noteCheck && changed && changed[k] <= looked) { noteCheck.n++; if (Math.abs(pos[p] - lastPos[p]) + Math.abs(pos[p + 1] - lastPos[p + 1]) + Math.abs(pos[p + 2] - lastPos[p + 2]) > 4e-4 || Math.abs(rot[q] - lastRot[q]) + Math.abs(rot[q + 1] - lastRot[q + 1]) + Math.abs(rot[q + 2] - lastRot[q + 2]) + Math.abs(rot[q + 3] - lastRot[q + 3]) > 4e-4) noteCheck.wrong++; continue; }
         if (Math.abs(pos[p] - lastPos[p]) + Math.abs(pos[p + 1] - lastPos[p + 1]) + Math.abs(pos[p + 2] - lastPos[p + 2]) > 4e-4 || Math.abs(rot[q] - lastRot[q]) + Math.abs(rot[q + 1] - lastRot[q + 1]) + Math.abs(rot[q + 2] - lastRot[q + 2]) + Math.abs(rot[q + 3] - lastRot[q + 3]) > 4e-4) scratch[n++] = k;
       }
+      if (changed) looked = M.drawn;
       if (n) {
         e.idx = scratch.slice(0, n); e.a = new Float32Array(n * 7); e.b = new Float32Array(n * 7);
         for (let i = 0; i < n; i++) {
@@ -298,6 +305,8 @@ export function createTime({ air, world, fx, fire, ruin, blast, hole, twister, s
     dial() { const m = dial(1, 0); scene.remove(m); m.renderOrder = 5; return m; },
     /** Something else that is written down as it goes and put back, as the great spells are (memory() and recall(o)): the golem. */
     watch(key, o) { big[key] = o; lastBig[key] = JSON.stringify(o.memory()); },
+    /** For the tools (?notecheck): how many pieces were passed over unlooked at, and how many of them had in truth moved. */
+    get noteCheck() { return noteCheck; },
     get phase() { return phase; },
     /** How fast the world's own time runs: not at all while it is stopped or wound back. */
     get pace() { return phase === 'idle' ? 1 : 0; },

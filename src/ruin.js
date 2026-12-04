@@ -604,7 +604,7 @@ export async function createRuin({ air, meadow, scene, fx, say, turn, slowCard =
       if (p.k < 0) continue;
       const kept = g.stump?.has(p.id), body = s.bodies[ids[p.k]], at = kept ? [...p.rest] : poseOf(g, p.rest), q = kept ? [...p.rot0] : qmul(g.Q, p.rot0);
       p.log = true; logK[p.k] = 1; s.pieces[ids[p.k]].fixed = false;
-      pos.set(at, p.k * 3); rot.set(q, p.k * 4); inSquare(p.k);
+      pos.set(at, p.k * 3); rot.set(q, p.k * 4); inSquare(p.k); changed[p.k] = drawNo + 1;
       if (!body) continue;
       body.setFixed(false);
       body.set({ position: at, rotation: q, velocity: velOf(at), angularVelocity: [(Math.random() - 0.5) * 4, (Math.random() - 0.5) * 4, (Math.random() - 0.5) * 4] });
@@ -807,6 +807,10 @@ export async function createRuin({ air, meadow, scene, fx, say, turn, slowCard =
   // (calm: 1 as read, 2 as read and abed, 3 where it was set and not yet read, 4 that and abed.)
   const readAt = world.readAt, snap = world.snapshot, quick = Boolean(readAt && snap && typeof world.writes === 'number') && !new URLSearchParams(location.search).has('nocalm');
   const calm = new Uint8Array(ids.length), wrote = new Float64Array(ids.length);
+  // (and when each piece was last gone through: which drawing of them. Whoever keeps a record of where they are (the
+  // spell of time, every frame) need look only at those gone through since it last looked: `memory.changed`, `memory.drawn`)
+  const changed = new Uint32Array(ids.length);
+  let drawNo = 1;
   let writesSeen = -1;
   /** Marks a piece that needs nothing more done for it, if that is what it is (see above). Where it is: x, y, z, and turned qx..qw. */
   function settle(k, x, y, z, qx, qy, qz, qw) {
@@ -863,6 +867,7 @@ export async function createRuin({ air, meadow, scene, fx, say, turn, slowCard =
   const snapAP = new Float32Array(ids.length * 3), snapAQ = new Float32Array(ids.length * 4), snapBP = new Float32Array(ids.length * 3), snapBQ = new Float32Array(ids.length * 4), drawP = new Float32Array(ids.length * 3), drawQ = new Float32Array(ids.length * 4);
   let snapAt = -1e9, snapEvery = 33, smoothing = false;
   function draw() {
+    drawNo++;
     let lo = Infinity, hi = -1;
     stir = 0;
     // which two readings the moment drawn falls between, and how far along
@@ -929,7 +934,7 @@ export async function createRuin({ air, meadow, scene, fx, say, turn, slowCard =
       // (where it is drawn: where it is, as read between its readings above; kept for what goes with it)
       let x = pos[p3], y = pos[p3 + 1], z = pos[p3 + 2], qx = rot[q4], qy = rot[q4 + 1], qz = rot[q4 + 2], qw = rot[q4 + 3];
       drawP[p3] = x; drawP[p3 + 1] = y; drawP[p3 + 2] = z; drawQ[q4] = qx; drawQ[q4 + 1] = qy; drawQ[q4 + 2] = qz; drawQ[q4 + 3] = qw;
-      inSquare(k);
+      inSquare(k); changed[k] = drawNo;
       if (partOfK[k]) continue;
       // (most of them stand still: only one that has moved since it was last drawn is drawn again, and only that stretch of them is sent to the card)
       const moved = Math.abs(x - seenP[p3]) + Math.abs(y - seenP[p3 + 1]) + Math.abs(z - seenP[p3 + 2]);
@@ -1001,16 +1006,30 @@ export async function createRuin({ air, meadow, scene, fx, say, turn, slowCard =
     if (off <= NEAR || x1 - x0 <= small + 1e-6 || tiles > TILES - 8) { groundTile(list, x0, x1, z0, z1, a, bx, bz); return; }
     layGround(list, x0, cx, z0, cz, small); layGround(list, cx, x1, z0, cz, small); layGround(list, x0, cx, cz, z1, small); layGround(list, cx, x1, cz, z1, small);
   };
-  /** The meadow was dug (or filled again) somewhere in (x0, z0, x1, z1): the physics' ground there is laid again to fit it. */
-  const relay = ([x0, z0, x1, z1], coarse = SMALL) => {
+  /**
+   * The meadow was dug (or filled again) in these stretches of it, each (x0, z0, x1, z1): the physics' ground there is
+   * laid again to fit it. Of each square of ground a stretch touches: all of it, the first time it is dug at all (or
+   * when it is filled whole again); after that only the cells of it that a stretch touches, the rest lying as they
+   * were laid. (Every cell of every square touched was laid again at every digging: the Shrine scores the ground a
+   * score of times a second, each a hand's breadth of it, and each took down and laid sixteen cells, by a thousand
+   * heights of the meadow: a third of all the page's work while it stood.)
+   */
+  /** How the meadow lies over one cell, in a number: what it was laid to, kept with its tiles (`groundCheck`). */
+  const lieOf = (i, j) => { let v = 0; for (let b = 0; b <= 8; b++) for (let a = 0; a <= 8; a++) v += meadow.ground((i + a / 8) * CELL, (j + b / 8) * CELL) * (1 + ((a * 7 + b * 13) % 5)); return v; };
+  const relay = (boxes, coarse = SMALL) => {
+    if (typeof boxes[0] === 'number') boxes = [boxes];
     wake();
-    const near = lands.filter((L) => L.x1 > x0 && L.x0 < x1 && L.z1 > z0 && L.z0 < z1), cells = new Set();
+    const touched = (ax0, az0, ax1, az1, m = 0) => { for (const q of boxes) if (ax1 > q[0] - m && ax0 < q[2] + m && az1 > q[1] - m && az0 < q[3] + m) return true; return false; };
+    const near = lands.filter((L) => touched(L.x0, L.z0, L.x1, L.z1)), cells = new Set();
     for (const L of near) {
       // (how low the ground now lies anywhere over it, and whether any of it has been moved at all)
       // (whether any of the ground over it has been moved. If so it is not taken away, since things are welded to
       // some of them: it stays where it is and nothing touches it any more, the tiles laid over it standing in for it)
       let moved = false;
+      // (first where it has just been dug, which is nearly always where it is found; then all of it)
+      for (const q of boxes) { if (moved) break; for (let z = Math.max(L.z0, q[1]); z <= Math.min(L.z1, q[3]) + 1e-6 && !moved; z += 0.5) for (let x = Math.max(L.x0, q[0]); x <= Math.min(L.x1, q[2]) + 1e-6; x += 0.5) if (Math.abs(meadow.dugAt(x, z)) > 0.05) { moved = true; break; } }
       for (let z = L.z0; z <= L.z1 + 1e-6 && !moved; z += 0.5) for (let x = L.x0; x <= L.x1 + 1e-6; x += 0.5) if (Math.abs(meadow.dugAt(x, z)) > 0.05) { moved = true; break; }
+      const turned = moved !== L.down;
       if (moved !== L.down) { L.down = moved; if (moved) L.body.setCollisionGroups(0, 0); else L.body.setCollisionGroups(L.group, L.mask); }
       // (what was mortared to it over the hole is mortared to nothing now)
       // (a long piece is let go only if the ground is gone from under its ends as well as its middle: a wall nine metres
@@ -1021,7 +1040,11 @@ export async function createRuin({ air, meadow, scene, fx, say, turn, slowCard =
         const gone = (u) => meadow.dugAt(pc.pos[0] + (lx ? u : 0), -(pc.pos[1] + (lx ? 0 : u))) < -0.12;
         if (gone(0) && (h < 1.2 || pc.rot[3] < 0.9999 || (gone(-h) && gone(h)))) s.release(o);
       }
-      for (let j = Math.floor(L.z0 / CELL); j * CELL < L.z1; j++) for (let i = Math.floor(L.x0 / CELL); i * CELL < L.x1; i++) cells.add(i + ',' + j);
+      // (its cells: all of them if it has just been taken down or put back; else those dug in, and any that were never laid)
+      for (let j = Math.floor(L.z0 / CELL); j * CELL < L.z1; j++) for (let i = Math.floor(L.x0 / CELL); i * CELL < L.x1; i++) {
+        const key = i + ',' + j;
+        if (turned || relayAll || !laid.has(key) || touched(i * CELL, j * CELL, (i + 1) * CELL, (j + 1) * CELL, 1)) cells.add(key);
+      }
     }
     // (the oldest holes give up their small tiles first, if there are too many: their ground is laid coarser)
     let small = coarse;
@@ -1033,12 +1056,26 @@ export async function createRuin({ air, meadow, scene, fx, say, turn, slowCard =
       if (!lands.some((L) => L.down && L.x1 > i * CELL && L.x0 < (i + 1) * CELL && L.z1 > j * CELL && L.z0 < (j + 1) * CELL)) continue;
       const list = [];
       layGround(list, i * CELL, (i + 1) * CELL, j * CELL, (j + 1) * CELL, small);
-      if (list.length) laid.set(key, list);
+      if (list.length) { laid.set(key, list); list.lay = lieOf(i, j); }
       void cx; void cz;
     }
     // (and whatever stands or lies there is let go, to find its new footing)
-    rouse((x0 + x1) / 2, -(z0 + z1) / 2, null, Math.max(x1 - x0, z1 - z0) / 2 + 2);
+    for (const [x0, z0, x1, z1] of boxes) rouse((x0 + x1) / 2, -(z0 + z1) / 2, null, Math.max(x1 - x0, z1 - z0) / 2 + 2);
   };
+  // (What is dug is told of as it is dug, a stretch at a time, many in a frame under a Cleave or the Shrine: they are
+  // kept, and the ground is laid again for all of them together every few frames. `digsDue`, from `update`.)
+  const dugs = [];
+  // (?relayall, for the tools: as it was done before, at once and every cell, to set the one against the other: `groundCheck`)
+  const relayAll = new URLSearchParams(location.search).has('relayall');
+  let dugFrames = 0;
+  function digsDue() {
+    if (!dugs.length || (!relayAll && ++dugFrames < 4 && dugs.length < 48)) return;
+    dugFrames = 0;
+    const by = new Map();
+    for (const [box, coarse] of dugs) { const l = by.get(coarse); if (l) l.push(box); else by.set(coarse, [box]); }
+    dugs.length = 0;
+    for (const [coarse, boxes] of by) { relay(boxes, coarse); if (roam) for (const q of boxes) roam.redo(q[0], q[1], q[2], q[3]); }
+  }
   // ============================================================================================ the ground, about whoever walks
   // The Vale is too wide for all its ground to be laid in the physics (structures.js lays it about what is built and
   // about the old meadow, as squares). Everywhere else it is laid as they go: for some eighty metres about them, in
@@ -1093,7 +1130,7 @@ export async function createRuin({ air, meadow, scene, fx, say, turn, slowCard =
       redo(x0, z0, x1, z1) { for (let j = Math.floor(z0 / T); j <= Math.floor(z1 / T); j++) for (let i = Math.floor(x0 / T); i <= Math.floor(x1 / T); i++) lift(i * 4096 + j); wait = 0; },
     };
   })() : null;
-  meadow.onDig = roam ? (box, coarse) => { relay(box, coarse); roam.redo(box[0], box[1], box[2], box[3]); } : relay;
+  meadow.onDig = (box, coarse = SMALL) => { dugs.push([[box[0], box[1], box[2], box[3]], coarse]); };
   // (a tree that stood on a top the Cleave took off the land has nothing under it: it comes down as logs, going the way the top goes)
   meadow.onCap = (inCap, way) => { for (const g of groves) if (g.state === 'stand' && inCap(g.x0, g.z0)) toLogs(g, () => [way.x * 3, -way.z * 3, 1 + Math.random()]); };
 
@@ -1240,6 +1277,7 @@ export async function createRuin({ air, meadow, scene, fx, say, turn, slowCard =
     get fallen() { let f = 0; for (let k = 0; k < ids.length; k++) { const a = s.pieces[ids[k]].pos; if (Math.hypot(pos[k * 3] - a[0], pos[k * 3 + 1] - a[1], pos[k * 3 + 2] - a[2]) > 0.5) f++; } return f; },
     update(dt) {
       halo?.frame();
+      digsDue();
       roam?.frame(dt);
       { const now = performance.now(); if (frameAt) frameMs += (Math.min(120, now - frameAt) - frameMs) * 0.08; frameAt = now; }
       // (on time: within an eighth of the shortest they have lately been. Late, the physics' share comes down a quarter to one a second; on time, it goes back up an eighth a second)
@@ -1267,6 +1305,23 @@ export async function createRuin({ air, meadow, scene, fx, say, turn, slowCard =
     },
     /** Whether the physics is resting (nothing has moved for a while), and how far the piece that moved most went last frame. */
     get asleep() { return asleep; },
+    /**
+     * For the tools: whether the ground the physics has is the ground that is there. Of the cells laid again: how many
+     * (`cells`), and how many were laid to a ground that has changed since (`stale`: there should be none once what is
+     * dug has been told of, `due` 0). Of the squares of ground: how many are taken down that should not be or stand
+     * that should not (`squares`), and how many cells of those taken down have no tiles (`bare`).
+     */
+    get groundCheck() {
+      let stale = 0, squares = 0, bare = 0;
+      for (const [key, list] of laid) { const [i, j] = key.split(',').map(Number); if (Math.abs(lieOf(i, j) - list.lay) > 1e-3) stale++; }
+      for (const L of lands) {
+        let moved = false;
+        for (let z = L.z0; z <= L.z1 + 1e-6 && !moved; z += 0.5) for (let x = L.x0; x <= L.x1 + 1e-6; x += 0.5) if (Math.abs(meadow.dugAt(x, z)) > 0.05) { moved = true; break; }
+        if (moved !== Boolean(L.down)) squares++;
+        if (L.down) for (let j = Math.floor(L.z0 / CELL); j * CELL < L.z1; j++) for (let i = Math.floor(L.x0 / CELL); i * CELL < L.x1; i++) if (!laid.has(i + ',' + j)) bare++;
+      }
+      return { cells: laid.size, tiles, stale, squares, bare, due: dugs.length };
+    },
     /** For the tools (?raycheck): how many lines and balls were asked about both ways, and how many came out otherwise (there should be none). */
     get rays() { return rayCheck; },
     /** For the tools: how many pieces are passed over as standing still; and how many of those are not, after all, where the physics has them (there should be none); `due`: those touched since the last frame, which the next goes through. */
@@ -1328,7 +1383,7 @@ export async function createRuin({ air, meadow, scene, fx, say, turn, slowCard =
       body.set({ position: P, rotation: q, velocity: [0, 0, 0], angularVelocity: [0, 0, 0] });
       body.setFixed(true);
       for (let a = 0; a < 3; a++) pos[k * 3 + a] = P[a];
-      inSquare(k);
+      inSquare(k); changed[k] = drawNo + 1;
       for (let a = 0; a < 4; a++) rot[k * 4 + a] = q[a];
       // (it is that piece now, where it is: so a weld made to it is made as it lies)
       const pc = s.pieces[ids[k]]; pc.pos = [...P]; pc.rot = [...q];
@@ -1416,7 +1471,7 @@ export async function createRuin({ air, meadow, scene, fx, say, turn, slowCard =
       for (const g of groves) api.memory.setTree(g.n, trees0[g.n], true);
       pos.set(pos0); rot.set(rot0);
       for (let k = 0; k < ids.length; k++) {
-        cap[k] = null; inSquare(k);
+        cap[k] = null; inSquare(k); changed[k] = drawNo + 1;
         const body = s.bodies[ids[k]];
         if (!body || partOfK[k]) continue;
         body.set({ position: [pos0[k * 3], pos0[k * 3 + 1], pos0[k * 3 + 2]], rotation: [rot0[k * 4], rot0[k * 4 + 1], rot0[k * 4 + 2], rot0[k * 4 + 3]], velocity: [0, 0, 0], angularVelocity: [0, 0, 0] });
@@ -1438,7 +1493,7 @@ export async function createRuin({ air, meadow, scene, fx, say, turn, slowCard =
     },
     /** For the spell of time: where every piece is drawn (written to while time is gone back over), what has broken, and each tree as it is. */
     memory: {
-      pos, rot, breaks, count: ids.length,
+      pos, rot, breaks, count: ids.length, changed, get drawn() { return drawNo; },
       /** Pieces built one inside another (boxes that lie square, by more than `by` every way): they burst apart when the physics starts. For looking into what goes wrong. */
       overlaps(by = 0.015, ground = false) {
         const P = s.pieces, sq = P.map((p) => Math.abs(p.rot[3]) > 0.9999), out = [];
@@ -2258,7 +2313,10 @@ export async function createRuin({ air, meadow, scene, fx, say, turn, slowCard =
         const side = (px - qx) * N[0] + (py - qy) * N[1] >= 0 ? 1 : -1;
         fall(g, N[0] * side, N[1] * side);
       }
-      for (let k = 0; k < ids.length; k++) {
+      // (the pieces near the line, in the order they are numbered, as all of them were gone through: see `nearLine`)
+      const some = nearLine(A[0], A[1], Bp[0], Bp[1], wide + GREATER + 0.1), these = some ? near.slice().sort((p, q) => p - q) : null;
+      for (let q = 0, Q = these ? these.length : ids.length; q < Q; q++) {
+        const k = these ? these[q] : q;
         const body = s.bodies[ids[k]];
         if (!body || (partOfK[k] && !logK[k]) || cap[k]) continue;
         const x = pos[k * 3], y = pos[k * 3 + 1], z = pos[k * 3 + 2];

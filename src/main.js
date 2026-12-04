@@ -754,6 +754,15 @@ function gustOn(dt, inp) {
   }
   hop.since = hop.t > 0 ? 0 : hop.since + dt;
 }
+// What is not shown is not placed. Before every drawing three.js goes through every object of the scene and works out
+// where it is, shown or not: and most of them are not (the four to be fought, each a body of a hundred and more
+// bones, and what they throw, waiting unseen: eleven hundred objects of fourteen hundred). So of the scene's own
+// children only those shown are gone into; one that was hidden is placed whole the first time it is shown again.
+// (Whoever asks where a hidden thing's bone is asks for it to be worked out then, as they always had to.)
+scene.updateMatrixWorld = function (force) {
+  const cs = this.children;
+  for (let i = 0; i < cs.length; i++) { const c = cs[i]; if (c.visible) { c.updateMatrixWorld(force || c.userData.unplaced === true); c.userData.unplaced = false; } else c.userData.unplaced = true; }
+};
 // What the game costs on this machine, shown for whoever asks (F3, Settings, ?perf): perf.js.
 const perf = capture ? null : createPerf({ renderer, lines: () => [
   `quality ${grade.name}${grade.auto ? ' (auto)' : ''}   pixel ratio ${renderer.getPixelRatio().toFixed(2)}   shadows ${grade.shadow}`,

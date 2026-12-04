@@ -186,10 +186,35 @@ export function ground(x, z) {
       for (const p of PADS) for (let i = Math.floor((p.x - p.hx - p.fall) / PG); i <= Math.floor((p.x + p.hx + p.fall) / PG); i++) for (let j = Math.floor((p.z - p.hz - p.fall) / PG); j <= Math.floor((p.z + p.hz + p.fall) / PG); j++) { const key = i * 4096 + j; if (!padsBy.has(key)) padsBy.set(key, []); padsBy.get(key).push(p); }
     }
   }
+  const h = heights ? kept(x, z) : lie(x, z);
+  return dugAny ? h + dugAt(x, z) : h;
+}
+/** The ground as it lies undug: the land, made level where something is built. */
+function lie(x, z) {
   let h = raw(x, z);
   const near = padsBy ? padsBy.get(padKey(x, z)) : PADS;
   if (near) for (const p of near) { const d = Math.hypot(Math.max(Math.abs(x - p.x) - p.hx, 0), Math.max(Math.abs(z - p.z) - p.hz, 0)); if (d < p.fall) h += (p.y - h) * (1 - sstep(0, p.fall, d)); }
-  return dugAny ? h + dugAt(x, z) : h;
+  return h;
+}
+// The meadow's height is asked for hundreds of times a frame when much is going on (every cut of the Shrine, every
+// tile of ground laid again under it, every foot and every spark set on the ground), and each asking worked it out
+// from nothing: a dozen fields of noise, and how far it is from the stream, link by link. It does not change (what is
+// dug is added to it: `dugAt`): so it is worked out once at each point of the ground's own map, the first time it
+// is wanted there, and read between the four about a place after, which is how the card draws it too (tHeight is
+// the same points, the same half metre apart). The meadow only: the Vale's is read from its file already, and the
+// city's is level.
+const heights = !VALE && !CITY ? new Float32Array(DN * DN).fill(NaN) : null;
+function kept(x, z) {
+  const u = (x - MAP.x0) / DCELL - 0.5, v = (z - MAP.z0) / DCELL - 0.5, i = Math.floor(u), j = Math.floor(v);
+  if (!(i >= 0 && j >= 0 && i < DN - 1 && j < DN - 1)) return lie(x, z);
+  const k = j * DN + i, x0 = MAP.x0 + (i + 0.5) * DCELL, z0 = MAP.z0 + (j + 0.5) * DCELL;
+  let a = heights[k], b = heights[k + 1], c = heights[k + DN], d = heights[k + DN + 1];
+  if (a !== a) a = heights[k] = lie(x0, z0);
+  if (b !== b) b = heights[k + 1] = lie(x0 + DCELL, z0);
+  if (c !== c) c = heights[k + DN] = lie(x0, z0 + DCELL);
+  if (d !== d) d = heights[k + DN + 1] = lie(x0 + DCELL, z0 + DCELL);
+  const fu = u - i, fv = v - j;
+  return (a * (1 - fu) + b * fu) * (1 - fv) + (c * (1 - fu) + d * fu) * fv;
 }
 const laneLines = LANES.map((l) => along(new THREE.CatmullRomCurve3(l.map(([x, z]) => V(x, 0, z))).getPoints(24).map((p) => [p.x, p.z])));
 const nearLane = (x, z) => Math.min(...laneLines.map((f) => f(x, z)));

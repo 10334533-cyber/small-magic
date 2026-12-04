@@ -8,7 +8,7 @@ import type { SdfCollisionBridge } from '../avbd3d/gpu/sdf-bridge.ts';
 
 import * as THREE from 'three/webgpu';
 import { B_ANGVEL, B_POS, B_ROT, B_VEL, BODY_FLOATS } from '../avbd3d/gpu/layout.ts';
-import { decodeJoint, type JointState } from '../avbd3d/gpu/joints.ts';
+import { decodeJoint, jointBroken, type JointState } from '../avbd3d/gpu/joints.ts';
 import { checkBreakBend, GpuSolver3D, gpuParams3D, unitRotation, type GpuCounters3D, type GpuStepOptions } from '../avbd3d/gpu/solver.ts';
 import { Rigid } from '../avbd3d/ref/body.ts';
 import { Solver } from '../avbd3d/ref/solver.ts';
@@ -253,6 +253,8 @@ export class Body {
   state: Required<BodyState>;
   /** @internal The world's write count when this body was last written. */
   written = 0;
+  /** @internal (small-magic) How many joints have ever been made on it: one that never had any has none to take off when it goes. */
+  jointsMade = 0;
   /** @internal The first step it's in. */
   addedAt = 0;
   private reports: boolean;
@@ -450,6 +452,7 @@ export class Joint {
 
   /** @internal Made by World.addJoint and addSpring. */
   constructor(world: World, a: Body, b: Body, options: JointInit) {
+    a.jointsMade++; b.jointsMade++;
     this.world = world;
     this.a = a;
     this.b = b;
@@ -473,7 +476,20 @@ export class Joint {
    * (a ball joint has no angle lock; a spring's force is its stiffness times its stretch).
    */
   get force(): { linear: number; angular: number } {
+    this.readOut();
     return { linear: this.pull, angular: this.torque };
+  }
+
+  /**
+   * @internal (small-magic) The readback this joint's record is in, not yet read out. A readback used to read every
+   * joint's forces and bend out at once (two lengths and an angle each, of thousands of welds, every step), and
+   * small-magic asks for none of them: they are read when `force` or `bend` is asked for.
+   */
+  latest: ArrayLike<number> | null = null;
+  private readOut(): void {
+    if (!this.latest) return;
+    const from = this.latest; this.latest = null;
+    this.update(decodeJoint(from, this.slot, readState));
   }
 
   /**
@@ -482,6 +498,7 @@ export class Joint {
    * limits). Zero for a joint that never yielded.
    */
   get bend(): number {
+    this.readOut();
     return this.bent;
   }
 
@@ -519,6 +536,8 @@ export class Joint {
   }
 }
 
+const slideV = new Float32Array(3), slideW = new Float32Array(3);
+const readState: JointState = { linear: 0, angular: 0, broken: false, rest: [0, 0, 0, 1], bend: 0 };
 /**
  * The device limits the solver makes use of, as high as this machine's GPU goes: pass them to
  * the renderer (new WebGPURenderer({ requiredLimits: await recommendedLimits() })) so hulls
@@ -835,7 +854,12 @@ export class World {
   /** @internal Body.remove: its joints go, and it's parked out of the way. */
   removeBody(body: Body): void {
     this.assertMutableTopology();
-    for (const j of [...this.joints, ...this.pendingJoints]) if (j.a === body || j.b === body) j.remove();
+    // (small-magic: gone through as they are, not copied out first: there are thousands of joints, and a body
+    // is taken out many times a second where the ground is laid again; nearly all have none)
+    if (body.jointsMade > 0) {
+      for (const j of this.joints) if (j.a === body || j.b === body) j.remove();
+      if (this.pendingJoints.length) for (const j of [...this.pendingJoints]) if (j.a === body || j.b === body) j.remove();
+    }
     this.impulses.delete(body);
     this.forces.delete(body);
     this.slots[body.index] = null;
@@ -1147,10 +1171,13 @@ export class World {
    */
   private slide(): void {
     const buffer = this.solver.bodyBuffer;
+    // (small-magic: the same two arrays each time, not two new ones for every body moved, every frame)
+    const v3 = slideV, w3 = slideW;
     const writeVelocity = (b: Body, v: ArrayLike<number>, w: ArrayLike<number>) => {
       const o = b.index * BODY_FLOATS;
-      this.device.queue.writeBuffer(buffer, (o + B_VEL) * 4, new Float32Array([v[0], v[1], v[2]]));
-      this.device.queue.writeBuffer(buffer, (o + B_ANGVEL) * 4, new Float32Array([w[0], w[1], w[2]]));
+      v3[0] = v[0]; v3[1] = v[1]; v3[2] = v[2]; w3[0] = w[0]; w3[1] = w[1]; w3[2] = w[2];
+      this.device.queue.writeBuffer(buffer, (o + B_VEL) * 4, v3);
+      this.device.queue.writeBuffer(buffer, (o + B_ANGVEL) * 4, w3);
     };
     // Arrived: stop (unless moved again)
     for (const [b, left] of this.sliding) {
@@ -1173,6 +1200,11 @@ export class World {
       let d = multiply(rotation, [-q[0], -q[1], -q[2], q[3]]);
       if (d[3] < 0) d = [-d[0], -d[1], -d[2], -d[3]];
       const w: Vec3 = [(2 * d[0]) / time, (2 * d[1]) / time, (2 * d[2]) / time];
+      // (small-magic: moved to where it already is, and still: nothing to say to the card, and nothing to stop after)
+      if (v[0] === 0 && v[1] === 0 && v[2] === 0 && w[0] === 0 && w[1] === 0 && w[2] === 0 && !this.sliding.has(b)) {
+        const sv = b.state.velocity, sw = b.state.angularVelocity;
+        if (sv[0] === 0 && sv[1] === 0 && sv[2] === 0 && sw[0] === 0 && sw[1] === 0 && sw[2] === 0) { b.target = null; continue; }
+      }
       writeVelocity(b, v, w);
       b.state = { position, rotation, velocity: v, angularVelocity: w };
       b.written = ++this.writes;
@@ -1244,7 +1276,9 @@ export class World {
     this.flush();
     const writes = this.writes;
     // Joints whose state changes by itself (they break, they bend), or that were asked for
-    const watched = this.jointsWanted || [...this.joints].some((j) => j.breakable || j.yieldForce < Infinity);
+    // (small-magic: looked through as they are, to the first that is, not copied out whole every step)
+    let watched = this.jointsWanted;
+    if (!watched) for (const j of this.joints) if (j.breakable || j.yieldForce < Infinity) { watched = true; break; }
     this.jointsWanted = false;
     // The joints this readback holds the records of: those placed by now
     const placed = this.placements;
@@ -1262,9 +1296,8 @@ export class World {
         // readback began may hold the slot of a joint that was removed: not its record to judge by
         for (const j of this.joints) {
           if (j.type === 'spring' || j.placed > placed) continue;
-          decodeJoint(joints, j.slot, state);
-          j.update(state);
-          if (state.broken && j.breakable) broken.push(j);
+          j.latest = joints;
+          if (j.breakable && jointBroken(joints, j.slot)) broken.push(j);
         }
         if (broken.length) {
           for (const j of broken) {
