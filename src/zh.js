@@ -201,7 +201,12 @@ for (const [what, zhWhat, again, zhAgain] of [['the Patch app', ' Patch 应用',
     [`Set ${what} to use the high-performance graphics card in your system settings, then restart it`, `请在系统设置中让${zhWhat}使用高性能显卡，然后重启它`],
   ]) { WORDS[en] = zh; WORDS[`${en}.`] = `${zh}。`; }
 }
-WORDS['see Settings'] = '详见设置';
+// (what else to try, where the first does not change the card: the browser's own switch keeps the name the browser shows)
+for (const [en, zh] of [
+  ['If the card does not change: in Chrome or Edge, open chrome://flags (edge://flags), turn on Force High Performance GPU, and restart the browser', '如果显卡没有切换：在 Chrome 或 Edge 中打开 chrome://flags（edge://flags），开启「Force High Performance GPU」，然后重启浏览器'],
+  ['If the card does not change, set the Patch app to the fast card in the NVIDIA Control Panel or AMD Software as well', '如果显卡没有切换，还需在 NVIDIA 控制面板或 AMD Software 中把 Patch 应用设为使用高性能显卡'],
+]) { WORDS[en] = zh; WORDS[`${en}.`] = `${zh}。`; }
+WORDS['see Settings'] = '详见设置'; WORDS['Graphics card'] = '显卡'; WORDS['the slower one is in use'] = '正在使用较慢的那块'; WORDS['built-in'] = '集成显卡';
 
 // ---- how each spell is cast: said whole (on the view), and a step at a time (in the book) ----
 const cap = (s) => s[0].toUpperCase() + s.slice(1);
@@ -235,6 +240,7 @@ cast(';', ['hold through the three lines to call him', '按住直到念完三句
 
 /** What has a number or a name in it: [what it looks like, what it is said as (m: what was found; t: says a piece)]. */
 export const RULES = [
+  [/^The game is running on built-in graphics \((.+)\)\. If your computer also has a dedicated graphics card, it is not being used(\.?)$/, (m) => `游戏正在用集成显卡（${m[1]}）运行。如果你的电脑还有独立显卡，它没有被用上${m[2] ? '。' : ''}`],
   [/^The game is running on your slower graphics card \((.+)\), not your (.+) card(\.?)$/, (m) => `游戏正在用较慢的显卡（${m[1]}）运行，而不是你的 ${m[2]} 显卡${m[3] ? '。' : ''}`],
   [/^The rival is back in (\d+)$/, (m) => `对手将在 ${m[1]} 秒后归来`],
   [/^Call (.+) again$/, (m, t) => `再次召唤${t(m[1])}`],
