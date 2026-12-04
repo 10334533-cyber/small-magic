@@ -196,7 +196,7 @@ export const WORDS = {
 const cap = (s) => s[0].toUpperCase() + s.slice(1);
 /** A spell's casting: its steps, [English, Chinese] each; `sep` what joins them in the English (';' or ','). */
 function cast(sep, ...steps) {
-  WORDS[steps.map(([en]) => en).join(`${sep} `)] = steps.map(([, zh]) => zh).join(sep === ';' ? '；' : '，');
+  WORDS[cap(steps.map(([en]) => en).join(`${sep} `))] = steps.map(([, zh]) => zh).join(sep === ';' ? '；' : '，');
   for (const [en, zh] of steps) WORDS[`${cap(en)}.`] = `${zh}。`;
 }
 cast(',', ['hold for a ball of it', '按住凝成火球'], ['let go to throw', '松开掷出']);
@@ -230,6 +230,7 @@ export const RULES = [
   [/^auto \((\w+)\)$/, (m, t) => `自动（${t(m[1])}）`],
   [/^(\d): (.+)$/, (m, t) => `${m[1]}：${t(m[2])}`],
   [/^(\d+) of them, so far\.$/, (m) => `目前共 ${m[1]} 个。`],
+  [/^(\d+) m$/, (m) => `${m[1]} 米`],
   [/^Dash; upward with (.+) held$/, (m) => `冲刺；按住 ${m[1]} 可向上`],
   [/^(.+), held$/, (m) => `按住 ${m[1]}`],
   [/^(\S+) tapped$/, (m) => `轻按 ${m[1]}`],

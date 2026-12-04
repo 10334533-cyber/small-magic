@@ -2,7 +2,10 @@
 // on the page, as it always did); this stands between the page and whoever reads it. With another tongue chosen,
 // every piece of writing put on the page is looked up as it is put there (a watch on the page: text, and the few
 // attributes that are read) and, if it is known, said in that tongue; what is not known is left in English. Chosen
-// again, English is put back: each piece keeps what it said. Nothing of this is done at all while English is chosen.
+// again, English is put back: each piece keeps what it said. Nothing of this is done at all while English is chosen,
+// unless Chinese has been chosen since the page was opened: the game keeps copies of some of what it wrote (the line
+// of controls, read back off the page) and writes them again later, in whatever tongue they were read in; so what has
+// been said in Chinese is remembered the other way about too (`back`), and a copy of it is known for what it is.
 //
 // The tongue is chosen at the top right of the way in and of the game's menu (two words to click), and kept
 // (grimoire.lang). English unless another was chosen: never guessed from the browser.
@@ -15,7 +18,7 @@ import { RULES, WORDS } from './zh.js';
 
 const KEY = 'grimoire.lang', NAMES = { en: 'English', zh: '中文' };
 const exact = new Map(Object.entries(WORDS)), loose = new Map(Object.entries(WORDS).map(([k, v]) => [k.toLowerCase(), v]));
-const said = new WeakMap(), saidAttr = new WeakMap(), missed = new Set(), unknown = new Set();
+const said = new WeakMap(), saidAttr = new WeakMap(), missed = new Set(), unknown = new Set(), back = new Map();
 const ATTRS = ['title', 'aria-label', 'placeholder', 'data-tip'];
 let lang = 'en';
 try { if (localStorage.getItem(KEY) === 'zh') lang = 'zh'; } catch { /* nothing kept */ }
@@ -31,7 +34,7 @@ function piece(key) {
 /** What is written, said in the tongue chosen (null: left as it is). Its spaces before and after are kept. */
 function say(src) {
   const key = src.trim();
-  if (!key || !/[A-Za-z]/.test(key) || unknown.has(key)) return null;
+  if (!key || !/[A-Za-z]/.test(key) || unknown.has(key) || back.has(key)) return null;
   const lead = src.slice(0, src.indexOf(key)), tail = src.slice(lead.length + key.length);
   let v = piece(key);
   if (v === null) {
@@ -40,13 +43,17 @@ function say(src) {
     if (parts.length > 1) { let any = false; const out = parts.map((p, i) => { if (i % 2) return p; const t = p.trim() ? piece(p.trim()) : null; if (t !== null) any = true; return t ?? p; }); if (any) v = out.join(''); }
   }
   if (v === null) { missed.add(key); if (unknown.size < 4000) unknown.add(key); return null; }
+  if (v !== key) back.set(v.trim(), key);
   return lead + v + tail;
 }
 /** A piece of text on the page: said in the tongue chosen, or put back as it was written. */
 function text(n) {
   const rec = said.get(n);
-  if (lang === 'en') { if (rec && n.data === rec.out) n.data = rec.src; said.delete(n); return; }
+  // (a copy the game made of something already said in Chinese: what it was in English, if it is one)
+  const copy = () => { const k = n.data.trim(), was = k ? back.get(k) : undefined; return was === undefined ? null : n.data.replace(k, was); };
+  if (lang === 'en') { if (rec && n.data === rec.out) n.data = rec.src; else { const was = copy(); if (was !== null) n.data = was; } said.delete(n); return; }
   if (rec && n.data === rec.out) return;
+  { const was = copy(); if (was !== null) { said.set(n, { src: was, out: n.data }); return; } }
   const src = n.data, out = say(src);
   if (out !== null && out !== src) { said.set(n, { src, out }); n.data = out; }
 }
@@ -81,7 +88,8 @@ function apply() {
   document.body?.classList.toggle('zh', lang === 'zh');
   if (!document.body) return;
   if (lang !== 'en' && !watching) { watching = true; watch.observe(document.body, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ATTRS }); }
-  if (lang === 'en' && watching) { watching = false; watch.disconnect(); }
+  // (English, and nothing ever said in Chinese here: no watch. Else it stays, to put back any copy the game writes later)
+  if (lang === 'en' && watching && back.size === 0) { watching = false; watch.disconnect(); }
   unknown.clear();
   all(document.body);
   for (const b of document.querySelectorAll('#lang button')) b.classList.toggle('on', b.dataset.lang === lang);
