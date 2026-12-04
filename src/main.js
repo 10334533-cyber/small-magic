@@ -39,6 +39,7 @@ import { createNet } from './net.js';
 import { createMenu } from './menu.js';
 import { createMusic, createChant } from './music.js';
 import { createGather } from './gather.js';
+import { createZenith } from './zenith.js';
 import { glyph, kindOf, padNow, KINDS } from './pads.js';
 import { createCleave } from './cleave.js';
 import { createGiant } from './giant.js';
@@ -313,6 +314,10 @@ const chant = domain && !q.has('nosound') && !q.has('nomusic') && !capture ? cre
 const gojo = staff && !duelling ? createGojo({ air, world, fx, ruin, scene, heard: (what, o) => sound?.cue(what, o) }) : null;
 // Blue made as the parent's Gather is (gather.js, `blue`): held, a dark bead opens where it is aimed, and the meadow
 // goes up to it in slabs, stones and trees, and is made into a ball; let go, it falls (the sandbox's: not in a duel)
+// Zenith (zenith.js, from the game this one was made from): a sun made over the staff, that carries whoever cast it
+// into the sky and is thrown where they look. Its sounds are not made here yet: its throw and its landing are said
+// with fire's.
+const zenith = staff && !duelling ? createZenith({ air, world, fx, ruin, scene, fire, heard: (what, o) => { if (what === 'sunThrow') sound?.cue('fireThrow', { charge: 1 }); else if (what === 'sunImpact') { sound?.cue('fireBurst', { p: new THREE.Vector3(o.x, o.y, o.z), big: 1, water: false }); sound?.cue('golem', { what: 'slam' }); } } }) : null;
 const blueMoon = gojo ? createGather({ air, world, fx, ruin, scene, fire, blue: true, heard: (what, o) => sound?.cue(what, o) }) : null;
 const earth = staff && !duelling ? createEarth({ scene, world, ruin, fx, camera, heard: (what, o) => sound?.cue(what, o) }) : null;
 // Whoever is in the meadow and can be struck (entities.js, the parent's from Oddava's game): whoever plays, and what is
@@ -394,7 +399,7 @@ const keptBar = !capture && !testing;
 let carried = null;
 try { const kept = keptBar ? JSON.parse(localStorage.getItem('grimoire.bar') ?? 'null') : null; if (Array.isArray(kept)) carried = kept.map((id) => SPELLS.findIndex((x) => x.key === id)).filter((i) => i >= 0); } catch { /* nothing kept */ }
 const onBar = (bar) => { spellsBar.set(bar); book?.set(bar); if (keptBar) try { localStorage.setItem('grimoire.bar', JSON.stringify(bar.map((i) => SPELLS[i].key))); } catch { /* nowhere to keep it */ } };
-const spells = staff && !duelling ? createSpells({ carried, onBar, own: () => !book?.shown, briar, king, lize, barrage, mahoraga, entities, earth, gojo, blueMoon, world, air, fx, fire, staff, beam, ruin, blast, hole, twister, time, cleave, giant, purple, domain, barrier, zoltraak, grid, camera, walker, dom: renderer.domElement, onSelect: (i) => { spellsBar.select(i); book?.show(i); } }) : null;
+const spells = staff && !duelling ? createSpells({ carried, onBar, own: () => !book?.shown, zenith, briar, king, lize, barrage, mahoraga, entities, earth, gojo, blueMoon, world, air, fx, fire, staff, beam, ruin, blast, hole, twister, time, cleave, giant, purple, domain, barrier, zoltraak, grid, camera, walker, dom: renderer.domElement, onSelect: (i) => { spellsBar.select(i); book?.show(i); } }) : null;
 spellsBar.select(spells?.selected ?? 0);
 // (the key after 0 is written as this keyboard has it: ')' on a French one)
 navigator.keyboard?.getLayoutMap?.().then((m) => { for (const [code, slot] of [['Minus', 10], ['Equal', 11], ['BracketLeft', 12], ['BracketRight', 13]]) { const k = m.get(code); if (k && k.length === 1) spellsBar.key?.(slot, k); } }).catch(() => {});
@@ -504,13 +509,14 @@ function foeFor(kind, hard = 10) {
 // bolt of fire is to the rival what a flying cut is; to one of the four, ten times that). Mahoraga sees the explosion,
 // the singularity, the tornado and fire underfoot for himself (mahoraga.js `watchSpells`), and the rival wards its own
 // bolts and the explosion (rival.js): those are not said twice.
-const old = { boomWas: 'idle', holeWas: 'idle', landedWas: false, beat: 0, twist: 0, mid: new THREE.Vector3(), way: new THREE.Vector3() };
+const old = { boomWas: 'idle', holeWas: 'idle', landedWas: false, sunWas: false, beat: 0, twist: 0, mid: new THREE.Vector3(), way: new THREE.Vector3() };
 function oldSpells(dt) {
   if (!spells || !(dt > 0)) return;
   const { blast, hole, twister } = spells, c = spells.cast;
   const boom = blast.phase === 'boom' && old.boomWas !== 'boom', burst = hole.phase === 'burst' && old.holeWas !== 'burst';
   old.boomWas = blast.phase; old.holeWas = hole.phase;
   const landed = (blueMoon?.landed ?? -1) >= 0, fell = landed && !old.landedWas; old.landedWas = landed;
+  const sunDown = (zenith?.landed ?? -1) >= 0, sunStruck = sunDown && !old.sunWas; old.sunWas = sunDown;
   const B = bossOf(), E = B?.entity ?? null, R = !B && rival?.present ? rival : null;
   if (!E && !R) return;
   const feet = E ? E.pos : R.feet, tall = E ? E.height : 1.8, wide = E ? E.radius : 0.4, sees = B === mahoraga;
@@ -543,6 +549,12 @@ function oldSpells(dt) {
   if (fell) {
     const G = blueMoon.ground, reach = blueMoon.radius * 1.4 + 7, d = Math.hypot(feet.x - G.x, feet.z - G.z) - wide;
     if (d < reach) { const k = 1 - Math.max(0, d) / reach; if (E) { B.harm('blue', 700 * k, G.clone(), from(G), 9 * k, 0, Math.min(1, k * 1.6)); impact.hit(mid, 0.12); } else { R.warded?.(45 * k, 'blue', 0); R.knock(from(G).multiplyScalar(14).setY(6)); } }
+  }
+  // Zenith's sun come down: all it burns is in its circle, and whoever stands in that is burnt, thrown, and pressed
+  // flat under it (Mahoraga: as annihilation, which is what a sun landing on him is)
+  if (sunStruck) {
+    const G = zenith.ground, reach = zenith.reach * 1.15 + 4, d = Math.hypot(feet.x - G.x, feet.z - G.z) - wide;
+    if (d < reach) { const k = 1 - Math.max(0, d) / reach, big = Math.min(1, zenith.might / 9); if (E) { B.harm('nova', (500 + 1300 * big) * k, G.clone(), from(G), 22 * k, 8 * k, Math.min(1, k * 1.5)); impact.hit(mid, 0.14); } else { R.warded?.((30 + 60 * big) * k, 'zenith', 0); R.knock(from(G).multiplyScalar(20).setY(9)); } }
   }
   // the explosion going off
   if (boom && E && !sees) {
@@ -865,9 +877,9 @@ function tick(dt) {
   // (a blast all but stops time for the instant it lands)
   // (and the spell of time stops it, and winds it back)
   // (and the Cleave stops it for its instant)
-  const pace = (guardian?.pace ?? 1) * (blueMoon?.pace ?? 1) * clock.pace * blast.pace * hole.pace * time.pace * (cleave?.pace ?? 1) * (giant?.pace ?? 1) * (barrier?.pace ?? 1) * (zoltraak?.pace ?? 1) * (gojo?.pace ?? 1) * (rival?.gojo.pace ?? 1) * (rival?.pace ?? 1) * (melee?.pace ?? 1) * (mahoraga?.pace ?? 1) * (book?.pace ?? 1) * (purple?.pace ?? 1), back = time.back;
+  const pace = (guardian?.pace ?? 1) * (blueMoon?.pace ?? 1) * (zenith?.pace ?? 1) * clock.pace * blast.pace * hole.pace * time.pace * (cleave?.pace ?? 1) * (giant?.pace ?? 1) * (barrier?.pace ?? 1) * (zoltraak?.pace ?? 1) * (gojo?.pace ?? 1) * (rival?.gojo.pace ?? 1) * (rival?.pace ?? 1) * (melee?.pace ?? 1) * (mahoraga?.pace ?? 1) * (book?.pace ?? 1) * (purple?.pace ?? 1), back = time.back;
   // (a singularity opens the eye wider)
-  const fovNow = world.fov + (lockon?.fov ?? 0) + hop.fov + hole.fov + (blueMoon?.fov ?? 0) + (duel?.fov ?? 0) + (cleave?.fov ?? 0) + (giant?.fov ?? 0) + (purple?.fov ?? 0) + (domain?.fov ?? 0) + (zoltraak?.fov ?? 0) + (gojo?.fov ?? 0) + (rival?.gojo.fov ?? 0) + (rival?.fov ?? 0) + (sky?.fov ?? 0) + (mahoraga?.fov ?? 0) + (lize?.fov ?? 0) + (king?.fov ?? 0) + (briar?.fov ?? 0) + (duel ? 0 : 9 * Math.sin(Math.PI * Math.min(1, hop.t / RULES.dash.takes)));
+  const fovNow = world.fov + (lockon?.fov ?? 0) + hop.fov + hole.fov + (blueMoon?.fov ?? 0) + (zenith?.fov ?? 0) + (duel?.fov ?? 0) + (cleave?.fov ?? 0) + (giant?.fov ?? 0) + (purple?.fov ?? 0) + (domain?.fov ?? 0) + (zoltraak?.fov ?? 0) + (gojo?.fov ?? 0) + (rival?.gojo.fov ?? 0) + (rival?.fov ?? 0) + (sky?.fov ?? 0) + (mahoraga?.fov ?? 0) + (lize?.fov ?? 0) + (king?.fov ?? 0) + (briar?.fov ?? 0) + (duel ? 0 : 9 * Math.sin(Math.PI * Math.min(1, hop.t / RULES.dash.takes)));
   if (Math.abs(camera.fov - fovNow) > 0.01) { camera.fov = fovNow; camera.updateProjectionMatrix(); }
   air.uniforms.uNow.value += dt * pace - dt * back;
   const inp = input.read(dt);
@@ -907,7 +919,7 @@ function tick(dt) {
   // (Mahoraga's summoning takes the eye a while, and felled or held by him nothing they press does anything)
   if ((mahoraga?.locked && mahoraga.view.k > 0.3) || (lize?.locked && lize.view.k > 0.3) || (king?.locked && king.view.k > 0.3) || (briar?.locked && briar.view.k > 0.3)) { inp.look.x = 0; inp.look.y = 0; }
   if (mahoraga?.locked || lize?.locked || king?.locked || briar?.locked) { inp.move.x = 0; inp.move.y = 0; inp.jump = inp.jumpHeld = false; inp.sprint = false; inp.dash = false; inp.spell = 0; }
-  if (giant?.locked) { inp.move.x = 0; inp.move.y = 0; inp.jump = inp.jumpHeld = false; inp.sprint = false; inp.dash = false; inp.spell = 0; }
+  if (giant?.locked || zenith?.locked) { inp.move.x = 0; inp.move.y = 0; inp.jump = inp.jumpHeld = false; inp.sprint = false; inp.dash = false; inp.spell = 0; }
   // (the Cleave's stopped and slowed time is his as well: he walks, jumps and falls as slowly as the world goes, and
   // only his look is his own. Otherwise he ran about at full speed among things hanging in the air.)
   // (the eye held on a foe turns the way they look toward it, before they are moved)
@@ -938,7 +950,7 @@ function tick(dt) {
   }
   // (the giant: the eye is taken back and up behind him, so that he, they and what he strikes are all in it)
   // (and Mahoraga's summoning, the same way: the eye taken out to where he rises)
-  const wideView = free ? null : [giant?.view, mahoraga?.view, lize?.view, king?.view, briar?.view].reduce((m, v) => (v && v.k > (m?.k ?? 0) ? v : m), null);
+  const wideView = free ? null : [giant?.view, zenith?.view, mahoraga?.view, lize?.view, king?.view, briar?.view].reduce((m, v) => (v && v.k > (m?.k ?? 0) ? v : m), null);
   const wide = wideView ? wideView.k : 0;
   if (wide > 0) { camera.updateMatrixWorld(true); wideQ.setFromRotationMatrix(wideM.lookAt(wideView.eye, wideView.target, camera.up)); camera.position.lerp(wideView.eye, wide); camera.quaternion.slerp(wideQ, wide); }
   // The eye is never under the ground, nor inside what is built, nor is either between it and what it is looking at
@@ -968,7 +980,7 @@ function tick(dt) {
     } else seeK = 1;
   }
   // (and shakes the eye)
-  if (blast.shake + hole.shake + twister.shake + (duel?.shake ?? 0) + (cleave?.shake ?? 0) + (giant?.shake ?? 0) + (purple?.shake ?? 0) + (domain?.shake ?? 0) + (golem?.shake ?? 0) + (rival?.shake ?? 0) + (zoltraak?.shake ?? 0) + (grid?.shake ?? 0) + (gojo?.shake ?? 0) + (earth?.shake ?? 0) + (melee?.shake ?? 0) + (sky?.shake ?? 0) + (time?.shake ?? 0) + (guardian?.shake ?? 0) + (blueMoon?.shake ?? 0) + (mahoraga?.shake ?? 0) + (barrage?.shake ?? 0) + (lize?.shake ?? 0) + (king?.shake ?? 0) + (briar?.shake ?? 0) > 0.002) { const s = Math.min(SHAKE_MOST, blast.shake + hole.shake + twister.shake * 0.5 + (duel?.shake ?? 0) + (cleave?.shake ?? 0) * 0.8 + (giant?.shake ?? 0) * 0.6 + (purple?.shake ?? 0) * 0.5 + (domain?.shake ?? 0) * 0.6 + (golem?.shake ?? 0) * 0.7 + (rival?.shake ?? 0) * 0.6 + (zoltraak?.shake ?? 0) * 0.7 + (gojo?.shake ?? 0) * 0.8 + (earth?.shake ?? 0) * 0.7 + (melee?.shake ?? 0) * 0.7 + (sky?.shake ?? 0) * 0.7 + (time?.shake ?? 0) + (guardian?.shake ?? 0) + (blueMoon?.shake ?? 0) + (mahoraga?.shake ?? 0) * 0.75 + (barrage?.shake ?? 0) * 0.5 + (lize?.shake ?? 0) * 0.8 + (king?.shake ?? 0) * 0.8 + (briar?.shake ?? 0) * 0.8); shaking += dt; camera.rotateX(Math.sin(shaking * 61) * Math.sin(shaking * 37 + 1) * 0.03 * s); camera.rotateY(Math.sin(shaking * 53 + 2) * Math.sin(shaking * 29) * 0.03 * s); camera.rotateZ(Math.sin(shaking * 47 + 4) * 0.018 * s); }
+  if ((zenith?.shake ?? 0) + blast.shake + hole.shake + twister.shake + (duel?.shake ?? 0) + (cleave?.shake ?? 0) + (giant?.shake ?? 0) + (purple?.shake ?? 0) + (domain?.shake ?? 0) + (golem?.shake ?? 0) + (rival?.shake ?? 0) + (zoltraak?.shake ?? 0) + (grid?.shake ?? 0) + (gojo?.shake ?? 0) + (earth?.shake ?? 0) + (melee?.shake ?? 0) + (sky?.shake ?? 0) + (time?.shake ?? 0) + (guardian?.shake ?? 0) + (blueMoon?.shake ?? 0) + (mahoraga?.shake ?? 0) + (barrage?.shake ?? 0) + (lize?.shake ?? 0) + (king?.shake ?? 0) + (briar?.shake ?? 0) > 0.002) { const s = Math.min(SHAKE_MOST, (zenith?.shake ?? 0) + blast.shake + hole.shake + twister.shake * 0.5 + (duel?.shake ?? 0) + (cleave?.shake ?? 0) * 0.8 + (giant?.shake ?? 0) * 0.6 + (purple?.shake ?? 0) * 0.5 + (domain?.shake ?? 0) * 0.6 + (golem?.shake ?? 0) * 0.7 + (rival?.shake ?? 0) * 0.6 + (zoltraak?.shake ?? 0) * 0.7 + (gojo?.shake ?? 0) * 0.8 + (earth?.shake ?? 0) * 0.7 + (melee?.shake ?? 0) * 0.7 + (sky?.shake ?? 0) * 0.7 + (time?.shake ?? 0) + (guardian?.shake ?? 0) + (blueMoon?.shake ?? 0) + (mahoraga?.shake ?? 0) * 0.75 + (barrage?.shake ?? 0) * 0.5 + (lize?.shake ?? 0) * 0.8 + (king?.shake ?? 0) * 0.8 + (briar?.shake ?? 0) * 0.8); shaking += dt; camera.rotateX(Math.sin(shaking * 61) * Math.sin(shaking * 37 + 1) * 0.03 * s); camera.rotateY(Math.sin(shaking * 53 + 2) * Math.sin(shaking * 29) * 0.03 * s); camera.rotateZ(Math.sin(shaking * 47 + 4) * 0.018 * s); }
   // (and the quake after Thin Ice Breaker tilts the world, and it rocks back)
   if (sky?.tilt) camera.rotateZ(sky.tilt);
   // (and the Cleave's blows)
@@ -1029,7 +1041,7 @@ function tick(dt) {
   duel?.update(dt * pace);
   sound?.update(dt, { blast, hole, twister, time, ruin, camera, fire, cast: duel ? duel.cast : spells?.cast, theirs: duel?.theirs, world, walker, gather: blueMoon, mahoraga });
   // (the rim of the spell in hand fills as it is gathered, and stands full while it is poured or held open)
-  if (spells) { const c = spells.cast; spellsBar.charge(time.phase !== 'idle' ? time.remains : c.holding ? c.charge : blast.charge > 0 ? blast.charge : cleave?.charge > 0 ? cleave.charge : giant?.charge > 0 ? giant.charge : purple?.charge > 0 ? purple.charge : domain?.charge > 0 ? domain.charge : mahoraga?.charge > 0 ? mahoraga.charge : lize?.charge > 0 ? lize.charge : king?.charge > 0 ? king.charge : briar?.charge > 0 ? briar.charge : c.pour || hole.phase === 'open' || twister.phase === 'gather' || twister.phase === 'live' ? 1 : 0); }
+  if (spells) { const c = spells.cast; spellsBar.charge(time.phase !== 'idle' ? time.remains : zenith?.heat > 0 ? zenith.heat : c.holding ? c.charge : blast.charge > 0 ? blast.charge : cleave?.charge > 0 ? cleave.charge : giant?.charge > 0 ? giant.charge : purple?.charge > 0 ? purple.charge : domain?.charge > 0 ? domain.charge : mahoraga?.charge > 0 ? mahoraga.charge : lize?.charge > 0 ? lize.charge : king?.charge > 0 ? king.charge : briar?.charge > 0 ? briar.charge : c.pour || hole.phase === 'open' || twister.phase === 'gather' || twister.phase === 'live' ? 1 : 0); }
   // (the day goes dark red for a blast being gathered, and violet for a singularity)
   // (and the grey of a storm for a whirlwind)
   // (and the cold silver of stopped time, gold while it is wound back)
@@ -1057,7 +1069,7 @@ function tick(dt) {
   post.shrine?.(camera, domain && domain.grade > 0.003 ? { k: domain.grade, C: domain.centre, R: domain.radius, wet: domain.wet, now: domain.clock } : null);
   if (domain) chant?.drive(domain, sound ? sound.quiet : true, dt);
   post.pyre(camera, lize?.frame ?? king?.frame ?? briar?.frame ?? null);
-  post.ink = blast.ink !== 0 ? blast.ink : domain?.ink ? domain.ink : mahoraga?.ink ? mahoraga.ink : blueMoon && blueMoon.ink !== 0 ? blueMoon.ink : gojo?.ink ? gojo.ink : rival?.gojo.ink ? rival.gojo.ink : impact.ink ? impact.ink : zInk !== 0 ? zInk : time.ink; post.wave = time.wave; post.rewind = Math.max(time.streak, mahoraga?.blur ?? 0); post.white = Math.max(blast.white, blueMoon?.white ?? 0, hole.white, twister.white, time.white, duel?.white ?? 0, purple?.white ?? 0, domain?.white ?? 0, zoltraak?.white ?? 0, rival?.zoltraak.white ?? 0, gojo?.white ?? 0, rival?.gojo.white ?? 0, rival?.white ?? 0, mahoraga?.white ?? 0, lize?.white ?? 0, king?.white ?? 0, briar?.white ?? 0); post.blaze = blast.blaze * (1 - 0.88 * time.on);
+  post.ink = blast.ink !== 0 ? blast.ink : domain?.ink ? domain.ink : mahoraga?.ink ? mahoraga.ink : blueMoon && blueMoon.ink !== 0 ? blueMoon.ink : gojo?.ink ? gojo.ink : rival?.gojo.ink ? rival.gojo.ink : impact.ink ? impact.ink : zInk !== 0 ? zInk : time.ink; post.wave = time.wave; post.rewind = Math.max(time.streak, mahoraga?.blur ?? 0); post.white = Math.max(blast.white, blueMoon?.white ?? 0, zenith?.white ?? 0, hole.white, twister.white, time.white, duel?.white ?? 0, purple?.white ?? 0, domain?.white ?? 0, zoltraak?.white ?? 0, rival?.zoltraak.white ?? 0, gojo?.white ?? 0, rival?.gojo.white ?? 0, rival?.white ?? 0, mahoraga?.white ?? 0, lize?.white ?? 0, king?.white ?? 0, briar?.white ?? 0); post.blaze = Math.max(blast.blaze * (1 - 0.88 * time.on), zenith?.blaze ?? 0);
   if (guardian) letThrowGo();
   if (guardian) { const timeIn = SPELLS[spells?.selected ?? 0]?.key === 'time'; const lk = new THREE.Vector3(); camera.getWorldDirection(lk); guardian.update(dt, { show: timeIn || guardian.standOn || (time && time.phase !== 'idle'), alt: (guardian.standOn ? Boolean(spells?.buttons.alt) : timeIn && Boolean(spells?.alt)) && !paused, down: guardian.standOn && Boolean(spells?.buttons.down) && !paused, cancel: guardian.standOn && Boolean(spells?.buttons.alt) && !paused, feet: walker.feet, look: lk, camera }); }
   if (sky) { sky.update(dt); post.sky(camera, sky.place, sky.radius, sky.power, sky.drag, sky.t, sky.flying ? 1 : 0); post.skyCrack(camera, sky.crackAt, sky.crackR, sky.crackAmt, sky.crackGrow, sky.paneU, sky.paneV, sky.paneSeed); post.skyTo(sky.to.x, sky.to.y, sky.thinSeen, sky.strandCracked); post.skyAcross(camera, sky.place, sky.tipAt, sky.across); post.skyDepth(camera, sky.place, sky.tipAt, sky.crackAt); if (sky.flying) post.skyPath(camera, sky.flightPath, sky.tubeWidths); post.quake(camera, sky.quakeAt, -1, 0); if (sky.focus > 0) post.focus = sky.focus; }
@@ -1078,18 +1090,21 @@ function tick(dt) {
   else if (mahoraga && mahoraga.shockP > 0.02) post.shock(camera, blastAt.copy(mahoraga.centre).setY(mahoraga.centre.y + 1.5), mahoraga.shockR, mahoraga.shockP * 0.7);
   else if ((king?.shockP ?? 0) > 0.02) post.shock(camera, king.shockAt, king.shockR, king.shockP);
   else if (guardian?.shockP > 0) post.shock(camera, guardian.shockAt, guardian.shockR, guardian.shockP);
+  else if (zenith?.shockP > 0) post.shock(camera, zenith.shockAt, zenith.shockR, zenith.shockP);
   else if (blueMoon?.shockP > 0) post.shock(camera, blueMoon.shockAt, blueMoon.shockR, blueMoon.shockP);
   else if (time.shockP > 0) post.shock(camera, time.centre, time.shockR, time.shockP);
   else if (hole.shockP > 0) post.shock(camera, hole.centre, hole.shockR, hole.shockP); else post.shock(camera, blastAt.copy(blast.centre).setY(blast.centre.y + 3), blast.shockR, blast.shockP);
   // (the sky bent round Blue's ball as it is crushed; its landing's impact frames; its ball of dust)
   if (blueMoon && blueMoon.lens > 0 && hole.phase === 'idle') post.hole(camera, blueMoon.centre, blueMoon.radius * 0.75, blueMoon.lens, blueMoon.lensPull, 0, blueMoon.radius * 3); else post.hole(camera, hole.centre, hole.radius, hole.power, hole.blur, hole.reach * 1.05);
   { const cp = blueMoon?.post.on ? blueMoon.post : mahoraga?.post?.on ? mahoraga.post : cleave?.post; if (cp) post.cleave(cp); }
-  post.dust?.(camera, blueMoon?.dust);
+  post.dust?.(camera, zenith?.dust.on ? zenith.dust : blueMoon?.dust);
+  post.nova?.(zenith?.nova);
+  post.sear?.(camera, zenith?.sear, air.uniforms.uNow.value);
   // (in stopped time the eye has all the time it wants to get used to a glare: the blaze over the whole view and the closing of the eye for fire ease off)
   post.heat = Math.min(1, fire.glare * 0.85 + (spells?.glare ?? 0) * 0.6) * (1 - 0.6 * time.on);
   if (grade.shadowEvery > 1 && --shadowIn <= 0) { shadowIn = grade.shadowEvery; renderer.shadowMap.needsUpdate = true; }
   world.sendMaps?.(renderer);
-  post.render(scene, camera, free || (third && me) || (giant?.view.k ?? 0) > 0.03 ? null : staff, SUN);
+  post.render(scene, camera, free || (third && me) || (giant?.view.k ?? 0) > 0.03 || (zenith?.view.k ?? 0) > 0.03 ? null : staff, SUN);
   perf?.end();
 }
 
@@ -1097,7 +1112,7 @@ function tick(dt) {
 const head = new THREE.Vector3();
 const lab = window.lab = {
   SPELLS,
-  grade, regrade, giant, rival, golem, grid, THREE, camera, input, post, renderer, scene, timings, world, walker, clock, air, fx, fire, flames, spells, ruin, blast, hole, twister, time, guardian, blueMoon, earth, mahoraga, lize, king, briar, entities, book, summoner: player, wizard: other, me, drill, duel, net, set third(v) { third = Boolean(v); }, get third() { return third; }, way: world.way, heightAt: world.ground, ground: world.ground, counts: world.counts,
+  grade, regrade, giant, zenith, rival, golem, grid, THREE, camera, input, post, renderer, scene, timings, world, walker, clock, air, fx, fire, flames, spells, ruin, blast, hole, twister, time, guardian, blueMoon, earth, mahoraga, lize, king, briar, entities, book, summoner: player, wizard: other, me, drill, duel, net, set third(v) { third = Boolean(v); }, get third() { return third; }, way: world.way, heightAt: world.ground, ground: world.ground, counts: world.counts,
   player: walker,
   follow: { get yaw() { return walker.yaw; }, set yaw(v) { walker.yaw = v; }, get pitch() { return walker.pitch; }, set pitch(v) { walker.pitch = v; }, want: 0, distance: 0, pivot: new THREE.Vector3() },
   doll: { man: { bones: { Head: { getWorldPosition: (v) => v.copy(walker.feet).setY(walker.feet.y + 1.66) } } } },

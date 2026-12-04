@@ -13,6 +13,8 @@ export class Walker {
     this.vel = new THREE.Vector3();
     this.yaw = world.start.yaw; // looks along (sin yaw, 0, cos yaw)
     this.pitch = 0.04; // + looks down
+    // Held in the air by a spell (zenith.js): their feet are at this height, and they neither jump nor fall. null: not held.
+    this.aloft = null;
     this.speed = 0; this.stride = 0; this.air = 0; this.landed = 0; this.grounded = true; this.mode = 'move';
     this.turned = new THREE.Vector2(); // how far the eye turned this frame
     // A duel's way of moving, if there is one (duel.js, RULES.move): a jump whose height is held, and another in the air.
@@ -59,7 +61,8 @@ export class Walker {
     { const dx = f.x - w.home[0], dz = f.z - w.home[1], d = Math.hypot(dx, dz); if (d > w.edge) { f.x = w.home[0] + (dx / d) * w.edge; f.z = w.home[1] + (dz / d) * w.edge; } }
     // the ground, and leaving it
     const g = (w.walk ?? w.ground)(f.x, f.z, f.y), kit = this.kit;
-    if (!kit) {
+    if (this.aloft != null) { f.y = Math.max(g, this.aloft); this.vel.y = 0; this.grounded = false; this.air += dt; }
+    else if (!kit) {
       if (this.grounded) {
         if (inp.jump) { this.vel.y = 4.6; this.grounded = false; this.air = 0; }
         // (the ground gone from under them, as off the edge of a roof stood on: they fall, and are not set down on the street all at once)
