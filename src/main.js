@@ -70,6 +70,7 @@ import { createKing } from './king.js';
 import { createPenitent } from './penitent.js';
 import { createBook } from './book.js';
 import { CITY, PLACE, VALE, goTo } from './place.js';
+import { COFFEE, CREDITS } from './about.js';
 
 const q = new URLSearchParams(location.search);
 // (how much of the meadow this machine is given: quality.js)
@@ -79,6 +80,9 @@ const capture = q.has('capture'), testing = q.has('patch-test');
 // ?dev: what is there for making the game, kept from players: the rule sets (a Rules page, the keys 5 to 0 and their name
 // under the round), the rival calmed or stilled with T, and Settings' menu sounds and looking about.
 const dev = q.has('dev');
+// What was chosen on the way in (launch.js), of the sandbox: its target dummy ('dummy', and what an address without
+// it means), the rival ('rival'), or one of the four to be fought ('boss', and `boss` which: he is called at once).
+const MODE = ['dummy', 'rival', 'boss'].includes(q.get('mode')) ? q.get('mode') : 'dummy', BOSS = q.get('boss');
 if (dev) document.body.classList.add('dev');
 // A duel, unless the sandbox is asked for: no buildings to break, and the duel's own spells in place of the sandbox's.
 // (And unless there is no wizard to fight as: a copy of the repository has none, and is the sandbox. Said further down.)
@@ -429,6 +433,17 @@ cleave?.onCut((sheet) => {
 // its own: it is the rival in every way it was, but while Mahoraga is out what it does lands on him, as its own kind of
 // harm (what he is shown, and learns: adaptation.js), and ten times as hard, for he can take fifty-two times as much.
 // (and Lize the same way, while she is out and he is not)
+// (the one chosen on the way in: called for them, his words said through, as soon as the game is begun; and when he is
+// gone again, however it went, they are asked what next: `fightOver`, set where the menu is made)
+const foe = { who: MODE === 'boss' ? ({ mahoraga: mahoraga?.wild, lize, king, briar })[BOSS] ?? null : null, call: true, met: false, wait: 0 };
+let fightOver = null;
+function foeFrame(dt, slowed) {
+  const F = foe.who; if (!F || !begun) return;
+  const ph = F.phase;
+  if (foe.call) { if (ph === 'idle' || ph === 'ritual') F.hold(true, slowed, dt, walker.feet, walker.yaw); else { foe.call = false; foe.met = true; } }
+  else if (foe.met && ph === 'idle') { foe.met = false; foe.wait = 2.2; }
+  if (foe.wait > 0) { foe.wait -= dt; if (foe.wait <= 0) fightOver?.(); }
+}
 const bossOf = () => (mahoraga?.entity?.alive ? mahoraga : lize?.entity?.alive ? lize : king?.entity?.alive ? king : briar?.entity?.alive ? briar : null);
 const mhOut = () => Boolean(bossOf());
 /** His middle, in the world (between his hips and his chest). */
@@ -881,6 +896,7 @@ function tick(dt) {
   { const le = document.getElementById('life'); if (le) le.style.visibility = begun ? 'visible' : 'hidden'; }
   if (life) { life.update(dt); life.rivalHere = rival.present || life.isDown('rival'); }
   if (spells) spells.alt = inp.strafe;
+  foeFrame(dt, dt * pace);
   if (spells) spells.update(dt * pace, dt); else { blast.update(dt * pace, dt, camera.position); hole.update(dt * pace, dt, camera.position); twister.update(dt * pace, dt, camera.position); }
   fire.step(dt * pace, camera.position);
   // (what the Cleave's blast throws is not slowed by the Cleave's own slowing of the world: by everything else, it is)
@@ -1086,10 +1102,11 @@ if (!capture) {
   const useDevice = (d) => { if (d !== device) device = d; showDevice(); };
   // (never while another player is being fought: their page goes on, and so must this)
   // (stopped, the menu is over it: to carry on, to see the controls, to change a setting, or to leave)
+  let pauseAt = 'pause';
   const setPaused = (v) => {
     if (!begun || testing || v === paused || (v && net?.playing)) return;
     paused = v;
-    if (menu) { menuUp = v; sound?.dull(v); if (v) page('pause'); else shut(); } else pauseEl.hidden = !v;
+    if (menu) { menuUp = v; sound?.dull(v); if (v) page(pauseAt); else shut(); pauseAt = 'pause'; } else pauseEl.hidden = !v;
     if (v) { spells?.release(); padCast = false; }
     run();
   };
@@ -1109,6 +1126,7 @@ if (!capture) {
     duel.held = false; menuUp = false; deaf = false; duel.deaf = false; if (music) music.on = false; menu?.hide();
   };
   leaveTitle = fromTitle;
+  fightOver = () => { if (!begun || paused || menu?.shown) return; pauseAt = 'after'; document.exitPointerLock?.(); setPaused(true); };
   const start = (pad) => {
     if (begun) return;
     if (titled) { fromTitle(); duel.again(rulesKey); duel.forget(); }
@@ -1159,14 +1177,14 @@ if (!capture) {
     main: () => ({
       text: net?.state.why ? `<p><b>${WHY[net.state.why] ?? 'Could not connect'}</b></p>` : '',
       lines: [
-        { do: 'sandbox', text: 'Sandbox' },
         { do: 'friend', text: 'Play a friend', off: !online },
         { do: 'quick', text: 'Quick match', off: !online },
-        { do: 'practise', text: 'Practise' },
+        dev && { do: 'practise', text: 'Practise' },
         dev && { do: 'rules', text: 'Rules', value: duel.sets[rulesKey].name },
         { do: 'controls', text: 'Controls' },
         { do: 'settings', text: 'Settings' },
         { do: 'credits', text: 'Credits' },
+        { do: 'home', text: 'Back to the title' },
       ],
       after: online ? '' : '<p class="small">Duels against other players are played on Patch</p>',
     }),
@@ -1185,8 +1203,6 @@ if (!capture) {
         : [['W A S D', 'Move'], ['Shift', 'Dash; upward with Space. Held on, sprint'], ['Space', 'Jump'], ['Left button', 'Cast; hold for more'], ['1 to 0, or the wheel', 'Change spell'], ...(COLOSSUS ? [['The wheel, to the eleventh: hold, then let go', 'The Colossus: a giant strikes where the circle is']] : []), ['9: click, then drag', 'Cleave: time stops; draw the line, let go to cut'], ['9, right button', 'Cleave: a lattice of cuts, thrown'], ['0: hold until they meet, then let go', 'Hollow Purple: blue and red made one; what it passes is gone'], ['2: hold, and draw', 'Defensive Magic: hexagons of light where you draw; let go to set them'], ['5: hold, and draw', 'Zoltraak: circles where you draw; let go, they fire at what you looked at'], ['5, right button', 'The great Zoltraak: one beam through everything'], ['4 held, then 9', 'Domain Expansion: the Shrine, where everything is cut'], ['N', 'The rival mage: send away, or call back'], ['Right button', 'Cleave: never mind'], ['R', 'Reset the meadow'], ['V', 'Change the view'], ['P or Esc', 'Pause'], ['M', 'Sound on or off'], ['H', 'Hide the line of controls']]).map(([a, b]) => key(a, b)).join('')}</div>`,
       lines: [BACK],
     }),
-    // (the sandbox: where first. Asked here and not among the settings, where it was missed.)
-    where: () => ({ title: 'Sandbox', text: '<p>Where</p>', lines: [{ do: 'go', place: 'meadow', text: 'The meadow', on: PLACE === 'meadow' }, { do: 'go', place: 'vale', text: 'The Vale', on: VALE }, { do: 'go', place: 'shibuya', text: 'Shibuya by night', on: CITY }, BACK] }),
     settings: () => ({
       title: 'Settings',
       lines: [
@@ -1204,11 +1220,16 @@ if (!capture) {
     // (in a game: stopped, or, against another player, only the mouse let go, for their page goes on)
     pause: () => ({
       title: net?.playing ? '' : 'Paused', esc: 'resume',
-      lines: [{ do: 'resume', text: 'Resume' }, { do: 'controls', text: 'Controls' }, { do: 'settings', text: 'Settings' }, { do: 'leave', text: net?.playing ? 'Leave the duel' : 'Leave to the title' }],
+      lines: [{ do: 'resume', text: 'Resume' }, { do: 'controls', text: 'Controls' }, { do: 'settings', text: 'Settings' }, COFFEE && !net?.playing && { do: 'coffee', text: 'Buy me a coffee' }, { do: 'leave', text: net?.playing ? 'Leave the duel' : 'Leave to the title' }],
+    }),
+    // (the one chosen on the way in has been fought, and is gone: again, or stay in the place, or leave)
+    after: () => ({
+      title: 'The fight is over', esc: 'resume',
+      lines: [{ do: 'again', text: `Call ${SPELLS.find((x) => x.key === BOSS)?.name ?? 'him'} again` }, { do: 'resume', text: 'Stay here' }, { do: 'leave', text: 'Leave to the title' }],
     }),
     credits: () => ({
       title: 'Credits',
-      text: '<p><b>Small Magic</b> is made by blendi, with Patch.</p><p>Music: "Achaidh Cheide", "Enchanted Valley" and "Evening Fall (Harp)" by Kevin MacLeod (incompetech.com), licensed Creative Commons: By Attribution 4.0, creativecommons.org/licenses/by/4.0</p><p>The meadow, the staff, the spells and their circles are made in code. The medallions and the frame of a life are painted with image models.</p><p>The wizard and his moves are from Mixamo. The recordings are from the Sonniss GDC Game Audio Bundles.</p><p>Built on three.js, and on three-avbd by Steven Bobyn for what breaks.</p>',
+      text: CREDITS,
       lines: [BACK],
     }),
   };
@@ -1219,9 +1240,11 @@ if (!capture) {
   const page = (to) => { document.body.classList.toggle('blurred', to !== 'main' && !net?.playing); document.body.classList.toggle('menued', begun); if (begun) { deaf = true; if (duel) duel.deaf = true; spells?.release(); } menu.show(to); told(); };
   // (the menu taken off a game that goes on: the keys are the wizard's again, and nothing typed meanwhile is cast)
   const shut = () => { menu.hide(); document.body.classList.remove('blurred', 'menued'); deaf = false; input.hush = true; if (duel) { duel.deaf = false; duel.forget(); } told(); };
+  // (the way in: this page with nothing chosen)
+  const home = () => { const u = new URL(location.href); for (const k of ['sandbox', 'mode', 'boss', 'map', 'duel']) u.searchParams.delete(k); return u.toString(); };
   // Out of a game, back to the title. (The sandbox is a different loading of the page: it is left by loading the other.)
   const leave = () => {
-    if (!duel) { const u = new URL(location.href); u.searchParams.delete('sandbox'); location.href = u.toString(); return; }
+    if (!duel) { location.href = home(); return; }
     if (net?.playing || warming) net.leave();
     warming = false; seekSay(null);
     begun = false; paused = false; menuUp = false; sound?.dull(false); document.exitPointerLock?.();
@@ -1229,19 +1252,20 @@ if (!capture) {
     toTitle('main');
   };
   const menu = !testing ? createMenu({
-    root: lobby, name: '<span class="logo" role="img" aria-label="Small Magic"></span>', under: duel ? 'a duel of wizards' : 'a meadow, and eight spells', pages,
-    hear: (what, l) => { if (l?.do !== 'menus') sound?.cue('menu', { set: SET.menu, what: what === 'choose' && ['practise', 'friend', 'quick', 'go'].includes(l?.do) ? 'start' : what }); },
+    root: lobby, name: '<span class="logo" role="img" aria-label="Small Magic"></span>', under: duel ? 'a duel of wizards' : 'sorcery, a rival, and four who will not be easy', pages,
+    hear: (what, l) => { if (l?.do !== 'menus') sound?.cue('menu', { set: SET.menu, what: what === 'choose' && ['practise', 'friend', 'quick'].includes(l?.do) ? 'start' : what }); },
     act: (l) => {
       const act = l.do;
-      if (act === 'resume') { dom.requestPointerLock?.()?.catch?.(() => {}); if (net?.playing) shut(); else setPaused(false); return; }
+      if (act === 'again') { foe.call = true; foe.met = false; foe.wait = 0; }
+      if (act === 'resume' || act === 'again') { dom.requestPointerLock?.()?.catch?.(() => {}); if (net?.playing) shut(); else setPaused(false); return; }
       if (act === 'leave') return leave();
       if (act === 'practise') start(device === 'pad');
       else if (act === 'friend') { copied = null; net.friend(); }
       else if (act === 'quick') net.quick();
       else if (act === 'warmup') { warming = true; seekSay('Looking for a rival'); start(device === 'pad'); }
       else if (act === 'copy') net.invite().then((r) => { copied = r; menu.draw(); });
-      else if (act === 'sandbox') page('where');
-      else if (act === 'go') { try { localStorage.setItem('small-magic.map', l.place); } catch { /* nowhere to keep it */ } const u = new URL(location.href); u.searchParams.delete('map'); u.searchParams.set('sandbox', ''); location.href = u.toString().replace('sandbox=', 'sandbox'); }
+      else if (act === 'home') location.href = home();
+      else if (act === 'coffee') window.open(COFFEE, '_blank', 'noopener');
       else if (act === 'pick') pickRules(l.rules);
       else if (act === 'sound') { SET.sound = !SET.sound; settle(); menu.draw(); }
       else if (act === 'quality') { const all = ['auto', ...GRADES.slice().reverse()]; SET.quality = all[(all.indexOf(SET.quality) + 1) % all.length]; settle(); menu.draw(); }
@@ -1328,7 +1352,7 @@ if (!capture) {
     // (which rules: against the game's own rival, anyone's keys; against a player, the room's maker's)
     if (dev && duel && KEYS[e.code] && !e.repeat && (!net.playing || net.state.maker)) pickRules(KEYS[e.code]);
   });
-  addEventListener('mousedown', () => { useDevice('keys'); if (!begun) { if (!titleOn && !document.getElementById('modes')) start(false); } else if (paused) { if (!menu) { dom.requestPointerLock?.()?.catch?.(() => {}); setPaused(false); } } else if (!locked && !menu?.shown && !testing) dom.requestPointerLock?.()?.catch?.(() => {}); });
+  addEventListener('mousedown', () => { useDevice('keys'); if (!begun) { if (!titleOn) start(false); } else if (paused) { if (!menu) { dom.requestPointerLock?.()?.catch?.(() => {}); setPaused(false); } } else if (!locked && !menu?.shown && !testing) dom.requestPointerLock?.()?.catch?.(() => {}); });
   // A pad, looked at every frame, even while the game is stopped: any of its buttons says it is what is in hand; in a
   // menu its d-pad or left stick moves, its bottom button chooses and its right one goes back; and Start stops the
   // game and starts it again (against another player, lays the menu over the fight and takes it off).
@@ -1364,37 +1388,11 @@ if (!capture) {
   bar?.style.setProperty('--p', 1);
   loading?.remove();
   if (begin) begin.hidden = titleOn;
-  // (the sandbox: first, which: against the rival, or a target dummy that counts every blow)
-  if (begin && !titleOn && rival && life && !testing) {
-    begin.textContent = 'Choose how to play';
-    const modes = document.createElement('div'); modes.id = 'modes';
-    modes.style.cssText = 'display:flex;gap:14px;justify-content:center;margin-top:14px;pointer-events:auto;';
-    for (const [m, text] of [['dummy', 'Target dummy'], ['rival', 'Against the rival'], ['train', 'Training']]) {
-      const b = document.createElement('button'); b.dataset.m = m; b.textContent = text;
-      b.style.cssText = 'font:600 15px Georgia,serif;letter-spacing:.14em;text-transform:uppercase;color:#f6ead0;background:rgba(17,12,34,.72);border:1px solid #f1d9a4;border-radius:22px;padding:10px 22px;cursor:pointer;box-shadow:0 2px 12px #0008;';
-      b.addEventListener('mouseenter', () => { b.style.background = 'rgba(60,40,90,.85)'; }); b.addEventListener('mouseleave', () => { b.style.background = 'rgba(17,12,34,.72)'; });
-      b.addEventListener('click', (e) => { e.stopPropagation(); const vs = m !== 'dummy'; rival.dummy = !vs; life.dummy = m !== 'rival'; life.harm = m === 'rival'; modes.remove(); start(false); if (m === 'train') training.start(); else training.stop(); });
-      modes.appendChild(b);
-    }
-    begin.after(modes);
-  }
-  // (and where: the meadow, or Shibuya by night. Asked here, on the cover, before the world is gone into, where it
-  // cannot be missed; the one they are in is the one lit, and the other is gone to by beginning again there.)
-  if (begin && !titleOn && !testing) {
-    const places = document.createElement('div'); places.id = 'places';
-    places.style.cssText = 'display:flex;gap:14px;align-items:center;margin:0 0 20px 0;pointer-events:auto;';
-    const word = document.createElement('span'); word.textContent = 'Map';
-    word.style.cssText = 'font:600 13px Georgia,serif;letter-spacing:.3em;text-transform:uppercase;color:#f1d9a4;opacity:.85;margin-right:4px;text-shadow:0 2px 10px #000a;';
-    places.appendChild(word);
-    for (const [p, text] of [['meadow', 'The meadow'], ['vale', 'The Vale'], ['shibuya', 'Shibuya by night']]) {
-      const b = document.createElement('button'), here = p === PLACE; b.dataset.place = p; b.textContent = text;
-      b.style.cssText = `font:600 15px Georgia,serif;letter-spacing:.14em;text-transform:uppercase;color:${here ? '#1a1230' : '#f6ead0'};background:${here ? '#f1d9a4' : 'rgba(17,12,34,.72)'};border:1px solid #f1d9a4;border-radius:22px;padding:10px 22px;cursor:${here ? 'default' : 'pointer'};box-shadow:0 2px 12px #0008;`;
-      if (!here) { b.addEventListener('mouseenter', () => { b.style.background = 'rgba(60,40,90,.85)'; }); b.addEventListener('mouseleave', () => { b.style.background = 'rgba(17,12,34,.72)'; }); }
-      b.addEventListener('click', (e) => { e.stopPropagation(); if (here) return; b.textContent = 'Going there'; for (const o of places.querySelectorAll('button')) o.disabled = true; goTo(p); });
-      places.appendChild(b);
-    }
-    // (first: above how it is to be played, which is what begins it)
-    begin.before(places);
+  // (the sandbox, as it was chosen on the way in: the target dummy that counts every blow; or the rival; or neither,
+  // and the one to be fought, who is called once it is begun)
+  if (!titleOn && rival && life && !testing) {
+    rival.dummy = MODE !== 'rival'; life.dummy = MODE === 'dummy'; life.harm = MODE === 'rival'; training?.stop();
+    if (MODE === 'boss' && foe.who && rival.present) rival.toggle();
   }
   // (a duel: the cover goes, and there is the meadow with the menu over it)
   if (titleOn) { title.classList.add('gone'); setTimeout(() => { title.hidden = true; }, 1400); toTitle('main'); }

@@ -38,38 +38,41 @@
       #note { position: absolute; left: 9.7vh; bottom: 4.4vh; font-size: 1.4vh; letter-spacing: 0.2em; text-transform: uppercase; opacity: 0.6; }
       /* The title: the meadow itself, alive, and over its left side the game's name and one line of choices (menu.js).
          A small light marks the choice. On every page but the first the meadow is put out of focus behind it. */
-      #lobby { position: fixed; inset: 0; z-index: 5; color: #f6ead0; font-family: 'Palatino Linotype', 'Book Antiqua', Palatino, Georgia, serif; transition: opacity 0.7s ease; }
-      #lobby[hidden] { display: none; }
-      #lobby.gone { opacity: 0; pointer-events: none; }
-      #lobby::before { content: ''; position: absolute; inset: 0; pointer-events: none; background: linear-gradient(90deg, rgba(10, 7, 22, 0.86) 0, rgba(10, 7, 22, 0.66) 22%, rgba(10, 7, 22, 0.22) 42%, rgba(10, 7, 22, 0) 58%), linear-gradient(0deg, rgba(10, 7, 22, 0.5), rgba(10, 7, 22, 0) 32%), linear-gradient(180deg, rgba(10, 7, 22, 0.35), rgba(10, 7, 22, 0) 22%); }
-      #lobby .col { position: absolute; left: 9vh; top: 13vh; width: min(78vh, 84vw); }
-      #lobby h1 { margin: 0; font-size: 0; line-height: 0; }
-      #lobby .under { margin: 1.5vh 0 0 0.6vh; font-size: 2.2vh; font-style: italic; letter-spacing: 0.07em; color: #f1d9a4; opacity: 0.85; text-shadow: 0 0.2vh 1.2vh rgba(10, 7, 22, 0.9); }
-      #lobby .page { margin: 1.3vh 0 0 0.7vh; height: 2.2vh; font-size: 1.7vh; letter-spacing: 0.36em; text-transform: uppercase; color: #f1d9a4; opacity: 0.75; }
-      #lobby .body { margin-top: 4.4vh; }
-      #lobby .list { display: flex; flex-direction: column; align-items: flex-start; gap: 0.35vh; }
-      #lobby button { all: unset; position: relative; cursor: pointer; padding: 0.85vh 2vh 0.85vh 4.4vh; font-size: 3vh; letter-spacing: 0.1em; color: #f6ead0; opacity: 0.74; text-shadow: 0 0.2vh 1.3vh rgba(10, 7, 22, 0.85); transition: opacity 0.14s, transform 0.16s cubic-bezier(0.2, 0.7, 0.2, 1), color 0.14s; }
-      #lobby button::before { content: ''; position: absolute; left: 1.2vh; top: 50%; width: 1.15vh; height: 1.15vh; margin-top: -0.58vh; transform: rotate(45deg) scale(0); background: #ffe2a0; box-shadow: 0 0 1.6vh 0.35vh rgba(255, 200, 110, 0.8); transition: transform 0.2s cubic-bezier(0.2, 0.7, 0.2, 1.5); }
-      #lobby button.at { opacity: 1; color: #fff6dc; transform: translateX(0.7vh); }
-      #lobby button.at::before { transform: rotate(45deg) scale(1); }
-      #lobby button[disabled] { cursor: default; opacity: 0.34; }
-      #lobby button.on { color: #ffe2a0; opacity: 0.9; }
-      #lobby button small { margin-left: 2vh; font-size: 1.9vh; font-style: italic; letter-spacing: 0.05em; color: #f1d9a4; opacity: 0.9; }
-      #lobby p { margin: 0 0 1.3vh 4.4vh; max-width: 62vh; font-size: 2.1vh; line-height: 1.5; letter-spacing: 0.05em; opacity: 0.9; text-shadow: 0 0.2vh 1.2vh rgba(10, 7, 22, 0.9); }
-      #lobby p.small { font-size: 1.75vh; font-style: italic; opacity: 0.7; }
-      #lobby p.link { font-size: 1.6vh; letter-spacing: 0.03em; opacity: 0.7; user-select: all; }
-      #lobby p b { font-weight: normal; color: #f4dca6; }
-      #lobby .list + p { margin-top: 2.4vh; }
-      #lobby .keys { display: grid; grid-template-columns: max-content max-content; gap: 0.9vh 3.4vh; margin: 0 0 3vh 4.4vh; font-size: 2vh; letter-spacing: 0.04em; text-shadow: 0 0.2vh 1.2vh rgba(10, 7, 22, 0.9); }
-      #lobby .keys i { font-style: normal; color: #f4dca6; }
-      #lobby .foot { position: absolute; left: 9.7vh; bottom: 4.4vh; font-size: 1.45vh; font-style: italic; letter-spacing: 0.16em; opacity: 0.45; }
+      :is(#lobby, #launch) { position: fixed; inset: 0; z-index: 5; color: #f6ead0; font-family: 'Palatino Linotype', 'Book Antiqua', Palatino, Georgia, serif; transition: opacity 0.7s ease; }
+      :is(#lobby, #launch)[hidden] { display: none; }
+      /* the way in (launch.js): the same menu, over the cover's painting, before anything is loaded; the cover's own name and loading wait under it */
+      #launch { z-index: 7; }
+      body.launching #front { visibility: hidden; }
+      :is(#lobby, #launch).gone { opacity: 0; pointer-events: none; }
+      :is(#lobby, #launch)::before { content: ''; position: absolute; inset: 0; pointer-events: none; background: linear-gradient(90deg, rgba(10, 7, 22, 0.86) 0, rgba(10, 7, 22, 0.66) 22%, rgba(10, 7, 22, 0.22) 42%, rgba(10, 7, 22, 0) 58%), linear-gradient(0deg, rgba(10, 7, 22, 0.5), rgba(10, 7, 22, 0) 32%), linear-gradient(180deg, rgba(10, 7, 22, 0.35), rgba(10, 7, 22, 0) 22%); }
+      :is(#lobby, #launch) .col { position: absolute; left: 9vh; top: 13vh; width: min(78vh, 84vw); }
+      :is(#lobby, #launch) h1 { margin: 0; font-size: 0; line-height: 0; }
+      :is(#lobby, #launch) .under { margin: 1.5vh 0 0 0.6vh; font-size: 2.2vh; font-style: italic; letter-spacing: 0.07em; color: #f1d9a4; opacity: 0.85; text-shadow: 0 0.2vh 1.2vh rgba(10, 7, 22, 0.9); }
+      :is(#lobby, #launch) .page { margin: 1.3vh 0 0 0.7vh; height: 2.2vh; font-size: 1.7vh; letter-spacing: 0.36em; text-transform: uppercase; color: #f1d9a4; opacity: 0.75; }
+      :is(#lobby, #launch) .body { margin-top: 4.4vh; }
+      :is(#lobby, #launch) .list { display: flex; flex-direction: column; align-items: flex-start; gap: 0.35vh; }
+      :is(#lobby, #launch) button { all: unset; position: relative; cursor: pointer; padding: 0.85vh 2vh 0.85vh 4.4vh; font-size: 3vh; letter-spacing: 0.1em; color: #f6ead0; opacity: 0.74; text-shadow: 0 0.2vh 1.3vh rgba(10, 7, 22, 0.85); transition: opacity 0.14s, transform 0.16s cubic-bezier(0.2, 0.7, 0.2, 1), color 0.14s; }
+      :is(#lobby, #launch) button::before { content: ''; position: absolute; left: 1.2vh; top: 50%; width: 1.15vh; height: 1.15vh; margin-top: -0.58vh; transform: rotate(45deg) scale(0); background: #ffe2a0; box-shadow: 0 0 1.6vh 0.35vh rgba(255, 200, 110, 0.8); transition: transform 0.2s cubic-bezier(0.2, 0.7, 0.2, 1.5); }
+      :is(#lobby, #launch) button.at { opacity: 1; color: #fff6dc; transform: translateX(0.7vh); }
+      :is(#lobby, #launch) button.at::before { transform: rotate(45deg) scale(1); }
+      :is(#lobby, #launch) button[disabled] { cursor: default; opacity: 0.34; }
+      :is(#lobby, #launch) button.on { color: #ffe2a0; opacity: 0.9; }
+      :is(#lobby, #launch) button small { margin-left: 2vh; font-size: 1.9vh; font-style: italic; letter-spacing: 0.05em; color: #f1d9a4; opacity: 0.9; }
+      :is(#lobby, #launch) p { margin: 0 0 1.3vh 4.4vh; max-width: 62vh; font-size: 2.1vh; line-height: 1.5; letter-spacing: 0.05em; opacity: 0.9; text-shadow: 0 0.2vh 1.2vh rgba(10, 7, 22, 0.9); }
+      :is(#lobby, #launch) p.small { font-size: 1.75vh; font-style: italic; opacity: 0.7; }
+      :is(#lobby, #launch) p.link { font-size: 1.6vh; letter-spacing: 0.03em; opacity: 0.7; user-select: all; }
+      :is(#lobby, #launch) p b { font-weight: normal; color: #f4dca6; }
+      :is(#lobby, #launch) .list + p { margin-top: 2.4vh; }
+      :is(#lobby, #launch) .keys { display: grid; grid-template-columns: max-content max-content; gap: 0.9vh 3.4vh; margin: 0 0 3vh 4.4vh; font-size: 2vh; letter-spacing: 0.04em; text-shadow: 0 0.2vh 1.2vh rgba(10, 7, 22, 0.9); }
+      :is(#lobby, #launch) .keys i { font-style: normal; color: #f4dca6; }
+      :is(#lobby, #launch) .foot { position: absolute; left: 9.7vh; bottom: 4.4vh; font-size: 1.45vh; font-style: italic; letter-spacing: 0.16em; opacity: 0.45; }
       /* The marks of a controller's buttons (pads.js): flat, the game's one gold, as large as the text they stand in. */
       .pb { display: inline-flex; flex: none; align-items: center; justify-content: center; box-sizing: border-box; vertical-align: -0.3em; height: 1.5em; font-style: normal; font-weight: 700; font-size: 0.86em; line-height: 1; letter-spacing: 0.02em; text-transform: none; color: #f4dca6; text-shadow: none; white-space: nowrap; }
       .pb.pbr { width: 1.5em; min-width: 1.5em; border-radius: 50%; background: rgba(17, 12, 34, 0.86); box-shadow: inset 0 0 0 0.09em #f1d9a4; }
       .pb.pbr svg { width: 100%; height: 100%; fill: none; stroke: #f4dca6; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
       .pb.pill { padding: 0 0.5em; border-radius: 0.45em; background: rgba(17, 12, 34, 0.86); box-shadow: inset 0 0 0 0.09em #f1d9a4; }
       .pb.word { height: auto; vertical-align: baseline; font-weight: 600; font-size: 1em; letter-spacing: inherit; text-transform: inherit; }
-      #hint .pb, #lobby .foot .pb { font-size: 0.92em; }
+      #hint .pb, :is(#lobby, #launch) .foot .pb { font-size: 0.92em; }
       /* (while the title is up, nothing of a duel is written over the meadow; behind any page but the first it is out of focus) */
       /* the rule set's name under the round: only with ?dev */
       body:not(.dev) #duel .round em { display: none; }
@@ -331,6 +334,7 @@
     </style>
   </head>
   <body>
+    <script>if (!/[?&](sandbox|duel|capture|patch-test|nowizard|shot)(=|&|$)/.test(location.search)) document.body.classList.add('launching');</script>
     <div id="view"></div>
     <div id="title">
       <div id="art"></div>
@@ -344,6 +348,7 @@
       <div id="note" hidden></div>
     </div>
     <div id="lobby" class="gone" hidden></div>
+    <div id="launch" class="gone" hidden></div>
     <script>
       // The loading's own small parts, made here once and afterwards moved by CSS alone: the seven spells that light as
       // it goes, and the motes that rise through the painting (most of them between the two wizards).
@@ -370,6 +375,6 @@
     <div id="book" hidden></div>
     <div id="book-tip" hidden><span class="k"></span><span class="w">Spellbook</span></div>
     <div id="hint">WASD move &middot; Shift dashes, hold to sprint &middot; Space jump &middot; Left button casts, hold for more &middot; Middle button holds the eye on a foe<br>1 to 9 or the wheel changes spell &middot; V changes the view &middot; P pauses &middot; H hides this</div>
-    <script type="module" src="/src/main.js"></script>
+    <script type="module" src="/src/launch.js"></script>
   </body>
 </html>
