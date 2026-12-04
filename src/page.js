@@ -338,7 +338,7 @@ export function createPage(renderer, samples = 4) {
                 vec2 dv = vec2(cos(a0), sin(a0)); float along = dot(q, dv);
                 if (along > 0.0 && along < reach) {
                   float jag = (skyHash(vec2(floor(along * 22.0), fi)).x - 0.5) * 0.02 + sin(along * 37.0 + fi * 3.0) * 0.008 + along * along * (hh.x - 0.5) * 0.35;
-                  float off = abs(dot(q, vec2(-dv.y, dv.x)) - jag), w = max(0.0045 * (1.0 - 0.65 * along / max(reach, 1e-3)), px * 0.9);
+                  float off = abs(dot(q, vec2(-dv.y, dv.x)) - jag), w = max(0.0017 * (1.0 - 0.65 * along / max(reach, 1e-3)), px * 0.8);
                   float lead = 1.0 - smoothstep(0.0, 0.06, reach - along);
                   crEdge = max(crEdge, (1.0 - smoothstep(w * 0.35, w, off)) * (0.75 + 0.5 * lead) * face);
                   float bseg = floor(along * 6.0); vec2 bh = skyHash(vec2(bseg, fi + 20.0 + seed));

@@ -157,7 +157,8 @@ export function createSky({ world, ruin, fx, camera, heard, impact, scene }) {
         vec3 a = position, b = aB, p = mix(a, b, aX.y);
         vec4 va = viewMatrix * vec4(a, 1.0), vb = viewMatrix * vec4(b, 1.0), vp = mix(va, vb, aX.y);
         vec3 d = vb.xyz - va.xyz; vec3 side = normalize(cross(d, vp.xyz) + vec3(1e-5));
-        float w = aX.w * (1.0 + 0.02 * length(vp.xyz));
+        // (never broad on the view, however near the eye it runs: a line, as a crack in glass is)
+        float w = min(aX.w * 0.42 * (1.0 + 0.02 * length(vp.xyz)), 0.0045 * length(vp.xyz) + 0.003);
         vp.xyz += side * aX.x * w;
         vS = aX.x; vR = aX.z; vF = aX.z / ${DEEP.toFixed(1)};
         gl_Position = projectionMatrix * vp;
@@ -168,8 +169,10 @@ export function createSky({ world, ruin, fx, camera, heard, impact, scene }) {
         // (only as far out as it has run; the newest stretch brightest)
         if (vR > uRun) discard;
         float lead = 1.0 - smoothstep(0.0, 4.0, uRun - vR);
-        float x = abs(vS), core = 1.0 - smoothstep(0.0, 0.22, x), glow = exp(-x * 3.2) * 0.35;
-        vec3 c = vec3(1.6, 1.7, 1.85) * core + vec3(0.55, 0.75, 1.1) * glow;
+        // (a hair of white light, and to either side of it the colours light is parted into by broken glass)
+        float x = abs(vS), core = 1.0 - smoothstep(0.0, 0.16, x), glow = exp(-x * 2.6) * 0.3;
+        vec3 prism = 0.5 + 0.5 * cos(6.2832 * (vec3(0.0, 0.33, 0.67) + vR * 0.11 + vS * 0.35));
+        vec3 c = vec3(1.9, 1.95, 2.1) * core + prism * glow * 1.6 + vec3(0.4, 0.6, 1.0) * glow * 0.4;
         gl_FragColor = vec4(c * uOn * (1.0 + lead) * (1.0 - 0.45 * vF), 1.0);
       }`,
   });
@@ -222,6 +225,88 @@ export function createSky({ world, ruin, fx, camera, heard, impact, scene }) {
     for (let i = n; i < CSEG; i++) { const v = i * 4; for (let j = 0; j < 4; j++) { const q = (v + j) * 3; cA[q] = cA[q + 1] = cA[q + 2] = cB[q] = cB[q + 1] = cB[q + 2] = 0; cX[(v + j) * 4 + 2] = 1e9; } }
     cg.attributes.position.needsUpdate = true; cg.attributes.aB.needsUpdate = true; cg.attributes.aX.needsUpdate = true;
   }
+  // What is seen of the grab while it is held. It was all but nothing: a smear in the view. Now the piece of sky that
+  // was taken is seen where it was taken (`taken`: a pane of rings running in to its middle, its rim bright), and what
+  // is drawn out of it to the hand is seen (`band`: a ribbon, broad there and fine at the hand, lines of light running
+  // down it to the hand): both pale while there is give in it, gold as it tightens, and red and trembling when it is
+  // about to break.
+  const heldMat = (frag) => new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, depthTest: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
+    uniforms: { uT: { value: 0 }, uK: { value: 0 }, uIn: { value: 0 } },
+    vertexShader: /* glsl */ `varying vec2 vP; uniform float uK; void main() { vP = uv; vec3 p = position; ${frag === 'band' ? 'p.x *= mix(0.14, 1.0, uv.y);' : ''} gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0); }`,
+    fragmentShader: /* glsl */ `
+      varying vec2 vP; uniform float uT; uniform float uK; uniform float uIn;
+      void main() {
+        float tight = smoothstep(0.62, 1.0, uK), warm = smoothstep(0.3, 0.7, uK);
+        vec3 col = mix(mix(vec3(0.7, 0.92, 1.25), vec3(1.4, 1.1, 0.5), warm), vec3(1.7, 0.22, 0.16), tight);
+        float shiver = 1.0 + tight * 0.5 * sin(uT * 46.0);
+        ${frag === 'band' ? `
+        float x = vP.x * 2.0 - 1.0, edge = 1.0 - abs(x);
+        float lines = pow(abs(sin(vP.x * 15.0 + sin(vP.y * 6.0 - uT * 5.0) * 0.9)), 9.0);
+        float runs = pow(max(0.0, sin(vP.y * 11.0 + uT * (9.0 + 9.0 * uK))), 10.0);
+        float a = (0.05 + 0.5 * lines + 0.55 * runs * edge) * smoothstep(0.0, 0.22, edge) * smoothstep(0.0, 0.08, vP.y) * smoothstep(0.0, 0.05, 1.0 - vP.y);` : `
+        vec2 q = vP * 2.0 - 1.0; float r = length(q);
+        float rim = exp(-pow((r - 0.9) / 0.035, 2.0)), rings = pow(max(0.0, sin(r * 24.0 + uT * (6.0 + 10.0 * uK))), 7.0) * (1.0 - r) * step(r, 0.9);
+        float spokes = pow(abs(sin(atan(q.y, q.x) * 9.0 + uT * 0.7)), 30.0) * smoothstep(0.2, 0.9, r) * step(r, 0.9) * (0.2 + 0.8 * warm);
+        float a = rim * 1.3 + rings * 0.7 + spokes * 0.5 + 0.05 * step(r, 0.9) + exp(-r * 9.0) * 0.5;`}
+        gl_FragColor = vec4(col * a * uIn * shiver, 1.0);
+      }`,
+  });
+  const taken = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), heldMat('pane')), band = new THREE.Mesh(new THREE.PlaneGeometry(1, 1, 1, 14), heldMat('band'));
+  for (const m of [taken, band]) { m.frustumCulled = false; m.visible = false; m.renderOrder = 13; m.matrixAutoUpdate = false; scene?.add(m); }
+  const bx = V(), by = V(), bz = V(), bm = V(), bM = new THREE.Matrix4();
+  let heldIn = 0;
+  /** The pane where it was taken and the ribbon to the hand, set for this frame (`on`: it is held). */
+  function showHeld(on, realDt) {
+    heldIn += ((on ? 1 : 0) - heldIn) * Math.min(1, realDt * (on ? 12 : 7));
+    if (heldIn < 0.01) { taken.visible = band.visible = false; return; }
+    const k = Math.min(1, tension / BREAK);
+    for (const m of [taken, band]) { m.visible = true; m.material.uniforms.uT.value = clock; m.material.uniforms.uK.value = k; m.material.uniforms.uIn.value = heldIn; }
+    // (the pane: where it was taken, facing whoever looks, come in from a little wider as it is taken)
+    const r = 0.95 * (1 + 0.5 * (1 - heldIn)) * (1 - 0.12 * k);
+    bx.set(1, 0, 0).applyQuaternion(camera.quaternion); by.set(0, 1, 0).applyQuaternion(camera.quaternion); bz.set(0, 0, 1).applyQuaternion(camera.quaternion);
+    taken.matrix.makeBasis(bx.multiplyScalar(r), by.multiplyScalar(r), bz).setPosition(P); taken.matrixWorldNeedsUpdate = true;
+    // (the ribbon: from the hand (or, with no hand to be seen, from below the eye) out to the pane)
+    const from = handSeen ? hand : bm.copy(camera.position).addScaledVector(by.normalize(), -0.42).addScaledVector(bz.normalize(), -0.9);
+    by.copy(P).sub(from); const L = by.length();
+    if (L < 0.25) { band.visible = false; return; }
+    by.divideScalar(L); bz.copy(camera.position).sub(from).normalize(); bx.crossVectors(by, bz).normalize(); bz.crossVectors(bx, by);
+    bM.makeBasis(bx.multiplyScalar(1.5 * (1 - 0.35 * k)), by.multiplyScalar(L), bz).setPosition(bm.copy(from).addScaledVector(by, 0.5));
+    band.matrix.copy(bM); band.matrixWorldNeedsUpdate = true;
+  }
+  // Over the view, about its middle, while it is held or gathered: a ring that fills as it tightens (pale, then gold,
+  // then red where the next thing it does is break), how many things it has hold of, and a word for what letting go
+  // will do. It was not said anywhere how tight it was, nor that anything had been caught.
+  const ui = typeof document !== 'undefined' ? (() => {
+    const css = document.createElement('style');
+    css.textContent = `
+      #skyui { position: fixed; left: 50%; top: 50%; width: 11vh; height: 11vh; margin: -5.5vh 0 0 -5.5vh; pointer-events: none; opacity: 0; transition: opacity 0.15s ease; z-index: 5; --c: #dff6ff; --k: 0; }
+      #skyui.on { opacity: 1; }
+      #skyui svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+      #skyui circle { fill: none; stroke-width: 2.6; }
+      #skyui .bg { stroke: rgba(255, 255, 255, 0.16); }
+      #skyui .arc { stroke: var(--c); stroke-dasharray: 1; stroke-dashoffset: calc(1 - var(--k)); stroke-linecap: round; filter: drop-shadow(0 0 0.6vh var(--c)); transition: stroke 0.2s ease; }
+      #skyui b { position: absolute; left: 104%; top: 30%; font: 700 2.2vh Georgia, serif; color: #fff; text-shadow: 0 0 0.8vh #000, 0 0.1vh 0.3vh #000; white-space: nowrap; }
+      #skyui i { position: absolute; top: 112%; left: 50%; transform: translateX(-50%); white-space: nowrap; font: 600 1.35vh Georgia, serif; font-style: normal; letter-spacing: 0.16em; text-transform: uppercase; color: var(--c); text-shadow: 0 0 0.8vh #000, 0 0.1vh 0.3vh #000; }
+      #skyui.hot { animation: skyui-hot 0.12s linear infinite; }
+      @keyframes skyui-hot { 50% { transform: translate(0.15vh, -0.1vh); } }
+      body.shot #skyui, body.menued #skyui, body.titled #skyui, body.booked #skyui, body.filmed #skyui { display: none; }`;
+    document.head.appendChild(css);
+    const el = document.createElement('div'); el.id = 'skyui';
+    el.innerHTML = '<svg viewBox="-50 -50 100 100"><circle class="bg" r="44"/><circle class="arc" r="44" pathLength="1" transform="rotate(-90)"/></svg><b></b><i></i>';
+    document.body.appendChild(el);
+    const n = el.querySelector('b'), say = el.querySelector('i');
+    let on = false, kWas = -1, nWas = -1, sayWas = '', cWas = '';
+    return (show, k, count, word) => {
+      if (show !== on) { on = show; el.classList.toggle('on', on); }
+      if (!on) return;
+      const kk = Math.round(k * 100) / 100, c = k > 0.86 ? '#ff5a48' : k > 0.55 ? '#ffd98a' : '#dff6ff';
+      if (kk !== kWas) { kWas = kk; el.style.setProperty('--k', kk); el.classList.toggle('hot', k > 0.86); }
+      if (c !== cWas) { cWas = c; el.style.setProperty('--c', c); }
+      if (count !== nWas) { nWas = count; n.textContent = count > 0 ? `\u00d7${count}` : ''; }
+      if (word !== sayWas) { sayWas = word; say.textContent = word; }
+    };
+  })() : () => {};
   const hooks = { rival: null, bolts: null, hand: null, zolts: null, mine: null, things: null };
   const to = new THREE.Vector2(0.5, 0.5), hand = V();
   let thin = 1, handSeen = false, d0 = 0;
@@ -231,7 +316,7 @@ export function createSky({ world, ruin, fx, camera, heard, impact, scene }) {
   let rivalHeld = false, rivalU = 0.4;
   // (sent off with the one it holds: they go with it, carried at its head, to whatever it strikes, and are thrown on from there)
   let rivalRide = false;
-  const END = V(), segD = V(), tmp3 = V();
+  const END = V(), segD = V(), tmp3 = V(), dirFor = V();
   /** How far p is from the strand (from where it was taken to end), and how far along it (0 to 1). */
   function onStrand(p, end) {
     segD.copy(end).sub(P); const L2 = Math.max(1e-6, segD.lengthSq());
@@ -293,11 +378,15 @@ export function createSky({ world, ruin, fx, camera, heard, impact, scene }) {
     const dir = V().copy(end).sub(P);
     if (dir.lengthSq() < 0.25) dir.copy(worldDrag.lengthSq() > 1e-6 ? worldDrag : V(0, 0, -1).applyQuaternion(camera.quaternion));
     dir.normalize();
+    // (what it caught is thrown at whoever is fought, if they are anywhere before the way it is sent: it is thrown
+    // back, not merely thrown; with nobody there, the way the strand is sent)
+    const foe = hooks.rival?.present ? V(hooks.rival.feet.x, hooks.rival.feet.y + 1.1, hooks.rival.feet.z) : null, aimed = V();
     if (shotsToo) for (const h of held) {
-      const spread = V(rnd(0.12), rnd(0.12), rnd(0.12));
-      if (h.kind === 'thing') { h.o.loose(V().copy(dir).add(spread).normalize(), 38 + 20 * k); fx.spawn({ kind: 6, x: h.at.x, y: h.at.y, z: h.at.z, life: 0.12, size: [0.8, 2.6], colour: [1.6, 1.6, 1.8], alpha: 0.9 }); continue; }
-      if (h.kind === 'bolt') { h.o.v.copy(dir).add(spread).normalize().multiplyScalar(38 + 20 * k + 6 * Math.random()); h.o.v.y += 2; h.o.life = 0; hooks.mine?.bolts?.push(h.o); }
-      else hooks.mine?.zolt?.give?.(Object.assign(h.o, { v: V().copy(dir).add(spread).normalize() }));
+      const spread = V(rnd(0.12), rnd(0.12), rnd(0.12)), from = h.kind === 'thing' ? h.at : h.o.p;
+      if (foe && aimed.copy(foe).sub(from).normalize().dot(dir) > 0.25) { spread.multiplyScalar(0.3); dirFor.copy(aimed); } else dirFor.copy(dir);
+      if (h.kind === 'thing') { h.o.loose(V().copy(dirFor).add(spread).normalize(), 38 + 20 * k); fx.spawn({ kind: 6, x: h.at.x, y: h.at.y, z: h.at.z, life: 0.12, size: [0.8, 2.6], colour: [1.6, 1.6, 1.8], alpha: 0.9 }); continue; }
+      if (h.kind === 'bolt') { h.o.v.copy(dirFor).add(spread).normalize().multiplyScalar(38 + 20 * k + 6 * Math.random()); h.o.v.y += 2; h.o.life = 0; hooks.mine?.bolts?.push(h.o); }
+      else hooks.mine?.zolt?.give?.(Object.assign(h.o, { v: V().copy(dirFor).add(spread).normalize() }));
       fx.spawn({ kind: 6, x: h.o.p.x, y: h.o.p.y, z: h.o.p.z, life: 0.12, size: [0.6, 2], colour: [1.6, 1.6, 1.8], alpha: 0.9 });
     }
     if (shotsToo) held.length = 0;
@@ -498,6 +587,8 @@ export function createSky({ world, ruin, fx, camera, heard, impact, scene }) {
     set purples(fn) { hooks.purples = fn; },
     /** The Zoltraaks whose shots it may catch: fn() gives a list of them (each with take(test) and give(shot)). */
     set zolts(fn) { hooks.zolts = fn; },
+    /** How tight it is drawn, 0 to 1 (1: it breaks). */
+    get tight() { return grabbing ? Math.min(1, tension / BREAK) : 0; },
     /** Whatever else flies and may be caught: fn() gives those in the air now and not yet caught, each { p, seize(), carry(place), loose(way, speed), col, big } (way null: let go where it is). */
     set things(fn) { hooks.things = fn; },
     /** Ours, to whom what it caught goes when it snaps: { bolts (the list), zolt (our Zoltraak) }. */
@@ -685,6 +776,9 @@ export function createSky({ world, ruin, fx, camera, heard, impact, scene }) {
     clear() { quakeT = -1; airT = -1; crackGrow = 0; crackWant = 0; cracks3.visible = false; if (rivalRide) hooks.rival?.hold?.(null); rivalRide = false; flying = false; grabbing = false; charging = false; power = 0; crackAmt = 0; tension = 0; for (const h of held) if (h.kind === 'thing') h.o.loose(null, 0); held.length = 0; for (const h of heldPurples) h.pu.keep(null); heldPurples.length = 0; if (rivalHeld) hooks.rival?.hold?.(null); rivalHeld = false; },
     update(realDt) {
       clock += realDt;
+      showHeld(grabbing, realDt);
+      { const k = charging ? Math.min(1, cT / ICE_GATHER) : Math.min(1, tension / BREAK), count = held.length + heldPurples.length + (rivalHeld ? 1 : 0);
+        ui(grabbing || charging, k, grabbing ? count : 0, charging ? (k > 0.98 ? 'release to strike' : 'gathering') : k > 0.86 ? 'about to break' : count ? 'release to throw it back' : k < 0.12 ? 'turn away to pull' : 'release to throw'); }
       if (quakeT >= 0) {
         quakeT += realDt;
         while (quakeN < AFTER.length && quakeT >= AFTER[quakeN]) { aftershock(AFTER_R[quakeN] * (0.55 + 0.45 * quakeK) * Math.min(1.4, quakeS / 1.4), (1 - quakeN / AFTER.length) * (0.5 + 0.5 * quakeK)); quakeN++; }
