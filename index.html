@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Small Magic</title>
     <link rel="icon" href="data:," />
-    <link rel="preload" as="image" href="ui/loading.webp">
+    <link rel="preload" as="image" href="ui/cover.webp">
     <style>
       html, body { margin: 0; height: 100%; background: #0d0919; overflow: hidden; }
       #view, #view canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
@@ -19,7 +19,7 @@
       #title { position: fixed; inset: 0; z-index: 6; overflow: hidden; background: #150f29; color: #f1d9a4;
         font-family: 'Palatino Linotype', 'Book Antiqua', Palatino, Georgia, serif; animation: arrive 1.2s ease both; transition: opacity 1.1s ease; }
       #title.gone { opacity: 0; pointer-events: none; }
-      #art { position: absolute; inset: 0; background: url(ui/loading.webp) center / cover no-repeat; }
+      #art { position: absolute; inset: 0; background: url(ui/cover.webp) 64% 50% / cover no-repeat; }
       #shade { position: absolute; inset: 0; background: linear-gradient(90deg, rgba(10, 7, 22, 0.8) 0, rgba(10, 7, 22, 0.52) 24%, rgba(10, 7, 22, 0.1) 46%, rgba(10, 7, 22, 0) 60%), linear-gradient(0deg, rgba(10, 7, 22, 0.55), rgba(10, 7, 22, 0) 30%), linear-gradient(180deg, rgba(10, 7, 22, 0.3), rgba(10, 7, 22, 0) 20%); }
       /* (motes: small warm lights rising and swaying, each at its own pace) */
       #motes i { position: absolute; width: 0.55vh; height: 0.55vh; border-radius: 50%; background: #fff0c4; box-shadow: 0 0 1.1vh 0.35vh rgba(255, 200, 120, 0.7); opacity: 0; will-change: transform, opacity; animation: mote var(--d, 11s) linear var(--w, 0s) infinite; }
@@ -334,7 +334,7 @@
     </style>
   </head>
   <body>
-    <script>if (!/[?&](sandbox|duel|capture|patch-test|nowizard|shot)(=|&|$)/.test(location.search)) document.body.classList.add('launching');</script>
+    <script>if (!/[?&](sandbox|duel|capture|patch-test|nowizard|shot|nopad|nosound|nomusic|asleep)(=|&|$)/.test(location.search)) document.body.classList.add('launching');</script>
     <div id="view"></div>
     <div id="title">
       <div id="art"></div>

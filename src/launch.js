@@ -7,11 +7,11 @@
 // Settings kept here are the ones the game reads (small-magic.settings); the rest of them, and the controls, are in
 // the game's own menu (P, or Esc).
 // Whatever asks for the game by its address goes straight in, as it always did: ?sandbox, ?duel, ?capture (the
-// tools), ?patch-test (Patch's own test), ?nowizard, ?shot.
+// tools, as ?nopad, ?nosound, ?nomusic and ?asleep are theirs too), ?patch-test (Patch's own test), ?nowizard, ?shot.
 import { createMenu } from './menu.js';
 import { COFFEE, CREDITS, NAME } from './about.js';
 
-const STRAIGHT = ['sandbox', 'duel', 'capture', 'patch-test', 'nowizard', 'shot'];
+const STRAIGHT = ['sandbox', 'duel', 'capture', 'patch-test', 'nowizard', 'shot', 'nopad', 'nosound', 'nomusic', 'asleep'];
 const BOSSES = [['mahoraga', 'Mahoraga', 'he learns from whatever he survives'], ['lize', 'Sister Lize', 'the Ember Veil'], ['king', 'Gilgamesh', 'the golden king'], ['briar', 'Brother Ansel', 'the Penitent']];
 const PLACES = [['meadow', 'The meadow', 'where it began', 'Waking the meadow'], ['vale', 'The Vale', 'two kilometres of country', 'Waking the Vale'], ['shibuya', 'Shibuya by night', 'a city to break', 'Waking Shibuya']];
 const GRADES = ['auto', 'low', 'medium', 'high'];
@@ -25,7 +25,7 @@ function ask() {
     const root = document.getElementById('launch');
     const last = kept('small-magic.last', {}), SET = { sound: true, music: true, behind: true, quality: 'auto', ...kept('small-magic.settings', {}) };
     let map0 = last.map; try { map0 ??= localStorage.getItem('small-magic.map'); } catch { /* nothing kept */ }
-    let mode = null, boss = null;
+    let mode = null, boss = null, copied = false;
     const BACK = { do: 'back', text: 'Back' };
     const set = () => keep('small-magic.settings', SET);
     const pages = {
@@ -55,7 +55,7 @@ function ask() {
         ],
       }),
       credits: () => ({ title: 'Credits', text: CREDITS, lines: [BACK] }),
-      coffee: () => ({ title: 'Buy me a coffee', text: `<p>${NAME} is free, and made in what hours there are. If it pleases you, a coffee keeps it growing.</p><p class="link">${COFFEE.replace(/^https?:\/\//, '')}</p>`, lines: [{ do: 'open', text: 'Open the page' }, BACK] }),
+      coffee: () => ({ title: 'Buy me a coffee', text: `<p>${NAME} is free, and made in what hours there are. If it pleases you, a coffee keeps it growing.</p><p class="link">${COFFEE.replace(/^https?:\/\//, '')}</p>`, lines: [{ do: 'copy', text: copied ? 'Link copied' : 'Copy the link' }, BACK] }),
     };
     const end = (what, say) => {
       removeEventListener('keydown', onKey, true); cancelAnimationFrame(raf);
@@ -79,7 +79,7 @@ function ask() {
         else if (a === 'music') { SET.music = !SET.music; set(); menu.draw(); }
         else if (a === 'view') { SET.behind = !SET.behind; set(); menu.draw(); }
         else if (a === 'quality') { SET.quality = GRADES[(Math.max(0, GRADES.indexOf(SET.quality)) + 1) % GRADES.length]; set(); menu.draw(); }
-        else if (a === 'open') window.open(COFFEE, '_blank', 'noopener');
+        else if (a === 'copy') { const done2 = () => { copied = true; menu.draw(); }; try { navigator.clipboard.writeText(COFFEE).then(done2, () => {}); } catch { /* not allowed here: it is written out to be copied by hand */ } }
         else if (a === 'back') menu.show(page === 'where' && mode === 'boss' ? 'boss' : 'main');
         else if (pages[a]) menu.show(a);
       },
