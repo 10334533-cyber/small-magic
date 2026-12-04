@@ -1,6 +1,6 @@
 // The Penitent's moves, one after another, against whoever plays standing still: what each took from them, and whether
 // he fed (headless, the clock stepped by hand).
-//   node tools/penitent-try.mjs [lash,lashes,spear,sweep,devour,pounce,garden,thicket] [--far 7]
+//   node tools/penitent-try.mjs [lash,lashes,spear,sweep,devour,pounce,garden,thicket] [--far 7] [--url http://127.0.0.1:5550/]
 //   node tools/penitent-try.mjs claws,maul,batter,skyward,grab:flail,grab:hoist,grab:drag,rush,greatmaul,garden --two     (as he is with the briar out as it will; `grab:hoist`: what follows the taking)     (dist/ as served: npm run serve)
 import { chromium } from 'playwright-core';
 
@@ -9,7 +9,7 @@ const moves = (args[0] && !args[0].startsWith('--') ? args[0] : 'lash,lashes,spe
 const b = await chromium.launch({ executablePath: process.env.CHROME, headless: true, args: ['--mute-audio', '--ignore-gpu-blocklist', '--use-angle=d3d11', '--enable-gpu'] });
 const p = await b.newPage({ viewport: { width: 960, height: 540 } });
 const errors = []; p.on('pageerror', (e) => errors.push(e.message.slice(0, 400)));
-await p.goto('http://127.0.0.1:5550/?capture&nopad&shot&noruin');
+await p.goto(`${val('url', 'http://127.0.0.1:5550/')}?capture&nopad&shot&noruin`);
 await p.waitForFunction(() => window.lab?.ready && window.lab.briar?.ready, null, { timeout: 180000 });
 for (const k of moves) {
   const out = await p.evaluate(([k, two, far]) => {

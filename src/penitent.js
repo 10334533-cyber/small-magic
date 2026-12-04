@@ -568,62 +568,199 @@ export function createPenitent({ air, world, ruin, fx, fire, scene, camera, walk
   // marked, rises, bends over, and comes after them along the ground wherever they go, as the pillars of their own
   // earth magic go after what they are sent at; it turns only so fast, so it can be stepped aside from at the last;
   // where it reaches them it strikes and throws them. Then it stands where it has grown, and after a while withers.
-  // And it can be cut: a Cleave through it, or one cut of the Cleave's barrage, and all of it beyond the cut comes
-  // away and falls, and it goes no further.
-  const VINE = { most: 8, nodes: 30, seg: 1.5, rad: 8, r0: 0.62, speed: 13, turn: 1.9, turnMore: 0.9, tell: 0.7, life: 4.4, stand: 2.4, near: 1.7, hurt: 15 };
+  // And it can be cut, as a wall can: a Cleave through it, or one cut of the Cleave's barrage across it, and it is
+  // cut there, at that place and along that plane: what is left standing ends in a flat face of pale wood, red at
+  // the heart, and what is beyond comes away whole, slides off along the cut, falls, strikes the ground and lies.
+  const VINE = { most: 14, live: 8, nodes: 30, seg: 1.5, rad: 8, r0: 0.62, speed: 13, turn: 1.9, turnMore: 0.9, tell: 0.7, life: 4.4, stand: 2.4, near: 1.7, hurt: 15, stump: 3, lie: 3.4 };
+  // (a briar is drawn as rings along it: five more than it has stretches, for the face of a cut. And there are more
+  // of them than may grow at once (`live`): what is cut from one is a thing of its own, and takes a place among them.)
+  const RINGS = VINE.nodes + 5, PALE = [0.9, 0.7, 0.48], HEART = [0.6, 0.09, 0.08];
   const vines = Array.from({ length: VINE.most }, () => {
-    const NT = VINE.nodes * VINE.rad, TH2 = VINE.nodes * 2, VN = NT + TH2 * 4;
+    const NT = RINGS * VINE.rad, TH2 = RINGS * 2, VN = NT + TH2 * 4;
     const g = new THREE.BufferGeometry(), pos = new Float32Array(VN * 3), nor = new Float32Array(VN * 3), col = new Float32Array(VN * 3), glo = new Float32Array(VN), idx = [];
-    for (let q = 0; q < VINE.nodes - 1; q++) for (let r = 0; r < VINE.rad; r++) { const a = q * VINE.rad + r, b = q * VINE.rad + ((r + 1) % VINE.rad), c = a + VINE.rad, d = b + VINE.rad; idx.push(a, c, b, b, c, d); }
+    for (let q = 0; q < RINGS - 1; q++) for (let r = 0; r < VINE.rad; r++) { const a = q * VINE.rad + r, b = q * VINE.rad + ((r + 1) % VINE.rad), c = a + VINE.rad, d = b + VINE.rad; idx.push(a, c, b, b, c, d); }
     for (let k = 0; k < TH2; k++) { const o = NT + k * 4; idx.push(o, o + 1, o + 3, o + 1, o + 2, o + 3, o + 2, o, o + 3); }
-    for (let v = 0; v < VN; v++) { const thorn = v >= NT, tip = thorn && (v - NT) % 4 === 3, u = thorn ? 0.5 : Math.floor(v / VINE.rad) / VINE.nodes; col.set(tip ? [0.42, 0.3, 0.2] : [0.05 + 0.03 * u, 0.034 + 0.02 * u, 0.026 + 0.012 * u], v * 3); glo[v] = tip ? 1 : 0.1; }
+    for (let v = NT; v < VN; v++) { const tip = (v - NT) % 4 === 3; col.set(tip ? [0.42, 0.3, 0.2] : [0.065, 0.044, 0.032], v * 3); glo[v] = tip ? 1 : 0.1; }
     g.setAttribute('position', new THREE.BufferAttribute(pos, 3).setUsage(THREE.DynamicDrawUsage)); g.setAttribute('normal', new THREE.BufferAttribute(nor, 3).setUsage(THREE.DynamicDrawUsage));
     g.setAttribute('aCol', new THREE.BufferAttribute(col, 3)); g.setAttribute('aGlow', new THREE.BufferAttribute(glo, 1)); g.setIndex(idx);
     const mesh = new THREE.Mesh(g, caneMat()); mesh.frustumCulled = false; mesh.visible = false; mesh.castShadow = true; scene.add(mesh);
-    return { mesh, pos, nor, NT, on: false, state: '', t: 0, pts: Array.from({ length: VINE.nodes }, () => V()), n: 0, head: V(), dir: V(0, 1, 0), k: 0, cut: -1, fall: 0, way: V(), struck: false, tell: 0, speed: VINE.speed, hurt: VINE.hurt, seed: Math.random() * 9 };
+    return {
+      mesh, pos, nor, col, glo, NT, on: false, state: '', t: 0, pts: Array.from({ length: VINE.nodes }, () => V()), n: 0, head: V(), dir: V(0, 1, 0), k: 0, struck: false, tell: 0, speed: VINE.speed, hurt: VINE.hurt, seed: Math.random() * 9,
+      // (once it is cut, what it is drawn from: `rn` rings; rp: where each is (those of what came away: about its
+      // middle C, turned by Q); rad: how thick; kind: 0 bark, 1 a cut face that looks along it, 2 one that looks back,
+      // 3 the bark's edge about a face; id: which stretch of the briar it was, for its thorns; cn: the plane of the cut)
+      solid: false, log: false, dead: false, rn: 0, rp: Array.from({ length: RINGS }, () => V()), rad: new Float32Array(RINGS), kind: new Uint8Array(RINGS), id: new Float32Array(RINGS),
+      us: Array.from({ length: RINGS }, () => V(1, 0, 0)), u0: V(1, 0, 0), cn: V(0, 1, 0), C: V(), Q: new THREE.Quaternion(), vel: V(), om: V(), len: 1, calm: 0, asleep: false, sleptAt: 0, landed: false, flash: 0,
+    };
   });
-  const vT = V(), vU = V(), vV = V(), vP = V(), vD = V(), vX = V();
+  const vT = V(), vU = V(), vV = V(), vP = V(), vD = V(), vX = V(), vN = V(), qT = new THREE.Quaternion();
+  const rP = Array.from({ length: RINGS }, () => V()), rR = new Float32Array(RINGS), rK = new Uint8Array(RINGS), rI = new Float32Array(RINGS);
+  /** How thick a briar that has not been cut is at its i-th ring of `count` (grown to its full: times its k). */
+  const vineR = (v, i, count) => (i === count - 1 ? 0.03 : VINE.r0 * (1 - 0.8 * Math.pow(count > 1 ? i / (count - 1) : 0, 1.3)) * (1 + 0.1 * Math.sin(i * 1.7 + v.seed)));
+  /** Its colours: bark, darker toward its root; and where it has been cut, the face: pale wood, red at the heart, that glows a moment. */
+  function vinePaint(v) {
+    const { col, glo } = v;
+    for (let q = 0; q < RINGS; q++) {
+      const j = v.solid ? Math.min(q, v.rn - 1) : q, kd = v.solid ? v.kind[j] : 0, u = Math.min(1, (v.solid ? v.id[j] : q) / VINE.nodes);
+      const face = kd === 1 || kd === 2, c = face ? (v.rad[j] < 0.01 ? HEART : PALE) : null;
+      for (let r = 0; r < VINE.rad; r++) { const o = q * VINE.rad + r; col[o * 3] = c ? c[0] : 0.05 + 0.03 * u; col[o * 3 + 1] = c ? c[1] : 0.034 + 0.02 * u; col[o * 3 + 2] = c ? c[2] : 0.026 + 0.012 * u; glo[o] = face ? 0.25 : 0.1; }
+    }
+    const a = v.mesh.geometry.attributes; a.aCol.needsUpdate = true; a.aGlow.needsUpdate = true;
+  }
   /** A great briar breaks out of the ground at `from`, `tell` (s) after it is marked there, and goes after them. */
   function vineUp(from, { tell = VINE.tell, speed = VINE.speed, hurt = VINE.hurt, told = false } = {}) {
-    const v = vines.find((x) => !x.on); if (!v) return null;
+    // (only so many at once, standing ones and cut ones counted: what has come away from them is not)
+    let live = 0; for (const x of vines) if (x.on && !x.log) live++;
+    const v = live < VINE.live ? vines.find((x) => !x.on) : null; if (!v) return null;
     const gy = ground(from.x, from.z);
-    v.on = true; v.state = 'tell'; v.t = 0; v.n = 1; v.pts[0].set(from.x, gy - 1.2, from.z); v.head.copy(v.pts[0]); v.dir.set(rnd(0.15), 1, rnd(0.15)).normalize(); v.k = 0; v.cut = -1; v.fall = 0; v.struck = false; v.tell = tell; v.speed = speed; v.hurt = hurt; v.lash = null; v.rest = null; v.cool = 1; v.glowK = 0;
+    v.on = true; v.state = 'tell'; v.t = 0; v.n = 1; v.pts[0].set(from.x, gy - 1.2, from.z); v.head.copy(v.pts[0]); v.dir.set(rnd(0.15), 1, rnd(0.15)).normalize(); v.k = 0; v.struck = false; v.tell = tell; v.speed = speed; v.hurt = hurt; v.lash = null; v.rest = null; v.cool = 1; v.glowK = 0;
+    v.solid = false; v.log = false; v.dead = false; v.flash = 0; vinePaint(v);
     if (!told && tell > 0) mark(from, 2.1, tell);
     return v;
   }
   function vineDraw(v) {
-    const count = v.n + 1, at = (i) => (i < v.n ? v.pts[i] : v.head), pos = v.pos, nor = v.nor;
-    // (what is beyond a cut comes away from it, falls, and thins to nothing)
-    const off = (i, out) => { out.copy(at(i)); if (v.cut >= 0 && i > v.cut) { out.addScaledVector(v.way, 1.5 * v.fall); out.y -= 7 * v.fall * v.fall + 0.5 * v.fall * (i - v.cut) * 0.12; } return out; };
+    const pos = v.pos, nor = v.nor;
+    // (its rings: as it has grown; or, once cut, as it was when it was cut; and what came away, wherever it has got to)
+    let count;
+    if (v.solid) {
+      count = v.rn;
+      for (let j = 0; j < count; j++) { rP[j].copy(v.rp[j]); if (v.log) rP[j].applyQuaternion(v.Q).add(v.C); rR[j] = v.rad[j] * v.k; rK[j] = v.kind[j]; rI[j] = v.id[j]; }
+      vN.copy(v.cn); vU.copy(v.u0); if (v.log) { vN.applyQuaternion(v.Q); vU.applyQuaternion(v.Q); }
+    } else {
+      count = v.n + 1;
+      for (let i = 0; i < count; i++) { rP[i].copy(i < v.n ? v.pts[i] : v.head); rR[i] = vineR(v, i, count) * v.k; rK[i] = 0; rI[i] = i; }
+      vU.set(1, 0, 0);
+    }
     let o = 0;
-    vU.set(1, 0, 0);
-    for (let q = 0; q < VINE.nodes; q++) {
-      const i = Math.min(q, count - 1), u = count > 1 ? i / (count - 1) : 0;
-      off(i, vP); off(Math.min(count - 1, i + 1), vT).sub(off(Math.max(0, i - 1), vD)); if (vT.lengthSq() < 1e-6) vT.copy(v.dir); vT.normalize();
+    for (let q = 0; q < RINGS; q++) {
+      const i = Math.min(q, count - 1), P = rP[i], r = rR[i], kd = rK[i], id = rI[i];
+      // (the way it runs here: from the ring before to the ring after, passing over whatever rings lie where this one does, as those of a cut face do)
+      let a = i, b = i; while (b < count - 1 && rP[b].distanceToSquared(P) < 1e-6) b++; while (a > 0 && rP[a].distanceToSquared(P) < 1e-6) a--;
+      vT.copy(rP[b]).sub(rP[a]); if (vT.lengthSq() < 1e-6) vT.copy(v.dir); vT.normalize();
       vU.addScaledVector(vT, -vU.dot(vT)); if (vU.lengthSq() < 1e-4) vU.set(0, 0, 1).addScaledVector(vT, -vT.z); vU.normalize(); vV.crossVectors(vT, vU);
-      let r = VINE.r0 * v.k * (1 - 0.8 * Math.pow(u, 1.3)) * (1 + 0.1 * Math.sin(i * 1.7 + v.seed));
-      if (i === count - 1) r = 0.03; if (v.cut >= 0) { if (i === v.cut) r *= 0.5; if (i > v.cut) r *= Math.max(0, 1 - v.fall * 0.9) * (i === v.cut + 1 ? 0.35 : 1); }
-      for (let j = 0; j < VINE.rad; j++) { const a = (j / VINE.rad) * TAU + i * 0.5, cx = Math.cos(a), sx = Math.sin(a), nx = vU.x * cx + vV.x * sx, ny = vU.y * cx + vV.y * sx, nz = vU.z * cx + vV.z * sx; pos[o] = vP.x + nx * r; pos[o + 1] = vP.y + ny * r; pos[o + 2] = vP.z + nz * r; nor[o] = nx; nor[o + 1] = ny; nor[o + 2] = nz; o += 3; }
-      // (two thorns to each stretch of it, on its two sides, raked back)
+      if (q < count) v.us[q].copy(vU);
+      // (a ring of a cut face lies in the plane of the cut, not square to the briar: each point of it is moved along the briar into that plane)
+      let den = kd ? vT.dot(vN) : 1; if (kd && Math.abs(den) < 0.3) den = den < 0 ? -0.3 : 0.3;
+      const fs = kd === 1 ? 1 : -1;
+      for (let j = 0; j < VINE.rad; j++) {
+        const an = (j / VINE.rad) * TAU + id * 0.5, cx = Math.cos(an), sx = Math.sin(an), nx = vU.x * cx + vV.x * sx, ny = vU.y * cx + vV.y * sx, nz = vU.z * cx + vV.z * sx;
+        const sl = kd ? (-r * (nx * vN.x + ny * vN.y + nz * vN.z)) / den : 0;
+        pos[o] = P.x + nx * r + vT.x * sl; pos[o + 1] = P.y + ny * r + vT.y * sl; pos[o + 2] = P.z + nz * r + vT.z * sl;
+        if (kd === 1 || kd === 2) { nor[o] = vN.x * fs; nor[o + 1] = vN.y * fs; nor[o + 2] = vN.z * fs; } else { nor[o] = nx; nor[o + 1] = ny; nor[o + 2] = nz; }
+        o += 3;
+      }
+      // (two thorns to each stretch of it, on its two sides, raked back; none on a cut face)
       for (let k = 0; k < 2; k++) {
         const t0 = (v.NT + (q * 2 + k) * 4) * 3;
-        if (q >= count - 1 || r < 0.04) { for (let z = 0; z < 12; z++) pos[t0 + z] = 0; continue; }
-        const a = q * 2.4 + k * Math.PI + v.seed, Ln = r * 1.5 + 0.12;
-        vD.copy(vU).multiplyScalar(Math.cos(a)).addScaledVector(vV, Math.sin(a));
+        if (q >= count - 1 || r < 0.04 || kd) { for (let z = 0; z < 12; z++) pos[t0 + z] = 0; continue; }
+        const an = id * 2.4 + k * Math.PI + v.seed, Ln = r * 1.5 + 0.12;
+        vD.copy(vU).multiplyScalar(Math.cos(an)).addScaledVector(vV, Math.sin(an));
         let w = t0;
-        for (const da of [-0.5, 0.5]) { vX.copy(vU).multiplyScalar(Math.cos(a + da)).addScaledVector(vV, Math.sin(a + da)); pos[w] = vP.x + vX.x * r; pos[w + 1] = vP.y + vX.y * r; pos[w + 2] = vP.z + vX.z * r; nor[w] = vD.x; nor[w + 1] = vD.y; nor[w + 2] = vD.z; w += 3; }
-        pos[w] = vP.x + vD.x * r * 0.8 + vT.x * r * 1.4; pos[w + 1] = vP.y + vD.y * r * 0.8 + vT.y * r * 1.4; pos[w + 2] = vP.z + vD.z * r * 0.8 + vT.z * r * 1.4; nor[w] = vD.x; nor[w + 1] = vD.y; nor[w + 2] = vD.z; w += 3;
-        pos[w] = vP.x + vD.x * (r + Ln) - vT.x * Ln * 0.5; pos[w + 1] = vP.y + vD.y * (r + Ln) - vT.y * Ln * 0.5; pos[w + 2] = vP.z + vD.z * (r + Ln) - vT.z * Ln * 0.5; nor[w] = vD.x; nor[w + 1] = vD.y; nor[w + 2] = vD.z;
+        for (const da of [-0.5, 0.5]) { vX.copy(vU).multiplyScalar(Math.cos(an + da)).addScaledVector(vV, Math.sin(an + da)); pos[w] = P.x + vX.x * r; pos[w + 1] = P.y + vX.y * r; pos[w + 2] = P.z + vX.z * r; nor[w] = vD.x; nor[w + 1] = vD.y; nor[w + 2] = vD.z; w += 3; }
+        pos[w] = P.x + vD.x * r * 0.8 + vT.x * r * 1.4; pos[w + 1] = P.y + vD.y * r * 0.8 + vT.y * r * 1.4; pos[w + 2] = P.z + vD.z * r * 0.8 + vT.z * r * 1.4; nor[w] = vD.x; nor[w + 1] = vD.y; nor[w + 2] = vD.z; w += 3;
+        pos[w] = P.x + vD.x * (r + Ln) - vT.x * Ln * 0.5; pos[w + 1] = P.y + vD.y * (r + Ln) - vT.y * Ln * 0.5; pos[w + 2] = P.z + vD.z * (r + Ln) - vT.z * Ln * 0.5; nor[w] = vD.x; nor[w + 1] = vD.y; nor[w + 2] = vD.z;
       }
     }
     v.mesh.geometry.attributes.position.needsUpdate = true; v.mesh.geometry.attributes.normal.needsUpdate = true;
-    v.mesh.material.uniforms.uGlow.value = Math.max(v.glowK ?? 0, v.state === 'grow' ? 0.5 + 0.25 * Math.sin(clock.value * 12 + v.seed) : 0.1);
+    v.mesh.material.uniforms.uGlow.value = Math.max(v.glowK ?? 0, v.flash ?? 0, v.state === 'grow' ? 0.5 + 0.25 * Math.sin(clock.value * 12 + v.seed) : 0.1);
     v.mesh.visible = v.k > 0.01;
+  }
+  /**
+   * A great briar is cut through: at X, on its stretch into its i-th ring, along a plane whose normal is n. What is
+   * left standing ends there in a flat face, in the plane of the cut as a wall's is: pale wood, red at the heart. It
+   * is dead: it stands a little, strikes no more, and withers. What is beyond comes away whole, a thing of its own
+   * among the briars: it slides off along the cut, falls, strikes the ground, rolls, lies, and withers. Sparks fly
+   * across the cut, and both faces glow a moment. push: it was burst, not cut: what comes away is thrown that way.
+   */
+  const FACE = [1, 0.9, 0.42, 0];
+  function sever(v, i, X, n, { push = null } = {}) {
+    const count = v.n + 1, at = (j) => (j < v.n ? v.pts[j] : v.head), R = []; for (let j = 0; j < count; j++) R.push(vineR(v, j, count));
+    const A = at(i - 1), B = at(i), T = B.clone().sub(A), L = T.length() || 1; T.multiplyScalar(1 / L);
+    const f = clamp(X.distanceTo(A) / L, 0, 1), rX = Math.max(0.05, lerp(R[i - 1], R[i], f)), idX = i - 1 + f;
+    // (the face: the plane of the cut; but never so nearly along the briar that it would be a sliver of it)
+    const cn = n.clone(); if (cn.dot(T) < 0) cn.negate();
+    for (let q = 0; q < 2 && cn.dot(T) < 0.45; q++) cn.addScaledVector(T, 0.6).normalize();
+    // ---- what comes away ----
+    const w = vines.find((x) => !x.on) ?? vines.filter((x) => x.log).sort((a, b) => b.t - a.t)[0];
+    if (w) {
+      let j0 = i; if (j0 < count - 1 && at(j0).distanceTo(X) < 0.3) j0++;
+      const P = [X, X, X, X]; for (let j = j0; j < count; j++) P.push(at(j));
+      w.rn = P.length; w.C.set(0, 0, 0); for (let j = 3; j < P.length; j++) w.C.add(P[j]); w.C.multiplyScalar(1 / (P.length - 3));
+      let len = 0;
+      for (let j = 0; j < P.length; j++) {
+        const src = j0 + j - 4;
+        w.rp[j].copy(P[j]).sub(w.C); w.rad[j] = j < 4 ? rX * FACE[3 - j] : R[src]; w.kind[j] = j < 3 ? 2 : j === 3 ? 3 : 0; w.id[j] = j < 4 ? idX : src;
+        if (j > 3) len += P[j].distanceTo(P[j - 1]);
+      }
+      w.on = true; w.state = 'log'; w.t = 0; w.k = Math.max(v.k, 0.6); w.solid = true; w.log = true; w.dead = true; w.seed = v.seed; w.n = 1; w.flash = 1; w.len = len; w.calm = 0; w.asleep = false; w.sleptAt = 0; w.landed = false; w.roll = 0; w.lash = null; w.rest = null; w.glowK = 0;
+      w.cn.copy(cn); w.Q.identity(); w.u0.copy(v.us[Math.min(i, RINGS - 1)]); w.dir.copy(w.rp[w.rn - 1]).sub(w.rp[3]); if (w.dir.lengthSq() < 1e-6) w.dir.copy(T); w.dir.normalize(); w.head.copy(at(count - 1)); w.pts[0].copy(X);
+      if (push) {
+        w.vel.copy(push).multiplyScalar(5.5); w.vel.y = 3.5 + 1.5 * Math.random(); w.om.set(rnd(1), rnd(1), rnd(1)).multiplyScalar(2.4 / Math.max(1, len * 0.25));
+      } else {
+        // (down the plane of the cut, and off it to its own side; with the way it was going, if it was growing; and its cut end goes down first)
+        const slide = V(0, -1, 0).addScaledVector(cn, cn.y); if (slide.lengthSq() > 1e-4) slide.normalize();
+        w.vel.copy(slide).multiplyScalar(2.4).addScaledVector(cn, 1.3);
+        if (v.state === 'grow') w.vel.addScaledVector(v.dir, v.speed * 0.45);
+        const tip = X.clone().sub(w.C).cross(V(0, -1, 0)); if (tip.lengthSq() < 0.01) tip.set(rnd(1), 0, rnd(1));
+        w.om.copy(tip.normalize()).multiplyScalar(0.7 + 0.3 * Math.random()).addScaledVector(T, rnd(0.5));
+      }
+      vinePaint(w);
+    }
+    // ---- what is left standing ----
+    let m = i; if (m > 1 && A.distanceTo(X) < 0.3) m--;
+    for (let j = 0; j < m; j++) { v.rp[j].copy(at(j)); v.rad[j] = R[j]; v.kind[j] = 0; v.id[j] = j; }
+    for (let q = 0; q < 4; q++) { const j = m + q; v.rp[j].copy(X); v.rad[j] = rX * FACE[q]; v.kind[j] = q === 0 ? 3 : 1; v.id[j] = idX; }
+    v.rn = m + 4; v.solid = true; v.log = false; v.dead = true; v.cn.copy(cn); v.u0.set(1, 0, 0); v.n = Math.max(1, m); v.head.copy(X); v.lash = null; v.rest = null; v.flash = 1; v.state = 'stand'; v.t = 0;
+    vinePaint(v);
+    // ---- and what is seen of the cut: sparks along it, across the briar; splinters, petals ----
+    const across = V().crossVectors(cn, T); if (across.lengthSq() < 0.01) across.crossVectors(T, V(0, 1, 0)); if (across.lengthSq() < 0.01) across.set(1, 0, 0); across.normalize();
+    for (let q = 0; q < 14; q++) {
+      const sd = rnd(1), h = Math.random();
+      fx.spawn({ kind: 3, x: X.x + across.x * sd * rX * 1.25, y: X.y + across.y * sd * rX * 1.25, z: X.z + across.z * sd * rX * 1.25, vx: across.x * sd * 8 + rnd(1.5), vy: across.y * sd * 8 + rnd(1.5) + 1, vz: across.z * sd * 8 + rnd(1.5), life: 0.18 + 0.2 * Math.random(), size: [0.3, 0.035], colour: q % 4 === 0 ? [1.6, 1.3, 1.0] : [1.5, 0.25 + 0.3 * h, 0.3] });
+    }
+    splinters(X.clone(), push ? 20 : 12, 10); petals(X.clone(), 12, 5, 0.4); say('hit', { p: X.clone() });
+  }
+  /**
+   * What has come away from a briar that was cut, for one frame: it falls, turning; where any of it meets the ground
+   * it is stopped there and turned by it (so an end that lands first brings the rest down flat), dragged, and so
+   * comes to lie. (A rod, for how it turns: as heavy to turn as it is long.)
+   */
+  function logFrame(v, dt) {
+    if (v.asleep) return;
+    const h = Math.min(dt, 1 / 30), inv = 12 / (v.len * v.len + 2);
+    v.vel.y -= 16 * h; v.C.addScaledVector(v.vel, h);
+    const sp = v.om.length(); if (sp > 1e-5) { qT.setFromAxisAngle(vT.copy(v.om).multiplyScalar(1 / sp), sp * h); v.Q.premultiply(qT).normalize(); }
+    let deep = 0, hard = 0, lo = 1e9, hi = -1e9;
+    for (let j = 3; j < v.rn; j++) {
+      vP.copy(v.rp[j]).applyQuaternion(v.Q);
+      const pen = ground(v.C.x + vP.x, v.C.z + vP.z) + Math.max(0.08, v.rad[j] * v.k * 0.85) - (v.C.y + vP.y);
+      if (pen <= -0.05) continue;
+      const along = v.rp[j].dot(v.dir); if (along < lo) lo = along; if (along > hi) hi = along;
+      if (pen <= 0) continue;
+      if (pen > deep) deep = pen;
+      vD.crossVectors(v.om, vP).add(v.vel);
+      if (vD.y >= 0) continue;
+      const jn = (-(1 + (vD.y < -2.5 ? 0.22 : 0)) * vD.y) / (1 + inv * (vP.x * vP.x + vP.z * vP.z));
+      hard = Math.max(hard, -vD.y);
+      v.vel.y += jn; v.om.x -= inv * vP.z * jn; v.om.z += inv * vP.x * jn;
+      const tl = Math.hypot(vD.x, vD.z);
+      if (tl > 1e-3) { const jt = Math.min(0.6 * jn, tl * 0.5), Jx = (-vD.x / tl) * jt, Jz = (-vD.z / tl) * jt; v.vel.x += Jx; v.vel.z += Jz; v.om.x += inv * vP.y * Jz; v.om.y += inv * (vP.z * Jx - vP.x * Jz); v.om.z -= inv * vP.y * Jx; }
+    }
+    if (deep > 0) {
+      v.C.y += Math.min(deep, 0.25) * 0.8;
+      const d = Math.exp(-1.8 * h); v.vel.x *= d; v.vel.z *= d; v.om.multiplyScalar(Math.exp(-1.1 * h));
+      if (hard > 2.2 && !v.landed) { v.landed = true; const q = V(v.C.x, ground(v.C.x, v.C.z), v.C.z); dust(q, 5, 1.2 + v.len * 0.05); say('slam', { p: q, big: 0.35 }); shake = Math.max(shake, 0.25 * Math.max(0, 1 - camera.position.distanceTo(q) / 25)); }
+      // (a bent one borne at its two ends with its bend in the air does not stay so: it rolls over, about its own length, and lies flat)
+      const borne = hi - lo > 0.3 * v.len || v.len < 1.5, up2 = v.C.y - ground(v.C.x, v.C.z) > 0.8;
+      if (borne && up2) { if (!v.roll) v.roll = Math.random() < 0.5 ? -1 : 1; v.om.addScaledVector(vT.copy(v.dir).applyQuaternion(v.Q), v.roll * 5 * h); }
+      if (v.vel.lengthSq() < 0.5 && v.om.lengthSq() < 0.4 && borne && !up2) { v.calm += h; if (v.calm > 0.35) { v.asleep = true; v.sleptAt = v.t; } } else v.calm = 0;
+    }
+    if (v.t > 6 && !v.asleep) { v.asleep = true; v.sleptAt = v.t; }
   }
   function vinesFrame(dt) {
     for (const v of vines) {
       if (!v.on) continue;
-      v.t += dt; v.glowK = 0;
+      v.t += dt; v.glowK = 0; v.flash = Math.max(0, (v.flash ?? 0) - dt * 2.4);
       if ((phase !== 'fight' || act?.kind === 'reel') && v.state !== 'wither') { v.state = 'wither'; v.t = 0; v.lash = null; }
       if (v.state === 'tell') {
         if (v.t >= v.tell) { v.state = 'grow'; v.t = 0; const q = V(v.pts[0].x, v.pts[0].y + 1.3, v.pts[0].z); dust(q, 7, 1.8); splinters(q, 10, 9); say('erupt', { p: q, big: 0.8 }); shake = Math.max(shake, 0.45 * Math.max(0, 1 - camera.position.distanceTo(q) / 30)); world.chip?.(q.x, q.z, 1.5, 0.55); }
@@ -643,15 +780,20 @@ export function createPenitent({ air, world, ruin, fx, fire, scene, camera, walk
           const q = v.head.clone(); petals(q, 16 + 8 * hit.length, 6, 0.5); splinters(q, 10, 10); say('slam', { p: q, big: 0.8 }); shake = Math.max(shake, hit.length ? 0.75 : 0.4); if (hit.length) instant(q, 0.08, 0.7);
           vineStands(v);
         } else if (v.t > VINE.life || v.n >= VINE.nodes - 1) { vineStands(v); }
+      } else if (v.state === 'log') {
+        // (what came away from one that was cut: it falls and lies, and after a while withers where it lies)
+        logFrame(v, dt);
+        if (v.asleep && v.t - v.sleptAt > VINE.lie) { v.state = 'wither'; v.t = 0; }
       } else if (v.state === 'stand') {
-        // (it stands a long while under his garden, and strikes from where it stands; fire under it burns it away)
-        if (v.t > (dom.live ? 9 : VINE.stand + 2) && !v.lash) { v.state = 'wither'; v.t = 0; }
+        // (it stands a long while under his garden, and strikes from where it stands; fire under it burns it away;
+        // one that has been cut stands a little and is done)
+        if (v.dead) { if (v.t > VINE.stump) { v.state = 'wither'; v.t = 0; } }
+        else if (v.t > (dom.live ? 9 : VINE.stand + 2) && !v.lash) { v.state = 'wither'; v.t = 0; }
         else vineLash(v, dt);
         v.burnT = (v.burnT ?? 0) - dt;
         if (v.burnT <= 0 && fire?.near) { v.burnT = 0.3; const mid2 = v.pts[Math.floor(v.n / 2)]; if (fire.near(v.head.x, v.head.z, 1.6) > 0 || fire.near(mid2.x, mid2.z, 1.6) > 0) { v.state = 'wither'; v.t = 0; v.lash = null; say('hit', { p: v.head.clone() }); for (let i = 1; i < v.n; i += 2) splinters(v.pts[i].clone(), 3, 5); } }
       }
       else { v.k = Math.max(0, Math.min(v.k, 1 - v.t / 0.9)); if (v.k <= 0) { v.on = false; v.mesh.visible = false; continue; } }
-      if (v.cut >= 0) { v.fall += dt; if (v.fall > 0.95) { v.n = Math.max(1, v.cut + 1); v.head.copy(v.pts[v.n - 1]); v.cut = -1; v.fall = 0; if (v.state !== 'wither') { v.state = 'wither'; v.t = 0; } } }
       vineDraw(v);
     }
   }
@@ -664,7 +806,7 @@ export function createPenitent({ air, world, ruin, fx, fire, scene, camera, walk
    * (From where it bends: its last seven stretches; the rest of it does not move.)
    */
   function vineLash(v, dt) {
-    if (v.cut >= 0 || v.n < 5) return;
+    if (v.dead || v.n < 5) return;
     const pi = Math.max(1, v.n - 8), P = v.pts[pi];
     if (!v.rest) { v.rest = []; for (let i = pi + 1; i < v.n; i++) v.rest.push(v.pts[i].clone()); v.rest.push(v.head.clone()); let L = 0, was = P; for (const q of v.rest) { L += q.distanceTo(was); was = q; } v.reach = L; }
     const m = v.rest.length, restHead = v.rest[m - 1];
@@ -700,16 +842,17 @@ export function createPenitent({ air, world, ruin, fx, fire, scene, camera, walk
   }
   /** His briars that stand are told to strike, one after another (when he throws his own). */
   function rouseVines() { let k = 0; for (const v of vines) if (v.on && v.state === 'stand' && !v.lash) v.cool = Math.min(v.cool, 0.1 + 0.2 * k++); }
-  /** Something has burst at p, so wide: a great briar within it is broken there, and what is beyond comes away. Says how many. */
+  /** Something has burst at q, so wide: a great briar within it is broken there (across itself, a little askew), and what is beyond is thrown from the burst. Says how many. */
   function hurtVines(q, r) {
     let n = 0;
     for (const v of vines) {
-      if (!v.on || v.cut >= 0 || v.state === 'tell' || v.state === 'wither') continue;
+      if (!v.on || v.solid || v.state === 'tell' || v.state === 'wither') continue;
       for (let i = 1; i <= v.n; i++) {
         const at = i < v.n ? v.pts[i] : v.head;
         if (at.distanceTo(q) > r + 0.7) continue;
-        v.cut = Math.max(0, i - 1); v.fall = 0; v.lash = null; v.way.copy(at).sub(q).setY(0); if (v.way.lengthSq() < 1e-4) v.way.set(1, 0, 0); v.way.normalize(); if (v.state === 'grow') vineStands(v);
-        const c = at.clone(); splinters(c, 16, 11); petals(c, 14, 6, 0.5); say('hit', { p: c }); n++; break;
+        const was = v.pts[i - 1], way = at.clone().sub(q).setY(0); if (way.lengthSq() < 1e-4) way.set(1, 0, 0); way.normalize();
+        const X = was.clone().lerp(at, 0.5 + 0.4 * Math.random()), nn = at.clone().sub(was).normalize().add(V(rnd(0.35), rnd(0.35), rnd(0.35))).normalize();
+        sever(v, i, X, nn, { push: way }); shake = Math.max(shake, 0.3); n++; break;
       }
     }
     return n;
@@ -718,24 +861,30 @@ export function createPenitent({ air, world, ruin, fx, fire, scene, camera, walk
   // earth, a blast. That is listened for, and breaks a briar it reaches. His own blows go by another door: they do not.)
   let blastOwn = () => {};
   if (ruin) { const blast0 = ruin.blast.bind(ruin); blastOwn = (...a) => blast0(...a); ruin.blast = (q, r, ...more) => { if (phase === 'fight') hurtVines(q, (r ?? 1) * 0.85); return blast0(q, r, ...more); }; }
-  function vinesClear() { for (const v of vines) { v.on = false; v.mesh.visible = false; } }
-  /** A cut (a sheet from an eye, as a Cleave's is) through whatever great briars it meets: each is cut where it crosses, and what is beyond comes away. Says how many. */
-  function cutVines(sheet, slack = 0.08) {
-    let cuts = 0;
+  function vinesClear() { for (const v of vines) { v.on = false; v.mesh.visible = false; v.solid = false; v.log = false; v.dead = false; } }
+  /**
+   * A cut (a sheet from an eye, as a Cleave's is) through whatever great briars it meets: each is cut where the sheet
+   * crosses it, at that very place and along the sheet (see `sever`). Says how many. sheet.near, sheet.far: only
+   * between so far and so far from the eye (one cut of the barrage: it cuts what is where it is, not all that is
+   * before it or behind). loud: a Cleave's: the instant is held on it.
+   */
+  function cutVines(sheet, slack = 0.08, loud = true) {
+    let cuts = 0, where = null;
+    const most = sheet.far ?? sheet.reach + 2, least = sheet.near ?? 0;
     for (const v of vines) {
-      if (!v.on || v.cut >= 0 || v.state === 'tell' || v.state === 'wither') continue;
+      if (!v.on || v.solid || v.state === 'tell' || v.state === 'wither') continue;
       const count = v.n + 1, at = (i) => (i < v.n ? v.pts[i] : v.head);
       for (let i = 1; i < count; i++) {
         const a = at(i - 1), b = at(i), da = sheet.n.dot(vP.copy(a).sub(sheet.eye)), db = sheet.n.dot(vD.copy(b).sub(sheet.eye));
         // (it crosses the cut; or the cut runs along it, as it does when the briar is coming straight at whoever cuts: within a hand of it is in it)
         if (da * db > 0 && Math.min(Math.abs(da), Math.abs(db)) > 0.4) continue;
         const X = vX.copy(a).lerp(b, Math.abs(da) / Math.max(1e-6, Math.abs(da) + Math.abs(db))), w = vT.copy(X).sub(sheet.eye), far = w.length(), ang = Math.atan2(w.dot(sheet.e2), w.dot(sheet.e1));
-        if (far > sheet.reach + 2 || ang < Math.min(0, sheet.theta) - slack || ang > Math.max(0, sheet.theta) + slack) continue;
-        v.cut = i - 1; v.fall = 0; v.lash = null; v.way.copy(sheet.n).multiplyScalar(db >= 0 ? 1 : -1); if (v.state === 'grow') vineStands(v);
-        const q = X.clone(); splinters(q, 16, 11); petals(q, 14, 6, 0.5); say('hit', { p: q }); shake = Math.max(shake, 0.3);
+        if (far > most || far < least || ang < Math.min(0, sheet.theta) - slack || ang > Math.max(0, sheet.theta) + slack) continue;
+        where = X.clone(); sever(v, i, where, sheet.n);
         cuts++; break;
       }
     }
+    if (cuts) { shake = Math.max(shake, loud ? 0.45 : 0.25); if (loud) instant(where, 0.06, 0.55); }
     return cuts;
   }
 
@@ -1848,11 +1997,15 @@ export function createPenitent({ air, world, ruin, fx, fire, scene, camera, walk
     cut(eye, a, b) {
       const va = a.clone().sub(eye), vb = b.clone().sub(eye), n = V().crossVectors(va, vb); if (n.lengthSq() < 1e-8) return 0; n.normalize();
       const e1 = va.clone().normalize(), e2 = V().crossVectors(n, e1).normalize();
-      return cutVines({ eye: eye.clone(), n, e1, e2, theta: Math.atan2(vb.dot(e2), vb.dot(e1)), reach: Math.max(va.length(), vb.length()) + 1 }, 0.03);
+      // (only what is where the cut is: from a little before the nearer end of it to a little past the farther)
+      const la = va.length(), lb = vb.length();
+      return cutVines({ eye: eye.clone(), n, e1, e2, theta: Math.atan2(vb.dot(e2), vb.dot(e1)), reach: Math.max(la, lb) + 1, near: Math.min(la, lb) - 1.8, far: Math.max(la, lb) + 1.8 }, 0.03, false);
     },
     /** (for trying it: a great briar out of the ground there, after them) */
     vine(x, z, o) { return Boolean(vineUp(V(x, 0, z), o)); },
-    get vines() { return vines.filter((v) => v.on).map((v) => ({ state: v.state, n: v.n, cut: v.cut, head: [+v.head.x.toFixed(1), +v.head.y.toFixed(1), +v.head.z.toFixed(1)] })); },
+    /** (for the tools: the briars themselves; and all of them gone at once) */
+    get vinesRaw() { return vines; }, clearVines() { vinesClear(); },
+    get vines() { return vines.filter((v) => v.on).map((v) => ({ state: v.state, n: v.n, cut: v.solid, log: v.log, rn: v.rn, at: v.log ? [+v.C.x.toFixed(2), +v.C.y.toFixed(2), +v.C.z.toFixed(2)] : null, asleep: v.asleep, face: v.log ? [...v.rp[0].clone().applyQuaternion(v.Q).add(v.C).toArray(), ...v.cn.clone().applyQuaternion(v.Q).negate().toArray()].map((x) => +x.toFixed(2)) : null, high: v.log ? +Math.max(...Array.from({ length: v.rn }, (_, j) => { const q = v.rp[j].clone().applyQuaternion(v.Q).add(v.C); return q.y - ground(q.x, q.z); })).toFixed(2) : 0, head: [+v.head.x.toFixed(1), +v.head.y.toFixed(1), +v.head.z.toFixed(1)] })); },
     gash(a, b, deep) { gash(a, b, deep); },
     slashed() { return false; },
     shrine(C, R) { shrineAt = C; shrineR = R; shrineFor = 0.15; },
