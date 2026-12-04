@@ -97,7 +97,7 @@ const BEAT = { wheel: 1.35, rise: 2.7, risen: 5.0, still: 5.1, arrive: 7.0, free
 /** How much he can take (and nothing gives it back to him but the wheel); how far ahead he comes up (m). */
 const LIFE = 5200, AHEAD = 13;
 /** How much of what each of his blows is written to take it takes, untamed (set so that he and Sister Lize take about as much a second from whoever stands against them: tools/boss-dps.mjs). */
-const MIGHT = 1.6;
+const MIGHT = 1.12, MIGHT_CUT = 1.6;
 /** Sent somewhere, how far off it must be for him to leap there (m). */
 const LEAPS = 18;
 /** What he can guard himself against, from before him, and how much of it then gets through. */
@@ -2017,7 +2017,7 @@ function createShikigami({ air, world, ruin, fx, fire, scene, camera, walker, en
           return;
         }
         const who = caught; letGo();
-        who.takes({ kind: 'blow', amount: 28, at: fistL, dir: V(f.x, 0, f.z), push: 26, lift: 7, from: me });
+        who.takes({ kind: 'blow', amount: 20, at: fistL, dir: V(f.x, 0, f.z), push: 26, lift: 7, from: me });
         say('throw', { p: fistL.clone() }); say('swing', { p: me.pos, big: 0.8 }); impact(fistL, 0.8);
       }
     } else if (k === 'dodge') {
@@ -2242,6 +2242,20 @@ function createShikigami({ air, world, ruin, fx, fire, scene, camera, walker, en
       if (a.tl >= a.crouch) {
         if (!aloft) { aloft = true; a.from.set(me.pos.x, rootY, me.pos.z); burstAt(V(me.pos.x, ground(me.pos.x, me.pos.z), me.pos.z), 0.3); say('jump', { p: me.pos }); }
         if (!prey2) { fall(); return; }
+        // (awake: he does not fly to them through the air. He is there: in the air beside them if they are up in it,
+        // over them and a little behind if they stand on the ground, to come down on them. Shadows of him all the way.
+        // Not in time that is stopped, where he is seen to go)
+        if (a.hunt && awake() && !a.flit && !(other.time && other.time.phase !== 'idle')) {
+          a.flit = true;
+          const low = prey2.y - ground(prey2.x, prey2.z) < 2.5, dx = prey2.x - me.pos.x, dz = prey2.z - me.pos.z, d = Math.hypot(dx, dz) || 1;
+          if (low) a.to.set(prey2.x + (dx / d) * 2.2, prey2.y + 6.2, prey2.z + (dz / d) * 2.2);
+          darkAt(V(me.pos.x, rootY, me.pos.z)); ghostTrail(a.to.x, a.to.y, a.to.z, true);
+          me.pos.x = a.to.x; me.pos.z = a.to.z; rootY = a.to.y; vel.set(0, 0, 0);
+          yaw = Math.atan2(prey2.x - me.pos.x, prey2.z - me.pos.z);
+          wasAt.set(me.pos.x, rootY, me.pos.z); going.set(0, 0, 0); trail.length = 0; tipWas = null;
+          darkAt(V(me.pos.x, rootY - 2, me.pos.z)); blinkK = 1; say('burst', { p: V(me.pos.x, rootY, me.pos.z) });
+          nextCut(); return;
+        }
         const u = Math.min(1, (a.tl - a.crouch) / a.fly), e = 1 - (1 - u) ** 2.2;
         me.pos.x = lerp(a.from.x, a.to.x, e); me.pos.z = lerp(a.from.z, a.to.z, e); rootY = lerp(a.from.y, a.to.y, e);
         if (u >= 1) nextCut();
@@ -2425,6 +2439,20 @@ function createShikigami({ air, world, ruin, fx, fire, scene, camera, walker, en
   // them, at their side or behind them: of his own accord from far off (and strikes at once), or in the middle of a
   // string, in place of the step that would have taken him to them. A shadow of him is left where he was.
   let blinkK = 0;
+  /**
+   * Shadows of him along the way from where he is to (x, y, z): the one where he is, and six more toward there, each as
+   * he is now, on the ground where it is (or, `air`, on the straight way through the air); lines of the air after him.
+   */
+  function ghostTrail(x, y, z, air) {
+    const ghostNew = () => { if (ghosts.length < GHOSTS) { const g = body.ghost(); scene.add(g); ghosts.push(g); } const g = ghosts[ghostN++ % ghosts.length]; g.userData.take(); g.userData.t = 0; g.userData.strong = 1; g.visible = true; return g; };
+    ghostNew();
+    const fx0 = me.pos.x, fy0 = rootY, fz0 = me.pos.z, wx = x - fx0, wy = y - fy0, wz = z - fz0, far = Math.hypot(wx, wy, wz) || 1, N = 6;
+    const yAt = (f) => (air ? fy0 + wy * f : ground(fx0 + wx * f, fz0 + wz * f));
+    for (let i = 1; i <= N; i++) { const f = i / (N + 0.6), g = ghostNew(); g.userData.shift(wx * f, yAt(f) - fy0, wz * f); g.userData.t = -0.055 * i; }
+    for (let i = 0, n = Math.min(70, 12 + far * 3); i < n; i++) { const f = Math.random(); fx.spawn({ kind: 1, x: fx0 + wx * f + rnd(1), y: yAt(f) + 0.5 + 4.8 * Math.random(), z: fz0 + wz * f + rnd(1), vx: (wx / far) * 60, vy: (wy / far) * 60, vz: (wz / far) * 60, life: 0.16 + 0.14 * Math.random(), size: [0.13, 0.02], colour: [0.95, 0.95, 1.1] }); }
+  }
+  /** Dark thrown off about a place: where he went from, where he comes to. */
+  function darkAt(p) { for (let i = 0; i < 26; i++) { const a = Math.random() * TAU, r = 0.4 + 1.4 * Math.random(); fx.spawn({ kind: 4, x: p.x + Math.cos(a) * r, y: p.y + 0.3 + 5 * Math.random(), z: p.z + Math.sin(a) * r, vx: Math.cos(a) * (2 + 5 * Math.random()), vy: 1 + 4 * Math.random(), vz: Math.sin(a) * (2 + 5 * Math.random()), life: 0.5 + 0.4 * Math.random(), size: [0.16 + 0.2 * Math.random(), 0.05], colour: [0.012, 0.01, 0.02], alpha: 0.85, drag: 1.6, rot: Math.random() * TAU, spin: rnd(8) }); } }
   /** A place about whoever he is after, so far off them, round from where he is by somewhat: where he can stand. */
   let flitAt = -9;
   function about(T, far) {
@@ -2451,11 +2479,7 @@ function createShikigami({ air, world, ruin, fx, fire, scene, camera, walker, en
       vel.set(0, 0, 0); slide.on = false; say('burst', { p: me.pos.clone() });
       return;
     }
-    const ghostNew = () => { if (ghosts.length < GHOSTS) { const g = body.ghost(); scene.add(g); ghosts.push(g); } const g = ghosts[ghostN++ % ghosts.length]; g.userData.take(); g.userData.t = 0; g.userData.strong = 1; g.visible = true; return g; };
-    ghostNew();
-    { const fx0 = me.pos.x, fy0 = me.pos.y, fz0 = me.pos.z, ty0 = ground(to.x, to.z), wx = to.x - fx0, wy = ty0 - fy0, wz = to.z - fz0, far = Math.hypot(wx, wy, wz) || 1, N = 6;
-      for (let i = 1; i <= N; i++) { const f = i / (N + 0.6), g = ghostNew(); g.userData.shift(wx * f, ground(fx0 + wx * f, fz0 + wz * f) - fy0, wz * f); g.userData.t = -0.055 * i; }
-      for (let i = 0, n = Math.min(70, 12 + far * 3); i < n; i++) { const f = Math.random(); fx.spawn({ kind: 1, x: fx0 + wx * f + rnd(1), y: ground(fx0 + wx * f, fz0 + wz * f) + 0.5 + 4.8 * Math.random(), z: fz0 + wz * f + rnd(1), vx: (wx / far) * 60, vy: (wy / far) * 60, vz: (wz / far) * 60, life: 0.16 + 0.14 * Math.random(), size: [0.13, 0.02], colour: [0.95, 0.95, 1.1] }); } }
+    ghostTrail(to.x, ground(to.x, to.z), to.z, false);
     const dark = (p) => { for (let i = 0; i < 26; i++) { const a = Math.random() * TAU, r = 0.4 + 1.4 * Math.random(); fx.spawn({ kind: 4, x: p.x + Math.cos(a) * r, y: p.y + 0.3 + 5 * Math.random(), z: p.z + Math.sin(a) * r, vx: Math.cos(a) * (2 + 5 * Math.random()), vy: 1 + 4 * Math.random(), vz: Math.sin(a) * (2 + 5 * Math.random()), life: 0.5 + 0.4 * Math.random(), size: [0.16 + 0.2 * Math.random(), 0.05], colour: [0.012, 0.01, 0.02], alpha: 0.85, drag: 1.6, rot: Math.random() * TAU, spin: rnd(8) }); } };
     dark(me.pos);
     me.pos.set(to.x, ground(to.x, to.z), to.z); rootY = me.pos.y; vel.set(0, 0, 0); slide.on = false;
@@ -2762,7 +2786,7 @@ function createShikigami({ air, world, ruin, fx, fire, scene, camera, walker, en
       // (cut: only whom the sheet goes through, between their feet and their head, and by more than a hand's breadth;
       // one who is over it, having jumped, or under it, or outside its fan, is not, however near)
       const lo = Math.min(s1, s2) + WCUT.slack, hi = Math.max(s1, s2) - WCUT.slack;
-      if (far < reach && ang < half && lo < 0 && hi > 0) e.takes({ kind: 'blow', phenomenon: 'slash', big: true, amount: takes * might(), at: c, dir: V(v.x, 0, v.z).normalize(), push: 26, lift: 9, from: me });
+      if (far < reach && ang < half && lo < 0 && hi > 0) e.takes({ kind: 'blow', phenomenon: 'slash', big: true, amount: takes * (wild ? MIGHT_CUT : 1), at: c, dir: V(v.x, 0, v.z).normalize(), push: 26, lift: 9, from: me });
     }
     // (every tree in it shakes as it goes through)
     for (const tr of world.trees) { if (!tr) continue; const v = tmp.set(tr.x - c.x, 0, tr.z - c.z), far = v.length() || 1; if (far < reach && v.dot(d) / far > Math.cos(half)) { tr.shake = 1; world.treeChanged(tr); } }

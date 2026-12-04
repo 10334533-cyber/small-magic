@@ -97,6 +97,14 @@ export function createBarrage({ scene, ruin, fx, heard }) {
     set hit(fn) { hooks.hit = fn; },
     /** What it falls on of itself, if it is before the eye: fn() → a point, or null (main.js). */
     set target(fn) { hooks.target = fn; },
+    /** A black cut only laid: its middle, the way it lies, how long (m). Nothing is struck by it here: whoever lays it says what it does. */
+    lay(c, along, L) {
+      const i = slot++ % MAX;
+      aC.array.set([c.x, c.y, c.z, clock], i * 4); aA.array.set([along.x, along.y, along.z, L], i * 4);
+      aC.addUpdateRange(i * 4, 4); aA.addUpdateRange(i * 4, 4); aC.needsUpdate = aA.needsUpdate = true;
+      for (let q = 0; q < 3; q++) { const t = Math.random() - 0.5, h = Math.random(); fx.spawn({ kind: 3, x: c.x + along.x * L * t, y: c.y + along.y * L * t, z: c.z + along.z * L * t, vx: (Math.random() - 0.5) * 4, vy: (Math.random() - 0.5) * 4, vz: (Math.random() - 0.5) * 4, life: 0.16 + 0.12 * Math.random(), size: [0.22, 0.04], colour: q === 0 ? [0.02, 0.02, 0.03] : [0.6 + h, 1.4 - h, 0.4 + 1.2 * Math.random()] }); }
+      made++;
+    },
     get on() { return on; }, get shake() { return shake; }, get made() { return made; },
     /** How much is left before it rests, 0 to 1 (for the spell's rim). */
     get charge() { return on ? 1 - held / MOST : 0; },

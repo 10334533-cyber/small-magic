@@ -9,13 +9,19 @@
 //   the second (1)  great Cleaves three to the second, aimed at what stands in the dome, quick, the world going on;
 //                   and cuts beyond number all through it, thin lines of red, white and black, a few of which cut
 //                   what they cross and score the ground.
+//   the third (2)   the Shrine with no wall: nothing rises, nothing shuts, there is no water and the day is only
+//                   dimmed; it is wherever they are, the whole of the place over. The second's great Cleaves, not so
+//                   often; and in place of its cuts beyond number, black cuts (barrage.js), a dozen or so to the
+//                   second, on whoever is fought and on what stands about: far fewer, each one seen.
 import * as THREE from 'three';
 import { AIR, GROUND } from './air.js';
 import { SIGIL } from './sigil.js';
 import { createClothDomain } from './cloth-domain.js';
 
 /** The two of it, in the order they are chosen by. */
-export const KINDS = ['classic', 'shrine'];
+export const KINDS = ['classic', 'shrine', 'open'];
+/** The third: how far its Cleaves reach and how far about the eye its black cuts fall (m); how many of those to the second, how long each (m), what one takes from whom it crosses, how many of them are for someone; how long between its Cleaves (s). */
+const OPEN_NEAR = 80, BLACKS = 13, BLACK_LEN = [8, 17], BLACK_DMG = 1.2, BLACK_AIMED = 0.42, OPEN_STRIKE = 0.62;
 /** The dome's radius (m); how long it takes to rise, how long it stands, how long it takes to fall (s). */
 /** How wide it is: so wide unless changed (Domain held, and the wheel), between these. */
 const R0 = 48, R_MIN = 20, R_MAX = 120;
@@ -53,8 +59,10 @@ const SKYFN = /* glsl */ `
 `;
 const SKY = 'uniform sampler2D tRunes;\n' + SIGIL + SKYFN;
 
-function createShrine({ air, world, fx, ruin, scene, camera, cleave, heard, strikes = true, thrift = () => false }) {
+function createShrine({ air, world, fx, ruin, scene, camera, cleave, heard, strikes = true, thrift = () => false, blackCut = null }) {
   let R = R0;
+  // (the third has no wall: its reach is not its size)
+  const open = () => kind === 'open', reach = () => (kind === 'open' ? OPEN_NEAR : R);
   const U = air.uniforms, rnd = fx.rnd, shared = () => Object.fromEntries(Object.keys(U).map((k) => [k, U[k]]));
   const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 
@@ -206,7 +214,7 @@ function createShrine({ air, world, fx, ruin, scene, camera, cleave, heard, stri
   for (const a of [aA, aB, aT, aW, aK]) a.setUsage(THREE.DynamicDrawUsage);
   cg.setAttribute('aA', aA); cg.setAttribute('aB', aB); cg.setAttribute('aT', aT); cg.setAttribute('aW', aW); cg.setAttribute('aK', aK);
   cg.instanceCount = POOL;
-  let faintWant = 0;
+  let faintWant = 0, blackNext = 0;
   const cuts = new THREE.Mesh(cg, new THREE.ShaderMaterial({
     transparent: true, depthWrite: false, side: THREE.DoubleSide,
     uniforms: { uNowCut: { value: 0 }, uFaint: { value: 0 } },
@@ -353,7 +361,7 @@ function createShrine({ air, world, fx, ruin, scene, camera, cleave, heard, stri
       aim(aimAt);
       tmp.copy(aimAt).sub(eye);
       const d = tmp.length();
-      ok = d > 4 && d < R * 2 && tmp.normalize().dot(fwd) > Math.cos(0.5);
+      ok = d > 4 && d < reach() * 2 && tmp.normalize().dot(fwd) > Math.cos(0.5);
     }
     if (!ok) { tmp.copy(fwd).applyAxisAngle(V(0, 1, 0), rnd(0.35)); tmp.y += rnd(0.2) - 0.12; tmp.normalize(); }
     across.crossVectors(tmp, V(0, 1, 0)).normalize().applyAxisAngle(tmp, Math.random() * Math.PI);
@@ -361,8 +369,8 @@ function createShrine({ air, world, fx, ruin, scene, camera, cleave, heard, stri
     d0.copy(tmp).addScaledVector(across, -h).normalize(); d1.copy(tmp).addScaledVector(across, h).normalize();
     // (no slowing of the world after it: with one every second the world would never be at its own pace)
     // (the first Shrine's: each with the whole of its instant, the world stopped for it and slow after; now's: quick, the world going on)
-    cleave.strike(eye.clone(), d0, d1, { by: 'shrine', reach: R * 1.6, red: 1, circle: true, after: false, pace: 4, stops: false, hold: false });
-    sheetSplash(eye, d0, d1, 0.8, R * 1.6);
+    cleave.strike(eye.clone(), d0, d1, { by: 'shrine', reach: reach() * 1.6, red: 1, circle: !open(), after: false, pace: 4, stops: false, hold: false });
+    sheetSplash(eye, d0, d1, 0.8, reach() * 1.6);
     struckN++;
     return true;
   }
@@ -381,7 +389,7 @@ function createShrine({ air, world, fx, ruin, scene, camera, cleave, heard, stri
     across.crossVectors(tmp, V(0, 1, 0)).normalize().applyAxisAngle(tmp, roll);
     const h = Math.tan(last ? 0.62 : 0.5);
     d0.copy(tmp).addScaledVector(across, -h).normalize(); d1.copy(tmp).addScaledVector(across, h).normalize();
-    cleave.strike(camera.position.clone(), d0, d1, last ? { by: 'shrine', reach: R * 2, red: 1, circle: true, after: true, pace: 1.5, stops: true, hold: true, lands: false } : { by: 'shrine', reach: R * 2, red: 1, circle: false, after: false, pace: 6, stops: false, hold: true, lands: false, harm: !(thrift() && k % 2) });
+    cleave.strike(camera.position.clone(), d0, d1, last ? { by: 'shrine', reach: reach() * 2, red: 1, circle: true, after: true, pace: 1.5, stops: true, hold: true, lands: false } : { by: 'shrine', reach: reach() * 2, red: 1, circle: false, after: false, pace: 6, stops: false, hold: true, lands: false, harm: !(thrift() && k % 2) });
     sheetSplash(camera.position, d0, d1, last ? 2.2 : 1, R * 2);
     struckN++;
   }
@@ -424,6 +432,7 @@ function createShrine({ air, world, fx, ruin, scene, camera, cleave, heard, stri
   /** Somewhere in the dome to cut: at a block or a tree, more often than not, else anywhere in it, never at their feet. */
   function aim(out) {
     const r = Math.random();
+    if (open()) return aimOpen(out, r);
     if (r < 0.5 && ruin) { const p = ruin.someNear(C, R * 0.92); if (p) return out.set(p.x + rnd(0.6), p.y + rnd(0.6), p.z + rnd(0.6)); }
     if (r < 0.65) { const ts = domeTrees.length || clock - treesAt < 1 ? domeTrees : world.trees.filter((t, k) => k && !t.gone && Math.hypot(t.x - C.x, t.z - C.z) < R * 0.9); if (ts.length) { const t = ts[Math.floor(Math.random() * ts.length)]; return out.set(t.x + rnd(0.5), t.y + 0.5 + Math.random() * Math.min(6, t.h ?? 6), t.z + rnd(0.5)); } }
     for (let n = 0; n < 8; n++) {
@@ -432,6 +441,34 @@ function createShrine({ air, world, fx, ruin, scene, camera, cleave, heard, stri
       if (Math.hypot(x - C.x, z - C.z) > 3) return out;
     }
     return out;
+  }
+
+  /** The third's: something built or a tree within its reach of the eye, else a place on the ground there. */
+  function aimOpen(out, r) {
+    const e = camera.position;
+    if (r < 0.5 && ruin) { const p = ruin.someNear(e, OPEN_NEAR); if (p) return out.set(p.x + rnd(0.6), p.y + rnd(0.6), p.z + rnd(0.6)); }
+    if (r < 0.7) { const ts = world.trees.filter((t, k) => k && !t.gone && Math.hypot(t.x - e.x, t.z - e.z) < OPEN_NEAR); if (ts.length) { const t = ts[Math.floor(Math.random() * ts.length)]; return out.set(t.x + rnd(0.5), t.y + 0.5 + Math.random() * Math.min(6, t.h ?? 6), t.z + rnd(0.5)); } }
+    const a = Math.random() * 6.283, d = 5 + (OPEN_NEAR - 5) * Math.sqrt(Math.random()), x = e.x + Math.cos(a) * d, z = e.z + Math.sin(a) * d;
+    return out.set(x, Math.max(world.ground(x, z), world.water) + 0.2 + Math.random() * Math.random() * 6, z);
+  }
+  /** One of the third's black cuts: through someone, or before the eye, or on what stands about. Whoever it crosses is hurt; what is built is cut by some. */
+  function black1() {
+    const vs = frameVictims, r = Math.random();
+    if (vs.length && r < BLACK_AIMED) { const v = vs[Math.floor(Math.random() * vs.length)]; A.copy(v.p).add(tmp.set(rnd(0.5), rnd(0.5), rnd(0.5))); }
+    else if (r < 0.7) { camera.getWorldDirection(fwd); A.copy(camera.position).addScaledVector(fwd, 8 + 40 * Math.random()).add(tmp.set(rnd(16), 0, rnd(16))); A.y = Math.max(world.ground(A.x, A.z), world.water) + 0.4 + 5 * Math.random() * Math.random(); }
+    else aimOpen(A, Math.random());
+    D.set(rnd(1), rnd(0.7), rnd(1)).normalize();
+    const len = BLACK_LEN[0] + (BLACK_LEN[1] - BLACK_LEN[0]) * Math.random();
+    blackCut?.(A, D, len); lastCut = clock;
+    const a = tmp.copy(A).addScaledVector(D, -len / 2).clone(), b = tmp.copy(A).addScaledVector(D, len / 2).clone(), ab = b.clone().sub(a);
+    for (const v of vs) { const t = Math.max(0, Math.min(1, D2.copy(v.p).sub(a).dot(ab) / Math.max(1e-6, ab.lengthSq()))); if (D2.copy(a).addScaledVector(ab, t).distanceTo(v.p) < 1.1) v.hurt(BLACK_DMG); }
+    const hit = ruin && Math.random() < 0.4 ? ruin.slash(a, b, 0.35, 4 + 4 * Math.random()) : 0;
+    // (where it runs into the ground, the turf is scored: a few times a second, no more)
+    const ga = world.ground(a.x, a.z), gb = world.ground(b.x, b.z);
+    if (world.digs && (a.y < ga + 0.15 || b.y < gb + 0.15) && gashes > 0 && Math.max(ga, gb) > world.water) { gashes--; world.gash([[a.x, a.z], [b.x, b.z]], 0.3, 0.75, { lip: 0.08, small: 2, later: true, relay: false }); }
+    if (hit > 3 && clock - slashedAt > 0.12) { slashedAt = clock; heard?.('domain', { what: 'hit', n: hit }); }
+    if (clock - cutHeardAt > 0.08) { cutHeardAt = clock; heard?.('domain', { what: 'cut', p: A.clone() }); }
+    made++;
   }
 
   function start(k, feet) {
@@ -453,7 +490,8 @@ function createShrine({ air, world, fx, ruin, scene, camera, cleave, heard, stri
     get busy() { return phase !== 'idle'; },
     /** How it shows on the spell's rim: pulsing while it waits, full while it stands. */
     get charge() { return phase === 'choose' ? 0.5 + 0.5 * Math.sin(choosing * 6) ** 2 : phase === 'hush' || phase === 'rise' || phase === 'live' || phase === 'finale' ? 1 : 0; },
-    get centre() { return C; }, get radius() { return R; },
+    /** (the third is everywhere: whoever asks whether they are in it, are) */
+    get centre() { return C; }, get radius() { return open() ? 1e5 : R; },
     /** Its size, from the next (or this one, as it stands): between 10 and 60 m. */
     get size() { return R; }, set size(v) { R = Math.max(R_MIN, Math.min(R_MAX, v)); },
     /** Who its cuts hurt: fn() gives [{ p (their middle), hurt(n) }]. */
@@ -543,8 +581,8 @@ function createShrine({ air, world, fx, ruin, scene, camera, cleave, heard, stri
           shake = 0.7 * (1 - u) + 0.15;
           // (dust thrown out ahead of its foot as it runs; sparks off the head of the wall as it climbs)
           const n = (ring < 1 ? 520 : 90) * dt;
-          for (let q = Math.floor(n) + (Math.random() < n % 1 ? 1 : 0); q > 0; q--) { const a = Math.random() * 6.283, x = C.x + Math.cos(a) * R * size, z = C.z + Math.sin(a) * R * size; fx.spawn({ kind: 2, x, y: world.ground(x, z) + 0.3, z, vx: Math.cos(a) * 9, vy: 1 + 1.5 * Math.random(), vz: Math.sin(a) * 9, life: 1.2, size: [0.8, 3], colour: [0.3, 0.06, 0.06], alpha: 0.35, drag: 1.2 }); }
-          if (ring >= 1) { const m = 300 * dt, h = Math.min(1, grow), w = Math.sqrt(Math.max(0, 1 - h * h)); for (let q = Math.floor(m) + (Math.random() < m % 1 ? 1 : 0); q > 0; q--) { const a = Math.random() * 6.283; fx.spawn({ kind: 1, x: C.x + Math.cos(a) * R * w, y: C.y + R * h, z: C.z + Math.sin(a) * R * w, vx: rnd(3), vy: 2 + 4 * Math.random(), vz: rnd(3), life: 0.3 + 0.3 * Math.random(), size: [0.12, 0.03], colour: Math.random() < 0.5 ? [1, 0.2, 0.1] : [1, 0.85, 0.8], drag: 1.5 }); } }
+          for (let q = Math.floor(n) + (Math.random() < n % 1 ? 1 : 0); q > 0; q--) { const a = Math.random() * 6.283, x = C.x + Math.cos(a) * reach() * size, z = C.z + Math.sin(a) * reach() * size; fx.spawn({ kind: 2, x, y: world.ground(x, z) + 0.3, z, vx: Math.cos(a) * 9, vy: 1 + 1.5 * Math.random(), vz: Math.sin(a) * 9, life: 1.2, size: [0.8, 3], colour: [0.3, 0.06, 0.06], alpha: 0.35, drag: 1.2 }); }
+          if (ring >= 1 && !open()) { const m = 300 * dt, h = Math.min(1, grow), w = Math.sqrt(Math.max(0, 1 - h * h)); for (let q = Math.floor(m) + (Math.random() < m % 1 ? 1 : 0); q > 0; q--) { const a = Math.random() * 6.283; fx.spawn({ kind: 1, x: C.x + Math.cos(a) * R * w, y: C.y + R * h, z: C.z + Math.sin(a) * R * w, vx: rnd(3), vy: 2 + 4 * Math.random(), vz: rnd(3), life: 0.3 + 0.3 * Math.random(), size: [0.12, 0.03], colour: Math.random() < 0.5 ? [1, 0.2, 0.1] : [1, 0.85, 0.8], drag: 1.5 }); } }
           // (shut: one frame of ink, and the storm)
           if (u >= 1) { phase = 'live'; since = 0; real = 0; flash = 1; shake = 1; fov = -5; inks.push(1); inkT = 0; }
         } else if (phase === 'live' || phase === 'finale') {
@@ -554,7 +592,9 @@ function createShrine({ air, world, fx, ruin, scene, camera, cleave, heard, stri
           frameVictims = hooks.victims?.() ?? [];
           if (clock - treesAt > 1) { treesAt = clock; domeTrees = world.trees.filter((t, k) => k && !t.gone && Math.hypot(t.x - C.x, t.z - C.z) < R * 0.9); }
           if (stillOnly) next = 0;
-          while (kind !== 'classic' && !stillOnly && next <= 0) {
+          // (the third: black cuts, few; fewer yet while its cuts are asked to be faint)
+          if (open() && !stillOnly) { blackNext -= realDt * (1 - 0.7 * cuts.material.uniforms.uFaint.value); while (blackNext <= 0) { blackNext += 1 / BLACKS; black1(); } next = 1; }
+          while (kind === 'shrine' && !stillOnly && next <= 0) {
             next += 1 / SLASHES;
             const vs = frameVictims;
             if (vs.length && Math.random() < AIMED) { const v = vs[Math.floor(Math.random() * vs.length)]; A.copy(v.p).add(tmp.set(rnd(0.6), rnd(0.6), rnd(0.6))); }
@@ -567,7 +607,7 @@ function createShrine({ air, world, fx, ruin, scene, camera, cleave, heard, stri
             cut(A, B, Math.random() < 0.008, 0.55 + 0.45 * Math.random());
           }
           // and every second or so, a true Cleave (its instant stops the world: the dome is timed by the clock on the wall)
-          if (phase === 'live' && strikes && !stillOnly && (nextStrike -= realDt) <= 0 && strike(eye)) { nextStrike = (kind === 'classic' ? 1.1 : STRIKE) * (0.85 + 0.3 * Math.random()); flash = Math.max(flash, kind === 'classic' ? 1 : 0.6); }
+          if (phase === 'live' && strikes && !stillOnly && (nextStrike -= realDt) <= 0 && strike(eye)) { nextStrike = (kind === 'classic' ? 1.1 : open() ? OPEN_STRIKE : STRIKE) * (0.85 + 0.3 * Math.random()); flash = Math.max(flash, kind === 'classic' ? 1 : 0.6); }
           shake = Math.max(shake, 0.12);
           if (phase === 'live' && real >= LIVE) { phase = 'finale'; real = 0; fin = 0; crack = 0; }
           if (phase === 'finale') {
@@ -586,13 +626,13 @@ function createShrine({ air, world, fx, ruin, scene, camera, cleave, heard, stri
           if (u >= 1) { phase = 'idle'; cool = 1.5; kind = null; ringsOut(); shards.visible = false; wet = false; flooded = 0; U.uFlood.value.w = 0; }
         }
         // (whole until it breaks; then only its pieces)
-        dome.visible = phase !== 'fall' && on > 0.01; dome.position.copy(C); dome.scale.setScalar(Math.max(0.01, R * size));
+        dome.visible = phase !== 'fall' && on > 0.01 && !open(); dome.position.copy(C); dome.scale.setScalar(Math.max(0.01, R * size));
         dome.material.uniforms.uOn.value = on; dome.material.uniforms.uFlash.value = flash; dome.material.uniforms.uGrow.value = grow; dome.material.uniforms.uWritten.value = written; spread = Math.min(1, size);
         // (the page's part is only for whoever is inside it: from outside it is a dark ball, and the day as it was)
-        within += ((eye.distanceTo(C) < R * 0.97 ? 1 : 0) - within) * Math.min(1, realDt * 6); grade = on * shut * within;
-        RINGS.forEach(([r, sides], i) => { U.uRing.value[i].set(C.x, C.z, R * r * Math.min(1, size), on * shut * (0.16 + 0.9 * flash)); U.uRingCol.value[i].set(2.3, 0.17, 0.1); U.uRingSides.value[i] = sides; });
+        within += ((open() || eye.distanceTo(C) < R * 0.97 ? 1 : 0) - within) * Math.min(1, realDt * 6); grade = on * shut * within * (open() ? 0.5 : 1);
+        RINGS.forEach(([r, sides], i) => { U.uRing.value[i].set(C.x, C.z, (open() ? 30 : R) * r * Math.min(1, size), on * shut * (0.16 + 0.9 * flash) * (open() ? 0.6 : 1)); U.uRingCol.value[i].set(2.3, 0.17, 0.1); U.uRingSides.value[i] = sides; });
         cuts.visible = phase !== 'rise';
-        shards.visible = phase === 'finale' || phase === 'fall';
+        shards.visible = (phase === 'finale' || phase === 'fall') && !open();
         if (shards.visible) { const su = shards.material.uniforms; shards.position.copy(C); shards.scale.setScalar(R); su.uT.value = phase === 'fall' ? real : 0; su.uCrack.value = crack; su.uFlash.value = flash; su.uWritten.value = written; }
         // Its floor: the water runs out with its foot, and lies there; as the dome breaks its pieces come down into it,
         // and it goes down into the ground, and the grass stands up out of it again.
@@ -612,12 +652,12 @@ function createShrine({ air, world, fx, ruin, scene, camera, cleave, heard, stri
             if (wet && pace > 0.25 && world.flooded(feet.x, feet.z)) { const n = 46 * pace * dt; drops(feet.x, level(feet.x, feet.z), feet.z, Math.floor(n) + (Math.random() < n % 1 ? 1 : 0), 1.2 + 1.6 * pace); }
           }
         }
-        if (dryOnly) { wet = false; U.uFlood.value.w = 0; }
-        water.visible = phase !== 'idle' && !dryOnly; mirror.visible = water.visible && phase !== 'rise';
+        if (dryOnly || open()) { wet = false; U.uFlood.value.w = 0; }
+        water.visible = phase !== 'idle' && !dryOnly && !open(); mirror.visible = water.visible && phase !== 'rise';
         // (the page's own part, `grade`, does most of the putting out of the day now)
         wantDark = 0.3 * on;
-        Object.assign(light, { x: C.x, y: C.y + 6, z: C.z, r: R * 1.6, c: [2.2, 0.25, 0.12], power: on * (0.5 + 0.5 * flash) });
-        const far = Math.max(0, 1 - Math.hypot(C.x - eye.x, C.z - eye.z) / (R * 3));
+        Object.assign(light, { x: open() ? eye.x : C.x, y: (open() ? eye.y : C.y) + 6, z: open() ? eye.z : C.z, r: reach() * 1.6, c: [2.2, 0.25, 0.12], power: on * (0.5 + 0.5 * flash) * (open() ? 0.5 : 1) });
+        const far = open() ? 1 : Math.max(0, 1 - Math.hypot(C.x - eye.x, C.z - eye.z) / (R * 3));
         shake *= far;
       } else { dome.visible = false; shards.visible = false; water.visible = false; mirror.visible = false; cuts.visible = clock - lastCut < 1; spread = 0; grade = 0; }
       dark += (wantDark - dark) * Math.min(1, realDt * (wantDark > dark ? 4 : 2));
@@ -626,9 +666,10 @@ function createShrine({ air, world, fx, ruin, scene, camera, cleave, heard, stri
   return api;
 }
 
-// ---- this game's Domain: the parent's Shrine (its two kinds), and Uro's Cloth of the Sky (cloth-domain.js) ----
-/** What another spell's key says, while the Domain is held: 1 and 2 the Shrine's two kinds, 3 Uro's Cloth of the Sky. */
-export const DOMAINS = { earth: { kind: 'classic', name: 'Malevolent Shrine (first)', n: 1 }, barrier: { kind: 'shrine', name: 'Malevolent Shrine', n: 2 }, sky: { kind: 'cloth', name: 'Cloth of the Sky', n: 3 } };
+// ---- this game's Domain: the parent's Shrine (its two kinds), and the Shrine with no wall (Uro's Cloth of the Sky,
+// which had the third key, is still made, cloth-domain.js, and can be cast by name: no key calls it) ----
+/** What another spell's key says, while the Domain is held: 1 and 2 the Shrine's two kinds, 3 the Shrine with no wall. */
+export const DOMAINS = { earth: { kind: 'classic', name: 'Malevolent Shrine (first)', n: 1 }, barrier: { kind: 'shrine', name: 'Malevolent Shrine', n: 2 }, sky: { kind: 'open', name: 'Malevolent Shrine (open)', n: 3 } };
 export function createDomain(o) {
   const shrine = createShrine(o), cloth = createClothDomain(o);
   // (the one that stands, or was last asked for: the Cloth while it stands, the Shrine otherwise)
@@ -636,6 +677,10 @@ export function createDomain(o) {
   return {
     get phase() { return on().phase; }, get busy() { return shrine.busy || cloth.busy; }, get charge() { return on().charge; },
     get centre() { return on().centre; }, get radius() { return on().radius; },
+    /** Whether it is one of the two whose cuts are all through it (the second, and the third): what stands in those is cut over and over. */
+    get storm() { const k = on().kind; return k === 'shrine' || k === 'open'; },
+    /** Whether it has a wall (the eye is kept within it). */
+    get walled() { const k = on().kind; return k === 'shrine' || k === 'classic'; },
     get size() { return shrine.size; }, set size(v) { shrine.size = v; cloth.size = v; },
     set victims(fn) { shrine.victims = fn; cloth.victims = fn; }, get kind() { return on().kind; },
     mark(...a) { shrine.mark(...a); },

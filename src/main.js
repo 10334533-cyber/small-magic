@@ -310,7 +310,7 @@ const zoltraak = staff && !duelling ? createZoltraak({ scene, camera, world, rui
 const slashes = staff && !duelling ? createSlashes({ scene, ruin, world, fx, cleave, heard: (what, o) => sound?.cue(what, o) }) : null;
 const grid = staff && !duelling ? createGrid({ scene, world, ruin, fx, heard: (what, o) => sound?.cue(what, o) }) : null;
 // (the Domain: the parent's Shrine, the same as it is there, and Uro's Cloth of the Sky; its music the parent's too)
-const domain = staff && !duelling ? createDomain({ air, world, fx, ruin, scene, camera, cleave, heard: (what, o) => sound?.cue(what, o), thrift: () => grade.name.startsWith('low') }) : null;
+const domain = staff && !duelling ? createDomain({ air, world, fx, ruin, scene, camera, cleave, heard: (what, o) => sound?.cue(what, o), thrift: () => grade.name.startsWith('low'), blackCut: (c, along, len) => barrage?.lay(c, along, len) }) : null;
 const chant = domain && !q.has('nosound') && !q.has('nomusic') && !capture ? createChant({ ctx: () => sound?.ctx }) : null;
 const gojo = staff && !duelling ? createGojo({ air, world, fx, ruin, scene, heard: (what, o) => sound?.cue(what, o) }) : null;
 // Blue made as the parent's Gather is (gather.js, `blue`): held, a dark bead opens where it is aimed, and the meadow
@@ -1153,21 +1153,30 @@ function tick(dt) {
   // (what the Cleave cut off the land: hung by the clock on the wall, slid by the world's)
   world.slide?.(dt * pace, dt, fx, ruin?.heave);
   rival?.update(dt * pace, dt);
+  // (nor is the eye outside a Shrine whoever plays stands in: drawn back from the wall, it went out through it, and
+  // saw the dark ball of it from without. It is kept inside, a little way in from the wall)
+  if (domain && !free && domain.walled && (domain.phase === 'live' || domain.phase === 'finale')) {
+    const C = domain.centre, Rin = domain.radius * 0.95;
+    if (Math.hypot(walker.feet.x - C.x, walker.feet.y - C.y, walker.feet.z - C.z) < domain.radius) {
+      seeWay.copy(camera.position).sub(C); const d = seeWay.length();
+      if (d > Rin) camera.position.copy(C).addScaledVector(seeWay, Rin / d);
+    }
+  }
   entities.update(dt * pace, dt);
   barrage?.update(dt);
   // (the Shrine standing, its quick cuts all through it: Mahoraga in it is taken to pieces, and put together, again and again)
-  if (mahoraga && domain?.phase === 'live' && domain.kind === 'shrine') mahoraga.shrine(domain.centre, domain.radius);
+  if (mahoraga && domain?.phase === 'live' && domain.storm) mahoraga.shrine(domain.centre, domain.radius);
   // (to its very end: the quick one stands only a few seconds, and its last moments are his walk's too)
-  if (mahoraga && (domain?.phase === 'live' || domain?.phase === 'finale') && (domain.kind === 'shrine' || domain.kind === 'classic')) mahoraga.domainAt(domain.centre, domain.radius);
+  if (mahoraga && (domain?.phase === 'live' || domain?.phase === 'finale') && (domain.storm || domain.kind === 'classic')) mahoraga.domainAt(domain.centre, domain.radius);
   // (he walks through it: its cuts in the air are drawn faint for as long, so that he is what is looked at)
   if (domain && (mahoraga?.marching ?? 0) > 0) domain.faint = mahoraga.marching;
   film((mahoraga?.marching ?? 0) > 0.04 && !paused);
   mahoraga?.update(dt * pace, dt);
-  if (lize && domain?.phase === 'live' && domain.kind === 'shrine') lize.shrine(domain.centre, domain.radius);
+  if (lize && domain?.phase === 'live' && domain.storm) lize.shrine(domain.centre, domain.radius);
   lize?.update(dt * pace, dt);
-  if (king && domain?.phase === 'live' && domain.kind === 'shrine') king.shrine(domain.centre, domain.radius);
+  if (king && domain?.phase === 'live' && domain.storm) king.shrine(domain.centre, domain.radius);
   king?.update(dt * pace, dt);
-  if (briar && domain?.phase === 'live' && domain.kind === 'shrine') briar.shrine(domain.centre, domain.radius);
+  if (briar && domain?.phase === 'live' && domain.storm) briar.shrine(domain.centre, domain.radius);
   briar?.update(dt * pace, dt);
   lifeShow?.(dt); barsStack?.(dt);
   sigils.update(dt); impact.update(dt);

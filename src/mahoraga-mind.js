@@ -119,13 +119,15 @@ export function createMind({ random = Math.random } = {}) {
     // the air, back from them or on toward them, and throws cuts at them as he turns)
     if (s.awake && !s.tamed && s.up < 8 && !s.nearOwn) {
       // (hardly ever where he was: from a little way off already, and again as soon as a breath has gone by)
+      // (and now and then not beside them but over them, in the air, to come down on them)
+      if (s.player && s.dist > 5 && s.dist < 34 && cool.leap <= 0 && !s.armOff && random() < 0.3) { cool.leap = 5; return give('skyrush'); }
       if (s.dist > 6.5 && cool.blink <= 0 && !s.armOff) { cool.blink = 2.6 + 1.8 * random(); return give('blink'); }
       if (s.dist > 3.5 && s.dist < MOVES.flip.reach && s.face < 1.3 && cool.flip <= 0 && random() < 0.85) { cool.flip = 2 + 1.6 * random(); return give('flip'); }
     }
     // over his head, or far off: up after them, or the meadow thrown at them
     if (s.up > 3.5) {
       // (whoever plays, he goes up to, and fights there as he does on the ground)
-      if (s.player && s.up < 45 && s.dist < 34 && cool.leap <= 0 && !s.nearOwn) { cool.leap = 4.5; return give('skyrush'); }
+      if (s.player && s.up < 45 && s.dist < 34 && cool.leap <= 0 && !s.nearOwn) { cool.leap = s.awake ? 2.8 : 4.5; return give('skyrush'); }
       if (s.up < 17 && s.dist < LEAP_FROM && cool.leap <= 0 && !s.nearOwn) return give('leap');
       if (cool.throw <= 0 && lands('throw', s)) { cool.throw = 14; return give('throw'); }
       state = 'approach';
