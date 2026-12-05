@@ -469,7 +469,7 @@ export function createKing({ air, world, ruin, fx, fire, scene, camera, walker: 
           s.st = 'fly'; s.t = 0; s.gate.flash = 1; const gt = s.gate; later(0.35, () => gates.shut(gt)); s.gate = null;
           say('fire', { p: s.o.clone(), big: s.heavy ? 1 : 0.4 });
           sparks(s.o, s.heavy ? 14 : 4, 6, 1);
-          if (s.heavy) { flare(1.7); if (foe === you) white = Math.max(white, 0.14); ripple(s.o, 0.45); instant(s.o, 0.05, 0.8, s.d.clone()); }
+          if (s.heavy) { flare(1.7); if (foe === you) white = Math.max(white, 0.14); ripple(s.o, 0.45); instant(s.o, 0.05, 0.8, s.d.clone(), 0.05); }
         }
       } else if (s.st === 'fly') {
         s.k = Math.min(1, s.k + dt * 9);
@@ -769,7 +769,7 @@ export function createKing({ air, world, ruin, fx, fire, scene, camera, walker: 
     for (const up of [0, 5, 11]) for (const o of entities.harm({ kind: 'blow', phenomenon: 'parting', at: tmp.copy(a).setY(a.y + up), to: tmp2.copy(b).setY(b.y + up), r: PART.wide * 0.5, amount: 62, dir: L.d.clone(), push: 30, lift: 15, from: me, exclude: hits, falloff: false })) hits.add(o);
     white = Math.max(white, 0.95); shake = Math.max(shake, 1.7);
     // (heaven from earth: the instant held; the day turned about; the place broken along the lane, and a slit of his night standing over it)
-    instant(a, 0.16, 1, L.d.clone()); invert(0.1); ripple(a, 1);
+    instant(a, 0.16, 1, L.d.clone(), 0.3); invert(0.1); ripple(a, 1);
     shatter(V().copy(a).lerp(b, 0.35).setY(a.y + 9), 30, 1.9, L.d.clone(), UP.clone());
     tear(V().copy(a).lerp(b, 0.32).setY(a.y + 6.5), L.d, UP, PART.long * 0.3, 6, 1.8);
     say('part', { p: a.clone() });
@@ -1215,7 +1215,7 @@ export function createKing({ air, world, ruin, fx, fire, scene, camera, walker: 
   const ripple = (at, big = 0.5) => { const p = 0.45 + 0.55 * big; if (bent.t < bent.life && bent.p * (1 - bent.t / bent.life) > p) return; bent.at.copy(at); bent.r1 = 7 + 17 * big; bent.p = p; bent.t = 0; bent.life = 0.5 + 0.4 * big; };
   const shatter = (at, r, secs = 1.3, U = null, V2 = null) => { crackS.at.copy(at); crackS.r = r; crackS.t = 0; crackS.life = secs; crackS.U = U; crackS.V = V2; crackS.seed = Math.random() * 100; };
   const invert = (secs = 0.08) => { negFor = Math.max(negFor, secs); };
-  const instant = (at, long, k = 1, dir = null) => { held3.dir = dir; held3.at.copy(at); held3.left = Math.max(held3.left, long); held3.k = k; held3.flip = (held3.flip > 0 ? -1 : 1) * (1 + Math.floor(Math.random() * 6)); };
+  const instant = (at, long, k = 1, dir = null, wide = 0.15) => { held3.dir = dir; held3.wide = wide; held3.at.copy(at); held3.left = Math.max(held3.left, long); held3.k = k; held3.flip = (held3.flip > 0 ? -1 : 1) * (1 + Math.floor(Math.random() * 6)); };
   // ---- slits in the air: where his blade has gone through it, and over the lane of the Parting. In each, his night. ----
   const tearMat = () => new THREE.ShaderMaterial({
     transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms: { uK: { value: 0 }, uT: clock, uSeed: { value: Math.random() * 50 }, uCells: { value: new THREE.Vector2(13, 9) } },
@@ -1676,7 +1676,7 @@ export function createKing({ air, world, ruin, fx, fire, scene, camera, walker: 
             const g1 = a.g1, g2 = a.g2;
             g1.flash = 1; g2.flash = 1; sparks(g1.p, 16, 9, 2); if (!big) white = Math.max(white, 0.4); shake = Math.max(shake, 0.5);
             // (through a seal and out of another: the place between is not whole for a moment)
-            ripple(g2.p, 0.7); shatter(g2.p, 5.5, 0.9); instant(g2.p, 0.07, 0.9, g2.p.clone().sub(g1.p).normalize());
+            ripple(g2.p, 0.7); shatter(g2.p, 5.5, 0.9); instant(g2.p, 0.07, 0.9, g2.p.clone().sub(g1.p).normalize(), 0.45);
             a.pm.copy(g2.p).addScaledVector(g2.n, 1.1 + (big ? off : 0)); w.feet.set(a.pm.x, a.pm.y - off, a.pm.z);
             P.release(me); heldP = null; grabLock = false;
             w.vel.copy(g2.n).multiplyScalar(a.out); w.grounded = false; w.flying = false; w.air = 0;

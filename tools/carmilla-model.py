@@ -34,7 +34,7 @@ SH, EL, WR, HEAD_C, HR, COL = G['SH'], G['EL'], G['WR'], G['HEAD_C'], G['HR'], G
 C = G['C']
 # (her colours: paler than Lize, her hair pale gold going to a deeper gold at its ends)
 C.update({k: srgb(v) for k, v in {'skin': '#f6e6e0', 'skinS': '#d3a3ad', 'hair': '#f3e7c4', 'hairS': '#b99f6e', 'dye': '#e6d29a', 'dyeS': '#c9ad72',
-                                  'suit': '#171a2b', 'suitS': '#07080f', 'corset': '#0e0e13', 'corsetS': '#040406', 'crimson': '#7d1022', 'crimsonS': '#33060f',
+                                  'suit': '#1e2238', 'suitS': '#0a0c16', 'corset': '#0e0e13', 'corsetS': '#040406', 'crimson': '#7d1022', 'crimsonS': '#33060f',
                                   'silver': '#c9ccd8', 'silverS': '#5b5e6c', 'iron': '#1a1a21', 'ironS': '#08080b', 'ruby': '#d21b34', 'rubyS': '#5e0a17', 'white': '#efebe6', 'whiteS': '#aba3ad'}.items()})
 G['HAIR_L'], G['DYE_L'], G['DYE2_L'] = np.array(C['hair']), np.array(C['dye']), np.array(C['dyeS'])
 PIVOT = Matrix.Translation((0, 0.008, 1.432)) @ Matrix.Scale(1.08, 4) @ Matrix.Translation((0, -0.008, -1.462))
@@ -263,7 +263,14 @@ def dress(body, prefix):
     elbows = []
     for k in (1, -1):
         d = (WR - EL).normalized(); d = Vector((d.x * k, d.y, d.z)); elbows.append((tuple(Vector((EL.x * k, EL.y, EL.z)) + d * 0.05), tuple(d)))
-    out['suit'] = shell_of(body, prefix + ' suit', lambda P: P[:, 2] < 1.5, lambda P: 0.0032 + 0.003 * sm(1.4, 1.435, P[:, 2]), 0.0014, cuts=cuts[:2] + elbows)
+    # (Cut there by what is past each elbow being left out, and not by a plane: a plane has no end, and the two of them,
+    # slanting down from her elbows, took all of the suit under her hips with her forearms: she had no thighs under
+    # her skirt, and nothing between her corset and her boots. The edge left at each elbow is under the gauntlet's flare.)
+    def past_elbow(P):
+        m = np.zeros(len(P), dtype=bool)
+        for co_, no_ in elbows: m |= (((P - np.array(co_)) @ np.array(no_)) > 0) & (arm_mask(P) < 0.06) & (P[:, 0] * co_[0] > 0)
+        return m
+    out['suit'] = shell_of(body, prefix + ' suit', lambda P: (P[:, 2] < 1.5) & ~past_elbow(P), lambda P: 0.0032 + 0.003 * sm(1.4, 1.435, P[:, 2]), 0.0014, cuts=cuts[:2])
     # (the corset: from under her breast to her hips, stiff, a point before and behind)
     trunk = lambda P: (arm_mask(P) > 0.062) & (np.abs(P[:, 0]) < 0.2)
     out['corset'] = shell_of(body, prefix + ' corset', lambda P: trunk(P) & (P[:, 2] > 0.95) & (P[:, 2] < 1.3), lambda P: 0.0078 + 0 * P[:, 2], 0.003,

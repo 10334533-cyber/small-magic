@@ -6,10 +6,10 @@ import bpy, os
 
 ROOT = os.path.dirname(os.path.dirname(bpy.data.filepath))
 SKIN, CLOTH, HAIR, LEATHER, METAL, FACEK = range(6)
-BLACK, NIGHT, SILVER, CRIMSON, RUBY, WHITE, IRON = '#0e0e13', '#171a2b', '#c9ccd8', '#7d1022', '#d21b34', '#efebe6', '#1a1a21'
+BLACK, NIGHT, SILVER, CRIMSON, RUBY, WHITE, IRON = '#0e0e13', '#1e2238', '#c9ccd8', '#7d1022', '#d21b34', '#efebe6', '#1a1a21'
 PIECES = [('head', 9000, FACEK, '#f6e6e0'), ('hands', 6000, LEATHER, CRIMSON), ('body', 1500, SKIN, '#f6e6e0'), ('hair_base', 2500, HAIR, '#f3e7c4'), ('hair_locks', 30000, HAIR, None),
           ('hairband', 500, METAL, IRON), ('hairthorns', 500, METAL, IRON), ('hairgem', 160, METAL, RUBY),
-          ('suit', 9000, LEATHER, NIGHT), ('corset', 3000, LEATHER, BLACK), ('lace', 60, METAL, SILVER), ('trim', 260, METAL, SILVER), ('gauntlet', 2400, METAL, CRIMSON),
+          ('suit', 14000, LEATHER, NIGHT), ('corset', 3000, LEATHER, BLACK), ('lace', 60, METAL, SILVER), ('trim', 260, METAL, SILVER), ('gauntlet', 2400, METAL, CRIMSON),
           ('greave', 2400, LEATHER, BLACK), ('skirt', 12000, CLOTH, None), ('sash', 500, CLOTH, BLACK), ('cape', 14000, CLOTH, None), ('collar', 1200, CLOTH, WHITE),
           ('stone', 160, METAL, RUBY), ('clasp', 200, METAL, SILVER),
           ('boot', 2600, LEATHER, BLACK), ('shaft', 1200, LEATHER, BLACK), ('heel', 400, LEATHER, BLACK), ('strap', 300, LEATHER, BLACK), ('cuff', 300, LEATHER, BLACK),

@@ -304,7 +304,8 @@ export function createCarmilla({ air, world, ruin, fx, fire, scene, camera, walk
   // (the way from her to whoever she is against: the way most of what she does goes)
   const toFoe = () => tMid(V()).sub(mid(tmp)).normalize();
   // (`dir`: the way the blow went. The instant's lines then all go that way, from where it landed: page.js uPyreDir)
-  const instant = (at, long, k = 1, dir = null) => { held3.dir = dir; if (foe !== you) { k *= clamp(1.5 - camera.position.distanceTo(at) / 36, 0, 1); if (k < 0.2) return; } held3.at.copy(at); held3.left = Math.max(held3.left, long); held3.k = k; held3.flip = (held3.flip > 0 ? -1 : 1) * (1 + Math.floor(Math.random() * 6)); };
+  // (`wide`: how much ground the blow took in, 0 to 1: its lines side by side for a thrust, opened out as a fan for a sweep)
+  const instant = (at, long, k = 1, dir = null, wide = 0.15) => { held3.dir = dir; held3.wide = wide; if (foe !== you) { k *= clamp(1.5 - camera.position.distanceTo(at) / 36, 0, 1); if (k < 0.2) return; } held3.at.copy(at); held3.left = Math.max(held3.left, long); held3.k = k; held3.flip = (held3.flip > 0 ? -1 : 1) * (1 + Math.floor(Math.random() * 6)); };
 
   // ---- marks on the ground, before something lands there: a round of it, or a ring; a rose drawn in it, filling ----
   const markMat = () => new THREE.ShaderMaterial({
@@ -506,7 +507,7 @@ export function createCarmilla({ air, world, ruin, fx, fire, scene, camera, walk
               j.hit = true; const c = V(j.at.x, st.want.y + 0.6, j.at.z);
               if (j.hurt > 0) {
                 const hit = entities.harm({ kind: 'blow', phenomenon: 'blood', at: c, r: j.r, amount: j.hurt, push: j.big ? 14 : 7, lift: j.big ? 6 : 3, from: me, falloff: false });
-                if (hit.length) { shake = Math.max(shake, j.big ? 0.8 : 0.4); if (j.big) instant(c, 0.14, 1, c.clone().sub(R0).normalize()); say('hit', { p: c.clone(), big: j.big ? 1 : 0.5 }); }
+                if (hit.length) { shake = Math.max(shake, j.big ? 0.8 : 0.4); if (j.big) instant(c, 0.14, 1, c.clone().sub(R0).normalize(), clamp(j.r / 4, 0.1, 0.85)); say('hit', { p: c.clone(), big: j.big ? 1 : 0.5 }); }
               }
               drops(c, j.big ? 30 : 12, j.big ? 11 : 8); mist(c, j.big ? 6 : 2, 0.6, 1.2); say('spear', { p: c.clone() });
             }
@@ -523,7 +524,7 @@ export function createCarmilla({ air, world, ruin, fx, fire, scene, camera, walk
           if (!j.hit && j.t > 0.09) {
             j.hit = true; const c = j.mid.clone();
             if (heldP?.held) heldP.takes({ kind: 'blow', phenomenon: 'blood', amount: 3, at: R0.clone(), dir: sA.copy(j.at).sub(R0).normalize().clone(), push: 0, lift: 0, from: me });
-            drops(c, 14, 8); instant(c, 0.05, 0.6, j.at.clone().sub(R0).normalize()); shake = Math.max(shake, 0.35); say('spear', { p: c.clone() });
+            drops(c, 14, 8); instant(c, 0.05, 0.6, j.at.clone().sub(R0).normalize(), 0); shake = Math.max(shake, 0.35); say('spear', { p: c.clone() });
           }
           if (j.t > 0.5) { st.job = null; st.gone = true; }
         } else {
@@ -534,7 +535,7 @@ export function createCarmilla({ air, world, ruin, fx, fire, scene, camera, walk
             if (!j.hit && j.t > j.tell + 0.07) {
               j.hit = true;
               const hit = entities.harm({ kind: 'blow', phenomenon: 'blood', at: R0.clone(), to: j.end.clone(), r: 1.1, amount: j.hurt, dir: j.dir.clone(), push: 12, lift: 3, from: me, falloff: false });
-              for (const o of hit) { const c = tmp2.copy(o.pos).setY(o.pos.y + 1).clone(); drops(c, 18, 9); instant(c, 0.09, 0.85, j.dir.clone()); shake = Math.max(shake, 0.5); say('hit', { p: c }); }
+              for (const o of hit) { const c = tmp2.copy(o.pos).setY(o.pos.y + 1).clone(); drops(c, 18, 9); instant(c, 0.09, 0.85, j.dir.clone(), 0.05); shake = Math.max(shake, 0.5); say('hit', { p: c }); }
               say('lunge', { p: R0.clone() });
             }
             if (j.t > j.tell + 0.3) st.job = null;
@@ -781,7 +782,7 @@ export function createCarmilla({ air, world, ruin, fx, fire, scene, camera, walk
       if (!c.on) continue;
       c.t += dt; c.p.addScaledVector(c.d, c.speed * dt); c.p.y = ground(c.p.x, c.p.z) + 1.25;
       const hit = entities.harm({ kind: 'blow', phenomenon: 'blood', at: c.p, r: 1.5, amount: c.hurt, dir: c.d.clone(), push: 14, lift: 3, from: me, falloff: false, exclude: c.hits });
-      for (const o of hit) { c.hits.add(o); drops(tmp.copy(o.pos).setY(o.pos.y + 1).clone(), 14, 8); say('hit', { p: o.pos.clone() }); shake = Math.max(shake, 0.45); instant(tmp.clone(), 0.08, 0.8, c.d.clone()); }
+      for (const o of hit) { c.hits.add(o); drops(tmp.copy(o.pos).setY(o.pos.y + 1).clone(), 14, 8); say('hit', { p: o.pos.clone() }); shake = Math.max(shake, 0.45); instant(tmp.clone(), 0.08, 0.8, c.d.clone(), 0.4); }
       if (Math.random() < dt * 40) drops(tmp.copy(c.p).setY(c.p.y - 1.1).clone(), 1, 3);
       cX.copy(c.d); cY.copy(UP).multiplyScalar(Math.cos(c.roll)).addScaledVector(tmp.set(c.d.z, 0, -c.d.x), Math.sin(c.roll)); cZ.crossVectors(cX, cY);
       c.m.quaternion.setFromRotationMatrix(cBasis.makeBasis(cX, cY, cZ)); c.m.position.copy(c.p).addScaledVector(c.d, -c.R); c.m.scale.setScalar(c.R * Math.min(1, 0.4 + c.t * 6));
@@ -1629,7 +1630,7 @@ export function createCarmilla({ air, world, ruin, fx, fire, scene, camera, walk
             if (!a.done.all && a.s > 0.13) {
               a.done.all = true; const c = mid(V());
               const hit = entities.harm({ kind: 'blow', phenomenon: 'blood', at: c, r: 3.2, amount: 11, push: 13, lift: 4, from: me, falloff: false });
-              if (hit.length) { drops(c, 18, 9); shake = Math.max(shake, 0.5); instant(c, 0.08, 0.8, fwdOf(yaw, V())); say('hit', { p: c.clone() }); }
+              if (hit.length) { drops(c, 18, 9); shake = Math.max(shake, 0.5); instant(c, 0.08, 0.8, fwdOf(yaw, V()), clamp(wide / 4, 0.15, 0.8)); say('hit', { p: c.clone() }); }
               body.ghost();
             }
             if (Math.random() < dt * 60) drops(bodyAt(-0.82, 1.0, 0.22), 1, 3);
@@ -1673,7 +1674,7 @@ export function createCarmilla({ air, world, ruin, fx, fire, scene, camera, walk
         const spurt = (at) => {
           const f = a.pf ?? [0, 1], way = V(-f[0] * 0.75 - f[1] * 0.25, 0.62, -f[1] * 0.75 + f[0] * 0.25).normalize(), from = V(at.x - f[1] * 0.16 + f[0] * 0.14, at.y + 1.62, at.z + f[0] * 0.16 + f[1] * 0.14);
           for (let q = 0; q < 46; q++) { const sp = 3.5 + 8 * Math.random(); fx.spawn({ kind: 4, x: from.x, y: from.y, z: from.z, vx: way.x * sp + rnd(1.3), vy: way.y * sp + rnd(1.3), vz: way.z * sp + rnd(1.3), life: 0.5 + 0.6 * Math.random(), size: [0.05 + 0.07 * Math.random(), 0.04], colour: Math.random() < 0.65 ? BLOOD : DEEP, alpha: 1, grav: -13, drag: 0.35, spin: rnd(6) }); }
-          instant(from, 0.16, 0.9, way); shake = Math.max(shake, 0.35); say('spear', { p: from.clone() }); say('hit', { p: from.clone(), big: 0.6 });
+          instant(from, 0.16, 0.9, way, 0.35); shake = Math.max(shake, 0.35); say('spear', { p: from.clone() }); say('hit', { p: from.clone(), big: 0.6 });
         };
         const press = (at) => { if (!a.pf) { const dx = me.pos.x - at.x, dz = me.pos.z - at.z, dl = Math.hypot(dx, dz) || 1; a.pf = [dx / dl, dz / dl]; } const fx2 = a.pf[0], fz2 = a.pf[1], gx = at.x + fx2 * 0.43 - fz2 * 0.08, gz = at.z + fz2 * 0.43 + fx2 * 0.08; vel.x = (gx - me.pos.x) * 12; vel.z = (gz - me.pos.z) * 12; yaw += wrap(Math.atan2(-fx2, -fz2) - yaw) * Math.min(1, dt * 14); return Math.atan2(fx2, fz2); };
         const drawn = (from) => { const at = tmp2.copy(from).setY(from.y + 1.1 + Math.random() * 0.5), to2 = bodyAt(0, 1.55, 0.12, tmp3).sub(at).multiplyScalar(3.2); fx.spawn({ kind: 4, x: at.x + rnd(0.2), y: at.y, z: at.z + rnd(0.2), vx: to2.x, vy: to2.y, vz: to2.z, life: 0.3, size: [0.05, 0.04], colour: BLOOD, alpha: 1, grav: 0, drag: 0 }); };
@@ -1794,7 +1795,7 @@ export function createCarmilla({ air, world, ruin, fx, fire, scene, camera, walk
           // (she puts them from her with one arm, not looking: a few paces back; and there they stay)
           if (!a.done.sh) {
             a.done.sh = true; a.away = V(a.hp.x - me.pos.x, 0, a.hp.z - me.pos.z).normalize(); a.hp2 = a.hp.clone().addScaledVector(a.away, 2.3); a.hp2.y = ground(a.hp2.x, a.hp2.z);
-            const c = V(a.hp.x, a.hp.y + 1.1, a.hp.z); instant(c, 0.07, 0.7, a.away.clone()); drops(c, 8, 6); shake = Math.max(shake, 0.4); say('swing', { p: c, big: 0.8 });
+            const c = V(a.hp.x, a.hp.y + 1.1, a.hp.z); instant(c, 0.07, 0.7, a.away.clone(), 0.3); drops(c, 8, 6); shake = Math.max(shake, 0.4); say('swing', { p: c, big: 0.8 });
           }
           w.feet.lerp(a.hp2, Math.min(1, dt * 8)); w.vel.set(0, 0, 0); w.grounded = false;
           carry.on = true; carry.want.setFromUnitVectors(UP, tmp3.set(a.away.x * 0.45, 1, a.away.z * 0.45).normalize());
@@ -1855,7 +1856,7 @@ export function createCarmilla({ air, world, ruin, fx, fire, scene, camera, walk
           if (!a.done.dip && dip > 0.9) { a.done.dip = true; say('pin', { p: mid() }); instant(bodyAt(0, 1.3, 0.5, V()), 0.06, 0.5); }
           if (dip > 0.6 && Math.random() < dt * 14) drops(bodyAt(0, 1.35, 0.5, V()), 1, 1.2);
           eye(lerp(4.4, 3.3, dip), lerp(1.7, 1.4, dip), 1.1, -8 - 5 * dip, 0.34);
-          if (u >= 1) { a.tp = Pl.pos.clone(); a.tp.y = ground(a.tp.x, a.tp.z); a.out = V(a.tp.x - me.pos.x, 0, a.tp.z - me.pos.z).normalize(); vel.set(0, 0, 0); say('lunge', { p: mid() }); instant(mid(V()), 0.07, 0.7, V(a.out.x * 0.25, 1, a.out.z * 0.25).normalize()); to('toss'); }
+          if (u >= 1) { a.tp = Pl.pos.clone(); a.tp.y = ground(a.tp.x, a.tp.z); a.out = V(a.tp.x - me.pos.x, 0, a.tp.z - me.pos.z).normalize(); vel.set(0, 0, 0); say('lunge', { p: mid() }); instant(mid(V()), 0.07, 0.7, V(a.out.x * 0.25, 1, a.out.z * 0.25).normalize(), 0.2); to('toss'); }
         } else if (a.stage === 'toss') {
           // (and up: thrown from her hands, to hang over her; the eye goes back)
           const u = clamp(a.s / 0.55, 0, 1), h = 5.2 * (1 - (1 - u) * (1 - u));
@@ -1879,7 +1880,7 @@ export function createCarmilla({ air, world, ruin, fx, fire, scene, camera, walk
           if (a.n >= 8 && a.s >= a.next + 0.5) to('drop');
         } else if (a.stage === 'drop') {
           // (and they fall)
-          if (!a.done.drop) { a.done.drop = true; const c = V(a.hang.x, a.hang.y + 0.9, a.hang.z); if (Pl.held) { Pl.takes({ kind: 'blow', phenomenon: 'blood', amount: 6, at: me.pos, dir: a.out.clone(), push: 0, lift: 0, from: me }); Pl.release(me); w.vel.set(a.out.x * 3, -5, a.out.z * 3); } heldP = null; grabLock = false; carry.hold = 0.3; drops(c, 34, 11); mist(c, 6, 0.7); instant(c, 0.13, 1, V(a.out.x * 0.4, -1, a.out.z * 0.4).normalize()); shake = Math.max(shake, 0.8); say('bloom', { p: c }); }
+          if (!a.done.drop) { a.done.drop = true; const c = V(a.hang.x, a.hang.y + 0.9, a.hang.z); if (Pl.held) { Pl.takes({ kind: 'blow', phenomenon: 'blood', amount: 6, at: me.pos, dir: a.out.clone(), push: 0, lift: 0, from: me }); Pl.release(me); w.vel.set(a.out.x * 3, -5, a.out.z * 3); } heldP = null; grabLock = false; carry.hold = 0.3; drops(c, 34, 11); mist(c, 6, 0.7); instant(c, 0.13, 1, V(a.out.x * 0.4, -1, a.out.z * 0.4).normalize(), 0.6); shake = Math.max(shake, 0.8); say('bloom', { p: c }); }
           if (a.s < 0.55) wide();
           faceT(5); snap = 8; const k = smooth(a.s, 0.1, 0.4) * (1 - smooth(a.s, 0.6, 0.85));
           sunk = 0.22 * k; W.head = [12 * k, 0, 0]; W.armR = { at: [-0.46, 0.84, 0.16], bend: [-1, -0.2, -0.6] }; W.armL = { at: [0.4, 0.86, 0.02], bend: [1, -0.2, -0.6] };
@@ -1891,8 +1892,8 @@ export function createCarmilla({ air, world, ruin, fx, fire, scene, camera, walk
           W.armR = { at: [-0.7, 1.02, 0.22], bend: [-1, -0.5, -0.2] }; W.armL = { at: [0.2, 1.72, 0.12], bend: [1, 0.3, -0.5] }; W.chest = [8, 0, -6]; W.head = [-4, 30, 0];
           if (!a.done.out && a.s >= 0.3) {
             a.done.out = true; const c = mid(V());
-            if (phase2) { yaw = Math.atan2(laneWay.x, laneWay.z); crescent(bodyAt(0, 1.2, 0.6, V()), laneWay, { roll: -0.25, hurt: 12 }); instant(bodyAt(0, 1.3, 1.2, V()), 0.06, 0.6, laneWay.clone()); }
-            else { const hit = entities.harm({ kind: 'blow', phenomenon: 'blood', at: c, r: 3.2, amount: 10, push: 13, lift: 4, from: me, falloff: false }); if (hit.length) { drops(c, 18, 9); shake = Math.max(shake, 0.5); instant(c, 0.08, 0.8, toFoe()); say('hit', { p: c.clone() }); } }
+            if (phase2) { yaw = Math.atan2(laneWay.x, laneWay.z); crescent(bodyAt(0, 1.2, 0.6, V()), laneWay, { roll: -0.25, hurt: 12 }); instant(bodyAt(0, 1.3, 1.2, V()), 0.06, 0.6, laneWay.clone(), 0.35); }
+            else { const hit = entities.harm({ kind: 'blow', phenomenon: 'blood', at: c, r: 3.2, amount: 10, push: 13, lift: 4, from: me, falloff: false }); if (hit.length) { drops(c, 18, 9); shake = Math.max(shake, 0.5); instant(c, 0.08, 0.8, toFoe(), 0.8); say('hit', { p: c.clone() }); } }
             body.ghost();
           }
           if (a.s >= 0.42) to('bow');
@@ -1950,7 +1951,7 @@ export function createCarmilla({ air, world, ruin, fx, fire, scene, camera, walk
             a.done.tried = true;
             if (j && foe === Pl && !Pl.felled && a.st.tip.distanceTo(tMid(tmp2)) < 1.7 && Pl.hold(me)) {
               heldP = Pl; grabLock = true; j.held = true; a.hp = Pl.pos.clone(); a.way = Math.random() < 0.5 ? 'reel' : 'slam';
-              const c = tMid(V()); instant(c, 0.08, 0.8, toFoe()); drops(c, 12, 7); shake = Math.max(shake, 0.5); say('pin', { p: c }); to('wring'); break;
+              const c = tMid(V()); instant(c, 0.08, 0.8, toFoe(), 0.1); drops(c, 12, 7); shake = Math.max(shake, 0.5); say('pin', { p: c }); to('wring'); break;
             }
           }
           if (a.s >= 0.5) { if (j && a.st.job === j) a.st.job = null; to('miss'); }
@@ -1981,7 +1982,7 @@ export function createCarmilla({ air, world, ruin, fx, fire, scene, camera, walk
             if (u >= 1) {
               const c = m2().clone(), dir = V(fwd.x, 0.35, fwd.z).normalize();
               Pl.takes({ kind: 'blow', phenomenon: 'blood', amount: 10, at: me.pos, dir: dir.clone(), push: 0, lift: 0, from: me }); Pl.release(me); w.vel.set(fwd.x * 11, 6, fwd.z * 11);
-              heldP = null; grabLock = false; carry.hold = 0.3; a.st.job = null; drops(c, 26, 10); instant(c, 0.12, 1, dir.clone()); shake = Math.max(shake, 0.7); say('hit', { p: c, big: 1 });
+              heldP = null; grabLock = false; carry.hold = 0.3; a.st.job = null; drops(c, 26, 10); instant(c, 0.12, 1, dir.clone(), 0.25); shake = Math.max(shake, 0.7); say('hit', { p: c, big: 1 });
               W.armR = { at: [-0.1, 1.2, 0.8], bend: [-1, -0.3, 0.1] }; snap = 46; to('done');
             }
           } else {
@@ -1995,7 +1996,7 @@ export function createCarmilla({ air, world, ruin, fx, fire, scene, camera, walk
             if (u >= 1) {
               const c = V(x, gy + 0.5, z);
               Pl.takes({ kind: 'blow', phenomenon: 'blood', amount: 12, at: c.clone().setY(gy + 3), dir: V(0, -1, 0), push: 0, lift: 0, from: me }); Pl.release(me); w.vel.set(0, 0, 0);
-              heldP = null; grabLock = false; carry.hold = 0.35; a.st.job = null; drops(c, 34, 11); mist(c, 6, 0.7); instant(c, 0.13, 1, V(0, -1, 0)); shake = Math.max(shake, 0.9); say('land', { p: c, big: 1 }); say('bloom', { p: c }); to('done');
+              heldP = null; grabLock = false; carry.hold = 0.35; a.st.job = null; drops(c, 34, 11); mist(c, 6, 0.7); instant(c, 0.13, 1, V(0, -1, 0), 0.7); shake = Math.max(shake, 0.9); say('land', { p: c, big: 1 }); say('bloom', { p: c }); to('done');
             }
           }
         }
@@ -2017,7 +2018,7 @@ export function createCarmilla({ air, world, ruin, fx, fire, scene, camera, walk
           W.armR = { at: [-0.3, 1.45, 0.85], bend: [-1, -0.3, 0.1] }; W.armL = { at: [0.3, 1.45, 0.85], bend: [1, -0.3, 0.1] }; W.chest = [30, 0, 0]; W.head = [-22, 0, 0]; W.spine = [14, 0, 0];
           const from = V(was.x, was.y + 1.0, was.z), till = V(me.pos.x, me.pos.y + 1.0, me.pos.z);
           const hit = entities.harm({ kind: 'blow', phenomenon: 'blood', at: from, to: till, r: 1.5, amount: 9, dir: a.dir.clone(), push: 10, lift: 4, from: me, falloff: false, exclude: a.hits });
-          for (const o of hit) { a.hits.add(o); const p2 = tmp2.copy(o.pos).setY(o.pos.y + 1).clone(); drops(p2, 18, 9); instant(p2, 0.09, 0.85, a.dir.clone()); shake = Math.max(shake, 0.55); say('hit', { p: p2 }); }
+          for (const o of hit) { a.hits.add(o); const p2 = tmp2.copy(o.pos).setY(o.pos.y + 1).clone(); drops(p2, 18, 9); instant(p2, 0.09, 0.85, a.dir.clone(), 0.25); shake = Math.max(shake, 0.55); say('hit', { p: p2 }); }
           was.copy(me.pos);
           a.gh = (a.gh ?? 0) - dt; if (a.gh <= 0) { a.gh = 0.05; body.ghost(); }
           if (u >= 1 || a.s > 1.4) { vel.x *= 0.2; vel.z *= 0.2; flight.hWant = 3.3; to('up'); }
@@ -2077,7 +2078,7 @@ export function createCarmilla({ air, world, ruin, fx, fire, scene, camera, walk
           W.armR = { at: [-0.08, 1.32, 0.9], bend: [-1, -0.3, 0.1] }; W.armL = { at: [0.3, 1.1, -0.4], bend: [1, -0.2, -0.6] }; W.chest = [24, 12, 0]; W.head = [-14, 0, 0];
           const from = V(was.x, was.y + 1.1, was.z), till = V(me.pos.x, me.pos.y + 1.1, me.pos.z);
           const hit = entities.harm({ kind: 'blow', phenomenon: 'blood', at: from, to: till, r: 1.25, amount: phase2 ? 11 : 13, dir: laneWay.clone(), push: 12, lift: 3, from: me, falloff: false, exclude: a.hits });
-          for (const o of hit) { a.hits.add(o); const p = tmp2.copy(o.pos).setY(o.pos.y + 1).clone(); drops(p, 18, 9); instant(p, 0.1, 0.9, laneWay.clone()); shake = Math.max(shake, 0.6); say('hit', { p }); }
+          for (const o of hit) { a.hits.add(o); const p = tmp2.copy(o.pos).setY(o.pos.y + 1).clone(); drops(p, 18, 9); instant(p, 0.1, 0.9, laneWay.clone(), 0.08); shake = Math.max(shake, 0.6); say('hit', { p }); }
           was.copy(me.pos);
           a.ghostIn = (a.ghostIn ?? 0) - dt; if (a.ghostIn <= 0) { a.ghostIn = 0.05; body.ghost(); }
           if (a.gone >= a.far || a.s > 0.5) { vel.x *= 0.15; vel.z *= 0.15; a.i++; to('flourish'); }
@@ -2128,7 +2129,7 @@ export function createCarmilla({ air, world, ruin, fx, fire, scene, camera, walk
               const at = own ? a.firstAt ?? T.clone() : p; at.y = ground(at.x, at.z);
               needles.add(V(at.x, at.y + 16, at.z), V(0, -90, 0), { len: 3.2, w: 0.34, life: 1, fall: { y: at.y, fn: () => {
                 const c = V(at.x, at.y + 0.7, at.z), hit = entities.harm({ kind: 'blow', phenomenon: 'blood', at: c, r: 1.6, amount: 9, push: 6, lift: 5, from: me, falloff: false });
-                drops(c, 14, 8); mist(c, 3, 0.5, 1.5); say('spear', { p: c.clone() }); if (hit.length) { shake = Math.max(shake, 0.4); instant(c, 0.07, 0.7, V(0, -1, 0)); }
+                drops(c, 14, 8); mist(c, 3, 0.5, 1.5); say('spear', { p: c.clone() }); if (hit.length) { shake = Math.max(shake, 0.4); instant(c, 0.07, 0.7, V(0, -1, 0), 0.4); }
               } } });
             });
           }
@@ -2259,7 +2260,7 @@ export function createCarmilla({ air, world, ruin, fx, fire, scene, camera, walk
             const c = V(a.at.x, a.at.y + 1, a.at.z), hit = entities.harm({ kind: 'blow', phenomenon: 'blood', at: c, r: 1.9, amount: 14, dir: fwdOf(yaw, V()), push: 11, lift: 4, from: me, falloff: false });
             if (hit.length) {
               life = Math.min(lifeMax, life + lifeMax * 0.025 * hit.length); hud?.fed(true); later(0.4, () => hud?.fed(false));
-              drops(c, 26, 9); instant(c, 0.14, 1, fwdOf(yaw, V())); shake = Math.max(shake, 0.7); say('feed', { p: c.clone() }); to('fed');
+              drops(c, 26, 9); instant(c, 0.14, 1, fwdOf(yaw, V()), 0.2); shake = Math.max(shake, 0.7); say('feed', { p: c.clone() }); to('fed');
             } else { say('swing', { p: mid(), big: 0.5 }); begin('stumble'); }
           }
         } else {
@@ -2396,7 +2397,7 @@ export function createCarmilla({ air, world, ruin, fx, fire, scene, camera, walk
           // (close: her claws, all the way round)
           snap = 44; emberWant = 1; const u = clamp(a.s / 0.34, 0, 1); yaw += dt * (TAU / 0.34) * (u < 1 ? 1 : 0);
           W.armR = { at: [-0.7, 1.02, 0.22], bend: [-1, -0.5, -0.2] }; W.armL = { at: [0.2, 1.72, 0.12], bend: [1, 0.3, -0.5] }; W.chest = [8, 0, -6]; W.head = [-4, 30, 0];
-          if (!a.done.all && a.s > 0.13) { a.done.all = true; const c = mid(V()), hit = entities.harm({ kind: 'blow', phenomenon: 'masquerade', at: c, r: 3.2, amount: phase2 ? 13 : 11, push: 13, lift: 4, from: me, falloff: false }); if (hit.length) { drops(c, 18, 9); shake = Math.max(shake, 0.5); instant(c, 0.08, 0.8, toFoe()); say('hit', { p: c.clone() }); } body.ghost(); }
+          if (!a.done.all && a.s > 0.13) { a.done.all = true; const c = mid(V()), hit = entities.harm({ kind: 'blow', phenomenon: 'masquerade', at: c, r: 3.2, amount: phase2 ? 13 : 11, push: 13, lift: 4, from: me, falloff: false }); if (hit.length) { drops(c, 18, 9); shake = Math.max(shake, 0.5); instant(c, 0.08, 0.8, toFoe(), 0.8); say('hit', { p: c.clone() }); } body.ghost(); }
           if (a.s >= 0.4) to('curtsey');
         } else if (a.stage === 'thrust') {
           snap = 46; bladeWant = 1; emberWant = 1; bladeAim = bladeTo.copy(laneWay);
@@ -2404,7 +2405,7 @@ export function createCarmilla({ air, world, ruin, fx, fire, scene, camera, walk
           W.armR = { at: [-0.08, 1.32, 0.9], bend: [-1, -0.3, 0.1] }; W.armL = { at: [0.3, 1.1, -0.4], bend: [1, -0.2, -0.6] }; W.chest = [24, 12, 0]; W.head = [-14, 0, 0];
           const from = V(was.x, was.y + 1.1, was.z), till = V(me.pos.x, me.pos.y + 1.1, me.pos.z);
           const hit = entities.harm({ kind: 'blow', phenomenon: 'masquerade', at: from, to: till, r: 1.25, amount: phase2 ? 14 : 12, dir: laneWay.clone(), push: 12, lift: 3, from: me, falloff: false, exclude: a.hits });
-          for (const o of hit) { a.hits.add(o); const p = tmp2.copy(o.pos).setY(o.pos.y + 1).clone(); drops(p, 18, 9); instant(p, 0.1, 0.9, laneWay.clone()); shake = Math.max(shake, 0.6); say('hit', { p }); }
+          for (const o of hit) { a.hits.add(o); const p = tmp2.copy(o.pos).setY(o.pos.y + 1).clone(); drops(p, 18, 9); instant(p, 0.1, 0.9, laneWay.clone(), 0.08); shake = Math.max(shake, 0.6); say('hit', { p }); }
           was.copy(me.pos);
           a.ghostIn = (a.ghostIn ?? 0) - dt; if (a.ghostIn <= 0) { a.ghostIn = 0.05; body.ghost(); }
           if (a.gone >= a.far || a.s > 0.6) { vel.x *= 0.15; vel.z *= 0.15; to('curtsey'); }
