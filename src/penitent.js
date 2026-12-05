@@ -73,6 +73,8 @@ const UP = V(0, 1, 0);
 
 /** He is made in metres (1.93 to the top of his head); how high his ankle is; how much he can take; how far ahead he comes. */
 const S = 1.0, TALL = 1.93, ANKLE = 0.105, LIFE = 7600, AHEAD = 13;
+/** How much of what each of his blows is written to take it takes (asked for: that he take as much a second as Mahoraga does, tools/boss-dps.mjs). Every blow of his goes by `deal`, or says it for itself where he has someone in his hold. */
+const MIGHT = 2;
 /** With the briar out of him as it will, what he can take is so many times what it was. */
 const SECOND = 2.5;
 const WORDS = ['I kept the fast forty years…', '…and it grew in me.', 'Ansel'];
@@ -120,6 +122,8 @@ const BODY = 0.45, WHIP = { r: 1.15 }, CLAW = { r: 1.3, step: 5.5 }, GRAB = { r:
 let sharedHud = null;
 
 export function createPenitent({ air, world, ruin, fx, fire, scene, camera, walker: theirWalker, entities, player: you, heard, compile = null }) {
+  /** What he strikes with, among all that is there: as the list of them takes harm, by his measure. */
+  const deal = (h) => { h.amount *= MIGHT; return entities.harm(h); };
   const ground = (x, z) => Math.max(world.ground(x, z), world.water - 1.3);
   const say = (what, o = {}) => heard?.('briar', { what, ...o });
   const clock = { value: 0 };
@@ -359,7 +363,7 @@ export function createPenitent({ air, world, ruin, fx, fire, scene, camera, walk
     dust(c, Math.round(4 + 3 * r), r); petals(V(c.x, g + 0.5, c.z), Math.round(5 + 4 * r), 3 + r, r * 0.5); splinters(V(c.x, g + 0.3, c.z), Math.round(4 + 3 * r), 6 + 2 * r);
     if (power > 0 && ruin) blastOwn(V(c.x, g + 0.6, c.z), r * 0.9, power);
     if (r >= 1.6 && world.digs && g > world.water) world.dig(c.x, c.z, r * 0.45, r * 0.14);
-    if (hurt > 0 || push > 0) entities.harm({ kind: 'blow', phenomenon: 'thicket', at: V(c.x, g + 0.8, c.z), r: r * 1.1, amount: hurt, push, lift, from: me, falloff: true });
+    if (hurt > 0 || push > 0) deal({ kind: 'blow', phenomenon: 'thicket', at: V(c.x, g + 0.8, c.z), r: r * 1.1, amount: hurt, push, lift, from: me, falloff: true });
     const near = Math.max(0, 1 - camera.position.distanceTo(c) / (20 + 8 * r));
     shake = Math.max(shake, (0.18 + 0.24 * r) * near);
     if (big) white = Math.max(white, 0.25 * near);
@@ -377,7 +381,7 @@ export function createPenitent({ air, world, ruin, fx, fire, scene, camera, walk
     for (const o of entities.list) {
       if (o === me || !o.alive || !entities.hostile(me, o)) continue;
       const d = Math.hypot(o.pos.x - C.x, o.pos.z - C.z);
-      if (Math.abs(d - R) < band + (o.radius ?? 0.4) && o.pos.y - ground(o.pos.x, o.pos.z) < 2.0) o.takes({ kind: 'blow', phenomenon: 'thicket', amount: hurt, at: C, dir: V(o.pos.x - C.x, 0, o.pos.z - C.z).normalize(), push: 7, lift, from: me });
+      if (Math.abs(d - R) < band + (o.radius ?? 0.4) && o.pos.y - ground(o.pos.x, o.pos.z) < 2.0) o.takes({ kind: 'blow', phenomenon: 'thicket', amount: hurt * MIGHT, at: C, dir: V(o.pos.x - C.x, 0, o.pos.z - C.z).normalize(), push: 7, lift, from: me });
     }
     if (ruin) for (let i = 0; i < 6; i++) { const a = (i / 6) * TAU; const p = V(C.x + Math.cos(a) * R, 0, C.z + Math.sin(a) * R); p.y = ground(p.x, p.z) + 0.8; if (ruin.touches(p, 1.5)) blastOwn(p, 2.2, 0.6); }
     const near = Math.max(0, 1 - Math.max(0, camera.position.distanceTo(C) - R) / 26);
@@ -580,7 +584,7 @@ export function createPenitent({ air, world, ruin, fx, fire, scene, camera, walk
         if (!j.harmless && !j.struck && s >= 0.08) {
           // (what is struck is whoever is within the round that was marked)
           j.struck = true;
-          const hit = told('whip', entities.harm({ kind: 'blow', phenomenon: 'briar', at: V(j.at.x, ground(j.at.x, j.at.z) + 1, j.at.z), r: WHIP.r - BODY, amount: j.hurt, dir: dir.clone(), push: j.push, lift: j.lift, from: me, falloff: false, exclude: j.hits }));
+          const hit = told('whip', deal({ kind: 'blow', phenomenon: 'briar', at: V(j.at.x, ground(j.at.x, j.at.z) + 1, j.at.z), r: WHIP.r - BODY, amount: j.hurt, dir: dir.clone(), push: j.push, lift: j.lift, from: me, falloff: false, exclude: j.hits }));
           for (const o of hit) { j.hits.add(o); const p = o.pos.clone().setY(o.pos.y + 1); petals(p, 8, 5, 0.3); splinters(p, 6, 8); shake = Math.max(shake, o === you ? 0.4 : 0.15); say('hit', { p }); }
         }
         if (!j.cracked && s > 0.1) {
@@ -862,7 +866,7 @@ export function createPenitent({ air, world, ruin, fx, fire, scene, camera, walk
           // (a slight one: straight up out of its round, and whoever is still within the round is struck as it comes)
           if (!v.struck) {
             v.struck = true; const c = V(v.pts[0].x, gy + 0.9, v.pts[0].z);
-            const hit = told('sprout', entities.harm({ kind: 'blow', phenomenon: 'thicket', at: c, r: v.burst - BODY, amount: v.hurt, dir: V(0, 1, 0), push: 4, lift: 7, from: me, falloff: false }));
+            const hit = told('sprout', deal({ kind: 'blow', phenomenon: 'thicket', at: c, r: v.burst - BODY, amount: v.hurt, dir: V(0, 1, 0), push: 4, lift: 7, from: me, falloff: false }));
             if (hit.length) { petals(c, 12, 5, 0.4); splinters(c, 6, 8); say('hit', { p: c.clone() }); shake = Math.max(shake, 0.45); }
           }
           v.dir.lerp(v.lean, Math.min(1, dt * 6)).normalize(); v.head.addScaledVector(v.dir, Math.min(SPROUT.speed * dt, VINE.seg));
@@ -878,7 +882,7 @@ export function createPenitent({ air, world, ruin, fx, fire, scene, camera, walk
             vD.copy(U.to).sub(v.head); const left = vD.length(), go = Math.min(left, fast * dt);
             if (left > 1e-3) { v.dir.copy(vD).multiplyScalar(1 / left); for (let q = go; q > 1e-4; ) { const st = Math.min(q, VINE.seg * 0.9); v.head.addScaledVector(v.dir, st); q -= st; if (v.head.distanceTo(v.pts[v.n - 1]) >= VINE.seg && v.n < VINE.nodes - 1) { v.pts[v.n].copy(v.head); v.n++; } } }
             if (left - go <= 0.05) {
-              const q = U.to.clone(), hit = told('briar', entities.harm({ kind: 'blow', phenomenon: 'thicket', at: q, r: VINE.ring - BODY, amount: v.hurt, dir: V(U.dir.x, 0.3, U.dir.z).normalize(), push: 14, lift: 8, from: me, falloff: false }));
+              const q = U.to.clone(), hit = told('briar', deal({ kind: 'blow', phenomenon: 'thicket', at: q, r: VINE.ring - BODY, amount: v.hurt, dir: V(U.dir.x, 0.3, U.dir.z).normalize(), push: 14, lift: 8, from: me, falloff: false }));
               petals(q, 16 + 8 * hit.length, 6, 0.5); splinters(q, 10, 10); dust(q, 5, 1.6); say('slam', { p: q, big: 0.8 }); shake = Math.max(shake, hit.length ? 0.75 : 0.4 * Math.max(0, 1 - camera.position.distanceTo(q) / 30)); if (hit.length) instant(q, 0.08, 0.7, v.dir.clone());
               if (ruin && ruin.touches(q, 0.9)) blastOwn(q.clone(), 2.0, 0.9);
               vineStands(v);
@@ -958,7 +962,7 @@ export function createPenitent({ air, world, ruin, fx, fire, scene, camera, walk
       if (!j.struck && j.t - j.tell > 0.06) {
         // (what is struck is whoever is within the round that was marked)
         j.struck = true;
-        const hit = told('briar lash', entities.harm({ kind: 'blow', phenomenon: 'thicket', at: V(j.end.x, ground(j.end.x, j.end.z) + 0.9, j.end.z), r: VINE.lashR - BODY, amount: 9, dir: V(j.end.x - P.x, 0.15, j.end.z - P.z).normalize(), push: 9, lift: 3, from: me, falloff: false }));
+        const hit = told('briar lash', deal({ kind: 'blow', phenomenon: 'thicket', at: V(j.end.x, ground(j.end.x, j.end.z) + 0.9, j.end.z), r: VINE.lashR - BODY, amount: 9, dir: V(j.end.x - P.x, 0.15, j.end.z - P.z).normalize(), push: 9, lift: 3, from: me, falloff: false }));
         const q = j.end.clone(); petals(q, 6 + 8 * hit.length, 5, 0.3); if (q.y - ground(q.x, q.z) < 0.8) dust(q, 3, 1); say('lash', { p: q, big: 0.7 }); if (hit.length) { splinters(q, 6, 8); shake = Math.max(shake, 0.4); }
       }
     } else if (j.t < j.tell + 1.0) { vT.copy(restHead); v.glowK = 0.2; }
@@ -1150,7 +1154,7 @@ export function createPenitent({ air, world, ruin, fx, fire, scene, camera, walk
       if (!g.struck && g.t >= GAZE.tell) {
         g.struck = true;
         if (dom.on && phase === 'fight') {
-          const hit = told('gaze', entities.harm({ kind: 'blow', phenomenon: 'thicket', at: V(g.at.x, g.at.y + 0.8, g.at.z), r: GAZE.r - BODY, amount: GAZE.hurt, dir: V(0, 1, 0), push: 5, lift: 8, from: me, falloff: false }));
+          const hit = told('gaze', deal({ kind: 'blow', phenomenon: 'thicket', at: V(g.at.x, g.at.y + 0.8, g.at.z), r: GAZE.r - BODY, amount: GAZE.hurt, dir: V(0, 1, 0), push: 5, lift: 8, from: me, falloff: false }));
           const p = V(g.at.x, g.at.y + 0.6, g.at.z), near = Math.max(0, 1 - camera.position.distanceTo(p) / 30);
           petals(p, 22 + 10 * hit.length, 7, GAZE.r * 0.5); dust(g.at, 7, GAZE.r); say('slam', { p, big: 0.7 }); shake = Math.max(shake, (hit.length ? 0.7 : 0.4) * near); if (hit.length) instant(p, 0.07, 0.6, V(0, -1, 0));
         }
@@ -1371,7 +1375,7 @@ export function createPenitent({ air, world, ruin, fx, fire, scene, camera, walk
   /** What his thorned hand strikes, or a cane up from under them: whoever is within the place that was marked (`r` to its rim, as it was drawn). */
   function strikeAt(at, r, hurt, push = 8, lift = 2) {
     const c = V(at.x, at.y + 1.1, at.z);
-    const hit = told(act?.kind ?? 'hand', entities.harm({ kind: 'blow', phenomenon: 'briar', at: c, r: Math.max(0.3, r - BODY), amount: hurt, dir: fwdOf(yaw, V()), push, lift, from: me, falloff: false }));
+    const hit = told(act?.kind ?? 'hand', deal({ kind: 'blow', phenomenon: 'briar', at: c, r: Math.max(0.3, r - BODY), amount: hurt, dir: fwdOf(yaw, V()), push, lift, from: me, falloff: false }));
     if (hit.length) { petals(c, 10, 5, 0.4); splinters(c, 8, 9); shake = Math.max(shake, 0.4); say('hit', { p: c.clone() }); }
     if (ruin && ruin.touches(c, r * 0.6)) blastOwn(c.clone(), r, 0.6);
     return hit.length > 0;
@@ -1386,7 +1390,7 @@ export function createPenitent({ air, world, ruin, fx, fire, scene, camera, walk
       for (const o of entities.list) {
         if (o === me || !o.alive || s.hits.has(o) || !entities.hostile(me, o)) continue;
         const d = Math.hypot(o.pos.x - s.p.x, o.pos.z - s.p.z);
-        if (d >= r0 - 0.4 && d < s.r + 0.4) { s.hits.add(o); if (o.pos.y - ground(o.pos.x, o.pos.z) < SWEEP.over) { if (o === you) lastBlow = 'sweep'; o.takes({ kind: 'blow', phenomenon: 'briar', amount: s.hurt, at: s.p, dir: V(o.pos.x - s.p.x, 0, o.pos.z - s.p.z).normalize(), push: 9, lift: o === you ? 7 : 0, from: me }); petals(o.pos.clone().setY(o.pos.y + 0.6), 8, 5, 0.3); } }
+        if (d >= r0 - 0.4 && d < s.r + 0.4) { s.hits.add(o); if (o.pos.y - ground(o.pos.x, o.pos.z) < SWEEP.over) { if (o === you) lastBlow = 'sweep'; o.takes({ kind: 'blow', phenomenon: 'briar', amount: s.hurt * MIGHT, at: s.p, dir: V(o.pos.x - s.p.x, 0, o.pos.z - s.p.z).normalize(), push: 9, lift: o === you ? 7 : 0, from: me }); petals(o.pos.clone().setY(o.pos.y + 0.6), 8, 5, 0.3); } }
       }
       if (s.r >= s.far) { offMark(s.mk); shocks.splice(i, 1); }
     }
@@ -1461,7 +1465,7 @@ export function createPenitent({ air, world, ruin, fx, fire, scene, camera, walk
   function blow(p, r, { hurt = 20, push = 26, lift = 9, dir = null } = {}) {
     if (met(p)) return false;
     const out = dir ?? V(p.x - me.pos.x, 0, p.z - me.pos.z).normalize();
-    const hit = told(act?.kind ?? 'club', entities.harm({ kind: 'blow', phenomenon: 'briar', at: V(p.x, p.y + 0.6, p.z), r, amount: hurt, dir: out, push, lift, from: me, falloff: false }));
+    const hit = told(act?.kind ?? 'club', deal({ kind: 'blow', phenomenon: 'briar', at: V(p.x, p.y + 0.6, p.z), r, amount: hurt, dir: out, push, lift, from: me, falloff: false }));
     dust(p, Math.round(8 + 3 * r), r * 1.2); petals(V(p.x, p.y + 0.6, p.z), 14 + hit.length * 10, 6, r * 0.4); splinters(V(p.x, p.y + 0.4, p.z), 12, 10);
     if (ruin) blastOwn(V(p.x, p.y + 0.8, p.z), r, 0.9);
     const near = Math.max(0, 1 - camera.position.distanceTo(p) / 34);
@@ -1510,7 +1514,7 @@ export function createPenitent({ air, world, ruin, fx, fire, scene, camera, walk
             cc.tip.set(F.x + Math.cos(ang) * out, F.y + up * out * 0.6, F.z + Math.sin(ang) * out); cc.straight = 0.9; cc.rate = 26; cc.thick = 1.1 + 0.3 * hot; cc.glowWant = hot; cc.lenWant = cc.root.distanceTo(cc.tip) * 1.1 + 0.4; cc.under = false; cc.bow.set(0, 0, 0);
           });
           if (Math.random() < dt * (6 + 30 * hot)) { petals(V(F.x + rnd(0.5), F.y + rnd(0.5), F.z + rnd(0.5)), 2, 4, 0.2); if (hot > 0.4) splinters(V(F.x + rnd(0.4), F.y + rnd(0.4), F.z + rnd(0.4)), 2, 6); }
-          if (hot > 0.3 && Math.random() < dt * 9) him.of?.takes({ kind: 'blow', phenomenon: 'briar', amount: 1.6, at: F.clone(), from: me });
+          if (hot > 0.3 && Math.random() < dt * 9) him.of?.takes({ kind: 'blow', phenomenon: 'briar', amount: 1.6 * MIGHT, at: F.clone(), from: me });
           if (a.stage === 'caught' && a.s > 0.5) { a.stage = 'held'; say('tell', { p: F.clone() }); }
           if (a.s > 1.5) { a.stage = 'rend'; a.s = 0; a.next = 0; instant(F, 0.06, 0.8); say('erupt', { p: F.clone(), big: 1 }); }
         } else if (a.stage === 'rend') {
@@ -1526,14 +1530,14 @@ export function createPenitent({ air, world, ruin, fx, fire, scene, camera, walk
             const p = E.clone(); splinters(p, 10, 11); petals(p, 10, 7, 0.4); say('lash', { p, big: 0.7 });
             shake = Math.max(shake, (0.2 + 0.04 * a.n) * Math.max(0, 1 - camera.position.distanceTo(p) / 40));
             for (let j = 0; j < 8; j++) { const a2 = Math.random() * TAU, sp = 6 + 10 * Math.random(); fx.spawn({ kind: 4, x: p.x, y: p.y, z: p.z, vx: Math.cos(a2) * sp, vy: 1 + 5 * Math.random(), vz: Math.sin(a2) * sp, life: 0.7 + 0.5 * Math.random(), size: [0.12, 0.08], colour: BLOOD, alpha: 0.95, grav: -8, drag: 1 }); }
-            him.of?.takes({ kind: 'blow', phenomenon: 'briar', amount: 7, at: p, from: me });
+            him.of?.takes({ kind: 'blow', phenomenon: 'briar', amount: 7 * MIGHT, at: p, from: me });
             if (a.n === 3 || a.n === 5) instant(p, 0.05, 0.85);
           }
           if (a.n >= N && a.next <= 0) {
             // (and it is off)
             const p = E.clone(); splinters(p, 28, 14); petals(p, 44, 9, 0.8); instant(p, 0.14, 1); say('slam', { p, big: 1.2 }); say('erupt', { p, big: 1 });
             shake = Math.max(shake, 0.8 * Math.max(0, 1 - camera.position.distanceTo(p) / 50));
-            him.of?.takes({ kind: 'blow', phenomenon: 'briar', amount: 54, at: p, from: me });
+            him.of?.takes({ kind: 'blow', phenomenon: 'briar', amount: 54 * MIGHT, at: p, from: me });
             if (him.clutching) him.unclutch(a.away.clone());
             a.stage = 'off'; a.s = 0; a.torn = true;
           }
@@ -1726,7 +1730,7 @@ export function createPenitent({ air, world, ruin, fx, fire, scene, camera, walk
           handAsk.R = { kind: 'palm', dir: [0, 0, 1] }; handAsk.L = { kind: 'palm', dir: [0, 0, 1] };
           if (held) {
             life = Math.min(lifeMax, life + lifeMax * 0.014 * dt); hud?.fed(true);
-            foe.takes?.({ kind: 'blow', phenomenon: 'briar', amount: 8 * dt, at: tMid(tmp2).clone(), from: me });
+            foe.takes?.({ kind: 'blow', phenomenon: 'briar', amount: 8 * dt * MIGHT, at: tMid(tmp2).clone(), from: me });
             if (Math.random() < dt * 14) petals(tMid(tmp2).clone().add(V(rnd(1), rnd(H * 0.3), rnd(1))), 2, 3, 0.3);
             if (Math.random() < dt * 5) fx.spawn({ kind: 4, x: foe.pos.x + rnd(0.6), y: foe.pos.y + H * 0.5, z: foe.pos.z + rnd(0.6), vx: (me.pos.x - foe.pos.x) * 0.9, vy: 1.5, vz: (me.pos.z - foe.pos.z) * 0.9, life: 1, size: [0.12, 0.08], colour: BLOOD, alpha: 0.95, drag: 0.4 });
           }
@@ -1780,7 +1784,7 @@ export function createPenitent({ air, world, ruin, fx, fire, scene, camera, walk
           if (!Pl.held) { end(0.2); break; }
           if (!a.done.fed && a.s > 0.34) {
             a.done.fed = true; const p = tMid(V());
-            Pl.takes({ kind: 'blow', phenomenon: 'briar', amount: 20, at: me.pos, dir: fwdOf(yaw, V()), push: 0, lift: 0, from: me });
+            Pl.takes({ kind: 'blow', phenomenon: 'briar', amount: 20 * MIGHT, at: me.pos, dir: fwdOf(yaw, V()), push: 0, lift: 0, from: me });
             life = Math.min(lifeMax, life + lifeMax * FED); fedN++; hud?.fed(true); later(0.5, () => hud?.fed(false));
             petals(p, 30, 7, 0.5); splinters(p, 14, 9); instant(p, 0.12, 1, fwdOf(yaw, V())); shake = Math.max(shake, 0.6); emberWant = 1; say('feed', { p });
             for (const o of canes) o.glow = 1;
@@ -1789,7 +1793,7 @@ export function createPenitent({ air, world, ruin, fx, fire, scene, camera, walk
         } else if (a.stage === 'throw') {
           if (!a.done.thrown) {
             a.done.thrown = true; fwdOf(yaw, fwd); const out = fwd.clone();
-            if (Pl.held) { Pl.takes({ kind: 'blow', phenomenon: 'briar', amount: 5, at: me.pos, dir: out, push: 0, lift: 0, from: me }); Pl.release(me); w.vel.set(out.x * 19, 8.5, out.z * 19); }
+            if (Pl.held) { Pl.takes({ kind: 'blow', phenomenon: 'briar', amount: 5 * MIGHT, at: me.pos, dir: out, push: 0, lift: 0, from: me }); Pl.release(me); w.vel.set(out.x * 19, 8.5, out.z * 19); }
             heldP = null; grabLock = false; carry.want.setFromUnitVectors(UP, out.setY(0.4).normalize()); carry.hold = 0.25; free(c); say('swing', { p: mid(), big: 1 });
             vel.addScaledVector(fwd, -4);
           }
@@ -1821,7 +1825,7 @@ export function createPenitent({ air, world, ruin, fx, fire, scene, camera, walk
             a.slams++; a.turned = 0; a.dirn *= -1; a.om = 3; a.low = 0.2;
             if (a.slams >= 2) {
               const out = V(rx, 0, rz);
-              if (Pl.held) { Pl.takes({ kind: 'blow', phenomenon: 'briar', amount: 6, at: me.pos, dir: out, push: 0, lift: 0, from: me }); Pl.release(me); w.vel.set(out.x * 25, 9.5, out.z * 25); }
+              if (Pl.held) { Pl.takes({ kind: 'blow', phenomenon: 'briar', amount: 6 * MIGHT, at: me.pos, dir: out, push: 0, lift: 0, from: me }); Pl.release(me); w.vel.set(out.x * 25, 9.5, out.z * 25); }
               heldP = null; grabLock = false; carry.want.setFromUnitVectors(UP, V(rx, 0.35, rz).normalize()); carry.hold = 0.3; free(c);
               vel.addScaledVector(out, -7); to('after');
             }
@@ -1871,7 +1875,7 @@ export function createPenitent({ air, world, ruin, fx, fire, scene, camera, walk
           } else {
             if (!a.done.down) {
               a.done.down = true; fwdOf(yaw, fwd); const p = tMid(V());
-              if (Pl.held) { Pl.takes({ kind: 'blow', phenomenon: 'briar', amount: 14, at: me.pos, dir: V(fwd.x, 0, fwd.z), push: 0, lift: 0, from: me }); Pl.release(me); w.vel.set(fwd.x * 8, -36, fwd.z * 8); }
+              if (Pl.held) { Pl.takes({ kind: 'blow', phenomenon: 'briar', amount: 14 * MIGHT, at: me.pos, dir: V(fwd.x, 0, fwd.z), push: 0, lift: 0, from: me }); Pl.release(me); w.vel.set(fwd.x * 8, -36, fwd.z * 8); }
               heldP = null; grabLock = false; carry.want.setFromUnitVectors(UP, V(-fwd.x * 0.3, 1, -fwd.z * 0.3).normalize()); carry.hold = 0.35; free(c);
               petals(p, 26, 8, 0.5); splinters(p, 14, 11); instant(p, 0.14, 1, V(fwd.x * 0.25, -1, fwd.z * 0.25).normalize()); shake = Math.max(shake, 1); say('slam', { p, big: 1.2 }); a.gp = V(p.x + fwd.x * 1.5, ground(p.x, p.z), p.z + fwd.z * 1.5);
             }
@@ -1932,7 +1936,7 @@ export function createPenitent({ air, world, ruin, fx, fire, scene, camera, walk
             const cm = a.m[0], [o2, i2] = ringOf(a.R), not = new Set(a.hits);
             for (const o of entities.list) { const far = Math.hypot(o.pos.x - me.pos.x, o.pos.z - me.pos.z); if (far > o2 - 0.07 + Math.max(0, o.radius - 0.38) || far < i2) not.add(o); }
             for (let q = Math.floor(SEG * 0.4); q < SEG; q += 3) {
-              const hit = told('batter', entities.harm({ kind: 'blow', phenomenon: 'briar', at: cm.p[q], to: cm.p[Math.min(SEG, q + 3)], r: BATTER.r, amount: 16, dir: way.clone(), push: 30, lift: 6, from: me, falloff: false, exclude: not }));
+              const hit = told('batter', deal({ kind: 'blow', phenomenon: 'briar', at: cm.p[q], to: cm.p[Math.min(SEG, q + 3)], r: BATTER.r, amount: 16, dir: way.clone(), push: 30, lift: 6, from: me, falloff: false, exclude: not }));
               for (const o of hit) { a.hits.add(o); not.add(o); const p = o.pos.clone().setY(o.pos.y + 1); petals(p, 18, 7, 0.4); splinters(p, 12, 11); shake = Math.max(shake, 0.9); instant(p, 0.1, 0.9, way.clone()); say('slam', { p, big: 1 }); }
             }
             if (ruin && ruin.touches(tip, 1.2)) blastOwn(tip.clone(), 2.4, 0.9);
@@ -1981,7 +1985,7 @@ export function createPenitent({ air, world, ruin, fx, fire, scene, camera, walk
           if (!a.done.hit && a.s > 0.12) {
             a.done.hit = true; darkWant = 0;
             const from = V(me.pos.x + fw.x * 2, g + 1, me.pos.z + fw.z * 2);
-            told('greatmaul', entities.harm({ kind: 'blow', phenomenon: 'briar', at: from, to: V(end2.x, end2.y + 0.6, end2.z), r: GREAT.wide - BODY - 0.45, amount: 38, dir: fw.clone(), push: 34, lift: 12, from: me, falloff: false }));
+            told('greatmaul', deal({ kind: 'blow', phenomenon: 'briar', at: from, to: V(end2.x, end2.y + 0.6, end2.z), r: GREAT.wide - BODY - 0.45, amount: 38, dir: fw.clone(), push: 34, lift: 12, from: me, falloff: false }));
             for (let q = 2; q <= GREAT.long; q += 2.2) { const p = V(me.pos.x + fw.x * q, 0, me.pos.z + fw.z * q); p.y = ground(p.x, p.z); dust(p, 5, 2.4); petals(V(p.x, p.y + 0.8, p.z), 10, 7, 1); splinters(V(p.x, p.y + 0.4, p.z), 6, 11); if (ruin) blastOwn(V(p.x, p.y + 0.8, p.z), 2.6, 1); }
             const midp = V(me.pos.x + fw.x * 8, g + 1.5, me.pos.z + fw.z * 8);
             instant(midp, 0.18, 1, fw.clone()); white = Math.max(white, 0.3); shake = Math.max(shake, 1.2); say('bang', { p: midp });
@@ -2017,7 +2021,7 @@ export function createPenitent({ air, world, ruin, fx, fire, scene, camera, walk
           for (const c of canes) free(c);
           const p = mid(V()); petals(p, 60, 9, 0.8); splinters(p, 30, 12); instant(p, 0.16, 1); white = Math.max(white, 0.3); shake = Math.max(shake, 1);
           dust(me.pos, 14, 4); for (const m of marks) { m.on = false; m.m.visible = false; }
-          told('ascend', entities.harm({ kind: 'blow', phenomenon: 'thicket', at: p, r: 5, amount: 8, push: 16, lift: 6, from: me }));
+          told('ascend', deal({ kind: 'blow', phenomenon: 'thicket', at: p, r: 5, amount: 8, push: 16, lift: 6, from: me }));
           for (const c of canes) { c.glow = 1; c.fresh = c.i >= 4; }
           say('bloom', { p });
         }
