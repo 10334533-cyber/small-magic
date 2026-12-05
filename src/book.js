@@ -303,11 +303,19 @@ export function createBook({ box: root, spells, bar: bar0, keys = ['1', '2', '3'
     // (the names he tried for it, struck out, and what he thought of each)
     (N.tried ?? []).forEach(([name, verdict], k) => { const e = scrawl(R, name, Math.max(24.2, wide + 3.6) + k * 1.1, 0.2 + k * 3.05, { size: 2.1, rot: k % 2 ? 2 : -3 }); struck(svg, R, e); const b = where(e, R); scrawl(R, verdict, b.x + b.w + 0.9, b.y - 0.4 + jit(0.3), { size: verdict === verdict.toUpperCase() ? 2 : 1.8, rot: -1 + jit(3.5), c: 'red' }); });
     let top = 9;
-    const says = put(el('div', 'says', R, s.says ?? ''), 0.4, top, { w: 34.5 }); top += where(says, R).h + 1.4;
-    const how = put(el('div', 'how', R), 0.4, top, { w: 24.5 });
-    for (const t of steps((typeof s.cast === 'string' ? s.cast : s.cast?.[device] ?? s.cast?.keys) ?? '')) el('div', '', how).innerHTML = `&mdash; <b>${t}</b>`;
+    // (one of the five has a long telling: what is to be done about it is written first, beside its circle, and the
+    // telling under that, small, the page's whole width: else the telling ran off the foot of the page and what is
+    // to be done was never seen)
+    const long = (s.says ?? '').length > 500;
+    const says = el('div', long ? 'says long' : 'says', R, s.says ?? ''), how = el('div', 'how', R);
+    if (!long) { put(says, 0.4, top, { w: 34.5 }); top += where(says, R).h + 1.4; put(how, 0.4, top, { w: 24.5 }); } else put(how, 0.4, top, { w: 34.5 });
+    // (what it does, said plainly, a line to each thing, where the spell has that written (spells.js `does`); else how
+    // it is cast, a step at a time. And what it has to wait)
+    for (const t of s.does ?? steps((typeof s.cast === 'string' ? s.cast : s.cast?.[device] ?? s.cast?.keys) ?? '')) el('div', '', how).innerHTML = `&mdash; <b>${t}</b>`;
+    if (s.wait) el('div', 'wait', how).innerHTML = `&mdash; ${s.wait}`;
     if (N.then) el('div', 'red', how).innerHTML = `&mdash; ${N.then}`;
     top += where(how, R).h;
+    if (long) { top = Math.max(top + 1.2, 36.6); put(says, 0.4, top, { w: 59 }); top += where(says, R).h; }
     if (N.pet) { doodle(R, N.pet[0], 26.2, 21.4, 9, 10); scrawl(R, N.pet[1], 26.4, 30.4, { size: 1.6, rot: -3, w: 11.5 }); arrow(svg, 26.2, 30.6, 21.4, 36.2); }
     // its own circle: a wash of its colour, the circle in ink (written afresh), its medallion at the heart, and what a hand would rule round it
     const cx = 48.65, cy = 21.05, c = put(el('div', 'circle', R), 37.4, 9.8, { w: 22.5 }), r = 13.3, faint = { c: INK2, w: 0.1, o: 0.55 };
@@ -326,7 +334,8 @@ export function createBook({ box: root, spells, bar: bar0, keys = ['1', '2', '3'
     else if (s.key === 'briar') scrawl(R, 'Do not let it take hold of you. Strike him while he has you. Never stand before the club.', 5, down + 2, { size: 2.2, rot: -3, w: 32 });
     else if (s.key === 'carmilla') scrawl(R, 'Her blood glows before it strikes: keep moving. Among the dancers, the one with red eyes is her. Strike her when she bows, or when she lands. Nothing hurts her inside her sphere of blood.', 5, down + 2, { size: 2.2, rot: -3, w: 32 });
     else if (s.key === 'lize') scrawl(R, 'Watch the ground under you. When it glows, move.', 5, down + 2, { size: 2.2, rot: -3, w: 32 });
-    else { const d = put(picture(R, `study-${s.key}`, 'drawing'), -1.4, down, { w: 46, rot: -0.8 }), none = scrawl(R, '(not drawn yet. ask me later.)', 5, 44, { size: 2.2, rot: -4, w: 30 }); none.hidden = true; d.addEventListener('error', () => { none.hidden = false; }); }
+    // (the more is written over it, the lower his drawing begins: it is drawn smaller then, so that its foot stays on the page)
+    else { const w = Math.max(30, Math.min(46, 46 * (70.5 - down) / 32.5)), d = put(picture(R, `study-${s.key}`, 'drawing'), -1.4 + (46 - w) / 2, down, { w, rot: -0.8 }), none = scrawl(R, '(not drawn yet. ask me later.)', 5, Math.max(44, down + 3), { size: 2.2, rot: -4, w: 30 }); none.hidden = true; d.addEventListener('error', () => { none.hidden = false; }); }
     // down the edge of the page: his warning, what he added, what he stuck in, his second thought, his tally
     if (N.warn) { const e = scrawl(R, N.warn, 42, y, { size: 2.05, rot: 3, c: 'red', w: 18.6 }); lined(svg, R, e, 3, RED); y += where(e, R).h + 1.7; }
     if (N.after) { const e = scrawl(R, N.after, 44.2, y, { size: 1.5, rot: 2, w: 17 }); y += where(e, R).h + 0.6; }

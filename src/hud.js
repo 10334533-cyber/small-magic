@@ -137,6 +137,8 @@ export function spellBar(box, spells, art = 'ui/') {
   const row = document.createElement('div'); row.className = 'row'; box.appendChild(row);
   const name = document.createElement('div'); name.className = 'name'; box.appendChild(name);
   const tipEl = document.createElement('div'); tipEl.className = 'tip'; box.appendChild(tipEl);
+  // (what the spell in hand does, said plainly: shown as it is taken in hand, and gone again after a while)
+  const how = document.createElement('div'); how.className = 'how'; box.appendChild(how);
   const items = spells.map((s, i) => {
     const it = medallion(s, i, art);
     // (what it has yet to wait: a shadow that turns away, and the seconds)
@@ -165,6 +167,11 @@ export function spellBar(box, spells, art = 'ui/') {
       name.textContent = spells[i]?.name ?? ''; name.style.setProperty('--c', spells[i]?.colour ?? '#fff');
       // (the name is written afresh each time, so that it is seen to change)
       name.classList.remove('in'); void name.offsetWidth; name.classList.add('in');
+      // (and under it what it does, a line to each thing, and what it has to wait: spells.js `does`, `wait`)
+      how.textContent = '';
+      for (const line of spells[i]?.does ?? []) { const d = document.createElement('div'); d.textContent = line; how.appendChild(d); }
+      if (spells[i]?.wait && how.firstChild) { const d = document.createElement('div'); d.className = 'wait'; d.textContent = spells[i].wait; how.appendChild(d); }
+      how.classList.remove('in'); void how.offsetWidth; how.classList.add('in');
     },
     /** The spell in hand is called otherwise for now (Mahoraga: at your side, or the ritual). */
     rename(text) { if (name.textContent !== text) name.textContent = text; },
