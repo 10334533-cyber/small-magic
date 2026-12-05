@@ -153,7 +153,7 @@ export function createCarmilla({ air, world, ruin, fx, fire, scene, camera, walk
 
   // ---- her body: fetched, and stood up as Lize's is (lize-body.js) ----
   let body = null, prepared = false;
-  const ready = loadBody({ air, url: './models/carmilla.bin', face: './models/carmilla-face.png', held: null, scale: S, legs: 'skirt cape hair', outline: 0.0018, glow: [2.2, 0.08, 0.2], tune: { cape: { stiffness: 0.5, gravity: 0.95, drag: 0.5 }, skirt: { stiffness: 0.55, gravity: 0.85 }, hair: { stiffness: 0.5, gravity: 0.9 } } }).then((made) => {
+  const ready = loadBody({ air, url: './models/carmilla.bin', face: './models/carmilla-face.png', held: null, scale: S, legs: 'skirt cape hair', outline: 0.0018, glow: [2.2, 0.08, 0.2], ember: [0.55, 0.012, 0.045], tune: { cape: { stiffness: 0.5, gravity: 0.95, drag: 0.5 }, skirt: { stiffness: 0.55, gravity: 0.85 }, hair: { stiffness: 0.5, gravity: 0.9 } } }).then((made) => {
     body = made; body.ember = 0.1;
     scene.add(onlyShown(body.root)); if (body.ghosts) scene.add(body.ghosts);
     const shown = () => { if (phase === 'idle') { body.root.position.set(0, -500, 0); body.root.visible = false; } prepared = true; return body; };
@@ -2507,6 +2507,8 @@ export function createCarmilla({ air, world, ruin, fx, fire, scene, camera, walk
     for (const key of ['hips', 'hipTurn', 'spine', 'chest', 'neck', 'head']) spring(P[key], PV[key], W[key]);
     for (const arm of ['armL', 'armR']) { spring(P[arm].at, PV[arm].at, W[arm].at); spring(P[arm].bend, PV[arm].bend, W[arm].bend ?? [0, -0.3, -1]); }
     emberK += (emberWant - emberK) * Math.min(1, dt * 5); body.ember = emberK;
+    // (and it drips: from the hem of her cape, now and again, more as she is roused)
+    if (phase === 'fight' && gone < 0.5 && Math.random() < dt * (0.8 + 5 * emberK)) { const q = bodyAt(rnd(0.42), 0.4, -0.24 + rnd(0.1), tmp2); fx.spawn({ kind: 4, x: q.x, y: q.y, z: q.z, vx: rnd(0.2), vy: -0.3, vz: rnd(0.2), life: 0.6, size: [0.04, 0.07], colour: Math.random() < 0.6 ? BLOOD : DEEP, alpha: 1, grav: -12, drag: 0.2 }); }
     gone += (goneWant - gone) * Math.min(1, dt * 13); body.own.uGone.value = endFor ? Math.max(gone, body.own.uGone.value) : gone;
     body.root.visible = gone < 0.985 || Boolean(endFor);
     // (turned over: her legs go over with her)

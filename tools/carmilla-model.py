@@ -302,11 +302,13 @@ def dress(body, prefix):
         out[f'trim{i + 2}'] = ring_tube(f'{prefix} trim{i + 2}', (float(sl[:, 0].mean()), float(sl[:, 1].mean()), 0.742), (sl[:, 0].max() - sl[:, 0].min()) / 2 + 0.008, (sl[:, 1].max() - sl[:, 1].min()) / 2 + 0.008, 0.0034)
         out[f'trim{i + 2}'].rotation_euler = (0, math.radians(-29 * k), 0); bpy.context.view_layer.update(); apply_all(out[f'trim{i + 2}'])
     out.update(G['boots'](prefix, body))
-    # (the skirt: open before her, from her hips to her ankles, flaring, in long pleats; black, its hem red)
+    # (the skirt: from her hips to her ankles, flaring, in long pleats; black, its hem red. Before her it is drawn as a
+    # curtain is: its two edges meet under her corset and part as they fall, a little at her thighs and wide at her
+    # feet, so that she is covered before as well, in part, and her boots are seen between them)
     Z0, Z1 = 1.01, 0.13
     lg = P[legs(P) | ((P[:, 2] >= 0.86) & trunk(P) & (P[:, 2] < 1.1))]
     rows, rx, ry, cy = [], 0.0, 0.0, None
-    A0 = math.radians(52)
+    A0_of = lambda s: math.radians(2.5 + 33 * float(sm(0.16, 1.0, s)) ** 1.25)
     for i, z in enumerate(np.linspace(Z0, Z1, 110)):
         b = lg[np.abs(lg[:, 2] - z) < 0.012]
         if len(b):
@@ -318,11 +320,12 @@ def dress(body, prefix):
         fl = 0.012 + 0.11 * s ** 1.3
         SKIRT_PROF.append((z, rx + fl, ry + fl * 0.9))
         row = []
+        A0 = A0_of(s)
         for j in range(241):
             a = A0 + (2 * math.pi - 2 * A0) * j / 240
             pleat = 1 + (0.004 + 0.05 * s ** 1.2) * (0.5 * math.sin(7 * a + 1.3) + 0.3 * math.sin(12 * a + 0.5 + 0.9 * s) + 0.2 * math.sin(19 * a + 2.1 - 0.7 * s))
             # (its two edges before her swept back a little as they fall)
-            edge = sm(0.0, 0.5, min(a - A0, 2 * math.pi - A0 - a)); sweep = (1 - edge) * 0.05 * s
+            edge = sm(0.0, 0.5, min(a - A0, 2 * math.pi - A0 - a)); sweep = (1 - edge) * (0.012 + 0.05 * s)
             row.append((math.sin(a) * (rx + fl) * pleat, cy - math.cos(a) * (ry + fl * 0.9) * pleat + sweep, z + 0.01 * s * s * math.sin(5 * a + 0.8)))
         rows.append(row)
     SKIRT_CY[0] = cy
@@ -331,7 +334,7 @@ def dress(body, prefix):
     def skirt_col(c):
         s = (Z0 - c[2]) / (Z0 - Z1); a = math.atan2(c[0], cy - c[1])
         n = 0.5 + 0.5 * math.sin(5 * a + 0.6)
-        w = float(sm(0.72 + 0.08 * n, 0.98, s)); edge = float(sm(math.radians(64), math.radians(53), abs(a)))
+        w = float(sm(0.72 + 0.08 * n, 0.98, s)); a0 = A0_of(min(1.0, max(0.0, s))); edge = float(sm(a0 + math.radians(9), a0 + math.radians(1.5), abs(a)))
         w = max(w, edge * 0.85)
         return tuple(BLACK_L * (1 - w) + RED_L * w)
     paint(sk, skirt_col)

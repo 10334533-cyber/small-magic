@@ -30,7 +30,7 @@ function material(air, own) {
       .replace('#include <defaultnormal_vertex>', '#include <defaultnormal_vertex>\n  vNw = normalize((vec4(transformedNormal, 0.0) * viewMatrix).xyz); vCol = aCol; vInfo = aInfo; vFuv = aFuv; vRest = position;')
       .replace('#include <project_vertex>', '#include <project_vertex>\n  vWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;');
     s.fragmentShader = AIR + /* glsl */ `
-      uniform float uHit; uniform float uBurn; uniform float uGone; uniform float uFuse; uniform float uAnger; uniform float uEmber; uniform float uArm; uniform sampler2D uFace; uniform vec3 uLight; uniform vec3 uGlow; uniform vec4 uDye;
+      uniform float uHit; uniform float uBurn; uniform float uGone; uniform float uFuse; uniform float uAnger; uniform float uEmber; uniform vec3 uEmberCol; uniform float uEmberOwn; uniform float uArm; uniform sampler2D uFace; uniform vec3 uLight; uniform vec3 uGlow; uniform vec4 uDye;
       varying vec3 vCol; varying vec2 vInfo; varying vec2 vFuv; varying vec3 vWorld; varying vec3 vNw; varying vec3 vRest;
       ` + s.fragmentShader
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n  normal = directionalLights[0].direction;')
@@ -83,7 +83,10 @@ function material(air, own) {
   c += a * lamps(vWorld) * (0.35 + 0.65 * max(dot(N, normalize(uLamp[1].xyz - vWorld)), 0.0));
   // the red of her (the hem of her robe, the lengths of her hair) alight as embers are, breathing; her eyes with it
   float red = smoothstep(0.1, 0.35, a.r - max(a.g, a.b) * 1.5) * step(0.5, kind) * step(kind, 2.5);
-  c += vec3(2.4, 0.5, 0.16) * red * uEmber * (0.5 + 0.5 * sin(uNow * 6.0 + n1 * 9.0)) * (0.5 + 0.9 * n2);
+  // (fire's, as Lize's is: a flicker. For one with no fire in her (uEmberOwn), what is red at her hems is wet and
+  // alive instead: a slow swell of it going down the cloth, in its own colour, never a flame)
+  float flick = (0.5 + 0.5 * sin(uNow * 6.0 + n1 * 9.0)) * (0.5 + 0.9 * n2), swell = 0.25 + 0.75 * pow(0.5 + 0.5 * sin(vRest.y * 21.0 + uNow * 1.7 + n3 * 5.0), 3.0);
+  c += uEmberCol * red * uEmber * mix(flick, swell, uEmberOwn);
   c += vec3(2.8, 0.4, 0.3) * eyes * (0.35 + 0.65 * uEmber);
   // her right forearm and hand, when she strikes with them: fire through them, in cracks
   if (uArm > 0.01) {
@@ -276,12 +279,12 @@ export function parseBident(buf, air, own) {
  * them; `tune` how each kind of what swings on it does; `outline` how thick the dark line round it is drawn, m;
  * `glow` the colour it is alight in where it goes to ash, and of what it leaves behind it: fire's, unless it is given.)
  */
-export async function loadBody({ air, url = './models/lize.bin', face = './models/lize-face.png', held = './models/lize-bident.bin', scale = SCALE, legs = 'skirt', tune = null, outline = 0.0034, dye = null, glow = null }) {
+export async function loadBody({ air, url = './models/lize.bin', face = './models/lize-face.png', held = './models/lize-bident.bin', scale = SCALE, legs = 'skirt', tune = null, outline = 0.0034, dye = null, glow = null, ember = null }) {
   const blank = () => { const t = new THREE.DataTexture(new Uint8Array([0, 0, 0, 0]), 1, 1); t.needsUpdate = true; return t; };
   const [buf, tex] = await Promise.all([fetch(url).then((r) => { if (!r.ok) throw new Error(`${url}: ${r.status}`); return r.arrayBuffer(); }), face ? new THREE.TextureLoader().loadAsync(face) : blank()]);
   tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
   const { head, geo } = parse(buf);
-  const own = { uHit: { value: 0 }, uBurn: { value: 0 }, uGone: { value: 0 }, uFuse: { value: 0 }, uAnger: { value: 0 }, uEmber: { value: 0 }, uArm: { value: 0 }, uFace: { value: tex }, uGlow: { value: new THREE.Vector3(...(glow ?? [2.4, 0.85, 0.2])) }, uLight: { value: new THREE.Color(0.56, 0.82, 1.0) }, uLine: { value: outline }, uDye: { value: new THREE.Vector4(...(dye ?? [1, 1, 1, 0])) } };
+  const own = { uHit: { value: 0 }, uBurn: { value: 0 }, uGone: { value: 0 }, uFuse: { value: 0 }, uAnger: { value: 0 }, uEmber: { value: 0 }, uEmberCol: { value: new THREE.Vector3(...(ember ?? [2.4, 0.5, 0.16])) }, uEmberOwn: { value: ember ? 1 : 0 }, uArm: { value: 0 }, uFace: { value: tex }, uGlow: { value: new THREE.Vector3(...(glow ?? [2.4, 0.85, 0.2])) }, uLight: { value: new THREE.Color(0.56, 0.82, 1.0) }, uLine: { value: outline }, uDye: { value: new THREE.Vector4(...(dye ?? [1, 1, 1, 0])) } };
 
   // (her bident, if it is here: with a light of its own, so that it is alight whatever she is)
   let bident = null;
