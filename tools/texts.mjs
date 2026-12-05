@@ -1,29 +1,30 @@
-// What the game writes that the Chinese does not know yet (src/zh.js): the game gone through with Chinese chosen,
+// What the game writes that the Chinese does not know yet (src/zh.js), or the Spanish (src/es.js, --lang es): the game
+// gone through with that tongue chosen,
 // screen after screen (the way in and each of its pages; the sandbox, every spell in hand, the book of spells and its
 // wheel, the game's menu and each of its pages, the training board; the rival; each of the four called), and every
 // piece of writing that had letters in it and was left in English, listed (shots/texts-missed.json, and here).
-//   node tools/texts.mjs [--url http://127.0.0.1:5553/] [--only way|sandbox|rival|mahoraga|lize|king|briar] [--shots]
+//   node tools/texts.mjs [--url http://127.0.0.1:5553/] [--lang zh|es] [--only way|sandbox|rival|mahoraga|lize|king|briar] [--shots]
 // Runs a built copy as served (npx vite build --outDir shots/dist-menu, node tools/serve.mjs shots/dist-menu 5553).
 import { chromium } from 'playwright-core';
 import { mkdirSync, writeFileSync } from 'node:fs';
 
 const args = process.argv.slice(2);
 const val = (n, d) => { const i = args.indexOf(`--${n}`); return i >= 0 ? args[i + 1] : d; };
-const url = val('url', 'http://127.0.0.1:5553/'), only = val('only', ''), shots = args.includes('--shots');
-mkdirSync('shots/zh', { recursive: true });
+const url = val('url', 'http://127.0.0.1:5553/'), only = val('only', ''), shots = args.includes('--shots'), tongue = val('lang', 'zh');
+mkdirSync(`shots/${tongue}`, { recursive: true });
 const b = await chromium.launch({ executablePath: process.env.CHROME, headless: true, args: ['--mute-audio', '--ignore-gpu-blocklist', '--use-angle=d3d11', '--enable-gpu'] });
 const missed = new Map(), errors = [];
 const open = async (query) => {
   const p = await b.newPage({ viewport: { width: 1600, height: 900 } });
   p.on('pageerror', (e) => errors.push(`${query}: ${e.message.slice(0, 200)}`));
-  await p.addInitScript(() => { Element.prototype.requestPointerLock = function () { return Promise.resolve(); }; try { localStorage.setItem('grimoire.lang', 'zh'); localStorage.removeItem('grimoire.bar'); } catch { /* */ } });
+  await p.addInitScript((tongue) => { Element.prototype.requestPointerLock = function () { return Promise.resolve(); }; try { localStorage.setItem('grimoire.lang', tongue); localStorage.removeItem('grimoire.bar'); } catch { /* */ } }, tongue);
   await p.goto(url + query);
   return p;
 };
 let shot = 0;
 const take = async (p, where) => {
   for (const s of await p.evaluate(() => [...window.__i18n.missed])) if (!missed.has(s)) missed.set(s, where);
-  if (shots) await p.screenshot({ path: `shots/zh/${String(shot++).padStart(2, '0')}-${where.replace(/[^a-z0-9]+/gi, '-')}.jpg`, type: 'jpeg', quality: 80 });
+  if (shots) await p.screenshot({ path: `shots/${tongue}/${String(shot++).padStart(2, '0')}-${where.replace(/[^a-z0-9]+/gi, '-')}.jpg`, type: 'jpeg', quality: 80 });
 };
 /** Every choice of a menu's page, chosen in turn (and the page it leads to gone through the same way, so deep). */
 const walk = async (p, root, where, deep = 2, seen = new Set()) => {
