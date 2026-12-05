@@ -83,13 +83,14 @@ const WORDS = ['The court is in session…', '…and its lady is thirsty.', 'Car
 const SAID = [0.35, 1.2, 2.0], COMMIT = 2.4;
 // (her coming, s after the last word: the ground wet; she is lifted; her eyes; the word; her arms open; she stands; the eye given back)
 const BEAT = { pool: 1.3, rise: 1.45, risen: 3.4, eyes: 4.2, word: 5.1, burst: 5.9, pose: 6.5, free: 7.5 };
-const GRAV = 26, WALK = 2.3, GLIDE = 6.4;
+// (how fast she comes on between one thing and the next: as she is first, as fast as Lize runs; as the Court, faster)
+const GRAV = 26, WALK = 7.5, GLIDE = 8.4;
 const HP_NAME = 'Carmilla · The Countess', HP_NAME2 = 'Carmilla · The Crimson Court';
 const BLOOD = [0.42, 0.006, 0.02], DEEP = [0.17, 0.0, 0.012], PALE = [1.6, 0.5, 0.5], NIGHT = [0.03, 0.02, 0.05];
 // (the instant held, in her colours: the dark of wine, blood, the pale of her)
 const FRAME_PAL = [[0.05, 0.0, 0.02], [0.82, 0.04, 0.1], [1.0, 0.86, 0.86]];
 const DUR = { snare: 99, dive: 99, takeoff: 99, orb: 99, lash: 99, spout: 99, waltz: 99, claws: 99, lunge: 99, needles: 99, rain: 99, mist: 99, court: 2.6, flurry: 99, crescent: 99, bite: 99, masquerade: 99, unmasked: 2.8, flinch: 0.4, stumble: 0.75 };
-const COOL = { takeoff: 9, snare: 6, dive: 0, orb: 0, lash: 0, spout: 0, waltz: 7, claws: 1.2, lunge: 2.6, needles: 3.4, rain: 6, mist: 3.2, flurry: 2.2, crescent: 3.2, bite: 7, };
+const COOL = { takeoff: 9, snare: 5, dive: 0, orb: 0, lash: 0, spout: 0, waltz: 10, claws: 0.8, lunge: 1.6, needles: 2.2, rain: 4.5, mist: 2.2, flurry: 2.2, crescent: 3.2, bite: 5.5, };
 // (the Masquerade: how wide its floor, how long it stands, how much she must take among them to be found; its measure, s a beat)
 // (and its hall: how far out its wall stands, how high to its cornice, how high its dome over that)
 const BALL = { R: 20, wall: 21.2, high: 10, dome: 7, lasts: 38, hush: 0.4, rise: 2.0, fall: 1.6, found: 12, beat: 0.36, mends: 0.06 };
@@ -1572,24 +1573,33 @@ export function createCarmilla({ air, world, ruin, fx, fire, scene, camera, walk
         return;
       }
       // (a string begun: the next of it, with no breath between)
-      if (comboQ.length) { const k2 = comboQ.shift(); if (k2 !== 'snare' || mine) { begin(k2, { stage: 'start', few: true }); return; } }
+      if (comboQ.length) { let k2 = comboQ.shift(); if (k2 === 'claws' && d > 5.5) k2 = 'lunge'; if (k2 !== 'snare' || mine) { begin(k2, { stage: 'start', few: true }); return; } }
       // (her hands and her blood in one breath: as often as not a string of them, near things and far together)
-      if ((coolOf.combo ?? 0) <= 0 && Math.random() < 0.55) {
+      if ((coolOf.combo ?? 0) <= 0 && Math.random() < 0.7) {
         const sets = d < 6 ? [['claws', 'lash'], ['claws', 'snare'], ['mist', 'claws', 'spout'], ['lash', 'claws', 'lunge']]
           : d < 13 ? [['lunge', 'lash'], ['spout', 'lunge'], ['lash', 'snare'], ['needles', 'lunge', 'lash']]
             : [['spout', 'lash'], ['needles', 'snare'], ['lash', 'takeoff'], ['spout', 'lunge', 'snare']];
         const set = sets[Math.floor(Math.random() * sets.length)].filter((x) => x !== 'snare' || mine);
-        comboQ.length = 0; comboQ.push(...set.slice(1)); coolOf.combo = 2.5; begin(set[0], { stage: 'start', few: true }); return;
+        comboQ.length = 0; comboQ.push(...set.slice(1)); coolOf.combo = 1.4; begin(set[0], { stage: 'start', few: true }); return;
       }
       can('masquerade', dom.live && mine ? 4 : 0); can('waltz', d < 14 ? 2.2 : 0); can('bite', mine && d < 20 ? 1.6 : 0); can('snare', mine && d < 22 ? 3 : 0); can('takeoff', 3.2);
-      can('lash', d < 22 ? 1.4 : 0); can('spout', 1.4); can('claws', d < 4.4 ? 1.4 : 0); can('lunge', d < 20 ? 1.2 : 0);
+      can('lash', d < 22 ? 1.4 : 0); can('spout', 1.4); can('claws', d < 4.4 ? 1.4 : 0); can('lunge', d < 20 ? 1.2 : 0); can('mist', d > 6 ? 1.6 : 0.6);
       if (!opts.length) { begin(d < 5 ? 'claws' : 'lunge', { stage: 'start' }); return; }
     } else {
       // (her hall: once as she is first; for whoever plays)
       if (mine && !dom.on && dom.seen < 1 && k < 0.8) { dom.seen = 1; begin('masquerade', { stage: 'call' }); return; }
+      // (as she is first she strings them too: the next of a string with no breath between, and a string as often as not)
+      if (comboQ.length) { let k2 = comboQ.shift(); if (k2 === 'claws' && d > 5.5) k2 = 'lunge'; begin(k2, { stage: 'start', few: true }); return; }
+      if ((coolOf.combo ?? 0) <= 0 && Math.random() < 0.6) {
+        const sets = d < 5 ? [['claws', 'lunge'], ['claws', 'needles'], ['mist', 'lunge'], ['claws', 'mist', 'claws']]
+          : d < 13 ? [['lunge', 'claws'], ['needles', 'lunge'], ['rain', 'lunge', 'claws'], ['mist', 'claws', 'lunge']]
+            : [['needles', 'lunge'], ['rain', 'mist', 'claws'], ['lunge', 'needles', 'lunge'], ['mist', 'claws', 'needles']];
+        const set = sets[Math.floor(Math.random() * sets.length)];
+        comboQ.length = 0; comboQ.push(...set.slice(1)); coolOf.combo = 1.6; begin(set[0], { stage: 'start', few: true }); return;
+      }
       if (d < 4.4) { can('claws', 5); can('waltz', 2.4); can('mist', 1.4); can('lunge', 0.8); }
-      else if (d < 13) { can('lunge', 4); can('waltz', 3.2); can('needles', 2.6); can('rain', 1.6); can('claws', d < 6 ? 2 : 0); }
-      else { can('needles', 4); can('rain', 2.6); can('lunge', d < 20 ? 2 : 0); }
+      else if (d < 13) { can('lunge', 4); can('waltz', 3.2); can('needles', 2.6); can('rain', 1.6); can('mist', 2); can('claws', d < 6 ? 2 : 0); }
+      else { can('needles', 4); can('rain', 2.6); can('mist', 3); can('lunge', d < 20 ? 2 : 0); }
       if (!opts.length) { begin(d < 5 ? 'claws' : 'needles', { stage: 'start' }); return; }
     }
     let r = Math.random() * opts.reduce((s2, o) => s2 + o[1], 0), pick = opts[0][0];
@@ -1619,7 +1629,8 @@ export function createCarmilla({ air, world, ruin, fx, fire, scene, camera, walk
     const T = tPos(), toT = tmp.set(T.x - me.pos.x, 0, T.z - me.pos.z), d = toT.length(), tx = toT.x, tz = toT.z;
     const once = (key, sec) => { if (a.t >= sec && !a.done[key]) { a.done[key] = true; return true; } return false; };
     const faceT = (rate = 6) => { yaw += wrap(Math.atan2(tx, tz) - yaw) * Math.min(1, dt * rate); };
-    const end = (idle = 0.1) => { act = null; idleFor = flight.on ? Math.min(idle, 0.05) : comboQ.length ? 0.06 : idle; };
+    // (her waltz is not asked for again till so long after its end: taken up in it or not)
+    const end = (idle = 0.1) => { if (a.kind === 'waltz') coolOf.waltz = COOL.waltz; act = null; idleFor = flight.on ? Math.min(idle, 0.05) : comboQ.length ? 0.05 : Math.min(idle, 0.14) * (0.55 + 0.45 * life / lifeMax); };
     const to = (stage) => { a.stage = stage; a.s = 0; };
     emberWant = Math.max(emberWant, phase2 ? 0.7 : 0.35);
     switch (a.kind) {
@@ -1628,34 +1639,36 @@ export function createCarmilla({ air, world, ruin, fx, fire, scene, camera, walk
       // ---- her claws, as a waltz: one, two; and a turn all the way round, her arms out ----
       case 'claws': {
         if (a.stage === 'start') { a.i = 0; say('tell', { p: me.pos.clone() }); to('wind'); }
-        const right = a.i % 2 === 0, sx = right ? -1 : 1, arm = right ? 'armR' : 'armL', turn = a.i === 2, wind = a.i === 0 ? 0.4 : turn ? 0.42 : 0.26;
+        const right = a.i % 2 === 0, sx = right ? -1 : 1, arm = right ? 'armR' : 'armL', turn = a.i === 2, wind = a.i === 0 ? 0.26 : turn ? 0.3 : 0.16;
         if (a.stage === 'wind') {
-          faceT(11); snap = 20; emberWant = 1;
+          faceT(11); snap = 24; emberWant = 1;
+          // (whoever backs away from her is followed as she winds)
+          if (d > 2.4 && !still) walkToward(T, phase2 ? GLIDE : WALK, dt); else { vel.x *= Math.max(0, 1 - dt * 12); vel.z *= Math.max(0, 1 - dt * 12); }
           if (turn) {
             if (!a.done.ring) { a.done.ring = true; mark(me.pos, 3.2, wind + 0.12, 1.2); }
             sunk = 0.16; W.armR = { at: [0.12, 1.3, 0.34], bend: [-1, -0.3, -0.3] }; W.armL = { at: [0.3, 1.52, 0.16], bend: [1, 0.1, -0.5] }; W.chest = [8, -34, 0]; W.hipTurn = [0, -16, 0];
           } else { W[arm] = { at: [sx * 0.6, 1.55, -0.14], bend: [sx, 0.1, -0.7] }; W.chest = [-4, sx * 26, 0]; W.hipTurn = [0, sx * 10, 0]; }
-          if (a.s >= wind) { fwdOf(yaw, fwd); const go = clamp(d - 1.4, 0, 2.6) / 0.14; vel.x = fwd.x * go; vel.z = fwd.z * go; say('swing', { p: mid(), big: 0.4 + 0.2 * a.i }); to('cut'); }
+          if (a.s >= wind) { fwdOf(yaw, fwd); const go = clamp(d - 1.4, 0, 3.2) / 0.14; vel.x = fwd.x * go; vel.z = fwd.z * go; say('swing', { p: mid(), big: 0.4 + 0.2 * a.i }); to('cut'); }
         } else if (a.stage === 'cut') {
           snap = 44; emberWant = 1;
           if (turn) {
-            const u = clamp(a.s / 0.34, 0, 1); yaw += dt * (TAU / 0.34) * (u < 1 ? 1 : 0);
+            const u = clamp(a.s / 0.28, 0, 1); yaw += dt * (TAU / 0.28) * (u < 1 ? 1 : 0);
             // (one arm out and low, her claws at the height of their middle; the other curved over her head)
             W.armR = { at: [-0.7, 1.02, 0.22], bend: [-1, -0.5, -0.2] }; W.armL = { at: [0.2, 1.72, 0.12], bend: [1, 0.3, -0.5] }; W.chest = [8, 0, -6]; W.head = [-4, 30, 0];
-            if (!a.done.all && a.s > 0.13) {
+            if (!a.done.all && a.s > 0.1) {
               a.done.all = true; const c = mid(V());
               const hit = entities.harm({ kind: 'blow', phenomenon: 'blood', at: c, r: 3.2, amount: 11, push: 13, lift: 4, from: me, falloff: false });
               if (hit.length) { drops(c, 18, 9); shake = Math.max(shake, 0.5); instant(c, 0.08, 0.8, toFoe(), 0.9); say('hit', { p: c.clone() }); }
               body.ghost();
             }
             if (Math.random() < dt * 60) drops(bodyAt(-0.82, 1.0, 0.22), 1, 3);
-            if (a.s >= 0.4) to('bow');
+            if (a.s >= 0.32) to('bow');
           } else {
             W[arm] = { at: [-sx * 0.34, 1.02, 0.64], bend: [sx, -0.5, 0.2] }; W.chest = [12, -sx * 30, 0]; W.hipTurn = [0, -sx * 12, 0];
             if (!a.done['hit' + a.i] && a.s > 0.05) { a.done['hit' + a.i] = true; strike(2.3, 8); }
-            if (a.s >= 0.2) { a.i++; to('wind'); }
+            if (a.s >= 0.15) { a.i++; to('wind'); }
           }
-        } else { faceT(5); snap = 9; sunk = 0.12 * (1 - smooth(a.s, 0.1, 0.45)); W.chest = [10, 0, 0]; if (a.s > 0.5) end(0.15); }
+        } else { faceT(5); snap = 9; sunk = 0.12 * (1 - smooth(a.s, 0.05, 0.22)); W.chest = [10, 0, 0]; if (a.s > 0.24) end(0.1); }
         break;
       }
       // ---- with a partner. As she is first: an arm held out, and one of her court is there at the end of it, coming to
@@ -1732,16 +1745,16 @@ export function createCarmilla({ air, world, ruin, fx, fire, scene, camera, walk
             faceT(40); a.C = bodyAt(0, 0, R2, V()); a.C.y = me.pos.y; a.ph = yaw + Math.PI;
             pa.aCol.setXYZ(0, ...CLOAKS[1]); pa.aCol.needsUpdate = true; pa.aKind.setX(0, 0); pa.aKind.needsUpdate = true;
             bodyAt(-1.7, 0, 0.15, partner.at); partner.at.y = ground(partner.at.x, partner.at.z); partner.yaw = yaw + Math.PI / 2; partner.want = 1; partner.fade = 0; partner.blade = 0; partner.sway = 0;
-            a.mk = mark(a.C, 2.1, 1.05 + turns + 0.1, 1.0); to('draw');
+            a.mk = mark(a.C, 2.1, 0.8 + turns + 0.1, 1.0); to('draw');
           }
         }
         if (a.stage === 'draw') {
           // (her arm out to one side, to nobody: and he is there at the end of it, and comes as she draws him in by the hand, round before her)
-          snap = 9; emberWant = 1; const k = ease(a.s / 0.9);
+          snap = 11; emberWant = 1; const k = ease(a.s / 0.7);
           bodyAt(lerp(-1.7, 0, k), 0, lerp(0.15, R2 * 2, k), partner.at); partner.at.y = ground(partner.at.x, partner.at.z); partner.yaw = Math.atan2(me.pos.x - partner.at.x, me.pos.z - partner.at.z); partner.sway = 0.4 * Math.sin(Math.PI * k);
           W.armR = { at: [lerp(-0.8, -0.4, k), lerp(1.22, 1.42, k), lerp(0.04, 0.3, k)], bend: [-1, -0.4, -0.1] }; W.armL = { at: [lerp(0.12, 0.17, k), lerp(1.06, 1.4, k), lerp(0.2, 0.54, k)], bend: [1, -0.6, -0.1] };
           W.chest = [lerp(2, -10, k), lerp(-28, 8, k), 0]; W.head = [-4, lerp(-44, -14, k), 0]; W.hipTurn = [0, lerp(-10, 0, k), 0]; sunk = 0.05 * Math.sin(Math.PI * k);
-          if (a.s >= 1.05) { say('swing', { p: mid(), big: 0.7 }); to('turn'); }
+          if (a.s >= 0.8) { say('swing', { p: mid(), big: 0.7 }); to('turn'); }
         } else if (a.stage === 'go') {
           vel.set(0, 0, 0);
           if (a.s >= 0.24) {
@@ -1927,7 +1940,7 @@ export function createCarmilla({ air, world, ruin, fx, fire, scene, camera, walk
         if (a.stage === 'crouch') {
           faceT(10); snap = 14; const k = smooth(a.s, 0, 0.26);
           sunk = 0.36 * k; W.chest = [20 * k, 0, 0]; W.head = [-10 * k, 0, 0]; W.armR = { at: [-0.36, 0.9, -0.28 * k], bend: [-1, -0.2, -0.6] }; W.armL = { at: [0.36, 0.9, -0.28 * k], bend: [1, -0.2, -0.6] };
-          if (a.s >= 0.3) { fwdOf(yaw, fwd); vel.set(-fwd.x * 10.5, 9.8, -fwd.z * 10.5); grounded = false; body.ghost(); say('lunge', { p: me.pos.clone() }); to('flip'); }
+          if (a.s >= 0.2) { fwdOf(yaw, fwd); vel.set(-fwd.x * 10.5, 9.8, -fwd.z * 10.5); grounded = false; body.ghost(); say('lunge', { p: me.pos.clone() }); to('flip'); }
         } else if (a.stage === 'flip') {
           // (over backward, once, her knees drawn up, her arms thrown back over her head)
           const u = clamp(a.s / 0.64, 0, 1); snap = 24;
@@ -1959,7 +1972,7 @@ export function createCarmilla({ air, world, ruin, fx, fire, scene, camera, walk
           faceT(9); snap = 14; const k = smooth(a.s, 0, 0.35);
           W.armL = { at: [0.3, 1.5 + 0.4 * k, 0.1 - 0.2 * k], bend: [1, 0.1, -0.5] }; W.armR = { at: [-0.4, 1.0, -0.1], bend: [-1, -0.2, -0.6] }; W.chest = [-8 * k, -18 * k, 0]; W.head = [-4, 0, 0];
           if (j && j.t < j.tell - 0.14) tMid(j.at);
-          if (a.s >= 0.5) { say('lunge', { p: mid() }); to('throw'); }
+          if (a.s >= 0.36) { say('lunge', { p: mid() }); to('throw'); }
         } else if (a.stage === 'throw') {
           snap = 34; W.armL = { at: [0.14, 1.36, 0.8], bend: [1, -0.4, 0.1] }; W.armR = { at: [-0.46, 0.95, -0.2], bend: [-1, -0.2, -0.6] }; W.chest = [12, 16, 0];
           if (!a.done.tried && a.s >= 0.13) {
@@ -1971,9 +1984,9 @@ export function createCarmilla({ air, world, ruin, fx, fire, scene, camera, walk
           }
           if (a.s >= 0.5) { if (j && a.st.job === j) a.st.job = null; to('miss'); }
         } else if (a.stage === 'miss') {
-          snap = 7; sunk = 0.1; W.head = [10, 0, 0]; open = true; if (a.s >= 0.7) end(0.3);
+          snap = 7; sunk = 0.1; W.head = [10, 0, 0]; open = true; if (a.s >= 0.45) end(0.1);
         } else if (a.stage === 'done') {
-          snap = 8; const k = smooth(a.s, 0, 0.25) * (1 - smooth(a.s, 0.4, 0.6)); sunk = 0.12 * k; W.head = [6 * k, 0, 0]; if (a.s >= 0.6) end(0.3);
+          snap = 8; const k = smooth(a.s, 0, 0.18) * (1 - smooth(a.s, 0.25, 0.4)); sunk = 0.12 * k; W.head = [6 * k, 0, 0]; if (a.s >= 0.4) end(0.1);
         } else {
           if (!Pl.held || !j) { if (j && a.st.job === j) a.st.job = null; dropHeld(); end(0.3); break; }
           const m2 = () => tmp2.set(w.feet.x, w.feet.y + 1.0, w.feet.z);
@@ -2025,7 +2038,7 @@ export function createCarmilla({ air, world, ruin, fx, fire, scene, camera, walk
         if (a.stage === 'aim') {
           faceT(10); snap = 12; const k = smooth(a.s, 0, 0.3);
           W.armR = { at: [-0.5, 1.7, -0.3 * k], bend: [-1, 0.3, -0.5] }; W.armL = { at: [0.5, 1.7, -0.3 * k], bend: [1, 0.3, -0.5] }; W.chest = [-14 * k, 0, 0]; W.head = [10 * k, 0, 0];
-          if (a.s >= 0.42) { a.dir = V(T.x - me.pos.x, 0, T.z - me.pos.z); a.far = Math.min(36, a.dir.length() + 8); a.dir.normalize(); a.h0 = Math.max(flight.h, 2.5); a.gone = 0; was.copy(me.pos); body.ghost(); say('lunge', { p: me.pos.clone() }); to('go'); }
+          if (a.s >= 0.32) { a.dir = V(T.x - me.pos.x, 0, T.z - me.pos.z); a.far = Math.min(36, a.dir.length() + 8); a.dir.normalize(); a.h0 = Math.max(flight.h, 2.5); a.gone = 0; was.copy(me.pos); body.ghost(); say('lunge', { p: me.pos.clone() }); to('go'); }
         } else if (a.stage === 'go') {
           const sp = 32, u = clamp(a.gone / a.far, 0, 1); a.gone += sp * dt; snap = 40;
           vel.x = a.dir.x * sp; vel.z = a.dir.z * sp; yaw = Math.atan2(a.dir.x, a.dir.z);
@@ -2076,14 +2089,14 @@ export function createCarmilla({ air, world, ruin, fx, fire, scene, camera, walk
       // ---- the lunge: she draws back, a blade of blood in her hand, a lane told on the ground; and she is through them.
       // As the Court: three, one after another, each from where the last left her ----
       case 'lunge': {
-        if (a.stage === 'start') { a.n = phase2 && !a.few ? 3 : 1; a.i = 0; say('tell', { p: me.pos.clone() }); to('coil'); }
-        const coil = a.i === 0 ? (phase2 ? 0.5 : 0.56) : 0.4;
+        if (a.stage === 'start') { a.n = a.few ? 1 : phase2 ? 3 : 2; a.i = 0; say('tell', { p: me.pos.clone() }); to('coil'); }
+        const coil = a.i === 0 ? 0.36 : 0.28;
         if (a.stage === 'coil') {
           snap = 14; bladeWant = 1; emberWant = 1;
           const k = smooth(a.s, 0, coil * 0.6);
-          // (her aim follows them; a quarter of a second before she goes, it stops, and the lane is laid)
-          if (a.s < coil - 0.26) faceT(9);
-          else if (!a.done['lane' + a.i]) { a.done['lane' + a.i] = true; fwdOf(yaw, laneWay); a.far = clamp(d + 4, 7, 13); lane(me.pos, laneWay, a.far, 1.25, 0.26 + 0.36, 2.2); say('pin', { p: me.pos.clone() }); }
+          // (her aim follows them; a fifth of a second before she goes, it stops, and the lane is laid)
+          if (a.s < coil - 0.2) faceT(12);
+          else if (!a.done['lane' + a.i]) { a.done['lane' + a.i] = true; fwdOf(yaw, laneWay); a.far = clamp(d + 4, 7, 13); lane(me.pos, laneWay, a.far, 1.25, 0.2 + 0.36, 2.2); say('pin', { p: me.pos.clone() }); }
           sunk = 0.26 * k; W.armR = { at: [-0.34, 1.28, -0.28], bend: [-1, 0.1, -0.6] }; W.armL = { at: [0.12, 1.42, 0.5], bend: [1, -0.4, 0.2] }; W.chest = [6, -34 * k, 0]; W.hipTurn = [0, -14 * k, 0]; W.head = [0, 30 * k, 0];
           bladeAim = bladeTo.copy(laneWay.lengthSq() > 0.5 && a.done['lane' + a.i] ? laneWay : fwdOf(yaw, fwd));
           if (a.s >= coil) { a.hits = new Set(); was.copy(me.pos); a.gone = 0; say('lunge', { p: me.pos.clone() }); to('go'); }
@@ -2099,24 +2112,24 @@ export function createCarmilla({ air, world, ruin, fx, fire, scene, camera, walk
           if (a.gone >= a.far || a.s > 0.5) { vel.x *= 0.15; vel.z *= 0.15; a.i++; to('flourish'); }
         } else {
           // (a turn of her wrist, her back to them a moment: this is when she can be struck)
-          snap = 10; bladeWant = phase2 ? 1 : 1 - smooth(a.s, 0.15, 0.4); faceT(a.i < a.n ? 12 : 4);
+          snap = 10; bladeWant = phase2 ? 1 : 1 - smooth(a.s, 0.1, 0.28); faceT(a.i < a.n ? 14 : 6);
           W.armR = { at: [-0.5, 1.0, 0.2], bend: [-1, -0.4, -0.3] }; W.chest = [4, 0, 0];
-          if (a.s > (a.i < a.n ? 0.22 : phase2 ? 0.5 : 0.7)) { if (a.i < a.n && d < 22) { laneWay.set(0, 0, 0); to('coil'); } else end(0.15); }
+          if (a.s > (a.i < a.n ? 0.16 : 0.3)) { if (a.i < a.n && d < 22) { laneWay.set(0, 0, 0); to('coil'); } else end(0.15); }
         }
         break;
       }
       // ---- needles of blood: she lifts her hand; they hang over her shoulder, one, and another; and are thrown, one after another ----
       case 'needles': {
-        if (a.stage === 'start') { a.n = phase2 ? 8 : 5; a.hung = []; a.i = 0; say('tell', { p: me.pos.clone() }); to('raise'); }
+        if (a.stage === 'start') { a.n = a.few ? (phase2 ? 5 : 3) : phase2 ? 8 : 5; a.hung = []; a.i = 0; say('tell', { p: me.pos.clone() }); to('raise'); }
         faceT(7);
         const hangAt = (i, out) => bodyAt((i - (a.n - 1) / 2) * 0.42, 2.25 + 0.3 * Math.cos((i - (a.n - 1) / 2) * 0.5), -0.35, out);
         for (let i = 0; i < a.hung.length; i++) { const n = a.hung[i]; if (n?.hang) { hangAt(i, n.p); n.v.copy(tMid(tmp3)).sub(n.p).normalize(); } }
         if (a.stage === 'raise') {
           snap = 12; emberWant = 1; W.armL = { at: [0.34, 1.92, 0.08], bend: [1, 0.2, -0.5] }; W.chest = [-8, 10, 0]; W.head = [-8, 0, 0];
-          while (a.hung.length < a.n && a.s >= 0.12 + a.hung.length * 0.09) { const p = hangAt(a.hung.length, V()); a.hung.push(needles.add(p, V(0, 0, 1), { hang: true, hurt: phase2 ? 5 : 6 })); drops(p, 3, 2); say('needle', { p, big: 0.2 }); }
-          if (a.s >= 0.12 + a.n * 0.09 + 0.3) to('throw');
+          while (a.hung.length < a.n && a.s >= 0.08 + a.hung.length * 0.05) { const p = hangAt(a.hung.length, V()); a.hung.push(needles.add(p, V(0, 0, 1), { hang: true, hurt: phase2 ? 5 : 6 })); drops(p, 3, 2); say('needle', { p, big: 0.2 }); }
+          if (a.s >= 0.08 + a.n * 0.05 + 0.14) to('throw');
         } else if (a.stage === 'throw') {
-          snap = 36; emberWant = 1; const gap = phase2 ? 0.12 : 0.17;
+          snap = 36; emberWant = 1; const gap = phase2 ? 0.07 : 0.1;
           W.armL = { at: [0.16, 1.5, 0.66], bend: [1, -0.4, 0.1] }; W.chest = [8, -12, 0];
           while (a.i < a.n && a.s >= a.i * gap) {
             const n = a.hung[a.i]; a.i++;
@@ -2124,7 +2137,7 @@ export function createCarmilla({ air, world, ruin, fx, fire, scene, camera, walk
             const sp = 36, aim = lead(n.p.distanceTo(tMid(tmp3)) / sp, 0.65, V());
             n.hang = false; n.t = 0.2; n.life = 1.9; n.v.copy(aim).sub(n.p).normalize().multiplyScalar(sp); say('needle', { p: n.p.clone(), big: 0.6 });
           }
-          if (a.s >= a.n * gap + 0.35) end(0.2);
+          if (a.s >= a.n * gap + 0.12) end(0.1);
         }
         if (act !== a) for (const n of a.hung) if (n?.hang) n.on = false;
         break;
@@ -2132,11 +2145,11 @@ export function createCarmilla({ air, world, ruin, fx, fire, scene, camera, walk
       // ---- it rains: she lifts her hand; the ground about them is marked, round after round; and a spear falls on each ----
       case 'rain': {
         if (a.stage === 'start') {
-          a.n = phase2 ? 9 : 6; a.tell = 1.0; say('charge2', { p: me.pos.clone() }); to('raise');
+          a.n = a.few ? (phase2 ? 6 : 4) : phase2 ? 9 : 6; a.tell = 0.7; say('charge2', { p: me.pos.clone() }); to('raise');
           a.first = mark(T, 1.6, a.tell);
           const v0 = tVel(V()); v0.y = 0;
           for (let i = 0; i < a.n; i++) {
-            const when = a.tell + i * 0.13, own = i === 0;
+            const when = a.tell + i * 0.1, own = i === 0;
             const p = own ? null : V(T.x + v0.x * 0.6 * (i % 3) + rnd(4.6), 0, T.z + v0.z * 0.6 * (i % 3) + rnd(4.6));
             if (!own) later(i * 0.1, () => { if (act === a) mark(p, 1.5, when - i * 0.1); });
             later(when, () => {
@@ -2152,17 +2165,18 @@ export function createCarmilla({ air, world, ruin, fx, fire, scene, camera, walk
         faceT(5); snap = 9; emberWant = 1;
         // (the first of them is under whoever she is against: it follows, and then it stops)
         if (a.t < a.tell - 0.28) { moveMark(a.first, T); a.firstAt = T.clone(); }
-        const k = smooth(a.t, 0, 0.5), dn = smooth(a.t, a.tell, a.tell + 0.3);
+        const k = smooth(a.t, 0, 0.32), dn = smooth(a.t, a.tell, a.tell + 0.22);
         W.armR = { at: [-0.22, lerp(1.2, 2.02, k * (1 - dn)), 0.14], bend: [-1, 0.2, -0.5] }; W.head = [lerp(0, -22, k * (1 - dn)), 0, 0]; W.chest = [-8 * k * (1 - dn), 0, 0];
         if (a.t < a.tell && Math.random() < dt * 30) { body && drops(body.palmAt('R', tmp2).clone(), 1, 2); }
-        if (a.t >= a.tell + a.n * 0.13 + 0.3) end(0.2);
+        // (her hand is down as the first of them falls, and she goes on to the next thing: the rest fall the while)
+        if (a.t >= a.tell + 0.24) end(0.1);
         break;
       }
       // ---- she is mist, and somewhere else: beside them, or behind; and, near enough, her claws at once ----
       case 'mist': {
         if (a.stage === 'start') { vanish(); a.to = spot(Math.random() < 0.5 ? 'behind' : 'beside'); to('out'); }
-        if (a.stage === 'out') { vel.set(0, 0, 0); if (a.s >= 0.24) { appear(a.to); yaw = Math.atan2(T.x - me.pos.x, T.z - me.pos.z); to('in'); } }
-        else { faceT(12); W.chest = [6, 0, 0]; if (a.s >= 0.3) { if (flatTo(foe) < 4.6 && Math.random() < 0.65 && !still) { begin('claws', { stage: 'start' }); break; } end(0.1); } }
+        if (a.stage === 'out') { vel.set(0, 0, 0); if (a.s >= 0.18) { appear(a.to); yaw = Math.atan2(T.x - me.pos.x, T.z - me.pos.z); to('in'); } }
+        else { faceT(12); W.chest = [6, 0, 0]; if (a.s >= 0.16) { if (flatTo(foe) < 4.6 && Math.random() < 0.75 && !still && !comboQ.length) { begin('claws', { stage: 'start' }); break; } end(0.1); } }
         break;
       }
       // ---- brought to half: the Crimson Court. Blood goes up round her; the blade is in her hand, and stays ----
@@ -2200,7 +2214,7 @@ export function createCarmilla({ air, world, ruin, fx, fire, scene, camera, walk
           if (a.s >= a.until) {
             if (a.i >= a.n) { if (a.few) { if (!streams.some((x) => x.job)) end(0.2); break; } to('all'); break; }
             // (one after another, and the next reared before the last has fallen: there are always two of them up)
-            const st = streams.find((x) => !x.job && !x.root && !x.gone), tell = a.i === 0 ? 0.44 : Math.max(0.26, 0.4 * Math.pow(0.9, a.i));
+            const st = streams.find((x) => !x.job && !x.root && !x.gone), tell = a.i === 0 ? 0.38 : Math.max(0.22, 0.34 * Math.pow(0.9, a.i));
             if (!st) { a.until = a.s + 0.04; break; }
             st.job = lashJob(T, tell, 5, 1.45); a.cur = st; a.until = a.s + tell * 0.5; a.i++;
             say('needle', { p: mid(), big: 0.5 });
@@ -2226,8 +2240,8 @@ export function createCarmilla({ air, world, ruin, fx, fire, scene, camera, walk
         const jb = a.cur?.job, fired = jb && jb.t >= jb.tell;
         W.armL = { at: [0.08, 1.42, fired ? 0.66 : 0.5], bend: [1, -0.6, 0.1] }; W.armR = { at: [-0.4, 1.0, -0.16], bend: [-1, -0.2, -0.6] }; W.chest = [fired ? 10 : 2, 16, 0]; W.hipTurn = [0, 8, 0];
         if (a.s >= a.next && a.i < (a.few ? 2 : 5)) {
-          const tell = [0.42, 0.32, 0.28, 0.25, 0.22][a.i], st = streams.find((x) => !x.job && !x.root && !x.gone) ?? streams[(a.i * 3 + 1) % SN];
-          st.job = { kind: 'spear', t: 0, tell, dir: fwdOf(yaw, V()), end: V(), hurt: 8, locked: false, curl: rnd(1.8) }; a.cur = st; a.next = a.s + tell + 0.1; a.i++;
+          const tell = [0.36, 0.28, 0.24, 0.21, 0.19][a.i], st = streams.find((x) => !x.job && !x.root && !x.gone) ?? streams[(a.i * 3 + 1) % SN];
+          st.job = { kind: 'spear', t: 0, tell, dir: fwdOf(yaw, V()), end: V(), hurt: 8, locked: false, curl: rnd(1.8) }; a.cur = st; a.next = a.s + tell + 0.06; a.i++;
           say('needle', { p: mid(), big: 0.7 });
         }
         if (jb && !jb.locked) {
@@ -2263,15 +2277,15 @@ export function createCarmilla({ air, world, ruin, fx, fire, scene, camera, walk
       }
       // ---- she is behind them in mist, and bites: told under them (the mark follows, and stops); what she takes mends her ----
       case 'bite': {
-        if (a.stage === 'start') { vanish(); a.mk = mark(T, 1.8, 0.82); say('tell', { p: T.clone() }); a.at = T.clone(); to('out'); }
-        if (a.t < 0.55) { moveMark(a.mk, T); a.at.copy(T); }
+        if (a.stage === 'start') { vanish(); a.mk = mark(T, 1.8, 0.64); say('tell', { p: T.clone() }); a.at = T.clone(); to('out'); }
+        if (a.t < 0.42) { moveMark(a.mk, T); a.at.copy(T); }
         if (a.stage === 'out') {
           vel.set(0, 0, 0);
-          if (a.s >= 0.42) { const b = tYaw() + Math.PI, p = V(T.x + Math.sin(b) * 1.5, 0, T.z + Math.cos(b) * 1.5); appear(standable(p.x, p.z) ? p : spot('behind')); yaw = Math.atan2(T.x - me.pos.x, T.z - me.pos.z); to('reach'); }
+          if (a.s >= 0.3) { const b = tYaw() + Math.PI, p = V(T.x + Math.sin(b) * 1.5, 0, T.z + Math.cos(b) * 1.5); appear(standable(p.x, p.z) ? p : spot('behind')); yaw = Math.atan2(T.x - me.pos.x, T.z - me.pos.z); to('reach'); }
         } else if (a.stage === 'reach') {
-          snap = 16; emberWant = 1; if (a.t < 0.55) faceT(14);
+          snap = 20; emberWant = 1; if (a.t < 0.42) faceT(14);
           W.armR = { at: [-0.16, 1.5, 0.5], bend: [-1, -0.3, -0.2] }; W.armL = { at: [0.3, 1.2, 0.42], bend: [1, -0.4, -0.2] }; W.head = [-10, 0, 6]; W.chest = [-6, 8, 0];
-          if (a.t >= 0.82) {
+          if (a.t >= 0.64) {
             const c = V(a.at.x, a.at.y + 1, a.at.z), hit = entities.harm({ kind: 'blow', phenomenon: 'blood', at: c, r: 1.9, amount: 14, dir: fwdOf(yaw, V()), push: 11, lift: 4, from: me, falloff: false });
             if (hit.length) {
               life = Math.min(lifeMax, life + lifeMax * 0.025 * hit.length); hud?.fed(true); later(0.4, () => hud?.fed(false));
@@ -2280,7 +2294,7 @@ export function createCarmilla({ air, world, ruin, fx, fire, scene, camera, walk
           }
         } else {
           snap = 30; W.armR = { at: [-0.12, 1.46, 0.5], bend: [-1, -0.5, 0] }; W.armL = { at: [0.22, 1.18, 0.46], bend: [1, -0.5, 0] }; W.head = [16, 0, 8]; W.chest = [14, 6, 0];
-          if (a.s > 0.5) end(0.2);
+          if (a.s > 0.3) end(0.1);
         }
         break;
       }
@@ -2321,7 +2335,7 @@ export function createCarmilla({ air, world, ruin, fx, fire, scene, camera, walk
           // (as the Court: she is mist, and is the nearest of them)
           let best = -1, bd = 1e9; for (const x of D) { if (!x.alive || x.st || x.fade < 0.5) continue; const far2 = Math.hypot(x.at.x - me.pos.x, x.at.z - me.pos.z); if (far2 < bd) { bd = far2; best = x.i; } }
           if (best < 0) { end(0.2); break; }
-          vanish(); dom.her = best; a.next = 0.9 + 1.2 * Math.random(); a.tries = 0; to('hidden');
+          vanish(); dom.her = best; a.next = 0.35 + 0.5 * Math.random(); a.tries = 0; to('hidden');
         }
         if (a.stage === 'hall') {
           // (the hall going up about them: from behind whoever she is against and over them, the two of them small in it)
@@ -2384,15 +2398,16 @@ export function createCarmilla({ air, world, ruin, fx, fire, scene, camera, walk
           }
           const her1 = D[dom.her], d1 = Math.hypot(her1.at.x - T.x, her1.at.z - T.z);
           if (a.next <= 0 && dom.moving <= 0 && d1 < 17 && d1 > 2.5 && foe === you && !you.felled && her1.st === 0) {
-            stab(dom.her, { tell: 0.8, hers: true });
+            a.tl = phase2 ? 0.55 : 0.8; stab(dom.her, { tell: a.tl, hers: true });
             // (as the Court: two of the others come at them with her)
-            if (phase2) { let n = 0; for (const x of D) if (n < 2 && x.alive && !x.st && x.i !== dom.her && Math.hypot(x.at.x - T.x, x.at.z - T.z) < 13) { stab(x.i, { tell: 0.8, hurt: 7 }); n++; } }
-            a.mk = mark(T, 1.3, 0.8); a.at = T.clone(); to('step');
+            if (phase2) { let n = 0; for (const x of D) if (n < 2 && x.alive && !x.st && x.i !== dom.her && Math.hypot(x.at.x - T.x, x.at.z - T.z) < 13) { stab(x.i, { tell: a.tl, hurt: 7 }); n++; } }
+            a.mk = mark(T, 1.3, a.tl); a.at = T.clone(); to('step');
           }
         } else if (a.stage === 'step') {
           goneWant = 1; me.solid = false; me.pos.copy(her.at); yaw = her.yaw; vel.set(0, 0, 0);
-          if (a.s < 0.54) { moveMark(a.mk, T); a.at.copy(T); }
-          if (a.s >= 0.8) {
+          const tl = a.tl ?? 0.8;
+          if (a.s < tl - 0.26) { moveMark(a.mk, T); a.at.copy(T); }
+          if (a.s >= tl) {
             // (and it is she: the cloak thrown off, bats out of it; there, plainly, all of her at once. And how she will
             // come is told now: a lane, or, close, a ring about her)
             const hd = D[dom.her]; me.pos.copy(hd.at); hd.fade = 0; goneWant = 0; gone = 0; me.solid = true; settleFeet(); body.settle();
@@ -2410,7 +2425,7 @@ export function createCarmilla({ air, world, ruin, fx, fire, scene, camera, walk
           if (a.s >= 0.32) { a.hits = new Set(); was.copy(me.pos); a.gone = 0; say(a.spin ? 'swing' : 'lunge', { p: me.pos.clone(), big: 0.9 }); to(a.spin ? 'spin' : 'thrust'); }
         } else if (a.stage === 'spin') {
           // (close: her claws, all the way round)
-          snap = 44; emberWant = 1; const u = clamp(a.s / 0.34, 0, 1); yaw += dt * (TAU / 0.34) * (u < 1 ? 1 : 0);
+          snap = 44; emberWant = 1; const u = clamp(a.s / 0.28, 0, 1); yaw += dt * (TAU / 0.28) * (u < 1 ? 1 : 0);
           W.armR = { at: [-0.7, 1.02, 0.22], bend: [-1, -0.5, -0.2] }; W.armL = { at: [0.2, 1.72, 0.12], bend: [1, 0.3, -0.5] }; W.chest = [8, 0, -6]; W.head = [-4, 30, 0];
           if (!a.done.all && a.s > 0.13) { a.done.all = true; const c = mid(V()), hit = entities.harm({ kind: 'blow', phenomenon: 'masquerade', at: c, r: 3.2, amount: phase2 ? 13 : 11, push: 13, lift: 4, from: me, falloff: false }); if (hit.length) { drops(c, 18, 9); shake = Math.max(shake, 0.5); instant(c, 0.08, 0.8, toFoe(), 0.9); say('hit', { p: c.clone() }); } body.ghost(); }
           if (a.s >= 0.4) to('curtsey');
@@ -2427,10 +2442,10 @@ export function createCarmilla({ air, world, ruin, fx, fire, scene, camera, walk
         } else if (a.stage === 'curtsey') {
           // (a curtsey to them, her blade down: she is to be struck now, if at all)
           faceT(5); snap = 8; bladeWant = 1 - smooth(a.s, 0.3, 0.7);
-          const k = smooth(a.s, 0.1, 0.5) * (1 - smooth(a.s, 0.85, 1.15));
+          const cs = phase2 ? 0.55 : 1, k = smooth(a.s, 0.1 * cs, 0.5 * cs) * (1 - smooth(a.s, 0.85 * cs, 1.15 * cs));
           sunk = 0.3 * k; W.head = [16 * k, 0, 0]; W.chest = [8 * k, 0, 0]; W.armR = { at: [-0.46, 0.84, 0.16], bend: [-1, -0.2, -0.6] }; W.armL = { at: [0.4, 0.86, 0.02], bend: [1, -0.2, -0.6] };
           // (under the Court's night that is the end of it: what she does next, she does; in her hall she is another of them)
-          if (a.s >= (phase2 ? 0.95 : 1.3)) { if (dom.open) end(0.15); else { vanish(); to('melt'); } }
+          if (a.s >= (phase2 ? 0.62 : 1.3)) { if (dom.open) end(0.1); else { vanish(); to('melt'); } }
         } else if (a.stage === 'melt') {
           vel.set(0, 0, 0);
           if (a.s >= 0.25) {
@@ -2463,12 +2478,12 @@ export function createCarmilla({ air, world, ruin, fx, fire, scene, camera, walk
     snap = 9; sunk = 0; bladeAim = null; bladeWant = 0; maskWant = 0; leanOn = false; orbWant = 0; orbMelt = 0;
     if (!phase2) {
       // (upright, her chin up; one hand at her waist, the other loose at her side, its fingers a little open)
-      W.hips = [0.006 * s * going, -0.012 * going, 0]; W.hipTurn = [0, 3 * s * going, 0]; W.spine = [-2, 0, 0]; W.chest = [-3 + 0.7 * br, -3 * s * going, 0]; W.neck = [-2, 0, 0]; W.head = [-5, 0, 0];
+      W.hips = [0.006 * s * going, -0.012 * going, 0]; W.hipTurn = [0, 3 * s * going, 0]; W.spine = [-2, 0, 0]; W.chest = [-3 + 0.7 * br + 9 * Math.min(1, going), -3 * s * going, 0]; W.neck = [-2, 0, 0]; W.head = [-5 - 5 * Math.min(1, going), 0, 0];
       W.armR = { at: [-0.3, 0.86 + 0.006 * br, 0.1 + 0.06 * s * going], bend: [-1, -0.5, -0.5] }; W.armL = { at: [0.1, 1.08 + 0.004 * br, 0.2], bend: [1, -0.5, -0.3] };
       feetAt = [[0.09, 0.03], [-0.09, -0.04]];
     } else {
       // (her hands empty, one at her waist; aloft, her cup held before her in her left hand, at the height of her breast)
-      W.hips = [0.01 * s * going, -0.03 - 0.03 * going, 0]; W.hipTurn = [0, 5 * s * going, 0]; W.spine = [0, 0, 0]; W.chest = [2 + 0.9 * br, -10 - 6 * s * going, 0]; W.neck = [-2, 0, 0]; W.head = [-6, 8, 0];
+      W.hips = [0.01 * s * going, -0.03 - 0.03 * going, 0]; W.hipTurn = [0, 5 * s * going, 0]; W.spine = [0, 0, 0]; W.chest = [2 + 0.9 * br + 8 * Math.min(1, going), -10 - 6 * s * going, 0]; W.neck = [-2, 0, 0]; W.head = [-6 - 4 * Math.min(1, going), 8, 0];
       W.armR = { at: [-0.34, 0.9 + 0.01 * br, 0.16], bend: [-1, -0.4, -0.5] }; W.armL = flight.on ? { at: [0.2, 1.24 + 0.012 * br, 0.3], bend: [1, -0.7, -0.2] } : { at: [0.12, 1.06 + 0.004 * br, 0.2], bend: [1, -0.5, -0.3] };
       if (flight.on) { W.chest = [-6 + 0.9 * br, -6, 0]; W.head = [4, 6, 0]; W.hips = [0, 0, 0]; }
       feetAt = [[0.1, 0.1], [-0.1, -0.12]];
@@ -2884,12 +2899,12 @@ export function createCarmilla({ air, world, ruin, fx, fire, scene, camera, walk
     if (!act && still) yaw += wrap(Math.atan2(T.x - me.pos.x, T.z - me.pos.z) - yaw) * Math.min(1, dt * 6);
     else if (!act) {
       idleFor -= dt;
-      // (between one thing and the next: she turns to them, and comes on; as she is first, at her ease; as the Court, quickly)
+      // (between one thing and the next: she turns to them, and comes on, quickly, as she is first and as the Court)
       yaw += wrap(Math.atan2(T.x - me.pos.x, T.z - me.pos.z) - yaw) * Math.min(1, dt * 7);
       // (aloft she keeps her distance from them, and goes slowly round them)
       if (flight.on) { const want = d < 10 ? -1 : d > 16 ? 1 : 0; fwdOf(yaw, fwd); leftOf(yaw, side); vel.x += (fwd.x * want * 4.5 + side.x * 1.7 * Math.sin(t * 0.4) - vel.x) * Math.min(1, dt * 2); vel.z += (fwd.z * want * 4.5 + side.z * 1.7 * Math.sin(t * 0.4) - vel.z) * Math.min(1, dt * 2); }
-      else if (phase2 ? d > 3.4 : d > 5) walkToward(T, phase2 ? GLIDE : WALK, dt);
-      if (idleFor <= 0 && (grounded || flight.on)) { idleFor = phase2 ? 0.15 + 0.2 * Math.random() : 0.35 + 0.4 * Math.random(); choose(); }
+      else if (d > 3.2) walkToward(T, phase2 ? GLIDE : WALK, dt);
+      if (idleFor <= 0 && (grounded || flight.on)) { idleFor = 0.1 + 0.12 * Math.random(); choose(); }
     }
     if (act) actFrame(dt);
     flight.h += (flight.hWant - flight.h) * Math.min(1, dt * (flight.hWant > flight.h ? 2.4 : 3)); if (!flight.on && flight.h < 0.08) flight.h = 0;
