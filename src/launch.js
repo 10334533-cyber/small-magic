@@ -29,7 +29,7 @@ function ask() {
     let map0 = last.map; try { map0 ??= localStorage.getItem('small-magic.map'); } catch { /* nothing kept */ }
     let mode = null, boss = null, copied = null;
     const BACK = { do: 'back', text: 'Back' };
-    // (how fast each of the five was brought down, on Patch: boards.js. `board`: whose page is open)
+    // (how well each of the five was brought down, on Patch: boards.js. `board`: whose page is open)
     const boards = createBoards(), drawn = () => menu.draw();
     let board = null;
     const set = () => keep('small-magic.settings', SET);
@@ -48,7 +48,7 @@ function ask() {
       }),
       // (Mahoraga brought down is theirs, and it is kept: said of him here)
       boss: () => ({ title: 'Fight a boss', text: '<p>Choose a boss</p>', lines: [...BOSSES.map(([k, text, value]) => ({ do: 'foe', foe: k, text, value: (k === 'mahoraga' && kept('small-magic.mahoraga', {}).tamed ? 'beaten · he fights at your side' : value) + boardLine(boards, k, drawn), on: k === last.boss })), { do: 'boards', text: 'Leaderboards' }, BACK] }),
-      boards: () => ({ title: 'Leaderboards', text: '<p>The fastest wins over each boss</p>', lines: [...BOSSES.map(([k, text]) => { const v = boards.look(k, drawn); return { do: 'board', boss: k, text, value: v ? (v.total === 1 ? '1 player' : `${v.total} players`) : '' }; }), BACK] }),
+      boards: () => ({ title: 'Leaderboards', text: '<p>The best wins over each boss</p>', lines: [...BOSSES.map(([k, text]) => { const v = boards.look(k, drawn); return { do: 'board', boss: k, text, value: v ? (v.total === 1 ? '1 player' : `${v.total} players`) : '' }; }), BACK] }),
       board: () => boardPage(boards, board, BOSSES.find(([k]) => k === board)?.[1] ?? '', drawn),
       where: () => ({
         title: mode === 'boss' ? BOSSES.find(([k]) => k === boss)?.[1] ?? '' : mode === 'rival' ? 'Rival' : 'Sandbox', text: '<p>Choose a map</p>',

@@ -698,18 +698,22 @@ Object.assign(WORDS, {
   'Let go: it shuts and throws everything back down.': 'Suelta: se cierra y lo arroja todo de vuelta al suelo.',
 });
 
-// ---- the boards of the five: who has won each fight fastest, on Patch (boards.js) ----
+// ---- the boards of the five: who has won each fight best, on Patch (boards.js) ----
 Object.assign(WORDS, {
   'Leaderboard': 'Clasificación',
   'Leaderboards': 'Clasificaciones',
-  'The fastest wins over each boss': 'Las victorias más rápidas contra cada jefe',
+  'The best wins over each boss': 'Las mejores victorias contra cada jefe',
   'Reading the board…': 'Leyendo la clasificación…',
   'The board could not be read just now': 'No se pudo leer la clasificación ahora',
   'No one has won this fight on Patch yet': 'Nadie ha ganado este combate en Patch todavía',
   'Leaderboards appear when playing on Patch': 'Las clasificaciones aparecen al jugar en Patch',
-  'Sign in with Patch to post your time': 'Inicia sesión en Patch para publicar tu tiempo',
-  'Posting your time…': 'Publicando tu tiempo…',
-  'Your time could not be posted just now': 'No se pudo publicar tu tiempo ahora',
+  'Sign in with Patch to post your score': 'Inicia sesión en Patch para publicar tu puntuación',
+  'Posting your score…': 'Publicando tu puntuación…',
+  'Your score could not be posted just now': 'No se pudo publicar tu puntuación ahora',
+  'Player': 'Jugador', 'Grade': 'Nota', 'Score': 'Puntos', 'Life lost': 'Vida perdida', 'Hits': 'Golpes',
+  'with Mahoraga': 'con Mahoraga',
+  'Score out of 1000': 'Puntuación sobre 1000', '200 for the win': '200 por la victoria', 'up to 400 for life kept': 'hasta 400 por la vida conservada', 'up to 400 for speed': 'hasta 400 por la rapidez',
+  'half of both with Mahoraga at your side': 'la mitad de ambas con Mahoraga a tu lado',
   'a new best': 'nuevo récord',
   '1 player has won this fight': '1 jugador ha ganado este combate',
   '1 player': '1 jugador',
@@ -717,10 +721,16 @@ Object.assign(WORDS, {
 
 /** What has a number or a name in it: [what it looks like, what it is said as (m: what was found; t: says a piece)]. */
 export const RULES = [
-  [/^You won in (\S+)$/, (m) => `Has ganado en ${m[1]}`],
-  [/^your best is (\S+)$/, (m) => `tu mejor tiempo es ${m[1]}`],
-  [/^Your best: (\S+)$/, (m) => `Tu mejor tiempo: ${m[1]}`],
-  [/^best (\S+)$/, (m) => `mejor ${m[1]}`],
+  [/^(\d+) points$/, (m) => `${m[1]} puntos`],
+  [/^your best is (\d+)$/, (m) => `tu récord es ${m[1]}`],
+  [/^Your best: (\d+) \(([SABCD])\)$/, (m) => `Tu récord: ${m[1]} (${m[2]})`],
+  [/^best (\d+) \(([SABCD])\)$/, (m) => `récord ${m[1]} (${m[2]})`],
+  [/^Time (\d+:\d\d\.\d)$/, (m) => `Tiempo ${m[1]}`],
+  [/^Life lost (\d+)%$/, (m) => `Vida perdida ${m[1]} %`],
+  [/^Hits taken (\d+)$/, (m) => `Golpes recibidos ${m[1]}`],
+  [/^Victory (\d+)$/, (m) => `Victoria ${m[1]}`],
+  [/^Life kept (\d+)$/, (m) => `Vida conservada ${m[1]}`],
+  [/^Speed (\d+)$/, (m) => `Rapidez ${m[1]}`],
   [/^#(\d+) of (\d+) players?$/, (m) => `n.º ${m[1]} de ${m[2]} jugadores`],
   [/^(\d+) players have won this fight$/, (m) => `${m[1]} jugadores han ganado este combate`],
   [/^(\d+) players$/, (m) => `${m[1]} jugadores`],

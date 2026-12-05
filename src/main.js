@@ -75,7 +75,7 @@ import { createCarmilla } from './carmilla.js';
 import { createBook } from './book.js';
 import { CITY, PLACE, VALE, goTo } from './place.js';
 import { COFFEE, CREDITS, NAME, coffeePage, copyLink, followPage } from './about.js';
-import { createBoards, boardPage, clock as written } from './boards.js';
+import { createBoards, boardPage, wonText as wonSaid } from './boards.js';
 import { createPerf } from './perf.js';
 import release from '../patch.json';
 
@@ -480,8 +480,8 @@ cleave?.onCut((sheet) => {
 // (and Lize the same way, while she is out and he is not)
 // (the one chosen on the way in: called for them, his words said through, as soon as the game is begun; and when he is
 // gone again, however it went, they are asked what next: `fightOver`, set where the menu is made)
-const foe = { who: MODE === 'boss' ? ({ mahoraga: mahoraga?.wild, lize, king, briar, carmilla })[BOSS] ?? null : null, call: true, met: false, wait: 0, mine: false, took: 0 };
-// (how fast each of the five was brought down, kept on Patch: boards.js. `won`: the fight just won, for the page that
+const foe = { who: MODE === 'boss' ? ({ mahoraga: mahoraga?.wild, lize, king, briar, carmilla })[BOSS] ?? null : null, call: true, met: false, wait: 0, mine: false, took: 0, lost: 0, lifeWas: -1, hits0: -1, ally: false };
+// (how well each of the five was brought down, kept on Patch: boards.js. `won`: the fight just won, for the page that
 // asks what next; `boardDrawn`: that page drawn again when a board has answered, set where the menu is made)
 const boards = createBoards();
 let won = null, boardDrawn = null;
@@ -503,11 +503,26 @@ function foeFrame(dt, slowed) {
   if (foe.call) { if (ph === 'idle' || ph === 'ritual' || ph === 'fizzle') { foe.mine = true; F.hold(true, slowed, dt, walker.feet, walker.yaw); foe.mine = false; } else { foe.call = false; foe.met = true; } }
   else if (foe.met && ph === 'idle') { foe.met = false; foe.wait = 2.2; }
   if (foe.wait > 0) { foe.wait -= dt; if (foe.wait <= 0) fightOver?.(); }
-  // (how long the fight takes, in the time whoever plays lives through, from its first instant to the fall of the one
-  // fought: kept if it is their fastest, and their best posted to that one's board)
-  if (ph === 'fight') foe.took += dt;
-  else if (ph === 'fall') { if (foe.took > 0) { const took = foe.took; foe.took = 0; won = { time: Math.round(took * 10) / 10, better: false, state: 'posting' }; boards.won(BOSS, took, () => boardDrawn?.()).then((r) => { won = r; boardDrawn?.(); }); } }
-  else foe.took = 0;
+  // (what the fight costs, from its first instant to the fall of the one fought: how long it takes, in the time
+  // whoever plays lives through; how much of their life they lose, in whole bars of it (it is three times as long
+  // against some, and comes back out of harm's way: each loss is counted as the part of the bar it was); how many
+  // blows reach them; and whether Mahoraga was ever at their side. Scored at the fall (boards.js), kept if it is
+  // their best, and their best posted to that one's board)
+  if (ph === 'fight') {
+    foe.took += dt;
+    const k = player.life / player.most;
+    if (foe.lifeWas >= 0 && k < foe.lifeWas) foe.lost += foe.lifeWas - k;
+    foe.lifeWas = k;
+    if (foe.hits0 < 0) foe.hits0 = player.hits;
+    if (BOSS !== 'mahoraga' && mahoraga?.ally?.phase === 'ally') foe.ally = true;
+  } else if (ph === 'fall') {
+    if (foe.took > 0) {
+      const run = { time: foe.took, lost: foe.lost, hits: foe.hits0 < 0 ? 0 : player.hits - foe.hits0, ally: foe.ally };
+      foe.took = 0;
+      won = { ...boards.tell(BOSS, run), better: false, state: 'posting' };
+      boards.won(BOSS, run, () => boardDrawn?.()).then((r) => { won = r; boardDrawn?.(); });
+    }
+  } else { foe.took = 0; foe.lost = 0; foe.lifeWas = -1; foe.hits0 = -1; foe.ally = false; }
 }
 const bossOf = () => (mahoraga?.entity?.alive ? mahoraga : lize?.entity?.alive ? lize : king?.entity?.alive ? king : briar?.entity?.alive ? briar : carmilla?.entity?.alive ? carmilla : null);
 const mhOut = () => Boolean(bossOf());
@@ -1607,7 +1622,7 @@ if (!capture) {
     // (the one chosen on the way in has been fought, and is gone: again, or stay in the place, or leave)
     after: () => ({
       title: 'The fight is over', esc: 'resume', text: wonText(),
-      lines: [{ do: 'again', text: `Call ${SPELLS.find((x) => x.key === BOSS)?.name ?? 'him'} again` }, won?.state === 'guest' && { do: 'signin', text: 'Sign in with Patch to post your time' }, boards.has(BOSS) && { do: 'board', text: 'Leaderboard' }, { do: 'resume', text: 'Stay here' }, { do: 'leave', text: 'Leave to the title' }],
+      lines: [{ do: 'again', text: `Call ${SPELLS.find((x) => x.key === BOSS)?.name ?? 'him'} again` }, won?.state === 'guest' && { do: 'signin', text: 'Sign in with Patch to post your score' }, boards.has(BOSS) && { do: 'board', text: 'Leaderboard' }, { do: 'resume', text: 'Stay here' }, { do: 'leave', text: 'Leave to the title' }],
       after: yours(),
     }),
     credits: () => ({
@@ -1634,14 +1649,9 @@ if (!capture) {
     if (net) net.state.why = null;
     toTitle('main');
   };
-  // (the fight just won, as the page that asks what next says it: how long it took, and where that stands)
+  // (the fight just won, as the page that asks what next says it: its grade, what it was made of, where it stands)
   let boardBack = 'pause';
-  const wonText = () => {
-    if (!won) return '';
-    const best = boards.best(BOSS), v = boards.look(BOSS, () => boardDrawn?.());
-    const said = won.state === 'posting' ? 'Posting your time\u2026' : won.state === 'offline' ? 'Leaderboards appear when playing on Patch' : won.state === 'failed' ? 'Your time could not be posted just now' : won.state === 'posted' && v?.mine ? `#${v.mine.rank} of ${v.total} players` : '';
-    return `<p>You won in ${written(won.time)}${won.better ? ' \u00b7 a new best' : best !== null && won.state !== 'unkept' ? ` \u00b7 your best is ${written(best)}` : ''}</p>${said ? `<p class="small">${said}</p>` : ''}`;
-  };
+  const wonText = () => wonSaid(boards, BOSS, won, () => boardDrawn?.());
   const menu = !testing ? createMenu({
     root: lobby, name: `<span class="logo" role="img" aria-label="${NAME}"></span>`, under: duel ? 'a duel of wizards' : 'spells, a rival, and five bosses', pages,
     hear: (what, l) => { if (l?.do !== 'menus') sound?.cue('menu', { set: SET.menu, what: what === 'choose' && ['practise', 'friend', 'quick'].includes(l?.do) ? 'start' : what }); },

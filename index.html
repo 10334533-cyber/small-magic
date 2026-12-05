@@ -68,8 +68,19 @@
       :is(#lobby, #launch) .list + p { margin-top: 2.4vh; }
       :is(#lobby, #launch) .keys { display: grid; grid-template-columns: max-content max-content; gap: 0.9vh 3.4vh; margin: 0 0 3vh 4.4vh; font-size: 2vh; letter-spacing: 0.04em; text-shadow: 0 0.2vh 1.2vh rgba(10, 7, 22, 0.9); }
       :is(#lobby, #launch) .keys i { font-style: normal; color: #f4dca6; }
-      /* (a board: who has won a fight fastest. Place, name, time; whoever plays' own row lit) */
-      :is(#lobby, #launch) .board { display: grid; grid-template-columns: max-content minmax(18vh, max-content) max-content; gap: 0.75vh 3.2vh; margin: 0 0 2.2vh 4.4vh; font-size: 2.1vh; letter-spacing: 0.04em; text-shadow: 0 0.2vh 1.2vh rgba(10, 7, 22, 0.9); }
+      /* (a board: who has won a fight best. Place, name, grade, score, time, life lost, blows taken, under a row of
+         what each is; whoever plays' own row lit. And a grade, wherever one is drawn: a letter in its own colour) */
+      :is(#lobby, #launch) .board { display: grid; grid-template-columns: max-content minmax(16vh, max-content) repeat(5, max-content); align-items: baseline; gap: 0.75vh 2.6vh; margin: 0 0 2.2vh 4.4vh; font-size: 2.1vh; letter-spacing: 0.04em; text-shadow: 0 0.2vh 1.2vh rgba(10, 7, 22, 0.9); }
+      :is(#lobby, #launch) .board .h { font-size: 1.35vh; letter-spacing: 0.22em; text-transform: uppercase; color: #f1d9a4; opacity: 0.6; padding-bottom: 0.3vh; }
+      :is(#lobby, #launch) .board u { text-decoration: none; }
+      :is(#lobby, #launch) .board small { font-size: 1.35vh; letter-spacing: 0.12em; opacity: 0.6; margin-left: 1.2vh; }
+      :is(#lobby, #launch) .board em { text-align: center; font-style: normal; }
+      :is(#lobby, #launch) .g { font-style: normal; font-weight: bold; letter-spacing: 0; }
+      :is(#lobby, #launch) .g-S { color: #ffd76a; text-shadow: 0 0 1.4vh rgba(255, 200, 90, 0.75), 0 0.2vh 1.2vh rgba(10, 7, 22, 0.9); }
+      :is(#lobby, #launch) .g-A { color: #b8f0c0; } :is(#lobby, #launch) .g-B { color: #a9d4ff; } :is(#lobby, #launch) .g-C { color: #e6d3b8; } :is(#lobby, #launch) .g-D { color: #c9a7a0; }
+      :is(#lobby, #launch) .won { display: flex; align-items: center; gap: 2.4vh; }
+      :is(#lobby, #launch) .won .g { font-size: 7.2vh; line-height: 1; }
+      :is(#lobby, #launch) .won span { font-size: 2.9vh; }
       :is(#lobby, #launch) .board i { font-style: normal; text-align: right; color: #f4dca6; opacity: 0.85; }
       :is(#lobby, #launch) .board b { font-weight: normal; font-variant-numeric: tabular-nums; text-align: right; }
       :is(#lobby, #launch) .board .me { color: #ffe2a0; opacity: 1; text-shadow: 0 0 1.2vh rgba(255, 200, 110, 0.6), 0 0.2vh 1.2vh rgba(10, 7, 22, 0.9); }

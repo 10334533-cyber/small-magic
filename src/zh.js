@@ -322,18 +322,22 @@ Object.assign(WORDS, {
   'Let go: it shuts and throws everything back down.': '松开：它闭合，并把一切扔回地面。',
 });
 
-// ---- the boards of the five: who has won each fight fastest, on Patch (boards.js) ----
+// ---- the boards of the five: who has won each fight best, on Patch (boards.js) ----
 Object.assign(WORDS, {
   'Leaderboard': '排行榜',
   'Leaderboards': '排行榜',
-  'The fastest wins over each boss': '每位首领的最快通关',
+  'The best wins over each boss': '每位首领的最佳通关',
   'Reading the board…': '正在读取排行榜……',
   'The board could not be read just now': '暂时无法读取排行榜',
   'No one has won this fight on Patch yet': 'Patch 上还没有人赢下这场战斗',
   'Leaderboards appear when playing on Patch': '在 Patch 上游玩时才会显示排行榜',
-  'Sign in with Patch to post your time': '登录 Patch 以上传你的成绩',
-  'Posting your time…': '正在上传你的成绩……',
-  'Your time could not be posted just now': '暂时无法上传你的成绩',
+  'Sign in with Patch to post your score': '登录 Patch 以上传你的分数',
+  'Posting your score…': '正在上传你的分数……',
+  'Your score could not be posted just now': '暂时无法上传你的分数',
+  'Player': '玩家', 'Grade': '评级', 'Score': '分数', 'Life lost': '损失生命', 'Hits': '受击',
+  'with Mahoraga': '有魔虚罗助战',
+  'Score out of 1000': '满分 1000 分', '200 for the win': '获胜得 200 分', 'up to 400 for life kept': '保住生命最多 400 分', 'up to 400 for speed': '速度最多 400 分',
+  'half of both with Mahoraga at your side': '有魔虚罗助战时后两项减半',
   'a new best': '新纪录',
   '1 player has won this fight': '已有 1 名玩家赢下这场战斗',
   '1 player': '1 名玩家',
@@ -341,10 +345,16 @@ Object.assign(WORDS, {
 
 /** What has a number or a name in it: [what it looks like, what it is said as (m: what was found; t: says a piece)]. */
 export const RULES = [
-  [/^You won in (\S+)$/, (m) => `你用时 ${m[1]} 获胜`],
-  [/^your best is (\S+)$/, (m) => `你的最佳成绩是 ${m[1]}`],
-  [/^Your best: (\S+)$/, (m) => `你的最佳成绩：${m[1]}`],
-  [/^best (\S+)$/, (m) => `最佳 ${m[1]}`],
+  [/^(\d+) points$/, (m) => `${m[1]} 分`],
+  [/^your best is (\d+)$/, (m) => `你的最佳成绩是 ${m[1]} 分`],
+  [/^Your best: (\d+) \(([SABCD])\)$/, (m) => `你的最佳成绩：${m[1]} 分（${m[2]}）`],
+  [/^best (\d+) \(([SABCD])\)$/, (m) => `最佳 ${m[1]} 分（${m[2]}）`],
+  [/^Time (\d+:\d\d\.\d)$/, (m) => `用时 ${m[1]}`],
+  [/^Life lost (\d+)%$/, (m) => `损失生命 ${m[1]}%`],
+  [/^Hits taken (\d+)$/, (m) => `受击 ${m[1]} 次`],
+  [/^Victory (\d+)$/, (m) => `获胜 ${m[1]}`],
+  [/^Life kept (\d+)$/, (m) => `保住生命 ${m[1]}`],
+  [/^Speed (\d+)$/, (m) => `速度 ${m[1]}`],
   [/^#(\d+) of (\d+) players?$/, (m) => `第 ${m[1]} 名，共 ${m[2]} 名玩家`],
   [/^(\d+) players have won this fight$/, (m) => `已有 ${m[1]} 名玩家赢下这场战斗`],
   [/^(\d+) players$/, (m) => `${m[1]} 名玩家`],
