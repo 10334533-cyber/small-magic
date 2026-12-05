@@ -16,6 +16,7 @@
 #   song    { "file", "bpm", "last": when its last note is (s) }; left out: no sound.
 #   rate    how many stills each film has to the second of the game's time (120); rates: { film: its own }, where one differs.
 #   shots   [{ "film", "in": s into the film, "out": how long it is shown (s), "xf": the dissolve into it (s),
+#              "x": where across the picture its doing is, 0 to 1 (0.5: the middle), for the tall ones,
 #              "slow": [[from, to, speed], ...] (s into the shot), "rate": its speed all through,
 #              "keys": { a name: when in the film } (told where they fall on the beat) }]
 #   final   [shot, when in its film]: the moment the song's last note falls on.   tail: how long it goes on after (s),
@@ -150,7 +151,10 @@ class Clip:
         for k in range(n): cmd += ['-f', 'concat', '-safe', '0', '-i', self.work / f'shot_{k}.txt']
         cmd += ['-i', self.song['file']] if self.song else ['-f', 'lavfi', '-i', 'anullsrc=r=48000:cl=stereo']
         # (a dissolve wants a steady frame rate and one time base of both its pictures: said again after each)
-        f = [f'[{k}:v]setpts=PTS-STARTPTS,fps={FPS},format=yuv420p,settb=AVTB[s{k}]' for k in range(n)]
+        # (a shot whose doing is not in the middle of the picture says where it is, `x`, 0 to 1 across: for the tall ones,
+        # which keep only the middle, that part of it is brought to the middle first)
+        mid = lambda k: '' if kind == 'wide' or self.shots[k].get('x') is None else f",scale=1920:1080,crop=1080:1080:{max(0, min(840, round(self.shots[k]['x'] * 1920 - 540)))}:0,pad=1920:1080:420:0"
+        f = [f'[{k}:v]setpts=PTS-STARTPTS,fps={FPS}{mid(k)},format=yuv420p,settb=AVTB[s{k}]' for k in range(n)]
         cur = '[s0]'
         for k in range(1, n):
             d = self.shots[k].get('xf', 0)
