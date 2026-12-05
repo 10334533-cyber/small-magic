@@ -18,8 +18,9 @@ PIECES = [('head', 9000, FACEK, '#f6e6e0'), ('hands', 6000, LEATHER, CRIMSON), (
           ('boot', 2600, LEATHER, BLACK), ('shaft', 1200, LEATHER, BLACK), ('heel', 400, LEATHER, BLACK), ('strap', 300, LEATHER, BLACK), ('cuff', 300, LEATHER, BLACK),
           ('sole', 400, CLOTH, BLACK), ('tip', 100, CLOTH, BLACK), ('zip', 200, METAL, SILVER), ('buckle', 100, METAL, SILVER),
           # (her wings: the skin dull as cloth is (leather shone pink on it in the game), dark enough that only its torn
-          # edge takes a little of her blood's swell; the bones leather; never cut down: what is made ships)
-          ('wing_skin', 5000, CLOTH, None), ('wing_bone', 4000, LEATHER, None), ('wing_claw', 200, METAL, '#2a0d14')]
+          # edge takes a little of her blood's swell; the fingers too, ridges of the same skin since round 3 (leather's
+          # line of light made them pipes); never cut down: what is made ships)
+          ('wing_skin', 5000, CLOTH, None), ('wing_bone', 4000, CLOTH, None), ('wing_claw', 200, METAL, '#2a0d14')]
 WINGED = any(o.name.startswith('SM_Carmilla_Wing') for o in bpy.data.collections['COL_Carmilla'].objects)
 OUT = globals().get('OUT') or os.path.join(ROOT, 'public', 'models', 'carmilla-winged.bin' if WINGED else 'carmilla.bin')
 FACE = globals().get('FACE') or os.path.join(ROOT, 'public', 'models', 'carmilla-face.png')

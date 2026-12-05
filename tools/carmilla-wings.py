@@ -21,7 +21,12 @@ assert WB, 'built without her wings (WINGS)'
 q_ax = lambda ax, deg: Quaternion(Vector(ax).normalized(), math.radians(deg))
 
 
-def wing_quats(spec, side):
+BOW = {'b': 8, 'c': 14}
+_d = lambda n: (A.bones[n].tail_local - A.bones[n].head_local).normalized()
+BOW_AXIS = {S_: _d(f'{S_}WingF2a').cross(_d(f'{S_}WingF5a')).normalized() for S_ in 'LR'}
+
+
+def wing_quats(spec, side, bow=True):
     """The turn of each bone of one wing against its parent, from `spec` (as the left wing; the right is its mirror):
     {bone tail: [('rot', axis, deg) ... ] or ('aim', direction)}, all in her own frame (Blender's axes, as she stands
     made, her chest unturned). Bones not named are not turned."""
@@ -33,7 +38,11 @@ def wing_quats(spec, side):
         tail = b.name[len(side) + 4:]
         Gp = G.get(b.parent.name, Quaternion()) if b.parent and 'Wing' in b.parent.name else Quaternion()
         s = spec.get(tail)
-        if s is None:
+        if s is None and bow and tail[:1] == 'F' and tail[-1] in 'bc':
+            # (each finger bowed toward the trailing edge: its second bone 8 degrees, its third 14 (taste-critic, round 3);
+            # about the wing's own face as made, so the same turn bends any finger toward the one behind it)
+            ql = Quaternion(BOW_AXIS[side], math.radians(BOW[tail[-1]]))
+        elif s is None:
             ql = Quaternion()
         elif s[0] == 'aim':
             d0 = (b.tail_local - b.head_local).normalized()
@@ -73,7 +82,7 @@ SCALE = {'folded': 0.42}
 
 def pose_wings(name):
     specL = POSES.get(name + 'L', POSES.get(name, {})); specR = POSES.get(name + 'R', POSES.get(name, {}))
-    Q = {**wing_quats(specL, 'L'), **wing_quats(specR, 'R')}
+    Q = {**wing_quats(specL, 'L', name != 'folded'), **wing_quats(specR, 'R', name != 'folded')}
     bpy.context.view_layer.update()
     sc = SCALE.get(name, 1.0)
     X = {}
