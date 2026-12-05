@@ -145,6 +145,21 @@ const LUNGE_GO_RB = [[0, LUNGE_COIL_BEND], [0.35, [-0.35, -1, 0.1]], [1, [-1, -0
 const LUNGE_TURN_LB = [[0, [1, -0.2, -0.6]], [0.45, [0.3, -1, -0.1]], [1, [1, -0.4, 0.2]]];
 const LUNGE_LAST_R = [[0, [-0.08, 1.32, 0.9]], [0.3, [-0.4, 1.3, 0.5]], [1, [-0.48, 1.02, 0.22]]];
 const LUNGE_LAST_L = [[0, [0.3, 1.1, -0.4]], [0.4, [0.3, 1.1, 0.0]], [1, [0.16, 1.08, 0.2]]];
+// ---- W: her wings of her file, and how they come and go ("idée de pose pour elle", his picture of 19:03; her wings
+// made again in Blender: "Oui, d'office", 2026-12-05). Each with the value that puts it back as it was, after it.
+//   WINGED     her wings those of her file (carmilla-winged.bin, tools/carmilla-model.py), posed by wingSet (false: her
+//              file without them, carmilla.bin, and the ten flat triangles drawn by code before them)
+//   WING_OPEN, WING_SHUT  s over which they unfurl out of her back and fold back into it, eased at both ends, the
+//              fingers opening as the arm grows out of her (0, 0: as flight.wing goes, a third of the way in 0.1 s
+//              and the rest after, and nearly half a second to go)
+//   WING_LAG   s the right wing beats behind the left, so that the two are never one picture turned over (0)
+//   WING_DIVE  in her dive's swoop the two swept back along her and held low, and drawn up over her in its aim (false)
+//   WING_SPAN  how much larger they stand raised over her as in his picture (flight.raise 1) than as made (1)
+//   WING_ROLL  degrees each is turned about its own arm when so raised, [left, right], so that the far one shows its
+//              face and not its edge to whoever she faces ([0, 0])
+//   WING_GHOSTLESS  what she leaves of herself along a fast way (body.ghost) without her wings (false: with them, a pale
+//              net of their full size hung in the air)
+const WINGED = true, WING_OPEN = 0.14, WING_SHUT = 0.22, WING_LAG = 0.045, WING_DIVE = true, WING_SPAN = 1.25, WING_ROLL = [35, 35], WING_GHOSTLESS = true;
 const HP_NAME = 'Carmilla · The Countess', HP_NAME2 = 'Carmilla · The Crimson Court';
 const BLOOD = [0.42, 0.006, 0.02], DEEP = [0.17, 0.0, 0.012], PALE = [1.6, 0.5, 0.5], NIGHT = [0.03, 0.02, 0.05];
 // (the instant held, in her colours: the dark of wine, blood, the pale of her)
@@ -216,7 +231,10 @@ export function createCarmilla({ air, world, ruin, fx, fire, scene, camera, walk
 
   // ---- her body: fetched, and stood up as Lize's is (lize-body.js) ----
   let body = null, prepared = false;
-  const ready = loadBody({ air, url: './models/carmilla.bin', face: './models/carmilla-face.png', held: null, scale: S, legs: 'skirt cape hair', outline: 0.0018, glow: [2.2, 0.08, 0.2], ember: [0.55, 0.012, 0.045], eye: [0.0338, 1.5455], tune: { cape: { stiffness: 0.5, gravity: 0.95, drag: 0.5 }, skirt: { stiffness: 0.55, gravity: 0.85 }, hair: { stiffness: 0.5, gravity: 0.9 } } }).then((made) => {
+  // (her wings, as made in Blender (tools/carmilla-model.py, WINGS): 34 joints in her file after all of hers, LWingRoot
+  // under her Chest to LWingF5c, and R...; posed by wingSet below. WINGED (at the head, with the rest of W) false: her
+  // file without them and the flat wings drawn here before them.)
+  const ready = loadBody({ air, url: WINGED ? './models/carmilla-winged.bin' : './models/carmilla.bin', face: './models/carmilla-face.png', held: null, scale: S, legs: 'skirt cape hair', outline: 0.0018, glow: [2.2, 0.08, 0.2], ember: [0.55, 0.012, 0.045], eye: [0.0338, 1.5455], tune: { cape: { stiffness: 0.5, gravity: 0.95, drag: 0.5 }, skirt: { stiffness: 0.55, gravity: 0.85 }, hair: { stiffness: 0.5, gravity: 0.9 } } }).then((made) => {
     body = made; body.ember = 0.1;
     scene.add(onlyShown(body.root)); if (body.ghosts) scene.add(body.ghosts);
     const shown = () => { if (phase === 'idle') { body.root.position.set(0, -500, 0); body.root.visible = false; } prepared = true; return body; };
@@ -261,7 +279,8 @@ export function createCarmilla({ air, world, ruin, fx, fire, scene, camera, walk
   const cupAt = V();
   // (aloft: on her wings, so high; how many things she will do from there before the ball; her wings, how far open.
   // And the ball of blood about her: how much of it is there.)
-  const flight = { on: false, left: 0, h: 0, hWant: 0, wing: 0 };
+  // (W: hers of her file, how far out by the eased rule of WING_OPEN / WING_SHUT; how far drawn up for a dive, and swept back in it)
+  const flight = { on: false, left: 0, h: 0, hWant: 0, wing: 0, ramp: 0, aim: 0, dive: 0, raise: 0, pose: null };
   let orbK = 0, orbWant = 0, orbMelt = 0, lastRanged = true, bloodT = 0;
   // (what she will do next without a breath between: a string of things, begun)
   const comboQ = [];
@@ -701,6 +720,49 @@ export function createCarmilla({ air, world, ruin, fx, fire, scene, camera, walk
     });
     return [1, -1].map(() => { const m = new THREE.Mesh(g, mat); m.visible = false; m.frustumCulled = false; scene.add(m); return m; });
   })();
+  // ---- her wings, of her file: each posed by three numbers, as boss-designer asks (design-carmilla-air.md 10) ----
+  // raise: degrees over the level, across her (−60 down her back, 90 straight up); spread: the fingers' fan, 0 gathered
+  // to 1 as made; sweep: degrees, forward + or back −; out: how far out of her back (0 folded small into it, 1 out).
+  // The fold is tools/carmilla-wings.py's 'folded', the rest worked out from the joints as they are made (each joint of
+  // her file stands turned no way, so a turn here is against the joint above it as she stands made).
+  const WING_FOLD = { LWingRoot: [1,0,0,0], LWingArm: [0.6642,-0.4708,0.165,-0.5568], LWingFore: [0.6019,0.0683,0.3218,0.7276], LWingHand: [0.6013,-0.1592,-0.078,-0.7792], LWingThumb: [0.5453,0.465,-0.4993,0.487], LWingF2a: [0.9996,-0.0023,-0.0093,-0.0268], LWingF2b: [0.9998,0.008,-0.0197,0.0017], LWingF2c: [0.9998,0.0096,-0.0182,0.0092], LWingF3a: [0.9526,0.0967,-0.1268,0.259], LWingF3b: [0.9997,-0.0026,-0.0239,0.0063], LWingF3c: [0.9997,-0.0039,-0.022,0.0041], LWingF4a: [0.7721,0.1926,-0.2434,0.5545], LWingF4b: [0.9995,-0.0141,-0.021,0.0195], LWingF4c: [0.9997,-0.0117,-0.0148,0.0132], LWingF5a: [0.463,0.2547,-0.3167,0.7877], LWingF5b: [0.9998,-0.0135,-0.0009,0.014], LWingF5c: [0.9999,-0.0107,0.0006,0.0086], RWingRoot: [1,0,0,0], RWingArm: [0.6642,-0.4708,-0.165,0.5568], RWingFore: [0.6019,0.0683,-0.3218,-0.7276], RWingHand: [0.6013,-0.1592,0.078,0.7792], RWingThumb: [0.5453,0.465,0.4993,-0.487], RWingF2a: [0.9998,0.0062,0.0189,0.0019], RWingF2b: [0.9998,0.0054,0.0184,0.0024], RWingF2c: [0.9998,0.0075,0.0172,-0.0059], RWingF3a: [0.9597,0.0899,0.1189,-0.2382], RWingF3b: [0.9995,0.0017,0.0274,-0.0142], RWingF3c: [0.9996,-0.0004,0.0249,-0.0103], RWingF4a: [0.7855,0.1879,0.2379,-0.5396], RWingF4b: [0.9996,-0.015,0.0202,-0.0153], RWingF4c: [0.9998,-0.0125,0.0141,-0.0099], RWingF5a: [0.4524,0.256,0.3181,-0.7929], RWingF5b: [0.9997,-0.0104,0.004,-0.0225], RWingF5c: [0.9999,-0.0083,0.002,-0.0153] };
+  let wingIx = null;
+  const WING_SIDES = ['L', 'R'];
+  const WING_REST = {}, wA = new THREE.Quaternion(), wB = new THREE.Quaternion(), wC = new THREE.Quaternion(), wF = new THREE.Quaternion(), wV = new THREE.Vector3(), WY = new THREE.Vector3(0, 1, 0), WZ = new THREE.Vector3(0, 0, 1);
+  function wingRest(bn, s) {
+    if (WING_REST[s]) return WING_REST[s];
+    const lead = bn[s + 'WingFore'].position.clone().add(bn[s + 'WingHand'].position), k = s === 'L' ? 1 : -1;
+    const fin = [2, 3, 4, 5].map((i) => bn[`${s}WingF${i}b`].position.clone().normalize());
+    const bow = new THREE.Vector3().crossVectors(fin[0], fin[3]).normalize();
+    // (and, made once, each of its joints with its fold and what it does: 0 the arm raised and swept, 1 a finger's
+    // first bone spread (i which finger), 2 and 3 a finger's second and third bowed, 4 held as made; nothing made a frame)
+    const list = [];
+    for (const n in WING_FOLD) {
+      if (!n.startsWith(s) || !bn[n]) continue;
+      const tail = n.slice(5), f = WING_FOLD[n];
+      list.push({ b: bn[n], fold: new THREE.Quaternion(f[1], f[2], f[3], f[0]), kind: tail === 'Arm' ? 0 : /^F[345]a$/.test(tail) ? 1 : /^F[2-5]b$/.test(tail) ? 2 : /^F[2-5]c$/.test(tail) ? 3 : 4, i: /^F[345]a$/.test(tail) ? +tail[1] - 2 : 0 });
+    }
+    return (WING_REST[s] = { k, fin, bow, list, root: bn[s + 'WingRoot'], lead: lead.clone().normalize(), elev: Math.atan2(lead.y, Math.abs(lead.x)), back: Math.atan2(-lead.z, Math.abs(lead.x)) });
+  }
+  // (and two more, W's: roll, degrees the whole wing is turned about its own arm (shoulder to wrist) before it is raised
+  // and swept, + its face turned toward what is before her, the same way on either side; span, how
+  // much larger than as made it stands when out)
+  function wingSet(bn, s, raise, spread, sweep, out, roll = 0, span = 1) {
+    const R = wingRest(bn, s), D = Math.PI / 180, o = Math.min(Math.max(out, 0), 1);
+    wA.setFromAxisAngle(WZ, R.k * (raise * D - R.elev)).multiply(wB.setFromAxisAngle(WY, -R.k * (sweep * D + R.back)));
+    if (roll) wA.multiply(wC.setFromAxisAngle(R.lead, -R.k * roll * D));
+    for (const J of R.list) {
+      if (J.kind === 0) wB.copy(wA);
+      else if (J.kind === 1) wB.setFromUnitVectors(R.fin[J.i], wV.copy(R.fin[0]).lerp(R.fin[J.i], spread).normalize());
+      // (each finger bowed toward the trailing edge: its second bone 8 degrees, its third 14)
+      else if (J.kind < 4) wB.setFromAxisAngle(R.bow, (J.kind === 2 ? 8 : 14) * D);
+      else wB.identity();
+      J.b.quaternion.copy(wF.copy(J.fold).slerp(wB, o));
+    }
+    // (under a fifth out they shrink into her back; nothing of them is left when they are in)
+    const sc = o <= 0.001 ? 1e-4 : o < 0.2 ? 1e-4 + (0.42 - 1e-4) * (o / 0.2) : 0.42 + 0.58 * ((o - 0.2) / 0.8);
+    R.root.scale.setScalar(sc * span); R.root.updateMatrixWorld(true);
+  }
   // ---- the ball of blood she draws about her; and the streams that go out of it after whoever she is against ----
   // In it nothing reaches her: it is the ball that is struck, and it shows where. A light at the place, and a ring of
   // light gone out from it over the ball, thinner and fainter as it goes (four of them at once, at the most).
@@ -2861,8 +2923,49 @@ export function createCarmilla({ air, world, ruin, fx, fire, scene, camera, walk
     else { cup.visible = false; cupAt.copy(palmL); }
     streamsFrame(dt);
     // (her wings: out of her back, between her shoulders; beating; folded away when she is down)
-    flight.wing += (((flight.on && act?.kind !== 'orb') || (act?.kind === 'orb' && (act.stage === 'fall' || act.stage === 'melt')) ? 1 : 0) - flight.wing) * Math.min(1, dt * 4.5);
-    if (flight.wing > 0.03 && gone < 0.8) {
+    // (flight.wing set back to nothing from outside (a new fight, her going): hers are in at once with it)
+    if (WINGED && flight.wing === 0) flight.ramp = 0;
+    const wingTo = (flight.on && act?.kind !== 'orb') || (act?.kind === 'orb' && (act.stage === 'fall' || act.stage === 'melt')) ? 1 : 0;
+    flight.wing += (wingTo - flight.wing) * Math.min(1, dt * 4.5);
+    // (hers, of her file: out as far as flight.wing and beating while they are; raised over her as far as flight.raise
+    // (0 to 1: the crouch before she springs, his picture); or each as flight.pose.L / .R says ({ raise, spread, sweep, out,
+    // roll, span }): what an act wants of them is asked so, and given up by setting it back to null / 0 as it ends)
+    if (WINGED) {
+      // (W: out of her back over WING_OPEN s and back into it over WING_SHUT, eased at both ends, by the same rule as
+      // flight.wing; the right beating WING_LAG s after the left; in her dive drawn up over her as she aims, swept back
+      // along her through the swoop; raised as in his picture, larger and each turned about its arm so that it shows its face)
+      // (and going to mist, or come to her end, they are drawn in in a third of the time they fold in: so wide a skin is not left
+      // to come apart in the air at its full size)
+      const going = WING_OPEN > 0 && (goneWant > 0.5 || gone > 0.02 || endFor > 0), toW = going ? 0 : wingTo;
+      if (WING_OPEN > 0) flight.ramp = toW ? Math.min(1, flight.ramp + dt / WING_OPEN) : Math.max(0, flight.ramp - dt / (WING_SHUT * (going ? 0.35 : 1)));
+      const r = flight.ramp, wk = WING_OPEN > 0 ? r * r * (3 - 2 * r) : flight.wing;
+      const dv = WING_DIVE && act?.kind === 'dive' ? act.stage : '';
+      // (each over 0.2 s, eased at both ends: no wing arm whipped round in the first frame of the swoop)
+      flight.aim = clamp(flight.aim + (dv === 'aim' ? dt : -dt) / 0.2, 0, 1); flight.dive = clamp(flight.dive + (dv === 'go' ? dt : -dt) / 0.2, 0, 1);
+      const up = flight.raise ?? 0, k = Math.max(wk, up), out = k > 0.03 && gone < 0.8 ? k : 0, P = flight.pose, ga = smooth(flight.aim, 0, 1), gd = smooth(flight.dive, 0, 1), free = 1 - Math.max(ga, gd), all = free + ga + gd;
+      for (const s of WING_SIDES) {
+        const o = P?.[s], beat = Math.sin((t - (s === 'R' ? WING_LAG : 0)) * 9.5), i = s === 'L' ? 0 : 1;
+        const raise = ((20 + 30 * beat) * free + (s === 'L' ? 66 : 62) * ga + (s === 'L' ? -4 : -8) * gd) / all * (1 - up) + (s === 'L' ? 75 : 60) * up;
+        const sweep = (-15 * free - 22 * ga - 62 * gd) / all * (1 - up) + -8 * up, spread = 1 - 0.55 * gd / all;
+        wingSet(body.bones, s, o?.raise ?? raise, o?.spread ?? spread, o?.sweep ?? sweep, o?.out ?? out, o?.roll ?? WING_ROLL[i] * up, o?.span ?? 1 + (WING_SPAN - 1) * up);
+      }
+      // (what she leaves of herself along a fast way (body.ghost: her dive, her flip, her mist) is her body and not her
+      // wings: a skin so wide left in ash is a pale net hung in the air, filling the eye. A ghost made since the last
+      // frame has its wing joints drawn in to nothing at her chest, before it is ever drawn)
+      if (WING_GHOSTLESS && body.ghosts) {
+        if (!wingIx) {
+          const sk = body.bones.LWingRoot && body.root.getObjectsByProperty('isSkinnedMesh', true).find((m) => m.skeleton.bones.includes(body.bones.LWingRoot))?.skeleton;
+          wingIx = sk ? { chest: sk.bones.indexOf(body.bones.Chest), root: sk.bones.indexOf(body.bones.LWingRoot), all: sk.bones.map((b, j) => (/^[LR]Wing/.test(b.name) ? j : -1)).filter((j) => j >= 0) } : { all: [] };
+        }
+        if (wingIx.all.length) for (const g of body.ghosts.children) {
+          const fb = g.skeleton?.bones; if (!g.visible || !fb) continue;
+          const e = fb[wingIx.root].matrixWorld.elements; if (e[0] * e[0] + e[1] * e[1] + e[2] * e[2] < 1e-6) continue;
+          wingM.copy(fb[wingIx.chest].matrixWorld).scale(wV.set(1e-4, 1e-4, 1e-4));
+          for (const j of wingIx.all) fb[j].matrixWorld.copy(wingM);
+          g.skeleton.update();
+        }
+      }
+    } else if (flight.wing > 0.03 && gone < 0.8) {
       body.at('Chest', tmp2); fwdOf(yaw, dFwd); leftOf(yaw, dSide);
       tmp2.addScaledVector(dFwd, -0.13 * S).setY(tmp2.y + 0.08 * S);
       wingQ.setFromRotationMatrix(wingM.makeBasis(dSide, UP, dFwd));
@@ -2932,7 +3035,7 @@ export function createCarmilla({ air, world, ruin, fx, fire, scene, camera, walk
   /** She is there, at the place, facing whoever called her. */
   function manifest(at = spawn) {
     me.pos.copy(at); yaw = Math.atan2(caster.x - at.x, caster.z - at.z); vel.set(0, 0, 0); grounded = true; act = null; sunk = sunkP = 0;
-    flight.on = false; flight.h = flight.hWant = 0; flight.wing = 0; lastRanged = true; comboQ.length = 0; bloodT = 0; leanOn = false; dropHeld(); carry.k = 0;
+    flight.on = false; flight.h = flight.hWant = 0; flight.wing = 0; flight.ramp = flight.aim = flight.dive = flight.raise = 0; flight.pose = null; lastRanged = true; comboQ.length = 0; bloodT = 0; leanOn = false; dropHeld(); carry.k = 0;
     life = LIFE; lifeMax = LIFE; phase2 = false; dom.seen = 0; gone = goneWant = 0; hitK = 0; guard = 0; dark = darkWant = 0; emberK = emberWant = 0.1; open = false; bladeK = bladeWant = 0; held3.left = 0; endFor = 0;
     hud?.two(false); hud?.name(HP_NAME);
     for (const k in coolOf) delete coolOf[k];
@@ -3167,7 +3270,7 @@ export function createCarmilla({ air, world, ruin, fx, fire, scene, camera, walk
       exitP.on = false; dom.leave = null; if (body) body.wink = 0;
       phase = 'idle'; t = 0; act = null; lockK = false; filmOn = false; maskWant = 0; maskM.visible = false; view.loose = false; viewWant = 0; viewT = 0; fovShown = 0; view.k = 0; cineFov = 0; endFor = 0; gone = goneWant = 0; white = 0; dark = darkWant = 0; open = false; bladeK = bladeWant = 0; blade.visible = false;
       queue.length = 0; me.solid = true; held3.left = 0;
-      marksClear(); needles.clear(); crescentsClear(); streamsClear(); homersClear(); for (const m of wings) m.visible = false; dropHeld(); carry.k = 0; carry.hold = 0; flight.on = false; flight.h = flight.hWant = 0; flight.wing = 0; leanOn = false; domEnd(); dom.seen = 0; partner.want = 0; partner.fade = 0; ball.partnerM.visible = false;
+      marksClear(); needles.clear(); crescentsClear(); streamsClear(); homersClear(); for (const m of wings) m.visible = false; dropHeld(); carry.k = 0; carry.hold = 0; flight.on = false; flight.h = flight.hWant = 0; flight.wing = 0; flight.ramp = flight.aim = flight.dive = flight.raise = 0; flight.pose = null; leanOn = false; domEnd(); dom.seen = 0; partner.want = 0; partner.fade = 0; ball.partnerM.visible = false;
       if (body) { body.root.visible = false; body.own.uGone.value = 0; body.own.uFuse.value = 0; body.ghostsClear(); }
       phase2 = false; lifeMax = LIFE; foe = you; foeFor = 9; struckBy = null; if (you.most !== 100) you.most = 100;
       hud?.two(false); hud?.name(HP_NAME); hud?.show(false); hud?.quiet(); hud?.end(false); hud?.fed(false);
