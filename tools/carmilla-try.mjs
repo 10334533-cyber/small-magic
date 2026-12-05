@@ -36,7 +36,7 @@ await p.evaluate(([far, second]) => {
   if (second) { lab.carmilla.force('second'); lab.step(1 / 60, 190); lab.summoner.clear(); }
   window.__c = { C, t: 0 };
 }, [far, args.includes('--second')]);
-await p.evaluate(([move, free]) => { const { lab } = window; if (move !== 'none') lab.carmilla.force(move); if (free) lab.carmilla.still = false; }, [move, args.includes('--free')]);
+await p.evaluate(([move, free]) => { const { lab } = window; if (move === 'kill') lab.carmilla.harm('slash', 1e6, lab.carmilla.at); else if (move !== 'none') lab.carmilla.force(move); if (free) lab.carmilla.still = false; }, [move, args.includes('--free')]);
 const walk = args.includes('--walk');
 for (let i = 0; i < pics; i++) {
   // (--then move@N: at the Nth still that move is asked for, whatever she is doing: a thing she does only aloft, after 'takeoff')

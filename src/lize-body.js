@@ -30,7 +30,7 @@ function material(air, own) {
       .replace('#include <defaultnormal_vertex>', '#include <defaultnormal_vertex>\n  vNw = normalize((vec4(transformedNormal, 0.0) * viewMatrix).xyz); vCol = aCol; vInfo = aInfo; vFuv = aFuv; vRest = position;')
       .replace('#include <project_vertex>', '#include <project_vertex>\n  vWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;');
     s.fragmentShader = AIR + /* glsl */ `
-      uniform float uHit; uniform float uBurn; uniform float uGone; uniform float uFuse; uniform float uAnger; uniform float uEmber; uniform vec3 uEmberCol; uniform float uEmberOwn; uniform float uArm; uniform sampler2D uFace; uniform vec3 uLight; uniform vec3 uGlow; uniform vec4 uDye;
+      uniform float uHit; uniform float uBurn; uniform float uGone; uniform float uFuse; uniform float uAnger; uniform float uEmber; uniform vec3 uEmberCol; uniform float uEmberOwn; uniform vec4 uWink; uniform float uArm; uniform sampler2D uFace; uniform vec3 uLight; uniform vec3 uGlow; uniform vec4 uDye;
       varying vec3 vCol; varying vec2 vInfo; varying vec2 vFuv; varying vec3 vWorld; varying vec3 vNw; varying vec3 vRest;
       ` + s.fragmentShader
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n  normal = directionalLights[0].direction;')
@@ -50,8 +50,23 @@ function material(air, own) {
     // (her face: what is painted on it, where it faces forward; her eyes are the red in it, at their height)
     vec4 tx = texture2D(uFace, vFuv);
     float k = tx.a * vInfo.y;
+    vec3 skin = a;
     a = mix(a, tx.rgb, k); painted = k;
     eyes = k * smoothstep(0.2, 0.5, tx.r - max(tx.g, tx.b)) * smoothstep(0.03, 0.016, abs(vRest.y - 1.568));
+    // (a wink: one eye shut (uWink: how far, which side, where her eyes are on her painted face, across from its
+    // middle and up, as the paint itself is laid: so it is where the eye is painted, however she stands). Its lid comes
+    // down over it, skin, and a dark line of lashes under the lid's edge. Measured in metres: the face's picture is 0.17 across)
+    if (uWink.x > 0.001) {
+      float ex = (vFuv.x - 0.5 - uWink.y * uWink.z) * 0.17, ey = (vFuv.y - uWink.w) * 0.17, edge = 0.0135 - 0.032 * uWink.x;
+      float inEye = smoothstep(0.026, 0.021, abs(ex)) * smoothstep(0.017, 0.0135, abs(ey)) * k;
+      // (the lid: of her cheek's own colour, a little in shade)
+      vec3 lid = mix(skin, texture2D(uFace, vec2(vFuv.x, uWink.w - 0.17)).rgb, k) * 0.93;
+      a = mix(a, lid, inEye * step(edge, ey));
+      // (its lashes: a dark line where the lids meet, low in the middle and lifted at its ends, as an eye shut in a smile is)
+      float lashY = mix(edge, -0.0065, smoothstep(0.55, 1.0, uWink.x)) + 0.0045 * (ex * ex) / 0.00045 - 0.002;
+      a = mix(a, vec3(0.03, 0.008, 0.012), smoothstep(0.027, 0.02, abs(ex)) * k * smoothstep(0.0042, 0.0018, abs(ey - lashY)) * smoothstep(0.1, 0.5, uWink.x));
+      eyes *= 1.0 - inEye * uWink.x;
+    }
     kind = 0.0;
   }
   vec3 N = normalize(vNw); if (!gl_FrontFacing) N = -N;
@@ -279,12 +294,12 @@ export function parseBident(buf, air, own) {
  * them; `tune` how each kind of what swings on it does; `outline` how thick the dark line round it is drawn, m;
  * `glow` the colour it is alight in where it goes to ash, and of what it leaves behind it: fire's, unless it is given.)
  */
-export async function loadBody({ air, url = './models/lize.bin', face = './models/lize-face.png', held = './models/lize-bident.bin', scale = SCALE, legs = 'skirt', tune = null, outline = 0.0034, dye = null, glow = null, ember = null }) {
+export async function loadBody({ air, url = './models/lize.bin', face = './models/lize-face.png', held = './models/lize-bident.bin', scale = SCALE, legs = 'skirt', tune = null, outline = 0.0034, dye = null, glow = null, ember = null, eye = null }) {
   const blank = () => { const t = new THREE.DataTexture(new Uint8Array([0, 0, 0, 0]), 1, 1); t.needsUpdate = true; return t; };
   const [buf, tex] = await Promise.all([fetch(url).then((r) => { if (!r.ok) throw new Error(`${url}: ${r.status}`); return r.arrayBuffer(); }), face ? new THREE.TextureLoader().loadAsync(face) : blank()]);
   tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
   const { head, geo } = parse(buf);
-  const own = { uHit: { value: 0 }, uBurn: { value: 0 }, uGone: { value: 0 }, uFuse: { value: 0 }, uAnger: { value: 0 }, uEmber: { value: 0 }, uEmberCol: { value: new THREE.Vector3(...(ember ?? [2.4, 0.5, 0.16])) }, uEmberOwn: { value: ember ? 1 : 0 }, uArm: { value: 0 }, uFace: { value: tex }, uGlow: { value: new THREE.Vector3(...(glow ?? [2.4, 0.85, 0.2])) }, uLight: { value: new THREE.Color(0.56, 0.82, 1.0) }, uLine: { value: outline }, uDye: { value: new THREE.Vector4(...(dye ?? [1, 1, 1, 0])) } };
+  const own = { uHit: { value: 0 }, uBurn: { value: 0 }, uGone: { value: 0 }, uFuse: { value: 0 }, uAnger: { value: 0 }, uEmber: { value: 0 }, uEmberCol: { value: new THREE.Vector3(...(ember ?? [2.4, 0.5, 0.16])) }, uEmberOwn: { value: ember ? 1 : 0 }, uWink: { value: new THREE.Vector4(0, 1, (eye?.[0] ?? 0.035) / 0.17, ((eye?.[1] ?? 1.545) - 1.44) / 0.17) }, uArm: { value: 0 }, uFace: { value: tex }, uGlow: { value: new THREE.Vector3(...(glow ?? [2.4, 0.85, 0.2])) }, uLight: { value: new THREE.Color(0.56, 0.82, 1.0) }, uLine: { value: outline }, uDye: { value: new THREE.Vector4(...(dye ?? [1, 1, 1, 0])) } };
 
   // (her bident, if it is here: with a light of its own, so that it is alight whatever she is)
   let bident = null;
@@ -378,6 +393,8 @@ export async function loadBody({ air, url = './models/lize.bin', face = './model
     ankle: head.ankle ?? ANKLE,
     /** How much the red of her is alight (0 to 1); and her right forearm and hand afire (0 to 1). */
     set ember(k) { own.uEmber.value = k; },
+    /** One eye shut so far (0 to 1): her left, or with a second number below nought her right. */
+    set wink(k) { own.uWink.value.x = k; },
     set arm(k) { own.uArm.value = k; },
     /** What swings, as it hangs, at once; and a gust through it (m/s; `only`: 'hair', 'cape', 'skirt'). */
     settle() { springs.settle(); },
