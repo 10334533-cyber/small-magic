@@ -1,7 +1,10 @@
 # Carmilla, out of Blender for the game: written as Sister Lize is (tools/lize-export.py is read and run under her
 # names), her own pieces listed here: what each is made of, its colour, and how many triangles it may have.
 #   exec in Blender with blender/carmilla.blend open and built (tools/carmilla-model.py, STAGE='all'):
-#   writes public/models/carmilla.bin ('LIZ1') and public/models/carmilla-face.png.
+#   writes public/models/carmilla.bin ('LIZ1') and public/models/carmilla-face.png; or, if she was built with her
+#   wings (carmilla-model.py, WINGS), public/models/carmilla-winged.bin: the same body, point for point and joint for
+#   joint, her wings' joints after all of hers and their skin, bones and claws after all her pieces.
+#   (OUT and FACE may be given, as paths, to write elsewhere: a check that the file comes out as it was.)
 import bpy, os
 
 ROOT = os.path.dirname(os.path.dirname(bpy.data.filepath))
@@ -13,11 +16,65 @@ PIECES = [('head', 9000, FACEK, '#f6e6e0'), ('hands', 6000, LEATHER, CRIMSON), (
           ('greave', 2400, LEATHER, BLACK), ('skirt', 12000, CLOTH, None), ('sash', 500, CLOTH, BLACK), ('cape', 14000, CLOTH, None), ('collar', 1200, CLOTH, WHITE),
           ('stone', 160, METAL, RUBY), ('clasp', 200, METAL, SILVER),
           ('boot', 2600, LEATHER, BLACK), ('shaft', 1200, LEATHER, BLACK), ('heel', 400, LEATHER, BLACK), ('strap', 300, LEATHER, BLACK), ('cuff', 300, LEATHER, BLACK),
-          ('sole', 400, CLOTH, BLACK), ('tip', 100, CLOTH, BLACK), ('zip', 200, METAL, SILVER), ('buckle', 100, METAL, SILVER)]
+          ('sole', 400, CLOTH, BLACK), ('tip', 100, CLOTH, BLACK), ('zip', 200, METAL, SILVER), ('buckle', 100, METAL, SILVER),
+          # (her wings: the skin dull as cloth is (leather shone pink on it in the game), dark enough that only its torn
+          # edge takes a little of her blood's swell; the bones leather; never cut down: what is made ships)
+          ('wing_skin', 5000, CLOTH, None), ('wing_bone', 4000, LEATHER, None), ('wing_claw', 200, METAL, '#2a0d14')]
+WINGED = any(o.name.startswith('SM_Carmilla_Wing') for o in bpy.data.collections['COL_Carmilla'].objects)
+OUT = globals().get('OUT') or os.path.join(ROOT, 'public', 'models', 'carmilla-winged.bin' if WINGED else 'carmilla.bin')
+FACE = globals().get('FACE') or os.path.join(ROOT, 'public', 'models', 'carmilla-face.png')
 
 src = open(os.path.join(ROOT, 'tools', 'lize-export.py'), encoding='utf-8').read()
-for a, b in (("'lize.bin'", "'carmilla.bin'"), ("'lize-face.png'", "'carmilla-face.png'"), ('ARM_Lize', 'ARM_Carmilla'), ('COL_Lize', 'COL_Carmilla'), ('SM_Lize_', 'SM_Carmilla_'), ('LZ face', 'CM face'), ("print('lize.bin'", "print('carmilla.bin'")):
+for a, b in (("os.path.join(ROOT, 'public', 'models', 'lize.bin')", repr(OUT)), ("os.path.join(ROOT, 'public', 'models', 'lize-face.png')", repr(FACE)),
+             ('ARM_Lize', 'ARM_Carmilla'), ('COL_Lize', 'COL_Carmilla'), ('SM_Lize_', 'SM_Carmilla_'), ('LZ face', 'CM face'), ("print('lize.bin'", "print(os.path.basename(OUT)")):
+    assert a in src, a
     src = src.replace(a, b)
+# (her wings' joints after all of hers: each of hers keeps its number, and so every point of her its bytes)
+a = 'index = {b.name: i for i, b in enumerate(order)}'
+assert a in src
+src = src.replace(a, "order = [b for b in order if 'Wing' not in b.name] + [b for b in order if 'Wing' in b.name]\n" + a)
 i, j = src.index('PIECES = ['), src.index('def piece_of(ob):')
 src = src[:i] + 'PIECES = ' + repr(PIECES) + '\n' + src[j:]
-exec(compile(src, 'lize-export.py (as Carmilla)', 'exec'), {'__name__': '__main__'})
+# (her rig's place brought up to date first: run in the same call as the build, the rig's lift onto her heels was not
+# yet in its matrix, and every joint came out 4.5 cm low)
+bpy.context.view_layer.update()
+ns = {'__name__': '__main__', 'OUT': OUT, 'FACE': FACE}
+exec(compile(src, 'lize-export.py (as Carmilla)', 'exec'), ns)
+
+# ---- with her wings: her body as it was given to the game, the wings laid onto it ----
+# Her body built again does not come out to the byte as it did (QuadriFlow and the cutting down of each piece to its
+# triangles do not always fall the same way: 2026-12-05, some 470 points of her head and the weights of her stone
+# differed, by as much as 17 cm). Those who pose her pose the body that is in carmilla.bin; so the winged file is that
+# file's body, point for point, and only the wings are from this build: their points, their triangles (numbered after
+# hers) and their joints, which come after all of hers. Her own joints must be the same in both, or nothing is written.
+if WINGED:
+    import json, struct
+    import numpy as np
+    BASE = globals().get('BASE') or os.path.join(ROOT, 'public', 'models', 'carmilla.bin')
+    def read(f):
+        b = open(f, 'rb').read(); hl = struct.unpack('<I', b[4:8])[0]; h = json.loads(b[8:8 + hl]); at = 8 + hl; arr = {}
+        for n, sz in zip(h['arrays'], h['sizes']):
+            arr[n] = b[at:at + sz]; at += sz
+        return h, arr
+    hb, ab = read(BASE); hn, an = read(OUT)
+    J0 = len(hb['joints'])
+    assert hn['joints'][:J0] == hb['joints'], 'her own joints are not as they were: nothing written'
+    assert all('Wing' in j['name'] for j in hn['joints'][J0:])
+    wings = [r for r in ns['report'] if 'Wing' in r[0]]
+    NW, TW = sum(r[3] for r in wings), sum(r[2] for r in wings)
+    nb, tb, nn, tn = hb['verts'], hb['tris'], hn['verts'], hn['tris']
+    per = {'position': 12, 'normal': 4, 'colour': 4, 'uv': 4, 'bones': 4, 'weights': 4}
+    N, T = nb + NW, tb + TW
+    blobs = [ab[k][:nb * w] + an[k][(nn - NW) * w:nn * w] for k, w in per.items()]
+    iw = lambda h: '<u2' if h['index'] == 16 else '<u4'
+    ib = np.frombuffer(ab['index'], dtype=iw(hb), count=tb * 3).astype(np.int64)
+    iwn = np.frombuffer(an['index'], dtype=iw(hn), count=tn * 3).astype(np.int64)[(tn - TW) * 3:] - (nn - NW) + nb
+    assert iwn.min() >= nb and iwn.max() < N
+    blobs.append(np.concatenate([ib, iwn]).astype('<u2' if N < 65536 else '<u4').tobytes())
+    blobs = [b + b'\0' * (-len(b) % 4) for b in blobs]
+    head = dict(hb, verts=N, tris=T, index=16 if N < 65536 else 32, joints=hn['joints'], sizes=[len(b) for b in blobs])
+    hj = json.dumps(head, separators=(',', ':')).encode(); hj += b' ' * (-len(hj) % 4)
+    with open(OUT, 'wb') as f:
+        f.write(b'LIZ1' + struct.pack('<I', len(hj)) + hj + b''.join(blobs))
+    print(os.path.basename(OUT), 'is', os.path.basename(BASE), '(', nb, 'points', tb, 'triangles', J0, 'joints ) and her wings:', NW, 'points', TW, 'triangles', len(hn['joints']) - J0, 'joints;',
+          N, 'points', T, 'triangles in all,', round(os.path.getsize(OUT) / 1e6, 2), 'MB')

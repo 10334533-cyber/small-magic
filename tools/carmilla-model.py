@@ -377,6 +377,248 @@ def pose(arm):
         aim(arm, f'arm{S_}', e); aim(arm, f'fore{S_}', w); aim(arm, f'hand{S_}', w + Vector((-0.012 * k, -0.02, -0.1)))
 
 
+# ================================================================== her wings: a bat's, out of her back
+# (WINGS False: she is made as she was before them, byte for byte the carmilla.bin of 8d53df3, and the game draws the
+# flat wings of src/carmilla.js; True: these, written to carmilla-winged.bin beside it. "remet" is this one line.)
+WINGS = globals().get('WINGS', True)
+# Each wing: a root sunk in her back between her shoulder blades (under her hair), an arm out of it to an elbow, a
+# long forearm to a wrist; from the wrist a thumb with a hooked claw, and four long fingers, each of three bones;
+# skin between the fingers and from the last finger back to her arm, thin, scalloped between the fingertips and torn
+# here and there; the leading edge a narrow skin before the arm. Made open, as she spreads them, a little cupped
+# behind; the left and the right each of their own hand (other lengths, other scallops, other tears), never mirrored.
+# Their bones are the game's names (LWingRoot, LWingArm, LWingFore, LWingHand, LWingThumb, LWingF2a ... LWingF5c,
+# and R...), all under her Chest, written after all her own joints so that hers keep their places in the file.
+
+
+def _plen(P):
+    d = [0.0]
+    for a, b in zip(P[:-1], P[1:]):
+        d.append(d[-1] + (b - a).length)
+    return d
+
+
+def _along(P, s, D=None):
+    D = D or _plen(P); x = min(max(s, 0.0), 1.0) * D[-1]
+    for i in range(1, len(P)):
+        if x <= D[i] or i == len(P) - 1:
+            f = (x - D[i - 1]) / max(1e-9, D[i] - D[i - 1])
+            return P[i - 1].lerp(P[i], min(1.0, max(0.0, f)))
+
+
+def _tube(V, F, P, R, n=8, tip=None, start_cap=True):
+    """Rings round the polyline P, radius R[i]; a point beyond its end (`tip`) or a flat end. Gives each ring's first point."""
+    T = [(P[min(i + 1, len(P) - 1)] - P[max(i - 1, 0)]).normalized() for i in range(len(P))]
+    up = Vector((0, 0, 1)) if abs(T[0].z) < 0.9 else Vector((1, 0, 0))
+    u = T[0].cross(up).normalized(); starts = []
+    for p, t, r in zip(P, T, R):
+        u = (u - t * u.dot(t)).normalized(); v = t.cross(u)
+        starts.append(len(V))
+        for j in range(n):
+            a = 2 * math.pi * j / n; V.append(p + (u * math.cos(a) + v * math.sin(a)) * r)
+    for i in range(len(P) - 1):
+        a0, b0 = starts[i], starts[i + 1]
+        for j in range(n):
+            jj = (j + 1) % n; F.append((a0 + j, a0 + jj, b0 + jj, b0 + j))
+    if start_cap:
+        c = len(V); V.append(P[0] - T[0] * R[0] * 0.6)
+        for j in range(n):
+            F.append((starts[0] + (j + 1) % n, starts[0] + j, c))
+    e = len(V); V.append(tip if tip is not None else P[-1] + T[-1] * R[-1] * 0.6)
+    for j in range(n):
+        F.append((starts[-1] + j, starts[-1] + (j + 1) % n, e))
+    return starts
+
+
+def _chain_w(bones, fr, s, blend=0.05):
+    """Which of a chain's bones carry the point at `s` along it (joints at the fractions `fr`), softly at each joint."""
+    i = next((q for q in range(len(bones)) if s <= fr[q + 1]), len(bones) - 1)
+    if i > 0 and s - fr[i] < blend:
+        w = 0.5 + 0.5 * (s - fr[i]) / blend; return {bones[i]: w, bones[i - 1]: 1 - w}
+    if i < len(bones) - 1 and fr[i + 1] - s < blend:
+        w = 0.5 + 0.5 * (fr[i + 1] - s) / blend; return {bones[i]: w, bones[i + 1]: 1 - w}
+    return {bones[i]: 1.0}
+
+
+def make_wings(arm, prefix):
+    BONE_C, BONE2_C = np.array(srgb('#1a0c11')), np.array(srgb('#33141c'))
+    SKIN_D, SKIN_M, SKIN_E, VEIN, RIM = (np.array(srgb(h)) for h in ('#360a15', '#561222', '#7e1f31', '#1a0309', '#2c0810'))
+    mats = {'skin': toon_attr('CM wing skin', 'Dye', shade=(0.4, 0.3, 0.36), spec=0.12, rim=0.15),
+            'bone': toon_attr('CM wing bone', 'Dye', shade=(0.45, 0.4, 0.45), spec=0.15, rim=0.1),
+            'claw': toon('CM wing claw', srgb('#2a0d14'), srgb('#0c0306'), spec=0.7, rim=0.35)}
+    made_bones, objs = [], []
+    for side, k, seed in (('L', 1, 23), ('R', -1, 57)):
+        rng = np.random.default_rng(seed)
+        jit = lambda a, r=0.035: a * (1 + rng.uniform(-r, r))
+        X = lambda v: Vector((v[0] * k, v[1], v[2]))
+        nm = lambda b: f'{side}Wing{b}'
+        # ---- its skeleton, built as the left one (x out), turned to its side at the end ----
+        R0, R = Vector((0.045, 0.07, 1.285)), Vector((0.115, 0.135, 1.318))
+        E = R + Vector((0.70, 0.42, 0.58)).normalized() * jit(0.37)
+        U = Vector((0.93, 0.22, 0.30)).normalized()
+        W = E + U * jit(0.92)
+        Dn = Vector((0, 0.38, -1.0)); Dn = (Dn - U * Dn.dot(U)).normalized()
+        N = U.cross(Dn).normalized()                      # (out of its back face: behind her)
+        H = R.lerp(E, 0.2)                               # (where the skin behind the arm comes home to it)
+        fingers = {}
+        for dg, th, L, curl, cup in ((2, -4, 1.2, 6, 0.05), (3, 27, 1.62, 10, 0.07), (4, 68, 1.42, 11, 0.08), (5, 114, 1.3, 7, 0.06)):
+            th = math.radians(th + rng.uniform(-2.5, 2.5)); L = jit(L); cu = math.radians(curl + rng.uniform(-3, 3))
+            P, p = [W.copy()], W.copy()
+            for i in range(1, 25):
+                s = i / 24; a = th + cu * s
+                p = p + (U * math.cos(a) + Dn * math.sin(a)) * (L / 24)
+                P.append(p + N * cup * L * s * s)
+            fingers[dg] = P
+        dth = (U * 0.35 - Dn * 0.85 - N * 0.3).normalized()
+        thumb = [W + dth * (0.11 * i / 6) for i in range(7)]
+        arm_pts = [R.lerp(E, i / 14) for i in range(15)] + [E.lerp(W, i / 22) for i in range(1, 23)]
+        # ---- its bones (head, tail, parent) ----
+        bl = [(nm('Root'), R0, R, 'chest'), (nm('Arm'), R, E, nm('Root')), (nm('Fore'), E, W, nm('Arm')),
+              (nm('Hand'), W, W + U * 0.08, nm('Fore')), (nm('Thumb'), W, thumb[-1], nm('Hand'))]
+        FR = [0, 0.42, 0.72, 1.0]
+        for dg, P in fingers.items():
+            D = _plen(P); par = nm('Hand')
+            for q, c in enumerate('abc'):
+                bl.append((nm(f'F{dg}{c}'), _along(P, FR[q], D), _along(P, FR[q + 1], D), par)); par = nm(f'F{dg}{c}')
+        made_bones += [(n_, X(h), X(t), p_) for n_, h, t, p_ in bl]
+        Lre, Lew, Leh = (E - R).length, (W - E).length, (E - H).length
+        sp_arm = (arm_pts, [nm('Arm'), nm('Fore')], [0, Lre / (Lre + Lew), 1])
+        back_pts = [W.lerp(E, i / 22) for i in range(23)] + [E.lerp(H, i / 10) for i in range(1, 11)]
+        sp_back = (back_pts, [nm('Fore'), nm('Arm')], [0, Lew / (Lew + Leh), 1])
+        sp_f = {dg: (P, [nm(f'F{dg}{c}') for c in 'abc'], FR) for dg, P in fingers.items()}
+
+        # ---- its skin: between each pair of spokes a grid, along them (s) and across (t) ----
+        V, Fc, Wt, Col = [], [], [], []
+        def sector(A, B, nt, scallop=True, lead=None, cam=0.11, ns=26, deep=(0.2, 0.3)):
+            PA, PB = A[0], B[0]; DA, DB = _plen(PA), _plen(PB)
+            tipA, tipB = PA[-1], PB[-1]; gap = (tipB - tipA).length
+            inward = (W - tipA.lerp(tipB, 0.5)); inward = (inward - N * inward.dot(N)).normalized()
+            depth = gap * rng.uniform(*deep) if scallop else 0.0
+            ph = rng.uniform(0, 6.3)
+            tears = [(rng.uniform(0.15, 0.85), rng.uniform(0.03, 0.06), gap * rng.uniform(0.06, 0.12)) for _ in range(int(rng.integers(0, 3)))] if scallop else []
+            nv = max(1, nt // 4); veins = [((q + 0.5 + rng.uniform(-0.25, 0.25)) / nv, rng.uniform(0, 6.3), rng.uniform(0.15, 0.3)) for q in range(nv)]
+            base = len(V)
+            for i in range(ns + 1):
+                s = 0.02 + 0.98 * i / ns
+                a, b = _along(PA, s, DA), _along(PB, s, DB)
+                if lead is not None:
+                    b = a + lead(s)
+                wa, wb = _chain_w(A[1], A[2], s), _chain_w(B[1], B[2], s)
+                for j in range(nt + 1):
+                    t = j / nt
+                    p = a.lerp(b, t)
+                    bow = math.sin(math.pi * t) ** 0.9 * (1 + 0.1 * math.sin(3 * math.pi * t + ph))
+                    for t0, w0, d0 in tears:
+                        bow += d0 / max(depth, 1e-4) * max(0.0, 1 - abs(t - t0) / w0) if depth > 0 else 0
+                    p = p + inward * depth * bow * s ** 2.6
+                    loc = (a - b).length
+                    vein = 0.0
+                    for tv, pv, av in veins:
+                        # (each vein out from near the wrist, wandering; past half its length a branch off it, thinner)
+                        tc = tv + 0.05 * math.sin(5 * s + pv) + av * 0.15 * s
+                        vein = max(vein, max(0.0, 1 - abs(t - tc) * nt / 1.25) * float(sm(0.08, 0.3, s)) * (1 - float(sm(0.86, 0.99, s))))
+                        tb = tc + (0.5 if pv > 3.15 else -0.5) * (s - 0.45) * av * 1.6
+                        vein = max(vein, 0.7 * max(0.0, 1 - abs(t - tb) * nt / 0.9) * float(sm(0.45, 0.55, s)) * (1 - float(sm(0.8, 0.95, s))))
+                    p = p + N * (cam * math.sin(math.pi * t) * min(1.0, s * 1.6) * loc + 0.006 * math.sin(math.pi * t * nt * 0.5 + ph) * s ** 4 - 0.004 * vein)
+                    V.append(p)
+                    w = {}
+                    for d_, f_ in ((wa, 1 - t), (wb, t)):
+                        for bn, x in d_.items():
+                            w[bn] = w.get(bn, 0) + x * f_
+                    Wt.append(w)
+                    near = float(sm(0.0, 0.2, min(t, 1 - t)))
+                    c = SKIN_D + (SKIN_M - SKIN_D) * (0.35 + 0.65 * near) * min(1.0, s * 1.3)
+                    c = c + (SKIN_E - c) * float(sm(0.62, 0.97, s)) * near
+                    c = c + (VEIN - c) * vein * 0.95
+                    if i == ns:
+                        c = RIM
+                    Col.append(c)
+            for i in range(ns):
+                for j in range(nt):
+                    q = base + i * (nt + 1) + j
+                    Fc.append((q, q + 1, q + nt + 2, q + nt + 1))
+        up_lead = lambda s: (-Dn) * (0.09 * math.sin(math.pi * s) ** 0.8)
+        sector(sp_arm, sp_arm, 4, scallop=False, lead=up_lead, cam=0.02)
+        sector(sp_f[2], sp_f[3], 9)
+        sector(sp_f[3], sp_f[4], 14)
+        sector(sp_f[4], sp_f[5], 14)
+        sector(sp_f[5], sp_back, 20, cam=0.08, deep=(0.1, 0.15))
+        skin = (V, Fc, Wt, Col)
+
+        # ---- its bones, thick at the arm, thin to the fingertips; knuckles; the root sunk in her back ----
+        V, Fc, Wt, Col = [], [], [], []
+        def chain_tube(P, rad, chain, n=8, tip=None, cap=True, col=lambda s: BONE_C):
+            D = _plen(P); RR = [rad(D[i] / D[-1]) for i in range(len(P))]
+            v0 = len(V); st = _tube(V, Fc, P, RR, n, tip, cap)
+            for i in range(len(P)):
+                s = D[i] / D[-1]; w = chain(s)
+                for _ in range(n):
+                    Wt.append(w); Col.append(col(s))
+            for _ in range(len(V) - len(Wt)):
+                Wt.append(chain(1.0)); Col.append(col(1.0))
+            # (the cap at its start: the first point after the rings, given the start's bones)
+            if cap:
+                Wt[v0 + len(P) * n] = chain(0.0)
+        bump = lambda s, at, w, h: h * max(0.0, 1 - abs(s - at) / w) ** 2
+        root_pts = [R0.lerp(R, i / 6) for i in range(7)] + [R.lerp(E, 0.04 * i) for i in range(1, 4)]
+        chain_tube(root_pts, lambda s: 0.05 - 0.012 * s, lambda s: {nm('Root'): 1.0} if s < 0.6 else {nm('Root'): 0.5, nm('Arm'): 0.5}, n=10)
+        fr_e = Lre / (Lre + Lew)
+        arm_rad = lambda s: (0.04 - 0.012 * min(s / fr_e, 1) + bump(s, fr_e, 0.08, 0.012) + 0.008 * math.sin(math.pi * min(s / fr_e, 1)) if s < fr_e
+                             else 0.028 - 0.008 * (s - fr_e) / (1 - fr_e) + bump(s, fr_e, 0.08, 0.012) + bump(s, 1.0, 0.06, 0.01))
+        chain_tube(arm_pts, arm_rad, lambda s: _chain_w(sp_arm[1], sp_arm[2], s), n=10)
+        for dg, P in fingers.items():
+            r0 = 0.019 if dg == 3 else 0.017
+            chain_tube(P, lambda s, r0=r0: r0 * (1 - 0.7 * s) + bump(s, 0.42, 0.06, 0.004) + bump(s, 0.72, 0.05, 0.003) + bump(s, 0.0, 0.05, 0.006),
+                       lambda s, dg=dg: _chain_w(sp_f[dg][1], FR, s), n=7, col=lambda s: BONE_C + (BONE2_C - BONE_C) * s)
+        chain_tube(thumb, lambda s: 0.016 - 0.004 * s, lambda s: {nm('Thumb'): 1.0}, n=7)
+        bones_ = (V, Fc, Wt, Col)
+
+        # ---- its claw: hooked, off the thumb, down toward the leading edge ----
+        V, Fc, Wt, Col = [], [], [], []
+        hook = [thumb[-1] + dth * (0.05 * math.sin(a)) + (Dn * 0.6 + N * 0.2).normalized() * (0.05 * (1 - math.cos(a))) for a in np.linspace(0, 1.9, 9)]
+        _tube(V, Fc, hook, [0.012 * (1 - 0.85 * i / 8) for i in range(9)], 6, tip=hook[-1] + (hook[-1] - hook[-2]) * 0.8)
+        for _ in V:
+            Wt.append({nm('Thumb'): 1.0}); Col.append(np.array((0, 0, 0)))
+        claw = (V, Fc, Wt, Col)
+
+        for key, (V, Fc, Wt, Col), mat in (('skin', skin, 'skin'), ('bone', bones_, 'bone'), ('claw', claw, 'claw')):
+            me = bpy.data.meshes.new(f'{prefix} wing {key}{0 if k > 0 else 1}')
+            Vx = [X(v) for v in V]
+            Fx = Fc if k > 0 else [tuple(reversed(f)) for f in Fc]
+            me.from_pydata([tuple(v) for v in Vx], [], Fx); me.update()
+            if key != 'claw':
+                at = me.color_attributes.new('Dye', 'FLOAT_COLOR', 'POINT')
+                at.data.foreach_set('color', np.array([(*c, 1.0) for c in Col], dtype=np.float32).ravel())
+            ob = link(bpy.data.objects.new(me.name, me)); ob.data.materials.append(mats[mat])
+            smooth_shade(ob)
+            groups = {}
+            for vi, w in enumerate(Wt):
+                top = sorted(w.items(), key=lambda x: -x[1])[:4]; tot = sum(x for _, x in top) or 1
+                for bn, x in top:
+                    if x / tot > 0.004:
+                        groups.setdefault(bn, []).append((vi, x / tot))
+            for bn, lst in groups.items():
+                g = ob.vertex_groups.new(name=bn)
+                for vi, x in lst:
+                    g.add([vi], x, 'REPLACE')
+            objs.append(ob)
+    # ---- the bones themselves, under her chest ----
+    bpy.context.view_layer.objects.active = arm
+    for o in bpy.context.selected_objects:
+        o.select_set(False)
+    arm.select_set(True)
+    bpy.ops.object.mode_set(mode='EDIT')
+    eb = arm.data.edit_bones
+    for n_, h, t, p_ in made_bones:
+        b = eb.new(n_); b.head = h; b.tail = t; b.parent = eb[p_]
+    bpy.ops.object.mode_set(mode='OBJECT')
+    for ob in objs:
+        ob.parent = arm; ob.matrix_parent_inverse.identity()
+        mod = ob.modifiers.new('Armature', 'ARMATURE'); mod.object = arm
+        outline(ob, 0.0016 if 'claw' not in ob.name else 0.001)
+    print('wings:', {o.name: (len(o.data.vertices), sum(len(p.vertices) - 2 for p in o.data.polygons)) for o in objs})
+    return objs
+
+
 # ================================================================== build
 # (her face is her own painting: tools/carmilla-face.py)
 FACEG = {'__name__': 'carmilla_face'}
@@ -414,6 +656,8 @@ for o in ALL:
         o.matrix_world = PIVOT @ o.matrix_world
 if upto('all'):
     G['rig'](ALL, 'CM carmilla', 0.0, pose)
+    if WINGS:
+        make_wings(G['ARM_'][0], 'CM carmilla')
 
 # ---------------------------------------------------------------- light, world, the eye; and the names the pack asks for
 sc = bpy.context.scene
