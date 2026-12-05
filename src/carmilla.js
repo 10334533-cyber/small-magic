@@ -1630,7 +1630,7 @@ export function createCarmilla({ air, world, ruin, fx, fire, scene, camera, walk
             if (!a.done.all && a.s > 0.13) {
               a.done.all = true; const c = mid(V());
               const hit = entities.harm({ kind: 'blow', phenomenon: 'blood', at: c, r: 3.2, amount: 11, push: 13, lift: 4, from: me, falloff: false });
-              if (hit.length) { drops(c, 18, 9); shake = Math.max(shake, 0.5); instant(c, 0.08, 0.8, fwdOf(yaw, V()), clamp(wide / 4, 0.15, 0.8)); say('hit', { p: c.clone() }); }
+              if (hit.length) { drops(c, 18, 9); shake = Math.max(shake, 0.5); instant(c, 0.08, 0.8, toFoe(), 0.8); say('hit', { p: c.clone() }); }
               body.ghost();
             }
             if (Math.random() < dt * 60) drops(bodyAt(-0.82, 1.0, 0.22), 1, 3);
