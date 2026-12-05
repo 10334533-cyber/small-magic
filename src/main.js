@@ -30,7 +30,7 @@ import { createRuin } from './ruin.js';
 import { createBlast } from './blast.js';
 import { createHole } from './hole.js';
 import { createTwister } from './twister.js';
-import { createSpells, SPELLS, COLOSSUS, CODES } from './spells.js';
+import { createSpells, SPELLS, COLOSSUS, CODES, ALLY_KEY } from './spells.js';
 import { createSound } from './sound.js';
 import { createTime } from './time.js';
 import { spellBar } from './hud.js';
@@ -1222,7 +1222,7 @@ function tick(dt) {
   // (the stand's stop is Time's own, and waits with it)
   if (spells && guardian) standBar.cools?.([[0, 1], [0, 1], spells.wait('time')]);
   // (Mahoraga in hand: what he is now, at your side or the ritual, and how to change it)
-  if (spells) { const mh = mahoraga && SPELLS[spells.selected]?.key === 'mahoraga'; spellsBar.rename?.(mh ? mahoraga.label : SPELLS[spells.selected]?.name ?? ''); spellsBar.tip?.(mh ? mahoraga.tip : SPELLS[spells.selected]?.key === 'sky' && sky ? (sky.grabbing ? 'Turn away to pull it tight \u00b7 release to throw \u00b7 what flies near you is caught' : sky.charging ? 'Release to strike' : 'Hold: grab the sky \u00b7 Right button: Thin Ice Breaker') : ''); }
+  if (spells) { spellsBar.also?.(spells.ally, ALLY_KEY); const mh = mahoraga && SPELLS[spells.selected]?.key === 'mahoraga'; spellsBar.rename?.(mh ? mahoraga.label : SPELLS[spells.selected]?.name ?? ''); spellsBar.tip?.(mh ? mahoraga.tip : SPELLS[spells.selected]?.key === 'sky' && sky ? (sky.grabbing ? 'Turn away to pull it tight \u00b7 release to throw \u00b7 what flies near you is caught' : sky.charging ? 'Release to strike' : 'Hold: grab the sky \u00b7 Right button: Thin Ice Breaker') : ''); }
   { const le = document.getElementById('life'); if (le) le.style.visibility = begun ? 'visible' : 'hidden'; }
   if (life) { life.update(dt); life.rivalHere = rival.present || life.isDown('rival'); }
   if (spells) spells.alt = inp.strafe;
@@ -1529,6 +1529,8 @@ if (!capture) {
   if (!testing) settle();
   const BACK = { do: 'back', text: 'Back' };
   const key = (k, what) => `<i>${k}</i><span>${what}</span>`;
+  // (Mahoraga brought down is theirs, from one visit to the next: said where the game is stopped, and how he is called)
+  const yours = () => (!mahoraga?.tamed ? '' : `<p class="small">${spells?.ally >= 0 ? `Mahoraga is yours: press ${ALLY_KEY} and hold to call him` : 'Mahoraga is yours: he is on one of your keys'}</p>`);
   const pages = {
     main: () => ({
       text: net?.state.why ? `<p><b>${WHY[net.state.why] ?? 'Could not connect'}</b></p>` : '',
@@ -1556,7 +1558,7 @@ if (!capture) {
         ? [[G('ls'), 'Move'], [G('rs'), 'Aim'], [G('south'), 'Jump, and again in the air'], [G('r2'), `Dash; upward with ${G('south')} held`], [`${G('r1')} tapped`, 'Lightning'], [`${G('r1')} held`, 'Fire, larger the longer'], [G('l2'), 'Ward'], [G('west'), 'Wall of stone'], [G('north'), 'Explosion'], [`${G('l1')} held`, 'Frost'], [G('r3'), 'Change the view'], [G('start'), 'Pause']]
         : [[G('ls'), 'Move'], [G('rs'), 'Look'], [G('l3'), 'Sprint'], [G('south'), 'Jump'], [G('east'), `Dash; upward with ${G('south')} held`], [G('r2'), 'Cast; hold for more'], ...(COLOSSUS ? [[`${G('r2')}, with the eleventh spell`, 'The Colossus: hold, then let go']] : []), [`${G('l1')} ${G('r1')}`, 'Change spell'], [`${G('r2')}, then ${G('r2')} held and ${G('rs')}`, 'Cleave: time stops; draw the line, let go to cut'], [G('l2'), 'Cleave: never mind'], [`${G('north')}, held`, 'Reset the meadow'], [G('r3'), 'Change the view'], [G('start'), 'Pause']])
         : duel ? [['W A S D', 'Move'], ['Space', 'Jump, and again in the air'], ['Shift', 'Dash; upward with Space'], ['Left button, tapped', 'Lightning'], ['Left button, held', 'Fire, larger the longer'], ['Right button', 'Ward'], ['F', 'Wall of stone'], ['Q or the wheel', 'Explosion'], ['E, held', 'Frost'], ['V', 'Change the view'], ['P or Esc', 'Pause'], ['M', 'Sound on or off']]
-        : [['W A S D', 'Move'], ['Shift', 'Dash; upward with Space. Held on, sprint'], ['Space', 'Jump'], ['Left button', 'Cast; hold for more'], ['1 to 9, or the wheel', 'Change spell'], ['Tab', 'The book of spells: click a spell to take it; one with no key asks which key'], ...(COLOSSUS ? [['The wheel, to the eleventh: hold, then let go', 'The Colossus: a giant strikes where the circle is']] : []), ['9: click, then drag', 'Cleave: time stops; draw the line, let go to cut'], ['9, right button', 'Cleave: a lattice of cuts, thrown'], ['0: hold until they meet, then let go', 'Hollow Purple: blue and red made one; what it passes is gone'], ['2: hold, and draw', 'Defensive Magic: hexagons of light where you draw; let go to set them'], ['5: hold, and draw', 'Zoltraak: circles where you draw; let go, they fire at what you looked at'], ['5, right button', 'The great Zoltraak: one beam through everything'], ['4 held, then 9', 'Domain Expansion: the Shrine, where everything is cut'], ['N', 'The rival mage: send away, or call back'], ['Right button', 'Cleave: never mind'], ['R', 'Reset the meadow'], ['V', 'Change the view'], ['P or Esc', 'Pause'], ['M', 'Sound on or off'], ['H', 'Hide the line of controls']]).map(([a, b]) => key(a, b)).join('')}</div>`,
+        : [['W A S D', 'Move'], ['Shift', 'Dash; upward with Space. Held on, sprint'], ['Space', 'Jump'], ['Left button', 'Cast; hold for more'], ['1 to 9, or the wheel', 'Change spell'], ['Tab', 'The book of spells: click a spell to take it; one with no key asks which key'], ...(COLOSSUS ? [['The wheel, to the eleventh: hold, then let go', 'The Colossus: a giant strikes where the circle is']] : []), ['9: click, then drag', 'Cleave: time stops; draw the line, let go to cut'], ['9, right button', 'Cleave: a lattice of cuts, thrown'], ['0, once Mahoraga is beaten', 'Mahoraga: hold, and he comes to your side'], ['2: hold, and draw', 'Defensive Magic: hexagons of light where you draw; let go to set them'], ['5: hold, and draw', 'Zoltraak: circles where you draw; let go, they fire at what you looked at'], ['5, right button', 'The great Zoltraak: one beam through everything'], ['4 held, then 9', 'Domain Expansion: the Shrine, where everything is cut'], ['N', 'The rival mage: send away, or call back'], ['Right button', 'Cleave: never mind'], ['R', 'Reset the meadow'], ['V', 'Change the view'], ['P or Esc', 'Pause'], ['M', 'Sound on or off'], ['H', 'Hide the line of controls']]).map(([a, b]) => key(a, b)).join('')}</div>`,
       lines: [BACK],
     }),
     settings: () => ({
@@ -1582,6 +1584,7 @@ if (!capture) {
     pause: () => ({
       title: net?.playing ? '' : 'Paused', esc: 'resume',
       lines: [{ do: 'resume', text: 'Resume' }, { do: 'controls', text: 'Controls' }, { do: 'settings', text: 'Settings' }, !net?.playing && { do: 'follow', text: 'Follow the development' }, COFFEE && !net?.playing && { do: 'coffee', text: 'Buy me a coffee' }, { do: 'leave', text: net?.playing ? 'Leave the duel' : 'Leave to the title' }],
+      after: yours(),
     }),
     // (a game on Patch opens no other page: where a coffee can be bought is written out, to be copied)
     card: () => ({ title: 'Graphics card', text: cards ? `<p>${cardLine(cards)}.</p><p>${cards.how}.</p>${cards.more ? `<p>${cards.more}.</p>` : ''}` : '', lines: [BACK] }),
@@ -1591,6 +1594,7 @@ if (!capture) {
     after: () => ({
       title: 'The fight is over', esc: 'resume',
       lines: [{ do: 'again', text: `Call ${SPELLS.find((x) => x.key === BOSS)?.name ?? 'him'} again` }, { do: 'resume', text: 'Stay here' }, { do: 'leave', text: 'Leave to the title' }],
+      after: yours(),
     }),
     credits: () => ({
       title: 'Credits',

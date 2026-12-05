@@ -9,7 +9,7 @@ export const WORDS = {
   'Sandbox': '沙盒', 'a target dummy and every spell': '一个木桩，以及全部法术',
   'Settings': '设置', 'Credits': '制作人员', 'Follow the development': '关注开发动态', 'Buy me a coffee': '请我喝杯咖啡',
   'Back': '返回', 'Choose a boss': '选择首领', 'Choose a map': '选择地图',
-  'Mahoraga': '魔虚罗', 'he adapts to every attack he survives': '每挨过一种攻击，他便适应一种',
+  'Mahoraga': '魔虚罗', 'he adapts to every attack he survives': '每挨过一种攻击，他便适应一种', 'beaten': '已击败', 'he fights at your side': '他与你并肩作战',
   'Sister Lize': '莉泽修女', 'the Ember Veil': '余烬之纱',
   'Gilgamesh': '吉尔伽美什', 'the golden king': '黄金之王',
   'Brother Ansel': '安塞尔修士', 'the Penitent': '悔罪者',
@@ -60,11 +60,11 @@ export const WORDS = {
   'Hide the line of controls': '隐藏操作提示栏', 'Left button': '鼠标左键', 'Right button': '鼠标右键', 'Space': '空格', 'P or Esc': 'P 或 Esc',
   'Left button, tapped': '轻点鼠标左键', 'Left button, held': '按住鼠标左键', 'Q or the wheel': 'Q 或滚轮', 'E, held': '按住 E',
   '1 to 9, or the wheel': '1 至 9，或滚轮', '9: click, then drag': '9：点击后拖动', '9, right button': '9，鼠标右键', '5, right button': '5，鼠标右键',
-  '0: hold until they meet, then let go': '0：按住直到二者相合，再松开', '2: hold, and draw': '2：按住并描绘', '5: hold, and draw': '5：按住并描绘', '4 held, then 9': '按住 4，再按 9',
+  '0, once Mahoraga is beaten': '0（击败魔虚罗之后）', '2: hold, and draw': '2：按住并描绘', '5: hold, and draw': '5：按住并描绘', '4 held, then 9': '按住 4，再按 9',
   'The book of spells: click a spell to take it; one with no key asks which key': '法术书：点击法术即可取用；尚未绑定按键的法术会询问用哪个键',
   'Cleave: time stops; draw the line, let go to cut': '捌：时间停止；画出一线，松开即斩',
   'Cleave: a lattice of cuts, thrown': '捌：掷出一张斩击之网', 'Cleave: never mind': '捌：取消',
-  'Hollow Purple: blue and red made one; what it passes is gone': '虚式「茈」：苍与赫合而为一；所过之处荡然无存',
+  'Mahoraga: hold, and he comes to your side': '魔虚罗：按住，他便来到你身边',
   'Defensive Magic: hexagons of light where you draw; let go to set them': '防御魔法：在描绘之处生成光之六边形；松开即固定',
   'Zoltraak: circles where you draw; let go, they fire at what you looked at': '佐尔特拉克：在描绘之处生成法阵；松开后，它们射向你注视的目标',
   'The great Zoltraak: one beam through everything': '大佐尔特拉克：一道贯穿万物的光束',
@@ -81,7 +81,8 @@ export const WORDS = {
   'You': '你', 'The Rival': '对手', 'The rival': '对手', 'Dummy': '木桩', 'The Dummy': '木桩', 'Defeated': '落败',
   'last hit': '上次伤害', '· total': '· 总计', 'DPS (4 s)': '每秒伤害（4 秒）',
   'at your side': '与你并肩', 'the ritual': '调伏仪式',
-  'Divine General Subjugated': '神将已调伏', 'Mahoraga comes at your side now': '从此魔虚罗将与你并肩作战', 'use Settings to face the ritual again': '可在设置中重新挑战调伏仪式',
+  'Divine General Subjugated': '神将已调伏', 'Mahoraga comes at your side now': '从此魔虚罗将与你并肩作战', 'press 0 and hold to call him': '按 0 并按住即可召唤他',
+  'Mahoraga is yours: press 0 and hold to call him': '魔虚罗已归你所有：按 0 并按住即可召唤他', 'Mahoraga is yours: he is on one of your keys': '魔虚罗已归你所有：他就在你的某个按键上',
   'Gilgamesh Defeated': '吉尔伽美什已被击败', 'his treasury is shut': '他的宝库已然关闭',
   'Sister Lize Defeated': '莉泽修女已被击败', 'her vigil is ended': '她的守夜已经结束',
   'The Penitent Absolved': '悔罪者已获赦免', 'the briar is still': '荆棘归于沉寂',
@@ -249,7 +250,7 @@ cast(';', ['hold to make it, let go to throw', '按住凝聚，松开掷出'], [
 cast(';', ['hold, then press 1 or 2 for the Shrine, 3 for the Open Shrine', '按住，再按 1 或 2 展开御厨子，按 3 展开无壁御厨子'], ['with 4 held, the wheel makes it wider or narrower', '按住 4 时，滚轮可调整领域大小']);
 cast(';', ['click to stop time, drag the line, let go to cut', '点击停止时间，拖出一线，松开即斩'], ['hold the other button for a barrage of black cuts, faster and faster, that drive back what they strike', '按住另一键放出越来越快的黑斩连击，击退命中的目标']);
 cast(';', ['press to stop time, hold to wind it back, press again to let it go', '按下停止时间，按住倒转时间，再按一次恢复流动'], ['the right button, your stand\'s blow', '右键：替身出拳'], ['held, its rush', '按住：替身连打']);
-cast(';', ['hold through the four lines to summon him', '按住直到念完四句咒文，将他召唤出来'], ['let go sooner and nothing comes', '提前松开则什么也不会来'], ['bring him down to make him yours', '击倒他，他便归你所有'], ['once tamed, press - again to switch rituals', '调伏之后，再按 - 可切换仪式']);
+cast(';', ['hold through the four lines to summon him', '按住直到念完四句咒文，将他召唤出来'], ['let go sooner and nothing comes', '提前松开则什么也不会来'], ['bring him down to make him yours', '击倒他，他便归你所有'], ['once tamed, press 0 to take him', '调伏之后，按 0 选中他'], ['the right button switches rituals', '右键可切换仪式']);
 cast(';', ['hold through the three lines to call her', '按住直到念完三句咒文，将她召来'], ['let go sooner and nothing comes', '提前松开则什么也不会来'], ['bring her down before she fells you', '在她击倒你之前击倒她']);
 cast(';', ['hold through the three lines to call him', '按住直到念完三句咒文，将他召来'], ['let go sooner and nothing comes', '提前松开则什么也不会来'], ['strike him hard while he holds his blade up, and it breaks', '趁他高举刀刃时狠狠打他，刀刃就会碎裂']);
 cast(';', ['hold through the three lines to call him', '按住直到念完三句咒文，将他召来'], ['let go sooner and nothing comes', '提前松开则什么也不会来'], ['strike him hard while he has you, while he kneels or while he holds his great club up, and it breaks', '趁他抓住你、跪下或高举巨棒时狠狠打他，棍棒就会碎裂'], ['stand between the rings', '站在光环之间'], ['be out from before the club', '别站在棍棒前面']);

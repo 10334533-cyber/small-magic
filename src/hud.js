@@ -151,10 +151,14 @@ export function spellBar(box, spells, art = 'ui/') {
   // key is shown after the rest, for as long as it is in hand.)
   let carried = null;
   const labels = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '0', '-', '=', '[', ']'];
-  const lay = () => { if (!carried) return; items.forEach((it, i) => { const slot = carried.indexOf(i); it.style.display = slot >= 0 || i === now ? '' : 'none'; it.style.order = slot >= 0 ? slot : 99; const b = it.querySelector('i'); if (b) b.textContent = slot >= 0 ? labels[slot] ?? '' : ''; }); };
+  // (and one more may stand after those carried, in hand or not, with a key of its own: Mahoraga, once he is theirs)
+  let also = -1, alsoKey = '';
+  const lay = () => { if (!carried) return; items.forEach((it, i) => { const slot = carried.indexOf(i); it.style.display = slot >= 0 || i === now || i === also ? '' : 'none'; it.style.order = slot >= 0 ? slot : i === also ? 98 : 99; const b = it.querySelector('i'); if (b) b.textContent = slot >= 0 ? labels[slot] ?? '' : i === also ? alsoKey : ''; }); };
   return {
     /** Which spells are carried, by key: the rest are not on the bar. */
     set(bar) { carried = [...bar]; lay(); },
+    /** One more spell shown after those carried, and the key it is on (-1: none). */
+    also(i, key = '') { if (i === also && key === alsoKey) return; also = i; alsoKey = key; lay(); },
     /** What each has yet to wait: [left, of] for each. */
     cools(list) { list.forEach(([left, of], i) => { const c = items[i]?.cool; if (!c) return; if (left > 0.05) { c.textContent = Math.ceil(left); c.style.background = `conic-gradient(#000c ${(left / of) * 360}deg, #0000 0)`; } else if (c.textContent) { c.textContent = ''; c.style.background = ''; } }); },
     /** Shown or not (the melee's bar takes its place). */

@@ -44,7 +44,7 @@ export const SPELLS = [
   { key: 'cleave', name: 'Cleave', colour: '#fff1c9', pour: false, sides: 2, says: 'A line drawn across the view. Everything it crosses comes apart along it, the hill too, and Mahoraga with it, for a while.', cast: 'Click to stop time, drag the line, let go to cut; hold the other button for a barrage of black cuts, faster and faster, that drive back what they strike', does: ['Click: time stops. Drag a line across the screen and let go to cut.', 'Everything the line crosses is cut in two: hills, buildings, and Mahoraga for a while.', 'Right button, held: a barrage of black cuts that pushes your target back.'] },
   { key: 'purple', name: 'Hollow Purple', colour: '#b46bff', pour: false, sides: 6, says: 'Draw and Spurn, blue and red, brought together and made one, and thrown: whatever it passes through is simply gone, leaving a clean round trench.', cast: 'Hold to make it, let go to throw; hold on for its four lines, and it is unbound, nearly twice the size', does: ['Hold until the blue light and the red light become one, then let go to throw it.', 'It flies straight ahead and erases everything it passes through.', 'Keep holding through its four lines and it is nearly twice as large.'] },
   // (on -: the Ten Shadows, held through the words; Oddava's, mahoraga.js)
-  { key: 'mahoraga', name: 'Mahoraga', colour: '#e6d6ae', pour: false, sides: 8, art: false, says: 'The Ten Shadows: the Divine General Mahoraga. He hunts you, and learns from each attack he survives; the wheel over his head turns, and he grows. Cut him with the Cleave and he puts himself back together.', cast: 'Hold through the four lines to summon him; let go sooner and nothing comes; bring him down to make him yours; once tamed, press - again to switch rituals', does: ['Hold through the four lines to summon him. He hunts you.', 'He adapts to each kind of attack he survives: change attack when his wheel turns.', 'Defeat him and he is yours: after that he fights at your side.'] },
+  { key: 'mahoraga', name: 'Mahoraga', colour: '#e6d6ae', pour: false, sides: 8, art: false, says: 'The Ten Shadows: the Divine General Mahoraga. He hunts you, and learns from each attack he survives; the wheel over his head turns, and he grows. Cut him with the Cleave and he puts himself back together.', cast: 'Hold through the four lines to summon him; let go sooner and nothing comes; bring him down to make him yours; once tamed, press 0 to take him; the right button switches rituals', does: ['Hold through the four lines to summon him. He hunts you.', 'He adapts to each kind of attack he survives: change attack when his wheel turns.', 'Defeat him and he is yours: after that he fights at your side.'] },
   // (on =: Lize, as Mahoraga is called: lize.js)
   { key: 'lize', name: 'Lize', colour: '#ff5a3c', pour: false, sides: 5, art: false, says: 'Sister Lize, the Ember Veil. A sister walks out of the ash, hooded, her hands joined; she closes them on a small flame and takes fire, hem and hair. She glides, and is never where she was: she goes to ash and is behind you, or about you, a cleave of fire cut at you from each place. Where her flames fall the ground burns. Bring her down a way and her Vigil of Cinders closes over the meadow.', cast: 'Hold through the three lines to call her; let go sooner and nothing comes; bring her down before she fells you', does: ['Hold through the three lines to call her: a boss fight begins.', 'She turns to ash and reappears behind or around you, cutting with fire each time.', 'The ground burns where her flames fall. Bring her life down and her domain closes over the map.'] },
   // (on the key after =: Gilgamesh, the golden king: king.js)
@@ -72,6 +72,12 @@ export const SPELLS = [
  */
 export const CODES = ['Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5', 'Digit6', 'Digit7', 'Digit8', 'Digit9'];
 export const CARRIED = CODES.length;
+/**
+ * Mahoraga, once he has been brought down, is theirs to call, and has a key of his own after the nine for as long as
+ * he is on none of them: the tenth of the row of numbers, which every keyboard has there. (He was on the key after
+ * it while there were fourteen keys; with nine, he was to be found in the book only, and was taken for lost.)
+ */
+export const ALLY_CODE = 'Digit0', ALLY_KEY = '0';
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 /** How long each waits after it is cast (s): by how much it takes. Zoltraak's shots two seconds; the great ones twenty. */
 export const COOL = { slash: 0.7, sky: 5, skybreak: 4, zoltraak: 2, great: 20, cleave: 4, grid: 6, barrier: 4, sphere: 7, domain: 20, purple: 20, time: 15, earth: 6, blue: 8, red: 4, redshot: 3, wind: 2, fire: 2, doom: 20, explosion: 8, singularity: 8, tornado: 8, zenith: 15 };
@@ -103,12 +109,16 @@ export function createSpells({ carmilla = null, briar = null, king = null, lize 
   const bar = [...new Set((carried ?? []).filter((i) => Number.isInteger(i) && i >= 0 && i < SPELLS.length))].slice(0, CARRIED);
   for (let i = 0; bar.length < Math.min(CARRIED, SPELLS.length); i++) if (!bar.includes(i)) bar.push(i);
   /** To the next spell carried, or the one before (from one that is on no key: to the first). */
-  const step = (by) => { const at = bar.indexOf(selected); select(at < 0 ? bar[0] : bar[(at + Math.sign(by) + bar.length) % bar.length]); };
+  // (Mahoraga, theirs and on no key of the nine: he comes after them, on his own key and as the wheel goes round)
+  const allyAt = SPELLS.findIndex((s) => s.key === 'mahoraga');
+  const ally = () => (allyAt >= 0 && mahoraga?.tamed && !bar.includes(allyAt) ? allyAt : -1);
+  const step = (by) => { const a = ally(), n = bar.length + (a >= 0 ? 1 : 0), at = selected === a ? bar.length : bar.indexOf(selected), to = at < 0 ? 0 : (at + Math.sign(by) + n) % n; select(to < bar.length ? bar[to] : a); };
   if (dom) {
     dom.addEventListener('mousedown', (e) => { if (e.button === 0 && document.pointerLockElement === dom) down = true; });
     addEventListener('mouseup', (e) => { if (e.button === 0) down = false; });
     // (a key calls the spell on it, and the wheel goes round those carried; not while the book of spells has them: `own`)
     addEventListener('keydown', (e) => { const n = CODES.indexOf(e.code); if (n >= 0 && n < 3 && !meleeOn && own() && SPELLS[selected]?.key === 'domain' && domain?.choose(['earth', 'barrier', 'sky'][n])) return; if (n >= 0 && n < bar.length && !meleeOn && n !== taken && own()) { const i = bar[n]; if (!e.repeat && i === selected && SPELLS[i].key === 'mahoraga') mahoraga?.toggle(); select(i); } });
+    addEventListener('keydown', (e) => { const a = ally(); if (e.code === ALLY_CODE && a >= 0 && !meleeOn && own() && SPELLS[selected]?.key !== 'domain') select(a); });
     addEventListener('keydown', (e) => { if (e.code === 'Digit4') fourHeld = true; });
     addEventListener('keyup', (e) => { if (e.code === 'Digit4') fourHeld = false; });
     addEventListener('blur', () => { fourHeld = false; });
@@ -205,6 +215,8 @@ export function createSpells({ carmilla = null, briar = null, king = null, lize 
     wait(key) { return [cd[key] ?? 0, COOL[key] ?? 1]; },
     /** The spells carried, by key. */
     get bar() { return bar; },
+    /** Mahoraga's spell, while he is theirs and has his own key after the nine; else -1. */
+    get ally() { return ally(); },
     step,
     /** Puts a spell on a key. One already carried changes places with what was there. */
     carry(slot, i) {

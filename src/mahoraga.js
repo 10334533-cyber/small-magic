@@ -113,7 +113,9 @@ const FRONT = 1.27, FRONT_SPEED = 1.1, GROW = [0.35, 0.75];
 const HP_SHOW = { name: 'Eight-Handled Sword Divergent Sila Divine General Mahoraga' };
 
 // ---- what is kept, for both of him ----
-const kept = (() => { try { return JSON.parse(localStorage.getItem(KEEP) ?? '{}'); } catch { return {}; } })();
+// (Which of the two the button calls is theirs to change while they play, and is not carried to the next visit: brought
+// down once, he is at their side whenever they come back, and was never found again by whoever had left him at the ritual.)
+const kept = (() => { try { const k = JSON.parse(localStorage.getItem(KEEP) ?? '{}') ?? {}; k.ritual = false; return k; } catch { return {}; } })();
 const keep = () => { try { localStorage.setItem(KEEP, JSON.stringify(kept)); } catch { /* nowhere to keep it */ } };
 // (what is shown over the view is one, whichever of him shows it)
 let sharedHud = null;
@@ -293,7 +295,7 @@ function createShikigami({ air, world, ruin, fx, fire, scene, camera, walker, en
     box.innerHTML = `<div class="n">${HP_SHOW.name}</div><div class="b"><i class="lag"></i><i class="now"></i></div><div class="a"></div>`;
     const sayEl = document.createElement('div'); sayEl.id = 'mh-say';
     const end = document.createElement('div'); end.id = 'mh-end';
-    end.innerHTML = '<div class="r"></div><div class="w">Divine General Subjugated</div><div class="r"></div><div class="s">Mahoraga comes at your side now \u00b7 use Settings to face the ritual again</div>';
+    end.innerHTML = '<div class="r"></div><div class="w">Divine General Subjugated</div><div class="r"></div><div class="s">Mahoraga comes at your side now \u00b7 press 0 and hold to call him</div>';
     const mine = document.createElement('div'); mine.id = 'ma';
     mine.innerHTML = '<div class="n"><span>Mahoraga</span><em>at your side</em></div><div class="b"><i class="lag"></i><i class="now"></i></div><div class="a"></div>';
     document.body.append(box, sayEl, end, mine);
@@ -1265,7 +1267,7 @@ function createShikigami({ air, world, ruin, fx, fire, scene, camera, walker, en
   let clutched = null;
   const STRIKES = new Set(['swing', 'chop', 'punch', 'backhand', 'whirl', 'lunge', 'rise', 'kick']);
   // (what whoever plays has taken from him, and what another has; how he was ended: by another, and whether burnt to ash at a stroke)
-  let tookYours = 0, tookOthers = 0, slain = false, ashen = false;
+  let tookYours = 0, tookOthers = 0, slain = false, ashen = false, won = false;
   const others = (h) => Boolean(h?.from && h.from !== player && h.from.faction !== 'player' && entities.list.includes(h.from));
   const preyVel = V();
   me.prey = {
@@ -1482,6 +1484,8 @@ function createShikigami({ air, world, ruin, fx, fire, scene, camera, walker, en
     // (ended by another: the world is not stopped for whoever plays, nor their eye taken; and he is theirs to keep
     // only if most of what he took was theirs. Burnt through at a stroke: he is ash where he stands.)
     slain = others(h); ashen = Boolean(h?.ashen);
+    // (theirs from this moment, and kept at once: whoever leaves while he is still falling has brought him down all the same)
+    if (wild && !ashen && (!slain || tookYours >= tookOthers)) { won = !kept.tamed; kept.tamed = true; kept.ritual = false; keep(); }
     life = 0; act = null; air2 = null; slide.on = false; letGo(); dropJuggle(); notch = 0;
     phase = 'fall'; t = 0; beats.clear();
     // (the wheel will not turn for this: he stays as broken as he is)
@@ -3986,8 +3990,7 @@ function createShikigami({ air, world, ruin, fx, fire, scene, camera, walker, en
     // subjugated: kept for good
     if (wild && (!slain || tookYours >= tookOthers) && once('end', 6.4)) {
       hud?.end(true);
-      const first = !kept.tamed; kept.tamed = true; kept.ritual = false; keep();
-      say('subjugated', { first });
+      say('subjugated', { first: won }); won = false;
     }
     if (once('unend', 12.5)) hud?.end(false);
     if (t > 13) { phase = 'idle'; pool.visible = false; if (body) { body.root.visible = false; body.wheel.visible = false; } gone = 0; cool = 1; }
