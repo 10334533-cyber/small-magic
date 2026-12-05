@@ -84,7 +84,7 @@ const SAID = [0.35, 1.2, 2.0], COMMIT = 2.4;
 // (her coming, s after the last word: the ground wet; she is lifted; her eyes; the word; her arms open; she stands; the eye given back)
 const BEAT = { pool: 1.3, rise: 1.45, risen: 3.4, eyes: 4.2, word: 5.1, burst: 5.9, pose: 6.5, free: 7.5 };
 // (how fast she comes on between one thing and the next: as she is first, as fast as Lize runs; as the Court, faster)
-const GRAV = 26, WALK = 7.5, GLIDE = 8.4;
+const GRAV = 26, WALK = 7.5, GLIDE = 8.4, ORB_TIMES = 3;
 const HP_NAME = 'Carmilla · The Countess', HP_NAME2 = 'Carmilla · The Crimson Court';
 const BLOOD = [0.42, 0.006, 0.02], DEEP = [0.17, 0.0, 0.012], PALE = [1.6, 0.5, 0.5], NIGHT = [0.03, 0.02, 0.05];
 // (the instant held, in her colours: the dark of wine, blood, the pale of her)
@@ -220,6 +220,10 @@ export function createCarmilla({ air, world, ruin, fx, fire, scene, camera, walk
   const leadV = V();
   /** Where they will be in `secs`, if they go on as they are (`k`: how much of that is believed). */
   const lead = (secs, k = 0.8, out = V()) => { tMid(out); tVel(leadV); leadV.y *= 0.2; return out.addScaledVector(leadV, k * secs); };
+  // (where what is in her cup is to fall: on them, at whatever height they are, not on the ground under them; and,
+  // from the air, a little ahead of where they go)
+  const fallV = V();
+  const fallAt = (secs, out = fallV) => { out.copy(foe.pos); if (flight.on) { tVel(leadV); out.x += leadV.x * 0.6 * secs; out.z += leadV.z * 0.6 * secs; } return out; };
   function chooseFoe(dt) {
     foeFor += dt;
     if (act || foeFor < 3 || dom.on) return;
@@ -501,8 +505,8 @@ export function createCarmilla({ air, world, ruin, fx, fire, scene, camera, walk
             st.want.copy(me.pos).addScaledVector(dSide, j.rx).addScaledVector(dFwd, j.rz).setY(me.pos.y + j.ry + 0.25 * Math.sin(t * 9 + st.i)); rate = 10; thick = 1.35; glowW = clamp(j.t / j.tell, 0, 1); arc = 0.9;
           } else {
             // (down on them; or, as often, low across them from one side to the other)
-            if (j.sweep) { const k2 = clamp((j.t - j.tell) / 0.22, 0, 1), q2 = lerp(3.6, -2.8, k2); st.want.set(j.at.x + j.px * q2, ground(j.at.x, j.at.z) + 0.75, j.at.z + j.pz * q2); rate = 34; arc = 0.2; }
-            else { st.want.set(j.at.x, ground(j.at.x, j.at.z) + 0.25, j.at.z); rate = 30; arc = 1.4 * Math.max(0, 1 - (j.t - j.tell) / 0.12); }
+            if (j.sweep) { const k2 = clamp((j.t - j.tell) / 0.22, 0, 1), q2 = lerp(3.6, -2.8, k2); st.want.set(j.at.x + j.px * q2, Math.max(ground(j.at.x, j.at.z), j.at.y) + 0.75, j.at.z + j.pz * q2); rate = 34; arc = 0.2; }
+            else { st.want.set(j.at.x, Math.max(ground(j.at.x, j.at.z), j.at.y) + 0.25, j.at.z); rate = 30; arc = 1.4 * Math.max(0, 1 - (j.t - j.tell) / 0.12); }
             thick = 1.5; glowW = 1;
             if (!j.hit && (j.sweep ? j.t > j.tell + 0.12 : st.tip.distanceTo(st.want) < 0.8 || j.t > j.tell + 0.2)) {
               j.hit = true; const c = V(j.at.x, st.want.y + 0.6, j.at.z);
@@ -1964,7 +1968,7 @@ export function createCarmilla({ air, world, ruin, fx, fire, scene, camera, walk
         bloodT = 0.4; emberWant = 1;
         if (a.stage === 'start') {
           a.st = streams.find((x) => !x.job && !x.root && !x.gone) ?? streams[0];
-          a.st.job = { kind: 'snare', t: 0, tell: 0.5, at: tMid(V()), held: false, rx: rnd(2.2), rz: -0.4, ry: 3 + Math.random(), curl: rnd(2.5) };
+          a.st.job = { kind: 'snare', t: 0, tell: 0.36, at: tMid(V()), held: false, rx: rnd(2.2), rz: -0.4, ry: 3 + Math.random(), curl: rnd(2.5) };
           say('tell', { p: me.pos.clone() }); to('rear');
         }
         const j = a.st.job?.kind === 'snare' ? a.st.job : null;
@@ -2038,11 +2042,11 @@ export function createCarmilla({ air, world, ruin, fx, fire, scene, camera, walk
         if (a.stage === 'aim') {
           faceT(10); snap = 12; const k = smooth(a.s, 0, 0.3);
           W.armR = { at: [-0.5, 1.7, -0.3 * k], bend: [-1, 0.3, -0.5] }; W.armL = { at: [0.5, 1.7, -0.3 * k], bend: [1, 0.3, -0.5] }; W.chest = [-14 * k, 0, 0]; W.head = [10 * k, 0, 0];
-          if (a.s >= 0.32) { a.dir = V(T.x - me.pos.x, 0, T.z - me.pos.z); a.far = Math.min(36, a.dir.length() + 8); a.dir.normalize(); a.h0 = Math.max(flight.h, 2.5); a.gone = 0; was.copy(me.pos); body.ghost(); say('lunge', { p: me.pos.clone() }); to('go'); }
+          if (a.s >= 0.32) { const L = lead(Math.min(0.6, flatTo(foe) / 32), 0.6, tmp3); a.dir = V(L.x - me.pos.x, 0, L.z - me.pos.z); a.low = clamp(T.y - ground(T.x, T.z), 0.3, 14); a.far = Math.min(36, a.dir.length() + 8); a.dir.normalize(); a.h0 = Math.max(flight.h, 2.5); a.gone = 0; was.copy(me.pos); body.ghost(); say('lunge', { p: me.pos.clone() }); to('go'); }
         } else if (a.stage === 'go') {
           const sp = 32, u = clamp(a.gone / a.far, 0, 1); a.gone += sp * dt; snap = 40;
           vel.x = a.dir.x * sp; vel.z = a.dir.z * sp; yaw = Math.atan2(a.dir.x, a.dir.z);
-          flight.h = flight.hWant = lerp(a.h0, 0.3, Math.sin(Math.PI * u));
+          flight.h = flight.hWant = lerp(a.h0, a.low ?? 0.3, Math.sin(Math.PI * u));
           W.armR = { at: [-0.3, 1.45, 0.85], bend: [-1, -0.3, 0.1] }; W.armL = { at: [0.3, 1.45, 0.85], bend: [1, -0.3, 0.1] }; W.chest = [30, 0, 0]; W.head = [-22, 0, 0]; W.spine = [14, 0, 0];
           const from = V(was.x, was.y + 1.0, was.z), till = V(me.pos.x, me.pos.y + 1.0, me.pos.z);
           const hit = entities.harm({ kind: 'blow', phenomenon: 'blood', at: from, to: till, r: 1.5, amount: 9, dir: a.dir.clone(), push: 10, lift: 4, from: me, falloff: false, exclude: a.hits });
@@ -2057,7 +2061,7 @@ export function createCarmilla({ air, world, ruin, fx, fire, scene, camera, walk
       // go streams of it, one after another, a way apart: each flies out as it was thrown, and then turns after
       // whoever she is against, no faster than it can. Then the ball breaks, and she comes down ----
       case 'orb': {
-        if (a.stage === 'start') { say('charge', { p: me.pos.clone() }); a.n = 0; a.next = 0; to('gather'); }
+        if (a.stage === 'start') { say('charge', { p: me.pos.clone() }); a.n = 0; a.next = 0; a.vol = 0; to('gather'); }
         faceT(4); emberWant = 1;
         if (a.stage === 'gather' || a.stage === 'burst') {
           // (curled in it: her knees up, her arms crossed on her breast, her head down)
@@ -2067,12 +2071,16 @@ export function createCarmilla({ air, world, ruin, fx, fire, scene, camera, walk
         if (a.stage === 'gather') { if (a.s >= 1.05) { instant(mid(V()), 0.1, 0.9); shake = Math.max(shake, 0.5); say('bang', { p: mid() }); to('burst'); } }
         else if (a.stage === 'burst') {
           if (a.n < 12 && a.s >= a.next) {
-            const k = a.n, y = 0.85 - 1.25 * (k / 11), r = Math.sqrt(Math.max(0, 1 - y * y)), ph = k * 2.39996 + 0.7, dir = V(Math.cos(ph) * r, y, Math.sin(ph) * r), c = mid(V());
+            const k = a.n, y = 0.85 - 1.25 * (k / 11), r = Math.sqrt(Math.max(0, 1 - y * y)), ph = k * 2.39996 + 0.7 + 1.3 * a.vol, dir = V(Math.cos(ph) * r, y, Math.sin(ph) * r), c = mid(V());
             homerOut(dir); c.addScaledVector(dir, 1.5); drops(c.clone(), 6, 5); say('needle', { p: c.clone(), big: 0.7 }); a.n++; a.next = a.s + 0.1;
           }
           // (all of them out, and each spent or come home and drawn back: or, too long about it, called back)
-          if (a.n >= 12 && !a.done.back && a.s >= a.next + 3.4) { a.done.back = true; homersBack(); }
-          if (a.n >= 12 && a.s >= a.next + 0.3 && !homers.some((h) => h.on)) { say('mist', { p: mid(), big: 0.6 }); to('melt'); }
+          if (a.n >= 12 && !a.done.back && a.s >= a.next + 4.2) { a.done.back = true; homersBack(); }
+          // (and, all drawn back, they go out of it again, three times in all: the ball stands twice as long)
+          if (a.n >= 12 && a.s >= a.next + 0.3 && !homers.some((h) => h.on)) {
+            if (++a.vol < ORB_TIMES) { a.n = 0; a.next = a.s + 0.35; a.done.back = false; shake = Math.max(shake, 0.3); say('bang', { p: mid() }); }
+            else { say('mist', { p: mid(), big: 0.6 }); to('melt'); }
+          }
         } else if (a.stage === 'melt') {
           // (and the ball is not broken: it runs off her, down and away, and she comes out of it, her wings opening)
           const m = clamp(a.s / 0.9, 0, 1), c = mid(V()); orbWant = 1; orbMelt = ease(m); guard = 0.2; snap = 6; sunk = 0.2 * (1 - m);
@@ -2220,14 +2228,14 @@ export function createCarmilla({ air, world, ruin, fx, fire, scene, camera, walk
             say('needle', { p: mid(), big: 0.5 });
           }
           // (the round under them follows; a quarter of a second before the blow, it stops)
-          for (const st of streams) { const j2 = st.job; if (j2?.kind === 'lash' && j2.t < j2.tell - 0.16) j2.at.copy(T); }
+          for (const st of streams) { const j2 = st.job; if (j2?.kind === 'lash' && j2.t < j2.tell - 0.16) j2.at.copy(fallAt(j2.tell - j2.t + 0.1)); }
         } else {
           if (!a.done.all) {
             a.done.all = true;
             streams.forEach((st, q) => { st.job = lashJob(T, 0.6, q === 0 ? 12 : 0, 2.5, q === 0, true); }); a.cur = streams[0]; say('charge2', { p: me.pos.clone() });
           }
           const j0 = streams[0].job;
-          if (j0 && j0.t < j0.tell - 0.2) { for (const st of streams) st.job?.at.copy(T); }
+          if (j0 && j0.t < j0.tell - 0.2) { const at = fallAt(j0.tell - j0.t + 0.1); for (const st of streams) st.job?.at.copy(at); }
           if (a.s >= 0.6 + 0.42) end(0.2);
         }
         break;
@@ -2248,8 +2256,13 @@ export function createCarmilla({ air, world, ruin, fx, fire, scene, camera, walk
           faceT(9);
           if (jb.t >= jb.tell - 0.16) {
             jb.locked = true; fwdOf(yaw, jb.dir);
-            // (from the air: down at where they stand, and on past it; the lane is told there, not from under her)
-            if (flight.h > 1) { lane(tmp2.copy(T).addScaledVector(jb.dir, -3.4), jb.dir, 7.5, 1.15, 0.27 + 0.16, 1.0); jb.end.copy(T).addScaledVector(jb.dir, 4.2); jb.end.y = ground(jb.end.x, jb.end.z) + 0.5; jb.dir.copy(jb.end).sub(cupAt).normalize(); }
+            // (from the air: at them, where they will be and at whatever height, and on through them; the lane is told
+            // there, not from under her)
+            if (flight.h > 1) {
+              lane(tmp2.copy(T).addScaledVector(jb.dir, -3.4), jb.dir, 7.5, 1.15, 0.27 + 0.16, 1.0);
+              lead(0.23, 0.6, tmp3); jb.dir.copy(tmp3).sub(cupAt).normalize(); jb.end.copy(tmp3).addScaledVector(jb.dir, 4.2);
+              jb.end.y = Math.max(jb.end.y, ground(jb.end.x, jb.end.z) + 0.5); jb.dir.copy(jb.end).sub(cupAt).normalize();
+            }
             else { const far = Math.min(26, d + 9); lane(me.pos, jb.dir, far, 1.15, 0.27 + 0.16, 2.4); jb.end.copy(me.pos).addScaledVector(jb.dir, far); jb.end.y = ground(jb.end.x, jb.end.z) + 1.0; }
             say('pin', { p: me.pos.clone() });
           }
