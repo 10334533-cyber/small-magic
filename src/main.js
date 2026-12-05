@@ -658,7 +658,7 @@ function oldSpells(dt) {
 // seen now and again; every one of the four's and the rival's; the great spells' always; and none at all while a
 // Shrine stands, his walk through it included (there is enough over the view in a Shrine).
 const INK_N = { tiny: 2, small: 3, mid: 5, big: 8, huge: 12 }, INK_RANK = { tiny: 0, small: 1, mid: 2, big: 3, huge: 4 }, INK_LASTS = { tiny: 0.34, small: 0.45, mid: 0.5, big: 0.52, huge: 0.8 }, INK_ODDS = 0.2;
-const inkRun = { list: null, t: 0, H: 0.1, X: 0.04, seed: 1, run: 1, rank: -1, was: null, skip: false, at: new THREE.Vector3(), has: false, col: [1, 0.1, 0.05], uv: [0.5, 0.5], dir: null, duv: [0, 0], wide: 0.15 };
+const inkRun = { list: null, t: 0, H: 0.1, X: 0.04, seed: 1, run: 1, rank: -1, was: null, skip: false, at: new THREE.Vector3(), has: false, col: [1, 0.1, 0.05], uv: [0.5, 0.5], dir: null, duv: [0, 0], wide: 0.3 };
 /** The way a blow went, for its drawings: said by whoever struck; or from whoever plays to where it landed, if that is
  * off from them (their own blow, gone out); or, landed on them, from whoever is against them. None: what bursts every way. */
 function inkWay(by, at) {
@@ -696,7 +696,7 @@ function inkFrames(by, sign, realDt) {
       if (by === 'impact') R.at.copy(impact.struck); else if (by === 'blast') R.at.copy(blast.centre); else if (by === 'blue' && blueMoon) R.at.copy(blueMoon.shockAt ?? blueMoon.centre); else if (by === 'mahoraga' && mahoraga?.entity?.alive) { R.at.copy(mahoraga.entity.pos); R.at.y += 3.4; } else R.has = false;
       if (R.has) R.dir = inkWay(by, R.at);
       // (how far its lines open out: by how much ground it took, if that was said; else by how great it was)
-      R.wide = by === 'mahoraga' ? 0.45 : by === 'impact' && impact.wide != null ? impact.wide : { tiny: 0.08, small: 0.18, mid: 0.32, big: 0.5, huge: 0.7 }[tier];
+      R.wide = by === 'mahoraga' ? 0.55 : by === 'impact' && impact.wide != null ? impact.wide : { tiny: 0.25, small: 0.35, mid: 0.5, big: 0.65, huge: 0.8 }[tier];
       const c = by === 'blast' ? [1, 0.36, 0.05] : by === 'mahoraga' ? [1, 0.78, 0.25] : by === 'blue' ? [0.22, 0.48, 1] : by === 'time' ? [1, 0.8, 0.35] : null;
       if (c) R.col = c; else { inkCol.set(SPELLS[spells?.selected ?? 0]?.colour ?? '#ff2a14'); R.col = [inkCol.r * 1.2, inkCol.g * 1.2, inkCol.b * 1.2]; }
     }

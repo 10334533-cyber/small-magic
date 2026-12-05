@@ -617,7 +617,7 @@ export function createPage(renderer, samples = 4) {
           vec2 iq = (vUv - uInkAt) * asp0; float ir = length(iq), ia = atan(iq.y, iq.x) / 6.2831853 + 0.5;
           // (given the way the blow went (uInkDir): its spikes and lines are not about the place but all along that way,
           // side by side, the place a little behind where they begin)
-          if (dot(uInkDir, uInkDir) > 0.25) { float ifar = mix(4.0, 0.2, uInkWide); vec2 iq2 = iq + uInkDir * ifar; float ial = length(iq2) - ifar, iac = atan(dot(iq2, vec2(-uInkDir.y, uInkDir.x)), dot(iq2, uInkDir)) * ifar; ir = max(ial + 0.1, 0.0) + abs(iac) * 0.3 + max(-ial - 0.1, 0.0) * 1.3; ia = fract(iac * 0.6 + 0.5); }
+          if (dot(uInkDir, uInkDir) > 0.25) { float ifar = mix(4.0, 0.14, uInkWide); vec2 iq2 = iq + uInkDir * ifar; float ial = length(iq2) - ifar, iac = atan(dot(iq2, vec2(-uInkDir.y, uInkDir.x)), dot(iq2, uInkDir)) * ifar; ir = max(ial + 0.1, 0.0) + abs(iac) * 0.3 + max(-ial - 0.1, 0.0) * 1.3; ia = fract(iac * 0.6 + 0.5); }
           float lum = dot(c, vec3(0.299, 0.587, 0.114));
           vec2 ipx = 1.6 / uSize;
           vec3 ex = textureLod(tDrawn, at + vec2(ipx.x, 0.0), 0.0).rgb - textureLod(tDrawn, at - vec2(ipx.x, 0.0), 0.0).rgb;
@@ -640,12 +640,12 @@ export function createPage(renderer, samples = 4) {
           float pk = smoothstep(0.2, 0.5, dot(c, vec3(0.299, 0.587, 0.114)));
           // (given a way, its lines all come from one point behind the place: far behind, for a narrow blow, and they go side
           // by side; close behind, for one that takes in much ground (uPyreWide), and they open out from it as a fan)
-          float pone = step(0.25, dot(uPyreDir, uPyreDir)), pfar = mix(4.0, 0.2, uPyreWide); vec2 pd2 = pd + uPyreDir * pfar;
+          float pone = step(0.25, dot(uPyreDir, uPyreDir)), pfar = mix(4.0, 0.14, uPyreWide); vec2 pd2 = pd + uPyreDir * pfar;
           float pang = atan(dot(pd2, vec2(-uPyreDir.y, uPyreDir.x)), dot(pd2, uPyreDir)), palong = length(pd2) - pfar, pacross = pang * pfar;
           // (its rays: out from the place every way; or, where it is given a way (uPyreDir), all of them that way and to that side only, as a thing spurts)
           float pcell = pone > 0.5 ? floor(pacross * 70.0) : floor(atan(pd.y, pd.x) * 56.0), pout = pone > 0.5 ? palong : pl;
           // (held, it is not one picture: its rays run out from the place and draw back, each in its own time, and its stars come and go)
-          float pray = (pone > 0.5 ? step(abs(pang), 1.45) : 1.0) * step(0.68, hash(vec2(pcell, 5.0 + floor(abs(uPyre.w))))) * smoothstep(0.14, 0.3, pout - 0.2 * hash(vec2(pcell, 11.0)) + 0.14 * sin(uClock * 31.0 + hash(vec2(pcell, 2.0)) * 6.2831853));
+          float pray = (pone > 0.5 ? step(abs(pang), mix(1.45, 3.2, smoothstep(0.5, 0.95, uPyreWide))) : 1.0) * step(0.68, hash(vec2(pcell, 5.0 + floor(abs(uPyre.w))))) * smoothstep(0.14, 0.3, pout - 0.2 * hash(vec2(pcell, 11.0)) + 0.14 * sin(uClock * 31.0 + hash(vec2(pcell, 2.0)) * 6.2831853));
           pk = mix(pk, 1.0 - pk, pray * 0.85);
           if (uPyre.w < 0.0) pk = 1.0 - pk;
           float pcross = pone > 0.5 ? exp(-abs(pacross) * 70.0) * exp(-max(palong, 0.0) * 1.3) * step(-0.03, palong) : exp(-abs(pd.y) * 70.0) * exp(-abs(pd.x) * 1.5) + exp(-abs(pd.x) * 70.0) * exp(-abs(pd.y) * 2.2);
@@ -948,7 +948,7 @@ export function createPage(renderer, samples = 4) {
      * the number of the one that is up (the next has the one after); `run`: the whole run's number; where on the view;
      * the colour. All nought: none.
      */
-    inkFrame(up, next = 0, into = 0, u = 0, uNext = 0, seed = 0, run = 0, x = 0.5, y = 0.5, col = null, dx = 0, dy = 0, wide = 0.15) {
+    inkFrame(up, next = 0, into = 0, u = 0, uNext = 0, seed = 0, run = 0, x = 0.5, y = 0.5, col = null, dx = 0, dy = 0, wide = 0.3) {
       const U = print.uniforms; U.uInk.value = up; U.uInkC.value.set(next, into, u, run); U.uInkDir.value.set(dx, dy); U.uInkWide.value = wide;
       if (!up && !(into > 0)) return;
       U.uInkB.value.set(seed, uNext); U.uInkAt.value.set(x, y); if (col) U.uInkCol.value.set(col[0], col[1], col[2]);
@@ -964,7 +964,7 @@ export function createPage(renderer, samples = 4) {
       const u = print.uniforms.uPyre.value;
       if (!f) { u.z = 0; return; }
       // (`dir`, a way in the world: its rays all go that way on the view, and to that side only)
-      print.uniforms.uPyreWide.value = f.wide ?? 0.15;
+      print.uniforms.uPyreWide.value = f.wide ?? 0.3;
       { const d2 = print.uniforms.uPyreDir.value; if (f.dir) { const a0 = v.copy(f.at).project(camera), x0 = a0.x, y0 = a0.y; v.copy(f.at).add(f.dir).project(camera); d2.set((v.x - x0) * camera.aspect, v.y - y0); if (d2.lengthSq() > 1e-8) d2.normalize(); else d2.set(0, 0); } else d2.set(0, 0); }
       { const pal = f.pal ?? PYRE_FIRE; print.uniforms.uPyreA.value.fromArray(pal[0]); print.uniforms.uPyreB.value.fromArray(pal[1]); print.uniforms.uPyreC.value.fromArray(pal[2]); }
       v.copy(f.at).project(camera);
