@@ -37,19 +37,34 @@ import * as THREE from 'three';
 // (FAT: the look of the second round, after his pick was set beside the first: each gash two to three times as broad
 // and swelling to a lobed head, the fresh red bright along its leading third, a dense plume of drops behind it and a
 // spatter under its head. false: the first round's look, every number as it was.)
-// (ROUND 4: the whirl alone made again: rings 4 to 6 m across in planes far apart, interlocking, a knot to see into; each a
+// (Round 4: the whirl alone made again: rings 4 to 6 m across in planes far apart, interlocking, a knot to see into; each a
 // clean sword's arc of three quarters of a turn and more, drawn head first, its newest third brilliant; fine ink behind.
-// ROUND 3: after the critic, a crescent and not a cone, gaps between the three, drops drawn out and thrown back from the
+// Round 3: after the critic, a crescent and not a cone, gaps between the three, drops drawn out and thrown back from the
 // tail, a whirl of flat ribbons; 2: FAT, broad and bright; 1: as first made. Each round's numbers are kept.)
-const ROUND = 4;
-const FAT = ROUND >= 2, R3 = ROUND >= 3, R4 = ROUND >= 4;
-const RAKES = R3 ? 18 : 12, MAXS = R3 ? 128 : 64, R = R4 ? 96 : R3 ? 64 : 40;
+// Two rounds, one for what her claws draw (a rake: its gashes, the drops off them, the spatter under them, how they are
+// let go, `splash`) and one for the whirl (its rings, its ink, its drops). He chose the claws of the third round, set
+// beside the second and the fourth: "on prend la deuxieme" (the middle one of the three, 2026-12-05); the whirl was not in
+// that picture and keeps the fourth. CLAW_ROUND 4 gives back the claws of bb9c6d1; WHIRL_ROUND 3 the whirl of f03715e.
+// (The claws of rounds 1 and 2 drew with a shader of their own: they come back whole with the whirl at 1 or 2 too.)
+const CLAW_ROUND = 3, WHIRL_ROUND = 4;
+// (round four found that a gash whose belly is near neither side fills its whole band as one flat slab, and held the
+// choice off nothing; a cure of a fault and not of a look, kept for the claws of the third round as well: false, and
+// they are f03715e's to the last pixel even where that slab was)
+const BELLY_FLOOR = true;
+const FLOOR = CLAW_ROUND >= 4 || BELLY_FLOOR;
+const FAT = CLAW_ROUND >= 2, R3 = CLAW_ROUND >= 3, R4 = CLAW_ROUND >= 4;
+const WF = WHIRL_ROUND >= 2, W3 = WHIRL_ROUND >= 3, W4 = WHIRL_ROUND >= 4, ANY3 = R3 || W3;
+// (points each gash is drawn by: the claws' and the whirl's, each its own round's; the band is made for the more)
+const RC = R4 ? 96 : R3 ? 64 : 40, RW = W4 ? 96 : W3 ? 64 : 40;
+const RAKES = ANY3 ? 18 : 12, MAXS = ANY3 ? 128 : 64, R = Math.max(RC, RW);
 // How many drops at once (in the air and lying on the ground).
-const DROPS = FAT ? 1600 : 900;
-const CLAWS = R4 ? { claws: 3, spread: 0.55, wide: 0.44, hold: 0.18, go: 0.5, shed: 2, carry: 0.85, most: 2.2, hook: 0.9 }
-  : R3 ? { claws: 3, spread: 0.7, wide: 0.44, hold: 0.18, go: 0.5, shed: 2, carry: 0.85, most: 3.2, hook: 0.9 }
-  : FAT ? { claws: 3, spread: 0.46, wide: 0.44, hold: 0.18, go: 0.55, shed: 2.4, carry: 0.85, most: 3.2, hook: 0.8 }
+const DROPS = FAT || WF ? 1600 : 900;
+const clawsOf = (n) => n >= 4 ? { claws: 3, spread: 0.55, wide: 0.44, hold: 0.18, go: 0.5, shed: 2, carry: 0.85, most: 2.2, hook: 0.9 }
+  : n >= 3 ? { claws: 3, spread: 0.7, wide: 0.44, hold: 0.18, go: 0.5, shed: 2, carry: 0.85, most: 3.2, hook: 0.9 }
+  : n >= 2 ? { claws: 3, spread: 0.46, wide: 0.44, hold: 0.18, go: 0.55, shed: 2.4, carry: 0.85, most: 3.2, hook: 0.8 }
   : { claws: 3, spread: 0.5, wide: 0.2, hold: 0.16, go: 0.55, shed: 1, carry: 0.85, most: 3.2, hook: 1.6 };
+// (what a ring of the whirl is not told it takes from its own round: its rings are set off across by `spread`)
+const CLAWS = clawsOf(CLAW_ROUND), CLAWS_W = clawsOf(WHIRL_ROUND);
 // (the shader's numbers that FAT changes: how the breadth swells to the head, the lobe at the head, where the fresh red
 // begins, the red of the body, of the head, and the light of its own)
 const LOOK = FAT ? { swell: '1.25', lobe: '0.4', heatFrom: '0.4', body: 'vec3(0.42, 0.006, 0.016)', head: 'vec3(1.15, 0.07, 0.045)', own: 'vec3(0.3, 0.008, 0.012)', tail: '0.18', sheen: '0.45' }
@@ -57,7 +72,9 @@ const LOOK = FAT ? { swell: '1.25', lobe: '0.4', heatFrom: '0.4', body: 'vec3(0.
 // (her claws' turn all the way round: wider apart, and drawn back less far, that a ring of it is not a line)
 const TURN = R3 ? { spread: 0.62, wide: 0.26, most: 2.2 } : FAT ? { spread: 0.55, wide: 0.38, most: 2.2 } : { spread: 0.6, wide: 0.2, most: 2.2 };
 // (how big the drops are thrown off it, and how many lie under its head at once)
-const SPLASH = R4 ? { size: 0.02, more: 0.03, big: 0, under: 34 } : R3 ? { size: 0.01, more: 0.02, big: 0, under: 30 } : FAT ? { size: 0.024, more: 0.04, big: 0.16, under: 34 } : { size: 0.018, more: 0.03, big: 0.08, under: 14 };
+// (the claws' by their round, the whirl's by its own)
+const splashOf = (n) => n >= 4 ? { size: 0.02, more: 0.03, big: 0, under: 34 } : n >= 3 ? { size: 0.01, more: 0.02, big: 0, under: 30 } : n >= 2 ? { size: 0.024, more: 0.04, big: 0.16, under: 34 } : { size: 0.018, more: 0.03, big: 0.08, under: 14 };
+const SPLASH = splashOf(CLAW_ROUND), SPLASH_W = splashOf(WHIRL_ROUND);
 // The longest a blow is fed before it is let go of by itself (s): a blow cut off by something else never hangs.
 const LONGEST = 1.5;
 // How a drop falls (m/s/s), and how long one lies on the ground (s).
@@ -78,14 +95,14 @@ const GASH_VERT = /* glsl */ `
     float k = abs(dot(normalize(aT + vec3(0.0, 1e-5, 0.0)), normalize(e)));
     // (round three: let go of sooner as it turns end on, where the band twists from one point to the next and its edge
     // would kink into teeth)
-    vEdge = 1.0 - smoothstep(${R3 ? '0.38, 0.75' : '0.55, 0.88'}, k);
+    vEdge = 1.0 - smoothstep(${ANY3 ? '0.38, 0.75' : '0.55, 0.88'}, k);
     // (and narrower where it is seen end on, as its length is: that its head stays a drop and not a slab)
     wide *= 1.0 - 0.7 * k;
     s = length(s) > 1e-5 ? normalize(s) : vec3(1.0, 0.0, 0.0);
     // (its belly is on the outside of its curve, whichever side of it the eye is on. Round three: not by turning the band
     // over, which flipped it point by point along a gash nearly flat to the eye and made a saw of its edge, but by which
     // side of the band is called its belly, eased across where that changes)
-    ${R3 ? `float flip = clamp(-dot(s, aK) / max(length(aK), 1e-5) * 4.0, -1.0, 1.0);${R4 ? ' flip = aC.x > 0.5 ? 1.0 : sign(flip) * max(abs(flip), 0.55);' : ''}` : 'if (dot(s, aK) > 0.0) s = -s; float flip = 1.0;'}
+    ${ANY3 ? `float flip = clamp(-dot(s, aK) / max(length(aK), 1e-5) * 4.0, -1.0, 1.0);${W4 && FLOOR ? ' flip = aC.x > 0.5 ? 1.0 : sign(flip) * max(abs(flip), 0.55);' : W4 ? ' if (aC.x > 0.5) flip = 1.0;' : FLOOR ? ' if (aC.x < 0.5) flip = sign(flip) * max(abs(flip), 0.55);' : ''}` : 'if (dot(s, aK) > 0.0) s = -s; float flip = 1.0;'}
     // (round four: a ribbon or a sweep has no belly to choose; and a gash's choice never comes near nothing, where the
     // whole of its band was filled as one slab)
     // (the band is half as broad again as the gash: room for its torn edge and its belly)
@@ -173,7 +190,7 @@ const GASH_FRAG_3 = /* glsl */ `
     // (round four's sweep: a sword's arc, broad in its middle and drawn to a point at both ends, thinner in its old half;
     // and the fine ink of the way the blow came)
     if (sweep > 0.5) body = ink > 0.5 ? pow(sin(3.14159 * u), 0.7) : pow(sin(3.14159 * u), 0.6) * mix(0.45, 1.0, smoothstep(0.15, 0.6, u));
-    float n1 = fb(E), n2 = fb(E.yx * 1.3 + 11.0), tearE = sweep > 0.5 ? 0.06 : ${R4 ? '0.18' : '0.45'};
+    float n1 = fb(E), n2 = fb(E.yx * 1.3 + 11.0), tearE = sweep > 0.5 ? 0.06 : ribbon > 0.5 ? 0.45 : ${R4 ? '0.18' : '0.45'};
     ${R4 ? `// (round four: as it is let go, thinned to nothing from both its edges over a quarter of a second, before it is eaten)
     if (ribbon < 0.5 && front > -0.5) body *= 1.0 - smoothstep(-0.15, 0.5, front);` : ''}
     float hi = body * (1.0 + tearE * (n1 - 0.5)), lo = -body * (sweep > 0.5 ? 1.0 + tearE * (n2 - 0.5) : ribbon > 0.5 ? 1.0 + 0.45 * (n2 - 0.5) : ${R4 ? '0.7 + 0.14' : '0.5 + 0.35'} * (n2 - 0.5));
@@ -181,8 +198,9 @@ const GASH_FRAG_3 = /* glsl */ `
     float c0 = 0.5 * (hi + lo), hw = 0.5 * (hi - lo), x = (vV - c0) / hw, ax = abs(x);
     float aa = fwidth(vV) / hw * 1.3 + 0.03;
     float a = 1.0 - smoothstep(1.0 - aa, 1.0, ax);
-    ${R4 ? `// (soft over its outer seventh: no stair shows in its edge where it turns)
-    a *= 1.0 - smoothstep(0.85, 1.0, ax);` : ''}
+    // (soft over its outer seventh: no stair shows in its edge where it turns; the fourth round's, for the claws or the
+    // whirl, whichever is of it)
+    ${R4 && W4 ? 'a *= 1.0 - smoothstep(0.85, 1.0, ax);' : W4 ? 'if (ribbon > 0.5) a *= 1.0 - smoothstep(0.85, 1.0, ax);' : R4 ? 'if (ribbon < 0.5) a *= 1.0 - smoothstep(0.85, 1.0, ax);' : ''}
     if (ribbon < 0.5) {
       // (its tail no wedge: three to five threads drawn out along it)
       float tailK = 1.0 - smoothstep(0.3, 0.6, u);
@@ -255,14 +273,19 @@ const GASH_FRAG_3 = /* glsl */ `
     }
     gl_FragColor = vec4(c * a, a);
   }`;
-const GASH_FRAG = R3 ? GASH_FRAG_3 : GASH_FRAG_12;
+const GASH_FRAG = ANY3 ? GASH_FRAG_3 : GASH_FRAG_12;
 
+// (a drop is drawn as the round of what threw it was: the claws' or the whirl's, which it carries with it (iC.w); where
+// the two are of one round, one look and no choosing)
+const LO = Math.min(CLAW_ROUND, WHIRL_ROUND), HI = Math.max(CLAW_ROUND, WHIRL_ROUND);
+const byRound = (f, v) => f(LO) === f(HI) ? f(LO) : `(${v} > ${(HI - 0.5).toFixed(1)} ? ${f(HI)} : ${f(LO)})`;
+const fleckOf = (n) => n >= 4 ? '1.01' : n >= 3 ? '0.75' : n >= 2 ? '0.5' : '0.72';
 const DROP_VERT = /* glsl */ `
-  #define FLECK ${R4 ? '1.01' : R3 ? '0.75' : FAT ? '0.5' : '0.72'}
   attribute vec4 iA; attribute vec4 iB; attribute vec4 iC;
-  varying vec2 vC; varying vec4 vI; varying float vSp; varying float vNear;
+  varying vec2 vC; varying vec4 vI; varying float vSp; varying float vNear; varying float vRd;
   void main() {
-    vec2 c = position.xy; float size = iA.w, state = iC.y, seed = iC.x; vNear = 1.0;
+    vec2 c = position.xy; float size = iA.w, state = iC.y, seed = iC.x, rd = iC.w; vNear = 1.0; vRd = rd;
+    float FLECK = ${byRound(fleckOf, 'rd')};
     vC = c; vI = vec4(iB.w, seed, state, iC.z);
     if (state > 0.5) {
       // (lying on the ground: flat on it, turned anyhow)
@@ -275,9 +298,9 @@ const DROP_VERT = /* glsl */ `
     vec2 dir = (viewMatrix * vec4(iB.xyz, 0.0)).xy; float sp = length(dir); dir = sp > 1e-4 ? dir / sp : vec2(0.0, -1.0);
     // (drawn out along the way it goes, the more the faster; a fleck is not)
     // (round three: drawn out three to six times its breadth along its flight, a streak of blood and not a bead)
-    float fleck = step(FLECK, seed), stretch = mix(${R4 ? '1.5 + min(sp * 0.1, 1.0)' : R3 ? '3.0 + min(sp * 0.25, 3.0)' : '1.0 + min(sp * 0.04, 1.6)'}, 1.0, fleck), thin = ${R4 ? '0.8' : R3 ? '0.55' : '1.0'};
-    ${R4 ? `// (round four: never bigger on the screen than a small blot, and gone within two and a half metres of the eye)
-    float dist = -mv.z; size = min(size, dist * 0.01); vNear = smoothstep(0.9, 2.5, dist);` : ''}
+    float fleck = step(FLECK, seed), stretch = mix(${byRound((n) => n >= 4 ? '1.5 + min(sp * 0.1, 1.0)' : n >= 3 ? '3.0 + min(sp * 0.25, 3.0)' : '1.0 + min(sp * 0.04, 1.6)', 'rd')}, 1.0, fleck), thin = ${byRound((n) => n >= 4 ? '0.8' : n >= 3 ? '0.55' : '1.0', 'rd')};
+    // (round four: never bigger on the screen than a small blot, and gone within two and a half metres of the eye)
+    ${HI >= 4 ? `${LO >= 4 ? '' : 'if (rd > 3.5) '}{ float dist = -mv.z; size = min(size, dist * 0.01); vNear = smoothstep(0.9, 2.5, dist); }` : ''}
     if (fleck > 0.5) { float r = seed * 61.0 + iB.w * 6.0; dir = vec2(cos(r), sin(r)); }
     vSp = stretch;
     mv.xy += (dir * c.y * stretch + vec2(-dir.y, dir.x) * c.x * mix(thin, 1.0, fleck)) * size;
@@ -285,11 +308,11 @@ const DROP_VERT = /* glsl */ `
   }`;
 
 const DROP_FRAG = /* glsl */ `
-  #define FLECK ${R4 ? '1.01' : R3 ? '0.75' : FAT ? '0.5' : '0.72'}
-  varying vec2 vC; varying vec4 vI; varying float vSp; varying float vNear;
+  varying vec2 vC; varying vec4 vI; varying float vSp; varying float vNear; varying float vRd;
   ${GLSL_NOISE}
   void main() {
-    float life = vI.x, seed = vI.y, state = vI.z, tone = vI.w, x = vC.x, y = vC.y, d;
+    float life = vI.x, seed = vI.y, state = vI.z, tone = vI.w, x = vC.x, y = vC.y, d, rd = vRd;
+    float FLECK = ${byRound(fleckOf, 'rd')};
     vec3 c;
     if (state > 0.5) {
       // (a spatter: a blot with fingers out of it, which shrinks into itself as it goes)
@@ -310,7 +333,7 @@ const DROP_FRAG = /* glsl */ `
       d = min(dh, dt2);
       // (round: dark at its rim, the light through its middle, a glint where it is wet)
       float rr = clamp(-d / 0.58, 0.0, 1.0), hl = smoothstep(0.16, 0.0, length(vec2(x + 0.18, y - 0.55)));
-      c = ${R3 ? 'mix(vec3(0.1, 0.0, 0.006), vec3(0.42, 0.008, 0.016), tone) * (0.75 + 0.25 * rr) + 0.0 * hl' : 'mix(vec3(0.03, 0.0, 0.003), mix(vec3(0.3, 0.006, 0.014), vec3(0.62, 0.03, 0.03), tone), smoothstep(0.0, 0.7, rr)) + vec3(0.8, 0.45, 0.4) * hl * 0.45'};
+      c = ${byRound((n) => n >= 3 ? 'mix(vec3(0.1, 0.0, 0.006), vec3(0.42, 0.008, 0.016), tone) * (0.75 + 0.25 * rr) + 0.0 * hl' : 'mix(vec3(0.03, 0.0, 0.003), mix(vec3(0.3, 0.006, 0.014), vec3(0.62, 0.03, 0.03), tone), smoothstep(0.0, 0.7, rr)) + vec3(0.8, 0.45, 0.4) * hl * 0.45', 'rd')};
     }
     // (and it goes into nothing as its time ends, not all at once)
     float aa = fwidth(d) * 1.2 + 0.01;
@@ -352,8 +375,9 @@ export function createGashes({ scene, air, ground = null }) {
   scene.add(mesh);
 
   // ---- the drops: one mark each, facing the eye in the air, flat on the ground when they lie there ----
-  const dp = new Float32Array(DROPS * 3), dv = new Float32Array(DROPS * 3), dl = new Float32Array(DROPS), dm = new Float32Array(DROPS), ds = new Float32Array(DROPS), dg = new Float32Array(DROPS), dk = new Float32Array(DROPS), dsd = new Float32Array(DROPS), dtn = new Float32Array(DROPS), ddr = new Float32Array(DROPS), dfl = new Float32Array(DROPS);
-  let nd = 0, sentD = 0;
+  const dlk = new Float32Array(DROPS), dp = new Float32Array(DROPS * 3), dv = new Float32Array(DROPS * 3), dl = new Float32Array(DROPS), dm = new Float32Array(DROPS), ds = new Float32Array(DROPS), dg = new Float32Array(DROPS), dk = new Float32Array(DROPS), dsd = new Float32Array(DROPS), dtn = new Float32Array(DROPS), ddr = new Float32Array(DROPS), dfl = new Float32Array(DROPS);
+  // (dRound: the round of what throws the drops now, the claws' or the whirl's; each drop keeps it)
+  let nd = 0, sentD = 0, dRound = CLAW_ROUND;
   const dgeo = new THREE.InstancedBufferGeometry();
   dgeo.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3));
   dgeo.setIndex([0, 1, 2, 0, 2, 3]);
@@ -375,7 +399,7 @@ export function createGashes({ scene, air, ground = null }) {
     if (nd >= DROPS) return;
     const i = nd++, a = i * 3;
     dp[a] = x; dp[a + 1] = y; dp[a + 2] = z; dv[a] = vx; dv[a + 1] = vy; dv[a + 2] = vz;
-    dl[i] = 0; dm[i] = life; ds[i] = size; dk[i] = 0; dsd[i] = Math.random(); dtn[i] = Math.random(); ddr[i] = drag; dfl[i] = lies ? 1 : 0;
+    dl[i] = 0; dm[i] = life; ds[i] = size; dk[i] = 0; dsd[i] = Math.random(); dtn[i] = Math.random(); ddr[i] = drag; dfl[i] = lies ? 1 : 0; dlk[i] = dRound;
     dg[i] = groundAt(x, z);
   }
   function dropsFrame(dt) {
@@ -385,7 +409,7 @@ export function createGashes({ scene, air, ground = null }) {
       const a = i * 3;
       if (dl[i] >= dm[i]) {
         const j = --nd;
-        if (i !== j) { dp.copyWithin(a, j * 3, j * 3 + 3); dv.copyWithin(a, j * 3, j * 3 + 3); dl[i] = dl[j]; dm[i] = dm[j]; ds[i] = ds[j]; dg[i] = dg[j]; dk[i] = dk[j]; dsd[i] = dsd[j]; dtn[i] = dtn[j]; ddr[i] = ddr[j]; dfl[i] = dfl[j]; }
+        if (i !== j) { dp.copyWithin(a, j * 3, j * 3 + 3); dv.copyWithin(a, j * 3, j * 3 + 3); dl[i] = dl[j]; dm[i] = dm[j]; ds[i] = ds[j]; dg[i] = dg[j]; dk[i] = dk[j]; dsd[i] = dsd[j]; dtn[i] = dtn[j]; ddr[i] = ddr[j]; dfl[i] = dfl[j]; dlk[i] = dlk[j]; }
         continue;
       }
       if (dk[i] < 0.5) {
@@ -395,15 +419,15 @@ export function createGashes({ scene, air, ground = null }) {
         // (come down: it lies there as a spatter, or, if it may not, is gone in a moment)
         if (dp[a + 1] < dg[i] + 0.4) dg[i] = groundAt(dp[a], dp[a + 2]);
         if (dp[a + 1] <= dg[i]) {
-          if (dfl[i] > 0.5 && dg[i] > -1e3) { dk[i] = 1; dp[a + 1] = dg[i]; dl[i] = 0; dm[i] = LIES * (0.7 + 0.6 * Math.random()); ds[i] *= (1.7 + Math.random()) * (R3 ? 1.2 : FAT ? 1.4 : 1); }
+          if (dfl[i] > 0.5 && dg[i] > -1e3) { dk[i] = 1; dp[a + 1] = dg[i]; dl[i] = 0; dm[i] = LIES * (0.7 + 0.6 * Math.random()); ds[i] *= (1.7 + Math.random()) * (dlk[i] >= 3 ? 1.2 : dlk[i] >= 2 ? 1.4 : 1); }
           else dl[i] = dm[i];
         }
       }
       const t = dl[i] / dm[i], o = i * 4;
       // (a drop in the air smaller as it goes: the plume thins away from the gash)
-      IA[o] = dp[a]; IA[o + 1] = dp[a + 1]; IA[o + 2] = dp[a + 2]; IA[o + 3] = dk[i] > 0.5 || !FAT ? ds[i] : ds[i] * (1 - 0.55 * t);
+      IA[o] = dp[a]; IA[o + 1] = dp[a + 1]; IA[o + 2] = dp[a + 2]; IA[o + 3] = dk[i] > 0.5 || dlk[i] < 2 ? ds[i] : ds[i] * (1 - 0.55 * t);
       IB[o] = dv[a]; IB[o + 1] = dv[a + 1]; IB[o + 2] = dv[a + 2]; IB[o + 3] = t;
-      IC[o] = dsd[i]; IC[o + 1] = dk[i]; IC[o + 2] = dtn[i]; IC[o + 3] = 0;
+      IC[o] = dsd[i]; IC[o + 1] = dk[i]; IC[o + 2] = dtn[i]; IC[o + 3] = dlk[i];
       i++;
     }
     dgeo.instanceCount = nd;
@@ -427,9 +451,10 @@ export function createGashes({ scene, air, ground = null }) {
     // (all in use: the oldest is given up, one already let go of before one still being drawn)
     if (!r) { r = null; for (const x of rakes) if (!r || (r.fed && !x.fed) || (r.fed === x.fed && x.t > r.t)) r = x; }
     r.on = true; r.fed = true; r.t = 0; r.endT = -1; r.n = 0; r.hasLast = false; r.pathN = 0; r.nPath = 0; r.draw = 0; r.delay = 0; r.born = 0; r.dtLast = 0; r.splat = false; r.hasBase = false;
-    r.carry = o.carry ?? CLAWS.carry; r.most = o.most ?? CLAWS.most; r.hook = o.hook ?? CLAWS.hook; r.style = o.style ?? 0; r.tone = o.tone ?? 1;
-    r.claws = clamp(Math.round(o.claws ?? CLAWS.claws), 1, 3); r.spread = o.spread ?? CLAWS.spread; r.wide = o.wide ?? CLAWS.wide;
-    r.hold = o.hold ?? CLAWS.hold; r.go = o.go ?? CLAWS.go; r.shed = o.shed ?? CLAWS.shed; r.seed = Math.random();
+    const D = (o.style ?? 0) === 0 ? CLAWS : CLAWS_W;
+    r.carry = o.carry ?? D.carry; r.most = o.most ?? D.most; r.hook = o.hook ?? D.hook; r.style = o.style ?? 0; r.tone = o.tone ?? 1;
+    r.claws = clamp(Math.round(o.claws ?? D.claws), 1, 3); r.spread = o.spread ?? D.spread; r.wide = o.wide ?? D.wide;
+    r.hold = o.hold ?? D.hold; r.go = o.go ?? D.go; r.shed = o.shed ?? D.shed; r.seed = Math.random();
     r.wayOwn = Boolean(o.way); if (o.way) r.way.copy(o.way).normalize(); else r.way.set(0, 0, 0);
     r.bend.set(0, 0, 0); r.vel.set(0, 0, 0);
     // (no two the same: each claw its own breadth, its own start a little after the blow's, its head a little behind or
@@ -530,12 +555,12 @@ export function createGashes({ scene, air, ground = null }) {
     },
     /** n broad gashes coiled about `centre`, through one another, as a knot of rings. */
     whirl(centre, o = {}) {
-      if (R4) return whirl4(centre, o);
-      const n = o.n ?? (FAT ? 7 : 9), R0 = o.r ?? 4, wide = o.wide ?? (FAT ? 1.0 : 0.95), draw = o.draw ?? 0.3, stagger = o.stagger ?? 0.07, turns = o.turns ?? 0.72;
+      if (W4) return whirl4(centre, o);
+      const n = o.n ?? (WF ? 7 : 9), R0 = o.r ?? 4, wide = o.wide ?? (WF ? 1.0 : 0.95), draw = o.draw ?? 0.3, stagger = o.stagger ?? 0.07, turns = o.turns ?? 0.72;
       const axis = tN.copy(o.axis ?? UP).normalize();
       // (round three: the whirl stretched along the way it is thrown, twice as long as it is broad; its rings drawn with
       // twice the points; the newest the brightest, each older a third darker; flat ribbons)
-      const NP = R3 ? 96 : 48, along = tW.copy(o.along ?? tW.copy(Math.abs(axis.y) > 0.9 ? XX : UP).cross(axis)).normalize(), STRETCH = R3 ? 1.9 : 1;
+      const NP = W3 ? 96 : 48, along = tW.copy(o.along ?? tW.copy(Math.abs(axis.y) > 0.9 ? XX : UP).cross(axis)).normalize(), STRETCH = W3 ? 1.9 : 1;
       const out = [];
       for (let k = 0; k < n; k++) {
         // (each a ring of its own: tipped off the whirl's axis its own way, its own breadth, begun at its own place,
@@ -545,7 +570,7 @@ export function createGashes({ scene, air, ground = null }) {
         tC.copy(tA).multiplyScalar(Math.cos(turn)).addScaledVector(tB, Math.sin(turn));
         const ax = tD.copy(axis).applyAxisAngle(tC, tilt);
         tA.copy(Math.abs(ax.y) > 0.9 ? XX : UP).cross(ax).normalize(); tB.crossVectors(ax, tA);
-        const r0 = R0 * (0.75 + 0.45 * Math.random()) * (R3 ? 0.8 : 1), a0 = Math.random() * Math.PI * 2, len = Math.PI * 2 * turns * (0.85 + 0.35 * Math.random()), dirn = o.spin ?? (Math.random() < 0.8 ? 1 : -1);
+        const r0 = R0 * (0.75 + 0.45 * Math.random()) * (W3 ? 0.8 : 1), a0 = Math.random() * Math.PI * 2, len = Math.PI * 2 * turns * (0.85 + 0.35 * Math.random()), dirn = o.spin ?? (Math.random() < 0.8 ? 1 : -1);
         // (none of them a circle: each drawn in toward its end, out of round its own way, about a middle of its own)
         const ox = rnd(R0 * 0.28), oy = rnd(R0 * 0.2), oz = rnd(R0 * 0.28), ea = 1.1 + 0.35 * Math.random(), eb = 0.75 + 0.2 * Math.random(), ph = Math.random() * 9;
         const lift = rnd(R0 * 0.18), pts = scratchPath, dk = draw * (0.85 + 0.3 * Math.random()), mv = o.move ?? null;
@@ -559,10 +584,10 @@ export function createGashes({ scene, air, ground = null }) {
           if (mv) tO.addScaledVector(mv, k * stagger + dk * u);
           pts[j * 3] = tO.x; pts[j * 3 + 1] = tO.y; pts[j * 3 + 2] = tO.z;
         }
-        out.push(api.lay(scratchPath.subarray(0, NP * 3), { wide: wide * (0.75 + 0.5 * Math.random()), draw: dk, delay: k * stagger, hook: o.hook ?? 0, carry: 0, hold: o.hold ?? 0.22, go: o.go ?? 0.7, shed: o.shed ?? (FAT ? 0.35 : 0.5), most: o.most ?? r0 * len * 0.75 * STRETCH, style: R3 ? 1 : 0, tone: R3 ? Math.max(0.4, Math.pow(0.7, n - 1 - k)) : 1 }));
+        out.push(api.lay(scratchPath.subarray(0, NP * 3), { wide: wide * (0.75 + 0.5 * Math.random()), draw: dk, delay: k * stagger, hook: o.hook ?? 0, carry: 0, hold: o.hold ?? 0.22, go: o.go ?? 0.7, shed: o.shed ?? (WF ? 0.35 : 0.5), most: o.most ?? r0 * len * 0.75 * STRETCH, style: W3 ? 1 : 0, tone: W3 ? Math.max(0.4, Math.pow(0.7, n - 1 - k)) : 1 }));
       }
       // (and behind it, the way it came, a few thin dark strokes)
-      if (R3) for (let k = 0; k < (o.trail ?? 5); k++) {
+      if (W3) for (let k = 0; k < (o.trail ?? 5); k++) {
         const a0 = Math.random() * Math.PI * 2, len = Math.PI * 2 * (0.3 + 0.2 * Math.random()), r0 = R0 * (0.9 + 0.5 * Math.random()), back = R0 * (0.6 + 0.6 * Math.random());
         tA.copy(Math.abs(axis.y) > 0.9 ? XX : UP).cross(axis).normalize(); tB.crossVectors(axis, tA);
         const lift = rnd(R0 * 0.35), dk = draw * (0.8 + 0.4 * Math.random());
@@ -578,6 +603,7 @@ export function createGashes({ scene, air, ground = null }) {
     },
     /** Blood off whoever a gash struck: thrown on the way it went, and down. */
     splash(at, dir = null, n = 16) {
+      dRound = CLAW_ROUND;
       for (let q = 0; q < n; q++) {
         const sp = 2.5 + 6 * Math.random();
         const vx = (dir ? dir.x * sp : 0) + rnd(2.2), vy = (dir ? dir.y * sp : 0) + 1.2 + rnd(2), vz = (dir ? dir.z * sp : 0) + rnd(2.2);
@@ -623,13 +649,16 @@ export function createGashes({ scene, air, ground = null }) {
         else if (r.bend.lengthSq() > 1e-6) across.copy(r.bend).normalize();
         else { tA.set(s[(r.n - 1) * 3] - s[0], s[(r.n - 1) * 3 + 1] - s[1], s[(r.n - 1) * 3 + 2] - s[2]); across.crossVectors(tA, UP); if (across.lengthSq() < 1e-8) across.crossVectors(tA, XX); across.normalize(); }
         const front = goneK < 0 ? -1 : goneK * 1.3 - 0.15, spd = r.vel.length();
+        // (drawn as its own round: a rake (style 0) as the claws', a ring or its ink as the whirl's)
+        const own = r.style === 0, RR = own ? CLAW_ROUND : WHIRL_ROUND, r3 = RR >= 3, r4 = RR >= 4, fat = RR >= 2, Rn = own ? RC : RW, SP = own ? SPLASH : SPLASH_W;
+        dRound = RR;
         for (let k = 0; k < r.claws; k++) {
           if (slot >= SLOTS) break;
           const c = r.claw[k], L0 = total * c.from, L1 = Math.max(L0 + 0.02, total - c.lead * Math.min(total, 1.2) * 0.5), span = L1 - L0;
           const wide = r.wide * c.wide * Math.min(1, total / (r.wide * (r.style === 2 ? 9 : 3))), base = slot * VPS;
           let seg = 0;
-          for (let j = 0; j < R; j++) {
-            const u = j / (R - 1), want = L0 + span * u;
+          for (let j = 0; j < Rn; j++) {
+            const u = j / (Rn - 1), want = L0 + span * u;
             while (seg < r.n - 2 && L[seg + 1] < want) seg++;
             const segL = Math.max(1e-6, L[seg + 1] - L[seg]), f = clamp((want - L[seg]) / segL, 0, 1);
             catmull(s, r.n, seg, f, tB, L);
@@ -640,7 +669,7 @@ export function createGashes({ scene, air, ground = null }) {
             if (r.endT >= 0) { const hang = Math.max(0, r.t - r.endT - r.hold * 0.4); tB.y -= hang * hang * (1.6 - 0.9 * u); }
             // (its way here: from half a step before to half a step after, along its length, across the kept points; taken
             // within one span of them only, it turned by turns at their ends, and its edge was a saw)
-            const dL = (span / (R - 1)) * 0.5;
+            const dL = (span / (Rn - 1)) * 0.5;
             pointAt(s, L, r.n, want + dL, seg, tC); tT.copy(tC).sub(pointAt(s, L, r.n, want - dL, seg, tD));
             if (tT.lengthSq() < 1e-10) tT.set(0, 1, 0);
             // (the way to the inside of its curve: across it and along it)
@@ -658,37 +687,43 @@ export function createGashes({ scene, air, ground = null }) {
             // (and, as the second round has it, from all along its fresh half: a plume of drops left hanging behind it,
             // bigger near it and fewer and smaller the further they go)
             // (round four's whirl throws its drops off its heads, as it is drawn)
-            const shedHere = R3 ? (r.style === 2 && j === R - 2 ? 0.5 : 0) : j === R - 2 ? 1 : FAT && u > 0.35 && j % 4 === 0 ? 0.2 : 0;
+            const shedHere = r3 ? (r.style === 2 && j === Rn - 2 ? 0.5 : 0) : j === Rn - 2 ? 1 : fat && u > 0.35 && j % 4 === 0 ? 0.2 : 0;
             // (round three: none off the fresh stroke; they leave from its tail and are thrown back up the way it came, a
             // plume one and a half to two of its lengths long, thinning)
             // (round four: from its middle back to its tail, densest at the stroke, blots and not hairs)
-            const plume = R4 ? r.style === 0 && j % 8 === 4 && u > 0.1 && u < 0.6 : j === 2 || j === 6;
-            if (R3 && plume && r.endT < 0 ? r.fed : R3 && plume && r.t - r.endT < r.hold) {
+            const plume = r4 ? r.style === 0 && j % 8 === 4 && u > 0.1 && u < 0.6 : j === 2 || j === 6;
+            if (r3 && plume && r.endT < 0 ? r.fed : r3 && plume && r.t - r.endT < r.hold) {
               const back = Math.sqrt(tT.lengthSq()) || 1;
-              for (let many = dt * Math.max(4, Math.min(spd, 20)) * (R4 ? 2.4 : 6) * r.shed * (r.fed ? 1 : 0.4); many > Math.random(); many--) {
-                const sp2 = R4 ? 0.8 + 3 * Math.random() : 2 + 0.35 * Math.min(spd, 20) * Math.random();
-                drop(tB.x + rnd(wide * 0.4), tB.y + rnd(wide * 0.4), tB.z + rnd(wide * 0.4), -tT.x / back * sp2 + rnd(0.6), -tT.y / back * sp2 + 0.5 + rnd(0.6), -tT.z / back * sp2 + rnd(0.6), SPLASH.size + SPLASH.more * Math.random(), 0.6 + 0.6 * Math.random(), 1.8);
+              for (let many = dt * Math.max(4, Math.min(spd, 20)) * (r4 ? 2.4 : 6) * r.shed * (r.fed ? 1 : 0.4); many > Math.random(); many--) {
+                const sp2 = r4 ? 0.8 + 3 * Math.random() : 2 + 0.35 * Math.min(spd, 20) * Math.random();
+                drop(tB.x + rnd(wide * 0.4), tB.y + rnd(wide * 0.4), tB.z + rnd(wide * 0.4), -tT.x / back * sp2 + rnd(0.6), -tT.y / back * sp2 + 0.5 + rnd(0.6), -tT.z / back * sp2 + rnd(0.6), SP.size + SP.more * Math.random(), 0.6 + 0.6 * Math.random(), 1.8);
               }
             }
             if (shedHere > 0 && r.fed && dt > 0 && spd > 1.5) for (let many = dt * Math.min(spd, 20) * 6 * shedHere * r.shed * (r.claws === 1 ? 1.5 : 1); many > Math.random(); many--) {
               const kk = 0.05 + 0.4 * Math.random();
-              drop(tB.x + rnd(wide * 0.6), tB.y + rnd(wide * 0.6), tB.z + rnd(wide * 0.6), r.vel.x * kk + rnd(1.2), r.vel.y * kk + (FAT ? 1.1 : 0.6) + rnd(1.2), r.vel.z * kk + rnd(1.2), (SPLASH.size + SPLASH.more * Math.random()) * (r.claws === 1 ? 1.8 : 1) * (j === R - 2 ? (FAT ? 1.35 : 1) : 0.75) + (Math.random() < SPLASH.big * 0.5 ? 0.035 : 0), 0.7 + 0.7 * Math.random(), FAT ? 3.2 : 1.8);
+              drop(tB.x + rnd(wide * 0.6), tB.y + rnd(wide * 0.6), tB.z + rnd(wide * 0.6), r.vel.x * kk + rnd(1.2), r.vel.y * kk + (fat ? 1.1 : 0.6) + rnd(1.2), r.vel.z * kk + rnd(1.2), (SP.size + SP.more * Math.random()) * (r.claws === 1 ? 1.8 : 1) * (j === Rn - 2 ? (fat ? 1.35 : 1) : 0.75) + (Math.random() < SP.big * 0.5 ? 0.035 : 0), 0.7 + 0.7 * Math.random(), fat ? 3.2 : 1.8);
             }
             // (where it is eaten through, its pieces fall)
-            if (front > -0.5 && dt > 0 && Math.abs(u - front) < 0.5 / (R - 1) && Math.random() < dt * 20 * r.shed * Math.max(1, span / 2)) {
-              drop(tB.x + rnd(wide * 0.5), tB.y + rnd(wide * 0.5), tB.z + rnd(wide * 0.5), r.vel.x * 0.05 + rnd(0.4), -0.3 + rnd(0.4), r.vel.z * 0.05 + rnd(0.4), (R4 ? 0.02 + 0.025 * Math.random() : R3 ? 0.01 + 0.018 * Math.random() : (0.02 + 0.035 * Math.random()) * (r.claws === 1 ? 1.6 : 1)), 0.9 + 0.6 * Math.random(), 0.6);
+            if (front > -0.5 && dt > 0 && Math.abs(u - front) < 0.5 / (Rn - 1) && Math.random() < dt * 20 * r.shed * Math.max(1, span / 2)) {
+              drop(tB.x + rnd(wide * 0.5), tB.y + rnd(wide * 0.5), tB.z + rnd(wide * 0.5), r.vel.x * 0.05 + rnd(0.4), -0.3 + rnd(0.4), r.vel.z * 0.05 + rnd(0.4), (r4 ? 0.02 + 0.025 * Math.random() : r3 ? 0.01 + 0.018 * Math.random() : (0.02 + 0.035 * Math.random()) * (r.claws === 1 ? 1.6 : 1)), 0.9 + 0.6 * Math.random(), 0.6);
             }
+          }
+          // (a band of fewer points than the band is made for: the rest laid on its last, where they draw nothing)
+          for (let j = Rn; j < R; j++) {
+            const to = base + j * 2, from = base + (Rn - 1) * 2;
+            pos.copyWithin(to * 3, from * 3, from * 3 + 6); tan.copyWithin(to * 3, from * 3, from * 3 + 6); kur.copyWithin(to * 3, from * 3, from * 3 + 6);
+            aAa.copyWithin(to * 4, from * 4, from * 4 + 8); aBa.copyWithin(to * 4, from * 4, from * 4 + 8); sty.copyWithin(to * 2, from * 2, from * 2 + 4);
           }
           // (its head near the ground: a spatter there, low, the way it goes)
           if (r.fed && dt > 0 && k === 0) {
             const hx = tB.x, hz = tB.z, gy = groundAt(hx, hz);
             // (with the stroke, never before it: low flecks thrown along the ground the way it goes, and drips let fall
             // from its head, which lie under it as a dark mass)
-            if (!r.splat && tB.y - gy < (FAT ? 1.7 : 0.5) && r.t > 0.04) {
+            if (!r.splat && tB.y - gy < (fat ? 1.7 : 0.5) && r.t > 0.04) {
               r.splat = true;
-              for (let q = 0; q < SPLASH.under; q++) {
-                if (FAT && q % 3 === 2) drop(hx + rnd(wide), tB.y + rnd(wide * 0.5), hz + rnd(wide), r.vel.x * 0.08 + rnd(0.5), -0.5 - Math.random(), r.vel.z * 0.08 + rnd(0.5), SPLASH.size + SPLASH.more * Math.random(), 1.2, 0.8);
-                else drop(hx + rnd(0.45), gy + 0.05 + Math.random() * (FAT ? 0.3 : 0.15), hz + rnd(0.45), r.vel.x * 0.2 + rnd(1.6), 0.4 + Math.random() * 1.2, r.vel.z * 0.2 + rnd(1.6), (R4 ? 0.02 : R3 ? 0.012 : FAT ? 0.03 : 0.02) + (R4 ? 0.03 : R3 ? 0.018 : FAT ? 0.05 : 0.035) * Math.random(), 1.0, 1.4);
+              for (let q = 0; q < SP.under; q++) {
+                if (fat && q % 3 === 2) drop(hx + rnd(wide), tB.y + rnd(wide * 0.5), hz + rnd(wide), r.vel.x * 0.08 + rnd(0.5), -0.5 - Math.random(), r.vel.z * 0.08 + rnd(0.5), SP.size + SP.more * Math.random(), 1.2, 0.8);
+                else drop(hx + rnd(0.45), gy + 0.05 + Math.random() * (fat ? 0.3 : 0.15), hz + rnd(0.45), r.vel.x * 0.2 + rnd(1.6), 0.4 + Math.random() * 1.2, r.vel.z * 0.2 + rnd(1.6), (r4 ? 0.02 : r3 ? 0.012 : fat ? 0.03 : 0.02) + (r4 ? 0.03 : r3 ? 0.018 : fat ? 0.05 : 0.035) * Math.random(), 1.0, 1.4);
               }
             }
           }
