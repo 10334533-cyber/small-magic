@@ -926,7 +926,7 @@ export function createLize({ air, world, ruin, fx, fire, scene, camera, walker: 
   // (the instant held, in fire, as she draws: over the whole view, for a few hundredths of a second, again and again,
   // each sooner after the last; what the page draws it from. post.pyre, page.js)
   const held2 = { at: V(), k: 0, flip: 1, left: 0, next: 0 };
-  const instant = (at, long, k = 1) => { held2.at.copy(at); held2.left = Math.max(held2.left, long); held2.k = k; held2.flip = (held2.flip > 0 ? -1 : 1) * (1 + Math.floor(Math.random() * 6)); };
+  const instant = (at, long, k = 1, dir = null) => { held2.dir = dir; held2.at.copy(at); held2.left = Math.max(held2.left, long); held2.k = k; held2.flip = (held2.flip > 0 ? -1 : 1) * (1 + Math.floor(Math.random() * 6)); };
   // (the fuse that runs over the ground to where she comes: a line of sparks, its burning end bright)
   const fuse = { on: false, from: V(), to: V(), k: 0 };
 
@@ -1205,7 +1205,7 @@ export function createLize({ air, world, ruin, fx, fire, scene, camera, walker: 
   function pyre(p) {
     // (come down on one who stands on the ground, it is the ground under him that is opened)
     const g = ground(p.x, p.z), low = p.y - g < 6, c = V(p.x, low ? g + 0.5 : p.y, p.z), wet = g <= world.water;
-    lastPyre = [c.x, c.y, c.z, g]; instant(c, 0.2);
+    lastPyre = [c.x, c.y, c.z, g]; instant(c, 0.2, 1, shaft.d ? shaft.d.clone() : null);
     boom(c, PYRE_R * 0.8, { power: 1.8, dark: 0.85, pal: PALETTE.pale });
     if (low && world.digs && !wet) world.dig(c.x, c.z, 7.5, 2.7);
     ruin?.erase?.(c, 5.5, {});
@@ -2329,7 +2329,7 @@ export function createLize({ air, world, ruin, fx, fire, scene, camera, walker: 
           if (hot > 0.1) fx.spawn({ kind: 6, x: F.x, y: F.y, z: F.z, life: 0.07, size: [1 + 3 * hot, 1.6 + 3.6 * hot], colour: [1, 0.6, 0.24], alpha: 0.25 + 0.4 * hot });
           if (hot > 0.3 && Math.random() < dt * 30 * hot) him.burn?.(0.25, me);
           if (a.stage === 'caught' && a.s > 0.5) { a.stage = 'held'; say('rage'); }
-          if (a.s > 1.55) { a.stage = 'rend'; a.s = 0; a.next = 0; body.ghost(); instant(F, 0.06, 0.8); say('bang', { p: F.clone() }); }
+          if (a.s > 1.55) { a.stage = 'rend'; a.s = 0; a.next = 0; body.ghost(); instant(F, 0.06, 0.8, F.clone().sub(me.pos).normalize()); say('bang', { p: F.clone() }); }
         } else if (a.stage === 'rend') {
           // (her arm out of it, and round his forearm, and round: a cut with each turn)
           const N = 7, each = lerp(0.15, 0.085, clamp(a.cuts / N, 0, 1)), th = a.s * 30;
@@ -2347,7 +2347,7 @@ export function createLize({ air, world, ruin, fx, fire, scene, camera, walker: 
             for (let j = -4; j <= 4; j++) booms.tongue(E.x + cx * j * 0.22, E.y + rnd(0.12) + j * 0.05 * (a.cuts % 2 ? 1 : -1), E.z + cz * j * 0.22, 0.14 + 0.14 * Math.random(), 0.28, cx * j * 2, 0.5, cz * j * 2, j % 2 ? PALETTE.pale : PALETTE.warm, 1);
             for (let j = 0; j < 9; j++) { const sgn = j % 2 ? 1 : -1, sp = 8 + 12 * Math.random(); fx.spawn({ kind: 1, x: E.x, y: E.y, z: E.z, vx: cx * sgn * sp + rnd(3), vy: 1 + 6 * Math.random(), vz: cz * sgn * sp + rnd(3), life: 0.25 + 0.3 * Math.random(), size: [0.07, 0.03], colour: [2.1, 1.0, 0.35], grav: -10, drag: 1 }); }
             him.of?.takes({ kind: 'fire', phenomenon: phase2 ? 'bident' : 'ash', amount: 45, at: E.clone(), from: me });
-            if (a.cuts === 3 || a.cuts === 6) instant(E, 0.05, 0.85);
+            if (a.cuts === 3 || a.cuts === 6) instant(E, 0.05, 0.85, V(cx, 0.25 * (a.cuts % 2 ? 1 : -1), cz).normalize());
             if (a.cuts % 2 === 0) body.ghost();
           }
           if (a.cuts >= N && a.next <= 0) {
@@ -2452,12 +2452,12 @@ export function createLize({ air, world, ruin, fx, fire, scene, camera, walker: 
           behind(0.22 + 0.78 * k);
           // (the instant held, in fire: again and again, each sooner after the last, and longer)
           held2.next -= dt;
-          if (held2.next <= 0 && left > 0.12) { const long = lerp(0.04, 0.085, k); instant(bHead, long, lerp(0.8, 1, k)); held2.next = long + lerp(0.62, 0.09, k * k); }
+          if (held2.next <= 0 && left > 0.12) { const long = lerp(0.04, 0.085, k); instant(bHead, long, lerp(0.8, 1, k), bow.aim.clone().sub(bHead).normalize()); held2.next = long + lerp(0.62, 0.09, k * k); }
           if (left <= 0) {
             // (loosed)
             a.stage = 'after'; a.s = 0; bow.on = false; rib.mode = 'off';
             shaft.on = true; shaft.t = 0; shaft.home = !mine; shaft.p.copy(palmR); shaft.d.copy(bow.aim).sub(palmR).normalize(); shaft.left = Math.max(0, bow.aim.distanceTo(palmR) - shaft.len);
-            vel.addScaledVector(shaft.d, -8); vel.y = Math.max(vel.y, 2); glare = Math.max(glare, 0.2); shake = Math.max(shake, 0.6); body.ghost(); instant(palmL, 0.1);
+            vel.addScaledVector(shaft.d, -8); vel.y = Math.max(vel.y, 2); glare = Math.max(glare, 0.2); shake = Math.max(shake, 0.6); body.ghost(); instant(palmL, 0.1, 1, shaft.d.clone());
             boom(palmL.clone(), 1.8, { power: 0, pal: PALETTE.pale, scorch: false }); say('throw', { p: me.pos.clone() }); say('dive', { p: me.pos.clone() });
             if (fire) fire.scorch(me.pos.x, me.pos.z, 3);
           }

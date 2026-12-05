@@ -658,7 +658,19 @@ function oldSpells(dt) {
 // seen now and again; every one of the four's and the rival's; the great spells' always; and none at all while a
 // Shrine stands, his walk through it included (there is enough over the view in a Shrine).
 const INK_N = { tiny: 2, small: 3, mid: 5, big: 8, huge: 12 }, INK_RANK = { tiny: 0, small: 1, mid: 2, big: 3, huge: 4 }, INK_LASTS = { tiny: 0.34, small: 0.45, mid: 0.5, big: 0.52, huge: 0.8 }, INK_ODDS = 0.2;
-const inkRun = { list: null, t: 0, H: 0.1, X: 0.04, seed: 1, run: 1, rank: -1, was: null, skip: false, at: new THREE.Vector3(), has: false, col: [1, 0.1, 0.05], uv: [0.5, 0.5] };
+const inkRun = { list: null, t: 0, H: 0.1, X: 0.04, seed: 1, run: 1, rank: -1, was: null, skip: false, at: new THREE.Vector3(), has: false, col: [1, 0.1, 0.05], uv: [0.5, 0.5], dir: null, duv: [0, 0] };
+/** The way a blow went, for its drawings: said by whoever struck; or from whoever plays to where it landed, if that is
+ * off from them (their own blow, gone out); or, landed on them, from whoever is against them. None: what bursts every way. */
+function inkWay(by, at) {
+  if (by === 'blast' || by === 'blue' || by === 'time') return null;
+  const f = walker.feet, d = new THREE.Vector3();
+  if (by === 'mahoraga') { const m = mahoraga?.entity?.pos; return m ? d.set(f.x - m.x, f.y + 1 - (m.y + 3.4), f.z - m.z).normalize() : null; }
+  if (by !== 'impact') return null;
+  if (impact.dir) return d.copy(impact.dir);
+  d.set(at.x - f.x, at.y - (f.y + 1), at.z - f.z); if (d.length() > 1.6) return d.normalize();
+  const from = rival?.feet ?? (mahoraga?.entity?.alive ? mahoraga.entity.pos : null); if (!from) return null;
+  d.set(at.x - from.x, at.y - (from.y + 1.2), at.z - from.z); return d.lengthSq() > 0.04 ? d.normalize() : null;
+}
 const inkCol = new THREE.Color();
 /** A run of n drawings: dark ones (1, 3, 4) and light ones (2, 5), turned about more often than not, none twice running. */
 function inkList(n) {
@@ -680,22 +692,26 @@ function inkFrames(by, sign, realDt) {
       R.list = inkList(n); R.t = 0; R.rank = INK_RANK[tier]; R.seed = 1 + Math.random() * 90; R.run = 1 + Math.random() * 90; R.skip = false;
       R.H = INK_LASTS[tier] / (n + 0.45); R.X = Math.min(0.45 * R.H, 0.06);
       // (where it landed, and in what colour)
-      R.has = true;
+      R.has = true; R.dir = null;
       if (by === 'impact') R.at.copy(impact.struck); else if (by === 'blast') R.at.copy(blast.centre); else if (by === 'blue' && blueMoon) R.at.copy(blueMoon.shockAt ?? blueMoon.centre); else if (by === 'mahoraga' && mahoraga?.entity?.alive) { R.at.copy(mahoraga.entity.pos); R.at.y += 3.4; } else R.has = false;
+      if (R.has) R.dir = inkWay(by, R.at);
       const c = by === 'blast' ? [1, 0.36, 0.05] : by === 'mahoraga' ? [1, 0.78, 0.25] : by === 'blue' ? [0.22, 0.48, 1] : by === 'time' ? [1, 0.8, 0.35] : null;
       if (c) R.col = c; else { inkCol.set(SPELLS[spells?.selected ?? 0]?.colour ?? '#ff2a14'); R.col = [inkCol.r * 1.2, inkCol.g * 1.2, inkCol.b * 1.2]; }
     }
   }
   R.was = by;
   if (R.list) { R.t += realDt; if (R.t >= R.X + R.list.length * R.H) { R.list = null; R.rank = -1; } }
-  if (R.has && (R.list || by)) { const v = R.at.clone().project(camera); R.uv = v.z < 1 && Math.abs(v.x) < 1.6 && Math.abs(v.y) < 1.6 ? [v.x * 0.5 + 0.5, v.y * 0.5 + 0.5] : [0.5, 0.5]; } else if (!R.has) R.uv = [0.5, 0.5];
+  if (R.has && (R.list || by)) { const v = R.at.clone().project(camera); R.uv = v.z < 1 && Math.abs(v.x) < 1.6 && Math.abs(v.y) < 1.6 ? [v.x * 0.5 + 0.5, v.y * 0.5 + 0.5] : [0.5, 0.5];
+    // (the way it went, as it lies on the view; one that went straight into the view or out of it has none there)
+    R.duv = [0, 0]; if (R.dir && v.z < 1) { const w = R.at.clone().add(R.dir).project(camera), dx = (w.x - v.x) * camera.aspect, dy = w.y - v.y, dl = Math.hypot(dx, dy); if (w.z < 1 && dl > 0.03) R.duv = [dx / dl, dy / dl]; }
+  } else if (!R.has) { R.uv = [0.5, 0.5]; R.duv = [0, 0]; }
   if (R.list) {
     const { H, X, list } = R, grows = X / (H + X);
     // (the first comes in over the game; then each is up its while, the next coming in over the last of it; the last gives way to the game)
-    if (R.t < X) post.inkFrame(0, list[0], R.t / X, 0, (R.t / X) * grows, R.seed - 7.31, R.run, R.uv[0], R.uv[1], R.col);
+    if (R.t < X) post.inkFrame(0, list[0], R.t / X, 0, (R.t / X) * grows, R.seed - 7.31, R.run, R.uv[0], R.uv[1], R.col, R.duv[0], R.duv[1]);
     else {
       const i = Math.min(list.length - 1, Math.floor((R.t - X) / H)), at = R.t - X - i * H, into = at > H - X ? (at - (H - X)) / X : 0;
-      post.inkFrame(list[i], i + 1 < list.length ? list[i + 1] : 0, into, (X + at) / (H + X), into * grows, R.seed + 7.31 * i, R.run, R.uv[0], R.uv[1], R.col);
+      post.inkFrame(list[i], i + 1 < list.length ? list[i + 1] : 0, into, (X + at) / (H + X), into * grows, R.seed + 7.31 * i, R.run, R.uv[0], R.uv[1], R.col, R.duv[0], R.duv[1]);
     }
   }
   // (a thing that goes on being said after its run, as time stopped is: the one drawing, still)

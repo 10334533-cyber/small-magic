@@ -63,9 +63,9 @@ function ask() {
       follow: () => followPage(copied),
     };
     // The picture behind it is whoever of them is pointed at; and, once one is chosen, that one, through the
-    // choosing of the place and the loading after it. (Sister Lize's is the cover's own, which is there under the rest.)
+    // choosing of the place and the loading after it. (Each has a picture of its own; the cover is there under them all.)
     const title = document.getElementById('title'), art = document.getElementById('art'), arts = {};
-    const make = (k) => { if (k && k !== 'lize' && !arts[k]) { const e = arts[k] = document.createElement('div'); e.className = 'art'; e.style.backgroundImage = `url(ui/boss-${k}.webp)`; art.after(e); void e.offsetWidth; } };
+    const make = (k) => { if (k && !arts[k]) { const e = arts[k] = document.createElement('div'); e.className = 'art'; e.style.backgroundImage = `url(ui/boss-${k}.webp)`; art.after(e); void e.offsetWidth; } };
     const show = (k) => { make(k); for (const key in arts) arts[key].classList.toggle('on', key === k); };
     const end = (what, say) => {
       removeEventListener('keydown', onKey, true); cancelAnimationFrame(raf);

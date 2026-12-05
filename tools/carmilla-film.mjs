@@ -38,10 +38,10 @@ await p.evaluate((only) => {
   // (the plan: one thing after another, each asked for once the one before is over and a breath has gone by. `far`: how
   // far off whoever plays keeps while it is done; `stand`: they stand still for it; `for`: it is let run so long, then
   // the next is asked whatever she is doing; `wait`: until she is doing nothing, and then so long besides)
-  const first = [{ kind: 'claws', far: 3.6, gap: 0.5 }, { kind: 'waltz', far: 5, gap: 0.6, stand: true }, { kind: 'lunge', far: 8, gap: 0.6, stand: true }, { kind: 'needles', far: 12, gap: 0.5 }, { kind: 'rain', far: 9, gap: 0.6 }, { kind: 'mist', far: 5, gap: 0.5 }];
+  const first = [{ kind: 'claws', far: 3.6, gap: 0.5 }, { kind: 'waltz', far: 5, gap: 0.6, stand: true }, { kind: 'lunge', far: 8, gap: 0.6, stand: true }, { kind: 'needles', far: 12, gap: 0.5 }];
   const ball = [{ kind: 'masquerade', far: 8, gap: 0.6, stand: true, for: 17.5 }, { kind: 'found', gap: 0, for: 3.4 }];
   // (as the Court: among her dancers and out of them; aloft, where she is left to do as she will until she is down again; the waltz, stood for; and her bite)
-  const court = [{ kind: 'second', far: 7, gap: 0.6 }, { kind: 'veil', far: 7, gap: 0.6, stand: true, for: 5.2 }, { kind: 'takeoff', far: 9, gap: 0.5, free: true, for: 15.5 }, { kind: 'waltz', far: 5, gap: 0.8, stand: true }, { kind: 'veil', far: 7, gap: 0.6, for: 5.2 }, { kind: 'bite', far: 7, gap: 0.6, stand: true }];
+  const court = [{ kind: 'second', far: 7, gap: 0.6 }, { kind: 'snare', far: 8, gap: 0.6, stand: true }, { kind: 'takeoff', far: 9, gap: 0.5, free: true, for: 17 }, { kind: 'waltz', far: 5, gap: 0.8, stand: true }, { kind: 'veil', far: 7, gap: 0.6, stand: true, for: 5.2 }, { kind: 'lash', far: 8, gap: 0.5 }, { kind: 'bite', far: 7, gap: 0.6, stand: true }];
   const fall = [{ kind: 'kill', gap: 0.8, for: 7.6 }];
   const plan = only === 'coming' ? [] : only === 'first' ? first : only === 'ball' ? ball : only === 'court' ? court : only === 'fall' ? fall : [...first, ...ball, ...court, ...fall];
   window.__g = { t: 0, was: '', log: [], eye: null, ey: null, ang: 2.2, C, at: 0, since: 0, begun: false, coming: !only || only === 'coming', plan };
