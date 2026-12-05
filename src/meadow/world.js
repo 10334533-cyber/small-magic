@@ -772,7 +772,10 @@ export async function createWorld({ air, scene, say, turn, grade = null }) {
     createGrass(air, { count: 420000, tile: 104, segs: 2, fade: [34, 52, 14, 9], size: [0.03, 0.46, 0.022], seed: 23 }),
     createFlowers(air, { count: 110000, tile: 84, fade: [32, 42, 8, -100], seed: 37 }),
   ];
-  group.add(...lawns);
+  // (Not in the city: its ground is bare everywhere, so every blade and flower there is of no size; and all of them,
+  // near four million triangles, were given to the card each frame to draw nothing. They are made all the same, so
+  // that what is scattered by chance after them falls where it fell: the city is drawn as it was, to the pixel.)
+  if (!CITY) group.add(...lawns);
 
   // ============================================================================================================= water
   {

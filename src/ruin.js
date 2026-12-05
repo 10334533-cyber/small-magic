@@ -440,7 +440,7 @@ export async function createRuin({ air, meadow, scene, fx, say, turn, slowCard =
   // The few great pieces (the squares of the ground under everything) are in no square: they are always tried.
   // What is found is what was found before: only what could not have been met is left out. (?raycheck: both ways are
   // gone, and how often they differ is counted: `rays`, below.)
-  const SQ = 8, GREATER = 6, sqs = new Map(), sqOf = new Int32Array(ids.length).fill(-1), sqAt = new Int32Array(ids.length), greats = [], near = [];
+  const SQ = 8, SQI = 1 / SQ, GREATER = 6, sqs = new Map(), sqOf = new Int32Array(ids.length).fill(-1), sqAt = new Int32Array(ids.length), greats = [], near = [];
   ids.forEach((i, k) => { if (radK[k] >= GREATER) { sqOf[k] = -2; greats.push(k); } });
   const rayCheck = new URLSearchParams(location.search).has('raycheck') ? { n: 0, wrong: 0 } : null;
   /** A piece is put in the square it is over now (it is drawn there). */
@@ -970,9 +970,15 @@ export async function createRuin({ air, meadow, scene, fx, say, turn, slowCard =
   // street there: a megabyte, every frame a reading came. Now each run of them is sent by itself, runs nearer than
   // `GAP` pieces sent as one; `RUNS` of them at most, the last taking in all that is left.)
   const GAP = 192, RUNS = 24, runLo = new Int32Array(RUNS), runHi = new Int32Array(RUNS);
+  // (`base` is a quarter turn about x: of its rows, only the second and third are not their own)
+  const B22 = base.elements[5], B23 = base.elements[9], B32 = base.elements[6], B33 = base.elements[10], imA = mesh.instanceMatrix.array;
+  const WAKE = 16, wakeSq = new Map(), wakeWide = [];
+  let wakeNo = 0;
+  let drawMs = 0, drawN = 0, drawWent = 0;
   function draw() {
+    const drawT0 = performance.now();
     drawNo++;
-    let lo = Infinity, hi = -1, runs = 0;
+    let lo = Infinity, hi = -1, runs = 0, sleepersLaid = false;
     stir = 0;
     // which two readings the moment drawn falls between, and how far along
     let A = ringAt, B = ringAt, t = 1;
@@ -998,6 +1004,7 @@ export async function createRuin({ air, meadow, scene, fx, say, turn, slowCard =
         }
         calm[k] = 0;
       }
+      drawWent++;
       const piece = s.pieces[ids[k]];
       const p3 = k * 3, q4 = k * 4;
       // (while time is gone back over they are drawn where they were, which the spell of time has written here)
@@ -1007,16 +1014,21 @@ export async function createRuin({ air, meadow, scene, fx, say, turn, slowCard =
         // (what the golem carries: where its bones put it, this frame, not where the card last said)
         else if (gLive && gOn[k]) { pos[k * 3] = gT[k * 3]; pos[k * 3 + 1] = gT[k * 3 + 1]; pos[k * 3 + 2] = gT[k * 3 + 2]; rot[k * 4] = gR[k * 4]; rot[k * 4 + 1] = gR[k * 4 + 1]; rot[k * 4 + 2] = gR[k * 4 + 2]; rot[k * 4 + 3] = gR[k * 4 + 3]; }
         else {
-          const bp = body.position, a3 = k * 3, a4 = k * 4;
-          if (readings < 2 || A === B || bp[0] !== PN[a3] || bp[1] !== PN[a3 + 1] || bp[2] !== PN[a3 + 2] || Math.abs(P1[a3] - P0[a3]) + Math.abs(P1[a3 + 1] - P0[a3 + 1]) + Math.abs(P1[a3 + 2] - P0[a3 + 2]) > 3) {
-            if (readings >= 2 && A !== B && bp[0] === PN[a3] && bp[1] === PN[a3 + 1] && bp[2] === PN[a3 + 2]) { pos.set(P1.subarray(a3, a3 + 3), a3); rot.set(Q1.subarray(a4, a4 + 4), a4); }
-            else { pos.set(bp, a3); rot.set(body.rotation, a4); }
+          // (where the physics has it: out of the record itself where that is the newer (as `settle` and the readings
+          // take it), and not through an array made for every piece that moves, every frame: thousands of them)
+          const a3 = k * 3, a4 = k * 4, o = body.index * 40, fresh = quick && readAt[body.index] >= body.written;
+          let b0, b1, b2;
+          if (fresh) { b0 = snap[o]; b1 = snap[o + 1]; b2 = snap[o + 2]; } else { const bp = body.position; b0 = bp[0]; b1 = bp[1]; b2 = bp[2]; }
+          if (readings < 2 || A === B || b0 !== PN[a3] || b1 !== PN[a3 + 1] || b2 !== PN[a3 + 2] || Math.abs(P1[a3] - P0[a3]) + Math.abs(P1[a3 + 1] - P0[a3 + 1]) + Math.abs(P1[a3 + 2] - P0[a3 + 2]) > 3) {
+            if (readings >= 2 && A !== B && b0 === PN[a3] && b1 === PN[a3 + 1] && b2 === PN[a3 + 2]) { pos[a3] = P1[a3]; pos[a3 + 1] = P1[a3 + 1]; pos[a3 + 2] = P1[a3 + 2]; rot[a4] = Q1[a4]; rot[a4 + 1] = Q1[a4 + 1]; rot[a4 + 2] = Q1[a4 + 2]; rot[a4 + 3] = Q1[a4 + 3]; }
+            else if (fresh) { pos[a3] = b0; pos[a3 + 1] = b1; pos[a3 + 2] = b2; rot[a4] = snap[o + 4]; rot[a4 + 1] = snap[o + 5]; rot[a4 + 2] = snap[o + 6]; rot[a4 + 3] = snap[o + 7]; }
+            else { pos[a3] = b0; pos[a3 + 1] = b1; pos[a3 + 2] = b2; rot.set(body.rotation, a4); }
           } else {
             pos[a3] = P0[a3] + (P1[a3] - P0[a3]) * t; pos[a3 + 1] = P0[a3 + 1] + (P1[a3 + 1] - P0[a3 + 1]) * t; pos[a3 + 2] = P0[a3 + 2] + (P1[a3 + 2] - P0[a3 + 2]) * t;
             // (turned the short way round, and made a turn again)
             const sg = Q0[a4] * Q1[a4] + Q0[a4 + 1] * Q1[a4 + 1] + Q0[a4 + 2] * Q1[a4 + 2] + Q0[a4 + 3] * Q1[a4 + 3] < 0 ? -1 : 1;
             const x = Q0[a4] + (Q1[a4] * sg - Q0[a4]) * t, y = Q0[a4 + 1] + (Q1[a4 + 1] * sg - Q0[a4 + 1]) * t, z = Q0[a4 + 2] + (Q1[a4 + 2] * sg - Q0[a4 + 2]) * t, w = Q0[a4 + 3] + (Q1[a4 + 3] * sg - Q0[a4 + 3]) * t;
-            const l = Math.hypot(x, y, z, w) || 1; rot[a4] = x / l; rot[a4 + 1] = y / l; rot[a4 + 2] = z / l; rot[a4 + 3] = w / l;
+            const l = Math.sqrt(x * x + y * y + z * z + w * w) || 1; rot[a4] = x / l; rot[a4 + 1] = y / l; rot[a4 + 2] = z / l; rot[a4 + 3] = w / l;
           }
         }
       }
@@ -1038,19 +1050,55 @@ export async function createRuin({ air, meadow, scene, fx, say, turn, slowCard =
       // (where it is drawn: where it is, as read between its readings above; kept for what goes with it)
       let x = pos[p3], y = pos[p3 + 1], z = pos[p3 + 2], qx = rot[q4], qy = rot[q4 + 1], qz = rot[q4 + 2], qw = rot[q4 + 3];
       drawP[p3] = x; drawP[p3 + 1] = y; drawP[p3 + 2] = z; drawQ[q4] = qx; drawQ[q4 + 1] = qy; drawQ[q4 + 2] = qz; drawQ[q4 + 3] = qw;
-      inSquare(k); changed[k] = drawNo;
+      // (its square: found here, and the piece moved from one to another only when it has left the one it was in)
+      { const was = sqOf[k]; if (was !== -2 && (Math.floor(x * SQI) + 4096) * 8192 + Math.floor(y * SQI) + 4096 !== was) inSquare(k); }
+      changed[k] = drawNo;
       if (partOfK[k]) continue;
       // (most of them stand still: only one that has moved since it was last drawn is drawn again, and only that stretch of them is sent to the card)
       const moved = Math.abs(x - seenP[p3]) + Math.abs(y - seenP[p3 + 1]) + Math.abs(z - seenP[p3 + 2]);
       if (moved < 2e-5 && Math.abs(qx - seenQ[q4]) + Math.abs(qy - seenQ[q4 + 1]) + Math.abs(qz - seenQ[q4 + 2]) + Math.abs(qw - seenQ[q4 + 3]) < 2e-5) { if (quick && !replay) settle(k, x, y, z, qx, qy, qz, qw); continue; }
       seenP[p3] = x; seenP[p3 + 1] = y; seenP[p3 + 2] = z; seenQ[q4] = qx; seenQ[q4 + 1] = qy; seenQ[q4 + 2] = qz; seenQ[q4 + 3] = qw;
-      m.compose(P.set(x, y, z), Q.set(qx, qy, qz, qw), S.set(piece.size[0], piece.size[1], piece.size[2])).premultiply(base);
-      mesh.setMatrixAt(k, m);
+      // (its place, its turn and its size, turned as `base` turns them, written straight into what the card is given:
+      // number for number what Matrix4.compose, premultiply and setMatrixAt made of them, without the three of them)
+      {
+        const sz = piece.size, sx = sz[0], sy = sz[1], sz2 = sz[2], x2 = qx + qx, y2 = qy + qy, z2 = qz + qz, xx = qx * x2, xy = qx * y2, xz = qx * z2, yy = qy * y2, yz = qy * z2, zz = qz * z2, wx = qw * x2, wy = qw * y2, wz = qw * z2, e = k * 16;
+        let r1 = (xy + wz) * sx, r2 = (xz - wy) * sx;
+        imA[e] = (1 - (yy + zz)) * sx; imA[e + 1] = B22 * r1 + B23 * r2; imA[e + 2] = B32 * r1 + B33 * r2; imA[e + 3] = 0;
+        r1 = (1 - (xx + zz)) * sy; r2 = (yz + wx) * sy;
+        imA[e + 4] = (xy - wz) * sy; imA[e + 5] = B22 * r1 + B23 * r2; imA[e + 6] = B32 * r1 + B33 * r2; imA[e + 7] = 0;
+        r1 = (yz - wx) * sz2; r2 = (1 - (xx + yy)) * sz2;
+        imA[e + 8] = (xz + wy) * sz2; imA[e + 9] = B22 * r1 + B23 * r2; imA[e + 10] = B32 * r1 + B33 * r2; imA[e + 11] = 0;
+        imA[e + 12] = x; imA[e + 13] = B22 * y + B23 * z; imA[e + 14] = B32 * y + B33 * z; imA[e + 15] = 1;
+      }
       if (hi >= 0 && k - hi > GAP && runs < RUNS) { runLo[runs] = lo; runHi[runs++] = hi; lo = k; }
       if (k < lo) lo = k; hi = k;
       if (moved > stir) stir = moved;
       if (moved > STILL) { const C = comps[compOf[k]]; if (C) C.quiet = 0; }
-      if (moved > 0.05 && moved < 5 && compOf[k] >= 0 && comps[compOf[k]]?.live) rouse(pos[p3], pos[p3 + 1], pos[p3 + 2], 1.4, big);
+      // (it wakes what stands near it. Asked of the great companies that are held fast or have been still a while,
+      // and of no others: those are the only ones `rouse` does anything to, and none becomes one while pieces are
+      // being drawn. So they are found once a drawing, the first time a piece asks, and laid out by the squares of
+      // the ground they stand over (`WAKE` m; reach and all); and a piece asks only those over its own square, not
+      // all of them, hundreds, for every piece that moves, every frame. What `rouse` is asked is as it was.)
+      if (moved > 0.05 && moved < 5 && compOf[k] >= 0 && comps[compOf[k]]?.live) {
+        if (!sleepersLaid) {
+          sleepersLaid = true; wakeNo++; wakeWide.length = 0;
+          for (const C of big) {
+            if (C.live && !(C.quiet > 0.4)) continue;
+            const i0 = Math.floor((C.lo[0] - 1.4) / WAKE), i1 = Math.floor((C.hi[0] + 1.4) / WAKE), j0 = Math.floor((C.lo[1] - 1.4) / WAKE), j1 = Math.floor((C.hi[1] + 1.4) / WAKE);
+            if (!(i1 >= i0 && j1 >= j0)) continue;
+            // (one that lies over a great many squares, its pieces thrown far and wide: asked by every piece)
+            if (!((i1 - i0 + 1) * (j1 - j0 + 1) <= 256)) { wakeWide.push(C); continue; }
+            for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) {
+              const key = (i + 4096) * 8192 + j + 4096; let e = wakeSq.get(key);
+              if (!e) wakeSq.set(key, e = { no: wakeNo, list: [] }); else if (e.no !== wakeNo) { e.no = wakeNo; e.list.length = 0; }
+              e.list.push(C);
+            }
+          }
+        }
+        const e = wakeSq.get((Math.floor(pos[p3] / WAKE) + 4096) * 8192 + Math.floor(pos[p3 + 1] / WAKE) + 4096);
+        if (e && e.no === wakeNo && e.list.length) rouse(pos[p3], pos[p3 + 1], pos[p3 + 2], 1.4, e.list);
+        if (wakeWide.length) rouse(pos[p3], pos[p3 + 1], pos[p3 + 2], 1.4, wakeWide);
+      }
     }
     writesSeen = quick ? world.writes : -1;
     const im = mesh.instanceMatrix, moved = hi >= lo;
@@ -1066,6 +1114,7 @@ export async function createRuin({ air, meadow, scene, fx, say, turn, slowCard =
       if (!moved) im.clearUpdateRanges?.();
       if (halves.length) { im.addUpdateRange?.(ids.length * 16, halves.length * 16); im.needsUpdate = true; } halvesNew = false;
     }
+    drawMs += performance.now() - drawT0; drawN++;
   }
   draw();
   // (as they stand now, newly raised: kept, so that all of it can be put back)
@@ -1624,6 +1673,8 @@ export async function createRuin({ air, meadow, scene, fx, say, turn, slowCard =
       /** What a piece is (for looking into what goes wrong). */
       what: (k) => { const p = s.pieces[ids[k]]; return `${p.role}/${p.mat}${p.manual ? '/manual' : ''} welds ${s.weldsOf[ids[k]].length} held ${s.weldsOf[ids[k]].filter((i) => s.joints[i]).length}`; },
       /** For looking into what is left hanging: the other halves of what a cut passed through, each with the piece it was cut from, the piece it goes with (-1: none, it stays where it is) and where it is drawn (the physics' measures); how many companies a cut still holds in the air; and how a piece is held. */
+      /** (for the tools: the drawing of the pieces: how long it has taken in all (ms), how many times, how many pieces gone through) */
+      get draws() { return { ms: drawMs, n: drawN, went: drawWent }; },
       get halves() { return halves.map((h, i) => { const e = mesh.instanceMatrix.array, o = (ids.length + i) * 16; return { src: ids[h.src], host: h.host < 0 ? -1 : ids[h.host], at: [e[o + 12], -e[o + 14], e[o + 13]] }; }); },
       get hung() { return hung.length; },
       why(id) { const k = kOf.get(id); if (k === undefined) return null; const C = comps[compOf[k]]; return { k, abed: abed[k], calm: calm[k], live: C ? C.live : null, of: C ? C.ks.length : 0, held: Boolean(cap[k]), still: +restFor[k].toFixed(1), left: leftAt[k] ? +(sweepNow - leftAt[k]).toFixed(0) : 0 }; },
@@ -1755,20 +1806,21 @@ export async function createRuin({ air, meadow, scene, fx, say, turn, slowCard =
       const best = { t: max, any: false };
       for (let n = 0, N = list ? list.length : ids.length; n < N; n++) {
         const k = list ? list[n] : n;
-        const h = s.pieces[ids[k]].size;
         P.set(po[0] - pos[k * 3], po[1] - pos[k * 3 + 1], po[2] - pos[k * 3 + 2]);
         // (a quick look first: is the line anywhere near it)
         const along = -(P.x * d.x + P.y * -d.z + P.z * d.y);
         if (along < -1 - radK[k] || along > best.t + 1 + radK[k]) continue;
         // (nor is it turned to unless the line passes within its reach)
         if (P.x * P.x + P.y * P.y + P.z * P.z - (along * along) / (d.x * d.x + d.y * d.y + d.z * d.z || 1) > (radK[k] + 0.05) * (radK[k] + 0.05)) continue;
+        // (what it is, only now: its size is not fetched for the many the line passes nowhere near)
+        const h = s.pieces[ids[k]].size;
         local(k, P, loc); local(k, P.set(d.x, -d.z, d.y), dl);
         let t0 = 0, t1 = best.t, hit = true;
         for (let a = 0; a < 3 && hit; a++) {
           const lo = loc.getComponent(a), dd = dl.getComponent(a), half = h[a] / 2;
           if (Math.abs(dd) < 1e-6) { if (Math.abs(lo) > half) hit = false; continue; }
           let ta = (-half - lo) / dd, tb = (half - lo) / dd;
-          if (ta > tb) [ta, tb] = [tb, ta];
+          if (ta > tb) { const tc = ta; ta = tb; tb = tc; }
           t0 = Math.max(t0, ta); t1 = Math.min(t1, tb);
           if (t0 > t1) hit = false;
         }
@@ -1788,8 +1840,9 @@ export async function createRuin({ air, meadow, scene, fx, say, turn, slowCard =
     touchesAmong(pp, r, list) {
       for (let n = 0, N = list ? list.length : ids.length; n < N; n++) {
         const k = list ? list[n] : n;
-        const h = s.pieces[ids[k]].size, qx = pp[0] - pos[k * 3], qy = pp[1] - pos[k * 3 + 1], qz = pp[2] - pos[k * 3 + 2], far = radK[k] + r;
+        const qx = pp[0] - pos[k * 3], qy = pp[1] - pos[k * 3 + 1], qz = pp[2] - pos[k * 3 + 2], far = radK[k] + r;
         if (qx * qx + qy * qy + qz * qz > far * far) continue;
+        const h = s.pieces[ids[k]].size;
         local(k, P.set(qx, qy, qz), loc);
         const dx = Math.max(Math.abs(loc.x) - h[0] / 2, 0), dy = Math.max(Math.abs(loc.y) - h[1] / 2, 0), dz = Math.max(Math.abs(loc.z) - h[2] / 2, 0);
         if (dx * dx + dy * dy + dz * dz < r * r) return true;

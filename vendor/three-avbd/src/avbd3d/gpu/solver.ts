@@ -1049,31 +1049,48 @@ export class GpuSolver3D {
     if (this.noCollideDirty) {
       // Released joints' entries go, new ones (sorted) merge into the kept sorted list
       const by = (x: [number, number, number], y: [number, number, number]) => x[0] - y[0] || x[1] - y[1];
-      const kept = this.releasedSlots.size ? this.entries.filter((e) => !this.releasedSlots.has(e[2])) : this.entries;
+      // (small-magic) those let go are struck out of the list where it lies, not out of a copy of it made for the purpose
+      const kept = this.entries;
+      if (this.releasedSlots.size) {
+        const gone = this.releasedSlots; let n = 0;
+        for (let i = 0; i < kept.length; i++) { const e = kept[i]; if (!gone.has(e[2])) kept[n++] = e; }
+        kept.length = n;
+      }
       this.releasedSlots.clear();
       const fresh = this.pendingEntries.sort(by);
       this.pendingEntries = [];
-      const merged: [number, number, number][] = [];
-      for (let i = 0, k = 0; i < kept.length || k < fresh.length; ) {
-        if (k >= fresh.length || (i < kept.length && by(kept[i], fresh[k]) <= 0)) merged.push(kept[i++]);
-        else merged.push(fresh[k++]);
+      // (small-magic) nothing new to merge in (welds have only broken): what is kept is the list, as it lies
+      if (!fresh.length) this.entries = kept;
+      else {
+        const merged: [number, number, number][] = [];
+        for (let i = 0, k = 0; i < kept.length || k < fresh.length; ) {
+          if (k >= fresh.length || (i < kept.length && by(kept[i], fresh[k]) <= 0)) merged.push(kept[i++]);
+          else merged.push(fresh[k++]);
+        }
+        this.entries = merged;
       }
-      this.entries = merged;
       this.noCollideDirty = false;
     }
     const { large, entries } = this;
     this.largeCount = large.length;
     this.noCollideCount = entries.length;
-    const data = new Uint32Array(Math.max(large.length + 3 * entries.length, 4));
+    // (small-magic) written out number by number into an array kept for it: this is done each step a weld breaks,
+    // for tens of thousands of pairs, and a typed array's `set` called for each pair of them, into an array made
+    // afresh, was a quarter of a millisecond of every frame of a collapse
+    const words = Math.max(large.length + 3 * entries.length, 4);
+    if (this.staticsData.length < words) this.staticsData = new Uint32Array(Math.ceil(words * 1.25));
+    const data = this.staticsData;
+    data[0] = data[1] = data[2] = data[3] = 0;
     data.set(large, 0);
-    entries.forEach((e, k) => data.set(e, large.length + 3 * k));
-    if (this.staticBuffer!.size < data.byteLength) {
+    for (let k = 0, o = large.length, n = entries.length; k < n; k++, o += 3) { const e = entries[k]; data[o] = e[0]; data[o + 1] = e[1]; data[o + 2] = e[2]; }
+    if (this.staticBuffer!.size < words * 4) {
       this.staticBuffer!.destroy();
-      this.staticBuffer = this.device.createBuffer({ label: 'statics', size: data.byteLength, usage: storageUsage() });
+      this.staticBuffer = this.device.createBuffer({ label: 'statics', size: words * 4, usage: storageUsage() });
       this.rebuildBindings();
     }
-    this.device.queue.writeBuffer(this.staticBuffer!, 0, data);
+    this.device.queue.writeBuffer(this.staticBuffer!, 0, data, 0, words);
   }
+  private staticsData = new Uint32Array(4);
 
   /**
    * Validation hook: make the GPU state equal to the reference solver's mid-simulation, bodies,
@@ -1712,12 +1729,33 @@ export class GpuSolver3D {
 
   // --- Readback ----------------------------------------------------------------------------------
 
-  async readBodies(): Promise<Float32Array> {
-    return new Float32Array(await this.read(this.bodyBuffer, this.bodyCount * BODY_FLOATS * 4));
+  /**
+   * (small-magic) `into`: the bodies' records are written straight into this (if it is long enough), and what is
+   * returned is the head of it: no array of all of them is made for each readback (three megabytes, for the city).
+   */
+  async readBodies(into?: Float32Array): Promise<Float32Array> {
+    const n = this.bodyCount * BODY_FLOATS;
+    if (into && into.length >= n) { await this.read(this.bodyBuffer, n * 4, into); return into.subarray(0, n); }
+    return new Float32Array(await this.read(this.bodyBuffer, n * 4));
   }
 
   async readJoints(): Promise<Float32Array> {
     return new Float32Array(await this.read(this.jointBuffer, this.jointCount * JOINT_FLOATS * 4));
+  }
+
+  /**
+   * (small-magic) The joints' records, read into one array kept from one readback to the next (and returned: the
+   * same memory each time, as of the readback just made), for whoever looks through them at once and keeps none of
+   * them: World.read, every step. An array of all of them made afresh for each readback is ten megabytes, for the
+   * city, thirty times a second. Not for two readers at once: each would see the other's.
+   */
+  private jointsKept: Float32Array | null = null;
+  async readJointsKept(): Promise<Float32Array> {
+    const n = this.jointCount * JOINT_FLOATS;
+    if (!this.jointsKept || this.jointsKept.length < n) this.jointsKept = new Float32Array(Math.ceil(n * 1.2));
+    const kept = this.jointsKept;
+    await this.read(this.jointBuffer, n * 4, kept);
+    return kept.subarray(0, n);
   }
 
   async readCounters(): Promise<GpuCounters3D> {
@@ -1831,16 +1869,26 @@ export class GpuSolver3D {
     );
   }
 
-  private async read(buffer: GPUBuffer, size: number): Promise<ArrayBuffer> {
+  /**
+   * (small-magic) The buffers a readback is copied into to be read are kept from one readback to the next (a few of
+   * them, by size) and not made and destroyed for each; and with `into`, what is read is written straight into that
+   * array (and its buffer returned), not into a copy made for the purpose.
+   */
+  private spareStaging: GPUBuffer[] = [];
+  private async read(buffer: GPUBuffer, size: number, into?: Float32Array): Promise<ArrayBuffer> {
     if (size === 0) return new ArrayBuffer(0);
-    const staging = this.device.createBuffer({ size, usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST });
+    const had = this.spareStaging.findIndex((b) => b.size === size);
+    const staging = had >= 0 ? this.spareStaging.splice(had, 1)[0] : this.device.createBuffer({ size, usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST });
     const encoder = this.device.createCommandEncoder();
     encoder.copyBufferToBuffer(buffer, 0, staging, 0, size);
     this.device.queue.submit([encoder.finish()]);
     await staging.mapAsync(GPUMapMode.READ);
-    const out = staging.getMappedRange().slice(0);
+    let out: ArrayBuffer;
+    if (into) { into.set(new Float32Array(staging.getMappedRange(0, size))); out = into.buffer as ArrayBuffer; }
+    else out = staging.getMappedRange().slice(0);
     staging.unmap();
-    staging.destroy();
+    if (this.spareStaging.length >= 6) this.spareStaging.shift()!.destroy();
+    this.spareStaging.push(staging);
     return out;
   }
 
@@ -1860,6 +1908,8 @@ export class GpuSolver3D {
       this.counterBuffer, this.argsBuffer, this.adjBuffer, this.colorBuffer, this.paramsBuffer, this.refBuffer, this.hullBuffer, this.passBuffer, this.filterBuffer,
     ];
     for (const b of buffers) b?.destroy();
+    for (const b of this.spareStaging) b.destroy();
+    this.spareStaging = [];
     // A timing read still mapping keeps its buffers until it settles: destroying a buffer mid-map
     // crashed Dawn under Node (the GPU tests' intermittent crash, docs/FINDINGS.md)
     this.destroyed = true;

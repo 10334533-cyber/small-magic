@@ -1288,7 +1288,9 @@ export class World {
     this.reading = (async () => {
       const [, joints, contacts] = await Promise.all([
         this.readBodies(bodies, writes),
-        watched ? this.solver.readJoints() : Promise.resolve(null),
+        // (small-magic) into the one array kept for it: they are looked through below, at once, and none is kept
+        // (Joint.latest is read out of it when a joint's force is asked for, and is this readback's until the next)
+        watched ? this.solver.readJointsKept() : Promise.resolve(null),
         this.contactWatch?.read() ?? Promise.resolve(null),
       ]);
       if (joints) {
@@ -1353,8 +1355,9 @@ export class World {
   /** Bodies' records into the snapshot: all of them, or runs of these copied out one by one. */
   private async readBodies(bodies: Body[] | undefined, writes: number): Promise<void> {
     if (!bodies) {
-      const data = await this.solver.readBodies();
-      this.snapshot.set(data);
+      // (small-magic) straight into the snapshot: no array of every body's record made for each readback
+      const data = await this.solver.readBodies(this.snapshot);
+      if (data.buffer !== this.snapshot.buffer) this.snapshot.set(data);
       this.readAt.fill(writes, 0, data.length / BODY_FLOATS);
       return;
     }
