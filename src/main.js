@@ -90,6 +90,8 @@ const dev = q.has('dev');
 // What was chosen on the way in (launch.js), of the sandbox: its target dummy ('dummy', and what an address without
 // it means), the rival ('rival'), or one of the four to be fought ('boss', and `boss` which: he is called at once).
 const MODE = ['dummy', 'rival', 'boss'].includes(q.get('mode')) ? q.get('mode') : 'dummy', BOSS = q.get('boss');
+// (who is fought, of those whose fight is fought once and has a board: one of the five, or the rival)
+const FIGHT = MODE === 'rival' ? 'rival' : MODE === 'boss' ? BOSS : null;
 if (dev) document.body.classList.add('dev');
 // A duel, unless the sandbox is asked for: no buildings to break, and the duel's own spells in place of the sandbox's.
 // (And unless there is no wizard to fight as: a copy of the repository has none, and is the sandbox. Said further down.)
@@ -388,7 +390,7 @@ const lifeShow = (() => {
   let shownK = -1, on = false, hitsWas = 0, red = 0;
   return (dt) => {
     // (against the rival, whose fight keeps its own count of their life (life.js): that one, in this same bar)
-    const duelK = life?.harm ? life.hp('you') / 100 : -1;
+    const duelK = life?.harm ? life.hp('you') / life.most : -1;
     const k = duelK >= 0 ? Math.max(0, Math.min(1, duelK)) : Math.max(0, Math.min(1, player.life / player.most)), want = duelK >= 0 || entities.list.some((e) => entities.hostile(player, e)) || k < 0.999 || player.felled;
     if (want !== on) { on = want; el.classList.toggle('on', on); }
     if (Math.abs(k - shownK) > 0.002) { shownK = k; left.style.transform = `scaleX(${k})`; lost.style.transform = `scaleX(${k})`; el.classList.toggle('low', k < 0.3); }
@@ -544,10 +546,57 @@ const bossHit = () => {
 // it stands, and he comes up before it; he is against whoever plays, as the wild one is, and it is not his to strike.
 // When the rival is brought down he goes with it.
 const rivalCall = { on: false, done: false };
+// The fight against the rival is fought once, as one of the five's is (asked for: "fais en sorte que le rival marche
+// comme les boss, donc pas de respawn permanent et tout"). It was: each of the two, brought down, stood again whole
+// a few seconds after, for ever. Now it is over when one of the two is brought down: the rival falls and does not
+// come back (life.js `lasting`), and the win is scored and posted to its board as a win over one of the five is
+// (boards.js: the time, the life lost of the one bar they have against it, the blows, their own Mahoraga at their
+// side); or they fall, the rival leaves with whoever it called, and they stand again where they began. Then they
+// are asked what next (`fightOver`): again, which makes both whole and puts each at its own end; or stay; or leave.
+// And each of the two has ten times the life there ("et multiplie par 10 les barres de vies", "contre le rival
+// seulement", "la mienne et celle du rival touche pas à celle de mahoraga"): a thousand each, `RIVAL_LIFE`; the one
+// it calls has what he has everywhere.
+const RIVAL_LIFE = 1000;
+const versus = { over: false, took: 0, lost: 0, hpWas: -1, hits: 0, ally: false, wait: 0 };
+function versusFrame(dt) {
+  if (MODE !== 'rival' || !life?.harm || !rival || !begun) return;
+  if (versus.wait > 0) { versus.wait -= dt; if (versus.wait <= 0) fightOver?.(); }
+  if (versus.over || !rival.present) return;
+  versus.took += dt;
+  const hp = life.hp('you');
+  if (versus.hpWas >= 0 && hp < versus.hpWas) { versus.lost += (versus.hpWas - hp) / life.most; versus.hits++; }
+  versus.hpWas = hp;
+  if (mahoraga?.ally?.phase === 'ally') versus.ally = true;
+}
+function versusDown(who) {
+  if (versus.over) return;
+  versus.over = true;
+  if (who === 'rival') {
+    const run = { time: versus.took, lost: versus.lost + (versus.hpWas < 0 ? 0 : Math.max(0, versus.hpWas - life.hp('you')) / life.most), hits: versus.hits, ally: versus.ally };
+    won = { ...boards.tell('rival', run), better: false, state: 'posting' };
+    boards.won('rival', run, () => boardDrawn?.()).then((r) => { won = r; boardDrawn?.(); });
+    versus.wait = 2.2;
+  } else {
+    // (they are down: it leaves, and whoever it called goes with it; what next is asked once they stand again)
+    won = null;
+    const W = mahoraga?.wild;
+    if (W && (rivalCall.on || rivalCall.done) && W.phase !== 'idle') W.clear();
+    rivalCall.on = false; rivalCall.done = true;
+  }
+  if (rival.present) rival.toggle();
+}
+function versusAgain() {
+  life.reset();
+  const s = world.start; walker.place(s.x, s.z, s.yaw); walker.vel.set(0, 0, 0);
+  if (!rival.present) rival.toggle();
+  rival.rest(2);
+  rivalCall.on = false; rivalCall.done = false;
+  Object.assign(versus, { over: false, took: 0, lost: 0, hpWas: -1, hits: 0, ally: false, wait: 0 });
+}
 function rivalAlly(dt, slowed) {
   const W = mahoraga?.wild;
   if (!W || !rival || !life?.harm || MODE !== 'rival') return;
-  if (!rivalCall.done && !rivalCall.on && rival.present && !life.isDown('rival') && !life.isDown('you') && life.hp('rival') < 55 && W.phase === 'idle' && !bossOf()) rivalCall.on = true;
+  if (!rivalCall.done && !rivalCall.on && rival.present && !life.isDown('rival') && !life.isDown('you') && life.hp('rival') < 0.55 * life.most && W.phase === 'idle' && !bossOf()) rivalCall.on = true;
   if (rivalCall.on) { const ph = W.phase; if (ph === 'idle' || ph === 'ritual' || ph === 'fizzle') W.hold(true, slowed, dt, rival.feet, rival.yaw); else { rivalCall.on = false; rivalCall.done = true; } }
   // (and while he is out, it stands back and lets him do the work)
   rival.passive = W.phase !== 'idle' && W.phase !== 'ritual' && W.phase !== 'fizzle' && Boolean(mahoraga.entity?.alive);
@@ -893,8 +942,10 @@ function letThrowGo() {
 if (life) {
   rival.onHurt = (n, key, gap) => { const t = life.hurt('rival', n, key, gap); if (t >= 15) impact.hit(new THREE.Vector3(rival.feet.x, rival.feet.y + 1.1, rival.feet.z), t >= 40 ? 0.12 : 0.07); };
   rival.onHurtThem = (n, key, gap) => { const t = life.hurt('you', n, key, gap); if (t > 0) melee?.struck(); if (t >= 15) impact.hit(new THREE.Vector3(walker.feet.x, walker.feet.y + 1.1, walker.feet.z), t >= 40 ? 0.12 : 0.07, 0.5, true); };
-  life.onDown = (who) => { if (who === 'rival' && rival.present) rival.toggle(); };
-  life.onUp = (who) => { if (who === 'you') { const s = world.start; walker.place(s.x, s.z, s.yaw); walker.vel.set(0, 0, 0); rival.rest(3); } else if (!rival.present) rival.toggle(); };
+  // (one of the two brought down: the fight is over, versusDown; whoever plays stands again where they began, and is
+  // then asked what next)
+  life.onDown = (who) => { if (MODE === 'rival') versusDown(who); else if (who === 'rival' && rival.present) rival.toggle(); };
+  life.onUp = (who) => { if (who === 'you') { const s = world.start; walker.place(s.x, s.z, s.yaw); walker.vel.set(0, 0, 0); rival.rest(3); if (MODE === 'rival' && versus.over) versus.wait = 0.8; } else if (!rival.present && MODE !== 'rival') rival.toggle(); };
 }
 let training = null;
 // For now a target dummy stands in the rival's place (B: the rival, and back)
@@ -903,11 +954,11 @@ if (rival && life) {
   training = createTraining({ rival });
   const sp = new THREE.Vector3();
   life.where = () => { if (!rival.present) return null; sp.set(rival.feet.x, rival.feet.y + 2.1, rival.feet.z).project(camera); return sp.z < 1 ? { x: (sp.x * 0.5 + 0.5) * innerWidth, y: (-sp.y * 0.5 + 0.5) * innerHeight } : null; };
-  addEventListener('keydown', (e) => { if (e.code === 'KeyB') { rival.dummy = !rival.dummy; life.dummy = rival.dummy; } });
+  addEventListener('keydown', (e) => { if (e.code === 'KeyB' && MODE !== 'rival') { rival.dummy = !rival.dummy; life.dummy = rival.dummy; } });
 }
 if (gojo) { gojo.target = () => { const m = mhAim(0.3); if (m) return m; if (!rival?.present) return null; const c = new THREE.Vector3(rival.feet.x, rival.feet.y + 1.1, rival.feet.z), f = new THREE.Vector3(); camera.getWorldDirection(f); return c.clone().sub(camera.position).normalize().dot(f) > Math.cos(0.3) ? c : null; }; gojo.rival = foeFor('red', 10); gojo.bolts = () => [spells.bolts, rival?.bolts ?? []]; if (zoltraak) zoltraak.sink = (p) => gojo.sink(p) ?? sky?.sink(p) ?? null; if (rival) rival.zoltraak.sink = (p) => gojo.sink(p) ?? sky?.sink(p) ?? null; }
 if (zoltraak && rival) { zoltraak.block = (a, b) => { const i = rival.guard.between(a, b, 1); return i >= 0 ? { at: rival.guard.where(i, new THREE.Vector3()), n: rival.guard.normal(i, new THREE.Vector3()) } : null; }; zoltraak.passed = (a, b, great) => { if (mhOut()) { const c = mhMid(), ab = b.clone().sub(a), t = Math.max(0, Math.min(1, c.clone().sub(a).dot(ab) / Math.max(1e-6, ab.lengthSq()))); if (a.clone().addScaledVector(ab, t).distanceTo(c) < (great ? 3.6 : 2.4)) { bossOf().harm('zoltraak', great ? 120 : 10, c, ab.setY(0).normalize(), great ? 8 : 0.5); } } return rival.passedBy(a, b, great); }; zoltraak.pierce = (p, r) => rival.guard.ball(p, r); zoltraak.target = () => { const m = mhAim(0.22); if (m) return m; if (!rival.present) return null; const c = new THREE.Vector3(rival.feet.x, rival.feet.y + 1.1, rival.feet.z), f = new THREE.Vector3(); camera.getWorldDirection(f); return c.clone().sub(camera.position).normalize().dot(f) > Math.cos(0.22) ? c : null; }; }
-if (rival) addEventListener('keydown', (e) => { if (e.code === 'KeyN' && document.pointerLockElement) rival.toggle(); });
+if (rival) addEventListener('keydown', (e) => { if (e.code === 'KeyN' && document.pointerLockElement && MODE !== 'rival') rival.toggle(); });
 fitting.push(() => post.resize());
 lap('staff');
 
@@ -1251,7 +1302,8 @@ function tick(dt) {
   // (Mahoraga in hand: what he is now, at your side or the ritual, and how to change it)
   if (spells) { spellsBar.also?.(spells.ally, ALLY_KEY); const mh = mahoraga && SPELLS[spells.selected]?.key === 'mahoraga'; spellsBar.rename?.(mh ? mahoraga.label : SPELLS[spells.selected]?.name ?? ''); spellsBar.tip?.(mh ? mahoraga.tip : SPELLS[spells.selected]?.key === 'sky' && sky ? (sky.grabbing ? 'Turn away to pull it tight \u00b7 release to throw \u00b7 what flies near you is caught' : sky.charging ? 'Release to strike' : 'Hold: grab the sky \u00b7 Right button: Thin Ice Breaker') : ''); }
   { const le = document.getElementById('life'); if (le) le.style.visibility = begun ? 'visible' : 'hidden'; }
-  if (life) { life.update(dt); life.rivalHere = rival.present || life.isDown('rival'); }
+  if (life) { life.update(dt); life.rivalHere = rival.present || (life.isDown('rival') && !life.lasting); }
+  versusFrame(dt);
   if (spells) spells.alt = inp.strafe;
   foeFrame(dt, dt * pace);
   oldSpells(dt * pace);
@@ -1610,11 +1662,11 @@ if (!capture) {
     // (in a game: stopped, or, against another player, only the mouse let go, for their page goes on)
     pause: () => ({
       title: net?.playing ? '' : 'Paused', esc: 'resume',
-      lines: [{ do: 'resume', text: 'Resume' }, { do: 'controls', text: 'Controls' }, { do: 'settings', text: 'Settings' }, foe.who && boards.has(BOSS) && { do: 'board', text: 'Leaderboard' }, !net?.playing && { do: 'follow', text: 'Follow the development' }, COFFEE && !net?.playing && { do: 'coffee', text: 'Buy me a coffee' }, { do: 'leave', text: net?.playing ? 'Leave the duel' : 'Leave to the title' }],
+      lines: [{ do: 'resume', text: 'Resume' }, { do: 'controls', text: 'Controls' }, { do: 'settings', text: 'Settings' }, boards.has(FIGHT) && { do: 'board', text: 'Leaderboard' }, !net?.playing && { do: 'follow', text: 'Follow the development' }, COFFEE && !net?.playing && { do: 'coffee', text: 'Buy me a coffee' }, { do: 'leave', text: net?.playing ? 'Leave the duel' : 'Leave to the title' }],
       after: yours(),
     }),
     // (the board of the one fought: boards.js)
-    board: () => boardPage(boards, BOSS, SPELLS.find((x) => x.key === BOSS)?.name ?? '', () => boardDrawn?.()),
+    board: () => boardPage(boards, FIGHT, FIGHT === 'rival' ? 'Rival' : SPELLS.find((x) => x.key === BOSS)?.name ?? '', () => boardDrawn?.()),
     // (a game on Patch opens no other page: where a coffee can be bought is written out, to be copied)
     card: () => ({ title: 'Graphics card', text: cards ? `<p>${cardLine(cards)}.</p><p>${cards.how}.</p>${cards.more ? `<p>${cards.more}.</p>` : ''}` : '', lines: [BACK] }),
     coffee: () => coffeePage(linkCopied),
@@ -1622,7 +1674,7 @@ if (!capture) {
     // (the one chosen on the way in has been fought, and is gone: again, or stay in the place, or leave)
     after: () => ({
       title: 'The fight is over', esc: 'resume', text: wonText(),
-      lines: [{ do: 'again', text: `Call ${SPELLS.find((x) => x.key === BOSS)?.name ?? 'him'} again` }, won?.state === 'guest' && { do: 'signin', text: 'Sign in with Patch to post your score' }, boards.has(BOSS) && { do: 'board', text: 'Leaderboard' }, { do: 'resume', text: 'Stay here' }, { do: 'leave', text: 'Leave to the title' }],
+      lines: [{ do: 'again', text: MODE === 'rival' ? 'Fight the rival again' : `Call ${SPELLS.find((x) => x.key === BOSS)?.name ?? 'him'} again` }, won?.state === 'guest' && { do: 'signin', text: 'Sign in with Patch to post your score' }, boards.has(FIGHT) && { do: 'board', text: 'Leaderboard' }, { do: 'resume', text: 'Stay here' }, { do: 'leave', text: 'Leave to the title' }],
       after: yours(),
     }),
     credits: () => ({
@@ -1651,16 +1703,16 @@ if (!capture) {
   };
   // (the fight just won, as the page that asks what next says it: its grade, what it was made of, where it stands)
   let boardBack = 'pause';
-  const wonText = () => wonSaid(boards, BOSS, won, () => boardDrawn?.());
+  const wonText = () => wonSaid(boards, FIGHT, won, () => boardDrawn?.());
   const menu = !testing ? createMenu({
     root: lobby, name: `<span class="logo" role="img" aria-label="${NAME}"></span>`, under: duel ? 'a duel of wizards' : 'spells, a rival, and five bosses', pages,
     hear: (what, l) => { if (l?.do !== 'menus') sound?.cue('menu', { set: SET.menu, what: what === 'choose' && ['practise', 'friend', 'quick'].includes(l?.do) ? 'start' : what }); },
     act: (l) => {
       const act = l.do;
-      if (act === 'again') { foe.call = true; foe.met = false; foe.wait = 0; won = null; }
+      if (act === 'again') { if (MODE === 'rival') versusAgain(); else { foe.call = true; foe.met = false; foe.wait = 0; } won = null; }
       if (act === 'board') { boardBack = menu.page === 'after' ? 'after' : 'pause'; page('board'); return; }
       if (act === 'back' && menu.page === 'board') { page(boardBack); return; }
-      if (act === 'signin') { boards.post(BOSS, true, () => boardDrawn?.()).then((r) => { if (won && r.state !== 'none') won = { ...won, state: r.state }; menu.draw(); }); return; }
+      if (act === 'signin') { boards.post(FIGHT, true, () => boardDrawn?.()).then((r) => { if (won && r.state !== 'none') won = { ...won, state: r.state }; menu.draw(); }); return; }
       if (act === 'resume' || act === 'again') { dom.requestPointerLock?.()?.catch?.(() => {}); if (net?.playing) shut(); else setPaused(false); return; }
       if (act === 'leave') return leave();
       if (act === 'practise') start(device === 'pad');
@@ -1798,7 +1850,7 @@ if (!capture) {
   // (the sandbox, as it was chosen on the way in: the target dummy that counts every blow; or the rival; or neither,
   // and the one to be fought, who is called once it is begun)
   if (!titleOn && rival && life && !testing) {
-    rival.dummy = MODE !== 'rival'; life.dummy = MODE === 'dummy'; life.harm = MODE === 'rival'; training?.stop();
+    rival.dummy = MODE !== 'rival'; life.dummy = MODE === 'dummy'; life.harm = MODE === 'rival'; life.lasting = MODE === 'rival'; if (MODE === 'rival') life.most = RIVAL_LIFE; training?.stop();
     if (MODE === 'boss' && foe.who && rival.present) rival.toggle();
   }
   // (a duel: the cover goes, and there is the meadow with the menu over it)

@@ -37,7 +37,7 @@ function ask() {
       main: () => ({
         lines: [
           { do: 'boss', text: 'Fight a boss', value: 'five of them' },
-          { do: 'rival', text: 'Rival', value: 'a sorcerer with your spells' },
+          { do: 'rival', text: 'Rival', value: 'a sorcerer with your spells' + boardLine(boards, 'rival', drawn) },
           { do: 'sandbox', text: 'Sandbox', value: 'a target dummy and every spell' },
           { do: 'settings', text: 'Settings' },
           { do: 'lag', text: 'How to fix lag' },
@@ -48,8 +48,8 @@ function ask() {
       }),
       // (Mahoraga brought down is theirs, and it is kept: said of him here)
       boss: () => ({ title: 'Fight a boss', text: '<p>Choose a boss</p>', lines: [...BOSSES.map(([k, text, value]) => ({ do: 'foe', foe: k, text, value: (k === 'mahoraga' && kept('small-magic.mahoraga', {}).tamed ? 'beaten · he fights at your side' : value) + boardLine(boards, k, drawn), on: k === last.boss })), { do: 'boards', text: 'Leaderboards' }, BACK] }),
-      boards: () => ({ title: 'Leaderboards', text: '<p>The best wins over each boss</p>', lines: [...BOSSES.map(([k, text]) => { const v = boards.look(k, drawn); return { do: 'board', boss: k, text, value: v ? (v.total === 1 ? '1 player' : `${v.total} players`) : '' }; }), BACK] }),
-      board: () => boardPage(boards, board, BOSSES.find(([k]) => k === board)?.[1] ?? '', drawn),
+      boards: () => ({ title: 'Leaderboards', text: '<p>The best wins over each boss, and over the rival</p>', lines: [...[...BOSSES, ['rival', 'Rival']].map(([k, text]) => { const v = boards.look(k, drawn); return { do: 'board', boss: k, text, value: v ? (v.total === 1 ? '1 player' : `${v.total} players`) : '' }; }), BACK] }),
+      board: () => boardPage(boards, board, board === 'rival' ? 'Rival' : BOSSES.find(([k]) => k === board)?.[1] ?? '', drawn),
       where: () => ({
         title: mode === 'boss' ? BOSSES.find(([k]) => k === boss)?.[1] ?? '' : mode === 'rival' ? 'Rival' : 'Sandbox', text: '<p>Choose a map</p>',
         lines: [...PLACES.map(([k, text, value]) => ({ do: 'go', place: k, text, value, on: k === (map0 ?? 'meadow') })), BACK],

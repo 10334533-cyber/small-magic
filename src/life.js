@@ -50,7 +50,7 @@ export function createLife({ parent = document.body } = {}) {
   const rv = document.createElement('div'); rv.id = 'rv'; rv.innerHTML = '<div class="n">The Rival</div><div class="b"><i class="lag"></i><i class="now"></i></div>'; parent.appendChild(rv);
   const rvLag = rv.querySelector('.lag'), rvNow = rv.querySelector('.now'), rvName = rv.querySelector('.n');
   let rvHere = true;
-  const rvShown = () => { rv.classList.toggle('on', harm); rv.classList.toggle('away', !rvHere); };
+  const rvShown = () => { rv.classList.toggle('on', harm && (rvHere || !lasting)); rv.classList.toggle('away', !rvHere); };
   const q = (s) => root.querySelector(s);
   const ui = { you: { left: q('.you .left'), lost: q('.you .lost'), num: q('.you .num'), bar: q('.you') }, rival: { left: q('.foe .left'), lost: q('.foe .lost'), num: q('.foe .num'), bar: q('.foe') } };
   const hurtEl = q('.hurt'), downEl = q('.down'), backEl = q('.back'), statsEl = q('.stats');
@@ -61,18 +61,24 @@ export function createLife({ parent = document.body } = {}) {
   let dummy = false;
   // (whether blows take life, the bars are shown, and one can go down: only in the fight against the rival)
   let harm = false;
+  // (the fight against the rival is fought once, as one of the five's is: the rival brought down stays down, until
+  // both are made whole again (`reset`); and its bar is gone with it, and when it has left)
+  let lasting = false;
+  // (how much each has: a hundred, or what the fight against the rival says, `most`)
+  let most = MOST;
   const log = [], tally = { total: 0, last: 0, lastAt: -99 };
   let clock = 0, flash = 0;
 
   function show(who) {
-    const s = st[who], u = ui[who], w = `${(100 * Math.max(0, s.hp)) / MOST}%`;
+    const s = st[who], u = ui[who], w = `${(100 * Math.max(0, s.hp)) / most}%`;
     u.left.style.width = w; u.lost.style.width = w; u.num.textContent = Math.ceil(Math.max(0, s.hp));
-    if (who === 'rival') { const k = Math.max(0, s.hp) / MOST; rvNow.style.transform = `scaleX(${k})`; rvLag.style.transform = `scaleX(${k})`; }
+    if (who === 'rival') { const k = Math.max(0, s.hp) / most; rvNow.style.transform = `scaleX(${k})`; rvLag.style.transform = `scaleX(${k})`; }
   }
   show('you'); show('rival');
 
   const api = {
-    /** How much each has left (0 to 100). */
+    /** How much each has when whole (set: both whole again); and how much each has left (0 to that). */
+    get most() { return most; }, set most(v) { most = Math.max(1, Number(v) || MOST); api.reset(); },
     hp(who) { return st[who].hp; },
     /** Whether one is down (waiting to stand again). */
     isDown(who) { return st[who].down > 0; },
@@ -112,14 +118,16 @@ export function createLife({ parent = document.body } = {}) {
       return n;
     },
     /** Both whole again (the meadow put back). */
-    reset() { for (const who of ['you', 'rival']) { st[who].hp = MOST; st[who].down = 0; st[who].last = {}; show(who); } downEl.style.opacity = 0; backEl.style.opacity = 0; },
+    reset() { for (const who of ['you', 'rival']) { st[who].hp = most; st[who].down = 0; st[who].last = {}; show(who); } downEl.style.opacity = 0; backEl.style.opacity = 0; },
     /** The rival's bar is shown only while it is there. */
     set rivalHere(v) { if (Boolean(v) !== rvHere) { rvHere = Boolean(v); rvShown(); } },
     /** The rival is a target dummy: never brought down, every blow counted. */
-    set dummy(v) { dummy = Boolean(v); st.rival.hp = MOST; show('rival'); q('.foe .name').textContent = dummy ? 'Dummy' : 'Rival'; rvName.textContent = dummy ? 'The Dummy' : 'The Rival'; statsEl.style.display = dummy ? 'block' : 'none'; },
+    set dummy(v) { dummy = Boolean(v); st.rival.hp = most; show('rival'); q('.foe .name').textContent = dummy ? 'Dummy' : 'Rival'; rvName.textContent = dummy ? 'The Dummy' : 'The Rival'; statsEl.style.display = dummy ? 'block' : 'none'; },
     get dummy() { return dummy; },
     /** Whether blows take life and one can go down (the fight against the rival), with the bars shown; set, both whole again. */
     set harm(v) { harm = Boolean(v); root.classList.toggle("harm", harm); api.reset(); rvShown(); }, get harm() { return harm; },
+    /** Whether the rival, once brought down, stays so until `reset` (a fight fought once, as against one of the five). */
+    set lasting(v) { lasting = Boolean(v); rvShown(); }, get lasting() { return lasting; },
     /** Where on the screen the rival is now (for the numbers): fn() gives { x, y } or nothing. */
     set where(fn) { hooks.where = fn; },
     update(realDt) {
@@ -133,11 +141,11 @@ export function createLife({ parent = document.body } = {}) {
       hurtEl.style.opacity = flash.toFixed(2);
       for (const who of ['you', 'rival']) {
         const s = st[who];
-        if (s.down <= 0) continue;
+        if (s.down <= 0 || (lasting && who === 'rival')) continue;
         s.down -= realDt;
         if (who === 'rival') { backEl.textContent = `The rival is back in ${Math.ceil(Math.max(0, s.down))}`; backEl.style.opacity = 1; }
         if (s.down <= 0) {
-          s.down = 0; s.hp = MOST; s.last = {}; show(who);
+          s.down = 0; s.hp = most; s.last = {}; show(who);
           if (who === 'you') downEl.style.opacity = 0; else backEl.style.opacity = 0;
           hooks.up?.(who);
         }

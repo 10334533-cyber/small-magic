@@ -13,7 +13,7 @@
 // Its grade: S from 850, A from 700, B from 550, C from 400, D under that.
 //
 // One stat a boss in the game's settings on Patch (`boss-mahoraga`, `boss-lize`, `boss-king`, `boss-briar`,
-// `boss-carmilla`: the higher the better, each player's best kept, written by the player's own game). Patch keeps one
+// `boss-carmilla`, and `boss-rival` for the rival, whose fight is fought once as theirs are: the higher the better, each player's best kept, written by the player's own game). Patch keeps one
 // number a player, and a row is to show several things: so that number is all of them, written one after another in
 // its digits (`pack`), the score first so that the board is in the order of the score, then the time (the less the
 // better, so written as what is left of 99999 tenths), the life lost, the blows taken, and whether they fought alone:
@@ -29,13 +29,16 @@
 //   boardPage(boards, boss, name, draw) a board's page, for either menu
 //   boardLine(boards, boss, draw)       what is said of a boss beside its name where it is chosen
 //   clock(secs), lostText(lost)         a time and a loss of life as they are written: 3:24.6, 88%
-const STATS = { mahoraga: 'boss-mahoraga', lize: 'boss-lize', king: 'boss-king', briar: 'boss-briar', carmilla: 'boss-carmilla' };
+const STATS = { mahoraga: 'boss-mahoraga', lize: 'boss-lize', king: 'boss-king', briar: 'boss-briar', carmilla: 'boss-carmilla', rival: 'boss-rival' };
 const KEY = 'grimoire.bests';
 /** A fight no shorter and no longer than this is one that was fought (s); a page read so long ago is read again (ms). */
 const LEAST = 5, MOST = 3600, STALE = 20000;
 /** Each one's pars (s): brought down this fast, all of the speed's part; this slow, none of it. Set from how much
     life each has in all (some 125 of it a second, and some 21): guesses, until people have played. */
-const PAR = { mahoraga: [60, 360], lize: [100, 600], king: [100, 600], briar: [180, 1080], carmilla: [170, 1020] };
+const PAR = { mahoraga: [60, 360], lize: [100, 600], king: [100, 600], briar: [180, 1080], carmilla: [170, 1020], rival: [240, 1500] };
+/** Against the rival their life is one bar that does not come back: so there it is one bar lost that leaves nothing
+    of the life's part, and not four. */
+const BARS = { rival: 1 };
 /** The parts of a score; how many whole bars of life lost leave nothing of the life's part; what Mahoraga at their
     side leaves of the life's part and the speed's. */
 const WIN = 200, UNHURT_MOST = 400, SPEED_MOST = 400, UNHURT = 4, WITH_ALLY = 0.5;
@@ -46,7 +49,7 @@ export const gradeOf = (score) => GRADES.find(([, from]) => score >= from)[0];
 /** A won fight's score and its parts: run is { time (s), lost (whole bars of life), hits, ally }. */
 export function scoreOf(boss, run) {
   const [fast, slow] = PAR[boss] ?? [120, 720], k = run.ally ? WITH_ALLY : 1;
-  const unhurt = Math.round(UNHURT_MOST * clamp01(1 - run.lost / UNHURT) * k), speed = Math.round(SPEED_MOST * clamp01((slow - run.time) / (slow - fast)) * k);
+  const unhurt = Math.round(UNHURT_MOST * clamp01(1 - run.lost / (BARS[boss] ?? UNHURT)) * k), speed = Math.round(SPEED_MOST * clamp01((slow - run.time) / (slow - fast)) * k);
   return { score: WIN + unhurt + speed, parts: { won: WIN, unhurt, speed } };
 }
 /** A won fight as the one number Patch keeps of it, and that number read back (null if it is not one of these). */

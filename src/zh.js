@@ -326,7 +326,8 @@ Object.assign(WORDS, {
 Object.assign(WORDS, {
   'Leaderboard': '排行榜',
   'Leaderboards': '排行榜',
-  'The best wins over each boss': '每位首领的最佳通关',
+  'The best wins over each boss, and over the rival': '每位首领以及对手的最佳通关',
+  'Fight the rival again': '再次挑战对手',
   'Reading the board…': '正在读取排行榜……',
   'The board could not be read just now': '暂时无法读取排行榜',
   'No one has won this fight on Patch yet': 'Patch 上还没有人赢下这场战斗',

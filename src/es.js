@@ -702,7 +702,8 @@ Object.assign(WORDS, {
 Object.assign(WORDS, {
   'Leaderboard': 'Clasificación',
   'Leaderboards': 'Clasificaciones',
-  'The best wins over each boss': 'Las mejores victorias contra cada jefe',
+  'The best wins over each boss, and over the rival': 'Las mejores victorias contra cada jefe y contra el rival',
+  'Fight the rival again': 'Volver a enfrentar al rival',
   'Reading the board…': 'Leyendo la clasificación…',
   'The board could not be read just now': 'No se pudo leer la clasificación ahora',
   'No one has won this fight on Patch yet': 'Nadie ha ganado este combate en Patch todavía',
