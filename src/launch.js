@@ -10,7 +10,7 @@
 // tools, as ?nopad, ?nosound, ?nomusic and ?asleep are theirs too), ?patch-test (Patch's own test), ?nowizard, ?shot.
 import './i18n.js';
 import { createMenu } from './menu.js';
-import { COFFEE, CREDITS, NAME, coffeePage, copyLink, followPage } from './about.js';
+import { COFFEE, CREDITS, NAME, coffeePage, copyLink, followPage, lagPage } from './about.js';
 
 const STRAIGHT = ['sandbox', 'duel', 'capture', 'patch-test', 'nowizard', 'shot', 'nopad', 'nosound', 'nomusic', 'asleep'];
 const BOSSES = [['mahoraga', 'Mahoraga', 'he adapts to every attack he survives'], ['lize', 'Sister Lize', 'the Ember Veil'], ['king', 'Gilgamesh', 'the golden king'], ['briar', 'Brother Ansel', 'the Penitent'], ['carmilla', 'Carmilla', 'of the Crimson Court']];
@@ -36,6 +36,7 @@ function ask() {
           { do: 'rival', text: 'Rival', value: 'a sorcerer with your spells' },
           { do: 'sandbox', text: 'Sandbox', value: 'a target dummy and every spell' },
           { do: 'settings', text: 'Settings' },
+          { do: 'lag', text: 'How to fix lag' },
           { do: 'credits', text: 'Credits' },
           { do: 'follow', text: 'Follow the development' },
           COFFEE && { do: 'coffee', text: 'Buy me a coffee' },
@@ -61,6 +62,7 @@ function ask() {
       credits: () => ({ title: 'Credits', text: CREDITS, lines: [BACK] }),
       coffee: () => coffeePage(copied),
       follow: () => followPage(copied),
+      lag: () => lagPage(),
     };
     // The picture behind it is whoever of them is pointed at; and, once one is chosen, that one, through the
     // choosing of the place and the loading after it. (Each has a picture of its own; the cover is there under them all.)

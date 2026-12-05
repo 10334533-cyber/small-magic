@@ -23,5 +23,17 @@ export const followPage = (copied) => ({
   text: `<p>New bosses, spells and maps are shown here first.</p><div class="keys">${SOCIALS.map(([n, h]) => `<i>${n}</i><span>${h}</span>`).join('')}</div>`,
   lines: [...SOCIALS.map(([n, , u]) => ({ do: 'copylink', link: u, text: copied === u ? `${n} link copied` : `Copy the ${n} link` })), BACK],
 });
+// What to do when the game is slow: the three things that have mended it, in the order to try them, and how to see
+// that it is mended (the same three as the notice of a card left unused gives, cards.js, said for whoever has not
+// been shown that notice). "Fix 1" and what follows it are two pieces of text, each said whole in Chinese (zh.js).
+export const lagPage = () => ({
+  title: 'How to fix lag',
+  text: '<p>If the game is slow, your browser is probably using the wrong graphics card. Try these three fixes, in order.</p>'
+    + '<p><b>Fix 1</b> Turn on hardware acceleration: in Chrome or Edge, open Settings > System and turn on "Use graphics acceleration when available". Then restart the browser.</p>'
+    + '<p><b>Fix 2</b> In Windows, open Settings > System > Display > Graphics, add your browser or the Patch app, set it to High performance, then restart it.</p>'
+    + '<p><b>Fix 3</b> Open chrome://flags (edge://flags on Edge), turn on "Force High Performance GPU", then relaunch the browser.</p>'
+    + '<p class="small">To check, press F3 in game: "drawn by" should name your real graphics card, not one marked "(built-in)".</p>',
+  lines: [BACK],
+});
 /** Copies an address, and says when it has (it may not be allowed: then it is there to be copied by hand). */
 export const copyLink = (link, done) => { try { navigator.clipboard.writeText(link).then(() => done(link), () => {}); } catch { /* not allowed here */ } };

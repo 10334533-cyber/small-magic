@@ -213,6 +213,15 @@ for (const [en, zh] of [
   ['If the card does not change: in Chrome or Edge, open chrome://flags (edge://flags), turn on Force High Performance GPU, and restart the browser', '如果显卡没有切换：在 Chrome 或 Edge 中打开 chrome://flags（edge://flags），开启「Force High Performance GPU」，然后重启浏览器'],
   ['If the card does not change, set the Patch app to the fast card in the NVIDIA Control Panel or AMD Software as well', '如果显卡没有切换，还需在 NVIDIA 控制面板或 AMD Software 中把 Patch 应用设为使用高性能显卡'],
 ]) { WORDS[en] = zh; WORDS[`${en}.`] = `${zh}。`; }
+// (the page that says what to do when the game is slow: about.js. What F3 writes stays in English, so it is quoted so)
+Object.assign(WORDS, {
+  'How to fix lag': '卡顿怎么办', 'Fix 1': '方法一', 'Fix 2': '方法二', 'Fix 3': '方法三',
+  'If the game is slow, your browser is probably using the wrong graphics card. Try these three fixes, in order.': '如果游戏很卡，多半是浏览器用错了显卡。请按顺序试试这三个方法。',
+  'Turn on hardware acceleration: in Chrome or Edge, open Settings > System and turn on "Use graphics acceleration when available". Then restart the browser.': '开启硬件加速：在 Chrome 或 Edge 中打开「设置 > 系统」，开启「使用图形加速功能（如果可用）」，然后重启浏览器。',
+  'In Windows, open Settings > System > Display > Graphics, add your browser or the Patch app, set it to High performance, then restart it.': '在 Windows 中打开「设置 > 系统 > 屏幕 > 显示卡」，添加你的浏览器或 Patch 应用，将其设为「高性能」，然后重启它。',
+  'Open chrome://flags (edge://flags on Edge), turn on "Force High Performance GPU", then relaunch the browser.': '打开 chrome://flags（Edge 则是 edge://flags），开启「Force High Performance GPU」，然后重启浏览器。',
+  'To check, press F3 in game: "drawn by" should name your real graphics card, not one marked "(built-in)".': '想确认是否生效，在游戏中按 F3：“drawn by” 后面应该是你真正的显卡，而不是标着 “(built-in)” 的那块。',
+});
 WORDS['see Settings'] = '详见设置'; WORDS['Graphics card'] = '显卡'; WORDS['the slower one is in use'] = '正在使用较慢的那块'; WORDS['built-in'] = '集成显卡';
 
 // ---- how each spell is cast: said whole (on the view), and a step at a time (in the book) ----

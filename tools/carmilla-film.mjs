@@ -1,11 +1,13 @@
 // Carmilla, filmed (headless, the clock stopped and stepped): her coming; what she does as she is first, a thing at a
 // time; the Masquerade, with its own film, the dance, her lunge out of it, and her found; the Crimson Court and what
 // she does as that; and her fall. One take. Whoever plays is kept whole, and goes round her at a walk.
-//   node tools/carmilla-film.mjs [--url http://127.0.0.1:5553/] [--out cm-film] [--rate 30] [--size 1280x720] [--only coming|first|ball|court|fall|free|reel] [--first 26] [--second 30]
+//   node tools/carmilla-film.mjs [--url http://127.0.0.1:5553/] [--out cm-film] [--rate 30] [--size 1280x720] [--only coming|first|ball|court|fall|free|reel|reel2] [--first 26] [--second 30]
 //   (--only free: she is left to herself, so long as she is first and so long as the Court, and is felled: her pace as
 //   it is played, whoever plays going round her near, backing far off, and coming near again)
 //   (--only reel: one take for a reel: her coming, herself left to it, her waltz stood for, the Masquerade, the Court,
 //   her snare stood for, herself left to it as the Court, her bite, her end)
+//   (--only reel2: the latter half of that take alone, from the Court on; she is sent up if she has not gone of herself,
+//   and is left to it until she is down again)
 //   (pictures in shots/<out>/f_NNNNN.jpg, what happened when in events.txt; put together with ffmpeg)
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { chromium } from 'playwright-core';
@@ -52,7 +54,8 @@ await p.evaluate(([only, t1, t2]) => {
   const free = [{ kind: 'claws', far: roam, gap: 0.3, free: true, for: t1 }, { kind: 'second', far: 7, gap: 0.4 }, { kind: 'lash', far: roam, gap: 0.6, free: true, for: t2 }, { kind: 'kill', gap: 0.8, for: 14, down: true }];
   const reel = [{ kind: 'claws', far: roam, gap: 0.3, free: true, for: t1 }, { kind: 'waltz', far: 5, gap: 0.4, stand: true }, { kind: 'masquerade', far: 8, gap: 0.5, stand: true, for: 17 }, { kind: 'found', gap: 0, for: 3.4 },
     { kind: 'second', far: 7, gap: 0.6 }, { kind: 'snare', far: 8, gap: 0.4, stand: true }, { kind: 'lash', far: roam, gap: 0.3, free: true, for: t2 }, { kind: 'bite', far: 7, gap: 0.5, stand: true }, { kind: 'kill', gap: 0.8, for: 14, down: true }];
-  const plan = only === 'reel' ? reel : only === 'free' ? free : only === 'coming' ? [] : only === 'first' ? first : only === 'ball' ? ball : only === 'court' ? court : only === 'fall' ? fall : [...first, ...ball, ...court, ...fall];
+  const reel2 = [{ kind: 'second', far: 7, gap: 0.6 }, { kind: 'snare', far: 8, gap: 0.4, stand: true }, { kind: 'lash', far: roam, gap: 0.3, free: true, for: t2 }, { kind: 'takeoff', far: roam, gap: 0.2, free: true, for: 6, unless: 'flown' }, { kind: 'bite', far: 7, gap: 0.5, stand: true }, { kind: 'kill', gap: 0.8, for: 14, down: true }];
+  const plan = only === 'reel2' ? reel2 : only === 'reel' ? reel : only === 'free' ? free : only === 'coming' ? [] : only === 'first' ? first : only === 'ball' ? ball : only === 'court' ? court : only === 'fall' ? fall : [...first, ...ball, ...court, ...fall];
   window.__g = { t: 0, was: '', log: [], eye: null, ey: null, ang: 2.2, C, at: 0, since: 0, begun: false, coming: !only || only === 'coming' || only === 'reel', plan };
 }, [only, Number(val('first', 26)), Number(val('second', 30))]);
 const most = Number(val('secs', only === 'coming' ? 11.5 : 150)), pics = Math.round(most * rate);
@@ -75,7 +78,9 @@ for (let f = 0; f < pics && !over; f++) {
           F.x = A.x + Math.cos(th) * r; F.z = A.z + Math.sin(th) * r; lab.walker.yaw = Math.atan2(A.x - F.x, A.z - F.z);
         }
         if (g.at < g.plan.length) {
-          if (!g.begun) {
+          if (dbg.aloft) g.flown = true;
+          if (!g.begun && step.unless && g[step.unless]) { g.at++; g.since = 0; }
+          else if (!g.begun) {
             g.since += dt;
             if ((idle || g.since > 8 || step.kind === 'found' || step.kind === 'kill') && !(step.down && (dbg.aloft || !dbg.grounded || K.locked) && g.since < 20) && g.since >= (g.at ? g.plan[g.at - 1].gap ?? 0.5 : 0.8)) {
               K.still = !step.free;
@@ -84,7 +89,7 @@ for (let f = 0; f < pics && !over; f++) {
             }
           } else {
             g.since += dt; const d2 = K.debug;
-            const over2 = step.for ? g.since >= step.for : g.since > 0.5 && (d2.act === '-' || (step.kind === 'second' && d2.two && !d2.act.startsWith('court')) || g.since > 26) && !K.locked;
+            const over2 = step.for ? g.since >= step.for && !(step.free && d2.aloft && g.since < step.for + 34) : g.since > 0.5 && (d2.act === '-' || (step.kind === 'second' && d2.two && !d2.act.startsWith('court')) || g.since > 26) && !K.locked;
             if (over2) { g.at++; g.begun = false; g.since = 0; K.still = true; }
           }
         } else { g.since += dt; if (g.since > 0.6) done = true; }
@@ -107,12 +112,12 @@ for (let f = 0; f < pics && !over; f++) {
       } else {
         // (on her, a third of the way to whoever plays; nearer the nearer they are to one another; from the side that
         // has them both in it, going slowly round; close and low as she falls)
-        const far = Math.min(16, Math.hypot(A.x - F.x, A.z - F.z)), fell = K.phase === 'fall', fr = g.begun && g.plan[Math.min(g.at, g.plan.length - 1)]?.free, q = fell ? 0 : fr ? 0.42 : 0.3, mx = A.x + (F.x - A.x) * q, mz = A.z + (F.z - A.z) * q, k = 3.6 * dt;
-        const w = [mx, Math.max(lab.ground(mx, mz), Math.min(A.y, F.y)), mz, fell ? 0 : far];
+        const far = Math.min(16, Math.hypot(A.x - F.x, A.z - F.z)), fell = K.phase === 'fall', fr = g.begun && g.plan[Math.min(g.at, g.plan.length - 1)]?.free, up = fr && dbg.aloft > 0, q = fell ? 0 : up ? 0.5 : fr ? 0.42 : 0.3, mx = A.x + (F.x - A.x) * q, mz = A.z + (F.z - A.z) * q, k = 3.6 * dt;
+        const w = [mx, fr && dbg.aloft ? (A.y + F.y) / 2 : Math.max(lab.ground(mx, mz), Math.min(A.y, F.y)), mz, fell ? 0 : far];
         g.eye = g.eye ? g.eye.map((v, j) => v + (w[j] - v) * (j >= 3 ? k * 0.5 : k)) : w;
         // (across the line between them, so that neither hides the other)
-        const base = Math.atan2(F.z - A.z, F.x - A.x) + 1.25; g.ang += Math.atan2(Math.sin(base - g.ang), Math.cos(base - g.ang)) * Math.min(1, dt * (fr ? 1.8 : 0.9));
-        const R = fr ? Math.max(4.2, g.eye[3] * 0.5 + 2.6) : Math.max(fell ? 4.6 : 5.6, g.eye[3] * 0.55 + 4.4), ex = g.eye[0] + Math.cos(g.ang) * R, ez = g.eye[2] + Math.sin(g.ang) * R, ey = Math.max(g.eye[1] + (fell ? 1.5 : 2.3), lab.ground(ex, ez) + 1.4);
+        const base = Math.atan2(F.z - A.z, F.x - A.x) + (up ? 0.6 : 1.25); g.ang += Math.atan2(Math.sin(base - g.ang), Math.cos(base - g.ang)) * Math.min(1, dt * (fr ? 1.8 : 0.9));
+        const R = up ? g.eye[3] * 0.6 + 4.6 : fr ? Math.max(4.2, g.eye[3] * 0.5 + 2.6) : Math.max(fell ? 4.6 : 5.6, g.eye[3] * 0.55 + 4.4), ex = g.eye[0] + Math.cos(g.ang) * R, ez = g.eye[2] + Math.sin(g.ang) * R, ey = Math.max(g.eye[1] + (fell ? 1.5 : 2.3), lab.ground(ex, ez) + 1.4);
         g.ey = g.ey == null ? ey : g.ey + (ey - g.ey) * 3.6 * dt;
         lab.view([ex, g.ey, ez], [g.eye[0], g.eye[1] + 1.2, g.eye[2]]);
       }
