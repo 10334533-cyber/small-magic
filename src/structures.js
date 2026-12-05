@@ -365,7 +365,8 @@ export function plan(gnd, trees = [], parts = []) {
   //
   // Every piece is written down with the part of the body it belongs to (GOLEM_BONES), so that the golem can be moved
   // (golem.js): while it lives its pieces are carried by its bones; what is broken off it is the physics' again.
-  if (!VALE) {
+  // (taken out of the meadow, at the word of whoever the game is for: it is built only where it is asked for by name, ?golem)
+  if (!VALE && (() => { try { return new URLSearchParams(location.search).has('golem'); } catch { return false; } })()) {
     const s = site('golem');
     s.foot(-3.4, -5, 3.6, 5);
     let bone = 0;

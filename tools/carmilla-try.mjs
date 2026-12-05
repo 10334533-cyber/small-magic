@@ -1,7 +1,7 @@
 // Carmilla, a move at a time and frame by frame (headless, the clock stopped and stepped): she is stood in an open
 // place before whoever plays, the move is asked for, and a still is taken every so many sixtieths of a second, from
 // the side, on the two of them. With what she is doing printed at each.
-//   node tools/carmilla-try.mjs --move lunge [--second] [--far 6] [--pics 14] [--every 6] [--url http://127.0.0.1:5553/] [--eye side|high|her|you|own] [--walk] [--hit N] [--then move@N]
+//   node tools/carmilla-try.mjs --move lunge [--second] [--far 6] [--pics 14] [--every 6] [--url http://127.0.0.1:5553/] [--eye side|high|her|you|own|top] [--walk] [--hit N] [--then move@N]
 //   (the stills: shots/cm-try/<move>-NN.png)
 import { mkdirSync } from 'node:fs';
 import { chromium } from 'playwright-core';
@@ -55,6 +55,7 @@ for (let i = 0; i < pics; i++) {
     const gy = Math.max(lab.ground(mx, mz), Math.min(A.y, F.y));
     if (eye === 'own') { /* (the game's own eye: what whoever plays would see) */ }
     else if (eye === 'high' && B) lab.view([B.centre.x - 18, B.centre.y + 17, B.centre.z - 20], [B.centre.x, B.centre.y + 1, B.centre.z]);
+    else if (eye === 'top') lab.view([A.x + 0.02, A.y + 4.4, A.z + 0.02], [A.x, A.y + 1.4, A.z]);
     else if (eye === 'her') lab.view([A.x + (dx / l) * 3.4 + nx * 1.6, A.y + 1.9, A.z + (dz / l) * 3.4 + nz * 1.6], [A.x, A.y + 1.25, A.z]);
     else if (eye === 'you') lab.view([F.x + (dx / l) * 5 + nx * 2.5, F.y + 3.2, F.z + (dz / l) * 5 + nz * 2.5], [mx, gy + 1.2, mz]);
     else lab.view([mx + nx * back, gy + 2.4 + back * 0.12, mz + nz * back], [mx, gy + 1.2, mz]);

@@ -1243,7 +1243,7 @@ export function createSound({ offline = 0 } = {}) {
     }
     else if (w === 'parried') { steel(at, 1661, 0.12, 1.2, mix); clank(at, 0.5, pan); swoosh(at, 2000, 300, 0.4, 0.3, { pan }); play('shing', { at, gain: 0.7, pan }); }
     else if (w === 'howl') voiceBreath(at, 1.4, 0.35 * nr, 160, 260, pan);
-    else if (w === 'hurtYou') { const b = o.big ?? 0.5; thud(at, 0.5 + 0.5 * b, 0.6, head); play('struck', { at, gain: 0.6 * b + 0.2, rate: 0.7, to: head }); const os = O('sine', 2900), e = G(0); env(e.gain, at, [[0, 0.0001], [0.03, 0.02 * b], [1.2, 0.0001]], true); chain(os, e, ringing); os.start(at); os.stop(at + 1.3); }
+    else if (w === 'hurtYou') { const b = o.big ?? 0.5; thud(at, 0.5 + 0.5 * b, 0.6, head); play('struck', { at, gain: 0.6 * b + 0.2, rate: 0.7, to: head }); }
     else if (w === 'felled') { duck(at, 0.15, 1.6); thud(at, 1.0, 1.4, head); const os = O('sine', 3300), e = G(0); env(e.gain, at, [[0, 0.0001], [0.05, 0.05], [3.4, 0.0001]], true); chain(os, e, ringing); os.start(at); os.stop(at + 3.5); play('struck', { at, gain: 0.9, rate: 0.5, to: head }); }
     else if (w === 'void' || w === 'sink' || w === 'depart' || w === 'dissolve') {
       const os = O('sine', 110), e = G(0); env(os.frequency, at, [[0, 110], [3, 41]], true); env(e.gain, at, [[0, 0.0001], [0.6, 0.18], [3, 0.0001]], true); chain(os, e, P(pan)); send(e, { air: 0.5, hills: 0.5 }); os.start(at); os.stop(at + 3.1);
