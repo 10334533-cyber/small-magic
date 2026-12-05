@@ -1880,7 +1880,7 @@ export function createCarmilla({ air, world, ruin, fx, fire, scene, camera, walk
           if (a.n >= 8 && a.s >= a.next + 0.5) to('drop');
         } else if (a.stage === 'drop') {
           // (and they fall)
-          if (!a.done.drop) { a.done.drop = true; const c = V(a.hang.x, a.hang.y + 0.9, a.hang.z); if (Pl.held) { Pl.takes({ kind: 'blow', phenomenon: 'blood', amount: 6, at: me.pos, dir: a.out.clone(), push: 0, lift: 0, from: me }); Pl.release(me); w.vel.set(a.out.x * 3, -5, a.out.z * 3); } heldP = null; grabLock = false; carry.hold = 0.3; drops(c, 34, 11); mist(c, 6, 0.7); instant(c, 0.13, 1, V(a.out.x * 0.4, -1, a.out.z * 0.4).normalize(), 0.85); shake = Math.max(shake, 0.8); say('bloom', { p: c }); }
+          if (!a.done.drop) { a.done.drop = true; const c = V(a.hang.x, a.hang.y + 0.9, a.hang.z); if (Pl.held) { Pl.takes({ kind: 'blow', phenomenon: 'blood', amount: 6, at: me.pos, dir: a.out.clone(), push: 0, lift: 0, from: me }); Pl.release(me); w.vel.set(a.out.x * 3, -5, a.out.z * 3); } heldP = null; grabLock = false; carry.hold = 0.3; drops(c, 34, 11); mist(c, 6, 0.7); instant(c, 0.13, 1); shake = Math.max(shake, 0.8); say('bloom', { p: c }); }
           if (a.s < 0.55) wide();
           faceT(5); snap = 8; const k = smooth(a.s, 0.1, 0.4) * (1 - smooth(a.s, 0.6, 0.85));
           sunk = 0.22 * k; W.head = [12 * k, 0, 0]; W.armR = { at: [-0.46, 0.84, 0.16], bend: [-1, -0.2, -0.6] }; W.armL = { at: [0.4, 0.86, 0.02], bend: [1, -0.2, -0.6] };
@@ -1996,7 +1996,7 @@ export function createCarmilla({ air, world, ruin, fx, fire, scene, camera, walk
             if (u >= 1) {
               const c = V(x, gy + 0.5, z);
               Pl.takes({ kind: 'blow', phenomenon: 'blood', amount: 12, at: c.clone().setY(gy + 3), dir: V(0, -1, 0), push: 0, lift: 0, from: me }); Pl.release(me); w.vel.set(0, 0, 0);
-              heldP = null; grabLock = false; carry.hold = 0.35; a.st.job = null; drops(c, 34, 11); mist(c, 6, 0.7); instant(c, 0.13, 1, V(0, -1, 0), 0.85); shake = Math.max(shake, 0.9); say('land', { p: c, big: 1 }); say('bloom', { p: c }); to('done');
+              heldP = null; grabLock = false; carry.hold = 0.35; a.st.job = null; drops(c, 34, 11); mist(c, 6, 0.7); instant(c, 0.13, 1); shake = Math.max(shake, 0.9); say('land', { p: c, big: 1 }); say('bloom', { p: c }); to('done');
             }
           }
         }
