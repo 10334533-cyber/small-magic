@@ -136,9 +136,14 @@ export function spellBar(box, spells, art = 'ui/') {
   box.innerHTML = '';
   const row = document.createElement('div'); row.className = 'row'; box.appendChild(row);
   const name = document.createElement('div'); name.className = 'name'; box.appendChild(name);
-  const tipEl = document.createElement('div'); tipEl.className = 'tip'; box.appendChild(tipEl);
+  const tipEl = document.createElement('div'); tipEl.className = 'tip';
   // (what the spell in hand does, said plainly: shown as it is taken in hand, and gone again after a while)
-  const how = document.createElement('div'); how.className = 'how'; box.appendChild(how);
+  const how = document.createElement('div'); how.className = 'how';
+  // (the spells themselves are a wheel at the foot of the view on the right, the one in hand large at its heart; what
+  // is written of it stands beside the wheel. The melee's bar and the stand's are rows still, and theirs under them.)
+  const wheel = box.id === 'spells', hand = wheel ? document.createElement('div') : null;
+  if (wheel) { hand.className = 'hand'; row.appendChild(hand); const side = document.createElement('div'); side.className = 'side'; box.appendChild(side); side.appendChild(how); side.appendChild(tipEl); }
+  else { box.appendChild(tipEl); box.appendChild(how); }
   const items = spells.map((s, i) => {
     const it = medallion(s, i, art);
     // (what it has yet to wait: a shadow that turns away, and the seconds)
@@ -153,7 +158,13 @@ export function spellBar(box, spells, art = 'ui/') {
   const labels = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '0', '-', '=', '[', ']'];
   // (and one more may stand after those carried, in hand or not, with a key of its own: Mahoraga, once he is theirs)
   let also = -1, alsoKey = '';
-  const lay = () => { if (!carried) return; items.forEach((it, i) => { const slot = carried.indexOf(i); it.style.display = slot >= 0 || i === now || i === also ? '' : 'none'; it.style.order = slot >= 0 ? slot : i === also ? 98 : 99; const b = it.querySelector('i'); if (b) b.textContent = slot >= 0 ? labels[slot] ?? '' : i === also ? alsoKey : ''; }); };
+  const lay = () => {
+    if (carried) items.forEach((it, i) => { const slot = carried.indexOf(i); it.style.display = slot >= 0 || i === now || i === also ? '' : 'none'; it.style.order = slot >= 0 ? slot : i === also ? 98 : 99; const b = it.querySelector('i'); if (b) b.textContent = slot >= 0 ? labels[slot] ?? '' : i === also ? alsoKey : ''; });
+    // (round the wheel: each one that is shown, in the order of its key, so far round it)
+    const round = items.map((it, i) => ({ it, at: carried ? Number(it.style.order || 0) : i })).filter((x) => x.it.style.display !== 'none').sort((a, b) => a.at - b.at);
+    round.forEach((x, k) => x.it.style.setProperty('--k', k)); row.style.setProperty('--n', Math.max(1, round.length));
+  };
+  lay();
   return {
     /** Which spells are carried, by key: the rest are not on the bar. */
     set(bar) { carried = [...bar]; lay(); },
@@ -171,6 +182,8 @@ export function spellBar(box, spells, art = 'ui/') {
       name.textContent = spells[i]?.name ?? ''; name.style.setProperty('--c', spells[i]?.colour ?? '#fff');
       // (the name is written afresh each time, so that it is seen to change)
       name.classList.remove('in'); void name.offsetWidth; name.classList.add('in');
+      // (and at the wheel's heart, the one in hand, large)
+      if (hand) { hand.textContent = ''; if (spells[i]) { const m = medallion(spells[i], i, art, ''); m.classList.add('on'); hand.appendChild(m); } }
       // (and under it what it does, a line to each thing, and what it has to wait: spells.js `does`, `wait`)
       how.textContent = '';
       for (const line of spells[i]?.does ?? []) { const d = document.createElement('div'); d.textContent = line; how.appendChild(d); }
@@ -186,7 +199,7 @@ export function spellBar(box, spells, art = 'ui/') {
     charge(v) {
       v = Math.max(0, Math.min(1, v));
       if (Math.abs(v - told) < 0.01 && !(v === 0 && told !== 0)) return;
-      told = v; items[now]?.style.setProperty('--g', v.toFixed(2));
+      told = v; items[now]?.style.setProperty('--g', v.toFixed(2)); hand?.firstChild?.style.setProperty('--g', v.toFixed(2));
     },
   };
 }

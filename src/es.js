@@ -698,8 +698,32 @@ Object.assign(WORDS, {
   'Let go: it shuts and throws everything back down.': 'Suelta: se cierra y lo arroja todo de vuelta al suelo.',
 });
 
+// ---- the boards of the five: who has won each fight fastest, on Patch (boards.js) ----
+Object.assign(WORDS, {
+  'Leaderboard': 'Clasificación',
+  'Leaderboards': 'Clasificaciones',
+  'The fastest wins over each boss': 'Las victorias más rápidas contra cada jefe',
+  'Reading the board…': 'Leyendo la clasificación…',
+  'The board could not be read just now': 'No se pudo leer la clasificación ahora',
+  'No one has won this fight on Patch yet': 'Nadie ha ganado este combate en Patch todavía',
+  'Leaderboards appear when playing on Patch': 'Las clasificaciones aparecen al jugar en Patch',
+  'Sign in with Patch to post your time': 'Inicia sesión en Patch para publicar tu tiempo',
+  'Posting your time…': 'Publicando tu tiempo…',
+  'Your time could not be posted just now': 'No se pudo publicar tu tiempo ahora',
+  'a new best': 'nuevo récord',
+  '1 player has won this fight': '1 jugador ha ganado este combate',
+  '1 player': '1 jugador',
+});
+
 /** What has a number or a name in it: [what it looks like, what it is said as (m: what was found; t: says a piece)]. */
 export const RULES = [
+  [/^You won in (\S+)$/, (m) => `Has ganado en ${m[1]}`],
+  [/^your best is (\S+)$/, (m) => `tu mejor tiempo es ${m[1]}`],
+  [/^Your best: (\S+)$/, (m) => `Tu mejor tiempo: ${m[1]}`],
+  [/^best (\S+)$/, (m) => `mejor ${m[1]}`],
+  [/^#(\d+) of (\d+) players?$/, (m) => `n.º ${m[1]} de ${m[2]} jugadores`],
+  [/^(\d+) players have won this fight$/, (m) => `${m[1]} jugadores han ganado este combate`],
+  [/^(\d+) players$/, (m) => `${m[1]} jugadores`],
   [/^Cooldown (\d+) s$/, (m) => `Recarga: ${m[1]} s`],
   [/^right button (\d+) s$/, (m) => `botón derecho: ${m[1]} s`],
   [/^The game is running on built-in graphics \((.+)\)\. If your computer also has a dedicated graphics card, it is not being used(\.?)$/, (m) => `El juego se está ejecutando con gráficos integrados (${m[1]}). Si tu PC también tiene una tarjeta gráfica dedicada, no se está usando${m[2] ? '.' : ''}`],

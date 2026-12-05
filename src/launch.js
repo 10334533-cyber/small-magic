@@ -11,6 +11,7 @@
 import './i18n.js';
 import { createMenu } from './menu.js';
 import { COFFEE, CREDITS, NAME, coffeePage, copyLink, followPage, lagPage } from './about.js';
+import { createBoards, boardLine, boardPage } from './boards.js';
 
 const STRAIGHT = ['sandbox', 'duel', 'capture', 'patch-test', 'nowizard', 'shot', 'nopad', 'nosound', 'nomusic', 'asleep'];
 const BOSSES = [['mahoraga', 'Mahoraga', 'he adapts to every attack he survives'], ['lize', 'Sister Lize', 'the Ember Veil'], ['king', 'Gilgamesh', 'the golden king'], ['briar', 'Brother Ansel', 'the Penitent'], ['carmilla', 'Carmilla', 'of the Crimson Court']];
@@ -28,6 +29,9 @@ function ask() {
     let map0 = last.map; try { map0 ??= localStorage.getItem('small-magic.map'); } catch { /* nothing kept */ }
     let mode = null, boss = null, copied = null;
     const BACK = { do: 'back', text: 'Back' };
+    // (how fast each of the five was brought down, on Patch: boards.js. `board`: whose page is open)
+    const boards = createBoards(), drawn = () => menu.draw();
+    let board = null;
     const set = () => keep('small-magic.settings', SET);
     const pages = {
       main: () => ({
@@ -43,7 +47,9 @@ function ask() {
         ],
       }),
       // (Mahoraga brought down is theirs, and it is kept: said of him here)
-      boss: () => ({ title: 'Fight a boss', text: '<p>Choose a boss</p>', lines: [...BOSSES.map(([k, text, value]) => ({ do: 'foe', foe: k, text, value: k === 'mahoraga' && kept('small-magic.mahoraga', {}).tamed ? 'beaten · he fights at your side' : value, on: k === last.boss })), BACK] }),
+      boss: () => ({ title: 'Fight a boss', text: '<p>Choose a boss</p>', lines: [...BOSSES.map(([k, text, value]) => ({ do: 'foe', foe: k, text, value: (k === 'mahoraga' && kept('small-magic.mahoraga', {}).tamed ? 'beaten · he fights at your side' : value) + boardLine(boards, k, drawn), on: k === last.boss })), { do: 'boards', text: 'Leaderboards' }, BACK] }),
+      boards: () => ({ title: 'Leaderboards', text: '<p>The fastest wins over each boss</p>', lines: [...BOSSES.map(([k, text]) => { const v = boards.look(k, drawn); return { do: 'board', boss: k, text, value: v ? (v.total === 1 ? '1 player' : `${v.total} players`) : '' }; }), BACK] }),
+      board: () => boardPage(boards, board, BOSSES.find(([k]) => k === board)?.[1] ?? '', drawn),
       where: () => ({
         title: mode === 'boss' ? BOSSES.find(([k]) => k === boss)?.[1] ?? '' : mode === 'rival' ? 'Rival' : 'Sandbox', text: '<p>Choose a map</p>',
         lines: [...PLACES.map(([k, text, value]) => ({ do: 'go', place: k, text, value, on: k === (map0 ?? 'meadow') })), BACK],
@@ -95,7 +101,9 @@ function ask() {
         else if (a === 'invert3' || a === 'invert1') { SET[a] = ((SET[a] | 0) + 1) % 4; set(); menu.draw(); }
         else if (a === 'quality') { SET.quality = GRADES[(Math.max(0, GRADES.indexOf(SET.quality)) + 1) % GRADES.length]; set(); menu.draw(); }
         else if (a === 'copylink') copyLink(l.link, (u) => { copied = u; menu.draw(); });
-        else if (a === 'back') menu.show(page === 'where' && mode === 'boss' ? 'boss' : 'main');
+        else if (a === 'board') { board = l.boss; menu.show('board'); }
+        else if (a === 'signin') boards.post(l.boss ?? board, true, drawn).then(drawn);
+        else if (a === 'back') menu.show(page === 'board' ? 'boards' : page === 'boards' ? 'boss' : page === 'where' && mode === 'boss' ? 'boss' : 'main');
         else if (pages[a]) menu.show(a);
       },
     });

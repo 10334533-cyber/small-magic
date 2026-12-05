@@ -322,8 +322,32 @@ Object.assign(WORDS, {
   'Let go: it shuts and throws everything back down.': '松开：它闭合，并把一切扔回地面。',
 });
 
+// ---- the boards of the five: who has won each fight fastest, on Patch (boards.js) ----
+Object.assign(WORDS, {
+  'Leaderboard': '排行榜',
+  'Leaderboards': '排行榜',
+  'The fastest wins over each boss': '每位首领的最快通关',
+  'Reading the board…': '正在读取排行榜……',
+  'The board could not be read just now': '暂时无法读取排行榜',
+  'No one has won this fight on Patch yet': 'Patch 上还没有人赢下这场战斗',
+  'Leaderboards appear when playing on Patch': '在 Patch 上游玩时才会显示排行榜',
+  'Sign in with Patch to post your time': '登录 Patch 以上传你的成绩',
+  'Posting your time…': '正在上传你的成绩……',
+  'Your time could not be posted just now': '暂时无法上传你的成绩',
+  'a new best': '新纪录',
+  '1 player has won this fight': '已有 1 名玩家赢下这场战斗',
+  '1 player': '1 名玩家',
+});
+
 /** What has a number or a name in it: [what it looks like, what it is said as (m: what was found; t: says a piece)]. */
 export const RULES = [
+  [/^You won in (\S+)$/, (m) => `你用时 ${m[1]} 获胜`],
+  [/^your best is (\S+)$/, (m) => `你的最佳成绩是 ${m[1]}`],
+  [/^Your best: (\S+)$/, (m) => `你的最佳成绩：${m[1]}`],
+  [/^best (\S+)$/, (m) => `最佳 ${m[1]}`],
+  [/^#(\d+) of (\d+) players?$/, (m) => `第 ${m[1]} 名，共 ${m[2]} 名玩家`],
+  [/^(\d+) players have won this fight$/, (m) => `已有 ${m[1]} 名玩家赢下这场战斗`],
+  [/^(\d+) players$/, (m) => `${m[1]} 名玩家`],
   [/^Cooldown (\d+) s$/, (m) => `冷却 ${m[1]} 秒`],
   [/^right button (\d+) s$/, (m) => `右键 ${m[1]} 秒`],
   [/^The game is running on built-in graphics \((.+)\)\. If your computer also has a dedicated graphics card, it is not being used(\.?)$/, (m) => `游戏正在用集成显卡（${m[1]}）运行。如果你的电脑还有独立显卡，它没有被用上${m[2] ? '。' : ''}`],

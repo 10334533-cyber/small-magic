@@ -75,6 +75,7 @@ import { createCarmilla } from './carmilla.js';
 import { createBook } from './book.js';
 import { CITY, PLACE, VALE, goTo } from './place.js';
 import { COFFEE, CREDITS, NAME, coffeePage, copyLink, followPage } from './about.js';
+import { createBoards, boardPage, clock as written } from './boards.js';
 import { createPerf } from './perf.js';
 import release from '../patch.json';
 
@@ -401,15 +402,17 @@ const lifeShow = (() => {
 // they came, the first lowest; and what is said (the words of a summoning) stands over all of them.
 const barsStack = (() => {
   if (typeof document === 'undefined') return null;
-  const css = document.createElement('style'); css.textContent = '#mh, #lz, #kg, #rv { transition-property: opacity, bottom; }'; document.head.appendChild(css);
-  const ids = ['rv', 'mh', 'lz', 'kg'], order = [];
+  // (whoever is fought is named at the head of the view now, their life a line under the name: every one of them, by
+  // this one rule over each one's own; and where two are out, the second under the first)
+  const css = document.createElement('style'); css.textContent = '#mh, #lz, #kg, #pn, #cm, #rv { bottom: auto !important; top: 2.6vh; transition-property: opacity, top; }'; document.head.appendChild(css);
+  const ids = ['rv', 'mh', 'lz', 'kg', 'pn', 'cm'], order = [];
   let wait = 0;
   return (dt) => {
     wait -= dt; if (wait > 0) return; wait = 0.2;
     for (const id of ids) { const on = Boolean(document.getElementById(id)?.classList.contains('on')), i = order.indexOf(id); if (on && i < 0) order.push(id); else if (!on && i >= 0) order.splice(i, 1); }
     let up = 0, over = 0;
-    for (const id of order) { const el = document.getElementById(id); el.style.bottom = up > 0 ? `calc(7vh + ${up.toFixed(0)}px)` : ''; over = up; up += el.offsetHeight + innerHeight * 0.024; }
-    for (const id of ids) { const el = document.getElementById(id); if (el && !order.includes(id)) el.style.bottom = ''; const s = document.getElementById(`${id}-say`); if (s) s.style.bottom = over > 0 ? `calc(17vh + ${over.toFixed(0)}px)` : ''; }
+    for (const id of order) { const el = document.getElementById(id); el.style.top = up > 0 ? `calc(2.6vh + ${up.toFixed(0)}px)` : ''; over = up; up += el.offsetHeight + innerHeight * 0.02; }
+    for (const id of ids) { const el = document.getElementById(id); if (el && !order.includes(id)) el.style.top = ''; }
   };
 })();
 // (the Cleave's other button: a barrage of black cuts, faster and faster, that drive back what they strike)
@@ -477,7 +480,11 @@ cleave?.onCut((sheet) => {
 // (and Lize the same way, while she is out and he is not)
 // (the one chosen on the way in: called for them, his words said through, as soon as the game is begun; and when he is
 // gone again, however it went, they are asked what next: `fightOver`, set where the menu is made)
-const foe = { who: MODE === 'boss' ? ({ mahoraga: mahoraga?.wild, lize, king, briar, carmilla })[BOSS] ?? null : null, call: true, met: false, wait: 0, mine: false };
+const foe = { who: MODE === 'boss' ? ({ mahoraga: mahoraga?.wild, lize, king, briar, carmilla })[BOSS] ?? null : null, call: true, met: false, wait: 0, mine: false, took: 0 };
+// (how fast each of the five was brought down, kept on Patch: boards.js. `won`: the fight just won, for the page that
+// asks what next; `boardDrawn`: that page drawn again when a board has answered, set where the menu is made)
+const boards = createBoards();
+let won = null, boardDrawn = null;
 let fightOver = null;
 // (While he is being called for them, the calling is not theirs to break: another spell taken in hand leaves a
 // calling unsaid, and so does his own spell in hand with its button not held, and whoever plays does both in the
@@ -496,6 +503,11 @@ function foeFrame(dt, slowed) {
   if (foe.call) { if (ph === 'idle' || ph === 'ritual' || ph === 'fizzle') { foe.mine = true; F.hold(true, slowed, dt, walker.feet, walker.yaw); foe.mine = false; } else { foe.call = false; foe.met = true; } }
   else if (foe.met && ph === 'idle') { foe.met = false; foe.wait = 2.2; }
   if (foe.wait > 0) { foe.wait -= dt; if (foe.wait <= 0) fightOver?.(); }
+  // (how long the fight takes, in the time whoever plays lives through, from its first instant to the fall of the one
+  // fought: kept if it is their fastest, and their best posted to that one's board)
+  if (ph === 'fight') foe.took += dt;
+  else if (ph === 'fall') { if (foe.took > 0) { const took = foe.took; foe.took = 0; won = { time: Math.round(took * 10) / 10, better: false, state: 'posting' }; boards.won(BOSS, took, () => boardDrawn?.()).then((r) => { won = r; boardDrawn?.(); }); } }
+  else foe.took = 0;
 }
 const bossOf = () => (mahoraga?.entity?.alive ? mahoraga : lize?.entity?.alive ? lize : king?.entity?.alive ? king : briar?.entity?.alive ? briar : carmilla?.entity?.alive ? carmilla : null);
 const mhOut = () => Boolean(bossOf());
@@ -1583,17 +1595,19 @@ if (!capture) {
     // (in a game: stopped, or, against another player, only the mouse let go, for their page goes on)
     pause: () => ({
       title: net?.playing ? '' : 'Paused', esc: 'resume',
-      lines: [{ do: 'resume', text: 'Resume' }, { do: 'controls', text: 'Controls' }, { do: 'settings', text: 'Settings' }, !net?.playing && { do: 'follow', text: 'Follow the development' }, COFFEE && !net?.playing && { do: 'coffee', text: 'Buy me a coffee' }, { do: 'leave', text: net?.playing ? 'Leave the duel' : 'Leave to the title' }],
+      lines: [{ do: 'resume', text: 'Resume' }, { do: 'controls', text: 'Controls' }, { do: 'settings', text: 'Settings' }, foe.who && boards.has(BOSS) && { do: 'board', text: 'Leaderboard' }, !net?.playing && { do: 'follow', text: 'Follow the development' }, COFFEE && !net?.playing && { do: 'coffee', text: 'Buy me a coffee' }, { do: 'leave', text: net?.playing ? 'Leave the duel' : 'Leave to the title' }],
       after: yours(),
     }),
+    // (the board of the one fought: boards.js)
+    board: () => boardPage(boards, BOSS, SPELLS.find((x) => x.key === BOSS)?.name ?? '', () => boardDrawn?.()),
     // (a game on Patch opens no other page: where a coffee can be bought is written out, to be copied)
     card: () => ({ title: 'Graphics card', text: cards ? `<p>${cardLine(cards)}.</p><p>${cards.how}.</p>${cards.more ? `<p>${cards.more}.</p>` : ''}` : '', lines: [BACK] }),
     coffee: () => coffeePage(linkCopied),
     follow: () => followPage(linkCopied),
     // (the one chosen on the way in has been fought, and is gone: again, or stay in the place, or leave)
     after: () => ({
-      title: 'The fight is over', esc: 'resume',
-      lines: [{ do: 'again', text: `Call ${SPELLS.find((x) => x.key === BOSS)?.name ?? 'him'} again` }, { do: 'resume', text: 'Stay here' }, { do: 'leave', text: 'Leave to the title' }],
+      title: 'The fight is over', esc: 'resume', text: wonText(),
+      lines: [{ do: 'again', text: `Call ${SPELLS.find((x) => x.key === BOSS)?.name ?? 'him'} again` }, won?.state === 'guest' && { do: 'signin', text: 'Sign in with Patch to post your time' }, boards.has(BOSS) && { do: 'board', text: 'Leaderboard' }, { do: 'resume', text: 'Stay here' }, { do: 'leave', text: 'Leave to the title' }],
       after: yours(),
     }),
     credits: () => ({
@@ -1620,12 +1634,23 @@ if (!capture) {
     if (net) net.state.why = null;
     toTitle('main');
   };
+  // (the fight just won, as the page that asks what next says it: how long it took, and where that stands)
+  let boardBack = 'pause';
+  const wonText = () => {
+    if (!won) return '';
+    const best = boards.best(BOSS), v = boards.look(BOSS, () => boardDrawn?.());
+    const said = won.state === 'posting' ? 'Posting your time\u2026' : won.state === 'offline' ? 'Leaderboards appear when playing on Patch' : won.state === 'failed' ? 'Your time could not be posted just now' : won.state === 'posted' && v?.mine ? `#${v.mine.rank} of ${v.total} players` : '';
+    return `<p>You won in ${written(won.time)}${won.better ? ' \u00b7 a new best' : best !== null && won.state !== 'unkept' ? ` \u00b7 your best is ${written(best)}` : ''}</p>${said ? `<p class="small">${said}</p>` : ''}`;
+  };
   const menu = !testing ? createMenu({
     root: lobby, name: `<span class="logo" role="img" aria-label="${NAME}"></span>`, under: duel ? 'a duel of wizards' : 'spells, a rival, and five bosses', pages,
     hear: (what, l) => { if (l?.do !== 'menus') sound?.cue('menu', { set: SET.menu, what: what === 'choose' && ['practise', 'friend', 'quick'].includes(l?.do) ? 'start' : what }); },
     act: (l) => {
       const act = l.do;
-      if (act === 'again') { foe.call = true; foe.met = false; foe.wait = 0; }
+      if (act === 'again') { foe.call = true; foe.met = false; foe.wait = 0; won = null; }
+      if (act === 'board') { boardBack = menu.page === 'after' ? 'after' : 'pause'; page('board'); return; }
+      if (act === 'back' && menu.page === 'board') { page(boardBack); return; }
+      if (act === 'signin') { boards.post(BOSS, true, () => boardDrawn?.()).then((r) => { if (won && r.state !== 'none') won = { ...won, state: r.state }; menu.draw(); }); return; }
       if (act === 'resume' || act === 'again') { dom.requestPointerLock?.()?.catch?.(() => {}); if (net?.playing) shut(); else setPaused(false); return; }
       if (act === 'leave') return leave();
       if (act === 'practise') start(device === 'pad');
@@ -1651,6 +1676,7 @@ if (!capture) {
       else if (pages[act]) page(act);
     },
   }) : null;
+  boardDrawn = () => { if (menu?.shown && ['after', 'board'].includes(menu.page)) menu.draw(); };
   showDevice();
   // (what the menu shows follows what is going on with the other player)
   const draw = () => {
