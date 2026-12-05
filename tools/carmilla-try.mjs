@@ -17,7 +17,7 @@ await p.goto(`${val('url', 'http://127.0.0.1:5550/')}?capture&nopad&nosound`);
 await p.waitForFunction(() => window.lab?.carmilla?.ready, null, { timeout: 400000 });
 await p.evaluate(([far, second]) => {
   const { lab, lab: { THREE } } = window;
-  const hide = document.createElement('style'); hide.textContent = 'body > *:not(#view):not(#cm-say):not(#cm) { display: none !important; }'; document.head.appendChild(hide);
+  const hide = document.createElement('style'); hide.textContent = 'body > *:not(#view):not(#cm-say):not(#cm):not(#cm-end):not(#film) { display: none !important; }'; document.head.appendChild(hide);
   // (an open place: nothing built within twenty paces, few trees, nearly level, dry)
   let C = [4, 30], best = 1e9; const o = new THREE.Vector3(), d = new THREE.Vector3();
   for (let x = -70; x <= 70; x += 7) for (let z = -70; z <= 70; z += 7) {
