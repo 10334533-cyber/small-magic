@@ -41,7 +41,8 @@
 // Brought down, he kneels; the briar falls from him and is petals; and he goes to ash, upward. And if he fells
 // whoever called him, he turns from them and the ground takes him back.
 //
-// Whatever he does is told before it is done, and told truly: by a mark on the ground where it will come. A round
+// Whatever he does is settled before it is done, and comes where it was settled: on a mark on the ground (not
+// drawn: whoever plays asked that the fight be left clear of them; ?marks in the address draws them). A round
 // where a cane of his back will crack, where a great briar will strike, where his hand, his club, a cane sent to take
 // hold, the light of his garden's rose, or he himself will come down; a ring about him where his club will go round.
 // Each is red while it still goes with them; then it is settled: it stays where it is and its rim burns white, a
@@ -277,6 +278,10 @@ export function createPenitent({ air, world, ruin, fx, fire, scene, camera, walk
         gl_FragColor = vec4(mix(vec3(1.0, 0.1, 0.16), vec3(1.0, 0.84, 0.8), uLock * clamp(rim, 0.0, 1.0)) * al * 1.5, 1.0);
       }`,
   });
+  // (They are not drawn: whoever plays asked that the fight be left clear of them, his and every other's. Each is
+  // laid and settled all the same, and what it tells of comes where and when it would have; only the drawing of it
+  // is left out. ?marks in the address draws them again, for looking at what he does.)
+  const SHOWN = (() => { try { return new URLSearchParams(location.search).has('marks'); } catch { return false; } })();
   const marks = Array.from({ length: 26 }, () => { const m = new THREE.Mesh(new THREE.CircleGeometry(1, 56).rotateX(-Math.PI / 2), markMat()); m.visible = false; m.renderOrder = 4; m.frustumCulled = false; scene.add(m); return { m, on: false, t: 0, life: 1, r: 1, inner: 0, threat: null, set: false, lockK: 0 }; });
   /**
    * A mark at p, r (m) to its rim, there for `life` (s); `inner`: a ring, its inner edge so far from its middle (m).
@@ -287,7 +292,7 @@ export function createPenitent({ air, world, ruin, fx, fire, scene, camera, walk
   function mark(p, r, life, inner = 0, threat = null) {
     const k = marks.find((x) => !x.on) ?? marks[0];
     k.on = true; k.id = ++markN; k.t = 0; k.life = life; k.r = r; k.inner = inner; k.threat = threat; k.set = false; k.lockK = 0; k.setFor = 0;
-    k.m.position.set(p.x, ground(p.x, p.z) + 0.14, p.z); k.m.scale.setScalar(r); k.m.material.uniforms.uIn.value = inner / r; k.m.material.uniforms.uLock.value = 0; k.m.visible = true;
+    k.m.position.set(p.x, ground(p.x, p.z) + 0.14, p.z); k.m.scale.setScalar(r); k.m.material.uniforms.uIn.value = inner / r; k.m.material.uniforms.uLock.value = 0; k.m.visible = SHOWN;
     return { k, id: k.id };
   }
   /** (what is had of a mark is a hold on it: no good once the mark is done, and has been made again for something else) */
