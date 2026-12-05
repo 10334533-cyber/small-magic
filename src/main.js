@@ -1617,7 +1617,7 @@ if (!capture) {
     toTitle('main');
   };
   const menu = !testing ? createMenu({
-    root: lobby, name: `<span class="logo" role="img" aria-label="${NAME}"></span>`, under: duel ? 'a duel of wizards' : 'spells, a rival, and four bosses', pages,
+    root: lobby, name: `<span class="logo" role="img" aria-label="${NAME}"></span>`, under: duel ? 'a duel of wizards' : 'spells, a rival, and five bosses', pages,
     hear: (what, l) => { if (l?.do !== 'menus') sound?.cue('menu', { set: SET.menu, what: what === 'choose' && ['practise', 'friend', 'quick'].includes(l?.do) ? 'start' : what }); },
     act: (l) => {
       const act = l.do;
