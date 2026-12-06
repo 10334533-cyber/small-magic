@@ -14,6 +14,7 @@ import { SHUT } from './hole.js';
 import { BOB } from './player.js';
 import { SITES } from './structures.js';
 import { CITY } from './place.js';
+import { DOMAIN_MUSIC } from './music.js';
 
 // The rate the sound is made at. A sound card may run at another (44.1 kHz is common, a headset on a call far lower):
 // the browser is asked for this one all the same and converts, so it sounds as it was made. If it will not, the
@@ -1530,8 +1531,9 @@ export function createSound({ offline = 0 } = {}) {
       // moves nothing. And when her room stands, her dancers' feet, on the first beat, and lightly on the two after)
       const rate = typeof o.rate === 'number' && o.rate > 0 ? Math.min(2.5, Math.max(0.5, o.rate)) : 1, hold = 1 / Math.sqrt(rate);
       const beat = 0.36 / rate, bar = Math.max(0, o.bar ?? 0), ch = WALTZ[bar % WALTZ.length];
-      bell(at, ch[0] / 2, 0.16, 1.6 * hold, mix); bell(at + beat, ch[1], 0.05, 0.9 * hold, mix, -0.3); bell(at + beat * 2, ch[2], 0.05, 0.9 * hold, mix, 0.3);
-      for (let k = 0; k < 3; k++) { const f = TUNE[(bar * 3 + k) % TUNE.length]; if (f) bell(at + beat * k, f, 0.075, 1.5 * hold, mix, 0.15 * Math.sin(bar + k)); }
+      // (the bells are music, and her boss's own track plays through her domain: they are heard only with DOMAIN_MUSIC; the dancers' feet below are sound and stay)
+      if (DOMAIN_MUSIC) { bell(at, ch[0] / 2, 0.16, 1.6 * hold, mix); bell(at + beat, ch[1], 0.05, 0.9 * hold, mix, -0.3); bell(at + beat * 2, ch[2], 0.05, 0.9 * hold, mix, 0.3); }
+      if (DOMAIN_MUSIC) for (let k = 0; k < 3; k++) { const f = TUNE[(bar * 3 + k) % TUNE.length]; if (f) bell(at + beat * k, f, 0.075, 1.5 * hold, mix, 0.15 * Math.sin(bar + k)); }
       if (DOME.room) { thud(at + 0.005, 0.07, 0.18, mix); thud(at + beat, 0.02, 0.12, mix); thud(at + beat * 2, 0.02, 0.12, mix); }
     }
     else if (w === 'land') thud(at, 0.35 * big * nr, 0.4, mix);

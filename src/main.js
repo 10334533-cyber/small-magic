@@ -38,7 +38,7 @@ import { loadWizard, rehearse } from './wizard.js';
 import { createDuel, RULES } from './duel.js';
 import { createNet } from './net.js';
 import { createMenu } from './menu.js';
-import { createMusic, createChant } from './music.js';
+import { createMusic, createChant, createBossMusic } from './music.js';
 import { createGather } from './gather.js';
 import { createZenith } from './zenith.js';
 import { createDoom } from './doom.js';
@@ -966,6 +966,8 @@ lap('staff');
 // frame, only when it is asked for (?capture&sound=<seconds>).
 // (If a browser will not make it, the game is played without: it is never a reason not to load.)
 let onQuiet = null;
+// (the bosses' own music, made with the title's: music.js `createBossMusic`)
+let bossMusic = null;
 const sound = q.has('nosound') || (capture && !q.get('sound')) ? null : (() => { try { return createSound({ offline: capture ? Number(q.get('sound')) : 0 }); } catch (e) { console.warn('no sound:', e); return null; } })();
 if (sound && !capture) {
   for (const what of ['pointerdown', 'keydown']) addEventListener(what, () => sound.wake());
@@ -1348,6 +1350,8 @@ function tick(dt) {
   post.sunDim = 1 - Math.max(domain?.grade ?? 0, Math.min(1, Math.max(lize?.vigil?.dark ?? 0, lize?.dark ?? 0, (king?.dark ?? 0) * 0.5, (briar?.dark ?? 0) * 0.5, (carmilla?.dark ?? 0) * 0.5) * 1.6));
   post.shrine?.(camera, domain && domain.grade > 0.003 ? { k: domain.grade, C: domain.centre, R: domain.radius, wet: domain.wet, now: domain.clock } : null);
   if (domain) chant?.drive(domain, sound ? sound.quiet : true, dt);
+  // (a boss's own track plays from the first frame of his fight to the end of it, a domain of his or the Shrine's notwithstanding; the page's own clock, never the slowed one)
+  if (bossMusic) bossMusic.drive(mahoraga?.wild?.phase === 'fight' ? 'mahoraga' : lize?.phase === 'fight' ? 'lize' : king?.phase === 'fight' ? 'king' : briar?.phase === 'fight' ? 'briar' : carmilla?.phase === 'fight' ? 'carmilla' : null, sound ? sound.quiet : true, domain?.phase === 'rise' || domain?.phase === 'live' || domain?.phase === 'finale');
   post.pyre(camera, lize?.frame ?? king?.frame ?? briar?.frame ?? carmilla?.frame ?? null);
   const inkBy = blast.ink !== 0 ? 'blast' : domain?.ink ? 'domain' : mahoraga?.ink ? 'mahoraga' : blueMoon && blueMoon.ink !== 0 ? 'blue' : gojo?.ink ? 'gojo' : rival?.gojo.ink ? 'gojo' : impact.ink ? 'impact' : zInk !== 0 ? 'zoltraak' : time.ink ? 'time' : null;
   inkFrames(inkBy, inkBy === 'time' ? time.ink : inkBy === 'domain' ? domain.ink : 1, dt); post.wave = time.wave; post.rewind = Math.max(time.streak, mahoraga?.blur ?? 0); post.white = Math.max(blast.white, blueMoon?.white ?? 0, zenith?.white ?? 0, doom?.white ?? 0, rival?.doom?.white ?? 0, rival?.zenith?.white ?? 0, hole.white, twister.white, time.white, duel?.white ?? 0, purple?.white ?? 0, domain?.white ?? 0, zoltraak?.white ?? 0, rival?.zoltraak.white ?? 0, gojo?.white ?? 0, rival?.gojo.white ?? 0, rival?.white ?? 0, mahoraga?.white ?? 0, lize?.white ?? 0, king?.white ?? 0, briar?.white ?? 0, carmilla?.white ?? 0); const sunNow = zenith?.busy ? zenith : rival?.zenith?.busy ? rival.zenith : zenith;
@@ -1539,6 +1543,7 @@ if (!capture) {
   const setPaused = (v) => {
     if (!begun || testing || v === paused || (v && net?.playing)) return;
     paused = v;
+    if (bossMusic) bossMusic.paused = v;
     if (menu) { menuUp = v; sound?.dull(v); if (v) page(pauseAt); else shut(); pauseAt = 'pause'; } else pauseEl.hidden = !v;
     if (v) { spells?.release(); padCast = false; }
     run();
@@ -1595,6 +1600,7 @@ if (!capture) {
     }
     if (sound) sound.quiet = !SET.sound;
     if (music) { music.quiet = !SET.sound; music.off = !SET.music; music.piece = SET.piece; }
+    if (bossMusic) { bossMusic.quiet = !SET.sound; bossMusic.off = !SET.music; }
     third = Boolean(SET.behind) && Boolean(me) && !q.has('first');
     input.sensitivity = look0 * (LOOK[SET.look] ?? 1); input.padLook = LOOK[SET.look] ?? 1;
     input.invertOf = () => (third ? SET.invert3 : SET.invert1) | 0;
@@ -1604,7 +1610,11 @@ if (!capture) {
   if (!dev) { SET.menu = 'paper'; SET.look = 2; }
   // The title's music (music.js): on while the title is up, and waiting for the first key or click as all sound must.
   const music = !testing && !q.has('nosound') && !q.has('nomusic') ? createMusic() : null;
-  if (music) { for (const what of ['pointerdown', 'keydown']) addEventListener(what, () => music.wake()); onQuiet = (v) => { SET.sound = !v; music.quiet = v; }; }
+  if (music) { for (const what of ['pointerdown', 'keydown']) addEventListener(what, () => music.wake()); onQuiet = (v) => { SET.sound = !v; music.quiet = v; if (bossMusic) bossMusic.quiet = v; }; }
+  // The bosses' tracks (music.js): in at the first frame of a fight, out at its end; on only where there is sound to make.
+  bossMusic = music && sound && staff && !duelling ? createBossMusic() : null;
+  if (bossMusic) for (const what of ['pointerdown', 'keydown']) addEventListener(what, () => bossMusic.wake());
+  lab.bossMusic = bossMusic;
   lab.music = music;
   if (!testing) settle();
   const BACK = { do: 'back', text: 'Back' };
@@ -1788,7 +1798,7 @@ if (!capture) {
     draw(); told();
   };
   addEventListener('blur', () => setPaused(true));
-  document.addEventListener('visibilitychange', () => { shown = !document.hidden; if (music) music.hidden = document.hidden; if (document.hidden) setPaused(true); else run(); });
+  document.addEventListener('visibilitychange', () => { shown = !document.hidden; if (music) music.hidden = document.hidden; if (bossMusic) bossMusic.hidden = document.hidden; if (document.hidden) setPaused(true); else run(); });
   document.addEventListener('pointerlockchange', () => {
     const now = document.pointerLockElement === dom;
     if (locked && !now && !byPad) setPaused(true);

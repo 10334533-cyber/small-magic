@@ -132,3 +132,104 @@ export function createChant({ base = 'music/', file = 'shrine.ogg', boost = 1.3,
     get state() { return { file: a.src.split('/').pop(), at: a.currentTime, volume: gain ? gain.gain.value : a.volume, wired: Boolean(gain), paused: a.paused }; },
   };
 }
+
+/**
+ * The bosses' own music (one track each, the maker's: Downloads, 2026-12-06 "c'est leurs musiques, donc pas besoin de
+ * musique de domaine"). A boss's track begins with its fight (the first frame of `fight`, after the ritual and the
+ * summoning, which keep today's sound), comes in over `into` seconds, goes round and round with no click, and goes
+ * out over `out` seconds when the fight is over (her fall, his death, leaving, a reset). While a boss's domain stands
+ * the track goes on: a domain has no music of its own (DOMAIN_MUSIC).
+ *
+ * Plain <audio>, streamed as it arrives (nothing decoded whole, so nothing for a frame to wait on), on the wall clock
+ * like the title's piece: a slowed second, a Cleave or a held instant moves nothing (it is never timed by the game's
+ * dt). A recording that goes round is crossfaded with itself: `seam` seconds before its end its own beginning comes in
+ * under it by an equal-power curve (cos, sin), so the sum of the two stays level and no step is heard; the second
+ * element is made only then, and fetched from the cache.
+ *
+ * The files are not in the repository (where they come from, and whether they may be passed on, is the maker's to
+ * say): public/music/boss-<key>.ogg. With a file missing, or not one a page can play, that boss goes without: asked
+ * for once, never again, and nothing throws.
+ */
+// (true gives a boss's domain its own music again: Carmilla's waltz of bells in src/sound.js. Her dancers' feet, the
+// room's air, the glass, the hush and the cheer are sounds and stay either way. Lize's hymn was never wired.)
+export const DOMAIN_MUSIC = false;
+// (while the player's own Shrine stands with its chant, how much of a boss's track is taken away: 0 = none, as it is
+// today, the two together; 0.6 would leave 4 in 10. Off until the maker has listened.)
+export const CHANT_DUCK = 0;
+//   level   how loud each is played (the files are all brought to -16 LUFS, as the title's pieces are, and played 14 dB down: their peaks then sit 6 dB or more under Carmilla's `land` and the bangs of the rest, read from a render)
+export const BOSS_TRACKS = {
+  mahoraga: { file: 'boss-mahoraga.ogg', level: 0.19 },
+  lize: { file: 'boss-lize.ogg', level: 0.19 },
+  king: { file: 'boss-king.ogg', level: 0.19 },
+  briar: { file: 'boss-briar.ogg', level: 0.19 },
+  carmilla: { file: 'boss-carmilla.ogg', level: 0.19 },
+};
+
+export function createBossMusic({ base = 'music/', tracks = BOSS_TRACKS, into = 1.5, out = 2, seam = 6 } = {}) {
+  const T = {};
+  let want = null, playing = null, off = false, quiet = false, hidden = false, paused = false, under = 0, v = 0, u = 0, waiting = false, fetches = 0, last = performance.now();
+  const gate = () => !off && !quiet && !hidden && !paused;
+  const mk = (tr) => {
+    const a = new Audio();
+    a.preload = 'auto'; a.volume = 0; a.src = base + tr.def.file; fetches++;
+    a.addEventListener('error', () => { tr.dead = true; for (const e of tr.el) try { e.pause(); } catch { /* done */ } });
+    tr.el.push(a);
+    return a;
+  };
+  const get = (k) => {
+    if (!tracks[k]) return null;
+    if (!T[k]) { T[k] = { def: tracks[k], el: [], cur: 0, x: 0, dead: false }; mk(T[k]); }
+    return T[k];
+  };
+  // (a refusal for want of a key or a click is waited out; a pause that comes before it starts (AbortError) is nothing; only a file a page cannot play, and only that one's own, is let go for good)
+  const play = (a, tr) => { a.play().catch((e) => { if (e?.name === 'NotAllowedError') waiting = true; else if (e?.name === 'NotSupportedError') tr.dead = true; }); };
+  const rewind = (tr) => { for (const e of tr.el) { try { e.pause(); e.currentTime = 0; } catch { /* as it is */ } } tr.cur = 0; tr.x = 0; };
+  const level = (tr) => tr.def.level * (v * v * (3 - 2 * v)) * (1 - CHANT_DUCK * u);
+  const step = () => {
+    const now = performance.now(), dt = Math.min(0.2, (now - last) / 1000); last = now;
+    // (the one that is wanted; one that is playing is let go out before another comes in: never two at once)
+    const on = gate(), switching = playing !== null && playing !== want, to = want && on && !switching && !T[want]?.dead ? 1 : 0;
+    u += ((under ? 1 : 0) - u) * Math.min(1, dt * (under ? 1.4 : 0.5));
+    if (to > v) v = Math.min(1, v + dt / into);
+    else if (to < v) v = Math.max(0, v - dt / (want && !switching && !on ? 0.35 : out));
+    if (v <= 0 && playing !== null && (switching || want === null)) { const old = T[playing]; if (old) rewind(old); playing = null; }
+    if (playing === null && want && on) { const tr = get(want); if (tr && !tr.dead) { playing = want; rewind(tr); } }
+    const tr = playing && T[playing];
+    if (!tr) return;
+    if (tr.dead || v <= 0 && !on) { for (const e of tr.el) if (!e.paused) e.pause(); return; }
+    const a = tr.el[tr.cur], d = a.duration, long = Number.isFinite(d) && d > seam * 3;
+    // (until its length is known nothing is done: a stream with no end is the one that is let go round by itself)
+    a.loop = d === Infinity;
+    // (`seam` seconds of the recording being left: its own beginning comes in under it, and when it is over they change places. An element that has reached its end reports itself paused, so the swap is taken before that is asked, and a little early: by then the one going out is at a fortieth of its level)
+    let x = 0;
+    if (long) {
+      const left = d - a.currentTime;
+      if (tr.x === 0 && !a.paused && !a.ended && left < seam) { const b = tr.el[1 - tr.cur] ?? mk(tr); b.loop = false; try { b.currentTime = 0; } catch { /* as it is */ } play(b, tr); tr.x = 1e-4; }
+      if (tr.x > 0) {
+        tr.x = Math.min(1, Math.max(1e-4, 1 - left / seam));
+        if (left <= 0.12 || a.ended || tr.x >= 0.98) { a.pause(); try { a.currentTime = 0; } catch { /* as it is */ } tr.cur = 1 - tr.cur; tr.x = 0; }
+      }
+      x = tr.x;
+    }
+    const cur = tr.el[tr.cur], nxt = tr.el[1 - tr.cur];
+    if (x > 0 && nxt) { nxt.volume = Math.min(1, level(tr) * Math.sin(x * Math.PI / 2)); cur.volume = Math.min(1, level(tr) * Math.cos(x * Math.PI / 2)); }
+    else { cur.volume = Math.min(1, level(tr)); if (nxt && !nxt.paused) nxt.pause(); }
+    if (on && !waiting && cur.paused && v > 0 && !tr.dead) play(cur, tr);
+    if (on && x > 0 && nxt && nxt.paused && !waiting) play(nxt, tr);
+  };
+  setInterval(step, 40);
+  return {
+    tracks,
+    /** Each frame: which boss is in his fight (a key of BOSS_TRACKS, or null), and whether `under` the player's Shrine chant stands. The clock here is the page's own. */
+    drive(key, isQuiet, isUnder = false) { want = key && tracks[key] ? key : null; if (isQuiet !== undefined) quiet = Boolean(isQuiet); under = Boolean(isUnder); },
+    set off(x) { off = Boolean(x); }, set quiet(x) { quiet = Boolean(x); },
+    set hidden(x) { hidden = Boolean(x); },
+    /** The game is paused: it goes out at once and is picked up where it was. */
+    set paused(x) { paused = Boolean(x); },
+    /** A key or a click has been made: a page may now make sound. */
+    wake() { if (waiting) { waiting = false; } },
+    get playing() { return playing; },
+    /** For the checks: which is playing, how far in, how loud, how much of the seam, whether it was refused, how many files were asked for. */
+    get state() { const tr = playing && T[playing], a = tr?.el[tr.cur]; return { key: playing, want, gain: v, volume: a ? a.volume : 0, at: a ? a.currentTime : 0, seam: tr?.x ?? 0, paused: a ? a.paused : true, dead: Object.keys(T).filter((k) => T[k].dead), fetches, under: u }; },
+  };
+}
