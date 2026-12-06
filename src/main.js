@@ -1304,6 +1304,8 @@ function tick(dt) {
   if (mahoraga && domain?.phase === 'live' && domain.storm) mahoraga.shrine(domain.centre, domain.radius);
   // (to its very end: the quick one stands only a few seconds, and its last moments are his walk's too)
   if (mahoraga && (domain?.phase === 'live' || domain?.phase === 'finale') && (domain.storm || domain.kind === 'classic')) mahoraga.domainAt(domain.centre, domain.radius);
+  // (Limitless's Blue held, and the two made one standing: where, and how great, for what they do to his body)
+  if (mahoraga && gojo) { if (gojo.blueOpen && gojo.blueK > 0) mahoraga.blueAt(gojo.blueAt, gojo.blueK); if (gojo.hollow.phase === 'bloom') mahoraga.erasing(gojo.hollow.centre, gojo.hollow.radius); }
   // (he walks through it: its cuts in the air are drawn faint for as long, so that he is what is looked at)
   if (domain && (mahoraga?.marching ?? 0) > 0) domain.faint = mahoraga.marching;
   film(((mahoraga?.marching ?? 0) > 0.04 || Boolean(carmilla?.filmed)) && !paused);

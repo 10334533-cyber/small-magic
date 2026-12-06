@@ -409,9 +409,10 @@ function createShikigami({ air, world, ruin, fx, fire, scene, camera, walker, en
 
   // ===================================================================================== cut in two, and put back
   // A Cleave of theirs through him cuts him in two where it went: the line of it straight through him, the inside of him
-  // red where he is open. What is above the cut (or, cut down his length, both halves) slides off along it and falls,
-  // and lies there. Then the shadow takes the halves up again: they are drawn back together along the way they came
-  // apart, a seam of light where they meet, and he is whole, a thread of gold along where he was cut, closing. His mind
+  // red where he is open. What is above the cut (or, cut down his length, both halves) is thrown off along it, slower
+  // and slower in the air until it stops and hangs there; then it comes back by the same rhythm turned about, quicker
+  // and quicker (the law of his pieces, below), a seam of light where they meet, and he is whole, a thread of gold
+  // along where he was cut, closing. His mind
   // waits the while (it is not changed: mahoraga-mind.js). And every cut that does not take him apart, the Shrine's and
   // the like, is a wound on him that closes of itself, the sooner the more he has learned of the Cleave.
 
@@ -447,7 +448,20 @@ function createShikigami({ air, world, ruin, fx, fire, scene, camera, walker, en
     body.own.uHoleW.value.w = Math.sin(Math.PI * Math.min(1, (1 - k) * 1.2)) ** 2 * 0.9;
     if (k <= 0) { A.w = 0; body.own.uHoleW.value.w = 0; }
   }
-  const MEND_AT = 1.3, MENDED = 2.2, WOUNDS = 8;
+  const WOUNDS = 8;
+  // The law of his pieces, for whatever is cut or torn off him ("je veux que ses morceaux de corps ralentissent
+  // progressivement en plein vol jusqu'a s'arreter, pour revenir dans le meme rythme dans l'autre sens, donc
+  // s'accelerer jusqu'a reformer mahoraga", 2026-12-06). A piece does not fall, nor lie on the ground to be gathered:
+  // it goes off as it was thrown, slower and slower in the air (its speed falling evenly to nothing), until it stops
+  // where it is and hangs there; then it comes back by the very same rhythm turned about, from rest, quicker and
+  // quicker (its speed rising evenly), until it is on him again where it was cut from, wherever he has gone meanwhile.
+  // Its turning goes so too. Out and back each take the piece's own `out` (s). (How long the way out is after a Cleave,
+  // which used to be 1.3 s of falling and 0.9 of coming back; how much harder than it was thrown to fall the Cleave
+  // throws what it cuts off; after the Shrine's cuts; how long a piece hangs, stopped, before it turns back; how small
+  // a piece goes as it crumbles to dust, at the most)
+  const OUT_CUT = 1.1, CUT_THROW = 1.35, OUT_SHRED = 0.65, HANG = 0.06, CRUMBLE = 0.55;
+  // (as many parts of him as may be torn off at once: every one of them, his trunk in two, at Red's greatest)
+  const PARTS_MOST = 12;
   // How grave what cuts him is, at each step he has taken toward the Cleave: not learned, it takes him apart; one step,
   // he is cut through as before, but what is cut off him is thrown the less far; then a deep wound, then a shallow one, and at
   // the last a scratch that is shut as soon as it is made.
@@ -543,12 +557,12 @@ function createShikigami({ air, world, ruin, fx, fire, scene, camera, walker, en
   // Of the two parts a Cleave makes of him, one is still him: the one with his hips (cut down through them, the
   // greater). Cut off his legs and he comes on all the same, lower, on what is left of them. It goes on as he was going, and thinks, and strikes, with what it has: his blade if it has
   // his right arm, his fist if his left, his foot, or all of what is left of him thrown at them. The other part is
-  // thrown, and lies where it falls. Then he is put together, and nothing of him is lost in it nor made anew: each
-  // piece that lay on the ground is drawn up off it by the shadow and comes to him, wherever he has gone by then,
-  // those nearest the part that is still him first, and is set against the very place it was cut from; as it comes
-  // its limbs go from how they lay to how his are now, so that what is set on him is his own at once; light runs
-  // along the cut, and it closes. With no part of him still him (the Shrine: all of him in pieces on the ground) the
-  // pieces come to the greatest of them where it lies, and then what they have made stands up where he stood.
+  // thrown, slower and slower, and hangs where it stops. Then he is put together, and nothing of him is lost in it nor
+  // made anew: each piece comes back to him from where it hangs, quicker and quicker, wherever he has gone by then,
+  // and is set against the very place it was cut from; as it comes its limbs go from how they were to how his are
+  // now, so that what is set on him is his own at once; light runs along the cut, and it closes. With no part of him
+  // still him (the Shrine, or Red at its greatest: all of him in pieces) each piece comes back to where it was as he
+  // stood, and he stands there.
   const liveHalf = () => (sundered.on ? sundered.halves.find((h) => h.live) ?? null : null);
   /** What each thing he does is done with (a joint of his: whether he still has it). */
   const NEEDS = { swing: 'RHand', chop: 'RHand', backhand: 'RHand', whirl: 'RHand', lunge: 'RHand', rise: 'RHand', wave: 'RHand', worldcut: 'RHand', parry: 'RHand', aerial: 'RHand', flip: 'RHand', punch: 'LHand', grab: 'LHand', hold: 'LHand', throw: 'LHand', kick: 'RFoot', stomp: 'RFoot' };
@@ -620,10 +634,10 @@ function createShikigami({ air, world, ruin, fx, fire, scene, camera, walker, en
     const n = near.clone().sub(C); if (n.lengthSq() < 1e-4) return; n.normalize();
     const sep = new THREE.Plane().setFromNormalAndCoplanarPoint(n, C.clone().lerp(near, 0.4));
     const bases = [...L.piece.material.clippingPlanes.slice(0, L.pins.length).map((q) => q.clone()), sep.clone().negate()];
-    const piece = body.piece(bases, L.seam, false, skel);
+    const piece = body.piece(bases, L.seam, false, skel, partOf(L));
     scene.add(piece);
     const h = { piece, bases, seam: L.seam, joints: cluster, C, P: V(), Q: new THREE.Quaternion(), v: v0.clone().add(tmp.set(rnd(1.5), 1 + Math.random() * 2, rnd(1.5))).addScaledVector(n, -(1 + Math.random())), w: V(rnd(3), rnd(3), rnd(3)), stands: false, P0: V(), Q0: new THREE.Quaternion(), rest: 0, skel: skel === sundered.skel ? undefined : skel };
-    place(h); sundered.halves.push(h);
+    place(h); sundered.halves.push(h); sendOff(h, h.v, h.w, OUT_CUT);
     L.pins.push(pinOf(sep, L.joints));
     h.by = heldBy(L.pins[L.pins.length - 1].bone);
   }
@@ -639,7 +653,7 @@ function createShikigami({ air, world, ruin, fx, fire, scene, camera, walker, en
     const hips = names.indexOf('Hips'), keepA = a.includes(hips) ? true : b.includes(hips) ? false : fa !== fb ? fa > fb : a.length >= b.length, stay = keepA ? a : b, gone = keepA ? b : a, keep = keepA ? plane.clone() : plane.clone().negate();
     placeLive(L);
     const skel = body.freeze(), bases = [...L.piece.material.clippingPlanes.slice(0, L.pins.length).map((q) => q.clone()), keep.clone().negate()];
-    const piece = body.piece(bases, L.seam, false, skel);
+    const piece = body.piece(bases, L.seam, false, skel, partOf(L));
     scene.add(piece);
     const C = V(); for (const i of gone) C.add(pos[i]); C.divideScalar(gone.length);
     const h = { piece, bases, seam: L.seam, joints: gone, C, P: V(), Q: new THREE.Quaternion(), v: going.clone().clampLength(0, 26).multiplyScalar(0.9), w: V(), stands: false, P0: V(), Q0: new THREE.Quaternion(), rest: 0, skel };
@@ -647,7 +661,7 @@ function createShikigami({ air, world, ruin, fx, fire, scene, camera, walker, en
     h.v.addScaledVector(keep.normal, -(1 + 1.4 * Math.random())); h.v.y += 2 + 2 * Math.random();
     const axis = V(0, 1, 0).cross(h.v); if (axis.lengthSq() < 0.05) axis.set(1, 0, 0);
     h.w.copy(axis.normalize()).multiplyScalar(2 + 2 * Math.random());
-    place(h); sundered.halves.push(h);
+    place(h); sundered.halves.push(h); sendOff(h, h.v, h.w, OUT_CUT);
     const parts = partsOf(stay);
     L.joints = parts[0]; L.pins.push(pinOf(keep, L.joints));
     h.by = heldBy(L.pins[L.pins.length - 1].bone);
@@ -692,8 +706,7 @@ function createShikigami({ air, world, ruin, fx, fire, scene, camera, walker, en
       if (!(split(plane, { push: 0.9, slip: 2.4, bleed: 30, fling }) + cutLive(plane, fling))) return false;
       unshaken = Boolean(liveHalf()); takes({ kind, amount, at: sheet.eye.clone(), ...more }); unshaken = false;
       shake = Math.max(shake, 1); say('sever', { p: sundered.at.clone() });
-      // (and he is the longer in pieces for it)
-      if (sundered.mendAt < 50) { sundered.mendAt = Math.max(sundered.mendAt, sundered.t + 0.9); sundered.mended = sundered.mendAt + (sundered.shred ? 0.7 : 0.9); }
+      // (and he is the longer in pieces for it: what it cut goes out anew, from where it was)
       return true;
     }
     if (!body || !me.alive || sundered.on || (phase !== 'fight' && phase !== 'ally')) return false;
@@ -713,7 +726,7 @@ function createShikigami({ air, world, ruin, fx, fire, scene, camera, walker, en
       say(g > 0.2 ? 'sever' : 'deflect', { p: cutAt.clone() });
       return true;
     }
-    sundered.grave = g; sundered.shred = false; sundered.mendAt = MEND_AT; sundered.mended = MENDED;
+    sundered.grave = g; sundered.shred = false; sundered.hold = false; sundered.scars = new Set();
     // (and the less it does to him, the sooner he is whole again)
     sundered.quick = adapt.level(kind);
     body.root.updateMatrixWorld(true);
@@ -779,6 +792,8 @@ function createShikigami({ air, world, ruin, fx, fire, scene, camera, walker, en
       L.sink = sinkOf(L, L.base);
       placeLive(L);
     }
+    // (and what is off him is thrown, by the law of his pieces: harder than it fell, for it does not fall)
+    for (const h of sundered.halves) if (!h.live && h.t0 === undefined) sendOff(h, h.v.clone().multiplyScalar(CUT_THROW), h.w, OUT_CUT);
     // (he does not stop for it: only what he was doing with what he has lost is over; and he is at them again at once)
     lostIt();
     if (!act && !air2 && !aloft) begin(sense.dist < 6.5 ? 'swing' : 'burst');
@@ -970,7 +985,8 @@ function createShikigami({ air, world, ruin, fx, fire, scene, camera, walker, en
     sundered.halves = [{ piece, bases: [], seam, joints, C, P: V(), Q: new THREE.Quaternion(), v: going.clone().clampLength(0, 20), w: V(), stands: !inAir, P0: V(), Q0: new THREE.Quaternion(), rest: 0 }];
     place(sundered.halves[0]);
     body.mesh.visible = false;
-    sundered.on = true; sundered.t = 0; sundered.mendFrom = -1; sundered.seamK.value = 0; sundered.rest = null; sundered.quick = 0; sundered.wasMend = false;
+    sundered.on = true; sundered.t = 0; sundered.mendFrom = -1; sundered.seamK.value = 0; sundered.rest = null; sundered.quick = 0; sundered.wasMend = false; sundered.hold = false; sundered.scars = new Set();
+    sendOff(sundered.halves[0], inAir ? sundered.halves[0].v : V(), V(), OUT_SHRED);
     sundered.at.copy(me.pos).setY(me.pos.y + me.height * 0.5);
     act = null; air2 = null; aloft = false; slide.on = false; letGo(); dropJuggle(); vel.set(0, 0, 0); going.set(0, 0, 0);
   }
@@ -984,7 +1000,7 @@ function createShikigami({ air, world, ruin, fx, fire, scene, camera, walker, en
     const down = V(0, -1, 0), slope = down.clone().addScaledVector(plane.normal, -plane.normal.dot(down));
     const slopeOk = slope.lengthSq() > 0.04; if (slopeOk) slope.normalize();
     for (const h of sundered.halves.slice()) {
-      if (h.live) continue;
+      if (h.live || h.orbit || h.back >= 0) continue;
       if (sundered.halves.length >= PIECES) break;
       if ((h.bases ?? [h.base]).length >= PIECE_PLANES) continue;
       // (the cut, as it lies on the piece as he stood when he was taken apart. A piece cut off him this very frame
@@ -1000,7 +1016,7 @@ function createShikigami({ air, world, ruin, fx, fire, scene, camera, walker, en
       const cut = {};
       for (const [sg, joints] of [[1, a], [-1, b]]) {
         const keep = sg > 0 ? local.clone() : local.clone().negate(), bases = [...(h.bases ?? [h.base]), keep];
-        const piece = body.piece(bases, h.seam, false, h.skel ?? sundered.skel);
+        const piece = body.piece(bases, h.seam, false, h.skel ?? sundered.skel, partOf(h));
         scene.add(piece);
         const C = V(); for (const i of joints) C.add(J[i]); C.divideScalar(joints.length);
         // (where it is is where the piece it was cut from was: only the point it turns about is its own)
@@ -1008,7 +1024,7 @@ function createShikigami({ air, world, ruin, fx, fire, scene, camera, walker, en
         const P = h.P.clone().add(dC).sub(dC.clone().applyQuaternion(h.Q));
         const stands = h.stands && sundered.feet.every((f) => joints.includes(f));
         const out = plane.normal.clone().multiplyScalar(sg);
-        const c = { piece, bases, base: keep, seam: h.seam, joints, C, P, Q: h.Q.clone(), v: h.v.clone().multiplyScalar(0.3), w: h.w.clone().multiplyScalar(0.5), stands, P0: V(), Q0: new THREE.Quaternion(), rest: 0, skel: h.skel, by: h.by, cut };
+        const c = { piece, bases, base: keep, seam: h.seam, joints, C, P, Q: h.Q.clone(), v: h.v.clone().multiplyScalar(0.3), w: h.w.clone().multiplyScalar(0.5), stands, P0: V(), Q0: new THREE.Quaternion(), rest: 0, skel: h.skel, by: h.by, cut, part: h.part, root: h.root, seamLocal: h.seamLocal, crumble: h.crumble, s: h.s };
         if (!stands) {
           // (off along the cut and down it, a little apart, and over, away from it)
           c.v.addScaledVector(slopeOk ? slope : out, slopeOk ? slip : 0.5).addScaledVector(out, push);
@@ -1022,6 +1038,7 @@ function createShikigami({ air, world, ruin, fx, fire, scene, camera, walker, en
         }
         place(c);
         sundered.halves.push(c);
+        sendOff(c, c.v, c.w, fling ? OUT_CUT : OUT_SHRED);
       }
       // (what comes out of him where he is cut)
       const mid = V(); for (const i of h.joints) mid.add(J[i]); mid.divideScalar(h.joints.length).applyMatrix4(h.M); plane.projectPoint(mid, mid);
@@ -1053,7 +1070,7 @@ function createShikigami({ air, world, ruin, fx, fire, scene, camera, walker, en
     if (!sundered.on) {
       if (!SHRINE_CUTS[lvS] || shredCool > 0 || !inShrine()) return;
       toPieces(false);
-      sundered.shred = true; sundered.grave = 1; sundered.mendAt = 99; sundered.mended = 100;
+      sundered.shred = true; sundered.grave = 1; sundered.hold = true;
       shredLeft = SHRINE_CUTS[lvS]; shredNext = 0;
       say('sever', { p: sundered.at.clone() });
     }
@@ -1061,47 +1078,49 @@ function createShikigami({ air, world, ruin, fx, fire, scene, camera, walker, en
     shredNext -= dt;
     if (shredLeft > 0 && inShrine() && shredNext <= 0) { shredNext = CUT_EVERY * (0.6 + 0.8 * Math.random()); if (shrineCut()) shredLeft--; else shredLeft -= 0.5; }
     // (no more to come: a breath, and he is put together, quickly)
-    if ((shredLeft <= 0 || !inShrine()) && sundered.mendAt > 50) { sundered.mendAt = sundered.t + 0.55; sundered.mended = sundered.mendAt + 0.7; shredCool = 1.55; }
+    if ((shredLeft <= 0 || !inShrine()) && sundered.hold) { sundered.hold = false; shredCool = 1.55; }
   }
   // ---- put together ----
   const Mt = new THREE.Matrix4(), Mti = new THREE.Matrix4(), Mb = new THREE.Matrix4(), Pt = new THREE.Vector3(), Qt = new THREE.Quaternion(), St = new THREE.Vector3(), Qi = new THREE.Quaternion();
+  const Qa = new THREE.Quaternion(), wAx = V(), Pt2 = V(), plSeam = new THREE.Plane();
   let liveSkin = null;
-  /**
-   * The moment it begins: which piece the others come to (the part that is still him; with none, the greatest of
-   * them, where it lies), and in what order: those joined to it first, then those joined to those, the greater
-   * before the less. Each is given when it sets out and how long it is about it (parts of the whole time).
-   */
-  function gather() {
-    const S2 = sundered, L = S2.halves.find((h) => h.live) ?? null, rest = S2.halves.filter((h) => !h.live);
-    S2.mendFrom = S2.t; S2.scars = new Set();
-    const to = L ?? rest.reduce((a, b) => (b.joints.length + (b.stands ? 1000 : 0) > a.joints.length + (a.stands ? 1000 : 0) ? b : a));
-    S2.to = to;
-    const par = body.parents, owner = new Map(), next = new Map(S2.halves.map((h) => [h, new Set()]));
-    for (const h of S2.halves) for (const i of h.joints) owner.set(i, h);
-    for (const h of S2.halves) for (const i of h.joints) { let p = par[i]; while (p >= 0 && !owner.has(p)) p = par[p]; const o = p >= 0 ? owner.get(p) : null; if (o && o !== h) { next.get(h).add(o); next.get(o).add(h); } }
-    const depth = new Map([[to, 0]]), line = [to];
-    for (let k = 0; k < line.length; k++) for (const o of next.get(line[k])) if (!depth.has(o)) { depth.set(o, depth.get(line[k]) + 1); line.push(o); }
-    const others = rest.filter((h) => h !== to).sort((a, b) => (depth.get(a) ?? 99) - (depth.get(b) ?? 99) || b.joints.length - a.joints.length);
-    // (with a part of him still him the whole time is theirs to come in; with none, the last of it is his standing up)
-    const n = others.length, last = L ? 0.36 : 0.24, len = n > 1 ? (L ? 0.5 : 0.38) : L ? 0.72 : 0.55;
-    others.forEach((h, k) => {
-      h.go = n > 1 ? last * k / (n - 1) : 0; h.len = len; h.on = false; h.arc = -1;
-      h.P0.copy(h.P); h.Q0.copy(h.Q);
-      // (where on it it was cut: the middle of it, laid on the cut)
-      const bases = h.bases ?? [h.base];
-      h.edge = bases.length ? bases[bases.length - 1].projectPoint(h.C, V()) : h.C.clone();
-      // (its bones are its own from now: they go from how it lay to how his are)
-      if (L && h.by) {
-        const from = h.skel ?? S2.skel;
-        h.from = from; h.own = new THREE.Skeleton(from.bones, from.boneInverses); h.own.update = () => {};
-        h.own.boneMatrices.set(from.boneMatrices.subarray(0, h.own.boneMatrices.length));
-        h.piece.skeleton = h.own;
-      }
-    });
-    to.P0.copy(to.P); to.Q0.copy(to.Q);
+  /** What part of him a piece is drawn with, for one cut from it to be drawn with the same (or nothing: all he was). */
+  function partOf(h) { const u = h.piece.userData.part; return u && (u.uPartOff.value || u.uPartOnly.value) ? { off: u.uPartOff.value, only: u.uPartOnly.value } : null; }
+  /** A piece of him sent off by the law of his pieces: from where it is now, going so (m/s) and turning so (rad/s), its way out so long (s). */
+  function sendOff(h, v, w, out) {
+    h.t0 = sundered.t; h.out = Math.max(0.25, out);
+    (h.Ps ??= V()).copy(h.P); (h.Qs ??= new THREE.Quaternion()).copy(h.Q);
+    (h.v0 ??= V()).copy(v); (h.w0 ??= V()).copy(w);
+    h.v.copy(v); h.w.copy(w); h.back = -1; h.on = false; h.stopped = false; h.orbit = null; h.sStop = h.s ?? 1;
   }
-  /** How far along its way a piece is (0 to 1), how far it has gone of the way, and how far it has turned. */
-  const comes = (h, u) => { const e = clamp((u - h.go) / h.len, 0, 1); return [e, e * e * (1.6 - 0.6 * e), ease(e / 0.8)]; };
+  /**
+   * Where a piece is on its way out, so long (s) after it was sent: its speed falling evenly from what it was sent at
+   * to nothing at the end of it, where it is at rest; and its turning slowing so. Crumbling, smaller as it goes.
+   */
+  function goneOut(h, tau) {
+    tau = Math.min(tau, h.out);
+    const f = tau - (tau * tau) / (2 * h.out);
+    h.P.copy(h.Ps).addScaledVector(h.v0, f);
+    h.Q.copy(h.Qs); const wl = h.w0.length(); if (wl > 1e-4) h.Q.premultiply(Qa.setFromAxisAngle(wAx.copy(h.w0).divideScalar(wl), wl * f));
+    h.v.copy(h.v0).multiplyScalar(1 - tau / h.out);
+    if (h.crumble) { const k = tau / h.out; h.s = 1 - h.crumble * CRUMBLE * k * (2 - k); }
+  }
+  /** A piece turns back: from where it hangs; with a part of him still him, its bones its own from now (they go from how they were to his as they are). */
+  function homeSetup(h) {
+    const S2 = sundered, L = liveHalf();
+    h.P0.copy(h.P); h.Q0.copy(h.Q); h.on = false; h.sStop = h.s ?? 1;
+    const bases = h.bases ?? (h.base ? [h.base] : []);
+    h.edge = h.root ? h.root.clone() : bases.length ? bases[bases.length - 1].projectPoint(h.C, V()) : h.C.clone();
+    if (L && h.by && !h.own) {
+      const from = h.skel ?? S2.skel;
+      h.from = from; h.own = new THREE.Skeleton(from.bones, from.boneInverses); h.own.update = () => {};
+      h.own.boneMatrices.set(from.boneMatrices.subarray(0, h.own.boneMatrices.length));
+      h.piece.skeleton = h.own;
+    }
+    if (S2.mendFrom < 0) S2.mendFrom = S2.t;
+    S2.scars ??= new Set();
+    if (!S2.wasMend) { S2.wasMend = true; say('mend', { p: S2.at.clone(), big: 0.9 }); say('notch', { p: me.pos }); }
+  }
   /** Shadow between a piece and where it goes: reaching out to it before it stirs, drawn in with it as it comes. */
   function threads(h, e, dt, to) {
     if (e >= 1 || Math.random() > (e > 0 ? 75 : 26) * dt) return;
@@ -1112,10 +1131,10 @@ function createShikigami({ air, world, ruin, fx, fire, scene, camera, walker, en
   /** A piece has come to where it was cut from: light along the cut, a little of the dark thrown out of it, and it is heard. */
   function joined(h, scar) {
     const S2 = sundered, bases = h.bases ?? [h.base];
-    const at = tmp2.copy(h.edge).applyMatrix4(h.M).clone(), n = bases.length ? new THREE.Plane().copy(bases[bases.length - 1]).applyMatrix4(h.M).normal : V(0, 1, 0);
+    const at = tmp2.copy(h.edge).applyMatrix4(h.M).clone(), n = h.seamLocal ? plSeam.copy(h.seamLocal).applyMatrix4(h.M).normal.clone() : bases.length && bases[0] ? new THREE.Plane().copy(bases[bases.length - 1]).applyMatrix4(h.M).normal : V(0, 1, 0);
     // (the cut itself, on him: a thread of gold, closing. One for each cut, however many pieces it made)
     const key = h.cut ?? h;
-    if (scar && !S2.scars.has(key)) { S2.scars.add(key); const on = onHim(n.clone(), at.clone()); woundAt(on.n, on.d, on.c, h.joints.length > 14 ? 3 : 0.3 + 0.035 * h.joints.length, 0.5, 0.3, 1); }
+    if (scar && S2.scars && !S2.scars.has(key)) { S2.scars.add(key); const on = onHim(n.clone(), at.clone()); woundAt(on.n, on.d, on.c, h.joints.length > 14 ? 3 : 0.3 + 0.035 * h.joints.length, 0.5, 0.3, 1); }
     const side = V().crossVectors(n, Math.abs(n.y) > 0.9 ? V(1, 0, 0) : V(0, 1, 0)).normalize(), up = V().crossVectors(side, n), wide = Math.min(1.5, 0.25 + 0.05 * h.joints.length) * S;
     for (let i = 0; i < 14; i++) {
       const a = Math.random() * TAU, c = Math.cos(a), s = Math.sin(a), r = wide * (0.5 + 0.5 * Math.random());
@@ -1123,26 +1142,29 @@ function createShikigami({ air, world, ruin, fx, fire, scene, camera, walker, en
       if (i % 2) fx.spawn({ kind: 4, x: at.x, y: at.y, z: at.z, vx: (side.x * c + up.x * s) * 3 + rnd(1), vy: (side.y * c + up.y * s) * 3 + 1, vz: (side.z * c + up.z * s) * 3 + rnd(1), life: 0.4 + 0.3 * Math.random(), size: [0.05, 0.04], colour: [0.012, 0.01, 0.018], grav: -10, drag: 0.5, spin: rnd(6) });
     }
     say('land', { p: at, big: 0.14 + 0.012 * h.joints.length });
-    shake = Math.max(shake, 0.12 + 0.012 * h.joints.length);
+    // (what Limitless took off him comes back without a tremor of the eye: it never had one)
+    if (!h.part) shake = Math.max(shake, 0.12 + 0.012 * h.joints.length);
   }
   /**
-   * With a part of him still him: each piece on its way to him, or on him, as he is this frame (after he has moved:
-   * it is set against a bone of his). Where it goes is where it was cut from, taken as that bone has gone since;
-   * its own bones go from how they were when it was cut to his as they are, so that once it is on him it is drawn
-   * exactly as that part of him is.
+   * With a part of him still him: each piece on its way back to him, or on him, as he is this frame (after he has
+   * moved: it is set against a bone of his). Where it goes is where it was cut from, taken as that bone has gone since;
+   * it comes from rest, quicker and quicker, as it went out slower and slower; its own bones go from how they were
+   * when it was cut to his as they are, so that once it is on him it is drawn exactly as that part of him is.
    */
   function rejoin(dt) {
-    const S2 = sundered, u = S2.u ?? 0, sk = body.skeleton, n = sk.bones.length;
+    const S2 = sundered, sk = body.skeleton, n = sk.bones.length;
+    if (!S2.halves.some((h) => !h.live && !h.orbit && h.back >= 0)) return;
     if (!liveSkin || liveSkin.length < n * 16) liveSkin = new Float32Array(n * 16);
     for (let i = 0; i < n; i++) Mb.multiplyMatrices(sk.bones[i].matrixWorld, sk.boneInverses[i]).toArray(liveSkin, i * 16);
     for (const h of S2.halves) {
-      if (h.live || h.go === undefined) continue;
-      const [e, ep, er] = comes(h, u);
+      if (h.live || h.orbit || h.back < 0) continue;
+      const e = clamp((S2.t - h.back) / h.out, 0, 1), ep = e * e;
       // (where it goes: with that bone, turned as it has turned; and no greater nor less than it was)
       if (h.by) { Mt.multiplyMatrices(body.bound(h.by.bone, Mb), h.by.inv).decompose(Pt, Qt, St); Pt.copy(h.C).applyMatrix4(Mt).sub(h.C); } else { Pt.set(0, 0, 0); Qt.identity(); }
-      if (h.arc < 0) h.arc = Math.min(2.4, 0.5 + 0.12 * Pt.distanceTo(h.P0));
-      h.P.copy(h.P0).lerp(Pt, ep); h.P.y += Math.sin(Math.PI * e) * (1 - 0.5 * e) * h.arc;
-      h.Q.copy(h.Q0).slerp(Qt, er);
+      h.v.copy(Pt).sub(h.P0).multiplyScalar((2 * e) / h.out);
+      h.P.copy(h.P0).lerp(Pt, ep);
+      h.Q.copy(h.Q0).slerp(Qt, ep);
+      if (h.crumble) h.s = e >= 1 ? undefined : h.sStop + (1 - h.sStop) * ep;
       place(h);
       // (the piece, set where it goes)
       Mt.makeRotationFromQuaternion(Qt).setPosition(tmp.copy(h.C).applyQuaternion(Qt).negate().add(h.C).add(Pt));
@@ -1159,65 +1181,70 @@ function createShikigami({ air, world, ruin, fx, fire, scene, camera, walker, en
       if (e >= 1 && !h.on) { h.on = true; joined(h, true); }
     }
   }
-  /** The halves, a frame at a time: falling and lying, and then put together. */
+  /** With nothing of him still him: a piece on its way back to where it was cut from as he stood (and on the ground under that, if it was in the air), quicker and quicker. */
+  function homeFree(h, e, dt) {
+    const ep = e * e;
+    Pt2.set(0, sundered.drop ?? 0, 0);
+    h.v.copy(Pt2).sub(h.P0).multiplyScalar((2 * e) / h.out);
+    h.P.copy(h.P0).lerp(Pt2, ep); h.Q.copy(h.Q0).slerp(Qi.identity(), ep);
+    if (h.crumble) h.s = e >= 1 ? undefined : h.sStop + (1 - h.sStop) * ep;
+    place(h);
+    threads(h, e, dt, tmp3.copy(h.edge).add(Pt2).clone());
+    if (e >= 1 && !h.on) { h.on = true; joined(h, false); }
+  }
+  /** Dust off a piece crumbling as it goes: it hangs where it is shed, drifting, slow. */
+  function dustOff(h, dt) {
+    const n = 20 * h.crumble * dt * (grade?.name === 'low' ? 0.5 : 1);
+    for (let q = Math.floor(n) + (Math.random() < n % 1 ? 1 : 0); q > 0; q--) {
+      const p = tmp.copy(h.piece.userData.joints[h.joints[Math.floor(Math.random() * h.joints.length)]]).applyMatrix4(h.M), soft = Math.random() < 0.65;
+      fx.spawn({ kind: soft ? 2 : 4, x: p.x + rnd(0.45), y: p.y + rnd(0.45), z: p.z + rnd(0.45), vx: h.v.x * 0.22 + rnd(0.5), vy: h.v.y * 0.22 + rnd(0.35), vz: h.v.z * 0.22 + rnd(0.5), life: 1.3 + 0.9 * Math.random(), size: soft ? [0.45, 1.5] : [0.05, 0.035], colour: soft ? [0.11, 0.095, 0.1] : Math.random() < 0.2 ? [0.6, 0.06, 0.03] : [0.02, 0.016, 0.02], alpha: soft ? 0.26 : 1, drag: 1.5, grav: soft ? 0.04 : -0.35, rot: Math.random() * TAU, spin: rnd(1.5) });
+    }
+  }
+  /** And drawn back into it as it comes back: the dust it was, quick. */
+  function dustIn(h, dt) {
+    const n = 46 * h.crumble * dt * (grade?.name === 'low' ? 0.5 : 1);
+    for (let q = Math.floor(n) + (Math.random() < n % 1 ? 1 : 0); q > 0; q--) {
+      const p = tmp.copy(h.piece.userData.joints[h.joints[Math.floor(Math.random() * h.joints.length)]]).applyMatrix4(h.M);
+      const o = tmp2.set(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).normalize().multiplyScalar(0.8 + 1.6 * Math.random()), T = 0.2 + 0.12 * Math.random();
+      fx.spawn({ kind: 4, x: p.x + o.x, y: p.y + o.y, z: p.z + o.z, vx: -o.x / T, vy: -o.y / T, vz: -o.z / T, life: T, size: [0.07, 0.03], colour: [0.025, 0.02, 0.026], rot: Math.random() * TAU, spin: rnd(6) });
+    }
+  }
+  /** The pieces, a frame at a time: out, slower and slower; at rest; back, quicker and quicker; and on him. */
   function sunderFrame(dt) {
     const S2 = sundered;
     S2.t += dt * (1 + 0.45 * (S2.quick ?? 0));
-    const g = ground, MEND_AT = S2.mendAt ?? 1.75, MENDED = S2.mended ?? 3.25;
-    const lives = S2.halves.some((h) => h.live), u = clamp((S2.t - MEND_AT) / (MENDED - MEND_AT), 0, 1);
-    S2.u = u;
-    if (S2.t >= MEND_AT && S2.mendFrom < 0) gather();
-    // (with no part of him still him: the greatest of them lies where it lay until the rest have come to it, and
-    // then stands up where he was cut; and if that was in the air, down on the ground under it)
-    if (S2.t >= MEND_AT && !lives) {
-      const A = S2.to, up = ease((u - 0.6) / 0.4);
-      A.Q.copy(A.Q0).slerp(Q0.identity(), up);
-      A.P.copy(A.P0).multiplyScalar(1 - up); A.P.y += (S2.drop ?? 0) * up + (A.stands ? 0 : Math.sin(Math.PI * up) * Math.min(1.2, 0.3 + 0.1 * A.P0.length()));
-      place(A);
-    }
+    const L = liveHalf();
+    let sum = 0, n = 0, eMax = 0;
     for (const h of S2.halves) {
-      // (the part that is still him: where he is; and he is up off what is left of his legs before they come to him)
-      if (h.live) { h.grow = 0; stumpWant = (h.sink ?? 0) * (1 - ease(u / 0.4)); placeLive(h); continue; }
-      // (put together about a part of him that is still him: once he has moved, this frame: `rejoin`)
-      if (S2.t >= MEND_AT && lives) continue;
-      if (S2.t < MEND_AT) {
-        if (h.slip) { h.P.copy(h.slip).multiplyScalar(ease(S2.t / 0.45)); place(h); }
-        else if (!h.stands) {
-          // falling: as a body falls, turning, until it lies on the ground
-          h.v.y -= 16 * dt;
-          h.P.addScaledVector(h.v, dt);
-          // (and none of him goes out of sight of where he was cut)
-          { const far = Math.hypot(h.P.x, h.P.z), most = 24; if (far > most) { h.P.x *= most / far; h.P.z *= most / far; h.v.x *= 0.2; h.v.z *= 0.2; } }
-          const wl = h.w.length(); if (wl > 1e-4) h.Q.premultiply(Q0.setFromAxisAngle(tmp.copy(h.w).divideScalar(wl), wl * dt));
-          place(h);
-          let low = Infinity, lx = 0, lz = 0;
-          for (const i of h.joints) { const p = tmp2.copy(h.piece.userData.joints[i]).applyMatrix4(h.M); const gy = g(p.x, p.z); if (p.y - gy < low) { low = p.y - gy; lx = p.x; lz = p.z; } }
-          const lie = 0.38;
-          if (low < lie) {
-            h.P.y += lie - low;
-            if (h.v.y < -2 && h.rest < 1) { h.rest = 1; if (!S2.shred) { say('land', { p: V(lx, g(lx, lz), lz), big: 0.5 }); burstAt(V(lx, g(lx, lz), lz), 0.35); shake = Math.max(shake, 0.4); } else if (Math.random() < 0.35) say('land', { p: V(lx, g(lx, lz), lz), big: 0.25 }); }
-            h.v.y = Math.max(0, h.v.y) * 0.2; h.v.x *= Math.exp(-dt * 7); h.v.z *= Math.exp(-dt * 7); h.w.multiplyScalar(Math.exp(-dt * 5));
-            place(h);
-          }
-        } else place(h);
-        // (a little dark welling out of the cut all the while)
-        if (Math.random() < 14 * dt) { const p = tmp.copy(S2.at).applyMatrix4(h.M ?? M4.identity()); fx.spawn({ kind: 4, x: p.x + rnd(0.5), y: p.y, z: p.z + rnd(0.5), vx: rnd(0.4), vy: -0.5, vz: rnd(0.4), life: 1.2, size: [0.05, 0.04], colour: [0.012, 0.01, 0.018], grav: -6, drag: 0.5 }); }
-      } else if (h !== S2.to) {
-        // (it comes to the greatest of them, and lies against it as it was before it was cut from it; and goes with it)
-        const A = S2.to, [e, ep, er] = comes(h, u);
-        Pt.copy(h.C).applyMatrix4(A.M).sub(h.C);
-        if (h.arc < 0) h.arc = Math.min(1.8, 0.35 + 0.12 * Pt.distanceTo(h.P0));
-        h.P.copy(h.P0).lerp(Pt, ep); h.P.y += Math.sin(Math.PI * e) * (1 - 0.5 * e) * h.arc;
-        h.Q.copy(h.Q0).slerp(A.Q, er);
-        place(h);
-        threads(h, e, dt, tmp3.copy(h.edge).applyMatrix4(A.M).clone());
-        if (e >= 1 && !h.on) { h.on = true; joined(h, false); }
+      // (the part that is still him, and what goes round Blue: theirs to place)
+      if (h.live || h.orbit) continue;
+      n++;
+      if (h.back < 0) {
+        const tau = S2.t - h.t0;
+        if (tau < h.out) {
+          goneOut(h, tau); place(h);
+          if (h.crumble && dt > 0) dustOff(h, dt);
+          // (a little dark welling out of where it was cut, all the while)
+          if (Math.random() < 10 * dt) { const p = tmp.copy(h.root ?? h.C).applyMatrix4(h.M); fx.spawn({ kind: 4, x: p.x + rnd(0.4), y: p.y, z: p.z + rnd(0.4), vx: rnd(0.3), vy: -0.2, vz: rnd(0.3), life: 1.1, size: [0.05, 0.04], colour: [0.012, 0.01, 0.018], grav: -1.5, drag: 1.2 }); }
+        } else {
+          // (stopped, it hangs where it is; and, unless it is held there (the Shrine still cutting), it turns back)
+          if (!h.stopped) { h.stopped = true; goneOut(h, h.out); h.v.set(0, 0, 0); place(h); }
+          if (!S2.hold && tau >= h.out + HANG) { h.back = S2.t; homeSetup(h); }
+        }
+        continue;
       }
+      const e = clamp((S2.t - h.back) / h.out, 0, 1);
+      sum += e; if (e < 1) eMax = Math.max(eMax, e);
+      if (h.crumble && e < 1 && dt > 0) dustIn(h, dt);
+      // (with a part of him still him, `rejoin` brings it, once he has moved this frame)
+      if (!L) homeFree(h, e, dt);
     }
-    if (S2.t >= MEND_AT && !S2.wasMend) { S2.wasMend = true; say('mend', { p: S2.at.clone(), big: 0.9 }); say('notch', { p: me.pos }); }
-    // the seam: alight as the halves meet, brightest as they close
-    S2.seamK.value = S2.t < MEND_AT ? 0 : smooth(S2.t, MEND_AT + 0.27 * (MENDED - MEND_AT), MENDED - 0.1 * (MENDED - MEND_AT)) * (1 - smooth(S2.t, MENDED - 0.05, MENDED + 0.2));
-    if (S2.t >= MENDED) whole();
+    S2.u = n ? sum / n : 1;
+    // (the part that is still him: where he is; and he is up off what is left of his legs before they come to him)
+    for (const h of S2.halves) if (h.live) { h.grow = 0; stumpWant = (h.sink ?? 0) * (1 - ease(S2.u / 0.4)); placeLive(h); }
+    // the seam: alight as the pieces come, brightest as they close
+    S2.seamK.value = eMax > 0 ? smooth(eMax, 0.3, 0.92) : 0;
+    if (S2.halves.every((h) => h.live || h.on)) whole();
   }
   /** Where a half is now, from how far it has gone and how it has turned about its middle. */
   function place(h) {
@@ -1228,8 +1255,9 @@ function createShikigami({ air, world, ruin, fx, fire, scene, camera, walker, en
     h.piece.matrixWorld.copy(h.M);
     // (what it is cut off by, and its seam, go with it)
     const pls = h.piece.material.clippingPlanes, bases = h.bases ?? [h.base];
-    for (let i = 0; i < bases.length; i++) pls[i].copy(bases[i]).applyMatrix4(h.M);
-    if (!h.bases && bases.length) h.seam.v.set(pls[0].normal.x, pls[0].normal.y, pls[0].normal.z, pls[0].constant);
+    for (let i = 0; i < bases.length; i++) if (bases[i]) pls[i].copy(bases[i]).applyMatrix4(h.M);
+    if (h.seamLocal) { plSeam.copy(h.seamLocal).applyMatrix4(h.M); h.seam.v.set(plSeam.normal.x, plSeam.normal.y, plSeam.normal.z, plSeam.constant); }
+    else if (!h.bases && bases.length && bases[0]) h.seam.v.set(pls[0].normal.x, pls[0].normal.y, pls[0].normal.z, pls[0].constant);
   }
   /** Whole again: the halves gone, he as he was, a thread of gold where he was cut, closing. */
   function whole() {
@@ -1237,8 +1265,8 @@ function createShikigami({ air, world, ruin, fx, fire, scene, camera, walker, en
     stumpWant = 0;
     for (const h of S2.halves) { scene.remove(h.piece); h.piece.userData.dispose(); h.skel?.dispose(); h.own?.dispose(); }
     S2.skel?.dispose(); S2.skel = null;
-    const scarred = (S2.scars?.size ?? 0) > 0; S2.scars = null; S2.to = null; S2.u = 0;
-    S2.halves = []; S2.on = false; S2.wasMend = false; S2.seamK.value = 0; S2.shred = false; S2.mendAt = S2.mended = undefined;
+    const scarred = (S2.scars?.size ?? 0) > 0; S2.scars = null; S2.u = 0; S2.hold = false;
+    S2.halves = []; S2.on = false; S2.wasMend = false; S2.seamK.value = 0; S2.shred = false;
     // (put together under where he was cut, if that was in the air: he stands there)
     if (S2.drop) { rootY = ground(me.pos.x, me.pos.z); for (const f of feet) { f.at.copy(me.pos).addScaledVector(left(V()), f.k * 0.16 * S); f.at.y = ground(f.at.x, f.at.z); f.t = 1; f.pitch = 0; } }
     S2.drop = 0; if (!lived) { wasAt.set(me.pos.x, rootY, me.pos.z); going.set(0, 0, 0); }
@@ -1247,7 +1275,296 @@ function createShikigami({ air, world, ruin, fx, fire, scene, camera, walker, en
       if (S2.rest && !scarred) woundAt(S2.rest.n, S2.rest.d, S2.rest.c, 3, 0.55 * (1 + adapt.level('slash')), 0.15, 1);
       adaptBand = FRONT; adaptPow = Math.max(adaptPow, 0.7);
     }
-    white = Math.max(white, 0.15); shake = Math.max(shake, 0.5);
+    if (!S2.quiet) { white = Math.max(white, 0.15); shake = Math.max(shake, 0.5); }
+    S2.quiet = false;
+  }
+
+  // ===================================================================================== what Limitless does to his body
+  // Each of its five uses does its own thing to him, his body and not only his life ("adapte les dégats visuels à
+  // mahoraga aussi", 2026-12-06), and every piece of him it takes off goes by the law of his pieces:
+  //   Red clicked (`redshot`): one part of him (an arm with its shoulder, a leg) is sent flying the way the shot went.
+  //   Red held and let go (`red`): he is cut up, the more and the further thrown the more it was charged; at its
+  //     greatest all of him, eleven pieces, crumbling to dust as they go, the dust hanging in the air, slow; and he is
+  //     put back very fast, the dust drawn back into him. How charged it was is read from what it dealt him (18 to 96
+  //     of the spell's, times ten, less the further off he was): `RED_GRADES`.
+  //   Blue held (`blue`): parts of him are torn off as Blue draws him, and go round it as what it has torn up goes
+  //     round it (ruin.js `orbit`: from one and a half to four of its widths out, the nearer in the faster); let go,
+  //     they are thrown out from it, and come back.
+  //   Blue clicked (`lapse`): one part of him is drawn toward whoever cast it, and torn off.
+  //   The two made one (`nuke`): erased. What of him is inside the ball is not there, no pieces, no dust; when it has
+  //     gone he comes back from the edge of what is left of him (from his far side, if nothing is), quicker and quicker.
+  // What he has learned of each counts as it does for the Cleave (`grave`): learned well, fewer parts and thrown less
+  // far, a smaller bite of him erased; learned through, a scratch.
+  const LIMITLESS = new Set(['redshot', 'red', 'lapse', 'nuke']);
+  /** His parts, by their bones (mahoraga-body.js PART_BITS): whole limbs, and, for Red at its greatest, each in two. */
+  const PART = {
+    armR: ['RClav', 'RArm', 'RFore', 'RHand', 'RHandEnd'], armL: ['LClav', 'LArm', 'LFore', 'LHand', 'LHandEnd'],
+    legR: ['RUpLeg', 'RLeg', 'RFoot', 'RToe', 'RToeEnd'], legL: ['LUpLeg', 'LLeg', 'LFoot', 'LToe', 'LToeEnd'], head: ['Neck', 'Head', 'HeadEnd'],
+    upR: ['RClav', 'RArm'], foreR: ['RFore', 'RHand', 'RHandEnd'], upL: ['LClav', 'LArm'], foreL: ['LFore', 'LHand', 'LHandEnd'],
+    thighR: ['RUpLeg'], shinR: ['RLeg', 'RFoot', 'RToe', 'RToeEnd'], thighL: ['LUpLeg'], shinL: ['LLeg', 'LFoot', 'LToe', 'LToeEnd'],
+    chest: ['Chest', 'Upper'], hips: ['Hips', 'Spine'],
+  };
+  const LIMBS = ['armR', 'armL', 'legR', 'legL'], ALL_OF_HIM = ['foreR', 'upR', 'foreL', 'upL', 'shinR', 'thighR', 'shinL', 'thighL', 'head', 'chest', 'hips'];
+  // (Red clicked: how hard the part is sent (m/s), and its way out; Blue clicked: its way out, and at the most how far toward whoever cast it)
+  const SHOT_THROW = 30, SHOT_OUT = 1.0, LAPSE_OUT = 0.75, LAPSE_FAR = 16;
+  // (Red held, by how charged it was, from 0 to 1: from what charge, how many parts, how hard (m/s), the way out (s),
+  // how much they crumble. A light charge throws a couple of parts a little way; the greatest takes all of him apart)
+  const RED_GRADES = [
+    { at: 0, n: 2, speed: 16, out: 0.5, crumble: 0.3 },
+    { at: 0.34, n: 4, speed: 20, out: 0.55, crumble: 0.6 },
+    { at: 0.7, n: 99, speed: 16, out: 0.62, crumble: 0.9 },
+  ];
+  // (Blue held: a part torn off every so often while he is near it (s, at its least); their way out when it ends; how
+  // long the erased take to come back once the ball has gone; and below what `grave` a use only scratches him)
+  const BLUE_EVERY = 0.3, BLUE_OUT = 0.9, ERASE_BACK = 1.1, SCRATCH = 0.2;
+  const wayOf = { kind: '', t: -9, d: V() };
+  let lapseT = 0, blueK = 0, blueFor = 0, blueWas = false, blueTorn = 0, blueNext = 0;
+  const blueP = V();
+  const erase = { on: false, told: 0, off: V(), Rt: 0, R: 0, back: -1, from: 0, depth: 1e3, all: false, near: 0, far: 0 };
+  // (how near to C, and how far from it, the nearest and the furthest of him are: his ends, his trunk, and his wheel; less and more how thick he is)
+  const ERASE_BY = ['HeadEnd', 'Head', 'Chest', 'Hips', 'LHandEnd', 'RHandEnd', 'LFore', 'RFore', 'LToeEnd', 'RToeEnd', 'LLeg', 'RLeg'], eraseP = V();
+  function eraseSpan(C) {
+    let lo = Infinity, hi = 0;
+    for (const nm of ERASE_BY) { const d = body.at(nm, eraseP).distanceTo(C); if (d < lo) lo = d; if (d > hi) hi = d; }
+    if (body.wheel.visible) { body.wheel.getWorldPosition(eraseP); hi = Math.max(hi, eraseP.distanceTo(C) + 1.2); }
+    erase.near = Math.max(0, lo - 0.18 * S); erase.far = hi + 0.18 * S;
+  }
+  /** Where whoever cast at him is (a point), or before him if none can be told. */
+  function casterAt(out) { const c = wild ? (player?.pos ?? target()?.p) : target()?.p; return c ? out.copy(c) : fwd(out).multiplyScalar(10).add(me.pos); }
+  /** The way a blow of this kind went (flat), from its knock if it came with one just now; else from whoever cast it, out through him. */
+  function wayFor(kind, out) {
+    if (wayOf.kind === kind && air.uniforms.uNow.value - wayOf.t < 0.4) return out.copy(wayOf.d);
+    casterAt(out); out.set(me.pos.x - out.x, 0, me.pos.z - out.z);
+    return out.lengthSq() > 1e-4 ? out.normalize() : fwd(out).negate();
+  }
+  /** Of the part named, the joints he still has of it. */
+  function partLeft(name) {
+    const L = liveHalf(), idx = PART[name].map((nm) => body.joints.indexOf(nm));
+    return sundered.on ? (L ? idx.filter((i) => L.joints.includes(i)) : []) : idx;
+  }
+  /** Of the parts named that he still has, the `n` lying most toward `toward` (a way, from his middle); not quite always the same. */
+  function pickParts(names, toward, n) {
+    const mid = V(me.pos.x, me.pos.y + me.height * 0.5, me.pos.z);
+    return names.filter((nm) => partLeft(nm).length).map((nm) => { const p = body.at(PART[nm][Math.min(1, PART[nm].length - 1)], V()).sub(mid); return [nm, p.normalize().dot(toward) + Math.random() * 0.5]; })
+      .sort((a, b) => b[1] - a[1]).slice(0, n).map((x) => x[0]);
+  }
+  /** Out from his middle to a piece (flat), so long. */
+  const outOf = (h, k, out) => { out.set(h.C.x - me.pos.x, 0, h.C.z - me.pos.z); return out.lengthSq() > 1e-4 ? out.normalize().multiplyScalar(k) : out.set(0, 0, 0); };
+  const spinAbout = (way, k, out) => { out.crossVectors(V(0, 1, 0), way); if (out.lengthSq() < 0.05) out.set(1, 0, 0); return out.normalize().multiplyScalar(k).add(tmp3.set(rnd(1), rnd(1), rnd(1))); };
+  /** Learned through: the part only scratched, where it was struck. */
+  function scratchOn(name, way) {
+    const p = body.at(PART[name][Math.min(1, PART[name].length - 1)], V()), n = V().crossVectors(way, V(0, 1, 0)); if (n.lengthSq() < 1e-4) n.set(1, 0, 0);
+    const on = onHim(n.normalize(), p); woundAt(on.n, on.d, on.c, 0.22, 0.9, 0.7, 0.5);
+    chips(p, tmp3.copy(way).negate(), 5, false);
+    say('deflect', { p });
+  }
+  /**
+   * Parts of him torn off whole (`names`, of PART), each sent off as `how(h)` says ({ v, w, out, crumble }); `all`:
+   * with nothing left of him that is still him (every part of him named). The rest of him goes on, drawn without them,
+   * with what limbs he has left. Says the pieces made.
+   */
+  function tearOff(names, how, all = false) {
+    if (!body || (sundered.on && !liveHalf())) return [];
+    body.root.updateMatrixWorld(true);
+    let L = liveHalf();
+    if (!sundered.on) {
+      sundered.halves = [];
+      Object.assign(sundered, { on: true, t: 0, mendFrom: -1, rest: null, quick: 0, wasMend: false, shred: false, hold: false, drop: 0, scars: new Set(), grave: 1, quiet: true });
+      sundered.seamK.value = 0; sundered.at.copy(me.pos).setY(me.pos.y + me.height * 0.5);
+      if (!all) {
+        // (what is still him: himself, drawn by his own bones, less what is torn off him)
+        const seam = { v: new THREE.Vector4(0, 1, 0, 1e9), k: sundered.seamK };
+        const piece = body.piece([], seam, true, body.skeleton, { off: 0, only: 0 });
+        scene.add(piece);
+        L = { piece, bases: [], seam, joints: body.joints.map((_, i) => i), C: V(), P: V(), Q: new THREE.Quaternion(), v: V(), w: V(), stands: true, P0: V(), Q0: new THREE.Quaternion(), rest: 0, live: true, pins: [], sink: 0 };
+        sundered.halves.push(L);
+      } else {
+        const inAir = Boolean(air2) || aloft || rootY - ground(me.pos.x, me.pos.z) > 0.8;
+        sundered.drop = inAir ? ground(me.pos.x, me.pos.z) - rootY : 0;
+        act = null; air2 = null; aloft = false; slide.on = false; letGo(); dropJuggle(); vel.set(0, 0, 0); going.set(0, 0, 0);
+      }
+      body.mesh.visible = false;
+    }
+    const skel = body.freeze(), J = skel.joints, made = [];
+    for (const name of names) {
+      if (sundered.halves.length >= PARTS_MOST) break;
+      const idx = PART[name].map((nm) => body.joints.indexOf(nm)).filter((i) => !L || L.joints.includes(i));
+      if (!idx.length) continue;
+      const mask = idx.reduce((m, i) => m | (1 << i), 0), par = body.parents[idx[0]];
+      const bases = L ? L.piece.material.clippingPlanes.slice(0, L.pins.length).map((q) => q.clone()) : [];
+      // (its seam: across where it was joined to him, the way out along it)
+      const root = J[idx[0]].clone(), n0 = root.clone().sub(par >= 0 ? J[par] : V(root.x, root.y - 1, root.z)); if (n0.lengthSq() < 1e-6) n0.set(0, 1, 0);
+      const seamLocal = new THREE.Plane().setFromNormalAndCoplanarPoint(n0.normalize(), root);
+      const seam = { v: new THREE.Vector4(), k: sundered.seamK };
+      const piece = body.piece(bases, seam, false, skel, { off: 0, only: mask });
+      scene.add(piece);
+      const C = V(); for (const i of idx) C.add(J[i]); C.divideScalar(idx.length);
+      const h = { piece, bases, seam, seamLocal, joints: idx, C, P: V(), Q: new THREE.Quaternion(), v: V(), w: V(), stands: false, P0: V(), Q0: new THREE.Quaternion(), rest: 0, skel, part: name, root };
+      if (L) { h.by = heldBy(body.joints[Math.max(0, par)]); L.piece.userData.part.uPartOff.value |= mask; L.joints = L.joints.filter((i) => !idx.includes(i)); }
+      place(h); sundered.halves.push(h);
+      const o = how(h);
+      sendOff(h, o.v, o.w, o.out); h.crumble = o.crumble ?? 0;
+      // (where it comes off him: red, and dark, out of it)
+      for (let i = 0; i < 10; i++) fx.spawn({ kind: 4, x: root.x + rnd(0.3), y: root.y + rnd(0.3), z: root.z + rnd(0.3), vx: o.v.x * 0.3 + rnd(2), vy: 1 + Math.random() * 2.5, vz: o.v.z * 0.3 + rnd(2), life: 0.8 + 0.6 * Math.random(), size: [0.05 + 0.07 * Math.random(), 0.04], colour: [0.012, 0.01, 0.018], grav: -10, drag: 0.5, rot: Math.random() * TAU, spin: rnd(8) });
+      made.push(h);
+    }
+    if (!made.length) skel.dispose();
+    if (L) {
+      const feet2 = ['LFoot', 'RFoot'].map((nm) => body.joints.indexOf(nm));
+      if (!feet2.some((f) => L.joints.includes(f))) L.sink = Math.min(L.sink ?? 0, -0.4 * me.height);
+      if (!made.length && L.joints.length === body.joints.length) { whole(); return []; }
+      placeLive(L);
+      lostIt();
+    }
+    return made;
+  }
+  /** A part of him taken by Red and sent flying: it is that part that is thrown, not he ("le clic normal de rouge envoie valser qu'une partie de mahoraga"): the throw its knock began this very frame is let go, and he is rocked where he stands. */
+  function notThrown() { if (act?.kind === 'thrown' && air2 && air2.t < 0.05 && liveHalf()) { air2 = null; act = null; aloft = false; begin('stagger', { heavy: false }); } }
+  /** Red clicked: one part of him sent flying the way the shot went. */
+  function shotOff() {
+    const g = grave('redshot'), way = wayFor('redshot', V());
+    const [name] = pickParts(LIMBS, tmp.copy(way).negate(), 1);
+    if (!name) return;
+    if (g < SCRATCH) { scratchOn(name, way); return; }
+    if (tearOff([name], (h) => ({ v: way.clone().multiplyScalar((SHOT_THROW * g + 2) * (0.85 + 0.3 * Math.random())).add(outOf(h, 2.5 * g, V())).setY(2 + 2.5 * Math.random() * g), w: spinAbout(way, 5 + 3 * Math.random(), V()), out: SHOT_OUT })).length) notThrown();
+    say('sever', { p: me.pos.clone() });
+  }
+  /** Red held and let go: cut up, by how charged it was (from what it dealt: `raw`), and to dust at its greatest. */
+  function redApart(raw) {
+    const q = clamp((raw - 110) / 850, 0, 1), g = grave('red'), way = wayFor('red', V());
+    let G = RED_GRADES.filter((r) => q >= r.at).pop();
+    if (g < 0.75 && G === RED_GRADES[2]) G = RED_GRADES[1];
+    const mid = V(me.pos.x, me.pos.y + me.height * 0.5, me.pos.z);
+    // (the dust of him at the instant: out of where it struck him, hanging, slow)
+    const nd = Math.round((10 + 30 * q) * g * (grade?.name === 'low' ? 0.5 : 1));
+    for (let i = 0; i < nd; i++) { const a = Math.random() * TAU, sp = 0.6 + 2.2 * Math.random(); fx.spawn({ kind: 2, x: mid.x + rnd(1.2), y: mid.y + rnd(1.6), z: mid.z + rnd(1.2), vx: way.x * sp * 1.5 + Math.cos(a) * sp * 0.6, vy: rnd(0.8), vz: way.z * sp * 1.5 + Math.sin(a) * sp * 0.6, life: 1.8 + Math.random(), size: [0.8, 2.6], colour: [0.11, 0.095, 0.1], alpha: 0.24, drag: 1.3, grav: 0.03, spin: rnd(1) }); }
+    if (g < SCRATCH) { for (const nm of pickParts(LIMBS, tmp.copy(way).negate(), 2)) scratchOn(nm, way); return; }
+    const speed = G.speed * (0.75 + 0.45 * q) * g, crumble = G.crumble * (0.6 + 0.4 * q);
+    const how = (h) => ({ v: way.clone().multiplyScalar(speed * (0.65 + 0.55 * Math.random())).add(outOf(h, speed * 0.5, V())).setY(2 + 3 * Math.random() + 3 * q), w: V(rnd(6), rnd(6), rnd(6)), out: G.out, crumble });
+    // (struck again while all of him is in pieces: what is still going out, or hanging, is sent out anew from where it is)
+    if (sundered.on && !liveHalf()) {
+      for (const h of sundered.halves) if (!h.live && !h.orbit && h.back < 0) { const o = how(h); sendOff(h, o.v.add(h.v), o.w, G.out); h.crumble = Math.max(h.crumble ?? 0, crumble); }
+      return;
+    }
+    if (G.n >= 99 && !sundered.on) tearOff(ALL_OF_HIM, how, true);
+    else if (tearOff(pickParts([...LIMBS, 'head'], tmp.copy(way).negate(), G.n >= 99 ? 5 : Math.max(1, Math.round(G.n * Math.sqrt(g)))), how).length) notThrown();
+    say('sever', { p: mid });
+  }
+  /** Blue clicked: one part of him drawn toward whoever cast it, and torn off. */
+  function lapseOff() {
+    if (lapseT > 0) return;
+    lapseT = 0.45;
+    const g = grave('lapse'), c = casterAt(V()), mid = V(me.pos.x, me.pos.y + me.height * 0.5, me.pos.z), to = V(c.x - mid.x, 0, c.z - mid.z);
+    if (to.lengthSq() < 1e-4) fwd(to); to.normalize();
+    const [name] = pickParts([...LIMBS, 'head'], to, 1);
+    if (!name) return;
+    if (g < SCRATCH) { scratchOn(name, tmp.copy(to).negate()); return; }
+    tearOff([name], (h) => { const w = V(c.x, c.y + 1.4, c.z).sub(h.C), far = w.length() || 1, D = Math.min(LAPSE_FAR, far * 0.8) * g; return { v: w.multiplyScalar((2 * D) / LAPSE_OUT / far), w: spinAbout(to, 4, V()), out: LAPSE_OUT }; });
+    // (the blue it is drawn by, from where it comes off him toward them)
+    for (let i = 0; i < 26; i++) { const p = tmp.copy(mid).add(tmp2.set(rnd(1), rnd(1.4), rnd(1))), sp = 8 + 10 * Math.random(); fx.spawn({ kind: 3, x: p.x, y: p.y, z: p.z, vx: to.x * sp, vy: rnd(1), vz: to.z * sp, life: 0.25 + 0.2 * Math.random(), size: [0.1, 0.02], colour: Math.random() < 0.5 ? [0.3, 0.6, 1] : [0.85, 0.94, 1] }); }
+    say('sever', { p: mid });
+  }
+  /** Blue held, each frame: parts of him torn off and taken round it; let go of, thrown out from it, and back by the law of his pieces. */
+  function blueFrame(dt, realDt) {
+    blueFor = Math.max(0, blueFor - realDt);
+    const on = blueFor > 0 && blueK > 0 && me.alive && (phase === 'fight' || phase === 'ally') && body;
+    const R = lerp(2.2, 3.8, blueK), base = R * 1.4;
+    if (on) {
+      blueWas = true;
+      const g = grave('blue'), mid = V(me.pos.x, me.pos.y + me.height * 0.5, me.pos.z);
+      blueNext -= dt;
+      if (dt > 0 && blueNext <= 0 && g >= SCRATCH && mid.distanceTo(blueP) < R + 7 + 5 * blueK && blueTorn < Math.ceil(5 * g) && !seizedBy && !clutched && !caught && !juggle.who) {
+        blueNext = BLUE_EVERY / (0.6 + blueK);
+        const [name] = pickParts([...LIMBS, 'head'], tmp.copy(blueP).sub(mid).setY(0).normalize(), 1);
+        if (name) { for (const h of tearOff([name], () => ({ v: V(), w: V(), out: BLUE_OUT }))) startOrbit(h); blueTorn++; say('sever', { p: mid }); }
+      }
+      // (and whatever of him is off him already and near it, going out or hanging, is taken round it too)
+      if (sundered.on) for (const h of sundered.halves) if (!h.live && !h.orbit && h.back < 0 && tmp2.copy(h.C).add(h.P).distanceTo(blueP) < base * 4.5) startOrbit(h);
+      if (sundered.on && dt > 0) for (const h of sundered.halves) if (h.orbit) roundBlue(h, dt, base);
+      return;
+    }
+    if (!blueWas) return;
+    blueWas = false; blueTorn = 0;
+    // (let go of: out from it as it shuts, as fast as they went round, and back)
+    for (const h of sundered.halves) {
+      if (!h.orbit) continue;
+      const v = h.v.clone().add(tmp.copy(h.C).add(h.P).sub(blueP).setY(0).normalize().multiplyScalar(5)); v.y += 1.5;
+      if (v.length() > 24) v.setLength(24);
+      sendOff(h, v, tmp2.copy(h.orbit.ax).multiplyScalar(h.orbit.spin), BLUE_OUT);
+    }
+  }
+  /** A piece of him taken round Blue (as ruin.js takes what it tears up): so far out, at so high, turning so. */
+  function startOrbit(h) {
+    const c = V().copy(h.C).add(h.P);
+    h.orbit = { t: 0, rho: 1.5 + 2.5 * Math.random() ** 1.4, ang: Math.atan2(c.z - blueP.z, c.x - blueP.x), hh: (Math.random() - 0.5) * 0.6, T: 0.9 + 0.6 * Math.random(), from: c, Q0: h.Q.clone(), ax: V(rnd(1), rnd(1), rnd(1)).normalize(), spin: 1.5 + 2.5 * Math.random() };
+    h.back = -1; h.stopped = false; h.on = false;
+  }
+  function roundBlue(h, dt, base) {
+    const o = h.orbit;
+    o.t += dt; o.ang += (dt * 3.2) / o.rho ** 1.5;
+    const r = base * o.rho, e = Math.min(1, o.t / o.T), ez = e * e * (3 - 2 * e);
+    Pt2.set(blueP.x + Math.cos(o.ang) * r, blueP.y + o.hh * base, blueP.z + Math.sin(o.ang) * r);
+    const was = tmp3.copy(h.P);
+    h.P.copy(o.from).lerp(Pt2, ez).sub(h.C);
+    h.v.copy(h.P).sub(was).divideScalar(dt);
+    h.Q.copy(o.Q0).premultiply(Qa.setFromAxisAngle(o.ax, o.spin * o.t));
+    place(h);
+  }
+  /** The two made one about C, so great (r): what of him is within it is not there. */
+  function erasing(C, r) {
+    // (brought down by it, he is erased all the same as he falls, and comes back out of it falling)
+    if (!body || (phase !== 'fight' && phase !== 'ally' && phase !== 'fall')) return;
+    const off = V().copy(C).sub(me.pos);
+    if (!erase.on || erase.back >= 0) { eraseSpan(C); if (r <= erase.near) return; startErase(off, r); }
+    erase.Rt = r; erase.told = Math.max(erase.told, 0.15);
+  }
+  function startErase(off, r) {
+    const g = grave('nuke');
+    if (!erase.on) erase.R = 0;
+    erase.on = true; erase.back = -1; erase.off.copy(off); erase.Rt = r;
+    // (how deep into him it may eat, by what he has learned of it: all of him, not learned; a bite; a scratch)
+    erase.depth = g >= 0.999 ? 1e3 : g * me.height * 1.3;
+    say('sever', { p: me.pos.clone() });
+  }
+  /** Each frame: what of him is erased (it only grows while the ball stands); and once it has gone, back out of the edge of what is left, quicker and quicker. */
+  function eraseFrame(dt) {
+    if (!body) return;
+    const U2 = body.own.uErase.value;
+    if (!erase.on) { if (U2.w !== 0) U2.w = 0; erase.all = false; return; }
+    erase.told -= dt;
+    eraseSpan(tmp2.copy(me.pos).add(erase.off));
+    const near = erase.near, far = erase.far;
+    if (erase.back < 0) {
+      erase.R = Math.max(erase.R, Math.min(erase.Rt, near + erase.depth));
+      // (back out of the edge of what is left of him: from the furthest of him, at once, if nothing is)
+      if (erase.told <= 0) { erase.back = 0; erase.from = Math.min(erase.R, far); say('mend', { p: me.pos.clone(), big: 0.8 }); }
+    } else {
+      erase.back += dt; const e = clamp(erase.back / ERASE_BACK, 0, 1);
+      erase.R = lerp(erase.from, Math.max(0, near - 0.4), e * e);
+      if (e >= 1) { erase.on = false; erase.R = 0; erase.back = -1; }
+    }
+    const was = erase.all;
+    // (all of him gone: nothing of him does anything until something of him is back)
+    erase.all = erase.on && erase.R >= far;
+    if (erase.all && !was && !air2 && !aloft) { act = null; slide.on = false; letGo(); dropJuggle(); vel.set(0, 0, 0); }
+    U2.set(me.pos.x + erase.off.x, me.pos.y + erase.off.y, me.pos.z + erase.off.z, erase.on && erase.R > near ? erase.R : 0);
+    body.own.uEraseK.value = erase.back >= 0 ? 1 : 0.3;
+  }
+  /** Whoever cast the two made one at him and no ball was told (the rival's): one that takes all of him, from their side, as long as theirs stands. */
+  function eraseFallback() {
+    const c = casterAt(V()), to = V(c.x - me.pos.x, 0, c.z - me.pos.z); if (to.lengthSq() < 1e-4) fwd(to); to.normalize();
+    startErase(to.multiplyScalar(me.height * 0.8).setY(me.height * 0.5), me.height * 1.7);
+    erase.told = 1.6;
+  }
+  /** What one of Limitless's uses does to his body (`raw`: what it dealt, before he resists it; a knock deals nothing and says the way). */
+  function limbs(kind, h, raw) {
+    if (h.dir) { wayOf.kind = kind; wayOf.t = air.uniforms.uNow.value; wayOf.d.set(h.dir.x, 0, h.dir.z); if (wayOf.d.lengthSq() > 1e-4) wayOf.d.normalize(); }
+    if (!body || !me.alive || (phase !== 'fight' && phase !== 'ally') || seizedBy || clutched || caught || juggle.who) return;
+    if (kind === 'lapse') lapseOff();
+    else if (raw <= 0) return;
+    else if (kind === 'redshot') shotOff();
+    else if (kind === 'red') redApart(raw);
+    else if (kind === 'nuke' && !erase.on) eraseFallback();
   }
   function unsunder() { if (sundered.on) whole(); }
 
@@ -1400,6 +1717,7 @@ function createShikigami({ air, world, ruin, fx, fire, scene, camera, walker, en
       leapTo(tmp3.copy(me.pos).addScaledVector(h.dir ?? fwd(), 4 + h.lift), 0.5 + 0.1 * h.lift, 'thrown');
     }
     if (dealt > 30) say('hurt', { p: me.pos, kind, big: Math.min(1, dealt / 600) });
+    if (LIMITLESS.has(kind) && life > 0) limbs(kind, h, raw);
     // (what hurt him badly, and that he has not learned to stand against, rocks him)
     if (dealt > 240 && !unshaken && !march.on && adapt.level(kind) < 2 && (!act || !['leap', 'stagger', 'thrown', 'aerial'].includes(act.kind))) begin('stagger', { heavy: dealt > 700 });
     // (the world held a moment at a great blow: one of whoever plays'. Struck so by another, it only shakes, the less the further off)
@@ -3602,7 +3920,7 @@ function createShikigami({ air, world, ruin, fx, fire, scene, camera, walker, en
     /** (his mind his own, but no blow run on into another) */
     set single(v) { stillChain = Boolean(v); },
     get rushing() { return rush.on; },
-    get trace() { return { act: act?.kind ?? '', u: act ? act.t / act.dur : 0, st: act?.st ?? '', k: act?.k ?? 0, n: act?.n ?? 0, tempo: act?.tempo ?? 1, aloft, juggle: Boolean(juggle.who), x: me.pos.x, y: rootY, z: me.pos.z, yaw, going: going.length(), ghosts: ghosts.filter((g) => g.visible).length, waves: waves.filter((w) => w.on).length, blade: [blade1.x, blade1.y, blade1.z], hand: P.armR?.at ?? null, awake: awake(), iris: act?.iris ?? 0, finisher: Boolean(act?.finisher), marks: marks.filter((m) => m.on).length, live: Boolean(liveHalf()), limbs: [has('RHand') ? 'blade' : '', has('LHand') ? 'fist' : '', has('RFoot') ? 'foot' : ''].filter(Boolean).join('+'), pieces: sundered.halves.map((h) => ({ up: +(h.C.y + h.P.y - ground(h.C.x + h.P.x, h.C.z + h.P.z)).toFixed(2), far: +Math.hypot(h.P.x, h.P.z).toFixed(2), x: h.P.x, z: h.P.z, live: Boolean(h.live), v: +h.v.length().toFixed(1), stands: Boolean(h.stands), on: Boolean(h.on), seen: h.piece.visible, s: h.s ?? 1 })), cut: sundered.on ? +sundered.t.toFixed(2) : -1 }; },
+    get trace() { return { act: act?.kind ?? '', u: act ? act.t / act.dur : 0, st: act?.st ?? '', k: act?.k ?? 0, n: act?.n ?? 0, tempo: act?.tempo ?? 1, aloft, juggle: Boolean(juggle.who), x: me.pos.x, y: rootY, z: me.pos.z, yaw, going: going.length(), ghosts: ghosts.filter((g) => g.visible).length, waves: waves.filter((w) => w.on).length, blade: [blade1.x, blade1.y, blade1.z], hand: P.armR?.at ?? null, awake: awake(), iris: act?.iris ?? 0, finisher: Boolean(act?.finisher), marks: marks.filter((m) => m.on).length, live: Boolean(liveHalf()), limbs: [has('RHand') ? 'blade' : '', has('LHand') ? 'fist' : '', has('RFoot') ? 'foot' : ''].filter(Boolean).join('+'), pieces: sundered.halves.map((h) => ({ up: +(h.C.y + h.P.y - ground(h.C.x + h.P.x, h.C.z + h.P.z)).toFixed(2), far: +Math.hypot(h.P.x, h.P.z).toFixed(2), x: h.P.x, z: h.P.z, live: Boolean(h.live), v: +h.v.length().toFixed(1), stands: Boolean(h.stands), on: Boolean(h.on), seen: h.piece.visible, s: h.s ?? 1, part: h.part ?? '', st: h.live ? 'live' : h.orbit ? 'orbit' : h.on ? 'on' : h.back >= 0 ? 'back' : h.stopped ? 'hang' : 'out', y: +h.P.y.toFixed(2), d: +h.P.length().toFixed(2) })), cut: sundered.on ? +sundered.t.toFixed(2) : -1, erased: erase.all }; },
     /** (for looking into what he is doing) */
     /** The Unlimited Void (void.js): he has stood in n of them this summoning; so far learned, and the wheel turns for it. */
     adapted(kind, n) { if (!me.alive || !PHENOMENA[kind]) return; adapt.teach(kind, n); turned(kind, adapt.level(kind), 0); },
@@ -3660,10 +3978,16 @@ function createShikigami({ air, world, ruin, fx, fire, scene, camera, walker, en
     shrine(C, R) { shrine(C, R); },
     /** The Shrine, of either kind, stands about C, so wide: told each frame it does. */
     domainAt(C, R) { domAt = C; domR = R; domFor = 0.15; },
+    /** Limitless's Blue, held: where, and how great (0 to 1); told each frame it is (main.js). */
+    blueAt(p, k) { blueP.copy(p); blueK = k; blueFor = 0.15; },
+    /** The two made one: the ball, about C so great (m); told each frame it stands (main.js). */
+    erasing(C, r) { erasing(C, r); },
+    /** (for the tools: how much of him is erased, and whether all of him) */
+    get erased() { return { on: erase.on, all: erase.all, R: +erase.R.toFixed(2), back: +erase.back.toFixed(2), C: body ? body.own.uErase.value.toArray().map((x) => +x.toFixed(2)) : null }; },
     get holeOpen() { return hole.open; },
     get pieces() { return sundered.on ? sundered.halves.length : 0; },
     /** For the tools: whether he is drawn, and how. */
-    get seen() { return body ? { root: body.root.visible, mesh: body.mesh.visible, sundered: sundered.on, shred: Boolean(sundered.shred), halves: sundered.halves.length, mendAt: sundered.mendAt, t: +sundered.t.toFixed(2), hole: +body.own.uHoleA.value.w.toFixed(3), emerge: +emerge.toFixed(1), emergeY: +emergeY.toFixed(2), size: +size.toFixed(2), y: +me.pos.y.toFixed(1), head: +body.at('HeadEnd', V()).y.toFixed(1), phase } : null; },
+    get seen() { return body ? { root: body.root.visible, mesh: body.mesh.visible, sundered: sundered.on, shred: Boolean(sundered.shred), halves: sundered.halves.length, t: +sundered.t.toFixed(2), hole: +body.own.uHoleA.value.w.toFixed(3), emerge: +emerge.toFixed(1), emergeY: +emergeY.toFixed(2), size: +size.toFixed(2), y: +me.pos.y.toFixed(1), head: +body.at('HeadEnd', V()).y.toFixed(1), phase } : null; },
     /** Hurt by a kind of thing (the phenomena of adaptation.js), so much, from a place. */
     harm(kind, amount, at = null, dir = null, push = 0, lift = 0, crush = 0) { takes({ kind, amount, at, dir, push, lift, crush }); },
     /** Something draws him out toward a place (0 to 1), as a singularity does: the less the more he has learned of it (`kind`). Said each frame it does. */
@@ -3691,7 +4015,8 @@ function createShikigami({ air, world, ruin, fx, fire, scene, camera, walker, en
       phase = 'idle'; t = 0; act = null; air2 = null; order = null;
       me.alive = false; entities.remove(me);
       unsunder(); dropJuggle(); aloft = false; spiked.who = null; for (const w of waves) { w.on = false; w.m.visible = false; } ghostsOff();
-      if (body) { body.root.visible = false; body.wheel.visible = false; }
+      erase.on = false; erase.all = false; erase.R = 0; blueFor = 0; blueWas = false; blueTorn = 0;
+      if (body) { body.root.visible = false; body.wheel.visible = false; body.own.uErase.value.w = 0; }
       pool.visible = false; for (const s of stones) s.state = 'gone'; lift(0, false, 0);
       slab.visible = false; thrown.on = thrown.held = false; arc.visible = sweep.visible = halo.visible = false;
       dark = white = hush = 0; view.k = 0; viewWant = 0; signK = 0; lockK = false; shock.on = false; slow = 0; pace = 1; emerge = -1e4; emergeY = 0; inkK = 0; gone = 0;
@@ -3790,8 +4115,9 @@ function createShikigami({ air, world, ruin, fx, fire, scene, camera, walker, en
           shrineFor = Math.max(0, shrineFor - realDt); domFor = Math.max(0, domFor - realDt); shredCool = Math.max(0, shredCool - myDt);
           if (!sundered.on || sundered.shred) shrineFrame(myDt);
           if (wild) marchFrame(realDt, myDt > 0);
+          blueFrame(myDt, realDt); lapseT = Math.max(0, lapseT - realDt);
           if (sundered.on) sunderFrame(myDt);
-          if ((!sundered.on || liveHalf()) && myDt > 0) {
+          if ((!sundered.on || liveHalf()) && !erase.all && myDt > 0) {
             // (off the ground and doing nothing there: he comes down)
             if (aloft && act?.kind !== 'aerial') fallFrom();
             senses(myDt);
@@ -3862,7 +4188,7 @@ function createShikigami({ air, world, ruin, fx, fire, scene, camera, walker, en
       tint[0] = 0.27; tint[1] = 0.28; tint[2] = 0.34; tint[3] = phase === 'fight' ? 0.3 : 0.16;
       if (march.k > 0) { const m = march.k; tint[0] += (0.34 - tint[0]) * m; tint[1] += (0.015 - tint[1]) * m; tint[2] += (0.03 - tint[2]) * m; tint[3] += (0.1 - tint[3]) * m; }
       dress(realDt);
-      closeWounds(dt); closeStains(dt); closeHole(dt);
+      closeWounds(dt); closeStains(dt); closeHole(dt); eraseFrame(dt);
       // (brought down, sent back or cleared while in two: whole at once)
       if (gaveLife && phase === 'idle') { gaveLife = false; if (player.most === 300) player.most = 100; }
       if (sundered.on && phase !== 'fight' && phase !== 'ally') unsunder();
@@ -4203,6 +4529,8 @@ export function createMahoraga(o) {
     slashed(sheet) { return wildOne.entity.alive ? wildOne.slashed(sheet) : false; },
     shrine(C, R) { if (wildOne.entity.alive) wildOne.shrine(C, R); },
     domainAt(C, R) { if (wildOne.entity.alive) wildOne.domainAt(C, R); },
+    blueAt(p, k) { if (wildOne.entity.alive) wildOne.blueAt(p, k); },
+    erasing(C, r) { if (wildOne.entity.alive || wildOne.phase === 'fall') wildOne.erasing(C, r); },
     get holeOpen() { return wildOne.holeOpen; },
     get pieces() { return wildOne.pieces; },
     get seen() { return wildOne.seen; },

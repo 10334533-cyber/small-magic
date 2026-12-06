@@ -543,12 +543,40 @@ function wheelGeometry() {
 // him that front is): cracks, then bruising, then embers in the cracks; the places pieces are out of him (`uSites`: where,
 // as he stands to be skinned, and how far across), driven in before he is skinned, so nothing is seen through; and the
 // stump of his left forearm (`uArm`, what is left of it being drawn in by its bone: see `fore`).
+// What part of him a piece is drawn with, by his bones (`uPartOff`: bones whose skin is not drawn on it; `uPartOnly`:
+// if not nothing, the only bones whose skin is): a part torn off him whole (an arm with its shoulder, a leg, his head)
+// is drawn by the one, and what is left of him by the other. Each point of his skin goes with the bone that has most
+// of it; across a tear the line falls half way between, made ragged where it is drawn.
+const PART_PARS = 'varying float vPartOut; uniform int uPartOff; uniform int uPartOnly;\n';
+const PART_BITS = /* glsl */ `
+  vPartOut = 0.0;
+  #ifdef USE_SKINNING
+  if (uPartOff != 0 || uPartOnly != 0) {
+    float pW = skinWeight.x, pI = skinIndex.x;
+    if (skinWeight.y > pW) { pW = skinWeight.y; pI = skinIndex.y; }
+    if (skinWeight.z > pW) { pW = skinWeight.z; pI = skinIndex.z; }
+    if (skinWeight.w > pW) { pW = skinWeight.w; pI = skinIndex.w; }
+    int pBit = 1 << int(pI + 0.5);
+    vPartOut = ((uPartOff & pBit) != 0 || (uPartOnly != 0 && (uPartOnly & pBit) == 0)) ? 1.0 : 0.0;
+  }
+  #endif
+`;
+/** His shadow, cast as he is drawn: what is torn off a piece of him, or erased, casts none from it. */
+function depthMaterial(own) {
+  const m = new THREE.MeshDepthMaterial();
+  m.onBeforeCompile = (s) => {
+    for (const k of ['uPartOff', 'uPartOnly', 'uErase']) s.uniforms[k] = own[k];
+    s.vertexShader = PART_PARS + 'varying vec3 vEW;\n' + s.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\n  vEW = (modelMatrix * vec4(transformed, 1.0)).xyz;\n' + PART_BITS);
+    s.fragmentShader = 'varying float vPartOut; varying vec3 vEW; uniform vec4 uErase;\n' + s.fragmentShader.replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\n  if (vPartOut > 0.5) discard;\n  if (uErase.w > 0.0 && length(vEW - uErase.xyz) < uErase.w) discard;');
+  };
+  return m;
+}
 function material(air, own) {
   const m = new THREE.MeshLambertMaterial({ color: 0xffffff, side: THREE.DoubleSide });
   m.onBeforeCompile = (s) => {
     air.share(s);
     Object.assign(s.uniforms, own);
-    s.vertexShader = 'attribute vec3 aCol; attribute vec4 aInfo; varying vec3 vCol; varying vec4 vInfo; varying vec3 vWorld; varying vec3 vNw; varying vec3 vRest; varying float vDent; varying float vUp; varying float vPulled; uniform vec4 uSites[6]; uniform vec4 uPull; uniform vec4 uPullB; uniform vec4 uSquash; uniform vec4 uWring; uniform float uNow;\n' + s.vertexShader
+    s.vertexShader = 'attribute vec3 aCol; attribute vec4 aInfo; varying vec3 vCol; varying vec4 vInfo; varying vec3 vWorld; varying vec3 vNw; varying vec3 vRest; varying float vDent; varying float vUp; varying float vPulled; uniform vec4 uSites[6]; uniform vec4 uPull; uniform vec4 uPullB; uniform vec4 uSquash; uniform vec4 uWring; uniform float uNow;\n' + PART_PARS + s.vertexShader
       .replace('#include <beginnormal_vertex>', /* glsl */ `#include <beginnormal_vertex>
   vec3 dentBy = vec3(0.0); vDent = 0.0;
   if (aInfo.x < 0.5) for (int i = 0; i < 6; i++) {
@@ -575,7 +603,7 @@ function material(air, own) {
       // straight into one. What of him is nearest goes up toward it, bends over into the plane it turns in, and is
       // wound round it, thinner the further gone: his own axis is laid along that way, and what is about his axis is
       // carried with it, turned as the way turns.
-      .replace('#include <project_vertex>', /* glsl */ `
+      .replace('#include <project_vertex>', PART_BITS + /* glsl */ `
   vec4 wPos = modelMatrix * vec4(transformed, 1.0);
   vUp = (wPos.y - uWring.y) / 5.8; vPulled = 0.0;
   if (uWring.w != 0.0) {
@@ -605,6 +633,7 @@ function material(air, own) {
   vWorld = wPos.xyz;`);
     s.fragmentShader = AIR + /* glsl */ `
       uniform vec3 uEmerge; uniform float uHit; uniform float uBurn; uniform float uRime; uniform float uMoss; uniform float uPale; uniform vec4 uTears[8]; uniform vec4 uTearW[8]; uniform vec3 uPullCol; varying float vUp; varying float vPulled; uniform float uWound; uniform float uHeal; uniform vec2 uAdapt; uniform float uGone; uniform float uGlow; uniform vec3 uGlowCol; uniform float uInk; uniform float uLoyal; uniform vec2 uDam; uniform float uFront; uniform float uPulse; uniform float uArm;
+      varying float vPartOut; uniform vec4 uErase; uniform float uEraseK;
       uniform float uCap; uniform vec4 uSeamP; uniform float uSeamK; uniform vec4 uHoleA; uniform vec4 uHoleW; uniform vec4 uCutP[8]; uniform vec4 uCutC[8]; uniform vec2 uCutK[8]; uniform vec4 uStainC[10]; uniform vec4 uStainK[10];
       // (what he is made of under his skin: shadow, black, stirring, a little violet deep in it)
       vec3 shadowIn(vec3 p) { float a = aNoise3(p * 9.0 + vec3(0.0, uNow * 0.35, 0.0)), b = aNoise3(p * 23.0 - vec3(uNow * 0.5, 0.0, 0.0)); return vec3(0.006, 0.005, 0.01) + vec3(0.05, 0.035, 0.09) * pow(a * b, 2.2) * 3.0; }
@@ -618,6 +647,22 @@ function material(air, own) {
   if (uHoleA.w > 0.001) {
     holeD = length(cross(vRest - uHoleA.xyz, uHoleW.xyz)) + (aNoise3(vRest * 31.0) - 0.5) * 0.02;
     if (holeD < uHoleA.w) discard;
+  }
+  // (a part of him torn off whole, by its bones (vPartOut: 1 where what is here is not drawn on this piece of him): the
+  // edge of the tear ragged, and raw just inside it)
+  float partEdge = 0.0;
+  if (vPartOut > 0.001) {
+    float pth = 0.5 + (aNoise3(vRest * 21.0) - 0.5) * 0.7;
+    if (vPartOut > pth) discard;
+    partEdge = smoothstep(pth - 0.3, pth, vPartOut);
+  }
+  // (erased: what of him is inside the ball the two made one were (uErase, the world) is not there at all; its edge
+  // ragged, and lit violet as he comes back out of it)
+  float eraseEdge = 0.0;
+  if (uErase.w > 0.0) {
+    float ed = length(vWorld - uErase.xyz) - uErase.w + (aNoise3(vWorld * 2.3) - 0.5) * 0.35;
+    if (ed < 0.0) discard;
+    eraseEdge = 1.0 - smoothstep(0.0, 0.14, ed);
   }
   // (torn: rents and holes right through him, where the Shrine's cuts land as he walks through it. Each is laid on him
   // as he stood (uTears: where, and how wide it is now; uTearW: which way it runs, and how much longer than wide), its
@@ -819,6 +864,12 @@ function material(air, own) {
     c = mix(c, raw2, edge * 0.9);
     c += vec3(2.4, 1.6, 0.7) * edge * uHoleW.w;
   }
+  if (partEdge > 0.0) c = mix(c, shadowIn(vRest), partEdge * 0.92);
+  if (uErase.w > 0.0) {
+    if (!gl_FrontFacing && kind < 0.5) c = shadowIn(vRest) * (0.5 + 0.5 * shade);
+    c = mix(c, vec3(0.02, 0.006, 0.035), eraseEdge * 0.7);
+    c += vec3(0.95, 0.42, 1.7) * eraseEdge * uEraseK * (gl_FrontFacing ? 1.0 : 0.25);
+  }
   // a half of him, cut through: what is seen through the cut is the inside of him, red and wet; and as the halves are
   // put back, light in the seam
   if (uCap > 0.5) {
@@ -922,6 +973,8 @@ export function createBody({ air, data = buildGeometry() }) {
     uAdapt: { value: new THREE.Vector2(0, 0) }, uGone: { value: 0 }, uGlow: { value: 0.3 }, uGlowCol: { value: new THREE.Color(1.0, 0.86, 0.55) }, uInk: { value: 0 }, uLoyal: { value: 0 },
     uDam: { value: new THREE.Vector2() }, uFront: { value: 2 }, uPulse: { value: 0 }, uArm: { value: 0 }, uSites: { value: SITES.map(() => new THREE.Vector4()) },
     uHoleA: { value: new THREE.Vector4(0, 0, 0, 0) }, uHoleW: { value: new THREE.Vector4(0, 0, 1, 0) },
+    // (what part of him is drawn (the whole of him, here: a piece has its own); and the ball he is erased within)
+    uPartOff: { value: 0 }, uPartOnly: { value: 0 }, uErase: { value: new THREE.Vector4(0, 0, 0, 0) }, uEraseK: { value: 0 },
     uStainC: { value: Array.from({ length: 10 }, () => new THREE.Vector4(0, 0, 0, 0)) }, uStainK: { value: Array.from({ length: 10 }, () => new THREE.Vector4()) },
     uCutP: { value: Array.from({ length: 8 }, () => new THREE.Vector4()) }, uCutC: { value: Array.from({ length: 8 }, () => new THREE.Vector4(0, 0, 0, 0)) }, uCutK: { value: Array.from({ length: 8 }, () => new THREE.Vector2()) },
   };
@@ -942,6 +995,7 @@ export function createBody({ air, data = buildGeometry() }) {
   const rig = new THREE.Group(); rig.add(bones[0]);
   const mesh = new THREE.SkinnedMesh(geo, mat);
   mesh.castShadow = true; mesh.receiveShadow = true; mesh.frustumCulled = false;
+  mesh.customDepthMaterial = depthMaterial(own);
   rig.add(mesh);
   rig.updateMatrixWorld(true);
   mesh.bind(new THREE.Skeleton(bones));
@@ -960,6 +1014,7 @@ export function createBody({ air, data = buildGeometry() }) {
   wheelMat.customProgramCacheKey = () => 'mahoraga-wheel';
   const wheel = new THREE.Mesh(wgeo, wheelMat);
   wheel.castShadow = true; wheel.frustumCulled = false; wheel.visible = false;
+  wheel.customDepthMaterial = depthMaterial(wheelOwn);
   const wheelPivot = new THREE.Group(); wheelPivot.add(wheel);
 
   // ---- posing ----
@@ -1068,10 +1123,11 @@ export function createBody({ air, data = buildGeometry() }) {
       skel.joints = frozen.map((o) => new THREE.Vector3().setFromMatrixPosition(o.matrixWorld));
       return skel;
     },
-    piece(planes, seam, shadow = true, held = null) {
+    // (`part`: { off, only }, the bones it is drawn without, or with only (see PART_BITS); read and changed after by `userData.part`)
+    piece(planes, seam, shadow = true, held = null, part = null) {
       const skel = held ?? api.freeze(), own2 = !held;
-      const pieceOwn = { ...own, uCap: { value: 1 }, uSeamP: { value: seam.v }, uSeamK: seam.k };
-      const m = material(air, pieceOwn);
+      const pieceOwn = { ...own, uCap: { value: 1 }, uSeamP: { value: seam.v }, uSeamK: seam.k, uPartOff: { value: part?.off ?? 0 }, uPartOnly: { value: part?.only ?? 0 } };
+      const m = material(air, pieceOwn), dm = depthMaterial(pieceOwn);
       m.side = THREE.DoubleSide; m.clipShadows = true;
       m.clippingPlanes = planes.slice(0, PIECE_PLANES).map((q) => q.clone());
       while (m.clippingPlanes.length < PIECE_PLANES) m.clippingPlanes.push(new THREE.Plane(new THREE.Vector3(0, 1, 0), 1e9));
@@ -1080,12 +1136,13 @@ export function createBody({ air, data = buildGeometry() }) {
       piece.bind(skel, mesh.bindMatrix);
       piece.bindMatrixInverse.identity();
       piece.matrixAutoUpdate = false; piece.matrixWorldAutoUpdate = false; piece.matrixWorld.identity();
-      piece.castShadow = shadow; piece.receiveShadow = true; piece.frustumCulled = false;
+      piece.castShadow = shadow; piece.receiveShadow = true; piece.frustumCulled = false; piece.customDepthMaterial = dm;
       // (a ray is never asked of it: three would pose every point of it to answer)
       piece.raycast = () => {}; piece.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e4);
       // (where each of his joints was, in the world: what the half is held by, and lies on)
       piece.userData.joints = skel.joints;
-      piece.userData.dispose = () => { m.dispose(); if (own2) skel.dispose(); };
+      piece.userData.part = pieceOwn;
+      piece.userData.dispose = () => { m.dispose(); dm.dispose(); if (own2) skel.dispose(); };
       return piece;
     },
     /**
