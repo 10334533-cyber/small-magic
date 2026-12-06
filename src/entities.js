@@ -127,6 +127,8 @@ export function createEntities() {
 export function createPlayer({ walker, heard }) {
   const DOWN = 4.2, SPARED = 2.5, GUARD = 0.6, MOST = 100, MEND_AFTER = 5, MEND = 9;
   let downFor = 0, spared = 0, struck = 0, felledAt = 0, clock = 0, life = MOST, most = MOST, hurtAt = -99, hits = 0, heldBy = null;
+  // (thrown up off their feet by a blow: by whom, and for how long now; until they are down again)
+  const thrown = { on: false, by: null, for: 0 };
   const letGo = () => me.release(heldBy);
   const me = {
     name: 'you', faction: 'player', alive: true, solid: false, radius: 0.38, height: 1.8,
@@ -136,6 +138,8 @@ export function createPlayer({ walker, heard }) {
     get locked() { return downFor > 0 || heldBy !== null; },
     /** Taken hold of by something (an entity), which carries them until it lets go (`release`), or is not there any more. Says whether it has them. */
     get held() { return heldBy !== null; },
+    /** Thrown up off their feet by a blow, and not yet down again: `{ by }`, who threw them (or null); else null. */
+    get thrown() { return thrown.on ? thrown : null; },
     hold(by) { if (downFor > 0 || heldBy || spared > GUARD) return false; heldBy = by; walker.flying = false; return true; },
     release(by) { if (heldBy === by) { heldBy = null; walker.vel.set(0, 0, 0); walker.grounded = false; } },
     /** How much life is left, of how much; and how long since they were last hurt (s). */
@@ -149,7 +153,7 @@ export function createPlayer({ walker, heard }) {
       const push = h.push ?? 0, lift = h.lift ?? 0;
       if (push > 0 || lift > 0) {
         walker.vel.x += h.dir.x * push; walker.vel.z += h.dir.z * push;
-        if (lift > 0) { walker.vel.y = Math.max(walker.vel.y, lift); walker.grounded = false; walker.flying = false; walker.air = 0; }
+        if (lift > 0) { walker.vel.y = Math.max(walker.vel.y, lift); walker.grounded = false; walker.flying = false; walker.air = 0; thrown.on = true; thrown.by = h.from ?? null; thrown.for = 0; }
       }
       struck = Math.max(struck, Math.min(1, 0.3 + push / 30));
       if ((h.kind !== 'blow' && h.kind !== 'shock') || spared > 0 || h.amount <= 0) return;
@@ -166,6 +170,7 @@ export function createPlayer({ walker, heard }) {
       if (heldBy && !heldBy.alive) letGo();
       struck = Math.max(0, struck - dt * 1.5);
       spared = Math.max(0, spared - dt);
+      if (thrown.on) { thrown.for += dt; if ((walker.grounded && thrown.for > 0.1) || heldBy || walker.aloft != null) { thrown.on = false; thrown.by = null; } }
       if (downFor > 0) {
         // (thrown, they skid to a stop along the ground)
         if (walker.grounded) { walker.vel.x *= Math.exp(-dt * 3); walker.vel.z *= Math.exp(-dt * 3); }
@@ -174,7 +179,7 @@ export function createPlayer({ walker, heard }) {
       } else if (clock - hurtAt > MEND_AFTER) life = Math.min(most, life + MEND * (most / MOST) * dt);
     },
     /** Up again at once, and whole (the world is being put back). */
-    clear() { heldBy = null; downFor = 0; spared = 0; struck = 0; most = MOST; life = MOST; hurtAt = -99; },
+    clear() { heldBy = null; thrown.on = false; thrown.by = null; downFor = 0; spared = 0; struck = 0; most = MOST; life = MOST; hurtAt = -99; },
   };
   return me;
 }

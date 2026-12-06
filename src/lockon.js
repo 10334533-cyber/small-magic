@@ -23,11 +23,26 @@ const QUICK = 10.5, EYE = 1.66;
 const TURN = 4.0, TILT = 2.8;
 /** How far the look must be thrown to one side, in a moment, to go over to the next foe (radians of looking); and how long before it can be thrown again (s). */
 const FLICK = 0.1, AGAIN = 0.4;
+/**
+ * Thrown up off their feet by a blow (main.js says so each frame, `thrown`, with `k`, how high it has them): held on no
+ * one, the way they look is turned toward whoever threw them as it would be if it were held on them, but slower
+ * (`ASSIST` of the turn, and that by `k`), so that what they press, the eye and their figure stay one way. Moving the look
+ * themselves (the mouse or the stick), or a spell that has the mouse (main.js `inp.steered`: the Cleave's brush, Zoltraak,
+ * the stand, the ward, Sky), stops it for the rest of that throw; keys alone do not. Held on someone or not, the look is drawn
+ * this far from the foe toward them (`FRAME`, by `k`), so that from up there the view is of both, not of the grass.
+ */
+const ASSIST = 0.7, FRAME = 0.5;
+/** (thrown: how far above the middle of the view their shoulders may be, radians; the view is 31 degrees from its middle to its top, world.fov 62) */
+const KEEP = 0.3;
 
 export function createLockOn({ camera, walker, entities, player, others = () => [] }) {
   let flick = 0, again = 0;
   let target = null, k = 0, side = 1, sideS = 0.65, sideFor = 0, yawV = 0, pitchV = 0, lost = 0, seenFor = 0;
   const aim = V(), last = V(), tv = V(), E = V(), d = V(), r = V(), f = V(), p = V();
+  // (thrown: what main.js said this frame; how long the look has been turned to whoever threw them, and whether they
+  // took the look themselves; the way to look that lookTo found; the foe's middle)
+  let tw = null, aFor = 0, ownLook = false, wY = 0, wP = 0;
+  const A = V();
   const css = document.createElement('style');
   css.textContent = `
     #lockon { position: fixed; left: 0; top: 0; width: 0; height: 0; pointer-events: none; opacity: 0; transition: opacity 0.25s ease; z-index: 4; }
@@ -89,26 +104,61 @@ export function createLockOn({ camera, walker, entities, player, others = () => 
     const e = Math.exp(-QUICK * dt), t = (v + QUICK * delta) * dt;
     return [(delta + t) * e, (v - QUICK * t) * e];
   }
+  /**
+   * The way to look at `at` from where the eye is (`wY`, `wP`): behind them it stands off to one side, and is turned in by
+   * as much. Thrown (`t`, of FRAME), the look up or down is to a place drawn from `at` toward their chest, and the eye is
+   * held `drop` m below their eyes (main.js holds it there).
+   */
+  function lookTo(at, t, third, drop) {
+    E.copy(walker.feet); E.y += EYE - drop; d.copy(at).sub(E);
+    const D = Math.max(0.8, Math.hypot(d.x, d.z)), lat = third ? api.lat : 0, back = third ? api.back : 0;
+    wY = Math.atan2(d.x, d.z) + Math.asin(clamp(lat / D, -0.7, 0.7));
+    const eyeY = E.y + (third ? api.up : 0) + back * Math.sin(walker.pitch);
+    const y = at.y + (walker.feet.y + 1.1 - at.y) * t, h = D * (1 - t);
+    wP = clamp(-Math.atan2(y - eyeY, h + back * Math.cos(walker.pitch)), -1.2, 1.2);
+    // (thrown high over a foe far below, never looking down so far that they go out over the top of the view: their
+    // shoulders kept within KEEP of its middle, by as much as they are thrown)
+    if (t > 0 && third) wP = Math.min(wP, lerp(1.2, -Math.atan2(walker.feet.y + 1.5 - eyeY, Math.max(0.8, back * Math.cos(walker.pitch))) + KEEP, t / FRAME));
+  }
+  /** Held on no one: thrown, the way they look turned toward whoever threw them, as when it is held on them but slower. */
+  function assist(dt, inp, third, held, drop, t, th) {
+    if (!th?.on || held) { aFor = 0; ownLook = false; return; }
+    if (inp.look.x || inp.look.y || inp.steered) ownLook = true;
+    const by = tw && !ownLook && tw.by && against(tw.by) && here(tw.by) && tw.by.solid !== false ? tw.by : null;
+    if (!by) { yawV = pitchV = 0; aFor = 0; return; }
+    midOf(by, A); lookTo(A, t, third, drop);
+    aFor += dt;
+    const soft = (0.22 + 0.78 * clamp((aFor - 0.08) / 0.55, 0, 1)) * tw.k, turn = TURN * ASSIST * soft, tilt = TILT * ASSIST * soft;
+    const near = Math.hypot(A.x - walker.feet.x, A.z - walker.feet.z) < 1.3, pitch0 = walker.pitch;
+    let x; [x, yawV] = ease(near ? 0 : wrap(walker.yaw - wY), near ? yawV * 0.8 : yawV, dt);
+    walker.yaw += clamp(wrap((near ? walker.yaw : wY + x) - walker.yaw), -turn * dt, turn * dt); yawV = clamp(yawV, -turn, turn);
+    [x, pitchV] = ease(walker.pitch - wP, pitchV, dt);
+    walker.pitch = pitch0 + clamp(wP + x - pitch0, -tilt * dt, tilt * dt); pitchV = clamp(pitchV, -tilt, tilt);
+  }
 
-  return {
+  const api = {
     get on() { return Boolean(target); },
     get target() { return target; },
     /** How far it has hold (0 to 1, eased); and what that asks of the eye behind your figure: how far to the side (m, to the right), back, up; and how much narrower the view (degrees, to be added). */
     get k() { return k; },
     get lat() { return lerp(0.62, 0.98 * sideS, k); },
-    get back() { return 3.3 + 0.5 * k; },
+    get back() { return 3.3 + 0.5 * k + (tw ? tw.back * tw.k : 0); },
     get up() { return 0.22 + 0.1 * k; },
     get fov() { return -4.5 * k; },
     release() { target = null; },
     /**
      * Each frame, before they are moved: `inp.lock` takes or lets go; while it has hold, the way they look is turned
-     * toward the foe (and the mouse's looking is not theirs). `third`: the eye is behind their figure.
+     * toward the foe (and the mouse's looking is not theirs). `third`: the eye is behind their figure. `thrown`: whether
+     * a blow has them in the air, `{ on, by, k, drop, back }` (main.js), or null.
      */
-    frame(dt, inp, third, held = false) {
+    frame(dt, inp, third, held = false, thrown = null) {
+      tw = thrown && thrown.k > 0.002 ? thrown : null;
+      const drop = third && tw ? tw.drop : 0, t = tw ? tw.k * FRAME : 0;
       if (inp.lock) { if (target) target = null; else { const o = pick(); if (o) take(o); } }
       if (target && !(against(target) && here(target))) { lost += dt; if (lost > 0.9) { target = null; const o = pick(); if (o) take(o); } } else lost = 0;
       k += ((target ? 1 : 0) - k) * (1 - Math.exp(-dt * 5));
-      if (!target) { yawV = pitchV = 0; return; }
+      if (!target) { if (!tw?.on) yawV = pitchV = 0; assist(dt, inp, third, held, drop, t, thrown); return; }
+      aFor = 0;
       // (something has them, and the eye is its own the while: this one waits)
       if (held) { yawV = pitchV = 0; seenFor = 0; flick = 0; inp.look.x = 0; inp.look.y = 0; return; }
       // (the look thrown to one side: over to the foe next on that side)
@@ -128,11 +178,7 @@ export function createLockOn({ camera, walker, entities, player, others = () => 
       if (want !== side) { sideFor += dt; if (sideFor > 0.45) { side = want; sideFor = 0; } } else sideFor = 0;
       sideS += (side - sideS) * (1 - Math.exp(-dt * 2.2));
       // (the way to it from where the eye is: behind them it stands off to one side, and is turned in by as much)
-      E.copy(walker.feet); E.y += EYE; d.copy(aim).sub(E);
-      const D = Math.max(0.8, Math.hypot(d.x, d.z)), lat = third ? this.lat : 0, back = third ? this.back : 0;
-      const wantYaw = Math.atan2(d.x, d.z) + Math.asin(clamp(lat / D, -0.7, 0.7));
-      const eyeY = E.y + (third ? this.up : 0) + back * Math.sin(walker.pitch);
-      const wantPitch = clamp(-Math.atan2(aim.y - eyeY, D + back * Math.cos(walker.pitch)), -1.2, 1.2);
+      lookTo(aim, t, third, drop); const wantYaw = wY, wantPitch = wP;
       // (right on top of them, or under them, there is no way round to turn to: the eye keeps the way it has)
       const near = Math.hypot(d.x, d.z) < 1.3;
       let x; [x, yawV] = ease(near ? 0 : wrap(walker.yaw - wantYaw), near ? yawV * 0.8 : yawV, dt);
@@ -152,4 +198,5 @@ export function createLockOn({ camera, walker, entities, player, others = () => 
       el.classList.add('on');
     },
   };
+  return api;
 }

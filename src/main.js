@@ -1058,6 +1058,20 @@ let shaking = 0;
 const blastAt = new THREE.Vector3(), behind = new THREE.Vector3(), anchor = new THREE.Vector3(), eyeAt = { position: new THREE.Vector3() };
 // (how many times a boss has taken whoever plays elsewhere in one frame, as last seen: the eye goes with them that frame)
 let eyeCut = 0;
+// (thrown up off their feet by a blow: the eye rises only part of the way with them (THROWN_RISE of how high they are
+// over what is under them, and never held more than THROWN_SINK m below where it would be, nor brought nearer the
+// ground under it than THROWN_FLOOR for it), stands THROWN_BACK m further back where there is room behind for it, and,
+// held on no one, their look is turned toward whoever threw them (lockon.js), drawn between the two. All of it by how
+// high the blow has them: nothing under THROWN_LOW m, the whole from THROWN_HIGH m (a hop under a claw does nothing),
+// eased in and out; nothing of what the blow does to them changed. Carmilla's round threw them 3 m up with the eye
+// riding up behind them: she came down under it and was lost, or, held on her, the eye looked down at her on the grass
+// from above. false: as it was)
+const THROWN_EYE = true, THROWN_RISE = 0.4, THROWN_SINK = 2, THROWN_BACK = 1.4, THROWN_FLOOR = 1.2, THROWN_LOW = 1.2, THROWN_HIGH = 2.5;
+const thrownEye = { on: false, by: null, k: 0, drop: 0, back: 0, room: 1, mine: false };
+// (how high they are over the ground or the roof under them, not over where they were struck from; and how far the eye is held below them for it)
+const thrownHigh = () => Math.max(0, walker.feet.y - (world.walk ?? world.ground)(walker.feet.x, walker.feet.z, walker.feet.y));
+const thrownSink = () => (thrownEye.k > 0 ? thrownEye.k * Math.min(THROWN_SINK, (1 - THROWN_RISE) * thrownHigh()) : 0);
+const thrownWay = new THREE.Vector3();
 // The sandbox put back as it was: the buildings raised again, every tree standing, the ground unburnt and unfrozen,
 // the earth untorn, no fire anywhere, nothing in the air. Whoever plays stays where they stand. (R, or the top button held.)
 const state0 = world.state.data.slice(), woods0 = world.trees.map((t) => (t ? [t.burnt ?? 0, t.frost ?? 0] : null));
@@ -1219,7 +1233,7 @@ function tick(dt) {
     takeUp(book.wheel(wheelHeld));
     if (up && !book.shown) { inp.jump = false; inp.dash = false; }
     document.body.classList.toggle('booked', book.shown);
-    if (book.steer(inp.mouse?.x ?? 0, inp.mouse?.y ?? 0, null, dt)) { inp.look.x = 0; inp.look.y = 0; inp.jump = false; inp.dash = false; inp.strafe = false; inp.spell = 0; inp.zoom = 0; spells.release(); }
+    if (book.steer(inp.mouse?.x ?? 0, inp.mouse?.y ?? 0, null, dt)) { inp.steered = true; inp.look.x = 0; inp.look.y = 0; inp.jump = false; inp.dash = false; inp.strafe = false; inp.spell = 0; inp.zoom = 0; spells.release(); }
     book.update(dt);
   }
   if (inp.cast !== null && spells) { if (inp.cast !== padCast) { padCast = inp.cast; if (padCast) spells.press(); else spells.release(); } if (inp.spell) { if (domain?.phase === 'choose') domain.choose(Object.keys(DOMAINS)[0]); else spells.select(spells.selected + inp.spell); } }
@@ -1233,10 +1247,11 @@ function tick(dt) {
   // (Defensive Magic's and Zoltraak's take only the look: he can still move, and what is drawn goes with him)
   // (the stand's mark out: the look carries it, and they stand where they are, as for the Cleave)
   if (guardian?.locked) { inp.move.x = 0; inp.move.y = 0; inp.jump = inp.jumpHeld = false; inp.sprint = false; inp.dash = false; }
-  if (guardian?.steer(inp.look.x, inp.look.y) || barrier?.steer(inp.look.x, inp.look.y) || zoltraak?.steer(inp.look.x, inp.look.y)) { inp.look.x = 0; inp.look.y = 0; inp.spell = 0; }
+  // (`inp.steered`: a spell has the mouse this frame; thrown, the look is then theirs and is not turned for them (lockon.js))
+  if (guardian?.steer(inp.look.x, inp.look.y) || barrier?.steer(inp.look.x, inp.look.y) || zoltraak?.steer(inp.look.x, inp.look.y)) { inp.steered = true; inp.look.x = 0; inp.look.y = 0; inp.spell = 0; }
   // (Uro's domain: while Sky Manipulation is drawn out at a distance, the mouse is a cursor, the view still)
-  if (cloth?.steer(inp.look.x, inp.look.y)) { inp.look.x = 0; inp.look.y = 0; }
-  if (cleave?.steer(inp.look.x, inp.look.y)) { inp.look.x = 0; inp.look.y = 0; inp.move.x = 0; inp.move.y = 0; inp.jump = inp.jumpHeld = false; inp.sprint = false; inp.dash = false; inp.spell = 0; }
+  if (cloth?.steer(inp.look.x, inp.look.y)) { inp.steered = true; inp.look.x = 0; inp.look.y = 0; }
+  if (cleave?.steer(inp.look.x, inp.look.y)) { inp.steered = true; inp.look.x = 0; inp.look.y = 0; inp.move.x = 0; inp.move.y = 0; inp.jump = inp.jumpHeld = false; inp.sprint = false; inp.dash = false; inp.spell = 0; }
   // (and while a domain waits to be told whose it is, what to press)
   if (cutTip) { const waiting = domain?.phase === 'choose', say = waiting ? domain.tip : 'Drag to cut'; cutTip.hidden = !(cleave?.phase === 'aim' || waiting); if (cutTip.textContent !== say) cutTip.textContent = say; }
   // (while the giant stands they stand where they are, and turn: he turns with them)
@@ -1247,7 +1262,27 @@ function tick(dt) {
   // (the Cleave's stopped and slowed time is his as well: he walks, jumps and falls as slowly as the world goes, and
   // only his look is his own. Otherwise he ran about at full speed among things hanging in the air.)
   // (the eye held on a foe turns the way they look toward it, before they are moved)
-  if (lockon && !paused) lockon.frame(dt, inp, third && Boolean(me) && !free, Boolean(mahoraga?.locked || lize?.locked || king?.locked || briar?.locked || carmilla?.locked || giant?.locked));
+  if (THROWN_EYE && lockon && !paused) {
+    const th = player.thrown, T = thrownEye; T.on = Boolean(th); if (th) T.by = th.by;
+    // (a spell that has the mouse while they are thrown (its brush, its mark): the eye is held as it stands until they
+    // are down, neither drawn further in nor let out, that nothing moves under what they draw)
+    T.mine = T.on && (T.mine || Boolean(inp.steered));
+    const want = T.on ? THREE.MathUtils.smoothstep(thrownHigh(), THROWN_LOW, THROWN_HIGH) : 0;
+    if (!T.mine) { T.k = T.k + (want - T.k) * (1 - Math.exp(-dt * (want > T.k ? 6 : 2.5))); if (T.k < 1e-3 && want === 0) T.k = 0; }
+    T.drop = thrownSink();
+    // (the step back only where there is room for it behind them: given up as what is built closes in behind, a little
+    // at a time, before the eye would be brought in against it; taken again slowly)
+    let room = 1;
+    if (T.k > 0 && ruin) {
+      const base = 3.3 + 0.5 * lockon.k, cp = Math.cos(walker.pitch);
+      thrownWay.set(-Math.sin(walker.yaw) * cp, Math.sin(walker.pitch), -Math.cos(walker.yaw) * cp);
+      const hit = ruin.ray(eyeAt.position.copy(walker.feet).setY(walker.feet.y + 1.66), thrownWay, base + THROWN_BACK + 0.6);
+      if (hit !== null) room = THREE.MathUtils.clamp((hit - base - 0.6) / THROWN_BACK, 0, 1);
+    }
+    if (!T.mine || room < T.room) T.room += (room - T.room) * (1 - Math.exp(-dt * (room < T.room ? 10 : 2)));
+    T.back = THROWN_BACK * T.room;
+  }
+  if (lockon && !paused) lockon.frame(dt, inp, third && Boolean(me) && !free, Boolean(mahoraga?.locked || lize?.locked || king?.locked || briar?.locked || carmilla?.locked || giant?.locked), THROWN_EYE ? thrownEye : null);
   walker.update(dt * (cleave?.pace ?? 1) * (book?.pace ?? 1), inp);
   if (spells && !duel) gustOn(dt * (cleave?.pace ?? 1) * (book?.pace ?? 1), inp);
   // (the title's eye: behind your own wizard and to his left, a little above his shoulder, swaying slowly. It looks
@@ -1272,7 +1307,9 @@ function tick(dt) {
     camera.updateMatrixWorld(true);
     // (held on a foe it stands further back, and over whichever shoulder keeps the foe clear of him)
     camera.position.addScaledVector(behind.setFromMatrixColumn(camera.matrixWorld, 2), lockon?.back ?? 3.3).addScaledVector(behind.setFromMatrixColumn(camera.matrixWorld, 0), lockon?.lat ?? 0.62);
-    camera.position.y = Math.max(camera.position.y + (lockon?.up ?? 0.22), world.ground(camera.position.x, camera.position.z) + 0.35);
+    // (thrown: held below them, as far as they have gone up and the eye has not followed; but never down into the grass for it)
+    const sink = THROWN_EYE ? thrownSink() : 0, eyeG = world.ground(camera.position.x, camera.position.z), eyeY = camera.position.y + (lockon?.up ?? 0.22);
+    camera.position.y = Math.max(eyeY - sink, Math.min(eyeY, eyeG + THROWN_FLOOR), eyeG + 0.35);
   }
   // (the giant: the eye is taken back and up behind him, so that he, they and what he strikes are all in it)
   // (and Mahoraga's summoning, the same way: the eye taken out to where he rises)
