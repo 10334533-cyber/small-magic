@@ -139,3 +139,115 @@ export function turnToward(yaw, want, dt, rate, most = Infinity, inK = 1) {
 
 /** The share of a stroke made at `u` (0 to 1) by a part that sets off `lag` after the first and arrives as late. */
 export function lagged(u, lag) { return smooth01((u - lag) / Math.max(1 - lag, 1e-6)); }
+
+// ------------------------------------------------------------------------------------------------- passages
+// "ajoute des animations de transition en général, pour fluidifier les animations" (2026-12-06). What one thing of a
+// figure ends in is carried to what comes next along a passage, not faded: the hips set off first, the chest after
+// them, the hands last, the head a little ahead of all (it looks before the body goes); the weight settles at its
+// middle (the hips a little down, as a dancer takes a step between two figures); and an arm whose elbow must go from
+// one side of it to the other is carried round on the sphere, never straight through, where it has no way to point
+// and turns over in a frame. The length grows with how far the hands have to go, between a least and a most, so a
+// near pose is handed over quickly and a far one is not snapped. Nothing here knows of a figure: Carmilla first, the
+// others at his word.
+//   makePassage   one of them, made once, to be begun and laid on a pose as often as wanted;
+//   passageBegin  begun from a pose (what the figure was doing, kept), its length found from where the hands are now
+//                 and where they were (`keys`: least, most, per metre of hand, settle m, lag of each part);
+//   passageFrame  laid on the wanted pose W after whatever writes it this frame: W carried toward what it began from,
+//                 each part by its own share; gives back how far down the hips are to be settled this frame (m). It
+//                 puts arrays of its own in W's place (as mixPose does): the figure must write EVERY key of W each frame
+//                 before it is laid, or a key left unwritten is carried on from the passage's own last frame;
+//   mixBend       one way of an elbow drawn toward another on the sphere (what passageFrame does with each `bend`).
+
+/** Keys of a passage: s at least and at most, s more for each metre the hands have to go, the settle (m), the lags. */
+export const PASSAGE_KEYS = { least: 0.12, most: 0.22, per: 0.16, settle: 0.035, lag: { hips: 0, hipTurn: 0, spine: 0.08, chest: 0.15, neck: 0.05, head: -0.2, armL: 0.3, armR: 0.3 } };
+
+/** One passage, made once. */
+export function makePassage() { return { t: 9, long: 0, waited: false, from: makePose(), out: makePose(), keys: PASSAGE_KEYS }; }
+
+/** What is left at `u` (0 to 1) of the share of a part whose lag is `g`: behind (g >= 0) it sets off at g and arrives
+ * as late; ahead (g < 0) it is done by 1 + g. */
+function leftOf(u, g) { return 1 - (g < 0 ? smooth01(u / (1 + g)) : lagged(u, g)); }
+
+/** The passage begun from `from` (a pose of makePose's shape, or a wanted pose), toward whatever `to` will be written
+ * (its hands only read, for the length: `to` may be null, and the length is then found from the first pose laid under
+ * it that is not `from` itself). Begun while another runs, it begins from the pose as that one has it now, each part
+ * where its own share has carried it, not from `from` as written. */
+export function passageBegin(ps, from, to = null, keys = PASSAGE_KEYS) {
+  if (ps.t < ps.long) {
+    const u = Math.min(1, ps.t / Math.max(ps.long, 1e-6)), L = ps.keys.lag, f = ps.from;
+    for (const key of POSE_KEYS) {
+      const k = leftOf(u, L[key] ?? 0), w = from[key] ?? f[key], d = f[key];
+      for (let j = 0; j < 3; j++) d[j] = (w[j] ?? 0) + (d[j] - (w[j] ?? 0)) * k;
+    }
+    for (const key of ARM_KEYS) {
+      const w = from[key]; if (!w?.at) continue;
+      const k = leftOf(u, L[key] ?? 0), d = f[key];
+      for (let j = 0; j < 3; j++) d.at[j] = w.at[j] + (d.at[j] - w.at[j]) * k;
+      mixBend(w.bend ?? BEND_AT_EASE, d.bend, k, d.bend);
+    }
+  } else copyPose(ps.from, from);
+  ps.keys = keys; ps.t = 0; ps.waited = false;
+  let far = 0;
+  if (to) for (const k of ARM_KEYS) { const a = ps.from[k].at, b = to[k]?.at; if (b) far = Math.max(far, Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2])); }
+  ps.long = to ? Math.min(keys.most, keys.least + keys.per * far) : -1;
+  return ps;
+}
+
+/** `a` (an elbow's way, 3 numbers) drawn toward `b` by `k` on the sphere: its length eased between the two, its way
+ * turned through the arc between them; where the two are (nearly) opposite, round by way of `side` made at right angles
+ * to `a` (default down and back, where an elbow goes when it has nowhere else): `a` to it over the first half, it to
+ * `b` over the second. Written into `out`, which may be `a` or `b`; nothing is made. */
+export function mixBend(a, b, k, out, side = BEND_AT_EASE) {
+  const la = Math.hypot(a[0], a[1], a[2]) || 1, lb = Math.hypot(b[0], b[1], b[2]) || 1, l = la + (lb - la) * k;
+  let px = a[0] / la, py = a[1] / la, pz = a[2] / la, qx = b[0] / lb, qy = b[1] / lb, qz = b[2] / lb, u = k;
+  let c = px * qx + py * qy + pz * qz;
+  if (c < -0.97) {
+    // (the way between: `side` with what lies along `a` taken out; failing it, x, then y, the same)
+    let d = side[0] * px + side[1] * py + side[2] * pz, mx = side[0] - d * px, my = side[1] - d * py, mz = side[2] - d * pz;
+    let lm = Math.hypot(mx, my, mz);
+    if (lm < 1e-3) { d = px; mx = 1 - d * px; my = -d * py; mz = -d * pz; lm = Math.hypot(mx, my, mz); }
+    if (lm < 1e-3) { d = py; mx = -d * px; my = 1 - d * py; mz = -d * pz; lm = Math.hypot(mx, my, mz); }
+    mx /= lm; my /= lm; mz /= lm;
+    if (k < 0.5) { qx = mx; qy = my; qz = mz; u = k * 2; } else { px = mx; py = my; pz = mz; u = k * 2 - 1; }
+    c = px * qx + py * qy + pz * qz;
+  }
+  c = Math.max(-1, Math.min(1, c));
+  const th = Math.acos(c), s = Math.sin(th);
+  const wa = s < 1e-4 ? 1 - u : Math.sin((1 - u) * th) / s, wb = s < 1e-4 ? u : Math.sin(u * th) / s;
+  out[0] = (px * wa + qx * wb) * l; out[1] = (py * wa + qy * wb) * l; out[2] = (pz * wa + qz * wb) * l;
+  return out;
+}
+
+/** The passage laid on W (after W is written this frame, every key of it): each part carried toward what it began from
+ * by what is left of its own share (hips first, hands last, head ahead), the elbows on the sphere; `skip` keys left as
+ * W has them. Gives back the hips' settle this frame (m, to be added to the figure's own sinking), 0 once it is over. */
+export function passageFrame(ps, W, dt, skip = null) {
+  // (begun with nothing to go to: its length found from the first pose laid under it; begun inside the figure's own
+  // frame, W is still the pose it was begun from, and it is measured on the next frame instead)
+  if (ps.long < 0) {
+    let far = 0; for (const k of ARM_KEYS) { const a = ps.from[k].at, b = W[k]?.at; if (b) far = Math.max(far, Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2])); }
+    if (far < 1e-4 && !ps.waited) { ps.waited = true; return 0; }
+    ps.long = Math.min(ps.keys.most, ps.keys.least + ps.keys.per * far);
+  }
+  if (ps.t >= ps.long) return 0;
+  ps.t += dt;
+  const u = Math.min(1, ps.t / Math.max(ps.long, 1e-6)), K = ps.keys, L = K.lag, f = ps.from, o = ps.out;
+  for (const key of POSE_KEYS) {
+    if (skip?.has(key)) continue;
+    const k = leftOf(u, L[key] ?? 0); if (k <= 0) continue;
+    const w = W[key] ?? f[key], fr = f[key], out = o[key];
+    for (let j = 0; j < 3; j++) out[j] = (w[j] ?? 0) + ((fr[j] ?? 0) - (w[j] ?? 0)) * k;
+    W[key] = out;
+  }
+  for (const key of ARM_KEYS) {
+    if (skip?.has(key)) continue;
+    const w = W[key]; if (!w?.at) continue;
+    const k = leftOf(u, L[key] ?? 0); if (k <= 0) continue;
+    const fr = f[key], out = o[key];
+    for (let j = 0; j < 3; j++) out.at[j] = w.at[j] + (fr.at[j] - w.at[j]) * k;
+    mixBend(w.bend ?? BEND_AT_EASE, fr.bend, k, out.bend);
+    W[key] = out;
+  }
+  const s = Math.sin(Math.PI * u);
+  return K.settle * s * s;
+}
