@@ -9,7 +9,7 @@ import * as THREE from 'three';
 import { GARDENS, LANES, PADS, YARDS } from '../structures.js';
 import { noise, rng } from '../noise.js';
 import { ball, block, knead, put, roll, sstep } from '../shape.js';
-import { AIR, GROUND, MAP, PARTS, SUN, TREE_ROWS, TREES, shadowed } from '../air.js';
+import { AIR, CLEAR_GLSL, CLEAR_ROUND, GROUND, MAP, PARTS, SUN, TREE_ROWS, TREES, shadowed } from '../air.js';
 import { createGrass, createFlowers } from '../grass.js';
 import { createPaint, createDabs, createSolids } from '../paint.js';
 import { CITY, VALE } from '../place.js';
@@ -572,7 +572,7 @@ export async function createWorld({ air, scene, say, turn, grade = null }) {
   };
   const landMat = (near) => {
     const m = shadowed(air, {
-      key: `land-${near}`,
+      key: `land-${near}`, clear: false, dusk: false,
       vertexPars: `varying vec3 vWorld; varying vec3 vNw;${near === 'square' ? ' attribute float aSkirt;' : ''}`,
       vertex: near ? /* glsl */ `#include <begin_vertex>
   vec3 lAt = ${near === 'square' ? '(modelMatrix * vec4(position, 1.0)).xyz' : 'position'};
@@ -582,6 +582,7 @@ export async function createWorld({ air, scene, say, turn, grade = null }) {
   vWorld = vec3(lAt.x, transformed.y, lAt.z); vNw = normalize(vec3(-lhx, 2.0 * uMap.w * lE, -lhz));` : '#include <begin_vertex>\n  vWorld = position; vNw = normal;',
       fragmentPars: 'varying vec3 vWorld; varying vec3 vNw;',
       fragment: /* glsl */ `
+  ${CLEAR_ROUND ? 'if (uClearOn > 0.5 && clearGoneLand(vWorld)) discard;' : ''}
   vec2 xz = vWorld.xz, uv = mapUv(xz);
   float inMap = step(abs(uv.x - 0.5), 0.498) * step(abs(uv.y - 0.5), 0.498);
   ${near ? '' : 'if (inMap > 0.5) discard;'}
@@ -747,7 +748,7 @@ export async function createWorld({ air, scene, say, turn, grade = null }) {
   // What is cut off the land (see `cap`): painted as the land is. On top, the green the meadow is where it came from,
   // as grass is seen from a little way off; beneath, and where it thins to nothing at its edge, the layers of the earth.
   const capMat = shadowed(air, {
-    key: 'cap', side: THREE.DoubleSide,
+    key: 'cap', side: THREE.DoubleSide, clear: false, dusk: false,
     vertexPars: 'attribute float aThick; attribute float aFace; varying vec3 vWorld; varying vec3 vNw; varying vec2 vHome; varying float vThick; varying float vFace;',
     vertex: '#include <begin_vertex>\n  vWorld = (modelMatrix * vec4(transformed, 1.0)).xyz; vNw = normalize(mat3(modelMatrix) * normal); vHome = position.xz; vThick = aThick; vFace = aFace;',
     fragmentPars: 'varying vec3 vWorld; varying vec3 vNw; varying vec2 vHome; varying float vThick; varying float vFace;',
@@ -782,7 +783,7 @@ export async function createWorld({ air, scene, say, turn, grade = null }) {
     const water = new THREE.Mesh(new THREE.CircleGeometry(VALE ? 1500 : 270, 120).rotateX(-Math.PI / 2).translate(0, WATER, 0), new THREE.ShaderMaterial({
       uniforms: { ...Object.fromEntries(Object.keys(U).map((k) => [k, U[k]])), uDeep: { value: C('#2a78a4') }, uShallow: { value: C('#6fd0c4') }, uSkyLow: { value: C('#b9e2ff') }, uSkyHigh: { value: C('#3f86ea') } },
       vertexShader: /* glsl */ `varying vec3 vWorld; void main() { vWorld = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
-      fragmentShader: AIR + GROUND + /* glsl */ `
+      fragmentShader: AIR + GROUND + (CLEAR_ROUND ? '#define air(c, w) airS(c, w)\n' : '') + /* glsl */ `
         varying vec3 vWorld; uniform vec3 uDeep; uniform vec3 uShallow; uniform vec3 uSkyLow; uniform vec3 uSkyHigh;
         // Cracks in ice: long and nearly straight, running a few ways, each there for a stretch and then not, some
         // broad and some no more than a hair.
@@ -1056,11 +1057,13 @@ export async function createWorld({ air, scene, say, turn, grade = null }) {
     rg.setIndex(index);
     const runes = new THREE.Mesh(rg, new THREE.ShaderMaterial({
       transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending,
-      uniforms: { uNow: U.uNow, tRunes: { value: atlas }, uGlow: { value: C('#6fe6ff') } },
-      vertexShader: /* glsl */ `attribute float phase; varying vec2 vUv; varying float vPhase; void main() { vUv = uv; vPhase = phase; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+      uniforms: { uNow: U.uNow, tRunes: { value: atlas }, uGlow: { value: C('#6fe6ff') }, ...(CLEAR_ROUND ? { uClear: U.uClear, uClearT: U.uClearT, uClearOn: U.uClearOn, uDuskMul: U.uDuskMul } : {}) },
+      vertexShader: /* glsl */ `attribute float phase; varying vec2 vUv; varying float vPhase; varying vec3 vW; void main() { vUv = uv; vPhase = phase; vW = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
       fragmentShader: /* glsl */ `
-        varying vec2 vUv; varying float vPhase; uniform float uNow; uniform sampler2D tRunes; uniform vec3 uGlow;
+        ${CLEAR_ROUND ? CLEAR_GLSL : ''}
+        varying vec2 vUv; varying float vPhase; varying vec3 vW; uniform float uNow; uniform sampler2D tRunes; uniform vec3 uGlow;
         void main() {
+          ${CLEAR_ROUND ? 'if (uClearOn > 0.5 && clearGone(vW)) discard;' : ''}
           float a = texture2D(tRunes, vUv).r, pulse = 0.55 + 0.45 * sin(uNow * 0.8 + vPhase);
           gl_FragColor = vec4(uGlow * a * (0.9 + 2.6 * pulse), 1.0);
         }`,
@@ -1744,6 +1747,8 @@ export async function createWorld({ air, scene, say, turn, grade = null }) {
       return kept.k.length;
     },
     counts: { dabs: dabs.count, pieces: solids.count },
+    /** A domain takes the world out of its round, in the illusion only (air.js `clearRound`, CLEAR_ROUND): (x, z, r, top, k 0 to 1, slot, edge). */
+    clearRound: (...a) => air.clearRound(...a),
     /** Writes to what has been done to the ground: channel 0 burnt, 1 frozen, 2 wet, 3 overgrown; amount -1 to 1. */
     mark(x, z, radius, channel, amount) {
       const cell = MAP.size / STATE, i0 = Math.max(0, Math.floor((x - radius - MAP.x0) / cell)), i1 = Math.min(STATE - 1, Math.ceil((x + radius - MAP.x0) / cell)), j0 = Math.max(0, Math.floor((z - radius - MAP.z0) / cell)), j1 = Math.min(STATE - 1, Math.ceil((z + radius - MAP.z0) / cell));

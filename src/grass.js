@@ -9,7 +9,7 @@
 //
 // Flowers are the same idea: a stem and a head that faces the eye, standing where the ground says flowers grow.
 import * as THREE from 'three';
-import { shadowed } from './air.js';
+import { CLEAR_ROUND, shadowed } from './air.js';
 import { rng } from './noise.js';
 
 const PLACE = /* glsl */ `
@@ -28,6 +28,8 @@ const PLACE = /* glsl */ `
   gKeep *= smoothstep(uFade.w - 2.0, uFade.w + 2.0, gDist + (seed.w - 0.5) * 3.0);
   // (under the Shrine's water it is gone)
   if (uFlood.w > 0.0) gKeep *= 1.0 - uFlood.w * (1.0 - smoothstep(uFlood.z - 0.8, uFlood.z, distance(gW, uFlood.xy)));
+  // (and inside a domain's round (air.js CLEAR_ROUND): taken out blade by blade, in patches, as ink takes paper)
+  ${CLEAR_ROUND ? 'if (uClearOn > 0.5) gKeep *= clearKeep(vec3(gW.x, gY, gW.y));' : ''}
 `;
 const LEAN = /* glsl */ `
   float gAng = seed.z * 18.85;
@@ -72,7 +74,7 @@ export function createGrass(air, { count, tile, segs, fade, size, seed }) {
   g.instanceCount = count;
   const own = { uTile: { value: new THREE.Vector2(tile, 0) }, uFade: { value: new THREE.Vector4(...fade) }, uSize: { value: new THREE.Vector3(...size) } };
   const m = shadowed(air, {
-    side: THREE.DoubleSide, key: 'grass',
+    side: THREE.DoubleSide, key: 'grass', clear: false, dusk: false,
     vertexPars: 'attribute vec4 seed; uniform vec2 uTile; uniform vec4 uFade; uniform vec3 uSize; varying float vT; varying vec3 vTip; varying vec3 vRoot; varying vec3 vWorld; varying float vGust; varying vec3 vGlow; varying vec3 vSeal;',
     vertex: PLACE + LEAN + /* glsl */ `
   float gGrow = smoothstep(0.35, 0.6, gKind.a) * (1.0 - 0.82 * gState.r) * (1.0 + 1.1 * gState.a);
@@ -159,7 +161,7 @@ export function createFlowers(air, { count, tile, fade, seed }) {
   sg.setAttribute('seed', new THREE.InstancedBufferAttribute(s, 4));
   sg.instanceCount = count;
   const stemM = shadowed(air, {
-    side: THREE.DoubleSide, key: 'stem',
+    side: THREE.DoubleSide, key: 'stem', clear: false, dusk: false,
     vertexPars: common + 'varying vec3 vWorld; varying float vT;',
     vertex: PLACE + LEAN + FLOWER + /* glsl */ `
   vec2 fToEye = normalize(cameraPosition.xz - gW + 1e-4), fSq = vec2(-fToEye.y, fToEye.x);
@@ -179,7 +181,7 @@ export function createFlowers(air, { count, tile, fade, seed }) {
   hg.setAttribute('seed', new THREE.InstancedBufferAttribute(s, 4));
   hg.instanceCount = count;
   const headM = shadowed(air, {
-    side: THREE.DoubleSide, key: 'head', alphaToCoverage: true,
+    side: THREE.DoubleSide, key: 'head', alphaToCoverage: true, clear: false,
     vertexPars: common + 'uniform vec3 uPetal[5]; varying vec2 vC; flat varying vec3 vKind; varying vec3 vCol; varying vec3 vWorld;',
     vertex: PLACE + LEAN + FLOWER + /* glsl */ `
   vec3 transformed = (gRideM * vec4(fTop, 1.0)).xyz;

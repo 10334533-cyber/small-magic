@@ -18,6 +18,13 @@ import * as THREE from 'three';
 import { SIGIL } from './sigil.js';
 import { CITY, VALE } from './place.js';
 
+// CLEAR_ROUND  whether a place that a boss's domain has made its own may take the world out of it (map-builder, 2026-12-06):
+//   true   `air.clearRound` (and `world.clearRound`, its alias) hides, in the illusion only, whatever the world draws and
+//          stands on the land (grass and flowers, bushes and trees, stones, every piece of what is built, the lamps'
+//          halos), inside a round, as ink takes paper; and the night a domain puts on the air is put on all of it
+//          that is still seen (`uDuskMul`, as `uG1` and `uHaze` are). Nothing of it is made or collides differently.
+//   false  the world as it was before this: no shader line, no uniform read, the same pictures to the pixel.
+export const CLEAR_ROUND = true;
 export const SUN = new THREE.Vector3(-0.5, 0.56, -0.66).normalize();
 // (the square the ground's pictures are laid over: the meadow's, or the Vale's, thirty times it)
 /** How many trees a row of tTrees holds, how many rows it has; and how many parts of trees tParts has room for. */
@@ -45,6 +52,11 @@ export function createAir() {
     uGust: { value: new THREE.Vector4(0, 0, 1, 0) }, uGustDir: { value: new THREE.Vector2(1, 0) }, uGustTail: { value: 0 }, uLampOn: { value: 0 }, uShock: { value: new THREE.Vector4(0, 0, 0, 0) }, uHole: { value: new THREE.Vector4(0, 0, 0, 0) }, uTwist: { value: new THREE.Vector4(0, 0, 1, 0) },
     // (the Shrine's water: where its middle is, how far it has run, how much of it there is: what grows there is under it)
     uFlood: { value: new THREE.Vector4(0, 0, 1, 0) },
+    // (a domain's rounds, three at most (the hall, the Court, one more): where each is (x, z), how far it is out (m) and how
+    // much of the world is gone from it (0 to 1); its top (y), how wide its edge is thinned (m) and the height above which the
+    // land itself is gone from it (y: 1e4 for none); and whether any is on. What is still seen under a domain's night is multiplied by `uDuskMul`: white by day, her night's own while it lasts)
+    uClear: { value: [0, 1, 2].map(() => new THREE.Vector4(0, 0, 1, 0)) }, uClearT: { value: [0, 1, 2].map(() => new THREE.Vector3(1e4, 8, 1e4)) }, uClearOn: { value: 0 },
+    uDuskMul: { value: new THREE.Color(1, 1, 1) },
     // (the Cleave's cut: its sheet (normal, offset), its seam's glow and width, where it was cut from and how far, and the two ways its stretch is measured by)
     uCut: { value: new THREE.Vector4(0, 1, 0, -1e4) }, uCutGlow: { value: new THREE.Vector4(0, 0.07, 0, 0) }, uCutO: { value: new THREE.Vector4() }, uCutA: { value: new THREE.Vector4(1, 0, 0, 0) }, uCutB: { value: new THREE.Vector4(0, 0, 1, 0) },
     uSeal: { value: new THREE.Vector4(0, 0, 1, 0) }, uSealCol: { value: new THREE.Vector3(1, 1, 1) }, uSealSides: { value: 3 },
@@ -61,10 +73,75 @@ export function createAir() {
   const partTex = new THREE.DataTexture(partData, PW, 3, THREE.RGBAFormat, THREE.FloatType);
   partTex.magFilter = partTex.minFilter = THREE.NearestFilter; partTex.needsUpdate = true;
   uniforms.tParts = { value: partTex };
-  return { uniforms, parts: { data: partData, tex: partTex, W: PW }, share(s) { for (const k of Object.keys(uniforms)) s.uniforms[k] = uniforms[k]; } };
+  return {
+    uniforms, parts: { data: partData, tex: partTex, W: PW }, share(s) { for (const k of Object.keys(uniforms)) s.uniforms[k] = uniforms[k]; },
+    /** A domain takes the world out of its round, in the illusion only: all that the world draws within `r` m of (x, z), up
+     *  to `top` (y, m), goes as ink takes paper, `k` 0 (drawn as ever) to 1 (gone), eased here; its edge is thinned over
+     *  `edge` m beyond `r`, in patches, so that there is no line and no circle where it stops. `slot` 0 to 2 is whose it
+     *  is (the hall's, the Court's, one to spare): each asks as long as it holds the round, and 0 gives it back. Nothing
+     *  is changed of the world, its colliders, its physics or what breaks: this is only what is drawn. */
+    clearRound(x, z, r, top, k, slot = 0, edge = 8, landTop = undefined) {
+      if (!CLEAR_ROUND) return;
+      const e = k <= 0 ? 0 : k >= 1 ? 1 : k * k * (3 - 2 * k), c = uniforms.uClear.value[slot], t = uniforms.uClearT.value[slot], was = c.w;
+      c.set(x, z, r, e); t.x = top; t.y = edge;
+      if (landTop !== undefined) t.z = landTop ?? 1e4;
+      else if (e === 0 && was > 0) t.z = 1e4;
+      let on = 0; for (let i = 0; i < 3; i++) if (uniforms.uClear.value[i].w > 0) on = 1;
+      uniforms.uClearOn.value = on;
+    },
+    /** A round also takes the land itself out where it stands higher than `y` (m), within its `r`, as the scenery goes: so that
+     *  a floor laid at `y` has nothing of the land standing through it, and need not be laid over its top. `null` gives it back
+     *  (it is given back of itself when the round is). Asked of a round (`clearRound`) before or after: it is kept until then. */
+    clearLand(slot, y) { if (CLEAR_ROUND) uniforms.uClearT.value[slot].z = y ?? 1e4; },
+    /** true when `clearLand` and the 8th argument of `clearRound` are answered */
+    clearsLand: CLEAR_ROUND,
+  };
 }
 
-export const AIR = /* glsl */ `
+// The world's hush (see CLEAR_ROUND): the round, the ink it is taken out in, and what is seen beyond it. Standing alone, with
+// names of its own, so that a shader that is not painted with the rest (the lamps' halos) may have it by itself.
+export const CLEAR_GLSL = /* glsl */ `
+uniform vec4 uClear[3]; uniform vec3 uClearT[3]; uniform float uClearOn; uniform vec3 uDuskMul;
+float clrH(vec3 p) { return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453); }
+float clrN(vec3 p) {
+  vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(mix(clrH(i), clrH(i + vec3(1, 0, 0)), f.x), mix(clrH(i + vec3(0, 1, 0)), clrH(i + vec3(1, 1, 0)), f.x), f.y),
+             mix(mix(clrH(i + vec3(0, 0, 1)), clrH(i + vec3(1, 0, 1)), f.x), mix(clrH(i + vec3(0, 1, 1)), clrH(i + vec3(1, 1, 1)), f.x), f.y), f.z);
+}
+// how much is taken out at a place (0 to 1): all of it within a round, thinned beyond it over its edge, and over its top
+float clearHold(vec3 w) {
+  float t = 0.0;
+  for (int i = 0; i < 3; i++) {
+    vec4 c = uClear[i];
+    if (c.w > 0.0) t = max(t, c.w * (1.0 - smoothstep(c.z, c.z + uClearT[i].y, distance(w.xz, c.xy))) * (1.0 - smoothstep(uClearT[i].x, uClearT[i].x + 3.0, w.y)));
+  }
+  return t;
+}
+// how much of the LAND is taken out at a place: where it stands higher than a round's landTop, within its round
+float clearHoldLand(vec3 w) {
+  float t = 0.0;
+  for (int i = 0; i < 3; i++) {
+    vec4 c = uClear[i];
+    if (c.w > 0.0 && w.y > uClearT[i].z + 0.02) t = max(t, c.w * (1.0 - smoothstep(c.z, c.z + uClearT[i].y, distance(w.xz, c.xy))));
+  }
+  return t;
+}
+// the ink: where it takes first, in patches of a metre or two with smaller ones in them (0 to 0.97)
+float clearInk(vec3 w) { return smoothstep(0.2, 0.8, clrN(w * 0.55) * 0.62 + clrN(w * 1.7 + 11.0) * 0.38) * 0.97; }
+// drawn at all? (a fragment: gone, or not)
+bool clearGoneLand(vec3 w) { if (uClearOn < 0.5) return false; float t = clearHoldLand(w); return t > 0.0 && clearInk(w) < t; }
+bool clearGone(vec3 w) { if (uClearOn < 0.5) return false; float t = clearHold(w); return t > 0.0 && clearInk(w) < t; }
+// (a thing that is made smaller as it goes, as a blade of grass or a halo: 1 it stays, 0 it is gone)
+float clearKeep(vec3 w) { if (uClearOn < 0.5) return 1.0; float t = clearHold(w); if (t <= 0.0) return 1.0; float k = clearInk(w); return 1.0 - smoothstep(k - 0.05, k + 0.03, t); }
+`;
+// (and the air between the eye and a place, of what is painted with the world: under a domain's night all of it is darker)
+const AIR_S = /* glsl */ `
+vec3 airS(vec3 col, vec3 world) { return air(col * uDuskMul, world); }
+`;
+// (what is put before the painting of whatever the world draws on the land: out of the round it goes)
+const CLEAR_FRAG = '  if (uClearOn > 0.5 && clearGone(vWorld)) discard;\n';
+
+const AIR_BASE = /* glsl */ `
 uniform float uNow; uniform vec3 uSun; uniform vec3 uSunCol; uniform vec3 uSkyCol; uniform vec3 uHaze; uniform vec3 uHazeSun; uniform float uAirK;
 uniform vec4 uWind; uniform vec4 uPush[4]; uniform vec4 uGust; uniform vec2 uGustDir; uniform float uGustTail; uniform float uLampOn; uniform vec4 uShock; uniform vec4 uHole; uniform vec4 uTwist; uniform vec4 uFlood;
 uniform vec4 uLamp[4]; uniform vec3 uLampCol[4]; uniform sampler2D tTrees;
@@ -121,6 +198,8 @@ vec3 lamps(vec3 world) {
 // a thing's colour under so much sun (0 to 1) and so much open sky (0 to 1)
 vec3 lit(vec3 albedo, float sun, float sky) { return albedo * (uSunCol * sun + uSkyCol * (0.42 + 0.58 * sky)); }
 `;
+// (after everything they use: airS is the air of what is painted with the world)
+export const AIR = CLEAR_ROUND ? AIR_BASE + CLEAR_GLSL + AIR_S : AIR_BASE;
 
 export const GROUND = /* glsl */ `
 uniform sampler2D tKind; uniform sampler2D tState;
@@ -172,14 +251,17 @@ void cells3(vec3 p, out float edge, out vec3 id, out vec3 centre) {
 
 /** A MeshLambertMaterial used only for what three.js knows how to do (shadows, and being drawn into them): in its
  *  fragment shader, outgoingLight.g is how much sun reaches the place, 0 to 1. The painting is ours. */
-export function shadowed(air, { side = THREE.FrontSide, vertexPars = '', vertex = '', fragmentPars = '', fragment = '', key, vertexColors = false, alphaToCoverage = false }) {
+export function shadowed(air, { side = THREE.FrontSide, vertexPars = '', vertex = '', fragmentPars = '', fragment = '', key, vertexColors = false, alphaToCoverage = false, clear = CLEAR_ROUND, dusk = CLEAR_ROUND }) {
   const m = new THREE.MeshLambertMaterial({ side, vertexColors: false, alphaToCoverage });
+  // (what the world draws on the land is taken out of a domain's round, and takes its night (CLEAR_ROUND): `clear` false
+  // for what the round is made upon, the land itself, or what takes it out by its own means (the grass); `dusk` false
+  // for what is painted of the night's own colours already (the grass, the land))
   m.onBeforeCompile = (s) => {
     air.share(s);
     s.vertexShader = AIR + GROUND + vertexPars + '\n' + s.vertexShader.replace('#include <begin_vertex>', vertex);
-    s.fragmentShader = AIR + GROUND + fragmentPars + '\n' + s.fragmentShader
+    s.fragmentShader = AIR + GROUND + (dusk ? '#define air(c, w) airS(c, w)\n' : '') + fragmentPars + '\n' + s.fragmentShader
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n  normal = directionalLights[0].direction;')
-      .replace('#include <opaque_fragment>', fragment);
+      .replace('#include <opaque_fragment>', (clear ? CLEAR_FRAG : '') + fragment);
   };
   m.customProgramCacheKey = () => key;
   return m;
