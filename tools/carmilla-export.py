@@ -5,12 +5,16 @@
 #   wings (carmilla-model.py, WINGS), public/models/carmilla-winged.bin: the same body, point for point and joint for
 #   joint, her wings' joints after all of hers and their skin, bones and claws after all her pieces.
 #   (OUT and FACE may be given, as paths, to write elsewhere: a check that the file comes out as it was.)
+#   (FACE_ROUND 1, as the model was built, and HEAD_INTO, pairs of paths: her own head laid into the files as they were,
+#   all the rest of her kept byte for byte: see the foot of this file.)
 import bpy, os
 
 ROOT = os.path.dirname(os.path.dirname(bpy.data.filepath))
 SKIN, CLOTH, HAIR, LEATHER, METAL, FACEK = range(6)
 BLACK, NIGHT, SILVER, CRIMSON, RUBY, WHITE, IRON = '#0e0e13', '#1e2238', '#c9ccd8', '#7d1022', '#d21b34', '#efebe6', '#1a1a21'
-PIECES = [('head', 9000, FACEK, '#f6e6e0'), ('hands', 6000, LEATHER, CRIMSON), ('body', 1500, SKIN, '#f6e6e0'), ('hair_base', 2500, HAIR, '#f3e7c4'), ('hair_locks', 30000, HAIR, None),
+# (FACE_ROUND 1: her own head, laid out in rows, its points never cut down: what is made ships, as her wings)
+FACE_ROUND = globals().get('FACE_ROUND', 0)
+PIECES = [('head', 24000 if FACE_ROUND else 9000, FACEK, '#f6e6e0'), ('hands', 6000, LEATHER, CRIMSON), ('body', 1500, SKIN, '#f6e6e0'), ('hair_base', 2500, HAIR, '#f3e7c4'), ('hair_locks', 30000, HAIR, None),
           ('hairband', 500, METAL, IRON), ('hairthorns', 500, METAL, IRON), ('hairgem', 160, METAL, RUBY),
           ('suit', 14000, LEATHER, NIGHT), ('corset', 3000, LEATHER, BLACK), ('lace', 60, METAL, SILVER), ('trim', 260, METAL, SILVER), ('gauntlet', 2400, METAL, CRIMSON),
           ('greave', 2400, LEATHER, BLACK), ('skirt', 12000, CLOTH, None), ('sash', 500, CLOTH, BLACK), ('cape', 14000, CLOTH, None), ('collar', 1200, CLOTH, WHITE),
@@ -79,3 +83,54 @@ if WINGED:
         f.write(b'LIZ1' + struct.pack('<I', len(hj)) + hj + b''.join(blobs))
     print(os.path.basename(OUT), 'is', os.path.basename(BASE), '(', nb, 'points', tb, 'triangles', J0, 'joints ) and her wings:', NW, 'points', TW, 'triangles', len(hn['joints']) - J0, 'joints;',
           N, 'points', T, 'triangles in all,', round(os.path.getsize(OUT) / 1e6, 2), 'MB')
+
+# ---- her head alone, laid into files as they were (HEAD_INTO: pairs of paths, the file as it was and where to write it) ----
+# Her body built again does not come out to the byte (above): so a new head is given to the game by taking every
+# point and triangle of the file as it was but those of its head (all of them of the painted face, stuff 5, one run),
+# and putting this build's head in their place. Her body, hair, crown, clothes and wings stay byte for byte; the
+# triangles after the head are only numbered on by how many more points the head has; the joints are the old file's,
+# and this build's must be the same, or nothing is written. With FACE_ROUND 0 the old head is put back as it was, and
+# each file comes out the same to the byte.
+if globals().get('HEAD_INTO'):
+    import json, struct
+    import numpy as np
+    def read_liz(f):
+        b = open(f, 'rb').read(); hl = struct.unpack('<I', b[4:8])[0]; h = json.loads(b[8:8 + hl]); at = 8 + hl; arr = {}
+        for n, sz in zip(h['arrays'], h['sizes']):
+            arr[n] = b[at:at + sz]; at += sz
+        return h, arr
+    PER = {'position': 12, 'normal': 4, 'colour': 4, 'uv': 4, 'bones': 4, 'weights': 4}
+    def head_of(h, a):
+        N, T = h['verts'], h['tris']
+        k = np.frombuffer(a['colour'], np.uint8, N * 4)[3::4]; hv = np.where(k == FACEK)[0]
+        assert len(hv) and hv.max() - hv.min() + 1 == len(hv), 'the head is not one run of points'
+        idx = np.frombuffer(a['index'], '<u2' if h['index'] == 16 else '<u4', T * 3).astype(np.int64).reshape(-1, 3)
+        ht = np.where(((idx >= hv.min()) & (idx <= hv.max())).any(1))[0]
+        assert ht.max() - ht.min() + 1 == len(ht) and ((idx[ht] >= hv.min()) & (idx[ht] <= hv.max())).all(), "the head's triangles are not one run"
+        return hv.min(), hv.max() + 1, ht.min(), ht.max() + 1, idx
+    hn, an = read_liz(OUT)
+    v0n, v1n, t0n, t1n, idn = head_of(hn, an)
+    for base, out in HEAD_INTO:
+        hb, ab = read_liz(base)
+        J0 = min(len(hb['joints']), len(hn['joints']))
+        assert hn['joints'][:J0] == hb['joints'][:J0], "this build's joints are not those of " + base + ': nothing written'
+        v0, v1, t0, t1, idb = head_of(hb, ab)
+        if FACE_ROUND:
+            NH = v1n - v0n
+            blobs = [ab[k][:v0 * w] + an[k][v0n * w:v1n * w] + ab[k][v1 * w:hb['verts'] * w] for k, w in PER.items()]
+            newt = idn[t0n:t1n] - v0n + v0
+        else:
+            NH = v1 - v0
+            blobs = [ab[k][:hb['verts'] * w] for k in PER for w in [PER[k]]]
+            newt = idb[t0:t1]
+        sh = NH - (v1 - v0)
+        after = idb[t1:]; after = np.where(after >= v1, after + sh, after)
+        tri = np.concatenate([idb[:t0], newt, after]); N = int(hb['verts'] + sh); T = len(tri)
+        blobs.append(tri.astype('<u2' if N < 65536 else '<u4').tobytes())
+        blobs = [b + b'\0' * (-len(b) % 4) for b in blobs]
+        head = dict(hb, verts=N, tris=T, index=16 if N < 65536 else 32, sizes=[len(b) for b in blobs])
+        hj = json.dumps(head, separators=(',', ':')).encode(); hj += b' ' * (-len(hj) % 4)
+        with open(out, 'wb') as f:
+            f.write(b'LIZ1' + struct.pack('<I', len(hj)) + hj + b''.join(blobs))
+        print(os.path.basename(out), 'from', os.path.basename(base), ': head', v1 - v0, 'points', t1 - t0, 'triangles ->', NH, 'points', T - (hb['tris'] - (t1 - t0)), 'triangles;',
+              N, 'points', T, 'triangles,', len(hb['joints']), 'joints (the same),', round(os.path.getsize(out) / 1e6, 2), 'MB')

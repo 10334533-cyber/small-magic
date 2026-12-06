@@ -1095,16 +1095,175 @@ def make_wings(arm, prefix):
     return objs
 
 
+# ================================================================== her head: her own, a face worked in it
+# (FACE_ROUND 0: Sister Lize's head, ten melted volumes with a flat front and every feature painted, as she was
+# given to the game until 2026-12-06; 1: her own, below. "remet" is this one line. The painting goes with it:
+# tools/carmilla-face.py reads the same number.)
+FACE_ROUND = globals().get('FACE_ROUND', 0)
+# Her own head is one skin laid out in rows, as Ansel's is (tools/penitent-model.py), its rows close together where
+# her face is (1 to 1.6 mm from her brow to her chin, 1 mm under her nose) and its columns close before her: so the
+# same points come out of every build, ready for what may later move on them (her lids, her lips). Behind and above,
+# where her hair and her crown lie, it is Lize's skull as before (each point cast onto it, then drawn smooth over its
+# neighbours above and below: within a fraction of a millimetre), so that nothing laid on her head moves; before, a face: a brow over the hollows her eyes lie in, the eyes themselves rounded under
+# their lids, a fine nose with its bridge, its end and its wings, cheekbones and the fall of the cheek to the mouth,
+# lips with the line between them and a groove above, the hollow under the lower lip, a small chin standing forward,
+# and the corner of her jaw. Nothing stands proud of the face: her lips lie 7 mm behind the end of her nose. Her
+# eyes stay where the painting has them (tools/carmilla-face.py), and so does what the game knows of them (`eye:`).
+FACE_ROWS = ([0.096, 0.094, 0.091, 0.087, 0.082, 0.076, 0.069, 0.062, 0.056, 0.050, 0.045, 0.040, 0.036]
+             + [0.0345 - 0.0016 * i for i in range(44)]          # (brow, eyes, the bridge of her nose: to -0.0343)
+             + [-0.0355 - 0.001 * i for i in range(12)]           # (the end of her nose and under it: to -0.0465)
+             + [-0.048 - 0.0014 * i for i in range(23)]           # (her lips: to -0.0788)
+             + [-0.081 - 0.002 * i for i in range(10)]            # (her chin: to -0.099)
+             + [-0.1005 - 0.0012 * i for i in range(11)]          # (under it: to -0.1125)
+             + [-0.117, -0.122, -0.128, -0.135, -0.142])
+FACE_COLS = 84
+FACE_XS = np.linspace(0, 0.045, 91)
+
+
+def face_relief(X, DZ):
+    """How far each part of her face stands out of the smooth oval of Lize's head (local y: she looks to -y; minus is
+    forward), at each point across (X) and up (DZ, from HEAD_C)."""
+    g = lambda v, c, w: np.exp(-((v - c) / w) ** 2)
+    sml = lambda e0, e1, v: (lambda t: t * t * (3 - 2 * t))(np.clip((v - e0) / (e1 - e0), 0, 1))
+    ax = np.abs(X)
+    d = np.zeros_like(X)
+    d -= 0.0016 * g(DZ, 0.0215, 0.0072) * g(ax, 0.028, 0.018)                               # her brow, over her eyes, soft
+    d -= 0.0022 * g(DZ, 0.022, 0.0085) * g(ax, 0, 0.016)                                    # and between them, standing a little
+    d += 0.0030 * g(ax, 0, 0.0095) * g(DZ, 0.0075, 0.0058)                                  # the root of her nose, set in under it
+    d += 0.0038 * g(ax, 0.0295, 0.0125) * g(DZ, 0.0035, 0.0105)                             # the hollows her eyes lie in
+    d += 0.0009 * g(ax, 0.0165, 0.0058) * g(DZ, 0.0045, 0.0075)                             # deepest by the root of her nose
+    d -= 0.0028 * g(ax, 0.0338, 0.0115) * g(DZ, -0.0025, 0.0066)                            # her eyes, rounded under their lids
+    d -= 0.0007 * g(ax, 0.034, 0.013) * g(DZ, 0.0062, 0.0022)                               # the edge of the upper lid
+    ridge = sml(0.002, -0.034, DZ); on = sml(-0.0415, -0.0335, DZ) * (1 - sml(0.0, 0.01, DZ))
+    d -= (0.0012 + 0.0058 * ridge) * g(ax, 0, 0.0042 + 0.0028 * ridge) * on                 # her nose, from between her brows to its end
+    d -= 0.0032 * g(ax, 0, 0.0064) * g(DZ, -0.0338, 0.0058)                                 # its end
+    d -= 0.0026 * g(ax, 0.0102, 0.0042) * g(DZ, -0.0398, 0.0046)                            # its wings
+    d += 0.0012 * g(ax, 0.0148, 0.0022) * g(DZ, -0.0385, 0.0055)                            # the fold behind them
+    d += 0.0007 * g(ax, 0.0058, 0.0022) * g(DZ, -0.0428, 0.0015)                            # her nostrils
+    d -= 0.0030 * g(ax, 0, 0.026) * g(DZ, -0.060, 0.02)                                     # about her mouth
+    d += 0.0007 * g(ax, 0, 0.0028) * g(DZ, -0.0512, 0.0042)                                 # the groove under her nose
+    d -= 0.0027 * g(ax, 0, 0.0155) * g(DZ, -0.0597 + 0.0012 * (ax / 0.0232) ** 2, 0.0027)  # her upper lip
+    d -= 0.0036 * g(ax, 0, 0.013) * g(DZ, -0.0660 + 0.0012 * (ax / 0.0232) ** 2, 0.0035)   # her lower lip, fuller
+    d += 0.0008 * g(DZ, -0.0628 + 0.0009 * (ax / 0.0232) ** 2, 0.001) * (1 - sml(0.018, 0.0245, ax))   # the line between them
+    d += 0.0010 * g(ax, 0.0235, 0.0028) * g(DZ, -0.0618, 0.0028)                            # the corners of her mouth
+    d += 0.0016 * g(ax, 0, 0.016) * g(DZ, -0.0745, 0.0045)                                  # the hollow under her lower lip
+    d -= 0.0085 * g(ax, 0, 0.0145) * g(DZ, -0.0885, 0.0098)                                 # her chin, small, forward
+    d -= 0.0040 * g(ax, 0.052, 0.016) * g(DZ, -0.014, 0.0135)                               # her cheekbones
+    d += 0.0024 * g(ax, 0.049, 0.016) * g(DZ, -0.052, 0.016)                                # under them, the cheek falls a little
+    return d
+
+
+def make_face_head(name):
+    """Her own head (FACE_ROUND 1): rows round her from her crown to her neck, each point cast out from her head's
+    upright onto Lize's skull, made smooth, and her face worked into it before (face_relief); then her ears, set on."""
+    keep = G['retopo']; G['retopo'] = lambda ob, n: ob
+    try:
+        base = G['make_head'](name + ' base')                  # (Lize's skull as it was, before it was laid out again)
+    finally:
+        G['retopo'] = keep
+    bm = bmesh.new(); bm.from_mesh(base.data); bm.verts.ensure_lookup_table()
+    # (its ears are islands of their own: the skull is the greatest one)
+    part = [-1] * len(bm.verts); n_ = 0
+    for v0 in bm.verts:
+        if part[v0.index] >= 0:
+            continue
+        stack = [v0]; part[v0.index] = n_
+        while stack:
+            v = stack.pop()
+            for e in v.link_edges:
+                o = e.other_vert(v)
+                if part[o.index] < 0:
+                    part[o.index] = n_; stack.append(o)
+        n_ += 1
+    big = max(range(n_), key=part.count)
+    from mathutils.bvhtree import BVHTree
+    faces = [[v.index for v in f.verts] for f in bm.faces if part[f.verts[0].index] == big]
+    bvh = BVHTree.FromPolygons([v.co.copy() for v in bm.verts], faces)
+    bm.free(); bpy.data.objects.remove(base)
+    # (the columns: close together before her, wide behind; t 0 looks straight out of her face)
+    u = np.arange(FACE_COLS) / FACE_COLS
+    T = 2 * math.pi * u - 0.62 * np.sin(2 * math.pi * u)
+    T = np.where(T > math.pi, T - 2 * math.pi, T)
+    DZ = np.array(FACE_ROWS)
+    TT, ZZ = np.meshgrid(T, DZ)
+    S_, C_ = np.sin(TT), np.cos(TT)
+    sml = lambda e0, e1, v: (lambda t: t * t * (3 - 2 * t))(np.clip((v - e0) / (e1 - e0), 0, 1))
+    R = np.zeros_like(TT)
+    for i in range(TT.shape[0]):
+        for j in range(TT.shape[1]):
+            o = Vector((0, HEAD_C.y, HEAD_C.z + ZZ[i, j])); hit = bvh.ray_cast(o, Vector((S_[i, j], -C_[i, j], 0)), 0.3)
+            R[i, j] = (hit[0] - o).length if hit[0] is not None else (R[i - 1, j] if i else 0.002)
+    # (each row cast onto the voxels of the skull is a little rough: drawn smooth over its neighbours above and below,
+    # by a line fitted through each row and its neighbours, each weighed by how near and how much of the height it
+    # stands for: so where the rows close up nothing is drawn toward the closer ones, and no crease is made there)
+    def blur(A, z, sig):
+        dz_ = np.gradient(z); dd = z[None, :] - z[:, None]
+        w = np.exp(-(dd / sig) ** 2) * np.abs(dz_)[None, :]
+        s0, s1, s2 = w.sum(1), (w * dd).sum(1), (w * dd * dd).sum(1)
+        t0, t1 = w @ A, (w * dd) @ A
+        return (s2[:, None] * t0 - s1[:, None] * t1) / (s0 * s2 - s1 * s1)[:, None]
+    R = blur(R, DZ, 0.0026)
+    P = np.stack([R * S_, HEAD_C.y - R * C_, HEAD_C.z + ZZ], -1)
+    # (the small nose Lize's head had, taken out: across her face, row by row, where it stood, the row drawn on as it
+    # curves either side of it)
+    DN = np.zeros((len(DZ), len(FACE_XS)))
+    for i, dz in enumerate(DZ):
+        if not -0.064 < dz < 0.006:
+            continue
+        yt = np.array([bvh.ray_cast(Vector((x, -0.3, HEAD_C.z + dz)), Vector((0, 1, 0)), 0.6)[0].y for x in FACE_XS])
+        fit = (FACE_XS > 0.016) & (FACE_XS < 0.034)
+        a_, b_ = np.linalg.lstsq(np.stack([np.ones(fit.sum()), FACE_XS[fit] ** 2], 1), yt[fit], rcond=None)[0]
+        DN[i] = (a_ + b_ * FACE_XS ** 2 - yt) * (1 - sml(0.012, 0.026, FACE_XS))
+    DN = blur(DN, DZ, 0.002)
+    # (and her face worked into it, before her only)
+    fw = sml(0.15, 0.45, C_)
+    P[..., 1] += fw * (np.stack([np.interp(np.abs(P[i, :, 0]), FACE_XS, DN[i], right=0.0) for i in range(len(DZ))]) + face_relief(P[..., 0], ZZ))
+    gq = lambda v, c, w: np.exp(-((v - c) / w) ** 2)
+    # (her face finer than Lize's, drawn in from her cheekbones down to her chin, before her ears)
+    P[..., 0] *= 1 - 0.13 * sml(-0.02, -0.085, ZZ) * (1 - sml(0.0, 0.045, P[..., 1])) * sml(-0.125, -0.1, ZZ)
+    # (the corner of her jaw: under her ear the bone stands out a little, and the line from it to her chin is read)
+    P[..., 0] *= 1 + 0.05 * gq(ZZ, -0.072, 0.013) * sml(-0.045, -0.012, P[..., 1]) * (1 - sml(0.02, 0.042, P[..., 1]))
+    bm = bmesh.new()
+    rows = [[bm.verts.new(Vector(P[i, j])) for j in range(FACE_COLS)] for i in range(len(DZ))]
+    top = bm.verts.new(bvh.ray_cast(Vector((0, HEAD_C.y, HEAD_C.z)), Vector((0, 0, 1)), 0.3)[0])
+    bot = bm.verts.new(Vector((0, HEAD_C.y, HEAD_C.z + DZ[-1] - 0.002)))
+    for i in range(len(DZ) - 1):
+        for j in range(FACE_COLS):
+            k = (j + 1) % FACE_COLS
+            bm.faces.new((rows[i][j], rows[i][k], rows[i + 1][k], rows[i + 1][j]))
+    for j in range(FACE_COLS):
+        k = (j + 1) % FACE_COLS
+        bm.faces.new((top, rows[0][k], rows[0][j])); bm.faces.new((bot, rows[-1][j], rows[-1][k]))
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    # (her ears, as Lize's were set on, a little coarser: a rim, a hollow in it, a lobe)
+    for k in (1, -1):
+        vs = bmesh.ops.create_uvsphere(bm, u_segments=28, v_segments=18, radius=1.0)['verts']
+        for v in vs:
+            x, y, z = v.co
+            w = 0.0145 * (1 - 0.25 * max(0.0, -z))
+            px, py, pz = x * 0.0055, y * w, z * 0.023
+            if x > 0.2:
+                px -= 0.0042 * math.exp(-((y * 1.3) ** 2 + (z - 0.1) ** 2) / 0.18)
+            py, pz = py * math.cos(0.25) - pz * math.sin(0.25), py * math.sin(0.25) + pz * math.cos(0.25)
+            v.co = Vector((HEAD_C.x + k * (0.0755 + px), HEAD_C.y + 0.012 + py, HEAD_C.z - 0.02 + pz))
+        if k < 0:
+            bmesh.ops.reverse_faces(bm, faces=list({f for v in vs for f in v.link_faces}))
+    me = bpy.data.meshes.new(name); bm.to_mesh(me); bm.free()
+    out = link(bpy.data.objects.new(name, me)); smooth_shade(out)
+    out['face_rows'], out['face_cols'] = len(DZ), FACE_COLS
+    return out
+
+
 # ================================================================== build
 # (her face is her own painting: tools/carmilla-face.py)
-FACEG = {'__name__': 'carmilla_face'}
+FACEG = {'__name__': 'carmilla_face', 'FACE_ROUND': FACE_ROUND}
 exec(compile(open(os.path.join(ROOT, 'tools', 'carmilla-face.py'), encoding='utf-8').read(), 'carmilla-face.py', 'exec'), FACEG)
 FACE = FACEG['face_image']()
 M = {'skin': toon('CM skin', C['skin'], C['skinS'], rim=0.08, soft=True),
      'face': toon('CM face', C['skin'], C['skinS'], rim=0.08, image=FACE, uv='Face', mask_attr='Front', soft=True),
      'crimson': toon('CM crimson', C['crimson'], C['crimsonS'], spec=0.5, rim=0.25)}
 body = G['make_body']('CM carmilla body'); body.data.materials.append(M['skin']); outline(body, 0.003)
-headm = G['make_head']('CM carmilla head'); G['face_uv'](headm); headm.data.materials.append(M['face']); outline(headm, 0.0025)
+headm = make_face_head('CM carmilla head') if FACE_ROUND else G['make_head']('CM carmilla head'); G['face_uv'](headm); headm.data.materials.append(M['face']); outline(headm, 0.0025)
 hands = G['make_hands']('CM carmilla hands'); hands.data.materials.append(M['crimson']); outline(hands, 0.0014)
 ALL = [body, headm, hands]
 if upto('hair'):
