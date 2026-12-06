@@ -45,8 +45,9 @@ const BLOOM_R = 9;
 // impressionnnante, c'est une nuke, et les dégats doivent etre ussi nette que le hollow purple de base, oublie pas que ça
 // efface la matière, c'est pas une explosion"). How wide by how long Blue was held (radius, m); how far it is carried
 // from whoever made it as it swells; how near them its edge may come; what it takes from whoever is in it; how long it
-// swells, and stands.
-const NUKE_R = [18, 36], NUKE_PUSH = 22, NUKE_CLEAR = 8, NUKE_HURT = [270, 540], NUKE_SWELL = 0.9, NUKE_STAND = 1.1;
+// swells, and stands. (What it takes is a third of what it was, 90 to 180: "divise par 3 les dégats de la nuke",
+// 2026-12-06; it had been 270 to 540 since "multiplie par 3 les dégats de la nuke purple" of the same day.)
+const NUKE_R = [18, 36], NUKE_PUSH = 22, NUKE_CLEAR = 8, NUKE_HURT = [90, 180], NUKE_SWELL = 0.9, NUKE_STAND = 1.1;
 /** Blue held, its greatest: how long to it (s), how long it can be held, how fast it is carried after the look (m/s); then how big it is, how far it takes stones, how far it draws spells and whoever is fought; what its heart takes each half second (least, most), and what its shutting takes. */
 const BLUE_GROW = 2.6, BLUE_HELD = 6, BLUE_CARRY = 20, BLUE_R2 = 3.8, BLUE_REACH2 = 27, BLUE_PULL2 = 48, BLUE_CRUSH = [0.4, 1.3], BLUE_SHUT = [1.8, 4.6];
 /** Blue clicked: how far from where it opens it takes whoever is fought (m), how long it draws (s), how fast (m/s), what it takes. */
