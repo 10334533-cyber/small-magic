@@ -52,6 +52,26 @@ const CLAW_ROUND = 3, WHIRL_ROUND = 4;
 //   THROWN      each ring's drawing, s; how much of its own drawing it is drawn out behind the knot (0 not at all, 1 as
 //               before); how long a ring before the last stands and goes, s; how many fine strokes of ink leave her hand
 const WHIRL_THROWN = true, THROWN = { draw: 0.12, drag: 0.2, hold: 0.05, go: 0.3, ink: 3 };
+// AIR_LOOK  the blood of her air acts (a stroke that names its `claws`: her ground claws never do; and a whirl), after
+//           « rend la ronde et l'attaque aerienne plus clean, plus lisible » (2026-12-06): 'clean', fewer shapes, each
+//           one clean and soon gone, never lying over whoever plays' eye; 'sparse', the same thinner by a third and
+//           fewer again; 'today', as they were before it (with only their faults mended: the ring seen edge on, the
+//           ring by the eye, the light clamped).
+//   claws    strokes to a blow (one, where there were three); a blow begun by her other hand in the same frame is not
+//            drawn at all, that one line tells it and not a pair
+//   wide     its breadth, times; hold, go: the most it hangs and takes to go (s); most: the longest drawn back (m); shed:
+//            its drops, times
+//   ringN    rings of a thrown whirl at the most; knotN, knotDraw, knotHold, knotGo: a whirl laid where it stands (her
+//            landing's ring, the round's knot): how many, its drawing times, its hold and going (s)
+//   ringWide its rings' breadth, times; ringMost: how much of each ring is drawn back from its head, of its length
+//   nearW, nearR  within these (m) of the eye a ring, and an air act's stroke, thins to nothing: the eye stands four or
+//            five metres behind whoever plays, and her round's strokes swung through the near side of them, over them and her
+//   ink      the fine strokes of ink a thrown whirl leaves her hand with
+const AIR_LOOK = 'clean';
+const AIR = AIR_LOOK === 'today' ? null
+  : AIR_LOOK === 'sparse' ? { claws: 1, wide: 0.67, hold: 0.04, go: 0.16, most: 1.5, shed: 0.15, ringN: 3, knotN: 1, knotDraw: 0.4, knotHold: 0.02, knotGo: 0.08, ringWide: 0.5, ringMost: 0.45, nearW: [1.7, 3.8], nearR: [2.8, 4.6], ink: 0 }
+    : { claws: 1, wide: 1, hold: 0.05, go: 0.2, most: 1.8, shed: 0.35, ringN: 4, knotN: 1, knotDraw: 0.4, knotHold: 0.02, knotGo: 0.1, ringWide: 0.75, ringMost: 0.55, nearW: [1.5, 3.5], nearR: [2.5, 4.2], ink: 0 };
+const AIR_GL = AIR ? 1 : 0, gl2 = (v) => `${v[0].toFixed(2)}, ${v[1].toFixed(2)}`, NEAR_W = AIR ? gl2(AIR.nearW) : '1.2, 3.0', NEAR_R = AIR ? gl2(AIR.nearR) : '1.2, 3.0';
 // (round four found that a gash whose belly is near neither side fills its whole band as one flat slab, and held the
 // choice off nothing; a cure of a fault and not of a look, kept for the claws of the third round as well: false, and
 // they are f03715e's to the last pixel even where that slab was)
@@ -101,13 +121,25 @@ const GASH_VERT = /* glsl */ `
     // (round three: let go of sooner as it turns end on, where the band twists from one point to the next and its edge
     // would kink into teeth)
     vEdge = 1.0 - smoothstep(${ANY3 ? '0.38, 0.75' : '0.55, 0.88'}, k);
-    // (and narrower where it is seen end on, as its length is: that its head stays a drop and not a slab)
-    wide *= 1.0 - 0.7 * k;
+    // (AIR_LOOK: a ring of a whirl (sweep) and a stroke of an air act (a rake marked by its tone))
+    bool sweepS = aC.x > 1.5 && aC.x < 2.5, airS = ${AIR_GL} > 0 && sweepS, airR = ${AIR_GL} > 0 && aC.x < 0.5 && aC.y > 1.5;
+    // (and narrower where it is seen end on, as its length is: that its head stays a drop and not a slab. Not for the air
+    // acts' blood: a breadth that changes from one point to the next bends the band's middle at every second triangle,
+    // and that was the saw of its edge and of its core)
+    if (!airS && !airR) wide *= 1.0 - 0.7 * k;
     s = length(s) > 1e-5 ? normalize(s) : vec3(1.0, 0.0, 0.0);
+    // (a ring is drawn in a plane: seen edge on, it is a straight line, and a band turned to the eye along it was a bar
+    // across the view. How edge on: its plane's normal against the eye)
+    float ek = 1.0;
+    if (sweepS) { vec3 nn = cross(aT, aK); if (dot(nn, nn) > 1e-14) ek = abs(dot(normalize(nn), normalize(e))); }
+    // (AIR_LOOK: the ring's band lies in its own plane, across its curve: its two edges run side by side, so nothing
+    // bends between its triangles, and it thins as its plane turns edge on, as a blade of blood seen from its side)
+    if (airS && dot(aK, aK) > 1e-14) { s = normalize(aK); vEdge = smoothstep(0.1, 0.4, ek); }
+    else if (sweepS) vEdge *= smoothstep(0.05, 0.3, ek);
     // (its belly is on the outside of its curve, whichever side of it the eye is on. Round three: not by turning the band
     // over, which flipped it point by point along a gash nearly flat to the eye and made a saw of its edge, but by which
     // side of the band is called its belly, eased across where that changes)
-    ${ANY3 ? `float flip = clamp(-dot(s, aK) / max(length(aK), 1e-5) * 4.0, -1.0, 1.0);${W4 && FLOOR ? ' flip = aC.x > 0.5 ? 1.0 : sign(flip) * max(abs(flip), 0.55);' : W4 ? ' if (aC.x > 0.5) flip = 1.0;' : FLOOR ? ' if (aC.x < 0.5) flip = sign(flip) * max(abs(flip), 0.55);' : ''}` : 'if (dot(s, aK) > 0.0) s = -s; float flip = 1.0;'}
+    ${ANY3 ? `float flip = clamp(-dot(s, aK) / max(length(aK), 1e-5) * 4.0, -1.0, 1.0);${W4 && FLOOR ? ' flip = aC.x > 0.5 ? 1.0 : sign(flip) * max(abs(flip), 0.55);' : W4 ? ' if (aC.x > 0.5) flip = 1.0;' : FLOOR ? ' if (aC.x < 0.5) flip = sign(flip) * max(abs(flip), 0.55);' : ''} if (airR || airS) flip = 1.0;` : 'if (dot(s, aK) > 0.0) s = -s; float flip = 1.0;'}
     // (round four: a ribbon or a sweep has no belly to choose; and a gash's choice never comes near nothing, where the
     // whole of its band was filled as one slab)
     // (the band is half as broad again as the gash: room for its torn edge and its belly)
@@ -175,6 +207,10 @@ const GASH_FRAG_12 = /* glsl */ `
     c += vec3(0.9, 0.42, 0.38) * sheen * (0.04 + ${LOOK.sheen} * heat);
     // (a little of its own, that it is not lost at night)
     c += ${LOOK.own} * heat * ${FAT ? '(0.5 + 0.5 * belly)' : 'belly'};
+    // (where a band's edge crosses a pixel only in part, the picture of many samples asks this at the pixel's middle,
+    // off the band, and is told a light past 1 or below nothing: kept as such in the half-float picture, it showed black,
+    // a dotted line along the edge in the sky. Every value that was right is left as it was)
+    a = clamp(a, 0.0, 1.0); c = max(c, vec3(0.0));
     gl_FragColor = vec4(c * a, a);
   }`;
 
@@ -195,7 +231,7 @@ const GASH_FRAG_3 = /* glsl */ `
     // (round four's sweep: a sword's arc, broad in its middle and drawn to a point at both ends, thinner in its old half;
     // and the fine ink of the way the blow came)
     if (sweep > 0.5) body = ink > 0.5 ? pow(sin(3.14159 * u), 0.7) : pow(sin(3.14159 * u), 0.6) * mix(0.45, 1.0, smoothstep(0.15, 0.6, u));
-    float n1 = fb(E), n2 = fb(E.yx * 1.3 + 11.0), tearE = sweep > 0.5 ? 0.06 : ribbon > 0.5 ? 0.45 : ${R4 ? '0.18' : '0.45'};
+    float n1 = fb(E), n2 = fb(E.yx * 1.3 + 11.0), tearE = sweep > 0.5 ? (${AIR_GL} > 0 && ink < 0.5 ? 0.22 : 0.06) : ribbon > 0.5 ? 0.45 : ${R4 ? '0.18' : '0.45'};
     ${R4 ? `// (round four: as it is let go, thinned to nothing from both its edges over a quarter of a second, before it is eaten)
     if (ribbon < 0.5 && front > -0.5) body *= 1.0 - smoothstep(-0.15, 0.5, front);` : ''}
     float hi = body * (1.0 + tearE * (n1 - 0.5)), lo = -body * (sweep > 0.5 ? 1.0 + tearE * (n2 - 0.5) : ribbon > 0.5 ? 1.0 + 0.45 * (n2 - 0.5) : ${R4 ? '0.7 + 0.14' : '0.5 + 0.35'} * (n2 - 0.5));
@@ -218,7 +254,8 @@ const GASH_FRAG_3 = /* glsl */ `
       // (clean over its length: torn only in the last tenth of its tail)
       if (ink < 0.5) a *= mix(smoothstep(0.35, 0.55, fb(vec2(x * 1.7 + seed * 5.0, q * 0.8 + seed)) + u * 2.5), 1.0, smoothstep(0.08, 0.14, u));
       // (its flanks thinning out to its edge, not cut like a band)
-      a *= mix(1.0, 1.0 - smoothstep(0.62, 1.0, ax), 0.75);
+      ${AIR ? `// (AIR_LOOK: a clean edge, and its oldest part gone into nothing, not a black arc left in the sky)
+      if (ink < 0.5) a *= smoothstep(0.05, 0.42, u); else a *= mix(1.0, 1.0 - smoothstep(0.62, 1.0, ax), 0.75);` : 'a *= mix(1.0, 1.0 - smoothstep(0.62, 1.0, ax), 0.75);'}
     } else {
       // (its flanks torn out to nothing)
       a *= 1.0 - smoothstep(0.5, 0.95, ax + (fb(vec2(x * 1.7 + seed * 5.0, q * 0.8 + seed)) - 0.5) * 0.7);
@@ -229,7 +266,12 @@ const GASH_FRAG_3 = /* glsl */ `
       float g = clamp((front - u) * 2.0 + 0.3, 0.0, 1.3);
       a *= smoothstep(g - 0.12, g + 0.12, fb(vec2(q * 1.6 + seed * 7.0, x * 1.6 + seed * 2.0)));
     }
-    a *= born * vEdge * smoothstep(0.6, 1.8, length(cameraPosition - vW));
+    float dEye = length(cameraPosition - vW);
+    a *= born * vEdge * smoothstep(0.6, 1.8, dEye);
+    // (a ring, and the air acts' strokes, thin to nothing within a few paces of the eye: a ring coiled about whoever plays
+    // was a great dark arc across the view)
+    if (sweep > 0.5 && ink < 0.5) a *= smoothstep(${NEAR_W}, dEye);
+    if (${AIR_GL} > 0 && ribbon < 0.5 && tone > 1.5) a *= smoothstep(${NEAR_R}, dEye);
     if (a < 0.01) discard;
     float fresh = 1.0 - smoothstep(0.0, 1.0, max(front, 0.0) * 1.3);
     float run = q * 1.1 + uT * (2.2 + 1.6 * u);
@@ -253,6 +295,16 @@ const GASH_FRAG_3 = /* glsl */ `
       if (ink > 0.5) {
         // (the ink: near black, a breath of crimson in its middle)
         c = mix(vec3(0.05, 0.0, 0.005), vec3(0.012, 0.0, 0.002), smoothstep(0.0, 0.8, ax));
+      } else if (${AIR_GL} > 0) {
+        // (AIR_LOOK: the three tones of her claws, and no core: dark where it is oldest (and that gone into nothing),
+        // crimson, and its leading edge on its newest half the fresh red, wet; each older ring a little darker)
+        vec3 black = vec3(0.022, 0.0, 0.003), crimson = vec3(0.3, 0.004, 0.012), freshC = vec3(1.15, 0.07, 0.045);
+        c = mix(black, crimson, smoothstep(0.0, 0.3, u));
+        c *= 0.9 + 0.2 * smoothstep(0.4, 0.8, st);
+        float rimL = smoothstep(0.2, 0.7, x) * smoothstep(0.45, 0.85, u) * fresh;
+        c = mix(c, freshC, rimL * (0.78 + 0.22 * smoothstep(0.5, 0.8, st)));
+        c *= mix(1.0, 0.6, smoothstep(0.86, 1.0, ax)) * mix(1.0, tone, 0.5);
+        c += vec3(0.25, 0.006, 0.01) * rimL;
       } else {
         // (black and thin where it is oldest, crimson after, the newest third deep fresh red, and down the middle of
         // that third a core as bright as the brightest of her fresh blood, a quarter of its breadth at the head and
@@ -276,6 +328,10 @@ const GASH_FRAG_3 = /* glsl */ `
       c *= mix(0.22, 1.0, smoothstep(0.0, 0.5, u)) * tone;
       c += vec3(0.2, 0.005, 0.01) * core * newK * tone;
     }
+    // (where a band's edge crosses a pixel only in part, the picture of many samples asks this at the pixel's middle,
+    // off the band, and is told a light past 1 or below nothing: kept as such in the half-float picture, it showed black,
+    // a dotted line along the edge in the sky. Every value that was right is left as it was)
+    a = clamp(a, 0.0, 1.0); c = max(c, vec3(0.0));
     gl_FragColor = vec4(c * a, a);
   }`;
 const GASH_FRAG = ANY3 ? GASH_FRAG_3 : GASH_FRAG_12;
@@ -344,6 +400,10 @@ const DROP_FRAG = /* glsl */ `
     float aa = fwidth(d) * 1.2 + 0.01;
     float a = (1.0 - smoothstep(-aa, aa, d + (state > 0.5 ? 0.0 : 0.6 * pow(life, 6.0)))) * vNear;
     if (a < 0.01) discard;
+    // (where a band's edge crosses a pixel only in part, the picture of many samples asks this at the pixel's middle,
+    // off the band, and is told a light past 1 or below nothing: kept as such in the half-float picture, it showed black,
+    // a dotted line along the edge in the sky. Every value that was right is left as it was)
+    a = clamp(a, 0.0, 1.0); c = max(c, vec3(0.0));
     gl_FragColor = vec4(c * a, a);
   }`;
 
@@ -455,7 +515,7 @@ export function createGashes({ scene, air, ground = null }) {
     let r = rakes.find((x) => !x.on);
     // (all in use: the oldest is given up, one already let go of before one still being drawn)
     if (!r) { r = null; for (const x of rakes) if (!r || (r.fed && !x.fed) || (r.fed === x.fed && x.t > r.t)) r = x; }
-    r.on = true; r.fed = true; r.t = 0; r.endT = -1; r.n = 0; r.hasLast = false; r.pathN = 0; r.nPath = 0; r.draw = 0; r.delay = 0; r.born = 0; r.dtLast = 0; r.splat = false; r.hasBase = false;
+    r.on = true; r.fed = true; r.t = 0; r.endT = -1; r.n = 0; r.hasLast = false; r.pathN = 0; r.nPath = 0; r.draw = 0; r.delay = 0; r.born = 0; r.dtLast = 0; r.splat = false; r.hasBase = false; r.air = false;
     const D = (o.style ?? 0) === 0 ? CLAWS : CLAWS_W;
     r.carry = o.carry ?? D.carry; r.most = o.most ?? D.most; r.hook = o.hook ?? D.hook; r.style = o.style ?? 0; r.tone = o.tone ?? 1;
     r.claws = clamp(Math.round(o.claws ?? D.claws), 1, 3); r.spread = o.spread ?? D.spread; r.wide = o.wide ?? D.wide;
@@ -496,7 +556,8 @@ export function createGashes({ scene, air, ground = null }) {
   const W4 = [[8, 0], [55, 20], [60, 140], [58, 260], [82, 80], [85, 200], [35, 320]];
   const wUp = new THREE.Vector3(), wAl = new THREE.Vector3(), wSd = new THREE.Vector3(), wAx = new THREE.Vector3(), wFrom = new THREE.Vector3();
   function whirl4(centre, o) {
-    const n = Math.min(o.n ?? 7, W4.length), R0 = o.r ?? 5, wide = o.wide ?? 1.1, NP = 96, D = Math.PI / 180;
+    let n = Math.min(o.n ?? 7, W4.length);
+    const R0 = o.r ?? 5, wide = (o.wide ?? 1.1) * (AIR ? AIR.ringWide : 1), NP = 96, D = Math.PI / 180;
     let draw = o.draw ?? 0.28, stagger = o.stagger ?? 0.07;
     // (WHIRL_THROWN: a whirl thrown (`move`) is one knot that flies: its rings come one after another along the whole way,
     // each drawn quickly where the knot is as it is drawn, hardly drawn out behind it, the earlier gone soon, the last
@@ -504,6 +565,10 @@ export function createGashes({ scene, air, ground = null }) {
     // whole drawing (they bunched where it was born and smeared along the way: it did not read as thrown). Its ink is a
     // few fine strokes leaving her hand along the way it goes, gone at once, no longer dark rings wound about her hand)
     const thrown = WHIRL_THROWN && o.move && o.move.lengthSq() > 4;
+    // (AIR_LOOK: a thrown whirl of fewer rings; one laid where it stands (her landing, her round) a single ring drawn
+    // quickly and soon gone)
+    if (AIR) { if (thrown) n = Math.min(n, AIR.ringN); else { n = Math.min(n, AIR.knotN); draw *= AIR.knotDraw; } }
+    const knot = AIR && !thrown;
     let way = 0;
     if (thrown) { way = (n - 1) * stagger + draw; draw = Math.min(draw, THROWN.draw); stagger = (way - draw) / Math.max(1, n - 1); }
     wUp.copy(o.axis ?? UP).normalize();
@@ -526,13 +591,13 @@ export function createGashes({ scene, air, ground = null }) {
         scratchPath[j * 3] = tO.x; scratchPath[j * 3 + 1] = tO.y; scratchPath[j * 3 + 2] = tO.z;
       }
       const last = k === n - 1;
-      out.push(api.lay(scratchPath.subarray(0, NP * 3), { wide: wide * (0.85 + 0.3 * Math.random()), draw: dk, delay: k * stagger, hook: 0, carry: 0, hold: thrown && !last ? THROWN.hold : o.hold ?? 0.25, go: thrown && !last ? THROWN.go : o.go ?? 0.7, shed: o.shed ?? 0.6, most: r0 * len * 1.2, style: 2, tone: Math.max(0.55, Math.pow(0.7, n - 1 - k)) }));
+      out.push(api.lay(scratchPath.subarray(0, NP * 3), { wide: wide * (0.85 + 0.3 * Math.random()), draw: dk, delay: k * stagger, hook: 0, carry: 0, hold: knot ? AIR.knotHold : thrown && !last ? THROWN.hold : o.hold ?? 0.25, go: knot ? AIR.knotGo : thrown && !last ? THROWN.go : o.go ?? 0.7, shed: (o.shed ?? 0.6) * (AIR ? AIR.shed : 1), most: r0 * len * (AIR ? AIR.ringMost : 1.2), style: 2, tone: Math.max(0.55, Math.pow(0.7, n - 1 - k)) }));
     }
     if (thrown) {
       // (its ink: a few fine strokes leaving her hand along the way it goes, each a little bent, gone at once)
       wFrom.copy(o.from ?? centre); tC.copy(o.move).normalize();
       const reach = Math.min(o.move.length() * way * 0.45, 7);
-      for (let k = 0; k < THROWN.ink; k++) {
+      for (let k = 0; k < (AIR ? AIR.ink : THROWN.ink); k++) {
         tA.copy(Math.abs(tC.y) > 0.9 ? XX : UP).cross(tC).normalize(); tB.crossVectors(tC, tA);
         const a = Math.random() * Math.PI * 2, bend = 0.25 + 0.35 * Math.random(), L = reach * (0.6 + 0.4 * Math.random());
         for (let j = 0; j < NP; j++) {
@@ -546,7 +611,7 @@ export function createGashes({ scene, air, ground = null }) {
     }
     // (the ink: long fine dark arcs about whoever threw it, in the plane of the throw, along the way the blow came)
     wFrom.copy(o.from ?? tW.copy(centre).addScaledVector(wAl, -R0 * 1.3).addScaledVector(wUp, -R0 * 0.35));
-    for (let k = 0; k < (o.trail ?? 6); k++) {
+    for (let k = 0; k < (AIR ? 0 : o.trail ?? 6); k++) {
       wAx.copy(wSd).applyAxisAngle(wAl, rnd(30) * D).applyAxisAngle(wUp, rnd(25) * D);
       tA.copy(Math.abs(wAx.y) > 0.9 ? XX : UP).cross(wAx).normalize(); tB.crossVectors(wAx, tA);
       const r0 = 1.2 + 2 * Math.random(), len = Math.PI * 2 * (0.5 + 0.2 * Math.random()), a0 = Math.random() * Math.PI * 2, dk = 0.22 * (0.9 + 0.2 * Math.random());
@@ -561,7 +626,17 @@ export function createGashes({ scene, air, ground = null }) {
   }
 
   const api = {
-    rake(o = {}) { return take(o); },
+    rake(o = {}) {
+      // (AIR_LOOK: a stroke of an air act names its claws (her ground claws never do): one clean stroke, soon gone, not
+      // drawn back far; and her other hand's, begun in the same frame, not drawn at all, that one line tells the blow)
+      if (AIR && o.claws != null) {
+        for (const x of rakes) if (x.on && x.air && x.fed && x.t === 0) return null;
+        const r = take({ ...o, claws: AIR.claws, wide: (o.wide ?? CLAWS.wide) * AIR.wide, hold: Math.min(o.hold ?? CLAWS.hold, AIR.hold), go: Math.min(o.go ?? CLAWS.go, AIR.go), most: Math.min(o.most ?? CLAWS.most, AIR.most), shed: (o.shed ?? CLAWS.shed) * AIR.shed, tone: 2 });
+        r.air = true;
+        return r;
+      }
+      return take(o);
+    },
     feed(r, at, base = null) {
       if (!r || !r.on || !r.fed) return;
       // (what is drawn so far goes with the body that strikes, by so much)
@@ -683,7 +758,8 @@ export function createGashes({ scene, air, ground = null }) {
         const front = goneK < 0 ? -1 : goneK * 1.3 - 0.15, spd = r.vel.length();
         // (drawn as its own round: a rake (style 0) as the claws', a ring or its ink as the whirl's)
         const own = r.style === 0, RR = own ? CLAW_ROUND : WHIRL_ROUND, r3 = RR >= 3, r4 = RR >= 4, fat = RR >= 2, Rn = own ? RC : RW, SP = own ? SPLASH : SPLASH_W;
-        dRound = RR;
+        // (AIR_LOOK: an air act's stroke throws the whirl's drops, kept small on the view and gone near the eye)
+        dRound = AIR && r.air ? WHIRL_ROUND : RR;
         for (let k = 0; k < r.claws; k++) {
           if (slot >= SLOTS) break;
           const c = r.claw[k], L0 = total * c.from, L1 = Math.max(L0 + 0.02, total - c.lead * Math.min(total, 1.2) * 0.5), span = L1 - L0;
