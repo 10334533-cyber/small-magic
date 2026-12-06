@@ -21,11 +21,11 @@ export function createPurple({ air, world, fx, ruin, scene, heard }) {
   // A light that is a ball: hottest where it faces the eye, coloured at its rim, and stirring inside.
   const coreMat = (core, rim, swirl) => new THREE.ShaderMaterial({
     transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
-    uniforms: { ...shared(), uCore: { value: V(...core) }, uRim: { value: V(...rim) }, uOn: { value: 0 }, uSeed: { value: Math.random() * 20 }, uSwirl: { value: swirl }, uClip: { value: new THREE.Vector4(0, 1, 0, -1e9) } },
+    uniforms: { ...shared(), uCore: { value: V(...core) }, uRim: { value: V(...rim) }, uOn: { value: 0 }, uSeed: { value: Math.random() * 20 }, uSwirl: { value: swirl }, uHuge: { value: 0 }, uClip: { value: new THREE.Vector4(0, 1, 0, -1e9) } },
     vertexShader: /* glsl */ `varying vec3 vN; varying vec3 vW; varying vec3 vL; varying float vNear;
       void main() { vL = position; vN = normalize(mat3(modelMatrix) * normal); vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; vec3 c = (modelMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz; vNear = smoothstep(1.15, 2.6, distance(cameraPosition, c) / length(modelMatrix[0].xyz)); gl_Position = projectionMatrix * viewMatrix * w; }`,
     fragmentShader: AIR + /* glsl */ `
-      uniform vec3 uCore; uniform vec3 uRim; uniform float uOn; uniform float uSeed; uniform float uSwirl; uniform vec4 uClip;
+      uniform vec3 uCore; uniform vec3 uRim; uniform float uOn; uniform float uSeed; uniform float uSwirl; uniform vec4 uClip; uniform float uHuge;
       varying vec3 vN; varying vec3 vW; varying vec3 vL; varying float vNear;
       void main() {
         // (cut in two: what is on the far side of the cut is not there; at the cut, a rim of white)
@@ -38,9 +38,13 @@ export function createPurple({ air, world, fx, ruin, scene, heard }) {
         // (veins of white run through it)
         c += uCore * 0.6 * smoothstep(0.72, 0.8, n);
         float a = (0.3 + 0.7 * f) * (0.7 + 0.6 * n);
+        // (great, and near: lit at its rim and along its veins, and seen through at its middle, where it would be a wall of white)
+        float rimK = pow(1.0 - f, 2.2);
+        vec3 ch = uRim * (0.5 + 1.7 * rimK) + uCore * (1.1 * rimK * rimK + 0.55 * smoothstep(0.64, 0.8, n) * (0.3 + 0.7 * (1.0 - f)));
+        c = mix(c, ch, uHuge); a = mix(a, 0.2 + 0.9 * rimK + 0.25 * n, uHuge);
         c += vec3(4.0, 3.4, 4.6) * (1.0 - smoothstep(0.0, 0.12, cutD)) * step(-1e8, uClip.w);
         // (close to the eye it would be a wall of white over the whole view: it thins as the eye comes near it)
-        gl_FragColor = vec4(c * a * uOn * mix(0.12, 1.0, vNear), 1.0);
+        gl_FragColor = vec4(c * a * uOn * mix(mix(0.12, 1.0, vNear), 1.0, uHuge), 1.0);
       }`,
   });
   // and the glow round it, seen from inside a larger ball: brightest toward its middle, nothing at its edge
@@ -64,6 +68,7 @@ export function createPurple({ air, world, fx, ruin, scene, heard }) {
     c.renderOrder = 10; h.renderOrder = 9;
     scene.add(g);
     return { g, set(p, r, on) { g.visible = on > 0.004 && r > 0.001; if (!g.visible) return; g.position.copy(p); g.scale.setScalar(r); c.material.uniforms.uOn.value = on; h.material.uniforms.uOn.value = on; },
+      huge(v) { c.material.uniforms.uHuge.value = v; },
       /** Only what is on the side of the plane (normal n, through a point at n·x = d) that n points to; or all of it (n null). */
       clip(n, d) { for (const m of [c, h]) { if (n) m.material.uniforms.uClip.value.set(n.x, n.y, n.z, d); else m.material.uniforms.uClip.value.set(0, 1, 0, -1e9); } } };
   };
@@ -81,6 +86,10 @@ export function createPurple({ air, world, fx, ruin, scene, heard }) {
   let trench = [];
   /** The sphere of the two made one: how wide it swells (m), how long it takes, how long it stands. */
   let RB = 9, eatT = 0;
+  // (and, for one that is great: how long it swells and stands, how far it is carried as it swells and which way from
+  // where it began, whether the land under it is taken as cleanly as the rest, and whether it is drawn as a great one)
+  let BS = 0.45, BT = 0.35, BF = 0, BC = false, BH = false, dugB = false;
+  const B0 = V(), BW = V();
   /** How bright it is drawn: less for the sphere of the two made one, which is great and near, and was a blaze of white. */
   let dim = 1;
   const BLOOM = 0.45, STAND = 0.35;
@@ -124,7 +133,7 @@ export function createPurple({ air, world, fx, ruin, scene, heard }) {
   }
 
   function launch(dir) {
-    phase = 'fly'; since = 0; went = 0; buried = 0; eaten = 0; trench = []; fired = true; dim = 1;
+    phase = 'fly'; since = 0; went = 0; buried = 0; eaten = 0; trench = []; fired = true; dim = 1; BH = false; purple.huge(0);
     P.copy(A); D.copy(dir).normalize(); R = 0.3;
     white = 0.45; flash = 1; fov = -6;
     heard?.('purple', { what: 'fire' });
@@ -207,16 +216,22 @@ export function createPurple({ air, world, fx, ruin, scene, heard }) {
       launch(dir); went = 6;
       return true;
     },
-    /** It swells out of `at`, as wide as r, all at once (Red and Blue have met there): a sphere in which nothing is left. */
-    bloom(at, r) {
-      phase = 'bloom'; since = 0; P.copy(at); RB = r; R = 0.5; eatT = 0; fired = true; dim = 0.36;
+    /**
+     * It swells out of `at`, as wide as r, all at once (Red and Blue have met there): a sphere in which nothing is left.
+     * `way`, `far`: carried so far that way as it swells, by the same easing, so that where it ends holds all it was
+     * (far no more than r); `swell`, `stand`: how long (s); `clean`: the land in it is taken with the rest as it
+     * reaches its greatest, with no bank and nothing thrown; `huge`: drawn as a great one, by its rim.
+     */
+    bloom(at, r, { way = null, far = 0, swell = BLOOM, stand = STAND, clean = false, bright = 0.36, huge = false } = {}) {
+      phase = 'bloom'; since = 0; P.copy(at); RB = r; R = 0.5; eatT = 0; fired = true; dim = bright;
+      B0.copy(at); BF = way ? far : 0; if (way) BW.copy(way).normalize(); BS = swell; BT = stand; BC = clean; BH = huge; dugB = false; purple.huge(huge ? 1 : 0);
       white = 0.3; flash = 1; fov = -10;
       heard?.('purple', { what: 'fire' });
     },
     /** It is put away (another spell is taken up): one gathered comes to nothing; one on its way goes on. */
     cancel() { if (phase === 'gather' || phase === 'ready') fizzle(); },
     /** It is all gone at once (the meadow is put back, or time wound back over it). */
-    clear() { phase = 'idle'; charge = 0; trench = []; shake = 0; white = 0; fov = 0; light.power = 0; blue.set(A, 0, 0); red.set(A, 0, 0); purple.set(A, 0, 0); other.set(A, 0, 0); purple.clip(null); other.clip(null); },
+    clear() { phase = 'idle'; charge = 0; trench = []; BH = false; purple.huge(0); shake = 0; white = 0; fov = 0; light.power = 0; blue.set(A, 0, 0); red.set(A, 0, 0); purple.set(A, 0, 0); other.set(A, 0, 0); purple.clip(null); other.clip(null); },
     update(dt, realDt, eye) {
       light.power = 0; shake = 0;
       flash = Math.max(0, flash - realDt * 4);
@@ -281,23 +296,40 @@ export function createPurple({ air, world, fx, ruin, scene, heard }) {
       } else if (phase === 'bloom') {
         // swelling out of the place where they met, and what is in it is not there afterwards
         since += dt;
-        const u = Math.min(1, since / BLOOM);
-        R = 0.5 + (RB - 0.5) * (1 - (1 - u) ** 3);
+        const u = Math.min(1, since / BS), e = 1 - (1 - u) ** 3;
+        R = 0.5 + (RB - 0.5) * e; if (BF > 0) P.copy(B0).addScaledVector(BW, BF * e);
+        if (BC && !dugB && u >= 1) {
+          // (the land in it is gone as the rest is, cut as a ball cuts it, no bank, nothing thrown: seven hollows laid over
+          // one another, one at its middle and six round it, each as deep as the ball goes there and only where there is
+          // land; one hollow at its middle alone dug nothing at all when its middle stood over water)
+          dugB = true;
+          const g0 = world.ground(P.x, P.z), above = P.y - g0, chord = above > 0 ? Math.sqrt(Math.max(0, R * R - above * above)) : R;
+          if (world.digs && chord > 1) {
+            let any = false;
+            for (let i = 0; i < 7; i++) {
+              const a = i * 1.0472, d = i ? chord / 3 : 0, x = P.x + Math.cos(a) * d, z = P.z + Math.sin(a) * d, g = world.ground(x, z), pen = g - (P.y - Math.sqrt(Math.max(0, R * R - d * d)));
+              if (pen > 0.3 && g > world.water) { world.dig(x, z, chord * 0.43, Math.min(pen, 14) / 4.7, { lip: 0, rays: 0, spread: 1.25, later: true }); any = true; }
+            }
+            if (any) world.tellDug?.(Infinity, 3);
+          }
+        }
         if ((eatT -= dt) <= 0) { eatT = 0.05; if (ruin) eaten += ruin.erase(P, R, {}); }
         purple.set(P, R * (1 + 0.03 * Math.sin(U.uNow.value * 50)), dim);
-        const m = 140 * dt;
+        const m = (BH ? 140 + RB * 16 : 140) * dt;
         for (let q = Math.floor(m) + (Math.random() < m % 1 ? 1 : 0); q > 0; q--) {
           const a = Math.random() * 6.283, b = Math.acos(2 * Math.random() - 1), ox = Math.sin(b) * Math.cos(a), oy = Math.cos(b), oz = Math.sin(b) * Math.sin(a), k = Math.random();
-          if (k < 0.6) fx.spawn({ kind: 1, x: P.x + ox * R, y: P.y + oy * R, z: P.z + oz * R, vx: ox * (6 + 12 * Math.random()), vy: oy * (6 + 12 * Math.random()), vz: oz * (6 + 12 * Math.random()), life: 0.4 + 0.5 * Math.random(), size: [0.1, 0.025], colour: pick(VIOLET), drag: 1.5 });
+          // (a great one draws light in to itself from round it: it takes, and throws nothing)
+          if (BH && k < 0.72) { const o = R * (1.08 + 0.45 * Math.random()), s = -(9 + 16 * Math.random()), x = P.x + ox * o, z = P.z + oz * o; fx.spawn({ kind: 1, x, y: Math.max(P.y + oy * o, world.ground(x, z) + 0.2), z, vx: ox * s, vy: oy * s, vz: oz * s, life: 0.35 + 0.4 * Math.random(), size: [0.18, 0.035], colour: pick(VIOLET), drag: 0.4 }); }
+          else if (k < 0.6) fx.spawn({ kind: 1, x: P.x + ox * R, y: P.y + oy * R, z: P.z + oz * R, vx: ox * (6 + 12 * Math.random()), vy: oy * (6 + 12 * Math.random()), vz: oz * (6 + 12 * Math.random()), life: 0.4 + 0.5 * Math.random(), size: [0.1, 0.025], colour: pick(VIOLET), drag: 1.5 });
           else fx.spawn({ kind: 2, x: P.x + ox * R, y: P.y + oy * R, z: P.z + oz * R, vx: ox * 3, vy: 0.5 + oy * 3, vz: oz * 3, life: 1.5 + Math.random(), size: [R * 0.2, R * 0.7], colour: [0.22, 0.1, 0.35], alpha: 0.3, drag: 0.8 });
         }
         if (eaten > 0 && realDt > 0 && (heardAt -= realDt) <= 0) { heard?.('purple', { what: 'eat', n: eaten, p: P.clone() }); eaten = 0; heardAt = 0.15; }
-        Object.assign(light, { x: P.x, y: P.y, z: P.z, r: 40, c: [1.9, 0.7, 3], power: 0.55 });
-        shake = 0.5 + 1.2 * Math.max(0, 1 - P.distanceTo(eye) / 60);
-        if (since >= BLOOM + STAND) {
+        Object.assign(light, { x: P.x, y: P.y, z: P.z, r: Math.max(40, RB * 3.4), c: [1.9, 0.7, 3], power: BH ? 1.25 : 0.55 });
+        shake = 0.5 + 1.2 * Math.max(0, 1 - P.distanceTo(eye) / Math.max(60, RB * 4));
+        if (since >= BS + BT) {
           // (the land under it is gone too: a hollow where it touched)
           const g = world.ground(P.x, P.z), pen = g - (P.y - R);
-          if (world.digs && pen > 0.3 && g > world.water) { const above = P.y - g, chord = above > 0 ? Math.sqrt(Math.max(0, R * R - above * above)) : R; world.gash([[P.x - chord * 0.5, P.z], [P.x + chord * 0.5, P.z]], chord, Math.min(pen, R), { lip: 0.1 * pen, small: 2 }); ruin?.heave(P.x, P.z, chord, { sods: 10, clods: 24, power: 0.8, up: 1 }); }
+          if (!BC && world.digs && pen > 0.3 && g > world.water) { const above = P.y - g, chord = above > 0 ? Math.sqrt(Math.max(0, R * R - above * above)) : R; world.gash([[P.x - chord * 0.5, P.z], [P.x + chord * 0.5, P.z]], chord, Math.min(pen, R), { lip: 0.1 * pen, small: 2 }); ruin?.heave(P.x, P.z, chord, { sods: 10, clods: 24, power: 0.8, up: 1 }); }
           end();
         }
       } else if (phase === 'split') {
@@ -315,7 +347,7 @@ export function createPurple({ air, world, fx, ruin, scene, heard }) {
       } else if (phase === 'fade') {
         since += dt;
         const u = Math.min(1, since / FADE);
-        purple.set(P, R * (1 + 0.6 * u), dim * (1 - u) ** 2);
+        purple.set(P, R * (BH ? 1 - 0.35 * u : 1 + 0.6 * u), dim * (1 - u) ** 2);
         Object.assign(light, { x: P.x, y: P.y, z: P.z, r: 40, c: [1.9, 0.7, 3], power: (1 - u) ** 2 });
         shake = 0.3 * (1 - u) * Math.max(0, 1 - P.distanceTo(eye) / 90);
         if (u >= 1) { phase = 'idle'; cool = 0.6; purple.set(P, 0, 0); }

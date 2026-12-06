@@ -38,7 +38,7 @@ export const SPELLS = [
   { key: 'sky', name: 'Sky Manipulation', colour: '#f0dca0', pour: false, sides: 4, art: false, says: 'The space where you look is grabbed and drawn out as you turn. Let go and it snaps back; drawn too far, it breaks like glass.', cast: 'Hold and turn to stretch it, let go to snap it back; the other button: Thin Ice Breaker', does: ['Hold and turn your view to grab the air and stretch it; your target is dragged along.', 'Let go to snap it forward. Stretched too far, it shatters and blasts everything near.', 'Right button, held then released: Thin Ice Breaker, a punch that breaks the air.'] },
   { key: 'domain', name: 'Domain Expansion', colour: '#ff3b3b', pour: false, sides: 5, art: false, says: 'A domain rises about you: the Shrine, where everything inside is cut over and over. Its third kind has no walls and covers the whole map.', cast: 'Hold, then press 1 or 2 for the Shrine, 3 for the Open Shrine; with 4 held, the wheel makes it wider or narrower', does: ['Hold, then press 1, 2 or 3 to choose a Shrine. Let go without choosing and nothing happens.', '1 and 2 close a dome around you: everything inside is cut again and again.', '3 has no dome: black cuts strike your enemy anywhere on the map.'] },
   { key: 'zoltraak', name: 'Zoltraak', colour: '#c9a8ff', pour: false, sides: 8, art: false, says: 'The world all but stops and you write small circles in the air. Let go, and each looses a beam at what you were looking at, one after another.', cast: 'Hold and look to write the circles, let go to fire them; the other button: the great one', does: ['Hold: time nearly stops while you draw small circles in the air.', 'Let go: each circle fires a homing beam at what you were looking at.', 'Right button: the great Zoltraak, one huge beam that goes through buildings.'] },
-  { key: 'limitless', name: 'Limitless', colour: '#8fb8ff', pour: false, sides: 8, art: false, says: 'Blue pulls everything in. Red throws everything off. Two halves of one spell: bring them together and they make a Hollow Purple.', cast: 'Left button is Blue, right button is Red; a click and a hold do different things', does: ['Left click: Blue pulls your target to you, or pulls you to where you aim.', 'Left hold: a point of gravity grows where you aim and crushes what it catches. Let go: it collapses.', 'Right click: Red throws back everything in front of you.', 'Right hold: a red orb gathers. Let go: it flies off and bursts in a huge shockwave.', 'Red hitting Blue makes a Hollow Purple.'], wait: 'Blue 2 s, held 9 s \u00b7 Red 3 s, held 7 s' },
+  { key: 'limitless', name: 'Limitless', colour: '#8fb8ff', pour: false, sides: 8, art: false, says: 'Blue pulls everything in. Red throws everything off. Two halves of one spell: bring them together and they make a Hollow Purple.', cast: 'Left button is Blue, right button is Red; a click and a hold do different things', does: ['Left click: Blue pulls your target to you, or pulls you to where you aim.', 'Left hold: a point of gravity grows where you aim and crushes what it catches. The wheel moves it nearer or farther. Let go: it collapses.', 'Right click: a fast red shot that follows your target and bursts where it hits.', 'Right hold: the world goes dark as a red orb gathers. Let go: it blasts away everything in front of you.', 'Red hitting a held Blue makes a Hollow Purple: a huge sphere that erases everything inside it.'], wait: 'Blue 2 s, held 9 s \u00b7 Red 3 s, held 7 s' },
   { key: 'time', name: 'Time', colour: '#ffd98a', pour: false, sides: 12, says: 'Everything stops where it is, and you walk on. Wound back, what was broken mends. While it is in hand your stand is at your back.', cast: 'Press to stop time, hold to wind it back, press again to let it go; the right button, your stand\'s blow; held, its rush', does: ['Press: everything stops for eight seconds, and only you can move.', 'Hold to rewind: what was broken is repaired. Press again to let time go.', 'Right button: your stand punches; hold it for a rush of blows.'] },
   { key: 'cleave', name: 'Cleave', colour: '#fff1c9', pour: false, sides: 2, says: 'A line drawn across the view. Everything it crosses comes apart along it, the hill too, and Mahoraga with it, for a while.', cast: 'Click to stop time, drag the line, let go to cut; hold the other button for a barrage of black cuts, faster and faster, that drive back what they strike', does: ['Click: time stops. Drag a line across the screen and let go to cut.', 'Everything the line crosses is cut in two: hills, buildings, and Mahoraga for a while.', 'Right button, held: a barrage of black cuts that pushes your target back.'] },
   { key: 'purple', name: 'Hollow Purple', colour: '#b46bff', pour: false, sides: 6, says: 'Draw and Spurn, blue and red, brought together and made one, and thrown: whatever it passes through is simply gone, leaving a clean round trench.', cast: 'Hold to make it, let go to throw; hold on for its four lines, and it is unbound, nearly twice the size', does: ['Hold until the blue light and the red light become one, then let go to throw it.', 'It flies straight ahead and erases everything it passes through.', 'Keep holding through its four lines and it is nearly twice as large.'] },
@@ -95,7 +95,7 @@ export function createSpells({ carmilla = null, briar = null, king = null, lize 
   // (Blue's bead held: blueMoon, gather.js)
   let blueHeld = false;
   // (Limitless in hand: how long each button has been down, what of it is under way, and whoever plays drawn from a place to a place)
-  const lim = { l: 0, r: 0, lOn: false, rOn: false, lHeld: false, rHeld: false, lEnd: false, stepT: -1, a: new THREE.Vector3(), b: new THREE.Vector3(), c: new THREE.Vector3(), from: new THREE.Vector3(), to: new THREE.Vector3() };
+  const lim = { l: 0, r: 0, lOn: false, rOn: false, lHeld: false, rHeld: false, lEnd: false, stepT: -1, far: 26, a: new THREE.Vector3(), b: new THREE.Vector3(), c: new THREE.Vector3(), from: new THREE.Vector3(), to: new THREE.Vector3() };
   let selected = 0, down = false, hold = 0, sealPower = 0, cooldown = 0, kick = 0, beamPower = 0, beamKind = 'frost', channel = false, tether = false, leash = false;
   const beamTo = V(0, 0, -1);
   const select = (i) => {
@@ -124,7 +124,11 @@ export function createSpells({ carmilla = null, briar = null, king = null, lize 
     addEventListener('keydown', (e) => { if (e.code === 'Digit4') fourHeld = true; });
     addEventListener('keyup', (e) => { if (e.code === 'Digit4') fourHeld = false; });
     addEventListener('blur', () => { fourHeld = false; });
-    dom.addEventListener('wheel', (e) => { if (meleeOn) return; if (fourHeld && domain) { domain.size = domain.size - Math.sign(e.deltaY) * 3; sizeShow(domain.size); return; } if (own()) step(Math.sign(e.deltaY)); });
+    dom.addEventListener('wheel', (e) => { if (meleeOn) return; if (fourHeld && domain) { domain.size = domain.size - Math.sign(e.deltaY) * 3; sizeShow(domain.size); return; }
+      // (Limitless, the left button down: the wheel is Blue's, how far out along the look it is held, and takes no other spell:
+      // "controle de la distance entre moi et l'orbe à la molette, en bloquant le changement de sorts")
+      if (SPELLS[selected]?.key === 'limitless' && lim.lOn && down) { if (lim.lHeld) lim.far = Math.max(6, Math.min(80, lim.far - Math.sign(e.deltaY) * 4)); return; }
+      if (own()) step(Math.sign(e.deltaY)); });
   }
   // (a number that is the stand's, when there is one: 8, its bar's (guardian.js); -1, none)
   let taken = -1;
@@ -216,7 +220,7 @@ export function createSpells({ carmilla = null, briar = null, king = null, lize 
     /** The same of one, by its name (the other button's too, and the stand's stop, which is Time's): [left, of]. */
     wait(key) { return [cd[key] ?? 0, COOL[key] ?? 1]; },
     /** Limitless in hand: what of it waits, said under its name. */
-    get limitless() { const w = (v) => (v > 0.4 ? `${Math.ceil(v)} s` : 'ready'); return `Blue ${w(cd.blue ?? 0)} \u00b7 Red ${w(cd.redshot ?? 0)}`; },
+    get limitless() { const w = (v) => (v > 0.4 ? `${Math.ceil(v)} s` : 'ready'); return `Blue ${lim.lHeld ? `${Math.round(lim.far)} m` : w(cd.blue ?? 0)} \u00b7 Red ${w(cd.redshot ?? 0)}`; },
     /** The spells carried, by key. */
     get bar() { return bar; },
     /** Mahoraga's spell, while he is theirs and has his own key after the nine; else -1. */
@@ -317,8 +321,9 @@ export function createSpells({ carmilla = null, briar = null, king = null, lize 
       } else if (spell.key === 'limitless' && gojo) {
         // Limitless: Blue and Red in one, each button a click and a hold (gojo.js). The left is Blue: clicked, whoever is
         // fought is drawn to before them, or they to where they look; held, its greatest opens where they look, grows, is
-        // carried after the look, and shuts on itself as it is let go. The right is Red: clicked, the cone that throws
-        // all off; held, a small light gathers at the staff and is loosed as it is let go. Each of the four waits its own while.
+        // carried after the look, and shuts on itself as it is let go. The right is Red: clicked, a light loosed far that
+        // bursts where it strikes; held, a small light gathers at the staff as the world goes dark, and let go it throws
+        // off all that is before them. Each of the four waits its own while.
         const TAP = 0.2, L = lim;
         gojo.guard(walker.feet);
         if (L.stepT >= 0) {
@@ -328,15 +333,16 @@ export function createSpells({ carmilla = null, briar = null, king = null, lize 
           walker.feet.lerpVectors(L.from, L.to, e); walker.feet.y = Math.max(walker.feet.y, world.ground(walker.feet.x, walker.feet.z)); walker.vel.set(0, 0, 0);
           if (u >= 1) { walker.vel.copy(L.to).sub(L.from).normalize().multiplyScalar(6); walker.grounded = false; L.stepT = -1; }
         }
-        // (where Blue is put: where the look meets something, or some way out along it; never under the land, and held, never nearer than ten metres)
+        // (where Blue is put: where the look meets something, or some way out along it; never under the land, and held, never nearer than ten metres;
+        // once it is open, as far out along the look as the wheel has put it, six metres to eighty)
         const at = !hit.none && hit.dist < 60 ? tmp.copy(hit.point).addScaledVector(dir, -2.6) : tmp.copy(camera.position).addScaledVector(dir, 26);
-        if (camera.position.distanceTo(at) < 10) at.copy(camera.position).addScaledVector(dir, 10);
+        if (L.lHeld) at.copy(camera.position).addScaledVector(dir, L.far); else if (camera.position.distanceTo(at) < 10) at.copy(camera.position).addScaledVector(dir, 10);
         at.y = Math.max(at.y, Math.max(world.ground(at.x, at.z), world.water) + 2.8);
         // ---- the left button: Blue ----
         if (down && !downWas) { L.l = 0; L.lOn = true; L.lEnd = false; }
         if (down && L.lOn) {
           L.l += realDt;
-          if (!L.lHeld && L.l >= TAP && (cd.blue ?? 0) <= 0 && !gojo.blueOpen) { gojo.blue(at); L.lHeld = true; kick = 1.2; }
+          if (!L.lHeld && L.l >= TAP && (cd.blue ?? 0) <= 0 && !gojo.blueOpen) { gojo.blue(at); L.lHeld = true; L.far = camera.position.distanceTo(at); kick = 1.2; }
           if (L.lHeld && (!gojo.blueOpen || !gojo.feed(at, dt))) L.lEnd = true;
           if (L.lHeld) kick = Math.max(kick, 0.5 * gojo.blueK * (0.55 + 0.45 * Math.sin(U.uNow.value * 53) * Math.sin(U.uNow.value * 37)));
         }
@@ -368,10 +374,14 @@ export function createSpells({ carmilla = null, briar = null, king = null, lize 
         }
         if (L.rOn && !altNow) {
           if (L.rHeld) {
+            // (held and let go: all of it at once, before them, from the hand)
             const k = Math.min(1, Math.max(0.04, (L.r - TAP) / 1.5));
+            if (gojo.burst(camera.position, dir, k)) { kick = Math.max(kick, 1.6 + 1.6 * k); cd.redshot = COOL.redshot * (0.4 + 0.6 * k); }
+          } else if ((cd.red ?? 0) <= 0) {
+            // (clicked: its light loosed far along the look)
             if (hit.none) L.c.copy(camera.position).addScaledVector(dir, 200); else L.c.copy(hit.point);
-            if (gojo.shoot(tip, L.c.sub(tip), k)) { kick = Math.max(kick, 1.2 + 1.4 * k); cd.redshot = COOL.redshot * (0.4 + 0.6 * k); }
-          } else if ((cd.red ?? 0) <= 0 && gojo.red(camera.position, dir)) { kick = Math.max(kick, 1.8); cd.red = COOL.red; }
+            if (gojo.shoot(tip, L.c.sub(tip), 0)) { kick = Math.max(kick, 1); cd.red = COOL.red; }
+          }
           L.rOn = L.rHeld = false;
         }
         power = 1.3 + (gojo.blueOpen ? 0.5 + 1.2 * gojo.blueK : 0) + 1.4 * gk; circle = L.lHeld ? 0.3 + 0.7 * gojo.blueK : gk > 0 ? 0.3 + 0.7 * gk : 0.3;

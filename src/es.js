@@ -760,10 +760,16 @@ Object.assign(WORDS, {
   'Left button is Blue, right button is Red; a click and a hold do different things': 'El botón izquierdo es el Azul, el derecho es el Rojo; un clic y mantener hacen cosas distintas',
   'Left click: Blue pulls your target to you, or pulls you to where you aim.': 'Clic izquierdo: el Azul atrae a tu objetivo hacia ti, o te lleva a donde apuntas.',
   'Left hold: a point of gravity grows where you aim and crushes what it catches. Let go: it collapses.': 'Mantener izquierdo: un punto de gravedad crece donde apuntas y aplasta lo que atrapa. Al soltar, colapsa.',
-  'Right click: Red throws back everything in front of you.': 'Clic derecho: el Rojo lanza hacia atrás todo lo que tienes delante.',
-  'Right hold: a red orb gathers. Let go: it flies off and bursts in a huge shockwave.': 'Mantener derecho: se forma un orbe rojo. Al soltar, sale disparado y estalla en una enorme onda de choque.',
+  'Right click: a fast red shot that follows your target and bursts where it hits.': 'Clic derecho: un disparo rojo veloz que sigue a tu objetivo y estalla donde impacta.',
+  'Right hold: the world goes dark as a red orb gathers. Let go: it blasts away everything in front of you.': 'Mantener derecho: el mundo se oscurece mientras se forma un orbe rojo. Al soltar, arrasa todo lo que tienes delante.',
   'Blue 2 s, held 9 s': 'Azul 2 s, mantenido 9 s', 'Red 3 s, held 7 s': 'Rojo 3 s, mantenido 7 s',
   'Blue ready': 'Azul listo', 'Red ready': 'Rojo listo',
   'Pull them in with Blue. Blow them away with Red. Do both at once if you dare.': 'Atráelos con el Azul. Mándalos a volar con el Rojo. Haz las dos cosas a la vez si te atreves.',
 });
 RULES.unshift([/^Blue (\d+) s$/, (m) => `Azul ${m[1]} s`], [/^Red (\d+) s$/, (m) => `Rojo ${m[1]} s`]);
+// (Limitless, its second round: the wheel, and the two made one)
+Object.assign(WORDS, {
+  'Left hold: a point of gravity grows where you aim and crushes what it catches. The wheel moves it nearer or farther. Let go: it collapses.': 'Mantener izquierdo: un punto de gravedad crece donde apuntas y aplasta lo que atrapa. La rueda lo acerca o lo aleja. Al soltar, colapsa.',
+  'Red hitting a held Blue makes a Hollow Purple: a huge sphere that erases everything inside it.': 'El Rojo, al golpear un Azul mantenido, crea un Vacío Púrpura: una esfera enorme que borra todo lo que hay dentro.',
+});
+RULES.unshift([/^Blue (\d+) m$/, (m) => `Azul ${m[1]} m`]);

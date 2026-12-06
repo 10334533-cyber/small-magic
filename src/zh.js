@@ -384,10 +384,16 @@ Object.assign(WORDS, {
   'Left button is Blue, right button is Red; a click and a hold do different things': '左键是苍，右键是赫；点按和按住各有不同效果',
   'Left click: Blue pulls your target to you, or pulls you to where you aim.': '点按左键：苍把目标拉到你面前；没有目标时，把你拉到瞄准之处。',
   'Left hold: a point of gravity grows where you aim and crushes what it catches. Let go: it collapses.': '按住左键：瞄准之处出现一个不断增大的引力点，碾碎被它抓住的一切。松开：它向内坍缩。',
-  'Right click: Red throws back everything in front of you.': '点按右键：赫把你面前的一切震飞。',
-  'Right hold: a red orb gathers. Let go: it flies off and bursts in a huge shockwave.': '按住右键：聚起一颗红色光球。松开：它飞出并炸开巨大的冲击波。',
+  'Right click: a fast red shot that follows your target and bursts where it hits.': '点按右键：射出一道追踪目标的高速红光，命中处炸开。',
+  'Right hold: the world goes dark as a red orb gathers. Let go: it blasts away everything in front of you.': '按住右键：世界渐渐变暗，一颗红色光球在聚集。松开：它把你面前的一切轰飞。',
   'held 9 s': '按住 9 秒', 'held 7 s': '按住 7 秒', 'Blue 2 s, held 9 s': '苍 2 秒，按住 9 秒', 'Red 3 s, held 7 s': '赫 3 秒，按住 7 秒',
   'Blue ready': '苍 就绪', 'Red ready': '赫 就绪',
   'Pull them in with Blue. Blow them away with Red. Do both at once if you dare.': '用苍把他们拉过来，用赫把他们轰出去。有胆量就两个一起用。',
 });
 RULES.unshift([/^Blue (\d+) s$/, (m) => `苍 ${m[1]} 秒`], [/^Red (\d+) s$/, (m) => `赫 ${m[1]} 秒`]);
+// (Limitless, its second round: the wheel, and the two made one)
+Object.assign(WORDS, {
+  'Left hold: a point of gravity grows where you aim and crushes what it catches. The wheel moves it nearer or farther. Let go: it collapses.': '按住左键：瞄准之处出现一个不断增大的引力点，碾碎被它抓住的一切。滚轮让它靠近或远离。松开：它向内坍缩。',
+  'Red hitting a held Blue makes a Hollow Purple: a huge sphere that erases everything inside it.': '赫击中按住的苍，便成为虚式「茈」：一个巨大的球体，抹去其中的一切。',
+});
+RULES.unshift([/^Blue (\d+) m$/, (m) => `苍 ${m[1]} 米`]);

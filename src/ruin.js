@@ -719,6 +719,10 @@ export async function createRuin({ air, meadow, scene, fx, say, turn, slowCard =
   const SLOW = 8e-3, REST = 1.2, BED = 3;
   const abed = new Uint8Array(ids.length), restFor = new Float32Array(ids.length), wasP = new Float32Array(ids.length * 3).fill(1e9), beds = new Map();
   let abedN = 0, bedDt = 0;
+  // (a piece given back by what held it is where it was put only once the card has been read again: until so many
+  // readings after, where it is read to be is still where it was parked while held, out of the world, and it is not to
+  // be taken for one that has left the world and held fast: it was, and hung in the air where it had been let go)
+  const backAt = new Int32Array(ids.length);
   const unbed = (k) => { if (!abed[k]) return; abed[k] = 0; abedN--; restFor[k] = 0; const C = comps[compOf[k]]; if (C) C.abed = Math.max(0, (C.abed ?? 0) - 1); if (!cap[k]) s.bodies[ids[k]]?.setFixed(false); };
   const bed = (k, body) => {
     for (const i of s.weldsOf[ids[k]]) if (s.joints[i]) { restFor[k] = 0; return; }
@@ -1046,7 +1050,7 @@ export async function createRuin({ air, meadow, scene, fx, say, turn, slowCard =
           }
         }
         // (what has left the world, thrown off the edge of the ground or flung out of it, moves for ever, and the physics would never rest: far enough gone, it is held where it is)
-        if (!replay && !cap[k] && (pos[p3 + 2] < -60 || pos[p3 + 2] > 900 || Math.abs(pos[p3]) > 520 || Math.abs(pos[p3 + 1]) > 520)) { const body = s.bodies[ids[k]]; if (body && !body.fixed) body.setFixed(true); } }
+        if (!replay && !cap[k] && readings >= backAt[k] && (pos[p3 + 2] < -60 || pos[p3 + 2] > 900 || Math.abs(pos[p3]) > 520 || Math.abs(pos[p3 + 1]) > 520)) { const body = s.bodies[ids[k]]; if (body && !body.fixed) body.setFixed(true); } }
       // (where it is drawn: where it is, as read between its readings above; kept for what goes with it)
       let x = pos[p3], y = pos[p3 + 1], z = pos[p3 + 2], qx = rot[q4], qy = rot[q4 + 1], qz = rot[q4 + 2], qw = rot[q4 + 3];
       drawP[p3] = x; drawP[p3 + 1] = y; drawP[p3 + 2] = z; drawQ[q4] = qx; drawQ[q4 + 1] = qy; drawQ[q4 + 2] = qz; drawQ[q4 + 3] = qw;
@@ -1452,7 +1456,7 @@ export async function createRuin({ air, meadow, scene, fx, say, turn, slowCard =
         if (!own || !body) continue;
         body.setFixed(false);
         body.set({ position: [...own.p], rotation: [...own.q], velocity: o.vel, angularVelocity: own.ax.map((v) => v * own.spin) });
-        cap[o.k] = null;
+        cap[o.k] = null; backAt[o.k] = readings + 8;
       }
       if (dt > 0 && !(asleep && mendIn <= 0 && easing <= 0)) stepPhysics(dt); else cardBehind *= 0.95;
       // (welds seen broken just after everything was put back: made again, taken out of the tale of what has broken, and all given what they first carried once more)

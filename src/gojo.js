@@ -22,9 +22,11 @@
 //                  cast it; with no one there, they are drawn to it themselves (`step`: spells.js moves them)
 //   Blue held      `blue` then `feed` each frame: its greatest. It grows, is carried after the look, bends the view
 //                  about it, wears a turning ring, draws harder and crushes what is at its heart; `implode` as it is let go
-//   Red clicked    `red`: the cone, as it was
-//   Red held       `gather` each frame: a small light, very bright, at the staff; `shoot(from, dir, charge)` as it is let
-//                  go: where it strikes, all round it is thrown off, the wider and the harder the longer it was gathered
+//   Red clicked    `shoot`: its light loosed far, as the other button's was
+//   Red held       `gather` each frame: a small light, very bright, at the staff, and the world going dark about it so
+//                  that only its red is left to light what is near; `burst(eye, dir, charge)` as it is let go: all of it
+//                  at once, before whoever cast it, from the hand ("rend le tir chargé celui au corps à corps, avec un
+//                  assombrissement progressif du monde en laissant la lumière rouge du sort illuminer les alentours")
 //   in hand        `guard`: what is thrown at whoever holds it slows as it nears them, and stops
 import * as THREE from 'three';
 import { createPurple } from './purple.js';
@@ -39,12 +41,20 @@ const TURN = 3, TURN_MORE = 14, LONGEST = 2.2, CLOSE = 8, HIT_RANGE = 15, HIT_HA
 const BLUE_LIFE = 5, BLUE_R = 2.2, BLUE_REACH = 18, BLUE_PULL = 30, BLUE_SPEED = 16;
 /** The purple of the two made one: how wide it swells (m). */
 const BLOOM_R = 9;
+// Red meeting a Blue that was held: the two made one, and great ("pour la fusion des deux, beaucoup plus grosse, plus
+// impressionnnante, c'est une nuke, et les dégats doivent etre ussi nette que le hollow purple de base, oublie pas que ça
+// efface la matière, c'est pas une explosion"). How wide by how long Blue was held (radius, m); how far it is carried
+// from whoever made it as it swells; how near them its edge may come; what it takes from whoever is in it; how long it
+// swells, and stands.
+const NUKE_R = [18, 36], NUKE_PUSH = 22, NUKE_CLEAR = 8, NUKE_HURT = [90, 180], NUKE_SWELL = 0.9, NUKE_STAND = 1.1;
 /** Blue held, its greatest: how long to it (s), how long it can be held, how fast it is carried after the look (m/s); then how big it is, how far it takes stones, how far it draws spells and whoever is fought; what its heart takes each half second (least, most), and what its shutting takes. */
 const BLUE_GROW = 2.6, BLUE_HELD = 6, BLUE_CARRY = 20, BLUE_R2 = 3.8, BLUE_REACH2 = 27, BLUE_PULL2 = 48, BLUE_CRUSH = [4, 13], BLUE_SHUT = [18, 46];
 /** Blue clicked: how far from where it opens it takes whoever is fought (m), how long it draws (s), how fast (m/s), what it takes. */
 const TUG = { reach: 13, lasts: 0.5, speed: 34, hurt: 9 };
 /** Red held: its burst from least to greatest: how wide (m), what it takes, how hard it throws (m/s). Twice Blue's, and more. */
 const RED_WIDE = [5, 22], RED_HURT = [18, 96], RED_THROW = [24, 62];
+// (Red held and let go is a cone from the hand, thirty metres long whatever was gathered: "le point blank doit etre un cone de 30m")
+const RED_CONE = 30;
 const mix = (a, k) => a[0] + (a[1] - a[0]) * k;
 
 export function createGojo({ air, world, fx, ruin, scene, heard }) {
@@ -107,7 +117,38 @@ export function createGojo({ air, world, fx, ruin, scene, heard }) {
   // and where Red bursts, a great star of light that is there a third of a second)
   const disc = new THREE.Mesh(flat, ring.material);
   const flash = new THREE.Mesh(flat, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, depthTest: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, uniforms: { uNow: U.uNow, uOn: { value: 0 }, uK: { value: 1 } }, vertexShader: flare.material.vertexShader, fragmentShader: flare.material.fragmentShader }));
-  const burst = { at: V(), t: 9, r: 1 };
+  const burst = { at: V(), t: 9, r: 1, on: 1.25 };
+  // (the same two in Blue's colours, for its shutting; and how dark the world has gone for Red gathering, and for Blue at its greatest)
+  const blueShell = new THREE.Mesh(geo, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, uniforms: { uNow: U.uNow, uOn: { value: 0 } }, vertexShader: shellMat.vertexShader, fragmentShader: shellMat.fragmentShader.replace('vec3(3.2, 0.25, 0.1)', 'vec3(0.1, 0.5, 3.4)').replace('vec3(4.0, 2.2, 1.4)', 'vec3(1.4, 2.4, 4.0)') }));
+  const blueFlash = new THREE.Mesh(flat, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, depthTest: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, uniforms: { uNow: U.uNow, uOn: { value: 0 }, uK: { value: 1 } }, vertexShader: flare.material.vertexShader, fragmentShader: flare.material.fragmentShader.replace('vec3(4.4, 0.75, 0.38)', 'vec3(0.45, 1.5, 4.6)') }));
+  const shut = { at: V(), t: 9, r: 1 }, dark = { red: 0, blue: 0, purple: 0 }, TINT_RED = [0.085, 0.008, 0.01, 0.045], TINT_BLUE = [0.04, 0.1, 0.4, 0.28], TINT_PURPLE = [0.11, 0.025, 0.26, 0.14];
+  // (and in the colour of the two made one, for when that has gone; what is kept of it; and where the eye was last)
+  const violetShell = new THREE.Mesh(geo, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, uniforms: { uNow: U.uNow, uOn: { value: 0 } }, vertexShader: shellMat.vertexShader, fragmentShader: shellMat.fragmentShader.replace('vec3(3.2, 0.25, 0.1)', 'vec3(1.5, 0.15, 3.2)').replace('vec3(4.0, 2.2, 1.4)', 'vec3(2.7, 1.6, 3.9)') }));
+  const violetFlash = new THREE.Mesh(flat, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, depthTest: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, uniforms: { uNow: U.uNow, uOn: { value: 0 }, uK: { value: 1 } }, vertexShader: flare.material.vertexShader, fragmentShader: flare.material.fragmentShader.replace('vec3(4.4, 0.75, 0.38)', 'vec3(2.4, 0.7, 4.4)') }));
+  const nuke = { on: false, hit: false, over: false, k: 0, r: 0 }, gone = { at: V(), t: 9, r: 1 }, lastEye = V();
+  // (Red held and let go, seen: a cone of it, its point at the staff, along the look; its front runs out to its end in
+  // a fifth of a second, bright at its leading edge; streaked along its length and white at its heart; a thinner one
+  // inside it; gone in six tenths. And how long the world stays dark after it is let go, and how dark.)
+  const coneGeo = new THREE.ConeGeometry(1, 1, 48, 1, true); coneGeo.translate(0, -0.5, 0); coneGeo.rotateX(-Math.PI / 2);
+  const coneMat = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, uniforms: { uNow: U.uNow, uOn: { value: 0 }, uFront: { value: 0 } },
+    vertexShader: /* glsl */ `varying float vT; varying float vA; void main() { vT = position.z; vA = atan(position.y, position.x); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+    fragmentShader: /* glsl */ `uniform float uNow; uniform float uOn; uniform float uFront; varying float vT; varying float vA;
+      void main() {
+        float streak = pow(0.5 + 0.5 * sin(vA * 13.0 + 1.6 * sin(vT * 8.0 - uNow * 26.0)), 2.0);
+        float flow = 0.5 + 0.5 * sin(vT * 30.0 - uNow * 52.0 + vA * 3.0);
+        float back = smoothstep(uFront, uFront - 0.3, vT), lead = exp(-pow((vT - uFront + 0.04) / 0.06, 2.0));
+        float body = (0.2 + 0.8 * streak) * (0.45 + 0.55 * flow) * back * (1.0 - 0.55 * vT);
+        vec3 col = mix(vec3(3.4, 0.2, 0.08), vec3(4.4, 2.6, 1.8), clamp(streak * streak * (1.0 - vT) + lead, 0.0, 1.0));
+        gl_FragColor = vec4(col * (body + 1.5 * lead * step(vT, 1.0)) * smoothstep(0.0, 0.05, vT) * uOn, 1.0);
+      }` });
+  const coneOut = new THREE.Mesh(coneGeo, coneMat), coneIn = new THREE.Mesh(coneGeo, coneMat), CONES = [[coneOut, 1], [coneIn, 0.4]];
+  const cone = { t: 9, len: 30, rad: 10, at: V(), dir: V(0, 0, 1) };
+  let darkHold = 0, darkKept = 0;
+  // (the day's own light on what stands, brought down while Red is gathered and while the two made one stand: the dusk
+  // the domains share (air.js `uDuskMul`), which the lamps' light is added after, so that what the spell's light falls on
+  // is all that is lit. What was put on it, and what it read after)
+  let duskMine = 1; const duskWas = [1, 1, 1];
+  for (const m of [blueShell, blueFlash, violetShell, violetFlash, coneOut, coneIn]) { m.visible = false; m.frustumCulled = false; m.renderOrder = 11; scene.add(m); }
   disc.rotation.set(-1.18, 0, 0.32);
   for (const m of [ring, flare, shellMesh, disc, flash]) { m.visible = false; m.frustumCulled = false; m.renderOrder = 11; scene.add(m); }
   const shots = [], trace = [];
@@ -120,8 +161,35 @@ export function createGojo({ air, world, fx, ruin, scene, heard }) {
   /** An instant drawn as impact frames: so long (s), turned about after `flip` of it; rays from p. */
   function frames(p, long, flip = 0.5) { struck.copy(p); ink = 1; inkLeft = long; inkFlip = long * flip; }
 
+  /**
+   * Red meets a Blue that was held, at p: the two made one, and great. Nothing is thrown. It swells out of where they
+   * met, carried away from whoever made it so that its edge stops short of them, and what is in it is not there
+   * afterwards: what is built, the trees, the land under it, cut as a ball cuts. Whoever is fought is struck once, as
+   * it reaches them (`update`). The world is dark and violet while it stands.
+   */
+  function great(p, dir) {
+    const k = blue.k, away = V().copy(p).sub(lastEye), far = away.length();
+    if (far < 0.5) away.copy(dir); away.normalize();
+    const want = mix(NUKE_R, k), push = Math.min(NUKE_PUSH, want * 0.7), r = Math.max(8, Math.min(want, far + push - NUKE_CLEAR));
+    // (what Blue held is let go of where it is: it is inside what comes)
+    ruin?.fling?.(p, 1.5);
+    blue.on = false; blue.path = null; blue.k = 0; blue.fed = false; blueBall.set(p, 0, 0);
+    hasWay = false; frames(p, 0.3, 0.45); white = 0.7; shake = 2.8; fov = -14; still = 0.24;
+    heard?.('purple', { what: 'merge' });
+    const cx = p.x + away.x * push, cz = p.z + away.z * push, g = Math.max(world.ground(cx, cz), world.water) + 0.3;
+    hooks.sigils?.add(p.clone(), away.clone(), r * 0.3, [2.4, 0.9, 3.4], { life: 1.5, spin: 3 });
+    hooks.sigils?.add(V(cx, g, cz), UP, r, [1.8, 0.6, 2.8], { life: 2.4, spin: -0.8 });
+    hooks.sigils?.add(V(cx, g, cz), UP, r * 0.55, [2.4, 1.2, 3.2], { life: 2.4, spin: 1.5 });
+    // (light drawn in to where they met from all round: this takes, it throws nothing)
+    for (let i = 0; i < 420; i++) { const a = Math.random() * 6.283, b = Math.acos(2 * Math.random() - 1), o = r * (0.4 + 0.8 * Math.random()), ox = Math.sin(b) * Math.cos(a), oy = Math.abs(Math.cos(b)) * 0.7, oz = Math.sin(b) * Math.sin(a), s = -o / (0.22 + 0.2 * Math.random()); fx.spawn({ kind: 1, x: p.x + ox * o, y: p.y + oy * o, z: p.z + oz * o, vx: ox * s, vy: oy * s, vz: oz * s, life: 0.24 + 0.2 * Math.random(), size: [0.22, 0.035], colour: Math.random() < 0.33 ? [0.5, 0.6, 1] : Math.random() < 0.5 ? [1, 0.3, 0.2] : [0.85, 0.5, 1], drag: 0 }); }
+    Object.assign(shock, { t: 0, far: r * 2.2, k: 0.9 }); shock.at.copy(p);
+    Object.assign(nuke, { on: true, hit: false, over: false, k, r });
+    hollow.bloom(p, r, { way: away, far: push, swell: NUKE_SWELL, stand: NUKE_STAND, clean: true, bright: 0.9, huge: true });
+  }
+
   /** Red meets Blue at p, Red going along dir: purple, and a burst that tears all round it apart. */
   function merge(p, dir) {
+    if (blue.fed) return great(p, dir);
     blue.on = false; blue.path = null; blue.k = 0; blueBall.set(p, 0, 0);
     hasWay = false; frames(p, 0.22, 0.45); white = 0.45; shake = 2.4; fov = -12; still = 0.18;
     heard?.('purple', { what: 'merge' });
@@ -247,7 +315,10 @@ export function createGojo({ air, world, fx, ruin, scene, heard }) {
       blue.on = false; blue.path = null; blue.k = 0; blueBall.set(p, 0, 0);
       hasWay = false; frames(p, 0.09 + 0.09 * k, 0.5); white = Math.max(white, 0.15 + 0.3 * k); shake = Math.max(shake, 0.7 + 1.7 * k); fov = Math.min(fov, -3 - 7 * k); if (k > 0.6) still = Math.max(still, 0.07);
       heard?.('gojo', { what: 'shut' });
+      // (what went round it is let go of first, thrown out: it hung where it was, in the air, when Blue was let go)
+      ruin?.fling(p, 12 + 16 * k);
       ruin?.blast(p, R + 2 + 6 * k, 1.6 + 1.6 * k);
+      Object.assign(shut, { t: 0, r: R * 3 + 12 * k }); shut.at.copy(p);
       const g = world.ground(p.x, p.z);
       if (world.digs && p.y - g < R + 3 && g > world.water) { world.dig(p.x, p.z, 2.4 + 4.5 * k, 1.2 + 2.2 * k); ruin?.heave?.(p.x, p.z, 3 + 4 * k, { sods: 6 + Math.round(8 * k), clods: 14 + Math.round(22 * k), power: 0.9 + 0.8 * k }); }
       const r = hooks.rival;
@@ -288,20 +359,68 @@ export function createGojo({ air, world, fx, ruin, scene, heard }) {
       if (r?.present) { tmp2.copy(r.feet).setY(r.feet.y + 1.1).sub(a); const t = THREE.MathUtils.clamp(tmp2.dot(d), 0, far); if (tmp2.addScaledVector(d, -t).length() < 2.2) { const v = d.clone().multiplyScalar(26); v.y = 9; r.knock(v); r.warded?.(14, 'step', 0.3); way.copy(d); hasWay = true; frames(V().copy(a).addScaledVector(d, t), 0.09, 0.5); shake = Math.max(shake, 1); return true; } }
       return false;
     },
+    /** Red held and let go: all of it at once before whoever cast it, from the hand. A cone of it far wider and longer than the click's, the land furrowed under it, what is built in it torn and thrown, whoever is fought thrown far; at its heart a burst. Says whether it went. */
+    burst(eye, dir, k) {
+      if (redWait > 0) return false;
+      redWait = RED_WAIT;
+      // (from the light at the staff, where it was gathered; and that light is spent)
+      if (orb.on > 0) eye = V().copy(orb.p);
+      orb.on = 0; tipBall.set(orb.p, 0, 0); flare.visible = false;
+      const d = dir.clone().normalize(), range = RED_CONE, half = RED_HALF + 0.24 * k, heart = V().copy(eye).addScaledVector(d, 5 + 4 * k), wide = 6 + 12 * k;
+      // (into a Blue that is held: it is spent in the two made one, and throws nothing of its own)
+      if (blue.on && blue.fed) { tmp.copy(blue.p).sub(eye); const far = tmp.length(); if (far < range + BLUE_R && tmp.normalize().dot(d) > Math.cos(half + 0.1)) { heard?.('gojo', { what: 'red' }); merge(blue.p.clone(), d); return true; } }
+      way.copy(d); hasWay = true;
+      Object.assign(cone, { t: 0, len: range, rad: Math.tan(half) * range }); cone.at.copy(eye); cone.dir.copy(d);
+      // (the world stays dark a moment after, so that it is seen by its own light)
+      darkHold = 0.5 + 0.4 * k; darkKept = Math.max(dark.red, 0.6 + 0.37 * k);
+      frames(heart, 0.14 + 0.16 * k, 0.5); white = Math.max(white, 0.14 + 0.14 * k); shake = Math.max(shake, 1.2 + 2 * k); fov = Math.min(fov, -8 - 10 * k); if (k > 0.35) still = Math.max(still, 0.06 + 0.09 * k);
+      heard?.('gojo', { what: 'red' }); heard?.('gojo', { what: 'burst', p: heart.clone() });
+      hooks.sigils?.add(V().copy(eye).addScaledVector(d, 1.6), d, 1.3 + 0.9 * k, [3.2, 0.35, 0.25], { life: 0.6, spin: 6 });
+      hooks.sigils?.add(V().copy(eye).addScaledVector(d, 3.6), d, 2.6 + 2.2 * k, [2.6, 0.3, 0.2], { life: 0.55, spin: -4 });
+      hooks.sigils?.add(V().copy(eye).addScaledVector(d, 6.8), d, 4.4 + 4.4 * k, [2.2, 0.25, 0.16], { life: 0.5, spin: 3 });
+      ruin?.cone(eye, d, half, range, 2.8 + 2.8 * k);
+      ruin?.blast(heart, wide, 2.4 + 2.2 * k);
+      if (world.digs) {
+        const furrow = [];
+        for (let s = 3; s <= range; s += 1.5) { const x = eye.x + d.x * s, z = eye.z + d.z * s, y = eye.y + d.y * s, g = world.ground(x, z), w2 = Math.tan(half) * s; if (y - g < w2 * 0.9 && g > world.water) furrow.push([x, z, w2]); }
+        if (furrow.length >= 2) { world.gash(furrow.map((f) => [f[0], f[1]]), Math.min(5.5, 1.4 + furrow[furrow.length >> 1][2] * 0.4), 1.6 + 1.4 * k, { lip: 0.4, small: 2 }); const m = furrow[furrow.length - 1]; ruin?.heave?.(m[0], m[1], 3 + 3 * k, { sods: 10 + Math.round(10 * k), clods: 24 + Math.round(30 * k), power: 1.2 + 0.8 * k }); }
+      }
+      const r = hooks.rival;
+      if (r?.present) {
+        tmp.copy(r.feet).setY(r.feet.y + 1.1); const near = tmp.distanceTo(heart) < wide; tmp.sub(eye); const far = tmp.length();
+        if (near || (far < range && tmp.normalize().dot(d) > Math.cos(half + 0.08))) { const kk = 1 - Math.min(1, far / range); tmp.copy(d).multiplyScalar(mix(RED_THROW, k) * (0.55 + 0.45 * kk)); tmp.y = Math.max(tmp.y, 9 + 9 * k); r.knock(tmp); r.warded?.(mix(RED_HURT, k) * (0.6 + 0.4 * kk), 'redburst', 0.3); }
+      }
+      boltsNear(eye, range, (b, off) => { if (off.normalize().dot(d) > Math.cos(half)) b.v.copy(off).multiplyScalar(55); });
+      if (blue.on) { tmp.copy(blue.p).sub(eye); const far = tmp.length(); if (far < range + BLUE_R && tmp.normalize().dot(d) > Math.cos(half + 0.1)) merge(blue.p.clone(), d); }
+      Object.assign(shock, { t: 0, far: wide * 2.2, k: 0.5 + 0.45 * k }); shock.at.copy(heart);
+      Object.assign(shell, { t: 0, r: wide * 1.5 }); shell.at.copy(heart);
+      Object.assign(burst, { t: 0, r: 2.5 + 2.5 * k, on: 0.5 }); burst.at.copy(eye).addScaledVector(d, 2);
+      const q4 = new THREE.Quaternion().setFromUnitVectors(V(0, 0, -1), d), n = 320 + Math.round(520 * k);
+      for (let i = 0; i < n; i++) { const a = Math.random() * 6.283, w3 = Math.sqrt(Math.random()) * Math.tan(half), sp = 36 + 70 * Math.random(), at = 0.8 + 3 * Math.random(); tmp.set(Math.cos(a) * w3, Math.sin(a) * w3, -1).normalize().applyQuaternion(q4); fx.spawn({ kind: i % 3 ? 1 : 5, x: eye.x + d.x * at, y: eye.y - 0.2 + d.y * at, z: eye.z + d.z * at, vx: tmp.x * sp, vy: tmp.y * sp, vz: tmp.z * sp, life: 0.3 + 0.45 * Math.random(), size: i % 3 ? [0.13, 0.03] : [0.04, 0.04], colour: Math.random() < 0.6 ? [1, 0.2, 0.12] : [1, 0.78, 0.6], drag: 2, rot: 20 }); }
+      for (let s = 1; s <= 7; s++) fx.spawn({ kind: 6, x: eye.x + d.x * s * 4.2, y: eye.y - 0.2 + d.y * s * 4.2, z: eye.z + d.z * s * 4.2, vx: d.x * 26, vy: d.y * 26, vz: d.z * 26, life: 0.26, size: [1.2 * s, (2 + 1.2 * k) * s], colour: [1, 0.25, 0.15], alpha: 0.55 });
+      for (let i = 0; i < 24; i++) { const s = 4 + Math.random() * (range - 6), sd = rnd(Math.tan(half) * s * 0.7); fx.spawn({ kind: 2, x: eye.x + d.x * s - d.z * sd, y: world.ground(eye.x + d.x * s, eye.z + d.z * s) + 0.6, z: eye.z + d.z * s + d.x * sd, vx: d.x * (6 + 10 * Math.random()), vy: 1.5 + 2.5 * Math.random(), vz: d.z * (6 + 10 * Math.random()), life: 1.8 + Math.random(), size: [2, 8 + 5 * k], colour: [0.42, 0.22, 0.18], alpha: 0.34, drag: 1.3 }); }
+      Object.assign(light, { x: heart.x, y: heart.y, z: heart.z, r: 46, c: [3.4, 0.2, 0.08], power: 1.2 });
+      return true;
+    },
+    /** How dark the world has gone for it (0 to 1), and to what colour: red for Red gathering, blue for Blue at its greatest. */
+    get dark() { return Math.max(dark.red, dark.blue, dark.purple); },
+    /** Whether what is lit warm is to be left out of the darkening (Red's: its own light on what is near is all that is left lit). */
+    get keepsWarm() { return dark.red >= Math.max(dark.blue, dark.purple) ? 1 : 0; }, get tint() { return dark.purple >= Math.max(dark.red, dark.blue) ? TINT_PURPLE : dark.red >= dark.blue ? TINT_RED : TINT_BLUE; },
     /** Red gathering at the staff, so much gathered (0 to 1): each frame it is held. */
     gather(tip, k) { orb.p.copy(tip); orb.k = k; orb.on = 1.5; },
     /** In hand: what is thrown at whoever stands at p slows as it nears them. Each frame. */
     guard(p) { inf.p.copy(p).setY(p.y + 1.1); inf.on = 1; },
     /** Its lights made once before they are wanted, at a place out before the eye (the first cast must build nothing). */
-    warm(at) { warmed = 3; for (const m of [ring, flare, shellMesh, disc, flash]) { m.visible = true; m.position.copy(at); m.scale.setScalar(0.01); } ring.material.uniforms.uOn.value = flare.material.uniforms.uOn.value = flash.material.uniforms.uOn.value = shellMat.uniforms.uOn.value = 0.004; tipBall.set(at, 0.01, 0.004); blueTug.set(at, 0.01, 0.004); },
+    warm(at) { warmed = 3; for (const m of [ring, flare, shellMesh, disc, flash, blueShell, blueFlash, violetShell, violetFlash, coneOut]) { m.visible = true; m.position.copy(at); m.scale.setScalar(0.01); } blueShell.material.uniforms.uOn.value = blueFlash.material.uniforms.uOn.value = violetShell.material.uniforms.uOn.value = violetFlash.material.uniforms.uOn.value = coneMat.uniforms.uOn.value = 0.004; ring.material.uniforms.uOn.value = flare.material.uniforms.uOn.value = flash.material.uniforms.uOn.value = shellMat.uniforms.uOn.value = 0.004; tipBall.set(at, 0.01, 0.004); blueTug.set(at, 0.01, 0.004); },
     /** To the eye: the ring a burst sends through the view; how the view bends about Blue held; which way the last blow went (or nothing: all round). */
     get shockAt() { return shock.at; }, get shockR() { return shock.r; }, get shockP() { return shock.p; },
     get lens() { return lens; }, get lensR() { return lensR; }, get lensHole() { return lensR * 0.015; }, get lensPull() { return 0.07 * blue.k; },
     get way() { return hasWay ? way : null; },
     get ink() { return ink; }, get struck() { return struck; }, get white() { return Math.max(white, hollow.white); },
     get shake() { return shake + hollow.shake * 0.6; }, get fov() { return fov + hollow.fov; }, get pace() { return pace; },
-    clear() { tug.on = false; orb.on = 0; shock.p = 0; shock.t = 9; shell.t = 9; lens = 0; blue.k = 0; inf.on = 0; hasWay = false; blueTug.set(blue.p, 0, 0); tipBall.set(blue.p, 0, 0); ring.visible = flare.visible = shellMesh.visible = disc.visible = flash.visible = false; burst.t = 9; blue.on = false; blue.path = null; shots.length = 0; trace.length = 0; hollow.clear(); blueBall.set(blue.p, 0, 0); for (const b of redBalls) b.set(blue.p, 0, 0); ink = 0; inkLeft = 0; white = 0; shake = 0; fov = 0; pace = 1; still = 0; light.power = 0; },
+    clear() { if (blue.on || tug.on) ruin?.fling?.(blue.on ? blue.p : tug.p, 5); tug.on = false; orb.on = 0; shock.p = 0; shock.t = 9; shell.t = 9; lens = 0; blue.k = 0; inf.on = 0; hasWay = false; blueTug.set(blue.p, 0, 0); tipBall.set(blue.p, 0, 0); ring.visible = flare.visible = shellMesh.visible = disc.visible = flash.visible = blueShell.visible = blueFlash.visible = false; burst.t = 9; shut.t = 9; gone.t = 9; cone.t = 9; darkHold = 0; coneOut.visible = coneIn.visible = false; nuke.on = false; violetShell.visible = violetFlash.visible = false; dark.red = dark.blue = dark.purple = 0; blue.on = false; blue.path = null; shots.length = 0; trace.length = 0; hollow.clear(); blueBall.set(blue.p, 0, 0); for (const b of redBalls) b.set(blue.p, 0, 0); ink = 0; inkLeft = 0; white = 0; shake = 0; fov = 0; pace = 1; still = 0; light.power = 0; },
     update(dt, realDt, eye) {
+      lastEye.copy(eye);
       redWait = Math.max(0, redWait - realDt); shotWait = Math.max(0, shotWait - realDt);
       white = Math.max(0, white - realDt * 2.4); shake = Math.max(0, shake - realDt * 3); fov += (0 - fov) * Math.min(1, realDt * 4);
       light.power = Math.max(0, light.power - realDt * 4);
@@ -331,12 +450,13 @@ export function createGojo({ air, world, fx, ruin, scene, heard }) {
           if (ang > 1e-4) { const ax = V().crossVectors(s.v, to); if (ax.lengthSq() < 1e-10) ax.set(0, 1, 0); s.v.applyAxisAngle(ax.normalize(), Math.min(ang, most)).normalize(); }
         }
         if (step > 0) {
-          const hit = world.aim(from, s.v, step), block = ruin ? ruin.ray(from, s.v, hit.dist) : null;
+          // (what a held Blue has drawn round itself does not stop Red on its way to it: it stopped there, short of Blue, and they were never one)
+          const hit = world.aim(from, s.v, step), block = ruin && !(blue.on && blue.fed && blue.p.distanceTo(from) < 28) ? ruin.ray(from, s.v, hit.dist) : null;
           if (block !== null) end = from.clone().addScaledVector(s.v, block);
           else if (!hit.none && hit.dist < step) end = hit.point.clone();
           const to = end ?? from.clone().addScaledVector(s.v, step);
           // (through Blue: they are one)
-          if (blue.on) { const t = THREE.MathUtils.clamp(tmp.copy(blue.p).sub(from).dot(s.v) / Math.max(1e-4, to.distanceTo(from)), 0, 1); if (tmp2.copy(from).lerp(to, t).distanceTo(blue.p) < BLUE_R + 1.2) { merge(blue.p.clone(), s.v); redBalls[k].set(s.p, 0, 0); shots.splice(k, 1); continue; } }
+          if (blue.on) { const t = THREE.MathUtils.clamp(tmp.copy(blue.p).sub(from).dot(s.v) / Math.max(1e-4, to.distanceTo(from)), 0, 1); if (tmp2.copy(from).lerp(to, t).distanceTo(blue.p) < lerp(BLUE_R, BLUE_R2, blue.k) + 1.2) { merge(blue.p.clone(), s.v); redBalls[k].set(s.p, 0, 0); shots.splice(k, 1); continue; } }
           // (the rival in its way)
           const r = hooks.rival;
           if (!end && r?.present) { tmp.copy(r.feet).setY(r.feet.y + 1.1); const t = THREE.MathUtils.clamp(tmp2.copy(tmp).sub(from).dot(s.v) / step, 0, 1); if (tmp2.copy(from).lerp(to, t).distanceTo(tmp) < 1.4) end = tmp2.clone(); }
@@ -382,7 +502,7 @@ export function createGojo({ air, world, fx, ruin, scene, heard }) {
             shake = Math.max(shake, (1 + 2.2 * s.k) * near); fov = Math.min(fov, -5 - 9 * s.k * near); if (s.k > 0.5) still = Math.max(still, 0.05 + 0.07 * s.k);
             Object.assign(shock, { t: 0, far: wide * 1.5, k: (0.45 + 0.5 * s.k) }); shock.at.copy(p);
             Object.assign(shell, { t: 0, r: wide }); shell.at.copy(p);
-            Object.assign(burst, { t: 0, r: wide * (0.8 + 0.9 * s.k) }); burst.at.copy(p);
+            Object.assign(burst, { t: 0, r: wide * (0.8 + 0.9 * s.k), on: 1.25 }); burst.at.copy(p);
             const n2 = Math.round(420 * s.k);
             for (let i = 0; i < n2; i++) { const a = Math.random() * 6.283, b = Math.acos(2 * Math.random() - 1), sp = 30 + 60 * Math.random(); fx.spawn({ kind: i % 4 ? 1 : 5, x: p.x, y: p.y, z: p.z, vx: Math.sin(b) * Math.cos(a) * sp, vy: Math.abs(Math.cos(b)) * sp * 0.8, vz: Math.sin(b) * Math.sin(a) * sp, life: 0.3 + 0.5 * Math.random(), size: [0.13, 0.03], colour: Math.random() < 0.55 ? [1, 0.22, 0.12] : [1, 0.8, 0.62], drag: 1.6, rot: 20 }); }
             for (let i = 0; i < 26; i++) { const a = (i / 26) * 6.283, sp = 10 + 16 * s.k; fx.spawn({ kind: 2, x: p.x + Math.cos(a) * 2, y: p.y + 0.4, z: p.z + Math.sin(a) * 2, vx: Math.cos(a) * sp, vy: 1 + 2 * Math.random(), vz: Math.sin(a) * sp, life: 1.6 + Math.random(), size: [2, 7 + 5 * s.k], colour: [0.42, 0.24, 0.2], alpha: 0.32, drag: 1.4 }); }
@@ -459,7 +579,7 @@ export function createGojo({ air, world, fx, ruin, scene, heard }) {
         const n = 140 * realDt;
         for (let q = Math.floor(n) + (Math.random() < n % 1 ? 1 : 0); q > 0; q--) { const a = Math.random() * 6.283, b = Math.acos(2 * Math.random() - 1), d = 2 + 5 * Math.random(), lf = 0.22, ox = Math.sin(b) * Math.cos(a) * d, oy = Math.cos(b) * d, oz = Math.sin(b) * Math.sin(a) * d; fx.spawn({ kind: 3, x: tug.p.x + ox, y: tug.p.y + oy, z: tug.p.z + oz, vx: -ox / lf, vy: -oy / lf, vz: -oz / lf, life: lf, size: [0.07, 0.02], colour: Math.random() < 0.5 ? [0.3, 0.6, 1] : [0.8, 0.92, 1] }); }
         Object.assign(light, { x: tug.p.x, y: tug.p.y, z: tug.p.z, r: 10, c: [0.4, 0.8, 3], power: Math.max(light.power, 0.8 * on) });
-        if (u >= 1) { tug.on = false; blueTug.set(tug.p, 0, 0); }
+        if (u >= 1) { tug.on = false; blueTug.set(tug.p, 0, 0); ruin?.fling(tug.p, 7); }
       }
       // ---- Red gathering at the staff: small, and very bright ----
       if (orb.on > 0) {
@@ -468,20 +588,41 @@ export function createGojo({ air, world, fx, ruin, scene, heard }) {
         flare.visible = true; flare.position.copy(orb.p); flare.scale.setScalar(0.5 + 2.4 * k); flare.lookAt(eye); flare.material.uniforms.uOn.value = on * (0.5 + 0.9 * k); flare.material.uniforms.uK.value = k;
         const n = (30 + 170 * k) * realDt;
         for (let q = Math.floor(n) + (Math.random() < n % 1 ? 1 : 0); q > 0; q--) { const a = Math.random() * 6.283, b = Math.acos(2 * Math.random() - 1), d = 0.7 + 1.6 * Math.random(), lf = 0.16 + 0.1 * Math.random(), ox = Math.sin(b) * Math.cos(a) * d, oy = Math.cos(b) * d, oz = Math.sin(b) * Math.sin(a) * d; fx.spawn({ kind: 1, x: orb.p.x + ox, y: orb.p.y + oy, z: orb.p.z + oz, vx: -ox / lf, vy: -oy / lf, vz: -oz / lf, life: lf, size: [0.05, 0.015], colour: Math.random() < 0.6 ? [1, 0.2, 0.12] : [1, 0.8, 0.6] }); }
-        Object.assign(light, { x: orb.p.x, y: orb.p.y, z: orb.p.z, r: 6 + 12 * k, c: [3.2, 0.5, 0.3], power: Math.max(light.power, on * (0.4 + 0.6 * k)) });
+        Object.assign(light, { x: orb.p.x, y: orb.p.y, z: orb.p.z, r: 10 + 30 * k, c: [3.4, 0.06, 0.03], power: Math.max(light.power, on * (0.45 + 0.55 * k)) });
+        { const n4 = 90 * k * realDt; for (let q = Math.floor(n4) + (Math.random() < n4 % 1 ? 1 : 0); q > 0; q--) { const a = Math.random() * 6.283, rr = 1.5 + 5 * Math.random(); fx.spawn({ kind: 5, x: orb.p.x + Math.cos(a) * rr, y: orb.p.y - 1.5, z: orb.p.z + Math.sin(a) * rr, vx: -Math.cos(a) * 1.5, vy: 2.5 + 4 * Math.random(), vz: -Math.sin(a) * 1.5, life: 0.5 + 0.4 * Math.random(), size: [0.05, 0.05], colour: [1, 0.28, 0.14] }); } }
         orb.on -= realDt * 9;
         if (orb.on <= 0) { tipBall.set(orb.p, 0, 0); flare.visible = false; }
       }
+      // (Red's cone, seen)
+      if (cone.t < 0.8) { cone.t += dt; const u = Math.min(1, cone.t / 0.8); coneMat.uniforms.uFront.value = Math.min(1.25, (cone.t / 0.2) * 1.25); coneMat.uniforms.uOn.value = (1 - u) ** 1.3 * 2; for (const [m, s] of CONES) { m.visible = true; m.position.copy(cone.at); m.lookAt(tmp.copy(cone.at).add(cone.dir)); m.scale.set(cone.rad * s, cone.rad * s, cone.len); } } else if (warmed <= 0) coneOut.visible = coneIn.visible = false;
+      // ---- the two made one, great: whoever is in it is struck once, as it reaches them; when it has gone, a shell of its light run out over the hollow, and motes of it rising ----
+      if (nuke.on) {
+        const ph = hollow.phase, c = hollow.centre;
+        if (ph === 'bloom') {
+          const R = hollow.radius, r = hooks.rival; nuke.r = R;
+          if (!nuke.hit && r?.present && tmp.copy(r.feet).setY(r.feet.y + 1.1).distanceTo(c) < R + 0.6) { nuke.hit = true; r.warded?.(mix(NUKE_HURT, nuke.k), 'bloom', 1); }
+        } else if (!nuke.over) {
+          nuke.over = true; Object.assign(gone, { t: 0, r: nuke.r * 1.7 }); gone.at.copy(c);
+          Object.assign(shock, { t: 0, far: nuke.r * 2.6, k: 0.7 }); shock.at.copy(c); white = Math.max(white, 0.3);
+          for (let i = 0; i < 260; i++) { const a = Math.random() * 6.283, o = nuke.r * Math.sqrt(Math.random()), x = c.x + Math.cos(a) * o, z = c.z + Math.sin(a) * o; fx.spawn({ kind: 1, x, y: world.ground(x, z) + 0.3 + 2 * Math.random(), z, vx: rnd(0.6), vy: 0.8 + 2.6 * Math.random(), vz: rnd(0.6), life: 1.6 + 1.8 * Math.random(), size: [0.06, 0.03], drag: 0.3, colour: Math.random() < 0.5 ? [0.75, 0.35, 1] : [1, 0.85, 1] }); }
+        } else if (ph === 'idle') nuke.on = false;
+      }
+      if (gone.t < 0.7) { gone.t += realDt; const u = Math.min(1, gone.t / 0.7); violetShell.visible = violetFlash.visible = true; violetShell.position.copy(gone.at); violetShell.scale.setScalar(gone.r * (0.55 + 0.45 * (1 - (1 - u) ** 3))); violetShell.material.uniforms.uOn.value = (1 - u) ** 1.4 * 1.4; violetFlash.position.copy(gone.at); violetFlash.scale.setScalar(gone.r * (0.5 + 0.5 * u)); violetFlash.lookAt(eye); violetFlash.material.uniforms.uOn.value = Math.max(0, 1 - u * 1.6) ** 2; } else if (warmed <= 0) violetShell.visible = violetFlash.visible = false;
+      // (the world gone dark: for Red as it is gathered, the more the more is gathered, and back in a moment once it is loosed; a little, and blue, for Blue at its greatest)
+      { if (darkHold > 0) darkHold -= realDt; const wantR = orb.on > 0 ? 0.5 + 0.47 * orb.k : darkHold > 0 ? darkKept : 0, wantB = blue.on ? 0.42 * blue.k : 0; dark.red += (wantR - dark.red) * Math.min(1, realDt * (wantR > dark.red ? 4 : 2.6)); dark.blue += (wantB - dark.blue) * Math.min(1, realDt * 3); const wantP = nuke.on && hollow.phase === 'bloom' ? 0.9 : 0; dark.purple += (wantP - dark.purple) * Math.min(1, realDt * (wantP > dark.purple ? 7 : 1.8)); }
+      if (shut.t < 0.5) { shut.t += realDt; const u = Math.min(1, shut.t / 0.5); blueShell.visible = blueFlash.visible = true; blueShell.position.copy(shut.at); blueShell.scale.setScalar(shut.r * (0.1 + 0.9 * (1 - (1 - u) ** 3))); blueShell.material.uniforms.uOn.value = (1 - u) ** 1.4 * 1.5; blueFlash.position.copy(shut.at); blueFlash.scale.setScalar(shut.r * (0.5 + 0.6 * u)); blueFlash.lookAt(eye); blueFlash.material.uniforms.uOn.value = Math.max(0, 1 - u * 1.7) ** 2 * 1.2; } else if (warmed <= 0) blueShell.visible = blueFlash.visible = false;
+      // (and the world itself goes dark with it: what was put on the shared dusk is taken off first, if no one has written it since)
+      { const m = U.uDuskMul?.value; if (m) { if (duskMine !== 1 && Math.abs(m.r - duskWas[0]) + Math.abs(m.g - duskWas[1]) + Math.abs(m.b - duskWas[2]) < 1e-6) m.multiplyScalar(1 / duskMine); duskMine = Math.max(0.05, 1 - 0.95 * Math.max(dark.red, 0.85 * dark.purple)); if (duskMine > 0.999) duskMine = 1; else { m.multiplyScalar(duskMine); duskWas[0] = m.r; duskWas[1] = m.g; duskWas[2] = m.b; } } }
       // ---- the burst: the view rung by it, and a shell of light run out and gone ----
       if (shock.t < 0.7) { shock.t += realDt; const u = Math.min(1, shock.t / 0.7); shock.r = shock.far * (1 - (1 - u) ** 2); shock.p = (1 - u) * shock.k; } else shock.p = 0;
       if (shell.t < 0.5) { shell.t += realDt; const u = Math.min(1, shell.t / 0.5); shellMesh.visible = true; shellMesh.position.copy(shell.at); shellMesh.scale.setScalar(shell.r * (0.12 + 0.88 * (1 - (1 - u) ** 3))); shellMat.uniforms.uOn.value = (1 - u) ** 1.4 * 1.5; } else if (warmed <= 0) shellMesh.visible = false;
-      if (burst.t < 0.32) { burst.t += realDt; const u = Math.min(1, burst.t / 0.32); flash.visible = true; flash.position.copy(burst.at); flash.scale.setScalar(burst.r * (0.45 + 0.75 * u)); flash.lookAt(eye); flash.material.uniforms.uOn.value = (1 - u) * (1 - u) * 1.25; } else if (warmed <= 0) flash.visible = false;
+      if (burst.t < 0.32) { burst.t += realDt; const u = Math.min(1, burst.t / 0.32); flash.visible = true; flash.position.copy(burst.at); flash.scale.setScalar(burst.r * (0.45 + 0.75 * u)); flash.lookAt(eye); flash.material.uniforms.uOn.value = (1 - u) * (1 - u) * burst.on; } else if (warmed <= 0) flash.visible = false;
       // ---- in hand: what is thrown at them slows as it nears them, and stops ----
       if (inf.on > 0) {
         inf.on -= realDt * 6;
         boltsNear(inf.p, 3.4, (b, off, d) => { if (b.v.dot(off) >= 0) return; b.v.multiplyScalar(Math.exp(-dt * (6 + 22 * (1 - d / 3.4)))); if (b.v.lengthSq() < 6) b.life = 99; if (Math.random() < 30 * realDt) fx.spawn({ kind: 3, x: b.p.x, y: b.p.y, z: b.p.z, life: 0.25, size: [0.09, 0.02], colour: [0.6, 0.85, 1] }); });
       }
-      if (warmed > 0 && --warmed <= 0) { ring.visible = flare.visible = shellMesh.visible = disc.visible = flash.visible = false; tipBall.set(orb.p, 0, 0); blueTug.set(orb.p, 0, 0); }
+      if (warmed > 0 && --warmed <= 0) { ring.visible = flare.visible = shellMesh.visible = disc.visible = flash.visible = blueShell.visible = blueFlash.visible = violetShell.visible = violetFlash.visible = coneOut.visible = coneIn.visible = false; tipBall.set(orb.p, 0, 0); blueTug.set(orb.p, 0, 0); }
     },
   };
   return api;

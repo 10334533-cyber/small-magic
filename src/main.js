@@ -1344,6 +1344,7 @@ function tick(dt) {
   else if (twister.dark > hole.dark && twister.dark > blast.dark) { post.doom = twister.dark; post.doomTint(0.2 + 0.3 * twister.fire, 0.25 - 0.08 * twister.fire, 0.34 - 0.24 * twister.fire, 0.3); }
   else if (Math.max(domain?.dark ?? 0, rival?.domain.dark ?? 0) > Math.max(hole.dark, blast.dark)) { post.doom = Math.max(domain?.dark ?? 0, rival?.domain.dark ?? 0); post.doomTint(0.42, 0.02, 0.03, 0.12); }
   // (and a deep blue for Blue, while it gathers)
+  else if ((gojo?.dark ?? 0) > Math.max(hole.dark, blast.dark, 0.01)) { post.doom = gojo.dark; post.doomWarm = gojo.keepsWarm; const c = gojo.tint; post.doomTint(c[0], c[1], c[2], c[3]); }
   else if (blueMoon && blueMoon.dark > Math.max(hole.dark, blast.dark)) { post.doom = blueMoon.dark; post.doomTint(0.1, 0.17, 0.36, 0.5); }
   else if (hole.dark > blast.dark) { post.doom = hole.dark; const g = hole.gone; post.doomTint(0.07 * (1 - g), 0.035 * (1 - g), 0.3 * (1 - 0.9 * g), 0.22 * (1 - g)); } else { post.doom = blast.dark; post.doomTint(0.5, 0.06, 0.05); }
   // (the great Zoltraak's instant, theirs or the rival's, is ink too)
