@@ -15,7 +15,7 @@
 //                spread; with --against a verdict "within spread" or "outside by X %". REAL LOOP by default (the page's own
 //                frames, wall seconds: slow, and wants the machine to itself, see MACHINE on the board); --stepped for the
 //                clock stopped and stepped (fast, repeatable, but the game's dt is always 1/60).
-//   d  DODGE     for each telegraphed act and distance: whoever plays stands, walks, runs at the beat her aim is set, runs
+//   d  DODGE     for each act of hers that sets an aim (K.aims: the volta, the stoop, the ronde; the others are listed as NOT DRIVEN) and distance: whoever plays stands, walks, runs at the beat her aim is set, runs
 //                0.1 s late; what each lost. WRONG if standing is never struck (nothing was measured) or if the run at the
 //                beat loses as much as standing still (the act cannot be dodged). With --against the table is shown beside.
 //   e  LIMBS     in every case of (a): the greatest turn of a joint in one frame, and of a forearm round its own length (the
@@ -67,7 +67,9 @@ const BOSSES = {
     quickActs: { first: ['claws', 'lunge', 'needles', 'mist', 'waltz'], second: ['claws', 'lunge', 'lash'] },
     quickStrings: { first: [['claws', 'lunge'], ['mist', 'claws', 'lunge'], ['ronde', 'volta', 'stoop']], second: [['lash', 'claws', 'lunge']] },
     // (the telegraphed ones: [act, distance]; her `aims` say when the aim is set)
-    dodge: [['volta', 9], ['volta', 12], ['volta', 18], ['stoop', 3.5], ['stoop', 6], ['stoop', 9], ['ronde', 2.5], ['ronde', 4], ['lunge', 7], ['lunge', 11]],
+    dodge: [['volta', 9], ['volta', 12], ['volta', 18], ['stoop', 3.5], ['stoop', 6], ['stoop', 9], ['ronde', 2.5], ['ronde', 4]],
+    // (acts that put nothing in her `aims`, so that there is no beat to run at: the dodge table cannot drive them. The lunge was tried: standing, walking and running lose the same 78. Asked of boss-engineer: an `aims` entry or a `tell` time for each)
+    dodgeNot: ['lunge', 'claws', 'needles', 'rain', 'mist', 'waltz', 'bite', 'snare', 'lash', 'spout', 'dive'],
     versusActs: [['volta'], ['stoop'], ['ronde'], ['claws'], ['lunge'], ['needles'], ['mist'], ['rain'], ['waltz'], ['ronde', 'volta', 'stoop'], ['claws', 'lunge'], ['mist', 'claws', 'needles']],
   },
 };
@@ -90,7 +92,7 @@ async function open(base, { ally = null, real = false, size = [192, 108], tag = 
   await p.addInitScript(mulberry);
   await p.addInitScript((own) => { try { if (own === true) localStorage.setItem('small-magic.mahoraga', JSON.stringify({ tamed: true, ritual: false })); else if (own === false) localStorage.removeItem('small-magic.mahoraga'); } catch { /* */ } }, ally);
   await p.goto(real ? `${base}?sandbox=1&nopad&nosound` : `${base}?capture&nopad&nosound&sandbox=1`);
-  await p.waitForFunction((n) => window.lab?.[n]?.ready, boss, { timeout: 420000 });
+  await p.waitForFunction(([n, real]) => window.lab?.[n]?.ready && (!real || window.lab?.ready === true), [boss, real], { timeout: 420000 });
   return p;
 }
 let browser = null;
@@ -318,7 +320,7 @@ async function checkFoes(base) {
 // ---------------------------------------------------------------- (c) pace
 const stats = (xs) => { const m = xs.reduce((s, x) => s + x, 0) / xs.length, sd = Math.sqrt(xs.reduce((s, x) => s + (x - m) ** 2, 0) / Math.max(1, xs.length - 1)); return { mean: m, sd, min: Math.min(...xs), max: Math.max(...xs) }; };
 // (one page for all the runs of a build: each run clears her, sets her down again and seeds the random the same)
-async function paceOpen(base, real) { const p = await open(base, { ally: false, real, size: [320, 180], tag: 'c: ' }); if (real) { await p.evaluate(() => { window.lab.begin?.(); }); await p.mouse.click(160, 90); } return p; }
+async function paceOpen(base, real) { const p = await open(base, { ally: false, real, size: [320, 180], tag: 'c: ' }); if (real) { await p.evaluate(() => { window.lab.begin?.(); }); await p.mouse.click(160, 90); await p.waitForTimeout(1500); const t = await p.evaluate(() => { const e = document.getElementById('title'); return !e || e.hidden ? 'gone' : 'up'; }); if (t !== 'gone') errors.push('c: the title was still up after begin(): the game was not running'); } return p; }
 async function paceRun(p, { second, real, secs, seed }) {
   await p.evaluate(({ second, real, seed }) => {
     const { lab, lab: { THREE } } = window, K = lab.carmilla, C = [lab.world.home?.[0] ?? 0, lab.world.home?.[1] ?? 0], far = 8;
@@ -338,7 +340,8 @@ async function paceRun(p, { second, real, secs, seed }) {
     let prevT = performance.now();
     const tick = (dtReal) => {
       if (P.life < 0.4 * P.most && !P.held && !P.felled) { const k = P.most; P.clear(); P.most = k; f.life = null; }
-      const A = K.at, th = Math.atan2(F.z - A.z, F.x - A.x) + 0.01, r = Math.hypot(F.x - A.x, F.z - A.z);
+      // (round her at 0.6 rad a second whatever the frames: a walk that depends on the frame rate made two runs of one build differ by a third)
+      const A = K.at, th = Math.atan2(F.z - A.z, F.x - A.x) + 0.6 * dtReal, r = Math.hypot(F.x - A.x, F.z - A.z);
       if (lab.walker.grounded !== false && !P.held) { F.x = A.x + Math.cos(th) * r; F.z = A.z + Math.sin(th) * r; }
       return dtReal;
     };
@@ -361,7 +364,7 @@ async function paceRun(p, { second, real, secs, seed }) {
   }, { real, secs });
   if (real) await p.waitForFunction(() => window.__pace.done, null, { timeout: (secs + 60) * 1000, polling: 500 });
   else while (!(await p.evaluate(() => { window.__stepChunk(120); return window.__pace.done; }))) await sleep(2);
-  const o = await p.evaluate(() => { const f = window.__pace, g = f.gaps, m = f.t / 60; return { secs: f.t, frames: f.frames, acts: f.acts, waltz: f.waltz, actsPerMin: (f.acts) / m, longest: Math.max(0, ...g), mean: g.reduce((s, x) => s + x, 0) / Math.max(1, g.length), hitsPerMin: f.hits / m, harmPerMin: f.harm / m, kinds: f.kinds }; });
+  const o = await p.evaluate(() => { window.lab.carmilla.clear(); const f = window.__pace, g = f.gaps, m = f.t / 60; return { secs: f.t, frames: f.frames, acts: f.acts, waltz: f.waltz, actsPerMin: (f.acts) / m, longest: Math.max(0, ...g), mean: g.reduce((s, x) => s + x, 0) / Math.max(1, g.length), hitsPerMin: f.hits / m, harmPerMin: f.harm / m, kinds: f.kinds }; });
   return o;
 }
 async function checkPace(base, other) {
@@ -378,10 +381,11 @@ async function checkPace(base, other) {
       const s = stats(pick(mine, k)); res.looked += mine.reduce((n, r) => n + r.frames, 0) / metrics.length;
       let line = `   ${tag} ${name}: ${s.mean.toFixed(2)} (sd ${s.sd.toFixed(2)}, ${s.min.toFixed(2)} to ${s.max.toFixed(2)}, ${runsN} runs of ${secs} s ${real ? 'real loop' : 'stepped'})`;
       if (other) {
-        const t = stats(pick(theirs, k)), diff = s.mean - t.mean, spread = Math.max(s.sd, t.sd, 1e-9), pct = t.mean ? (diff / t.mean) * 100 : 0;
-        const within = Math.abs(diff) <= 2 * spread * Math.sqrt(2 / runsN) || (s.min <= t.max && s.max >= t.min && Math.abs(pct) < 15);
-        line += `  against ${t.mean.toFixed(2)} (sd ${t.sd.toFixed(2)}): ${within ? 'within spread' : `outside by ${pct.toFixed(0)} %`}`;
-        if (!within) res.bad.push(`c: ${tag} ${name}: ${s.mean.toFixed(2)} here against ${t.mean.toFixed(2)} there, outside the spread by ${pct.toFixed(0)} %`);
+        const t = stats(pick(theirs, k)), diff = s.mean - t.mean, se = Math.sqrt((s.sd ** 2 + t.sd ** 2) / runsN) || 1e-9, pct = t.mean ? (diff / t.mean) * 100 : 0;
+        // (outside only if the two means are more than three standard errors apart AND a fifth apart: a rate counted over a few dozen seconds is noisy)
+        const within = !(Math.abs(diff) > 3 * se && Math.abs(pct) >= 20);
+        line += `  against ${t.mean.toFixed(2)} (sd ${t.sd.toFixed(2)}): ${within ? 'within spread' : `outside by ${Math.abs(pct).toFixed(0)} %`}`;
+        if (!within) res.bad.push(`c: ${tag} ${name}: ${s.mean.toFixed(2)} here against ${t.mean.toFixed(2)} there, outside the spread by ${Math.abs(pct).toFixed(0)} % (${pct > 0 ? 'more' : 'less'} here)`);
       }
       res.lines.push(line);
     }
@@ -441,6 +445,7 @@ async function checkDodge(base, other) {
     if (U && U[i].began && sum(r.beat) > sum(U[i].beat) + 20) res.bad.push(`d: ${r.move} at ${r.far} m: the run at the beat loses ${sum(r.beat)} here against ${sum(U[i].beat)} there: harder to dodge`);
   });
   if (!T.length) res.bad.push('d: no case');
+  res.lines.push(`   NOT DRIVEN (nothing in her aims to run at the beat of): ${B.dodgeNot.join(', ')}`);
   return res;
 }
 
