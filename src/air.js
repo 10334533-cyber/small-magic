@@ -54,8 +54,8 @@ export function createAir() {
     uFlood: { value: new THREE.Vector4(0, 0, 1, 0) },
     // (a domain's rounds, three at most (the hall, the Court, one more): where each is (x, z), how far it is out (m) and how
     // much of the world is gone from it (0 to 1); its top (y), how wide its edge is thinned (m) and the height above which the
-    // land itself is gone from it (y: 1e4 for none); and whether any is on. What is still seen under a domain's night is multiplied by `uDuskMul`: white by day, her night's own while it lasts)
-    uClear: { value: [0, 1, 2].map(() => new THREE.Vector4(0, 0, 1, 0)) }, uClearT: { value: [0, 1, 2].map(() => new THREE.Vector3(1e4, 8, 1e4)) }, uClearOn: { value: 0 },
+    // land itself is gone from it (y: 1e4 for none); how far out what a figure can collide with (what is built, trees) is gone (m, 0 for the round's own) and its edge; and whether any is on. What is still seen under a domain's night is multiplied by `uDuskMul`: white by day, her night's own while it lasts)
+    uClear: { value: [0, 1, 2].map(() => new THREE.Vector4(0, 0, 1, 0)) }, uClearT: { value: [0, 1, 2].map(() => new THREE.Vector3(1e4, 8, 1e4)) }, uClearS: { value: [0, 1, 2].map(() => new THREE.Vector2(0, 8)) }, uClearOn: { value: 0 },
     uDuskMul: { value: new THREE.Color(1, 1, 1) },
     // (the Cleave's cut: its sheet (normal, offset), its seam's glow and width, where it was cut from and how far, and the two ways its stretch is measured by)
     uCut: { value: new THREE.Vector4(0, 1, 0, -1e4) }, uCutGlow: { value: new THREE.Vector4(0, 0.07, 0, 0) }, uCutO: { value: new THREE.Vector4() }, uCutA: { value: new THREE.Vector4(1, 0, 0, 0) }, uCutB: { value: new THREE.Vector4(0, 0, 1, 0) },
@@ -86,6 +86,7 @@ export function createAir() {
       c.set(x, z, r, e); t.x = top; t.y = edge;
       if (landTop !== undefined) t.z = landTop ?? 1e4;
       else if (e === 0 && was > 0) t.z = 1e4;
+      if (e === 0 && was > 0) uniforms.uClearS.value[slot].set(0, 8);
       let on = 0; for (let i = 0; i < 3; i++) if (uniforms.uClear.value[i].w > 0) on = 1;
       uniforms.uClearOn.value = on;
     },
@@ -93,6 +94,10 @@ export function createAir() {
      *  a floor laid at `y` has nothing of the land standing through it, and need not be laid over its top. `null` gives it back
      *  (it is given back of itself when the round is). Asked of a round (`clearRound`) before or after: it is kept until then. */
     clearLand(slot, y) { if (CLEAR_ROUND) uniforms.uClearT.value[slot].z = y ?? 1e4; },
+    /** What a figure can collide with (every piece of what is built, the trees) is taken out only to `r` m of the round's middle, thinned over
+     *  `edge` m, where the rest of the world (the grass and flowers) goes as far as the round's own `r`: nothing that can stop whoever plays is
+     *  hidden where they can reach it, and beyond it is drawn in the domain's night. 0 (the default) is the round's own. Given back with the round. */
+    clearSolid(slot, r, edge = 8) { if (CLEAR_ROUND) uniforms.uClearS.value[slot].set(r, edge); },
     /** true when `clearLand` and the 8th argument of `clearRound` are answered */
     clearsLand: CLEAR_ROUND,
   };
@@ -101,7 +106,7 @@ export function createAir() {
 // The world's hush (see CLEAR_ROUND): the round, the ink it is taken out in, and what is seen beyond it. Standing alone, with
 // names of its own, so that a shader that is not painted with the rest (the lamps' halos) may have it by itself.
 export const CLEAR_GLSL = /* glsl */ `
-uniform vec4 uClear[3]; uniform vec3 uClearT[3]; uniform float uClearOn; uniform vec3 uDuskMul;
+uniform vec4 uClear[3]; uniform vec3 uClearT[3]; uniform vec2 uClearS[3]; uniform float uClearOn; uniform vec3 uDuskMul;
 float clrH(vec3 p) { return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453); }
 float clrN(vec3 p) {
   vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
@@ -114,6 +119,18 @@ float clearHold(vec3 w) {
   for (int i = 0; i < 3; i++) {
     vec4 c = uClear[i];
     if (c.w > 0.0) t = max(t, c.w * (1.0 - smoothstep(c.z, c.z + uClearT[i].y, distance(w.xz, c.xy))) * (1.0 - smoothstep(uClearT[i].x, uClearT[i].x + 3.0, w.y)));
+  }
+  return t;
+}
+// the same for what a figure can collide with: out to the round's solid reach alone (clearSolid), the round's own if none was given
+float clearHoldS(vec3 w) {
+  float t = 0.0;
+  for (int i = 0; i < 3; i++) {
+    vec4 c = uClear[i];
+    if (c.w > 0.0) {
+      bool own = uClearS[i].x > 0.0; float r = own ? uClearS[i].x : c.z, e = own ? uClearS[i].y : uClearT[i].y;
+      t = max(t, c.w * (1.0 - smoothstep(r, r + e, distance(w.xz, c.xy))) * (1.0 - smoothstep(uClearT[i].x, uClearT[i].x + 3.0, w.y)));
+    }
   }
   return t;
 }
@@ -130,9 +147,11 @@ float clearHoldLand(vec3 w) {
 float clearInk(vec3 w) { return smoothstep(0.2, 0.8, clrN(w * 0.55) * 0.62 + clrN(w * 1.7 + 11.0) * 0.38) * 0.97; }
 // drawn at all? (a fragment: gone, or not)
 bool clearGoneLand(vec3 w) { if (uClearOn < 0.5) return false; float t = clearHoldLand(w); return t > 0.0 && clearInk(w) < t; }
-bool clearGone(vec3 w) { if (uClearOn < 0.5) return false; float t = clearHold(w); return t > 0.0 && clearInk(w) < t; }
+// (what is painted with the world and can be collided with, a fragment of it: gone, or not)
+bool clearGone(vec3 w) { if (uClearOn < 0.5) return false; float t = clearHoldS(w); return t > 0.0 && clearInk(w) < t; }
 // (a thing that is made smaller as it goes, as a blade of grass or a halo: 1 it stays, 0 it is gone)
 float clearKeep(vec3 w) { if (uClearOn < 0.5) return 1.0; float t = clearHold(w); if (t <= 0.0) return 1.0; float k = clearInk(w); return 1.0 - smoothstep(k - 0.05, k + 0.03, t); }
+float clearKeepS(vec3 w) { if (uClearOn < 0.5) return 1.0; float t = clearHoldS(w); if (t <= 0.0) return 1.0; float k = clearInk(w); return 1.0 - smoothstep(k - 0.05, k + 0.03, t); }
 `;
 // (and the air between the eye and a place, of what is painted with the world: under a domain's night all of it is darker)
 const AIR_S = /* glsl */ `
@@ -140,6 +159,13 @@ vec3 airS(vec3 col, vec3 world) { return air(col * uDuskMul, world); }
 `;
 // (what is put before the painting of whatever the world draws on the land: out of the round it goes)
 const CLEAR_FRAG = '  if (uClearOn > 0.5 && clearGone(vWorld)) discard;\n';
+// (what pieces and trees give their own light is not dimmed by a domain's night, only what the sun and the sky light: the dusk is put on
+// the lit colour before the lamps' light and the glows are added. Where a material's source holds the place, the multiplication is put
+// there; else it is put on the whole colour, in the air)
+const DUSK_AT = { piece: ['  pC += pAlb * lamps(vWorld)', '  pC *= uDuskMul;\n  pC += pAlb * lamps(vWorld)'] };
+// (what is never hidden: the stone pillars the Earth spell raises (the one stone of that red-brown tint among the pieces' own), and the
+// earth thrown out of the ground by a spell (the looks 11 and 12): they are the spell's, never the world's)
+const CLEAR_EXEMPT = { piece: 'vLook.x < 0.5 && vTint.b < vTint.r * 0.56 || vLook.x > 10.5 && vLook.x < 12.5' };
 
 const AIR_BASE = /* glsl */ `
 uniform float uNow; uniform vec3 uSun; uniform vec3 uSunCol; uniform vec3 uSkyCol; uniform vec3 uHaze; uniform vec3 uHazeSun; uniform float uAirK;
@@ -256,12 +282,15 @@ export function shadowed(air, { side = THREE.FrontSide, vertexPars = '', vertex 
   // (what the world draws on the land is taken out of a domain's round, and takes its night (CLEAR_ROUND): `clear` false
   // for what the round is made upon, the land itself, or what takes it out by its own means (the grass); `dusk` false
   // for what is painted of the night's own colours already (the grass, the land))
+  const at = dusk && DUSK_AT[key], put = Boolean(at) && fragment.includes(at[0]), painted = put ? fragment.replace(at[0], at[1]) : fragment;
+  const gone = clear && CLEAR_EXEMPT[key] ? `  if (uClearOn > 0.5 && !(${CLEAR_EXEMPT[key]}) && clearGone(vWorld)) discard;\n` : CLEAR_FRAG;
   m.onBeforeCompile = (s) => {
     air.share(s);
     s.vertexShader = AIR + GROUND + vertexPars + '\n' + s.vertexShader.replace('#include <begin_vertex>', vertex);
-    s.fragmentShader = AIR + GROUND + (dusk ? '#define air(c, w) airS(c, w)\n' : '') + fragmentPars + '\n' + s.fragmentShader
+    s.fragmentShader = AIR + GROUND + (dusk && !put ? '#define air(c, w) airS(c, w)\n' : '') + fragmentPars + '\n' + s.fragmentShader
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n  normal = directionalLights[0].direction;')
-      .replace('#include <opaque_fragment>', (clear ? CLEAR_FRAG : '') + fragment);
+      .replace('#include <opaque_fragment>', painted)
+      .replace('void main() {', clear ? 'void main() {\n' + gone : 'void main() {');
   };
   m.customProgramCacheKey = () => key;
   return m;

@@ -9,7 +9,7 @@
 // darker on the other. There is no grain or speckle anywhere.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { AIR, CELLS, TREES, shadowed } from './air.js';
+import { AIR, CELLS, CLEAR_GLSL, CLEAR_ROUND, TREES, shadowed } from './air.js';
 
 // A dab is four corners at one place; they are set out toward the eye here.
 const DAB_VERTEX = /* glsl */ `
@@ -93,7 +93,7 @@ export function createPaint(air) {
   const leafGrow = { value: 1 };
   const DAB_PARS = 'uniform float uLeafGrow; attribute vec3 offset; attribute vec3 crown; attribute vec4 dabC; attribute vec2 dabS; attribute vec4 dabB; attribute float tree; attribute float part; varying vec2 vC; flat varying vec4 vDab; flat varying vec4 vTree;';
   const leaf = shadowed(air, {
-    side: THREE.DoubleSide, key: 'leaf', alphaToCoverage: true,
+    side: THREE.DoubleSide, key: 'leaf', alphaToCoverage: true, dusk: false,
     vertexPars: DAB_PARS + 'flat varying vec3 vN; flat varying vec4 vCol; varying vec3 vWorld;',
     vertex: DAB_VERTEX + '  vN = partTurn(part, crown); vCol = dabC; vWorld = transformed;',
     fragmentPars: 'varying vec2 vC; flat varying vec4 vDab; flat varying vec4 vTree; flat varying vec3 vN; flat varying vec4 vCol; varying vec3 vWorld;',
@@ -110,6 +110,7 @@ export function createPaint(air) {
   vec3 dC = lit(dAlb, dL, (0.3 + 0.7 * (vN.y * 0.5 + 0.5)) * vCol.a);
   // against the sun, the leaves at a crown's edge are lit through
   dC += dAlb * uSunCol * vec3(1.0, 0.92, 0.3) * pow(max(dot(-dV, uSun), 0.0), 3.0) * vCol.a * vCol.a * 0.9;
+  ${CLEAR_ROUND ? 'dC *= uDuskMul;' : ''}
   dC += dAlb * lamps(vWorld) + vec3(2.6, 0.7, 0.08) * vTree.b * (0.45 + 0.55 * dTone);
   gl_FragColor = vec4(air(dC, vWorld), dA);`,
   });
@@ -117,8 +118,8 @@ export function createPaint(air) {
   const leafDepth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, side: THREE.DoubleSide });
   leafDepth.onBeforeCompile = (s) => {
     air.share(s); s.uniforms.uLeafGrow = leafGrow;
-    s.vertexShader = AIR + DAB_PARS + '\n' + s.vertexShader.replace('#include <begin_vertex>', DAB_VERTEX).replace('#include <project_vertex>', DAB_PROJECT);
-    s.fragmentShader = 'varying vec2 vC; flat varying vec4 vDab;\n' + s.fragmentShader.replace('void main() {', `void main() {${DAB_SHAPE}\n  if (dR > 1.0) discard;`);
+    s.vertexShader = AIR + DAB_PARS + (CLEAR_ROUND ? 'varying vec3 vWD;' : '') + '\n' + s.vertexShader.replace('#include <begin_vertex>', DAB_VERTEX).replace('#include <project_vertex>', DAB_PROJECT + (CLEAR_ROUND ? ' vWD = transformed;' : ''));
+    s.fragmentShader = (CLEAR_ROUND ? CLEAR_GLSL + 'varying vec3 vWD;' : '') + 'varying vec2 vC; flat varying vec4 vDab;\n' + s.fragmentShader.replace('void main() {', `void main() {${DAB_SHAPE}\n  if (dR > 1.0) discard;${CLEAR_ROUND ? '\n  if (uClearOn > 0.5 && clearGone(vWD)) discard;' : ''}`);
   };
   leafDepth.customProgramCacheKey = () => 'leaf-depth';
 
@@ -127,7 +128,7 @@ export function createPaint(air) {
   // of the same: where it is in the world is worked out from where its mesh is. Such rock can be cracked (`uCrack`,
   // 0 to 1), and has the earth it came up through still on its foot)
   const solidOf = (moved) => shadowed(air, {
-    key: moved ? 'solid-moved' : 'solid',
+    key: moved ? 'solid-moved' : 'solid', clear: CLEAR_ROUND && !moved, dusk: false,
     vertexPars: moved
       ? 'attribute vec3 tint; attribute vec4 kind; flat varying vec4 vTree; varying vec3 vRest; varying vec3 vNw; varying vec3 vTint; flat varying vec4 vKind; varying vec3 vWorld;'
       : 'attribute vec3 tint; attribute vec4 kind; attribute float tree; attribute float part; flat varying vec4 vTree; varying vec3 vRest; varying vec3 vNw; varying vec3 vTint; flat varying vec4 vKind; varying vec3 vWorld;',
@@ -166,6 +167,7 @@ export function createPaint(air) {
   if (sRock > 0.5) sC = sAlb * (uSunCol * sL + mix(uSkyCol, vec3(dot(uSkyCol, vec3(0.3333))), 0.6) * (0.7 + 0.5 * (sN.y * 0.5 + 0.5)) + vec3(0.07, 0.09, 0.03) * (1.0 - sN.y) * 0.8);
   ${moved ? `// (raised stone, on its side away from the sun: lit a little more by the sky, that it is not a dull thing from there)
   sC += sAlb * vec3(0.11, 0.13, 0.2) * (1.0 - sL);` : ''}
+  ${CLEAR_ROUND && !moved ? 'sC *= uDuskMul;' : ''}
   sC += sAlb * lamps(vWorld) * (0.4 + 0.6 * max(dot(sN, normalize(uLamp[0].xyz - vWorld)), 0.0)) + vec3(1.6, 0.4, 0.05) * vTree.b * smoothstep(0.55, 0.8, aNoise3(vWorld * 5.0 + uNow * 0.6)) * (1.0 - sRock);
   gl_FragColor = vec4(air(sC, vWorld), 1.0);`,
   });
@@ -174,7 +176,10 @@ export function createPaint(air) {
   const rock = () => { const m = solidOf(true), had = m.onBeforeCompile; m.crack = { value: 0 }; m.onBeforeCompile = (s) => { had(s); s.uniforms.uCrack = m.crack; }; return m; };
   // (the shadow of a solid thing goes with it)
   const solidDepth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });
-  solidDepth.onBeforeCompile = (s) => { air.share(s); s.vertexShader = AIR + 'attribute float part;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n  transformed = partAt(part, transformed);'); };
+  solidDepth.onBeforeCompile = (s) => {
+    air.share(s); s.vertexShader = AIR + 'attribute float part;' + (CLEAR_ROUND ? 'varying vec3 vWD;' : '') + '\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n  transformed = partAt(part, transformed);' + (CLEAR_ROUND ? ' vWD = transformed;' : ''));
+    if (CLEAR_ROUND) s.fragmentShader = CLEAR_GLSL + 'varying vec3 vWD;\n' + s.fragmentShader.replace('void main() {', 'void main() {\n  if (uClearOn > 0.5 && clearGone(vWD)) discard;');
+  };
   solidDepth.customProgramCacheKey = () => 'solid-depth';
   return { leaf, leafDepth, leafGrow, solid, solidDepth, rock };
 }
