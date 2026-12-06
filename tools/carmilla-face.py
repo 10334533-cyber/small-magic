@@ -49,7 +49,9 @@ def face_image(name='CM face'):
     upf = lambda t: 0.0062 * np.sin(np.pi * np.clip(t, 0, 1) ** 0.82) ** 0.78
     if FACE_ROUND:
         # (the "<": rising nearly straight from the inner corner to its point at 0.7, then down to the outer corner)
-        upf = lambda t: 0.0064 * np.where(np.clip(t, 0, 1) < 0.7, np.sin(0.5 * np.pi * np.clip(t, 0, 1) / 0.7) ** 0.6, np.cos(0.5 * np.pi * (np.clip(t, 0, 1) - 0.7) / 0.3) ** 0.75)
+        # (each side kept at or above nought before its power: past the outer corner the cosine came out a hair below
+        # nought, its power was no number, and everything painted beyond 57 mm was lost (taste-critic, round 2))
+        upf = lambda t: 0.0064 * np.where(np.clip(t, 0, 1) < 0.7, np.maximum(np.sin(0.5 * np.pi * np.clip(t, 0, 1) / 0.7), 0) ** 0.6, np.maximum(np.cos(0.5 * np.pi * (np.clip(t, 0, 1) - 0.7) / 0.3), 0) ** 0.75)
     up = upf(tt)
     lo = -0.0041 * np.sin(np.pi * tt ** 1.22) ** 0.9
     # --- a shade of wine over the lid, soft, to the fold; nothing under the eye ---
@@ -61,7 +63,7 @@ def face_image(name='CM face'):
     over((0.95, 0.93, 0.93) if not FACE_ROUND else (0.78, 0.72, 0.76), inside)
     over((0.7, 0.6, 0.66) if not FACE_ROUND else (0.56, 0.44, 0.5), inside * (sm(-0.0028, 0.0, ez - up + 0.0028) if not FACE_ROUND else sm(-0.0019, 0.0, ez - up + 0.0019)) * 0.9)
     # --- the iris: round, its top just under the lid, its foot on the lower lid; deep red above, bright below ---
-    R = 0.0056
+    R = 0.0056 if not FACE_ROUND else 0.0048
     ix, iz = (ex - 0.0006) / R, (ez - 0.0011) / R
     ir = np.hypot(ix, iz)
     iris = (1 - sm(0.93, 1.0, ir)) * inside
@@ -74,24 +76,24 @@ def face_image(name='CM face'):
     over((1.0, 0.55, 0.5), iris * (1 - sm(0.1, 0.36, np.hypot(ix * 0.7, iz + 0.56))) * 0.55)
     over((1, 1, 1), (1 - sm(0.13, 0.22, np.hypot(ix + 0.3, iz - 0.3))) * inside)
     # --- the upper lash line: dark, thickening outward, and a wing carried up past the corner ---
-    w_up = 0.0009 + 0.0011 * sm(0.15, 1.0, tt) if not FACE_ROUND else 0.0019 + 0.0024 * sm(0.1, 0.9, tt)
+    w_up = 0.0009 + 0.0011 * sm(0.15, 1.0, tt) if not FACE_ROUND else 0.00025 + 0.0023 * sm(0.0, 0.6, tt) * (1 - 0.6 * sm(0.8, 1.0, tt))   # (thin at the inner corner, and at the outer, where the wing goes on to its point)
     lid = line(ez - up - w_up * 0.3, w_up) * sm(E0 - 0.001, E0 + 0.0004, ex) * (ex < E1 + 0.0004)
     def seg(ax, az, dx, dz, w0, w1):
         h = np.clip(((ex - ax) * dx + (ez - az) * dz) / (dx * dx + dz * dz), 0, 1)
         return line(np.hypot(ex - ax - h * dx, ez - az - h * dz), w0 + (w1 - w0) * h)
-    wing = seg(E1 - 0.0012, 0.0006, 0.0052, 0.0015, 0.0017, 0.0003) if not FACE_ROUND else seg(E1 - 0.0018, 0.0004, 0.0078, 0.0026, 0.0034, 0.0005)
+    wing = seg(E1 - 0.0012, 0.0006, 0.0052, 0.0015, 0.0017, 0.0003) if not FACE_ROUND else seg(E1 - 0.0010, 0.0006, 0.0092, 0.0027, 0.0015, 0.0003)   # (from the corner, thin, out and up to its point)
     over((0.07, 0.03, 0.05) if not FACE_ROUND else (0.04, 0.012, 0.025), np.maximum(lid, wing))
     # (the inner corner, a point of rose; the lower lid: a fine line under its outer half only; the fold over the lid)
     over((0.9, 0.6, 0.6), 0.6 * (1 - sm(0.0004, 0.0011, np.hypot(ex - (E0 + 0.0011), ez))))
-    over((0.3, 0.14, 0.18) if not FACE_ROUND else (0.2, 0.07, 0.1), ((0.75 if not FACE_ROUND else 0.9) * sm(0.4, 0.95, tt)) * line(ez - lo + 0.0002, 0.0007 if not FACE_ROUND else 0.001) * (ex < E1))
+    over((0.3, 0.14, 0.18) if not FACE_ROUND else (0.2, 0.07, 0.1), ((0.75 * sm(0.4, 0.95, tt)) if not FACE_ROUND else 0.9 * sm(0.4, 0.9, tt) * (1 - 0.75 * sm(0.9, 1.0, tt))) * line(ez - lo + 0.0002, 0.0007 if not FACE_ROUND else 0.001) * (ex < E1))
     over((0.5, 0.3, 0.34), 0.45 * line(ez - up - 0.0034 + 0.0008 * tt, 0.0007) * sm(0.1, 0.25, tt) * sm(1.0, 0.8, tt))
     # --- the brows: thin, arched, rising outward to their height and turned down at the tail; a tawny brown ---
     ex, ez = exb, ezb
     bt = np.clip((ex + 0.017) / 0.045, 0, 1)
     bz = 0.0168 + 0.0042 * sm(0.0, 0.66, bt) - 0.0034 * sm(0.66, 1.0, bt)
     if FACE_ROUND:
-        bz = 0.0186 + 0.0028 * sm(0.0, 0.62, bt) - 0.003 * sm(0.66, 1.0, bt)       # (calmer: the inner end higher, the arch lower)
-    over((0.33, 0.24, 0.17) if not FACE_ROUND else (0.21, 0.14, 0.09), (0.85 if not FACE_ROUND else 0.95) * line(ez - bz, (0.0017 if not FACE_ROUND else 0.0025) * (0.6 + 0.4 * sm(0.0, 0.3, bt)) * (1 - 0.62 * bt)) * sm(-0.0178, -0.0135, ex) * sm(0.0285, 0.0245, ex))
+        bz = 0.0186 + 0.004 * sm(0.0, 0.62, bt) - 0.0036 * sm(0.66, 1.0, bt)       # (the inner end higher, an arch, thin)
+    over((0.33, 0.24, 0.17) if not FACE_ROUND else (0.21, 0.14, 0.09), (0.85 if not FACE_ROUND else 0.95) * line(ez - bz, (0.0017 if not FACE_ROUND else 0.0019) * (0.6 + 0.4 * sm(0.0, 0.3, bt)) * (1 - 0.62 * bt)) * sm(-0.0178, -0.0135, ex) * sm(0.0285, 0.0245, ex))
     # --- the nose: a shade down one side, the nostrils small; no flush on it, and hardly any on her cheeks ---
     cx, cz = np.abs(X) - 0.045, Z - 1.492
     over((0.9, 0.6, 0.62), 0.1 * (1 - sm(0.0, 0.022, np.hypot(cx, cz * 1.3))))
@@ -112,11 +114,11 @@ def face_image(name='CM face'):
     over((0.47, 0.05, 0.11) if not FACE_ROUND else (0.4, 0.03, 0.08), 0.92 * upper)
     over((0.6, 0.08, 0.14) if not FACE_ROUND else (0.55, 0.05, 0.11), 0.92 * lower)
     over((1.0, 0.62, 0.62), 0.32 * (1 - sm(0.0007, 0.0028, np.hypot(X - 0.003, (Z - lipline + 0.0036) * 1.5))) * lower)
-    over((0.2, 0.02, 0.05) if not FACE_ROUND else (0.14, 0.01, 0.03), line(Z - lipline, 0.0009 if not FACE_ROUND else 0.0014) * sm(0.0245, 0.021, np.abs(X)))
+    over((0.2, 0.02, 0.05) if not FACE_ROUND else (0.14, 0.01, 0.03), line(Z - lipline, 0.0009 if not FACE_ROUND else 0.001) * sm(0.0245, 0.021, np.abs(X)))
     over((0.72, 0.5, 0.52) if not FACE_ROUND else (0.6, 0.38, 0.42), (0.18 if not FACE_ROUND else 0.38) * line(Z - bot + (0.0015 if not FACE_ROUND else 0.0022), 0.0015 if not FACE_ROUND else 0.0026) * (np.abs(X) < 0.014 if not FACE_ROUND else sm(0.019, 0.01, np.abs(X))))
     if FACE_ROUND:
         # (the corners of her mouth tucked in, a little up: a small dark point at each end of its line)
-        over((0.18, 0.03, 0.05), 0.75 * (1 - sm(0.0007, 0.0019, np.hypot(np.abs(X) - 0.0236, (Z - lipline - 0.0009) * 1.3))))
+        over((0.18, 0.03, 0.05), 0.6 * (1 - sm(0.0004, 0.0011, np.hypot(np.abs(X) - 0.0218, (Z - lipline - 0.0002) * 1.4))))
     img.pixels.foreach_set(np.concatenate([c, a[..., None]], -1).astype(np.float32).ravel())
     img.pack()
     return img

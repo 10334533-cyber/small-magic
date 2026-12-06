@@ -1123,6 +1123,17 @@ FACE_COLS = 84
 # Drawn halfway and more toward the smooth head, as faces lit in two tones are made, the step falls softly and late;
 # the form still reads in profile and against the light. Written as `SoftN`, which the export takes for her normals.)
 FACE_SOFT = 0.62
+# (less on her nose's ridge and under her brow, so that one small soft shade falls beside her nose from before: drawn as
+# much as her cheeks, the nose was one white tick and nothing (taste-critic, round 2))
+FACE_SOFT_NOSE = 0.35
+# (how wide her face is, before her ears, from under her cheekbones to her chin: one straight line from her width at
+# the cheekbones (y 1.53 in the game, which does not move) to 30 mm at her chin's height (her own frame; x1.08 in the
+# game: 32), so some 52 mm at her mouth's, against Lize's 61 and 42 (« trop ronde »). Above y 1.53 nothing moves, nor
+# behind her ears above their lobes, so her hair, crown and locks lie as they lay; below her ears the under-plane of her
+# jaw and her nape are drawn in toward her neck with it. Her lips and her nose keep their places across (the paint and
+# the mask are laid there): what lies near her middle at their heights is not drawn in, the rest by a soft knee, the
+# chin as a whole, so that it stays round.)
+FACE_JAW = (-0.0373, (-0.0832, 0.0296))
 FACE_XS = np.linspace(0, 0.045, 91)
 
 
@@ -1226,12 +1237,27 @@ def make_face_head(name):
     P0 = P.copy()
     P[..., 1] += fw * (np.stack([np.interp(np.abs(P[i, :, 0]), FACE_XS, DN[i], right=0.0) for i in range(len(DZ))]) + face_relief(P[..., 0], ZZ))
     gq = lambda v, c, w: np.exp(-((v - c) / w) ** 2)
-    # (her face finer than Lize's, drawn in from her cheekbones down to her chin, before her ears)
+    # (her face drawn in to FACE_JAW: each row's half-width before her ears brought to the line, what is near her middle
+    # left, the rest drawn in by a soft knee; the corner of her jaw comes where this meets what is behind her ears)
+    z1, (z2, w2) = FACE_JAW
+    wy = 1 - sml(0.0, 0.07, P[..., 1]) * (1 - sml(-0.046, -0.062, ZZ))
+    XM = np.array([np.abs(P[i, :, 0])[wy[i] > 0.5].max() for i in range(len(DZ))])
+    w1 = np.interp(z1, DZ[::-1], XM[::-1])
+    WL = np.maximum(w1 + (w1 - w2) / (z1 - z2) * (DZ - z1), 0.022)
+    X0 = (0.008 + 0.017 * gq(DZ, -0.062, 0.012))[:, None]
+    GK = np.where(DZ < z1, np.clip((WL - X0[:, 0]) / np.maximum(XM - X0[:, 0], 1e-6), 0, 1), 1.0)
+    GK = 1 - (1 - GK) * sml(z1, z1 - 0.014, DZ)      # (eased in under the cheekbone, or the line's start is a crease across her face)
     for Q in (P, P0):
-        Q[..., 0] *= 1 - 0.13 * sml(-0.02, -0.085, ZZ) * (1 - sml(0.0, 0.045, Q[..., 1])) * sml(-0.125, -0.1, ZZ)
-    # (the corner of her jaw: under her ear the bone stands out a little, and the line from it to her chin is read)
+        ax_ = np.abs(Q[..., 0]); d_ = np.maximum(ax_ - X0, 0)
+        Q[..., 0] = np.sign(Q[..., 0]) * (ax_ - (1 - GK)[:, None] * d_ * sml(0, 0.02, d_) * wy)
+    # (her neck under her jaw: Lize's head ended in a stub 2 cm round, hidden behind a wide jaw; with hers drawn in, it
+    # showed under her chin as a stem. Below the under-plane of her jaw it is a neck, 34 mm across her, into her collar)
+    nk = sml(-0.104, -0.116, ZZ)
     for Q in (P, P0):
-        Q[..., 0] *= 1 + 0.05 * gq(ZZ, -0.072, 0.013) * sml(-0.045, -0.012, Q[..., 1]) * (1 - sml(0.02, 0.042, Q[..., 1]))
+        cx, cy = Q[..., 0], Q[..., 1] - 0.004
+        r_ = np.hypot(cx / 0.034, cy / 0.03) + 1e-9
+        k_ = np.where(r_ < 1, nk * (1 / r_ - 1), 0)
+        Q[..., 0] += cx * k_; Q[..., 1] += cy * k_
     bm = bmesh.new()
     rows = [[bm.verts.new(Vector(P0[i, j])) for j in range(FACE_COLS)] for i in range(len(DZ))]
     top = bm.verts.new(bvh.ray_cast(Vector((0, HEAD_C.y, HEAD_C.z)), Vector((0, 0, 1)), 0.3)[0])
@@ -1250,7 +1276,9 @@ def make_face_head(name):
         for j in range(FACE_COLS):
             rows[i][j].co = Vector(P[i, j])
     bm.normal_update(); N1 = np.array([[v.normal[:] for v in r] for r in rows])
-    NS = N1 + (N0 - N1) * (FACE_SOFT * fw)[..., None]; NS /= np.linalg.norm(NS, axis=-1, keepdims=True) + 1e-12
+    axs = np.abs(P[..., 0])
+    zone = np.maximum(gq(axs, 0, 0.011) * (1 - sml(0.006, 0.016, ZZ)) * sml(-0.05, -0.042, ZZ), gq(ZZ, 0.012, 0.009) * gq(axs, 0.03, 0.022))
+    NS = N1 + (N0 - N1) * ((FACE_SOFT - (FACE_SOFT - FACE_SOFT_NOSE) * zone) * fw)[..., None]; NS /= np.linalg.norm(NS, axis=-1, keepdims=True) + 1e-12
     # (her ears, as Lize's were set on, a little coarser: a rim, a hollow in it, a lobe)
     for k in (1, -1):
         vs = bmesh.ops.create_uvsphere(bm, u_segments=28, v_segments=18, radius=1.0)['verts']
