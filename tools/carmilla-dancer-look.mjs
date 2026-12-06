@@ -1,7 +1,8 @@
 // Carmilla's dancers close, in the game's own shading (headless, the clock stopped and stepped): her hall is raised
 // (or her Court, --court), and when she has gone among them a pair is framed from the height of whoever plays at
 // 2, 3, 6 and 10 m, from above, as they come out of mist, one with its blade drawn, and she as one of them.
-//   node tools/carmilla-dancer-look.mjs --url http://127.0.0.1:5589/ [--out shots/dancer-look] [--court] [--seed] [--only pairs,top,mist,blade,her,own]
+//   node tools/carmilla-dancer-look.mjs --url http://127.0.0.1:5589/ [--out shots/dancer-look] [--court] [--seed] [--only pairs,behind,top,mist,blade,her,own,watchers]
+//   (behind: he who leads from straight behind at 2, 3, 6 m; watchers, with --court: three of the watchers close, their cheer, a cheer as a wave)
 //   (stills: <out>/<what>.png; what each shows is printed)
 import { mkdirSync } from 'node:fs';
 import { chromium } from 'playwright-core';
@@ -78,7 +79,56 @@ if (only.includes('pairs')) {
   const n0 = await framePair(3, false); const which = n0?.pair;
   for (const dist of [2, 3, 6, 10]) await shoot(`pair-${dist}m`, await framePair(dist, false, null, which));
 }
+// (behind: he who leads seen from straight behind him, at the height of whoever plays, 2, 3 and 6 m; then 35 degrees round)
+const frameBehind = (dist, round, which) => p.evaluate(([dist, round, which]) => {
+  const { lab } = window, ds = lab.carmilla.dancers, a = ds[which], b2 = ds[which + 1];
+  if (!a || !b2) return null;
+  let bx = a.at[0] - b2.at[0], bz = a.at[2] - b2.at[2]; const l = Math.hypot(bx, bz) || 1; bx /= l; bz /= l;
+  // (the nearest way round to the one asked from which no other dancer stands between the eye and him)
+  const clear = (ex, ez) => ds.every((d, k) => { if (k === which || k === which + 1 || !d.alive) return true; const px = d.at[0] - a.at[0], pz = d.at[2] - a.at[2], u = px * ex + pz * ez; if (u < 0.3 || u > dist + 0.5) return true; return Math.abs(px * ez - pz * ex) > 0.75; });
+  let ex = bx, ez = bz;
+  for (const dr of [0, 0.25, -0.25, 0.5, -0.5, 0.8, -0.8, 1.1, -1.1]) { const r = round + dr, c = Math.cos(r), s = Math.sin(r); ex = bx * c - bz * s; ez = bx * s + bz * c; if (clear(ex, ez)) { round = r; break; } }
+  lab.view([a.at[0] + ex * dist, a.at[1] + 1.62, a.at[2] + ez * dist], [a.at[0], a.at[1] + 1.0, a.at[2]]);
+  lab.step(0, 1);
+  return { lead: which, at: [+a.at[0].toFixed(2), +a.at[2].toFixed(2)], round: +round.toFixed(2) };
+}, [dist, round, which]);
+if (only.includes('behind')) {
+  const n0 = await framePair(3, false); const which = n0?.pair ?? 0;
+  for (const dist of [2, 3, 6]) await shoot(`behind-${dist}m`, await frameBehind(dist, 0, which));
+  for (const dist of [2, 6]) await shoot(`behind-round-${dist}m`, await frameBehind(dist, 0.6, which));
+  await shoot('lead-front-3m', await frameBehind(3, 2.4, which));   // (his front, past her shoulder: his legs in the open cloak)
+}
 if (only.includes('top')) await shoot('top', await framePair(5.5, true));
+// (watchers, with --court: three of the first row from 3 m at the height of whoever plays, before and 40 degrees round;
+//  on their feet (the cheer held at 1); a cheer run round as a wave, from 7 m up over the floor; the stands from the floor's middle.
+//  The cheer is held by writing its uniform and stepping no time, so that her frame does not ease it back)
+const watchers = (what, o = {}) => p.evaluate(([what, o]) => {
+  const { lab, lab: { THREE } } = window; let w = null;
+  lab.scene.traverse((m) => { if (m.isInstancedMesh && m.geometry.attributes.aPh && m.material.uniforms?.uCheer) w = m; });
+  if (!w) return null;
+  const U = w.material.uniforms, mm = new THREE.Matrix4(), v = new THREE.Vector3(), C = new THREE.Vector3(), at = [];
+  for (let i = 0; i < w.count; i++) { w.getMatrixAt(i, mm); v.setFromMatrixPosition(mm); at.push(v.clone()); C.add(v); }
+  C.divideScalar(w.count); C.y = at[0].y - 0.6;
+  const F = lab.walker.feet, a0 = Math.atan2(F.z - C.z, F.x - C.x) + (o.turn ?? 0);
+  U.uCheer.value = o.cheer ?? 0; if (U.uWave) { if (o.wave) U.uWave.value.set(a0 + o.wave[0], o.wave[1], o.wave[2]); else U.uWave.value.set(0, 0, 0); }
+  if (what === 'close') {
+    let best = 0, bd = 1e9; at.slice(0, 110).forEach((q, i) => { const d = Math.abs(Math.atan2(q.z - C.z, q.x - C.x) - a0); if (d < bd) { bd = d; best = i; } });
+    const q = at[best], dx = C.x - q.x, dz = C.z - q.z, l = Math.hypot(dx, dz), r = o.round ?? 0, ex = (dx / l) * Math.cos(r) - (dz / l) * Math.sin(r), ez = (dx / l) * Math.sin(r) + (dz / l) * Math.cos(r);
+    lab.view([q.x + ex * 3, C.y + 1.62, q.z + ez * 3], [q.x, q.y + 0.75, q.z]);
+  } else if (what === 'wave') lab.view([C.x + Math.cos(a0) * 8, C.y + 7, C.z + Math.sin(a0) * 8], [C.x + Math.cos(a0) * 34, C.y + 1.6, C.z + Math.sin(a0) * 34]);
+  else lab.view([C.x, C.y + 1.62, C.z], [C.x + Math.cos(a0) * 33, C.y + 1.4, C.z + Math.sin(a0) * 33]);
+  lab.step(0, 1);
+  return { count: w.count, cheer: U.uCheer.value, a0: +a0.toFixed(2) };
+}, [what, o]);
+if (only.includes('watchers') && court) {
+  await shoot('watchers-3m', await watchers('close'));
+  await shoot('watchers-3m-round', await watchers('close', { round: 0.7 }));
+  await shoot('watchers-3m-other', await watchers('close', { turn: 1.9, round: -0.5 }));
+  await shoot('watchers-cheer-3m', await watchers('close', { cheer: 1 }));
+  for (const [k, front] of [[0, 0.0], [1, 0.25], [2, 0.5]]) await shoot(`watchers-wave-${k}`, await watchers('wave', { cheer: 1, wave: [0, front, 0.3], turn: 0 }));
+  await shoot('watchers-stands', await watchers('stands'));
+  await watchers('none');
+}
 if (only.includes('own')) { await p.evaluate(() => { window.lab.view(); window.lab.step(0, 1); }); await shoot('own', {}); }
 if (only.includes('her')) {
   for (let k = 0; k < 3; k++) {

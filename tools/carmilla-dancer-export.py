@@ -112,3 +112,57 @@ def main():
     print('total         %7d %10d   joints %d   file %s, %d bytes' % (nv, nt, len(names), OUT, len(data)))
 
 main()
+
+# ---- and the Court's watchers: public/models/carmilla-watcher.bin, 'LIZW', the same layout with ONE shape (sat
+# upright, as made): position, normal, colour, part (9: the stool), bones, weights, index. Its header holds the twelve
+# joints (name, parent, head), the poses the game's vertex shader turns them by (`pose`: three sittings, the clap, the
+# cheer and the hips' lift on their feet), and where the mask is laid. Made by STAGE 'watcher' (or 'all') of the model.
+W_OUT = os.path.join(ROOT, 'public', 'models', 'carmilla-watcher.bin')
+W_ORDER = ['stool', 'cloak', 'torso', 'belt', 'mantle', 'mantletrim', 'cowl', 'head', 'sleeveL', 'handL', 'sleeveR', 'handR', 'legL', 'legR']
+
+def watchers():
+    info = json.loads(bpy.data.objects['SM_Watcher_stool']['watcher']); names = [j['name'] for j in info['joints']]
+    pos, nor, col, part, bones, weights, index, pieces = [], [], [], [], [], [], [], []
+    for name in W_ORDER:
+        ob = bpy.data.objects['SM_Watcher_%s' % name]     # (its points are read as made: where it is shown does not count)
+        P, N, C, PT, BW, T = read_ob(ob, names)
+        base = len(part); pos += P; nor += N; col += C; part += PT
+        for ws in BW:
+            b = [w[1] for w in ws] + [ws[0][1]] * (2 - len(ws)); w = [w[0] for w in ws] + [0.0] * (2 - len(ws))
+            s = sum(w); q = [int(round(255 * x / s)) for x in w]; q[0] += 255 - sum(q); bones.append(b); weights.append(q)
+        index += [(a + base, b + base, c + base) for a, b, c in T]
+        pieces.append({'name': name, 'part': PT[0], 'verts': len(P), 'tris': len(T)})
+    pad = lambda b: b + b'\0' * (-len(b) % 4)
+    arrays = [('position', b''.join(struct.pack('<3f', *p) for p in pos)),
+              ('normal', b''.join(struct.pack('<3bB', *[max(-127, min(127, int(round(c * 127)))) for c in n], 0) for n in nor)),
+              ('colour', b''.join(bytes((max(0, min(255, int(round(r / 2 * 255)))), 0, 0, 255)) if t > 0.5 else bytes((srgb8(r), srgb8(g), srgb8(b_), 0)) for r, g, b_, t in col)),
+              ('part', bytes(part)), ('bones', b''.join(bytes((b[0], b[1], 0, 0)) for b in bones)), ('weights', b''.join(bytes((w[0], w[1], 0, 0)) for w in weights)),
+              ('index', b''.join(struct.pack('<3H', *t) for t in index))]
+    arrays = [(n, pad(b)) for n, b in arrays]
+    head = {'kind': 'watcher', 'verts': len(part), 'tris': len(index), 'index': 16, 'mask': info['mask'], 'joints': info['joints'], 'names': names,
+            'pose': info['pose'], 'pieces': pieces, 'arrays': [n for n, _ in arrays], 'sizes': [len(b) for _, b in arrays]}
+    hj = json.dumps(head, separators=(',', ':')).encode('utf-8'); hj += b' ' * (-len(hj) % 4)
+    data = b'LIZW' + struct.pack('<I', len(hj)) + hj + b''.join(b for _, b in arrays)
+    open(W_OUT, 'wb').write(data)
+    print('watcher piece  points  triangles')
+    for p in pieces: print('%-13s %7d %10d' % (p['name'], p['verts'], p['tris']))
+    print('total         %7d %10d   joints %d   file %s, %d bytes' % (len(part), len(index), len(names), W_OUT, len(data)))
+
+def read_ob(ob, joint_names):
+    me = ob.data; P = [Vector(conv(v.co)) for v in me.vertices]; T = []
+    for poly in me.polygons:
+        vs = list(poly.vertices)
+        for i in range(1, len(vs) - 1): T.append((vs[0], vs[i], vs[i + 1]))
+    N = [Vector() for _ in P]
+    for a, b, c in T:
+        n = (P[b] - P[a]).cross(P[c] - P[a])
+        for i in (a, b, c): N[i] += n
+    N = [n.normalized() if n.length > 1e-12 else Vector((0, 1, 0)) for n in N]
+    dye = me.attributes['dye'].data; part = me.attributes['part'].data
+    gi = {g.index: g.name for g in ob.vertex_groups}; BW = []
+    for v in me.vertices:
+        ws = sorted(((g.weight, joint_names.index(gi[g.group])) for g in v.groups if g.weight > 0), reverse=True)[:2]
+        BW.append(ws or [(1.0, 0)])
+    return P, N, [tuple(dye[i].color) for i in range(len(P))], [part[i].value for i in range(len(P))], BW, T
+
+if 'SM_Watcher_stool' in bpy.data.objects: watchers()
