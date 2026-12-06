@@ -13,7 +13,7 @@ import bpy
 import numpy as np
 
 FX, FZ0, FS, NPX = 0.085, 1.44, 0.17, 4096      # (the square of her face that is painted: as Lize's is)
-FACE_ROUND = globals().get('FACE_ROUND', 0)
+FACE_ROUND = globals().get('FACE_ROUND', 1)
 
 
 def sm(e0, e1, v):

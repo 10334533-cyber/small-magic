@@ -1097,9 +1097,9 @@ def make_wings(arm, prefix):
 
 # ================================================================== her head: her own, a face worked in it
 # (FACE_ROUND 0: Sister Lize's head, ten melted volumes with a flat front and every feature painted, as she was
-# given to the game until 2026-12-06; 1: her own, below. "remet" is this one line. The painting goes with it:
-# tools/carmilla-face.py reads the same number.)
-FACE_ROUND = globals().get('FACE_ROUND', 0)
+# given to the game until 2026-12-06; 1: her own, below, chosen by him with jaw B (« B », 2026-12-06). "remet" is this
+# one line. The painting goes with it: tools/carmilla-face.py reads the same number.)
+FACE_ROUND = globals().get('FACE_ROUND', 1)
 # Her own head is one skin laid out in rows, as Ansel's is (tools/penitent-model.py), its rows close together where
 # her face is (1 to 1.6 mm from her brow to her chin, 1 mm under her nose) and its columns close before her: so the
 # same points come out of every build, ready for what may later move on them (her lids, her lips). Behind and above,
@@ -1141,7 +1141,7 @@ FACE_JAW = (-0.0373, (-0.0832, 0.0296))
 # into a neck kept inside her collar as Lize's was. Half-widths in the game's millimetres at the game's heights (y):
 # 'A' a soft oval, 'B' a soft heart (drawn in more below the lips, the chin smaller), 'C' half-way between today's and A.
 # Today's: 75.8 at 1.517, 71.4 at the lips (1.504), 59.8 at 1.488, 52.3 at the chin (1.480), 38.8 at 1.468.)
-FACE_JAW_MAKE = globals().get('FACE_JAW_MAKE', 'A')
+FACE_JAW_MAKE = globals().get('FACE_JAW_MAKE', 'B')      # (his choice, « B », 2026-12-06)
 FACE_JAWS = {'A': ((1.517, 72), (1.504, 64), (1.488, 52), (1.480, 41), (1.468, 24), (1.455, 19)),
              'B': ((1.517, 71), (1.504, 60), (1.488, 46), (1.480, 36), (1.468, 20), (1.455, 17)),
              'C': ((1.517, 74), (1.504, 67), (1.488, 56), (1.480, 46), (1.468, 31), (1.455, 22))}
@@ -1329,6 +1329,10 @@ def make_face_head(name):
         if k < 0:
             bmesh.ops.reverse_faces(bm, faces=list({f for v in vs for f in v.link_faces}))
     bm.normal_update(); NA = np.array([v.normal[:] for v in bm.verts]); NA[:NS.shape[0] * NS.shape[1]] = NS.reshape(-1, 3)
+    # (cut into triangles here, each four-sided face always along the same diagonal: left to the export, a face nearly
+    # flat was cut one way or the other by a hair of rounding, and two builds of the same points differed in some 340
+    # triangles)
+    bmesh.ops.triangulate(bm, faces=bm.faces[:], quad_method='FIXED', ngon_method='EAR_CLIP')
     me = bpy.data.meshes.new(name); bm.to_mesh(me); bm.free()
     sn = me.attributes.new('SoftN', 'FLOAT_VECTOR', 'POINT'); sn.data.foreach_set('vector', NA.astype(np.float32).ravel())
     out = link(bpy.data.objects.new(name, me)); smooth_shade(out)

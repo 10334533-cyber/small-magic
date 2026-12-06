@@ -13,7 +13,11 @@ ROOT = os.path.dirname(os.path.dirname(bpy.data.filepath))
 SKIN, CLOTH, HAIR, LEATHER, METAL, FACEK = range(6)
 BLACK, NIGHT, SILVER, CRIMSON, RUBY, WHITE, IRON = '#0e0e13', '#1e2238', '#c9ccd8', '#7d1022', '#d21b34', '#efebe6', '#1a1a21'
 # (FACE_ROUND 1: her own head, laid out in rows, its points never cut down: what is made ships, as her wings)
-FACE_ROUND = globals().get('FACE_ROUND', 0)
+FACE_ROUND = globals().get('FACE_ROUND', 1)
+# (with her own head and no HEAD_INTO given, her head alone is laid into the game's two files as they stand, all else of
+# them kept byte for byte, and this build's whole export goes aside to shots/: her body built again never comes out
+# to the byte, and those who pose her pose the body in the files)
+SPLICE = FACE_ROUND and not globals().get('HEAD_INTO')
 PIECES = [('head', 24000 if FACE_ROUND else 9000, FACEK, '#f6e6e0'), ('hands', 6000, LEATHER, CRIMSON), ('body', 1500, SKIN, '#f6e6e0'), ('hair_base', 2500, HAIR, '#f3e7c4'), ('hair_locks', 30000, HAIR, None),
           ('hairband', 500, METAL, IRON), ('hairthorns', 500, METAL, IRON), ('hairgem', 160, METAL, RUBY),
           ('suit', 14000, LEATHER, NIGHT), ('corset', 3000, LEATHER, BLACK), ('lace', 60, METAL, SILVER), ('trim', 260, METAL, SILVER), ('gauntlet', 2400, METAL, CRIMSON),
@@ -26,7 +30,10 @@ PIECES = [('head', 24000 if FACE_ROUND else 9000, FACEK, '#f6e6e0'), ('hands', 6
           # line of light made them pipes); never cut down: what is made ships)
           ('wing_skin', 5000, CLOTH, None), ('wing_bone', 4000, CLOTH, None), ('wing_claw', 200, METAL, '#2a0d14')]
 WINGED = any(o.name.startswith('SM_Carmilla_Wing') for o in bpy.data.collections['COL_Carmilla'].objects)
-OUT = globals().get('OUT') or os.path.join(ROOT, 'public', 'models', 'carmilla-winged.bin' if WINGED else 'carmilla.bin')
+OUT = globals().get('OUT') or (os.path.join(ROOT, 'shots', 'carmilla-full.bin') if SPLICE else os.path.join(ROOT, 'public', 'models', 'carmilla-winged.bin' if WINGED else 'carmilla.bin'))
+if SPLICE:
+    os.makedirs(os.path.dirname(OUT), exist_ok=True)
+    HEAD_INTO = [(os.path.join(ROOT, 'public', 'models', n), os.path.join(ROOT, 'public', 'models', n)) for n in ('carmilla.bin', 'carmilla-winged.bin')]
 FACE = globals().get('FACE') or os.path.join(ROOT, 'public', 'models', 'carmilla-face.png')
 
 src = open(os.path.join(ROOT, 'tools', 'lize-export.py'), encoding='utf-8').read()
@@ -57,7 +64,7 @@ exec(compile(src, 'lize-export.py (as Carmilla)', 'exec'), ns)
 # differed, by as much as 17 cm). Those who pose her pose the body that is in carmilla.bin; so the winged file is that
 # file's body, point for point, and only the wings are from this build: their points, their triangles (numbered after
 # hers) and their joints, which come after all of hers. Her own joints must be the same in both, or nothing is written.
-if WINGED:
+if WINGED and not (FACE_ROUND and globals().get('HEAD_INTO')):
     import json, struct
     import numpy as np
     BASE = globals().get('BASE') or os.path.join(ROOT, 'public', 'models', 'carmilla.bin')
