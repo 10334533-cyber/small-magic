@@ -251,3 +251,53 @@ export function passageFrame(ps, W, dt, skip = null) {
   const s = Math.sin(Math.PI * u);
   return K.settle * s * s;
 }
+
+// ------------------------------------------------------------------------------------------------- authored passages
+// A passage of its own between one thing and a known next, laid over the next thing's tell (asked of Carmilla: "ajoute
+// des animations de transition en général", 2026-12-06; and of a before and after of them, "je vois pas trop la diff",
+// 2026-12-06): not a fade from where the last left off, but a small motion with a beginning and an end, written by
+// hand as keys of what is ADDED to each part over its length: the weight carried over and settled (the hips' place, how
+// far they are let down), the chest turned on past where it is going and brought back, the head ahead, and each hand
+// carried out on an arc where the straight way would take it through the body. Every key list begins and ends at
+// nought, so that the thing under it is had whole at its two ends and nothing jumps. Nothing here knows of a figure.
+//   makeAuthored   one, made once;
+//   authoredBegin  begun with its keys ({ long: s, hips, hipTurn, spine, chest, neck, head: [[u, [x, y, z]], ...],
+//                  armL, armR: the same, of where the hand is (m, as the figure faces), sunk: [[u, m], ...]});
+//   authoredFrame  laid on the wanted pose W after whatever writes it this frame (and after any fade or passage), each
+//                  part's offset read along its keys at the share made and added; arrays of its own put in W's place,
+//                  as mixPose does; gives back how far down the hips are to be let this frame (m), 0 once it is over;
+//   authoredEnd    ended where it stands (into a blow, or a thing that holds another).
+
+/** One authored passage, made once. */
+export function makeAuthored() { return { t: 9, long: 0, keys: null, out: makePose(), k: [0, 0, 0] }; }
+
+/** Begun with `keys` (see above), over `long` s (or keys.long). */
+export function authoredBegin(ap, keys, long = keys.long) { ap.keys = keys; ap.long = Math.max(long ?? 0, 1e-3); ap.t = 0; return ap; }
+
+/** Ended at once. */
+export function authoredEnd(ap) { ap.t = ap.long = 9; ap.keys = null; }
+
+/** Whether it is running. */
+export const authoredOn = (ap) => Boolean(ap.keys) && ap.t < ap.long;
+
+/** Laid on W: each part with keys carried by what they add at the share made. Gives back the hips' settle (m). */
+export function authoredFrame(ap, W, dt) {
+  if (!ap.keys || ap.t >= ap.long) return 0;
+  ap.t += dt;
+  const u = Math.min(1, ap.t / ap.long), K = ap.keys, o = ap.out, k = ap.k;
+  for (const key of POSE_KEYS) {
+    const list = K[key]; if (!list) continue;
+    flow(u, list, k); const w = W[key] ?? o[key], out = o[key];
+    for (let j = 0; j < 3; j++) out[j] = (w[j] ?? 0) + k[j];
+    W[key] = out;
+  }
+  for (const key of ARM_KEYS) {
+    const list = K[key], w = W[key]; if (!list || !w?.at) continue;
+    flow(u, list, k); const out = o[key], b = w.bend ?? BEND_AT_EASE;
+    for (let j = 0; j < 3; j++) { out.at[j] = w.at[j] + k[j]; out.bend[j] = b[j]; }
+    W[key] = out;
+  }
+  const settle = K.sunk ? flow(u, K.sunk) : 0;
+  if (u >= 1) ap.keys = null;
+  return settle;
+}

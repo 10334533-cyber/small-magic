@@ -66,7 +66,7 @@ import { onlyShown } from './cull.js';
 import { loadBody } from './lize-body.js';
 import { createStatus, hostile, reachOf, segReachOf } from './entities.js';
 import { AIR } from './air.js';
-import { flow, makePose, copyPose, mixPose, easeSnap, turnToward, lagged, smooth01, makePassage, passageBegin, passageFrame } from './motion.js';
+import { flow, makePose, copyPose, mixPose, easeSnap, turnToward, lagged, smooth01, makePassage, passageBegin, passageFrame, makeAuthored, authoredBegin, authoredFrame, authoredEnd, authoredOn } from './motion.js';
 import { PLACE } from './place.js';
 import { createGashes } from './gashes.js';
 import { createFeet } from './feet.js';
@@ -185,6 +185,87 @@ const REACH_BODY = 0.7, FLINCH_OVER = true, ALIVE_HELD = 1.5, DIVE_PAST = true, 
 // (and with them, two more stages that are a whip, never eased into: her needles' throw; her flinch, the blow laid over at once)
 if (BODY.needles) STRIKE.needles = 'throw';
 if (FLINCH_OVER) STRIKE.flinch = 'struck';
+// ---- SEEN: her whole body in what she casts and in her lunge's coil, large enough to be read from whoever plays at 9 to
+// 13 m, and passages of her own between the things she strings most ("je vois pas trop la diff entre les deux takeoff",
+// 2026-12-06, of a smoothing of a few degrees; "inspire toi du dernier boss du parent pour la fluidité des attaques",
+// 2026-12-05). No clock of any of it is moved: every stage begins, every throw leaves, every aim stops and every blow is
+// judged on the frame it did, and from where she stood; what steps is her legs only, under a root that does not move.
+// Each false puts that part back as it was (BODY's, D's):
+//   needles   she winds away from them with all of her: a step back of the foot under her throwing hand, down into
+//             her knees, her hips back and turned away, her back arched and leant over that side, the hand drawn up
+//             behind her shoulder, the other out before her at them; the throw from her legs through hips, chest,
+//             shoulder, hand, one after the other, she leaning the other way; on past it, low across her, and the
+//             back foot stepped through after it (on the ground; aloft as D has it)
+//   rain      she gathers low, arms crossed before her, a foot stepped out wide; rises, her right arm swept out and up
+//             over her in a great arc, the left out low the other way, leant from it, still rising as she calls; and
+//             at the call cuts it down across her, bowed deep
+//   lash      a foot set back and out, her head going with each fall; all the rest as D's (her chest, spine, hips, how far
+//             she is sunk, both hands), to the millimetre, for what is in her cup goes out of it from there ("la lethalité …
+//             tel quel"); her lashes' falls and her snare are found to change by a frame with the smallest difference in
+//             what came before them, as they do on main from one load to the next, and every part of SEEN takes its share
+//   spout     the back foot stepped back and out, her free arm drawn back behind her hip, her head on them; all that carries
+//             her cup as D's, to the millimetre, for the jet's harm goes out from it
+//   coil      her lunge's coil deeper: the back foot stepped back, hips back and low, chest wound round and bowed over
+//             her front knee, the blade drawn far behind her hip, the other hand out at them; the dart, the flourish
+//             and the lean before it begun from there
+//   passages  her own passages over the next thing's tell where she strings them most (SEEN_PASS): the weight carried
+//             over and settled, the turn's momentum carried on before it winds back, each hand out round an arc
+const SEEN = { needles: true, rain: true, lash: true, spout: true, coil: true, passages: true };
+// (her lunge's coil, SEEN.coil: where the blade hand is drawn to, and the other; its elbow; how far down, how far round)
+const COIL_R = [-0.5, 1.0, -0.36], COIL_L = [0.08, 1.36, 0.5], COIL_RB = [-0.6, -1, -0.2], COIL = { sunk: 0.3, chest: [16, -50, 14], hipTurn: -26, head: [-10, 60, -8], hips: [-0.08, -0.1], spine: 6 };
+// (and where her feet stand in it, as she faces, [left, right], m: the right stepped back)
+const COIL_FEET = [[0.11, 0.08], [-0.15, -0.42]];
+const LUNGE_GO_R_SEEN = [[0, COIL_R], [0.35, [-0.54, 1.2, 0.06]], [0.7, [-0.26, 1.34, 0.62]], [1, [-0.08, 1.32, 0.9]]];
+const LUNGE_GO_L_SEEN = [[0, COIL_L], [0.4, [0.4, 1.26, 0.14]], [1, [0.3, 1.1, -0.4]]];
+const LUNGE_GO_RB_SEEN = [[0, COIL_RB], [0.35, [-0.4, -1, 0.1]], [1, [-1, -0.3, 0.1]]];
+const LUNGE_TURN_R_SEEN = [[0, [-0.08, 1.32, 0.9]], [0.45, [-0.54, 1.38, 0.3]], [1, [-0.48, 1.04, -0.3]]];
+const LUNGE_TURN_L_SEEN = [[0, [0.3, 1.1, -0.4]], [0.45, [0.46, 1.2, 0.08]], [0.75, [0.26, 1.32, 0.42]], [1, [0.1, 1.36, 0.48]]];
+// (SEEN.needles, on the ground: the throwing hand, x toward its own side, from drawn back behind her shoulder up over it and
+// down before her at them; where the follow carries it, low across her to her other hip; the other hand out before her at
+// them, then swept back past her hip; her feet [throwing side, other] as she winds, and as the back one steps through)
+const NEEDLE_WIND_SEEN = [0.4, 1.72, -0.2], NEEDLE_THROW_SEEN = [[0, NEEDLE_WIND_SEEN], [0.3, [0.32, 1.8, 0.02]], [0.65, [0.12, 1.56, 0.42]], [1, [-0.04, 1.3, 0.6]]];
+const NEEDLE_FOLLOW_SEEN = [-0.3, 0.9, 0.38], NEEDLE_SIGHT = [-0.4, 1.18, 0.42], NEEDLE_BACK = [-0.34, 1.02, -0.26];
+const NEEDLE_FEET = [[0.24, -0.33], [-0.08, 0.06]], NEEDLE_FEET_THROUGH = [[0.1, 0.14], [-0.08, 0.06]];
+// (SEEN.rain: her right hand along its arc, in shares of the 0.7 s it calls them: crossed low before her, out at her side,
+// up over her head; the left the other way, low and out behind; her feet, the right stepped out wide)
+const RAIN_R = [[0, [0.1, 0.95, 0.3]], [0.3, [0.12, 0.92, 0.32]], [0.5, [-0.52, 1.28, 0.2]], [0.68, [-0.46, 1.72, 0.12]], [0.85, [-0.36, 1.86, 0.1]], [1, [-0.34, 1.86, 0.12]]];
+const RAIN_L = [[0, [-0.06, 0.98, 0.3]], [0.3, [-0.04, 0.98, 0.3]], [0.6, [0.5, 0.98, -0.04]], [1, [0.5, 1.02, -0.14]]];
+const RAIN_FEET = [[0.1, 0.02], [-0.5, -0.08]];
+// (SEEN.lash and SEEN.spout: her feet, the right set back and out, no further than her legs reach with her hips as D's
+// keep them (her cup's shoulder may not move, see SEEN); the free hand in the spout drawn back behind her hip)
+const LASH_FEET = [[0.12, 0.04], [-0.17, -0.05]], SPOUT_FEET = [[0.1, 0.05], [-0.15, -0.07]], SPOUT_BACK = [-0.46, 1.08, -0.3];
+// (SEEN.passages: by `last>next` ('*' standing a while), what is added over the next thing's tell; see src/motion.js
+// `authoredFrame`. Each list begins and ends at nought. long, s: within the tell; never into a blow)
+const SEEN_PASS = {
+  // (out of her claws' whole turn into the coil: the turn carried on round to her left, her weight thrown that way, before
+  // she winds back the other way; the blade hand round out wide and high over her side to behind her hip, the other
+  // across her; down into it at the middle)
+  'claws>lunge': { long: 0.55, chest: [[0, [0, 0, 0]], [0.22, [4, 26, -6]], [0.6, [0, -6, 2]], [1, [0, 0, 0]]], hipTurn: [[0, [0, 0, 0]], [0.2, [0, 14, 0]], [0.55, [0, -4, 0]], [1, [0, 0, 0]]], hips: [[0, [0, 0, 0]], [0.25, [0.07, 0, 0.02]], [0.6, [-0.03, 0, -0.03]], [1, [0, 0, 0]]], armR: [[0, [0, 0, 0]], [0.35, [-0.2, 0.28, 0.12]], [0.7, [-0.1, 0.1, -0.04]], [1, [0, 0, 0]]], armL: [[0, [0, 0, 0]], [0.4, [0.16, 0.12, 0.1]], [1, [0, 0, 0]]], sunk: [[0, 0], [0.45, 0.07], [1, 0]] },
+  // (out of her last lunge, her back half turned to them, into her claws: she comes round onto her front foot, her
+  // weight carried forward and dipped, the claw hand out round wide and up to over her head, the other reached out at them)
+  'lunge>claws': { long: 0.6, chest: [[0, [0, 0, 0]], [0.5, [10, -14, 8]], [1, [0, 0, 0]]], hips: [[0, [0, 0, 0]], [0.55, [-0.04, 0, 0.08]], [1, [0, 0, 0]]], armR: [[0, [0, 0, 0]], [0.4, [-0.24, -0.04, 0.16]], [0.7, [-0.12, 0.12, 0.02]], [1, [0, 0, 0]]], armL: [[0, [0, 0, 0]], [0.6, [0.04, 0.12, 0.2]], [1, [0, 0, 0]]], head: [[0, [0, 0, 0]], [0.4, [0, 12, 0]], [1, [0, 0, 0]]], sunk: [[0, 0], [0.5, 0.08], [1, 0]] },
+  // (out of her needles' follow, low across her, into the coil: the throwing hand lifted out round in an arc to point at
+  // them, the unwinding carried on a little before she winds back, the weight rocked back over her heels)
+  'needles>lunge': { long: 0.55, chest: [[0, [0, 0, 0]], [0.3, [-8, -16, -6]], [0.7, [0, 4, 0]], [1, [0, 0, 0]]], hips: [[0, [0, 0, 0]], [0.4, [0.06, 0, -0.04]], [1, [0, 0, 0]]], armL: [[0, [0, 0, 0]], [0.45, [0.2, 0.24, 0.06]], [1, [0, 0, 0]]], armR: [[0, [0, 0, 0]], [0.5, [-0.14, 0.12, 0.06]], [1, [0, 0, 0]]], sunk: [[0, 0], [0.45, 0.05], [1, 0]] },
+  // (out of her rain, bowed over the hand cut down across her, into the coil: that hand carried out before her and round
+  // her side to behind her hip, never through her; the other up from behind her over to before her; she rises a little
+  // between and goes down into the coil)
+  'rain>lunge': { long: 0.5, armR: [[0, [0, 0, 0]], [0.35, [-0.16, 0.2, 0.34]], [0.7, [-0.12, 0.06, 0.08]], [1, [0, 0, 0]]], armL: [[0, [0, 0, 0]], [0.45, [0.06, 0.24, 0.08]], [1, [0, 0, 0]]], chest: [[0, [0, 0, 0]], [0.35, [-10, 10, 0]], [1, [0, 0, 0]]], hips: [[0, [0, 0, 0]], [0.4, [-0.05, 0, 0]], [1, [0, 0, 0]]], sunk: [[0, 0], [0.3, -0.04], [0.7, 0.04], [1, 0]] },
+  // (from standing into her needles: gathered in first, down and forward over the throwing hand dipped low, before she
+  // winds away and up)
+  '*>needles': { long: 0.32, armL: [[0, [0, 0, 0]], [0.35, [-0.16, -0.32, 0.18]], [1, [0, 0, 0]]], armR: [[0, [0, 0, 0]], [0.35, [0.1, 0.06, 0.12]], [1, [0, 0, 0]]], chest: [[0, [0, 0, 0]], [0.35, [22, -14, -8]], [1, [0, 0, 0]]], head: [[0, [0, 0, 0]], [0.35, [-14, 8, 0]], [1, [0, 0, 0]]], sunk: [[0, 0], [0.35, 0.1], [1, 0]] },
+  // (out of her claws' bow into her needles: the bow carried on down over the throwing hand, which goes out round low and
+  // up the outside of her to behind her shoulder, never across her)
+  'claws>needles': { long: 0.5, armL: [[0, [0, 0, 0]], [0.35, [0.18, -0.12, 0.16]], [0.7, [0.12, 0.06, 0.04]], [1, [0, 0, 0]]], chest: [[0, [0, 0, 0]], [0.35, [14, -10, -6]], [1, [0, 0, 0]]], hips: [[0, [0, 0, 0]], [0.4, [-0.05, 0, 0.04]], [1, [0, 0, 0]]], sunk: [[0, 0], [0.4, 0.08], [1, 0]] },
+  // (down out of the air into a lunge: she lands into it, taken low by the landing, her arms flung out and round into the coil)
+  'stoop>lunge': { long: 0.32, chest: [[0, [0, 0, 0]], [0.3, [14, 10, 0]], [1, [0, 0, 0]]], hips: [[0, [0, 0, 0]], [0.3, [0, 0, 0.05]], [1, [0, 0, 0]]], armR: [[0, [0, 0, 0]], [0.35, [-0.2, 0.24, 0.1]], [1, [0, 0, 0]]], armL: [[0, [0, 0, 0]], [0.35, [0.18, 0.16, 0]], [1, [0, 0, 0]]], sunk: [[0, 0], [0.25, 0.1], [1, 0]] },
+};
+// (begun with the next thing itself (not out of a recovery that knew it), a passage is no longer than its tell, s)
+const SEEN_TELL = { lunge: 0.34, claws: 0.26, needles: 0.36 };
+// (out of her attacks from the air onto her feet, into a lunge: as out of her claws' turn, less)
+SEEN_PASS['volta>lunge'] = SEEN_PASS['ronde>lunge'] = SEEN_PASS['stoop>lunge'];
+// (the Court's: out of what she pours from her cup into her lunge, as out of her needles)
+SEEN_PASS['lash>lunge'] = SEEN_PASS['spout>lunge'] = SEEN_PASS['needles>lunge'];
 // (the needles' throwing hand, in shares of the release, x toward its own side: from high behind her shoulder over and
 // forward to before her; and where the follow takes it, across her front)
 const NEEDLE_THROW = [[0, [0.34, 1.92, -0.16]], [0.35, [0.32, 1.86, 0.18]], [0.7, [0.2, 1.6, 0.52]], [1, [0.1, 1.46, 0.62]]];
@@ -401,9 +482,12 @@ const AIR_CLEAN = true;
 const VOLTA_LM_CLEAN = [[0, [0.24, 0.12, 0.5]], [0.25, [0.3, 0.78, 0.34]], [1, [0.26, 1.0, 0.24]]];
 const VOLTA_LMB_CLEAN = [[0, [1, 0.1, -0.6]], [0.25, [0.8, -0.7, -0.3]], [1, [1, -0.6, -0.4]]];
 const VOLTA_HANG_L_CLEAN = [[0, [0.26, 1.0, 0.24]], [0.5, [0.36, 0.98, -0.06]], [1, [0.44, 1.04, -0.26]]];
-const RONDE_HANDS = { go: 0.1, first: [0.07, 0.035], next: [0.03, 0.015], last: [0.045, 0.025], after: 0.03, afterUp: 0.04, stop: 0.03,
-  reach: [-0.04, 1.12, 0.84], reachUp: [-0.2, 1.0, 0.8], quiet: [-0.32, 0.92, 0.24], back: [-0.5, 1.48, -0.3], across: [0.3, 1.02, 0.64], rest: [0.34, 0.98, 0.58], low: [-0.42, 0.52, -0.06], up: [-0.25, 1.95, 0.45], top: [-0.32, 1.85, 0.3],
-  bq: [-0.6, -1, -0.2], bback: [-0.6, -0.7, -0.5], bx: [-0.5, -1, 0.2], blow: [-0.5, -1, -0.2], bup: [-0.8, -0.3, -0.4] };
+// (the hands of her round: each rake's stroke drawn from behind her round the outside of her (`side`) and on to before her
+// over three to six frames where it went through by her shoulder in one or two (a forearm turned 148 to 155 deg over in a
+// frame): `first`, `next`, `last` = s before the rake its stroke begins and ends; the blow and its frame are not moved)
+const RONDE_HANDS = { go: 0.1, first: [0.1, 0.03], next: [0.075, 0.02], last: [0.065, 0.02], after: 0.03, afterUp: 0.04, stop: 0.03,
+  reach: [-0.16, 1.12, 0.84], reachUp: [-0.2, 1.0, 0.8], quiet: [-0.32, 0.92, 0.24], back: [-0.5, 1.48, -0.3], side: [-0.64, 1.3, 0.42], across: [0.3, 1.02, 0.64], rest: [0.34, 0.98, 0.58], low: [-0.42, 0.52, -0.06], up: [-0.25, 1.95, 0.45], top: [-0.32, 1.85, 0.3],
+  bq: [-0.6, -1, -0.2], bback: [-0.3, -1, -0.45], bx: [-0.4, -1, 0.3], blow: [-0.4, -0.4, -1], bup: [-0.8, -0.3, -0.4] };
 const RONDE_FURL = { near: [3.0, 6.0], close: [2.3, 3.6], ahead: 0.2, side: [-0.4, 0.4], rate: 12, fold: 0.5, up: [80, 0.6, -22], slim: [72, 0.25, -45], tuck: [-30, 0, -60], out: 0.85 };
 const STOOP_CLAWS = true, STOOP_SHORT = 0.8, STOOP_R = 0.7;
 const STOOP_LEAN = [[0, 0], [0.3, 55], [0.62, 50], [1, 16]];
@@ -642,6 +726,9 @@ export function createCarmilla({ air, world, ruin, fx, fire, scene, camera, walk
   // (where curves through keys write each frame, one array each: the hands, and the ways of the elbows)
   const keyAR = [0, 0, 0], keyAL = [0, 0, 0], keyBR = [0, 0, 0], keyBL = [0, 0, 0];
   const pass = makePassage(), keyTA = [0, 0, 0], keyTB = [0, 0, 0];
+  // (SEEN: her own passage over the next thing's tell; and when the last thing ended (`t`))
+  const auth = makeAuthored();
+  let endedAt = -9;
   // (the take-off's keys, her own copies: their first key is where her crouch leaves each arm)
   const offAR = TAKEOFF_ARM_R.map(([t, v]) => [t, v.slice()]), offBR = TAKEOFF_BEND_R.map(([t, v]) => [t, v.slice()]), offAL = TAKEOFF_ARM_L.map(([t, v]) => [t, v.slice()]), offBL = TAKEOFF_BEND_L.map(([t, v]) => [t, v.slice()]);
   let passT = 9, passLong = 0, lookK = 0, lookKind = '', snapD = 9, yawD = 0, yawAim = 0, yawOwn = false, yawHold = 0;
@@ -1156,10 +1243,10 @@ export function createCarmilla({ air, world, ruin, fx, fire, scene, camera, walk
       let few0 = false; const s0 = (t) => t - bf(t)[0], at = (t) => t - bf(t)[1], s1 = (t, up = false) => t + (up ? H.afterUp : H.after);
       const make = (few) => {
         few0 = few; const tU = few ? f3 : t3, w3 = few ? s1(t1) + H.stop : s1(t2), end = (few ? A.passFew : A.pass) + 0.12;
-        const R = [[H.go, H.quiet], [s0(t1), H.back], [at(t1), H.reach], [s1(t1), H.across], [s1(t1) + H.stop, H.rest], [w3, H.rest], [s0(tU), H.low], [at(tU), H.reachUp], [s1(tU, true), H.up], [end, H.top]];
+        const R = [[H.go, H.quiet], [s0(t1), H.back], [(s0(t1) + at(t1)) / 2, H.side], [at(t1), H.reach], [s1(t1), H.across], [s1(t1) + H.stop, H.rest], [w3, H.rest], [s0(tU), H.low], [at(tU), H.reachUp], [s1(tU, true), H.up], [end, H.top]];
         const RB = [[H.go, H.bq], [s0(t1), H.bback], [s1(t1), H.bx], [w3, H.bx], [s0(tU), H.blow], [s1(tU, true), H.bup]];
         const L = few ? [[H.go, H.quiet], [w3, H.quiet], [s0(tU), H.low], [at(tU), H.reachUp], [s1(tU, true), H.up], [end, H.top]]
-          : [[H.go, H.quiet], [s1(t1), H.quiet], [s0(t2), H.back], [at(t2), H.reach], [s1(t2), H.across], [s0(tU), H.low], [at(tU), H.reachUp], [s1(tU, true), H.up], [end, H.top]];
+          : [[H.go, H.quiet], [s1(t1), H.quiet], [s0(t2), H.back], [(s0(t2) + at(t2)) / 2, H.side], [at(t2), H.reach], [s1(t2), H.across], [s0(tU), H.low], [at(tU), H.reachUp], [s1(tU, true), H.up], [end, H.top]];
         const LB = few ? [[H.go, H.bq], [w3, H.bq], [s0(tU), H.blow], [s1(tU, true), H.bup]]
           : [[H.go, H.bq], [s1(t1), H.bq], [s0(t2), H.bback], [s1(t2), H.bx], [s0(tU), H.blow], [s1(tU, true), H.bup]];
         const m = (list) => list.map(([t, p]) => [t, mx(p)]), lr = a.turn > 0;
@@ -2751,6 +2838,8 @@ export function createCarmilla({ air, world, ruin, fx, fire, scene, camera, walk
     if (act && act.kind !== kind) passOn(act.kind, false, lastW, kind);
     // (struck just after an end, with nothing running: the end's passage, its hands still behind, gives way to the short one)
     else if (!act && HIT_KINDS.has(kind) && PASSAGE_HIT && phase === 'fight' && (pass.t < pass.long || pass.long < 0)) { pass.t = pass.long = 9; passageBegin(pass, lastW, null, PASSAGE_HIT); }
+    // (SEEN.passages: her own passage from what she last did (or from standing a while, '*') into this, over its tell)
+    if (SEEN.passages && !(authoredOn(auth) && auth.into === kind)) { const last = act ? act.kind : t - endedAt < 0.5 ? lastAct : '*', keys = SEEN_PASS[`${last}>${kind}`]; if (keys && grounded && !flight.on && phase === 'fight') { authoredBegin(auth, keys, Math.min(keys.long, SEEN_TELL[kind] ?? keys.long)); auth.into = kind; } else authoredEnd(auth); }
     act = { kind, t: 0, s: 0, dur: o.dur ?? DUR[kind] ?? 1, done: {}, ...o }; lastAct = kind;
     // (begun with its tell already partly made by the recovery before it: how much)
     act.k0 = kind === lookKind ? lookK : 0; lookK = 0; lookKind = '';
@@ -2793,6 +2882,8 @@ export function createCarmilla({ air, world, ruin, fx, fire, scene, camera, walk
     if (!tellOf(next)) return;
     lookK = clamp(k * LOOKAHEAD, 0, 1); lookKind = next;
     mixPose(W, lookW, lookK, lookMix);
+    // (SEEN.passages: where she strings these two, her own passage begun here in the recovery, to run on under the next tell)
+    if (SEEN.passages && act && !act.authored && grounded && !flight.on) { act.authored = true; const keys = SEEN_PASS[`${act.kind}>${next}`]; if (keys) { authoredBegin(auth, keys); auth.into = next; } }
   }
   /** The tell of her claws or her lunge at its full, written into lookW (false if the thing has none kept here). */
   function tellOf(kind) {
@@ -2808,6 +2899,7 @@ export function createCarmilla({ air, world, ruin, fx, fire, scene, camera, walk
       r.at[0] = -0.34; r.at[1] = 1.28; r.at[2] = -0.28; r.bend[0] = -1; r.bend[1] = 0.35; r.bend[2] = 0.1;
       l.at[0] = 0.12; l.at[1] = 1.42; l.at[2] = 0.5; l.bend[0] = 1; l.bend[1] = -0.4; l.bend[2] = 0.2;
       lookW.chest[0] = 6; lookW.chest[1] = -34; lookW.hipTurn[1] = -14; lookW.head[1] = 30;
+      if (SEEN.coil && grounded && !flight.on) { put3(r.at, COIL_R[0], COIL_R[1], COIL_R[2]); put3(r.bend, COIL_RB[0], COIL_RB[1], COIL_RB[2]); put3(l.at, COIL_L[0], COIL_L[1], COIL_L[2]); put3(lookW.chest, COIL.chest[0], COIL.chest[1], COIL.chest[2]); lookW.hipTurn[1] = COIL.hipTurn; put3(lookW.head, COIL.head[0], COIL.head[1], 0); }
       return true;
     }
     // (D: the tells of what she throws, at their full, as BODY poses them: the needles' hand high behind her shoulder,
@@ -2949,7 +3041,7 @@ export function createCarmilla({ air, world, ruin, fx, fire, scene, camera, walk
     const once = (key, sec) => { if (a.t >= sec && !a.done[key]) { a.done[key] = true; return true; } return false; };
     const faceT = (rate = 6) => { yaw += wrap(Math.atan2(tx, tz) - yaw) * Math.min(1, dt * rate); };
     // (her waltz is not asked for again till so long after its end: taken up in it or not)
-    const end = (idle = 0.1) => { if (a.kind === 'waltz') coolOf.waltz = COOL.waltz; passOn(a.kind); act = null; idleFor = flight.on ? Math.min(idle, 0.05) : comboQ.length ? 0.05 : Math.min(idle, 0.14) * (0.55 + 0.45 * life / lifeMax); };
+    const end = (idle = 0.1) => { if (a.kind === 'waltz') coolOf.waltz = COOL.waltz; passOn(a.kind); act = null; endedAt = t; idleFor = flight.on ? Math.min(idle, 0.05) : comboQ.length ? 0.05 : Math.min(idle, 0.14) * (0.55 + 0.45 * life / lifeMax); };
     // (between two beats of her claws or her lunge, what the one ended in is handed to the next; never into the blow itself)
     const to = (stage) => { if (KEYED[a.kind] && a.stage !== 'start' && stage !== STRIKE[a.kind]) passOn(a.kind, true); a.stage = stage; a.s = 0; };
     emberWant = Math.max(emberWant, phase2 ? 0.7 : 0.35);
@@ -3696,7 +3788,8 @@ export function createCarmilla({ air, world, ruin, fx, fire, scene, camera, walk
       // ---- the lunge: she draws back, a blade of blood in her hand, a lane told on the ground; and she is through them.
       // As the Court: three, one after another, each from where the last left her ----
       case 'lunge': {
-        if (a.stage === 'start') { a.n = a.few ? 1 : phase2 ? 3 : 2; a.i = 0; a.kc = a.k0; say('tell', { p: me.pos.clone() }); to('coil'); }
+        // (SEEN.coil: taken once as the lunge begins, so that a dart that lifts her off the ground does not change her pose mid-tell)
+        if (a.stage === 'start') { a.n = a.few ? 1 : phase2 ? 3 : 2; a.i = 0; a.kc = a.k0; a.seen = SEEN.coil && grounded && !flight.on; say('tell', { p: me.pos.clone() }); to('coil'); }
         const coil = a.i === 0 ? 0.36 : 0.28;
         if (a.stage === 'coil') {
           snap = 14; bladeWant = 1; emberWant = 1;
@@ -3708,6 +3801,15 @@ export function createCarmilla({ air, world, ruin, fx, fire, scene, camera, walk
           else if (!a.done['lane' + a.i]) { a.done['lane' + a.i] = true; fwdOf(yaw, laneWay); a.far = a.farHit = clamp(d + 4, 7, 13); lane(me.pos, laneWay, a.far, 1.25, 0.2 + 0.36, 2.2); say('pin', { p: me.pos.clone() }); }
           // (keyed: her blade arm's elbow out and a little up, across the way the hand goes back, so that it does not turn over)
           sunk = 0.26 * k; W.armR = { at: [-0.34, 1.28, -0.28], bend: KEYED.lunge ? LUNGE_COIL_BEND : [-1, 0.1, -0.6] }; W.armL = { at: [0.12, 1.42, 0.5], bend: [1, -0.4, 0.2] }; W.chest = [6, -34 * k, 0]; W.hipTurn = [0, -14 * k, 0]; W.head = [0, 30 * k, 0];
+          // (SEEN.coil: deeper, and her feet in it: the right stepped back under her, her hips back and low, her chest wound
+          // round and bowed over her front knee, a little leant to the blade's side, the blade far behind her hip, the other
+          // hand out at them, her head on them from under her brows)
+          if (a.seen) {
+            sunk = COIL.sunk * k; W.hips = [W.hips[0] + COIL.hips[0] * k, W.hips[1], W.hips[2] + COIL.hips[1] * k];
+            W.armR = { at: COIL_R, bend: COIL_RB }; W.armL = { at: COIL_L, bend: [1, -0.4, 0.2] };
+            W.chest = [COIL.chest[0] * k, COIL.chest[1] * k, COIL.chest[2] * k]; W.hipTurn = [0, COIL.hipTurn * k, 0]; W.head = [COIL.head[0] * k, COIL.head[1] * k, COIL.head[2] * k]; W.spine = [W.spine[0], W.spine[1], COIL.spine * k];
+            feetAt = COIL_FEET;
+          }
           bladeAim = bladeTo.copy(laneWay.lengthSq() > 0.5 && a.done['lane' + a.i] ? laneWay : fwdOf(yaw, fwd));
           // (the dart's first frame lays a ghost where she set off from, as every fifth of a tenth after it does)
           if (a.s >= coil) { a.hits = new Set(); was.copy(me.pos); a.gone = 0; a.went = 0; a.dj = 0; if (TRAVEL !== 'old') a.ghostIn = 0; a.lead = 0; say('lunge', { p: me.pos.clone() }); to('go'); }
@@ -3734,6 +3836,12 @@ export function createCarmilla({ air, world, ruin, fx, fire, scene, camera, walk
             W.armL = { at: flow(u2, LUNGE_GO_L, keyAL), bend: flow(u2, LUNGE_GO_LB, keyBL) };
             W.chest = [lerp(6, 24, lagged(u, 0.1)), lerp(-34, 12, lagged(u, 0.1)), 0]; W.hipTurn = [0, lerp(-14, 6, lagged(u, 0)), 0]; W.head = [lerp(0, -14, e), lerp(30, 0, e), 0];
             sunk = 0.26 * (1 - smooth01(a.s / 0.12)); snap = lerp(30, 46, smooth01(a.s / 0.05));
+            // (SEEN.coil: from the deeper coil, her hips thrown on forward of her root as she goes)
+            if (a.seen) {
+              W.armR = { at: flow(u, LUNGE_GO_R_SEEN, keyAR), bend: flow(u, LUNGE_GO_RB_SEEN, keyBR) }; W.armL = { at: flow(u2, LUNGE_GO_L_SEEN, keyAL), bend: W.armL.bend };
+              W.chest = [lerp(COIL.chest[0], 24, lagged(u, 0.1)), lerp(COIL.chest[1], 12, lagged(u, 0.1)), lerp(COIL.chest[2], 0, lagged(u, 0.1))]; W.hipTurn = [0, lerp(COIL.hipTurn, 6, lagged(u, 0)), 0]; W.head = [lerp(COIL.head[0], -14, e), lerp(COIL.head[1], 0, e), 0];
+              W.hips = [W.hips[0] + COIL.hips[0] * (1 - e), W.hips[1], W.hips[2] + lerp(COIL.hips[1], 0.08, e)]; sunk = COIL.sunk * (1 - smooth01(a.s / 0.12));
+            }
           }
           // (what is struck is swept from where the blade was to where it is, counted at 34 m/s as it always was: over her
           // eased last frames that point runs ahead of her body by what easing has not yet covered, so the lane struck is
@@ -3785,6 +3893,13 @@ export function createCarmilla({ air, world, ruin, fx, fire, scene, camera, walk
             W.armL = { at: flow(v, LUNGE_TURN_L, keyAL), bend: flow(v, LUNGE_TURN_LB, keyBL) };
             W.chest = [lerp(24, 6, e), lerp(12, -34 * 0.7, lagged(v, 0.15)), 0]; W.hipTurn = [0, lerp(6, -14 * 0.7, lagged(v, 0.3)), 0]; W.head = [lerp(-14, 0, e), lerp(0, 30 * 0.7, e), 0];
             sunk = 0.26 * 0.7 * smooth01(v / 0.8);
+            // (SEEN.coil: round into the deeper coil, seven tenths of it, the back foot already stepped back for it)
+            if (a.seen) {
+              W.armR = { at: flow(v, LUNGE_TURN_R_SEEN, keyAR), bend: [-1, lerp(-0.3, COIL_RB[1], e), lerp(0.1, COIL_RB[2], e)] }; W.armL = { at: flow(v, LUNGE_TURN_L_SEEN, keyAL), bend: W.armL.bend };
+              W.chest = [lerp(24, COIL.chest[0] * 0.7, e), lerp(12, COIL.chest[1] * 0.7, lagged(v, 0.15)), COIL.chest[2] * 0.7 * e]; W.hipTurn = [0, lerp(6, COIL.hipTurn * 0.7, lagged(v, 0.3)), 0]; W.head = [lerp(-14, COIL.head[0] * 0.7, e), lerp(0, COIL.head[1] * 0.7, e), 0];
+              W.hips = [W.hips[0] + COIL.hips[0] * 0.7 * e, W.hips[1], W.hips[2] + lerp(0.08, COIL.hips[1] * 0.7, e)]; sunk = COIL.sunk * 0.7 * smooth01(v / 0.8);
+              feetAt = COIL_FEET;
+            }
           } else {
             // (the last: the blade folded down to her side, the other hand to her waist, her chest up; and, when the
             // next of a string is known, already toward its tell)
@@ -3792,6 +3907,9 @@ export function createCarmilla({ air, world, ruin, fx, fire, scene, camera, walk
             W.armR = { at: flow(v, LUNGE_LAST_R, keyAR), bend: [-1, lerp(-0.3, -0.4, e), lerp(0.1, -0.3, e)] };
             W.armL = { at: flow(v, LUNGE_LAST_L, keyAL), bend: [1, lerp(-0.2, -0.5, e), lerp(-0.6, -0.3, e)] };
             W.chest = [lerp(24, 4, e), lerp(12, 0, e), 0]; W.head = [lerp(-14, 0, e), 0, 0];
+            // (SEEN.coil: the left elbow kept back while that hand comes past her side from behind her hip, where an elbow out
+            // at the side lay along the arm and turned over in a frame (133 deg on main, into her lashes))
+            if (a.seen) W.armL = { at: W.armL.at, bend: [0.4, -0.5, -1] };
             lookAhead(smooth(a.s, 0, 0.3));
           }
           if (a.s > (a.i < a.n ? 0.16 : 0.3)) { if (a.i < a.n && d < 22) { laneWay.set(0, 0, 0); a.kc = KEYED.lunge ? 0.7 : 0; to('coil'); } else end(0.15); }
@@ -3814,7 +3932,7 @@ export function createCarmilla({ air, world, ruin, fx, fire, scene, camera, walk
         const sx = flight.on ? -1 : 1, th = sx > 0 ? 'armL' : 'armR', fr = sx > 0 ? 'armR' : 'armL', bd = reachDown();
         if (a.stage === 'raise') {
           snap = 12; emberWant = 1; W.armL = { at: [0.34, 1.92, 0.08], bend: [1, 0.2, -0.5] }; W.chest = [-8, 10, 0]; W.head = [-8, 0, 0];
-          if (BODY.needles) {
+          if (BODY.needles && (flight.on || !SEEN.needles)) {
             // (BODY: wound away from them: the throwing hand drawn up and back high behind her shoulder, each needle as it
             // hangs a small lift of it; her chest and her hips turned away with it, leant back, her weight back; her
             // other hand forward toward them, a sight; her head kept on them)
@@ -3826,12 +3944,29 @@ export function createCarmilla({ air, world, ruin, fx, fire, scene, camera, walk
             W.head = [-6 * k + 0.3 * bd, -sx * 0.75 * (10 + 24 * k2 + 4 * k2), 0];
             W.hips = [W.hips[0] - sx * 0.02 * k, W.hips[1], W.hips[2] - 0.05 * k]; sunk = 0.05 + 0.06 * k;
           }
+          // (SEEN.needles, on the ground: wound away with all of her. The foot under the throwing hand stepped back and out,
+          // down into her knees, her hips back and over it and turned away; her back arched, leant over to that side; the hand
+          // drawn up behind her shoulder; the other out low before her at them; her head kept on them. Each needle as it hangs
+          // a small lift of the hand and a breath of her body)
+          if (SEEN.needles && !flight.on) {
+            const raise = 0.08 + a.n * 0.05 + 0.14, k = a.k0 + (1 - a.k0) * smooth(a.s, 0, raise * 0.7), k2 = smooth(a.s, 0, raise);
+            let pulse = 0; for (let j = 0; j < a.hung.length; j++) { const q = (a.s - 0.1 - j * 0.05) / 0.03; if (q > -2 && q < 2) pulse = Math.max(pulse, Math.exp(-q * q)); }
+            const sk = 0.22 * k, w = NEEDLE_WIND_SEEN, sg = NEEDLE_SIGHT;
+            sunk = sk + 0.015 * pulse;
+            W.hips = [W.hips[0] + sx * 0.11 * k, W.hips[1], W.hips[2] - 0.08 * k];
+            W[th] = { at: [sx * lerp(0.22, w[0], k), lerp(1.12, w[1], k) + 0.05 * pulse, lerp(0.2, w[2], k2) - 0.03 * pulse], bend: [sx, lerp(-0.2, 0.35, k), lerp(-0.3, -0.6, k)] };
+            W[fr] = { at: [-sx * lerp(0.3, -sg[0], k), lerp(0.92, sg[1], k), lerp(0.14, sg[2], k)], bend: [-sx * lerp(1, 0.5, k), lerp(-0.5, -0.7, k), -0.5] };
+            const cy = sx * (44 * k2 + 3 * pulse), ht = sx * 26 * k2;
+            W.chest = [-16 * k - 2 * pulse, cy, sx * 12 * k]; W.hipTurn = [0, ht, 0]; W.spine = [-6 * k, sx * 4 * k2, sx * 7 * k];
+            W.head = [6 * k, -0.8 * (cy + ht), -sx * 12 * k];
+            feetAt = NEEDLE_FEET;
+          }
           while (a.hung.length < a.n && a.s >= 0.08 + a.hung.length * 0.05) { const p = hangAt(a.hung.length, V()); a.hung.push(needles.add(p, V(0, 0, 1), { hang: true, hurt: phase2 ? 5 : 6 })); drops(p, 3, 2); say('needle', { p, big: 0.2 }); }
           if (a.s >= 0.08 + a.n * 0.05 + 0.14) to('throw');
         } else if (a.stage === 'throw') {
           snap = 36; emberWant = 1; const gap = phase2 ? 0.07 : 0.1;
           W.armL = { at: [0.16, 1.5, 0.66], bend: [1, -0.4, 0.1] }; W.chest = [8, -12, 0];
-          if (BODY.needles) {
+          if (BODY.needles && (flight.on || !SEEN.needles)) {
             // (BODY: the release goes through her: her hips round first, her chest after them, the shoulder and the hand
             // last, over and forward from behind her shoulder to before her, her head on them first; the other arm swept
             // back the other way; each needle after the first a beat of her body (the hand drawn back a little and thrown
@@ -3845,6 +3980,24 @@ export function createCarmilla({ air, world, ruin, fx, fire, scene, camera, walk
             W.chest = [lerp(-13, 10, lagged(v, 0.1)) + 4 * bk + 6 * fo + 0.5 * bd, ch, sx * 5 * lagged(v, 0.1)]; W.hipTurn = [0, sx * (lerp(16, -10, lagged(v, 0)) - 4 * fo), 0]; W.spine = [lerp(-6, 6, lagged(v, 0.05)) + 0.3 * bd, 0, 0];
             W.head = [lerp(-6, 4, smooth01(v)) + 0.3 * bd, -0.7 * ch, 0]; W.hips = [W.hips[0], W.hips[1], W.hips[2] + lerp(-0.05, 0.05, smooth01(v))];
             sunk = lerp(0.11, 0.16, smooth01(v)) - 0.06 * fo;
+            if (fo > 0) lookAhead(fo);
+          }
+          // (SEEN.needles, on the ground: the throw from her legs. Her weight driven forward over the other foot, her hips round
+          // first, her chest after them, the shoulder and the hand last, over and down at them, she leant the other way now; her
+          // head on them first; the other arm swept back past her hip; each needle after the first a beat of her; and after the
+          // last on past the release, low across her to her other hip, bowed over it, the back foot stepped through)
+          if (SEEN.needles && !flight.on) {
+            const last = a.n * gap, v = a.s / 0.14, fo = smooth(a.s, Math.max(0, last - gap), last + 0.12), e = smooth01(v);
+            let beat = 0; for (let j = 1; j < a.n; j++) { const q = (a.s - j * gap + 0.02) / 0.028; if (q > -2 && q < 2) beat = Math.max(beat, Math.exp(-q * q)); }
+            const c = flow(v, NEEDLE_THROW_SEEN, dKey), bk = beat * (1 - fo), F = NEEDLE_FOLLOW_SEEN, sg = NEEDLE_SIGHT, bb = NEEDLE_BACK;
+            W[th] = { at: [sx * lerp(c[0], F[0], fo) + sx * 0.05 * bk, lerp(c[1], F[1], fo) + 0.12 * bk, lerp(c[2], F[2], fo) - 0.18 * bk], bend: [sx, lerp(0.35, -0.5, e), lerp(-0.6, 0.1, e)] };
+            W[fr] = { at: [-sx * lerp(-sg[0], -bb[0], e), lerp(sg[1], bb[1], e), lerp(sg[2], bb[2], e) + 0.08 * fo], bend: [-sx * lerp(0.5, 0.4, e), lerp(-0.7, -0.3, e), lerp(-0.5, -1, e)] };
+            const ht = sx * (lerp(26, -16, lagged(v, 0)) - 6 * fo), cy = sx * (lerp(44, -34, lagged(v, 0.12)) + 10 * bk - 10 * fo);
+            W.hipTurn = [0, ht, 0]; W.chest = [lerp(-16, 18, lagged(v, 0.1)) + 5 * bk + 10 * fo, cy, sx * lerp(12, -14, lagged(v, 0.08))];
+            W.spine = [lerp(-6, 8, lagged(v, 0.05)) + 6 * fo, 0, sx * lerp(7, -7, lagged(v, 0.05))]; W.head = [lerp(6, -4, e) - 6 * fo, -0.8 * (cy + ht), sx * lerp(-12, 8, e)];
+            W.hips = [W.hips[0] + sx * lerp(0.11, -0.08, lagged(v, 0)), W.hips[1], W.hips[2] + lerp(-0.08, 0.1, lagged(v, 0))];
+            sunk = lerp(0.22, 0.14, e) + 0.09 * fo;
+            feetAt = a.s >= Math.max(0.06, last - gap) ? NEEDLE_FEET_THROUGH : NEEDLE_FEET;
             if (fo > 0) lookAhead(fo);
           }
           while (a.i < a.n && a.s >= a.i * gap) {
@@ -3883,7 +4036,27 @@ export function createCarmilla({ air, world, ruin, fx, fire, scene, camera, walk
         if (a.t < a.tell - 0.28) { moveMark(a.first, T); a.firstAt = T.clone(); }
         const k = smooth(a.t, 0, 0.32), dn = smooth(a.t, a.tell, a.tell + 0.22);
         W.armR = { at: [-0.22, lerp(1.2, 2.02, k * (1 - dn)), 0.14], bend: [-1, 0.2, -0.5] }; W.head = [lerp(0, -22, k * (1 - dn)), 0, 0]; W.chest = [-8 * k * (1 - dn), 0, 0];
-        if (BODY.rain) {
+        // (SEEN.rain, on the ground: she gathers low, arms crossed before her, the right foot stepped out wide; rises, the right
+        // arm swept out and up over her in a great arc and still circling as she calls, the left out low the other way, her back
+        // arched and leant from the raised arm, her head up to where they will fall from and down on them; and at the call cuts
+        // it down across her, bowed deep, the left swung out at her side against it)
+        if (SEEN.rain && !flight.on) {
+          const tl = a.tell, u = a.t / tl, g = a.k0 + (1 - a.k0) * smooth(a.t, 0, 0.26), r = smooth(a.t, 0.18, 0.6), dn = smooth(a.t, tl, tl + 0.22), top = smooth(a.t, 0.45, tl) * (1 - dn);
+          const cR = flow(Math.min(u, 1), RAIN_R, dKey), cL = flow(Math.min(u, 1), RAIN_L, dKey2), wob = 0.07 * top;
+          const rx = cR[0] + wob * Math.cos(a.t * 9), ry = cR[1] + wob * Math.sin(a.t * 9), rz = cR[2];
+          W.armR = { at: [lerp(rx, 0.08, dn), lerp(ry, 0.88, dn), lerp(rz, 0.46, dn) + 0.26 * Math.sin(Math.PI * dn)], bend: [-1, lerp(lerp(-0.5, 0.25, r), -0.5, dn), lerp(lerp(-0.2, -0.45, r), 0.1, dn)] };
+          W.armL = { at: [lerp(cL[0], 0.44, dn), lerp(cL[1], 1.02, dn), lerp(cL[2], 0.1, dn)], bend: [lerp(lerp(1, 0.4, r), 0.6, dn), lerp(lerp(-0.4, -1, r), -0.6, dn), lerp(lerp(-0.2, -0.3, r), -0.6, dn)] };
+          const cy = lerp(-10 * r, 20, dn), ht = lerp(-8 * r, 14, dn);
+          W.chest = [lerp(lerp(20 * g, -22, r), 32, dn), cy, lerp(-14 * r, 6, dn)]; W.spine = [lerp(lerp(8 * g, -8, r), 10, dn), 0, -6 * r * (1 - dn)]; W.hipTurn = [0, ht, 0];
+          W.head = [lerp(lerp(16 * g, -26, smooth(a.t, 0.25, 0.5)), -4, smooth(a.t, 0.5, tl)) + 10 * dn, -0.8 * (cy + ht), 8 * r * (1 - dn)];
+          W.hips = [W.hips[0] + lerp(-0.07 * g, 0.03, dn), W.hips[1], W.hips[2] + 0.06 * dn];
+          sunk = lerp(lerp(0.2 * g, 0.14, r), 0.24, dn);
+          snap = dn > 0 && dn < 1 ? 24 : 12;
+          feetAt = RAIN_FEET;
+          // (not leant toward a crouch of hers for the air: from the arm cut down across her, that lean turned a forearm over)
+          if (a.t > tl + 0.08 && !AIR_KINDS.has(comboQ[0])) lookAhead(smooth(a.t, tl + 0.08, tl + 0.24));
+        }
+        else if (BODY.rain) {
           // (BODY: her right hand raised up and out before her right shoulder, where whoever she is against sees it, rising
           // on through the tell and turning a little as it calls them down, her chest arched back and turned with it, up on
           // her toes, her head up to where they will fall from and then down on them, her left hand low and back; and as the
@@ -3953,7 +4126,7 @@ export function createCarmilla({ air, world, ruin, fx, fire, scene, camera, walk
         W.armL = { at: [0.2, 1.24 + 0.36 * (a.stage === 'all' ? 1 : 0.55), 0.3], bend: [1, -0.7, -0.2] };
         W.armR = struck ? { at: [-0.22, 0.98, 0.56], bend: [-1, -0.5, 0.1] } : { at: [-0.42, 1.2 + 0.56 * lift, -0.04], bend: [-1, 0.1, -0.6] };
         W.chest = struck ? [10, 12, 0] : [-6 * lift, -14 * lift, 0]; W.head = [struck ? 4 : -8 * lift, 0, 0];
-        if (BODY.lash) {
+        if (BODY.lash && (flight.on || !SEEN.lash)) {
           // (BODY: she conducts it. As each rears she leans back with it, the cup lifted, her right hand up and back over her
           // shoulder, up on her toes; as each falls, down and through: the hand swept down across the front of her, she
           // bowed over it, sunk into it; the next rearing already lifting her. At the last, all four: her whole body drawn
@@ -3970,6 +4143,23 @@ export function createCarmilla({ air, world, ruin, fx, fire, scene, camera, walk
           W.chest = [-4 - 14 * g - 8 * all * g + 18 * dn + 0.55 * bd, -10 * g + 14 * fall, 4 * g]; W.spine = [-5 * g + 6 * dn + 0.3 * bd, 0, 0];
           W.hipTurn = [0, -10 * g + 12 * fall, 0]; W.head = [-10 * g + 4 * fall + 0.25 * bd, 4 * g, 0];
           sunk = 0.04 - 0.03 * g + 0.1 * fall + 0.12 * all * fall;
+          if (all && a.s > 0.8) lookAhead(smooth(a.s, 0.8, 1.02));
+        }
+        // (SEEN.lash, on the ground: the right foot set back and out, her head going with each fall)
+        if (SEEN.lash && BODY.lash && !flight.on) {
+          let up = 0, fall = 0;
+          for (const st of streams) { const j = st.job; if (j?.kind !== 'lash') continue; if (j.t < j.tell) up = Math.max(up, smooth01(j.t / Math.min(0.32, j.tell))); else fall = Math.max(fall, Math.exp(-(j.t - j.tell) / 0.17)); }
+          if (fall > 0) a.fell = true; else if (!a.fell) up = (a.k0 ?? 0) + (1 - (a.k0 ?? 0)) * up;
+          const all = a.stage === 'all' ? 1 : 0, g = up * (1 - fall), dn = fall * (1 + 0.6 * all), set = smooth(a.t, 0, 0.25);
+          // (both hands, her chest, spine, hips and how far she is sunk as D's are, which carry her cup where it was, to the
+          // millimetre, for what is in it goes out of it from there; the rest on what does not move it: her feet, her head)
+          W.armL = { at: [0.2 + 0.04 * all, 1.24 + 0.2 * (all ? 0.9 : 1) + 0.1 * g * (1 - all) - 0.12 * fall, 0.3 + 0.08 * all - 0.12 * g * (1 - all) + 0.16 * fall], bend: [1, -0.7, -0.2] };
+          { const rx = lerp(lerp(-0.36, -0.5, g), -0.06, fall), ry = lerp(lerp(1.06, 1.9 + 0.16 * all, g), 0.94 - 0.08 * all, fall), rz = lerp(lerp(0.2, -0.12, g), 0.58, fall); W.armR = { at: [rx, ry, rz], bend: [-1, lerp(lerp(-0.2, 0.2, g), -0.5, fall), lerp(lerp(-0.4, -0.6, g), 0.1, fall)] }; }
+          W.chest = [-4 - 14 * g - 8 * all * g + 18 * dn, -10 * g + 14 * fall, 4 * g]; W.spine = [-5 * g + 6 * dn, 0, 0];
+          W.hipTurn = [0, -10 * g + 12 * fall, 0]; W.head = [-10 * g + 4 * fall, 4 * g + 8 * fall, -6 * g];
+          sunk = 0.04 - 0.03 * g + 0.1 * fall + 0.12 * all * fall;
+          snap = fall > 0.55 ? 30 : 13;
+          feetAt = LASH_FEET;
           if (all && a.s > 0.8) lookAhead(smooth(a.s, 0.8, 1.02));
         }
         if (a.stage === 'one') {
@@ -4015,6 +4205,20 @@ export function createCarmilla({ air, world, ruin, fx, fire, scene, camera, walk
           W.head = [-3 * g + 2 * fz + 0.3 * bd, -8 - 2 * lock, 0];
           W.hips = [W.hips[0], W.hips[1], W.hips[2] - 0.03 * g + 0.04 * fz]; sunk = 0.05 + 0.07 * tight + 0.04 * lock + 0.03 * fz;
           snap = fz > 0.4 ? 30 : 14 + 6 * tight + 6 * lock;
+        }
+        // (SEEN.spout, on the ground: the back foot stepped back and out, her free arm drawn back behind her hip)
+        if (SEEN.spout && BODY.spout && !flight.on) {
+          const g0 = jb && !fired ? smooth01(jb.t / jb.tell) : 0, g = a.i <= 1 && !fired ? (a.k0 ?? 0) + (1 - (a.k0 ?? 0)) * g0 : g0, fz = jb && fired ? Math.exp(-Math.max(0, jb.t - jb.tell) / 0.13) : 0, lock = jb?.locked && !fired ? 1 : 0;
+          const tight = clamp(a.i / 5, 0, 1), br = Math.sin(a.t * 2.6), set = smooth(a.t, 0, 0.25), B = SPOUT_BACK;
+          W.armR = { at: [lerp(-0.44, B[0], set), lerp(1.16, B[1], set) + 0.06 * g - 0.12 * fz, lerp(-0.2, B[2], set) - 0.06 * g + 0.08 * fz], bend: [-1, -0.2, -0.6] };
+          // (her chest, spine, hips and how far she is sunk as D's are, which carry her cup where it was, to the millimetre, for
+          // the jet goes out from it; the more of her laid on what does not move her cup's shoulder: her feet, her free arm, her head)
+          W.chest = [2 - 7 * g + 13 * fz + 1.4 * br, 18 + 6 * g - 6 * fz + 4 * lock, 0]; W.hipTurn = [0, 9 + 4 * tight - 6 * g + 8 * fz, 0]; W.spine = [-3 * g + 5 * fz, 4 + 2 * lock, 0];
+          W.head = [-3 * g + 2 * fz, -8 - 2 * lock, -8 * set];
+          // (her hips: as D's block above has already set them)
+          sunk = 0.05 + 0.07 * tight + 0.04 * lock + 0.03 * fz;
+          snap = fz > 0.4 ? 30 : 14 + 6 * tight + 6 * lock;
+          feetAt = SPOUT_FEET;
         }
         if (a.s >= a.next && a.i < (a.few ? 2 : 5)) {
           const tell = [0.36, 0.28, 0.24, 0.21, 0.19][a.i], st = streams.find((x) => !x.job && !x.root && !x.gone) ?? streams[(a.i * 3 + 1) % SN];
@@ -4956,6 +5160,8 @@ export function createCarmilla({ air, world, ruin, fx, fire, scene, camera, walk
     hud?.two(false); hud?.name(HP_NAME);
     for (const k in coolOf) delete coolOf[k];
     body.own.uGone.value = 0; body.own.uFuse.value = 0; me.solid = true; foe = you;
+    // (SEEN: no passage of hers carried over a new coming; AIR-M2: her wings' furling and crouch's turn given up)
+    authoredEnd(auth); endedAt = -9; furl.n = furl.c = furl.L = furl.R = furl.v = 0; cvK = 0; cvAt = null;
     settleFeet(); stance(0);
     for (const key of ['hips', 'hipTurn', 'spine', 'chest', 'neck', 'head']) P[key] = [...W[key]];
     P.armL = { at: [...W.armL.at], bend: [...W.armL.bend] }; P.armR = { at: [...W.armR.at], bend: [...W.armR.bend] }; PV = zero();
@@ -5218,6 +5424,7 @@ export function createCarmilla({ air, world, ruin, fx, fire, scene, camera, walk
       phase2 = false; lifeMax = LIFE; foe = you; foeFor = 9; struckBy = null; if (you.most !== 100) you.most = 100;
       hud?.two(false); hud?.name(HP_NAME); hud?.show(false); hud?.quiet(); hud?.end(false); hud?.fed(false);
       for (const k in cine) delete cine[k];
+      authoredEnd(auth); endedAt = -9; furl.n = furl.c = furl.L = furl.R = furl.v = 0; cvK = 0; cvAt = null;
       // (nothing of the fight before handed to the next: her last pose, a string's lean, her body's heading)
       passT = 9; passLong = 0; pass.t = pass.long = 9; lookK = 0; lookKind = ''; yawHold = 0; snapD = 9;
       // (D: nor how long what she did had held still)
@@ -5280,6 +5487,8 @@ export function createCarmilla({ air, world, ruin, fx, fire, scene, camera, walk
     if (carryOn && !(act && act.kind === 'claws')) { const f = Math.exp(-dt * 9); vel.x -= carriedV.x * f; vel.z -= carriedV.z * f; carryOn = false; }
     if (act) actFrame(dt);
     passFrame(dt);
+    // (SEEN.passages: laid over the tell after its fade; ended where it stands into a blow, a thing with another, the air)
+    if (authoredOn(auth)) { if ((act && (striking(act) || PAIRED.has(act.kind) || act.kind !== auth.into && act.authored !== true)) || flight.on || !grounded) authoredEnd(auth); else sunk += authoredFrame(auth, W, dt); }
     copyPose(lastW, W);
     flight.h += (flight.hWant - flight.h) * Math.min(1, dt * (flight.hWant > flight.h ? 2.4 : 3)); if (!flight.on && flight.h < 0.08) flight.h = 0;
     if (act?.kind !== 'court' && darkWant > 0) darkWant = 0;
