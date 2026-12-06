@@ -60,7 +60,10 @@ function material(air, own) {
       float ex = (vFuv.x - 0.5 - uWink.y * uWink.z) * 0.17, ey = (vFuv.y - uWink.w) * 0.17, edge = 0.0135 - 0.032 * uWink.x;
       float inEye = smoothstep(0.026, 0.021, abs(ex)) * smoothstep(0.017, 0.0135, abs(ey)) * k;
       // (the lid: of her cheek's own colour, a little in shade)
-      vec3 lid = mix(skin, texture2D(uFace, vec2(vFuv.x, uWink.w - 0.17)).rgb, k) * 0.93;
+      // (taken from the paint below the eye only where there is paint there: a face painted only where its features are
+      // (Carmilla's, 6bc3400) is clear there, and its clear black made the lid a black patch; her own skin under it then)
+      vec4 cheek = texture2D(uFace, vec2(vFuv.x, uWink.w - 0.17));
+      vec3 lid = mix(skin, cheek.rgb, k * cheek.a) * 0.93;
       a = mix(a, lid, inEye * step(edge, ey));
       // (its lashes: a dark line where the lids meet, low in the middle and lifted at its ends, as an eye shut in a smile is)
       float lashY = mix(edge, -0.0065, smoothstep(0.55, 1.0, uWink.x)) + 0.0045 * (ex * ex) / 0.00045 - 0.002;
