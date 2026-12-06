@@ -67,6 +67,7 @@ import { loadBody } from './lize-body.js';
 import { createStatus, hostile, reachOf, segReachOf } from './entities.js';
 import { AIR } from './air.js';
 import { flow, makePose, copyPose, mixPose, easeSnap, turnToward, lagged, smooth01 } from './motion.js';
+import { createGashes } from './gashes.js';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 const TAU = Math.PI * 2, clamp = THREE.MathUtils.clamp, lerp = THREE.MathUtils.lerp;
@@ -80,6 +81,10 @@ const UP = V(0, 1, 0), ZED = V(0, 0, 1);
 const S = 1.08, TALL = 1.86, ANKLE = 0.105, LIFE = 7200, AHEAD = 12;
 /** How much of what each of her blows is written to take it takes: three times (asked for, with her life twice what it was). Every blow of hers goes by `deal`, or says it for itself where she has someone in her hold. */
 const MIGHT = 3;
+// Her claws leave three gashes of blood in the air along the way her hand went (gashes.js); false: as they were, none.
+const CLAW_BLOOD = true;
+// (how much further out from her middle than her fingers' ends the gashes are drawn: the arc her claws cut, made great)
+const CLAW_REACH = 1.6;
 // (brought to half, her life is made so many times what it was)
 const SECOND = 2.5;
 const WORDS = ['The court is in session…', '…and its lady is thirsty.', 'Carmilla'];
@@ -160,6 +165,16 @@ const LUNGE_LAST_L = [[0, [0.3, 1.1, -0.4]], [0.4, [0.3, 1.1, 0.0]], [1, [0.16, 
 //   WING_GHOSTLESS  what she leaves of herself along a fast way (body.ghost) without her wings (false: with them, a pale
 //              net of their full size hung in the air)
 const WINGED = true, WING_OPEN = 0.14, WING_SHUT = 0.22, WING_LAG = 0.045, WING_DIVE = true, WING_SPAN = 1.25, WING_ROLL = [35, 35], WING_GHOSTLESS = true;
+// G (her claws' blood, gashes.js, fitted on her strokes as step A left them; after each, the value that gives back the hunk
+// as vfx-artist laid it: "remet" is one line)
+//   CLAW_LET    how the gashes of a stroke with another after it in the string hang and go, that her next wind is seen
+//               through them and not behind them (null: the module's own, hold 0.18 s and go 0.5 s)
+//   CLAW_RING   the turn's gashes kept the whole way her hand goes round her in the world (a half ring and more, from
+//               her right round behind her), the three of it closer and broader, one sweep of blood about her waist and
+//               not a ladder of thin bars beside her ({}: gashes.TURN, the last 2.2 m kept, 0.62 apart, 0.26 broad)
+//   CLAW_PETALS her own petals of blood (`drops`) off a claw's hit and off her hand in the turn, beside the gashes' own blots
+//               (true: both, as the hunk had it)
+const CLAW_LET = { hold: 0.02, go: 0.2 }, CLAW_RING = { most: 6.4, spread: 0.3, wide: 0.36 }, CLAW_PETALS = false;
 const HP_NAME = 'Carmilla · The Countess', HP_NAME2 = 'Carmilla · The Crimson Court';
 const BLOOD = [0.42, 0.006, 0.02], DEEP = [0.17, 0.0, 0.012], PALE = [1.6, 0.5, 0.5], NIGHT = [0.03, 0.02, 0.05];
 // (the instant held, in her colours: the dark of wine, blood, the pale of her)
@@ -574,6 +589,22 @@ export function createCarmilla({ air, world, ruin, fx, fire, scene, camera, walk
     const mesh = new THREE.Mesh(g, streamMat()); mesh.visible = false; mesh.frustumCulled = false; scene.add(mesh);
     return { i, mesh, P2, N2, k: 0, tip: V(), tipV: V(), want: V(), c1: V(), c2: V(), job: null, glow: 0, thick: 1, fresh: true, drip: Math.random(), pts: Array.from({ length: SS + 1 }, () => V()), sp: new Float32Array(SS + 1) };
   });
+  // (the gashes her claws leave: which blow is being drawn now, and by which hand)
+  const gashes = createGashes({ scene, air, ground });
+  let clawRake = null, clawHand = 'R';
+  const clawTip = V(), bleedAt = V(), bleedWay = V();
+  // (blood off each one her claws struck, at their own middle and the way from her to them; heard once, at the nearest of
+  // them: never at whoever she fights when the blow took another beside her)
+  function bleed(hit, n, big) {
+    let near = null, nd = Infinity;
+    for (const o of hit) {
+      bleedAt.copy(o.pos).setY(o.pos.y + (o === you ? 1.0 : 0.5 * (o.height ?? 2)));
+      bleedWay.set(o.pos.x - me.pos.x, 0, o.pos.z - me.pos.z); if (bleedWay.lengthSq() < 1e-6) fwdOf(yaw, bleedWay); bleedWay.normalize();
+      gashes.splash(bleedAt, bleedWay, n);
+      const d = o.pos.distanceToSquared(me.pos); if (d < nd) { nd = d; near = o; }
+    }
+    if (near) say('splash', { p: near.pos.clone().setY(near.pos.y + (near === you ? 1.0 : 0.5 * (near.height ?? 2))), big });
+  }
   const sT = V(), sS = V(), sU = V(), sA = V(), sB = V();
   function streamsFrame(dt) {
     const T = tPos(), far = flatTo(foe);
@@ -1736,12 +1767,12 @@ export function createCarmilla({ air, world, ruin, fx, fire, scene, camera, walk
     return out.copy(me.pos);
   }
   function settleFeet() { for (const f of feet) { f.at.copy(me.pos).addScaledVector(leftOf(yaw, side), f.k * 0.1 * S).setY(me.pos.y + ANKLE * S); f.want.copy(f.at); } }
-  /** What her hand, or her blade, strikes as it is swung: whoever is before her, within reach. */
-  function strike(reach, hurt, push = 7, lift = 2, wide = 1.6) {
+  /** What her hand, or her blade, strikes as it is swung: whoever is before her, within reach. Hands back those it struck, or null. */
+  function strike(reach, hurt, push = 7, lift = 2, wide = 1.6, wet = true) {
     const c = bodyAt(0, 1.1, reach * 0.6, V());
     const hit = deal({ kind: 'blow', phenomenon: 'blood', at: c, r: wide, amount: hurt, dir: fwdOf(yaw, V()), push, lift, from: me, falloff: false });
-    if (hit.length) { drops(c, 12, 7); shake = Math.max(shake, 0.35); say('hit', { p: c.clone() }); }
-    return hit.length > 0;
+    if (hit.length) { if (wet) drops(c, 12, 7); shake = Math.max(shake, 0.35); say('hit', { p: c.clone() }); }
+    return hit.length ? hit : null;
   }
 
   /** What next: by how far they are, what she has just done, and what waits. */
@@ -1859,6 +1890,7 @@ export function createCarmilla({ air, world, ruin, fx, fire, scene, camera, walk
           if (a.s >= wind) { fwdOf(yaw, fwd); const go = clamp(d - 1.4, 0, 3.2) / 0.14; vel.x = fwd.x * go; vel.z = fwd.z * go; say('swing', { p: mid(), big: 0.4 + 0.2 * a.i }); to('cut'); }
         } else if (a.stage === 'cut') {
           snap = 44; emberWant = 1;
+          if (CLAW_BLOOD && !a.done['rake' + a.i] && gone < 0.5) { a.done['rake' + a.i] = true; gashes.end(clawRake); clawRake = gashes.rake(turn ? { ...gashes.TURN, ...CLAW_RING } : a.i < 2 && CLAW_LET ? CLAW_LET : {}); clawHand = right ? 'R' : 'L'; say('rake', { p: mid(), big: turn ? 1 : 0.5 }); }
           if (turn) {
             const u = clamp(a.s / 0.28, 0, 1); yaw += dt * (TAU / 0.28) * (u < 1 ? 1 : 0);
             // (one arm out and low, her claws at the height of their middle; the other curved over her head)
@@ -1877,11 +1909,11 @@ export function createCarmilla({ air, world, ruin, fx, fire, scene, camera, walk
             if (!a.done.all && a.s > 0.1) {
               a.done.all = true; const c = mid(V());
               const hit = deal({ kind: 'blow', phenomenon: 'blood', at: c, r: 3.2, amount: 11, push: 13, lift: 4, from: me, falloff: false });
-              if (hit.length) { drops(c, 18, 9); shake = Math.max(shake, 0.5); instant(c, 0.08, 0.8, toFoe(), 0.9); say('hit', { p: c.clone() }); }
+              if (hit.length) { if (!CLAW_BLOOD || CLAW_PETALS) drops(c, 18, 9); shake = Math.max(shake, 0.5); instant(c, 0.08, 0.8, toFoe(), 0.9); say('hit', { p: c.clone() }); if (CLAW_BLOOD) bleed(hit, 18, 1); }
               body.ghost();
             }
-            if (Math.random() < dt * 60) drops(bodyAt(-0.82, 1.0, 0.22), 1, 3);
-            if (a.s >= 0.32) to('bow');
+            if ((!CLAW_BLOOD || CLAW_PETALS) && Math.random() < dt * 60) drops(bodyAt(-0.82, 1.0, 0.22), 1, 3);
+            if (a.s >= 0.32) { gashes.end(clawRake); clawRake = null; to('bow'); }
           } else {
             if (!KEYED.claws) { W[arm] = { at: [-sx * 0.34, 1.02, 0.64], bend: [sx, -0.5, 0.2] }; W.chest = [12, -sx * 30, 0]; W.hipTurn = [0, -sx * 12, 0]; }
             else {
@@ -1912,8 +1944,8 @@ export function createCarmilla({ air, world, ruin, fx, fire, scene, camera, walk
               }
               snap = lerp(30, 44, smooth01(a.s / 0.05));
             }
-            if (!a.done['hit' + a.i] && a.s > 0.05) { a.done['hit' + a.i] = true; strike(2.3, 8); }
-            if (a.s >= 0.15) { a.i++; to('wind'); }
+            if (!a.done['hit' + a.i] && a.s > 0.05) { a.done['hit' + a.i] = true; const hs = strike(2.3, 8, 7, 2, 1.6, !CLAW_BLOOD || CLAW_PETALS); if (hs && CLAW_BLOOD) bleed(hs, 14, 0.6); }
+            if (a.s >= 0.15) { gashes.end(clawRake); clawRake = null; a.i++; to('wind'); }
           }
         } else {
           faceT(5); snap = 9; sunk = 0.12 * (1 - smooth(a.s, 0.05, 0.22)); W.chest = [10, 0, 0];
@@ -2909,6 +2941,10 @@ export function createCarmilla({ air, world, ruin, fx, fire, scene, camera, walk
       legL: { at: lL, bend: [0.2, 0, 1] }, legR: { at: lR, bend: [-0.2, 0, 1] },
     });
     body.palmAt('R', palmR); body.palmAt('L', palmL);
+    // (her claws' gashes: fed where her fingers' ends are, a little out past her palm along her forearm; let go of if
+    // the blow was cut off by something else)
+    if (clawRake && act?.kind !== 'claws') { gashes.end(clawRake); clawRake = null; }
+    if (clawRake) { const pm = clawHand === 'R' ? palmR : palmL; body.at(clawHand + 'Fore', clawTip); clawTip.subVectors(pm, clawTip).normalize().multiplyScalar(0.16 * S).add(pm); mid(tmp3); clawTip.sub(tmp3).multiplyScalar(CLAW_REACH).add(tmp3); gashes.feed(clawRake, clawTip, me.pos); }
     // (the blade: out of her right palm, along her forearm, or where she points it)
     bladeK += (bladeWant - bladeK) * Math.min(1, dt * 12);
     if (bladeK > 0.03 && gone < 0.8) {
@@ -3270,7 +3306,7 @@ export function createCarmilla({ air, world, ruin, fx, fire, scene, camera, walk
       exitP.on = false; dom.leave = null; if (body) body.wink = 0;
       phase = 'idle'; t = 0; act = null; lockK = false; filmOn = false; maskWant = 0; maskM.visible = false; view.loose = false; viewWant = 0; viewT = 0; fovShown = 0; view.k = 0; cineFov = 0; endFor = 0; gone = goneWant = 0; white = 0; dark = darkWant = 0; open = false; bladeK = bladeWant = 0; blade.visible = false;
       queue.length = 0; me.solid = true; held3.left = 0;
-      marksClear(); needles.clear(); crescentsClear(); streamsClear(); homersClear(); for (const m of wings) m.visible = false; dropHeld(); carry.k = 0; carry.hold = 0; flight.on = false; flight.h = flight.hWant = 0; flight.wing = 0; flight.ramp = flight.aim = flight.dive = flight.raise = 0; flight.pose = null; leanOn = false; domEnd(); dom.seen = 0; partner.want = 0; partner.fade = 0; ball.partnerM.visible = false;
+      marksClear(); needles.clear(); crescentsClear(); streamsClear(); homersClear(); gashes.clear(); clawRake = null; for (const m of wings) m.visible = false; dropHeld(); carry.k = 0; carry.hold = 0; flight.on = false; flight.h = flight.hWant = 0; flight.wing = 0; flight.ramp = flight.aim = flight.dive = flight.raise = 0; flight.pose = null; leanOn = false; domEnd(); dom.seen = 0; partner.want = 0; partner.fade = 0; ball.partnerM.visible = false;
       if (body) { body.root.visible = false; body.own.uGone.value = 0; body.own.uFuse.value = 0; body.ghostsClear(); }
       phase2 = false; lifeMax = LIFE; foe = you; foeFor = 9; struckBy = null; if (you.most !== 100) you.most = 100;
       hud?.two(false); hud?.name(HP_NAME); hud?.show(false); hud?.quiet(); hud?.end(false); hud?.fed(false);
@@ -3279,6 +3315,7 @@ export function createCarmilla({ air, world, ruin, fx, fire, scene, camera, walk
       passT = 9; passLong = 0; lookK = 0; lookKind = ''; yawHold = 0; snapD = 9;
       cool = 0.6;
     },
+    get gashes() { return gashes; },
     update(dt, realDt) { clock.value += dt; clockT += dt; held3.left = Math.max(0, held3.left - realDt); frame(dt, realDt); },
   };
   function frame(dt, realDt) {
@@ -3290,7 +3327,7 @@ export function createCarmilla({ air, world, ruin, fx, fire, scene, camera, walk
     dark += (darkWant - dark) * Math.min(1, realDt * (darkWant > dark ? 1.6 : 2.4));
     viewT = clamp(viewT + (viewWant > viewT ? realDt / 0.8 : -realDt / 0.95), 0, 1); view.k = viewT * viewT * (3 - 2 * viewT);
     fovShown += (cineFov - fovShown) * Math.min(1, realDt * 5);
-    queueFrame(dt); marksFrame(dt); needles.frame(dt); crescentsFrame(dt); domFrame(dt, realDt ?? dt); partnerFrame(dt); homersFrame(dt);
+    queueFrame(dt); marksFrame(dt); needles.frame(dt); crescentsFrame(dt); domFrame(dt, realDt ?? dt); partnerFrame(dt); homersFrame(dt); gashes.frame(dt);
     if (!body) return;
     body.own.uHit.value = hitK;
     if (phase === 'ritual') { viewWant = 0; return; }
