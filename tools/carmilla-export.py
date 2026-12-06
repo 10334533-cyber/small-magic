@@ -40,6 +40,11 @@ assert a in src
 src = src.replace(a, "order = [b for b in order if 'Wing' not in b.name] + [b for b in order if 'Wing' in b.name]\n" + a)
 i, j = src.index('PIECES = ['), src.index('def piece_of(ob):')
 src = src[:i] + 'PIECES = ' + repr(PIECES) + '\n' + src[j:]
+# (where a piece carries the normals the light should take (`SoftN`: her own head, tools/carmilla-model.py FACE_SOFT),
+# those are written in place of its form's own; no other piece has them, so with FACE_ROUND 0 nothing changes)
+a = "me.vertices.foreach_get('normal', no);"
+assert a in src
+src = src.replace(a, a + " (me.attributes['SoftN'].data.foreach_get('vector', no) if 'SoftN' in me.attributes else None);")
 # (her rig's place brought up to date first: run in the same call as the build, the rig's lift onto her heels was not
 # yet in its matrix, and every joint came out 4.5 cm low)
 bpy.context.view_layer.update()

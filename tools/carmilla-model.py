@@ -1117,6 +1117,12 @@ FACE_ROWS = ([0.096, 0.094, 0.091, 0.087, 0.082, 0.076, 0.069, 0.062, 0.056, 0.0
              + [-0.1005 - 0.0012 * i for i in range(11)]          # (under it: to -0.1125)
              + [-0.117, -0.122, -0.128, -0.135, -0.142])
 FACE_COLS = 84
+# (how far the light falls on her face as on the smooth head under it rather than on its own form: the game's toon
+# light cuts one hard step where a surface turns from the sun, and on a face worked as hers is it cut a hard wedge from
+# the inner corner of the eye down beside the nose, a stain more than a nose (art-lead, 2026-12-06: « tête bizarre »).
+# Drawn halfway and more toward the smooth head, as faces lit in two tones are made, the step falls softly and late;
+# the form still reads in profile and against the light. Written as `SoftN`, which the export takes for her normals.)
+FACE_SOFT = 0.62
 FACE_XS = np.linspace(0, 0.045, 91)
 
 
@@ -1215,16 +1221,19 @@ def make_face_head(name):
         a_, b_ = np.linalg.lstsq(np.stack([np.ones(fit.sum()), FACE_XS[fit] ** 2], 1), yt[fit], rcond=None)[0]
         DN[i] = (a_ + b_ * FACE_XS ** 2 - yt) * (1 - sml(0.012, 0.026, FACE_XS))
     DN = blur(DN, DZ, 0.002)
-    # (and her face worked into it, before her only)
+    # (and her face worked into it, before her only; the head as it was before that kept, for the light: FACE_SOFT)
     fw = sml(0.15, 0.45, C_)
+    P0 = P.copy()
     P[..., 1] += fw * (np.stack([np.interp(np.abs(P[i, :, 0]), FACE_XS, DN[i], right=0.0) for i in range(len(DZ))]) + face_relief(P[..., 0], ZZ))
     gq = lambda v, c, w: np.exp(-((v - c) / w) ** 2)
     # (her face finer than Lize's, drawn in from her cheekbones down to her chin, before her ears)
-    P[..., 0] *= 1 - 0.13 * sml(-0.02, -0.085, ZZ) * (1 - sml(0.0, 0.045, P[..., 1])) * sml(-0.125, -0.1, ZZ)
+    for Q in (P, P0):
+        Q[..., 0] *= 1 - 0.13 * sml(-0.02, -0.085, ZZ) * (1 - sml(0.0, 0.045, Q[..., 1])) * sml(-0.125, -0.1, ZZ)
     # (the corner of her jaw: under her ear the bone stands out a little, and the line from it to her chin is read)
-    P[..., 0] *= 1 + 0.05 * gq(ZZ, -0.072, 0.013) * sml(-0.045, -0.012, P[..., 1]) * (1 - sml(0.02, 0.042, P[..., 1]))
+    for Q in (P, P0):
+        Q[..., 0] *= 1 + 0.05 * gq(ZZ, -0.072, 0.013) * sml(-0.045, -0.012, Q[..., 1]) * (1 - sml(0.02, 0.042, Q[..., 1]))
     bm = bmesh.new()
-    rows = [[bm.verts.new(Vector(P[i, j])) for j in range(FACE_COLS)] for i in range(len(DZ))]
+    rows = [[bm.verts.new(Vector(P0[i, j])) for j in range(FACE_COLS)] for i in range(len(DZ))]
     top = bm.verts.new(bvh.ray_cast(Vector((0, HEAD_C.y, HEAD_C.z)), Vector((0, 0, 1)), 0.3)[0])
     bot = bm.verts.new(Vector((0, HEAD_C.y, HEAD_C.z + DZ[-1] - 0.002)))
     for i in range(len(DZ) - 1):
@@ -1235,6 +1244,13 @@ def make_face_head(name):
         k = (j + 1) % FACE_COLS
         bm.faces.new((top, rows[0][k], rows[0][j])); bm.faces.new((bot, rows[-1][j], rows[-1][k]))
     bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    # (the light's normals: the smooth head's and the face's own, mixed by FACE_SOFT where the face is worked)
+    bm.normal_update(); N0 = np.array([[v.normal[:] for v in r] for r in rows])
+    for i in range(len(DZ)):
+        for j in range(FACE_COLS):
+            rows[i][j].co = Vector(P[i, j])
+    bm.normal_update(); N1 = np.array([[v.normal[:] for v in r] for r in rows])
+    NS = N1 + (N0 - N1) * (FACE_SOFT * fw)[..., None]; NS /= np.linalg.norm(NS, axis=-1, keepdims=True) + 1e-12
     # (her ears, as Lize's were set on, a little coarser: a rim, a hollow in it, a lobe)
     for k in (1, -1):
         vs = bmesh.ops.create_uvsphere(bm, u_segments=28, v_segments=18, radius=1.0)['verts']
@@ -1248,7 +1264,9 @@ def make_face_head(name):
             v.co = Vector((HEAD_C.x + k * (0.0755 + px), HEAD_C.y + 0.012 + py, HEAD_C.z - 0.02 + pz))
         if k < 0:
             bmesh.ops.reverse_faces(bm, faces=list({f for v in vs for f in v.link_faces}))
+    bm.normal_update(); NA = np.array([v.normal[:] for v in bm.verts]); NA[:NS.shape[0] * NS.shape[1]] = NS.reshape(-1, 3)
     me = bpy.data.meshes.new(name); bm.to_mesh(me); bm.free()
+    sn = me.attributes.new('SoftN', 'FLOAT_VECTOR', 'POINT'); sn.data.foreach_set('vector', NA.astype(np.float32).ravel())
     out = link(bpy.data.objects.new(name, me)); smooth_shade(out)
     out['face_rows'], out['face_cols'] = len(DZ), FACE_COLS
     return out
