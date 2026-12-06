@@ -55,7 +55,7 @@ export function createAir() {
     // (a domain's rounds, three at most (the hall, the Court, one more): where each is (x, z), how far it is out (m) and how
     // much of the world is gone from it (0 to 1); its top (y), how wide its edge is thinned (m) and the height above which the
     // land itself is gone from it (y: 1e4 for none); how far out what a figure can collide with (what is built, trees) is gone (m, 0 for the round's own) and its edge; and whether any is on. What is still seen under a domain's night is multiplied by `uDuskMul`: white by day, her night's own while it lasts)
-    uClear: { value: [0, 1, 2].map(() => new THREE.Vector4(0, 0, 1, 0)) }, uClearT: { value: [0, 1, 2].map(() => new THREE.Vector3(1e4, 8, 1e4)) }, uClearS: { value: [0, 1, 2].map(() => new THREE.Vector2(0, 8)) }, uClearOn: { value: 0 },
+    uClear: { value: [0, 1, 2].map(() => new THREE.Vector4(0, 0, 1, 0)) }, uClearT: { value: [0, 1, 2].map(() => new THREE.Vector3(1e4, 8, 1e4)) }, uClearS: { value: [0, 1, 2].map(() => new THREE.Vector2(0, 8)) }, uClearOn: { value: 0 }, uPitOn: { value: 0 },
     uDuskMul: { value: new THREE.Color(1, 1, 1) },
     // (the Cleave's cut: its sheet (normal, offset), its seam's glow and width, where it was cut from and how far, and the two ways its stretch is measured by)
     uCut: { value: new THREE.Vector4(0, 1, 0, -1e4) }, uCutGlow: { value: new THREE.Vector4(0, 0.07, 0, 0) }, uCutO: { value: new THREE.Vector4() }, uCutA: { value: new THREE.Vector4(1, 0, 0, 0) }, uCutB: { value: new THREE.Vector4(0, 0, 1, 0) },
@@ -231,6 +231,10 @@ export const GROUND = /* glsl */ `
 uniform sampler2D tKind; uniform sampler2D tState;
 uniform vec3 uG1; uniform vec3 uG2; uniform vec3 uG3; uniform vec3 uG4; uniform vec3 uEarth; uniform vec3 uSand; uniform vec3 uAsh; uniform vec3 uFrost;
 vec2 mapUv(vec2 xz) { return (xz - uMap.xy) * uMap.z; }
+// (where the land has been cut away from under what stood on it (world.js: scoop, the two of Limitless made one), what
+// the world draws there and does not fall, a stone, a bush, a lamp, is gone with it: it hung in the air over the hole)
+uniform float uPitOn;
+bool pitGone(vec3 w) { vec4 h = texture2D(tHeight, mapUv(w.xz)); return h.g < -2.5 && w.y > h.r + 0.3; }
 // what has been done to the ground at a place (its edges are ragged: it is read a little to one side, differently everywhere)
 vec4 stateAt(vec2 xz) { return texture2D(tState, mapUv(xz + vec2(sin(xz.y * 1.31 + sin(xz.x * 0.53) * 2.0), sin(xz.x * 1.17 + sin(xz.y * 0.61) * 2.0)) * 0.55 + vec2(sin(xz.y * 4.3), sin(xz.x * 3.9)) * 0.16)); }
 // A seal: the circle a spell draws on the ground where it works. Rings, a three-cornered figure turning inside
@@ -290,7 +294,7 @@ export function shadowed(air, { side = THREE.FrontSide, vertexPars = '', vertex 
     s.fragmentShader = AIR + GROUND + (dusk && !put ? '#define air(c, w) airS(c, w)\n' : '') + fragmentPars + '\n' + s.fragmentShader
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n  normal = directionalLights[0].direction;')
       .replace('#include <opaque_fragment>', painted)
-      .replace('void main() {', clear ? 'void main() {\n' + gone : 'void main() {');
+      .replace('void main() {', clear ? 'void main() {\n' + gone + (key === 'piece' ? '' : '  if (uPitOn > 0.5 && pitGone(vWorld)) discard;\n') : 'void main() {');
   };
   m.customProgramCacheKey = () => key;
   return m;

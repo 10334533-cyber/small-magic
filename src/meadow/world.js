@@ -156,6 +156,10 @@ const sendCells = (U, cells) => {
 };
 // (A hole can go this far below the water that lies under the meadow, at the height of the stream: then there is water in the bottom of it.)
 const SUNK = CITY ? -0.26 : 2.6;
+// (and how far under that the land may be cut by what takes it away whole (`scoop`: the two of Limitless made one), which
+// no crater reaches: the map is given this much depth for it. Land that was cut and lies more than `PIT` under the
+// water has no water drawn over it: it is a hole, and dry.)
+const ABYSS = 46, PIT = CITY ? -0.02 : SUNK + 0.4;
 /** Small holes (world.chip) a second, at most, all told. */
 const CHIPS = 14;
 let chipTokens = CHIPS;
@@ -802,8 +806,10 @@ export async function createWorld({ air, scene, say, turn, grade = null }) {
         }
         void main() {
           vec2 xz = vWorld.xz;
-          float depth = vWorld.y - texture2D(tHeight, mapUv(xz)).r;
+          vec4 wh = texture2D(tHeight, mapUv(xz)); float depth = vWorld.y - wh.r;
+          // (nor over land that was cut away far under it: scoop)
           if (depth < -0.02) discard;
+          if (wh.g < -0.5) { float deepest = depth; for (int q = 0; q < 4; q++) { vec2 o = (q == 0 ? vec2(2.5, 0.0) : q == 1 ? vec2(-2.5, 0.0) : q == 2 ? vec2(0.0, 2.5) : vec2(0.0, -2.5)); vec4 nh = texture2D(tHeight, mapUv(xz + o)); if (nh.g < -0.5) deepest = max(deepest, vWorld.y - nh.r); } if (deepest > ${PIT.toFixed(2)}) discard; }
           vec4 st = stateAt(xz);
           vec3 V = normalize(cameraPosition - vWorld);
           // ripples: long soft ones, drawn out along the way the water goes
@@ -1322,6 +1328,32 @@ export async function createWorld({ air, scene, say, turn, grade = null }) {
         if (f > 0) { kept.k.push(k); kept.was.push(kindMap[k], kindMap[k + 2], kindMap[k + 3]); kindMap[k + 2] *= 1 - f; kindMap[k + 3] *= 1 - f; }
       }
       dugAny = true;
+      sendCells(U, kept.dug.c);
+      if (later) world_.dugLater.push(kept.box); else world_.onDig?.(kept.box);
+      return kept.dug.c.length;
+    },
+    /**
+     * The land is cut as a ball cuts it: what of it lies within r of (x, y, z) is not there any more, and what is left
+     * has the ball's own shape, with no bank, no ragged edge and nothing thrown ("là le sol n'est pas effacé avec la
+     * fusion, quitte à ajouter de la profondeur à la map"). It may go far below what a crater may (`ABYSS` under the
+     * water's bed), and where it does there is no water. Put back with the rest (`unbare`). Says how many squares of
+     * the land it changed.
+     */
+    scoop(x, y, z, r, { later = false } = {}) {
+      if (caps.length) capBite(x, z, r);
+      const at = (v, o) => Math.floor(((v - o) / MAP.size) * DN), far = r + 1.2, floor = WATER - SUNK - ABYSS;
+      const kept = { k: [], was: [], dug: { c: [], was: [], bare: [] }, box: [x - far, z - far, x + far, z + far] };
+      (kindMap.bares ??= []).push(kept);
+      for (let j = Math.max(0, at(z - far, MAP.z0)); j <= Math.min(DN - 1, at(z + far, MAP.z0)); j++) for (let i = Math.max(0, at(x - far, MAP.x0)); i <= Math.min(DN - 1, at(x + far, MAP.x0)); i++) {
+        const px = MAP.x0 + (i + 0.5) * DCELL, pz = MAP.z0 + (j + 0.5) * DCELL, d = Math.hypot(px - x, pz - z);
+        if (d >= r) continue;
+        const c = j * DN + i, k = c * 4, was = dugMap[c], bareWas = bareMap[c], top = madeAt[c] + was, cut = Math.max(floor, y - Math.sqrt(r * r - d * d));
+        if (cut >= top) continue;
+        kept.dug.c.push(c); kept.dug.was.push(was); kept.dug.bare.push(bareWas); dugMap[c] = cut - madeAt[c]; bareMap[c] = 1; show(c);
+        kept.k.push(k); kept.was.push(kindMap[k], kindMap[k + 2], kindMap[k + 3]); kindMap[k + 2] = 0; kindMap[k + 3] = 0;
+      }
+      if (!kept.dug.c.length) return 0;
+      dugAny = true; if (U.uPitOn) U.uPitOn.value = 1;
       sendCells(U, kept.dug.c);
       if (later) world_.dugLater.push(kept.box); else world_.onDig?.(kept.box);
       return kept.dug.c.length;

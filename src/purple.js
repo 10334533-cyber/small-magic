@@ -304,7 +304,9 @@ export function createPurple({ air, world, fx, ruin, scene, heard }) {
           // land; one hollow at its middle alone dug nothing at all when its middle stood over water)
           dugB = true;
           const g0 = world.ground(P.x, P.z), above = P.y - g0, chord = above > 0 ? Math.sqrt(Math.max(0, R * R - above * above)) : R;
-          if (world.digs && chord > 1) {
+          // (where the land can be cut as a ball cuts it, it is: the ball's own shape, as deep as it goes)
+          if (world.digs && world.scoop) { if (world.scoop(P.x, P.y, P.z, R * 0.985, { later: true }) > 0) world.tellDug?.(Infinity, 3); }
+          else if (world.digs && chord > 1) {
             let any = false;
             for (let i = 0; i < 7; i++) {
               const a = i * 1.0472, d = i ? chord / 3 : 0, x = P.x + Math.cos(a) * d, z = P.z + Math.sin(a) * d, g = world.ground(x, z), pen = g - (P.y - Math.sqrt(Math.max(0, R * R - d * d)));
