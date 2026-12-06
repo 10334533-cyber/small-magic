@@ -1363,7 +1363,8 @@ function tick(dt) {
   const zInk = zoltraak?.ink || rival?.zoltraak.ink || 0, zAt = zoltraak?.ink ? zoltraak.struck : rival?.zoltraak.struck;
   post.neg = Math.max(rival?.neg ?? 0, time.neg ?? 0, guardian?.neg ?? 0, king?.neg ?? 0);
   post.sunDim = 1 - Math.max(domain?.grade ?? 0, Math.min(1, Math.max(lize?.vigil?.dark ?? 0, lize?.dark ?? 0, (king?.dark ?? 0) * 0.5, (briar?.dark ?? 0) * 0.5, (carmilla?.dark ?? 0) * 0.5) * 1.6));
-  post.shrine?.(camera, domain && domain.grade > 0.003 ? { k: domain.grade, C: domain.centre, R: domain.radius, wet: domain.wet, now: domain.clock } : null);
+  // (the Unlimited Void drains nothing: what stands in it is gone from the eye, and the figures keep their colours)
+  post.shrine?.(camera, domain && domain.grade > 0.003 && domain.kind !== 'void' ? { k: domain.grade, C: domain.centre, R: domain.radius, wet: domain.wet, now: domain.clock } : null);
   if (domain) chant?.drive(domain, sound ? sound.quiet : true, dt);
   // (a boss's own track plays from the first frame of his fight to the end of it, a domain of his or the Shrine's notwithstanding; the page's own clock, never the slowed one)
   if (bossMusic) bossMusic.drive(mahoraga?.wild?.phase === 'fight' ? 'mahoraga' : lize?.phase === 'fight' ? 'lize' : king?.phase === 'fight' ? 'king' : briar?.phase === 'fight' ? 'briar' : carmilla?.phase === 'fight' ? 'carmilla' : null, sound ? sound.quiet : true, domain?.phase === 'rise' || domain?.phase === 'live' || domain?.phase === 'finale');

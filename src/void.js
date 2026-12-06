@@ -7,9 +7,10 @@
 //
 // Pressed, 4 calls it; the spell's button says which: let go at once (within CALL) and it is opened for a fifth of a
 // second only, and falls (the brief one: whatever was in it is left senseless a while); held on, it stands its LIVE.
-// A dome as wide as the Shrine's rises from whoever made it, white-hot as it comes, and they stand in space: no
-// floor but a black glass that gives back the ring and the stars, no horizon, the land drained black and cold, motes
-// drifting. While it stands, everything hostile in it is given everything at once and can do nothing (void-hold
+// A dome as wide as the Shrine's rises from whoever made it, white-hot as it comes, and they stand in space: the
+// land, the grass, the stones, the trees and all that is built in it are gone from the eye (air.js `clearRound`, in
+// the illusion only: nothing of them collides or breaks differently), and space is seen where they were, below as
+// above; only the figures and the spells are drawn as themselves; motes drifting. While it stands, everything hostile in it is given everything at once and can do nothing (void-hold
 // below): it stands where it was and shakes, and is slowly harmed. Whoever made it is spared, and anything touching
 // them. It ends by cracking along lines of light, and the day comes back through the cracks.
 //
@@ -27,7 +28,7 @@ const R0 = 48, R_MIN = 20, R_MAX = 120;
 /** The disc: how far up the sky its middle is (radians), how wide it is (the tangent of its half-width); everything else about it is in its widths. */
 const HOLE_UP = 0.3, HOLE_R = 0.14;
 
-/** The sky of it, for one look `d` (a unit vector). `fine` 0 leaves out what costs most (for what is seen in the floor). */
+/** The sky of it, for one look `d` (a unit vector). `fine` 0 leaves out what costs most. */
 const SKY = /* glsl */ `
 uniform float uVT; uniform vec3 uVHole; uniform vec3 uVU; uniform vec3 uVV; uniform float uVRb; uniform float uVThrow; uniform float uVAge;
 float vFbm(vec3 p) { float a = 0.5, s = 0.0; for (int i = 0; i < 4; i++) { s += a * aNoise3(p); p = p * 2.07 + 11.3; a *= 0.5; } return s; }
@@ -98,15 +99,17 @@ vec3 voidSky(vec3 d, float fine) {
     // the white patches: ink thrown on it, of every size, in drifts; none on the disc or its ring
     float away = smoothstep(3.3, 4.6, rr), drift = aNoise3(d * 1.1 + 20.0);
     if (away > 0.0) {
-      float b = vInk(d * 4.2 + 7.0), t = 0.79 - 0.3 * drift;
+      // (fewer of them below: space under the feet is mostly dark, as the pictures' lower half is)
+      float low = smoothstep(0.05, -0.6, dot(d, uVV));
+      float b = vInk(d * 4.2 + 7.0), t = 0.79 - 0.3 * drift + 0.16 * low;
       float on = smoothstep(t, t + 0.003, b), glow = smoothstep(t - 0.05, t, b) * (1.0 - on);
       // (and splashes: flat blots with their drops, laid on the sky by its bearing from the disc, so that the one seam
       // where that bearing comes round lies on the disc, where none are)
       vec2 sq = vec2(atan(dot(d, uVU), -dot(d, uVHole)), asin(clamp(dot(d, uVV), -1.0, 1.0)));
-      on = max(on, max(vSplat(sq * 2.6 + 4.0, 0.86 - 0.3 * drift), vSplat(sq * 7.0 + 1.0, 0.975 - 0.15 * drift)) * smoothstep(-0.95, -0.7, -abs(sq.y)));
+      on = max(on, max(vSplat(sq * 2.6 + 4.0, 0.86 - 0.3 * drift + 0.1 * low), vSplat(sq * 7.0 + 1.0, 0.975 - 0.15 * drift + 0.02 * low)) * smoothstep(-0.95, -0.7, -abs(sq.y)));
       // (drops thrown off them)
       vec3 dq = d * 46.0, di = floor(dq), df = fract(dq) - 0.5; float dh = aHash3(di + 5.0);
-      float drop = step(0.975 - 0.12 * drift, dh) * smoothstep(0.2 + 0.18 * fract(dh * 7.0), 0.15 + 0.18 * fract(dh * 7.0), length(df - (vec3(aHash3(di), aHash3(di + 2.0), aHash3(di + 4.0)) - 0.5) * 0.4)) * step(0.35, drift);
+      float drop = step(0.975 - 0.12 * drift + 0.02 * low, dh) * smoothstep(0.2 + 0.18 * fract(dh * 7.0), 0.15 + 0.18 * fract(dh * 7.0), length(df - (vec3(aHash3(di), aHash3(di + 2.0), aHash3(di + 4.0)) - 0.5) * 0.4)) * step(0.35, drift);
       float lit = 1.1 + 1.1 * smoothstep(0.55, 0.8, drift);
       c = mix(c, vec3(0.86, 0.9, 0.98) * lit, max(on, drop) * away);
       c += vec3(0.35, 0.5, 0.75) * glow * 0.2 * lit * away;
@@ -150,12 +153,12 @@ export function createVoid({ air, world, fx, scene, camera, heard }) {
   let R = R0;
   const U = air.uniforms, rnd = fx.rnd, shared = () => Object.fromEntries(Object.keys(U).map((k) => [k, U[k]]));
   const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
-  // (the sky's own, shared by the dome and the floor)
+  // (the sky's own)
   const sky = { uVT: { value: 0 }, uVHole: { value: V(0, 0, -1) }, uVU: { value: V(1, 0, 0) }, uVV: { value: V(0, 1, 0) }, uVRb: { value: HOLE_R }, uVThrow: { value: 0 }, uVAge: { value: 0 } };
 
   // --- the dome: the sky of it, from inside and out; white as it comes, the dark closing on it from the edges of the view;
   // cracked along lines of light at its end, and gone a piece at a time ---
-  const dome = new THREE.Mesh(new THREE.SphereGeometry(1, 96, 64, 0, Math.PI * 2, 0, Math.PI * 0.6), new THREE.ShaderMaterial({
+  const dome = new THREE.Mesh(new THREE.SphereGeometry(1, 96, 96), new THREE.ShaderMaterial({
     transparent: true, depthWrite: true, side: THREE.DoubleSide,
     uniforms: { ...shared(), ...sky, uOn: { value: 0 }, uOpen: { value: 1 }, uCrack: { value: 0 }, uFrom: { value: V(0, 1, 0) }, uBias: { value: 0.3 }, uIn: { value: 1 } },
     vertexShader: /* glsl */ `varying vec3 vL; varying vec3 vW; varying vec3 vN; varying vec4 vClip;
@@ -206,42 +209,16 @@ export function createVoid({ air, world, fx, scene, camera, heard }) {
   dome.visible = false; dome.frustumCulled = false; dome.renderOrder = 8;
   scene.add(dome);
 
-  // --- its floor: black glass laid over the land, giving back the sky (the ring and the stars, cold); nothing of it is
-  // given to the picture's alpha, so the page puts in it what stands on it as it does for the Shrine's water ---
-  const floor = new THREE.Mesh(new THREE.PlaneGeometry(2, 2, 128, 128).rotateX(-Math.PI / 2), new THREE.ShaderMaterial({
-    uniforms: { ...shared(), ...sky, uF: { value: new THREE.Vector4(0, 0, 1, 0) }, uSink: { value: 0 } },
-    vertexShader: AIR + /* glsl */ `
-      uniform vec4 uF; uniform float uSink; varying vec3 vW;
-      float landAt(vec2 xz) { return texture2D(tHeight, (xz - uMap.xy) * uMap.z).r; }
-      void main() {
-        vec2 xz = uF.xy + position.xz * uF.w; const float e = 1.2;
-        float y = (landAt(xz) * 2.0 + landAt(xz + vec2(e, 0.0)) + landAt(xz - vec2(e, 0.0)) + landAt(xz + vec2(0.0, e)) + landAt(xz - vec2(0.0, e))) / 6.0;
-        vW = vec3(xz.x, max(y, landAt(xz)) + 0.06 - uSink, xz.y);
-        gl_Position = projectionMatrix * viewMatrix * vec4(vW, 1.0);
-      }`,
-    fragmentShader: AIR + SKY + /* glsl */ `
-      uniform vec4 uF; varying vec3 vW;
-      void main() {
-        float r = length(vW.xz - uF.xy) / uF.w; if (r > uF.z) discard;
-        if (vW.y < texture2D(tHeight, (vW.xz - uMap.xy) * uMap.z).r - 0.02) discard;
-        vec3 Vv = normalize(cameraPosition - vW);
-        vec2 sw = vec2(aNoise(vW.xz * 0.5 + uVT * 0.15), aNoise(vW.xz * 0.5 - uVT * 0.12 + 9.0)) - 0.5;
-        vec3 N = normalize(vec3(sw.x * 0.05, 1.0, sw.y * 0.05)), Rf = reflect(-Vv, N); Rf.y = abs(Rf.y) + 0.01; Rf = normalize(Rf);
-        float fres = 0.1 + 0.9 * pow(1.0 - max(dot(Vv, N), 0.0), 4.0);
-        vec3 col = vec3(0.0008, 0.0016, 0.0045) + voidSky(Rf, 0.0) * fres * 0.55;
-        // (a breath of the ring's light lying on it, nearest the wall, and a faint edge where it meets the wall)
-        col += vec3(0.01, 0.03, 0.08) * smoothstep(0.5, 1.0, r) + vec3(0.2, 0.4, 0.9) * smoothstep(uF.z - 0.012, uF.z, r);
-        gl_FragColor = vec4(col, 0.0);
-      }`,
-  }));
-  floor.visible = false; floor.frustumCulled = false;
-  scene.add(floor);
 
   const C = V(), fwd = V(), from = V(0, 1, 0), tmp = V();
   const light = { x: 0, y: -999, z: 0, r: 1, c: [0.5, 0.8, 1.6], power: 0 };
-  const du = dome.material.uniforms, fu = floor.material.uniforms;
+  const du = dome.material.uniforms;
+  /** Which of the world's three rounds is the Void's (air.js `clearRound`: 0 and 1 are the bosses' halls), and how far its edge is thinned beyond the wall (m: all of it behind the wall). */
+  const SLOT = 2, EDGE = 6;
+  /** The world taken out of it, so far (0 to 1), as ink takes paper; 0 gives it back. */
+  const unworld = (k) => air.clearRound(C.x, C.z, R * Math.max(size, 0.06), C.y + R * 1.05, k, SLOT, EDGE, k > 0 ? -1e4 : null);
   let phase = 'idle', brief = false, t = 0, clock = 0, down = false, halved = false, broken = false, epoch = 0;
-  let white = 0, shake = 0, fov = 0, grade = 0, within = 0, size = 0, ink = 0, crack = 0, sink = 0;
+  let white = 0, shake = 0, fov = 0, grade = 0, within = 0, size = 0, ink = 0, crack = 0, gone = false;
   const ease = (u) => { u = Math.max(0, Math.min(1, u)); return u * u * (3 - 2 * u); };
   // (what stands in it is lit coldly and little, through the dusk the domains share (air.js `uDuskMul`): its own part
   // is taken off again each frame before it is laid on, and only if no one else has changed it meanwhile)
@@ -261,7 +238,7 @@ export function createVoid({ air, world, fx, scene, camera, heard }) {
     sky.uVU.value.crossVectors(h, tmp.set(0, 1, 0)).normalize(); sky.uVV.value.crossVectors(sky.uVU.value, h).normalize();
   }
   function open(isBrief) {
-    phase = 'open'; brief = isBrief; t = 0; broken = false; crack = 0; sink = 0; halved = isBrief;
+    phase = 'open'; brief = isBrief; t = 0; broken = false; crack = 0; halved = isBrief;
     aimHole();
     white = 0.3; shake = 0.7; fov = -7; sky.uVThrow.value = 1; sky.uVAge.value = 0;
     du.uBias.value = 0.3;
@@ -283,8 +260,8 @@ export function createVoid({ air, world, fx, scene, camera, heard }) {
   /** Its light: cold, over its middle (no new object each frame). */
   function lightAt(y, r, power) { light.x = C.x; light.y = y; light.z = C.z; light.r = r; light.power = power; }
   function hide() {
-    dome.visible = false; floor.visible = false; light.power = 0; grade = 0; within = 0; size = 0; dusk(0);
-    if (U.uFlood.value.w > 0 && phase !== 'idle') U.uFlood.value.w = 0;
+    dome.visible = false; light.power = 0; grade = 0; within = 0; size = 0; dusk(0);
+    if (gone) { unworld(0); gone = false; }
   }
 
   const api = {
@@ -302,8 +279,8 @@ export function createVoid({ air, world, fx, scene, camera, heard }) {
     get white() { return white; }, get shake() { return shake; }, get fov() { return fov; }, get dark() { return 0; },
     /** How far whoever looks is in it and it is shut (0 to 1): the page drains what stands in it (page.js `shrine`). */
     get grade() { return grade; },
-    /** Its floor is there (the page puts in it what stands on it). */
-    get wet() { return phase !== 'idle' && phase !== 'call' && floor.visible; },
+    /** (it has no floor of water: nothing for the page to put what stands on it in) */
+    get wet() { return false; },
     get clock() { return clock; }, light,
     /** (the brief one was chosen: the spell waits half as long; said once) */
     get halved() { return halved; }, set halved(v) { halved = Boolean(v); },
@@ -318,12 +295,12 @@ export function createVoid({ air, world, fx, scene, camera, heard }) {
     cancel() { if (phase === 'call') open(false); },
     /** Broken from within, by one who has learned it (void-hold, Mahoraga): it falls now, from where he stands. */
     shatter(at) { if (phase === 'open' || phase === 'live') fallNow(at); },
-    clear() { phase = 'idle'; brief = false; broken = false; t = 0; white = 0; shake = 0; fov = 0; crack = 0; halved = false; sky.uVThrow.value = 0; U.uFlood.value.w = 0; dome.visible = false; floor.visible = false; light.power = 0; grade = 0; within = 0; size = 0; dusk(0); epoch++; },
+    clear() { phase = 'idle'; brief = false; broken = false; t = 0; white = 0; shake = 0; fov = 0; crack = 0; halved = false; sky.uVThrow.value = 0; if (gone) { unworld(0); gone = false; } dome.visible = false; light.power = 0; grade = 0; within = 0; size = 0; dusk(0); epoch++; },
     update(dt, realDt, eye, held = false) {
       if (held) { dt = 0; realDt = 0; }
       clock += realDt; sky.uVT.value = clock;
       white = Math.max(0, white - realDt * 1.6); shake = Math.max(0, shake - realDt * 1.8); fov += (0 - fov) * Math.min(1, realDt * 3);
-      if (phase === 'idle') { if (dome.visible || floor.visible) hide(); return; }
+      if (phase === 'idle') { if (dome.visible || gone) hide(); return; }
       t += realDt;
       if (phase === 'call') {
         // (the button's say: let go, the brief one; held on, the whole)
@@ -352,8 +329,7 @@ export function createVoid({ air, world, fx, scene, camera, heard }) {
       } else if (phase === 'fall') {
         const len = brief ? FALL_BRIEF : FALL;
         crack = Math.min(1, t / len); size = 1;
-        sink = ease((crack - 0.35) / 0.65) * 2;
-        if (crack >= 1) { phase = 'idle'; hide(); U.uFlood.value.w = 0; return; }
+        if (crack >= 1) { phase = 'idle'; hide(); return; }
       }
       const away = 1 - ease((crack - 0.3) / 0.6);
       within += ((eye.distanceTo(C) < R * size * 0.97 ? 1 : 0) - within) * Math.min(1, realDt * 8);
@@ -361,10 +337,10 @@ export function createVoid({ air, world, fx, scene, camera, heard }) {
       dusk(grade);
       dome.visible = true; dome.position.copy(C); dome.scale.setScalar(Math.max(0.5, R * size));
       du.uOn.value = on; du.uOpen.value = phase === 'open' ? openK : 1; du.uCrack.value = crack; du.uIn.value = eye.distanceTo(C) < R * size ? 1 : 0;
-      floor.visible = true; fu.uF.value.set(C.x, C.z, Math.min(0.995, size), R); fu.uSink.value = sink;
-      U.uFlood.value.set(C.x, C.z, R * size, away);
+      // (the world goes out of it as the dark comes in, and comes back through the cracks as it falls)
+      unworld(ink * away); gone = true;
       lightAt(C.y + 8, R * 1.5, 0.45 * away);
-      // (motes drifting about whoever looks, and a little pale smoke low on its floor)
+      // (motes drifting about whoever looks, and a little pale smoke low in it)
       if (phase === 'live' && dt > 0) {
         const n = 22 * realDt;
         for (let q = Math.floor(n) + (Math.random() < n % 1 ? 1 : 0); q > 0; q--) { const a = Math.random() * 6.283, r = 1.5 + 13 * Math.random(); fx.spawn({ kind: 3, x: eye.x + Math.cos(a) * r, y: eye.y - 1.5 + Math.random() * 4, z: eye.z + Math.sin(a) * r, vx: rnd(0.15), vy: 0.12 + 0.2 * Math.random(), vz: rnd(0.15), life: 2.5 + 1.5 * Math.random(), size: [0.05, 0.02], colour: Math.random() < 0.75 ? [0.6, 0.82, 1] : [1, 1, 1], alpha: 0.8 }); }

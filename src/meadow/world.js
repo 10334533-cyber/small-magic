@@ -805,6 +805,8 @@ export async function createWorld({ air, scene, say, turn, grade = null }) {
           return m;
         }
         void main() {
+          // (taken out of a domain's round with the land: the Unlimited Void, void.js)
+          ${CLEAR_ROUND ? 'if (uClearOn > 0.5 && clearGoneLand(vWorld)) discard;' : ''}
           vec2 xz = vWorld.xz;
           vec4 wh = texture2D(tHeight, mapUv(xz)); float depth = vWorld.y - wh.r;
           // (nor over land that was cut away far under it: scoop)
