@@ -1262,6 +1262,8 @@ function createShikigami({ air, world, ruin, fx, fire, scene, camera, walker, en
   // hands, until they cannot take him at all. Let go, he is thrown the way he was sent (`vel`, set by whoever
   // let him go, a moment after), or falls where he is.
   let seizedBy = null, seizedFor = 0, freedT = 0, seizedAs = 'ash', thrownAt = -99;
+  /** Thrown off his feet, he is not thrown again for so long (s), whatever strikes him. */
+  const THROW_REST = 3.2;
   // (another that he has in his left hand, lifted before his face: Sister Lize, who is where his hand is the while; and
   // which of the things he does are a blow that can be met)
   let clutched = null;
@@ -1375,7 +1377,16 @@ function createShikigami({ air, world, ruin, fx, fire, scene, camera, walker, en
     const briars = kind === 'briar' || kind === 'thicket';
     if (briars && (thrownAt > air.uniforms.uNow.value - 3.2 || dealt <= 150)) h = { ...h, lift: 0 };
     else if (briars && h.lift >= 7) thrownAt = air.uniforms.uNow.value;
-    if (h.lift && (kings || briars ? h.lift >= 7 && dealt > 150 : !rival || h.lift >= 7 && dealt > 65) && brace > 0.3 && !air2 && !aloft) leapTo(tmp3.copy(me.pos).addScaledVector(h.dir ?? fwd(), 4 + h.lift), 0.5 + 0.1 * h.lift, 'thrown');
+    // (And so with every other who is against him. Carmilla's claws, her needles and her lunge each lift a little, and
+    // each took him off his feet: against her he was thrown 28 times in 46 seconds and in the air for half of them,
+    // thrown again as he came down, so that he seemed to leap over and over ("regle le probleme des sauts en boucle sur
+    // mahoraga"). Of another's blows only the great ones throw him now, as of the king's; whoever plays' own throw him
+    // as they did, a gust's among them; and nothing throws him twice in a breath, `THROW_REST`, whoever it is.)
+    const theirs = others(h), great = h.lift >= 7 && dealt > 150, nowT = air.uniforms.uNow.value;
+    if (h.lift && (kings || briars ? great : rival ? h.lift >= 7 && dealt > 65 : theirs ? great : true) && brace > 0.3 && !air2 && !aloft && (briars || nowT - thrownAt > THROW_REST)) {
+      thrownAt = nowT;
+      leapTo(tmp3.copy(me.pos).addScaledVector(h.dir ?? fwd(), 4 + h.lift), 0.5 + 0.1 * h.lift, 'thrown');
+    }
     if (dealt > 30) say('hurt', { p: me.pos, kind, big: Math.min(1, dealt / 600) });
     // (what hurt him badly, and that he has not learned to stand against, rocks him)
     if (dealt > 240 && !unshaken && !march.on && adapt.level(kind) < 2 && (!act || !['leap', 'stagger', 'thrown', 'aerial'].includes(act.kind))) begin('stagger', { heavy: dealt > 700 });
