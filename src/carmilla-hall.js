@@ -99,6 +99,9 @@ const RING_CANDLES = 12, INNER_CANDLES = 6, LINKS = 70, LINK = 0.085;
 const CANDLES_A_LAMP = RING_CANDLES + INNER_CANDLES, FLAMES = BAYS + LAMPS.length * CANDLES_A_LAMP, NL = BAYS + LAMPS.length;
 // (who may stand on its floor at once, and leave a shadow: whoever plays, she, her dancers)
 const FEET = 48;
+// (whether its floor follows the land as it is while the land is being made level (true, rounds 1 to 5), or lies level from
+// the first (false): her file makes the land level at the film's first cut, before any board is seen)
+const HALL_FOLLOW_LAND = false;
 
 // ---- what its shaders share: noise, the wall as it is lit at any angle and height (the wall itself draws it, and the
 // floor throws back a soft likeness of it) ----
@@ -616,7 +619,9 @@ export function createHall({ scene, camera, fx = null, say = () => {}, shards = 
   function lay(C, y, real) {
     st.C.set(C.x, y, C.z); group.position.copy(st.C);
     const pos = fgeo.attributes.position;
-    for (let i = 0; i < pos.count; i++) aG[i] = real(C.x + pos.getX(i), C.z + pos.getZ(i));
+    // (laid level from the first: her file makes the land under it level at the film's first cut, before any board is
+    // seen, so the floor need not follow the land as it is (7,225 readings of the land in one frame at her words, gone))
+    if (HALL_FOLLOW_LAND) { for (let i = 0; i < pos.count; i++) aG[i] = real(C.x + pos.getX(i), C.z + pos.getZ(i)); } else aG.fill(y);
     fgeo.attributes.aG.needsUpdate = true;
   }
   function place(a0) {
@@ -788,7 +793,8 @@ export function createHall({ scene, camera, fx = null, say = () => {}, shards = 
     /** The highest the land comes under its floor about C (read at every point of the floor, as it will be laid). */
     landTop(C, real) {
       const pos = fgeo.attributes.position; let top = -1e9;
-      for (let i = 0; i < pos.count; i++) { const x = pos.getX(i), z = pos.getZ(i); if (x * x + z * z <= (FLOOR_R + 0.6) ** 2) top = Math.max(top, real(C.x + x, C.z + z)); }
+      // (every third point each way: 841 readings where there were 7,225; what lies between is within 0.75 m of one read)
+      for (let i = 0; i < pos.count; i++) { if ((i % (FN + 1)) % 3 || Math.floor(i / (FN + 1)) % 3) continue; const x = pos.getX(i), z = pos.getZ(i); if (x * x + z * z <= (FLOOR_R + 1.2) ** 2) top = Math.max(top, real(C.x + x, C.z + z)); }
       return top;
     },
     /** Where the floor begins to run from (her feet, from the hall's middle). */
