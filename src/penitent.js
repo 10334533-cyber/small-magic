@@ -264,7 +264,8 @@ export function createPenitent({ air, world, ruin, fx, fire, scene, camera, walk
   // (`dir`: the way the blow went, if it is a blow: the lines of the instant are drawn that way, and to that side
   // only (page.js). What only bursts, where he gathers himself or the briar comes out of him, is given none: its
   // lines go out every way, as they did.)
-  const instant = (at, long, k = 1, dir = null) => { if (foe !== you) { k *= clamp(1.5 - camera.position.distanceTo(at) / 36, 0, 1); if (k < 0.2) return; } held3.dir = dir; held3.at.copy(at); held3.left = Math.max(held3.left, long); held3.k = k; held3.flip = (held3.flip > 0 ? -1 : 1) * (1 + Math.floor(Math.random() * 6)); };
+  // (`wide`: how much ground it took, 0 a thrust to 1 all about: its figure's mane opens by it)
+  const instant = (at, long, k = 1, dir = null, wide = 0.3) => { if (foe !== you) { k *= clamp(1.5 - camera.position.distanceTo(at) / 36, 0, 1); if (k < 0.2) return; } held3.dir = dir; held3.wide = wide; held3.at.copy(at); held3.left = Math.max(held3.left, long); held3.k = k; held3.flip = (held3.flip > 0 ? -1 : 1) * (1 + Math.floor(Math.random() * 6)); };
 
   // ---- marks on the ground, before something comes down on it or up out of it: a round of it, or a ring; thorns drawn
   // round its edge, turning. While what it tells of still goes with them it is red, and goes with them; settled, it

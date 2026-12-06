@@ -1215,7 +1215,8 @@ export function createKing({ air, world, ruin, fx, fire, scene, camera, walker: 
   const ripple = (at, big = 0.5) => { const p = 0.45 + 0.55 * big; if (bent.t < bent.life && bent.p * (1 - bent.t / bent.life) > p) return; bent.at.copy(at); bent.r1 = 7 + 17 * big; bent.p = p; bent.t = 0; bent.life = 0.5 + 0.4 * big; };
   const shatter = (at, r, secs = 1.3, U = null, V2 = null) => { crackS.at.copy(at); crackS.r = r; crackS.t = 0; crackS.life = secs; crackS.U = U; crackS.V = V2; crackS.seed = Math.random() * 100; };
   const invert = (secs = 0.08) => { negFor = Math.max(negFor, secs); };
-  const instant = (at, long, k = 1, dir = null, wide = 0.35) => { held3.dir = dir; held3.wide = wide; held3.at.copy(at); held3.left = Math.max(held3.left, long); held3.k = k; held3.flip = (held3.flip > 0 ? -1 : 1) * (1 + Math.floor(Math.random() * 6)); };
+  // (against another, and far from whoever plays, it is not theirs to see: the picture is left as it is)
+  const instant = (at, long, k = 1, dir = null, wide = 0.35) => { if (foe !== you) { k *= clamp(1.5 - camera.position.distanceTo(at) / 36, 0, 1); if (k < 0.2) return; } held3.dir = dir; held3.wide = wide; held3.at.copy(at); held3.left = Math.max(held3.left, long); held3.k = k; held3.flip = (held3.flip > 0 ? -1 : 1) * (1 + Math.floor(Math.random() * 6)); };
   // ---- slits in the air: where his blade has gone through it, and over the lane of the Parting. In each, his night. ----
   const tearMat = () => new THREE.ShaderMaterial({
     transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms: { uK: { value: 0 }, uT: clock, uSeed: { value: Math.random() * 50 }, uCells: { value: new THREE.Vector2(13, 9) } },

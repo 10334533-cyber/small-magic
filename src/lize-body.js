@@ -120,7 +120,8 @@ function material(air, own) {
   c += uGlow * 0.75 * smoothstep(-0.08, 0.0, uGone * 1.2 - (n3 * 0.6 + n1 * 0.4)) * step(0.001, uGone) * 2.0;
   c = mix(c, glowCol * (2.3 + 0.4 * sin(uNow * 2.3)), glow);
   c = mix(c, vec3(1.0, 0.95, 0.86), uHit * 0.7);
-  gl_FragColor = vec4(air(c, vWorld), 1.0);`);
+  // (0.75: a figure's mark in the picture's alpha, by which the frames of an impact know her from what stands about her and fill her in: page.js inkWho)
+  gl_FragColor = vec4(air(c, vWorld), 0.75);`);
   };
   m.customProgramCacheKey = () => 'lize';
   return m;
@@ -134,7 +135,7 @@ function lineMaterial(air, own) {
     Object.assign(s.uniforms, own);
     s.vertexShader = 'uniform float uLine; varying vec3 vRest;\n' + s.vertexShader.replace('#include <begin_vertex>', 'vec3 transformed = position + normal * uLine; vRest = position;');
     s.fragmentShader = AIR + 'uniform float uGone; varying vec3 vRest;\n' + s.fragmentShader
-      .replace('#include <opaque_fragment>', 'if (uGone > 0.0 && uGone * 1.2 - (aNoise3(vRest * 11.0 - 3.0) * 0.6 + aNoise3(vRest * 31.0) * 0.4) > 0.0) discard;\n#include <opaque_fragment>');
+      .replace('#include <opaque_fragment>', 'if (uGone > 0.0 && uGone * 1.2 - (aNoise3(vRest * 11.0 - 3.0) * 0.6 + aNoise3(vRest * 31.0) * 0.4) > 0.0) discard;\n#include <opaque_fragment>\ngl_FragColor.a = 0.75;');
   };
   m.customProgramCacheKey = () => 'lize-line';
   return m;

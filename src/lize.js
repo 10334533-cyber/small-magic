@@ -926,7 +926,8 @@ export function createLize({ air, world, ruin, fx, fire, scene, camera, walker: 
   // (the instant held, in fire, as she draws: over the whole view, for a few hundredths of a second, again and again,
   // each sooner after the last; what the page draws it from. post.pyre, page.js)
   const held2 = { at: V(), k: 0, flip: 1, left: 0, next: 0 };
-  const instant = (at, long, k = 1, dir = null, wide = 0.35) => { held2.dir = dir; held2.wide = wide; held2.at.copy(at); held2.left = Math.max(held2.left, long); held2.k = k; held2.flip = (held2.flip > 0 ? -1 : 1) * (1 + Math.floor(Math.random() * 6)); };
+  // (against another, and far from whoever plays, it is not theirs to see: the picture is left as it is)
+  const instant = (at, long, k = 1, dir = null, wide = 0.35) => { if (player !== you) { k *= clamp(1.5 - camera.position.distanceTo(at) / 36, 0, 1); if (k < 0.2) return; } held2.dir = dir; held2.wide = wide; held2.at.copy(at); held2.left = Math.max(held2.left, long); held2.k = k; held2.flip = (held2.flip > 0 ? -1 : 1) * (1 + Math.floor(Math.random() * 6)); };
   // (the fuse that runs over the ground to where she comes: a line of sparks, its burning end bright)
   const fuse = { on: false, from: V(), to: V(), k: 0 };
 

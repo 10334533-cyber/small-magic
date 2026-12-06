@@ -8,6 +8,10 @@ import { SIGIL } from './sigil.js';
 
 /** The colours of an instant held (see `pyre`), when none are given: fire's, dark to light. */
 const PYRE_FIRE = [[0.44, 0.03, 0.0], [1.0, 0.42, 0.04], [1.0, 0.86, 0.32]];
+/** The drawings of an instant held (see `pyre`; `inkFrame` names them): a short one's and a long one's, each begun on paper or turned about; and how far through its while each gives way to the next. */
+const PYRE_RUNS = [[[1, 6], [2, 6]], [[1, 2, 6], [2, 1, 6]]], PYRE_ENDS = [[0.6, 1], [0.38, 0.7, 1]];
+/** How often an instant held is drawn at all: a lesser one's chance and a great one's (held a tenth of a second and more); and the least while between two that are (s). */
+const PYRE_ODDS = [0.3, 0.6], PYRE_GAP = 0.7;
 
 const QUAD = /* glsl */ `out vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }`;
 
@@ -17,11 +21,11 @@ export function createPage(renderer, samples = 4) {
   scene.depthTexture = new THREE.DepthTexture(size.x, size.y, THREE.UnsignedIntType);
   const print = new THREE.ShaderMaterial({
     glslVersion: THREE.GLSL3, depthTest: false, depthWrite: false,
-    uniforms: { uInkC: { value: new THREE.Vector4(0, 0, 0, 0) }, uClock: { value: 0 }, uInkB: { value: new THREE.Vector2(0, 0) }, uInkAt: { value: new THREE.Vector2(0.5, 0.5) }, uInkDir: { value: new THREE.Vector2(0, 0) }, uInkCol: { value: new THREE.Vector3(1, 0.1, 0.05) }, uSear: { value: new THREE.Vector4(0.5, 0.5, 0, 0) }, uSearB: { value: new THREE.Vector4(0, 0, 0, 0) }, uNova: { value: new THREE.Vector4(0, 0, 0, 0) }, uNovaAt: { value: new THREE.Vector3(0.5, 0.5, 0.1) }, uPyre: { value: new THREE.Vector4(0.5, 0.5, 0, 1) }, uPyreDir: { value: new THREE.Vector2(0, 0) }, uPyreWide: { value: 0.15 }, uInkWide: { value: 0.15 }, uPyreA: { value: new THREE.Vector3(0.44, 0.03, 0.0) }, uPyreB: { value: new THREE.Vector3(1.0, 0.42, 0.04) }, uPyreC: { value: new THREE.Vector3(1.0, 0.86, 0.32) }, uSky: { value: new THREE.Vector4() }, uSkyDir: { value: new THREE.Vector4() }, uSkyCrack: { value: new THREE.Vector4() }, uSkyCrO: { value: new THREE.Vector4() }, uSkyCrU: { value: new THREE.Vector4(1, 0, 0, 1) }, uSkyCrV: { value: new THREE.Vector4(0, 1, 0, 0) }, uSkyInvVP: { value: new THREE.Matrix4() }, uSkyCam: { value: new THREE.Vector3() }, uSkyFwd: { value: new THREE.Vector3(0, 0, -1) }, uSkyWd: { value: new THREE.Vector4(0, 1, 0, 1) }, uSkyWf: { value: new THREE.Vector3(1, 1, 0) }, uCloth: { value: new THREE.Vector4(0, 0, 0, 30) }, uClothB: { value: new THREE.Vector4() }, uClothFold: { value: new THREE.Vector4() }, uClothInvVP: { value: new THREE.Matrix4() }, uClothCam: { value: new THREE.Vector3() }, uSkyB: { value: new THREE.Vector4() }, uSkyPath: { value: Array.from({ length: 64 }, () => new THREE.Vector2()) }, uSkyPathW: { value: new Float32Array(64) }, uQuake: { value: new THREE.Vector4() }, uSkyZ: { value: new THREE.Vector4(1, 1, 1, 0) }, uSkyNF: { value: new THREE.Vector2(0.12, 1000) }, tDrawn: { value: scene.texture }, tDepth: { value: scene.depthTexture }, uSize: { value: size.clone() }, uSunUv: { value: new THREE.Vector3() }, uSunCol: { value: new THREE.Color('#fff0d2') }, uHeat: { value: 0 }, uShrine: { value: new THREE.Vector4() }, uShrineB: { value: new THREE.Vector3() }, uShrineCam: { value: new THREE.Vector3() }, uShrineInvVP: { value: new THREE.Matrix4() }, uShrineVP: { value: new THREE.Matrix4() }, uShrineNF: { value: new THREE.Vector2(0.1, 1000) }, uCutLine: { value: new THREE.Vector4() }, uCutFx: { value: new THREE.Vector4() }, uCutRing: { value: new THREE.Vector2() }, uCutDraw: { value: new THREE.Vector4() }, uCutWorld: { value: new THREE.Vector4() }, uCutWorldN: { value: new THREE.Vector4(0, 1, 0, 0) }, uCutInvVP: { value: new THREE.Matrix4() }, uCutCam: { value: new THREE.Vector3() }, uCutMid: { value: new THREE.Vector3(0, 0, 1) }, uCutDome: { value: new THREE.Vector2(0.5, 0.5) }, uCutStep: { value: new THREE.Vector4() }, tRunes: { value: null }, uDoom: { value: 0 }, uDoomWarm: { value: 0 }, uRewind: { value: 0 }, uWave: { value: 9 }, uInk: { value: 0 }, uWhite: { value: 0 }, uBlaze: { value: 0 }, uShock: { value: new THREE.Vector4(0.5, 0.5, 0, 0) }, uHole: { value: new THREE.Vector4(0.5, 0.5, 0, 0) }, uHoleB: { value: new THREE.Vector4(0, 0, 0, 0) }, uHoleC: { value: new THREE.Vector4(0.1, 1000, 1, 1) }, uDoomCol: { value: new THREE.Vector3(0.5, 0.06, 0.05) }, uDoomKeep: { value: 0.05 }, uCutPal: { value: 0 }, uCutMark: { value: new THREE.Vector4() }, uNeg: { value: 0 }, uDust: { value: new THREE.Vector4() }, uDustB: { value: new THREE.Vector4(10, 0, 0, 8) }, uDustCam: { value: new THREE.Vector3() }, uDustInvVP: { value: new THREE.Matrix4() }, uDustNF: { value: new THREE.Vector2(0.12, 6000) } },
+    uniforms: { uInkC: { value: new THREE.Vector4(0, 0, 0, 0) }, uClock: { value: 0 }, uInkB: { value: new THREE.Vector2(0, 0) }, uInkAt: { value: new THREE.Vector2(0.5, 0.5) }, uInkDir: { value: new THREE.Vector2(0, 0) }, uInkCol: { value: new THREE.Vector3(1, 0.1, 0.05) }, uSear: { value: new THREE.Vector4(0.5, 0.5, 0, 0) }, uSearB: { value: new THREE.Vector4(0, 0, 0, 0) }, uNova: { value: new THREE.Vector4(0, 0, 0, 0) }, uNovaAt: { value: new THREE.Vector3(0.5, 0.5, 0.1) }, uPyre: { value: new THREE.Vector4(0.5, 0.5, 0, 1) }, uPyreDir: { value: new THREE.Vector2(0, 0) }, uPyreWide: { value: 0.15 }, uInkWide: { value: 0.15 }, uInkD: { value: new THREE.Vector4(1, 1, 0.13, 0) }, uInkCol2: { value: new THREE.Vector3(1, 0.1, 0.05) }, uPyreK: { value: new THREE.Vector4(0, 0, 0, 0) }, uPyreS: { value: new THREE.Vector2(0.13, 0) }, uInkInvVP: { value: new THREE.Matrix4() }, uInkWho: { value: Array.from({ length: 4 }, () => new THREE.Vector4()) }, uInkWhoH: { value: new Float32Array(4) }, uInkLine: { value: 0 }, uPyreA: { value: new THREE.Vector3(0.44, 0.03, 0.0) }, uPyreB: { value: new THREE.Vector3(1.0, 0.42, 0.04) }, uPyreC: { value: new THREE.Vector3(1.0, 0.86, 0.32) }, uSky: { value: new THREE.Vector4() }, uSkyDir: { value: new THREE.Vector4() }, uSkyCrack: { value: new THREE.Vector4() }, uSkyCrO: { value: new THREE.Vector4() }, uSkyCrU: { value: new THREE.Vector4(1, 0, 0, 1) }, uSkyCrV: { value: new THREE.Vector4(0, 1, 0, 0) }, uSkyInvVP: { value: new THREE.Matrix4() }, uSkyCam: { value: new THREE.Vector3() }, uSkyFwd: { value: new THREE.Vector3(0, 0, -1) }, uSkyWd: { value: new THREE.Vector4(0, 1, 0, 1) }, uSkyWf: { value: new THREE.Vector3(1, 1, 0) }, uCloth: { value: new THREE.Vector4(0, 0, 0, 30) }, uClothB: { value: new THREE.Vector4() }, uClothFold: { value: new THREE.Vector4() }, uClothInvVP: { value: new THREE.Matrix4() }, uClothCam: { value: new THREE.Vector3() }, uSkyB: { value: new THREE.Vector4() }, uSkyPath: { value: Array.from({ length: 64 }, () => new THREE.Vector2()) }, uSkyPathW: { value: new Float32Array(64) }, uQuake: { value: new THREE.Vector4() }, uSkyZ: { value: new THREE.Vector4(1, 1, 1, 0) }, uSkyNF: { value: new THREE.Vector2(0.12, 1000) }, tDrawn: { value: scene.texture }, tDepth: { value: scene.depthTexture }, uSize: { value: size.clone() }, uSunUv: { value: new THREE.Vector3() }, uSunCol: { value: new THREE.Color('#fff0d2') }, uHeat: { value: 0 }, uShrine: { value: new THREE.Vector4() }, uShrineB: { value: new THREE.Vector3() }, uShrineCam: { value: new THREE.Vector3() }, uShrineInvVP: { value: new THREE.Matrix4() }, uShrineVP: { value: new THREE.Matrix4() }, uShrineNF: { value: new THREE.Vector2(0.1, 1000) }, uCutLine: { value: new THREE.Vector4() }, uCutFx: { value: new THREE.Vector4() }, uCutRing: { value: new THREE.Vector2() }, uCutDraw: { value: new THREE.Vector4() }, uCutWorld: { value: new THREE.Vector4() }, uCutWorldN: { value: new THREE.Vector4(0, 1, 0, 0) }, uCutInvVP: { value: new THREE.Matrix4() }, uCutCam: { value: new THREE.Vector3() }, uCutMid: { value: new THREE.Vector3(0, 0, 1) }, uCutDome: { value: new THREE.Vector2(0.5, 0.5) }, uCutStep: { value: new THREE.Vector4() }, tRunes: { value: null }, uDoom: { value: 0 }, uDoomWarm: { value: 0 }, uRewind: { value: 0 }, uWave: { value: 9 }, uInk: { value: 0 }, uWhite: { value: 0 }, uBlaze: { value: 0 }, uShock: { value: new THREE.Vector4(0.5, 0.5, 0, 0) }, uHole: { value: new THREE.Vector4(0.5, 0.5, 0, 0) }, uHoleB: { value: new THREE.Vector4(0, 0, 0, 0) }, uHoleC: { value: new THREE.Vector4(0.1, 1000, 1, 1) }, uDoomCol: { value: new THREE.Vector3(0.5, 0.06, 0.05) }, uDoomKeep: { value: 0.05 }, uCutPal: { value: 0 }, uCutMark: { value: new THREE.Vector4() }, uNeg: { value: 0 }, uDust: { value: new THREE.Vector4() }, uDustB: { value: new THREE.Vector4(10, 0, 0, 8) }, uDustCam: { value: new THREE.Vector3() }, uDustInvVP: { value: new THREE.Matrix4() }, uDustNF: { value: new THREE.Vector2(0.12, 6000) } },
     vertexShader: QUAD,
     fragmentShader: /* glsl */ `
       precision highp float;
-      uniform sampler2D tDrawn; uniform sampler2D tDepth; uniform vec4 uSear; uniform vec4 uSearB; uniform vec4 uNova; uniform vec3 uNovaAt; uniform vec2 uInkB; uniform vec4 uInkC; uniform float uClock; uniform vec2 uInkAt; uniform vec2 uInkDir; uniform vec3 uInkCol; uniform vec4 uPyre; uniform vec2 uPyreDir; uniform float uPyreWide; uniform float uInkWide; uniform vec3 uPyreA; uniform vec3 uPyreB; uniform vec3 uPyreC; uniform vec2 uSize; uniform vec3 uSunUv; uniform vec3 uSunCol; uniform float uHeat; uniform vec4 uShrine; uniform vec3 uShrineB; uniform vec3 uShrineCam; uniform mat4 uShrineInvVP; uniform mat4 uShrineVP; uniform vec2 uShrineNF; uniform vec4 uCutLine; uniform vec4 uCutFx; uniform vec2 uCutRing; uniform vec4 uCutDraw; uniform vec4 uCutWorld; uniform vec4 uCutWorldN; uniform mat4 uCutInvVP; uniform vec3 uCutCam; uniform vec3 uCutMid; uniform vec2 uCutDome; uniform vec4 uCutStep; uniform sampler2D tRunes; uniform float uDoom; uniform float uDoomWarm; uniform float uRewind; uniform float uWave; uniform float uInk; uniform float uWhite; uniform float uBlaze; uniform vec4 uShock; uniform vec4 uHole; uniform vec4 uHoleB; uniform vec4 uHoleC; uniform vec3 uDoomCol; uniform float uDoomKeep; uniform float uCutPal; uniform vec4 uCutMark; uniform float uNeg;
+      uniform sampler2D tDrawn; uniform sampler2D tDepth; uniform vec4 uSear; uniform vec4 uSearB; uniform vec4 uNova; uniform vec3 uNovaAt; uniform vec2 uInkB; uniform vec4 uInkC; uniform float uClock; uniform vec2 uInkAt; uniform vec2 uInkDir; uniform vec3 uInkCol; uniform vec4 uPyre; uniform vec2 uPyreDir; uniform float uPyreWide; uniform float uInkWide; uniform vec4 uInkD; uniform vec3 uInkCol2; uniform vec4 uPyreK; uniform vec2 uPyreS; uniform mat4 uInkInvVP; uniform vec4 uInkWho[4]; uniform float uInkWhoH[4]; uniform float uInkLine; uniform vec3 uPyreA; uniform vec3 uPyreB; uniform vec3 uPyreC; uniform vec2 uSize; uniform vec3 uSunUv; uniform vec3 uSunCol; uniform float uHeat; uniform vec4 uShrine; uniform vec3 uShrineB; uniform vec3 uShrineCam; uniform mat4 uShrineInvVP; uniform mat4 uShrineVP; uniform vec2 uShrineNF; uniform vec4 uCutLine; uniform vec4 uCutFx; uniform vec2 uCutRing; uniform vec4 uCutDraw; uniform vec4 uCutWorld; uniform vec4 uCutWorldN; uniform mat4 uCutInvVP; uniform vec3 uCutCam; uniform vec3 uCutMid; uniform vec2 uCutDome; uniform vec4 uCutStep; uniform sampler2D tRunes; uniform float uDoom; uniform float uDoomWarm; uniform float uRewind; uniform float uWave; uniform float uInk; uniform float uWhite; uniform float uBlaze; uniform vec4 uShock; uniform vec4 uHole; uniform vec4 uHoleB; uniform vec4 uHoleC; uniform vec3 uDoomCol; uniform float uDoomKeep; uniform float uCutPal; uniform vec4 uCutMark; uniform float uNeg;
       in vec2 vUv;
       layout(location = 0) out vec4 outC;
       // Sky Manipulation (sky.js): where the space before the eye is grabbed (x, y on the screen, how wide in heights of
@@ -35,32 +39,171 @@ export function createPage(renderer, samples = 4) {
       vec2 dustBall(vec3 o, vec3 d, float R) { float b = dot(o, d), h = b * b - dot(o, o) + R * R; if (h < 0.0) return vec2(1e9, -1e9); h = sqrt(h); return vec2(-b - h, -b + h); }
       float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
       float sn2(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y); }
-      // One drawing of an impact (see where it is used, below). st: which of the five (nought: the picture itself, as
-      // it is); seed: this drawing's own number; u: how far through its moment it is, 0 to 1, by which it moves (its
-      // spikes grow out, its lines of speed come in, its cracks run on, its blot spreads: so that no two frames of it
-      // are one picture; past 1.5: none of those, the drawing alone and still); run: the number of the whole run, by
-      // which how many spikes, lines and cracks there are is settled; ir, ia: how far from the place, and where round
-      // it; lum, edge: how light the picture is here, and whether its light changes sharply here; pic, col.
-      vec3 inkDraw(float st, float seed, float u, float run, float ir, float ia, float lum, float edge, vec3 pic, vec3 col) {
+      // The drawings of an impact (see where they are used, below), after a film of drawings' own: little on the
+      // sheet, and that little bold. A star of four points, as a pen makes a glint: 1 inside it. (p: from its
+      // middle; s: how long its points are)
+      float inkStar(vec2 p, float s) { p = abs(p) / s; return step(pow(p.x + 1e-4, 0.58) + pow(p.y + 1e-4, 0.58), 1.0); }
+      // (a needle: a stroke thin as a hair, a point at either end. p: from its middle, x along it; l, w: half its length and half its breadth)
+      float inkNeedle(vec2 p, float l, float w) { p = abs(p); return step(p.x / l + p.y / w, 1.0); }
+      // The world drawn out toward a place, as an eye thrown in at it through one frame smears it: how light, 0 to 1.
+      float inkPull(vec2 at, vec2 to, float far) {
+        float s = 0.0, j = hash(at * 913.0 + fract(uClock));
+        for (int i = 0; i < 6; i++) s += dot(textureLod(tDrawn, at + (to - at) * (0.05 + (float(i) + j) / 6.0 * far), 0.0).rgb, vec3(0.299, 0.587, 0.114));
+        s /= 6.0; return pow(s / (1.0 + s), 0.5);
+      }
+      // Whoever stands in the fight (main.js says where, each frame: uInkWho, feet and how far out they reach;
+      // uInkWhoH, how tall): whether what is seen at a point of the view is one of them, 1 or 0. A figure says that
+      // it is one by a mark in the picture's alpha (0.75: lize-body.js, mahoraga-body.js), and where that is, and
+      // what is seen there lies within reach of where one of them stands (found from how deep the picture is), it
+      // is them: so a wall behind them, or the ground, is never taken with them. One who bears no mark (the rival,
+      // the dummy: a height below nought) is found by the reach alone, narrow at the feet, the ground left out.
+      vec3 inkAt(vec2 at) { vec4 q = uInkInvVP * vec4(at * 2.0 - 1.0, textureLod(tDepth, at, 0.0).r * 2.0 - 1.0, 1.0); return q.xyz / q.w; }
+      float inkWho(vec2 at) {
+        if (uInkWho[0].w + uInkWho[1].w + uInkWho[2].w + uInkWho[3].w <= 0.0) return 0.0;
+        float mk = textureLod(tDrawn, at, 0.0).a, marked = step(0.68, mk) * step(mk, 0.92), k = 0.0, bare = 0.0; vec3 w = inkAt(at);
+        for (int i = 0; i < 4; i++) {
+          vec4 e = uInkWho[i]; float tall = uInkWhoH[i], up = w.y - e.y, h = up / max(abs(tall), 0.1), on = step(0.001, e.w), off = length(w.xz - e.xz);
+          if (tall > 0.0) k = max(k, on * marked * step(-0.5, up) * step(h, 1.7) * step(off, e.w * 1.7));
+          else bare = max(bare, on * step(0.1, up) * step(h, 1.35) * step(off, e.w * mix(0.3, 1.0, smoothstep(0.03, 0.4, h))) * (h < 0.5 ? 2.0 : 1.0));
+        }
+        if (bare > 0.5 && k < 0.5) {
+          vec3 wx = inkAt(at + vec2(1.5 / uSize.x, 0.0)) - w, wy = inkAt(at + vec2(0.0, 1.5 / uSize.y)) - w, n = cross(wx, wy);
+          float lies = step(0.72 * length(n), abs(n.y)) * step(dot(wx, wx) + dot(wy, wy), 0.09);
+          k = bare > 1.5 ? 1.0 - lies : 1.0;
+        }
+        return k;
+      }
+      // The figure of a blow, as one stroke of a loaded brush would put it down where it landed: a blot with a mane
+      // of claws thrown out the way the blow went (every way, for what bursts), each its own length and bent a
+      // little, drops shed past their points; and in the blot a head: a clear middle, a ring, and a band of short
+      // strokes round it, on the side the blow came from. p: from the place, in the figure's own lengths, x the way
+      // it went; one: whether it went a way at all; wide: how far round the mane opens (0: a thrust; 1: all about);
+      // run: the figure's own number, by which its claws are settled; det: this drawing's, by which its small things
+      // are; u: how far through its moment (its claws run out by it, each in its own time); torn: how ragged its
+      // edge (0: cut clean, as ink on paper is; 1: torn, as light is). Gives: x, inked; y, the head's clear places,
+      // cut out of it; z, how near its edge from outside (1 on it, 0 a way off: a glow is laid by it).
+      vec3 inkFig(vec2 p, float one, float wide, float run, float det, float u, float torn) {
+        float r = length(p), th = atan(p.y, p.x), open = max(wide, 1.0 - one); vec2 rn = p / max(r, 1e-4);
+        float fan = mix(0.75, 4.6, pow(min(open, 1.0), 1.6)), within = 1.0 - smoothstep(fan * 0.7, fan, abs(th));
+        float tw = th + (hash(vec2(run, 1.3)) - 0.5) * 0.4 * r + (sn2(rn * 1.7 + vec2(run, r * 0.9)) - 0.5) * 0.4;
+        float N = floor(mix(19.0, 10.0, smoothstep(0.0, 0.9, open)) + 3.0 * hash(vec2(run, 2.0)));
+        float sa = tw / 6.2831853 * N + hash(vec2(run, 3.0)), id = floor(sa), f = abs(fract(sa) - 0.5) * 2.0;
+        float h1 = hash(vec2(id, run)), h2 = hash(vec2(id, run + 5.0));
+        float len = (0.35 + 1.7 * h1 * h1) * (0.45 + 0.55 * smoothstep(h2 * 0.4, h2 * 0.4 + 0.6, u));
+        float body = mix(0.5, 0.8, within * one) + 0.14 * (sn2(rn * 1.3 + run) - 0.5);
+        float R = body + len * within * pow(1.0 - f, 0.9 + 1.1 * h2);
+        float R0 = R; R = max(R + torn * ((sn2(p * 7.0 + det) - 0.5) * 0.12 + (sn2(rn * 8.0 + vec2(det, r * 2.0)) - 0.5) * 0.3) * (0.3 + min(r, 2.5)), 0.05);
+        float ink = step(r, R);
+        float rho = body + len * within * 1.1 + 0.12 + 0.3 * u * h1;
+        ink = max(ink, step(length(vec2(r - rho, f * 3.1416 * r / N)), 0.018 + 0.035 * h2) * step(0.5, h2) * step(0.3, within));
+        float back = mix(1.0, smoothstep(0.6, 1.5, abs(th)), one * (1.0 - smoothstep(0.55, 0.95, wide)));
+        float core = step(r, 0.095 + 0.03 * sn2(rn * 2.0 + det));
+        float ring = step(abs(r - 0.185), 0.022) * back;
+        float ha = th / 6.2831853 * 36.0 + det, hh = hash(vec2(floor(ha), det));
+        float bars = step(abs(fract(ha) - 0.5), 0.16 + 0.14 * hh) * step(0.228, r) * step(r, 0.28 + 0.16 * hh) * back * step(0.18, hh);
+        return vec3(ink, max(core, max(ring, bars)), 1.0 - smoothstep(R0, R0 * 1.4 + 0.14, r));
+      }
+      // A cut, as one stroke of a loaded brush lays it across the sheet (the Cleave's figure, where a blow has the one
+      // above): pointed at both ends, thick and thin as the hand pressed, its edge a little torn, the hairs of the
+      // brush parting toward its ends, and splinters thrown off it to one side and the other. p: from its middle, in
+      // the figure's lengths, x along it; span: half its length; u: how far through its moment (it swells by it);
+      // the rest, and what it gives, as inkFig.
+      vec3 inkStroke(vec2 p, float span, float run, float det, float u, float torn) {
+        float x = p.x / span, tap = pow(max(1.0 - x * x, 0.0), 0.55);
+        float w = (0.07 + 0.11 * u) * tap * (0.5 + 1.0 * sn2(vec2(p.x * 1.3 + run, 3.0)));
+        float y = p.y + (sn2(vec2(p.x * 9.0, det)) - 0.5) * 0.05 * tap + torn * (sn2(p * 9.0 + det) - 0.5) * 0.14 * tap, ay = abs(y);
+        float ink = step(ay, w) * step(0.001, tap) * (1.0 - step(0.72, sn2(vec2(p.x * 4.0 + 3.0, p.y * 60.0 + run))) * smoothstep(0.5, 1.0, abs(x)));
+        float sc = p.x / 0.3 + run, sid = floor(sc), sh = hash(vec2(sid, run)), sl = (0.2 + 1.1 * sh * sh) * (0.35 + 0.65 * u) * tap;
+        ink = max(ink, step(0.5, sh) * step(abs(fract(sc) - 0.5) * 2.0, 0.42 * max(1.0 - (ay - w) / max(sl, 0.01), 0.0)) * step(w, ay) * step(0.0, y * (hash(vec2(sid, det + 2.0)) - 0.5)));
+        return vec3(ink, 0.0, (1.0 - smoothstep(w, w * 1.5 + 0.16, ay)) * step(0.001, tap));
+      }
+      // One drawing of an impact. st: which (nought: the picture itself, as it is): (1) paper: the sheet all but
+      // bare, what is there a pale wash and a pencil's line, and the blow's figure on it in black; (2) the same
+      // turned about: the dark, the world drawn out toward the place as the eye is thrown in at it, the figure
+      // greater, in light, torn, the blow's colour a glow about it; (3) the world in grey, a burst of light on the
+      // place with strokes of speed and a black cross through it; (4) paper again: a black ball with a star of four
+      // points in it, and needles; (5) before any of them, over the game's own picture: the ground the blow takes,
+      // lit, white and then its colour, its claws in it; (6) after them, the game's own picture coming back: the
+      // colour as a jagged burst going out in pieces, a ball of light thinning, a cross of light, stars black and
+      // white; (7, 8) what is there in white with black line and the same turned about, still (time, stopped).
+      // seed: this drawing's own number; u: how far through its moment it is, 0 to 1, by which all of it moves (so
+      // that no two frames of it are one picture); run: its figure's number; q: from the place; dir, wide: the way
+      // the blow went on the view (none: it burst), and how wide; S: the figure's size, in heights of the view;
+      // back: how far behind the place whoever struck stands, in the figure's lengths (the lit ground begins there);
+      // line: for a cut, half its length in the figure's lengths (its figure is then the stroke, inkStroke; nought: a blow); lum,
+      // edge: how light the picture is here, and whether its light changes sharply here; bl: the world drawn out
+      // (inkPull); who: whether one of those who fight is seen here (inkWho): they are filled in, ink on the sheet
+      // and light on the dark, and where the blow's figure lies over them the two change places; pic; paper, ink,
+      // col, col2: the sheet, the ink, the blow's colour and its second.
+      vec3 inkDraw(float st, float seed, float u, float run, vec2 q, vec2 dir, float wide, float S, float back, float line, float lum, float edge, float bl, float who, vec3 pic, vec3 paper, vec3 ink, vec3 col, vec3 col2) {
         if (st < 0.5) return pic;
-        float turn = ia + 0.012 * u * (hash(vec2(seed, 4.0)) - 0.5);
-        float sN = 30.0 + floor(30.0 * hash(vec2(run, 1.0))), sa = turn * sN + seed * 7.0, slen = (0.07 + 0.72 * pow(hash(vec2(floor(sa), seed)), 2.0)) * (0.3 + 0.95 * min(u, 1.0));
-        float spike = step(abs(fract(sa) - 0.5), 0.5 * (1.0 - ir / slen)) * step(ir, slen);
-        float wN = 44.0 + floor(40.0 * hash(vec2(run, 2.0))), wa = turn * wN + seed * 3.0, wh = hash(vec2(floor(wa), seed + 5.0));
-        float wedge = step(0.42, wh) * step(abs(fract(wa) - 0.5), 0.5 * smoothstep(mix(0.85, 0.1, min(u, 1.0)) + 0.5 * hash(vec2(floor(wa), seed + 9.0)), 1.15, ir) * (0.5 + 0.5 * wh));
-        float ja = ia + (sn2(vec2(ir * 11.0, seed * 13.0)) - 0.5) * 0.09 + (sn2(vec2(ir * 37.0, seed * 5.0)) - 0.5) * 0.025;
-        float cN = 5.0 + floor(5.0 * hash(vec2(run, 3.0))), ca = ja * cN + seed, ch = hash(vec2(floor(ca), seed + 2.0)), ca2 = ja * (cN * 2.0 + 3.0) + seed * 2.0, grown = (0.2 + 1.2 * ch) * smoothstep(0.0, 0.7, u);
-        float crack = step(abs(fract(ca) - 0.5), (0.02 + 0.035 * ch) / (0.25 + ir * 2.2)) * step(ir, grown);
-        crack = max(crack, step(abs(fract(ca2) - 0.5), 0.012 / (0.2 + ir)) * step(0.22 + 0.3 * ch, ir) * step(ir, grown) * step(0.5, hash(vec2(floor(ca2), seed))));
-        float blot = 1.0 - smoothstep(0.0, 0.012, ir - (0.025 + 0.03 * min(u, 1.0) + 0.03 * sn2(vec2(ia * 40.0, seed * 3.0))));
-        if (u > 1.5) { spike = 0.0; wedge = 0.0; blot = 0.0; }
-        vec3 d;
-        if (st < 1.5) { float k = max(max(spike, blot), edge * step(0.18, lum)); d = vec3(k) + col * exp(-ir * 5.5) * 0.9 * (1.0 - k); }
-        else if (st < 2.5) d = vec3(1.0 - max(max(wedge, edge), 1.0 - smoothstep(0.2, 0.24, lum)));
-        else if (st < 3.5) { d = col * (0.55 + 0.6 * smoothstep(0.4, 0.45, lum)) * smoothstep(0.1, 0.14, lum) * (1.0 - 0.55 * smoothstep(0.25, 0.9, ir)); d = mix(d, vec3(0.0), max(max(crack, blot), edge * 0.8)); d += vec3(1.0) * spike * step(ir, 0.17); }
-        else if (st < 4.5) { d = vec3(smoothstep(0.3, 0.34, lum) * (1.0 - edge)); d = mix(d, col * 1.4, smoothstep(0.8, 0.84, lum) * 0.85); d = max(d, vec3(spike * step(ir, 0.14))); }
-        else d = vec3(1.0 - max(smoothstep(0.34, 0.38, lum) * (1.0 - edge), max(spike, wedge * step(0.5, ir))));
-        return d;
+        if (st > 6.5) { if (st < 7.5) { vec3 t = vec3(smoothstep(0.3, 0.34, lum) * (1.0 - edge)); return mix(t, col * 1.4, smoothstep(0.8, 0.84, lum) * 0.85); } return vec3(1.0 - smoothstep(0.34, 0.38, lum) * (1.0 - edge)); }
+        float one = step(0.25, dot(dir, dir)), uu = min(u, 1.0); vec2 e = one > 0.5 ? dir : vec2(1.0, 0.0);
+        vec2 p = vec2(dot(q, e), dot(q, vec2(-e.y, e.x))) / S; float pr = length(p);
+        // (glints about the place, three, each coming and going in its own time)
+        float stars = 0.0;
+        for (int i = 0; i < 3; i++) { float fi = float(i); vec2 sp = (vec2(hash(vec2(seed, 20.0 + fi)), hash(vec2(seed, 30.0 + fi))) - 0.5) * vec2(3.4, 2.3) + vec2(0.5, 0.0); stars = max(stars, inkStar(p - sp, (0.1 + 0.2 * hash(vec2(seed, 40.0 + fi))) * (0.35 + 0.65 * sin(3.1416 * clamp(uu * 1.25 - 0.2 * fi + 0.15, 0.0, 1.0))))); }
+        // (the sheet: the world's darks a pale wash on it, its edges a pencil's line)
+        vec3 sheet = paper * (1.0 - 0.2 * (1.0 - smoothstep(0.08, 0.4, lum))); sheet = mix(sheet, mix(paper, ink, 0.5), edge * edge * 0.5);
+        if (st < 1.5) {
+          vec3 f = line > 0.0 ? inkStroke(p, line, run, seed, uu, 0.0) : inkFig(p / (0.8 + 0.34 * uu), one, wide, run, seed, uu, 0.0);
+          vec3 d = mix(sheet, ink, abs(who - max(f.x * (1.0 - f.y), stars)));
+          return mix(d, col, step(pr, 0.045) * 0.9 * step(line, 0.0));
+        }
+        if (st < 2.5) {
+          vec3 f = line > 0.0 ? inkStroke(p, line, run, seed, 1.3 + 0.9 * uu, 1.0) : inkFig(p / (1.05 + 0.5 * uu), one, wide, run, seed, 1.0, 1.0);
+          vec3 d = mix(ink, paper, 0.05 + 0.5 * bl);
+          d += col * f.z * (1.0 - f.x) * 0.6;
+          return mix(d, paper, abs(who - max(f.x, stars)));
+        }
+        if (st < 3.5) {
+          vec3 d = mix(ink, paper, lum * 0.62 * (1.0 - who));
+          vec3 f = inkFig(p / (0.5 + 0.22 * uu), 0.0, 1.0, run + 3.0, seed, 1.0, 0.7);
+          // (strokes of speed: few and broad, in from the edge of the view toward the place, along the way it went)
+          float th = atan(p.y, p.x), wa = th / 6.2831853 * 26.0 + seed, wh = hash(vec2(floor(wa), seed + 5.0));
+          float along = one > 0.5 ? smoothstep(0.55, 0.9, abs(cos(th))) : 1.0;
+          float speed = step(0.6, wh) * along * step(abs(fract(wa) - 0.5), 0.3 * smoothstep(mix(3.0, 1.5, uu) + 1.6 * wh, 9.0, pr) * (0.4 + 0.6 * wh));
+          float lines = max(inkNeedle(p, 2.4 + 1.6 * uu, 0.03), max(inkNeedle(p - vec2(0.5, 0.22), 1.3 + uu, 0.016), inkNeedle(p + vec2(0.7, 0.17), 1.0 + uu, 0.012)));
+          d = mix(d, paper, max(max(f.x, lines), speed));
+          d += col * f.z * (1.0 - f.x) * 0.35;
+          return mix(d, ink, max(inkNeedle(p, 0.9, 0.014), inkNeedle(p.yx, 1.25, 0.014)));
+        }
+        if (st < 4.5) {
+          float ball = step(pr, 0.33 * (1.0 - 0.3 * uu) + 0.1 * (sn2(p / max(pr, 1e-4) * 4.0 + seed) - 0.3));
+          float lines = max(inkNeedle(p - vec2(0.0, 0.05), 2.6 - uu, 0.022), max(inkNeedle(p - vec2(0.3, -0.19), 1.5 - 0.5 * uu, 0.012), inkNeedle(p + vec2(0.4, -0.27), 1.0, 0.01)));
+          return mix(sheet, ink, abs(who - max(max(ball * (1.0 - inkStar(p, 0.3 * (0.55 + 0.45 * sin(3.1416 * uu)))), lines), stars)));
+        }
+        if (st < 5.5) {
+          // (the ground it takes: from whoever struck, where it is narrow, up to the place, its front round and running out; all about, for what bursts)
+          float hot = 1.0 - smoothstep(0.05, 0.5, uu), cx = mix(-min(back, 1.7), 0.35, smoothstep(0.0, 0.62, uu));
+          // (a cut's: a band of light along it, running from its one end to its other)
+          if (line > 0.0) {
+            float lx = p.x / line, ltap = pow(max(1.0 - lx * lx, 0.0), 0.5), lw = (0.3 + 0.5 * hot) * ltap * (0.6 + 0.8 * sn2(vec2(p.x * 1.5 + seed, 7.0)));
+            float lon = step(lx, mix(-1.0, 1.05, smoothstep(0.0, 0.6, uu))) * step(0.001, ltap), band = step(abs(p.y), lw) * lon, heart = step(abs(p.y), lw * 0.4) * lon;
+            vec3 lc = mix(mix(col, vec3(1.0), 0.12), vec3(1.0), max(hot, heart));
+            return mix(mix(pic, lc, band * mix(0.6, 0.96, max(hot, heart)) * smoothstep(0.0, 0.12, uu)), vec3(1.0), stars * (1.0 - hot));
+          }
+          vec2 pn = p + (vec2(sn2(p * 3.0 + seed), sn2(p * 3.0 + seed + 9.0)) - 0.5) * 0.22;
+          float bta = atan(pn.y, pn.x) / 6.2831853 * 9.0 + seed, brr = 2.1 * smoothstep(0.0, 0.7, uu) * (0.45 + 0.75 * (1.0 - abs(fract(bta) - 0.5) * 2.0) * (0.4 + 0.6 * hash(vec2(floor(bta), seed))));
+          float lit = one > 0.5 ? (pn.x < cx ? step(abs(pn.y), 0.62 * max(1.0 - 0.85 * (cx - pn.x) / back, 0.1)) : step(length(pn - vec2(cx, 0.0)), 0.62)) * (1.0 - smoothstep(0.55 * back, back, cx - p.x)) : step(length(pn), brr);
+          vec2 pin = one > 0.5 ? vec2(cx + (pn.x - cx) * 1.12 + 0.07, pn.y * 1.16) : pn * 1.1;
+          float lip = lit * (1.0 - (one > 0.5 ? (pin.x < cx ? step(abs(pin.y), 0.62 * max(1.0 - 0.85 * (cx - pin.x) / back, 0.1)) : step(length(pin - vec2(cx, 0.0)), 0.62)) : step(length(pin), brr)));
+          vec3 fc = mix(mix(col, vec3(1.0), 0.12), vec3(1.0), max(hot, lip * 0.85));
+          // (its claws, in the colour's second: a few strokes trailing back from its front, each its own length and bent a little; a burst of them, for what bursts)
+          float xb = cx - p.x + 0.4, yc = p.y / 0.27 + seed, sh = hash(vec2(floor(yc), run));
+          float claws = one > 0.5 ? step(abs(fract(yc) - 0.5 + 0.13 * sin(xb * 2.2 + sh * 6.2831853)), 0.42 * smoothstep(0.0, 0.3, xb) * max(1.0 - xb / (0.8 + 2.0 * sh), 0.0)) * step(abs(p.y), 0.62) : inkFig(p / 1.05, 0.0, 1.0, run, seed, uu, 0.0).x;
+          fc = mix(fc, col2, claws * (1.0 - hot) * (1.0 - lip) * 0.9);
+          vec3 d = mix(pic, fc, lit * max(mix(0.5, 0.96, hot), max(lip, claws * 0.9)) * smoothstep(0.0, 0.12, uu));
+          return mix(d, vec3(1.0), max(inkStar(p - vec2(one > 0.5 ? cx + 0.45 : 0.0, 0.0), 0.5 * (1.0 - hot)), stars * (1.0 - hot)));
+        }
+        // (and back to the game: all of this is nothing by the end of its moment)
+        float gone = 1.0 - uu;
+        vec3 f = line > 0.0 ? inkStroke(p, line, run, seed, 0.6 + uu, 0.6) : inkFig(p / (0.55 + 0.5 * uu), one, max(wide, 0.7), run + 5.0, seed, 1.0, 0.5);
+        vec3 d = mix(pic, col, f.x * step(sn2(p * 5.0 + seed) * 0.9 + 0.1, gone * 1.25) * min(1.0, gone * 1.6) * 0.9);
+        d = mix(d, vec3(1.0), (1.0 - smoothstep(0.3, 0.36, pr / (1.0 + 0.9 * uu))) * gone * gone * 0.85 * step(line, 0.0));
+        d = mix(d, vec3(1.0), max(max(inkNeedle(p, 0.2 + 3.0 * gone, 0.018 * gone + 0.002), inkNeedle(p.yx, 0.15 + 2.0 * gone, 0.016 * gone + 0.002)), stars) * step(0.04, gone));
+        vec2 bs = (vec2(hash(vec2(seed, 51.0)), hash(vec2(seed, 52.0))) - 0.5) * vec2(2.6, 1.6);
+        return mix(d, ink, max(inkStar(p - bs, 0.26 * gone), inkStar(p + bs * 0.8 + vec2(0.3, 0.2), 0.17 * gone)) * step(0.04, gone));
       }
       ${SIGIL}
       // The rim of the game's own circle, as every spell writes it (sigil.js): its two rings with the marks of a dial
@@ -603,61 +746,56 @@ export function createPage(renderer, samples = 4) {
         // a little more depth in the darks, and the corners eased
         c = mix(c, c * c * (3.0 - 2.0 * c), 0.22);
         // The instant it lands: drawn in ink, as a film of drawings has its impact frames, and moving all through, as
-        // the world-cutting slash's does: the game is not held for it. A run of drawings of five kinds (inkDraw, above;
-        // main.js, inkFrames, says which and in what order, by chance each time): (1) black, a burst of white spikes
-        // from the place and what is lit in white line; (2) white, lines of speed in black from the edge of the view in
-        // toward the place, what is dark in black; (3) the blow's own colour and black, jagged cracks out from the
-        // place and a blot where it landed; (4) what is there in white with black line on black, its brightest in the
-        // colour; (5) the same turned about. Each moves for as long as it is up, and the next comes in over it from
-        // the place outward, a ragged front with a line of light on it: so the first comes in over the game, and the
-        // last gives way to it. (uInk: the one that is up, nought the game's own picture; uInkC: the one coming in,
-        // how far in it is, how far through its moment the one that is up is, and the run's own number; uInkB: this
-        // drawing's number, and how far through its moment the one coming in is; uInkAt: the place; uInkCol.)
-        if (uInk != 0.0 || uInkC.y > 0.0) {
-          vec2 iq = (vUv - uInkAt) * asp0; float ir = length(iq), ia = atan(iq.y, iq.x) / 6.2831853 + 0.5;
-          // (given the way the blow went (uInkDir): its spikes and lines are not about the place but all along that way,
-          // side by side, the place a little behind where they begin)
-          if (dot(uInkDir, uInkDir) > 0.25) { float ifar = mix(4.0, 0.14, uInkWide); vec2 iq2 = iq + uInkDir * ifar; float ial = length(iq2) - ifar, iac = atan(dot(iq2, vec2(-uInkDir.y, uInkDir.x)), dot(iq2, uInkDir)) * ifar; ir = max(ial + 0.1, 0.0) + abs(iac) * 0.3 + max(-ial - 0.1, 0.0) * 1.3; ia = fract(iac * 0.6 + 0.5); }
-          float lum = dot(c, vec3(0.299, 0.587, 0.114));
+        // the world-cutting slash's does: the game is not held for it. A run of drawings (inkDraw, above; main.js,
+        // inkFrames, says which and in what order): the ground the blow takes lit in its colour, over the game's own
+        // picture; then the sheet all but bare with the blow's one figure on it in black, and the same turned about
+        // with the world drawn out toward the place, by turns; a grey one with a cross through the place; a black
+        // ball with a star in it; and the game's own picture back, under a burst of the colour that goes out in
+        // pieces. Each moves for as long as it is up, and the next comes in over it from the place outward, a ragged
+        // front with a line of light on it: so the first comes in over the game, and the last gives way to it.
+        // (uInk: the one that is up, nought the game's own picture; uInkC: the one coming in, how far in it is, how
+        // far through its moment the one that is up is; uInkB: this drawing's number, and how far through its moment
+        // the one coming in is; uInkD: the figure of each, its size, and how far behind the place whoever struck stands; uInkAt: the place; uInkCol, uInkCol2.)
+        bool inkOn = uInk != 0.0 || uInkC.y > 0.0; float iLum = 0.0, iEdge = 0.0, iWho = 0.0;
+        if (inkOn || uPyre.z > 0.0) {
+          iLum = dot(c, vec3(0.299, 0.587, 0.114));
           vec2 ipx = 1.6 / uSize;
           vec3 ex = textureLod(tDrawn, at + vec2(ipx.x, 0.0), 0.0).rgb - textureLod(tDrawn, at - vec2(ipx.x, 0.0), 0.0).rgb;
           vec3 ey = textureLod(tDrawn, at + vec2(0.0, ipx.y), 0.0).rgb - textureLod(tDrawn, at - vec2(0.0, ipx.y), 0.0).rgb;
-          float edge = smoothstep(0.35, 0.95, (length(ex) + length(ey)) / (dot(textureLod(tDrawn, at, 0.0).rgb, vec3(0.333)) + 0.06));
-          vec3 up = inkDraw(uInk, uInkB.x, uInkC.z, uInkC.w, ir, ia, lum, edge, c, uInkCol);
+          iWho = inkWho(at);
+          iEdge = smoothstep(0.35, 0.95, (length(ex) + length(ey)) / (dot(textureLod(tDrawn, at, 0.0).rgb, vec3(0.333)) + 0.06));
+        }
+        if (inkOn) {
+          vec2 iq = (vUv - uInkAt) * asp0; float ir = length(iq), ia = atan(iq.y, iq.x) / 6.2831853 + 0.5;
+          // (given the way the blow went (uInkDir): the next drawing comes in not from about the place but along that
+          // way, from a little behind it)
+          if (dot(uInkDir, uInkDir) > 0.25) { float ifar = mix(4.0, 0.14, uInkWide); vec2 iq2 = iq + uInkDir * ifar; float ial = length(iq2) - ifar, iac = atan(dot(iq2, vec2(-uInkDir.y, uInkDir.x)), dot(iq2, uInkDir)) * ifar; ir = max(ial + 0.1, 0.0) + abs(iac) * 0.3 + max(-ial - 0.1, 0.0) * 1.3; ia = fract(iac * 0.6 + 0.5); }
+          float ibl = (abs(uInk - 2.0) < 0.5 || abs(uInkC.x - 2.0) < 0.5) ? inkPull(at, uInkAt, 0.3) : 0.0;
+          vec3 ipap = vec3(0.94, 0.925, 0.89), iblk = vec3(0.016, 0.014, 0.02);
+          vec3 up = inkDraw(uInk, uInkB.x, uInkC.z, uInkD.x, iq, uInkDir, uInkWide, uInkD.z, uInkD.w, uInkLine, iLum, iEdge, ibl, iWho, c, ipap, iblk, uInkCol, uInkCol2);
           if (uInkC.y > 0.0) {
-            vec3 next = inkDraw(uInkC.x, uInkB.x + 7.31, uInkB.y, uInkC.w, ir, ia, lum, edge, c, uInkCol);
-            float front = uInkC.y * 1.6 - 0.1 + (sn2(vec2(ia * 26.0, uInkB.x)) - 0.5) * 0.18;
+            vec3 next = inkDraw(uInkC.x, uInkB.x + 7.31, uInkB.y, uInkD.y, iq, uInkDir, uInkWide, uInkD.z, uInkD.w, uInkLine, iLum, iEdge, ibl, iWho, c, ipap, iblk, uInkCol, uInkCol2);
+            float ifa = ia * 22.0 + uInkB.x, front = uInkC.y * 1.95 - 0.12 + (1.0 - abs(fract(ifa) - 0.5) * 2.0) * hash(vec2(floor(ifa), uInkB.x)) * 0.4 * (0.25 + uInkC.y);
             up = mix(up, next, step(ir, front));
             up = mix(up, vec3(1.0), (1.0 - smoothstep(0.0, 0.009, abs(ir - front))) * step(0.03, uInkC.y) * step(uInkC.y, 0.97) * 0.9);
           }
           c = up;
         } else c = mix(c, vec3(1.0, 0.97, 0.9), uWhite);
-        // Sister Lize's arrow, as it is drawn (lize.js): the instant held, in fire. What is dark in the view is black
-        // going to a deep red, what is light is orange going to white; a cross of light through where the arrow's
-        // head is, rays out from there, and stars. (uPyre: where on the view; how much; which way about, and which.)
+        // An instant held by one of the four (lize.js, king.js, penitent.js, carmilla.js, their frame): the same
+        // drawings, in whoever's three colours it is: the sheet their palest, the ink their darkest, the colour
+        // between them. (uPyre: where on the view; how much; its number. uPyreK: the drawing that is up, the one
+        // coming in, how far in, how far through its moment. uPyreS: the figure's size, and how far through its
+        // moment the one coming in is.)
         if (uPyre.z > 0.0) {
-          vec2 pd = (vUv - uPyre.xy) * asp0; float pl = length(pd);
-          float pk = smoothstep(0.2, 0.5, dot(c, vec3(0.299, 0.587, 0.114)));
-          // (given a way, its lines all come from one point behind the place: far behind, for a narrow blow, and they go side
-          // by side; close behind, for one that takes in much ground (uPyreWide), and they open out from it as a fan)
-          float pone = step(0.25, dot(uPyreDir, uPyreDir)), pfar = mix(4.0, 0.14, uPyreWide); vec2 pd2 = pd + uPyreDir * pfar;
-          float pang = atan(dot(pd2, vec2(-uPyreDir.y, uPyreDir.x)), dot(pd2, uPyreDir)), palong = length(pd2) - pfar, pacross = pang * pfar;
-          // (its rays: out from the place every way; or, where it is given a way (uPyreDir), all of them that way and to that side only, as a thing spurts)
-          float pcell = pone > 0.5 ? floor(pacross * 70.0) : floor(atan(pd.y, pd.x) * 56.0), pout = pone > 0.5 ? palong : pl;
-          // (held, it is not one picture: its rays run out from the place and draw back, each in its own time, and its stars come and go)
-          float pray = (pone > 0.5 ? step(abs(pang), mix(1.45, 3.2, smoothstep(0.5, 0.95, uPyreWide))) : 1.0) * step(0.68, hash(vec2(pcell, 5.0 + floor(abs(uPyre.w))))) * smoothstep(0.14, 0.3, pout - 0.2 * hash(vec2(pcell, 11.0)) + 0.14 * sin(uClock * 31.0 + hash(vec2(pcell, 2.0)) * 6.2831853));
-          pk = mix(pk, 1.0 - pk, pray * 0.85);
-          if (uPyre.w < 0.0) pk = 1.0 - pk;
-          float pcross = pone > 0.5 ? exp(-abs(pacross) * 70.0) * exp(-max(palong, 0.0) * 1.3) * step(-0.03, palong) : exp(-abs(pd.y) * 70.0) * exp(-abs(pd.x) * 1.5) + exp(-abs(pd.x) * 70.0) * exp(-abs(pd.y) * 2.2);
-          vec2 pg = vUv * asp0 * 8.0, pgi = floor(pg) + floor(abs(uPyre.w)) * 3.0 + floor(uClock * 14.0) * 5.0, pso = fract(pg) - 0.5 - (vec2(hash(pgi + 3.1), hash(pgi + 7.7)) - 0.5) * 0.6;
-          float phs = hash(pgi), pstar = step(0.7, phs) * (exp(-abs(pso.x) * 90.0) * exp(-abs(pso.y) * 8.0) + exp(-abs(pso.y) * 90.0) * exp(-abs(pso.x) * 8.0)) * (0.6 + phs);
-          float pheat = clamp(pk * 0.66 + pcross * 1.3 + exp(-pl * 13.0) * 1.6 + pstar * 1.5, 0.0, 1.6);
-          // (its colours are whoever's it is: fire's, red to orange; the king's, lapis to gold)
-          vec3 fc = mix(uPyreA * 0.05, uPyreA, smoothstep(0.0, 0.25, pheat));
-          fc = mix(fc, uPyreB, smoothstep(0.25, 0.6, pheat));
-          fc = mix(fc, uPyreC, smoothstep(0.6, 0.95, pheat));
-          fc = mix(fc, vec3(1.0, 0.98, 0.9), smoothstep(0.95, 1.4, pheat));
-          c = mix(c, fc, uPyre.z);
+          vec2 pq = (vUv - uPyre.xy) * asp0; float pseed = uPyre.w;
+          vec3 ppap = mix(vec3(0.95, 0.935, 0.9), uPyreC, 0.45), pblk = uPyreA * 0.22, pcol2 = mix(uPyreA, uPyreB, 0.4);
+          float pbl = (abs(uPyreK.x - 2.0) < 0.5 || abs(uPyreK.y - 2.0) < 0.5) ? inkPull(at, uPyre.xy, 0.3) : 0.0;
+          vec3 pup = inkDraw(uPyreK.x, pseed, uPyreK.w, pseed + 3.0, pq, uPyreDir, uPyreWide, uPyreS.x, 2.2, 0.0, iLum, iEdge, pbl, iWho, c, ppap, pblk, uPyreB, pcol2);
+          if (uPyreK.z > 0.0) {
+            vec3 pnext = inkDraw(uPyreK.y, pseed + 7.31, uPyreS.y, pseed + 3.0, pq, uPyreDir, uPyreWide, uPyreS.x, 2.2, 0.0, iLum, iEdge, pbl, iWho, c, ppap, pblk, uPyreB, pcol2);
+            pup = mix(pup, pnext, step(length(pq), uPyreK.z * 1.7 - 0.1 + (sn2(vec2(atan(pq.y, pq.x) * 4.0, pseed)) - 0.5) * 0.18));
+          }
+          c = mix(c, pup, smoothstep(0.15, 0.5, uPyre.z));
         }
         c *= 1.0 - (0.3 + 0.25 * uDoom) * pow(length(vUv - 0.5) * 1.25, 3.0);
         // Zenith's instant (zenith.js, nova), in the sun's own colours: (1) white, the world in flat black, black
@@ -918,6 +1056,7 @@ export function createPage(renderer, samples = 4) {
   const w2 = new THREE.Vector2(), vs = new THREE.Vector3();
   const onScreen = (camera, p, out) => { vs.copy(p).applyMatrix4(camera.matrixWorldInverse); if (vs.z > -0.3) vs.z = -0.3; vs.applyMatrix4(camera.projectionMatrix); return out.set(vs.x * 0.5 + 0.5, vs.y * 0.5 + 0.5); };
   const domeAt = new THREE.Vector3();
+  const pyreRun = { flip: 0, long: 0.1, seed: 1, size: 0.13, shown: true, last: -9, certain: false };
   let sunDim = 1;
   return {
     depth: scene.depthTexture,
@@ -943,33 +1082,78 @@ export function createPage(renderer, samples = 4) {
     set ink(v) { print.uniforms.uInk.value = v; },
     /**
      * A frame of an impact, drawn in ink (the page's own account of it is where it is drawn). `up`: the drawing that is
-     * up (1 to 5; 0: the game's own picture); `next`, `into`: the one coming in over it (0: the game's picture) and how
-     * far in it is (0: none is); `u`, `uNext`: how far through its moment each is (2: the drawing alone, still); `seed`:
-     * the number of the one that is up (the next has the one after); `run`: the whole run's number; where on the view;
-     * the colour. All nought: none.
+     * up (1 paper, 2 turned about, 3 grey, 4 the ball, 5 the lit ground, 6 the game coming back, 7 and 8 time's stills;
+     * 0: the game's own picture); `next`, `into`: the one coming in over it (0: the game's picture) and how far in it
+     * is (0: none is); `u`, `uNext`: how far through its moment each is; `seed`: the number of the one that is up (the
+     * next has the one after); `run`: the whole run's number; where on the view; the colour; the way it went on the
+     * view and how wide; `size`: its figure's, in heights of the view; `fig`, `figNext`: which figure each draws;
+     * `col2`: the colour's second (the claws in the lit ground); `back`: how far behind the place whoever struck
+     * stands on the view, in the figure's lengths (the lit ground begins there); `line`: for a cut, half its length
+     * on the view in the figure's lengths: its figure is then a stroke of a brush along it. All nought: none.
      */
-    inkFrame(up, next = 0, into = 0, u = 0, uNext = 0, seed = 0, run = 0, x = 0.5, y = 0.5, col = null, dx = 0, dy = 0, wide = 0.3) {
+    inkFrame(up, next = 0, into = 0, u = 0, uNext = 0, seed = 0, run = 0, x = 0.5, y = 0.5, col = null, dx = 0, dy = 0, wide = 0.3, size = 0.13, fig = 1, figNext = 1, col2 = null, back = 2.2, line = 0) {
       const U = print.uniforms; U.uInk.value = up; U.uInkC.value.set(next, into, u, run); U.uInkDir.value.set(dx, dy); U.uInkWide.value = wide;
       if (!up && !(into > 0)) return;
-      U.uInkB.value.set(seed, uNext); U.uInkAt.value.set(x, y); if (col) U.uInkCol.value.set(col[0], col[1], col[2]);
+      U.uInkB.value.set(seed, uNext); U.uInkAt.value.set(x, y); U.uInkD.value.set(fig, figNext, size, back); U.uInkLine.value = line; if (col) U.uInkCol.value.set(col[0], col[1], col[2]);
+      const c2 = col2 ?? col; if (c2) U.uInkCol2.value.set(c2[0], c2[1], c2[2]);
+    },
+    /**
+     * Whoever stands in the fight, for the ink to fill in (inkWho, in the page): up to four of `list` that are alive
+     * ({ pos: their feet, height, alive }), and `more`, feet of one who is not in it and whose figure bears no mark
+     * (the rival, the dummy: said by a height below nought). Each is taken to reach half their height and a little
+     * out from where they stand.
+     */
+    inkWho(camera, list, more = null) {
+      const U = print.uniforms, W = U.uInkWho.value, Hs = U.uInkWhoH.value; let n = 0;
+      for (let i = 0; i < list.length && n < 4; i++) { const e = list[i]; if (!e.alive || !e.pos) continue; const h = e.height ?? 1.9; W[n].set(e.pos.x, e.pos.y, e.pos.z, 0.5 * h + 0.35); Hs[n] = h; n++; }
+      if (more && n < 4) { W[n].set(more.x, more.y, more.z, 1.3); Hs[n] = -1.9; n++; }
+      for (; n < 4; n++) W[n].w = 0;
+      U.uInkInvVP.value.multiplyMatrices(camera.matrixWorld, camera.projectionMatrixInverse);
     },
     /** The clock on the wall (s), for what is drawn that moves of itself. */
     set clock(v) { print.uniforms.uClock.value = v % 1000; },
 
+    /** For tools: whether an impact frame of either kind is being drawn this frame. */
+    get inkUp() { const U = print.uniforms; return U.uInk.value !== 0 || U.uInkC.value.y > 0 || U.uPyre.value.z > 0; },
+    /** For tools and films: every instant held is drawn, whatever the chances are. */
+    set certain(v) { pyreRun.certain = Boolean(v); },
+
     /**
-     * An instant held, in colour (lize.js, king.js `frame`): about a place in the world, so much (0: none), which way
-     * about and which; `pal`: its three colours, dark to light (none given: fire's).
+     * An instant held by one of the four, in their colours (lize.js, king.js, penitent.js, carmilla.js `frame`): about
+     * a place in the world, so much (0: none), and for as long as they hold it (`left`, counted down by them; a new
+     * one is known by its `flip`); `pal`: its three colours, dark to light (none given: fire's). What is drawn is the
+     * ink's own drawings (inkDraw) in those colours, and which of them is settled here, by how far through its while
+     * the instant is: paper and its figure, the same turned about (the other way round every other time, as `flip`
+     * says), and the game back under a burst of the colour; a short one (one beat of a charge) has but the one
+     * drawing and the way back. Not every one is drawn (« rends les moins fréquentes pour les boss aussi »,
+     * 2026-12-06): by chance, a great one more often than a lesser (PYRE_ODDS), and none so soon after the last
+     * that was (PYRE_GAP).
      */
     pyre(camera, f) {
-      const u = print.uniforms.uPyre.value;
-      if (!f) { u.z = 0; return; }
-      // (`dir`, a way in the world: its rays all go that way on the view, and to that side only)
+      const u = print.uniforms.uPyre.value, K = print.uniforms.uPyreK.value, R = pyreRun;
+      if (!f) { u.z = 0; R.flip = 0; return; }
+      // (`dir`, a way in the world: its figure is thrown that way on the view)
       print.uniforms.uPyreWide.value = f.wide ?? 0.3;
       { const d2 = print.uniforms.uPyreDir.value; if (f.dir) { const a0 = v.copy(f.at).project(camera), x0 = a0.x, y0 = a0.y; v.copy(f.at).add(f.dir).project(camera); d2.set((v.x - x0) * camera.aspect, v.y - y0); if (d2.lengthSq() > 1e-8) d2.normalize(); else d2.set(0, 0); } else d2.set(0, 0); }
       { const pal = f.pal ?? PYRE_FIRE; print.uniforms.uPyreA.value.fromArray(pal[0]); print.uniforms.uPyreB.value.fromArray(pal[1]); print.uniforms.uPyreC.value.fromArray(pal[2]); }
+      if (f.flip !== R.flip) {
+        R.flip = f.flip; R.long = Math.max(f.left, 0.02);
+        { const now = performance.now() / 1000; R.shown = R.certain || (now - R.last > PYRE_GAP && Math.random() < PYRE_ODDS[R.long >= 0.1 ? 1 : 0]); if (R.shown) R.last = now; } R.seed = Math.abs(f.flip) * 7.13 + (((f.at.x * 3.7 + f.at.z * 1.3) % 1) + 1) % 1 * 40;
+        // (its figure: greater for one held longer, and for one that lands near the eye)
+        R.size = (0.1 + 0.55 * Math.min(R.long, 0.2)) * Math.min(1.5, Math.max(0.75, Math.sqrt(10 / Math.max(camera.position.distanceTo(f.at), 1))));
+      } else if (f.left > R.long) R.long = f.left;
+      if (!R.shown) { u.z = 0; return; }
+      const t = Math.min(1, Math.max(0, 1 - f.left / R.long)), big = R.long >= 0.1 ? 1 : 0, kinds = PYRE_RUNS[big][f.flip > 0 ? 0 : 1], ends = PYRE_ENDS[big], n = kinds.length, X0 = 0.14 * ends[0];
+      let i = 0; while (i < n - 1 && t >= ends[i]) i++;
+      const a = i ? ends[i - 1] : 0, b = ends[i], X = 0.28 * (b - a);
+      let into = 0;
+      // (the first comes in over the game from the place; each gives way to the next over the last of its beat; the last is the game's own picture by its end)
+      if (t < X0) { into = t / X0; K.set(0, kinds[0], into, 0); }
+      else { if (i < n - 1 && t > b - X) into = (t - (b - X)) / X; K.set(kinds[i], i < n - 1 ? kinds[i + 1] : 0, into, (t - a) / (b - a)); }
+      print.uniforms.uPyreS.value.set(R.size, into * 0.2);
       v.copy(f.at).project(camera);
       const back = v.z > 1 || v.z < -1;
-      u.set(back ? 0.5 : Math.min(1.2, Math.max(-0.2, v.x * 0.5 + 0.5)), back ? 0.5 : Math.min(1.2, Math.max(-0.2, v.y * 0.5 + 0.5)), f.k, f.flip);
+      u.set(back ? 0.5 : Math.min(1.2, Math.max(-0.2, v.x * 0.5 + 0.5)), back ? 0.5 : Math.min(1.2, Math.max(-0.2, v.y * 0.5 + 0.5)), f.k, R.seed);
     },
     /** The Cleave (cleave.js → post): its line on the screen, which beat of its instant, the ring as it is let go, the colours parting, and its rings. */
     cleave(o) {

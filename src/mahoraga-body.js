@@ -900,7 +900,8 @@ function material(air, own) {
   }
   lit = mix(lit, vec3(1.25, 0.03, 0.03), tearLip);
   if (!gl_FrontFacing && uPale > 0.0) lit = mix(lit, vec3(0.2, 0.0, 0.012), uPale * 0.92);
-  gl_FragColor = vec4(lit, 1.0);`);
+  // (0.75: a figure's mark in the picture's alpha, as Lize's body has: page.js inkWho)
+  gl_FragColor = vec4(lit, 0.75);`);
   };
   m.customProgramCacheKey = () => 'mahoraga';
   return m;
