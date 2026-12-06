@@ -147,6 +147,10 @@ const PASSAGE = { least: 0.12, most: 0.15, per: 0.16, settle: 0.035, lag: { hips
 const PASSAGE_BEAT = { least: 0.06, most: 0.06, per: 0.08, settle: 0, lag: { hips: 0, hipTurn: 0, spine: 0.05, chest: 0.1, neck: 0.05, head: -0.2, armL: 0.2, armR: 0.2 } };
 const PASSAGE_HIT = { least: 0.06, most: 0.1, per: 0.06, settle: 0, lag: { hips: 0, hipTurn: 0, spine: 0, chest: 0, neck: 0, head: 0, armL: 0, armR: 0 } }, HIT_KINDS = new Set(['flinch', 'stumble']);
 const THROW_DONE = true, TAKEOFF_KEYS = true;
+// (AIR-M2: in her flip, her left hand is carried up and over her head this far out to her side at the middle of its way up, so
+// that it never passes close in front of her shoulder, where the elbow folded tight and her forearm turned over 105 degrees
+// in one frame (0: up in front of her shoulder, as before))
+const TAKEOFF_WIDE = 0.3;
 // (the snare's throw, her right claw: through the reel's last 0.1 s and into 'done'; the way of its elbow)
 const THROW_REEL = [[0, [-0.5, 1.5, -0.3]], [0.7, [-0.5, 1.5, -0.3]], [0.86, [-0.38, 1.44, 0.16]], [1, [-0.2, 1.32, 0.56]]];
 const THROW_DONE_AT = [[0, [-0.2, 1.32, 0.56]], [0.06, [-0.1, 1.2, 0.8]], [0.16, [-0.16, 1.04, 0.62]], [0.36, [-0.34, 0.92, 0.18]]];
@@ -472,6 +476,15 @@ const RONDE_CLOSE = { R: 1.5, low: [0.2, 0.4], reach: 2.2 };
 //               them), across (struck through), rest (stopped), low (wound for the last), reachUp, up, top; and its
 //               elbow's
 const RONDE_CLEAN = true;
+//   RONDE_ROUND  degrees she goes round them in her round (not in a string, which has its own 150): begun 35 degrees before
+//               them, at 200 she ended 15 degrees short of straight behind them, between them and their eye, and came
+//               down there from her last rake, over their figure for two or three frames; at 150 she ends at their side.
+//               Her blows are on the same frames and on the same place (the middle of her round); only where she is on
+//               her round at each moves (null: ALOFT.ronde.round, 200)
+const RONDE_ROUND = 150;
+//   RONDE_WIND2  when the other hand begins its wind for the second rake: 'early', as the first reaches out at its blow; 'late',
+//               once that stroke is done, as before (its forearm turned over 88 to 97 degrees in a frame)
+const RONDE_WIND2 = 'early';
 //   AIR_CLEAN  the whirl and the fall by the same word: one line of action a stage. In the whirl's turn her free (left)
 //               hand comes off the ground to her waist and stays there, and her wings are swept back narrow along her,
 //               so that her turn and her thrown arm are what is seen; they open wide only to brake, after the throw. The
@@ -1258,10 +1271,12 @@ export function createCarmilla({ air, world, ruin, fx, fire, scene, camera, walk
         few0 = few; const tU = few ? f3 : t3, w3 = few ? s1(t1) + H.stop : s1(t2), end = (few ? A.passFew : A.pass) + 0.12;
         const R = [[H.go, H.quiet], [s0(t1), H.back], [(s0(t1) + at(t1)) / 2, H.side], [at(t1), H.reach], [s1(t1), H.across], [s1(t1) + H.stop, H.rest], [w3, H.rest], [s0(tU), H.low], [at(tU), H.reachUp], [s1(tU, true), H.up], [end, H.top]];
         const RB = [[H.go, H.bq], [s0(t1), H.bback], [s1(t1), H.bx], [w3, H.bx], [s0(tU), H.blow], [s1(tU, true), H.bup]];
+        // (the other hand begins its wind as the first reaches out at its blow, not once that stroke is done: begun then, it went
+        // behind her shoulder in three frames and its forearm turned over, 88 to 97 degrees in one)
         const L = few ? [[H.go, H.quiet], [w3, H.quiet], [s0(tU), H.low], [at(tU), H.reachUp], [s1(tU, true), H.up], [end, H.top]]
-          : [[H.go, H.quiet], [s1(t1), H.quiet], [s0(t2), H.back], [(s0(t2) + at(t2)) / 2, H.side], [at(t2), H.reach], [s1(t2), H.across], [s0(tU), H.low], [at(tU), H.reachUp], [s1(tU, true), H.up], [end, H.top]];
+          : [[H.go, H.quiet], [RONDE_WIND2 === 'late' ? s1(t1) : at(t1), H.quiet], [s0(t2), H.back], [(s0(t2) + at(t2)) / 2, H.side], [at(t2), H.reach], [s1(t2), H.across], [s0(tU), H.low], [at(tU), H.reachUp], [s1(tU, true), H.up], [end, H.top]];
         const LB = few ? [[H.go, H.bq], [w3, H.bq], [s0(tU), H.blow], [s1(tU, true), H.bup]]
-          : [[H.go, H.bq], [s1(t1), H.bq], [s0(t2), H.bback], [s1(t2), H.bx], [s0(tU), H.blow], [s1(tU, true), H.bup]];
+          : [[H.go, H.bq], [RONDE_WIND2 === 'late' ? s1(t1) : at(t1), H.bq], [s0(t2), H.bback], [s1(t2), H.bx], [s0(tU), H.blow], [s1(tU, true), H.bup]];
         const m = (list) => list.map(([t, p]) => [t, mx(p)]), lr = a.turn > 0;
         // (both lists are written as her right hand's places; the left's are mirrored; leading with her left, each takes the other's)
         const hR = lr ? L : R, hL = lr ? m(R) : m(L), bR = lr ? LB : RB, bL = lr ? m(RB) : m(LB);
@@ -1320,7 +1335,7 @@ export function createCarmilla({ air, world, ruin, fx, fire, scene, camera, walk
     if (set) mark(s.at, s.r, Math.max(0.05, s.harmAt - clockT));
   }
   /** Where on her circle she is in `ronde`, `u` s after the beat (in a string, a shorter way round). */
-  const airRound = (a, u, few) => { const A = ALOFT.ronde, pass = few ? A.passFew : A.pass; return a.th0 + (a.turn * (few ? A.roundFew : A.round) * Math.PI / 180) * clamp((u - A.spring) / (pass - A.spring), 0, 1); };
+  const airRound = (a, u, few) => { const A = ALOFT.ronde, pass = few ? A.passFew : A.pass; return a.th0 + (a.turn * (few ? A.roundFew : RONDE_ROUND ?? A.round) * Math.PI / 180) * clamp((u - A.spring) / (pass - A.spring), 0, 1); };
   // (the whirls thrown: each flies at a steady speed from where it was born to where was set, stands there a moment
   // turning, and is gone; whoever its middle comes within reach of is struck once; it is drawn by gashes.whirl, laid at its
   // birth along the same way at the same speed, its ink about her hand: the way the blow came)
@@ -3552,7 +3567,9 @@ export function createCarmilla({ air, world, ruin, fx, fire, scene, camera, walk
             // (and over the last of it carried to where her stance aloft has them, the cup's hand before her breast, so that nothing turns over as she rises)
             const tl = Math.sin(Math.PI * clamp(u - 0.07, 0, 1)), e = smooth(u, 0.72, 1);
             W.armR = { at: [lerp(-0.3, -0.34, e), lerp(0.8, 1.94, tuck) + 0.1 * e, lerp(-0.28, -0.26, tuck) + 0.42 * e], bend: [-1, lerp(0.3, -0.4, e), -0.5] };
-            W.armL = { at: [lerp(0.26, 0.2, e), lerp(lerp(1.2, 1.86, tl), 1.24, e), lerp(lerp(0.1, -0.22, tl), 0.3, e)], bend: [1, lerp(0.3, -0.7, e), lerp(-0.5, -0.2, e)] }; W.chest = [-22 * tuck, 6 * (tuck - tl), 0];
+            // (TAKEOFF_WIDE: her left hand goes up out to her side and not close by her shoulder, where its elbow folded tight and turned
+            // over in a frame; once, on its way up (over its first 0.57, till it is over her head), and not again as it comes down)
+            W.armL = { at: [lerp(0.26, 0.2, e) + TAKEOFF_WIDE * Math.sin(Math.PI * clamp(u / 0.57, 0, 1)), lerp(lerp(1.2, 1.86, tl), 1.24, e), lerp(lerp(0.1, -0.22, tl), 0.3, e)], bend: [1, lerp(0.3, -0.7, e), lerp(-0.5, -0.2, e)] }; W.chest = [-22 * tuck, 6 * (tuck - tl), 0];
           }
           // (TAKEOFF_KEYS: each hand carried from where the crouch left it along its own keys, the right first, the left a
           // breath after, and given over to what is written above by the end of its 0.2 s (eased in by the square))
