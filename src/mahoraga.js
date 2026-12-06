@@ -207,7 +207,8 @@ function createShikigami({ air, world, ruin, fx, fire, scene, camera, walker, en
   const thrown = { on: false, held: false, p: V(), v: V(), spin: V(), t: 0 };
 
   // ---- light: the ring that goes out from the wheel as it turns; the cut of the world-cutting slash; the sweep of his blade ----
-  const glowMat = (frag) => new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, uniforms: { ...Object.fromEntries(Object.keys(U).map((k) => [k, U[k]])), uPower: { value: 0 }, uCol: { value: new THREE.Color(1, 0.85, 0.55) } }, vertexShader: 'varying vec2 vUv; varying vec3 vW; void main() { vUv = uv; vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }', fragmentShader: AIR + 'uniform float uPower; uniform vec3 uCol; varying vec2 vUv; varying vec3 vW;\n' + frag });
+  // (its light is added to the picture as before; the picture's alpha it leaves as it is, for a figure's mark lies there (page.js inkWho) and a glow across him would rub it out)
+  const glowMat = (frag) => new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.CustomBlending, blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.OneFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor, uniforms: { ...Object.fromEntries(Object.keys(U).map((k) => [k, U[k]])), uPower: { value: 0 }, uCol: { value: new THREE.Color(1, 0.85, 0.55) } }, vertexShader: 'varying vec2 vUv; varying vec3 vW; void main() { vUv = uv; vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }', fragmentShader: AIR + 'uniform float uPower; uniform vec3 uCol; varying vec2 vUv; varying vec3 vW;\n' + frag });
   const halo = new THREE.Mesh(new THREE.RingGeometry(0.92, 1, 96, 1), glowMat('void main() { float e = vUv.x; float f = pow(sin(3.1416 * clamp((length(vUv - 0.5) - 0.0) * 2.0, 0.0, 1.0)), 2.0); gl_FragColor = vec4(uCol * 2.2 * uPower, 1.0); }'));
   halo.rotation.x = -Math.PI / 2; halo.visible = false; halo.frustumCulled = false; halo.renderOrder = 9; scene.add(halo);
   // (the world-cutting slash: a sheet of light opening out from his blade, thin, and very bright at its edge)
@@ -2985,9 +2986,11 @@ function createShikigami({ air, world, ruin, fx, fire, scene, camera, walker, en
   // (a wall, a trunk, a rise of the ground), as drawn with a brush; a glint goes along it the way his blade went, from
   // his left round to his right; it stays a little over a second, and breaks up as it goes.
   // (The Cleave's own instant, page.js, in a palette of its own: `red` 2.)
-  const INSTANT = 0.5, MARK = 1.3;
+  // (SLOW: the instant is played so many times as long as it was made, 0.7 s where it was half a second: « fait le meme patch sur les
+  // impact frames des world slashs de mahoraga [...] 0.7 secondes également », 2026-12-06. The mark after it keeps its own while.)
+  const INSTANT = 0.5, MARK = 1.3, SLOW = 1.4;
   const post = { on: false, red: 2, a: new THREE.Vector2(), b: new THREE.Vector2(), up: 1, mode: 0, k: 0, lens: 0, fringe: 0, ring: 0, ringPower: 0, focus: 0, pulse: 0, written: 0, split: 0, atlas: null, C: V(), N: V(0, 1, 0), M: V(0, 0, 1), age: 0, haze: 0, frame: 0, circle: 0, camera, mark: 0, shine: -1, half: 1.5, reach: 140 };
-  let cutT = -1, blurK = 0, zoomK = 0;
+  let cutT = -1, blurK = 0, zoomK = 0; const drainP = new THREE.Vector3();
   const cutL = V(), cutP0 = V(), cutA = V(), cutB = V(), cutEnds = new THREE.Vector4();
   /** The line of the cut across the picture: where the sheet goes through whoever it was for, from his left to his right. */
   function cutLine() {
@@ -3017,7 +3020,7 @@ function createShikigami({ air, world, ruin, fx, fire, scene, camera, walker, en
       return;
     }
     cutT += realDt;
-    const t = cutT;
+    const t = cutT / SLOW;
     post.camera = camera;
     // (the line: where it was on the picture when he cut, and it stays there; drawn across in three frames)
     if (!post.on) cutLine();
@@ -3032,14 +3035,14 @@ function createShikigami({ air, world, ruin, fx, fire, scene, camera, walker, en
     else if (t < INSTANT) { post.mode = 4; post.k = 0.3 + 0.7 * smooth(t, 0.385, INSTANT); }
     else { post.mode = 0; post.k = 0; }
     // (the mark of it: there as the day comes back; the glint along it once; gone, breaking up, most of a second after)
-    post.mark = smooth(t, 0.36, 0.5) * (1 - smooth(t, INSTANT + MARK - 0.5, INSTANT + MARK));
+    post.mark = smooth(t, 0.36, 0.5) * (1 - smooth(cutT, INSTANT * SLOW + MARK - 0.5, INSTANT * SLOW + MARK));
     post.shine = -0.15 + 1.3 * ease(clamp((t - 0.46) / 0.46, 0, 1)) + (t > 0.92 ? 9 : 0);
     post.split = smooth(t, 0.04, 0.2) * (1 - smooth(t, 0.33, 0.46));
     post.fringe = 0.9 * (1 - smooth(t, 0.3, INSTANT));
     blurK = 0.8 * smooth(t, 0, 0.04) * (1 - smooth(t, 0.1, 0.45));
     zoomK = smooth(t, 0, 0.07) * (1 - smooth(t, 0.14, INSTANT));
     shake = Math.max(shake, 1.5 * (1 - smooth(t, 0.25, INSTANT)));
-    if (t >= INSTANT + MARK) cutT = -1;
+    if (cutT >= INSTANT * SLOW + MARK) cutT = -1;
   }
 
   // ---- what the cut leaves on the ground: laid a few stretches a frame ----
@@ -3937,6 +3940,9 @@ function createShikigami({ air, world, ruin, fx, fire, scene, camera, walker, en
     get pace() { return pace; }, get fov() { return -5 * fovK + 9 * punch - 7 * zoomK - (cam.ok ? cam.zoom : 8) * march.k; }, get shake() { return shake; },
     /** (the instant of his world-cutting slash, for the picture: page.js's `cleave`; and how far the picture is drawn out toward its edges) */
     get post() { return post; }, get blur() { return blurK; },
+    /** As he makes ready the world-cutting slash, on the ground or hung in the air: how far the colours of all that is seen are drawn out of it and into him, nought to 1 (the page's `drain`: what is left is ink, black, whoever fights in white); below nought once he has cut, for the cut's own instant has the view then and lets them go. And where he is, for them to be drawn to. (« pendant la preparation des world slashs, en l'air comme au sol, je veux qu'il aspire progressivement les couleurs de l'écran », 2026-12-06) */
+    get drain() { return cutT >= 0 ? -1 : act?.kind === 'worldcut' ? smooth(act.t / act.dur, 0.1, 0.56) : act?.kind === 'flip' && act.hung && !act.cut ? smooth(act.hang / FLIP.ready, 0, 0.85) : 0; },
+    get drainAt() { return drainP.set(me.pos.x, me.pos.y + 0.55 * me.height, me.pos.z); },
     get dark() { return dark; }, get tint() { return tint; }, get white() { return white; },
     /** The grey over everything, the sky too: the light going out of the day as he comes, and while he is in it. */
     get gloom() { return dark * (phase === 'fight' || phase === 'ally' ? 0.55 : 0.95); },
@@ -4514,6 +4520,7 @@ export function createMahoraga(o) {
     get locked() { return wildOne.locked || allyOne.locked; },
     get pace() { return Math.min(wildOne.pace, allyOne.pace); }, get fov() { return wildOne.fov + allyOne.fov; }, get shake() { return wildOne.shake + allyOne.shake; },
     get post() { return wildOne.post.on ? wildOne.post : allyOne.post; }, get blur() { return most('blur'); },
+    get drain() { const a = wildOne.drain, b = allyOne.drain; return a !== 0 ? a : b; }, get drainAt() { return wildOne.drain !== 0 ? wildOne.drainAt : allyOne.drainAt; },
     get dark() { return most('dark'); }, get tint() { return (wildOne.dark >= allyOne.dark ? wildOne : allyOne).tint; }, get gloom() { return most('gloom'); }, get white() { return most('white'); },
     get ink() { return wildOne.ink || allyOne.ink; },
     get shockP() { return most('shockP'); }, get shockR() { return (wildOne.shockP >= allyOne.shockP ? wildOne : allyOne).shockR; }, get centre() { return (wildOne.shockP >= allyOne.shockP ? wildOne : allyOne).centre; },

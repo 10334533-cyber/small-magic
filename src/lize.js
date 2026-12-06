@@ -925,9 +925,12 @@ export function createLize({ air, world, ruin, fx, fire, scene, camera, walker: 
   const rib = { mode: 'off', k: 0, t: 0, g: 0, grow: 0, anchor: V(), ball: V() };
   // (the instant held, in fire, as she draws: over the whole view, for a few hundredths of a second, again and again,
   // each sooner after the last; what the page draws it from. post.pyre, page.js)
-  const held2 = { at: V(), k: 0, flip: 1, left: 0, next: 0 };
+  const held2 = { at: V(), k: 0, flip: 1, left: 0, next: 0, keep: 0 };
   // (against another, and far from whoever plays, it is not theirs to see: the picture is left as it is)
-  const instant = (at, long, k = 1, dir = null, wide = 0.35) => { if (player !== you) { k *= clamp(1.5 - camera.position.distanceTo(at) / 36, 0, 1); if (k < 0.2) return; } held2.dir = dir; held2.wide = wide; held2.at.copy(at); held2.left = Math.max(held2.left, long); held2.k = k; held2.flip = (held2.flip > 0 ? -1 : 1) * (1 + Math.floor(Math.random() * 6)); };
+  // (`keep`: for a pulse of a thing that has many (the arrow, as she draws it): how long the page is to keep the ink
+  // up after it, waiting for the next (s). Each such pulse turns the ink about, and the last, given none, brings the
+  // game back: page.js pyre.)
+  const instant = (at, long, k = 1, dir = null, wide = 0.35, keep = 0) => { held2.keep = 0; if (player !== you) { k *= clamp(1.5 - camera.position.distanceTo(at) / 36, 0, 1); if (k < 0.2) return; } held2.keep = keep; held2.dir = dir; held2.wide = wide; held2.at.copy(at); held2.left = Math.max(held2.left, long); held2.k = k; held2.flip = (held2.flip > 0 ? -1 : 1) * (1 + Math.floor(Math.random() * 6)); };
   // (the fuse that runs over the ground to where she comes: a line of sparks, its burning end bright)
   const fuse = { on: false, from: V(), to: V(), k: 0 };
 
@@ -2452,13 +2455,14 @@ export function createLize({ air, world, ruin, fx, fire, scene, camera, walker: 
           }
           behind(0.22 + 0.78 * k);
           // (the instant held, in fire: again and again, each sooner after the last, and longer)
+          // (its way: back from the bow toward her, for the force as she draws is backward; not out along her aim)
           held2.next -= dt;
-          if (held2.next <= 0 && left > 0.12) { const long = lerp(0.04, 0.085, k); instant(bHead, long, lerp(0.8, 1, k), bow.aim.clone().sub(bHead).normalize()); held2.next = long + lerp(0.62, 0.09, k * k); }
+          if (held2.next <= 0 && left > 0.12) { const long = lerp(0.04, 0.085, k); held2.next = long + lerp(0.62, 0.09, k * k); instant(bHead, long, lerp(0.8, 1, k), bHead.clone().sub(bow.aim).normalize(), 0.35, held2.next + 0.7); }
           if (left <= 0) {
             // (loosed)
             a.stage = 'after'; a.s = 0; bow.on = false; rib.mode = 'off';
             shaft.on = true; shaft.t = 0; shaft.home = !mine; shaft.p.copy(palmR); shaft.d.copy(bow.aim).sub(palmR).normalize(); shaft.left = Math.max(0, bow.aim.distanceTo(palmR) - shaft.len);
-            vel.addScaledVector(shaft.d, -8); vel.y = Math.max(vel.y, 2); glare = Math.max(glare, 0.2); shake = Math.max(shake, 0.6); body.ghost(); instant(palmL, 0.1, 1, shaft.d.clone(), 0.25);
+            vel.addScaledVector(shaft.d, -8); vel.y = Math.max(vel.y, 2); glare = Math.max(glare, 0.2); shake = Math.max(shake, 0.6); body.ghost(); instant(palmL, 0.1, 1, shaft.d.clone(), 0.25, 2.2);
             boom(palmL.clone(), 1.8, { power: 0, pal: PALETTE.pale, scorch: false }); say('throw', { p: me.pos.clone() }); say('dive', { p: me.pos.clone() });
             if (fire) fire.scorch(me.pos.x, me.pos.z, 3);
           }
@@ -3607,7 +3611,7 @@ export function createLize({ air, world, ruin, fx, fire, scene, camera, walker: 
     // What shakes the ground still shakes it for them, the less the further off they stand; nothing goes white.)
     get locked() { return lockK || (grabLock && player === you); },
     /** The instant held, in fire, as her arrow is drawn and where it comes down: { at, k, flip } for the page (page.js `pyre`); null when it is not. */
-    get frame() { return held2.left > 0 ? held2 : null; },
+    get frame() { return held2.left > 0 || held2.keep > 0 ? held2 : null; },
     /** Whoever plays, in her hand: { lean } how they lie, turned so about their middle; null when she has not got them. */
     get carried() { return carry.k > 0.002 ? carry : null; },
     /** Whether whoever plays is in her chains: kept to the ground (no gust ridden in the air). */
@@ -3674,7 +3678,7 @@ export function createLize({ air, world, ruin, fx, fire, scene, camera, walker: 
     },
     update(dt, realDt) {
       cool = Math.max(0, cool - realDt);
-      held2.left = Math.max(0, held2.left - realDt);
+      held2.left = Math.max(0, held2.left - realDt); held2.keep = Math.max(0, held2.keep - realDt);
       carry.k = clamp(carry.k + (carry.on ? realDt * 6 : -realDt * 3.5), 0, 1); carry.on = false; carry.lean.identity().slerp(carry.want, carry.k * carry.k * (3 - 2 * carry.k));
       booms.update(dt);
       shake = Math.max(0, shake - realDt * 2.2); white = Math.max(0, white - realDt * 2.5); hitK = Math.max(0, hitK - dt * 5); guard = Math.max(0, guard - dt);
