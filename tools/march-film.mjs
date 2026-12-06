@@ -14,19 +14,20 @@ const b = await chromium.launch({ executablePath: process.env.CHROME, headless: 
 const p = await b.newPage({ viewport: { width: W, height: H } });
 const errors = []; p.on('pageerror', (e) => errors.push(e.message.slice(0, 300)));
 await p.addInitScript(() => { try { localStorage.removeItem('small-magic.mahoraga'); } catch { /* */ } });
-await p.goto(`${url}?capture&nopad&nosound&shot`);
+// (--map shibuya|vale: in that place and not the meadow. --at x,z: where whoever plays stands, he 25 m before them toward -z; 10,70 left out.)
+await p.goto(`${url}?capture&nopad&nosound&shot${val('map', '') ? `&map=${val('map', '')}` : ''}`);
 await p.waitForFunction(() => window.lab?.ready && window.lab.mahoraga?.ready, null, { timeout: 400000 });
 // (nothing written over the view but the film's own black bars)
 await p.addStyleTag({ content: 'body > *:not(#view):not(#film) { display: none !important; }' });
-await p.evaluate(({ rate, kind }) => {
+await p.evaluate(({ rate, kind, AX, AZ }) => {
   const L = window.lab, THREE = L.THREE, W = L.mahoraga.wild, D = L.spells.domain, dt = 1 / rate;
   const S = { t: 0, scene: 'meet', at: 0, log: [], eye: null, tgt: null, liveAt: -1, marchAt: -1, endAt: -1, done: false };
   window.__S = S;
   const say = (what) => S.log.push(`${S.t.toFixed(2)}:${what}`);
   const you = () => L.walker.feet, him = () => L.mahoraga.entity.pos;
   const set = (scene) => { S.scene = scene; S.at = S.t; S.eye = null; say(scene); };
-  L.summoner?.clear?.(); L.walker.place(10, 70, Math.PI);
-  W.trial({ x: 10, z: 45 }, 0); W.still = true; L.step(dt, 20);
+  L.summoner?.clear?.(); L.walker.place(AX, AZ, Math.PI);
+  W.trial({ x: AX, z: AZ - 25 }, 0); W.still = true; L.step(dt, 20);
   say('meet');
   /** The eye, eased to where the scene wants it (`hard`: put there at once, as a cut is). */
   const look = (ex, ey, ez, tx, ty, tz, ease = 4) => {
@@ -50,7 +51,7 @@ await p.evaluate(({ rate, kind }) => {
       // (before him, near, going slowly round: he is cut to pieces, and put together)
       const a = 0.5 + 0.22 * u, r = 10.5;
       look(m.x + (fx * Math.cos(a) + sx * Math.sin(a)) * r, m.y + 2.6, m.z + (fz * Math.cos(a) + sz * Math.sin(a)) * r, m.x, m.y + 2.9, m.z, 5);
-      if (u > 6.2) { D.clear?.(); L.walker.place(10, 70, Math.PI); W.trial({ x: 10, z: 47 }, 0); W.still = true; L.mahoraga.entity.adaptation.teach('shrine', 3); L.step(dt, 30); set('again'); }
+      if (u > 6.2) { D.clear?.(); L.walker.place(AX, AZ, Math.PI); W.trial({ x: AX, z: AZ - 23 }, 0); W.still = true; L.mahoraga.entity.adaptation.teach('shrine', 3); L.step(dt, 30); set('again'); }
     } else if (S.scene === 'again') {
       // (the second: low before whoever plays, he beyond them)
       if (u > 0.2 && D.phase === 'idle' && S.liveAt < 0) { D.cast(kind, y); S.liveAt = 0; }
@@ -80,7 +81,7 @@ await p.evaluate(({ rate, kind }) => {
     }
     L.step(dt, 1); S.t += dt;
   };
-}, { rate, kind });
+}, { rate, kind, AX: Number(val('at', '10,70').split(',')[0]), AZ: Number(val('at', '10,70').split(',')[1]) });
 let n = 0;
 for (;;) {
   const s = await p.evaluate(() => { window.__frame(); const S = window.__S; return { done: S.done, t: S.t, scene: S.scene, log: S.log }; });

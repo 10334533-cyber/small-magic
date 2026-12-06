@@ -19,6 +19,10 @@ const rate = Number(val('rate', '60')), jpg = args.includes('--jpg'), far0 = Num
 // (--free: he is left to fight as he will, nothing begun for him. --round: whoever plays goes round him at a run, turning back now and then.
 //  --orbit: seen by an eye that goes slowly round the two of them, nearer or further as they are. --wake s: he is taught his two spells only
 //  after so many seconds; before that he knows the Cleave to its end, and no more.)
+// (--shrine 4,16: at those seconds whoever plays opens the Shrine with no wall over him, its black cuts: the third of the Domain's.)
+// (--close k: the orbiting eye so many times as far as it would be, 0.6 for near; and it looks the more at him.)
+const close = Number(val('close', '1'));
+const shrine = val('shrine', '').split(',').filter(Boolean).map(Number);
 const free = args.includes('--free'), round = args.includes('--round'), orbit = args.includes('--orbit'), wake = Number(val('wake', '-1'));
 rmSync(out, { recursive: true, force: true }); mkdirSync(out, { recursive: true });
 const b = await chromium.launch({ executablePath: process.env.CHROME, headless: true, args: ['--mute-audio', '--ignore-gpu-blocklist', '--use-angle=d3d11', '--enable-gpu'] });
@@ -27,8 +31,12 @@ const errors = [];
 p.on('pageerror', (e) => errors.push(e.message.slice(0, 400)));
 p.on('console', (m) => { const t = m.text(); if (/Shader Error|not compiled|program not valid/.test(t)) errors.push(t.slice(0, 600)); });
 await p.addInitScript(() => { try { localStorage.removeItem('small-magic.mahoraga'); } catch { /* */ } });
-await p.goto(`${url}?capture&nopad&nosound`);
+// (--clean: nothing of the game's own writing over the picture, its bars and its spells' row among it, for a clip.
+//  --map shibuya|vale: in that place and not the meadow.)
+await p.goto(`${url}?capture&nopad&nosound${args.includes('--clean') ? '&shot' : ''}${val('map', '') ? `&map=${val('map', '')}` : ''}`);
 await p.waitForFunction(() => window.lab?.mahoraga?.ready, null, { timeout: 180000 });
+// (and the dummy's count of blows, which the game leaves written in a still: not in a clean film)
+if (args.includes('--clean')) await p.addStyleTag({ content: '#life .stats, #life .pop { display: none !important; }' });
 let PX = Number(val('x', '10')), PZ = Number(val('z', '40'));
 // (--open: the nearest open ground to there: nothing built within thirty metres, no tree within fourteen, dry, and not steep)
 if (args.includes('--open')) {
@@ -59,7 +67,7 @@ await p.evaluate(({ PX, PZ, iris, plain, still, far0 }) => {
 }, { PX, PZ, iris, plain: args.includes('--plain'), still, far0 });
 const seen = [];
 for (let i = 0; i < Math.round(secs * rate); i++) {
-  const t = await p.evaluate(({ acts, third, rate, far0, stay, cuts, free, round, orbit, i }) => {
+  const t = await p.evaluate(({ acts, third, rate, far0, stay, cuts, free, round, orbit, i, shrine, close }) => {
     const { lab } = window, m = lab.mahoraga.wild, P = lab.summoner, w = lab.walker.feet;
     // (made whole again when low, unless he has them; and they stay about: brought back if thrown far)
     if (P.life < 0.4 * P.most && !P.held && !P.felled) { const k = P.most; P.clear(); P.most = k; }
@@ -77,6 +85,8 @@ for (let i = 0; i < Math.round(secs * rate); i++) {
         if (!stay) lab.walker.place(t0.x + Math.sin(t0.yaw) * far, t0.z + Math.cos(t0.yaw) * far, t0.yaw + Math.PI);
         m.force(what, what === 'flip' && cuts ? { N: cuts } : {}); window.__idle = 0;
       } }
+    let opened = false;
+    { const D = lab.spells.domain, due = window.__sh ??= shrine.slice(); if (D && due.length && now >= due[0] && D.phase === 'idle' && !P.locked) { due.shift(); D.cast('open', w); opened = true; } }
     lab.step(1 / rate, 1);
     const tr = m.trace, mid = [(tr.x + w.x) / 2, Math.max(tr.y, lab.ground(w.x, w.z)) + 2.6, (tr.z + w.z) / 2];
     // (seen from beside them, the eye coming after them smoothly)
@@ -85,8 +95,8 @@ for (let i = 0; i < Math.round(secs * rate); i++) {
     for (let k = 0; k < 3; k++) { e.at[k] += (want[k] - e.at[k]) * 0.06 * 60 / rate; e.to[k] += (mid[k] - e.to[k]) * 0.12 * 60 / rate; }
     if (orbit) {
       // (an eye that goes slowly round the two of them: further off the further apart they are, looking between them, a little toward him, and up after him)
-      const far = Math.hypot(dx, dz), R = Math.max(12, Math.min(27, far * 0.85 + 10)), gy = lab.ground(w.x, w.z), v3 = window.__v3 ??= new lab.THREE.Vector3();
-      const to = [w.x - dx * 0.58, (w.y + 1.6) * 0.45 + (tr.y + 3.2) * 0.55, w.z - dz * 0.58];
+      const far = Math.hypot(dx, dz), R = Math.max(12, Math.min(27, far * 0.85 + 10)) * close, gy = lab.ground(w.x, w.z), v3 = window.__v3 ??= new lab.THREE.Vector3();
+      const lean = close < 1 ? 0.8 : 0.58, to = [w.x - dx * lean, (w.y + 1.6) * (1 - lean + 0.03) + (tr.y + 3.2) * (lean - 0.03), w.z - dz * lean];
       // (not from inside what is built, nor from behind it: round a little further until it is clear)
       let at = null;
       for (let k = 0; k < 10 && !at; k++) {
@@ -100,8 +110,10 @@ for (let i = 0; i < Math.round(secs * rate); i++) {
       for (let k = 0; k < 3; k++) { o.at[k] += (at[k] - o.at[k]) * k1; o.to[k] += (to[k] - o.to[k]) * k2; }
       lab.view(o.at, o.to);
     } else if (third) { lab.third = true; lab.view(); if (!P.locked) lab.walker.yaw = Math.atan2(tr.x - w.x, tr.z - w.z); } else lab.view(e.at, e.to);
-    return { act: tr.act, n: tr.n, iris: tr.iris, fin: tr.finisher, marks: tr.marks, awake: tr.awake, life: P.life, cut: m.post.on && m.post.mode > 0, waves: tr.waves, air: tr.aloft || tr.y - lab.ground(tr.x, tr.z) > 1.5 };
-  }, { acts, third, rate, far0, stay, cuts, free, round, orbit, i });
+    return { opened, apart: Boolean(m.sundered), act: tr.act, n: tr.n, iris: tr.iris, fin: tr.finisher, marks: tr.marks, awake: tr.awake, life: P.life, cut: m.post.on && m.post.mode > 0, waves: tr.waves, air: tr.aloft || tr.y - lab.ground(tr.x, tr.z) > 1.5 };
+  }, { acts, third, rate, far0, stay, cuts, free, round, orbit, i, shrine, close });
+  if (t.opened) seen.push({ act: 'SHRINE', n: 0, at: i });
+  if (t.apart && !seen.apart) seen.push({ act: 'APART', n: 0, at: i }); seen.apart = t.apart;
   if (t.act && (!seen.length || seen[seen.length - 1].act !== t.act || seen[seen.length - 1].n !== t.n)) seen.push({ act: t.act, n: t.n, iris: t.iris, fin: t.fin, at: i });
   if (t.marks) seen.marked = (seen.marked ?? 0) + 1;
   // (the cut: when its instant begins on the picture; and how many of his thrown cuts are in the air at most, each time he goes over)
