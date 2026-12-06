@@ -158,48 +158,52 @@ export const DOMAIN_MUSIC = false;
 // (while the player's own Shrine stands with its chant, how much of a boss's track is taken away: 0 = none, as it is
 // today, the two together; 0.6 would leave 4 in 10. Off until the maker has listened.)
 export const CHANT_DUCK = 0;
+//   length  its length in seconds: a server that does not say it (tools/serve.mjs sends no length) has the page report Infinity, or a guess, and a track cannot be crossfaded without knowing where its end is; what the page reports is used only for a track with none given
 //   level   how loud each is played (the files are all brought to -16 LUFS, as the title's pieces are, and played 14 dB down: their peaks then sit 6 dB or more under Carmilla's `land` and the bangs of the rest, read from a render)
 export const BOSS_TRACKS = {
-  mahoraga: { file: 'boss-mahoraga.ogg', level: 0.19 },
-  lize: { file: 'boss-lize.ogg', level: 0.19 },
-  king: { file: 'boss-king.ogg', level: 0.19 },
-  briar: { file: 'boss-briar.ogg', level: 0.19 },
-  carmilla: { file: 'boss-carmilla.ogg', level: 0.19 },
+  mahoraga: { file: 'boss-mahoraga.ogg', level: 0.19, length: 240.02 },
+  lize: { file: 'boss-lize.ogg', level: 0.19, length: 265.53 },
+  king: { file: 'boss-king.ogg', level: 0.19, length: 247.70 },
+  briar: { file: 'boss-briar.ogg', level: 0.19, length: 262.03 },
+  carmilla: { file: 'boss-carmilla.ogg', level: 0.19, length: 252.10 },
 };
 
 export function createBossMusic({ base = 'music/', tracks = BOSS_TRACKS, into = 1.5, out = 2, seam = 6 } = {}) {
   const T = {}, failed = {};
   let want = null, playing = null, off = false, quiet = false, hidden = false, paused = false, under = 0, v = 0, u = 0, waiting = false, fetches = 0, last = performance.now();
   const gate = () => !off && !quiet && !hidden && !paused;
-  const mk = (tr) => {
-    const a = new Audio(), first = tr.el.length === 0;
+  // (an element, put in its slot of the track: slot `n`, the one that sounds or the one that waits to come in under it)
+  const mk = (tr, n) => {
+    const a = new Audio();
     a.preload = 'auto'; a.volume = 0; a.src = base + tr.def.file; fetches++;
     a.addEventListener('playing', () => { tr.heard = true; });
-    // (the first failing: let go for this fight and made again at the next; failing twice, for good, since a page says "not supported" alike of a file it cannot play and of one it could not fetch; the second failing: the first goes round by itself)
     a.addEventListener('error', () => {
       if (a.failedOnce) return;
       a.failedOnce = true;
-      failed[tr.key] = (failed[tr.key] ?? 0) + (first ? 1 : 0);
       try { a.pause(); } catch { /* done */ }
-      if (!first) { tr.noSecond = true; return; }
-      if (failed[tr.key] >= 2) { tr.dead = true; for (const e of tr.el) try { e.pause(); } catch { /* done */ } } else tr.broken = true;
+      if (tr.el[n] !== a) return;
+      // (once it has been heard, a failure is only an element made again: from its beginning if it was the one sounding, in good time if it was the other. Before, the first failing: let go for this fight and made again at the next; failing twice, for good, since a page says "not supported" alike of a file it cannot play and of one it could not fetch)
+      if (tr.heard) { a.bad = true; return; }
+      failed[tr.key] = (failed[tr.key] ?? 0) + 1;
+      if (failed[tr.key] >= 2) { tr.dead = true; for (const e of tr.el) try { e?.pause(); } catch { /* done */ } } else tr.broken = true;
     });
-    tr.el.push(a);
+    tr.el[n] = a;
     return a;
   };
   const get = (k) => {
     if (!tracks[k]) return null;
-    if (!T[k]) { T[k] = { key: k, def: tracks[k], el: [], cur: 0, x: 0, dead: (failed[k] ?? 0) >= 2, broken: false, noSecond: false, heard: false }; mk(T[k]); }
+    if (!T[k]) { T[k] = { key: k, def: tracks[k], el: [], cur: 0, x: 0, dead: (failed[k] ?? 0) >= 2, broken: false, again: 0, retry: 0, heard: false }; mk(T[k], 0); }
     return T[k];
   };
   // (a refusal for want of a key or a click is waited out; a pause that comes before it starts (AbortError) is nothing; only a file a page cannot play, and only that one's own, is let go for good)
   // (asked once while it loads, not again every tick: `starting` is cleared when the answer comes)
   const play = (a, tr) => {
-    if (a.starting) return;
-    a.starting = true;
-    a.play().then(() => { a.starting = false; }, (e) => { a.starting = false; if (e?.name === 'NotAllowedError') waiting = true; /* (a file it cannot have: the `error` of its element says so) */ });
+    const now = performance.now();
+    if (a.starting && now - a.starting < 3000) return;
+    a.starting = now;
+    a.play().then(() => { a.starting = 0; }, (e) => { a.starting = 0; if (e?.name === 'NotAllowedError') waiting = true; /* (a file it cannot have: the `error` of its element says so) */ });
   };
-  const rewind = (tr) => { for (const e of tr.el) { try { e.pause(); e.currentTime = 0; } catch { /* as it is */ } } tr.cur = 0; tr.x = 0; tr.heard = false; };
+  const rewind = (tr) => { for (const e of tr.el) { if (!e) continue; try { e.pause(); e.currentTime = 0; } catch { /* as it is */ } } tr.cur = 0; tr.x = 0; tr.heard = false; tr.retry = 0; };
   const level = (tr) => tr.def.level * (v * v * (3 - 2 * v)) * (1 - CHANT_DUCK * u);
   const step = () => {
     const now = performance.now(), dt = Math.min(0.2, (now - last) / 1000); last = now;
@@ -211,17 +215,24 @@ export function createBossMusic({ base = 'music/', tracks = BOSS_TRACKS, into = 
     if (hold) { /* waiting for the stream */ }
     else if (to > v) v = Math.min(1, v + dt / into);
     else if (to < v) v = Math.max(0, v - dt / (want && !switching && !on ? 0.35 : out));
-    if (v <= 0 && playing !== null && (switching || want === null)) { const old = T[playing]; if (old) { rewind(old); if (old.broken) { for (const e of old.el) { try { e.removeAttribute('src'); e.load(); } catch { /* gone */ } } delete T[playing]; } } playing = null; }
+    if (v <= 0 && playing !== null && (switching || want === null)) { const old = T[playing]; if (old) { rewind(old); if (old.broken) { for (const e of old.el) { if (!e) continue; try { e.removeAttribute('src'); e.load(); } catch { /* gone */ } } delete T[playing]; } } playing = null; }
     if (playing === null && want && on) { const tr = get(want); if (tr && !tr.dead) { playing = want; rewind(tr); } }
     const tr = playing && T[playing];
     if (!tr) return;
-    if (tr.dead || tr.broken || v <= 0 && !on) { for (const e of tr.el) if (!e.paused) e.pause(); return; }
-    const a = tr.el[tr.cur], d = a.duration, long = Number.isFinite(d) && d > seam * 3;
-    // (until its length is known nothing is done: a stream with no end is the one that is let go round by itself)
-    if (long && tr.el.length === 1 && !tr.noSecond) mk(tr);
-    const b0 = tr.el[1 - tr.cur], ready = Boolean(b0) && !tr.noSecond && b0.readyState >= 3;
-    // (the length not known, or no second to be had, or the seam come and the second not ready: it goes round by itself)
-    a.loop = d === Infinity || (long && tr.x === 0 && (tr.noSecond || (d - a.currentTime < 0.7 && !ready)));
+    if (tr.dead || tr.broken || v <= 0 && !on) { for (const e of tr.el) if (e && !e.paused) e.pause(); return; }
+    // (an element that failed after it was heard is made again: the one that was sounding from its beginning, a hard step but never a silence; the one that waited, in good time before the seam)
+    for (let n = 0; n < 2; n++) {
+      const e = tr.el[n];
+      if (!e?.bad) continue;
+      tr.el[n] = undefined; tr.x = 0;
+      try { e.removeAttribute('src'); e.load(); } catch { /* gone */ }
+      if (n === tr.cur) { if (++tr.retry > 4) tr.broken = true; else mk(tr, n); } else tr.again = now + 8000;
+    }
+    if (tr.broken) return;
+    const a = tr.el[tr.cur], d = tr.def.length ?? (Number.isFinite(a.duration) ? a.duration : Infinity), long = Number.isFinite(d) && d > seam * 3;
+    // (the other is made only when the seam is near, so that no connection stands idle for four minutes: a server that does not give ranges drops it)
+    if (long && !tr.el[1 - tr.cur] && d - a.currentTime < seam + 10 && now >= tr.again) mk(tr, 1 - tr.cur);
+    const b0 = tr.el[1 - tr.cur], ready = Boolean(b0) && b0.readyState >= 3;
     // (`seam` seconds of the recording being left: its own beginning comes in under it, and when it is over they change places. An element that has reached its end reports itself paused, so the swap is taken before that is asked, and a little early: by then the one going out is at a fortieth of its level)
     let x = 0;
     if (long) {
@@ -233,6 +244,8 @@ export function createBossMusic({ base = 'music/', tracks = BOSS_TRACKS, into = 
       }
       x = tr.x;
     }
+    // (it goes round by itself, as the stream would, unless its own beginning is coming in under it: with the length not known, or no second to be had, or the second not ready when the seam comes, that is a click and never a hole or a stop)
+    tr.el.forEach((e, n) => { if (e) e.loop = !(tr.x > 0 && n === tr.cur); });
     const cur = tr.el[tr.cur], nxt = tr.el[1 - tr.cur];
     if (x > 0 && nxt) { nxt.volume = Math.min(1, level(tr) * Math.sin(x * Math.PI / 2)); cur.volume = Math.min(1, level(tr) * Math.cos(x * Math.PI / 2)); }
     else { cur.volume = Math.min(1, level(tr)); if (nxt && !nxt.paused) nxt.pause(); }
