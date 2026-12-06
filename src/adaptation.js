@@ -33,6 +33,8 @@ export const PHENOMENA = {
   // (the Penitent's: his canes and his thorned hand; and what comes up out of the ground)
   briar: { name: 'The Briar' }, thicket: { name: 'The Thicket' },
   blood: { name: 'The Blood' }, masquerade: { name: 'The Masquerade' },
+  // (the Unlimited Void, the Domain's fourth: each one he stands in holds him less, and the fourth he breaks)
+  unlimited: { name: 'Unlimited Void' },
 };
 /** How much of a phenomenon still reaches it, at each step it has taken toward it. */
 export const RESIST = [1, 0.5, 0.24, 0.07, 0];

@@ -344,6 +344,16 @@ Object.assign(WORDS, {
   '1 player': '1 名玩家',
 });
 
+// ---- the Unlimited Void, the Domain's fourth (void.js) ----
+Object.assign(WORDS, {
+  'Unlimited Void': '无量空处',
+  'A domain rises about you. The Shrine: everything inside is cut over and over; its third kind has no walls and covers the whole map. The Unlimited Void: every enemy inside freezes and slowly wears down.': '领域在你周围升起。御厨子：其中的一切被反复斩切；第三种没有墙壁，覆盖整张地图。无量空处：其中的每个敌人都会僵住，并慢慢被消磨。',
+  'Hold, then press 1, 2, 3 or 4 to choose a domain. Let go without choosing and nothing happens.': '按住，再按 1、2、3 或 4 选择领域。不选就松开则什么也不会发生。',
+  '4 opens the Unlimited Void: enemies inside freeze and slowly take damage, except anyone touching you.': '4 展开无量空处：里面的敌人会僵住并持续受到伤害，正在接触你的除外。',
+  'Let go right after pressing 4 for a split-second Void: enemies are stunned for a moment, and it is ready again sooner.': '按下 4 后立刻松开，展开一瞬的无量空处：敌人会短暂失神，且更快就能再次使用。',
+});
+cast(';', ['hold, then press 1 or 2 for the Shrine, 3 for the Open Shrine, 4 for the Unlimited Void', '按住，再按 1 或 2 展开御厨子，按 3 展开无壁御厨子，按 4 展开无量空处'], ['with 4 held, the wheel makes it wider or narrower', '按住 4 时，滚轮可调整领域大小']);
+
 /** What has a number or a name in it: [what it looks like, what it is said as (m: what was found; t: says a piece)]. */
 export const RULES = [
   [/^(\d+) points$/, (m) => `${m[1]} 分`],

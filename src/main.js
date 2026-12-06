@@ -59,6 +59,7 @@ import { createFigure } from './figure.js';
 import { createMageFigure } from './mage-figure.js';
 import { createLockOn } from './lockon.js';
 import { createDomain, DOMAINS } from './domain.js';
+import { createVoidHold } from './void.js';
 import { createGolem } from './golem.js';
 import { createRival } from './rival.js';
 import { createBarrier } from './barrier.js';
@@ -880,6 +881,14 @@ if (sky) { sky.things = skyThings; if (rival) rival.glassLine = (a, b, sp, n) =>
 // Uro's domain (cloth.js): raised by the Domain with Sky Manipulation's key; what it takes is the rival's, what it throws ours
 const cloth = spells ? createCloth({ world, ruin, fx, camera, heard: (what, o) => sound?.cue(what, o), impact, glass: (a, b, sp, n) => sky?.glassLine(a, b, sp, n) }) : null;
 if (cloth) { spells.cloth = cloth; cloth.rival = foeFor('cloth', 10); cloth.me = () => walker.feet; cloth.foes = () => ({ bolts: [rival?.bolts ?? []], zolts: [rival?.zoltraak], purples: [rival?.purple, rival?.gojo?.hollow] }); cloth.mine = { bolts: spells.bolts, zolt: zoltraak }; cloth.held = () => Boolean(sky?.holding.rival); if (rival) rival.skew = (out, from) => cloth.skew(out, from); }
+// The Unlimited Void (void.js): whoever is hostile in it is held there, its own clock given no time (as the spell of
+// Time gives it none), shaking, slowly harmed through its own harm; not whoever plays, nor their Mahoraga.
+const voidHold = spells?.domain?.void ? createVoidHold({ domain: spells.domain, you: walker, player, targets: [
+  { name: 'mahoraga', adapts: true, on: () => Boolean(mahoraga?.wild?.entity?.alive && mahoraga.wild.phase === 'fight'), at: () => mahoraga.wild.entity.pos, root: () => mahoraga.wild.root, hurt: (n, at) => mahoraga.wild.harm('unlimited', n, at), turn: (n) => mahoraga.wild.adapted?.('unlimited', n) },
+  ...[['lize', () => lize], ['king', () => king], ['briar', () => briar], ['carmilla', () => carmilla]].map(([name, B]) => ({ name, on: () => Boolean(B()?.entity?.alive && B().phase === 'fight'), at: () => B().entity.pos, root: () => B().body?.root, hurt: (n, at) => B().harm('unlimited', n, new THREE.Vector3(at.x, at.y + 1, at.z)) })),
+  // (the rival is given a tenth of it, as it is of every spell; a little at a time, so its ward is not sounded each frame)
+  { name: 'rival', every: 5, on: () => Boolean(rival?.present), at: () => rival.feet, root: () => rival.figure, hurt: (n) => rival.warded(n / 10, 'unlimited', 0) },
+] }) : null;
 if (spells?.domain) spells.domain.victims = () => [
   ...(rival?.present ? [{ p: new THREE.Vector3(rival.feet.x, rival.feet.y + 1.1, rival.feet.z), hurt: (n) => rival.warded(n, null, 0) }] : []),
   // (Mahoraga walks through the Shrine: each small cut that passes through him is a wound on him, which closes)
@@ -1270,7 +1279,8 @@ function tick(dt) {
   ruin?.update(dt * pace);
   // (what the Cleave cut off the land: hung by the clock on the wall, slid by the world's)
   world.slide?.(dt * pace, dt, fx, ruin?.heave);
-  rival?.update(dt * pace, dt);
+  voidHold?.frame(dt * pace, dt);
+  rival?.update(dt * pace * (voidHold?.k('rival') ?? 1), dt);
   // (nor is the eye outside a Shrine whoever plays stands in: drawn back from the wall, it went out through it, and
   // saw the dark ball of it from without. It is kept inside, a little way in from the wall)
   if (domain && !free && domain.walled && (domain.phase === 'live' || domain.phase === 'finale')) {
@@ -1289,15 +1299,17 @@ function tick(dt) {
   // (he walks through it: its cuts in the air are drawn faint for as long, so that he is what is looked at)
   if (domain && (mahoraga?.marching ?? 0) > 0) domain.faint = mahoraga.marching;
   film(((mahoraga?.marching ?? 0) > 0.04 || Boolean(carmilla?.filmed)) && !paused);
-  mahoraga?.update(dt * pace, dt);
+  // (the wild one held in the Unlimited Void is given no time; theirs is never held)
+  if (mahoraga && voidHold?.k('mahoraga') === 0) { mahoraga.wild.update(0, dt); mahoraga.ally.update(dt * pace, dt); } else mahoraga?.update(dt * pace, dt);
   if (lize && domain?.phase === 'live' && domain.storm) lize.shrine(domain.centre, domain.radius);
-  lize?.update(dt * pace, dt);
+  lize?.update(dt * pace * (voidHold?.k('lize') ?? 1), dt);
   if (king && domain?.phase === 'live' && domain.storm) king.shrine(domain.centre, domain.radius);
-  king?.update(dt * pace, dt);
+  king?.update(dt * pace * (voidHold?.k('king') ?? 1), dt);
   if (briar && domain?.phase === 'live' && domain.storm) briar.shrine(domain.centre, domain.radius);
-  briar?.update(dt * pace, dt);
+  briar?.update(dt * pace * (voidHold?.k('briar') ?? 1), dt);
   if (carmilla && domain?.phase === 'live' && domain.storm) carmilla.shrine(domain.centre, domain.radius);
-  carmilla?.update(dt * pace, dt);
+  carmilla?.update(dt * pace * (voidHold?.k('carmilla') ?? 1), dt);
+  voidHold?.after();
   lifeShow?.(dt); barsStack?.(dt);
   sigils.update(dt); impact.update(dt);
   if (melee && spells) melee.update(dt * pace, dt, spells.buttons.down, spells.buttons.alt);
@@ -1410,6 +1422,7 @@ function tick(dt) {
 // (the measuring tools were written for a figure seen from behind: these are the same handles on one seen from within)
 const head = new THREE.Vector3();
 const lab = window.lab = {
+  voidHold,
   SPELLS, lockon, life, impact,
   grade, regrade, giant, zenith, doom, rival, golem, grid, THREE, camera, input, post, renderer, scene, timings, world, walker, clock, air, fx, fire, flames, spells, ruin, blast, hole, twister, time, guardian, blueMoon, earth, mahoraga, lize, king, briar, carmilla, entities, book, summoner: player, wizard: other, me, drill, duel, net, set third(v) { third = Boolean(v); }, get third() { return third; }, way: world.way, heightAt: world.ground, ground: world.ground, counts: world.counts,
   player: walker,
