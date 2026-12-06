@@ -139,10 +139,14 @@ export function spellBar(box, spells, art = 'ui/') {
   const tipEl = document.createElement('div'); tipEl.className = 'tip';
   // (what the spell in hand does, said plainly: shown as it is taken in hand, and gone again after a while)
   const how = document.createElement('div'); how.className = 'how';
-  // (the spells themselves are a wheel at the foot of the view on the right, the one in hand large at its heart; what
-  // is written of it stands beside the wheel. The melee's bar and the stand's are rows still, and theirs under them.)
-  const wheel = box.id === 'spells', hand = wheel ? document.createElement('div') : null;
-  if (wheel) { hand.className = 'hand'; row.appendChild(hand); const side = document.createElement('div'); side.className = 'side'; box.appendChild(side); side.appendChild(how); side.appendChild(tipEl); }
+  // (the spells themselves are a row in the middle of the foot of the view, as the bar of a game of blocks is, whoever
+  // plays' life over its left end and the name of the one in hand over its right: asked for, "pour la barre des
+  // spells, remet un truc en ligne, partie inferieur de l'ecran avec la barre de vie au dessus à gauche, comme
+  // minecraft". What is written of the one in hand stands beside the row, on its right. They were a wheel at the foot
+  // on the right, the one in hand large at its heart (`hand`, made no more). The melee's bar and the stand's are rows
+  // at the head of the view, and theirs under them.)
+  const foot = box.id === 'spells', hand = null;
+  if (foot) { const side = document.createElement('div'); side.className = 'side'; box.appendChild(side); side.appendChild(how); side.appendChild(tipEl); }
   else { box.appendChild(tipEl); box.appendChild(how); }
   const items = spells.map((s, i) => {
     const it = medallion(s, i, art);
@@ -163,6 +167,8 @@ export function spellBar(box, spells, art = 'ui/') {
     // (round the wheel: each one that is shown, in the order of its key, so far round it)
     const round = items.map((it, i) => ({ it, at: carried ? Number(it.style.order || 0) : i })).filter((x) => x.it.style.display !== 'none').sort((a, b) => a.at - b.at);
     round.forEach((x, k) => x.it.style.setProperty('--k', k)); row.style.setProperty('--n', Math.max(1, round.length));
+    // (how many are in the row at the foot: whoever plays' life is stood over its left end by that, index.html)
+    if (foot) document.documentElement.style.setProperty('--spells', Math.max(1, round.length));
   };
   lay();
   return {
