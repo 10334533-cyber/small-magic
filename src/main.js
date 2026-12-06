@@ -1402,7 +1402,8 @@ function tick(dt) {
   post.doomWarm = time.dark > Math.max(twister.dark, hole.dark, blast.dark) ? 1 : 0;
   const doomDark = Math.max(doom?.dark ?? 0, rival?.doom?.dark ?? 0);
   if (doomDark > Math.max(time.dark, twister.dark, hole.dark, blast.dark, mahoraga?.dark ?? 0, 0.01)) { post.doom = doomDark; post.doomTint(0.62, 0.03, 0.02, 0.2); }
-  else if (mahoraga && mahoraga.dark > Math.max(time.dark, twister.dark, hole.dark, blast.dark)) { post.doom = mahoraga.dark; const c = mahoraga.tint; post.doomTint(c[0], c[1], c[2], c[3]); }
+  // (not while Limitless makes the day darker than he does: his own dusk stands the whole fight through, and it took the place of Red's dark and of the two made one's)
+  else if (mahoraga && mahoraga.dark > Math.max(time.dark, twister.dark, hole.dark, blast.dark, gojo?.dark ?? 0)) { post.doom = mahoraga.dark; const c = mahoraga.tint; post.doomTint(c[0], c[1], c[2], c[3]); }
   else if (purple && purple.dark > Math.max(time.dark, twister.dark, hole.dark, blast.dark)) { post.doom = purple.dark; post.doomTint(0.2, 0.05, 0.42, 0.3); }
   // (the Shrine: the world goes out before it, and is dark under it)
   else if (domain && (domain.black > 0 || domain.dark > Math.max(time.dark, twister.dark, hole.dark, blast.dark))) { const b = domain.black; post.doomWarm = 0; post.doom = Math.max(domain.dark, 0.985 * b); post.doomTint(0.5 * (1 - b), 0.03 * (1 - b), 0.035 * (1 - b), 0.14 * (1 - b)); }
