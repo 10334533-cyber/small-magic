@@ -774,6 +774,9 @@ export function createHall({ scene, camera, fx = null, say = () => {}, shards = 
       pose(0); show(true);
       say('hush', { p: st.C.clone() });
     },
+    /** Laid again about C, its floor at y, as it is built so far (HALL_CARRY: its true place found over the hush, taken at the
+     *  film's first cut): nothing of its building begun again. */
+    relay(C, { y, real }) { lay(C, y, real); HALL_LIGHT_U.uHallC.value.copy(st.C); flU.uFlatY.value = st.C.y; },
     /** The highest the land comes under its floor about C (read at every point of the floor, as it will be laid). */
     landTop(C, real) {
       const pos = fgeo.attributes.position; let top = -1e9;
