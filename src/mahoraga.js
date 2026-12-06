@@ -101,13 +101,13 @@ const MIGHT = 1.12, MIGHT_CUT = 1.6;
 /** Sent somewhere, how far off it must be for him to leap there (m). */
 const LEAPS = 18;
 /** What he can guard himself against, from before him, and how much of it then gets through. */
-const GUARDS = new Set(['fire', 'cold', 'wind', 'void', 'impact', 'slash', 'stone', 'space', 'red', 'zoltraak', 'lattice', 'stand']), GUARDED = 0.6;
+const GUARDS = new Set(['fire', 'cold', 'wind', 'void', 'impact', 'slash', 'stone', 'space', 'red', 'redshot', 'zoltraak', 'lattice', 'stand']), GUARDED = 0.6;
 /** What of the spells is cast at him at once (what is poured over him is not answered for, a drop at a time). */
 const THROWN = 12;
 /** His time in time that is stopped, at each step he has taken toward it. */
 const IN_STOPPED = [0, 0.18, 0.42, 0.75, 1];
 /** How much of him must be gone for each piece to be out of him; and what one hit must do to take his forearm off. */
-const BREAKS = [0.4, 0.45, 0.6, 0.65, 0.8, 0.85], TEAR = 450, TEARS = new Set(['slash', 'void', 'blast', 'nova', 'shrine', 'lattice', 'red', 'stand', 'barrage']);
+const BREAKS = [0.4, 0.45, 0.6, 0.65, 0.8, 0.85], TEAR = 450, TEARS = new Set(['slash', 'void', 'blast', 'nova', 'shrine', 'lattice', 'red', 'nuke', 'stand', 'barrage']);
 /** The repair: how high it starts (the crown is 1), so that the wheel has snapped round before it is on him, how fast it comes down him, and when his forearm grows and has grown (s). */
 const FRONT = 1.27, FRONT_SPEED = 1.1, GROW = [0.35, 0.75];
 const HP_SHOW = { name: 'Eight-Handled Sword Divergent Sila Divine General Mahoraga' };
@@ -1371,7 +1371,7 @@ function createShikigami({ air, world, ruin, fx, fire, scene, camera, walker, en
     adapt.expose(kind, raw * ADAPT_PACE * (SLOWLY[kind] ?? 1), dealt);
     if (dealt > 2) hit = Math.min(1, Math.max(hit, 0.2 + dealt / 300));
     stainAt(kind, h, dealt);
-    if (kind === 'fire' || kind === 'ember' || kind === 'blast' || kind === 'nova' || kind === 'red' || kind === 'zoltraak') burn = Math.min(1, burn + dealt / (kind === 'nova' ? 1600 : 900));
+    if (kind === 'fire' || kind === 'ember' || kind === 'blast' || kind === 'nova' || kind === 'red' || kind === 'redshot' || kind === 'zoltraak') burn = Math.min(1, burn + dealt / (kind === 'nova' ? 1600 : 900));
     if (kind === 'cold') { rime = Math.min(1, rime + raw / 220 * res); status.chill = Math.min(1, status.chill + (raw / 160) * res); }
     // (growth: it grows over him and holds him back, until he has learned to tear out of it)
     if (kind === 'growth') { moss = Math.min(1, moss + (raw / 150) * res); status.chill = Math.min(0.85, status.chill + (raw / 110) * res); }
@@ -1379,7 +1379,7 @@ function createShikigami({ air, world, ruin, fx, fire, scene, camera, walker, en
     if (kind === 'slash' || kind === 'void' || kind === 'blast' || kind === 'shrine' || kind === 'lattice' || kind === 'zoltraak') wound = Math.min(1, wound + dealt / 650);
     // driven: by wind, a blast or a pull, so far as he has not learned to stand against it
     // (and by what Gilgamesh throws at him, his blade, his chains: each thing of the king's that he has learned moves him the less)
-    const brace = ['wind', 'gravity', 'blast', 'impact', 'stone', 'space', 'cloth', 'red', 'blue', 'stand', 'barrage', 'treasure', 'sickle', 'chain', 'parting', 'briar', 'thicket'].includes(kind) ? adapt.resist(kind) : 1;
+    const brace = ['wind', 'gravity', 'blast', 'impact', 'stone', 'space', 'cloth', 'red', 'redshot', 'blue', 'lapse', 'stand', 'barrage', 'treasure', 'sickle', 'chain', 'parting', 'briar', 'thicket'].includes(kind) ? adapt.resist(kind) : 1;
     if (h.push && h.dir) vel.addScaledVector(h.dir, h.push * brace * 0.6);
     // (Gilgamesh's things come many to the second: only the great ones take him off his feet, not each blade of them)
     const kings = kind === 'treasure' || kind === 'sickle' || kind === 'chain' || kind === 'parting';
@@ -1481,7 +1481,7 @@ function createShikigami({ air, world, ruin, fx, fire, scene, camera, walker, en
     adaptBand = FRONT; adaptPow = 1; haloT = 0; analysing = null;
     const was2 = life, grows = armOff && armGrow < 0;
     life = Math.min(LIFE, life + healed);
-    if (kind === 'fire' || kind === 'blast' || kind === 'nova' || kind === 'red' || kind === 'zoltraak') burnLess = burn * 0.85;
+    if (kind === 'fire' || kind === 'blast' || kind === 'nova' || kind === 'red' || kind === 'redshot' || kind === 'zoltraak') burnLess = burn * 0.85;
     if (kind === 'cold') { rime = 0; status.chill = 0; }
     if (kind === 'growth') { moss = 0; status.chill = 0; }
     if (kind === 'slash' || kind === 'void' || kind === 'blast' || kind === 'shrine' || kind === 'lattice' || kind === 'zoltraak') { heal = 1; woundLess = wound * 0.8; }

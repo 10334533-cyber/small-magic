@@ -407,3 +407,5 @@ Object.assign(WORDS, {
   'Red hitting a held Blue makes a Hollow Purple: a huge sphere that erases everything inside it.': '赫击中按住的苍，便成为虚式「茈」：一个巨大的球体，抹去其中的一切。',
 });
 RULES.unshift([/^Blue (\d+) m$/, (m) => `苍 ${m[1]} 米`]);
+// (Limitless, what Mahoraga learns of each of its five uses)
+Object.assign(WORDS, { 'Blue: Pull': '苍：牵引', 'Blue: Crush': '苍：碾压', 'Red: Shot': '赫：射击', 'Red: Blast': '赫：轰击', 'Great Hollow Purple': '大虚式「茈」' });

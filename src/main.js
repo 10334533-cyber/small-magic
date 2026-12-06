@@ -603,22 +603,26 @@ function rivalAlly(dt, slowed) {
   rival.passive = W.phase !== 'idle' && W.phase !== 'ritual' && W.phase !== 'fizzle' && Boolean(mahoraga.entity?.alive);
   if (life.isDown('rival') && (rivalCall.done || rivalCall.on)) { if (W.phase !== 'idle') W.clear(); rivalCall.on = false; rivalCall.done = false; }
 }
-function foeFor(kind, hard = 10) {
+function foeFor(kind, hard = 10, { kinds = null, pull = 0.7 } = {}) {
   const feet = new THREE.Vector3();
+  // (`kinds`: a spell of several uses says each harm by its own name, by the key it is dealt under, so that one who
+  // adapts learns each apart; `phen`: the key the knock that follows is under; `pull`: how much a pull wears, a second, by its strength)
+  const of = (key) => kinds?.[key] ?? kind; let phen = null;
   const own = {
+    get phen() { return phen; }, set phen(v) { phen = v; },
     get present() { return mhOut() || Boolean(rival?.present); },
     // (where the rival's feet would be, were his chest at his middle: the spells aim at the chest)
     get feet() { if (!bossHit()) return rival?.feet; mhMid(feet).y -= 1.1; return feet; },
     knock(v, ...a) {
       if (!bossHit()) return rival?.knock(v, ...a);
       const l = Math.hypot(v.x, v.z);
-      bossOf().harm(kind, 0, null, l > 0.01 ? new THREE.Vector3(v.x / l, 0, v.z / l) : null, l * 0.55, v.y > 6 && l > 0.01 ? v.y * 0.45 : 0);
+      bossOf().harm(of(phen), 0, null, l > 0.01 ? new THREE.Vector3(v.x / l, 0, v.z / l) : null, l * 0.55, v.y > 6 && l > 0.01 ? v.y * 0.45 : 0);
     },
-    pull(v, dt) { if (!bossHit()) return rival?.pull(v, dt); const l = v.length(); if (l > 0.01 && dt > 0) bossOf().harm('blue', l * dt * 0.7, null, v.clone().divideScalar(l), l * dt * 1.2); },
+    pull(v, dt) { if (!bossHit()) return rival?.pull(v, dt); const l = v.length(); if (l > 0.01 && dt > 0) bossOf().harm('blue', l * dt * pull, null, v.clone().divideScalar(l), l * dt * 1.2); },
     warded(n, key, gap) {
       if (!bossHit()) return rival?.warded(n, key, gap);
       const c = mhMid(), much = n * hard;
-      bossOf().harm(kind, much, c);
+      bossOf().harm(of(key), much, c);
       if (much >= 400) impact.hit(c, 0.08);
     },
     // (he is not held in a strand, nor folded into the sky: too great)
@@ -967,7 +971,7 @@ if (rival && life) {
   life.where = () => { if (!rival.present) return null; sp.set(rival.feet.x, rival.feet.y + 2.1, rival.feet.z).project(camera); return sp.z < 1 ? { x: (sp.x * 0.5 + 0.5) * innerWidth, y: (-sp.y * 0.5 + 0.5) * innerHeight } : null; };
   addEventListener('keydown', (e) => { if (e.code === 'KeyB' && MODE !== 'rival') { rival.dummy = !rival.dummy; life.dummy = rival.dummy; } });
 }
-if (gojo) { gojo.target = () => { const m = mhAim(0.3); if (m) return m; if (!rival?.present) return null; const c = new THREE.Vector3(rival.feet.x, rival.feet.y + 1.1, rival.feet.z), f = new THREE.Vector3(); camera.getWorldDirection(f); return c.clone().sub(camera.position).normalize().dot(f) > Math.cos(0.3) ? c : null; }; gojo.rival = foeFor('red', 10); gojo.bolts = () => [spells.bolts, rival?.bolts ?? []]; if (zoltraak) zoltraak.sink = (p) => gojo.sink(p) ?? sky?.sink(p) ?? null; if (rival) rival.zoltraak.sink = (p) => gojo.sink(p) ?? sky?.sink(p) ?? null; }
+if (gojo) { gojo.target = () => { const m = mhAim(0.3); if (m) return m; if (!rival?.present) return null; const c = new THREE.Vector3(rival.feet.x, rival.feet.y + 1.1, rival.feet.z), f = new THREE.Vector3(); camera.getWorldDirection(f); return c.clone().sub(camera.position).normalize().dot(f) > Math.cos(0.3) ? c : null; }; gojo.rival = foeFor('red', 10, { pull: 0.07, kinds: { tug: 'lapse', step: 'lapse', blue: 'blue', bluecrush: 'blue', redshot: 'redshot', redburst: 'red', red: 'red', bloom: 'nuke', nuke: 'nuke' } }); gojo.bolts = () => [spells.bolts, rival?.bolts ?? []]; if (zoltraak) zoltraak.sink = (p) => gojo.sink(p) ?? sky?.sink(p) ?? null; if (rival) rival.zoltraak.sink = (p) => gojo.sink(p) ?? sky?.sink(p) ?? null; }
 if (zoltraak && rival) { zoltraak.block = (a, b) => { const i = rival.guard.between(a, b, 1); return i >= 0 ? { at: rival.guard.where(i, new THREE.Vector3()), n: rival.guard.normal(i, new THREE.Vector3()) } : null; }; zoltraak.passed = (a, b, great) => { if (mhOut()) { const c = mhMid(), ab = b.clone().sub(a), t = Math.max(0, Math.min(1, c.clone().sub(a).dot(ab) / Math.max(1e-6, ab.lengthSq()))); if (a.clone().addScaledVector(ab, t).distanceTo(c) < (great ? 3.6 : 2.4)) { bossOf().harm('zoltraak', great ? 120 : 10, c, ab.setY(0).normalize(), great ? 8 : 0.5); } } return rival.passedBy(a, b, great); }; zoltraak.pierce = (p, r) => rival.guard.ball(p, r); zoltraak.target = () => { const m = mhAim(0.22); if (m) return m; if (!rival.present) return null; const c = new THREE.Vector3(rival.feet.x, rival.feet.y + 1.1, rival.feet.z), f = new THREE.Vector3(); camera.getWorldDirection(f); return c.clone().sub(camera.position).normalize().dot(f) > Math.cos(0.22) ? c : null; }; }
 if (rival) addEventListener('keydown', (e) => { if (e.code === 'KeyN' && document.pointerLockElement && MODE !== 'rival') rival.toggle(); });
 fitting.push(() => post.resize());

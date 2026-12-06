@@ -22,7 +22,7 @@ export const PHENOMENA = {
   // (and what is made to grow over him, where growth is poured)
   growth: { name: 'Growth' }, doom: { name: 'Doom' },
   // (this game's spells, each its own: what he learns of one is nothing against another)
-  stone: { name: 'Earth' }, space: { name: 'Sky' }, cloth: { name: 'Cloth of the Sky' }, red: { name: 'Red' }, blue: { name: 'Blue' },
+  stone: { name: 'Earth' }, space: { name: 'Sky' }, cloth: { name: 'Cloth of the Sky' }, red: { name: 'Red: Blast' }, blue: { name: 'Blue: Crush' },
   zoltraak: { name: 'Zoltraak' }, shrine: { name: 'The Shrine' }, lattice: { name: 'Flying Cuts' }, barrage: { name: 'Black Cuts' }, stand: { name: 'The Stand' },
   // (Sister Lize's, each its own: her fire, her bident, her chains, her glass, and her hands)
   ember: { name: 'Embers' }, bident: { name: 'The Bident' }, chain: { name: 'Chains' }, vespers: { name: 'Vespers' }, ash: { name: 'Ash Hands' },
@@ -33,6 +33,9 @@ export const PHENOMENA = {
   // (the Penitent's: his canes and his thorned hand; and what comes up out of the ground)
   briar: { name: 'The Briar' }, thicket: { name: 'The Thicket' },
   blood: { name: 'The Blood' }, masquerade: { name: 'The Masquerade' },
+  // (Limitless, each of its five uses its own: "adapte mahoraga à ces nouveaux sorts, chaque variation donc 5". Blue held and
+  // Red held are `blue` and `red`, above; these are Blue clicked, Red clicked, and the two made one)
+  lapse: { name: 'Blue: Pull' }, redshot: { name: 'Red: Shot' }, nuke: { name: 'Great Hollow Purple' },
   // (the Unlimited Void, the Domain's fourth: each one he stands in holds him less, and the fourth he breaks)
   unlimited: { name: 'Unlimited Void' },
 };

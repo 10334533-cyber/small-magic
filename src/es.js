@@ -784,3 +784,5 @@ Object.assign(WORDS, {
   'Red hitting a held Blue makes a Hollow Purple: a huge sphere that erases everything inside it.': 'El Rojo, al golpear un Azul mantenido, crea un Vacío Púrpura: una esfera enorme que borra todo lo que hay dentro.',
 });
 RULES.unshift([/^Blue (\d+) m$/, (m) => `Azul ${m[1]} m`]);
+// (Limitless, what Mahoraga learns of each of its five uses)
+Object.assign(WORDS, { 'Blue: Pull': 'Azul: Atracción', 'Blue: Crush': 'Azul: Aplastamiento', 'Red: Shot': 'Rojo: Disparo', 'Red: Blast': 'Rojo: Estallido', 'Great Hollow Purple': 'Gran Vacío Púrpura' });

@@ -46,11 +46,13 @@ const BLOOM_R = 9;
 // efface la matière, c'est pas une explosion"). How wide by how long Blue was held (radius, m); how far it is carried
 // from whoever made it as it swells; how near them its edge may come; what it takes from whoever is in it; how long it
 // swells, and stands.
-const NUKE_R = [18, 36], NUKE_PUSH = 22, NUKE_CLEAR = 8, NUKE_HURT = [90, 180], NUKE_SWELL = 0.9, NUKE_STAND = 1.1;
+const NUKE_R = [18, 36], NUKE_PUSH = 22, NUKE_CLEAR = 8, NUKE_HURT = [270, 540], NUKE_SWELL = 0.9, NUKE_STAND = 1.1;
 /** Blue held, its greatest: how long to it (s), how long it can be held, how fast it is carried after the look (m/s); then how big it is, how far it takes stones, how far it draws spells and whoever is fought; what its heart takes each half second (least, most), and what its shutting takes. */
-const BLUE_GROW = 2.6, BLUE_HELD = 6, BLUE_CARRY = 20, BLUE_R2 = 3.8, BLUE_REACH2 = 27, BLUE_PULL2 = 48, BLUE_CRUSH = [4, 13], BLUE_SHUT = [18, 46];
+const BLUE_GROW = 2.6, BLUE_HELD = 6, BLUE_CARRY = 20, BLUE_R2 = 3.8, BLUE_REACH2 = 27, BLUE_PULL2 = 48, BLUE_CRUSH = [0.4, 1.3], BLUE_SHUT = [1.8, 4.6];
 /** Blue clicked: how far from where it opens it takes whoever is fought (m), how long it draws (s), how fast (m/s), what it takes. */
-const TUG = { reach: 13, lasts: 0.5, speed: 34, hurt: 9 };
+// (Blue's harm, clicked and held, is a tenth of what it was, and the two made one takes three times what it did: "divise les
+// dégats par 10 du blue et multiplie par 3 les dégats de la nuke purple", 2026-12-06. Blue is for moving things; the harm is Red's and the two together.)
+const TUG = { reach: 13, lasts: 0.5, speed: 34, hurt: 0.9 };
 /** Red held: its burst from least to greatest: how wide (m), what it takes, how hard it throws (m/s). Twice Blue's, and more. */
 const RED_WIDE = [5, 22], RED_HURT = [18, 96], RED_THROW = [24, 62];
 // (Red held and let go is a cone from the hand, thirty metres long whatever was gathered: "le point blank doit etre un cone de 30m")
@@ -197,7 +199,7 @@ export function createGojo({ air, world, fx, ruin, scene, heard }) {
     hooks.sigils?.add(V().copy(p).setY(p.y - 2), UP, 11, [1.8, 0.6, 2.8], { life: 1.2, spin: -1.5 });
     ruin?.blast(p, BLOOM_R + 7, 3.2);
     const r = hooks.rival;
-    if (r?.present) { tmp.copy(r.feet).setY(r.feet.y + 1.1).sub(p); const d = tmp.length(); if (d < BLOOM_R + 15) { tmp.normalize().multiplyScalar(36 * (1 - d / (BLOOM_R + 15)) + 8); tmp.y = Math.max(tmp.y, 10); r.knock(tmp); r.warded?.(d < BLOOM_R + 1 ? 50 : 25, 'bloom', 1); } }
+    if (r?.present) { tmp.copy(r.feet).setY(r.feet.y + 1.1).sub(p); const d = tmp.length(); if (d < BLOOM_R + 15) { tmp.normalize().multiplyScalar(36 * (1 - d / (BLOOM_R + 15)) + 8); tmp.y = Math.max(tmp.y, 10); r.phen = 'bloom'; r.knock(tmp); r.warded?.(d < BLOOM_R + 1 ? 50 : 25, 'bloom', 1); } }
     for (let i = 0; i < 260; i++) { const a = Math.random() * 6.283, b = Math.acos(2 * Math.random() - 1), s = 10 + 40 * Math.random(); fx.spawn({ kind: 1, x: p.x, y: p.y, z: p.z, vx: Math.sin(b) * Math.cos(a) * s, vy: Math.cos(b) * s, vz: Math.sin(b) * Math.sin(a) * s, life: 0.4 + 0.6 * Math.random(), size: [0.12, 0.03], colour: Math.random() < 0.33 ? [0.5, 0.6, 1] : Math.random() < 0.5 ? [1, 0.3, 0.2] : [0.85, 0.5, 1], drag: 1.2 }); }
     for (let i = 0; i < 18; i++) fx.spawn({ kind: 2, x: p.x + rnd(3), y: p.y + rnd(2), z: p.z + rnd(3), vx: rnd(6), vy: 2 + 4 * Math.random(), vz: rnd(6), life: 2 + Math.random(), size: [2, 6], colour: [0.3, 0.15, 0.4], alpha: 0.35, drag: 1 });
     fx.spawn({ kind: 6, x: p.x, y: p.y, z: p.z, life: 0.5, size: [2, 9], colour: [0.85, 0.55, 1], alpha: 0.4 });
@@ -250,7 +252,7 @@ export function createGojo({ air, world, fx, ruin, scene, heard }) {
       const r = hooks.rival;
       if (r?.present) {
         tmp.copy(r.feet).setY(r.feet.y + 1.1).sub(eye); const far = tmp.length();
-        if (far < RED_RANGE && tmp.normalize().dot(d) > Math.cos(RED_HALF + 0.08)) { const k = 1 - far / RED_RANGE; tmp.copy(d).multiplyScalar(18 + 26 * k); tmp.y = Math.max(tmp.y, 7 + 6 * k); r.knock(tmp); r.warded?.(22, 'red', 0.5); }
+        if (far < RED_RANGE && tmp.normalize().dot(d) > Math.cos(RED_HALF + 0.08)) { const k = 1 - far / RED_RANGE; tmp.copy(d).multiplyScalar(18 + 26 * k); tmp.y = Math.max(tmp.y, 7 + 6 * k); r.phen = 'red'; r.knock(tmp); r.warded?.(22, 'red', 0.5); }
       }
       // what is flying in it is turned away
       boltsNear(eye, RED_RANGE, (b, off, far) => { if (off.normalize().dot(d) > Math.cos(RED_HALF)) b.v.copy(off).multiplyScalar(45); });
@@ -322,7 +324,7 @@ export function createGojo({ air, world, fx, ruin, scene, heard }) {
       const g = world.ground(p.x, p.z);
       if (world.digs && p.y - g < R + 3 && g > world.water) { world.dig(p.x, p.z, 2.4 + 4.5 * k, 1.2 + 2.2 * k); ruin?.heave?.(p.x, p.z, 3 + 4 * k, { sods: 6 + Math.round(8 * k), clods: 14 + Math.round(22 * k), power: 0.9 + 0.8 * k }); }
       const r = hooks.rival;
-      if (r?.present) { tmp.copy(p).sub(r.feet).setY(p.y - r.feet.y - 1.1); const d = tmp.length(); if (d < R + 4 + 6 * k) { r.warded?.(mix(BLUE_SHUT, k), 'bluecrush', 0); tmp.normalize().multiplyScalar(-(10 + 14 * k)); tmp.y = 6 + 7 * k; r.knock(tmp); } }
+      if (r?.present) { tmp.copy(p).sub(r.feet).setY(p.y - r.feet.y - 1.1); const d = tmp.length(); if (d < R + 4 + 6 * k) { r.warded?.(mix(BLUE_SHUT, k), 'bluecrush', 0); tmp.normalize().multiplyScalar(-(10 + 14 * k)); tmp.y = 6 + 7 * k; r.phen = 'bluecrush'; r.knock(tmp); } }
       Object.assign(shock, { t: 0, far: R * 3 + 12 * k, k: 0.35 + 0.4 * k }); shock.at.copy(p);
       const n = 120 + Math.round(240 * k);
       for (let i = 0; i < n; i++) { const a = Math.random() * 6.283, b = Math.acos(2 * Math.random() - 1), sp = 8 + 30 * Math.random(); fx.spawn({ kind: i % 3 ? 3 : 1, x: p.x, y: p.y, z: p.z, vx: Math.sin(b) * Math.cos(a) * sp, vy: Math.cos(b) * sp, vz: Math.sin(b) * Math.sin(a) * sp, life: 0.3 + 0.5 * Math.random(), size: [0.1, 0.025], colour: Math.random() < 0.5 ? [0.3, 0.6, 1] : [0.85, 0.94, 1], drag: 2 }); }
@@ -342,7 +344,7 @@ export function createGojo({ air, world, fx, ruin, scene, heard }) {
         if (near) {
           tug.who = true; tug.p.copy(to).lerp(tmp, 0.4); r.warded?.(TUG.hurt, 'tug', 0.2);
           // (thrown at where it was asked, to come down there)
-          const v = V().copy(to).sub(tmp), far = v.length() || 1; v.multiplyScalar(Math.min(TUG.speed, far / 0.42) / far); v.y = Math.max(v.y, 4.5); r.knock(v);
+          const v = V().copy(to).sub(tmp), far = v.length() || 1; v.multiplyScalar(Math.min(TUG.speed, far / 0.42) / far); v.y = Math.max(v.y, 4.5); r.phen = 'tug'; r.knock(v);
         }
       }
       if (!tug.who) tug.on = false;
@@ -356,7 +358,7 @@ export function createGojo({ air, world, fx, ruin, scene, heard }) {
       for (let i = 0; i < 70; i++) { const t = Math.random() * far; fx.spawn({ kind: 3, x: a.x + d.x * t + rnd(0.5), y: a.y + d.y * t + rnd(0.7), z: a.z + d.z * t + rnd(0.5), vx: d.x * 6, vy: d.y * 6, vz: d.z * 6, life: 0.25 + 0.2 * Math.random(), size: [0.1, 0.02], colour: Math.random() < 0.5 ? [0.3, 0.6, 1] : [0.85, 0.94, 1] }); }
       hooks.sigils?.add(V().copy(b), d.clone(), 1.2, [0.3, 0.6, 2.6], { life: 0.35, spin: 6 });
       const r = hooks.rival;
-      if (r?.present) { tmp2.copy(r.feet).setY(r.feet.y + 1.1).sub(a); const t = THREE.MathUtils.clamp(tmp2.dot(d), 0, far); if (tmp2.addScaledVector(d, -t).length() < 2.2) { const v = d.clone().multiplyScalar(26); v.y = 9; r.knock(v); r.warded?.(14, 'step', 0.3); way.copy(d); hasWay = true; frames(V().copy(a).addScaledVector(d, t), 0.09, 0.5); shake = Math.max(shake, 1); return true; } }
+      if (r?.present) { tmp2.copy(r.feet).setY(r.feet.y + 1.1).sub(a); const t = THREE.MathUtils.clamp(tmp2.dot(d), 0, far); if (tmp2.addScaledVector(d, -t).length() < 2.2) { const v = d.clone().multiplyScalar(26); v.y = 9; r.phen = 'step'; r.knock(v); r.warded?.(1.4, 'step', 0.3); way.copy(d); hasWay = true; frames(V().copy(a).addScaledVector(d, t), 0.09, 0.5); shake = Math.max(shake, 1); return true; } }
       return false;
     },
     /** Red held and let go: all of it at once before whoever cast it, from the hand. A cone of it far wider and longer than the click's, the land furrowed under it, what is built in it torn and thrown, whoever is fought thrown far; at its heart a burst. Says whether it went. */
@@ -388,7 +390,7 @@ export function createGojo({ air, world, fx, ruin, scene, heard }) {
       const r = hooks.rival;
       if (r?.present) {
         tmp.copy(r.feet).setY(r.feet.y + 1.1); const near = tmp.distanceTo(heart) < wide; tmp.sub(eye); const far = tmp.length();
-        if (near || (far < range && tmp.normalize().dot(d) > Math.cos(half + 0.08))) { const kk = 1 - Math.min(1, far / range); tmp.copy(d).multiplyScalar(mix(RED_THROW, k) * (0.55 + 0.45 * kk)); tmp.y = Math.max(tmp.y, 9 + 9 * k); r.knock(tmp); r.warded?.(mix(RED_HURT, k) * (0.6 + 0.4 * kk), 'redburst', 0.3); }
+        if (near || (far < range && tmp.normalize().dot(d) > Math.cos(half + 0.08))) { const kk = 1 - Math.min(1, far / range); tmp.copy(d).multiplyScalar(mix(RED_THROW, k) * (0.55 + 0.45 * kk)); tmp.y = Math.max(tmp.y, 9 + 9 * k); r.phen = 'redburst'; r.knock(tmp); r.warded?.(mix(RED_HURT, k) * (0.6 + 0.4 * kk), 'redburst', 0.3); }
       }
       boltsNear(eye, range, (b, off) => { if (off.normalize().dot(d) > Math.cos(half)) b.v.copy(off).multiplyScalar(55); });
       if (blue.on) { tmp.copy(blue.p).sub(eye); const far = tmp.length(); if (far < range + BLUE_R && tmp.normalize().dot(d) > Math.cos(half + 0.1)) merge(blue.p.clone(), d); }
@@ -483,7 +485,7 @@ export function createGojo({ air, world, fx, ruin, scene, heard }) {
           const r = hooks.rival;
           if (r?.present) {
             tmp.copy(r.feet).setY(r.feet.y + 1.1).sub(back); const d = tmp.length();
-            if (d < 3.5 || (d < HIT_RANGE && tmp.normalize().dot(s.v) > Math.cos(HIT_HALF + 0.1))) { const k2 = 1 - Math.min(1, d / HIT_RANGE); tmp.copy(s.v).multiplyScalar(20 + 24 * k2); tmp.y = Math.max(tmp.y, 7 + 6 * k2); r.knock(tmp); r.warded?.(18, 'redshot', 0.3); }
+            if (d < 3.5 || (d < HIT_RANGE && tmp.normalize().dot(s.v) > Math.cos(HIT_HALF + 0.1))) { const k2 = 1 - Math.min(1, d / HIT_RANGE); tmp.copy(s.v).multiplyScalar(20 + 24 * k2); tmp.y = Math.max(tmp.y, 7 + 6 * k2); r.phen = 'redshot'; r.knock(tmp); r.warded?.(18, 'redshot', 0.3); }
           }
           for (let i = 0; i < 140; i++) { const a = Math.random() * 6.283, w = Math.sqrt(Math.random()) * Math.tan(HIT_HALF), sp = 25 + 35 * Math.random(); tmp.set(Math.cos(a) * w, Math.sin(a) * w, -1).normalize().applyQuaternion(new THREE.Quaternion().setFromUnitVectors(V(0, 0, -1), s.v)); fx.spawn({ kind: i % 3 ? 1 : 5, x: p.x, y: p.y, z: p.z, vx: tmp.x * sp, vy: tmp.y * sp, vz: tmp.z * sp, life: 0.25 + 0.25 * Math.random(), size: i % 3 ? [0.1, 0.025] : [0.03, 0.03], colour: Math.random() < 0.6 ? [1, 0.2, 0.12] : [1, 0.75, 0.6], drag: 2.5, rot: 20 }); }
           boltsNear(p, SHOT_BURST, (b, off) => b.v.copy(off.normalize()).multiplyScalar(40));
@@ -496,7 +498,7 @@ export function createGojo({ air, world, fx, ruin, scene, heard }) {
             const r2 = hooks.rival;
             if (r2?.present) {
               tmp.copy(r2.feet).setY(r2.feet.y + 1.1).sub(p); const d = tmp.length();
-              if (d < wide + 2) { const kk = 1 - d / (wide + 2); if (d < 0.3) tmp.copy(s.v); tmp.normalize().multiplyScalar(mix(RED_THROW, s.k) * (0.4 + 0.6 * kk)); tmp.y = Math.max(tmp.y, 8 + 10 * s.k * kk); r2.knock(tmp); r2.warded?.(mix(RED_HURT, s.k) * (0.5 + 0.5 * kk), 'redburst', 0.3); }
+              if (d < wide + 2) { const kk = 1 - d / (wide + 2); if (d < 0.3) tmp.copy(s.v); tmp.normalize().multiplyScalar(mix(RED_THROW, s.k) * (0.4 + 0.6 * kk)); tmp.y = Math.max(tmp.y, 8 + 10 * s.k * kk); r2.phen = 'redburst'; r2.knock(tmp); r2.warded?.(mix(RED_HURT, s.k) * (0.5 + 0.5 * kk), 'redburst', 0.3); }
             }
             boltsNear(p, wide, (b, off) => b.v.copy(off.normalize()).multiplyScalar(50));
             shake = Math.max(shake, (1 + 2.2 * s.k) * near); fov = Math.min(fov, -5 - 9 * s.k * near); if (s.k > 0.5) still = Math.max(still, 0.05 + 0.07 * s.k);
@@ -600,7 +602,7 @@ export function createGojo({ air, world, fx, ruin, scene, heard }) {
         const ph = hollow.phase, c = hollow.centre;
         if (ph === 'bloom') {
           const R = hollow.radius, r = hooks.rival; nuke.r = R;
-          if (!nuke.hit && r?.present && tmp.copy(r.feet).setY(r.feet.y + 1.1).distanceTo(c) < R + 0.6) { nuke.hit = true; r.warded?.(mix(NUKE_HURT, nuke.k), 'bloom', 1); }
+          if (!nuke.hit && r?.present && tmp.copy(r.feet).setY(r.feet.y + 1.1).distanceTo(c) < R + 0.6) { nuke.hit = true; r.warded?.(mix(NUKE_HURT, nuke.k), 'nuke', 1); }
         } else if (!nuke.over) {
           nuke.over = true; Object.assign(gone, { t: 0, r: nuke.r * 1.7 }); gone.at.copy(c);
           Object.assign(shock, { t: 0, far: nuke.r * 2.6, k: 0.7 }); shock.at.copy(c); white = Math.max(white, 0.3);
