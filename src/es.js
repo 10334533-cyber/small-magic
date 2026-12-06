@@ -786,3 +786,22 @@ Object.assign(WORDS, {
 RULES.unshift([/^Blue (\d+) m$/, (m) => `Azul ${m[1]} m`]);
 // (Limitless, what Mahoraga learns of each of its five uses)
 Object.assign(WORDS, { 'Blue: Pull': 'Azul: Atracción', 'Blue: Crush': 'Azul: Aplastamiento', 'Red: Shot': 'Rojo: Disparo', 'Red: Blast': 'Rojo: Estallido', 'Great Hollow Purple': 'Gran Vacío Púrpura' });
+// (what is said while the game loads: launch.js `TIPS`)
+Object.assign(WORDS, {
+  'Tab opens the spell book. Click a spell to put it on your bar.': 'Tab abre el grimorio. Haz clic en un hechizo para ponerlo en tu barra.',
+  'To fly, hold Space and tap Shift. Each dash lifts you, and you glide between dashes.': 'Para volar, mantén Espacio y pulsa Shift. Cada impulso te eleva, y planeas entre un impulso y otro.',
+  'Shift dashes. Keep it held to sprint.': 'Shift da un impulso. Mantenlo pulsado para correr.',
+  'The mouse wheel or the number keys change your spell.': 'La rueda del ratón o las teclas numéricas cambian de hechizo.',
+  'Many spells do one thing on a click and another when held. Try both mouse buttons.': 'Muchos hechizos hacen una cosa con un clic y otra al mantener. Prueba los dos botones del ratón.',
+  'Limitless: the left button is Blue, the right button is Red. Shoot Red into a held Blue for a Hollow Purple.': 'Ilimitado: el botón izquierdo es el Azul, el derecho es el Rojo. Dispara el Rojo a un Azul mantenido para un Vacío Púrpura.',
+  'While you hold Blue, the mouse wheel moves it nearer or farther.': 'Mientras mantienes el Azul, la rueda del ratón lo acerca o lo aleja.',
+  'Mahoraga adapts to every attack he survives. Change spell when his wheel turns.': 'Mahoraga se adapta a cada ataque al que sobrevive. Cambia de hechizo cuando gire su rueda.',
+  'Press the middle mouse button to lock your view on an enemy.': 'Pulsa el botón central del ratón para fijar la vista en un enemigo.',
+  'V changes the camera view.': 'V cambia la vista de la cámara.',
+  'R puts the map back as it was.': 'R deja el mapa como estaba.',
+  'Domain Expansion: hold it, then press 1, 2, 3 or 4 to choose which domain opens.': 'Expansión de Dominio: mantenla y pulsa 1, 2, 3 o 4 para elegir qué dominio se abre.',
+  'Cleave: click, then drag a line across the screen. Time stops while you draw.': 'Tajo: haz clic y arrastra una línea por la pantalla. El tiempo se detiene mientras la trazas.',
+  'Defeat Mahoraga once and he fights at your side.': 'Derrota a Mahoraga una vez y luchará a tu lado.',
+  'P or Esc pauses the game and opens the settings.': 'P o Esc pausa el juego y abre los ajustes.',
+  'Buildings, trees and the ground itself can be destroyed.': 'Los edificios, los árboles y hasta el suelo se pueden destruir.',
+});

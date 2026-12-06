@@ -409,3 +409,22 @@ Object.assign(WORDS, {
 RULES.unshift([/^Blue (\d+) m$/, (m) => `苍 ${m[1]} 米`]);
 // (Limitless, what Mahoraga learns of each of its five uses)
 Object.assign(WORDS, { 'Blue: Pull': '苍：牵引', 'Blue: Crush': '苍：碾压', 'Red: Shot': '赫：射击', 'Red: Blast': '赫：轰击', 'Great Hollow Purple': '大虚式「茈」' });
+// (what is said while the game loads: launch.js `TIPS`)
+Object.assign(WORDS, {
+  'Tab opens the spell book. Click a spell to put it on your bar.': '按 Tab 打开法术书。点击法术即可放到你的法术栏上。',
+  'To fly, hold Space and tap Shift. Each dash lifts you, and you glide between dashes.': '想要飞行，按住空格并连按 Shift。每次冲刺都会把你托起，冲刺之间你会滑翔。',
+  'Shift dashes. Keep it held to sprint.': 'Shift 冲刺。按住不放则奔跑。',
+  'The mouse wheel or the number keys change your spell.': '用鼠标滚轮或数字键切换法术。',
+  'Many spells do one thing on a click and another when held. Try both mouse buttons.': '许多法术点按是一种效果，按住又是另一种。两个鼠标键都试试。',
+  'Limitless: the left button is Blue, the right button is Red. Shoot Red into a held Blue for a Hollow Purple.': '无下限：左键是苍，右键是赫。把赫射进按住的苍，便成为虚式「茈」。',
+  'While you hold Blue, the mouse wheel moves it nearer or farther.': '按住苍的时候，鼠标滚轮可以让它靠近或远离。',
+  'Mahoraga adapts to every attack he survives. Change spell when his wheel turns.': '魔虚罗会适应他撑过的每一种攻击。他的法轮转动时，就换一个法术。',
+  'Press the middle mouse button to lock your view on an enemy.': '按下鼠标中键，把视角锁定在敌人身上。',
+  'V changes the camera view.': 'V 切换镜头视角。',
+  'R puts the map back as it was.': 'R 把地图恢复原样。',
+  'Domain Expansion: hold it, then press 1, 2, 3 or 4 to choose which domain opens.': '领域展开：按住它，再按 1、2、3 或 4 选择展开哪一个领域。',
+  'Cleave: click, then drag a line across the screen. Time stops while you draw.': '捌：点按后在屏幕上拖出一条线。你画线的时候，时间会停下。',
+  'Defeat Mahoraga once and he fights at your side.': '打败魔虚罗一次，他就会在你身边作战。',
+  'P or Esc pauses the game and opens the settings.': 'P 或 Esc 暂停游戏并打开设置。',
+  'Buildings, trees and the ground itself can be destroyed.': '建筑、树木，连地面本身都可以被破坏。',
+});

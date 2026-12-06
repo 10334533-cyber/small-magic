@@ -20,6 +20,42 @@ const GRADES = ['auto', 'low', 'medium', 'high'];
 const kept = (k, d) => { try { return JSON.parse(localStorage.getItem(k) ?? 'null') ?? d; } catch { return d; } };
 const keep = (k, v) => { try { localStorage.setItem(k, typeof v === 'string' ? v : JSON.stringify(v)); } catch { /* nowhere to keep it */ } };
 const loading = document.getElementById('loading');
+// What is said under the loading's line while the game is made, one after another: how a thing is done, in plain
+// words ("ajoute, pendant les temps de chargement des conseils d'utilisation de sorts, d'input par exemple le tab,
+// comment voler etc", 2026-12-06). Each is true of the game as it is: a key or a rule changed is changed here too,
+// and each has its Chinese and its Spanish (src/zh.js, src/es.js: looked up by these very words).
+const TIPS = [
+  'Tab opens the spell book. Click a spell to put it on your bar.',
+  'To fly, hold Space and tap Shift. Each dash lifts you, and you glide between dashes.',
+  'Shift dashes. Keep it held to sprint.',
+  'The mouse wheel or the number keys change your spell.',
+  'Many spells do one thing on a click and another when held. Try both mouse buttons.',
+  'Limitless: the left button is Blue, the right button is Red. Shoot Red into a held Blue for a Hollow Purple.',
+  'While you hold Blue, the mouse wheel moves it nearer or farther.',
+  'Mahoraga adapts to every attack he survives. Change spell when his wheel turns.',
+  'Press the middle mouse button to lock your view on an enemy.',
+  'V changes the camera view.',
+  'R puts the map back as it was.',
+  'Domain Expansion: hold it, then press 1, 2, 3 or 4 to choose which domain opens.',
+  'Cleave: click, then drag a line across the screen. Time stops while you draw.',
+  'Defeat Mahoraga once and he fights at your side.',
+  'P or Esc pauses the game and opens the settings.',
+  'Buildings, trees and the ground itself can be destroyed.',
+];
+/** They begin, in an order of their own each time; one every `TIP_EVERY` s, gone and come by a fade; over when the title is. */
+const TIP_EVERY = 5.5;
+function tips() {
+  const el = document.getElementById('tip'), title = document.getElementById('title');
+  if (!el || !title) return;
+  const order = TIPS.map((_, i) => i).sort(() => Math.random() - 0.5); let n = 0;
+  const over = () => !title.isConnected || title.hidden || title.classList.contains('gone') || loading?.classList.contains('failed');
+  const next = () => {
+    if (over()) { clearInterval(timer); el.classList.remove('on'); return; }
+    el.classList.remove('on');
+    setTimeout(() => { if (over()) return; el.textContent = TIPS[order[n++ % order.length]]; el.classList.add('on'); }, n ? 450 : 0);
+  };
+  const timer = setInterval(next, TIP_EVERY * 1000); next();
+}
 
 /** Asks what is to be played, and where. Gives back { mode, boss, map }. */
 function ask() {
@@ -128,6 +164,7 @@ if (!STRAIGHT.some((k) => q.has(k))) {
   document.body.classList.add('launching');
   await ask();
 }
+tips();
 try { await import('./main.js'); } catch (e) {
   if (loading?.isConnected && !loading.classList.contains('failed')) { loading.textContent = 'Could not start: reload the page'; loading.classList.add('failed'); }
   throw e;

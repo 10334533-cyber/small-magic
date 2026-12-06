@@ -38,6 +38,9 @@
       #loading, #begin { font-size: 1.6vh; letter-spacing: 0.34em; text-transform: uppercase; opacity: 0.8; text-shadow: 0 0.2vh 1.2vh rgba(10, 7, 22, 0.9); }
       #begin { opacity: 1; animation: breathe 2.6s ease-in-out infinite; }
       #loading.failed { opacity: 1; }
+      /* a word of advice under the loading's line (launch.js `tips`): a sentence, read as one, coming and going by a fade */
+      #tip { margin: 3.4vh 0 0 0.6vh; max-width: min(64vh, 80vw); min-height: 6vh; font-size: 2vh; line-height: 1.5; letter-spacing: 0.04em; color: #f6ead0; text-shadow: 0 0.2vh 1.2vh rgba(10, 7, 22, 0.95), 0 0 0.4vh rgba(10, 7, 22, 0.8); opacity: 0; transform: translateY(0.5vh); transition: opacity 0.45s ease, transform 0.45s ease; }
+      #tip.on { opacity: 0.92; transform: none; }
       #note { position: absolute; left: 9.7vh; bottom: 4.4vh; font-size: 1.4vh; letter-spacing: 0.2em; text-transform: uppercase; opacity: 0.6; }
       /* The title: the meadow itself, alive, and over its left side the game's name and one line of choices (menu.js).
          A small light marks the choice. On every page but the first the meadow is put out of focus behind it. */
@@ -382,6 +385,7 @@
         <span class="logo" role="img" aria-label="Grimoire Showdown"></span>
         <div id="sigil"></div>
         <div id="said"><span id="loading">Waking the meadow</span><span id="begin" hidden>Click to begin</span></div>
+        <div id="tip"></div>
       </div>
       <div id="note" hidden></div>
     </div>
