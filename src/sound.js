@@ -68,7 +68,8 @@ export function createSound({ offline = 0 } = {}) {
   const ui = G(1); ui.connect(ctx.destination);
   const duck = (at, to, lasts) => env(hush.gain, at, [[0, 1], [0.012, to], [lasts * 0.55, to], [lasts, 1]]);
   // (what is always there, wind and the like, steps back for what is loud)
-  const beds = G(1), bedsHush = G(1); beds.connect(bedsHush); bedsHush.connect(mix);
+  // (`bedsHall`: where Carmilla's hush draws the place's air down, apart from the spells, which set `beds` itself)
+  const beds = G(1), bedsHush = G(1), bedsHall = G(1); chain(beds, bedsHush, bedsHall, mix);
 
   // the air round about: a burst of noise dying away, duller as it dies, with a few early returns
   const room = ctx.createConvolver(), roomIn = G(1);
@@ -1132,11 +1133,377 @@ export function createSound({ offline = 0 } = {}) {
   // each bar, two soft ones after it, and a slow tune over them, in a minor key.
   const WALTZ = [[220, 261.6, 329.6], [220, 261.6, 329.6], [174.6, 220, 261.6], [164.8, 207.7, 246.9], [220, 261.6, 329.6], [146.8, 174.6, 220], [164.8, 207.7, 246.9], [220, 261.6, 329.6]];
   const TUNE = [659.3, 0, 587.3, 523.3, 0, 493.9, 440, 523.3, 493.9, 415.3, 0, 493.9, 659.3, 0, 587.3, 698.5, 659.3, 587.3, 523.3, 493.9, 415.3, 440, 0, 0];
+  // Carmilla's domain: her hall (the Masquerade, a closed room) and her Court (open, under the night). Nothing here
+  // is a recording: all of it is made in code, and the one recording named (`glint`, under the hush) is the Shrine's
+  // own and is only laid over it, if it is there.
+  // The hush: the place's own air drawn down in three quarters of a second, before her first bell, and kept down
+  // for as long as the domain stands: a falling breath, and one low note left. It takes down whatever air the place
+  // has (`beds`: the wind, and the birds, the trees, the grass, the water, the mills, whichever place it is) by the
+  // one gain they all pass through, and asks for nothing of any place by name. It is given back, over a few seconds
+  // and not in one frame, when the hall is let go, unless the night is coming down in its place.
+  // The hall being built: boards, dry and quick, running out from her feet and never a roll; twelve columns, each a
+  // soft stone note with a knock of wood on it, coming up two at a time from either end of the ring and stepping up a scale,
+  // so that the two runs end on one note where they meet; a hanging dropped, heavy, and its weight; the windows alight, a soft high
+  // shimmer, and the moon's one low bell; the candles (five, or a score), a small flare and a thin note each.
+  // The Court's coming: the night, a long low swell that takes the day's air with it; the rows of seats, three
+  // risings, each a rumble, a creak and a settling; the watchers taking their seats, a wave of cloth and wood that
+  // runs round; the light finding whoever plays, a rising breath and one soft bell.
+  // Standing: the hall is a closed room: the murmur of a crowd, cloth, and steps, in a short dark echo; the Court is
+  // the open air, the same crowd further off, the night's breath under it. A cheer comes from the side the blow fell.
+  // Her dancers' feet are heard on each bar of the waltz while it is on.
+  // The end: the windows going, a crack and a scatter of glass; the hangings falling; the candles going out, a wave
+  // of small breaths; her mask, a crack and pieces of porcelain that bounce and lie still.
+  // Her claws of blood: a wet tear where each stroke begins, and a slap and spatter where it strikes.
+  const DOME = { air: 0.05, down: false, court: false, room: null, seen: -99, night: -99, at: { hush: -9, cheer: -9, glass: -9, sit: -9, rake: -9, splash: -9, wing: -9, fold: -9, whirl: -9 }, idle: 0, ret: 0, sn: { at: -9, c: 0, bell: -9 } };
+  // Her `charge` where her hall is raised (a `hush` said within the last three seconds) is let be as loud as this much
+  // of what it is elsewhere: it was 4 to 10 dB over everything the hall builds, and sat on its boards and columns and
+  // hangings. 1 is as it was (the same numbers); 0.5 is six decibels down. Her charge anywhere else is not touched.
+  const DOME_CHARGE = 0.5;
+  // The `break` said at every end of her hall or her Court lets her room go, and the day's air is given back this many
+  // seconds (of `update()`'s dt) after it, unless a `nightfall` comes in them (the Court come over a hall brought to half keeps its night, and
+  // the air is not heard to come back between the two).
+  // (counted on the `dt` that `update()` gives, which is real time and not the game's slowed time: the hall's break and the Court's
+  // night are 1.2 s of hers apart, 6 s of ours when the game runs at a fifth, so the hold is long enough for that and no more)
+  const DOME_HOLD = 6.5;
+  // the climb of the columns: A minor, one note to a pair
+  const COLUMNS = [110, 130.8, 146.8, 164.8, 196, 220];
+  // the notes her glass is made of, high in A minor: A, C, D, E, G, A, C, E
+  const GLASSF = [1760, 2093, 2349, 2637, 3136, 3520, 4186, 5274];
+  const CANDLES = [659.3, 783.99, 880, 987.8, 1046.5];
+  /** The place's air (every bed) drawn down to a trace, or let up to whatever it was; `delay`: a wait before it is given back. */
+  function domeAir(down, over = 0.3, delay = 0) {
+    const at = t();
+    bedsHall.gain.cancelScheduledValues(at); DOME.ret = 0;
+    bedsHall.gain.setTargetAtTime(down ? DOME.air : 1, at + delay, over / 3);
+    DOME.down = down;
+  }
+  /** The hall's own echo: short, dark, a closed room of wood and cloth. Made once, when it is first wanted. */
+  let hallIn = null;
+  function domeHall() {
+    if (hallIn) return hallIn;
+    const n = Math.floor(RATE * 1.2), b = ctx.createBuffer(2, n, RATE), c = ctx.createConvolver();
+    for (let ch = 0; ch < 2; ch++) {
+      const d = b.getChannelData(ch); let lp = 0;
+      for (let i = 0; i < n; i++) { const s = i / RATE; lp += (0.12 + 0.3 * Math.exp(-s * 4)) * (R() * 2 - 1 - lp); d[i] = lp * Math.exp(-s * 5.6) * Math.min(1, s / 0.004); }
+      for (let k = 0; k < 9; k++) d[Math.floor(RATE * (0.006 + 0.05 * R()))] += (R() < 0.5 ? -1 : 1) * (0.7 - 0.05 * k);
+    }
+    c.buffer = b; hallIn = G(1); chain(hallIn, c, G(0.7), mix);
+    return hallIn;
+  }
+  /** Where her domain's sounds go: the world, and its room: the hall's echo inside, the open air in the Court. */
+  const domeSend = (node, wet = 0.3) => { node.connect(mix); chain(node, G(DOME.court ? wet * 0.7 : wet), DOME.court ? roomIn : domeHall()); return node; };
+  /** Wood struck once: two tones not in tune with each other, and a tick. */
+  function domeKnock(at, f, level, lasts, pan = 0, wet = 0.3) {
+    const out = P(pan);
+    for (const [k, g, d] of [[1, 1, 1], [2.31, 0.45, 0.4]]) { const o = O('sine', f * k), e = G(0); chain(o, e, out); env(e.gain, at, [[0, 0.0001], [0.003, level * g], [lasts * d, 0.0001]], true); o.start(at); o.stop(at + lasts * d + 0.05); }
+    { const e = G(0); env(e.gain, at, [[0, level * 0.7], [0.012, 0.0001]], true); chain(noise('white', at, at + 0.02), F('bandpass', f * 4, 1.2), e, out); }
+    domeSend(out, wet);
+  }
+  /** A breath that takes the shape of a voice: noise through two bands, swelling and falling, to the hall or the Court. */
+  function domeVoice(at, lasts, level, from, to2, pan = 0, wet = 0.3) {
+    const n = noise('pink', at, at + lasts + 0.1), a = F('bandpass', from, 5), b = F('bandpass', from * 2.4, 6), m = G(1), e = G(0);
+    env(a.frequency, at, [[0, from], [lasts * 0.5, to2], [lasts, from * 0.9]], true); env(b.frequency, at, [[0, from * 2.4], [lasts, to2 * 2.2]], true);
+    chain(n, a, m); chain(n, b, G(0.6), m);
+    env(e.gain, at, [[0, 0.0001], [lasts * 0.3, level], [lasts * 0.7, level * 0.6], [lasts, 0.0001]], true);
+    domeSend(chain(m, e, P(pan)), wet);
+  }
+  /** Seven seconds of a crowd's feet and cloth, written once, to go round: soft knocks on boards, and scuffs. */
+  let stepsBuf = null;
+  function domeSteps() {
+    if (stepsBuf) return stepsBuf;
+    const n = Math.floor(RATE * 7), b = ctx.createBuffer(1, n, RATE), d = b.getChannelData(0);
+    for (let k = 0; k < 15; k++) {
+      const s0 = Math.floor(RATE * (0.2 + 6.4 * R())), f = 70 + 80 * R(), lv = 0.3 + 0.5 * R();
+      for (let i = 0; i < RATE * 0.12 && s0 + i < n; i++) { const x = i / RATE; d[s0 + i] += lv * Math.sin(6.2832 * f * x) * Math.exp(-x * 38) + lv * 0.4 * (R() * 2 - 1) * Math.exp(-x * 160); }
+    }
+    for (let k = 0; k < 10; k++) {
+      const s0 = Math.floor(RATE * (0.2 + 6.2 * R())), len = Math.floor(RATE * (0.18 + 0.3 * R())), lv = 0.1 + 0.18 * R(); let lp = 0;
+      for (let i = 0; i < len && s0 + i < n; i++) { const w = R() * 2 - 1; lp += 0.3 * (w - lp); d[s0 + i] += lv * (w - lp) * Math.sin(Math.PI * i / len) ** 2; }
+    }
+    let peak = 0; for (let i = 0; i < n; i++) peak = Math.max(peak, Math.abs(d[i]));
+    const fade = Math.floor(RATE * 0.03);
+    for (let i = 0; i < n; i++) d[i] *= (0.9 / (peak || 1)) * Math.min(1, i / fade, (n - i) / fade);
+    stepsBuf = b;
+    return b;
+  }
+  /** The standing room: a murmur, cloth and steps, on a bus of its own; gone over `over` seconds, and stopped. */
+  function domeRoom(on, over = 1.8) {
+    const at = t(), old = DOME.room;
+    if (old) { DOME.room = null; old.bus.gain.cancelScheduledValues(at); old.bus.gain.setTargetAtTime(0, at, over / 3); for (const s of old.stuff) { try { s.stop(at + over * 2 + 0.1); } catch { /* ended */ } } }
+    if (!on) return;
+    const court = DOME.court, v = voice({ air: court ? 0.45 : 0 });
+    if (!court) chain(v.out, G(0.35), domeHall()); else chain(v.out, G(0.3), hillsIn);
+    // (a murmur: three small crowds, each noise through two moving vowels, each swelling and falling on its own)
+    for (const [f1, f2, lv] of [[420, 1250, 0.07], [560, 1800, 0.06], [330, 2400, 0.05]]) {
+      const n = noise('pink', at), a = F('bandpass', f1, 3), b = F('bandpass', f2, 4), g = G(lv), cut = F('lowpass', court ? 1500 : 3200, 0.6);
+      chain(n, a, g); chain(n, b, G(0.6), g); chain(g, cut, v.bus); v.stuff.push(n);
+      for (const r of [0.19 + 0.2 * R(), 0.43 + 0.3 * R()]) { const l = O('sine', r); chain(l, G(lv * 0.45), g.gain); l.start(at); v.stuff.push(l); }
+    }
+    // (cloth: a low rustle that is never still)
+    { const n = noise('brown', at), g = G(0.1); chain(n, F('bandpass', 240, 0.6), g, v.bus); v.stuff.push(n); const l = O('sine', 0.27 + 0.2 * R()); chain(l, G(0.045), g.gain); l.start(at); v.stuff.push(l); }
+    // (feet: the written seconds of them, round twice at rates a little apart, so that they never repeat together)
+    for (const rate of [1, 0.93]) { const s = ctx.createBufferSource(), g = G(court ? 0.18 : 0.5); s.buffer = domeSteps(); s.loop = true; s.playbackRate.value = rate; chain(s, F('lowpass', court ? 600 : 1800, 0.6), g, v.bus); s.start(at, R() * 6); v.stuff.push(s); }
+    // (the open air: the night's breath under the Court)
+    if (court) { const n = noise('pink', at), g = G(0.03); chain(n, F('lowpass', 260, 0.7), g, v.bus); v.stuff.push(n); const l = O('sine', 0.09); chain(l, G(0.02), g.gain); l.start(at); v.stuff.push(l); }
+    env(v.bus.gain, at, [[0, 0], [1.6, court ? 0.33 : 0.32]]);
+    v.court = court; v.born = at; DOME.room = v;
+  }
+  /** Her domain let go at once: the room, the day's air back over `over` seconds, and what was learnt of where she is. */
+  function domeEnd(over = 2.4) {
+    domeRoom(false, over);
+    if (DOME.down) domeAir(false, over);
+    DOME.court = false; DOME.night = -99;
+  }
+  /** Every frame: a domain that has heard nothing of her for twenty seconds is not there (she was lost some way the cues do not tell). */
+  /** Built when her ritual begins, not at the first board of her hall: its echo and the seven seconds of feet (the opening's heaviest frames). */
+  function domeWarm() { domeHall(); }
+  /** Whatever of her domain is left, if she has said nothing for twenty seconds of the game's own: its time (`dt` of `update()`, which a pause does not give) and not the card's. */
+  function domeWatch(dt) {
+    DOME.idle += dt;
+    if (DOME.ret > 0 && (DOME.ret -= dt) <= 0) { DOME.ret = 0; if (DOME.down) domeAir(false, 2.4); }
+    if ((DOME.down || DOME.room) && DOME.idle > 20) { domeEnd(2.5); DOME.idle = 0; }
+  }
+  function domeCue(w, o, at, pan, nr, big) {
+    DOME.seen = at; DOME.idle = 0;
+    const i = o.i ?? 0, n = Math.max(1, o.n ?? 1), u = n > 1 ? Math.min(1, i / (n - 1)) : 0;
+    if (w === 'hush') {
+      if (at - DOME.at.hush < 0.5) return true; DOME.at.hush = at;
+      DOME.court = false; domeRoom(false, 0.3); domeAir(true, 0.75);
+      // (the day drawn out of the place: air through a band that falls, and one low note that swells and goes)
+      swoosh(at, 2200, 160, 0.8, 0.14, { rise: 0.12, air: 0.4 });
+      { const os = O('sine', 55), e = G(0); chain(os, e, mix); swell(e.gain, at, 1.1, 0.09); os.start(at); os.stop(at + 1.2); }
+      play('glint', { at, gain: 0.2, rate: 0.55, rev: true, low: 2000, shape: [[0, 0.05], [0.7, 1], [0.75, 0.001]] })?.stop(at + 0.8);
+    }
+    else if (w === 'boards') {
+      // (the floor running out from her feet: knocks of dry wood, close and quick at first and then farther and lighter,
+      // never in a row; and the slither of the boards laid)
+      const N = 13;
+      for (let k = 0; k < N; k++) { const x = (k + 0.5 * R()) / N; domeKnock(at + 0.02 + 0.74 * x ** 0.85, 150 + 150 * x + 60 * R(), (0.08 - 0.04 * x) * (0.7 + 0.6 * R()), 0.1 + 0.07 * R(), (R() - 0.5) * 1.1, 0.35); }
+      swoosh(at, 500, 1800, 0.8, 0.05, { q: 1, air: 0.2 });
+      domeKnock(at + 0.8, 88, 0.1, 0.3, 0, 0.4);
+    }
+    else if (w === 'column') {
+      // (a stone note and a knock of wood on it. The columns come up two at a time, from either end of the ring toward one
+      // another, so the pitch is how many from its end a column is: the two of a pair are one note, the pairs step up a
+      // scale, and the last pair, which meet, have one low bell; each is put where it stands, if it is given where)
+      const half = Math.max(1, n / 2), step = Math.max(0, Math.min(i, n - 1 - i)), f = COLUMNS[Math.min(COLUMNS.length - 1, Math.floor(step * COLUMNS.length / half))];
+      const p = o.p ? pan : (i < n / 2 ? -1 : 1) * 0.55 * (1 - step / half);
+      const body = O('sine', f / 2), e = G(0), out = P(p); chain(body, e, out); env(e.gain, at, [[0, 0.0001], [0.006, 0.085], [0.45, 0.0001]], true); body.start(at); body.stop(at + 0.5);
+      domeKnock(at, f, 0.05, 0.3, p, 0.3);
+      if (n > 1 && i < n / 2 && step === Math.floor((n - 1) / 2)) bell(at + 0.04, 110, 0.09, 2.6, mix);
+      domeSend(out, 0.3);
+    }
+    else if (w === 'drape') {
+      // (heavy cloth let go: a brown rush down, the flutter in it, and its weight on the floor)
+      swoosh(at, 1100, 220, 0.5, 0.17, { kind: 'brown', rise: 0.08, q: 0.7, air: 0.2 });
+      swoosh(at, 420, 260, 0.45, 0.06, { q: 0.5, rise: 0.15, air: 0.2 });
+      thud(at + 0.4, 0.14, 0.4, mix);
+    }
+    else if (w === 'window') {
+      // (the glass coming alight: a few high notes of A minor, each a hair out of tune with itself, swelling slowly and
+      // going slowly; and for the moon, one low bell: with `moon`, or `big` of 1, at once; said once with nothing, half a second
+      // after, as the moon's pane comes alight after the first)
+      for (const f of [1760, 2093, 2637, 3520]) for (const k of [1, 1.003]) { const o2 = O('sine', f * k), e = G(0), when = at + 0.2 * R(); chain(o2, e, mix); env(e.gain, when, [[0, 0.0001], [0.45, 0.0075], [2.2, 0.0001]], true); o2.start(when); o2.stop(when + 2.3); }
+      if (o.moon || big >= 1) bell(at + 0.1, 110, 0.14, 3.6, mix);
+      else if (o.i === undefined && o.n === undefined) bell(at + 0.55, 110, 0.14, 3.6, mix);
+    }
+    else if (w === 'candle') {
+      // (a small flare and a thin note, stepping up through five notes with the lights; each the less the more lights there are
+      // said, so that a score of them are one kindling and not a score of flares)
+      const f = CANDLES[Math.min(CANDLES.length - 1, Math.floor(i * CANDLES.length / n))], p = o.p ? pan : -0.4 + 0.8 * u, e = G(0), k = n > 6 ? Math.sqrt(6 / n) : 1;
+      env(e.gain, at, [[0, 0.0001], [0.012, 0.05 * k], [0.1, 0.0001]], true); domeSend(chain(noise('white', at, at + 0.12), F('bandpass', 3200, 1), e, P(p)), 0.2);
+      bell(at + 0.01, f, 0.016 * k, 0.9, mix, p);
+    }
+    else if (w === 'nightfall') {
+      // (the night: a long low swell of three notes a little apart and the dark of noise falling under them, the day's
+      // air taken with it, and a far bell as it settles)
+      DOME.court = true; DOME.night = at; domeAir(true, 2.5);
+      for (const f of [55, 82.4, 110.3]) { const os = O('sine', f), e = G(0); chain(os, e, mix); swell(e.gain, at, 3.4, 0.045); os.start(at); os.stop(at + 3.5); }
+      { const e = G(0), lp = F('lowpass', 400, 0.7); env(lp.frequency, at, [[0, 400], [3.2, 90]], true); swell(e.gain, at, 3.4, 0.08); send(chain(noise('brown', at, at + 3.5), lp, e), { air: 0.3, hills: 0.3 }); }
+      swoosh(at, 3000, 300, 3, 0.04, { rise: 1.2, air: 0.4 });
+      bell(at + 2.4, 110, 0.12, 5, mix);
+    }
+    else if (w === 'seats') {
+      // (the rows rising, one after another: a rumble climbing, a creak of timber, and each settling)
+      const rows = o.i === undefined ? [0, 1, 2] : [o.i];
+      rows.forEach((r, k) => {
+        const t0 = at + (o.i === undefined ? 0.28 * k : 0), lp = F('lowpass', 150 + 50 * r, 0.7), e = G(0), c = F('bandpass', 520 + 80 * r, 9), ce = G(0);
+        env(lp.frequency, t0, [[0, 90], [0.45, 300]], true); swell(e.gain, t0, 0.5, 0.1);
+        send(chain(noise('brown', t0, t0 + 0.55), lp, e), { air: 0.3, hills: 0.2 });
+        env(c.frequency, t0, [[0, 520 + 80 * r], [0.45, 760 + 80 * r]], true); swell(ce.gain, t0, 0.5, 0.03);
+        send(chain(noise('pink', t0, t0 + 0.55), c, ce), { air: 0.3 });
+        thud(t0 + 0.42, 0.1, 0.35, mix);
+      });
+    }
+    else if (w === 'sit') {
+      // (the watchers sitting, a wave round the ring: cloth running from one side to the other, and the taps of wood)
+      if (at - DOME.at.sit < 0.2) return true; DOME.at.sit = at;
+      const lasts = 1.5, side = Math.max(0.3, Math.abs(o.side ?? 0.8)) * (o.side < 0 ? -1 : 1), p = P(0), band = F('bandpass', 500, 0.8), e = G(0);
+      env(p.pan, at, [[0, -0.85 * side], [lasts, 0.85 * side]]); env(band.frequency, at, [[0, 500], [lasts, 1500]], true); swell(e.gain, at, lasts, 0.09);
+      send(chain(noise('pink', at, at + lasts + 0.05), band, e, p), { air: 0.3 });
+      for (let k = 0; k < 14; k++) { const x = R(); clicks(at + lasts * x, 1, 0, 0.03, side * (-0.85 + 1.7 * x), 800); }
+    }
+    else if (w === 'spot') {
+      // (the light finding whoever plays: a breath rising to it, a soft lamp's weight, and one bell)
+      swoosh(at, 500, 2600, 0.5, 0.08, { rise: 0.35, air: 0.3 });
+      thud(at + 0.3, 0.1, 0.3, mix);
+      bell(at + 0.3, 440, 0.07, 2.2, mix);
+    }
+    else if (w === 'room') {
+      // (`on` says whether; `open` says the Court's air, whatever was said before it. A hall's end said a moment after the
+      // Court's room began is not the Court's end, and one said after the night began leaves the night's air down: the
+      // day is given back, over a few seconds and a moment after, only when nothing is coming down in its place)
+      const on = o.on === undefined ? true : Boolean(o.on);
+      if (on) { if (o.open || o.court) DOME.court = true; domeRoom(true, 1.8); }
+      else if (!o.open && DOME.room?.court && at - DOME.room.born < 2) { /* the Court's room stands */ }
+      else { domeRoom(false, 1.8); if (at - DOME.night > 8) { DOME.court = false; if (DOME.down) domeAir(false, 2.4, 1.5); } }
+    }
+    else if (w === 'cheer') {
+      // (from the side the blow fell: voices rising in one breath, and hands, nearer and drier in the hall)
+      if (at - DOME.at.cheer < 0.2) return true; DOME.at.cheer = at;
+      const side = Math.max(-1, Math.min(1, o.side ?? 0)), p = side * 0.85, b = o.big ?? 0.7, lv = (0.55 + 0.5 * b) * (DOME.court ? 0.65 : 1);
+      domeVoice(at, 1.1, 0.36 * lv, 520, 780, p, 0.4);
+      domeVoice(at + 0.05, 1.0, 0.24 * lv, 400, 620, p * 0.8, 0.4);
+      for (let k = 0; k < 16; k++) { const x = R() ** 0.8; clicks(at + 0.05 + 0.65 * x, 1, 0, (0.05 + 0.07 * R()) * lv, p + (R() - 0.5) * 0.4, 1200 + 1400 * R()); }
+    }
+    else if (w === 'glass') {
+      // (the windows going. The hall says one for each pane, one after another from the one nearest her and round both ways,
+      // `i` how far out from it (0 to 6, two a step but at the ends): the first is glass cracking and a scatter of it falling,
+      // and each after it a lesser one, a few pieces and a short spray, its pieces' notes taken from A minor, high and
+      // thin as her bells, and climbing with `i`, so that the wave is heard running off round the room and the twelve
+      // are not twelve crashes but one breaking that travels, and the waltz is not drowned. `quiet`: the glass is let
+      // fall from its frame and not thrown: no crack, a tick, fewer pieces, lower, over longer. With no `i` it is one
+      // window alone, and said again within a third of a second it is half)
+      const b = Math.min(1.5, Math.max(0.3, o.big ?? 1)), d = Math.min(6, Math.max(0, o.i ?? 0)), quiet = o.quiet ? 1 : 0;
+      const k = (o.i === undefined ? (at - DOME.at.glass < 0.35 ? 0.5 : 1) : d === 0 ? 1 : 0.42 * (1 - 0.09 * d)) * (quiet ? 0.6 : 1), lead = d === 0 ? 1 : 0; DOME.at.glass = at;
+      if (quiet) { const e = G(0); env(e.gain, at, [[0, 0.05 * b * k], [0.03, 0.0001]], true); domeSend(chain(noise('white', at, at + 0.05), F('bandpass', 3000, 1), e, P(pan)), 0.3); }
+      else { const e = G(0); env(e.gain, at, [[0, (lead ? 0.12 : 0.08) * b * k], [0.025, 0.0001]], true); domeSend(chain(noise('white', at, at + 0.04), F('highpass', 2000, 0.7), shaper(2), e, P(pan)), 0.3); }
+      const spread = (lead ? 1.3 : 0.7) * (quiet ? 1.4 : 1);
+      for (let q = 0, N = Math.round((lead ? 24 + 16 * b : 5 + 2 * b) * (quiet ? 0.7 : 1) * (o.i === undefined ? k : 1)); q < N; q++) {
+        const x = R() ** 1.6, when = at + 0.03 + spread * x, f = GLASSF[Math.max(0, Math.min(GLASSF.length - 1, Math.floor(0.75 * d + 3.2 * R()) - 2 * quiet))] * (1 + 0.004 * (R() - 0.5)), lasts = 0.05 + 0.2 * R(), os = O('sine', f), e = G(0), out = P((R() - 0.5) * 1.4);
+        chain(os, e, out); env(e.gain, when, [[0, 0.0001], [0.002, (0.04 + 0.08 * R()) * b * k * (1 - 0.7 * x)], [lasts, 0.0001]], true); os.start(when); os.stop(when + lasts + 0.05); domeSend(out, 0.25);
+      }
+      { const e = G(0), long = spread + 0.05; swell(e.gain, at, long, (lead ? 0.04 : 0.02) * b * k); domeSend(chain(noise('white', at, at + long + 0.05), F('highpass', 3500, 0.7), e), 0.3); }
+    }
+    else if (w === 'drapefall') {
+      // (the hangings coming down: two folds of heavy cloth, and the floor taking each)
+      swoosh(at, 900, 120, 1.2, 0.22, { kind: 'brown', rise: 0.2, q: 0.7, air: 0.2 });
+      swoosh(at + 0.5, 700, 110, 0.7, 0.16, { kind: 'brown', rise: 0.12, q: 0.7, air: 0.2 });
+      swoosh(at, 420, 240, 1.1, 0.06, { q: 0.5, rise: 0.4, air: 0.2 });
+      thud(at + 0.55, 0.15, 0.5, mix); thud(at + 1.05, 0.19, 0.7, mix);
+    }
+    else if (w === 'snuff') {
+      // (a candle put out: a small breath, and a thin note falling. Said one by one through the hall's standing, each is
+      // by its own `i` of `n`, a little lower as the room darkens; at the end they go in a wave from where she was, `i`
+      // then being the light's place and not its turn, so within a run (each less than six tenths of a second after the
+      // last) the notes fall by the order they go. The last, a low note as the dark closes: the one that makes `n` of a
+      // run, or `i` of `n - 1` alone; and never twice within three seconds)
+      const run = at - DOME.sn.at < 0.6; DOME.sn.c = run ? DOME.sn.c + 1 : 0; DOME.sn.at = at;
+      const idx = run ? DOME.sn.c : i, p = o.p ? pan : -0.7 + 1.4 * u, e = G(0), band = F('bandpass', 2400, 1), k = n > 6 ? Math.sqrt(6 / n) : 1;
+      env(band.frequency, at, [[0, 2400], [0.09, 700]], true); env(e.gain, at, [[0, 0.0001], [0.01, 0.05 * k], [0.09, 0.0001]], true); domeSend(chain(noise('white', at, at + 0.12), band, e, P(p)), 0.2);
+      { const os = O('sine', 1046.5 * 0.94 ** idx), g = G(0); chain(os, g, P(p), mix); env(g.gain, at, [[0, 0.0001], [0.01, 0.012 * k], [0.3, 0.0001]], true); os.start(at); os.stop(at + 0.35); }
+      if (n > 1 && (run ? DOME.sn.c === n - 1 : i === n - 1) && at - DOME.sn.bell > 3) { DOME.sn.bell = at; bell(at + 0.08, 82.4, 0.065, 3.5, mix); }
+    }
+    else if (w === 'porcelain') {
+      // (her mask: a crack, and pieces of it bouncing, nearer and nearer one another, and lying still; a low note under it)
+      clicks(at, 1, 0, 0.3, 0, 2600);
+      { const e = G(0); env(e.gain, at, [[0, 0.18], [0.03, 0.0001]], true); domeSend(chain(noise('white', at, at + 0.05), F('bandpass', 2400, 1), shaper(2), e), 0.3); }
+      let when = at + 0.06;
+      for (let k = 0; k < 9; k++) {
+        const f = 1900 + 1700 * R(), lv = 0.07 * 0.85 ** k, lasts = 0.09 + 0.16 * R(), out = P((R() - 0.5) * 1.2);
+        for (const [m, g, d] of [[1, 1, 1], [2.3, 0.4, 0.5], [4.1, 0.2, 0.3]]) { const os = O('sine', f * m), e = G(0); chain(os, e, out); env(e.gain, when, [[0, 0.0001], [0.002, lv * g], [lasts * d, 0.0001]], true); os.start(when); os.stop(when + lasts * d + 0.05); }
+        domeSend(out, 0.25);
+        when += 0.14 * 0.78 ** k;
+      }
+      clicks(when + 0.05, 3, 0.07, 0.03, 0, 2800);
+      bell(at + 0.1, 164.8, 0.1, 3.2, mix);
+    }
+    else if (w === 'rake') {
+      // (a wet tear where each stroke of her claws begins: noise through a band that falls, its level cut into ragged
+      // pieces some seventy times a second, and a few wet smacks; her turn is longer, lower, and heavier)
+      if (at - DOME.at.rake < 0.08) return true; DOME.at.rake = at;
+      const b = Math.max(0.3, Math.min(1.5, o.big ?? 0.5)), lasts = 0.2 + 0.28 * b, lv = (0.2 + 0.1 * b) * nr;
+      const band = F('bandpass', 2600 - 600 * b, 0.8), m = G(0.5), e = G(0), sq = O('square', 70 + 40 * R());
+      env(band.frequency, at, [[0, 2600 - 600 * b], [lasts, 700]], true); env(e.gain, at, [[0, 0.0001], [0.02, lv], [lasts, 0.0001]], true);
+      chain(sq, G(0.5), m.gain); sq.start(at); sq.stop(at + lasts + 0.05);
+      send(chain(noise('pink', at, at + lasts + 0.05), band, m, e, P(pan)), { air: 0.25 });
+      clicks(at + 0.02, 4, 0.025, 0.035 * nr, pan, 700);
+      if (b > 0.8) thud(at + 0.03, 0.08 * nr, 0.25, mix);
+    }
+    else if (w === 'splash') {
+      // (blood striking: a wet slap, its weight, and the spatter after it, each drop a small note and a tick)
+      if (at - DOME.at.splash < 0.05) return true; DOME.at.splash = at;
+      const b = Math.max(0.4, Math.min(1.5, o.big ?? 0.6)), e = G(0), lp = F('lowpass', 2200, 0.7);
+      env(e.gain, at, [[0, 0.0001], [0.004, 0.24 * b * nr], [0.09, 0.0001]], true);
+      send(chain(noise('pink', at, at + 0.1), lp, shaper(1.5), e, P(pan)), { air: 0.3 });
+      thud(at, 0.3 * b * nr, 0.3, mix);
+      for (let k = 0, N = Math.round(6 + 8 * b); k < N; k++) {
+        const when = at + 0.05 + 0.5 * R() ** 1.4, os = O('sine', 500 + 700 * R()), g = G(0), pp = pan + (R() - 0.5) * 0.4;
+        chain(os, g, P(pp), mix); env(g.gain, when, [[0, 0.0001], [0.003, 0.025 * nr], [0.03, 0.0001]], true); os.start(when); os.stop(when + 0.05);
+        clicks(when, 1, 0, 0.02 * nr, pp, 1800);
+      }
+    }
+    else if (w === 'unfurl') {
+      // (her wings out of her back in a seventh of a second: a dry rush of air through a band that rises, a crack where the
+      // skin comes taut, and the soft weight of cloth. Hers is cloth and air, and no note)
+      swoosh(at, 500, 2600, 0.2, 0.22 * nr, { pan, rise: 0.12, q: 1, air: 0.3 });
+      clicks(at + 0.13, 2, 0.025, 0.1 * nr, pan, 1500);
+      thud(at + 0.14, 0.05 * nr, 0.22, mix);
+    }
+    else if (w === 'wing') {
+      // (one stroke of the wings: the air pushed away, brown and heavy, a snap of skin, and a little of the way back up)
+      if (at - DOME.at.wing < 0.1) return true; DOME.at.wing = at;
+      swoosh(at, 900, 150, 0.26, 0.3 * nr, { kind: 'brown', pan, rise: 0.06, q: 0.8, air: 0.3 });
+      clicks(at + 0.01, 1, 0, 0.12 * nr, pan, 1800);
+      thud(at + 0.03, 0.12 * nr, 0.3, mix);
+      swoosh(at + 0.12, 300, 700, 0.18, 0.08 * nr, { pan, rise: 0.1 });
+    }
+    else if (w === 'whirl') {
+      // (her turning, and what she throws about her: two passes of air, one each side of her, the second falling; with `big`
+      // of 0.9 and more (the throw) a third, and one low bell of her key under it; lighter and shorter for the ring)
+      if (at - DOME.at.whirl < 0.15) return true; DOME.at.whirl = at;
+      const b = Math.min(1.5, Math.max(0.3, o.big ?? 1)), left = Math.max(-1, pan - 0.7), right = Math.min(1, pan + 0.7);
+      swoosh(at, 500, 1700, 0.16, 0.16 * b * nr, { pan: left, rise: 0.09, air: 0.3 });
+      swoosh(at + 0.1, 1700, 450, 0.2 + 0.04 * b, 0.2 * b * nr, { pan: right, rise: 0.07, q: 1.1, air: 0.3 });
+      if (b >= 0.9) { swoosh(at + 0.2, 600, 1500, 0.2, 0.12 * b * nr, { pan: left * 0.6, rise: 0.1, air: 0.3 }); bell(at, 110, 0.07 * b, 1.8, mix, pan); }
+    }
+    else if (w === 'stoop') {
+      // (the dive: a long fall of air through a band that drops, a low breath under it; that she lands is `land`'s)
+      swoosh(at, 3000, 350, 0.5, 0.24 * nr, { pan, rise: 0.12, q: 1.2, air: 0.4 });
+      swoosh(at + 0.05, 500, 120, 0.5, 0.14 * nr, { kind: 'brown', pan, rise: 0.2, q: 0.7 });
+    }
+    else if (w === 'fold') {
+      // (the wings folded away in a fifth of a second: cloth falling in on itself, and its small weight)
+      if (at - DOME.at.fold < 0.1) return true; DOME.at.fold = at;
+      swoosh(at, 1400, 280, 0.26, 0.12 * nr, { kind: 'brown', pan, rise: 0.05, q: 0.6, air: 0.2 });
+      clicks(at + 0.18, 1, 0, 0.05 * nr, pan, 1200);
+      thud(at + 0.2, 0.05 * nr, 0.2, mix);
+    }
+    else if (w === 'fight') {
+      // (her coming is over and the fight is whoever plays's: said by her once, as the eye is given back: one low note of
+      // her key, and a fifth over it a little after, each let ring, and a thin breath falling; small, a note to say "now")
+      bell(at, 110, 0.1, 2.6, mix); bell(at + 0.16, 164.8, 0.05, 2.0, mix, 0.1);
+      swoosh(at, 1800, 500, 0.5, 0.04, { air: 0.3 });
+    }
+    // (what ends her: the room let go with it, the day's air given back at once; a new fight begins with none of it left over)
+    else if (w === 'break') {
+      // (an end of her hall or her Court: the room is let go, and the day's air is given back DOME_HOLD seconds after, over a
+      // few more, unless a `nightfall` comes before: it takes the pending return back. The old ladder gives the sound of it)
+      if (DOME.room || DOME.down) { domeRoom(false, 1.8); DOME.court = false; DOME.night = -99; DOME.ret = DOME_HOLD; }
+      return false;
+    }
+    else if (w === 'fall' || w === 'gone' || w === 'depart' || w === 'fizzle' || w === 'begin') { domeEnd(w === 'begin' || w === 'fizzle' ? 0.5 : 2.4); if (w === 'begin') domeWarm(); return false; }
+    // (her chant ends and the hall is soon to come: the seven seconds of feet are baked now, not in the opening's heaviest frame)
+    else if (w === 'commit') { domeSteps(); return false; }
+    else return false;
+    return true;
+  }
   function carmillaCue(o) {
     const at = t(), w = o.what, h = heardAt(o.p), pan = h.pan, nr = o.p ? 0.25 + 0.75 * h.near : 1, big = o.big ?? 0.5;
+    if (domeCue(w, o, at, pan, nr, big)) return;
     if (w === 'word') { bell(at, [146.8, 130.8, 98][o.n] ?? 98, o.n === 2 ? 0.36 : 0.22, o.n === 2 ? 4.5 : 2.8, head); play('glint', { at: at + 0.04, gain: 0.12, rate: 0.8 + 0.1 * o.n }); }
     else if (w === 'commit') { swoosh(at, 240, 1100, 1.1, 0.22, {}); bell(at, 73.4, 0.25, 3.5, mix); }
-    else if (w === 'charge') { swoosh(at, 140, 1500, 2.4, 0.3, {}); bell(at, 55, 0.28, 4.5, mix); bell(at + 1.2, 82.4, 0.2, 3, mix); }
+    else if (w === 'charge') { const ck = at - DOME.at.hush < 3 ? DOME_CHARGE : 1; swoosh(at, 140, 1500, 2.4, 0.3 * ck, {}); bell(at, 55, 0.28 * ck, 4.5, mix); bell(at + 1.2, 82.4, 0.2 * ck, 3, mix); }
     else if (w === 'charge2') { swoosh(at, 300, 1700, 0.9, 0.2 * nr, { pan }); bell(at, 196, 0.12, 2, mix, pan); }
     else if (w === 'rise') { swoosh(at, 200, 900, 1.6, 0.22 * nr, { pan }); }
     else if (w === 'tell') { swoosh(at, 700, 1900, 0.3, 0.12 * nr, { pan }); play('glint', { at, gain: 0.14 * nr, rate: 1.3, pan }); }
@@ -1157,10 +1524,15 @@ export function createSound({ offline = 0 } = {}) {
     else if (w === 'applause') { for (let k = 0; k < 5; k++) clicks(at + k * 0.11, 9, 0.012 + 0.006 * k, 0.05, (k % 2 ? 0.6 : -0.6), 1500 + 400 * k); }
     else if (w === 'bow') { bell(at, 220, 0.14, 3, mix, pan); bell(at + 0.3, 164.8, 0.14, 4, mix, pan); }
     else if (w === 'waltz') {
-      // (one bar of it: the low bell, the two after; and the three notes of the tune that fall in it)
-      const beat = 0.36, bar = Math.max(0, o.bar ?? 0), ch = WALTZ[bar % WALTZ.length];
-      bell(at, ch[0] / 2, 0.16, 1.6, mix); bell(at + beat, ch[1], 0.05, 0.9, mix, -0.3); bell(at + beat * 2, ch[2], 0.05, 0.9, mix, 0.3);
-      for (let k = 0; k < 3; k++) { const f = TUNE[(bar * 3 + k) % TUNE.length]; if (f) bell(at + beat * k, f, 0.075, 1.5, mix, 0.15 * Math.sin(bar + k)); }
+      // (one bar of it: the low bell, the two after; and the three notes of the tune that fall in it. `rate`, from the
+      // one who says it: how much quicker the bar is (1 or none: as it was); the beat is cut by it, and so is how long
+      // each bell is let ring, by its root. Every second of it is the sound card's, never the game's: a slowed moment
+      // moves nothing. And when her room stands, her dancers' feet, on the first beat, and lightly on the two after)
+      const rate = typeof o.rate === 'number' && o.rate > 0 ? Math.min(2.5, Math.max(0.5, o.rate)) : 1, hold = 1 / Math.sqrt(rate);
+      const beat = 0.36 / rate, bar = Math.max(0, o.bar ?? 0), ch = WALTZ[bar % WALTZ.length];
+      bell(at, ch[0] / 2, 0.16, 1.6 * hold, mix); bell(at + beat, ch[1], 0.05, 0.9 * hold, mix, -0.3); bell(at + beat * 2, ch[2], 0.05, 0.9 * hold, mix, 0.3);
+      for (let k = 0; k < 3; k++) { const f = TUNE[(bar * 3 + k) % TUNE.length]; if (f) bell(at + beat * k, f, 0.075, 1.5 * hold, mix, 0.15 * Math.sin(bar + k)); }
+      if (DOME.room) { thud(at + 0.005, 0.07, 0.18, mix); thud(at + beat, 0.02, 0.12, mix); thud(at + beat * 2, 0.02, 0.12, mix); }
     }
     else if (w === 'land') thud(at, 0.35 * big * nr, 0.4, mix);
     else if (w === 'hurt') play('thump', { at, gain: 0.3 * big * nr, rate: 1.2, pan });
@@ -1826,6 +2198,7 @@ export function createSound({ offline = 0 } = {}) {
     /** Whether a recording is there to be played. */
     has: (name) => Boolean(buffers[name]),
     update(dt, { blast, hole, twister, time, ruin, camera, fire, cast, theirs, world, walker, gather, mahoraga }) {
+      domeWatch(dt);
       if (mahoraga) mahoragaFeed(mahoraga, dt);
       if (time) timeFeed(time, dt);
       const m = camera.matrixWorld.elements;
