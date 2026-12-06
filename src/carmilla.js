@@ -68,6 +68,7 @@ import { createStatus, hostile, reachOf, segReachOf } from './entities.js';
 import { AIR } from './air.js';
 import { flow, makePose, copyPose, mixPose, easeSnap, turnToward, lagged, smooth01 } from './motion.js';
 import { createGashes } from './gashes.js';
+import { createFeet } from './feet.js';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 const TAU = Math.PI * 2, clamp = THREE.MathUtils.clamp, lerp = THREE.MathUtils.lerp;
@@ -324,6 +325,26 @@ const RONDE_REACH = 3.2;
 const RONDE_CLOSE = { R: 1.5, low: [0.2, 0.4], reach: 2.2 };
 const STOOP_CLAWS = true, STOOP_SHORT = 0.8, STOOP_R = 0.7;
 const STOOP_LEAN = [[0, 0], [0.3, 55], [0.62, 50], [1, 16]];
+// STEP B, her feet and her going about (the same words of his, 2026-12-05). Each with the value that puts it back:
+//   PLANT       her feet held on the ground where they come down, stepping as fast as the ground goes by, her hips let
+//               down as she goes (LOW m, else no leg of hers reaches far enough before or behind her to be held) and
+//               dipping into each footfall, her weight from foot to foot (src/feet.js) (false: the old sine about her)
+//   STRIDE_MOST the longest from one of her footfalls to the next (m): a long low step, a dancer's (none: the old sine's)
+//   SPREAD      the furthest before or behind her hip a foot of hers is held down (m), so that her knee stays in her
+//               skirt as it does now: at 0.37 it came 0.37 m before her, out through the front of the cloth (none)
+//   DASH        m/s over which her feet leave the walk: the front under her, the back trailing, off the ground (none)
+//   ARRIVE      she begins to stop in time as she comes on, to stand where she means to (false: at full pace to 3.2 m,
+//               then only the ground to stop her)
+//   FACE_FIRST  rad: turned further from them than this as she comes on, she eases off by up to FACE_SLOW of her pace
+//               while she turns, turning AS she goes and never standing to turn (her pace, "sans relache"); her feet are
+//               carried round with her as she turns fast (src/feet.js `turn`) (Infinity: at once, sideways)
+//   CARRY       her speed carried into her claws and through each stroke as one going, to the very place the old step
+//               put her when each blow is judged (false: braked in the wind, then a step at once of up to 23 m/s)
+//   STEP        under each of her first two claws one meant step, the foot across from the striking hand set down a
+//               third of a metre past where she is when it strikes, the other drawn after (false: none)
+const PLANT = true, LOW = 0.06, STRIDE_MOST = 1.85, SPREAD = 0.26, DASH = 12, ARRIVE = true, FACE_FIRST = 0.35, FACE_SLOW = 0.1, CARRY = true, STEP = true;
+// (her leg, thigh and shin, and her hip's joint over her root, as she is made: carmilla.bin, 2026-12-05)
+const LEG = 0.785, HIP = 0.917;
 const HP_NAME = 'Carmilla · The Countess', HP_NAME2 = 'Carmilla · The Crimson Court';
 const BLOOD = [0.42, 0.006, 0.02], DEEP = [0.17, 0.0, 0.012], PALE = [1.6, 0.5, 0.5], NIGHT = [0.03, 0.02, 0.05];
 // (the instant held, in her colours: the dark of wine, blood, the pale of her)
@@ -419,7 +440,15 @@ export function createCarmilla({ air, world, ruin, fx, fire, scene, camera, walk
   const view = { k: 0, eye: V(), target: V() };
   let viewWant = 0, viewT = 0, cineFov = 0, fovShown = 0, still = false;
   let gait = 0, feetAt = [[0.1, 0.02], [-0.1, -0.03]];
-  const feet = [1, -1].map((k) => ({ k, at: V(), want: V() }));
+  // (PLANT: her feet held where they come down (src/feet.js), told each frame where she is and how she goes, and laid
+  // by her heading as drawn; settled at once after she is put somewhere at a stroke, by the heading she is given then)
+  const steps = createFeet({ S, ankle: ANKLE, side: 0.1, lift: 0.16 * S, leg: LEG * S, hip: HIP * S, stepMost: STRIDE_MOST, heldMost: SPREAD, dash: DASH });
+  const feet = PLANT ? steps.feet : [1, -1].map((k) => ({ k, at: V(), want: V() }));
+  const go = { pos: me.pos, vel: V(), yaw: 0, grounded: true, drop: 0, rest: feetAt, ground, turn: 0, dart: true };
+  let feetDue = false, yawFeet = 0;
+  const posWas = V();
+  let airFeet = false;
+  const goV = V();
   const P = { hips: [0, 0, 0], hipTurn: [0, 0, 0], spine: [0, 0, 0], chest: [0, 0, 0], neck: [0, 0, 0], head: [0, 0, 0], armL: { at: [0.2, 0.95, 0.1], bend: [1, -0.6, -0.3] }, armR: { at: [-0.2, 0.95, 0.1], bend: [-1, -0.6, -0.3] } };
   const W = JSON.parse(JSON.stringify(P));
   const zero = () => ({ hips: [0, 0, 0], hipTurn: [0, 0, 0], spine: [0, 0, 0], chest: [0, 0, 0], neck: [0, 0, 0], head: [0, 0, 0], armL: { at: [0, 0, 0], bend: [0, 0, 0] }, armR: { at: [0, 0, 0], bend: [0, 0, 0] } });
@@ -1987,7 +2016,7 @@ export function createCarmilla({ air, world, ruin, fx, fire, scene, camera, walk
   // ===================================================================================== what is done to her
   /** Gone to mist where she stands; and there again, somewhere. */
   function vanish() { if (!body) return; body.ghost(); const p = mid(V()); mist(p, 16, 0.5); bats(p, 6, 3, 0.4); goneWant = 1; me.solid = false; say('mist', { p }); }
-  function appear(at = null) { if (at) { me.pos.copy(at); me.pos.y = ground(at.x, at.z); vel.set(0, 0, 0); grounded = true; settleFeet(); body?.settle(); } goneWant = 0; me.solid = true; const p = mid(V()); mist(p, 12, 0.5); say('mist', { p, big: 0.6 }); }
+  function appear(at = null) { if (at) { me.pos.copy(at); me.pos.y = ground(at.x, at.z); vel.set(0, 0, 0); grounded = true; settleFeet(); body?.settle(); } else if (PLANT) settleFeet(); goneWant = 0; me.solid = true; const p = mid(V()); mist(p, 12, 0.5); say('mist', { p, big: 0.6 }); }
   /** Found among her dancers: her mask breaks; they all go; she kneels, open. */
   function unmask() {
     const p = mid(V()); dom.found = true; marksClear();
@@ -2173,7 +2202,9 @@ export function createCarmilla({ air, world, ruin, fx, fire, scene, camera, walk
     }
     return out.copy(me.pos);
   }
-  function settleFeet() { for (const f of feet) { f.at.copy(me.pos).addScaledVector(leftOf(yaw, side), f.k * 0.1 * S).setY(me.pos.y + ANKLE * S); f.want.copy(f.at); } }
+  // (PLANT: done at her next steps, so that a heading she is given after being put there (out of her mist) is the one
+  // her feet are laid by, and they do not step round to it after)
+  function settleFeet() { if (PLANT) { feetDue = true; return; } for (const f of feet) { f.at.copy(me.pos).addScaledVector(leftOf(yaw, side), f.k * 0.1 * S).setY(me.pos.y + ANKLE * S); f.want.copy(f.at); } }
   /** What her hand, or her blade, strikes as it is swung: whoever is before her, within reach. Hands back those it struck, or null. */
   function strike(reach, hurt, push = 7, lift = 2, wide = 1.6, wet = true) {
     const c = bodyAt(0, 1.1, reach * 0.6, V());
@@ -2307,12 +2338,14 @@ export function createCarmilla({ air, world, ruin, fx, fire, scene, camera, walk
       }
       // ---- her claws, as a waltz: one, two; and a turn all the way round, her arms out ----
       case 'claws': {
-        if (a.stage === 'start') { a.i = 0; say('tell', { p: me.pos.clone() }); to('wind'); }
+        if (a.stage === 'start') { a.i = 0; say('tell', { p: me.pos.clone() }); to('wind'); a.sh = (CARRY || STEP) && grounded ? { p: me.pos.clone(), v: vel.clone().setY(0), C: V(), i: -1 } : null; }
         const right = a.i % 2 === 0, sx = right ? -1 : 1, arm = right ? 'armR' : 'armL', other = right ? 'armL' : 'armR', turn = a.i === 2, wind = a.i === 0 ? 0.26 : turn ? 0.3 : 0.16;
         if (a.stage === 'wind') {
           faceT(11); snap = 24; emberWant = 1;
-          // (whoever backs away from her is followed as she winds)
-          if (d > 2.4 && !still) walkToward(T, phase2 ? GLIDE : WALK, dt); else { vel.x *= Math.max(0, 1 - dt * 12); vel.z *= Math.max(0, 1 - dt * 12); }
+          // (whoever backs away from her is followed as she winds; CARRY: she goes on into it as one going, to where the
+          // old step put her when each blow is judged)
+          if (a.sh) clawGoing(a, wind, T, dt);
+          else if (d > 2.4 && !still) walkToward(T, phase2 ? GLIDE : WALK, dt); else { vel.x *= Math.max(0, 1 - dt * 12); vel.z *= Math.max(0, 1 - dt * 12); }
           if (turn) {
             if (!a.done.ring) { a.done.ring = true; mark(me.pos, 3.2, wind + 0.12, 1.2); }
             if (!KEYED.claws) { sunk = 0.16; W.armR = { at: [0.12, 1.3, 0.34], bend: [-1, -0.3, -0.3] }; W.armL = { at: [0.3, 1.52, 0.16], bend: [1, 0.1, -0.5] }; W.chest = [8, -34, 0]; W.hipTurn = [0, -16, 0]; }
@@ -2339,10 +2372,11 @@ export function createCarmilla({ air, world, ruin, fx, fire, scene, camera, walk
             if (rake) { W.chest = [-2 - 12 * k, sx * (14 + 10 * k), 0]; W.hipTurn = [0, sx * (6 + 6 * k), 0]; W.head = [8 * k, -sx * 12 * k, 0]; sunk = 0.06 + 0.06 * k; }
             else { W.chest = [-2 - 6 * k, sx * (18 + 12 * k), 0]; W.hipTurn = [0, sx * (8 + 6 * k), 0]; W.head = [0, -sx * 14 * k, 0]; sunk = 0.08 + 0.06 * k; }
           }
-          if (a.s >= wind) { fwdOf(yaw, fwd); const go = clamp(d - 1.4, 0, 3.2) / 0.14; vel.x = fwd.x * go; vel.z = fwd.z * go; say('swing', { p: mid(), big: 0.4 + 0.2 * a.i }); to('cut'); }
+          if (a.s >= wind) { if (!a.sh || !CARRY) { fwdOf(yaw, fwd); const go = clamp(d - 1.4, 0, 3.2) / 0.14; vel.x = fwd.x * go; vel.z = fwd.z * go; } say('swing', { p: mid(), big: 0.4 + 0.2 * a.i }); to('cut'); }
         } else if (a.stage === 'cut') {
           snap = 44; emberWant = 1;
           if (CLAW_BLOOD && !a.done['rake' + a.i] && gone < 0.5) { a.done['rake' + a.i] = true; gashes.end(clawRake); clawRake = gashes.rake(turn ? { ...gashes.TURN, ...CLAW_RING } : a.i < 2 && CLAW_LET ? CLAW_LET : {}); clawHand = right ? 'R' : 'L'; say('rake', { p: mid(), big: turn ? 1 : 0.5 }); }
+          if (a.sh) clawGoing(a, wind, T, dt);
           if (turn) {
             const u = clamp(a.s / 0.28, 0, 1); yaw += dt * (TAU / 0.28) * (u < 1 ? 1 : 0);
             // (one arm out and low, her claws at the height of their middle; the other curved over her head)
@@ -3866,27 +3900,53 @@ export function createCarmilla({ air, world, ruin, fx, fire, scene, camera, walk
 
   // ===================================================================================== how she stands
   function stance(dt) {
-    const br = Math.sin(t * 1.2), sp = Math.hypot(vel.x, vel.z), going = grounded && sp > 0.5 ? clamp(sp / (phase2 ? GLIDE : WALK), 0, 1.3) : 0, s = Math.sin(gait * TAU);
+    const br = Math.sin(t * 1.2), sp = Math.hypot(vel.x, vel.z), going = grounded && sp > 0.5 ? clamp(sp / (phase2 ? GLIDE : WALK), 0, 1.3) : 0;
+    // (PLANT: her hips and chest go by her steps as they are, the side whose foot swings carried forward with it; her
+    // weight over the foot that is down; her hips let down as she gets going, and dipping into each footfall)
+    // (not in what she does with another: her held poses there were set to the centimetre by her hands, as they were;
+    // and her hips let down only as she goes between things: in a thing of hers, her hands are placed from her root,
+    // and to drop her shoulders under them would fold her elbows)
+    const plant = PLANT && !(act && PAIRED.has(act.kind)), s = plant ? steps.beat : Math.sin(gait * TAU), low = plant && grounded && !act ? (LOW + 0.025 * steps.dip) * smooth01(sp / 3) : 0;
     snap = 9; sunk = 0; bladeAim = null; bladeWant = 0; maskWant = 0; leanOn = false; orbWant = 0; orbMelt = 0;
     if (!phase2) {
       // (upright, her chin up; one hand at her waist, the other loose at her side, its fingers a little open)
-      W.hips = [0.006 * s * going, -0.012 * going, 0]; W.hipTurn = [0, 3 * s * going, 0]; W.spine = [-2, 0, 0]; W.chest = [-3 + 0.7 * br + 9 * Math.min(1, going), -3 * s * going, 0]; W.neck = [-2, 0, 0]; W.head = [-5 - 5 * Math.min(1, going), 0, 0];
+      W.hips = [(plant ? -0.014 : 0.006) * s * going, -0.012 * going - low, 0]; W.hipTurn = [0, 3 * s * going, 0]; W.spine = [-2, 0, 0]; W.chest = [-3 + 0.7 * br + 9 * Math.min(1, going), -3 * s * going, 0]; W.neck = [-2, 0, 0]; W.head = [-5 - 5 * Math.min(1, going), 0, 0];
       W.armR = { at: [-0.3, 0.86 + 0.006 * br, 0.1 + 0.06 * s * going], bend: [-1, -0.5, -0.5] }; W.armL = { at: [0.1, 1.08 + 0.004 * br, 0.2], bend: [1, -0.5, -0.3] };
       feetAt = [[0.09, 0.03], [-0.09, -0.04]];
     } else {
       // (her hands empty, one at her waist; aloft, her cup held before her in her left hand, at the height of her breast)
-      W.hips = [0.01 * s * going, -0.03 - 0.03 * going, 0]; W.hipTurn = [0, 5 * s * going, 0]; W.spine = [0, 0, 0]; W.chest = [2 + 0.9 * br + 8 * Math.min(1, going), -10 - 6 * s * going, 0]; W.neck = [-2, 0, 0]; W.head = [-6 - 4 * Math.min(1, going), 8, 0];
+      W.hips = [(plant ? -0.014 : 0.01) * s * going, -0.03 - 0.03 * going - low, 0]; W.hipTurn = [0, 5 * s * going, 0]; W.spine = [0, 0, 0]; W.chest = [2 + 0.9 * br + 8 * Math.min(1, going), -10 - 6 * s * going, 0]; W.neck = [-2, 0, 0]; W.head = [-6 - 4 * Math.min(1, going), 8, 0];
       W.armR = { at: [-0.34, 0.9 + 0.01 * br, 0.16], bend: [-1, -0.4, -0.5] }; W.armL = flight.on ? { at: [0.2, 1.24 + 0.012 * br, 0.3], bend: [1, -0.7, -0.2] } : { at: [0.12, 1.06 + 0.004 * br, 0.2], bend: [1, -0.5, -0.3] };
       if (flight.on) { W.chest = [-6 + 0.9 * br, -6, 0]; W.head = [4, 6, 0]; W.hips = [0, 0, 0]; }
       feetAt = [[0.1, 0.1], [-0.1, -0.12]];
     }
     void dt;
   }
-  // (her feet are laid by where she aims (`yaw`), her body drawn by `yawD`: in a lunge's flourish they can be 60 to 80
-  // degrees apart; laying the feet by the drawn heading is the next step's, with the feet planted)
+  // (PLANT: her feet held where they come down (src/feet.js), laid by her heading as drawn (`yawD`), not by where she
+  // aims: in a lunge's flourish the two were 60 to 80 degrees apart and her legs twisted. Turning round on them fast (a
+  // spin of her claws), she takes no step: she turns on them. Put somewhere at a stroke, they are under her at once.
+  // Otherwise (false) the old way: laid by `yaw`, a sine about her.)
   function feetFrame(dt) {
     // (AIR-M: in her attacks from the air her feet go by her drawn heading, planted, hung under her, landed on)
-    if (AIR_FEET && AIR_KINDS.has(act?.kind)) { airFeetFrame(dt); return; }
+    if (AIR_FEET && AIR_KINDS.has(act?.kind)) { airFeetFrame(dt); airFeet = true; posWas.copy(me.pos); return; }
+    // (B: out of an attack from the air, her feet are taken as down where she landed on them, and stepped from there)
+    if (airFeet) { airFeet = false; if (PLANT) { posWas.copy(me.pos); steps.adopt(go); } }
+    if (PLANT) {
+      // (the old gait's clock still kept, for the sway of her hips in what she does with another)
+      if (grounded && Math.hypot(vel.x, vel.z) > 0.5) gait += dt * clamp(Math.hypot(vel.x, vel.z) / 2.6, 0.7, 3);
+      // (her heading as it will be drawn this frame: `dress` makes `yawD` her aim after this, unless her lunge holds it)
+      go.yaw = yawOwn || yawHold > 0 ? yawD : yaw; go.grounded = grounded;
+      // (a dart's legs only for a dart of her own: thrown, her legs are not a dart's)
+      go.dart = Boolean(act && (act.kind === 'lunge' || act.kind === 'dive' || act.kind === 'claws')); go.drop = Math.max(0, -P.hips[1]); go.rest = feetAt;
+      // (told how far she has REALLY gone this frame, not her `vel`: some of what she does places her by where she is to
+      // be (the masquerade's join, a pair's turn), and her feet must go with her there too; put somewhere at a stroke
+      // (over 2 m in a frame), they are put under her)
+      if (dt > 0) { go.turn = Math.abs(wrap(go.yaw - yawFeet)) / dt; yawFeet = go.yaw; go.vel.set((me.pos.x - posWas.x) / dt, 0, (me.pos.z - posWas.z) / dt); if (go.vel.lengthSq() * dt * dt > 4) feetDue = true; }
+      posWas.copy(me.pos);
+      if (feetDue) { feetDue = false; go.yaw = yaw; yawFeet = yaw; steps.settle(go); }
+      steps.step(dt, go);
+      return;
+    }
     fwdOf(yaw, fwd); leftOf(yaw, side);
     const sp = Math.hypot(vel.x, vel.z), along = sp > 0.05 ? tmp.set(vel.x / sp, 0, vel.z / sp) : fwd;
     if (grounded && sp > 0.5) gait += dt * clamp(sp / 2.6, 0.7, 3);
@@ -4077,6 +4137,86 @@ export function createCarmilla({ air, world, ruin, fx, fire, scene, camera, walk
   function walkToward(T, speed, dt) {
     const to = tmp3.set(T.x - me.pos.x, 0, T.z - me.pos.z); if (to.lengthSq() < 1e-4) return; to.normalize().multiplyScalar(speed);
     if (grounded) { vel.x += (to.x - vel.x) * Math.min(1, dt * 14); vel.z += (to.z - vel.z) * Math.min(1, dt * 14); }
+  }
+  // Coming on toward a place, to stand so far (`near`) from it. ARRIVE: the pace let down as she nears it, by as much
+  // ground as the ground itself takes to stop her from the speed she has, so that she arrives instead of being braked
+  // there; FACE_FIRST: no faster than she faces it, so that what has left her turned away turns her first, where she
+  // stands, and then she goes (H7, H23).
+  function comeOn(T, d, speed, near, dt) {
+    if (d <= near) return;
+    let k = 1;
+    if (ARRIVE) k = smooth01((d - near) / (0.3 + Math.hypot(vel.x, vel.z) / 9));
+    if (Number.isFinite(FACE_FIRST)) k *= 1 - FACE_SLOW * smooth01((Math.abs(wrap(Math.atan2(T.x - me.pos.x, T.z - me.pos.z) - yaw)) - FACE_FIRST) / 1.2);
+    walkToward(T, speed * k, dt);
+  }
+  // CARRY, her claws' going. A shadow of her goes the old way frame by frame (followed as she winds, braked within
+  // 2.4 m of them, a step at once at the wind's end, the ground to stop it), so that where the old step put her when
+  // each blow is judged is known, and where it would put her at the next; her body is taken there by one going: the
+  // speed she came with, let go of gently till 0.12 s after the blow, and a step-in that swells over the last 0.12 s of
+  // the wind and dies away over the same after the blow, its size made afresh each frame so that she is THERE on the
+  // frame before it is judged (what is judged is where she stood as the frame began). So the reach and the moment of
+  // each blow are the old ones (H12, H4). STEP: the meant step under the first two is set from that same place.
+  const shP = V(), shV = V(), shF = V(), carriedV = V();
+  let carryOn = false;
+  // (the step-in's swell, at t s from now: up over the 0.12 s before the wind's end at tE, down to none `fall` after it)
+  const bumpAt = (t, tE, fall) => smooth01((t - tE + 0.12) / 0.12) * (1 - smooth01((t - tE) / fall));
+  function shadowStep(p, v, Tx, Tz, kind, aim, speed, dt) {
+    const dx = Tx - p.x, dz = Tz - p.z, dd = Math.hypot(dx, dz);
+    if (kind === 0) { if (dd > 2.4 && !still) { if (dd >= 1e-2) { const k = Math.min(1, dt * 14); v.x += ((dx / dd) * speed - v.x) * k; v.z += ((dz / dd) * speed - v.z) * k; } } else { const k = Math.max(0, 1 - dt * 12); v.x *= k; v.z *= k; } }
+    else if (kind === 1) { const s = clamp(dd - 1.4, 0, 3.2) / 0.14; v.x = Math.sin(aim) * s; v.z = Math.cos(aim) * s; }
+    p.x += v.x * dt; p.z += v.z * dt; const f = Math.exp(-dt * 9); v.x *= f; v.z *= f;
+    // (kept within the world's edge as her body is)
+    const hx = p.x - world.home[0], hz = p.z - world.home[1], hd = Math.hypot(hx, hz), edge = world.edge - 6;
+    if (hd > edge) { p.x = world.home[0] + (hx / hd) * edge; p.z = world.home[1] + (hz / hd) * edge; v.x *= -0.3; v.z *= -0.3; }
+  }
+  function clawGoing(a, wind, T, dt) {
+    if (!(dt > 0)) return;
+    carryOn = false;
+    const sh = a.sh, cut = a.stage === 'cut', atE = !cut && a.s >= wind, hitAt = a.i === 2 ? 0.1 : 0.05, speed = phase2 ? GLIDE : WALK;
+    // (CARRY off, the meant step on: her body goes the old way itself)
+    if (!CARRY && !cut && !atE) { if (Math.hypot(T.x - me.pos.x, T.z - me.pos.z) > 2.4 && !still) walkToward(T, speed, dt); else { vel.x *= Math.max(0, 1 - dt * 12); vel.z *= Math.max(0, 1 - dt * 12); } }
+    shadowStep(sh.p, sh.v, T.x, T.z, cut ? 2 : atE ? 1 : 0, yaw, speed, dt);
+    // (frames from this one to the one before the blow is judged: what is left of the wind, then of the cut)
+    let w = 0, c = 0, s;
+    // (no more than 90 frames looked ahead: in slow motion stacked deep, she simply keeps to the shadow)
+    if (!cut) { if (!atE) { s = a.s; do { s += dt; w++; } while (s < wind && w < 90); } s = 0; do { s += dt; c++; } while (!(s > hitAt) && c < 90); }
+    else if (a.s <= hitAt) { s = a.s; do { s += dt; c++; } while (!(s > hitAt) && c < 90); }
+    const n = w + c;
+    if (n < 1) return;
+    if (n >= 90) { if (CARRY) { vel.x = (sh.p.x - me.pos.x) / dt; vel.z = (sh.p.z - me.pos.z) / dt; } return; }
+    // (where the old way has her then: its shadow carried on, they going on as they go)
+    shP.copy(sh.p); shV.copy(sh.v); tVel(shF);
+    for (let j = 1; j < n; j++) {
+      const Tx = T.x + shF.x * j * dt, Tz = T.z + shF.z * j * dt, kind = !cut && !atE ? (j < w ? 0 : j === w ? 1 : 2) : 2;
+      shadowStep(shP, shV, Tx, Tz, kind, Math.atan2(Tx - shP.x, Tz - shP.z), speed, dt);
+    }
+    if (CARRY) {
+      // (a stroke begun going AWAY from where it must end (out of a lunge that went past them) is not carried: her body
+      // keeps to the old way's shadow itself, which turns her round as the old one did, instead of being hauled back late)
+      if (sh.i !== a.i) { sh.i = a.i; sh.C.set(vel.x, 0, vel.z); sh.j = 0; sh.H = n + Math.max(1, Math.round(0.12 / dt)); sh.follow = a.i === 0 && sh.C.x * (shP.x - me.pos.x) + sh.C.z * (shP.z - me.pos.z) < -0.5 * Math.hypot(shP.x - me.pos.x, shP.z - me.pos.z); }
+      if (sh.follow) { vel.x = (sh.p.x - me.pos.x) / dt; vel.z = (sh.p.z - me.pos.z) / dt; sh.j++; }
+      else {
+        const H = sh.H, tE = !cut ? (atE ? dt : (w + 1) * dt) : dt - a.s, fall = n * dt + 0.12 - tE;
+        let sc = 0, sb = 0;
+        for (let k = 0; k < n; k++) { sc += 1 - smooth01((sh.j + k + 1) / H); sb += bumpAt((k + 1) * dt, tE, fall); }
+        const c0 = 1 - smooth01((sh.j + 1) / H), b0 = bumpAt(dt, tE, fall);
+        const ex = shP.x - me.pos.x - sh.C.x * sc * dt, ez = shP.z - me.pos.z - sh.C.z * sc * dt;
+        const Ax = sb > 1e-4 ? ex / (sb * dt) : 0, Az = sb > 1e-4 ? ez / (sb * dt) : 0;
+        vel.x = sh.C.x * c0 + Ax * b0; vel.z = sh.C.z * c0 + Az * b0;
+        // (what this going adds to the old way's own speed this frame: taken back off if a blow stops her claws (a flinch))
+        { const f = Math.exp(-dt * 9); carriedV.set(vel.x - sh.v.x / f, 0, vel.z - sh.v.z / f); carryOn = true; }
+        const vv = Math.hypot(vel.x, vel.z); if (vv > 32) { vel.x *= 32 / vv; vel.z *= 32 / vv; }
+        sh.j++;
+      }
+    }
+    // (STEP: the foot across from the striking hand set down past where she will be as it strikes, as it strikes)
+    // (none where there is no step-in: they are within reach before her, and a foot set past her would be in them)
+    if (STEP && PLANT && a.i < 2 && !((a.stepped ?? 0) & (1 << a.i)) && n * dt <= 0.17 && Math.hypot(shP.x - me.pos.x, shP.z - me.pos.z) > 0.3) {
+      a.stepped = (a.stepped ?? 0) | (1 << a.i); const i = a.i % 2 === 0 ? 0 : 1, k = i === 0 ? 1 : -1;
+      fwdOf(yaw, fwd); leftOf(yaw, side);
+      goV.copy(shP).addScaledVector(fwd, 0.35 * S).addScaledVector(side, k * 0.1 * S);
+      steps.meant(i, goV, n * dt, go);
+    }
   }
 
   // ===================================================================================== the button
@@ -4353,6 +4493,7 @@ export function createCarmilla({ air, world, ruin, fx, fire, scene, camera, walk
       passT = 9; passLong = 0; lookK = 0; lookKind = ''; yawHold = 0; snapD = 9;
       // (D: nor how long what she did had held still)
       heldK = 0;
+      api.goTo = null;
       cool = 0.6;
     },
     get gashes() { return gashes; },
@@ -4390,17 +4531,23 @@ export function createCarmilla({ air, world, ruin, fx, fire, scene, camera, walk
     if (filmOn || wideOn) { lockK = false; viewWant = 0; cineFov = 0; view.loose = false; filmOn = false; wideOn = false; }
     stance(dt);
     const T = tPos(), d = flatTo(foe);
+    // (for the tools only, never set in play: `lab.carmilla.goTo = [x, z, speed]` has her come on to that place and stand
+    // there as she would come on to them, choosing nothing: her going, setting off and stopping, looked at alone)
+    const goTo = api.goTo;
+    if (!act && goTo) { const G = goV.set(goTo[0], me.pos.y, goTo[1]), dg = Math.hypot(G.x - me.pos.x, G.z - me.pos.z); if (dg > 0.4) yaw += wrap(Math.atan2(G.x - me.pos.x, G.z - me.pos.z) - yaw) * Math.min(1, dt * 7); comeOn(G, dg, goTo[2] ?? WALK, 0.25, dt); }
     // (held still for a tool: she turns to them and begins nothing, but the rest of a string she was handed)
-    if (!act && still && !comboQ.length) yaw += wrap(Math.atan2(T.x - me.pos.x, T.z - me.pos.z) - yaw) * Math.min(1, dt * 6);
+    else if (!act && still && !comboQ.length) yaw += wrap(Math.atan2(T.x - me.pos.x, T.z - me.pos.z) - yaw) * Math.min(1, dt * 6);
     else if (!act) {
       idleFor -= dt;
       // (between one thing and the next: she turns to them, and comes on, quickly, as she is first and as the Court)
       yaw += wrap(Math.atan2(T.x - me.pos.x, T.z - me.pos.z) - yaw) * Math.min(1, dt * 7);
       // (aloft she keeps her distance from them, and goes slowly round them)
       if (flight.on) { const want = d < 10 ? -1 : d > 16 ? 1 : 0; fwdOf(yaw, fwd); leftOf(yaw, side); vel.x += (fwd.x * want * 4.5 + side.x * 1.7 * Math.sin(t * 0.4) - vel.x) * Math.min(1, dt * 2); vel.z += (fwd.z * want * 4.5 + side.z * 1.7 * Math.sin(t * 0.4) - vel.z) * Math.min(1, dt * 2); }
-      else if (d > 3.2) walkToward(T, phase2 ? GLIDE : WALK, dt);
+      else comeOn(T, d, phase2 ? GLIDE : WALK, 3.2, dt);
       if (idleFor <= 0 && (grounded || flight.on)) { idleFor = 0.1 + 0.12 * Math.random(); choose(); }
     }
+    // (CARRY: her claws stopped by a blow: her speed is what the blow gave her and the old way's, not the step-in's)
+    if (carryOn && !(act && act.kind === 'claws')) { const f = Math.exp(-dt * 9); vel.x -= carriedV.x * f; vel.z -= carriedV.z * f; carryOn = false; }
     if (act) actFrame(dt);
     passFrame(dt);
     copyPose(lastW, W);
