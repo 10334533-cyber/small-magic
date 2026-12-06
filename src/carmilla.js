@@ -495,14 +495,17 @@ const STOOP_LEAN = [[0, 0], [0.3, 55], [0.62, 50], [1, 16]];
 // pour elle", 2026-12-05; the critic's last look: from his eye her two wings stood as one narrow shape, not high and wide
 // as his picture has them, and on the meadow the grass hid her folded body). Each keeps every stage, the aim and the
 // beat on their frames; only how she is drawn while she crouches, and the turn out of it begun from where her body was.
-//   AIR_CROUCH  'today': as above. 'A': her body turned to face whoever plays, both wings opened high and wide toward
+//   AIR_CROUCH  'mix': one of the four below by chance at each whirl (see under). 'today': as above. 'A': her body turned to face whoever plays, both wings opened high and wide toward
 //               them, a canopy, their faces shown. 'B': three-quarter, less turned than today, the near wing held low and
 //               out so that the far one stands high behind it with its face shown. 'C': today's body, each wing raised a
 //               third further toward upright and drawn a third larger. A and B hold her hips a little higher than today,
 //               that over grass her body is read under the wings: hips, a hand to the ground, the head low and turned.
 //   CROUCH_VARIANT  each: turn (degrees her body is drawn to her right of her aim, as AIR_TURN), wings [left, right] as
 //               AIR_WINGS, roll [left, right] as WING_ROLL, span as WING_SPAN; hips, neck, head as CROUCH
-const AIR_CROUCH = 'today';
+// He chose from the sheet: « pour son accroupi, mix des 4, qui varient aléatoirement » (2026-12-06). 'mix': each whirl
+// takes one of the four by chance, never the one the last whirl had, and holds it for the whole of its crouch; any one
+// letter pins that one alone ('today' is the crouch as it was before the sheet)
+const AIR_CROUCH = 'mix';
 const CROUCH_VARIANT = {
   A: { turn: 8, wings: [[62, 1, 18], [62, 1, 18]], roll: [60, 60], span: 1.35, hips: [0, -0.44, -0.1], neck: [6, 6, 0], head: [-46, 6, 2] },
   B: { turn: 38, wings: [[28, 1, 16], [90, 1, -2]], roll: [12, 62], span: 1.3, hips: [0, -0.46, -0.12], neck: [6, 14, 0], head: [-48, 18, 4] },
@@ -1185,7 +1188,17 @@ export function createCarmilla({ air, world, ruin, fx, fire, scene, camera, walk
   }
   const l3 = (p, q, k) => [lerp(p[0], q[0], k), lerp(p[1], q[1], k), lerp(p[2], q[2], k)];
   // (AIR-M2: the whirl's crouch on the ground as AIR_CROUCH has it (null: today's); its body; how far her body is turned)
-  const crouchKey = () => AIR_CROUCH;
+  // ('mix': the letter of the whirl now crouching, or of the next one, drawn as the last began; from a stream of its own,
+  // seeded and begun again with each fight, and not from Math.random, of which a draw would move every draw after it in
+  // her fight; never the same letter twice running)
+  const CROUCH_KEYS = ['today', 'A', 'B', 'C'], CV_SEED = 0x2c9b17;
+  let cvSeed = CV_SEED;
+  const cvDraw = (not) => {
+    cvSeed = (cvSeed + 0x6D2B79F5) | 0; let t = Math.imul(cvSeed ^ (cvSeed >>> 15), 1 | cvSeed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    const u = ((t ^ (t >>> 14)) >>> 0) / 4294967296, o = CROUCH_KEYS.filter((k) => k !== not); return o[Math.floor(u * o.length)];
+  };
+  let cvNext = cvDraw('');
+  const crouchKey = () => (AIR_CROUCH !== 'mix' ? AIR_CROUCH : (act?.kind === 'volta' && act.cv) || cvNext);
   const crouchV = (K, inAir) => (K === 'volta' && !inAir ? CROUCH_VARIANT[crouchKey()] ?? null : null);
   const crouchOf = (K, inAir) => (crouchV(K, inAir) ? CROUCH_V[crouchKey()] : CROUCH[inAir ? 'air' : K]);
   const turnOf = (K, inAir) => crouchV(K, inAir)?.turn ?? AIR_TURN;
@@ -4261,6 +4274,8 @@ export function createCarmilla({ air, world, ruin, fx, fire, scene, camera, walk
           // (AIR-M: into the crouch from what she was doing as begin() kept it, not from her bare stance: the stage is set
           // here as to() sets it, without its hand-over, which would keep the stance instead)
           a.stage = 'gather'; a.s = 0;
+          // (AIR-M2: the whirl's crouch, by chance of the four, held to its end; the next one's drawn now)
+          if (AIR_CROUCH === 'mix' && K === 'volta' && !a.air) { a.cv = cvNext; cvNext = cvDraw(a.cv); }
           // (the crouch's depth, kept for the push out of it)
           a.cH = crouchOf(K, a.air).hips[1] - 0.05; airTuck = a.air ? 1 : 0;
         }
@@ -5161,7 +5176,7 @@ export function createCarmilla({ air, world, ruin, fx, fire, scene, camera, walk
     for (const k in coolOf) delete coolOf[k];
     body.own.uGone.value = 0; body.own.uFuse.value = 0; me.solid = true; foe = you;
     // (SEEN: no passage of hers carried over a new coming; AIR-M2: her wings' furling and crouch's turn given up)
-    authoredEnd(auth); endedAt = -9; furl.n = furl.c = furl.L = furl.R = furl.v = 0; cvK = 0; cvAt = null;
+    authoredEnd(auth); endedAt = -9; furl.n = furl.c = furl.L = furl.R = furl.v = 0; cvK = 0; cvAt = null; cvSeed = CV_SEED; cvNext = cvDraw('');
     settleFeet(); stance(0);
     for (const key of ['hips', 'hipTurn', 'spine', 'chest', 'neck', 'head']) P[key] = [...W[key]];
     P.armL = { at: [...W.armL.at], bend: [...W.armL.bend] }; P.armR = { at: [...W.armR.at], bend: [...W.armR.bend] }; PV = zero();
@@ -5424,7 +5439,7 @@ export function createCarmilla({ air, world, ruin, fx, fire, scene, camera, walk
       phase2 = false; lifeMax = LIFE; foe = you; foeFor = 9; struckBy = null; if (you.most !== 100) you.most = 100;
       hud?.two(false); hud?.name(HP_NAME); hud?.show(false); hud?.quiet(); hud?.end(false); hud?.fed(false);
       for (const k in cine) delete cine[k];
-      authoredEnd(auth); endedAt = -9; furl.n = furl.c = furl.L = furl.R = furl.v = 0; cvK = 0; cvAt = null;
+      authoredEnd(auth); endedAt = -9; furl.n = furl.c = furl.L = furl.R = furl.v = 0; cvK = 0; cvAt = null; cvSeed = CV_SEED; cvNext = cvDraw('');
       // (nothing of the fight before handed to the next: her last pose, a string's lean, her body's heading)
       passT = 9; passLong = 0; pass.t = pass.long = 9; lookK = 0; lookKind = ''; yawHold = 0; snapD = 9;
       // (D: nor how long what she did had held still)
