@@ -423,7 +423,7 @@ const barrage = staff && !duelling ? createBarrage({ scene, ruin, fx, heard: (wh
 // kept from one visit to the next, by the names the spells go by in the code.
 const keptBar = !capture && !testing;
 let carried = null;
-try { const kept = keptBar ? JSON.parse(localStorage.getItem('grimoire.bar') ?? 'null') : null; if (Array.isArray(kept)) carried = kept.map((id) => SPELLS.findIndex((x) => x.key === id)).filter((i) => i >= 0); } catch { /* nothing kept */ }
+try { const kept = keptBar ? JSON.parse(localStorage.getItem('grimoire.bar') ?? 'null') : null; if (Array.isArray(kept)) carried = kept.map((id) => (id === 'blue' || id === 'red' ? 'limitless' : id)).filter((id, i, all) => all.indexOf(id) === i).map((id) => SPELLS.findIndex((x) => x.key === id)).filter((i) => i >= 0); } catch { /* nothing kept */ }
 const onBar = (bar) => { spellsBar.set(bar); book?.set(bar); if (keptBar) try { localStorage.setItem('grimoire.bar', JSON.stringify(bar.map((i) => SPELLS[i].key))); } catch { /* nowhere to keep it */ } };
 const spells = staff && !duelling ? createSpells({ carried, onBar, own: () => !book?.shown, zenith, doom, briar, carmilla, king, lize, barrage, mahoraga, entities, earth, gojo, blueMoon, world, air, fx, fire, staff, beam, ruin, blast, hole, twister, time, cleave, giant, purple, domain, barrier, zoltraak, grid, camera, walker, dom: renderer.domElement, onSelect: (i) => { spellsBar.select(i); book?.show(i); } }) : null;
 spellsBar.select(spells?.selected ?? 0);
@@ -740,6 +740,8 @@ const inkRun = { list: null, t: 0, H: 0.1, X: 0.04, seed: 1, run: 1, rank: -1, w
 function inkWay(by, at) {
   if (by === 'blast' || by === 'blue' || by === 'time') return null;
   const f = walker.feet, d = new THREE.Vector3();
+  // (Red and Blue: along the way the blow went, if it went one way)
+  if (by === 'gojo') return gojo?.ink && gojo.way ? d.copy(gojo.way) : null;
   if (by === 'mahoraga') { const m = mahoraga?.entity?.pos; return m ? d.set(f.x - m.x, f.y + 1 - (m.y + 3.4), f.z - m.z).normalize() : null; }
   if (by !== 'impact') return null;
   if (impact.dir) return d.copy(impact.dir);
@@ -769,7 +771,7 @@ function inkFrames(by, sign, realDt) {
       R.H = INK_LASTS[tier] / (n + 0.45); R.X = Math.min(0.45 * R.H, 0.06);
       // (where it landed, and in what colour)
       R.has = true; R.dir = null;
-      if (by === 'impact') R.at.copy(impact.struck); else if (by === 'blast') R.at.copy(blast.centre); else if (by === 'blue' && blueMoon) R.at.copy(blueMoon.shockAt ?? blueMoon.centre); else if (by === 'mahoraga' && mahoraga?.entity?.alive) { R.at.copy(mahoraga.entity.pos); R.at.y += 3.4; } else R.has = false;
+      if (by === 'impact') R.at.copy(impact.struck); else if (by === 'blast') R.at.copy(blast.centre); else if (by === 'blue' && blueMoon) R.at.copy(blueMoon.shockAt ?? blueMoon.centre); else if (by === 'mahoraga' && mahoraga?.entity?.alive) { R.at.copy(mahoraga.entity.pos); R.at.y += 3.4; } else if (by === 'gojo' && gojo?.ink) R.at.copy(gojo.struck); else R.has = false;
       if (R.has) R.dir = inkWay(by, R.at);
       // (how far its lines open out: by how much ground it took, if that was said; else by how great it was)
       R.wide = by === 'mahoraga' ? 0.55 : by === 'impact' && impact.wide != null ? impact.wide : { tiny: 0.25, small: 0.35, mid: 0.5, big: 0.65, huge: 0.8 }[tier];
@@ -1303,7 +1305,7 @@ function tick(dt) {
   // (the stand's stop is Time's own, and waits with it)
   if (spells && guardian) standBar.cools?.([[0, 1], [0, 1], spells.wait('time')]);
   // (Mahoraga in hand: what he is now, at your side or the ritual, and how to change it)
-  if (spells) { spellsBar.also?.(spells.ally, ALLY_KEY); const mh = mahoraga && SPELLS[spells.selected]?.key === 'mahoraga'; spellsBar.rename?.(mh ? mahoraga.label : SPELLS[spells.selected]?.name ?? ''); spellsBar.tip?.(mh ? mahoraga.tip : SPELLS[spells.selected]?.key === 'sky' && sky ? (sky.grabbing ? 'Turn away to pull it tight \u00b7 release to throw \u00b7 what flies near you is caught' : sky.charging ? 'Release to strike' : 'Hold: grab the sky \u00b7 Right button: Thin Ice Breaker') : ''); }
+  if (spells) { spellsBar.also?.(spells.ally, ALLY_KEY); const mh = mahoraga && SPELLS[spells.selected]?.key === 'mahoraga'; spellsBar.rename?.(mh ? mahoraga.label : SPELLS[spells.selected]?.name ?? ''); spellsBar.tip?.(mh ? mahoraga.tip : SPELLS[spells.selected]?.key === 'limitless' ? spells.limitless : SPELLS[spells.selected]?.key === 'sky' && sky ? (sky.grabbing ? 'Turn away to pull it tight \u00b7 release to throw \u00b7 what flies near you is caught' : sky.charging ? 'Release to strike' : 'Hold: grab the sky \u00b7 Right button: Thin Ice Breaker') : ''); }
   { const le = document.getElementById('life'); if (le) le.style.visibility = begun ? 'visible' : 'hidden'; }
   if (life) { life.update(dt); life.rivalHere = rival.present || (life.isDown('rival') && !life.lasting); }
   versusFrame(dt);
@@ -1380,12 +1382,13 @@ function tick(dt) {
   else if (sunNow?.shockP > 0) post.shock(camera, sunNow.shockAt, sunNow.shockR, sunNow.shockP);
   else if (rival?.doom?.shockP > 0) post.shock(camera, rival.doom.shockAt, rival.doom.shockR, rival.doom.shockP);
   else if (blueMoon?.shockP > 0) post.shock(camera, blueMoon.shockAt, blueMoon.shockR, blueMoon.shockP);
+  else if ((gojo?.shockP ?? 0) > 0) post.shock(camera, gojo.shockAt, gojo.shockR, gojo.shockP);
   else if (time.shockP > 0) post.shock(camera, time.centre, time.shockR, time.shockP);
   else if (hole.shockP > 0) post.shock(camera, hole.centre, hole.shockR, hole.shockP); else post.shock(camera, blastAt.copy(blast.centre).setY(blast.centre.y + 3), blast.shockR, blast.shockP);
   // (the sky bent round Blue's ball as it is crushed; its landing's impact frames; its ball of dust)
   const doomNow = doom && doom.power > 0 ? doom : rival?.doom?.power > 0 ? rival.doom : null;
   if (doomNow && hole.phase === 'idle') post.hole(camera, doomNow.centre, doomNow.radius, doomNow.power, doomNow.blur, doomNow.radius * 4);
-  else if (blueMoon && blueMoon.lens > 0 && hole.phase === 'idle') post.hole(camera, blueMoon.centre, blueMoon.radius * 0.75, blueMoon.lens, blueMoon.lensPull, 0, blueMoon.radius * 3); else post.hole(camera, hole.centre, hole.radius, hole.power, hole.blur, hole.reach * 1.05);
+  else if ((gojo?.lens ?? 0) > 0.01 && hole.phase === 'idle') post.hole(camera, gojo.blueAt, gojo.lensHole, gojo.lens, gojo.lensPull, 0, gojo.lensR * 3); else if (blueMoon && blueMoon.lens > 0 && hole.phase === 'idle') post.hole(camera, blueMoon.centre, blueMoon.radius * 0.75, blueMoon.lens, blueMoon.lensPull, 0, blueMoon.radius * 3); else post.hole(camera, hole.centre, hole.radius, hole.power, hole.blur, hole.reach * 1.05);
   {
     const cp = blueMoon?.post.on ? blueMoon.post : mahoraga?.post?.on ? mahoraga.post : cleave?.post;
     // (the Shrine's own cuts have none of the Cleave's instant: no frames of it, no ring written round the view. There is enough over the view in a Shrine.)
@@ -1454,6 +1457,7 @@ function warmMagic() {
   twister.warm(ahead.clone().setY(world.ground(ahead.x, ahead.z)));
   time.warm();
   blueMoon?.warm?.(ahead.clone());
+  gojo?.warm?.(ahead.clone());
   purple?.warm?.(ahead.clone());
   world.warm?.(true);
 }

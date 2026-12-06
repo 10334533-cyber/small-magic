@@ -376,3 +376,18 @@ export const RULES = [
   [/^(\S+) held$/, (m) => `按住 ${m[1]}`],
   [/^— (.+)$/, (m, t) => `—— ${t(m[1])}`],
 ];
+
+// ---- Limitless: Blue and Red in one spell (spells.js, gojo.js) ----
+Object.assign(WORDS, {
+  'Limitless': '无下限',
+  'Blue pulls everything in. Red throws everything off. Two halves of one spell: bring them together and they make a Hollow Purple.': '苍把一切吸进来，赫把一切推出去。同一个法术的两半：让它们相遇，便成为虚式「茈」。',
+  'Left button is Blue, right button is Red; a click and a hold do different things': '左键是苍，右键是赫；点按和按住各有不同效果',
+  'Left click: Blue pulls your target to you, or pulls you to where you aim.': '点按左键：苍把目标拉到你面前；没有目标时，把你拉到瞄准之处。',
+  'Left hold: a point of gravity grows where you aim and crushes what it catches. Let go: it collapses.': '按住左键：瞄准之处出现一个不断增大的引力点，碾碎被它抓住的一切。松开：它向内坍缩。',
+  'Right click: Red throws back everything in front of you.': '点按右键：赫把你面前的一切震飞。',
+  'Right hold: a red orb gathers. Let go: it flies off and bursts in a huge shockwave.': '按住右键：聚起一颗红色光球。松开：它飞出并炸开巨大的冲击波。',
+  'held 9 s': '按住 9 秒', 'held 7 s': '按住 7 秒', 'Blue 2 s, held 9 s': '苍 2 秒，按住 9 秒', 'Red 3 s, held 7 s': '赫 3 秒，按住 7 秒',
+  'Blue ready': '苍 就绪', 'Red ready': '赫 就绪',
+  'Pull them in with Blue. Blow them away with Red. Do both at once if you dare.': '用苍把他们拉过来，用赫把他们轰出去。有胆量就两个一起用。',
+});
+RULES.unshift([/^Blue (\d+) s$/, (m) => `苍 ${m[1]} 秒`], [/^Red (\d+) s$/, (m) => `赫 ${m[1]} 秒`]);
