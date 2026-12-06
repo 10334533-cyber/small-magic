@@ -1000,6 +1000,8 @@ let padCast = false;
 let free = null;
 let shaking = 0;
 const blastAt = new THREE.Vector3(), behind = new THREE.Vector3(), anchor = new THREE.Vector3(), eyeAt = { position: new THREE.Vector3() };
+// (how many times a boss has taken whoever plays elsewhere in one frame, as last seen: the eye goes with them that frame)
+let eyeCut = 0;
 // The sandbox put back as it was: the buildings raised again, every tree standing, the ground unburnt and unfrozen,
 // the earth untorn, no fire anywhere, nothing in the air. Whoever plays stays where they stand. (R, or the top button held.)
 const state0 = world.state.data.slice(), woods0 = world.trees.map((t) => (t ? [t.burnt ?? 0, t.frost ?? 0] : null));
@@ -1208,6 +1210,8 @@ function tick(dt) {
   if (third && me && !free) {
     // (in a dash the eye is left behind a moment and comes after, so that he is seen to go)
     const keep = duel?.follow ?? (hop.since > 0.6 ? 0 : 10 + 35 * (hop.since / 0.6));
+    // (taken elsewhere in one frame by a boss (Carmilla's carry to her Court): the eye goes with them, it does not trail after them as after a dash)
+    if ((carmilla?.taken ?? 0) !== eyeCut) { eyeCut = carmilla?.taken ?? 0; anchor.copy(camera.position); }
     if (keep > 0) camera.position.copy(anchor.lerp(camera.position, 1 - Math.exp(-dt * keep))); else anchor.copy(camera.position);
     camera.updateMatrixWorld(true);
     // (held on a foe it stands further back, and over whichever shoulder keeps the foe clear of him)
