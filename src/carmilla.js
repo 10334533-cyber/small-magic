@@ -66,7 +66,7 @@ import { onlyShown } from './cull.js';
 import { loadBody } from './lize-body.js';
 import { createStatus, hostile, reachOf, segReachOf } from './entities.js';
 import { AIR } from './air.js';
-import { flow, makePose, copyPose, mixPose, easeSnap, turnToward, lagged, smooth01 } from './motion.js';
+import { flow, makePose, copyPose, mixPose, easeSnap, turnToward, lagged, smooth01, makePassage, passageBegin, passageFrame } from './motion.js';
 import { createGashes } from './gashes.js';
 import { createFeet } from './feet.js';
 
@@ -117,6 +117,34 @@ const TRAVEL = { frames: 5, end: 11.4 }, TURN_MOST = 720, TURN_IN = 0.08, LUNGE_
 // (what is never handed over nor softened: her paired things, whose held poses were set to the centimetre; and, by
 // thing, the stage that is a blow, which must stay a whip)
 const PAIRED = new Set(['waltz', 'bite', 'snare', 'masquerade']), STRIKE = { claws: 'cut', lunge: 'go', dive: 'go' };
+// (her passages: "ajoute des animations de transition en général, pour fluidifier les animations", 2026-12-06. Each has
+// a value that puts the old back, written after it.)
+//   PASSAGE      what one thing of hers ends in carried to what follows along a passage (src/motion.js `passage`): hips
+//                first, chest after, hands last, head ahead, her weight settled at its middle, an elbow carried round
+//                and never through; as long as her hands have far to go, between `least` and `most` s; in place of
+//                HANDOFF's fade, over the same frames that follow (none added) and never into a blow nor a paired thing
+//                (null: HANDOFF as before)
+//   PASSAGE_BEAT the same between two beats of one thing (her claws, her lunge) (null: HANDOFF[1] as before)
+//   PASSAGE_HIT  the same into her flinch or her stumble, short and with no hand left behind, so a blow of theirs is
+//                answered at once ("plus de force derriere les coups") (null: PASSAGE)
+//   THROW_DONE   the snare's throw carried through: her claw swung forward through the moment they are let go and on
+//                down to her ease along keys, inside the reel's last tenth and the 0.4 s after (false: one frame at 46)
+//   TAKEOFF_KEYS her arms carried from her crouch up over her head along keys as she leaves the ground, each on its own,
+//                the left a breath behind the right, the elbows turned out and back as the hands go over, into what
+//                BODY.takeoff has them do (false: BODY.takeoff's flip from its first frame, at 24)
+const PASSAGE = { least: 0.12, most: 0.15, per: 0.16, settle: 0.035, lag: { hips: 0, hipTurn: 0, spine: 0.08, chest: 0.15, neck: 0.05, head: -0.2, armL: 0.3, armR: 0.3 } };
+const PASSAGE_BEAT = { least: 0.06, most: 0.06, per: 0.08, settle: 0, lag: { hips: 0, hipTurn: 0, spine: 0.05, chest: 0.1, neck: 0.05, head: -0.2, armL: 0.2, armR: 0.2 } };
+const PASSAGE_HIT = { least: 0.06, most: 0.1, per: 0.06, settle: 0, lag: { hips: 0, hipTurn: 0, spine: 0, chest: 0, neck: 0, head: 0, armL: 0, armR: 0 } }, HIT_KINDS = new Set(['flinch', 'stumble']);
+const THROW_DONE = true, TAKEOFF_KEYS = true;
+// (the snare's throw, her right claw: through the reel's last 0.1 s and into 'done'; the way of its elbow)
+const THROW_REEL = [[0, [-0.5, 1.5, -0.3]], [0.7, [-0.5, 1.5, -0.3]], [0.86, [-0.38, 1.44, 0.16]], [1, [-0.2, 1.32, 0.56]]];
+const THROW_DONE_AT = [[0, [-0.2, 1.32, 0.56]], [0.06, [-0.1, 1.2, 0.8]], [0.16, [-0.16, 1.04, 0.62]], [0.36, [-0.34, 0.92, 0.18]]];
+const THROW_BEND = [[0, [-1, 0.2, -0.6]], [0.5, [-1, -0.05, -0.25]], [1, [-1, -0.3, 0.1]]], THROW_DONE_BEND = [[0, [-1, -0.3, 0.1]], [0.36, [-1, -0.4, -0.5]]];
+// (taking off: each hand on its own keys over the flip's first 0.2 s, x as that arm stands (no mirror): from where her
+// crouch left it (the first key, taken as she leaves the ground) back past her hip and up over her head; the elbow out
+// and back as it goes over; laid on what BODY.takeoff writes, which has the last word by 0.2 s)
+const TAKEOFF_ARM_R = [[0, [-0.4, 0.83, -0.27]], [0.4, [-0.36, 1.05, -0.36]], [0.75, [-0.32, 1.5, -0.32]], [1, [-0.3, 1.75, -0.26]]], TAKEOFF_BEND_R = [[0, [-1, -0.2, -0.6]], [0.5, [-1, 0.05, -0.75]], [1, [-1, 0.3, -0.5]]];
+const TAKEOFF_ARM_L = [[0, [0.3, 0.93, -0.08]], [0.4, [0.29, 1.12, -0.12]], [0.75, [0.27, 1.45, -0.16]], [1, [0.26, 1.65, -0.14]]], TAKEOFF_BEND_L = [[0, [1, -0.3, -0.5]], [0.5, [1, 0, -0.8]], [1, [1, 0.3, -0.5]]];
 // (her lunge going past: how hard whoever it strikes is thrown off her line, and along it; how far past them she ends)
 const PAST_SIDE = 9, PAST_ALONG = 4, PAST_GAP = 0.8;
 // ---- D: her whole body in what she throws, and in what is done to her ("y a beaucoup de tpose … les animations doivent
@@ -459,6 +487,9 @@ export function createCarmilla({ air, world, ruin, fx, fire, scene, camera, walk
   const passW = makePose(), passMix = makePose(), lookW = makePose(), lookMix = makePose(), lastW = makePose(), keyV = [0, 0, 0], keyB = [0, 0, 0];
   // (where curves through keys write each frame, one array each: the hands, and the ways of the elbows)
   const keyAR = [0, 0, 0], keyAL = [0, 0, 0], keyBR = [0, 0, 0], keyBL = [0, 0, 0];
+  const pass = makePassage(), keyTA = [0, 0, 0], keyTB = [0, 0, 0];
+  // (the take-off's keys, her own copies: their first key is where her crouch leaves each arm)
+  const offAR = TAKEOFF_ARM_R.map(([t, v]) => [t, v.slice()]), offBR = TAKEOFF_BEND_R.map(([t, v]) => [t, v.slice()]), offAL = TAKEOFF_ARM_L.map(([t, v]) => [t, v.slice()]), offBL = TAKEOFF_BEND_L.map(([t, v]) => [t, v.slice()]);
   let passT = 9, passLong = 0, lookK = 0, lookKind = '', snapD = 9, yawD = 0, yawAim = 0, yawOwn = false, yawHold = 0;
   const palmR = V(), palmL = V(), dFwd = V(), dSide = V(), dDir = V();
   const cine = {};
@@ -2104,13 +2135,22 @@ export function createCarmilla({ air, world, ruin, fx, fire, scene, camera, walk
     // (cut short by this: what she was doing is handed to it, as an end is)
     // (begun from outside her frame (struck, brought to half): what is handed over is the pose she was last given, as
     // her act wrote it, before her living layer and her sinking were laid on it)
-    if (act && act.kind !== kind) passOn(act.kind, false, lastW);
+    if (act && act.kind !== kind) passOn(act.kind, false, lastW, kind);
+    // (struck just after an end, with nothing running: the end's passage, its hands still behind, gives way to the short one)
+    else if (!act && HIT_KINDS.has(kind) && PASSAGE_HIT && phase === 'fight' && (pass.t < pass.long || pass.long < 0)) { pass.t = pass.long = 9; passageBegin(pass, lastW, null, PASSAGE_HIT); }
     act = { kind, t: 0, s: 0, dur: o.dur ?? DUR[kind] ?? 1, done: {}, ...o }; lastAct = kind;
     // (begun with its tell already partly made by the recovery before it: how much)
     act.k0 = kind === lookKind ? lookK : 0; lookK = 0; lookKind = '';
   }
   /** What she was doing (this frame's wanted pose) kept, to be handed to what follows over HANDOFF s; not a paired thing. */
-  function passOn(kind, beat = false, from = W) {
+  function passOn(kind, beat = false, from = W, into = null) {
+    const keys = beat ? PASSAGE_BEAT : HIT_KINDS.has(into) ? PASSAGE_HIT ?? PASSAGE : PASSAGE;
+    if (keys) {
+      if (PAIRED.has(kind) || phase !== 'fight') return;
+      // (lastW was kept after the passage was laid: it is already the pose as seen, not to be mixed a second time)
+      if (from === lastW) pass.t = pass.long = 9;
+      passageBegin(pass, from, null, keys); passT = 9; return;
+    }
     const long = HANDOFF[beat ? 1 : 0];
     if (!(long > 0) || PAIRED.has(kind) || phase !== 'fight') return;
     copyPose(passW, from); passT = 0; passLong = long;
@@ -2119,6 +2159,15 @@ export function createCarmilla({ air, world, ruin, fx, fire, scene, camera, walk
   const striking = (x) => Boolean(x) && STRIKE[x.kind] !== undefined && STRIKE[x.kind] === x.stage;
   /** After what she does has written its pose: what she was doing, handed over, eased out; never into a blow nor a paired thing. */
   function passFrame(dt) {
+    if (pass.t < pass.long || pass.long < 0) {
+      // (the passage: into a blow or a paired thing it ends where it stands; the hips settled at its middle, only on the ground)
+      if (act && (PAIRED.has(act.kind) || striking(act))) pass.t = pass.long = 9;
+      else {
+        // (only on the ground; between two things, where her walk already lets her hips down (LOW, by her pace), as much less as it does)
+        const down = passageFrame(pass, W, dt);
+        if (grounded && !flight.on) sunk += act ? down : down * (1 - smooth01(Math.hypot(vel.x, vel.z) / 3));
+      }
+    }
     if (passT >= passLong) return;
     passT += dt;
     if (act && (PAIRED.has(act.kind) || striking(act))) return;
@@ -2769,7 +2818,11 @@ export function createCarmilla({ air, world, ruin, fx, fire, scene, camera, walk
           // her chest turned a little with them and over her knees, her head up on them)
           // (begun from the share of it a string's recovery already leant her into, `a.k0`; sunk and timing as they were)
           if (BODY.takeoff) { const k0 = a.k0 ?? 0, k = k0 + (1 - k0) * smooth(a.s, 0, 0.26), k2 = k0 + (1 - k0) * smooth(a.s, 0.04, 0.26); W.armR = { at: [-0.4, 0.86 - 0.04 * k, 0.12 - 0.44 * k], bend: [-1, -0.2, -0.6] }; W.armL = { at: [0.3, 1.0 - 0.08 * k2, 0.18 - 0.3 * k2], bend: [1, -0.3, -0.5] }; W.chest = [24 * k, 8 * k, 0]; W.spine = [8 * k, 0, 0]; W.head = [-16 * k, -6 * k, 0]; }
-          if (a.s >= 0.2) { fwdOf(yaw, fwd); vel.set(-fwd.x * 10.5, 9.8, -fwd.z * 10.5); grounded = false; body.ghost(); say('lunge', { p: me.pos.clone() }); to('flip'); }
+          if (a.s >= 0.2) {
+            // (TAKEOFF_KEYS: where the crouch leaves each arm, the first key of its way up)
+            if (TAKEOFF_KEYS) for (let j = 0; j < 3; j++) { offAR[0][1][j] = W.armR.at[j]; offBR[0][1][j] = W.armR.bend[j]; offAL[0][1][j] = W.armL.at[j]; offBL[0][1][j] = W.armL.bend[j]; }
+            fwdOf(yaw, fwd); vel.set(-fwd.x * 10.5, 9.8, -fwd.z * 10.5); grounded = false; body.ghost(); say('lunge', { p: me.pos.clone() }); to('flip');
+          }
         } else if (a.stage === 'flip') {
           // (over backward, once, her knees drawn up, her arms thrown back over her head)
           const u = clamp(a.s / 0.64, 0, 1); snap = 24;
@@ -2782,6 +2835,13 @@ export function createCarmilla({ air, world, ruin, fx, fire, scene, camera, walk
             const tl = Math.sin(Math.PI * clamp(u - 0.07, 0, 1)), e = smooth(u, 0.72, 1);
             W.armR = { at: [lerp(-0.3, -0.34, e), lerp(0.8, 1.94, tuck) + 0.1 * e, lerp(-0.28, -0.26, tuck) + 0.42 * e], bend: [-1, lerp(0.3, -0.4, e), -0.5] };
             W.armL = { at: [lerp(0.26, 0.2, e), lerp(lerp(1.2, 1.86, tl), 1.24, e), lerp(lerp(0.1, -0.22, tl), 0.3, e)], bend: [1, lerp(0.3, -0.7, e), lerp(-0.5, -0.2, e)] }; W.chest = [-22 * tuck, 6 * (tuck - tl), 0];
+          }
+          // (TAKEOFF_KEYS: each hand carried from where the crouch left it along its own keys, the right first, the left a
+          // breath after, and given over to what is written above by the end of its 0.2 s (eased in by the square))
+          if (TAKEOFF_KEYS) {
+            const sR = a.s / 0.2, sL = Math.max(0, a.s - 0.045) / 0.2;
+            if (sR < 1) { const ka = flow(lagged(sR, 0.1), offAR, keyTA), kb = flow(lagged(sR, 0.1), offBR, keyTB), m = smooth01(sR), w = m * m; for (let j = 0; j < 3; j++) { W.armR.at[j] = lerp(ka[j], W.armR.at[j], w); W.armR.bend[j] = lerp(kb[j], W.armR.bend[j], w); } }
+            if (sL < 1) { const ka = flow(lagged(sL, 0.15), offAL, keyTA), kb = flow(lagged(sL, 0.15), offBL, keyTB), m = smooth01(sL), w = m * m; for (let j = 0; j < 3; j++) { W.armL.at[j] = lerp(ka[j], W.armL.at[j], w); W.armL.bend[j] = lerp(kb[j], W.armL.bend[j], w); } }
           }
           a.gh = (a.gh ?? 0) - dt; if (a.gh <= 0) { a.gh = 0.08; body.ghost(); }
           if (u >= 1) {
@@ -2830,7 +2890,10 @@ export function createCarmilla({ air, world, ruin, fx, fire, scene, camera, walk
         } else if (a.stage === 'miss') {
           snap = 7; sunk = 0.1; W.head = [10, 0, 0]; open = true; if (a.s >= 0.45) end(0.1);
         } else if (a.stage === 'done') {
-          snap = 8; const k = smooth(a.s, 0, 0.18) * (1 - smooth(a.s, 0.25, 0.4)); sunk = 0.12 * k; W.head = [6 * k, 0, 0]; if (a.s >= 0.4) end(0.1);
+          snap = 8; const k = smooth(a.s, 0, 0.18) * (1 - smooth(a.s, 0.25, 0.4)); sunk = 0.12 * k; W.head = [6 * k, 0, 0];
+          // (THROW_DONE: the claw swung on through and down to her ease, the springs firm through the swing and easing after it)
+          if (THROW_DONE && a.way === 'reel') { W.armR = { at: flow(a.s, THROW_DONE_AT, keyTA), bend: flow(a.s, THROW_DONE_BEND, keyTB) }; snap = lerp(30, 8, smooth(a.s, 0.08, 0.3)); }
+          if (a.s >= 0.4) end(0.1);
         } else {
           if (!Pl.held || !j) { if (j && a.st.job === j) a.st.job = null; dropHeld(); end(0.3); break; }
           const m2 = () => tmp2.set(w.feet.x, w.feet.y + 1.0, w.feet.z);
@@ -2859,14 +2922,14 @@ export function createCarmilla({ air, world, ruin, fx, fire, scene, camera, walk
             w.feet.set(lerp(a.p0.x, me.pos.x + fwd.x * 1.0, e2), lerp(a.p0.y, me.pos.y + 0.3, e2), lerp(a.p0.z, me.pos.z + fwd.z * 1.0, e2)); w.vel.set(0, 0, 0); w.grounded = false; carry.on = true;
             // (HOLDS: drawn to her head first along the stream, his head to her hand)
             if (HOLDS.snare) { tmp3.copy(cupAt).sub(m2()); if (tmp3.lengthSq() < 0.04) tmp3.set(-fwd.x, 0.3, -fwd.z); lay(tmp3, 'wrung', true); }
-            snap = 30; W.armR = { at: [-0.5, 1.5, -0.3], bend: [-1, 0.2, -0.6] }; W.armL = { at: [0.1, 1.3, 0.4], bend: [1, -0.4, 0] }; W.chest = [-6, -30, 0];
+            snap = 30; W.armR = THROW_DONE ? { at: flow(u, THROW_REEL, keyTA), bend: flow(clamp((u - 0.7) / 0.3, 0, 1), THROW_BEND, keyTB) } : { at: [-0.5, 1.5, -0.3], bend: [-1, 0.2, -0.6] }; W.armL = { at: [0.1, 1.3, 0.4], bend: [1, -0.4, 0] }; W.chest = [-6, -30, 0];
             j.at.copy(m2()); eyeHeld(a, Pl, 7, 2.4, 1.2, -6);
             if (u >= 1) {
               const c = m2().clone(), dir = V(fwd.x, 0.35, fwd.z).normalize();
               Pl.takes({ kind: 'blow', phenomenon: 'blood', amount: 10 * MIGHT, at: me.pos, dir: dir.clone(), push: 0, lift: 0, from: me }); Pl.release(me); w.vel.set(fwd.x * 11, 6, fwd.z * 11);
               heldP = null; grabLock = false; carry.hold = 0.3; a.st.job = null; drops(c, 26, 10); instant(c, 0.12, 1, dir.clone(), 0.5); shake = Math.max(shake, 0.7); say('hit', { p: c, big: 1 });
               if (HOLDS.snare) { lay(tmp3.set(-fwd.x, 0.5, -fwd.z), 'thrown', true); carry.untilLand = 1.4; carry.land = 'lie'; }
-              W.armR = { at: [-0.1, 1.2, 0.8], bend: [-1, -0.3, 0.1] }; snap = 46; to('done');
+              if (!THROW_DONE) { W.armR = { at: [-0.1, 1.2, 0.8], bend: [-1, -0.3, 0.1] }; snap = 46; } to('done');
             }
           } else {
             // (swung over her, and down the other side)
@@ -4301,7 +4364,7 @@ export function createCarmilla({ air, world, ruin, fx, fire, scene, camera, walk
     else if (t < BEAT.pose) { eyeAt(spawn, 6.2, 1.2, 1.5); view.target.copy(spawn).setY(g + 1.5); cineFov += (6 - cineFov) * Math.min(1, dt * 7); }
     else { const k = smooth(t, BEAT.pose, BEAT.free); eyeAt(spawn, lerp(5.6, 5.0, k), 0.4, TALL * 0.62); view.target.copy(spawn).setY(g + TALL * 0.66); cineFov += (-12 - cineFov) * Math.min(1, dt * 3); }
     if (t >= BEAT.free) {
-      phase = 'fight'; lockK = false; viewWant = 0; cineFov = 0; me.alive = true; entities.add(me); idleFor = 0.7; emberWant = 0.1;
+      phase = 'fight'; pass.t = pass.long = 9; lockK = false; viewWant = 0; cineFov = 0; me.alive = true; entities.add(me); idleFor = 0.7; emberWant = 0.1;
       hud?.show(true); hud?.life(1);
       say('fight', { p: me.pos.clone() });
     }
@@ -4436,7 +4499,7 @@ export function createCarmilla({ air, world, ruin, fx, fire, scene, camera, walk
     get ball() { return dom.on ? { centre: dom.C, radius: BALL.R, k: dom.k, live: dom.live, dancers: D.filter((d) => d.alive).length, her: dom.her, found: dom.found } : null; },
     get at() { return me.pos; },
     view,
-    get debug() { return { aloft: flight.on ? +flight.h.toFixed(1) : 0, left: flight.left, orb: +orbK.toFixed(2), homers: homers.filter((h) => h.on).length, open: dom.open, held: Boolean(heldP), cup: +cupK.toFixed(2), streams: streams.filter((st) => st.job).length, foe: foe === you ? 'you' : foe.name, phase, act: act ? `${act.kind} ${act.t.toFixed(2)}` : '-', h: +airH.toFixed(2), airN, open, lean: leanOn ? +(2 * Math.acos(Math.min(1, Math.abs(leanQ.w))) * 57.3).toFixed(1) : 0, stage: act?.stage ?? '', yaw: +yaw.toFixed(3), yawD: +yawD.toFixed(3), lane: act?.kind === 'lunge' ? act.hitTo ?? [+was.x.toFixed(3), +was.z.toFixed(3)] : null, life: Math.round(life), y: +me.pos.y.toFixed(2), grounded, two: phase2, gone: +gone.toFixed(2), solid: me.solid, needles: needles.list.filter((n) => n.on).length, marks: marks.filter((k) => k.on).length, ball: dom.on ? +dom.t.toFixed(1) : 0, dancers: D.filter((d) => d.alive).length, her: dom.her, dark: +Math.max(dark, dom.dark).toFixed(2) }; },
+    get debug() { return { passage: pass.long < 0 ? -1 : pass.t < pass.long ? +pass.long.toFixed(3) : 0, aloft: flight.on ? +flight.h.toFixed(1) : 0, left: flight.left, orb: +orbK.toFixed(2), homers: homers.filter((h) => h.on).length, open: dom.open, held: Boolean(heldP), cup: +cupK.toFixed(2), streams: streams.filter((st) => st.job).length, foe: foe === you ? 'you' : foe.name, phase, act: act ? `${act.kind} ${act.t.toFixed(2)}` : '-', h: +airH.toFixed(2), airN, open, lean: leanOn ? +(2 * Math.acos(Math.min(1, Math.abs(leanQ.w))) * 57.3).toFixed(1) : 0, stage: act?.stage ?? '', yaw: +yaw.toFixed(3), yawD: +yawD.toFixed(3), lane: act?.kind === 'lunge' ? act.hitTo ?? [+was.x.toFixed(3), +was.z.toFixed(3)] : null, life: Math.round(life), y: +me.pos.y.toFixed(2), grounded, two: phase2, gone: +gone.toFixed(2), solid: me.solid, needles: needles.list.filter((n) => n.on).length, marks: marks.filter((k) => k.on).length, ball: dom.on ? +dom.t.toFixed(1) : 0, dancers: D.filter((d) => d.alive).length, her: dom.her, dark: +Math.max(dark, dom.dark).toFixed(2) }; },
     get body() { return body; },
     /** (for the tools, AIR: what her attacks from the air have set or are following: what, where, how wide, whether set, s to its harm) */
     get aims() { return aims.filter((s) => s.on).map((s) => ({ kind: s.kind, at: [+s.at.x.toFixed(2), +s.at.y.toFixed(2), +s.at.z.toFixed(2)], r: s.r, settled: s.settled, in: +(s.harmAt - clockT).toFixed(3) })); },
@@ -4478,7 +4541,7 @@ export function createCarmilla({ air, world, ruin, fx, fire, scene, camera, walk
     force(kind, o = {}) { if (phase !== 'fight') return; if (kind === 'veil') begin('masquerade', { stage: 'veil', ...o }); else if (kind === 'second') { life = LIFE * 0.5; takes({ kind: 'slash', amount: 1 }); } else if (kind === 'masquerade') { dom.seen = phase2 ? 2 : 1; begin('masquerade', { stage: 'call', ...o }); } else if (kind === 'seen') dom.seen = 2; else if (kind === 'found') { if (hidden()) unmask(); } else { const { next, ...rest } = o; if (next) { comboQ.length = 0; comboQ.push(...next); } begin(kind, { stage: 'start', ...rest }); } },
     set still(v) { still = Boolean(v); },
     /** (for trying it: straight to the fight, there) */
-    skip(at, faceTo) { if (!body) return; spawn.copy(at); caster.copy(faceTo); manifest(); phase = 'fight'; me.alive = true; entities.add(me); hud?.show(true); hud?.life(1); },
+    skip(at, faceTo) { if (!body) return; spawn.copy(at); caster.copy(faceTo); manifest(); phase = 'fight'; pass.t = pass.long = 9; me.alive = true; entities.add(me); hud?.show(true); hud?.life(1); },
     clear() {
       me.alive = false; entities.remove(me);
       exitP.on = false; dom.leave = null; if (body) body.wink = 0;
@@ -4490,7 +4553,7 @@ export function createCarmilla({ air, world, ruin, fx, fire, scene, camera, walk
       hud?.two(false); hud?.name(HP_NAME); hud?.show(false); hud?.quiet(); hud?.end(false); hud?.fed(false);
       for (const k in cine) delete cine[k];
       // (nothing of the fight before handed to the next: her last pose, a string's lean, her body's heading)
-      passT = 9; passLong = 0; lookK = 0; lookKind = ''; yawHold = 0; snapD = 9;
+      passT = 9; passLong = 0; pass.t = pass.long = 9; lookK = 0; lookKind = ''; yawHold = 0; snapD = 9;
       // (D: nor how long what she did had held still)
       heldK = 0;
       api.goTo = null;
