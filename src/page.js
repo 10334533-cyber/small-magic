@@ -163,20 +163,29 @@ export function createPage(renderer, samples = 4) {
         for (int i = 0; i < 3; i++) { float fi = float(i); vec2 sp = (vec2(hash(vec2(seed, 20.0 + fi)), hash(vec2(seed, 30.0 + fi))) - 0.5) * vec2(3.4, 2.3) + vec2(0.5, 0.0); stars = max(stars, inkStar(p - sp, (0.1 + 0.2 * hash(vec2(seed, 40.0 + fi))) * (0.35 + 0.65 * sin(3.1416 * clamp(uu * 1.25 - 0.2 * fi + 0.15, 0.0, 1.0))))); }
         // (the sheet: the world's darks a pale wash on it, its edges a pencil's line)
         vec3 sheet = paper * (1.0 - 0.2 * (1.0 - smoothstep(0.08, 0.4, lum))); sheet = mix(sheet, mix(paper, ink, 0.5), edge * edge * 0.5);
+        // (the drawing's one figure, settled before it is drawn and worked out once: each drawing below had its own
+        // call of inkFig and of inkStroke, five and three, and the card, which lays every call out in full, took
+        // minutes to make the programme: 2026-12-06. fsc: its size; ft, sq: how torn, as a blow's figure and as a cut's)
+        float fsc = 0.8 + 0.34 * uu, fone = one, fwide = wide, frun = run, fgrow = grow, ft = 0.0, sq = 0.0, su = uu, sg = grow; bool cut = line > 0.0, figd = true;
+        if (st < 1.5) { }
+        else if (st < 2.5) { fsc = 1.05 + 0.5 * uu; ft = 1.0; sq = 1.0; su = 1.3 + 0.9 * uu; }
+        else if (st < 3.5) { fsc = 0.5 + 0.22 * uu; fone = 0.0; fwide = 1.0; frun = run + 3.0; fgrow = 1.0; ft = 0.7; cut = false; }
+        else if (st < 4.5) { figd = false; }
+        else if (st < 5.5) { fsc = 1.05; fone = 0.0; fwide = 1.0; fgrow = uu; figd = !cut && one < 0.5; cut = false; }
+        else { fsc = 0.55 + 0.5 * uu; fwide = max(wide, 0.7); frun = run + 5.0; fgrow = 1.0; ft = 0.5; sq = 0.6; su = 0.6 + uu; sg = 1.0; }
+        vec3 f = vec3(0.0);
+        if (figd) { if (cut) f = inkStroke(p, line, run, seed, su, sq, sg); else f = inkFig(p / fsc, fone, fwide, frun, seed, fgrow, ft); }
         if (st < 1.5) {
-          vec3 f = line > 0.0 ? inkStroke(p, line, run, seed, uu, 0.0, grow) : inkFig(p / (0.8 + 0.34 * uu), one, wide, run, seed, grow, 0.0);
           vec3 d = mix(sheet, ink, abs(who - max(f.x * (1.0 - f.y), stars)));
           return mix(d, col, step(pr, 0.045) * 0.9 * step(line, 0.0));
         }
         if (st < 2.5) {
-          vec3 f = line > 0.0 ? inkStroke(p, line, run, seed, 1.3 + 0.9 * uu, 1.0, grow) : inkFig(p / (1.05 + 0.5 * uu), one, wide, run, seed, grow, 1.0);
           vec3 d = mix(ink, paper, 0.05 + 0.5 * bl);
           d += col * f.z * (1.0 - f.x) * 0.6;
           return mix(d, paper, abs(who - max(f.x, stars)));
         }
         if (st < 3.5) {
           vec3 d = mix(ink, paper, lum * 0.62 * (1.0 - who));
-          vec3 f = inkFig(p / (0.5 + 0.22 * uu), 0.0, 1.0, run + 3.0, seed, 1.0, 0.7);
           // (strokes of speed: few and broad, in from the edge of the view toward the place, along the way it went)
           float th = atan(p.y, p.x), wa = th / 6.2831853 * 26.0 + seed, wh = hash(vec2(floor(wa), seed + 5.0));
           float along = one > 0.5 ? smoothstep(0.55, 0.9, abs(cos(th))) : 1.0;
@@ -209,14 +218,13 @@ export function createPage(renderer, samples = 4) {
           vec3 fc = mix(mix(col, vec3(1.0), 0.12), vec3(1.0), max(hot, lip * 0.85));
           // (its claws, in the colour's second: a few strokes trailing back from its front, each its own length and bent a little; a burst of them, for what bursts)
           float xb = cx - p.x + 0.4, yc = p.y / 0.27 + seed, sh = hash(vec2(floor(yc), run));
-          float claws = one > 0.5 ? step(abs(fract(yc) - 0.5 + 0.13 * sin(xb * 2.2 + sh * 6.2831853)), 0.42 * smoothstep(0.0, 0.3, xb) * max(1.0 - xb / ((0.8 + 2.0 * sh) * smoothstep(sh * 0.5, sh * 0.5 + 0.5, uu) + 0.01), 0.0)) * step(abs(p.y), 0.62) : inkFig(p / 1.05, 0.0, 1.0, run, seed, uu, 0.0).x;
+          float claws = one > 0.5 ? step(abs(fract(yc) - 0.5 + 0.13 * sin(xb * 2.2 + sh * 6.2831853)), 0.42 * smoothstep(0.0, 0.3, xb) * max(1.0 - xb / ((0.8 + 2.0 * sh) * smoothstep(sh * 0.5, sh * 0.5 + 0.5, uu) + 0.01), 0.0)) * step(abs(p.y), 0.62) : f.x;
           fc = mix(fc, col2, claws * (1.0 - hot) * (1.0 - lip) * 0.9);
           vec3 d = mix(pic, fc, lit * max(mix(0.5, 0.96, hot), max(lip, claws * 0.9)) * smoothstep(0.0, 0.12, uu));
           return mix(d, vec3(1.0), max(inkStar(p - vec2(one > 0.5 ? cx + 0.45 : 0.0, 0.0), 0.5 * (1.0 - hot)), stars * (1.0 - hot)));
         }
         // (and back to the game: all of this is nothing by the end of its moment)
         float gone = 1.0 - uu;
-        vec3 f = line > 0.0 ? inkStroke(p, line, run, seed, 0.6 + uu, 0.6, 1.0) : inkFig(p / (0.55 + 0.5 * uu), one, max(wide, 0.7), run + 5.0, seed, 1.0, 0.5);
         vec3 d = mix(pic, col, f.x * step(sn2(p * 5.0 + seed) * 0.9 + 0.1, gone * 1.25) * min(1.0, gone * 1.6) * 0.9);
         d = mix(d, vec3(1.0), (1.0 - smoothstep(0.3, 0.36, pr / (1.0 + 0.9 * uu))) * gone * gone * 0.85 * step(line, 0.0));
         d = mix(d, vec3(1.0), max(max(inkNeedle(p, 0.2 + 3.0 * gone, 0.018 * gone + 0.002), inkNeedle(p.yx, 0.15 + 2.0 * gone, 0.016 * gone + 0.002)), stars) * step(0.04, gone));
@@ -782,29 +790,30 @@ export function createPage(renderer, samples = 4) {
         // far through its moment the one that is up is, how far the run's figure has grown; uInkB: this drawing's number, and how far through its moment
         // the one coming in is; uInkD: the figure of each, its size, and how far behind the place whoever struck stands; uInkAt: the place; uInkCol, uInkCol2.)
         bool inkOn = uInk != 0.0 || uInkC.y > 0.0; float iLum = 0.0, iEdge = 0.0, iWho = 0.0;
+        // (whoever fights, looked for once, for all that fills them in from here down: these frames, the drawing in
+        // of the world-cutting slash and its own instant. It was asked in four places, and the card laid inkWho out
+        // four times over: most of the while it took to make the programme, 2026-12-06)
+        if (inkOn || uPyre.z > 0.0 || uDrain.z > 0.0 || (uCutFx.x > 0.5 && uCutPal > 1.0)) iWho = inkWho(at);
         if (inkOn || uPyre.z > 0.0) {
           iLum = dot(c, vec3(0.299, 0.587, 0.114));
           vec2 ipx = 1.6 / uSize;
           vec3 ex = textureLod(tDrawn, at + vec2(ipx.x, 0.0), 0.0).rgb - textureLod(tDrawn, at - vec2(ipx.x, 0.0), 0.0).rgb;
           vec3 ey = textureLod(tDrawn, at + vec2(0.0, ipx.y), 0.0).rgb - textureLod(tDrawn, at - vec2(0.0, ipx.y), 0.0).rgb;
-          iWho = inkWho(at);
           iEdge = smoothstep(0.35, 0.95, (length(ex) + length(ey)) / (dot(textureLod(tDrawn, at, 0.0).rgb, vec3(0.333)) + 0.06));
         }
+        // (what each of the two asks of inkDraw is made ready here, and asked below, in one place for both: i.., the
+        // ink's own run; p.., an instant of one of the four)
+        vec2 iq = vec2(0.0), pq = vec2(0.0); float ir = 0.0, ifront = -1.0, ibl = 0.0, pbl = 0.0, pln = 0.0, pfr = -1.0, pseed = 0.0; bool inx = false, pnx = false;
+        vec3 ppap = vec3(0.0), pblk = vec3(0.0), pcol2 = vec3(0.0);
         if (inkOn) {
-          vec2 iq = (vUv - uInkAt) * asp0; float ir = length(iq), ia = atan(iq.y, iq.x) / 6.2831853 + 0.5;
+          iq = (vUv - uInkAt) * asp0; ir = length(iq); float ia = atan(iq.y, iq.x) / 6.2831853 + 0.5;
           // (given the way the blow went (uInkDir): the next drawing comes in not from about the place but along that
           // way, from a little behind it)
           if (dot(uInkDir, uInkDir) > 0.25) { float ifar = mix(4.0, 0.14, uInkWide); vec2 iq2 = iq + uInkDir * ifar; float ial = length(iq2) - ifar, iac = atan(dot(iq2, vec2(-uInkDir.y, uInkDir.x)), dot(iq2, uInkDir)) * ifar; ir = max(ial + 0.1, 0.0) + abs(iac) * 0.3 + max(-ial - 0.1, 0.0) * 1.3; ia = fract(iac * 0.6 + 0.5); }
-          float ibl = (abs(uInk - 2.0) < 0.5 || abs(uInkC.x - 2.0) < 0.5) ? inkPull(at, uInkAt, 0.3) : 0.0;
-          vec3 ipap = vec3(0.94, 0.925, 0.89), iblk = vec3(0.016, 0.014, 0.02);
-          vec3 up = inkDraw(uInk, uInkB.x, uInkC.z, uInkD.x, uInkC.w, iq, uInkDir, uInkWide, uInkD.z, uInkD.w, uInkLine, iLum, iEdge, ibl, iWho, c, ipap, iblk, uInkCol, uInkCol2);
-          if (uInkC.y > 0.0) {
-            vec3 next = inkDraw(uInkC.x, uInkB.x + 7.31, uInkB.y, uInkD.y, uInkC.w, iq, uInkDir, uInkWide, uInkD.z, uInkD.w, uInkLine, iLum, iEdge, ibl, iWho, c, ipap, iblk, uInkCol, uInkCol2);
-            float ifa = ia * 22.0 + uInkB.x, front = uInkC.y * 1.95 - 0.12 + (1.0 - abs(fract(ifa) - 0.5) * 2.0) * hash(vec2(floor(ifa), uInkB.x)) * 0.4 * (0.25 + uInkC.y);
-            up = mix(up, next, step(ir, front));
-            up = mix(up, vec3(1.0), (1.0 - smoothstep(0.0, 0.009, abs(ir - front))) * step(0.03, uInkC.y) * step(uInkC.y, 0.97) * 0.9);
-          }
-          c = up;
+          ibl = (abs(uInk - 2.0) < 0.5 || abs(uInkC.x - 2.0) < 0.5) ? inkPull(at, uInkAt, 0.3) : 0.0;
+          // (which of the two a point shows is settled first, and that one alone is drawn: the front between them is a
+          // hard one, and to draw both for every point was to have the whole of inkDraw twice over in the programme)
+          if (uInkC.y > 0.0) { float ifa = ia * 22.0 + uInkB.x; ifront = uInkC.y * 1.95 - 0.12 + (1.0 - abs(fract(ifa) - 0.5) * 2.0) * hash(vec2(floor(ifa), uInkB.x)) * 0.4 * (0.25 + uInkC.y); inx = ir <= ifront; }
         } else c = mix(c, vec3(1.0, 0.97, 0.9), uWhite);
         // An instant held by one of the four (lize.js, king.js, penitent.js, carmilla.js, their frame): the same
         // drawings, in whoever's three colours it is: the sheet their palest, the ink their darkest, the colour
@@ -812,19 +821,30 @@ export function createPage(renderer, samples = 4) {
         // coming in, how far in, how far through its moment. uPyreS: the figure's size, and how far through its
         // moment the one coming in is.)
         if (uPyre.z > 0.0) {
-          vec2 pq = (vUv - uPyre.xy) * asp0; float pseed = uPyre.w;
-          vec3 ppap = mix(vec3(0.95, 0.935, 0.9), uPyreC, 0.45), pblk = uPyreA * 0.22, pcol2 = mix(uPyreA, uPyreB, 0.4);
-          float pbl = (abs(uPyreK.x - 2.0) < 0.5 || abs(uPyreK.y - 2.0) < 0.5) ? inkPull(at, uPyre.xy, 0.3) : 0.0;
-          vec3 pup = inkDraw(uPyreK.x, pseed, uPyreK.w, pseed + 3.0, uPyreG, pq, uPyreDir, uPyreWide, uPyreS.x, 2.2, 0.0, iLum, iEdge, pbl, iWho, c, ppap, pblk, uPyreB, pcol2);
-          if (uPyreK.z > 0.0) {
-            vec3 pnext = inkDraw(uPyreK.y, pseed + 7.31, uPyreS.y, pseed + 3.0, uPyreG2, pq, uPyreDir, uPyreWide, uPyreS.x, 2.2, 0.0, iLum, iEdge, pbl, iWho, c, ppap, pblk, uPyreB, pcol2);
-            float pln = length(pq), pfr = uPyreK.z * mix(1.7, 2.7, uPyreWave) - 0.1 + (sn2(vec2(atan(pq.y, pq.x) * 4.0, pseed)) - 0.5) * 0.18;
-            pup = mix(pup, pnext, step(pln, pfr));
+          pq = (vUv - uPyre.xy) * asp0; pseed = uPyre.w;
+          ppap = mix(vec3(0.95, 0.935, 0.9), uPyreC, 0.45); pblk = uPyreA * 0.22; pcol2 = mix(uPyreA, uPyreB, 0.4);
+          pbl = (abs(uPyreK.x - 2.0) < 0.5 || abs(uPyreK.y - 2.0) < 0.5) ? inkPull(at, uPyre.xy, 0.3) : 0.0;
+          pln = length(pq);
+          if (uPyreK.z > 0.0) { pfr = uPyreK.z * mix(1.7, 2.7, uPyreWave) - 0.1 + (sn2(vec2(atan(pq.y, pq.x) * 4.0, pseed)) - 0.5) * 0.18; pnx = pln <= pfr; }
+        }
+        // Both are drawn here, the ink's own run and then the instant over what it left: one place for the two, in a
+        // loop of nought, one or two turns by what is up. (The card lays a function out in full wherever it is called,
+        // and cannot lay a loop out whose length it does not know beforehand: so it has inkDraw once, where two places
+        // had it twice, and is the sooner made for it: 2026-12-06. py: this turn is the instant's.)
+        for (int k = inkOn ? 0 : 1; k < (uPyre.z > 0.0 ? 2 : 1); k++) {
+          bool py = k == 1;
+          vec3 up = inkDraw(py ? (pnx ? uPyreK.y : uPyreK.x) : (inx ? uInkC.x : uInk), py ? (pnx ? pseed + 7.31 : pseed) : (inx ? uInkB.x + 7.31 : uInkB.x), py ? (pnx ? uPyreS.y : uPyreK.w) : (inx ? uInkB.y : uInkC.z), py ? pseed + 3.0 : (inx ? uInkD.y : uInkD.x), py ? (pnx ? uPyreG2 : uPyreG) : uInkC.w,
+            py ? pq : iq, py ? uPyreDir : uInkDir, py ? uPyreWide : uInkWide, py ? uPyreS.x : uInkD.z, py ? 2.2 : uInkD.w, py ? 0.0 : uInkLine, iLum, iEdge, py ? pbl : ibl, iWho, c,
+            py ? ppap : vec3(0.94, 0.925, 0.89), py ? pblk : vec3(0.016, 0.014, 0.02), py ? uPyreB : uInkCol, py ? pcol2 : uInkCol2);
+          if (py) {
             // (a pulse of a thing that has many: what turns the ink about is a wave of their own red going out from the
             // place, its front bright and a wash of it behind)
-            if (uPyreWave > 0.5) { float wv = pln - pfr; vec3 wc = uPyreA / max(max(uPyreA.r, max(uPyreA.g, uPyreA.b)), 1e-3); pup = mix(pup, mix(wc, vec3(1.0), 0.12), min(1.0, (1.0 - smoothstep(0.0, 0.06, abs(wv))) + (1.0 - smoothstep(0.0, 0.35, -wv)) * step(wv, 0.0) * 0.4)); }
+            if (uPyreK.z > 0.0 && uPyreWave > 0.5) { float wv = pln - pfr; vec3 wc = uPyreA / max(max(uPyreA.r, max(uPyreA.g, uPyreA.b)), 1e-3); up = mix(up, mix(wc, vec3(1.0), 0.12), min(1.0, (1.0 - smoothstep(0.0, 0.06, abs(wv))) + (1.0 - smoothstep(0.0, 0.35, -wv)) * step(wv, 0.0) * 0.4)); }
+            c = mix(c, up, smoothstep(0.15, 0.5, uPyre.z));
+          } else {
+            if (uInkC.y > 0.0) up = mix(up, vec3(1.0), (1.0 - smoothstep(0.0, 0.009, abs(ir - ifront))) * step(0.03, uInkC.y) * step(uInkC.y, 0.97) * 0.9);
+            c = up;
           }
-          c = mix(c, pup, smoothstep(0.15, 0.5, uPyre.z));
         }
         c *= 1.0 - (0.3 + 0.25 * uDoom) * pow(length(vUv - 0.5) * 1.25, 3.0);
         // Zenith's instant (zenith.js, nova), in the sun's own colours: (1) white, the world in flat black, black
@@ -881,7 +901,7 @@ export function createPage(renderer, samples = 4) {
         // where he is on the view, and how far it has gone, nought to 1.)
         if (uDrain.z > 0.0) {
           vec2 dq = (vUv - uDrain.xy) * asp0; float dr = length(dq), dk = uDrain.z, dlum = dot(c, vec3(0.299, 0.587, 0.114)); vec2 dn = dq / max(dr, 1e-4);
-          vec3 dink = vec3(max(inkWho(at), smoothstep(0.9, 0.985, dlum)));
+          vec3 dink = vec3(max(iWho, smoothstep(0.9, 0.985, dlum)));
           float dfront = mix(2.4, -0.3, dk) + 0.3 * (sn2(dn * 1.6 + uClock * 0.6) - 0.5) + 0.12 * (sn2(dn * 6.0 - uClock * 1.3) - 0.5);
           float dgone = smoothstep(dfront - 0.03, dfront + 0.22, dr), dnear = exp(-abs(dr - dfront) * 9.0) * (1.0 - dgone);
           vec3 dcol = mix(vec3(dlum), c, 1.0 + 1.1 * dk);
@@ -973,7 +993,7 @@ export function createPage(renderer, samples = 4) {
           } else {
             // (the world-cutting slash's comes back out of its black, whoever fights still white a moment, and not through light)
             c = mix(mix(LIGHT, vec3(0.0), palW), mix(c, GOLD, 0.35 * (1.0 - ky) * (1.0 - palW)), smoothstep(0.0, 1.0, ky));
-            if (palW > 0.5) c = mix(c, vec3(1.0), inkWho(at) * (1.0 - smoothstep(0.25, 0.6, ky)));
+            if (palW > 0.5) c = mix(c, vec3(1.0), iWho * (1.0 - smoothstep(0.25, 0.6, ky)));
             c = mix(c, LIGHT, cGap);
           }
           if (palW > 0.0) {
@@ -1017,7 +1037,7 @@ export function createPage(renderer, samples = 4) {
               bw = mix(bw, vec3(1.0), max(max(sliver, burst), cGap));
             }
             // (whoever fights, filled in white on it: page inkWho, as in the ink's own frames)
-            if (mode < 3.5) bw = mix(bw, vec3(1.0), inkWho(at));
+            if (mode < 3.5) bw = mix(bw, vec3(1.0), iWho);
             if (mode < 3.5) {
               float tp = fs * 0.3, hx = hh * 2.0 - 1.0, taper = pow(max(1.0 - hx * hx * 0.97, 0.0), 0.6) * win;
               float wv = (0.05 + 0.085 * min(ky, 1.0)) * taper * (0.4 + 1.35 * n2) + 1e-4, y = (sd + (n3 - 0.5) * 0.06 * taper) / wv, ay = abs(y);
