@@ -86,8 +86,9 @@ const ENDS = {
   felled: { long: 1.6, snuff: [0, 0.6], moon: [0, 0.8], glass: [0.5, 1.0], drape: [0.5, 1.2], lamps: [0.6, 1.2], wall: [0.6, 1.6], floor: [1.1, 1.6], night: true, quiet: true },
 };
 // (cut short: whatever is left goes over END s. Brought to half, once the Court is come: its boards go from the middle out
-// over HALF_FLOOR s, and the night about them only HALF_SKY s after, the Court's own sky over them by then)
-const END = 0.45, HALF_FLOOR = 0.8, HALF_SKY = 2.2;
+// over HALF_FLOOR s, HALF_WAIT s after (as the Court's floor runs over them), and the night about them only HALF_SKY s
+// after, the Court's own sky over them by then)
+const END = 0.45, HALF_WAIT = 0.45, HALF_FLOOR = 1.2, HALF_SKY = 2.2;
 // (the glass of a window: how many pieces when thrown, when let fall, when brought to half; how big, m; how long they lie)
 const GLASS = { thrown: 90, quiet: 36, half: 70, size: [0.2, 0.8], life: [1.6, 2.8] };
 // (the lights hung when a blow lands near: how far it reaches, m; how hard it pushes; the most they lean, rad; how fast
@@ -799,7 +800,7 @@ export function createHall({ scene, camera, fx = null, say = () => {}, shards = 
         st.goT += dt;
         const E = st.E, c = cutK();
         K.drape = Math.max(winK(E.drape), c); K.snuff = Math.max(winK(E.snuff), c); K.moon = Math.max(winK(E.moon), c); K.lamps = Math.max(winK(E.lamps), c); K.wall = Math.max(winK(E.wall), c);
-        K.floor = Math.max(E.floor ? winK(E.floor) : st.halfEnd >= 0 ? ease((st.goT - st.halfEnd) / HALF_FLOOR) : 0, c);
+        K.floor = Math.max(E.floor ? winK(E.floor) : st.halfEnd >= 0 ? ease((st.goT - st.halfEnd - HALF_WAIT) / HALF_FLOOR) : 0, c);
         K.sky = Math.max(E.night ? K.wall : st.halfEnd >= 0 ? ease((st.goT - st.halfEnd - HALF_SKY) / 0.6) : 0, c);
         G.uGoWall.value = K.wall; G.uGoFloor.value = K.floor; G.uGoSky.value = K.sky; G.uLampGo.value = K.lamps;
         G.uDrapeT.value = st.goT - E.drape[0] * st.sc; G.uDrapeSpan.value = Math.max(0, (E.drape[1] - E.drape[0]) * st.sc - 0.55);
