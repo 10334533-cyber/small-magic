@@ -10,8 +10,8 @@ import { SIGIL } from './sigil.js';
 const PYRE_FIRE = [[0.44, 0.03, 0.0], [1.0, 0.42, 0.04], [1.0, 0.86, 0.32]];
 /** The drawings of an instant held (see `pyre`; `inkFrame` names them): a short one's and a long one's, each begun on paper or turned about; and how far through its while each gives way to the next. */
 const PYRE_RUNS = [[[1, 6], [2, 6]], [[1, 2, 6], [2, 1, 6]]], PYRE_ENDS = [[0.6, 1], [0.38, 0.7, 1]];
-/** How often an instant held is drawn at all: a lesser one's chance and a great one's (held a tenth of a second and more); and the least while between two that are (s). */
-const PYRE_ODDS = [0.3, 0.6], PYRE_GAP = 0.7;
+/** How often an instant held is drawn at all: a lesser one's chance and a great one's (held a tenth of a second and more); the least while between two that are (s); and how long one is played over, whatever its own short while (s). */
+const PYRE_ODDS = [0.3, 0.6], PYRE_GAP = 0.7, PYRE_LASTS = [0.5, 0.7];
 
 const QUAD = /* glsl */ `out vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }`;
 
@@ -21,11 +21,11 @@ export function createPage(renderer, samples = 4) {
   scene.depthTexture = new THREE.DepthTexture(size.x, size.y, THREE.UnsignedIntType);
   const print = new THREE.ShaderMaterial({
     glslVersion: THREE.GLSL3, depthTest: false, depthWrite: false,
-    uniforms: { uInkC: { value: new THREE.Vector4(0, 0, 0, 0) }, uClock: { value: 0 }, uInkB: { value: new THREE.Vector2(0, 0) }, uInkAt: { value: new THREE.Vector2(0.5, 0.5) }, uInkDir: { value: new THREE.Vector2(0, 0) }, uInkCol: { value: new THREE.Vector3(1, 0.1, 0.05) }, uSear: { value: new THREE.Vector4(0.5, 0.5, 0, 0) }, uSearB: { value: new THREE.Vector4(0, 0, 0, 0) }, uNova: { value: new THREE.Vector4(0, 0, 0, 0) }, uNovaAt: { value: new THREE.Vector3(0.5, 0.5, 0.1) }, uPyre: { value: new THREE.Vector4(0.5, 0.5, 0, 1) }, uPyreDir: { value: new THREE.Vector2(0, 0) }, uPyreWide: { value: 0.15 }, uInkWide: { value: 0.15 }, uInkD: { value: new THREE.Vector4(1, 1, 0.13, 0) }, uInkCol2: { value: new THREE.Vector3(1, 0.1, 0.05) }, uPyreK: { value: new THREE.Vector4(0, 0, 0, 0) }, uPyreS: { value: new THREE.Vector2(0.13, 0) }, uInkInvVP: { value: new THREE.Matrix4() }, uInkWho: { value: Array.from({ length: 4 }, () => new THREE.Vector4()) }, uInkWhoH: { value: new Float32Array(4) }, uInkLine: { value: 0 }, uPyreA: { value: new THREE.Vector3(0.44, 0.03, 0.0) }, uPyreB: { value: new THREE.Vector3(1.0, 0.42, 0.04) }, uPyreC: { value: new THREE.Vector3(1.0, 0.86, 0.32) }, uSky: { value: new THREE.Vector4() }, uSkyDir: { value: new THREE.Vector4() }, uSkyCrack: { value: new THREE.Vector4() }, uSkyCrO: { value: new THREE.Vector4() }, uSkyCrU: { value: new THREE.Vector4(1, 0, 0, 1) }, uSkyCrV: { value: new THREE.Vector4(0, 1, 0, 0) }, uSkyInvVP: { value: new THREE.Matrix4() }, uSkyCam: { value: new THREE.Vector3() }, uSkyFwd: { value: new THREE.Vector3(0, 0, -1) }, uSkyWd: { value: new THREE.Vector4(0, 1, 0, 1) }, uSkyWf: { value: new THREE.Vector3(1, 1, 0) }, uCloth: { value: new THREE.Vector4(0, 0, 0, 30) }, uClothB: { value: new THREE.Vector4() }, uClothFold: { value: new THREE.Vector4() }, uClothInvVP: { value: new THREE.Matrix4() }, uClothCam: { value: new THREE.Vector3() }, uSkyB: { value: new THREE.Vector4() }, uSkyPath: { value: Array.from({ length: 64 }, () => new THREE.Vector2()) }, uSkyPathW: { value: new Float32Array(64) }, uQuake: { value: new THREE.Vector4() }, uSkyZ: { value: new THREE.Vector4(1, 1, 1, 0) }, uSkyNF: { value: new THREE.Vector2(0.12, 1000) }, tDrawn: { value: scene.texture }, tDepth: { value: scene.depthTexture }, uSize: { value: size.clone() }, uSunUv: { value: new THREE.Vector3() }, uSunCol: { value: new THREE.Color('#fff0d2') }, uHeat: { value: 0 }, uShrine: { value: new THREE.Vector4() }, uShrineB: { value: new THREE.Vector3() }, uShrineCam: { value: new THREE.Vector3() }, uShrineInvVP: { value: new THREE.Matrix4() }, uShrineVP: { value: new THREE.Matrix4() }, uShrineNF: { value: new THREE.Vector2(0.1, 1000) }, uCutLine: { value: new THREE.Vector4() }, uCutFx: { value: new THREE.Vector4() }, uCutRing: { value: new THREE.Vector2() }, uCutDraw: { value: new THREE.Vector4() }, uCutWorld: { value: new THREE.Vector4() }, uCutWorldN: { value: new THREE.Vector4(0, 1, 0, 0) }, uCutInvVP: { value: new THREE.Matrix4() }, uCutCam: { value: new THREE.Vector3() }, uCutMid: { value: new THREE.Vector3(0, 0, 1) }, uCutDome: { value: new THREE.Vector2(0.5, 0.5) }, uCutStep: { value: new THREE.Vector4() }, tRunes: { value: null }, uDoom: { value: 0 }, uDoomWarm: { value: 0 }, uRewind: { value: 0 }, uWave: { value: 9 }, uInk: { value: 0 }, uWhite: { value: 0 }, uBlaze: { value: 0 }, uShock: { value: new THREE.Vector4(0.5, 0.5, 0, 0) }, uHole: { value: new THREE.Vector4(0.5, 0.5, 0, 0) }, uHoleB: { value: new THREE.Vector4(0, 0, 0, 0) }, uHoleC: { value: new THREE.Vector4(0.1, 1000, 1, 1) }, uDoomCol: { value: new THREE.Vector3(0.5, 0.06, 0.05) }, uDoomKeep: { value: 0.05 }, uCutPal: { value: 0 }, uCutMark: { value: new THREE.Vector4() }, uNeg: { value: 0 }, uDust: { value: new THREE.Vector4() }, uDustB: { value: new THREE.Vector4(10, 0, 0, 8) }, uDustCam: { value: new THREE.Vector3() }, uDustInvVP: { value: new THREE.Matrix4() }, uDustNF: { value: new THREE.Vector2(0.12, 6000) } },
+    uniforms: { uInkC: { value: new THREE.Vector4(0, 0, 0, 0) }, uClock: { value: 0 }, uInkB: { value: new THREE.Vector2(0, 0) }, uInkAt: { value: new THREE.Vector2(0.5, 0.5) }, uInkDir: { value: new THREE.Vector2(0, 0) }, uInkCol: { value: new THREE.Vector3(1, 0.1, 0.05) }, uSear: { value: new THREE.Vector4(0.5, 0.5, 0, 0) }, uSearB: { value: new THREE.Vector4(0, 0, 0, 0) }, uNova: { value: new THREE.Vector4(0, 0, 0, 0) }, uNovaAt: { value: new THREE.Vector3(0.5, 0.5, 0.1) }, uPyre: { value: new THREE.Vector4(0.5, 0.5, 0, 1) }, uPyreDir: { value: new THREE.Vector2(0, 0) }, uPyreWide: { value: 0.15 }, uInkWide: { value: 0.15 }, uInkD: { value: new THREE.Vector4(1, 1, 0.13, 0) }, uInkCol2: { value: new THREE.Vector3(1, 0.1, 0.05) }, uPyreK: { value: new THREE.Vector4(0, 0, 0, 0) }, uPyreS: { value: new THREE.Vector2(0.13, 0) }, uInkInvVP: { value: new THREE.Matrix4() }, uInkWho: { value: Array.from({ length: 4 }, () => new THREE.Vector4()) }, uInkWhoH: { value: new Float32Array(4) }, uInkLine: { value: 0 }, uPyreG: { value: 1 }, uInkEnd: { value: new THREE.Vector4() }, uInkEndAt: { value: new THREE.Vector2(0.5, 0.5) }, uPyreA: { value: new THREE.Vector3(0.44, 0.03, 0.0) }, uPyreB: { value: new THREE.Vector3(1.0, 0.42, 0.04) }, uPyreC: { value: new THREE.Vector3(1.0, 0.86, 0.32) }, uSky: { value: new THREE.Vector4() }, uSkyDir: { value: new THREE.Vector4() }, uSkyCrack: { value: new THREE.Vector4() }, uSkyCrO: { value: new THREE.Vector4() }, uSkyCrU: { value: new THREE.Vector4(1, 0, 0, 1) }, uSkyCrV: { value: new THREE.Vector4(0, 1, 0, 0) }, uSkyInvVP: { value: new THREE.Matrix4() }, uSkyCam: { value: new THREE.Vector3() }, uSkyFwd: { value: new THREE.Vector3(0, 0, -1) }, uSkyWd: { value: new THREE.Vector4(0, 1, 0, 1) }, uSkyWf: { value: new THREE.Vector3(1, 1, 0) }, uCloth: { value: new THREE.Vector4(0, 0, 0, 30) }, uClothB: { value: new THREE.Vector4() }, uClothFold: { value: new THREE.Vector4() }, uClothInvVP: { value: new THREE.Matrix4() }, uClothCam: { value: new THREE.Vector3() }, uSkyB: { value: new THREE.Vector4() }, uSkyPath: { value: Array.from({ length: 64 }, () => new THREE.Vector2()) }, uSkyPathW: { value: new Float32Array(64) }, uQuake: { value: new THREE.Vector4() }, uSkyZ: { value: new THREE.Vector4(1, 1, 1, 0) }, uSkyNF: { value: new THREE.Vector2(0.12, 1000) }, tDrawn: { value: scene.texture }, tDepth: { value: scene.depthTexture }, uSize: { value: size.clone() }, uSunUv: { value: new THREE.Vector3() }, uSunCol: { value: new THREE.Color('#fff0d2') }, uHeat: { value: 0 }, uShrine: { value: new THREE.Vector4() }, uShrineB: { value: new THREE.Vector3() }, uShrineCam: { value: new THREE.Vector3() }, uShrineInvVP: { value: new THREE.Matrix4() }, uShrineVP: { value: new THREE.Matrix4() }, uShrineNF: { value: new THREE.Vector2(0.1, 1000) }, uCutLine: { value: new THREE.Vector4() }, uCutFx: { value: new THREE.Vector4() }, uCutRing: { value: new THREE.Vector2() }, uCutDraw: { value: new THREE.Vector4() }, uCutWorld: { value: new THREE.Vector4() }, uCutWorldN: { value: new THREE.Vector4(0, 1, 0, 0) }, uCutInvVP: { value: new THREE.Matrix4() }, uCutCam: { value: new THREE.Vector3() }, uCutMid: { value: new THREE.Vector3(0, 0, 1) }, uCutDome: { value: new THREE.Vector2(0.5, 0.5) }, uCutStep: { value: new THREE.Vector4() }, tRunes: { value: null }, uDoom: { value: 0 }, uDoomWarm: { value: 0 }, uRewind: { value: 0 }, uWave: { value: 9 }, uInk: { value: 0 }, uWhite: { value: 0 }, uBlaze: { value: 0 }, uShock: { value: new THREE.Vector4(0.5, 0.5, 0, 0) }, uHole: { value: new THREE.Vector4(0.5, 0.5, 0, 0) }, uHoleB: { value: new THREE.Vector4(0, 0, 0, 0) }, uHoleC: { value: new THREE.Vector4(0.1, 1000, 1, 1) }, uDoomCol: { value: new THREE.Vector3(0.5, 0.06, 0.05) }, uDoomKeep: { value: 0.05 }, uCutPal: { value: 0 }, uCutMark: { value: new THREE.Vector4() }, uNeg: { value: 0 }, uDust: { value: new THREE.Vector4() }, uDustB: { value: new THREE.Vector4(10, 0, 0, 8) }, uDustCam: { value: new THREE.Vector3() }, uDustInvVP: { value: new THREE.Matrix4() }, uDustNF: { value: new THREE.Vector2(0.12, 6000) } },
     vertexShader: QUAD,
     fragmentShader: /* glsl */ `
       precision highp float;
-      uniform sampler2D tDrawn; uniform sampler2D tDepth; uniform vec4 uSear; uniform vec4 uSearB; uniform vec4 uNova; uniform vec3 uNovaAt; uniform vec2 uInkB; uniform vec4 uInkC; uniform float uClock; uniform vec2 uInkAt; uniform vec2 uInkDir; uniform vec3 uInkCol; uniform vec4 uPyre; uniform vec2 uPyreDir; uniform float uPyreWide; uniform float uInkWide; uniform vec4 uInkD; uniform vec3 uInkCol2; uniform vec4 uPyreK; uniform vec2 uPyreS; uniform mat4 uInkInvVP; uniform vec4 uInkWho[4]; uniform float uInkWhoH[4]; uniform float uInkLine; uniform vec3 uPyreA; uniform vec3 uPyreB; uniform vec3 uPyreC; uniform vec2 uSize; uniform vec3 uSunUv; uniform vec3 uSunCol; uniform float uHeat; uniform vec4 uShrine; uniform vec3 uShrineB; uniform vec3 uShrineCam; uniform mat4 uShrineInvVP; uniform mat4 uShrineVP; uniform vec2 uShrineNF; uniform vec4 uCutLine; uniform vec4 uCutFx; uniform vec2 uCutRing; uniform vec4 uCutDraw; uniform vec4 uCutWorld; uniform vec4 uCutWorldN; uniform mat4 uCutInvVP; uniform vec3 uCutCam; uniform vec3 uCutMid; uniform vec2 uCutDome; uniform vec4 uCutStep; uniform sampler2D tRunes; uniform float uDoom; uniform float uDoomWarm; uniform float uRewind; uniform float uWave; uniform float uInk; uniform float uWhite; uniform float uBlaze; uniform vec4 uShock; uniform vec4 uHole; uniform vec4 uHoleB; uniform vec4 uHoleC; uniform vec3 uDoomCol; uniform float uDoomKeep; uniform float uCutPal; uniform vec4 uCutMark; uniform float uNeg;
+      uniform sampler2D tDrawn; uniform sampler2D tDepth; uniform vec4 uSear; uniform vec4 uSearB; uniform vec4 uNova; uniform vec3 uNovaAt; uniform vec2 uInkB; uniform vec4 uInkC; uniform float uClock; uniform vec2 uInkAt; uniform vec2 uInkDir; uniform vec3 uInkCol; uniform vec4 uPyre; uniform vec2 uPyreDir; uniform float uPyreWide; uniform float uInkWide; uniform vec4 uInkD; uniform vec3 uInkCol2; uniform vec4 uPyreK; uniform vec2 uPyreS; uniform mat4 uInkInvVP; uniform vec4 uInkWho[4]; uniform float uInkWhoH[4]; uniform float uInkLine; uniform float uPyreG; uniform vec4 uInkEnd; uniform vec2 uInkEndAt; uniform vec3 uPyreA; uniform vec3 uPyreB; uniform vec3 uPyreC; uniform vec2 uSize; uniform vec3 uSunUv; uniform vec3 uSunCol; uniform float uHeat; uniform vec4 uShrine; uniform vec3 uShrineB; uniform vec3 uShrineCam; uniform mat4 uShrineInvVP; uniform mat4 uShrineVP; uniform vec2 uShrineNF; uniform vec4 uCutLine; uniform vec4 uCutFx; uniform vec2 uCutRing; uniform vec4 uCutDraw; uniform vec4 uCutWorld; uniform vec4 uCutWorldN; uniform mat4 uCutInvVP; uniform vec3 uCutCam; uniform vec3 uCutMid; uniform vec2 uCutDome; uniform vec4 uCutStep; uniform sampler2D tRunes; uniform float uDoom; uniform float uDoomWarm; uniform float uRewind; uniform float uWave; uniform float uInk; uniform float uWhite; uniform float uBlaze; uniform vec4 uShock; uniform vec4 uHole; uniform vec4 uHoleB; uniform vec4 uHoleC; uniform vec3 uDoomCol; uniform float uDoomKeep; uniform float uCutPal; uniform vec4 uCutMark; uniform float uNeg;
       in vec2 vUv;
       layout(location = 0) out vec4 outC;
       // Sky Manipulation (sky.js): where the space before the eye is grabbed (x, y on the screen, how wide in heights of
@@ -79,7 +79,8 @@ export function createPage(renderer, samples = 4) {
       // strokes round it, on the side the blow came from. p: from the place, in the figure's own lengths, x the way
       // it went; one: whether it went a way at all; wide: how far round the mane opens (0: a thrust; 1: all about);
       // run: the figure's own number, by which its claws are settled; det: this drawing's, by which its small things
-      // are; u: how far through its moment (its claws run out by it, each in its own time); torn: how ragged its
+      // are; u: how far it has grown, 0 to 1 (the blot swells and its claws run out of it one by one, each in its
+      // own time: none are there at first); torn: how ragged its
       // edge (0: cut clean, as ink on paper is; 1: torn, as light is). Gives: x, inked; y, the head's clear places,
       // cut out of it; z, how near its edge from outside (1 on it, 0 a way off: a glow is laid by it).
       vec3 inkFig(vec2 p, float one, float wide, float run, float det, float u, float torn) {
@@ -89,13 +90,13 @@ export function createPage(renderer, samples = 4) {
         float N = floor(mix(19.0, 10.0, smoothstep(0.0, 0.9, open)) + 3.0 * hash(vec2(run, 2.0)));
         float sa = tw / 6.2831853 * N + hash(vec2(run, 3.0)), id = floor(sa), f = abs(fract(sa) - 0.5) * 2.0;
         float h1 = hash(vec2(id, run)), h2 = hash(vec2(id, run + 5.0));
-        float len = (0.35 + 1.7 * h1 * h1) * (0.45 + 0.55 * smoothstep(h2 * 0.4, h2 * 0.4 + 0.6, u));
-        float body = mix(0.5, 0.8, within * one) + 0.14 * (sn2(rn * 1.3 + run) - 0.5);
+        float len = (0.35 + 1.7 * h1 * h1) * smoothstep(h2 * 0.62, h2 * 0.62 + 0.38, u);
+        float body = (mix(0.5, 0.8, within * one) + 0.14 * (sn2(rn * 1.3 + run) - 0.5)) * (0.62 + 0.38 * smoothstep(0.0, 0.3, u));
         float R = body + len * within * pow(1.0 - f, 0.9 + 1.1 * h2);
         float R0 = R; R = max(R + torn * ((sn2(p * 7.0 + det) - 0.5) * 0.12 + (sn2(rn * 8.0 + vec2(det, r * 2.0)) - 0.5) * 0.3) * (0.3 + min(r, 2.5)), 0.05);
         float ink = step(r, R);
         float rho = body + len * within * 1.1 + 0.12 + 0.3 * u * h1;
-        ink = max(ink, step(length(vec2(r - rho, f * 3.1416 * r / N)), 0.018 + 0.035 * h2) * step(0.5, h2) * step(0.3, within));
+        ink = max(ink, step(length(vec2(r - rho, f * 3.1416 * r / N)), 0.018 + 0.035 * h2) * step(0.5, h2) * step(0.3, within) * step(h2 * 0.62 + 0.3, u));
         float back = mix(1.0, smoothstep(0.6, 1.5, abs(th)), one * (1.0 - smoothstep(0.55, 0.95, wide)));
         float core = step(r, 0.095 + 0.03 * sn2(rn * 2.0 + det));
         float ring = step(abs(r - 0.185), 0.022) * back;
@@ -106,14 +107,15 @@ export function createPage(renderer, samples = 4) {
       // A cut, as one stroke of a loaded brush lays it across the sheet (the Cleave's figure, where a blow has the one
       // above): pointed at both ends, thick and thin as the hand pressed, its edge a little torn, the hairs of the
       // brush parting toward its ends, and splinters thrown off it to one side and the other. p: from its middle, in
-      // the figure's lengths, x along it; span: half its length; u: how far through its moment (it swells by it);
+      // the figure's lengths, x along it; span: half its length; u: how swollen; g: how far it has grown, 0 to 1 (it
+      // is drawn from its one end to its other, then its splinters come out of it one by one);
       // the rest, and what it gives, as inkFig.
-      vec3 inkStroke(vec2 p, float span, float run, float det, float u, float torn) {
+      vec3 inkStroke(vec2 p, float span, float run, float det, float u, float torn, float g) {
         float x = p.x / span, tap = pow(max(1.0 - x * x, 0.0), 0.55);
         float w = (0.07 + 0.11 * u) * tap * (0.5 + 1.0 * sn2(vec2(p.x * 1.3 + run, 3.0)));
         float y = p.y + (sn2(vec2(p.x * 9.0, det)) - 0.5) * 0.05 * tap + torn * (sn2(p * 9.0 + det) - 0.5) * 0.14 * tap, ay = abs(y);
-        float ink = step(ay, w) * step(0.001, tap) * (1.0 - step(0.72, sn2(vec2(p.x * 4.0 + 3.0, p.y * 60.0 + run))) * smoothstep(0.5, 1.0, abs(x)));
-        float sc = p.x / 0.3 + run, sid = floor(sc), sh = hash(vec2(sid, run)), sl = (0.2 + 1.1 * sh * sh) * (0.35 + 0.65 * u) * tap;
+        float ink = step(ay, w) * step(0.001, tap) * step(x, mix(-1.0, 1.05, smoothstep(0.0, 0.3, g))) * (1.0 - step(0.72, sn2(vec2(p.x * 4.0 + 3.0, p.y * 60.0 + run))) * smoothstep(0.5, 1.0, abs(x)));
+        float sc = p.x / 0.3 + run, sid = floor(sc), sh = hash(vec2(sid, run)), sl = (0.2 + 1.1 * sh * sh) * smoothstep(sh * 0.55 + 0.1, sh * 0.55 + 0.45, g) * tap;
         ink = max(ink, step(0.5, sh) * step(abs(fract(sc) - 0.5) * 2.0, 0.42 * max(1.0 - (ay - w) / max(sl, 0.01), 0.0)) * step(w, ay) * step(0.0, y * (hash(vec2(sid, det + 2.0)) - 0.5)));
         return vec3(ink, 0.0, (1.0 - smoothstep(w, w * 1.5 + 0.16, ay)) * step(0.001, tap));
       }
@@ -127,7 +129,9 @@ export function createPage(renderer, samples = 4) {
       // colour as a jagged burst going out in pieces, a ball of light thinning, a cross of light, stars black and
       // white; (7, 8) what is there in white with black line and the same turned about, still (time, stopped).
       // seed: this drawing's own number; u: how far through its moment it is, 0 to 1, by which all of it moves (so
-      // that no two frames of it are one picture); run: its figure's number; q: from the place; dir, wide: the way
+      // that no two frames of it are one picture); run: its figure's number; grow: how far the run's figure has
+      // grown, 0 to 1, from the run's first frame to its last ink (its claws come out one by one over the whole run,
+      // not over one drawing: gradual, as he asked, 2026-12-06); q: from the place; dir, wide: the way
       // the blow went on the view (none: it burst), and how wide; S: the figure's size, in heights of the view;
       // back: how far behind the place whoever struck stands, in the figure's lengths (the lit ground begins there);
       // line: for a cut, half its length in the figure's lengths (its figure is then the stroke, inkStroke; nought: a blow); lum,
@@ -135,7 +139,7 @@ export function createPage(renderer, samples = 4) {
       // (inkPull); who: whether one of those who fight is seen here (inkWho): they are filled in, ink on the sheet
       // and light on the dark, and where the blow's figure lies over them the two change places; pic; paper, ink,
       // col, col2: the sheet, the ink, the blow's colour and its second.
-      vec3 inkDraw(float st, float seed, float u, float run, vec2 q, vec2 dir, float wide, float S, float back, float line, float lum, float edge, float bl, float who, vec3 pic, vec3 paper, vec3 ink, vec3 col, vec3 col2) {
+      vec3 inkDraw(float st, float seed, float u, float run, float grow, vec2 q, vec2 dir, float wide, float S, float back, float line, float lum, float edge, float bl, float who, vec3 pic, vec3 paper, vec3 ink, vec3 col, vec3 col2) {
         if (st < 0.5) return pic;
         if (st > 6.5) { if (st < 7.5) { vec3 t = vec3(smoothstep(0.3, 0.34, lum) * (1.0 - edge)); return mix(t, col * 1.4, smoothstep(0.8, 0.84, lum) * 0.85); } return vec3(1.0 - smoothstep(0.34, 0.38, lum) * (1.0 - edge)); }
         float one = step(0.25, dot(dir, dir)), uu = min(u, 1.0); vec2 e = one > 0.5 ? dir : vec2(1.0, 0.0);
@@ -146,12 +150,12 @@ export function createPage(renderer, samples = 4) {
         // (the sheet: the world's darks a pale wash on it, its edges a pencil's line)
         vec3 sheet = paper * (1.0 - 0.2 * (1.0 - smoothstep(0.08, 0.4, lum))); sheet = mix(sheet, mix(paper, ink, 0.5), edge * edge * 0.5);
         if (st < 1.5) {
-          vec3 f = line > 0.0 ? inkStroke(p, line, run, seed, uu, 0.0) : inkFig(p / (0.8 + 0.34 * uu), one, wide, run, seed, uu, 0.0);
+          vec3 f = line > 0.0 ? inkStroke(p, line, run, seed, uu, 0.0, grow) : inkFig(p / (0.8 + 0.34 * uu), one, wide, run, seed, grow, 0.0);
           vec3 d = mix(sheet, ink, abs(who - max(f.x * (1.0 - f.y), stars)));
           return mix(d, col, step(pr, 0.045) * 0.9 * step(line, 0.0));
         }
         if (st < 2.5) {
-          vec3 f = line > 0.0 ? inkStroke(p, line, run, seed, 1.3 + 0.9 * uu, 1.0) : inkFig(p / (1.05 + 0.5 * uu), one, wide, run, seed, 1.0, 1.0);
+          vec3 f = line > 0.0 ? inkStroke(p, line, run, seed, 1.3 + 0.9 * uu, 1.0, grow) : inkFig(p / (1.05 + 0.5 * uu), one, wide, run, seed, grow, 1.0);
           vec3 d = mix(ink, paper, 0.05 + 0.5 * bl);
           d += col * f.z * (1.0 - f.x) * 0.6;
           return mix(d, paper, abs(who - max(f.x, stars)));
@@ -191,14 +195,14 @@ export function createPage(renderer, samples = 4) {
           vec3 fc = mix(mix(col, vec3(1.0), 0.12), vec3(1.0), max(hot, lip * 0.85));
           // (its claws, in the colour's second: a few strokes trailing back from its front, each its own length and bent a little; a burst of them, for what bursts)
           float xb = cx - p.x + 0.4, yc = p.y / 0.27 + seed, sh = hash(vec2(floor(yc), run));
-          float claws = one > 0.5 ? step(abs(fract(yc) - 0.5 + 0.13 * sin(xb * 2.2 + sh * 6.2831853)), 0.42 * smoothstep(0.0, 0.3, xb) * max(1.0 - xb / (0.8 + 2.0 * sh), 0.0)) * step(abs(p.y), 0.62) : inkFig(p / 1.05, 0.0, 1.0, run, seed, uu, 0.0).x;
+          float claws = one > 0.5 ? step(abs(fract(yc) - 0.5 + 0.13 * sin(xb * 2.2 + sh * 6.2831853)), 0.42 * smoothstep(0.0, 0.3, xb) * max(1.0 - xb / ((0.8 + 2.0 * sh) * smoothstep(sh * 0.5, sh * 0.5 + 0.5, uu) + 0.01), 0.0)) * step(abs(p.y), 0.62) : inkFig(p / 1.05, 0.0, 1.0, run, seed, uu, 0.0).x;
           fc = mix(fc, col2, claws * (1.0 - hot) * (1.0 - lip) * 0.9);
           vec3 d = mix(pic, fc, lit * max(mix(0.5, 0.96, hot), max(lip, claws * 0.9)) * smoothstep(0.0, 0.12, uu));
           return mix(d, vec3(1.0), max(inkStar(p - vec2(one > 0.5 ? cx + 0.45 : 0.0, 0.0), 0.5 * (1.0 - hot)), stars * (1.0 - hot)));
         }
         // (and back to the game: all of this is nothing by the end of its moment)
         float gone = 1.0 - uu;
-        vec3 f = line > 0.0 ? inkStroke(p, line, run, seed, 0.6 + uu, 0.6) : inkFig(p / (0.55 + 0.5 * uu), one, max(wide, 0.7), run + 5.0, seed, 1.0, 0.5);
+        vec3 f = line > 0.0 ? inkStroke(p, line, run, seed, 0.6 + uu, 0.6, 1.0) : inkFig(p / (0.55 + 0.5 * uu), one, max(wide, 0.7), run + 5.0, seed, 1.0, 0.5);
         vec3 d = mix(pic, col, f.x * step(sn2(p * 5.0 + seed) * 0.9 + 0.1, gone * 1.25) * min(1.0, gone * 1.6) * 0.9);
         d = mix(d, vec3(1.0), (1.0 - smoothstep(0.3, 0.36, pr / (1.0 + 0.9 * uu))) * gone * gone * 0.85 * step(line, 0.0));
         d = mix(d, vec3(1.0), max(max(inkNeedle(p, 0.2 + 3.0 * gone, 0.018 * gone + 0.002), inkNeedle(p.yx, 0.15 + 2.0 * gone, 0.016 * gone + 0.002)), stars) * step(0.04, gone));
@@ -586,9 +590,16 @@ export function createPage(renderer, samples = 4) {
           // (a fold, a moment)
           if (uClothFold.w > 0.0) { vec2 fd = (vUv - uClothFold.xy) * asp0; float fdl = length(fd), fr = uClothFold.z, ring = exp(-pow((fdl - fr) / (0.02 + fr * 0.2), 2.0)); at -= fd / max(fdl, 1e-4) * ring * 0.025 * uClothFold.w / asp0; clothGlow += vec3(0.9, 0.95, 1.15) * ring * 0.35 * uClothFold.w; }
         }
+        // The end of an impact's frames, as the game's own picture comes back: the eye is thrown in a little at the place
+        // and let back, and trembles (uInkEnd: how much, 1 to nought over the way back; the tremble, across and up; how
+        // much it is drawn out; uInkEndAt: the place). Small, and bounded here: four and a half parts in a hundred at
+        // the most, and the tremble half a part.
+        if (uInkEnd.x > 0.0) at = uInkEndAt + (at - uInkEndAt) * (1.0 - 0.045 * uInkEnd.x) + uInkEnd.yz;
         at = clamp(at, vec2(0.002), vec2(0.998));
         float cLod = cEdge * cFocus * 2.4;
         vec3 c = textureLod(tDrawn, at, cLod).rgb;
+        // (and drawn out toward the place: a blur that goes as the eye settles)
+        if (uInkEnd.w > 0.0) { vec2 ed = (uInkEndAt - at) * 0.07 * uInkEnd.w; c = (c + textureLod(tDrawn, at + ed * 0.33, 0.0).rgb + textureLod(tDrawn, at + ed * 0.66, 0.0).rgb + textureLod(tDrawn, at + ed, 0.0).rgb + textureLod(tDrawn, at - ed * 0.5, 0.0).rgb) * 0.2; }
         // (and smeared along the way it is drawn, its colours parting at the edges of the pull)
         if (skF > 0.02) {
           vec3 sm = c; for (int i = 1; i <= 5; i++) sm += textureLod(tDrawn, clamp(at + skDir * skF * float(i) * 0.16 / asp0, vec2(0.002), vec2(0.998)), 0.0).rgb;
@@ -754,7 +765,7 @@ export function createPage(renderer, samples = 4) {
         // pieces. Each moves for as long as it is up, and the next comes in over it from the place outward, a ragged
         // front with a line of light on it: so the first comes in over the game, and the last gives way to it.
         // (uInk: the one that is up, nought the game's own picture; uInkC: the one coming in, how far in it is, how
-        // far through its moment the one that is up is; uInkB: this drawing's number, and how far through its moment
+        // far through its moment the one that is up is, how far the run's figure has grown; uInkB: this drawing's number, and how far through its moment
         // the one coming in is; uInkD: the figure of each, its size, and how far behind the place whoever struck stands; uInkAt: the place; uInkCol, uInkCol2.)
         bool inkOn = uInk != 0.0 || uInkC.y > 0.0; float iLum = 0.0, iEdge = 0.0, iWho = 0.0;
         if (inkOn || uPyre.z > 0.0) {
@@ -772,9 +783,9 @@ export function createPage(renderer, samples = 4) {
           if (dot(uInkDir, uInkDir) > 0.25) { float ifar = mix(4.0, 0.14, uInkWide); vec2 iq2 = iq + uInkDir * ifar; float ial = length(iq2) - ifar, iac = atan(dot(iq2, vec2(-uInkDir.y, uInkDir.x)), dot(iq2, uInkDir)) * ifar; ir = max(ial + 0.1, 0.0) + abs(iac) * 0.3 + max(-ial - 0.1, 0.0) * 1.3; ia = fract(iac * 0.6 + 0.5); }
           float ibl = (abs(uInk - 2.0) < 0.5 || abs(uInkC.x - 2.0) < 0.5) ? inkPull(at, uInkAt, 0.3) : 0.0;
           vec3 ipap = vec3(0.94, 0.925, 0.89), iblk = vec3(0.016, 0.014, 0.02);
-          vec3 up = inkDraw(uInk, uInkB.x, uInkC.z, uInkD.x, iq, uInkDir, uInkWide, uInkD.z, uInkD.w, uInkLine, iLum, iEdge, ibl, iWho, c, ipap, iblk, uInkCol, uInkCol2);
+          vec3 up = inkDraw(uInk, uInkB.x, uInkC.z, uInkD.x, uInkC.w, iq, uInkDir, uInkWide, uInkD.z, uInkD.w, uInkLine, iLum, iEdge, ibl, iWho, c, ipap, iblk, uInkCol, uInkCol2);
           if (uInkC.y > 0.0) {
-            vec3 next = inkDraw(uInkC.x, uInkB.x + 7.31, uInkB.y, uInkD.y, iq, uInkDir, uInkWide, uInkD.z, uInkD.w, uInkLine, iLum, iEdge, ibl, iWho, c, ipap, iblk, uInkCol, uInkCol2);
+            vec3 next = inkDraw(uInkC.x, uInkB.x + 7.31, uInkB.y, uInkD.y, uInkC.w, iq, uInkDir, uInkWide, uInkD.z, uInkD.w, uInkLine, iLum, iEdge, ibl, iWho, c, ipap, iblk, uInkCol, uInkCol2);
             float ifa = ia * 22.0 + uInkB.x, front = uInkC.y * 1.95 - 0.12 + (1.0 - abs(fract(ifa) - 0.5) * 2.0) * hash(vec2(floor(ifa), uInkB.x)) * 0.4 * (0.25 + uInkC.y);
             up = mix(up, next, step(ir, front));
             up = mix(up, vec3(1.0), (1.0 - smoothstep(0.0, 0.009, abs(ir - front))) * step(0.03, uInkC.y) * step(uInkC.y, 0.97) * 0.9);
@@ -790,9 +801,9 @@ export function createPage(renderer, samples = 4) {
           vec2 pq = (vUv - uPyre.xy) * asp0; float pseed = uPyre.w;
           vec3 ppap = mix(vec3(0.95, 0.935, 0.9), uPyreC, 0.45), pblk = uPyreA * 0.22, pcol2 = mix(uPyreA, uPyreB, 0.4);
           float pbl = (abs(uPyreK.x - 2.0) < 0.5 || abs(uPyreK.y - 2.0) < 0.5) ? inkPull(at, uPyre.xy, 0.3) : 0.0;
-          vec3 pup = inkDraw(uPyreK.x, pseed, uPyreK.w, pseed + 3.0, pq, uPyreDir, uPyreWide, uPyreS.x, 2.2, 0.0, iLum, iEdge, pbl, iWho, c, ppap, pblk, uPyreB, pcol2);
+          vec3 pup = inkDraw(uPyreK.x, pseed, uPyreK.w, pseed + 3.0, uPyreG, pq, uPyreDir, uPyreWide, uPyreS.x, 2.2, 0.0, iLum, iEdge, pbl, iWho, c, ppap, pblk, uPyreB, pcol2);
           if (uPyreK.z > 0.0) {
-            vec3 pnext = inkDraw(uPyreK.y, pseed + 7.31, uPyreS.y, pseed + 3.0, pq, uPyreDir, uPyreWide, uPyreS.x, 2.2, 0.0, iLum, iEdge, pbl, iWho, c, ppap, pblk, uPyreB, pcol2);
+            vec3 pnext = inkDraw(uPyreK.y, pseed + 7.31, uPyreS.y, pseed + 3.0, uPyreG, pq, uPyreDir, uPyreWide, uPyreS.x, 2.2, 0.0, iLum, iEdge, pbl, iWho, c, ppap, pblk, uPyreB, pcol2);
             pup = mix(pup, pnext, step(length(pq), uPyreK.z * 1.7 - 0.1 + (sn2(vec2(atan(pq.y, pq.x) * 4.0, pseed)) - 0.5) * 0.18));
           }
           c = mix(c, pup, smoothstep(0.15, 0.5, uPyre.z));
@@ -1056,7 +1067,7 @@ export function createPage(renderer, samples = 4) {
   const w2 = new THREE.Vector2(), vs = new THREE.Vector3();
   const onScreen = (camera, p, out) => { vs.copy(p).applyMatrix4(camera.matrixWorldInverse); if (vs.z > -0.3) vs.z = -0.3; vs.applyMatrix4(camera.projectionMatrix); return out.set(vs.x * 0.5 + 0.5, vs.y * 0.5 + 0.5); };
   const domeAt = new THREE.Vector3();
-  const pyreRun = { flip: 0, long: 0.1, seed: 1, size: 0.13, shown: true, last: -9, certain: false };
+  const pyreRun = { flip: 0, big: 0, seed: 1, size: 0.13, shown: false, last: -9, certain: false, clock: 0, t0: -9, total: 0.5, k: 1, wide: 0.3, pal: null, at: new THREE.Vector3(), dir: new THREE.Vector3(), hasDir: false };
   let sunDim = 1;
   return {
     depth: scene.depthTexture,
@@ -1085,7 +1096,7 @@ export function createPage(renderer, samples = 4) {
      * up (1 paper, 2 turned about, 3 grey, 4 the ball, 5 the lit ground, 6 the game coming back, 7 and 8 time's stills;
      * 0: the game's own picture); `next`, `into`: the one coming in over it (0: the game's picture) and how far in it
      * is (0: none is); `u`, `uNext`: how far through its moment each is; `seed`: the number of the one that is up (the
-     * next has the one after); `run`: the whole run's number; where on the view; the colour; the way it went on the
+     * next has the one after); `run`: how far the run's figure has grown, 0 to 1; where on the view; the colour; the way it went on the
      * view and how wide; `size`: its figure's, in heights of the view; `fig`, `figNext`: which figure each draws;
      * `col2`: the colour's second (the claws in the lit ground); `back`: how far behind the place whoever struck
      * stands on the view, in the figure's lengths (the lit ground begins there); `line`: for a cut, half its length
@@ -1096,6 +1107,23 @@ export function createPage(renderer, samples = 4) {
       if (!up && !(into > 0)) return;
       U.uInkB.value.set(seed, uNext); U.uInkAt.value.set(x, y); U.uInkD.value.set(fig, figNext, size, back); U.uInkLine.value = line; if (col) U.uInkCol.value.set(col[0], col[1], col[2]);
       const c2 = col2 ?? col; if (c2) U.uInkCol2.value.set(c2[0], c2[1], c2[2]);
+      if (up === 6) this.inkEnd(u, x, y);
+    },
+    /**
+     * The end of an impact's frames, as the game's own picture comes back (« ajoute des mini zoom et tremblement et
+     * flou à la fin de l'impact frame aussi », 2026-12-06): the eye thrown in a little at the place and let back, a
+     * tremble, and the picture drawn out toward the place, all three going to nothing by the end of the way back.
+     * `u`: how far through the way back (below nought: none; said first each frame by `pyre`, which is called before
+     * `inkFrame`); the greater of the two's is kept. Bounded in the page: the zoom 4.5 parts in a hundred, the tremble
+     * 0.55 of a hundredth of the view.
+     */
+    inkEnd(u, x = 0.5, y = 0.5) {
+      const E = print.uniforms.uInkEnd.value;
+      if (u < 0) { E.set(0, 0, 0, 0); return; }
+      const left = Math.max(0, 1 - u), k = left * left * Math.min(1, u / 0.12);
+      if (k <= E.x) return;
+      const t = print.uniforms.uClock.value, a = 0.0055 * Math.pow(left, 1.5) * Math.min(1, u / 0.06);
+      E.set(k, a * Math.sin(t * 97), a * Math.cos(t * 131), left * left * Math.min(1, u / 0.12)); print.uniforms.uInkEndAt.value.set(Math.min(1, Math.max(0, x)), Math.min(1, Math.max(0, y)));
     },
     /**
      * Whoever stands in the fight, for the ink to fill in (inkWho, in the page): up to four of `list` that are alive
@@ -1120,8 +1148,10 @@ export function createPage(renderer, samples = 4) {
 
     /**
      * An instant held by one of the four, in their colours (lize.js, king.js, penitent.js, carmilla.js `frame`): about
-     * a place in the world, so much (0: none), and for as long as they hold it (`left`, counted down by them; a new
-     * one is known by its `flip`); `pal`: its three colours, dark to light (none given: fire's). What is drawn is the
+     * a place in the world, so much (0: none); a new one is known by its `flip`, and is then played here over half a
+     * second, or seven tenths for a great one (`PYRE_LASTS`), on the frame's own time `dt`, whatever the few
+     * hundredths they themselves hold it (« rend plus progressif l'impact frame en général, quitte à ce que ce soit
+     * plus long, genre 0.5 secondes en tout, 0.7 secondes », 2026-12-06); `pal`: its three colours, dark to light (none given: fire's). What is drawn is the
      * ink's own drawings (inkDraw) in those colours, and which of them is settled here, by how far through its while
      * the instant is: paper and its figure, the same turned about (the other way round every other time, as `flip`
      * says), and the game back under a burst of the colour; a short one (one beat of a charge) has but the one
@@ -1129,31 +1159,41 @@ export function createPage(renderer, samples = 4) {
      * 2026-12-06): by chance, a great one more often than a lesser (PYRE_ODDS), and none so soon after the last
      * that was (PYRE_GAP).
      */
-    pyre(camera, f) {
+    pyre(camera, f, dt = 1 / 60) {
       const u = print.uniforms.uPyre.value, K = print.uniforms.uPyreK.value, R = pyreRun;
-      if (!f) { u.z = 0; R.flip = 0; return; }
+      R.clock += dt; this.inkEnd(-1);
+      // (a new one: whether it is drawn at all; and if it is, what it is kept, for it is played on after they have let it go)
+      if (!f) R.flip = 0;
+      else if (f.flip !== R.flip) {
+        R.flip = f.flip; R.big = f.left >= 0.1 ? 1 : 0;
+        if (R.certain || (R.clock - R.last > PYRE_GAP && Math.random() < PYRE_ODDS[R.big])) {
+          R.shown = true; R.last = R.t0 = R.clock; R.total = PYRE_LASTS[R.big]; R.first = f.flip > 0 ? 0 : 1; R.k = f.k; R.wide = f.wide ?? 0.3; R.pal = f.pal ?? PYRE_FIRE;
+          R.at.copy(f.at); R.hasDir = Boolean(f.dir); if (f.dir) R.dir.copy(f.dir);
+          R.seed = Math.abs(f.flip) * 7.13 + (((f.at.x * 3.7 + f.at.z * 1.3) % 1) + 1) % 1 * 40;
+          // (its figure: greater for a great one, and for one that lands near the eye)
+          R.size = (R.big ? 0.2 : 0.14) * Math.min(1.5, Math.max(0.75, Math.sqrt(10 / Math.max(camera.position.distanceTo(f.at), 1))));
+        }
+      }
+      const t = (R.clock - R.t0) / R.total;
+      if (!R.shown || t >= 1) { u.z = 0; R.shown = false; return; }
       // (`dir`, a way in the world: its figure is thrown that way on the view)
-      print.uniforms.uPyreWide.value = f.wide ?? 0.3;
-      { const d2 = print.uniforms.uPyreDir.value; if (f.dir) { const a0 = v.copy(f.at).project(camera), x0 = a0.x, y0 = a0.y; v.copy(f.at).add(f.dir).project(camera); d2.set((v.x - x0) * camera.aspect, v.y - y0); if (d2.lengthSq() > 1e-8) d2.normalize(); else d2.set(0, 0); } else d2.set(0, 0); }
-      { const pal = f.pal ?? PYRE_FIRE; print.uniforms.uPyreA.value.fromArray(pal[0]); print.uniforms.uPyreB.value.fromArray(pal[1]); print.uniforms.uPyreC.value.fromArray(pal[2]); }
-      if (f.flip !== R.flip) {
-        R.flip = f.flip; R.long = Math.max(f.left, 0.02);
-        { const now = performance.now() / 1000; R.shown = R.certain || (now - R.last > PYRE_GAP && Math.random() < PYRE_ODDS[R.long >= 0.1 ? 1 : 0]); if (R.shown) R.last = now; } R.seed = Math.abs(f.flip) * 7.13 + (((f.at.x * 3.7 + f.at.z * 1.3) % 1) + 1) % 1 * 40;
-        // (its figure: greater for one held longer, and for one that lands near the eye)
-        R.size = (0.1 + 0.55 * Math.min(R.long, 0.2)) * Math.min(1.5, Math.max(0.75, Math.sqrt(10 / Math.max(camera.position.distanceTo(f.at), 1))));
-      } else if (f.left > R.long) R.long = f.left;
-      if (!R.shown) { u.z = 0; return; }
-      const t = Math.min(1, Math.max(0, 1 - f.left / R.long)), big = R.long >= 0.1 ? 1 : 0, kinds = PYRE_RUNS[big][f.flip > 0 ? 0 : 1], ends = PYRE_ENDS[big], n = kinds.length, X0 = 0.14 * ends[0];
+      print.uniforms.uPyreWide.value = R.wide;
+      { const d2 = print.uniforms.uPyreDir.value; if (R.hasDir) { const a0 = v.copy(R.at).project(camera), x0 = a0.x, y0 = a0.y; v.copy(R.at).add(R.dir).project(camera); d2.set((v.x - x0) * camera.aspect, v.y - y0); if (d2.lengthSq() > 1e-8) d2.normalize(); else d2.set(0, 0); } else d2.set(0, 0); }
+      print.uniforms.uPyreA.value.fromArray(R.pal[0]); print.uniforms.uPyreB.value.fromArray(R.pal[1]); print.uniforms.uPyreC.value.fromArray(R.pal[2]);
+      const kinds = PYRE_RUNS[R.big][R.first], ends = PYRE_ENDS[R.big], n = kinds.length, X0 = 0.22 * ends[0];
       let i = 0; while (i < n - 1 && t >= ends[i]) i++;
-      const a = i ? ends[i - 1] : 0, b = ends[i], X = 0.28 * (b - a);
+      const a = i ? ends[i - 1] : 0, b = ends[i], X = 0.34 * (b - a);
       let into = 0;
       // (the first comes in over the game from the place; each gives way to the next over the last of its beat; the last is the game's own picture by its end)
       if (t < X0) { into = t / X0; K.set(0, kinds[0], into, 0); }
       else { if (i < n - 1 && t > b - X) into = (t - (b - X)) / X; K.set(kinds[i], i < n - 1 ? kinds[i + 1] : 0, into, (t - a) / (b - a)); }
       print.uniforms.uPyreS.value.set(R.size, into * 0.2);
-      v.copy(f.at).project(camera);
+      // (how far its figure has grown: its claws come out one by one over the whole of it, not all at once)
+      print.uniforms.uPyreG.value = Math.min(1, t / ends[n - 2]);
+      v.copy(R.at).project(camera);
       const back = v.z > 1 || v.z < -1;
-      u.set(back ? 0.5 : Math.min(1.2, Math.max(-0.2, v.x * 0.5 + 0.5)), back ? 0.5 : Math.min(1.2, Math.max(-0.2, v.y * 0.5 + 0.5)), f.k, R.seed);
+      u.set(back ? 0.5 : Math.min(1.2, Math.max(-0.2, v.x * 0.5 + 0.5)), back ? 0.5 : Math.min(1.2, Math.max(-0.2, v.y * 0.5 + 0.5)), R.k, R.seed);
+      if (kinds[i] === 6 && t >= X0 && R.k > 0.5) this.inkEnd((t - a) / (b - a), u.x, u.y);
     },
     /** The Cleave (cleave.js → post): its line on the screen, which beat of its instant, the ring as it is let go, the colours parting, and its rings. */
     cleave(o) {

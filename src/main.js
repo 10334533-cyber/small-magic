@@ -737,8 +737,12 @@ function oldSpells(dt) {
 // but bare, with the blow's one figure on it in black, a mane of claws thrown the way it went; the same turned about,
 // the world drawn out toward the place; a grey one with a cross through it; a black ball with a star in it; and the
 // game back under a burst of the colour (« regarde ça aussi, pour les impacts frames », 2026-12-06). Each moves for as
-// long as it is up and the next comes in over it from where the blow landed; the ink ones are up a few hundredths
-// of a second each, and what is left of the run's while is the way back. Which figure, and whether paper or its
+// long as it is up and the next comes in over it from where the blow landed; the ink ones are up a tenth of a
+// second or so each, and what is left of the run's while is the way back. All of it is gradual: half a second for a
+// small blow to seven tenths and more for a great one, each drawing in over the last slowly, and the figure's claws
+// coming out of its blot one by one over the whole run (« fais en sorte que ce soit plus progressif, l'extension
+// individuelle des branches rouges/colorées, rend plus progressif l'impact frame en général, quitte à ce que ce
+// soit plus long, genre 0.5 secondes en tout, 0.7 secondes », 2026-12-06). Which figure, and whether paper or its
 // turning about comes first, by chance each time; how many drawings, and how great the figure, by how great the
 // blow. Whoever fights is in them, filled in: ink on the sheet, light on the dark (« j'aimerais que les impact
 // frames en encre montre le joueur et le boss en question, rempli d'encre », 2026-12-06; page.js `inkWho`). Not
@@ -748,9 +752,9 @@ function oldSpells(dt) {
 // (there is enough over the view in a Shrine). The Cleave has them too, and its figure is the cut itself: one stroke
 // of a brush along its line (« pour le cleave par exemple, je veux bien que la ligne soit en encre aussi »,
 // 2026-12-06; it had none: its own instant is not drawn for a cut in the Shrine's colours, and its cuts all are).
-const INK_N = { tiny: 2, small: 3, mid: 5, big: 6, huge: 8 }, INK_RANK = { tiny: 0, small: 1, mid: 2, big: 3, huge: 4 }, INK_LASTS = { tiny: 0.34, small: 0.45, mid: 0.5, big: 0.52, huge: 0.8 }, INK_ODDS = 0.2, INK_ODDS_FOE = 0.4;
+const INK_N = { tiny: 2, small: 3, mid: 5, big: 6, huge: 8 }, INK_RANK = { tiny: 0, small: 1, mid: 2, big: 3, huge: 4 }, INK_LASTS = { tiny: 0.5, small: 0.55, mid: 0.6, big: 0.7, huge: 0.8 }, INK_ODDS = 0.2, INK_ODDS_FOE = 0.4;
 /** How great a blow's figure is, in heights of the view; how long each kind of drawing is up beside the others (by its number); and the longest any of the ink ones is (s): what a run has over goes to its way back. */
-const INK_SIZE = { tiny: 0.09, small: 0.12, mid: 0.155, big: 0.2, huge: 0.27 }, INK_WEIGHS = [0, 1.3, 1, 0.65, 0.7, 1.5, 1.8], INK_MOST = [0, 0.085, 0.085, 0.05, 0.05, 0.13, 9];
+const INK_SIZE = { tiny: 0.09, small: 0.12, mid: 0.155, big: 0.2, huge: 0.27 }, INK_WEIGHS = [0, 1.3, 1, 0.65, 0.7, 1.5, 1.8], INK_MOST = [0, 0.14, 0.14, 0.08, 0.08, 0.17, 9];
 const inkRun = { list: null, Hs: [], figs: [], total: 0, t: 0, H: 0.1, X: 0.04, seed: 1, run: 1, rank: -1, was: null, skip: false, at: new THREE.Vector3(), has: false, col: [1, 0.1, 0.05], col2: [1, 0.1, 0.4], uv: [0.5, 0.5], dir: null, duv: [0, 0], wide: 0.3, size: 0.13, from: new THREE.Vector3(), hasFrom: false, back: 2.2, by: null, line: 0, dirOn: null };
 /** The way a blow went, for its drawings: said by whoever struck; or from whoever plays to where it landed, if that is
  * off from them (their own blow, gone out); or, landed on them, from whoever is against them. None: what bursts every way. */
@@ -803,7 +807,7 @@ function inkFrames(by, sign, realDt) {
         for (const k of L) sum += INK_WEIGHS[k];
         for (let i = 0; i < L.length; i++) { const k = L[i], h = (INK_LASTS[tier] * INK_WEIGHS[k]) / sum; Hs[i] = Math.min(h, INK_MOST[k]); over += h - Hs[i]; if (k === 1 || k === 2) pairs++; figs[i] = R.run + 11.3 * Math.floor(Math.max(0, pairs - 1) / 2); }
         Hs[L.length - 1] += over; for (const h of Hs) least = Math.min(least, h);
-        R.total = INK_LASTS[tier]; R.X = Math.min(0.4 * least, 0.05); }
+        R.total = INK_LASTS[tier]; R.X = Math.min(0.45 * least, 0.09); }
       // (where it landed, and in what colour)
       R.has = true; R.dir = null;
       if (by === 'impact') R.at.copy(impact.struck); else if (by === 'blast') R.at.copy(blast.centre); else if (by === 'blue' && blueMoon) R.at.copy(blueMoon.shockAt ?? blueMoon.centre); else if (by === 'mahoraga' && mahoraga?.entity?.alive) { R.at.copy(mahoraga.entity.pos); R.at.y += 3.4; } else if (by === 'gojo' && gojo?.ink) R.at.copy(gojo.struck); else R.has = false;
@@ -837,13 +841,14 @@ function inkFrames(by, sign, realDt) {
   // (a cut: its place is the middle of its line as that lies on the view, its way the line's own, its figure as long as the line)
   if (R.list && R.by === 'cleave' && cleave) { const a = cleave.post.a, b = cleave.post.b, dx = (b.x - a.x) * camera.aspect, dy = b.y - a.y, dl = Math.hypot(dx, dy); if (dl > 0.02) { R.uv = [(a.x + b.x) / 2, (a.y + b.y) / 2]; R.duv = [dx / dl, dy / dl]; R.line = (dl * 0.56) / R.size; } }
   if (R.list) {
-    const { X, list, Hs, figs } = R;
+    // (how far the figure has grown: from nothing as the run begins to the whole of it two thirds of the way through)
+    const { X, list, Hs, figs } = R, grown = Math.min(1, R.t / (0.66 * R.total));
     // (the first comes in over the game; then each is up its while, the next coming in over the last of it; the last is the game's own picture by its end)
-    if (R.t < X) post.inkFrame(0, list[0], R.t / X, 0, R.t / (Hs[0] + X), R.seed - 7.31, R.run, R.uv[0], R.uv[1], R.col, R.duv[0], R.duv[1], R.wide, R.size, figs[0], figs[0], R.col2, R.back, R.line);
+    if (R.t < X) post.inkFrame(0, list[0], R.t / X, 0, R.t / (Hs[0] + X), R.seed - 7.31, grown, R.uv[0], R.uv[1], R.col, R.duv[0], R.duv[1], R.wide, R.size, figs[0], figs[0], R.col2, R.back, R.line);
     else {
       let i = 0, at = R.t - X; while (i < list.length - 1 && at >= Hs[i]) { at -= Hs[i]; i++; }
       const H = Hs[i], more = i + 1 < list.length, into = more && at > H - X ? (at - (H - X)) / X : 0;
-      post.inkFrame(list[i], more ? list[i + 1] : 0, into, Math.min(1, (X + at) / (H + X)), more ? (into * X) / (Hs[i + 1] + X) : 0, R.seed + 7.31 * i, R.run, R.uv[0], R.uv[1], R.col, R.duv[0], R.duv[1], R.wide, R.size, figs[i], more ? figs[i + 1] : figs[i], R.col2, R.back, R.line);
+      post.inkFrame(list[i], more ? list[i + 1] : 0, into, Math.min(1, (X + at) / (H + X)), more ? (into * X) / (Hs[i + 1] + X) : 0, R.seed + 7.31 * i, grown, R.uv[0], R.uv[1], R.col, R.duv[0], R.duv[1], R.wide, R.size, figs[i], more ? figs[i + 1] : figs[i], R.col2, R.back, R.line);
     }
   }
   // (a thing that goes on being said after its run, as time stopped is: the one drawing, still)
@@ -1425,7 +1430,7 @@ function tick(dt) {
   if (domain) chant?.drive(domain, sound ? sound.quiet : true, dt);
   // (a boss's own track plays from the first frame of his fight to the end of it, a domain of his or the Shrine's notwithstanding; the page's own clock, never the slowed one)
   if (bossMusic) bossMusic.drive(mahoraga?.wild?.phase === 'fight' ? 'mahoraga' : lize?.phase === 'fight' ? 'lize' : king?.phase === 'fight' ? 'king' : briar?.phase === 'fight' ? 'briar' : carmilla?.phase === 'fight' ? 'carmilla' : null, sound ? sound.quiet : true, domain?.phase === 'rise' || domain?.phase === 'live' || domain?.phase === 'finale');
-  post.pyre(camera, lize?.frame ?? king?.frame ?? briar?.frame ?? carmilla?.frame ?? null);
+  post.pyre(camera, lize?.frame ?? king?.frame ?? briar?.frame ?? carmilla?.frame ?? null, dt);
   post.inkWho(camera, entities.list, rival?.present ? rival.feet : null);
   const inkBy = blast.ink !== 0 ? 'blast' : domain?.ink ? 'domain' : mahoraga?.ink ? 'mahoraga' : blueMoon && blueMoon.ink !== 0 ? 'blue' : gojo?.ink ? 'gojo' : rival?.gojo.ink ? 'gojo' : cleave?.phase === 'strike' && cleave.post.mode > 0 ? 'cleave' : impact.ink ? 'impact' : zInk !== 0 ? 'zoltraak' : time.ink ? 'time' : null;
   inkFrames(inkBy, inkBy === 'time' ? time.ink : inkBy === 'domain' ? domain.ink : 1, dt); post.wave = time.wave; post.rewind = Math.max(time.streak, mahoraga?.blur ?? 0); post.white = Math.max(blast.white, blueMoon?.white ?? 0, zenith?.white ?? 0, doom?.white ?? 0, rival?.doom?.white ?? 0, rival?.zenith?.white ?? 0, hole.white, twister.white, time.white, duel?.white ?? 0, purple?.white ?? 0, domain?.white ?? 0, zoltraak?.white ?? 0, rival?.zoltraak.white ?? 0, gojo?.white ?? 0, rival?.gojo.white ?? 0, rival?.white ?? 0, mahoraga?.white ?? 0, lize?.white ?? 0, king?.white ?? 0, briar?.white ?? 0, carmilla?.white ?? 0); const sunNow = zenith?.busy ? zenith : rival?.zenith?.busy ? rival.zenith : zenith;
