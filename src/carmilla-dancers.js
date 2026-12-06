@@ -15,6 +15,7 @@
 // file holds (`head.joints`: 14 a figure, two a point, his and hers: `aRig` below) and in the vertex shader, at the
 // place marked "the dance". Until the file has come nothing of them is drawn: never a cone.
 import * as THREE from 'three';
+import { HALL_LIGHT, HALL_LIGHT_U } from './carmilla-hall.js';
 
 /** Reads the file: 'LIZD', a u32 header length, the JSON header, then the arrays it names, each padded to four. */
 function parse(buf) {
@@ -39,7 +40,7 @@ export function createDancers({ scene, uSun, clock, count, cloak, maskGeo, MASK_
   // (each figure's blade: kept along its forearm, its grip at the elbow's end, and drawn out of the cuff to its hand)
   const uHilt = { value: [new THREE.Vector3(), new THREE.Vector3()] }, uBack = { value: [new THREE.Vector3(), new THREE.Vector3()] };
   const mat = new THREE.ShaderMaterial({
-    uniforms: { uSun, uT: clock, uHilt, uBack }, side: THREE.DoubleSide, transparent: true, depthWrite: true,
+    uniforms: { uSun, uT: clock, uHilt, uBack, ...HALL_LIGHT_U }, side: THREE.DoubleSide, transparent: true, depthWrite: true,
     vertexShader: /* glsl */ `attribute vec3 aPos2; attribute vec3 aNor2; attribute vec4 aDye; attribute vec4 aDye2; attribute vec2 aUv;
       // (aRig: x its part; y his two joints and how much of the first, z hers: floor = first * 16 + second, fraction = weight of the first / 256.
       //  Packed so: a WebGL draw has sixteen attributes, the instance's matrix takes four, and one is left)
@@ -68,7 +69,7 @@ export function createDancers({ scene, uSun, clock, count, cloak, maskGeo, MASK_
       }`,
     fragmentShader: /* glsl */ `uniform vec3 uSun; uniform float uT;
       varying vec3 vN; varying vec3 vW; varying vec3 vL; varying float vPart; varying vec3 vCol; varying vec4 vFx; varying vec2 vUv; varying float vKind;
-      float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }` + MASK_GLSL + /* glsl */ `
+      float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }` + MASK_GLSL + HALL_LIGHT + /* glsl */ `
       void main() {
         // (coming out of mist, or going to it: as a mist)
         if (vFx.x < 0.995 && hash(floor(gl_FragCoord.xy * 0.5) + floor(vL.y * 37.0)) > vFx.x) discard;
@@ -77,7 +78,9 @@ export function createDancers({ scene, uSun, clock, count, cloak, maskGeo, MASK_
         vec3 e = normalize(cameraPosition - vW);
         float l = dot(n, normalize(uSun)), f = pow(1.0 - abs(dot(n, e)), 2.5), lit = 0.42 + 0.9 * smoothstep(-0.15, 0.3, l);
         float spec = pow(max(dot(reflect(-normalize(uSun), n), e), 0.0), 24.0);
-        // (the hall's own light, when src/carmilla-hall.js gives one, comes in here: added to lit, by where vW stands)
+        // (the hall's own light (src/carmilla-hall.js): in it, the day's light on them is let down by more than half and the light of
+        // the lights hung given where they stand, so that one under the great light is brighter than one by the wall)
+        vec3 hl = hallLight(vW, n); lit *= 1.0 - 0.55 * uHallOn;
         vec3 c;
         if (vPart < 0.5 || vPart > 7.5 || (vPart > 3.5 && vPart < 4.5)) {
           // (cloth: its cloak or skirt darker toward the hem; its inside, and the inside of the cowl, in shadow)
@@ -93,6 +96,7 @@ export function createDancers({ scene, uSun, clock, count, cloak, maskGeo, MASK_
         else if (vPart < 5.5) c = vCol * (0.6 + 0.6 * smoothstep(-0.2, 0.4, l)) + vCol * 1.6 * spec;
         else if (vPart < 6.5) c = vCol + vec3(0.02, 0.005, 0.01) * f;
         else c = vCol * lit + vec3(0.08) * spec;
+        if (vPart < 0.5 || vPart > 1.5) c += vCol * hl * 2.1;
         gl_FragColor = vec4(c, 1.0);
       }`,
   });

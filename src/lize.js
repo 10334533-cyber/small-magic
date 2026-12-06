@@ -638,7 +638,7 @@ function createChains({ scene, air, fx, booms, ground, clock }) {
 // or of stone, an uneven polygon, no two alike; let go, they are soon slowed by the air to a float, and come down at
 // a metre a second or less, each swaying and turning its own way, catching the light; they rest on the land a moment,
 // and are gone. Glass: red, or black, the day through its edges; stone: dark, its broken edges alight.
-function createShards({ scene, air, world }) {
+export function createShards({ scene, air, world }) {
   const MAX = 2200, V3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
   const gg = new THREE.BufferGeometry();
   { const P6 = [[0.05, 0.62], [-0.38, 0.4], [-0.52, -0.12], [-0.12, -0.5], [0.44, -0.36], [0.56, 0.18]], T = 0.035, pos = [], nor = [], bar = [], cor = [];

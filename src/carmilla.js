@@ -70,6 +70,16 @@ import { flow, makePose, copyPose, mixPose, easeSnap, turnToward, lagged, smooth
 import { PLACE } from './place.js';
 import { createGashes } from './gashes.js';
 import { createFeet } from './feet.js';
+import { createDancers } from './carmilla-dancers.js';
+import { createWatchers } from './carmilla-watchers.js';
+
+// ---- art: her dancers and those who watch her Court. 1: each dancer a person in dress, masked, made in Blender
+// (tools/carmilla-dancer-model.py -> public/models/carmilla-dancer.bin), drawn by src/carmilla-dancers.js with the
+// same numbers a dancer is given here; 2: and the Court's watchers modelled of the same cloth, sat three ways, posed
+// in their shader (-> public/models/carmilla-watcher.bin, src/carmilla-watchers.js); 0: the cones with a ball for a
+// head and the watchers of a lathe and a disc, made below as they were. "Remet" is this one line ----
+const DANCER_ROUND = 2;
+import { createHall, HALL_ANCHORS } from './carmilla-hall.js';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 const TAU = Math.PI * 2, clamp = THREE.MathUtils.clamp, lerp = THREE.MathUtils.lerp;
@@ -421,13 +431,65 @@ const CLOAKS = [[0.2, 0.012, 0.03], [0.018, 0.028, 0.11], [0.2, 0.012, 0.03], [0
 // (what the day is under it: the air far off, toward the moon, the sky's light, the moon's; the grass; bare earth)
 const NIGHTFALL = { uHaze: [0.03, 0.014, 0.06], uHazeSun: [0.2, 0.04, 0.06], uSkyCol: [0.17, 0.13, 0.25], uSunCol: [0.95, 0.78, 0.66], uG1: [0.028, 0.024, 0.07], uG2: [0.05, 0.04, 0.105], uG3: [0.11, 0.07, 0.13], uG4: [0.016, 0.012, 0.045], uEarth: [0.06, 0.035, 0.06] };
 const SKY_R = 5600;
+// art (map-builder): the world taken out of her round
+// WORLD_CLEAR  1: while one of her domains stands, nothing the world draws (the grass and flowers, bushes and trees,
+//              stones, everything built, the lamps' halos) is seen within its round, and what is seen beyond takes
+//              her night as the grass and the air do; in the illusion only (the world, what it is made of and what
+//              breaks are as they were), over frames, gone as ink takes paper and given back as the day returns
+//              (air.js CLEAR_ROUND must be true as well). 0: the world as it stood in her place.
+//   CLEAR_HALL / CLEAR_COURT  how far out all is gone (m), how wide the edge is thinned beyond that (m, in patches), and
+//              over how long it goes (s). The hall's is its wall and a little more: beyond it nothing is seen. The
+//              Court's takes in what is seen over its seats and its hanging (a mill, a keep on its hill).
+//              (rs ARENA + 8.4, the last row of seats, and never past `courtAt.solid`, how far COURT's placement found nothing solid:
+//              where it found less, as in Shibuya, what can be collided with is hidden no further than that.)
+//              `rs`, `es`: how far out (and how wide the edge) what a figure can collide with (every built piece, the trees) is gone: the Court's last row
+//              of seats and no more, for nothing that can stop whoever plays is hidden where they can reach it; the grass and flowers go to `r`.
+//   CLEAR_CUT  over how long it is given back when something ends the domain that is not its own break (a reset, a clear(), the
+//              Court's coming over the hall), s
+//   CLEAR_DUSK what is seen beyond is multiplied by this (r, g, b), by the night's own measure
+const WORLD_CLEAR = 1;
+const CLEAR_HALL = { r: BALL.wall + 1.2, edge: 7, in: 0.7 }, CLEAR_COURT = { r: 64, edge: 30, in: 1.6, rs: ARENA + 8.4, es: 8 }, CLEAR_CUT = 0.45, CLEAR_DUSK = [0.2, 0.15, 0.32];
+if (WORLD_CLEAR) NIGHTFALL.uDuskMul = CLEAR_DUSK;
+// art: her hall
+// HALL_ROUND  how her hall (the Masquerade) is raised: 1, the day put out first, and then the hall built about them
+//             piece after piece on a level floor of dark polished wood, lit in pools, its pieces bodies, ending as
+//             glass and cloth (carmilla-hall.js); 0, the hall as it was (a painting climbing out of the day behind a
+//             lit line, its floor a light over the grass, cut in one frame at the Court's coming).
+//   HALL_BALL  the hall's hush and rise, s, when it is built (BALL's own stay the Court's, and the old hall's); and its
+//             going's length, set by the way it ends (hall.ENDS: found 2.2, time 2.6, half 1.2, felled 1.6)
+//   HALL_BARE  how far out the land under it is laid bare, m, once the dark has taken it
+//   HALL_NIGHT what of the night's palette is its own in the hall: a room lit by candles, whoever is in it lit by them
+//             (the sun's colour near candle-white, that her face does not go pink; the open sky's a warm dark)
+//   HALL_LIFT  the most its floor may lie over the lower of the two's feet when the world can sink the land under it
+//             (air.clearRound's land top); without that the floor must lie over all the land under it
+const HALL_ROUND = 1;
+const HALL_BALL = { hush: 0.75, rise: 2.4, fall: 1.6 }, BALL_WAS = { hush: BALL.hush, rise: BALL.rise, fall: BALL.fall }, HALL_BARE = BALL.wall + 1.5;
+const HALL_NIGHT = { uSkyCol: [0.3, 0.2, 0.2], uSunCol: [1.0, 0.86, 0.72] }, HALL_LIFT = 0.15;
+//   HALL_CLEAR, HALL_REACH, HALL_STEP  how far out from its middle nothing solid may stand (m: its keep and a body),
+//             how far from the two of them its middle may be looked for, and how far apart the spots tried are
+const HALL_CLEAR = 20, HALL_REACH = 15, HALL_STEP = 2.5;
+//   HALL_CARRY when no spot clear of anything solid is within reach of the two of them, they are taken to the nearest
+//             clear one within 60 m at the film's first cut, else to the nearest of the place's open grounds still clear
+//             (HALL_ANCHORS of carmilla-hall.js); never where its keep runs past the place's edge, never into water, never
+//             out of their own standing Shrine (true); false: round 4 (the least crowded about them)
+//   HALL_OFFSETS the spots tried, nearest first: every 2.5 m out to 15 m, every 5 m out to 60 m; HALL_BUDGET ms a frame
+const HALL_CARRY = true, HALL_BUDGET = 4;
+const HALL_OFFSETS = (() => { const o = []; for (let x = -15; x <= 15; x += 2.5) for (let z = -15; z <= 15; z += 2.5) if (Math.hypot(x, z) <= 15) o.push([x, z]); for (let x = -60; x <= 60; x += 5) for (let z = -60; z <= 60; z += 5) { const d = Math.hypot(x, z); if (d > 15 && d <= 60) o.push([x, z]); } return o.sort((p, q) => Math.hypot(p[0], p[1]) - Math.hypot(q[0], q[1])); })();
+// COURT_ROUND how the Court comes (11.1): 1, the day out first, piece after piece: the night down from the moon, the
+//             floor laid board by board from its heart, the seats rising out of the ground row by row, those who watch
+//             taking their seats, the light finding whoever plays last, all by 3.3 s after the burst; brought to half in
+//             her hall, the night already there; its floor laid at their feet where the world can sink the land under it;
+//             0, as it was (the sky climbing behind a wavy line, the floor behind a lit rim, the seats behind a level line).
+//   COURT_COME when each comes, s after the burst (the night, the floor, the seats, those who watch, the light)
+const COURT_ROUND = 1;
+const COURT_COME = { night: 1.2, floor: [0.4, 1.6], seats: [1.0, 2.2], sit: [1.2, 2.9], spot: [2.6, 3.3] };
 
 // A mask of porcelain: a shell the shape of a face (a brow, the bridge of a nose, cheeks, a chin), and what is drawn
 // on it: its outline, its eyes (almonds, drawn up outward, a line of gold round each), gold at its rim and across its
 // brow; a whole one has a mouth, in wine, and a tear of red under one eye; half a one ends over the nose, lower there
 // and higher toward the temples, and has a red stone at its brow. (`aUv`: across it and up it, -1 to 1.)
-const maskGeo = () => {
-  const g = new THREE.PlaneGeometry(2, 2, 22, 22), pos = g.attributes.position, uv = new Float32Array(pos.count * 2);
+const maskGeo = (n = 22) => {
+  const g = new THREE.PlaneGeometry(2, 2, n, n), pos = g.attributes.position, uv = new Float32Array(pos.count * 2);
   for (let i = 0; i < pos.count; i++) {
     const u = pos.getX(i), v = pos.getY(i);
     const wrap = 0.075 * (Math.sqrt(Math.max(0, 1 - 0.8 * u * u)) - 1), nose = 0.03 * Math.exp(-((u / 0.2) ** 2)) * Math.exp(-(((v + 0.1) / 0.34) ** 2));
@@ -1439,6 +1501,7 @@ export function createCarmilla({ air, world, ruin, fx, fire, scene, camera, walk
     // is held (one hand out to its partner's, the other at its partner's side), gloved pale; and a blade it can draw.
     // One shape draws them all: he who leads is made broader in the shoulder and narrow in the skirt, she who follows
     // slight, her skirt wide, and thrown wider by her turning ----
+    const made = DANCER_ROUND ? createDancers({ scene, uSun: air.uniforms.uSun, clock, count: DN, cloak: CLOAKS[1], maskGeo, MASK_GLSL, compile }) : (() => {
     const pos = [], nor = [], prt = [], muv = [];
     const add = (g, part) => {
       if (!g.attributes.normal) g.computeVertexNormals();
@@ -1528,6 +1591,9 @@ export function createCarmilla({ air, world, ruin, fx, fire, scene, camera, walk
     const pFx = new THREE.InstancedBufferAttribute(new Float32Array(4), 4); pFx.setUsage(THREE.DynamicDrawUsage);
     geoP.setAttribute('aCol', new THREE.InstancedBufferAttribute(new Float32Array(CLOAKS[1]), 3)); geoP.setAttribute('aFx', pFx); geoP.setAttribute('aKind', new THREE.InstancedBufferAttribute(new Float32Array([0]), 1));
     const partnerM = new THREE.InstancedMesh(geoP, mat, 1); partnerM.frustumCulled = false; partnerM.visible = false; partnerM.renderOrder = 5; partnerM.instanceMatrix.setUsage(THREE.DynamicDrawUsage); scene.add(partnerM);
+    return { mesh, aFx, aCol, aKind, partnerM, pFx };
+    })();
+    const { mesh, aFx, aCol, aKind, partnerM, pFx } = made;
     // (of a pair: he who leads in midnight, or in black; she who follows in crimson, or in wine)
     const rand = (n) => { const x = Math.sin(n * 12.9898) * 43758.5453; return x - Math.floor(x); };
     for (let i = 0; i < DN; i++) {
@@ -1566,16 +1632,19 @@ export function createCarmilla({ air, world, ruin, fx, fire, scene, camera, walk
     /** The floor laid on the ground about C. */
     const lay = (C) => { for (let i = 0; i < fp.count; i++) { const x = C.x + aP[i * 2] * BALL.R, z = C.z + aP[i * 2 + 1] * BALL.R; fp.setXYZ(i, x, ground(x, z) + 0.42, z); } fp.needsUpdate = true; };
     // ---- its sky: a night, wine at its foot; stars; a red moon ----
-    const su = { uK: { value: 0 }, uLit: { value: 0 }, uBreak: { value: 0 }, uMoon: { value: dom.moon }, uT: clock };
+    const su = { uK: { value: 0 }, uLit: { value: 0 }, uBreak: { value: 0 }, uMoon: { value: dom.moon }, uT: clock, uRise: { value: 0 } };
     const sky = new THREE.Mesh(new THREE.SphereGeometry(1, 64, 40), new THREE.ShaderMaterial({
       side: THREE.BackSide, uniforms: su, depthWrite: false,
       vertexShader: 'varying vec3 vL; void main() { vL = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-      fragmentShader: /* glsl */ `uniform float uK; uniform float uLit; uniform float uBreak; uniform vec3 uMoon; uniform float uT; varying vec3 vL;
+      fragmentShader: /* glsl */ `uniform float uK; uniform float uLit; uniform float uBreak; uniform vec3 uMoon; uniform float uT; uniform float uRise; varying vec3 vL;
         float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
         void main() {
           vec3 d = normalize(vL); float e = asin(clamp(d.y, -1.0, 1.0)), az = atan(d.z, d.x);
           // (it rises from its foot; at its end it goes from its crown down)
-          if (e > uK * 1.9 - 0.3 + 0.05 * sin(az * 9.0 + uT * 0.4)) discard;
+          // (COURT_ROUND, the Court: the night comes down from the moon outward, in patches, as ink takes paper)
+          if (uRise < 0.5) { if (e > uK * 1.9 - 0.3 + 0.05 * sin(az * 9.0 + uT * 0.4)) discard; }
+          else { vec3 q = d * 4.0, i = floor(q), f = fract(q); f = f * f * (3.0 - 2.0 * f); float n0 = mix(mix(mix(hash(i.xy + i.z * 7.1), hash(i.xy + vec2(1.0, 0.0) + i.z * 7.1), f.x), mix(hash(i.xy + vec2(0.0, 1.0) + i.z * 7.1), hash(i.xy + vec2(1.0, 1.0) + i.z * 7.1), f.x), f.y), mix(mix(hash(i.xy + (i.z + 1.0) * 7.1), hash(i.xy + vec2(1.0, 0.0) + (i.z + 1.0) * 7.1), f.x), mix(hash(i.xy + vec2(0.0, 1.0) + (i.z + 1.0) * 7.1), hash(i.xy + vec2(1.0, 1.0) + (i.z + 1.0) * 7.1), f.x), f.y), f.z);
+            if (acos(clamp(dot(d, normalize(uMoon)), -1.0, 1.0)) / 3.1416 + n0 * 0.3 > uK * 1.32 + (hash(gl_FragCoord.xy) - 0.5) * 0.02) discard; }
           if (uBreak > 0.0 && 1.5708 - e < uBreak * 2.2) discard;
           float h = clamp(e / 1.5708, 0.0, 1.0);
           vec3 c = mix(vec3(0.14, 0.012, 0.04), vec3(0.022, 0.012, 0.055), smoothstep(0.0, 0.26, h));
@@ -1698,11 +1767,13 @@ export function createCarmilla({ air, world, ruin, fx, fire, scene, camera, walk
       fragmentShader: /* glsl */ `uniform float uK; uniform float uGo; uniform float uT; uniform vec3 uMoon; varying vec2 vP; varying vec3 vW;
         float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
         void main() {
-          float r = length(vP); if (r > uK || r > 1.0 || r < uGo * 1.05 - 0.05) discard;
+          float r = length(vP); if (${COURT_ROUND ? '' : 'r > uK || '}r > 1.0 || r < uGo * 1.05 - 0.05) discard;
           vec2 m = vP * ${(ARENA + 1.2).toFixed(1)};
           // (chevrons: columns of boards, slanted one way and then the other)
           float col = floor(m.x / 0.62), fx = fract(m.x / 0.62), y2 = m.y + (mod(col, 2.0) < 0.5 ? fx : 1.0 - fx) * 0.62, row = floor(y2 / 0.16), fy = fract(y2 / 0.16);
           float h1 = hash(vec2(col, row)), grain = 0.5 + 0.5 * sin((y2 * 34.0 + h1 * 20.0) + sin(m.x * 9.0 + h1 * 6.0) * 1.5);
+          // (COURT_ROUND: laid board by board from its heart, each whole in its own time: no edge alight)
+          ${COURT_ROUND ? `if (length(vec2((col + 0.5) * 0.62, (row + 0.5) * 0.16 - 0.31)) / ${(ARENA + 1.2).toFixed(1)} + h1 * 0.07 > uK * 1.07) discard;` : ''}
           vec3 c = mix(vec3(0.02, 0.01, 0.007), vec3(0.048, 0.024, 0.014), h1) * (0.86 + 0.2 * grain);
           c *= 1.0 - 0.55 * max(smoothstep(0.06, 0.0, min(fy, 1.0 - fy)), smoothstep(0.03, 0.0, min(fx, 1.0 - fx)));
           vec3 gold = vec3(0.16, 0.1, 0.035); float aa = fwidth(r) + 1e-5;
@@ -1717,7 +1788,7 @@ export function createCarmilla({ air, world, ruin, fx, fire, scene, camera, walk
           vec3 e = normalize(cameraPosition - vW), h = normalize(e + normalize(uMoon));
           c += vec3(0.5, 0.13, 0.11) * pow(max(h.y, 0.0), 70.0) * 0.8 + vec3(0.1, 0.06, 0.05) * pow(1.0 - max(e.y, 0.0), 4.0) * 0.45;
           // (laid from its heart outward, its edge alight as it goes)
-          c += vec3(0.9, 0.12, 0.14) * smoothstep(uK - 0.05, uK, r) * (1.0 - step(0.999, uK));
+          ${COURT_ROUND ? '' : 'c += vec3(0.9, 0.12, 0.14) * smoothstep(uK - 0.05, uK, r) * (1.0 - step(0.999, uK));'}
           gl_FragColor = vec4(c, 1.0);
         }`,
     }));
@@ -1729,12 +1800,14 @@ export function createCarmilla({ air, world, ruin, fx, fire, scene, camera, walk
     prof.push([TIERS[2][0] + 1.1, -40]);
     const su2 = { uK: { value: 0 }, uGo: { value: 0 }, uT: clock, uCheer: { value: 0 } };
     const stands = new THREE.Mesh(new THREE.LatheGeometry(prof.map(([x, y]) => new THREE.Vector2(x, y)), 120), new THREE.ShaderMaterial({
-      side: THREE.DoubleSide, uniforms: su2,
-      vertexShader: 'varying vec3 vP; varying vec3 vN; void main() { vP = position; vN = normal; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+      // (COURT_ROUND: the seats rise out of the ground, a row at a time, each row its own body; on a clock of their own)
+      side: THREE.DoubleSide, uniforms: COURT_ROUND ? { ...su2, uK: { value: 0 } } : su2,
+      vertexShader: COURT_ROUND ? `uniform float uK; varying vec3 vP; varying vec3 vN; void main() { vP = position; vN = normal; vec3 p = position; float r = length(p.xz), row = r < ${(TIERS[0][0] + 1.1).toFixed(2)} ? 0.0 : r < ${(TIERS[1][0] + 1.1).toFixed(2)} ? 1.0 : 2.0, k = clamp((uK * 3.0 - row * 0.7) / 1.6, 0.0, 1.0); p.y -= (1.0 - k * (2.0 - k)) * 7.5; gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0); }`
+        : 'varying vec3 vP; varying vec3 vN; void main() { vP = position; vN = normal; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
       fragmentShader: /* glsl */ `uniform float uK; uniform float uGo; uniform float uT; varying vec3 vP; varying vec3 vN;
         void main() {
           float h = vP.y, a = atan(vP.z, vP.x), r = length(vP.xz);
-          if (h > uK * 13.0 - 2.5 || h > 10.0 - uGo * 20.0) discard;
+          if (${COURT_ROUND ? '' : 'h > uK * 13.0 - 2.5 || '}h > 10.0 - uGo * 20.0) discard;
           float flat_ = step(0.7, abs(vN.y));
           // (what is sat on: dark wood, in boards; what stands: hangings of wine, in folds, a fringe of gold at their head)
           vec3 wood = vec3(0.028, 0.014, 0.012) * (0.8 + 0.2 * step(0.5, fract(a * 40.0)));
@@ -1763,7 +1836,7 @@ export function createCarmilla({ air, world, ruin, fx, fire, scene, camera, walk
           float fold = 0.5 + 0.5 * sin(a * 150.0 + sin(h * 2.0) * 1.2);
           vec3 c = vec3(0.018, 0.012, 0.045) * (0.4 + 0.6 * fold) * (1.0 - 0.6 * smoothstep(3.0, 9.5, h));
           float al = 1.0 - smoothstep(0.04, 0.8, u); al *= al;
-          al *= smoothstep(0.0, 1.5, uK * 13.0 - 2.5 - h + 1.5) * smoothstep(0.0, 1.5, 10.0 - uGo * 20.0 - h + 5.0);
+          al *= ${COURT_ROUND ? 'smoothstep(0.45, 1.0, uK)' : 'smoothstep(0.0, 1.5, uK * 13.0 - 2.5 - h + 1.5)'} * smoothstep(0.0, 1.5, 10.0 - uGo * 20.0 - h + 5.0);
           if (al < 0.004) discard;
           gl_FragColor = vec4(c, al);
         }`,
@@ -1771,6 +1844,7 @@ export function createCarmilla({ air, world, ruin, fx, fire, scene, camera, walk
     veil.scale.y = 12; veil.position.y = TIERS[2][1] - 0.45; veil.frustumCulled = false; stands.add(veil);
     // ---- and who sits there: hooded, masked, each in its seat: they clap, each in its own time; when a blow lands some
     // of them are on their feet, their arms up ----
+    const watchers = DANCER_ROUND >= 2 ? createWatchers({ scene, uSun: air.uniforms.uSun, clock, count: SEATS, maskGeo, MASK_GLSL, uCheer: su2.uCheer, uK: su2.uK, uGo: su2.uGo, stands, compile }) : (() => {
     const sp2 = [], sn2 = [], sk2 = [];
     const addS = (g, part) => { if (!g.attributes.normal) g.computeVertexNormals(); const n = g.index ? g.toNonIndexed() : g; sp2.push(...n.attributes.position.array); sn2.push(...n.attributes.normal.array); for (let q = 0; q < n.attributes.position.count; q++) sk2.push(part); };
     addS(new THREE.LatheGeometry([[0.36, 0], [0.38, 0.22], [0.28, 0.58], [0.2, 0.86], [0.09, 0.97]].map(([x, y]) => new THREE.Vector2(x, y)), 9), 0);
@@ -1811,6 +1885,9 @@ export function createCarmilla({ air, world, ruin, fx, fire, scene, camera, walk
         }`,
     }), SEATS);
     court.frustumCulled = false; court.visible = false; scene.add(court);
+    return { mesh: court, aCol: sCol, aPh: sPh };
+    })();
+    const { mesh: court, aCol: sCol, aPh: sPh } = watchers;
     const seatAt = [];
     { let q = 0; const rand2 = (n) => { const x = Math.sin(n * 91.345) * 43758.5453; return x - Math.floor(x); };
       for (const [r, h, n] of TIERS) for (let k = 0; k < n; k++, q++) {
@@ -1829,11 +1906,26 @@ export function createCarmilla({ air, world, ruin, fx, fire, scene, camera, walk
     const pool = new THREE.Mesh(new THREE.CircleGeometry(1.9, 40).rotateX(-Math.PI / 2), new THREE.ShaderMaterial({
       transparent: true, depthWrite: false, depthTest: false, blending: THREE.AdditiveBlending, uniforms: { uA: shaft.material.uniforms.uA },
       vertexShader: 'varying vec3 vP; void main() { vP = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-      fragmentShader: 'uniform float uA; varying vec3 vP; void main() { float r = length(vP.xz) / 1.9; gl_FragColor = vec4(vec3(1.0, 0.82, 0.6) * (0.19 * (1.0 - smoothstep(0.3, 1.0, r)) + 0.13 * smoothstep(0.1, 0.0, abs(r - 0.92))) * uA, 1.0); }',
+      fragmentShader: 'uniform float uA; varying vec3 vP; void main() { float r = length(vP.xz) / 1.9; gl_FragColor = vec4(vec3(1.0, 0.82, 0.6) * (0.19 * (1.0 - smoothstep(0.3, 1.0, r)) + ' + (COURT_ROUND ? '0.0' : '0.13 * smoothstep(0.1, 0.0, abs(r - 0.92))') + ') * uA, 1.0); }',
     }));
     const light = new THREE.Group(); light.add(shaft, pool); light.visible = false; shaft.frustumCulled = pool.frustumCulled = false; pool.renderOrder = 1; shaft.renderOrder = 6; scene.add(light);
     return { mesh, aFx, floor, fl, lay, sky, su, hall, hu, lamps, partnerM, pFx, light, lightA: shaft.material.uniforms.uA, parquet, pu, layP, stands, su2, court, seat, seatAt };
   })();
+  // (her hall as it is built, carmilla-hall.js: made now, hidden, that it is warmed with the rest; its windows break as
+  // Lize's glass does, in a pool of its own)
+  const hallB = HALL_ROUND ? createHall({ scene, camera, fx, say, compile }) : null;
+  // (its glass, Lize's shards in a pool of its own: asked of lize.js only when the hall is made, so that the page loads its
+  // modules in their old order (a static import here moved lize.js earlier, and every random draw after it, HALL_ROUND 0 or not))
+  // (and drawn as one empty piece until her hall first breaks, not its 2200 empty pieces every frame of every fight: the
+  // pool is Lize's as it is, its one mesh known as what it adds to the scene)
+  if (hallB) import('./lize.js').then((m) => {
+    if (!m.createShards) return;
+    const at = scene.children.length, pool = m.createShards({ scene, air, world }), mesh = scene.children[at]?.isInstancedMesh ? scene.children[at] : null;
+    if (!mesh) { hallB.shards = pool; return; }
+    const most = mesh.count; mesh.count = 1;
+    hallB.shards = { spawn(p, inward, v, size, tint, glassy, o) { mesh.count = most; pool.spawn(p, inward, v, size, tint, glassy, o); }, step(dt) { pool.step(dt); }, clear() { pool.clear(); } };
+  }).catch(() => {});
+  const hallS = { t: 0, flatK: 0, flatY: 0, you: null, youYaw: 0, her: null, herK: 1, herYaw: 0, dancers: D };
   // Her partner, when she dances with one outside her hall: there (`want`) or going; where, which way he faces, his
   // cloak thrown out by the turning, his blade.
   const partner = { want: 0, fade: 0, at: V(), yaw: 0, sway: 0, blade: 0 };
@@ -2007,21 +2099,30 @@ export function createCarmilla({ air, world, ruin, fx, fire, scene, camera, walk
     dom.moon.set(me.pos.x - tPos().x, 0, me.pos.z - tPos().z).normalize().multiplyScalar(0.9).setY(0.42).normalize();
     for (const d of D) { d.alive = open || d.i < HALL; d.fade = 0; d.st = 0; d.blade = 0; d.glint = 0; d.mark = null; }
     dom.her = -1;
-    if (!open) ball.lay(dom.C);
+    // (her hall built: its own hush and rise (BALL's given back for the Court); the land under it made level as under
+    // the Court, by the Court's own levelling, and the hall laid on it, its floor to run out from her feet)
+    if (HALL_ROUND) Object.assign(BALL, open ? BALL_WAS : HALL_BALL);
+    if (!open && hallB) hallRaise();
+    else if (!open) ball.lay(dom.C);
     else {
       // (the Court's floor, and her court about it; the ground under the floor is bared for as long: no grass stands through marble)
       // (where the floor is laid: near where they stand, but where the land is most nearly level, so that the floor need
       // not be lifted far over them, and no hill stands close behind the seats)
+      // (her hall ending by another way than half (found, her time) and its level not gone yet: carried as on half, from
+      // where it stands, and never let go at once: their feet would rise metres in a frame)
+      const was = !dom.carry && hallB && flat.on && flat.k > 0 ? { x: flat.C.x, z: flat.C.z, r: HALL_BARE + 1, y: flat.y, k: flat.k } : null;
       {
-        levelEnd(); const bx = dom.C.x, bz = dom.C.z, low = Math.min(world.ground(me.pos.x, me.pos.z), world.ground(tPos().x, tPos().z)); let best = 1e9;
+        levelEnd(); const bx = dom.C.x, bz = dom.C.z, low = Math.min(world.ground(me.pos.x, me.pos.z), world.ground(tPos().x, tPos().z)); let best = 1e9; dom.endHow = null;
         for (let ox = -16; ox <= 16; ox += 4) for (let oz = -16; oz <= 16; oz += 4) {
           let top = -1e9; for (let r = 0; r <= ARENA + 14; r += 6) for (let q = 0; q < 16; q++) { const an = (q / 16) * TAU + r; top = Math.max(top, world.ground(bx + ox + Math.cos(an) * r, bz + oz + Math.sin(an) * r)); }
           const cost = top - low + 0.06 * Math.hypot(ox, oz); if (cost < best) { best = cost; dom.C.set(bx + ox, 0, bz + oz); }
         }
       }
       if (COURT_CLEAR) courtLay();
-      levelStart(dom.C); dom.C.y = flat.y; ball.layP(dom.C); ball.seat(dom.C); ball.pu.uK.value = 0; ball.pu.uGo.value = 0; ball.su2.uK.value = 0; ball.su2.uGo.value = 0; ball.su2.uCheer.value = 0;
+      levelStart(dom.C, ARENA + 8.5, dom.carry ?? was); if (was && flat.carry) flat.carry.k = was.k; if (COURT_ROUND) courtSink(); dom.C.y = flat.y; ball.layP(dom.C); ball.seat(dom.C); ball.pu.uK.value = 0; ball.pu.uGo.value = 0; ball.su2.uK.value = 0; ball.su2.uGo.value = 0; ball.su2.uCheer.value = 0;
       if (COURT_CLEAR && courtCut) courtLand();
+      // (COURT_ROUND: nothing of this Court said yet, its seats not risen, whatever the first frame's length)
+      if (COURT_ROUND) { courtSaid.n = 0; ball.stands.material.uniforms.uK.value = 0; }
       if (world.mark) { world.mark(dom.C.x, dom.C.z, ARENA + 8.4, 0, 40); dom.bared = dom.C.clone(); }
     }
     ball.floor.visible = !open; ball.parquet.visible = ball.stands.visible = ball.court.visible = open; ball.mesh.visible = true; ball.sky.scale.setScalar(SKY_R); ball.sky.position.copy(camera.position); ball.sky.visible = true;
@@ -2029,7 +2130,11 @@ export function createCarmilla({ air, world, ruin, fx, fire, scene, camera, walk
     // (its hall, where the floor is; the moon in the window that is behind where she stood)
     ball.hall.position.copy(dom.C); ball.hall.visible = !open; ball.hu.uK.value = 0; ball.hu.uLit.value = 0; ball.hu.uBreak.value = 0; ball.hu.uMoon.value = Math.round((Math.atan2(dom.moon.z, dom.moon.x) / TAU) * 12);
     ball.lamps.position.copy(dom.C); ball.lamps.visible = false;
+    if (hallB && !open) ball.floor.visible = ball.sky.visible = ball.hall.visible = false;
     for (const key of Object.keys(NIGHTFALL)) if (air.uniforms[key]) daylight[key] = air.uniforms[key].value.clone();
+    worldClear(open);
+    // (brought to half in her hall: the true day kept under the night carried, and its dim)
+    if (open && dom.carry) { for (const key of Object.keys(dom.carry.day)) daylight[key] = dom.carry.day[key]; dom.dark = dom.carry.dark; dom.nightCarry = true; dom.carry = null; }
     say('charge', { p: me.pos.clone() }); shake = Math.max(shake, 0.5);
   }
   // ---- Under the Court's night the ground is level, for whoever stands on it: only in the illusion. The land is as it
@@ -2037,23 +2142,239 @@ export function createCarmilla({ air, world, ruin, fx, fire, scene, camera, walk
   // comes back as the night goes. What the world says of the ground is answered by her for as long, and given back ----
   const flat = { on: false, k: 0, want: 0, C: V(), y: 0, g0: null, w0: null, mine: null, mineW: null };
   function levelEnd() { if (!flat.on) return; if (world.ground === flat.mine) world.ground = flat.g0; if (flat.mineW && world.walk === flat.mineW) world.walk = flat.w0; flat.on = false; flat.k = flat.want = 0; }
-  function levelStart(C) {
+  // (her hall: where it is raised, about the two of them but within 8 m of their middle where the land under it is most
+  // nearly level and the fewest trees, posts and walls stand inside it; levelled to the highest of the land under its
+  // floor only (a hill beyond its wall does not lift it). On a slope that highest is over whoever plays (2.5 m on the
+  // meadow's spot tried): if the world can take the land out above a height inside the round (air.clearRound's land
+  // top), the floor lies instead at most HALL_LIFT over the lower of their feet, and the land over it is not drawn)
+  function hallRaise() {
+    dom.endHow = null; dom.search = null; levelEnd();
+    const low = Math.min(world.ground(me.pos.x, me.pos.z), world.ground(tPos().x, tPos().z));
+    const spot = HALL_CARRY ? hallSeek(me.pos.x, me.pos.z, tPos().x, tPos().z, low) : hallPlace(me.pos.x, me.pos.z, tPos().x, tPos().z, low);
+    dom.hallSpot = spot;
+    const real = hallLay(spot, low);
+    hallB.start(dom.C, { y: flat.y, real, front: Math.atan2(dom.moon.z, dom.moon.x), moon: dom.moon }); hallB.from(me.pos.x, me.pos.z);
+  }
+  // (the land under it made level as under the Court, by the Court's own levelling, to the highest of the land under its
+  // floor only (a hill beyond its wall does not lift it); where the world can take the land out above a height inside the
+  // round (air.clearLand), the floor lies instead at most HALL_LIFT over the lower of their feet and the land over it is
+  // not drawn (the world is not changed))
+  function hallLay(spot, low) {
+    dom.C.set(spot.x, 0, spot.z);
+    levelStart(dom.C, HALL_BARE + 1);
+    const sinks = Boolean(air.clearsLand), real = (x, z) => flat.g0.call(world, x, z), top = Math.max(flat.y, spot.top + 0.05, hallB.landTop(dom.C, real) + 0.05);
+    flat.y = sinks ? Math.min(top, low + HALL_LIFT) : top; dom.C.y = flat.y; dom.lift = flat.y - low;
+    if (sinks) air.clearLand(0, flat.y);
+    return real;
+  }
+  // (what may stand inside the round that keeps them in (HALL_CLEAR): nothing solid. A cell is crowded where a built piece
+  // rises over the floor (a 2.5 m sphere every 2.5 m, its foot 0.15 m over the floor), or a building's floor stands over
+  // the land; a spot, where a standing tree or stone the world keeps a collider for stands in it. The world's hook only
+  // hides what stands there: it would still stop whoever plays, or lift him (« des problemes de collision avec les
+  // batiments », 2026-12-03))
+  const hallP = V();
+  // (the land and its floors as they truly are, under whatever level she has laid: the search goes on over frames while
+  // the first place is made level, and a floor read through that level would say nothing stands there)
+  function hallG(x, z) { return (flat.on ? flat.g0 : world.ground).call(world, x, z); }
+  function hallW(x, z, y) { const w = flat.on ? flat.w0 : world.walk; return w ? w.call(world, x, z, y) : -1e9; }
+  // (never so near the place's edge that its keep runs past it, where whoever plays is held back while the keep holds
+  // them in; and, where they would be taken, never in water. COURT's `courtTry` asks the same)
+  function hallOut(x, z, taken) { return Math.hypot(x - world.home[0], z - world.home[1]) > world.edge - HALL_CLEAR - 1 || (taken && hallG(x, z) < (world.water ?? -1e9) + 0.1); }
+  function hallCell(ix, iz, fy, seen) {
+    const key = `${ix},${iz},${Math.round(fy * 2)}`; let b = seen.get(key); if (b !== undefined) return b;
+    const x = ix * 2.5, z = iz * 2.5, g = hallG(x, z);
+    b = Boolean((ruin && ruin.touches(hallP.set(x, fy + 2.65, z), 2.5)) || hallW(x, z, fy + 3) > Math.max(g, fy) + 0.3);
+    seen.set(key, b); return b;
+  }
+  function hallCrowd(c, stopAt, seen) {
+    let n = c.trees * 4; if (n >= stopAt) return n;
+    for (let ix = Math.floor((c.x - HALL_CLEAR) / 2.5); ix <= Math.ceil((c.x + HALL_CLEAR) / 2.5); ix++) for (let iz = Math.floor((c.z - HALL_CLEAR) / 2.5); iz <= Math.ceil((c.z + HALL_CLEAR) / 2.5); iz++) {
+      if (Math.hypot(ix * 2.5 - c.x, iz * 2.5 - c.z) > HALL_CLEAR) continue;
+      if (hallCell(ix, iz, c.fy, seen) && ++n >= stopAt) return n;
+    }
+    return n;
+  }
+  function hallSpotAt(x, z, low, sinks) {
+    let top = -1e9; for (let r = 0; r <= HALL_BARE; r += 2.5) for (let q = 0; q < 20; q++) { const an = (q / 20) * TAU + r; top = Math.max(top, hallG(x + Math.cos(an) * r, z + Math.sin(an) * r)); }
+    let trees = 0; for (const c of world.colliders ?? []) if (!c.tree?.down && Math.hypot(c.x - x, c.z - z) < HALL_CLEAR + c.r) trees++;
+    return { x, z, top, fy: sinks ? Math.min(top, low + HALL_LIFT) : top, trees, cost: (sinks ? 0.2 : 1) * (top - low) };
+  }
+  // (round 4's: about the two of them out to HALL_REACH, both well inside its keep; the cheapest clear spot, or the least
+  // crowded (said in `blocked`))
+  function hallPlace(ax, az, bx, bz, low) {
+    const mx = (ax + bx) / 2, mz = (az + bz) / 2, sinks = Boolean(air.clearsLand), seen = new Map(), list = [];
+    for (let ox = -HALL_REACH; ox <= HALL_REACH; ox += HALL_STEP) for (let oz = -HALL_REACH; oz <= HALL_REACH; oz += HALL_STEP) {
+      const x = mx + ox, z = mz + oz;
+      if (Math.hypot(ax - x, az - z) > hallB.KEEP - 2.5 || Math.hypot(bx - x, bz - z) > hallB.KEEP - 2.5) continue;
+      const c = hallSpotAt(x, z, low, sinks); c.cost += 0.08 * Math.hypot(ox, oz); list.push(c);
+    }
+    if (!list.length) return { x: mx, z: mz, top: low, blocked: -1, tried: 0 };
+    list.sort((p, q) => p.cost - q.cost);
+    for (const c of list) if (hallCrowd(c, 1, seen) === 0) return { x: c.x, z: c.z, top: c.top, blocked: 0, tried: list.length };
+    let best = list[0], bn = 1e9;
+    for (const c of list.slice(0, 12)) { const n = hallCrowd(c, bn, seen); if (n < bn) { bn = n; best = c; } }
+    return { x: best.x, z: best.z, top: best.top, blocked: bn, tried: list.length };
+  }
+  // (HALL_CARRY: the hall is another place. It is raised at once about the two of them, and its true place is looked for
+  // over the hush, a few spots a frame (HALL_BUDGET ms), nearest first out to 60 m (HALL_OFFSETS): the nearest clear spot
+  // where both stand well inside its keep; else the nearest clear spot anywhere, and the two are TAKEN there at the film's
+  // first hard cut (whoever plays is held from it, and a move on a cut is not seen), each as far and the same way, facing
+  // as they faced; nothing clear within 60 m, the nearest of the place's open grounds still clear (`hallAnchor`); only
+  // if none is, or their own Shrine stands, the least crowded about them, as round 4)
+  function hallSeek(ax, az, bx, bz, low) {
+    const mx = (ax + bx) / 2, mz = (az + bz) / 2;
+    dom.search = { ax, az, bx, bz, mx, mz, low, sinks: Boolean(air.clearsLand), i: 0, seen: new Map(), found: null, carry: null, best: null, bestN: 1e9, near: [], done: false, applied: false, tried: 0 };
+    return { x: mx, z: mz, top: low, blocked: null, tried: 0 };
+  }
+  function hallSeekStep(S) {
+    if (S.i >= HALL_OFFSETS.length) { S.done = true; return; }
+    const [ox, oz] = HALL_OFFSETS[S.i++], d = Math.hypot(ox, oz), x = S.mx + ox, z = S.mz + oz;
+    // (the nearest clear spot needing no carry wins as soon as found; past the last such spot, the nearest needing one)
+    if (S.carry && d > HALL_REACH + 1) { S.done = true; return; }
+    const inside = Math.hypot(S.ax - x, S.az - z) <= hallB.KEEP - 2.5 && Math.hypot(S.bx - x, S.bz - z) <= hallB.KEEP - 2.5;
+    if (hallOut(x, z, !inside)) return;
+    // (where the land can be sunk, what is solid is weighed first, at the height its floor will have, and the land only
+    // where nothing is: most spots are put by at their first crowded cell)
+    let trees = 0; for (const q of world.colliders ?? []) if (!q.tree?.down && Math.hypot(q.x - x, q.z - z) < HALL_CLEAR + q.r) trees++;
+    const c = S.sinks ? { x, z, trees, fy: (inside ? S.low : hallG(x, z)) + HALL_LIFT, top: null } : hallSpotAt(x, z, S.low, false); S.tried++;
+    const ok = (k) => { if (k.top === null) k.top = hallSpotAt(x, z, S.low, true).top; return k; };
+    // (clear or not is all that is asked of each; how crowded, only of a few, and only if nothing is clear at all)
+    if (inside) { if (hallCrowd(c, 1, S.seen) === 0) { S.found = ok(c); S.done = true; return; } if (S.near.length < 12) S.near.push(ok(c)); }
+    else if (!S.carry && hallCrowd(c, 1, S.seen) === 0) S.carry = ok(c);
+  }
+  // (nothing clear anywhere: the least crowded of the nearest spots that need no carry, as round 4)
+  // (nothing clear within 60 m: the nearest of the place's own open grounds that is clear still (HALL_ANCHORS of
+  // carmilla-hall.js: wide enough for its keep, proven so), whatever the distance; taken there the same way, at the cut)
+  function hallAnchor(S) {
+    // (never out of their own standing Shrine: the Court will not take them either)
+    if (S.found || S.carry || !(S.done || S.cuts >= 2) || shrineFor > 0) return;
+    const list = (HALL_ANCHORS[PLACE] ?? []).slice().sort((p, r) => Math.hypot(p[0] - S.mx, p[1] - S.mz) - Math.hypot(r[0] - S.mx, r[1] - S.mz));
+    for (const [x, z] of list) {
+      if (hallOut(x, z, true)) continue;
+      let trees = 0; for (const t of world.colliders ?? []) if (!t.tree?.down && Math.hypot(t.x - x, t.z - z) < HALL_CLEAR + t.r) trees++;
+      const c = { x, z, trees, fy: hallG(x, z) + HALL_LIFT, top: null };
+      if (hallCrowd(c, 1, S.seen) === 0) { c.top = hallSpotAt(x, z, S.low, true).top; S.carry = c; S.anchor = true; return; }
+    }
+  }
+  function hallLeast(S) { if (S.found || S.carry) return; for (const c of S.near) { const n = hallCrowd(c, S.bestN, S.seen); if (n < S.bestN) { S.bestN = n; S.best = c; } } }
+  // (taken at a hard cut of the film: its first, or, if the looking is not over by then and nothing clear is found yet,
+  // the next (her mask, or her joining the dance), where the hall is moved whole with them and its land made level at once)
+  function hallSeekFrame(stage) {
+    const S = dom.search; if (!S || S.applied) return;
+    const cut = Boolean(stage) && S.stage !== undefined && stage !== S.stage && stage !== 'call'; S.stage = stage;
+    const t0 = performance.now(), most = HALL_BUDGET;
+    while (!S.done && performance.now() - t0 < most) hallSeekStep(S);
+    // (taken one frame after the film's cut is seen here, that the eye makes one step of it: the eye shows the film's
+    // cut a frame late, and whoever plays carried a frame late, so both land on the same drawn frame)
+    if (cut) { S.cuts = (S.cuts ?? 0) + 1; if (!S.done && !S.found && !S.carry && S.cuts < 2) { flat.k = 1; return; } S.pending = true; return; }
+    if (!S.pending) return;
+    S.pending = false; S.applied = true; dom.search = null; hallAnchor(S);
+    // (their own Shrine standing: the hall is laid about them, never taken elsewhere)
+    if (shrineFor > 0) { S.carry = null; S.anchor = false; }
+    hallLeast(S);
+    const pick = S.found ?? S.carry ?? S.best, carried = Boolean(!S.found && S.carry);
+    dom.hallSpot = { x: pick ? pick.x : S.mx, z: pick ? pick.z : S.mz, carried: carried ? +Math.hypot(pick.x - S.mx, pick.z - S.mz).toFixed(2) : 0, blocked: S.found || S.carry ? 0 : S.bestN === 1e9 ? -1 : S.bestN, tried: S.tried, done: S.done, anchor: Boolean(S.anchor) };
+    if (!pick || (Math.abs(pick.x - dom.C.x) < 0.01 && Math.abs(pick.z - dom.C.z) < 0.01)) { flat.k = 1; return; }
+    // (the levelling of the first place let go first, so that the land they are taken to is the land as it is)
+    const fy0 = theirWalker.feet.y; let low = S.low; levelEnd();
+    if (carried) {
+      // (each taken as far and the same way, facing as they faced; whoever plays first, then she)
+      // (one far from the other is brought in, never past its keep: the keep would throw them about)
+      const dx = pick.x - S.mx, dz = pick.z - S.mz, most = hallB.KEEP - 2.5;
+      const putX = (x, z) => { const ox = x + dx - pick.x, oz = z + dz - pick.z, r = Math.hypot(ox, oz), s = r > most ? most / r : 1; hallP.set(pick.x + ox * s, 0, pick.z + oz * s); return hallP; };
+      putX(theirWalker.feet.x, theirWalker.feet.z); theirWalker.place(hallP.x, hallP.z, theirWalker.yaw ?? 0);
+      putX(me.pos.x, me.pos.z); me.pos.x = hallP.x; me.pos.z = hallP.z; me.pos.y = world.ground(me.pos.x, me.pos.z); vel.set(0, 0, 0); settleFeet(); body?.settle(); cutN++;
+      low = Math.min(world.ground(theirWalker.feet.x, theirWalker.feet.z), me.pos.y);
+    }
+    const real = hallLay(pick, low);
+    // (on a cut the land is made level at once: nobody sees it come)
+    flat.k = 1;
+    if (carried) {
+      theirWalker.feet.y = world.ground(theirWalker.feet.x, theirWalker.feet.z); me.pos.y = world.ground(me.pos.x, me.pos.z);
+      // (and the film's eye with them, that it does not come after them over the next frames)
+      const dx = pick.x - S.mx, dz = pick.z - S.mz, dy = theirWalker.feet.y - fy0; view.eye.x += dx; view.eye.y += dy; view.eye.z += dz; view.target.x += dx; view.target.y += dy; view.target.z += dz;
+    }
+    hallB.relay(dom.C, { y: flat.y, real }); if (S.cuts < 2) hallB.from(me.pos.x, me.pos.z);
+    // (the lawn laid bare where it was given back, and bared where it now is: on the next frame, out of sight)
+    if (dom.bared) dom.rebare = true;
+  }
+  function levelStart(C, reach = ARENA + 8.5, carry = null) {
     levelEnd();
     const real = world.ground, realW = world.walk, here = real.call(world, C.x, C.z); let top = here;
-    for (let r = 3; r <= ARENA + 8; r += 3) for (let q = 0; q < 28; q++) { const an = (q / 28) * TAU + r; top = Math.max(top, real.call(world, C.x + Math.cos(an) * r, C.z + Math.sin(an) * r)); }
+    for (let r = 3; r <= reach - 0.5; r += 3) for (let q = 0; q < 28; q++) { const an = (q / 28) * TAU + r; top = Math.max(top, real.call(world, C.x + Math.cos(an) * r, C.z + Math.sin(an) * r)); }
     flat.y = top + 0.05; flat.C.copy(C); flat.k = 0; flat.want = 1; flat.on = true; flat.g0 = real; flat.w0 = realW;
-    const R0 = ARENA + 8.5, R1 = R0 + 7;
-    const mixed = (x, z, g) => { if (flat.k <= 0) return g; const far = Math.hypot(x - flat.C.x, z - flat.C.z); if (far >= R1) return g; return g + (flat.y - g) * ease(flat.k) * (far <= R0 ? 1 : 1 - smooth(far, R0, R1)); };
+    // (reach: how far out it is made level, m: the Court's own unless the hall asks for its own)
+    const R0 = reach, R1 = R0 + 7;
+    // (a level carried from her hall: where it lay, the land stands at its height, and goes over to this one's as it comes)
+    flat.carry = carry ? { x: carry.x, z: carry.z, r: carry.r, y: carry.y, k: 1 } : null;
+    const mixed = (x, z, g) => { const c = flat.carry; if (c) { const cf = Math.hypot(x - c.x, z - c.z), ck = c.k <= 0 || cf >= c.r + 7 ? 0 : ease(c.k) * (cf <= c.r ? 1 : 1 - smooth(cf, c.r, c.r + 7)); g += (c.y - g) * ck; } if (flat.k <= 0) return g; const far = Math.hypot(x - flat.C.x, z - flat.C.z); if (far >= R1) return g; return g + (flat.y - g) * ease(flat.k) * (far <= R0 ? 1 : 1 - smooth(far, R0, R1)); };
     flat.mine = world.ground = (x, z) => mixed(x, z, real.call(world, x, z));
     if (realW) flat.mineW = world.walk = (x, z, y) => mixed(x, z, realW.call(world, x, z, y));
   }
+  // (the Court's coming, COURT_ROUND: its floor, its seats, those who watch, each on its own share of the clock after the
+  // burst; each said as it comes (nightfall, seats i of 3, sit, spot); and the land kept from standing through its floor)
+  // (what of it has been said, a bit each: put back to none as each Court is laid, in `domStart`)
+  const courtSaid = { n: 0 };
+  function courtW(a) { return clamp((dom.t - a[0]) / (a[1] - a[0]), 0, 1); }
+  // (true once for each bit: what is said is made only then, nothing a frame)
+  function courtFirst(bit) { if (courtSaid.n & bit) return false; courtSaid.n |= bit; return true; }
+  function courtCome(dt) {
+    const t = dom.t, C = COURT_COME, breaking = dom.endAt !== null;
+    if (!breaking) { ball.pu.uK.value = ease(courtW(C.floor)) * 1.02; ball.stands.material.uniforms.uK.value = courtW(C.seats); ball.su2.uK.value = courtW(C.sit); }
+    if (!breaking) {
+      if (courtFirst(1)) say('nightfall', { p: dom.C.clone(), open: 1 });
+      for (let i = 0; i < 3; i++) if (t >= C.seats[0] + i * 0.35 && courtFirst(2 << i)) say('seats', { i, n: 3, p: dom.C.clone() });
+      if (t >= C.sit[0] + 0.7 && courtFirst(16)) say('sit', { p: dom.C.clone() });
+      if (t >= C.spot[0] && courtFirst(32)) say('spot', { p: tPos().clone() });
+    }
+    // (the land sunk under its floor and seats, slot 2 of the world's rounds, while it stands and as it goes)
+    if (dom.sinkR) { dom.sinkK = clamp(dom.sinkK + (breaking ? -dt / Math.max(0.3, BALL.fall) : dt / 0.4), 0, 1); air.clearRound(dom.C.x, dom.C.z, dom.sinkR, flat.y + 60, dom.sinkK, 2, 5, flat.y); }
+  }
+  // (its floor laid at their feet, at most HALL_LIFT over the lower of the two, where the world can take the land standing
+  // over it out of the round (its own, slot 2: only as far as its seats, so that the hills beyond are as they were))
+  function courtSink() {
+    dom.sinkR = 0; if (!air.clearsLand) return;
+    // (where COURT takes the two of them to its own spot, the land at its middle is theirs)
+    const real = (x, z) => flat.g0.call(world, x, z), low = typeof courtCut !== 'undefined' && courtCut ? real(dom.C.x, dom.C.z) : Math.min(real(me.pos.x, me.pos.z), real(tPos().x, tPos().z));
+    flat.y = Math.min(flat.y, low + HALL_LIFT); dom.sinkR = TIERS[2][0] + 1.6; dom.sinkK = 0;
+  }
+  // ---- art (map-builder): the world taken out of her round, in the illusion only (air.js `clearRound`). The hall holds slot 0 and the
+  // Court slot 1, each its own round, so that the one the Court's coming ends and the one it raises are held at once. Each goes up
+  // while it stands, goes down as the break takes the night away, and over CLEAR_CUT whatever else ends it: never at once ----
+  const wclr = [{ k: 0, x: 0, z: 0, top: 0, r: 0, edge: 0, rate: 1, rs: 0, es: 8, on: false }, { k: 0, x: 0, z: 0, top: 0, r: 0, edge: 0, rate: 1, rs: 0, es: 8, on: false }];
+  function worldClear(open) {
+    if (!WORLD_CLEAR) return;
+    const s = wclr[open ? 1 : 0], c = open ? CLEAR_COURT : CLEAR_HALL;
+    s.x = dom.C.x; s.z = dom.C.z; s.top = dom.C.y + 140; s.r = c.r; s.edge = c.edge; s.rs = open && COURT_CLEAR ? Math.min(c.rs ?? 0, courtAt.solid) : (c.rs ?? 0); s.es = c.es ?? 8; s.rate = 1 / c.in; s.on = true;
+  }
+  function worldClearFrame(dt) {
+    if (!WORLD_CLEAR) return;
+    for (let i = 0; i < 2; i++) {
+      const s = wclr[i]; if (!s.on) continue;
+      const mine = dom.on && dom.open === (i === 1), breaking = mine && dom.endAt !== null, bk = breaking ? clamp((dom.t - dom.endAt) / BALL.fall, 0, 1) : 0;
+      const want = !mine ? 0 : breaking ? 1 - smooth(bk, 0.1, 1) : 1, rate = want > s.k ? s.rate : 1 / CLEAR_CUT;
+      s.k = clamp(s.k + clamp(want - s.k, -dt * rate, dt * rate), 0, 1);
+      if (mine) { s.x = dom.C.x; s.z = dom.C.z; s.top = dom.C.y + 140; }
+      if (s.rs > 0) air.clearSolid?.(i, s.rs, s.es);
+      air.clearRound?.(s.x, s.z, s.r, s.top, s.k, i, s.edge);
+      if (s.k <= 0 && want === 0) s.on = false;
+    }
+  }
   function levelFrame(dt) { if (!flat.on) return; flat.k = clamp(flat.k + (flat.want > flat.k ? dt / 1.3 : -dt / 1.1), 0, 1); if (flat.want === 0 && flat.k <= 0) levelEnd(); }
-  function nightfall(k) { for (const key of Object.keys(NIGHTFALL)) if (daylight[key]) air.uniforms[key].value.copy(daylight[key]).lerp(nightC.setRGB(...NIGHTFALL[key]), k); }
-  function domEnd() { flat.want = 0; dom.leave = null; if (dom.on) nightfall(0); if (dom.bared && world.mark) { world.mark(dom.bared.x, dom.bared.z, ARENA + 8.4, 0, -40); dom.bared = null; } ball.parquet.visible = ball.stands.visible = ball.court.visible = false; dom.on = dom.live = false; dom.k = 0; dom.dark = 0; dom.her = -1; ball.floor.visible = ball.mesh.visible = ball.sky.visible = ball.hall.visible = ball.lamps.visible = ball.light.visible = false; dom.open = false; for (const d of D) { d.alive = false; d.fade = 0; d.st = 0; d.mark = null; } }
+  function nightfall(k) { const own = hallB && dom.on && !dom.open; for (const key of Object.keys(NIGHTFALL)) if (daylight[key]) air.uniforms[key].value.copy(daylight[key]).lerp(nightC.setRGB(...((own && HALL_NIGHT[key]) || NIGHTFALL[key])), k); }
+  function domEnd() { const carry = Boolean(hallB && dom.on && !dom.open && dom.endHow === 'half' && flat.on); dom.search = null; dom.carry = null; dom.carryT = 0; dom.nightCarry = false; if (carry) { dom.carry = { x: dom.C.x, z: dom.C.z, r: HALL_BARE + 1, y: flat.y, dark: dom.dark, day: {} }; for (const key of Object.keys(daylight)) dom.carry.day[key] = daylight[key].clone(); } flat.want = 0; dom.leave = null; if (dom.on && !carry) nightfall(0); if (dom.bared && world.mark) { world.mark(dom.bared.x, dom.bared.z, dom.bareR ?? ARENA + 8.4, 0, -40); dom.bared = null; dom.bareR = null; } hallB?.end(); ball.parquet.visible = ball.stands.visible = ball.court.visible = false; dom.on = dom.live = false; dom.k = 0; dom.dark = 0; dom.her = -1; ball.floor.visible = ball.mesh.visible = ball.sky.visible = ball.hall.visible = ball.lamps.visible = ball.light.visible = false; dom.open = false; for (const d of D) { d.alive = false; d.fade = 0; d.st = 0; d.mark = null; } }
   /** It ends: every dancer left goes up, outward from `from`; the night goes. */
   function domBreak(from = dom.C, quiet = false) {
     if (!dom.on || dom.endAt !== null) return;
-    dom.endAt = dom.t; dom.live = false; flat.want = 0;
+    dom.endAt = dom.t; dom.live = false;
+    // (her hall built: which of its ends this is (found, her time out, brought to half inside it, whoever plays felled),
+    // its going as long as that end is. The land stays level and bared under its floor until the floor goes, last
+    // (domFrame gives them back then); brought to half, the night, the level land and the bared lawn are carried into
+    // the Court: nothing of the day comes back between them)
+    if (hallB && !dom.open) {
+      dom.endHow = dom.endHow ?? (dom.found ? 'found' : !phase2 && life <= LIFE * 0.5 ? 'half' : phase === 'fight' ? 'time' : 'felled');
+      BALL.fall = hallB.ENDS[dom.endHow].long; hallB.breakStart(from, dom.endHow);
+    } else flat.want = 0;
     // (quietly: they have gone out of their own will, and what is left of them only fades)
     if (quiet) { for (const d of D) { d.alive = false; d.mark = null; } return; }
     for (const d of D) if (d.alive) { const far = Math.hypot(d.at.x - from.x, d.at.z - from.z); d.alive = false; d.st = 0; d.mark = null; later(far / 38, () => { const p = d.at.clone().setY(d.at.y + 1); mist(p, 5, 0.4); bats(p, 4, 4, 0.3); }); }
@@ -2061,14 +2382,17 @@ export function createCarmilla({ air, world, ruin, fx, fire, scene, camera, walk
   }
   const m4 = new THREE.Matrix4(), qY = new THREE.Quaternion(), scV = V(), atV = V();
   function domFrame(dt, realDt = dt) {
-    if (!dom.on) return;
+    if (!dom.on) { hallB?.frame(dt, null); if (dom.carry && (dom.carryT += dt) > 0.5) { dom.carry = null; nightfall(0); } if (dom.sinkR) { dom.sinkK = Math.max(0, dom.sinkK - dt / 0.45); air.clearRound(dom.C.x, dom.C.z, dom.sinkR, flat.y + 60, dom.sinkK, 2, 5, flat.y); if (!dom.sinkK) dom.sinkR = 0; } return; }
     dom.t += dt;
     if (((phase === 'fall' && !exitP.on) || phase === 'depart' || phase === 'idle') && dom.endAt === null) domBreak(me.pos);
     const breaking = dom.endAt !== null, bk = breaking ? clamp((dom.t - dom.endAt) / BALL.fall, 0, 1) : 0, tRise = BALL.hush + BALL.rise, open = dom.open;
     if (open) {
       ball.pu.uK.value = ease(dom.k) * 1.02; ball.pu.uGo.value = bk; ball.su2.uK.value = clamp((dom.t - BALL.hush) / (BALL.rise * 1.5), 0, 1); ball.su2.uGo.value = bk;
+      if (COURT_ROUND) courtCome(dt);
       // (her court: a blow landed, either way, and they are on their feet; and roses are thrown onto the floor, more of them then)
-      if (you.hits !== dom.hits) { dom.hits = you.hits; dom.cheer = 1; }
+      if (you.hits !== dom.hits) { dom.hits = you.hits; dom.cheer = 1; dom.cheerA = Math.atan2(tPos().z - dom.C.z, tPos().x - dom.C.x); }
+      // (the cheer runs round the seats both ways from the side the blow fell, a seat's width at its front)
+      if (HALL_ROUND && DANCER_ROUND >= 2) ball.court.material.uniforms?.uWave?.value.set(dom.cheerA ?? 0, dom.cheer > 0 ? (1 - dom.cheer) * Math.PI * 1.4 : 0, dom.cheer > 0 ? 0.6 : 0);
       dom.cheer = Math.max(0, dom.cheer - dt * 0.7); ball.su2.uCheer.value += (ease(dom.cheer) - ball.su2.uCheer.value) * Math.min(1, dt * 6);
       dom.clap -= dt; if (dom.cheer > 0.9 && dom.clap <= 0) { dom.clap = 1.6; say('applause', { big: 1 }); }
       dom.rose -= dt;
@@ -2090,24 +2414,32 @@ export function createCarmilla({ air, world, ruin, fx, fire, scene, camera, walk
     ball.su.uK.value = ease(dom.k); ball.su.uLit.value = clamp((dom.t - BALL.hush - BALL.rise * 0.4) / 1.4, 0, 1) * (1 - bk); ball.su.uBreak.value = bk;
     ball.sky.position.copy(camera.position);
     ball.hu.uK.value = ease(dom.k); ball.hu.uLit.value = ball.su.uLit.value; ball.hu.uBreak.value = bk;
-    ball.lamps.visible = !open && dom.k > 0.55 && bk < 0.35; ball.lamps.scale.setScalar(Math.max(0.01, ease(clamp((dom.k - 0.55) / 0.4, 0, 1))));
+    ball.lamps.visible = !open && !hallB && dom.k > 0.55 && bk < 0.35; ball.lamps.scale.setScalar(Math.max(0.01, ease(clamp((dom.k - 0.55) / 0.4, 0, 1))));
     // (there is no way out of it: whoever she is against is kept within its wall, and she is)
     if (!open && dom.k > 0.7 && !breaking) {
       const keep = (q, r) => { const x = q.x - dom.C.x, z = q.z - dom.C.z, far = Math.hypot(x, z); if (far <= r) return false; q.x = dom.C.x + (x / far) * r; q.z = dom.C.z + (z / far) * r; return true; };
-      if (foe === you && keep(theirWalker.feet, BALL.wall - 0.9)) { const x = theirWalker.feet.x - dom.C.x, z = theirWalker.feet.z - dom.C.z, far = Math.hypot(x, z) || 1, out = (theirWalker.vel.x * x + theirWalker.vel.z * z) / far; if (out > 0) { theirWalker.vel.x -= (x / far) * out; theirWalker.vel.z -= (z / far) * out; } }
-      keep(me.pos, BALL.wall - 1.2);
+      if (foe === you && keep(theirWalker.feet, hallB ? hallB.KEEP : BALL.wall - 0.9)) { const x = theirWalker.feet.x - dom.C.x, z = theirWalker.feet.z - dom.C.z, far = Math.hypot(x, z) || 1, out = (theirWalker.vel.x * x + theirWalker.vel.z * z) / far; if (out > 0) { theirWalker.vel.x -= (x / far) * out; theirWalker.vel.z -= (z / far) * out; } }
+      keep(me.pos, hallB ? hallB.KEEP - 0.3 : BALL.wall - 1.2);
     }
-    nightfall(ease(dom.k) * (1 - smooth(bk, 0.1, 0.9)));
+    const half = hallB && !open && dom.endHow === 'half';
+    nightfall((open && !breaking && dom.nightCarry ? 1 : open && !breaking && COURT_ROUND ? ease(dom.t / COURT_COME.night) : ease(dom.k)) * (half ? 1 : 1 - smooth(bk, 0.1, 0.9)));
     // (dim in the hush before it; then only a little: it is a hall lit by candles, and whoever is in it is to be seen)
     // (the Court's night is dark, and stays so: what is to be seen in it is what the one light is on)
-    const lit = open ? 0.5 : 0.16, want = dom.t < BALL.hush ? 0.5 : breaking ? lit * (1 - smooth(bk, 0.2, 0.9)) : lerp(0.5, lit, smooth(dom.t, BALL.hush, tRise));
+    const lit = open ? 0.5 : 0.16; let want = dom.t < BALL.hush ? 0.5 : breaking ? lit * (1 - smooth(bk, 0.2, 0.9)) : lerp(0.5, lit, smooth(dom.t, BALL.hush, tRise));
+    // (her hall built: the day all but out in the hush, let down over the build so that each thing is seen as it comes,
+    // a hall lit by candles once all are lit; brought to half, that dark carried; and the land under it laid bare once the
+    // dark has taken it, never in the day's sight)
+    if (hallB && !open) want = !breaking ? hallB.darkWant(dom.t) : half ? Math.max(dom.dark, hallB.DARK.lit) : hallB.DARK.lit * (1 - smooth(bk, 0.25, 0.95));
+    if (hallB && !open && !breaking && !dom.bared && dom.t >= hallB.BARE && world.mark) { world.mark(dom.C.x, dom.C.z, HALL_BARE, 0, 40); dom.bared = dom.C.clone(); dom.bareR = HALL_BARE; }
+    // (its floor going, last: the land is let back down under it as it goes, and the lawn given back where it was)
+    if (hallB && !open && breaking && !half && hallB.k.floor > 0) { flat.want = 0; if (dom.bared && hallB.k.floor > 0.3 && world.mark) { world.mark(dom.bared.x, dom.bared.z, dom.bareR ?? HALL_BARE, 0, -40); dom.bared = null; dom.bareR = null; } }
     dom.dark += (want - dom.dark) * Math.min(1, dt * 6);
     if (breaking && dom.t > dom.endAt + BALL.fall) { domEnd(); return; }
     // (its measure: three beats to the bar, said to whatever plays it)
     // (the music keeps its own time: the world slowed, as a Cleave slows it, it plays on)
     if (dom.live || (exitP.on && phase === 'fall' && dom.endAt === null)) { dom.mus += realDt; const bar = Math.floor(dom.mus / (BALL.beat * 3)); if (bar !== dom.bar) { dom.bar = bar; say('waltz', { bar }); } }
     // (whoever she is against leaves the floor: it is laid again where they are)
-    if (!open && dom.live && foe === you) {
+    if (!open && !hallB && dom.live && foe === you) {
       const out = Math.hypot(tPos().x - dom.C.x, tPos().z - dom.C.z) > BALL.R + 1.5;
       dom.away = out ? dom.away + dt : 0;
       if (dom.away > 1.1 && dom.moving <= 0) dom.moving = 0.7;
@@ -2185,8 +2517,19 @@ export function createCarmilla({ air, world, ruin, fx, fire, scene, camera, walk
       ball.aFx.setXYZW(d.i, d.fade, d.blade, d.glint, sway);
     }
     ball.mesh.instanceMatrix.needsUpdate = true; ball.aFx.needsUpdate = true;
+    if (COURT_ROUND && open) { ball.su.uRise.value = 1; ball.su.uK.value = dom.nightCarry ? 1 : ease(dom.t / COURT_COME.night); }
+    // (her hall built: how far it is built, and who stands on its floor (whoever plays, she, her dancers: their shadows))
+    // (driven every frame whatever the form: what is left of it goes on going under the Court's coming)
+    if (flat.carry) { flat.carry.k -= dt / 1.3; if (flat.carry.k <= 0) flat.carry = null; }
+    if (dom.rebare && world.mark) { dom.rebare = false; if (dom.bared) world.mark(dom.bared.x, dom.bared.z, dom.bareR ?? HALL_BARE, 0, -40); world.mark(dom.C.x, dom.C.z, HALL_BARE, 0, 40); dom.bared = dom.C.clone(); dom.bareR = HALL_BARE; }
+    if (HALL_CARRY && hallB && !open && dom.search && !dom.search.applied && !breaking) hallSeekFrame(act?.kind === 'masquerade' ? act.stage : null);
+    // (its land made level at once on the film's first cut, before any board of its floor is seen (it lies level from the first))
+    if (hallB && !open && !breaking && !dom.search && flat.on && flat.want === 1 && flat.k < 1 && act?.kind === 'masquerade' && act.stage !== 'call') flat.k = 1;
+    if (hallB) { if (open) hallB.frame(dt, null); else { hallS.t = dom.t; hallS.flatK = ease(flat.k); hallS.flatY = flat.y; hallS.you = theirWalker.feet; hallS.youYaw = theirWalker.yaw ?? 0; hallS.her = me.pos; hallS.herK = 1 - gone; hallS.herYaw = yaw; hallB.frame(dt, hallS); } }
     // (the light on whoever she is against; and rose petals out of the sky, all about them)
     ball.light.visible = open && foe === you && dom.k > 0.2; ball.lightA.value = ease(clamp((dom.k - 0.2) / 0.6, 0, 1)) * (1 - bk);
+    // (COURT_ROUND: the light finds whoever plays last of all)
+    if (COURT_ROUND && open) { const sp = COURT_COME.spot; ball.light.visible = foe === you && dom.t > sp[0]; ball.lightA.value = ease((dom.t - sp[0]) / (sp[1] - sp[0])) * (1 - bk); }
     if (ball.light.visible) { ball.light.position.lerp(atV.set(T.x, ground(T.x, T.z) + 0.06, T.z), dom.t < 3 ? 1 : Math.min(1, dt * 10)); }
     if (open && !breaking) {
       const e = camera.position;
@@ -2218,6 +2561,8 @@ export function createCarmilla({ air, world, ruin, fx, fire, scene, camera, walk
     if (amount > 3 && h.from) { const by = h.from.faction === 'player' ? you : entities.list.includes(h.from) ? h.from : null; if (by) { struckBy = by; struckAt = clockT; } }
     // (what bursts among the dancers takes the dancers it reaches)
     if (dom.live && h.at) popNear(h.at, 2.2);
+    // (her hall: its lights hung near the blow sway, by how hard it was)
+    if (h.at) hallB?.sway(h.at, Math.min(1, amount / 20));
     // (in her ball, nothing reaches her)
     if (orbWant > 0.5 && orbK > 0.5 && orbMelt < 0.5) { orbStruck(h); return; }
     const among = hidden();
@@ -3967,7 +4312,8 @@ export function createCarmilla({ air, world, ruin, fx, fire, scene, camera, walk
           W.armR = { at: [-0.2, 1.24, 0.62], bend: [-1, -0.6, 0.1] }; W.armL = { at: [0.58, 0.98, 0.04], bend: [1, -0.4, -0.5] }; W.head = [-6, 0, 4]; W.chest = [5, 0, 0];
           shot(T.x + hx * 7 + sx * 3.4, T.y + 5.2 + 0.7 * a.s, T.z + hz * 7 + sz * 3.4, dom.C.x, dom.C.y + 4.4, dom.C.z, -2, -8, 2.1);
           if (!a.done.quiet && a.s >= 1.5) { a.done.quiet = true; hud?.quiet(); }
-          if (a.s >= 2.1) cutTo('mask');
+          // (HALL_ROUND: the hall is built whole in this shot: the cut to her mask at act 3.60)
+          if (a.s >= (hallB ? 2.6 : 2.1)) cutTo('mask');
         } else if (a.stage === 'mask') {
           // (she, close: a curtsey to them; and a mask is in her hand, and she lifts it to her face)
           snap = 7; emberWant = 1; faceT(3);
@@ -4650,6 +4996,16 @@ export function createCarmilla({ air, world, ruin, fx, fire, scene, camera, walk
     get tint() { return dom.dark > dark ? (dom.open ? [0.05, 0.01, 0.08, 0.5] : [0.2, 0.06, 0.28, 0.2]) : [0.4, 0.03, 0.08, 0.3]; },
     /** The Masquerade: where it is, how wide, how far risen, how many still dance. */
     get ball() { return dom.on ? { centre: dom.C, radius: BALL.R, k: dom.k, live: dom.live, dancers: D.filter((d) => d.alive).length, her: dom.her, found: dom.found } : null; },
+    /** (for the tools: her hall as it is built, carmilla-hall.js) */
+    get hallDebug() { return hallB ? { ...hallB.debug, lift: dom.lift ?? null, endHow: dom.endHow ?? null, spot: dom.hallSpot ?? null } : null; },
+    /** A blow landed at p in her hall (k 0..1): its lights hung near it sway, and settle. */
+    hallSway(p, k = 1) { hallB?.sway(p, k); },
+    /** (for the tools: where her hall would be raised about whoever plays at (ax, az) and her at (bx, bz), and how crowded) */
+    /** (for the tools: where HALL_CARRY would raise her hall about the two, looked for to its end at once) */
+    hallSeekAll(ax, az, bx, bz) { if (!hallB || flat.on) return null; const low = Math.min(world.ground(ax, az), world.ground(bx, bz)), keep = dom.search; hallSeek(ax, az, bx, bz, low); const S = dom.search; while (!S.done) hallSeekStep(S); hallAnchor(S); hallLeast(S); dom.search = keep; const pick = S.found ?? S.carry ?? S.best; return { x: pick?.x, z: pick?.z, carried: !S.found && S.carry ? +Math.hypot(S.carry.x - S.mx, S.carry.z - S.mz).toFixed(2) : 0, fell: !S.found && !S.carry, anchor: Boolean(S.anchor), blocked: S.found || S.carry ? 0 : S.bestN, tried: S.tried }; },
+    hallSpot(ax, az, bx, bz) { if (!hallB) return null; const was = flat.on; if (was) return null; return hallPlace(ax, az, bx, bz, Math.min(world.ground(ax, az), world.ground(bx, bz))); },
+    /** (for the tools: her hall ended one of its four ways, as the fight would end it: 'found', 'time', 'half', 'felled') */
+    hallBreak(how) { if (hallB && hallB.ENDS[how] && dom.on && !dom.open && dom.endAt === null) { dom.endHow = how; domBreak(me.pos); } },
     get at() { return me.pos; },
     view,
     get debug() { return { passage: pass.long < 0 ? -1 : pass.t < pass.long ? +pass.long.toFixed(3) : 0, aloft: flight.on ? +flight.h.toFixed(1) : 0, left: flight.left, orb: +orbK.toFixed(2), homers: homers.filter((h) => h.on).length, open: dom.open, held: Boolean(heldP), cup: +cupK.toFixed(2), streams: streams.filter((st) => st.job).length, foe: foe === you ? 'you' : foe.name, phase, act: act ? `${act.kind} ${act.t.toFixed(2)}` : '-', h: +airH.toFixed(2), airN, open, lean: leanOn ? +(2 * Math.acos(Math.min(1, Math.abs(leanQ.w))) * 57.3).toFixed(1) : 0, stage: act?.stage ?? '', yaw: +yaw.toFixed(3), yawD: +yawD.toFixed(3), lane: act?.kind === 'lunge' ? act.hitTo ?? [+was.x.toFixed(3), +was.z.toFixed(3)] : null, life: Math.round(life), y: +me.pos.y.toFixed(2), grounded, two: phase2, gone: +gone.toFixed(2), solid: me.solid, needles: needles.list.filter((n) => n.on).length, marks: marks.filter((k) => k.on).length, ball: dom.on ? +dom.t.toFixed(1) : 0, dancers: D.filter((d) => d.alive).length, her: dom.her, dark: +Math.max(dark, dom.dark).toFixed(2) }; },
@@ -4727,6 +5083,7 @@ export function createCarmilla({ air, world, ruin, fx, fire, scene, camera, walk
   };
   function frame(dt, realDt) {
     levelFrame(realDt ?? dt);
+    worldClearFrame(realDt ?? dt);
     cool = Math.max(0, cool - realDt);
     carry.hold = Math.max(0, carry.hold - realDt); if (carry.hold > 0) carry.on = true;
     // (thrown down from her hands: still laid as she threw them till they are on the ground, or a moment has gone)

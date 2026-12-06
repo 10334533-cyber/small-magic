@@ -202,11 +202,12 @@ const FLOORFN = /* glsl */ `
 // hallLight(worldPos, normal). The lights are those of hall.lights, from the hall's middle uHallC; uHallOn is 0 when
 // the hall is not standing, and then it adds nothing. One set for the one hall there is: the hall writes it each frame)
 // (each place's open grounds wide enough for the hall's keep with nothing solid in it, proven by a scan of the place
-// (vfx-artist's shots/hall-anchors.mjs, 2026-12-06): where her file finds nothing clear within 60 m of the two, it takes
-// them to the nearest of these still clear, whatever the distance. [x, z] of its middle, m)
+// (vfx-artist's shots/hall-anchors.mjs, 2026-12-06), each at least its keep and a metre inside the place's edge (the
+// scan made again so, after code-reviewer found ten past it): where her file finds nothing clear within 60 m of the two,
+// it takes them to the nearest of these still clear, whatever the distance. [x, z] of its middle, m)
 export const HALL_ANCHORS = {
-  shibuya: [[-1, 0], [115, 138.5], [110, 181], [195, -181.5], [222.5, -101.5], [-260, 16], [260, 16], [20, 256], [-260, -104], [260, -104]],
-  meadow: [[-36, 54], [-67.5, 8.5], [-25, 106], [-60, 136], [-100, -104], [-140, -64], [-60, -144]],
+  shibuya: [[0, 1], [115, 138.5], [112.5, 178.5], [145, 138.5]],
+  meadow: [[-35, 48.5], [-75, 3.5], [-25, 106], [100, -4], [5, -74], [-60, -44], [60, 56], [40, -64]],
   vale: [[20, 56], [7.5, 126], [65, 18.5], [100, 96], [140, 136], [-130, 26], [-65, -9]],
 };
 export const HALL_LIGHT_U = { uHallL: { value: Array.from({ length: NL }, () => new THREE.Vector4(0, -50, 0, 0)) }, uHallC: { value: new THREE.Vector3() }, uHallOn: { value: 0 } };
@@ -225,7 +226,7 @@ export const HALL_LIGHT = /* glsl */ `
   }
 `;
 
-export function createHall({ scene, camera, fx = null, say = () => {}, shards = null }) {
+export function createHall({ scene, camera, fx = null, say = () => {}, shards = null, compile = null }) {
   const group = new THREE.Group(); group.visible = false; group.matrixAutoUpdate = true; scene.add(group);
   const clockU = { value: 0 };
   // (what all its pieces are told: its build's clock (s since asked for), the angle of her window, how lit it is (0..1:
@@ -801,7 +802,7 @@ export function createHall({ scene, camera, fx = null, say = () => {}, shards = 
     from(x, z) { st.from.set(x - st.C.x, z - st.C.z); },
     darkWant(t) { return t < T.boards ? DARK.hush : t < T.boards + DARK.ease ? DARK.hush + (DARK.build - DARK.hush) * ease((t - T.boards) / DARK.ease) : DARK.build + (DARK.lit - DARK.build) * ease((t - T.boards - DARK.ease) / (T.lit - T.boards - DARK.ease)); },
     sway(p, k = 1) {
-      if (!group.visible || st.going) return;
+      if (!st.on || !group.visible || st.going) return;
       for (let i = 0; i < LAMPS.length; i++) {
         const [x, , z] = lampPos[i], dx = st.C.x + x - p.x, dz = st.C.z + z - p.z, far = Math.hypot(dx, dz) || 1, f = SWAY.push * Math.min(1, Math.max(0, k)) * Math.exp(-(far * far) / (SWAY.reach * SWAY.reach)) / (LAMPS[i][2] > 2 ? 1.6 : 1);
         swing[i].vz += (dx / far) * f * 6; swing[i].vx -= (dz / far) * f * 6;
@@ -884,7 +885,16 @@ export function createHall({ scene, camera, fx = null, say = () => {}, shards = 
         C: [+st.C.x.toFixed(2), +st.C.y.toFixed(3), +st.C.z.toFixed(2)], lamps: lampPos.map((l) => l.map((v) => +v.toFixed(2))), swing: swing.map((w) => +Math.hypot(w.ax, w.az).toFixed(3)),
       };
     },
+    /** Its glass's pool (Lize's shards), given when lize.js has been asked for. */
+    set shards(v) { shards = v; },
     lightUniforms, ENDS, T, DARK, WALL, FLOOR_R, BARE: T.bare, KEEP: COL_R - 1.25,
   };
+  // (warmed at its making, as her dancers are: stood far below, shown, its shaders made while nothing is asked of the frame;
+  // then hidden, unless it has been raised meanwhile)
+  // (its sky as well, which is its own object: made small and stood below with the rest, its size given back after)
+  if (compile) {
+    group.visible = sky.visible = true; group.position.set(0, -500, 0); sky.position.set(0, -500, 0); sky.scale.setScalar(1);
+    Promise.all([compile(group), compile(sky)]).catch(() => {}).then(() => { sky.scale.setScalar(4500); if (!st.on) group.visible = sky.visible = false; });
+  }
   return hall;
 }
