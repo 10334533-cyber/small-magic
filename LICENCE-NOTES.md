@@ -12,6 +12,7 @@ others keeps its own licence, as the table says. The world is drawn by code in `
 | How things are built to break | `src/physics/` | Patch's destruction block, MIT |
 | Five footsteps on grass | `public/sfx/step1.ogg` to `step5.ogg` | Kenney's Impact Sounds, CC0 1.0 (`public/LICENSES/CC0-1.0.txt`) |
 | Eight spell medallions | `public/ui/1.webp` to `8.webp` | Made for this game with an image model (Nano Banana 2.1), from Patch's direction and the game's cover; no other source |
+| Five boss tracks (boss-mahoraga, boss-lize, boss-king, boss-briar, boss-carmilla) | `public/music/boss-*.ogg` | Royalty-free, supplied by the maker on 2026-12-06 (his word: « c'est libre de droit »); source and licence name: to be added by him |
 | Sound made in code | `src/sound.js` | Patch, the Patch licence |
 | Recordings laid over it in the published game | not in the repo | Sonniss GDC Game Audio Bundles, their own licence; see `MISSING_ASSETS.md` |
 
