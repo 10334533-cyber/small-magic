@@ -67,6 +67,7 @@ import { loadBody } from './lize-body.js';
 import { createStatus, hostile, reachOf, segReachOf } from './entities.js';
 import { AIR } from './air.js';
 import { flow, makePose, copyPose, mixPose, easeSnap, turnToward, lagged, smooth01, makePassage, passageBegin, passageFrame } from './motion.js';
+import { PLACE } from './place.js';
 import { createGashes } from './gashes.js';
 import { createFeet } from './feet.js';
 
@@ -353,6 +354,35 @@ const RONDE_REACH = 3.2;
 const RONDE_CLOSE = { R: 1.5, low: [0.2, 0.4], reach: 2.2 };
 const STOOP_CLAWS = true, STOOP_SHORT = 0.8, STOOP_R = 0.7;
 const STOOP_LEAN = [[0, 0], [0.3, 55], [0.62, 50], [1, 16]];
+// ---- COURT: where her Court is laid, and the eye of whoever plays under her blows (handoffs/COURT.md:
+// "on voit toujours une colline ici", 2026-12-05; « des problemes de collision avec les batiments », 2026-12-03; "quand
+// lize attrape mahoraga … moi aussi je suis affecté", 2026-12-03). Each with the value that puts it back as it was, after it.
+//   COURT_CLEAR  her Court laid where nothing solid stands within COURT_SOLID m of its middle (a built piece or a piece of
+//                one, a standing tree, a stone), since the world takes out of her round what is drawn and never what is
+//                solid: the nearest such spot about the two of them where both stand on its floor, the land as level as the
+//                old rule asked; else, whoever plays being the one she is against, the nearest within COURT_FAR m, the two
+//                taken there at the burst; else the nearest of the place's own (COURT_ANCHORS) still clear; else the spot
+//                with the widest round clear of all that, which is then said (`courtAt.solid`, m) for the world to hide no
+//                further (false: where the land is most nearly level within 16 m of their middle, solid or not)
+//   COURT_CARRY  the two taken to the clear spot when none is about them: whoever plays and she, each as far and the same
+//                way, at the burst of her coming into it (a hard cut under its flash), never when she is against another
+//                (false: the least crowded about them, never carried)
+//   COURT_SOLID  how far out from its middle nothing solid may stand, m: its last row of seats and the land bared under them
+//   COURT_FAR, COURT_STEP  how far from their middle a spot to carry them to is looked for, and how far apart those tried are
+//   COURT_BUDGET  ms a frame spent looking, over her kneeling before the burst (the rest at the burst, COURT_LATE ms at most)
+//   COURT_ANCHORS  each place's open grounds, found by a scan of it (shots/court/scan.mjs, radius.mjs of 2026-12-06): in the
+//                meadow and the Vale clear to COURT_SOLID and nearly level; in Shibuya nothing is clear so wide anywhere
+//                (24 m at the most, a square at 125, 141): its widest
+const COURT_CLEAR = true, COURT_CARRY = true, COURT_SOLID = 30 + 8.4, COURT_FAR = 130, COURT_STEP = 10, COURT_BUDGET = 3, COURT_LATE = 40;
+const COURT_ANCHORS = {
+  meadow: [[-9, 77], [-3, -97], [3, -97], [-3, 83], [-15, 77], [-63, 53], [93, 11], [-87, 23]],
+  vale: [[80, 56], [-60, -104], [60, -124], [120, 16], [-60, -124], [80, 36], [100, 56], [-140, 336]],
+  shibuya: [[125, 141], [115, 181], [-125, 1], [0, 1], [-95, 1], [-5, -99], [95, 1]],
+};
+//   FLASH_OWN    the instant held and the shake of a blow of hers reach whoever plays only when they are among those it
+//                struck (what she does to another is not done to them), and no instant at all while her hall stands, but
+//                the one at her mask in its opening (false: every blow's, whoever it struck, scaled by how near the eye)
+const FLASH_OWN = true;
 // STEP B, her feet and her going about (the same words of his, 2026-12-05). Each with the value that puts it back:
 //   PLANT       her feet held on the ground where they come down, stepping as fast as the ground goes by, her hips let
 //               down as she goes (LOW m, else no leg of hers reaches far enough before or behind her to be held) and
@@ -630,6 +660,14 @@ export function createCarmilla({ air, world, ruin, fx, fire, scene, camera, walk
   // (`dir`: the way the blow went. The instant's lines then all go that way, from where it landed: page.js uPyreDir)
   // (`wide`: how much ground the blow took in, 0 to 1: its lines side by side for a thrust, opened out as a fan for a sweep)
   const instant = (at, long, k = 1, dir = null, wide = 0.3) => { held3.dir = dir; held3.wide = wide; if (foe !== you) { k *= clamp(1.5 - camera.position.distanceTo(at) / 36, 0, 1); if (k < 0.2) return; } held3.at.copy(at); held3.left = Math.max(held3.left, long); held3.k = k; held3.flip = (held3.flip > 0 ? -1 : 1) * (1 + Math.floor(Math.random() * 6)); };
+  // (COURT, FLASH_OWN: what a blow of hers does to the eye of whoever plays. `who`: those it struck (a list), or whether it
+  // was they (true, false); the shake `shk`, and the instant held at `at` along `dir`, only if they were among them; and no
+  // instant while her hall stands. With FLASH_OWN false, as every blow did before: both, whoever it struck)
+  function struckEye(who, shk, at, long, k = 1, dir = null, wide = 0.3) {
+    if (FLASH_OWN && !(who === true || (Array.isArray(who) && who.includes(you)))) return;
+    if (shk > 0) shake = Math.max(shake, shk);
+    if (long > 0 && !(FLASH_OWN && dom.on && !dom.open)) instant(at, long, k, dir, wide);
+  }
 
   // ---- marks on the ground, before something lands there: a round of it, or a ring; a rose drawn in it, filling ----
   const markMat = () => new THREE.ShaderMaterial({
@@ -881,6 +919,7 @@ export function createCarmilla({ air, world, ruin, fx, fire, scene, camera, walk
   function airStruck(hit, long, k, dir, wide, shk, n = 14) {
     bleed(hit, n, 0.6); say('hit', { p: hit[0].pos.clone().setY(hit[0].pos.y + 1), big: 0.6 });
     if (!hit.includes(you)) return;
+    if (FLASH_OWN) { struckEye(true, shk, tMid(V()).copy(you.pos).setY(you.pos.y + 1), long, k, dir.clone(), wide); return; }
     shake = Math.max(shake, shk); if (long > 0 && !dom.on) instant(tMid(V()).copy(you.pos).setY(you.pos.y + 1), long, k, dir.clone(), wide);
   }
   /** Room for it here: nothing built over her at its top; for the round, nothing on its circle. */
@@ -1057,7 +1096,7 @@ export function createCarmilla({ air, world, ruin, fx, fire, scene, camera, walk
               j.hit = true; const c = V(j.at.x, st.want.y + 0.6, j.at.z);
               if (j.hurt > 0) {
                 const hit = deal({ kind: 'blow', phenomenon: 'blood', at: c, r: j.r, amount: j.hurt, push: j.big ? 14 : 7, lift: j.big ? 6 : 3, from: me, falloff: false });
-                if (hit.length) { shake = Math.max(shake, j.big ? 0.8 : 0.4); if (j.big) instant(c, 0.14, 1, c.clone().sub(R0).normalize(), clamp(j.r / 3.2, 0.35, 0.9)); say('hit', { p: c.clone(), big: j.big ? 1 : 0.5 }); }
+                if (hit.length) { struckEye(hit, j.big ? 0.8 : 0.4, c, j.big ? 0.14 : 0, 1, c.clone().sub(R0).normalize(), clamp(j.r / 3.2, 0.35, 0.9)); say('hit', { p: c.clone(), big: j.big ? 1 : 0.5 }); }
               }
               drops(c, j.big ? 30 : 12, j.big ? 11 : 8); mist(c, j.big ? 6 : 2, 0.6, 1.2); say('spear', { p: c.clone() });
             }
@@ -1074,7 +1113,7 @@ export function createCarmilla({ air, world, ruin, fx, fire, scene, camera, walk
           if (!j.hit && j.t > 0.09) {
             j.hit = true; const c = j.mid.clone();
             if (heldP?.held) heldP.takes({ kind: 'blow', phenomenon: 'blood', amount: 3 * MIGHT, at: R0.clone(), dir: sA.copy(j.at).sub(R0).normalize().clone(), push: 0, lift: 0, from: me });
-            drops(c, 14, 8); instant(c, 0.05, 0.6, j.at.clone().sub(R0).normalize(), 0.85); shake = Math.max(shake, 0.35); say('spear', { p: c.clone() });
+            drops(c, 14, 8); struckEye(Boolean(heldP?.held) && heldP === you, 0.35, c, 0.05, 0.6, j.at.clone().sub(R0).normalize(), 0.85); say('spear', { p: c.clone() });
           }
           if (j.t > 0.5) { st.job = null; st.gone = true; }
         } else {
@@ -1085,7 +1124,7 @@ export function createCarmilla({ air, world, ruin, fx, fire, scene, camera, walk
             if (!j.hit && j.t > j.tell + 0.07) {
               j.hit = true;
               const hit = deal({ kind: 'blow', phenomenon: 'blood', at: R0.clone(), to: j.end.clone(), r: 1.1, amount: j.hurt, dir: j.dir.clone(), push: 12, lift: 3, from: me, falloff: false });
-              for (const o of hit) { const c = tmp2.copy(o.pos).setY(o.pos.y + 1).clone(); drops(c, 18, 9); instant(c, 0.09, 0.85, j.dir.clone(), 0.2); shake = Math.max(shake, 0.5); say('hit', { p: c }); }
+              for (const o of hit) { const c = tmp2.copy(o.pos).setY(o.pos.y + 1).clone(); drops(c, 18, 9); struckEye(o === you, 0.5, c, 0.09, 0.85, j.dir.clone(), 0.2); say('hit', { p: c }); }
               say('lunge', { p: R0.clone() });
             }
             if (j.t > j.tell + 0.3) st.job = null;
@@ -1306,7 +1345,7 @@ export function createCarmilla({ air, world, ruin, fx, fire, scene, camera, walk
         hPrev.copy(h.p); h.v.copy(sT).multiplyScalar(sp); h.p.addScaledVector(h.v, dt);
         let over = h.t > 3.4 || h.p.y < ground(h.p.x, h.p.z) + 0.1;
         if (h.p.distanceTo(h.path[h.np - 1]) > HSTEP) { if (h.np < HP) h.path[h.np++].copy(h.p); else over = true; }
-        if (h.t > 0.12 && !over) { const hit = deal({ kind: 'blow', phenomenon: 'blood', at: hPrev.clone(), to: h.p.clone(), r: 0.95, amount: 5, dir: sT.clone(), push: 5, lift: 1, from: me, falloff: false }); if (hit.length) { over = true; shake = Math.max(shake, 0.3); say('hit', { p: h.p.clone(), big: 0.4 }); } }
+        if (h.t > 0.12 && !over) { const hit = deal({ kind: 'blow', phenomenon: 'blood', at: hPrev.clone(), to: h.p.clone(), r: 0.95, amount: 5, dir: sT.clone(), push: 5, lift: 1, from: me, falloff: false }); if (hit.length) { over = true; struckEye(hit, 0.3, null, 0); say('hit', { p: h.p.clone(), big: 0.4 }); } }
         if (over) { h.back = true; h.keep = 1; drops(h.p.clone(), 10, 6); }
       } else {
         h.dead += dt; if (h.dead > 0.8) { h.on = false; h.mesh.visible = false; continue; }
@@ -1375,7 +1414,7 @@ export function createCarmilla({ air, world, ruin, fx, fire, scene, camera, walk
       if (!c.on) continue;
       c.t += dt; c.p.addScaledVector(c.d, c.speed * dt); c.p.y = ground(c.p.x, c.p.z) + 1.25;
       const hit = deal({ kind: 'blow', phenomenon: 'blood', at: c.p, r: 1.5, amount: c.hurt, dir: c.d.clone(), push: 14, lift: 3, from: me, falloff: false, exclude: c.hits });
-      for (const o of hit) { c.hits.add(o); drops(tmp.copy(o.pos).setY(o.pos.y + 1).clone(), 14, 8); say('hit', { p: o.pos.clone() }); shake = Math.max(shake, 0.45); instant(tmp.clone(), 0.08, 0.8, c.d.clone(), 0.5); }
+      for (const o of hit) { c.hits.add(o); drops(tmp.copy(o.pos).setY(o.pos.y + 1).clone(), 14, 8); say('hit', { p: o.pos.clone() }); struckEye(o === you, 0.45, tmp.clone(), 0.08, 0.8, c.d.clone(), 0.5); }
       if (Math.random() < dt * 40) drops(tmp.copy(c.p).setY(c.p.y - 1.1).clone(), 1, 3);
       cX.copy(c.d); cY.copy(UP).multiplyScalar(Math.cos(c.roll)).addScaledVector(tmp.set(c.d.z, 0, -c.d.x), Math.sin(c.roll)); cZ.crossVectors(cX, cY);
       c.m.quaternion.setFromRotationMatrix(cBasis.makeBasis(cX, cY, cZ)); c.m.position.copy(c.p).addScaledVector(c.d, -c.R); c.m.scale.setScalar(c.R * Math.min(1, 0.4 + c.t * 6));
@@ -1848,6 +1887,117 @@ export function createCarmilla({ air, world, ruin, fx, fire, scene, camera, walk
     say('draw', { p: d.at.clone() });
     return true;
   }
+  // ---- COURT (COURT_CLEAR): where her Court is laid. The world takes out of her round what is drawn and nothing that is
+  // solid, so nothing solid may stand where it is laid, out to its last row of seats (COURT_SOLID): « des problemes de
+  // collision avec les batiments » (2026-12-03). Looked for while she kneels, a few spots a frame (COURT_BUDGET): every
+  // 4 m within 16 m of their middle, both of them on its floor, the land as level as the old rule asked; if none is clear
+  // and whoever plays is the one she is against (COURT_CARRY), every COURT_STEP m out to COURT_FAR m, nearest first, the
+  // most nearly level of the nearest; then the place's own grounds (COURT_ANCHORS), nearest first; then, nothing clear,
+  // the spot with the widest round clear, said in `courtAt.solid` for the world to hide no further. The two are taken to
+  // it at the burst, each as far and the same way, facing as they faced, and the land under it made level at once: the
+  // burst's flash is a hard cut, and nobody sees the ground come ----
+  const courtV = V(), courtAt = { x: 0, z: 0, solid: 0, carried: 0, anchor: false, tried: 0, ms: 0, done: false, how: '' };
+  // (`cutN`: how many times whoever plays has been taken elsewhere in one frame (her Court's carry; her hall's may count here too):
+  // main.js lets its eye go with them that frame instead of trailing after them, as it does after a dash)
+  let courtS = null, courtCut = null, cutN = 0;
+  const courtG = (x, z) => (flat.on && flat.g0 ? flat.g0 : world.ground).call(world, x, z);
+  const courtNear = (x, z, r) => (world.collidersNear ? world.collidersNear(x, z, r) : world.colliders ?? []);
+  /** The highest of the land under its floor and its seats, as the old rule weighed it. */
+  function courtTop(x, z) { let top = -1e9; for (let r = 0; r <= ARENA + 14; r += 6) for (let q = 0; q < 16; q++) { const an = (q / 16) * TAU + r; top = Math.max(top, courtG(x + Math.cos(an) * r, z + Math.sin(an) * r)); } return top; }
+  /** Whether anything solid stands within r of (x, z): a standing tree or stone, or a built piece (as high as the land at
+   * its middle and as its top; a ball a metre wider, that what touches its rim is counted). */
+  function courtSolid(x, z, g, top, r) {
+    for (const c of courtNear(x, z, r)) if (!c.tree?.down && Math.hypot(c.x - x, c.z - z) < r + c.r) return true;
+    if (!ruin) return false;
+    return ruin.touches(courtV.set(x, g + 1, z), r + 1) || (top - g > 2 && ruin.touches(courtV.set(x, top + 1, z), r + 1));
+  }
+  /** How far out from (x, z) nothing solid stands, m, to COURT_SOLID. */
+  function courtRadius(c) {
+    let hi = COURT_SOLID; for (const q of courtNear(c.x, c.z, COURT_SOLID)) if (!q.tree?.down) hi = Math.min(hi, Math.hypot(q.x - c.x, q.z - c.z) - q.r);
+    hi = Math.max(0, hi); if (!ruin || !ruin.touches(courtV.set(c.x, c.g + 1, c.z), hi + 1)) return hi;
+    let lo = 0; for (let k = 0; k < 8; k++) { const m = (lo + hi) / 2; if (ruin.touches(courtV.set(c.x, c.g + 1, c.z), m + 1)) hi = m; else lo = m; }
+    return lo;
+  }
+  function courtSeek() {
+    const A = me.pos, B = tPos(), mx = (A.x + B.x) / 2, mz = (A.z + B.z) / 2, carry = COURT_CARRY && foe === you && !(shrineFor > 0), near = [], far = [];
+    for (let ox = -16; ox <= 16; ox += 4) for (let oz = -16; oz <= 16; oz += 4) near.push({ x: mx + ox, z: mz + oz, d: Math.hypot(ox, oz), near: true });
+    if (carry) for (let ox = -COURT_FAR; ox <= COURT_FAR; ox += COURT_STEP) for (let oz = -COURT_FAR; oz <= COURT_FAR; oz += COURT_STEP) { const d = Math.hypot(ox, oz); if (d > 16 && d <= COURT_FAR) far.push({ x: mx + ox, z: mz + oz, d, near: false }); }
+    far.sort((p, q) => p.d - q.d);
+    const anchors = carry ? (COURT_ANCHORS[PLACE] ?? []).map(([x, z]) => ({ x, z, d: Math.hypot(x - mx, z - mz), near: false })).sort((p, q) => p.d - q.d) : [];
+    courtS = { mx, mz, low: Math.min(courtG(A.x, A.z), courtG(B.x, B.z)), carry, near, far, anchors, stage: 'near', pick: null, i: 0, best: null, farBest: null, farD: null, done: false, tried: 0, ms: 0, made: clockT };
+  }
+  /** One spot weighed: its middle in reach of the place's edge (the floor's keeping and the seats inside it), out of the water if
+   * they are to be taken there; how level; clear or not. (Whether both stand on its floor is asked when it is laid.) */
+  function courtTry(S, c) {
+    S.tried++; c.g = courtG(c.x, c.z);
+    c.bad = Math.hypot(c.x - world.home[0], c.z - world.home[1]) > world.edge - ARENA - 8 || (!c.near && c.g < (world.water ?? -1e9) + 0.1);
+    if (c.bad) return;
+    c.top = courtTop(c.x, c.z); c.clear = !courtSolid(c.x, c.z, c.g, c.top, COURT_SOLID);
+    c.cost = c.near ? c.top - S.low + 0.06 * c.d : c.d + 2 * (c.top - c.g);
+  }
+  // (one spot weighed a call, in this order, all of it inside her kneeling: the near spots; the far ones; the place's own
+  // grounds; and, nothing clear, the radius of each of the few best, for the widest. The burst only lays what was found)
+  function courtStep(S) {
+    if (S.stage === 'near') {
+      if (S.i < S.near.length) { const c = S.near[S.i++]; courtTry(S, c); if (!c.bad && c.clear && (!S.best || c.cost < S.best.cost)) S.best = c; return; }
+      if (S.best) return courtPick(S, S.best, COURT_SOLID, 'near');
+      S.stage = S.carry ? 'far' : 'widest'; S.i = 0; return;
+    }
+    if (S.stage === 'far') {
+      const j = S.i;
+      if (j >= S.far.length || (S.farD !== null && S.far[j].d > S.farD + 20)) { if (S.farBest) return courtPick(S, S.farBest, COURT_SOLID, 'far'); S.stage = 'anchor'; S.i = 0; return; }
+      S.i++; const c = S.far[j]; courtTry(S, c);
+      if (!c.bad && c.clear) { if (S.farD === null) S.farD = c.d; if (!S.farBest || c.cost < S.farBest.cost) S.farBest = c; }
+      return;
+    }
+    if (S.stage === 'anchor') {
+      if (S.i >= S.anchors.length) { S.stage = 'widest'; S.i = 0; return; }
+      const c = S.anchors[S.i++]; courtTry(S, c); if (!c.bad && c.clear) courtPick(S, c, COURT_SOLID, 'anchor');
+      return;
+    }
+    if (S.stage === 'widest') {
+      // (nothing clear: the widest round, a little less for every metre they would be taken)
+      if (!S.some) { S.some = S.near.filter((c) => c.cost !== undefined && !c.bad).sort((p, q) => p.cost - q.cost).slice(0, 12).concat(S.anchors.filter((c) => !c.bad && c.top !== undefined)); S.i = 0; S.bw = -1; }
+      if (S.i >= S.some.length) return courtPick(S, S.wide, S.wideR ?? 0, 'widest');
+      const c = S.some[S.i++], r = courtRadius(c), w = r - (c.near ? 0 : 0.03 * c.d); if (w > S.bw) { S.bw = w; S.wide = c; S.wideR = r; }
+    }
+  }
+  function courtPick(S, c, solid, how) { S.pick = c ?? null; S.solid = solid; S.how = how; S.done = true; }
+  function courtSeekFrame(a) {
+    if (!a.seek) { a.seek = true; courtSeek(); }
+    const S = courtS; if (!S || S.done) return;
+    const t0 = performance.now(); while (!S.done && performance.now() - t0 < COURT_BUDGET) courtStep(S);
+    S.ms += performance.now() - t0;
+  }
+  /** At the burst: the looking finished (COURT_LATE ms at most), the spot taken, and the two carried to it if they must be. */
+  function courtLay() {
+    let S = courtS; courtS = null; courtCut = null;
+    if (!S || clockT - S.made > 4) { courtSeek(); S = courtS; courtS = null; }
+    // (all of it should be done in her kneeling; only if she was brought to the burst some other way is the rest done here)
+    const t0 = performance.now(); while (!S.done && performance.now() - t0 < COURT_LATE) courtStep(S);
+    const late = performance.now() - t0, pick = S.pick, solid = S.solid ?? 0, how = S.how ?? '';
+    courtAt.done = S.done; courtAt.tried = S.tried; courtAt.ms = +S.ms.toFixed(1); courtAt.late = +late.toFixed(1); courtAt.carried = 0; courtAt.anchor = how === 'anchor'; courtAt.how = how || 'old';
+    if (!pick) { courtAt.x = dom.C.x; courtAt.z = dom.C.z; courtAt.solid = courtRadius({ x: dom.C.x, z: dom.C.z, g: courtG(dom.C.x, dom.C.z) }); return; }
+    const A = me.pos, F = theirWalker.feet, inside = (x, z) => Math.hypot(x - pick.x, z - pick.z) <= ARENA - 4;
+    // (and not if their own Shrine came up while she knelt)
+    if (S.carry && !(shrineFor > 0) && !(inside(A.x, A.z) && inside(F.x, F.z))) {
+      // (each as far and the same way; one far from the other is brought in to the floor, never past its keeping)
+      const dx = pick.x - (A.x + F.x) / 2, dz = pick.z - (A.z + F.z) / 2;
+      const put = (x, z) => { let ox = x + dx - pick.x, oz = z + dz - pick.z; const r = Math.hypot(ox, oz), most = ARENA - 6; if (r > most) { ox *= most / r; oz *= most / r; } return [pick.x + ox, pick.z + oz]; };
+      const [fx, fz] = put(F.x, F.z), [hx, hz] = put(A.x, A.z);
+      courtCut = { dx: fx - F.x, dz: fz - F.z, y0: F.y };
+      theirWalker.place(fx, fz, theirWalker.yaw ?? 0);
+      me.pos.x = hx; me.pos.z = hz; vel.set(0, 0, 0);
+      courtAt.carried = +Math.hypot(dx, dz).toFixed(1);
+    }
+    dom.C.set(pick.x, 0, pick.z); courtAt.x = pick.x; courtAt.z = pick.z; courtAt.solid = +solid.toFixed(1);
+  }
+  /** After the land is made level there: at once, and the two stood on it; the film's eye, if it has them, taken with them. */
+  function courtLand() {
+    const c = courtCut; courtCut = null; flat.k = 1; cutN++;
+    const F = theirWalker.feet; F.y = world.ground(F.x, F.z); me.pos.y = world.ground(me.pos.x, me.pos.z); grounded = true; settleFeet(); body?.settle();
+    if (view.k > 0) { const dy = F.y - c.y0; view.eye.x += c.dx; view.eye.y += dy; view.eye.z += c.dz; view.target.x += c.dx; view.target.y += dy; view.target.z += c.dz; }
+  }
   function domStart(open = false) {
     if (dom.on) return;
     dom.open = open;
@@ -1869,7 +2019,9 @@ export function createCarmilla({ air, world, ruin, fx, fire, scene, camera, walk
           const cost = top - low + 0.06 * Math.hypot(ox, oz); if (cost < best) { best = cost; dom.C.set(bx + ox, 0, bz + oz); }
         }
       }
+      if (COURT_CLEAR) courtLay();
       levelStart(dom.C); dom.C.y = flat.y; ball.layP(dom.C); ball.seat(dom.C); ball.pu.uK.value = 0; ball.pu.uGo.value = 0; ball.su2.uK.value = 0; ball.su2.uGo.value = 0; ball.su2.uCheer.value = 0;
+      if (COURT_CLEAR && courtCut) courtLand();
       if (world.mark) { world.mark(dom.C.x, dom.C.z, ARENA + 8.4, 0, 40); dom.bared = dom.C.clone(); }
     }
     ball.floor.visible = !open; ball.parquet.visible = ball.stands.visible = ball.court.visible = open; ball.mesh.visible = true; ball.sky.scale.setScalar(SKY_R); ball.sky.position.copy(camera.position); ball.sky.visible = true;
@@ -2006,7 +2158,7 @@ export function createCarmilla({ air, world, ruin, fx, fire, scene, camera, walk
           d.at.lerpVectors(d.from, tmp, u); d.at.y = ground(d.at.x, d.at.z); yawD = Math.atan2(d.to.x - d.from.x, d.to.z - d.from.z);
           if (u >= 1) {
             const c = V(d.to.x, d.to.y + 1, d.to.z), hit = deal({ kind: 'blow', phenomenon: 'masquerade', at: c, r: 1.5, amount: d.hurt, dir: V(d.to.x - d.from.x, 0, d.to.z - d.from.z).normalize(), push: 6, lift: 1, from: me, falloff: false });
-            if (hit.length) { drops(c, 10, 6); say('hit', { p: c.clone() }); shake = Math.max(shake, 0.3); }
+            if (hit.length) { drops(c, 10, 6); say('hit', { p: c.clone() }); struckEye(hit, 0.3, null, 0); }
             d.st = 3; d.tt = 0; d.from.copy(d.at); d.mark = null;
           }
         } else if (d.st === 5) {
@@ -2052,7 +2204,7 @@ export function createCarmilla({ air, world, ruin, fx, fire, scene, camera, walk
   function unmask() {
     const p = mid(V()); dom.found = true; marksClear();
     appear(); gone = Math.min(gone, 0.3);
-    drops(p, 30, 10); bats(p, 20, 7, 0.6); instant(p, 0.16, 1); white = Math.max(white, 0.3); shake = Math.max(shake, 0.9);
+    drops(p, 30, 10); bats(p, 20, 7, 0.6); struckEye(true, 0, p, 0.16, 1); white = Math.max(white, 0.3); shake = Math.max(shake, 0.9);
     for (let j = 0; j < 14; j++) { const a2 = Math.random() * TAU, sp = 3 + 6 * Math.random(); fx.spawn({ kind: 4, x: p.x, y: p.y + 0.5, z: p.z, vx: Math.cos(a2) * sp, vy: 2 + 4 * Math.random(), vz: Math.sin(a2) * sp, life: 1.2, size: [0.1, 0.07], colour: [1.5, 1.45, 1.4], alpha: 1, grav: -9, drag: 0.6, spin: rnd(12) }); }
     // (her hall breaks with her mask; the Court's night does not: it stands until she is brought down)
     if (!dom.open) domBreak(me.pos);
@@ -2258,7 +2410,7 @@ export function createCarmilla({ air, world, ruin, fx, fire, scene, camera, walk
   function strike(reach, hurt, push = 7, lift = 2, wide = 1.6, wet = true) {
     const c = bodyAt(0, 1.1, reach * 0.6, V());
     const hit = deal({ kind: 'blow', phenomenon: 'blood', at: c, r: wide, amount: hurt, dir: fwdOf(yaw, V()), push, lift, from: me, falloff: false });
-    if (hit.length) { if (wet) drops(c, 12, 7); shake = Math.max(shake, 0.35); say('hit', { p: c.clone() }); }
+    if (hit.length) { if (wet) drops(c, 12, 7); struckEye(hit, 0.35, null, 0); say('hit', { p: c.clone() }); }
     return hit.length ? hit : null;
   }
 
@@ -2444,7 +2596,7 @@ export function createCarmilla({ air, world, ruin, fx, fire, scene, camera, walk
             if (!a.done.all && a.s > 0.1) {
               a.done.all = true; const c = mid(V());
               const hit = deal({ kind: 'blow', phenomenon: 'blood', at: c, r: 3.2, amount: 11, push: 13, lift: 4, from: me, falloff: false });
-              if (hit.length) { if (!CLAW_BLOOD || CLAW_PETALS) drops(c, 18, 9); shake = Math.max(shake, 0.5); instant(c, 0.08, 0.8, toFoe(), 0.9); say('hit', { p: c.clone() }); if (CLAW_BLOOD) bleed(hit, 18, 1); }
+              if (hit.length) { if (!CLAW_BLOOD || CLAW_PETALS) drops(c, 18, 9); struckEye(hit, 0.5, c, 0.08, 0.8, toFoe(), 0.9); say('hit', { p: c.clone() }); if (CLAW_BLOOD) bleed(hit, 18, 1); }
               body.ghost();
             }
             if ((!CLAW_BLOOD || CLAW_PETALS) && Math.random() < dt * 60) drops(bodyAt(-0.82, 1.0, 0.22), 1, 3);
@@ -2532,7 +2684,7 @@ export function createCarmilla({ air, world, ruin, fx, fire, scene, camera, walk
         const spurt = (at) => {
           const f = a.pf ?? [0, 1], way = V(-f[0] * 0.75 - f[1] * 0.25, 0.62, -f[1] * 0.75 + f[0] * 0.25).normalize(), from = V(at.x - f[1] * 0.16 + f[0] * 0.14, at.y + 1.62, at.z + f[0] * 0.16 + f[1] * 0.14);
           for (let q = 0; q < 46; q++) { const sp = 3.5 + 8 * Math.random(); fx.spawn({ kind: 4, x: from.x, y: from.y, z: from.z, vx: way.x * sp + rnd(1.3), vy: way.y * sp + rnd(1.3), vz: way.z * sp + rnd(1.3), life: 0.5 + 0.6 * Math.random(), size: [0.05 + 0.07 * Math.random(), 0.04], colour: Math.random() < 0.65 ? BLOOD : DEEP, alpha: 1, grav: -13, drag: 0.35, spin: rnd(6) }); }
-          instant(from, 0.16, 0.9, way, 0.25); shake = Math.max(shake, 0.35); say('spear', { p: from.clone() }); say('hit', { p: from.clone(), big: 0.6 });
+          struckEye(foe === you, 0.35, from, 0.16, 0.9, way, 0.25); say('spear', { p: from.clone() }); say('hit', { p: from.clone(), big: 0.6 });
         };
         const press = (at) => { if (!a.pf) { const dx = me.pos.x - at.x, dz = me.pos.z - at.z, dl = Math.hypot(dx, dz) || 1; a.pf = [dx / dl, dz / dl]; } const fx2 = a.pf[0], fz2 = a.pf[1], gx = at.x + fx2 * 0.43 - fz2 * 0.08, gz = at.z + fz2 * 0.43 + fx2 * 0.08; vel.x = (gx - me.pos.x) * 12; vel.z = (gz - me.pos.z) * 12; const dy2 = wrap(Math.atan2(-fx2, -fz2) - yaw) * Math.min(1, dt * 14), most2 = (TURN_MOST * Math.PI / 180) * dt; yaw += HOLDS.waltz ? clamp(dy2, -most2, most2) : dy2; return Math.atan2(fx2, fz2); };
         // (HOLDS: whoever plays held while she drinks, by what is seen: two streams of her blood up out of the ground behind
@@ -2659,7 +2811,7 @@ export function createCarmilla({ air, world, ruin, fx, fire, scene, camera, walk
           if (a.hitIn <= 0) {
             a.hitIn = 0.33; const c = V(a.C.x, a.C.y + 1, a.C.z);
             const hit = deal({ kind: 'blow', phenomenon: 'blood', at: c, r: 2.0, amount: phase2 ? 6 : 5, push: 7, lift: 2, from: me, falloff: false });
-            if (hit.length) { drops(c, 10, 7); shake = Math.max(shake, 0.3); say('hit', { p: c.clone(), big: 0.4 }); }
+            if (hit.length) { drops(c, 10, 7); struckEye(hit, 0.3, null, 0); say('hit', { p: c.clone(), big: 0.4 }); }
             // (it is whoever plays that they have turned through: and they are taken)
             if (hit.includes(Pl) && foe === Pl && !Pl.felled && !a.done.tried) {
               a.done.tried = true;
@@ -2672,7 +2824,7 @@ export function createCarmilla({ air, world, ruin, fx, fire, scene, camera, walk
           // (she puts them from her with one arm, not looking: a few paces back; and there they stay)
           if (!a.done.sh) {
             a.done.sh = true; a.away = V(a.hp.x - me.pos.x, 0, a.hp.z - me.pos.z).normalize(); a.hp2 = a.hp.clone().addScaledVector(a.away, 2.3); a.hp2.y = ground(a.hp2.x, a.hp2.z);
-            const c = V(a.hp.x, a.hp.y + 1.1, a.hp.z); instant(c, 0.07, 0.7, a.away.clone(), 0.5); drops(c, 8, 6); shake = Math.max(shake, 0.4); say('swing', { p: c, big: 0.8 });
+            const c = V(a.hp.x, a.hp.y + 1.1, a.hp.z); struckEye(true, 0.4, c, 0.07, 0.7, a.away.clone(), 0.5); drops(c, 8, 6); say('swing', { p: c, big: 0.8 });
           }
           w.feet.lerp(a.hp2, Math.min(1, dt * 8)); w.vel.set(0, 0, 0); w.grounded = false;
           if (!HOLDS.waltz) { carry.on = true; carry.want.setFromUnitVectors(UP, tmp3.set(a.away.x * 0.45, 1, a.away.z * 0.45).normalize()); }
@@ -2741,10 +2893,10 @@ export function createCarmilla({ air, world, ruin, fx, fire, scene, camera, walk
           leanOn = true; leanPivot = 0.15; leftOf(yaw, side);
           if (HOLDS.waltz) { fwdOf(yaw, fwd); tmp3.copy(side).multiplyScalar(Math.cos(DIP.tilt * dip)).addScaledVector(fwd, Math.sin(DIP.tilt * dip)).normalize(); leanQ.setFromAxisAngle(tmp3, 0.05 + DIP.lean * dip); }
           else leanQ.setFromAxisAngle(side, 0.05 + 0.1 * dip);
-          if (!a.done.dip && dip > 0.9) { a.done.dip = true; say('pin', { p: mid() }); instant(bodyAt(0, 1.3, 0.5, V()), 0.06, 0.5); }
+          if (!a.done.dip && dip > 0.9) { a.done.dip = true; say('pin', { p: mid() }); struckEye(true, 0, bodyAt(0, 1.3, 0.5, V()), 0.06, 0.5); }
           if (dip > 0.6 && Math.random() < dt * 14) drops(bodyAt(0, 1.35, 0.5, V()), 1, 1.2);
           eye(lerp(4.4, 3.3, dip), lerp(1.7, 1.4, dip), 1.1, -8 - 5 * dip, 0.34);
-          if (u >= 1) { a.tp = Pl.pos.clone(); a.tp.y = ground(a.tp.x, a.tp.z); a.out = V(a.tp.x - me.pos.x, 0, a.tp.z - me.pos.z).normalize(); vel.set(0, 0, 0); say('lunge', { p: mid() }); instant(mid(V()), 0.07, 0.7, V(a.out.x * 0.25, 1, a.out.z * 0.25).normalize(), 0.65); to('toss'); }
+          if (u >= 1) { a.tp = Pl.pos.clone(); a.tp.y = ground(a.tp.x, a.tp.z); a.out = V(a.tp.x - me.pos.x, 0, a.tp.z - me.pos.z).normalize(); vel.set(0, 0, 0); say('lunge', { p: mid() }); struckEye(true, 0, mid(V()), 0.07, 0.7, V(a.out.x * 0.25, 1, a.out.z * 0.25).normalize(), 0.65); to('toss'); }
         } else if (a.stage === 'toss') {
           // (and up: thrown from her hands, to hang over her; the eye goes back)
           const u = clamp(a.s / 0.55, 0, 1), h = 5.2 * (1 - (1 - u) * (1 - u));
@@ -2781,7 +2933,7 @@ export function createCarmilla({ air, world, ruin, fx, fire, scene, camera, walk
           if (a.n >= 8 && a.s >= a.next + 0.5) to('drop');
         } else if (a.stage === 'drop') {
           // (and they fall)
-          if (!a.done.drop) { a.done.drop = true; const c = V(a.hang.x, a.hang.y + 0.9, a.hang.z); if (Pl.held) { Pl.takes({ kind: 'blow', phenomenon: 'blood', amount: 6 * MIGHT, at: me.pos, dir: a.out.clone(), push: 0, lift: 0, from: me }); Pl.release(me); w.vel.set(a.out.x * 3, -5, a.out.z * 3); if (HOLDS.waltz) { carry.untilLand = 1.6; carry.land = 'lie'; } } heldP = null; grabLock = false; carry.hold = 0.3; drops(c, 34, 11); mist(c, 6, 0.7); instant(c, 0.13, 1); shake = Math.max(shake, 0.8); say('bloom', { p: c }); }
+          if (!a.done.drop) { a.done.drop = true; const c = V(a.hang.x, a.hang.y + 0.9, a.hang.z); if (Pl.held) { Pl.takes({ kind: 'blow', phenomenon: 'blood', amount: 6 * MIGHT, at: me.pos, dir: a.out.clone(), push: 0, lift: 0, from: me }); Pl.release(me); w.vel.set(a.out.x * 3, -5, a.out.z * 3); if (HOLDS.waltz) { carry.untilLand = 1.6; carry.land = 'lie'; } } heldP = null; grabLock = false; carry.hold = 0.3; drops(c, 34, 11); mist(c, 6, 0.7); struckEye(true, 0.8, c, 0.13, 1); say('bloom', { p: c }); }
           if (a.s < 0.55) wide();
           if (HOLDS.waltz && carry.untilLand > 0) lay(tmp3.set(a.out.x, 0.16, a.out.z), 'thrown', true);
           faceT(5); snap = 8; const k = smooth(a.s, 0.1, 0.4) * (1 - smooth(a.s, 0.6, 0.85));
@@ -2794,8 +2946,8 @@ export function createCarmilla({ air, world, ruin, fx, fire, scene, camera, walk
           W.armR = { at: [-0.7, 1.02, 0.22], bend: [-1, -0.5, -0.2] }; W.armL = { at: [0.2, 1.72, 0.12], bend: [1, 0.3, -0.5] }; W.chest = [8, 0, -6]; W.head = [-4, 30, 0];
           if (!a.done.out && a.s >= 0.3) {
             a.done.out = true; const c = mid(V());
-            if (phase2) { yaw = Math.atan2(laneWay.x, laneWay.z); crescent(bodyAt(0, 1.2, 0.6, V()), laneWay, { roll: -0.25, hurt: 12 }); instant(bodyAt(0, 1.3, 1.2, V()), 0.06, 0.6, laneWay.clone(), 0.45); }
-            else { const hit = deal({ kind: 'blow', phenomenon: 'blood', at: c, r: 3.2, amount: 10, push: 13, lift: 4, from: me, falloff: false }); if (hit.length) { drops(c, 18, 9); shake = Math.max(shake, 0.5); instant(c, 0.08, 0.8, toFoe(), 0.9); say('hit', { p: c.clone() }); } }
+            if (phase2) { yaw = Math.atan2(laneWay.x, laneWay.z); crescent(bodyAt(0, 1.2, 0.6, V()), laneWay, { roll: -0.25, hurt: 12 }); struckEye(foe === you, 0, bodyAt(0, 1.3, 1.2, V()), 0.06, 0.6, laneWay.clone(), 0.45); }
+            else { const hit = deal({ kind: 'blow', phenomenon: 'blood', at: c, r: 3.2, amount: 10, push: 13, lift: 4, from: me, falloff: false }); if (hit.length) { drops(c, 18, 9); struckEye(hit, 0.5, c, 0.08, 0.8, toFoe(), 0.9); say('hit', { p: c.clone() }); } }
             body.ghost();
           }
           if (a.s >= 0.42) to('bow');
@@ -2883,7 +3035,7 @@ export function createCarmilla({ air, world, ruin, fx, fire, scene, camera, walk
             a.done.tried = true;
             if (j && foe === Pl && !Pl.felled && a.st.tip.distanceTo(tMid(tmp2)) < 1.7 && Pl.hold(me)) {
               heldP = Pl; grabLock = true; j.held = true; a.hp = Pl.pos.clone(); a.way = Math.random() < 0.5 ? 'reel' : 'slam';
-              const c = tMid(V()); instant(c, 0.08, 0.8, toFoe(), 0.4); drops(c, 12, 7); shake = Math.max(shake, 0.5); say('pin', { p: c }); to('wring'); break;
+              const c = tMid(V()); struckEye(foe === you, 0.5, c, 0.08, 0.8, toFoe(), 0.4); drops(c, 12, 7); say('pin', { p: c }); to('wring'); break;
             }
           }
           if (a.s >= 0.5) { if (j && a.st.job === j) a.st.job = null; to('miss'); }
@@ -2913,7 +3065,7 @@ export function createCarmilla({ air, world, ruin, fx, fire, scene, camera, walk
             // (HOLDS: all of her into each wringing: her hips and her chest turned against her hand, sunk, the other hand a fist to her side)
             if (HOLDS.snare) { W.armL = { at: [0.2 - 0.06 * sq, 1.46 + 0.08 * sq, 0.52 - 0.26 * sq], bend: [1, -0.4, 0.1] }; W.armR = { at: [-0.36, 0.96 + 0.08 * sq, -0.16 - 0.08 * sq], bend: [-1, -0.2, -0.6] }; W.chest = [-4 + 8 * sq, 10 - 22 * sq, -4 * sq]; W.hipTurn = [0, 8 * sq, 0]; W.head = [-10 + 4 * sq, 6 * sq, 0]; sunk = 0.04 + 0.1 * sq; }
             const n3 = Math.floor(a.s / 0.3);
-            if (n3 > (a.sq ?? 0) && n3 <= 3) { a.sq = n3; const c = m2().clone(); Pl.takes({ kind: 'blow', phenomenon: 'blood', amount: 3 * MIGHT, at: c, dir: UP.clone(), push: 0, lift: 0, from: me }); drops(c, 8, 5); shake = Math.max(shake, 0.25); say('spear', { p: c }); }
+            if (n3 > (a.sq ?? 0) && n3 <= 3) { a.sq = n3; const c = m2().clone(); Pl.takes({ kind: 'blow', phenomenon: 'blood', amount: 3 * MIGHT, at: c, dir: UP.clone(), push: 0, lift: 0, from: me }); drops(c, 8, 5); struckEye(Pl === you, 0.25, null, 0); say('spear', { p: c }); }
             j.at.copy(m2()); eyeHeld(a, Pl, 8, 2.8, 1.8, -4);
             if (a.s >= 1.05) { a.p0 = w.feet.clone(); to(a.way); }
           } else if (a.stage === 'reel') {
@@ -2927,7 +3079,7 @@ export function createCarmilla({ air, world, ruin, fx, fire, scene, camera, walk
             if (u >= 1) {
               const c = m2().clone(), dir = V(fwd.x, 0.35, fwd.z).normalize();
               Pl.takes({ kind: 'blow', phenomenon: 'blood', amount: 10 * MIGHT, at: me.pos, dir: dir.clone(), push: 0, lift: 0, from: me }); Pl.release(me); w.vel.set(fwd.x * 11, 6, fwd.z * 11);
-              heldP = null; grabLock = false; carry.hold = 0.3; a.st.job = null; drops(c, 26, 10); instant(c, 0.12, 1, dir.clone(), 0.5); shake = Math.max(shake, 0.7); say('hit', { p: c, big: 1 });
+              heldP = null; grabLock = false; carry.hold = 0.3; a.st.job = null; drops(c, 26, 10); struckEye(true, 0.7, c, 0.12, 1, dir.clone(), 0.5); say('hit', { p: c, big: 1 });
               if (HOLDS.snare) { lay(tmp3.set(-fwd.x, 0.5, -fwd.z), 'thrown', true); carry.untilLand = 1.4; carry.land = 'lie'; }
               if (!THROW_DONE) { W.armR = { at: [-0.1, 1.2, 0.8], bend: [-1, -0.3, 0.1] }; snap = 46; } to('done');
             }
@@ -2945,7 +3097,7 @@ export function createCarmilla({ air, world, ruin, fx, fire, scene, camera, walk
             if (u >= 1) {
               const c = V(x, gy + 0.5, z);
               Pl.takes({ kind: 'blow', phenomenon: 'blood', amount: 12 * MIGHT, at: c.clone().setY(gy + 3), dir: V(0, -1, 0), push: 0, lift: 0, from: me }); Pl.release(me); w.vel.set(0, 0, 0);
-              heldP = null; grabLock = false; carry.hold = 0.35; a.st.job = null; drops(c, 34, 11); mist(c, 6, 0.7); instant(c, 0.13, 1); shake = Math.max(shake, 0.9); say('land', { p: c, big: 1 }); say('bloom', { p: c }); to('done');
+              heldP = null; grabLock = false; carry.hold = 0.35; a.st.job = null; drops(c, 34, 11); mist(c, 6, 0.7); struckEye(true, 0.9, c, 0.13, 1); say('land', { p: c, big: 1 }); say('bloom', { p: c }); to('done');
               // (HOLDS: down, he lies where he was slammed and is not stood up tilted)
               if (HOLDS.snare) { carry.land = 'lie'; carry.hold = 0; }
             }
@@ -3011,7 +3163,7 @@ export function createCarmilla({ air, world, ruin, fx, fire, scene, camera, walk
               hit.push(...deal({ kind: 'blow', phenomenon: 'blood', at, r: reachOf(o, at) + 0.05, amount: 9, dir: null, push: wl, lift: 4, from: me, falloff: false, exclude: rest }));
             }
           }
-          for (const o of hit) { a.hits.add(o); const p2 = tmp2.copy(o.pos).setY(o.pos.y + 1).clone(); drops(p2, 18, 9); instant(p2, 0.09, 0.85, a.dir.clone(), 0.4); shake = Math.max(shake, 0.55); say('hit', { p: p2 }); }
+          for (const o of hit) { a.hits.add(o); const p2 = tmp2.copy(o.pos).setY(o.pos.y + 1).clone(); drops(p2, 18, 9); struckEye(o === you, 0.55, p2, 0.09, 0.85, a.dir.clone(), 0.4); say('hit', { p: p2 }); }
           if (DIVE_EASE === 'old') was.copy(me.pos); else was.set(till.x, me.pos.y, till.z);
           a.gh = (a.gh ?? 0) - dt; if (a.gh <= 0) { a.gh = 0.05; body.ghost(); }
           if (u >= 1 || a.s > 1.4) { if (DIVE_EASE === 'old' || sp > DIVE_EASE.end * 1.5) { vel.x *= 0.2; vel.z *= 0.2; } flight.hWant = 3.3; to('up'); }
@@ -3153,7 +3305,7 @@ export function createCarmilla({ air, world, ruin, fx, fire, scene, camera, walk
           }
           for (const o of hit) {
             a.hits.add(o);
-            const p = tmp2.copy(o.pos).setY(o.pos.y + 1).clone(); drops(p, 18, 9); instant(p, 0.1, 0.9, laneWay.clone(), 0.25); shake = Math.max(shake, 0.6); say('hit', { p });
+            const p = tmp2.copy(o.pos).setY(o.pos.y + 1).clone(); drops(p, 18, 9); struckEye(o === you, 0.6, p, 0.1, 0.9, laneWay.clone(), 0.25); say('hit', { p });
           }
           was.set(till.x, me.pos.y, till.z);
           a.ghostIn = (a.ghostIn ?? 0) - dt; if (a.ghostIn <= 0) { a.ghostIn = 0.05; body.ghost(); }
@@ -3260,7 +3412,7 @@ export function createCarmilla({ air, world, ruin, fx, fire, scene, camera, walk
               const at = own ? a.firstAt ?? T.clone() : p; at.y = ground(at.x, at.z);
               needles.add(V(at.x, at.y + 16, at.z), V(0, -90, 0), { len: 3.2, w: 0.34, life: 1, fall: { y: at.y, fn: () => {
                 const c = V(at.x, at.y + 0.7, at.z), hit = deal({ kind: 'blow', phenomenon: 'blood', at: c, r: 1.6, amount: 9, push: 6, lift: 5, from: me, falloff: false });
-                drops(c, 14, 8); mist(c, 3, 0.5, 1.5); say('spear', { p: c.clone() }); if (hit.length) { shake = Math.max(shake, 0.4); instant(c, 0.07, 0.7, V(0, -1, 0), 0.6); }
+                drops(c, 14, 8); mist(c, 3, 0.5, 1.5); say('spear', { p: c.clone() }); if (hit.length) struckEye(hit, 0.4, c, 0.07, 0.7, V(0, -1, 0), 0.6);
               } } });
             });
           }
@@ -3299,6 +3451,7 @@ export function createCarmilla({ air, world, ruin, fx, fire, scene, camera, walk
       }
       // ---- brought to half: the Crimson Court. Blood goes up round her; the blade is in her hand, and stays ----
       case 'court': {
+        if (COURT_CLEAR && a.t < 1.2) courtSeekFrame(a);
         guard = 0.3; darkWant = 0.3 * (1 - smooth(a.t, 1.8, 2.5)); faceT(4);
         const k = smooth(a.t, 0, 0.5), up = smooth(a.t, 1.2, 1.5);
         sunk = 0.34 * k * (1 - up); snap = up > 0 ? 24 : 7;
@@ -3746,7 +3899,7 @@ export function createCarmilla({ air, world, ruin, fx, fire, scene, camera, walk
               // (BITE_NEAR: whoever plays she holds while she drinks; they are thrown as before when she lets them go)
               if (HOLDS.bite && BITE_NEAR > 0 && hit.includes(you) && foe === you && !you.felled && you.hold(me)) { heldP = you; grabLock = true; a.hold = true; a.push = fwdOf(yaw, V()).multiplyScalar(11); a.hp = V(you.pos.x - me.pos.x, 0, you.pos.z - me.pos.z); theirWalker.vel.set(0, 0, 0); }
               life = Math.min(lifeMax, life + lifeMax * 0.025 * hit.length); hud?.fed(true); later(0.4, () => hud?.fed(false));
-              drops(c, 26, 9); instant(c, 0.14, 1, fwdOf(yaw, V()), 0.4); shake = Math.max(shake, 0.7); say('feed', { p: c.clone() }); to('fed');
+              drops(c, 26, 9); struckEye(hit, 0.7, c, 0.14, 1, fwdOf(yaw, V()), 0.4); say('feed', { p: c.clone() }); to('fed');
             } else { say('swing', { p: mid(), big: 0.5 }); begin('stumble'); }
           }
         } else {
@@ -3797,7 +3950,7 @@ export function createCarmilla({ air, world, ruin, fx, fire, scene, camera, walk
           // (her hand held out to them, as to be taken; the other out from her side, low)
           W.armR = { at: [lerp(-0.3, -0.2, k), lerp(0.86, 1.24, k), lerp(0.1, 0.62, k)], bend: [-1, -0.6, 0.1] }; W.armL = { at: [lerp(0.1, 0.58, k), lerp(1.08, 0.98, k), lerp(0.2, 0.04, k)], bend: [1, -0.4, -0.5] }; W.head = [-6 * k, 0, 4 * k]; W.chest = [5 * k, 0, 0];
           if (once('word', 0.2)) { hud?.words(['Shall we dance?'], 0, ['boom']); say('pin', { p: mid() }); }
-          if (once('said', 0.45)) { hud?.words(['Shall we dance?'], 1, ['boom']); domStart(); instant(mid(V()), 0.1, 0.8); }
+          if (once('said', 0.45)) { hud?.words(['Shall we dance?'], 1, ['boom']); domStart(); struckEye(true, 0, mid(V()), 0.1, 0.8); }
           if (a.s >= 1.0) cutTo(a.quick ? 'join' : 'hall');
           break;
         }
@@ -3841,7 +3994,7 @@ export function createCarmilla({ air, world, ruin, fx, fire, scene, camera, walk
           W.armR = { at: [-0.5, 1.36, 0.3], bend: [-1, -0.2, -0.4] }; W.armL = { at: [0.34, 1.2, 0.38], bend: [1, -0.5, -0.2] }; W.chest = [-4, 14, 0]; W.head = [-6, -20, 0];
           if (a.s > 1.0) { goneWant = 1; me.solid = false; }
           if (a.s > 0.8 && Math.random() < dt * 40) mist(mid(V()), 1, 0.5, 1.2);
-          if (!a.done.merged && a.s >= 1.25) { a.done.merged = true; instant(mid(V()), 0.08, 0.7); bats(mid(V()), 8, 3, 0.4); say('mist', { p: mid(V()) }); }
+          if (!a.done.merged && a.s >= 1.25) { a.done.merged = true; struckEye(true, 0, mid(V()), 0.08, 0.7); bats(mid(V()), 8, 3, 0.4); say('mist', { p: mid(V()) }); }
           const mx = (a.from.x + her2.at.x) / 2, mz = (a.from.z + her2.at.z) / 2, wx = her2.at.x - a.from.x, wz = her2.at.z - a.from.z, wl = Math.hypot(wx, wz) || 1;
           shot(mx - (wz / wl) * 5.4 * a.side, me.pos.y + 1.9, mz + (wx / wl) * 5.4 * a.side, me.pos.x, me.pos.y + 1.2, me.pos.z, -5, -11, 2.0);
           if (a.s >= 2.0) cutTo('crowd');
@@ -3882,7 +4035,7 @@ export function createCarmilla({ air, world, ruin, fx, fire, scene, camera, walk
             // (and it is she: the cloak thrown off, bats out of it; there, plainly, all of her at once. And how she will
             // come is told now: a lane, or, close, a ring about her)
             const hd = D[dom.her]; me.pos.copy(hd.at); hd.fade = 0; goneWant = 0; gone = 0; me.solid = true; settleFeet(); body.settle();
-            const p = mid(V()); bats(p, 18, 6, 0.6); mist(p, 5, 0.5, 1.4); drops(p, 10, 6); body.ghost(); instant(p, 0.06, 0.6); say('mist', { p, big: 0.9 });
+            const p = mid(V()); bats(p, 18, 6, 0.6); mist(p, 5, 0.5, 1.4); drops(p, 10, 6); body.ghost(); struckEye(true, 0, p, 0.06, 0.6); say('mist', { p, big: 0.9 });
             laneWay.set(a.at.x - me.pos.x, 0, a.at.z - me.pos.z); const far0 = laneWay.length(); a.far = clamp(far0 + 2.5, 4, 19); laneWay.normalize(); yaw = Math.atan2(laneWay.x, laneWay.z);
             a.spin = far0 < 3.6;
             if (a.spin) mark(me.pos, 3.2, 0.36, 1.2); else lane(me.pos, laneWay, a.far, 1.2, 0.36, 2.0);
@@ -3898,7 +4051,7 @@ export function createCarmilla({ air, world, ruin, fx, fire, scene, camera, walk
           // (close: her claws, all the way round)
           snap = 44; emberWant = 1; const u = clamp(a.s / 0.28, 0, 1); yaw += dt * (TAU / 0.28) * (u < 1 ? 1 : 0);
           W.armR = { at: [-0.7, 1.02, 0.22], bend: [-1, -0.5, -0.2] }; W.armL = { at: [0.2, 1.72, 0.12], bend: [1, 0.3, -0.5] }; W.chest = [8, 0, -6]; W.head = [-4, 30, 0];
-          if (!a.done.all && a.s > 0.13) { a.done.all = true; const c = mid(V()), hit = deal({ kind: 'blow', phenomenon: 'masquerade', at: c, r: 3.2, amount: phase2 ? 13 : 11, push: 13, lift: 4, from: me, falloff: false }); if (hit.length) { drops(c, 18, 9); shake = Math.max(shake, 0.5); instant(c, 0.08, 0.8, toFoe(), 0.9); say('hit', { p: c.clone() }); } body.ghost(); }
+          if (!a.done.all && a.s > 0.13) { a.done.all = true; const c = mid(V()), hit = deal({ kind: 'blow', phenomenon: 'masquerade', at: c, r: 3.2, amount: phase2 ? 13 : 11, push: 13, lift: 4, from: me, falloff: false }); if (hit.length) { drops(c, 18, 9); struckEye(hit, 0.5, c, 0.08, 0.8, toFoe(), 0.9); say('hit', { p: c.clone() }); } body.ghost(); }
           if (a.s >= 0.4) to('curtsey');
         } else if (a.stage === 'thrust') {
           snap = 46; bladeWant = 1; emberWant = 1; bladeAim = bladeTo.copy(laneWay);
@@ -3924,7 +4077,7 @@ export function createCarmilla({ air, world, ruin, fx, fire, scene, camera, walk
               a.far = Math.max(a.far, Math.max(0, goneWas2) + ahead + me.radius + (o.radius ?? 0.4) + PAST_GAP);
             }
           }
-          for (const o of hit) { a.hits.add(o); const p = tmp2.copy(o.pos).setY(o.pos.y + 1).clone(); drops(p, 18, 9); instant(p, 0.1, 0.9, laneWay.clone(), 0.25); shake = Math.max(shake, 0.6); say('hit', { p }); }
+          for (const o of hit) { a.hits.add(o); const p = tmp2.copy(o.pos).setY(o.pos.y + 1).clone(); drops(p, 18, 9); struckEye(o === you, 0.6, p, 0.1, 0.9, laneWay.clone(), 0.25); say('hit', { p }); }
           was.copy(me.pos);
           a.ghostIn = (a.ghostIn ?? 0) - dt; if (a.ghostIn <= 0) { a.ghostIn = 0.05; body.ghost(); }
           if (a.gone >= a.far || a.s > 0.6) { vel.x *= 0.15; vel.z *= 0.15; to('curtsey'); }
@@ -4500,6 +4653,12 @@ export function createCarmilla({ air, world, ruin, fx, fire, scene, camera, walk
     get at() { return me.pos; },
     view,
     get debug() { return { passage: pass.long < 0 ? -1 : pass.t < pass.long ? +pass.long.toFixed(3) : 0, aloft: flight.on ? +flight.h.toFixed(1) : 0, left: flight.left, orb: +orbK.toFixed(2), homers: homers.filter((h) => h.on).length, open: dom.open, held: Boolean(heldP), cup: +cupK.toFixed(2), streams: streams.filter((st) => st.job).length, foe: foe === you ? 'you' : foe.name, phase, act: act ? `${act.kind} ${act.t.toFixed(2)}` : '-', h: +airH.toFixed(2), airN, open, lean: leanOn ? +(2 * Math.acos(Math.min(1, Math.abs(leanQ.w))) * 57.3).toFixed(1) : 0, stage: act?.stage ?? '', yaw: +yaw.toFixed(3), yawD: +yawD.toFixed(3), lane: act?.kind === 'lunge' ? act.hitTo ?? [+was.x.toFixed(3), +was.z.toFixed(3)] : null, life: Math.round(life), y: +me.pos.y.toFixed(2), grounded, two: phase2, gone: +gone.toFixed(2), solid: me.solid, needles: needles.list.filter((n) => n.on).length, marks: marks.filter((k) => k.on).length, ball: dom.on ? +dom.t.toFixed(1) : 0, dancers: D.filter((d) => d.alive).length, her: dom.her, dark: +Math.max(dark, dom.dark).toFixed(2) }; },
+    /** (COURT, for the tools: where her Court was last laid, how wide a round about it nothing solid stands in (m; the world may hide
+     * what can be collided with no further), how far the two were taken, how it was found ('near', 'far', 'anchor', 'widest'), how many
+     * spots were weighed, in how many ms) */
+    get courtAt() { return courtAt; },
+    /** How many times whoever plays has been taken elsewhere in one frame by her (main.js: its eye cuts with them). */
+    get taken() { return cutN; },
     get body() { return body; },
     /** (for the tools, AIR: what her attacks from the air have set or are following: what, where, how wide, whether set, s to its harm) */
     get aims() { return aims.filter((s) => s.on).map((s) => ({ kind: s.kind, at: [+s.at.x.toFixed(2), +s.at.y.toFixed(2), +s.at.z.toFixed(2)], r: s.r, settled: s.settled, in: +(s.harmAt - clockT).toFixed(3) })); },
@@ -4543,6 +4702,10 @@ export function createCarmilla({ air, world, ruin, fx, fire, scene, camera, walk
     /** (for trying it: straight to the fight, there) */
     skip(at, faceTo) { if (!body) return; spawn.copy(at); caster.copy(faceTo); manifest(); phase = 'fight'; pass.t = pass.long = 9; me.alive = true; entities.add(me); hud?.show(true); hud?.life(1); },
     clear() {
+      // (COURT: cut off in her words, her coming or her fight (a reset), her sound let go as when her words are let go: it
+      // ends her room and gives the day's air back at once and plays nothing (sound.js `domeCue`); after her own end, nothing)
+      if (phase === 'ritual' || phase === 'summon' || phase === 'fight') say('fizzle');
+      courtS = null; courtCut = null;
       me.alive = false; entities.remove(me);
       exitP.on = false; dom.leave = null; if (body) body.wink = 0;
       phase = 'idle'; t = 0; act = null; lockK = false; filmOn = false; maskWant = 0; maskM.visible = false; view.loose = false; viewWant = 0; viewT = 0; fovShown = 0; view.k = 0; cineFov = 0; endFor = 0; gone = goneWant = 0; white = 0; dark = darkWant = 0; open = false; bladeK = bladeWant = 0; blade.visible = false;
