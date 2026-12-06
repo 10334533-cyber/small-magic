@@ -47,6 +47,11 @@ import * as THREE from 'three';
 // that picture and keeps the fourth. CLAW_ROUND 4 gives back the claws of bb9c6d1; WHIRL_ROUND 3 the whirl of f03715e.
 // (The claws of rounds 1 and 2 drew with a shader of their own: they come back whole with the whirl at 1 or 2 too.)
 const CLAW_ROUND = 3, WHIRL_ROUND = 4;
+// WHIRL_THROWN  a whirl of the fourth round thrown (given `move`) flies as one knot along its way (true), or is laid as
+//               before, its rings begun about her hand and each drawn out along the lane (false: bb9c6d1's).
+//   THROWN      each ring's drawing, s; how much of its own drawing it is drawn out behind the knot (0 not at all, 1 as
+//               before); how long a ring before the last stands and goes, s; how many fine strokes of ink leave her hand
+const WHIRL_THROWN = true, THROWN = { draw: 0.12, drag: 0.2, hold: 0.05, go: 0.3, ink: 3 };
 // (round four found that a gash whose belly is near neither side fills its whole band as one flat slab, and held the
 // choice off nothing; a cure of a fault and not of a look, kept for the claws of the third round as well: false, and
 // they are f03715e's to the last pixel even where that slab was)
@@ -491,7 +496,16 @@ export function createGashes({ scene, air, ground = null }) {
   const W4 = [[8, 0], [55, 20], [60, 140], [58, 260], [82, 80], [85, 200], [35, 320]];
   const wUp = new THREE.Vector3(), wAl = new THREE.Vector3(), wSd = new THREE.Vector3(), wAx = new THREE.Vector3(), wFrom = new THREE.Vector3();
   function whirl4(centre, o) {
-    const n = Math.min(o.n ?? 7, W4.length), R0 = o.r ?? 5, wide = o.wide ?? 1.1, draw = o.draw ?? 0.28, stagger = o.stagger ?? 0.07, NP = 96, D = Math.PI / 180;
+    const n = Math.min(o.n ?? 7, W4.length), R0 = o.r ?? 5, wide = o.wide ?? 1.1, NP = 96, D = Math.PI / 180;
+    let draw = o.draw ?? 0.28, stagger = o.stagger ?? 0.07;
+    // (WHIRL_THROWN: a whirl thrown (`move`) is one knot that flies: its rings come one after another along the whole way,
+    // each drawn quickly where the knot is as it is drawn, hardly drawn out behind it, the earlier gone soon, the last
+    // standing where it lands; where its rings were all begun about her hand and each dragged out along the lane over its
+    // whole drawing (they bunched where it was born and smeared along the way: it did not read as thrown). Its ink is a
+    // few fine strokes leaving her hand along the way it goes, gone at once, no longer dark rings wound about her hand)
+    const thrown = WHIRL_THROWN && o.move && o.move.lengthSq() > 4;
+    let way = 0;
+    if (thrown) { way = (n - 1) * stagger + draw; draw = Math.min(draw, THROWN.draw); stagger = (way - draw) / Math.max(1, n - 1); }
     wUp.copy(o.axis ?? UP).normalize();
     wAl.copy(o.along ?? tW.copy(Math.abs(wUp.y) > 0.9 ? XX : UP).cross(wUp)).normalize();
     wSd.crossVectors(wUp, wAl).normalize();
@@ -507,10 +521,28 @@ export function createGashes({ scene, air, ground = null }) {
         tO.copy(centre).addScaledVector(tA, Math.cos(an) * rr).addScaledVector(tB, Math.sin(an) * rr);
         tO.x += ox; tO.y += oy; tO.z += oz;
         tO.sub(centre); tO.addScaledVector(wAl, tO.dot(wAl) * 0.15); tO.add(centre);
-        if (o.move) tO.addScaledVector(o.move, k * stagger + dk * u);
+        if (thrown) tO.addScaledVector(o.move, k * stagger + dk + (u - 1) * dk * THROWN.drag);
+        else if (o.move) tO.addScaledVector(o.move, k * stagger + dk * u);
         scratchPath[j * 3] = tO.x; scratchPath[j * 3 + 1] = tO.y; scratchPath[j * 3 + 2] = tO.z;
       }
-      out.push(api.lay(scratchPath.subarray(0, NP * 3), { wide: wide * (0.85 + 0.3 * Math.random()), draw: dk, delay: k * stagger, hook: 0, carry: 0, hold: o.hold ?? 0.25, go: o.go ?? 0.7, shed: o.shed ?? 0.6, most: r0 * len * 1.2, style: 2, tone: Math.max(0.55, Math.pow(0.7, n - 1 - k)) }));
+      const last = k === n - 1;
+      out.push(api.lay(scratchPath.subarray(0, NP * 3), { wide: wide * (0.85 + 0.3 * Math.random()), draw: dk, delay: k * stagger, hook: 0, carry: 0, hold: thrown && !last ? THROWN.hold : o.hold ?? 0.25, go: thrown && !last ? THROWN.go : o.go ?? 0.7, shed: o.shed ?? 0.6, most: r0 * len * 1.2, style: 2, tone: Math.max(0.55, Math.pow(0.7, n - 1 - k)) }));
+    }
+    if (thrown) {
+      // (its ink: a few fine strokes leaving her hand along the way it goes, each a little bent, gone at once)
+      wFrom.copy(o.from ?? centre); tC.copy(o.move).normalize();
+      const reach = Math.min(o.move.length() * way * 0.45, 7);
+      for (let k = 0; k < THROWN.ink; k++) {
+        tA.copy(Math.abs(tC.y) > 0.9 ? XX : UP).cross(tC).normalize(); tB.crossVectors(tC, tA);
+        const a = Math.random() * Math.PI * 2, bend = 0.25 + 0.35 * Math.random(), L = reach * (0.6 + 0.4 * Math.random());
+        for (let j = 0; j < NP; j++) {
+          const u = j / (NP - 1), off = Math.sin(u * Math.PI) * bend;
+          tO.copy(wFrom).addScaledVector(tC, L * u).addScaledVector(tA, Math.cos(a) * off).addScaledVector(tB, Math.sin(a) * off);
+          scratchPath[j * 3] = tO.x; scratchPath[j * 3 + 1] = tO.y; scratchPath[j * 3 + 2] = tO.z;
+        }
+        out.push(api.lay(scratchPath.subarray(0, NP * 3), { wide: 0.05 + 0.04 * Math.random(), draw: 0.12, delay: Math.random() * 0.05, hook: 0, carry: 0, hold: 0.06, go: 0.3, shed: 0, most: L, style: 3, tone: 1 }));
+      }
+      return out;
     }
     // (the ink: long fine dark arcs about whoever threw it, in the plane of the throw, along the way the blow came)
     wFrom.copy(o.from ?? tW.copy(centre).addScaledVector(wAl, -R0 * 1.3).addScaledVector(wUp, -R0 * 0.35));
