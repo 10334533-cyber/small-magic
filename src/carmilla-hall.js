@@ -198,6 +198,14 @@ const FLOORFN = /* glsl */ `
 // Merge HALL_LIGHT_U into its uniforms, put HALL_LIGHT before its main, and after its own light: c += albedo *
 // hallLight(worldPos, normal). The lights are those of hall.lights, from the hall's middle uHallC; uHallOn is 0 when
 // the hall is not standing, and then it adds nothing. One set for the one hall there is: the hall writes it each frame)
+// (each place's open grounds wide enough for the hall's keep with nothing solid in it, proven by a scan of the place
+// (vfx-artist's shots/hall-anchors.mjs, 2026-12-06): where her file finds nothing clear within 60 m of the two, it takes
+// them to the nearest of these still clear, whatever the distance. [x, z] of its middle, m)
+export const HALL_ANCHORS = {
+  shibuya: [[-1, 0], [115, 138.5], [110, 181], [195, -181.5], [222.5, -101.5], [-260, 16], [260, 16], [20, 256], [-260, -104], [260, -104]],
+  meadow: [[-36, 54], [-67.5, 8.5], [-25, 106], [-60, 136], [-100, -104], [-140, -64], [-60, -144]],
+  vale: [[20, 56], [7.5, 126], [65, 18.5], [100, 96], [140, 136], [-130, 26], [-65, -9]],
+};
 export const HALL_LIGHT_U = { uHallL: { value: Array.from({ length: NL }, () => new THREE.Vector4(0, -50, 0, 0)) }, uHallC: { value: new THREE.Vector3() }, uHallOn: { value: 0 } };
 export const HALL_LIGHT = /* glsl */ `
   uniform vec4 uHallL[${NL}]; uniform vec3 uHallC; uniform float uHallOn;
