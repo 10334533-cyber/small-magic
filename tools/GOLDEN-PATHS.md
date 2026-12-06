@@ -13,7 +13,7 @@ is a path nobody has walked since the last change.
 - **Before a release**: the same two, then the full table, `node tools/boss-guard.mjs --url <build> --boss carmilla
   --against <the build of the last release>` (every act and string, the pace, the dodge table: about half an hour),
   then `node tools/music-loop.mjs --url <build> --bare <build folder>` (every boss's track through its seam, and one
-  through a whole recording on a server with no length: about six minutes), and every row below marked NO CHECK YET
+  through a whole recording on a server with no length: about ten minutes on a busy machine), and every row below marked NO CHECK YET
   played by a person (`qa-playtester`).
 - A build is made from `git archive HEAD` into a folder of your own, served on a port of your own, never on 5550.
   `export CHROME="C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe"`.
