@@ -22,6 +22,8 @@ const rate = Number(val('rate', '60')), jpg = args.includes('--jpg'), far0 = Num
 // (--shrine 4,16: at those seconds whoever plays opens the Shrine with no wall over him, its black cuts: the third of the Domain's.)
 // (--close k: the orbiting eye so many times as far as it would be, 0.6 for near; and it looks the more at him.)
 const close = Number(val('close', '1'));
+// (--back: whoever plays backs from him at less than his walk, so that he must come after them: his dashes.)
+const back = args.includes('--back');
 const shrine = val('shrine', '').split(',').filter(Boolean).map(Number);
 const free = args.includes('--free'), round = args.includes('--round'), orbit = args.includes('--orbit'), wake = Number(val('wake', '-1'));
 rmSync(out, { recursive: true, force: true }); mkdirSync(out, { recursive: true });
@@ -67,7 +69,7 @@ await p.evaluate(({ PX, PZ, iris, plain, still, far0 }) => {
 }, { PX, PZ, iris, plain: args.includes('--plain'), still, far0 });
 const seen = [];
 for (let i = 0; i < Math.round(secs * rate); i++) {
-  const t = await p.evaluate(({ acts, third, rate, far0, stay, cuts, free, round, orbit, i, shrine, close }) => {
+  const t = await p.evaluate(({ acts, third, rate, far0, stay, cuts, free, round, orbit, i, shrine, close, back }) => {
     const { lab } = window, m = lab.mahoraga.wild, P = lab.summoner, w = lab.walker.feet;
     // (made whole again when low, unless he has them; and they stay about: brought back if thrown far)
     if (P.life < 0.4 * P.most && !P.held && !P.felled) { const k = P.most; P.clear(); P.most = k; }
@@ -78,6 +80,10 @@ for (let i = 0; i < Math.round(secs * rate); i++) {
     if (round && lab.walker.grounded && !P.locked) {
       const b = m.trace, dx = w.x - b.x, dz = w.z - b.z, r = Math.hypot(dx, dz) || 1, way = Math.sin(now * 0.55) > 0 ? 1 : -1, pull = (8.5 - r) * 1.2 / rate;
       w.x += ((-dz / r) * way * 5.2) / rate + (dx / r) * pull; w.z += ((dx / r) * way * 5.2) / rate + (dz / r) * pull; lab.walker.yaw = Math.atan2(b.x - w.x, b.z - w.z);
+    }
+    if (back && lab.walker.grounded && !P.locked) {
+      const b = m.trace, dx = w.x - b.x, dz = w.z - b.z, r = Math.hypot(dx, dz) || 1, far = Math.hypot(w.x - lab.world.home[0], w.z - lab.world.home[1]), ex = far > 70 ? (lab.world.home[0] - w.x) / far : dx / r, ez = far > 70 ? (lab.world.home[1] - w.z) / far : dz / r;
+      w.x += (ex * 2.2) / rate; w.z += (ez * 2.2) / rate; lab.walker.yaw = Math.atan2(b.x - w.x, b.z - w.z);
     }
     { const t0 = m.trace; window.__idle = t0.act ? 0 : (window.__idle ?? 0) + 1;
       if (!free && window.__idle > 0.37 * rate && !P.held && !P.felled && lab.walker.grounded) {
@@ -111,7 +117,7 @@ for (let i = 0; i < Math.round(secs * rate); i++) {
       lab.view(o.at, o.to);
     } else if (third) { lab.third = true; lab.view(); if (!P.locked) lab.walker.yaw = Math.atan2(tr.x - w.x, tr.z - w.z); } else lab.view(e.at, e.to);
     return { opened, apart: Boolean(m.sundered), act: tr.act, n: tr.n, iris: tr.iris, fin: tr.finisher, marks: tr.marks, awake: tr.awake, life: P.life, cut: m.post.on && m.post.mode > 0, waves: tr.waves, air: tr.aloft || tr.y - lab.ground(tr.x, tr.z) > 1.5 };
-  }, { acts, third, rate, far0, stay, cuts, free, round, orbit, i, shrine, close });
+  }, { acts, third, rate, far0, stay, cuts, free, round, orbit, i, shrine, close, back });
   if (t.opened) seen.push({ act: 'SHRINE', n: 0, at: i });
   if (t.apart && !seen.apart) seen.push({ act: 'APART', n: 0, at: i }); seen.apart = t.apart;
   if (t.act && (!seen.length || seen[seen.length - 1].act !== t.act || seen[seen.length - 1].n !== t.n)) seen.push({ act: t.act, n: t.n, iris: t.iris, fin: t.fin, at: i });

@@ -1262,6 +1262,18 @@ function createShikigami({ air, world, ruin, fx, fire, scene, camera, walker, en
   // hands, until they cannot take him at all. Let go, he is thrown the way he was sent (`vel`, set by whoever
   // let him go, a moment after), or falls where he is.
   let seizedBy = null, seizedFor = 0, freedT = 0, seizedAs = 'ash', thrownAt = -99;
+  // He strikes as he goes. Asked for: "fais en sorte que mahoraga puisse taper en plein mouvement, ou en plein dash,
+  // ça eviterais les successions de dash - pause - attaque - dash". It was: anything begun stopped a burst dead, so he
+  // came, stood, and only then drew back and struck (a cut 0.28 s after he had stopped, a fist 0.53 s); out of the
+  // shadow he stood a fifth of a second and then began his blow, some 0.7 s from being there to its landing; and a
+  // first blow begun as he walked stopped his walk. Now:
+  //   dash    the blow is begun as the burst leaves, `dashAt` s into its slide, drawn back so far already that it
+  //           lands `land` s after he arrives: he draws back as he comes, and the slide is not stopped for it (`carry`)
+  //   blink   he comes out of the shadow striking: the blow begun the instant he is there (`blinkAt` of the blink),
+  //           so far through that it lands `blinkHit` s after
+  //   stride  as he draws back for a first blow he comes on at his walk, until he is `strideTo` m from them
+  // Each of the three is as it was with its flag false.
+  const FLOW = { dash: true, blink: true, stride: true, dashAt: 0.08, land: 0.06, blinkAt: 0.5, blinkHit: 0.4, strideTo: 3.0 };
   /** Thrown off his feet, he is not thrown again for so long (s), whatever strikes him. */
   const THROW_REST = 3.2;
   // (another that he has in his left hand, lifted before his face: Sister Lize, who is where his hand is the while; and
@@ -1594,7 +1606,7 @@ function createShikigami({ air, world, ruin, fx, fire, scene, camera, walker, en
     if (kind !== 'hold') letGo();
     // (struck out of the air, or turned to something else there: whoever he had up there is let go, and he comes down)
     if (kind !== 'aerial') { dropJuggle(); if (aloft) fallFrom(); }
-    slide.on = false;
+    if (!o.carry) slide.on = false;
     mind.began(kind);
     act = { kind, t: 0, dur: (ACTS[kind]?.dur ?? 1) * (o.heavy ? 1.6 : 1), was: 0, hits: new Set(), after: last === 'burst' && kind !== 'burst', found: false, n: 0, tempo: 1, ...o };
     // (how wide he goes about it, and how this one differs from the last of its kind: wider, once he has learned two things to their end)
@@ -2010,6 +2022,16 @@ function createShikigami({ air, world, ruin, fx, fire, scene, camera, walker, en
         say('burst', { p: me.pos });
         burstAt(V(me.pos.x, ground(me.pos.x, me.pos.z), me.pos.z), 0.18);
       }
+      // (and he strikes as he comes: his fist now and then, else his blade; FLOW)
+      if (FLOW.dash && slide.on && !slide.light && !act.tried && !stillChain && act.t >= BURST.coil + FLOW.dashAt && target()) {
+        act.tried = true;
+        const kind = sense.up < 2 && !sense.fleeing && has('LHand') && (!has('RHand') || Math.random() < 0.4) ? 'punch' : has('RHand') && sense.up < 2.5 ? 'swing' : '';
+        if (kind) {
+          const from = Math.max(0, MOVES[kind].at - (slide.takes ?? BURST.takes) * (1 - slide.t) - FLOW.land);
+          begin(kind, { t: from, was: from, carry: true });
+          return;
+        }
+      }
     } else if (k === 'grab') {
       if (past(0.25)) say('swing', { p: me.pos, big: 0.5 });
       if (u > 0.24 && u < 0.36) vel.addScaledVector(f, 20 * dt);
@@ -2095,10 +2117,12 @@ function createShikigami({ air, world, ruin, fx, fire, scene, camera, walker, en
       const T = target();
       if (u < 0.45 && !act.went) blinkK = Math.max(blinkK, smooth(u, 0, 0.4));
       if (past(0.45) && T) { const to = about(T, 3.5 + Math.random()); if (to) flit(to, T); act.went = true; }
-      if (u >= 0.98 && T && act.went && !act.struck) {
+      if (u >= (FLOW.blink ? FLOW.blinkAt : 0.98) && T && act.went && !act.struck) {
         act.struck = true;
         const pick = ['swing', 'backhand', 'chop', 'whirl'][Math.floor(Math.random() * 4)];
-        begin(pick, { second: true, n: 1, tempo: quicken(1), t: (START[pick] ?? 0) * ACTS[pick].dur, was: (START[pick] ?? 0) * ACTS[pick].dur });
+        // (begun from where a string's blow is; or, striking as he comes out, from so far through it that it lands `blinkHit` after)
+        const from = Math.max((START[pick] ?? 0) * ACTS[pick].dur, FLOW.blink ? (MOVES[pick]?.at ?? 0) - FLOW.blinkHit : 0);
+        begin(pick, { second: true, n: 1, tempo: quicken(1), t: from, was: from });
         return;
       }
     } else if (k === 'flip') {
@@ -3113,9 +3137,15 @@ function createShikigami({ air, world, ruin, fx, fire, scene, camera, walker, en
       // he faces what he is after (or the way he goes, when it is not in front of him)
       const goal = Math.atan2(dx, dz), facing = want.lengthSq() > 0.01 && Math.abs(wrap(Math.atan2(want.x, want.z) - goal)) > 0.6 ? Math.atan2(want.x, want.z) : goal;
       yaw += wrap((wantSp > 0 ? facing : goal) - yaw) * Math.min(1, dt * (mind.mending ? 0.8 : mind.relentless ? 4.2 : 2.4));
-    } else if (act && T && (act.t / act.dur) < (ACTS[act.kind]?.track ?? 0)) {
+    } else if (act && T) {
       // (until the moment he commits to it, he turns after whoever he is striking at)
-      yaw += wrap(Math.atan2(T.p.x - me.pos.x, T.p.z - me.pos.z) - yaw) * Math.min(1, dt * 4.5);
+      if ((act.t / act.dur) < (ACTS[act.kind]?.track ?? 0)) yaw += wrap(Math.atan2(T.p.x - me.pos.x, T.p.z - me.pos.z) - yaw) * Math.min(1, dt * 4.5);
+      // (and as he draws back for a first blow he comes on at his walk, and does not stand to strike: FLOW)
+      if (FLOW.stride && STRIKES.has(act.kind) && act.kind !== 'lunge' && !act.second && !act.carry && !slide.on && !air2 && !stillChain && phase !== 'fall' && phase !== 'depart' && act.t < (MOVES[act.kind]?.at ?? 0) - 0.04
+        && Math.hypot(T.p.x - me.pos.x, T.p.z - me.pos.z) > FLOW.strideTo && !mind.mending) {
+        steer(T.p, want);
+        wantSp = (march.on ? MARCH.speed : WALK * status.pace * (mind.relentless ? 1.85 : 1));
+      }
     }
     // tamed, with nothing to do: at their side, a little behind, facing the way they face
     if (phase === 'ally' && !order && !entities.nearest(me, 140)) {
@@ -3290,6 +3320,8 @@ function createShikigami({ air, world, ruin, fx, fire, scene, camera, walker, en
       P.chest[1] += 20 * k * (0.5 - s2);
     }
     if (mode === 'kneel' || P.kneel > 0) kneelPose(P, mode === 'kneel' ? 1 : P.kneel);
+    // (a blow begun in a dash: all of him thrown forward under it, the less as he arrives)
+    if (slide.on && !slide.light && act?.carry) { const g = 1 - slide.t; P.spine[0] += 16 * g; P.hips[1] -= 0.14 * g; P.neck[0] -= 10 * g; }
     const L = left(V()), F = fwd(V());
     if (slide.on) {
       // (one great stride of it: his left foot thrown out before him, his right driven from behind)
