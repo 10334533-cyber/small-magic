@@ -1615,7 +1615,7 @@ function createShikigami({ air, world, ruin, fx, fire, scene, camera, walker, en
   // « juste un cooldown de 10 secondes », 2026-12-07), until the button is let go (`unward`); then he is gone back at
   // whoever he is against, the same way, and comes out of it striking (his `blink`). (He stood 3.2 m toward whoever was against them and 2.4 to one
   // side, for 8 s, walking after them: `aside`, and `WARD_AIMS` false, give that back.)
-  const WARD = { long: Infinity, held: 2.5, grip: 40, post: 4.6, aside: 0, near: 9, again: 5.5, glide: 26, turn: 12 }, WARD_AIMS = true;
+  const WARD = { long: Infinity, held: 2.5, grip: 40, high: 1.2, under: 1.6, rise: 30, post: 4.6, aside: 0, near: 9, again: 5.5, glide: 26, turn: 12 }, WARD_AIMS = true;
   // A hold meant for them (« et c'est quoi les interactions avec les grabs des boss, quand on se protege avec mahoraga, faut que ça soit lui qui se prenne l'attaque et que le joueur perde la garde et que le sort par en cooldown » (2026-12-07)): it closes on him:
   // he stands for them no longer (their guard is gone, and its wait begins: spells.js), he is held by whoever
   // reached for them, `held` s (or as long as he would be held by it anyway, if that is less), and takes a blow of
@@ -1623,13 +1623,19 @@ function createShikigami({ air, world, ruin, fx, fire, scene, camera, walker, en
   const HELD_AS = { Lize: 'ash', Gilgamesh: 'chain', Ansel: 'briar', Carmilla: 'blood', Mahoraga: 'impact' };
   let wardFor = 0, wardRest = 0, wardTook = 0, wardSide = 1, wardYaw = 0, heldFor = 0, wardHeld = 0;
   const wardP = V(), wardFace = V(), wardTo = V(), WARD_ROUND = [0, 0.9, -0.9, 1.8, -1.8, Math.PI], wardO = V(), wardD = V();
-  let wardsWas = false;
+  // (`wardHigh`: whoever plays is off the ground; `wardUp`: he is hung in the air for them, his feet at `rootY`)
+  let wardsWas = false, wardHigh = false, wardUp = false;
   /** Where he stands for them now, and what he faces from there. */
   function wardPost() {
     const f = walker.feet, foe = WARD_AIMS ? null : entities.nearest(player, 80);
     let dx = Math.sin(walker.yaw), dz = Math.cos(walker.yaw);
     if (foe) { const x = foe.pos.x - f.x, z = foe.pos.z - f.z, d = Math.hypot(x, z); if (d > 0.5) { dx = x / d; dz = z / d; } }
     wardYaw = Math.atan2(dx, dz);
+    // (whoever plays off the ground, leapt, thrown, or carried up: he stands for them in the air, before them still,
+    // his feet `under` m below theirs so that his chest is before them: « fais en sorte que la protection marche meme
+    // dans les airs », 2026-12-07. His place was found on the ground only, and a place more than 3 m under them was
+    // refused as a bank is: so that with them in the air he stayed where he was and they went out from behind him.)
+    wardHigh = f.y - ground(f.x, f.z) > WARD.high;
     // (nearer them where what is built stands in his place, or water, or a bank, or the meadow ends; and where no place
     // before them will do, as when they face a wall, round to one side of them, and so on round; failing all, where he is)
     let found = false;
@@ -1637,7 +1643,8 @@ function createShikigami({ air, world, ruin, fx, fire, scene, camera, walker, en
       const c = Math.cos(WARD_ROUND[k]), n = Math.sin(WARD_ROUND[k]), ax = dx * c + dz * n, az = dz * c - dx * n;
       for (const far of [WARD.post, WARD.post * 0.66, WARD.post * 0.4]) {
         wardP.set(f.x + ax * far + az * WARD.aside * wardSide, 0, f.z + az * far - ax * WARD.aside * wardSide); wardP.y = ground(wardP.x, wardP.z);
-        if (Math.hypot(wardP.x - world.home[0], wardP.z - world.home[1]) < world.edge - 2 && wardP.y > (world.water ?? -1e9) + 0.05 && Math.abs(wardP.y - f.y) < 3 && !(ruin?.touches(tmp3.set(wardP.x, wardP.y + 2, wardP.z), 1.4))
+        const at = wardHigh ? Math.max(wardP.y, f.y - WARD.under) : wardP.y;
+        if (Math.hypot(wardP.x - world.home[0], wardP.z - world.home[1]) < world.edge - 2 && (wardHigh || (wardP.y > (world.water ?? -1e9) + 0.05 && Math.abs(wardP.y - f.y) < 3)) && !(ruin?.touches(tmp3.set(wardP.x, at + 2, wardP.z), 1.4))
           // (nor with anything built between them and it: past a wall they faced he stood inside the house)
           && (ruin?.ray?.(wardO.set(f.x, f.y + 1.5, f.z), wardD.set(ax, 0, az), far + 1.2) ?? null) === null) { found = true; break; }
       }
@@ -1645,22 +1652,36 @@ function createShikigami({ air, world, ruin, fx, fire, scene, camera, walker, en
     if (!found) wardP.copy(me.pos);
     wardFace.set(f.x + dx * 40, 0, f.z + dz * 40);
   }
+  /** How high his feet are to be now, where he is: on the ground, or `under` m below theirs while they are off it. */
+  const wardLevel = () => { const gy = ground(me.pos.x, me.pos.z); return wardHigh ? Math.max(gy, walker.feet.y - WARD.under) : gy; };
   /** He is gone to his place before them, as he goes in his second phase. */
   function wardGo() {
-    if (Math.hypot(wardP.x - me.pos.x, wardP.z - me.pos.z) > 1.2) { air2 = null; aloft = false; slide.on = false; flit(wardP, { p: wardFace }, true); yaw = wardYaw; }
+    if (Math.hypot(wardP.x - me.pos.x, wardP.z - me.pos.z) > 1.2) {
+      air2 = null; aloft = false; slide.on = false; flit(wardP, { p: wardFace }, true); yaw = wardYaw;
+      // (and up to them at once, where they are off the ground)
+      if (wardHigh) { rootY = wardLevel(); wardUp = rootY - ground(me.pos.x, me.pos.z) > 0.4; }
+    }
     wardRest = 0.3;
+  }
+  /** Hung in the air for them and standing for them no longer: he comes down. */
+  function wardDown() {
+    if (!wardUp) return;
+    wardUp = false;
+    if (!air2 && !seizedBy && rootY - ground(me.pos.x, me.pos.z) > 0.5) fallFrom();
   }
   /** It is over: his arms come down; and if he is let go from it (not brought down, nor they), he is gone back at whoever he is against. */
   function wardEnd(back) {
     wardFor = 0; vel.set(0, 0, 0);
     if (act?.kind === 'guard' && act.ward) act = null;
-    if (!back || phase !== 'ally' || !me.alive || seizedBy || sundered.on || clutched || air2) return;
-    const T = target();
-    // (his blink, begun at the moment he goes: there, and out of it striking)
+    const T = back && phase === 'ally' && me.alive && !seizedBy && !sundered.on && !clutched && !air2 ? target() : null;
+    // (his blink, begun at the moment he goes: there, and out of it striking. From the air he goes straight from where
+    // he hangs: `wardUp` is kept until he is gone, `wardFrame`)
     if (T?.e) begin('blink', { t: 0.16, was: 0.16, clear: true });
+    else wardDown();
   }
   function wardFrame(dt) {
-    if (wardFor <= 0) return;
+    // (hung in the air, his standing for them over: down, once his going back at his foe has taken him from there, or at once if there is none)
+    if (wardFor <= 0) { if (wardUp && !(act?.kind === 'blink' && !act.went)) wardDown(); return; }
     wardFor -= dt;
     if (phase !== 'ally' || !me.alive || player.felled) { wardEnd(false); return; }
     if (wardFor <= 0) { wardEnd(true); return; }
@@ -1672,6 +1693,11 @@ function createShikigami({ air, world, ruin, fx, fire, scene, camera, walker, en
     if (!act && !air2) begin('guard', { dur: 99, ward: true });
     // (he faces out the way they look: what he is set against is what they are looking at)
     if (act?.kind === 'guard') yaw += wrap(wardYaw - yaw) * Math.min(1, dt * 12);
+    // (and he keeps their height: up with them as they leave the ground, down with them as they come to it)
+    if (!air2) {
+      const gy = ground(me.pos.x, me.pos.z), to = wardLevel();
+      if (to - gy > 0.4 || wardUp) { if (!wardUp) { wardUp = true; rootY = Math.max(rootY, gy); } rootY += clamp(to - rootY, -WARD.rise * dt, WARD.rise * dt); if (rootY <= gy + 0.05 && to <= gy + 0.05) { wardUp = false; rootY = gy; } }
+    }
   }
   // (another that he has in his left hand, lifted before his face: Sister Lize, who is where his hand is the while; and
   // which of the things he does are a blow that can be met)
@@ -1917,7 +1943,7 @@ function createShikigami({ air, world, ruin, fx, fire, scene, camera, walker, en
     slain = others(h); ashen = Boolean(h?.ashen);
     // (theirs from this moment, and kept at once: whoever leaves while he is still falling has brought him down all the same)
     if (wild && !ashen && (!slain || tookYours >= tookOthers)) { won = !kept.tamed; kept.tamed = true; kept.ritual = false; keep(); }
-    life = 0; act = null; air2 = null; slide.on = false; letGo(); dropJuggle(); notch = 0; wardFor = 0;
+    life = 0; act = null; air2 = null; slide.on = false; letGo(); dropJuggle(); notch = 0; wardFor = 0; wardUp = false;
     phase = 'fall'; t = 0; beats.clear();
     // (the wheel will not turn for this: he stays as broken as he is)
     mending = false; damShown = damTo = 1; burnLess = woundLess = 0;
@@ -3759,9 +3785,9 @@ function createShikigami({ air, world, ruin, fx, fire, scene, camera, walker, en
     } else if (act?.kind === 'whirl' && act.t / act.dur > 0.34 && act.t / act.dur < 0.72) {
       // (round on himself: his feet go round with him, the one he turns on set, the other skimming the ground)
       for (const f of feet) { f.at.copy(me.pos).addScaledVector(L, f.k * 0.17 * S).addScaledVector(F, f.k * 0.1 * S); f.at.y = ground(f.at.x, f.at.z) + (f.k < 0 ? 0.12 : 0); f.t = 1; f.pitch = f.k < 0 ? 12 : 0; }
-    } else if (!air2 && !aloft) stepFeet(dt, Math.hypot(vel.x, vel.z) > 4);
+    } else if (!air2 && !aloft && !wardUp) stepFeet(dt, Math.hypot(vel.x, vel.z) > 4);
     // the ground he stands on: between his feet, unless he is in the air
-    const up = Boolean(air2) || aloft;
+    const up = Boolean(air2) || aloft || wardUp;
     const gy = up ? rootY : Math.min(feet[0].at.y, feet[1].at.y) * 0.65 + Math.max(feet[0].at.y, feet[1].at.y) * 0.35;
     if (!up) rootY += (gy - rootY) * Math.min(1, dt * 14);
     me.pos.y = up ? rootY : ground(me.pos.x, me.pos.z);
@@ -3962,7 +3988,7 @@ function createShikigami({ air, world, ruin, fx, fire, scene, camera, walker, en
     for (const f of feet) { f.at.copy(p).addScaledVector(left(V()), f.k * 0.16 * S); f.at.y = ground(f.at.x, f.at.z); f.t = 1; }
     life = LIFE; lifeShown = LIFE; fury = 1; burn = rime = wound = heal = hit = 0; pullK = wringK = squash = squashV = squashHold = moss = 0; gone = 0; adaptPow = 0; adaptBand = 2;
     unbroken();
-    adapt.clear(); wheelAngle = wheelWant = wheelSpin = 0; status.chill = status.burning = 0; wardFor = 0; linkK = 0;
+    adapt.clear(); wheelAngle = wheelWant = wheelSpin = 0; status.chill = status.burning = 0; wardFor = 0; wardUp = false; linkK = 0;
     watch.purpleWas = 'idle';
     mind.clear(mode !== 'wild'); notch = 0; settle = 0; swat = 9; prey = null; preyOther = 0; slide.on = false; letGo();
     for (const f of feet) f.pitch = 0;
@@ -4063,7 +4089,7 @@ function createShikigami({ air, world, ruin, fx, fire, scene, camera, walker, en
       if (phase === 'ally') {
         if (down && !pressed) { pressed = true; holdFor = 0; }
         if (down) holdFor += realDt;
-        if (pressed && down && holdFor > 1.1) { pressed = false; wardFor = 0; phase = 'dismiss'; t = 0; act = null; air2 = null; slide.on = false; letGo(); order = null; me.alive = false; entities.remove(me); say('depart', { p: me.pos }); return; }
+        if (pressed && down && holdFor > 1.1) { pressed = false; wardFor = 0; wardUp = false; phase = 'dismiss'; t = 0; act = null; air2 = null; slide.on = false; letGo(); order = null; me.alive = false; entities.remove(me); say('depart', { p: me.pos }); return; }
         if (pressed && !down) {
           pressed = false;
           if (holdFor < 0.5 && aim) { order = { p: aim.clone(), at: realClock }; act = null; say('order', { p: aim }); }
@@ -4176,7 +4202,7 @@ function createShikigami({ air, world, ruin, fx, fire, scene, camera, walker, en
     clear() {
       me.alive = false; entities.remove(me);
       if (phase === 'idle' && !pool.visible) return;
-      phase = 'idle'; t = 0; act = null; air2 = null; order = null; wardFor = 0;
+      phase = 'idle'; t = 0; act = null; air2 = null; order = null; wardFor = 0; wardUp = false;
       me.alive = false; entities.remove(me);
       unsunder(); dropJuggle(); aloft = false; spiked.who = null; for (const w of waves) { w.on = false; w.m.visible = false; } ghostsOff();
       erase.on = false; erase.all = false; erase.R = 0; blueFor = 0; blueWas = false; blueTorn = 0;
