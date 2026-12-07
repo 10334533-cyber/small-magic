@@ -162,10 +162,12 @@ export const CHANT_DUCK = 0;
 //   level   how loud each is played (the files are all brought to -16 LUFS, as the title's pieces are, and played 14 dB down: their peaks then sit 6 dB or more under Carmilla's `land` and the bangs of the rest, read from a render)
 export const BOSS_TRACKS = {
   mahoraga: { file: 'boss-mahoraga.ogg', level: 0.19, length: 240.02 },
-  lize: { file: 'boss-lize.ogg', level: 0.19, length: 265.53 },
+  // (hers since 2026-12-07 is "Light of the Holy Choir": « met moi cette musique pour le combat de lize », the file he named in his Downloads)
+  lize: { file: 'boss-lize.ogg', level: 0.19, length: 303.02 },
   king: { file: 'boss-king.ogg', level: 0.19, length: 247.70 },
   briar: { file: 'boss-briar.ogg', level: 0.19, length: 262.03 },
-  carmilla: { file: 'boss-carmilla.ogg', level: 0.19, length: 252.10 },
+  // (hers since 2026-12-07 is "Marie Antoinette's Court": « et marie antoinette's court pour carmilla »)
+  carmilla: { file: 'boss-carmilla.ogg', level: 0.19, length: 480.00 },
 };
 
 export function createBossMusic({ base = 'music/', tracks = BOSS_TRACKS, into = 1.5, out = 2, seam = 6 } = {}) {
