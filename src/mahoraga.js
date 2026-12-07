@@ -1611,10 +1611,11 @@ function createShikigami({ air, world, ruin, fx, fire, scene, camera, walker, en
   // (`flit`: shadows of him left all the way between), his arms across him, facing out the way they look; as they
   // turn their look he keeps that place, going round them to it and never through them (`turn`, a second; nearer or
   // further at `glide` m a second; gone there anew if they have left him `again` m behind); and while he is within `near` m of them, what would have struck them strikes him (`shield`). For `long` s
-  // at the most, or until the button is let go (`unward`); then he is gone back at whoever he is against, the same
-  // way, and comes out of it striking (his `blink`). (He stood 3.2 m toward whoever was against them and 2.4 to one
+  // at the most as first asked, and now with no end of its own (`long`: « au lieu de 3 secondes, enleve la limite »,
+  // « juste un cooldown de 10 secondes », 2026-12-07), until the button is let go (`unward`); then he is gone back at
+  // whoever he is against, the same way, and comes out of it striking (his `blink`). (He stood 3.2 m toward whoever was against them and 2.4 to one
   // side, for 8 s, walking after them: `aside`, and `WARD_AIMS` false, give that back.)
-  const WARD = { long: 3, post: 4.6, aside: 0, near: 9, again: 5.5, glide: 26, turn: 12 }, WARD_AIMS = true;
+  const WARD = { long: Infinity, post: 4.6, aside: 0, near: 9, again: 5.5, glide: 26, turn: 12 }, WARD_AIMS = true;
   let wardFor = 0, wardRest = 0, wardTook = 0, wardSide = 1, wardYaw = 0;
   const wardP = V(), wardFace = V(), wardTo = V(), WARD_ROUND = [0, 0.9, -0.9, 1.8, -1.8, Math.PI], wardO = V(), wardD = V();
   let wardsWas = false;

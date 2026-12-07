@@ -819,7 +819,7 @@ Object.assign(WORDS, {
   'Click: you carry his wheel. Boss damage to Mahoraga goes to you instead, and he adapts to it.': 'Clic: llevas su rueda. El daño de los jefes a Mahoraga pasa a ti, y él se adapta a ese daño.',
   'A blow that would kill him in one hit costs you half your life. Anything else costs you the same share of your life as it would have cost him.': 'Un golpe que lo mataría de una vez te cuesta la mitad de tu vida. Cualquier otro te cuesta la misma parte de tu vida que le habría costado a él.',
   'Click again to give the wheel back. It also drops if you are knocked down.': 'Haz clic otra vez para devolver la rueda. También se suelta si te derriban.',
-  'Hold the right button: Mahoraga dashes in front of where you aim and takes every hit meant for you, for up to 3 seconds.': 'Mantén el botón derecho: Mahoraga se lanza delante de donde apuntas y recibe todos los golpes dirigidos a ti, durante 3 segundos como máximo.',
+  'Hold the right button: Mahoraga dashes in front of where you aim and takes every hit meant for you, for as long as you hold it.': 'Mantén el botón derecho: Mahoraga se lanza delante de donde apuntas y recibe todos los golpes dirigidos a ti mientras lo mantengas.',
   'Turn your view to move him. Let go, and he dashes back at your enemy.': 'Gira la vista para moverlo. Suelta, y se lanza de nuevo contra tu enemigo.',
   'Defeat Mahoraga first: this spell needs him at your side': 'Derrota primero a Mahoraga: este hechizo lo necesita a tu lado',
   'Call Mahoraga to your side first': 'Llama primero a Mahoraga a tu lado',

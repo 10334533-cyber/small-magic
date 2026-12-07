@@ -64,7 +64,7 @@ export const SPELLS = [
   { key: 'doom', name: 'Doom', colour: '#e8262a', pour: false, sides: 13, art: 'doom', says: 'A red hole opens in the sky over the place you look at. While you hold it, it pulls up everything under it: buildings, and whoever you are fighting. Let go, and it shuts and throws it all back down.', cast: 'Hold to keep it open, let go to shut it', does: ['Hold: a red hole opens in the sky and pulls up everything under it, enemies included.', 'Let go: it shuts and throws everything back down.'] },
   // (Mahoraga's wheel carried for him, and he called as their protector: burden.js. Once he is theirs it has a key of its
   // own, the one after his)
-  { key: 'burden', name: 'Shared Burden', colour: '#f1d9a4', pour: false, sides: 8, art: false, says: 'You carry Mahoraga\'s wheel for him. While you do, every hit a boss lands on him hurts you instead, and he still learns from it. A blow that would kill him outright costs you half your life. Once he has adapted to it, he can take it himself.', cast: 'Click to carry his wheel, click again to give it back; hold the other button and he guards where you aim', does: ['Click: you carry his wheel. Boss damage to Mahoraga goes to you instead, and he adapts to it.', 'A blow that would kill him in one hit costs you half your life. Anything else costs you the same share of your life as it would have cost him.', 'Click again to give the wheel back. It also drops if you are knocked down.', 'Hold the right button: Mahoraga dashes in front of where you aim and takes every hit meant for you, for up to 3 seconds.', 'Turn your view to move him. Let go, and he dashes back at your enemy.'] },
+  { key: 'burden', name: 'Shared Burden', colour: '#f1d9a4', pour: false, sides: 8, art: false, says: 'You carry Mahoraga\'s wheel for him. While you do, every hit a boss lands on him hurts you instead, and he still learns from it. A blow that would kill him outright costs you half your life. Once he has adapted to it, he can take it himself.', cast: 'Click to carry his wheel, click again to give it back; hold the other button and he guards where you aim', does: ['Click: you carry his wheel. Boss damage to Mahoraga goes to you instead, and he adapts to it.', 'A blow that would kill him in one hit costs you half your life. Anything else costs you the same share of your life as it would have cost him.', 'Click again to give the wheel back. It also drops if you are knocked down.', 'Hold the right button: Mahoraga dashes in front of where you aim and takes every hit meant for you, for as long as you hold it.', 'Turn your view to move him. Let go, and he dashes back at your enemy.'] },
   { key: 'colossus', name: 'Colossus', colour: '#ffd27a', pour: false, sides: 10, sandbox: true },
 ].filter((s) => s.key !== 'colossus' || COLOSSUS);
 /**
@@ -90,7 +90,7 @@ let burdenSign = /^fr/i.test(globalThis.navigator?.language ?? '') ? ')' : /^de/
 export const burdenKey = () => burdenSign;
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 /** How long each waits after it is cast (s): by how much it takes. Zoltraak's shots two seconds; the great ones twenty. */
-export const COOL = { slash: 0.7, sky: 5, skybreak: 4, zoltraak: 2, great: 20, cleave: 4, grid: 6, barrier: 4, sphere: 7, domain: 20, purple: 20, time: 15, earth: 6, blue: 9, bluestep: 2, red: 3, redshot: 7, wind: 2, fire: 2, doom: 20, explosion: 8, singularity: 8, tornado: 8, zenith: 15, burden: 6, ward: 8 };
+export const COOL = { slash: 0.7, sky: 5, skybreak: 4, zoltraak: 2, great: 20, cleave: 4, grid: 6, barrier: 4, sphere: 7, domain: 20, purple: 20, time: 15, earth: 6, blue: 9, bluestep: 2, red: 3, redshot: 7, wind: 2, fire: 2, doom: 20, explosion: 8, singularity: 8, tornado: 8, zenith: 15, burden: 6, ward: 10 };
 /** What a spell has to wait, said for whoever reads its page or takes it in hand: its own wait, and its other button's. */
 const OTHER = { barrier: 'sphere', sky: 'skybreak', zoltraak: 'great', burden: 'ward' };
 for (const s of SPELLS) if (COOL[s.key]) s.wait = `Cooldown ${COOL[s.key]} s${OTHER[s.key] ? ` \u00b7 right button ${COOL[OTHER[s.key]]} s` : ''}`;
@@ -462,7 +462,7 @@ export function createSpells({ carmilla = null, briar = null, king = null, lize 
         hold = 0;
       } else if (spell.key === 'burden' && burden) {
         // Shared Burden: a press takes up Mahoraga's wheel, and a press lays it down; the other button, held, has him stand
-        // before their look as their protector, for as long as it is held or until his time is up (burden.js). The wheel
+        // before their look as their protector, for as long as it is held (burden.js). The wheel
         // is not laid down for another spell being taken in hand; the protector is let go.
         if (down && !downWas) { if (burden.on) burden.end(); else if (burden.begin()) kick = 0.5; }
         if (altNow && !altWas && burden.ward()) kick = 0.6;

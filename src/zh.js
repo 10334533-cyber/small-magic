@@ -436,7 +436,7 @@ Object.assign(WORDS, {
   'Click: you carry his wheel. Boss damage to Mahoraga goes to you instead, and he adapts to it.': '点击：你背起他的法轮。首领对魔虚罗造成的伤害改由你承受，他也随之适应。',
   'A blow that would kill him in one hit costs you half your life. Anything else costs you the same share of your life as it would have cost him.': '本会将他一击毙命的攻击，要你付出一半生命。其余攻击，他本会失去多少比例的生命，你就失去多少比例。',
   'Click again to give the wheel back. It also drops if you are knocked down.': '再点一次归还法轮。你被击倒时，法轮也会脱手。',
-  'Hold the right button: Mahoraga dashes in front of where you aim and takes every hit meant for you, for up to 3 seconds.': '按住右键：魔虚罗冲到你瞄准的方向前方，替你挡下所有冲你来的攻击，最长 3 秒。',
+  'Hold the right button: Mahoraga dashes in front of where you aim and takes every hit meant for you, for as long as you hold it.': '按住右键：魔虚罗冲到你瞄准的方向前方，只要你按住不放，他就替你挡下所有冲你来的攻击。',
   'Turn your view to move him. Let go, and he dashes back at your enemy.': '转动视角即可移动他。松开后，他会冲回去攻击你的敌人。',
   'Defeat Mahoraga first: this spell needs him at your side': '先击败魔虚罗：此术需要他在你身边',
   'Call Mahoraga to your side first': '先把魔虚罗召到身边',

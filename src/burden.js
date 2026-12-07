@@ -20,12 +20,13 @@
 //
 //   The protector (the other button, held): he is before them at once, out along their look, as the ward of
 //   Defensive Magic stands before them, his arms across him, and keeps that place as their look turns; and for as long
-//   as it is held, three seconds at the most, what would have struck them strikes him (mahoraga.js `ward`, `shield`;
+//   as it is held, what would have struck them strikes him (mahoraga.js `ward`, `shield`;
 //   entities.js `ward`): none of it theirs, all of it his, as a thing done to him, and learned as he learns any. Let
 //   go, he is gone back at whoever he is against. He goes both ways as he goes in his second phase. Asked for: « mahoraga
 //   doit se mettre devant le curseur, à la manière du sort de protection, possibilité de tourner la souris pour changer
 //   l'angle, la durée 3 secondes max, puis il redash sur l'ennemi, dash de la deuxieme phase pour les deux phases de
-//   la protection » (2026-12-07).
+//   la protection », and then, of its three seconds, « au lieu de 3 secondes, enleve la limite », « juste un cooldown de
+//   10 secondes » (2026-12-07).
 //
 // Nothing of this is the eye's: no shake, no light over the view, no eye taken. What is seen is the two wheels, his
 // lit and larger over him, theirs over them turning as his turns, and motes of its gold going from theirs to his each
