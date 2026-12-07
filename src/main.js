@@ -89,6 +89,13 @@ const q = new URLSearchParams(location.search);
 const phone = (navigator.maxTouchPoints ?? 0) > 0 && Boolean(globalThis.matchMedia?.('(pointer: coarse)').matches) && !globalThis.matchMedia?.('(any-pointer: fine)').matches;
 const grade = (() => { let kept = {}, found = null; try { kept = JSON.parse(localStorage.getItem('small-magic.settings') ?? '{}'); found = localStorage.getItem('small-magic.grade'); } catch { /* nothing kept */ } return qualityOf(q, kept.quality ?? 'auto', found ?? (phone ? 'low' : null)); })();
 const capture = q.has('capture'), testing = q.has('patch-test');
+// How many points of picture to a point of the page. A phone's page is a third of its screen each way (three of the
+// screen's points to one of the page's), so that the measure's own count, made for a PC's screen, drew a sixteenth of
+// what the phone can show, and he said so: « aussi le fait que le jeu soit flou c'est bizarre, en low » (2026-12-07;
+// his film had 601 by 288 on a screen some 2500 wide). There a measure may ask for `PHONE_RATIO` of the page's points
+// at the least, before its own share of them is taken: 1.5, and at the low measure 1.125 (954 by 441 on his).
+const PHONE_RATIO = 1.5;
+const pixelRatio = () => Math.min(devicePixelRatio, phone ? Math.max(grade.ratio, PHONE_RATIO) : grade.ratio) * grade.scale;
 // ?dev: what is there for making the game, kept from players: the rule sets (a Rules page, the keys 5 to 0 and their name
 // under the round), the rival calmed or stilled with T, and Settings' menu sounds and looking about.
 const dev = q.has('dev');
@@ -129,7 +136,7 @@ addEventListener('unhandledrejection', failed);
 const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });
 // (Mahoraga cut in two is drawn as two halves of him, each cut off where the cut went: mahoraga.js)
 renderer.localClippingEnabled = true;
-renderer.setPixelRatio(capture ? 1 : Math.min(devicePixelRatio, grade.ratio) * grade.scale);
+renderer.setPixelRatio(capture ? 1 : pixelRatio());
 renderer.setSize(innerWidth, innerHeight);
 renderer.autoClear = false;
 // A browser with its hardware acceleration off draws on the processor: a frame takes seconds, and loading minutes.
@@ -214,7 +221,7 @@ const post = createPage(renderer, grade.samples);
 function regrade(name) {
   if (grade.name === name) return;
   Object.assign(grade, gradeNamed(name));
-  renderer.setPixelRatio(capture ? 1 : Math.min(devicePixelRatio, grade.ratio) * grade.scale);
+  renderer.setPixelRatio(capture ? 1 : pixelRatio());
   post.samples = grade.samples; world.less(grade);
   renderer.shadowMap.autoUpdate = grade.shadowEvery <= 1; shadowIn = 0; renderer.shadowMap.needsUpdate = true;
   fitView();
@@ -1225,6 +1232,10 @@ scene.updateMatrixWorld = function (force) {
 const perf = capture ? null : createPerf({ renderer, lines: () => [
   `quality ${grade.name}${grade.auto ? ' (auto)' : ''}   pixel ratio ${renderer.getPixelRatio().toFixed(2)}   shadows ${grade.shadow}`,
   `${PLACE}   ${MODE}${MODE === 'boss' && BOSS ? ' ' + BOSS : ''}   physics ${ruin ? (ruin.asleep ? 'asleep' : 'awake') : 'none'}   memory ${performance.memory ? Math.round(performance.memory.usedJSHeapSize / 1048576) + ' MB' : 'n/a'}`,
+  // (what the physics, which the card works as well as the picture, costs it: the card's time for one step, how many
+  // passes and steps a second it is down to, how much of a frame it may take, how far the world is slowed for it, and
+  // how many pieces are live)
+  ...(ruin ? [(() => { const c = ruin.card, m = ruin.memory; return `physics step ${c.step.toFixed(1)} ms   ${c.passes} passes ${Math.round(1 / c.every)}/s   share ${c.share.toFixed(2)}   slowed ${Math.round(c.behind * 100)}%   live ${m.live}`; })()] : []),
   `${NAME} ${release.version}`,
   `drawn by ${(cards?.drawn || tidyCard(cardName) || 'a card the browser will not name').slice(0, 56)}${cards?.builtIn ? ' (built-in)' : ''}`,
   ...(cards?.unused ? [`a faster card is unused: ${cards.fast.name}`] : []),
@@ -2022,11 +2033,13 @@ if (!capture) {
   // (with a pad plugged in, they are told it can begin the game too)
   addEventListener('gamepadconnected', () => { if (!testing) begin.textContent = 'Click, or press any button, to begin'; });
   // Patch may ask for less to be drawn on a PC that struggles: it lowers the pixel ratio the page sees, so the view is fitted again
-  window.patch?.addEventListener?.('qualitychange', () => { renderer.setPixelRatio(Math.min(devicePixelRatio, grade.ratio) * grade.scale); fitView(); });
+  window.patch?.addEventListener?.('qualitychange', () => { renderer.setPixelRatio(pixelRatio()); fitView(); });
   // ready: the bar is full, and they are asked to begin
   ready = true;
   bar?.style.setProperty('--p', 1);
   loading?.remove();
+  // (a phone: it is begun by a finger, and says so before one has been set down)
+  if (phone && begin) begin.textContent = 'Tap to begin';
   if (begin) begin.hidden = titleOn;
   // (the sandbox, as it was chosen on the way in: the target dummy that counts every blow; or the rival; or neither,
   // and the one to be fought, who is called once it is begun)

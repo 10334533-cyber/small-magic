@@ -129,8 +129,10 @@ export function createTouch() {
     #touch .pick .o.no { align-self: flex-end; min-height: 11vh; width: 11vh; padding: 0; justify-content: center; border-radius: 50%; background: rgba(17, 12, 34, 0.6); }
     #touch .pick .o.no svg { position: static; inset: auto; width: 46%; height: 46%; fill: none; stroke: #f6ead0; stroke-width: 2.4; stroke-linecap: round; filter: none; pointer-events: none; }
     body.touch #hint, body.touch #reset-tip, body.touch #grab, body.touch #book-tip, body.touch #cut-tip { display: none !important; }
-    /* (the bar's own row is not shown: its spells are the buttons; the name of the one in hand stays where it was) */
-    body.touch #spells .row { visibility: hidden; }
+    /* (the bar's own row is not shown: its spells are the buttons, and the one in hand is on the cast; its name would stand under them) */
+    body.touch #spells .row, body.touch #spells .name { visibility: hidden; }
+    /* (what the game costs, when it is asked for: at the left, clear of the buttons) */
+    body.touch #perf { right: auto !important; left: calc(1.2vh + env(safe-area-inset-left, 0px)) !important; top: 30vh !important; font-size: 10px !important; padding: 5px 7px !important; pointer-events: none; }
     /* (what is written of the spell in hand: at the top left, clear of the thumbs) */
     body.touch #spells .side { left: calc(50% - 50vw + 3vh + env(safe-area-inset-left, 0px)); bottom: auto; top: calc(100% - 100vh + 6.4vh); width: min(74vh, 40vw); }
     /* (what the dummy has taken: under the top's middle, clear of the fan) */

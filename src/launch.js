@@ -42,17 +42,32 @@ const TIPS = [
   'P or Esc pauses the game and opens the settings.',
   'Buildings, trees and the ground itself can be destroyed.',
 ];
+// (on a phone, played by its screen alone, what is said is what a thumb does: touch.js)
+const TOUCH_TIPS = [
+  'Touch a spell to cast it. Keep your thumb on it to hold the spell.',
+  'The book shows your next three spells. Hold it to open the spell book and change them.',
+  'To fly, keep your thumb on the jump button.',
+  'Push the stick past its edge to sprint.',
+  'Drag anywhere on the right to look around. The target button locks your view on an enemy.',
+  'The button with a 2 is the second cast of the spell in your hand.',
+  'Domain Expansion: touch it, then choose which domain opens.',
+  'Mahoraga adapts to every attack he survives. Change spell when his wheel turns.',
+  'Defeat Mahoraga once and he fights at your side.',
+  'Buildings, trees and the ground itself can be destroyed.',
+];
+const PHONE = (navigator.maxTouchPoints ?? 0) > 0 && Boolean(globalThis.matchMedia?.('(pointer: coarse)').matches) && !globalThis.matchMedia?.('(any-pointer: fine)').matches;
 /** They begin, in an order of their own each time; one every `TIP_EVERY` s, gone and come by a fade; over when the title is. */
 const TIP_EVERY = 5.5;
 function tips() {
   const el = document.getElementById('tip'), title = document.getElementById('title');
   if (!el || !title) return;
-  const order = TIPS.map((_, i) => i).sort(() => Math.random() - 0.5); let n = 0;
+  const said = PHONE ? TOUCH_TIPS : TIPS;
+  const order = said.map((_, i) => i).sort(() => Math.random() - 0.5); let n = 0;
   const over = () => !title.isConnected || title.hidden || title.classList.contains('gone') || loading?.classList.contains('failed');
   const next = () => {
     if (over()) { clearInterval(timer); el.classList.remove('on'); return; }
     el.classList.remove('on');
-    setTimeout(() => { if (over()) return; el.textContent = TIPS[order[n++ % order.length]]; el.classList.add('on'); }, n ? 450 : 0);
+    setTimeout(() => { if (over()) return; el.textContent = said[order[n++ % order.length]]; el.classList.add('on'); }, n ? 450 : 0);
   };
   const timer = setInterval(next, TIP_EVERY * 1000); next();
 }
