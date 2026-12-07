@@ -2817,9 +2817,12 @@ export function createLize({ air, world, ruin, fx, fire, scene, camera, walker: 
             } else {
               snap = 50; spearSnap = 50; aim(a.dir, 1); trail(dt, 0.05); me.pos.addScaledVector(a.dir, Math.min(70 * dt, Math.max(0, dist - 2.2)));
               if (dist < 2.55 || a.s > 0.2) {
-                player.hold(me); a.ph = 'carry'; a.s = 0; a.flung = false;
-                player.burn?.((last ? 5 : 2.5) * (player.most / 100), me);
-                booms.burst(Tm.clone(), last ? 1.5 : 1.1, last ? PALETTE.pale : PALETTE.warm, 0.15); shake = Math.max(shake, last ? 0.9 : 0.6); white = Math.max(white, last ? 0.15 : 0.06); say('bang', { p: Tm.clone() });
+                // (Mahoraga stood for whoever plays, and her spear's hold closed on him: this pass of it carries no one, and
+                // she goes on to the next; it carried them off unheld, pinned to it all the same)
+                if (!player.hold(me) && player === you && you.stood) { a.n++; a.ph = 'in'; a.s = 0; vanishFx(); }
+                else { a.ph = 'carry'; a.s = 0; a.flung = false; }
+                if (a.ph === 'carry') player.burn?.((last ? 5 : 2.5) * (player.most / 100), me);
+                if (a.ph === 'carry') booms.burst(Tm.clone(), last ? 1.5 : 1.1, last ? PALETTE.pale : PALETTE.warm, 0.15); shake = Math.max(shake, last ? 0.9 : 0.6); white = Math.max(white, last ? 0.15 : 0.06); say('bang', { p: Tm.clone() });
               }
             }
             hoverY = me.pos.y;

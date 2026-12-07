@@ -609,7 +609,7 @@ export function createKing({ air, world, ruin, fx, fire, scene, camera, walker: 
             // (on whoever plays: kept where they stand. On another that can be held: he is taken hold of by them,
             // unless he has learned chains to their end, and then they break on him)
             const P = preyOf(), near = chest.distanceTo(lockP) < 1.7 + (foe === you ? 0 : foe.radius ?? 0), known = foe !== you && learned() >= 4;
-            if (P && near && !P.felled && !P.held && !known && (foe === you || P.hold(me))) { stage = 'held'; ct = 0; bound = HOLD; fresh = foe === you; other = foe === you ? null : P; tick = 0; anchor.copy(foe.pos); sparks(chest, 16, 7, 2); spike(V(chest.x, ground(chest.x, chest.z), chest.z), 9, 0.6, 0.4); flare(1.5); shake = Math.max(shake, 0.5); say('bound', { p: chest.clone() }); }
+            if (P && near && !P.felled && !P.held && !known && (foe === you ? !you.fend?.(me) : P.hold(me))) { stage = 'held'; ct = 0; bound = HOLD; fresh = foe === you; other = foe === you ? null : P; tick = 0; anchor.copy(foe.pos); sparks(chest, 16, 7, 2); spike(V(chest.x, ground(chest.x, chest.z), chest.z), 9, 0.6, 0.4); flare(1.5); shake = Math.max(shake, 0.5); say('bound', { p: chest.clone() }); }
             else { stage = 'back'; ct = 0; sparks(lockP, 8, 6, 2); if (known && near) { say('break', { p: chest.clone() }); sparks(chest, 24, 10, 3); } }
           }
         } else if (stage === 'held') {

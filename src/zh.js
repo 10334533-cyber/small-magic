@@ -438,6 +438,7 @@ Object.assign(WORDS, {
   'Click again to give the wheel back. It also drops if you are knocked down.': '再点一次归还法轮。你被击倒时，法轮也会脱手。',
   'Hold the right button: Mahoraga dashes in front of where you aim and takes every hit meant for you, for as long as you hold it.': '按住右键：魔虚罗冲到你瞄准的方向前方，只要你按住不放，他就替你挡下所有冲你来的攻击。',
   'Turn your view to move him. Let go, and he dashes back at your enemy.': '转动视角即可移动他。松开后，他会冲回去攻击你的敌人。',
+  'A grab aimed at you catches him instead: your guard drops and it goes on cooldown.': '冲你来的抓取会抓住他：你的守护随之解除，法术进入冷却。',
   'Defeat Mahoraga first: this spell needs him at your side': '先击败魔虚罗：此术需要他在你身边',
   'Call Mahoraga to your side first': '先把魔虚罗召到身边',
   'Click: give the wheel back': '点击：归还法轮',

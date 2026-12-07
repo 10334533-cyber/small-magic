@@ -125,8 +125,8 @@ export function createEntities() {
  * them again.
  */
 export function createPlayer({ walker, heard }) {
-  const DOWN = 4.2, SPARED = 2.5, GUARD = 0.6, MOST = 100, MEND_AFTER = 5, MEND = 9;
-  let downFor = 0, spared = 0, struck = 0, felledAt = 0, clock = 0, life = MOST, most = MOST, hurtAt = -99, hits = 0, heldBy = null, boreAt = -99;
+  const DOWN = 4.2, SPARED = 2.5, GUARD = 0.6, MOST = 100, MEND_AFTER = 5, MEND = 9, UNHELD = 1;
+  let downFor = 0, spared = 0, struck = 0, felledAt = 0, clock = 0, life = MOST, most = MOST, hurtAt = -99, hits = 0, heldBy = null, boreAt = -99, unheld = 0;
   // (thrown up off their feet by a blow: by whom, and for how long now; until they are down again)
   const thrown = { on: false, by: null, for: 0 };
   const letGo = () => me.release(heldBy);
@@ -142,11 +142,18 @@ export function createPlayer({ walker, heard }) {
     get thrown() { return thrown.on ? thrown : null; },
     /**
      * One who stands for them (burden.js: Mahoraga, theirs, called before them as their protector): asked of each
-     * thing that would strike or burn them, and where it says it has taken it, nothing of it is theirs. (Not of a hold:
-     * not every boss heeds a hold refused, and one carried them off all the same, unheld.)
+     * thing that would strike, burn or take hold of them, and where it says it has taken it, nothing of it is theirs.
      */
     ward: null,
-    hold(by) { if (downFor > 0 || heldBy || spared > GUARD) return false; heldBy = by; walker.flying = false; return true; },
+    /**
+     * A hold of theirs that their protector takes in their place: asked for, « et c'est quoi les interactions avec les grabs des boss, quand on se protege avec mahoraga, faut que ça soit lui qui se prenne l'attaque et que le joueur perde la garde et que le sort par en cooldown » (2026-12-07).
+     * `fend(by)` says whether he took it (a boss that binds them without taking hold of them asks it itself: the King's
+     * chains); for a moment after, `UNHELD`, nothing takes hold of them (a boss tries every frame it has them in reach,
+     * and he stands for them no longer), and `stood` says so to one that would carry them off all the same.
+     */
+    fend(by) { if (unheld > 0) return true; if (me.ward?.({ hold: true, from: by })) { unheld = UNHELD; return true; } return false; },
+    get stood() { return unheld > 0; },
+    hold(by) { if (downFor > 0 || heldBy || spared > GUARD) return false; if (me.fend(by)) return false; heldBy = by; walker.flying = false; return true; },
     release(by) { if (heldBy === by) { heldBy = null; walker.vel.set(0, 0, 0); walker.grounded = false; } },
     /** How much life is left, of how much; and how long since they were last hurt (s). */
     get life() { return life; }, get most() { return most; }, get hurt() { return clock - hurtAt; },
@@ -191,7 +198,7 @@ export function createPlayer({ walker, heard }) {
       clock += dt;
       if (heldBy && !heldBy.alive) letGo();
       struck = Math.max(0, struck - dt * 1.5);
-      spared = Math.max(0, spared - dt);
+      spared = Math.max(0, spared - dt); unheld = Math.max(0, unheld - dt);
       if (thrown.on) { thrown.for += dt; if ((walker.grounded && thrown.for > 0.1) || heldBy || walker.aloft != null) { thrown.on = false; thrown.by = null; } }
       if (downFor > 0) {
         // (thrown, they skid to a stop along the ground)
@@ -201,7 +208,7 @@ export function createPlayer({ walker, heard }) {
       } else if (clock - hurtAt > MEND_AFTER) life = Math.min(most, life + MEND * (most / MOST) * dt);
     },
     /** Up again at once, and whole (the world is being put back). */
-    clear() { heldBy = null; thrown.on = false; thrown.by = null; downFor = 0; spared = 0; struck = 0; most = MOST; life = MOST; hurtAt = -99; },
+    clear() { unheld = 0; heldBy = null; thrown.on = false; thrown.by = null; downFor = 0; spared = 0; struck = 0; most = MOST; life = MOST; hurtAt = -99; },
   };
   return me;
 }

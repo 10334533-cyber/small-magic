@@ -1615,8 +1615,13 @@ function createShikigami({ air, world, ruin, fx, fire, scene, camera, walker, en
   // « juste un cooldown de 10 secondes », 2026-12-07), until the button is let go (`unward`); then he is gone back at
   // whoever he is against, the same way, and comes out of it striking (his `blink`). (He stood 3.2 m toward whoever was against them and 2.4 to one
   // side, for 8 s, walking after them: `aside`, and `WARD_AIMS` false, give that back.)
-  const WARD = { long: Infinity, post: 4.6, aside: 0, near: 9, again: 5.5, glide: 26, turn: 12 }, WARD_AIMS = true;
-  let wardFor = 0, wardRest = 0, wardTook = 0, wardSide = 1, wardYaw = 0;
+  const WARD = { long: Infinity, held: 2.5, grip: 40, post: 4.6, aside: 0, near: 9, again: 5.5, glide: 26, turn: 12 }, WARD_AIMS = true;
+  // A hold meant for them (« et c'est quoi les interactions avec les grabs des boss, quand on se protege avec mahoraga, faut que ça soit lui qui se prenne l'attaque et que le joueur perde la garde et que le sort par en cooldown » (2026-12-07)): it closes on him:
+  // he stands for them no longer (their guard is gone, and its wait begins: spells.js), he is held by whoever
+  // reached for them, `held` s (or as long as he would be held by it anyway, if that is less), and takes a blow of
+  // `grip` from it, learned as that one's holds are (`HELD_AS`).
+  const HELD_AS = { Lize: 'ash', Gilgamesh: 'chain', Ansel: 'briar', Carmilla: 'blood', Mahoraga: 'impact' };
+  let wardFor = 0, wardRest = 0, wardTook = 0, wardSide = 1, wardYaw = 0, heldFor = 0, wardHeld = 0;
   const wardP = V(), wardFace = V(), wardTo = V(), WARD_ROUND = [0, 0.9, -0.9, 1.8, -1.8, Math.PI], wardO = V(), wardD = V();
   let wardsWas = false;
   /** Where he stands for them now, and what he faces from there. */
@@ -1688,7 +1693,7 @@ function createShikigami({ air, world, ruin, fx, fire, scene, camera, walker, en
       // (what he has learned to its end has no hold on him: her hands close on nothing, and so do his canes. `as`: what the hold is learned as)
       // (nor on him while he stands for whoever plays, his arms across him: set against it, he is not taken from before them)
       if (seizedBy || wardFor > 0 || !me.alive || (phase !== 'fight' && phase !== 'ally') || sundered.on || !body || adapt.level(as) >= STEPS) return false;
-      seizedBy = by; seizedFor = 0; freedT = 0; seizedAs = as; preyVel.set(0, 0, 0);
+      seizedBy = by; seizedFor = 0; freedT = 0; seizedAs = as; heldFor = 0; preyVel.set(0, 0, 0);
       dropJuggle(); dropSlab(); letGo(); spiked.who = null; air2 = null; aloft = false; slide.on = false; vel.set(0, 0, 0);
       act = null; begin('seized');
       return true;
@@ -3514,7 +3519,7 @@ function createShikigami({ air, world, ruin, fx, fire, scene, camera, walker, en
   // ===================================================================================== how he goes
   function move(dt) {
     // (held: he is where whoever has him puts him; let go: thrown, a moment after, as he was sent)
-    if (seizedBy) { vel.set(0, 0, 0); rootY = me.pos.y; seizedFor += dt; if (!seizedBy.alive || seizedFor > 2 + 8 * adapt.resist(seizedAs)) me.prey.release(seizedBy); return; }
+    if (seizedBy) { vel.set(0, 0, 0); rootY = me.pos.y; seizedFor += dt; if (!seizedBy.alive || seizedFor > 2 + 8 * adapt.resist(seizedAs) || (heldFor > 0 && seizedFor > heldFor)) me.prey.release(seizedBy); return; }
     if (freedT > 0) { freedT -= dt; rootY = me.pos.y; if (freedT <= 0) thrownOff(); return; }
     if (clutched && act?.kind === 'clutch') { vel.x *= Math.exp(-dt * 12); vel.z *= Math.exp(-dt * 12); }
     steerT -= dt;
@@ -4120,9 +4125,9 @@ function createShikigami({ air, world, ruin, fx, fire, scene, camera, walker, en
     /** The button let go: he stands for them no longer, and is gone back at whoever he is against. */
     unward() { if (wardFor > 0) wardEnd(true); },
     /** How long he stands for them yet (s; nought: he does not); how many things he has taken for them this time; and where his place is. */
-    get warding() { return phase === 'ally' && me.alive ? wardFor : 0; }, get wardTook() { return wardTook; }, get wardAt() { return wardP; },
+    get warding() { return phase === 'ally' && me.alive ? wardFor : 0; }, get wardTook() { return wardTook; }, get wardHeld() { return wardHeld; }, get wardAt() { return wardP; },
     /**
-     * Their protector, and near enough to them: a thing that would have struck or burnt whoever plays
+     * Their protector, and near enough to them: a thing that would have struck, burnt or taken hold of whoever plays
      * (entities.js `ward`) is his to take instead, as a thing done to him, learned as he learns any. Says whether he
      * took it: then none of it is theirs. Never what is of their own side.
      */
@@ -4131,6 +4136,13 @@ function createShikigami({ air, world, ruin, fx, fire, scene, camera, walker, en
       if (wardFor <= 0 || wild || phase !== 'ally' || !me.alive || seizedBy || clutched) return false;
       if (h.from === me || h.from === player || h.from?.faction === 'player' || h.from?.faction === 'ally') return false;
       if (Math.hypot(me.pos.x - walker.feet.x, me.pos.z - walker.feet.z) > WARD.near) return false;
+      // (a hold: it closes on him; he stands for them no longer; see `HELD_AS`)
+      if (h.hold) {
+        const by = h.from, as = HELD_AS[by?.name] ?? 'impact';
+        wardEnd(false); wardHeld++;
+        if (by && me.prey.hold(by, as)) { heldFor = WARD.held; takes({ kind: 'blow', phenomenon: as, amount: WARD.grip, from: by, warded: true }); say('hurt', { p: me.pos, kind: as, big: 0.5 }); }
+        return true;
+      }
       if (h.burn != null) takes({ kind: 'fire', phenomenon: 'ember', amount: h.burn * 11, from: h.from, warded: true });
       else if ((h.amount ?? 0) > 0) {
         // (it does not lift him; and he is driven a quarter as far by it, as by all that strikes him while he stands for them: `takes`)

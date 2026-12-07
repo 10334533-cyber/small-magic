@@ -821,6 +821,7 @@ Object.assign(WORDS, {
   'Click again to give the wheel back. It also drops if you are knocked down.': 'Haz clic otra vez para devolver la rueda. También se suelta si te derriban.',
   'Hold the right button: Mahoraga dashes in front of where you aim and takes every hit meant for you, for as long as you hold it.': 'Mantén el botón derecho: Mahoraga se lanza delante de donde apuntas y recibe todos los golpes dirigidos a ti mientras lo mantengas.',
   'Turn your view to move him. Let go, and he dashes back at your enemy.': 'Gira la vista para moverlo. Suelta, y se lanza de nuevo contra tu enemigo.',
+  'A grab aimed at you catches him instead: your guard drops and it goes on cooldown.': 'Un agarre dirigido a ti lo atrapa a él: tu guardia cae y el hechizo entra en recarga.',
   'Defeat Mahoraga first: this spell needs him at your side': 'Derrota primero a Mahoraga: este hechizo lo necesita a tu lado',
   'Call Mahoraga to your side first': 'Llama primero a Mahoraga a tu lado',
   'Click: give the wheel back': 'Clic: devuelve la rueda',
