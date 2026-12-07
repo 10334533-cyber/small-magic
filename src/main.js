@@ -30,7 +30,7 @@ import { createRuin } from './ruin.js';
 import { createBlast } from './blast.js';
 import { createHole } from './hole.js';
 import { createTwister } from './twister.js';
-import { createSpells, SPELLS, COLOSSUS, CODES, ALLY_KEY } from './spells.js';
+import { createSpells, SPELLS, COLOSSUS, CODES, ALLY_KEY, burdenKey } from './spells.js';
 import { createSound } from './sound.js';
 import { createTime } from './time.js';
 import { spellBar } from './hud.js';
@@ -42,6 +42,7 @@ import { createMusic, createChant, createBossMusic } from './music.js';
 import { createGather } from './gather.js';
 import { createZenith } from './zenith.js';
 import { createDoom } from './doom.js';
+import { createBurden } from './burden.js';
 import { glyph, kindOf, padNow, KINDS } from './pads.js';
 import { createCleave } from './cleave.js';
 import { createGiant } from './giant.js';
@@ -344,6 +345,9 @@ const earth = staff && !duelling ? createEarth({ scene, world, ruin, fx, camera,
 const entities = createEntities();
 const player = entities.add(createPlayer({ walker, heard: (what, o) => sound?.cue(what, o) }));
 const mahoraga = staff && !duelling ? createMahoraga({ air, world, ruin, fx, fire, scene, camera, walker, entities, player, heard: (what, o) => sound?.cue(what, o), spells: { blast, hole, twister, purple, atomic: null, cleave, time }, grade, compile: (o) => renderer.compileAsync(o, camera, scene) }) : null;
+// (his wheel carried for him by whoever has tamed him, and he called before them as their protector: burden.js)
+const burden = mahoraga ? createBurden({ mahoraga, player, walker, scene, air, fx, heard: (what, o) => sound?.cue(what, o), tally: (part) => { if (!life?.harm) return false; life.hurt('you', part * life.most, null, 0); return true; }, downed: () => Boolean(life?.harm && life.isDown('you')) }) : null;
+const BURDEN_AT = SPELLS.findIndex((x) => x.key === 'burden');
 // (Lize, called as he is: lize.js)
 const lize = staff && !duelling ? createLize({ air, world, ruin, fx, fire, scene, camera, walker, entities, player, heard: (what, o) => sound?.cue(what, o), spells: { blast, hole, twister, purple, time }, compile: (o) => renderer.compileAsync(o, camera, scene) }) : null;
 // (Gilgamesh, the golden king, called as she is: king.js)
@@ -374,7 +378,8 @@ if (barrier) {
     else if (amount > 0 || (h.push ?? 0) > 0) { const i = wardFrom(h.from, h.at, Math.max(0.5, Math.min(3, amount / (player.most * 0.07)))); if (i >= 0) { spark(i); return; } }
     // (in the fight against the rival there is one count of their life, the rival's fight's own (life.js): what the
     // one it called to its side takes from them is taken from that, and they are thrown as they would be)
-    if (life?.harm) { if (amount > 0) life.hurt('you', amount * 0.6, null, 0); takes({ ...h, amount: 0 }); return; }
+    // (Mahoraga before them as their protector, burden.js: his to take, before any of it is counted)
+    if (life?.harm) { if (player.ward?.(h)) return; if (amount > 0) life.hurt('you', amount * 0.6, null, 0); takes({ ...h, amount: 0 }); return; }
     takes(h);
   };
   // (fire: what a foe sears them with is stopped as a blow is; what burns on the ground under them, only by a ward that is under them too: the sphere)
@@ -426,7 +431,7 @@ const keptBar = !capture && !testing;
 let carried = null;
 try { const kept = keptBar ? JSON.parse(localStorage.getItem('grimoire.bar') ?? 'null') : null; if (Array.isArray(kept)) carried = kept.map((id) => (id === 'blue' || id === 'red' ? 'limitless' : id)).filter((id, i, all) => all.indexOf(id) === i).map((id) => SPELLS.findIndex((x) => x.key === id)).filter((i) => i >= 0); } catch { /* nothing kept */ }
 const onBar = (bar) => { spellsBar.set(bar); book?.set(bar); if (keptBar) try { localStorage.setItem('grimoire.bar', JSON.stringify(bar.map((i) => SPELLS[i].key))); } catch { /* nowhere to keep it */ } };
-const spells = staff && !duelling ? createSpells({ carried, onBar, own: () => !book?.shown, zenith, doom, briar, carmilla, king, lize, barrage, mahoraga, entities, earth, gojo, blueMoon, world, air, fx, fire, staff, beam, ruin, blast, hole, twister, time, cleave, giant, purple, domain, barrier, zoltraak, grid, camera, walker, dom: renderer.domElement, onSelect: (i) => { spellsBar.select(i); book?.show(i); } }) : null;
+const spells = staff && !duelling ? createSpells({ carried, onBar, own: () => !book?.shown, zenith, doom, burden, briar, carmilla, king, lize, barrage, mahoraga, entities, earth, gojo, blueMoon, world, air, fx, fire, staff, beam, ruin, blast, hole, twister, time, cleave, giant, purple, domain, barrier, zoltraak, grid, camera, walker, dom: renderer.domElement, onSelect: (i) => { spellsBar.select(i); book?.show(i); } }) : null;
 spellsBar.select(spells?.selected ?? 0);
 // The book of spells (book.js, from Oddava's game): the wizard's notebook, with his list of every spell and his study of
 // the one pointed at, what it does and how it is cast. Tab opens it (held, or struck and left up); the mouse moves a
@@ -1357,6 +1362,7 @@ function tick(dt) {
   if (me && !duel) {
     // (the eye come in right behind their head: their own figure is not drawn in its way)
     me.body.visible = (third || wide > 0.03) && !seeNear;
+    if (burden) burden.hidden = !me.body.visible;
     if (me.body.visible) {
       // (a spell that is poured is neither gathered nor thrown: his arms are not raised for it)
       const pours = Boolean(SPELLS[spells?.selected ?? 0]?.pour);
@@ -1400,6 +1406,7 @@ function tick(dt) {
   film(((mahoraga?.marching ?? 0) > 0.04 || Boolean(carmilla?.filmed)) && !paused);
   // (the wild one held in the Unlimited Void is given no time; theirs is never held)
   if (mahoraga && voidHold?.k('mahoraga') === 0) { mahoraga.wild.update(0, dt); mahoraga.ally.update(dt * pace, dt); } else mahoraga?.update(dt * pace, dt);
+  burden?.update(dt * pace, dt);
   if (lize && domain?.phase === 'live' && domain.storm) lize.shrine(domain.centre, domain.radius);
   lize?.update(dt * pace * (voidHold?.k('lize') ?? 1), dt);
   if (king && domain?.phase === 'live' && domain.storm) king.shrine(domain.centre, domain.radius);
@@ -1416,7 +1423,7 @@ function tick(dt) {
   // (the stand's stop is Time's own, and waits with it)
   if (spells && guardian) standBar.cools?.([[0, 1], [0, 1], spells.wait('time')]);
   // (Mahoraga in hand: what he is now, at your side or the ritual, and how to change it)
-  if (spells) { spellsBar.also?.(spells.ally, ALLY_KEY); const mh = mahoraga && SPELLS[spells.selected]?.key === 'mahoraga'; spellsBar.rename?.(mh ? mahoraga.label : SPELLS[spells.selected]?.name ?? ''); spellsBar.tip?.(mh ? mahoraga.tip : SPELLS[spells.selected]?.key === 'limitless' ? spells.limitless : SPELLS[spells.selected]?.key === 'sky' && sky ? (sky.grabbing ? 'Turn away to pull it tight \u00b7 release to throw \u00b7 what flies near you is caught' : sky.charging ? 'Release to strike' : 'Hold: grab the sky \u00b7 Right button: Thin Ice Breaker') : ''); }
+  if (spells) { spellsBar.also?.(spells.ally, ALLY_KEY); spellsBar.also2?.(spells.shared, burdenKey()); spellsBar.lit?.(BURDEN_AT, Boolean(burden?.on)); const mh = mahoraga && SPELLS[spells.selected]?.key === 'mahoraga'; spellsBar.rename?.(mh ? mahoraga.label : SPELLS[spells.selected]?.name ?? ''); spellsBar.tip?.(mh ? mahoraga.tip : SPELLS[spells.selected]?.key === 'burden' && burden ? burden.tip(spells.wait('ward')[0]) : SPELLS[spells.selected]?.key === 'limitless' ? spells.limitless : SPELLS[spells.selected]?.key === 'sky' && sky ? (sky.grabbing ? 'Turn away to pull it tight \u00b7 release to throw \u00b7 what flies near you is caught' : sky.charging ? 'Release to strike' : 'Hold: grab the sky \u00b7 Right button: Thin Ice Breaker') : ''); }
   { const le = document.getElementById('life'); if (le) le.style.visibility = begun ? 'visible' : 'hidden'; }
   if (life) { life.update(dt); life.rivalHere = rival.present || (life.isDown('rival') && !life.lasting); }
   versusFrame(dt);
@@ -1527,7 +1534,7 @@ const head = new THREE.Vector3();
 const lab = window.lab = {
   voidHold,
   SPELLS, lockon, life, impact,
-  grade, regrade, giant, zenith, doom, rival, golem, grid, THREE, camera, input, post, renderer, scene, timings, world, walker, clock, air, fx, fire, flames, spells, ruin, blast, hole, twister, time, guardian, blueMoon, earth, mahoraga, lize, king, briar, carmilla, entities, book, summoner: player, wizard: other, me, drill, duel, net, set third(v) { third = Boolean(v); }, get third() { return third; }, way: world.way, heightAt: world.ground, ground: world.ground, counts: world.counts,
+  grade, regrade, giant, zenith, doom, burden, rival, golem, grid, THREE, camera, input, post, renderer, scene, timings, world, walker, clock, air, fx, fire, flames, spells, ruin, blast, hole, twister, time, guardian, blueMoon, earth, mahoraga, lize, king, briar, carmilla, entities, book, summoner: player, wizard: other, me, drill, duel, net, set third(v) { third = Boolean(v); }, get third() { return third; }, way: world.way, heightAt: world.ground, ground: world.ground, counts: world.counts,
   player: walker,
   follow: { get yaw() { return walker.yaw; }, set yaw(v) { walker.yaw = v; }, get pitch() { return walker.pitch; }, set pitch(v) { walker.pitch = v; }, want: 0, distance: 0, pivot: new THREE.Vector3() },
   doll: { man: { bones: { Head: { getWorldPosition: (v) => v.copy(walker.feet).setY(walker.feet.y + 1.66) } } } },

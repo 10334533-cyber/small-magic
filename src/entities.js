@@ -126,7 +126,7 @@ export function createEntities() {
  */
 export function createPlayer({ walker, heard }) {
   const DOWN = 4.2, SPARED = 2.5, GUARD = 0.6, MOST = 100, MEND_AFTER = 5, MEND = 9;
-  let downFor = 0, spared = 0, struck = 0, felledAt = 0, clock = 0, life = MOST, most = MOST, hurtAt = -99, hits = 0, heldBy = null;
+  let downFor = 0, spared = 0, struck = 0, felledAt = 0, clock = 0, life = MOST, most = MOST, hurtAt = -99, hits = 0, heldBy = null, boreAt = -99;
   // (thrown up off their feet by a blow: by whom, and for how long now; until they are down again)
   const thrown = { on: false, by: null, for: 0 };
   const letGo = () => me.release(heldBy);
@@ -140,6 +140,12 @@ export function createPlayer({ walker, heard }) {
     get held() { return heldBy !== null; },
     /** Thrown up off their feet by a blow, and not yet down again: `{ by }`, who threw them (or null); else null. */
     get thrown() { return thrown.on ? thrown : null; },
+    /**
+     * One who stands for them (burden.js: Mahoraga, theirs, called before them as their protector): asked of each
+     * thing that would strike or burn them, and where it says it has taken it, nothing of it is theirs. (Not of a hold:
+     * not every boss heeds a hold refused, and one carried them off all the same, unheld.)
+     */
+    ward: null,
     hold(by) { if (downFor > 0 || heldBy || spared > GUARD) return false; heldBy = by; walker.flying = false; return true; },
     release(by) { if (heldBy === by) { heldBy = null; walker.vel.set(0, 0, 0); walker.grounded = false; } },
     /** How much life is left, of how much; and how long since they were last hurt (s). */
@@ -147,9 +153,25 @@ export function createPlayer({ walker, heard }) {
     /** How much they can take, changed (what is against them is so much more): what is left is as much of it as it was. */
     set most(v) { const k = life / most; most = Math.max(1, v); life = most * k; },
     /** Burnt: so much taken at once, without a blow of it (nothing thrown, no moment spared after); it does not fell them. */
-    burn(n, by) { if (downFor > 0 || (heldBy && by !== heldBy)) return; life = Math.max(1, life - n); hurtAt = clock; struck = Math.max(struck, 0.25); },
+    burn(n, by) { if (downFor > 0 || (heldBy && by !== heldBy)) return; if (me.ward?.({ burn: n, from: by })) return; life = Math.max(1, life - n); hurtAt = clock; struck = Math.max(struck, 0.25); },
+    /**
+     * Borne for another (burden.js: what was done to Mahoraga, theirs, while they carry his wheel): so much of their
+     * life taken at once, with no blow of it; nothing thrown, no moment spared after, and none before it either, for
+     * it is not they who were struck. It fells them as a blow does. Says how much of it they took.
+     */
+    bear(n) {
+      if (downFor > 0 || n <= 0) return 0;
+      const took = Math.min(life, n);
+      // (what comes many times a second, a briar's bites on him, fire in a hand, is not heard nor flinched at each time:
+      // by how much it is, and heard no more than twice a second unless it is great)
+      life -= took; hurtAt = clock; struck = Math.max(struck, Math.min(1, (n / most) * 4));
+      if (n > 0.1 * most || clock - boreAt > 0.5) { boreAt = clock; heard?.('mahoraga', { what: 'hurtYou', big: Math.min(1, (n / most) * 2.2) }); }
+      if (life <= 0) { life = 0; downFor = DOWN; felledAt = clock; struck = 1; walker.flying = false; heard?.('mahoraga', { what: 'felled' }); }
+      return took;
+    },
     takes(h) {
       if (downFor > 0 || (heldBy && h.from !== heldBy)) return;
+      if (me.ward?.(h)) return;
       const push = h.push ?? 0, lift = h.lift ?? 0;
       if (push > 0 || lift > 0) {
         walker.vel.x += h.dir.x * push; walker.vel.z += h.dir.z * push;

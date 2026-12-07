@@ -335,6 +335,7 @@ export function createBook({ box: root, spells, bar: bar0, keys = ['1', '2', '3'
     else if (s.key === 'carmilla') scrawl(R, 'Her blood glows before it strikes: keep moving. Among the dancers, the one with red eyes is her. Strike her when she bows, or when she lands. Nothing hurts her inside her sphere of blood.', 5, down + 2, { size: 2.2, rot: -3, w: 32 });
     else if (s.key === 'limitless') scrawl(R, 'Pull them in with Blue. Blow them away with Red. Do both at once if you dare.', 5, down + 2, { size: 2.2, rot: -3, w: 32 });
     else if (s.key === 'lize') scrawl(R, 'Watch the ground under you. When it glows, move.', 5, down + 2, { size: 2.2, rot: -3, w: 32 });
+    else if (s.key === 'burden') scrawl(R, 'Carry his wheel before the blow that would kill him. Give it back before it kills you.', 5, down + 2, { size: 2.2, rot: -3, w: 32 });
     // (the more is written over it, the lower his drawing begins: it is drawn smaller then, so that its foot stays on the page)
     else { const w = Math.max(30, Math.min(46, 46 * (70.5 - down) / 32.5)), d = put(picture(R, `study-${s.key}`, 'drawing'), -1.4 + (46 - w) / 2, down, { w, rot: -0.8 }), none = scrawl(R, '(not drawn yet. ask me later.)', 5, Math.max(44, down + 3), { size: 2.2, rot: -4, w: 30 }); none.hidden = true; d.addEventListener('error', () => { none.hidden = false; }); }
     // down the edge of the page: his warning, what he added, what he stuck in, his second thought, his tally

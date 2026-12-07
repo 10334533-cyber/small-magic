@@ -46,6 +46,13 @@ const EMBLEMS = {
   cleave: [{ d: 'M-10.4 7.4 L10.4 -7.4', thin: true }, { d: 'M-8.6 5.2 Q0 0.6 8.6 -5.8 Q0 -0.6 -8.6 5.2 Z', fill: true }],
   // (Mahoraga's: the eight-handled wheel)
   mahoraga: [{ d: 'M6 0 A6 6 0 1 0 -6 0 A6 6 0 1 0 6 0 Z', thin: true }, { d: 'M2.20 0.00 L9.20 0.00 M1.56 1.56 L6.51 6.51 M0.00 2.20 L0.00 9.20 M-1.56 1.56 L-6.51 6.51 M-2.20 0.00 L-9.20 0.00 M-1.56 -1.56 L-6.51 -6.51 M-0.00 -2.20 L-0.00 -9.20 M1.56 -1.56 L6.51 -6.51', thin: true }, { d: 'M12.10 0.00 A1.5 1.5 0 1 0 9.10 0.00 A1.5 1.5 0 1 0 12.10 0.00 Z M9.00 7.50 A1.5 1.5 0 1 0 6.00 7.50 A1.5 1.5 0 1 0 9.00 7.50 Z M1.50 10.60 A1.5 1.5 0 1 0 -1.50 10.60 A1.5 1.5 0 1 0 1.50 10.60 Z M-6.00 7.50 A1.5 1.5 0 1 0 -9.00 7.50 A1.5 1.5 0 1 0 -6.00 7.50 Z M-9.10 0.00 A1.5 1.5 0 1 0 -12.10 0.00 A1.5 1.5 0 1 0 -9.10 0.00 Z M-6.00 -7.50 A1.5 1.5 0 1 0 -9.00 -7.50 A1.5 1.5 0 1 0 -6.00 -7.50 Z M1.50 -10.60 A1.5 1.5 0 1 0 -1.50 -10.60 A1.5 1.5 0 1 0 1.50 -10.60 Z M9.00 -7.50 A1.5 1.5 0 1 0 6.00 -7.50 A1.5 1.5 0 1 0 9.00 -7.50 Z', fill: true }, { d: 'M2 0 A2 2 0 1 0 -2 0 A2 2 0 1 0 2 0 Z', fill: true }],
+  // (his wheel carried for him: the wheel, over the head and shoulders of whoever carries it)
+  burden: [
+    { d: 'M3.6 -5.2 A3.6 3.6 0 1 0 -3.6 -5.2 A3.6 3.6 0 1 0 3.6 -5.2 Z', thin: true },
+    { d: Array.from({ length: 8 }, (_, k) => { const a = (k / 8) * TAU, c = Math.cos(a), n = Math.sin(a); return `M${(1.2 * c).toFixed(2)} ${(-5.2 + 1.2 * n).toFixed(2)}L${(5.7 * c).toFixed(2)} ${(-5.2 + 5.7 * n).toFixed(2)}`; }).join(''), thin: true },
+    { d: 'M0 1.7 A2.3 2.3 0 1 0 0.01 1.7 Z', fill: true },
+    { d: 'M-7.4 11 C-7.4 7.7 -4 6.7 0 6.7 C4 6.7 7.4 7.7 7.4 11' },
+  ],
   // (Lize's: a flame, and a smaller one in it)
   lize: [{ d: 'M0.0 -9.4 C3.2 -5.6 6.6 -2.8 6.6 2.2 C6.6 6.2 3.7 9.0 0.0 9.0 C-3.7 9.0 -6.6 6.2 -6.6 2.2 C-6.6 -0.4 -5.2 -2.4 -3.6 -4.0 C-3.4 -2.2 -2.6 -1.0 -1.4 -0.4 C-1.8 -3.8 -1.2 -6.8 0.0 -9.4 Z', fill: true }, { d: 'M0.0 0.6 C1.7 2.2 2.7 3.6 2.7 5.2 C2.7 6.9 1.5 8.0 0.0 8.0 C-1.5 8.0 -2.7 6.9 -2.7 5.2 C-2.7 3.6 -1.7 2.2 0.0 0.6 Z', thin: true }],
   // (the king's: his crown, and a stone over each of its points)
@@ -162,9 +169,10 @@ export function spellBar(box, spells, art = 'ui/') {
   let carried = null;
   const labels = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '0', '-', '=', '[', ']'];
   // (and one more may stand after those carried, in hand or not, with a key of its own: Mahoraga, once he is theirs)
-  let also = -1, alsoKey = '';
+  // (and another after him, likewise: his wheel carried, burden.js)
+  let also = -1, alsoKey = '', also2 = -1, alsoKey2 = '';
   const lay = () => {
-    if (carried) items.forEach((it, i) => { const slot = carried.indexOf(i); it.style.display = slot >= 0 || i === now || i === also ? '' : 'none'; it.style.order = slot >= 0 ? slot : i === also ? 98 : 99; const b = it.querySelector('i'); if (b) b.textContent = slot >= 0 ? labels[slot] ?? '' : i === also ? alsoKey : ''; });
+    if (carried) items.forEach((it, i) => { const slot = carried.indexOf(i); it.style.display = slot >= 0 || i === now || i === also || i === also2 ? '' : 'none'; it.style.order = slot >= 0 ? slot : i === also ? 97 : i === also2 ? 98 : 99; const b = it.querySelector('i'); if (b) b.textContent = slot >= 0 ? labels[slot] ?? '' : i === also ? alsoKey : i === also2 ? alsoKey2 : ''; });
     // (round the wheel: each one that is shown, in the order of its key, so far round it)
     const round = items.map((it, i) => ({ it, at: carried ? Number(it.style.order || 0) : i })).filter((x) => x.it.style.display !== 'none').sort((a, b) => a.at - b.at);
     round.forEach((x, k) => x.it.style.setProperty('--k', k)); row.style.setProperty('--n', Math.max(1, round.length));
@@ -177,6 +185,10 @@ export function spellBar(box, spells, art = 'ui/') {
     set(bar) { carried = [...bar]; lay(); },
     /** One more spell shown after those carried, and the key it is on (-1: none). */
     also(i, key = '') { if (i === also && key === alsoKey) return; also = i; alsoKey = key; lay(); },
+    /** And one more after that one, with its key. */
+    also2(i, key = '') { if (i === also2 && key === alsoKey2) return; also2 = i; alsoKey2 = key; lay(); },
+    /** A spell that goes on while another is in hand (his wheel, carried): its medallion lit for as long, whichever is in hand. */
+    lit(i, on) { const it = items[i]; if (!it || Boolean(it.lit) === Boolean(on)) return; it.lit = Boolean(on); it.style.filter = on ? 'drop-shadow(0 0 0.9vh #ffe2a0) brightness(1.25)' : ''; },
     /** What each has yet to wait: [left, of] for each. */
     cools(list) { list.forEach(([left, of], i) => { const c = items[i]?.cool; if (!c) return; if (left > 0.05) { c.textContent = Math.ceil(left); c.style.background = `conic-gradient(#000c ${(left / of) * 360}deg, #0000 0)`; } else if (c.textContent) { c.textContent = ''; c.style.background = ''; } }); },
     /** Shown or not (the melee's bar takes its place). */

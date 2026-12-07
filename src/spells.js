@@ -62,6 +62,9 @@ export const SPELLS = [
   { key: 'tornado', name: 'Tornado', colour: '#8fe0e4', pour: false, sides: 9, art: 7, says: 'A whirlwind called down over a place, and led about by where the staff points.', cast: 'Hold to lead it, let go to leave it', does: ['Hold: a whirlwind comes down and follows where your staff points.', 'Let go to leave it where it is.'] },
   { key: 'zenith', name: 'Zenith', colour: '#ffb42a', pour: false, sides: 6, art: 'zenith', says: 'A sun made over the staff. It carries you up into the sky under it, and is thrown at where you look.', cast: 'Hold, and it lifts you; look where it should go; let go to throw it', does: ['Hold: a sun forms over your staff and lifts you into the sky.', 'Look where it should go, then let go to throw it.'] },
   { key: 'doom', name: 'Doom', colour: '#e8262a', pour: false, sides: 13, art: 'doom', says: 'A red hole opens in the sky over the place you look at. While you hold it, it pulls up everything under it: buildings, and whoever you are fighting. Let go, and it shuts and throws it all back down.', cast: 'Hold to keep it open, let go to shut it', does: ['Hold: a red hole opens in the sky and pulls up everything under it, enemies included.', 'Let go: it shuts and throws everything back down.'] },
+  // (Mahoraga's wheel carried for him, and he called as their protector: burden.js. Once he is theirs it has a key of its
+  // own, the one after his)
+  { key: 'burden', name: 'Shared Burden', colour: '#f1d9a4', pour: false, sides: 8, art: false, says: 'You carry Mahoraga\'s wheel for him. While you do, every hit a boss lands on him hurts you instead, and he still learns from it. A blow that would kill him outright costs you half your life. Once he has adapted to it, he can take it himself.', cast: 'Click to carry his wheel, click again to give it back; hold the other button and he guards where you aim', does: ['Click: you carry his wheel. Boss damage to Mahoraga goes to you instead, and he adapts to it.', 'A blow that would kill him in one hit costs you half your life. Anything else costs you the same share of your life as it would have cost him.', 'Click again to give the wheel back. It also drops if you are knocked down.', 'Hold the right button: Mahoraga dashes in front of where you aim and takes every hit meant for you, for up to 3 seconds.', 'Turn your view to move him. Let go, and he dashes back at your enemy.'] },
   { key: 'colossus', name: 'Colossus', colour: '#ffd27a', pour: false, sides: 10, sandbox: true },
 ].filter((s) => s.key !== 'colossus' || COLOSSUS);
 /**
@@ -77,16 +80,24 @@ export const CARRIED = CODES.length;
  * it while there were fourteen keys; with nine, he was to be found in the book only, and was taken for lost.)
  */
 export const ALLY_CODE = 'Digit0', ALLY_KEY = '0';
+/**
+ * And the wheel carried for him (burden.js) has the key after his, for as long as it is on none of the nine: the one a
+ * keyboard has next to its nought, whatever is written on it there (a hyphen on some, a bracket on others, as
+ * `burdenKey` says once it has been pressed, and guesses by the tongue of the browser until then).
+ */
+export const BURDEN_CODE = 'Minus';
+let burdenSign = /^fr/i.test(globalThis.navigator?.language ?? '') ? ')' : /^de/i.test(globalThis.navigator?.language ?? '') ? 'ß' : /^es/i.test(globalThis.navigator?.language ?? '') ? "'" : '-';
+export const burdenKey = () => burdenSign;
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 /** How long each waits after it is cast (s): by how much it takes. Zoltraak's shots two seconds; the great ones twenty. */
-export const COOL = { slash: 0.7, sky: 5, skybreak: 4, zoltraak: 2, great: 20, cleave: 4, grid: 6, barrier: 4, sphere: 7, domain: 20, purple: 20, time: 15, earth: 6, blue: 9, bluestep: 2, red: 3, redshot: 7, wind: 2, fire: 2, doom: 20, explosion: 8, singularity: 8, tornado: 8, zenith: 15 };
+export const COOL = { slash: 0.7, sky: 5, skybreak: 4, zoltraak: 2, great: 20, cleave: 4, grid: 6, barrier: 4, sphere: 7, domain: 20, purple: 20, time: 15, earth: 6, blue: 9, bluestep: 2, red: 3, redshot: 7, wind: 2, fire: 2, doom: 20, explosion: 8, singularity: 8, tornado: 8, zenith: 15, burden: 6, ward: 8 };
 /** What a spell has to wait, said for whoever reads its page or takes it in hand: its own wait, and its other button's. */
-const OTHER = { barrier: 'sphere', sky: 'skybreak', zoltraak: 'great' };
+const OTHER = { barrier: 'sphere', sky: 'skybreak', zoltraak: 'great', burden: 'ward' };
 for (const s of SPELLS) if (COOL[s.key]) s.wait = `Cooldown ${COOL[s.key]} s${OTHER[s.key] ? ` \u00b7 right button ${COOL[OTHER[s.key]]} s` : ''}`;
 /** The other button's spell, for each that has one (it waits on its own). */
-const ALT = { sky: 'skybreak', cleave: 'slash', zoltraak: 'great', barrier: 'sphere' };
+const ALT = { sky: 'skybreak', cleave: 'slash', zoltraak: 'great', barrier: 'sphere', burden: 'ward' };
 
-export function createSpells({ carmilla = null, briar = null, king = null, lize = null, barrage = null, mahoraga = null, entities = null, blueMoon = null, world, air, fx, fire, staff, beam, ruin, blast, hole, twister, time, cleave, giant, purple, domain, barrier, zoltraak, grid, gojo, earth, camera, walker, dom, onSelect, carried = null, onBar = null, own = () => true, zenith = null, doom = null }) {
+export function createSpells({ carmilla = null, briar = null, king = null, lize = null, barrage = null, mahoraga = null, entities = null, blueMoon = null, world, air, fx, fire, staff, beam, ruin, blast, hole, twister, time, cleave, giant, purple, domain, barrier, zoltraak, grid, gojo, earth, camera, walker, dom, onSelect, carried = null, onBar = null, own = () => true, zenith = null, doom = null, burden = null }) {
   // (Zenith's sun in hand: zenith.js; Doom's hole held open: doom.js)
   let noon = false, dooming = false;
   const U = air.uniforms, rnd = fx.rnd, cols = SPELLS.map((s) => new THREE.Color(s.colour));
@@ -114,13 +125,17 @@ export function createSpells({ carmilla = null, briar = null, king = null, lize 
   // (Mahoraga, theirs and on no key of the nine: he comes after them, on his own key and as the wheel goes round)
   const allyAt = SPELLS.findIndex((s) => s.key === 'mahoraga');
   const ally = () => (allyAt >= 0 && mahoraga?.tamed && !bar.includes(allyAt) ? allyAt : -1);
-  const step = (by) => { const a = ally(), n = bar.length + (a >= 0 ? 1 : 0), at = selected === a ? bar.length : bar.indexOf(selected), to = at < 0 ? 0 : (at + Math.sign(by) + n) % n; select(to < bar.length ? bar[to] : a); };
+  // (and his wheel carried, likewise: after him, on the key after his)
+  const burdenAt = SPELLS.findIndex((s) => s.key === 'burden'), wasBurden = { on: false, ward: false };
+  const shared = () => (burdenAt >= 0 && burden && mahoraga?.tamed && !bar.includes(burdenAt) ? burdenAt : -1);
+  const step = (by) => { const more = [ally(), shared()].filter((i) => i >= 0), n = bar.length + more.length, at = more.includes(selected) ? bar.length + more.indexOf(selected) : bar.indexOf(selected), to = at < 0 ? 0 : (at + Math.sign(by) + n) % n; select(to < bar.length ? bar[to] : more[to - bar.length]); };
   if (dom) {
     dom.addEventListener('mousedown', (e) => { if (e.button === 0 && document.pointerLockElement === dom) down = true; });
     addEventListener('mouseup', (e) => { if (e.button === 0) down = false; });
     // (a key calls the spell on it, and the wheel goes round those carried; not while the book of spells has them: `own`)
     addEventListener('keydown', (e) => { const n = CODES.indexOf(e.code); if (n >= 0 && n < 4 && !meleeOn && own() && SPELLS[selected]?.key === 'domain' && domain?.choose(['earth', 'barrier', 'sky', 'domain'][n])) return; if (n >= 0 && n < bar.length && !meleeOn && n !== taken && own()) { const i = bar[n]; if (!e.repeat && i === selected && SPELLS[i].key === 'mahoraga') mahoraga?.toggle(); select(i); } });
     addEventListener('keydown', (e) => { const a = ally(); if (e.code === ALLY_CODE && a >= 0 && !meleeOn && own() && SPELLS[selected]?.key !== 'domain') select(a); });
+    addEventListener('keydown', (e) => { if (e.code !== BURDEN_CODE) return; if (e.key?.length === 1 && !e.ctrlKey && !e.altKey && !e.metaKey) burdenSign = e.key; const a = shared(); if (a >= 0 && !meleeOn && own() && SPELLS[selected]?.key !== 'domain') select(a); });
     addEventListener('keydown', (e) => { if (e.code === 'Digit4') fourHeld = true; });
     addEventListener('keyup', (e) => { if (e.code === 'Digit4') fourHeld = false; });
     addEventListener('blur', () => { fourHeld = false; });
@@ -225,6 +240,8 @@ export function createSpells({ carmilla = null, briar = null, king = null, lize 
     get bar() { return bar; },
     /** Mahoraga's spell, while he is theirs and has his own key after the nine; else -1. */
     get ally() { return ally(); },
+    /** His wheel carried (burden.js), likewise: its place in the list while it has the key after his, or -1. */
+    get shared() { return shared(); },
     step,
     /** Puts a spell on a key. One already carried changes places with what was there. */
     carry(slot, i) {
@@ -241,10 +258,10 @@ export function createSpells({ carmilla = null, briar = null, king = null, lize 
     /** Something has struck a bolt out of its way: it goes off that way (Mahoraga's blade). */
     turnAside(b, way) { const i = bolts.indexOf(b); if (i < 0) return false; b.v.copy(way); b.life = Math.max(b.life ?? 0, 3.2); return true; },
     /** Whatever is being cast or is in the air comes to nothing (the world is being put back). */
-    reset() { if (time && time.phase !== 'idle') time.end(); tWas = bWas = 'idle'; bolts.length = 0; gusts.length = 0; noon = false; zenith?.clear(); dooming = false; doom?.clear(); if (channel) { channel = false; blast.cancel(); } if (tether) { tether = false; hole.release(); } if (leash) { leash = false; twister.release(); } cleave?.clear(); grid?.clear(); giant?.clear(); purple?.clear(); gojo?.clear(); blueHeld = false; blueMoon?.clear(); earth?.clear(); sky?.clear(); domain?.clear(); barrier?.clear(); zoltraak?.clear(); mahoraga?.clear(); lize?.clear(); king?.clear(); briar?.clear(); barrage?.clear(); down = false; hold = 0; cooldown = 0.4; flash.power = 0; shock.power = 0; },
+    reset() { if (time && time.phase !== 'idle') time.end(); tWas = bWas = 'idle'; bolts.length = 0; gusts.length = 0; noon = false; zenith?.clear(); dooming = false; doom?.clear(); if (channel) { channel = false; blast.cancel(); } if (tether) { tether = false; hole.release(); } if (leash) { leash = false; twister.release(); } cleave?.clear(); grid?.clear(); giant?.clear(); purple?.clear(); gojo?.clear(); blueHeld = false; blueMoon?.clear(); earth?.clear(); sky?.clear(); domain?.clear(); barrier?.clear(); zoltraak?.clear(); mahoraga?.clear(); burden?.clear(); wasBurden.on = wasBurden.ward = false; lize?.clear(); king?.clear(); briar?.clear(); barrage?.clear(); down = false; hold = 0; cooldown = 0.4; flash.power = 0; shock.power = 0; },
     /** How bright the last burst still is to the eye, 0 to 1. */
     get glare() { return flash.power * flash.power * Math.max(0, 1 - Math.hypot(flash.x - camera.position.x, flash.z - camera.position.z) / 50); },
-    blast, hole, twister, cleave, giant, purple, domain, zenith, doom, barrier, zoltraak, grid, gojo, barrage,
+    blast, hole, twister, cleave, giant, purple, domain, zenith, doom, barrier, zoltraak, grid, gojo, barrage, burden,
     update(dt, realDt = dt) {
       const spell = SPELLS[selected], col = cols[selected];
       sizeT = Math.max(0, sizeT - realDt); if (sizeEl && sizeT <= 0) sizeEl.style.opacity = 0;
@@ -443,6 +460,14 @@ export function createSpells({ carmilla = null, briar = null, king = null, lize 
         if (mahoraga.phase === 'ritual') { const c = mahoraga.charge; power = 1.1 + 1.2 * c; circle = 0.3 + 0.7 * c; target = walker.feet; seal = 0.4 + 0.6 * c; U.uSeal.value.z = 1.6 + 4 * c; }
         if (mahoraga.phase === 'ally' && down) { power = 1.6; circle = 0.6; if (!hit.none) { target = hit.point; seal = 0.8; U.uSeal.value.z = 4; } }
         hold = 0;
+      } else if (spell.key === 'burden' && burden) {
+        // Shared Burden: a press takes up Mahoraga's wheel, and a press lays it down; the other button, held, has him stand
+        // before their look as their protector, for as long as it is held or until his time is up (burden.js). The wheel
+        // is not laid down for another spell being taken in hand; the protector is let go.
+        if (down && !downWas) { if (burden.on) burden.end(); else if (burden.begin()) kick = 0.5; }
+        if (altNow && !altWas && burden.ward()) kick = 0.6;
+        if (burden.on) { power = 1.3; circle = 0.5; }
+        hold = 0;
       } else if (spell.key === 'lize' && lize) {
         // Lize: held, the words are said; at the last, she is called (lize.js)
         lize.hold(down && (cooldown <= 0 || lize.phase === 'ritual'), dt, realDt, walker.feet, walker.yaw, hit.none ? null : hit.point);
@@ -638,6 +663,15 @@ export function createSpells({ carmilla = null, briar = null, king = null, lize 
       { const t = time?.phase ?? 'idle'; if (tWas !== 'idle' && t === 'idle') cd.time = COOL.time; tWas = t; if (time) time.shut = (cd.time ?? 0) > 0; }
       if (before.e && !earth?.drawing) cd.earth = COOL.earth;
       if (!before.bo && gojo?.blueOpen) cd.blue = COOL.blue;
+      // (the wheel laid down, by whatever way: a press, he gone, they felled under it. It waits from then; told from one
+      // frame to the next, so that no way of its ending is missed)
+      if (burden) {
+        if (wasBurden.on && !burden.on) cd.burden = COOL.burden; wasBurden.on = burden.on;
+        // (the protector: his button let go, or another spell taken in hand, and he is let go; however his standing for
+        // them ends, his time up, he brought down, they felled, its wait is from then)
+        if (burden.warding > 0 && (spell.key !== 'burden' || !rawAlt)) burden.unward();
+        const w = burden.warding > 0; if (wasBurden.ward && !w) cd.ward = COOL.ward; wasBurden.ward = w;
+      }
       altWas = altNow; downWas = down;
       cast.key = spell.key; cast.holding = (spell.key === 'fire' || spell.key === 'wind') && down && cooldown <= 0; cast.charge = cast.holding ? charge : 0;
       cast.pour = spell.pour && down ? spell.key : null; cast.target = cast.pour && target ? target : null;

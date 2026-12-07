@@ -805,3 +805,25 @@ Object.assign(WORDS, {
   'P or Esc pauses the game and opens the settings.': 'P o Esc pausa el juego y abre los ajustes.',
   'Buildings, trees and the ground itself can be destroyed.': 'Los edificios, los árboles y hasta el suelo se pueden destruir.',
 });
+
+// ---- the Shared Burden (burden.js): his wheel carried for him, and he called as their protector ----
+Object.assign(WORDS, {
+  'Shared Burden': 'Carga compartida',
+  'You carry Mahoraga\'s wheel for him. While you do, every hit a boss lands on him hurts you instead, and he still learns from it. A blow that would kill him outright costs you half your life. Once he has adapted to it, he can take it himself.': 'Llevas la rueda de Mahoraga por él. Mientras la llevas, cada golpe que un jefe le da te hiere a ti en su lugar, y él aprende de ello igualmente. Un golpe que lo mataría de una vez te cuesta la mitad de tu vida. Cuando se haya adaptado, podrá aguantarlo él mismo.',
+  'Click to carry his wheel, click again to give it back; hold the other button and he guards where you aim': 'Haz clic para llevar su rueda, haz clic otra vez para devolvérsela; mantén el otro botón y él protege hacia donde apuntas',
+  'Click to carry his wheel, click again to give it back.': 'Haz clic para llevar su rueda, haz clic otra vez para devolvérsela.',
+  'Hold the other button and he guards where you aim.': 'Mantén el otro botón y él protege hacia donde apuntas.',
+  'Click: you carry his wheel. Boss damage to Mahoraga goes to you instead, and he adapts to it.': 'Clic: llevas su rueda. El daño de los jefes a Mahoraga pasa a ti, y él se adapta a ese daño.',
+  'A blow that would kill him in one hit costs you half your life. Anything else costs you the same share of your life as it would have cost him.': 'Un golpe que lo mataría de una vez te cuesta la mitad de tu vida. Cualquier otro te cuesta la misma parte de tu vida que le habría costado a él.',
+  'Click again to give the wheel back. It also drops if you are knocked down.': 'Haz clic otra vez para devolver la rueda. También se suelta si te derriban.',
+  'Hold the right button: Mahoraga dashes in front of where you aim and takes every hit meant for you, for up to 3 seconds.': 'Mantén el botón derecho: Mahoraga se lanza delante de donde apuntas y recibe todos los golpes dirigidos a ti, durante 3 segundos como máximo.',
+  'Turn your view to move him. Let go, and he dashes back at your enemy.': 'Gira la vista para moverlo. Suelta, y se lanza de nuevo contra tu enemigo.',
+  'Defeat Mahoraga first: this spell needs him at your side': 'Derrota primero a Mahoraga: este hechizo lo necesita a tu lado',
+  'Call Mahoraga to your side first': 'Llama primero a Mahoraga a tu lado',
+  'Click: give the wheel back': 'Clic: devuelve la rueda',
+  'Click: carry his wheel, and take his damage for him': 'Clic: lleva su rueda y recibe su daño por él',
+  'He is protecting you': 'Te está protegiendo',
+  'Hold the right button: he guards where you aim': 'Mantén el botón derecho: protege hacia donde apuntas',
+  'Carry his wheel before the blow that would kill him. Give it back before it kills you.': 'Lleva su rueda antes del golpe que lo mataría. Devuélvela antes de que te mate a ti.',
+});
+RULES.unshift([/^He can protect you again in (\d+) s$/, (m) => `Podrá protegerte de nuevo en ${m[1]} s`]);

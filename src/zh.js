@@ -428,3 +428,23 @@ Object.assign(WORDS, {
   'P or Esc pauses the game and opens the settings.': 'P 或 Esc 暂停游戏并打开设置。',
   'Buildings, trees and the ground itself can be destroyed.': '建筑、树木，连地面本身都可以被破坏。',
 });
+
+// ---- the Shared Burden (burden.js): his wheel carried for him, and he called as their protector ----
+Object.assign(WORDS, {
+  'Shared Burden': '共担重负',
+  'You carry Mahoraga\'s wheel for him. While you do, every hit a boss lands on him hurts you instead, and he still learns from it. A blow that would kill him outright costs you half your life. Once he has adapted to it, he can take it himself.': '你替魔虚罗背负他的法轮。背负期间，首领打在他身上的每一击都改由你承受，而他照样从中学习。本会将他一击毙命的攻击，要你付出一半生命。等他适应之后，他就能自己扛下。',
+  'Click: you carry his wheel. Boss damage to Mahoraga goes to you instead, and he adapts to it.': '点击：你背起他的法轮。首领对魔虚罗造成的伤害改由你承受，他也随之适应。',
+  'A blow that would kill him in one hit costs you half your life. Anything else costs you the same share of your life as it would have cost him.': '本会将他一击毙命的攻击，要你付出一半生命。其余攻击，他本会失去多少比例的生命，你就失去多少比例。',
+  'Click again to give the wheel back. It also drops if you are knocked down.': '再点一次归还法轮。你被击倒时，法轮也会脱手。',
+  'Hold the right button: Mahoraga dashes in front of where you aim and takes every hit meant for you, for up to 3 seconds.': '按住右键：魔虚罗冲到你瞄准的方向前方，替你挡下所有冲你来的攻击，最长 3 秒。',
+  'Turn your view to move him. Let go, and he dashes back at your enemy.': '转动视角即可移动他。松开后，他会冲回去攻击你的敌人。',
+  'Defeat Mahoraga first: this spell needs him at your side': '先击败魔虚罗：此术需要他在你身边',
+  'Call Mahoraga to your side first': '先把魔虚罗召到身边',
+  'Click: give the wheel back': '点击：归还法轮',
+  'Click: carry his wheel, and take his damage for him': '点击：背起他的法轮，替他承受伤害',
+  'He is protecting you': '他正在守护你',
+  'Hold the right button: he guards where you aim': '按住右键：他守在你瞄准的方向',
+  'Carry his wheel before the blow that would kill him. Give it back before it kills you.': '在致命一击落到他身上之前背起他的法轮。在它要了你的命之前还回去。',
+});
+cast(';', ['click to carry his wheel, click again to give it back', '点击背起他的法轮，再点一次归还'], ['hold the other button and he guards where you aim', '按住另一键，他便守在你瞄准的方向']);
+RULES.unshift([/^He can protect you again in (\d+) s$/, (m) => `${m[1]} 秒后他才能再次守护你`]);

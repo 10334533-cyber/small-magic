@@ -1017,6 +1017,21 @@ export function createBody({ air, data = buildGeometry() }) {
   wheel.castShadow = true; wheel.frustumCulled = false; wheel.visible = false;
   wheel.customDepthMaterial = depthMaterial(wheelOwn);
   const wheelPivot = new THREE.Group(); wheelPivot.add(wheel);
+  /**
+   * Another wheel like his, for whoever carries his for him to wear (burden.js): the same shape, drawn by the same
+   * program (nothing new for the card to build), its own to turn, to light, to show and to put where it will.
+   */
+  const wheelAgain = () => {
+    const copy = (v) => (Array.isArray(v) ? v.map(copy) : v?.clone ? v.clone() : v);
+    const own2 = Object.fromEntries(Object.entries(wheelOwn).map(([k, u]) => [k, { value: copy(u.value) }]));
+    const mat2 = material(air, own2);
+    mat2.customProgramCacheKey = () => 'mahoraga-wheel';
+    const again = new THREE.Mesh(wgeo, mat2);
+    again.castShadow = true; again.frustumCulled = false; again.visible = false;
+    again.customDepthMaterial = depthMaterial(own2);
+    const pivot = new THREE.Group(); pivot.add(again);
+    return { wheel: again, pivot, own: own2 };
+  };
 
   // ---- posing ----
   const rest = bones.map((b) => b.quaternion.clone());
@@ -1054,7 +1069,7 @@ export function createBody({ air, data = buildGeometry() }) {
   const footQ = new THREE.Quaternion();
 
   const api = {
-    root, rig, mesh, bones: B, own, wheel, wheelPivot, wheelOwn, sites, sculpted, triangles: geo.index.count / 3,
+    root, rig, mesh, bones: B, own, wheel, wheelPivot, wheelOwn, wheelAgain, sites, sculpted, triangles: geo.index.count / 3,
     /** How much of his left forearm there is (1 all of it; next to nothing: torn off at the elbow). */
     fore: 1,
     /** How much bigger than he was made he stands (he grows as he adapts: mahoraga.js). */

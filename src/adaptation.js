@@ -61,11 +61,15 @@ export function createAdaptation({ need = [140, 260, 420, 600], heals = 0.75, on
     /** So many steps toward k at once (for the tools that look at him: tools/mahoraga-try.mjs). */
     teach(k, n) { get(k).level = Math.max(0, Math.min(STEPS, n)); },
     resist(k) { return RESIST[Math.min(STEPS, of[k]?.level ?? 0)]; },
-    /** It was shown so much of a phenomenon (`raw`: as it came; `dealt`: what of it got through). */
-    expose(k, raw, dealt = 0) {
+    /**
+     * It was shown so much of a phenomenon (`raw`: as it came; `dealt`: what of it got through). `most`, if given: no
+     * more of it than brings it so many steps further on (what would have ended it, borne for it by another: burden.js).
+     */
+    expose(k, raw, dealt = 0, most = 0) {
       const o = get(k);
       if (o.level >= STEPS) return;
       if (raw > 0) o.fresh = FRESH;
+      if (most > 0) { let room = -o.exposure; for (let i = o.level; i < Math.min(STEPS, o.level + most); i++) room += need[i]; raw = Math.min(raw, Math.max(0, room)); }
       if (now?.kind === k) t += raw / 300;
       o.exposure += raw; o.wound += dealt;
       if (o.exposure >= need[o.level] && now?.kind !== k && !queue.includes(k)) queue.push(k);
