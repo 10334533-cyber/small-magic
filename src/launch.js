@@ -76,7 +76,11 @@ function tips() {
 function ask() {
   return new Promise((done) => {
     const root = document.getElementById('launch');
-    const last = kept('small-magic.last', {}), SET = { sound: true, music: true, behind: true, quality: 'auto', ...kept('small-magic.settings', {}) };
+    const last = kept('small-magic.last', {}), SET = { sound: true, music: true, vol: 1, sfx: 0.7, mus: 0.8, behind: true, quality: 'auto', ...kept('small-magic.settings', {}) };
+    // (how loud, as the game's own Settings have it: all of it, what is done and struck, the music; main.js)
+    if (SET.music === false && kept('small-magic.settings', {}).mus === undefined) SET.mus = 0;
+    SET.music = true; for (const k of ['vol', 'sfx', 'mus']) SET[k] = Math.max(0, Math.min(1, Number(SET[k]) || 0));
+    const pct = (v) => `${Math.round(Math.max(0, Math.min(1, v)) * 100)}%`;
     let map0 = last.map; try { map0 ??= localStorage.getItem('small-magic.map'); } catch { /* nothing kept */ }
     let mode = null, boss = null, copied = null;
     const BACK = { do: 'back', text: 'Back' };
@@ -108,8 +112,9 @@ function ask() {
       settings: () => ({
         title: 'Settings', after: '<p class="small">Controls and more settings are in the pause menu, in game: P or Esc</p>',
         lines: [
-          { do: 'sound', text: 'Sound', value: SET.sound ? 'on' : 'off' },
-          { do: 'music', text: 'Music', value: SET.music ? 'on' : 'off', off: !SET.sound },
+          { do: 'vol', text: 'Volume', slide: SET.sound ? SET.vol : 0, value: SET.sound ? pct(SET.vol) : 'off' },
+          { do: 'sfx', text: 'Sound effects', slide: SET.sfx, value: pct(SET.sfx), off: !SET.sound || SET.vol <= 0 },
+          { do: 'mus', text: 'Music', slide: SET.mus, value: pct(SET.mus), off: !SET.sound || SET.vol <= 0 },
           { do: 'view', text: 'View', value: SET.behind ? 'from behind him' : 'through his eyes' },
           { do: 'invert3', text: 'Invert mouse (third person)', value: ['off', 'up / down', 'left / right', 'both'][SET.invert3 | 0] ?? 'off' },
           { do: 'invert1', text: 'Invert mouse (first person)', value: ['off', 'up / down', 'left / right', 'both'][SET.invert1 | 0] ?? 'off' },
@@ -136,7 +141,7 @@ function ask() {
     const menu = createMenu({
       root, name: `<span class="logo" role="img" aria-label="${NAME}"></span>`, under: 'spells, a rival, and five bosses', pages,
       marked: (l, page) => { if (!title) return; if (page === 'boss') for (const [k] of BOSSES) make(k); show(page === 'boss' ? l?.foe ?? null : page === 'where' && mode === 'boss' ? boss : null); },
-      act: (l, page) => {
+      act: (l, page, to) => {
         const a = l.do;
         if (a === 'rival' || a === 'sandbox') { mode = a === 'rival' ? 'rival' : 'dummy'; boss = null; menu.show('where'); }
         else if (a === 'foe') { mode = 'boss'; boss = l.foe; menu.show('where'); }
@@ -146,8 +151,8 @@ function ask() {
           history.replaceState(null, '', u);
           const wake = PLACES.find(([k]) => k === l.place)?.[3] ?? 'Waking the meadow';
           end({ mode, boss, map: l.place }, boss ? `${wake} · ${BOSSES.find(([k]) => k === boss)?.[1]}` : wake);
-        } else if (a === 'sound') { SET.sound = !SET.sound; set(); menu.draw(); }
-        else if (a === 'music') { SET.music = !SET.music; set(); menu.draw(); }
+        } else if (a === 'vol') { SET.vol = to; SET.sound = to > 0; set(); menu.draw(); }
+        else if (a === 'sfx' || a === 'mus') { SET[a] = to; set(); menu.draw(); }
         else if (a === 'view') { SET.behind = !SET.behind; set(); menu.draw(); }
         else if (a === 'invert3' || a === 'invert1') { SET[a] = ((SET[a] | 0) + 1) % 4; set(); menu.draw(); }
         else if (a === 'quality') { SET.quality = GRADES[(Math.max(0, GRADES.indexOf(SET.quality)) + 1) % GRADES.length]; set(); menu.draw(); }
@@ -165,7 +170,7 @@ function ask() {
     const pad = () => {
       raf = requestAnimationFrame(pad);
       const p = [...(navigator.getGamepads?.() ?? [])].find(Boolean); if (!p) return;
-      const y = p.axes[1] ?? 0, now = { ArrowUp: p.buttons[12]?.pressed || y < -0.6, ArrowDown: p.buttons[13]?.pressed || y > 0.6, Enter: p.buttons[0]?.pressed, Escape: p.buttons[1]?.pressed };
+      const y = p.axes[1] ?? 0, x = p.axes[0] ?? 0, now = { ArrowUp: p.buttons[12]?.pressed || y < -0.6, ArrowDown: p.buttons[13]?.pressed || y > 0.6, ArrowLeft: p.buttons[14]?.pressed || x < -0.6, ArrowRight: p.buttons[15]?.pressed || x > 0.6, Enter: p.buttons[0]?.pressed, Escape: p.buttons[1]?.pressed };
       for (const code in now) if (now[code] && !was[code]) menu.key({ code, repeat: false });
       was = now;
     };

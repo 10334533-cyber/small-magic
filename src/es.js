@@ -67,6 +67,8 @@ export const WORDS = {
   'Click to carry on': 'Haz clic para continuar',
   'Tap to begin': 'Toca para empezar',
   'Tap to carry on': 'Toca para continuar',
+  'Volume': 'Volumen',
+  'Sound effects': 'Efectos de sonido',
   'Touch a spell to cast it. Keep your thumb on it to hold the spell.': 'Toca un hechizo para lanzarlo. Mantén el pulgar encima para mantenerlo.',
   'The book shows your next three spells. Hold it to open the spell book and change them.': 'El libro muestra tus tres hechizos siguientes. Mantenlo pulsado para abrir el libro de hechizos y cambiarlos.',
   'To fly, keep your thumb on the jump button.': 'Para volar, mantén el pulgar en el botón de salto.',

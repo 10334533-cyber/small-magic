@@ -64,6 +64,11 @@
       :is(#lobby, #launch) button[disabled] { cursor: default; opacity: 0.34; }
       :is(#lobby, #launch) button.on { color: #ffe2a0; opacity: 0.9; }
       :is(#lobby, #launch) button small { margin-left: 2vh; font-size: 1.9vh; font-style: italic; letter-spacing: 0.05em; color: #f1d9a4; opacity: 0.9; }
+      /* (a line that is a measure, menu.js `slide`: a bar, gold as far as it is set, with room over and under it for a hand) */
+      :is(#lobby, #launch) button .slide { display: inline-block; vertical-align: middle; width: 18vh; height: 0.8vh; margin-left: 2.4vh; padding: 1.3vh 0; cursor: ew-resize; touch-action: none; background: linear-gradient(90deg, #f1d9a4 calc(var(--p) * 1%), rgba(241, 217, 164, 0.26) 0) content-box; }
+      :is(#lobby, #launch) button[disabled] .slide { cursor: default; }
+      /* (a list of ten lines or more is set a little closer, so that its last line stands clear of what is written at the menu's foot) */
+      :is(#lobby, #launch) .list:has(> button:nth-child(10)) button { padding-top: 0.55vh; padding-bottom: 0.55vh; }
       :is(#lobby, #launch) p { margin: 0 0 1.3vh 4.4vh; max-width: 62vh; font-size: 2.1vh; line-height: 1.5; letter-spacing: 0.05em; opacity: 0.9; text-shadow: 0 0.2vh 1.2vh rgba(10, 7, 22, 0.9); }
       :is(#lobby, #launch) p.small { font-size: 1.75vh; font-style: italic; opacity: 0.7; }
       :is(#lobby, #launch) p.link { font-size: 1.6vh; letter-spacing: 0.03em; opacity: 0.7; user-select: all; }
@@ -107,6 +112,7 @@
         :is(#lobby, #launch) button::before { left: 2.6vh; width: 1.7vh; height: 1.7vh; margin-top: -0.85vh; }
         :is(#lobby, #launch) button.at { transform: none; background: rgba(241, 217, 164, 0.1); }
         :is(#lobby, #launch) button small { margin-left: 2.4vh; font-size: 3.5vh; }
+        :is(#lobby, #launch) button .slide { width: 26vh; height: 1.5vh; padding: 3.4vh 0; margin-left: 3vh; }
         :is(#lobby, #launch) p { margin: 0 0 2vh 2vh; max-width: 82vw; font-size: 3.8vh; }
         :is(#lobby, #launch) p.small { font-size: 3.3vh; }
         :is(#lobby, #launch) p.link { font-size: 3.3vh; }

@@ -2192,8 +2192,9 @@ export function createSound({ offline = 0 } = {}) {
     /** The sound card wakes at the first key or click: until then a page may make no sound. */
     wake() { if (!offline && ctx.state === 'suspended') ctx.resume(); },
     sleep() { if (!offline && ctx.state === 'running') ctx.suspend(); },
-    get volume() { return volume; }, set volume(v) { volume = v; out.gain.setTargetAtTime(quiet ? 0 : 0.9 * v, t(), 0.03); },
-    get quiet() { return quiet; }, set quiet(v) { quiet = v; out.gain.setTargetAtTime(v ? 0 : 0.9 * volume, t(), 0.03); headOut.gain.setTargetAtTime(v ? 0 : 0.6, t(), 0.03); ui.gain.setTargetAtTime(v ? 0 : 1, t(), 0.03); },
+    /** How loud all of it is, 0 to 1 (Settings: the whole, by what is done and struck): the world's sound, what is heard in the head and the menus' alike. */
+    get volume() { return volume; }, set volume(v) { volume = v; out.gain.setTargetAtTime(quiet ? 0 : 0.9 * v, t(), 0.03); headOut.gain.setTargetAtTime(quiet ? 0 : 0.6 * v, t(), 0.03); ui.gain.setTargetAtTime(quiet ? 0 : v, t(), 0.03); },
+    get quiet() { return quiet; }, set quiet(v) { quiet = v; out.gain.setTargetAtTime(v ? 0 : 0.9 * volume, t(), 0.03); headOut.gain.setTargetAtTime(v ? 0 : 0.6 * volume, t(), 0.03); ui.gain.setTargetAtTime(v ? 0 : volume, t(), 0.03); },
     /** The world's own sound turned well down (a pause, with a menu over it) and up again. */
     dull(v) { const at = t(); hush.gain.cancelScheduledValues(at); hush.gain.setTargetAtTime(v ? 0.16 : 1, at, 0.09); },
     cue, stepsAt,

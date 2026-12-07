@@ -13,13 +13,13 @@ export const PIECES = [
 export function createMusic({ base = 'music/' } = {}) {
   const a = new Audio();
   a.loop = true; a.preload = 'none'; a.volume = 0;
-  let piece = PIECES[0], want = false, off = false, quiet = false, hidden = false, waiting = false, last = performance.now();
+  let piece = PIECES[0], want = false, off = false, quiet = false, hidden = false, waiting = false, last = performance.now(), vol = 1;
   const should = () => want && !off && !quiet && !hidden;
   const begin = () => { waiting = false; a.play().catch(() => { waiting = true; }); };
   // (in and out over a second or two, never cut; stopped once it is silent)
   setInterval(() => {
     const now = performance.now(), dt = Math.min(0.2, (now - last) / 1000); last = now;
-    const to = should() ? piece.level : 0, v = a.volume;
+    const to = should() ? Math.min(1, piece.level * vol) : 0, v = a.volume;
     if (to > v) { if (a.paused && !waiting) begin(); a.volume = Math.min(to, v + dt / 1.6 * piece.level); }
     else if (to < v) a.volume = Math.max(to, v - dt / 1.1 * piece.level);
     else if (to === 0 && !a.paused) a.pause();
@@ -35,6 +35,8 @@ export function createMusic({ base = 'music/' } = {}) {
     get on() { return want; }, set on(v) { want = Boolean(v); },
     /** Turned off in the settings; and silenced with all other sound. */
     set off(v) { off = Boolean(v); }, set quiet(v) { quiet = Boolean(v); },
+    /** How loud, of its own level (Settings: the whole, by the music's share): 1 as it was made, more for the music to stand before the rest. */
+    set volume(x) { vol = Math.max(0, Number(x) || 0); },
     set hidden(v) { hidden = Boolean(v); },
     /** A key or a click has been made: a page may now make sound. */
     wake() { if (waiting && should()) begin(); },
@@ -137,7 +139,10 @@ export function createChant({ base = 'music/', file = 'shrine.ogg', boost = 1.3,
  * The bosses' own music (one track each, the maker's: Downloads, 2026-12-06 "c'est leurs musiques, donc pas besoin de
  * musique de domaine"). A boss's track begins with its fight (the first frame of `fight`, after the ritual and the
  * summoning, which keep today's sound), comes in over `into` seconds, goes round and round with no click, and goes
- * out over `out` seconds when the fight is over (her fall, his death, leaving, a reset). While a boss's domain stands
+ * out over `out` seconds when the fight is over (her fall, his death, leaving, a reset). It begins as he comes, with
+ * his coming and not when the first blow may fall; it plays on while the game is stopped; and a fight begun again
+ * has it from its beginning (his words, 2026-12-07: « elle doit démarrer avec l'animation de spawn », « quand j'appuie
+ * sur échap la musique s'arrete », « faut pas », « quand je relance le fight elle se relance aussi »). While a boss's domain stands
  * the track goes on: a domain has no music of its own (DOMAIN_MUSIC).
  *
  * Plain <audio>, streamed as it arrives (nothing decoded whole, so nothing for a frame to wait on), on the wall clock
@@ -172,8 +177,9 @@ export const BOSS_TRACKS = {
 
 export function createBossMusic({ base = 'music/', tracks = BOSS_TRACKS, into = 1.5, out = 2, seam = 6 } = {}) {
   const T = {}, failed = {};
-  let want = null, playing = null, off = false, quiet = false, hidden = false, paused = false, under = 0, v = 0, u = 0, waiting = false, fetches = 0, last = performance.now();
-  const gate = () => !off && !quiet && !hidden && !paused;
+  // (`fresh`: one has just been asked for where none was, or another: if it is the very one still going out, it begins again)
+  let want = null, playing = null, off = false, quiet = false, hidden = false, under = 0, v = 0, u = 0, waiting = false, fetches = 0, last = performance.now(), vol = 1, fresh = false;
+  const gate = () => !off && !quiet && !hidden;
   // (an element, put in its slot of the track: slot `n`, the one that sounds or the one that waits to come in under it)
   const mk = (tr, n) => {
     const a = new Audio();
@@ -206,9 +212,11 @@ export function createBossMusic({ base = 'music/', tracks = BOSS_TRACKS, into = 
     a.play().then(() => { a.starting = 0; }, (e) => { a.starting = 0; if (e?.name === 'NotAllowedError') waiting = true; /* (a file it cannot have: the `error` of its element says so) */ });
   };
   const rewind = (tr) => { for (const e of tr.el) { if (!e) continue; try { e.pause(); e.currentTime = 0; } catch { /* as it is */ } } tr.cur = 0; tr.x = 0; tr.heard = false; tr.retry = 0; };
-  const level = (tr) => tr.def.level * (v * v * (3 - 2 * v)) * (1 - CHANT_DUCK * u);
+  const level = (tr) => tr.def.level * vol * (v * v * (3 - 2 * v)) * (1 - CHANT_DUCK * u);
   const step = () => {
     const now = performance.now(), dt = Math.min(0.2, (now - last) / 1000); last = now;
+    // (asked for anew while it was still going out from the fight before: from its beginning, and in again)
+    if (fresh) { fresh = false; if (playing !== null && playing === want && T[playing] && !T[playing].dead && !T[playing].broken) { rewind(T[playing]); v = 0; } }
     // (the one that is wanted; one that is playing is let go out before another comes in: never two at once)
     const on = gate(), switching = playing !== null && playing !== want, to = want && on && !switching && !T[want]?.dead ? 1 : 0;
     u += ((under ? 1 : 0) - u) * Math.min(1, dt * (under ? 1.4 : 0.5));
@@ -258,11 +266,11 @@ export function createBossMusic({ base = 'music/', tracks = BOSS_TRACKS, into = 
   return {
     tracks,
     /** Each frame: which boss is in his fight (a key of BOSS_TRACKS, or null), and whether `under` the player's Shrine chant stands. The clock here is the page's own. */
-    drive(key, isQuiet, isUnder = false) { want = key && tracks[key] ? key : null; if (isQuiet !== undefined) quiet = Boolean(isQuiet); under = Boolean(isUnder); },
+    drive(key, isQuiet, isUnder = false) { const k = key && tracks[key] ? key : null; if (k && k !== want) fresh = true; want = k; if (isQuiet !== undefined) quiet = Boolean(isQuiet); under = Boolean(isUnder); },
     set off(x) { off = Boolean(x); }, set quiet(x) { quiet = Boolean(x); },
     set hidden(x) { hidden = Boolean(x); },
-    /** The game is paused: it goes out at once and is picked up where it was. */
-    set paused(x) { paused = Boolean(x); },
+    /** How loud, of each track's own level (Settings: the whole, by the music's share). */
+    set volume(x) { vol = Math.max(0, Number(x) || 0); },
     /** A key or a click has been made: a page may now make sound. */
     wake() { if (waiting) { waiting = false; } },
     get playing() { return playing; },

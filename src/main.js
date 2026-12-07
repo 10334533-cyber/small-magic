@@ -1061,6 +1061,7 @@ lap('staff');
 let onQuiet = null;
 // (the bosses' own music, made with the title's: music.js `createBossMusic`)
 let bossMusic = null;
+const coming = (phase) => phase === 'summon' || phase === 'fight';
 const sound = q.has('nosound') || (capture && !q.get('sound')) ? null : (() => { try { return createSound({ offline: capture ? Number(q.get('sound')) : 0 }); } catch (e) { console.warn('no sound:', e); return null; } })();
 if (sound && !capture) {
   for (const what of ['pointerdown', 'keydown']) addEventListener(what, () => sound.wake());
@@ -1507,7 +1508,8 @@ function tick(dt) {
   post.shrine?.(camera, domain && domain.grade > 0.003 && domain.kind !== 'void' ? { k: domain.grade, C: domain.centre, R: domain.radius, wet: domain.wet, now: domain.clock } : null);
   if (domain) chant?.drive(domain, sound ? sound.quiet : true, dt);
   // (a boss's own track plays from the first frame of his fight to the end of it, a domain of his or the Shrine's notwithstanding; the page's own clock, never the slowed one)
-  if (bossMusic) bossMusic.drive(mahoraga?.wild?.phase === 'fight' ? 'mahoraga' : lize?.phase === 'fight' ? 'lize' : king?.phase === 'fight' ? 'king' : briar?.phase === 'fight' ? 'briar' : carmilla?.phase === 'fight' ? 'carmilla' : null, sound ? sound.quiet : true, domain?.phase === 'rise' || domain?.phase === 'live' || domain?.phase === 'finale');
+  // (a boss's music is his from his coming, the showing of him, and through his fight: `coming`)
+  if (bossMusic) bossMusic.drive(coming(mahoraga?.wild?.phase) ? 'mahoraga' : coming(lize?.phase) ? 'lize' : coming(king?.phase) ? 'king' : coming(briar?.phase) ? 'briar' : coming(carmilla?.phase) ? 'carmilla' : null, sound ? sound.quiet : true, domain?.phase === 'rise' || domain?.phase === 'live' || domain?.phase === 'finale');
   post.pyre(camera, lize?.frame ?? king?.frame ?? briar?.frame ?? carmilla?.frame ?? null, dt);
   post.inkWho(camera, entities.list, rival?.present ? rival.feet : null);
   post.drain(camera, mahoraga?.drain ?? 0, mahoraga?.drainAt ?? null, dt);
@@ -1709,7 +1711,6 @@ if (!capture) {
   const setPaused = (v) => {
     if (!begun || testing || v === paused || (v && net?.playing)) return;
     paused = v;
-    if (bossMusic) bossMusic.paused = v;
     if (menu) { menuUp = v; sound?.dull(v); if (v) page(pauseAt); else shut(); pauseAt = 'pause'; } else pauseEl.hidden = !v;
     if (v) { spells?.release(); padCast = false; touch?.clear(); }
     run();
@@ -1751,11 +1752,18 @@ if (!capture) {
   // (in a game with the mouse let go and no menu up, they are told how to take it up again)
   const told = () => { if (grab) grab.hidden = !(begun && !paused && !locked && !menu?.shown && !testing && device === 'keys'); };
   // (what is kept from one visit to the next)
-  const SET = { sound: true, music: true, piece: 'achaidh', menu: 'paper', behind: true, look: 2, pad: 'auto', quality: 'auto', invert3: 0, invert1: 0 };
+  // (`vol`, `sfx`, `mus`: how loud, 0 to 1: all of it; of that, what is done and struck; and the music, which at all of
+  // its own is `MUSIC_FULL` times what it was made at. He asked for the three, and for the music before the rest as it
+  // is first found: « fait un slider sons globaux, sfx et music », « met en réglage par défaut la musique en priorité et
+  // les sons un peu moins forts » (2026-12-07). `sound`: none of it at all, the M key's.)
+  const MUSIC_FULL = 2;
+  const pct = (v) => `${Math.round(Math.max(0, Math.min(1, v)) * 100)}%`;
+  const SET = { sound: true, music: true, vol: 1, sfx: 0.7, mus: 0.8, piece: 'achaidh', menu: 'paper', behind: true, look: 2, pad: 'auto', quality: 'auto', invert3: 0, invert1: 0 };
   // (the mouse turned about: not at all, up and down, left and right, or both; one choice for the view from behind him and one for the view through his eyes)
   const INVERTS = ['off', 'up / down', 'left / right', 'both'];
   const MENUS = [['paper', 'paper'], ['clicks', 'soft clicks'], ['balafon', 'a balafon'], ['off', 'none']];
-  try { Object.assign(SET, JSON.parse(localStorage.getItem('small-magic.settings') ?? '{}')); } catch { /* nothing kept */ }
+  // (kept from before there were measures: the music turned off is the music at none)
+  try { const kept = JSON.parse(localStorage.getItem('small-magic.settings') ?? '{}'); Object.assign(SET, kept); if (kept.music === false && kept.mus === undefined) SET.mus = 0; SET.music = true; for (const k of ['vol', 'sfx', 'mus']) SET[k] = Math.max(0, Math.min(1, Number(SET[k]) || 0)); } catch { /* nothing kept */ }
   const LOOK = [0.6, 0.8, 1, 1.3, 1.7], LOOKS = ['slow', 'gentle', 'as made', 'quick', 'fast'], look0 = input.sensitivity;
   let qualityWas = null;
   const settle = () => {
@@ -1765,9 +1773,11 @@ if (!capture) {
       if (GRADES.includes(SET.quality)) { grade.auto = false; regrade(SET.quality); }
       else { grade.auto = true; if (!first) { regrade('high'); findGrade(); } auto.left = 600; auto.frames.length = 0; auto.slow = 0; }
     }
-    if (sound) sound.quiet = !SET.sound;
-    if (music) { music.quiet = !SET.sound; music.off = !SET.music; music.piece = SET.piece; }
-    if (bossMusic) { bossMusic.quiet = !SET.sound; bossMusic.off = !SET.music; }
+    const none = !SET.sound || SET.vol <= 0;
+    if (sound) { sound.quiet = none; sound.volume = SET.vol * SET.sfx; }
+    if (chant) chant.master = Math.min(1, SET.vol * SET.sfx / 0.7);
+    if (music) { music.quiet = none; music.off = SET.mus <= 0; music.volume = SET.vol * SET.mus * MUSIC_FULL; music.piece = SET.piece; }
+    if (bossMusic) { bossMusic.quiet = none; bossMusic.off = SET.mus <= 0; bossMusic.volume = SET.vol * SET.mus * MUSIC_FULL; }
     third = Boolean(SET.behind) && Boolean(me) && !q.has('first');
     input.sensitivity = look0 * (LOOK[SET.look] ?? 1); input.padLook = LOOK[SET.look] ?? 1;
     input.invertOf = () => (third ? SET.invert3 : SET.invert1) | 0;
@@ -1821,10 +1831,11 @@ if (!capture) {
     settings: () => ({
       title: 'Settings',
       lines: [
-        { do: 'sound', text: 'Sound', value: SET.sound ? 'on' : 'off' },
+        { do: 'vol', text: 'Volume', slide: SET.sound ? SET.vol : 0, value: SET.sound ? pct(SET.vol) : 'off' },
+        { do: 'sfx', text: 'Sound effects', slide: SET.sfx, value: pct(SET.sfx), off: !SET.sound || SET.vol <= 0 },
         dev && { do: 'menus', text: 'Menu sounds', value: MENUS.find(([k]) => k === SET.menu)?.[1] ?? 'paper', off: !SET.sound },
-        music && { do: 'music', text: 'Music', value: SET.music ? 'on' : 'off' },
-        music && !begun && { do: 'piece', text: 'Piece', value: music.pieces.find((p) => p.id === SET.piece)?.name ?? '', off: !SET.music || !SET.sound },
+        music && { do: 'mus', text: 'Music', slide: SET.mus, value: pct(SET.mus), off: !SET.sound || SET.vol <= 0 },
+        music && !begun && { do: 'piece', text: 'Piece', value: music.pieces.find((p) => p.id === SET.piece)?.name ?? '', off: SET.mus <= 0 || !SET.sound || SET.vol <= 0 },
         { do: 'view', text: 'View', value: SET.behind ? 'from behind him' : 'through his eyes' },
         { do: 'invert3', text: 'Invert mouse (third person)', value: INVERTS[SET.invert3 | 0] ?? 'off' },
         { do: 'invert1', text: 'Invert mouse (first person)', value: INVERTS[SET.invert1 | 0] ?? 'off' },
@@ -1885,7 +1896,7 @@ if (!capture) {
   const menu = !testing ? createMenu({
     root: lobby, name: `<span class="logo" role="img" aria-label="${NAME}"></span>`, under: duel ? 'a duel of wizards' : 'spells, a rival, and five bosses', pages,
     hear: (what, l) => { if (l?.do !== 'menus') sound?.cue('menu', { set: SET.menu, what: what === 'choose' && ['practise', 'friend', 'quick'].includes(l?.do) ? 'start' : what }); },
-    act: (l) => {
+    act: (l, _page, to) => {
       const act = l.do;
       if (act === 'again') { if (MODE === 'rival') versusAgain(); else { foe.call = true; foe.met = false; foe.wait = 0; } won = null; }
       if (act === 'board') { boardBack = menu.page === 'after' ? 'after' : 'pause'; page('board'); return; }
@@ -1901,9 +1912,9 @@ if (!capture) {
       else if (act === 'home') location.href = home();
       else if (act === 'copylink') copyLink(l.link, (u) => { linkCopied = u; menu.draw(); });
       else if (act === 'pick') pickRules(l.rules);
-      else if (act === 'sound') { SET.sound = !SET.sound; settle(); menu.draw(); }
+      else if (act === 'vol') { SET.vol = to; SET.sound = to > 0; settle(); menu.draw(); }
+      else if (act === 'sfx' || act === 'mus') { SET[act] = to; settle(); menu.draw(); }
       else if (act === 'quality') { const all = ['auto', ...GRADES.slice().reverse()]; SET.quality = all[(all.indexOf(SET.quality) + 1) % all.length]; settle(); menu.draw(); }
-      else if (act === 'music') { SET.music = !SET.music; settle(); menu.draw(); }
       else if (act === 'place') goTo(CITY ? 'meadow' : VALE ? 'shibuya' : 'vale');
       else if (act === 'menus') { const i = MENUS.findIndex(([k]) => k === SET.menu); SET.menu = MENUS[(i + 1) % MENUS.length][0]; settle(); menu.draw(); setTimeout(() => sound?.cue('menu', { what: 'choose', set: SET.menu }), 260); }
       else if (act === 'piece') { const all = music.pieces, i = all.findIndex((p) => p.id === SET.piece); SET.piece = all[(i + 1) % all.length].id; settle(); menu.draw(); }
@@ -2008,6 +2019,8 @@ if (!capture) {
       if (way !== was.way) { was.since = 0; if (way) menu.key({ code: way < 0 ? 'ArrowUp' : 'ArrowDown' }); }
       else if (way) { was.since += dt; if (was.since > 0.42) { was.since -= 0.13; menu.key({ code: way < 0 ? 'ArrowUp' : 'ArrowDown' }); } }
       was.way = way;
+      // (left and right: a measure a tenth down or up)
+      { const ax = pad?.axes[0] ?? 0, side = down(14) || ax < -0.6 ? -1 : down(15) || ax > 0.6 ? 1 : 0; if (side !== (was.side ?? 0)) { was.side = side; if (side) menu.key({ code: side < 0 ? 'ArrowLeft' : 'ArrowRight' }); } }
       if (south && !was.south) menu.key({ code: 'Enter' });
       else if (east && !was.east) menu.key({ code: 'Escape' });
       else if (startDown && !was.start && begun) { if (paused) setPaused(false); else if (net?.playing) shut(); }
