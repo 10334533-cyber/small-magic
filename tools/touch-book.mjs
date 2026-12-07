@@ -42,6 +42,12 @@ await openBook(); const carried = await p.evaluate(() => { const want = window.l
 await tapAt(carried.x, carried.y); await p.waitForTimeout(600); s = await st(); console.log(`a carried spell touched (${carried.i}): in hand`, s.hand, '| book up', s.shown, '| the book says', s.leafSays);
 // the arrows and the cross; a touch on nothing takes nothing
 await openBook(); await tapAt(...(await mid('#touchbook .nx'))); const l1 = (await st()).leaf; await shot('5-leaf-two'); await tapAt(...(await mid('#touchbook .pv'))); const l0 = (await st()).leaf; console.log('leaf on, then back:', l1, l0);
+// a finger drawn across the book turns its leaf; and the list's own small arrow, touched
+const swipe = async (x0, x1, y) => { await press(x0, y); for (let i = 1; i <= 6; i++) { await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: x0 + (x1 - x0) * i / 6, y, id: 1 }] }); await p.waitForTimeout(16); } await lift(); await p.waitForTimeout(450); };
+await swipe(W * 0.62, W * 0.38, H * 0.5); const sw1 = (await st()).leaf; await swipe(W * 0.38, W * 0.62, H * 0.5); const sw0 = (await st()).leaf; console.log('drawn across to the left, then to the right: leaf', sw1, sw0, '| book up', (await st()).shown);
+const lw = await p.evaluate(() => { const e = document.querySelector('#book .leafward'); if (!e) return null; const r = e.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2, Math.round(r.width), Math.round(r.height)]; });
+if (lw) { await tapAt(lw[0], lw[1]); console.log('the arrow of the list itself touched (', lw[2], 'by', lw[3], 'points): leaf', (await st()).leaf); await tapAt(...(await mid('#touchbook .pv'))); }
+const sides = await p.evaluate(() => ['.pv', '.nx', '.x'].map((k) => { const r = document.querySelector('#touchbook ' + k).getBoundingClientRect(); return `${k} ${Math.round(r.left)}..${Math.round(r.right)} of ${innerWidth}`; }).join(' | ')); console.log('the arrows and the cross stand at:', sides);
 const h0 = (await st()).hand; await tapAt(W * 0.3, H * 0.03); s = await st(); console.log('touched off everything: book up', s.shown, '| in hand', s.hand, '(was', h0, ')');
 await tapAt(...(await mid('#touchbook .x'))); await p.waitForTimeout(600); s = await st(); console.log('the cross: book up', s.shown, '| in hand', s.hand, '| buttons', await p.evaluate(() => getComputedStyle(document.getElementById('touch')).display));
 console.log(errors.length ? 'ERRORS\n  ' + errors.join('\n  ') : 'no errors');

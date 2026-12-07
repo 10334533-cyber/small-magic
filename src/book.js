@@ -632,6 +632,8 @@ export function createBook({ box: root, spells, bar: bar0, keys = ['1', '2', '3'
       if (ribbon) { const r = hung.find((h) => h.i === i)?.med.getBoundingClientRect(); if (r) { px = r.left + r.width * 0.56; py = r.top + r.height * 0.56; place(); } }
       over = under(); heard('choose');
     },
+    /** The way on or back in his list that the point of light is on now: 1, -1, or 0 if it is on neither. */
+    get leafward() { return shown && !wheelOn && over?.by ? over.by : 0; },
     /** The spell the point of light is on now, where the wheel of keys would come up: -1 if it is on none, or the wheel is up already. */
     get pointed() { return shown && !wheelOn && over?.i !== undefined ? over.i : -1; },
     /** Whether the wheel of keys is up, and the key the light is on in it (0 to 9 as the bar counts them; -1, none). */

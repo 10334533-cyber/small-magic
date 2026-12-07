@@ -1269,7 +1269,7 @@ function tick(dt) {
     const byFinger = Boolean(touch?.on) && book.shown;
     if (byFinger) { const by = touch.bookTurn(); if (by) book.turn(by); const a = touch.bookAim(); if (a) { const pt = book.point; inp.mouse = { x: a.x - pt.x, y: a.y - pt.y }; } }
     if (book.steer(inp.mouse?.x ?? 0, inp.mouse?.y ?? 0, null, dt)) { inp.steered = true; inp.look.x = 0; inp.look.y = 0; inp.jump = false; inp.dash = false; inp.strafe = false; inp.spell = 0; inp.zoom = 0; spells.release(); }
-    if (byFinger && book.shown && touch.bookLift() && (book.wheeled || book.pointed >= 0)) takeUp(book.take());
+    if (byFinger && book.shown && touch.bookLift() && (book.wheeled || book.pointed >= 0 || book.leafward)) takeUp(book.take());
     book.update(dt);
   }
   if (inp.cast !== null && spells) { if (inp.cast !== padCast) { padCast = inp.cast; if (padCast) spells.press(); else spells.release(); } if (inp.spell) { if (domain?.phase === 'choose') domain.choose(Object.keys(DOMAINS)[0]); else spells.select(spells.selected + inp.spell); } }

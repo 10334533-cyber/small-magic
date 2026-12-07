@@ -16,7 +16,8 @@
 // that arc, a book: touched, it turns to the next three, and round again (its bead says which three, of how many are
 // carried: a tamed Mahoraga and his wheel come after the bar's); HELD, it opens the book of spells itself, where what
 // is carried is changed: a spell touched there is taken, one that is not carried asks which key first, and a key of
-// its wheel touched ties it there; arrows at the screen's sides turn its leaves and a cross shuts it. The jump HELD
+// its wheel touched ties it there; a finger drawn across it turns its leaf, as do arrows beside it and the list's own
+// two; a cross shuts it. (He could not turn them: « on peut pas passer les pages dans le livre ».) The jump HELD
 // is flight: the gust upward again and again for as long as the thumb stays (with keys it is the jump held and the
 // dash struck over and over, which one thumb cannot do). A thumb that drags from any of them
 // is the look, so that a spell steered by the mouse (a cut drawn, rings written, a ward turned) is steered by the thumb
@@ -43,6 +44,8 @@ const STICK = 1.4;
 const FLY_AFTER = 0.24, FLY_EVERY = 0.16;
 /** The book's button: held this long, it is the book of spells and not the next three (s). */
 const BOOK_HOLD = 0.4;
+/** The book of spells: a finger drawn this far across it (points of the screen, and this many times further across than up or down) turns its leaf. */
+const LEAF_DRAG = 46, LEAF_FLAT = 1.6;
 
 const SVG = (inner) => `<svg viewBox="0 0 24 24" aria-hidden="true">${inner}</svg>`;
 const GLYPH = {
@@ -146,12 +149,12 @@ export function createTouch() {
     #touchbook { position: fixed; inset: 0; z-index: 5; display: none; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
     body.touch.booked #touchbook { display: block; }
     body.menued #touchbook, body.shot #touchbook { display: none !important; }
-    #touchbook .k { position: absolute; display: grid; place-items: center; width: 15vh; height: 15vh; border-radius: 50%; box-sizing: border-box; background: rgba(17, 12, 34, 0.72); border: 1.5px solid rgba(241, 217, 164, 0.6); touch-action: none; }
+    #touchbook .k { position: absolute; display: grid; place-items: center; width: 17vh; height: 17vh; border-radius: 50%; box-sizing: border-box; background: rgba(17, 12, 34, 0.72); border: 1.5px solid rgba(241, 217, 164, 0.6); touch-action: none; }
     #touchbook .k svg { width: 52%; height: 52%; fill: none; stroke: #f6ead0; stroke-width: 2.3; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; }
     #touchbook .k:active { background: rgba(241, 217, 164, 0.3); }
-    #touchbook .x { right: calc(3vh + env(safe-area-inset-right, 0px)); top: 3vh; }
-    #touchbook .pv { left: calc(3vh + env(safe-area-inset-left, 0px)); top: 50%; margin-top: -7.5vh; }
-    #touchbook .nx { right: calc(3vh + env(safe-area-inset-right, 0px)); top: 50%; margin-top: -7.5vh; }
+    #touchbook .x { right: calc(8vh + env(safe-area-inset-right, 0px)); top: 7vh; }
+    #touchbook .pv { left: calc(8vh + env(safe-area-inset-left, 0px)); top: 50%; margin-top: -8.5vh; }
+    #touchbook .nx { right: calc(8vh + env(safe-area-inset-right, 0px)); top: 50%; margin-top: -8.5vh; }
     body.touch.booked #life .stats { display: none !important; }
     #turn { position: fixed; inset: 0; z-index: 9; display: none; place-items: center; text-align: center; background: #150f29; color: #f1d9a4; font: 2.2vh/1.5 'Palatino Linotype', 'Book Antiqua', Palatino, Georgia, serif; letter-spacing: 0.22em; text-transform: uppercase; }
     #turn svg { display: block; width: 16vw; height: 16vw; margin: 0 auto 3vh; fill: none; stroke: #f1d9a4; stroke-width: 1.2; stroke-linecap: round; stroke-linejoin: round; opacity: 0.85; }
@@ -183,7 +186,7 @@ export function createTouch() {
   // the gust is asked for again; `bk`: the book of spells under a finger: where the finger is, whether it was just
   // lifted, a leaf asked for)
   let leaf = 0, jumpFor = 0, flyIn = 0;
-  const bk = { aim: null, lift: false, turn: 0, ptr: null };
+  const bk = { aim: null, lift: false, turn: 0, ptr: null, x0: 0, y0: 0 };
   let stick = null, fitted = false, R = 60, home = [0, 0], inHand = -1, casting = false, sticky = -1, stuck = 0, choices = '', choosing = false, closing = false, pickPtr = null;
   const safe = { r: 0, b: 0, l: 0 };
   const clampTo = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -391,11 +394,18 @@ export function createTouch() {
     if (k === 'shut') { buzz(); hits.add('grimoire'); return; }
     if (k === 'leafback' || k === 'leafon') { buzz(); bk.turn = k === 'leafon' ? 1 : -1; return; }
     if (bk.ptr !== null) return;
-    bk.ptr = e.pointerId; bk.aim = { x: e.clientX, y: e.clientY }; bk.lift = false;
+    bk.ptr = e.pointerId; bk.aim = { x: e.clientX, y: e.clientY }; bk.lift = false; bk.x0 = e.clientX; bk.y0 = e.clientY;
     try { pad.setPointerCapture(e.pointerId); } catch { /* gone already */ }
   });
   pad.addEventListener('pointermove', (e) => { if (e.pointerId === bk.ptr) { e.preventDefault(); bk.aim.x = e.clientX; bk.aim.y = e.clientY; } });
-  for (const ev of ['pointerup', 'pointercancel']) pad.addEventListener(ev, (e) => { if (e.pointerId !== bk.ptr) return; bk.ptr = null; bk.lift = ev === 'pointerup'; if (!bk.lift) bk.aim = null; });
+  for (const ev of ['pointerup', 'pointercancel']) pad.addEventListener(ev, (e) => {
+    if (e.pointerId !== bk.ptr) return;
+    bk.ptr = null;
+    // (drawn across the book: its leaf is turned, the way a page is, and nothing is taken)
+    const dx = e.clientX - bk.x0, dy = e.clientY - bk.y0;
+    if (ev === 'pointerup' && Math.abs(dx) > LEAF_DRAG && Math.abs(dx) > Math.abs(dy) * LEAF_FLAT) { bk.turn = dx < 0 ? 1 : -1; bk.aim = null; bk.lift = false; buzz(); return; }
+    bk.lift = ev === 'pointerup'; if (!bk.lift) bk.aim = null;
+  });
   for (const ev of ['touchstart', 'touchmove', 'touchend']) pad.addEventListener(ev, (e) => { if (e.cancelable) e.preventDefault(); }, { passive: false });
   pad.addEventListener('contextmenu', (e) => e.preventDefault());
   // (when a finger was last on the screen is known before anyone else hears of it, its lifting too, for the mouse a
