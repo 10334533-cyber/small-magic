@@ -33,7 +33,7 @@ import { createTwister } from './twister.js';
 import { createSpells, SPELLS, COLOSSUS, CODES, ALLY_KEY, burdenKey } from './spells.js';
 import { createSound } from './sound.js';
 import { createTime } from './time.js';
-import { spellBar } from './hud.js';
+import { spellBar, medallion } from './hud.js';
 import { loadWizard, rehearse } from './wizard.js';
 import { createDuel, RULES } from './duel.js';
 import { createNet } from './net.js';
@@ -207,7 +207,7 @@ if (staff) {
 }
 const input = new Input(renderer.domElement, { pads: !capture && !testing && !q.has('nopad') });
 // (a phone's screen: a stick, the look and the buttons drawn on it, there only once a finger is set down: touch.js)
-const touch = capture || testing ? null : createTouch({ lay: q.get('touch') === 'b' ? 'b' : 'a' });
+const touch = capture || testing ? null : createTouch();
 input.touch = touch;
 const post = createPage(renderer, grade.samples);
 /** The measure of quality is changed, now: by Settings, or by the game finding its frames long. */
@@ -1121,6 +1121,8 @@ function resetMeadow() {
 // down slowly, carried on along the way it went, for GLIDE seconds or until he lands.)
 // (the eye held on a foe: the middle button of the mouse; lockon.js)
 const rivalMark = { foe: true, solid: true, height: 1.8, get alive() { return Boolean(rival?.present) && !life?.isDown?.('rival'); }, get pos() { return rival.feet; } };
+// (the Domain's kinds, as a phone asks which: touch.js)
+const DOMAIN_PICKS = Object.entries(DOMAINS).map(([key, d]) => ({ key, name: d.name }));
 const lockon = spells && !duel ? createLockOn({ camera, walker, entities, player, others: () => (rival ? [rivalMark] : []) }) : null;
 const hop = { t: 0, way: [0, 0], up: 0, far: 0, wait: 0, since: 9, glide: 0, want: 0, v: [0, 0], took: [0, 0], ground: false, fov: 0, chain: 0 }, HOP_COLOUR = [0.75, 0.95, 1], GLIDE = 1.4;
 // (The sandbox's dash is its own, the duel keeping its rules: half as far and a third as long; one may be begun before the last
@@ -1296,7 +1298,8 @@ function tick(dt) {
     if (!T.mine || room < T.room) T.room += (room - T.room) * (1 - Math.exp(-dt * (room < T.room ? 10 : 2)));
     T.back = THROWN_BACK * T.room;
   }
-  if (touch?.on) touch.lit(lockon?.on);
+  // (a phone: its buttons are the spells carried, the one in hand on its cast; and the Domain's choice is asked of a thumb)
+  if (touch?.on) { touch.lit(lockon?.on); if (spells) { touch.bar(spells.bar, spells.ally, spells.shared); touch.pick(spells.selected); touch.choose(domain?.phase === 'choose' ? DOMAIN_PICKS : null); } }
   if (lockon && !paused) lockon.frame(dt, inp, third && Boolean(me) && !free, Boolean(mahoraga?.locked || lize?.locked || king?.locked || briar?.locked || carmilla?.locked || giant?.locked), THROWN_EYE ? thrownEye : null);
   walker.update(dt * (cleave?.pace ?? 1) * (book?.pace ?? 1), inp);
   if (spells && !duel) gustOn(dt * (cleave?.pace ?? 1) * (book?.pace ?? 1), inp);
@@ -1429,7 +1432,7 @@ function tick(dt) {
   lifeShow?.(dt); barsStack?.(dt);
   sigils.update(dt); impact.update(dt);
   if (melee && spells) melee.update(dt * pace, dt, spells.buttons.down, spells.buttons.alt);
-  if (spells) spellsBar.cools?.(spells.cools);
+  if (spells) { const c = spells.cools; spellsBar.cools?.(c); if (touch?.on) touch.cools(c); }
   // (the stand's stop is Time's own, and waits with it)
   if (spells && guardian) standBar.cools?.([[0, 1], [0, 1], spells.wait('time')]);
   // (Mahoraga in hand: what he is now, at your side or the ritual, and how to change it)
@@ -1994,15 +1997,17 @@ if (!capture) {
   requestAnimationFrame(padWatch);
   // A phone: a finger on the screen says the screen is what is in hand (touch.js) and begins the game as a click does;
   // the eye is then held on a foe by itself (lockon.js); its pause is a button; and held on its end, the game waits.
-  // A medallion of the bar touched is that spell taken in hand; the spell before and the spell after are of those carried.
+  // Each spell carried is a button of its own there, taken in hand and cast by the one touch; the Domain's choice is its own buttons.
   if (touch) {
     // (held on its end it is not begun: they are told to turn it, and the next finger set down begins it)
     const upright = () => Boolean(globalThis.matchMedia?.('(orientation: portrait)').matches);
     touch.onTouch = () => { useDevice('touch'); byPad = true; if (!begun) { if (!titleOn && !upright() && !document.body.classList.contains('launching')) start(true); } else if (paused && !menu && !upright()) setPaused(false); };
-    touch.onStep = (by) => { if (spells && begun && !paused && !deaf) spells.step(by); };
+    touch.medal = (i, key = '') => medallion(SPELLS[i], i, 'ui/', key);
+    touch.sticky = SPELLS.findIndex((s) => s.key === 'domain');
+    touch.onSelect = (i) => { if (spells && begun && !paused && !deaf && i !== spells.selected) spells.select(i); };
+    touch.onChoice = (key) => { if (begun && !paused && !deaf) domain?.choose(key); };
     touch.onPause = () => { if (!begun) return; byPad = true; if (net?.playing) page('pause'); else setPaused(true); };
     globalThis.matchMedia?.('(orientation: portrait)').addEventListener?.('change', (e) => { if (e.matches && device === 'touch' && begun) setPaused(true); });
-    document.getElementById('spells')?.addEventListener('pointerdown', (e) => { if (e.pointerType !== 'touch') return; const m = e.target.closest?.('.spell'), i = Number(m?.dataset.i); if (m && Number.isInteger(i) && spells && begun && !paused && !deaf) spells.select(i); });
   }
   // (with a pad plugged in, they are told it can begin the game too)
   addEventListener('gamepadconnected', () => { if (!testing) begin.textContent = 'Click, or press any button, to begin'; });
