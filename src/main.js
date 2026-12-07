@@ -451,10 +451,15 @@ const BOOK_KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9'];
 let wheelHeld = false;
 const book = spells ? createBook({ box: document.getElementById('book'), spells: SPELLS, bar: spells.bar, keys: BOOK_KEYS, tie: (slot, i) => spells.carry(slot, i), runes: world.atlas?.image, heard: (what) => sound?.cue('menu', { what: what === 'open' ? 'move' : what }) }) : null;
 // (what the book gives back is taken up, if it is not in hand already: -1 is nothing chosen)
+// (what is written under the book of spells, by what is in hand: keys and a mouse, or a phone's screen)
+const BOOK_TOLD = {
+  keys: ['Let go of Tab on a spell to take it · Right-click: choose its key', 'Click: take it · Right-click: choose its key · Tab: close', 'Move to a key and let go · or press that key', 'Click a key on the wheel, or press it · click away to leave it'],
+  touch: ['Touch a spell to take it', 'Touch a spell to take it', 'Touch a key on the wheel, or touch away to leave it', 'Touch a key on the wheel, or touch away to leave it'],
+};
 const takeUp = (i) => { if (spells && i >= 0 && i !== spells.selected) spells.select(i); };
 if (book) {
   spellsBar.set(spells.bar);
-  book.told('keys', 'Let go of Tab on a spell to take it · Right-click: choose its key', 'Click: take it · Right-click: choose its key · Tab: close', 'Move to a key and let go · or press that key', 'Click a key on the wheel, or press it · click away to leave it');
+  book.told('keys', ...BOOK_TOLD.keys);
   { let w = innerWidth, h = innerHeight; fitting.push(() => { if (innerWidth !== w || innerHeight !== h) { w = innerWidth; h = innerHeight; book.resize(); } }); }
   // (a click with the book up is the book's: it takes what is pointed at, and is never a cast)
   addEventListener('mousedown', (e) => { if (!book.shown || !begun || paused) return; e.stopPropagation(); e.preventDefault(); if (e.button === 0) takeUp(book.take()); else if (e.button === 2) { if (book.asking) book.refuse(); else if (book.pointed >= 0 || book.wheeled) wheelHeld = true; else takeUp(book.drop()); } spells.release(); }, true);
@@ -1249,7 +1254,11 @@ function tick(dt) {
     takeUp(book.wheel(wheelHeld));
     if (up && !book.shown) { inp.jump = false; inp.dash = false; }
     document.body.classList.toggle('booked', book.shown);
+    // (a phone: the book's light goes to where the finger is; its arrows turn the leaves)
+    const byFinger = Boolean(touch?.on) && book.shown;
+    if (byFinger) { const by = touch.bookTurn(); if (by) book.turn(by); const a = touch.bookAim(); if (a) { const pt = book.point; inp.mouse = { x: a.x - pt.x, y: a.y - pt.y }; } }
     if (book.steer(inp.mouse?.x ?? 0, inp.mouse?.y ?? 0, null, dt)) { inp.steered = true; inp.look.x = 0; inp.look.y = 0; inp.jump = false; inp.dash = false; inp.strafe = false; inp.spell = 0; inp.zoom = 0; spells.release(); }
+    if (byFinger && book.shown && touch.bookLift() && (book.wheeled || book.pointed >= 0)) takeUp(book.take());
     book.update(dt);
   }
   if (inp.cast !== null && spells) { if (inp.cast !== padCast) { padCast = inp.cast; if (padCast) spells.press(); else spells.release(); } if (inp.spell) { if (domain?.phase === 'choose') domain.choose(Object.keys(DOMAINS)[0]); else spells.select(spells.selected + inp.spell); } }
@@ -1672,6 +1681,7 @@ if (!capture) {
     shownAs = as;
     hint.innerHTML = byHand ? keysTold : padTold();
     if (resetTip) { resetTip.querySelector('.k').innerHTML = byHand ? '<span class="pb pill">R</span>' : G('north'); resetTip.querySelector('.w').textContent = byHand ? 'Reset' : 'Hold to reset'; }
+    book?.told('keys', ...(as === 'touch' ? BOOK_TOLD.touch : BOOK_TOLD.keys));
     resume.textContent = as === 'touch' ? 'Tap to carry on' : as === 'keys' ? 'Click to carry on' : 'Press Start to carry on';
     if (as === 'touch' && begin && !begun) begin.textContent = 'Tap to begin';
     if (cutTip) cutTip.innerHTML = byHand ? 'Drag to cut' : `Hold ${G('r2')}, sweep ${G('rs')}`;

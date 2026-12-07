@@ -67,6 +67,8 @@ export const WORDS = {
   'Click to carry on': 'Haz clic para continuar',
   'Tap to begin': 'Toca para empezar',
   'Tap to carry on': 'Toca para continuar',
+  'Touch a spell to take it': 'Toca un hechizo para usarlo',
+  'Touch a key on the wheel, or touch away to leave it': 'Toca una tecla de la rueda, o toca fuera para cancelar',
   'Turn your phone sideways': 'Gira el teléfono',
   'Click, or press any button, to begin': 'Haz clic o pulsa cualquier botón para empezar',
   'is made by pmar. It grew out of Small Magic, which is made by blendi, with Patch: the meadow, the staff and the first spells come from it.': 'es obra de pmar. Nació de Small Magic, creado por blendi con Patch: la pradera, el báculo y los primeros hechizos vienen de ahí.',

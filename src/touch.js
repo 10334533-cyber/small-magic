@@ -3,7 +3,8 @@
 // « les controles sont vraiment pas assez ergonomiques inspires toi des jeux deja faits, le shrine est inutilisable
 // aussi », « meme les icones des touches vont pas », « les dash etc aussi »; and of a second form, which had every spell
 // carried on the screen at once, « peut etre réduire les touches ? genre 3 touches et une touche avec un livre pour
-// changer ».
+// changer »; and of that one, played, « pas vraiment pour le vol, aussi rester appuyé permet d'ouvrir le livre de sorts
+// pour les changer ».
 //
 // So it is laid as the action games made for phones are laid. A stick under the left thumb, which comes to where the
 // thumb is set down anywhere on the left of the screen, moves them (its tilt sets the speed; pushed well past its rim,
@@ -13,7 +14,11 @@
 // each a button of its own, wearing its medallion and what it has yet to wait: touched, it is taken in hand and cast
 // in the one touch, held for as long as the thumb holds it. Nothing is chosen first and cast after. At the foot of
 // that arc, a book: touched, it turns to the next three, and round again (its bead says which three, of how many are
-// carried: a tamed Mahoraga and his wheel come after the bar's). A thumb that drags from any of them
+// carried: a tamed Mahoraga and his wheel come after the bar's); HELD, it opens the book of spells itself, where what
+// is carried is changed: a spell touched there is taken, one that is not carried asks which key first, and a key of
+// its wheel touched ties it there; arrows at the screen's sides turn its leaves and a cross shuts it. The jump HELD
+// is flight: the gust upward again and again for as long as the thumb stays (with keys it is the jump held and the
+// dash struck over and over, which one thumb cannot do). A thumb that drags from any of them
 // is the look, so that a spell steered by the mouse (a cut drawn, rings written, a ward turned) is steered by the thumb
 // that holds it. The rest of the right of the screen, dragged, is the look. The eye's hold on a foe has a small button
 // over the jump; the pause is top right.
@@ -34,6 +39,10 @@ const DEAD = 0.14, SPRINT = 1.42;
 const SLOP = 9;
 /** A spell that waits for a choice: how long its hold is kept for them before the choices have come (s). */
 const STICK = 1.4;
+/** The jump held: after how long it is flight, and how often the gust upward is asked for again (s). */
+const FLY_AFTER = 0.24, FLY_EVERY = 0.16;
+/** The book's button: held this long, it is the book of spells and not the next three (s). */
+const BOOK_HOLD = 0.4;
 
 const SVG = (inner) => `<svg viewBox="0 0 24 24" aria-hidden="true">${inner}</svg>`;
 const GLYPH = {
@@ -47,6 +56,8 @@ const GLYPH = {
   // (a book lying open)
   book: SVG('<path d="M3.2 6 C6.4 4.5 9.6 4.9 12 6.7 C14.4 4.9 17.6 4.5 20.8 6 V18.6 C17.6 17.1 14.4 17.5 12 19.3 C9.6 17.5 6.4 17.1 3.2 18.6 Z M12 6.7 V19.3"/><path class="t" d="M6 9.2 C7.4 8.8 8.6 8.9 9.8 9.6 M6 12.2 C7.4 11.8 8.6 11.9 9.8 12.6 M14.2 9.6 C15.4 8.9 16.6 8.8 18 9.2 M14.2 12.6 C15.4 11.9 16.6 11.8 18 12.2"/>'),
   no: SVG('<path d="M6.5 6.5 L17.5 17.5 M17.5 6.5 L6.5 17.5"/>'),
+  back: SVG('<path d="M14.5 5.5 L8 12 L14.5 18.5"/>'),
+  on: SVG('<path d="M9.5 5.5 L16 12 L9.5 18.5"/>'),
 };
 
 /**
@@ -129,6 +140,17 @@ export function createTouch() {
     /* (the keys' page says nothing a thumb can use) */
     body.touch :is(#lobby, #launch) button[data-do="controls"] { display: none; }
     body.touch { overscroll-behavior: none; touch-action: manipulation; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
+    /* (the book of spells under a finger: the whole screen is where its light is put; a cross shuts it, arrows turn its leaves) */
+    #touchbook { position: fixed; inset: 0; z-index: 5; display: none; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+    body.touch.booked #touchbook { display: block; }
+    body.menued #touchbook, body.shot #touchbook { display: none !important; }
+    #touchbook .k { position: absolute; display: grid; place-items: center; width: 15vh; height: 15vh; border-radius: 50%; box-sizing: border-box; background: rgba(17, 12, 34, 0.72); border: 1.5px solid rgba(241, 217, 164, 0.6); touch-action: none; }
+    #touchbook .k svg { width: 52%; height: 52%; fill: none; stroke: #f6ead0; stroke-width: 2.3; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; }
+    #touchbook .k:active { background: rgba(241, 217, 164, 0.3); }
+    #touchbook .x { right: calc(3vh + env(safe-area-inset-right, 0px)); top: 3vh; }
+    #touchbook .pv { left: calc(3vh + env(safe-area-inset-left, 0px)); top: 50%; margin-top: -7.5vh; }
+    #touchbook .nx { right: calc(3vh + env(safe-area-inset-right, 0px)); top: 50%; margin-top: -7.5vh; }
+    body.touch.booked #life .stats { display: none !important; }
     #turn { position: fixed; inset: 0; z-index: 9; display: none; place-items: center; text-align: center; background: #150f29; color: #f1d9a4; font: 2.2vh/1.5 'Palatino Linotype', 'Book Antiqua', Palatino, Georgia, serif; letter-spacing: 0.22em; text-transform: uppercase; }
     #turn svg { display: block; width: 16vw; height: 16vw; margin: 0 auto 3vh; fill: none; stroke: #f1d9a4; stroke-width: 1.2; stroke-linecap: round; stroke-linejoin: round; opacity: 0.85; }
     @media (orientation: portrait) { body.touch #turn { display: grid; } }`;
@@ -143,7 +165,9 @@ export function createTouch() {
   const pickBox = mk('pick');
   const turn = document.createElement('div'); turn.id = 'turn';
   turn.innerHTML = '<div><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="7.5" y="3" width="9" height="18" rx="1.8" opacity="0.4"/><rect x="3" y="7.5" width="18" height="9" rx="1.8"/><path d="M19.5 3.2 a4.2 4.2 0 0 1 2.3 3 M21.9 6.3 l-1.9 -0.5 M21.9 6.3 l0.5 -1.9"/></svg><span>Turn your phone sideways</span></div>';
-  const mount = () => { document.body.appendChild(root); document.body.appendChild(turn); };
+  const pad = document.createElement('div'); pad.id = 'touchbook';
+  pad.innerHTML = `<div class="k x" data-k="shut">${GLYPH.no}</div><div class="k pv" data-k="leafback">${GLYPH.back}</div><div class="k nx" data-k="leafon">${GLYPH.on}</div>`;
+  const mount = () => { document.body.appendChild(root); document.body.appendChild(pad); document.body.appendChild(turn); };
   if (document.body) mount(); else addEventListener('DOMContentLoaded', mount);
 
   const st = { on: false, last: -1e9, mx: 0, my: 0, far: 0, lx: 0, ly: 0 };
@@ -153,8 +177,11 @@ export function createTouch() {
   // (`casting`: a thumb holds a cast; `sticky`, `stuck`: the spell whose hold is kept, and for how long yet; `choices`,
   // `choosing`, `closing`, `pickPtr`: what is asked of them, whether it stands, whether it is only waiting for the thumb
   // that chose to lift, and that thumb)
-  // (`leaf`: which three of them are shown)
-  let leaf = 0;
+  // (`leaf`: which three of them are shown; `jumpFor`, `flyIn`: how long the jump has been held, and how long until
+  // the gust is asked for again; `bk`: the book of spells under a finger: where the finger is, whether it was just
+  // lifted, a leaf asked for)
+  let leaf = 0, jumpFor = 0, flyIn = 0;
+  const bk = { aim: null, lift: false, turn: 0, ptr: null };
   let stick = null, fitted = false, R = 60, home = [0, 0], inHand = -1, casting = false, sticky = -1, stuck = 0, choices = '', choosing = false, closing = false, pickPtr = null;
   const safe = { r: 0, b: 0, l: 0 };
   const clampTo = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -235,9 +262,10 @@ export function createTouch() {
       { const at = S.findIndex((s) => s.i === was); leaf = at < 0 ? 0 : Math.floor(at / SHOWN); }
       if (st.on) place();
     },
-    /** The spell in hand: the cast wears it, the second casting wears it with a 2, and its own button is ringed. */
+    /** The spell in hand: the cast wears it, the second casting wears it with a 2, and its own button is ringed; taken some other way than by its button (from the book), the three it is among are the ones shown. */
     pick(i) {
       if (i === inHand) return; inHand = i;
+      { const at = S.findIndex((s) => s.i === i); if (at >= 0 && Math.floor(at / SHOWN) !== leaf) turnTo(Math.floor(at / SHOWN)); }
       wear(B.cast, i); wear(B.alt, i, '2');
       for (const s of S) s.el.classList.toggle('sel', s.i === i);
     },
@@ -266,6 +294,10 @@ export function createTouch() {
       mk('o no', GLYPH.no, 'unpick', pickBox);
       root.classList.add('choosing');
     },
+    /** The book of spells under a finger (main.js asks each frame it is up): where the finger is in the window, or null; whether it was lifted since last asked; a leaf asked for, back (-1) or on (1), or 0. */
+    bookAim() { return bk.aim; },
+    bookLift() { const v = bk.lift; bk.lift = false; if (v && bk.ptr === null) bk.aim = null; return v; },
+    bookTurn() { const v = bk.turn; bk.turn = 0; return v; },
     /** Whatever a thumb held is let go; the stick is left as it stands. */
     clearHeld() { for (const [id, p] of ptrs) if (p.k !== 'stick') ptrs.delete(id); held.clear(); hits.clear(); casting = false; pickPtr = null; for (const e of root.querySelectorAll('.held')) if (e !== base) e.classList.remove('held'); },
     /** Everything let go. */
@@ -292,6 +324,10 @@ export function createTouch() {
       if (held.has('jump')) s.jumpHeld = true;
       if (hits.has('dash')) s.dash = true;
       if (hits.has('lock')) s.lock = true;
+      // (the book of spells opened, or shut: as Tab struck)
+      if (hits.has('grimoire')) s.bookHit = true;
+      // (the jump held on: the gust upward, again and again)
+      if (held.has('jump')) { jumpFor += dt; if (jumpFor > FLY_AFTER && (flyIn -= dt) <= 0) { flyIn = FLY_EVERY; s.dash = true; } } else { jumpFor = 0; flyIn = 0; }
       if (hits.size || held.size || casting || stick !== null) s.any = true;
       hits.clear();
     },
@@ -312,8 +348,8 @@ export function createTouch() {
     if (k === 'stick') { base.style.transform = `translate(${p.x0.toFixed(1)}px, ${p.y0.toFixed(1)}px)`; base.classList.add('held'); tilt(p, p.x, p.y); return; }
     if (k === 'look') return;
     buzz(); el.classList.add('held');
-    // (the book: the next three)
-    if (k === 'book') { p.k = 'page'; turnTo(leaf + 1); return; }
+    // (the book: let go, the next three; held, the book of spells)
+    if (k === 'book') { p.k = 'page'; p.t = setTimeout(() => { p.t = 0; buzz(18); api.clearHeld(); hits.add('grimoire'); }, BOOK_HOLD * 1000); return; }
     // (a choice: made at once, and the spell held on under this thumb for as long as it stays)
     if (k === 'pick') { p.k = 'picked'; pickPtr = e.pointerId; casting = true; api.onChoice?.(el.dataset.key); return; }
     // (a spell's own button: it is taken in hand, and cast by the same touch)
@@ -336,7 +372,7 @@ export function createTouch() {
     if (p.k === 'look') return;
     p.el.classList.remove('held');
     if (p.k === 'picked') { pickPtr = null; recast(); if (closing) shut(); return; }
-    if (p.k === 'page') return;
+    if (p.k === 'page') { if (p.t) { clearTimeout(p.t); p.t = 0; turnTo(leaf + 1); } return; }
     if (p.k === 'cast' || p.k === 'spell') recast(); else held.delete(p.k);
   };
   root.addEventListener('pointerdown', down);
@@ -345,6 +381,21 @@ export function createTouch() {
   // (a finger on the game is the game's: no page scrolled, pinched or held for a menu, and no mouse made of it)
   for (const ev of ['touchstart', 'touchmove', 'touchend']) root.addEventListener(ev, (e) => { if (e.cancelable) e.preventDefault(); }, { passive: false });
   root.addEventListener('contextmenu', (e) => e.preventDefault());
+  // (the book of spells: a finger anywhere on it is where its light is; lifted, what the light is on is meant)
+  pad.addEventListener('pointerdown', (e) => {
+    if (e.pointerType !== 'touch') return;
+    e.preventDefault();
+    const k = e.target.closest?.('[data-k]')?.dataset.k;
+    if (k === 'shut') { buzz(); hits.add('grimoire'); return; }
+    if (k === 'leafback' || k === 'leafon') { buzz(); bk.turn = k === 'leafon' ? 1 : -1; return; }
+    if (bk.ptr !== null) return;
+    bk.ptr = e.pointerId; bk.aim = { x: e.clientX, y: e.clientY }; bk.lift = false;
+    try { pad.setPointerCapture(e.pointerId); } catch { /* gone already */ }
+  });
+  pad.addEventListener('pointermove', (e) => { if (e.pointerId === bk.ptr) { e.preventDefault(); bk.aim.x = e.clientX; bk.aim.y = e.clientY; } });
+  for (const ev of ['pointerup', 'pointercancel']) pad.addEventListener(ev, (e) => { if (e.pointerId !== bk.ptr) return; bk.ptr = null; bk.lift = ev === 'pointerup'; if (!bk.lift) bk.aim = null; });
+  for (const ev of ['touchstart', 'touchmove', 'touchend']) pad.addEventListener(ev, (e) => { if (e.cancelable) e.preventDefault(); }, { passive: false });
+  pad.addEventListener('contextmenu', (e) => e.preventDefault());
   // (when a finger was last on the screen is known before anyone else hears of it, its lifting too, for the mouse a
   // browser makes of a tap comes after it; what is made of a finger set down, only if no one above kept it to
   // themselves, as the choice of tongue does)
