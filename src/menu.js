@@ -13,10 +13,12 @@
 // Moved by the arrows or W and S, chosen by Enter or Space, left by Esc; or by the mouse. `hear(what)` is told of
 // every move, choice and going back, for whoever makes a sound of it; `marked(line, page)` of the line the light is
 // on, whenever that changes, for whoever shows something of it.
+// On a phone held on its side (index.html says when, by the screen alone) a page that can be gone back from wears its
+// way back at its head, always in reach: `.up`, which does what Esc does; the root is `sub` while there is one.
 export function createMenu({ root, name, under = '', pages, act, hear = () => {}, marked = () => {} }) {
   let page = null, at = 0, lines = [], esc = 'back';
   const kept = {};
-  root.innerHTML = `<div class="col"><h1>${name}</h1><div class="under">${under}</div><div class="page"></div><div class="body"></div></div><div class="foot">Arrows move &middot; Enter chooses &middot; Esc goes back</div>`;
+  root.innerHTML = `<div class="col"><div class="up" role="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 5.5 L8 12 L14.5 18.5"/></svg><span>Back</span></div><h1>${name}</h1><div class="under">${under}</div><div class="page"></div><div class="body"></div></div><div class="foot">Arrows move &middot; Enter chooses &middot; Esc goes back</div>`;
   const el = { page: root.querySelector('.page'), body: root.querySelector('.body'), foot: root.querySelector('.foot') };
   const can = (i) => lines[i] && !lines[i].off;
   const mark = () => { for (const b of el.body.querySelectorAll('button')) b.classList.toggle('at', Number(b.dataset.i) === at); marked(lines[at] ?? null, page); };
@@ -28,6 +30,7 @@ export function createMenu({ root, name, under = '', pages, act, hear = () => {}
     at = kept[page] ?? Math.max(0, lines.findIndex((l) => l.on));
     if (!can(at)) { const i = lines.findIndex((l) => !l.off); at = i < 0 ? 0 : i; }
     el.page.textContent = p.title ?? '';
+    root.classList.toggle('sub', esc === 'back' && lines.some((l) => l.do === 'back' && !l.off));
     el.body.innerHTML = `${p.text ?? ''}<div class="list">${lines.map((l, i) => `<button data-i="${i}"${l.do ? ` data-do="${l.do}"` : ''}${l.rules ? ` data-rules="${l.rules}"` : ''}${l.off ? ' disabled' : ''}${l.on ? ' class="on"' : ''}>${l.text}${l.value ? `<small>${l.value}</small>` : ''}</button>`).join('')}</div>${p.after ?? ''}`;
     mark();
   }
@@ -42,7 +45,7 @@ export function createMenu({ root, name, under = '', pages, act, hear = () => {}
   }
   const back = () => { const i = lines.findIndex((l) => l.do === esc && !l.off); if (i >= 0) choose(i); };
   root.addEventListener('mousemove', (e) => { const b = e.target.closest?.('button'); if (b && !b.disabled) go(Number(b.dataset.i)); });
-  root.addEventListener('click', (e) => { const b = e.target.closest?.('button'); if (b && !b.disabled) choose(Number(b.dataset.i)); });
+  root.addEventListener('click', (e) => { if (e.target.closest?.('.up')) { back(); return; } const b = e.target.closest?.('button'); if (b && !b.disabled) choose(Number(b.dataset.i)); });
   let hiding = 0;
   return {
     get page() { return page; },

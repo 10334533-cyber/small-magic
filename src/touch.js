@@ -124,7 +124,11 @@ export function createTouch() {
     body.touch #spells .side { left: calc(50% - 50vw + 3vh + env(safe-area-inset-left, 0px)); bottom: auto; top: calc(100% - 100vh + 6.4vh); width: min(74vh, 40vw); }
     /* (what the dummy has taken: under the top's middle, clear of the fan) */
     body.touch #life .stats { left: 50%; right: auto; top: 12vh; bottom: auto; transform: translateX(-50%); text-align: center; }
-    body.touch { overscroll-behavior: none; touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
+    /* (a menu's page may still be scrolled by a finger: the game itself is not, under its own buttons) */
+    body.touch #view, body.touch #view canvas { touch-action: none; }
+    /* (the keys' page says nothing a thumb can use) */
+    body.touch :is(#lobby, #launch) button[data-do="controls"] { display: none; }
+    body.touch { overscroll-behavior: none; touch-action: manipulation; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
     #turn { position: fixed; inset: 0; z-index: 9; display: none; place-items: center; text-align: center; background: #150f29; color: #f1d9a4; font: 2.2vh/1.5 'Palatino Linotype', 'Book Antiqua', Palatino, Georgia, serif; letter-spacing: 0.22em; text-transform: uppercase; }
     #turn svg { display: block; width: 16vw; height: 16vw; margin: 0 auto 3vh; fill: none; stroke: #f1d9a4; stroke-width: 1.2; stroke-linecap: round; stroke-linejoin: round; opacity: 0.85; }
     @media (orientation: portrait) { body.touch #turn { display: grid; } }`;

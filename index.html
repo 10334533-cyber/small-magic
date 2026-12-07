@@ -89,6 +89,51 @@
       :is(#lobby, #launch) .board .me { color: #ffe2a0; opacity: 1; text-shadow: 0 0 1.2vh rgba(255, 200, 110, 0.6), 0 0.2vh 1.2vh rgba(10, 7, 22, 0.9); }
       :is(#lobby, #launch) .board .gap { opacity: 0.5; }
       :is(#lobby, #launch) .foot { position: absolute; left: 9.7vh; bottom: 4.4vh; font-size: 1.45vh; font-style: italic; letter-spacing: 0.16em; opacity: 0.45; }
+      /* A phone held on its side (a screen touched, wider than it is high, and low): everything above is measured by the
+         screen's height, and there a line of the menu is a fifth of a finger. So: the name smaller; the choices in two
+         columns, each as high as a thumb is wide; what does not fit is scrolled; a page that can be gone back from has
+         its way back at its head (menu.js, `.up`) in place of the name, and no "Back" at the foot of its list; nothing is
+         said of arrows and Esc. Said by the screen alone, so that the way in, which is there before the game is, has it. */
+      :is(#lobby, #launch) .up { display: none; }
+      @media (pointer: coarse) and (orientation: landscape) and (max-height: 600px) {
+        :is(#lobby, #launch) .col { left: calc(6vh + env(safe-area-inset-left, 0px)); top: 5vh; right: calc(4vw + env(safe-area-inset-right, 0px)); bottom: 0; width: auto; display: flex; flex-direction: column; }
+        :is(#lobby, #launch) .logo, #front .logo { width: 42vh; }
+        :is(#lobby, #launch) .under { margin-top: 1vh; font-size: 3.6vh; }
+        :is(#lobby, #launch) .page { margin: 1vh 0 0 0.7vh; height: auto; font-size: 3.4vh; }
+        :is(#lobby, #launch) .body { flex: 1; min-height: 0; margin-top: 2.6vh; padding-bottom: 6vh; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; scrollbar-width: none; }
+        :is(#lobby, #launch) .body::-webkit-scrollbar { display: none; }
+        :is(#lobby, #launch) .list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.9vh 3vw; align-items: stretch; }
+        :is(#lobby, #launch) button { display: flex; flex-wrap: wrap; align-items: center; align-content: center; box-sizing: border-box; min-height: 13vh; padding: 1vh 2vh 1vh 7vh; font-size: 4.9vh; letter-spacing: 0.06em; opacity: 0.88; border-radius: 1.6vh; -webkit-tap-highlight-color: transparent; }
+        :is(#lobby, #launch) button::before { left: 2.6vh; width: 1.7vh; height: 1.7vh; margin-top: -0.85vh; }
+        :is(#lobby, #launch) button.at { transform: none; background: rgba(241, 217, 164, 0.1); }
+        :is(#lobby, #launch) button small { margin-left: 2.4vh; font-size: 3.5vh; }
+        :is(#lobby, #launch) p { margin: 0 0 2vh 2vh; max-width: 82vw; font-size: 3.8vh; }
+        :is(#lobby, #launch) p.small { font-size: 3.3vh; }
+        :is(#lobby, #launch) p.link { font-size: 3.3vh; }
+        :is(#lobby, #launch) .list + p { margin-top: 3vh; }
+        :is(#lobby, #launch) .keys { margin: 0 0 3vh 2vh; font-size: 3.7vh; gap: 1.4vh 5vh; }
+        :is(#lobby, #launch) .board { margin-left: 2vh; font-size: 3.6vh; gap: 1.2vh 3.4vh; }
+        :is(#lobby, #launch) .board .h, :is(#lobby, #launch) .board small { font-size: 2.6vh; }
+        :is(#lobby, #launch) .won .g { font-size: 11vh; }
+        :is(#lobby, #launch) .won span { font-size: 4.6vh; }
+        :is(#lobby, #launch) .foot { display: none; }
+        :is(#lobby, #launch).sub h1, :is(#lobby, #launch).sub .under { display: none; }
+        :is(#lobby, #launch).sub .up { display: inline-flex; align-self: flex-start; align-items: center; gap: 1.4vh; box-sizing: border-box; min-height: 13vh; padding: 0 5vh 0 3vh; border-radius: 99px; cursor: pointer;
+          background: rgba(17, 12, 34, 0.72); box-shadow: inset 0 0 0 1px rgba(241, 217, 164, 0.6); font-size: 4.6vh; letter-spacing: 0.1em; color: #f6ead0; -webkit-tap-highlight-color: transparent; }
+        :is(#lobby, #launch).sub .up svg { width: 5vh; height: 5vh; fill: none; stroke: #f1d9a4; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+        :is(#lobby, #launch).sub .up:active { background: rgba(241, 217, 164, 0.28); }
+        :is(#lobby, #launch).sub .page { position: absolute; left: 42vh; top: 0; margin: 0; height: 13vh; line-height: 13vh; font-size: 3.8vh; white-space: nowrap; }
+        :is(#lobby, #launch).sub .list button[data-do="back"] { display: none; }
+        #front { left: calc(6vh + env(safe-area-inset-left, 0px)); top: 5vh; }
+        #said { height: auto; margin-top: 2.4vh; }
+        #loading, #begin { font-size: 4.2vh; }
+        body #lang { top: 3vh; right: calc(3vh + env(safe-area-inset-right, 0px)); font-size: 3.7vh; }
+        body #lang button { padding: 2.2vh 2.2vh; }
+      }
+      @media (pointer: coarse) and (orientation: portrait) {
+        :is(#lobby, #launch) .col { left: 6vw; top: 9vh; width: 88vw; }
+        #front { left: 6vw; top: 9vh; width: 88vw; }
+      }
       /* The marks of a controller's buttons (pads.js): flat, the game's one gold, as large as the text they stand in. */
       .pb { display: inline-flex; flex: none; align-items: center; justify-content: center; box-sizing: border-box; vertical-align: -0.3em; height: 1.5em; font-style: normal; font-weight: 700; font-size: 0.86em; line-height: 1; letter-spacing: 0.02em; text-transform: none; color: #f4dca6; text-shadow: none; white-space: nowrap; }
       .pb.pbr { width: 1.5em; min-width: 1.5em; border-radius: 50%; background: rgba(17, 12, 34, 0.86); box-shadow: inset 0 0 0 0.09em #f1d9a4; }
