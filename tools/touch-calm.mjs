@@ -41,7 +41,7 @@ console.log('before', await hurt(), 'counts', await p.evaluate(() => JSON.string
 await press(3, cx, cy); await p.waitForTimeout(100); await lift(3); await p.waitForTimeout(1200);
 console.log('after a tap', await hurt(), 'counts', await p.evaluate(() => JSON.stringify(typeof window.lab.counts === 'function' ? window.lab.counts() : window.lab.counts ?? null)));
 await p.screenshot({ path: 'shots/touch-a/20-sandbox-cast.jpg', type: 'jpeg', quality: 85 });
-for (const n of [1, 4]) { const r = await p.locator('#touch .b.s').nth(n).boundingBox(); await press(9, r.x + r.width / 2, r.y + r.height / 2); await p.waitForTimeout(60); await lift(9); await p.waitForTimeout(300);
+for (const n of [1, 2]) { const r = await p.locator('#touch .b.s').nth(n).boundingBox(); await press(9, r.x + r.width / 2, r.y + r.height / 2); await p.waitForTimeout(60); await lift(9); await p.waitForTimeout(300);
   await press(3, cx, cy); await p.waitForTimeout(1200); await p.screenshot({ path: `shots/touch-a/21-sandbox-held-${n}.jpg`, type: 'jpeg', quality: 85 }); await lift(3); await p.waitForTimeout(900);
   console.log('spell', n, 'held 1.2 s:', await hurt(), 'counts', await p.evaluate(() => JSON.stringify(typeof window.lab.counts === 'function' ? window.lab.counts() : window.lab.counts ?? null))); }
 console.log(errors.length ? 'ERRORS ' + errors.join(' | ') : 'no errors');

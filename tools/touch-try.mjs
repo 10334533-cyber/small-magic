@@ -31,6 +31,9 @@ const state = () => p.evaluate(() => {
     domain: L.spells?.domain?.phase ?? null, choosing: document.getElementById('touch')?.classList.contains('choosing') ?? null };
 });
 const spellKey = (i) => p.evaluate((i) => window.lab.SPELLS[i]?.key, i);
+// (the book turned until the n-th spell's button is among the three shown)
+const leafNow = () => p.evaluate(() => document.querySelector('#touch .b.book .pg')?.textContent ?? '');
+const showSpell = async (n) => { for (let k = 0; k < 6; k++) { if (await p.evaluate((n) => !document.querySelectorAll('#touch .b.s')[n].classList.contains('away'), n)) return; await tapEl('#touch .b.book'); await p.waitForTimeout(150); } };
 
 await p.goto(url);
 await p.waitForSelector('#launch button', { timeout: 30000 });
@@ -67,11 +70,12 @@ await tapEl('#touch .b.lock'); await p.waitForTimeout(900);
 say('lock taken again', (await state()).lock); await shot('05-locked');
 
 // spells: each a button; one touched is in hand and cast by that touch
-const n = await p.locator('#touch .b.s').count(); say('spell buttons', n);
-for (const k of [4, 0]) { const i = Number(await p.locator('#touch .b.s').nth(k).getAttribute('data-i')); await tapEl(`#touch .b.s >> nth=${k}`, 3, 160); await p.waitForTimeout(500); const st = await state(); say(`button ${k} (spell ${i}, ${await spellKey(i)}) touched: in hand`, st.spell, '| cast wears', await p.evaluate(() => document.querySelector('#touch .b.cast .spell')?.dataset.i)); }
+const n = await p.locator('#touch .b.s').count(); say('spell buttons', n, '| shown', await p.locator('#touch .b.s:not(.away)').count(), '| the book says', await leafNow());
+for (const k of [4, 0]) { await showSpell(k); const i = Number(await p.locator('#touch .b.s').nth(k).getAttribute('data-i')); await tapEl(`#touch .b.s >> nth=${k}`, 3, 160); await p.waitForTimeout(500); const st = await state(); say(`button ${k} (spell ${i}, ${await spellKey(i)}), the book at ${await leafNow()}, touched: in hand`, st.spell, '| cast wears', await p.evaluate(() => document.querySelector('#touch .b.cast .spell')?.dataset.i)); }
 await p.waitForTimeout(600); await shot('06-cast');
 say('waits shown:', await p.evaluate(() => [...document.querySelectorAll('#touch .b.s.cool')].map((e) => `${e.dataset.i}:${e.querySelector('.cd').textContent}`).join(' ') || 'none'));
 // (a spell held while the stick is held too, and the look dragged from the held button)
+await showSpell(1);
 await press(1, sx, sy); await drag(1, sx + 50, sy, 4);
 const [hx, hy] = await mid('#touch .b.s >> nth=1'); await press(3, hx, hy); await p.waitForTimeout(900); await shot('07-spell-held-and-stick');
 await tapEl('#touch .b.lock', 8); const y0 = (await state()).yaw; await drag(3, hx - 90, hy, 8); const y1 = (await state()).yaw; say('look dragged from the held spell (eye let go): yaw', (y1 - y0).toFixed(3));
@@ -81,6 +85,7 @@ await lift(3); await lift(1); await tapEl('#touch .b.lock', 8); await p.waitForT
 const di = await p.evaluate(() => window.lab.SPELLS.findIndex((s) => s.key === 'domain'));
 const dn = await p.evaluate((di) => [...document.querySelectorAll('#touch .b.s')].findIndex((e) => Number(e.dataset.i) === di), di);
 if (dn >= 0) {
+  await showSpell(dn); say('the book turned to the Domain:', await leafNow());
   await tapEl(`#touch .b.s >> nth=${dn}`, 3, 120);
   let st = null; for (let i = 0; i < 30; i++) { await p.waitForTimeout(100); st = await state(); if (st.choosing) break; }
   say('Domain touched and let go: phase', st.domain, '| choices up', st.choosing, '|', await p.evaluate(() => [...document.querySelectorAll('#touch .pick .o span')].map((e) => e.textContent).join(' / ')));

@@ -1,15 +1,19 @@
 // The game played on a phone, with nothing but the glass: asked for, « on fera ça avec joystick, un lock de camera par
 // défaut », « joystick virtuel je veux dire » (2026-12-07); and, once he had played a first form of it on his own phone,
 // « les controles sont vraiment pas assez ergonomiques inspires toi des jeux deja faits, le shrine est inutilisable
-// aussi », « meme les icones des touches vont pas », « les dash etc aussi ».
+// aussi », « meme les icones des touches vont pas », « les dash etc aussi »; and of a second form, which had every spell
+// carried on the screen at once, « peut etre réduire les touches ? genre 3 touches et une touche avec un livre pour
+// changer ».
 //
 // So it is laid as the action games made for phones are laid. A stick under the left thumb, which comes to where the
 // thumb is set down anywhere on the left of the screen, moves them (its tilt sets the speed; pushed well past its rim,
 // they sprint). Under the right thumb, a fan: in its middle the cast, large, wearing the medallion of the spell in
 // hand; at the screen's edge, where the thumb curls, the dash below and the jump over it; at the cast's left, the
-// second casting (what the right button of a mouse does); and round them, on arcs, EVERY SPELL CARRIED as a button of
-// its own, wearing its medallion and what it has yet to wait: touched, it is taken in hand and cast in the one touch,
-// held for as long as the thumb holds it. Nothing is chosen first and cast after. A thumb that drags from any of them
+// second casting (what the right button of a mouse does); and on an arc over the cast, THREE OF THE SPELLS CARRIED,
+// each a button of its own, wearing its medallion and what it has yet to wait: touched, it is taken in hand and cast
+// in the one touch, held for as long as the thumb holds it. Nothing is chosen first and cast after. At the foot of
+// that arc, a book: touched, it turns to the next three, and round again (its bead says which three, of how many are
+// carried: a tamed Mahoraga and his wheel come after the bar's). A thumb that drags from any of them
 // is the look, so that a spell steered by the mouse (a cut drawn, rings written, a ward turned) is steered by the thumb
 // that holds it. The rest of the right of the screen, dragged, is the look. The eye's hold on a foe has a small button
 // over the jump; the pause is top right.
@@ -40,25 +44,23 @@ const GLYPH = {
   // (a mark held on something: four corners and what is in them)
   lock: SVG('<path d="M4 8.4 V4 H8.4 M15.6 4 H20 V8.4 M20 15.6 V20 H15.6 M8.4 20 H4 V15.6"/><circle cx="12" cy="12" r="3.4"/><circle class="f dot" cx="12" cy="12" r="1.2"/>'),
   pause: SVG('<path d="M8.6 5.5 V18.5 M15.4 5.5 V18.5"/>'),
+  // (a book lying open)
+  book: SVG('<path d="M3.2 6 C6.4 4.5 9.6 4.9 12 6.7 C14.4 4.9 17.6 4.5 20.8 6 V18.6 C17.6 17.1 14.4 17.5 12 19.3 C9.6 17.5 6.4 17.1 3.2 18.6 Z M12 6.7 V19.3"/><path class="t" d="M6 9.2 C7.4 8.8 8.6 8.9 9.8 9.6 M6 12.2 C7.4 11.8 8.6 11.9 9.8 12.6 M14.2 9.6 C15.4 8.9 16.6 8.8 18 9.2 M14.2 12.6 C15.4 11.9 16.6 11.8 18 12.2"/>'),
   no: SVG('<path d="M6.5 6.5 L17.5 17.5 M17.5 6.5 L6.5 17.5"/>'),
 };
 
 /**
  * Where everything under the right thumb is: each `[to the left of the right edge, up from the bottom edge, width]`, in
  * points of a screen 390 high (brought to the screen it is on in `place`). The cast is the middle of the fan; the
- * spells go on arcs about it (`rings`: how far out, and at what angles from the left, upward): four nearest the cast,
- * five on the next, the rest on a third; none further than a third of the screen from its right edge, where whoever
- * plays stands.
+ * book and the three spells shown stand on one arc about it, 128 from its middle, at 14, 44, 74 and 104 degrees from
+ * the left, upward.
  */
 const FAN = {
   cast: [156, 104, 102], dash: [58, 60, 74], jump: [54, 150, 66], alt: [272, 58, 70], lock: [48, 232, 48],
-  rings: [[116, [22, 50, 78, 106]], [174, [32, 51, 70, 89, 108]], [232, [40, 56, 72, 88]]], spell: 50,
+  book: [280, 135, 54], spells: [[248, 193, 62], [191, 227, 62], [125, 228, 62]],
 };
-const spellPlaces = (n) => {
-  const out = [], [cx, cy] = FAN.cast;
-  for (const [r, angles] of FAN.rings) for (const a of angles) { if (out.length >= n) return out; out.push([cx + r * Math.cos(a * Math.PI / 180), cy + r * Math.sin(a * Math.PI / 180), FAN.spell]); }
-  return out;
-};
+/** How many spells are shown at a time. */
+const SHOWN = FAN.spells.length;
 
 export function createTouch() {
   const css = document.createElement('style');
@@ -85,6 +87,10 @@ export function createTouch() {
     #touch .b.lit { border-color: #ffe2a0; background: rgba(255, 150, 70, 0.28); }
     #touch .b.lit > svg .dot { opacity: 1; }
     #touch .b.dash, #touch .b.jump { background: rgba(17, 12, 34, 0.58); border-color: rgba(241, 217, 164, 0.66); }
+    #touch .b.book { background: rgba(60, 42, 30, 0.72); border-color: rgba(241, 217, 164, 0.8); }
+    #touch .b.book > svg { width: 62%; height: 62%; stroke: #f1d9a4; stroke-width: 1.7; }
+    #touch .b.book .pg { position: absolute; left: 50%; bottom: -16%; transform: translateX(-50%); min-width: 34%; padding: 0 12%; height: 34%; box-sizing: border-box; border-radius: 99px; display: grid; place-items: center; background: #f1d9a4; color: #110c22; font: 700 calc(var(--s) * 0.2) / 1 Georgia, 'Times New Roman', serif; white-space: nowrap; pointer-events: none; }
+    #touch .b.s.away { display: none; }
     /* (a button that wears a medallion: the medallion is the button, drawn as the bar draws it (index.html)) */
     #touch .b.m { background: none; border: 0; box-shadow: none; }
     #touch .b.m .spell { position: absolute; left: 0; top: 0; width: 100%; height: 100%; opacity: 0.94; transform: none; pointer-events: none; }
@@ -128,7 +134,8 @@ export function createTouch() {
   const mk = (cls, html = '', k = null, into = root) => { const e = document.createElement('div'); e.className = cls; e.innerHTML = html; if (k) e.dataset.k = k; into.appendChild(e); return e; };
   mk('zone l', '', 'stick'); mk('zone r', '', 'look');
   const base = mk('base', '<div class="knob"></div>'), knob = base.firstChild;
-  const B = { alt: mk('b m alt', '', 'alt'), jump: mk('b jump', GLYPH.jump, 'jump'), dash: mk('b dash', GLYPH.dash, 'dash'), lock: mk('b lock', GLYPH.lock, 'lock'), cast: mk('b m cast', '', 'cast'), pause: mk('b pause', GLYPH.pause, 'pause') };
+  const B = { alt: mk('b m alt', '', 'alt'), jump: mk('b jump', GLYPH.jump, 'jump'), dash: mk('b dash', GLYPH.dash, 'dash'), lock: mk('b lock', GLYPH.lock, 'lock'), book: mk('b book', `${GLYPH.book}<span class="pg"></span>`, 'book'), cast: mk('b m cast', '', 'cast'), pause: mk('b pause', GLYPH.pause, 'pause') };
+  const pgEl = B.book.querySelector('.pg');
   const pickBox = mk('pick');
   const turn = document.createElement('div'); turn.id = 'turn';
   turn.innerHTML = '<div><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="7.5" y="3" width="9" height="18" rx="1.8" opacity="0.4"/><rect x="3" y="7.5" width="18" height="9" rx="1.8"/><path d="M19.5 3.2 a4.2 4.2 0 0 1 2.3 3 M21.9 6.3 l-1.9 -0.5 M21.9 6.3 l0.5 -1.9"/></svg><span>Turn your phone sideways</span></div>';
@@ -142,6 +149,8 @@ export function createTouch() {
   // (`casting`: a thumb holds a cast; `sticky`, `stuck`: the spell whose hold is kept, and for how long yet; `choices`,
   // `choosing`, `closing`, `pickPtr`: what is asked of them, whether it stands, whether it is only waiting for the thumb
   // that chose to lift, and that thumb)
+  // (`leaf`: which three of them are shown)
+  let leaf = 0;
   let stick = null, fitted = false, R = 60, home = [0, 0], inHand = -1, casting = false, sticky = -1, stuck = 0, choices = '', choosing = false, closing = false, pickPtr = null;
   const safe = { r: 0, b: 0, l: 0 };
   const clampTo = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -154,8 +163,9 @@ export function createTouch() {
     // (what a notch or a rounded corner takes: env() read through a probe, once a layout)
     const probe = document.createElement('div'); probe.style.cssText = 'position:fixed;visibility:hidden;padding:0 env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px)';
     document.body.appendChild(probe); const cs = getComputedStyle(probe); safe.r = parseFloat(cs.paddingRight) || 0; safe.b = parseFloat(cs.paddingBottom) || 0; safe.l = parseFloat(cs.paddingLeft) || 0; probe.remove();
-    for (const k of ['cast', 'dash', 'jump', 'alt', 'lock']) put(B[k], FAN[k], u);
-    const at = spellPlaces(S.length); S.forEach((s, n) => { if (at[n]) put(s.el, at[n], u); });
+    for (const k of ['cast', 'dash', 'jump', 'alt', 'lock', 'book']) put(B[k], FAN[k], u);
+    S.forEach((s, n) => put(s.el, FAN.spells[n % SHOWN], u));
+    turnTo(leaf);
     root.style.setProperty('--r', `${R.toFixed(1)}px`); root.style.setProperty('--p', `${clampTo(h * 0.11, 38, 62).toFixed(1)}px`);
     home = [safe.l + h * 0.11 + R * 1.2, innerHeight - safe.b - h * 0.1 - R * 1.2];
     if (stick === null) rest();
@@ -168,6 +178,14 @@ export function createTouch() {
     st.mx = dx * live; st.my = dy * live; st.far = len;
     knob.style.transform = `translate(${(dx * k * R * 0.62).toFixed(1)}px, ${(dy * k * R * 0.62).toFixed(1)}px)`;
     base.classList.toggle('fast', len > SPRINT);
+  };
+  // (the three shown: `n`, which three; past the last, the first again)
+  const leaves = () => Math.max(1, Math.ceil(S.length / SHOWN));
+  const turnTo = (n) => {
+    leaf = ((n % leaves()) + leaves()) % leaves();
+    S.forEach((s, k) => s.el.classList.toggle('away', Math.floor(k / SHOWN) !== leaf));
+    const say = `${leaf + 1}/${leaves()}`; if (pgEl.textContent !== say) pgEl.textContent = say;
+    B.book.style.display = leaves() > 1 ? '' : 'none';
   };
   const buzz = (ms = 8) => { try { navigator.vibrate?.(ms); } catch { /* not here */ } };
   // (a button made to wear a spell's medallion, with `key` written on its bead)
@@ -196,7 +214,7 @@ export function createTouch() {
     show(v) { root.classList.toggle('live', Boolean(v)); if (v) place(); },
     /** The eye is held on a foe, or not: its button says so. */
     lit(v) { B.lock.classList.toggle('lit', Boolean(v)); },
-    /** The spells carried (`bar`, and the two that may come after them, -1 for none): each is given its button. Asked every frame; nothing is made unless they have changed. */
+    /** The spells carried (`bar`, and the two that may come after them, -1 for none): each is given its button, three shown at a time. Asked every frame; nothing is made unless they have changed. */
     bar(bar, more1 = -1, more2 = -1) {
       const n = bar.length + (more1 >= 0 ? 1 : 0) + (more2 >= 0 ? 1 : 0);
       let same = n === S.length;
@@ -206,9 +224,11 @@ export function createTouch() {
       S.length = 0;
       for (const i of [...bar, more1, more2]) { if (i < 0) continue; const el = mk('b m s', '<div class="cd"></div>', 'spell'); el.dataset.i = i; wear(el, i); S.push({ i, el, cd: el.querySelector('.cd'), said: '' }); }
       // (the buttons that are always there stay over them)
-      for (const k of ['alt', 'jump', 'dash', 'lock', 'cast', 'pause']) root.appendChild(B[k]);
+      for (const k of ['alt', 'jump', 'dash', 'lock', 'book', 'cast', 'pause']) root.appendChild(B[k]);
       root.appendChild(pickBox);
       const was = inHand; inHand = -2; api.pick(was);
+      // (the three with the spell in hand among them are the ones shown)
+      { const at = S.findIndex((s) => s.i === was); leaf = at < 0 ? 0 : Math.floor(at / SHOWN); }
       if (st.on) place();
     },
     /** The spell in hand: the cast wears it, the second casting wears it with a 2, and its own button is ringed. */
@@ -288,6 +308,8 @@ export function createTouch() {
     if (k === 'stick') { base.style.transform = `translate(${p.x0.toFixed(1)}px, ${p.y0.toFixed(1)}px)`; base.classList.add('held'); tilt(p, p.x, p.y); return; }
     if (k === 'look') return;
     buzz(); el.classList.add('held');
+    // (the book: the next three)
+    if (k === 'book') { p.k = 'page'; turnTo(leaf + 1); return; }
     // (a choice: made at once, and the spell held on under this thumb for as long as it stays)
     if (k === 'pick') { p.k = 'picked'; pickPtr = e.pointerId; casting = true; api.onChoice?.(el.dataset.key); return; }
     // (a spell's own button: it is taken in hand, and cast by the same touch)
@@ -310,6 +332,7 @@ export function createTouch() {
     if (p.k === 'look') return;
     p.el.classList.remove('held');
     if (p.k === 'picked') { pickPtr = null; recast(); if (closing) shut(); return; }
+    if (p.k === 'page') return;
     if (p.k === 'cast' || p.k === 'spell') recast(); else held.delete(p.k);
   };
   root.addEventListener('pointerdown', down);
