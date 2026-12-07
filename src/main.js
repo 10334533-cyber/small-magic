@@ -341,7 +341,7 @@ const zoltraak = staff && !duelling ? createZoltraak({ scene, camera, world, rui
 const slashes = staff && !duelling ? createSlashes({ scene, ruin, world, fx, cleave, heard: (what, o) => sound?.cue(what, o) }) : null;
 const grid = staff && !duelling ? createGrid({ scene, world, ruin, fx, heard: (what, o) => sound?.cue(what, o) }) : null;
 // (the Domain: the parent's Shrine, the same as it is there, and Uro's Cloth of the Sky; its music the parent's too)
-const domain = staff && !duelling ? createDomain({ air, world, fx, ruin, scene, camera, cleave, heard: (what, o) => sound?.cue(what, o), thrift: () => grade.name.startsWith('low'), blackCut: (c, along, len) => barrage?.lay(c, along, len) }) : null;
+const domain = staff && !duelling ? createDomain({ air, world, fx, ruin, fire, scene, camera, cleave, heard: (what, o) => sound?.cue(what, o), thrift: () => grade.name.startsWith('low'), blackCut: (c, along, len) => barrage?.lay(c, along, len) }) : null;
 const chant = domain && !q.has('nosound') && !q.has('nomusic') && !capture ? createChant({ ctx: () => sound?.ctx }) : null;
 const gojo = staff && !duelling ? createGojo({ air, world, fx, ruin, scene, heard: (what, o) => sound?.cue(what, o) }) : null;
 // Blue made as the parent's Gather is (gather.js, `blue`): held, a dark bead opens where it is aimed, and the meadow
@@ -971,6 +971,54 @@ const voidHold = spells?.domain?.void ? createVoidHold({ domain: spells.domain, 
   // (the rival is given a tenth of it, as it is of every spell; a little at a time, so its ward is not sounded each frame)
   { name: 'rival', every: 5, on: () => Boolean(rival?.present), at: () => rival.feet, root: () => rival.figure, hurt: (n) => rival.warded(n / 10, 'unlimited', 0) },
 ] }) : null;
+// Astral Firmament (cosmos.js): hostile bosses (never tamed Mahoraga, never whoever plays) and the rival / dummy.
+if (spells?.domain?.cosmos) {
+  const wAt = new THREE.Vector3(), wN = new THREE.Vector3();
+  const bossEntries = [
+    ['mahoraga', () => mahoraga?.wild],
+    ['lize', () => lize],
+    ['king', () => king],
+    ['briar', () => briar],
+    ['carmilla', () => carmilla],
+  ].map(([name, getB]) => ({
+    name,
+    isRival: false,
+    alive: () => { const B = getB(); return Boolean(B?.entity?.alive && B.phase === 'fight'); },
+    at: (out) => {
+      const B = getB();
+      if (name === 'carmilla') { const m = B.marks?.(); if (m?.length > 1) return out.copy(m[1]); }
+      const E = B.entity;
+      return out.set(E.pos.x, E.pos.y + E.height * 0.55, E.pos.z);
+    },
+    harm: (amount, at, dir, push, lift, chill, kind = 'cosmos') => {
+      const B = getB();
+      if (!B?.entity?.alive) return;
+      B.harm(kind, amount, at, dir, push, lift);
+      if (chill > 0 && B.entity.status) B.entity.status.chill = Math.min(1, B.entity.status.chill + chill);
+    },
+  }));
+  const rivalEntry = {
+    name: 'rival',
+    isRival: true,
+    alive: () => Boolean(rival?.present && !life?.isDown?.('rival') && (!bossOf() || !rival.dummy)),
+    at: (out) => out.set(rival.feet.x, rival.feet.y + 1.1, rival.feet.z),
+    wardBlock: (a, b, much) => {
+      const i = rival?.guard?.between?.(a, b, much) ?? -1;
+      return i >= 0 ? { at: rival.guard.where(i, wAt), n: rival.guard.normal(i, wN) } : null;
+    },
+    harm: (amount, at, dir, push, lift, _chill, kind = 'cosmos') => {
+      if (!rival?.present) return;
+      rival.warded?.(amount, kind, 0.04);
+      if ((push > 0 || lift > 0) && dir) rival.knock?.(dir.clone().multiplyScalar(push).setY(lift));
+    },
+  };
+  spells.domain.cosmos.targets = () => {
+    const out = [];
+    for (let i = 0; i < bossEntries.length; i++) if (bossEntries[i].alive()) out.push(bossEntries[i]);
+    if (rivalEntry.alive()) out.push(rivalEntry);
+    return out;
+  };
+}
 if (spells?.domain) spells.domain.victims = () => [
   ...(rival?.present ? [{ p: new THREE.Vector3(rival.feet.x, rival.feet.y + 1.1, rival.feet.z), hurt: (n) => rival.warded(n, null, 0) }] : []),
   // (Mahoraga walks through the Shrine: each small cut that passes through him is a wound on him, which closes)
@@ -1050,7 +1098,7 @@ if (rival && life) {
   addEventListener('keydown', (e) => { if (e.code === 'KeyB' && MODE !== 'rival') { rival.dummy = !rival.dummy; life.dummy = rival.dummy; } });
 }
 if (gojo) { gojo.target = () => { const m = mhAim(0.3); if (m) return m; if (!rival?.present) return null; const c = new THREE.Vector3(rival.feet.x, rival.feet.y + 1.1, rival.feet.z), f = new THREE.Vector3(); camera.getWorldDirection(f); return c.clone().sub(camera.position).normalize().dot(f) > Math.cos(0.3) ? c : null; }; gojo.rival = foeFor('red', 10, { pull: 0.07, kinds: { tug: 'lapse', step: 'lapse', blue: 'blue', bluecrush: 'blue', redshot: 'redshot', redburst: 'red', red: 'red', bloom: 'nuke', nuke: 'nuke' } }); gojo.bolts = () => [spells.bolts, rival?.bolts ?? []]; if (zoltraak) zoltraak.sink = (p) => gojo.sink(p) ?? sky?.sink(p) ?? null; if (rival) rival.zoltraak.sink = (p) => gojo.sink(p) ?? sky?.sink(p) ?? null; }
-if (zoltraak && rival) { zoltraak.block = (a, b) => { const i = rival.guard.between(a, b, 1); return i >= 0 ? { at: rival.guard.where(i, new THREE.Vector3()), n: rival.guard.normal(i, new THREE.Vector3()) } : null; }; zoltraak.passed = (a, b, great) => { if (mhOut()) { const c = mhMid(), ab = b.clone().sub(a), t = Math.max(0, Math.min(1, c.clone().sub(a).dot(ab) / Math.max(1e-6, ab.lengthSq()))); if (a.clone().addScaledVector(ab, t).distanceTo(c) < (great ? 3.6 : 2.4)) { bossOf().harm('zoltraak', great ? 120 : 10, c, ab.setY(0).normalize(), great ? 8 : 0.5); } } return rival.passedBy(a, b, great); }; zoltraak.pierce = (p, r) => rival.guard.ball(p, r); zoltraak.target = () => { const m = mhAim(0.22); if (m) return m; if (!rival.present) return null; const c = new THREE.Vector3(rival.feet.x, rival.feet.y + 1.1, rival.feet.z), f = new THREE.Vector3(); camera.getWorldDirection(f); return c.clone().sub(camera.position).normalize().dot(f) > Math.cos(0.22) ? c : null; }; }
+if (zoltraak && rival) { zoltraak.block = (a, b) => { const i = rival.guard.between(a, b, 1); return i >= 0 ? { at: rival.guard.where(i, new THREE.Vector3()), n: rival.guard.normal(i, new THREE.Vector3()) } : null; }; zoltraak.passed = (a, b, great) => { if (mhOut()) { const c = mhMid(), ab = b.clone().sub(a), t = Math.max(0, Math.min(1, c.clone().sub(a).dot(ab) / Math.max(1e-6, ab.lengthSq()))); if (a.clone().addScaledVector(ab, t).distanceTo(c) < (great ? 3.6 : 2.4)) { bossOf().harm('zoltraak', great ? 120 : 5, c, ab.setY(0).normalize(), great ? 8 : 0.5); } } return rival.passedBy(a, b, great); }; zoltraak.pierce = (p, r) => rival.guard.ball(p, r); zoltraak.target = () => { const m = mhAim(0.22); if (m) return m; if (!rival.present) return null; const c = new THREE.Vector3(rival.feet.x, rival.feet.y + 1.1, rival.feet.z), f = new THREE.Vector3(); camera.getWorldDirection(f); return c.clone().sub(camera.position).normalize().dot(f) > Math.cos(0.22) ? c : null; }; }
 if (rival) addEventListener('keydown', (e) => { if (e.code === 'KeyN' && document.pointerLockElement && MODE !== 'rival') rival.toggle(); });
 fitting.push(() => post.resize());
 lap('staff');
@@ -1457,7 +1505,7 @@ function tick(dt) {
   // (the stand's stop is Time's own, and waits with it)
   if (spells && guardian) standBar.cools?.([[0, 1], [0, 1], spells.wait('time')]);
   // (Mahoraga in hand: what he is now, at your side or the ritual, and how to change it)
-  if (spells) { spellsBar.also?.(spells.ally, ALLY_KEY); spellsBar.also2?.(spells.shared, burdenKey()); spellsBar.lit?.(BURDEN_AT, Boolean(burden?.on)); const mh = mahoraga && SPELLS[spells.selected]?.key === 'mahoraga'; spellsBar.rename?.(mh ? mahoraga.label : SPELLS[spells.selected]?.name ?? ''); spellsBar.tip?.(mh ? mahoraga.tip : SPELLS[spells.selected]?.key === 'burden' && burden ? burden.tip(spells.wait('ward')[0]) : SPELLS[spells.selected]?.key === 'limitless' ? spells.limitless : SPELLS[spells.selected]?.key === 'sky' && sky ? (sky.grabbing ? 'Turn away to pull it tight \u00b7 release to throw \u00b7 what flies near you is caught' : sky.charging ? 'Release to strike' : 'Hold: grab the sky \u00b7 Right button: Thin Ice Breaker') : ''); }
+  if (spells) { spellsBar.also?.(spells.ally, ALLY_KEY); spellsBar.also2?.(spells.shared, burdenKey()); spellsBar.lit?.(BURDEN_AT, Boolean(burden?.on)); const mh = mahoraga && SPELLS[spells.selected]?.key === 'mahoraga'; spellsBar.rename?.(mh ? mahoraga.label : SPELLS[spells.selected]?.name ?? ''); spellsBar.tip?.(mh ? mahoraga.tip : SPELLS[spells.selected]?.key === 'burden' && burden ? burden.tip(spells.wait('ward')[0]) : SPELLS[spells.selected]?.key === 'limitless' ? spells.limitless : SPELLS[spells.selected]?.key === 'domain' && domain?.cosmos?.phase === 'live' ? domain.cosmos.hudTip : SPELLS[spells.selected]?.key === 'sky' && sky ? (sky.grabbing ? 'Turn away to pull it tight \u00b7 release to throw \u00b7 what flies near you is caught' : sky.charging ? 'Release to strike' : 'Hold: grab the sky \u00b7 Right button: Thin Ice Breaker') : ''); }
   { const le = document.getElementById('life'); if (le) le.style.visibility = begun ? 'visible' : 'hidden'; }
   if (life) { life.update(dt); life.rivalHere = rival.present || (life.isDown('rival') && !life.lasting); }
   versusFrame(dt);
@@ -1504,13 +1552,15 @@ function tick(dt) {
   const zInk = zoltraak?.ink || rival?.zoltraak.ink || 0, zAt = zoltraak?.ink ? zoltraak.struck : rival?.zoltraak.struck;
   post.neg = Math.max(rival?.neg ?? 0, time.neg ?? 0, guardian?.neg ?? 0, king?.neg ?? 0);
   post.sunDim = 1 - Math.max(domain?.grade ?? 0, Math.min(1, Math.max(lize?.vigil?.dark ?? 0, lize?.dark ?? 0, (king?.dark ?? 0) * 0.5, (briar?.dark ?? 0) * 0.5, (carmilla?.dark ?? 0) * 0.5) * 1.6));
-  // (the Unlimited Void drains nothing: what stands in it is gone from the eye, and the figures keep their colours)
-  post.shrine?.(camera, domain && domain.grade > 0.003 && domain.kind !== 'void' ? { k: domain.grade, C: domain.centre, R: domain.radius, wet: domain.wet, now: domain.clock } : null);
+  // (the Unlimited Void and Astral Firmament drain nothing through `post.shrine`: the figures keep their colours)
+  post.shrine?.(camera, domain && domain.grade > 0.003 && domain.kind !== 'void' && domain.kind !== 'cosmos' ? { k: domain.grade, C: domain.centre, R: domain.radius, wet: domain.wet, now: domain.clock } : null);
   if (domain) chant?.drive(domain, sound ? sound.quiet : true, dt);
   // (a boss's own track plays from the first frame of his fight to the end of it, a domain of his or the Shrine's notwithstanding; the page's own clock, never the slowed one)
   // (a boss's music is his from his coming, the showing of him, and through his fight: `coming`)
   if (bossMusic) bossMusic.drive(coming(mahoraga?.wild?.phase) ? 'mahoraga' : coming(lize?.phase) ? 'lize' : coming(king?.phase) ? 'king' : coming(briar?.phase) ? 'briar' : coming(carmilla?.phase) ? 'carmilla' : null, sound ? sound.quiet : true, domain?.phase === 'rise' || domain?.phase === 'live' || domain?.phase === 'finale');
-  post.pyre(camera, lize?.frame ?? king?.frame ?? briar?.frame ?? carmilla?.frame ?? null, dt);
+  // (the last held drawing is let go while the chart is written, before the stars come down)
+  const bossFrame = domain?.kind === 'cosmos' ? null : lize?.frame ?? king?.frame ?? briar?.frame ?? carmilla?.frame ?? null;
+  post.pyre(camera, bossFrame, dt);
   post.inkWho(camera, entities.list, rival?.present ? rival.feet : null);
   post.drain(camera, mahoraga?.drain ?? 0, mahoraga?.drainAt ?? null, dt);
   const inkBy = blast.ink !== 0 ? 'blast' : domain?.ink ? 'domain' : mahoraga?.ink ? 'mahoraga' : blueMoon && blueMoon.ink !== 0 ? 'blue' : gojo?.ink ? 'gojo' : rival?.gojo.ink ? 'gojo' : cleave?.phase === 'strike' && cleave.post.mode > 0 ? 'cleave' : impact.ink ? 'impact' : zInk !== 0 ? 'zoltraak' : time.ink ? 'time' : null;
@@ -1535,6 +1585,7 @@ function tick(dt) {
   else if (rival?.sky?.quakeP > 0) post.shock(camera, rival.sky.quakeAt, rival.sky.quakeR, rival.sky.quakeP);
   else if (mahoraga && mahoraga.shockP > 0.02) post.shock(camera, blastAt.copy(mahoraga.centre).setY(mahoraga.centre.y + 1.5), mahoraga.shockR, mahoraga.shockP * 0.7);
   else if ((king?.shockP ?? 0) > 0.02) post.shock(camera, king.shockAt, king.shockR, king.shockP);
+  else if ((domain?.shockP ?? 0) > 0) post.shock(camera, domain.shockAt, domain.shockR, domain.shockP);
   else if (guardian?.shockP > 0) post.shock(camera, guardian.shockAt, guardian.shockR, guardian.shockP);
   else if (doom?.shockP > 0) post.shock(camera, doom.shockAt, doom.shockR, doom.shockP);
   else if (sunNow?.shockP > 0) post.shock(camera, sunNow.shockAt, sunNow.shockR, sunNow.shockP);

@@ -123,13 +123,13 @@ export function createTouch() {
     #touch .pick { display: none; }
     #touch.choosing .b:not(.pause) { display: none; }
     #touch.choosing .pick { display: flex; }
-    #touch .pick { position: absolute; right: calc(5vh + env(safe-area-inset-right, 0px)); bottom: calc(6vh + env(safe-area-inset-bottom, 0px)); flex-direction: column; align-items: stretch; gap: 2vh; width: min(46vw, 92vh); pointer-events: none; }
-    #touch .pick .o { pointer-events: auto; touch-action: none; box-sizing: border-box; min-height: 15vh; display: flex; align-items: center; gap: 2.4vh; padding: 0 3.4vh; border-radius: 2.2vh; background: rgba(17, 12, 34, 0.74); border: 1.5px solid rgba(241, 217, 164, 0.6);
-      font: 3.5vh/1.2 'Palatino Linotype', 'Book Antiqua', Palatino, Georgia, serif; letter-spacing: 0.08em; color: #f6ead0; text-shadow: 0 1px 3px rgba(6, 4, 16, 0.8); transition: transform 0.08s ease, background 0.12s ease; }
-    #touch .pick .o b { flex: none; width: 6.4vh; height: 6.4vh; border-radius: 50%; display: grid; place-items: center; background: #f1d9a4; color: #110c22; font: 700 3.4vh/1 Georgia, 'Times New Roman', serif; text-shadow: none; pointer-events: none; }
+    #touch .pick { position: absolute; right: calc(5vh + env(safe-area-inset-right, 0px)); bottom: calc(4vh + env(safe-area-inset-bottom, 0px)); flex-direction: column; align-items: stretch; gap: 1.4vh; width: min(46vw, 92vh); pointer-events: none; }
+    #touch .pick .o { pointer-events: auto; touch-action: none; box-sizing: border-box; min-height: 11.5vh; display: flex; align-items: center; gap: 2.2vh; padding: 0 3.0vh; border-radius: 2.0vh; background: rgba(17, 12, 34, 0.74); border: 1.5px solid rgba(241, 217, 164, 0.6);
+      font: 3.2vh/1.2 'Palatino Linotype', 'Book Antiqua', Palatino, Georgia, serif; letter-spacing: 0.08em; color: #f6ead0; text-shadow: 0 1px 3px rgba(6, 4, 16, 0.8); transition: transform 0.08s ease, background 0.12s ease; }
+    #touch .pick .o b { flex: none; width: 5.8vh; height: 5.8vh; border-radius: 50%; display: grid; place-items: center; background: #f1d9a4; color: #110c22; font: 700 3.1vh/1 Georgia, 'Times New Roman', serif; text-shadow: none; pointer-events: none; }
     #touch .pick .o span { pointer-events: none; }
     #touch .pick .o.held { transform: scale(0.97); background: rgba(241, 217, 164, 0.3); border-color: #ffe2a0; }
-    #touch .pick .o.no { align-self: flex-end; min-height: 11vh; width: 11vh; padding: 0; justify-content: center; border-radius: 50%; background: rgba(17, 12, 34, 0.6); }
+    #touch .pick .o.no { align-self: flex-end; min-height: 9.5vh; width: 9.5vh; padding: 0; justify-content: center; border-radius: 50%; background: rgba(17, 12, 34, 0.6); }
     #touch .pick .o.no svg { position: static; inset: auto; width: 46%; height: 46%; fill: none; stroke: #f6ead0; stroke-width: 2.4; stroke-linecap: round; filter: none; pointer-events: none; }
     body.touch #hint, body.touch #reset-tip, body.touch #grab, body.touch #book-tip, body.touch #cut-tip { display: none !important; }
     /* (the bar's own row is not shown: its spells are the buttons, and the one in hand is on the cast; its name would stand under them) */

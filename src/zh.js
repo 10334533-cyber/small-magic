@@ -344,15 +344,28 @@ Object.assign(WORDS, {
   '1 player': '1 名玩家',
 });
 
-// ---- the Unlimited Void, the Domain's fourth (void.js) ----
+// ---- the Unlimited Void and Astral Firmament (void.js, cosmos.js) ----
 Object.assign(WORDS, {
   'Unlimited Void': '无量空处',
-  'A domain rises about you. The Shrine: everything inside is cut over and over; its third kind has no walls and covers the whole map. The Unlimited Void: every enemy inside freezes and slowly wears down.': '领域在你周围升起。御厨子：其中的一切被反复斩切；第三种没有墙壁，覆盖整张地图。无量空处：其中的每个敌人都会僵住，并慢慢被消磨。',
-  'Hold, then press 1, 2, 3 or 4 to choose a domain. Let go without choosing and nothing happens.': '按住，再按 1、2、3 或 4 选择领域。不选就松开则什么也不会发生。',
+  'Astral Firmament': '星穹领域',
+  'A domain rises about you. The Shrine: everything inside is cut over and over; its third kind has no walls and covers the whole map. The Unlimited Void: every enemy inside freezes and slowly wears down. Astral Firmament: cosmic nebulae fill the night sky while homing stars and five constellations strike your foes.': '领域在你周围升起。御厨子：其中的一切被反复斩切；第三种没有墙壁，覆盖整张地图。无量空处：其中的每个敌人都会僵住，并慢慢被消磨。星穹领域：宇宙星云遮蔽夜空，追踪星辰与五大星座齐齐轰击敌人。',
+  'Hold, then press 1, 2, 3, 4 or 5 to choose a domain. Let go without choosing and nothing happens.': '按住，再按 1、2、3、4 或 5 选择领域。不选就松开则什么也不会发生。',
   '4 opens the Unlimited Void: enemies inside freeze and slowly take damage, except anyone touching you.': '4 展开无量空处：里面的敌人会僵住并持续受到伤害，正在接触你的除外。',
   'Let go right after pressing 4 for a split-second Void: enemies are stunned for a moment, and it is ready again sooner.': '按下 4 后立刻松开，展开一瞬的无量空处：敌人会短暂失神，且更快就能再次使用。',
+  '5 opens Astral Firmament: stars rain homing attacks and five constellations in reach unleash special strikes when you aim and click or fly near them.': '5 展开星穹领域：漫天星辰自动追踪攻击敌人，伸手可及的五大星座在瞄准点击或靠近时降下专属星罚。',
+  'Orion · Arrow of Orion — click to unleash': '猎户座 · 猎户之箭 — 点击释放',
+  'Ursa Major · Weight of the Seven Stars — click to unleash': '大熊座 · 七星重力 — 点击释放',
+  'Cassiopeia · Crown of Nova — click to unleash': '仙后座 · 新星之冠 — 点击释放',
+  'Scorpius · Sting of Antares — click to unleash': '天蝎座 · 心宿之刺 — 点击释放',
+  'Draco · Breath of Draco — click to unleash': '天龙座 · 星龙吐息 — 点击释放',
+  'Falling Stars': '陨星',
+  'Arrow of Orion': '猎户之箭',
+  'Seven Stars': '七星',
+  'Crown of Nova': '新星之冠',
+  'Sting of Antares': '心宿之刺',
+  'Breath of Draco': '星龙吐息',
 });
-cast(';', ['hold, then press 1 or 2 for the Shrine, 3 for the Open Shrine, 4 for the Unlimited Void', '按住，再按 1 或 2 展开御厨子，按 3 展开无壁御厨子，按 4 展开无量空处'], ['with 4 held, the wheel makes it wider or narrower', '按住 4 时，滚轮可调整领域大小']);
+cast(';', ['hold, then press 1 or 2 for the Shrine, 3 for the Open Shrine, 4 for the Unlimited Void, 5 for Astral Firmament', '按住，再按 1 或 2 展开御厨子，按 3 展开无壁御厨子，按 4 展开无量空处，按 5 展开星穹领域'], ['with 4 held, the wheel makes it wider or narrower', '按住 4 时，滚轮可调整领域大小']);
 
 /** What has a number or a name in it: [what it looks like, what it is said as (m: what was found; t: says a piece)]. */
 export const RULES = [
@@ -422,7 +435,7 @@ Object.assign(WORDS, {
   'Press the middle mouse button to lock your view on an enemy.': '按下鼠标中键，把视角锁定在敌人身上。',
   'V changes the camera view.': 'V 切换镜头视角。',
   'R puts the map back as it was.': 'R 把地图恢复原样。',
-  'Domain Expansion: hold it, then press 1, 2, 3 or 4 to choose which domain opens.': '领域展开：按住它，再按 1、2、3 或 4 选择展开哪一个领域。',
+  'Domain Expansion: hold it, then press 1, 2, 3, 4 or 5 to choose which domain opens.': '领域展开：按住它，再按 1、2、3、4 或 5 选择展开哪一个领域。',
   'Cleave: click, then drag a line across the screen. Time stops while you draw.': '捌：点按后在屏幕上拖出一条线。你画线的时候，时间会停下。',
   'Defeat Mahoraga once and he fights at your side.': '打败魔虚罗一次，他就会在你身边作战。',
   'P or Esc pauses the game and opens the settings.': 'P 或 Esc 暂停游戏并打开设置。',

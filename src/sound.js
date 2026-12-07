@@ -15,6 +15,7 @@ import { BOB } from './player.js';
 import { SITES } from './structures.js';
 import { CITY } from './place.js';
 import { DOMAIN_MUSIC } from './music.js';
+import { createCosmosSound } from './cosmos-sound.js';
 
 // The rate the sound is made at. A sound card may run at another (44.1 kHz is common, a headset on a call far lower):
 // the browser is asked for this one all the same and converts, so it sounds as it was made. If it will not, the
@@ -1757,6 +1758,8 @@ export function createSound({ offline = 0 } = {}) {
     else if (w === 'fizzle') { if (hp) for (const k in hp.layers) for (const os of hp.layers[k].o ?? []) os.frequency.exponentialRampToValueAtTime(os.frequency.value * 0.5, t() + 0.3); hpEnd(0.3); }
     else if (w === 'stop') hpEnd(0.1);
   }
+  const cosmosCue = createCosmosSound({ ctx, play, thud, duck, hear, noise, O, G, F, P, chain, env, shaper, head, R });
+
   function cue(what, o) {
     if (what === 'mahoraga') { mahoragaCue(o); return; }
     if (what === 'lize') { lizeCue(o); return; }
@@ -1832,6 +1835,11 @@ export function createSound({ offline = 0 } = {}) {
       // (it breaks: ice let go all at once, a crack, and a blade's ring dying away)
       if (o.what === 'shatter') { play('ice', { at, gain: 0.9, rate: 0.75, to: head }); play('crack', { at: at + 0.03, gain: 0.8, rate: 0.9 }); play('bladering', { at, gain: 0.4, air: 0.4, to: head, shape: [[0, 1], [1.4, 0.001]] })?.stop(at + 1.5); return; }
       if (o.what === 'end') { play('glint', { at, gain: 0.2, rate: 0.5, rev: true, low: 2000, shape: [[0, 1], [0.8, 0.001]] })?.stop(at + 1); return; }
+      return;
+    }
+    if (what === 'cosmos') {
+      if (o.what === 'open') { domainHum?.stop(at + 0.05); domainHum = null; }
+      cosmosCue(o);
       return;
     }
     if (what === 'gojo') {

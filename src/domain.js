@@ -18,9 +18,10 @@ import { AIR, GROUND } from './air.js';
 import { SIGIL } from './sigil.js';
 import { createClothDomain } from './cloth-domain.js';
 import { createVoid } from './void.js';
+import { createCosmos } from './cosmos.js';
 
 /** The two of it, in the order they are chosen by. */
-export const KINDS = ['classic', 'shrine', 'open', 'void'];
+export const KINDS = ['classic', 'shrine', 'open', 'void', 'cosmos'];
 /** The third: how far its Cleaves reach and how far about the eye its black cuts fall (m); how many of those to the second, how long each (m), what one takes from whom it crosses, how many of them are for someone; how long between its Cleaves (s). */
 const OPEN_NEAR = 80, BLACKS = 13, BLACK_LEN = [8, 17], BLACK_DMG = 1.2, BLACK_AIMED = 0.42, OPEN_STRIKE = 0.62;
 /** The dome's radius (m); how long it takes to rise, how long it stands, how long it takes to fall (s). */
@@ -670,39 +671,43 @@ function createShrine({ air, world, fx, ruin, scene, camera, cleave, heard, stri
 // ---- this game's Domain: the parent's Shrine (its two kinds), and the Shrine with no wall (Uro's Cloth of the Sky,
 // which had the third key, is still made, cloth-domain.js, and can be cast by name: no key calls it) ----
 /** What another spell's key says, while the Domain is held: 1 and 2 the Shrine's two kinds, 3 the Shrine with no wall. */
-// (and 4, the Domain's own key: the Unlimited Void, void.js)
-export const DOMAINS = { earth: { kind: 'classic', name: 'Malevolent Shrine (first)', n: 1 }, barrier: { kind: 'shrine', name: 'Malevolent Shrine', n: 2 }, sky: { kind: 'open', name: 'Malevolent Shrine (open)', n: 3 }, domain: { kind: 'void', name: 'Unlimited Void', n: 4 } };
+// (and 4, the Domain's own key: the Unlimited Void, void.js; 5, Zoltraak's key: Astral Firmament, cosmos.js)
+export const DOMAINS = { earth: { kind: 'classic', name: 'Malevolent Shrine (first)', n: 1 }, barrier: { kind: 'shrine', name: 'Malevolent Shrine', n: 2 }, sky: { kind: 'open', name: 'Malevolent Shrine (open)', n: 3 }, domain: { kind: 'void', name: 'Unlimited Void', n: 4 }, zoltraak: { kind: 'cosmos', name: 'Astral Firmament', n: 5 } };
 export function createDomain(o) {
-  // (the Void is made only for whoever plays: the rival's Domain, made without its great Cleaves, never calls it)
-  const shrine = createShrine(o), cloth = createClothDomain(o), vd = o.strikes === false ? null : createVoid(o);
-  // (the one that stands, or was last asked for: the Void or the Cloth while it stands, the Shrine otherwise)
-  const on = () => (vd && vd.phase !== 'idle' ? vd : cloth.phase !== 'idle' ? cloth : shrine);
-  // (4 said while it is held: the Void is called in the frame, as the Shrine's own kinds are, so its wait starts as theirs)
-  let voidAsked = false;
+  // (the Void and Astral Firmament are made only for whoever plays: the rival's Domain, made without its great Cleaves, never calls them)
+  const shrine = createShrine(o), cloth = createClothDomain(o), vd = o.strikes === false ? null : createVoid(o), cs = o.strikes === false ? null : createCosmos(o);
+  // (the one that stands, or was last asked for: Astral Firmament, the Void or the Cloth while it stands, the Shrine otherwise)
+  const on = () => (cs && cs.phase !== 'idle' ? cs : vd && vd.phase !== 'idle' ? vd : cloth.phase !== 'idle' ? cloth : shrine);
+  // (4 or 5 said while it is held: called in the frame, as the Shrine's own kinds are, so its wait starts as theirs)
+  let voidAsked = false, cosmosAsked = false;
   return {
-    get phase() { return on().phase; }, get busy() { return shrine.busy || cloth.busy || Boolean(vd?.busy); }, get charge() { return on().charge; },
+    get phase() { return on().phase; }, get busy() { return shrine.busy || cloth.busy || Boolean(vd?.busy) || Boolean(cs?.busy); }, get charge() { return on().charge; },
     get centre() { return on().centre; }, get radius() { return on().radius; },
     /** Whether it is one of the two whose cuts are all through it (the second, and the third): what stands in those is cut over and over. */
     get storm() { const k = on().kind; return k === 'shrine' || k === 'open'; },
     /** Whether it has a wall (the eye is kept within it). */
     get walled() { const k = on().kind; return k === 'shrine' || k === 'classic'; },
-    get size() { return shrine.size; }, set size(v) { shrine.size = v; cloth.size = v; if (vd) vd.size = v; },
+    get size() { return shrine.size; }, set size(v) { shrine.size = v; cloth.size = v; if (vd) vd.size = v; if (cs) cs.size = v; },
     set victims(fn) { shrine.victims = fn; cloth.victims = fn; }, get kind() { return on().kind; },
-    /** The Unlimited Void itself (void.js), for whoever holds what is in it (main.js) and for probes. */
+    /** The Unlimited Void itself (void.js) and Astral Firmament (cosmos.js). */
     get void() { return vd; },
+    get cosmos() { return cs; },
     mark(...a) { shrine.mark(...a); },
     get light() { return on().light; },
     set still(v) { shrine.still = v; }, set dry(v) { shrine.dry = v; },
     get made() { return shrine.made; },
     set faint(v) { shrine.faint = v; },
-    get black() { return shrine.black; }, get spread() { return shrine.spread; }, get ink() { return shrine.ink; }, get grade() { return Math.max(shrine.grade, vd?.grade ?? 0); }, get wet() { return on() === vd ? vd.wet : shrine.wet; }, get clock() { return on() === vd ? vd.clock : shrine.clock; },
-    get dark() { return Math.max(shrine.dark, cloth.dark); }, get white() { return Math.max(shrine.white, cloth.white, vd?.white ?? 0); }, get shake() { return shrine.shake + cloth.shake + (vd?.shake ?? 0); }, get fov() { return shrine.fov + cloth.fov + (vd?.fov ?? 0); },
-    get tip() { return Object.values(DOMAINS).filter((d) => vd || d.kind !== 'void').map((d) => `${d.n}: ${d.name}`).join('   '); },
+    get black() { return shrine.black; }, get spread() { return shrine.spread; }, get ink() { return shrine.ink; }, get grade() { return Math.max(shrine.grade, vd?.grade ?? 0, cs?.grade ?? 0); }, get wet() { return on() === vd || on() === cs ? false : shrine.wet; }, get clock() { return on() === cs ? cs.clock : on() === vd ? vd.clock : shrine.clock; },
+    get dark() { return Math.max(shrine.dark, cloth.dark); }, get white() { return Math.max(shrine.white, cloth.white, vd?.white ?? 0, cs?.white ?? 0); }, get shake() { return shrine.shake + cloth.shake + (vd?.shake ?? 0) + (cs?.shake ?? 0); }, get fov() { return shrine.fov + cloth.fov + (vd?.fov ?? 0) + (cs?.fov ?? 0); },
+    get shockAt() { return cs?.shockP > 0 ? cs.shockAt : null; }, get shockR() { return cs?.shockP > 0 ? cs.shockR : 0; }, get shockP() { return cs?.shockP ?? 0; },
+    get tip() { return Object.values(DOMAINS).filter((d) => (vd || d.kind !== 'void') && (cs || d.kind !== 'cosmos')).map((d) => `${d.n}: ${d.name}`).join('   '); },
     /** (the brief Void was chosen: the spell's wait is halved; true once) */
     takeHalf() { if (!vd?.halved) return false; vd.halved = false; return true; },
     hold(down, feet, dt) {
       if (voidAsked) { voidAsked = false; if (shrine.phase === 'choose') { const at = shrine.centre.clone(); shrine.cancel(); vd.call(at, down); return; } }
+      if (cosmosAsked) { cosmosAsked = false; if (shrine.phase === 'choose') { const at = shrine.centre.clone(); shrine.cancel(); cs.call(at, down); return; } }
       if (vd && vd.phase !== 'idle') { vd.hold(down); return; }
+      if (cs && cs.phase !== 'idle') { cs.hold(down); return; }
       if (cloth.phase === 'idle') shrine.hold(down, feet, dt);
     },
     /** Another spell's key, while it is held: its name (this game's keys), or the Shrine's own 0 and 1. */
@@ -711,12 +716,13 @@ export function createDomain(o) {
       const d = typeof key === 'number' ? { kind: KINDS[key] } : DOMAINS[key];
       if (d?.kind === 'cloth') { const at = shrine.centre.clone(); shrine.cancel(); cloth.cast('cloth', at); return true; }
       if (d?.kind === 'void') { if (vd) voidAsked = true; return true; }
+      if (d?.kind === 'cosmos') { if (cs) cosmosAsked = true; return true; }
       return shrine.choose(d ? KINDS.indexOf(d.kind) : -1);
     },
-    /** At once (tools, the rival): `cast('void', feet)`, the whole Void; `cast('void', feet, { brief: true })`, the brief one. */
-    cast(kind, feet, opt = {}) { return kind === 'void' ? Boolean(vd?.cast(feet, Boolean(opt.brief))) : kind === 'cloth' ? cloth.cast(kind, feet) : shrine.cast(kind, feet); },
-    cancel() { voidAsked = false; shrine.cancel(); cloth.cancel(); vd?.cancel(); },
-    clear() { voidAsked = false; shrine.clear(); cloth.clear(); vd?.clear(); },
-    update(dt, realDt, eye, held = false, feet = null) { shrine.update(dt, realDt, eye, held, feet); cloth.update(dt, realDt, eye, held); vd?.update(dt, realDt, eye, held); },
+    /** At once (tools, the rival): `cast('void', feet)`, `cast('cosmos', feet)`. */
+    cast(kind, feet, opt = {}) { return kind === 'cosmos' ? Boolean(cs?.cast(feet)) : kind === 'void' ? Boolean(vd?.cast(feet, Boolean(opt.brief))) : kind === 'cloth' ? cloth.cast(kind, feet) : shrine.cast(kind, feet); },
+    cancel() { voidAsked = false; cosmosAsked = false; shrine.cancel(); cloth.cancel(); vd?.cancel(); cs?.cancel(); },
+    clear() { voidAsked = false; cosmosAsked = false; shrine.clear(); cloth.clear(); vd?.clear(); cs?.clear(); },
+    update(dt, realDt, eye, held = false, feet = null) { shrine.update(dt, realDt, eye, held, feet); cloth.update(dt, realDt, eye, held); vd?.update(dt, realDt, eye, held); cs?.update(dt, realDt, eye, held); },
   };
 }

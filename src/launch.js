@@ -36,7 +36,7 @@ const TIPS = [
   'Press the middle mouse button to lock your view on an enemy.',
   'V changes the camera view.',
   'R puts the map back as it was.',
-  'Domain Expansion: hold it, then press 1, 2, 3 or 4 to choose which domain opens.',
+  'Domain Expansion: hold it, then press 1, 2, 3, 4 or 5 to choose which domain opens.',
   'Cleave: click, then drag a line across the screen. Time stops while you draw.',
   'Defeat Mahoraga once and he fights at your side.',
   'P or Esc pauses the game and opens the settings.',

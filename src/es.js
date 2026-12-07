@@ -734,15 +734,28 @@ Object.assign(WORDS, {
   '1 player': '1 jugador',
 });
 
-// ---- the Unlimited Void, the Domain's fourth (void.js) ----
+// ---- the Unlimited Void and Astral Firmament (void.js, cosmos.js) ----
 Object.assign(WORDS, {
   'Unlimited Void': 'Vacío Ilimitado',
-  'A domain rises about you. The Shrine: everything inside is cut over and over; its third kind has no walls and covers the whole map. The Unlimited Void: every enemy inside freezes and slowly wears down.': 'Un dominio se alza a tu alrededor. El Santuario: todo lo de dentro es cortado una y otra vez; su tercera forma no tiene muros y cubre todo el mapa. El Vacío Ilimitado: cada enemigo de dentro se queda paralizado y se va desgastando.',
-  'Hold, then press 1 or 2 for the Shrine, 3 for the Open Shrine, 4 for the Unlimited Void; with 4 held, the wheel makes it wider or narrower': 'Mantén y pulsa 1 o 2 para el Santuario, 3 para el Santuario Abierto, 4 para el Vacío Ilimitado; con 4 mantenido, la rueda lo hace más ancho o más estrecho',
-  'Hold, then press 1 or 2 for the Shrine, 3 for the Open Shrine, 4 for the Unlimited Void.': 'Mantén y pulsa 1 o 2 para el Santuario, 3 para el Santuario Abierto, 4 para el Vacío Ilimitado.',
-  'Hold, then press 1, 2, 3 or 4 to choose a domain. Let go without choosing and nothing happens.': 'Mantén y pulsa 1, 2, 3 o 4 para elegir un dominio. Si sueltas sin elegir, no pasa nada.',
+  'Astral Firmament': 'Firmamento Astral',
+  'A domain rises about you. The Shrine: everything inside is cut over and over; its third kind has no walls and covers the whole map. The Unlimited Void: every enemy inside freezes and slowly wears down. Astral Firmament: cosmic nebulae fill the night sky while homing stars and five constellations strike your foes.': 'Un dominio se alza a tu alrededor. El Santuario: todo lo de dentro es cortado una y otra vez; su tercera forma no tiene muros y cubre todo el mapa. El Vacío Ilimitado: cada enemigo de dentro se queda paralizado y se va desgastando. Firmamento Astral: nebulosas cósmicas llenan el cielo nocturno mientras estrellas perseguidoras y cinco constelaciones atacan a tus enemigos.',
+  'Hold, then press 1, 2, 3, 4 or 5 to choose a domain. Let go without choosing and nothing happens.': 'Mantén y pulsa 1, 2, 3, 4 o 5 para elegir un dominio. Si sueltas sin elegir, no pasa nada.',
   '4 opens the Unlimited Void: enemies inside freeze and slowly take damage, except anyone touching you.': '4 abre el Vacío Ilimitado: los enemigos de dentro se quedan paralizados y reciben daño poco a poco, salvo quien te esté tocando.',
   'Let go right after pressing 4 for a split-second Void: enemies are stunned for a moment, and it is ready again sooner.': 'Suelta justo después de pulsar 4 para un Vacío de un instante: los enemigos quedan aturdidos un momento y estará listo antes.',
+  '5 opens Astral Firmament: stars rain homing attacks and five constellations in reach unleash special strikes when you aim and click or fly near them.': '5 abre el Firmamento Astral: las estrellas lanzan ataques perseguidores y cinco constelaciones a tu alcance desatan golpes especiales al apuntar y hacer clic o volar cerca.',
+  'Hold, then press 1 or 2 for the Shrine, 3 for the Open Shrine, 4 for the Unlimited Void, 5 for Astral Firmament; with 4 held, the wheel makes it wider or narrower': 'Mantén y pulsa 1 o 2 para el Santuario, 3 para el Santuario Abierto, 4 para el Vacío Ilimitado, 5 para Firmamento Astral; con 4 mantenido, la rueda lo hace más ancho o más estrecho',
+  'Hold, then press 1 or 2 for the Shrine, 3 for the Open Shrine, 4 for the Unlimited Void, 5 for Astral Firmament.': 'Mantén y pulsa 1 o 2 para el Santuario, 3 para el Santuario Abierto, 4 para el Vacío Ilimitado, 5 para Firmamento Astral.',
+  'Orion · Arrow of Orion — click to unleash': 'Orión · Flecha de Orión — haz clic para desatarla',
+  'Ursa Major · Weight of the Seven Stars — click to unleash': 'Osa Mayor · Peso de las Siete Estrellas — haz clic para desatarlo',
+  'Cassiopeia · Crown of Nova — click to unleash': 'Casiopea · Corona de Nova — haz clic para desatarla',
+  'Scorpius · Sting of Antares — click to unleash': 'Escorpio · Aguijón de Antares — haz clic para desatarlo',
+  'Draco · Breath of Draco — click to unleash': 'Draco · Aliento de Draco — haz clic para desatarlo',
+  'Falling Stars': 'Estrellas Fugaces',
+  'Arrow of Orion': 'Flecha de Orión',
+  'Seven Stars': 'Siete Estrellas',
+  'Crown of Nova': 'Corona de Nova',
+  'Sting of Antares': 'Aguijón de Antares',
+  'Breath of Draco': 'Aliento de Draco',
 });
 
 /** What has a number or a name in it: [what it looks like, what it is said as (m: what was found; t: says a piece)]. */
@@ -813,7 +826,7 @@ Object.assign(WORDS, {
   'Press the middle mouse button to lock your view on an enemy.': 'Pulsa el botón central del ratón para fijar la vista en un enemigo.',
   'V changes the camera view.': 'V cambia la vista de la cámara.',
   'R puts the map back as it was.': 'R deja el mapa como estaba.',
-  'Domain Expansion: hold it, then press 1, 2, 3 or 4 to choose which domain opens.': 'Expansión de Dominio: mantenla y pulsa 1, 2, 3 o 4 para elegir qué dominio se abre.',
+  'Domain Expansion: hold it, then press 1, 2, 3, 4 or 5 to choose which domain opens.': 'Expansión de Dominio: mantenla y pulsa 1, 2, 3, 4 o 5 para elegir qué dominio se abre.',
   'Cleave: click, then drag a line across the screen. Time stops while you draw.': 'Tajo: haz clic y arrastra una línea por la pantalla. El tiempo se detiene mientras la trazas.',
   'Defeat Mahoraga once and he fights at your side.': 'Derrota a Mahoraga una vez y luchará a tu lado.',
   'P or Esc pauses the game and opens the settings.': 'P o Esc pausa el juego y abre los ajustes.',
