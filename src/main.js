@@ -59,6 +59,7 @@ import { createCloth } from './cloth.js';
 import { createFigure } from './figure.js';
 import { createMageFigure } from './mage-figure.js';
 import { createLockOn } from './lockon.js';
+import { createTouch } from './touch.js';
 import { createDomain, DOMAINS } from './domain.js';
 import { createVoidHold } from './void.js';
 import { createGolem } from './golem.js';
@@ -84,7 +85,9 @@ import release from '../patch.json';
 const q = new URLSearchParams(location.search);
 // (how much of the meadow this machine is given: quality.js)
 // (what Settings says of it, and what the game came to for itself last time, are read before anything is made)
-const grade = (() => { let kept = {}, found = null; try { kept = JSON.parse(localStorage.getItem('small-magic.settings') ?? '{}'); found = localStorage.getItem('small-magic.grade'); } catch { /* nothing kept */ } return qualityOf(q, kept.quality ?? 'auto', found); })();
+// (a phone, played by its screen alone: it begins at the least of them, and is not made to find that out by long frames)
+const phone = (navigator.maxTouchPoints ?? 0) > 0 && Boolean(globalThis.matchMedia?.('(pointer: coarse)').matches) && !globalThis.matchMedia?.('(any-pointer: fine)').matches;
+const grade = (() => { let kept = {}, found = null; try { kept = JSON.parse(localStorage.getItem('small-magic.settings') ?? '{}'); found = localStorage.getItem('small-magic.grade'); } catch { /* nothing kept */ } return qualityOf(q, kept.quality ?? 'auto', found ?? (phone ? 'low' : null)); })();
 const capture = q.has('capture'), testing = q.has('patch-test');
 // ?dev: what is there for making the game, kept from players: the rule sets (a Rules page, the keys 5 to 0 and their name
 // under the round), the rival calmed or stilled with T, and Settings' menu sounds and looking about.
@@ -203,6 +206,9 @@ if (staff) {
   staff.tip = (eye, out) => (third && me ? me.held.heart(out) : tip0(eye, out));
 }
 const input = new Input(renderer.domElement, { pads: !capture && !testing && !q.has('nopad') });
+// (a phone's screen: a stick, the look and the buttons drawn on it, there only once a finger is set down: touch.js)
+const touch = capture || testing ? null : createTouch({ lay: q.get('touch') === 'b' ? 'b' : 'a' });
+input.touch = touch;
 const post = createPage(renderer, grade.samples);
 /** The measure of quality is changed, now: by Settings, or by the game finding its frames long. */
 function regrade(name) {
@@ -237,6 +243,9 @@ function costNow() {
 }
 function findGrade() {
   if (!grade.auto || capture || testing || document.visibilityState !== 'visible') return false;
+  // (a phone: the least of them, and nothing found: what two frames of an empty meadow cost says little of what a
+  // long fight asks of it; Settings can still say more)
+  if (phone) { regrade(GRADES[GRADES.length - 1]); try { localStorage.setItem('small-magic.grade', grade.name); } catch { /* nowhere to keep it */ } return true; }
   // (always from the most: what was kept from an earlier visit is only what is drawn until this has been done)
   regrade(GRADES[0]);
   let c = costNow(), i = 0;
@@ -1287,6 +1296,7 @@ function tick(dt) {
     if (!T.mine || room < T.room) T.room += (room - T.room) * (1 - Math.exp(-dt * (room < T.room ? 10 : 2)));
     T.back = THROWN_BACK * T.room;
   }
+  if (touch?.on) touch.lit(lockon?.on);
   if (lockon && !paused) lockon.frame(dt, inp, third && Boolean(me) && !free, Boolean(mahoraga?.locked || lize?.locked || king?.locked || briar?.locked || carmilla?.locked || giant?.locked), THROWN_EYE ? thrownEye : null);
   walker.update(dt * (cleave?.pace ?? 1) * (book?.pace ?? 1), inp);
   if (spells && !duel) gustOn(dt * (cleave?.pace ?? 1) * (book?.pace ?? 1), inp);
@@ -1641,6 +1651,8 @@ if (!capture) {
   const pauseEl = document.getElementById('pause'), resume = document.getElementById('resume'), begin = document.getElementById('begin');
   const dom = renderer.domElement;
   let byPad = false, locked = false, device = 'keys';
+  // (the mouse taken for looking: never on a phone, where there is none, and where asking puts a notice over the game)
+  const lockMouse = () => { if (device !== 'touch') dom.requestPointerLock?.()?.catch?.(() => {}); };
   // what they are told follows what they last used: a pad left plugged in changes nothing for someone on the keys
   // (and a pad is shown as the kind it is: a PlayStation pad's shapes, or another's letters; `SET.pad` can say which)
   let padKind = 'xbox';
@@ -1652,19 +1664,21 @@ if (!capture) {
     : `${G('ls')} moves${dot}${G('rs')} looks${dot}${G('r2')} casts, hold for more${dot}${G('l1')} ${G('r1')} change spell<br>${G('south')} jumps${dot}${G('east')} dashes${dot}press ${G('l3')} to sprint${dot}${G('r3')} changes the view${dot}${G('start')} pauses`);
   let shownAs = '';
   const showDevice = () => {
-    const as = device === 'pad' ? kind() : 'keys';
+    const as = device === 'pad' ? kind() : device === 'touch' ? 'touch' : 'keys', byHand = as === 'keys' || as === 'touch';
     if (as === shownAs) return;
     shownAs = as;
-    hint.innerHTML = as === 'keys' ? keysTold : padTold();
-    if (resetTip) { resetTip.querySelector('.k').innerHTML = as === 'keys' ? '<span class="pb pill">R</span>' : G('north'); resetTip.querySelector('.w').textContent = as === 'keys' ? 'Reset' : 'Hold to reset'; }
-    resume.textContent = as === 'keys' ? 'Click to carry on' : 'Press Start to carry on';
-    if (cutTip) cutTip.innerHTML = as === 'keys' ? 'Drag to cut' : `Hold ${G('r2')}, sweep ${G('rs')}`;
-    if (duel) duel.device = as;
-    menu?.foot(as === 'keys' ? `Arrows move${dot}Enter chooses${dot}Esc goes back` : `${G('dpad')} moves${dot}${G('south')} chooses${dot}${G('east')} goes back`);
+    hint.innerHTML = byHand ? keysTold : padTold();
+    if (resetTip) { resetTip.querySelector('.k').innerHTML = byHand ? '<span class="pb pill">R</span>' : G('north'); resetTip.querySelector('.w').textContent = byHand ? 'Reset' : 'Hold to reset'; }
+    resume.textContent = as === 'touch' ? 'Tap to carry on' : as === 'keys' ? 'Click to carry on' : 'Press Start to carry on';
+    if (as === 'touch' && begin && !begun) begin.textContent = 'Tap to begin';
+    if (cutTip) cutTip.innerHTML = byHand ? 'Drag to cut' : `Hold ${G('r2')}, sweep ${G('rs')}`;
+    if (duel) duel.device = byHand ? 'keys' : as;
+    menu?.foot(as === 'touch' ? '' : as === 'keys' ? `Arrows move${dot}Enter chooses${dot}Esc goes back` : `${G('dpad')} moves${dot}${G('south')} chooses${dot}${G('east')} goes back`);
     if (menu?.shown) menu.draw();
     told();
   };
-  const useDevice = (d) => { if (d !== device) device = d; showDevice(); };
+  // (a phone left for keys or a pad: whatever a thumb was holding is let go)
+  const useDevice = (d) => { if (d !== device) { if (device === 'touch') { spells?.release(); padCast = false; } device = d; touch?.use(d === 'touch'); if (lockon) lockon.auto = d === 'touch'; } showDevice(); };
   // (never while another player is being fought: their page goes on, and so must this)
   // (stopped, the menu is over it: to carry on, to see the controls, to change a setting, or to leave)
   let pauseAt = 'pause';
@@ -1673,7 +1687,7 @@ if (!capture) {
     paused = v;
     if (bossMusic) bossMusic.paused = v;
     if (menu) { menuUp = v; sound?.dull(v); if (v) page(pauseAt); else shut(); pauseAt = 'pause'; } else pauseEl.hidden = !v;
-    if (v) { spells?.release(); padCast = false; }
+    if (v) { spells?.release(); padCast = false; touch?.clear(); }
     run();
   };
   // The title: the meadow alive behind the menu, the two wizards standing in the ring, the eye going slowly by.
@@ -1698,8 +1712,9 @@ if (!capture) {
     if (titled) { fromTitle(); duel.again(rulesKey); duel.forget(); }
     input.hush = true;
     begun = true; byPad = pad;
+    touch?.show(true); if (device === 'touch') touch.full();
     title.classList.add('gone'); setTimeout(() => { if (begun) title.hidden = true; }, 1400);
-    if (!pad && !testing) dom.requestPointerLock?.()?.catch?.(() => {});
+    if (!pad && !testing) lockMouse();
     setTimeout(() => hint.classList.add('faded'), 12000);
     run();
   };
@@ -1710,7 +1725,7 @@ if (!capture) {
   const WHY = { left: 'Your rival left', lost: 'The connection was lost', room_full: 'That duel is full', room_not_found: 'That duel is over', room_needs_update: 'Reload the page to play' };
   let copied = null, linkCopied = null;
   // (in a game with the mouse let go and no menu up, they are told how to take it up again)
-  const told = () => { if (grab) grab.hidden = !(begun && !paused && !locked && !menu?.shown && !testing && device !== 'pad'); };
+  const told = () => { if (grab) grab.hidden = !(begun && !paused && !locked && !menu?.shown && !testing && device === 'keys'); };
   // (what is kept from one visit to the next)
   const SET = { sound: true, music: true, piece: 'achaidh', menu: 'paper', behind: true, look: 2, pad: 'auto', quality: 'auto', invert3: 0, invert1: 0 };
   // (the mouse turned about: not at all, up and down, left and right, or both; one choice for the view from behind him and one for the view through his eyes)
@@ -1852,7 +1867,7 @@ if (!capture) {
       if (act === 'board') { boardBack = menu.page === 'after' ? 'after' : 'pause'; page('board'); return; }
       if (act === 'back' && menu.page === 'board') { page(boardBack); return; }
       if (act === 'signin') { boards.post(FIGHT, true, () => boardDrawn?.()).then((r) => { if (won && r.state !== 'none') won = { ...won, state: r.state }; menu.draw(); }); return; }
-      if (act === 'resume' || act === 'again') { dom.requestPointerLock?.()?.catch?.(() => {}); if (net?.playing) shut(); else setPaused(false); return; }
+      if (act === 'resume' || act === 'again') { lockMouse(); if (net?.playing) shut(); else setPaused(false); return; }
       if (act === 'leave') return leave();
       if (act === 'practise') start(device === 'pad');
       else if (act === 'friend') { copied = null; net.friend(); }
@@ -1915,7 +1930,7 @@ if (!capture) {
       fromTitle(); input.hush = true;
       begun = true; paused = false; pauseEl.hidden = true;
       title.classList.add('gone'); setTimeout(() => { if (begun) title.hidden = true; }, 1400);
-      dom.requestPointerLock?.()?.catch?.(() => {});
+      lockMouse();
       run();
     } else if (begun && s.phase === 'idle' && s.why) {
       // the duel ended under them: back to the title, which says why
@@ -1950,7 +1965,7 @@ if (!capture) {
     // (which rules: against the game's own rival, anyone's keys; against a player, the room's maker's)
     if (dev && duel && KEYS[e.code] && !e.repeat && (!net.playing || net.state.maker)) pickRules(KEYS[e.code]);
   });
-  addEventListener('mousedown', () => { useDevice('keys'); if (!begun) { if (!titleOn) start(false); } else if (paused) { if (!menu) { dom.requestPointerLock?.()?.catch?.(() => {}); setPaused(false); } } else if (!locked && !menu?.shown && !testing) dom.requestPointerLock?.()?.catch?.(() => {}); });
+  addEventListener('mousedown', () => { if (touch?.recent()) return; useDevice('keys'); if (!begun) { if (!titleOn) start(false); } else if (paused) { if (!menu) { lockMouse(); setPaused(false); } } else if (!locked && !menu?.shown && !testing) lockMouse(); });
   // A pad, looked at every frame, even while the game is stopped: any of its buttons says it is what is in hand; in a
   // menu its d-pad or left stick moves, its bottom button chooses and its right one goes back; and Start stops the
   // game and starts it again (against another player, lays the menu over the fight and takes it off).
@@ -1977,6 +1992,18 @@ if (!capture) {
     requestAnimationFrame(padWatch);
   };
   requestAnimationFrame(padWatch);
+  // A phone: a finger on the screen says the screen is what is in hand (touch.js) and begins the game as a click does;
+  // the eye is then held on a foe by itself (lockon.js); its pause is a button; and held on its end, the game waits.
+  // A medallion of the bar touched is that spell taken in hand; the spell before and the spell after are of those carried.
+  if (touch) {
+    // (held on its end it is not begun: they are told to turn it, and the next finger set down begins it)
+    const upright = () => Boolean(globalThis.matchMedia?.('(orientation: portrait)').matches);
+    touch.onTouch = () => { useDevice('touch'); byPad = true; if (!begun) { if (!titleOn && !upright() && !document.body.classList.contains('launching')) start(true); } else if (paused && !menu && !upright()) setPaused(false); };
+    touch.onStep = (by) => { if (spells && begun && !paused && !deaf) spells.step(by); };
+    touch.onPause = () => { if (!begun) return; byPad = true; if (net?.playing) page('pause'); else setPaused(true); };
+    globalThis.matchMedia?.('(orientation: portrait)').addEventListener?.('change', (e) => { if (e.matches && device === 'touch' && begun) setPaused(true); });
+    document.getElementById('spells')?.addEventListener('pointerdown', (e) => { if (e.pointerType !== 'touch') return; const m = e.target.closest?.('.spell'), i = Number(m?.dataset.i); if (m && Number.isInteger(i) && spells && begun && !paused && !deaf) spells.select(i); });
+  }
   // (with a pad plugged in, they are told it can begin the game too)
   addEventListener('gamepadconnected', () => { if (!testing) begin.textContent = 'Click, or press any button, to begin'; });
   // Patch may ask for less to be drawn on a PC that struggles: it lowers the pixel ratio the page sees, so the view is fitted again

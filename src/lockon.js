@@ -37,6 +37,9 @@ const KEEP = 0.3;
 
 export function createLockOn({ camera, walker, entities, player, others = () => [] }) {
   let flick = 0, again = 0;
+  // (`auto`: the eye takes a foe by itself whenever it holds none, as on a phone, where there is no hand free to
+  // turn it (touch.js); `letGo`: they let it go themselves, and it is theirs until they ask for it again)
+  let auto = false, letGo = false, autoIn = 0;
   let target = null, k = 0, side = 1, sideS = 0.65, sideFor = 0, yawV = 0, pitchV = 0, lost = 0, seenFor = 0;
   const aim = V(), last = V(), tv = V(), E = V(), d = V(), r = V(), f = V(), p = V();
   // (thrown: what main.js said this frame; how long the look has been turned to whoever threw them, and whether they
@@ -146,6 +149,8 @@ export function createLockOn({ camera, walker, entities, player, others = () => 
     get up() { return 0.22 + 0.1 * k; },
     get fov() { return -4.5 * k; },
     release() { target = null; },
+    /** Taken by itself whenever none is held (a phone), until they let it go themselves. */
+    get auto() { return auto; }, set auto(v) { auto = Boolean(v); if (!auto) letGo = false; },
     /**
      * Each frame, before they are moved: `inp.lock` takes or lets go; while it has hold, the way they look is turned
      * toward the foe (and the mouse's looking is not theirs). `third`: the eye is behind their figure. `thrown`: whether
@@ -154,7 +159,8 @@ export function createLockOn({ camera, walker, entities, player, others = () => 
     frame(dt, inp, third, held = false, thrown = null) {
       tw = thrown && thrown.k > 0.002 ? thrown : null;
       const drop = third && tw ? tw.drop : 0, t = tw ? tw.k * FRAME : 0;
-      if (inp.lock) { if (target) target = null; else { const o = pick(); if (o) take(o); } }
+      if (inp.lock) { if (target) { target = null; letGo = true; } else { letGo = false; const o = pick(); if (o) take(o); } }
+      else if (auto && !letGo && !target && third && !held && (autoIn -= dt) <= 0) { autoIn = 0.25; const o = pick(); if (o) take(o); }
       if (target && !(against(target) && here(target))) { lost += dt; if (lost > 0.9) { target = null; const o = pick(); if (o) take(o); } } else lost = 0;
       k += ((target ? 1 : 0) - k) * (1 - Math.exp(-dt * 5));
       if (!target) { if (!tw?.on) yawV = pitchV = 0; assist(dt, inp, third, held, drop, t, thrown); return; }

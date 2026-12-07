@@ -26,7 +26,7 @@ export const WORDS = {
   'Controls and more settings are in the pause menu, in game: P or Esc': '操作说明和更多设置在游戏内的暂停菜单里：按 P 或 Esc',
   'Arrows move': '方向键移动', 'Enter chooses': '回车确认', 'Esc goes back': 'Esc 返回',
   'Could not start: reload the page': '无法启动：请刷新页面',
-  'Click to play': '点击开始游戏', 'Click to begin': '点击开始', 'Click to carry on': '点击继续', 'Click, or press any button, to begin': '点击或按任意键开始',
+  'Click to play': '点击开始游戏', 'Click to begin': '点击开始', 'Click to carry on': '点击继续', 'Tap to begin': '轻触开始', 'Tap to carry on': '轻触继续', 'Turn your phone sideways': '请把手机横过来', 'Click, or press any button, to begin': '点击或按任意键开始',
   // (who made what)
   'is made by pmar. It grew out of Small Magic, which is made by blendi, with Patch: the meadow, the staff and the first spells come from it.': '由 pmar 制作。它脱胎于 blendi 用 Patch 制作的 Small Magic：草原、法杖和最初的法术都来自那里。',
   'Mahoraga is built on a first version made by Oddava (@oddava on X).': '魔虚罗以 Oddava（X：@oddava）制作的最初版本为基础。',

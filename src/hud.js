@@ -116,7 +116,7 @@ const el = (tag, at, to) => { const e = document.createElementNS(NS, tag); for (
 /** One spell's medallion: what is drawn here, the painted one over it if it has one, and its key on a bead at its foot (the bar, and the book of spells). */
 export function medallion(s, i, art = 'ui/', key = i < 9 ? i + 1 : i === 9 ? 0 : i === 10 ? '-' : i === 11 ? '=' : s.key === 'king' ? '[' : s.key === 'briar' ? ']' : '') {
   const it = document.createElement('div');
-  it.className = 'spell'; it.style.setProperty('--c', s.colour);
+  it.className = 'spell'; it.style.setProperty('--c', s.colour); it.dataset.i = i;
   const svg = el('svg', { viewBox: '-20 -20 40 40' }, null);
   el('circle', { r: 18.6, class: 'disc' }, svg);
   el('circle', { r: 18.6, class: 'rim' }, svg);

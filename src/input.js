@@ -15,6 +15,7 @@ export class Input {
     this.sensitivity = 0.0022;
     this.override = null; // scripted input for captures
     this.lockable = true;
+    this.touch = null;   // a phone's screen (touch.js), where there is one: what it says is read after the keys
     const typing = () => document.activeElement?.tagName === 'INPUT';
     const down = (e) => {
       if (typing()) return;
@@ -32,7 +33,7 @@ export class Input {
       // (the middle button: the eye is held on a foe, or let go: lockon.js; and the page is not to scroll by it)
       if (e.button === 1) { this.pressed.add('Mouse3'); e.preventDefault(); }
       // a click locks the mouse for looking, except while a panel or the replay wants the mouse
-      if (e.button === 0 && this.lockable && document.pointerLockElement !== el) el.requestPointerLock?.()?.catch?.(() => {});
+      if (e.button === 0 && this.lockable && document.pointerLockElement !== el && !this.touch?.recent()) el.requestPointerLock?.()?.catch?.(() => {});
     });
     addEventListener('mouseup', (e) => { if (e.button === 2) this.mouse.right = false; });
     el.addEventListener('contextmenu', (e) => e.preventDefault());
@@ -70,6 +71,8 @@ export class Input {
     };
     this.mouse.x = this.mouse.y = this.mouse.wheel = 0;
     this.pressed.clear();
+    // (a phone: the stick and the buttons on its screen, and the look dragged over it)
+    if (this.touch?.on) this.touch.read(s, this.sensitivity / 0.0022, this.invertOf?.() ?? 0);
 
     // gamepad: left stick moves (its tilt sets the speed), right stick looks, pressing the left stick sprints, the
     // bottom button jumps, the right trigger casts, the shoulders change spell, Start pauses
