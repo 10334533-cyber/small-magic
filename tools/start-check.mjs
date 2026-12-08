@@ -75,9 +75,10 @@ for (const way of WAYS) {
     const f0 = await p.evaluate(() => {
       const L = window.lab, at = L?.rival?.feet, f = L?.player?.feet;
       if (!L?.rival?.present || !at || !f || !L?.follow) return null;
-      const f0 = { x: f.x, z: f.z };
+      const f0 = { x: f.x, z: f.z, third: L.third };
+      L.third = false;
       const dx = at.x - f.x, dz = at.z - f.z, d = Math.hypot(dx, dz);
-      if (d > 8 && L.teleport) L.teleport(at.x - (dx / d) * 8, at.z - (dz / d) * 8, at.x, at.z);
+      if (d > 7 && L.teleport) L.teleport(at.x - (dx / d) * 7, at.z - (dz / d) * 7, at.x, at.z);
       const f2 = L.player.feet;
       L.follow.yaw = Math.atan2(at.x - f2.x, at.z - f2.z);
       L.follow.pitch = Math.max(-0.8, Math.min(0.8, -Math.atan2((at.y + 1.0) - (f2.y + 1.66), Math.max(1, Math.hypot(at.x - f2.x, at.z - f2.z)))));
@@ -86,7 +87,7 @@ for (const way of WAYS) {
     await p.waitForTimeout(150);
     await p.screenshot({ path: `shots/start-${way.name}.png` });
     shot = true;
-    if (f0) await p.evaluate((p0) => { const L = window.lab, at = L?.rival?.feet; if (L?.teleport && at) L.teleport(p0.x, p0.z, at.x, at.z); }, f0).catch(() => {});
+    if (f0) await p.evaluate((p0) => { const L = window.lab, at = L?.rival?.feet; if (!L) return; L.third = p0.third; if (L.teleport && at) L.teleport(p0.x, p0.z, at.x, at.z); }, f0).catch(() => {});
     await p.waitForTimeout(6000);
   } else {
     await p.waitForTimeout(8000);
