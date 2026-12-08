@@ -38,13 +38,15 @@ export const PHENOMENA = {
   lapse: { name: 'Blue: Pull' }, redshot: { name: 'Red: Shot' }, nuke: { name: 'Great Hollow Purple' },
   // (the Unlimited Void, the Domain's fourth: each one he stands in holds him less, and the fourth he breaks)
   unlimited: { name: 'Unlimited Void' },
-  // (Astral Firmament, the Domain's fifth: homing stars and five constellations)
+  // (Astral Firmament: the falling stars, the constellations and the two great stars)
   cosmos:     { name: 'Falling Stars' },
   orion:      { name: 'Arrow of Orion' },
   ursa:       { name: 'Seven Stars' },
   cassiopeia: { name: 'Crown of Nova' },
   scorpius:   { name: 'Sting of Antares' },
   draco:      { name: 'Breath of Draco' },
+  helix:      { name: 'Helix Nebula' },
+  pillars:    { name: 'Pillars of Creation' },
 };
 /** How much of a phenomenon still reaches it, at each step it has taken toward it. */
 export const RESIST = [1, 0.5, 0.24, 0.07, 0];

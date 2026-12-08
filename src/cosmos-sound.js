@@ -179,6 +179,11 @@ export function createCosmosSound({ ctx, play, thud, duck, hear, noise, O, G, F,
       if (!bus || at - lastStar < 0.12) return; lastStar = at; const { pan, near } = where(o);
       chime(at, PENTA[Math.floor(R() * PENTA.length)] * (R() < 0.3 ? 2 : 1), (0.022 + 0.018 * R()) * (0.4 + 0.6 * near), 0.42 + 0.3 * R(), pan * 0.9, 0.9, true);
     },
+    wind(at) {
+      open();
+      sweep(at, 2.65, 0.23, 410, 1550, { kind: 'brown', q: 0.58, peak: 0.28, wet: 0.34 });
+      sweep(at + 0.46, 2.54, 0.105, 2290, 460, { pan: 0.22, q: 0.65, peak: 0.34, wet: 0.47 });
+    },
     // it ends: the choir let down, the glass falls away upward and out, the last of it the ninth alone
     end(at) {
       open(); fade(pad, 1.6); pad = null;

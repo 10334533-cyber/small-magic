@@ -101,13 +101,13 @@ const MIGHT = 1.12, MIGHT_CUT = 1.6;
 /** Sent somewhere, how far off it must be for him to leap there (m). */
 const LEAPS = 18;
 /** What he can guard himself against, from before him, and how much of it then gets through. */
-const GUARDS = new Set(['fire', 'cold', 'wind', 'void', 'impact', 'slash', 'stone', 'space', 'red', 'redshot', 'zoltraak', 'lattice', 'stand', 'cosmos', 'orion', 'ursa', 'cassiopeia', 'scorpius', 'draco']), GUARDED = 0.6;
+const GUARDS = new Set(['fire', 'cold', 'wind', 'void', 'impact', 'slash', 'stone', 'space', 'red', 'redshot', 'zoltraak', 'lattice', 'stand', 'cosmos', 'orion', 'ursa', 'cassiopeia', 'scorpius', 'draco', 'helix']), GUARDED = 0.6;
 /** What of the spells is cast at him at once (what is poured over him is not answered for, a drop at a time). */
 const THROWN = 12;
 /** His time in time that is stopped, at each step he has taken toward it. */
 const IN_STOPPED = [0, 0.18, 0.42, 0.75, 1];
 /** How much of him must be gone for each piece to be out of him; and what one hit must do to take his forearm off. */
-const BREAKS = [0.4, 0.45, 0.6, 0.65, 0.8, 0.85], TEAR = 450, TEARS = new Set(['slash', 'void', 'blast', 'nova', 'shrine', 'lattice', 'red', 'nuke', 'stand', 'barrage', 'cosmos', 'orion', 'ursa', 'cassiopeia', 'scorpius', 'draco']);
+const BREAKS = [0.4, 0.45, 0.6, 0.65, 0.8, 0.85], TEAR = 450, TEARS = new Set(['slash', 'void', 'blast', 'nova', 'shrine', 'lattice', 'red', 'nuke', 'stand', 'barrage', 'cosmos', 'orion', 'ursa', 'cassiopeia', 'scorpius', 'draco', 'helix']);
 /** The repair: how high it starts (the crown is 1), so that the wheel has snapped round before it is on him, how fast it comes down him, and when his forearm grows and has grown (s). */
 const FRONT = 1.27, FRONT_SPEED = 1.1, GROW = [0.35, 0.75];
 const HP_SHOW = { name: 'Eight-Handled Sword Divergent Sila Divine General Mahoraga' };
@@ -492,7 +492,7 @@ function createShikigami({ air, world, ruin, fx, fire, scene, camera, walker, en
   // a pit for Hollow Purple, holes for Zoltraak, and so on (mahoraga-body.js draws each its own way). Ten at most, the
   // faintest giving up its place; each fades of itself, the sooner the more he has learned of what made it, and
   // quickly once he has adapted to it. (Cuts are their own thing: `wounds`, above.) ----
-  const STAINS = 10, STAIN = { impact: 1, stand: 1, stone: 11, blast: 2, red: 2, nova: 2, void: 3, zoltraak: 4, blue: 5, gravity: 5, space: 6, cloth: 6, wind: 7, fire: 8, cold: 9, barrage: 10, ember: 8, bident: 4, chain: 1, vespers: 6, ash: 1, compline: 8, treasure: 4, sickle: 4, parting: 8, cosmos: 4, orion: 4, ursa: 5, cassiopeia: 6, scorpius: 2, draco: 8 };
+  const STAINS = 10, STAIN = { impact: 1, stand: 1, stone: 11, blast: 2, red: 2, nova: 2, void: 3, zoltraak: 4, blue: 5, gravity: 5, space: 6, cloth: 6, wind: 7, fire: 8, cold: 9, barrage: 10, ember: 8, bident: 4, chain: 1, vespers: 6, ash: 1, compline: 8, treasure: 4, sickle: 4, parting: 8, cosmos: 4, orion: 4, ursa: 5, cassiopeia: 6, scorpius: 2, draco: 8, helix: 8, pillars: 5 };
   const stains = Array.from({ length: STAINS }, () => ({ k: 0, rate: 0.03, fresh: 0, kind: null }));
   function stainAt(kind, h, dealt) {
     const style = STAIN[kind];
@@ -1802,15 +1802,18 @@ function createShikigami({ air, world, ruin, fx, fire, scene, camera, walker, en
     adapt.expose(kind, raw * ADAPT_PACE * (SLOWLY[kind] ?? 1), dealt, borne && (h.ashen || full >= LIFE * 0.5) ? BORNE_STEPS : 0);
     if (dealt > 2) hit = Math.min(1, Math.max(hit, 0.2 + dealt / 300));
     stainAt(kind, h, dealt);
-    if (kind === 'fire' || kind === 'ember' || kind === 'blast' || kind === 'nova' || kind === 'red' || kind === 'redshot' || kind === 'zoltraak' || kind === 'scorpius') burn = Math.min(1, burn + dealt / (kind === 'nova' ? 1600 : 900));
+    if (kind === 'fire' || kind === 'ember' || kind === 'blast' || kind === 'nova' || kind === 'red' || kind === 'redshot' || kind === 'zoltraak' || kind === 'scorpius' || kind === 'helix') burn = Math.min(1, burn + dealt / (kind === 'nova' ? 1600 : 900));
     if (kind === 'cold' && !borne) { rime = Math.min(1, rime + raw / 220 * res); status.chill = Math.min(1, status.chill + (raw / 160) * res); }
     // (growth: it grows over him and holds him back, until he has learned to tear out of it)
     if (kind === 'growth' && !borne) { moss = Math.min(1, moss + (raw / 150) * res); status.chill = Math.min(0.85, status.chill + (raw / 110) * res); }
-    if ((h.crush || kind === 'ursa') && !borne) flatten((h.crush ?? Math.min(0.85, raw / 320)) * res);
+    if (!borne) {
+      if (kind === 'pillars') flatten(Math.min(0.85, raw / 320) * res);
+      else if (h.crush || kind === 'ursa') flatten((h.crush ?? Math.min(0.85, raw / 320)) * res);
+    }
     if (kind === 'slash' || kind === 'void' || kind === 'blast' || kind === 'shrine' || kind === 'lattice' || kind === 'zoltraak' || kind === 'cosmos' || kind === 'orion') wound = Math.min(1, wound + dealt / 650);
     // driven: by wind, a blast or a pull, so far as he has not learned to stand against it
     // (and by what Gilgamesh throws at him, his blade, his chains: each thing of the king's that he has learned moves him the less)
-    const brace = ['wind', 'gravity', 'blast', 'impact', 'stone', 'space', 'cloth', 'red', 'redshot', 'blue', 'lapse', 'stand', 'barrage', 'treasure', 'sickle', 'chain', 'parting', 'briar', 'thicket', 'cosmos', 'orion', 'ursa', 'cassiopeia', 'scorpius', 'draco'].includes(kind) ? adapt.resist(kind) : 1;
+    const brace = ['wind', 'gravity', 'blast', 'impact', 'stone', 'space', 'cloth', 'red', 'redshot', 'blue', 'lapse', 'stand', 'barrage', 'treasure', 'sickle', 'chain', 'parting', 'briar', 'thicket', 'cosmos', 'orion', 'ursa', 'cassiopeia', 'scorpius', 'draco', 'helix', 'pillars'].includes(kind) ? adapt.resist(kind) : 1;
     // (standing for whoever plays, he is set against it: driven a quarter as far, and not taken off his feet, or he
     // would be thrown from before them by the first blow he took there, as Sister Lize's threw him eleven metres off)
     if (h.push && h.dir) vel.addScaledVector(h.dir, h.push * brace * 0.6 * (wardFor > 0 ? 0.25 : 1));
@@ -1828,7 +1831,7 @@ function createShikigami({ air, world, ruin, fx, fire, scene, camera, walker, en
     // mahoraga"). Of another's blows only the great ones throw him now, as of the king's; whoever plays' own throw him
     // as they did, a gust's among them; and nothing throws him twice in a breath, `THROW_REST`, whoever it is.)
     const theirs = others(h), great = h.lift >= 7 && dealt > 150, nowT = air.uniforms.uNow.value;
-    if (h.lift && wardFor <= 0 && (kings || briars ? great : rival ? h.lift >= 7 && dealt > 65 : theirs ? great : true) && brace > 0.3 && !air2 && !aloft && (briars || nowT - thrownAt > THROW_REST)) {
+    if (h.lift && kind !== 'pillars' && wardFor <= 0 && (kings || briars ? great : rival ? h.lift >= 7 && dealt > 65 : theirs ? great : true) && brace > 0.3 && !air2 && !aloft && (briars || nowT - thrownAt > THROW_REST)) {
       thrownAt = nowT;
       leapTo(tmp3.copy(me.pos).addScaledVector(h.dir ?? fwd(), 4 + h.lift), 0.5 + 0.1 * h.lift, 'thrown');
     }
@@ -1915,7 +1918,7 @@ function createShikigami({ air, world, ruin, fx, fire, scene, camera, walker, en
     adaptBand = FRONT; adaptPow = 1; haloT = 0; analysing = null;
     const was2 = life, grows = armOff && armGrow < 0;
     life = Math.min(LIFE, life + healed);
-    if (kind === 'fire' || kind === 'blast' || kind === 'nova' || kind === 'red' || kind === 'redshot' || kind === 'zoltraak') burnLess = burn * 0.85;
+    if (kind === 'fire' || kind === 'blast' || kind === 'nova' || kind === 'red' || kind === 'redshot' || kind === 'zoltraak' || kind === 'helix') burnLess = burn * 0.85;
     if (kind === 'cold') { rime = 0; status.chill = 0; }
     if (kind === 'growth') { moss = 0; status.chill = 0; }
     if (kind === 'slash' || kind === 'void' || kind === 'blast' || kind === 'shrine' || kind === 'lattice' || kind === 'zoltraak') { heal = 1; woundLess = wound * 0.8; }

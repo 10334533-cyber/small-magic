@@ -4,23 +4,32 @@
 // velvet cosmic night lit only by starlight; above the dark silhouettes of the land and towers burn two vast deep-space
 // nebulae (Orion's rose-magenta heart veiled behind dark dust beside sapphire diffraction stars, and the Helix's azure
 // eye ringed in fiery amber-crimson), crossed by a dusty Milky Way. All through the sky, hundreds of 3D stars drift
-// within sight, gleaming and detaching in graceful homing comet arcs to strike whatever is against the caster. Five
-// real astronomical constellations — Orion, Ursa Major, Cassiopeia, Scorpius, and Draco — take shape in reach above
-// the arena and wake in turn, or at once when the caster aims at one and clicks or flies near it, each unleashing its
-// own celestial judgement. When its span ends, the stars and nebulae dissolve seamlessly back into the day.
+// within sight, gleaming and detaching in graceful homing comet arcs to strike whatever is against the caster.
+// Constellations are written in all quarters, and are written anew about whoever journeys from them. Near at hand
+// drift folds of auroral light and little clouds of the same dust as makes the sky. All are given back to the day.
 import * as THREE from 'three';
 import { AIR } from './air.js';
 import { createCosmosAir, ADD, OVER, COSMOS_TOOLS, MANDALA_R, WAVE_R } from './cosmos-air.js';
+import { FIRMAMENT_RETURN, RETURN_SECONDS, windRadius } from './cosmos-return.js';
 
 const R_DEFAULT = 52;
 const OPEN = 2.2;
-const LIVE = 15.0;
 const FALL = 2.2;
 const BLOOM_AT = 0.45;
 const IGNITE_AT = 1.55;
 const IGNITE_STEP = 0.105;
 const NOVA_FALL = 0.42;
 const SKY_R = 4500;
+const HELIX_AT = 8.15, HELIX_CHARGE = 2.55, HELIX_DROP = 2.80, HELIX_AFTER = 1.65;
+const HELIX_RELEASE = HELIX_AT + HELIX_CHARGE, HELIX_HUSH = HELIX_DROP + HELIX_AFTER;
+const HELIX_DISTANCE = 139, HELIX_AIM_LOCK = 1.03;
+// (the lesser stars give their place to the descending dwarf; their own season, and the hand's time at the end, are kept whole)
+const STAR_SEASON = 15.0, LIVE = STAR_SEASON + HELIX_HUSH;
+const RETURN_LEAD = RETURN_SECONDS - FALL;
+const PILLARS_AT = 10.72 + HELIX_HUSH, PILLARS_GROW = 2.28, PILLARS_LOCK = 0.24, PILLARS_CLOSE = 2.39, PILLARS_HIT = 3.38, PILLARS_END = 4.22;
+const PILLARS_STARS_BORN = 0.76, PILLARS_STARS_END = 4.61;
+const BUTTERFLY_SPREAD = 1.12, BUTTERFLY_LIFE = 3.06;
+const PILLARS_WAVE_GAP = 0.22, PILLARS_WAVE_LIFE = 0.72;
 
 const MAX_STARS = 520;
 const MAX_LINES = 180;
@@ -61,6 +70,10 @@ const AUTO_WAKE = 2.45;
 const CON_COOL = 5.5;
 const AIM_CONE = Math.cos(18 * Math.PI / 180);
 const TOUCH_REACH = 13.5;
+const RECHART = 41;
+const COMET_ECHO = { ...COMET, spread: 0.33 };
+const COMET_FAN = { ...COMET, spread: 0.72 };
+const COMET_DIVE = { ...COMET, spread: 0.21 };
 
 const COSMOS_NIGHT = {
   uHaze: [0.014, 0.012, 0.038],
@@ -199,22 +212,54 @@ const CONSTELLATION_DEFS = [
     ],
     edges: [[0, 1], [1, 2], [2, 3], [3, 0], [3, 4], [4, 5], [5, 6], [6, 7], [7, 8], [8, 9]],
   },
+  {
+    key: 'lyra', name: 'Lyra', powerName: 'Echo of Vega',
+    az: 2.22, dist: 23, height: 15.8, scale: 5.2, col: [0.74, 0.49, 1.0], accent: ICE,
+    volley: [4, 0.15, COMET_ECHO],
+    stars: [
+      [-0.38, 0.78, 0.22, 1.58, PEARL], [-0.16, 0.37, -0.22, 0.92, ICE],
+      [0.45, 0.24, 0.26, 1.03, SAPPHIRE], [-0.34, -0.43, 0.33, 1.08, ROSE_PEARL],
+      [0.31, -0.53, -0.18, 1.29, CHAMPAGNE], [-0.61, 0.62, -0.16, 0.76, PEARL],
+    ],
+    edges: [[0, 1], [0, 5], [1, 2], [2, 4], [4, 3], [3, 1]],
+  },
+  {
+    key: 'cygnus', name: 'Cygnus', powerName: 'Wings of Deneb',
+    az: 3.08, dist: 26, height: 17.1, scale: 6.3, col: [0.37, 1.0, 0.80], accent: SAPPHIRE,
+    volley: [6, 0.065, COMET_FAN],
+    stars: [
+      [0.12, 0.85, 0.20, 1.50, PEARL], [0.02, 0.10, -0.08, 1.15, ICE],
+      [-0.14, -0.70, 0.45, 1.08, CHAMPAGNE], [-0.50, 0.17, -0.32, 1.04, SAPPHIRE],
+      [0.55, -0.06, 0.17, 1.15, ICE], [-0.88, 0.40, 0.28, 0.86, PEARL],
+      [0.94, 0.12, -0.25, 0.91, SAPPHIRE],
+    ],
+    edges: [[0, 1], [1, 2], [1, 3], [3, 5], [1, 4], [4, 6]],
+  },
+  {
+    key: 'aquila', name: 'Aquila', powerName: 'Dive of Altair',
+    az: -2.30, dist: 23.8, height: 14.7, scale: 5.9, col: [1.0, 0.63, 0.38], accent: ROSE_PEARL,
+    volley: [3, 0.078, COMET_DIVE],
+    stars: [
+      [0.29, 0.54, 0.33, 1.47, PEARL], [0.44, 0.76, -0.20, 0.95, CHAMPAGNE],
+      [0.11, 0.31, 0.16, 1.07, PEARL], [-0.12, 0.04, -0.15, 1.10, ROSE_PEARL],
+      [-0.80, 0.23, 0.28, 0.98, CHAMPAGNE], [-0.53, -0.65, 0.25, 1.12, PEARL],
+      [0.64, -0.37, -0.40, 0.98, SAPPHIRE],
+    ],
+    edges: [[1, 0], [0, 2], [2, 3], [3, 4], [3, 5], [3, 6]],
+  },
 ];
+const igniteTime = (i) => IGNITE_AT + Math.min(i, 4) * IGNITE_STEP + Math.max(i - 4, 0) * 0.073;
 
-// Deep-space sky vault shader: world-anchored Galactic band, Orion Nebula M42, Helix Nebula NGC 7293,
+// Deep-space sky vault shader: world-anchored Galactic band, Orion Nebula M42,
 // distant spiral galaxies, optical diffraction stars, and flowing nebula reveal/dissolve veil.
 const SKY_FRAG = /* glsl */ `
 uniform float uTime;
 uniform float uOpen;
 uniform float uBloom;
-uniform float uFade;
 uniform float uPulse;
 uniform vec3 uOrionDir;
 uniform vec3 uOrionU;
 uniform vec3 uOrionV;
-uniform vec3 uHelixDir;
-uniform vec3 uHelixU;
-uniform vec3 uHelixV;
 uniform vec3 uGalN;
 uniform vec3 uGalU;
 uniform vec3 uGalV;
@@ -328,80 +373,6 @@ vec3 orionNebula(vec3 d) {
   col += cDiffStar(p - vec2(-0.61, 0.51), 0.086, sapphire, 0.74);
   col += cDiffStar(p - vec2(-0.29, -0.04), 0.047, vec3(0.86, 0.89, 1.0), 0.80);
   return col;
-}
-
-// The Helix (after the picture he sent of it, « augmente le niveau de détail »): no clean rings. A lobed oval whose edge
-// wanders; a blue heart, greyer and darker in its middle, brightest and most cyan on its upper side, mottled, with
-// small dark knots along its rim, each with a pale tail pointing out; about it a pale mottled band, cream to rose;
-// then gold, brightest on two opposite sides; then a broad shell of red cloud that thins to wisps, streaked outward;
-// and far out two faint red arcs. Small stars shine through all of it.
-vec3 helixNebula(vec3 d) {
-  float dt = dot(d, uHelixDir);
-  if (dt < 0.76 - 0.5 * (uNebS - 1.0)) return vec3(0.0);
-  vec2 p = vec2(dot(d, uHelixU), dot(d, uHelixV)) / (0.125 * uNebS);
-  float cs = 0.89, sn = 0.45;
-  p = vec2(cs * p.x - sn * p.y, sn * p.x + cs * p.y);
-  p.y *= 1.22;
-  if (dot(p, p) > 7.3) return vec3(0.0);
-
-  vec2 w = vec2(cNebulaFbm(p * 1.5 + vec2(3.7, 9.2)), cNebulaFbm(p * 1.5 + vec2(9.2, 1.3))) - 0.5;
-  vec2 w2 = vec2(cNebulaFbm(p * 4.6 + w * 2.2 + 1.0), cNebulaFbm(p * 4.6 + w * 2.2 + 6.0)) - 0.5;
-  vec2 q = p + w * 0.42 + w2 * 0.12;
-  float a = cAtan(q.y, q.x), len = max(length(q), 0.001);
-  vec2 nd = q / len;
-  float r = len * (1.0 + 0.08 * sin(a * 2.0 - 0.8) + 0.045 * sin(a * 3.0 + 1.1));
-  float fine = cNebulaFbm(q * 8.5 + 4.0), cloud = cNebulaFbm(q * 2.6 + w2 * 2.4 + 31.0), grain = cNoise2(q * 34.0) * 0.5 + cNoise2(q * 71.0 + 9.0) * 0.5;
-  float stri = cNoise2(nd * 23.0 + 3.0) * 0.55 + cNoise2(nd * 57.0 + r * 1.3) * 0.45;
-  float t = uTime * 0.012;
-
-  // (the heart)
-  float inside = 1.0 - smoothstep(0.50, 0.74, r + 0.10 * (fine - 0.5));
-  vec3 blue = mix(vec3(0.10, 0.13, 0.34), vec3(0.06, 0.30, 0.95), smoothstep(0.06, 0.40, r));
-  blue = mix(blue, vec3(0.26, 0.72, 1.20), smoothstep(0.30, 0.62, r) * (0.35 + 0.65 * smoothstep(-0.5, 0.55, q.y - 0.3 * q.x)));
-  blue *= (0.55 + 0.9 * fine) * (0.82 + 0.36 * grain) * (0.50 + 0.50 * smoothstep(0.0, 0.34, r));
-  blue += vec3(0.30, 0.20, 0.30) * exp(-r * r * 30.0) * 0.5;
-  vec3 col = blue * inside * 0.95;
-  // (the knots on its rim: a dark head, a pale tail away from the middle)
-  float rim = smoothstep(0.40, 0.54, r) * (1.0 - smoothstep(0.62, 0.74, r));
-  if (rim > 0.0) {
-    for (int l = 0; l < 2; l++) {
-      float K = l == 0 ? 15.0 : 27.0;
-      vec2 g = q * K, id = floor(g);
-      float h = cHash2(id + float(l) * 37.0);
-      if (h > 0.62) {
-        vec2 v = (g - id - 0.5 - (vec2(cHash2(id + 5.3), cHash2(id + 9.1)) - 0.5) * 0.6) / K;
-        float along = dot(v, nd), across = length(v - nd * along);
-        float head = exp(-dot(v, v) * (2600.0 + 2400.0 * float(l)));
-        float tail = exp(-across * across * 5200.0) * smoothstep(0.0, 0.012, along) * exp(-along * 34.0);
-        col *= 1.0 - 0.75 * head * rim;
-        col += vec3(0.80, 0.95, 1.20) * tail * rim * 0.30 * h;
-      }
-    }
-  }
-
-  // (the pale band, the gold, the red shell)
-  float asym = 0.62 + 0.50 * cos(a * 2.0 - 2.2);
-  float pale = exp(-pow(max(abs(r - 0.74) / 0.075, 1e-5), 2.0));
-  col += mix(vec3(0.95, 0.80, 0.74), vec3(1.05, 0.55, 0.50), fine) * pale * (0.30 + 0.95 * fine) * (0.70 + 0.45 * stri) * (0.85 + 0.3 * grain);
-  float gold = exp(-pow(max(abs(r - 0.93) / 0.15, 1e-5), 2.0));
-  col += vec3(1.55, 0.60, 0.10) * gold * (0.30 + 0.85 * asym) * (0.40 + 1.0 * cloud) * (0.65 + 0.55 * stri);
-  float edge = 1.55 + 0.55 * (cloud - 0.45) + 0.25 * (cNebulaFbm(q * 1.2 + vec2(t, 17.0)) - 0.5);
-  float shell = smoothstep(0.84, 1.06, r) * (1.0 - smoothstep(edge - 0.42, edge, r));
-  float wisp = smoothstep(0.30, 0.66, cNebulaFbm(q * 3.6 + w * 3.0 + vec2(-t, 2.0)));
-  col += mix(vec3(0.90, 0.16, 0.03), vec3(1.40, 0.42, 0.07), wisp * asym) * shell * (0.30 + 1.05 * wisp) * (0.60 + 0.60 * stri) * (0.80 + 0.4 * grain);
-  // (dark dust in the shell, and the red that hangs past it)
-  col *= 1.0 - 0.55 * smoothstep(0.56, 0.74, cNebulaFbm(q * 5.2 + 40.0)) * smoothstep(0.8, 1.1, r);
-  col += vec3(0.34, 0.05, 0.02) * exp(-max(r - 1.1, 0.0) * 2.4) * smoothstep(0.9, 1.3, r) * (0.35 + 0.9 * cloud);
-  // (the far arcs)
-  float arcs = exp(-pow(max(abs(r - 2.02) / 0.06, 1e-5), 2.0)) * smoothstep(0.1, 0.8, cos(a - 2.6)) + 0.7 * exp(-pow(max(abs(r - 2.3) / 0.05, 1e-5), 2.0)) * smoothstep(0.2, 0.9, cos(a - 2.9));
-  col += vec3(0.50, 0.09, 0.04) * arcs * (0.3 + 0.9 * fine);
-  // (small stars through it, and the white dwarf at its middle)
-  vec2 sg = p * 21.0, si = floor(sg);
-  float sh = cHash2(si + 71.0);
-  if (sh > 0.88) { vec2 sv = sg - si - 0.5 - (vec2(cHash2(si + 3.0), cHash2(si + 8.0)) - 0.5) * 0.7; col += vec3(1.0, 0.95, 0.9) * exp(-dot(sv, sv) * 260.0) * (sh - 0.88) * 14.0; }
-  float r0 = length(p);
-  col += vec3(0.95, 0.98, 1.15) * (exp(-r0 * r0 * 2600.0) * 2.2 + exp(-r0 * r0 * 300.0) * 0.25);
-  return col * (1.0 + 0.3 * uPulse) * 0.8;
 }
 
 vec3 farGalaxy(vec3 d, vec3 g, float size, float tilt, vec3 tint) {
@@ -576,7 +547,6 @@ void main() {
   if (drawn > 0.002) {
     float exposed = drawn * smoothstep(-0.02, 0.16, d.y);
     col += orionNebula(d) * exposed * 0.78;
-    col += helixNebula(d) * exposed * 0.63;
   }
   col += farGalaxy(d, normalize(uOrionDir * -0.68 + uOrionU * 0.58 + uOrionV * 0.45), 0.048, 0.7, vec3(0.58, 0.72, 1.0));
   col += farGalaxy(d, normalize(uOrionDir * -0.52 - uOrionU * 0.76 + uOrionV * 0.39), 0.038, -1.1, vec3(0.95, 0.68, 0.92));
@@ -588,10 +558,9 @@ void main() {
   col = mix(horizonCol, col, smoothstep(-0.06, 0.12, d.y));
 
   // Organic nebula-veil sweep during opening and dissolving mist during fall (no sharp circle edges)
-  float dissolveFront = uFade * 1.54 - 0.19;
-  float edge = 1.0 - hOrder + veilNoise * 0.33 - dissolveFront;
-  float alphaFade = smoothstep(-0.16, 0.18, edge);
-  float rimFade = cBell(edge / 0.075) * smoothstep(0.02, 0.12, uFade);
+  float skyDistance = min(680.0, max(24.0, uReturn.y + 67.0 - cameraPosition.y) / max(0.065, d.y));
+  float alphaFade = firmamentLight(cameraPosition + d * skyDistance);
+  float rimFade = 3.0 * alphaFade * (1.0 - alphaFade) * (0.55 + 0.45 * veilNoise);
   float alpha = clamp(uOpen * alphaFade, 0.0, 1.0);
   col += vec3(0.15, 0.32, 0.72) * rimFade * 0.28;
   if (alpha < 0.004) discard;
@@ -659,18 +628,15 @@ export function createCosmos({ air, world, fx, ruin = null, fire = null, scene, 
 
   // 1. Deep-space cosmic sky vault (Orion Nebula M42 + Helix Nebula NGC 7293 + Galactic band)
   const skyUniforms = {
+    uReturn: chart.uReturn,
     ...shared(),
     uTime: { value: 0 },
     uOpen: { value: 0 },
     uBloom: { value: 0 },
-    uFade: { value: 0 },
     uPulse: { value: 0 },
     uOrionDir: { value: V(0.75, 0.48, -0.45).normalize() },
     uOrionU: { value: V(1, 0, 0) },
     uOrionV: { value: V(0, 1, 0) },
-    uHelixDir: { value: V(-0.45, 0.44, -0.77).normalize() },
-    uHelixU: { value: V(1, 0, 0) },
-    uHelixV: { value: V(0, 1, 0) },
     uGalN: { value: V(0.32, 0.88, -0.35).normalize() },
     uGalU: { value: V(1, 0, 0) },
     uGalV: { value: V(0, 1, 0) },
@@ -706,7 +672,7 @@ export function createCosmos({ air, world, fx, ruin = null, fire = null, scene, 
           gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
         }
       `,
-      fragmentShader: AIR + COSMOS_TOOLS + SKY_FRAG,
+      fragmentShader: AIR + COSMOS_TOOLS + FIRMAMENT_RETURN + SKY_FRAG,
     })
   );
   skyMesh.visible = false;
@@ -732,8 +698,8 @@ export function createCosmos({ air, world, fx, ruin = null, fire = null, scene, 
     new THREE.ShaderMaterial({
       ...ADD,
       side: THREE.DoubleSide,
-      uniforms: { uTime: { value: 0 } },
-      vertexShader: /* glsl */ `
+      uniforms: { uTime: { value: 0 }, uReturn: chart.uReturn },
+      vertexShader: FIRMAMENT_RETURN + /* glsl */ `
         attribute vec4 aPos;
         attribute vec4 aCol;
         attribute vec4 aDat;
@@ -754,11 +720,11 @@ export function createCosmos({ air, world, fx, ruin = null, fire = null, scene, 
           float tw = 0.86 + 0.14 * sin(uTime * (2.6 + fract(aCol.w) * 3.0) + aCol.w * 41.0);
           float dist = distance(cameraPosition, aPos.xyz);
           float sz = aPos.w * (1.0 + 0.25 * aDat.z) * tw * (0.75 + 0.012 * dist);
-          vec3 wp = aPos.xyz + (right * position.x + up * position.y) * sz;
+          vec3 wp = aPos.xyz + firmamentWind(aPos.xyz) + (right * position.x + up * position.y) * sz;
           vP = position.xy;
           vCol = aCol;
           vDat = aDat;
-          vCam = smoothstep(0.6, 2.8, dist);
+          vCam = smoothstep(0.6, 2.8, dist) * firmamentLight(aPos.xyz);
           gl_Position = projectionMatrix * viewMatrix * vec4(wp, 1.0);
         }
       `,
@@ -814,8 +780,8 @@ export function createCosmos({ air, world, fx, ruin = null, fire = null, scene, 
     new THREE.ShaderMaterial({
       ...ADD,
       side: THREE.DoubleSide,
-      uniforms: { uTime: { value: 0 } },
-      vertexShader: /* glsl */ `
+      uniforms: { uTime: { value: 0 }, uReturn: chart.uReturn },
+      vertexShader: FIRMAMENT_RETURN + /* glsl */ `
         attribute vec4 aA;
         attribute vec4 aB;
         attribute vec4 aC;
@@ -838,7 +804,8 @@ export function createCosmos({ air, world, fx, ruin = null, fire = null, scene, 
           vY = position.y;
           vX = position.x;
           vC = aC;
-          gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0);
+          vC.w *= firmamentLight(p);
+          gl_Position = projectionMatrix * viewMatrix * vec4(p + firmamentWind(p), 1.0);
         }
       `,
       fragmentShader: /* glsl */ `
@@ -882,8 +849,8 @@ export function createCosmos({ air, world, fx, ruin = null, fire = null, scene, 
     new THREE.ShaderMaterial({
       ...ADD,
       side: THREE.DoubleSide,
-      uniforms: { uClock: { value: 0 } },
-      vertexShader: /* glsl */ `
+      uniforms: { uClock: { value: 0 }, uTrailLight: { value: 1 }, uReturn: chart.uReturn, uPillarsAt: chart.uPillarsAt, uPillarsFx: chart.uPillarsFx },
+      vertexShader: FIRMAMENT_RETURN + /* glsl */ `
         attribute vec4 aA;
         attribute vec4 aB;
         attribute vec4 aT;
@@ -894,6 +861,7 @@ export function createCosmos({ air, world, fx, ruin = null, fire = null, scene, 
         varying float vBeam;
         varying vec3 vSeg;
         varying vec3 vCol;
+        varying vec3 vTrailWorld;
         void main() {
           float age = uClock - aT.x;
           float life = aB.w;
@@ -918,19 +886,24 @@ export function createCosmos({ air, world, fx, ruin = null, fire = null, scene, 
           p += across * position.y * w;
           vY = position.y;
           vX = position.x;
-          vOn = on;
+          vOn = on * firmamentLight(p);
           vCol = aT.yzw;
-          gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0);
+          vTrailWorld = p + firmamentWind(p);
+          gl_Position = projectionMatrix * viewMatrix * vec4(vTrailWorld, 1.0);
         }
       `,
       fragmentShader: /* glsl */ `
         uniform float uClock;
+        uniform float uTrailLight;
+        uniform vec4 uPillarsAt;
+        uniform vec3 uPillarsFx;
         varying float vY;
         varying float vX;
         varying float vOn;
         varying float vBeam;
         varying vec3 vSeg;
         varying vec3 vCol;
+        varying vec3 vTrailWorld;
         void main() {
           float y = abs(vY);
           float px = max(fwidth(vY), 0.001);
@@ -940,7 +913,20 @@ export function createCosmos({ air, world, fx, ruin = null, fire = null, scene, 
           vec3 c = (mix(vCol, vec3(1.0, 0.98, 1.0), 0.67) * core * 1.32
                     + vCol * glow * shimmer * 0.83) * vOn * mix(0.71, 0.30 + 0.70 * vX, vBeam);
           c *= smoothstep(-vSeg.z, vSeg.z, vSeg.x) * (1.0 - smoothstep(vSeg.y - vSeg.z, vSeg.y + vSeg.z, vSeg.x));
-          gl_FragColor = vec4(min(c, vec3(2.2)), 1.0);
+          // (the comets go out behind the veil, or when they come into the hollow of the hand)
+          if (uPillarsFx.z > 0.004) {
+            float raised = uPillarsFx.x * (1.0 - 0.75 * uPillarsFx.y);
+            vec3 size = vec3(13.0, 3.4 + 11.6 * raised, 13.0);
+            vec3 centre = uPillarsAt.xyz + vec3(0.0, 0.6 + 8.9 * raised, 0.0);
+            vec3 eye = (cameraPosition - centre) / size, p = (vTrailWorld - centre) / size;
+            vec3 way = p - eye;
+            float nearest = clamp(-dot(eye, way) / max(dot(way, way), 1e-5), 0.0, 1.0);
+            float r = length(eye + way * nearest);
+            float cover = max((1.0 - smoothstep(0.77, 1.14, r)) * smoothstep(0.62, 1.04, length(eye)),
+                              1.0 - smoothstep(0.89, 1.15, length(p)));
+            c *= 1.0 - cover * uPillarsFx.z * smoothstep(0.07, 0.36, uPillarsFx.x);
+          }
+          gl_FragColor = vec4(min(c * uTrailLight, vec3(2.2)), 1.0);
         }
       `,
     })
@@ -970,8 +956,8 @@ export function createCosmos({ air, world, fx, ruin = null, fire = null, scene, 
     new THREE.ShaderMaterial({
       ...ADD,
       side: THREE.DoubleSide,
-      uniforms: { uClock: { value: 0 } },
-      vertexShader: /* glsl */ `
+      uniforms: { uClock: { value: 0 }, uReturn: chart.uReturn },
+      vertexShader: FIRMAMENT_RETURN + /* glsl */ `
         attribute vec4 aPos;
         attribute vec4 aNorm;
         attribute vec4 aCol;
@@ -993,12 +979,14 @@ export function createCosmos({ air, world, fx, ruin = null, fire = null, scene, 
           vec3 rgt = normalize(cross(upRef, n));
           vec3 up = cross(n, rgt);
           float kind = aTime.w;
-          float expand = kind == 2.0 ? 0.25 + 1.12 * u : kind == 3.0 ? 0.97 - 0.32 * u : 0.51 + 0.49 * smoothstep(0.0, 0.43, u);
+          float expand = kind == 5.0 ? 0.11 + 0.94 * u : kind == 2.0 ? 0.25 + 1.12 * u : kind == 3.0 ? 0.97 - 0.32 * u : 0.51 + 0.49 * smoothstep(0.0, 0.43, u);
           vec3 centre = aPos.xyz;
           if (kind == 3.0) centre.y -= 9.0 * u * u;
           vec3 wp = centre + (rgt * position.x + up * position.y) * aPos.w * expand;
           vP = position.xy;
           vCol = aCol;
+          vCol.a *= firmamentLight(wp);
+          wp += firmamentWind(centre);
           vMeta = vec4(u, aNorm.w, aTime.z, kind);
           gl_Position = projectionMatrix * viewMatrix * vec4(wp, 1.0);
         }
@@ -1012,6 +1000,22 @@ export function createCosmos({ air, world, fx, ruin = null, fire = null, scene, 
           float u = vMeta.x, seed = vMeta.y, kind = vMeta.w;
           float r = length(vP), a = cAtan(vP.y, vP.x) + uClock * vMeta.z + seed * 6.283;
           float px = max(fwidth(r), 0.001);
+          if (kind == 5.0) {
+            // (the pressure runs in ragged crests, with a second, paler edge just behind it)
+            vec2 around = vec2(cos(a), sin(a));
+            float rough = cFbmA(around * 6.3 + vec2(seed * 11.7, u * 0.62));
+            float fibre = aNoise(around * 22.0 + vec2(u * 3.8, seed * 4.7));
+            float seam = 0.79 + 0.065 * (rough - 0.50) + 0.020 * sin(a * 9.0 + seed * 7.0);
+            float tear = smoothstep(0.25 + 0.21 * u, 0.72 + 0.10 * u, rough + 0.25 * fibre);
+            float crest = cLine(abs(r - seam), 0.0039, px);
+            float wake = cLine(abs(r - seam + 0.039 + 0.019 * fibre), 0.0022, px);
+            float halo = exp(-abs(r - seam) * (31.0 + 29.0 * fibre));
+            float gone = smoothstep(0.0, 0.072, u) * (1.0 - smoothstep(0.30, 1.0, u));
+            vec3 tint = mix(vCol.rgb, vec3(1.0, 0.97, 0.89), 0.47 * fibre);
+            vec3 light = tint * (crest * tear + 0.32 * wake * fibre + 0.13 * halo * tear);
+            gl_FragColor = vec4(min(light * gone * vCol.w, vec3(1.45)), 1.0);
+            return;
+          }
           float twist = cos(a * (kind == 4.0 ? 5.0 : 12.0));
           float lace = 0.75 + (kind == 4.0 ? 0.12 : 0.025) * twist;
           float edge = cLine(abs(r - lace), 0.0028, px);
@@ -1061,7 +1065,7 @@ export function createCosmos({ air, world, fx, ruin = null, fire = null, scene, 
     for (const attr of attributes) upload(attr, start, first, count - first);
   }
 
-  const C = V();
+  const C = V(), bearer = V(), skyForward = V(), skyRight = V();
   const fwd = V();
   const right = V();
   const up = V(0, 1, 0);
@@ -1073,6 +1077,8 @@ export function createCosmos({ air, world, fx, ruin = null, fire = null, scene, 
   const trailReach = V(), trailCurl = V(), trailTip = V();
   const light = { x: 0, y: -999, z: 0, r: 1, c: [0.45, 0.7, 1.2], power: 0 };
   const shockAt = V();
+  const grassWave = new THREE.Vector4();
+  let sweptGround = 0;
   let shockR = 0;
   let shockP = 0;
 
@@ -1109,6 +1115,12 @@ export function createCosmos({ air, world, fx, ruin = null, fire = null, scene, 
   const liveTargets = [];
   const noTargets = [];
   const airShaftTop = V(), airShaftBottom = V();
+  const helix = { at: V(), from: V(), head: V(), lastHead: V(), lastProgress: 0, laid: 0, target: null, began: false, hit: false };
+  const trailMark = V();
+  const pillars = { at: V(), target: null, yaw: 0, began: false, hit: false };
+  const strikePoint = V(), strikeWay = V();
+  const butterflyOrigin = V(), butterflyTrack = V();
+  let butterflyTarget = null, butterflyBorn = 0;
 
   // Ambient 3D floating sky stars
   const ambientStars = Array.from({ length: AMBIENT_COUNT }, (_, idx) => ({
@@ -1148,9 +1160,10 @@ export function createCosmos({ air, world, fx, ruin = null, fire = null, scene, 
     ribbonPrev: V(),
   }));
 
-  // 5 Real Constellations state
-  const constellations = CONSTELLATION_DEFS.map((def) => ({
+  // (each figure keeps its place while it charges or strikes, even as the one that called it goes on)
+  const constellations = CONSTELLATION_DEFS.map((def, i) => ({
     def,
+    origin: V(), reveal: 1, rechart: RECHART + (i % 3 - 1) * 3, delay: (i % 4) * 0.11,
     centre: V(),
     right: V(),
     up: V(),
@@ -1287,6 +1300,188 @@ export function createCosmos({ air, world, fx, ruin = null, fire = null, scene, 
     return true;
   }
 
+  function skyImpact(kind, at, from, radius, harm, rivalHarm, push, lift, col, reach = radius) {
+    const reach2 = reach * reach;
+    let caught = null, closest = Infinity;
+    for (const foe of liveTargets) {
+      if (!foe.alive?.()) continue;
+      foe.at(strikePoint);
+      const gap2 = strikePoint.distanceToSquared(at);
+      if (gap2 > reach2 || foe.isRival && foe.wardBlock?.(from, strikePoint, 2)) continue;
+      strikeWay.copy(strikePoint).sub(at).addScaledVector(up, 1.4).normalize();
+      const hit = applyDamage(foe, foe.isRival ? rivalHarm : harm, strikePoint.clone(), strikeWay.clone(), push, lift, 0, kind);
+      if (hit && kind === 'pillars' && (!caught || foe === pillars.target || (caught !== pillars.target && gap2 < closest))) {
+        caught = foe;
+        closest = gap2;
+        butterflyOrigin.copy(strikePoint);
+      }
+    }
+    if (caught) {
+      butterflyTarget = caught;
+      butterflyBorn = clock;
+      chart.uButterflyAt.value.set(butterflyOrigin.x, butterflyOrigin.y, butterflyOrigin.z, pillars.yaw);
+    }
+    ruin?.blast(at, radius, 3.5);
+    if (world.digs && world.ground(at.x, at.z) > (world.water ?? -99)) {
+      world.dig(at.x, at.z, radius * 0.57, 1.8);
+      world.mark(at.x, at.z, radius, 0, 0.90);
+    }
+    const ringLight = caught ? 0.34 : 1;
+    addRing(at, up, radius * 0.64, 0.80, 2.4, col, 1.05 * ringLight, 2);
+    addRing(at, up, radius, 1.05, -2.0, PEARL, 0.70 * ringLight, 2, 0.11);
+    if (kind === 'pillars') {
+      tmp4.copy(at).y += 0.38;
+      addRing(tmp4, up, 28.5, 0.68, 0.27, CHAMPAGNE, 1.24, 5);
+      tmp4.y += 0.54;
+      addRing(tmp4, up, 24.7, PILLARS_WAVE_LIFE, -0.32, ICE, 0.98, 5, PILLARS_WAVE_GAP);
+    }
+    for (let i = 0, count = caught ? 16 : 32; i < count; i++) {
+      sparkAt(at, i % 3 ? col : CHAMPAGNE, i % 2 ? 3 : 1, 0.46 + 0.40 * Math.random(),
+        0.19, 0.024, 1.5, rnd(12), 2 + rnd(12), rnd(12), rnd(4), rnd(1.7), rnd(4));
+    }
+    shockAt.copy(at); shockR = 2.1; shockP = Math.max(shockP, caught ? 0.46 : 0.89);
+    shake = Math.max(shake, 0.64); white = Math.max(white, caught ? 0.065 : 0.15);
+    say('meteor', at);
+  }
+
+  function updateButterfly(dt) {
+    if (!butterflyTarget) return;
+    const age = clock - butterflyBorn, fx = chart.uButterflyFx.value;
+    if (age >= BUTTERFLY_LIFE) {
+      butterflyTarget = null;
+      fx.set(0, 0);
+      return;
+    }
+    // (the waist goes with the one first taken for a breath, then the gas is left where it has opened)
+    if (age < 0.29 && butterflyTarget.alive?.()) {
+      butterflyTarget.at(butterflyTrack);
+      if (butterflyTrack.distanceToSquared(butterflyOrigin) < 12.25) {
+        const centre = chart.uButterflyAt.value, k = Math.min(1, dt * 20) * (1 - sstep(0.13, 0.29, age));
+        centre.x += (butterflyTrack.x - centre.x) * k;
+        centre.y += (butterflyTrack.y - centre.y) * k;
+        centre.z += (butterflyTrack.z - centre.z) * k;
+      }
+    }
+    const bloom = sstep(-0.027, 0.068, age) * (1 - sstep(2.48, BUTTERFLY_LIFE, age));
+    const growth = clamp(age / BUTTERFLY_SPREAD, 0, 1);
+    const drift = 0.42 * growth + 0.58 * clamp((age - BUTTERFLY_SPREAD) / (BUTTERFLY_LIFE - BUTTERFLY_SPREAD), 0, 1);
+    fx.set(drift, bloom);
+    chart.uPillarsFx.value.z *= 1 - 0.79 * sstep(0.04, 0.24, age);
+  }
+
+  function readyAt(act, feet) {
+    act.target = pickTargetNear(feet, act.target);
+    resolveGoal(feet, act.target, act.at);
+  }
+
+  const pillarsTime = () => phase === 'live' ? t - PILLARS_AT : phase === 'fall' && pillars.hit ? LIVE - PILLARS_AT + t : -1;
+  const lesserStarsAwake = () => phase === 'live' && (t < HELIX_RELEASE || t >= HELIX_RELEASE + HELIX_HUSH);
+
+  function bendAtPillars() {
+    const p = pillarsTime(), after = p - PILLARS_HIT;
+    if (p < PILLARS_CLOSE || after >= PILLARS_WAVE_GAP + PILLARS_WAVE_LIFE) return;
+    // (the air is drawn in with the fingers. Two crests run back out when they meet.)
+    shockAt.copy(pillars.at);
+    if (after < 0) {
+      const fold = sstep(PILLARS_CLOSE, PILLARS_HIT, p);
+      shockR = 13.8 - 11.4 * fold;
+      shockP = 0.83 * sstep(0.0, 0.57, fold) * (0.94 + 0.06 * Math.sin(24 * p));
+    } else {
+      const first = after < PILLARS_WAVE_GAP, age = first ? after : after - PILLARS_WAVE_GAP;
+      shockR = 2.45 + (first ? 35 : 26) * age;
+      shockP = (first ? 1.0 : 0.66) * (1 - sstep(first ? 0.08 : 0.09, first ? 0.38 : PILLARS_WAVE_LIFE, age));
+    }
+  }
+
+  // Leave the earlier folds where the star shed them, even as the quarry leads the rest of its flight aside.
+  function recordHelixFlight(progress) {
+    if (progress <= 0 || helix.lastProgress >= 1) return;
+    const points = chart.uHelixTrail.value, spans = points.length - 1;
+    helix.head.lerpVectors(helix.from, helix.at, progress);
+    const reached = Math.floor(progress * spans);
+    while (helix.laid < reached) {
+      const last = points[helix.laid], i = ++helix.laid;
+      const fraction = (i / spans - helix.lastProgress) / (progress - helix.lastProgress);
+      trailMark.lerpVectors(helix.lastHead, helix.head, fraction);
+      points[i].set(trailMark.x, trailMark.y, trailMark.z, last.w + trailMark.distanceTo(last));
+    }
+    let count = helix.laid + 1;
+    if (helix.laid < spans && progress > helix.laid / spans) {
+      const last = points[helix.laid], head = helix.head;
+      points[count++].set(head.x, head.y, head.z, last.w + head.distanceTo(last));
+    }
+    chart.uHelixTrailCount.value = count;
+    helix.lastHead.copy(helix.head); helix.lastProgress = progress;
+  }
+
+  function updateGreatStars(feet) {
+    const h = phase === 'live' ? t - HELIX_AT : phase === 'fall' ? LIVE + t - HELIX_AT : -1;
+    const land = HELIX_CHARGE + HELIX_DROP;
+    const eye = chart.uHelixEye.value;
+    const afterwake = helix.hit ? 0.88 * sstep(0.10, 0.78, h - land) : 0;
+    chart.uHelixAfterwake.value = afterwake;
+    if (h >= 0 && h < land + HELIX_AFTER) {
+      if (!helix.began) {
+        helix.from.copy(feet).addScaledVector(chart.uHelixDir.value, HELIX_DISTANCE);
+        chart.uHelixFrom.value.copy(helix.from);
+        chart.uHelixTrail.value[0].set(helix.from.x, helix.from.y, helix.from.z, 0);
+        helix.lastHead.copy(helix.from); helix.lastProgress = 0; helix.laid = 0;
+        say('bloom', helix.from);
+      }
+      if (!helix.began || h < land - HELIX_AIM_LOCK) {
+        readyAt(helix, feet);
+        chart.uHelixAt.value.copy(helix.at);
+      }
+      helix.began = true;
+      const gather = sstep(0, HELIX_CHARGE, h), drop = clamp((h - HELIX_CHARGE) / HELIX_DROP, 0, 1);
+      const fire = drop * (0.60 + 0.40 * drop);
+      recordHelixFlight(fire);
+      const tail = 1 - sstep(land + 0.24, land + HELIX_AFTER, h);
+      eye.set(gather * (1 - sstep(land - 0.40, land + HELIX_AFTER, h)),
+        gather * gather * (1 - sstep(0, 0.30, drop)), drop, skyUniforms.uNebS.value);
+      chart.uHelixFx.value.set(fire, (0.86 * gather + 0.32 * sstep(0, 0.76, drop)) * tail, Math.max(h - land, 0));
+      if (h >= land && !helix.hit) {
+        helix.hit = true;
+        skyImpact('helix', helix.at, helix.from, 8.8, 840, 38, 10.5, 3.4, ICE);
+      }
+    } else {
+      eye.set(0, 0, 0, 1);
+      if (afterwake > 0) chart.uHelixFx.value.set(1, 0, h - land);
+      else {
+        chart.uHelixFx.value.set(0, 0, 0);
+        chart.uHelixTrailCount.value = 0;
+      }
+    }
+
+    const p = pillarsTime();
+    const starCloud = p >= PILLARS_STARS_BORN && p < PILLARS_STARS_END;
+    if (p >= 0 && p < PILLARS_END) {
+      if (!pillars.began || p < PILLARS_LOCK) {
+        readyAt(pillars, feet);
+        pillars.yaw = Math.atan2(pillars.at.x - feet.x, pillars.at.z - feet.z);
+        chart.uPillarsAt.value.set(pillars.at.x, pillars.at.y, pillars.at.z, pillars.yaw);
+      }
+      if (!pillars.began) { pillars.began = true; say('bloom', pillars.at); }
+      const rise = clamp(p / PILLARS_GROW, 0, 1), close = sstep(PILLARS_CLOSE, PILLARS_HIT, p);
+      const fade = sstep(PILLARS_LOCK, 1.62, p) * (1 - sstep(PILLARS_HIT + 0.12, PILLARS_END, p));
+      chart.uPillarsFx.value.set(rise, close, fade);
+      if (p >= PILLARS_HIT && !pillars.hit) {
+        pillars.hit = true;
+        // (only what remains in the palm is crushed; the shock travels farther through what is built)
+        skyImpact('pillars', pillars.at, feet, 7.4, 1050, 45, 5.2, 1.3, CHAMPAGNE, 4.8);
+      }
+    } else {
+      const closed = starCloud ? 1 : 0;
+      chart.uPillarsFx.value.set(closed, closed, 0);
+    }
+    if (starCloud) {
+      const gather = sstep(PILLARS_STARS_BORN, 2.14, p);
+      const disperse = sstep(PILLARS_HIT + 0.20, PILLARS_STARS_END, p);
+      const lights = sstep(PILLARS_STARS_BORN, 1.12, p) * (1 - sstep(PILLARS_HIT + 0.36, PILLARS_STARS_END, p));
+      chart.uPillarsLights.value.set(gather, disperse, lights);
+    } else chart.uPillarsLights.value.set(0, 0, 0);
+  }
+
   function spawnHomingStar(from, col, opt, size, target = null, ribbon = 0) {
     let i = 0;
     while (i < MAX_HOMING && homingStars[i].on) i++;
@@ -1328,9 +1523,31 @@ export function createCosmos({ air, world, fx, ruin = null, fire = null, scene, 
     return slot;
   }
 
+  function chartFigure(c, origin) {
+    c.origin.copy(origin);
+    const def = c.def, ca = Math.cos(def.az), sa = Math.sin(def.az);
+    tmp.copy(skyForward).multiplyScalar(ca).addScaledVector(skyRight, -sa);
+    const x = origin.x + tmp.x * def.dist, z = origin.z + tmp.z * def.dist;
+    const ground = Math.max(world.ground(x, z), world.water ?? -99);
+    c.centre.set(x, Math.max(origin.y, ground) + def.height, z);
+    c.fwd.copy(origin).sub(c.centre);
+    c.fwd.y = -0.24 * Math.hypot(c.fwd.x, c.fwd.z);
+    c.fwd.normalize();
+    c.right.crossVectors(up, c.fwd).normalize();
+    c.up.crossVectors(c.fwd, c.right).normalize();
+    for (let j = 0; j < def.stars.length; j++) {
+      const [x, y, z] = def.stars[j];
+      c.stars[j].copy(c.centre).addScaledVector(c.right, x * def.scale)
+        .addScaledVector(c.up, y * def.scale).addScaledVector(c.fwd, z * 1.15);
+    }
+  }
+
   function setupSkyAndArena(feet, baseYaw) {
     C.copy(feet);
     C.y = Math.max(world.ground(C.x, C.z), world.water ?? -99);
+    bearer.copy(feet);
+    chart.uBearer.value.set(feet.x, feet.y, feet.z, 0);
+    chart.uBearing.value.set(Math.cos(baseYaw), Math.sin(baseYaw));
 
     chart.uMandala.value.set(C.x, C.z, MANDALA_R, 0);
     chart.uWave.value.set(C.x, C.y, C.z, 0);
@@ -1340,8 +1557,9 @@ export function createCosmos({ air, world, fx, ruin = null, fire = null, scene, 
     // Anchor forward basis from the caster's horizontal view on cast (never tilts with camera afterwards)
     fwd.set(-Math.sin(baseYaw), 0, -Math.cos(baseYaw)).normalize();
     right.crossVectors(fwd, up).normalize();
+    skyForward.copy(fwd); skyRight.copy(right);
 
-    // Orion Nebula M42 in the upper-right sky; Helix Nebula NGC 7293 in the upper-left sky (both clearly visible together!)
+    // (Orion keeps its quarter; the Helix will open here once the stars have had their turn)
     const oDir = skyUniforms.uOrionDir.value
       .copy(fwd).multiplyScalar(0.76)
       .addScaledVector(right, 0.35)
@@ -1350,13 +1568,11 @@ export function createCosmos({ air, world, fx, ruin = null, fire = null, scene, 
     skyUniforms.uOrionU.value.crossVectors(oDir, up).normalize();
     skyUniforms.uOrionV.value.crossVectors(skyUniforms.uOrionU.value, oDir).normalize();
 
-    const hDir = skyUniforms.uHelixDir.value
+    chart.uHelixDir.value
       .copy(fwd).multiplyScalar(0.84)
       .addScaledVector(right, -0.32)
-      .addScaledVector(up, 0.44)
+      .addScaledVector(up, 0.56)
       .normalize();
-    skyUniforms.uHelixU.value.crossVectors(up, hDir).normalize();
-    skyUniforms.uHelixV.value.crossVectors(hDir, skyUniforms.uHelixU.value).normalize();
 
     // Tilted Galactic Milky Way plane weaving right past the two nebulae
     const gN = skyUniforms.uGalN.value
@@ -1367,32 +1583,9 @@ export function createCosmos({ air, world, fx, ruin = null, fire = null, scene, 
     skyUniforms.uGalU.value.crossVectors(up, gN).normalize();
     skyUniforms.uGalV.value.crossVectors(gN, skyUniforms.uGalU.value).normalize();
 
-    // Place the 5 real astronomical constellations around the upper-mid dome at reachable distance & elevation
-    for (let i = 0; i < constellations.length; i++) {
-      const c = constellations[i];
-      const def = c.def;
-      const ca = Math.cos(def.az);
-      const sa = Math.sin(def.az);
-      // Forward horizontal direction at az (positive az goes left around Y)
-      tmp.copy(fwd).multiplyScalar(ca).addScaledVector(right, -sa).normalize();
-      const px = C.x + tmp.x * def.dist;
-      const pz = C.z + tmp.z * def.dist;
-      const gAt = Math.max(world.ground(px, pz), world.water ?? -99);
-      c.centre.set(px, Math.max(C.y, gAt) + def.height, pz);
-      c.fwd.copy(C).sub(c.centre);
-      c.fwd.y = -0.24 * Math.hypot(c.fwd.x, c.fwd.z);
-      c.fwd.normalize();
-      c.right.crossVectors(up, c.fwd).normalize();
-      c.up.crossVectors(c.fwd, c.right).normalize();
-
-      for (let j = 0; j < def.stars.length; j++) {
-        const [sx, sy, sz] = def.stars[j];
-        c.stars[j]
-          .copy(c.centre)
-          .addScaledVector(c.right, sx * def.scale)
-          .addScaledVector(c.up, sy * def.scale)
-          .addScaledVector(c.fwd, sz * 1.15);
-      }
+    for (const c of constellations) {
+      chartFigure(c, feet);
+      c.reveal = 1;
       c.state = 'ready';
       c.timer = 0;
       c.cool = 0;
@@ -1534,6 +1727,10 @@ export function createCosmos({ air, world, fx, ruin = null, fire = null, scene, 
       addRing(c.stars[0], c.fwd, 2.6, 1.35, -3.5, def.col, 1.2, 1);
       shake = Math.max(shake, 0.40);
       say('breath', c.stars[0]);
+    } else if (def.volley) {
+      c.shotsLeft = def.volley[0];
+      addRing(c.stars[0], c.fwd, 2.1, 0.78, 1.25, def.accent, 0.74, 1);
+      say('constellation', c.centre, def.key, 'fire');
     }
   }
 
@@ -1608,7 +1805,7 @@ export function createCosmos({ air, world, fx, ruin = null, fire = null, scene, 
     else cosmosAir.shafts.off(i);
   }
 
-  function updateConstellations(dt, eye) {
+  function updateConstellations(dt, eye, feet) {
     hoveredKey = null;
     hudTip = '';
 
@@ -1621,20 +1818,20 @@ export function createCosmos({ air, world, fx, ruin = null, fire = null, scene, 
       c.hovered = false;
       if (c.cool > 0) c.cool = Math.max(0, c.cool - dt);
 
-      // (each figure is written after the glass note that belongs to it)
-      if (phase === 'open') {
-        const comes = IGNITE_AT + i * IGNITE_STEP;
-        c.drawK = sstep(comes, comes + 0.225, t);
-      } else if (phase === 'live') {
-        c.drawK = 1.0;
+      if (phase === 'open' || phase === 'live') {
+        const comes = igniteTime(i), age = phase === 'open' ? t : OPEN + t;
+        if (phase === 'live' && (c.state === 'ready' || c.state === 'cool') && c.origin.distanceToSquared(feet) > c.rechart * c.rechart) {
+          c.reveal -= dt * 3.6;
+          if (c.reveal <= 0) { chartFigure(c, feet); c.reveal = -c.delay; }
+        } else c.reveal = Math.min(1, c.reveal + dt * 2.1);
+        c.drawK = sstep(comes, comes + 0.225, age) * sstep(0, 1, c.reveal);
       } else if (phase === 'fall') {
-        c.drawK = clamp(1.0 - fadeK * 1.15, 0, 1);
+        c.drawK = sstep(0, 1, c.reveal);
       }
 
-      if (phase === 'live' && c.state === 'ready') {
+      if (phase === 'live' && c.state === 'ready' && c.drawK > 0.64) {
         // Check player touch proximity or aiming cone
-        const distEye = eye.distanceTo(c.centre);
-        if (distEye < TOUCH_REACH) {
+        if (tmp.copy(feet).addScaledVector(up, 1.2).distanceToSquared(c.centre) < TOUCH_REACH * TOUCH_REACH) {
           triggerConstellation(c);
           continue;
         }
@@ -1660,7 +1857,7 @@ export function createCosmos({ air, world, fx, ruin = null, fire = null, scene, 
     }
 
     // Automatic celestial awakening every AUTO_WAKE s (prefer one near player's forward look)
-    if (phase === 'live' && dt > 0) {
+    if (lesserStarsAwake() && dt > 0) {
       wakeTimer -= dt;
       if (wakeTimer <= 0) {
         wakeTimer = AUTO_WAKE;
@@ -1669,7 +1866,7 @@ export function createCosmos({ air, world, fx, ruin = null, fire = null, scene, 
           let bestDot = -2;
           for (let i = 0; i < constellations.length; i++) {
             const c = constellations[i];
-            if (c.state !== 'ready') continue;
+            if (c.state !== 'ready' || c.drawK <= 0.64) continue;
             const d = tmp.copy(c.centre).sub(eye).normalize().dot(fwd);
             if (d > bestDot) {
               bestDot = d;
@@ -1778,6 +1975,16 @@ export function createCosmos({ air, world, fx, ruin = null, fire = null, scene, 
             c.state = 'cool';
             c.cool = CON_COOL;
           }
+        } else if (def.volley) {
+          const [shots, interval, comet] = def.volley;
+          c.shotTimer -= dt;
+          while (c.shotsLeft > 0 && c.shotTimer <= 0) {
+            const j = shots - c.shotsLeft;
+            spawnHomingStar(c.stars[j % c.stars.length], j % 2 ? def.accent : def.col, comet, 0.49, targ, j + 1);
+            c.shotsLeft--;
+            c.shotTimer += interval;
+          }
+          if (c.shotsLeft <= 0 && c.timer >= 0.69) { c.state = 'cool'; c.cool = CON_COOL; }
         } else {
           if (c.timer >= 0.65) {
             c.state = 'cool';
@@ -1794,10 +2001,10 @@ export function createCosmos({ air, world, fx, ruin = null, fire = null, scene, 
     if (phase === 'idle') return;
 
     // Continuously awaken ambient 3D sky stars into homing attacks during live
-    if (phase === 'live' && dt > 0) {
+    if (lesserStarsAwake() && dt > 0) {
       ambientTimer -= dt;
       // (few at first, then more and more of them, to a rain as it ends)
-      const every = STAR_FIRST * Math.pow(STAR_LAST / STAR_FIRST, clamp(t / (LIVE * STAR_RISE), 0, 1));
+      const every = STAR_FIRST * Math.pow(STAR_LAST / STAR_FIRST, clamp(t / (STAR_SEASON * STAR_RISE), 0, 1));
       if (liveTargets.length) liveTargets[0].at(pickAt); else pickAt.copy(camera.position);
       while (ambientTimer <= 0) {
         ambientTimer += every;
@@ -2011,10 +2218,10 @@ export function createCosmos({ air, world, fx, ruin = null, fire = null, scene, 
     return i;
   }
 
-  function packBuffers() {
+  function packBuffers(wingLight) {
     let sc = 0;
     let lc = 0;
-    const visK = phase === 'fall' ? 1.0 - sstep(0.0, 0.95, fadeK) : 1.0;
+    const visK = 1.0 - sstep(0.90, 1.0, chart.uReturn.value.w);
 
     // 1. Pack Constellation stars & edges
     for (let i = 0; i < constellations.length; i++) {
@@ -2052,8 +2259,7 @@ export function createCosmos({ air, world, fx, ruin = null, fire = null, scene, 
         const edge = def.edges[e];
         const width = isCharge || isActive ? 0.080 : c.hovered ? 0.064 : 0.046;
         const draw = clamp(c.drawK * def.edges.length - e * 0.83, 0, 1);
-        const opacity = baseAlpha * (1 - sstep(0.07 + 0.015 * e, 0.41 + 0.015 * e, fadeK));
-        lc = writeLine(lc, c.stars[edge[0]], c.stars[edge[1]], width, draw, isCharge || isActive ? def.accent : def.col, opacity);
+        lc = writeLine(lc, c.stars[edge[0]], c.stars[edge[1]], width, draw, isCharge || isActive ? def.accent : def.col, baseAlpha);
       }
       if (def.key === 'orion' && (isCharge || isActive)) {
         lc = writeBow(lc, c, isCharge ? sstep(0, 0.61, c.timer) : 1, visK * (isCharge ? 1 : 1 - sstep(0, 0.24, c.timer)));
@@ -2102,7 +2308,7 @@ export function createCosmos({ air, world, fx, ruin = null, fire = null, scene, 
       sCol.array[sc * 4 + 1] = h.col[1];
       sCol.array[sc * 4 + 2] = h.col[2];
       sCol.array[sc * 4 + 3] = (i * 0.27) % 1;
-      sDat.array[sc * 4] = 1.16;
+      sDat.array[sc * 4] = 1.16 * (1 - 0.70 * wingLight);
       sDat.array[sc * 4 + 1] = 1.35;
       sDat.array[sc * 4 + 2] = 0.85;
       sDat.array[sc * 4 + 3] = 1.0;
@@ -2123,39 +2329,44 @@ export function createCosmos({ air, world, fx, ruin = null, fire = null, scene, 
     }
   }
 
-  function updateAir() {
+  function updateAir(starlight, wingLight) {
     const opening = phase === 'open', falling = phase === 'fall';
     const laid = opening ? sstep(0, 0.40, t) : 1;
     const bloom = opening ? sstep(BLOOM_AT, IGNITE_AT, t) : 1;
     const fold = falling ? sstep(0.06, FALL, t) : 0;
+    const domainAge = t + (opening ? 0 : OPEN) + (falling ? LIVE : 0);
+    chart.uRuneNebulaAge.value = domainAge;
+    chart.uSkyPillarsTime.value.set(domainAge, Math.min(1, domainAge / (OPEN + LIVE)));
     chart.uMandala.value.w = sstep(0, 0.18, opening ? t : OPEN) * (1 - fold * 0.68);
     chart.uMandalaT.value = laid;
     chart.uMandalaFold.value = fold;
     chart.uWave.value.w = WAVE_R * (1 - (1 - laid) * (1 - laid));
     chart.uWaveK.value = opening ? 0.76 * sstep(0, 0.095, t) * (1 - sstep(0.29, 0.58, t)) : 0;
-    chart.uMist.value.w = 0.68 * bloom * (1 - sstep(0.04, 0.83, fadeK));
-    chart.uDust.value = 0.90 * bloom * (1 - sstep(0.05, 0.96, fadeK));
+    chart.uMist.value.w = 0.68 * bloom;
+    chart.uDust.value = 0.90 * bloom;
     chart.uDustLift.value = bloom;
     chart.uDustFall.value = fold;
-    chart.uArm.value.w = 0.96 * (1 - fadeK * 0.62);
-    chart.uArmT.value = bloom * (1 - sstep(0, 0.84, fadeK));
+    chart.uArm.value.w = 0.96 * (1 - fadeK * 0.62) * starlight;
+    chart.uArmT.value = bloom;
 
     for (let i = 0; i < constellations.length; i++) {
       const c = constellations[i];
-      const age = opening ? t - (IGNITE_AT + i * IGNITE_STEP) : phase === 'live' ? OPEN + t - (IGNITE_AT + i * IGNITE_STEP) : 10;
+      const age = opening ? t - igniteTime(i) : phase === 'live' ? OPEN + t - igniteTime(i) : 10;
       const ignite = sstep(0, 0.09, age) * (1 - sstep(0.11, 0.44, age));
       if (ignite > 0.003) {
         airShaftTop.copy(c.centre).addScaledVector(up, 23);
         airShaftBottom.copy(c.centre).addScaledVector(up, -7);
         cosmosAir.shafts.set(i, airShaftTop, airShaftBottom, 1.6, 0.38, c.def.col, 0.42 * ignite);
       } else {
-        strikeShaft(c, i, 1 - fadeK);
+        strikeShaft(c, i, (1 - fadeK) * (1 - 0.83 * wingLight));
       }
     }
     cosmosAir.update(camera, clock, typeof innerHeight !== 'undefined' ? innerHeight : 720);
   }
 
   function hideAll() {
+    if (grassWave.w > 0 && U.uShock?.value.equals(grassWave)) U.uShock.value.w = 0;
+    grassWave.w = sweptGround = 0;
     skyMesh.visible = false;
     starsMesh.visible = false;
     linesMesh.visible = false;
@@ -2168,6 +2379,7 @@ export function createCosmos({ air, world, fx, ruin = null, fire = null, scene, 
     within = 0;
     night(0);
     dusk(0);
+    butterflyTarget = null;
     cosmosAir.clear();
   }
 
@@ -2203,9 +2415,13 @@ export function createCosmos({ air, world, fx, ruin = null, fire = null, scene, 
         fadeK: Number(fadeK.toFixed(3)),
         grade: Number(grade.toFixed(3)),
         hoveredKey,
+        bearer: bearer.toArray(),
+        greatStars: { helix: helix.hit, pillars: pillars.hit },
         activeHoming: homingStars.filter((h) => h.on).length,
         constellations: constellations.map((c) => ({
+          key: c.def.key,
           name: c.def.name,
+          centre: c.centre.toArray(),
           state: c.state,
           firedCount: c.firedCount,
         })),
@@ -2236,6 +2452,8 @@ export function createCosmos({ air, world, fx, ruin = null, fire = null, scene, 
       totalFired = 0;
       totalHits = 0;
       totalDmg = 0;
+      helix.began = helix.hit = pillars.began = pillars.hit = false;
+      helix.target = pillars.target = null;
       for (const h of homingStars) h.on = false;
       trailSlot = uploadedTrails = ringSlot = uploadedRings = 0;
       lastTrail = lastRing = clock;
@@ -2272,7 +2490,7 @@ export function createCosmos({ air, world, fx, ruin = null, fire = null, scene, 
       lastTrail = lastRing = clock;
       hideAll();
     },
-    update(dt, realDt, eye, held = false) {
+    update(dt, realDt, eye, held = false, feet = eye) {
       if (held) {
         dt = 0;
         realDt = 0;
@@ -2298,7 +2516,7 @@ export function createCosmos({ air, world, fx, ruin = null, fire = null, scene, 
           bloomed = true;
           say('bloom', C);
         }
-        while (litConstellations < constellations.length && t >= IGNITE_AT + litConstellations * IGNITE_STEP) {
+        while (litConstellations < constellations.length && t >= igniteTime(litConstellations)) {
           const i = litConstellations++;
           say('ignite', constellations[i].centre, null, null, i);
         }
@@ -2327,12 +2545,35 @@ export function createCosmos({ air, world, fx, ruin = null, fire = null, scene, 
         }
       }
 
-      const envK = phase === 'open' ? sstep(0, BLOOM_AT, t) : phase === 'fall' ? 1 - sstep(0.06, FALL, t) : 1;
+      const returnPhase = phase === 'fall' ? RETURN_LEAD + t : phase === 'live' ? t - LIVE + RETURN_LEAD : 0;
+      const frontier = chart.uReturn.value;
+      if (frontier.w <= 0) frontier.set(feet.x, feet.y, feet.z, 0);
+      if (returnPhase > 0 && frontier.w === 0) say('wind', frontier);
+      frontier.w = clamp(returnPhase / RETURN_SECONDS, 0, 1);
+      if (frontier.w > 0) {
+        const radiusNow = windRadius(frontier.w, 80);
+        const edge = Math.floor(radiusNow * 0.5) * 2;
+        if (edge > sweptGround) {
+          ruin?.puff?.(frontier, sweptGround, edge, 9.5, 80);
+          sweptGround = edge;
+        }
+        const grass = U.uShock?.value;
+        if (grass && (grass.w <= 0 || grass.equals(grassWave))) {
+          grassWave.set(frontier.x, frontier.z, radiusNow, 2.8 * sstep(0, 0.065, frontier.w) * (1 - sstep(50, 80, radiusNow)));
+          grass.copy(grassWave);
+        }
+      }
+      const envK = phase === 'open' ? sstep(0, BLOOM_AT, t) : 1 - sstep(0.26, 0.98, frontier.w);
       // (it is over the whole map: its night and its sky are wherever the eye goes)
       within += (1 - within) * Math.min(1, realDt * 6);
       grade = envK * within;
       night(envK * within);
       dusk(envK * within);
+      if (realDt > 0) {
+        if (bearer.distanceToSquared(feet) > 42 * 42) bearer.copy(feet);
+        else bearer.lerp(feet, 1 - Math.exp(-7 * realDt));
+      }
+      chart.uBearer.value.set(bearer.x, bearer.y, bearer.z, phase === 'open' ? envK : 1);
 
       // Keep cosmic sky sphere centered on camera, scaled to SKY_R
       skyMesh.visible = true;
@@ -2341,13 +2582,20 @@ export function createCosmos({ air, world, fx, ruin = null, fire = null, scene, 
       skyUniforms.uTime.value = clock;
       skyUniforms.uOpen.value = envK === 0 ? 0 : phase === 'open' ? envK : 1;
       skyUniforms.uBloom.value = phase === 'open' ? sstep(BLOOM_AT, IGNITE_AT, t) : 1;
-      skyUniforms.uFade.value = fadeK;
       skyUniforms.uPulse.value = nebulaPulse;
 
       refreshTargets();
-      updateConstellations(dt, eye);
+      updateGreatStars(feet);
+      updateButterfly(realDt);
+      // (the lesser comets and the rings give way to the great stars and the wings they open)
+      const wings = chart.uButterflyFx.value;
+      const wingLight = wings.y * (1 - 0.66 * sstep(0.48, 0.88, wings.x));
+      const greatLight = Math.max(chart.uHelixFx.value.y * 0.86, chart.uPillarsFx.value.z * sstep(0.2, 0.82, chart.uPillarsFx.value.x), wingLight);
+      const starlight = (1 - 0.61 * Math.min(greatLight, 1)) * (1 - 0.54 * wingLight);
+      updateConstellations(dt, eye, feet);
       updateHomingStars(dt);
-      packBuffers();
+      bendAtPillars();
+      packBuffers(wingLight);
 
       starsMesh.visible = starGeo.instanceCount > 0;
       linesMesh.visible = lineGeo.instanceCount > 0;
@@ -2361,14 +2609,15 @@ export function createCosmos({ air, world, fx, ruin = null, fire = null, scene, 
       starsMesh.material.uniforms.uTime.value = clock;
       linesMesh.material.uniforms.uTime.value = clock;
       trailsMesh.material.uniforms.uClock.value = clock;
+      trailsMesh.material.uniforms.uTrailLight.value = starlight;
       ringsMesh.material.uniforms.uClock.value = clock;
 
-      light.x = C.x;
-      light.y = C.y + 14;
-      light.z = C.z;
+      light.x = bearer.x;
+      light.y = bearer.y + 14;
+      light.z = bearer.z;
       light.r = radius * 1.4;
       light.power = 0.42 * envK * (1.0 + 0.4 * nebulaPulse);
-      updateAir();
+      updateAir(starlight, wingLight);
     },
   };
 

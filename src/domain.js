@@ -723,6 +723,6 @@ export function createDomain(o) {
     cast(kind, feet, opt = {}) { return kind === 'cosmos' ? Boolean(cs?.cast(feet)) : kind === 'void' ? Boolean(vd?.cast(feet, Boolean(opt.brief))) : kind === 'cloth' ? cloth.cast(kind, feet) : shrine.cast(kind, feet); },
     cancel() { voidAsked = false; cosmosAsked = false; shrine.cancel(); cloth.cancel(); vd?.cancel(); cs?.cancel(); },
     clear() { voidAsked = false; cosmosAsked = false; shrine.clear(); cloth.clear(); vd?.clear(); cs?.clear(); },
-    update(dt, realDt, eye, held = false, feet = null) { shrine.update(dt, realDt, eye, held, feet); cloth.update(dt, realDt, eye, held); vd?.update(dt, realDt, eye, held); cs?.update(dt, realDt, eye, held); },
+    update(dt, realDt, eye, held = false, feet = null) { shrine.update(dt, realDt, eye, held, feet); cloth.update(dt, realDt, eye, held); vd?.update(dt, realDt, eye, held); cs?.update(dt, realDt, eye, held, feet ?? eye); },
   };
 }
