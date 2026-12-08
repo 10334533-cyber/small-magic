@@ -23,6 +23,7 @@ import { SIGIL } from './sigil.js';
 import { createDuelHud } from './duel-hud.js';
 import { createStrokes } from './stroke.js';
 import { createWalls } from './wall.js';
+import { binds } from './binds.js';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 const clamp = THREE.MathUtils.clamp, lerp = THREE.MathUtils.lerp, ramp = THREE.MathUtils.smoothstep;
@@ -95,7 +96,7 @@ export function createDuel({ world, air, fx, scene, camera, walker, staff, me, o
     aim: V(0, 0, 1), tip: V(), chest: V(),
     wait: { bolt: 0, blast: 0, dash: 0, ward: 0, frost: 0, wall: 0 },
     gather: -1, circle: V(), ward: -1, dash: 0, dashWay: [0, 0], dashUp: 0, dashFar: 7.5, dashes: 1, vy: 0, kick: 0, struck: 0, sparked: 0, dead: false, hold: -1, frost: -1, cold: V(), chilled: 0, since: 9, sealed: 0, warded: false, remote: false,
-    wants: { bolt: false, ward: false, blast: false, frost: false, wall: false, dash: false, up: false, at: V(), on: V(), way: [0, 0] },
+    wants: { bolt: false, ward: false, blast: false, frost: false, wall: false, dash: false, up: false, down: false, at: V(), on: V(), way: [0, 0] },
   });
   const r2 = (v) => Math.round(v * 100) / 100;
   const you = wizardOf('you', me), foe = wizardOf('foe', other), both = [you, foe];
@@ -463,13 +464,14 @@ export function createDuel({ world, air, fx, scene, camera, walker, staff, me, o
     if (fight && want.dash && w.dashes > 0 && w.dash <= 0) {
       const [x, z] = want.way, l = Math.hypot(x, z);
       // (the way he is pushing; with a jump asked for as well it goes up: steeply if he is pushing some way, straight up if not)
-      if (want.up) { w.dashUp = l > 0.1 ? 0.87 : 1; w.dashWay = l > 0.1 ? [x / l * 0.5, z / l * 0.5] : [0, 0]; w.dashFar = Rl.dash.up; }
+      if (want.down) { w.dashUp = l > 0.1 ? -0.87 : -1; w.dashWay = l > 0.1 ? [x / l * 0.5, z / l * 0.5] : [0, 0]; w.dashFar = Rl.dash.up; }
+      else if (want.up) { w.dashUp = l > 0.1 ? 0.87 : 1; w.dashWay = l > 0.1 ? [x / l * 0.5, z / l * 0.5] : [0, 0]; w.dashFar = Rl.dash.up; }
       else { w.dashUp = 0; w.dashWay = l > 0.1 ? [x / l, z / l] : [Math.sin(w.yaw), Math.cos(w.yaw)]; w.dashFar = Rl.dash.far; }
       w.dash = Rl.dash.takes; w.dashes--; if (w.wait.dash <= 0) w.wait.dash = Rl.dash.every;
       gustFrom(w);
       if (net && w === you) net.send({ k: 'd', way: w.dashWay, up: w.dashUp, far: w.dashFar });
     }
-    want.dash = false; want.blast = false; want.wall = false;
+    want.dash = false; want.down = false; want.blast = false; want.wall = false;
   }
   /** A place on the ground no further from him than he can reach, toward where he means (into `out`). */
   function reachTo(w, p, reach, out) {
@@ -573,7 +575,7 @@ export function createDuel({ world, air, fx, scene, camera, walker, staff, me, o
     const top = (game.phase === 'fight' && !w.dead ? 4.2 : 0) * slow, k = 1 - Math.exp(-dt * 11);
     w.vel.x += (go[0] / l * top - w.vel.x) * k; w.vel.z += (go[1] / l * top - w.vel.z) * k;
     w.feet.x += w.vel.x * dt; w.feet.z += w.vel.z * dt;
-    if (w.dash > 0) { const sp = gust(w); w.feet.x += w.dashWay[0] * sp * dt; w.feet.z += w.dashWay[1] * sp * dt; w.lift += w.dashUp * sp * dt; w.vy = 0; }
+    if (w.dash > 0) { const sp = gust(w); w.feet.x += w.dashWay[0] * sp * dt; w.feet.z += w.dashWay[1] * sp * dt; w.lift += w.dashUp * sp * dt; if (w.lift < 0) { w.lift = 0; w.dash = 0; } w.vy = 0; }
     // (off the ground he falls as you do)
     else if (w.lift > 0 || w.vy > 0) { w.vy -= (w.vy > 0 ? Rl.move.gravity : Rl.move.fall) * dt; w.lift += w.vy * dt; if (w.lift <= 0) { w.lift = 0; w.vy = 0; } }
     w.grounded = w.lift <= 0;
@@ -591,16 +593,31 @@ export function createDuel({ world, air, fx, scene, camera, walker, staff, me, o
   // --- you ---
   const held = { bolt: false, ward: false, blast: false, frost: false, wall: false, tap: false }, dir = V(), eye = V();
   if (dom) {
-    dom.addEventListener('mousedown', (e) => { if (document.pointerLockElement !== dom) return; if (e.button === 0) { held.bolt = true; held.tap = true; } if (e.button === 2) held.ward = true; if (e.button === 1) { held.blast = true; e.preventDefault(); } });
+    const combat = (code) => {
+      if (binds.matches('cast', code)) { held.bolt = held.tap = true; return true; }
+      if (binds.get('altCast') === code) { held.ward = true; return true; }
+      if (binds.matches('dash', code)) { you.wants.dash = true; return true; }
+      if (binds.matches('dive', code) && !walker.grounded) { you.wants.dash = true; you.wants.down = true; return true; }
+      return false;
+    };
+    const release = (code) => {
+      if (binds.matches('cast', code)) held.bolt = false;
+      if (binds.get('altCast') === code) held.ward = false;
+    };
+    dom.addEventListener('mousedown', (e) => {
+      if (game.deaf || document.pointerLockElement !== dom) return;
+      if (combat(`Mouse${e.button}`)) return;
+      if (e.button === 1 && (!binds.isBound('Mouse1') || binds.matches('lock', 'Mouse1'))) { held.blast = true; e.preventDefault(); }
+    });
     // (the wheel, pressed, gathers an explosion as Q does: for a hand that would sooner stay on the keys that move it)
-    addEventListener('mouseup', (e) => { if (e.button === 0) held.bolt = false; if (e.button === 2) held.ward = false; if (e.button === 1) held.blast = false; });
+    addEventListener('mouseup', (e) => { release(`Mouse${e.button}`); if (e.button === 1) held.blast = false; });
     dom.addEventListener('auxclick', (e) => e.preventDefault());
     dom.addEventListener('contextmenu', (e) => e.preventDefault());
-    addEventListener('keydown', (e) => { if (e.repeat || game.deaf) return; if (e.code === 'KeyQ') held.blast = true; if (e.code === 'KeyF') held.wall = true; if (e.code === 'KeyE') held.frost = true; if (e.code === 'KeyT' && dev && !net) { if (mind.asleep) mind.asleep = false; else if (mind.calm) { mind.calm = false; mind.asleep = true; } else mind.calm = true; } if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') you.wants.dash = true; });
-    addEventListener('keyup', (e) => { if (e.code === 'KeyQ') held.blast = false; if (e.code === 'KeyE') held.frost = false; });
+    addEventListener('keydown', (e) => { if (e.repeat || game.deaf || combat(e.code) || binds.isBound(e.code)) return; if (e.code === 'KeyQ') held.blast = true; if (e.code === 'KeyF') held.wall = true; if (e.code === 'KeyE') held.frost = true; if (e.code === 'KeyT' && dev && !net) { if (mind.asleep) mind.asleep = false; else if (mind.calm) { mind.calm = false; mind.asleep = true; } else mind.calm = true; } });
+    addEventListener('keyup', (e) => { release(e.code); if (e.code === 'KeyQ') held.blast = false; if (e.code === 'KeyE') held.frost = false; });
     addEventListener('blur', () => { held.bolt = held.ward = held.blast = held.frost = false; });
   }
-  let moved = [0, 0], upHeld = false, stepsSeen = 0, pad = null;
+  let moved = [0, 0], upHeld = false, downHeld = false, stepsSeen = 0, pad = null;
   function aimYou() {
     const w = you, want = w.wants;
     camera.getWorldDirection(dir);
@@ -618,6 +635,7 @@ export function createDuel({ world, air, fx, scene, camera, walker, staff, me, o
     // a spell could begin, a click made in the count before a round was cast by itself as the round began.)
     want.bolt = held.bolt || held.tap || Boolean(pad?.fire); held.tap = false;
     want.ward = held.ward || Boolean(pad?.ward); want.frost = held.frost || Boolean(pad?.frost); want.up = upHeld;
+    if (downHeld) want.down = true;
     // (an explosion is asked for by one press)
     if (held.blast) { want.blast = true; held.blast = false; }
     if (held.wall) { want.wall = true; held.wall = false; }
@@ -755,7 +773,7 @@ export function createDuel({ world, air, fx, scene, camera, walker, staff, me, o
     /** Deaf to the keys: a menu is over the game, and what is typed is the menu's. */
     get deaf() { return Boolean(game.deaf); }, set deaf(v) { game.deaf = Boolean(v); },
     /** Whatever was pressed is forgotten: keys struck while a menu was up are not spells to cast when it goes. */
-    forget() { held.bolt = held.ward = held.blast = held.frost = held.wall = held.tap = false; you.wants.dash = you.wants.blast = you.wants.wall = false; },
+    forget() { held.bolt = held.ward = held.blast = held.frost = held.wall = held.tap = false; you.wants.dash = you.wants.down = you.wants.blast = you.wants.wall = false; },
     /** Held at the beginning of a round: for the title, where the two only stand. */
     get held() { return Boolean(game.held); }, set held(v) { game.held = Boolean(v); },
     get shake() { return game.shake; }, get white() { return game.white; }, cast, theirs,
@@ -772,6 +790,8 @@ export function createDuel({ world, air, fx, scene, camera, walker, staff, me, o
       const sy = Math.sin(walker.yaw), cy = Math.cos(walker.yaw);
       moved = [inp.move.y * sy - inp.move.x * cy, inp.move.y * cy + inp.move.x * sy];
       upHeld = on && Boolean(inp.jumpHeld);
+      downHeld = on && !walker.grounded && Boolean(inp.dive || (inp.dash && inp.diveHeld));
+      if (on && !walker.grounded && inp.dive) { you.wants.dash = true; you.wants.down = true; }
       // (a pad: what it holds down, and what it has just pressed)
       pad = on && !game.deaf ? inp.duel ?? null : null;
       if (pad) { if (pad.blast) held.blast = true; if (pad.wall) held.wall = true; if (pad.dash) you.wants.dash = true; }
@@ -798,7 +818,15 @@ export function createDuel({ world, air, fx, scene, camera, walker, staff, me, o
       } else if (game.phase === 'done' && game.t > 4) { game.won.you = game.won.foe = 0; game.round = 1; game.phase = 'ready'; game.t = 0; stand(); }
 
       // you: where the walker has put you; your dash is added to it
-      if (you.dash > 0) { const sp = gust(you); walker.feet.x += you.dashWay[0] * sp * dt; walker.feet.z += you.dashWay[1] * sp * dt; walker.feet.y += you.dashUp * sp * dt; walker.hang = true; if (you.dashUp > 0) walker.grounded = false; }
+      if (you.dash > 0) {
+        const sp = gust(you);
+        walker.feet.x += you.dashWay[0] * sp * dt; walker.feet.z += you.dashWay[1] * sp * dt; walker.feet.y += you.dashUp * sp * dt; walker.hang = true;
+        if (you.dashUp > 0) walker.grounded = false;
+        else if (you.dashUp < 0) {
+          const g = (world.walk ?? world.ground)(walker.feet.x, walker.feet.z, walker.feet.y);
+          if (walker.feet.y <= g) { walker.feet.y = g; you.dash = 0; walker.vel.y = 0; walker.grounded = true; walker.hang = false; }
+        }
+      }
       // (a jump made in the air is a step on a rune)
       if (walker.steps !== stepsSeen) { stepsSeen = walker.steps; for (let i = 0; i < 10; i++) { const a = (i / 10) * 6.283; fx.spawn({ kind: 7, x: walker.feet.x + Math.cos(a) * 0.45, y: walker.feet.y - 0.05, z: walker.feet.z + Math.sin(a) * 0.45, vx: Math.cos(a) * 1.2, vy: -0.4, vz: Math.sin(a) * 1.2, life: 0.45, size: [0.16, 0.24], colour: GUST.you }); } fx.spawn({ kind: 6, x: walker.feet.x, y: walker.feet.y, z: walker.feet.z, life: 0.3, size: [0.9, 0.3], colour: GUST.you, alpha: 0.35 }); }
 
@@ -821,7 +849,7 @@ export function createDuel({ world, air, fx, scene, camera, walker, staff, me, o
         const rode0 = w.dash; w.dash = Math.max(0, w.dash - dt);
         // (as it sets him down he keeps some of its speed: a jump made then goes far)
         if (rode0 > 0 && w.dash <= 0) {
-          if (w === you) { walker.vel.x += w.dashWay[0] * Rl.dash.carry; walker.vel.z += w.dashWay[1] * Rl.dash.carry; if (w.dashUp > 0) walker.vel.y = 2; walker.hang = false; }
+          if (w === you) { walker.vel.x += w.dashWay[0] * Rl.dash.carry; walker.vel.z += w.dashWay[1] * Rl.dash.carry; if (w.dashUp > 0) walker.vel.y = 2; else if (w.dashUp < 0) walker.vel.y = -2; walker.hang = false; }
           else { w.vel.x += w.dashWay[0] * Rl.dash.carry; w.vel.z += w.dashWay[1] * Rl.dash.carry; if (w.dashUp > 0) w.vy = 2; }
         }
         w.chest.set(w.feet.x, w.feet.y + 1.2, w.feet.z);

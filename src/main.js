@@ -30,7 +30,8 @@ import { createRuin } from './ruin.js';
 import { createBlast } from './blast.js';
 import { createHole } from './hole.js';
 import { createTwister } from './twister.js';
-import { createSpells, SPELLS, COLOSSUS, CODES, ALLY_KEY, burdenKey } from './spells.js';
+import { createSpells, SPELLS, COLOSSUS } from './spells.js';
+import { binds, createControlsUI, escapeKeyLabel } from './binds.js';
 import { createSound } from './sound.js';
 import { createTime } from './time.js';
 import { spellBar, medallion } from './hud.js';
@@ -43,7 +44,7 @@ import { createGather } from './gather.js';
 import { createZenith } from './zenith.js';
 import { createDoom } from './doom.js';
 import { createBurden } from './burden.js';
-import { glyph, kindOf, padNow, KINDS } from './pads.js';
+import { KINDS, createPadMenu, glyph, kindOf, lastDevice, padActive, padNow, rumble, setLastDevice } from './pads.js';
 import { createCleave } from './cleave.js';
 import { createGiant } from './giant.js';
 import { createLance } from './lance.js';
@@ -123,7 +124,7 @@ let shown = true, loaded = false, told = 0.02, begun = capture, paused = false;
 // (the title, where the game is a duel: the meadow is alive behind the menu, and seen from an eye that goes slowly by)
 let titled = false, titleT = 0, leaveTitle = null, menuUp = false;
 // (a menu over a game: what is typed and moved is the menu's, not the wizard's, whether or not the game has stopped)
-let deaf = false;
+let deaf = false, menu = null;
 const titleEye = { position: new THREE.Vector3(), target: new THREE.Vector3() };
 const say = (text) => { told = Math.min(0.95, told + 0.1); if (loading) loading.textContent = text; bar?.style.setProperty('--p', told); };
 const turn = () => new Promise((resolve) => setTimeout(resolve, 0));
@@ -212,7 +213,8 @@ if (staff) {
   // (seen from behind, a spell leaves the staff he holds, not the one before the eye)
   staff.tip = (eye, out) => (third && me ? me.held.heart(out) : tip0(eye, out));
 }
-const input = new Input(renderer.domElement, { pads: !capture && !testing && !q.has('nopad') });
+const input = new Input(renderer.domElement, { pads: !capture && !testing && !q.has('nopad'), own: () => !deaf && !paused && !menu?.shown, duel: Boolean(duelling) });
+input.groundedOf = () => walker.grounded;
 // (a phone's screen: a stick, the look and the buttons drawn on it, there only once a finger is set down: touch.js)
 const touch = capture || testing ? null : createTouch();
 input.touch = touch;
@@ -405,6 +407,8 @@ if (barrier) {
 }
 // Your life against him, shown under the spells while something in the meadow is against you or you are still hurt;
 // and the edges of the view red a moment when you are struck (Oddava's bar: the rival's fight keeps its own, life.js).
+let rumbleEnabled = false;
+const buzz = (strong = 0.4, weak = 0.2, ms = 90) => { if (rumbleEnabled) rumble(strong, weak, ms, true); };
 const lifeShow = (() => {
   const el = document.getElementById('mylife'), hurt = document.getElementById('myhurt');
   if (!el || duelling) return null;
@@ -416,7 +420,7 @@ const lifeShow = (() => {
     const k = duelK >= 0 ? Math.max(0, Math.min(1, duelK)) : Math.max(0, Math.min(1, player.life / player.most)), want = duelK >= 0 || entities.list.some((e) => entities.hostile(player, e)) || k < 0.999 || player.felled;
     if (want !== on) { on = want; el.classList.toggle('on', on); }
     if (Math.abs(k - shownK) > 0.002) { shownK = k; left.style.transform = `scaleX(${k})`; lost.style.transform = `scaleX(${k})`; el.classList.toggle('low', k < 0.3); }
-    if (player.hits !== hitsWas) { hitsWas = player.hits; red = 1; }
+    if (player.hits !== hitsWas) { hitsWas = player.hits; red = 1; buzz(0.65, 0.35, 130); }
     red = Math.max(player.felled ? 0.6 : 0, red - dt * 1.8);
     if (hurt) hurt.style.opacity = red.toFixed(3);
   };
@@ -447,20 +451,21 @@ const keptBar = !capture && !testing;
 let carried = null;
 try { const kept = keptBar ? JSON.parse(localStorage.getItem('grimoire.bar') ?? 'null') : null; if (Array.isArray(kept)) carried = kept.map((id) => (id === 'blue' || id === 'red' ? 'limitless' : id)).filter((id, i, all) => all.indexOf(id) === i).map((id) => SPELLS.findIndex((x) => x.key === id)).filter((i) => i >= 0); } catch { /* nothing kept */ }
 const onBar = (bar) => { spellsBar.set(bar); book?.set(bar); if (keptBar) try { localStorage.setItem('grimoire.bar', JSON.stringify(bar.map((i) => SPELLS[i].key))); } catch { /* nowhere to keep it */ } };
-const spells = staff && !duelling ? createSpells({ carried, onBar, own: () => !book?.shown, zenith, doom, burden, briar, carmilla, king, lize, barrage, mahoraga, entities, earth, gojo, blueMoon, world, air, fx, fire, staff, beam, ruin, blast, hole, twister, time, cleave, giant, purple, domain, barrier, zoltraak, grid, camera, walker, dom: renderer.domElement, onSelect: (i) => { spellsBar.select(i); book?.show(i); } }) : null;
+const spells = staff && !duelling ? createSpells({ carried, onBar, own: () => !book?.shown && !deaf && !paused && !menu?.shown && begun, zenith, doom, burden, briar, carmilla, king, lize, barrage, mahoraga, entities, earth, gojo, blueMoon, world, air, fx, fire, staff, beam, ruin, blast, hole, twister, time, cleave, giant, purple, domain, barrier, zoltraak, grid, camera, walker, dom: renderer.domElement, onSelect: (i) => { spellsBar.select(i); book?.show(i); } }) : null;
 spellsBar.select(spells?.selected ?? 0);
 // The book of spells (book.js, from Oddava's game): the wizard's notebook, with his list of every spell and his study of
 // the one pointed at, what it does and how it is cast. Tab opens it (held, or struck and left up); the mouse moves a
 // point of light over it, and a click takes up the spell it is on. There are more spells than keys: those carried
 // hang from it on ribbons; one that is on no key is put on one by the wheel of keys, which a click on it brings up to
 // ask which (or the right button held on any spell, or a number key pressed over it).
-const BOOK_KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9'];
+const slotLabels = () => binds.slotCodes().map((_, i) => binds.shortLabel(`slot${i + 1}`));
 let wheelHeld = false;
-const book = spells ? createBook({ box: document.getElementById('book'), spells: SPELLS, bar: spells.bar, keys: BOOK_KEYS, tie: (slot, i) => spells.carry(slot, i), runes: world.atlas?.image, heard: (what) => sound?.cue('menu', { what: what === 'open' ? 'move' : what }) }) : null;
+const book = spells ? createBook({ box: document.getElementById('book'), spells: SPELLS, bar: spells.bar, keys: slotLabels(), tie: (slot, i) => spells.carry(slot, i), runes: world.atlas?.image, heard: (what) => sound?.cue('menu', { what: what === 'open' ? 'move' : what }) }) : null;
 // (what the book gives back is taken up, if it is not in hand already: -1 is nothing chosen)
 // (what is written under the book of spells, by what is in hand: keys and a mouse, or a phone's screen)
 const BOOK_TOLD = {
-  keys: ['Let go of Tab on a spell to take it · Right-click: choose its key', 'Click: take it · Right-click: choose its key · Tab: close', 'Move to a key and let go · or press that key', 'Click a key on the wheel, or press it · click away to leave it'],
+  keys: ['Release the book key over a spell to take it · Right-click: choose its key', 'Click: take it · Right-click: choose its key · Press the book key to close', 'Move to a key and let go · or press that key', 'Click a key on the wheel, or press it · click away to leave it'],
+  pad: (G) => [`${G('dpad')} / ${G('ls')} move &middot; ${G('l1')} ${G('r1')} page &middot; ${G('south')} take &middot; ${G('west')} key &middot; ${G('east')} close`, `${G('dpad')} / ${G('ls')} move &middot; ${G('l1')} ${G('r1')} page &middot; ${G('south')} take &middot; ${G('west')} key &middot; ${G('east')} close`, 'Flick to a key, and let go', 'Click a key', `${G('dleft')} ${G('dright')} pick a slot &middot; ${G('south')} bind &middot; ${G('east')} cancel`],
   touch: ['Touch a spell to take it', 'Touch a spell to take it', 'Touch a key on the wheel, or touch away to leave it', 'Touch a key on the wheel, or touch away to leave it'],
 };
 const takeUp = (i) => { if (spells && i >= 0 && i !== spells.selected) spells.select(i); };
@@ -469,12 +474,25 @@ if (book) {
   book.told('keys', ...BOOK_TOLD.keys);
   { let w = innerWidth, h = innerHeight; fitting.push(() => { if (innerWidth !== w || innerHeight !== h) { w = innerWidth; h = innerHeight; book.resize(); } }); }
   // (a click with the book up is the book's: it takes what is pointed at, and is never a cast)
-  addEventListener('mousedown', (e) => { if (!book.shown || !begun || paused) return; e.stopPropagation(); e.preventDefault(); if (e.button === 0) takeUp(book.take()); else if (e.button === 2) { if (book.asking) book.refuse(); else if (book.pointed >= 0 || book.wheeled) wheelHeld = true; else takeUp(book.drop()); } spells.release(); }, true);
-  addEventListener('mouseup', (e) => { if (e.button === 2) wheelHeld = false; else if (e.button === 0 && book.shown && begun) takeUp(book.lift()); }, true);
+  addEventListener('mousedown', (e) => {
+    if (!book.shown || !begun || paused || deaf || menu?.shown) return;
+    const n = binds.slotIndex(`Mouse${e.button}`);
+    if (n < 0 && binds.matches('book', `Mouse${e.button}`)) return;
+    e.stopPropagation(); e.preventDefault();
+    if (n >= 0) takeUp(book.key(n));
+    else if (e.button === 0) takeUp(book.take());
+    else if (e.button === 2) {
+      if (book.asking) book.refuse();
+      else if (book.pointed >= 0 || book.wheeled) wheelHeld = true;
+      else takeUp(book.drop());
+    }
+    spells.release();
+  }, true);
+  addEventListener('mouseup', (e) => { if (e.button === 2) wheelHeld = false; else if (e.button === 0 && book.shown && begun && !paused && !deaf && !binds.matches('book', 'Mouse0') && binds.slotIndex('Mouse0') < 0) takeUp(book.lift()); }, true);
   // (a number key with the book up ties the spell pointed at to that key, or the one its wheel of keys is round)
-  addEventListener('keydown', (e) => { if (book.shown && begun && !paused && !e.repeat) { const n = CODES.indexOf(e.code); if (n >= 0) takeUp(book.key(n)); } });
+  addEventListener('keydown', (e) => { if (book.shown && begun && !paused && !deaf && !menu?.shown && !e.repeat) { const n = binds.slotIndex(e.code); if (n >= 0) takeUp(book.key(n)); } });
   const tip = document.getElementById('book-tip');
-  if (tip) { tip.querySelector('.k').innerHTML = '<span class="pb pill">Tab</span>'; tip.hidden = Boolean(capture); }
+  if (tip) tip.hidden = Boolean(capture);
 }
 // (what is thrown, he can see coming)
 if (spells) mahoraga?.attach(spells);
@@ -1095,31 +1113,28 @@ if (rival && life) {
   training = createTraining({ rival });
   const sp = new THREE.Vector3();
   life.where = () => { if (!rival.present) return null; sp.set(rival.feet.x, rival.feet.y + 2.1, rival.feet.z).project(camera); return sp.z < 1 ? { x: (sp.x * 0.5 + 0.5) * innerWidth, y: (-sp.y * 0.5 + 0.5) * innerHeight } : null; };
-  addEventListener('keydown', (e) => { if (e.code === 'KeyB' && MODE !== 'rival') { rival.dummy = !rival.dummy; life.dummy = rival.dummy; } });
 }
 if (gojo) { gojo.target = () => { const m = mhAim(0.3); if (m) return m; if (!rival?.present) return null; const c = new THREE.Vector3(rival.feet.x, rival.feet.y + 1.1, rival.feet.z), f = new THREE.Vector3(); camera.getWorldDirection(f); return c.clone().sub(camera.position).normalize().dot(f) > Math.cos(0.3) ? c : null; }; gojo.rival = foeFor('red', 10, { pull: 0.07, kinds: { tug: 'lapse', step: 'lapse', blue: 'blue', bluecrush: 'blue', redshot: 'redshot', redburst: 'red', red: 'red', bloom: 'nuke', nuke: 'nuke' } }); gojo.bolts = () => [spells.bolts, rival?.bolts ?? []]; if (zoltraak) zoltraak.sink = (p) => gojo.sink(p) ?? sky?.sink(p) ?? null; if (rival) rival.zoltraak.sink = (p) => gojo.sink(p) ?? sky?.sink(p) ?? null; }
 if (zoltraak && rival) { zoltraak.block = (a, b) => { const i = rival.guard.between(a, b, 1); return i >= 0 ? { at: rival.guard.where(i, new THREE.Vector3()), n: rival.guard.normal(i, new THREE.Vector3()) } : null; }; zoltraak.passed = (a, b, great) => { if (mhOut()) { const c = mhMid(), ab = b.clone().sub(a), t = Math.max(0, Math.min(1, c.clone().sub(a).dot(ab) / Math.max(1e-6, ab.lengthSq()))); if (a.clone().addScaledVector(ab, t).distanceTo(c) < (great ? 3.6 : 2.4)) { bossOf().harm('zoltraak', great ? 120 : 5, c, ab.setY(0).normalize(), great ? 8 : 0.5); } } return rival.passedBy(a, b, great); }; zoltraak.pierce = (p, r) => rival.guard.ball(p, r); zoltraak.target = () => { const m = mhAim(0.22); if (m) return m; if (!rival.present) return null; const c = new THREE.Vector3(rival.feet.x, rival.feet.y + 1.1, rival.feet.z), f = new THREE.Vector3(); camera.getWorldDirection(f); return c.clone().sub(camera.position).normalize().dot(f) > Math.cos(0.22) ? c : null; }; }
-if (rival) addEventListener('keydown', (e) => { if (e.code === 'KeyN' && document.pointerLockElement && MODE !== 'rival') rival.toggle(); });
 fitting.push(() => post.resize());
 lap('staff');
 
 // Sound. A film of the game is made with no clock and no sound card: then the sound is worked out alongside, frame by
 // frame, only when it is asked for (?capture&sound=<seconds>).
 // (If a browser will not make it, the game is played without: it is never a reason not to load.)
-let onQuiet = null;
 // (the bosses' own music, made with the title's: music.js `createBossMusic`)
 let bossMusic = null;
 const coming = (phase) => phase === 'summon' || phase === 'fight';
 const sound = q.has('nosound') || (capture && !q.get('sound')) ? null : (() => { try { return createSound({ offline: capture ? Number(q.get('sound')) : 0 }); } catch (e) { console.warn('no sound:', e); return null; } })();
 if (sound && !capture) {
   for (const what of ['pointerdown', 'keydown']) addEventListener(what, () => sound.wake());
-  addEventListener('keydown', (e) => { if (e.code === 'KeyM') { sound.quiet = !sound.quiet; onQuiet?.(sound.quiet); } });
 }
 
 if (sound && spells) spells.hear = (what, o) => sound.cue(what, o);
 
 // The duel: you and the other wizard, by the same rules.
 const duel = duelling && me && other ? createDuel({ world, air, fx, scene, camera, walker, staff, me, other, sound, dom: capture ? null : renderer.domElement, view: () => third, skill: q.has('bot') ? Math.min(1, Math.max(0, Number(q.get('bot')))) : 0.2, calm: q.has('calm') || testing, asleep: q.has('asleep'), dev, set: q.get('rules') ?? 'duel' }) : null;
+input.duelMode = Boolean(duel);
 // Another player to fight, where the game is played on Patch (net.js); what the page does about it is said further down.
 let onNet = null;
 const net = duel ? createNet({ duel, onChange: (s) => onNet?.(s) }) : null;
@@ -1185,19 +1200,21 @@ const rivalMark = { foe: true, solid: true, height: 1.8, get alive() { return Bo
 // (the Domain's kinds, as a phone asks which: touch.js)
 const DOMAIN_PICKS = Object.entries(DOMAINS).map(([key, d]) => ({ key, name: d.name }));
 const lockon = spells && !duel ? createLockOn({ camera, walker, entities, player, others: () => (rival ? [rivalMark] : []) }) : null;
-const hop = { t: 0, way: [0, 0], up: 0, far: 0, wait: 0, since: 9, glide: 0, want: 0, v: [0, 0], took: [0, 0], ground: false, fov: 0, chain: 0 }, HOP_COLOUR = [0.75, 0.95, 1], GLIDE = 1.4;
+const hop = { t: 0, way: [0, 0], up: 0, far: 0, wait: 0, since: 9, glide: 0, want: 0, wantDive: false, v: [0, 0], took: [0, 0], ground: false, fov: 0, chain: 0 }, HOP_COLOUR = [0.75, 0.95, 1], GLIDE = 1.4;
 // (The sandbox's dash is its own, the duel keeping its rules: half as far and a third as long; one may be begun before the last
 // has done, as soon as `again` of it has gone by, and a press made too soon is kept that long (`keeps`) and answered
 // then; he is not thrown from one way to the next but brought round to it; begun and ended on the ground, it sets him
 // down running, with no lift and no glide.)
-const GUST = { far: 3.75, up: 2.7, takes: 0.16, again: 0.11, keeps: 0.18, carry: 7 };
+const GUST = { far: 3.75, up: 2.7, down: 3.8, takes: 0.16, again: 0.11, keeps: 0.18, carry: 7 };
 function gustOn(dt, inp) {
   const D = GUST;
   hop.wait = Math.max(0, hop.wait - dt); hop.want = Math.max(0, hop.want - dt);
   // (in Sister Lize's chains there is no gust to ride in the air, nor upward: he is kept to the ground)
   const chained = Boolean(lize?.chained || king?.chained);
-  if (chained) { if (!walker.grounded || inp.jumpHeld) { inp.dash = false; hop.want = 0; } if (hop.t > 0 && hop.up > 0) hop.t = Math.min(hop.t, 1e-4); }
-  if (inp.dash) hop.want = D.keeps;
+  if (chained) { if (!walker.grounded || inp.jumpHeld) { inp.dash = false; inp.dive = false; hop.want = 0; hop.wantDive = false; } if (hop.t > 0 && hop.up > 0) hop.t = Math.min(hop.t, 1e-4); }
+  const askDive = !walker.grounded && (inp.dive || (inp.dash && inp.diveHeld));
+  if (askDive) { hop.want = D.keeps; hop.wantDive = true; }
+  else if (inp.dash) { hop.want = D.keeps; hop.wantDive = false; }
   if (hop.want > 0 && (hop.t <= 0 || D.takes - hop.t >= D.again) && hop.wait <= 0 && !paused) {
     const sy = Math.sin(walker.yaw), cy = Math.cos(walker.yaw), x = inp.move.y * sy - inp.move.x * cy, z = inp.move.y * cy + inp.move.x * sy, l = Math.hypot(x, z);
     const chain = hop.t > 0 || hop.since < 0.12;
@@ -1205,7 +1222,8 @@ function gustOn(dt, inp) {
     // takes him up as he is going, and brings that round the same way: his own going is the gust's from then)
     // (he has gone this frame's part of that already, on his own feet)
     if (hop.t <= 0) { hop.v[0] = hop.took[0] = walker.vel.x; hop.v[1] = hop.took[1] = walker.vel.z; walker.vel.x = 0; walker.vel.z = 0; }
-    if (inp.jumpHeld) { hop.up = l > 0.1 ? 0.87 : 1; hop.way = l > 0.1 ? [(x / l) * 0.5, (z / l) * 0.5] : [0, 0]; hop.far = D.up; }
+    if (hop.wantDive && !walker.grounded) { hop.up = l > 0.1 ? -0.87 : -1; hop.way = l > 0.1 ? [(x / l) * 0.5, (z / l) * 0.5] : [0, 0]; hop.far = D.down; hop.wantDive = false; }
+    else if (inp.jumpHeld) { hop.up = l > 0.1 ? 0.87 : 1; hop.way = l > 0.1 ? [(x / l) * 0.5, (z / l) * 0.5] : [0, 0]; hop.far = D.up; }
     else { hop.up = 0; hop.way = l > 0.1 ? [x / l, z / l] : [sy, cy]; hop.far = D.far; }
     // (one after another without a breath between, each goes a little less far than the last, to a point)
     hop.chain = chain ? hop.chain + 1 : 0; hop.far *= Math.max(0.78, 1 - 0.07 * hop.chain);
@@ -1216,6 +1234,7 @@ function gustOn(dt, inp) {
     for (let i = 0; i < n; i++) { const a = (i / n) * 6.283; fx.spawn({ kind: 7, x: f.x + Math.cos(a) * 0.7, y: f.y + 0.25, z: f.z + Math.sin(a) * 0.7, vx: Math.cos(a) * 1.5, vy: 0.8, vz: Math.sin(a) * 1.5, life: 0.5, size: [0.2, 0.3], colour: HOP_COLOUR }); }
     for (let i = 0; i < (chain ? 6 : 14); i++) fx.spawn({ kind: 4, x: f.x + fx.rnd(0.5), y: f.y + 0.2, z: f.z + fx.rnd(0.5), vx: -hop.way[0] * 3 + fx.rnd(2), vy: 2 + 2 * Math.random(), vz: -hop.way[1] * 3 + fx.rnd(2), life: 0.9 + 0.6 * Math.random(), size: [0.07, 0.07], colour: [0.36, 0.7, 0.24], grav: -6, drag: 1, spin: fx.rnd(8) });
     sound?.cue('windThrow', { charge: 0 });
+    buzz(0.18, 0.24, 65);
   }
   if (hop.t > 0) {
     // (fast as it takes him, hardly slower until it sets him down; he does not fall while it has him. How he goes is brought
@@ -1233,6 +1252,10 @@ function gustOn(dt, inp) {
     walker.shove((hop.v[0] - hop.took[0]) * dt, (hop.v[1] - hop.took[1]) * dt); hop.took[0] = hop.took[1] = 0;
     f.y += hop.up * sp * dt; walker.vel.y = 0; walker.hang = true;
     if (hop.up > 0) walker.grounded = false;
+    else if (hop.up < 0) {
+      const floor = (world.walk ?? world.ground)(f.x, f.z, f.y);
+      if (f.y <= floor) { f.y = floor; walker.vel.y = 0; walker.grounded = true; walker.hang = false; hop.t = 0; hop.glide = 0; hop.v[0] = 0; hop.v[1] = 0; buzz(0.35, 0.2, 85); }
+    }
     // (the gust he rides is seen: a ribbon of light and moving air where he has just been)
     for (let q = Math.max(2, sp * dt * 7); q > 0; q--) {
       const back = Math.random() * sp * dt, x = f.x - hop.way[0] * back, z = f.z - hop.way[1] * back, y = f.y + 0.25 + 1.5 * Math.random();
@@ -1249,7 +1272,8 @@ function gustOn(dt, inp) {
     const tx = walker.vel.x + hop.v[0], tz = walker.vel.z + hop.v[1], all = Math.hypot(tx, tz), wl = Math.hypot(hop.way[0], hop.way[1]), keep = Math.min(18, Math.max(all, D.carry * wl));
     if (all > 0.5) { walker.vel.x = (tx / all) * keep; walker.vel.z = (tz / all) * keep; } else { walker.vel.x = hop.way[0] * D.carry; walker.vel.z = hop.way[1] * D.carry; }
     hop.v[0] = 0; hop.v[1] = 0; walker.hang = false;
-    if (hop.ground && walker.grounded) hop.glide = 0;
+    if (hop.up < 0) { walker.vel.y = -3.5; walker.grounded = false; hop.glide = 0; }
+    else if (hop.ground && walker.grounded) hop.glide = 0;
     else { walker.vel.y = hop.up > 0 ? 2.2 : 1.8; walker.grounded = false; hop.glide = GLIDE; }
   }
   if (chained) hop.glide = 0;
@@ -1289,7 +1313,8 @@ const perf = capture ? null : createPerf({ renderer, lines: () => [
   `drawn by ${(cards?.drawn || tidyCard(cardName) || 'a card the browser will not name').slice(0, 56)}${cards?.builtIn ? ' (built-in)' : ''}`,
   ...(cards?.unused ? [`a faster card is unused: ${cards.fast.name}`] : []),
 ] });
-if (perf) { addEventListener('keydown', (e) => { if (e.code === 'F3') { e.preventDefault(); perf.toggle(); } }); if (q.has('perf')) perf.toggle(true); }
+if (q.has('perf')) perf?.toggle(true);
+let padTipHtml = () => 'Drag to cut', padDomainTipHtml = () => '', padSkyTip = () => 'Hold: grab the sky \u00b7 Right button: Thin Ice Breaker', isPadDevice = () => false, padAllyKey = () => binds.shortLabel('ally'), padBurdenKey = () => binds.shortLabel('burden'), onGameplayPad = () => {}, cutTipLast = '', kickPrev = 0, hurtPrev = 0;
 function tick(dt) {
   perf?.begin();
   dt = Math.min(dt, 1 / 20);
@@ -1302,26 +1327,46 @@ function tick(dt) {
   if (Math.abs(camera.fov - fovNow) > 0.01) { camera.fov = fovNow; camera.updateProjectionMatrix(); }
   air.uniforms.uNow.value += dt * pace - dt * back;
   const inp = input.read(dt);
-  if (deaf) { inp.move.x = inp.move.y = 0; inp.look.x = inp.look.y = 0; inp.jump = inp.jumpHeld = false; inp.sprint = false; inp.cast = null; inp.spell = 0; inp.zoom = 0; inp.duel = null; inp.view = false; }
-  if (inp.view && me) third = !third;
+  if (deaf) {
+    inp.move.x = inp.move.y = 0; inp.look.x = inp.look.y = 0; inp.jump = inp.jumpHeld = false; inp.sprint = false; inp.dash = false; inp.dive = inp.diveHeld = false;
+    inp.cast = null; inp.spell = 0; inp.zoom = 0; inp.padZoom = 0; inp.padZoomStep = 0; inp.padBook = false; inp.padAlly = false; inp.padBurden = false; inp.padUi = null; inp.padDomain = -1; inp.lock = false; inp.duel = null; inp.view = false; inp.reset = false; inp.resetHold = 0;
+  }
+  if (!deaf && !menu?.shown && inp.device === 'pad') onGameplayPad();
+  if (inp.view && me && !book?.shown) third = !third;
   duel?.shape(inp);
   // (the book of spells: while it is up the mouse moves its point of light and the view holds still, and nothing is
   // cast under it. It does not break in on a spell that has the look to itself. What it gives back is in hand.)
   if (book && spells && begun) {
     const kept = Boolean(cleave?.locked || giant?.locked || mahoraga?.locked || lize?.locked || king?.locked || briar?.locked || carmilla?.locked), up = book.shown;
+    let openedByPad = false;
+    if (!book.shown && inp.padBook && !kept && domain?.phase !== 'choose') { book.open(spells.selected, false); openedByPad = true; }
     takeUp(book.hold(Boolean(inp.bookHeld) && (up || !kept), Boolean(inp.bookHit) && !kept, spells.selected, dt));
+    if (book.shown && !openedByPad && inp.padUi) takeUp(book.pad(inp.padUi));
     if (!book.shown) wheelHeld = false;
     takeUp(book.wheel(wheelHeld));
-    if (up && !book.shown) { inp.jump = false; inp.dash = false; }
     document.body.classList.toggle('booked', book.shown);
     // (a phone: the book's light goes to where the finger is; its arrows turn the leaves)
     const byFinger = Boolean(touch?.on) && book.shown;
     if (byFinger) { const by = touch.bookTurn(); if (by) book.turn(by); const a = touch.bookAim(); if (a) { const pt = book.point; inp.mouse = { x: a.x - pt.x, y: a.y - pt.y }; } }
-    if (book.steer(inp.mouse?.x ?? 0, inp.mouse?.y ?? 0, null, dt)) { inp.steered = true; inp.look.x = 0; inp.look.y = 0; inp.jump = false; inp.dash = false; inp.strafe = false; inp.spell = 0; inp.zoom = 0; spells.release(); }
+    if (book.steer(inp.mouse?.x ?? 0, inp.mouse?.y ?? 0, null, dt) || up) {
+      inp.steered = true; inp.look.x = 0; inp.look.y = 0; inp.jump = false; inp.jumpHeld = false; inp.dash = false; inp.dive = false; inp.diveHeld = false; inp.strafe = false; inp.lock = false; inp.view = false; inp.reset = false; inp.resetHold = 0; inp.spell = 0; inp.zoom = 0; inp.padZoom = 0; inp.padZoomStep = 0; inp.padDomain = -1; inp.padAlly = false; inp.padBurden = false;
+      if (padCast) { padCast = false; spells.release(); }
+      spells.release();
+    }
     if (byFinger && book.shown && touch.bookLift() && (book.wheeled || book.pointed >= 0 || book.leafward)) takeUp(book.take());
     book.update(dt);
   }
-  if (inp.cast !== null && spells) { if (inp.cast !== padCast) { padCast = inp.cast; if (padCast) spells.press(); else spells.release(); } if (inp.spell) { if (domain?.phase === 'choose') domain.choose(Object.keys(DOMAINS)[0]); else spells.select(spells.selected + inp.spell); } }
+  if (domain?.phase === 'choose' && spells && !book?.shown) {
+    if (inp.padDomain >= 0) { const key = Object.keys(DOMAINS)[inp.padDomain]; if (key) domain.choose(key); }
+    inp.jump = false; inp.jumpHeld = false; inp.dash = false; inp.dive = false; inp.diveHeld = false; inp.padBook = false; inp.reset = false; inp.resetHold = 0; inp.spell = 0;
+  }
+  if (inp.cast !== null && spells && !book?.shown && !deaf && !paused) {
+    if (inp.cast !== padCast) { padCast = inp.cast; if (padCast) spells.press(); else spells.release(); }
+    if (inp.spell) spells.step(inp.spell);
+  } else if (padCast) { padCast = false; spells?.release(); }
+  if (inp.padAlly && spells && spells.ally >= 0 && !book?.shown && !deaf && domain?.phase !== 'choose') spells.select(spells.ally);
+  if (inp.padBurden && spells && spells.shared >= 0 && !book?.shown && !deaf && domain?.phase !== 'choose') spells.select(spells.shared);
+  if ((inp.padZoom || inp.padZoomStep) && spells && !book?.shown && !deaf) spells.adjust(inp.padZoom, inp.padZoomStep);
   if (inp.any) sound?.wake();
   if (inp.reset && !deaf) resetMeadow();
   if (resetTip && !resetTip.hidden) resetTip.style.setProperty('--g', inp.resetHold ?? 0);
@@ -1338,7 +1383,14 @@ function tick(dt) {
   if (cloth?.steer(inp.look.x, inp.look.y)) { inp.steered = true; inp.look.x = 0; inp.look.y = 0; }
   if (cleave?.steer(inp.look.x, inp.look.y)) { inp.steered = true; inp.look.x = 0; inp.look.y = 0; inp.move.x = 0; inp.move.y = 0; inp.jump = inp.jumpHeld = false; inp.sprint = false; inp.dash = false; inp.spell = 0; }
   // (and while a domain waits to be told whose it is, what to press)
-  if (cutTip) { const waiting = domain?.phase === 'choose', say = waiting ? domain.tip : 'Drag to cut'; cutTip.hidden = !(cleave?.phase === 'aim' || waiting); if (cutTip.textContent !== say) cutTip.textContent = say; }
+  if (cutTip) {
+    const waiting = domain?.phase === 'choose';
+    cutTip.hidden = !(cleave?.phase === 'aim' || waiting);
+    if (!cutTip.hidden) {
+      const html = waiting ? (isPadDevice() ? padDomainTipHtml() : escapeKeyLabel(domain.tip)) : padTipHtml();
+      if (html !== cutTipLast) { cutTipLast = html; cutTip.innerHTML = html; }
+    }
+  }
   // (while the giant stands they stand where they are, and turn: he turns with them)
   // (Mahoraga's summoning takes the eye a while, and felled or held by him nothing they press does anything)
   if ((mahoraga?.locked && mahoraga.view.k > 0.3) || (lize?.locked && lize.view.k > 0.3) || (king?.locked && king.view.k > 0.3) || (briar?.locked && briar.view.k > 0.3) || (carmilla?.locked && carmilla.view.k > 0.3)) { inp.look.x = 0; inp.look.y = 0; }
@@ -1505,7 +1557,7 @@ function tick(dt) {
   // (the stand's stop is Time's own, and waits with it)
   if (spells && guardian) standBar.cools?.([[0, 1], [0, 1], spells.wait('time')]);
   // (Mahoraga in hand: what he is now, at your side or the ritual, and how to change it)
-  if (spells) { spellsBar.also?.(spells.ally, ALLY_KEY); spellsBar.also2?.(spells.shared, burdenKey()); spellsBar.lit?.(BURDEN_AT, Boolean(burden?.on)); const mh = mahoraga && SPELLS[spells.selected]?.key === 'mahoraga'; spellsBar.rename?.(mh ? mahoraga.label : SPELLS[spells.selected]?.name ?? ''); spellsBar.tip?.(mh ? mahoraga.tip : SPELLS[spells.selected]?.key === 'burden' && burden ? burden.tip(spells.wait('ward')[0]) : SPELLS[spells.selected]?.key === 'limitless' ? spells.limitless : SPELLS[spells.selected]?.key === 'domain' && domain?.cosmos?.phase === 'live' ? domain.cosmos.hudTip : SPELLS[spells.selected]?.key === 'sky' && sky ? (sky.grabbing ? 'Turn away to pull it tight \u00b7 release to throw \u00b7 what flies near you is caught' : sky.charging ? 'Release to strike' : 'Hold: grab the sky \u00b7 Right button: Thin Ice Breaker') : ''); }
+  if (spells) { spellsBar.also?.(spells.ally, padAllyKey()); spellsBar.also2?.(spells.shared, padBurdenKey()); spellsBar.lit?.(BURDEN_AT, Boolean(burden?.on)); const mh = mahoraga && SPELLS[spells.selected]?.key === 'mahoraga'; spellsBar.rename?.(mh ? mahoraga.label : SPELLS[spells.selected]?.name ?? ''); spellsBar.tip?.(mh ? mahoraga.tip : SPELLS[spells.selected]?.key === 'burden' && burden ? burden.tip(spells.wait('ward')[0]) : SPELLS[spells.selected]?.key === 'limitless' ? spells.limitless : SPELLS[spells.selected]?.key === 'domain' && domain?.cosmos?.phase === 'live' ? domain.cosmos.hudTip : SPELLS[spells.selected]?.key === 'sky' && sky ? (sky.grabbing ? 'Turn away to pull it tight \u00b7 release to throw \u00b7 what flies near you is caught' : sky.charging ? 'Release to strike' : padSkyTip()) : ''); }
   { const le = document.getElementById('life'); if (le) le.style.visibility = begun ? 'visible' : 'hidden'; }
   if (life) { life.update(dt); life.rivalHere = rival.present || (life.isDown('rival') && !life.lasting); }
   versusFrame(dt);
@@ -1519,6 +1571,9 @@ function tick(dt) {
   { const cp = cleave?.pace ?? 1; fx.update(dt * pace - time.went, cp > 0.02 ? (dt * pace) / cp - time.went : dt * pace - time.went); }
   time.after(dt * pace);
   duel?.update(dt * pace);
+  if (spellNow.kick > 1.05 && kickPrev <= 1.05) buzz(0.38, 0.25, 90);
+  kickPrev = spellNow.kick;
+  if (duel) { const dh = duel.game.hurt; if (dh > hurtPrev + 0.35) buzz(0.65, 0.35, 130); hurtPrev = dh; }
   sound?.update(dt, { blast, hole, twister, time, ruin, camera, fire, cast: duel ? duel.cast : spells?.cast, theirs: duel?.theirs, world, walker, gather: blueMoon, mahoraga });
   // (the rim of the spell in hand fills as it is gathered, and stands full while it is poured or held open)
   if (spells) { const c = spells.cast; spellsBar.charge(time.phase !== 'idle' ? time.remains : zenith?.heat > 0 ? zenith.heat : doom?.heat > 0 ? doom.heat : c.holding ? c.charge : blast.charge > 0 ? blast.charge : cleave?.charge > 0 ? cleave.charge : giant?.charge > 0 ? giant.charge : purple?.charge > 0 ? purple.charge : domain?.charge > 0 ? domain.charge : mahoraga?.charge > 0 ? mahoraga.charge : lize?.charge > 0 ? lize.charge : king?.charge > 0 ? king.charge : briar?.charge > 0 ? briar.charge : carmilla?.charge > 0 ? carmilla.charge : c.pour || hole.phase === 'open' || twister.phase === 'gather' || twister.phase === 'live' ? 1 : 0); }
@@ -1731,31 +1786,60 @@ if (!capture) {
   const lockMouse = () => { if (device !== 'touch') dom.requestPointerLock?.()?.catch?.(() => {}); };
   // what they are told follows what they last used: a pad left plugged in changes nothing for someone on the keys
   // (and a pad is shown as the kind it is: a PlayStation pad's shapes, or another's letters; `SET.pad` can say which)
-  let padKind = 'xbox';
-  const kind = () => (SET.pad === 'ps' || SET.pad === 'xbox' ? SET.pad : padKind);
+  let padKind = 'xbox', waitPadRelease = false;
+  const kind = () => (SET.pad === 'ps' || SET.pad === 'xbox' || SET.pad === 'switch' ? SET.pad : padKind);
   const G = (b) => glyph(kind(), b), dot = ' &middot; ';
-  const keysTold = hint.innerHTML;
+  const DOMAIN_BTNS = ['south', 'east', 'west', 'north', 'l1'];
+  isPadDevice = () => device === 'pad';
+  padAllyKey = () => (device === 'pad' ? '←' : binds.shortLabel('ally'));
+  padBurdenKey = () => (device === 'pad' ? '→' : binds.shortLabel('burden'));
+  padSkyTip = () => (device === 'pad' ? 'Hold trigger: grab the sky \u00b7 Left trigger: Thin Ice Breaker' : 'Hold: grab the sky \u00b7 Right button: Thin Ice Breaker');
+  padTipHtml = () => (device === 'pad' ? `<span>Hold</span> ${G('r2')}${dot}<span>sweep</span> ${G('rs')}${dot}${G('l2')} <span>cancels</span>` : 'Drag to cut');
+  padDomainTipHtml = () => `${Object.values(DOMAINS).filter((d) => (domain?.void || d.kind !== 'void') && (domain?.cosmos || d.kind !== 'cosmos')).map((d, i) => `${G(DOMAIN_BTNS[i] ?? 'south')} <span>${d.name}</span>`).join(' &nbsp; ')} &nbsp; ${G('dud')} <span>resize</span>`;
+  const keyCap = (id, pill = false) => {
+    const { text, translatable } = binds.labelInfo(binds.get(id));
+    return pill ? `<span class="pb pill" data-keep>${escapeKeyLabel(binds.shortLabel(id))}</span>`
+      : `<span${translatable ? '' : ' data-keep'}>${escapeKeyLabel(text)}</span>`;
+  };
+  const keysTold = () => {
+    const move = ['forward', 'left', 'back', 'right'].map((id) => keyCap(id)).join(' ');
+    const common = `${keyCap('view')} <span>changes the view</span>${dot}${keyCap('pause')} <span>pauses</span>${dot}${keyCap('hint')} <span>hides this</span>`;
+    if (duel) return `${move} <span>moves</span>${dot}${keyCap('jump')} <span>jumps, again in the air</span>${dot}${keyCap('dash')} <span>dashes</span><br>${keyCap('cast')} <span>throws fire, hold for more</span>${dot}${keyCap('altCast')} <span>wards</span>${dot}F raises a wall${dot}Q or the wheel sets an explosion${dot}hold E for frost${dev ? dot + 'T calms or stills the rival' : ''}${dot}${common}${dev ? '<br>5 6 7 8 9 0 change the rules' : ''}`;
+    return `${move} <span>moves</span>${dot}${keyCap('dash')} <span>dashes, hold to sprint</span>${dot}${keyCap('jump')} <span>jumps</span>${dot}${keyCap('cast')} <span>casts, hold for more</span>${dot}${keyCap('lock')} <span>locks on an enemy</span><br><span>Use the wheel to change spells</span>${dot}${common}`;
+  };
   const padTold = () => (duel
     ? `${G('ls')} moves${dot}${G('rs')} aims${dot}${G('south')} jumps, again in the air${dot}${G('r2')} dashes, upward with ${G('south')}<br>${G('r1')} tapped is lightning, held is fire${dot}${G('l2')} wards${dot}${G('west')} raises a wall${dot}${G('north')} sets an explosion${dot}hold ${G('l1')} for frost<br>${G('r3')} changes the view${dot}${G('start')} pauses`
-    : `${G('ls')} moves${dot}${G('rs')} looks${dot}${G('r2')} casts, hold for more${dot}${G('l1')} ${G('r1')} change spell<br>${G('south')} jumps${dot}${G('east')} dashes${dot}press ${G('l3')} to sprint${dot}${G('r3')} changes the view${dot}${G('start')} pauses`);
+    : `${G('ls')} moves${dot}${G('rs')} looks${dot}${G('r2')} casts, hold for more${dot}${G('l2')} alt cast${dot}${G('l1')} ${G('r1')} change spell<br>${G('south')} jump / hold to fly${dot}${G('east')} dashes${dot}${G('north')} dive${dot}${G('l3')} sprint${dot}${G('west')} spellbook${dot}${G('r3')} locks on enemy${dot}${G('select')} view / hold reset${dot}${G('start')} pauses`);
   let shownAs = '';
-  const showDevice = () => {
+  const showDevice = (refresh = false) => {
     const as = device === 'pad' ? kind() : device === 'touch' ? 'touch' : 'keys', byHand = as === 'keys' || as === 'touch';
-    if (as === shownAs) return;
+    if (!refresh && as === shownAs) return;
     shownAs = as;
-    hint.innerHTML = byHand ? keysTold : padTold();
-    if (resetTip) { resetTip.querySelector('.k').innerHTML = byHand ? '<span class="pb pill">R</span>' : G('north'); resetTip.querySelector('.w').textContent = byHand ? 'Reset' : 'Hold to reset'; }
-    book?.told('keys', ...(as === 'touch' ? BOOK_TOLD.touch : BOOK_TOLD.keys));
+    cutTipLast = '';
+    hint.innerHTML = byHand ? keysTold() : padTold();
+    if (resetTip) { resetTip.querySelector('.k').innerHTML = byHand ? keyCap('reset', true) : G('select'); resetTip.querySelector('.w').textContent = byHand ? 'Reset' : 'Hold to reset'; }
+    const bookTip = document.querySelector('#book-tip .k');
+    if (bookTip) bookTip.innerHTML = byHand ? keyCap('book', true) : G('west');
+    book?.told(device === 'pad' ? 'pad' : 'keys', ...(as === 'touch' ? BOOK_TOLD.touch : device === 'pad' ? BOOK_TOLD.pad(G) : BOOK_TOLD.keys));
+    spellsBar?.shoulders?.(device === 'pad' ? G('l1') : '', device === 'pad' ? G('r1') : '');
+    if (spells) { spellsBar.also?.(spells.ally, padAllyKey()); spellsBar.also2?.(spells.shared, padBurdenKey()); }
     resume.textContent = as === 'touch' ? 'Tap to carry on' : as === 'keys' ? 'Click to carry on' : 'Press Start to carry on';
     if (as === 'touch' && begin && !begun) begin.textContent = 'Tap to begin';
-    if (cutTip) cutTip.innerHTML = byHand ? 'Drag to cut' : `Hold ${G('r2')}, sweep ${G('rs')}`;
+    if (cutTip) cutTip.innerHTML = domain?.phase === 'choose' && isPadDevice() ? padDomainTipHtml() : padTipHtml();
     if (duel) duel.device = byHand ? 'keys' : as;
     menu?.foot(as === 'touch' ? '' : as === 'keys' ? `Arrows move${dot}Enter chooses${dot}Esc goes back` : `${G('dpad')} moves${dot}${G('south')} chooses${dot}${G('east')} goes back`);
     if (menu?.shown) menu.draw();
     told();
   };
   // (a phone left for keys or a pad: whatever a thumb was holding is let go)
-  const useDevice = (d) => { if (d !== device) { if (device === 'touch') { spells?.release(); padCast = false; } device = d; touch?.use(d === 'touch'); if (lockon) lockon.auto = d === 'touch'; } showDevice(); };
+  const useDevice = (d) => {
+    if (d !== device) {
+      if (device === 'touch') { spells?.release(); padCast = false; }
+      device = d; setLastDevice(d); touch?.use(d === 'touch'); if (lockon) lockon.auto = d === 'touch';
+      rumbleEnabled = !capture && !testing && device === 'pad' && SET.rumble !== false;
+    }
+    showDevice();
+  };
   // (never while another player is being fought: their page goes on, and so must this)
   // (stopped, the menu is over it: to carry on, to see the controls, to change a setting, or to leave)
   let pauseAt = 'pause';
@@ -1763,7 +1847,7 @@ if (!capture) {
     if (!begun || testing || v === paused || (v && net?.playing)) return;
     paused = v;
     if (menu) { menuUp = v; sound?.dull(v); if (v) page(pauseAt); else shut(); pauseAt = 'pause'; } else pauseEl.hidden = !v;
-    if (v) { spells?.release(); padCast = false; touch?.clear(); }
+    if (v) { if (document.pointerLockElement === dom) document.exitPointerLock?.(); spells?.release(); padCast = false; touch?.clear(); }
     run();
   };
   // The title: the meadow alive behind the menu, the two wizards standing in the ring, the eye going slowly by.
@@ -1779,7 +1863,7 @@ if (!capture) {
     if (!titled) return;
     titled = false; free = null;
     document.body.classList.remove('titled', 'blurred');
-    duel.held = false; menuUp = false; deaf = false; duel.deaf = false; if (music) music.on = false; menu?.hide();
+    duel.held = false; menuUp = false; deaf = false; duel.deaf = false; input.clear(); if (music) music.on = false; menu?.hide();
   };
   leaveTitle = fromTitle;
   fightOver = () => { if (!begun || paused || menu?.shown) return; pauseAt = 'after'; document.exitPointerLock?.(); setPaused(true); };
@@ -1809,15 +1893,15 @@ if (!capture) {
   // les sons un peu moins forts » (2026-12-07). `sound`: none of it at all, the M key's.)
   const MUSIC_FULL = 2;
   const pct = (v) => `${Math.round(Math.max(0, Math.min(1, v)) * 100)}%`;
-  const SET = { sound: true, music: true, vol: 1, sfx: 0.7, mus: 0.8, piece: 'achaidh', menu: 'paper', behind: true, look: 2, pad: 'auto', quality: 'auto', invert3: 0, invert1: 0 };
+  const SET = { sound: true, music: true, vol: 1, sfx: 0.7, mus: 0.8, piece: 'achaidh', menu: 'paper', behind: true, look: 2, pad: 'auto', padLook: 2, padInvert: 0, rumble: true, quality: 'auto', invert3: 0, invert1: 0 };
   // (the mouse turned about: not at all, up and down, left and right, or both; one choice for the view from behind him and one for the view through his eyes)
   const INVERTS = ['off', 'up / down', 'left / right', 'both'];
   const MENUS = [['paper', 'paper'], ['clicks', 'soft clicks'], ['balafon', 'a balafon'], ['off', 'none']];
   // (kept from before there were measures: the music turned off is the music at none)
-  try { const kept = JSON.parse(localStorage.getItem('small-magic.settings') ?? '{}'); Object.assign(SET, kept); if (kept.music === false && kept.mus === undefined) SET.mus = 0; SET.music = true; for (const k of ['vol', 'sfx', 'mus']) SET[k] = Math.max(0, Math.min(1, Number(SET[k]) || 0)); } catch { /* nothing kept */ }
+  try { const kept = JSON.parse(localStorage.getItem('small-magic.settings') ?? '{}'); Object.assign(SET, kept); if (kept.music === false && kept.mus === undefined) SET.mus = 0; SET.music = true; SET.rumble = SET.rumble !== false; for (const k of ['vol', 'sfx', 'mus']) SET[k] = Math.max(0, Math.min(1, Number(SET[k]) || 0)); } catch { /* nothing kept */ }
   const LOOK = [0.6, 0.8, 1, 1.3, 1.7], LOOKS = ['slow', 'gentle', 'as made', 'quick', 'fast'], look0 = input.sensitivity;
   let qualityWas = null;
-  const settle = () => {
+  const settle = (cameraView = true) => {
     // (the measure of quality: what Settings says; at `auto` the game finds it for itself, and chosen afresh it begins again from all of it)
     if (!grade.fixed && SET.quality !== qualityWas) {
       const first = qualityWas === null; qualityWas = SET.quality;
@@ -1829,16 +1913,19 @@ if (!capture) {
     if (chant) chant.master = Math.min(1, SET.vol * SET.sfx / 0.7);
     if (music) { music.quiet = none; music.off = SET.mus <= 0; music.volume = SET.vol * SET.mus * MUSIC_FULL; music.piece = SET.piece; }
     if (bossMusic) { bossMusic.quiet = none; bossMusic.off = SET.mus <= 0; bossMusic.volume = SET.vol * SET.mus * MUSIC_FULL; }
-    third = Boolean(SET.behind) && Boolean(me) && !q.has('first');
-    input.sensitivity = look0 * (LOOK[SET.look] ?? 1); input.padLook = LOOK[SET.look] ?? 1;
+    if (cameraView) third = Boolean(SET.behind) && Boolean(me) && !q.has('first');
+    input.sensitivity = look0 * (LOOK[SET.look] ?? 1);
+    input.padLook = LOOK[SET.padLook ?? 2] ?? 1;
     input.invertOf = () => (third ? SET.invert3 : SET.invert1) | 0;
+    input.padInvertOf = () => SET.padInvert | 0;
+    rumbleEnabled = !capture && !testing && device === 'pad' && SET.rumble !== false;
     try { localStorage.setItem('small-magic.settings', JSON.stringify(SET)); } catch { /* nowhere to keep it */ }
   };
   // (what only ?dev can change is as made for everyone else, whatever was kept from a visit with ?dev)
   if (!dev) { SET.menu = 'paper'; SET.look = 2; }
   // The title's music (music.js): on while the title is up, and waiting for the first key or click as all sound must.
   const music = !testing && !q.has('nosound') && !q.has('nomusic') ? createMusic() : null;
-  if (music) { for (const what of ['pointerdown', 'keydown']) addEventListener(what, () => music.wake()); onQuiet = (v) => { SET.sound = !v; music.quiet = v; if (bossMusic) bossMusic.quiet = v; }; }
+  if (music) for (const what of ['pointerdown', 'keydown']) addEventListener(what, () => music.wake());
   // The bosses' tracks (music.js): in at the first frame of a fight, out at its end; on only where there is sound to make.
   bossMusic = music && sound && staff && !duelling ? createBossMusic() : null;
   if (bossMusic) for (const what of ['pointerdown', 'keydown']) addEventListener(what, () => bossMusic.wake());
@@ -1848,7 +1935,7 @@ if (!capture) {
   const BACK = { do: 'back', text: 'Back' };
   const key = (k, what) => `<i>${k}</i><span>${what}</span>`;
   // (Mahoraga brought down is theirs, from one visit to the next: said where the game is stopped, and how he is called)
-  const yours = () => (!mahoraga?.tamed ? '' : `<p class="small">${spells?.ally >= 0 ? `Mahoraga is yours: press ${ALLY_KEY} and hold to call him` : 'Mahoraga is yours: he is on one of your keys'}</p>`);
+  const yours = () => (!mahoraga?.tamed ? '' : `<p class="small">${spells?.ally >= 0 ? (device === 'pad' ? `Mahoraga is yours: press ${G('dleft')} and hold ${G('r2')} to call him` : `Mahoraga is yours: press ${escapeKeyLabel(binds.shortLabel('ally'))} and hold to call him`) : 'Mahoraga is yours: he is on one of your keys'}</p>`);
   const pages = {
     main: () => ({
       text: net?.state.why ? `<p><b>${WHY[net.state.why] ?? 'Could not connect'}</b></p>` : '',
@@ -1868,32 +1955,33 @@ if (!capture) {
     // (nobody may be looking just then: the wait can be spent against the game's own rival, and the match begins
     // over it when someone comes)
     quick: () => ({ title: 'Quick match', text: '<p>Looking for a rival</p>', lines: [{ do: 'warmup', text: 'Practise while you wait' }, BACK] }),
-    joining: () => ({ title: 'Play a friend', text: '<p>Joining</p>', lines: [] }),
+    joining: () => ({ title: 'Play a friend', text: '<p>Joining</p>', lines: [BACK] }),
     rules: () => ({ title: 'Rules', text: '<p class="small">Which rules a duel is fought by, while they are being tried</p>', lines: [...Object.entries(duel.sets).map(([k, v]) => ({ do: 'pick', rules: k, text: v.name, on: k === rulesKey })), BACK] }),
-    controls: () => ({
+    controls: () => device !== 'pad' ? controlsUI.page(!testing && !q.has('nopad') && Boolean(padNow())) : ({
       title: 'Controls',
-      text: `<div class="keys">${(device === 'pad' ? (duel
-        ? [[G('ls'), 'Move'], [G('rs'), 'Aim'], [G('south'), 'Jump, and again in the air'], [G('r2'), `Dash; upward with ${G('south')} held`], [`${G('r1')} tapped`, 'Lightning'], [`${G('r1')} held`, 'Fire, larger the longer'], [G('l2'), 'Ward'], [G('west'), 'Wall of stone'], [G('north'), 'Explosion'], [`${G('l1')} held`, 'Frost'], [G('r3'), 'Change the view'], [G('start'), 'Pause']]
-        : [[G('ls'), 'Move'], [G('rs'), 'Look'], [G('l3'), 'Sprint'], [G('south'), 'Jump'], [G('east'), `Dash; upward with ${G('south')} held`], [G('r2'), 'Cast; hold for more'], ...(COLOSSUS ? [[`${G('r2')}, with the eleventh spell`, 'The Colossus: hold, then let go']] : []), [`${G('l1')} ${G('r1')}`, 'Change spell'], [`${G('r2')}, then ${G('r2')} held and ${G('rs')}`, 'Cleave: time stops; draw the line, let go to cut'], [G('l2'), 'Cleave: never mind'], [`${G('north')}, held`, 'Reset the meadow'], [G('r3'), 'Change the view'], [G('start'), 'Pause']])
-        : duel ? [['W A S D', 'Move'], ['Space', 'Jump, and again in the air'], ['Shift', 'Dash; upward with Space'], ['Left button, tapped', 'Lightning'], ['Left button, held', 'Fire, larger the longer'], ['Right button', 'Ward'], ['F', 'Wall of stone'], ['Q or the wheel', 'Explosion'], ['E, held', 'Frost'], ['V', 'Change the view'], ['P or Esc', 'Pause'], ['M', 'Sound on or off']]
-        : [['W A S D', 'Move'], ['Shift', 'Dash; upward with Space. Held on, sprint'], ['Space', 'Jump'], ['Left button', 'Cast; hold for more'], ['1 to 9, or the wheel', 'Change spell'], ['Tab', 'The book of spells: click a spell to take it; one with no key asks which key'], ...(COLOSSUS ? [['The wheel, to the eleventh: hold, then let go', 'The Colossus: a giant strikes where the circle is']] : []), ['9: click, then drag', 'Cleave: time stops; draw the line, let go to cut'], ['9, right button', 'Cleave: a lattice of cuts, thrown'], ['0, once Mahoraga is beaten', 'Mahoraga: hold, and he comes to your side'], ['2: hold, and draw', 'Defensive Magic: hexagons of light where you draw; let go to set them'], ['5: hold, and draw', 'Zoltraak: circles where you draw; let go, they fire at what you looked at'], ['5, right button', 'The great Zoltraak: one beam through everything'], ['4 held, then 9', 'Domain Expansion: the Shrine, where everything is cut'], ['N', 'The rival mage: send away, or call back'], ['Right button', 'Cleave: never mind'], ['R', 'Reset the meadow'], ['V', 'Change the view'], ['P or Esc', 'Pause'], ['M', 'Sound on or off'], ['H', 'Hide the line of controls']]).map(([a, b]) => key(a, b)).join('')}</div>`,
-      lines: [BACK],
+      text: `<div class="keys">${(duel
+        ? [[G('ls'), 'Move'], [G('rs'), 'Aim'], [G('south'), 'Jump, and again in the air'], [G('r2'), `Dash; upward with ${G('south')} held`], [G('l3'), 'Dash down (in air)'], [`${G('r1')} tapped`, 'Lightning'], [`${G('r1')} held`, 'Fire, larger the longer'], [G('l2'), 'Ward'], [G('west'), 'Wall of stone'], [G('north'), 'Explosion'], [`${G('l1')} held`, 'Frost'], [G('r3'), 'Change the view'], [G('start'), 'Pause']]
+        : [[G('ls'), 'Move'], [G('rs'), 'Look / Sweep brush / Flick target'], [G('l3'), 'Sprint'], [G('south'), 'Jump; hold to fly'], [G('east'), `Dash; upward with ${G('south')} held`], [G('north'), 'Dash down (in air)'], [G('r2'), 'Cast; hold for more'], [G('l2'), 'Secondary cast / Cancel cleave'], ...(COLOSSUS ? [[`${G('r2')}, with the eleventh spell`, 'The Colossus: hold, then let go']] : []), [`${G('l1')} ${G('r1')}`, 'Change spell'], [`${G('dleft')} ${G('dright')}`, 'Mahoraga (ally) / Shared Burden'], [G('west'), 'Spell book'], [G('r3'), 'Lock on enemy'], [G('select'), 'Change camera view'], [`${G('select')}, held`, 'Reset the meadow'], [G('dud'), 'Limitless Blue distance / Domain size'], [G('start'), 'Pause']]).map(([a, b]) => key(a, b)).join('')}</div>`,
+      lines: [{ do: 'keycontrols', text: 'Keyboard & mouse controls' }, BACK],
     }),
     settings: () => ({
       title: 'Settings',
       lines: [
         { do: 'vol', text: 'Volume', slide: SET.sound ? SET.vol : 0, value: SET.sound ? pct(SET.vol) : 'off' },
         { do: 'sfx', text: 'Sound effects', slide: SET.sfx, value: pct(SET.sfx), off: !SET.sound || SET.vol <= 0 },
-        dev && { do: 'menus', text: 'Menu sounds', value: MENUS.find(([k]) => k === SET.menu)?.[1] ?? 'paper', off: !SET.sound },
+        dev && { do: 'menus', step: true, text: 'Menu sounds', value: MENUS.find(([k]) => k === SET.menu)?.[1] ?? 'paper', off: !SET.sound },
         music && { do: 'mus', text: 'Music', slide: SET.mus, value: pct(SET.mus), off: !SET.sound || SET.vol <= 0 },
-        music && !begun && { do: 'piece', text: 'Piece', value: music.pieces.find((p) => p.id === SET.piece)?.name ?? '', off: SET.mus <= 0 || !SET.sound || SET.vol <= 0 },
-        { do: 'view', text: 'View', value: SET.behind ? 'from behind him' : 'through his eyes' },
-        { do: 'invert3', text: 'Invert mouse (third person)', value: INVERTS[SET.invert3 | 0] ?? 'off' },
-        { do: 'invert1', text: 'Invert mouse (first person)', value: INVERTS[SET.invert1 | 0] ?? 'off' },
-        { do: 'quality', text: 'Quality', value: grade.fixed ? grade.name : GRADES.includes(SET.quality) ? SET.quality : `auto (${grade.name})`, off: grade.fixed },
-        dev && { do: 'look', text: 'Looking about', value: LOOKS[SET.look] ?? 'as made' },
-        { do: 'padkind', text: 'Controller shown as', value: KINDS.find(([k]) => k === SET.pad)?.[1] ?? KINDS[0][1] },
-        perf && { do: 'perf', text: 'Performance display', value: perf.on ? 'on (F3)' : 'off (F3)' },
+        music && !begun && { do: 'piece', step: true, text: 'Piece', value: music.pieces.find((p) => p.id === SET.piece)?.name ?? '', off: SET.mus <= 0 || !SET.sound || SET.vol <= 0 },
+        { do: 'view', step: true, text: 'View', value: SET.behind ? 'from behind him' : 'through his eyes' },
+        { do: 'invert3', step: true, text: 'Invert mouse (third person)', value: INVERTS[SET.invert3 | 0] ?? 'off' },
+        { do: 'invert1', step: true, text: 'Invert mouse (first person)', value: INVERTS[SET.invert1 | 0] ?? 'off' },
+        { do: 'quality', step: true, text: 'Quality', value: grade.fixed ? grade.name : GRADES.includes(SET.quality) ? SET.quality : `auto (${grade.name})`, off: grade.fixed },
+        dev && { do: 'look', step: true, text: 'Looking about', value: LOOKS[SET.look] ?? 'as made' },
+        { do: 'padkind', step: true, text: 'Controller shown as', value: KINDS.find(([k]) => k === SET.pad)?.[1] ?? KINDS[0][1] },
+        { do: 'padlook', step: true, text: 'Controller sensitivity', value: LOOKS[SET.padLook ?? 2] ?? 'as made' },
+        { do: 'padinvert', step: true, text: 'Controller invert', value: INVERTS[SET.padInvert | 0] ?? 'off' },
+        { do: 'rumble', step: true, text: 'Controller vibration', value: SET.rumble !== false ? 'on' : 'off' },
+        perf && { do: 'perf', text: 'Performance display', value: `${perf.on ? 'on' : 'off'} (${escapeKeyLabel(binds.shortLabel('perf'))})` },
         // (a faster card unused, or the picture drawn by a processor's own: a page of its own says so, and what is to be done)
         (cards?.unused || cards?.maybe) && { do: 'card', text: 'Graphics card', value: cards.unused ? 'the slower one is in use' : 'built-in' },
         BACK,
@@ -1902,7 +1990,7 @@ if (!capture) {
     // (in a game: stopped, or, against another player, only the mouse let go, for their page goes on)
     pause: () => ({
       title: net?.playing ? '' : 'Paused', esc: 'resume',
-      lines: [{ do: 'resume', text: 'Resume' }, { do: 'controls', text: 'Controls' }, { do: 'settings', text: 'Settings' }, boards.has(FIGHT) && { do: 'board', text: 'Leaderboard' }, !net?.playing && { do: 'follow', text: 'Follow the development' }, COFFEE && !net?.playing && { do: 'coffee', text: 'Buy me a coffee' }, { do: 'leave', text: net?.playing ? 'Leave the duel' : 'Leave to the title' }],
+      lines: [{ do: 'resume', text: 'Resume' }, { do: 'controls', text: 'Controls' }, { do: 'settings', text: 'Settings' }, boards.has(FIGHT) && { do: 'board', text: 'Leaderboard' }, !duel && { do: 'follow', text: 'Follow the development' }, COFFEE && !duel && { do: 'coffee', text: 'Buy me a coffee' }, { do: 'leave', text: net?.playing ? 'Leave the duel' : 'Leave to the title' }],
       after: yours(),
     }),
     // (the board of the one fought: boards.js)
@@ -1927,9 +2015,10 @@ if (!capture) {
   let warming = false, seekT = 0;
   const seek = document.getElementById('seek');
   const seekSay = (text, ms = 0) => { if (!seek) return; clearTimeout(seekT); seek.hidden = !text; seek.textContent = text ?? ''; seek.classList.toggle('here', ms > 0); if (ms) seekT = setTimeout(() => { seek.hidden = true; }, ms); };
-  const page = (to) => { document.body.classList.toggle('blurred', to !== 'main' && !net?.playing); document.body.classList.toggle('menued', begun); if (begun) { deaf = true; if (duel) duel.deaf = true; spells?.release(); } menu.show(to); told(); };
+  const spellsOff = () => { spells?.release(); if (book?.shown) book.drop(); wheelHeld = false; };
+  const page = (to) => { document.body.classList.toggle('blurred', to !== 'main' && !net?.playing); document.body.classList.toggle('menued', begun); if (begun) { deaf = true; if (duel) duel.deaf = true; input.clear(); spellsOff(); } menu.show(to); told(); };
   // (the menu taken off a game that goes on: the keys are the wizard's again, and nothing typed meanwhile is cast)
-  const shut = () => { menu.hide(); document.body.classList.remove('blurred', 'menued'); deaf = false; input.hush = true; if (duel) { duel.deaf = false; duel.forget(); } told(); };
+  const shut = () => { menu.hide(); document.body.classList.remove('blurred', 'menued'); deaf = false; input.clear(); input.hush = true; if (duel) { duel.deaf = false; duel.forget(); } told(); };
   // (the way in: this page with nothing chosen)
   const home = () => { const u = new URL(location.href); for (const k of ['sandbox', 'mode', 'boss', 'map', 'duel']) u.searchParams.delete(k); return u.toString(); };
   // Out of a game, back to the title. (The sandbox is a different loading of the page: it is left by loading the other.)
@@ -1944,11 +2033,14 @@ if (!capture) {
   // (the fight just won, as the page that asks what next says it: its grade, what it was made of, where it stands)
   let boardBack = 'pause';
   const wonText = () => wonSaid(boards, FIGHT, won, () => boardDrawn?.());
-  const menu = !testing ? createMenu({
+  const cycle = (index, size, by) => (Math.max(0, index) + by + size) % size;
+  menu = !testing ? createMenu({
     root: lobby, name: `<span class="logo" role="img" aria-label="${NAME}"></span>`, under: duel ? 'a duel of wizards' : 'spells, a rival, and five bosses', pages,
     hear: (what, l) => { if (l?.do !== 'menus') sound?.cue('menu', { set: SET.menu, what: what === 'choose' && ['practise', 'friend', 'quick'].includes(l?.do) ? 'start' : what }); },
-    act: (l, _page, to) => {
+    leaving: (from) => { if (from === 'controls') controlsUI.cancel(false); },
+    act: (l, _page, to = 1) => {
       const act = l.do;
+      if (controlsUI.act(l)) return;
       if (act === 'again') { if (MODE === 'rival') versusAgain(); else { foe.call = true; foe.met = false; foe.wait = 0; } won = null; }
       if (act === 'board') { boardBack = menu.page === 'after' ? 'after' : 'pause'; page('board'); return; }
       if (act === 'back' && menu.page === 'board') { page(boardBack); return; }
@@ -1965,21 +2057,38 @@ if (!capture) {
       else if (act === 'pick') pickRules(l.rules);
       else if (act === 'vol') { SET.vol = to; SET.sound = to > 0; settle(); menu.draw(); }
       else if (act === 'sfx' || act === 'mus') { SET[act] = to; settle(); menu.draw(); }
-      else if (act === 'quality') { const all = ['auto', ...GRADES.slice().reverse()]; SET.quality = all[(all.indexOf(SET.quality) + 1) % all.length]; settle(); menu.draw(); }
+      else if (act === 'quality') { const all = ['auto', ...GRADES.slice().reverse()]; SET.quality = all[cycle(all.indexOf(SET.quality), all.length, to)]; settle(); menu.draw(); }
       else if (act === 'place') goTo(CITY ? 'meadow' : VALE ? 'shibuya' : 'vale');
-      else if (act === 'menus') { const i = MENUS.findIndex(([k]) => k === SET.menu); SET.menu = MENUS[(i + 1) % MENUS.length][0]; settle(); menu.draw(); setTimeout(() => sound?.cue('menu', { what: 'choose', set: SET.menu }), 260); }
-      else if (act === 'piece') { const all = music.pieces, i = all.findIndex((p) => p.id === SET.piece); SET.piece = all[(i + 1) % all.length].id; settle(); menu.draw(); }
+      else if (act === 'menus') { const i = MENUS.findIndex(([k]) => k === SET.menu); SET.menu = MENUS[cycle(i, MENUS.length, to)][0]; settle(); menu.draw(); setTimeout(() => sound?.cue('menu', { what: 'choose', set: SET.menu }), 260); }
+      else if (act === 'piece') { const all = music.pieces, i = all.findIndex((p) => p.id === SET.piece); SET.piece = all[cycle(i, all.length, to)].id; settle(); menu.draw(); }
       else if (act === 'view') { SET.behind = !SET.behind; settle(); menu.draw(); }
-      else if (act === 'invert3' || act === 'invert1') { SET[act] = ((SET[act] | 0) + 1) % INVERTS.length; settle(); menu.draw(); }
-      else if (act === 'look') { SET.look = (SET.look + 1) % LOOK.length; settle(); menu.draw(); }
+      else if (act === 'invert3' || act === 'invert1') { SET[act] = cycle(SET[act] | 0, INVERTS.length, to); settle(); menu.draw(); }
+      else if (act === 'look') { SET.look = cycle(Number(SET.look) || 0, LOOK.length, to); settle(); menu.draw(); }
       else if (act === 'perf') { perf?.toggle(); menu.draw(); }
-      else if (act === 'padkind') { const i = KINDS.findIndex(([k]) => k === SET.pad); SET.pad = KINDS[(i + 1) % KINDS.length][0]; settle(); showDevice(); menu.draw(); }
-      else if (act === 'back') { if (!begun && (net?.state.phase === 'waiting' || net?.state.phase === 'joining')) net.leave(); else page(begun ? 'pause' : 'main'); }
+      else if (act === 'padkind') { const i = KINDS.findIndex(([k]) => k === SET.pad); SET.pad = KINDS[cycle(i, KINDS.length, to)][0]; settle(); showDevice(true); menu.draw(); }
+      else if (act === 'padlook') { SET.padLook = cycle(Number(SET.padLook ?? 2), LOOK.length, to); settle(); menu.draw(); }
+      else if (act === 'padinvert') { SET.padInvert = cycle(SET.padInvert | 0, INVERTS.length, to); settle(); menu.draw(); }
+      else if (act === 'rumble') { SET.rumble = SET.rumble === false; settle(); menu.draw(); }
+      else if (act === 'keycontrols') { waitPadRelease = true; device = 'keys'; setLastDevice('keys'); rumbleEnabled = false; showDevice(true); menu.draw(); }
+      else if (act === 'padcontrols') { waitPadRelease = true; useDevice('pad'); showDevice(true); if (begun) byPad = true; }
+      else if (act === 'back') { if (menu.page === 'card') page('settings'); else if (!begun && (net?.state.phase === 'waiting' || net?.state.phase === 'joining')) net.leave(); else page(begun ? 'pause' : 'main'); }
       else if (pages[act]) page(act);
     },
   }) : null;
+  const controlsUI = menu ? createControlsUI({ menu, hear: (what) => sound?.cue('menu', { set: SET.menu, what }) }) : null;
   boardDrawn = () => { if (menu?.shown && ['after', 'board'].includes(menu.page)) menu.draw(); };
-  showDevice();
+  const syncBinds = () => {
+    if (spells) {
+      const labels = slotLabels();
+      labels.forEach((label, slot) => spellsBar.key(slot, label));
+      spellsBar.also?.(spells.ally, binds.shortLabel('ally'));
+      spellsBar.also2?.(spells.shared, binds.shortLabel('burden'));
+      book?.setKeys(labels);
+    }
+    showDevice(true);
+  };
+  syncBinds();
+  binds.onChange(syncBinds);
   // (what the menu shows follows what is going on with the other player)
   const draw = () => {
     if (!menu || !titled) return;
@@ -2037,49 +2146,109 @@ if (!capture) {
   });
   // (while it is played, the keys are the game's, not the browser's: on a French keyboard the 4 is an apostrophe, and
   // Firefox opens its quick find on one, which takes the focus and the mouse, and the game paused itself)
-  addEventListener('keydown', (e) => { if (begun && !paused && !menu?.shown && (/^(Digit|Numpad)/.test(e.code) || ['Quote', 'Slash', 'Backquote', 'Tab', 'Space', 'Backslash', 'Minus', 'Equal'].includes(e.code))) e.preventDefault(); }, { capture: true });
   addEventListener('keydown', (e) => {
+    if (begun && !paused && !menu?.shown && (binds.boundKeyboardCodes().has(e.code) || /^Arrow/.test(e.code) || e.code === 'AltRight')) e.preventDefault();
+  }, { capture: true });
+  const shortcut = (code, e) => {
+    if (e.repeat || controlsUI?.listening) return false;
+    if (binds.matches('mute', code) && ((begun && !paused && !menu?.shown) || menu?.page === 'settings')) {
+      SET.sound = !SET.sound;
+      settle(false);
+      if (menu?.shown) menu.draw();
+      return true;
+    }
+    if (binds.matches('perf', code) && perf) {
+      perf.toggle();
+      if (menu?.page === 'settings') menu.draw();
+      return true;
+    }
+    if (menu?.shown) {
+      if (!begun || !binds.matches('pause', code)) return false;
+      lockMouse();
+      if (paused) setPaused(false); else if (net?.playing) shut();
+      return true;
+    }
+    if (!begun || paused) return false;
+    if (binds.matches('pause', code) || code === 'Escape') {
+      if (net?.playing) { document.exitPointerLock?.(); if (menu) page('pause'); }
+      else setPaused(true);
+      return true;
+    }
+    if (binds.matches('hint', code)) hint.classList.toggle('off');
+    else if (binds.matches('view', code) && me) third = !third;
+    else if (binds.matches('reset', code) && spells) resetMeadow();
+    else if (binds.matches('dummy', code) && life && rival && MODE !== 'rival') { rival.dummy = !rival.dummy; life.dummy = rival.dummy; }
+    else if (binds.matches('rival', code) && rival && document.pointerLockElement && MODE !== 'rival') rival.toggle();
+    else return false;
+    return true;
+  };
+  addEventListener('keydown', (e) => {
+    if (controlsUI?.listening) return;
+    waitPadRelease = false;
     useDevice('keys');
-    if (e.code === 'KeyH') hint.classList.toggle('off');
-    if (!begun) { if (titleOn) { if (menu.key(e)) e.preventDefault(); } else if (!['F11', 'F12'].includes(e.code) && !e.ctrlKey && !e.metaKey && !e.altKey) start(false); return; }
-    // (a menu over the game takes the keys; P carries on as it stopped)
-    if (menu?.shown) { if (e.code === 'KeyP' && !e.repeat) { if (paused) setPaused(false); else if (net?.playing) shut(); } else if (menu.key(e)) e.preventDefault(); return; }
-    // (P stops the game; against another player nothing can stop, and it only lets the mouse go and lays the menu over the fight)
-    if (e.code === 'KeyP' && !e.repeat) { if (net?.playing) { document.exitPointerLock?.(); if (menu) page('pause'); } else setPaused(!paused); }
-    if (e.code === 'KeyV' && me) third = !third;
-    if (e.code === 'KeyR' && !e.repeat && spells && begun && !paused) resetMeadow();
-    // (which rules: against the game's own rival, anyone's keys; against a player, the room's maker's)
+    if (shortcut(e.code, e)) { e.preventDefault(); return; }
+    if (menu?.shown) { if (menu.key(e)) e.preventDefault(); return; }
+    if (!begun) { if (!titleOn && !['F11', 'F12'].includes(e.code) && !e.ctrlKey && !e.metaKey && !e.altKey) start(false); return; }
     if (dev && duel && KEYS[e.code] && !e.repeat && (!net.playing || net.state.maker)) pickRules(KEYS[e.code]);
   });
-  addEventListener('mousedown', () => { if (touch?.recent()) return; useDevice('keys'); if (!begun) { if (!titleOn) start(false); } else if (paused) { if (!menu) { lockMouse(); setPaused(false); } } else if (!locked && !menu?.shown && !testing) lockMouse(); });
+  dom.addEventListener('mousedown', (e) => {
+    if (document.pointerLockElement !== dom || !shortcut(`Mouse${e.button}`, e)) return;
+    e.preventDefault();
+    e.stopPropagation();
+  });
+  addEventListener('mousedown', (e) => {
+    if (!menu?.shown || !binds.matches('pause', `Mouse${e.button}`)) return;
+    if (e.button === 0 && e.target.closest?.('button, .up, #lang')) return;
+    if (shortcut(`Mouse${e.button}`, e)) e.preventDefault();
+  });
+  addEventListener('mousedown', (e) => { if (touch?.recent() || controlsUI?.listening) return; waitPadRelease = false; useDevice('keys'); if (e.button !== 0) return; if (!begun) { if (!titleOn) start(false); } else if (paused) { if (!menu) { lockMouse(); setPaused(false); } } else if (!locked && !menu?.shown && !testing) lockMouse(); });
   // A pad, looked at every frame, even while the game is stopped: any of its buttons says it is what is in hand; in a
   // menu its d-pad or left stick moves, its bottom button chooses and its right one goes back; and Start stops the
   // game and starts it again (against another player, lays the menu over the fight and takes it off).
-  const was = { start: false, south: false, east: false, way: 0, since: 0, last: performance.now() };
+  onGameplayPad = () => {
+    if (device === 'pad' || waitPadRelease || controlsUI?.listening) return;
+    const p = padNow();
+    if (p) padKind = kindOf(p.id);
+    useDevice('pad');
+    if (begun) byPad = true;
+  };
+  const padMenu = createPadMenu({
+    menu, root: lobby,
+    onUse: (pad) => {
+      if (waitPadRelease) return false;
+      const nextKind = kindOf(pad.id);
+      const changed = nextKind !== padKind;
+      padKind = nextKind;
+      if (menu?.shown && menu.page === 'controls' && device === 'keys') return false;
+      const switchedOnControls = menu?.shown && menu.page === 'controls' && device !== 'pad';
+      useDevice('pad');
+      if (changed) showDevice(true);
+      if (begun) byPad = true;
+      return switchedOnControls;
+    },
+    onCancelListening: () => { waitPadRelease = true; controlsUI?.cancel(true); },
+    canStart: () => begun && (!menu?.shown || paused || Boolean(net?.playing)),
+    onStart: (inMenu) => {
+      if (inMenu) { if (paused) setPaused(false); else if (net?.playing) shut(); }
+      else { byPad = true; if (net?.playing) page('pause'); else setPaused(true); }
+    },
+  });
   const padWatch = () => {
     const pad = testing || q.has('nopad') ? null : padNow();
-    const now = performance.now(), dt = (now - was.last) / 1000; was.last = now;
-    const down = (i) => Boolean(pad?.buttons[i]?.pressed);
-    const any = Boolean(pad?.buttons.some((b, i) => i !== 16 && (b.pressed || b.value > 0.4))), tilt = pad ? Math.max(...pad.axes.slice(0, 4).map(Math.abs)) : 0;
-    if (pad && (any || tilt > 0.5)) { padKind = kindOf(pad.id); useDevice('pad'); if (begun) byPad = true; }
-    if (any && !begun && !titleOn) start(true);
-    const startDown = down(9), south = down(0), east = down(1);
-    if (menu?.shown) {
-      // (held, a way goes on being stepped: after a moment, and then quickly)
-      const ay = pad?.axes[1] ?? 0, way = down(12) || ay < -0.6 ? -1 : down(13) || ay > 0.6 ? 1 : 0;
-      if (way !== was.way) { was.since = 0; if (way) menu.key({ code: way < 0 ? 'ArrowUp' : 'ArrowDown' }); }
-      else if (way) { was.since += dt; if (was.since > 0.42) { was.since -= 0.13; menu.key({ code: way < 0 ? 'ArrowUp' : 'ArrowDown' }); } }
-      was.way = way;
-      // (left and right: a measure a tenth down or up)
-      { const ax = pad?.axes[0] ?? 0, side = down(14) || ax < -0.6 ? -1 : down(15) || ax > 0.6 ? 1 : 0; if (side !== (was.side ?? 0)) { was.side = side; if (side) menu.key({ code: side < 0 ? 'ArrowLeft' : 'ArrowRight' }); } }
-      if (south && !was.south) menu.key({ code: 'Enter' });
-      else if (east && !was.east) menu.key({ code: 'Escape' });
-      else if (startDown && !was.start && begun) { if (paused) setPaused(false); else if (net?.playing) shut(); }
-    } else if (begun && startDown && !was.start) { byPad = true; if (net?.playing) page('pause'); else setPaused(true); }
-    was.start = startDown; was.south = south; was.east = east;
+    if (pad) {
+      const { any, tilt } = padActive(pad);
+      if (waitPadRelease && !any && tilt < 0.35) waitPadRelease = false;
+      if (!waitPadRelease && !controlsUI?.listening && any && !begun && !titleOn) start(true);
+    }
+    padMenu.step(pad, { listening: Boolean(controlsUI?.listening), inMenu: Boolean(menu?.shown) });
     requestAnimationFrame(padWatch);
   };
   requestAnimationFrame(padWatch);
+  addEventListener('gamepaddisconnected', () => {
+    if (testing || q.has('nopad') || device !== 'pad') return;
+    padCast = false; spells?.release(); input.clear();
+    if (begun && !paused && !net?.playing) setPaused(true);
+  });
   // A phone: a finger on the screen says the screen is what is in hand (touch.js) and begins the game as a click does;
   // the eye is then held on a foe by itself (lockon.js); its pause is a button; and held on its end, the game waits.
   // Each spell carried is a button of its own there, taken in hand and cast by the one touch; the Domain's choice is its own buttons.
@@ -2096,6 +2265,13 @@ if (!capture) {
   }
   // (with a pad plugged in, they are told it can begin the game too)
   addEventListener('gamepadconnected', () => { if (!testing) begin.textContent = 'Click, or press any button, to begin'; });
+  if (!testing && !q.has('nopad')) {
+    const p0 = padNow();
+    if (p0) {
+      if (begin) begin.textContent = 'Click, or press any button, to begin';
+      if (lastDevice() === 'pad') { padKind = kindOf(p0.id); useDevice('pad'); byPad = true; }
+    }
+  }
   // Patch may ask for less to be drawn on a PC that struggles: it lowers the pixel ratio the page sees, so the view is fitted again
   window.patch?.addEventListener?.('qualitychange', () => { renderer.setPixelRatio(pixelRatio()); fitView(); });
   // ready: the bar is full, and they are asked to begin
@@ -2119,7 +2295,7 @@ if (!capture) {
   // not into the ring's edge.)
   if (testing && duel) {
     const walk = new Set(); let idle = 0, from = null;
-    addEventListener('keydown', (e) => { if (['KeyW', 'ArrowUp'].includes(e.code)) walk.add(e.code); });
+    addEventListener('keydown', (e) => { if (!deaf && binds.matches('forward', e.code)) walk.add(e.code); });
     addEventListener('keyup', (e) => walk.delete(e.code));
     setInterval(() => {
       if (!begun || duel.game.phase !== 'fight') { from = null; idle = 0; return; }

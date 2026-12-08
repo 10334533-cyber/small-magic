@@ -173,7 +173,7 @@ export function boardPage(boards, boss, name, draw) {
   else if (v === undefined) text = '<p class="small">Reading the board…</p>';
   else if (v === null) text = '<p class="small">The board could not be read just now</p>';
   else if (!v.rows.length) text = '<p class="small">No one has won this fight on Patch yet</p>';
-  else text = `<div class="board">${head}${v.rows.map(cells).join('')}${v.mine && !v.rows.some((r) => r.me) ? gap + cells(v.mine) : ''}</div><p class="small">${v.total === 1 ? '1 player has won this fight' : `${v.total} players have won this fight`}</p>`;
+  else text = `<div class="board-wrap"><div class="board">${head}${v.rows.map(cells).join('')}${v.mine && !v.rows.some((r) => r.me) ? gap + cells(v.mine) : ''}</div></div><p class="small">${v.total === 1 ? '1 player has won this fight' : `${v.total} players have won this fight`}</p>`;
   if (best) text += `<p>Your best: ${best.score} (${best.grade}) · ${clock(best.time)}${v?.mine ? ` · #${v.mine.rank} of ${v.total} players` : ''}</p>`;
   text += `<p class="small">Score out of 1000 · 200 for the win · up to 400 for life kept · up to 400 for speed${boss === 'mahoraga' ? '' : ' · half of both with Mahoraga at your side'}</p>`;
   const guest = boards.on && boards.best(boss) && v && !v.signedIn;

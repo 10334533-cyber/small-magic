@@ -10,6 +10,8 @@
 // tools, as ?nopad, ?nosound, ?nomusic and ?asleep are theirs too), ?patch-test (Patch's own test), ?nowizard, ?shot.
 import './i18n.js';
 import { createMenu } from './menu.js';
+import { binds, createControlsUI } from './binds.js';
+import { KINDS, createPadMenu, glyph, kindOf, lastDevice, padActive, padNow, setLastDevice } from './pads.js';
 import { COFFEE, CREDITS, NAME, coffeePage, copyLink, followPage, lagPage } from './about.js';
 import { createBoards, boardLine, boardPage } from './boards.js';
 
@@ -76,11 +78,17 @@ function tips() {
 function ask() {
   return new Promise((done) => {
     const root = document.getElementById('launch');
-    const last = kept('small-magic.last', {}), SET = { sound: true, music: true, vol: 1, sfx: 0.7, mus: 0.8, behind: true, quality: 'auto', ...kept('small-magic.settings', {}) };
+    const last = kept('small-magic.last', {}), SET = { sound: true, music: true, vol: 1, sfx: 0.7, mus: 0.8, behind: true, quality: 'auto', pad: 'auto', padLook: 2, padInvert: 0, rumble: true, ...kept('small-magic.settings', {}) };
     // (how loud, as the game's own Settings have it: all of it, what is done and struck, the music; main.js)
     if (SET.music === false && kept('small-magic.settings', {}).mus === undefined) SET.mus = 0;
     SET.music = true; for (const k of ['vol', 'sfx', 'mus']) SET[k] = Math.max(0, Math.min(1, Number(SET[k]) || 0));
+    SET.rumble = SET.rumble !== false;
     const pct = (v) => `${Math.round(Math.max(0, Math.min(1, v)) * 100)}%`;
+    const LOOKS = ['slow', 'gentle', 'as made', 'quick', 'fast'], INVERTS = ['off', 'up / down', 'left / right', 'both'];
+    const pad0 = padNow();
+    let padKind = pad0 ? kindOf(pad0.id) : 'xbox', device = lastDevice() === 'pad' && pad0 ? 'pad' : 'keys', waitPadRelease = false;
+    const kind = () => (SET.pad === 'ps' || SET.pad === 'xbox' || SET.pad === 'switch' ? SET.pad : padKind);
+    const G = (b) => glyph(kind(), b);
     let map0 = last.map; try { map0 ??= localStorage.getItem('small-magic.map'); } catch { /* nothing kept */ }
     let mode = null, boss = null, copied = null;
     const BACK = { do: 'back', text: 'Back' };
@@ -95,6 +103,7 @@ function ask() {
           { do: 'rival', text: 'Rival', value: 'a sorcerer with your spells' + boardLine(boards, 'rival', drawn) },
           { do: 'sandbox', text: 'Sandbox', value: 'a target dummy and every spell' },
           { do: 'settings', text: 'Settings' },
+          { do: 'controls', text: 'Controls' },
           { do: 'lag', text: 'How to fix lag' },
           { do: 'credits', text: 'Credits' },
           { do: 'follow', text: 'Follow the development' },
@@ -109,16 +118,33 @@ function ask() {
         title: mode === 'boss' ? BOSSES.find(([k]) => k === boss)?.[1] ?? '' : mode === 'rival' ? 'Rival' : 'Sandbox', text: '<p>Choose a map</p>',
         lines: [...PLACES.map(([k, text, value]) => ({ do: 'go', place: k, text, value, on: k === (map0 ?? 'meadow') })), BACK],
       }),
+      controls: () => device !== 'pad' ? controlsUI.page(Boolean(padNow())) : ({
+        title: 'Controls',
+        text: `<div class="keys">${[
+          [G('ls'), 'Move'], [G('rs'), 'Look / Sweep brush / Flick target'], [G('l3'), 'Sprint'],
+          [G('south'), 'Jump; hold to fly'], [G('east'), `Dash; upward with ${G('south')} held`], [G('north'), 'Dash down (in air)'],
+          [G('r2'), 'Cast; hold for more'], [G('l2'), 'Secondary cast / Cancel cleave'],
+          [`${G('l1')} ${G('r1')}`, 'Change spell'], [`${G('dleft')} ${G('dright')}`, 'Mahoraga (ally) / Shared Burden'],
+          [G('west'), 'Spell book'], [G('r3'), 'Lock on enemy'], [G('select'), 'Change camera view'],
+          [`${G('select')}, held`, 'Reset the meadow'], [G('dud'), 'Limitless Blue distance / Domain size'],
+          [G('start'), 'Pause'],
+        ].map(([k, v]) => `<i>${k}</i><span>${v}</span>`).join('')}</div>`,
+        lines: [{ do: 'keycontrols', text: 'Keyboard & mouse controls' }, BACK],
+      }),
       settings: () => ({
-        title: 'Settings', after: '<p class="small">Controls and more settings are in the pause menu, in game: P or Esc</p>',
+        title: 'Settings',
         lines: [
           { do: 'vol', text: 'Volume', slide: SET.sound ? SET.vol : 0, value: SET.sound ? pct(SET.vol) : 'off' },
           { do: 'sfx', text: 'Sound effects', slide: SET.sfx, value: pct(SET.sfx), off: !SET.sound || SET.vol <= 0 },
           { do: 'mus', text: 'Music', slide: SET.mus, value: pct(SET.mus), off: !SET.sound || SET.vol <= 0 },
-          { do: 'view', text: 'View', value: SET.behind ? 'from behind him' : 'through his eyes' },
-          { do: 'invert3', text: 'Invert mouse (third person)', value: ['off', 'up / down', 'left / right', 'both'][SET.invert3 | 0] ?? 'off' },
-          { do: 'invert1', text: 'Invert mouse (first person)', value: ['off', 'up / down', 'left / right', 'both'][SET.invert1 | 0] ?? 'off' },
-          { do: 'quality', text: 'Quality', value: GRADES.includes(SET.quality) ? SET.quality : 'auto' },
+          { do: 'view', step: true, text: 'View', value: SET.behind ? 'from behind him' : 'through his eyes' },
+          { do: 'invert3', step: true, text: 'Invert mouse (third person)', value: ['off', 'up / down', 'left / right', 'both'][SET.invert3 | 0] ?? 'off' },
+          { do: 'invert1', step: true, text: 'Invert mouse (first person)', value: ['off', 'up / down', 'left / right', 'both'][SET.invert1 | 0] ?? 'off' },
+          { do: 'quality', step: true, text: 'Quality', value: GRADES.includes(SET.quality) ? SET.quality : 'auto' },
+          { do: 'padkind', step: true, text: 'Controller shown as', value: KINDS.find(([k]) => k === SET.pad)?.[1] ?? KINDS[0][1] },
+          { do: 'padlook', step: true, text: 'Controller sensitivity', value: LOOKS[SET.padLook] ?? 'as made' },
+          { do: 'padinvert', step: true, text: 'Controller invert', value: INVERTS[SET.padInvert | 0] ?? 'off' },
+          { do: 'rumble', step: true, text: 'Controller vibration', value: SET.rumble !== false ? 'on' : 'off' },
           BACK,
         ],
       }),
@@ -133,16 +159,28 @@ function ask() {
     const make = (k) => { if (k && !arts[k]) { const e = arts[k] = document.createElement('div'); e.className = 'art'; e.style.backgroundImage = `url(ui/boss-${k}.webp)`; art.after(e); void e.offsetWidth; } };
     const show = (k) => { make(k); for (const key in arts) arts[key].classList.toggle('on', key === k); };
     const end = (what, say) => {
-      removeEventListener('keydown', onKey, true); cancelAnimationFrame(raf);
+      setLastDevice(device);
+      removeEventListener('keydown', onKey, true); root.removeEventListener('pointerdown', onPtr, true); cancelAnimationFrame(raf);
+      unbind();
       menu.hide(); document.body.classList.remove('launching');
       if (loading && say) loading.textContent = say;
       done(what);
     };
+    const updateFoot = () => {
+      menu.foot(device === 'pad' ? `${G('dpad')} moves &middot; ${G('south')} chooses &middot; ${G('east')} goes back` : 'Arrows move &middot; Enter chooses &middot; Esc goes back');
+    };
+    const useDevice = (d) => {
+      if (d === device) return;
+      device = d; setLastDevice(d); updateFoot();
+      if (menu.page === 'controls') menu.draw();
+    };
     const menu = createMenu({
       root, name: `<span class="logo" role="img" aria-label="${NAME}"></span>`, under: 'spells, a rival, and five bosses', pages,
+      leaving: (page) => { if (page === 'controls') controlsUI.cancel(false); },
       marked: (l, page) => { if (!title) return; if (page === 'boss') for (const [k] of BOSSES) make(k); show(page === 'boss' ? l?.foe ?? null : page === 'where' && mode === 'boss' ? boss : null); },
-      act: (l, page, to) => {
+      act: (l, page, to = 1) => {
         const a = l.do;
+        if (controlsUI.act(l)) return;
         if (a === 'rival' || a === 'sandbox') { mode = a === 'rival' ? 'rival' : 'dummy'; boss = null; menu.show('where'); }
         else if (a === 'foe') { mode = 'boss'; boss = l.foe; menu.show('where'); }
         else if (a === 'go') {
@@ -154,8 +192,14 @@ function ask() {
         } else if (a === 'vol') { SET.vol = to; SET.sound = to > 0; set(); menu.draw(); }
         else if (a === 'sfx' || a === 'mus') { SET[a] = to; set(); menu.draw(); }
         else if (a === 'view') { SET.behind = !SET.behind; set(); menu.draw(); }
-        else if (a === 'invert3' || a === 'invert1') { SET[a] = ((SET[a] | 0) + 1) % 4; set(); menu.draw(); }
-        else if (a === 'quality') { SET.quality = GRADES[(Math.max(0, GRADES.indexOf(SET.quality)) + 1) % GRADES.length]; set(); menu.draw(); }
+        else if (a === 'invert3' || a === 'invert1') { SET[a] = ((SET[a] | 0) + to + 4) % 4; set(); menu.draw(); }
+        else if (a === 'quality') { SET.quality = GRADES[(Math.max(0, GRADES.indexOf(SET.quality)) + to + GRADES.length) % GRADES.length]; set(); menu.draw(); }
+        else if (a === 'padkind') { SET.pad = KINDS[(Math.max(0, KINDS.findIndex(([k]) => k === SET.pad)) + to + KINDS.length) % KINDS.length][0]; set(); updateFoot(); menu.draw(); }
+        else if (a === 'padlook') { SET.padLook = ((SET.padLook ?? 2) + to + LOOKS.length) % LOOKS.length; set(); menu.draw(); }
+        else if (a === 'padinvert') { SET.padInvert = ((SET.padInvert | 0) + to + INVERTS.length) % INVERTS.length; set(); menu.draw(); }
+        else if (a === 'rumble') { SET.rumble = SET.rumble === false; set(); menu.draw(); }
+        else if (a === 'keycontrols') { waitPadRelease = true; device = 'keys'; setLastDevice('keys'); updateFoot(); menu.draw(); }
+        else if (a === 'padcontrols') { waitPadRelease = true; device = 'pad'; setLastDevice('pad'); updateFoot(); menu.draw(); }
         else if (a === 'copylink') copyLink(l.link, (u) => { copied = u; menu.draw(); });
         else if (a === 'board') { board = l.boss; menu.show('board'); }
         else if (a === 'signin') boards.post(l.boss ?? board, true, drawn).then(drawn);
@@ -163,18 +207,38 @@ function ask() {
         else if (pages[a]) menu.show(a);
       },
     });
-    const onKey = (e) => { if (!e.ctrlKey && !e.metaKey && !e.altKey && menu.key(e)) e.preventDefault(); };
+    const controlsUI = createControlsUI({ menu });
+    const unbind = binds.onChange(() => { if (menu.page === 'controls' && !controlsUI.listening) menu.draw(); });
+    const onPtr = (e) => { if (!controlsUI.listening && e.pointerType === 'mouse') { waitPadRelease = false; useDevice('keys'); } };
+    const onKey = (e) => { if (!controlsUI.listening) { waitPadRelease = false; useDevice('keys'); } if (!e.ctrlKey && !e.metaKey && !e.altKey && menu.key(e)) e.preventDefault(); };
     addEventListener('keydown', onKey, true);
-    // (a pad: its cross or left stick moves, its lower button chooses, the one to its right goes back)
-    let raf = 0, was = {};
+    root.addEventListener('pointerdown', onPtr, true);
+    const padMenu = createPadMenu({
+      menu, root,
+      onUse: (p) => {
+        if (waitPadRelease) return false;
+        const nextKind = kindOf(p.id);
+        const changed = nextKind !== padKind;
+        padKind = nextKind;
+        if (menu.shown && menu.page === 'controls' && device === 'keys') return false;
+        if (device !== 'pad') { useDevice('pad'); return menu.page === 'controls'; }
+        if (changed) { updateFoot(); if (menu.page === 'controls') menu.draw(); }
+        return false;
+      },
+      onCancelListening: () => { waitPadRelease = true; controlsUI.cancel(true); },
+    });
+    let raf = 0;
     const pad = () => {
       raf = requestAnimationFrame(pad);
-      const p = [...(navigator.getGamepads?.() ?? [])].find(Boolean); if (!p) return;
-      const y = p.axes[1] ?? 0, x = p.axes[0] ?? 0, now = { ArrowUp: p.buttons[12]?.pressed || y < -0.6, ArrowDown: p.buttons[13]?.pressed || y > 0.6, ArrowLeft: p.buttons[14]?.pressed || x < -0.6, ArrowRight: p.buttons[15]?.pressed || x > 0.6, Enter: p.buttons[0]?.pressed, Escape: p.buttons[1]?.pressed };
-      for (const code in now) if (now[code] && !was[code]) menu.key({ code, repeat: false });
-      was = now;
+      const p = padNow();
+      if (waitPadRelease) {
+        const st = padActive(p);
+        if (!st.any && st.tilt < 0.35) waitPadRelease = false;
+      }
+      padMenu.step(p, { listening: controlsUI.listening, inMenu: menu.shown });
     };
     raf = requestAnimationFrame(pad);
+    updateFoot();
     menu.show('main');
   });
 }

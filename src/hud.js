@@ -134,7 +134,7 @@ export function medallion(s, i, art = 'ui/', key = i < 9 ? i + 1 : i === 9 ? 0 :
   img.addEventListener('error', () => img.remove());
   // (a spell with no painted medallion of its own: the drawn one; its number's picture is another's, and not asked for)
   if (s.art !== false) { img.src = `${art}${s.art ?? i + 1}.webp`; it.appendChild(img); }
-  const bead = document.createElement('i'); bead.textContent = key; it.appendChild(bead);
+  const bead = document.createElement('i'); bead.dataset.keep = ''; bead.textContent = key; it.appendChild(bead);
   return it;
 }
 
@@ -143,6 +143,11 @@ export function spellBar(box, spells, art = 'ui/') {
   if (!box) return { select() {}, charge() {} };
   box.innerHTML = '';
   const row = document.createElement('div'); row.className = 'row'; box.appendChild(row);
+  const foot = box.id === 'spells', hand = null;
+  let shL = null, shR = null;
+  if (foot) {
+    shL = document.createElement('span'); shL.className = 'sh sh-l'; shL.hidden = true; row.appendChild(shL);
+  }
   const name = document.createElement('div'); name.className = 'name'; box.appendChild(name);
   const tipEl = document.createElement('div'); tipEl.className = 'tip';
   // (what the spell in hand does, said plainly: shown as it is taken in hand, and gone again after a while)
@@ -153,7 +158,6 @@ export function spellBar(box, spells, art = 'ui/') {
   // minecraft". What is written of the one in hand stands beside the row, on its right. They were a wheel at the foot
   // on the right, the one in hand large at its heart (`hand`, made no more). The melee's bar and the stand's are rows
   // at the head of the view, and theirs under them.)
-  const foot = box.id === 'spells', hand = null;
   if (foot) { const side = document.createElement('div'); side.className = 'side'; box.appendChild(side); side.appendChild(how); side.appendChild(tipEl); }
   else { box.appendChild(tipEl); box.appendChild(how); }
   const items = spells.map((s, i) => {
@@ -163,6 +167,9 @@ export function spellBar(box, spells, art = 'ui/') {
     row.appendChild(it);
     return it;
   });
+  if (foot) {
+    shR = document.createElement('span'); shR.className = 'sh sh-r'; shR.hidden = true; row.appendChild(shR);
+  }
   let now = -1, told = 0;
   // (which are carried, and on which keys: until it is said, all of them, in their order. One in hand that is on no
   // key is shown after the rest, for as long as it is in hand.)
@@ -187,6 +194,10 @@ export function spellBar(box, spells, art = 'ui/') {
     also(i, key = '') { if (i === also && key === alsoKey) return; also = i; alsoKey = key; lay(); },
     /** And one more after that one, with its key. */
     also2(i, key = '') { if (i === also2 && key === alsoKey2) return; also2 = i; alsoKey2 = key; lay(); },
+    shoulders(leftHtml = '', rightHtml = '') {
+      if (shL) { shL.innerHTML = leftHtml; shL.hidden = !leftHtml; }
+      if (shR) { shR.innerHTML = rightHtml; shR.hidden = !rightHtml; }
+    },
     /** A spell that goes on while another is in hand (his wheel, carried): its medallion lit for as long, whichever is in hand. */
     lit(i, on) { const it = items[i]; if (!it || Boolean(it.lit) === Boolean(on)) return; it.lit = Boolean(on); it.style.filter = on ? 'drop-shadow(0 0 0.9vh #ffe2a0) brightness(1.25)' : ''; },
     /** What each has yet to wait: [left, of] for each. */

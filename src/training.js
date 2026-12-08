@@ -13,6 +13,7 @@ export function createTraining({ rival, parent = document.body }) {
     #training { position: fixed; right: 24px; top: 140px; z-index: 30; width: 260px; padding: 14px 16px 12px; border-radius: 14px;
       background: rgba(17, 12, 34, .82); border: 1px solid #f1d9a466; box-shadow: 0 4px 18px #0009; color: #f6ead0;
       font: 600 12px/1.3 Georgia, serif; letter-spacing: .06em; pointer-events: auto; }
+    body.menued #training, body.shot #training { display: none; }
     #training h3 { margin: 0 0 10px; font-size: 13px; letter-spacing: .2em; text-transform: uppercase; }
     #training .row { margin: 0 0 10px; }
     #training .lbl { opacity: .75; margin-bottom: 5px; text-transform: uppercase; font-size: 10px; letter-spacing: .16em; }

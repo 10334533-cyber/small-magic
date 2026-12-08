@@ -49,15 +49,21 @@
       /* the way in (launch.js): the same menu, over the cover's painting, before anything is loaded; the cover's own name and loading wait under it */
       #launch { z-index: 7; }
       body.launching #front { visibility: hidden; }
+      body.launching #hint, body.launching #aim, body.launching #spells, body.launching #mylife { display: none; }
       :is(#lobby, #launch).gone { opacity: 0; pointer-events: none; }
       :is(#lobby, #launch)::before { content: ''; position: absolute; inset: 0; pointer-events: none; background: linear-gradient(90deg, rgba(10, 7, 22, 0.86) 0, rgba(10, 7, 22, 0.66) 22%, rgba(10, 7, 22, 0.22) 42%, rgba(10, 7, 22, 0) 58%), linear-gradient(0deg, rgba(10, 7, 22, 0.5), rgba(10, 7, 22, 0) 32%), linear-gradient(180deg, rgba(10, 7, 22, 0.35), rgba(10, 7, 22, 0) 22%); }
-      :is(#lobby, #launch) .col { position: absolute; left: 9vh; top: 13vh; width: min(78vh, 84vw); }
+      :is(#lobby, #launch) .col { position: absolute; left: 9vh; top: 10vh; bottom: 9.5vh; width: min(82vh, calc(100vw - 14vh)); display: flex; flex-direction: column; }
+      :is(#lobby, #launch) :is(h1, .under, .page, .head) { flex: none; }
+      :is(#lobby, #launch) .head { display: flex; align-items: center; gap: 2.4vh; flex-wrap: nowrap; min-width: 0; }
       :is(#lobby, #launch) h1 { margin: 0; font-size: 0; line-height: 0; }
       :is(#lobby, #launch) .under { margin: 1.5vh 0 0 0.6vh; font-size: 2.2vh; font-style: italic; letter-spacing: 0.07em; color: #f1d9a4; opacity: 0.85; text-shadow: 0 0.2vh 1.2vh rgba(10, 7, 22, 0.9); }
       :is(#lobby, #launch) .page { margin: 1.3vh 0 0 0.7vh; height: 2.2vh; font-size: 1.7vh; letter-spacing: 0.36em; text-transform: uppercase; color: #f1d9a4; opacity: 0.75; }
-      :is(#lobby, #launch) .body { margin-top: 4.4vh; }
+      :is(#lobby, #launch) .body { flex: 1; min-height: 0; margin-top: 4.4vh; overflow-y: auto; overflow-x: hidden; padding-right: 1.5vh; padding-bottom: 2vh; scrollbar-width: thin; scrollbar-color: rgba(241, 217, 164, 0.42) transparent; }
+      :is(#lobby, #launch) .body::-webkit-scrollbar { width: 0.6vh; }
+      :is(#lobby, #launch) .body::-webkit-scrollbar-track { background: transparent; }
+      :is(#lobby, #launch) .body::-webkit-scrollbar-thumb { background: rgba(241, 217, 164, 0.42); border-radius: 99px; }
       :is(#lobby, #launch) .list { display: flex; flex-direction: column; align-items: flex-start; gap: 0.35vh; }
-      :is(#lobby, #launch) button { all: unset; position: relative; cursor: pointer; padding: 0.85vh 2vh 0.85vh 4.4vh; font-size: 3vh; letter-spacing: 0.1em; color: #f6ead0; opacity: 0.74; text-shadow: 0 0.2vh 1.3vh rgba(10, 7, 22, 0.85); transition: opacity 0.14s, transform 0.16s cubic-bezier(0.2, 0.7, 0.2, 1), color 0.14s; }
+      :is(#lobby, #launch) button { all: unset; position: relative; cursor: pointer; max-width: 100%; box-sizing: border-box; text-align: left; overflow-wrap: anywhere; padding: 0.85vh 2vh 0.85vh 4.4vh; font-size: 3vh; letter-spacing: 0.1em; color: #f6ead0; opacity: 0.74; text-shadow: 0 0.2vh 1.3vh rgba(10, 7, 22, 0.85); transition: opacity 0.14s, transform 0.16s cubic-bezier(0.2, 0.7, 0.2, 1), color 0.14s; }
       :is(#lobby, #launch) button::before { content: ''; position: absolute; left: 1.2vh; top: 50%; width: 1.15vh; height: 1.15vh; margin-top: -0.58vh; transform: rotate(45deg) scale(0); background: #ffe2a0; box-shadow: 0 0 1.6vh 0.35vh rgba(255, 200, 110, 0.8); transition: transform 0.2s cubic-bezier(0.2, 0.7, 0.2, 1.5); }
       :is(#lobby, #launch) button.at { opacity: 1; color: #fff6dc; transform: translateX(0.7vh); }
       :is(#lobby, #launch) button.at::before { transform: rotate(45deg) scale(1); }
@@ -69,19 +75,28 @@
       :is(#lobby, #launch) button[disabled] .slide { cursor: default; }
       /* (a list of ten lines or more is set a little closer, so that its last line stands clear of what is written at the menu's foot) */
       :is(#lobby, #launch) .list:has(> button:nth-child(10)) button { padding-top: 0.55vh; padding-bottom: 0.55vh; }
-      :is(#lobby, #launch) p { margin: 0 0 1.3vh 4.4vh; max-width: 62vh; font-size: 2.1vh; line-height: 1.5; letter-spacing: 0.05em; opacity: 0.9; text-shadow: 0 0.2vh 1.2vh rgba(10, 7, 22, 0.9); }
+      :is(#lobby, #launch) p { margin: 0 0 1.3vh 4.4vh; max-width: 62vh; overflow-wrap: anywhere; font-size: 2.1vh; line-height: 1.5; letter-spacing: 0.05em; opacity: 0.9; text-shadow: 0 0.2vh 1.2vh rgba(10, 7, 22, 0.9); }
       :is(#lobby, #launch) p.small { font-size: 1.75vh; font-style: italic; opacity: 0.7; }
       :is(#lobby, #launch) p.link { font-size: 1.6vh; letter-spacing: 0.03em; opacity: 0.7; user-select: all; }
       :is(#lobby, #launch) p b { font-weight: normal; color: #f4dca6; }
       :is(#lobby, #launch) .list + p { margin-top: 2.4vh; }
-      :is(#lobby, #launch) .keys { display: grid; grid-template-columns: max-content max-content; gap: 0.9vh 3.4vh; margin: 0 0 3vh 4.4vh; font-size: 2vh; letter-spacing: 0.04em; text-shadow: 0 0.2vh 1.2vh rgba(10, 7, 22, 0.9); }
+      :is(#lobby, #launch) .sect { margin: 2vh 0 0.6vh 4.4vh; color: #f1d9a4; font-size: 1.65vh; letter-spacing: 0.18em; text-transform: uppercase; }
+      :is(#lobby, #launch) .sect:first-child { margin-top: 0.5vh; }
+      :is(#lobby, #launch) button.bind-row { display: flex; align-items: center; justify-content: space-between; gap: 1.4vh; width: min(100%, 62vh); font-size: clamp(16px, 2.35vh, 24px); letter-spacing: 0.045em; }
+      :is(#lobby, #launch) .bind-row .lbl { min-width: 0; }
+      :is(#lobby, #launch) .kcap { flex: 0 0 auto; max-width: 46%; box-sizing: border-box; padding: 0.3em 0.8em; border: 1px solid rgba(241, 217, 164, 0.6); border-radius: 99px; background: rgba(17, 12, 34, 0.76); color: #f1d9a4; text-align: center; font-size: 0.72em; line-height: 1.15; }
+      :is(#lobby, #launch) .listening .kcap { animation: bind-pulse 1.1s ease-in-out infinite alternate; }
+      @keyframes bind-pulse { to { background: #665030; box-shadow: 0 0 1.6vh rgba(241, 217, 164, 0.5); } }
+      :is(#lobby, #launch) .keys { display: grid; grid-template-columns: minmax(14vh, max-content) minmax(0, 1fr); gap: 0.9vh 3.4vh; margin: 0 0 2.4vh 4.4vh; max-width: 100%; overflow-wrap: anywhere; font-size: 2vh; letter-spacing: 0.04em; text-shadow: 0 0.2vh 1.2vh rgba(10, 7, 22, 0.9); }
       :is(#lobby, #launch) .keys i { font-style: normal; color: #f4dca6; }
       /* (a board: who has won a fight best. Place, name, grade, score, time, life lost, blows taken, under a row of
          what each is; whoever plays' own row lit. And a grade, wherever one is drawn: a letter in its own colour) */
-      :is(#lobby, #launch) .board { display: grid; grid-template-columns: max-content minmax(16vh, max-content) repeat(5, max-content); align-items: baseline; gap: 0.75vh 2.6vh; margin: 0 0 2.2vh 4.4vh; font-size: 2.1vh; letter-spacing: 0.04em; text-shadow: 0 0.2vh 1.2vh rgba(10, 7, 22, 0.9); }
+      :is(#lobby, #launch) .board-wrap { overflow-x: auto; max-width: 100%; }
+      :is(#lobby, #launch) .board { display: grid; grid-template-columns: max-content minmax(0, 1fr) repeat(5, max-content); align-items: baseline; gap: 0.75vh 1.8vh; margin: 0 0 2.2vh 0; padding-left: 4.4vh; box-sizing: border-box; width: 100%; font-size: 2.1vh; letter-spacing: 0.04em; text-shadow: 0 0.2vh 1.2vh rgba(10, 7, 22, 0.9); }
       :is(#lobby, #launch) .board .h { font-size: 1.35vh; letter-spacing: 0.22em; text-transform: uppercase; color: #f1d9a4; opacity: 0.6; padding-bottom: 0.3vh; }
-      :is(#lobby, #launch) .board u { text-decoration: none; }
-      :is(#lobby, #launch) .board small { font-size: 1.35vh; letter-spacing: 0.12em; opacity: 0.6; margin-left: 1.2vh; }
+      :is(#lobby, #launch) .board > span { min-width: 0; display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 1vh; overflow: hidden; }
+      :is(#lobby, #launch) .board u { text-decoration: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
+      :is(#lobby, #launch) .board small { font-size: 1.35vh; letter-spacing: 0.12em; opacity: 0.6; margin-left: 0; }
       :is(#lobby, #launch) .board em { text-align: center; font-style: normal; }
       :is(#lobby, #launch) .g { font-style: normal; font-weight: bold; letter-spacing: 0; }
       :is(#lobby, #launch) .g-S { color: #ffd76a; text-shadow: 0 0 1.4vh rgba(255, 200, 90, 0.75), 0 0.2vh 1.2vh rgba(10, 7, 22, 0.9); }
@@ -93,13 +108,38 @@
       :is(#lobby, #launch) .board b { font-weight: normal; font-variant-numeric: tabular-nums; text-align: right; }
       :is(#lobby, #launch) .board .me { color: #ffe2a0; opacity: 1; text-shadow: 0 0 1.2vh rgba(255, 200, 110, 0.6), 0 0.2vh 1.2vh rgba(10, 7, 22, 0.9); }
       :is(#lobby, #launch) .board .gap { opacity: 0.5; }
-      :is(#lobby, #launch) .foot { position: absolute; left: 9.7vh; bottom: 4.4vh; font-size: 1.45vh; font-style: italic; letter-spacing: 0.16em; opacity: 0.45; }
+      :is(#lobby, #launch) .foot { position: absolute; left: 9.7vh; bottom: 3.4vh; pointer-events: none; max-width: calc(100vw - 14vh); font-size: 1.45vh; font-style: italic; letter-spacing: 0.16em; opacity: 0.45; }
       /* A phone held on its side (a screen touched, wider than it is high, and low): everything above is measured by the
          screen's height, and there a line of the menu is a fifth of a finger. So: the name smaller; the choices in two
          columns, each as high as a thumb is wide; what does not fit is scrolled; a page that can be gone back from has
          its way back at its head (menu.js, `.up`) in place of the name, and no "Back" at the foot of its list; nothing is
          said of arrows and Esc. Said by the screen alone, so that the way in, which is there before the game is, has it. */
       :is(#lobby, #launch) .up { display: none; }
+      :is(#lobby, #launch).sub .head { margin-top: 1.3vh; gap: 1.8vh; }
+      :is(#lobby, #launch).sub .up { display: inline-flex; flex: none; align-items: center; gap: 0.7vh; box-sizing: border-box; height: 3.4vh; min-height: 28px; padding: 0 1.4vh 0 0.9vh; border-radius: 99px; cursor: pointer; background: rgba(17, 12, 34, 0.72); box-shadow: inset 0 0 0 1px rgba(241, 217, 164, 0.55); font-size: clamp(12px, 1.65vh, 17px); letter-spacing: 0.12em; color: #f6ead0; transition: background 0.14s, box-shadow 0.14s, color 0.14s; -webkit-tap-highlight-color: transparent; }
+      :is(#lobby, #launch).sub .up:hover, :is(#lobby, #launch).sub .up:focus-visible { background: rgba(241, 217, 164, 0.18); box-shadow: inset 0 0 0 1px rgba(241, 217, 164, 0.9); color: #fff6dc; outline: none; }
+      :is(#lobby, #launch).sub .up:active { background: rgba(241, 217, 164, 0.28); }
+      :is(#lobby, #launch).sub .up svg { width: clamp(13px, 1.8vh, 18px); height: clamp(13px, 1.8vh, 18px); fill: none; stroke: #f1d9a4; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+      :is(#lobby, #launch).sub .page { flex: 0 1 auto; min-width: 0; height: auto; margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+      :is(#lobby, #launch).sub .body { margin-top: 2.8vh; }
+      @media (max-width: 900px) {
+        :is(#lobby, #launch) .col { left: 5vw; right: 5vw; width: auto; top: 8vh; bottom: 8.5vh; }
+        :is(#lobby, #launch) .foot { left: 5vw; right: 5vw; max-width: none; }
+        :is(#lobby, #launch) .logo { width: min(40vh, 72vw); }
+        :is(#lobby, #launch) .board { padding-left: 2vh; }
+      }
+      @media (pointer: coarse) {
+        #launch button[data-do="controls"] { display: none; }
+        :is(#lobby, #launch).sub h1, :is(#lobby, #launch).sub .under { display: none; }
+        :is(#lobby, #launch).sub .head { margin-top: 0; gap: 2.4vh; }
+        :is(#lobby, #launch).sub .up { display: inline-flex; flex: none; align-items: center; gap: 1.4vh; box-sizing: border-box; height: auto; min-height: clamp(42px, 13vh, 54px); padding: 0 clamp(12px, 5vh, 24px) 0 clamp(8px, 3vh, 16px); border-radius: 99px; cursor: pointer;
+          background: rgba(17, 12, 34, 0.72); box-shadow: inset 0 0 0 1px rgba(241, 217, 164, 0.6); font-size: clamp(15px, 4.6vh, 20px); letter-spacing: 0.1em; color: #f6ead0; -webkit-tap-highlight-color: transparent; }
+        :is(#lobby, #launch).sub .up svg { width: clamp(16px, 5vh, 24px); height: clamp(16px, 5vh, 24px); fill: none; stroke: #f1d9a4; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+        :is(#lobby, #launch).sub .up:active { background: rgba(241, 217, 164, 0.28); }
+        :is(#lobby, #launch).sub .page { flex: 0 1 auto; min-width: 0; height: auto; margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        :is(#lobby, #launch).sub .list button[data-do="back"] { display: none; }
+        :is(#lobby, #launch) .body { touch-action: pan-y; overscroll-behavior: contain; }
+      }
       @media (pointer: coarse) and (orientation: landscape) and (max-height: 600px) {
         :is(#lobby, #launch) .col { left: calc(6vh + env(safe-area-inset-left, 0px)); top: 5vh; right: calc(4vw + env(safe-area-inset-right, 0px)); bottom: 0; width: auto; display: flex; flex-direction: column; }
         :is(#lobby, #launch) .logo, #front .logo { width: 42vh; }
@@ -118,18 +158,13 @@
         :is(#lobby, #launch) p.link { font-size: 3.3vh; }
         :is(#lobby, #launch) .list + p { margin-top: 3vh; }
         :is(#lobby, #launch) .keys { margin: 0 0 3vh 2vh; font-size: 3.7vh; gap: 1.4vh 5vh; }
-        :is(#lobby, #launch) .board { margin-left: 2vh; font-size: 3.6vh; gap: 1.2vh 3.4vh; }
+        :is(#lobby, #launch) .board { padding-left: 2vh; font-size: 3.6vh; gap: 1.2vh 3.4vh; }
         :is(#lobby, #launch) .board .h, :is(#lobby, #launch) .board small { font-size: 2.6vh; }
         :is(#lobby, #launch) .won .g { font-size: 11vh; }
         :is(#lobby, #launch) .won span { font-size: 4.6vh; }
         :is(#lobby, #launch) .foot { display: none; }
-        :is(#lobby, #launch).sub h1, :is(#lobby, #launch).sub .under { display: none; }
-        :is(#lobby, #launch).sub .up { display: inline-flex; align-self: flex-start; align-items: center; gap: 1.4vh; box-sizing: border-box; min-height: 13vh; padding: 0 5vh 0 3vh; border-radius: 99px; cursor: pointer;
-          background: rgba(17, 12, 34, 0.72); box-shadow: inset 0 0 0 1px rgba(241, 217, 164, 0.6); font-size: 4.6vh; letter-spacing: 0.1em; color: #f6ead0; -webkit-tap-highlight-color: transparent; }
-        :is(#lobby, #launch).sub .up svg { width: 5vh; height: 5vh; fill: none; stroke: #f1d9a4; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
-        :is(#lobby, #launch).sub .up:active { background: rgba(241, 217, 164, 0.28); }
-        :is(#lobby, #launch).sub .page { position: absolute; left: 42vh; top: 0; margin: 0; height: 13vh; line-height: 13vh; font-size: 3.8vh; white-space: nowrap; }
-        :is(#lobby, #launch).sub .list button[data-do="back"] { display: none; }
+        :is(#lobby, #launch).sub .head { padding-right: max(0px, calc(60vh - 4vw)); }
+        :is(#lobby, #launch).sub .page { font-size: 3.8vh; }
         #front { left: calc(6vh + env(safe-area-inset-left, 0px)); top: 5vh; }
         #said { height: auto; margin-top: 2.4vh; }
         #loading, #begin { font-size: 4.2vh; }
@@ -137,7 +172,21 @@
         body #lang button { padding: 2.2vh 2.2vh; }
       }
       @media (pointer: coarse) and (orientation: portrait) {
-        :is(#lobby, #launch) .col { left: 6vw; top: 9vh; width: 88vw; }
+        :is(#lobby, #launch) .col { left: calc(5vw + env(safe-area-inset-left, 0px)); right: calc(5vw + env(safe-area-inset-right, 0px)); top: calc(7vh + env(safe-area-inset-top, 0px)); bottom: 0; width: auto; }
+        :is(#lobby, #launch) .foot, body.touch:is(.menued, .titled) #turn { display: none; }
+        :is(#lobby, #launch).sub .head { padding-right: 0; gap: 1.4vh; }
+        :is(#lobby, #launch).sub .page { letter-spacing: 0.14em; font-size: clamp(12px, 1.55vh, 16px); white-space: normal; line-height: 1.2; overflow: visible; }
+        :is(#lobby, #launch) .body { margin-top: 2.4vh; padding-bottom: calc(5vh + env(safe-area-inset-bottom, 0px)); }
+        :is(#lobby, #launch) button { min-height: 44px; font-size: clamp(18px, 3vh, 26px); }
+        :is(#lobby, #launch) button small { font-size: clamp(13px, 1.9vh, 17px); }
+        :is(#lobby, #launch) .slide { max-width: 33vw; }
+      }
+      @media (max-width: 720px) {
+        :is(#lobby, #launch) .board { padding-left: min(1.6vh, 2vw); gap: 0.75vh clamp(4px, 1.35vw, 11px); font-size: clamp(12px, 2.65vw, 18px); }
+        :is(#lobby, #launch) .board .h, :is(#lobby, #launch) .board small { font-size: clamp(9px, 2.35vw, 12px); letter-spacing: 0.06em; }
+        :is(#lobby, #launch) .keys { grid-template-columns: minmax(12vh, max-content) minmax(0, 1fr); gap: 0.9vh 2vh; }
+      }
+      @media (pointer: coarse) and (orientation: portrait) {
         #front { left: 6vw; top: 9vh; width: 88vw; }
       }
       /* The marks of a controller's buttons (pads.js): flat, the game's one gold, as large as the text they stand in. */
@@ -162,7 +211,8 @@
       @keyframes seek { 0%, 100% { opacity: 0.45; } 50% { opacity: 0.95; } }
       body.titled #seek, body.shot #seek { display: none; }
       /* The Cleave's brush is out: what to do with it, said small under the middle of the view. */
-      #cut-tip { position: fixed; left: 50%; top: 66%; transform: translateX(-50%); z-index: 4; font-size: 1.5vh; letter-spacing: 0.22em; text-transform: uppercase; color: #f1d9a4; text-shadow: 0 0 0.8vh #110c22, 0 0.1vh 0.3vh #110c22; pointer-events: none; opacity: 0.85; }
+      #cut-tip { position: fixed; left: 50%; top: 66%; transform: translateX(-50%); z-index: 4; max-width: min(92vw, 110vh); text-align: center; line-height: 1.7; font-size: 1.5vh; letter-spacing: 0.22em; text-transform: uppercase; color: #f1d9a4; text-shadow: 0 0 0.8vh #110c22, 0 0.1vh 0.3vh #110c22; pointer-events: none; opacity: 0.85; }
+      #cut-tip .pb { font-size: 0.95em; margin: 0 0.2em; }
       body.titled #cut-tip, body.shot #cut-tip, body.menued #cut-tip { display: none; }
       #grab { position: fixed; left: 50%; top: 22%; transform: translateX(-50%); z-index: 4; padding: 1.2vh 2.6vh; border-radius: 0.6vh; background: rgba(17, 12, 34, 0.8); color: #f6ead0; box-shadow: inset 0 0 0 1px rgba(241, 217, 164, 0.55);
         font: 1.8vh 'Palatino Linotype', 'Book Antiqua', Palatino, Georgia, serif; letter-spacing: 0.3em; text-transform: uppercase; pointer-events: none; }
@@ -181,7 +231,7 @@
       .sheet em { opacity: 0.55; font-style: normal; font-size: 1.4vh; }
 
       /* What they are told of the keys: written low in the picture for the first seconds, with no box round it. */
-      #hint { position: fixed; left: 3.2vh; bottom: 3.2vh; color: #f6ead0; font: 1.5vh/1.4 'Palatino Linotype', 'Book Antiqua', Palatino, Georgia, serif; letter-spacing: 0.16em; text-transform: uppercase; text-align: left; width: max-content; max-width: min(52vh, calc(50vw - var(--hs) * (1.12 * var(--spells, 9) - 0.12) / 2 - 6.4vh));
+      #hint { position: fixed; left: 3.2vh; bottom: 3.2vh; color: #f6ead0; font: 1.5vh/1.4 'Palatino Linotype', 'Book Antiqua', Palatino, Georgia, serif; letter-spacing: 0.16em; text-transform: uppercase; text-align: left; width: max-content; max-width: min(52vh, calc(50vw - var(--hs) * (1.12 * var(--spells, 9) - 0.12) / 2 - 9.6vh));
         text-shadow: 0 0 0.7vh rgba(8, 5, 20, 0.95), 0 0 0.3vh rgba(8, 5, 20, 0.9), 0 0.1vh 0.2vh rgba(8, 5, 20, 0.9); transition: opacity 2s; pointer-events: none; }
       #hint.faded { opacity: 0; }
       /* The sandbox: how to put it all back, always there, small, in the corner the spells are not in. The lettering of
@@ -242,7 +292,7 @@
       :is(#spells, #meleeBar, #standBar, #touch) .painted.on img { filter: drop-shadow(0 0 0.9vh var(--c)) drop-shadow(0 0.25vh 0.5vh rgba(6, 4, 16, 0.6)); }
       :is(#spells, #meleeBar, #standBar, #touch) .painted .gathered { stroke: #fff6dc; stroke-width: 1.5; }
       /* (the key that calls it, on a small bead at the foot of the rim) */
-      :is(#spells, #meleeBar, #standBar, #touch) i { position: absolute; left: 50%; bottom: calc(var(--s) * -0.14); width: calc(var(--s) * 0.3); height: calc(var(--s) * 0.3); margin-left: calc(var(--s) * -0.15); border-radius: 50%;
+      :is(#spells, #meleeBar, #standBar, #touch) i { position: absolute; left: 50%; bottom: calc(var(--s) * -0.14); min-width: calc(var(--s) * 0.3); width: auto; height: calc(var(--s) * 0.3); box-sizing: border-box; padding: 0 calc(var(--s) * 0.06); transform: translateX(-50%); margin-left: 0; border-radius: 99px; white-space: nowrap;
         background: #110c22; box-shadow: inset 0 0 0 1px rgba(241, 217, 164, 0.55); color: #f1d9a4; font: normal calc(var(--s) * 0.19) / calc(var(--s) * 0.3) Georgia, 'Times New Roman', serif; text-align: center; }
       :is(#spells, #meleeBar, #standBar, #touch) .on i { box-shadow: inset 0 0 0 1px var(--c); color: #fff6dc; }
       :is(#spells, #meleeBar, #standBar, #touch) .name { margin: calc(var(--s) * 0.34) 0 0 calc(var(--s) * 0.08); color: #f6ead0; font: calc(var(--s) * 0.3) / 1 'Palatino Linotype', 'Book Antiqua', Palatino, Georgia, serif; letter-spacing: 0.34em; text-transform: uppercase;
@@ -257,6 +307,10 @@
       :root { --hs: clamp(36px, 6vh, 78px); }
       #spells { left: 50%; top: auto; bottom: 3.4vh; transform: translateX(-50%); --s: var(--hs); display: flex; flex-direction: column; }
       #spells .row { order: 2; }
+      #spells .sh { display: inline-flex; align-items: center; margin: 0 0.7vh; font-size: calc(var(--s) * 0.25); opacity: 0.9; }
+      #spells .sh-l { order: -1; }
+      #spells .sh-r { order: 100; }
+      #spells .sh[hidden] { display: none; }
       #spells .name { order: 1; align-self: flex-end; margin: 0 calc(var(--s) * 0.06) calc(var(--s) * 0.3) 0; text-align: right; white-space: nowrap; font-size: calc(var(--s) * 0.26); letter-spacing: 0.3em; }
       #spells .side { position: absolute; left: calc(100% + 3.2vh); bottom: 0; width: min(48vh, calc(50vw - var(--s) * (1.12 * var(--spells, 9) - 0.12) / 2 - 6.4vh)); display: flex; flex-direction: column; align-items: flex-start; text-align: left; }
       #spells .tip { margin: calc(var(--s) * 0.14) 0 0; }
@@ -298,7 +352,7 @@
       #book .painted.on img { filter: drop-shadow(0 0 0.9vh var(--c)) drop-shadow(0 0.25vh 0.5vh rgba(6, 4, 16, 0.6)); }
       #book .painted .gathered { stroke: #fff6dc; stroke-width: 1.5; }
       /* (the key that calls it, on a small bead at the foot of the rim) */
-      #book i { position: absolute; left: 50%; bottom: calc(var(--s) * -0.14); width: calc(var(--s) * 0.3); height: calc(var(--s) * 0.3); margin-left: calc(var(--s) * -0.15); border-radius: 50%;
+      #book i { position: absolute; left: 50%; bottom: calc(var(--s) * -0.14); min-width: calc(var(--s) * 0.3); width: auto; height: calc(var(--s) * 0.3); box-sizing: border-box; padding: 0 calc(var(--s) * 0.06); transform: translateX(-50%); margin-left: 0; border-radius: 99px; white-space: nowrap;
         background: #110c22; box-shadow: inset 0 0 0 1px rgba(241, 217, 164, 0.55); color: #f1d9a4; font: normal calc(var(--s) * 0.19) / calc(var(--s) * 0.3) Georgia, 'Times New Roman', serif; text-align: center; }
       #book .on i { box-shadow: inset 0 0 0 1px var(--c); color: #fff6dc; }
       /* The book of spells (src/book.js): the wizard's notebook, held open over the picture while a spell is chosen.

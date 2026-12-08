@@ -32,6 +32,7 @@ import { medallion } from './hud.js';
 import { rng } from './noise.js';
 import { NOTES, FEET } from './notes.js';
 import { t, tongue } from './i18n.js';
+import { escapeKeyLabel } from './binds.js';
 
 const NS = 'http://www.w3.org/2000/svg';
 /** The book is 157 of its own measure across (--u in the page's styles: a hundredth of the window's height, where the window is wide enough for that). Its pages, in that measure. */
@@ -430,6 +431,7 @@ export function createBook({ box: root, spells, bar: bar0, keys = ['1', '2', '3'
   const wheelMid = el('div', 'mid', wheelIn), spot = (e, k, r) => { const a = ((-90 + k * TURN) * Math.PI) / 180; e.style.left = `calc(var(--u) * ${(Math.cos(a) * r).toFixed(2)})`; e.style.top = `calc(var(--u) * ${(Math.sin(a) * r).toFixed(2)})`; return e; };
   // (the first key at its head, and on round as a clock goes: each key's name, and beyond it what is on that key now)
   const figures = bar.map((_, k) => spot(el('div', /\d/.test(keys[k]) ? 'key' : 'key sign', wheelIn, keys[k]), k, WHEEL.keys)), stones = bar.map((_, k) => spot(el('div', 'stone', wheelIn), k, WHEEL.stones));
+  for (const figure of figures) figure.dataset.keep = '';
   // (and the stones are no larger than there is room for, where there are many keys)
   wheelBox.style.setProperty('--stone', Math.min(5, ((Math.PI * 2 * WHEEL.stones) / bar.length) * 0.8).toFixed(2));
   const slip = el('div', 'slip', wheelIn), saying = el('div', 'note', slip), more = el('div', 'note red', slip);
@@ -441,7 +443,7 @@ export function createBook({ box: root, spells, bar: bar0, keys = ['1', '2', '3'
     stones.forEach((s, k) => { s.classList.toggle('pick', k === pick); s.classList.toggle('own', k === mine); s.firstChild?.classList.toggle('on', k === pick); figures[k].classList.toggle('pick', k === pick); });
     // (A key's figure is set in the page's own lettering, in his writing too: it is to be read at a glance. A key
     // that is not a figure is called a key: "the - key".)
-    const fig = (k) => { const b = el('b', '', null, keys[k]); return /\d/.test(keys[k]) ? [b] : ['the ', b, ' key']; };
+    const fig = (k) => { const b = el('b', '', null, keys[k]); b.dataset.keep = ''; return /\d/.test(keys[k]) ? [b] : ['the ', b, ' key']; };
     if (pick < 0) { saying.replaceChildren('which key?'); more.replaceChildren(...(mine < 0 ? [] : ['(it is on ', ...fig(mine), ' now.)'])); }
     else if (pick === mine) { saying.replaceChildren('on ', ...fig(pick), ' already.'); more.replaceChildren(); }
     else { saying.replaceChildren('on ', ...fig(pick), '.'); more.replaceChildren(...(mine < 0 ? [`${spells[bar[pick]].name} comes off.`] : [`${spells[bar[pick]].name} goes to `, ...fig(mine), '.'])); }
@@ -516,7 +518,7 @@ export function createBook({ box: root, spells, bar: bar0, keys = ['1', '2', '3'
   }
   /** What the ribbons show while a key is chosen: the one the choice is on let down, and under the book what will come of it. */
   function keyShow() {
-    const i = keying.i, mine = bar.indexOf(i), b = (k) => `<b>${keys[k]}</b>`;
+    const i = keying.i, mine = bar.indexOf(i), b = (k) => `<b data-keep>${escapeKeyLabel(keys[k])}</b>`;
     hung.forEach((h, k) => h.el.classList.toggle('pick', k === slot));
     keyNote.innerHTML = slot === mine ? `${spells[i].name} is on ${b(slot)} already<span class="sub">nothing changes</span>` : `${spells[i].name} on ${b(slot)}<span class="sub">${mine < 0 ? `${spells[bar[slot]].name} comes off` : `${spells[bar[slot]].name} goes to ${b(mine)}`}</span>`;
     keyNote.innerHTML += `<span class="how">${tips.key}</span>`;
@@ -621,6 +623,18 @@ export function createBook({ box: root, spells, bar: bar0, keys = ['1', '2', '3'
     get keying() { return Boolean(keying); }, get slot() { return keying ? slot : -1; },
     /** Shut, and never mind: nothing is taken. */
     drop() { close(false); return -1; },
+    setKeys(nextKeys) {
+      if (keys.length === nextKeys.length && keys.every((key, i) => key === nextKeys[i])) return;
+      keys = [...nextKeys];
+      figures.forEach((figure, i) => { figure.textContent = keys[i]; figure.classList.toggle('sign', !/\d/.test(keys[i])); });
+      hang();
+      if (!shown) return;
+      const i = at;
+      list(); at = -1; this.show(i, true); measure();
+      if (wheelOn) speak();
+      if (keying) keyShow();
+      over = under();
+    },
     /** What is carried has changed: the ribbons, and the keys marked in his list and his study. */
     set(to) {
       // (a spell pointed at on its ribbon may have gone to another ribbon by this: the light goes with it)

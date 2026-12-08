@@ -11,6 +11,7 @@ const MOST = 100, YOU_BACK = 3, RIVAL_BACK = 4;
 export function createLife({ parent = document.body } = {}) {
   const css = `
     #life { position: fixed; inset: 0; pointer-events: none; z-index: 20; font: 600 12px/1 Georgia, serif; letter-spacing: .14em; color: #f4ecd8; text-transform: uppercase; }
+    body.menued #life, body.titled #life, body.shot #life, body.launching #life { display: none; }
     #life:not(.harm) .bar { display: none !important; }
     #life .bar { position: absolute; left: 50%; transform: translateX(-50%); width: min(340px, 60vw); }
     #life .you, #life .foe { display: none !important; }

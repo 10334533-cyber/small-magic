@@ -29,6 +29,7 @@
 // What each does is said plainly on its row (`does`: what holding, letting go and the other button do, and what it
 // does to what it meets), for the line under the bar when it is taken in hand and for its page of the book.
 import * as THREE from 'three';
+import { binds } from './binds.js';
 
 /** The Colossus is not finished: he is in the game only when the address says ?colossus. */
 export const COLOSSUS = new URLSearchParams(location.search).has('colossus');
@@ -129,21 +130,41 @@ export function createSpells({ carmilla = null, briar = null, king = null, lize 
   const burdenAt = SPELLS.findIndex((s) => s.key === 'burden'), wasBurden = { on: false, ward: false };
   const shared = () => (burdenAt >= 0 && burden && mahoraga?.tamed && !bar.includes(burdenAt) ? burdenAt : -1);
   const step = (by) => { const more = [ally(), shared()].filter((i) => i >= 0), n = bar.length + more.length, at = more.includes(selected) ? bar.length + more.indexOf(selected) : bar.indexOf(selected), to = at < 0 ? 0 : (at + Math.sign(by) + n) % n; select(to < bar.length ? bar[to] : more[to - bar.length]); };
+  let downCode = null;
   if (dom) {
-    dom.addEventListener('mousedown', (e) => { if (e.button === 0 && document.pointerLockElement === dom) down = true; });
-    addEventListener('mouseup', (e) => { if (e.button === 0) down = false; });
-    // (a key calls the spell on it, and the wheel goes round those carried; not while the book of spells has them: `own`)
-    addEventListener('keydown', (e) => { const n = CODES.indexOf(e.code); if (n >= 0 && n < 5 && !meleeOn && own() && SPELLS[selected]?.key === 'domain' && domain?.choose(['earth', 'barrier', 'sky', 'domain', 'zoltraak'][n])) return; if (n >= 0 && n < bar.length && !meleeOn && n !== taken && own()) { const i = bar[n]; if (!e.repeat && i === selected && SPELLS[i].key === 'mahoraga') mahoraga?.toggle(); select(i); } });
-    addEventListener('keydown', (e) => { const a = ally(); if (e.code === ALLY_CODE && a >= 0 && !meleeOn && own() && SPELLS[selected]?.key !== 'domain') select(a); });
-    addEventListener('keydown', (e) => { if (e.code !== BURDEN_CODE) return; if (e.key?.length === 1 && !e.ctrlKey && !e.altKey && !e.metaKey) burdenSign = e.key; const a = shared(); if (a >= 0 && !meleeOn && own() && SPELLS[selected]?.key !== 'domain') select(a); });
-    addEventListener('keydown', (e) => { if (e.code === 'Digit4') fourHeld = true; });
-    addEventListener('keyup', (e) => { if (e.code === 'Digit4') fourHeld = false; });
-    addEventListener('blur', () => { fourHeld = false; });
-    dom.addEventListener('wheel', (e) => { if (meleeOn) return; if (fourHeld && domain) { domain.size = domain.size - Math.sign(e.deltaY) * 3; sizeShow(domain.size); return; }
+    const press = (code, repeat = false) => {
+      if (!own()) return;
+      if (binds.matches('cast', code) && !repeat) { down = true; downCode = code; }
+      if (binds.matches('slot4', code)) fourHeld = true;
+      if (meleeOn) return;
+      const n = binds.slotIndex(code), choosing = SPELLS[selected]?.key === 'domain';
+      if (n >= 0 && n < 5 && choosing && domain?.choose(['earth', 'barrier', 'sky', 'domain', 'zoltraak'][n])) return;
+      if (n >= 0 && n < bar.length && n !== taken) {
+        const i = bar[n];
+        if (!repeat && i === selected && SPELLS[i].key === 'mahoraga') mahoraga?.toggle();
+        select(i);
+      }
+      if (choosing) return;
+      const a = binds.matches('ally', code) ? ally() : binds.matches('burden', code) ? shared() : -1;
+      if (a >= 0) select(a);
+    };
+    const release = (code) => {
+      if (code === downCode) { down = false; downCode = null; }
+      if (binds.matches('slot4', code)) fourHeld = false;
+    };
+    dom.addEventListener('mousedown', (e) => { if (document.pointerLockElement === dom) press(`Mouse${e.button}`); });
+    addEventListener('mouseup', (e) => release(`Mouse${e.button}`));
+    addEventListener('keydown', (e) => {
+      if (e.code === BURDEN_CODE && e.key?.length === 1 && !e.shiftKey && !e.ctrlKey && !e.altKey && !e.metaKey) burdenSign = e.key;
+      press(e.code, e.repeat);
+    });
+    addEventListener('keyup', (e) => release(e.code));
+    addEventListener('blur', () => { down = fourHeld = false; downCode = null; });
+    dom.addEventListener('wheel', (e) => { if (meleeOn || !own()) return; if (fourHeld && domain) { domain.size = domain.size - Math.sign(e.deltaY) * 3; sizeShow(domain.size); return; }
       // (Limitless, the left button down: the wheel is Blue's, how far out along the look it is held, and takes no other spell:
       // "controle de la distance entre moi et l'orbe à la molette, en bloquant le changement de sorts")
       if (SPELLS[selected]?.key === 'limitless' && lim.lOn && down) { if (lim.lHeld) lim.far = Math.max(6, Math.min(80, lim.far - Math.sign(e.deltaY) * 4)); return; }
-      if (own()) step(Math.sign(e.deltaY)); });
+      step(Math.sign(e.deltaY)); });
   }
   // (a number that is the stand's, when there is one: 8, its bar's (guardian.js); -1, none)
   let taken = -1;
@@ -243,6 +264,19 @@ export function createSpells({ carmilla = null, briar = null, king = null, lize 
     /** His wheel carried (burden.js), likewise: its place in the list while it has the key after his, or -1. */
     get shared() { return shared(); },
     step,
+    adjust(delta, stepDir = 0) {
+      if (meleeOn) return false;
+      if (SPELLS[selected]?.key === 'limitless' && lim.lOn && down && lim.lHeld && delta) {
+        lim.far = Math.max(6, Math.min(80, lim.far - delta * 12));
+        return true;
+      }
+      if (SPELLS[selected]?.key === 'domain' && domain && (domain.phase === 'idle' || domain.phase === 'choose') && stepDir) {
+        domain.size = domain.size - stepDir * 3;
+        sizeShow(domain.size);
+        return true;
+      }
+      return false;
+    },
     /** Puts a spell on a key. One already carried changes places with what was there. */
     carry(slot, i) {
       if (!(slot >= 0 && slot < bar.length && i >= 0 && i < SPELLS.length) || bar[slot] === i) return;
@@ -251,7 +285,7 @@ export function createSpells({ carmilla = null, briar = null, king = null, lize 
       bar[slot] = i;
       onBar?.(bar);
     },
-    press() { down = true; }, release() { down = false; },
+    press() { down = true; }, release() { down = fourHeld = false; downCode = null; },
     get busy() { return bolts.length + gusts.length; },
     /** What is in the air: the fire bolts ({ p, v }) and the gusts ({ x, z, dx, dz, wide }), for whoever would get out of their way. */
     get bolts() { return bolts; }, get gusts() { return gusts; },
