@@ -1,208 +1,719 @@
-// Earth magic: circles written on the ground, and out of each a pillar of rock that goes after the rival.
-//
-// Held, the look writes circles of runes on the ground where it falls, one wherever it has gone far enough from the
-// last (as many as eight), each glowing the colour of hot earth. Let go, and out of each, one after another, a pillar
-// of rock breaks from the ground: it rises, and bends after the rival wherever it goes, and does not stop until it
-// reaches it (or, with no rival, the place the look was on), and there it strikes and throws it. Through what is
-// built it smashes its way.
-//
-// The pillars are of rock: pieces of the physics, laid one on the next as each grows (ruin.rock). They stand until
-// something breaks them, and are never taken away by time; and broken somewhere along its length, all of a pillar
-// comes down: on its way to its mark as well (a pillar coming at you can be struck down), and then it goes no further.
+// Earth's broken writing: each seal lets a tongue of bedrock go, and the ground holds its foot.
 import * as THREE from 'three';
+import { createAir } from './air.js';
+import { CITY } from './place.js';
+import { createSeals, SEALS, SEAL_FADE } from './earth-seal.js';
+import { createSkin, createShards, earthLook, HEAD_L, SPIRES } from './earth-skin.js';
 
-/** Circles: how big (m), how far apart at least (m), how many at most. */
-const CIRCLE_R = 1.5, APART = 3.2, MOST = 8;
-/** Pillars: how fast each grows (m/s), how hard it turns after its mark (rad/s at first, and more each second), how long each piece is (m), how many pieces at most, how near is a strike (m), how far apart they start (s). */
-const SPEED = 34, TURN = 2.5, TURN_MORE = 9, SEG = 2.4, LONGEST = 45, NEAR = 2, STAGGER = 0.09;
-/** The spike at a pillar's head: how long, how broad at its foot (m). */
-const SPIKE_L = 4.2, SPIKE_R = 1.35;
+const CIRCLE_R = 1.5, APART = 3.2, MOST = 8, STAGGER = 0.09;
+const SPEED = 34, TURN = 2.5, TURN_MORE = 9, SEG = 2.4, LONGEST = 80, NEAR = 2;
+const NODE = SEG / 2, BODY = 1.05, REACH = LONGEST * SEG;
+const STAND = 5, LINKS = true;
+const ROOT_RADIUS = 8.4, ROOT_DEPTH = 5.8;
+// (where a stream can rise, leave a bed it can cover whole, beneath its own surface)
+const WATER_BED = 2.55;
+const CUTS = Math.ceil(REACH / (SPEED * 0.2)), FEED_EVERY = 0.13;
+const FOOT_BED = 0.6, FOOT_REACH = 1.65;
+const QUARRY = { lip: 0, rays: 0, spread: 1 };
+const TIP_GAP = 0.06, THROUGH = 0.92, BURY = 0.54;
+const SPINE_REACH = REACH + ROOT_DEPTH + FOOT_BED + 2 * SEG;
+const HIT_RADIUS = 4.8, HIT_POWER = 2.6;
+const DUST = [0.55, 0.45, 0.36], GRIT = [0.20, 0.17, 0.14], EMBER = [1, 0.70, 0.35];
+const ROOT_HEAVE = { sods: 4, clods: 10, power: 0.45 };
+const HIT_HEAVE = { sods: 8, clods: 25, power: 1.0, up: 1.15 };
+const { clamp, lerp, smoothstep } = THREE.MathUtils;
+const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 
-export function createEarth({ scene, world, ruin, fx, camera, heard }) {
-  const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), rnd = fx.rnd;
-  // ---- the spikes: a point of rock at each pillar's head, going with it as it grows, gone when it comes down ----
-  const spikeGeo = new THREE.ConeGeometry(SPIKE_R, SPIKE_L, 6, 1); spikeGeo.translate(0, SPIKE_L / 2, 0);
-  const spikeMat = new THREE.MeshStandardMaterial({ color: '#7d6c58', roughness: 0.95, flatShading: true });
-  const spikes = Array.from({ length: MOST * 2 }, () => { const m = new THREE.Mesh(spikeGeo, spikeMat); m.visible = false; m.castShadow = true; scene?.add(m); return m; });
-  let spikeNext = 0;
-  const UPV = V(0, 1, 0);
-  const placeSpike = (P) => { if (!P.spike) return; P.spike.position.copy(P.head); P.spike.quaternion.setFromUnitVectors(UPV, P.v); P.spike.visible = true; };
-  // ---- the circles: flat quads on the ground, each drawn with its runes ----
-  const POOL = MOST * 2;
-  const g = new THREE.InstancedBufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute([-1, 0, -1, 1, 0, -1, 1, 0, 1, -1, 0, 1], 3));
-  g.setIndex([0, 2, 1, 0, 3, 2]);
-  const aC = new THREE.InstancedBufferAttribute(new Float32Array(POOL * 4), 4), aS = new THREE.InstancedBufferAttribute(new Float32Array(POOL * 3), 3);
-  for (const a of [aC, aS]) a.setUsage(THREE.DynamicDrawUsage);
-  g.setAttribute('aC', aC); g.setAttribute('aS', aS);
-  g.instanceCount = POOL;
-  const mat = new THREE.ShaderMaterial({
-    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
-    uniforms: { uNow: { value: 0 } },
-    vertexShader: /* glsl */ `
-      attribute vec4 aC; attribute vec3 aS; uniform float uNow; varying vec2 vP; varying vec3 vS; varying float vAge;
-      void main() {
-        // (aC: where, and how big; aS: when it was written, when it broke (or -99), its seed)
-        vP = position.xz; vS = aS; vAge = uNow - aS.x;
-        float grow = smoothstep(0.0, 0.18, vAge);
-        vec3 p = aC.xyz + vec3(position.x, 0.0, position.z) * aC.w * mix(0.4, 1.0, grow);
-        gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0);
-      }`,
-    fragmentShader: /* glsl */ `
-      uniform float uNow; varying vec2 vP; varying vec3 vS; varying float vAge;
-      float hash(float x) { return fract(sin(x * 91.7 + vS.z) * 43758.5); }
-      void main() {
-        if (vS.x < -50.0) discard;
-        float r = length(vP), a = atan(vP.y, vP.x);
-        if (r > 1.0) discard;
-        // rings, an outer band of runes, spokes, a square turned within: drawn in light
-        float ring = 1.0 - smoothstep(0.0, 0.025, abs(r - 0.95)) + 1.0 - smoothstep(0.0, 0.02, abs(r - 0.72)) + 1.0 - smoothstep(0.0, 0.02, abs(r - 0.3));
-        float slot = floor((a + 3.14159) / 6.28318 * 28.0), u = fract((a + 3.14159) / 6.28318 * 28.0);
-        float rune = step(0.78, r) * step(r, 0.9) * step(0.2, u) * step(u, 0.8) * step(0.45, hash(slot)) * (1.0 - step(0.35, abs(fract((r - 0.78) / 0.12 * (1.0 + floor(hash(slot + 9.0) * 3.0))) - 0.5) * 2.0 - 0.6));
-        float spoke = (1.0 - smoothstep(0.0, 0.03, abs(fract((a + uNow * 0.3) / 6.28318 * 6.0) - 0.5) * 2.0 * r * 3.0)) * step(0.3, r) * step(r, 0.72);
-        vec2 q = mat2(cos(uNow * 0.4), -sin(uNow * 0.4), sin(uNow * 0.4), cos(uNow * 0.4)) * vP;
-        float sq = (1.0 - smoothstep(0.0, 0.02, abs(max(abs(q.x), abs(q.y)) - 0.5))) * step(r, 0.72);
-        float m = clamp(ring + rune + spoke * 0.6 + sq, 0.0, 1.5);
-        float on = smoothstep(0.0, 0.18, vAge);
-        // (as its pillar breaks out of it, it flares and goes out)
-        float gone = vS.y > -50.0 ? clamp((uNow - vS.y) / 0.6, 0.0, 1.0) : 0.0, flare = vS.y > -50.0 ? exp(-(uNow - vS.y) * 6.0) : 0.0;
-        vec3 col = vec3(1.6, 0.9, 0.35) * m * (1.0 + 2.5 * flare) + vec3(0.6, 0.3, 0.1) * (1.0 - r) * 0.25;
-        gl_FragColor = vec4(col * on * (1.0 - gone), 1.0);
-      }`,
-  });
-  const mesh = new THREE.Mesh(g, mat);
-  mesh.frustumCulled = false; mesh.renderOrder = 6;
-  scene.add(mesh);
-  aS.array.fill(-99); aS.needsUpdate = true;
+function bedDepth(P, progress) {
+  return P.quarryDepth * (1 - (1 - progress) ** 1.5);
+}
+function quarryRadius(P, depth) {
+  return Math.sqrt(depth * (2 * P.quarrySphere - depth));
+}
+function coast(age, dt, duration, speed) {
+  const left = 1 - clamp(age / duration, 0, 1);
+  const was = 1 - clamp((age - dt) / duration, 0, 1);
+  return speed * duration / 3 * (was ** 3 - left ** 3);
+}
 
+function spline(a, b, c, d, t) {
+  const m = (c - a) * 0.5, n = (d - b) * 0.5;
+  return b + t * (m + t * (3 * (c - b) - 2 * m - n + t * (2 * (b - c) + m + n)));
+}
+
+export function createEarth({ scene, world, ruin, fx, camera, heard, air = null }) {
+  let shared = air?.uniforms ?? fx?.group?.children.find(m => m.material?.uniforms?.uSunCol)?.material.uniforms;
+  if (!shared) {
+    console.warn('Earth borrows the daylight for a scene without shared air.');
+    shared = createAir().uniforms;
+  }
+  const water = world.water ?? -Infinity;
+  const land = (x, z) => Math.max(world.ground(x, z), water);
+  const rnd = fx?.rnd ?? ((a) => (Math.random() * 2 - 1) * a);
+  const { look, palette } = earthLook();
+  const seals = createSeals(scene, shared, palette, water, LINKS, ROOT_RADIUS / CIRCLE_R);
+  const skin = createSkin(scene, shared, look, palette, SPINE_REACH);
+  const shards = createShards(scene, skin, { ground: land, water }, puff, rnd);
+  const circles = Array.from({ length: SEALS }, (_, i) => ({ i, p: V(), born: -99 }));
+  const written = [];
+  const pathSize = Math.ceil(SPINE_REACH / NODE) + 2;
+  const tines = Array.from({ length: SPIRES }, (_, i) => ({
+    i, live: false, head: V(), v: V(), path: Array.from({ length: pathSize }, () => V()),
+    normal: Array.from({ length: pathSize }, () => V()), headNormal: V(),
+    lastCourse: V(), courseDir: V(),
+    from: V(), id: 0,
+  }));
   const hooks = { rival: null, block: null, impact: null };
-  const circles = [], pillars = [];
-  let phase = 'idle', clock = 0, slot = 0, shake = 0, wait = 0;
-  const mark = V(), tmp = V(), tmp2 = V();
+  const mark = V(), goal = V(), to = V(), axis = V(), before = V(), blockFrom = V(), knock = V(), blow = V();
+  const point = V(), tangent = V(), bend = V(), burst = V(), origin = V(), spread = V(), side = V(), neck = V(), crest = V();
+  const contact = V(), downwards = V(0, -1, 0);
+  const particle = { size: [0, 0], colour: DUST };
+  let phase = 'idle', real = 0, time = 0, shake = 0, wait = 0, tide = 0, sounded = -1;
+  let uploads = 0, dirty = false, mine = 0, lastBlow = false;
 
-  function writeCircle(c) { aC.array.set([c.p.x, c.p.y, c.p.z, CIRCLE_R], c.i * 4); aS.array.set([c.born, c.broke, c.seed], c.i * 3); aC.needsUpdate = aS.needsUpdate = true; }
-  /** Where the look meets the ground, near enough to write on (or nothing). */
-  function onGround(eye, dir) {
-    const hit = world.aim(eye, dir, 60);
-    if (hit.none || hit.dist > 60) return null;
-    return V(hit.point.x, Math.max(world.ground(hit.point.x, hit.point.z), world.water) + 0.08, hit.point.z);
+  function dust(kind, at, reach, lift, life, width, end, alpha, velocity, gravity, colour, spin = 0) {
+    if (!fx) return;
+    particle.kind = kind;
+    particle.x = at.x + rnd(reach); particle.y = at.y + 0.08 + rnd(reach * 0.3); particle.z = at.z + rnd(reach);
+    particle.vx = (velocity?.x ?? 0) + rnd(reach * 3);
+    particle.vy = (velocity?.y ?? 0) + lift + rnd(reach);
+    particle.vz = (velocity?.z ?? 0) + rnd(reach * 3);
+    particle.life = life; particle.size[0] = width; particle.size[1] = end; particle.alpha = alpha;
+    particle.drag = 1; particle.grav = gravity; particle.colour = colour; particle.spin = spin;
+    fx.spawn(particle);
   }
-  /** What a pillar goes after now: the rival, if there is one; else the place the look was on. */
-  const goal = (out) => { const r = hooks.rival; return r?.present ? out.set(r.feet.x, r.feet.y + 1.1, r.feet.z) : out.copy(mark); };
+  function puff(at, reach, size, life, alpha, lift = 0.55) {
+    dust(2, at, reach, lift, life, size, size * 3.1, alpha, null, 0, DUST);
+  }
+  function mote(at, reach, lift = 1.1) { dust(3, at, reach, lift, 0.5, 0.08, 0.02, 1, null, 0, EMBER); }
+  function flake(at, reach, lift = 2.25) { dust(4, at, reach, lift, 0.85, 0.07, 0.05, 0.95, null, -9, GRIT, rnd(6)); }
+  function spark(at, reach, velocity = null, life = 0.35) {
+    dust(1, at, reach, reach * 2.3, life, 0.08, 0.02, 1, velocity, -9, EMBER);
+  }
+  function glow(at, reach) { dust(6, at, reach, 0, 0.15, 0.35, 1.4, 0.50, null, 0, EMBER); }
+  function cue(what, at) { heard?.('golem', { what, x: at.x, z: at.z }); }
 
-  /** A pillar breaks out of a circle. */
+  function forget(c) {
+    c.born = -99;
+    seals.retire(c.i);
+    const at = written.indexOf(c);
+    if (at >= 0) written.splice(at, 1);
+  }
+  function write(p) {
+    let c = circles.find(s => s.born < -50);
+    if (!c) {
+      for (const s of written) if (s.coolSince >= 0) { c = s; break; }
+      if (!c) return;
+      forget(c);
+    }
+    const prev = written.at(-1);
+    c.p.set(p.x, land(p.x, p.z) + 0.08, p.z);
+    c.born = real; c.broke = c.loosed = c.coolSince = -99;
+    c.waiting = c.gathering = false; c.quarryAt = -99; c.seed = Math.random() * 50;
+    c.lift = 0.38 * (world.grassAt?.(p.x, p.z) ?? 0);
+    c.moteAt = real + 0.2; c.tine = null;
+    written.push(c);
+    seals.write(c, CIRCLE_R, prev?.loosed < -50 ? prev : null);
+    seals.update(real, time, written.length);
+    heard?.('zoltraak', { what: 'write' });
+    for (let k = 0; k < 10; k++) mote(c.p, CIRCLE_R);
+    for (let k = 0; k < 4; k++) flake(c.p, 0.9);
+  }
+  function stopQuarry(P) {
+    const c = P.seal;
+    if (c.tine !== P || !c.gathering) return;
+    c.gathering = false;
+    seals.stamp(c);
+    shards.dropFeed(P.i, time);
+  }
+  function coolSeal(P) {
+    const c = P.seal;
+    if (c.tine !== P || c.coolSince >= 0) return;
+    stopQuarry(P);
+    c.coolSince = real;
+    c.tine = null;
+    seals.stamp(c);
+  }
+  function retire(P) {
+    P.live = false;
+    coolSeal(P);
+    skin.state.setZ(P.i, 0);
+    skin.state.needsUpdate = true;
+  }
+  function seat(P) {
+    const { x, z } = P.seal.p;
+    const height = P.seal.quarryAt >= 0 ? world.ground : land;
+    let bed = height(x, z);
+    for (let k = 0; k < 8; k++) {
+      const angle = k * Math.PI / 4;
+      bed = Math.min(bed, height(x + Math.cos(angle) * FOOT_REACH, z + Math.sin(angle) * FOOT_REACH));
+    }
+    // (the last course stays wide as the bed is drawn out from about it)
+    P.footY = Math.min(P.footY, bed - FOOT_BED);
+  }
+  function quarry(P, last) {
+    const c = P.seal;
+    if (!c.gathering || !world.digs) return;
+    const { x, z } = c.p;
+    const progress = Math.min(1, P.len / REACH);
+    const edge = quarryRadius(P, bedDepth(P, progress));
+    seals.spread(c.i, edge / CIRCLE_R);
+    if (!last && time >= P.feedAt) {
+      P.feedAt = time + FEED_EVERY;
+      for (let k = 0; k < 3; k++) {
+        const angle = P.fed++ * 2.39996323 + c.seed;
+        const radius = Math.max(2.4, edge) * (0.86 + rnd(0.13));
+        const dx = Math.cos(angle), dz = Math.sin(angle);
+        origin.set(x + dx * radius, 0, z + dz * radius);
+        origin.y = world.ground(origin.x, origin.z) + 0.05;
+        burst.set(x + dx * 0.25, c.p.y + 0.9 + rnd(0.6), z + dz * 0.25);
+        shards.feed(origin, burst, time, radius, P.i);
+        spread.set((-dx - dz * 0.48) * 4.1, 0.28, (-dz + dx * 0.48) * 4.1);
+        dust(2, origin, 0.30, 0.22, 0.48, 0.47, 1.1, 0.33, spread, 0, DUST);
+      }
+    }
+    // (the tooth draws what it has flown for; the last pass takes only what was due before the blow)
+    const next = last ? progress : Math.floor(progress * CUTS) / CUTS;
+    if (next - P.quarryProgress <= 1e-6) return;
+    const depth = bedDepth(P, next);
+    const removed = world.scoop
+      ? world.scoop(x, P.quarryFloor + P.quarrySphere - depth, z, P.quarrySphere)
+      : world.dig?.(x, z, quarryRadius(P, depth), depth - bedDepth(P, P.quarryProgress), QUARRY);
+    P.quarryProgress = next;
+    if (!(removed > 0)) return;
+    if (c.lift > 0) { c.lift = 0; seals.stamp(c); }
+    seat(P);
+  }
   function rise(c) {
-    c.broke = clock; writeCircle(c);
-    heard?.('golem', { what: 'step', x: c.p.x, z: c.p.z });
+    let P = null, oldest = null;
+    for (const q of tines) {
+      if (!q.live) { P = q; break; }
+      if (!oldest || q.id < oldest.id) oldest = q;
+    }
+    if (!P) {
+      P = oldest;
+      // (the eldest has the soil under it again when the last place is wanted)
+      retire(P);
+    }
+    c.broke = real; c.waiting = false; c.tine = P;
+    seals.stamp(c);
+    P.live = true; P.seal = c; P.id = c.id; P.seed = c.seed / 50;
+    P.head.copy(c.p); P.head.y -= 0.15;
+    P.path[0].copy(P.head);
+    P.normal[0].set(Math.cos(c.seed), 0, Math.sin(c.seed));
+    P.headNormal.copy(P.normal[0]);
+    P.v.set(0, 1, 0);
+    P.n = P.t = P.len = P.since = P.segs = P.smoke = P.grind = P.trail = 0;
+    P.done = false; P.landed = P.struck = P.wardAt = -1; P.fall = -1; P.cut = -1;
+    P.rootFront = P.headFront = 0; P.heat = 1; P.cool = 0; P.swell = 0.72;
+    cue('step', c.p);
     shake = Math.max(shake, 0.5);
-    // (the ground round it breaks, and is thrown: not dug, since digging lets go of all that stands near, its neighbours' pillars too)
-    ruin?.heave(c.p.x, c.p.z, 2.2, { sods: 4, clods: 10, power: 0.45 });
-    for (let k = 0; k < 30; k++) fx.spawn({ kind: 2, x: c.p.x + rnd(1.6), y: c.p.y + 0.3, z: c.p.z + rnd(1.6), vx: rnd(3), vy: 1 + 3 * Math.random(), vz: rnd(3), life: 1.2 + Math.random(), size: [0.6, 2.4], colour: [0.55, 0.45, 0.36], alpha: 0.35, drag: 1 });
-    pillars.push({ head: c.p.clone().setY(c.p.y - 0.15), v: V(0, 1, 0), t: 0, since: 0, segs: [], done: false, broken: -1, spike: spikes[spikeNext++ % spikes.length] });
+    P.footY = P.path[0].y - FOOT_BED;
+    P.feedAt = time; P.fed = P.quarryProgress = 0;
+    const floor = world.ground(c.p.x, c.p.z);
+    if (world.digs && floor > water + 0.05) {
+      P.quarryFloor = c.p.y - 0.08;
+      P.quarryDepth = CITY ? ROOT_DEPTH : Math.min(ROOT_DEPTH, P.quarryFloor - water + WATER_BED);
+      P.quarrySphere = (ROOT_RADIUS ** 2 + P.quarryDepth ** 2) / (2 * P.quarryDepth);
+      c.quarryAt = time;
+      c.gathering = true;
+      seals.stamp(c);
+    }
+    seat(P);
+    ruin?.heave(c.p.x, c.p.z, 2.2, ROOT_HEAVE);
+    world.mark?.(c.p.x, c.p.z, 1.9, 0, 0.35);
+    for (let k = 0; k < 12; k++) puff(c.p, 1.15, 0.42, 0.9 + Math.random(), 0.25, 1.65);
+    for (let k = 0; k < 12; k++) flake(c.p, 1.2, 3.2);
+    for (let k = 0; k < 10; k++) spark(c.p, 0.6);
+    sample(P);
+    paint(P);
   }
-  /** A pillar reaches what it went after: it strikes. */
-  function strike(P) {
-    P.done = true;
-    const p = P.head;
-    heard?.('golem', { what: 'slam', x: p.x, z: p.z });
-    shake = Math.max(shake, 0.9 * Math.max(0.3, 1 - p.distanceTo(camera.position) / 50));
-    // (only what is built is broken where it strikes; and its own pieces, roused by that, are kept standing)
-    if (ruin?.touches(p, 1.2)) { ruin.blast(p, 2.2, 1.6); for (const sg of P.segs) ruin.keep(sg.k); }
+
+  const node = (P, i) => i > P.n ? P.head : P.path[Math.max(i, 0)];
+  function across(normal, motion, out) {
+    out.copy(normal).addScaledVector(motion, -normal.dot(motion));
+    if (out.lengthSq() < 1e-8) {
+      if (Math.abs(motion.y) < 0.9) out.set(motion.z, 0, -motion.x);
+      else out.set(1, 0, 0).addScaledVector(motion, -motion.x);
+    }
+    out.normalize();
+  }
+  function arc(P, d, out) {
+    const i = Math.min(Math.floor(d / NODE), P.n);
+    const a = node(P, i - 1), b = node(P, i), c = node(P, i + 1), e = node(P, i + 2);
+    const span = i === P.n ? Math.max(P.len - i * NODE, 1e-4) : NODE;
+    const u = clamp((d - i * NODE) / span, 0, 1);
+    out.set(spline(a.x, b.x, c.x, e.x, u), spline(a.y, b.y, c.y, e.y, u), spline(a.z, b.z, c.z, e.z, u));
+    tangent.subVectors(c, b);
+    if (tangent.lengthSq() < 1e-8) tangent.copy(P.v); else tangent.normalize();
+    return i + u;
+  }
+  const wholeLength = P => P.len + P.path[0].y - P.footY;
+  function breakDelay(P, s) {
+    if (P.cut < 0) return s / Math.max(22, wholeLength(P) / 0.95);
+    return s < P.cut ? (P.cut - s) / 90 : (s - P.cut) / 60;
+  }
+  function sample(P) {
+    const { distances, data } = skin;
+    const width = distances.length, row = P.i * width * 8;
+    const headLength = Math.min(P.len, HEAD_L), whole = wholeLength(P);
+    arc(P, P.len - headLength, neck);
+    for (let j = 0; j < width; j++) {
+      const s = distances[j], d = P.len - s;
+      let scale = 0, broke = -1;
+      point.copy(P.path[0]); side.copy(P.normal[0]);
+      if (d > 0) {
+        const index = arc(P, d, point);
+        const i = Math.min(Math.floor(index), P.n);
+        const u = index - i;
+        const b = node(P, i), a = node(P, i - 1), c = node(P, i + 1);
+        side.copy(P.normal[i]).lerp(i < P.n ? P.normal[i + 1] : P.headNormal, u);
+        bend.copy(a).add(c).addScaledVector(b, -2);
+        // (the first two reaches rise straight; the deepened root must not count as a bend)
+        const curvature = i < 2 ? 0 : bend.length() / (NODE * NODE);
+        scale = Math.min(1, 0.62 / Math.max(curvature, 1e-4));
+        // (the blade holds its line, and the neck yields where it meets the courses)
+        if (s < headLength) {
+          crest.copy(P.head).lerp(neck, s / headLength);
+          point.lerp(crest, 1 - smoothstep(s, HEAD_L * 0.76, HEAD_L));
+          scale = Math.max(scale, 1 - smoothstep(s, HEAD_L * 0.72, HEAD_L));
+        }
+      } else {
+        point.y = Math.max(P.footY, point.y + d);
+        // (where the bed deepens, more courses are uncovered, and the cap closes beneath them)
+        if (s <= whole || j > 0 && distances[j - 1] < whole) scale = 1;
+      }
+      if (scale > 0) {
+        if (P.fall >= 0) {
+          const age = time - P.fall - breakDelay(P, Math.min(s, whole));
+          if (age >= 0) broke = P.cut < 0 ? age * 0.48 : age;
+        }
+        if (P.wardAt >= 0 && s < HEAD_L) broke = Math.max(broke, time - P.wardAt);
+      }
+      const a = row + 4 * j, b = a + 4 * width;
+      if (!Number.isFinite(point.x + point.y + point.z + side.x + side.y + side.z + scale)) {
+        point.copy(P.path[0]); side.set(1, 0, 0); scale = 0;
+      }
+      data[a] = point.x; data[a + 1] = point.y; data[a + 2] = point.z; data[a + 3] = scale;
+      data[b] = side.x; data[b + 1] = side.y; data[b + 2] = side.z; data[b + 3] = broke;
+    }
+    dirty = true;
+  }
+  function paint(P) {
+    skin.life.setXYZW(P.i, P.i, P.seed, P.len, clamp(P.heat, 0, 1.4));
+    skin.state.setXYZW(P.i, P.cool, P.struck < 0 || P.wardAt >= 0 ? -1 : time - P.struck, 1, P.swell);
+    skin.life.needsUpdate = skin.state.needsUpdate = true;
+  }
+  function bore(p, r, power = 1.6) {
+    if (!ruin) return;
+    mine++;
+    try { ruin.blast(p, r, power); } finally { mine--; }
+  }
+  function ownsCourse(P, step) {
+    if (!P.segs || P.since + step > 2.8) return false;
+    // (the old head touched the last course before laying the next one)
+    to.subVectors(P.head, P.lastCourse);
+    const along = to.dot(P.courseDir);
+    const axial = Math.max(0, Math.abs(along) - 1.25);
+    const off = Math.max(0, Math.sqrt(Math.max(0, to.lengthSq() - along * along)) - BODY);
+    return axial * axial + off * off < 1.2 ** 2;
+  }
+  function groundStrike(P, speed) {
+    const p = P.head, bed = world.ground(p.x, p.z);
+    P.landed = time;
+    P.soilSpeed = speed * 0.68;
+    if (bed <= water + 0.05) return;
+    contact.set(p.x, bed, p.z);
+    if (time > P.struck) cue('slam', contact);
+    bore(contact, HIT_RADIUS, HIT_POWER);
+    if (world.digs) world.dig?.(p.x, p.z, 3.0, 0.90);
+    world.mark?.(p.x, p.z, 3.7, 0, 0.60);
+    ruin?.heave(p.x, p.z, 2.7, HIT_HEAVE);
+    for (let k = 0; k < 13; k++) {
+      puff(contact, 1.8, 0.48, 1.2 + Math.random() * 0.5, 0.35, 1.45);
+      flake(contact, 1.25, 3.6);
+    }
+  }
+  function strike(P, grounded) {
+    stopQuarry(P);
+    P.done = true; P.struck = time; P.smoke = time;
+    const p = P.head, r = hooks.rival;
+    cue('slam', p);
+    const hits = r?.present && p.distanceTo(goal.set(r.feet.x, r.feet.y + 1.1, r.feet.z)) < NEAR + 1;
+    const ward = hits && hooks.block?.(blockFrom.copy(p).addScaledVector(P.v, -3), p);
+    if ((ward || !grounded) && (ruin?.touches(p, 1.2) || ownsCourse(P, 0))) bore(p, 2.2);
+    if (P.fall >= 0) return;
+    shake = Math.max(shake, ward ? 0.6 : 0.9 * Math.max(0.3, 1 - p.distanceTo(camera.position) / 50));
+    if (hits && !ward) {
+      knock.copy(P.v).multiplyScalar(22); knock.y = Math.max(knock.y, 8);
+      r.knock(knock); r.warded?.(8);
+      blow.copy(P.v); lastBlow = true;
+      hooks.impact?.(p.clone());
+    }
+    if (ward) {
+      P.wardAt = time;
+      origin.copy(p).addScaledVector(P.v, -0.5);
+      spread.copy(P.v).negate();
+      for (let k = 0; k < 9; k++) shards.throw(origin, spread, 8 + rnd(4), 6, time, 1, true);
+      for (let k = 0; k < 30; k++) spark(origin, 1.3, spread);
+    } else {
+      origin.copy(p).addScaledVector(P.v, -0.75);
+      across(P.headNormal, P.v, spread);
+      for (let k = 0; k < 26; k++) {
+        burst.copy(origin).addScaledVector(spread, rnd(1.05)).addScaledVector(P.v, rnd(0.75));
+        shards.throw(burst, P.v, 14 + rnd(6), 9, time, 1.1);
+      }
+      spread.copy(P.v).multiplyScalar(6);
+      for (let k = 0; k < 40; k++) spark(p, 1.8, spread, 0.55);
+      for (let k = 0; k < 14; k++) puff(p, 0.9, 0.8, 1.5 + Math.random(), 0.35, 2);
+      for (let k = 0; k < 6; k++) glow(p, 0.8);
+      if (grounded) groundStrike(P, SPEED);
+    }
+  }
+  function advance(P, step, sweep) {
+    before.copy(P.head);
+    P.head.addScaledVector(P.v, step);
+    let grounded = false;
+    if (sweep) {
+      const bed = world.ground(P.head.x, P.head.z);
+      grounded = bed > water + 0.05 && P.head.y <= bed + TIP_GAP;
+      if (grounded) {
+        // (find the first touch of land in this step, before the tooth goes beneath it)
+        let a = 0, b = step;
+        for (let k = 0; k < 7; k++) {
+          const m = (a + b) * 0.5;
+          point.copy(before).addScaledVector(P.v, m);
+          if (point.y > world.ground(point.x, point.z) + TIP_GAP) a = m; else b = m;
+        }
+        step = b;
+        P.head.copy(before).addScaledVector(P.v, step);
+        P.head.y = world.ground(P.head.x, P.head.z) + TIP_GAP;
+      } else if (bed <= water + 0.05 && P.head.y < water + 0.4) {
+        P.head.y = water + 0.4;
+        if (P.v.y < 0) { P.v.y = 0; P.v.normalize(); }
+      }
+    }
+    P.len += step;
+    while ((P.n + 1) * NODE <= P.len && P.n + 1 < pathSize) {
+      const at = ++P.n;
+      P.path[at].copy(before).lerp(P.head, clamp(1 - (P.len - at * NODE) / Math.max(step, 1e-4), 0, 1));
+      tangent.subVectors(P.path[at], P.path[at - 1]).normalize();
+      if (tangent.lengthSq() < 1e-8) tangent.copy(P.v);
+      across(P.normal[at - 1], tangent, P.normal[at]);
+    }
+    across(P.normal[P.n], P.v, P.headNormal);
+    return grounded;
+  }
+  function fly(P, dt) {
+    P.t += dt;
     const r = hooks.rival;
-    if (r?.present && p.distanceTo(tmp.set(r.feet.x, r.feet.y + 1.1, r.feet.z)) < NEAR + 1 && !hooks.block?.(V().copy(p).addScaledVector(P.v, -3), p)) { tmp2.copy(P.v).multiplyScalar(22); tmp2.y = Math.max(tmp2.y, 8); r.knock(tmp2); r.warded?.(8); hooks.impact?.(p.clone()); }
-    for (let k = 0; k < 40; k++) fx.spawn({ kind: 1, x: p.x, y: p.y, z: p.z, vx: P.v.x * 6 + rnd(7), vy: 2 + rnd(6), vz: P.v.z * 6 + rnd(7), life: 0.4 + 0.4 * Math.random(), size: [0.08, 0.02], colour: [1, 0.75, 0.4], grav: -9, drag: 1 });
-    for (let k = 0; k < 10; k++) fx.spawn({ kind: 2, x: p.x + rnd(1), y: p.y, z: p.z + rnd(1), vx: rnd(3), vy: 1 + 2 * Math.random(), vz: rnd(3), life: 1.5 + Math.random(), size: [0.8, 2.6], colour: [0.55, 0.47, 0.4], alpha: 0.35, drag: 1 });
+    if (r?.present) goal.copy(r.feet).y += 1.1; else goal.copy(mark);
+    to.copy(goal).sub(P.head);
+    const far = to.length();
+    to.normalize();
+    if (P.t > 0.12) {
+      const angle = Math.acos(clamp(P.v.dot(to), -1, 1));
+      const turn = (TURN + TURN_MORE * P.t) * dt * (far < 6 ? 3 : 1);
+      if (angle > 1e-4) {
+        axis.crossVectors(P.v, to);
+        if (axis.lengthSq() < 1e-10) axis.set(1, 0, 0);
+        P.v.applyAxisAngle(axis.normalize(), Math.min(angle, turn)).normalize();
+      }
+    }
+    const prevLen = P.len;
+    const grounded = advance(P, Math.min(SPEED * dt, far, REACH - P.len), P.t > 0.3);
+    const step = P.len - prevLen;
+    const floor = land(P.head.x, P.head.z);
+    if (!grounded && (ruin?.touches(P.head, 1.2) || ownsCourse(P, step))) bore(P.head, 2.6);
+    if (P.fall >= 0) return;
+    P.since += step;
+    while (P.since >= SEG && P.segs < LONGEST) {
+      P.since -= SEG; P.segs++;
+      P.courseDir.copy(P.v);
+      P.lastCourse.copy(P.head).addScaledVector(P.v, -P.since - SEG * 0.5);
+    }
+    P.swell = 0.72 + 0.34 * smoothstep(P.t, 0, 0.16) - 0.06 * smoothstep(P.t, 0.16, 0.30);
+    if (P.t < 1) puff(P.path[0], 0.48, 0.25, 0.65, 0.14, 1.25);
+    for (let k = 0; k < 3; k++) spark(P.head, 0.42);
+    if (++P.trail % 2 === 0) flake(P.head, 0.56, 0.1);
+    if (P.n > 1) {
+      const a = P.path[P.n], b = P.path[P.n - 1], c = P.path[P.n - 2];
+      bend.copy(a).add(c).addScaledVector(b, -2);
+      if (bend.length() > 0.25 * NODE * NODE && (P.grind += step) >= 1) {
+        P.grind %= 1;
+        burst.copy(b).addScaledVector(bend.normalize(), -1);
+        for (let k = 0; k < 2; k++) { puff(burst, 0.42, 0.20, 0.70, 0.18); spark(burst, 0.60); }
+      }
+    }
+    if (P.head.y - floor < 1.2 && P.t > 0.30) {
+      puff(P.head, 0.60, 0.47, 0.85, 0.22, 1.2);
+      puff(P.head, 0.46, 0.30, 0.75, 0.20);
+      flake(P.head, 0.8, 1.8);
+    }
+    const last = grounded || far <= NEAR || P.len >= REACH - 1e-6;
+    quarry(P, last);
+    if (last) strike(P, grounded);
+    sample(P);
   }
+
+  function carry(P, dt) {
+    const remaining = REACH - P.len;
+    if (P.wardAt >= 0 || remaining <= 1e-6) return false;
+    if (P.landed >= 0) {
+      const step = Math.min(remaining, coast(time - P.landed, dt, BURY, P.soilSpeed));
+      if (step <= 0) return false;
+      // (the earth takes the last of the tooth's haste and bends it down into the bed)
+      P.v.lerp(downwards, 1 - Math.exp(-dt * 5)).normalize();
+      advance(P, step, false);
+      return true;
+    }
+    const age = time - P.struck, step = Math.min(remaining, coast(age, dt, THROUGH, SPEED));
+    if (step <= 0) return false;
+    // (the course goes through what it struck, past the wound, and then bows under its own weight)
+    const low = 1 - smoothstep(P.head.y - land(P.head.x, P.head.z), 1.2, 6.0);
+    const bow = smoothstep(age, 0.045, 0.26) * (0.32 + 1.6 * low);
+    P.v.lerp(downwards, 1 - Math.exp(-dt * bow)).normalize();
+    if (advance(P, step, true)) groundStrike(P, SPEED * Math.max(0, 1 - age / THROUGH) ** 2);
+    else if (ruin?.touches(P.head, 1.2)) bore(P.head, 2.2);
+    return true;
+  }
+
+  function scatter(P, s, thrown) {
+    arc(P, P.len - s, point);
+    if (thrown) {
+      burst.copy(point).sub(P.from);
+      if (burst.lengthSq() < 0.04) across(P.headNormal, tangent, burst); else burst.normalize();
+      spread.copy(tangent).multiplyScalar(SPEED * (0.40 + rnd(0.15))).addScaledVector(burst, 10 + rnd(4));
+    } else spread.copy(tangent).multiplyScalar(0.8);
+    shards.throw(point, spread, 1, 2.5, time, Math.max(0.28, P.heat), s < HEAD_L * 0.5);
+    for (let k = 0; k < 2; k++) shards.throw(point, spread, 0.55, 2.5, time, P.heat);
+    puff(point, 0.6, 0.37, 1.15, 0.22);
+  }
+  function powder(P, s) {
+    if (s < P.len) arc(P, P.len - s, point);
+    else {
+      point.copy(P.path[0]);
+      point.y -= s - P.len;
+      tangent.set(0, 1, 0);
+    }
+    across(P.headNormal, tangent, side);
+    bend.crossVectors(tangent, side);
+    // (the stone loses its grain all around each course, from the tooth back to the bed)
+    for (let k = 0; k < 5; k++) {
+      const angle = k * 2.39996323 + s + P.seed;
+      spread.copy(side).multiplyScalar(Math.cos(angle)).addScaledVector(bend, Math.sin(angle));
+      burst.copy(point).addScaledVector(spread, (s < HEAD_L ? 0.58 : 0.94) + rnd(0.22));
+      spread.multiplyScalar(1.7 + rnd(0.6));
+      dust(2, burst, 0.39, 0.38, 1.38 + rnd(0.3), 0.56, 1.69, 0.53, spread, -1.05, DUST);
+      dust(4, burst, 0.19, 0.08, 0.65 + rnd(0.12), 0.055, 0.013, 0.77, spread, -3.2, GRIT, rnd(6));
+    }
+  }
+  function fall(P, cut = -1, from = null) {
+    P.fall = time; P.cut = cut;
+    if (cut < 0) {
+      if (P.id > sounded) { sounded = P.id; cue('step', P.head); }
+      shake = Math.max(shake, 0.12);
+      return;
+    }
+    P.from.copy(from);
+    arc(P, P.len - cut, origin);
+    cue('step', origin);
+    shake = Math.max(shake, 0.30 * Math.max(0.3, 1 - origin.distanceTo(camera.position) / 50));
+    for (let k = 0; k < 18; k++) spark(origin, 1.2);
+    for (let k = 0; k < 3; k++) glow(origin, 0.9);
+    for (let k = 0; k < 10; k++) puff(origin, 0.9, 0.55, 1.2, 0.30, 1.2);
+    coolSeal(P);
+  }
+  function crumble(P) {
+    const age = time - P.fall;
+    const start = Math.max(P.cut, 0);
+    if (P.cut >= 0) {
+      while (P.headFront <= start && P.headFront <= age * 90) {
+        scatter(P, start - P.headFront, true); P.headFront += 1.4;
+      }
+    }
+    const whole = wholeLength(P), releaseTo = P.cut < 0 ? whole : P.len;
+    while (start + P.rootFront <= releaseTo && breakDelay(P, start + P.rootFront) <= age) {
+      if (P.cut < 0) powder(P, P.rootFront);
+      else if (P.rootFront > 0) scatter(P, start + P.rootFront, false);
+      P.rootFront += 1.4;
+    }
+    if (age > Math.max(breakDelay(P, 0), breakDelay(P, whole)) + (P.cut < 0 ? 0.46 : 0.22)) retire(P);
+    else sample(P);
+  }
+
+  const sphere = (x, p, r) => x.distanceToSquared(p) < r * r;
+  function nearest(P, src, reach, test, a, b, c, d, e) {
+    if (P.path[0].distanceToSquared(src) > (P.len + reach + BODY + 1) ** 2) return -1;
+    let best = Infinity, at = -1;
+    for (let j = 0; j <= P.n + 1; j++) {
+      const q = node(P, j), ds = q.distanceToSquared(src);
+      if (ds < best && test(q, src, a, b, c, d, e)) {
+        at = Math.max(0, P.len - j * NODE);
+        best = ds;
+      }
+    }
+    return at;
+  }
+  function felt(src, reach, test, a, b, c, d, e) {
+    let broke = false;
+    for (const P of tines) {
+      if (!P.live || P.fall >= 0) continue;
+      const at = nearest(P, src, reach, test, a, b, c, d, e);
+      if (at >= 0) { fall(P, at, src); broke = true; }
+    }
+    return broke;
+  }
+  function hear(name, test) {
+    const original = ruin?.[name];
+    if (typeof original !== 'function') return;
+    ruin[name] = (...args) => {
+      if (!mine && skin.body.visible) test(...args);
+      return original.apply(ruin, args);
+    };
+  }
+  const blastTest = (p, r) => felt(p, r, sphere, 0.58 * r + BODY);
+  const eraseTest = (p, r) => felt(p, r, sphere, r + 0.6);
+  const sheet = (x, eye, slice) => {
+    const { n, e1, e2, theta, reach } = slice;
+    to.subVectors(x, eye);
+    if (to.lengthSq() > reach * reach || Math.abs(to.dot(n)) >= BODY) return false;
+    const angle = Math.atan2(to.dot(e2), to.dot(e1));
+    return angle > -0.035 && angle < theta + 0.035;
+  };
+  const slash = (x, a, b, width) => {
+    to.subVectors(b, a);
+    axis.subVectors(x, a);
+    const t = clamp(axis.dot(to) / Math.max(to.lengthSq(), 1e-6), 0, 1);
+    return axis.addScaledVector(to, -t).lengthSq() < width * width;
+  };
+  const cone = (x, p, d, cos, r) => {
+    to.subVectors(x, p);
+    const l = to.length();
+    return l < r && to.dot(d) >= l * cos;
+  };
+  const box = (x, p, d, r, u, half, deep) => {
+    to.subVectors(x, p);
+    return Math.abs(to.dot(r)) <= half && Math.abs(to.dot(u)) <= half && Math.abs(to.dot(d)) <= deep;
+  };
+  const slab = (p, d, r, u, half, deep) => felt(p, Math.hypot(half, half, deep), box, d, r, u, half, deep);
+  hear('blast', blastTest);
+  hear('erase', eraseTest);
+  hear('cleave', cut => felt(cut.eye, cut.reach, sheet, cut));
+  hear('slash', (a, b, w) => felt(a, a.distanceTo(b) + w * 0.5, slash, b, w * 0.5 + BODY));
+  hear('cone', (p, d, half, reach) => felt(p, reach, cone, d, Math.cos(half), reach * 0.6));
+  hear('lattice', slab);
+  hear('sweep', slab);
 
   const api = {
     get phase() { return phase; },
-    /** While it is held: circles being written. */
     get drawing() { return phase === 'draw'; },
-    get charge() { return circles.filter((c) => c.broke < -50).length / MOST; },
+    get charge() { return written.reduce((n, c) => n + (c.broke < -50 ? 1 : 0), 0) / MOST; },
     get shake() { return shake; },
-    /** The pillars as they are (for checks): where each head is, how many pieces, whether it has struck. */
-    get pillars() { return pillars.map((P) => ({ head: P.head.clone(), segs: P.segs.length, done: P.done, broken: P.broken, mid: P.segs.length ? P.head.clone().addScaledVector(P.v, -SEG * P.segs.length * 0.5) : null })); },
-    /** Whom the pillars go after: { present, feet, knock(v), warded() }. */
-    set rival(r) { hooks.rival = r; },
-    /** A ward between: fn(a, b) says whether one stands between a and b (then the blow is taken by it). */
-    set block(fn) { hooks.block = fn; },
-    /** Told where a pillar's blow lands on whom it went after: fn(p). */
-    set impact(fn) { hooks.impact = fn; },
-    /** A circle written at p, by one who has no look to write with (the rival). */
-    circleAt(p) {
-      const at = V(p.x, Math.max(world.ground(p.x, p.z), world.water) + 0.08, p.z), c = { i: slot++ % POOL, p: at, born: clock, broke: -99, seed: Math.random() * 50, at: 0 };
-      circles.push(c); writeCircle(c); heard?.('zoltraak', { what: 'write' });
+    get blow() { return lastBlow ? blow.clone() : null; },
+    get pillars() {
+      return tines.filter(P => P.live && P.fall < 0).map(P => {
+        const mid = P.segs ? V() : null;
+        if (mid) arc(P, P.len * 0.5, mid);
+        return { head: P.head.clone(), segs: P.segs, done: P.done, broken: -1, mid };
+      });
     },
-    /** Every circle written and not yet broken opens, one after another. */
-    loose() { circles.filter((c) => c.broke < -50 && !c.waiting).forEach((c, n) => { c.at = clock + n * STAGGER; c.waiting = true; }); },
-    /** Each frame while it is in hand: the button, the eye and the way it looks. Held, it writes; let go, the pillars rise. */
+    get state() {
+      return { phase, seals: written.length,
+        tines: tines.filter(P => P.live && P.fall < 0).map(P => ({ len: P.len, done: P.done, heat: P.heat, cool: P.cool })),
+        dying: tines.filter(P => P.live && P.fall >= 0).length,
+        shards: shards.count, uploads };
+    },
+    set rival(r) { hooks.rival = r; },
+    set block(fn) { hooks.block = fn; },
+    set impact(fn) { hooks.impact = fn; },
+    circleAt(p) { write(p); },
+    loose() {
+      let n = 0;
+      for (const c of written) if (c.broke < -50 && !c.waiting) {
+        c.loosed = real; c.at = real + n++ * STAGGER; c.waiting = true; c.id = tide;
+        seals.stamp(c);
+        for (let k = 0; k < 6; k++) flake(c.p, 0.9, 3.5);
+      }
+      if (n) tide++;
+    },
     hold(down, eye, dir) {
       if (down && phase === 'idle' && wait <= 0) { phase = 'draw'; heard?.('zoltraak', { what: 'begin' }); }
       if (phase !== 'draw') return;
-      const at = onGround(eye, dir);
-      if (at) {
-        mark.copy(at);
-        const fresh = circles.filter((c) => c.broke < -50);
-        if (fresh.length < MOST && !fresh.some((c) => c.p.distanceTo(at) < APART)) {
-          const c = { i: slot++ % POOL, p: at, born: clock, broke: -99, seed: Math.random() * 50, at: 0 };
-          circles.push(c); writeCircle(c);
-          heard?.('zoltraak', { what: 'write' });
-          for (let k = 0; k < 16; k++) fx.spawn({ kind: 3, x: at.x + rnd(CIRCLE_R), y: at.y + 0.1, z: at.z + rnd(CIRCLE_R), vy: 0.6 + Math.random(), life: 0.5, size: [0.08, 0.02], colour: [1, 0.7, 0.35] });
-        }
+      const hit = world.aim(eye, dir, 60);
+      if (!hit.none && hit.dist <= 60) {
+        mark.copy(hit.point);
+        mark.y = land(mark.x, mark.z) + 0.08;
+        let fresh = 0, near = false;
+        for (const c of written) if (c.broke < -50) { fresh++; near ||= c.p.distanceToSquared(mark) < APART ** 2; }
+        if (fresh < MOST && !near) write(mark);
       }
       if (!down) {
-        // let go: each circle in turn breaks open and its pillar rises
         phase = 'idle'; wait = 0.3;
-        circles.filter((c) => c.broke < -50).forEach((c, n) => { c.at = clock + n * STAGGER; c.waiting = true; });
+        api.loose();
       }
     },
-    /** It is put away (another spell taken up) while circles are being written: they rise as they are. */
-    cancel() { if (phase === 'draw') api.hold(false, camera.position, camera.getWorldDirection(tmp)); },
-    clear() { phase = 'idle'; circles.length = 0; pillars.length = 0; for (const m of spikes) m.visible = false; aS.array.fill(-99); aS.needsUpdate = true; },
+    cancel() { if (phase === 'draw') api.hold(false, camera.position, camera.getWorldDirection(axis)); },
+    shatterAt(p, r) { return blastTest(p, r); },
+    clear() {
+      phase = 'idle'; shake = wait = 0; lastBlow = dirty = false;
+      for (const c of written) { c.born = -99; c.tine = null; }
+      written.length = 0;
+      for (const P of tines) P.live = false;
+      skin.state.array.fill(0); skin.state.needsUpdate = true;
+      skin.body.visible = false;
+      skin.body.geometry.instanceCount = 0;
+      seals.clear();
+      shards.clear();
+    },
     update(dt, realDt) {
-      clock += realDt; mat.uniforms.uNow.value = clock;
-      shake = Math.max(0, shake - realDt * 2.5); wait = Math.max(0, wait - realDt);
-      for (const c of circles) if (c.waiting && clock >= c.at) { c.waiting = false; rise(c); }
-      // (circles whose pillars rose a while ago are forgotten)
-      for (let i = circles.length - 1; i >= 0; i--) if (circles[i].broke > -50 && clock - circles[i].broke > 1) { aS.array[circles[i].i * 3] = -99; aS.needsUpdate = true; circles.splice(i, 1); }
-      // ---- the pillars ----
-      for (let n = pillars.length - 1; n >= 0; n--) {
-        const P = pillars[n];
-        // broken somewhere: it comes down whole, in pieces, and goes after no one any more: as it grows and turns
-        // after its mark as well as once it has struck (so that it can be struck down on its way: parried)
-        // (but not by what it smashes through itself: its two head pieces are not counted while its head is in what is built)
-        // (broken anywhere: it does not stand on what is left, it comes down whole, in pieces)
-        if (P.broken < 0) for (let i = 0; i < P.segs.length; i++) if (!(!P.done && clock - (P.smashT ?? -9) < 0.4 && i >= P.segs.length - 2) && ruin?.loose(P.segs[i].k)) { P.broken = i; for (let j = 0; j < P.segs.length; j++) ruin.drop(P.segs[j].k); if (P.spike) { P.spike.visible = false; for (let q = 0; q < 14; q++) fx.spawn({ kind: 2, x: P.head.x + rnd(1), y: P.head.y + rnd(1), z: P.head.z + rnd(1), vx: rnd(3), vy: rnd(3), vz: rnd(3), life: 1.2, size: [0.6, 2], colour: [0.5, 0.43, 0.36], alpha: 0.35, drag: 1 }); } break; }
-        if (P.broken >= 0) { pillars.splice(n, 1); continue; }
-        if (P.done) continue;
-        if (dt <= 0) continue;
-        P.t += dt;
-        const g0 = goal(tmp), to = tmp2.copy(g0).sub(P.head), far = to.length(); to.normalize();
-        // (it breaks out straight up, then bends after its mark, ever harder)
-        if (P.t > 0.12) {
-          const ang = Math.acos(THREE.MathUtils.clamp(P.v.dot(to), -1, 1)), most = (TURN + TURN_MORE * P.t) * dt * (far < 6 ? 3 : 1);
-          if (ang > 1e-4) { const ax = V().crossVectors(P.v, to); if (ax.lengthSq() < 1e-10) ax.set(1, 0, 0); P.v.applyAxisAngle(ax.normalize(), Math.min(ang, most)).normalize(); }
+      real += realDt;
+      dt = Math.max(0, dt);
+      time += dt;
+      skin.uW.value = time;
+      shake = Math.max(0, shake - realDt * 2.5);
+      wait = Math.max(0, wait - realDt);
+      for (let i = 0; i < written.length;) {
+        const c = written[i];
+        if (c.coolSince >= 0 && real - c.coolSince >= SEAL_FADE) { forget(c); continue; }
+        if (c.waiting && real >= c.at) rise(c);
+        if (c.broke < -50 && real >= c.moteAt) {
+          c.moteAt = real + 0.2;
+          if (Math.random() < 0.5) mote(c.p, 0.8);
+          else puff(c.p, 0.65, 0.2, 0.85, 0.12);
         }
-        const step = Math.min(SPEED * dt, far);
-        P.head.addScaledVector(P.v, step);
-        // (never into the land: it runs along it instead)
-        const gy = Math.max(world.ground(P.head.x, P.head.z), world.water) + 0.4;
-        if (P.head.y < gy && P.t > 0.3) { P.head.y = gy; if (P.v.y < 0) { P.v.y = 0; P.v.normalize(); } }
-        // (through what is built it smashes its way)
-        if (ruin?.touches(P.head, 1.2)) { P.smashT = clock; ruin.blast(P.head, 2.6, 1.6); for (const sg of P.segs) ruin.keep(sg.k); }
-        P.since += step;
-        // a piece of rock laid for each stretch it has grown
-        while (P.since >= SEG && P.segs.length < LONGEST) {
-          P.since -= SEG;
-          const end = P.head.clone().addScaledVector(P.v, -P.since), mid = end.clone().addScaledVector(P.v, -SEG / 2);
-          const k = ruin ? ruin.rock(mid, P.v, P.segs.length > 0) : -1;
-          if (k >= 0) P.segs.push({ k });
-          if (Math.random() < 0.5) fx.spawn({ kind: 2, x: mid.x + rnd(0.5), y: mid.y, z: mid.z + rnd(0.5), vx: rnd(1), vy: 0.5, vz: rnd(1), life: 1, size: [0.4, 1.4], colour: [0.55, 0.47, 0.4], alpha: 0.25, drag: 1 });
-        }
-        for (let k = 0; k < 3; k++) fx.spawn({ kind: 1, x: P.head.x + rnd(0.5), y: P.head.y + rnd(0.5), z: P.head.z + rnd(0.5), vx: rnd(3), vy: rnd(3), vz: rnd(3), life: 0.3, size: [0.06, 0.02], colour: [1, 0.7, 0.35], grav: -6, drag: 1 });
-        placeSpike(P);
-        if (far <= NEAR || P.segs.length >= LONGEST) strike(P);
+        i++;
       }
+      let high = 0;
+      // (the younger goes first when two come out in the same frame)
+      for (let i = tines.length - 1; i >= 0; i--) {
+        const P = tines[i];
+        if (!P.live) continue;
+        if (dt > 0) {
+          if (P.fall >= 0) crumble(P);
+          else if (!P.done) fly(P, dt);
+          else {
+            const moved = carry(P, dt);
+            const age = time - (P.landed >= 0 ? P.landed : P.struck);
+            P.heat = 0.15 + 0.85 * Math.exp(-age * 1.85);
+            P.cool = clamp(age / STAND, 0, 1);
+            if (moved || P.wardAt >= 0 && time - P.wardAt < 0.22 + dt) sample(P);
+            if (age >= STAND && P.fall < 0) fall(P);
+            else if (time >= P.smoke) {
+              P.smoke = time + 1 / 6;
+              arc(P, P.len * Math.random(), point);
+              puff(point, 0.64, 0.22, 1.1, 0.12);
+            }
+          }
+          if (P.live) paint(P);
+        }
+        if (P.live && high === 0) high = i + 1;
+      }
+      if (dirty) { skin.texture.needsUpdate = true; uploads++; dirty = false; }
+      skin.body.visible = high > 0;
+      skin.body.geometry.instanceCount = high;
+      seals.update(real, time, written.length);
+      shards.update(dt, time);
     },
   };
   return api;
