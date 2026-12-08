@@ -23,6 +23,11 @@ export const WORDS = {
   'Sprint (ground) / Dash down (air)': 'Correr (suelo) / Impulso hacia abajo (aire)',
   'Nintendo': 'Nintendo',
   'Controller sensitivity': 'Sensibilidad del mando',
+  'slow': 'lento',
+  'gentle': 'suave',
+  'as made': 'por defecto',
+  'quick': 'rápido',
+  'fast': 'muy rápido',
   'Controller invert': 'Invertir mando',
   'Controller vibration': 'Vibración del mando',
   'Keyboard & mouse controls': 'Controles de teclado y ratón',
@@ -860,7 +865,7 @@ Object.assign(WORDS, {
 /** What has a number or a name in it: [what it looks like, what it is said as (m: what was found; t: says a piece)]. */
 export const RULES = [
   [/^(.+) is on (.+) already$/, (m, _t) => `${m[1]} ya está en ${m[2]}`],
-  [/^(.+) on (.+)$/, (m) => `${m[1]} en ${m[2]}`],
+  [/^([^·]+) on ([^·]+)$/, (m, t) => `${t(m[1])} en ${m[2]}`],
   [/^(.+) comes off$/, (m, t) => `${t(m[1])} se quita`],
   [/^(.+) goes to (.+)$/, (m, t) => `${t(m[1])} pasa a ${m[2]}`],
   [/^Spell slot ([1-9])$/, (m) => `Ranura de hechizo ${m[1]}`],

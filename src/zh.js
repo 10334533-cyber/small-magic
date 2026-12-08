@@ -21,6 +21,11 @@ export const WORDS = {
   'Sprint (ground) / Dash down (air)': '奔跑（地面）／向下俯冲（空中）',
   'Nintendo': '任天堂',
   'Controller sensitivity': '手柄灵敏度',
+  'slow': '很慢',
+  'gentle': '较慢',
+  'as made': '默认',
+  'quick': '较快',
+  'fast': '很快',
   'Controller invert': '反转手柄视角',
   'Controller vibration': '手柄震动',
   'Keyboard & mouse controls': '键盘与鼠标操作',
@@ -469,7 +474,7 @@ cast(';', ['hold, then press 1 or 2 for the Shrine, 3 for the Open Shrine, 4 for
 /** What has a number or a name in it: [what it looks like, what it is said as (m: what was found; t: says a piece)]. */
 export const RULES = [
   [/^(.+) is on (.+) already$/, (m, t) => `${t(m[1])} 已在 ${m[2]} 上`],
-  [/^(.+) on (.+)$/, (m, t) => `${t(m[1])} 放到 ${m[2]}`],
+  [/^([^·]+) on ([^·]+)$/, (m, t) => `${t(m[1])} 放到 ${m[2]}`],
   [/^(.+) comes off$/, (m, t) => `卸下 ${t(m[1])}`],
   [/^(.+) goes to (.+)$/, (m, t) => `${t(m[1])} 移至 ${m[2]}`],
   [/^Spell slot ([1-9])$/, (m) => `法术栏位 ${m[1]}`],
