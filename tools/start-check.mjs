@@ -36,32 +36,52 @@ for (const way of WAYS) {
   // (and then into the game: a click begins it; some seconds of it running; with one to be fought, long enough for him to be called)
   await p.waitForTimeout(1500); await p.mouse.click(640, 500).catch(() => {});
   const phases = [];
+  let shot = false;
   if (way.foe) {
     let fightTicks = 0;
-    for (let i = 0; i < 32; i++) {
-      await p.waitForTimeout(500);
-      const ph = await p.evaluate((foe) => {
+    for (let i = 0; i < 80; i++) {
+      await p.waitForTimeout(200);
+      const ph = await p.evaluate(({ foe, aim }) => {
         const L = window.lab, o = foe === 'mahoraga' ? L?.mahoraga?.wild : L?.[foe];
         const cur = o?.phase ?? null;
         if (cur === 'fight' && L?.summoner && (L.summoner.most < 2000 || L.summoner.life < L.summoner.most * 0.5)) {
           L.summoner.clear();
           L.summoner.most = 3000;
         }
+        if (aim && cur === 'fight') {
+          const at = o?.at, f = L?.player?.feet;
+          if (at && f && L?.follow) {
+            const dx = at.x - f.x, dz = at.z - f.z;
+            L.follow.yaw = Math.atan2(dx, dz);
+            L.follow.pitch = Math.max(-0.8, Math.min(0.8, -Math.atan2((at.y + 1.2) - (f.y + 1.66), Math.max(1, Math.hypot(dx, dz)))));
+          }
+        }
         return cur;
-      }, way.foe).catch(() => null);
+      }, { foe: way.foe, aim: !shot }).catch(() => null);
       if (ph && phases.at(-1) !== ph) phases.push(ph);
-      if (ph === 'fight') fightTicks++;
-      if (fightTicks >= 3 && i >= 11) break;
+      if (ph === 'fight') {
+        fightTicks++;
+        if (!shot) {
+          await p.waitForTimeout(120);
+          await p.screenshot({ path: `shots/start-${way.name}.png` });
+          shot = true;
+        }
+      }
+      if (fightTicks >= 8 && i >= 30) break;
     }
-    await p.evaluate((foe) => {
-      const L = window.lab, o = foe === 'mahoraga' ? L?.mahoraga?.wild : L?.[foe];
-      const at = o?.at, f = L?.player?.feet;
-      if (!at || !f || !L?.follow) return;
+  } else if (way.name === 'rival') {
+    await p.waitForTimeout(1800);
+    await p.evaluate(() => {
+      const L = window.lab, at = L?.rival?.feet, f = L?.player?.feet;
+      if (!L?.rival?.present || !at || !f || !L?.follow) return;
       const dx = at.x - f.x, dz = at.z - f.z;
       L.follow.yaw = Math.atan2(dx, dz);
-      L.follow.pitch = Math.max(-0.8, Math.min(0.8, -Math.atan2((at.y + 1.2) - (f.y + 1.66), Math.max(1, Math.hypot(dx, dz)))));
-    }, way.foe).catch(() => {});
-    await p.waitForTimeout(300);
+      L.follow.pitch = Math.max(-0.8, Math.min(0.8, -Math.atan2((at.y + 1.1) - (f.y + 1.66), Math.max(1, Math.hypot(dx, dz)))));
+    }).catch(() => {});
+    await p.waitForTimeout(150);
+    await p.screenshot({ path: `shots/start-${way.name}.png` });
+    shot = true;
+    await p.waitForTimeout(6000);
   } else {
     await p.waitForTimeout(8000);
   }
@@ -73,7 +93,7 @@ for (const way of WAYS) {
   const wrong = state !== 'ready' || errors.length || seen.title !== 'gone' || (way.foe && !phases.includes('fight'));
   if (wrong) bad++;
   console.log(`${wrong ? 'WRONG' : 'ok   '} ${way.name}: ${state || `neither after ${wait} s`} ${way.foe ? phases.join('>') + ' ' : ''}${JSON.stringify(seen)}${errors.length ? '\n  ' + [...new Set(errors)].join('\n  ') : ' | no errors'}`);
-  await p.screenshot({ path: `shots/start-${way.name}.png` });
+  if (!shot) await p.screenshot({ path: `shots/start-${way.name}.png` });
   await p.close();
 }
 await b.close();
