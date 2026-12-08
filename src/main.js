@@ -15,6 +15,7 @@
 import { createTraining } from './training.js';
 import * as THREE from 'three';
 import { createAir, SUN } from './air.js';
+import { clearDusk } from './dusk.js';
 import { createWorld } from './meadow/world.js';
 import { createStaff } from './staff.js';
 import { createPage } from './page.js';
@@ -1176,6 +1177,7 @@ function resetMeadow() {
   if (!spells || duel) return;
   if (resetTip) { resetTip.classList.add('done'); setTimeout(() => resetTip.classList.remove('done'), 450); }
   spells.reset();
+  clearDusk(air);
   time.forget();
   // (the ground first, filled where it was dug: then what stands on it is put back)
   world.unbare(0);

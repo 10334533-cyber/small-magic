@@ -30,6 +30,7 @@
 //   in hand        `guard`: what is thrown at whoever holds it slows as it nears them, and stops
 import * as THREE from 'three';
 import { createPurple } from './purple.js';
+import { setDusk } from './dusk.js';
 
 /** Red's cone: how far it reaches (m), how wide (half its angle, rad), how long before another (s). */
 const RED_RANGE = 22, RED_HALF = 0.42, RED_WAIT = 0.7;
@@ -150,7 +151,7 @@ export function createGojo({ air, world, fx, ruin, scene, heard }) {
   // (the day's own light on what stands, brought down while Red is gathered and while the two made one stand: the dusk
   // the domains share (air.js `uDuskMul`), which the lamps' light is added after, so that what the spell's light falls on
   // is all that is lit. What was put on it, and what it read after)
-  let duskMine = 1; const duskWas = [1, 1, 1];
+  const duskKey = Symbol('gojo');
   for (const m of [blueShell, blueFlash, violetShell, violetFlash, coneOut, coneIn]) { m.visible = false; m.frustumCulled = false; m.renderOrder = 11; scene.add(m); }
   disc.rotation.set(-1.18, 0, 0.32);
   for (const m of [ring, flare, shellMesh, disc, flash]) { m.visible = false; m.frustumCulled = false; m.renderOrder = 11; scene.add(m); }
@@ -421,7 +422,7 @@ export function createGojo({ air, world, fx, ruin, scene, heard }) {
     get way() { return hasWay ? way : null; },
     get ink() { return ink; }, get struck() { return struck; }, get white() { return Math.max(white, hollow.white); },
     get shake() { return shake + hollow.shake * 0.6; }, get fov() { return fov + hollow.fov; }, get pace() { return pace; },
-    clear() { if (blue.on || tug.on) ruin?.fling?.(blue.on ? blue.p : tug.p, 5); tug.on = false; orb.on = 0; shock.p = 0; shock.t = 9; shell.t = 9; lens = 0; blue.k = 0; inf.on = 0; hasWay = false; blueTug.set(blue.p, 0, 0); tipBall.set(blue.p, 0, 0); ring.visible = flare.visible = shellMesh.visible = disc.visible = flash.visible = blueShell.visible = blueFlash.visible = false; burst.t = 9; shut.t = 9; gone.t = 9; cone.t = 9; darkHold = 0; coneOut.visible = coneIn.visible = false; nuke.on = false; violetShell.visible = violetFlash.visible = false; dark.red = dark.blue = dark.purple = 0; blue.on = false; blue.path = null; shots.length = 0; trace.length = 0; hollow.clear(); blueBall.set(blue.p, 0, 0); for (const b of redBalls) b.set(blue.p, 0, 0); ink = 0; inkLeft = 0; white = 0; shake = 0; fov = 0; pace = 1; still = 0; light.power = 0; },
+    clear() { if (blue.on || tug.on) ruin?.fling?.(blue.on ? blue.p : tug.p, 5); tug.on = false; orb.on = 0; shock.p = 0; shock.t = 9; shell.t = 9; lens = 0; blue.k = 0; inf.on = 0; hasWay = false; blueTug.set(blue.p, 0, 0); tipBall.set(blue.p, 0, 0); ring.visible = flare.visible = shellMesh.visible = disc.visible = flash.visible = blueShell.visible = blueFlash.visible = false; burst.t = 9; shut.t = 9; gone.t = 9; cone.t = 9; darkHold = 0; coneOut.visible = coneIn.visible = false; nuke.on = false; violetShell.visible = violetFlash.visible = false; dark.red = dark.blue = dark.purple = 0; blue.on = false; blue.path = null; shots.length = 0; trace.length = 0; hollow.clear(); blueBall.set(blue.p, 0, 0); for (const b of redBalls) b.set(blue.p, 0, 0); ink = 0; inkLeft = 0; white = 0; shake = 0; fov = 0; pace = 1; still = 0; light.power = 0; setDusk(air, duskKey, 1); },
     update(dt, realDt, eye) {
       lastEye.copy(eye);
       redWait = Math.max(0, redWait - realDt); shotWait = Math.max(0, shotWait - realDt);
@@ -615,7 +616,7 @@ export function createGojo({ air, world, fx, ruin, scene, heard }) {
       { if (darkHold > 0) darkHold -= realDt; const wantR = orb.on > 0 ? 0.5 + 0.47 * orb.k : darkHold > 0 ? darkKept : 0, wantB = blue.on ? 0.42 * blue.k : 0; dark.red += (wantR - dark.red) * Math.min(1, realDt * (wantR > dark.red ? 4 : 2.6)); dark.blue += (wantB - dark.blue) * Math.min(1, realDt * 3); const wantP = nuke.on && hollow.phase === 'bloom' ? 0.9 : 0; dark.purple += (wantP - dark.purple) * Math.min(1, realDt * (wantP > dark.purple ? 7 : 1.8)); }
       if (shut.t < 0.5) { shut.t += realDt; const u = Math.min(1, shut.t / 0.5); blueShell.visible = blueFlash.visible = true; blueShell.position.copy(shut.at); blueShell.scale.setScalar(shut.r * (0.1 + 0.9 * (1 - (1 - u) ** 3))); blueShell.material.uniforms.uOn.value = (1 - u) ** 1.4 * 1.5; blueFlash.position.copy(shut.at); blueFlash.scale.setScalar(shut.r * (0.5 + 0.6 * u)); blueFlash.lookAt(eye); blueFlash.material.uniforms.uOn.value = Math.max(0, 1 - u * 1.7) ** 2 * 1.2; } else if (warmed <= 0) blueShell.visible = blueFlash.visible = false;
       // (and the world itself goes dark with it: what was put on the shared dusk is taken off first, if no one has written it since)
-      { const m = U.uDuskMul?.value; if (m) { if (duskMine !== 1 && Math.abs(m.r - duskWas[0]) + Math.abs(m.g - duskWas[1]) + Math.abs(m.b - duskWas[2]) < 1e-6) m.multiplyScalar(1 / duskMine); duskMine = Math.max(0.05, 1 - 0.95 * Math.max(dark.red, 0.85 * dark.purple)); if (duskMine > 0.999) duskMine = 1; else { m.multiplyScalar(duskMine); duskWas[0] = m.r; duskWas[1] = m.g; duskWas[2] = m.b; } } }
+      { const k = Math.max(0.05, 1 - 0.95 * Math.max(dark.red, 0.85 * dark.purple)); setDusk(air, duskKey, k > 0.999 ? 1 : k); }
       // ---- the burst: the view rung by it, and a shell of light run out and gone ----
       if (shock.t < 0.7) { shock.t += realDt; const u = Math.min(1, shock.t / 0.7); shock.r = shock.far * (1 - (1 - u) ** 2); shock.p = (1 - u) * shock.k; } else shock.p = 0;
       if (shell.t < 0.5) { shell.t += realDt; const u = Math.min(1, shell.t / 0.5); shellMesh.visible = true; shellMesh.position.copy(shell.at); shellMesh.scale.setScalar(shell.r * (0.12 + 0.88 * (1 - (1 - u) ** 3))); shellMat.uniforms.uOn.value = (1 - u) ** 1.4 * 1.5; } else if (warmed <= 0) shellMesh.visible = false;

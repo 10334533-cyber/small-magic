@@ -18,6 +18,7 @@
 // distance: the disc is as great from wherever in it one stands. Nothing is read from a picture: all of it is noise.
 import * as THREE from 'three';
 import { AIR } from './air.js';
+import { setDusk } from './dusk.js';
 
 /** How long the button may be let go after 4 for it to be the brief one (s); how long the brief one stands (s). */
 export const CALL = 0.35, BRIEF = 0.2;
@@ -222,13 +223,10 @@ export function createVoid({ air, world, fx, scene, camera, heard }) {
   const ease = (u) => { u = Math.max(0, Math.min(1, u)); return u * u * (3 - 2 * u); };
   // (what stands in it is lit coldly and little, through the dusk the domains share (air.js `uDuskMul`): its own part
   // is taken off again each frame before it is laid on, and only if no one else has changed it meanwhile)
-  const DUSK = new THREE.Color(0.14, 0.22, 0.36), duskWas = new THREE.Color(), duskLast = new THREE.Color(), duskK = new THREE.Color();
-  let duskOn = false;
+  const DUSK = new THREE.Color(0.14, 0.22, 0.36), duskKey = Symbol('void');
   function dusk(k) {
-    const m = U.uDuskMul?.value; if (!m) return;
-    if (duskOn && m.equals(duskLast)) m.copy(duskWas);
-    duskOn = k > 0.001;
-    if (duskOn) { duskWas.copy(m); m.multiply(duskK.setRGB(1, 1, 1).lerp(DUSK, k)); duskLast.copy(m); }
+    if (k > 0.001) setDusk(air, duskKey, 1 + (DUSK.r - 1) * k, 1 + (DUSK.g - 1) * k, 1 + (DUSK.b - 1) * k);
+    else setDusk(air, duskKey, 1);
   }
 
   /** Where the disc is to hang: before whoever made it, a little up. */

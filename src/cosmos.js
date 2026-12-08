@@ -9,6 +9,7 @@
 // drift folds of auroral light and little clouds of the same dust as makes the sky. All are given back to the day.
 import * as THREE from 'three';
 import { AIR } from './air.js';
+import { setDusk } from './dusk.js';
 import { createCosmosAir, ADD, OVER, COSMOS_TOOLS, MANDALA_R, WAVE_R } from './cosmos-air.js';
 import { FIRMAMENT_RETURN, RETURN_SECONDS, windRadius } from './cosmos-return.js';
 
@@ -612,18 +613,12 @@ export function createCosmos({ air, world, fx, ruin = null, fire = null, scene, 
   // (its own part of the dusk is taken out by dividing it out again, and never by finding the colour as it was left:
   // another spell that darkens through the same dusk between two frames, or a rounding of it, left that test false,
   // and the dusk then went down frame upon frame and stayed, with the water and the trees black after it)
-  const duskMine = new THREE.Color(1, 1, 1);
+  const duskKey = Symbol('cosmos');
   let duskOn = false;
   function dusk(k) {
-    const m = U.uDuskMul?.value;
-    if (!m) return;
-    if (duskOn) m.setRGB(m.r / duskMine.r, m.g / duskMine.g, m.b / duskMine.b);
     duskOn = k > 0.001;
-    if (duskOn) m.multiply(duskMine.setRGB(1, 1, 1).lerp(DUSK, k));
-    else duskMine.setRGB(1, 1, 1);
-    if (!(Number.isFinite(m.r) && Number.isFinite(m.g) && Number.isFinite(m.b))) m.setRGB(1, 1, 1);
-    // (what its own part leaves within a rounding of the whole day is the whole day)
-    if (!duskOn && Math.abs(m.r - 1) + Math.abs(m.g - 1) + Math.abs(m.b - 1) < 1e-4) m.setRGB(1, 1, 1);
+    if (duskOn) setDusk(air, duskKey, 1 + (DUSK.r - 1) * k, 1 + (DUSK.g - 1) * k, 1 + (DUSK.b - 1) * k);
+    else setDusk(air, duskKey, 1);
   }
 
   // 1. Deep-space cosmic sky vault (Orion Nebula M42 + Helix Nebula NGC 7293 + Galactic band)
