@@ -39,6 +39,7 @@ for (const way of WAYS) {
   let shot = false;
   if (way.foe) {
     let fightTicks = 0;
+    const shotAt = way.foe === 'mahoraga' ? 8 : 1;
     for (let i = 0; i < 80; i++) {
       await p.waitForTimeout(200);
       const ph = await p.evaluate(({ foe, aim }) => {
@@ -57,30 +58,35 @@ for (const way of WAYS) {
           }
         }
         return cur;
-      }, { foe: way.foe, aim: !shot }).catch(() => null);
+      }, { foe: way.foe, aim: !shot && fightTicks + 1 >= shotAt }).catch(() => null);
       if (ph && phases.at(-1) !== ph) phases.push(ph);
       if (ph === 'fight') {
         fightTicks++;
-        if (!shot) {
+        if (!shot && fightTicks >= shotAt) {
           await p.waitForTimeout(120);
           await p.screenshot({ path: `shots/start-${way.name}.png` });
           shot = true;
         }
       }
-      if (fightTicks >= 8 && i >= 30) break;
+      if (shot && fightTicks >= 8 && i >= 30) break;
     }
   } else if (way.name === 'rival') {
-    await p.waitForTimeout(1800);
-    await p.evaluate(() => {
+    await p.waitForTimeout(350);
+    const f0 = await p.evaluate(() => {
       const L = window.lab, at = L?.rival?.feet, f = L?.player?.feet;
-      if (!L?.rival?.present || !at || !f || !L?.follow) return;
-      const dx = at.x - f.x, dz = at.z - f.z;
-      L.follow.yaw = Math.atan2(dx, dz);
-      L.follow.pitch = Math.max(-0.8, Math.min(0.8, -Math.atan2((at.y + 1.1) - (f.y + 1.66), Math.max(1, Math.hypot(dx, dz)))));
-    }).catch(() => {});
+      if (!L?.rival?.present || !at || !f || !L?.follow) return null;
+      const f0 = { x: f.x, z: f.z };
+      const dx = at.x - f.x, dz = at.z - f.z, d = Math.hypot(dx, dz);
+      if (d > 8 && L.teleport) L.teleport(at.x - (dx / d) * 8, at.z - (dz / d) * 8, at.x, at.z);
+      const f2 = L.player.feet;
+      L.follow.yaw = Math.atan2(at.x - f2.x, at.z - f2.z);
+      L.follow.pitch = Math.max(-0.8, Math.min(0.8, -Math.atan2((at.y + 1.0) - (f2.y + 1.66), Math.max(1, Math.hypot(at.x - f2.x, at.z - f2.z)))));
+      return f0;
+    }).catch(() => null);
     await p.waitForTimeout(150);
     await p.screenshot({ path: `shots/start-${way.name}.png` });
     shot = true;
+    if (f0) await p.evaluate((p0) => { const L = window.lab, at = L?.rival?.feet; if (L?.teleport && at) L.teleport(p0.x, p0.z, at.x, at.z); }, f0).catch(() => {});
     await p.waitForTimeout(6000);
   } else {
     await p.waitForTimeout(8000);
