@@ -6,6 +6,8 @@
 // place that cannot start for them.) A picture of the way in, and one of each start, are left in shots/.
 //   node tools/start-check.mjs [--url http://127.0.0.1:5550/] [--only lize,rival] [--wait 120]   (dist/ as served; --wait: seconds each way has to come up)
 import { chromium } from 'playwright-core';
+import { guard } from './no-pointer-lock.mjs';
+guard(chromium);
 const args = process.argv.slice(2), val = (n, d) => (args.includes(`--${n}`) ? args[args.indexOf(`--${n}`) + 1] : d);
 const url = val('url', 'http://127.0.0.1:5550/'), only = val('only', '').split(',').filter(Boolean);
 const wait = Number(val('wait', 120)); // (seconds each way is given to come up: 120; more on a machine that is busy, say how much)
@@ -34,13 +36,41 @@ for (const way of WAYS) {
   // (and then into the game: a click begins it; some seconds of it running; with one to be fought, long enough for him to be called)
   await p.waitForTimeout(1500); await p.mouse.click(640, 500).catch(() => {});
   const phases = [];
-  for (let i = 0; i < (way.foe ? 16 : 8); i++) { await p.waitForTimeout(1000); const ph = way.foe ? await p.evaluate((foe) => (foe === 'mahoraga' ? window.lab?.mahoraga?.wild : window.lab?.[foe])?.phase ?? null, way.foe).catch(() => null) : null; if (ph && phases.at(-1) !== ph) phases.push(ph); }
+  if (way.foe) {
+    let fightTicks = 0;
+    for (let i = 0; i < 32; i++) {
+      await p.waitForTimeout(500);
+      const ph = await p.evaluate((foe) => {
+        const L = window.lab, o = foe === 'mahoraga' ? L?.mahoraga?.wild : L?.[foe];
+        const cur = o?.phase ?? null;
+        if (cur === 'fight' && L?.summoner && (L.summoner.most < 2000 || L.summoner.life < L.summoner.most * 0.5)) {
+          L.summoner.clear();
+          L.summoner.most = 3000;
+        }
+        return cur;
+      }, way.foe).catch(() => null);
+      if (ph && phases.at(-1) !== ph) phases.push(ph);
+      if (ph === 'fight') fightTicks++;
+      if (fightTicks >= 3 && i >= 11) break;
+    }
+    await p.evaluate((foe) => {
+      const L = window.lab, o = foe === 'mahoraga' ? L?.mahoraga?.wild : L?.[foe];
+      const at = o?.at, f = L?.player?.feet;
+      if (!at || !f || !L?.follow) return;
+      const dx = at.x - f.x, dz = at.z - f.z;
+      L.follow.yaw = Math.atan2(dx, dz);
+      L.follow.pitch = Math.max(-0.8, Math.min(0.8, -Math.atan2((at.y + 1.2) - (f.y + 1.66), Math.max(1, Math.hypot(dx, dz)))));
+    }, way.foe).catch(() => {});
+    await p.waitForTimeout(300);
+  } else {
+    await p.waitForTimeout(8000);
+  }
   const seen = await p.evaluate((foe) => {
     const lab = window.lab ?? {};
     const text = [...document.querySelectorAll('body *')].filter((e) => e.children.length === 0 && /could not|reload/i.test(e.textContent || '')).map((e) => e.textContent.slice(0, 80)).slice(0, 4);
     return { search: location.search, rival: lab.rival ? { present: lab.rival.present, dummy: lab.rival.dummy } : null, title: !document.getElementById('title') || document.getElementById('title').hidden || document.getElementById('title').classList.contains('gone') ? 'gone' : 'up', text };
   }, way.foe ?? null).catch((e) => ({ error: String(e).slice(0, 200) }));
-  const wrong = state !== 'ready' || errors.length || seen.title !== 'gone' || (way.foe && !phases.some((x) => !['idle', 'ritual'].includes(x)));
+  const wrong = state !== 'ready' || errors.length || seen.title !== 'gone' || (way.foe && !phases.includes('fight'));
   if (wrong) bad++;
   console.log(`${wrong ? 'WRONG' : 'ok   '} ${way.name}: ${state || `neither after ${wait} s`} ${way.foe ? phases.join('>') + ' ' : ''}${JSON.stringify(seen)}${errors.length ? '\n  ' + [...new Set(errors)].join('\n  ') : ' | no errors'}`);
   await p.screenshot({ path: `shots/start-${way.name}.png` });
