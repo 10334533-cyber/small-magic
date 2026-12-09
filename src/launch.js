@@ -58,6 +58,7 @@ const TOUCH_TIPS = [
   'Buildings, trees and the ground itself can be destroyed.',
 ];
 const PHONE = (navigator.maxTouchPoints ?? 0) > 0 && Boolean(globalThis.matchMedia?.('(pointer: coarse)').matches) && !globalThis.matchMedia?.('(any-pointer: fine)').matches;
+const thumbs = () => PHONE && !padNow();
 /** They begin, in an order of their own each time; one every `TIP_EVERY` s, gone and come by a fade; over when the title is. */
 const TIP_EVERY = 5.5;
 function tips() {
@@ -138,13 +139,13 @@ function ask() {
           { do: 'sfx', text: 'Sound effects', slide: SET.sfx, value: pct(SET.sfx), off: !SET.sound || SET.vol <= 0 },
           { do: 'mus', text: 'Music', slide: SET.mus, value: pct(SET.mus), off: !SET.sound || SET.vol <= 0 },
           { do: 'view', step: true, text: 'View', value: SET.behind ? 'from behind him' : 'through his eyes' },
-          { do: 'invert3', step: true, text: 'Invert mouse (third person)', value: ['off', 'up / down', 'left / right', 'both'][SET.invert3 | 0] ?? 'off' },
-          { do: 'invert1', step: true, text: 'Invert mouse (first person)', value: ['off', 'up / down', 'left / right', 'both'][SET.invert1 | 0] ?? 'off' },
-          { do: 'quality', step: true, text: 'Quality', value: GRADES.includes(SET.quality) ? SET.quality : 'auto' },
-          { do: 'padkind', step: true, text: 'Controller shown as', value: KINDS.find(([k]) => k === SET.pad)?.[1] ?? KINDS[0][1] },
-          { do: 'padlook', step: true, text: 'Controller sensitivity', value: LOOKS[SET.padLook] ?? 'as made' },
-          { do: 'padinvert', step: true, text: 'Controller invert', value: INVERTS[SET.padInvert | 0] ?? 'off' },
-          { do: 'rumble', step: true, text: 'Controller vibration', value: SET.rumble !== false ? 'on' : 'off' },
+          { do: 'invert3', step: true, text: thumbs() ? 'Invert look (third person)' : 'Invert mouse (third person)', value: ['off', 'up / down', 'left / right', 'both'][SET.invert3 | 0] ?? 'off' },
+          { do: 'invert1', step: true, text: thumbs() ? 'Invert look (first person)' : 'Invert mouse (first person)', value: ['off', 'up / down', 'left / right', 'both'][SET.invert1 | 0] ?? 'off' },
+          { do: 'quality', step: true, text: 'Quality', value: GRADES.includes(SET.quality) && SET.quality !== 'auto' ? SET.quality : PHONE ? 'auto (low)' : 'auto' },
+          !thumbs() && { do: 'padkind', step: true, text: 'Controller shown as', value: KINDS.find(([k]) => k === SET.pad)?.[1] ?? KINDS[0][1] },
+          !thumbs() && { do: 'padlook', step: true, text: 'Controller sensitivity', value: LOOKS[SET.padLook] ?? 'as made' },
+          !thumbs() && { do: 'padinvert', step: true, text: 'Controller invert', value: INVERTS[SET.padInvert | 0] ?? 'off' },
+          !thumbs() && { do: 'rumble', step: true, text: 'Controller vibration', value: SET.rumble !== false ? 'on' : 'off' },
           BACK,
         ],
       }),

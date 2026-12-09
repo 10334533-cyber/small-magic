@@ -573,3 +573,27 @@ Object.assign(WORDS, {
 });
 cast(';', ['click to carry his wheel, click again to give it back', '点击背起他的法轮，再点一次归还'], ['hold the other button and he guards where you aim', '按住另一键，他便守在你瞄准的方向']);
 RULES.unshift([/^He can protect you again in (\d+) s$/, (m) => `${m[1]} 秒后他才能再次守护你`]);
+Object.assign(WORDS, {
+  'Hold for the full Void': '按住以展开完整的无量空处',
+  'Sound off': '关闭声音',
+  'Sound on': '打开声音',
+  'Invert look (third person)': '反转视角（第三人称）',
+  'Invert look (first person)': '反转视角（第一人称）',
+  'Touch look speed': '触屏视角速度',
+  'The picture was lost: reload the page': '画面丢失：请刷新页面',
+  'The destruction stopped: reload the page': '破坏效果已停止：请刷新页面',
+  'Hold, then touch a domain to choose it. Let go without choosing and nothing happens.': '按住，然后轻触一个领域来选择它。不选就松开，什么也不会发生。',
+  'Keep your thumb on 4 for the full Unlimited Void; a quick touch gives a split-second Void.': '拇指一直按在 4 上可展开完整的无量空处；轻点一下则是一瞬间的无量空处。',
+  'Use − and + beside the choices to change its size.': '用选项旁的 − 和 + 改变它的大小。',
+  'Tap: Blue pulls your target to you. Hold: a point of gravity crushes what it catches; − and + move it.': '轻点：苍把目标拉向你。按住：一个引力点会碾碎它抓住的东西；用 − 和 + 移动它。',
+  'The 2 button: a red shot when tapped, a red blast when held.': '2 号键：轻点是一发赫，按住是赫的爆发。',
+  'Tap: time stops. Drag a line across the screen and let go to cut.': '轻点：时间停止。在屏幕上划一条线，松开即斩。',
+  'Hold the 2 button: a barrage of black cuts that pushes your target back.': '按住 2 号键：一阵黑色斩击，把目标击退。',
+  'The 2 button: a sphere of light all around you.': '2 号键：在你周围升起一个光球。',
+  'The 2 button, held then released: Thin Ice Breaker, a punch that breaks the air.': '2 号键，按住后松开：薄冰碎击，一拳打碎空气。',
+  'The 2 button: the great Zoltraak, one huge beam that goes through buildings.': '2 号键：大杀人魔法，一道贯穿建筑的巨大光束。',
+  'The 2 button: your stand punches; hold it for a rush of blows.': '2 号键：你的替身出拳；按住则是连续猛击。',
+  'Tap: you carry his wheel. Boss damage to Mahoraga goes to you instead, and he adapts to it.': '轻点：你背起他的法轮。首领对魔虚罗的伤害改由你承受，而他会适应它。',
+  'Tap again to give the wheel back. It also drops if you are knocked down.': '再点一次归还法轮。你被击倒时它也会掉落。',
+  'Hold the 2 button: Mahoraga stands in front of where you aim and takes every hit meant for you.': '按住 2 号键：魔虚罗挡在你瞄准的方向，替你承受每一击。',
+});

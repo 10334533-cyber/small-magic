@@ -59,6 +59,13 @@ const GLYPH = {
   // (a book lying open)
   book: SVG('<path d="M3.2 6 C6.4 4.5 9.6 4.9 12 6.7 C14.4 4.9 17.6 4.5 20.8 6 V18.6 C17.6 17.1 14.4 17.5 12 19.3 C9.6 17.5 6.4 17.1 3.2 18.6 Z M12 6.7 V19.3"/><path class="t" d="M6 9.2 C7.4 8.8 8.6 8.9 9.8 9.6 M6 12.2 C7.4 11.8 8.6 11.9 9.8 12.6 M14.2 9.6 C15.4 8.9 16.6 8.8 18 9.2 M14.2 12.6 C15.4 11.9 16.6 11.8 18 12.2"/>'),
   no: SVG('<path d="M6.5 6.5 L17.5 17.5 M17.5 6.5 L6.5 17.5"/>'),
+  more: SVG('<circle class="f" cx="5.5" cy="12" r="1.9"/><circle class="f" cx="12" cy="12" r="1.9"/><circle class="f" cx="18.5" cy="12" r="1.9"/>'),
+  dive: SVG('<path d="M12 3.5 V15.5 M7 10.8 L12 15.8 L17 10.8"/><path class="t" d="M4.5 20.5 H19.5"/>'),
+  minus: SVG('<path d="M6 12 H18"/>'),
+  plus: SVG('<path d="M6 12 H18 M12 6 V18"/>'),
+  reset: SVG('<path d="M5.2 12 a6.8 6.8 0 1 0 2 -4.8"/><path d="M4.8 3.8 V8.2 H9.2"/>'),
+  view: SVG('<path d="M2.8 12 C5.4 7.4 8.6 5.6 12 5.6 C15.4 5.6 18.6 7.4 21.2 12 C18.6 16.6 15.4 18.4 12 18.4 C8.6 18.4 5.4 16.6 2.8 12 Z"/><circle cx="12" cy="12" r="3"/>'),
+  sound: SVG('<path d="M4 9.5 H7.5 L12 5.5 V18.5 L7.5 14.5 H4 Z"/><path class="t" d="M15.5 9 C16.8 10.6 16.8 13.4 15.5 15 M18 6.8 C20.6 9.8 20.6 14.2 18 17.2"/>'),
   back: SVG('<path d="M14.5 5.5 L8 12 L14.5 18.5"/>'),
   on: SVG('<path d="M9.5 5.5 L16 12 L9.5 18.5"/>'),
 };
@@ -71,8 +78,10 @@ const GLYPH = {
  */
 const FAN = {
   cast: [156, 104, 102], dash: [58, 60, 74], jump: [54, 150, 66], alt: [272, 58, 70], lock: [48, 232, 48],
-  book: [280, 135, 54], spells: [[248, 193, 62], [191, 227, 62], [125, 228, 62]],
+  book: [280, 135, 54], spells: [[248, 193, 58], [191, 227, 58], [125, 228, 58]],
+  dive: [118, 30, 48], far: [336, 262, 50], near: [336, 196, 50],
 };
+const TABLET = 900, TABLET_U = 1.28;
 /** How many spells are shown at a time. */
 const SHOWN = FAN.spells.length;
 
@@ -119,25 +128,47 @@ export function createTouch() {
     #touch .b.cool .spell { filter: saturate(0.5) brightness(0.7); }
     #touch .b.pause { right: calc(2.4vh + env(safe-area-inset-right, 0px)); top: calc(2.4vh + env(safe-area-inset-top, 0px)); width: var(--p); height: var(--p); background: rgba(17, 12, 34, 0.3); border-color: rgba(241, 217, 164, 0.34); box-shadow: none; }
     #touch .b.pause > svg { width: 50%; height: 50%; stroke-width: 2.4; }
+    #touch .b.more { right: calc(2.4vh + var(--p) + 1.6vh + env(safe-area-inset-right, 0px)); top: calc(2.4vh + env(safe-area-inset-top, 0px)); width: var(--p); height: var(--p); background: rgba(17, 12, 34, 0.3); border-color: rgba(241, 217, 164, 0.34); box-shadow: none; }
+    #touch .b.more.open { background: rgba(241, 217, 164, 0.3); border-color: #ffe2a0; }
+    #touch .b.dive, #touch .b.adj { display: none; }
+    #touch.air .b.dive, #touch.blue .b.adj { display: grid; }
+    #touch .b.adj > svg { width: 46%; height: 46%; stroke-width: 2.6; }
+    #touch .tools { position: absolute; right: calc(2.4vh + env(safe-area-inset-right, 0px)); top: calc(2.4vh + var(--p) + 1.4vh + env(safe-area-inset-top, 0px)); display: none; flex-direction: column; gap: 1.2vh; pointer-events: none; }
+    #touch .tools.open { display: flex; }
+    #touch.choosing .tools { display: none; }
+    #touch .tools .tool { pointer-events: auto; touch-action: none; box-sizing: border-box; min-height: 44px; min-width: 44px; display: flex; align-items: center; gap: 1.4vh; padding: 0 2.4vh 0 1.4vh; border-radius: 99px; background: rgba(17, 12, 34, 0.92); border: 1.5px solid rgba(241, 217, 164, 0.55);
+      font: max(2.8vh, 13px)/1.2 'Palatino Linotype', 'Book Antiqua', Palatino, Georgia, serif; letter-spacing: 0.08em; color: #f6ead0; text-shadow: 0 1px 3px rgba(6, 4, 16, 0.8); white-space: nowrap; }
+    #touch .tools .tool svg { position: static; inset: auto; flex: none; width: 26px; height: 26px; fill: none; stroke: #f6ead0; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; }
+    #touch .tools .tool svg .t { stroke-width: 1.5; opacity: 0.7; }
+    #touch .tools .tool span { pointer-events: none; }
+    #touch .tools .tool.held { background: rgba(241, 217, 164, 0.3); border-color: #ffe2a0; }
+    #touch .tools .tool.off { display: none; }
+    #touch .b.cast .cd { inset: 6%; font-size: calc(var(--s) * 0.3); }
     /* (a choice asked of them: the fan gives way to it) */
     #touch .pick { display: none; }
     #touch.choosing .b:not(.pause) { display: none; }
     #touch.choosing .pick { display: flex; }
     #touch .pick { position: absolute; right: calc(5vh + env(safe-area-inset-right, 0px)); bottom: calc(4vh + env(safe-area-inset-bottom, 0px)); flex-direction: column; align-items: stretch; gap: 1.4vh; width: min(46vw, 92vh); pointer-events: none; }
-    #touch .pick .o { pointer-events: auto; touch-action: none; box-sizing: border-box; min-height: 11.5vh; display: flex; align-items: center; gap: 2.2vh; padding: 0 3.0vh; border-radius: 2.0vh; background: rgba(17, 12, 34, 0.74); border: 1.5px solid rgba(241, 217, 164, 0.6);
+    #touch .pick .o { pointer-events: auto; touch-action: none; box-sizing: border-box; min-height: max(11.5vh, 44px); display: flex; align-items: center; gap: 2.2vh; padding: 0 3.0vh; border-radius: 2.0vh; background: rgba(17, 12, 34, 0.74); border: 1.5px solid rgba(241, 217, 164, 0.6);
       font: 3.2vh/1.2 'Palatino Linotype', 'Book Antiqua', Palatino, Georgia, serif; letter-spacing: 0.08em; color: #f6ead0; text-shadow: 0 1px 3px rgba(6, 4, 16, 0.8); transition: transform 0.08s ease, background 0.12s ease; }
     #touch .pick .o b { flex: none; width: 5.8vh; height: 5.8vh; border-radius: 50%; display: grid; place-items: center; background: #f1d9a4; color: #110c22; font: 700 3.1vh/1 Georgia, 'Times New Roman', serif; text-shadow: none; pointer-events: none; }
     #touch .pick .o span { pointer-events: none; }
     #touch .pick .o.held { transform: scale(0.97); background: rgba(241, 217, 164, 0.3); border-color: #ffe2a0; }
-    #touch .pick .o.no { align-self: flex-end; min-height: 9.5vh; width: 9.5vh; padding: 0; justify-content: center; border-radius: 50%; background: rgba(17, 12, 34, 0.6); }
-    #touch .pick .o.no svg { position: static; inset: auto; width: 46%; height: 46%; fill: none; stroke: #f6ead0; stroke-width: 2.4; stroke-linecap: round; filter: none; pointer-events: none; }
+    #touch .pick .o.no, #touch .pick .o.sz { min-height: max(9.5vh, 44px); width: max(9.5vh, 44px); padding: 0; justify-content: center; border-radius: 50%; background: rgba(17, 12, 34, 0.6); }
+    #touch .pick .o span small { display: block; margin-top: 0.3vh; font-size: max(2.1vh, 11px); letter-spacing: 0.05em; font-style: italic; color: #f1d9a4; opacity: 0.85; }
+    #touch .pick .row { display: flex; justify-content: flex-end; gap: 2.2vh; pointer-events: none; }
+    #touch .pick .o.sz svg, #touch .pick .o.no svg { position: static; inset: auto; width: 46%; height: 46%; fill: none; stroke: #f6ead0; stroke-width: 2.4; stroke-linecap: round; filter: none; pointer-events: none; }
     body.touch #hint, body.touch #reset-tip, body.touch #grab, body.touch #book-tip, body.touch #cut-tip { display: none !important; }
     /* (the bar's own row is not shown: its spells are the buttons, and the one in hand is on the cast; its name would stand under them) */
     body.touch #spells .row, body.touch #spells .name { visibility: hidden; }
     /* (what the game costs, when it is asked for: at the left, clear of the buttons) */
     body.touch #perf { right: auto !important; left: calc(1.2vh + env(safe-area-inset-left, 0px)) !important; top: 30vh !important; font-size: 10px !important; padding: 5px 7px !important; pointer-events: none; }
     /* (what is written of the spell in hand: at the top left, clear of the thumbs) */
-    body.touch #spells .side { left: calc(50% - 50vw + 3vh + env(safe-area-inset-left, 0px)); bottom: auto; top: calc(100% - 100vh + 6.4vh); width: min(74vh, 40vw); }
+    body.touch #spells .side { left: calc(50% - 50vw + 3vh + env(safe-area-inset-left, 0px)); bottom: auto; top: calc(100% - 100vh + 6.4vh); top: calc(100% - 100dvh + 6.4dvh + env(safe-area-inset-top, 0px)); width: min(58vh, 32vw); max-height: 44vh; max-height: 44dvh; overflow: hidden; }
+    body.touch #spells .side .how > div:nth-child(n+4) { display: none; }
+    body.touch.choosing #spells .side { display: none; }
+    body.touch.choosing > div[style*="top: 62%"][style*="letter-spacing"] { left: 26% !important; top: 24% !important; pointer-events: none; }
+    body.touch #book .tip { font-size: max(2.4vh, 11px); line-height: 1.5; letter-spacing: 0.14em; right: calc(4vh + env(safe-area-inset-right, 0px)); bottom: calc(2.4vh + env(safe-area-inset-bottom, 0px)); }
     /* (what the dummy has taken: under the top's middle, clear of the fan) */
     body.touch #life .stats { left: 50%; right: auto; top: 12vh; bottom: auto; transform: translateX(-50%); text-align: center; }
     /* (a menu's page may still be scrolled by a finger: the game itself is not, under its own buttons) */
@@ -156,7 +187,7 @@ export function createTouch() {
     #touchbook .pv { left: calc(8vh + env(safe-area-inset-left, 0px)); top: 50%; margin-top: -8.5vh; }
     #touchbook .nx { right: calc(8vh + env(safe-area-inset-right, 0px)); top: 50%; margin-top: -8.5vh; }
     body.touch.booked #life .stats { display: none !important; }
-    #turn { position: fixed; inset: 0; z-index: 9; display: none; place-items: center; text-align: center; background: #150f29; color: #f1d9a4; font: 2.2vh/1.5 'Palatino Linotype', 'Book Antiqua', Palatino, Georgia, serif; letter-spacing: 0.22em; text-transform: uppercase; }
+    #turn { position: fixed; inset: 0; z-index: 9; display: none; place-items: center; text-align: center; box-sizing: border-box; padding: 0 6vw; background: #150f29; color: #f1d9a4; font: 2.2vh/1.5 'Palatino Linotype', 'Book Antiqua', Palatino, Georgia, serif; letter-spacing: 0.22em; text-transform: uppercase; }
     #turn svg { display: block; width: 16vw; height: 16vw; margin: 0 auto 3vh; fill: none; stroke: #f1d9a4; stroke-width: 1.2; stroke-linecap: round; stroke-linejoin: round; opacity: 0.85; }
     @media (orientation: portrait) { body.touch #turn { display: grid; } }`;
   document.head.appendChild(css);
@@ -166,6 +197,12 @@ export function createTouch() {
   mk('zone l', '', 'stick'); mk('zone r', '', 'look');
   const base = mk('base', '<div class="knob"></div>'), knob = base.firstChild;
   const B = { alt: mk('b m alt', '', 'alt'), jump: mk('b jump', GLYPH.jump, 'jump'), dash: mk('b dash', GLYPH.dash, 'dash'), lock: mk('b lock', GLYPH.lock, 'lock'), book: mk('b book', `${GLYPH.book}<span class="pg"></span>`, 'book'), cast: mk('b m cast', '', 'cast'), pause: mk('b pause', GLYPH.pause, 'pause') };
+  B.more = mk('b more', GLYPH.more, 'more'); B.dive = mk('b dive', GLYPH.dive, 'dive'); B.far = mk('b adj far', GLYPH.plus, 'far'); B.near = mk('b adj near', GLYPH.minus, 'near');
+  const castCd = document.createElement('div'); castCd.className = 'cd'; B.cast.appendChild(castCd);
+  const tools = mk('tools');
+  const tool = (k, glyph, say) => { const e = mk('tool', `${glyph}<span></span>`, k, tools); e.lastChild.textContent = say; return e; };
+  const T = { reset: tool('reset', GLYPH.reset, 'Reset'), view: tool('view', GLYPH.view, 'Change the view'), mute: tool('mute', GLYPH.sound, 'Sound off') };
+  let castSaid = '';
   const pgEl = B.book.querySelector('.pg');
   const pickBox = mk('pick');
   const turn = document.createElement('div'); turn.id = 'turn';
@@ -194,15 +231,15 @@ export function createTouch() {
   const rest = () => { base.style.transform = `translate(${home[0].toFixed(1)}px, ${home[1].toFixed(1)}px)`; knob.style.transform = ''; base.classList.remove('held', 'fast'); st.mx = st.my = st.far = 0; };
   // (laid out in points of the screen, and again whenever the screen or what is carried changes)
   const place = () => {
-    const w = innerWidth, h = Math.min(innerHeight, w), u = clampTo(h / 390, 0.82, 1.7);
+    const w = innerWidth, h = Math.min(innerHeight, w), u = clampTo(h / 390, 0.82, w > TABLET ? TABLET_U : 1.7);
     R = clampTo(h * 0.16, 48, 92);
     // (what a notch or a rounded corner takes: env() read through a probe, once a layout)
     const probe = document.createElement('div'); probe.style.cssText = 'position:fixed;visibility:hidden;padding:0 env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px)';
     document.body.appendChild(probe); const cs = getComputedStyle(probe); safe.r = parseFloat(cs.paddingRight) || 0; safe.b = parseFloat(cs.paddingBottom) || 0; safe.l = parseFloat(cs.paddingLeft) || 0; probe.remove();
-    for (const k of ['cast', 'dash', 'jump', 'alt', 'lock', 'book']) put(B[k], FAN[k], u);
+    for (const k of ['cast', 'dash', 'jump', 'alt', 'lock', 'book', 'dive', 'far', 'near']) put(B[k], FAN[k], u);
     S.forEach((s, n) => put(s.el, FAN.spells[n % SHOWN], u));
     turnTo(leaf);
-    root.style.setProperty('--r', `${R.toFixed(1)}px`); root.style.setProperty('--p', `${clampTo(h * 0.11, 38, 62).toFixed(1)}px`);
+    root.style.setProperty('--r', `${R.toFixed(1)}px`); root.style.setProperty('--p', `${clampTo(h * 0.12, 44, 62).toFixed(1)}px`);
     home = [safe.l + h * 0.11 + R * 1.2, innerHeight - safe.b - h * 0.1 - R * 1.2];
     if (stick === null) rest();
   };
@@ -228,11 +265,17 @@ export function createTouch() {
   const wear = (e, i, key = '') => { e.querySelector('.spell')?.remove(); const m = i >= 0 ? api.medal?.(i, key) : null; if (m) { m.classList.add('on'); e.insertBefore(m, e.firstChild); e.style.setProperty('--c', m.style.getPropertyValue('--c')); } };
   // (whether a thumb holds a cast: the cast itself, a spell's own button, or the choice it made)
   const recast = () => { casting = false; for (const p of ptrs.values()) if (p.k === 'cast' || p.k === 'spell' || p.k === 'picked') casting = true; };
-  const shut = () => { pickBox.textContent = ''; root.classList.remove('choosing'); closing = false; };
+  const shut = () => { pickBox.textContent = ''; root.classList.remove('choosing'); document.body.classList.remove('choosing'); closing = false; };
+  const drawer = (v) => { tools.classList.toggle('open', v); B.more.classList.toggle('open', v); };
 
   const api = {
     /** Told of every finger set down, wherever (main.js: it is what is in hand now); of the pause's button; of a spell's button touched (which spell); of a choice made (its key). */
-    onTouch: null, onPause: null, onSelect: null, onChoice: null,
+    onTouch: null, onPause: null, onSelect: null, onChoice: null, onTool: null,
+    state({ air = false, blue = false, reset = false, quiet = false } = {}) {
+      root.classList.toggle('air', Boolean(air)); root.classList.toggle('blue', Boolean(blue));
+      T.reset.classList.toggle('off', !reset);
+      const say = quiet ? 'Sound on' : 'Sound off'; if (T.mute.lastChild.textContent !== say) T.mute.lastChild.textContent = say;
+    },
     /** A spell's medallion, made by whoever knows them (main.js): `(spell, key written on its bead) => element`. */
     medal: null,
     /** Whether a finger has been on the screen and it is what is in hand. */
@@ -260,8 +303,8 @@ export function createTouch() {
       S.length = 0;
       for (const i of [...bar, more1, more2]) { if (i < 0) continue; const el = mk('b m s', '<div class="cd"></div>', 'spell'); el.dataset.i = i; wear(el, i); S.push({ i, el, cd: el.querySelector('.cd'), said: '' }); }
       // (the buttons that are always there stay over them)
-      for (const k of ['alt', 'jump', 'dash', 'lock', 'book', 'cast', 'pause']) root.appendChild(B[k]);
-      root.appendChild(pickBox);
+      for (const k of ['alt', 'jump', 'dash', 'lock', 'book', 'cast', 'dive', 'far', 'near', 'more', 'pause']) root.appendChild(B[k]);
+      root.appendChild(tools); root.appendChild(pickBox);
       const was = inHand; inHand = -2; api.pick(was);
       // (the three with the spell in hand among them are the ones shown)
       { const at = S.findIndex((s) => s.i === was); leaf = at < 0 ? 0 : Math.floor(at / SHOWN); }
@@ -281,6 +324,9 @@ export function createTouch() {
         if (left > 0.05) { const say = String(Math.ceil(left)); if (say !== s.said) { s.said = say; s.cd.textContent = say; s.el.classList.add('cool'); } s.cd.style.background = `conic-gradient(#000b ${((left / c[1]) * 360).toFixed(0)}deg, #0000 0)`; }
         else if (s.said) { s.said = ''; s.cd.textContent = ''; s.cd.style.background = ''; s.el.classList.remove('cool'); }
       }
+      const c = inHand >= 0 ? list[inHand] : null, left = c ? c[0] : 0;
+      if (left > 0.05) { const say = String(Math.ceil(left)); if (say !== castSaid) { castSaid = say; castCd.textContent = say; B.cast.classList.add('cool'); } castCd.style.background = `conic-gradient(#000b ${((left / c[1]) * 360).toFixed(0)}deg, #0000 0)`; }
+      else if (castSaid) { castSaid = ''; castCd.textContent = ''; castCd.style.background = ''; B.cast.classList.remove('cool'); }
     },
     /** A spell whose hold is kept for them once touched, until its choices have come (the Domain): which spell, or -1. */
     set sticky(i) { sticky = i; }, get sticky() { return sticky; },
@@ -294,10 +340,11 @@ export function createTouch() {
       if (sig === choices) return;
       choices = sig; stuck = 0;
       if (!list) { choosing = false; if (pickPtr !== null) closing = true; else shut(); return; }
-      api.clearHeld(); shut(); choosing = true;
-      list.forEach((o, n) => { const e = mk('o', `<b>${n + 1}</b><span></span>`, 'pick', pickBox); e.dataset.key = o.key; e.lastChild.textContent = o.name; });
-      mk('o no', GLYPH.no, 'unpick', pickBox);
-      root.classList.add('choosing');
+      api.clearHeld(); shut(); drawer(false); choosing = true;
+      list.forEach((o, n) => { const e = mk('o', `<b>${n + 1}</b><span></span>`, 'pick', pickBox); e.dataset.key = o.key; e.lastChild.textContent = o.name; if (o.hint) { const h = document.createElement('small'); h.textContent = o.hint; e.lastChild.appendChild(h); } });
+      const row = mk('row', '', null, pickBox);
+      mk('o sz', GLYPH.minus, 'smaller', row); mk('o sz', GLYPH.plus, 'bigger', row); mk('o no', GLYPH.no, 'unpick', row);
+      root.classList.add('choosing'); document.body.classList.add('choosing');
     },
     /** The book of spells under a finger (main.js asks each frame it is up): where the finger is in the window, or null; whether it was lifted since last asked; a leaf asked for, back (-1) or on (1), or 0. */
     bookAim() { return bk.aim; },
@@ -306,7 +353,7 @@ export function createTouch() {
     /** Whatever a thumb held is let go; the stick is left as it stands. */
     clearHeld() { for (const [id, p] of ptrs) if (p.k !== 'stick') ptrs.delete(id); held.clear(); hits.clear(); casting = false; pickPtr = null; for (const e of root.querySelectorAll('.held')) if (e !== base) e.classList.remove('held'); },
     /** Everything let go. */
-    clear() { held.clear(); hits.clear(); ptrs.clear(); stick = null; pickPtr = null; st.lx = st.ly = 0; casting = false; choosing = false; stuck = 0; choices = ''; shut(); rest(); for (const e of root.querySelectorAll('.held')) e.classList.remove('held'); },
+    clear() { held.clear(); hits.clear(); ptrs.clear(); stick = null; pickPtr = null; st.lx = st.ly = 0; casting = false; choosing = false; stuck = 0; choices = ''; shut(); drawer(false); rest(); for (const e of root.querySelectorAll('.held')) e.classList.remove('held'); },
     /** The whole screen, and on its side, where the browser will. Only ever from a finger set down. */
     full() {
       try {
@@ -320,7 +367,7 @@ export function createTouch() {
      */
     read(s, speed = 1, invert = 0, dt = 0) {
       if (!st.on) return;
-      if (Math.abs(st.mx) + Math.abs(st.my) > 0.001) { s.move = { x: st.mx, y: -st.my }; s.walk = false; s.device = 'pad'; if (st.far > SPRINT) s.sprint = true; }
+      if (Math.abs(st.mx) + Math.abs(st.my) > 0.001) { s.move = { x: st.mx, y: -st.my }; s.walk = false; s.device = 'touch'; if (st.far > SPRINT) s.sprint = true; }
       s.look.x += st.lx * LOOK * speed * (invert & 2 ? -1 : 1); s.look.y += st.ly * LOOK * speed * (invert & 1 ? -1 : 1); st.lx = st.ly = 0;
       if (stuck > 0) stuck = Math.max(0, stuck - dt);
       s.cast = casting || choosing || stuck > 0;
@@ -329,6 +376,13 @@ export function createTouch() {
       if (held.has('jump')) s.jumpHeld = true;
       if (hits.has('dash')) s.dash = true;
       if (hits.has('lock')) s.lock = true;
+      if (hits.has('dive')) s.dive = true;
+      if (held.has('dive')) s.diveHeld = true;
+      if (hits.has('view')) s.view = true;
+      if (hits.has('reset')) s.reset = true;
+      if (held.has('far')) s.padZoom -= 4 * dt;
+      if (held.has('near')) s.padZoom += 4 * dt;
+      if (hits.has('bigger')) s.padZoomStep = -1; else if (hits.has('smaller')) s.padZoomStep = 1;
       // (the book of spells opened, or shut: as Tab struck)
       if (hits.has('grimoire')) s.bookHit = true;
       // (the jump held on: the gust upward, again and again)
@@ -344,6 +398,9 @@ export function createTouch() {
     e.preventDefault();
     const k = el.dataset.k;
     if (k === 'pause') { buzz(); api.clear(); api.onPause?.(); return; }
+    if (k === 'more') { buzz(); drawer(!tools.classList.contains('open')); return; }
+    if (k === 'mute') { buzz(); api.onTool?.('mute'); drawer(false); return; }
+    if (k === 'reset' || k === 'view') { buzz(); hits.add(k); drawer(false); return; }
     // (the way out of a choice: the hold is let go, and the spell comes to nothing as it does when let go unchosen)
     if (k === 'unpick') { buzz(); choosing = false; stuck = 0; casting = false; root.classList.remove('choosing'); return; }
     if (k === 'stick') { if (stick !== null) return; stick = e.pointerId; }

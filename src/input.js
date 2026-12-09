@@ -97,7 +97,7 @@ export class Input {
     this.mouse.x = this.mouse.y = this.mouse.wheel = 0;
     this.pressed.clear();
     // (a phone: the stick and the buttons on its screen, and the look dragged over it)
-    if (this.touch?.on) this.touch.read(s, this.sensitivity / 0.0022, this.invertOf?.() ?? 0, dt);
+    if (this.touch?.on) this.touch.read(s, this.sensitivity / 0.0022 * (this.touchLook ?? 1), this.invertOf?.() ?? 0, dt);
 
     // gamepad: left stick moves (its tilt sets the speed), right stick looks, pressing the left stick sprints, the
     // bottom button jumps, the right trigger casts, the shoulders change spell, Start pauses

@@ -2,7 +2,7 @@
 <html lang="en">
   <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <title>Grimoire Showdown</title>
     <link rel="icon" href="data:," />
     <link rel="preload" as="image" href="ui/cover.webp">
@@ -130,6 +130,8 @@
       }
       @media (pointer: coarse) {
         #launch button[data-do="controls"] { display: none; }
+        :is(#lobby, #launch) .col { isolation: isolate; }
+        :is(#lobby, #launch) .col::before { content: ''; position: absolute; z-index: -1; inset: -3vh -4vh -3vh -6vh; border-radius: 3vh; background: radial-gradient(ellipse at 30% 45%, rgba(10, 7, 22, 0.62), rgba(10, 7, 22, 0.38) 60%, rgba(10, 7, 22, 0) 100%); pointer-events: none; }
         :is(#lobby, #launch).sub h1, :is(#lobby, #launch).sub .under { display: none; }
         :is(#lobby, #launch).sub .head { margin-top: 0; gap: 2.4vh; }
         :is(#lobby, #launch).sub .up { display: inline-flex; flex: none; align-items: center; gap: 1.4vh; box-sizing: border-box; height: auto; min-height: clamp(42px, 13vh, 54px); padding: 0 clamp(12px, 5vh, 24px) 0 clamp(8px, 3vh, 16px); border-radius: 99px; cursor: pointer;

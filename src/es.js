@@ -966,3 +966,27 @@ Object.assign(WORDS, {
   'Carry his wheel before the blow that would kill him. Give it back before it kills you.': 'Lleva su rueda antes del golpe que lo mataría. Devuélvela antes de que te mate a ti.',
 });
 RULES.unshift([/^He can protect you again in (\d+) s$/, (m) => `Podrá protegerte de nuevo en ${m[1]} s`]);
+Object.assign(WORDS, {
+  'Hold for the full Void': 'Mantén para el Vacío completo',
+  'Sound off': 'Quitar sonido',
+  'Sound on': 'Poner sonido',
+  'Invert look (third person)': 'Invertir la vista (tercera persona)',
+  'Invert look (first person)': 'Invertir la vista (primera persona)',
+  'Touch look speed': 'Velocidad de la vista táctil',
+  'The picture was lost: reload the page': 'Se perdió la imagen: recarga la página',
+  'The destruction stopped: reload the page': 'La destrucción se detuvo: recarga la página',
+  'Hold, then touch a domain to choose it. Let go without choosing and nothing happens.': 'Mantén y toca un dominio para elegirlo. Si sueltas sin elegir, no pasa nada.',
+  'Keep your thumb on 4 for the full Unlimited Void; a quick touch gives a split-second Void.': 'Deja el pulgar sobre el 4 para el Vacío Ilimitado completo; un toque rápido da un Vacío de un instante.',
+  'Use − and + beside the choices to change its size.': 'Usa − y + junto a las opciones para cambiar su tamaño.',
+  'Tap: Blue pulls your target to you. Hold: a point of gravity crushes what it catches; − and + move it.': 'Toca: Azul atrae a tu objetivo. Mantén: un punto de gravedad aplasta lo que atrapa; − y + lo mueven.',
+  'The 2 button: a red shot when tapped, a red blast when held.': 'El botón 2: un disparo rojo al tocar, una explosión roja al mantener.',
+  'Tap: time stops. Drag a line across the screen and let go to cut.': 'Toca: el tiempo se detiene. Traza una línea por la pantalla y suelta para cortar.',
+  'Hold the 2 button: a barrage of black cuts that pushes your target back.': 'Mantén el botón 2: una ráfaga de cortes negros que empuja a tu objetivo.',
+  'The 2 button: a sphere of light all around you.': 'El botón 2: una esfera de luz a tu alrededor.',
+  'The 2 button, held then released: Thin Ice Breaker, a punch that breaks the air.': 'El botón 2, mantenido y soltado: Rompehielo Fino, un puñetazo que rompe el aire.',
+  'The 2 button: the great Zoltraak, one huge beam that goes through buildings.': 'El botón 2: el gran Zoltraak, un rayo enorme que atraviesa edificios.',
+  'The 2 button: your stand punches; hold it for a rush of blows.': 'El botón 2: tu guardián golpea; mantenlo para una ráfaga de golpes.',
+  'Tap: you carry his wheel. Boss damage to Mahoraga goes to you instead, and he adapts to it.': 'Toca: llevas su rueda. El daño de los jefes a Mahoraga pasa a ti, y él se adapta a él.',
+  'Tap again to give the wheel back. It also drops if you are knocked down.': 'Toca otra vez para devolver la rueda. También cae si te derriban.',
+  'Hold the 2 button: Mahoraga stands in front of where you aim and takes every hit meant for you.': 'Mantén el botón 2: Mahoraga se pone delante de donde apuntas y recibe cada golpe dirigido a ti.',
+});

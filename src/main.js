@@ -305,7 +305,7 @@ scene.add(fx.group);
 // (They are raised before the fire is made: nothing grows through their paving, so nothing burns there.)
 say('Raising the walls');
 await turn();
-const ruin = q.has('noruin') || duelling ? null : await createRuin({ air, meadow: world, scene, fx, say, turn, slowCard: Number(q.get('slowcard')) || 1, share0: grade.name === 'low' ? 0.6 : grade.name === 'medium' ? 1 : 2, rung0: grade.name === 'low' ? 1 : 0 }).catch((e) => { console.warn('no buildings:', e); return null; });
+const ruin = q.has('noruin') || duelling ? null : await createRuin({ air, meadow: world, scene, fx, say, turn, slowCard: Number(q.get('slowcard')) || 1, share0: grade.name === 'low' ? 0.6 : grade.name === 'medium' ? 1 : 2, rung0: grade.name === 'low' ? 1 : 0, lost: () => lack('The destruction stopped: reload the page') }).catch((e) => { console.warn('no buildings:', e); return null; });
 if (ruin) world.blockers = (f) => { ruin.block(f); world.capBlock?.(f); };
 // (in the city, what is built can be stood on: a roof come down on, a floor under it when the roof is gone, a car)
 if (ruin && CITY) { const walk = world.walk.bind(world); world.walk = (x, z, y) => { const g = walk(x, z, y), t = y === undefined ? null : ruin.floor(x, z, y); return t !== null && t > g ? t : g; }; }
@@ -468,6 +468,16 @@ const BOOK_TOLD = {
   keys: ['Release the book key over a spell to take it · Right-click: choose its key', 'Click: take it · Right-click: choose its key · Press the book key to close', 'Move to a key and let go · or press that key', 'Click a key on the wheel, or press it · click away to leave it'],
   pad: (G) => [`${G('dpad')} / ${G('ls')} move &middot; ${G('l1')} ${G('r1')} page &middot; ${G('south')} take &middot; ${G('west')} key &middot; ${G('east')} close`, `${G('dpad')} / ${G('ls')} move &middot; ${G('l1')} ${G('r1')} page &middot; ${G('south')} take &middot; ${G('west')} key &middot; ${G('east')} close`, 'Flick to a key, and let go', 'Click a key', `${G('dleft')} ${G('dright')} pick a slot &middot; ${G('south')} bind &middot; ${G('east')} cancel`],
   touch: ['Touch a spell to take it', 'Touch a spell to take it', 'Touch a key on the wheel, or touch away to leave it', 'Touch a key on the wheel, or touch away to leave it'],
+};
+const TOUCH_DOES = {
+  domain: ['Hold, then touch a domain to choose it. Let go without choosing and nothing happens.', 'Keep your thumb on 4 for the full Unlimited Void; a quick touch gives a split-second Void.', 'Use − and + beside the choices to change its size.'],
+  limitless: ['Tap: Blue pulls your target to you. Hold: a point of gravity crushes what it catches; − and + move it.', 'The 2 button: a red shot when tapped, a red blast when held.', 'Red hitting a held Blue makes a Hollow Purple: a huge sphere that erases everything inside it.'],
+  cleave: ['Tap: time stops. Drag a line across the screen and let go to cut.', 'Everything the line crosses is cut in two: hills, buildings, and Mahoraga for a while.', 'Hold the 2 button: a barrage of black cuts that pushes your target back.'],
+  barrier: ['Hold: a wall of light stands in front of you and turns with your view.', 'It blocks blows, cuts, fire and grabs; only the biggest attacks break it.', 'The 2 button: a sphere of light all around you.'],
+  sky: ['Hold and turn your view to grab the air and stretch it; your target is dragged along.', 'Let go to snap it forward. Stretched too far, it shatters and blasts everything near.', 'The 2 button, held then released: Thin Ice Breaker, a punch that breaks the air.'],
+  zoltraak: ['Hold: time nearly stops while you draw small circles in the air.', 'Let go: each circle fires a homing beam at what you were looking at.', 'The 2 button: the great Zoltraak, one huge beam that goes through buildings.'],
+  time: ['Press: everything stops for eight seconds, and only you can move.', 'Hold to rewind: what was broken is repaired. Press again to let time go.', 'The 2 button: your stand punches; hold it for a rush of blows.'],
+  burden: ['Tap: you carry his wheel. Boss damage to Mahoraga goes to you instead, and he adapts to it.', 'Tap again to give the wheel back. It also drops if you are knocked down.', 'Hold the 2 button: Mahoraga stands in front of where you aim and takes every hit meant for you.'],
 };
 const takeUp = (i) => { if (spells && i >= 0 && i !== spells.selected) spells.select(i); };
 if (book) {
@@ -1128,7 +1138,7 @@ let bossMusic = null;
 const coming = (phase) => phase === 'summon' || phase === 'fight';
 const sound = q.has('nosound') || (capture && !q.get('sound')) ? null : (() => { try { return createSound({ offline: capture ? Number(q.get('sound')) : 0 }); } catch (e) { console.warn('no sound:', e); return null; } })();
 if (sound && !capture) {
-  for (const what of ['pointerdown', 'keydown']) addEventListener(what, () => sound.wake());
+  for (const what of ['pointerdown', 'pointerup', 'touchend', 'keydown']) addEventListener(what, () => sound.wake());
 }
 
 if (sound && spells) spells.hear = (what, o) => sound.cue(what, o);
@@ -1143,7 +1153,7 @@ if (duel) { document.getElementById('spells').hidden = true; const h = document.
 
 // The one clock. Everything that moves is a function of it; `pace` is how fast it runs (1 as a rule).
 const clock = { pace: 1 };
-let padCast = false;
+let padCast = false, quietNow = false;
 let free = null;
 let shaking = 0;
 const blastAt = new THREE.Vector3(), behind = new THREE.Vector3(), anchor = new THREE.Vector3(), eyeAt = { position: new THREE.Vector3() };
@@ -1200,7 +1210,13 @@ function resetMeadow() {
 // (the eye held on a foe: the middle button of the mouse; lockon.js)
 const rivalMark = { foe: true, solid: true, height: 1.8, get alive() { return Boolean(rival?.present) && !life?.isDown?.('rival'); }, get pos() { return rival.feet; } };
 // (the Domain's kinds, as a phone asks which: touch.js)
-const DOMAIN_PICKS = Object.entries(DOMAINS).map(([key, d]) => ({ key, name: d.name }));
+const DOMAIN_ALL = Object.entries(DOMAINS).map(([key, d]) => ({ key, kind: d.kind, name: d.name, hint: d.kind === 'void' ? 'Hold for the full Void' : '' }));
+let domainPicks = null, domainPicksFor = '';
+const DOMAIN_PICKS = () => {
+  const sig = `${Boolean(domain?.void)}${Boolean(domain?.cosmos)}`;
+  if (sig !== domainPicksFor) { domainPicksFor = sig; domainPicks = DOMAIN_ALL.filter((d) => (domain?.void || d.kind !== 'void') && (domain?.cosmos || d.kind !== 'cosmos')); }
+  return domainPicks;
+};
 const lockon = spells && !duel ? createLockOn({ camera, walker, entities, player, others: () => (rival ? [rivalMark] : []) }) : null;
 const hop = { t: 0, way: [0, 0], up: 0, far: 0, wait: 0, since: 9, glide: 0, want: 0, wantDive: false, v: [0, 0], took: [0, 0], ground: false, fov: 0, chain: 0 }, HOP_COLOUR = [0.75, 0.95, 1], GLIDE = 1.4;
 // (The sandbox's dash is its own, the duel keeping its rules: half as far and a third as long; one may be begun before the last
@@ -1333,7 +1349,7 @@ function tick(dt) {
     inp.move.x = inp.move.y = 0; inp.look.x = inp.look.y = 0; inp.jump = inp.jumpHeld = false; inp.sprint = false; inp.dash = false; inp.dive = inp.diveHeld = false;
     inp.cast = null; inp.spell = 0; inp.zoom = 0; inp.padZoom = 0; inp.padZoomStep = 0; inp.padBook = false; inp.padAlly = false; inp.padBurden = false; inp.padUi = null; inp.padDomain = -1; inp.lock = false; inp.duel = null; inp.view = false; inp.reset = false; inp.resetHold = 0;
   }
-  if (!deaf && !menu?.shown && inp.device === 'pad') onGameplayPad();
+  if (!deaf && !menu?.shown && inp.device === 'pad' && !(touch?.on && !padNow())) onGameplayPad();
   if (inp.view && me && !book?.shown) third = !third;
   duel?.shape(inp);
   // (the book of spells: while it is up the mouse moves its point of light and the view holds still, and nothing is
@@ -1422,7 +1438,11 @@ function tick(dt) {
     T.back = THROWN_BACK * T.room;
   }
   // (a phone: its buttons are the spells carried, the one in hand on its cast; and the Domain's choice is asked of a thumb)
-  if (touch?.on) { touch.lit(lockon?.on); if (spells) { touch.bar(spells.bar, spells.ally, spells.shared); touch.pick(spells.selected); touch.choose(domain?.phase === 'choose' ? DOMAIN_PICKS : null); } }
+  if (touch?.on) {
+    touch.lit(lockon?.on);
+    if (spells) { touch.bar(spells.bar, spells.ally, spells.shared); touch.pick(spells.selected); touch.choose(domain?.phase === 'choose' ? DOMAIN_PICKS() : null); }
+    touch.state({ air: !walker.grounded && !duel, blue: Boolean(spells) && SPELLS[spells.selected]?.key === 'limitless' && / \d+ m /.test(spells.limitless), reset: Boolean(spells) && !duel && MODE === 'dummy', quiet: quietNow });
+  }
   if (lockon && !paused) lockon.frame(dt, inp, third && Boolean(me) && !free, Boolean(mahoraga?.locked || lize?.locked || king?.locked || briar?.locked || carmilla?.locked || giant?.locked), THROWN_EYE ? thrownEye : null);
   walker.update(dt * (cleave?.pace ?? 1) * (book?.pace ?? 1), inp);
   if (spells && !duel) gustOn(dt * (cleave?.pace ?? 1) * (book?.pace ?? 1), inp);
@@ -1793,6 +1813,7 @@ if (!capture) {
   const G = (b) => glyph(kind(), b), dot = ' &middot; ';
   const DOMAIN_BTNS = ['south', 'east', 'west', 'north', 'l1'];
   isPadDevice = () => device === 'pad';
+  const thumbs = () => device === 'touch' && !padNow();
   padAllyKey = () => (device === 'pad' ? '←' : binds.shortLabel('ally'));
   padBurdenKey = () => (device === 'pad' ? '→' : binds.shortLabel('burden'));
   padSkyTip = () => (device === 'pad' ? 'Hold trigger: grab the sky \u00b7 Left trigger: Thin Ice Breaker' : 'Hold: grab the sky \u00b7 Right button: Thin Ice Breaker');
@@ -1824,6 +1845,7 @@ if (!capture) {
     if (bookTip) bookTip.innerHTML = byHand ? keyCap('book', true) : G('west');
     book?.told(device === 'pad' ? 'pad' : 'keys', ...(as === 'touch' ? BOOK_TOLD.touch : device === 'pad' ? BOOK_TOLD.pad(G) : BOOK_TOLD.keys));
     spellsBar?.shoulders?.(device === 'pad' ? G('l1') : '', device === 'pad' ? G('r1') : '');
+    spellsBar?.does?.(as === 'touch' ? (i) => TOUCH_DOES[SPELLS[i]?.key] ?? null : null);
     if (spells) { spellsBar.also?.(spells.ally, padAllyKey()); spellsBar.also2?.(spells.shared, padBurdenKey()); }
     resume.textContent = as === 'touch' ? 'Tap to carry on' : as === 'keys' ? 'Click to carry on' : 'Press Start to carry on';
     if (as === 'touch' && begin && !begun) begin.textContent = 'Tap to begin';
@@ -1895,7 +1917,7 @@ if (!capture) {
   // les sons un peu moins forts » (2026-12-07). `sound`: none of it at all, the M key's.)
   const MUSIC_FULL = 2;
   const pct = (v) => `${Math.round(Math.max(0, Math.min(1, v)) * 100)}%`;
-  const SET = { sound: true, music: true, vol: 1, sfx: 0.7, mus: 0.8, piece: 'achaidh', menu: 'paper', behind: true, look: 2, pad: 'auto', padLook: 2, padInvert: 0, rumble: true, quality: 'auto', invert3: 0, invert1: 0 };
+  const SET = { sound: true, music: true, vol: 1, sfx: 0.7, mus: 0.8, piece: 'achaidh', menu: 'paper', behind: true, look: 2, pad: 'auto', padLook: 2, padInvert: 0, rumble: true, quality: 'auto', invert3: 0, invert1: 0, touchLook: 2 };
   // (the mouse turned about: not at all, up and down, left and right, or both; one choice for the view from behind him and one for the view through his eyes)
   const INVERTS = ['off', 'up / down', 'left / right', 'both'];
   const MENUS = [['paper', 'paper'], ['clicks', 'soft clicks'], ['balafon', 'a balafon'], ['off', 'none']];
@@ -1911,6 +1933,7 @@ if (!capture) {
       else { grade.auto = true; if (!first) { regrade('high'); findGrade(); } auto.left = 600; auto.frames.length = 0; auto.slow = 0; }
     }
     const none = !SET.sound || SET.vol <= 0;
+    quietNow = !SET.sound;
     if (sound) { sound.quiet = none; sound.volume = SET.vol * SET.sfx; }
     if (chant) chant.master = Math.min(1, SET.vol * SET.sfx / 0.7);
     if (music) { music.quiet = none; music.off = SET.mus <= 0; music.volume = SET.vol * SET.mus * MUSIC_FULL; music.piece = SET.piece; }
@@ -1918,6 +1941,7 @@ if (!capture) {
     if (cameraView) third = Boolean(SET.behind) && Boolean(me) && !q.has('first');
     input.sensitivity = look0 * (LOOK[SET.look] ?? 1);
     input.padLook = LOOK[SET.padLook ?? 2] ?? 1;
+    input.touchLook = LOOK[SET.touchLook ?? 2] ?? 1;
     input.invertOf = () => (third ? SET.invert3 : SET.invert1) | 0;
     input.padInvertOf = () => SET.padInvert | 0;
     rumbleEnabled = !capture && !testing && device === 'pad' && SET.rumble !== false;
@@ -1927,10 +1951,10 @@ if (!capture) {
   if (!dev) { SET.menu = 'paper'; SET.look = 2; }
   // The title's music (music.js): on while the title is up, and waiting for the first key or click as all sound must.
   const music = !testing && !q.has('nosound') && !q.has('nomusic') ? createMusic() : null;
-  if (music) for (const what of ['pointerdown', 'keydown']) addEventListener(what, () => music.wake());
+  if (music) for (const what of ['pointerdown', 'pointerup', 'touchend', 'keydown']) addEventListener(what, () => music.wake());
   // The bosses' tracks (music.js): in at the first frame of a fight, out at its end; on only where there is sound to make.
   bossMusic = music && sound && staff && !duelling ? createBossMusic() : null;
-  if (bossMusic) for (const what of ['pointerdown', 'keydown']) addEventListener(what, () => bossMusic.wake());
+  if (bossMusic) for (const what of ['pointerdown', 'pointerup', 'touchend', 'keydown']) addEventListener(what, () => bossMusic.wake());
   lab.bossMusic = bossMusic;
   lab.music = music;
   if (!testing) settle();
@@ -1975,15 +1999,16 @@ if (!capture) {
         music && { do: 'mus', text: 'Music', slide: SET.mus, value: pct(SET.mus), off: !SET.sound || SET.vol <= 0 },
         music && !begun && { do: 'piece', step: true, text: 'Piece', value: music.pieces.find((p) => p.id === SET.piece)?.name ?? '', off: SET.mus <= 0 || !SET.sound || SET.vol <= 0 },
         { do: 'view', step: true, text: 'View', value: SET.behind ? 'from behind him' : 'through his eyes' },
-        { do: 'invert3', step: true, text: 'Invert mouse (third person)', value: INVERTS[SET.invert3 | 0] ?? 'off' },
-        { do: 'invert1', step: true, text: 'Invert mouse (first person)', value: INVERTS[SET.invert1 | 0] ?? 'off' },
+        { do: 'invert3', step: true, text: thumbs() ? 'Invert look (third person)' : 'Invert mouse (third person)', value: INVERTS[SET.invert3 | 0] ?? 'off' },
+        { do: 'invert1', step: true, text: thumbs() ? 'Invert look (first person)' : 'Invert mouse (first person)', value: INVERTS[SET.invert1 | 0] ?? 'off' },
+        thumbs() && { do: 'touchlook', step: true, text: 'Touch look speed', value: LOOKS[SET.touchLook ?? 2] ?? 'as made' },
         { do: 'quality', step: true, text: 'Quality', value: grade.fixed ? grade.name : GRADES.includes(SET.quality) ? SET.quality : `auto (${grade.name})`, off: grade.fixed },
         dev && { do: 'look', step: true, text: 'Looking about', value: LOOKS[SET.look] ?? 'as made' },
-        { do: 'padkind', step: true, text: 'Controller shown as', value: KINDS.find(([k]) => k === SET.pad)?.[1] ?? KINDS[0][1] },
-        { do: 'padlook', step: true, text: 'Controller sensitivity', value: LOOKS[SET.padLook ?? 2] ?? 'as made' },
-        { do: 'padinvert', step: true, text: 'Controller invert', value: INVERTS[SET.padInvert | 0] ?? 'off' },
-        { do: 'rumble', step: true, text: 'Controller vibration', value: SET.rumble !== false ? 'on' : 'off' },
-        perf && { do: 'perf', text: 'Performance display', value: `${perf.on ? 'on' : 'off'} (${escapeKeyLabel(binds.shortLabel('perf'))})` },
+        !thumbs() && { do: 'padkind', step: true, text: 'Controller shown as', value: KINDS.find(([k]) => k === SET.pad)?.[1] ?? KINDS[0][1] },
+        !thumbs() && { do: 'padlook', step: true, text: 'Controller sensitivity', value: LOOKS[SET.padLook ?? 2] ?? 'as made' },
+        !thumbs() && { do: 'padinvert', step: true, text: 'Controller invert', value: INVERTS[SET.padInvert | 0] ?? 'off' },
+        !thumbs() && { do: 'rumble', step: true, text: 'Controller vibration', value: SET.rumble !== false ? 'on' : 'off' },
+        perf && { do: 'perf', text: 'Performance display', value: thumbs() ? (perf.on ? 'on' : 'off') : `${perf.on ? 'on' : 'off'} (${escapeKeyLabel(binds.shortLabel('perf'))})` },
         // (a faster card unused, or the picture drawn by a processor's own: a page of its own says so, and what is to be done)
         (cards?.unused || cards?.maybe) && { do: 'card', text: 'Graphics card', value: cards.unused ? 'the slower one is in use' : 'built-in' },
         BACK,
@@ -2068,6 +2093,7 @@ if (!capture) {
       else if (act === 'look') { SET.look = cycle(Number(SET.look) || 0, LOOK.length, to); settle(); menu.draw(); }
       else if (act === 'perf') { perf?.toggle(); menu.draw(); }
       else if (act === 'padkind') { const i = KINDS.findIndex(([k]) => k === SET.pad); SET.pad = KINDS[cycle(i, KINDS.length, to)][0]; settle(); showDevice(true); menu.draw(); }
+      else if (act === 'touchlook') { SET.touchLook = cycle(Number(SET.touchLook ?? 2), LOOK.length, to); settle(); menu.draw(); }
       else if (act === 'padlook') { SET.padLook = cycle(Number(SET.padLook ?? 2), LOOK.length, to); settle(); menu.draw(); }
       else if (act === 'padinvert') { SET.padInvert = cycle(SET.padInvert | 0, INVERTS.length, to); settle(); menu.draw(); }
       else if (act === 'rumble') { SET.rumble = SET.rumble === false; settle(); menu.draw(); }
@@ -2138,6 +2164,8 @@ if (!capture) {
     draw(); told();
   };
   addEventListener('blur', () => setPaused(true));
+  addEventListener('pagehide', () => { touch?.clear(); setPaused(true); });
+  dom.addEventListener('webglcontextlost', (e) => { e.preventDefault(); lack('The picture was lost: reload the page'); });
   document.addEventListener('visibilitychange', () => { shown = !document.hidden; if (music) music.hidden = document.hidden; if (bossMusic) bossMusic.hidden = document.hidden; if (document.hidden) setPaused(true); else run(); });
   document.addEventListener('pointerlockchange', () => {
     const now = document.pointerLockElement === dom;
@@ -2263,6 +2291,7 @@ if (!capture) {
     touch.onSelect = (i) => { if (spells && begun && !paused && !deaf && i !== spells.selected) spells.select(i); };
     touch.onChoice = (key) => { if (begun && !paused && !deaf) domain?.choose(key); };
     touch.onPause = () => { if (!begun) return; byPad = true; if (net?.playing) page('pause'); else setPaused(true); };
+    touch.onTool = (what) => { if (what === 'mute' && begun && !paused) { SET.sound = !SET.sound; settle(false); } };
     globalThis.matchMedia?.('(orientation: portrait)').addEventListener?.('change', (e) => { if (e.matches && device === 'touch' && begun) setPaused(true); });
   }
   // (with a pad plugged in, they are told it can begin the game too)

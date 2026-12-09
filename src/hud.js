@@ -170,7 +170,7 @@ export function spellBar(box, spells, art = 'ui/') {
   if (foot) {
     shR = document.createElement('span'); shR.className = 'sh sh-r'; shR.hidden = true; row.appendChild(shR);
   }
-  let now = -1, told = 0;
+  let now = -1, told = 0, doesOf = null;
   // (which are carried, and on which keys: until it is said, all of them, in their order. One in hand that is on no
   // key is shown after the rest, for as long as it is in hand.)
   let carried = null;
@@ -216,10 +216,11 @@ export function spellBar(box, spells, art = 'ui/') {
       if (hand) { hand.textContent = ''; if (spells[i]) { const m = medallion(spells[i], i, art, ''); m.classList.add('on'); hand.appendChild(m); } }
       // (and under it what it does, a line to each thing, and what it has to wait: spells.js `does`, `wait`)
       how.textContent = '';
-      for (const line of spells[i]?.does ?? []) { const d = document.createElement('div'); d.textContent = line; how.appendChild(d); }
+      for (const line of doesOf?.(i) ?? spells[i]?.does ?? []) { const d = document.createElement('div'); d.textContent = line; how.appendChild(d); }
       if (spells[i]?.wait && how.firstChild) { const d = document.createElement('div'); d.className = 'wait'; d.textContent = spells[i].wait; how.appendChild(d); }
       how.classList.remove('in'); void how.offsetWidth; how.classList.add('in');
     },
+    does(f) { doesOf = f; const i = now; if (i >= 0) { now = -1; this.select(i); } },
     /** The spell in hand is called otherwise for now (Mahoraga: at your side, or the ritual). */
     rename(text) { if (name.textContent !== text) name.textContent = text; },
     /** A line under its name: how it is used now. */

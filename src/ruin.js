@@ -61,7 +61,7 @@ function lookOf(p) {
   return [4, { crate: '#b98a52', barrel: '#75502f', door: '#5f4128', shutter: '#3f6f60', floor: '#9c774a', cladding: '#8a6844' }[r] ?? '#8a6844'];
 }
 
-export async function createRuin({ air, meadow, scene, fx, say, turn, slowCard = 1, share0 = 2, rung0 = 0 }) {
+export async function createRuin({ air, meadow, scene, fx, say, turn, slowCard = 1, share0 = 2, rung0 = 0, lost = null }) {
   const gpu = navigator.gpu;
   if (!gpu) return null;
   const adapter = await gpu.requestAdapter({ powerPreference: 'high-performance' }).catch(() => null);
@@ -76,6 +76,7 @@ export async function createRuin({ air, meadow, scene, fx, say, turn, slowCard =
   const device = (adapter.features.has('timestamp-query') ? await adapter.requestDevice({ requiredLimits, requiredFeatures: ['timestamp-query'] }).catch(() => null) : null)
     ?? await adapter.requestDevice({ requiredLimits }).catch(() => null);
   if (!device) return null;
+  device.lost?.then((info) => { if (info?.reason !== 'destroyed') lost?.(info?.message ?? ''); });
 
   // the physics' measures: x as the meadow's, y the meadow's z the other way about, z up; the same origin
   const ox = 0, oy = 0, oz = 0, toPhys = (p) => [p.x, -p.z, p.y];
