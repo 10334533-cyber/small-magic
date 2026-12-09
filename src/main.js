@@ -1605,10 +1605,13 @@ if (!capture) {
     ended: () => {
       const s = (net ?? versusNet)?.state ?? {}, a = s.again ?? {}, who = plain(s.rival ?? 'Your rival');
       // (a guest's matches move no rating, Patch's rule for every match with a guest in it: they are told how theirs would)
-      const say = (s.gone ? '<p><b>Your rival left</b></p>' : a.me ? `<p>Waiting for ${who}</p>` : a.them ? `<p><b>${who} wants a rematch</b></p>` : '') + (signedIn === false ? '<p class="small">Sign in to play ranked</p>' : '');
+      // (the arena's: Play again puts this player back in the queue; the old duel's still asks the same rival)
+      const arena = !net && versusNet;
+      const say = (s.gone ? '<p><b>Your rival left</b></p>' : arena ? '' : a.me ? `<p>Waiting for ${who}</p>` : a.them ? `<p><b>${who} wants a rematch</b></p>` : '') + (signedIn === false ? '<p class="small">Sign in to play ranked</p>' : '');
       return {
         title: '', text: say, esc: 'leave',
-        lines: s.gone ? [s.mode === 'quick' && { do: 'requeue', text: 'Quick match' }, { do: 'leave', text: 'Leave' }] : [{ do: 'rematch', text: 'Rematch', on: a.me }, { do: 'leave', text: 'Leave' }],
+        lines: arena ? [{ do: 'playagain', text: 'Play again' }, { do: 'leave', text: 'Leave' }]
+          : s.gone ? [s.mode === 'quick' && { do: 'requeue', text: 'Quick match' }, { do: 'leave', text: 'Leave' }] : [{ do: 'rematch', text: 'Rematch', on: a.me }, { do: 'leave', text: 'Leave' }],
       };
     },
     quick: () => ({ title: 'Quick match', text: '<p>Looking for a rival</p>', lines: [{ do: 'warmup', text: 'Practise while you wait' }, BACK] }),
@@ -1688,6 +1691,8 @@ if (!capture) {
       // (every fight against another player, and practice for it, is in the arena: the old stones, against a friend, a stranger or the game's own rival)
       if (act === 'practise' || act === 'friend' || act === 'quick') { location.search = `?sandbox&versus${act === 'practise' ? '' : `&go=${act}`}`; return; }
       else if (act === 'rematch') { (net ?? versusNet).rematch(); menu.draw(); }
+      // (back in the queue at once, practising against the game's own rival while it looks)
+      else if (act === 'playagain') { shut(); dom.requestPointerLock?.()?.catch?.(() => {}); versusNet.again(); }
       else if (act === 'requeue') { if (versusNet) { location.search = '?sandbox&versus&go=quick'; return; } leave(); net.quick(); }
       else if (act === 'afriend' || act === 'aquick' || act === 'apractise') { track('mode_chosen', { mode: `arena_${act.slice(1)}` }); location.search = `?sandbox&versus${act === 'apractise' ? '' : `&go=${act.slice(1)}`}`; }
       else if (act === 'warmup') { warming = true; seekSay('Looking for a rival'); start(device === 'pad'); }

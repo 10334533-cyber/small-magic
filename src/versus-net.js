@@ -38,6 +38,8 @@ export function createVersusNet({ versus, parent = document.body, onChange = () 
   let rivalId = null;
   // (for the game's numbers: when a quick match began looking, while it looks; when the duel began, while it goes on)
   let seekFrom = 0, duelFrom = 0;
+  // (when this page went into the quick match queue, for the clock beside it: 0 when it is not in it)
+  let queuedAt = 0;
   const sought = (result) => { if (!seekFrom) return; track('quick_match', { result, seconds: secs((performance.now() - seekFrom) / 1000) }); seekFrom = 0; };
   // (as this side saw it: left, if it was this player who went; otherwise by the rounds, a draw to whoever stayed)
   const duelled = (why) => {
@@ -86,7 +88,7 @@ export function createVersusNet({ versus, parent = document.body, onChange = () 
     if (going || !room) return;
     const them = other();
     if (!them) return;
-    sought('found'); duelFrom = performance.now();
+    sought('found'); duelFrom = performance.now(); queuedAt = 0;
     going = true; rivalId = them.id; out = []; seq = 0; got = 0; pn = 0; lastN = 0; heardAt = performance.now(); lag = 0;
     // (whoever was in the room first has the nearer end)
     const side = room.players.findIndex((p) => p.id === room.me.id) === 0 ? 0 : 1;
@@ -101,6 +103,7 @@ export function createVersusNet({ versus, parent = document.body, onChange = () 
     room = null; link = null;
     const was = going; going = false; rivalId = null;
     if (was) duelled(why); else sought('gave_up');
+    queuedAt = 0;
     try { r?.leave(); } catch { /* gone already */ }
     if (was) versus.offline();
     change({ phase: patch ? 'idle' : 'off', mode: null, code: null, rival: null, why, direct: false, quiet: false, copied: null, again: { me: false, them: false }, gone: false });
@@ -143,25 +146,32 @@ export function createVersusNet({ versus, parent = document.body, onChange = () 
   }
   const attempt = async (make, quick = false) => {
     if (!patch || room) return;
-    if (quick) seekFrom = performance.now();
+    if (quick) seekFrom = queuedAt = performance.now();
     change({ phase: 'joining', mode: quick ? 'quick' : 'friend', why: null });
     // (a quick match that could not be had at all is neither found nor given up: nothing is said of it)
-    try { enter(await make()); } catch (e) { seekFrom = 0; change({ phase: 'idle', why: e?.code ?? 'failed' }); }
+    try { enter(await make()); } catch (e) { seekFrom = queuedAt = 0; change({ phase: 'idle', why: e?.code ?? 'failed' }); }
   };
   const quick = () => attempt(() => patch.rooms.quickMatch({ max: SEATS }), true);
   // (the page shut while looking, or in a duel: given up, or left)
   addEventListener('pagehide', () => { if (going) duelled(null); else sought('gave_up'); });
   // (a page that is not drawing, hidden or paused, still says it is there: or the other would think it gone)
-  setInterval(() => { if (going && performance.now() - saidAt > 400) post(); }, 250);
+  setInterval(() => { if (going && performance.now() - saidAt > 400) post(); tick(); }, 250);
 
   // ---- what is seen of it: a small panel, when the mouse is free (or while waiting) ----
   const css = document.createElement('style');
   css.textContent = `
-    #vnet { position: fixed; left: 50%; top: 21vh; transform: translateX(-50%); z-index: 60; display: none; flex-direction: column; align-items: center; gap: 1.1vh; padding: 1.8vh 2.6vh; border-radius: 1.4vh; background: rgba(17,12,34,.86); box-shadow: inset 0 0 0 1px rgba(241,217,164,.5), 0 .6vh 2.4vh rgba(6,4,16,.6); color: #f6ead0; font: 600 1.9vh/1.2 'Palatino Linotype', 'Book Antiqua', Palatino, Georgia, serif; text-align: center; }
+    #vnet { position: fixed; left: 50%; top: 21vh; transform: translateX(-50%); z-index: 60; display: none; flex-direction: column; align-items: center; gap: 1.1vh; padding: 1.8vh 2.6vh; background: rgba(14,10,26,.9); box-shadow: inset 0 0 0 1px rgba(241,217,164,.32), 0 .6vh 2.4vh rgba(6,4,16,.6); color: #f6ead0; font: 600 1.9vh/1.2 'Palatino Linotype', 'Book Antiqua', Palatino, Georgia, serif; text-align: center; }
+    /* (in the queue: a bar across the top, the time in it counting up, as long as it is looked for) */
+    #vnet.queue { top: 19vh; flex-direction: row; gap: 2.2vh; padding: 1.1vh 1.2vh 1.1vh 2.4vh; border-left: .45vh solid #e9a640; }
+    #vnet.queue .what { font-size: 2.3vh; font-weight: 700; letter-spacing: .01em; }
+    #vnet.queue .clock { min-width: 5.2ch; font-size: 2.3vh; font-weight: 400; font-variant-numeric: tabular-nums; color: #f3c46a; text-align: left; }
+    #vnet.queue .row button { padding: .7vh 1.5vh; font-size: 1.7vh; }
     #vnet.show { display: flex; } body.shot #vnet { display: none; }
     #vnet .row { display: flex; gap: 1.2vh; }
-    #vnet button { font: inherit; color: #1a1230; background: linear-gradient(#f8e0a0, #c8963f); border: 0; border-radius: .9vh; padding: .9vh 1.8vh; cursor: pointer; }
-    #vnet button.plain { color: #f1d9a4; background: none; box-shadow: inset 0 0 0 1px rgba(241,217,164,.55); }
+    #vnet button { font: inherit; color: #16101f; background: #efe3c6; border: 0; border-radius: 0; padding: .9vh 1.8vh; cursor: pointer; }
+    #vnet button:hover { background: #fff4da; }
+    #vnet button.plain { color: #f1d9a4; background: none; box-shadow: inset 0 0 0 1px rgba(241,217,164,.4); }
+    #vnet button.plain:hover { box-shadow: inset 0 0 0 1px rgba(241,217,164,.8); }
     #vnet small { font-size: 1.5vh; opacity: .8; font-weight: 400; letter-spacing: .04em; }
     #vnet b { color: #ffd27a; letter-spacing: .12em; }
     #vquiet { position: fixed; left: 0; right: 0; top: 34%; z-index: 59; text-align: center; color: #f1d9a4; font: 600 2.6vh/1 'Palatino Linotype', Georgia, serif; letter-spacing: .2em; text-transform: uppercase; text-shadow: 0 2px 10px rgba(6,4,16,.9); display: none; }
@@ -170,12 +180,19 @@ export function createVersusNet({ versus, parent = document.body, onChange = () 
   const box = document.createElement('div'); box.id = 'vnet'; parent.appendChild(box);
   const quietEl = document.createElement('div'); quietEl.id = 'vquiet'; quietEl.textContent = 'Connection lost…'; parent.appendChild(quietEl);
   const WHY = { old_duel: 'That link is for the old duel', left: 'Your rival left', lost: 'Connection lost', room_full: 'That fight is full', not_found: 'No such fight', failed: 'Could not connect' };
+  /** How long this page has been in the queue, as minutes and seconds. */
+  const clock = () => { const t = Math.max(0, Math.floor((performance.now() - queuedAt) / 1000)); return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`; };
+  // (the clock in the queue, kept going)
+  function tick() { if (!queuedAt) return; const c = box.querySelector('.clock'); if (c) c.textContent = clock(); }
   function draw() {
     const s = state, free = !document.pointerLockElement;
     quietEl.classList.toggle('show', s.phase === 'playing' && s.quiet);
     // (practice says nothing: the title's Arena page is where a match is found; only why one failed is shown)
     if (s.phase === 'off' || (s.phase === 'idle' && !s.why) || (s.phase === 'playing' && versus.game.phase === 'done')) { box.classList.remove('show'); return; }
     box.classList.toggle('show', s.phase === 'waiting' || s.phase === 'joining' || free);
+    const queued = s.mode === 'quick' && (s.phase === 'waiting' || s.phase === 'joining');
+    box.classList.toggle('queue', queued);
+    if (queued) { box.innerHTML = `<span class="what">In queue</span><span class="clock">${clock()}</span>${free ? '<div class="row"><button class="plain" data-do="leave">Leave</button></div>' : ''}`; return; }
     const why = s.why ? `<small>${WHY[s.why] ?? WHY.failed}</small>` : '';
     box.innerHTML = s.phase === 'idle' ? `${why}<div class="row"><button data-do="friend">Play a friend</button><button data-do="quick">Quick match</button></div>`
       : s.phase === 'joining' ? 'Joining…'
@@ -215,6 +232,18 @@ export function createVersusNet({ versus, parent = document.body, onChange = () 
     leave: () => end(null),
     /** Another match against the same player: asked for, and begun once both have asked. */
     rematch: () => versus.rematch(),
+    /**
+     * Play again: out of this match's room and straight back into the quick match queue, practising meanwhile. The
+     * room's scorekeeper is given a moment to keep the match first (its word, `rec`, is what says it was kept).
+     */
+    async again() {
+      if (!patch) return;
+      const from = performance.now();
+      while (going && versus.game.phase === 'done' && versus.game.rated == null && performance.now() - from < 3000) await new Promise((r) => setTimeout(r, 100));
+      if (room) end(null);
+      if (versus.net) versus.offline();
+      quick();
+    },
     /** Each frame (by the clock on the wall): a packet when it is time for one; and whether they have gone quiet. */
     update(realDt) {
       if (!going) return;
