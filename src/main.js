@@ -1721,7 +1721,12 @@ if (!capture) {
   // (the bosses' page: it lies in the menu, and is one of its pages)
   if (menu) bossSelect = createBossSelect({ root: lobby, bosses: BOSSES, levels: [['easy', 'Easy'], ['normal', 'Normal'], ['hard', 'Hard']], level, fight: (b, l = level) => { try { localStorage.setItem(LEVEL_KEPT, l); } catch { /* nowhere to keep it */ } track('mode_chosen', { mode: 'boss' }); location.search = `?sandbox&boss&level=${l}`; }, back: () => page('main'), hear: (what) => sound?.cue('menu', { set: SET.menu, what: what === 'choose' ? 'start' : what === 'no' ? 'back' : what }) });
   lab.bossSelect = bossSelect;
-  if (menu) standings = createStandings({ root: lobby, boss: BOSS.name, levels: [['easy', 'Easy'], ['normal', 'Normal'], ['hard', 'Hard']], level, back: () => page('main'), hear: (what) => sound?.cue('menu', { set: SET.menu, what: what === 'choose' ? 'start' : what }) });
+  // (an empty board's way onto it: a quick match in the arena, or the boss at the level shown)
+  const goFrom = (what, l) => {
+    if (what === 'fight') { try { localStorage.setItem(LEVEL_KEPT, l); } catch { /* nowhere to keep it */ } track('mode_chosen', { mode: 'boss' }); location.search = `?sandbox&boss&level=${l}`; }
+    else { track('mode_chosen', { mode: 'quick' }); location.search = '?sandbox&versus&go=quick'; }
+  };
+  if (menu) standings = createStandings({ root: lobby, go: goFrom, boss: BOSS.name, levels: [['easy', 'Easy'], ['normal', 'Normal'], ['hard', 'Hard']], level, back: () => page('main'), hear: (what) => sound?.cue('menu', { set: SET.menu, what: what === 'choose' ? 'start' : what }) });
   lab.standings = standings; onTimeKept = (wait) => standings?.check(wait); standings?.prime();
   showDevice();
   // (what the menu shows follows what is going on with the other player)

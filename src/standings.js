@@ -138,6 +138,11 @@ const CSS = `
   #standings li .crowns { flex: none; display: flex; align-items: center; gap: calc(var(--u) * .3); font-size: calc(var(--u) * 1.5); color: var(--gold); opacity: .7; font-variant-numeric: tabular-nums; }
   #standings li .crowns svg { width: calc(var(--u) * 1.8); height: calc(var(--u) * 1.8); overflow: visible; }
   #standings li.me .who::after { margin-left: 0; }
+  /* A board nobody is on yet: its first three places, open, and the way onto it */
+  #standings .empty { display: flex; flex-direction: column; align-items: center; gap: calc(var(--u) * 3); margin-top: calc(var(--u) * 4); }
+  #standings li.open .face { background: none; box-shadow: inset 0 0 0 1px rgba(241,217,164,.35); border: 1px dashed rgba(241,217,164,.35); }
+  #standings li.open .nm { font-style: italic; color: #f6ead0; opacity: .5; }
+  #standings li.open .val { color: var(--gold); opacity: .4; }
   #standings li.gap { height: calc(var(--u) * 2.6); background: none !important; justify-content: center; display: flex; color: var(--gold); opacity: .5; letter-spacing: .4em; }
 `;
 
@@ -145,7 +150,7 @@ const CSS = `
  * `root`: the title's menu. `boss`: the boss's name; `levels`: [[id, name]], and `level` the one shown first.
  * `back()`: the page is left. `hear(what)`: 'move', 'choose', 'back'.
  */
-export function createStandings({ root, boss, levels, level, back, hear = () => {} }) {
+export function createStandings({ root, boss, levels, level, back, go = () => {}, hear = () => {} }) {
   const el = document.createElement('div'); el.id = 'standings';
   el.innerHTML = `<style>${CSS}</style><div class="head">Stats</div><div class="rowc tabs"></div><div class="opts"></div><div class="view"></div>`;
   root.appendChild(el);
@@ -213,7 +218,12 @@ export function createStandings({ root, boss, levels, level, back, hear = () => 
   function drawBoard(view) {
     const key = keyOf(), b = data.boards[key];
     if (!b) { view.innerHTML = '<div class="quiet">Reading</div>'; return; }
-    if (!b.entries.length) { view.innerHTML = '<div class="quiet">Nobody yet</div>'; return; }
+    // (nobody on it yet: its first three places stand open, and the way onto it, a quick match or the fight)
+    if (!b.entries.length) {
+      const fight = key.startsWith('boss-');
+      view.innerHTML = `<div class="empty"><ol>${[1, 2, 3].map((r, i) => `<li class="in open r${r}" style="--i:${i}"><span class="pos">${r}</span><span class="face"></span><span class="who"><span class="nm">${r === 1 ? 'Be the first' : 'Open'}</span></span><span class="val">${fight ? '-:--.-' : '-'}</span></li>`).join('')}</ol><button class="go at in" style="--i:3" data-act="${fight ? 'fight' : 'quick'}">${fight ? `Fight ${esc(boss)}` : 'Quick match'}</button></div>`;
+      return;
+    }
     const myId = b.me?.player?.id ?? null, inTop = b.entries.some((e) => e.player?.id === myId);
     const counts = crownCounts(data.crowns);
     view.innerHTML = `<ol>${b.entries.map((e, i) => entry(e, key, i, e.player?.id === myId, counts)).join('')}${b.me && !inTop ? `<li class="gap in" style="--i:10">&middot; &middot; &middot;</li>${entry(b.me, key, 11, true, counts)}` : ''}</ol>`;
@@ -260,6 +270,7 @@ export function createStandings({ root, boss, levels, level, back, hear = () => 
     const b = e.target.closest?.('button'); if (!b) return;
     e.stopPropagation();
     if (b.dataset.act === 'signin') { signIn(); return; }
+    if (b.dataset.act === 'quick' || b.dataset.act === 'fight') { hear('choose'); go(b.dataset.act, state.level); return; }
     const row = b.closest('.rowc')?.dataset.row; if (!row) return;
     state.lit = rows().indexOf(row); pick(row, b.dataset.id); drawRows();
   });
