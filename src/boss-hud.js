@@ -57,10 +57,19 @@ const CSS = `
   /* (fallen: how to have the fight again, under what is said; and the dark that comes over it all as it begins again) */
   #duel.boss .again { position: absolute; top: calc(27% + clamp(28px, 5.4vh, 64px) * 1.9); left: 0; right: 0; display: flex; justify-content: center; align-items: center; gap: .55em; line-height: 1; font-size: clamp(15px, 2.4vh, 28px); font-weight: 400; letter-spacing: .08em; color: #f6ead0; opacity: 0; transition: opacity .6s ease; }
   #duel.boss .again.on { opacity: 1; }
+  /* (under a crown line the time stands taller, so the choices go lower) */
+  #duel.boss.crowned .again { top: calc(27% + clamp(28px, 5.4vh, 64px) * 2.85); }
   #duel.boss .again .pb { vertical-align: baseline; letter-spacing: 0; }
   #duel.boss .took { position: absolute; top: 27%; left: 0; right: 0; text-align: center; line-height: 1; font-size: clamp(28px, 5.4vh, 64px); font-weight: 400; letter-spacing: .14em; text-indent: .14em; color: #f1d9a4; font-variant-numeric: tabular-nums; opacity: 0; transition: opacity 1.6s ease; text-shadow: 0 2px 14px rgba(6,4,16,.9), 0 0 30px rgba(6,4,16,.6); }
   #duel.boss .took.on { opacity: 1; }
   #duel.boss .took small { display: block; margin-top: .9em; font-size: 30%; letter-spacing: .34em; text-indent: .34em; text-transform: uppercase; opacity: .8; }
+  /* (first today: the day's crown comes up under the time and breathes) */
+  #duel.boss .took .crown { display: flex; align-items: center; justify-content: center; gap: .9em; margin-top: 1.1em; font-size: 26%; letter-spacing: .3em; text-indent: .3em; text-transform: uppercase; opacity: 0; translate: 0 .8em; }
+  #duel.boss .took.on .crown { animation: took-crown .7s cubic-bezier(.2,.7,.2,1) 1.2s forwards, took-breathe 3.2s ease-in-out 1.9s infinite; }
+  #duel.boss .took .crown svg { width: 2.2em; height: 2.2em; overflow: visible; filter: drop-shadow(0 0 6px rgba(255,200,110,.6)); }
+  #duel.boss .took .crown span { opacity: .85; }
+  @keyframes took-crown { to { opacity: 1; translate: 0; } }
+  @keyframes took-breathe { 0%, 100% { opacity: 1; translate: 0; } 50% { opacity: .7; translate: 0; } }
   #duel.boss .again i { width: .9em; }
   #duel.boss .veil { position: absolute; inset: 0; background: #05030a; opacity: 0; }
   /* (what is said of the fight's end comes and goes slowly) */
@@ -127,7 +136,7 @@ export function createBossHud({ camera, name, kicker = '', health, you = 100, ca
     /** Fallen: how the fight is had again (what is written under what is said; nothing, it goes). And how dark it all is (0 to 1). */
     set again(html) { if (html === againIs) return; againIs = html; if (html) again.innerHTML = html; again.classList.toggle('on', Boolean(html)); },
     /** He is ended: how long it took, written where it was said (nothing, it goes). */
-    set took(html) { if (html === tookIs) return; tookIs = html; if (html) took.innerHTML = html; took.classList.toggle('on', Boolean(html)); },
+    set took(html) { if (html === tookIs) return; tookIs = html; if (html) took.innerHTML = html; took.classList.toggle('on', Boolean(html)); took.parentElement?.classList.toggle('crowned', Boolean(html) && html.includes('class="crown"')); },
     set veil(k) { veil.style.opacity = clamp(k, 0, 1).toFixed(3); },
     /** For trying his end: he has only so much life left. */
     set life(v) { const n = Math.min(health, Math.max(1, Number(v) || health)); B.hp = B.shown = n; },

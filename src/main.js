@@ -64,6 +64,8 @@ import { createVermilion } from './vermilion.js';
 import { createNet } from './net.js';
 import { createMenu } from './menu.js';
 import { createBossSelect } from './boss-select.js';
+import { createStandings, timeOf } from './standings.js';
+import { emblem } from './badges.js';
 import { track, topOf, secs } from './events.js';
 import { createMusic, createHymn, createAnthem, createDirge, createChant, createGazeBeats, createBossTheme, createDescent } from './music.js';
 import { glyph, kindOf, padNow, KINDS } from './pads.js';
@@ -668,6 +670,27 @@ function resetMeadow(asked = false) {
 const WON = { time: 12, ask: 15, kept: 'small-magic.boss.sun' };
 /** Where the best time at a level is kept (the hardest's is where the only one was, for it was won in that fight). */
 const keptAt = (l) => WON.kept + (l === 'hard' ? '' : `.${l}`);
+/**
+ * A fair win's time, to Patch (stats.json: `boss-<level>`, and its `-week` and `-day`): each keeps the quickest, for the
+ * boards of today, this week and all time. Signed out, or away from Patch, it is kept on this device alone.
+ */
+function keepTime(l, t) {
+  const p = window.patch, v = Math.round(t * 10) / 10;
+  if (!p?.score || !(v > 0)) return;
+  Promise.all(['', '-week', '-day'].map((w) => p.score(`boss-${l}${w}`, v)))
+    .then(async ([best]) => {
+      onTimeKept?.(WON.time + 3.5);
+      // (what is written under the time, once Patch has it: a best of all yours, or your best, and where today's board
+      // has this one. A board's page can be some seconds old, so the place is counted from it, leaving you out of it)
+      const day = await p.leaderboard(`boss-${l}-day`, { limit: 100 }).catch(() => null), me = await p.getPlayer().catch(() => null);
+      const ahead = (day?.entries ?? []).filter((e) => e.player?.id !== me?.id && e.value < v).length;
+      if (wonIn < 0 || Math.round(wonIn * 10) / 10 !== v) return;
+      wonSay = `${timeOf(v)}<small>${best >= v ? 'New best' : `Best ${timeOf(best)}`} &middot; #${ahead + 1} today</small>${ahead === 0 ? `<span class="crown">${emblem('dayCrown')}<span>Hold it till day's end to claim the crown</span></span>` : ''}`;
+    })
+    .catch(() => { /* a guest, or Patch away: what the device keeps is said */ });
+}
+/** Told when a time has been kept by Patch (with how long until its end has had its say), so the Stats page reads again. */
+let onTimeKept = null;
 let fought = 0, wonIn = -1, wonSay = '', wonAsk = '<span class="pb pill">R</span><span>Fight again</span><i></i><span class="pb pill">Esc</span><span>Leave</span>';
 const clockOf = (t) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
 /** The meadow is asked for again: over a beaten boss, that is the fight again; while he stands it is not to be had (but with ?dev). */
@@ -932,6 +955,7 @@ function tick(dt) {
       try { best = Number(localStorage.getItem(keptAt(level)) ?? NaN); } catch { /* nothing kept */ }
       const fair = !q.has('life') && !bossHud.practice, better = !(best > 0) || wonIn < best;
       if (fair && better) try { localStorage.setItem(keptAt(level), wonIn.toFixed(1)); } catch { /* nowhere to keep it */ }
+      if (fair) keepTime(level, wonIn);
       wonSay = clockOf(wonIn) + (best > 0 ? `<small>${better ? 'New best' : `Best ${clockOf(best)}`}</small>` : '');
     }
   }
@@ -1515,6 +1539,8 @@ if (!capture) {
     { sealed: true, art: 'ui/boss-sealed.webp', plate: 0.886 }, { sealed: true, art: 'ui/boss-sealed.webp', plate: 0.886 }, { sealed: true, art: 'ui/boss-sealed.webp', plate: 0.886 },
   ];
   let bossSelect = null;
+  // What Patch keeps of you and the boards (src/standings.js): the Stats page draws itself, and is told when a time was kept.
+  let standings = null;
   // Hand casting's page of controls: how to get about, and beside it each spell's moves of the hand, a drawing a stage
   const HAND_WAYS = { cleave: ['Point', 'Pinch, and draw', 'Let go'], smite: ['Fist by your head', 'Tilt to aim', 'Throw'], explosion: ['Fist at your chest', 'Open your hand'], zenith: ['Open hand by your head', 'Look, and throw'], vermilion: ['Finger under thumb', 'Flick'], gaze: ['Two fingers up', 'Move your hand to aim', 'Make a fist'] };
   const handsWays = () => `<style>#lobby .ways{position:absolute;left:74vh;top:-6.5vh;display:grid;grid-template-columns:repeat(5,var(--w));gap:0 2.4vh;--w:min(16.4vh,calc(20vw - 19.1vh));text-shadow:0 0.2vh 1.2vh rgba(10,7,22,0.9)}#lobby .way{position:relative}#lobby .way+.way::before{content:'';position:absolute;left:-1.2vh;top:0.4vh;bottom:0;width:0.12vh;min-width:1px;background:linear-gradient(rgba(244,220,166,0),rgba(244,220,166,0.42) 7%,rgba(244,220,166,0.42) 90%,rgba(244,220,166,0))}#lobby .way h3{margin:0 0 1vh;font-weight:normal;font-size:calc(var(--w)*0.105);letter-spacing:0.12em;text-transform:uppercase;color:#f4dca6;white-space:nowrap}#lobby .way figure{margin:0 0 1.2vh}#lobby .way img{display:block;width:var(--w);height:var(--w);object-fit:contain}#lobby .way figcaption{margin-top:0.3vh;min-height:4.3vh;font-size:min(1.7vh,0.95vw);letter-spacing:0.05em;line-height:1.25;opacity:0.92}#lobby .way figcaption b{font-weight:normal;color:#f4dca6;margin-right:0.6em}</style><div class="keys">${(device === 'pad'
@@ -1535,6 +1561,7 @@ if (!capture) {
         { do: 'friend', text: 'Play a friend', off: !online },
         { do: 'quick', text: 'Quick match', off: !online },
         { do: 'practise', text: 'Practise' },
+        { do: 'stats', text: 'Stats', off: !online },
         dev && { do: 'rules', text: 'Rules', value: duel.sets[rulesKey].name },
         { do: 'controls', text: 'Controls' },
         { do: 'settings', text: 'Settings' },
@@ -1545,6 +1572,8 @@ if (!capture) {
     friend: () => ({ title: 'Play a friend', text: `<p>Send your friend the link</p>${copied && !copied.copied ? `<p class="link">${copied.link}</p>` : ''}`, lines: [{ do: 'copy', text: copied?.copied ? 'Link copied' : 'Copy link' }, BACK] }),
     // (nobody may be looking just then: the wait can be spent against the game's own rival, and the match begins
     // over it when someone comes)
+    // (you and the boards, as Patch keeps them: a page that draws itself)
+    stats: () => ({ own: standings }),
     quick: () => ({ title: 'Quick match', text: '<p>Looking for a rival</p>', lines: [{ do: 'warmup', text: 'Practise while you wait' }, BACK] }),
     joining: () => ({ title: 'Play a friend', text: '<p>Joining</p>', lines: [] }),
     rules: () => ({ title: 'Rules', text: '<p class="small">Which rules a duel is fought by, while they are being tried</p>', lines: [...Object.entries(duel.sets).map(([k, v]) => ({ do: 'pick', rules: k, text: v.name, on: k === rulesKey })), BACK] }),
@@ -1652,6 +1681,9 @@ if (!capture) {
   // (the bosses' page: it lies in the menu, and is one of its pages)
   if (menu) bossSelect = createBossSelect({ root: lobby, bosses: BOSSES, levels: [['easy', 'Easy'], ['normal', 'Normal'], ['hard', 'Hard']], level, fight: (b, l = level) => { try { localStorage.setItem(LEVEL_KEPT, l); } catch { /* nowhere to keep it */ } track('mode_chosen', { mode: 'boss' }); location.search = `?sandbox&boss&level=${l}`; }, back: () => page('main'), hear: (what) => sound?.cue('menu', { set: SET.menu, what: what === 'choose' ? 'start' : what === 'no' ? 'back' : what }) });
   lab.bossSelect = bossSelect;
+  // (this release keeps no duels: the Stats page is the boss's times and badges alone)
+  if (menu) standings = createStandings({ root: lobby, duels: false, go: (what, l) => { if (what !== 'fight') return; try { localStorage.setItem(LEVEL_KEPT, l); } catch { /* nowhere to keep it */ } track('mode_chosen', { mode: 'boss' }); location.search = `?sandbox&boss&level=${l}`; }, boss: BOSS.name, levels: [['easy', 'Easy'], ['normal', 'Normal'], ['hard', 'Hard']], level, back: () => page('main'), hear: (what) => sound?.cue('menu', { set: SET.menu, what: what === 'choose' ? 'start' : what }) });
+  lab.standings = standings; onTimeKept = (wait) => standings?.check(wait); standings?.prime();
   showDevice();
   // (what the menu shows follows what is going on with the other player)
   const draw = () => {
