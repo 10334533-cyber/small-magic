@@ -1971,6 +1971,7 @@ if (!capture) {
   const key = (k, what) => `<i>${k}</i><span>${what}</span>`;
   // (Mahoraga brought down is theirs, from one visit to the next: said where the game is stopped, and how he is called)
   const yours = () => (!mahoraga?.tamed ? '' : `<p class="small">${spells?.ally >= 0 ? (device === 'pad' ? `Mahoraga is yours: press ${G('dleft')} and hold ${G('r2')} to call him` : `Mahoraga is yours: press ${escapeKeyLabel(binds.shortLabel('ally'))} and hold to call him`) : 'Mahoraga is yours: he is on one of your keys'}</p>`);
+  const inFull = () => Boolean(document.fullscreenElement || document.webkitFullscreenElement);
   const pages = {
     main: () => ({
       text: net?.state.why ? `<p><b>${WHY[net.state.why] ?? 'Could not connect'}</b></p>` : '',
@@ -2026,7 +2027,7 @@ if (!capture) {
     // (in a game: stopped, or, against another player, only the mouse let go, for their page goes on)
     pause: () => ({
       title: net?.playing ? '' : 'Paused', esc: 'resume',
-      lines: [{ do: 'resume', text: 'Resume' }, { do: 'controls', text: 'Controls' }, { do: 'settings', text: 'Settings' }, boards.has(FIGHT) && { do: 'board', text: 'Leaderboard' }, !duel && { do: 'follow', text: 'Follow the development' }, COFFEE && !duel && { do: 'coffee', text: 'Buy me a coffee' }, { do: 'leave', text: net?.playing ? 'Leave the duel' : 'Leave to the title' }],
+      lines: [{ do: 'resume', text: 'Resume' }, { do: 'controls', text: 'Controls' }, { do: 'settings', text: 'Settings' }, inFull() && { do: 'unfull', text: 'Exit fullscreen' }, boards.has(FIGHT) && { do: 'board', text: 'Leaderboard' }, !duel && { do: 'follow', text: 'Follow the development' }, COFFEE && !duel && { do: 'coffee', text: 'Buy me a coffee' }, { do: 'leave', text: net?.playing ? 'Leave the duel' : 'Leave to the title' }],
       after: yours(),
     }),
     // (the board of the one fought: boards.js)
@@ -2106,6 +2107,7 @@ if (!capture) {
       else if (act === 'padlook') { SET.padLook = cycle(Number(SET.padLook ?? 2), LOOK.length, to); settle(); menu.draw(); }
       else if (act === 'padinvert') { SET.padInvert = cycle(SET.padInvert | 0, INVERTS.length, to); settle(); menu.draw(); }
       else if (act === 'rumble') { SET.rumble = SET.rumble === false; settle(); menu.draw(); }
+      else if (act === 'unfull') { if (touch) touch.unfull(); else try { const stop = document.exitFullscreen ?? document.webkitExitFullscreen; if (stop && inFull()) Promise.resolve(stop.call(document)).catch(() => {}); screen.orientation?.unlock?.(); } catch {} menu.draw(); }
       else if (act === 'keycontrols') { waitPadRelease = true; device = 'keys'; setLastDevice('keys'); rumbleEnabled = false; showDevice(true); menu.draw(); }
       else if (act === 'padcontrols') { waitPadRelease = true; useDevice('pad'); showDevice(true); if (begun) byPad = true; }
       else if (act === 'back') { if (menu.page === 'card') page('settings'); else if (!begun && (net?.state.phase === 'waiting' || net?.state.phase === 'joining')) net.leave(); else page(begun ? 'pause' : 'main'); }
@@ -2174,6 +2176,7 @@ if (!capture) {
   };
   addEventListener('blur', () => setPaused(true));
   addEventListener('pagehide', () => { touch?.clear(); setPaused(true); });
+  for (const ev of ['fullscreenchange', 'webkitfullscreenchange']) document.addEventListener(ev, () => { fitView(); if (menu?.shown && menu.page === 'pause') menu.draw(); });
   dom.addEventListener('webglcontextlost', (e) => { e.preventDefault(); lack('The picture was lost: reload the page'); });
   document.addEventListener('visibilitychange', () => { shown = !document.hidden; if (music) music.hidden = document.hidden; if (bossMusic) bossMusic.hidden = document.hidden; if (document.hidden) setPaused(true); else run(); });
   document.addEventListener('pointerlockchange', () => {
@@ -2240,7 +2243,8 @@ if (!capture) {
     if (e.button === 0 && e.target.closest?.('button, .up, #lang')) return;
     if (shortcut(`Mouse${e.button}`, e)) e.preventDefault();
   });
-  addEventListener('mousedown', (e) => { if (touch?.recent() || controlsUI?.listening) return; waitPadRelease = false; useDevice('keys'); if (e.button !== 0) return; if (!begun) { if (!titleOn) start(false); } else if (paused) { if (!menu) { lockMouse(); setPaused(false); } } else if (!locked && !menu?.shown && !testing) lockMouse(); });
+  addEventListener('mousedown', (e) => { if (touch?.recent() || controlsUI?.listening || e.sourceCapabilities?.firesTouchEvents || (phone && device === 'touch')) return; waitPadRelease = false; useDevice('keys'); if (e.button !== 0) return; if (!begun) { if (!titleOn) start(false); } else if (paused) { if (!menu) { lockMouse(); setPaused(false); } } else if (!locked && !menu?.shown && !testing) lockMouse(); });
+  addEventListener('pointerdown', (e) => { if (e.pointerType === 'mouse' && !controlsUI?.listening) { waitPadRelease = false; useDevice('keys'); } });
   // A pad, looked at every frame, even while the game is stopped: any of its buttons says it is what is in hand; in a
   // menu its d-pad or left stick moves, its bottom button chooses and its right one goes back; and Start stops the
   // game and starts it again (against another player, lays the menu over the fight and takes it off).

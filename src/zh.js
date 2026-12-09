@@ -577,6 +577,8 @@ Object.assign(WORDS, {
   'Hold for the full Void': '按住以展开完整的无量空处',
   'Sound off': '关闭声音',
   'Sound on': '打开声音',
+  'Fullscreen': '全屏',
+  'Exit fullscreen': '退出全屏',
   'Invert look (third person)': '反转视角（第三人称）',
   'Invert look (first person)': '反转视角（第一人称）',
   'Touch look speed': '触屏视角速度',

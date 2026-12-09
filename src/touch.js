@@ -66,6 +66,8 @@ const GLYPH = {
   reset: SVG('<path d="M5.2 12 a6.8 6.8 0 1 0 2 -4.8"/><path d="M4.8 3.8 V8.2 H9.2"/>'),
   view: SVG('<path d="M2.8 12 C5.4 7.4 8.6 5.6 12 5.6 C15.4 5.6 18.6 7.4 21.2 12 C18.6 16.6 15.4 18.4 12 18.4 C8.6 18.4 5.4 16.6 2.8 12 Z"/><circle cx="12" cy="12" r="3"/>'),
   sound: SVG('<path d="M4 9.5 H7.5 L12 5.5 V18.5 L7.5 14.5 H4 Z"/><path class="t" d="M15.5 9 C16.8 10.6 16.8 13.4 15.5 15 M18 6.8 C20.6 9.8 20.6 14.2 18 17.2"/>'),
+  full: SVG('<path d="M4 9 V4 H9 M15 4 H20 V9 M20 15 V20 H15 M9 20 H4 V15"/>'),
+  unfull: SVG('<path d="M9 4 V9 H4 M20 9 H15 V4 M15 20 V15 H20 M4 15 H9 V20"/>'),
   back: SVG('<path d="M14.5 5.5 L8 12 L14.5 18.5"/>'),
   on: SVG('<path d="M9.5 5.5 L16 12 L9.5 18.5"/>'),
 };
@@ -201,8 +203,10 @@ export function createTouch() {
   const castCd = document.createElement('div'); castCd.className = 'cd'; B.cast.appendChild(castCd);
   const tools = mk('tools');
   const tool = (k, glyph, say) => { const e = mk('tool', `${glyph}<span></span>`, k, tools); e.lastChild.textContent = say; return e; };
-  const T = { reset: tool('reset', GLYPH.reset, 'Reset'), view: tool('view', GLYPH.view, 'Change the view'), mute: tool('mute', GLYPH.sound, 'Sound off') };
-  let castSaid = '';
+  const T = { reset: tool('reset', GLYPH.reset, 'Reset'), view: tool('view', GLYPH.view, 'Change the view'), mute: tool('mute', GLYPH.sound, 'Sound off'), full: tool('full', GLYPH.unfull, 'Exit fullscreen') };
+  let castSaid = '', muteOn = null, fsOn = null;
+  const isFull = () => Boolean(document.fullscreenElement || document.webkitFullscreenElement);
+  const canFull = () => Boolean(document.fullscreenEnabled || document.webkitFullscreenEnabled || document.documentElement?.requestFullscreen || document.documentElement?.webkitRequestFullscreen);
   const pgEl = B.book.querySelector('.pg');
   const pickBox = mk('pick');
   const turn = document.createElement('div'); turn.id = 'turn';
@@ -274,7 +278,15 @@ export function createTouch() {
     state({ air = false, blue = false, reset = false, quiet = false } = {}) {
       root.classList.toggle('air', Boolean(air)); root.classList.toggle('blue', Boolean(blue));
       T.reset.classList.toggle('off', !reset);
-      const say = quiet ? 'Sound on' : 'Sound off'; if (T.mute.lastChild.textContent !== say) T.mute.lastChild.textContent = say;
+      const q = Boolean(quiet);
+      if (q !== muteOn) { muteOn = q; T.mute.lastChild.textContent = q ? 'Sound on' : 'Sound off'; }
+      const on = isFull();
+      T.full.classList.toggle('off', !canFull() && !on);
+      if (on !== fsOn) {
+        fsOn = on;
+        T.full.lastChild.textContent = on ? 'Exit fullscreen' : 'Fullscreen';
+        T.full.firstElementChild.outerHTML = on ? GLYPH.unfull : GLYPH.full;
+      }
     },
     /** A spell's medallion, made by whoever knows them (main.js): `(spell, key written on its bead) => element`. */
     medal: null,
@@ -358,8 +370,15 @@ export function createTouch() {
     full() {
       try {
         const el = document.documentElement, go = el.requestFullscreen ?? el.webkitRequestFullscreen;
-        if (go && !document.fullscreenElement) Promise.resolve(go.call(el, { navigationUI: 'hide' })).then(() => screen.orientation?.lock?.('landscape')).catch(() => {});
-      } catch { /* not allowed here: it is played as it stands */ }
+        if (go && !isFull()) Promise.resolve(go.call(el, { navigationUI: 'hide' })).then(() => screen.orientation?.lock?.('landscape')).catch(() => {});
+      } catch {}
+    },
+    unfull() {
+      try {
+        const stop = document.exitFullscreen ?? document.webkitExitFullscreen;
+        if (stop && isFull()) Promise.resolve(stop.call(document)).catch(() => {});
+        screen.orientation?.unlock?.();
+      } catch {}
     },
     /**
      * Into the frame's state (input.js), after the keys and the mouse: `speed`, Settings' speed of looking; `invert`,
@@ -400,6 +419,7 @@ export function createTouch() {
     if (k === 'pause') { buzz(); api.clear(); api.onPause?.(); return; }
     if (k === 'more') { buzz(); drawer(!tools.classList.contains('open')); return; }
     if (k === 'mute') { buzz(); api.onTool?.('mute'); drawer(false); return; }
+    if (k === 'full') { buzz(); if (isFull()) api.unfull(); else api.full(); drawer(false); return; }
     if (k === 'reset' || k === 'view') { buzz(); hits.add(k); drawer(false); return; }
     // (the way out of a choice: the hold is let go, and the spell comes to nothing as it does when let go unchosen)
     if (k === 'unpick') { buzz(); choosing = false; stuck = 0; casting = false; root.classList.remove('choosing'); return; }
@@ -473,5 +493,6 @@ export function createTouch() {
   addEventListener('pointerdown', (e) => { if (e.pointerType === 'touch') api.onTouch?.(e); });
   addEventListener('resize', () => { if (st.on) place(); });
   addEventListener('orientationchange', () => { if (st.on) setTimeout(place, 250); });
+  for (const ev of ['fullscreenchange', 'webkitfullscreenchange']) document.addEventListener(ev, () => { if (st.on) setTimeout(place, 60); });
   return api;
 }

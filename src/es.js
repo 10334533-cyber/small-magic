@@ -970,6 +970,8 @@ Object.assign(WORDS, {
   'Hold for the full Void': 'Mantén para el Vacío completo',
   'Sound off': 'Quitar sonido',
   'Sound on': 'Poner sonido',
+  'Fullscreen': 'Pantalla completa',
+  'Exit fullscreen': 'Salir de pantalla completa',
   'Invert look (third person)': 'Invertir la vista (tercera persona)',
   'Invert look (first person)': 'Invertir la vista (primera persona)',
   'Touch look speed': 'Velocidad de la vista táctil',

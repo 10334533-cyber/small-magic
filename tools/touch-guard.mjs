@@ -74,7 +74,56 @@ if (only.includes('stick') || only.includes('domain') || only.includes('settings
   else {
     const s0 = await f.st();
     if (!s0.touch || !s0.fan) fail(`sandbox: after the first finger body.touch ${s0.touch}, fan ${s0.fan}`); else pass('sandbox: the first finger shows the fan');
-    if (only.includes('stick')) { await stickRun(f, 'stick, first push'); await stickRun(f, 'stick, second push'); }
+    if (only.includes('stick')) {
+      await stickRun(f, 'stick, first push');
+      await stickRun(f, 'stick, second push');
+      await f.p.waitForTimeout(950);
+      await f.p.evaluate(() => window.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, button: 0 })));
+      await f.p.waitForTimeout(150);
+      const afterMouse = await f.st();
+      if (!afterMouse.touch || !afterMouse.fan) fail(`mousedown guard: body.touch ${afterMouse.touch}, fan ${afterMouse.fan}`);
+      else pass('mousedown guard: delayed synthetic mousedown keeps touch and fan');
+      const wasFull = await f.p.evaluate(() => Boolean(document.fullscreenElement || document.webkitFullscreenElement));
+      if (wasFull) {
+        await f.tap('#touch .b.pause');
+        await f.p.waitForTimeout(450);
+        const pauseUnfull = await f.box('#lobby button[data-do="unfull"]');
+        await f.p.screenshot({ path: `${out}/pause-unfull.jpg`, type: 'jpeg', quality: 82 });
+        if (!pauseUnfull) fail('pause: Exit fullscreen button missing while fullscreen');
+        else pass(`pause: Exit fullscreen present (${Math.round(pauseUnfull.height)}px)`);
+        await f.tap('#lobby button[data-do="resume"]');
+        await f.p.waitForTimeout(500);
+      }
+      const more = await f.tap('#touch .b.more');
+      await f.p.waitForTimeout(250);
+      const fullBox = await f.box('#touch .tools .tool[data-k="full"]');
+      await f.p.screenshot({ path: `${out}/drawer-full.jpg`, type: 'jpeg', quality: 82 });
+      if (!more || !fullBox || fullBox.height < 44) fail(`drawer: more ${more}, full button ${fullBox ? Math.round(fullBox.height) : 'missing'}`);
+      else pass(`drawer: fullscreen toggle present (${Math.round(fullBox.width)}x${Math.round(fullBox.height)})`);
+      await f.tap('#touch .tools .tool[data-k="full"]', 8);
+      await f.p.waitForTimeout(350);
+      const nowFull = await f.p.evaluate(() => Boolean(document.fullscreenElement || document.webkitFullscreenElement));
+      const afterToggle = await f.st();
+      if (!afterToggle.touch || !afterToggle.fan) fail(`fullscreen toggle: touch ${afterToggle.touch}, fan ${afterToggle.fan}`);
+      else pass(`fullscreen toggle: ${wasFull} -> ${nowFull}, fan kept`);
+      if (nowFull) {
+        await f.tap('#touch .b.pause');
+        await f.p.waitForTimeout(450);
+        const pauseUnfull = await f.box('#lobby button[data-do="unfull"]');
+        await f.p.screenshot({ path: `${out}/pause-unfull.jpg`, type: 'jpeg', quality: 82 });
+        if (!pauseUnfull) fail('pause: Exit fullscreen button missing while fullscreen');
+        else {
+          pass(`pause: Exit fullscreen present (${Math.round(pauseUnfull.height)}px)`);
+          await f.tap('#lobby button[data-do="unfull"]');
+          await f.p.waitForTimeout(350);
+          const stillFull = await f.p.evaluate(() => Boolean(document.fullscreenElement || document.webkitFullscreenElement));
+          if (stillFull) fail('pause: Exit fullscreen did not exit fullscreen');
+          else pass('pause: Exit fullscreen exited fullscreen');
+        }
+        await f.tap('#lobby button[data-do="resume"]');
+        await f.p.waitForTimeout(500);
+      }
+    }
     if (only.includes('domain')) {
       const at = await f.p.evaluate(() => window.lab.SPELLS.findIndex((s) => s.key === 'domain'));
       await f.p.evaluate((i) => window.lab.spells.select(i), at); await f.p.waitForTimeout(300);
