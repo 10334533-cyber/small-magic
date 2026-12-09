@@ -1230,6 +1230,10 @@ export async function createWorld({ air, scene, say, turn, grade = null }) {
   lamp.shadow.normalBias = 0.05;
   lamp.shadow.radius = 1.4;
   scene.add(lamp, lamp.target);
+  const lampWide = { left: lamp.shadow.camera.left, right: lamp.shadow.camera.right, top: lamp.shadow.camera.top, bottom: lamp.shadow.camera.bottom };
+  const lampDir = SUN.clone().normalize(), lampRight = new THREE.Vector3().crossVectors(new THREE.Vector3(0, 1, 0), lampDir).normalize(), lampUp = new THREE.Vector3().crossVectors(lampDir, lampRight), lampLook = new THREE.Vector3(), lampMid = new THREE.Vector3();
+  const LAMP_TIGHT = Number(new URLSearchParams(location.search).get('tight') ?? (CITY ? 120 : 70)), LAMP_FAR = CITY ? 420 : VALE ? 260 : 220;
+  let lampTight = 0;
 
   const [sx, sz] = WAY[0];
   // The trunks and stones near a place: kept by squares of the ground, so that whoever walks is not tried against
@@ -1666,8 +1670,14 @@ export async function createWorld({ air, scene, say, turn, grade = null }) {
     less(g) {
       leaves.userData.less(g.leaves); paint.leafGrow.value = g.leaves < 1 ? g.leafSize : 1; leaves.castShadow = Boolean(g.leafShadow);
       for (const m of woods) { m.userData.less(g.leaves); m.castShadow = Boolean(g.leafShadow); }
-      for (const l of lawns) l.userData.less(g.grass, g.grassWide);
+      lawns.forEach((l, i) => l.userData.less([g.grassNear ?? g.grass, g.grass, g.flowers ?? g.grass][i], i === 0 ? g.grassNearWide ?? g.grassWide : g.grassWide));
       if (lamp.shadow.mapSize.x !== g.shadow) { lamp.shadow.mapSize.set(g.shadow, g.shadow); lamp.shadow.map?.dispose(); lamp.shadow.map = null; }
+      const tight = g.shadow <= 1024 && LAMP_TIGHT > 0 ? LAMP_TIGHT : 0;
+      if (tight !== lampTight) {
+        lampTight = tight; lampAt = [1e9, 0, 0];
+        Object.assign(lamp.shadow.camera, tight ? { left: -tight, right: tight, top: tight, bottom: -tight } : lampWide); lamp.shadow.camera.updateProjectionMatrix();
+        if (!tight && !VALE) { lamp.position.copy(SUN).multiplyScalar(CITY ? 420 : 220).add(V(HOME[0], 0, HOME[1])); lamp.target.position.set(HOME[0], 0, HOME[1]); lamp.target.updateMatrixWorld(); lamp.updateMatrixWorld(); }
+      }
     },
     warm(on) {
       if (on && !world_.speck) {
@@ -1813,7 +1823,12 @@ export async function createWorld({ air, scene, say, turn, grade = null }) {
       if (squares.length) landFrame(camera.position);
       // (the Vale is too wide for one lamp to throw every shadow in it: the lamp goes with whoever walks, a few
       // metres at a step so that the shadows it throws do not swim)
-      if (VALE) { const cx = Math.round(feet.x / 8) * 8, cy = Math.round(feet.y / 8) * 8, cz = Math.round(feet.z / 8) * 8; if (cx !== lampAt[0] || cy !== lampAt[1] || cz !== lampAt[2]) { lampAt = [cx, cy, cz]; lamp.target.position.set(cx, cy, cz); lamp.position.copy(SUN).multiplyScalar(260).add(lamp.target.position); lamp.target.updateMatrixWorld(); lamp.updateMatrixWorld(); } }
+      if (lampTight) {
+        camera.getWorldDirection(lampLook); const fl = Math.hypot(lampLook.x, lampLook.z) || 1, k = lampTight * 0.4;
+        lampMid.set(feet.x + (lampLook.x / fl) * k, feet.y, feet.z + (lampLook.z / fl) * k);
+        const step = ((2 * lampTight) / lamp.shadow.mapSize.x) * 16, a = Math.round(lampMid.dot(lampRight) / step) * step, u = Math.round(lampMid.dot(lampUp) / step) * step, d = Math.round(lampMid.dot(lampDir) / 8) * 8;
+        if (a !== lampAt[0] || u !== lampAt[1] || d !== lampAt[2]) { lampAt = [a, u, d]; lamp.target.position.copy(lampRight).multiplyScalar(a).addScaledVector(lampUp, u).addScaledVector(lampDir, d); lamp.position.copy(lampDir).multiplyScalar(LAMP_FAR).add(lamp.target.position); lamp.target.updateMatrixWorld(); lamp.updateMatrixWorld(); }
+      } else if (VALE) { const cx = Math.round(feet.x / 8) * 8, cy = Math.round(feet.y / 8) * 8, cz = Math.round(feet.z / 8) * 8; if (cx !== lampAt[0] || cy !== lampAt[1] || cz !== lampAt[2]) { lampAt = [cx, cy, cz]; lamp.target.position.set(cx, cy, cz); lamp.position.copy(SUN).multiplyScalar(260).add(lamp.target.position); lamp.target.updateMatrixWorld(); lamp.updateMatrixWorld(); } }
       // the grass parts round whoever walks in it
       U.uPush.value[0].set(feet.x, feet.z, 1.1, 0.5 + 0.25 * Math.min(1, speed / 4));
     },

@@ -74,6 +74,7 @@ import { createGuardian, STAND } from './guardian.js';
 import { createEntities, createPlayer, reachOf } from './entities.js';
 import { createMahoraga } from './mahoraga.js';
 import { createLize } from './lize.js';
+import { gates as modelGates } from './lize-body.js';
 import { createKing } from './king.js';
 import { createPenitent } from './penitent.js';
 import { createCarmilla } from './carmilla.js';
@@ -220,12 +221,15 @@ input.groundedOf = () => walker.grounded;
 const touch = capture || testing ? null : createTouch();
 input.touch = touch;
 const post = createPage(renderer, grade.samples);
+const SHARP = Number(q.get('sharp') ?? 0.6);
+const sharpen = () => { post.sharp = !capture && grade.scale < 1 ? SHARP : 0; };
+sharpen();
 /** The measure of quality is changed, now: by Settings, or by the game finding its frames long. */
 function regrade(name) {
   if (grade.name === name) return;
   Object.assign(grade, gradeNamed(name));
   renderer.setPixelRatio(capture ? 1 : pixelRatio());
-  post.samples = grade.samples; world.less(grade);
+  post.samples = grade.samples; world.less(grade); sharpen();
   renderer.shadowMap.autoUpdate = grade.shadowEvery <= 1; shadowIn = 0; renderer.shadowMap.needsUpdate = true;
   fitView();
 }
@@ -363,6 +367,10 @@ const earth = staff && !duelling ? createEarth({ scene, world, ruin, fx, camera,
 // brought him down (mahoraga.js).
 const entities = createEntities();
 const player = entities.add(createPlayer({ walker, heard: (what, o) => sound?.cue(what, o) }));
+const BOSS_MODELS = { lize: ['./models/lize.bin'], king: ['./models/king.bin'], briar: ['./models/penitent.bin'], carmilla: ['./models/carmilla-winged.bin', './models/carmilla.bin'] };
+const bossGates = new Map();
+if (!q.has('allbosses') && !capture && !q.has('nopad')) for (const [k, urls] of Object.entries(BOSS_MODELS)) if (!(MODE === 'boss' && BOSS === k)) { let open = null; const shut = new Promise((r) => { open = r; }); for (const u of urls) modelGates.set(u, shut); bossGates.set(k, open); }
+const wantBoss = (k) => { const open = bossGates.get(k); if (open) { bossGates.delete(k); open(); } };
 const mahoraga = staff && !duelling ? createMahoraga({ air, world, ruin, fx, fire, scene, camera, walker, entities, player, heard: (what, o) => sound?.cue(what, o), spells: { blast, hole, twister, purple, atomic: null, cleave, time }, grade, compile: (o) => renderer.compileAsync(o, camera, scene) }) : null;
 // (his wheel carried for him by whoever has tamed him, and he called before them as their protector: burden.js)
 const burden = mahoraga ? createBurden({ mahoraga, player, walker, scene, air, fx, heard: (what, o) => sound?.cue(what, o), tally: (part) => { if (!life?.harm) return false; life.hurt('you', part * life.most, null, 0); return true; }, downed: () => Boolean(life?.harm && life.isDown('you')) }) : null;
@@ -1350,6 +1358,7 @@ function tick(dt) {
     inp.cast = null; inp.spell = 0; inp.zoom = 0; inp.padZoom = 0; inp.padZoomStep = 0; inp.padBook = false; inp.padAlly = false; inp.padBurden = false; inp.padUi = null; inp.padDomain = -1; inp.lock = false; inp.duel = null; inp.view = false; inp.reset = false; inp.resetHold = 0;
   }
   if (!deaf && !menu?.shown && inp.device === 'pad' && !(touch?.on && !padNow())) onGameplayPad();
+  if (bossGates.size) { if (spells) wantBoss(SPELLS[spells.selected]?.key); for (const [k, o] of [['lize', lize], ['king', king], ['briar', briar], ['carmilla', carmilla]]) if (o && o.phase !== 'idle') wantBoss(k); }
   if (inp.view && me && !book?.shown) third = !third;
   duel?.shape(inp);
   // (the book of spells: while it is up the mouse moves its point of light and the view holds still, and nothing is

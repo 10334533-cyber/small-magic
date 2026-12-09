@@ -292,6 +292,7 @@ export function parseBident(buf, air, own) {
   return { mesh, tip: head.tip, foot: head.foot };
 }
 
+export const gates = new Map();
 /**
  * She is stood up from her file. (Another made as she is may be: `url` its file; `face` its face's painting, or none;
  * `held` what it holds, made as her bident is, or none; `scale` how large it stands; `legs` what its legs keep out of
@@ -300,6 +301,7 @@ export function parseBident(buf, air, own) {
  */
 export async function loadBody({ air, url = './models/lize.bin', face = './models/lize-face.png', held = './models/lize-bident.bin', scale = SCALE, legs = 'skirt', tune = null, outline = 0.0034, dye = null, glow = null, ember = null, eye = null }) {
   const blank = () => { const t = new THREE.DataTexture(new Uint8Array([0, 0, 0, 0]), 1, 1); t.needsUpdate = true; return t; };
+  if (gates.has(url)) await gates.get(url);
   const [buf, tex] = await Promise.all([fetch(url).then((r) => { if (!r.ok) throw new Error(`${url}: ${r.status}`); return r.arrayBuffer(); }), face ? new THREE.TextureLoader().loadAsync(face) : blank()]);
   tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
   const { head, geo } = parse(buf);
