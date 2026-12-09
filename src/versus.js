@@ -232,6 +232,7 @@ export function createVersus({ air = null, fire = null, vermilion = null, smite 
       if (w === you) spells.broken(F.back); else { foe.hold = -1; foe.plan = null; }
     }
     bars();
+    if (net && w === you && by === 'foe') count('took', kind, Math.round(n * 10) / 10);
     if (net && w === you) net.send({ k: 'h', n: Math.round(n * 10) / 10, kind, hp: you.hp, dead: you.dead ? 1 : 0, br: broke ? 1 : 0, by: by === 'foe' ? 1 : 0, at: net.overAt });
   }
   /** Both stand again where they began, whole. */
@@ -265,6 +266,21 @@ export function createVersus({ air = null, fire = null, vermilion = null, smite 
   // ---- the match: best of three, then (against another player) another only if both ask for it ----
   // (`want`: who has asked for a rematch; `called`: the announcer's last line, so each is said once)
   const want = { me: false, them: false, sent: false };
+  // (against another player, what each did to the other in the match, spell by spell: hits and damage. What they did
+  // to you as your page judged it, what you did to them as theirs said. The room's scorekeeper hears it each time a
+  // round is won and as the match is decided, and keeps it when both pages tell the same story: server/room.js)
+  const KEPT = ['cleave', 'constellation', 'explosion', 'zenith', 'earth', 'vermilion', 'spear', 'gaze'];
+  const KEPT_OF = { cleave: 'cleave', slash: 'cleave', constellation: 'constellation', 'great constellation': 'constellation', blast: 'explosion', explosion: 'explosion', sun: 'zenith', zenith: 'zenith', earth: 'earth', vermilion: 'vermilion', spear: 'spear', gaze: 'gaze' };
+  let tally = null, matchN = 0, reported = '';
+  const fresh = () => { tally = { me: Array(KEPT.length * 2).fill(0), took: Array(KEPT.length * 2).fill(0) }; reported = ''; game.rated = game.ranked = null; };
+  const count = (side, kind, n) => { const i = KEPT.indexOf(KEPT_OF[kind]); if (!tally || i < 0 || !(n > 0)) return; tally[side][i * 2]++; tally[side][i * 2 + 1] += n; };
+  function report() {
+    if (!net?.report || !tally) return;
+    const over = game.phase === 'done' ? 1 : 0, key = `${matchN}:${game.won.you}:${game.won.foe}:${over}`;
+    if (key === reported) return;
+    reported = key;
+    net.report({ k: 'R', id: matchN, n: game.won.you + game.won.foe, done: over, won: [game.won.you, game.won.foe], me: tally.me.map(Math.round), took: tally.took.map(Math.round) });
+  }
   let called = '';
   /** Whether the match is decided: someone has won its rounds (both down at the last makes it go on). */
   const decided = () => game.mode === 'fight' && Math.max(game.won.you, game.won.foe) >= F.rounds && game.won.you !== game.won.foe;
@@ -272,7 +288,7 @@ export function createVersus({ air = null, fire = null, vermilion = null, smite 
   /** Another match against the same player, beginning at `at` by the room's clock: both pages are told the same moment. */
   function rematch(at) {
     if (!net) return;
-    game.won.you = game.won.foe = 0; net.overAt = 0; net.fightAt = at; dealt = {};
+    game.won.you = game.won.foe = 0; net.overAt = 0; net.fightAt = at; dealt = {}; matchN++; fresh();
     Object.assign(want, { me: false, them: false, sent: false });
     again(); api.onWant?.();
   }
@@ -802,7 +818,7 @@ export function createVersus({ air = null, fire = null, vermilion = null, smite 
   /** What a spell did to the other player's wizard, as his page judged it. */
   function toldHurt(m) {
     if (foe.dead) return;
-    if (m.by === 1 && m.n > 0) dealt[m.kind] = (dealt[m.kind] ?? 0) + m.n;
+    if (m.by === 1 && m.n > 0) { dealt[m.kind] = (dealt[m.kind] ?? 0) + m.n; count('me', m.kind, m.n); }
     foe.hp = m.hp; foe.struck = 1;
     say(`foe -${m.n} ${m.kind}`);
     hud.harm({ who: 'foe', amount: m.n, kind: INKS[m.kind] ?? 'fire', at: chest(foe, hudAt), mine: m.by === 1, slain: m.dead === 1 });
@@ -875,9 +891,9 @@ export function createVersus({ air = null, fire = null, vermilion = null, smite 
 
   // ---- each frame ----
   const api = {
-    /** Another player takes the rival's place: link is { side (0: first in the room), now(), send(event), fightAt, rival, lag() }. */
+    /** Another player takes the rival's place: link is { side (0: first in the room), now(), send(event), report(message) (to the room's scorekeeper), fightAt, rival, lag() }. */
     online(link) {
-      net = { ...link, overAt: 0 }; dealt = {};
+      net = { ...link, overAt: 0 }; dealt = {}; matchN = 1; fresh();
       game.mode = 'fight'; game.won.you = game.won.foe = 0; game.rival = link.rival ?? 'Rival';
       if (foeWard) foeWard.passive = true;
       label(); again();
@@ -885,7 +901,7 @@ export function createVersus({ air = null, fire = null, vermilion = null, smite 
     /** The other player has gone: the rival is the game's own again. */
     offline() {
       if (!net) return;
-      net = null; game.rival = null; game.won.you = game.won.foe = 0;
+      net = null; game.rival = null; game.won.you = game.won.foe = 0; tally = null; game.rated = game.ranked = null;
       if (foeWard) foeWard.passive = false;
       Object.assign(their, { s: null, zb: false, blast: false, sun: false }); tell.visible = false;
       again();
@@ -913,8 +929,8 @@ export function createVersus({ air = null, fire = null, vermilion = null, smite 
     set device(v) { hud.device = v; }, hud,
     /** Zenith has let go of the rival, his sun thrown: he glides from there, as his dash ends. */
     freed(w) { if (w === foe.w) { foe.dashDir.set(0, 0, 0); foe.glide = F.dash.glide; foe.chain = Math.max(foe.chain, 1); w.hang = false; } },
-    /** For a check: this page's own wizard takes `n`, as if the rival's fire had struck. */
-    strike(n) { hurt(you, n, 'foe', 'fire'); },
+    /** For a check: this page's own wizard takes `n`, as if the rival's fire (or `kind`, another of his spells) had struck. */
+    strike(n, kind = 'fire') { hurt(you, n, 'foe', kind); },
     /** For a check: the next thing the rival casts is this ('blast' or 'sun'), wherever they are. */
     set next(k) { forced = k; },
     update(dt, realDt = dt) {
@@ -922,7 +938,7 @@ export function createVersus({ air = null, fire = null, vermilion = null, smite 
       game.shake = Math.max(0, game.shake - realDt * 2.2); game.hurt = Math.max(0, game.hurt - realDt * 2.4);
       hurtEl.style.opacity = (game.hurt * 0.8).toFixed(3);
       { const m = game.mode, down = game.phase === 'down';
-        hud.update(realDt, { you, foe, mind: {}, biting: false, game: { won: game.won, hurt: game.hurt, phase: down ? 'fight' : game.phase, round: game.round ?? 1,
+        hud.update(realDt, { you, foe, mind: {}, biting: false, game: { won: game.won, hurt: game.hurt, rated: game.rated, ranked: game.ranked, phase: down ? 'fight' : game.phase, round: game.round ?? 1,
           rival: net ? game.rival : m === 'dummy' ? 'Dummy' : 'Rival', say: down ? (you.dead && foe.dead ? 'Both down' : you.dead ? 'Down' : 'Rival down') : game.phase === 'ready' || game.phase === 'done' ? undefined : '',
           rules: net ? '' : m === 'fight' ? 'T: mode' : m === 'train' ? 'Training · T: mode' : game.dealt ? `Dummy · last ${game.last.toFixed(0)} · total ${game.dealt.toFixed(0)}` : 'Dummy · T: mode' } }); }
       brokeT = Math.max(0, brokeT - realDt); brokeEl.style.opacity = brokeT > 0 ? 1 : 0;
@@ -933,7 +949,7 @@ export function createVersus({ air = null, fire = null, vermilion = null, smite 
         if (game.phase === 'done' && want.me && want.them && net.side === 0 && !want.sent) { want.sent = true; const at = net.now() + 3500; net.send({ k: 're', at }); rematch(at); }
         if (net && heldB.length && blast.phase !== 'fall') for (const m of heldB.splice(0)) told(m);
         if (net && heldS.length && !sunHeld()) for (const m of heldS.splice(0)) told(m);
-        if (net) sayMine();
+        if (net) { sayMine(); report(); }
       } else if (game.phase === 'ready' && game.t > F.ready) { game.phase = 'fight'; game.t = 0; }
       else if (game.phase === 'down' && game.t > F.back) { if (decided()) done(); else again(); }
       // (against the game's own rival a decided match is shown a while, and another begins)
