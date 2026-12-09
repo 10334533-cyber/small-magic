@@ -7,6 +7,28 @@ import { fileURLToPath } from 'node:url';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const dist = path.join(here, 'dist');
+
+// The boss's stand, walk and run are Mixamo's files, which are not in this repo (MISSING_ASSETS.md, Hyperion's moves).
+// A build without them still runs, but Hyperion stands as he was made, arms out, and never walks or runs: 2.10.4 went
+// out to players like that. So no build is made without them, unless it is asked for: `--no-boss-moves`.
+const bossMoves = (dir) => {
+  const list = JSON.parse(fs.readFileSync(path.join(dir, 'moves.json'), 'utf8'));
+  const files = new Map(list.groups.flatMap((g) => g.moves).filter((m) => m.file).map((m) => [m.id, m.file]));
+  const WAY = 1; // (the walk the fight plays: src/titan-walk.js `WAY`)
+  return [list.walks?.[WAY]?.idle, list.walks?.[WAY]?.walk, list.run?.id].map((id) => files.get(id)).filter(Boolean);
+};
+{
+  const dir = path.join(here, 'public/boss/moves');
+  const gone = fs.existsSync(path.join(dir, 'moves.json')) ? bossMoves(dir).filter((f) => !fs.existsSync(path.join(dir, f))) : [];
+  if (gone.length && !process.argv.includes('--no-boss-moves')) {
+    console.error(`\nNot built: Hyperion's moves are missing from public/boss/moves/:\n${gone.map((f) => `  ${f}`).join('\n')}\n`
+      + 'Without them the boss stands still with his arms out and never walks or runs.\n'
+      + 'They are Mixamo\'s and are not in this repo: MISSING_ASSETS.md, "Hyperion\'s moves", says how to get them.\n'
+      + 'To build without them all the same (never for a release): node build.mjs --no-boss-moves\n');
+    process.exit(1);
+  }
+  if (gone.length) console.warn(`Built without Hyperion's moves (${gone.join(', ')}): he will stand still. Not for a release.`);
+}
 execSync(`node "${path.join(here, 'node_modules/vite/bin/vite.js')}" build --config vite.config.mjs`, { cwd: here, stdio: 'inherit' });
 
 const put = (from, to) => fs.cpSync(path.join(here, from), path.join(dist, to), { recursive: true });
@@ -26,9 +48,7 @@ put('vendor/three-avbd/THIRD_PARTY_NOTICES.md', 'THIRD_PARTY_NOTICES.md');
 // run; the walk is src/titan-walk.js `WAY`). The rest are for the bench (`?moves`), and stay here; `--bench` keeps them all in the build.
 const movesDir = path.join(dist, 'boss/moves');
 if (!process.argv.includes('--bench') && fs.existsSync(path.join(movesDir, 'moves.json'))) {
-  const list = JSON.parse(fs.readFileSync(path.join(movesDir, 'moves.json'), 'utf8'));
-  const files = new Map(list.groups.flatMap((g) => g.moves).filter((m) => m.file).map((m) => [m.id, m.file]));
-  const WAY = 1, keep = new Set([list.walks?.[WAY]?.idle, list.walks?.[WAY]?.walk, list.run?.id].map((id) => files.get(id)).filter(Boolean));
+  const keep = new Set(bossMoves(movesDir));
   for (const f of fs.readdirSync(movesDir)) if (f.endsWith('.fbx') && !keep.has(f)) fs.rmSync(path.join(movesDir, f));
 }
 

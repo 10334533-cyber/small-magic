@@ -1,15 +1,17 @@
 # What is not in this repo
 
-**In one line:** two things the published game has are left out because their licences do not let anyone pass them
-on as files: the **wizard** (without him there is no duel, only the sandbox) and the **recordings** (without them
-the first spells still sound, more plainly, and what came later is silent). Both can be got again, free. Ask the person before either.
+**In one line:** three things the published game has are left out because their licences do not let anyone pass them
+on as files: the **wizard** (without him there is no duel, only the sandbox), **Hyperion's moves** (without them the
+boss stands still and never walks or runs, and the build stops) and the **recordings** (without them the first spells
+still sound, more plainly, and what came later is silent). All can be got again, free. Ask the person before any of them.
 
 | | Without it | To get it |
 | --- | --- | --- |
 | The wizard and his moves (`public/people/`) | No duel, no menu: the page opens as the sandbox and says so at the foot of its first screen | The person signs in to Mixamo and downloads 17 files; then one Blender command. [The wizard](#the-wizard), below |
+| Hyperion's moves: his stand, walk and run (`public/boss/moves/*.fbx`) | The boss stands as he was made, arms out, and never walks or runs; his blows still play. `node build.mjs` stops and names the files | The person signs in to Mixamo and downloads 3 files. [Hyperion's moves](#hyperions-moves), below |
 | 83 recordings (`public/audio/`) | The first spells, footsteps and the meadow are only their part made in code; the Cleave, Gather's, Zenith's and Doom's effects, the Shrine's water, a duel's sounds and the menus' are silent | `node tools/sounds.mjs fetch` (about 1 GB down, 11 MB kept). [The recordings](#the-recordings), below |
 
-Rules for both: they are **not in this repo** and `.gitignore` keeps them out; **never commit them** to a repo other
+Rules for all three: they are **not in this repo** and `.gitignore` keeps them out; **never commit them** to a repo other
 people can read, and never upload them anywhere as files of their own; a game you publish **may** contain them.
 
 ## The wizard
@@ -61,6 +63,40 @@ Any figure rigged by Mixamo, with the same 16 moves downloaded for it, should do
 `tools/wizard.py`. Nobody has tried one. The staff's place in his hand and the fit of his fingers are worked out
 from his skin, so look at his grip afterwards (`node tools/wizard-look.mjs --views hand1,hand2`). A figure of your
 own with other moves needs its moves named in `MOVES` in `src/wizard.js`, and the moments of each cast set beside it.
+
+## Hyperion's moves
+
+The boss's blows are his own, made for him, and are in this repo (`public/boss/own/`, and the CC0 moves in
+`public/boss/moves-1.glb` and `moves-2.glb`). Three moves are not: how he **stands**, **walks** and **runs** are
+Mixamo's recordings, fitted to his body as the game loads them (`src/titan-moves.js`). Mixamo's terms are the
+wizard's: free to use in a game, not to pass on as files, so `.gitignore` keeps `public/boss/moves/*.fbx` out.
+
+**Without them** the fight still starts and his blows still play, but between them he stands as he was made, arms
+out, and does not walk or run after you. That is easy to miss in a build and was released once (2.10.4), so
+**`node build.mjs` stops** when any of the three is missing, and names it. `node build.mjs --no-boss-moves` builds all
+the same, for work that has nothing to do with the boss: never release that build.
+
+### Getting them
+
+1. **Ask the person.** Mixamo (https://www.mixamo.com) is free but needs an Adobe account, and only the person can
+   sign in to it.
+2. Any of Mixamo's characters will do (only the move is read, not the figure). Download each of these as **FBX**,
+   **without skin**, at **30 frames a second**, and for the walk and the run tick **In Place**:
+
+   | Move in Mixamo | Pack it is in | Save it as, in `public/boss/moves/` |
+   | --- | --- | --- |
+   | Standing Idle | Pro Melee Axe Pack | `standing-idle.fbx` |
+   | Standing Walk Forward, In Place | Pro Melee Axe Pack | `standing-walk-forward-in-place.fbx` |
+   | Mutant Run, In Place | Creature Pack | `mutant-run-in-place.fbx` |
+
+3. Build (`npm run build`). It no longer stops, and the three files go out with the game in `dist/boss/moves/`.
+4. Check: open the built game at `?sandbox&boss`. He should stand at ease, not with his arms out, and walk toward you.
+
+Never commit them. Someone who already has the three files (whoever released the game last) may also hand them to
+you directly, as long as they do not go anywhere others can read.
+
+`public/boss/moves/moves.json` lists about fifty more of Mixamo's moves. Those are only for the bench that the
+moves were chosen on (`?moves`, `node build.mjs --bench`); the game does not play them and a release does not carry them.
 
 ## The recordings
 

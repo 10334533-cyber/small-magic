@@ -92,14 +92,18 @@ it is hidden.
 
 ## For agents: read this before changing or publishing it
 
-**Two things the published game has are not in this repo: the wizard, and recordings laid over the sound.**
-`MISSING_ASSETS.md` has both in full; in short:
+**Three things the published game has are not in this repo: the wizard, Hyperion's moves, and recordings laid over the sound.**
+`MISSING_ASSETS.md` has all three in full; in short:
 
 - **The wizard** (`public/people/`): a figure and 16 recorded moves from Mixamo, free to use in a game but not to
   pass on as files. **Without him there is no duel:** the page opens as the sandbox and says so at the foot of its
   first screen. To get him the person must sign in to Mixamo themselves and download 17 files; then
   `blender -b --factory-startup -P tools/wizard.py -- mixamo/raw public/people` makes the game's file. Never commit
   `mixamo/` or `public/people/`.
+- **Hyperion's moves** (`public/boss/moves/*.fbx`): how the boss stands, walks and runs, three recordings from Mixamo
+  under the same terms. **Without them he stands still, arms out, and the build stops** (`node build.mjs` names the
+  missing files; `--no-boss-moves` builds anyway, never for a release). The person downloads the three from Mixamo.
+  Never commit them.
 
 **The sound has two parts, and only one of them is in this repo.**
 
