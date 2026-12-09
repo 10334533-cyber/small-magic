@@ -45,7 +45,7 @@ try {
   await tab(T, 'Badges'); await settled(T); await T.p.screenshot({ path: resolve(out, '2-badges.png') });
   const badges = await view(T);
   console.log('  badges:', badges.slice(0, 200));
-  check('Badges are the crowns and Sunbreaker only', /Daily Crown/.test(badges) && /Weekly Crown/.test(badges) && /Sunbreaker/.test(badges) && !/Duelist|Adept|Evil Eye|Duel Crown/.test(badges));
+  check('Badges are the crowns and a first win at each level only', /Daily Crown/.test(badges) && /Weekly Crown/.test(badges) && /Sunchaser/.test(badges) && /Sunfeller/.test(badges) && /Sunbreaker/.test(badges) && !/Duelist|Adept|Evil Eye|Duel Crown/.test(badges));
   await tab(T, 'Hyperion'); await settled(T); await T.p.screenshot({ path: resolve(out, '3-boss.png') });
   console.log('  boss:', (await view(T)).slice(0, 160));
 
@@ -63,7 +63,9 @@ try {
   await stats(E);
   await tab(E, 'Hyperion'); await settled(E); await tab(E, 'Easy'); await settled(E);
   const board = await view(E);
-  check('the win is on Hyperion, Easy, today', /1:2[0-9]\.\d/.test(board), board.slice(0, 160));
+  // (the board has their best of today, which an earlier run may have made quicker than this one)
+  const best = times['boss-easy-day'], clock = `${Math.floor(best / 60)}:${(best % 60).toFixed(1).padStart(4, '0')}`;
+  check('the win is on Hyperion, Easy, today', board.includes(clock), `${clock} in ${board.slice(0, 160)}`);
   await E.p.screenshot({ path: resolve(out, '5-board.png') });
   await tab(E, 'You'); await settled(E); await E.p.screenshot({ path: resolve(out, '6-you-after.png') });
   console.log('  you after:', (await view(E)).slice(0, 160));

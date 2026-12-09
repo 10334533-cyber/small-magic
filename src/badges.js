@@ -56,6 +56,8 @@ export function badgesOf(boss) {
       { key: 'week-crown', name: 'Weekly Crown', rule: `Fastest over ${boss}, in a week.`, emblem: 'weekCrown', crown: 'week' },
     ] },
     { name: boss, note: 'firsts', badges: [
+      { key: 'sunchaser', name: 'Sunchaser', rule: `Beat ${boss} on Easy.`, num: 'I', have: (v) => v['boss-easy'] != null },
+      { key: 'sunfeller', name: 'Sunfeller', rule: `Beat ${boss} on Normal.`, num: 'II', have: (v) => v['boss-normal'] != null },
       { key: 'sunbreaker', name: 'Sunbreaker', rule: `Beat ${boss} on Hard.`, art: '11', have: (v) => v['boss-hard'] != null },
     ] },
   ];

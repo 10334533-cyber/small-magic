@@ -14,7 +14,7 @@ const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
 /** How long what was lost waits before it burns down (s); how long a string of blows is kept after its last (s); how long his life takes to run to full when he is met (s). */
 const HOLD = 0.5, STRING = 1.8, ARRIVE = 1.5;
 /** He is ended: from when to when it is said (s; his sun is out by the first). */
-const SAID = [1.8, 7.5];
+const SAID = [1.0, 3.2];
 
 const CSS = `
   /* (no rival, no round, no second aim: the sandbox has its own) */
