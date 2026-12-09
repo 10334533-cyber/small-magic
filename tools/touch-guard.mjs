@@ -1,11 +1,12 @@
 import { chromium } from 'playwright-core';
 import { mkdirSync } from 'node:fs';
 
-const USAGE = `node tools/touch-guard.mjs --url http://127.0.0.1:5672/ [--size 844x390] [--out shots/touch-guard] [--only stick,domain,settings,again]
+const USAGE = `node tools/touch-guard.mjs --url http://127.0.0.1:5672/ [--size 844x390] [--out shots/touch-guard] [--only stick,domain,settings,customize,again]
 The phone played by emulated fingers (Edge headless, isMobile, hasTouch, CDP touches). Says WRONG and exits 1 if:
   stick     the stick drops body.touch, hides the fan, shows the controller help, or moves them less than 1.5 m in 1.5 s
   domain    the Domain held by a thumb shows no choices, its + does not change its size, or its cross does not end it
-  settings  the pause or Settings cannot be reached by finger, Settings lists controller lines or lacks "Touch look speed"
+  settings  the pause or Settings cannot be reached by finger, Settings lists controller lines or lacks touch options
+  customize the touch editor cannot drag, resize, fade, mirror, save, reset, or cancel controls
   again     dying to Mahoraga and touching "Again" does not bring the fight back with the fan shown and the stick working
 Needs CHROME. Mechanics only: no sound, no hand feel, no real phone.`;
 
@@ -14,7 +15,7 @@ if (args.includes('--help')) { console.log(USAGE); process.exit(0); }
 const url = val('url', null);
 if (!url) { console.log(USAGE); process.exit(2); }
 const [W, H] = val('size', '844x390').split('x').map(Number), out = val('out', 'shots/touch-guard');
-const only = val('only', 'stick,domain,settings,again').split(',');
+const only = val('only', 'stick,domain,settings,customize,again').split(',');
 mkdirSync(out, { recursive: true });
 
 const wrong = [], ok = [];
@@ -68,7 +69,7 @@ async function stickRun(f, tag) {
   if (!seen.touch || !seen.fan || seen.pad || moved < 1.5) fail(line); else pass(line);
 }
 
-if (only.includes('stick') || only.includes('domain') || only.includes('settings')) {
+if (only.includes('stick') || only.includes('domain') || only.includes('settings') || only.includes('customize')) {
   const f = await open(['Sandbox', 'The meadow']);
   if (!f) fail('sandbox: the page never became ready');
   else {
@@ -152,12 +153,103 @@ if (only.includes('stick') || only.includes('domain') || only.includes('settings
       await f.p.screenshot({ path: `${out}/settings.jpg`, type: 'jpeg', quality: 82 });
       const pad = lines.filter((d) => ['padkind', 'padlook', 'padinvert', 'rumble'].includes(d));
       const perf = await f.p.evaluate(() => [...document.querySelectorAll('#lobby .list button[data-do="perf"]')].map((e) => e.innerText).join(''));
-      const line = `settings: pause ${paused}, menu ${menued}, ${lines.length} lines, controller lines [${pad.join(' ')}], touch look ${lines.includes('touchlook')}, perf says "${perf.replace(/\s+/g, ' ')}"`;
-      if (!paused || !menued || !r || pad.length || !lines.includes('touchlook') || /F3/.test(perf)) fail(line); else pass(line);
+      const line = `settings: pause ${paused}, menu ${menued}, ${lines.length} lines, controller lines [${pad.join(' ')}], touch lines ${lines.includes('touchlook') && lines.includes('touchlayout') && lines.includes('touchsize') && lines.includes('touchop') && lines.includes('touchfixed')}, perf says "${perf.replace(/\s+/g, ' ')}"`;
+      if (!paused || !menued || !r || pad.length || !lines.includes('touchlook') || !lines.includes('touchlayout') || !lines.includes('touchsize') || !lines.includes('touchop') || !lines.includes('touchfixed') || /F3/.test(perf)) fail(line); else pass(line);
       await f.tap('#lobby .up'); await f.p.waitForTimeout(300);
       await f.tap('#lobby button[data-do="resume"]'); await f.p.waitForTimeout(800);
       const back = await f.st();
       if (back.menued || !back.fan) fail(`resume: menu ${back.menued}, fan ${back.fan}`); else { pass('resume: back in the game with the fan'); await stickRun(f, 'stick after resume'); }
+    }
+    if (only.includes('customize')) {
+      const snd = await f.p.evaluate(() => window.lab.sound?.stats ?? null);
+      if (!snd || !snd.lite || snd.latencyHint !== 'playback') fail(`sound mobile config: ${JSON.stringify(snd)}`);
+      else pass(`sound mobile config: lite=${snd.lite}, hint=${snd.latencyHint}, rate=${snd.sampleRate}`);
+      await f.tap('#touch .b.more'); await f.p.waitForTimeout(250);
+      const openedEdit = await f.tap('#touch .tools .tool[data-k="edit"]'); await f.p.waitForTimeout(300);
+      const edState0 = await f.p.evaluate(() => {
+        const root = document.getElementById('touch'), ed = root.querySelector('.editor')?.getBoundingClientRect();
+        const check = (sel) => { const e = root.querySelector(sel); return e ? { disp: getComputedStyle(e).display, r: e.getBoundingClientRect() } : null; };
+        const hit = (a, b) => a && b && a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
+        const far = check('.b.far'), more = check('.b.more'), pause = check('.b.pause'), stick = check('.base');
+        const flBtn = root.querySelector('.editor [data-ed="flip"]')?.getBoundingClientRect();
+        const flSvg = root.querySelector('.editor [data-ed="flip"] svg')?.getBoundingClientRect();
+        const iconInside = flBtn && flSvg && flSvg.left >= flBtn.left && flSvg.right <= flBtn.right && flSvg.top >= flBtn.top && flSvg.bottom <= flBtn.bottom && flSvg.width >= 10;
+        return {
+          editing: root.classList.contains('editing'),
+          dive: check('.b.dive')?.disp, far: far?.disp, near: check('.b.near')?.disp, book: check('.b.book')?.disp,
+          iconInside,
+          overlap: hit(ed, far?.r) || hit(ed, more?.r) || hit(ed, pause?.r) || hit(ed, stick?.r),
+        };
+      });
+      await f.p.screenshot({ path: `${out}/editor-open.jpg`, type: 'jpeg', quality: 82 });
+      if (!openedEdit || !edState0.editing || edState0.dive !== 'grid' || edState0.far !== 'grid' || edState0.near !== 'grid' || edState0.book === 'none' || !edState0.iconInside || edState0.overlap) fail(`editor open: ${JSON.stringify(edState0)}`);
+      else pass('editor open: all touch controls shown without panel overlap');
+
+      const c0 = await f.box('#touch .b.cast');
+      await f.press(4, c0.x + c0.width / 2, c0.y + c0.height / 2);
+      await f.p.waitForTimeout(100);
+      const selName = await f.p.locator('#touch .editor [data-ed="target"]').innerText();
+      await f.drag(4, c0.x + c0.width / 2 - 70, c0.y + c0.height / 2 - 45, 8);
+      await f.lift(4); await f.p.waitForTimeout(150);
+      await f.p.evaluate(() => {
+        const setR = (sel, v) => { const i = document.querySelector(sel); i.value = String(v); i.dispatchEvent(new Event('input', { bubbles: true })); };
+        setR('#touch .editor input[data-ed="size"]', 125);
+        setR('#touch .editor input[data-ed="opacity"]', 65);
+      });
+      await f.tap('#touch .editor [data-ed="mirror"]'); await f.p.waitForTimeout(150);
+      const mirroredX = await f.p.evaluate(() => { const r = document.querySelector('#touch .base').getBoundingClientRect(); return r.left + r.width / 2; });
+      await f.tap('#touch .editor [data-ed="mirror"]'); await f.p.waitForTimeout(150);
+      const unmirroredX = await f.p.evaluate(() => { const r = document.querySelector('#touch .base').getBoundingClientRect(); return r.left + r.width / 2; });
+      await f.tap('#touch .editor [data-ed="fixed"]'); await f.p.waitForTimeout(120);
+      const fixedLabel = await f.p.locator('#touch .editor .ed-st').innerText();
+      await f.tap('#touch .editor [data-ed="save"]'); await f.p.waitForTimeout(250);
+      await f.p.screenshot({ path: `${out}/after-custom.jpg`, type: 'jpeg', quality: 82 });
+
+      const saved = await f.p.evaluate(() => {
+        const c = document.querySelector('#touch .b.cast'), r = c.getBoundingClientRect();
+        return {
+          editing: document.getElementById('touch').classList.contains('editing'),
+          menued: document.body.classList.contains('menued'),
+          cast: { x: r.left + r.width / 2, y: r.top + r.height / 2, w: r.width, op: parseFloat(getComputedStyle(c).opacity) },
+          touchCfg: JSON.parse(localStorage.getItem('small-magic.touch') ?? '{}'),
+          settings: JSON.parse(localStorage.getItem('small-magic.settings') ?? '{}'),
+        };
+      });
+      const movedBy = Math.hypot(saved.cast.x - (c0.x + c0.width / 2), saved.cast.y - (c0.y + c0.height / 2));
+      if (selName !== 'Cast' || mirroredX <= W * 0.5 || unmirroredX >= W * 0.5 || fixedLabel !== 'Fixed' || saved.editing || saved.menued || movedBy < 40 || saved.cast.w <= c0.width + 10 || saved.cast.op >= 0.72 || !saved.touchCfg.items?.cast || !saved.settings.touchFixed) {
+        fail(`customize save: sel="${selName}", mirror=${Math.round(mirroredX)}->${Math.round(unmirroredX)}, fixed=${fixedLabel}, moved=${Math.round(movedBy)}, w=${Math.round(c0.width)}->${Math.round(saved.cast.w)}, op=${saved.cast.op}, cfg=${JSON.stringify(saved.touchCfg.items?.cast)}`);
+      } else pass(`customize save: moved ${Math.round(movedBy)}px, size ${Math.round(c0.width)}->${Math.round(saved.cast.w)}px, op ${saved.cast.op.toFixed(2)}, fixed=${saved.settings.touchFixed}`);
+
+      await stickRun(f, 'stick fixed after custom');
+
+      await f.tap('#touch .b.pause'); await f.p.waitForTimeout(450);
+      await f.tap('#lobby button[data-do="settings"]'); await f.p.waitForTimeout(350);
+      await f.tap('#lobby button[data-do="touchlayout"]'); await f.p.waitForTimeout(300);
+      const edFromSet = await f.p.evaluate(() => document.getElementById('touch').classList.contains('editing'));
+      await f.tap('#touch .editor [data-ed="target"]'); await f.p.waitForTimeout(100);
+      await f.tap('#touch .editor [data-ed="reset"]'); await f.p.waitForTimeout(120);
+      await f.tap('#touch .editor [data-ed="save"]'); await f.p.waitForTimeout(300);
+      const afterReset = await f.p.evaluate(() => ({
+        page: document.querySelector('#lobby .page')?.textContent,
+        cfg: JSON.parse(localStorage.getItem('small-magic.touch') ?? '{}'),
+        settings: JSON.parse(localStorage.getItem('small-magic.settings') ?? '{}'),
+      }));
+      await f.tap('#lobby button[data-do="touchlayout"]'); await f.p.waitForTimeout(250);
+      const cR = await f.box('#touch .b.cast');
+      await f.press(4, cR.x + cR.width / 2, cR.y + cR.height / 2);
+      await f.drag(4, cR.x + cR.width / 2 - 40, cR.y + cR.height / 2 - 40, 5);
+      await f.lift(4); await f.p.waitForTimeout(120);
+      await f.tap('#touch .editor [data-ed="cancel"]'); await f.p.waitForTimeout(300);
+      const afterCancel = await f.p.evaluate(() => ({
+        editing: document.getElementById('touch').classList.contains('editing'),
+        page: document.querySelector('#lobby .page')?.textContent,
+        cfg: JSON.parse(localStorage.getItem('small-magic.touch') ?? '{}'),
+      }));
+      if (!edFromSet || afterReset.page !== 'Settings' || Object.keys(afterReset.cfg.items ?? {}).length || afterReset.settings.touchFixed !== false || afterCancel.editing || afterCancel.page !== 'Settings' || Object.keys(afterCancel.cfg.items ?? {}).length) {
+        fail(`reset/cancel: fromSet=${edFromSet}, reset=${JSON.stringify(afterReset)}, cancel=${JSON.stringify(afterCancel)}`);
+      } else pass('reset & cancel: restored defaults and returned to Settings cleanly');
+      await f.tap('#lobby .up'); await f.p.waitForTimeout(300);
+      await f.tap('#lobby button[data-do="resume"]'); await f.p.waitForTimeout(500);
     }
     await f.close();
   }

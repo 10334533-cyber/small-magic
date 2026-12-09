@@ -1144,7 +1144,7 @@ lap('staff');
 // (the bosses' own music, made with the title's: music.js `createBossMusic`)
 let bossMusic = null;
 const coming = (phase) => phase === 'summon' || phase === 'fight';
-const sound = q.has('nosound') || (capture && !q.get('sound')) ? null : (() => { try { return createSound({ offline: capture ? Number(q.get('sound')) : 0 }); } catch (e) { console.warn('no sound:', e); return null; } })();
+const sound = q.has('nosound') || (capture && !q.get('sound')) ? null : (() => { try { return createSound({ offline: capture ? Number(q.get('sound')) : 0, lite: !capture && (phone || grade.name === 'low') }); } catch (e) { console.warn('no sound:', e); return null; } })();
 if (sound && !capture) {
   for (const what of ['pointerdown', 'pointerup', 'touchend', 'keydown']) addEventListener(what, () => sound.wake());
 }
@@ -1926,12 +1926,14 @@ if (!capture) {
   // les sons un peu moins forts » (2026-12-07). `sound`: none of it at all, the M key's.)
   const MUSIC_FULL = 2;
   const pct = (v) => `${Math.round(Math.max(0, Math.min(1, v)) * 100)}%`;
-  const SET = { sound: true, music: true, vol: 1, sfx: 0.7, mus: 0.8, piece: 'achaidh', menu: 'paper', behind: true, look: 2, pad: 'auto', padLook: 2, padInvert: 0, rumble: true, quality: 'auto', invert3: 0, invert1: 0, touchLook: 2 };
-  // (the mouse turned about: not at all, up and down, left and right, or both; one choice for the view from behind him and one for the view through his eyes)
+  const scaleToSlide = (v) => Math.max(0, Math.min(1, (v - 0.65) / 0.75));
+  const slideToScale = (s) => Math.round((0.65 + s * 0.75) * 20) / 20;
+  const opToSlide = (v) => Math.max(0, Math.min(1, (v - 0.25) / 0.75));
+  const slideToOp = (s) => Math.round((0.25 + s * 0.75) * 20) / 20;
+  const SET = { sound: true, music: true, vol: 1, sfx: 0.7, mus: 0.8, piece: 'achaidh', menu: 'paper', behind: true, look: 2, pad: 'auto', padLook: 2, padInvert: 0, rumble: true, quality: 'auto', invert3: 0, invert1: 0, touchLook: 2, touchScale: 1, touchOpacity: 1, touchFixed: false };
   const INVERTS = ['off', 'up / down', 'left / right', 'both'];
   const MENUS = [['paper', 'paper'], ['clicks', 'soft clicks'], ['balafon', 'a balafon'], ['off', 'none']];
-  // (kept from before there were measures: the music turned off is the music at none)
-  try { const kept = JSON.parse(localStorage.getItem('small-magic.settings') ?? '{}'); Object.assign(SET, kept); if (kept.music === false && kept.mus === undefined) SET.mus = 0; SET.music = true; SET.rumble = SET.rumble !== false; for (const k of ['vol', 'sfx', 'mus']) SET[k] = Math.max(0, Math.min(1, Number(SET[k]) || 0)); } catch { /* nothing kept */ }
+  try { const kept = JSON.parse(localStorage.getItem('small-magic.settings') ?? '{}'); Object.assign(SET, kept); if (kept.music === false && kept.mus === undefined) SET.mus = 0; SET.music = true; SET.rumble = SET.rumble !== false; for (const k of ['vol', 'sfx', 'mus']) SET[k] = Math.max(0, Math.min(1, Number(SET[k]) || 0)); SET.touchScale = Math.max(0.65, Math.min(1.4, Number(SET.touchScale) || 1)); SET.touchOpacity = Math.max(0.25, Math.min(1, Number(SET.touchOpacity) || 1)); SET.touchFixed = Boolean(SET.touchFixed); } catch {}
   const LOOK = [0.6, 0.8, 1, 1.3, 1.7], LOOKS = ['slow', 'gentle', 'as made', 'quick', 'fast'], look0 = input.sensitivity;
   let qualityWas = null;
   const settle = (cameraView = true) => {
@@ -1953,6 +1955,7 @@ if (!capture) {
     input.touchLook = LOOK[SET.touchLook ?? 2] ?? 1;
     input.invertOf = () => (third ? SET.invert3 : SET.invert1) | 0;
     input.padInvertOf = () => SET.padInvert | 0;
+    touch?.prefs({ scale: SET.touchScale, opacity: SET.touchOpacity, fixed: SET.touchFixed });
     rumbleEnabled = !capture && !testing && device === 'pad' && SET.rumble !== false;
     try { localStorage.setItem('small-magic.settings', JSON.stringify(SET)); } catch { /* nowhere to keep it */ }
   };
@@ -2012,6 +2015,10 @@ if (!capture) {
         { do: 'invert3', step: true, text: thumbs() ? 'Invert look (third person)' : 'Invert mouse (third person)', value: INVERTS[SET.invert3 | 0] ?? 'off' },
         { do: 'invert1', step: true, text: thumbs() ? 'Invert look (first person)' : 'Invert mouse (first person)', value: INVERTS[SET.invert1 | 0] ?? 'off' },
         thumbs() && { do: 'touchlook', step: true, text: 'Touch look speed', value: LOOKS[SET.touchLook ?? 2] ?? 'as made' },
+        thumbs() && begun && touch && { do: 'touchlayout', text: 'Customize touch controls' },
+        thumbs() && { do: 'touchsize', text: 'Touch button size', slide: scaleToSlide(SET.touchScale), value: `${Math.round(SET.touchScale * 100)}%` },
+        thumbs() && { do: 'touchop', text: 'Touch button opacity', slide: opToSlide(SET.touchOpacity), value: pct(SET.touchOpacity) },
+        thumbs() && { do: 'touchfixed', step: true, text: 'Move stick', value: SET.touchFixed ? 'fixed' : 'floating' },
         { do: 'quality', step: true, text: 'Quality', value: grade.fixed ? grade.name : GRADES.includes(SET.quality) ? SET.quality : `auto (${grade.name})`, off: grade.fixed },
         dev && { do: 'look', step: true, text: 'Looking about', value: LOOKS[SET.look] ?? 'as made' },
         !thumbs() && { do: 'padkind', step: true, text: 'Controller shown as', value: KINDS.find(([k]) => k === SET.pad)?.[1] ?? KINDS[0][1] },
@@ -2104,6 +2111,10 @@ if (!capture) {
       else if (act === 'perf') { perf?.toggle(); menu.draw(); }
       else if (act === 'padkind') { const i = KINDS.findIndex(([k]) => k === SET.pad); SET.pad = KINDS[cycle(i, KINDS.length, to)][0]; settle(); showDevice(true); menu.draw(); }
       else if (act === 'touchlook') { SET.touchLook = cycle(Number(SET.touchLook ?? 2), LOOK.length, to); settle(); menu.draw(); }
+      else if (act === 'touchlayout') openTouchEdit('settings');
+      else if (act === 'touchsize') { SET.touchScale = slideToScale(to); settle(false); menu.draw(); }
+      else if (act === 'touchop') { SET.touchOpacity = slideToOp(to); settle(false); menu.draw(); }
+      else if (act === 'touchfixed') { SET.touchFixed = !SET.touchFixed; settle(false); menu.draw(); }
       else if (act === 'padlook') { SET.padLook = cycle(Number(SET.padLook ?? 2), LOOK.length, to); settle(); menu.draw(); }
       else if (act === 'padinvert') { SET.padInvert = cycle(SET.padInvert | 0, INVERTS.length, to); settle(); menu.draw(); }
       else if (act === 'rumble') { SET.rumble = SET.rumble === false; settle(); menu.draw(); }
@@ -2225,7 +2236,7 @@ if (!capture) {
     return true;
   };
   addEventListener('keydown', (e) => {
-    if (controlsUI?.listening) return;
+    if (controlsUI?.listening || touch?.editing) { if (e.code === 'Escape' && touch?.editing) { e.preventDefault(); touch.edit(false); } return; }
     waitPadRelease = false;
     useDevice('keys');
     if (shortcut(e.code, e)) { e.preventDefault(); return; }
@@ -2243,8 +2254,8 @@ if (!capture) {
     if (e.button === 0 && e.target.closest?.('button, .up, #lang')) return;
     if (shortcut(`Mouse${e.button}`, e)) e.preventDefault();
   });
-  addEventListener('mousedown', (e) => { if (touch?.recent() || controlsUI?.listening || e.sourceCapabilities?.firesTouchEvents || (phone && device === 'touch')) return; waitPadRelease = false; useDevice('keys'); if (e.button !== 0) return; if (!begun) { if (!titleOn) start(false); } else if (paused) { if (!menu) { lockMouse(); setPaused(false); } } else if (!locked && !menu?.shown && !testing) lockMouse(); });
-  addEventListener('pointerdown', (e) => { if (e.pointerType === 'mouse' && !controlsUI?.listening) { waitPadRelease = false; useDevice('keys'); } });
+  addEventListener('mousedown', (e) => { if (touch?.editing || touch?.recent() || controlsUI?.listening || e.sourceCapabilities?.firesTouchEvents || (phone && device === 'touch')) return; waitPadRelease = false; useDevice('keys'); if (e.button !== 0) return; if (!begun) { if (!titleOn) start(false); } else if (paused) { if (!menu) { lockMouse(); setPaused(false); } } else if (!locked && !menu?.shown && !testing) lockMouse(); });
+  addEventListener('pointerdown', (e) => { if (e.pointerType === 'mouse' && !controlsUI?.listening && !touch?.editing) { waitPadRelease = false; useDevice('keys'); } });
   // A pad, looked at every frame, even while the game is stopped: any of its buttons says it is what is in hand; in a
   // menu its d-pad or left stick moves, its bottom button chooses and its right one goes back; and Start stops the
   // game and starts it again (against another player, lays the menu over the fight and takes it off).
@@ -2295,16 +2306,33 @@ if (!capture) {
   // A phone: a finger on the screen says the screen is what is in hand (touch.js) and begins the game as a click does;
   // the eye is then held on a foe by itself (lockon.js); its pause is a button; and held on its end, the game waits.
   // Each spell carried is a button of its own there, taken in hand and cast by the one touch; the Domain's choice is its own buttons.
+  let openTouchEdit = () => {};
   if (touch) {
-    // (held on its end it is not begun: they are told to turn it, and the next finger set down begins it)
     const upright = () => Boolean(globalThis.matchMedia?.('(orientation: portrait)').matches);
-    touch.onTouch = () => { useDevice('touch'); byPad = true; if (!begun) { if (!titleOn && !upright() && !document.body.classList.contains('launching')) start(true); } else if (paused && !menu && !upright()) setPaused(false); };
+    let editFrom = '';
+    openTouchEdit = (from) => {
+      editFrom = from;
+      if (from === 'settings') { menu?.hide(); document.body.classList.remove('blurred', 'menued'); }
+      else { paused = true; sound?.dull(true); touch.clear(); run(); }
+      touch.use(true); touch.show(true); touch.edit(true);
+    };
+    touch.onTouch = () => { useDevice('touch'); byPad = true; if (!begun) { if (!titleOn && !upright() && !document.body.classList.contains('launching')) start(true); } else if (paused && !menu && !upright() && !touch.editing) setPaused(false); };
     touch.medal = (i, key = '') => medallion(SPELLS[i], i, 'ui/', key);
     touch.sticky = SPELLS.findIndex((s) => s.key === 'domain');
     touch.onSelect = (i) => { if (spells && begun && !paused && !deaf && i !== spells.selected) spells.select(i); };
     touch.onChoice = (key) => { if (begun && !paused && !deaf) domain?.choose(key); };
     touch.onPause = () => { if (!begun) return; byPad = true; if (net?.playing) page('pause'); else setPaused(true); };
-    touch.onTool = (what) => { if (what === 'mute' && begun && !paused) { SET.sound = !SET.sound; settle(false); } };
+    touch.onPrefs = ({ scale, opacity, fixed }) => { SET.touchScale = scale; SET.touchOpacity = opacity; SET.touchFixed = fixed; settle(false); };
+    touch.onEdit = (on) => {
+      if (on) return;
+      const from = editFrom; editFrom = '';
+      if (from === 'settings') { if (menu && begun) page('settings'); }
+      else if (from === 'play') { paused = false; sound?.dull(false); run(); }
+    };
+    touch.onTool = (what) => {
+      if (what === 'mute' && begun && !paused) { SET.sound = !SET.sound; settle(false); }
+      else if (what === 'edit' && begun && !paused) openTouchEdit('play');
+    };
     globalThis.matchMedia?.('(orientation: portrait)').addEventListener?.('change', (e) => { if (e.matches && device === 'touch' && begun) setPaused(true); });
   }
   // (with a pad plugged in, they are told it can begin the game too)

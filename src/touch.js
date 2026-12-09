@@ -68,6 +68,8 @@ const GLYPH = {
   sound: SVG('<path d="M4 9.5 H7.5 L12 5.5 V18.5 L7.5 14.5 H4 Z"/><path class="t" d="M15.5 9 C16.8 10.6 16.8 13.4 15.5 15 M18 6.8 C20.6 9.8 20.6 14.2 18 17.2"/>'),
   full: SVG('<path d="M4 9 V4 H9 M15 4 H20 V9 M20 15 V20 H15 M9 20 H4 V15"/>'),
   unfull: SVG('<path d="M9 4 V9 H4 M20 9 H15 V4 M15 20 V15 H20 M4 15 H9 V20"/>'),
+  edit: SVG('<path d="M4 7 H20 M4 12 H20 M4 17 H20"/><circle class="f" cx="9" cy="7" r="2"/><circle class="f" cx="15" cy="12" r="2"/><circle class="f" cx="10" cy="17" r="2"/>'),
+  flip: SVG('<path d="M8 6 V18 M5 9 L8 6 L11 9 M16 18 V6 M13 15 L16 18 L19 15"/>'),
   back: SVG('<path d="M14.5 5.5 L8 12 L14.5 18.5"/>'),
   on: SVG('<path d="M9.5 5.5 L16 12 L9.5 18.5"/>'),
 };
@@ -84,8 +86,10 @@ const FAN = {
   dive: [118, 30, 48], far: [336, 262, 50], near: [336, 196, 50],
 };
 const TABLET = 900, TABLET_U = 1.28;
-/** How many spells are shown at a time. */
 const SHOWN = FAN.spells.length;
+const LAYOUT_KEY = 'small-magic.touch';
+const EDIT_KEYS = ['stick', 'cast', 'alt', 'jump', 'dash', 'lock', 'book', 'spell0', 'spell1', 'spell2', 'dive', 'far', 'near', 'more', 'pause'];
+const NAMES = { all: 'All buttons', stick: 'Move stick', cast: 'Cast', alt: 'Second cast', jump: 'Jump', dash: 'Dash', lock: 'Lock on', book: 'Spell book', spell0: 'Spell 1', spell1: 'Spell 2', spell2: 'Spell 3', dive: 'Dive', far: 'Blue +', near: 'Blue −', more: 'Tools', pause: 'Pause' };
 
 export function createTouch() {
   const css = document.createElement('style');
@@ -97,12 +101,12 @@ export function createTouch() {
     #touch .zone.l { left: 0; width: 42%; }
     #touch .zone.r { left: 42%; right: 0; }
     #touch .base { position: absolute; left: 0; top: 0; width: calc(var(--r) * 2); height: calc(var(--r) * 2); margin: calc(var(--r) * -1); border-radius: 50%; box-sizing: border-box;
-      border: 1.5px solid rgba(241, 217, 164, 0.42); background: radial-gradient(circle, rgba(17, 12, 34, 0.1) 40%, rgba(17, 12, 34, 0.42)); opacity: 0.55; transition: opacity 0.2s ease; pointer-events: none; }
-    #touch .base.held { opacity: 1; }
+      border: 1.5px solid rgba(241, 217, 164, 0.42); background: radial-gradient(circle, rgba(17, 12, 34, 0.1) 40%, rgba(17, 12, 34, 0.42)); opacity: calc(0.55 * var(--op, 1)); transition: opacity 0.2s ease; pointer-events: none; }
+    #touch .base.held { opacity: var(--op, 1); }
     #touch .knob { position: absolute; left: 50%; top: 50%; width: 46%; height: 46%; margin: -23%; border-radius: 50%; box-sizing: border-box; background: radial-gradient(circle at 40% 35%, rgba(246, 234, 208, 0.5), rgba(241, 217, 164, 0.2) 70%);
       border: 1.5px solid rgba(241, 217, 164, 0.75); box-shadow: 0 0.4vh 1.4vh rgba(6, 4, 16, 0.5); }
     #touch .base.fast .knob { background: radial-gradient(circle at 40% 35%, #fff3c2, rgba(255, 195, 61, 0.55) 70%); border-color: #ffe2a0; box-shadow: 0 0 2vh rgba(255, 195, 61, 0.6); }
-    #touch .b { position: absolute; display: grid; place-items: center; border-radius: 50%; box-sizing: border-box; pointer-events: auto; touch-action: none;
+    #touch .b { position: absolute; display: grid; place-items: center; border-radius: 50%; box-sizing: border-box; pointer-events: auto; touch-action: none; opacity: var(--op, 1);
       background: rgba(17, 12, 34, 0.5); border: 1.5px solid rgba(241, 217, 164, 0.5); box-shadow: 0 0.3vh 1.2vh rgba(6, 4, 16, 0.4); transition: transform 0.08s ease, background 0.12s ease, border-color 0.12s ease; }
     #touch .b > svg { position: static; inset: auto; width: 60%; height: 60%; fill: none; stroke: #f6ead0; stroke-width: 2.1; stroke-linecap: round; stroke-linejoin: round; filter: drop-shadow(0 1px 2px rgba(6, 4, 16, 0.7)); pointer-events: none; overflow: visible; }
     #touch .b > svg .f { fill: #f6ead0; stroke: none; }
@@ -128,16 +132,40 @@ export function createTouch() {
     #touch .b .cd { position: absolute; inset: 0; border-radius: 50%; display: none; place-items: center; font: 700 calc(var(--s) * 0.36) / 1 Georgia, 'Times New Roman', serif; color: #fff; text-shadow: 0 1px 3px #000; pointer-events: none; }
     #touch .b.cool .cd { display: grid; }
     #touch .b.cool .spell { filter: saturate(0.5) brightness(0.7); }
-    #touch .b.pause { right: calc(2.4vh + env(safe-area-inset-right, 0px)); top: calc(2.4vh + env(safe-area-inset-top, 0px)); width: var(--p); height: var(--p); background: rgba(17, 12, 34, 0.3); border-color: rgba(241, 217, 164, 0.34); box-shadow: none; }
+    #touch .b.pause { width: var(--p); height: var(--p); background: rgba(17, 12, 34, 0.3); border-color: rgba(241, 217, 164, 0.34); box-shadow: none; }
     #touch .b.pause > svg { width: 50%; height: 50%; stroke-width: 2.4; }
-    #touch .b.more { right: calc(2.4vh + var(--p) + 1.6vh + env(safe-area-inset-right, 0px)); top: calc(2.4vh + env(safe-area-inset-top, 0px)); width: var(--p); height: var(--p); background: rgba(17, 12, 34, 0.3); border-color: rgba(241, 217, 164, 0.34); box-shadow: none; }
+    #touch .b.more { width: var(--p); height: var(--p); background: rgba(17, 12, 34, 0.3); border-color: rgba(241, 217, 164, 0.34); box-shadow: none; }
     #touch .b.more.open { background: rgba(241, 217, 164, 0.3); border-color: #ffe2a0; }
     #touch .b.dive, #touch .b.adj { display: none; }
     #touch.air .b.dive, #touch.blue .b.adj { display: grid; }
     #touch .b.adj > svg { width: 46%; height: 46%; stroke-width: 2.6; }
-    #touch .tools { position: absolute; right: calc(2.4vh + env(safe-area-inset-right, 0px)); top: calc(2.4vh + var(--p) + 1.4vh + env(safe-area-inset-top, 0px)); display: none; flex-direction: column; gap: 1.2vh; pointer-events: none; }
+    #touch .tools { position: absolute; display: none; flex-direction: column; gap: 1.2vh; pointer-events: none; }
     #touch .tools.open { display: flex; }
-    #touch.choosing .tools { display: none; }
+    #touch.choosing .tools, #touch.editing .tools { display: none; }
+    #touch.editing { pointer-events: auto; background: rgba(10, 7, 22, 0.45);
+      background-image: linear-gradient(rgba(241, 217, 164, 0.08) 1px, transparent 1px), linear-gradient(90deg, rgba(241, 217, 164, 0.08) 1px, transparent 1px);
+      background-size: 48px 48px; }
+    #touch.editing .zone { pointer-events: none; }
+    #touch.editing .b.dive, #touch.editing .b.adj { display: grid; }
+    #touch.editing .b.book { display: grid !important; }
+    #touch.editing .base { pointer-events: auto; opacity: var(--op, 1); outline: 1.5px dashed rgba(241, 217, 164, 0.6); outline-offset: 2px; }
+    #touch.editing .b { outline: 1.5px dashed rgba(241, 217, 164, 0.55); outline-offset: 2px; }
+    #touch.editing .ed-on { outline: 2px solid #ffe2a0 !important; outline-offset: 3px; box-shadow: 0 0 14px rgba(255, 226, 160, 0.72) !important; }
+    #touch .editor { position: absolute; left: calc(10px + env(safe-area-inset-left, 0px)); top: calc(6px + env(safe-area-inset-top, 0px)); width: min(calc(100vw - 132px - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px)), 500px); display: none; flex-direction: column; gap: 6px; padding: 7px 9px; box-sizing: border-box; border-radius: 12px; background: rgba(17, 12, 34, 0.94); border: 1.5px solid rgba(241, 217, 164, 0.65); box-shadow: 0 6px 24px rgba(6, 4, 16, 0.7); pointer-events: auto; touch-action: manipulation; z-index: 4; font: 12px/1.15 'Palatino Linotype', 'Book Antiqua', Palatino, Georgia, serif; }
+    #touch.editing .editor { display: flex; }
+    #touch .editor.bottom { top: auto; bottom: calc(6px + env(safe-area-inset-bottom, 0px)); left: 50%; transform: translateX(-50%); }
+    #touch .editor .ed-top, #touch .editor .ed-row { display: flex; align-items: center; gap: 5px; min-width: 0; }
+    #touch .editor .ed-top { flex-wrap: nowrap; }
+    #touch .editor .ed-sel { flex: 1 1 auto; min-width: 0; min-height: 30px; padding: 0 9px; border-radius: 99px; border: 1px solid rgba(241, 217, 164, 0.55); background: rgba(241, 217, 164, 0.14); color: #ffe2a0; font: inherit; letter-spacing: 0.05em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-align: left; cursor: pointer; }
+    #touch .editor .ed-b { flex: 0 0 auto; min-height: 30px; padding: 0 8px; border-radius: 99px; border: 1px solid rgba(241, 217, 164, 0.45); background: rgba(241, 217, 164, 0.08); color: #f6ead0; font: inherit; letter-spacing: 0.04em; display: inline-flex; align-items: center; gap: 4px; cursor: pointer; white-space: nowrap; }
+    #touch .editor .ed-b.on { background: rgba(241, 217, 164, 0.3); border-color: #ffe2a0; color: #fff6dc; }
+    #touch .editor .ed-b.save { background: #f1d9a4; border-color: #ffe2a0; color: #110c22; font-weight: 700; }
+    #touch .editor .ed-b svg { position: static; inset: auto; flex: none; width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; }
+    #touch .editor .ed-sl { flex: 1 1 0; min-width: 0; display: flex; align-items: center; gap: 5px; color: #f1d9a4; touch-action: pan-x; }
+    #touch .editor .ed-sl span, #touch .editor .ed-sl b { flex: none; font-weight: normal; white-space: nowrap; }
+    #touch .editor .ed-sl b { min-width: 34px; text-align: right; color: #f6ead0; font-size: 11px; }
+    #touch .editor input[type="range"] { flex: 1 1 0; min-width: 44px; width: 100%; height: 22px; margin: 0; accent-color: #f1d9a4; cursor: ew-resize; touch-action: pan-x; }
+    body.touch-editing #spells .side, body.touch-editing #life .stats, body.touch-editing #perf, body.touch-editing #lobby { display: none !important; }
     #touch .tools .tool { pointer-events: auto; touch-action: none; box-sizing: border-box; min-height: 44px; min-width: 44px; display: flex; align-items: center; gap: 1.4vh; padding: 0 2.4vh 0 1.4vh; border-radius: 99px; background: rgba(17, 12, 34, 0.92); border: 1.5px solid rgba(241, 217, 164, 0.55);
       font: max(2.8vh, 13px)/1.2 'Palatino Linotype', 'Book Antiqua', Palatino, Georgia, serif; letter-spacing: 0.08em; color: #f6ead0; text-shadow: 0 1px 3px rgba(6, 4, 16, 0.8); white-space: nowrap; }
     #touch .tools .tool svg { position: static; inset: auto; flex: none; width: 26px; height: 26px; fill: none; stroke: #f6ead0; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; }
@@ -196,14 +224,27 @@ export function createTouch() {
 
   const root = document.createElement('div'); root.id = 'touch';
   const mk = (cls, html = '', k = null, into = root) => { const e = document.createElement('div'); e.className = cls; e.innerHTML = html; if (k) e.dataset.k = k; into.appendChild(e); return e; };
-  mk('zone l', '', 'stick'); mk('zone r', '', 'look');
+  const zoneL = mk('zone l', '', 'stick'), zoneR = mk('zone r', '', 'look');
   const base = mk('base', '<div class="knob"></div>'), knob = base.firstChild;
+  base.dataset.edit = 'stick';
   const B = { alt: mk('b m alt', '', 'alt'), jump: mk('b jump', GLYPH.jump, 'jump'), dash: mk('b dash', GLYPH.dash, 'dash'), lock: mk('b lock', GLYPH.lock, 'lock'), book: mk('b book', `${GLYPH.book}<span class="pg"></span>`, 'book'), cast: mk('b m cast', '', 'cast'), pause: mk('b pause', GLYPH.pause, 'pause') };
   B.more = mk('b more', GLYPH.more, 'more'); B.dive = mk('b dive', GLYPH.dive, 'dive'); B.far = mk('b adj far', GLYPH.plus, 'far'); B.near = mk('b adj near', GLYPH.minus, 'near');
+  for (const k of ['cast', 'alt', 'jump', 'dash', 'lock', 'book', 'dive', 'far', 'near', 'more', 'pause']) B[k].dataset.edit = k;
   const castCd = document.createElement('div'); castCd.className = 'cd'; B.cast.appendChild(castCd);
   const tools = mk('tools');
   const tool = (k, glyph, say) => { const e = mk('tool', `${glyph}<span></span>`, k, tools); e.lastChild.textContent = say; return e; };
-  const T = { reset: tool('reset', GLYPH.reset, 'Reset'), view: tool('view', GLYPH.view, 'Change the view'), mute: tool('mute', GLYPH.sound, 'Sound off'), full: tool('full', GLYPH.unfull, 'Exit fullscreen') };
+  const T = { reset: tool('reset', GLYPH.reset, 'Reset'), view: tool('view', GLYPH.view, 'Change the view'), mute: tool('mute', GLYPH.sound, 'Sound off'), edit: tool('edit', GLYPH.edit, 'Edit controls'), full: tool('full', GLYPH.unfull, 'Exit fullscreen') };
+  const editor = mk('editor', `<div class="ed-top"><button type="button" class="ed-sel" data-ed="target">All buttons</button><button type="button" class="ed-b" data-ed="flip" aria-label="Move panel">${GLYPH.flip}</button><button type="button" class="ed-b" data-ed="mirror">Mirror</button><button type="button" class="ed-b" data-ed="reset">Reset</button><button type="button" class="ed-b" data-ed="cancel">Cancel</button><button type="button" class="ed-b save" data-ed="save">Save</button></div><div class="ed-row"><label class="ed-sl"><span>Size</span><input type="range" min="65" max="140" step="5" value="100" data-ed="size"><b data-keep>100%</b></label><label class="ed-sl"><span>Opacity</span><input type="range" min="25" max="100" step="5" value="100" data-ed="opacity"><b data-keep>100%</b></label><button type="button" class="ed-b" data-ed="fixed"><span>Stick</span><b class="ed-st">Floating</b></button></div>`);
+  const edUI = {
+    target: editor.querySelector('[data-ed="target"]'),
+    mirror: editor.querySelector('[data-ed="mirror"]'),
+    size: editor.querySelector('[data-ed="size"]'),
+    sizeVal: editor.querySelector('[data-ed="size"]').nextElementSibling,
+    op: editor.querySelector('[data-ed="opacity"]'),
+    opVal: editor.querySelector('[data-ed="opacity"]').nextElementSibling,
+    fixed: editor.querySelector('[data-ed="fixed"]'),
+    fixedVal: editor.querySelector('.ed-st'),
+  };
   let castSaid = '', muteOn = null, fsOn = null;
   const isFull = () => Boolean(document.fullscreenElement || document.webkitFullscreenElement);
   const canFull = () => Boolean(document.fullscreenEnabled || document.webkitFullscreenEnabled || document.documentElement?.requestFullscreen || document.documentElement?.webkitRequestFullscreen);
@@ -229,28 +270,106 @@ export function createTouch() {
   let leaf = 0, jumpFor = 0, flyIn = 0;
   const bk = { aim: null, lift: false, turn: 0, ptr: null, x0: 0, y0: 0 };
   let stick = null, fitted = false, R = 60, home = [0, 0], inHand = -1, casting = false, sticky = -1, stuck = 0, choices = '', choosing = false, closing = false, pickPtr = null;
-  const safe = { r: 0, b: 0, l: 0 };
+  const safe = { t: 0, r: 0, b: 0, l: 0 };
   const clampTo = (v, a, b) => Math.max(a, Math.min(b, v));
-  const put = (e, [x, y, s], u) => { const w = s * u; e.style.width = e.style.height = `${w.toFixed(1)}px`; e.style.right = `${(x * u - w / 2 + safe.r).toFixed(1)}px`; e.style.bottom = `${(y * u - w / 2 + safe.b).toFixed(1)}px`; e.style.setProperty('--s', `${w.toFixed(1)}px`); };
+  const cloneCfg = (src) => {
+    const out = { v: 1, mirror: Boolean(src?.mirror), items: {} };
+    if (src?.items && typeof src.items === 'object') {
+      for (const k of EDIT_KEYS) {
+        const it = src.items[k];
+        if (!it || typeof it !== 'object') continue;
+        const c = {};
+        if (typeof it.x === 'number' && Number.isFinite(it.x)) c.x = clampTo(it.x, 0, 1);
+        if (typeof it.y === 'number' && Number.isFinite(it.y)) c.y = clampTo(it.y, 0, 1);
+        if (typeof it.s === 'number' && Number.isFinite(it.s)) c.s = clampTo(it.s, 0.65, 1.4);
+        if (typeof it.o === 'number' && Number.isFinite(it.o)) c.o = clampTo(it.o, 0.25, 1);
+        if (Object.keys(c).length) out.items[k] = c;
+      }
+    }
+    return out;
+  };
+  let cfg = cloneCfg({});
+  try { cfg = cloneCfg(JSON.parse(localStorage.getItem(LAYOUT_KEY) ?? '{}')); } catch {}
+  let prefs = { scale: 1, opacity: 1, fixed: false };
+  let editing = false, selected = 'all', draft = cloneCfg(cfg), draftPrefs = { ...prefs }, edDrag = null, box = { w: 1, h: 1, l: 0, t: 0, r: 0, b: 0 };
+  const activeCfg = () => (editing ? draft : cfg);
+  const activePrefs = () => (editing ? draftPrefs : prefs);
+  const syncEditorUI = () => {
+    const c = activeCfg(), p = activePrefs(), it = selected === 'all' ? null : c.items[selected];
+    const s = Math.round((it?.s ?? (selected === 'all' ? p.scale : 1)) * 100);
+    const o = Math.round((it?.o ?? (selected === 'all' ? p.opacity : 1)) * 100);
+    edUI.target.textContent = NAMES[selected] ?? 'All buttons';
+    edUI.mirror.classList.toggle('on', c.mirror);
+    edUI.fixed.classList.toggle('on', p.fixed);
+    edUI.fixedVal.textContent = p.fixed ? 'Fixed' : 'Floating';
+    edUI.size.value = String(s);
+    edUI.sizeVal.textContent = `${s}%`;
+    edUI.op.value = String(o);
+    edUI.opVal.textContent = `${o}%`;
+    for (const e of root.querySelectorAll('.ed-on')) e.classList.remove('ed-on');
+    if (selected !== 'all') {
+      for (const e of root.querySelectorAll(`[data-edit="${selected}"]`)) e.classList.add('ed-on');
+    }
+  };
+  const putAt = (e, cx, cy, w, op) => {
+    e.style.width = e.style.height = `${w.toFixed(1)}px`;
+    e.style.left = `${(cx - w / 2).toFixed(1)}px`;
+    e.style.top = `${(cy - w / 2).toFixed(1)}px`;
+    e.style.right = 'auto';
+    e.style.bottom = 'auto';
+    e.style.setProperty('--s', `${w.toFixed(1)}px`);
+    e.style.setProperty('--op', op.toFixed(2));
+  };
+  const putBtn = (e, key, defX, defY, defS, u, c, p) => {
+    const it = c.items[key];
+    const w = clampTo(defS * p.scale * (it?.s ?? 1), 34, Math.min(box.w, box.h) * 0.44);
+    const half = Math.min(w / 2, Math.min(box.w, box.h) * 0.35);
+    let cx = it?.x !== undefined ? safe.l + it.x * box.w : innerWidth - safe.r - defX * u;
+    if (it?.x === undefined && c.mirror) cx = innerWidth - cx;
+    const cy = it?.y !== undefined ? safe.t + it.y * box.h : innerHeight - safe.b - defY * u;
+    const fx = clampTo(cx, safe.l + half, innerWidth - safe.r - half);
+    const fy = clampTo(cy, safe.t + half, innerHeight - safe.b - half);
+    putAt(e, fx, fy, w, clampTo(p.opacity * (it?.o ?? 1), 0.2, 1));
+    return { cx: fx, cy: fy, w };
+  };
   const rest = () => { base.style.transform = `translate(${home[0].toFixed(1)}px, ${home[1].toFixed(1)}px)`; knob.style.transform = ''; base.classList.remove('held', 'fast'); st.mx = st.my = st.far = 0; };
-  // (laid out in points of the screen, and again whenever the screen or what is carried changes)
   const place = () => {
     const w = innerWidth, h = Math.min(innerHeight, w), u = clampTo(h / 390, 0.82, w > TABLET ? TABLET_U : 1.7);
-    R = clampTo(h * 0.16, 48, 92);
-    // (what a notch or a rounded corner takes: env() read through a probe, once a layout)
-    const probe = document.createElement('div'); probe.style.cssText = 'position:fixed;visibility:hidden;padding:0 env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px)';
-    document.body.appendChild(probe); const cs = getComputedStyle(probe); safe.r = parseFloat(cs.paddingRight) || 0; safe.b = parseFloat(cs.paddingBottom) || 0; safe.l = parseFloat(cs.paddingLeft) || 0; probe.remove();
-    for (const k of ['cast', 'dash', 'jump', 'alt', 'lock', 'book', 'dive', 'far', 'near']) put(B[k], FAN[k], u);
-    S.forEach((s, n) => put(s.el, FAN.spells[n % SHOWN], u));
+    const c = activeCfg(), p = activePrefs();
+    const probe = document.createElement('div'); probe.style.cssText = 'position:fixed;visibility:hidden;padding:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px)';
+    document.body.appendChild(probe); const cs = getComputedStyle(probe); safe.t = parseFloat(cs.paddingTop) || 0; safe.r = parseFloat(cs.paddingRight) || 0; safe.b = parseFloat(cs.paddingBottom) || 0; safe.l = parseFloat(cs.paddingLeft) || 0; probe.remove();
+    box = { l: safe.l, t: safe.t, r: safe.r, b: safe.b, w: Math.max(1, w - safe.l - safe.r), h: Math.max(1, innerHeight - safe.t - safe.b) };
+    const pSize = clampTo(h * 0.12, 44, 62), gTop = h * 0.024;
+    const stIt = c.items.stick;
+    const baseR = clampTo(h * 0.16, 48, 92);
+    R = clampTo(baseR * p.scale * (stIt?.s ?? 1), 36, Math.min(box.w, box.h) * 0.3);
+    const stHalf = Math.min(R, Math.min(box.w, box.h) * 0.35);
+    let sx = stIt?.x !== undefined ? safe.l + stIt.x * box.w : safe.l + h * 0.11 + baseR * 1.2;
+    if (stIt?.x === undefined && c.mirror) sx = innerWidth - sx;
+    const sy = stIt?.y !== undefined ? safe.t + stIt.y * box.h : innerHeight - safe.b - h * 0.1 - baseR * 1.2;
+    home = [clampTo(sx, safe.l + stHalf, innerWidth - safe.r - stHalf), clampTo(sy, safe.t + stHalf, innerHeight - safe.b - stHalf)];
+    const stickRight = home[0] > w * 0.5;
+    zoneL.style.left = stickRight ? '58%' : '0'; zoneL.style.width = '42%';
+    zoneR.style.left = stickRight ? '0' : '42%'; zoneR.style.right = stickRight ? 'auto' : '0'; zoneR.style.width = stickRight ? '58%' : '';
+    for (const k of ['cast', 'dash', 'jump', 'alt', 'lock', 'book', 'dive', 'far', 'near']) putBtn(B[k], k, FAN[k][0], FAN[k][1], FAN[k][2] * u, 1, c, p);
+    const pDef = [h * 0.024 + pSize / 2, innerHeight - safe.b - safe.t - gTop - pSize / 2];
+    const mDef = [h * 0.04 + pSize * 1.5, innerHeight - safe.b - safe.t - gTop - pSize / 2];
+    putBtn(B.pause, 'pause', pDef[0], pDef[1], pSize, 1, c, p);
+    const mPos = putBtn(B.more, 'more', mDef[0], mDef[1], pSize, 1, c, p);
+    if (mPos.cy < innerHeight * 0.55) { tools.style.top = `${(mPos.cy + mPos.w / 2 + h * 0.014).toFixed(1)}px`; tools.style.bottom = 'auto'; }
+    else { tools.style.top = 'auto'; tools.style.bottom = `${(innerHeight - mPos.cy + mPos.w / 2 + h * 0.014).toFixed(1)}px`; }
+    if (mPos.cx > w * 0.5) { tools.style.right = `${Math.max(safe.r + 8, innerWidth - mPos.cx - mPos.w / 2).toFixed(1)}px`; tools.style.left = 'auto'; }
+    else { tools.style.left = `${Math.max(safe.l + 8, mPos.cx - mPos.w / 2).toFixed(1)}px`; tools.style.right = 'auto'; }
+    S.forEach((s, n) => { const f = FAN.spells[n % SHOWN]; putBtn(s.el, `spell${n % SHOWN}`, f[0], f[1], f[2] * u, 1, c, p); });
     turnTo(leaf);
-    root.style.setProperty('--r', `${R.toFixed(1)}px`); root.style.setProperty('--p', `${clampTo(h * 0.12, 44, 62).toFixed(1)}px`);
-    home = [safe.l + h * 0.11 + R * 1.2, innerHeight - safe.b - h * 0.1 - R * 1.2];
+    root.style.setProperty('--r', `${R.toFixed(1)}px`);
+    root.style.setProperty('--p', `${pSize.toFixed(1)}px`);
+    base.style.setProperty('--op', clampTo(p.opacity * (stIt?.o ?? 1), 0.2, 1).toFixed(2));
     if (stick === null) rest();
   };
   const tilt = (p, x, y) => {
     let dx = (x - p.x0) / R, dy = (y - p.y0) / R; const far = Math.hypot(dx, dy);
-    // (dragged far past its rim, the stick comes after the thumb, so that turning back answers at once)
-    if (far > 1.7) { const over = (far - 1.7) * R / far; p.x0 += dx * over; p.y0 += dy * over; dx = (x - p.x0) / R; dy = (y - p.y0) / R; base.style.transform = `translate(${p.x0.toFixed(1)}px, ${p.y0.toFixed(1)}px)`; }
+    if (!prefs.fixed && far > 1.7) { const over = (far - 1.7) * R / far; p.x0 += dx * over; p.y0 += dy * over; dx = (x - p.x0) / R; dy = (y - p.y0) / R; base.style.transform = `translate(${p.x0.toFixed(1)}px, ${p.y0.toFixed(1)}px)`; }
     const len = Math.hypot(dx, dy), k = len > 1 ? 1 / len : 1, live = len < DEAD ? 0 : Math.min(1, (len - DEAD) / (1 - DEAD)) / (len || 1);
     st.mx = dx * live; st.my = dy * live; st.far = len;
     knob.style.transform = `translate(${(dx * k * R * 0.62).toFixed(1)}px, ${(dy * k * R * 0.62).toFixed(1)}px)`;
@@ -273,8 +392,48 @@ export function createTouch() {
   const drawer = (v) => { tools.classList.toggle('open', v); B.more.classList.toggle('open', v); };
 
   const api = {
-    /** Told of every finger set down, wherever (main.js: it is what is in hand now); of the pause's button; of a spell's button touched (which spell); of a choice made (its key). */
-    onTouch: null, onPause: null, onSelect: null, onChoice: null, onTool: null,
+    onTouch: null, onPause: null, onSelect: null, onChoice: null, onTool: null, onEdit: null, onPrefs: null,
+    get editing() { return editing; },
+    edit(v, commit = false) {
+      const want = Boolean(v);
+      if (want === editing) return;
+      if (want) {
+        api.clear();
+        draft = cloneCfg(cfg);
+        draftPrefs = { ...prefs };
+        selected = 'all';
+        editing = true;
+        edDrag = null;
+        root.classList.add('editing');
+        document.body.classList.add('touch-editing');
+        syncEditorUI();
+        place();
+        api.onEdit?.(true, false, { ...prefs });
+      } else {
+        editing = false;
+        edDrag = null;
+        if (commit) {
+          cfg = cloneCfg(draft);
+          prefs = { ...draftPrefs };
+          try { localStorage.setItem(LAYOUT_KEY, JSON.stringify(cfg)); } catch {}
+          api.onPrefs?.({ ...prefs });
+        }
+        root.classList.remove('editing');
+        document.body.classList.remove('touch-editing');
+        for (const e of root.querySelectorAll('.ed-on')) e.classList.remove('ed-on');
+        place();
+        api.onEdit?.(false, commit, { ...prefs });
+      }
+    },
+    prefs({ scale, opacity, fixed } = {}) {
+      let changed = false;
+      if (typeof scale === 'number' && Number.isFinite(scale)) { const v = clampTo(scale, 0.65, 1.4); if (v !== prefs.scale) { prefs.scale = v; changed = true; } }
+      if (typeof opacity === 'number' && Number.isFinite(opacity)) { const v = clampTo(opacity, 0.25, 1); if (v !== prefs.opacity) { prefs.opacity = v; changed = true; } }
+      if (fixed !== undefined) { const v = Boolean(fixed); if (v !== prefs.fixed) { prefs.fixed = v; changed = true; } }
+      if (editing) { draftPrefs = { ...prefs }; syncEditorUI(); }
+      if (changed && st.on) place();
+    },
+    layout() { return { ...prefs, mirror: cfg.mirror, items: cloneCfg(cfg).items }; },
     state({ air = false, blue = false, reset = false, quiet = false } = {}) {
       root.classList.toggle('air', Boolean(air)); root.classList.toggle('blue', Boolean(blue));
       T.reset.classList.toggle('off', !reset);
@@ -313,10 +472,9 @@ export function createTouch() {
       if (same) return;
       for (const s of S) s.el.remove();
       S.length = 0;
-      for (const i of [...bar, more1, more2]) { if (i < 0) continue; const el = mk('b m s', '<div class="cd"></div>', 'spell'); el.dataset.i = i; wear(el, i); S.push({ i, el, cd: el.querySelector('.cd'), said: '' }); }
-      // (the buttons that are always there stay over them)
+      for (const i of [...bar, more1, more2]) { if (i < 0) continue; const el = mk('b m s', '<div class="cd"></div>', 'spell'); el.dataset.i = i; el.dataset.edit = `spell${S.length % SHOWN}`; wear(el, i); S.push({ i, el, cd: el.querySelector('.cd'), said: '' }); }
       for (const k of ['alt', 'jump', 'dash', 'lock', 'book', 'cast', 'dive', 'far', 'near', 'more', 'pause']) root.appendChild(B[k]);
-      root.appendChild(tools); root.appendChild(pickBox);
+      root.appendChild(tools); root.appendChild(pickBox); root.appendChild(editor);
       const was = inHand; inHand = -2; api.pick(was);
       // (the three with the spell in hand among them are the ones shown)
       { const at = S.findIndex((s) => s.i === was); leaf = at < 0 ? 0 : Math.floor(at / SHOWN); }
@@ -412,6 +570,27 @@ export function createTouch() {
   };
 
   const down = (e) => {
+    if (editing) {
+      e.stopPropagation();
+      if (e.target.closest?.('.editor')) return;
+      e.preventDefault();
+      const targetEl = e.target.closest?.('[data-edit]');
+      if (!targetEl || !root.contains(targetEl)) { selected = 'all'; syncEditorUI(); return; }
+      const ek = targetEl.dataset.edit;
+      selected = ek;
+      syncEditorUI();
+      let cx, cy, half;
+      if (ek === 'stick') {
+        cx = home[0]; cy = home[1]; half = Math.min(R, Math.min(box.w, box.h) * 0.35);
+      } else {
+        const r = targetEl.getBoundingClientRect();
+        cx = r.left + r.width / 2; cy = r.top + r.height / 2;
+        half = Math.min(r.width / 2, Math.min(box.w, box.h) * 0.35);
+      }
+      edDrag = { id: e.pointerId, k: ek, dx: cx - e.clientX, dy: cy - e.clientY, half };
+      try { root.setPointerCapture(e.pointerId); } catch {}
+      return;
+    }
     if (e.pointerType !== 'touch') return;
     const el = e.target.closest?.('[data-k]'); if (!el || !root.contains(el)) return;
     e.preventDefault();
@@ -419,15 +598,21 @@ export function createTouch() {
     if (k === 'pause') { buzz(); api.clear(); api.onPause?.(); return; }
     if (k === 'more') { buzz(); drawer(!tools.classList.contains('open')); return; }
     if (k === 'mute') { buzz(); api.onTool?.('mute'); drawer(false); return; }
+    if (k === 'edit') { buzz(); drawer(false); api.onTool?.('edit'); return; }
     if (k === 'full') { buzz(); if (isFull()) api.unfull(); else api.full(); drawer(false); return; }
     if (k === 'reset' || k === 'view') { buzz(); hits.add(k); drawer(false); return; }
-    // (the way out of a choice: the hold is let go, and the spell comes to nothing as it does when let go unchosen)
     if (k === 'unpick') { buzz(); choosing = false; stuck = 0; casting = false; root.classList.remove('choosing'); return; }
     if (k === 'stick') { if (stick !== null) return; stick = e.pointerId; }
-    try { el.setPointerCapture(e.pointerId); } catch { /* gone already */ }
+    try { el.setPointerCapture(e.pointerId); } catch {}
     const p = { k, el, x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY, look: k === 'look' };
     ptrs.set(e.pointerId, p);
-    if (k === 'stick') { base.style.transform = `translate(${p.x0.toFixed(1)}px, ${p.y0.toFixed(1)}px)`; base.classList.add('held'); tilt(p, p.x, p.y); return; }
+    if (k === 'stick') {
+      if (prefs.fixed) { p.x0 = home[0]; p.y0 = home[1]; }
+      base.style.transform = `translate(${p.x0.toFixed(1)}px, ${p.y0.toFixed(1)}px)`;
+      base.classList.add('held');
+      tilt(p, p.x, p.y);
+      return;
+    }
     if (k === 'look') return;
     buzz(); el.classList.add('held');
     // (the book: let go, the next three; held, the book of spells)
@@ -440,14 +625,30 @@ export function createTouch() {
     held.add(k); hits.add(k);
   };
   const move = (e) => {
+    if (editing) {
+      if (!edDrag || edDrag.id !== e.pointerId) return;
+      e.preventDefault();
+      e.stopPropagation();
+      const cx = clampTo(e.clientX + edDrag.dx, safe.l + edDrag.half, innerWidth - safe.r - edDrag.half);
+      const cy = clampTo(e.clientY + edDrag.dy, safe.t + edDrag.half, innerHeight - safe.b - edDrag.half);
+      const nx = clampTo((cx - safe.l) / box.w, 0, 1), ny = clampTo((cy - safe.t) / box.h, 0, 1);
+      (draft.items[edDrag.k] ??= {}).x = Number(nx.toFixed(4));
+      draft.items[edDrag.k].y = Number(ny.toFixed(4));
+      place();
+      return;
+    }
     const p = ptrs.get(e.pointerId); if (!p) return;
     e.preventDefault();
     if (p.k === 'stick') { tilt(p, e.clientX, e.clientY); return; }
-    // (a button's thumb is the look once it has gone a little way: from there on, every point of it)
     if (!p.look && Math.hypot(e.clientX - p.x0, e.clientY - p.y0) > SLOP) { p.look = true; p.x = e.clientX; p.y = e.clientY; }
     if (p.look) { st.lx += e.clientX - p.x; st.ly += e.clientY - p.y; p.x = e.clientX; p.y = e.clientY; }
   };
   const up = (e) => {
+    if (editing) {
+      if (edDrag?.id === e.pointerId) edDrag = null;
+      e.stopPropagation();
+      return;
+    }
     const p = ptrs.get(e.pointerId); if (!p) return;
     ptrs.delete(e.pointerId);
     if (p.k === 'stick') { stick = null; rest(); return; }
@@ -457,11 +658,44 @@ export function createTouch() {
     if (p.k === 'page') { if (p.t) { clearTimeout(p.t); p.t = 0; turnTo(leaf + 1); } return; }
     if (p.k === 'cast' || p.k === 'spell') recast(); else held.delete(p.k);
   };
+  editor.addEventListener('click', (e) => {
+    const btn = e.target.closest?.('[data-ed]'); if (!btn) return;
+    const act = btn.dataset.ed;
+    if (act === 'target') { selected = 'all'; syncEditorUI(); }
+    else if (act === 'flip') { editor.classList.toggle('bottom'); }
+    else if (act === 'mirror') {
+      draft.mirror = !draft.mirror;
+      for (const k of EDIT_KEYS) { if (typeof draft.items[k]?.x === 'number') draft.items[k].x = Number(clampTo(1 - draft.items[k].x, 0, 1).toFixed(4)); }
+      syncEditorUI(); place();
+    } else if (act === 'fixed') {
+      draftPrefs.fixed = !draftPrefs.fixed;
+      syncEditorUI();
+    } else if (act === 'reset') {
+      if (selected === 'all') { draft = cloneCfg({}); draftPrefs = { scale: 1, opacity: 1, fixed: false }; }
+      else delete draft.items[selected];
+      syncEditorUI(); place();
+    } else if (act === 'cancel') api.edit(false, false);
+    else if (act === 'save') api.edit(false, true);
+  });
+  editor.addEventListener('input', (e) => {
+    const inp = e.target, act = inp?.dataset?.ed;
+    if (act === 'size') {
+      const s = clampTo(Number(inp.value) / 100, 0.65, 1.4);
+      if (selected === 'all') draftPrefs.scale = Number(s.toFixed(2));
+      else { (draft.items[selected] ??= {}).s = Number(s.toFixed(2)); }
+      syncEditorUI(); place();
+    } else if (act === 'opacity') {
+      const o = clampTo(Number(inp.value) / 100, 0.25, 1);
+      if (selected === 'all') draftPrefs.opacity = Number(o.toFixed(2));
+      else { (draft.items[selected] ??= {}).o = Number(o.toFixed(2)); }
+      syncEditorUI(); place();
+    }
+  });
+  root.addEventListener('mousedown', (e) => { if (editing) e.stopPropagation(); });
   root.addEventListener('pointerdown', down);
   root.addEventListener('pointermove', move);
   for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) root.addEventListener(ev, up);
-  // (a finger on the game is the game's: no page scrolled, pinched or held for a menu, and no mouse made of it)
-  for (const ev of ['touchstart', 'touchmove', 'touchend']) root.addEventListener(ev, (e) => { if (e.cancelable) e.preventDefault(); }, { passive: false });
+  for (const ev of ['touchstart', 'touchmove', 'touchend']) root.addEventListener(ev, (e) => { if (e.cancelable && !e.target.closest?.('.editor')) e.preventDefault(); }, { passive: false });
   root.addEventListener('contextmenu', (e) => e.preventDefault());
   // (the book of spells: a finger anywhere on it is where its light is; lifted, what the light is on is meant)
   pad.addEventListener('pointerdown', (e) => {

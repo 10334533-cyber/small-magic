@@ -26,11 +26,12 @@ const WANTED = 48000;
 const NOTES = [110.0, 130.81, 146.83, 164.81, 196.0, 220.0];
 const RECORDINGS = 'audio/';
 
-export function createSound({ offline = 0 } = {}) {
+export function createSound({ offline = 0, lite = false } = {}) {
   const AC = window.AudioContext ?? window.webkitAudioContext;
+  const isLite = !offline && Boolean(lite), latencyHint = isLite ? 'playback' : 'balanced';
   let ctx;
   if (offline) ctx = new OfflineAudioContext(2, Math.ceil(offline * WANTED), WANTED);
-  else { try { ctx = new AC({ latencyHint: 'interactive', sampleRate: WANTED }); } catch { ctx = new AC({ latencyHint: 'interactive' }); } }
+  else { try { ctx = new AC({ latencyHint }); } catch { ctx = new AC(); } }
   const RATE = ctx.sampleRate;
   const t = () => ctx.currentTime;
   const R = Math.random;
@@ -38,10 +39,43 @@ export function createSound({ offline = 0 } = {}) {
   const F = (type, f, q = 0.7) => { const b = ctx.createBiquadFilter(); b.type = type; b.frequency.value = f; b.Q.value = q; return b; };
   const O = (type, f) => { const o = ctx.createOscillator(); o.type = type; o.frequency.value = f; return o; };
   const P = (pan = 0) => { const p = ctx.createStereoPanner(); p.pan.value = Math.max(-1, Math.min(1, pan)); return p; };
-  /** Joins them in a row; gives back the last. */
   const chain = (...nodes) => { for (let i = 0; i < nodes.length - 1; i++) nodes[i].connect(nodes[i + 1]); return nodes[nodes.length - 1]; };
-  /** A value over time: [[seconds after `at`, value], ...], in straight lines, or falling away as sounds do (`curve`). */
+  const stats = { sampleRate: RATE, latencyHint: offline ? 'offline' : latencyHint, lite: isLite, active: 0, peak: 0, dropped: 0, created: 0 };
+  const MAX_VOICES = isLite ? 40 : 96;
+  const freeNodes = (nodes) => { for (let i = 0; i < nodes.length; i++) { try { nodes[i]?.disconnect(); } catch {} } };
+  const tracked = new WeakMap();
+  const track = (src, cleanup = null) => {
+    let rec = tracked.get(src);
+    if (!rec) {
+      stats.active++; stats.created++;
+      if (stats.active > stats.peak) stats.peak = stats.active;
+      rec = { list: [] };
+      tracked.set(src, rec);
+      const prev = src.onended;
+      src.onended = () => {
+        if (!rec.done) { rec.done = true; stats.active = Math.max(0, stats.active - 1); freeNodes(rec.list); }
+        prev?.();
+      };
+    }
+    if (cleanup) rec.list.push(...cleanup);
+    return src;
+  };
+  const roomFor = (urgent = false) => {
+    if (urgent || stats.active < MAX_VOICES) return true;
+    stats.dropped++;
+    return false;
+  };
+  const paramTarget = new WeakMap();
+  const aim = (param, value, k = 0.08, at = t()) => {
+    const prev = paramTarget.get(param);
+    if (prev !== undefined && Math.abs(prev - value) < 1e-4) return;
+    paramTarget.set(param, value);
+    param.setTargetAtTime(value, at, k);
+  };
+  const cueAt = {};
+  const rateOk = (k, gap, at) => { if (at - (cueAt[k] ?? -9) < gap) return false; cueAt[k] = at; return true; };
   const env = (param, at, points, curve = false) => {
+    paramTarget.delete(param);
     param.cancelScheduledValues(at);
     param.setValueAtTime(points[0][1], at + points[0][0]);
     for (let i = 1; i < points.length; i++) {
@@ -54,7 +88,7 @@ export function createSound({ offline = 0 } = {}) {
   const mix = G(1), hush = G(1), ears = F('lowpass', 20000, 0.5), pre = G(0.5), press = ctx.createDynamicsCompressor(), soft = ctx.createWaveShaper(), out = G(0.9);
   Object.assign(press.threshold, { value: -6 }); Object.assign(press.knee, { value: 6 }); Object.assign(press.ratio, { value: 8 }); Object.assign(press.attack, { value: 0.003 }); Object.assign(press.release, { value: 0.3 });
   soft.curve = Float32Array.from({ length: 2049 }, (_, i) => Math.tanh(((i - 1024) / 1024) * 1.5) / Math.tanh(1.5));
-  soft.oversample = '2x';
+  soft.oversample = isLite ? 'none' : '2x';
   chain(mix, hush, ears, pre, press, soft, out, ctx.destination);
   // (the ringing of ears is not dulled with the rest: it is inside the head)
   const ringing = G(1); ringing.connect(pre);
@@ -68,32 +102,48 @@ export function createSound({ offline = 0 } = {}) {
   chain(head, headPress, headSoft, headOut, ctx.destination);
   // (a menu's sounds are nobody's and nowhere: they are heard as they are, whatever the world is doing)
   const ui = G(1); ui.connect(ctx.destination);
-  const duck = (at, to, lasts) => env(hush.gain, at, [[0, 1], [0.012, to], [lasts * 0.55, to], [lasts, 1]]);
+  const duck = (at, to, lasts) => {
+    paramTarget.delete(hush.gain);
+    if (hush.gain.cancelAndHoldAtTime) hush.gain.cancelAndHoldAtTime(at);
+    else { const cur = hush.gain.value; hush.gain.cancelScheduledValues(at); hush.gain.setValueAtTime(cur, at); }
+    hush.gain.linearRampToValueAtTime(to, at + 0.012);
+    hush.gain.setValueAtTime(to, at + lasts * 0.55);
+    hush.gain.linearRampToValueAtTime(1, at + lasts);
+  };
   // (what is always there, wind and the like, steps back for what is loud)
   // (`bedsHall`: where Carmilla's hush draws the place's air down, apart from the spells, which set `beds` itself)
   const beds = G(1), bedsHush = G(1), bedsHall = G(1); chain(beds, bedsHush, bedsHall, mix);
 
-  // the air round about: a burst of noise dying away, duller as it dies, with a few early returns
-  const room = ctx.createConvolver(), roomIn = G(1);
-  {
-    const n = Math.floor(RATE * 3.2), b = ctx.createBuffer(2, n, RATE);
+  const makeDelayRoom = (input, dest, { wet, delays, damp, fb }) => {
+    const sum = G(wet); sum.connect(dest);
+    const pans = [-0.75, 0, 0.75];
+    for (let i = 0; i < delays.length; i++) {
+      const d = ctx.createDelay(0.25), lp = F('lowpass', damp, 0.5), fbg = G(fb), p = P(pans[i % pans.length]);
+      d.delayTime.value = delays[i];
+      chain(input, d, lp, p, sum);
+      chain(lp, fbg, d);
+    }
+  };
+  const roomIn = G(1);
+  if (isLite) {
+    makeDelayRoom(roomIn, mix, { wet: 0.28, delays: [0.029, 0.047, 0.071], damp: 2200, fb: 0.52 });
+  } else {
+    const room = ctx.createConvolver(), n = Math.floor(RATE * 2.2), b = ctx.createBuffer(2, n, RATE);
     for (let c = 0; c < 2; c++) {
       const d = b.getChannelData(c); let lp = 0;
       for (let i = 0; i < n; i++) { const s = i / RATE; lp += (0.03 + 0.55 * Math.exp(-s * 1.6)) * (R() * 2 - 1 - lp); d[i] = lp * Math.exp(-s * 2.1) * Math.min(1, s / 0.01); }
       for (let k = 0; k < 7; k++) { const at = Math.floor(RATE * (0.018 + 0.14 * R())); d[at] += (R() < 0.5 ? -1 : 1) * (0.9 - 0.08 * k); }
     }
     room.buffer = b;
+    chain(roomIn, room, G(0.8), mix);
   }
-  chain(roomIn, room, G(0.8), mix);
-  // the hills: it comes back, late and dull, and comes back again fainter
   const hillsIn = G(1), far = ctx.createDelay(2), farLow = F('lowpass', 1250, 0.5);
   far.delayTime.value = 0.71;
   chain(hillsIn, far, farLow, G(0.85), mix); chain(farLow, G(0.34), far);
 
-  // ---- what sounds are made of
   const noises = {};
   for (const kind of ['white', 'pink', 'brown']) {
-    const n = Math.floor(RATE * 3), b = ctx.createBuffer(2, n, RATE);
+    const n = Math.floor(RATE * (isLite ? 1.5 : 3)), b = ctx.createBuffer(2, n, RATE);
     for (let c = 0; c < 2; c++) {
       const d = b.getChannelData(c); let b0 = 0, b1 = 0, b2 = 0, last = 0;
       for (let i = 0; i < n; i++) {
@@ -105,14 +155,25 @@ export function createSound({ offline = 0 } = {}) {
     }
     noises[kind] = b;
   }
-  const noise = (kind, at, until) => { const s = ctx.createBufferSource(); s.buffer = noises[kind]; s.loop = true; s.start(at, R() * 2.5); if (until) s.stop(until); return s; };
-  // a click with a little body: an ember, a grain of what falls
+  const noise = (kind, at, until) => { const s = ctx.createBufferSource(); s.buffer = noises[kind]; s.loop = true; s.start(at, R() * (isLite ? 1.2 : 2.5)); if (until) { s.stop(until); track(s); } return s; };
   const grain = ctx.createBuffer(1, Math.floor(RATE * 0.04), RATE);
   { const d = grain.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = (R() * 2 - 1) * Math.exp(-i / (RATE * 0.006)); }
-  /** A slow uneven swell on a level: so that what burns and what rumbles is never still. */
-  const waver = (node, at, until, rates, depth) => { for (const r of rates) { const l = O('sine', r * (0.9 + 0.2 * R())); chain(l, G(depth / rates.length), node.gain); l.start(at); if (until) l.stop(until); } };
-  /** Where a sound goes: the world, and how much of it to the air and to the hills. */
-  const send = (node, { air = 0, hills = 0, to = mix } = {}) => { node.connect(to); if (air) chain(node, G(air), roomIn); if (hills) chain(node, G(hills), hillsIn); return node; };
+  const waver = (node, at, until, rates, depth) => {
+    const out = [];
+    for (const r of rates) {
+      const l = O('sine', r * (0.9 + 0.2 * R())), g = G(depth / rates.length);
+      chain(l, g, node.gain); l.start(at);
+      if (until) { l.stop(until); track(l, [l, g]); }
+      out.push(l);
+    }
+    return out;
+  };
+  const send = (node, { air = 0, hills = 0, to = mix } = {}, trash = null) => {
+    node.connect(to);
+    if (air) { const g = G(air); chain(node, g, roomIn); trash?.push(g); }
+    if (hills) { const g = G(hills); chain(node, g, hillsIn); trash?.push(g); }
+    return node;
+  };
 
   // ---- recordings
   const buffers = {};
@@ -140,22 +201,22 @@ export function createSound({ offline = 0 } = {}) {
     if (!back[name]) { const r = ctx.createBuffer(b.numberOfChannels, b.length, b.sampleRate); for (let c = 0; c < b.numberOfChannels; c++) r.getChannelData(c).set(Float32Array.from(b.getChannelData(c)).reverse()); back[name] = r; }
     return back[name];
   };
-  /** Plays a recording, if it is there. */
   function play(name, { at = t(), gain = 1, rate = 1, pan = 0, low = 0, air = 0, hills = 0, to = mix, loop = false, fadeIn = 0, shape = null, rev = false, from = 0, bend = null, high = 0 } = {}) {
     const b = rev ? turned(name) : buffers[name];
     if (!b) return null;
-    const s = ctx.createBufferSource(), g = G(gain);
+    if (!loop && !roomFor(to === head || to === ui)) return null;
+    const s = ctx.createBufferSource(), g = G(gain), p = P(pan), trash = loop ? null : [s, g, p];
     s.buffer = b; s.playbackRate.value = rate; s.loop = loop;
     if (fadeIn) env(g.gain, at, [[0, 0], [fadeIn, gain]]);
-    // (`shape`: how its level goes, as parts of `gain` over seconds, falling away as sounds do)
-    if (shape) env(g.gain, at, shape.map(([s, v]) => [s, Math.max(v * gain, 0.0001)]), true);
-    // (`low`: nothing above this is let through; `high`: nothing below)
-    const cut = low ? chain(s, F('lowpass', low, 0.5)) : s;
-    send(chain(high ? chain(cut, F('highpass', high, 0.5)) : cut, g, P(pan)), { air, hills, to });
-    // (`bend`: [how many times slower it ends, over how many seconds]: as a record does when its power is cut)
+    if (shape) env(g.gain, at, shape.map(([sec, v]) => [sec, Math.max(v * gain, 0.0001)]), true);
+    let cut = s;
+    if (low) { const fl = F('lowpass', low, 0.5); cut.connect(fl); cut = fl; trash?.push(fl); }
+    if (high) { const fh = F('highpass', high, 0.5); cut.connect(fh); cut = fh; trash?.push(fh); }
+    send(chain(cut, g, p), { air, hills, to }, trash);
     if (bend) env(s.playbackRate, at, [[0, rate], [bend[1], rate / bend[0]]], true);
     s.start(at, loop ? R() * b.duration : from);
     s.level = g;
+    if (!loop) track(s, trash);
     return s;
   }
 
@@ -182,7 +243,14 @@ export function createSound({ offline = 0 } = {}) {
   // circle is written. As it falls: all of that snatched away, one falling line, the
   // circles ringing as the spark passes them. Then nothing at all, for as long as the picture is ink. Then the blast.
   let gathering = null;
-  const shaper = (hard) => { const w = ctx.createWaveShaper(); w.curve = Float32Array.from({ length: 1025 }, (_, i) => Math.tanh(((i - 512) / 512) * hard)); return w; };
+  const shaperCurves = new Map();
+  const shaper = (hard) => {
+    const w = ctx.createWaveShaper();
+    let c = shaperCurves.get(hard);
+    if (!c) { c = Float32Array.from({ length: 1025 }, (_, i) => Math.tanh(((i - 512) / 512) * hard)); shaperCurves.set(hard, c); }
+    w.curve = c;
+    return w;
+  };
   /** A level that rises and falls with no edge to it: nothing at `at`, `peak` part-way, nothing again `lasts` later. */
   const swell = (param, at, lasts, peak, lean = 1) => param.setValueCurveAtTime(Float32Array.from({ length: 48 }, (_, i) => peak * Math.sin(Math.PI * (i / 47) ** lean) ** 2), at, lasts);
   /** A circle written: a swish of air drawn round in a ring, with a thin high note sliding up inside it and glints after. Nothing is struck. Each is bigger than the last. */
@@ -386,12 +454,19 @@ export function createSound({ offline = 0 } = {}) {
     play('dark', { at: tb + 3.3, gain: 0.45 * level, rate: 0.55, low: 600, pan: pan * 0.4, to: body, air: 0.4 });
     play('fireball', { at: tb + 0.05, gain: 0.4 * level, pan: pan * 0.5, air: 0.2, shape: [[0, 1], [1.5, 0.4], [5, 0.07], [9.5, 0.002]] });
     play('far', { at: tb + 0.9, gain: 0.42 * level, rate: 0.9, low: 1500, pan: -pan * 0.5, shape: [[0, 1], [3, 0.5], [7, 0.02]] });
-    // embers coming down: many small ticks, thinning out
-    for (let k = 0; k < 70; k++) {
-      const s = ctx.createBufferSource(), when = tb + 0.5 + 9.5 * R() ** 1.7;
-      s.buffer = grain; s.playbackRate.value = 0.5 + 1.6 * R();
-      send(chain(s, F('bandpass', 2200 + 4500 * R(), 2), G((0.05 + 0.2 * R()) * near), P(pan + R() - 0.5)), { air: 0.2 });
-      s.start(when);
+    if (roomFor(false)) {
+      const eb = F('bandpass', 3600, 1.2), ep = P(pan * 0.5), etrash = [eb, ep];
+      send(chain(eb, ep), { air: 0.2 }, etrash);
+      let lastAt = -1, lastEmber = null;
+      for (let k = 0, cnt = isLite ? 14 : 36; k < cnt; k++) {
+        const s = ctx.createBufferSource(), when = tb + 0.5 + 9.5 * R() ** 1.7, eg = G((0.05 + 0.2 * R()) * near);
+        s.buffer = grain; s.playbackRate.value = 0.5 + 1.6 * R();
+        chain(s, eg, eb);
+        track(s, [s, eg]);
+        s.start(when);
+        if (when > lastAt) { lastAt = when; lastEmber = s; }
+      }
+      if (lastEmber) track(lastEmber, etrash); else freeNodes(etrash);
     }
   }
   /** The ring of air from it reaching them. */
@@ -411,10 +486,18 @@ export function createSound({ offline = 0 } = {}) {
     play('rubble', { at: at + 0.25, gain: 0.8 * amount, rate: 0.9, pan: pan * 0.7, air: 0.25 });
     play('dust', { at: at + 1.3, gain: 0.7 * amount, pan: pan * 0.5, air: 0.2 });
     play('rubble', { at: at + 1.9, gain: 0.4 * amount, rate: 0.75, pan: pan * 0.4, air: 0.3 });
-    for (let k = 0, n = 8 + 30 * amount; k < n; k++) {
-      const when = at + 3.2 * R() ** 1.4, lasts = 0.07 + 0.25 * R(), e = G(0);
-      env(e.gain, when, [[0, (0.15 + 0.5 * R()) * amount * (recorded ? 0.35 : 1)], [lasts, 0.0001]], true);
-      send(chain(noise('brown', when, when + lasts + 0.02), F('lowpass', 260 + 1100 * R()), e, P(pan + (R() - 0.5) * 0.7)), { air: 0.2 });
+    if (roomFor(false)) {
+      const lp = F('lowpass', 650), dp = P(pan), dtrash = [lp, dp];
+      send(chain(lp, dp), { air: 0.2 }, dtrash);
+      let lastAt = -1, lastSrc = null;
+      for (let k = 0, n = Math.round(isLite ? 4 + 8 * amount : 8 + 20 * amount); k < n; k++) {
+        const when = at + 3.2 * R() ** 1.4, lasts = 0.07 + 0.25 * R(), e = G(0), s = noise('brown', when, when + lasts + 0.02);
+        env(e.gain, when, [[0, (0.15 + 0.5 * R()) * amount * (recorded ? 0.35 : 1)], [lasts, 0.0001]], true);
+        chain(s, e, lp);
+        track(s, [s, e]);
+        if (when + lasts > lastAt) { lastAt = when + lasts; lastSrc = s; }
+      }
+      if (lastSrc) track(lastSrc, dtrash); else freeNodes(dtrash);
     }
   }
 
@@ -429,9 +512,10 @@ export function createSound({ offline = 0 } = {}) {
   const intake = (name, at, seconds, o) => { const b = buffers[name]; return b ? play(name, { ...o, rev: true, at, from: Math.max(0, b.duration - seconds * (o.rate ?? 1)) }) : null; };
   /** Something very heavy landing, made of noise (and never of a note that slides, which sounds like a machine). */
   function thud(at, level, lasts, to) {
-    const low = F('lowpass', 260, 0.8), e = G(0);
+    const low = F('lowpass', 260, 0.8), e = G(0), sh = shaper(3), s = noise('brown', at, at + lasts + 0.05);
     env(low.frequency, at, [[0, 260], [lasts * 0.6, 55]], true); env(e.gain, at, [[0, 0.0001], [0.006, level], [lasts, 0.0001]], true);
-    chain(noise('brown', at, at + lasts + 0.05), low, e, shaper(3), to);
+    chain(s, low, e, sh, to);
+    track(s, [s, low, e, sh]);
   }
   function pitOpen(place) {
     if (pit) pitShut(pit);
@@ -616,11 +700,19 @@ export function createSound({ offline = 0 } = {}) {
   let gale = null;
   /** Static: a scatter of sharp ticks, thick at first. */
   function crackle(at, lasts, level, to = mix) {
-    for (let n = Math.floor(lasts * 90), q = 0; q < n; q++) {
-      const s = ctx.createBufferSource(), when = at + lasts * R() ** 1.5;
+    if (!roomFor(false)) return;
+    const bp = F('bandpass', 1600, 0.8), pn = P(0), ctrash = [bp, pn];
+    chain(bp, pn, to);
+    let lastAt = -1, lastSrc = null;
+    for (let n = Math.min(isLite ? 16 : 48, Math.floor(lasts * (isLite ? 24 : 60))), q = 0; q < n; q++) {
+      const s = ctx.createBufferSource(), when = at + lasts * R() ** 1.5, g = G(level * (0.3 + 0.7 * R()));
       s.buffer = grain; s.playbackRate.value = 0.5 + 1.2 * R();
-      chain(s, F('bandpass', 900 + 1600 * R(), 0.8), G(level * (0.3 + 0.7 * R())), P(R() * 1.6 - 0.8), to); s.start(when);
+      chain(s, g, bp);
+      track(s, [s, g]);
+      s.start(when);
+      if (when > lastAt) { lastAt = when; lastSrc = s; }
     }
+    if (lastSrc) track(lastSrc, ctrash); else freeNodes(ctrash);
   }
   /** Thunder a little way off: no crack, only its roll. */
   function mutter(level, pan) {
@@ -686,8 +778,8 @@ export function createSound({ offline = 0 } = {}) {
     // its three rings, each a swish as it is written
     while (v.written < 3 && written > [0.1, 0.4, 0.7][v.written]) seal(1 + 2 * v.written++, at, 0.6 * (0.4 + 0.6 * near), true);
     // fire in it spits; frost in it is broken ice, falling without end
-    if (fire > 0.2 && R() < dt * 45 * fire) { const s = ctx.createBufferSource(); s.buffer = grain; s.playbackRate.value = 0.4 + 0.9 * R(); chain(s, F('bandpass', 900 + 2500 * R(), 1.5), G((0.2 + 0.5 * R()) * fire * near), P(h.pan + R() - 0.5), mix); s.start(at); }
-    if (frost > 0.2 && R() < dt * 22 * frost && !play('ice', { at, gain: 0.3 * frost * near, rate: 0.8 + 1.5 * R(), pan: h.pan + R() - 0.5, air: 0.3 })) { const s = ctx.createBufferSource(); s.buffer = grain; s.playbackRate.value = 2 + 2 * R(); chain(s, F('highpass', 5000), G(0.3 * frost * near), P(h.pan + R() - 0.5), mix); s.start(at); }
+    if (fire > 0.2 && R() < dt * 45 * fire && roomFor(false)) { const s = ctx.createBufferSource(), bf = F('bandpass', 900 + 2500 * R(), 1.5), bg = G((0.2 + 0.5 * R()) * fire * near), bp = P(h.pan + R() - 0.5); s.buffer = grain; s.playbackRate.value = 0.4 + 0.9 * R(); chain(s, bf, bg, bp, mix); track(s, [s, bf, bg, bp]); s.start(at); }
+    if (frost > 0.2 && R() < dt * 22 * frost && !play('ice', { at, gain: 0.3 * frost * near, rate: 0.8 + 1.5 * R(), pan: h.pan + R() - 0.5, air: 0.3 }) && roomFor(false)) { const s = ctx.createBufferSource(), hf = F('highpass', 5000), hg = G(0.3 * frost * near), hp = P(h.pan + R() - 0.5); s.buffer = grain; s.playbackRate.value = 2 + 2 * R(); chain(s, hf, hg, hp, mix); track(s, [s, hf, hg, hp]); s.start(at); }
     beds.gain.setTargetAtTime(1 - 0.75 * p, at, 0.3);
   }
   function galeEnd(v, over) { const at = t(); v.bus.gain.cancelScheduledValues(at); v.bus.gain.setTargetAtTime(0, at, over / 3); v.howlG.gain.setTargetAtTime(0, at, over / 3); for (const s of v.stuff) s.stop(at + over * 2 + 0.05); beds.gain.setTargetAtTime(1, at, 1.5); pre.gain.setTargetAtTime(0.5, at, 0.5); v.floorG.gain.setTargetAtTime(0, at, over / 3); if (gale === v) gale = null; }
@@ -743,10 +835,9 @@ export function createSound({ offline = 0 } = {}) {
       end(over = 0.3) { const at = t(); bus.gain.cancelScheduledValues(at); bus.gain.setTargetAtTime(0, at, over / 3); for (const s of stuff) s.stop(at + over * 2 + 0.05); },
     };
   };
-  const to = (param, value, k = 0.08) => param.setTargetAtTime(value, t(), k);
-  /** One short piece of a recording, somewhere, if it is there. */
+  const to = (param, value, k = 0.08) => aim(param, value, k, t());
   const shot = (names, o) => play(names[Math.floor(R() * names.length)], o);
-  let flame = null, drawn = null, jet = null, bloom = null, blaze = null, blazeLook = 0, blazeAmount = 0, crack = 0, boom = 0, sprout = 0, jetAge = 0, bloomAge = 0;
+  let flame = null, drawn = null, jet = null, bloom = null, blaze = null, blazeLook = 0, blazeAmount = 0, blazeIdle = 0, crack = 0, boom = 0, sprout = 0, jetAge = 0, bloomAge = 0;
 
   // Fire gathered at the staff: crackle close by, and under it a roar that grows as it is held.
   function flameFeed(c) {
@@ -849,8 +940,12 @@ export function createSound({ offline = 0 } = {}) {
     const a = blazeAmount, k = 0.5;
     to(blaze.stove.g.gain, 1.1 * a, k); to(blaze.stove2.g.gain, 0.9 * a, k); to(blaze.tex.g.gain, 0.9 * a * a, k); to(blaze.roar.gain, 0.22 * a, k); to(blaze.low.gain, 0.6 * a, k);
     // (and when there is none left, none of it is left)
+    if (a <= 0.004) {
+      blazeIdle += dt;
+      if (blazeIdle > 1.5) { blaze.end(0.4); blaze = null; blazeIdle = 0; return; }
+    } else blazeIdle = 0;
     to(blaze.bus.gain, a > 0.004 ? 1 : 0, 0.3);
-    if (a > 0.05 && R() < dt * 14 * a) { const s = ctx.createBufferSource(); s.buffer = grain; s.playbackRate.value = 0.35 + 0.8 * R(); chain(s, F('bandpass', 800 + 2200 * R(), 1.5), G((0.15 + 0.45 * R()) * a), P(R() * 1.6 - 0.8), mix); s.start(t()); }
+    if (a > 0.05 && R() < dt * 14 * a && roomFor(false)) { const s = ctx.createBufferSource(), bf = F('bandpass', 800 + 2200 * R(), 1.5), bg = G((0.15 + 0.45 * R()) * a), bp = P(R() * 1.6 - 0.8); s.buffer = grain; s.playbackRate.value = 0.35 + 0.8 * R(); chain(s, bf, bg, bp, mix); track(s, [s, bf, bg, bp]); s.start(t()); }
   }
   /** Something that happens at an instant. */
   let bite = null;
@@ -975,10 +1070,12 @@ export function createSound({ offline = 0 } = {}) {
 
   /** A rush of air through a band that moves: `from` to `to` (Hz) over `lasts` seconds. */
   function swoosh(at, from, to, lasts, level, o = {}) {
-    const band = F('bandpass', from, o.q ?? 1.4), e = G(0);
+    if (!roomFor(o.to === head)) return;
+    const band = F('bandpass', from, o.q ?? 1.4), e = G(0), pn = P(o.pan ?? 0), s = noise(o.kind ?? 'pink', at, at + lasts + 0.05), trash = [s, band, e, pn];
     env(band.frequency, at, [[0, from], [lasts, to]], true);
     env(e.gain, at, [[0, 0.0001], [o.rise ?? lasts * 0.35, level], [lasts, 0.0001]], true);
-    send(chain(noise(o.kind ?? 'pink', at, at + lasts + 0.05), band, e, P(o.pan ?? 0)), { air: o.air ?? 0.25, to: o.to ?? mix });
+    send(chain(s, band, e, pn), { air: o.air ?? 0.25, to: o.to ?? mix }, trash);
+    track(s, trash);
   }
   /** Steel: a few notes not in tune with one another, which is what makes it metal and not a bell. */
   function steel(at, base, level, lasts, to = head, rise = 0) {
@@ -1000,11 +1097,16 @@ export function createSound({ offline = 0 } = {}) {
   let mh = null, mhPres = null;
   const heardAt = (p) => (p ? hear(p) : { pan: 0, near: 1, d: 0 });
   function bell(at, base, level, lasts, to = mix, pan = 0) {
+    if (!roomFor(to === head)) return;
     const out = P(pan); out.connect(to);
+    let lastO = null, maxD = 0;
     for (const [k, g, d] of [[0.5, 0.5, 1], [1, 1, 0.85], [2.0, 0.35, 0.6], [2.76, 0.3, 0.45], [5.4, 0.12, 0.25], [8.9, 0.05, 0.15]]) {
       const o = O('sine', base * k), e = G(0); chain(o, e, out);
       env(e.gain, at, [[0, 0.0001], [0.008, level * g], [lasts * d, 0.0001]], true); o.start(at); o.stop(at + lasts * d + 0.05);
+      track(o, [o, e]);
+      if (d >= maxD) { maxD = d; lastO = o; }
     }
+    if (lastO) track(lastO, [out]);
   }
   function voiceBreath(at, lasts, level, from = 500, to = 1100, pan = 0) {
     // (noise through two moving bands, as a mouth shapes a sound)
@@ -1015,7 +1117,19 @@ export function createSound({ offline = 0 } = {}) {
     send(chain(m, e, P(pan)), { air: 0.5, hills: 0.3 });
   }
   function clicks(at, n, gap, level, pan = 0, hi = 2400) {
-    for (let i = 0; i < n; i++) { const when = at + i * gap, e = G(0); env(e.gain, when, [[0, level], [0.012, 0.0001]], true); send(chain(noise('white', when, when + 0.02), F('highpass', hi, 0.7), F('lowpass', hi * 3, 0.7), e, P(pan)), { air: 0.3 }); }
+    const count = isLite ? Math.min(n, 8) : n;
+    if (!count || !roomFor(false)) return;
+    const bus = G(1), hp = F('highpass', hi, 0.7), lp = F('lowpass', hi * 3, 0.7), pn = P(pan), trash = [bus, hp, lp, pn];
+    send(chain(bus, hp, lp, pn), { air: 0.3 }, trash);
+    let lastS = null;
+    for (let i = 0; i < count; i++) {
+      const when = at + i * gap, e = G(0), s = noise('white', when, when + 0.02);
+      env(e.gain, when, [[0, level], [0.012, 0.0001]], true);
+      chain(s, e, bus);
+      track(s, [s, e]);
+      lastS = s;
+    }
+    if (lastS) track(lastS, trash); else freeNodes(trash);
   }
   function clank(at, level, pan = 0, big = 1) {
     // the wheel turning a notch: the ratchet, the iron, the ring that hangs on
@@ -1040,7 +1154,7 @@ export function createSound({ offline = 0 } = {}) {
     const v = { bus: G(0), stuff: [] }; send(v.bus, { air: 0.4, hills: 0.4 });
     env(v.bus.gain, at, [[0, 0.0001], [3.5, wild ? 0.5 : 0.25]], true);
     for (const [f, g] of [[36.7, 0.5], [55, 0.32], [55.6, 0.32], [73.4, 0.12]]) { const o = O('sine', f), e = G(g); chain(o, e, v.bus); o.start(at); v.stuff.push(o); }
-    const n = noise('brown', at), lp = F('lowpass', 220, 0.7), ng = G(0.35); chain(n, lp, ng, v.bus); v.stuff.push(n); waver(ng, at, 0, [0.31, 0.53], 0.2);
+    const n = noise('brown', at), lp = F('lowpass', 220, 0.7), ng = G(0.35); chain(n, lp, ng, v.bus); v.stuff.push(n, ...waver(ng, at, 0, [0.31, 0.53], 0.2));
     // (a heart, slow and heavy)
     for (let i = 0; i < 6; i++) { const when = at + 0.7 + i * 0.9; thud(when, 0.22 + 0.06 * i, 0.3, v.bus); thud(when + 0.22, 0.14 + 0.04 * i, 0.25, v.bus); }
     return v;
@@ -1060,12 +1174,13 @@ export function createSound({ offline = 0 } = {}) {
     else if (w === 'pin') { play('clang', { at, gain: 0.28, rate: 3.2, to: head }); play('glint', { at: at + 0.02, gain: 0.25, rate: 2.2, to: head }); }
     else if (w === 'bang') { duck(at, 0.1, 0.9); boomAt(at, 1.1, 0, 3.2); play('rockbreak', { at, gain: 0.35, rate: 1.4 }); }
     else if (w === 'boom' || w === 'mend' || w === 'gone') {
+      if (!rateOk('lz:boom', isLite ? 0.08 : 0.04, at)) return;
       const b = Math.min(1.5, Math.max(0.3, o.big ?? 1));
       if (b > 0.9) boomAt(at, (0.5 + 0.4 * b) * nr, pan, 1.4 + 1.6 * b);
-      else { play('boom', { at, gain: (0.4 + 0.5 * b) * nr, rate: 1.4 - 0.4 * b + 0.15 * Math.random(), pan, hills: 0.4 }); const c = noise('white', at, at + 0.12), e2 = G(0); env(e2.gain, at, [[0, 0.5 * b * nr], [0.1, 0.0001]], true); send(chain(c, F('highpass', 1200, 0.7), shaper(3), e2, P(pan)), { air: 0.4 }); }
+      else { play('boom', { at, gain: (0.4 + 0.5 * b) * nr, rate: 1.4 - 0.4 * b + 0.15 * Math.random(), pan, hills: 0.4 }); const c = noise('white', at, at + 0.12), hf = F('highpass', 1200, 0.7), sh = shaper(3), e2 = G(0), pn = P(pan), trash = [c, hf, sh, e2, pn]; env(e2.gain, at, [[0, 0.5 * b * nr], [0.1, 0.0001]], true); send(chain(c, hf, sh, e2, pn), { air: 0.4 }, trash); track(c, trash); }
       if (b > 0.6) debris(0.25 * b * nr, pan);
     }
-    else if (w === 'mark') { play('glint', { at, gain: 0.12 * nr, rate: 0.7, pan, shape: [[0, 0.2], [0.4, 1], [0.6, 0.001]] })?.stop(at + 0.65); }
+    else if (w === 'mark') { if (!rateOk('lz:mark', 0.06, at)) return; play('glint', { at, gain: 0.12 * nr, rate: 0.7, pan, shape: [[0, 0.2], [0.4, 1], [0.6, 0.001]] })?.stop(at + 0.65); }
     else if (w === 'snap') { play('snap', { at, gain: 0.4 * nr, rate: 2.2, pan }); }
     else if (w === 'throw' || w === 'dive') swoosh(at, 900, 220, 0.35, 0.3 * nr, { pan });
     else if (w === 'cut') { play('slash', { at, gain: 0.5 * nr, rate: 1.1, pan }); play('shing', { at, gain: 0.3 * nr, rate: 1.4, pan }); }
@@ -1079,9 +1194,9 @@ export function createSound({ offline = 0 } = {}) {
     const at = t(), w = o.what, h = heardAt(o.p), pan = h.pan, nr = o.p ? 0.25 + 0.75 * h.near : 1, big = o.big ?? 0.5;
     if (w === 'word') { bell(at, [146.8, 130.8, 110][o.n] ?? 110, o.n === 2 ? 0.38 : 0.22, o.n === 2 ? 4.5 : 2.8, head); bell(at + 0.03, ([146.8, 130.8, 110][o.n] ?? 110) * 3, 0.05, 2, head); }
     else if (w === 'commit') { swoosh(at, 500, 2400, 1.0, 0.22, {}); clicks(at, 10, 0.09, 0.04, 0, 5200); }
-    else if (w === 'gate') { bell(at, 392 - 90 * Math.min(1.4, big), (0.1 + 0.12 * big) * nr, 1.6 + big, mix, pan); play('glint', { at, gain: (0.1 + 0.1 * big) * nr, rate: 1.5 - 0.5 * Math.min(1, big), pan }); }
-    else if (w === 'fire') { swoosh(at, 2600, 500, 0.22 + 0.2 * big, (0.16 + 0.2 * big) * nr, { pan }); play('shing', { at, gain: (0.12 + 0.16 * big) * nr, rate: 1.5 - 0.5 * big + 0.3 * Math.random(), pan }); }
-    else if (w === 'clang') { play('clang', { at, gain: (0.16 + 0.26 * big) * nr, rate: 1.7 - 0.6 * big + 0.4 * Math.random(), pan }); }
+    else if (w === 'gate') { if (!rateOk('kg:gate', isLite ? 0.08 : 0.04, at)) return; bell(at, 392 - 90 * Math.min(1.4, big), (0.1 + 0.12 * big) * nr, 1.6 + big, mix, pan); play('glint', { at, gain: (0.1 + 0.1 * big) * nr, rate: 1.5 - 0.5 * Math.min(1, big), pan }); }
+    else if (w === 'fire') { if (!rateOk('kg:fire', isLite ? 0.07 : 0.04, at)) return; swoosh(at, 2600, 500, 0.22 + 0.2 * big, (0.16 + 0.2 * big) * nr, { pan }); play('shing', { at, gain: (0.12 + 0.16 * big) * nr, rate: 1.5 - 0.5 * big + 0.3 * Math.random(), pan }); }
+    else if (w === 'clang') { if (!rateOk('kg:clang', isLite ? 0.07 : 0.04, at)) return; play('clang', { at, gain: (0.16 + 0.26 * big) * nr, rate: 1.7 - 0.6 * big + 0.4 * Math.random(), pan }); }
     else if (w === 'swing') { swoosh(at, 1400, 320, 0.3, (0.2 + 0.15 * big) * nr, { pan }); if (big > 0.8) play('slash', { at, gain: 0.35 * nr, rate: 0.9, pan }); }
     else if (w === 'pin') { play('glint', { at, gain: 0.26, rate: 1.1, to: head }); bell(at, 220, 0.2, 3, head); }
     else if (w === 'bang' || w === 'draw') { duck(at, 0.1, 0.8); boomAt(at, 0.9, 0, 2.6); play('shing', { at, gain: 0.5, rate: 0.7 }); play('clang', { at: at + 0.04, gain: 0.3, rate: 0.8 }); }
@@ -1109,14 +1224,14 @@ export function createSound({ offline = 0 } = {}) {
     const at = t(), w = o.what, h = heardAt(o.p), pan = h.pan, nr = o.p ? 0.25 + 0.75 * h.near : 1, big = o.big ?? 0.5;
     if (w === 'word') { bell(at, [123.5, 110, 82.4][o.n] ?? 82.4, o.n === 2 ? 0.36 : 0.22, o.n === 2 ? 4.5 : 2.8, head); clicks(at + 0.05, 3, 0.07, 0.05, 0, 900); }
     else if (w === 'commit') { swoosh(at, 200, 900, 1.1, 0.24, {}); play('quake', { at, gain: 0.3, rate: 1.2 }); }
-    else if (w === 'dig') { clicks(at, 4, 0.03, 0.07 * nr, pan, 700); }
+    else if (w === 'dig') { if (!rateOk('br:dig', 0.06, at)) return; clicks(at, 4, 0.03, 0.07 * nr, pan, 700); }
     else if (w === 'tell') { swoosh(at, 500, 1500, 0.35, 0.14 * nr, { pan }); clicks(at, 5, 0.04, 0.06 * nr, pan, 1400); }
-    else if (w === 'lash') { swoosh(at, 3200, 600, 0.16 + 0.1 * big, (0.2 + 0.2 * big) * nr, { pan }); play('slash', { at: at + 0.08, gain: (0.2 + 0.25 * big) * nr, rate: 1.5 - 0.3 * big + 0.2 * Math.random(), pan }); }
+    else if (w === 'lash') { if (!rateOk('br:lash', 0.05, at)) return; swoosh(at, 3200, 600, 0.16 + 0.1 * big, (0.2 + 0.2 * big) * nr, { pan }); play('slash', { at: at + 0.08, gain: (0.2 + 0.25 * big) * nr, rate: 1.5 - 0.3 * big + 0.2 * Math.random(), pan }); }
     else if (w === 'swing') { swoosh(at, 1800, 500, 0.2, (0.16 + 0.12 * big) * nr, { pan }); }
     else if (w === 'sweep') { swoosh(at, 900, 300, 0.5, 0.3 * nr, { pan }); play('slash', { at: at + 0.1, gain: 0.3 * nr, rate: 0.8, pan }); }
     else if (w === 'hit') { play('thump', { at, gain: 0.4 * nr, rate: 1.2 + 0.2 * Math.random(), pan }); play('slash', { at, gain: 0.25 * nr, rate: 1.3, pan }); }
     else if (w === 'leap') { swoosh(at, 400, 1600, 0.4, 0.25 * nr, { pan }); thud(at, 0.25 * nr, 0.3, mix); }
-    else if (w === 'erupt') { const b = Math.min(1.5, Math.max(0.3, big)); play('rockbreak', { at, gain: (0.22 + 0.3 * b) * nr, rate: 1.4 - 0.4 * b + 0.2 * Math.random(), pan }); if (b > 0.9) { thud(at, 0.4 * b * nr, 0.5, mix); debris(0.2 * b * nr, pan); } }
+    else if (w === 'erupt') { if (!rateOk('br:erupt', isLite ? 0.08 : 0.05, at)) return; const b = Math.min(1.5, Math.max(0.3, big)); play('rockbreak', { at, gain: (0.22 + 0.3 * b) * nr, rate: 1.4 - 0.4 * b + 0.2 * Math.random(), pan }); if (b > 0.9) { thud(at, 0.4 * b * nr, 0.5, mix); debris(0.2 * b * nr, pan); } }
     else if (w === 'slam') { const b = Math.min(1.5, Math.max(0.4, big)); thud(at, 0.6 * b * nr, 0.5, mix); play('rockbreak', { at, gain: 0.3 * b * nr, rate: 0.9 + 0.2 * Math.random(), pan }); play('thump', { at, gain: 0.5 * b * nr, rate: 0.7, pan }); if (b > 0.9) debris(0.18 * nr, pan); }
     else if (w === 'bound') { play('slash', { at, gain: 0.4, rate: 0.7, to: head }); clicks(at, 8, 0.02, 0.1, 0, 1800); }
     else if (w === 'feed') { duck(at, 0.1, 0.6); play('thump', { at, gain: 0.6, rate: 0.7, to: head }); bell(at, 61.7, 0.3, 3.5, mix); bell(at + 0.05, 185, 0.08, 2.5, mix); }
@@ -1175,6 +1290,7 @@ export function createSound({ offline = 0 } = {}) {
   /** The place's air (every bed) drawn down to a trace, or let up to whatever it was; `delay`: a wait before it is given back. */
   function domeAir(down, over = 0.3, delay = 0) {
     const at = t();
+    paramTarget.delete(bedsHall.gain);
     bedsHall.gain.cancelScheduledValues(at); DOME.ret = 0;
     bedsHall.gain.setTargetAtTime(down ? DOME.air : 1, at + delay, over / 3);
     DOME.down = down;
@@ -1183,13 +1299,18 @@ export function createSound({ offline = 0 } = {}) {
   let hallIn = null;
   function domeHall() {
     if (hallIn) return hallIn;
+    hallIn = G(1);
+    if (isLite) {
+      makeDelayRoom(hallIn, mix, { wet: 0.25, delays: [0.017, 0.029, 0.043], damp: 1350, fb: 0.44 });
+      return hallIn;
+    }
     const n = Math.floor(RATE * 1.2), b = ctx.createBuffer(2, n, RATE), c = ctx.createConvolver();
     for (let ch = 0; ch < 2; ch++) {
       const d = b.getChannelData(ch); let lp = 0;
       for (let i = 0; i < n; i++) { const s = i / RATE; lp += (0.12 + 0.3 * Math.exp(-s * 4)) * (R() * 2 - 1 - lp); d[i] = lp * Math.exp(-s * 5.6) * Math.min(1, s / 0.004); }
       for (let k = 0; k < 9; k++) d[Math.floor(RATE * (0.006 + 0.05 * R()))] += (R() < 0.5 ? -1 : 1) * (0.7 - 0.05 * k);
     }
-    c.buffer = b; hallIn = G(1); chain(hallIn, c, G(0.7), mix);
+    c.buffer = b; chain(hallIn, c, G(0.7), mix);
     return hallIn;
   }
   /** Where her domain's sounds go: the world, and its room: the hall's echo inside, the open air in the Court. */
@@ -1279,7 +1400,7 @@ export function createSound({ offline = 0 } = {}) {
     else if (w === 'boards') {
       // (the floor running out from her feet: knocks of dry wood, close and quick at first and then farther and lighter,
       // never in a row; and the slither of the boards laid)
-      const N = 13;
+      const N = isLite ? 7 : 13;
       for (let k = 0; k < N; k++) { const x = (k + 0.5 * R()) / N; domeKnock(at + 0.02 + 0.74 * x ** 0.85, 150 + 150 * x + 60 * R(), (0.08 - 0.04 * x) * (0.7 + 0.6 * R()), 0.1 + 0.07 * R(), (R() - 0.5) * 1.1, 0.35); }
       swoosh(at, 500, 1800, 0.8, 0.05, { q: 1, air: 0.2 });
       domeKnock(at + 0.8, 88, 0.1, 0.3, 0, 0.4);
@@ -1381,9 +1502,17 @@ export function createSound({ offline = 0 } = {}) {
       if (quiet) { const e = G(0); env(e.gain, at, [[0, 0.05 * b * k], [0.03, 0.0001]], true); domeSend(chain(noise('white', at, at + 0.05), F('bandpass', 3000, 1), e, P(pan)), 0.3); }
       else { const e = G(0); env(e.gain, at, [[0, (lead ? 0.12 : 0.08) * b * k], [0.025, 0.0001]], true); domeSend(chain(noise('white', at, at + 0.04), F('highpass', 2000, 0.7), shaper(2), e, P(pan)), 0.3); }
       const spread = (lead ? 1.3 : 0.7) * (quiet ? 1.4 : 1);
-      for (let q = 0, N = Math.round((lead ? 24 + 16 * b : 5 + 2 * b) * (quiet ? 0.7 : 1) * (o.i === undefined ? k : 1)); q < N; q++) {
-        const x = R() ** 1.6, when = at + 0.03 + spread * x, f = GLASSF[Math.max(0, Math.min(GLASSF.length - 1, Math.floor(0.75 * d + 3.2 * R()) - 2 * quiet))] * (1 + 0.004 * (R() - 0.5)), lasts = 0.05 + 0.2 * R(), os = O('sine', f), e = G(0), out = P((R() - 0.5) * 1.4);
-        chain(os, e, out); env(e.gain, when, [[0, 0.0001], [0.002, (0.04 + 0.08 * R()) * b * k * (1 - 0.7 * x)], [lasts, 0.0001]], true); os.start(when); os.stop(when + lasts + 0.05); domeSend(out, 0.25);
+      if (roomFor(false)) {
+        const gbus = G(1), gp = P(pan), gs = G(DOME.court ? 0.175 : 0.25), gtrash = [gbus, gp, gs];
+        chain(gbus, gp, mix); chain(gp, gs, DOME.court ? roomIn : domeHall());
+        let lastEnd = -1, lastO = null;
+        for (let q = 0, N = Math.max(2, Math.round((lead ? 24 + 16 * b : 5 + 2 * b) * (quiet ? 0.7 : 1) * (o.i === undefined ? k : 1) * (isLite ? 0.4 : 1))); q < N; q++) {
+          const x = R() ** 1.6, when = at + 0.03 + spread * x, f = GLASSF[Math.max(0, Math.min(GLASSF.length - 1, Math.floor(0.75 * d + 3.2 * R()) - 2 * quiet))] * (1 + 0.004 * (R() - 0.5)), lasts = 0.05 + 0.2 * R(), os = O('sine', f), e = G(0);
+          chain(os, e, gbus); env(e.gain, when, [[0, 0.0001], [0.002, (0.04 + 0.08 * R()) * b * k * (1 - 0.7 * x)], [lasts, 0.0001]], true); os.start(when); os.stop(when + lasts + 0.05);
+          track(os, [os, e]);
+          if (when + lasts > lastEnd) { lastEnd = when + lasts; lastO = os; }
+        }
+        if (lastO) track(lastO, gtrash); else freeNodes(gtrash);
       }
       { const e = G(0), long = spread + 0.05; swell(e.gain, at, long, (lead ? 0.04 : 0.02) * b * k); domeSend(chain(noise('white', at, at + long + 0.05), F('highpass', 3500, 0.7), e), 0.3); }
     }
@@ -1439,7 +1568,7 @@ export function createSound({ offline = 0 } = {}) {
       env(e.gain, at, [[0, 0.0001], [0.004, 0.24 * b * nr], [0.09, 0.0001]], true);
       send(chain(noise('pink', at, at + 0.1), lp, shaper(1.5), e, P(pan)), { air: 0.3 });
       thud(at, 0.3 * b * nr, 0.3, mix);
-      for (let k = 0, N = Math.round(6 + 8 * b); k < N; k++) {
+      for (let k = 0, N = Math.round(isLite ? 3 + 4 * b : 6 + 8 * b); k < N; k++) {
         const when = at + 0.05 + 0.5 * R() ** 1.4, os = O('sine', 500 + 700 * R()), g = G(0), pp = pan + (R() - 0.5) * 0.4;
         chain(os, g, P(pp), mix); env(g.gain, when, [[0, 0.0001], [0.003, 0.025 * nr], [0.03, 0.0001]], true); os.start(when); os.stop(when + 0.05);
         clicks(when, 1, 0, 0.02 * nr, pp, 1800);
@@ -1510,11 +1639,11 @@ export function createSound({ offline = 0 } = {}) {
     else if (w === 'rise') { swoosh(at, 200, 900, 1.6, 0.22 * nr, { pan }); }
     else if (w === 'tell') { swoosh(at, 700, 1900, 0.3, 0.12 * nr, { pan }); play('glint', { at, gain: 0.14 * nr, rate: 1.3, pan }); }
     else if (w === 'pin') { bell(at, 196, 0.18, 2.6, head); play('glint', { at, gain: 0.16, rate: 1.0 }); }
-    else if (w === 'swing') { swoosh(at, 2400, 700, 0.16 + 0.08 * big, (0.14 + 0.14 * big) * nr, { pan }); }
+    else if (w === 'swing') { if (!rateOk('cm:swing', 0.05, at)) return; swoosh(at, 2400, 700, 0.16 + 0.08 * big, (0.14 + 0.14 * big) * nr, { pan }); }
     else if (w === 'lunge') { swoosh(at, 3000, 500, 0.3, 0.3 * nr, { pan }); play('slash', { at: at + 0.05, gain: 0.3 * nr, rate: 1.4, pan }); }
     else if (w === 'crescent') { swoosh(at, 1400, 300, 0.7, 0.3 * nr, { pan }); play('slash', { at, gain: 0.34 * nr, rate: 0.75, pan }); }
-    else if (w === 'needle') { play('glint', { at, gain: (0.08 + 0.14 * big) * nr, rate: 1.5 + 0.5 * Math.random(), pan }); if (big > 0.4) swoosh(at, 3600, 1200, 0.14, 0.12 * nr, { pan }); }
-    else if (w === 'spear') { thud(at, 0.3 * nr, 0.3, mix); play('slash', { at, gain: 0.22 * nr, rate: 1.1 + 0.3 * Math.random(), pan }); }
+    else if (w === 'needle') { if (!rateOk('cm:needle', isLite ? 0.07 : 0.04, at)) return; play('glint', { at, gain: (0.08 + 0.14 * big) * nr, rate: 1.5 + 0.5 * Math.random(), pan }); if (big > 0.4) swoosh(at, 3600, 1200, 0.14, 0.12 * nr, { pan }); }
+    else if (w === 'spear') { if (!rateOk('cm:spear', isLite ? 0.07 : 0.04, at)) return; thud(at, 0.3 * nr, 0.3, mix); play('slash', { at, gain: 0.22 * nr, rate: 1.1 + 0.3 * Math.random(), pan }); }
     else if (w === 'hit') { play('thump', { at, gain: (0.24 + 0.2 * big) * nr, rate: 1.3 + 0.2 * Math.random(), pan }); play('slash', { at, gain: 0.2 * nr, rate: 1.5, pan }); }
     else if (w === 'mist') { swoosh(at, 900, 250, 0.5, (0.1 + 0.12 * big) * nr, { pan }); }
     else if (w === 'pop') { swoosh(at, 1500, 400, 0.3, 0.14 * nr, { pan }); clicks(at, 5, 0.03, 0.06 * nr, pan, 2200); }
@@ -1523,7 +1652,7 @@ export function createSound({ offline = 0 } = {}) {
     else if (w === 'bloom' || w === 'bang') { duck(at, 0.1, 0.8); boomAt(at, 0.8, 0, 2.2); play('shing', { at, gain: 0.4, rate: 0.6 }); bell(at, 98, 0.3, 4, mix); }
     else if (w === 'unmask') { play('crack', { at, gain: 0.5, rate: 1.5 }); play('clang', { at, gain: 0.25, rate: 1.7 }); play('shing', { at, gain: 0.4, rate: 0.9 }); clicks(at, 14, 0.02, 0.14, 0, 3200); }
     else if (w === 'break') { swoosh(at, 1800, 200, 1.4, 0.28, {}); bell(at, 110, 0.22, 4, mix); }
-    else if (w === 'applause') { for (let k = 0; k < 5; k++) clicks(at + k * 0.11, 9, 0.012 + 0.006 * k, 0.05, (k % 2 ? 0.6 : -0.6), 1500 + 400 * k); }
+    else if (w === 'applause') { for (let k = 0; k < (isLite ? 3 : 5); k++) clicks(at + k * 0.11, isLite ? 4 : 9, 0.012 + 0.006 * k, 0.05, (k % 2 ? 0.6 : -0.6), 1500 + 400 * k); }
     else if (w === 'bow') { bell(at, 220, 0.14, 3, mix, pan); bell(at + 0.3, 164.8, 0.14, 4, mix, pan); }
     else if (w === 'waltz') {
       // (one bar of it: the low bell, the two after; and the three notes of the tune that fall in it. `rate`, from the
@@ -1567,7 +1696,7 @@ export function createSound({ offline = 0 } = {}) {
     else if (w === 'analyse') { const n = Math.max(3, Math.floor((o.dur ?? 1) / 0.16)); for (let i = 0; i < n; i++) clicks(at + i * 0.16 * (1 - i / (n * 3)), 1, 0, 0.06 + 0.06 * (i / n), pan, 3200 + 600 * (i / n)); }
     else if (w === 'rise') {
       const os = O('sawtooth', 38), lp = F('lowpass', 160, 1.2), e = G(0); env(os.frequency, at, [[0, 33], [2.3, 46]], true); env(e.gain, at, [[0, 0.0001], [0.5, 0.35], [2.1, 0.45], [2.4, 0.0001]], true); chain(os, lp, shaper(2), e, P(pan)); send(e, { air: 0.4, hills: 0.5 }); os.start(at); os.stop(at + 2.5);
-      for (let i = 0; i < 24; i++) { const when = at + 2.4 * R(), e2 = G(0); env(e2.gain, when, [[0, 0.18 * R()], [0.06, 0.0001]], true); send(chain(noise('brown', when, when + 0.08), F('bandpass', 500 + 900 * R(), 3), e2, P(pan + (R() - 0.5) * 0.4)), { air: 0.3 }); }
+      for (let i = 0, cnt = isLite ? 8 : 16; i < cnt; i++) { const when = at + 2.4 * R(), n2 = noise('brown', when, when + 0.08), bp2 = F('bandpass', 500 + 900 * R(), 3), e2 = G(0), pn2 = P(pan + (R() - 0.5) * 0.4), tr2 = [n2, bp2, e2, pn2]; env(e2.gain, when, [[0, 0.18 * R()], [0.06, 0.0001]], true); send(chain(n2, bp2, e2, pn2), { air: 0.3 }, tr2); track(n2, tr2); }
     }
     else if (w === 'hush') {
       // the world taken away, all at once; a thin tone left in the ears
@@ -1626,7 +1755,7 @@ export function createSound({ offline = 0 } = {}) {
     }
     else if (w === 'fall') { duck(at, 0.25, 1.2); boomAt(at, 0.8, pan, 3); clank(at + 0.1, 0.7, pan, 1.2); }
     else if (w === 'kneel') boomAt(at, 0.8 * nr, pan, 2.2);
-    else if (w === 'spin') { let when = at; for (let i = 0; i < 34; i++) { const gap = 0.13 * Math.exp(-i * 0.09) + 0.03 + 0.12 * Math.max(0, (i - 22) / 12) ** 2; clicks(when, 1, 0, 0.3, pan, 1600); when += gap; } }
+    else if (w === 'spin') { let when = at; for (let i = 0, cnt = isLite ? 14 : 34; i < cnt; i++) { const step = isLite ? i * (34 / 14) : i, gap = 0.13 * Math.exp(-step * 0.09) + 0.03 + 0.12 * Math.max(0, (step - 22) / 12) ** 2; clicks(when, 1, 0, 0.3, pan, 1600); when += gap * (isLite ? 34 / 14 : 1); } }
     else if (w === 'halt') { clank(at, 1.4, pan, 1.6); duck(at + 0.05, 0.3, 2.2); }
     else if (w === 'subjugated') { for (const [f, d] of [[110, 0], [164.8, 0.5], [220, 1.0], [277.2, 1.5]]) bell(at + d, f, 0.09, 6, mix); }
     else if (w === 'allyRise') { bell(at, 110, 0.12, 4, mix, pan); clicks(at + 0.6, 4, 0.12, 0.1, pan, 2600); }
@@ -1635,16 +1764,16 @@ export function createSound({ offline = 0 } = {}) {
   /** His presence, while he is there: a pressure under hearing; and the meadow's own sounds stepping back. */
   function mahoragaFeed(m, dt) {
     const at = t(), hushK = m.hush ?? 0, alive = m.presence ?? 0;
-    bedsHush.gain.setTargetAtTime(1 - 0.94 * hushK, at, 0.5);
+    aim(bedsHush.gain, 1 - 0.94 * hushK, 0.5, at);
     if (hushK > 0.3) hushed(4, 6);
     if (alive > 0 && !mhPres) {
       const v = { bus: G(0), stuff: [] }; send(v.bus, { air: 0.2 });
       for (const [f, g] of [[30.9, 0.6], [46.2, 0.35], [61.7, 0.1]]) { const o = O('sine', f), e = G(g); chain(o, e, v.bus); o.start(at); v.stuff.push(o); }
-      const n = noise('brown', at), ng = G(0.25); chain(n, F('lowpass', 140, 0.7), ng, v.bus); v.stuff.push(n); waver(ng, at, 0, [0.21, 0.37], 0.2);
+      const n = noise('brown', at), ng = G(0.25); chain(n, F('lowpass', 140, 0.7), ng, v.bus); v.stuff.push(n, ...waver(ng, at, 0, [0.21, 0.37], 0.2));
       mhPres = v;
     }
     if (mhPres) {
-      mhPres.bus.gain.setTargetAtTime(alive * (0.08 + 0.32 * (m.near ?? 0)), at, 0.4);
+      aim(mhPres.bus.gain, alive * (0.08 + 0.32 * (m.near ?? 0)), 0.4, at);
       if (alive <= 0) { const v = mhPres; mhPres = null; v.bus.gain.setTargetAtTime(0, at, 0.5); for (const s of v.stuff) { try { s.stop(at + 2); } catch { /* done */ } } }
     }
     void dt;
@@ -1758,7 +1887,7 @@ export function createSound({ offline = 0 } = {}) {
     else if (w === 'fizzle') { if (hp) for (const k in hp.layers) for (const os of hp.layers[k].o ?? []) os.frequency.exponentialRampToValueAtTime(os.frequency.value * 0.5, t() + 0.3); hpEnd(0.3); }
     else if (w === 'stop') hpEnd(0.1);
   }
-  const cosmosCue = createCosmosSound({ ctx, play, thud, duck, hear, noise, O, G, F, P, chain, env, shaper, head, R });
+  const cosmosCue = createCosmosSound({ ctx, play, thud, duck, hear, noise, O, G, F, P, chain, env, shaper, head, R, lite: isLite });
 
   function cue(what, o) {
     if (what === 'mahoraga') { mahoragaCue(o); return; }
@@ -2020,7 +2149,20 @@ export function createSound({ offline = 0 } = {}) {
       play('slam', { at: tb, gain: 0.5 + 0.4 * big, rate: 0.65, to: hit });
       thud(tb, 0.8 + 0.5 * big, 0.9, hit);
       const le = G(0), low = F('lowpass', 2600, 0.6); env(low.frequency, tb, [[0, 2600], [1.2, 160]], true); env(le.gain, tb, [[0, buffers.boom ? 0.4 : 1.0], [1.6, 0.0001]], true); chain(noise('pink', tb, tb + 1.7), low, le, hit);
-      for (let k = 0; k < 24; k++) { const s = ctx.createBufferSource(); s.buffer = grain; s.playbackRate.value = 0.35 + 0.8 * R(); chain(s, F('bandpass', 900 + 2200 * R(), 1.5), G((0.15 + 0.4 * R()) * level), P(pan + R() - 0.5), mix); s.start(tb + 0.1 + 1.6 * R() ** 1.5); }
+      if (roomFor(false)) {
+        const bp = F('bandpass', 1800, 1.2), fp = P(pan * 0.5), ftrash = [bp, fp];
+        chain(bp, fp, mix);
+        let lastAt = -1, lastEmb = null;
+        for (let k = 0, cnt = isLite ? 6 : 14; k < cnt; k++) {
+          const s = ctx.createBufferSource(), when = tb + 0.1 + 1.6 * R() ** 1.5, eg = G((0.15 + 0.4 * R()) * level);
+          s.buffer = grain; s.playbackRate.value = 0.35 + 0.8 * R();
+          chain(s, eg, bp);
+          track(s, [s, eg]);
+          s.start(when);
+          if (when > lastAt) { lastAt = when; lastEmb = s; }
+        }
+        if (lastEmb) track(lastEmb, ftrash); else freeNodes(ftrash);
+      }
       // (on water it is put out at once: steam)
       if (o.water) { const e = G(0); swell(e.gain, tb, 1.4, 0.5 * level, 0.5); send(chain(noise('white', tb, tb + 1.5), F('highpass', 2200), e, P(pan)), { air: 0.3 }); }
     } else if (what === 'windThrow') {
@@ -2130,12 +2272,14 @@ export function createSound({ offline = 0 } = {}) {
     for (const what of time.heard()) {
       if (what === 'stop') {
         breath(at, 3200, 140, 0.28, 0.5, false); thud(at + 0.05, 1.5, 1.7, timeBus); thud(at + 0.05, 1.1, 0.5, timeBus);
+        paramTarget.delete(ears.frequency); paramTarget.delete(hush.gain);
         ears.frequency.cancelScheduledValues(at); ears.frequency.setTargetAtTime(380, at, 0.05);
         hush.gain.cancelScheduledValues(at); hush.gain.setTargetAtTime(0.3, at, 0.05);
         tockIn = 1;
       } else if (what === 'back') swellIn = 0;
       else if (what === 'go') {
         breath(at, 160, 3600, 0.32, 0.45, true); thud(at + 0.31, 1, 0.8, timeBus);
+        paramTarget.delete(ears.frequency); paramTarget.delete(hush.gain);
         ears.frequency.cancelScheduledValues(at); ears.frequency.setTargetAtTime(20000, at + 0.22, 0.12);
         hush.gain.cancelScheduledValues(at); hush.gain.setTargetAtTime(1, at + 0.22, 0.1);
       }
@@ -2194,17 +2338,15 @@ export function createSound({ offline = 0 } = {}) {
   // ---- what is watched, each frame
   let keyWas = null;
   let pitWas = 'idle', pitGust = false, pitHeard = null, galeWas = 'idle', flashWas = 0;
-  let was = 'idle', gustDue = false, brokeBefore = 0, debrisAt = 0, heard = null, volume = 1, quiet = false, T = 0, rendering = null;
+  let was = 'idle', gustDue = false, brokeBefore = 0, debrisAt = 0, heard = null, volume = 1, quiet = false, T = 0, rendering = null, waking = false;
   return {
     ctx, ready,
-    /** The sound card wakes at the first key or click: until then a page may make no sound. */
-    wake() { if (!offline && ctx.state === 'suspended') ctx.resume(); },
+    get stats() { return { ...stats, state: ctx.state, baseLatency: ctx.baseLatency ?? null }; },
+    wake() { if (offline || waking || ctx.state === 'running' || ctx.state === 'closed') return; waking = true; Promise.resolve(ctx.resume()).catch(() => {}).finally(() => { waking = false; }); },
     sleep() { if (!offline && ctx.state === 'running') ctx.suspend(); },
-    /** How loud all of it is, 0 to 1 (Settings: the whole, by what is done and struck): the world's sound, what is heard in the head and the menus' alike. */
     get volume() { return volume; }, set volume(v) { volume = v; out.gain.setTargetAtTime(quiet ? 0 : 0.9 * v, t(), 0.03); headOut.gain.setTargetAtTime(quiet ? 0 : 0.6 * v, t(), 0.03); ui.gain.setTargetAtTime(quiet ? 0 : v, t(), 0.03); },
     get quiet() { return quiet; }, set quiet(v) { quiet = v; out.gain.setTargetAtTime(v ? 0 : 0.9 * volume, t(), 0.03); headOut.gain.setTargetAtTime(v ? 0 : 0.6 * volume, t(), 0.03); ui.gain.setTargetAtTime(v ? 0 : volume, t(), 0.03); },
-    /** The world's own sound turned well down (a pause, with a menu over it) and up again. */
-    dull(v) { const at = t(); hush.gain.cancelScheduledValues(at); hush.gain.setTargetAtTime(v ? 0.16 : 1, at, 0.09); },
+    dull(v) { const at = t(); paramTarget.delete(hush.gain); hush.gain.cancelScheduledValues(at); hush.gain.setTargetAtTime(v ? 0.16 : 1, at, 0.09); },
     cue, stepsAt,
     /** Whether a recording is there to be played. */
     has: (name) => Boolean(buffers[name]),
@@ -2221,7 +2363,7 @@ export function createSound({ offline = 0 } = {}) {
       if (cast?.pour === 'frost') hushed(3, 5);
       if (cast) {
         // a different spell taken up: a small swish, and no more
-        if (keyWas && cast.key !== keyWas) seal(['fire', 'frost', 'wind', 'growth', 'explosion', 'singularity', 'tornado', 'time'].indexOf(cast.key) % 6, t(), 0.3, true);
+        if (keyWas && cast.key !== keyWas) { const si = ['fire', 'frost', 'wind', 'growth', 'explosion', 'singularity', 'tornado', 'time'].indexOf(cast.key); seal((si < 0 ? 0 : si) % 6, t(), 0.3, true); }
         keyWas = cast.key;
         if (cast.key === 'fire' && cast.holding) flameFeed(cast.charge); else if (flame) { flame.end(0.12); flame = null; }
         if (cast.key === 'wind' && cast.holding) drawnFeed(cast.charge); else if (drawn) { drawn.end(0.12); drawn = null; }

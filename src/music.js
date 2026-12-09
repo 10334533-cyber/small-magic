@@ -20,9 +20,11 @@ export function createMusic({ base = 'music/' } = {}) {
   setInterval(() => {
     const now = performance.now(), dt = Math.min(0.2, (now - last) / 1000); last = now;
     const to = should() ? Math.min(1, piece.level * vol) : 0, v = a.volume;
-    if (to > v) { if (a.paused && !waiting) begin(); a.volume = Math.min(to, v + dt / 1.6 * piece.level); }
-    else if (to < v) a.volume = Math.max(to, v - dt / 1.1 * piece.level);
+    let nv = v;
+    if (to > v) { if (a.paused && !waiting) begin(); nv = Math.min(to, v + dt / 1.6 * piece.level); }
+    else if (to < v) nv = Math.max(to, v - dt / 1.1 * piece.level);
     else if (to === 0 && !a.paused) a.pause();
+    if (Math.abs(nv - v) > 1e-4) a.volume = nv;
   }, 40);
   const load = () => { a.src = base + piece.file; a.currentTime = 0; };
   load();
@@ -100,7 +102,7 @@ export function createHymn({ base = 'music/', file = 'agnus-dei-x.ogg', from = 4
 export function createChant({ base = 'music/', file = 'shrine.ogg', boost = 1.3, ctx = null } = {}) {
   const a = new Audio();
   a.preload = 'none'; a.src = base + file; a.volume = 0;
-  let off = false, was = 'idle', v = 0, got = false, gain = null, tried = false, master = 1;
+  let off = false, was = 'idle', v = 0, got = false, gain = null, tried = false, master = 1, lastGain = -1, lastVol = -1;
   const wire = () => {
     if (tried) return;
     tried = true;
@@ -128,7 +130,18 @@ export function createChant({ base = 'music/', file = 'shrine.ogg', boost = 1.3,
       was = ph;
       const to = off || quiet ? 0 : ph === 'rise' || ph === 'live' || ph === 'finale' ? 1 : 0;
       v += (to - v) * Math.min(1, dt * (to > v ? 40 : 2.4));
-      if (gain) gain.gain.value = Math.max(0, v) * boost * master; else a.volume = Math.max(0, Math.min(1, v * master));
+      if (gain) {
+        const g = Math.max(0, v) * boost * master;
+        if (Math.abs(g - lastGain) > 1e-4) {
+          lastGain = g;
+          const c = ctx?.();
+          if (c) gain.gain.setTargetAtTime(g, c.currentTime, 0.02);
+          else gain.gain.value = g;
+        }
+      } else {
+        const av = Math.max(0, Math.min(1, v * master));
+        if (Math.abs(av - lastVol) > 1e-4) { lastVol = av; a.volume = av; }
+      }
       if (v < 0.004 && to === 0 && !a.paused) a.pause();
     },
     get state() { return { file: a.src.split('/').pop(), at: a.currentTime, volume: gain ? gain.gain.value : a.volume, wired: Boolean(gain), paused: a.paused }; },
@@ -255,10 +268,17 @@ export function createBossMusic({ base = 'music/', tracks = BOSS_TRACKS, into = 
       x = tr.x;
     }
     // (it goes round by itself, as the stream would, unless its own beginning is coming in under it: with the length not known, or no second to be had, or the second not ready when the seam comes, that is a click and never a hole or a stop)
-    tr.el.forEach((e, n) => { if (e) e.loop = !(tr.x > 0 && n === tr.cur); });
+    tr.el.forEach((e, n) => { if (!e) return; const wantLoop = !(tr.x > 0 && n === tr.cur); if (e.loop !== wantLoop) e.loop = wantLoop; });
     const cur = tr.el[tr.cur], nxt = tr.el[1 - tr.cur];
-    if (x > 0 && nxt) { nxt.volume = Math.min(1, level(tr) * Math.sin(x * Math.PI / 2)); cur.volume = Math.min(1, level(tr) * Math.cos(x * Math.PI / 2)); }
-    else { cur.volume = Math.min(1, level(tr)); if (nxt && !nxt.paused) nxt.pause(); }
+    if (x > 0 && nxt) {
+      const nv = Math.min(1, level(tr) * Math.sin(x * Math.PI / 2)), cv = Math.min(1, level(tr) * Math.cos(x * Math.PI / 2));
+      if (Math.abs(nxt.volume - nv) > 1e-4) nxt.volume = nv;
+      if (Math.abs(cur.volume - cv) > 1e-4) cur.volume = cv;
+    } else {
+      const cv = Math.min(1, level(tr));
+      if (Math.abs(cur.volume - cv) > 1e-4) cur.volume = cv;
+      if (nxt && !nxt.paused) nxt.pause();
+    }
     if (on && !waiting && cur.paused && (v > 0 || hold) && !tr.dead) play(cur, tr);
     if (on && x > 0 && nxt && nxt.paused && !waiting) play(nxt, tr);
   };

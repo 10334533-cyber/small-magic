@@ -79,12 +79,18 @@ function tips() {
 function ask() {
   return new Promise((done) => {
     const root = document.getElementById('launch');
-    const last = kept('small-magic.last', {}), SET = { sound: true, music: true, vol: 1, sfx: 0.7, mus: 0.8, behind: true, quality: 'auto', pad: 'auto', padLook: 2, padInvert: 0, rumble: true, ...kept('small-magic.settings', {}) };
-    // (how loud, as the game's own Settings have it: all of it, what is done and struck, the music; main.js)
+    const last = kept('small-magic.last', {}), SET = { sound: true, music: true, vol: 1, sfx: 0.7, mus: 0.8, behind: true, quality: 'auto', pad: 'auto', padLook: 2, padInvert: 0, rumble: true, touchLook: 2, touchScale: 1, touchOpacity: 1, touchFixed: false, ...kept('small-magic.settings', {}) };
     if (SET.music === false && kept('small-magic.settings', {}).mus === undefined) SET.mus = 0;
     SET.music = true; for (const k of ['vol', 'sfx', 'mus']) SET[k] = Math.max(0, Math.min(1, Number(SET[k]) || 0));
     SET.rumble = SET.rumble !== false;
+    SET.touchScale = Math.max(0.65, Math.min(1.4, Number(SET.touchScale) || 1));
+    SET.touchOpacity = Math.max(0.25, Math.min(1, Number(SET.touchOpacity) || 1));
+    SET.touchFixed = Boolean(SET.touchFixed);
     const pct = (v) => `${Math.round(Math.max(0, Math.min(1, v)) * 100)}%`;
+    const scaleToSlide = (v) => Math.max(0, Math.min(1, (v - 0.65) / 0.75));
+    const slideToScale = (s) => Math.round((0.65 + s * 0.75) * 20) / 20;
+    const opToSlide = (v) => Math.max(0, Math.min(1, (v - 0.25) / 0.75));
+    const slideToOp = (s) => Math.round((0.25 + s * 0.75) * 20) / 20;
     const LOOKS = ['slow', 'gentle', 'as made', 'quick', 'fast'], INVERTS = ['off', 'up / down', 'left / right', 'both'];
     const pad0 = padNow();
     let padKind = pad0 ? kindOf(pad0.id) : 'xbox', device = lastDevice() === 'pad' && pad0 ? 'pad' : 'keys', waitPadRelease = false;
@@ -141,6 +147,10 @@ function ask() {
           { do: 'view', step: true, text: 'View', value: SET.behind ? 'from behind him' : 'through his eyes' },
           { do: 'invert3', step: true, text: thumbs() ? 'Invert look (third person)' : 'Invert mouse (third person)', value: ['off', 'up / down', 'left / right', 'both'][SET.invert3 | 0] ?? 'off' },
           { do: 'invert1', step: true, text: thumbs() ? 'Invert look (first person)' : 'Invert mouse (first person)', value: ['off', 'up / down', 'left / right', 'both'][SET.invert1 | 0] ?? 'off' },
+          thumbs() && { do: 'touchlook', step: true, text: 'Touch look speed', value: LOOKS[SET.touchLook ?? 2] ?? 'as made' },
+          thumbs() && { do: 'touchsize', text: 'Touch button size', slide: scaleToSlide(SET.touchScale), value: `${Math.round(SET.touchScale * 100)}%` },
+          thumbs() && { do: 'touchop', text: 'Touch button opacity', slide: opToSlide(SET.touchOpacity), value: pct(SET.touchOpacity) },
+          thumbs() && { do: 'touchfixed', step: true, text: 'Move stick', value: SET.touchFixed ? 'fixed' : 'floating' },
           { do: 'quality', step: true, text: 'Quality', value: GRADES.includes(SET.quality) && SET.quality !== 'auto' ? SET.quality : PHONE ? 'auto (low)' : 'auto' },
           !thumbs() && { do: 'padkind', step: true, text: 'Controller shown as', value: KINDS.find(([k]) => k === SET.pad)?.[1] ?? KINDS[0][1] },
           !thumbs() && { do: 'padlook', step: true, text: 'Controller sensitivity', value: LOOKS[SET.padLook] ?? 'as made' },
@@ -194,6 +204,10 @@ function ask() {
         else if (a === 'sfx' || a === 'mus') { SET[a] = to; set(); menu.draw(); }
         else if (a === 'view') { SET.behind = !SET.behind; set(); menu.draw(); }
         else if (a === 'invert3' || a === 'invert1') { SET[a] = ((SET[a] | 0) + to + 4) % 4; set(); menu.draw(); }
+        else if (a === 'touchlook') { SET.touchLook = ((SET.touchLook ?? 2) + to + LOOKS.length) % LOOKS.length; set(); menu.draw(); }
+        else if (a === 'touchsize') { SET.touchScale = slideToScale(to); set(); menu.draw(); }
+        else if (a === 'touchop') { SET.touchOpacity = slideToOp(to); set(); menu.draw(); }
+        else if (a === 'touchfixed') { SET.touchFixed = !SET.touchFixed; set(); menu.draw(); }
         else if (a === 'quality') { SET.quality = GRADES[(Math.max(0, GRADES.indexOf(SET.quality)) + to + GRADES.length) % GRADES.length]; set(); menu.draw(); }
         else if (a === 'padkind') { SET.pad = KINDS[(Math.max(0, KINDS.findIndex(([k]) => k === SET.pad)) + to + KINDS.length) % KINDS.length][0]; set(); updateFoot(); menu.draw(); }
         else if (a === 'padlook') { SET.padLook = ((SET.padLook ?? 2) + to + LOOKS.length) % LOOKS.length; set(); menu.draw(); }

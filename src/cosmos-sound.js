@@ -12,20 +12,16 @@
 // however many fall together they are a chord and never a noise. It goes by its own way past the world's hush, through a
 // hall of its own that is made once and kept (making one in the middle of a fight stalls the sound), is pressed gently
 // so that it never clips nor starves the music, and can be let go at once.
-export function createCosmosSound({ ctx, play, thud, duck, hear, noise, O, G, F, P, chain, env, shaper, head, R = Math.random }) {
+export function createCosmosSound({ ctx, play, thud, duck, hear, noise, O, G, F, P, chain, env, shaper, head, R = Math.random, lite = false }) {
   const t = () => ctx.currentTime, RATE = ctx.sampleRate;
-  // (the scale, low to high, and the five the stars ring)
   const PENTA = [587.33, 659.25, 739.99, 880.0, 987.77, 1174.66, 1318.51, 1479.98, 1760.0];
   const LYD = [392.0, 440.0, 493.88, 554.37, 587.33, 659.25, 739.99, 783.99, 880.0, 987.77, 1108.73, 1174.66, 1318.51, 1479.98, 1567.98];
-  const hallConv = ctx.createConvolver();
-  let bus = null, hall = null, lastStar = -Infinity, pad = null, ending = null;
+  let hallConv = null, bus = null, hall = null, lastStar = -Infinity, pad = null, ending = null;
   const hallBuffer = () => {
     const n = Math.floor(RATE * 2.4), b = ctx.createBuffer(2, n, RATE);
-    // (a long even tail that grows duller as it dies, a little late in coming, no early slap: stone a long way off)
     for (let c = 0; c < 2; c++) { const d = b.getChannelData(c); let lp = 0; for (let i = 0; i < n; i++) { const s = i / RATE; lp += (0.06 + 0.5 * Math.exp(-s * 0.9)) * (R() * 2 - 1 - lp); d[i] = lp * Math.min(1, s / 0.07) * Math.exp(-s * 1.55) * Math.min(1, (n - i) / (RATE * 0.4)) * 0.3; } }
     return b;
   };
-  hallConv.buffer = hallBuffer();
   function open() {
     if (bus) return;
     bus = G(1);
@@ -33,17 +29,30 @@ export function createCosmosSound({ ctx, play, thud, duck, hear, noise, O, G, F,
     Object.assign(comp.threshold, { value: -14 }); Object.assign(comp.knee, { value: 14 }); Object.assign(comp.ratio, { value: 3.5 }); Object.assign(comp.attack, { value: 0.008 }); Object.assign(comp.release, { value: 0.3 });
     const trim = G(0.62);
     chain(bus, comp, trim, head);
-    hall = G(1); const wet = G(0.7); chain(hall, hallConv, wet, bus);
-    bus.parts = [comp, trim, wet]; bus.wet = wet;
+    hall = G(1);
+    if (lite) {
+      const wet = G(0.25), delays = [0.037, 0.061, 0.089], pans = [-0.75, 0, 0.75], extra = [];
+      for (let i = 0; i < delays.length; i++) {
+        const d = ctx.createDelay(0.25), lp = F('lowpass', 3000, 0.5), fbg = G(0.56), p = P(pans[i]);
+        d.delayTime.value = delays[i];
+        chain(hall, d, lp, p, wet);
+        chain(lp, fbg, d);
+        extra.push(d, lp, fbg, p);
+      }
+      wet.connect(bus);
+      bus.parts = [comp, trim, wet, ...extra]; bus.wet = wet;
+    } else {
+      if (!hallConv) { hallConv = ctx.createConvolver(); hallConv.buffer = hallBuffer(); }
+      const wet = G(0.7); chain(hall, hallConv, wet, bus);
+      bus.parts = [comp, trim, wet]; bus.wet = wet;
+    }
     lastStar = -Infinity;
   }
-  /** All of it let go, over so long: what was laid out for later goes with it. */
   function shut(over) {
     if (!bus) return; const b = bus, h = hall, at = t(); bus = hall = null; pad = null; ending = null;
     b.gain.cancelScheduledValues(at); b.gain.setValueAtTime(Math.max(0.0001, b.gain.value), at); b.gain.exponentialRampToValueAtTime(0.0001, at + Math.max(0.03, over));
-    // (a silent tone that ends when the fade has: its ending is the word to take everything apart)
     const o = O('sine', 20), z = G(0); chain(o, z, b); o.start(at); o.stop(at + over + 0.1);
-    o.onended = () => { try { h.disconnect(); } catch { /* gone already */ } try { hallConv.disconnect(b.wet); } catch { /* gone already */ } for (const n of [...b.parts, b, z]) { try { n.disconnect(); } catch { /* gone already */ } } };
+    o.onended = () => { try { h.disconnect(); } catch {} if (hallConv) { try { hallConv.disconnect(b.wet); } catch {} } for (const n of [...b.parts, b, z]) { try { n.disconnect(); } catch {} } };
   }
   const out = (node, wet = 0.4, dry = 0.85) => { chain(node, G(dry), bus); if (wet) chain(node, G(wet), hall); return node; };
 
@@ -115,7 +124,7 @@ export function createCosmosSound({ ctx, play, thud, duck, hear, noise, O, G, F,
     // the second: the great clouds unfurl, the rings are drawn round overhead, the dust lifts
     bloom(at) {
       open(); sweep(at, 1.2, 0.08, 500, 4200, { q: 2.2, wet: 0.9, kind: 'white', peak: 0.7 });
-      for (let i = 0; i < 9; i++) chime(at + 0.11 * i + 0.02 * R(), LYD[2 + i], 0.036 + 0.003 * i, 1.4, (R() - 0.5) * 1.5, 1);
+      for (let i = 0, cnt = lite ? 6 : 9; i < cnt; i++) chime(at + (lite ? 0.16 : 0.11) * i + 0.02 * R(), LYD[2 + i], 0.036 + 0.003 * i, 1.4, (R() - 0.5) * 1.5, 1);
       glass(at + 0.2, 587.33, 0.075, 3.4, { rise: 0.7, pan: -0.3 }); glass(at + 0.5, 880.0, 0.05, 3.2, { rise: 0.8, pan: 0.3 }); glass(at + 0.8, 1108.73, 0.032, 3, { rise: 0.9 });
     },
     // the third: each of the five lit, star by star: its own note of the five, and its octave a breath after
@@ -128,8 +137,7 @@ export function createCosmosSound({ ctx, play, thud, duck, hear, noise, O, G, F,
     constellation(at, o) {
       open(); const { pan, near } = where(o), k = 0.55 + 0.45 * near;
       if (o.stage === 'fire') {
-        // Cassiopeia's crown loosed: a harp run up through every colour of the scale, and down a little at its end
-        for (let i = 0; i < 14; i++) { const n = i < 11 ? 1 + i : 11 - (i - 11) * 2; chime(at + 0.062 * i, LYD[n], (0.05 + 0.004 * Math.min(i, 8)) * k, 1.0 + 0.05 * i, pan + (i % 2 ? 0.35 : -0.35), 0.9); }
+        for (let i = 0, cnt = lite ? 9 : 14; i < cnt; i++) { const idx = lite ? Math.round((i * 13) / 8) : i, n = idx < 11 ? 1 + idx : 11 - (idx - 11) * 2; chime(at + (lite ? 0.095 : 0.062) * i, LYD[n], (0.05 + 0.004 * Math.min(idx, 8)) * k, 1.0 + 0.05 * idx, pan + (i % 2 ? 0.35 : -0.35), 0.9); }
         glass(at, 783.99, 0.05 * k, 1.8, { rise: 0.2, pan }); return;
       }
       if (o.key === 'orion') { // (the string drawn: a note that is tightened, and the creak of it)
@@ -187,7 +195,8 @@ export function createCosmosSound({ ctx, play, thud, duck, hear, noise, O, G, F,
     // it ends: the choir let down, the glass falls away upward and out, the last of it the ninth alone
     end(at) {
       open(); fade(pad, 1.6); pad = null;
-      for (const [i, f] of [587.33, 739.99, 880.0, 1108.73, 1318.51, 1479.98, 1760.0, 2217.46].entries()) chime(at + 0.05 + 0.17 * i, f, 0.06 * (1 - i / 11), 1.6 + 0.1 * i, (i % 2 ? -0.5 : 0.5) * (i / 8), 1);
+      const notes = lite ? [587.33, 739.99, 880.0, 1108.73, 1479.98, 2217.46] : [587.33, 739.99, 880.0, 1108.73, 1318.51, 1479.98, 1760.0, 2217.46];
+      for (const [i, f] of notes.entries()) chime(at + 0.05 + (lite ? 0.23 : 0.17) * i, f, 0.06 * (1 - i / (notes.length + 3)), 1.6 + 0.1 * i, (i % 2 ? -0.5 : 0.5) * (i / notes.length), 1);
       glass(at + 0.2, 440.0, 0.08, 4.2, { rise: 0.8, pan: -0.2, wet: 1 }); glass(at + 1.1, 880.0, 0.05, 4.0, { rise: 0.9, pan: 0.2, wet: 1 });
       sweep(at, 2.2, 0.07, 3600, 500, { q: 1, wet: 0.8, peak: 0.2 }); sub(at, 49.0, 0.22, 2.4, 0.15);
       // (let the last glass ring out, then take its hall away on the sound's own clock)
