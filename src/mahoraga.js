@@ -140,8 +140,19 @@ function createShikigami({ air, world, ruin, fx, fire, scene, camera, walker, en
       warmPiece = body.piece([], { v: new THREE.Vector4(0, 1, 0, 1e4), k: { value: 0 } }, true); warmPiece.visible = false; scene.add(warmPiece);
       // (the card builds what he is drawn with away from the frames, out of sight far under the meadow; then he is
       // drawn once small before the eye, for the shadows', which are built only when drawn)
-      const shown = () => { if (phase === 'idle') { body.root.position.set(0, -500, 0); body.root.visible = false; body.wheel.visible = false; } warmFor = 3; prepared = true; resolve(body); };
-      if (compile) { body.root.position.set(0, -500, 0); body.root.visible = true; body.wheel.visible = true; Promise.resolve(compile(body.root)).then(() => compile(body.wheelPivot)).catch(() => {}).then(shown); }
+      const shown = () => {
+        if (phase === 'idle') {
+          body.root.position.set(0, -500, 0);
+          body.wheelPivot.position.set(0, -500, 0);
+          body.root.visible = false;
+          body.wheel.visible = false;
+          warmFor = 3;
+        } else {
+          prepared = true;
+        }
+        resolve(body);
+      };
+      if (compile) { body.root.position.set(0, -500, 0); body.wheelPivot.position.set(0, -500, 0); body.root.visible = true; body.wheel.visible = true; Promise.resolve(compile(body.root)).then(() => compile(body.wheelPivot)).catch(() => {}).then(shown); }
       else shown();
     };
     shape.then(made);
@@ -3985,7 +3996,28 @@ function createShikigami({ air, world, ruin, fx, fire, scene, camera, walker, en
     }
     return V(feet0.x + Math.sin(way) * AHEAD, 0, feet0.z + Math.cos(way) * AHEAD).setY(ground(feet0.x + Math.sin(way) * AHEAD, feet0.z + Math.cos(way) * AHEAD));
   }
+  function stopWarm(hide = true) {
+    warmFor = 0;
+    if (body) {
+      body.root.scale.setScalar(1);
+      if (hide) {
+        body.root.visible = false;
+        body.wheel.visible = false;
+        body.root.position.set(0, -500, 0);
+        body.wheelPivot.position.set(0, -500, 0);
+      }
+    }
+    if (warmPiece) warmPiece.visible = false;
+    if (warmRest) {
+      slab.scale.setScalar(1);
+      for (const m of [slab, halo, arc, sweep]) m.visible = false;
+      if (phase === 'idle') { rocks.visible = false; pool.visible = false; }
+      warmRest = false;
+    }
+  }
   function manifest(p, faceYaw, mode) {
+    if (warmFor > 0 || warmRest) stopWarm(false);
+    prepared = true;
     me.pos.copy(p); yaw = faceYaw; rootY = p.y; vel.set(0, 0, 0); act = null; air2 = null; order = null;
     aloft = false; dropJuggle(); spiked.who = null; going.set(0, 0, 0); wasAt.copy(p); SOFT.on = false; loom = 0; stumpY = stumpWant = 0; cutT = -1; scars.length = 0; marksOff(); stainsOff(); blinkK = 0; rush.on = false; for (const w of waves) w.on = false; ghostsOff();
     for (const f of feet) { f.at.copy(p).addScaledVector(left(V()), f.k * 0.16 * S); f.at.y = ground(f.at.x, f.at.z); f.t = 1; }
@@ -4002,6 +4034,7 @@ function createShikigami({ air, world, ruin, fx, fire, scene, camera, walker, en
 
   // ===================================================================================== the button
   function start(feet0, way, eye) {
+    if (warmFor > 0 || warmRest) stopWarm(true);
     phase = 'ritual'; held = 0; step = 0; t = 0;
     caster.copy(feet0); casterYaw.v = way;
     wild = role === 'wild';
@@ -4204,6 +4237,8 @@ function createShikigami({ air, world, ruin, fx, fire, scene, camera, walker, en
     /** The world put back: he is gone, the shadow too, at once. */
     clear() {
       me.alive = false; entities.remove(me);
+      if (warmFor > 0 || warmRest) stopWarm(true);
+      if (body) prepared = true;
       if (phase === 'idle' && !pool.visible) return;
       phase = 'idle'; t = 0; act = null; air2 = null; order = null; wardFor = 0; wardUp = false;
       me.alive = false; entities.remove(me);
@@ -4228,12 +4263,15 @@ function createShikigami({ air, world, ruin, fx, fire, scene, camera, walker, en
       if (!wild && warmFor <= 0) hud?.ally(phase === 'ally' && me.alive, clamp(lifeShown / LIFE, 0, 1), adapt.known);
       // (his shape has just come: he is drawn small before the eye for a few frames, so the card builds him then)
       // (called before that was done: it is done with, and he is his own size)
-      if (warmFor > 0 && body && phase !== 'idle') { warmFor = 0; body.root.scale.setScalar(1); if (warmPiece) warmPiece.visible = false; }
+      if (warmFor > 0 && body && phase !== 'idle') {
+        stopWarm(phase === 'ritual' || phase === 'fizzle' || ((phase === 'summon' || phase === 'rise') && step < 10));
+        prepared = true;
+      }
       if (warmFor > 0 && body && phase === 'idle') {
         warmFor--;
         body.root.visible = warmFor > 0; body.wheel.visible = warmFor > 0;
         if (warmFor > 0) { camera.getWorldDirection(tmp).multiplyScalar(6).add(camera.position); body.root.position.copy(tmp); body.root.scale.setScalar(0.004); body.wheelPivot.position.copy(tmp); body.wheel.scale.setScalar(0.004); }
-        else body.root.scale.setScalar(1);
+        else { body.root.position.set(0, -500, 0); body.wheelPivot.position.set(0, -500, 0); body.root.scale.setScalar(1); prepared = true; }
         // (and a piece of him beside, as small: the program the pieces of him are drawn with, built now)
         if (warmPiece) { warmPiece.visible = warmFor > 0; if (warmFor > 0) warmPiece.matrixWorld.makeTranslation(tmp.x, tmp.y, tmp.z).multiply(M4.makeScale(0.004, 0.004, 0.004)); }
         warmRest = true;
@@ -4281,7 +4319,7 @@ function createShikigami({ air, world, ruin, fx, fire, scene, camera, walker, en
       } else if (phase === 'fizzle') {
         poolOwn.uPower.value = Math.max(0, poolOwn.uPower.value - realDt * 1.5); poolOwn.uFeet.value *= Math.exp(-realDt * 2);
         if (windWas !== null) U.uWind.value.z = lerp(U.uWind.value.z, windWas, Math.min(1, realDt * 3));
-        if (t > 1) { phase = 'idle'; pool.visible = false; cool = 0.5; if (windWas !== null) { U.uWind.value.z = windWas; windWas = null; } }
+        if (t > 1) { phase = 'idle'; pool.visible = false; if (body) { body.root.visible = false; body.wheel.visible = false; } cool = 0.5; if (windWas !== null) { U.uWind.value.z = windWas; windWas = null; } }
       } else if (phase === 'summon') summonFrame(realDt, (o) => { wantDark = o.dark; wantHush = o.hush; wantSign = o.sign; wantLock = o.lock; wantView = o.view; worldPace = o.pace; });
       else if (phase === 'rise') riseFrame(realDt, (o) => { wantDark = o.dark; wantHush = o.hush; wantSign = o.sign; wantLock = o.lock; });
       else if (phase === 'fight' || phase === 'ally') {
