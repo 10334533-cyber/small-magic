@@ -18,20 +18,28 @@ export const BOARD_CSS = `
   #lobby #bosses .side button.w:hover { opacity: .75; }
   #lobby #bosses .side button.w.at { opacity: 1; border-bottom-color: #f1d9a4; }
   #bosses .side ol { list-style: none; margin: 0; padding: 0; }
-  #bosses .side li { display: grid; grid-template-columns: 2.4em 1.7em 1fr auto; align-items: center; gap: .7em; padding: .32em 0; font-size: 1.9vh; font-variant-numeric: tabular-nums; opacity: 0; animation: bb-in .45s cubic-bezier(.2,.7,.2,1) forwards; animation-delay: calc(var(--i) * 35ms); }
+  /* (one set of columns for every row, so all start at the same edge: the first three only larger in name and time, and
+     their places struck as gold, silver and bronze seals) */
+  #bosses .side li { display: grid; grid-template-columns: 4.4vh 4.2vh 1fr auto; align-items: center; gap: 1.4vh; padding: .55vh 0; font-size: 1.9vh; font-variant-numeric: tabular-nums; opacity: 0; animation: bb-in .45s cubic-bezier(.2,.7,.2,1) forwards; animation-delay: calc(var(--i) * 35ms); }
   @keyframes bb-in { from { opacity: 0; translate: 0 .6vh; } to { opacity: 1; translate: 0; } }
-  #bosses .side li .pos { text-align: right; opacity: .7; }
-  #bosses .side li .face { width: 1.7em; height: 1.7em; border-radius: 50%; overflow: hidden; display: grid; place-items: center; font-size: 80%; background: hsl(var(--hue) 35% 30%); color: #f6ead0; box-shadow: 0 0 0 .12vh rgba(241,217,164,.35); }
+  #bosses .side li .pos { justify-self: center; text-align: center; opacity: .7; }
+  #bosses .side li .face { justify-self: center; width: 3.2vh; height: 3.2vh; border-radius: 50%; overflow: hidden; display: grid; place-items: center; font-size: 1.5vh; background: hsl(var(--hue) 35% 30%); color: #f6ead0; box-shadow: 0 0 0 .12vh rgba(241,217,164,.35); }
   #bosses .side li .face img { width: 100%; height: 100%; object-fit: cover; }
   #bosses .side li .nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   #bosses .side li .val { color: #ffe9b8; }
-  #bosses .side li.r1 { font-size: 3.6vh; }
-  #bosses .side li.r1 .pos, #bosses .side li.r1 .val { color: #ffd88a; opacity: 1; text-shadow: 0 0 1.6vh rgba(255,190,90,.55), 0 .2vh 1vh rgba(8,4,14,.9); }
-  #bosses .side li.r2, #bosses .side li.r3 { font-size: 2.6vh; }
+  #bosses .side li.r1 .nm, #bosses .side li.r1 .val { font-size: 3.2vh; }
+  #bosses .side li.r2 .nm, #bosses .side li.r2 .val, #bosses .side li.r3 .nm, #bosses .side li.r3 .val { font-size: 2.5vh; }
+  #bosses .side li.r1 .face, #bosses .side li.r2 .face, #bosses .side li.r3 .face { width: 4.2vh; height: 4.2vh; font-size: 2vh; }
+  #bosses .side li.r1 .val { color: #ffd88a; text-shadow: 0 0 1.6vh rgba(255,190,90,.5), 0 .2vh 1vh rgba(8,4,14,.9); }
+  #bosses .side li.r1 .pos, #bosses .side li.r2 .pos, #bosses .side li.r3 .pos { display: grid; place-items: center; width: 3.6vh; height: 3.6vh; transform: rotate(45deg); border-radius: .5vh; opacity: 1; color: #1a1206; font-weight: 700; font-size: 1.8vh; text-shadow: none; box-shadow: 0 0 0 .25vh rgba(10,7,22,.85), 0 .3vh 1vh rgba(0,0,0,.5); }
+  #bosses .side li .pos b { display: block; font-weight: inherit; transform: rotate(-45deg); }
+  #bosses .side li.r1 .pos { background: radial-gradient(circle at 35% 30%, #fff6cf, #f3d58c 40%, #b8862f); box-shadow: 0 0 0 .25vh rgba(10,7,22,.85), 0 0 2.2vh rgba(243,213,140,.6); }
+  #bosses .side li.r2 .pos { background: radial-gradient(circle at 35% 30%, #ffffff, #cfd6de 45%, #7d8794); }
+  #bosses .side li.r3 .pos { background: radial-gradient(circle at 35% 30%, #ffe0c2, #d69a64 45%, #7c4a22); }
   #bosses .side li.r3 { margin-bottom: .8vh; }
   #bosses .side li.me .nm, #bosses .side li.me .val, #bosses .side li.me .pos { color: #ffd88a; opacity: 1; }
   #bosses .side li.me { background: linear-gradient(90deg, rgba(255,200,110,0), rgba(255,200,110,.14) 20%, rgba(255,200,110,.14) 80%, rgba(255,200,110,0)); }
-  #bosses .side li.gap { display: block; text-align: center; letter-spacing: .5em; opacity: .5; padding: .1em 0; }
+  #bosses .side li.gap { display: block; text-align: left; padding: 0 0 0 1.5vh; letter-spacing: .3em; opacity: .5; }
   #bosses .side .quiet { font-size: 1.8vh; opacity: .7; padding: 1vh 0; }
   #lobby #bosses .side button.sign { all: unset; cursor: pointer; margin-top: 1.6vh; font-size: 1.7vh; color: #ffe9b8; border-bottom: .15vh solid rgba(255,233,184,.5); align-self: flex-start; }
   #lobby #bosses .side button.sign::before { display: none; }`;
@@ -48,7 +56,7 @@ export function createBossBoard({ level, kept = () => NaN, hear = () => {} }) {
     // (a picture that can't be had leaves the first letter of the name, as one never given does)
     return `<span class="face" style="--hue:${h}" data-l="${esc(name.trim()[0]?.toUpperCase() ?? '?')}">${p?.picture ? `<img src="${esc(p.picture)}" alt="" onerror="this.parentNode.textContent=this.parentNode.dataset.l">` : esc(name.trim()[0]?.toUpperCase() ?? '?')}</span>`;
   };
-  const row = (e, i, mine) => `<li class="${e.rank <= 3 ? `r${e.rank}` : ''}${mine ? ' me' : ''}" style="--i:${i}"><span class="pos">${e.rank}</span>${face(e.player)}<span class="nm">${esc(e.player?.name ?? e.player?.handle ?? 'A wizard')}</span><span class="val">${timeOf(e.value)}</span></li>`;
+  const row = (e, i, mine) => `<li class="${e.rank <= 3 ? `r${e.rank}` : ''}${mine ? ' me' : ''}" style="--i:${i}"><span class="pos">${e.rank <= 3 ? `<b>${e.rank}</b>` : e.rank}</span>${face(e.player)}<span class="nm">${esc(e.player?.name ?? e.player?.handle ?? 'A wizard')}</span><span class="val">${timeOf(e.value)}</span></li>`;
   function read(key) {
     const p = patch();
     if (!p?.leaderboard || boards[key] !== undefined) return;
