@@ -696,18 +696,18 @@ const WON = { time: 4.4, ask: 7, kept: 'small-magic.boss.sun' };
 /** Where the best time at a level is kept (the hardest's is where the only one was, for it was won in that fight). */
 const keptAt = (l) => (nightBoss ? NIGHT_BOSS.kept : WON.kept) + (l === 'hard' ? '' : `.${l}`);
 /**
- * A fair win's time, to Patch (stats.json: `boss-<level>`, and its `-week` and `-day`): each keeps the quickest, for the
+ * A fair win's time, to Patch (stats.json: `boss-<level>` for Hyperion and `night-<level>` for Erebus, and its `-week` and `-day`): each keeps the quickest, for the
  * boards of today, this week and all time. Signed out, or away from Patch, it is kept on this device alone.
  */
 function keepTime(l, t) {
-  const p = window.patch, v = Math.round(t * 10) / 10;
+  const p = window.patch, v = Math.round(t * 10) / 10, B = nightBoss ? NIGHT_BOSS.id : 'boss';
   if (!p?.score || !(v > 0)) return;
-  Promise.all(['', '-week', '-day'].map((w) => p.score(`boss-${l}${w}`, v)))
+  Promise.all(['', '-week', '-day'].map((w) => p.score(`${B}-${l}${w}`, v)))
     .then(async ([best]) => {
       onTimeKept?.(WON.time + 3.5);
       // (what is written under the time, once Patch has it: a best of all yours, or your best, and where today's board
       // has this one. A board's page can be some seconds old, so the place is counted from it, leaving you out of it)
-      const day = await p.leaderboard(`boss-${l}-day`, { limit: 100 }).catch(() => null), me = await p.getPlayer().catch(() => null);
+      const day = await p.leaderboard(`${B}-${l}-day`, { limit: 100 }).catch(() => null), me = await p.getPlayer().catch(() => null);
       const ahead = (day?.entries ?? []).filter((e) => e.player?.id !== me?.id && e.value < v).length;
       if (wonIn < 0 || Math.round(wonIn * 10) / 10 !== v) return;
       wonSay = `${timeOf(v)}<small>${best >= v ? 'New best' : `Best ${timeOf(best)}`} &middot; #${ahead + 1} today</small>${ahead === 0 ? `<span class="crown">${emblem('dayCrown')}<span>Hold it till day's end to claim the crown</span></span>` : ''}`;
@@ -733,7 +733,7 @@ function boutEnds(result, by = null) {
   if (!bout.on) return;
   bout.on = false;
   const pc = (v) => Math.round(100 * Math.min(1, Math.max(0, v)));
-  track('boss_ended', { boss: nightBoss ? 'night' : 'hyperion', level, practice: bossHud.practice, result, seconds: secs(fought), boss_life_left: pc(bossHud.boss / BOSS.health), your_life_left: pc(bossHud.you / 100), killed_by: result === 'fell' ? by ?? 'unknown' : null, top_spells: topOf(bout.by) });
+  track('boss_ended', { boss: nightBoss ? 'night' : 'hyperion', level, practice: bossHud.practice, result, seconds: secs(fought), boss_life_left: pc(bossHud.boss / (nightBoss ? NIGHT_BOSS.health : BOSS.health)), your_life_left: pc(bossHud.you / 100), killed_by: result === 'fell' ? by ?? 'unknown' : null, top_spells: topOf(bout.by) });
 }
 if (bossHud) addEventListener('pagehide', () => boutEnds('left'));
 /** The boss's fight from its beginning: the meadow as it was, both whole, you where you began and he where he stood. */
@@ -978,9 +978,10 @@ function tick(dt) {
     if (bossHud.boss <= 0 && wonIn < 0) {
       wonIn = fought; let best = NaN; boutEnds('won');
       try { best = Number(localStorage.getItem(keptAt(level)) ?? NaN); } catch { /* nothing kept */ }
-      const fair = !q.has('life') && !q.has('his') && !q.has('yours') && !bossHud.practice, better = !(best > 0) || wonIn < best;
+      // (Erebus's fight has many dials on the link, for trying it: a time is fair only from a link that has none of them)
+      const fair = !q.has('life') && !q.has('his') && !q.has('yours') && !bossHud.practice && (!nightBoss || [...q.keys()].every((k) => ['sandbox', 'boss', 'level', 'q', 'nopad', 'nomusic', 'nosound', 'test'].includes(k))), better = !(best > 0) || wonIn < best;
       if (fair && better) try { localStorage.setItem(keptAt(level), wonIn.toFixed(1)); } catch { /* nowhere to keep it */ }
-      if (fair && !nightBoss) keepTime(level, wonIn);   // (the boards Patch keeps are Hyperion's: Erebus's time stays on this device for now)
+      if (fair) keepTime(level, wonIn);
       wonSay = clockOf(wonIn) + (best > 0 ? `<small>${better ? 'New best' : `Best ${clockOf(best)}`}</small>` : '');
     }
   }
@@ -1722,7 +1723,7 @@ if (!capture) {
   if (menu) bossSelect = createBossSelect({ root: lobby, bosses: BOSSES, levels: [['easy', 'Easy'], ['normal', 'Normal'], ['hard', 'Hard']], level, fight: (b, l = level) => { try { localStorage.setItem(LEVEL_KEPT, l); } catch { /* nowhere to keep it */ } track('mode_chosen', { mode: 'boss' }); location.search = `?sandbox&boss${b.id === 'night' ? '=night' : ''}&level=${l}`; }, back: () => page('main'), hear: (what) => sound?.cue('menu', { set: SET.menu, what: what === 'choose' ? 'start' : what === 'no' ? 'back' : what }) });
   lab.bossSelect = bossSelect;
   // (this release keeps no duels: the Stats page is the boss's times and badges alone)
-  if (menu) standings = createStandings({ root: lobby, duels: false, go: (what, l) => { if (what !== 'fight') return; try { localStorage.setItem(LEVEL_KEPT, l); } catch { /* nowhere to keep it */ } track('mode_chosen', { mode: 'boss' }); location.search = `?sandbox&boss&level=${l}`; }, boss: BOSS.name, levels: [['easy', 'Easy'], ['normal', 'Normal'], ['hard', 'Hard']], level, back: () => page('main'), hear: (what) => sound?.cue('menu', { set: SET.menu, what: what === 'choose' ? 'start' : what }) });
+  if (menu) standings = createStandings({ root: lobby, duels: false, go: (what, l, who) => { if (what !== 'fight') return; try { localStorage.setItem(LEVEL_KEPT, l); } catch { /* nowhere to keep it */ } track('mode_chosen', { mode: 'boss' }); location.search = `?sandbox&boss${who === NIGHT_BOSS.id ? '=night' : ''}&level=${l}`; }, boss: BOSS.name, others: [{ id: NIGHT_BOSS.id, name: NIGHT_BOSS.name }], levels: [['easy', 'Easy'], ['normal', 'Normal'], ['hard', 'Hard']], level, back: () => page('main'), hear: (what) => sound?.cue('menu', { set: SET.menu, what: what === 'choose' ? 'start' : what }) });
   lab.standings = standings; onTimeKept = (wait) => standings?.check(wait); standings?.prime();
   showDevice();
   // (what the menu shows follows what is going on with the other player)

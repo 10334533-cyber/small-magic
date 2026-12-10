@@ -2,7 +2,8 @@
 // them here, from what Patch keeps:
 //   ranks, spells and milestones   from your stats (patch.stats): a rating past a line, so many hits with a spell;
 //   crowns                         from the first place on boards that have closed: each of the last seven days'
-//                                  boards of the quickest wins over the boss, last week's, and last week's of wins.
+//                                  boards of the quickest wins over a boss, last week's, and last week's of wins.
+// A boss's boards are `<fight>-<level>` (FIGHTS: Hyperion's are `boss-`, from when he was the only one; Erebus's `night-`).
 // A closed board never changes, so each is read once and its first kept on this device. What you have won is kept on
 // this device too, with the day it was first seen: a badge stays lit (a rating can fall back under a rank's line), and
 // is shown being won once. The first time badges are counted on a device they are kept without being shown, and
@@ -13,12 +14,18 @@
 
 const dot = (x, y, r) => `M${x - r} ${y}a${r} ${r} 0 1 0 ${2 * r} 0a${r} ${r} 0 1 0 ${-2 * r} 0`;
 const CROWN = 'M-8.4 4.6L-9.6 -5.4L-4.4 -1L0 -7.8L4.4 -1L9.6 -5.4L8.4 4.6Z M-8.4 7.6H8.4';
+/** The bosses with boards, by what their boards' keys begin with. */
+export const FIGHTS = ['boss', 'night'];
+/** The second boss's name, where a badge says it. */
+const NIGHT = 'Erebus';
 /** Emblems for the plain medallion: line work and dots in a square of 28 with its middle at 0, 0. */
 export const EMBLEMS = {
   dayCrown: { line: CROWN, fill: dot(0, -11, 1.4) },
   weekCrown: { line: CROWN, fill: [-6, -4, -2, 0, 2, 4, 6].map((x) => dot(x, 11, 0.8)).join('') },
   duelCrown: { line: `${CROWN} M-11 -11L-6.6 -6.6 M11 -11L6.6 -6.6`, fill: dot(-11.4, -11.4, 1.2) + dot(11.4, -11.4, 1.2) },
   staves: { line: 'M-8.6 8.6L8.6 -8.6 M8.6 8.6L-8.6 -8.6 M-10.4 6.8L-6.8 10.4 M10.4 6.8L6.8 10.4', fill: dot(9.6, -9.6, 1.7) + dot(-9.6, -9.6, 1.7) },
+  // (Erebus's: his moon, waning, and a star beside it)
+  moon: { line: 'M3.4 -9.9A10.4 10.4 0 1 0 3.4 9.9A8 8 0 1 1 3.4 -9.9Z', fill: dot(8.6, -1.2, 1.5) },
 };
 /** An emblem as a little drawing of its own (a crown beside a name, under a time). */
 export const emblem = (k, { cls = '', width = 1.3, label = '' } = {}) => `<svg class="${cls}" viewBox="-14 -14 28 28" ${label ? `role="img" aria-label="${label}"` : 'aria-hidden="true"'}><path d="${EMBLEMS[k].line}" fill="none" stroke="#f4dca6" stroke-width="${width}" stroke-linejoin="round" stroke-linecap="round"/><path d="${EMBLEMS[k].fill}" fill="#f4dca6"/></svg>`;
@@ -49,22 +56,30 @@ const DAY = 864e5, LOOK = 7;
 let duels = true;
 export const withoutDuels = () => { duels = false; };
 
+/** Erebus's firsts, as Hyperion's are. */
+const NIGHTS = { name: NIGHT, note: 'firsts', badges: [
+  { key: 'nightchaser', name: 'Nightchaser', rule: `Beat ${NIGHT} on Easy.`, num: 'I', have: (v) => v['night-easy'] != null },
+  { key: 'nightfeller', name: 'Nightfeller', rule: `Beat ${NIGHT} on Normal.`, num: 'II', have: (v) => v['night-normal'] != null },
+  { key: 'nightbreaker', name: 'Nightbreaker', rule: `Beat ${NIGHT} on Hard.`, emblem: 'moon', have: (v) => v['night-hard'] != null },
+] };
+
 export function badgesOf(boss) {
   if (!duels) return [
     { name: 'Crowns', note: 'first when the day or week ends', badges: [
-      { key: 'day-crown', name: 'Daily Crown', rule: `Fastest over ${boss}, on a day.`, emblem: 'dayCrown', crown: 'day' },
-      { key: 'week-crown', name: 'Weekly Crown', rule: `Fastest over ${boss}, in a week.`, emblem: 'weekCrown', crown: 'week' },
+      { key: 'day-crown', name: 'Daily Crown', rule: 'Fastest over a boss, on a day.', emblem: 'dayCrown', crown: 'day' },
+      { key: 'week-crown', name: 'Weekly Crown', rule: 'Fastest over a boss, in a week.', emblem: 'weekCrown', crown: 'week' },
     ] },
     { name: boss, note: 'firsts', badges: [
       { key: 'sunchaser', name: 'Sunchaser', rule: `Beat ${boss} on Easy.`, num: 'I', have: (v) => v['boss-easy'] != null },
       { key: 'sunfeller', name: 'Sunfeller', rule: `Beat ${boss} on Normal.`, num: 'II', have: (v) => v['boss-normal'] != null },
       { key: 'sunbreaker', name: 'Sunbreaker', rule: `Beat ${boss} on Hard.`, art: '11', have: (v) => v['boss-hard'] != null },
     ] },
+    NIGHTS,
   ];
   return [
     { name: 'Crowns', note: 'first when the day or week ends', badges: [
-      { key: 'day-crown', name: 'Daily Crown', rule: `Fastest over ${boss}, on a day.`, emblem: 'dayCrown', crown: 'day' },
-      { key: 'week-crown', name: 'Weekly Crown', rule: `Fastest over ${boss}, in a week.`, emblem: 'weekCrown', crown: 'week' },
+      { key: 'day-crown', name: 'Daily Crown', rule: 'Fastest over a boss, on a day.', emblem: 'dayCrown', crown: 'day' },
+      { key: 'week-crown', name: 'Weekly Crown', rule: 'Fastest over a boss, in a week.', emblem: 'weekCrown', crown: 'week' },
       { key: 'duel-crown', name: 'Duel Crown', rule: 'Most duels won in a week.', emblem: 'duelCrown', crown: 'duel' },
     ] },
     { name: 'Ranks', note: 'the highest your rating has reached', badges: [
@@ -82,6 +97,7 @@ export function badgesOf(boss) {
       { key: 'duelist', name: 'Duelist', rule: '50 duels won.', emblem: 'staves', stat: 'wins', need: 50 },
       { key: 'evil-eye', name: 'Evil Eye', rule: '300 Gaze hits.', art: 'gaze', stat: 'gaze-hits', need: 300 },
     ] },
+    NIGHTS,
   ];
 }
 
@@ -102,15 +118,17 @@ const keep = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } cat
 const CROWNS_AT = 'small-magic.crowns', WON_AT = (id) => `small-magic.badges.${id}`, UNSEEN_AT = (id) => `small-magic.unseen.${id}`;
 
 /**
- * Who was first on the boards that have closed: `{ days: { '2026-12-05': { easy: id, ... } }, week: { easy, ..., duel } }`
- * for the last seven days and last week. Read from Patch once each, as a guest (one copy for everyone), and kept.
+ * Who was first on the boards that have closed: `{ days: { '2026-12-05': { easy: id, ..., 'night-easy': id, ... } }, week: { easy, ..., duel } }`
+ * for the last seven days and last week (Hyperion's by the level alone, as they were kept before there was another boss). Read from Patch once each, as a guest (one copy for everyone), and kept.
  */
 export async function crownsOf(levels, now = Date.now()) {
   const p = window.patch;
   const kept = read(CROWNS_AT, {}), days = Array.from({ length: LOOK }, (_, i) => dayAt(now - (i + 1) * DAY)), week = weekAt(now - LOOK * DAY);
   const first = (key, period) => p.leaderboard(key, { period, limit: 1 }).then((b) => b?.entries?.[0]?.player?.id ?? null);
-  const want = [...days.map((d) => [d, levels.map((l) => [l, `boss-${l}-day`])]), [week, [...levels.map((l) => [l, `boss-${l}-week`]), ['duel', 'wins-week']]]];
-  await Promise.all(want.filter(([period]) => !kept[period]).map(async ([period, keys]) => {
+  const boards = (w) => FIGHTS.flatMap((f) => levels.map((l) => [f === 'boss' ? l : `${f}-${l}`, `${f}-${l}-${w}`]));
+  const want = [...days.map((d) => [d, boards('day')]), [week, [...boards('week'), ['duel', 'wins-week']]]];
+  // (a period kept before a boss had boards is read again once, for his)
+  await Promise.all(want.filter(([period, keys]) => !kept[period] || keys.some(([k]) => !(k in kept[period]))).map(async ([period, keys]) => {
     try { kept[period] = Object.fromEntries(await Promise.all(keys.map(async ([k, key]) => [k, await first(key, period)]))); } catch { /* read again next time */ }
   }));
   const held = Object.fromEntries([...days, week].filter((k) => kept[k]).map((k) => [k, kept[k]]));
