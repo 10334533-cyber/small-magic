@@ -1,7 +1,8 @@
-// The title's Stats page: you, and the boards, as Patch keeps them. A page of the title's menu that draws itself
-// (menu.js `own`), laid like the boss fights' page: in the middle of the view over the darkened meadow.
+// Your profile, opened by your picture at the top right of the title: you, as Patch keeps you. A page of the title's
+// menu that draws itself (menu.js `own`), laid like the boss fights' page: in the middle of the view over the darkened
+// meadow. The boss's boards are on the boss fights page (boss-board.js).
 //
-// Five tabs along the top:
+// Two tabs along the top (the board tabs below them are kept, unshown, for the day a board comes back here):
 //   You       your rating and where it stands, the badges you have won, your record in duels, your best time against
 //             the boss at each level (and where it stands), and your throws with each spell: how many landed, and what
 //             they took;
@@ -151,7 +152,8 @@ export function createStandings({ root, boss, levels, level, back, go = () => {}
   el.innerHTML = `<style>${CSS}</style><div class="head">Profile</div><div class="rowc tabs"></div><div class="opts"></div><div class="view"></div>`;
   root.appendChild(el);
   const $ = (s) => el.querySelector(s);
-  const TABS = [['you', 'You'], ['badges', 'Badges'], ['rating', 'Ranked'], ['wins', 'Wins'], ['boss', boss]];
+  // (the boards themselves are on the boss fights page; here, you)
+  const TABS = [['you', 'You'], ['badges', 'Badges']];
   const state = { tab: 'you', when: { wins: 'all', boss: 'day' }, level: levels.some(([l]) => l === level) ? level : levels[0][0], lit: 0, shown: false };
   const data = { player: undefined, mine: null, boards: {}, reading: null, crowns: null, tiers: null, wait: 0.4 };
   const lvls = levels.map(([l]) => l);
@@ -275,7 +277,7 @@ export function createStandings({ root, boss, levels, level, back, go = () => {}
     el,
     get shown() { return state.shown; },
     /** Shows it; `tab` opens it on one. */
-    show(tab) { if (tab) state.tab = tab; if (state.shown) return; state.shown = true; state.lit = 0; read(); draw(); void el.offsetWidth; el.classList.add('on'); },
+    show(tab) { if (TABS.some(([t]) => t === tab)) state.tab = tab; if (state.shown) return; state.shown = true; state.lit = 0; read(); draw(); void el.offsetWidth; el.classList.add('on'); },
     hide() { if (!state.shown) return; state.shown = false; el.classList.remove('on'); },
     /** What Patch keeps has changed (a match was kept, a time was posted): read again when next shown. */
     stale() { data.reading = null; data.boards = {}; data.tiers = null; if (state.shown) { read(); drawView(); } },
