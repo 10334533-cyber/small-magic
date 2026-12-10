@@ -42,6 +42,8 @@ function readSaved(today) {
       milestones: {},
       sessionsToday: 1,
       entryKey: '',
+      signedSec: 0,
+      converted: false,
     };
   }
   const sameDay = raw.day === today;
@@ -56,6 +58,8 @@ function readSaved(today) {
     milestones: sameDay && raw.milestones && typeof raw.milestones === 'object' ? { ...raw.milestones } : {},
     sessionsToday: sameDay ? Math.max(0, Number(raw.sessionsToday) || 0) + 1 : 1,
     entryKey: sameDay && typeof raw.entryKey === 'string' ? raw.entryKey : '',
+    signedSec: sameDay ? Math.max(0, Number(raw.signedSec) || 0) : 0,
+    converted: sameDay ? Boolean(raw.converted) : false,
   };
 }
 
@@ -102,6 +106,9 @@ function createNoopTelemetry() {
     rematch() {},
     quitFight() {},
     signInClick() {},
+    signInResult() {},
+    runtimeError() {},
+    onMilestone() { return () => {}; },
     cast() {},
     selectSpell() {},
     bookOpen() {},
@@ -174,6 +181,15 @@ function createTelemetry() {
   let fpsSum = 0;
   let fpsSamples = 0;
   let trackedEvents = 0;
+  let chosenAt = 0;
+  const signInLog = [];
+  let errorCount = 0;
+  const hearers = new Set();
+  const emit = (key) => {
+    for (const fn of hearers) {
+      try { fn(key); } catch {}
+    }
+  };
 
   const track = (name, props) => {
     if (trackedEvents >= 180) return;
@@ -199,7 +215,7 @@ function createTelemetry() {
 
   const activeRoom = () => sharedRoom || soloRoom;
 
-  const flush = (urgent = false, final = false) => {
+  const flush = (urgent = false, final = false, bye = false) => {
     const today = utcDay();
     if (state.day !== today) {
       state.day = today;
@@ -210,6 +226,8 @@ function createTelemetry() {
       state.milestones = {};
       state.sessionsToday = 1;
       state.entryKey = '';
+      state.signedSec = 0;
+      state.converted = false;
       dActive = 0;
       dVisible = 0;
     }
@@ -228,8 +246,10 @@ function createTelemetry() {
       entry: state.entryKey,
       returning: state.returning,
       si: signedIn,
+      cv: Boolean(state.converted),
       u: Boolean(urgent),
       final: Boolean(final),
+      bye: Boolean(bye),
       ev: pendingEvents.splice(0, 20),
     };
     try {
@@ -301,7 +321,7 @@ function createTelemetry() {
       lastInputAt = performance.now();
     }
   });
-  addEventListener('pagehide', () => flush(true, true));
+  addEventListener('pagehide', () => flush(true, true, true));
 
   setInterval(() => {
     if (document.visibilityState !== 'visible') return;
@@ -312,12 +332,15 @@ function createTelemetry() {
     if (engaged) {
       state.activeSec += 1;
       dActive += 1;
+      if (signedIn) state.signedSec += 1;
     }
     let hitMilestone = false;
+    const heard = [];
     for (const [sec, key] of TIME_MARKS) {
       if (state.activeSec >= sec && !state.milestones[key]) {
         state.milestones[key] = true;
         hitMilestone = true;
+        heard.push(key);
         if (key === 'm1' || key === 'm3' || key === 'm5') {
           const evName = key === 'm5' ? 'counted_play_5m' : `stay_${key === 'm1' ? '1m' : '3m'}`;
           track(evName, {
@@ -335,6 +358,13 @@ function createTelemetry() {
       state.milestones.vis5m = true;
       hitMilestone = true;
     }
+    if (state.signedSec >= 300 && !state.milestones.s5m) {
+      state.milestones.s5m = true;
+      hitMilestone = true;
+      heard.push('s5m');
+      track('counted_play_signed', { mode: curMode || 'dummy', boss: curBoss || 'none', map: curMap || 'meadow' });
+    }
+    for (const key of heard) emit(key);
     saveCounter += 1;
     if (hitMilestone) {
       flush(true, false);
@@ -365,7 +395,7 @@ function createTelemetry() {
     curDevice = dev;
     curLang = lang;
     state.entryKey = makeEntry(mode, boss, map);
-    queueEvent({ t: 'enter', entry: state.entryKey, mode, map, device: dev, lang });
+    queueEvent({ t: 'enter', entry: state.entryKey, mode, map, device: dev, lang, quick: Boolean(opts.quick) });
     track('session_enter', {
       mode,
       boss: boss || 'none',
@@ -392,19 +422,20 @@ function createTelemetry() {
       if (name === 'loading') ensureEnter(info);
       else persist();
     },
-    choose({ mode, boss, map, device }) {
+    choose({ mode, boss, map, device, quick }) {
+      chosenAt = performance.now();
       curMode = mode || 'dummy';
       curBoss = boss || '';
       curMap = map || 'meadow';
       if (device) curDevice = device;
       stage = 'loading';
       stageAt = performance.now();
-      ensureEnter({ mode: curMode, boss: curBoss, map: curMap, device: curDevice });
+      ensureEnter({ mode: curMode, boss: curBoss, map: curMap, device: curDevice, quick: Boolean(quick) });
     },
     worldReady({ loadMs, grade, phone, mode, boss, map }) {
       if (readySent) return;
       readySent = true;
-      loadMsVal = Math.max(0, Math.round(loadMs || 0));
+      loadMsVal = Math.max(0, Math.round(chosenAt ? performance.now() - chosenAt : loadMs || 0));
       if (grade) curGrade = grade;
       if (mode) curMode = mode;
       if (boss !== undefined) curBoss = boss || '';
@@ -477,6 +508,28 @@ function createTelemetry() {
       queueEvent({ t: 'signInClick', where: w });
       track('signin_clicked', { where: w });
       flush(true, false);
+    },
+    signInResult(where = 'menu', ok = false) {
+      const w = String(where || 'menu').slice(0, 24);
+      if (ok) {
+        state.converted = true;
+        signedIn = true;
+      }
+      if (signInLog.length < 20) signInLog.push({ where: w, ok: Boolean(ok) });
+      queueEvent({ t: 'signInResult', where: w, ok: Boolean(ok) });
+      track('signin_result', { where: w, ok: Boolean(ok) });
+      flush(true, false);
+    },
+    runtimeError(why = 'error') {
+      errorCount += 1;
+      if (errorCount > 3) return;
+      queueEvent({ t: 'runtimeError', why: String(why).slice(0, 24), first: errorCount === 1 });
+      if (errorCount === 1) track('runtime_error', { why: String(why).slice(0, 40), stage });
+    },
+    onMilestone(fn) {
+      if (typeof fn !== 'function') return () => {};
+      hearers.add(fn);
+      return () => hearers.delete(fn);
     },
     cast(spellKey) {
       if (!spellKey) return;
@@ -553,7 +606,10 @@ function createTelemetry() {
         entryKey: state.entryKey,
         activeSec: state.activeSec,
         visibleSec: state.visibleSec,
-        countedToday: state.activeSec >= 300,
+        signedSec: state.signedSec,
+        countedToday: state.signedSec >= 300,
+        runtimeErrors: errorCount,
+        signIns: signInLog.slice(),
         milestones: { ...state.milestones },
         fights: fightsLog.slice(),
         spells: {

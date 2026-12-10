@@ -50,7 +50,11 @@ const SIGNIN_LABELS = {
   spell_briar: 'Spell Lock: Brother Ansel',
   spell_carmilla: 'Spell Lock: Carmilla',
   after_win: 'Post-Victory Prompt',
+  after_win_next: 'Post-Victory: Next Boss',
   after_loss: 'Post-Defeat Prompt',
+  nudge_tap: 'In-Game Nudge (tap)',
+  nudge_pause: 'In-Game Nudge (pause menu)',
+  pause: 'Pause Menu',
   menu: 'Menu / Other',
 };
 
@@ -186,7 +190,14 @@ function emptyTotals() {
     spells: { casts: {}, selects: {}, bookOpens: 0, barEdits: 0 },
     signInClicks: 0,
     signInWhere: {},
+    signInOk: {},
+    signInFail: {},
+    conversions: 0,
+    convertedCounted: 0,
+    quickStarts: 0,
     tech: {
+      runtimeErrors: 0,
+      errorSessions: 0,
       devices: { keys: 0, touch: 0, pad: 0 },
       grades: { low: 0, medium: 0, high: 0 },
       downgrades: 0,
@@ -222,6 +233,13 @@ function aggregateDays(dayDocs) {
     t.spells.barEdits += Number(d.spells?.barEdits) || 0;
     t.signInClicks += Number(d.signInClicks) || 0;
     mergeCounts(t.signInWhere, d.signInWhere);
+    mergeCounts(t.signInOk, d.signInOk);
+    mergeCounts(t.signInFail, d.signInFail);
+    t.conversions += Number(d.conversions) || 0;
+    t.convertedCounted += Number(d.convertedCounted) || 0;
+    t.quickStarts += Number(d.quickStarts) || 0;
+    t.tech.runtimeErrors += Number(d.tech?.runtimeErrors) || 0;
+    t.tech.errorSessions += Number(d.tech?.errorSessions) || 0;
     mergeCounts(t.tech.devices, d.tech?.devices);
     mergeCounts(t.tech.grades, d.tech?.grades);
     t.tech.downgrades += Number(d.tech?.downgrades) || 0;
@@ -459,6 +477,8 @@ function buildHtml(report) {
   ];
   const churnMax = Math.max(1, ...churnEntries.map(([k]) => totals.churn[k] || 0));
 
+  const signInOkTotal = Object.values(totals.signInOk || {}).reduce((a, v) => a + (Number(v) || 0), 0);
+  const signInFailTotal = Object.values(totals.signInFail || {}).reduce((a, v) => a + (Number(v) || 0), 0);
   const signInRows = Object.entries(totals.signInWhere || {})
     .sort((a, b) => b[1] - a[1]);
   const signInTotal = Math.max(1, signInRows.reduce((acc, x) => acc + x[1], 0));
@@ -672,8 +692,10 @@ function buildHtml(report) {
       ${signInRows.length ? signInRows.map(([k, v]) => {
         const w = Math.round((v / signInMax) * 100);
         const share = pctOf(v, signInTotal);
-        return `<div class="mini-bar"><span title="${esc(k)}">${esc(SIGNIN_LABELS[k] || k)}</span><div class="mini-track"><div class="mini-fill green" style="width:${w}%"></div></div><span style="text-align:right" class="mono">${v} (${share}%)</span></div>`;
+        const ok = Number(totals.signInOk?.[k]) || 0;
+        return `<div class="mini-bar"><span title="${esc(k)}">${esc(SIGNIN_LABELS[k] || k)}</span><div class="mini-track"><div class="mini-fill green" style="width:${w}%"></div></div><span style="text-align:right" class="mono">${v} (${share}%) &middot; ${ok} ok</span></div>`;
       }).join('') : '<div class="kpi-sub">No sign-in prompt clicks recorded yet.</div>'}
+      <div class="kpi-sub">Sign-in success: ${signInOkTotal} ok / ${signInFailTotal} not (${pctOf(signInOkTotal, signInOkTotal + signInFailTotal)}%) &middot; in-session conversions ${totals.conversions} &middot; converted players reaching 5 signed minutes ${totals.convertedCounted} &middot; Play now starts ${totals.quickStarts}</div>
     </div>
   </div>
 
@@ -765,7 +787,7 @@ function buildHtml(report) {
   </div>
 
   <div class="card">
-    <div class="hd"><div class="title">Technical Health, Devices, Maps &amp; Languages</div><span class="lbl">Downgrades: ${totals.tech.downgrades} · Load Fails: ${totals.tech.loadMs.failed}</span></div>
+    <div class="hd"><div class="title">Technical Health, Devices, Maps &amp; Languages</div><span class="lbl">Downgrades: ${totals.tech.downgrades} · Load Fails: ${totals.tech.loadMs.failed} · Runtime errors: ${totals.tech.runtimeErrors} in ${totals.tech.errorSessions} sessions</span></div>
     <div class="kv">
       <span>Devices: <b>Keys ${totals.tech.devices.keys}</b> · Touch ${totals.tech.devices.touch} · Pad ${totals.tech.devices.pad}</span>
       <span>Maps: <b>Meadow ${totals.maps.meadow}</b> · Vale ${totals.maps.vale} · Shibuya ${totals.maps.shibuya}</span>
@@ -867,6 +889,7 @@ console.log(`=== Grimoire Showdown Telemetry (${project}, ${sandbox ? 'SANDBOX' 
 console.log(`Patch stats: ${projectStats?.stats?.plays ?? 0} plays, ${projectStats?.stats?.views ?? 0} views, ${projectStats?.stats?.likes ?? 0} likes, ${projectStats?.stats?.remixes ?? 0} remixes (v${projectStats?.latest_release?.version ?? '?'}, ${fund.sourceVisibility})`);
 console.log(`Builders Fund (5m+/day signed-in): ${fund.countedPlays} counted plays | $${fund.earnedUsd} tier ($${fund.impliedAccruedUsd} implied) | pace ${fund.dailyPace}/d | Step 1 ETA ${fmtEta(fund.daysToStep1)} | Step 2 ETA ${fmtEta(fund.daysToStep2)}`);
 console.log(`Guest 5m+ plays: ${fund.guest5m} (${fund.unpaidSharePct}% unpaid) | Sign-in clicks: ${meta?.signInClicks ?? totals.signInClicks} (${topSignIn || 'none'}) | Visible 5m+ signed: ${meta?.visibleCountedPlays ?? totals.funnel.signed.vis5m} | Days: ${dayDocs.length} (${rawKeys} shared keys)`);
+console.log(`Sign-in results: ${Object.values(totals.signInOk || {}).reduce((a, v) => a + v, 0)} ok / ${Object.values(totals.signInFail || {}).reduce((a, v) => a + v, 0)} not | conversions ${totals.conversions} | converted to 5 signed min ${totals.convertedCounted} | Play now ${totals.quickStarts} | runtime errors ${totals.tech.runtimeErrors} in ${totals.tech.errorSessions} sessions`);
 console.log(`Funnel (signed / guest): ${FUNNEL_STEPS.map(([k, l]) => `${l}=${totals.funnel.signed[k]}/${totals.funnel.guest[k]}`).join(' | ')}`);
 console.log(`Leaderboards: ${leaderboards.map((b) => `${b.bossKey}:${b.totalWinners}(med ${fmtClock(b.medianTimeSec)})`).join('  ')}`);
 console.log(`Wrote JSON: ${jsonPath}`);

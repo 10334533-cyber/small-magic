@@ -4,7 +4,32 @@ const DISABLED_FLAGS = ['capture', 'patch-test', 'nopad', 'shot', 'nosound', 'no
 const FREE_BOSSES = new Set(['mahoraga']);
 const LOCKED_BOSSES = new Set(['lize', 'king', 'briar', 'carmilla']);
 const UNLOCK_KEY = 'grimoire.unlock';
+const PENDING_KEY = 'grimoire.signin';
+const STREAK_KEY = 'grimoire.streak';
 const SAVE_KEY = 'progress';
+const DAY_BOSSES = ['mahoraga', 'lize', 'king', 'briar', 'carmilla'];
+
+const utcDay = (offset = 0) => new Date(Date.now() + offset * 86400000).toISOString().slice(0, 10);
+
+function cleanStreak(v) {
+  const last = typeof v?.last === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v.last) ? v.last : '';
+  const n = Math.max(0, Math.min(10000, Math.round(Number(v?.n) || 0)));
+  const best = Math.max(n, Math.min(10000, Math.round(Number(v?.best) || 0)));
+  return last && n ? { last, n, best } : null;
+}
+
+function laterStreak(a, b) {
+  const x = cleanStreak(a), y = cleanStreak(b);
+  if (!x) return y;
+  if (!y) return x;
+  if (x.last !== y.last) return x.last > y.last ? { ...x, best: Math.max(x.best, y.best) } : { ...y, best: Math.max(x.best, y.best) };
+  return { last: x.last, n: Math.max(x.n, y.n), best: Math.max(x.best, y.best) };
+}
+
+export function dayBoss(day = utcDay()) {
+  const n = Math.floor(Date.parse(`${day}T00:00:00Z`) / 86400000);
+  return DAY_BOSSES[((n % DAY_BOSSES.length) + DAY_BOSSES.length) % DAY_BOSSES.length];
+}
 
 function readJson(key, fallback) {
   try {
@@ -31,6 +56,7 @@ function readLocalProgress() {
     mahoraga: readJson('small-magic.mahoraga', {}),
     bests: readJson('grimoire.bests', {}),
     bar,
+    streak: cleanStreak(readJson(STREAK_KEY, null)),
   };
 }
 
@@ -88,6 +114,8 @@ function createAccount() {
       const tamed = Boolean(loc.mahoraga?.tamed || cloud?.mahoraga?.tamed);
       const mergedBests = mergeBests(loc.bests, cloud?.bests);
       const mergedBar = Array.isArray(loc.bar) && loc.bar.length ? loc.bar : (Array.isArray(cloud?.bar) && cloud.bar.length ? cloud.bar : null);
+      const mergedStreak = laterStreak(loc.streak, cloud?.streak);
+      if (mergedStreak && JSON.stringify(mergedStreak) !== JSON.stringify(loc.streak)) writeJson(STREAK_KEY, mergedStreak);
 
       if (tamed && !loc.mahoraga?.tamed) {
         writeJson('small-magic.mahoraga', { tamed: true, ritual: false });
@@ -101,7 +129,8 @@ function createAccount() {
 
       const needPush = (tamed && !cloud?.mahoraga?.tamed)
         || bestsDiffer(mergedBests, cloud?.bests || {})
-        || (!Array.isArray(cloud?.bar) && Array.isArray(mergedBar));
+        || (!Array.isArray(cloud?.bar) && Array.isArray(mergedBar))
+        || JSON.stringify(cleanStreak(cloud?.streak)) !== JSON.stringify(mergedStreak);
       if (needPush) {
         const nextDoc = {
           v: 1,
@@ -115,6 +144,7 @@ function createAccount() {
           mahoraga: (tamed || prev?.mahoraga?.tamed) ? { tamed: true, ritual: false } : (prev?.mahoraga ?? {}),
           bests: mergeBests(mergedBests, prev?.bests),
           bar: mergedBar ?? prev?.bar ?? null,
+          streak: laterStreak(mergedStreak, prev?.streak),
           updatedAt: Date.now(),
         })).catch(() => null);
         if (!cloud) writeJson('small-magic.mahoraga', nextDoc.mahoraga);
@@ -138,10 +168,31 @@ function createAccount() {
       }
       checked = true;
       if (player?.id) await syncCloud();
+      settlePending();
       notify();
     })();
     return initPromise;
   };
+
+  function settlePending() {
+    const pend = readJson(PENDING_KEY, null);
+    if (!pend) return;
+    try { localStorage.removeItem(PENDING_KEY); } catch {}
+    if (Date.now() - (Number(pend.at) || 0) > 600000) return;
+    telemetry.signInResult(String(pend.where || 'menu'), Boolean(player?.id));
+  }
+
+  function markPlayed() {
+    if (!player?.id) return;
+    const today = utcDay();
+    const cur = cleanStreak(readJson(STREAK_KEY, null));
+    if (cur?.last === today) return;
+    const n = cur?.last === utcDay(-1) ? cur.n + 1 : 1;
+    writeJson(STREAK_KEY, { last: today, n, best: Math.max(n, cur?.best || 0) });
+    api.saveProgress();
+    notify();
+  }
+  telemetry.onMilestone((key) => { if (key === 's5m') markPlayed(); });
 
   if (patchNow()) {
     init();
@@ -154,7 +205,10 @@ function createAccount() {
         player = null;
       }
       checked = true;
-      if (player?.id) await syncCloud();
+      if (player?.id) {
+        await syncCloud();
+        settlePending();
+      }
       notify();
     });
   } else {
@@ -166,6 +220,15 @@ function createAccount() {
     get signedIn() { return Boolean(player?.id); },
     get isGuest() { return Boolean(patchNow()) && checked && !player?.id; },
     get player() { return player; },
+    dayBoss,
+    get streak() {
+      const cur = cleanStreak(readJson(STREAK_KEY, null));
+      if (!cur || (cur.last !== utcDay() && cur.last !== utcDay(-1))) return 0;
+      return cur.n;
+    },
+    get playedToday() {
+      return cleanStreak(readJson(STREAK_KEY, null))?.last === utcDay();
+    },
     bossLocked(key) {
       return Boolean(key) && LOCKED_BOSSES.has(key) && api.isGuest && !FREE_BOSSES.has(key);
     },
@@ -188,6 +251,7 @@ function createAccount() {
           mahoraga: (tamed || prev?.mahoraga?.tamed) ? { tamed: true, ritual: false } : (prev?.mahoraga ?? {}),
           bests: mergeBests(loc.bests, prev?.bests),
           bar: Array.isArray(loc.bar) && loc.bar.length ? loc.bar : (prev?.bar ?? null),
+          streak: laterStreak(loc.streak, prev?.streak),
           updatedAt: Date.now(),
         })).catch(() => {});
       }, 1500);
@@ -196,6 +260,7 @@ function createAccount() {
       telemetry.signInClick(where);
       const p = patchNow();
       if (!p) return false;
+      writeJson(PENDING_KEY, { where, at: Date.now() });
       if (intent && typeof intent === 'object') {
         writeJson(UNLOCK_KEY, {
           mode: intent.mode || 'boss',
@@ -216,12 +281,20 @@ function createAccount() {
         nextPlayer = null;
       }
       if (nextPlayer?.id) {
+        try { localStorage.removeItem(PENDING_KEY); } catch {}
+        telemetry.signInResult(where, true);
         player = nextPlayer;
         checked = true;
         await syncCloud();
         notify();
         return true;
       }
+      setTimeout(() => {
+        const pend = readJson(PENDING_KEY, null);
+        if (!pend || Number(pend.at) > Date.now()) return;
+        try { localStorage.removeItem(PENDING_KEY); } catch {}
+        telemetry.signInResult(where, Boolean(player?.id));
+      }, 2500);
       notify();
       return false;
     },

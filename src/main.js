@@ -84,7 +84,7 @@ import { COFFEE, CREDITS, NAME, coffeePage, copyLink, followPage } from './about
 import { createBoards, boardPage, wonText as wonSaid } from './boards.js';
 import { createPerf } from './perf.js';
 import { telemetry } from './telemetry.js';
-import { account } from './account.js';
+import { account, dayBoss } from './account.js';
 import release from '../patch.json';
 
 const q = new URLSearchParams(location.search);
@@ -135,7 +135,7 @@ const say = (text) => { told = Math.min(0.95, told + 0.1); if (loading) loading.
 const turn = () => new Promise((resolve) => setTimeout(resolve, 0));
 // If making the game fails, they are told so, and are not left looking at a circle that will never close.
 let ready = false;
-const failed = (e) => { telemetry.loadFailed('error'); if (ready || !loading?.isConnected) return; loading.textContent = 'Could not start: reload the page'; loading.classList.add('failed'); console.error('loading failed:', e?.reason ?? e?.error ?? e?.message ?? e); };
+const failed = (e) => { if (ready || !loading?.isConnected) { telemetry.runtimeError(e?.type === 'unhandledrejection' ? 'rejection' : 'error'); return; } telemetry.loadFailed('error'); loading.textContent = 'Could not start: reload the page'; loading.classList.add('failed'); console.error('loading failed:', e?.reason ?? e?.error ?? e?.message ?? e); };
 addEventListener('error', failed);
 addEventListener('unhandledrejection', failed);
 
@@ -287,6 +287,42 @@ function sayGrade(now) {
     requestAnimationFrame(() => gradeNote.el.classList.add('on'));
   } else if (now - gradeNote.at > gradeNote.lasts + 1200) { gradeNote.el.hidden = true; if (gradeNote.again) gradeNote.at = 0; else gradeNote.done = true; }
   else if (now - gradeNote.at > gradeNote.lasts) gradeNote.el.classList.remove('on');
+}
+const NUDGE_AT = 150, NUDGE_LATE = 270, NUDGE_LASTS = 11000, NUDGE_PER_DAY = 2;
+const nudge = { el: null, play: 0, last: 0, at: 0, shown: false, done: false };
+function nudgeAllowed() {
+  try {
+    const kept = JSON.parse(localStorage.getItem('grimoire.nudge') ?? 'null');
+    return !(kept && kept.day === new Date().toISOString().slice(0, 10) && kept.n >= NUDGE_PER_DAY);
+  } catch { return true; }
+}
+function nudgeCount() {
+  try {
+    const day = new Date().toISOString().slice(0, 10), kept = JSON.parse(localStorage.getItem('grimoire.nudge') ?? 'null');
+    localStorage.setItem('grimoire.nudge', JSON.stringify({ day, n: kept?.day === day ? (Number(kept.n) || 0) + 1 : 1 }));
+  } catch { /* nowhere to keep it */ }
+}
+function sayNudge(now) {
+  if (nudge.done) return;
+  if (capture || testing || duelling || !account.on) { nudge.done = true; return; }
+  const dt = nudge.last ? Math.min(0.25, (now - nudge.last) / 1000) : 0;
+  nudge.last = now;
+  if (!nudge.at) {
+    if (!account.isGuest) return;
+    if (begun && !paused && !menuUp && document.visibilityState === 'visible') nudge.play += dt;
+    const fighting = Boolean(foe?.started || versus?.started);
+    if (nudge.play < NUDGE_AT || (fighting && nudge.play < NUDGE_LATE) || paused || menuUp || book?.shown) return;
+    if (!nudgeAllowed()) { nudge.done = true; return; }
+    nudgeCount();
+    const el = nudge.el = document.createElement('div');
+    el.id = 'nudge';
+    el.innerHTML = `<b>Free Patch account: 4 more bosses, cloud saves, leaderboards</b><span>${phone ? 'Tap here to sign in' : 'Sign in from the pause menu'}</span>`;
+    el.addEventListener('click', () => { if (!nudge.el) return; account.signIn(null, 'nudge_tap'); });
+    document.body.appendChild(el);
+    nudge.at = now; nudge.shown = true;
+    requestAnimationFrame(() => el.classList.add('on'));
+  } else if (!account.isGuest || now - nudge.at > NUDGE_LASTS + 1200) { nudge.el?.remove(); nudge.el = null; nudge.done = true; }
+  else if (now - nudge.at > NUDGE_LASTS) nudge.el?.classList.remove('on');
 }
 // And as a second look, in case that could not be done (the window was not being looked at as it loaded) or was wrong: in the first seconds of play, each time the middle frame of fifty is long (under about
 // forty a second) twice running, the measure goes down one; what it comes to is kept for the next visit. Only while
@@ -1889,7 +1925,7 @@ function run() {
   const going = shown && (begun || titled) && !paused && !capture;
   // (stopped with a menu over it, sound goes on: the menu has sounds of its own, and the world is turned down under it)
   if (sound && !capture) { if (going || (menuUp && shown)) sound.wake(); else sound.sleep(); }
-  renderer.setAnimationLoop(going ? () => { if (innerWidth !== fitW || innerHeight !== fitH) fitView(); const now = performance.now(); autoGrade(now - last); sayGrade(now); tick((now - last) / 1000); last = now; } : null);
+  renderer.setAnimationLoop(going ? () => { if (innerWidth !== fitW || innerHeight !== fitH) fitView(); const now = performance.now(); autoGrade(now - last); sayGrade(now); sayNudge(now); tick((now - last) / 1000); last = now; } : null);
 }
 fitView();
 loaded = true;
@@ -1966,6 +2002,12 @@ if (!capture) {
   // (never while another player is being fought: their page goes on, and so must this)
   // (stopped, the menu is over it: to carry on, to see the controls, to change a setting, or to leave)
   let pauseAt = 'pause', unlockBoss = 'lize';
+  const NAMES = { lize: 'Sister Lize', king: 'Gilgamesh', briar: 'Brother Ansel', carmilla: 'Carmilla' };
+  const nextUp = () => {
+    if (!account.isGuest || !won || BOSS !== 'mahoraga' || MODE !== 'boss') return '';
+    const d = dayBoss();
+    return NAMES[d] && account.bossLocked(d) ? d : 'lize';
+  };
   openUnlock = (k) => { unlockBoss = k; pauseAt = 'unlock'; document.exitPointerLock?.(); setPaused(true); };
   const setPaused = (v) => {
     if (!begun || testing || v === paused || (v && net?.playing)) return;
@@ -2126,11 +2168,11 @@ if (!capture) {
     // (in a game: stopped, or, against another player, only the mouse let go, for their page goes on)
     pause: () => ({
       title: net?.playing ? '' : 'Paused', esc: 'resume',
-      lines: [{ do: 'resume', text: 'Resume' }, { do: 'controls', text: 'Controls' }, { do: 'settings', text: 'Settings' }, inFull() && { do: 'unfull', text: 'Exit fullscreen' }, account.isGuest && { do: 'patchsignin', text: 'Sign in with Patch', value: 'free · unlock all 5 bosses & cloud saves' }, boards.has(FIGHT) && { do: 'board', text: 'Leaderboard' }, !duel && { do: 'follow', text: 'Follow the development' }, COFFEE && !duel && { do: 'coffee', text: 'Buy me a coffee' }, { do: 'leave', text: net?.playing ? 'Leave the duel' : 'Leave to the title' }],
+      lines: [nudge.shown && account.isGuest && { do: 'patchsignin', text: 'Sign in with Patch', value: 'free · unlock all 5 bosses & cloud saves' }, { do: 'resume', text: 'Resume' }, { do: 'controls', text: 'Controls' }, { do: 'settings', text: 'Settings' }, inFull() && { do: 'unfull', text: 'Exit fullscreen' }, !nudge.shown && account.isGuest && { do: 'patchsignin', text: 'Sign in with Patch', value: 'free · unlock all 5 bosses & cloud saves' }, boards.has(FIGHT) && { do: 'board', text: 'Leaderboard' }, !duel && { do: 'follow', text: 'Follow the development' }, COFFEE && !duel && { do: 'coffee', text: 'Buy me a coffee' }, { do: 'leave', text: net?.playing ? 'Leave the duel' : 'Leave to the title' }],
       after: yours(),
     }),
     unlock: () => ({
-      title: ({ lize: 'Sister Lize', king: 'Gilgamesh', briar: 'Brother Ansel', carmilla: 'Carmilla' })[unlockBoss] ?? '', esc: 'resume',
+      title: NAMES[unlockBoss] ?? '', esc: 'resume',
       text: '<p>Sign in with a free Patch account to fight all five bosses and keep your progress in the cloud.</p>',
       lines: [{ do: 'unlockgo', text: 'Sign in free & fight now' }, { do: 'resume', text: 'Continue as guest' }],
     }),
@@ -2143,7 +2185,7 @@ if (!capture) {
     // (the one chosen on the way in has been fought, and is gone: again, or stay in the place, or leave)
     after: () => ({
       title: 'The fight is over', esc: 'resume', text: wonText(),
-      lines: [{ do: 'again', text: MODE === 'rival' ? 'Fight the rival again' : `Call ${SPELLS.find((x) => x.key === BOSS)?.name ?? 'him'} again` }, (account.isGuest || won?.state === 'guest') && { do: 'signin', text: won ? 'Sign in free to save progress & unlock all 5 bosses' : 'Sign in free to unlock all 5 bosses & cloud saves' }, boards.has(FIGHT) && { do: 'board', text: 'Leaderboard' }, { do: 'resume', text: 'Stay here' }, { do: 'leave', text: 'Leave to the title' }],
+      lines: [nextUp() && { do: 'nextboss', text: `Sign in free & fight ${NAMES[nextUp()]} now` }, { do: 'again', text: MODE === 'rival' ? 'Fight the rival again' : `Call ${SPELLS.find((x) => x.key === BOSS)?.name ?? 'him'} again` }, !nextUp() && (account.isGuest || won?.state === 'guest') && { do: 'signin', text: won ? 'Sign in free to save progress & unlock all 5 bosses' : 'Sign in free to unlock all 5 bosses & cloud saves' }, boards.has(FIGHT) && { do: 'board', text: 'Leaderboard' }, { do: 'resume', text: 'Stay here' }, { do: 'leave', text: 'Leave to the title' }],
       after: yours() + (account.isGuest ? '<p class="small">Free Patch account: unlocks Sister Lize, Gilgamesh, Brother Ansel & Carmilla, leaderboards, and cloud saves</p>' : ''),
     }),
     credits: () => ({
@@ -2193,7 +2235,24 @@ if (!capture) {
       }
       if (act === 'board') { boardBack = menu.page === 'after' ? 'after' : 'pause'; page('board'); return; }
       if (act === 'back' && menu.page === 'board') { page(boardBack); return; }
-      if (act === 'patchsignin') { account.signIn(null, 'pause').then(() => menu.draw()); return; }
+      if (act === 'patchsignin') { account.signIn(null, nudge.shown ? 'nudge_pause' : 'pause').then(() => menu.draw()); return; }
+      if (act === 'nextboss') {
+        const next = nextUp();
+        if (!next) return;
+        account.signIn({ mode: 'boss', boss: next, map: PLACE }, 'after_win_next').then(async (ok) => {
+          if (!ok || account.bossLocked(next)) { menu.draw(); return; }
+          account.consumeUnlock();
+          await boards.post(FIGHT, true, () => boardDrawn?.()).catch(() => null);
+          account.saveProgress();
+          const u = new URL(location.href);
+          u.searchParams.set('sandbox', '1');
+          u.searchParams.set('mode', 'boss');
+          u.searchParams.set('boss', next);
+          u.searchParams.set('map', PLACE);
+          location.href = u.toString();
+        });
+        return;
+      }
       if (act === 'unlockgo') {
         account.signIn({ mode: 'boss', boss: unlockBoss, map: PLACE }, `spell_${unlockBoss}`).then((ok) => {
           if (ok && !account.bossLocked(unlockBoss)) {
@@ -2210,8 +2269,9 @@ if (!capture) {
       }
       if (act === 'signin') {
         if (won) {
-          telemetry.signInClick('after_win');
-          boards.post(FIGHT, true, () => boardDrawn?.()).then((r) => { account.saveProgress(); if (won && r.state !== 'none') won = { ...won, state: r.state }; menu.draw(); });
+          const post = () => boards.post(FIGHT, true, () => boardDrawn?.()).then((r) => { account.saveProgress(); if (won && r.state !== 'none') won = { ...won, state: r.state }; menu.draw(); });
+          if (account.isGuest) account.signIn(null, 'after_win').then((ok) => { if (ok) post(); else menu.draw(); });
+          else post();
         } else {
           account.signIn(FIGHT && FIGHT !== 'rival' ? { mode: 'boss', boss: FIGHT, map: PLACE } : null, 'after_loss').then(() => menu.draw());
         }
@@ -2529,6 +2589,8 @@ if (!capture) {
 lab.reset = resetMeadow;
 lab.life = life;
 lab.melee = melee;
+lab.nudge = nudge;
+lab.after = (w) => { won = w; fightOver(); };
 lab.ready = true;
 // for the measuring tools
 window.__block = { ready: true, timings, set() {} };

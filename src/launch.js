@@ -15,7 +15,7 @@ import { KINDS, createPadMenu, glyph, kindOf, lastDevice, padActive, padNow, set
 import { COFFEE, CREDITS, NAME, coffeePage, copyLink, followPage, lagPage } from './about.js';
 import { createBoards, boardLine, boardPage } from './boards.js';
 import { telemetry } from './telemetry.js';
-import { account } from './account.js';
+import { account, dayBoss } from './account.js';
 
 const STRAIGHT = ['sandbox', 'duel', 'capture', 'patch-test', 'nowizard', 'shot', 'nopad', 'nosound', 'nomusic', 'asleep'];
 const BOSSES = [['mahoraga', 'Mahoraga', 'he adapts to every attack he survives'], ['lize', 'Sister Lize', 'the Ember Veil'], ['king', 'Gilgamesh', 'the golden king'], ['briar', 'Brother Ansel', 'the Penitent'], ['carmilla', 'Carmilla', 'of the Crimson Court']];
@@ -106,10 +106,29 @@ function ask(initial = null) {
     const unacct = account.onChange(drawn);
     let board = null;
     const set = () => keep('small-magic.settings', SET);
+    const today = dayBoss();
+    const bossName = (k) => BOSSES.find(([key]) => key === k)?.[1] ?? '';
+    const placeName = (k) => PLACES.find(([key]) => key === k)?.[1] ?? '';
+    const quickTarget = () => {
+      const m = last?.mode, b = last?.boss, pl = last?.map;
+      const okMap = PLACES.some(([k]) => k === pl);
+      if (okMap && (m === 'rival' || m === 'dummy')) return { mode: m, boss: null, map: pl };
+      if (okMap && m === 'boss' && BOSSES.some(([k]) => k === b) && !account.bossLocked(b)) return { mode: 'boss', boss: b, map: pl };
+      return { mode: 'boss', boss: 'mahoraga', map: okMap ? pl : 'meadow' };
+    };
+    const quickLabel = () => {
+      const t = quickTarget();
+      return `${t.mode === 'boss' ? bossName(t.boss) : t.mode === 'rival' ? 'Rival' : 'Sandbox'} · ${placeName(t.map)}`;
+    };
+    const bossLineValue = () => {
+      const streak = account.signedIn ? account.streak : 0;
+      return ['five of them', `boss of the day: ${bossName(today)}`, streak >= 2 ? `${streak} days in a row` : ''].filter(Boolean).join(' · ');
+    };
     const pages = {
       main: () => ({
         lines: [
-          { do: 'boss', text: 'Fight a boss', value: 'five of them' },
+          { do: 'quick', text: 'Play now', value: quickLabel() },
+          { do: 'boss', text: 'Fight a boss', value: bossLineValue() },
           { do: 'rival', text: 'Rival', value: 'a sorcerer with your spells' + boardLine(boards, 'rival', drawn) },
           { do: 'sandbox', text: 'Sandbox', value: 'a target dummy and every spell' },
           account.isGuest && { do: 'patchsignin', text: 'Sign in with Patch', value: 'free · unlock all 5 bosses & cloud saves' },
@@ -122,7 +141,7 @@ function ask(initial = null) {
         ],
       }),
       // (Mahoraga brought down is theirs, and it is kept: said of him here)
-      boss: () => ({ title: 'Fight a boss', text: '<p>Choose a boss</p>' + (account.isGuest ? '<p class="small">Guest demo: Mahoraga, the Rival and the Sandbox are open. Sign in free to unlock all five bosses and save your progress.</p>' : ''), lines: [...BOSSES.map(([k, text, value]) => ({ do: 'foe', foe: k, text, value: (k === 'mahoraga' && kept('small-magic.mahoraga', {}).tamed ? 'beaten · he fights at your side' : value) + (account.bossLocked(k) ? ' · sign in free to unlock' : boardLine(boards, k, drawn)), on: k === last.boss })), { do: 'boards', text: 'Leaderboards' }, BACK] }),
+      boss: () => ({ title: 'Fight a boss', text: '<p>Choose a boss</p>' + (account.isGuest ? '<p class="small">Guest demo: Mahoraga, the Rival and the Sandbox are open. Sign in free to unlock all five bosses and save your progress.</p>' : ''), lines: [...BOSSES.map(([k, text, value]) => ({ do: 'foe', foe: k, text, value: (k === 'mahoraga' && kept('small-magic.mahoraga', {}).tamed ? 'beaten · he fights at your side' : value) + (k === today ? ' · boss of the day' : '') + (account.bossLocked(k) ? ' · sign in free to unlock' : boardLine(boards, k, drawn)), on: k === last.boss })), { do: 'boards', text: 'Leaderboards' }, BACK] }),
       boards: () => ({ title: 'Leaderboards', text: '<p>The best wins over each boss, and over the rival</p>', lines: [...[...BOSSES, ['rival', 'Rival']].map(([k, text]) => { const v = boards.look(k, drawn); return { do: 'board', boss: k, text, value: v ? (v.total === 1 ? '1 player' : `${v.total} players`) : '' }; }), BACK] }),
       board: () => boardPage(boards, board, board === 'rival' ? 'Rival' : BOSSES.find(([k]) => k === board)?.[1] ?? '', drawn),
       where: () => ({
@@ -199,7 +218,8 @@ function ask(initial = null) {
         const a = l.do;
         if (controlsUI.act(l)) return;
         if (a === 'rival' || a === 'sandbox') { mode = a === 'rival' ? 'rival' : 'dummy'; boss = null; menu.show('where'); }
-        else if (a === 'patchsignin') { account.signIn(null, 'launch_main').then(() => menu.draw()); return; }
+        else if (a === 'quick') { const t = quickTarget(); mode = t.mode; boss = t.boss; go(t.map, true); return; }
+        else if (a === 'patchsignin') { account.signIn({ mode: 'menu' }, 'launch_main').then((ok) => { if (ok && account.signedIn) { account.consumeUnlock(); menu.show('boss'); show(today); } else menu.draw(); }); return; }
         else if (a === 'foe') {
           if (account.bossLocked(l.foe)) {
             account.signIn({ mode: 'boss', boss: l.foe, map: map0 || '' }, `launch_${l.foe}`).then((ok) => {
@@ -217,14 +237,8 @@ function ask(initial = null) {
           boss = l.foe;
           menu.show('where');
         }
-        else if (a === 'go') {
-          keep('small-magic.map', l.place); keep('small-magic.last', { mode, boss, map: l.place });
-          const u = new URL(location.href); u.searchParams.set('sandbox', '1'); u.searchParams.set('mode', mode); if (boss) u.searchParams.set('boss', boss); else u.searchParams.delete('boss'); u.searchParams.set('map', l.place);
-          history.replaceState(null, '', u);
-          telemetry.choose({ mode, boss: boss || '', map: l.place, device });
-          const wake = PLACES.find(([k]) => k === l.place)?.[3] ?? 'Waking the meadow';
-          end({ mode, boss, map: l.place }, boss ? `${wake} · ${BOSSES.find(([k]) => k === boss)?.[1]}` : wake);
-        } else if (a === 'vol') { SET.vol = to; SET.sound = to > 0; set(); menu.draw(); }
+        else if (a === 'go') go(l.place, false);
+        else if (a === 'vol') { SET.vol = to; SET.sound = to > 0; set(); menu.draw(); }
         else if (a === 'sfx' || a === 'mus') { SET[a] = to; set(); menu.draw(); }
         else if (a === 'view') { SET.behind = !SET.behind; set(); menu.draw(); }
         else if (a === 'invert3' || a === 'invert1') { SET[a] = ((SET[a] | 0) + to + 4) % 4; set(); menu.draw(); }
@@ -246,6 +260,14 @@ function ask(initial = null) {
         else if (pages[a]) menu.show(a);
       },
     });
+    function go(place, quick) {
+      keep('small-magic.map', place); keep('small-magic.last', { mode, boss, map: place });
+      const u = new URL(location.href); u.searchParams.set('sandbox', '1'); u.searchParams.set('mode', mode); if (boss) u.searchParams.set('boss', boss); else u.searchParams.delete('boss'); u.searchParams.set('map', place);
+      history.replaceState(null, '', u);
+      telemetry.choose({ mode, boss: boss || '', map: place, device, quick });
+      const wake = PLACES.find(([k]) => k === place)?.[3] ?? 'Waking the meadow';
+      end({ mode, boss, map: place }, boss ? `${wake} · ${BOSSES.find(([k]) => k === boss)?.[1]}` : wake);
+    }
     const controlsUI = createControlsUI({ menu });
     const unbind = binds.onChange(() => { if (menu.page === 'controls' && !controlsUI.listening) menu.draw(); });
     const onPtr = (e) => { if (!controlsUI.listening && e.pointerType === 'mouse') { waitPadRelease = false; useDevice('keys'); } };
@@ -303,7 +325,7 @@ if (account.isGuest && q.get('mode') === 'boss' && account.bossLocked(q.get('bos
     q.delete(k);
   }
   history.replaceState(null, '', u);
-} else if (account.signedIn && !STRAIGHT.some((k) => q.has(k))) {
+} else if (account.signedIn && !STRAIGHT.some((k) => k !== 'sandbox' && q.has(k))) {
   const resumed = account.consumeUnlock();
   if (resumed?.mode === 'boss' && resumed.boss && resumed.map) {
     const u = new URL(location.href);
@@ -318,6 +340,8 @@ if (account.isGuest && q.get('mode') === 'boss' && account.bossLocked(q.get('bos
     q.set('map', resumed.map);
   } else if (resumed?.mode === 'boss' && resumed.boss) {
     launchInit = { startPage: 'where', startBoss: resumed.boss };
+  } else if (resumed?.mode === 'menu') {
+    launchInit = { focusBoss: dayBoss() };
   }
 }
 if (!STRAIGHT.some((k) => q.has(k))) {

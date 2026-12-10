@@ -62,8 +62,13 @@ async function runAudit(targetUrl) {
     hookErrors(p, 'play');
     await p.goto(targetUrl);
     await p.waitForSelector('#launch:not(.gone) button', { timeout: 15000 });
+    const mainBtns = await p.locator('#launch button').allTextContents();
+    if (/Play now/i.test(mainBtns[0] || '') && mainBtns.some((t) => /boss of the day/i.test(t))) pass('launcher-play-now', `${mainBtns[0]} | ${mainBtns[1]}`);
+    else fail('launcher-play-now', `first lines: ${JSON.stringify(mainBtns.slice(0, 2))}`);
     await p.locator('#launch button', { hasText: 'Fight a boss' }).click();
     await p.locator('#launch button', { hasText: 'Mahoraga' }).click();
+    await p.waitForTimeout(1500);
+    const clickAt = await p.evaluate(() => performance.now());
     await p.locator('#launch button', { hasText: 'The meadow' }).click();
 
     await p.waitForFunction(() => Boolean(document.querySelector('.failed')) || (window.lab?.ready === true && document.getElementById('begin') && !document.getElementById('begin').hidden), null, { timeout: wait });
@@ -81,6 +86,10 @@ async function runAudit(targetUrl) {
     const snap1 = await p.evaluate(() => window.lab?.telemetry?.snapshot?.());
     if (snap1?.enabled && snap1.stage === 'play') pass('launcher-to-play', `entry=${snap1.entryKey} stage=${snap1.stage} loadMs=${snap1.tech?.loadMs}`);
     else fail('launcher-to-play', `bad stage/enabled: ${JSON.stringify(snap1)}`);
+
+    const loadMs1 = Number(snap1?.tech?.loadMs) || 0;
+    if (loadMs1 > 0 && loadMs1 < (await p.evaluate(() => performance.now())) - clickAt + 200 && loadMs1 < (await p.evaluate(() => performance.now())) - 1300) pass('load-time-from-choice', `loadMs=${loadMs1} counted from the choice, not from the page`);
+    else fail('load-time-from-choice', `loadMs=${loadMs1} clickAt=${Math.round(clickAt)}`);
 
     if (snap1?.entryKey === 'boss:mahoraga:meadow') pass('entry-key', snap1.entryKey);
     else fail('entry-key', `expected boss:mahoraga:meadow, got ${snap1?.entryKey}`);
@@ -193,6 +202,10 @@ async function runAudit(targetUrl) {
       pageTitle: document.querySelector('#launch .page')?.textContent || '',
       hasBegin: Boolean(document.getElementById('begin')),
     }));
+    await gp.waitForTimeout(600);
+    const signIns = await gp.evaluate(() => window.__grimoireTelemetry?.snapshot?.().signIns ?? []);
+    if (signIns.some((r) => r.where === 'launch_carmilla' && r.ok === true)) pass('signin-result', `recorded ${JSON.stringify(signIns)}`);
+    else fail('signin-result', `expected launch_carmilla ok after reload, got ${JSON.stringify(signIns)}`);
     if (/boss=carmilla/.test(afterSignIn.search) || /Carmilla/i.test(afterSignIn.pageTitle)) {
       pass('signin-auto-resume', `resumed straight to Carmilla (${afterSignIn.pageTitle || afterSignIn.search})`);
     } else {
@@ -297,6 +310,84 @@ async function runAudit(targetUrl) {
     }
 
     await bookCtx.close();
+
+    const nudgeCtx = await browser.newContext({ viewport: { width: 1280, height: 720 } });
+    await nudgeCtx.addInitScript(() => {
+      window.patch = {
+        version: 1,
+        getPlayer: async () => null,
+        signIn: async () => null,
+        saves: { async get() { return null; }, async update() { return null; } },
+        addEventListener() {},
+        rooms: null,
+      };
+    });
+    const np = await nudgeCtx.newPage();
+    hookErrors(np, 'nudge');
+    const nudgeUrl = new URL(targetUrl);
+    nudgeUrl.search = '?sandbox=1&mode=dummy&map=meadow';
+    await np.goto(nudgeUrl.toString());
+    await np.waitForFunction(() => Boolean(document.querySelector('.failed')) || (window.lab?.ready === true && document.getElementById('begin') && !document.getElementById('begin').hidden), null, { timeout: wait });
+    await np.mouse.click(640, 360);
+    await np.waitForTimeout(600);
+    const early = await np.evaluate(() => Boolean(document.getElementById('nudge')));
+    await np.evaluate(() => { window.lab.nudge.play = 200; });
+    await np.waitForTimeout(1400);
+    const nudgeState = await np.evaluate(() => ({ text: document.getElementById('nudge')?.textContent || '', on: document.getElementById('nudge')?.classList.contains('on') }));
+    await np.screenshot({ path: 'shots/telemetry/guest-nudge.png' });
+    if (!early && /4 more bosses/i.test(nudgeState.text) && /pause menu/i.test(nudgeState.text) && nudgeState.on) pass('sandbox-nudge', nudgeState.text);
+    else fail('sandbox-nudge', `early=${early} ${JSON.stringify(nudgeState)}`);
+    await np.keyboard.press('KeyP');
+    await np.waitForTimeout(500);
+    const pauseBtns = await np.evaluate(() => [...(document.getElementById('lobby')?.querySelectorAll('button') ?? [])].map((b) => b.textContent || ''));
+    if (/Sign in with Patch/i.test(pauseBtns[0] || '')) pass('nudge-pause-first', pauseBtns[0]);
+    else fail('nudge-pause-first', JSON.stringify(pauseBtns.slice(0, 3)));
+    await np.locator('#lobby button', { hasText: 'Sign in with Patch' }).click();
+    await np.waitForTimeout(3200);
+    const nudgeSignIns = await np.evaluate(() => window.__grimoireTelemetry?.snapshot?.().signIns ?? []);
+    if (nudgeSignIns.some((r) => r.where === 'nudge_pause' && r.ok === false)) pass('signin-cancel-recorded', JSON.stringify(nudgeSignIns));
+    else fail('signin-cancel-recorded', JSON.stringify(nudgeSignIns));
+    await nudgeCtx.close();
+
+    const afterCtx = await browser.newContext({ viewport: { width: 1280, height: 720 } });
+    await afterCtx.addInitScript(() => {
+      window.patch = {
+        version: 1,
+        getPlayer: async () => (sessionStorage.getItem('mock_si') === '1' ? { id: 'mock-p2', handle: 'wiz2' } : null),
+        signIn: async () => { sessionStorage.setItem('mock_si', '1'); location.reload(); return null; },
+        saves: { async get() { return null; }, async update() { return null; } },
+        addEventListener() {},
+        rooms: null,
+      };
+    });
+    const ap = await afterCtx.newPage();
+    hookErrors(ap, 'after');
+    const afterUrl = new URL(targetUrl);
+    afterUrl.search = '?sandbox=1&mode=boss&boss=mahoraga&map=meadow';
+    await ap.goto(afterUrl.toString());
+    await ap.waitForFunction(() => Boolean(document.querySelector('.failed')) || (window.lab?.ready === true && document.getElementById('begin') && !document.getElementById('begin').hidden), null, { timeout: wait });
+    await ap.mouse.click(640, 360);
+    await ap.waitForTimeout(600);
+    await ap.evaluate(() => window.lab.after({ grade: 'A', score: 500, better: false, time: 60, lost: 0.1, hits: 2, ally: false, parts: { won: 300, unhurt: 100, speed: 100 }, state: 'guest' }));
+    await ap.waitForTimeout(500);
+    const afterBtns = await ap.evaluate(() => [...(document.getElementById('lobby')?.querySelectorAll('button') ?? [])].map((b) => b.textContent || ''));
+    await ap.screenshot({ path: 'shots/telemetry/guest-after-win.png' });
+    if (/Sign in free & fight .+ now/i.test(afterBtns[0] || '') && !afterBtns.some((t) => /Sign in free to save progress/i.test(t))) pass('after-win-next-boss', afterBtns[0]);
+    else fail('after-win-next-boss', JSON.stringify(afterBtns));
+    await ap.locator('#lang button', { hasText: '中文' }).click().catch(() => {});
+    await ap.waitForTimeout(300);
+    const afterZh = await ap.evaluate(() => [...(document.getElementById('lobby')?.querySelectorAll('button') ?? [])].map((b) => b.textContent || ''));
+    if (/免费登录并立即挑战/.test(afterZh[0] || '')) pass('after-win-next-boss-zh', afterZh[0]);
+    else fail('after-win-next-boss-zh', JSON.stringify(afterZh.slice(0, 2)));
+    await Promise.all([
+      ap.waitForNavigation({ waitUntil: 'domcontentloaded', timeout: 20000 }),
+      ap.locator('#lobby button').first().click(),
+    ]);
+    await ap.waitForFunction(() => window.lab?.ready === true || Boolean(document.querySelector('.failed')), null, { timeout: wait }).catch(() => {});
+    const resumedTo = await ap.evaluate(() => ({ search: location.search, signIns: window.__grimoireTelemetry?.snapshot?.().signIns ?? [] }));
+    if (/boss=(lize|king|briar|carmilla)/.test(resumedTo.search) && !/boss=mahoraga/.test(resumedTo.search) && resumedTo.signIns.some((r) => r.where === 'after_win_next' && r.ok)) pass('after-win-next-resume', JSON.stringify(resumedTo));
+    else fail('after-win-next-resume', JSON.stringify(resumedTo));
+    await afterCtx.close();
   } finally {
     await browser.close();
   }

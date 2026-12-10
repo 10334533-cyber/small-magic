@@ -864,6 +864,9 @@ Object.assign(WORDS, {
 
 /** What has a number or a name in it: [what it looks like, what it is said as (m: what was found; t: says a piece)]. */
 export const RULES = [
+  [/^boss of the day: (.+)$/, (m, t) => `jefe del día: ${t(m[1])}`],
+  [/^(\d+) days in a row$/, (m) => `${m[1]} días seguidos`],
+  [/^Sign in free & fight (.+) now$/, (m, t) => `Inicia sesión gratis y lucha contra ${t(m[1])} ahora`],
   [/^(.+) is on (.+) already$/, (m, _t) => `${m[1]} ya está en ${m[2]}`],
   [/^([^·]+) on ([^·]+)$/, (m, t) => `${t(m[1])} en ${m[2]}`],
   [/^(.+) comes off$/, (m, t) => `${t(m[1])} se quita`],
@@ -1031,6 +1034,11 @@ Object.assign(WORDS, {
   'Sign in with a free Patch account to fight all five bosses and keep your progress in the cloud.': 'Inicia sesión con una cuenta gratuita de Patch para enfrentarte a los cinco jefes y guardar tu progreso en la nube.',
   'Sign in free & fight now': 'Inicia sesión gratis y lucha ahora',
   'Continue as guest': 'Seguir como invitado',
+  'Play now': 'Jugar ya',
+  'boss of the day': 'jefe del día',
+  'Free Patch account: 4 more bosses, cloud saves, leaderboards': 'Cuenta gratuita de Patch: 4 jefes más, guardado en la nube y clasificaciones',
+  'Tap here to sign in': 'Toca aquí para iniciar sesión',
+  'Sign in from the pause menu': 'Inicia sesión desde el menú de pausa',
   'Hold: a wall of light stands in front of you and turns with your view, for as long as you hold it.': 'Mantén: un muro de luz se alza ante ti y gira con tu vista, todo el tiempo que lo mantengas.',
   'Right button: a sphere of light all around you for ten seconds.': 'Botón derecho: una esfera de luz a tu alrededor durante diez segundos.',
   'The 2 button: a sphere of light all around you for ten seconds.': 'El botón 2: una esfera de luz a tu alrededor durante diez segundos.',

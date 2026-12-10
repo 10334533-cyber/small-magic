@@ -473,6 +473,9 @@ cast(';', ['hold, then press 1 or 2 for the Shrine, 3 for the Open Shrine, 4 for
 
 /** What has a number or a name in it: [what it looks like, what it is said as (m: what was found; t: says a piece)]. */
 export const RULES = [
+  [/^boss of the day: (.+)$/, (m, t) => `今日首领：${t(m[1])}`],
+  [/^(\d+) days in a row$/, (m) => `连续 ${m[1]} 天`],
+  [/^Sign in free & fight (.+) now$/, (m, t) => `免费登录并立即挑战${t(m[1])}`],
   [/^(.+) is on (.+) already$/, (m, t) => `${t(m[1])} 已在 ${m[2]} 上`],
   [/^([^·]+) on ([^·]+)$/, (m, t) => `${t(m[1])} 放到 ${m[2]}`],
   [/^(.+) comes off$/, (m, t) => `卸下 ${t(m[1])}`],
@@ -638,6 +641,11 @@ Object.assign(WORDS, {
   'Sign in with a free Patch account to fight all five bosses and keep your progress in the cloud.': '使用免费 Patch 账号登录，挑战全部五位首领并将进度保存在云端。',
   'Sign in free & fight now': '免费登录并立即开战',
   'Continue as guest': '以游客身份继续',
+  'Play now': '立即开玩',
+  'boss of the day': '今日首领',
+  'Free Patch account: 4 more bosses, cloud saves, leaderboards': '免费 Patch 账号：再解锁四位首领、云存档与排行榜',
+  'Tap here to sign in': '点此登录',
+  'Sign in from the pause menu': '在暂停菜单中登录',
   'Hold: a wall of light stands in front of you and turns with your view, for as long as you hold it.': '按住：一面光之屏障立在你面前，随你的视线转动，按多久便维持多久。',
   'Right button: a sphere of light all around you for ten seconds.': '右键：在你周围升起一个光之球，持续十秒。',
   'The 2 button: a sphere of light all around you for ten seconds.': '2 键：在你周围升起一个光之球，持续十秒。',

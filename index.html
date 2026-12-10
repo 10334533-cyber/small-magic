@@ -244,6 +244,11 @@
       #grade-note { position: fixed; left: 3.6vh; top: 3.2vh; pointer-events: none; color: #f6ead0; font: 1.4vh/1 'Palatino Linotype', 'Book Antiqua', Palatino, Georgia, serif; letter-spacing: 0.16em; text-transform: uppercase; text-shadow: 0 0.1vh 0.5vh rgba(6, 4, 16, 0.75); opacity: 0; transition: opacity 0.9s; }
       #grade-note.on { opacity: 0.7; }
       #grade-note[hidden], body.titled #grade-note, body.menued #grade-note, body.shot #grade-note { display: none; }
+      #nudge { position: fixed; left: 50%; top: 11vh; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 0.6em; padding: 1.1vh 2.4vh; border-radius: 0.6vh; background: rgba(10, 7, 20, 0.62); color: #f6ead0; font: 1.55vh/1.2 'Palatino Linotype', 'Book Antiqua', Palatino, Georgia, serif; letter-spacing: 0.12em; text-transform: uppercase; text-align: center; text-shadow: 0 0.1vh 0.5vh rgba(6, 4, 16, 0.75); cursor: pointer; opacity: 0; transition: opacity 0.9s; }
+      #nudge b { font-weight: normal; color: #f1d9a4; }
+      #nudge span { font-size: 0.82em; opacity: 0.8; }
+      #nudge.on { opacity: 0.92; }
+      body.titled #nudge, body.menued #nudge, body.shot #nudge, body.booked #nudge { display: none; }
       #reset-tip .pb { font-size: 1.05em; }
       #reset-tip .w { position: relative; padding-bottom: 0.5em; margin-bottom: -0.5em; }
       #reset-tip .w::after { content: ''; position: absolute; left: 0; bottom: 0; height: 0.12em; width: calc(var(--g, 0) * (100% - 0.16em)); background: #f1d9a4; border-radius: 1px; }
