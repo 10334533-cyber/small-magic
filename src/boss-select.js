@@ -10,10 +10,10 @@
 // Left and right move along the row; Enter (or a click) fights the one chosen; Esc goes back. Under the row is how hard
 // the fight is to be (`levels`): up and down, or a click, choose it, and the card's best time is that level's.
 //
-// With the board (`board`), laid as oddava's Leaderboards in Small Magic: Eclipse: down the left, the bosses by name
-// (the one chosen large, with his epithet and the levels under him; those to come as Coming soon), and Fight and Back
-// at the foot; in the middle the chosen one's card; on the right his board at that level. Up and down choose the
-// boss, left and right the level, Tab the board's time (today, this week, all time); Enter fights.
+// With the board (`board`): on the left every boss's card, two by two (four fit; more and the cards scroll), the
+// chosen one lit and the rest dimmed; on the right the chosen one's name, the levels, Fight, and his board at that
+// level, as oddava's Leaderboards in Small Magic: Eclipse lay theirs. The arrows move about the cards, Q and E choose
+// the level, Tab the board's time (today, this week, all time); Enter, or a click on the chosen card, fights.
 import { createBossBoard, BOARD_CSS } from './boss-board.js';
 import { BACK_BUTTON, BACK_CSS } from './back-button.js';
 
@@ -65,40 +65,30 @@ const CSS = `
   #bosses.boarded .best { display: none; }
   #bosses.boarded .levels { margin: 0 0 2.2vh; gap: 3.2vh; }
   #bosses.boarded .side .head { margin: 0 0 2.4vh; text-indent: 0; text-align: left; }
-  /* (one card at a time: the others lie under it, and come up in its place) */
-  #bosses .deck { position: relative; flex: none; height: var(--h); aspect-ratio: 2 / 3; }
-  #lobby #bosses .deck button.card { position: absolute; inset: 0; opacity: 0; pointer-events: none; transform: scale(.94); transition: transform .4s cubic-bezier(.2,.7,.2,1), opacity .3s ease, filter .3s ease; }
-  #lobby #bosses .deck button.card.at { opacity: 1; pointer-events: auto; transform: scale(1); }
-  /* (the bosses down the left: the chosen one large, his epithet beside, the levels under him; Fight and Back at the
-     foot) */
-  #bosses.boarded .row { align-items: flex-start; gap: 4.4vw; }
-  #bosses.boarded { --h: min(60vh, 30vw); }
-  #bosses .pick { position: relative; width: min(24vw, 44vh); min-height: 82vh; display: flex; flex-direction: column; text-align: left; color: #f6ead0; text-shadow: 0 .2vh 1vh rgba(8,4,14,.9); }
-  #bosses .pick .head { margin: 0 0 3vh; text-indent: 0; text-align: left; }
-  /* (each boss a row led by his portrait: his face, or a seal for one to come; the chosen one's larger, ringed in gold,
-     his name large beside it, his epithet and the levels under the name) */
-  #bosses .bn { display: grid; grid-template-columns: 8vh 1fr; align-items: center; column-gap: 2.2vh; margin: 0 0 2.6vh; cursor: pointer; opacity: .5; transition: opacity .2s; }
-  #bosses .bn:hover { opacity: .8; }
-  #bosses .bn.at { opacity: 1; grid-template-columns: 11vh 1fr; align-items: start; margin-bottom: 3.6vh; }
-  #bosses .bn .face { justify-self: center; width: 6.6vh; height: 6.6vh; border-radius: 50%; background: #1a1424 var(--art) 50% 14% / 230% no-repeat; box-shadow: 0 0 0 .2vh rgba(241,217,164,.4), 0 .4vh 1.2vh rgba(6,4,16,.75); display: grid; place-items: center; font-size: 3vh; color: #e9c987; transition: width .25s ease, height .25s ease, box-shadow .25s ease; }
-  #bosses .bn.at .face { width: 11vh; height: 11vh; font-size: 4.6vh; box-shadow: 0 0 0 .3vh #f1d9a4, 0 0 2.6vh rgba(243,213,140,.5), 0 .4vh 1.4vh rgba(6,4,16,.8); }
-  #bosses .bn.sealed .face { background: radial-gradient(circle at 50% 38%, #2c2338, #110c19); }
-  #bosses .bn .tx { min-width: 0; }
-  #bosses .bn b { display: block; font-weight: 400; font-size: 3vh; letter-spacing: .02em; line-height: 1.1; color: #f6e3b4; white-space: nowrap; }
-  #bosses .bn.at b { font-size: 5.6vh; color: #fff3d6; margin-top: .6vh; }
-  #bosses .bn.sealed b { font-style: italic; color: #d9c08a; }
-  #bosses .bn i { display: none; font-size: 1.9vh; color: #e9c987; margin: .5vh 0 0 .2vh; white-space: nowrap; }
-  #bosses .bn.at i { display: block; }
-  #bosses .pick .levels { margin: 1.8vh 0 0; gap: 2.6vh; }
-  #lobby #bosses .pick button.lv { font-size: 1.7vh; }
-  #bosses.sealed-at .pick .levels { display: none; }
-  #bosses .pick .acts { margin-top: auto; display: flex; gap: 4vh; }
-  #lobby #bosses .pick .acts button { all: unset; cursor: pointer; font-size: 2.8vh; letter-spacing: .06em; color: #f6e3b4; opacity: .8; transition: opacity .2s; }
-  #lobby #bosses .pick .acts button::before { display: none; }
-  #lobby #bosses .pick .acts button:hover { opacity: 1; }
-  #lobby #bosses .pick .acts button[disabled] { opacity: .3; cursor: default; }
-  #bosses.boarded .side { min-height: 82vh; }
-  #bosses .side .ttl { font-size: 2.4vh; letter-spacing: .04em; color: #f6e3b4; margin: 0 0 1.4vh; min-height: 1.3em; }`;
+  /* (every boss's card, two by two: four fit, and more scroll; the chosen one lit) */
+  #bosses.boarded { --h: 37vh; }
+  #bosses.boarded .row { align-items: flex-start; gap: 5vw; }
+  #bosses .grid { display: grid; grid-template-columns: repeat(2, auto); gap: 2vh 2.4vh; max-height: calc(var(--h) * 2 + 2vh + 10vh); overflow-y: auto; scrollbar-width: none; padding: 7vh 2.6vh 3vh; box-sizing: border-box; }
+  #bosses .grid::-webkit-scrollbar { display: none; }
+  #lobby #bosses .grid button.card { transform: scale(.94); filter: brightness(.45) saturate(.7); }
+  #lobby #bosses .grid button.card:hover { filter: brightness(.7) saturate(.85); }
+  #lobby #bosses .grid button.card.at { transform: scale(1); filter: none; }
+  #lobby #bosses .grid button.card.sealed.at { filter: brightness(.9); }
+  /* (on the right: his name and epithet, the levels and Fight, over his board) */
+  #bosses .side .head { margin: 0 0 2.2vh; text-indent: 0; text-align: left; }
+  #bosses .side .name b { display: block; font-weight: 400; font-size: 6vh; line-height: 1.05; color: #fff3d6; }
+  #bosses .side .name i { display: block; margin: .5vh 0 0 .2vh; font-size: 2vh; color: #e9c987; min-height: 1.2em; }
+  #bosses.sealed-at .side .name b { font-style: italic; color: #e9d3a0; }
+  #bosses .side .go-row { display: flex; align-items: center; gap: 4vh; margin: 2.4vh 0 3vh; }
+  #bosses .side .go-row .levels { margin: 0; gap: 3vh; }
+  #lobby #bosses .side button.fight { all: unset; cursor: pointer; padding: .9vh 3.2vh; border: 1px solid rgba(241,217,164,.6); border-radius: 99px; font-size: 1.8vh; letter-spacing: .3em; text-indent: .3em; text-transform: uppercase; color: #f6e3b4; transition: background .2s, border-color .2s; }
+  #lobby #bosses .side button.fight::before { display: none; }
+  #lobby #bosses .side button.fight:hover { background: rgba(241,217,164,.16); border-color: #f1d9a4; }
+  #lobby #bosses .side button.fight[disabled] { opacity: .3; cursor: default; background: none; }
+  #bosses.sealed-at .side .go-row { visibility: hidden; }
+  #bosses.boarded .row { height: 86vh; margin-top: -4vh; }
+  #bosses.boarded .side { min-height: 86vh; }
+  #bosses .side .ttl:empty { display: none; }`;
 
 /**
  * `root`: the title's menu (the page is laid in it). `bosses`: [{ id, name, kicker, art, win, sun, plate }] and, for
@@ -110,7 +100,7 @@ const CSS = `
 export function createBossSelect({ root, bosses: all, fight, back, hear = () => {}, levels = [], level = null, board: withBoard = false, kept = () => NaN }) {
   const bosses = all;
   const el = document.createElement('div'); el.id = 'bosses'; if (withBoard) el.classList.add('boarded');
-  el.innerHTML = `<style>${CSS}${withBoard ? BOARD_CSS : ''}${BACK_CSS}</style>${withBoard ? '' : BACK_BUTTON}<div class="head">Boss fights</div>${withBoard ? `<div class="pick">${bosses.map((b, i) => `<div class="bn${b.sealed ? ' sealed' : ''}" data-i="${i}" role="button" style="--art:url(${b.art})"><span class="face">${b.sealed ? '?' : ''}</span><div class="tx"><b>${b.sealed ? 'Coming soon' : b.name}</b>${b.kicker ? `<i>${b.kicker}</i>` : ''}</div></div>`).join('')}<div class="acts"><button class="fight">Fight</button><button class="back-btn">Back</button></div></div>` : ''}<div class="row">${withBoard ? '<div class="deck">' : ''}${bosses.map((b, i) => `
+  el.innerHTML = `<style>${CSS}${withBoard ? BOARD_CSS : ''}${BACK_CSS}</style>${BACK_BUTTON}<div class="head">Boss fights</div>${withBoard ? '<div class="name"><b></b><i></i></div><div class="go-row"><button class="fight">Fight</button></div>' : ''}<div class="row">${withBoard ? '<div class="grid">' : ''}${bosses.map((b, i) => `
     <button class="card${b.sealed ? ' sealed' : ''}" data-i="${i}" style="--art:url(${b.art})"><span class="tilt">
       <img class="art" src="${b.art}" alt="" draggable="false">
       ${b.sealed ? '<span class="q">?</span>' : '<canvas class="hot"></canvas><span class="sun"></span><canvas class="embers"></canvas>'}
@@ -118,12 +108,11 @@ export function createBossSelect({ root, bosses: all, fight, back, hear = () => 
       <span class="plate" style="top:${(100 * (b.plate ?? 0.87)).toFixed(1)}%"><b>${b.sealed ? '' : b.name}</b>${b.sealed ? '<small>Coming soon</small>' : ''}</span>
     </span></button>`).join('')}${withBoard ? '</div>' : ''}</div><div class="levels">${levels.map(([id, name]) => `<button class="lv" data-l="${id}">${name}</button>`).join('')}</div><div class="flare"></div>`;
   root.appendChild(el);
-  const board = withBoard ? createBossBoard({ boss: () => bosses[at], level: () => levels[lv]?.[0], title: () => `${bosses[at]?.name ?? ''} · ${levels[lv]?.[1] ?? ''}`, kept, hear }) : null;
+  const board = withBoard ? createBossBoard({ boss: () => bosses[at], level: () => levels[lv]?.[0], kept, hear }) : null;
   // (the bosses' names to the left of the card, his board to the right; the page's name over the names, the levels under
   // the chosen one's)
-  const pick = el.querySelector('.pick');
-  if (board) { const row = el.querySelector('.row'); row.prepend(pick); row.appendChild(board.el); pick.prepend(el.querySelector('.head')); }
-  const bns = [...el.querySelectorAll('.bn')];
+  // (on the right, over the board: the page's name, his name, the levels and Fight)
+  if (board) { el.querySelector('.row').appendChild(board.el); const goRow = el.querySelector('.go-row'); goRow.prepend(el.querySelector('.levels')); board.el.prepend(el.querySelector('.head'), el.querySelector('.name'), goRow); }
   const lvs = [...el.querySelectorAll('.lv')];
   const cards = [...el.querySelectorAll('.card')].map((card, i) => ({ b: bosses[i], card, tilt: card.querySelector('.tilt'), img: card.querySelector('img.art'), hot: card.querySelector('.hot'), sun: card.querySelector('.sun'), embers: card.querySelector('.embers'), shine: card.querySelector('.shine'), best: card.querySelector('.best'), rx: 0, ry: 0, tx: 0, ty: 0, motes: [] }));
   let at = Math.max(0, bosses.findIndex((b) => !b.sealed)), lv = Math.max(0, levels.findIndex(([id]) => id === level)), shown = false, going = false, raf = 0, last = 0, clock = 0;
@@ -154,7 +143,7 @@ export function createBossSelect({ root, bosses: all, fight, back, hear = () => 
 
   // (the best time each was beaten in, kept by the game: read whenever the page is shown)
   const bests = () => { for (const c of cards) { if (!c.best) continue; let t = NaN; try { t = Number(localStorage.getItem(typeof c.b.best === 'function' ? c.b.best(levels[lv]?.[0]) : c.b.best) ?? NaN); } catch { /* nothing kept */ } c.best.textContent = t > 0 ? `Best ${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}` : ''; } };
-  const mark = () => { for (const [i, c] of cards.entries()) c.card.classList.toggle('at', i === at); for (const [i, b] of bns.entries()) b.classList.toggle('at', i === at); if (bns[at]) bns[at].querySelector('.tx').appendChild(el.querySelector('.levels')); const fb = el.querySelector('.fight'); if (fb) fb.disabled = Boolean(bosses[at]?.sealed); el.classList.toggle('sealed-at', Boolean(bosses[at]?.sealed)); };
+  const mark = () => { for (const [i, c] of cards.entries()) c.card.classList.toggle('at', i === at); const who = bosses[at] ?? {}, nm = el.querySelector('.name'); if (nm) { nm.querySelector('b').textContent = who.sealed ? 'Coming soon' : who.name ?? ''; nm.querySelector('i').textContent = who.sealed ? '' : who.kicker ?? ''; } const fb = el.querySelector('.fight'); if (fb) fb.disabled = Boolean(who.sealed); el.classList.toggle('sealed-at', Boolean(who.sealed)); if (board) cards[at]?.card.scrollIntoView?.({ block: 'nearest' }); };
   const markLv = () => { for (const [i, b] of lvs.entries()) b.classList.toggle('at', i === lv); };
   const goLv = (to) => { to = clamp(to, 0, lvs.length - 1); if (to === lv || going) return; lv = to; markLv(); bests(); board?.draw(); hear('move'); };
   const go = (to) => { to = clamp(to, 0, cards.length - 1); if (to === at || going) return; at = to; mark(); board?.draw(); hear('move'); };
@@ -167,11 +156,11 @@ export function createBossSelect({ root, bosses: all, fight, back, hear = () => 
   };
   el.addEventListener('pointermove', (e) => {
     const card = e.target.closest?.('.card'); if (!card || going) return;
-    const i = Number(card.dataset.i), c = cards[i]; if (i !== at) go(i);
+    const i = Number(card.dataset.i), c = cards[i]; if (i !== at && !board) go(i);
     const r = card.getBoundingClientRect(); c.tx = clamp(((e.clientX - r.left) / r.width - 0.5) * 2, -1, 1); c.ty = clamp(((e.clientY - r.top) / r.height - 0.5) * 2, -1, 1);
   });
   el.addEventListener('pointerleave', () => { for (const c of cards) { c.tx = 0; c.ty = 0; } });
-  el.addEventListener('click', (e) => { if (e.target.closest?.('.back-btn')) { e.stopPropagation(); if (!going) { hear('back'); back(); } return; } const b = e.target.closest?.('.lv'); if (b) { e.stopPropagation(); goLv(lvs.indexOf(b)); return; } const bn = e.target.closest?.('.bn'); if (bn) { e.stopPropagation(); go(bns.indexOf(bn)); return; } if (e.target.closest?.('.fight')) { e.stopPropagation(); choose(); return; } const card = e.target.closest?.('.card'); if (card) { e.stopPropagation(); choose(Number(card.dataset.i)); } });
+  el.addEventListener('click', (e) => { if (e.target.closest?.('.back-btn')) { e.stopPropagation(); if (!going) { hear('back'); back(); } return; } const b = e.target.closest?.('.lv'); if (b) { e.stopPropagation(); goLv(lvs.indexOf(b)); return; } if (e.target.closest?.('.fight')) { e.stopPropagation(); choose(); return; } const card = e.target.closest?.('.card'); if (card) { e.stopPropagation(); const i = Number(card.dataset.i); if (board && i !== at) go(i); else choose(i); } });
 
   // (a frame: the cards lean to where they are drawn, the chosen one sways a little by itself, and its embers rise)
   const frame = (now) => {
@@ -206,10 +195,11 @@ export function createBossSelect({ root, bosses: all, fight, back, hear = () => 
     key(e) {
       if (!shown) return false;
       const c = e.code;
-      // (with the board: up and down the bosses, left and right the levels, Tab the board's time)
+      // (with the board: the arrows about the cards, two to a row; Q and E the level; Tab the board's time)
       const L = c === 'ArrowLeft' || c === 'KeyA', R = c === 'ArrowRight' || c === 'KeyD', U = c === 'ArrowUp' || c === 'KeyW', D = c === 'ArrowDown' || c === 'KeyS';
-      if (board && (U || D)) { go(at + (D ? 1 : -1)); return true; }
-      if (board && (L || R)) { if (!bosses[at]?.sealed) goLv(lv + (R ? 1 : -1)); return true; }
+      if (board && (L || R)) { go(at + (R ? 1 : -1)); return true; }
+      if (board && (U || D)) { const to = at + (D ? 2 : -2); if (to >= 0 && to < cards.length) go(to); return true; }
+      if (board && (c === 'KeyQ' || c === 'KeyE')) { if (!bosses[at]?.sealed) goLv(lv + (c === 'KeyE' ? 1 : -1)); return true; }
       if (board && c === 'Tab') { e.preventDefault?.(); if (!bosses[at]?.sealed) board.step(e.shiftKey ? -1 : 1); return true; }
       if (c === 'ArrowLeft' || c === 'KeyA') go(at - 1);
       else if (c === 'ArrowRight' || c === 'KeyD') go(at + 1);
