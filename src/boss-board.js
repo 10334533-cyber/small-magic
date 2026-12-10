@@ -5,7 +5,8 @@
 //
 // Each board is read from Patch when it is first shown, and again when the page is shown after a time was kept.
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
-import { timeOf } from './standings.js';
+/** A boss fight's time: seconds under a minute (20.3s), else minutes (1:04.2). */
+export const timeOf = (t) => (t < 60 ? `${t.toFixed(1)}s` : `${Math.floor(t / 60)}:${(t % 60).toFixed(1).padStart(4, '0')}`);
 export const WHEN = [['day', 'Today'], ['week', 'This week'], ['all', 'All time']];
 /**
  * A boss's board on Patch, at a level, of a time (`all`, `week` or `day`). The sun's (Hyperion's) are the first ones

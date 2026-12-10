@@ -66,7 +66,7 @@ import { createVermilion } from './vermilion.js';
 import { createNet } from './net.js';
 import { createMenu } from './menu.js';
 import { createBossSelect } from './boss-select.js';
-import { createMeButton } from './me-button.js';
+import { timeOf as bossTime } from './boss-board.js';
 import { createStandings, timeOf, rankMoved } from './standings.js';
 import { emblem } from './badges.js';
 import { track, topOf, secs } from './events.js';
@@ -969,7 +969,7 @@ function tick(dt) {
       const fair = !q.has('life') && !bossHud.practice, better = !(best > 0) || wonIn < best;
       if (fair && better) try { localStorage.setItem(keptAt(level), wonIn.toFixed(1)); } catch { /* nowhere to keep it */ }
       if (fair) keepTime(level, wonIn);
-      wonSay = timeOf(wonIn) + (best > 0 ? `<small>${better ? 'New best' : `Best ${timeOf(best)}`}</small>` : '');
+      wonSay = bossTime(wonIn) + (best > 0 ? `<small>${better ? 'New best' : `Best ${bossTime(best)}`}</small>` : '');
     }
   }
   const wonT = bossHud && bossHud.boss <= 0 && fell.going < 0 ? titanFight?.ending ?? -1 : -1;
@@ -1595,6 +1595,7 @@ if (!capture) {
         { do: 'friend', text: 'Play a friend', off: !online },
         { do: 'quick', text: 'Quick match', off: !online },
         { do: 'practise', text: 'Practise' },
+        { do: 'stats', text: 'Stats', off: !online },
         dev && { do: 'rules', text: 'Rules', value: duel.sets[rulesKey].name },
         { do: 'controls', text: 'Controls' },
         { do: 'settings', text: 'Settings' },
@@ -1734,14 +1735,6 @@ if (!capture) {
     else { track('mode_chosen', { mode: 'quick' }); if (net) net.quick(); else location.search = ''; }
   };
   if (menu) standings = createStandings({ root: lobby, go: goFrom, boss: BOSS.name, levels: [['easy', 'Easy'], ['normal', 'Normal'], ['hard', 'Hard']], level, back: () => page('main'), hear: (what) => sound?.cue('menu', { set: SET.menu, what: what === 'choose' ? 'start' : what }) });
-  // (you, at the top right of the title, in place of a Stats line in its list: your profile, a click away)
-  if (menu) {
-    const me = createMeButton({ root: lobby, open: () => page('stats') });
-    const show = menu.show.bind(menu), hide = menu.hide.bind(menu);
-    menu.show = (to) => { show(to); me.shown = to === 'main' && !begun; };
-    menu.hide = () => { hide(); me.shown = false; };
-    lab.me = me;
-  }
   lab.standings = standings; onTimeKept = (wait) => standings?.check(wait); standings?.prime();
   showDevice();
   // (what the menu shows follows what is going on with the other player)
