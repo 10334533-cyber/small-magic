@@ -1,0 +1,116 @@
+// The four from the meadow in the duel (duel-kit.js): in Practise, each of the Cleave, the Constellation, Zeus's Spear
+// and the Gaze is cast at the rival as he stands, and each must take from him; then he is woken and fights, and must
+// cast them too. Against `pch dev <game> dist --port N`. Headless and muted; writes shots/kit/*.png.
+//   node tools/duel-kit-check.mjs [http://localhost:5897/]
+import { mkdirSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { chromium } from 'playwright-core';
+import { guard } from './no-pointer-lock.mjs';
+
+guard(chromium);
+const here = resolve(fileURLToPath(import.meta.url), '..', '..'), out = resolve(here, 'shots/kit');
+const url = process.argv.find((a) => a.startsWith('http')) ?? 'http://localhost:5897/';
+mkdirSync(out, { recursive: true });
+const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--mute-audio', '--ignore-gpu-blocklist', '--use-angle=d3d11', '--enable-gpu', '--disable-background-timer-throttling', '--disable-renderer-backgrounding'] });
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+let fails = 0;
+const check = (name, ok, detail = '') => { if (!ok) fails++; console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}${detail ? `: ${detail}` : ''}`); };
+try {
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 720 } });
+  const p = await ctx.newPage(), problems = [];
+  p.on('pageerror', (e) => problems.push(`pageerror: ${e.message.slice(0, 300)}`));
+  p.on('console', (m) => { if (m.type() === 'error' && !/404|GPU stall/.test(m.text())) problems.push(m.text().slice(0, 300)); });
+  await p.goto(`${url}?test=1&nopad&nosound`);
+  await p.waitForFunction(() => window.lab?.ready, null, { timeout: 120000 });
+  await p.click('#lobby button[data-do="practise"]');
+  await p.waitForFunction(() => window.lab.duel?.game.phase === 'fight', null, { timeout: 30000 });
+  await p.evaluate(() => {
+    const L = window.lab, D = L.duel;
+    L.setInput(() => ({ move: { x: 0, y: 0 }, walk: false, sprint: false, strafe: false, jump: false, jumpHeld: false, look: { x: 0, y: 0 }, zoom: 0, device: 'keyboard', cast: null, spell: 0, pause: false, any: false }));
+    window.face = () => { const c = L.camera.position, f = D.foe.feet, dx = f.x - c.x, dz = f.z - c.z, d = Math.hypot(dx, dz); L.walker.yaw = Math.atan2(dx, dz); L.walker.pitch = Math.atan2(c.y - (f.y + 1.1), d); };
+    // (the rival stands where he is, and nobody falls: each spell is tried on him in turn)
+    D.mind.asleep = true; D.mind.calm = false;
+    window.fresh = () => { D.you.hp = D.foe.hp = 100; for (const k of Object.keys(D.you.wait)) D.you.wait[k] = 0; };
+  });
+  const hp = () => p.evaluate(() => window.lab.duel.foe.hp);
+  const ready = async () => { await p.evaluate(() => { window.fresh(); window.face(); }); await sleep(200); await p.evaluate(() => window.face()); await sleep(200); };
+
+  // the Cleave: held, the brush drawn across him, let go
+  await ready();
+  let before = await hp();
+  await p.evaluate(() => { window.lab.duel.kit.you.cleave.steer(-0.12, 0); window.lab.duel.press('cleave', true); });
+  for (let i = 0; i < 12; i++) { await p.evaluate(() => window.lab.duel.kit.you.cleave.steer(0.025, 0)); await sleep(50); }
+  check('the Cleave is drawn', await p.evaluate(() => window.lab.duel.kit.you.cleave.phase === 'draw' && window.lab.duel.you.casting === 'cleave'));
+  await p.screenshot({ path: resolve(out, 'cleave-draw.png') });
+  await p.evaluate(() => window.lab.duel.press('cleave', false));
+  await sleep(120); await p.screenshot({ path: resolve(out, 'cleave-cut.png') });
+  await sleep(1200);
+  let after = await hp();
+  check('the Cleave takes from him', after < before, `${before} -> ${after}`);
+  check('the view is its own again', await p.evaluate(() => !window.lab.duel.kit.you.cleave.locked && !window.lab.duel.you.casting));
+
+  // the Constellation: held, circles written as the look moves, let go
+  await ready(); before = await hp();
+  await p.evaluate(() => window.lab.duel.press('con', true));
+  for (let i = 0; i < 24; i++) { await p.evaluate((i) => window.lab.duel.kit.you.con.steer(Math.cos(i * 0.5) * 0.09, Math.sin(i * 0.5) * 0.07), i); await sleep(50); }
+  const written = await p.evaluate(() => window.lab.duel.kit.you.con.written);
+  check('the Constellation writes circles', written > 4, `${written}`);
+  await p.screenshot({ path: resolve(out, 'con-draw.png') });
+  await p.evaluate(() => window.lab.duel.press('con', false));
+  await sleep(350); await p.screenshot({ path: resolve(out, 'con-fire.png') });
+  await sleep(2500);
+  after = await hp();
+  check('its shots take from him', after < before, `${before} -> ${after}`);
+
+  // Zeus's Spear: held, thrown at him, the sky answers
+  await ready(); before = await hp();
+  await p.evaluate(() => window.lab.duel.press('spear', true));
+  await sleep(1300); await p.screenshot({ path: resolve(out, 'spear-charge.png') });
+  await p.evaluate(() => window.lab.duel.press('spear', false));
+  let plantShot = false;
+  for (let i = 0; i < 70; i++) {
+    const ph = await p.evaluate(() => window.lab.duel.kit.you.smite.phase);
+    if (ph === 'planted' && !plantShot) { plantShot = true; await p.screenshot({ path: resolve(out, 'spear-planted.png') }); }
+    if (ph === 'after') { await sleep(80); await p.screenshot({ path: resolve(out, 'spear-strike.png') }); break; }
+    await sleep(100);
+  }
+  await sleep(600);
+  after = await hp();
+  check('the Spear planted and the sky struck', plantShot);
+  check("the Spear's sky takes from him", after < before, `${before} -> ${after}`);
+
+  // the Gaze: held over him for three seconds
+  await ready(); before = await hp();
+  await p.evaluate(() => window.lab.duel.press('gaze', true));
+  await sleep(2200); await p.screenshot({ path: resolve(out, 'gaze-open.png') });
+  const slowed = await p.evaluate(() => window.lab.duel.kit.slowOf(window.lab.duel.foe));
+  await sleep(1000);
+  await p.evaluate(() => window.lab.duel.press('gaze', false));
+  await sleep(800);
+  after = await hp();
+  check('the Gaze takes from him', after < before, `${before} -> ${after}`);
+  check('and slows him under it', slowed < 1, slowed.toFixed(2));
+
+  // he wakes, and casts them too
+  await p.evaluate(() => { const D = window.lab.duel; D.mind.asleep = false; D.mind.calm = false; window.seen = new Set(); window.took = {}; });
+  const t0 = Date.now(), shots = new Set();
+  while (Date.now() - t0 < 60000) {
+    const s = await p.evaluate(() => {
+      const D = window.lab.duel; window.fresh(); D.foe.hp = 100;
+      if (D.foe.casting) window.seen.add(D.foe.casting);
+      for (const h of D.game.heard.splice(0)) { const m = h.match(/^foe (spear plant|spear strike|cleave|draws a constellation|draws a cleave)/); if (m) window.seen.add(m[1]); }
+      return { casting: D.foe.casting, seen: [...window.seen], phase: D.game.phase };
+    });
+    if (s.casting && !shots.has(s.casting)) { shots.add(s.casting); await sleep(s.casting === 'gaze' ? 1200 : s.casting === 'spear' ? 900 : 300); await p.screenshot({ path: resolve(out, `rival-${s.casting}.png`) }); }
+    if (['cleave', 'con', 'spear', 'gaze'].every((k) => s.seen.includes(k))) break;
+    await sleep(150);
+  }
+  const seen = await p.evaluate(() => [...window.seen]);
+  for (const k of ['cleave', 'con', 'spear', 'gaze']) check(`the rival casts ${k}`, seen.includes(k), seen.join(', '));
+  check('no errors', problems.length === 0, problems.slice(0, 4).join(' | '));
+} finally {
+  await browser.close();
+}
+console.log(fails ? `${fails} failed` : 'all passed');
+process.exit(fails ? 1 : 0);

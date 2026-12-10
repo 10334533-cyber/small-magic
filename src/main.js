@@ -626,11 +626,11 @@ if (versus && zenith) zenith.onFreed = (w) => { if (w === walker) { hop.way = [0
 // (against the boss too: thrown, you are let go where you hang and glide from there, free to move, dash and cast)
 if (titanFight && zenith && !versus) { zenith.frees = true; zenith.onFreed = (w) => { if (w === walker) { hop.way = [0, 0]; hop.up = 0; hop.glide = GLIDE; walker.hang = false; } }; }
 // The duel: you and the other wizard, by the same rules.
-const duel = duelling && me && other ? createDuel({ world, air, fx, scene, camera, walker, staff, me, other, sound, dom: capture ? null : renderer.domElement, view: () => third, skill: q.has('bot') ? Math.min(1, Math.max(0, Number(q.get('bot')))) : 0.2, calm: q.has('calm') || testing, asleep: q.has('asleep'), dev, set: q.get('rules') ?? 'duel' }) : null;
+const duel = duelling && me && other ? createDuel({ world, air, fx, fire, scene, camera, walker, staff, me, other, sound, dom: capture ? null : renderer.domElement, view: () => third, skill: q.has('bot') ? Math.min(1, Math.max(0, Number(q.get('bot')))) : 0.2, calm: q.has('calm') || testing, asleep: q.has('asleep'), dev, set: q.get('rules') ?? 'duel' }) : null;
 // Another player to fight, where the game is played on Patch (net.js); what the page does about it is said further down.
 let onNet = null, onKept = null, afterDuel = null;
 const net = duel ? createNet({ duel, onChange: (s) => onNet?.(s), onKept: (m, room) => onKept?.(m, room) }) : null;
-if (duel) { document.getElementById('spells').hidden = true; const h = document.getElementById('hint'); if (h) h.innerHTML = `WASD move &middot; Space jumps, again in the air &middot; Shift dashes, upward with Space<br>Left button throws fire, hold for more &middot; Right button wards &middot; F raises a wall &middot; Q or the wheel sets an explosion &middot; hold E for frost${dev ? ' &middot; T calms or stills the rival' : ''} &middot; V changes the view &middot; P pauses &middot; H hides this${dev ? '<br>5 6 7 8 9 0 change the rules' : ''}`; }
+if (duel) { document.getElementById('spells').hidden = true; const h = document.getElementById('hint'); if (h) h.innerHTML = `WASD move &middot; Space jumps, again in the air &middot; Shift dashes, upward with Space<br>Left button throws fire, hold for more &middot; Right button wards &middot; F raises a wall &middot; Q or the wheel sets an explosion &middot; hold E for frost<br>Hold 1 to draw a Cleave &middot; 2 for a Constellation &middot; 3 for Zeus's Spear &middot; 4 for the Gaze${dev ? ' &middot; T calms or stills the rival' : ''} &middot; V changes the view &middot; P pauses &middot; H hides this${dev ? '<br>5 6 7 8 9 0 change the rules' : ''}`; }
 
 // The one clock. Everything that moves is a function of it; `pace` is how fast it runs (1 as a rule).
 const clock = { pace: 1 };
@@ -902,6 +902,8 @@ function tick(dt) {
   if (hands) { if (inp.bookHit && handsControls) setTimeout(handsControls, 0); inp.spell = 0; inp.cast = null; inp.book = inp.bookHit = false; }
   if (deaf) { inp.move.x = inp.move.y = 0; inp.look.x = inp.look.y = 0; inp.jump = inp.jumpHeld = false; inp.sprint = false; inp.cast = null; inp.spell = 0; inp.zoom = 0; inp.duel = null; inp.view = false; inp.book = inp.bookHit = false; }
   if (inp.view && me) third = !third;
+  // (a Cleave or a Constellation being drawn in a duel: the mouse moves its brush, and the view holds)
+  if (duel?.steer(inp.look.x, inp.look.y)) { inp.look.x = 0; inp.look.y = 0; }
   duel?.shape(inp);
   // (the book of spells: while it is up the mouse moves its point of light and the view holds still, and nothing is
   // cast under it. It does not break in on a spell that has the look to itself. What it gives back is in hand.)
@@ -1171,10 +1173,12 @@ function tick(dt) {
   // (and the grey of a storm for a whirlwind)
   // (and the cold silver of stopped time, gold while it is wound back)
   post.doomWarm = time.dark > Math.max(twister.dark, hole.dark, blast.dark) ? 1 : 0;
+  // (in a duel, the four it took from the meadow are its own: duel-kit.js. What this page's own wizard casts is seen as it is there)
+  const smiteP = smite ?? duel?.kit.you.smite, gazeP = gaze ?? duel?.kit.you.gaze, cleaveP = cleave ?? duel?.kit.you.cleave, conP = constellation ?? duel?.kit.you.con;
   // (and a dull red under the Gaze)
   // (and for the instant it is cast, red and black and nothing else)
-  if ((smite?.dark ?? 0) > Math.max(gaze?.dark ?? 0, time.dark, twister.dark, hole.dark, blast.dark)) { post.doom = smite.dark; post.doomTint(0.04, 0.16, 0.9, 0.12); }
-  else if ((gaze?.dark ?? 0) > Math.max(time.dark, twister.dark, hole.dark, blast.dark)) { post.doom = gaze.dark; if (gaze.duo) post.doomTint(1.5, 0.03, 0.05, 0); else post.doomTint(0.7, 0.02, 0.05, 0.1); }
+  if ((smiteP?.dark ?? 0) > Math.max(gazeP?.dark ?? 0, time.dark, twister.dark, hole.dark, blast.dark)) { post.doom = smiteP.dark; post.doomTint(0.04, 0.16, 0.9, 0.12); }
+  else if ((gazeP?.dark ?? 0) > Math.max(time.dark, twister.dark, hole.dark, blast.dark)) { post.doom = gazeP.dark; if (gazeP.duo) post.doomTint(1.5, 0.03, 0.05, 0); else post.doomTint(0.7, 0.02, 0.05, 0.1); }
   else if (time.dark > Math.max(twister.dark, hole.dark, blast.dark)) { post.doom = time.dark; const c = time.tint; post.doomTint(c[0], c[1], c[2], c[3]); }
   else if (twister.dark > hole.dark && twister.dark > blast.dark) { post.doom = twister.dark; post.doomTint(0.2 + 0.3 * twister.fire, 0.25 - 0.08 * twister.fire, 0.34 - 0.24 * twister.fire, 0.3); }
   else if (hole.dark > blast.dark) { post.doom = hole.dark; const g = hole.gone; post.doomTint(0.07 * (1 - g), 0.035 * (1 - g), 0.3 * (1 - 0.9 * g), 0.22 * (1 - g)); } else { post.doom = blast.dark; post.doomTint(0.5, 0.06, 0.05); }
@@ -1202,14 +1206,14 @@ function tick(dt) {
   if (titan) { post.sunHeat = heat; post.swelter(heat, (world.giantWide ?? 0) / (2 * Math.tan(camera.fov * Math.PI / 360)), air.uniforms.uNow.value); }
   if (doom?.ink) post.inkTint(1, 0.05, 0.14); else if (domain?.ink) post.inkTint(1, 0.09, 0.06); else post.inkTint();
   // (the Gaze's instant is drawn in its own two colours: red on black, then black on red; and the game's circle is written round the view)
-  { const gz = !doom?.ink && !domain?.ink && blast.ink === 0 && !(gather && gather.ink !== 0) && (gaze?.ink || smite?.ink); if (gz) post.inkPair([0.015, 0, 0.02], [1.7, 0.06, 0.05]); else post.inkPair([0, 0, 0], [1, 1, 1]); }
-  if (gaze) post.runeRing(gaze.rune.on, gaze.rune.written, gaze.rune.turn, gaze.ink ? [1.9, 1.5, 0.75] : [2.4, 1.3, 0.45]);
+  { const gz = !doom?.ink && !domain?.ink && blast.ink === 0 && !(gather && gather.ink !== 0) && (gazeP?.ink || smiteP?.ink); if (gz) post.inkPair([0.015, 0, 0.02], [1.7, 0.06, 0.05]); else post.inkPair([0, 0, 0], [1, 1, 1]); }
+  if (gazeP) post.runeRing(gazeP.rune.on, gazeP.rune.written, gazeP.rune.turn, gazeP.ink ? [1.9, 1.5, 0.75] : [2.4, 1.3, 0.45]);
   // (the great Constellation's instant, theirs or the rival's: ink, and rays from where it ended)
-  const zInk = constellation?.ink || versus?.foeConstellation?.ink || 0, zAt = constellation?.ink ? constellation.struck : versus?.foeConstellation?.struck;
+  const zInk = conP?.ink || versus?.foeConstellation?.ink || 0, zAt = conP?.ink ? conP.struck : versus?.foeConstellation?.struck;
   post.inkMix = feel.soft ? SOFT.ink : 1;
-  post.ink = doom?.ink ? doom.ink : domain?.ink ? domain.ink : blast.ink !== 0 ? blast.ink : gather && gather.ink !== 0 ? gather.ink : gaze?.ink ? gaze.ink : smite?.ink ? smite.ink : zInk !== 0 ? zInk : vermilion?.ink ? vermilion.ink : time.ink; post.wave = time.wave; post.rewind = time.streak; post.white = (feel.soft ? SOFT.white : 1) * Math.max(blast.white, hole.white, twister.white, time.white, gather?.white ?? 0, zenith?.white ?? 0, nadir?.white ?? 0, titanShock?.white ?? 0, (gaze?.white ?? 0) * 0.7, (smite?.white ?? 0) * 0.85, duel?.white ?? 0, constellation?.white ?? 0, vermilion?.white ?? 0, versus?.foeConstellation?.white ?? 0); post.blaze = (feel.soft ? SOFT.blaze : 1) * Math.max(blast.blaze * (1 - 0.88 * time.on), gather?.blaze ?? 0, zenith?.blaze ?? 0, nadir?.blaze ?? 0, titanFight?.blaze ?? 0);
+  post.ink = doom?.ink ? doom.ink : domain?.ink ? domain.ink : blast.ink !== 0 ? blast.ink : gather && gather.ink !== 0 ? gather.ink : gazeP?.ink ? gazeP.ink : smiteP?.ink ? smiteP.ink : zInk !== 0 ? zInk : vermilion?.ink ? vermilion.ink : time.ink; post.wave = time.wave; post.rewind = time.streak; post.white = (feel.soft ? SOFT.white : 1) * Math.max(blast.white, hole.white, twister.white, time.white, gather?.white ?? 0, zenith?.white ?? 0, nadir?.white ?? 0, titanShock?.white ?? 0, (gazeP?.white ?? 0) * 0.7, (smiteP?.white ?? 0) * 0.85, duel?.white ?? 0, conP?.white ?? 0, vermilion?.white ?? 0, versus?.foeConstellation?.white ?? 0); post.blaze = (feel.soft ? SOFT.blaze : 1) * Math.max(blast.blaze * (1 - 0.88 * time.on), gather?.blaze ?? 0, zenith?.blaze ?? 0, nadir?.blaze ?? 0, titanFight?.blaze ?? 0);
   // (Vermilion's, the eighth of them: round where it struck; and its turned half is in red on black)
-  const redInk = Boolean(vermilion?.ink) && zInk === 0 && blast.ink === 0 && !doom?.ink && !domain?.ink && !gaze?.ink && !smite?.ink && !(gather && gather.ink !== 0);
+  const redInk = Boolean(vermilion?.ink) && zInk === 0 && blast.ink === 0 && !doom?.ink && !domain?.ink && !gazeP?.ink && !smiteP?.ink && !(gather && gather.ink !== 0);
   if (redInk && vermilion.ink < 0) post.inkPair([0.03, 0, 0.006], [1.9, 0.11, 0.06]);
   // (against the boss, he is the dark shape of Vermilion's picture)
   if (redInk && titan) { camera.getWorldDirection(inkFwd); post.inkBand(camera, inkFwd.dot(inkTo.copy(titan.chest).sub(camera.position)), 0.55 * titan.tall); } else post.inkBand(camera);
@@ -1221,15 +1225,15 @@ function tick(dt) {
   else if ((titanShock?.shockP ?? 0) > 0) post.shock(camera, titanShock.at, titanShock.shockR, titanShock.shockP);
   else if (gather?.shockP > 0) post.shock(camera, gather.shockAt, gather.shockR, gather.shockP);
   else if (time.shockP > 0) post.shock(camera, time.centre, time.shockR, time.shockP);
-  else if (hole.shockP > 0) post.shock(camera, hole.centre, hole.shockR, hole.shockP); else if ((smite?.shockP ?? 0) > 0) post.shock(camera, smite.shockAt, smite.shockR, smite.shockP); else if ((gaze?.shockP ?? 0) > 0) post.shock(camera, gaze.ground, gaze.shockR, gaze.shockP); else post.shock(camera, blastAt.copy(blast.centre).setY(blast.centre.y + 3), blast.shockR, blast.shockP);
+  else if (hole.shockP > 0) post.shock(camera, hole.centre, hole.shockR, hole.shockP); else if ((smiteP?.shockP ?? 0) > 0) post.shock(camera, smiteP.shockAt, smiteP.shockR, smiteP.shockP); else if ((gazeP?.shockP ?? 0) > 0) post.shock(camera, gazeP.ground, gazeP.shockR, gazeP.shockP); else post.shock(camera, blastAt.copy(blast.centre).setY(blast.centre.y + 3), blast.shockR, blast.shockP);
   post.holeLook(doom?.look ?? titanFight?.look ?? null);
   if (doom && doom.power > 0) post.hole(camera, doom.centre, doom.radius, doom.power, doom.blur, 0, 0, doom.deep, [0, 0, 0], [0, 0, 0]);
   else if ((titanFight?.lens.power ?? 0) > 0) post.hole(camera, titanFight.lens.at, titanFight.lens.radius, titanFight.lens.power, titanFight.lens.pull, 0, 0, 0, [1.0, 0.5, 0.16], null);
   else if (gather && gather.lens > 0 && hole.phase === 'idle') post.hole(camera, gather.centre, gather.radius * 0.75, gather.lens, gather.lensPull, 0, gather.radius * 3); else post.hole(camera, hole.centre, hole.radius, hole.power, hole.blur, hole.reach * 1.05);
-  { const cp = gather?.post.on ? gather.post : cleave?.post; if (cp) post.cleave(cp); }
-  post.dust(camera, nadir?.dust.on ? nadir.dust : titanShock?.dust.on ? titanShock.dust : zenith?.dust.on ? zenith.dust : smite?.dust.on ? smite.dust : gaze?.dust.on ? gaze.dust : gather?.dust);
+  { const cp = gather?.post.on ? gather.post : cleaveP?.post; if (cp) post.cleave(cp); }
+  post.dust(camera, nadir?.dust.on ? nadir.dust : titanShock?.dust.on ? titanShock.dust : zenith?.dust.on ? zenith.dust : smiteP?.dust.on ? smiteP.dust : gazeP?.dust.on ? gazeP.dust : gather?.dust);
   // (and the clouds stand back from over the Gaze)
-  if (gaze && gaze.sky.k > 0.01 && !(gather && gather.phase !== 'idle')) world.blow?.(gaze.sky.dir, gaze.sky.wide, gaze.sky.k);
+  if (gazeP && gazeP.sky.k > 0.01 && !(gather && gather.phase !== 'idle')) world.blow?.(gazeP.sky.dir, gazeP.sky.wide, gazeP.sky.k);
   post.shrine(camera, domain && domain.grade > 0.003 ? { k: domain.grade, C: domain.centre, R: domain.radius, wet: domain.wet, now: domain.clock } : null);
   post.nova(nadir?.nova.on ? nadir.nova : zenith?.nova.on ? zenith.nova : titanSlam?.nova ?? zenith?.nova);
   post.sear(camera, nadir?.sear.on ? nadir.sear : zenith?.sear, air.uniforms.uNow.value);
@@ -1377,7 +1381,7 @@ if (!capture) {
   const padTold = () => (handsTold
     ? `${G('ls')} moves${dot}${G('rs')} looks${dot}your hand casts<br>${G('south')} jumps${dot}${G('east')} dashes${dot}press ${G('l3')} to sprint, or in the air to drop${dot}${G('start')} pauses`
     : duel
-    ? `${G('ls')} moves${dot}${G('rs')} aims${dot}${G('south')} jumps, again in the air${dot}${G('r2')} dashes, upward with ${G('south')}<br>${G('r1')} tapped is lightning, held is fire${dot}${G('l2')} wards${dot}${G('west')} raises a wall${dot}${G('north')} sets an explosion${dot}hold ${G('l1')} for frost<br>${G('r3')} changes the view${dot}${G('start')} pauses`
+    ? `${G('ls')} moves${dot}${G('rs')} aims${dot}${G('south')} jumps, again in the air${dot}${G('r2')} dashes, upward with ${G('south')}<br>${G('r1')} tapped is lightning, held is fire${dot}${G('l2')} wards${dot}${G('west')} raises a wall${dot}${G('north')} sets an explosion${dot}hold ${G('l1')} for frost<br>the cross, held: ◀ Cleave${dot}▲ Constellation${dot}▶ Zeus's Spear${dot}▼ Gaze<br>${G('r3')} changes the view${dot}${G('start')} pauses`
     : `${G('ls')} moves${dot}${G('rs')} looks${dot}${G('r2')} casts, hold for more${dot}${G('l1')} ${G('r1')} change spell${dot}${G('book')} opens the book of spells<br>${G('south')} jumps${titan ? ', and in the air dashes up' : ''}${dot}${G('east')} dashes${dot}press ${G('l3')} to sprint, or in the air to drop${dot}${G('r3')} changes the view${dot}${G('start')} pauses`);
   let shownAs = '';
   const showDevice = () => {
@@ -1615,9 +1619,9 @@ if (!capture) {
     controls: () => ({
       title: 'Controls',
       text: handsTold ? handsWays() : `<div class="keys">${(device === 'pad' ? (duel
-        ? [[G('ls'), 'Move'], [G('rs'), 'Aim'], [G('south'), 'Jump, and again in the air'], [G('r2'), `Dash; upward with ${G('south')} held`], [`${G('r1')} tapped`, 'Lightning'], [`${G('r1')} held`, 'Fire, larger the longer'], [G('l2'), 'Ward'], [G('west'), 'Wall of stone'], [G('north'), 'Explosion'], [`${G('l1')} held`, 'Frost'], [G('r3'), 'Change the view'], [G('start'), 'Pause']]
+        ? [[G('ls'), 'Move'], [G('rs'), 'Aim'], [G('south'), 'Jump, and again in the air'], [G('r2'), `Dash; upward with ${G('south')} held`], [`${G('r1')} tapped`, 'Lightning'], [`${G('r1')} held`, 'Fire, larger the longer'], [G('l2'), 'Ward'], [G('west'), 'Wall of stone'], [G('north'), 'Explosion'], [`${G('l1')} held`, 'Frost'], ['◀ held', 'Cleave: the stick draws its line'], ['▲ held', 'Constellation: the stick writes its circles'], ['▶ held', "Zeus's Spear"], ['▼ held', 'Gaze'], [G('r3'), 'Change the view'], [G('start'), 'Pause']]
         : [[G('ls'), 'Move'], [G('rs'), 'Look'], [G('l3'), 'Sprint; in the air, drop'], [G('south'), titan ? 'Jump; in the air, dash up' : 'Jump'], [G('east'), titan ? 'Dash' : `Dash; upward with ${G('south')} held`], [G('r2'), 'Cast; hold for more'], ...(COLOSSUS ? [[`${G('r2')}, with the eleventh spell`, 'The Colossus: hold, then let go']] : []), [`${G('l1')} ${G('r1')}`, 'Change spell'], [G('book'), `The book of spells: ${G('ls')} or ${G('dpad')} steps through it, ${G('south')} takes a spell up, ${G('west')} puts it on a key, ${G('east')} shuts it`], ...(titan ? [] : [[`A spell with no key, taken up`, `The wheel of keys asks which key: push ${G('rs')} toward one and press ${G('south')}; ${G('east')} leaves it`]]), [`${G('l2')} or ${G('r2')} held, in the book`, `The wheel of keys: on a spell, push ${G('rs')} toward a key and let go to tie it there`], [`${G('r2')}, then ${G('r2')} held and ${G('rs')}`, 'Cleave: time stops; draw the line, let go to cut'], [G('l2'), 'Cleave: never mind'], ...(gather && hasSpell('gather') ? [[`${G('r2')} held, facing the sun`, 'Gather: let go to drop it']] : []), ...(zenith && hasSpell('zenith') ? [[titan ? `${G('r2')} held, with Zenith` : `${G('r2')} held, the eleventh spell`, 'Zenith: look where, let go to throw']] : []), ...(titan && !dev ? [] : [[`${G('north')}, held`, 'Reset the meadow']]), [G('r3'), 'Change the view'], [G('start'), 'Pause']])
-        : duel ? [['W A S D', 'Move'], ['Space', 'Jump, and again in the air'], ['Shift', 'Dash; upward with Space'], ['Left button, tapped', 'Lightning'], ['Left button, held', 'Fire, larger the longer'], ['Right button', 'Ward'], ['F', 'Wall of stone'], ['Q or the wheel', 'Explosion'], ['E, held', 'Frost'], ['V', 'Change the view'], ['P or Esc', 'Pause'], ['M', 'Sound on or off']]
+        : duel ? [['W A S D', 'Move'], ['Space', 'Jump, and again in the air'], ['Shift', 'Dash; upward with Space'], ['Left button, tapped', 'Lightning'], ['Left button, held', 'Fire, larger the longer'], ['Right button', 'Ward'], ['F', 'Wall of stone'], ['Q or the wheel', 'Explosion'], ['E, held', 'Frost'], ['1, held', 'Cleave: the mouse draws its line'], ['2, held', 'Constellation: the mouse writes its circles'], ['3, held', "Zeus's Spear"], ['4, held', 'Gaze'], ['V', 'Change the view'], ['P or Esc', 'Pause'], ['M', 'Sound on or off']]
         : [['W A S D', 'Move'], ['Shift', titan ? 'Dash. Held on, sprint' : 'Dash; upward with Space. Held on, sprint'], ['Space', titan ? 'Jump; in the air, dash up' : 'Jump'], ['Q', 'Drop, in the air'], ['Left button', 'Cast; hold for more'], [`${keysSaid()}, or the wheel`, 'Change spell'], ["Zeus's Spear: hold, and let go", 'A spear of lightning grows over you; let go to throw it where you look. It plants, and the sky comes down it. Longer is worse'], ['The Gaze: hold, and let go', 'Its mark lies where you point; press and hold, and the eyes open there; let go, and they shut; a quick press is one blow'], ['Tab', 'The book of spells: a click takes a spell up; Tab again shuts it'], ...(titan ? [] : [['A spell with no key, taken up', 'The wheel of keys asks which key: click one']]), ['Right button held, in the book', 'The wheel of keys: on a spell, flick to a key and let go to tie it there'], [`${keysSaid()}, in the book`, 'Tie the spell pointed at to that key at once'], ['The wheel, in the book', 'Turn the page'], ...(COLOSSUS ? [['The eleventh: hold, then let go', 'The Colossus: a giant strikes where the circle is']] : []), [`${keyOf('cleave')}: click, then drag`, 'Cleave: time stops; draw the line, let go to cut'], ['Right button', 'Cleave: never mind'], ...(gather && hasSpell('gather') ? [[`${keyOf('gather')}: hold, facing the sun`, 'Gather: let go to drop it']] : []), ...(zenith && hasSpell('zenith') ? [[`${keyOf('zenith')}: hold`, 'Zenith: look where, let go to throw']] : []), ...(titan && !dev ? [] : [['R', 'Reset the meadow']]), ['V', 'Change the view'], ['P or Esc', 'Pause'], ['M', 'Sound on or off'], ['H', 'Hide the line of controls']]).map(([a, b]) => key(a, b)).join('')}</div>`,
       lines: [BACK],
     }),

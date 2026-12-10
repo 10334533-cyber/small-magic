@@ -31,6 +31,11 @@ const SPELLS = [
   { k: 'blast', art: '5', c: '#ff6a2a', key: 'Q', pad: 'north' },
   { k: 'frost', art: '2', c: '#9fe6ff', key: 'E', pad: 'l1' },
   { k: 'dash', art: 'dash', c: '#fff0c0', key: 'Shift', pad: 'r2' },
+  // (the four from the meadow: duel-kit.js)
+  { k: 'cleave', art: '9', c: '#fff1c9', key: '1', pad: '◀' },
+  { k: 'con', art: 'constellation', c: '#c9a8ff', key: '2', pad: '▲' },
+  { k: 'spear', art: 'smite', c: '#3a9cff', key: '3', pad: '▶' },
+  { k: 'gaze', art: 'gaze', c: '#ff3d3d', key: '4', pad: '▼' },
 ];
 // The frame of a life is painted (public/ui/life-bar.webp, life-sockets.webp), and cut into parts so that it can be
 // put together for any number of spells; where things are in it (duel-frame.json) is in the painting's own pixels.
@@ -51,6 +56,8 @@ const INK = {
   spark: ['#ffffff', '#dfe6ff', '#9aa8ff', 'rgba(150,160,255,.6)'],
   // (Zeus's Spear: its lightning's blue)
   spear: ['#ffffff', '#cfe6ff', '#4f9bff', 'rgba(70,150,255,.65)'],
+  // (the Gaze: its ember and red)
+  gaze: ['#ffffff', '#ffd0c0', '#ff4a32', 'rgba(255,70,50,.6)'],
   slain: ['#ffffff', '#ffe9a6', '#ffb62e', 'rgba(255,200,90,.75)'],
   taken: ['#ffe1d8', '#ff7a66', '#d92b2b', 'rgba(255,60,50,.5)'],
   word: ['#ffffff', '#d7ecff', '#9fc9ee', 'rgba(140,190,255,.45)'],
@@ -316,6 +323,7 @@ export function createDuelHud({ rules, camera, spells: LIST = SPELLS, state = nu
       else if (k === 'blast') { on = you.gather >= 0; g = on ? you.gather : 0; }
       else if (k === 'frost') { on = you.frost >= 0; g = on ? 1 - you.frost / rules.frost.lasts : 0; }
       else if (k === 'dash') on = you.dash > 0;
+      else if (you.casting === k) on = true;
       s.lift += ((on ? 1 : 0) - s.lift) * Math.min(1, dt * 18);
       const b = s.back < BACK ? s.back / BACK : 1, leap = 1 - out3(b);
       const text = left > 0 && s.total >= 2 ? String(Math.ceil(left)) : '';

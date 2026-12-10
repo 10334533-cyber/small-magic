@@ -125,7 +125,8 @@ export class Input {
       // A duel: the right trigger is a dash, the left the ward; the right shoulder is fire (let go at once,
       // lightning), the left frost while held; of the four on the right, the left one a wall and the top one an explosion.
       const rt = (pad.buttons[7]?.value ?? 0) > 0.4;
-      s.duel = { fire: btn(5), ward: (pad.buttons[6]?.value ?? 0) > 0.4, frost: btn(4), dash: rt && !this.pad.rt, wall: btn(2) && !this.pad.x, blast: btn(3) && !this.pad.y };
+      s.duel = { fire: btn(5), ward: (pad.buttons[6]?.value ?? 0) > 0.4, frost: btn(4), dash: rt && !this.pad.rt, wall: btn(2) && !this.pad.x, blast: btn(3) && !this.pad.y, cleave: btn(14), con: btn(12), spear: btn(15), gaze: btn(13) };
+      // (and the four from the meadow on the cross, held: left the Cleave, up the Constellation, right the Spear, down the Gaze)
       // (the top one of the four, held for half a second: everything is put back as it was. Once a hold.)
       this.pad.yFor = btn(3) ? (this.pad.yFor ?? 0) + dt : 0;
       if (this.pad.yFor >= 0.5 && !this.pad.yDone) { s.reset = true; this.pad.yDone = true; }
