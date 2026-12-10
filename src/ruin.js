@@ -801,7 +801,7 @@ export async function createRuin({ air, meadow, scene, fx, say, turn, slowCard =
   // taken down, what was mortared to it let go, and its tiles laid), so many milliseconds of it a frame, until it
   // is done. For a great hole dug in an instant that is seen through frames the world all but stands still for.
   const relayQ = [];
-  const relayLand = (L, small, done) => {
+  const relayLand = (L, small, done, until = Infinity) => {
     let moved = false;
     for (let z = L.z0; z <= L.z1 + 1e-6 && !moved; z += 0.5) for (let x = L.x0; x <= L.x1 + 1e-6; x += 0.5) if (Math.abs(meadow.dugAt(x, z)) > 0.05) { moved = true; break; }
     if (moved !== L.down) { L.down = moved; if (moved) L.body.setCollisionGroups(0, 0); else L.body.setCollisionGroups(L.group, L.mask); }
@@ -815,14 +815,17 @@ export async function createRuin({ air, meadow, scene, fx, say, turn, slowCard =
       layGround(list, i * CELL, (i + 1) * CELL, j * CELL, (j + 1) * CELL, tiles > TILES * 0.75 ? Math.max(small, 2) : small);
       if (list.length) laid.set(key, list);
       done.add(key);
+      // (out of time: this square is come back to next frame, and what of it is done is not done again)
+      if (performance.now() > until) return false;
     }
+    return true;
   };
   const relayWork = (ms) => {
     const t0 = performance.now();
     while (relayQ.length) {
       const job = relayQ[0], [x0, z0, x1, z1] = job.box;
       if (!job.near) { wake(); job.near = lands.filter((L) => L.x1 > x0 && L.x0 < x1 && L.z1 > z0 && L.z0 < z1); job.done = new Set(); }
-      while (job.k < job.near.length) { relayLand(job.near[job.k++], job.coarse, job.done); if (performance.now() - t0 > ms) return; }
+      while (job.k < job.near.length) { if (!relayLand(job.near[job.k], job.coarse, job.done, t0 + ms)) return; job.k++; if (performance.now() - t0 > ms) return; }
       rouse((x0 + x1) / 2, -(z0 + z1) / 2, null, Math.max(x1 - x0, z1 - z0) / 2 + 2);
       relayQ.shift();
     }

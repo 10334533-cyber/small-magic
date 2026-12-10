@@ -450,5 +450,29 @@
   "dgshout": {
     "url": "https://ftpmirror.your.org/pub/misc/sonniss2020/individual/Phase%204%20Libraries%20-%20Monster%20Roars/MR%20-%20Orc%20Attack%20VO%2004.wav",
     "bytes": 309296
+  },
+  "lsbass": {
+    "url": "https://ftpmirror.your.org/pub/misc/sonniss2020/individual/Sound%20Spark%20LLC%20-%20Electric%20Arcs%20and%20Energy/Electric_Arc_Deep_Bass_Seamless_Loop_02.wav",
+    "bytes": 11583366
+  },
+  "lstone": {
+    "url": "https://ftpmirror.your.org/pub/misc/sonniss2017/individual/Raconteur%20Sound%20-%20Subtext%20Drone%20Library%20Vol.%201/Drone%2C%20Meditative%2C%20Metallic_02.wav",
+    "bytes": 73665706
+  },
+  "lsgrowl": {
+    "url": "https://ftpmirror.your.org/pub/misc/sonniss2018/individual/Alexander%20Kopeikin%20-%203D%20Moving%20Drones/05%20black%20soul%20growl%20energy%20entity%20drone%20-%20quad%20LR.wav",
+    "bytes": 19017430
+  },
+  "lsrumble": {
+    "url": "https://ftpmirror.your.org/pub/misc/sonniss2018/individual/Olivier%20Girardot%20-%20Guns%20%26%20Explosions/Earthquake%203%20-%20Big.wav",
+    "bytes": 13248244
+  },
+  "lscharge": {
+    "url": "https://ftpmirror.your.org/pub/misc/sonniss2020/individual/Sound%20Spark%20LLC%20-%20Electric%20Arcs%20and%20Energy/Electric_Energy_Ambient_Warble_Powerup_03.wav",
+    "bytes": 3012036
+  },
+  "lsnote": {
+    "url": "https://ftpmirror.your.org/pub/misc/sonniss2020/individual/Federico%20Soler%20Fernandez%20-%20Effective%20Trailer%20Braams/Braam%20004%20(D).wav",
+    "bytes": 3457852
   }
 }

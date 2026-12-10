@@ -1274,6 +1274,130 @@ export function createSound({ offline = 0 } = {}) {
     moon = { bus, stuff, quake: loop('quake', 0.8, 300), grind: loop('grind', 0.5), wind: loop('wind', 0.55), stress: loop('stress', 0.42) };
     play('swoosh', { at, gain: 0.45, rate: 0.55 }); play('glint', { at, gain: 0.22, rate: 0.5, air: 0.3 });
   }
+  // ---- the Lodestar (lodestar.js) ----
+  // It breathes. One blow as it leaves, short, with a bright edge; then next to nothing for the half second in which
+  // the ground lies cracked (dry ticks, each sharper than the last); the break, when the plates are snatched: one great
+  // hit and three or four lesser after it; then knocks, low and apart, as they reach it. Led about it is quiet: moving
+  // air, wide, nothing low in it but when the ground is coming up. What it eats of a building is the loudest thing in
+  // it, and a run of cracks after. Let go: nothing at all for the instant it is crushed; a bright crack and stone
+  // crumbling; and a second later one deep blow, the last. (Its lows are played at their own pitch or above: slowed,
+  // they fell under 60 Hz, where the measure of the reference has little.)
+  let lode = null, lodeTore = 0, lodeDocked = 0, lodeLanded = 0, lodeCrashed = -9, lodeCracked = 0;
+  function lodeShut(fade = 0.3) { if (!lode) return; const at = t(), v = lode; lode = null; v.bus.gain.cancelScheduledValues(at); v.bus.gain.setTargetAtTime(0, at, fade / 3); for (const s of v.stuff) s?.stop(at + fade * 2 + 0.1); }
+  function lodeOpen() {
+    lodeShut(0.1);
+    const at = t(), bus = G(1), stuff = [];
+    chain(bus, pre); chain(bus, G(0.4), roomIn);
+    const loop = (name, rate, low = 0, high = 0) => { const g = G(0), s = play(name, { at, loop: true, rate, low, high, to: g }); g.connect(bus); if (s) stuff.push(s); return { g, s }; };
+    lode = { bus, stuff, duck: 0, rush: loop('rush', 0.8, 0, 350), gale: loop('gale', 0.8, 0, 250), quake: loop('quake', 1.25, 260, 55), grind: loop('grind', 0.95, 900), hum: loop('wardhum', 0.5), high: loop('whistle', 0.9), stress: loop('stress', 1.1, 0, 60), body: loop('lsbass', 1), tone: loop('lstone', 1), growl: loop('lsgrowl', 1, 0, 90), rumble: loop('lsrumble', 0.8, 75, 26), top: loop('lsrumble', 0.8, 0, 90), flutter: loop('firetex', 0.95, 200) };
+    // (the low of it trembles: its rumble, body and flutter go through one gain that three slow waves move)
+    lode.trem = G(1); lode.trem.connect(bus);
+    for (const v of [lode.rumble, lode.top, lode.body, lode.flutter]) { v.g.disconnect(bus); v.g.connect(lode.trem); }
+    for (const [r, d] of [[6.8, 0.24], [6.3, 0.24], [4.2, 0.14]]) { const l = O('sine', r); chain(l, G(d), lode.trem.gain); l.start(at); stuff.push(l); }
+  }
+  function lodeFeed(g) {
+    const at = t(), ph = g.phase;
+    if ((ph === 'wind' || ph === 'out') && !lode) lodeOpen();
+    if (!lode) return;
+    if (ph === 'idle' || ph === 'after') { lodeShut(0.06); return; }
+    const h = g.heat, wind = ph === 'wind', sp = Math.min(1, g.speed / 45), flow = g.flow ?? 0, c = 0.08, n = 0.4 + 0.6 * hear(g.centre).near;
+    // (the breath: all of it held under for a moment after it leaves, and while it is crushed)
+    const open = ph === 'crush' ? 0.02 : at < lode.duck ? 0.1 : 1;
+    lode.bus.gain.setTargetAtTime(open, at, open < 1 ? 0.025 : 0.14);
+    // (air, higher and harder the faster it is led; the low of it only while the ground or a wall is coming to it)
+    lode.rush.g.gain.setTargetAtTime((wind ? 0.12 : 0.07 + 0.2 * sp + 0.05 * h) * n, at, c);
+    lode.gale.g.gain.setTargetAtTime((wind ? 0.05 : 0.07 + 0.08 * h + 0.08 * sp) * n, at, c);
+    lode.quake.g.gain.setTargetAtTime((0.03 * h + 0.2 * flow) * n, at, c);
+    lode.grind.g.gain.setTargetAtTime(0.24 * flow * n, at, c);
+    lode.hum.g.gain.setTargetAtTime((wind ? 0.24 : 0.07 + 0.06 * h) * n, at, c);
+    lode.high.g.gain.setTargetAtTime((wind ? 0.05 : 0.02 + 0.09 * sp) * n, at, c);
+    lode.stress.g.gain.setTargetAtTime(0.1 * flow * n, at, c);
+    // (its own voice, under all of that: a deep electric body and a low note, heavier and lower the more it has taken; and a growl that rises as it is led faster)
+    // (led, the bottom of it is a rumble with no note in it: the ground shaking, level from 31 to 63 Hz, and a fire's rumble for its flutter)
+    lode.rumble.g.gain.setTargetAtTime((wind ? 0 : 4.2 + 1.6 * h) * n, at, wind ? 0.05 : 0.12);
+    lode.top.g.gain.setTargetAtTime((wind ? 0 : 2.1 + 0.8 * h) * n, at, wind ? 0.05 : 0.12);
+    lode.flutter.g.gain.setTargetAtTime((wind ? 0 : 0.35 + 0.2 * h) * n, at, wind ? 0.05 : 0.12);
+    for (const v of [lode.rumble, lode.top]) if (v.s) v.s.playbackRate.setTargetAtTime(0.8 - 0.06 * h + 0.06 * sp, at, 0.25);
+    lode.body.g.gain.setTargetAtTime((wind ? 0.9 : 0.45 + 0.3 * h) * n, at, wind ? 0.18 : c);
+    lode.tone.g.gain.setTargetAtTime((wind ? 0.5 : 0.15 + 0.1 * h) * n, at, wind ? 0.18 : c);
+    lode.growl.g.gain.setTargetAtTime((wind ? 0.2 : 0.85 + 0.6 * h + 0.5 * sp) * n, at, c);
+    if (lode.body.s) lode.body.s.playbackRate.setTargetAtTime((wind ? 0.8 : 0.68 - 0.08 * h) + 0.1 * sp, at, 0.2);
+    if (lode.tone.s) lode.tone.s.playbackRate.setTargetAtTime(1.0 - 0.12 * h + 0.1 * sp, at, 0.25);
+    if (lode.growl.s) lode.growl.s.playbackRate.setTargetAtTime(0.85 + 0.35 * sp, at, 0.15);
+    if (lode.rush.s) lode.rush.s.playbackRate.setTargetAtTime(0.75 + 0.3 * h + 0.6 * sp, at, 0.15);
+    if (lode.hum.s) lode.hum.s.playbackRate.setTargetAtTime((wind ? 0.65 : 0.45) + 0.35 * sp, at, 0.1);
+    if (lode.high.s) lode.high.s.playbackRate.setTargetAtTime(0.8 + 0.8 * sp, at, 0.15);
+  }
+  function lodeCue(what, o) {
+    const at = t();
+    if (what === 'lodeClear') { lodeShut(0.15); return; }
+    const { pan, near } = hear(o), n = 0.4 + 0.6 * near, one = (names) => names[Math.floor(R() * names.length)], wide = () => pan * 0.5 + 0.6 * (R() - 0.5);
+    // (the bright edge a great hit has: a crack and a ring of steel, at once)
+    const edge = (k, when = at) => { play('shock', { at: when, gain: 0.55 * k, rate: 1.0 }); play('crack', { at: when, gain: 0.5 * k, rate: 0.85 }); play('shing', { at: when, gain: 0.22 * k, rate: 0.8, pan: wide() }); };
+    if (what === 'lodeWind') {
+      // the air is drawn in to the staff: a rush played backward, a ward taken up, and one bright sweep of air
+      play('dgrush', { at, rev: true, gain: 0.45, rate: 1.15 }); play('wardup', { at, gain: 0.3, rate: 0.8 });
+      play('swoosh', { at: at + 0.08, gain: 0.34, rate: 1.7, high: 1800, shape: [[0, 1], [0.5, 0.001]] })?.stop(at + 0.7);
+      play('shing', { at: at + 0.16, gain: 0.16, rate: 1.25 });
+      play('lscharge', { at, gain: 0.8, rate: 1.3, from: 1.5, shape: [[0, 0.45], [0.42, 1], [0.62, 0.001]] })?.stop(at + 0.7);
+    } else if (what === 'lodeOut') {
+      // it leaves: one blow, short, and the air torn after it; and then the breath
+      play('boom', { at, gain: 0.85, rate: 1.15, shape: [[0, 1], [0.3, 0.22], [0.6, 0.001]] })?.stop(at + 0.7); play('dgpunch', { at, gain: 0.8, rate: 0.9 }); play('dgclap', { at, gain: 0.55, rate: 1.0, shape: [[0, 1], [0.5, 0.001]] })?.stop(at + 0.6);
+      edge(1); play('zap', { at: at + 0.02, gain: 0.4, rate: 1.0 }); play('dgwhoosh', { at: at + 0.2, gain: 0.6, rate: 1.1, pan: pan * 0.5 }); play('cuthit', { at, gain: 0.85, rate: 1.05, shape: [[0, 1], [0.5, 0.4], [1.3, 0.001]] })?.stop(at + 1.4); play('thump', { at, gain: 0.8, rate: 0.9 }); play('ice', { at: at + 0.05, gain: 0.28, rate: 0.7 });
+      if (lode) lode.duck = at + 0.3;
+    } else if (what === 'lodeStrike') {
+      // the ground cracks across and lies there: dry ticks, each sharper than the last, and stone under strain
+      for (let k = 0; k < 5; k++) play(one(['crack', 'crack', 'dgtear']), { at: at + 0.02 + k * 0.08 + 0.03 * R(), gain: (0.22 + 0.1 * k) * n, rate: 1.0 + 0.14 * k + 0.2 * (R() - 0.5), pan: wide(), high: 900 });
+    } else if (what === 'lodeBreak') {
+      // the plates are snatched: the great hit, and three or four lesser after it
+      play('slam', { at, gain: 0.9 * n, rate: 0.95, pan: pan * 0.4 }); play('dgsmash', { at, gain: 0.95 * n, rate: 0.9, pan: pan * 0.4, air: 0.35 }); play('dgpunch', { at, gain: 0.9 * n, rate: 0.8 });
+      play('thunder', { at, gain: 0.7 * n, rate: 1.15, pan: pan * 0.3 }); play('boom', { at, gain: 0.6 * n, rate: 1.1, shape: [[0, 1], [0.45, 0.2], [0.85, 0.001]] })?.stop(at + 0.95); play('rubble', { at: at + 0.1, gain: 0.55 * n, rate: 0.85, pan: pan * 0.4 });
+      edge(0.9 * n);
+      [0.3, 0.44, 0.58, 0.83].forEach((d, k) => play(one(['rockbreak', 'dgcrush', 'dgtear', 'rockup']), { at: at + d + 0.04 * R(), gain: (0.45 - 0.08 * k) * n, rate: 0.85 + 0.3 * R(), pan: wide() }));
+      lodeCrashed = Math.max(lodeCrashed, at - 0.9);
+    } else if (what === 'lodeCrack') {
+      // another patch of the ground cracks: two ticks (no more than three patches in two seconds are heard)
+      if (at - lodeCracked < 0.62) return; lodeCracked = at;
+      for (let k = 0; k < 2; k++) play(one(['crack', 'rockup', 'dgtear']), { at: at + k * 0.1 + 0.03 * R(), gain: (0.15 + 0.06 * k) * n, rate: 0.95 + 0.4 * R(), pan: wide(), high: 500 });
+    } else if (what === 'lodeTear') {
+      // a plate leaves the ground: rock, low (no more than five a second are heard)
+      if (at - lodeTore < 0.2) return; lodeTore = at;
+      play(one(['rockup', 'rockbreak', 'dgtear', 'dgcrush']), { at, gain: (0.1 + 0.08 * R()) * n, rate: 0.8 + 0.3 * R(), pan: wide() });
+    } else if (what === 'lodeDock') {
+      // it reaches the ball: a knock, dull (no more than five a second)
+      if (at - lodeDocked < 0.2) return; lodeDocked = at;
+      const big = Math.min(1, o.size / 4);
+      play(one(['rockhit', 'rockhit', 'dgdebris', 'dgclatter']), { at, gain: (0.14 + 0.16 * big) * n, rate: 0.9 - 0.25 * big + 0.2 * (R() - 0.5), pan: pan * 0.8, low: 1600 });
+    } else if (what === 'lodeCrash') {
+      // it eats what is built: the loudest thing in it, once, and a run of cracks after; then only cracks for a while
+      if (at - lodeCrashed > 1.8) {
+        lodeCrashed = at;
+        play('boom', { at, gain: 0.95 * n, rate: 1.05, pan: pan * 0.3, shape: [[0, 1], [0.5, 0.3], [1.0, 0.001]] })?.stop(at + 1.1); play('dgsmash', { at, gain: 1.0 * n, rate: 0.9, pan: pan * 0.3, air: 0.5 }); play('dgpunch', { at, gain: 1.0 * n, rate: 0.75 });
+        play('thunder', { at, gain: 0.85 * n, rate: 1.1, pan: pan * 0.3 }); play('dgclap', { at, gain: 0.7 * n, rate: 0.9 }); play('bricks', { at: at + 0.05, gain: 0.8 * n, rate: 0.95, pan: pan * 0.4 }); play('rubble', { at: at + 0.25, gain: 0.6 * n, rate: 0.9, pan: pan * 0.4 });
+        edge(1.1 * n);
+        [0.2, 0.5, 0.85, 1.05, 1.15].forEach((d, k) => play(one(['rockbreak', 'crack', 'dgdebris', 'dgclatter', 'dgcrush']), { at: at + d + 0.05 * R(), gain: (0.55 - 0.06 * k) * n, rate: 0.85 + 0.4 * R(), pan: wide() }));
+      } else if (at - lodeCracked > 0.3 && at - lodeCrashed > 0.5) {
+        lodeCracked = at; play(one(['crack', 'dgclatter', 'rockhit', 'dgtear']), { at, gain: 0.3 * n, rate: 0.8 + 0.5 * R(), pan: wide() });
+      }
+    } else if (what === 'lodeCrush') {
+      // crushed: the air goes in after it, and nothing else is heard
+      play('dgrush', { at, rev: true, gain: 0.55 * n, rate: 2.2 });
+    } else if (what === 'lodeBurst') {
+      // all of it to dust at once. A bright crack as its frames begin, and nothing under it; as they let go (a third of a second), the blow, all its weight at once; stone crumbling after, and the blast rolling off and coming back from the hills
+      const k = (0.75 + 0.4 * (o.heat ?? 0)) * n, T = at + 0.34;
+      edge(1.2 * k); play('snap', { at, gain: 0.7 * k, rate: 0.9 });
+      // (the note: one, clean, in the middle, from the first of the frames; it falls a fifth and more as it goes, and nothing else has the bottom while it sounds)
+      play('lsnote', { at, gain: 0.65 * k, rate: 0.746, bend: [1.534, 2.6], shape: [[0, 1], [2.4, 1], [2.62, 0.001]] })?.stop(at + 2.7);
+      play('thunder', { at: T, gain: 0.7 * k, rate: 1.1, pan: pan * 0.3, high: 110 }); play('dgsmash', { at: T, gain: 0.75 * k, rate: 0.85, pan: pan * 0.3, air: 0.5, high: 110 }); play('dgpunch', { at: T, gain: 0.9 * k, rate: 0.75 }); play('dgclap', { at: T, gain: 0.55 * k, rate: 0.85, high: 110 });
+      play('boom', { at: T, gain: 0.6 * k, rate: 0.95, hills: 0.4, high: 110, shape: [[0, 1], [0.55, 0.3], [1.2, 0.001]] })?.stop(T + 2.3);
+      play('rubble', { at: T + 0.1, gain: 0.6 * k, rate: 0.9, pan: pan * 0.4, high: 110 }); play('dust', { at: T + 0.25, gain: 0.5 * k, rate: 0.85, pan: pan * 0.4, high: 110 }); play('bricks', { at: T + 0.4, gain: 0.42 * k, rate: 0.95, pan: pan * 0.4, high: 110 }); play('dgdebris', { at: T + 0.65, gain: 0.4 * k, rate: 0.85, pan: pan * 0.4, high: 110 });
+      play('far', { at: T + 0.6, gain: 0.3 * k, rate: 0.95, high: 110 });
+    } else if (what === 'lodeLand') {
+      if (at - lodeLanded < 0.16) return; lodeLanded = at;
+      const big = Math.min(1, o.size / 4);
+      play(one(['dgland1', 'dgland2', 'dgland3', 'rockhit', 'knock']), { at, gain: (0.16 + 0.3 * big) * n * Math.min(1, (o.hard ?? 10) / 16), rate: 1.0 - 0.4 * big + 0.2 * (R() - 0.5), pan: pan * 0.8 });
+    }
+  }
   function moonFeed(g) {
     const at = t(), ph = g.phase;
     if ((ph === 'rise' || ph === 'gather') && !moon) moonOpen();
@@ -2045,6 +2169,7 @@ export function createSound({ offline = 0 } = {}) {
   function cue(what, o) {
     if (what === 'night') { nightCue(o); return; }
     if (what.startsWith('doom')) { doomCue(what, o); return; }
+    if (what.startsWith('lode')) { lodeCue(what, o); return; }
     if (what.startsWith('gather')) { moonCue(what, o); return; }
     // (his last's are his sun's too: 'novaStage', 'novaBurst'. They were never sent on, and so never heard, until 4 December)
     if (what.startsWith('sun') || what.startsWith('nova')) { sunCue(what, o); return; }
@@ -2478,7 +2603,7 @@ export function createSound({ offline = 0 } = {}) {
     cue, stepsAt,
     /** Whether a recording is there to be played. */
     has: (name) => Boolean(buffers[name]),
-    update(dt, { blast, hole, twister, time, ruin, camera, fire, cast, theirs, world, walker, gather, zenith, nadir, gaze, titanSun = null, titanBody = null }) {
+    update(dt, { blast, hole, twister, time, ruin, camera, fire, cast, theirs, world, walker, gather, zenith, nadir, gaze, titanSun = null, titanBody = null, lodestar = null }) {
       if (time) timeFeed(time, dt);
       if (stare && gaze?.phase === 'open') gazeFeed(gaze.strength, gaze.bore);
       const m = camera.matrixWorld.elements;
@@ -2487,6 +2612,7 @@ export function createSound({ offline = 0 } = {}) {
       // (the birds leave for anything violent, and for as long as it lasts)
       if (blast.phase === 'gather' || blast.phase === 'fall' || hole.phase !== 'idle' || twister.phase !== 'idle' || (gather && gather.phase !== 'idle') || gaze?.busy) hushed(10);
       if (gather) moonFeed(gather);
+      if (lodestar) lodeFeed(lodestar);
       if (zenith) sunFeed(zenith);
       titanSunFeed(titanSun); titanBodyFeed(titanBody);
       if (nadir) nadirFeed(nadir);
