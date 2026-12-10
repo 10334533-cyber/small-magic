@@ -401,7 +401,8 @@ export function createDuelKit({ air, world, fx, fire, scene, camera, sound, d })
     update(dt) {
       for (const w of both) {
         const k = w.kit;
-        if (k.smite.busy) k.smite.who(w.feet, w.tip, grip.set(w.tip.x, w.tip.y - 0.7, w.tip.z));
+        // (the Spear is held where the staff is: in his hands, where his figure is seen, as in the sandbox)
+        if (k.smite.busy) k.smite.who(w.feet, w.tip, w.figure?.body.visible ? w.figure.held.group.getWorldPosition(grip) : grip.set(w.tip.x, w.tip.y - 0.7, w.tip.z));
         if (k.gaze.busy) k.gaze.who(w.feet);
         k.smite.update(dt, dt); k.gaze.update(dt, dt, camera, true); k.cleave.update(dt); k.con.update(dt, dt); k.ver.update(dt, dt, camera.position);
       }

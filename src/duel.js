@@ -95,7 +95,7 @@ export function createDuel({ world, air, fx, fire = null, scene, camera, walker,
 
   const wizardOf = (who, figure) => ({
     who, figure, hp: Rl.health, feet: V(), vel: V(), yaw: 0, grounded: true, lift: 0, rise: 0,
-    aim: V(0, 0, 1), tip: V(), chest: V(),
+    aim: V(0, 0, 1), tip: V(), chest: V(), gazeAt: V(),
     wait: { bolt: 0, blast: 0, dash: 0, ward: 0, frost: 0, wall: 0 },
     gather: -1, circle: V(), ward: -1, dash: 0, dashWay: [0, 0], dashUp: 0, dashFar: 7.5, dashes: 1, vy: 0, kick: 0, struck: 0, sparked: 0, dead: false, hold: -1, frost: -1, cold: V(), chilled: 0, since: 9, sealed: 0, warded: false, remote: false,
     wants: { bolt: false, ward: false, blast: false, frost: false, wall: false, dash: false, up: false, cleave: false, con: false, spear: false, gaze: false, ver: false, at: V(), on: V(), way: [0, 0] },
@@ -304,8 +304,9 @@ export function createDuel({ world, air, fx, fire = null, scene, camera, walker,
     if (!quiet && w.gather >= 0) { w.gather = -1; w.wait.blast = Rl.blast.broken; sparks(w.circle, [1, 0.5, 0.2], 30, 4); }
     // (and fire being held is lost)
     if (!quiet && w.hold >= 0) { w.hold = -1; w.wait.bolt = Rl.fire.broken; }
-    // (and any of the four from the meadow being cast)
-    if (!quiet && w.casting) kit.broken(w);
+    // (and any of the four from the meadow being cast: but not by Vermilion's little lights, which come too often and
+    // too lightly to stop anything, or a stream of them shut every other spell out)
+    if (!quiet && w.casting && kind !== 'vermilion') kit.broken(w);
     if (w.hp <= 0) {
       w.dead = true; w.ward = -1; game.won[w.against.who]++;
       // (the round is over from the moment he fell, by the room's clock: the same moment on both pages)
@@ -649,13 +650,14 @@ export function createDuel({ world, air, fx, fire = null, scene, camera, walker,
     const top = (game.phase === 'fight' && !w.dead ? 4.2 : 0) * slow, k = 1 - Math.exp(-dt * 11);
     w.vel.x += (go[0] / l * top - w.vel.x) * k; w.vel.z += (go[1] / l * top - w.vel.z) * k;
     w.feet.x += w.vel.x * dt; w.feet.z += w.vel.z * dt;
-    // (Zeus's Spear carries him up as it gathers, as it does you (main.js): he hangs there, and throws it down from there)
-    const leaping = Boolean(w.kit?.smite.lifts);
+    // (Zeus's Spear carries him up as it gathers, as it does you (main.js): he hangs there, and throws it down from
+    // there. The Gaze, held open, carries him up five metres, and he hangs there while it is open)
+    const spearUp = Boolean(w.kit?.smite.lifts), leaping = spearUp || Boolean(w.kit?.gaze.lifts);
     if (!leaping) w.leapFrom = null;
     if (leaping) {
       if (w.leapFrom == null) { w.leapFrom = w.lift; w.leapT = 0; }
-      w.leapT = Math.min(1, w.leapT + dt / 0.55);
-      w.lift = w.leapFrom + (KIT_RULES.spear.leap - w.leapFrom) * (1 - (1 - w.leapT) ** 3); w.vy = 0;
+      w.leapT = Math.min(1, w.leapT + dt / (spearUp ? 0.55 : 0.7));
+      w.lift = w.leapFrom + ((spearUp ? KIT_RULES.spear.leap : 5) - w.leapFrom) * (1 - (1 - w.leapT) ** 3); w.vy = 0;
       w.vel.x *= Math.exp(-dt * 5); w.vel.z *= Math.exp(-dt * 5);
     } else if (w.dash > 0) { const sp = gust(w); w.feet.x += w.dashWay[0] * sp * dt; w.feet.z += w.dashWay[1] * sp * dt; w.lift += w.dashUp * sp * dt; w.vy = 0; }
     // (off the ground he falls as you do)
@@ -1065,9 +1067,12 @@ export function createDuel({ world, air, fx, fire = null, scene, camera, walker,
         const rode = w.dash > 0 ? 1 - w.dash / Rl.dash.takes : 0, hop = w.dash > 0 && w.dashUp === 0 && w.grounded ? Rl.dash.hop * Math.sin(Math.PI * rode) : 0;
         w.figure.body.visible = w === foe || view();
         // (a fallen wizard lies as he fell: he is not turned about on the ground by where his player looks after)
-        if (!w.dead) w.faced = w.yaw;
-        const fire = w.hold >= 0 ? bigness(w.hold) : 0, sy = Math.sin(w.yaw), cy = Math.cos(w.yaw), tip = w.dash > 0 ? 0.5 * Math.sqrt(w.dash / Rl.dash.takes) : 0;
-        w.figure.drive({ x: w.feet.x, y: w.feet.y + hop, z: w.feet.z, yaw: w.faced, vx: w.vel.x + (w.dash > 0 ? w.dashWay[0] * 8 : 0), vz: w.vel.z + (w.dash > 0 ? w.dashWay[1] * 8 : 0), grounded: w.grounded && w.dash <= 0, lean: [(w.dashWay[0] * sy + w.dashWay[1] * cy) * tip, (w.dashWay[0] * cy - w.dashWay[1] * sy) * tip], circle: w.gather >= 0 ? 0.08 + 0.92 * g : fire > 0 ? 0.08 + 0.8 * fire : 0, kick: w.kick, pour: w.frost >= 0, ward: w.ward >= 0, struck: w.struck, dead: w.dead, colour: glow, power: 1 + (w.ward >= 0 ? 0.8 : 0) + 3.5 * Math.min(1, w.sparked / 0.45) });
+        // (the Spear and the Gaze move him as they do in the sandbox (main.js): the Spear held up over his shoulder, tipped
+        // back as it grows and hurled forward when let go; the Gaze, his arms out to it and his eyes on it, turned to face it)
+        const sm = w.kit.smite, gz = w.kit.gaze, staring = gz.phase === 'open';
+        if (!w.dead) w.faced = staring ? Math.atan2(gz.centre.x - w.feet.x, gz.centre.z - w.feet.z) : w.yaw;
+        const fire = w.hold >= 0 ? bigness(w.hold) : 0, sy = Math.sin(w.yaw), cy = Math.cos(w.yaw), tip = w.dash > 0 ? 0.5 * Math.sqrt(w.dash / Rl.dash.takes) : 0, tilt = Math.abs(sm.tilt) > 0.002 ? sm.tilt : 0;
+        w.figure.drive({ x: w.feet.x, y: w.feet.y + hop, z: w.feet.z, yaw: w.faced, vx: w.vel.x + (w.dash > 0 ? w.dashWay[0] * 8 : 0), vz: w.vel.z + (w.dash > 0 ? w.dashWay[1] * 8 : 0), grounded: w.grounded && w.dash <= 0, lean: [(w.dashWay[0] * sy + w.dashWay[1] * cy) * tip + tilt, (w.dashWay[0] * cy - w.dashWay[1] * sy) * tip], hurl: sm.hurl ?? null, reach: staring, push: 0, focus: staring ? w.gazeAt.copy(gz.centre).setY(gz.centre.y + 1.2) : gz.marking ? w.gazeAt.copy(gz.markAt).setY(gz.markAt.y + 1.2) : null, circle: w.gather >= 0 ? 0.08 + 0.92 * g : fire > 0 ? 0.08 + 0.8 * fire : 0, kick: w.kick, pour: w.frost >= 0, ward: w.ward >= 0, struck: w.struck, dead: w.dead, colour: glow, power: 1 + (w.ward >= 0 ? 0.8 : 0) + 3.5 * Math.min(1, w.sparked / 0.45) });
         if (w.figure.body.visible) w.figure.update(dt, camera);
         // (where the staff's heart is now that he has moved: what leaves the staff this frame leaves from there)
         if (w.figure.body.visible && !(w === you && !view())) w.figure.held.heart(w.tip);

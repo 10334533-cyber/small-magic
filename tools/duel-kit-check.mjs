@@ -148,7 +148,7 @@ try {
       return { casting: D.foe.casting, seen: [...window.seen], phase: D.game.phase };
     });
     if (s.casting && !shots.has(s.casting)) { shots.add(s.casting); await sleep(s.casting === 'gaze' ? 1200 : s.casting === 'spear' ? 900 : 300); await p.screenshot({ path: resolve(out, `rival-${s.casting}.png`) }); }
-    if (['cleave', 'con', 'spear', 'gaze', 'ver'].every((k) => s.seen.includes(k))) break;
+    if (['cleave', 'con', 'spear', 'gaze', 'ver', 'leap'].every((k) => s.seen.includes(k))) break;
     await sleep(150);
   }
   const seen = await p.evaluate(() => [...window.seen]);
