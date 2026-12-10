@@ -36,7 +36,7 @@ The duel:
 | --- | --- | --- |
 | Move, aim | WASD, mouse | left stick, right stick |
 | Jump, and again in the air | Space | bottom button |
-| Dash (upward with jump held) | Shift | right trigger |
+| Dash: three, shown under your life, each back after a moment (upward with jump held) | Shift | right trigger |
 | Ward | right button | left trigger |
 | Vermilion (press or hold) | left button | right shoulder |
 | Zeus's Spear (hold: you leap; let go to throw) | Q, or press the wheel | top of the four |

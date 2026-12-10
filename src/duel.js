@@ -24,6 +24,8 @@ import { createDuelHud } from './duel-hud.js';
 import { createStrokes } from './stroke.js';
 import { createWalls } from './wall.js';
 import { createDuelKit, KIT_RULES } from './duel-kit.js';
+import { createDashMeter } from './dash-meter.js';
+import { ARENA } from './structures.js';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 /** The spells a match is counted by, in the order the room's scorekeeper has them (server/room.js). */
@@ -32,7 +34,7 @@ const clamp = THREE.MathUtils.clamp, lerp = THREE.MathUtils.lerp, ramp = THREE.M
 const R = Math.random, rnd = (a = 1) => (R() - 0.5) * 2 * a;
 
 export const RULES = {
-  health: 100, rounds: 2,
+  health: 200, rounds: 2,
   body: { r: 0.42, low: 0.25, high: 1.6 },
   // fire: held `free` seconds for nothing, then `full` more to be as big as it gets; small to big, how fast it flies,
   // how wide it bursts and what it takes at the middle of that (at the edge, `edge` of it; of whoever threw it, `self`)
@@ -46,7 +48,8 @@ export const RULES = {
   blast: { gather: 1.25, radius: 4.6, damage: 46, edge: 18, self: 0.5, every: 6, broken: 2.5, dropped: 1, reach: 30, slow: 0.45, throw: 9, tall: 1.4, free: false },
   // a dash: how far along the ground, how far when it goes up, how many there are to spend (one) and how long it takes
   // to come back, and how much of its speed is kept as it ends
-  dash: { far: 7.5, up: 5.4, takes: 0.5, every: 1.8, charges: 1, hop: 0.32, carry: 6 },
+  // (three of them, each back in `every` after the last was spent: the stamina under your life)
+  dash: { far: 7.5, up: 5.4, takes: 0.5, every: 1.2, charges: 3, hop: 0.32, carry: 6 },
   // moving: how hard a jump is and the one in the air, how he is pulled down rising and falling, and how early a jump
   // may be asked for before landing
   move: { jump: 6.4, airJump: 6.0, airJumps: 1, gravity: 17, fall: 24, early: 0.12 },
@@ -60,13 +63,16 @@ export const RULES = {
   wall: { reach: 5, near: 2.4, wide: 4.4, tall: 2.35, thick: 0.8, rise: 0.16, lasts: 7, every: 10, hp: 60, spark: 8 },
   // (`shown`: its edge is drawn)
   arena: { r: 26, shown: false },
+  // (`breaks`: whether a blow on someone casting one of the four from the meadow loses it; off, every cast goes through)
+  breaks: false,
 };
 // Rules being tried against one another: each is the rules above with a thing or two changed. Whoever makes a room
 // picks one, and both players have it (net.js); the page shows which.
 export const SETS = {
   now: { name: 'As now' },
   // (what is played for now: the small ring, and lightning in it)
-  duel: { name: 'Ring + lightning', arena: { r: 15, shown: true }, spark: { on: true } },
+  // (the ring is as wide as the old stones of the arena, all of them inside it, where the map is the arena's)
+  duel: { name: 'Ring + lightning', arena: { r: ARENA ? 33 : 15, shown: true }, spark: { on: true } },
   ring: { name: 'Small ring', arena: { r: 15, shown: true } },
   fade: { name: 'Fading fire', fire: { peak: 0.45, fade: 0.8 } },
   spark: { name: 'Lightning', spark: { on: true } },
@@ -90,12 +96,15 @@ function near(p1, q1, p2, q2) {
 export function createDuel({ world, air, fx, fire = null, scene, camera, walker, staff, me, other, sound, dom, view, skill = 0.5, calm = false, asleep = false, dev = false, set: set0 = 'duel' }) {
   const U = air.uniforms, Rl = structuredClone(RULES);
   const s0 = world.start, fwd = [Math.sin(s0.yaw), Math.cos(s0.yaw)];
-  const spots = [{ x: s0.x + fwd[0] * 2, z: s0.z + fwd[1] * 2, yaw: s0.yaw }, { x: s0.x + fwd[0] * 20, z: s0.z + fwd[1] * 20, yaw: s0.yaw + Math.PI }];
-  const middle = { x: s0.x + fwd[0] * 11, z: s0.z + fwd[1] * 11 };
+  // (on the arena's map: the two begin 26 m apart, as in the arena, and the ring is about its middle, so that all of
+  // its stones are in it. The small ring at the south end of it held a corner of them.)
+  const [near0, far0, mid0] = ARENA ? [2, 28, 24] : [2, 20, 11];
+  const spots = [{ x: s0.x + fwd[0] * near0, z: s0.z + fwd[1] * near0, yaw: s0.yaw }, { x: s0.x + fwd[0] * far0, z: s0.z + fwd[1] * far0, yaw: s0.yaw + Math.PI }];
+  const middle = { x: s0.x + fwd[0] * mid0, z: s0.z + fwd[1] * mid0 };
 
   const wizardOf = (who, figure) => ({
     who, figure, hp: Rl.health, feet: V(), vel: V(), yaw: 0, grounded: true, lift: 0, rise: 0,
-    aim: V(0, 0, 1), tip: V(), chest: V(),
+    aim: V(0, 0, 1), tip: V(), chest: V(), gazeAt: V(),
     wait: { bolt: 0, blast: 0, dash: 0, ward: 0, frost: 0, wall: 0 },
     gather: -1, circle: V(), ward: -1, dash: 0, dashWay: [0, 0], dashUp: 0, dashFar: 7.5, dashes: 1, vy: 0, kick: 0, struck: 0, sparked: 0, dead: false, hold: -1, frost: -1, cold: V(), chilled: 0, since: 9, sealed: 0, warded: false, remote: false,
     wants: { bolt: false, ward: false, blast: false, frost: false, wall: false, dash: false, up: false, cleave: false, con: false, spear: false, gaze: false, ver: false, at: V(), on: V(), way: [0, 0] },
@@ -304,8 +313,10 @@ export function createDuel({ world, air, fx, fire = null, scene, camera, walker,
     if (!quiet && w.gather >= 0) { w.gather = -1; w.wait.blast = Rl.blast.broken; sparks(w.circle, [1, 0.5, 0.2], 30, 4); }
     // (and fire being held is lost)
     if (!quiet && w.hold >= 0) { w.hold = -1; w.wait.bolt = Rl.fire.broken; }
-    // (and any of the four from the meadow being cast)
-    if (!quiet && w.casting) kit.broken(w);
+    // (and any of the four from the meadow being cast: but not by Vermilion's little lights, which come too often and
+    // too lightly to stop anything, or a stream of them shut every other spell out)
+    // (being tried: with `breaks` off, nothing loses it, and a cast begun is always finished)
+    if (!quiet && w.casting && Rl.breaks && kind !== 'vermilion') kit.broken(w);
     if (w.hp <= 0) {
       w.dead = true; w.ward = -1; game.won[w.against.who]++;
       // (the round is over from the moment he fell, by the room's clock: the same moment on both pages)
@@ -502,10 +513,13 @@ export function createDuel({ world, air, fx, fire = null, scene, camera, walker,
       // (the way he is pushing; with a jump asked for as well it goes up: steeply if he is pushing some way, straight up if not)
       if (want.up) { w.dashUp = l > 0.1 ? 0.87 : 1; w.dashWay = l > 0.1 ? [x / l * 0.5, z / l * 0.5] : [0, 0]; w.dashFar = Rl.dash.up; }
       else { w.dashUp = 0; w.dashWay = l > 0.1 ? [x / l, z / l] : [Math.sin(w.yaw), Math.cos(w.yaw)]; w.dashFar = Rl.dash.far; }
+      // (under the other's Gaze, as short as his pace is slow)
+      w.dashFar *= kit.slowOf(w);
       w.dash = Rl.dash.takes; w.dashes--; if (w.wait.dash <= 0) w.wait.dash = Rl.dash.every;
       gustFrom(w);
       if (net && w === you) net.send({ k: 'd', way: w.dashWay, up: w.dashUp, far: w.dashFar });
     }
+    else if (fight && want.dash && w.dashes <= 0 && w === you) you.noDash = 0.35;
     want.dash = false; want.blast = false; want.wall = false;
     // (and the four from the meadow: duel-kit.js)
     kit.decide(w, dt, fight);
@@ -649,13 +663,14 @@ export function createDuel({ world, air, fx, fire = null, scene, camera, walker,
     const top = (game.phase === 'fight' && !w.dead ? 4.2 : 0) * slow, k = 1 - Math.exp(-dt * 11);
     w.vel.x += (go[0] / l * top - w.vel.x) * k; w.vel.z += (go[1] / l * top - w.vel.z) * k;
     w.feet.x += w.vel.x * dt; w.feet.z += w.vel.z * dt;
-    // (Zeus's Spear carries him up as it gathers, as it does you (main.js): he hangs there, and throws it down from there)
-    const leaping = Boolean(w.kit?.smite.lifts);
+    // (Zeus's Spear carries him up as it gathers, as it does you (main.js): he hangs there, and throws it down from
+    // there. The Gaze, held open, carries him up five metres, and he hangs there while it is open)
+    const spearUp = Boolean(w.kit?.smite.lifts), leaping = spearUp || Boolean(w.kit?.gaze.lifts);
     if (!leaping) w.leapFrom = null;
     if (leaping) {
       if (w.leapFrom == null) { w.leapFrom = w.lift; w.leapT = 0; }
-      w.leapT = Math.min(1, w.leapT + dt / 0.55);
-      w.lift = w.leapFrom + (KIT_RULES.spear.leap - w.leapFrom) * (1 - (1 - w.leapT) ** 3); w.vy = 0;
+      w.leapT = Math.min(1, w.leapT + dt / (spearUp ? 0.55 : 0.7));
+      w.lift = w.leapFrom + ((spearUp ? KIT_RULES.spear.leap : 5) - w.leapFrom) * (1 - (1 - w.leapT) ** 3); w.vy = 0;
       w.vel.x *= Math.exp(-dt * 5); w.vel.z *= Math.exp(-dt * 5);
     } else if (w.dash > 0) { const sp = gust(w); w.feet.x += w.dashWay[0] * sp * dt; w.feet.z += w.dashWay[1] * sp * dt; w.lift += w.dashUp * sp * dt; w.vy = 0; }
     // (off the ground he falls as you do)
@@ -680,9 +695,10 @@ export function createDuel({ world, air, fx, fire = null, scene, camera, walker,
   // it away. Held on their own keys, they asked for the mouse to be drawn with while the left button was lightning.)
   const KEYS = { Digit1: 'cleave', Digit2: 'con' };
   // (drawn either way: held down, dragged and let go; or a click to begin, the mouse moved, and a click to cast. A press
-  // let go within CLICK of being made is a click: the line goes on being drawn with the button up.)
-  const CLICK = 250;
-  let hand = null, swallow = false, padWas = { cleave: false, con: false }, drawing = false, latched = false, pressAt = 0, fireWas = false;
+  // let go within CLICK of being made, the mouse all but still (less than SLASH), is a click: the line goes on being
+  // drawn with the button up. Moved, it is a slash however quick, and let go it casts.)
+  const CLICK = 250, SLASH = 0.05;
+  let travel = 0, hand = null, swallow = false, padWas = { cleave: false, con: false }, drawing = false, latched = false, pressAt = 0, fireWas = false;
   function take(k) {
     if (hand === k) { if (you.casting !== k) hand = null; return; }
     if (you.casting === 'cleave' || you.casting === 'con' || you.wait[k] > 0) return;
@@ -723,10 +739,11 @@ export function createDuel({ world, air, fx, fire = null, scene, camera, walker,
     const pressed = down && !fireWas, letGo = !fire && fireWas; fireWas = fire;
     if (hand && w.wait[hand] > 0) { hand = null; drawing = latched = false; swallow = fire; }
     if (!hand) drawing = latched = false;
-    else if (!drawing) { if (pressed) { drawing = true; latched = false; pressAt = now; } }
+    else if (!drawing) { if (pressed) { drawing = true; latched = !fire; pressAt = now; travel = 0; } }
     else if (latched) { if (pressed) { drawing = latched = false; swallow = true; } }
-    else if (letGo) { if (now - pressAt < CLICK) latched = true; else drawing = false; }
+    else if (letGo) { if (now - pressAt < CLICK && travel < SLASH) latched = true; else drawing = false; }
     if (swallow && !fire) swallow = false;
+    // (a press let go before the frame that saw it, a tap, is a click: begun, and latched)
     // (lightning is no longer cast: the left button is Vermilion's)
     want.bolt = false;
     want.ver = !hand && !swallow && down; held.tap = false;
@@ -834,6 +851,10 @@ export function createDuel({ world, air, fx, fire = null, scene, camera, walker,
 
   // --- what you are shown (duel-hud.js): the lives, what is ready, what was said, and what says a spell has landed ---
   const hud = createDuelHud({ rules: Rl, camera });
+  // Your stamina: a bar under your life, a part of it for each dash, filling as each comes back (dash-meter.js)
+  you.noDash = 0;
+  const stamina = createDashMeter({ dashes: Rl.dash.charges, dash: () => ({ left: you.dashes + (you.dashes < Rl.dash.charges ? clamp(1 - you.wait.dash / Rl.dash.every, 0, 1) : 0), no: you.noDash }) });
+  hud.el.appendChild(stamina.el);
 
   const low = V(), high = V(), was = V(), col = new THREE.Color();
   // What you are casting, as the meadow's sound wants it told (sound.js, `cast`): fire being held and how big it has
@@ -880,7 +901,7 @@ export function createDuel({ world, air, fx, fire = null, scene, camera, walker,
     /** Whatever was pressed is forgotten: keys struck while a menu was up are not spells to cast when it goes. */
     forget() { hand = null; swallow = false; drawing = latched = false; held.bolt = held.ward = held.blast = held.frost = held.wall = held.tap = held.cleave = held.con = held.spear = held.gaze = held.ver = false; you.wants.dash = you.wants.blast = you.wants.wall = false; },
     /** The mouse or stick moves the brush of a Cleave or a Constellation being drawn, and not the view (returns true). */
-    steer: (dx, dy) => kit.steer(dx, dy), kit,
+    steer: (dx, dy) => { const on = kit.steer(dx, dy); if (on && drawing && !latched) travel += Math.hypot(dx, dy); return on; }, kit,
     /** Held at the beginning of a round: for the title, where the two only stand. */
     get held() { return Boolean(game.held); }, set held(v) { game.held = Boolean(v); },
     get shake() { return game.shake + kit.shake; }, get white() { return game.white; }, cast, theirs,
@@ -1065,9 +1086,12 @@ export function createDuel({ world, air, fx, fire = null, scene, camera, walker,
         const rode = w.dash > 0 ? 1 - w.dash / Rl.dash.takes : 0, hop = w.dash > 0 && w.dashUp === 0 && w.grounded ? Rl.dash.hop * Math.sin(Math.PI * rode) : 0;
         w.figure.body.visible = w === foe || view();
         // (a fallen wizard lies as he fell: he is not turned about on the ground by where his player looks after)
-        if (!w.dead) w.faced = w.yaw;
-        const fire = w.hold >= 0 ? bigness(w.hold) : 0, sy = Math.sin(w.yaw), cy = Math.cos(w.yaw), tip = w.dash > 0 ? 0.5 * Math.sqrt(w.dash / Rl.dash.takes) : 0;
-        w.figure.drive({ x: w.feet.x, y: w.feet.y + hop, z: w.feet.z, yaw: w.faced, vx: w.vel.x + (w.dash > 0 ? w.dashWay[0] * 8 : 0), vz: w.vel.z + (w.dash > 0 ? w.dashWay[1] * 8 : 0), grounded: w.grounded && w.dash <= 0, lean: [(w.dashWay[0] * sy + w.dashWay[1] * cy) * tip, (w.dashWay[0] * cy - w.dashWay[1] * sy) * tip], circle: w.gather >= 0 ? 0.08 + 0.92 * g : fire > 0 ? 0.08 + 0.8 * fire : 0, kick: w.kick, pour: w.frost >= 0, ward: w.ward >= 0, struck: w.struck, dead: w.dead, colour: glow, power: 1 + (w.ward >= 0 ? 0.8 : 0) + 3.5 * Math.min(1, w.sparked / 0.45) });
+        // (the Spear and the Gaze move him as they do in the sandbox (main.js): the Spear held up over his shoulder, tipped
+        // back as it grows and hurled forward when let go; the Gaze, his arms out to it and his eyes on it, turned to face it)
+        const sm = w.kit.smite, gz = w.kit.gaze, staring = gz.phase === 'open';
+        if (!w.dead) w.faced = staring ? Math.atan2(gz.centre.x - w.feet.x, gz.centre.z - w.feet.z) : w.yaw;
+        const fire = w.hold >= 0 ? bigness(w.hold) : 0, sy = Math.sin(w.yaw), cy = Math.cos(w.yaw), tip = w.dash > 0 ? 0.5 * Math.sqrt(w.dash / Rl.dash.takes) : 0, tilt = Math.abs(sm.tilt) > 0.002 ? sm.tilt : 0;
+        w.figure.drive({ x: w.feet.x, y: w.feet.y + hop, z: w.feet.z, yaw: w.faced, vx: w.vel.x + (w.dash > 0 ? w.dashWay[0] * 8 : 0), vz: w.vel.z + (w.dash > 0 ? w.dashWay[1] * 8 : 0), grounded: w.grounded && w.dash <= 0, lean: [(w.dashWay[0] * sy + w.dashWay[1] * cy) * tip + tilt, (w.dashWay[0] * cy - w.dashWay[1] * sy) * tip], hurl: sm.hurl ?? null, reach: staring, push: 0, focus: staring ? w.gazeAt.copy(gz.centre).setY(gz.centre.y + 1.2) : gz.marking ? w.gazeAt.copy(gz.markAt).setY(gz.markAt.y + 1.2) : null, circle: w.gather >= 0 ? 0.08 + 0.92 * g : fire > 0 ? 0.08 + 0.8 * fire : 0, kick: w.kick, pour: w.frost >= 0, ward: w.ward >= 0, struck: w.struck, dead: w.dead, colour: glow, power: 1 + (w.ward >= 0 ? 0.8 : 0) + 3.5 * Math.min(1, w.sparked / 0.45) });
         if (w.figure.body.visible) w.figure.update(dt, camera);
         // (where the staff's heart is now that he has moved: what leaves the staff this frame leaves from there)
         if (w.figure.body.visible && !(w === you && !view())) w.figure.held.heart(w.tip);
@@ -1091,6 +1115,7 @@ export function createDuel({ world, air, fx, fire = null, scene, camera, walker,
         if (clock - stateSaid >= 1 / net.rate() - 0.004) { stateSaid = clock; say(); }
       }
       hud.update(dt, { you, foe, game, mind, biting: bit });
+      you.noDash = Math.max(0, you.noDash - dt); stamina.update(dt);
     },
   };
 }

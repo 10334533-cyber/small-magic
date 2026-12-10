@@ -35,17 +35,20 @@ export const KIT_RULES = {
   // the Cleave: drawn for `least` at the least; its instant `pace` times as fast as the meadow's; what it takes; how
   // thick its sheet is to a body (m either side); how far it reaches; how hard it throws
   cleave: { least: 0.5, pace: 2.5, damage: 24, thick: 0.3, reach: 32, throw: 6, every: 4 },
-  // the Constellation: what each shot takes; how near a shot must pass; how long the rival writes his
-  con: { shot: 2, near: 0.95, draws: [0.8, 1.4], every: 5 },
+  // the Constellation: what each shot takes, and the most a volley can take (a long one is no longer a kill); how
+  // near a shot must pass; how long the rival writes his
+  con: { shot: 1.5, most: 18, near: 0.95, draws: [0.8, 1.4], every: 7 },
   // Zeus's Spear: thrown into someone (planted within `stick` m of them) it takes `into` as it goes in; the sky then
   // takes `strike` at its foot and less to `edge` over `wide`, by how long it was held; of whoever threw it, `self`;
   // thrown no further than `reach`
-  spear: { stick: 1.1, into: [5, 12], strike: [18, 38], wide: [2.6, 5], edge: 0.4, self: 0.5, reach: 40, every: 9, leap: 9 },
+  // (planted within `stick` of him, it is in him: the sky's answer follows him wherever he goes, and finds him)
+  spear: { stick: 2, into: [8, 14], strike: [20, 34], wide: [2.6, 5], edge: 0.4, self: 0.5, reach: 40, every: 8, leap: 9 },
   // the Gaze: what its opening takes, and each beat; how much slower whoever is under it goes at its full weight;
   // how long it can be held; never nearer its caster than `near`, nor further than `reach`
-  gaze: { wake: 5, pulse: 7, slows: 0.4, last: 4, near: 10, reach: 30, every: 11 },
+  // (under it at its full weight his dashes are shortened as much as his pace)
+  gaze: { wake: 8, pulse: 9, slows: 0.6, last: 4, near: 10, reach: 30, every: 10 },
   // Vermilion: what each light takes, and the eleventh; how near one must pass to strike; how wide of them the look may be
-  ver: { shot: 2, last: 6, near: 0.85, lock: 0.5 },
+  ver: { shot: 1, last: 4, near: 0.85, lock: 0.5 },
 };
 
 /**
@@ -115,7 +118,13 @@ export function createDuelKit({ air, world, fx, fire, scene, camera, sound, d })
     const S = K.spear, k = clamp((o.might - 0.2) / 0.8, 0, 1), p = o.p;
     game.heard.push(`${w.who} spear ${o.what}`);
     if (o.what === 'plant') {
-      for (const v of both) if (v !== w && Math.hypot(v.feet.x - p.x, v.feet.z - p.z) < S.stick && Math.abs(v.feet.y - p.y) < 2.5) blow(v, lerp(S.into[0], S.into[1], k), w, 'spear');
+      for (const v of both) if (v !== w && Math.hypot(v.feet.x - p.x, v.feet.z - p.z) < S.stick && Math.abs(v.feet.y - p.y) < 2.5) {
+        blow(v, lerp(S.into[0], S.into[1], k), w, 'spear');
+        // (it is in him now: where it stands goes where he goes)
+        const at = V().subVectors(p, v.feet);
+        o.stick?.({ part: 'body', at: (out) => out.copy(v.feet).add(at), keep() {}, way: (out) => out, ray: () => null });
+        game.heard.push(`${w.who} spear in ${v.who}`);
+      }
       return;
     }
     const wide = lerp(S.wide[0], S.wide[1], k), most = lerp(S.strike[0], S.strike[1], k);
@@ -200,7 +209,13 @@ export function createDuelKit({ air, world, fx, fire, scene, camera, sound, d })
     const v = w.against;
     if (s?.hit || v.dead || v.remote || nearBody(a, b, v) > K.con.near) return;
     if (s) s.hit = true;
-    blow(v, K.con.shot, w, 'constellation');
+    // (a volley takes no more than `most`: what has been taken is forgotten once a few seconds pass without a shot)
+    const now = performance.now();
+    if (!(now - (w.conAt ?? -1e9) < 3000)) w.conTaken = 0;
+    w.conAt = now;
+    if (w.conTaken >= K.con.most) return;
+    const n = Math.min(K.con.shot, K.con.most - w.conTaken); w.conTaken += n;
+    blow(v, n, w, 'constellation');
   }
 
   for (const w of both) { w.kit = kitOf(w); w.casting = null; for (const k of KIT) w.wait[k] = 0; }
@@ -401,7 +416,8 @@ export function createDuelKit({ air, world, fx, fire, scene, camera, sound, d })
     update(dt) {
       for (const w of both) {
         const k = w.kit;
-        if (k.smite.busy) k.smite.who(w.feet, w.tip, grip.set(w.tip.x, w.tip.y - 0.7, w.tip.z));
+        // (the Spear is held where the staff is: in his hands, where his figure is seen, as in the sandbox)
+        if (k.smite.busy) k.smite.who(w.feet, w.tip, w.figure?.body.visible ? w.figure.held.group.getWorldPosition(grip) : grip.set(w.tip.x, w.tip.y - 0.7, w.tip.z));
         if (k.gaze.busy) k.gaze.who(w.feet);
         k.smite.update(dt, dt); k.gaze.update(dt, dt, camera, true); k.cleave.update(dt); k.con.update(dt, dt); k.ver.update(dt, dt, camera.position);
       }

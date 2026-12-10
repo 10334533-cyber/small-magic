@@ -981,14 +981,16 @@ function tick(dt) {
   // only his look is his own. Otherwise he ran about at full speed among things hanging in the air.)
   // (the Gaze: called in the air, he hangs there for as long as it is held; and it is seen from behind him, his
   // arms out before him, where there is a wizard to see)
-  { const busy = Boolean(gaze?.busy) || Boolean(smite?.busy && smite.phase !== 'after');
+  // (in a duel, the Spear and the Gaze are the duel's own (duel-kit.js), and do to him all that the sandbox's do: he is
+  // carried up, and seen from behind as he casts them. Missing that, the duel's were cast with no body to them.)
+  const gazeK = gaze ?? duel?.kit.you.gaze ?? null, smiteK = smite ?? duel?.kit.you.smite ?? null;
+  { const busy = Boolean(gazeK?.busy) || Boolean(smiteK?.busy && smiteK.phase !== 'after');
     // (held open, it carries him up: five metres over where he stood, or over where he was in the air; he hangs
     // there, rising and sinking a hand's breadth, and comes down when it is let go)
     // (and Smite: he leaps as it gathers, hangs at the top of the leap with the spear over his shoulder, and throws it from there)
-    // (in a duel, the Spear is the duel's own, and carries him up less high: duel-kit.js KIT_RULES.spear.leap)
-    const lifter = smite ?? duel?.kit.you.smite ?? null;
-    if (gaze?.lifts || lifter?.lifts) {
-      const leap = !gaze?.lifts;
+    // (in a duel, the Spear carries him up less high: duel-kit.js KIT_RULES.spear.leap)
+    if (gazeK?.lifts || smiteK?.lifts) {
+      const leap = !gazeK?.lifts;
       // (another spear begun before he has come down from the last: he goes back up to where he hung for that one, not
       // as far again over where he has fallen to)
       if (stared.base === null) { stared.base = leap && !walker.grounded && stared.last != null ? stared.last : walker.feet.y; stared.last = stared.base; stared.from = walker.feet.y; stared.rise = 0; }
@@ -1034,7 +1036,7 @@ function tick(dt) {
   }
   // (the Gaze, held: the eye is drawn further back from him and a little up, and no more than that: it is still
   // turned as you turn it, round him, to look at whatever you like)
-  if (gaze && gaze.view.k > 0 && third && me && !free) {
+  if (gazeK && gazeK.view.k > 0 && third && me && !free) {
     camera.updateMatrixWorld(true);
     const bz = behind.setFromMatrixColumn(camera.matrixWorld, 2).clone(), bx = behind.setFromMatrixColumn(camera.matrixWorld, 0).clone(), from = camera.position.clone();
     // (never in a tree: it is drawn back only as far as there is room, and comes forward again as you turn it into one)
@@ -1042,14 +1044,14 @@ function tick(dt) {
     let room = 0;
     for (const f of [1, 0.8, 0.6, 0.4, 0.2]) { if (!inTree(from.x + bz.x * 7.5 * f + bx.x * 1.1 * f, from.y + bz.y * 7.5 * f + 1.4 * f, from.z + bz.z * 7.5 * f + bx.z * 1.1 * f)) { room = f; break; } }
     boomRoom += (room - boomRoom) * Math.min(1, dt * (room < boomRoom ? 14 : 3));
-    const k = gaze.view.k * boomRoom;
+    const k = gazeK.view.k * boomRoom;
     camera.position.addScaledVector(bz, 7.5 * k).addScaledVector(bx, 1.1 * k);
     camera.position.y = Math.max(camera.position.y + 1.4 * k, world.ground(camera.position.x, camera.position.z) + 0.5);
   } else boomRoom = 1;
   // (Smite: the eye stands back from him and well to his right, so that he is to one side of what he aims at, not over it)
-  if (smite && smite.view > 0.01 && third && me && !free) {
+  if (smiteK && smiteK.view > 0.01 && third && me && !free) {
     camera.updateMatrixWorld(true);
-    const k = smite.view, bz = behind.setFromMatrixColumn(camera.matrixWorld, 2).clone(), bx = behind.setFromMatrixColumn(camera.matrixWorld, 0).clone();
+    const k = smiteK.view, bz = behind.setFromMatrixColumn(camera.matrixWorld, 2).clone(), bx = behind.setFromMatrixColumn(camera.matrixWorld, 0).clone();
     camera.position.addScaledVector(bz, 5 * k).addScaledVector(bx, 2.6 * k);
     camera.position.y = Math.max(camera.position.y + 1.2 * k, world.ground(camera.position.x, camera.position.z) + 0.5);
   }
@@ -1253,7 +1255,7 @@ function tick(dt) {
   post.heat = Math.min(1, fire.glare * 0.85 + (spells?.glare ?? 0) * 0.6) * (1 - 0.6 * time.on);
   hands?.late();
   if (grade.shadowEvery > 1 && --shadowIn <= 0) { shadowIn = grade.shadowEvery; renderer.shadowMap.needsUpdate = true; }
-  post.render(scene, camera, free || hands || (third && me) || (giant?.view.k ?? 0) > 0.03 || (zenith?.view.k ?? 0) > 0.03 || (nadir?.view.k ?? 0) > 0.03 || (doom?.view.k ?? 0) > 0.03 || (gaze?.view.k ?? 0) > 0.03 ? null : staff, SUN);
+  post.render(scene, camera, free || hands || (third && me) || (giant?.view.k ?? 0) > 0.03 || (zenith?.view.k ?? 0) > 0.03 || (nadir?.view.k ?? 0) > 0.03 || (doom?.view.k ?? 0) > 0.03 || (gazeK?.view.k ?? 0) > 0.03 ? null : staff, SUN);
   // (Doom: what is said stands over whoever says it, kept inside the view; and its dark)
   if (doom) {
     const b = doom.black, ir = doom.iris;
