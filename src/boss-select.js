@@ -75,7 +75,9 @@ const CSS = `
   #bosses.boarded { --h: min(60vh, 30vw); }
   #bosses .pick { position: relative; width: min(24vw, 44vh); min-height: 82vh; display: flex; flex-direction: column; text-align: left; color: #f6ead0; text-shadow: 0 .2vh 1vh rgba(8,4,14,.9); }
   #bosses .pick .head { margin: 0 0 3vh; text-indent: 0; text-align: left; }
-  #lobby #bosses button.bn { all: unset; cursor: pointer; display: block; padding: 0; margin: 0 0 3.6vh; opacity: .42; transition: opacity .2s; }
+  #lobby #bosses button.bn { all: unset; cursor: pointer; display: block; padding: 0; margin: 0; opacity: .42; transition: opacity .2s; }
+  /* (each boss his own block: a rule over every one after the first, and room on either side of it) */
+  #lobby #bosses .pick button.bn ~ button.bn { margin-top: 3.4vh; padding-top: 3.4vh; border-top: 1px solid rgba(241,217,164,.16); }
   #lobby #bosses button.bn::before { display: none; }
   #lobby #bosses button.bn:hover { opacity: .7; }
   #lobby #bosses button.bn.at { opacity: 1; }
@@ -83,9 +85,9 @@ const CSS = `
   #bosses .bn.at b { font-size: 7vh; color: #fff3d6; }
   #bosses .bn i { display: none; font-size: 2vh; color: #e9c987; }
   #bosses .bn.at i { display: block; margin: .6vh 0 0 .3vh; white-space: nowrap; }
-  #bosses .bn.sealed b { font-style: italic; font-size: 3.2vh; color: #d9c08a; }
-  #bosses .bn.sealed.at b { font-size: 4.6vh; }
-  #bosses .pick .levels { margin: -1.6vh 0 4vh; gap: 3vh; }
+  #bosses .bn.sealed b { font-size: 4.2vh; color: #d9c08a; }
+  #bosses .bn.sealed.at b { font-size: 5.4vh; }
+  #bosses .pick .levels { margin: 2vh 0 1vh; gap: 3vh; }
   #bosses.sealed-at .pick .levels { display: none; }
   #bosses .pick .acts { margin-top: auto; display: flex; gap: 4vh; }
   #lobby #bosses .pick .acts button { all: unset; cursor: pointer; font-size: 2.8vh; letter-spacing: .06em; color: #f6e3b4; opacity: .8; transition: opacity .2s; }
