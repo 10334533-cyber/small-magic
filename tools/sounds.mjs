@@ -3,7 +3,7 @@
 // them the game still sounds, in part: the first spells, footsteps and the place have a part made in code
 // (src/sound.js), and what came later (the Cleave, Gather, a duel's sounds, the menus') is silent.
 //
-//   node tools/sounds.mjs fetch   downloads the 83 recordings, about 1 GB, one by one from Sonniss's official mirror
+//   node tools/sounds.mjs fetch   downloads the 104 recordings, about 1.1 GB, one by one from Sonniss's official mirror
 //                                 into ./sonniss (skipping any already there), then cuts them
 //   node tools/sounds.mjs check   says which of the game's sound files are in public/audio and which are missing
 //   node tools/sounds.mjs         cuts them from recordings already on disk (also: `cut`; `cut a,b`: only those)
@@ -16,7 +16,9 @@
 // Steps (`steps: n`) are n single steps found in a recording of someone walking, each written as <id>1.ogg and so on:
 // a step is a stretch of sound between two silences, a tenth to six tenths of a second long.
 // A shot is the recording from its first sound on (or from `from` seconds in, for `length` seconds), brought to one
-// peak, its end faded. A loop is 33 s (or `span`) that joins itself, brought to one loudness.
+// peak, its end faded. A loop is 33 s (or `span`) that joins itself, brought to one loudness. A note (`note: true`) is
+// one low note pressed out of `length` seconds of a recording by tools/sound-note.py, which needs Python with numpy
+// and scipy: without them that file is skipped, and it says so.
 import { execFileSync, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -142,6 +144,13 @@ export const SOUNDS = [
   { id: "dgclatter", what: "A dragon's timbers coming down: lighter wood clattering among them", year: "2019", library: "InspectorJ - Wooden Fence Destruction", file: "Dropping_WoodPile_79.wav" },
   { id: "dgscreech", what: "A dragon's voice: the screech over its roar", year: "2020", library: "Olivier Girardot - Monster Sounds & Atmospheres", file: "Screeching Monster 2-1.wav" },
   { id: "dgshout", what: "A dragon's voice: the shout in its short roar, at a burst", year: "2020", library: "Phase 4 Libraries - Monster Roars", file: "MR - Orc Attack VO 04.wav" },
+  // Blue (lodestar.js): what the orb sounds of while it is led, and the note under its burst
+  { id: 'lsbass', what: "Blue: the orb's body, a deep electric bass without end", loop: true, span: 7, from: 0, loudness: -18, year: 2020, library: 'Sound Spark LLC - Electric Arcs and Energy', file: 'Electric_Arc_Deep_Bass_Seamless_Loop_02.wav' },
+  { id: 'lstone', what: "Blue: a note under the orb, a low metal drone", loop: true, span: 20, from: 30, loudness: -20, year: 2017, library: 'Raconteur Sound - Subtext Drone Library Vol. 1', file: 'Drone, Meditative, Metallic_02.wav' },
+  { id: 'lsgrowl', what: "Blue: the orb's voice, a growl of energy", loop: true, span: 20, from: 20, loudness: -20, year: 2018, library: 'Alexander Kopeikin - 3D Moving Drones', file: '05 black soul growl energy entity drone - quad LR.wav' },
+  { id: 'lsrumble', what: "Blue led: the ground shaking under the orb, steady and heavy, without end", loop: true, span: 14, from: 12, loudness: -18, year: 2018, library: 'Olivier Girardot - Guns & Explosions', file: 'Earthquake 3 - Big.wav' },
+  { id: 'lscharge', what: "Blue wound up: energy gathering, warbling", year: 2020, library: 'Sound Spark LLC - Electric Arcs and Energy', file: 'Electric_Energy_Ambient_Warble_Powerup_03.wav' },
+  { id: 'lsnote', what: "Blue burst: one low note, which the game plays falling (a horn's low D alone)", note: true, from: 0.9, length: 3.4, year: 2020, library: 'Federico Soler Fernandez - Effective Trailer Braams', file: 'Braam 004 (D).wav' },
 ];
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -153,7 +162,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   // where each recording is on Sonniss's mirror, and how big
   const sources = JSON.parse(fs.readFileSync(path.join(here, 'sound-sources.json'), 'utf8'));
   const made = (s) => (s.steps ? Array.from({ length: s.steps }, (_, i) => `${s.id}${i + 1}.ogg`) : [`${s.id}.ogg`]);
-  const part = (s) => (s.steps ? `${s.steps} single steps cut out of it` : s.loop ? `a ${s.span ?? 33} s loop from ${s.from ?? 0} s in` : s.from || s.length ? `${s.length ? `${s.length} s` : 'the rest'} from ${s.from ? `${s.from} s in` : 'its first sound'}` : 'all of it');
+  const part = (s) => (s.note ? `its low note alone, from ${s.length} s of it ${s.from} s in, made level and pressed (\`tools/sound-note.py\`)` : s.steps ? `${s.steps} single steps cut out of it` : s.loop ? `a ${s.span ?? 33} s loop from ${s.from ?? 0} s in` : s.from || s.length ? `${s.length ? `${s.length} s` : 'the rest'} from ${s.from ? `${s.from} s in` : 'its first sound'}` : 'all of it');
   if (cmd === 'list') {
     console.log('| Files in `public/audio` | What it is | Bundle | Library | Recording | Part used |\n| --- | --- | --- | --- | --- | --- |');
     for (const s of SOUNDS) console.log(`| ${s.steps ? `\`${s.id}1.ogg\` to \`${s.id}${s.steps}.ogg\`` : `\`${s.id}.ogg\``} | ${s.what} | GDC ${s.year} | ${s.library} | ${s.file} | ${part(s)} |`);
@@ -197,6 +206,11 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
       continue;
     }
     const to = path.join(out, `${s.id}.ogg`);
+    if (s.note) {
+      const made = ['python', 'python3'].some((py) => spawnSync(py, [path.join(here, 'sound-note.py'), source, to, String(s.from), String(s.length)], { stdio: 'inherit' }).status === 0);
+      console.log(made ? `wrote public/audio/${s.id}.ogg` : `could not make ${s.id}: it needs Python with numpy and scipy (tools/sound-note.py)`);
+      continue;
+    }
     if (s.steps) {
       const said = spawnSync('ffmpeg', ['-hide_banner', '-nostats', '-i', source, '-af', 'silencedetect=noise=-34dB:d=0.08', '-f', 'null', '-'], { encoding: 'utf8' }).stderr;
       const marks = [...said.matchAll(/silence_(start|end): ([\d.]+)/g)].map((m) => [m[1], Number(m[2])]), found = [];

@@ -28,3 +28,9 @@ One kernel, and one reader, to offer upstream:
   all, can have thousands of contacts, so its insertion sort (millions of steps) holds up the whole step. The order is
   unchanged, so runs stay deterministic. (Patch's Brickfall found and fixed this first.) A list whose end comes before
   its start is left alone: that's a broken scan, and unsigned it would be a sort of billions, which hangs the GPU device.
+
+- `src/lib/world.ts`, `removeBody`: every `Body` carries `jointsOn`, the count of joints that hold it (kept in
+  `addJoint`, `addSpring`, `removeJoint` and where a readback finds joints broken), and the joints are gone through
+  only for a body that has one. They were all copied and looked at for every body removed, so taking away a few
+  hundred bodies with no joint at once, in a world of thousands of joints (the tiles of the ground under a hole,
+  relaid beside a welded building), took 12 to 15 ms in one frame on a small laptop. What is removed is the same.

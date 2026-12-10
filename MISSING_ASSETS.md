@@ -9,7 +9,7 @@ still sound, more plainly, and what came later is silent). All can be got again,
 | --- | --- | --- |
 | The wizard and his moves (`public/people/`) | No duel, no menu: the page opens as the sandbox and says so at the foot of its first screen | The person signs in to Mixamo and downloads 17 files; then one Blender command. [The wizard](#the-wizard), below |
 | Hyperion's moves: his stand, walk and run (`public/boss/moves/*.fbx`) | The boss stands as he was made, arms out, and never walks or runs; his blows still play. `node build.mjs` stops and names the files | The person signs in to Mixamo and downloads 3 files. [Hyperion's moves](#hyperions-moves), below |
-| 83 recordings (`public/audio/`) | The first spells, footsteps and the meadow are only their part made in code; the Cleave, Gather's, Zenith's and Doom's effects, the Shrine's water, a duel's sounds and the menus' are silent | `node tools/sounds.mjs fetch` (about 1 GB down, 11 MB kept). [The recordings](#the-recordings), below |
+| 104 recordings (`public/audio/`) | The first spells, footsteps and the meadow are only their part made in code; the Cleave, Gather's, Zenith's and Doom's effects, the Shrine's water, Blue, a duel's sounds and the menus' are silent | `node tools/sounds.mjs fetch` (about 1.1 GB down, 14 MB kept). [The recordings](#the-recordings), below |
 
 Rules for all three: they are **not in this repo** and `.gitignore` keeps them out; **never commit them** to a repo other
 people can read, and never upload them anywhere as files of their own; a game you publish **may** contain them.
@@ -105,10 +105,10 @@ black hole, time stopped and wound back), footsteps and the meadow's own air eac
 this repo, and five footsteps on grass that are CC0 are in `public/sfx`. So a copy of this repo sounds, with nothing
 added, in those.
 
-What came later has no part made in code and is silent without the recordings: the Cleave, Gather's, Zenith's and Doom's effects and the Shrine's water (their
+What came later has no part made in code and is silent without the recordings: the Cleave, Gather's, Zenith's and Doom's effects, the Shrine's water and all of Blue (their
 music is music, and is here), a duel's lightning, ward, wall of stone and hits, and the menus' sounds.
 
-The published game also lays **83 recordings** over those parts, cut into the 130 small files listed below. They come
+The published game also lays **104 recordings** over those parts, cut into the 156 small files listed below. They come
 from the Sonniss GDC Game Audio Bundles. Their licence (https://sonniss.com/gdc-bundle-license/) lets anyone use them in
 a game, free, with no credit needed, but does not let anyone pass the recordings on as files. Say in your game's
 credits that its sound uses Sonniss recordings, and don't call its sound CC0 or CC BY.
@@ -118,9 +118,10 @@ The music is not one of them: the title's three pieces, Gather's choir and Zenit
 
 ### Getting them
 
-1. **Ask the person first.** It downloads 83 files, about 1 GB, from `ftpmirror.your.org`, Sonniss's official mirror.
+1. **Ask the person first.** It downloads 104 files, about 1.1 GB, from `ftpmirror.your.org`, Sonniss's official mirror.
 2. Run `node tools/sounds.mjs fetch`. It needs Node 20 or later, and ffmpeg with libvorbis on the path. It puts the
-   recordings in `sonniss/`, skips any already there, and cuts them into `public/audio` (about 11 MB).
+   recordings in `sonniss/`, skips any already there, and cuts them into `public/audio` (about 14 MB). One file, `lsnote.ogg` (the note under Blue's burst), is made by
+   `tools/sound-note.py`, which needs Python with numpy and scipy; without them it is skipped, and Blue bursts without its note.
 3. Run `node tools/sounds.mjs check`. It names every file and says `ok` or `MISSING`; it exits 0 when all are there.
 4. Build (`npm run build`). The build lists what is in `public/audio`, and the game asks only for what is listed.
 
@@ -241,3 +242,29 @@ column, and build. Each row says what the sound is for, so that a replacement ca
 | `surge.ogg` | A designed rush of water: the floor of it running out | GDC 2020 | David Dumais Audio - Water Magic 1 | Magic_Spells_CastLong_Water_General05.wav | all of it |
 | `waterhit.ogg` | A designed blow in water, low: the last Cleave across it | GDC 2020 | David Dumais Audio - Water Magic 1 | Magic_Spells_Impact_Water_Low23.wav | all of it |
 | `rocksplash.ogg` | A large rock thrown into a lake: the pieces of the dome coming down into it | GDC 2016 | Mattia Cellotto - Rocks Momentum | Glacial Lake - Large Size Rock Splashes - 5 Meters. Water,Splash,Large,Rock,Impact,Various_06.wav | 3.5 s from 0.15 s in |
+| `dgroar.ogg` | Earth's dragons loosed: one long roar for the whole volley | GDC 2017 | MatiasMacSD - CREATURES ZONE | Creature_Dragon_Roar_01.wav | all of it |
+| `dgcrack.ogg` | A dragon breaking out of the ground: heavy wood cracking, with a rumble under it | GDC 2020 | Bluezone - Forest Creature Sound Effects | Bluezone_BC0269_creature_wood_texture_crack_heavy_rumble_006.wav | 2.2 s from 0.8 s in |
+| `dgcreak.ogg` | A dragon gathering itself before a burst: a tree creaking up to its snap | GDC 2019 | BlueZone - Wood Sound Effects | Bluezone_BC0254_wood_creaking_tree_005.wav | 0.9 s from 2.2 s in |
+| `dgpunch.ogg` | A dragon's burst: the blow of it, low and at once | GDC 2017 | Gamemaster Audio -  Punch Sound Pack | punch_heavy_huge_distorted_01.wav | all of it |
+| `dgrush.ogg` | A dragon's burst: the air thrown out of its way | GDC 2019 | Airborne Sound - Airy Whooshes | Whoosh,Sound Design,Airy,Full,Forceful,Soft.wav | the rest from 0.22 s in |
+| `dgclap.ogg` | A dragon's burst: the clap of its ring of air | GDC 2018 | Soundrangers - Thunder | thunder_clap_04.wav | 1.7 s from 0.42 s in |
+| `dgbark.ogg` | A dragon's burst: its short roar | GDC 2020 | SmartSoundFX - Monsters | BEAST 01 Attack 08.wav | all of it |
+| `dgsub.ogg` | A dragon's burst: the depth under its roar | GDC 2018 | Fox Audio Post-Production - Dino - Roars & Growls | DRY_T-Rex_roar_03.wav | all of it |
+| `dgwhoosh.ogg` | A dragon's last burst, into its dive: it tearing away | GDC 2017 | Glitchedtones - Whooshes & Transitions | Whoosh Transition Doppler FX 002.wav | 1.8 s from 0.25 s in |
+| `dgsmash.ogg` | A dragon striking: wood driven into something, and the dust of it | GDC 2020 | Bluezone - Forest Creature Sound Effects | Bluezone_BC0269_creature_wood_attack_impact_dust_006.wav | 1.4 s from its first sound |
+| `dgdebris.ogg` | A dragon striking: wood thrown off the blow | GDC 2019 | Matt Script - You Me & Debris | impact_wood_debris_fall_hit_02.wav | all of it |
+| `dgcrush.ogg` | A dragon breaking up: branches crushed | GDC 2019 | BlueZone - Wood Sound Effects | Bluezone_BC0254_wood_crushing_branches_001_001.wav | all of it |
+| `dgtear.ogg` | A dragon breaking up: wood torn along its grain | GDC 2017 | Double Trouble Audio - Tools and Wood | Wooden Tearing 09.wav | all of it |
+| `dgland1.ogg` | A dragon's timbers coming down: one heavy piece landing | GDC 2016 | Mattia Cellotto - Rocks Momentum | Woodshed - Rock and Wood Large Impacts - 1 Meter. Rock,Wood,Large,Impact,Roll,Various_02.wav | 1.1 s from 1.9 s in |
+| `dgland2.ogg` | A dragon's timbers coming down: another | GDC 2016 | Mattia Cellotto - Rocks Momentum | Woodshed - Rock and Wood Large Impacts - 1 Meter. Rock,Wood,Large,Impact,Roll,Various_02.wav | 1.2 s from 3.1 s in |
+| `dgland3.ogg` | A dragon's timbers coming down: another | GDC 2016 | Mattia Cellotto - Rocks Momentum | Woodshed - Rock and Wood Large Impacts - 1 Meter. Rock,Wood,Large,Impact,Roll,Various_02.wav | 1.5 s from 4.4 s in |
+| `dgland4.ogg` | A dragon's timbers coming down: the heaviest | GDC 2016 | Mattia Cellotto - Rocks Momentum | Woodshed - Rock and Wood Large Impacts - 1 Meter. Rock,Wood,Large,Impact,Roll,Various_02.wav | 1.5 s from 6.1 s in |
+| `dgclatter.ogg` | A dragon's timbers coming down: lighter wood clattering among them | GDC 2019 | InspectorJ - Wooden Fence Destruction | Dropping_WoodPile_79.wav | all of it |
+| `dgscreech.ogg` | A dragon's voice: the screech over its roar | GDC 2020 | Olivier Girardot - Monster Sounds & Atmospheres | Screeching Monster 2-1.wav | all of it |
+| `dgshout.ogg` | A dragon's voice: the shout in its short roar, at a burst | GDC 2020 | Phase 4 Libraries - Monster Roars | MR - Orc Attack VO 04.wav | all of it |
+| `lsbass.ogg` | Blue: the orb's body, a deep electric bass without end | GDC 2020 | Sound Spark LLC - Electric Arcs and Energy | Electric_Arc_Deep_Bass_Seamless_Loop_02.wav | a 7 s loop from 0 s in |
+| `lstone.ogg` | Blue: a note under the orb, a low metal drone | GDC 2017 | Raconteur Sound - Subtext Drone Library Vol. 1 | Drone, Meditative, Metallic_02.wav | a 20 s loop from 30 s in |
+| `lsgrowl.ogg` | Blue: the orb's voice, a growl of energy | GDC 2018 | Alexander Kopeikin - 3D Moving Drones | 05 black soul growl energy entity drone - quad LR.wav | a 20 s loop from 20 s in |
+| `lsrumble.ogg` | Blue led: the ground shaking under the orb, steady and heavy, without end | GDC 2018 | Olivier Girardot - Guns & Explosions | Earthquake 3 - Big.wav | a 14 s loop from 12 s in |
+| `lscharge.ogg` | Blue wound up: energy gathering, warbling | GDC 2020 | Sound Spark LLC - Electric Arcs and Energy | Electric_Energy_Ambient_Warble_Powerup_03.wav | all of it |
+| `lsnote.ogg` | Blue burst: one low note, which the game plays falling (a horn's low D alone) | GDC 2020 | Federico Soler Fernandez - Effective Trailer Braams | Braam 004 (D).wav | its low note alone, from 3.4 s of it 0.9 s in, made level and pressed (`tools/sound-note.py`) |
