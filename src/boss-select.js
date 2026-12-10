@@ -81,10 +81,12 @@ const CSS = `
   #bosses.sealed-at .side .name b { font-style: italic; color: #e9d3a0; }
   #bosses .side .go-row { display: flex; align-items: center; gap: 4vh; margin: 2.4vh 0 3vh; }
   #bosses .side .go-row .levels { margin: 0; gap: 3vh; }
-  #lobby #bosses .side button.fight { all: unset; cursor: pointer; padding: .9vh 3.2vh; border: 1px solid rgba(241,217,164,.6); border-radius: 99px; font-size: 1.8vh; letter-spacing: .3em; text-indent: .3em; text-transform: uppercase; color: #f6e3b4; transition: background .2s, border-color .2s; }
+  #lobby #bosses .side button.fight { all: unset; cursor: pointer; position: relative; padding: 1.5vh 5.4vh; border-radius: 99px; font-size: 2.5vh; font-weight: 600; letter-spacing: .32em; text-indent: .32em; text-transform: uppercase; color: #2a1606; background: linear-gradient(180deg, #ffe7a8, #e9b65a 55%, #c98a2e); border: 1px solid #fff0c4; box-shadow: 0 0 2.4vh rgba(255,196,92,.55), 0 .5vh 1.4vh rgba(10,7,22,.6), inset 0 .2vh 0 rgba(255,255,255,.6); text-shadow: 0 1px 0 rgba(255,240,200,.5); transition: transform .15s ease, box-shadow .2s ease, filter .2s ease; animation: bs-fight 2.4s ease-in-out infinite; }
   #lobby #bosses .side button.fight::before { display: none; }
-  #lobby #bosses .side button.fight:hover { background: rgba(241,217,164,.16); border-color: #f1d9a4; }
-  #lobby #bosses .side button.fight[disabled] { opacity: .3; cursor: default; background: none; }
+  #lobby #bosses .side button.fight:hover { transform: scale(1.05); filter: brightness(1.08); box-shadow: 0 0 3.6vh rgba(255,200,100,.8), 0 .5vh 1.4vh rgba(10,7,22,.6), inset 0 .2vh 0 rgba(255,255,255,.6); }
+  #lobby #bosses .side button.fight:active { transform: scale(.97); }
+  #lobby #bosses .side button.fight[disabled] { opacity: .3; cursor: default; animation: none; box-shadow: none; filter: grayscale(.6); }
+  @keyframes bs-fight { 50% { box-shadow: 0 0 3.4vh rgba(255,196,92,.8), 0 .5vh 1.4vh rgba(10,7,22,.6), inset 0 .2vh 0 rgba(255,255,255,.6); } }
   #bosses.sealed-at .side .go-row { visibility: hidden; }
   #bosses.boarded .row { height: 94vh; margin-top: -2vh; }
   #bosses.boarded .side { min-height: 80vh; padding-top: 4vh; }
