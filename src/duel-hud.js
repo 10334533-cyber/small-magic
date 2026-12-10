@@ -160,6 +160,25 @@ const CSS = `
   #duel .aim svg { position: absolute; left: -48px; top: -48px; width: 96px; height: 96px; overflow: visible; opacity: 0; filter: drop-shadow(0 0 3px rgba(17,12,34,.9)); }
   #duel .aim path { fill: var(--c, #fff6dc); stroke: rgba(17,12,34,.85); stroke-width: .7; }
   #duel .aim circle { fill: none; stroke: var(--c, #fff6dc); stroke-width: 1.4; opacity: 0; }
+  /* in hand: the Cleave or the Constellation taken up by its key. Round the middle of the view, a turning ring of its
+     colour with its medallion beside it, and the edges of the view washed in it; it comes in with a beat */
+  #duel .hand { position: absolute; left: 50%; top: 50%; width: 0; height: 0; opacity: 0; transition: opacity .12s; }
+  #duel .hand.on { opacity: 1; }
+  #duel .hand .rim { position: absolute; left: -70px; top: -70px; width: 140px; height: 140px; overflow: visible; filter: drop-shadow(0 0 3px var(--c)) drop-shadow(0 0 2px rgba(17,12,34,.9)); }
+  #duel .hand.on .rim { animation: hand-in .28s cubic-bezier(.2,1.6,.4,1); }
+  #duel .hand .rim g { transform-origin: 46px 46px; animation: hand-turn 5s linear infinite; }
+  #duel .hand .rim .b { animation-direction: reverse; animation-duration: 9s; }
+  #duel .hand circle { fill: none; stroke: var(--c); }
+  #duel .hand .a circle { stroke-width: 3; stroke-dasharray: 9 5; }
+  #duel .hand .b circle { stroke-width: 1.6; stroke-dasharray: 2 6; opacity: .85; }
+  #duel .hand .med { position: absolute; left: 44px; top: 30px; width: 50px; height: 50px; border-radius: 50%; box-shadow: 0 0 0 2px #f1d9a4, 0 0 0 3px rgba(17,12,34,.8), 0 0 14px 3px var(--c); background: rgba(17,12,34,.85); overflow: hidden; }
+  #duel .hand .med img { width: 100%; height: 100%; display: block; }
+  #duel .hand.draw .rim g { animation-duration: 1.4s; }
+  #duel .wash { position: absolute; inset: 0; opacity: 0; transition: opacity .18s; box-shadow: inset 0 0 22vmin 2vmin var(--c); }
+  #duel .wash.on { opacity: .7; }
+  #duel .wash.on.draw { opacity: .95; }
+  @keyframes hand-turn { to { transform: rotate(360deg); } }
+  @keyframes hand-in { 0% { transform: scale(1.9); opacity: 0; } 100% { transform: none; opacity: 1; } }
   /* the spells: each medallion sits in its socket, under the frame's gold, so that the collar holds it; what is said
      about it (a light round it, a line round its rim, a number, what calls it) is over the frame. And under the middle
      of the view, small, only those that are not ready. */
@@ -257,6 +276,8 @@ export function createDuelHud({ rules, camera, spells: LIST = SPELLS, state = nu
   <div class="said"></div>
   <div class="rated"><small>Rating</small><b></b><em></em></div>
   <div class="rated ranked"><small>Ranked</small><b></b><em></em></div>
+  <div class="wash"></div>
+  <div class="hand"><svg class="rim" viewBox="0 0 92 92"><g class="a"><circle cx="46" cy="46" r="28"/></g><g class="b"><circle cx="46" cy="46" r="35"/></g></svg><span class="med"><img alt="" draggable="false"></span></div>
   <div class="aim"><svg viewBox="0 0 96 96">${[45, 135, 225, 315].map(tick).join('')}<circle cx="48" cy="48" r="20"/></svg><div class="dot"></div></div>
   <div class="soon">${LIST.map(nearOf).join('')}</div>`;
   document.body.appendChild(hud);
@@ -272,6 +293,9 @@ export function createDuelHud({ rules, camera, spells: LIST = SPELLS, state = nu
   // that are not ready, and only the ones that are long enough gone to be worth knowing (a second of waiting after a
   // lightning is learned by the hand).
   const put = (e, name, v) => { const had = (e.vars ??= {}); if (had[name] !== v) { had[name] = v; e.style.setProperty(name, v); } };
+  // (in hand: the colour it is shown in round the middle of the view, stronger than its medallion's)
+  const HAND_INK = { cleave: '#ffcf5a', con: '#b083ff' };
+  const hand = { el: q('.hand'), wash: q('.wash'), img: q('.hand .med img'), rim: q('.hand .rim'), k: null, draw: false };
   const spells = LIST.map((s) => { const near = q(`.soon [data-k="${s.k}"]`); return { ...s, near, under: null, over: null, nums: [near.querySelector('b')], total: 0, was: 0, back: 9, lift: 0, said: '', shown: false, on: false }; });
   const BACK = 0.34, WORTH = 1.5;
   // The row of sockets, for the spells there are now: put together from the painted strip a socket's middle to the
@@ -305,6 +329,7 @@ export function createDuelHud({ rules, camera, spells: LIST = SPELLS, state = nu
   function drawSpells(dt, you) {
     const shown = spells.filter((s) => !s.needs || rules[s.needs].on), key = `${shown.map((s) => s.k).join()} ${rules.spark.on} ${device}`;
     if (key !== laid) { laid = key; lay(shown); }
+    let inHand = null;
     for (const s of spells) {
       const k = s.k, st = state ? state(k) : null, left = st ? st.left : k === 'dash' ? (you.dashes > 0 ? 0 : you.wait.dash) : k === 'ver' ? you.kit?.ver.wait ?? 0 : you.wait[s.wait ?? k];
       // (how long it has to wait is taken from the wait itself, as it begins: the rules may be changed under it)
@@ -332,6 +357,7 @@ export function createDuelHud({ rules, camera, spells: LIST = SPELLS, state = nu
       const show = s.total >= WORTH && (left > 0 || b < 1) && (!st || Boolean(st.sel));
       // (in hand: the Cleave or the Constellation taken up by its key, for the left button to draw)
       { const sel = st ? Boolean(st.sel) : you.hand === k; if (sel !== s.sel) { s.sel = sel; s.over.classList.toggle('sel', sel); } }
+      if (k === you.hand) inHand = s;
       if (show !== s.shown) { s.shown = show; s.near.classList.toggle('show', show); }
       put(s.under, '--p', p.toFixed(3));
       { const wipe = p < 0.9995; if (wipe !== s.wipe) { s.wipe = wipe; s.under.classList.toggle('wipe', wipe); s.near.classList.toggle('wipe', wipe); } }
@@ -354,6 +380,13 @@ export function createDuelHud({ rules, camera, spells: LIST = SPELLS, state = nu
       }
       if (show) put(s.near, '--o', (left > 0 ? 0.94 : 0.94 * (1 - b * b)).toFixed(3));
     }
+    // (in hand: shown round the middle of the view, and brighter while it is being drawn)
+    const hk = inHand ? inHand.k : null, drawing = Boolean(hk) && you.casting === hk;
+    if (hk !== hand.k) {
+      hand.k = hk; hand.el.classList.toggle('on', Boolean(hk)); hand.wash.classList.toggle('on', Boolean(hk));
+      if (hk) { const c = HAND_INK[hk] ?? inHand.c; for (const e of [hand.el, hand.wash]) e.style.setProperty('--c', c); hand.img.src = `ui/${inHand.art}.webp`; hand.rim.style.animation = 'none'; void hand.rim.getBoundingClientRect(); hand.rim.style.animation = ''; }
+    }
+    if (drawing !== hand.draw) { hand.draw = drawing; hand.el.classList.toggle('draw', drawing); hand.wash.classList.toggle('draw', drawing); }
   }
 
   // --- the lives: what is left, and over it for a moment what was just lost ---
