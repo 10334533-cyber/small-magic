@@ -7,7 +7,7 @@
 //   - his sun flickers, and throws its light over the card;
 //   - embers rise through it;
 //   - the card leans to the mouse, and a light runs over its gold as it leans.
-// Left and right move along the row; Enter (or a click) fights the one chosen; Esc goes back. Under the row is how hard
+// Left and right move along the row; Enter (or a click) fights the one chosen; Esc (or a click on Back) goes back. Under the row is how hard
 // the fight is to be (`levels`): up and down, or a click, choose it, and the card's best time is that level's.
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
 
@@ -48,6 +48,11 @@ const CSS = `
   #lobby #bosses button.lv::before { display: none; }
   #lobby #bosses button.lv:hover { opacity: .75; }
   #lobby #bosses button.lv.at { opacity: 1; border-bottom-color: #f1d9a4; }
+  #lobby #bosses button.back { all: unset; position: absolute; left: 9.7vh; top: 7.4vh; cursor: pointer; padding: .8vh 1vh .8vh 0; font-size: 1.9vh; letter-spacing: .32em; text-transform: uppercase; color: #f1d9a4; opacity: .6; text-shadow: 0 .2vh 1.2vh rgba(10,7,22,.9); transition: opacity .2s; }
+  #lobby #bosses button.back::before { display: none; }
+  #lobby #bosses button.back:hover { opacity: 1; }
+  #lobby #bosses button.back i { display: inline-block; margin-right: 1.5vh; width: .9vh; height: .9vh; border-left: .2vh solid currentColor; border-bottom: .2vh solid currentColor; transform: rotate(45deg); vertical-align: .15vh; }
+  #lobby.own .foot { z-index: 3; opacity: .6; }
   #bosses .card.no .tilt { animation: boss-no .34s; }
   @keyframes boss-no { 0%, 100% { translate: 0; } 25% { translate: calc(var(--h) * -.012); } 55% { translate: calc(var(--h) * .012); } 80% { translate: calc(var(--h) * -.005); } }
   #bosses .card.go { transform: scale(1.12); transition: transform .7s cubic-bezier(.3,.1,.2,1); }
@@ -63,7 +68,7 @@ const CSS = `
  */
 export function createBossSelect({ root, bosses, fight, back, hear = () => {}, levels = [], level = null }) {
   const el = document.createElement('div'); el.id = 'bosses';
-  el.innerHTML = `<style>${CSS}</style><div class="head">Boss fights</div><div class="row">${bosses.map((b, i) => `
+  el.innerHTML = `<style>${CSS}</style><button class="back"><i></i>Back</button><div class="head">Boss fights</div><div class="row">${bosses.map((b, i) => `
     <button class="card${b.sealed ? ' sealed' : ''}" data-i="${i}" style="--art:url(${b.art})"><span class="tilt">
       <img class="art" src="${b.art}" alt="" draggable="false">
       ${b.sealed ? '<span class="q">?</span>' : '<canvas class="hot"></canvas><span class="sun"></span><canvas class="embers"></canvas>'}
@@ -118,7 +123,7 @@ export function createBossSelect({ root, bosses, fight, back, hear = () => {}, l
     const r = card.getBoundingClientRect(); c.tx = clamp(((e.clientX - r.left) / r.width - 0.5) * 2, -1, 1); c.ty = clamp(((e.clientY - r.top) / r.height - 0.5) * 2, -1, 1);
   });
   el.addEventListener('pointerleave', () => { for (const c of cards) { c.tx = 0; c.ty = 0; } });
-  el.addEventListener('click', (e) => { const b = e.target.closest?.('.lv'); if (b) { e.stopPropagation(); goLv(lvs.indexOf(b)); return; } const card = e.target.closest?.('.card'); if (card) { e.stopPropagation(); choose(Number(card.dataset.i)); } });
+  el.addEventListener('click', (e) => { if (e.target.closest?.('.back')) { e.stopPropagation(); if (!going) { hear('back'); back(); } return; } const b = e.target.closest?.('.lv'); if (b) { e.stopPropagation(); goLv(lvs.indexOf(b)); return; } const card = e.target.closest?.('.card'); if (card) { e.stopPropagation(); choose(Number(card.dataset.i)); } });
 
   // (a frame: the cards lean to where they are drawn, the chosen one sways a little by itself, and its embers rise)
   const frame = (now) => {
