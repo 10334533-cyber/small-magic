@@ -10,6 +10,7 @@
 // Left and right move along the row; Enter (or a click) fights the one chosen; Esc goes back. Under the row is how hard
 // the fight is to be (`levels`): up and down, or a click, choose it, and the card's best time is that level's.
 import { createBossBoard, BOARD_CSS } from './boss-board.js';
+import { BACK_BUTTON, BACK_CSS } from './back-button.js';
 
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
 
@@ -71,7 +72,7 @@ export function createBossSelect({ root, bosses: all, fight, back, hear = () => 
   // (with the board, the boss stands with his board beside him, and those to come wait off the page)
   const bosses = withBoard ? all.filter((b) => !b.sealed) : all;
   const el = document.createElement('div'); el.id = 'bosses'; if (withBoard) el.classList.add('boarded');
-  el.innerHTML = `<style>${CSS}${withBoard ? BOARD_CSS : ''}</style><div class="head">Boss fights</div><div class="row">${bosses.map((b, i) => `
+  el.innerHTML = `<style>${CSS}${withBoard ? BOARD_CSS : ''}${BACK_CSS}</style>${BACK_BUTTON}<div class="head">Boss fights</div><div class="row">${bosses.map((b, i) => `
     <button class="card${b.sealed ? ' sealed' : ''}" data-i="${i}" style="--art:url(${b.art})"><span class="tilt">
       <img class="art" src="${b.art}" alt="" draggable="false">
       ${b.sealed ? '<span class="q">?</span>' : '<canvas class="hot"></canvas><span class="sun"></span><canvas class="embers"></canvas>'}
@@ -130,7 +131,7 @@ export function createBossSelect({ root, bosses: all, fight, back, hear = () => 
     const r = card.getBoundingClientRect(); c.tx = clamp(((e.clientX - r.left) / r.width - 0.5) * 2, -1, 1); c.ty = clamp(((e.clientY - r.top) / r.height - 0.5) * 2, -1, 1);
   });
   el.addEventListener('pointerleave', () => { for (const c of cards) { c.tx = 0; c.ty = 0; } });
-  el.addEventListener('click', (e) => { const b = e.target.closest?.('.lv'); if (b) { e.stopPropagation(); goLv(lvs.indexOf(b)); return; } const card = e.target.closest?.('.card'); if (card) { e.stopPropagation(); choose(Number(card.dataset.i)); } });
+  el.addEventListener('click', (e) => { if (e.target.closest?.('.back-btn')) { e.stopPropagation(); if (!going) { hear('back'); back(); } return; } const b = e.target.closest?.('.lv'); if (b) { e.stopPropagation(); goLv(lvs.indexOf(b)); return; } const card = e.target.closest?.('.card'); if (card) { e.stopPropagation(); choose(Number(card.dataset.i)); } });
 
   // (a frame: the cards lean to where they are drawn, the chosen one sways a little by itself, and its embers rise)
   const frame = (now) => {
