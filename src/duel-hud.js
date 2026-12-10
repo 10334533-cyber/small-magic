@@ -128,7 +128,7 @@ const CSS = `
     border-top: 1px solid rgba(246,236,214,.5); border-bottom: 1px solid rgba(246,236,214,.5); clip-path: inset(0 100% 0 0); transition: clip-path .75s cubic-bezier(.2,.7,.2,1) .1s; }
   #duel .ended.lose::before { --band: 150,28,40; }
   #duel .ended.on::before { clip-path: inset(0 0 0 0); }
-  #duel .ended.on ~ .aim { opacity: 0; }
+  #duel .ended.on ~ .aim, #duel .ended.on ~ .dashes, #duel .ended.on ~ .hand, #duel .ended.on ~ .wash { opacity: 0; }
   /* what is said over the fight: cut in gold, with a dark edge, a little depth under it and a glow, so that it stands
      off the meadow and off the dark at a match's end */
   #duel .said { position: absolute; top: 27%; left: 0; right: 0; transform: none; white-space: normal; text-align: center; font-size: clamp(28px, 5.4vh, 64px); line-height: 1.1; letter-spacing: .2em; text-transform: uppercase; color: transparent; opacity: 0; transition: opacity .25s;
