@@ -98,6 +98,20 @@ you directly, as long as they do not go anywhere others can read.
 `public/boss/moves/moves.json` lists about fifty more of Mixamo's moves. Those are only for the bench that the
 moves were chosen on (`?moves`, `node build.mjs --bench`); the game does not play them and a release does not carry them.
 
+## Erebus
+
+The second boss (`src/night-boss.js`) is made in code, but two things of his are not in this repo, for the same
+reasons as the wizard and the recordings.
+
+**His body.** `public/people/brute.glb` and `brute.json`: a heavier figure rigged by Mixamo, packed with the
+wizard's 16 moves as the wizard is (`tools/wizard.py`, for another figure). **Without it** he wears the wizard's
+own body: the fight plays, and he is slighter. `?sandbox&boss=night&body=wizard` shows that on purpose.
+
+**His recordings.** In `public/audio`, cut from Sonniss recordings like the rest and kept out with them: his blows
+on you (`nh*.ogg`), his roars (`nr*.ogg`), the Chains (`nc*.ogg`), the burn of his beam (`nbburn.ogg`) and his
+screams in the dark (`scare*.ogg`). `tools/sounds.mjs` does not make them yet. **Without them** those moments are
+silent; nothing else changes. Any recording of the same kind of thing will do under the same name.
+
 ## The recordings
 
 The game's sound is built in layers (`src/sound.js`). The first spells (the fire bolt, the explosion, the tornado, the

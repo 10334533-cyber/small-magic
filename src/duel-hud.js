@@ -267,6 +267,7 @@ export function createDuelHud({ rules, camera, spells: LIST = SPELLS, state = nu
       const k = s.k, st = state ? state(k) : null, left = st ? st.left : k === 'dash' ? (you.dashes > 0 ? 0 : you.wait.dash) : you.wait[s.wait ?? k];
       // (how long it has to wait is taken from the wait itself, as it begins: the rules may be changed under it)
       if (left > s.was + 1e-3) s.total = left; else if (left <= 0 && s.was > 0) s.back = 0;
+      if (st && st.total > 0) s.total = st.total;   // (a wait that is said whole: one begun part-way is drawn part-way)
       s.was = left; s.back += dt;
       if (!s.over) { if (s.shown) { s.shown = false; s.near.classList.remove('show'); } continue; }
       const p = left > 0 ? 1 - left / Math.max(s.total, 1e-3) : 1;

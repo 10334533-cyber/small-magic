@@ -35,7 +35,10 @@ export const COLOSSUS = new URLSearchParams(location.search).has('colossus');
 export const HAND_SPELLS = ['cleave', 'smite', 'explosion', 'zenith', 'vermilion', 'gaze'];
 /** The move of the hand that begins each of them. */
 export const HAND_MOVES = { cleave: 'Point', smite: 'Fist up', explosion: 'Fist low', zenith: 'Open hand up', vermilion: 'Flick', gaze: 'Two fingers' };
-export const BOSS_SPELLS = ['cleave', 'constellation', 'vermilion', 'smite', 'zenith', 'domain', 'gaze', 'explosion', 'time'];
+/** The night wizard's fight (?boss=night, the dev link only): the great shield stands in Gaze's place there (night-boss.js). */
+const NIGHT = new URLSearchParams(location.search).get('boss') === 'night' && !new URLSearchParams(location.search).has('versus');
+// (against the night wizard the Singularity is carried in the Shrine's place: it has him, if it is opened near enough)
+export const BOSS_SPELLS = NIGHT ? ['cleave', 'constellation', 'vermilion', 'chains', 'earth', 'explosion', 'zenith', 'singularity'] : ['cleave', 'constellation', 'vermilion', 'smite', 'zenith', 'domain', 'gaze', 'explosion', 'time'];
 // The bank: every spell there is. The staff carries as many of them as there are keys, one to a key (the bar); when
 // there are more spells than keys, which are carried is the player's to choose, in the book of spells (book.js), and
 // so is which key each is on.
@@ -61,10 +64,11 @@ export const SPELLS = [
   { key: 'colossus', name: 'Colossus', colour: '#ffd27a', pour: false, sides: 10, sandbox: true, says: 'A giant written in light stands up behind you, and brings his staff down the way you face.', cast: 'Hold to raise him, let go for the blow' },
   { key: 'ward', name: 'Ward', art: 'ward', colour: '#8fe8ff', pour: false, sides: 6, sandbox: true, says: 'A ward drawn in the air, cell by cell. It stops what is small, and stands a while.', cast: 'Hold and draw it, let go to set it' },
   { key: 'constellation', name: 'Constellation', art: 'constellation', colour: '#c9a8ff', pour: false, sides: 8, sandbox: true, says: 'Circles written in the air, and from each a shot that turns after what it was aimed at.', cast: BOSS ? 'Hold and draw circles, let go to fire' : 'Hold and draw circles, let go to fire. The other button: the great one' },
-  { key: 'earth', name: 'Earth', art: '10', colour: '#d9933f', pour: false, sides: 3, sandbox: true, says: 'Circles written on the ground, and out of each a pillar of rock that goes after them.', cast: 'Hold and look over the ground, let go to raise them' },
+  { key: 'earth', name: 'Earth', art: NIGHT ? 'dragons' : '10', colour: '#d9933f', pour: false, sides: 3, sandbox: true, says: 'Circles written on the ground, and out of each a pillar of rock that goes after them.', cast: 'Hold and look over the ground, let go to raise them' },
   { key: 'vermilion', name: 'Vermilion', art: 'vermilion', colour: '#ff3b2f', pour: false, sides: 9, sandbox: true, says: BOSS ? 'A small red light for each press, eleven before a short wait. It goes after them.' : 'A small red light for each press, eleven before a short wait.', cast: 'Press, and press again' },
   { key: 'nadir', name: 'Nadir', colour: '#9fd6ff', pour: false, sides: 8, sandbox: true, art: 'nadir', says: 'Power is drawn in out of the meadow. It takes you up past the clouds, and you are what comes down.', cast: 'Hold to gather it and rise; look where to land; let go, or click again, to fall' },
-].map((s, i) => ({ art: String(i + 1), ...s })).filter((s) => (!BOSS || BOSS_SPELLS.includes(s.key)) && (s.key !== 'colossus' || COLOSSUS) && (s.key !== 'ward' || VERSUS) && (s.key !== 'earth' || VERSUS || BOSS) && (s.key !== 'vermilion' || !VERSUS) && (s.key !== 'nadir' || !VERSUS));
+  { key: 'chains', name: 'Chains', colour: '#ffd27a', pour: false, sides: 5, sandbox: true, art: 'chains', says: 'Seals of light open round him, and a chain out of each takes a limb. He hangs between them until they give, one by one.', cast: 'Press while you look at him' },
+].map((s, i) => ({ art: String(i + 1), ...s })).filter((s) => (!BOSS || BOSS_SPELLS.includes(s.key)) && (s.key !== 'gaze' || !NIGHT) && (s.key !== 'colossus' || COLOSSUS) && (s.key !== 'ward' || VERSUS) && (s.key !== 'earth' || VERSUS || BOSS) && (s.key !== 'vermilion' || !VERSUS) && (s.key !== 'nadir' || !VERSUS));
 /** The keys spells are carried on, in their order: as each is written on a bead, and as a keyboard calls it. */
 export const KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9'], CODES = ['Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5', 'Digit6', 'Digit7', 'Digit8', 'Digit9'];
 /** The spells the staff carries as made, in the order of their keys. (Fire, Frost, Wind and Growth are in the book.) */
@@ -115,7 +119,7 @@ export function createSpells({ world, air, fx, fire, staff, beam, ruin, blast, h
   // (against the boss each spell waits on itself too, `apart`: what a spell asks the whole bar to wait is kept under its
   // own key, for as long as APART says (or as long as it asked), and all that the others wait is AMONG. `shared` is what
   // all of them wait; `loud`, that it is a wait worth showing (a cast broken), not the moment between two spells.)
-  const APART = { cleave: 3, explosion: 4, tornado: 4, singularity: 5, zenith: 6, domain: 60, gather: 5, time: 60 }, AMONG = 0.35, mine = {};
+  const APART = { cleave: 3, explosion: 4, tornado: 4, singularity: NIGHT ? 30 : 5, chains: 25, zenith: 6, domain: 60, gather: 5, time: 60 }, AMONG = 0.35, mine = {};
   let apart = false, shared = 0, loud = false, before = 0, domainWas = 'idle', timeWas = 'idle';
   // (a fight's stop of time: these can be cast in it, at their own pace; the rest cannot be begun until it is let go)
   const IN_STOP = ['time', 'cleave', 'constellation', 'earth', 'vermilion', 'explosion', 'zenith'];
@@ -132,6 +136,11 @@ export function createSpells({ world, air, fx, fire, staff, beam, ruin, blast, h
   // told of what happens at an instant (a thing thrown, a thing landing, a tree shaken).
   let heard = null;
   const cast = { key: 'fire', holding: false, charge: 0, pour: null, target: null, spread: 0, water: false };
+  // (a light held up from outside the spells: { x, y, z, r, c, power }. The great shield's.)
+  let glow = null;
+  let redOut = 0;   // (Vermilion: seconds more his staff is held out after a shot)
+  // (the Chains: asked whether they took him, with the way you look. The night wizard's: night-boss.js)
+  let chainsTake = null;
   const lamp = (i, x, y, z, r, c, power) => { if (power > 0.004) lit = true; U.uLamp.value[i].set(x, y, z, r); U.uLampCol.value[i].set(c[0] * power, c[1] * power, c[2] * power); };
 
   // --- fire ---
@@ -254,6 +263,7 @@ export function createSpells({ world, air, fx, fire, staff, beam, ruin, blast, h
     get glare() { return flash.power * flash.power * Math.max(0, 1 - Math.hypot(flash.x - camera.position.x, flash.z - camera.position.z) / 50); },
     blast, hole, twister, cleave, giant, gather, zenith, nadir, doom, domain, gaze, smite,
     set foeBody(b) { foeBody = b; }, get foeBody() { return foeBody; },
+    set glow(v) { glow = v; }, set chains(v) { chainsTake = v; },
     update(dt, realDt = dt) {
       const spell = SPELLS[selected], col = cols[selected];
       camera.getWorldDirection(dir);
@@ -324,15 +334,16 @@ export function createSpells({ world, air, fx, fire, staff, beam, ruin, blast, h
         // Earth: held, circles written on the ground where the look falls; let go, a pillar of rock out of each (earth.js)
         const wrote = earth.drawing;
         earth.hold(down && ((cooldown <= 0 && cd.earth <= 0) || earth.drawing), camera.position, dir);
-        if (earth.drawing) { power = 1.3 + 0.9 * earth.charge; circle = 0.4 + 0.6 * earth.charge; } else if (wrote) { kick = 1; cd.earth = WAITS.earth; }
+        if (earth.drawing) { power = 1.3 + 0.9 * earth.charge; circle = 0.4 + 0.6 * earth.charge; } else if (wrote) { kick = 1; cd.earth = NIGHT ? 9 : WAITS.earth; }
         hold = 0;
       } else if (spell.key === 'vermilion' && vermilion) {
         // Vermilion: one for each press, of either button; eleven, and then a short wait (vermilion.js)
         if (((down && !redWas) || (altNow && !altWas)) && (cooldown <= 0 || byHand)) {
           const to = hit.none ? tmp.copy(camera.position).addScaledVector(dir, 200) : tmp.copy(hit.point);
-          if (vermilion.shoot(tip, to.sub(tip))) kick = Math.max(kick, vermilion.left === 0 ? 1.1 : 0.6);
+          if (vermilion.shoot(tip, to.sub(tip))) { kick = Math.max(kick, vermilion.left === 0 ? 1.1 : 0.6); redOut = 0.45; }
         }
-        power = 1.2 + 0.1 * vermilion.left; circle = 0.3;
+        // (his staff is held out while he is shooting, not for as long as this is the spell chosen)
+        redOut = Math.max(0, redOut - realDt); if (redOut > 0) { power = 1.2 + 0.1 * vermilion.left; circle = 0.3; }
         hold = 0;
       } else if (spell.key === 'ward' && ward) {
         // A ward: held, the look draws it in the air; let go, it is set, and stands (ward.js)
@@ -468,6 +479,10 @@ export function createSpells({ world, air, fx, fire, staff, beam, ruin, blast, h
           // (its circle on the ground is under the ball only: drawn as wide as the ball reaches, its light bleached the grass for fifty metres)
           target = gather.ground; seal = 0.3 + 0.3 * h; U.uSeal.value.z = 6 + 8 * h;
         }
+        hold = 0;
+      } else if (spell.key === 'chains') {
+        // Chains: pressed while he is looked at, they take him if he can be taken (night-boss.js, chains.js). Held, they are thrown the moment he can be.
+        if (down && cooldown <= 0 && chainsTake?.(dir)) { cooldown = 1; kick = 1.3; }
         hold = 0;
       } else if (spell.key === 'singularity') {
         if (down && cooldown <= 0 && (tether || !hole.busy)) {
@@ -658,6 +673,7 @@ export function createSpells({ world, air, fx, fire, staff, beam, ruin, blast, h
       U.uPush.value[1].set(shock.x, shock.z, shock.r * (1.3 - 0.5 * shock.power), 2.2 * shock.power);
       if (carried) lamp(0, carried.p.x, carried.p.y, carried.p.z, 5 + 5 * carried.big, [1.2, 0.5, 0.13], Math.min(1, carried.life * 2.5));
       else if (target && down) lamp(0, target.x, target.y + 1, target.z, 9, spell.key === 'growth' ? [0.8, 1, 0.42] : [col.r, col.g, col.b], spell.key === 'growth' ? 0.6 : spell.pour ? 0.9 : 0.5 * charge);
+      else if (glow && glow.power > 0.004) lamp(0, glow.x, glow.y, glow.z, glow.r, glow.c, glow.power);
       else lamp(0, 0, -999, 0, 1, [0, 0, 0], 0);
       blast.update(cdt, realDt, camera.position);
       cleave?.update(realDt);

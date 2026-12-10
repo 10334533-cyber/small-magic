@@ -7,7 +7,7 @@
 //   - his sun flickers, and throws its light over the card;
 //   - embers rise through it;
 //   - the card leans to the mouse, and a light runs over its gold as it leans.
-// Left and right move along the row; Enter (or a click) fights the one chosen; Esc goes back. Under the row is how hard
+// Left and right move along the row; Enter (or a click) fights the one chosen; Esc (or a click on Back) goes back. Under the row is how hard
 // the fight is to be (`levels`): up and down, or a click, choose it, and the card's best time is that level's.
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
 
@@ -33,6 +33,10 @@ const CSS = `
   #bosses .at .sun { animation: boss-sun-a 1.7s ease-in-out infinite, boss-sun-b .53s steps(5) infinite; }
   @keyframes boss-sun-a { 0%, 100% { opacity: .5; } 50% { opacity: .95; } }
   @keyframes boss-sun-b { 0%, 100% { scale: 1; } 30% { scale: 1.07; } 60% { scale: .95; } 80% { scale: 1.03; } }
+  #bosses .red .sun { background: radial-gradient(circle, rgba(255,170,150,.5) 0, rgba(235,40,30,.34) 28%, rgba(200,16,20,.12) 52%, rgba(200,16,20,0) 70%); }
+  #bosses .red.at .sun { animation: boss-sun-a 3.6s ease-in-out infinite; }
+  #bosses .tilt > .fresh { inset: auto; left: -1.5%; top: 14.5%; width: auto; height: auto; padding: .42em .9em .42em 1.2em; font-size: calc(var(--h) * .027); letter-spacing: .3em; text-transform: uppercase; color: #fff1d8; background: linear-gradient(#ef3a2c, #8c0c12); border: calc(var(--h) * .0026) solid #f3d08a; border-radius: .5em; box-shadow: 0 0 calc(var(--h) * .03) rgba(255,50,30,.75), 0 calc(var(--h) * .006) calc(var(--h) * .014) rgba(6,2,10,.8); text-shadow: 0 .1em .25em rgba(60,0,0,.9); transform: translateZ(2px) rotate(-9deg); animation: boss-fresh 2.4s ease-in-out infinite; }
+  @keyframes boss-fresh { 50% { box-shadow: 0 0 calc(var(--h) * .055) rgba(255,70,40,.95), 0 calc(var(--h) * .006) calc(var(--h) * .014) rgba(6,2,10,.8); } }
   #bosses canvas.embers { opacity: 0; transition: opacity .4s; }
   #bosses .at canvas.embers { opacity: 1; }
   #bosses .shine { background: linear-gradient(115deg, rgba(255,255,255,0) 38%, rgba(255,244,214,.34) 48%, rgba(255,255,255,0) 58%); background-size: 260% 260%; background-position: var(--sx, 50%) var(--sy, 50%); mix-blend-mode: screen; opacity: 0; transition: opacity .3s; -webkit-mask: var(--art) center / contain no-repeat; mask: var(--art) center / contain no-repeat; }
@@ -48,10 +52,16 @@ const CSS = `
   #lobby #bosses button.lv::before { display: none; }
   #lobby #bosses button.lv:hover { opacity: .75; }
   #lobby #bosses button.lv.at { opacity: 1; border-bottom-color: #f1d9a4; }
+  #lobby #bosses button.back { all: unset; position: absolute; left: 9.7vh; top: 7.4vh; cursor: pointer; padding: .8vh 1vh .8vh 0; font-size: 1.9vh; letter-spacing: .32em; text-transform: uppercase; color: #f1d9a4; opacity: .6; text-shadow: 0 .2vh 1.2vh rgba(10,7,22,.9); transition: opacity .2s; }
+  #lobby #bosses button.back::before { display: none; }
+  #lobby #bosses button.back:hover { opacity: 1; }
+  #lobby #bosses button.back i { display: inline-block; margin-right: 1.5vh; width: .9vh; height: .9vh; border-left: .2vh solid currentColor; border-bottom: .2vh solid currentColor; transform: rotate(45deg); vertical-align: .15vh; }
+  #lobby.own .foot { z-index: 3; opacity: .6; }
   #bosses .card.no .tilt { animation: boss-no .34s; }
   @keyframes boss-no { 0%, 100% { translate: 0; } 25% { translate: calc(var(--h) * -.012); } 55% { translate: calc(var(--h) * .012); } 80% { translate: calc(var(--h) * -.005); } }
   #bosses .card.go { transform: scale(1.12); transition: transform .7s cubic-bezier(.3,.1,.2,1); }
   #bosses .flare { position: fixed; inset: 0; pointer-events: none; opacity: 0; background: radial-gradient(circle at 50% 42%, #fff8e0 0, #ffd27a 34%, #ff9a2c 70%, #ffb648 100%); transition: opacity .62s ease-in; z-index: 9; }
+  #bosses.red .flare { background: radial-gradient(circle at 50% 42%, #ffe1d6 0, #f0322a 26%, #7a0a10 60%, #120003 100%); }
   #bosses.going .flare { opacity: 1; }`;
 
 /**
@@ -63,11 +73,11 @@ const CSS = `
  */
 export function createBossSelect({ root, bosses, fight, back, hear = () => {}, levels = [], level = null }) {
   const el = document.createElement('div'); el.id = 'bosses';
-  el.innerHTML = `<style>${CSS}</style><div class="head">Boss fights</div><div class="row">${bosses.map((b, i) => `
-    <button class="card${b.sealed ? ' sealed' : ''}" data-i="${i}" style="--art:url(${b.art})"><span class="tilt">
+  el.innerHTML = `<style>${CSS}</style><button class="back"><i></i>Back</button><div class="head">Boss fights</div><div class="row">${bosses.map((b, i) => `
+    <button class="card${b.sealed ? ' sealed' : ''}${b.tint ? ` ${b.tint}` : ''}" data-i="${i}" style="--art:url(${b.art})"><span class="tilt">
       <img class="art" src="${b.art}" alt="" draggable="false">
       ${b.sealed ? '<span class="q">?</span>' : '<canvas class="hot"></canvas><span class="sun"></span><canvas class="embers"></canvas>'}
-      <span class="shine"></span>${b.sealed ? '' : '<span class="best"></span>'}
+      <span class="shine"></span>${b.sealed ? '' : '<span class="best"></span>'}${b.fresh ? `<span class="fresh">${b.fresh}</span>` : ''}
       <span class="plate" style="top:${(100 * (b.plate ?? 0.87)).toFixed(1)}%"><b>${b.sealed ? '' : b.name}</b>${b.sealed ? '<small>Coming soon</small>' : ''}</span>
     </span></button>`).join('')}</div><div class="levels">${levels.map(([id, name]) => `<button class="lv" data-l="${id}">${name}</button>`).join('')}</div><div class="flare"></div>`;
   root.appendChild(el);
@@ -88,9 +98,9 @@ export function createBossSelect({ root, bosses, fight, back, hear = () => {}, l
         for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
           const o = (y * W + x) * 4, u = x / W, v = y / H;
           const inWin = u > l && u < r && v > t && v < b, inSun = Math.hypot(u - sx, (v - sy) * 1.5) < sr * 1.25;
-          const R = px[o] / 255, G = px[o + 1] / 255, B = px[o + 2] / 255, heat = clamp((R - B * 1.5 - 0.42) / 0.3, 0, 1) * clamp((G - 0.3) / 0.25, 0, 1);
+          const red = c.b.tint === 'red', R = px[o] / 255, G = px[o + 1] / 255, B = px[o + 2] / 255, heat = red ? clamp((R - 0.8) / 0.2, 0, 1) * clamp((G - 0.45) / 0.3, 0, 1) : clamp((R - B * 1.5 - 0.42) / 0.3, 0, 1) * clamp((G - 0.3) / 0.25, 0, 1);
           const a = inWin || inSun ? heat * heat : 0;
-          px[o] = 255; px[o + 1] = Math.round(160 + 80 * G); px[o + 2] = Math.round(70 * G); px[o + 3] = Math.round(255 * a * (px[o + 3] / 255));
+          px[o] = 255; px[o + 1] = Math.round(red ? 50 + 150 * G : 160 + 80 * G); px[o + 2] = Math.round(red ? 40 + 120 * G : 70 * G); px[o + 3] = Math.round(255 * a * (px[o + 3] / 255));
         }
         g.putImageData(d, 0, 0);
       } catch { /* (the picture cannot be read: then nothing beats, and the rest is as it is) */ }
@@ -109,7 +119,7 @@ export function createBossSelect({ root, bosses, fight, back, hear = () => {}, l
     if (going) return;
     const c = cards[i]; if (!c) return;
     if (c.b.sealed) { c.card.classList.remove('no'); void c.card.offsetWidth; c.card.classList.add('no'); hear('no'); return; }
-    going = true; hear('choose', c.b); c.card.classList.add('go'); el.classList.add('going');
+    going = true; hear('choose', c.b); c.card.classList.add('go'); el.classList.toggle('red', c.b.tint === 'red'); el.classList.add('going');
     setTimeout(() => fight(c.b, levels[lv]?.[0]), 720);
   };
   el.addEventListener('pointermove', (e) => {
@@ -118,7 +128,7 @@ export function createBossSelect({ root, bosses, fight, back, hear = () => {}, l
     const r = card.getBoundingClientRect(); c.tx = clamp(((e.clientX - r.left) / r.width - 0.5) * 2, -1, 1); c.ty = clamp(((e.clientY - r.top) / r.height - 0.5) * 2, -1, 1);
   });
   el.addEventListener('pointerleave', () => { for (const c of cards) { c.tx = 0; c.ty = 0; } });
-  el.addEventListener('click', (e) => { const b = e.target.closest?.('.lv'); if (b) { e.stopPropagation(); goLv(lvs.indexOf(b)); return; } const card = e.target.closest?.('.card'); if (card) { e.stopPropagation(); choose(Number(card.dataset.i)); } });
+  el.addEventListener('click', (e) => { if (e.target.closest?.('.back')) { e.stopPropagation(); if (!going) { hear('back'); back(); } return; } const b = e.target.closest?.('.lv'); if (b) { e.stopPropagation(); goLv(lvs.indexOf(b)); return; } const card = e.target.closest?.('.card'); if (card) { e.stopPropagation(); choose(Number(card.dataset.i)); } });
 
   // (a frame: the cards lean to where they are drawn, the chosen one sways a little by itself, and its embers rise)
   const frame = (now) => {
@@ -137,9 +147,9 @@ export function createBossSelect({ root, bosses, fight, back, hear = () => {}, l
         const m = c.motes[j]; m.life += dt; m.x += (m.vx + 0.02 * Math.sin(clock * 1.7 + m.ph)) * dt; m.y += m.vy * dt;
         if (m.life > m.max || m.y < t) { c.motes.splice(j, 1); continue; }
         const u = m.life / m.max, a = Math.min(1, u * 6) * (1 - u) * 0.95, rad = m.s * (1.3 - 0.5 * u);
-        g.fillStyle = `rgba(255,${Math.round(150 + 80 * (1 - u))},${Math.round(40 + 60 * (1 - u))},${a.toFixed(3)})`;
+        const red = c.b.tint === 'red'; g.fillStyle = red ? `rgba(255,${Math.round(40 + 90 * (1 - u))},${Math.round(30 + 60 * (1 - u))},${a.toFixed(3)})` : `rgba(255,${Math.round(150 + 80 * (1 - u))},${Math.round(40 + 60 * (1 - u))},${a.toFixed(3)})`;
         g.beginPath(); g.arc(m.x * W, m.y * H, rad, 0, 6.2832); g.fill();
-        g.fillStyle = `rgba(255,170,60,${(a * 0.22).toFixed(3)})`; g.beginPath(); g.arc(m.x * W, m.y * H, rad * 3, 0, 6.2832); g.fill();
+        g.fillStyle = red ? `rgba(255,50,40,${(a * 0.22).toFixed(3)})` : `rgba(255,170,60,${(a * 0.22).toFixed(3)})`; g.beginPath(); g.arc(m.x * W, m.y * H, rad * 3, 0, 6.2832); g.fill();
       }
     }
   };

@@ -15,22 +15,30 @@ import * as THREE from 'three';
 /** The rope: how many trunks, how finely each is drawn round; how far apart its rings are (m), how many to a
  *  timber (what falls as one piece), how many timbers long at most; how thick it is (m); how long one turn of its
  *  twist is (m); where each trunk's middle is from the rope's, and how thick each is (of its thickness). */
-const K = 5, M = 10, DS = 0.5, PL = 5, PIECES = 60, RINGS = PL * PIECES, R = 1.05, PITCH = 8, SB = 0.58, SA = 0.55;
+const K = 6, KS = 5, M = 10, DS = 0.5, PL = 5, PIECES = 60, RINGS = PL * PIECES, SB = 0.58, SA = 0.55;
+/** (these are a size of 1: createDragons({ size }) makes them all so many times as big) */
+let R = 1.05, PITCH = 8;
+/** (lit: its strands are unlike and part about a core of light, it is thick at the ground and lean at the neck, and thorns stand down its back.
+ *  K counts the core with the strands, KS the strands alone; with no light the core has no thickness and is not seen) */
+let WEAVE = false;
 /** One timber: its rings' points, its two broken ends; one length of the rope is a timber of each trunk. */
 const RIM = M + 1, PV = (PL + 1) * RIM + 2 * (RIM + 1), PI = PL * M * 6 + 2 * M * 3, LV = K * PV, LI = K * PI, LENGTHS = PIECES + 1;
 /** Where each trunk's timbers end (rings on from the others'), so that the rope does not break straight across. */
-const OFFS = [0, 2, 4, 1, 3];
+const OFFS = [0, 2, 4, 1, 3, 2];
 /** Round one trunk: its points, close on the side that shows and few on the side that lies inside the rope. */
 const ROUND = [-180, -115, -75, -50, -25, 0, 25, 50, 75, 115, 180].map((d) => { const f = d * Math.PI / 180; return { c: Math.cos(f), s: Math.sin(f), u: 0.5 + 0.44 * Math.max(-1, Math.min(1, f / 1.36)) }; });
 /** How big the head is made; how far behind the point of the snout the head's own middle is, and the neck's end (m). */
 /** The snout is drawn long, and then shortened: all of the head before its eyes, to so much of its length. */
 const SHORT = 0.52, SQZ = (z) => (z <= 0.6 ? z : 0.6 + (z - 0.6) * SHORT);
-const HEAD = 1.5, SNOUT = SQZ(4.5) * HEAD, NECK = SNOUT + 2.3 * HEAD;
+let HEAD = 1.5, SNOUT = SQZ(4.5) * HEAD, NECK = SNOUT + 2.3 * HEAD;
 /** Its death: how hard its timbers fall (m/s²); how long the breaking takes to pass one ring (s); how long a
  *  timber lies at least, and how much longer at most, before it sinks; how long sinking takes (s). */
 const G = 15, WAVE = 0.0045, LIES = 0.7, LIES_MORE = 0.9, SINKS = 1.5;
 const hash = (a, b, s) => { const x = Math.sin(a * 127.1 + b * 311.7 + s * 74.7) * 43758.5453; return x - Math.floor(x); };
-const girth = (j, L) => { const x = Math.max(0, Math.min(1, (L - j) / 36)); return (0.78 + 0.22 * x * x * (3 - 2 * x)) * (1 + 0.55 * Math.exp(-Math.max(0, j - 12) * 0.14)); };
+const sstep = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+const girth = (j, L, seed = 0) => { if (WEAVE) { const back = L - j; return (0.6 + 0.55 * sstep(3, 70, back) + 0.14 * Math.exp(-back / 3)) * (1 + 0.8 * Math.exp(-Math.max(0, j - 8) * 0.16)) * (1 + 0.3 * Math.max(0, Math.sin(j * 0.21 + seed)) ** 6); } const x = Math.max(0, Math.min(1, (L - j) / 36)); return (0.78 + 0.22 * x * x * (3 - 2 * x)) * (1 + 0.55 * Math.exp(-Math.max(0, j - 12) * 0.14)); };
+/** Round one strand of a lit one: evenly (its inner side shows, between the strands). */
+const EVEN = Array.from({ length: M + 1 }, (_, m) => { const f = -Math.PI + (m / M) * Math.PI * 2; return { c: Math.cos(f), s: Math.sin(f), u: 0.5 + 0.44 * Math.max(-1, Math.min(1, f / 1.36)) }; });
 const UP = new THREE.Vector3(0, 1, 0);
 
 // ---- how it is drawn ----
@@ -40,13 +48,17 @@ const UP = new THREE.Vector3(0, 1, 0);
 // way, and how far it rolls about it. aData: which ring, where across its trunk, its timber's own number, its tone.
 const DECL = /* glsl */ `
   attribute vec3 aOff; attribute vec4 aVel; attribute vec4 aRoll; attribute vec4 aData;
-  uniform float uFall; uniform float uHead; uniform vec3 uDown; uniform float uDrop; uniform float uG; uniform vec2 uPulse;
+  uniform float uFall; uniform float uHead; uniform vec3 uDown; uniform float uDrop; uniform float uG; uniform vec2 uPulse; uniform float uWeave; uniform float uSeed;
   vec3 edSpin(vec3 q, vec3 ax, float a) { return q * cos(a) + cross(ax, q) * sin(a) + ax * dot(ax, q) * (1.0 - cos(a)); }`;
 // (how thick it is there: slender behind the head, broad where it comes out of the ground. Dead, each timber is
 // thrown in its turn, from the head back: it tumbles end over end and rolls, and both are done as it lands, lying level.)
 const BEGIN = /* glsl */ `
   float edIsHead = step(9000.0, aData.x);
-  float edGirth = mix(mix(0.78, 1.0, smoothstep(0.0, 36.0, uHead - aData.x)) * (1.0 + 0.55 * exp(-max(0.0, aData.x - 12.0) * 0.14)) * (1.0 + uPulse.y * exp(-pow((aData.x - uPulse.x) / 8.0, 2.0))), 1.0, max(edIsHead, step(0.0, uFall)));
+  float edBack = max(0.0, uHead - aData.x);
+  float edForm = uWeave > 0.5
+    ? (0.6 + 0.55 * smoothstep(3.0, 70.0, edBack) + 0.14 * exp(-edBack / 3.0)) * (1.0 + 0.8 * exp(-max(0.0, aData.x - 8.0) * 0.16)) * (1.0 + 0.3 * pow(max(0.0, sin(aData.x * 0.21 + uSeed)), 6.0))
+    : mix(0.78, 1.0, smoothstep(0.0, 36.0, edBack)) * (1.0 + 0.55 * exp(-max(0.0, aData.x - 12.0) * 0.14));
+  float edGirth = mix(edForm * (1.0 + uPulse.y * exp(-pow((aData.x - uPulse.x) / 8.0, 2.0))), 1.0, max(edIsHead, step(0.0, uFall)));
   float edLt = -1.0, edT = 1.0, edAng = 0.0, edRoll = 0.0; vec3 edAx = vec3(1.0, 0.0, 0.0);
   if (uFall >= 0.0) {
     edLt = uFall - (1.0 - edIsHead) * max(0.0, uHead - aData.x) * ${WAVE} - aData.z * 0.14;
@@ -81,28 +93,36 @@ const PLACE = /* glsl */ `
   }`;
 const TURN = /* glsl */ `
   if (edLt > 0.0) objectNormal = edSpin(edSpin(objectNormal, aRoll.xyz, edRoll), edAx, edAng);`;
-const uniforms = (g = G) => ({ uFall: { value: -1 }, uHead: { value: 0 }, uDown: { value: new THREE.Vector3(0, -1, 0) }, uDrop: { value: 1 }, uG: { value: g }, uPulse: { value: new THREE.Vector2(0, 0) }, uFast: { value: 0 } });
+const uniforms = (g = G) => ({ uFall: { value: -1 }, uHead: { value: 0 }, uDown: { value: new THREE.Vector3(0, -1, 0) }, uDrop: { value: 1 }, uG: { value: g }, uPulse: { value: new THREE.Vector2(0, 0) }, uFast: { value: 0 }, uWeave: { value: WEAVE ? 1 : 0 }, uSeed: { value: 0 } });
 
 function makeMaterial(u) {
   const m = new THREE.MeshStandardMaterial({ roughness: 0.86, metalness: 0, side: THREE.DoubleSide });
   m.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, u);
-    sh.vertexShader = sh.vertexShader.replace('void main() {', `${DECL}\n  varying vec4 vData;\n  void main() {${BEGIN}\n  vData = aData;`)
+    sh.vertexShader = sh.vertexShader.replace('void main() {', `${DECL}\n  varying vec4 vData; varying float vCore;\n  void main() {${BEGIN}\n  vData = aData; vCore = (edIsHead > 0.5 || uFall >= 0.0) ? -1.0 : dot(normal, -normalize(aOff + vec3(1e-5)));`)
       .replace('#include <beginnormal_vertex>', `#include <beginnormal_vertex>${TURN}`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>${PLACE}`);
-    sh.fragmentShader = sh.fragmentShader.replace('void main() {', 'varying vec4 vData; uniform float uFast; uniform float uHead;\n  void main() {').replace('#include <color_fragment>', /* glsl */ `#include <color_fragment>
+    sh.fragmentShader = sh.fragmentShader.replace('void main() {', 'varying vec4 vData; varying float vCore; uniform float uFast; uniform float uHead; uniform float uWeave; uniform float uFall;\n  void main() {').replace('#include <color_fragment>', /* glsl */ `#include <color_fragment>
       {
         // (wood: dark in the grooves between its trunks, its grain running along them; pale where a timber has broken across)
         float u = vData.y, s = vData.x, tone = vData.w, crown = 1.0 - abs(u * 2.0 - 1.0);
         float g1 = sin(u * 31.0 + 2.4 * sin(s * 0.21 + u * 5.0) + vData.z * 40.0), g2 = sin(u * 83.0 + 3.0 * sin(s * 0.11 + 1.7));
         vec3 wood = mix(vec3(0.07, 0.038, 0.02), vec3(0.34, 0.195, 0.1), smoothstep(0.0, 0.62, crown)) * (0.88 + 0.13 * g1 + 0.07 * g2);
-        if (tone > 1.5) wood = vec3(0.62, 0.44, 0.26) * (0.9 + 0.1 * g1); else if (tone < 0.5) wood *= 0.28; else wood *= tone;
+        if (tone > 2.5) wood = vec3(0.03, 0.012, 0.004); else if (tone > 1.5) wood = vec3(0.62, 0.44, 0.26) * (0.9 + 0.1 * g1); else if (tone < 0.5) wood *= 0.28; else wood *= tone;
         diffuseColor.rgb = wood;
       }`).replace('#include <emissivemap_fragment>', /* glsl */ `#include <emissivemap_fragment>
       {
         // (the lamp of this world only throws shadows: what the sky and the ground give it is put on here)
         float sky = 0.5 + 0.5 * dot(normal, normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz));
         totalEmissiveRadiance += diffuseColor.rgb * mix(vec3(0.2, 0.16, 0.13), vec3(0.3, 0.33, 0.4), sky);
+        // (lit from inside: its core is molten; the inner sides of its strands, and the grooves of its head, are lit by that; its eye burns. All of it dies with it.)
+        if (uWeave > 0.5) {
+          float edLive = uFall < 0.0 ? 1.0 : max(0.0, 1.0 - uFall * 2.5), edIn = vCore > -0.5 ? smoothstep(0.1, 0.8, vCore) : 0.6 * smoothstep(0.55, 0.95, abs(vData.y * 2.0 - 1.0));
+          vec3 edAmber = vec3(1.0, 0.43, 0.07);
+          if (vData.w > 2.5) totalEmissiveRadiance += edAmber * (1.25 + 0.45 * sin(vData.x * 1.7 + vData.y * 19.0)) * 1.5 * edLive;
+          else if (vData.w > 0.5 && vData.w < 1.5) totalEmissiveRadiance += edAmber * edIn * 1.05 * edLive;
+          else if (abs(vData.w - 0.16) < 0.015) totalEmissiveRadiance += vec3(1.0, 0.62, 0.15) * 2.2 * edLive;
+        }
         // (going fast, its edge burns: its head most, and its newest lengths behind that)
         if (uFast > 0.0) {
           float edRim = pow(1.0 - abs(dot(normal, normalize(vViewPosition))), 2.4), edNew = vData.x > 9000.0 ? 1.0 : exp(-max(0.0, uHead - vData.x) / 50.0);
@@ -249,6 +269,21 @@ function joins() {
   return (joined = new THREE.BufferAttribute(idx, 1));
 }
 
+// ---- the thorns down the back of a lit one: one thorn, drawn as many times as there are ----
+/** How thick each strand of a lit one is, more or less than the middling (which is which is by the dragon). */
+const THICK = [-0.09, -0.45, -0.64, -0.24, -0.56];
+let thornG = null, thornM = null;
+function thornGeo() {
+  if (thornG) return thornG;
+  const g = new THREE.ConeGeometry(1, 1, 5, 3, true); g.translate(0, 0.5, 0);
+  // (lit amber where it stands in the core, dark wood from there to its point)
+  const y = g.attributes.position, col = new Float32Array(y.count * 3), c = new THREE.Color();
+  for (let i = 0; i < y.count; i++) { const h = y.getY(i); if (h < 0.2) c.setRGB(0.6, 0.24, 0.04); else c.setRGB(0.15, 0.08, 0.04).multiplyScalar(1.15 - 0.7 * h); col.set([c.r, c.g, c.b], i * 3); }
+  g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  return (thornG = g);
+}
+const thornMat = () => (thornM ??= new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide }));
+
 // ---- one dragon ----
 function makeDragon(scene, headGeo, jawGeo, seed, ground) {
   const u = uniforms(), hu = uniforms(G / HEAD), mat = makeMaterial(u), headMat = makeMaterial(hu);
@@ -262,17 +297,39 @@ function makeDragon(scene, headGeo, jawGeo, seed, ground) {
   scene.add(body, head);
   const rings = [], spare = [], lands = [], trail = [], v0 = new THREE.Vector3(0, 1, 0), hv = new THREE.Vector3(0, 1, 0), bt = new THREE.Vector3(0, 1, 0), nrm = new THREE.Vector3(1, 0, 0), hup = new THREE.Vector3(1, 0, 0), bin = new THREE.Vector3(), a = new THREE.Vector3(), b = new THREE.Vector3(), mtx = new THREE.Matrix4(), origin = new THREE.Vector3(), quat = new THREE.Quaternion();
   const newRing = () => ({ c: new THREE.Vector3(), t: new THREE.Vector3(), n: new THREE.Vector3(), b: new THREE.Vector3() });
-  const size = Array.from({ length: K }, (_, q) => -0.06 + 0.16 * hash(q, 1, seed)), tone = Array.from({ length: K }, (_, q) => 0.88 + 0.24 * hash(q, 5, seed));
+  const size = Array.from({ length: K }, (_, q) => (WEAVE ? THICK[(q + Math.floor(seed)) % KS] + 0.08 * (hash(q, 1, seed) - 0.5) : -0.06 + 0.16 * hash(q, 1, seed))), tone = Array.from({ length: K }, (_, q) => (q >= KS ? 3 : 0.88 + 0.24 * hash(q, 5, seed)));
+  // (lit: how often each strand goes out from the core and comes in again (a ring), and where in that it begins)
+  const wf = Array.from({ length: K }, (_, q) => 0.45 + 0.33 * hash(q, 7, seed)), wp = Array.from({ length: K }, (_, q) => 6.283 * hash(q, 9, seed));
+  u.uSeed.value = hu.uSeed.value = seed;
+  // (lit: the thorns down its back, laid again as it grows: how thick it is where each stands changes as it does)
+  const spine = WEAVE ? new THREE.InstancedMesh(thornGeo(), thornMat(), RINGS >> 1) : null, sq = new THREE.Quaternion(), sd = new THREE.Vector3(), sp = new THREE.Vector3(), ss = new THREE.Vector3(), sm = new THREE.Matrix4();
+  if (spine) { spine.frustumCulled = false; spine.count = 0; spine.visible = false; scene.add(spine); }
+  function thorns(L) {
+    const n = Math.min(RINGS >> 1, Math.max(0, (L - 2) >> 1));
+    for (let i = 0; i < n; i++) {
+      const j = i * 2 + 1, r = rings[j], g = girth(j, L, seed), h1 = hash(i, 51, seed), h2 = hash(i, 57, seed), h3 = hash(i, 63, seed);
+      // (out of its back, a little to one side or the other, and swept back the way it came)
+      const an = (h1 - 0.5) * 1.3, ca = Math.cos(an), sa = Math.sin(an), lean = 0.55 + 0.5 * h2, some = h3 < 0.22 ? 0 : 0.6 + 0.8 * h3;
+      sd.set(r.n.x * ca + r.b.x * sa, r.n.y * ca + r.b.y * sa, r.n.z * ca + r.b.z * sa); sp.copy(r.c).addScaledVector(sd, R * 0.3 * g);
+      sd.multiplyScalar(Math.cos(lean)).addScaledVector(r.t, -Math.sin(lean)).normalize();
+      const len = R * (2.1 + 2.1 * Math.exp(-(L - j) / 24)) * some * Math.sqrt(g), wid = R * 0.24 * (0.7 + 0.6 * h2) * Math.sqrt(g) * Math.min(1, some * 2);
+      sq.setFromUnitVectors(UP, sd); ss.set(wid, len, wid); sm.compose(sp, sq, ss); spine.setMatrixAt(i, sm);
+    }
+    spine.count = n; spine.instanceMatrix.needsUpdate = true;
+  }
   let busy = false, falling = -1, carry = 0, went = 0, ends = 0, landed = 0, jawOpen = 0, jawWant = 0, jawVel = 0, roars = 0, since = 0, pulseAt = 0, pulseT = 9, gone = false, lastLength = 0;
   const P = A.position.array, NO = A.normal.array, OF = A.aOff.array, VE = A.aVel.array, RO = A.aRoll.array, DA = A.aData.array;
   // trunk q at ring j: the way out to its middle (o), the way round (e), how thick it is (rad), the ring itself
-  let ring = null, ox = 0, oy = 0, oz = 0, ex = 0, ey = 0, ez = 0, rad = 0;
+  let ring = null, ox = 0, oy = 0, oz = 0, ex = 0, ey = 0, ez = 0, rad = 0, out = 0;
   const trunk = (j, q) => {
     ring = rings[j];
-    const al = seed + j * DS * (Math.PI * 2 / PITCH) + q * (Math.PI * 2 / K), ca = Math.cos(al), sa = Math.sin(al);
+    // (the core: down the middle of it; without light it has no thickness)
+    if (q >= KS) { ox = ring.n.x; oy = ring.n.y; oz = ring.n.z; ex = ring.b.x; ey = ring.b.y; ez = ring.b.z; out = 0; rad = WEAVE ? 0.46 * R * (1 + 0.15 * Math.sin(j * 0.6 + seed)) : 0; return; }
+    const al = seed + j * DS * (Math.PI * 2 / PITCH) + q * (Math.PI * 2 / KS) + (WEAVE ? 0.32 * Math.sin(j * wf[q] * 0.8 + wp[q] * 1.7) : 0), ca = Math.cos(al), sa = Math.sin(al);
+    out = WEAVE ? R * (0.8 + 0.3 * Math.sin(j * wf[q] + wp[q])) : SB * R;
     ox = ring.n.x * ca + ring.b.x * sa; oy = ring.n.y * ca + ring.b.y * sa; oz = ring.n.z * ca + ring.b.z * sa;
     ex = ring.b.x * ca - ring.n.x * sa; ey = ring.b.y * ca - ring.n.y * sa; ez = ring.b.z * ca - ring.n.z * sa;
-    rad = SA * R * (1 + size[q] + 0.1 * Math.sin(j * 0.11 + q * 2.3 + seed));
+    rad = SA * R * (1 + size[q] + (WEAVE ? 0.07 : 0.1) * Math.sin(j * 0.11 + q * 2.3 + seed));
   };
   const mid = new THREE.Vector3(), endA = new THREE.Vector3(), endB = new THREE.Vector3(), axis = new THREE.Vector3(), vel = new THREE.Vector3();
   /** The timber of trunk q in length p, written whole (what of it is not yet grown lies in the newest ring). Dead:
@@ -282,10 +339,10 @@ function makeDragon(scene, headGeo, jawGeo, seed, ground) {
     const ps = hash(p * 7 + q, 3, seed);
     let at = (p * K + q) * PV, T = 0;
     if (dead) {
-      const gm = girth(jm, L);
-      trunk(ja, q); endA.set(ox, oy, oz).multiplyScalar(SB * R * girth(ja, L)).add(ring.c);
-      trunk(jb, q); endB.set(ox, oy, oz).multiplyScalar(SB * R * girth(jb, L)).add(ring.c);
-      trunk(jm, q); mid.set(ox, oy, oz).multiplyScalar(SB * R * gm).add(ring.c);
+      const gm = girth(jm, L, seed);
+      trunk(ja, q); endA.set(ox, oy, oz).multiplyScalar(out * girth(ja, L, seed)).add(ring.c);
+      trunk(jb, q); endB.set(ox, oy, oz).multiplyScalar(out * girth(jb, L, seed)).add(ring.c);
+      trunk(jm, q); mid.set(ox, oy, oz).multiplyScalar(out * gm).add(ring.c);
       axis.copy(endB).sub(endA); if (axis.lengthSq() < 1e-6) axis.copy(ring.t); axis.normalize();
       // (thrown out from the rope's middle, hardest near the head; a little back the way it came, and up)
       const h1 = hash(p, q + 11, seed), h2 = hash(p, q + 17, seed), h3 = hash(p, q + 23, seed), hard = (2.5 + 4.5 * h1) * (1 + 1.2 * Math.exp(-(L - jm) / 40));
@@ -296,14 +353,16 @@ function makeDragon(scene, headGeo, jawGeo, seed, ground) {
       for (let k = 0; k < 2; k++) { const h = mid.y - gy - rest; T = h > 0.02 ? (vel.y + Math.sqrt(vel.y * vel.y + 2 * G * h)) / G : 0.02; if (k === 0) gy = ground(mid.x + vel.x * T, mid.z + vel.z * T); }
       const wait = (L - jm) * WAVE + ps * 0.14;
       ends = Math.max(ends, wait + T);
-      if ((p + q) % 3 === 0 && T > 0.25) lands.push({ t: wait + T, x: mid.x + vel.x * T, y: gy, z: mid.z + vel.z * T });
+      if (q < KS && (p + q) % 3 === 0 && T > 0.25) lands.push({ t: wait + T, x: mid.x + vel.x * T, y: gy, z: mid.z + vel.z * T });
     }
     const put = (r, wx, wy, wz, nx, ny, nz, j, uu, tn) => {
       // (w: the way out from the ring's middle, at a thickness of one)
       const i3 = at * 3, i4 = at * 4;
       if (dead) {
-        const g = girth(j, L);
+        const g = q >= KS ? 0 : girth(j, L, seed);
         P[i3] = mid.x; P[i3 + 1] = mid.y; P[i3 + 2] = mid.z; OF[i3] = r.c.x + wx * g - mid.x; OF[i3 + 1] = r.c.y + wy * g - mid.y; OF[i3 + 2] = r.c.z + wz * g - mid.z;
+        // (the core does not fall: it is gone)
+        if (q >= KS) OF[i3] = OF[i3 + 1] = OF[i3 + 2] = 0;
         VE[i4] = vel.x; VE[i4 + 1] = vel.y; VE[i4 + 2] = vel.z; VE[i4 + 3] = T; RO[i4] = axis.x; RO[i4 + 1] = axis.y; RO[i4 + 2] = axis.z; RO[i4 + 3] = (hash(p, q + 31, seed) - 0.5) * 10;
         DA[i4] = jm;
       } else {
@@ -314,9 +373,9 @@ function makeDragon(scene, headGeo, jawGeo, seed, ground) {
     /** Ring j of this trunk, written round (`end`: as a broken end, facing back -1 or on 1, with its point). */
     const round = (j, end) => {
       trunk(j, q);
-      const r = ring, mx = ox * SB * R, my = oy * SB * R, mz = oz * SB * R;
+      const r = ring, mx = ox * out, my = oy * out, mz = oz * out;
       for (let m = 0; m <= M; m++) {
-        const w = ROUND[m], dx = ox * w.c + ex * w.s, dy = oy * w.c + ey * w.s, dz = oz * w.c + ez * w.s;
+        const w = (WEAVE ? EVEN : ROUND)[m], dx = ox * w.c + ex * w.s, dy = oy * w.c + ey * w.s, dz = oz * w.c + ez * w.s;
         if (end) { const e = dead ? rad : 0; put(r, mx + dx * e, my + dy * e, mz + dz * e, r.t.x * end, r.t.y * end, r.t.z * end, j, 0.5, 2); }
         else put(r, mx + dx * rad, my + dy * rad, mz + dz * rad, dx, dy, dz, j, w.u, tone[q]);
       }
@@ -338,7 +397,7 @@ function makeDragon(scene, headGeo, jawGeo, seed, ground) {
       while (rings.length) spare.push(rings.pop());
       nrm.copy(away); hup.copy(away); geo.setDrawRange(0, 0); trail.length = 0; went = 0; v0.copy(v); bt.copy(v);
       u.uFall.value = hu.uFall.value = -1;
-      body.visible = head.visible = true;
+      body.visible = head.visible = true; if (spine) { spine.count = 0; spine.visible = true; }
       D.advance(p, v, 0);
     },
     /** Its snout is now at `p`, going `v`: the head is put there, and the body laid as far as its neck. */
@@ -379,6 +438,7 @@ function makeDragon(scene, headGeo, jawGeo, seed, ground) {
       lastLength = now;
       geo.setDrawRange(0, (now + 1) * LI);
       u.uHead.value = hu.uHead.value = L;
+      if (spine) thorns(L);
     },
     /** How far its mouth is to be open (0 shut, 1 as wide as it goes). */
     jaw(open) { if (falling < 0) jawWant = open; },
@@ -393,7 +453,7 @@ function makeDragon(scene, headGeo, jawGeo, seed, ground) {
     /** It dies: the rope bursts into its timbers, from the head back, and they fall (`on`: how fast what is nearest its head is carried on, the way it was going). */
     crumble(on = 0) {
       if (falling >= 0 || !busy) return;
-      carry = on;
+      carry = on; if (spine) spine.visible = false;
       falling = 0; u.uFast.value = hu.uFast.value = 0; ends = 0; lands.length = 0; landed = 0; jawWant = 0; jawOpen = 0; jawVel = 0; roars = 0; pulseT = 9; u.uPulse.value.set(0, 0);
       write(0, Math.min(LENGTHS - 1, Math.ceil((rings.length - 1) / PL)), true);
       lands.sort((x, y) => x.t - y.t);
@@ -410,7 +470,7 @@ function makeDragon(scene, headGeo, jawGeo, seed, ground) {
     /** Told where a timber comes down: fn(x, y, z). */
     onLand: null,
     get head() { return origin; }, get body() { return body; },
-    clear() { busy = false; gone = true; falling = -1; body.visible = head.visible = false; },
+    clear() { busy = false; gone = true; falling = -1; body.visible = head.visible = false; if (spine) spine.visible = false; },
     update(dt) {
       if (!busy) return;
       if (falling < 0) {
@@ -432,7 +492,10 @@ function makeDragon(scene, headGeo, jawGeo, seed, ground) {
 }
 
 /** The dragons there are to be had: asked for one at a time, made as they are first wanted. `ground(x, z)`: how high the land is there. */
-export function createDragons({ scene, most = 16, ground = () => 0 }) {
+export function createDragons({ scene, most = 16, ground = () => 0, size = 1, lit = false }) {
+  WEAVE = Boolean(lit);
+  // (how big they all are: how thick, how big the head; and the rope's twist is closer on a thinner one)
+  if (size !== 1) { R = 1.05 * size; HEAD = 1.5 * size; PITCH = 8 * Math.sqrt(size); SNOUT = SQZ(4.5) * HEAD; NECK = SNOUT + 2.3 * HEAD; Object.assign(DRAGON, { R, HEAD, NECK, SNOUT }); }
   const all = []; let headGeo = null, jawGeo = null;
   const make = () => { headGeo ??= makeHead(); jawGeo ??= makeJaw(); const d = makeDragon(scene, headGeo, jawGeo, 1 + all.length * 3.7, ground); all.push(d); return d; };
   return {

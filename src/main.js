@@ -43,6 +43,8 @@ import { createDuel, RULES } from './duel.js';
 import { createVersus } from './versus.js';
 import { createSlashes } from './slash.js';
 import { createVersusNet } from './versus-net.js';
+import { createNight } from './night.js';
+import { createNightBoss, NIGHT_BOSS } from './night-boss.js';
 import { loadTitan } from './titan.js';
 import { createTitanBody } from './titan-body.js';
 import { createTitanSkin } from './titan-skin.js';
@@ -67,7 +69,7 @@ import { createBossSelect } from './boss-select.js';
 import { createStandings, timeOf } from './standings.js';
 import { emblem } from './badges.js';
 import { track, topOf, secs } from './events.js';
-import { createMusic, createHymn, createAnthem, createDirge, createChant, createGazeBeats, createBossTheme, createDescent } from './music.js';
+import { createMusic, createHymn, createAnthem, createDirge, createChant, createGazeBeats, createBossTheme, createDescent, NIGHT } from './music.js';
 import { glyph, kindOf, padNow, KINDS } from './pads.js';
 import { createCleave } from './cleave.js';
 import { createGaze } from './gaze.js';
@@ -168,9 +170,13 @@ if (duelling && !wizards) {
   console.info('Duel: none, since public/people/wizard.glb is not here. MISSING_ASSETS.md in the repo says what he is and how to get him. The sandbox plays as it is.');
 }
 // (against the boss there is no other wizard: only you and him. With &versus there is, for he is the fight's dummy)
-const other = q.has('boss') && !q.has('versus') ? null : wizards?.make() ?? null, me = wizards?.make() ?? null;
+// (but the night wizard is a boss of your own size: the other wizard is he. ?sandbox&boss=night, the dev link only: night-boss.js)
+const nightBoss = q.get('boss') === 'night' && !q.has('versus');
+// (and he wears a heavier body than yours, with the same moves: &body=wizard on the link gives him the wizard's)
+const brutes = nightBoss && wizards && q.get('body') !== 'wizard' ? await loadWizard({ air, world, scene, url: './people/brute.glb' }).catch((e) => { console.warn('no heavy body:', e?.message ?? e); return null; }) : null;
+const other = q.has('boss') && !q.has('versus') && !nightBoss ? null : (brutes ?? wizards)?.make() ?? null, me = wizards?.make() ?? null;
 if (other) { const s = world.start; other.place(s.x + Math.sin(s.yaw) * 7, s.z + Math.cos(s.yaw) * 7, s.yaw + Math.PI); }
-const drill = other && !q.has('still') && !duelling && !q.has('versus') ? rehearse(other, world) : null;
+const drill = other && !q.has('still') && !duelling && !q.has('versus') && !nightBoss ? rehearse(other, world) : null;
 if (me) me.body.visible = false;
 let third = !q.has('first');
 // (what the spell in hand is doing, as the staff is told it: your own wizard is told the same)
@@ -200,7 +206,9 @@ world.less(grade);
 // average it was given less than it could draw). Over the most that measure may cost, the next down is tried (or
 // the lowest at once, if it is far over). It is done afresh each visit, from the most, so a machine is never left
 // with less than it can draw. Under a second on a slow machine, a tenth on a fast one.
-const MOST = { high: 11.5, medium: 15, low: 12 }, LOW = GRADES.indexOf('low'), probes = [];
+const MOST = { high: 11.5, medium: 15, low: 12, lowest: 15 }, LOW = GRADES.indexOf('low'), probes = [];
+// (what the boss fight's first look came to, where it was less than low: the later look, which stops at low, comes back to it)
+let leastFound = null;
 // (the boss fight was raised with no buildings: quality.js, `lowest`)
 let bare = false;
 function costNow() {
@@ -224,7 +232,8 @@ function findGrade(least = false) {
   let c = costNow(), i = 0;
   probes.push([GRADES[i], Math.round(c * 10) / 10]);
   while (i < last && c > MOST[GRADES[i]]) { i = i < LOW && c > MOST[GRADES[i]] * 2.6 ? LOW : i + 1; regrade(GRADES[i]); if (i < last) { c = costNow(); probes.push([GRADES[i], Math.round(c * 10) / 10]); } }
-  if (bare && grade.name === 'low') regrade('lowest');
+  if (least && GRADES.indexOf(grade.name) > LOW) leastFound = grade.name;
+  if (bare && grade.name === 'low') regrade(leastFound ?? 'lowest');
   try { localStorage.setItem('small-magic.grade', grade.name); } catch { /* nowhere to keep it */ }
   return true;
 }
@@ -236,7 +245,7 @@ function sayGrade(now) {
   if (!gradeNote.at) {
     if (!begun || capture || testing) return;
     if (!grade.auto || grade.name === GRADES[0]) { gradeNote.done = true; return; }
-    gradeNote.at = now; gradeNote.el.textContent = `Quality: ${grade.name} · change in Settings`; gradeNote.el.hidden = false;
+    gradeNote.at = now; gradeNote.el.textContent = `Quality: ${grade.says ?? grade.name} · change in Settings`; gradeNote.el.hidden = false;
     requestAnimationFrame(() => gradeNote.el.classList.add('on'));
   } else if (now - gradeNote.at > 5200) { gradeNote.el.hidden = true; gradeNote.done = true; }
   else if (now - gradeNote.at > 4000) gradeNote.el.classList.remove('on');
@@ -345,10 +354,10 @@ const chant = domain && !testing && !q.has('nosound') && !q.has('nomusic') ? cre
 // to the next, by the names the spells go by in the code.
 const keptBar = !capture && !testing && !q.has('versus') && !q.has('hands');
 // (the boss's sandbox keeps a bar of its own, and begins with what is of most use against him)
-const BAR_KEPT = q.has('boss') ? 'small-magic.bar.boss.5' : 'small-magic.bar';
+const BAR_KEPT = q.get('boss') === 'night' ? 'small-magic.bar.night.6' : q.has('boss') ? 'small-magic.bar.boss.5' : 'small-magic.bar';
 let carried = null;
 // (a fight in the meadow, ?versus: the bar is the fight's own few spells, and is not kept)
-if (q.has('versus')) carried = ['cleave', 'ward', 'constellation', 'explosion', 'zenith', 'earth'].map((id) => SPELLS.findIndex((sp) => sp.key === id));
+if (q.has('versus')) carried = ['cleave', 'ward', 'constellation', 'explosion', 'zenith', 'earth', ...(q.has('night') ? ['smite'] : [])].map((id) => SPELLS.findIndex((sp) => sp.key === id));
 // (Hands, ?sandbox&hands: only what a hand can cast, and not kept)
 else if (q.has('hands') && !q.has('boss')) carried = HAND_SPELLS.map((id) => SPELLS.findIndex((sp) => sp.key === id)).filter((i) => i >= 0);
 else if (q.has('boss')) carried = BOSS_SPELLS.map((id) => SPELLS.findIndex((sp) => sp.key === id)).filter((i) => i >= 0);
@@ -369,7 +378,7 @@ if (q.has('versus') && cleave) cleave.fight = { least: 0.5, pace: 2.5 };
 const foeCleave = q.has('versus') && cleave ? createCleave({ air, world, ruin, fx, scene, camera, heard: (what, o) => sound?.cue(what, o) }) : null;
 // (a fight's ward, drawn in the air: ward.js)
 // (a fight's Earth, pmar's: circles written on the ground, a pillar of rock out of each that goes after the rival)
-const earth = (q.has('versus') || q.has('boss')) && staff && !duelling ? createEarth({ scene, world, ruin, fx, camera, heard: (what, o) => sound?.cue(what, o), dragons: q.has('boss') && !q.has('pillars') }) : null;
+const earth = (q.has('versus') || q.has('boss')) && staff && !duelling ? createEarth({ scene, world, ruin, fx, camera, heard: (what, o) => sound?.cue(what, o), dragons: q.has('boss') && !q.has('pillars'), size: q.get('boss') === 'night' ? Math.min(1.5, Math.max(0.2, Number(q.get('dragons')) || 0.45)) : 1, lit: q.get('boss') === 'night' && !q.has('plain') }) : null;
 const ward = q.has('versus') && staff && !duelling ? createWard({ scene, camera, fx, heard: (what, o) => sound?.cue(what, o) }) : null;
 // (a fight's Constellation: constellation.js)
 const constellation = staff && !duelling ? createConstellation({ scene, camera, world, ruin, fx, heard: (what, o) => sound?.cue(what, o) }) : null;
@@ -420,12 +429,15 @@ if (sound && spells) spells.hear = (what, o) => sound.cue(what, o);
 // (the Cleave's other button in a fight: flying slashes, pmar's; the rival throws them too)
 const slashes = q.has('versus') && spells && cleave ? createSlashes({ scene, ruin, world, fx, heard: (what, o) => sound?.cue(what, o) }) : null;
 if (slashes) spells.slashes = slashes;
-const versus = q.has('versus') && spells && other ? createVersus({ world, fx, scene, camera, walker, spells, ruin, other, ward, cleave, foeCleave, constellation, blast, zenith, heard: (what, o) => sound?.cue(what, o), skill: q.has('bot') ? Math.min(1, Math.max(0, Number(q.get('bot')))) : 1, mode: q.get('mode') ?? 'fight', pads: !testing && !q.has('nopad') && !q.has('boss'), slashes, earth, restore: () => resetMeadow(true) }) : null;
+const versus = q.has('versus') && spells && other ? createVersus({ world, fx, scene, camera, walker, spells, ruin, other, ward, cleave, foeCleave, constellation, blast, zenith, heard: (what, o) => sound?.cue(what, o), skill: q.has('bot') ? Math.min(1, Math.max(0, Number(q.get('bot')))) : 1, mode: q.get('mode') ?? 'fight', pads: !testing && !q.has('nopad') && !q.has('boss'), slashes, earth, restore: () => resetMeadow(true), more: q.has('night') && smite ? [{ k: 'smite', art: 'smite', c: '#3a9cff', key: '7', state: (sel, all) => ({ left: all, sel, on: sel && smite.phase === 'charge', g: smite.heat ?? 0 }) }] : [] }) : null;
 // (another player to fight, where the game is played on Patch: versus-net.js)
-const versusNet = versus && !testing && !capture ? createVersusNet({ versus }) : null;
+const versusNet = versus && !testing && !capture && !q.has('night') ? createVersusNet({ versus }) : null;
+// (the night wizard, ?sandbox&versus&night: the rival with a kit of the night's own spells, night.js. The dev link only.)
+const night = versus && q.has('night') ? createNight({ renderer, scene, camera, world, air, fx, hole, zenith, blast, smite, spells, walker, other, heard: (what, o) => sound?.cue(what, o), versus }) : null;
+if (night && smite) smiteTold = (o) => night.spear(o);
 // The boss (?sandbox&boss): the Titan, in the sandbox as it is played, every spell and the book (titan.js). He
 // stands across the stream from where you begin. (With &versus he is in the fight instead: its six spells, its dummy.)
-const titan = spells && q.has('boss') ? await loadTitan({ air, world, scene, tall: Number(q.get('tall')) || undefined }).catch((e) => { console.warn('no titan:', e?.message ?? e); return null; }) : null;
+const titan = spells && q.has('boss') && !nightBoss ? await loadTitan({ air, world, scene, tall: Number(q.get('tall')) || undefined }).catch((e) => { console.warn('no titan:', e?.message ?? e); return null; }) : null;
 // (his body, as something to aim at and to plant things in: titan-body.js)
 const titanBody = titan ? createTitanBody(titan) : null;
 const titanSkin = titan ? createTitanSkin({ titan, fx, air, scene, world }) : null;
@@ -450,11 +462,14 @@ const DASHES = { most: 6, fill: 2.2, air: 4.8, rest: 0.6 };
 // times what they are in the hardest, which is the fight as it was made. `?level=`; else the one last chosen on the
 // boss fights' page; else the middle one. 5 December: in its first hour one fight in two hundred was won.)
 const LEVELS = { easy: { his: 0.3, yours: 2.5 }, normal: { his: 0.6, yours: 1.5 }, hard: { his: 1, yours: 1 } }, LEVEL_KEPT = 'small-magic.boss.level';
+// (the night fight's own: the numbers are blendi's to set)
+const NIGHT_LEVELS = { easy: { his: 0.18, yours: 3.5, pace: 0.9 }, normal: { his: 0.3, yours: 2.5, pace: 1 }, hard: { his: 0.6, yours: 1.5, pace: 1 } };
 const level = (() => { let l = q.get('level'); if (!LEVELS[l]) try { l = localStorage.getItem(LEVEL_KEPT); } catch { /* nothing kept */ } return LEVELS[l] ? l : 'normal'; })();
-const bossHud = titan && !versus ? createBossHud({ camera, name: BOSS.name, kicker: BOSS.kicker, health: BOSS.health, yours: LEVELS[level].yours, his: LEVELS[level].his, dashes: DASHES.most, dash: () => hop,
-  carried: () => spells.bar.map((i, slot) => ({ k: SPELLS[i].key, art: SPELLS[i].art ?? String(i + 1), c: SPELLS[i].colour, key: KEYS[slot] })),
-  state: (k) => { const sel = SPELLS[spells.selected]?.key === k; if (k === 'time' && time.only && time.phase === 'still') return { left: 0, sel, on: true, g: time.stopLeft }; return { left: spells.waitOf(k), sel, on: sel && Boolean(spells.cast?.holding), g: sel ? spells.cast?.charge ?? 0 : 0 }; } }) : null;
-if (titan && !versus) {
+const bossHud = (titan || (nightBoss && other && spells)) && !versus ? createBossHud({ camera, name: nightBoss ? NIGHT_BOSS.name : BOSS.name, kicker: nightBoss ? NIGHT_BOSS.kicker : BOSS.kicker, health: nightBoss ? NIGHT_BOSS.health : BOSS.health, look: nightBoss ? NIGHT_BOSS.look : null, yours: Number(q.get('yours')) || (nightBoss ? NIGHT_LEVELS : LEVELS)[level].yours, his: Number(q.get('his')) || (nightBoss ? NIGHT_LEVELS : LEVELS)[level].his, dashes: DASHES.most, dash: () => hop,
+  carried: () => [...spells.bar.map((i, slot) => ({ k: SPELLS[i].key, art: SPELLS[i].art ?? String(i + 1), c: SPELLS[i].colour, key: KEYS[slot] })), ...(nightBoss ? [{ k: 'shield', art: 'shield', c: '#ffc45a', key: 'R', pad: 'l2' }] : [])],
+  state: (k) => { if (k === 'shield') { const g = window.lab?.nightFight?.guard; return g ? { left: g.up ? 0 : g.wait, total: g.every, sel: false, on: g.up, g: g.up ? g.n / g.layers : 0 } : { left: 0, sel: false, on: false, g: 0 }; }
+    const sel = SPELLS[spells.selected]?.key === k; if (k === 'time' && time.only && time.phase === 'still') return { left: 0, sel, on: true, g: time.stopLeft }; return { left: spells.waitOf(k), sel, on: sel && Boolean(spells.cast?.holding), g: sel ? spells.cast?.charge ?? 0 : 0 }; } }) : null;
+if (bossHud) {
   walker.kit = RULES.move;
   // (each spell waits on itself; and a blow of his breaks what you are casting: it is lost, and nothing can be begun for a moment)
   spells.apart = true;
@@ -476,6 +491,8 @@ if (titan && !versus) {
       for (let i = 0; i < 26; i++) fx.spawn({ kind: 5, x: up.x + fx.rnd(0.3), y: up.y - 0.5 + fx.rnd(0.4), z: up.z + fx.rnd(0.3), vx: fx.rnd(5), vy: 1 + 4 * Math.random(), vz: fx.rnd(5), life: 0.35 + 0.3 * Math.random(), size: [0.03, 0.03], colour: [1, 0.9, 0.6], grav: -9, drag: 1.5 });
     };
   }
+}
+if (titan && !versus) {
   const aim = new THREE.Vector3(), from = new THREE.Vector3(), near = new THREE.Vector3(), seg = new THREE.Vector3(), mid = new THREE.Vector3(), at = new THREE.Vector3();
   // (the places on him his cracks run through, each going as he goes: what embers leave. The newest are kept)
   const scars = [], out = new THREE.Vector3(), lies = new THREE.Vector3(); let owed = 0;
@@ -589,12 +606,20 @@ const audition = titanMoves ? (q.has('moves') ? createAudition : createWalkTrial
 const titanSlam = audition && bossHud && !q.has('moves') ? createSlam({ air, scene, fx, fire }) : null;
 const titanHole = titanSlam ? createStarHole({ air, scene }) : null, starDir = new THREE.Vector3();
 let starOn = false, starKept = false, starFar = 1;
-const titanShock = titanSlam ? createShock({ air, scene, fx, world, heard: (what, o) => sound?.cue(what, o) }) : null;
+const titanShock = titanSlam || nightBoss ? createShock({ air, scene, fx, world, heard: (what, o) => sound?.cue(what, o) }) : null;
 const titanFight = audition && bossHud && !q.has('moves') ? createFight({ titan, moves: titanMoves, trial: audition, bench: q.has('dev'), walker, hud: bossHud, fx, world, fire, ruin, crack: createCrack({ scene, air, world, fx, fire, ruin, slam: titanSlam }), slam: titanSlam, shock: titanShock, sunCut: createSunCut({ scene, air, fx, slam: titanSlam, camera }), heard: (what, o) => sound?.cue(what, o) }) : null;
 if (titanFight && titanSkin) titanFight.printed = (x, y, z, yaw) => titanSkin.print(x, y, z, yaw);
+// (the night wizard, as a boss: he and his fight are one thing, night-boss.js. What your spells take from him is his to say.)
+const nightFight = nightBoss && other && bossHud ? createNightBoss({ renderer, scene, camera, world, air, fx, walker, other, mine: me, hud: bossHud, spells, zenith, blast, hole, smite, cleave, constellation, vermilion, earth, gaze, time, fire, ruin, shock: titanShock, levelPace: NIGHT_LEVELS[level].pace, thrift: () => grade.name.startsWith('low'), heard: (what, o) => sound?.cue(what, o), begun: () => begun && !menuUp }) : null;
+if (nightFight) {
+  smiteTold = (o) => nightFight.spear(o); gazeTold = (o) => nightFight.gazed(o);
+  const hit = bossHud.hit;
+  bossHud.hit = function (amount, kind, where, floor) { const was = this.boss, slain = hit.call(this, amount, kind, where, floor); if (bout.on && was > this.boss) bout.by[kind] = (bout.by[kind] ?? 0) + was - this.boss; return slain; };
+}
+const nightOf = night ?? nightFight;
 // (his bench: any attack again at once, him at rest, slowed, looked at from elsewhere: titan-dev.js. Only with `&dev`: its panel and its keys are not for players.)
 // (his music: one piece that builds as the fight goes: music.js)
-const bossTheme = titanFight && !testing && !q.has('nosound') && !q.has('nomusic') ? createBossTheme({ ctx: () => sound?.ctx }) : null;
+const bossTheme = (titanFight || nightFight) && !testing && !q.has('nosound') && !q.has('nomusic') ? createBossTheme(nightFight ? { ctx: () => sound?.ctx, piece: NIGHT, boost: 1.0 * (Number(q.get('music')) || 1) } : { ctx: () => sound?.ctx }) : null;
 let themeOn = false, themeLife = 1;
 /** After he is ended: when his theme leaves (s), when the gentle piece comes (s), and which of the title's it is. */
 const AFTER = { theme: 9.5, music: 11, piece: 'evening' };
@@ -616,7 +641,7 @@ if (versus) { blast.fight = true; if (zenith) zenith.fight = true; }
 // (and Zenith lets go of whoever cast it as the sun is thrown: they glide from there, as a dash ends)
 if (versus && zenith) zenith.onFreed = (w) => { if (w === walker) { hop.way = [0, 0]; hop.up = 0; hop.glide = GLIDE; walker.hang = false; } else versus.freed(w); };
 // (against the boss too: thrown, you are let go where you hang and glide from there, free to move, dash and cast)
-if (titanFight && zenith && !versus) { zenith.frees = true; zenith.onFreed = (w) => { if (w === walker) { hop.way = [0, 0]; hop.up = 0; hop.glide = GLIDE; walker.hang = false; } }; }
+if ((titanFight || nightFight) && zenith && !versus) { zenith.frees = true; zenith.onFreed = (w) => { if (w === walker) { hop.way = [0, 0]; hop.up = 0; hop.glide = GLIDE; walker.hang = false; } }; }
 // The duel: you and the other wizard, by the same rules.
 const duel = duelling && me && other ? createDuel({ world, air, fx, scene, camera, walker, staff, me, other, sound, dom: capture ? null : renderer.domElement, view: () => third, skill: q.has('bot') ? Math.min(1, Math.max(0, Number(q.get('bot')))) : 0.2, calm: q.has('calm') || testing, asleep: q.has('asleep'), dev, set: q.get('rules') ?? 'duel' }) : null;
 // Another player to fight, where the game is played on Patch (net.js); what the page does about it is said further down.
@@ -669,7 +694,7 @@ function resetMeadow(asked = false) {
 /** He is beaten: when how long it took is written (s after), when what can be done next is; and where the best is kept. */
 const WON = { time: 4.4, ask: 7, kept: 'small-magic.boss.sun' };
 /** Where the best time at a level is kept (the hardest's is where the only one was, for it was won in that fight). */
-const keptAt = (l) => WON.kept + (l === 'hard' ? '' : `.${l}`);
+const keptAt = (l) => (nightBoss ? NIGHT_BOSS.kept : WON.kept) + (l === 'hard' ? '' : `.${l}`);
 /**
  * A fair win's time, to Patch (stats.json: `boss-<level>`, and its `-week` and `-day`): each keeps the quickest, for the
  * boards of today, this week and all time. Signed out, or away from Patch, it is kept on this device alone.
@@ -694,7 +719,7 @@ let onTimeKept = null;
 let fought = 0, wonIn = -1, wonSay = '', wonAsk = '<span class="pb pill">R</span><span>Fight again</span><i></i><span class="pb pill">Esc</span><span>Leave</span>';
 const clockOf = (t) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
 /** The meadow is asked for again: over a beaten boss, that is the fight again, once it is offered (so a key still held from the fight does not take the win's time away); while he stands it is not to be had (but with ?dev). */
-function askReset() { if (bossHud && bossHud.boss <= 0) { if (fell.going < 0 && (titanFight?.ending ?? Infinity) > WON.ask) fell.going = 0; } else if (!bossHud || dev) resetMeadow(); }
+function askReset() { if (bossHud && bossHud.boss <= 0) { if (fell.going < 0 && ((titanFight ?? nightFight)?.ending ?? Infinity) > WON.ask) fell.going = 0; } else if (!bossHud || dev) resetMeadow(); }
 // A boss fight, for the game's numbers (events.js): said as it begins, and once as it ends, with what it came to. It
 // begins as play does, and again with each fight had again; it ends as he is beaten, as you fall, or as it is left
 // (to the title, or the page shut) with neither.
@@ -702,13 +727,13 @@ const bout = { on: false, by: {} };
 function boutBegins() {
   if (!bossHud || bout.on) return;
   bout.on = true; bout.by = {};
-  track('boss_started', { boss: 'hyperion', level, practice: bossHud.practice });
+  track('boss_started', { boss: nightBoss ? 'night' : 'hyperion', level, practice: bossHud.practice });
 }
 function boutEnds(result, by = null) {
   if (!bout.on) return;
   bout.on = false;
   const pc = (v) => Math.round(100 * Math.min(1, Math.max(0, v)));
-  track('boss_ended', { boss: 'hyperion', level, practice: bossHud.practice, result, seconds: secs(fought), boss_life_left: pc(bossHud.boss / BOSS.health), your_life_left: pc(bossHud.you / 100), killed_by: result === 'fell' ? by ?? 'unknown' : null, top_spells: topOf(bout.by) });
+  track('boss_ended', { boss: nightBoss ? 'night' : 'hyperion', level, practice: bossHud.practice, result, seconds: secs(fought), boss_life_left: pc(bossHud.boss / BOSS.health), your_life_left: pc(bossHud.you / 100), killed_by: result === 'fell' ? by ?? 'unknown' : null, top_spells: topOf(bout.by) });
 }
 if (bossHud) addEventListener('pagehide', () => boutEnds('left'));
 /** The boss's fight from its beginning: the meadow as it was, both whole, you where you began and he where he stood. */
@@ -720,7 +745,7 @@ function fightAgain() {
   bossHud.reset();
   const s = world.start, far = Number(q.get('far') ?? 52);
   walker.place(s.x, s.z, s.yaw); walker.aloft = null; walker.hang = false; hop.way = [0, 0]; hop.up = 0; hop.left = hop.most;
-  titan.place(s.x + Math.sin(s.yaw) * far, s.z + Math.cos(s.yaw) * far, s.yaw + Math.PI);
+  titan?.place(s.x + Math.sin(s.yaw) * far, s.z + Math.cos(s.yaw) * far, s.yaw + Math.PI); nightFight?.reset();
   heat = heatAt ?? 0; world.heat?.(heat);
   if (begun) boutBegins();
 }
@@ -740,7 +765,7 @@ function dropOn(dt, inp) {
   // (the boss's fight: Space in the air, or a pad's jump, is the dash upward, with the stick's way if it is held; it
   // is not also the jump in the air, which that fight no longer has)
   inp.rise = false;
-  if (titan && bossHud && inp.jump && !walker.grounded && walker.aloft == null) { inp.rise = true; inp.jump = false; }
+  if ((titan || nightFight) && bossHud && inp.jump && !walker.grounded && walker.aloft == null) { inp.rise = true; inp.jump = false; }
   // (another dash taken out of it: it is that dash's now)
   if (dropping && hop.t > 0 && hop.up >= 0) dropping = false;
   if (dropping && hop.t <= 0 && (walker.grounded || walker.aloft != null || inp.jump)) {
@@ -764,11 +789,11 @@ function dropOn(dt, inp) {
   }
 }
 // (the fight's dash is the boss's sandbox's too: he is so big that the air is the only way round him)
-const flying = () => Boolean(versus) || Boolean(titan);
+const flying = () => Boolean(versus) || Boolean(titan) || nightBoss;
 // (but against the boss it does not end in the fight's glide: along the ground it does not ease below the speed he
 // keeps from it, so that it hands him on without a check, and in the air he falls from it at once. To stay up is
 // another dash, out of the bar.)
-const falls = () => Boolean(titan) && !versus;
+const falls = () => (Boolean(titan) || nightBoss) && !versus;
 function gustOn(dt, inp) {
   const D = RULES.dash, barred = Boolean(bossHud);
   hop.wait = Math.max(0, hop.wait - dt);
@@ -879,9 +904,9 @@ function tick(dt) {
   // (and the spell of time stops it, and winds it back)
   // (and the Cleave stops it for its instant)
   // (and the book of spells all but stops it for as long as it is up)
-  const pace = clock.pace * blast.pace * hole.pace * time.pace * (cleave?.pace ?? 1) * (giant?.pace ?? 1) * (gather?.pace ?? 1) * (zenith?.pace ?? 1) * (nadir?.pace ?? 1) * (doom?.pace ?? 1) * (gaze?.pace ?? 1) * (smite?.pace ?? 1) * (book?.pace ?? 1) * (titanSlam?.pace ?? 1), back = time.back;
+  const pace = clock.pace * blast.pace * hole.pace * time.pace * (cleave?.pace ?? 1) * (giant?.pace ?? 1) * (gather?.pace ?? 1) * (zenith?.pace ?? 1) * (nadir?.pace ?? 1) * (doom?.pace ?? 1) * (gaze?.pace ?? 1) * (smite?.pace ?? 1) * (book?.pace ?? 1) * (titanSlam?.pace ?? 1) * (nightFight?.pace ?? 1), back = time.back;
   // (a singularity opens the eye wider)
-  const fovNow = world.fov + hole.fov + (gaze?.fov ?? 0) + (smite?.fov ?? 0) + (gather?.fov ?? 0) + (zenith?.fov ?? 0) + (nadir?.fov ?? 0) + (titanShock?.fov ?? 0) + (titanFight?.zoom ?? 0) + (doom?.fov ?? 0) + (domain?.fov ?? 0) + (duel?.fov ?? 0) + (cleave?.fov ?? 0) + (giant?.fov ?? 0) + (constellation?.fov ?? 0) + (duel ? 0 : 9 * Math.sin(Math.PI * Math.min(1, hop.t / RULES.dash.takes)));
+  const fovNow = world.fov + hole.fov + (gaze?.fov ?? 0) + (smite?.fov ?? 0) + (gather?.fov ?? 0) + (zenith?.fov ?? 0) + (nadir?.fov ?? 0) + (titanShock?.fov ?? 0) + (titanFight?.zoom ?? 0) + (nightFight?.zoom ?? 0) + (doom?.fov ?? 0) + (domain?.fov ?? 0) + (duel?.fov ?? 0) + (cleave?.fov ?? 0) + (giant?.fov ?? 0) + (constellation?.fov ?? 0) + (duel ? 0 : 9 * Math.sin(Math.PI * Math.min(1, hop.t / RULES.dash.takes)));
   if (Math.abs(camera.fov - fovNow) > 0.01) { camera.fov = fovNow; camera.updateProjectionMatrix(); }
   air.uniforms.uNow.value += dt * pace - dt * back;
   input.airborne = !walker.grounded && Boolean(spells) && !duel && !versus;
@@ -922,7 +947,7 @@ function tick(dt) {
   if (spells?.spotting && inp.strafe) spells.cancelSpot();
   if (cleave?.steer(inp.look.x, inp.look.y)) { inp.look.x = 0; inp.look.y = 0; inp.move.x = 0; inp.move.y = 0; inp.jump = inp.jumpHeld = false; inp.sprint = false; inp.dash = false; inp.spell = 0; }
   if (diveTip) { const ask = nadir?.ask ?? null; diveTip.hidden = !ask; if (ask && diveTip.dataset.say !== diveSay[ask]) { diveTip.dataset.say = diveSay[ask]; diveTip.innerHTML = diveSay[ask]; } }
-  if (cutTip) { const waiting = domain?.phase === 'choose' && !titanFight, say = waiting ? domainSay : cleave?.laid ? cutSayMore : cutSay; cutTip.hidden = !(cleave?.phase === 'aim' || waiting); if (cutTip.dataset.say !== say) { cutTip.dataset.say = say; cutTip.innerHTML = say; } }
+  if (cutTip) { const waiting = domain?.phase === 'choose' && !titanFight && !nightFight, say = waiting ? domainSay : cleave?.laid ? cutSayMore : cutSay; cutTip.hidden = !(cleave?.phase === 'aim' || waiting); if (cutTip.dataset.say !== say) { cutTip.dataset.say = say; cutTip.innerHTML = say; } }
   // (while the giant stands they stand where they are, and turn: he turns with them)
   if (ward?.steer(inp.look.x, inp.look.y)) { inp.look.x = 0; inp.look.y = 0; inp.spell = 0; }
   if (constellation?.steer(inp.look.x, inp.look.y)) { inp.look.x = 0; inp.look.y = 0; inp.spell = 0; }
@@ -953,13 +978,13 @@ function tick(dt) {
     if (bossHud.boss <= 0 && wonIn < 0) {
       wonIn = fought; let best = NaN; boutEnds('won');
       try { best = Number(localStorage.getItem(keptAt(level)) ?? NaN); } catch { /* nothing kept */ }
-      const fair = !q.has('life') && !bossHud.practice, better = !(best > 0) || wonIn < best;
+      const fair = !q.has('life') && !q.has('his') && !q.has('yours') && !bossHud.practice, better = !(best > 0) || wonIn < best;
       if (fair && better) try { localStorage.setItem(keptAt(level), wonIn.toFixed(1)); } catch { /* nowhere to keep it */ }
-      if (fair) keepTime(level, wonIn);
+      if (fair && !nightBoss) keepTime(level, wonIn);   // (the boards Patch keeps are Hyperion's: Erebus's time stays on this device for now)
       wonSay = clockOf(wonIn) + (best > 0 ? `<small>${better ? 'New best' : `Best ${clockOf(best)}`}</small>` : '');
     }
   }
-  const wonT = bossHud && bossHud.boss <= 0 && fell.going < 0 ? titanFight?.ending ?? -1 : -1;
+  const wonT = bossHud && bossHud.boss <= 0 && fell.going < 0 ? (titanFight ?? nightFight)?.ending ?? -1 : -1;
   if (bossHud) bossHud.took = wonT > WON.time ? wonSay : '';
   if (bossHud) { bossHud.again = youDown && fell.t > FELL.again && fell.going < 0 ? againSay : wonT > WON.ask ? wonAsk : ''; bossHud.veil = fell.going < 0 ? 0 : fell.going < FELL.veil ? fell.going / FELL.veil : 1 - (fell.going - FELL.veil) / FELL.lift; }
   if (doom?.locked) { inp.move.x = 0; inp.move.y = 0; inp.look.x = 0; inp.look.y = 0; inp.jump = inp.jumpHeld = false; inp.sprint = false; inp.dash = false; inp.spell = 0; inp.zoom = 0; if (inp.view) inp.view = false; }
@@ -986,7 +1011,7 @@ function tick(dt) {
     if (busy && me && stared.view === null) { stared.view = third; third = true; }
     if (!busy && stared.view !== null) { third = stared.view; stared.view = null; } }
   // (and the Gaze's mark stops him as the Cleave's brush does: in the air, he hangs)
-  const own = (cleave?.pace ?? 1) * (book?.pace ?? 1) * (gaze?.stopping ? 0.08 : 1);
+  const own = (cleave?.pace ?? 1) * (book?.pace ?? 1) * (gaze?.stopping ? 0.08 : 1) * (nightFight?.pace ?? 1);
   if (spells && !duel && !versus) dropOn(dt * own, inp);
   walker.update(dt * own, inp);
   if (spells && !duel) gustOn(dt * own, inp);
@@ -1042,9 +1067,11 @@ function tick(dt) {
   if (nadir?.cuts) { const away = nadir.staged; if (away !== cine) { cine = away; const e = document.getElementById('spells'); if (e) e.style.visibility = away ? 'hidden' : ''; } }
   if (wide > 0) { camera.updateMatrixWorld(true); wideQ.setFromRotationMatrix(wideM.lookAt(farView.eye, farView.target, camera.up)); camera.position.lerp(farView.eye, wide); camera.quaternion.slerp(wideQ, wide); }
   // (and shakes the eye)
-  if (blast.shake + hole.shake + twister.shake + (gather?.shake ?? 0) + (zenith?.shake ?? 0) + (nadir?.shake ?? 0) + (titanShock?.shake ?? 0) + (vermilion?.shake ?? 0) * 0.5 + (doom?.shake ?? 0) + (domain?.shake ?? 0) + (gaze?.shake ?? 0) + (smite?.shake ?? 0) + (duel?.shake ?? versus?.shake ?? 0) + (cleave?.shake ?? 0) + (giant?.shake ?? 0) + (titanFight?.shake ?? 0) > 0.002) { const s = blast.shake + hole.shake + (gather?.shake ?? 0) + (zenith?.shake ?? 0) + (nadir?.shake ?? 0) + (titanShock?.shake ?? 0) + (vermilion?.shake ?? 0) * 0.5 + (doom?.shake ?? 0) + (domain?.shake ?? 0) + (gaze?.shake ?? 0) + (smite?.shake ?? 0) + twister.shake * 0.5 + (duel?.shake ?? versus?.shake ?? 0) + (cleave?.shake ?? 0) * 0.8 + (giant?.shake ?? 0) * 0.6 + (titanFight?.shake ?? 0) * 0.9; shaking += dt; camera.rotateX(Math.sin(shaking * 61) * Math.sin(shaking * 37 + 1) * 0.03 * s * feel.shake); camera.rotateY(Math.sin(shaking * 53 + 2) * Math.sin(shaking * 29) * 0.03 * s * feel.shake); camera.rotateZ(Math.sin(shaking * 47 + 4) * 0.018 * s * feel.shake); }
+  if (blast.shake + hole.shake + twister.shake + (gather?.shake ?? 0) + (zenith?.shake ?? 0) + (nadir?.shake ?? 0) + (titanShock?.shake ?? 0) + (nightFight?.shake ?? 0) + (vermilion?.shake ?? 0) * 0.5 + (doom?.shake ?? 0) + (domain?.shake ?? 0) + (gaze?.shake ?? 0) + (smite?.shake ?? 0) + (duel?.shake ?? versus?.shake ?? 0) + (cleave?.shake ?? 0) + (giant?.shake ?? 0) + (titanFight?.shake ?? 0) > 0.002) { const s = blast.shake + hole.shake + (gather?.shake ?? 0) + (zenith?.shake ?? 0) + (nadir?.shake ?? 0) + (titanShock?.shake ?? 0) + (nightFight?.shake ?? 0) + (vermilion?.shake ?? 0) * 0.5 + (doom?.shake ?? 0) + (domain?.shake ?? 0) + (gaze?.shake ?? 0) + (smite?.shake ?? 0) + twister.shake * 0.5 + (duel?.shake ?? versus?.shake ?? 0) + (cleave?.shake ?? 0) * 0.8 + (giant?.shake ?? 0) * 0.6 + (titanFight?.shake ?? 0) * 0.9; shaking += dt; camera.rotateX(Math.sin(shaking * 61) * Math.sin(shaking * 37 + 1) * 0.03 * s * feel.shake); camera.rotateY(Math.sin(shaking * 53 + 2) * Math.sin(shaking * 29) * 0.03 * s * feel.shake); camera.rotateZ(Math.sin(shaking * 47 + 4) * 0.018 * s * feel.shake); }
   // (and the Cleave's blows)
   if (cleave && (cleave.jolt.x || cleave.jolt.y || cleave.jolt.z)) { camera.rotateX(cleave.jolt.x * feel.shake); camera.rotateY(cleave.jolt.y * feel.shake); camera.rotateZ(cleave.jolt.z * feel.shake); }
+  // (and the night wizard's blows: your head goes the way of them, and after his smash you are on the ground)
+  if (nightFight) { const j = nightFight.jolt; if (j.jx || j.jy || j.jz) { camera.rotateX(j.jx * feel.shake); camera.rotateY(j.jy * feel.shake); camera.rotateZ(j.jz * feel.shake); } camera.position.y -= nightFight.low; }
   camera.updateMatrixWorld(true);
   world.update(dt, walker.feet, camera, walker.speed);
   staff?.update(dt, walker, camera, world.sunAt?.(camera.position) ?? 1);
@@ -1057,7 +1084,7 @@ function tick(dt) {
       // (Doom carries their figure off, and tips it as it goes)
       const at = doom?.body ?? walker.feet;
       me.drive({ x: at.x, y: at.y, z: at.z, dead: youDown, yaw: youDown ? fell.yaw : gaze?.phase === 'open' ? Math.atan2(gaze.centre.x - walker.feet.x, gaze.centre.z - walker.feet.z) : walker.yaw, vx: walker.vel.x, vz: walker.vel.z, grounded: doom?.body ? false : walker.grounded, lean: nadir?.aiming ? nadir.lean : smite && Math.abs(smite.tilt) > 0.002 ? [(doom?.lean?.[0] ?? 0) + smite.tilt, doom?.lean?.[1] ?? 0] : doom ? doom.lean : undefined, reach: gaze?.phase === 'open', push: 0, hurl: smite?.hurl ?? null, focus: gaze?.phase === 'open' ? gazeFocus.copy(gaze.centre).setY(gaze.centre.y + 1.2) : gaze?.marking ? gazeFocus.copy(gaze.markAt).setY(gaze.markAt.y + 1.2) : null, circle: pours ? 0 : spellNow.circle, kick: pours || nadir?.phase === 'form' ? 0 : spellNow.kick, pour: Boolean(spells?.cast.pour) || Boolean(doom?.holds), colour: spellNow.colour, power: spellNow.power, crouch: nadir?.crouch ?? 0, charge: nadir?.glow ?? 0 });
-      me.update(dt * pace, camera);
+      me.update(dt * (time.phase !== 'idle' ? own : pace), camera);
       // (the Gaze is told where he stands: its far eye stands behind him)
       if (gaze?.busy) gaze.who(walker.feet);
       if (smite?.busy) smite.who(walker.feet, me.held.heart(smiteTip), me.held.group.getWorldPosition(smiteGrip));
@@ -1080,12 +1107,13 @@ function tick(dt) {
   const dev = titanDev?.rate ?? 1, his = dev * (1 - BOSS.gazeSlows * weighK);
   audition?.update(dt);
   titanFight?.update(dt * pace * his);
+  nightFight?.update(dt * pace * dev, dt);
   // (his end: he stops, and what he gives off goes with him)
   const hisEnd = titanFight?.ending ?? -1, hisStill = titanFight?.still ?? 1, hisAlive = hisEnd < 0 ? 1 : Math.max(0, 1 - hisEnd / 1.8);
   titanSlam?.update(dt * pace * dev, dt, camera);
   titanShock?.update(dt * pace * dev, dt, camera);
   // (he is met once he is near enough to be looked at: his name and his life come)
-  if (bossHud) { if (!bossHud.met && begun && Math.hypot(walker.feet.x - titan.at.x, walker.feet.z - titan.at.z) < 80) bossHud.meet(); bossHud.update(dt); }
+  if (bossHud) { if (titan && !bossHud.met && begun && Math.hypot(walker.feet.x - titan.at.x, walker.feet.z - titan.at.z) < 80) bossHud.meet(); bossHud.update(dt); }
   titan?.update(dt * pace * his * hisStill, camera, walker.feet); titan?.given?.(dt); titanBody?.update(); titan?.embers?.(dt * pace * his * hisStill); titanSkin?.update(dt * pace * his * hisStill, heat, camera);
   if (hisEnd >= 0 && titanSkin) { const d = titanFight.dust; titanSkin.crumble(dt * pace, d.y, d.band, d.k); }
   if (titan && bossHud) { const life = bossHud.boss / BOSS.health; if (life >= 1 && woundLife < 1) titan.wounds.heal(); woundLife = life; titan.wounds.hot = (1 + Math.min(1, Math.max(0, 1 - life))) * hisAlive;
@@ -1110,7 +1138,13 @@ function tick(dt) {
       ruin.gust?.(titan.at.x + wx * R, titan.at.z + wz * R, wx, wz, R * 0.9, 1);
     }
   }
-  if (bossTheme) {
+  if (bossTheme && nightFight) {
+    // (Erebus's: the voice alone until he comes; then a part for each of his sizes; the voice alone again at his last stand; the piece's own end at his)
+    const st = nightFight.state, end = nightFight.ending;
+    bossTheme.stage = end >= 0 ? 5 : st === 'last' ? 4 : st === 'away' || (st === 'enter' && !nightFight.met) ? 0 : nightFight.part;
+    bossTheme.live = begun && !menuUp && bossHud.you > 0 && end < AFTER.theme && !nightFight.silent; bossTheme.quiet = sound ? sound.quiet : true;
+    bossTheme.bend = time.phase !== 'idle' ? 'still' : nightFight.rayBurns && /[?&]beamsound=1/.test(location.search) ? 'ray' : 'none'; bossTheme.duck = nightFight.roaring ?? 0;
+  } else if (bossTheme) {
     // (asleep until the first blow, his or yours; then on as his life falls by thirds; his end as he is ended. A spell's own music is the one made quiet here: UNDER)
     const life = bossHud.boss / BOSS.health;
     if (life < 1 || titanFight.state !== 'walk') themeOn = true; else if (themeLife < 1) themeOn = false;
@@ -1124,8 +1158,8 @@ function tick(dt) {
     bossTheme.bend = (titanFight.lens.power ?? 0) > 0.05 ? 'hole' : time.phase !== 'idle' ? 'still' : 'none';
   }
   // (he is gone: his theme's end is let play as he goes to dust, and leaves; then a gentle piece of the title's comes in under the night)
-  if (afterMusic && titanFight && begun && !menuUp) {
-    const after = hisEnd > AFTER.music;
+  if (afterMusic && (titanFight || nightFight) && begun && !menuUp) {
+    const after = (titanFight ? hisEnd : nightFight.ending) > AFTER.music;
     if (after && !afterOn) { afterWas = afterMusic.piece; afterMusic.piece = AFTER.piece; } else if (!after && afterOn && afterWas) afterMusic.piece = afterWas;
     afterOn = after; afterMusic.on = after;
   }
@@ -1186,7 +1220,7 @@ function tick(dt) {
     else if (starOn) { world.star(0); starOn = false; }
     titanHole.update(titanFight.sun.at, L.power > 0 ? L.radius : 0, S.disc, S.spin, camera);
   }
-  post.sunDim = (hisEnd >= 0 ? 1 - titanFight.sky.night : 1) * (1 - 0.8 * (gather?.cover ?? 0)) * (1 - 0.8 * (titanFight?.gloom ?? 0)) * (1 - 0.85 * (doom?.dark ?? 0)) * (1 - (domain?.grade ?? 0)) * (1 - 0.5 * Math.max(0, heat * 2 - 1));
+  post.sunDim = (hisEnd >= 0 ? 1 - titanFight.sky.night : 1) * (1 - 0.8 * (gather?.cover ?? 0)) * (1 - 0.8 * (titanFight?.gloom ?? 0)) * (1 - 0.85 * (doom?.dark ?? 0)) * (1 - (domain?.grade ?? 0)) * (1 - 0.5 * Math.max(0, heat * 2 - 1)) * (1 - (nightOf?.sunless ?? 0));
   if (titan) { post.sunHeat = heat; post.swelter(heat, (world.giantWide ?? 0) / (2 * Math.tan(camera.fov * Math.PI / 360)), air.uniforms.uNow.value); }
   if (doom?.ink) post.inkTint(1, 0.05, 0.14); else if (domain?.ink) post.inkTint(1, 0.09, 0.06); else post.inkTint();
   // (the Gaze's instant is drawn in its own two colours: red on black, then black on red; and the game's circle is written round the view)
@@ -1195,10 +1229,14 @@ function tick(dt) {
   // (the great Constellation's instant, theirs or the rival's: ink, and rays from where it ended)
   const zInk = constellation?.ink || versus?.foeConstellation?.ink || 0, zAt = constellation?.ink ? constellation.struck : versus?.foeConstellation?.struck;
   post.inkMix = feel.soft ? SOFT.ink : 1;
-  post.ink = doom?.ink ? doom.ink : domain?.ink ? domain.ink : blast.ink !== 0 ? blast.ink : gather && gather.ink !== 0 ? gather.ink : gaze?.ink ? gaze.ink : smite?.ink ? smite.ink : zInk !== 0 ? zInk : vermilion?.ink ? vermilion.ink : time.ink; post.wave = time.wave; post.rewind = time.streak; post.white = (feel.soft ? SOFT.white : 1) * Math.max(blast.white, hole.white, twister.white, time.white, gather?.white ?? 0, zenith?.white ?? 0, nadir?.white ?? 0, titanShock?.white ?? 0, (gaze?.white ?? 0) * 0.7, (smite?.white ?? 0) * 0.85, duel?.white ?? 0, constellation?.white ?? 0, vermilion?.white ?? 0, versus?.foeConstellation?.white ?? 0); post.blaze = (feel.soft ? SOFT.blaze : 1) * Math.max(blast.blaze * (1 - 0.88 * time.on), gather?.blaze ?? 0, zenith?.blaze ?? 0, nadir?.blaze ?? 0, titanFight?.blaze ?? 0);
+  post.ink = nightFight?.ink ? nightFight.ink : doom?.ink ? doom.ink : domain?.ink ? domain.ink : blast.ink !== 0 ? blast.ink : gather && gather.ink !== 0 ? gather.ink : gaze?.ink ? gaze.ink : smite?.ink ? smite.ink : zInk !== 0 ? zInk : vermilion?.ink ? vermilion.ink : time.ink; post.wave = time.wave; post.rewind = time.streak; post.white = (feel.soft ? SOFT.white : 1) * Math.max(blast.white, hole.white, twister.white, time.white, gather?.white ?? 0, zenith?.white ?? 0, nadir?.white ?? 0, titanShock?.white ?? 0, (gaze?.white ?? 0) * 0.7, (smite?.white ?? 0) * 0.85, duel?.white ?? 0, constellation?.white ?? 0, vermilion?.white ?? 0, versus?.foeConstellation?.white ?? 0, nightOf?.white ?? 0); post.blaze = (feel.soft ? SOFT.blaze : 1) * Math.max(blast.blaze * (1 - 0.88 * time.on), gather?.blaze ?? 0, zenith?.blaze ?? 0, nadir?.blaze ?? 0, titanFight?.blaze ?? 0);
+  // (the night wizard's sky, and what of his has just gone off: after everything else has had its say)
+  nightOf?.sky(post);
   // (Vermilion's, the eighth of them: round where it struck; and its turned half is in red on black)
   const redInk = Boolean(vermilion?.ink) && zInk === 0 && blast.ink === 0 && !doom?.ink && !domain?.ink && !gaze?.ink && !smite?.ink && !(gather && gather.ink !== 0);
   if (redInk && vermilion.ink < 0) post.inkPair([0.03, 0, 0.006], [1.9, 0.11, 0.06]);
+  // (the night wizard's own instants: black and deep red)
+  if (nightFight?.ink) post.inkPair([0.02, 0, 0.004], [1.75, 0.07, 0.045]);
   // (against the boss, he is the dark shape of Vermilion's picture)
   if (redInk && titan) { camera.getWorldDirection(inkFwd); post.inkBand(camera, inkFwd.dot(inkTo.copy(titan.chest).sub(camera.position)), 0.55 * titan.tall); } else post.inkBand(camera);
   if (zInk !== 0 && blast.ink === 0 && !doom?.ink && !domain?.ink) post.shock(camera, zAt, 0, 0);
@@ -1213,7 +1251,7 @@ function tick(dt) {
   post.holeLook(doom?.look ?? titanFight?.look ?? null);
   if (doom && doom.power > 0) post.hole(camera, doom.centre, doom.radius, doom.power, doom.blur, 0, 0, doom.deep, [0, 0, 0], [0, 0, 0]);
   else if ((titanFight?.lens.power ?? 0) > 0) post.hole(camera, titanFight.lens.at, titanFight.lens.radius, titanFight.lens.power, titanFight.lens.pull, 0, 0, 0, [1.0, 0.5, 0.16], null);
-  else if (gather && gather.lens > 0 && hole.phase === 'idle') post.hole(camera, gather.centre, gather.radius * 0.75, gather.lens, gather.lensPull, 0, gather.radius * 3); else post.hole(camera, hole.centre, hole.radius, hole.power, hole.blur, hole.reach * 1.05);
+  else if (gather && gather.lens > 0 && hole.phase === 'idle') post.hole(camera, gather.centre, gather.radius * 0.75, gather.lens, gather.lensPull, 0, gather.radius * 3); else post.hole(camera, hole.centre, hole.radius, hole.power, hole.blur, hole.reach * 1.05, 0, 0, nightFight?.holeMine ? [1.0, 0.06, 0.04] : null, nightFight?.holeMine ? [3.4, 0.5, 0.2] : null);
   { const cp = gather?.post.on ? gather.post : cleave?.post; if (cp) post.cleave(cp); }
   post.dust(camera, nadir?.dust.on ? nadir.dust : titanShock?.dust.on ? titanShock.dust : zenith?.dust.on ? zenith.dust : smite?.dust.on ? smite.dust : gaze?.dust.on ? gaze.dust : gather?.dust);
   // (and the clouds stand back from over the Gaze)
@@ -1257,8 +1295,8 @@ function tick(dt) {
 const head = new THREE.Vector3();
 const lab = window.lab = {
   bossTheme,
-  titan, titanBody, titanSkin, titanMoves, audition, bossHud, titanFight, titanDev, hop, get fought() { return fought; }, set fought(v) { fought = v; }, get wonIn() { return wonIn; }, get dropping() { return dropping; }, cleave,
-  grade, regrade, probes, get bare() { return bare; }, giant, gather, zenith, nadir, doom, gaze, smite, gazeBeats, descent, dirge, chant, hymn, anthem, book, THREE, camera, input, post, renderer, scene, timings, world, walker, clock, air, fx, fire, flames, spells, ruin, blast, hole, twister, time, wizard: other, me, drill, duel, versus, versusNet, ward, constellation, earth, vermilion, net, set third(v) { third = Boolean(v); }, set heat(v) { heatAt = v; if (v != null) heat = v; }, get heat() { return heat; }, get third() { return third; }, way: world.way, heightAt: world.ground, ground: world.ground, counts: world.counts,
+  titan, titanBody, titanSkin, titanMoves, audition, bossHud, titanFight, nightFight, titanDev, hop, get fought() { return fought; }, set fought(v) { fought = v; }, get wonIn() { return wonIn; }, get dropping() { return dropping; }, cleave,
+  grade, regrade, probes, get bare() { return bare; }, giant, gather, zenith, nadir, doom, gaze, smite, gazeBeats, descent, dirge, chant, hymn, anthem, book, THREE, camera, input, post, renderer, scene, timings, world, walker, clock, air, fx, fire, flames, spells, ruin, blast, hole, twister, time, wizard: other, me, drill, duel, versus, versusNet, night, ward, constellation, earth, vermilion, net, set third(v) { third = Boolean(v); }, set heat(v) { heatAt = v; if (v != null) heat = v; }, get heat() { return heat; }, get third() { return third; }, way: world.way, heightAt: world.ground, ground: world.ground, counts: world.counts,
   player: walker,
   follow: { get yaw() { return walker.yaw; }, set yaw(v) { walker.yaw = v; }, get pitch() { return walker.pitch; }, set pitch(v) { walker.pitch = v; }, want: 0, distance: 0, pivot: new THREE.Vector3() },
   doll: { man: { bones: { Head: { getWorldPosition: (v) => v.copy(walker.feet).setY(walker.feet.y + 1.66) } } } },
@@ -1311,6 +1349,7 @@ function warmMagic() {
   cleave?.warm();
   titanFight?.sunCut?.warm(ahead);
   titanSlam?.warm(ahead);
+  nightFight?.warm?.();
   world.warm?.(true);
 }
 timings.warm = [];
@@ -1536,7 +1575,8 @@ if (!capture) {
   /** The bosses, as the title's page of them has them: each one's card (its picture; the window in its frame, his sun in it and where his name stands, in shares of the picture), and sealed ones for those to come. */
   const BOSSES = [
     { id: 'sun', name: BOSS.name, kicker: BOSS.kicker, art: 'ui/boss-sun.webp', best: keptAt, win: [0.11, 0.12, 0.9, 0.84], sun: [0.54, 0.145, 0.22], plate: 0.874 },
-    { sealed: true, art: 'ui/boss-sealed.webp', plate: 0.886 }, { sealed: true, art: 'ui/boss-sealed.webp', plate: 0.886 }, { sealed: true, art: 'ui/boss-sealed.webp', plate: 0.886 },
+    { id: 'night', name: NIGHT_BOSS.name, kicker: NIGHT_BOSS.kicker, art: 'ui/boss-night.webp', best: (l) => NIGHT_BOSS.kept + (l === 'hard' ? '' : `.${l}`), win: [0.11, 0.12, 0.9, 0.84], sun: [0.55, 0.18, 0.24], plate: 0.874, tint: 'red', fresh: 'New' },
+    { sealed: true, art: 'ui/boss-sealed.webp', plate: 0.886 }, { sealed: true, art: 'ui/boss-sealed.webp', plate: 0.886 },
   ];
   let bossSelect = null;
   // What Patch keeps of you and the boards (src/standings.js): the Stats page draws itself, and is told when a time was kept.
@@ -1553,7 +1593,7 @@ if (!capture) {
     main: () => ({
       text: net?.state.why ? `<p><b>${WHY[net.state.why] ?? 'Could not connect'}</b></p>` : '',
       lines: [
-        { do: 'bosses', text: 'Boss fights', fresh: 'New' },
+        { do: 'bosses', text: 'Boss fights', fresh: 'New boss' },
         { do: 'sandbox', text: 'Sandbox' },
         { do: 'handmode', text: 'Hand casting', fresh: 'Webcam' },
         // (the fight in the meadow against a wizard is a trial still: on the title only for whoever is making it)
@@ -1598,7 +1638,7 @@ if (!capture) {
         q.has('hands') && { do: 'camera', text: 'Camera view', value: CAMERAS[SET.camera] ? SET.camera : 'large' },
         { do: 'shake', text: 'Screen shake', value: SHAKES[SET.shake] === undefined ? 'full' : SET.shake },
         { do: 'flashes', text: 'Flashes', value: SET.flashes === 'soft' ? 'soft' : 'full' },
-        { do: 'quality', text: 'Quality', value: grade.fixed ? grade.name : GRADES.includes(SET.quality) ? SET.quality : `auto (${grade.name})`, off: grade.fixed },
+        { do: 'quality', text: 'Quality', value: grade.fixed ? grade.name : GRADES.includes(SET.quality) ? SET.quality : `auto (${grade.says ?? grade.name})`, off: grade.fixed },
         { do: 'fps', text: 'Frame rate', value: SET.fps ? 'shown' : 'hidden' },
         { do: 'mouse', text: 'Mouse sensitivity', slide: mouseAt() / (MOUSE.length - 1), home: MOUSE.indexOf(100) / (MOUSE.length - 1), value: `${MOUSE[mouseAt()]}%` },
         dev && { do: 'look', text: 'Looking about', value: LOOKS[SET.look] ?? 'as made' },
@@ -1679,7 +1719,7 @@ if (!capture) {
   }) : null;
   lab.menu = menu;
   // (the bosses' page: it lies in the menu, and is one of its pages)
-  if (menu) bossSelect = createBossSelect({ root: lobby, bosses: BOSSES, levels: [['easy', 'Easy'], ['normal', 'Normal'], ['hard', 'Hard']], level, fight: (b, l = level) => { try { localStorage.setItem(LEVEL_KEPT, l); } catch { /* nowhere to keep it */ } track('mode_chosen', { mode: 'boss' }); location.search = `?sandbox&boss&level=${l}`; }, back: () => page('main'), hear: (what) => sound?.cue('menu', { set: SET.menu, what: what === 'choose' ? 'start' : what === 'no' ? 'back' : what }) });
+  if (menu) bossSelect = createBossSelect({ root: lobby, bosses: BOSSES, levels: [['easy', 'Easy'], ['normal', 'Normal'], ['hard', 'Hard']], level, fight: (b, l = level) => { try { localStorage.setItem(LEVEL_KEPT, l); } catch { /* nowhere to keep it */ } track('mode_chosen', { mode: 'boss' }); location.search = `?sandbox&boss${b.id === 'night' ? '=night' : ''}&level=${l}`; }, back: () => page('main'), hear: (what) => sound?.cue('menu', { set: SET.menu, what: what === 'choose' ? 'start' : what === 'no' ? 'back' : what }) });
   lab.bossSelect = bossSelect;
   // (this release keeps no duels: the Stats page is the boss's times and badges alone)
   if (menu) standings = createStandings({ root: lobby, duels: false, go: (what, l) => { if (what !== 'fight') return; try { localStorage.setItem(LEVEL_KEPT, l); } catch { /* nowhere to keep it */ } track('mode_chosen', { mode: 'boss' }); location.search = `?sandbox&boss&level=${l}`; }, boss: BOSS.name, levels: [['easy', 'Easy'], ['normal', 'Normal'], ['hard', 'Hard']], level, back: () => page('main'), hear: (what) => sound?.cue('menu', { set: SET.menu, what: what === 'choose' ? 'start' : what }) });
