@@ -68,7 +68,6 @@ import { createMenu } from './menu.js';
 import { createBossSelect } from './boss-select.js';
 import { timeOf as bossTime } from './boss-board.js';
 import { createMeButton } from './me-button.js';
-import { BACK_BUTTON } from './back-button.js';
 import { createStandings, timeOf, rankMoved } from './standings.js';
 import { emblem } from './badges.js';
 import { track, topOf, secs } from './events.js';
@@ -1736,16 +1735,13 @@ if (!capture) {
     else { track('mode_chosen', { mode: 'quick' }); if (net) net.quick(); else location.search = ''; }
   };
   if (menu) standings = createStandings({ root: lobby, go: goFrom, boss: BOSS.name, levels: [['easy', 'Easy'], ['normal', 'Normal'], ['hard', 'Hard']], level, back: () => page('main'), hear: (what) => sound?.cue('menu', { set: SET.menu, what: what === 'choose' ? 'start' : what }) });
-  // (you, at the top right of the title, in place of a Stats line in its list: the Stats page, a click away; and on
-  // that page a Back to the title, as Esc is)
+  // (you, at the top right of the title, in place of a Stats line in its list: your profile, a click away)
   if (menu) {
     const me = createMeButton({ root: lobby, open: () => page('stats') });
     const show = menu.show.bind(menu), hide = menu.hide.bind(menu);
     menu.show = (to) => { show(to); me.shown = to === 'main' && !begun; };
     menu.hide = () => { hide(); me.shown = false; };
     lab.me = me;
-    const st = lobby.querySelector('#standings');
-    if (st) { st.insertAdjacentHTML('afterbegin', BACK_BUTTON); st.querySelector('.back-btn').addEventListener('click', (e) => { e.stopPropagation(); sound?.cue('menu', { set: SET.menu, what: 'back' }); page('main'); }); }
   }
   lab.standings = standings; onTimeKept = (wait) => standings?.check(wait); standings?.prime();
   showDevice();

@@ -1,7 +1,8 @@
-// The title's Stats page: you, and the boards, as Patch keeps them. A page of the title's menu that draws itself
-// (menu.js `own`), laid like the boss fights' page: in the middle of the view over the darkened meadow.
+// Your profile, opened by your picture at the top right of the title: you, as Patch keeps you. A page of the title's
+// menu that draws itself (menu.js `own`), laid like the boss fights' page: in the middle of the view over the darkened
+// meadow. The boss's boards are on the boss fights page (boss-board.js).
 //
-// Five tabs along the top:
+// Two tabs along the top (the board tabs below them are kept, unshown, for the day a board comes back here):
 //   You       your rating and where it stands, the badges you have won, your record in duels, your best time against
 //             the boss at each level (and where it stands), and your throws with each spell: how many landed, and what
 //             they took;
@@ -14,13 +15,14 @@
 // week's board holds its crown while it lasts. Left and right move along the row that
 // is lit (the tabs, or a board's choices); up and down light another row; Esc goes back. Everything can be clicked.
 // Each board is read from Patch when it is first shown, and again once a match has been kept (`stale`).
+import { BACK_BUTTON, BACK_CSS } from './back-button.js';
 import { MEDAL_CSS, medal, emblem, rankOf, crownsOf, crownCounts, standingOf, progressOf, wonOf, showWon, prime, shareOf } from './badges.js';
 
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const n = (v) => Math.round(v ?? 0).toLocaleString('en');
-/** A time as the boss's clock shows it, to a tenth. */
-export const timeOf = (t) => `${Math.floor(t / 60)}:${(t % 60).toFixed(1).padStart(4, '0')}`;
+/** A time as the boss's clock shows it, to a tenth: seconds alone under a minute (8.5s), else minutes too (1:02.3). */
+export const timeOf = (t) => (t < 60 ? `${t.toFixed(1)}s` : `${Math.floor(t / 60)}:${(t % 60).toFixed(1).padStart(4, '0')}`);
 
 /** The duel's spells as the Stats page shows them: their key in the stats, their name, medallion and colour. */
 const SPELLS = [
@@ -66,24 +68,30 @@ const CSS = `
   @keyframes st-in { from { opacity: 0; translate: 0 calc(var(--u) * 1.2); } to { opacity: 1; translate: 0; } }
   #standings .in { animation: st-in .42s cubic-bezier(.2,.7,.2,1) both; animation-delay: calc(var(--i, 0) * 45ms); }
 
-  /* You: the rating and its place, the record, and the two halves under them */
-  #standings .you { height: 100%; display: grid; grid-template-rows: auto auto 1fr; gap: calc(var(--u) * 3); }
-  #standings .hero { display: flex; align-items: flex-end; justify-content: center; gap: calc(var(--u) * 7); }
-  #standings .hero .big { display: flex; flex-direction: column; align-items: center; }
-  #standings .hero b { font-weight: 400; line-height: .9; font-variant-numeric: tabular-nums; background: linear-gradient(180deg, #fff8dc 0%, #f3d58c 38%, #c99a45 72%, #8a6426 100%); -webkit-background-clip: text; background-clip: text; color: transparent; filter: drop-shadow(0 .3vh 1.2vh rgba(6,4,16,.85)); }
-  #standings .hero .rating b { font-size: calc(var(--u) * 11); letter-spacing: .02em; }
-  #standings .hero .rank b { font-size: calc(var(--u) * 6.6); }
-  #standings .hero small, #standings .tile small, #standings h3 { font-size: calc(var(--u) * 1.5); letter-spacing: .34em; text-indent: .34em; text-transform: uppercase; color: var(--gold); opacity: .7; font-weight: 400; margin: calc(var(--u) * 1) 0 0; }
-  #standings .record { display: flex; justify-content: center; gap: calc(var(--u) * 1.6); }
-  #standings .tile { min-width: calc(var(--u) * 15); padding: calc(var(--u) * 1.5) calc(var(--u) * 2) calc(var(--u) * 1.2); text-align: center; border: 1px solid rgba(241,217,164,.18); border-radius: calc(var(--u) * 1); background: linear-gradient(180deg, rgba(241,217,164,.07), rgba(241,217,164,.015)); }
-  #standings .tile b { display: block; font-weight: 400; font-size: calc(var(--u) * 3.6); color: var(--pale); font-variant-numeric: tabular-nums; }
-  #standings .halves { display: grid; grid-template-columns: 1fr 1.45fr; gap: calc(var(--u) * 3.4); min-height: 0; }
-  #standings h3 { margin: 0 0 calc(var(--u) * 1.2); text-align: left; text-indent: 0; }
-  #standings .best { display: grid; grid-template-columns: 1fr auto auto; align-items: baseline; gap: calc(var(--u) * 1.6); padding: calc(var(--u) * 1.15) 0; border-bottom: 1px solid rgba(241,217,164,.12); font-size: calc(var(--u) * 2.1); color: var(--pale); }
-  #standings .best span { letter-spacing: .14em; text-transform: uppercase; font-size: calc(var(--u) * 1.7); color: var(--gold); }
-  #standings .best b { font-weight: 400; font-size: calc(var(--u) * 2.8); font-variant-numeric: tabular-nums; }
-  #standings .best i { font-style: normal; min-width: calc(var(--u) * 5); text-align: right; font-size: calc(var(--u) * 1.7); color: var(--gold); opacity: .75; font-variant-numeric: tabular-nums; }
-  #standings .best.none b { opacity: .3; }
+  /* You: you beside it all, as the boss stands beside his board (your picture, name, rating, badges, bests); your
+     record and your spells to the right, in bare numbers */
+  #standings .you { height: 100%; display: grid; grid-template-columns: calc(var(--u) * 34) 1fr; gap: calc(var(--u) * 7); align-items: start; text-align: left; }
+  #standings .who-am { display: flex; flex-direction: column; align-items: center; text-align: center; }
+  #standings .who-am .pic { width: calc(var(--u) * 16); height: calc(var(--u) * 16); border-radius: 50%; overflow: hidden; display: grid; place-items: center; font-size: calc(var(--u) * 7); color: #fff3d6; background: hsl(var(--h) 38% 30%); box-shadow: 0 0 0 calc(var(--u) * .35) var(--gold), 0 0 calc(var(--u) * 4) rgba(243,213,140,.35), 0 calc(var(--u) * 1) calc(var(--u) * 3) rgba(6,4,16,.8); }
+  #standings .who-am .pic img { width: 100%; height: 100%; object-fit: cover; }
+  #standings .who-am h2 { margin: calc(var(--u) * 2.2) 0 0; font-weight: 400; font-size: calc(var(--u) * 4); letter-spacing: .02em; color: #fff3d6; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #standings .who-am .rating { margin-top: calc(var(--u) * 1); font-size: calc(var(--u) * 1.6); letter-spacing: .3em; text-transform: uppercase; color: var(--gold); opacity: .8; }
+  #standings .who-am .rating b { font-weight: 400; letter-spacing: .04em; font-size: calc(var(--u) * 2.4); color: #fff3d6; margin-right: calc(var(--u) * .6); }
+  #standings .who-am .rating.none { font-style: italic; text-transform: none; letter-spacing: .04em; font-size: calc(var(--u) * 1.9); opacity: .6; }
+  #standings .who-am .won { margin-top: calc(var(--u) * 2.2); display: flex; flex-direction: column; align-items: center; gap: calc(var(--u) * .8); }
+  #standings .who-am .won .row { display: flex; gap: calc(var(--u) * .6); }
+  #standings .who-am .won .smm { width: calc(var(--u) * 5); --num: calc(var(--u) * 1.5); }
+  #standings .who-am .bests { width: 100%; margin-top: calc(var(--u) * 3.4); text-align: left; }
+  #standings .record { display: flex; gap: calc(var(--u) * 5.4); margin-bottom: calc(var(--u) * 4.4); }
+  #standings .num b { display: block; font-weight: 400; line-height: 1; font-size: calc(var(--u) * 5); font-variant-numeric: tabular-nums; color: #fff3d6; }
+  #standings .num small, #standings h3 { display: block; font-size: calc(var(--u) * 1.4); letter-spacing: .32em; text-transform: uppercase; color: var(--gold); opacity: .7; font-weight: 400; margin: calc(var(--u) * 1) 0 0; }
+  #standings h3 { margin: 0 0 calc(var(--u) * 1); }
+  #standings .soft { font-size: calc(var(--u) * 2); font-style: italic; color: #f6ead0; opacity: .55; }
+  #standings .best { display: flex; align-items: baseline; justify-content: space-between; gap: calc(var(--u) * 1.6); padding: calc(var(--u) * 1.05) 0; border-bottom: 1px solid rgba(241,217,164,.12); color: var(--pale); }
+  #standings .best span { letter-spacing: .14em; text-transform: uppercase; font-size: calc(var(--u) * 1.6); color: var(--gold); }
+  #standings .best b { font-weight: 400; font-size: calc(var(--u) * 2.5); font-variant-numeric: tabular-nums; color: #fff3d6; }
+  #standings .best b i { font-style: normal; margin-left: calc(var(--u) * 1.2); font-size: calc(var(--u) * 1.5); letter-spacing: .06em; color: var(--gold); opacity: .8; }
+  #standings .best.none b { font-size: calc(var(--u) * 1.7); font-style: italic; color: #f6ead0; opacity: .5; }
   #standings .spell { display: grid; grid-template-columns: calc(var(--u) * 4.6) calc(var(--u) * 13) 1fr calc(var(--u) * 9); align-items: center; gap: calc(var(--u) * 1.6); padding: calc(var(--u) * .7) 0; font-size: calc(var(--u) * 1.9); color: var(--pale); }
   #standings .spell img { width: 100%; aspect-ratio: 1; object-fit: contain; filter: drop-shadow(0 .2vh .6vh rgba(6,4,16,.8)); }
   #standings .spell .acc { position: relative; height: calc(var(--u) * 1.1); border-radius: 99px; background: rgba(241,217,164,.1); overflow: hidden; }
@@ -148,10 +156,11 @@ const CSS = `
  */
 export function createStandings({ root, boss, levels, level, back, go = () => {}, hear = () => {} }) {
   const el = document.createElement('div'); el.id = 'standings';
-  el.innerHTML = `<style>${CSS}</style><div class="head">Stats</div><div class="rowc tabs"></div><div class="opts"></div><div class="view"></div>`;
+  el.innerHTML = `<style>${CSS}${BACK_CSS}</style>${BACK_BUTTON}<div class="head">Profile</div><div class="rowc tabs"></div><div class="opts"></div><div class="view"></div>`;
   root.appendChild(el);
   const $ = (s) => el.querySelector(s);
-  const TABS = [['you', 'You'], ['badges', 'Badges'], ['rating', 'Ranked'], ['wins', 'Wins'], ['boss', boss]];
+  // (the boards themselves are on the boss fights page; here, you)
+  const TABS = [['you', 'You'], ['badges', 'Badges']];
   const state = { tab: 'you', when: { wins: 'all', boss: 'day' }, level: levels.some(([l]) => l === level) ? level : levels[0][0], lit: 0, shown: false };
   const data = { player: undefined, mine: null, boards: {}, reading: null, crowns: null, tiers: null, wait: 0.4 };
   const lvls = levels.map(([l]) => l);
@@ -170,7 +179,7 @@ export function createStandings({ root, boss, levels, level, back, go = () => {}
     if (!p?.leaderboard) { data.player = null; return; }
     data.player = await p.getPlayer().catch(() => null);
     if (!data.player) { data.mine = null; return; }
-    const ranks = (k) => p.leaderboard(k, { around: 'me', limit: 1 }).then((b) => b.me ?? null, () => null);
+    const ranks = (k) => p.leaderboard(k, { around: 'me', limit: 1 }).then((b) => (b.me ? { ...b.me, total: b.total ?? null } : null), () => null);
     const [values, rank, crowns, ...bests] = await Promise.all([p.stats().catch(() => ({})), ranks('rating'), crownsOf(lvls).catch(() => null), ...levels.map(([l]) => ranks(`boss-${l}`))]);
     data.crowns = crowns;
     const standing = standingOf({ boss, player: data.player, values: values ?? {}, crowns });
@@ -227,18 +236,31 @@ export function createStandings({ root, boss, levels, level, back, go = () => {}
   function drawYou(view) {
     if (data.player === undefined) { view.innerHTML = '<div class="quiet">Reading</div>'; return; }
     if (!data.player) { view.innerHTML = '<div class="quiet">Sign in and your duels are kept<button class="go at" data-act="signin">Sign in</button></div>'; return; }
-    const v = data.mine?.values ?? {}, won = v.matches > 0 ? `${Math.round((100 * (v.wins ?? 0)) / v.matches)}%` : '-';
-    const earned = data.mine?.standing?.earned ?? [];
-    const tile = (big, small, i) => `<div class="tile in" style="--i:${i}"><b>${big}</b><small>${small}</small></div>`;
+    const v = data.mine?.values ?? {}, me = data.player, name = me.name ?? me.handle ?? 'You';
+    const earned = data.mine?.standing?.earned ?? [], rank = data.mine?.rank;
+    const hue = [...name].reduce((a, c) => (a * 31 + c.charCodeAt(0)) % 360, 7);
+    const pic = me.picture ? `<img src="${esc(me.picture)}" alt="">` : esc(name.trim()[0]?.toUpperCase() ?? '?');
+    const rating = v.rating != null ? `<div class="rating"><b data-count="${v.rating}">${n(v.rating)}</b>Rating${rank ? ` &middot; #${rank}` : ''}</div>` : '<div class="rating none">Unranked</div>';
+    const bests = levels.map(([l, lname]) => {
+      const b = data.mine?.bests?.[l], t = v[`boss-${l}`] ?? b?.value;
+      return t == null ? `<div class="best none"><span>${esc(lname)}</span><b>Not beaten yet</b></div>`
+        : `<div class="best"><span>${esc(lname)}</span><b>${timeOf(t)}${b?.rank ? `<i>#${b.rank}${b.total ? ` of ${n(b.total)}` : ''}</i>` : ''}</b></div>`;
+    }).join('');
+    const num = (big, small, i) => `<div class="num in" style="--i:${i}"><b>${big}</b><small>${small}</small></div>`;
+    const record = v.matches > 0
+      ? `<div class="record">${num(n(v.wins), 'Wins', 1)}${num(n(v.matches), 'Matches', 2)}${num(`${Math.round((100 * (v.wins ?? 0)) / v.matches)}%`, 'Won', 3)}${num(n(v.kills), 'Kills', 4)}${num(n(v.damage), 'Damage', 5)}</div>`
+      : '<div class="record"><span class="soft">No duels yet</span></div>';
+    const used = SPELLS.filter((s) => (v[`${s.k}-thrown`] ?? 0) > 0);
+    const spells = used.map((s) => { const thrown = v[`${s.k}-thrown`], hits = Math.min(thrown, v[`${s.k}-hits`] ?? 0), acc = hits / thrown; return `<div class="spell" style="--c:${s.c}"><img src="ui/${s.art}.webp" alt=""><span>${s.name}</span><div><div class="acc"><i style="width:0" data-w="${(100 * acc).toFixed(1)}%"></i></div><div class="of"><span>${Math.round(100 * acc)}%</span><span>${n(hits)} / ${n(thrown)}</span></div></div><div class="dmg">${n(v[`${s.k}-damage`] ?? 0)}<small>Damage</small></div></div>`; }).join('');
     view.innerHTML = `<div class="you">
-      <div class="hero in"><div class="big rating"><b data-count="${v.rating ?? ''}">${v.rating != null ? n(v.rating) : '-'}</b><small>Rating</small></div>${data.mine?.rank ? `<div class="big rank"><b>#${data.mine.rank}</b><small>Ranked</small></div>` : ''}${earned.length ? `<div class="big won"><div class="row">${earned.slice(0, 5).map((b) => medal(b)).join('')}</div><small>Badges &middot; ${earned.length} of ${data.mine.standing.total}</small></div>` : ''}</div>
-      <div class="record">${tile(n(v.wins), 'Wins', 1)}${tile(n(v.matches), 'Matches', 2)}${tile(won, 'Won', 3)}${tile(n(v.kills), 'Kills', 4)}${tile(n(v.damage), 'Damage', 5)}</div>
-      <div class="halves">
-        <section class="in" style="--i:6"><h3>${esc(boss)}</h3>${levels.map(([l, name]) => { const t = v[`boss-${l}`], r = data.mine?.bests?.[l]?.rank; return `<div class="best${t == null ? ' none' : ''}"><span>${esc(name)}</span><b>${t != null ? timeOf(t) : '-:--.-'}</b><i>${r ? `#${r}` : ''}</i></div>`; }).join('')}</section>
-        <section class="in" style="--i:7"><h3>Spells</h3>${SPELLS.map((s) => { const thrown = v[`${s.k}-thrown`] ?? 0, hits = Math.min(thrown, v[`${s.k}-hits`] ?? 0), acc = thrown > 0 ? hits / thrown : 0; return `<div class="spell" style="--c:${s.c}"><img src="ui/${s.art}.webp" alt=""><span>${s.name}</span><div><div class="acc"><i style="width:0" data-w="${(100 * acc).toFixed(1)}%"></i></div><div class="of"><span>${thrown > 0 ? `${Math.round(100 * acc)}%` : '-'}</span><span>${n(hits)} / ${n(thrown)}</span></div></div><div class="dmg">${n(v[`${s.k}-damage`])}<small>Damage</small></div></div>`; }).join('')}</section>
-      </div></div>`;
+      <div class="who-am in"><div class="pic" style="--h:${hue}">${pic}</div><h2>${esc(name)}</h2>${rating}
+        ${earned.length ? `<div class="won"><div class="row">${earned.slice(0, 5).map((b) => medal(b)).join('')}</div><small class="soft" style="font-size:calc(var(--u) * 1.5)">${earned.length} of ${data.mine.standing.total} badges</small></div>` : ''}
+        <section class="bests"><h3>${esc(boss)}</h3>${bests}</section></div>
+      <div class="in" style="--i:2">${record}<section><h3>Spells</h3>${spells || '<span class="soft">No spells cast in a duel yet</span>'}</section></div>
+    </div>`;
     // (the bars run out to their measure, and the rating counts up to itself)
     requestAnimationFrame(() => { for (const i of view.querySelectorAll('.acc i')) i.style.width = i.dataset.w; });
+    view.querySelector('.pic img')?.addEventListener('error', (e) => { e.target.parentNode.textContent = name.trim()[0]?.toUpperCase() ?? '?'; }, { once: true });
     const big = view.querySelector('[data-count]'), to = Number(big?.dataset.count);
     if (big && to > 0) { const from = Math.max(0, to - 60), t0 = performance.now(); const tick = (now) => { const k = Math.min(1, (now - t0) / 900), e = 1 - (1 - k) ** 3; big.textContent = n(from + (to - from) * e); if (k < 1 && big.isConnected) requestAnimationFrame(tick); }; requestAnimationFrame(tick); }
   }
@@ -265,6 +287,7 @@ export function createStandings({ root, boss, levels, level, back, go = () => {}
   el.addEventListener('click', (e) => {
     const b = e.target.closest?.('button'); if (!b) return;
     e.stopPropagation();
+    if (b.classList.contains('back-btn')) { hear('back'); back(); return; }
     if (b.dataset.act === 'signin') { signIn(); return; }
     if (b.dataset.act === 'quick' || b.dataset.act === 'fight') { hear('choose'); go(b.dataset.act, state.level); return; }
     const row = b.closest('.rowc')?.dataset.row; if (!row) return;
@@ -275,7 +298,7 @@ export function createStandings({ root, boss, levels, level, back, go = () => {}
     el,
     get shown() { return state.shown; },
     /** Shows it; `tab` opens it on one. */
-    show(tab) { if (tab) state.tab = tab; if (state.shown) return; state.shown = true; state.lit = 0; read(); draw(); void el.offsetWidth; el.classList.add('on'); },
+    show(tab) { if (TABS.some(([t]) => t === tab)) state.tab = tab; if (state.shown) return; state.shown = true; state.lit = 0; read(); draw(); void el.offsetWidth; el.classList.add('on'); },
     hide() { if (!state.shown) return; state.shown = false; el.classList.remove('on'); },
     /** What Patch keeps has changed (a match was kept, a time was posted): read again when next shown. */
     stale() { data.reading = null; data.boards = {}; data.tiers = null; if (state.shown) { read(); drawView(); } },
