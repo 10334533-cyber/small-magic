@@ -675,7 +675,7 @@ function resetMeadow(asked = false) {
   world.trees.forEach((t, i) => { if (!t || !woods0[i]) return; t.burnt = woods0[i][0]; t.frost = woods0[i][1]; t.burning = 0; t.warm = 0; t.shake = 0; world.treeChanged(t); });
 }
 /** He is beaten: when how long it took is written (s after), when what can be done next is; and where the best is kept. */
-const WON = { time: 12, ask: 15, kept: 'small-magic.boss.sun' };
+const WON = { time: 4.4, ask: 7, kept: 'small-magic.boss.sun' };
 /** Where the best time at a level is kept (the hardest's is where the only one was, for it was won in that fight). */
 const keptAt = (l) => WON.kept + (l === 'hard' ? '' : `.${l}`);
 /**
@@ -701,8 +701,8 @@ function keepTime(l, t) {
 let onTimeKept = null;
 let fought = 0, wonIn = -1, wonSay = '', wonAsk = '<span class="pb pill">R</span><span>Fight again</span><i></i><span class="pb pill">Esc</span><span>Leave</span>';
 const clockOf = (t) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
-/** The meadow is asked for again: over a beaten boss, that is the fight again; while he stands it is not to be had (but with ?dev). */
-function askReset() { if (bossHud && bossHud.boss <= 0) { if (fell.going < 0) fell.going = 0; } else if (!bossHud || dev) resetMeadow(); }
+/** The meadow is asked for again: over a beaten boss, that is the fight again, once it is offered (so a key still held from the fight does not take the win's time away); while he stands it is not to be had (but with ?dev). */
+function askReset() { if (bossHud && bossHud.boss <= 0) { if (fell.going < 0 && (titanFight?.ending ?? Infinity) > WON.ask) fell.going = 0; } else if (!bossHud || dev) resetMeadow(); }
 // A boss fight, for the game's numbers (events.js): said as it begins, and once as it ends, with what it came to. It
 // begins as play does, and again with each fight had again; it ends as he is beaten, as you fall, or as it is left
 // (to the title, or the page shut) with neither.
