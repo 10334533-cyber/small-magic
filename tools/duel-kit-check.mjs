@@ -134,6 +134,17 @@ try {
   check('Vermilion looses its eleven', spent === 0, `left ${spent}`);
   check('Vermilion takes from him', after < before, `${before} -> ${after}`);
 
+  // three dashes, one after another, and then none
+  await ready();
+  const dashed = [];
+  // (each the moment a dash is over: the first comes back 1.2 s after it was spent)
+  for (let i = 0; i < 3; i++) { await p.evaluate(() => window.lab.duel.press('dash')); await sleep(40); dashed.push(await p.evaluate(() => window.lab.duel.you.dashes)); if (i < 2) await sleep(500); }
+  await p.evaluate(() => window.lab.duel.press('dash')); await sleep(40);
+  check('three dashes, then none', dashed.join() === '2,1,0', dashed.join());
+  check('and asking for a fourth shakes the bar', await p.evaluate(() => window.lab.duel.you.noDash > 0 || document.querySelector('#duel .dashes.no') !== null));
+  await sleep(1600);
+  check('one comes back', await p.evaluate(() => window.lab.duel.you.dashes >= 1));
+
   // he wakes, and casts them too
   await p.evaluate(() => { const D = window.lab.duel; D.mind.asleep = false; D.mind.calm = false; window.seen = new Set(); window.took = {}; window.leapt = 0; const f = () => { if (D.foe.kit.smite.lifts) window.leapt = Math.max(window.leapt, D.foe.lift); requestAnimationFrame(f); }; f(); });
   const t0 = Date.now(), shots = new Set();

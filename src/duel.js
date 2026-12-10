@@ -24,6 +24,8 @@ import { createDuelHud } from './duel-hud.js';
 import { createStrokes } from './stroke.js';
 import { createWalls } from './wall.js';
 import { createDuelKit, KIT_RULES } from './duel-kit.js';
+import { createDashMeter } from './dash-meter.js';
+import { ARENA } from './structures.js';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 /** The spells a match is counted by, in the order the room's scorekeeper has them (server/room.js). */
@@ -46,7 +48,8 @@ export const RULES = {
   blast: { gather: 1.25, radius: 4.6, damage: 46, edge: 18, self: 0.5, every: 6, broken: 2.5, dropped: 1, reach: 30, slow: 0.45, throw: 9, tall: 1.4, free: false },
   // a dash: how far along the ground, how far when it goes up, how many there are to spend (one) and how long it takes
   // to come back, and how much of its speed is kept as it ends
-  dash: { far: 7.5, up: 5.4, takes: 0.5, every: 1.8, charges: 1, hop: 0.32, carry: 6 },
+  // (three of them, each back in `every` after the last was spent: the stamina under your life)
+  dash: { far: 7.5, up: 5.4, takes: 0.5, every: 1.2, charges: 3, hop: 0.32, carry: 6 },
   // moving: how hard a jump is and the one in the air, how he is pulled down rising and falling, and how early a jump
   // may be asked for before landing
   move: { jump: 6.4, airJump: 6.0, airJumps: 1, gravity: 17, fall: 24, early: 0.12 },
@@ -60,13 +63,16 @@ export const RULES = {
   wall: { reach: 5, near: 2.4, wide: 4.4, tall: 2.35, thick: 0.8, rise: 0.16, lasts: 7, every: 10, hp: 60, spark: 8 },
   // (`shown`: its edge is drawn)
   arena: { r: 26, shown: false },
+  // (`breaks`: whether a blow on someone casting one of the four from the meadow loses it; off, every cast goes through)
+  breaks: false,
 };
 // Rules being tried against one another: each is the rules above with a thing or two changed. Whoever makes a room
 // picks one, and both players have it (net.js); the page shows which.
 export const SETS = {
   now: { name: 'As now' },
   // (what is played for now: the small ring, and lightning in it)
-  duel: { name: 'Ring + lightning', arena: { r: 15, shown: true }, spark: { on: true } },
+  // (the ring is as wide as the old stones of the arena, all of them inside it, where the map is the arena's)
+  duel: { name: 'Ring + lightning', arena: { r: ARENA ? 33 : 15, shown: true }, spark: { on: true } },
   ring: { name: 'Small ring', arena: { r: 15, shown: true } },
   fade: { name: 'Fading fire', fire: { peak: 0.45, fade: 0.8 } },
   spark: { name: 'Lightning', spark: { on: true } },
@@ -90,8 +96,11 @@ function near(p1, q1, p2, q2) {
 export function createDuel({ world, air, fx, fire = null, scene, camera, walker, staff, me, other, sound, dom, view, skill = 0.5, calm = false, asleep = false, dev = false, set: set0 = 'duel' }) {
   const U = air.uniforms, Rl = structuredClone(RULES);
   const s0 = world.start, fwd = [Math.sin(s0.yaw), Math.cos(s0.yaw)];
-  const spots = [{ x: s0.x + fwd[0] * 2, z: s0.z + fwd[1] * 2, yaw: s0.yaw }, { x: s0.x + fwd[0] * 20, z: s0.z + fwd[1] * 20, yaw: s0.yaw + Math.PI }];
-  const middle = { x: s0.x + fwd[0] * 11, z: s0.z + fwd[1] * 11 };
+  // (on the arena's map: the two begin 26 m apart, as in the arena, and the ring is about its middle, so that all of
+  // its stones are in it. The small ring at the south end of it held a corner of them.)
+  const [near0, far0, mid0] = ARENA ? [2, 28, 24] : [2, 20, 11];
+  const spots = [{ x: s0.x + fwd[0] * near0, z: s0.z + fwd[1] * near0, yaw: s0.yaw }, { x: s0.x + fwd[0] * far0, z: s0.z + fwd[1] * far0, yaw: s0.yaw + Math.PI }];
+  const middle = { x: s0.x + fwd[0] * mid0, z: s0.z + fwd[1] * mid0 };
 
   const wizardOf = (who, figure) => ({
     who, figure, hp: Rl.health, feet: V(), vel: V(), yaw: 0, grounded: true, lift: 0, rise: 0,
@@ -306,7 +315,8 @@ export function createDuel({ world, air, fx, fire = null, scene, camera, walker,
     if (!quiet && w.hold >= 0) { w.hold = -1; w.wait.bolt = Rl.fire.broken; }
     // (and any of the four from the meadow being cast: but not by Vermilion's little lights, which come too often and
     // too lightly to stop anything, or a stream of them shut every other spell out)
-    if (!quiet && w.casting && kind !== 'vermilion') kit.broken(w);
+    // (being tried: with `breaks` off, nothing loses it, and a cast begun is always finished)
+    if (!quiet && w.casting && Rl.breaks && kind !== 'vermilion') kit.broken(w);
     if (w.hp <= 0) {
       w.dead = true; w.ward = -1; game.won[w.against.who]++;
       // (the round is over from the moment he fell, by the room's clock: the same moment on both pages)
@@ -507,6 +517,7 @@ export function createDuel({ world, air, fx, fire = null, scene, camera, walker,
       gustFrom(w);
       if (net && w === you) net.send({ k: 'd', way: w.dashWay, up: w.dashUp, far: w.dashFar });
     }
+    else if (fight && want.dash && w.dashes <= 0 && w === you) you.noDash = 0.35;
     want.dash = false; want.blast = false; want.wall = false;
     // (and the four from the meadow: duel-kit.js)
     kit.decide(w, dt, fight);
@@ -836,6 +847,10 @@ export function createDuel({ world, air, fx, fire = null, scene, camera, walker,
 
   // --- what you are shown (duel-hud.js): the lives, what is ready, what was said, and what says a spell has landed ---
   const hud = createDuelHud({ rules: Rl, camera });
+  // Your stamina: a bar under your life, a part of it for each dash, filling as each comes back (dash-meter.js)
+  you.noDash = 0;
+  const stamina = createDashMeter({ dashes: Rl.dash.charges, dash: () => ({ left: you.dashes + (you.dashes < Rl.dash.charges ? clamp(1 - you.wait.dash / Rl.dash.every, 0, 1) : 0), no: you.noDash }) });
+  hud.el.appendChild(stamina.el);
 
   const low = V(), high = V(), was = V(), col = new THREE.Color();
   // What you are casting, as the meadow's sound wants it told (sound.js, `cast`): fire being held and how big it has
@@ -1096,6 +1111,7 @@ export function createDuel({ world, air, fx, fire = null, scene, camera, walker,
         if (clock - stateSaid >= 1 / net.rate() - 0.004) { stateSaid = clock; say(); }
       }
       hud.update(dt, { you, foe, game, mind, biting: bit });
+      you.noDash = Math.max(0, you.noDash - dt); stamina.update(dt);
     },
   };
 }
