@@ -53,9 +53,9 @@ export const BOARD_CSS = `
  * The board for the boss fights' page. `boss()`: the boss in hand ({ id, sealed }); `level()`: the level in hand;
  * `kept(level, id)`: your best kept on this device.
  */
-export function createBossBoard({ boss = () => ({ id: 'sun' }), level, kept = () => NaN, hear = () => {} }) {
+export function createBossBoard({ boss = () => ({ id: 'sun' }), level, title = () => '', kept = () => NaN, hear = () => {} }) {
   const el = document.createElement('div'); el.className = 'side';
-  el.innerHTML = `<div class="mine"></div><div class="when">${WHEN.map(([id, name]) => `<button class="w" data-w="${id}">${name}</button>`).join('')}</div><div class="list"></div>`;
+  el.innerHTML = `<div class="ttl"></div><div class="mine"></div><div class="when">${WHEN.map(([id, name]) => `<button class="w" data-w="${id}">${name}</button>`).join('')}</div><div class="list"></div>`;
   let when = 'day', me, reading = null;
   const boards = {};
   const patch = () => window.patch;
@@ -77,6 +77,7 @@ export function createBossBoard({ boss = () => ({ id: 'sun' }), level, kept = ()
   function draw() {
     const who = boss() ?? {}, list = el.querySelector('.list');
     el.classList.toggle('sealed', Boolean(who.sealed));
+    el.querySelector('.ttl').textContent = who.sealed ? '' : title();
     // (one to come: no board yet)
     if (who.sealed) { list.innerHTML = ''; return; }
     const l = level(), keyOf = (lv, w) => boardKey(who.id, lv, w), key = keyOf(l, when), b = boards[key];
