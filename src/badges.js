@@ -58,14 +58,14 @@ export function badgesOf(boss) {
       { key: 'archmage', name: 'Archmage', rule: 'A rating of 1,300.', num: 'IV', stat: 'rating', from: 1150, need: 1300 },
     ] },
     { name: 'Spells', note: 'throws that landed', badges: [
-      { key: 'storm-caller', name: 'Storm Caller', rule: "200 Zeus's Spear hits.", art: 'smite', stat: 'spear-hits', need: 200 },
-      { key: 'pyromancer', name: 'Pyromancer', rule: '200 Explosion hits.', art: '5', stat: 'explosion-hits', need: 200 },
-      { key: 'blademaster', name: 'Blademaster', rule: '300 Cleave hits.', art: '9', stat: 'cleave-hits', need: 300 },
+      { key: 'storm-caller', name: 'Storm Caller', rule: '500 lightning hits.', art: 'lightning', stat: 'spark-hits', need: 500 },
+      { key: 'pyromancer', name: 'Pyromancer', rule: '300 fire hits.', art: '1', stat: 'fire-hits', need: 300 },
+      { key: 'frostbinder', name: 'Frostbinder', rule: '300 frost hits.', art: '2', stat: 'frost-hits', need: 300 },
     ] },
     { name: `${boss} and duels`, note: 'firsts and milestones', badges: [
       { key: 'sunbreaker', name: 'Sunbreaker', rule: `Beat ${boss} on Hard.`, art: '11', have: (v) => v['boss-hard'] != null },
       { key: 'duelist', name: 'Duelist', rule: '50 duels won.', emblem: 'staves', stat: 'wins', need: 50 },
-      { key: 'evil-eye', name: 'Evil Eye', rule: '300 Gaze hits.', art: 'gaze', stat: 'gaze-hits', need: 300 },
+      { key: 'mirror-mage', name: 'Mirror Mage', rule: 'Fire sent back 100 times.', art: 'ward', stat: 'reflects', need: 100 },
     ] },
   ];
 }

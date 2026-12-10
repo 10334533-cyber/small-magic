@@ -22,7 +22,7 @@ const MOST = 40, ROOM = 11000;        // events to a packet at most, and how lon
 
 import { track, topOf, secs } from './events.js';
 
-export function createVersusNet({ versus, parent = document.body, onChange = () => {}, onKept = () => {} }) {
+export function createVersusNet({ versus, parent = document.body, onChange = () => {} }) {
   const patch = window.patch?.rooms ? window.patch : null;
   // off (no Patch), idle, joining, waiting (for the other player), playing
   const state = { phase: patch ? 'idle' : 'off', mode: null, code: null, rival: null, why: null, direct: false, lag: 0, quiet: false, copied: null, again: { me: false, them: false }, gone: false };
@@ -92,9 +92,7 @@ export function createVersusNet({ versus, parent = document.body, onChange = () 
     going = true; rivalId = them.id; out = []; seq = 0; got = 0; pn = 0; lastN = 0; heardAt = performance.now(); lag = 0;
     // (whoever was in the room first has the nearer end)
     const side = room.players.findIndex((p) => p.id === room.me.id) === 0 ? 0 : 1;
-    // (`report`: how the match stands, said to the room itself, where its scorekeeper hears it: never by the direct link)
-    const report = (m) => { if (room && going) try { room.send(m); } catch { /* let go: the next says it all again */ } };
-    versus.online({ side, now: () => room.now(), fightAt: at, rival: them.name, lag: () => lag, report, send: (ev) => { ev.t = room.now(); out.push([++seq, ev]); } });
+    versus.online({ side, now: () => room.now(), fightAt: at, rival: them.name, lag: () => lag, send: (ev) => { ev.t = room.now(); out.push([++seq, ev]); } });
     if (room.isHost) try { room.setListed(false); } catch { /* not the host's any more */ }
     change({ phase: 'playing', rival: them.name, why: null });
   }
@@ -116,8 +114,6 @@ export function createVersusNet({ versus, parent = document.body, onChange = () 
     room.on('message', (m) => {
       if (m?.k === 'go') { if (m.v === 'fight') begin(m.at); else if (!going) end('old_duel'); }
       else if (m?.k === 'full') { if (!going) end('room_full'); }
-      // (the scorekeeper's word that a match was kept: who won, and each one's rating as it moved)
-      else if (m?.k === 'rec') onKept(m, room);
       else if (m?.k === 'hi' && m.v === 'fight') { const to = other(); if (to) try { room.send({ k: 'ready', v: 'fight' }, { to: to.id }); } catch { /* gone already */ } }
       else if (m?.k === 'ready' && m.v === 'fight') {
         const to = other();
@@ -215,10 +211,8 @@ export function createVersusNet({ versus, parent = document.body, onChange = () 
   const asked = (() => { try { return new URLSearchParams(location.search).get('go'); } catch { return null; } })();
   // (or by the title, whose duel was opened with an arena's invite and handed its room on)
   const handed = (() => { try { const c = sessionStorage.getItem('arena-room'); sessionStorage.removeItem('arena-room'); return c; } catch { return null; } })();
-  // (the room an invite link opened the game with is joined once: coming back to the arena later, a quick match is a quick match)
-  const usedLaunch = (code) => { try { if (sessionStorage.getItem('launch-used') === code) return true; sessionStorage.setItem('launch-used', code); } catch { /* nowhere to keep it */ } return false; };
   if (patch && handed) attempt(() => patch.rooms.join(handed));
-  else if (patch) Promise.resolve(patch.getLaunch?.()).then((l) => { if (l?.room && !usedLaunch(l.room)) attempt(() => patch.rooms.join(l.room)); else if (asked === 'friend') attempt(() => patch.rooms.create({ max: SEATS })); else if (asked === 'quick') quick(); }, () => {});
+  else if (patch) Promise.resolve(patch.getLaunch?.()).then((l) => { if (l?.room) attempt(() => patch.rooms.join(l.room)); else if (asked === 'friend') attempt(() => patch.rooms.create({ max: SEATS })); else if (asked === 'quick') quick(); }, () => {});
 
   return {
     state,

@@ -427,7 +427,7 @@ if (slashes) spells.slashes = slashes;
 const versus = q.has('versus') && spells && other ? createVersus({ air, fire, vermilion, smite, gaze, world, fx, scene, camera, walker, spells, ruin, other, ward, cleave, foeCleave, constellation, blast, zenith, heard: (what, o) => sound?.cue(what, o), skill: q.has('bot') ? Math.min(1, Math.max(0, Number(q.get('bot')))) : 1, dashes: DASHES, dash: () => hop, mode: q.get('mode') ?? 'fight', pads: !testing && !q.has('nopad') && !q.has('boss'), slashes, earth, restore: () => resetMeadow(true) }) : null;
 // (another player to fight, where the game is played on Patch: versus-net.js)
 let onVersusNet = null;
-const versusNet = versus && !testing && !capture ? createVersusNet({ versus, onChange: (st) => onVersusNet?.(st), onKept: (m, room) => onKept?.(m, room) }) : null;
+const versusNet = versus && !testing && !capture ? createVersusNet({ versus, onChange: (st) => onVersusNet?.(st) }) : null;
 // The boss (?sandbox&boss): the Titan, in the sandbox as it is played, every spell and the book (titan.js). He
 // stands across the stream from where you begin. (With &versus he is in the fight instead: its six spells, its dummy.)
 const titan = spells && q.has('boss') ? await loadTitan({ air, world, scene, tall: Number(q.get('tall')) || undefined }).catch((e) => { console.warn('no titan:', e?.message ?? e); return null; }) : null;
@@ -1557,10 +1557,8 @@ if (!capture) {
   onKept = (m, room) => {
     lab.kept = m;
     const mine = m?.rated?.[room?.me?.id];
-    // (the arena's match, or the duel's: said under who won)
-    const game = versus?.net ? (versus.game.phase === 'done' ? versus.game : null) : duel && ['over', 'done'].includes(duel.game.phase) ? duel.game : null;
-    if (mine && game) {
-      const rated = game.rated = { value: mine[0], change: mine[1] };
+    if (mine && duel && ['over', 'done'].includes(duel.game.phase)) {
+      const game = duel.game, rated = game.rated = { value: mine[0], change: mine[1] };
       rankMoved(mine[0] - mine[1], mine[0]).then((k) => { if (k && game.rated === rated) game.ranked = k; });
     }
     // (and any badge the match won lights over its end, once the rating has had its say)
@@ -1603,16 +1601,11 @@ if (!capture) {
     // over it when someone comes)
     // (a match against another player decided: another against the same rival, if both ask; or away. Laid over its end)
     ended: () => {
-      const s = (net ?? versusNet)?.state ?? {}, a = s.again ?? {}, who = plain(s.rival ?? 'Your rival');
+      const s = (net ?? versusNet)?.state ?? {};
       // (a guest's matches move no rating, Patch's rule for every match with a guest in it: they are told how theirs would)
-      // (the arena's: Play again puts this player back in the queue; the old duel's still asks the same rival)
-      const arena = !net && versusNet;
-      const say = (s.gone ? '<p><b>Your rival left</b></p>' : arena ? '' : a.me ? `<p>Waiting for ${who}</p>` : a.them ? `<p><b>${who} wants a rematch</b></p>` : '') + (signedIn === false ? '<p class="small">Sign in to play ranked</p>' : '');
-      return {
-        title: '', text: say, esc: 'leave',
-        lines: arena ? [{ do: 'playagain', text: 'Play again' }, { do: 'leave', text: 'Leave' }]
-          : s.gone ? [s.mode === 'quick' && { do: 'requeue', text: 'Quick match' }, { do: 'leave', text: 'Leave' }] : [{ do: 'rematch', text: 'Rematch', on: a.me }, { do: 'leave', text: 'Leave' }],
-      };
+      // (Play again puts this player back in the quick match queue, whoever the match was against)
+      const say = (s.gone ? '<p><b>Your rival left</b></p>' : '') + (signedIn === false ? '<p class="small">Sign in to play ranked</p>' : '');
+      return { title: '', text: say, esc: 'leave', lines: [{ do: 'playagain', text: 'Play again' }, { do: 'leave', text: 'Leave' }] };
     },
     quick: () => ({ title: 'Quick match', text: '<p>Looking for a rival</p>', lines: [{ do: 'warmup', text: 'Practise while you wait' }, BACK] }),
     // (you and the boards, as Patch keeps them: a page that draws itself)
@@ -1672,7 +1665,7 @@ if (!capture) {
   const shut = () => { menu.hide(); document.body.classList.remove('blurred', 'menued', 'ending'); deaf = false; input.hush = true; if (duel) { duel.deaf = false; duel.forget(); } told(); };
   // Out of a game, back to the title. (The sandbox is a different loading of the page: it is left by loading the other.)
   const leave = () => {
-    if (!duel) { boutEnds('left'); handsSaid('left'); const u = new URL(location.href); for (const k of ['sandbox', 'boss', 'level', 'life', 'heat', 'far', 'versus', 'go']) u.searchParams.delete(k); location.href = u.toString(); return; }
+    if (!duel) { boutEnds('left'); handsSaid('left'); const u = new URL(location.href); for (const k of ['sandbox', 'boss', 'level', 'life', 'heat', 'far']) u.searchParams.delete(k); location.href = u.toString(); return; }
     if (net?.playing || warming) net.leave();
     warming = false; seekSay(null);
     begun = false; paused = false; menuUp = false; sound?.dull(false); document.exitPointerLock?.();
@@ -1688,11 +1681,13 @@ if (!capture) {
       if (act === 'again') { dom.requestPointerLock?.()?.catch?.(() => {}); setPaused(false); if (fell.going < 0) fell.going = 0; return; }
       if (act === 'leave') return leave();
       if (['practise', 'friend', 'quick', 'sandbox'].includes(act)) track('mode_chosen', { mode: act });
-      // (every fight against another player, and practice for it, is in the arena: the old stones, against a friend, a stranger or the game's own rival)
-      if (act === 'practise' || act === 'friend' || act === 'quick') { location.search = `?sandbox&versus${act === 'practise' ? '' : `&go=${act}`}`; return; }
+      if (act === 'practise') start(device === 'pad');
+      // (another player is fought in the duel: the new fight in the meadow is not finished, and is not opened from here)
+      else if (act === 'friend') { copied = null; net.friend(); }
+      else if (act === 'quick') net.quick();
       else if (act === 'rematch') { (net ?? versusNet).rematch(); menu.draw(); }
       // (back in the queue at once, practising against the game's own rival while it looks)
-      else if (act === 'playagain') { shut(); dom.requestPointerLock?.()?.catch?.(() => {}); versusNet.again(); }
+      else if (act === 'playagain') { if (!net && versusNet) { shut(); dom.requestPointerLock?.()?.catch?.(() => {}); versusNet.again(); } else { leave(); net.quick(); } }
       else if (act === 'requeue') { if (versusNet) { location.search = '?sandbox&versus&go=quick'; return; } leave(); net.quick(); }
       else if (act === 'afriend' || act === 'aquick' || act === 'apractise') { track('mode_chosen', { mode: `arena_${act.slice(1)}` }); location.search = `?sandbox&versus${act === 'apractise' ? '' : `&go=${act.slice(1)}`}`; }
       else if (act === 'warmup') { warming = true; seekSay('Looking for a rival'); start(device === 'pad'); }
@@ -1885,12 +1880,8 @@ if (!capture) {
       if (idle >= 2 && Math.hypot(walker.feet.x - from.x, walker.feet.z - from.z) > 3) { from = null; idle = 0; duel.again(rulesKey); }
     }, 250);
   }
-  // (opened from a friend's link: straight into their room, in the arena; only once, so that coming back to the title stays there)
-  net?.launched().then((code) => {
-    if (!code) return;
-    try { if (sessionStorage.getItem('launch-used') === code) return; sessionStorage.setItem('launch-used', code); sessionStorage.setItem('arena-room', code); } catch { /* nowhere to keep it: the arena finds the link itself */ }
-    location.search = '?sandbox&versus';
-  });
+  // (opened from a friend's link: straight into their room)
+  net?.launched().then((code) => { if (code) net.join(code); });
 }
 lab.reset = resetMeadow; lab.askReset = askReset; lab.fightAgain = fightAgain;
 lab.ready = true;
