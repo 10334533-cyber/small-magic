@@ -659,6 +659,7 @@ export function createDuel({ world, air, fx, fire = null, scene, camera, walker,
       if (d < min && d > 1e-4) { w.feet.x = c.x + dx / d * min; w.feet.z = c.z + dz / d * min; }
     }
     // (walked into a wall: he remembers it for a moment, and goes round its nearer end)
+    world.stones?.(w.feet);
     const met = walls.push(w.feet); if (met && !w.remote) { mind.met = met; mind.metFor = 0.5; }
     within(w.feet);
     w.feet.y = world.ground(w.feet.x, w.feet.z) + w.lift;
