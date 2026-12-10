@@ -395,29 +395,40 @@ const carmilla = staff && !duelling ? createCarmilla({ air, world, ruin, fx, fir
 // their life at a stroke): those go through, and the ward about them is gone.
 if (barrier) {
   const chest = new THREE.Vector3(), from = new THREE.Vector3(), at = new THREE.Vector3();
-  const takes = player.takes.bind(player), burn = player.burn.bind(player), hold = player.hold.bind(player);
-  /** The cell of the ward between them and whoever does a thing (or where it comes from), struck so much; -1: none. */
-  const wardFrom = (by, where, much) => {
+  const takes = player.takes.bind(player), burn = player.burn.bind(player), hold = player.hold.bind(player), fend = player.fend.bind(player);
+  let holdUntil = 0;
+  const nowS = () => performance.now() * 0.001;
+  const wardFrom = (by, where, hitDir, much) => {
     chest.set(walker.feet.x, walker.feet.y + 1.1, walker.feet.z);
-    if (by?.pos) from.set(by.pos.x, by.pos.y + Math.min(2.4, 0.6 * (by.height ?? 2)), by.pos.z); else if (where) from.copy(where); else return -1;
-    if (from.distanceToSquared(chest) < 0.4) return -1;
-    return barrier.between(from, chest, much);
+    let i = -1;
+    if (by?.pos) {
+      from.set(by.pos.x, by.pos.y + Math.min(2.4, 0.6 * (by.height ?? 2)), by.pos.z);
+      i = barrier.between(from, chest, much);
+      if (i >= 0) return i;
+    }
+    if (where && where.distanceToSquared(chest) > 0.16) {
+      from.copy(where);
+      i = barrier.between(from, chest, much);
+      if (i >= 0) return i;
+    }
+    if (hitDir && hitDir.lengthSq() > 1e-4) {
+      from.copy(chest).addScaledVector(hitDir, -2.5);
+      i = barrier.between(from, chest, much);
+      if (i >= 0) return i;
+    }
+    return barrier.between(chest, chest, much);
   };
   const spark = (i) => { barrier.where(i, at); for (let k = 0; k < 10; k++) fx.spawn({ kind: 3, x: at.x, y: at.y, z: at.z, vx: fx.rnd(4), vy: fx.rnd(4), vz: fx.rnd(4), life: 0.3 + 0.2 * Math.random(), size: [0.1, 0.03], colour: [0.6, 1, 1] }); };
   player.takes = (h) => {
     const amount = h.amount ?? 0, great = h.big || amount > 0.34 * player.most;
     if (great) { chest.set(walker.feet.x, walker.feet.y + 1.1, walker.feet.z); barrier.ball(chest, 2.8); }
-    else if (amount > 0 || (h.push ?? 0) > 0) { const i = wardFrom(h.from, h.at, Math.max(0.5, Math.min(3, amount / (player.most * 0.07)))); if (i >= 0) { spark(i); return; } }
-    // (in the fight against the rival there is one count of their life, the rival's fight's own (life.js): what the
-    // one it called to its side takes from them is taken from that, and they are thrown as they would be)
-    // (Mahoraga before them as their protector, burden.js: his to take, before any of it is counted)
+    else if (amount > 0 || (h.push ?? 0) > 0) { const i = wardFrom(h.from, h.at, h.dir, Math.max(0.5, Math.min(2.5, amount / (player.most * 0.1)))); if (i >= 0) { spark(i); return; } }
     if (life?.harm) { if (player.ward?.(h)) return; if (amount > 0) life.hurt('you', amount * 0.6, null, 0); takes({ ...h, amount: 0 }); return; }
     takes(h);
   };
-  // (fire: what a foe sears them with is stopped as a blow is; what burns on the ground under them, only by a ward that is under them too: the sphere)
-  player.burn = (n, by) => { if (!player.held) { const i = by ? wardFrom(by, null, 0.5) : wardFrom(null, at.set(walker.feet.x, walker.feet.y - 0.9, walker.feet.z), 0.3); if (i >= 0) return; } burn(n, by); };
-  // (a hand that would take them closes on the ward: it does not have them, and what it closed on is broken)
-  player.hold = (by) => { const i = wardFrom(by, null, 0); if (i >= 0) { spark(i); barrier.ball(at, 1.2); return false; } return hold(by); };
+  player.burn = (n, by) => { if (!player.held) { const i = by ? wardFrom(by, null, null, 0.25) : wardFrom(null, at.set(walker.feet.x, walker.feet.y - 0.9, walker.feet.z), null, 0.2); if (i >= 0) return; } burn(n, by); };
+  player.hold = (by) => { if (nowS() < holdUntil) return false; const i = wardFrom(by, null, null, 2.5); if (i >= 0) { spark(i); holdUntil = nowS() + 0.7; return false; } return hold(by); };
+  player.fend = (by) => { if (fend(by)) return true; if (nowS() < holdUntil) return true; const i = wardFrom(by, null, null, 2.5); if (i >= 0) { spark(i); holdUntil = nowS() + 0.7; return true; } return false; };
 }
 // Your life against him, shown under the spells while something in the meadow is against you or you are still hurt;
 // and the edges of the view red a moment when you are struck (Oddava's bar: the rival's fight keeps its own, life.js).
@@ -496,7 +507,7 @@ const TOUCH_DOES = {
   domain: ['Hold, then touch a domain to choose it. Let go without choosing and nothing happens.', 'Keep your thumb on 4 for the full Unlimited Void; a quick touch gives a split-second Void.', 'Use − and + beside the choices to change its size.'],
   limitless: ['Tap: Blue pulls your target to you. Hold: a point of gravity crushes what it catches; − and + move it.', 'The 2 button: a red shot when tapped, a red blast when held.', 'Red hitting a held Blue makes a Hollow Purple: a huge sphere that erases everything inside it.'],
   cleave: ['Tap: time stops. Drag a line across the screen and let go to cut.', 'Everything the line crosses is cut in two: hills, buildings, and Mahoraga for a while.', 'Hold the 2 button: a barrage of black cuts that pushes your target back.'],
-  barrier: ['Hold: a wall of light stands in front of you and turns with your view.', 'It blocks blows, cuts, fire and grabs; only the biggest attacks break it.', 'The 2 button: a sphere of light all around you.'],
+  barrier: ['Hold: a wall of light stands in front of you and turns with your view, for as long as you hold it.', 'It blocks blows, cuts, fire and grabs; only the biggest attacks break it.', 'The 2 button: a sphere of light all around you for ten seconds.'],
   sky: ['Hold and turn your view to grab the air and stretch it; your target is dragged along.', 'Let go to snap it forward. Stretched too far, it shatters and blasts everything near.', 'The 2 button, held then released: Thin Ice Breaker, a punch that breaks the air.'],
   zoltraak: ['Hold: time nearly stops while you draw small circles in the air.', 'Let go: each circle fires a homing beam at what you were looking at.', 'The 2 button: the great Zoltraak, one huge beam that goes through buildings.'],
   time: ['Press: everything stops for eight seconds, and only you can move.', 'Hold to rewind: what was broken is repaired. Press again to let time go.', 'The 2 button: your stand punches; hold it for a rush of blows.'],
@@ -1665,7 +1676,7 @@ function tick(dt) {
   // (the stand's stop is Time's own, and waits with it)
   if (spells && guardian) standBar.cools?.([[0, 1], [0, 1], spells.wait('time')]);
   // (Mahoraga in hand: what he is now, at your side or the ritual, and how to change it)
-  if (spells) { spellsBar.also?.(spells.ally, padAllyKey()); spellsBar.also2?.(spells.shared, padBurdenKey()); spellsBar.lit?.(BURDEN_AT, Boolean(burden?.on)); const mh = mahoraga && SPELLS[spells.selected]?.key === 'mahoraga'; spellsBar.rename?.(mh ? mahoraga.label : SPELLS[spells.selected]?.name ?? ''); spellsBar.tip?.(mh ? mahoraga.tip : SPELLS[spells.selected]?.key === 'burden' && burden ? burden.tip(spells.wait('ward')[0]) : SPELLS[spells.selected]?.key === 'limitless' ? spells.limitless : SPELLS[spells.selected]?.key === 'domain' && domain?.cosmos?.phase === 'live' ? domain.cosmos.hudTip : SPELLS[spells.selected]?.key === 'sky' && sky ? (sky.grabbing ? 'Turn away to pull it tight \u00b7 release to throw \u00b7 what flies near you is caught' : sky.charging ? 'Release to strike' : padSkyTip()) : ''); }
+  if (spells) { spellsBar.also?.(spells.ally, padAllyKey()); spellsBar.also2?.(spells.shared, padBurdenKey()); spellsBar.lit?.(BURDEN_AT, Boolean(burden?.on)); const mh = mahoraga && SPELLS[spells.selected]?.key === 'mahoraga'; spellsBar.rename?.(mh ? mahoraga.label : SPELLS[spells.selected]?.name ?? ''); spellsBar.tip?.(mh ? mahoraga.tip : SPELLS[spells.selected]?.key === 'burden' && burden ? burden.tip(spells.wait('ward')[0]) : SPELLS[spells.selected]?.key === 'barrier' && barrier ? barrier.tip(spells.wait('sphere')[0]) : SPELLS[spells.selected]?.key === 'limitless' ? spells.limitless : SPELLS[spells.selected]?.key === 'domain' && domain?.cosmos?.phase === 'live' ? domain.cosmos.hudTip : SPELLS[spells.selected]?.key === 'sky' && sky ? (sky.grabbing ? 'Turn away to pull it tight \u00b7 release to throw \u00b7 what flies near you is caught' : sky.charging ? 'Release to strike' : padSkyTip()) : ''); }
   { const le = document.getElementById('life'); if (le) le.style.visibility = begun ? 'visible' : 'hidden'; }
   if (life) { life.update(dt); life.rivalHere = rival.present || (life.isDown('rival') && !life.lasting); }
   versusFrame(dt);

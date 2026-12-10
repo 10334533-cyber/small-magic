@@ -35,7 +35,7 @@ import { binds } from './binds.js';
 export const COLOSSUS = new URLSearchParams(location.search).has('colossus');
 export const SPELLS = [
   { key: 'earth', name: 'Earth', colour: '#d9933f', pour: false, sides: 3, art: false, says: 'Rings of runes written on the ground wherever you look. Let go, and a pillar of rock rises out of each and goes after your foe; the pillars stand until something breaks them.', cast: 'Hold and look about to write the rings, let go to raise them', does: ['Hold and look around to write up to eight rune rings on the ground.', 'Let go: a rock pillar rises from each ring, chases your target and throws it.', 'The pillars stay standing until something breaks them.'] },
-  { key: 'barrier', name: 'Defensive Magic', colour: '#7fe8ff', pour: false, sides: 6, art: false, says: 'A ward of hexagons of light stands before you at once and turns as you look. It stops whatever comes through it, a blow, a cut, fire, a hand reaching for you: all but the greatest things, which break it. Let go and it stands where it was a moment.', cast: 'Hold to keep the ward before you, let go to leave it standing; the other button raises a sphere about you', does: ['Hold: a wall of light stands in front of you and turns with your view.', 'It blocks blows, cuts, fire and grabs; only the biggest attacks break it.', 'Right button: a sphere of light all around you.'] },
+  { key: 'barrier', name: 'Defensive Magic', colour: '#7fe8ff', pour: false, sides: 6, art: false, says: 'A ward of hexagons of light stands before you at once and turns as you look. It stops whatever comes through it, a blow, a cut, fire, a hand reaching for you: all but the greatest things, which break it. Let go and it stands where it was a moment.', cast: 'Hold to keep the ward before you, let go to leave it standing; the other button raises a sphere about you', does: ['Hold: a wall of light stands in front of you and turns with your view, for as long as you hold it.', 'It blocks blows, cuts, fire and grabs; only the biggest attacks break it.', 'Right button: a sphere of light all around you for ten seconds.'] },
   { key: 'sky', name: 'Sky Manipulation', colour: '#f0dca0', pour: false, sides: 4, art: false, says: 'The space where you look is grabbed and drawn out as you turn. Let go and it snaps back; drawn too far, it breaks like glass.', cast: 'Hold and turn to stretch it, let go to snap it back; the other button: Thin Ice Breaker', does: ['Hold and turn your view to grab the air and stretch it; your target is dragged along.', 'Let go to snap it forward. Stretched too far, it shatters and blasts everything near.', 'Right button, held then released: Thin Ice Breaker, a punch that breaks the air.'] },
   { key: 'domain', name: 'Domain Expansion', colour: '#ff3b3b', pour: false, sides: 5, art: false, says: 'A domain rises about you. The Shrine: everything inside is cut over and over; its third kind has no walls and covers the whole map. The Unlimited Void: every enemy inside freezes and slowly wears down. Astral Firmament: auroras and nebulae follow you while homing stars and eight constellations strike your foes.', cast: 'Hold, then press 1 or 2 for the Shrine, 3 for the Open Shrine, 4 for the Unlimited Void, 5 for Astral Firmament; with 4 held, the wheel makes it wider or narrower', does: ['Hold, then press 1, 2, 3, 4 or 5 to choose a domain. Let go without choosing and nothing happens.', '1 and 2 close a dome around you: everything inside is cut again and again.', '3 has no dome: black cuts strike your enemy anywhere on the map.', '4 opens the Unlimited Void: enemies inside freeze and slowly take damage, except anyone touching you.', 'Let go right after pressing 4 for a split-second Void: enemies are stunned for a moment, and it is ready again sooner.', '5 opens Astral Firmament: stars pursue your enemies and eight constellations appear as you travel. Aim and click or fly near one to unleash its attack.', 'The Helix Nebula strikes from the sky. The Pillars of Creation close around your target before the domain ends.'] },
   { key: 'zoltraak', name: 'Zoltraak', colour: '#c9a8ff', pour: false, sides: 8, art: false, says: 'The world all but stops and you write small circles in the air. Let go, and each looses a beam at what you were looking at, one after another.', cast: 'Hold and look to write the circles, let go to fire them; the other button: the great one', does: ['Hold: time nearly stops while you draw small circles in the air.', 'Let go: each circle fires a homing beam at what you were looking at.', 'Right button: the great Zoltraak, one huge beam that goes through buildings.'] },
@@ -91,10 +91,9 @@ let burdenSign = /^fr/i.test(globalThis.navigator?.language ?? '') ? ')' : /^de/
 export const burdenKey = () => burdenSign;
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 /** How long each waits after it is cast (s): by how much it takes. Zoltraak's shots two seconds; the great ones twenty. */
-export const COOL = { slash: 0.7, sky: 5, skybreak: 4, zoltraak: 2, great: 20, cleave: 4, grid: 6, barrier: 4, sphere: 7, domain: 20, purple: 20, time: 15, earth: 6, blue: 9, bluestep: 2, red: 3, redshot: 7, wind: 2, fire: 2, doom: 20, explosion: 8, singularity: 8, tornado: 8, zenith: 15, burden: 6, ward: 10 };
-/** What a spell has to wait, said for whoever reads its page or takes it in hand: its own wait, and its other button's. */
+export const COOL = { slash: 0.7, sky: 5, skybreak: 4, zoltraak: 2, great: 20, cleave: 4, grid: 6, barrier: 0, sphere: 16, domain: 20, purple: 20, time: 15, earth: 6, blue: 9, bluestep: 2, red: 3, redshot: 7, wind: 2, fire: 2, doom: 20, explosion: 8, singularity: 8, tornado: 8, zenith: 15, burden: 6, ward: 10 };
 const OTHER = { barrier: 'sphere', sky: 'skybreak', zoltraak: 'great', burden: 'ward' };
-for (const s of SPELLS) if (COOL[s.key]) s.wait = `Cooldown ${COOL[s.key]} s${OTHER[s.key] ? ` \u00b7 right button ${COOL[OTHER[s.key]]} s` : ''}`;
+for (const s of SPELLS) if (COOL[s.key] || (COOL[s.key] === 0 && OTHER[s.key])) s.wait = `${COOL[s.key] ? `Cooldown ${COOL[s.key]} s` : 'No cooldown'}${OTHER[s.key] ? ` \u00b7 right button ${COOL[OTHER[s.key]]} s` : ''}`;
 /** The other button's spell, for each that has one (it waits on its own). */
 const ALT = { sky: 'skybreak', cleave: 'slash', zoltraak: 'great', barrier: 'sphere', burden: 'ward' };
 
@@ -252,9 +251,8 @@ export function createSpells({ carmilla = null, briar = null, king = null, lize 
     /** The buttons as they are, whatever is in hand: { down, alt }. */
     get buttons() { return raw; },
     /** How long each spell on the bar has yet to wait, and how long it waits in all: [left, of]. */
-    get cools() { return SPELLS.map((s) => [cd[s.key] ?? 0, COOL[s.key] ?? 1]); },
-    /** The same of one, by its name (the other button's too, and the stand's stop, which is Time's): [left, of]. */
-    wait(key) { return [cd[key] ?? 0, COOL[key] ?? 1]; },
+    get cools() { return SPELLS.map((s) => [cd[s.key] ?? 0, COOL[s.key] || 1]); },
+    wait(key) { return [cd[key] ?? 0, COOL[key] || 1]; },
     /** Limitless in hand: what of it waits, said under its name. */
     get limitless() { const w = (v) => (v > 0.4 ? `${Math.ceil(v)} s` : 'ready'); return `Blue ${lim.lHeld ? `${Math.round(lim.far)} m` : w(cd.blue ?? 0)} \u00b7 Red ${w(cd.redshot ?? 0)}`; },
     /** The spells carried, by key. */
@@ -464,9 +462,7 @@ export function createSpells({ carmilla = null, briar = null, king = null, lize 
         else if (zoltraak.phase === 'great') { power = 2 + 1.5 * zoltraak.charge; circle = 1; }
         hold = 0;
       } else if (spell.key === 'barrier' && barrier) {
-        // Defensive Magic: held, a ward of hexagons of light stands before them and turns as they look; let go, it stands where it was (barrier.js)
-        barrier.hold(down && (cooldown <= 0 || barrier.phase !== 'idle'), realDt, { eye: V(walker.feet.x, walker.feet.y + 1.4, walker.feet.z), quat: camera.quaternion });
-        // (the other button: a small sphere of cells round them, that goes with them)
+        barrier.hold(down, realDt, { eye: V(walker.feet.x, walker.feet.y + 1.4, walker.feet.z), quat: camera.quaternion });
         if (altNow && !altWas && barrier.sphere(V(walker.feet.x, walker.feet.y + 1.1, walker.feet.z))) { kick = Math.max(kick, 0.6); cd.sphere = COOL.sphere; }
         if (barrier.phase !== 'idle') { power = 1.4 + 0.8 * barrier.charge; circle = 0.5 + 0.5 * barrier.charge; }
         hold = 0;
@@ -692,7 +688,7 @@ export function createSpells({ carmilla = null, briar = null, king = null, lize 
       if (before.c === 'draw' && cleave?.phase === 'strike') cd.cleave = COOL.cleave;
       // (the ward and time are let go by more than the button: held too long, broken, another spell taken up, time gone
       // on of itself, the stand's own stop. So each is told by what it was when last looked at, not at this frame's start)
-      { const b = barrier?.phase ?? 'idle'; if (bWas !== 'idle' && b === 'idle') cd.barrier = COOL.barrier; bWas = b; }
+      { bWas = barrier?.phase ?? 'idle'; }
       if (before.d === 'choose' && domain && domain.phase !== 'choose' && domain.phase !== 'idle') cd.domain = COOL.domain;
       // (the brief Unlimited Void, let go at once: half the wait)
       if (domain?.takeHalf?.()) cd.domain = COOL.domain * 0.5;

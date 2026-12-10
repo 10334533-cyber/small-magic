@@ -1031,4 +1031,10 @@ Object.assign(WORDS, {
   'Sign in with a free Patch account to fight all five bosses and keep your progress in the cloud.': 'Inicia sesión con una cuenta gratuita de Patch para enfrentarte a los cinco jefes y guardar tu progreso en la nube.',
   'Sign in free & fight now': 'Inicia sesión gratis y lucha ahora',
   'Continue as guest': 'Seguir como invitado',
+  'Hold: a wall of light stands in front of you and turns with your view, for as long as you hold it.': 'Mantén: un muro de luz se alza ante ti y gira con tu vista, todo el tiempo que lo mantengas.',
+  'Right button: a sphere of light all around you for ten seconds.': 'Botón derecho: una esfera de luz a tu alrededor durante diez segundos.',
+  'The 2 button: a sphere of light all around you for ten seconds.': 'El botón 2: una esfera de luz a tu alrededor durante diez segundos.',
+  'No cooldown': 'Sin recarga',
+  'Sphere ready': 'Esfera lista',
 });
+RULES.unshift([/^Sphere (\d+) s$/, (m) => `Esfera ${m[1]} s`], [/^Sphere ready in (\d+) s$/, (m) => `Esfera lista en ${m[1]} s`]);

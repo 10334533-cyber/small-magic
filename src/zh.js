@@ -638,4 +638,10 @@ Object.assign(WORDS, {
   'Sign in with a free Patch account to fight all five bosses and keep your progress in the cloud.': '使用免费 Patch 账号登录，挑战全部五位首领并将进度保存在云端。',
   'Sign in free & fight now': '免费登录并立即开战',
   'Continue as guest': '以游客身份继续',
+  'Hold: a wall of light stands in front of you and turns with your view, for as long as you hold it.': '按住：一面光之屏障立在你面前，随你的视线转动，按多久便维持多久。',
+  'Right button: a sphere of light all around you for ten seconds.': '右键：在你周围升起一个光之球，持续十秒。',
+  'The 2 button: a sphere of light all around you for ten seconds.': '2 键：在你周围升起一个光之球，持续十秒。',
+  'No cooldown': '无冷却',
+  'Sphere ready': '球形屏障 就绪',
 });
+RULES.unshift([/^Sphere (\d+) s$/, (m) => `球形屏障 ${m[1]} 秒`], [/^Sphere ready in (\d+) s$/, (m) => `球形屏障 ${m[1]} 秒后就绪`]);
