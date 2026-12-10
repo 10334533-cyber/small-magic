@@ -7,7 +7,11 @@
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 import { timeOf } from './standings.js';
 export const WHEN = [['day', 'Today'], ['week', 'This week'], ['all', 'All time']];
-const keyOf = (level, when) => `boss-${level}${when === 'all' ? '' : `-${when}`}`;
+/**
+ * A boss's board on Patch, at a level, of a time (`all`, `week` or `day`). The sun's (Hyperion's) are the first ones
+ * kept, `boss-<level>`; every boss after him has his own, `boss-<id>-<level>`: a new boss's wins are posted there.
+ */
+export const boardKey = (boss, level, when = 'all') => `boss-${boss && boss !== 'sun' ? `${boss}-` : ''}${level}${when === 'all' ? '' : `-${when}`}`;
 
 export const BOARD_CSS = `
   #bosses .side { position: relative; width: min(34vw, 62vh); min-height: var(--h); display: flex; flex-direction: column; color: #f6ead0; text-shadow: 0 .2vh 1vh rgba(8,4,14,.9); }
@@ -42,10 +46,14 @@ export const BOARD_CSS = `
   #bosses .side li.gap { display: block; text-align: left; padding: 0 0 0 1.5vh; letter-spacing: .3em; opacity: .5; }
   #bosses .side .quiet { font-size: 1.8vh; opacity: .7; padding: 1vh 0; }
   #lobby #bosses .side button.sign { all: unset; cursor: pointer; margin-top: 1.6vh; font-size: 1.7vh; color: #ffe9b8; border-bottom: .15vh solid rgba(255,233,184,.5); align-self: flex-start; }
-  #lobby #bosses .side button.sign::before { display: none; }`;
+  #lobby #bosses .side button.sign::before { display: none; }
+  #bosses .side.sealed .mine, #bosses .side.sealed .when { visibility: hidden; }`;
 
-/** The board for the boss fights' page. `level()`: the level in hand; `kept(level)`: your best kept on this device. */
-export function createBossBoard({ level, kept = () => NaN, hear = () => {} }) {
+/**
+ * The board for the boss fights' page. `boss()`: the boss in hand ({ id, sealed }); `level()`: the level in hand;
+ * `kept(level, id)`: your best kept on this device.
+ */
+export function createBossBoard({ boss = () => ({ id: 'sun' }), level, kept = () => NaN, hear = () => {} }) {
   const el = document.createElement('div'); el.className = 'side';
   el.innerHTML = `<div class="mine"></div><div class="when">${WHEN.map(([id, name]) => `<button class="w" data-w="${id}">${name}</button>`).join('')}</div><div class="list"></div>`;
   let when = 'day', me, reading = null;
@@ -67,12 +75,15 @@ export function createBossBoard({ level, kept = () => NaN, hear = () => {} }) {
       .finally(() => draw());
   }
   function draw() {
-    const l = level(), key = keyOf(l, when), b = boards[key];
+    const who = boss() ?? {}, list = el.querySelector('.list');
+    el.classList.toggle('sealed', Boolean(who.sealed));
+    // (one to come: no board yet)
+    if (who.sealed) { list.innerHTML = ''; return; }
+    const l = level(), keyOf = (lv, w) => boardKey(who.id, lv, w), key = keyOf(l, when), b = boards[key];
     for (const w of el.querySelectorAll('.w')) w.classList.toggle('at', w.dataset.w === when);
     // (your best here: Patch's, with its place, or else what this device kept)
-    const all = boards[keyOf(l, 'all')], mine = all?.me, t = kept(l);
+    const all = boards[keyOf(l, 'all')], mine = all?.me, t = kept(l, who.id);
     el.querySelector('.mine').textContent = mine ? `Your best ${timeOf(mine.value)} · #${mine.rank} of ${all.total}` : t > 0 ? `Your best ${timeOf(t)}` : 'Not beaten yet';
-    const list = el.querySelector('.list');
     if (!patch()?.leaderboard) { list.innerHTML = '<div class="quiet">The boards are kept when playing on Patch.</div>'; return; }
     if (b === undefined) read(key);
     if (all === undefined) read(keyOf(l, 'all'));
