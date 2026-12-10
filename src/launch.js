@@ -105,10 +105,11 @@ function ask(initial = null) {
     const boards = createBoards(), drawn = () => menu.draw();
     const unacct = account.onChange(drawn);
     let board = null;
+    let focusBoss = initial?.focusBoss || null;
     const set = () => keep('small-magic.settings', SET);
     const today = dayBoss();
     const bossName = (k) => BOSSES.find(([key]) => key === k)?.[1] ?? '';
-    const placeName = (k) => PLACES.find(([key]) => key === k)?.[1] ?? '';
+    const placeName = (k) => PLACES.find(([k2]) => k2 === k)?.[1] ?? '';
     const quickTarget = () => {
       const m = last?.mode, b = last?.boss, pl = last?.map;
       const okMap = PLACES.some(([k]) => k === pl);
@@ -141,7 +142,7 @@ function ask(initial = null) {
         ],
       }),
       // (Mahoraga brought down is theirs, and it is kept: said of him here)
-      boss: () => ({ title: 'Fight a boss', text: '<p>Choose a boss</p>' + (account.isGuest ? '<p class="small">Guest demo: Mahoraga, the Rival and the Sandbox are open. Sign in free to unlock all five bosses and save your progress.</p>' : ''), lines: [...BOSSES.map(([k, text, value]) => ({ do: 'foe', foe: k, text, value: (k === 'mahoraga' && kept('small-magic.mahoraga', {}).tamed ? 'beaten · he fights at your side' : value) + (k === today ? ' · boss of the day' : '') + (account.bossLocked(k) ? ' · sign in free to unlock' : boardLine(boards, k, drawn)), on: k === last.boss })), { do: 'boards', text: 'Leaderboards' }, BACK] }),
+      boss: () => ({ title: 'Fight a boss', text: '<p>Choose a boss</p>' + (account.isGuest ? '<p class="small">Guest demo: Mahoraga, the Rival and the Sandbox are open. Sign in free to unlock all five bosses and save your progress.</p>' : ''), lines: [...BOSSES.map(([k, text, value]) => ({ do: 'foe', foe: k, text, value: (k === 'mahoraga' && kept('small-magic.mahoraga', {}).tamed ? 'beaten · he fights at your side' : value) + (k === today ? ' · boss of the day' : '') + (account.bossLocked(k) ? ' · sign in free to unlock' : boardLine(boards, k, drawn)), on: k === (focusBoss || last.boss) })), { do: 'boards', text: 'Leaderboards' }, BACK] }),
       boards: () => ({ title: 'Leaderboards', text: '<p>The best wins over each boss, and over the rival</p>', lines: [...[...BOSSES, ['rival', 'Rival']].map(([k, text]) => { const v = boards.look(k, drawn); return { do: 'board', boss: k, text, value: v ? (v.total === 1 ? '1 player' : `${v.total} players`) : '' }; }), BACK] }),
       board: () => boardPage(boards, board, board === 'rival' ? 'Rival' : BOSSES.find(([k]) => k === board)?.[1] ?? '', drawn),
       where: () => ({
@@ -219,8 +220,9 @@ function ask(initial = null) {
         if (controlsUI.act(l)) return;
         if (a === 'rival' || a === 'sandbox') { mode = a === 'rival' ? 'rival' : 'dummy'; boss = null; menu.show('where'); }
         else if (a === 'quick') { const t = quickTarget(); mode = t.mode; boss = t.boss; go(t.map, true); return; }
-        else if (a === 'patchsignin') { account.signIn({ mode: 'menu' }, 'launch_main').then((ok) => { if (ok && account.signedIn) { account.consumeUnlock(); menu.show('boss'); show(today); } else menu.draw(); }); return; }
+        else if (a === 'patchsignin') { account.signIn({ mode: 'menu' }, 'launch_main').then((ok) => { if (ok && account.signedIn) { account.consumeUnlock(); focusBoss = today; menu.show('boss', true); } else menu.draw(); }); return; }
         else if (a === 'foe') {
+          focusBoss = null;
           if (account.bossLocked(l.foe)) {
             account.signIn({ mode: 'boss', boss: l.foe, map: map0 || '' }, `launch_${l.foe}`).then((ok) => {
               if (ok && !account.bossLocked(l.foe)) {
@@ -306,8 +308,8 @@ function ask(initial = null) {
       menu.show('where');
       show(boss);
     } else if (initial?.focusBoss) {
-      menu.show('boss');
-      show(initial.focusBoss);
+      focusBoss = initial.focusBoss;
+      menu.show('boss', true);
     } else {
       menu.show('main');
     }
@@ -345,6 +347,10 @@ if (account.isGuest && q.get('mode') === 'boss' && account.bossLocked(q.get('bos
   }
 }
 if (!STRAIGHT.some((k) => q.has(k))) {
+  if (account.signedIn) {
+    const postBoss = account.consumePost();
+    if (postBoss) createBoards().post(postBoss, false).catch(() => null);
+  }
   document.body.classList.add('launching');
   telemetry.stage('launcher', { phone: PHONE, lang: document.documentElement.lang || 'en' });
   await ask(launchInit);

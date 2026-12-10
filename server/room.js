@@ -27,6 +27,7 @@ const BIT_KEYS = [
   [B_3M, 'm3'],
   [B_4M, 'm4'],
   [B_5M, 'm5'],
+  [B_SIGNED5M, 's5m'],
   [B_10M, 'm10'],
   [B_20M, 'm20'],
   [B_VIS5M, 'vis5m'],
@@ -46,8 +47,8 @@ const TIME_THRESHOLDS = [
 
 const CHURN_KEYS = ['launcher', 'loading', 'load_failed', 'title_cover', 'play_0_30s', 'play_30s_2m', 'play_2m_5m', 'after_death'];
 const STAGES = ['launcher', 'loading', 'title_cover', 'play'];
-const SIGNIN_PLACES = ['launch_lize', 'launch_king', 'launch_briar', 'launch_carmilla', 'launch_main', 'spell_lize', 'spell_king', 'spell_briar', 'spell_carmilla', 'pause', 'after_win', 'after_win_next', 'after_loss', 'nudge_tap', 'nudge_pause', 'menu'];
-const VALID_BOSSES = ['mahoraga', 'lize', 'king', 'briar', 'carmilla', 'rival'];
+const SIGNIN_PLACES = ['launch_lize', 'launch_king', 'launch_briar', 'launch_carmilla', 'launch_seven', 'launch_main', 'spell_lize', 'spell_king', 'spell_briar', 'spell_carmilla', 'spell_seven', 'pause', 'after_win', 'after_win_next', 'after_loss', 'nudge_tap', 'nudge_pause', 'menu'];
+const VALID_BOSSES = ['mahoraga', 'lize', 'king', 'briar', 'carmilla', 'seven', 'rival'];
 const VALID_MODES = ['boss', 'rival', 'dummy', 'duel'];
 const VALID_MAPS = ['meadow', 'vale', 'shibuya'];
 const VALID_DEVICES = ['keys', 'touch', 'pad'];
@@ -66,7 +67,7 @@ function fnv1a32(str) {
 }
 
 function emptyFunnel() {
-  return { visit: 0, enter: 0, ready: 0, play: 0, s30: 0, m1: 0, m2: 0, m3: 0, m4: 0, m5: 0, m10: 0, m20: 0, vis5m: 0, ret: 0 };
+  return { visit: 0, enter: 0, ready: 0, play: 0, s30: 0, m1: 0, m2: 0, m3: 0, m4: 0, m5: 0, s5m: 0, m10: 0, m20: 0, vis5m: 0, ret: 0 };
 }
 
 function emptyDay(day) {
@@ -87,6 +88,7 @@ function emptyDay(day) {
     signInFail: {},
     conversions: 0,
     convertedCounted: 0,
+    quickStarts: 0,
     tech: {
       devices: { keys: 0, touch: 0, pad: 0 },
       grades: { low: 0, medium: 0, high: 0 },
@@ -160,6 +162,7 @@ function ensureState(room, player) {
       events: [],
       flushedOnce: false,
       flushing: false,
+      pendingBye: false,
       lastFlushAt: now,
       churnRecorded: false,
     };
@@ -170,7 +173,11 @@ function ensureState(room, player) {
 
 async function flushPlayer(room, player, isLeave) {
   const st = room.memory?.tel?.[player.id];
-  if (!st || st.flushing) return;
+  if (!st) return;
+  if (st.flushing) {
+    if (isLeave) st.pendingBye = true;
+    return;
+  }
   const dActive = Math.max(0, Math.round(st.pendingActive));
   const dVisible = Math.max(0, Math.round(st.pendingVisible));
   const evs = st.events.splice(0, 40);
@@ -195,6 +202,7 @@ async function flushPlayer(room, player, isLeave) {
     let totalActive = 0;
     let entryConverted = false;
     let entryForDay = st.entryKey;
+    let wasConverted = false;
 
     await room.shared.update(pKey, (cur) => {
       const map = cur && typeof cur === 'object' ? cur : {};
@@ -215,6 +223,7 @@ async function flushPlayer(room, player, isLeave) {
       if (nextVisible >= 300) nextMask |= B_VIS5M;
       if (nextSigned >= 300) nextMask |= B_SIGNED5M;
       if (st.converted) nextMask |= B_CONVERTED;
+      wasConverted = Boolean(nextMask & B_CONVERTED);
       const chosenEntry = prevEntry || st.entryKey;
       entryForDay = chosenEntry;
       if ((nextMask & B_5M) && !(prevMask & B_ENTRY_M5) && chosenEntry) {
@@ -229,7 +238,6 @@ async function flushPlayer(room, player, isLeave) {
 
     const isFirstSessionFlush = !st.flushedOnce;
     st.flushedOnce = true;
-    const conversionNow = st.conversionPending;
     st.conversionPending = false;
 
     let churnKey = '';
@@ -261,8 +269,8 @@ async function flushPlayer(room, player, isLeave) {
       doc.convertedCounted = Number(doc.convertedCounted) || 0;
       doc.tech.runtimeErrors = Number(doc.tech.runtimeErrors) || 0;
       doc.tech.errorSessions = Number(doc.tech.errorSessions) || 0;
-      if (conversionNow) doc.conversions += 1;
-      if ((addedMask & B_SIGNED5M) && (st.converted || (addedMask & B_CONVERTED) || conversionNow)) doc.convertedCounted += 1;
+      if (addedMask & B_CONVERTED) doc.conversions += 1;
+      if ((addedMask & B_SIGNED5M) && wasConverted) doc.convertedCounted += 1;
 
       if (churnKey && CHURN_KEYS.includes(churnKey)) {
         doc.churn[churnKey] = (doc.churn[churnKey] || 0) + 1;
@@ -390,8 +398,8 @@ async function flushPlayer(room, player, isLeave) {
       }
       if (addedMask & B_SIGNED5M) m.countedPlays += 1;
       if ((addedMask & B_5M) && !signedIn) m.guest5m += 1;
-      if (conversionNow) m.conversions = (Number(m.conversions) || 0) + 1;
-      if ((addedMask & B_SIGNED5M) && (st.converted || conversionNow)) m.convertedCounted = (Number(m.convertedCounted) || 0) + 1;
+      if (addedMask & B_CONVERTED) m.conversions = (Number(m.conversions) || 0) + 1;
+      if ((addedMask & B_SIGNED5M) && wasConverted) m.convertedCounted = (Number(m.convertedCounted) || 0) + 1;
       if (addedMask & B_VIS5M) {
         if (signedIn) m.visibleCountedPlays += 1;
         else m.guestVis5m += 1;
@@ -409,6 +417,10 @@ async function flushPlayer(room, player, isLeave) {
     console.log('tel flush error', e?.message ?? String(e));
   } finally {
     st.flushing = false;
+  }
+  if (st.pendingBye && !st.churnRecorded && room.memory?.tel?.[player.id] === st) {
+    st.pendingBye = false;
+    await flushPlayer(room, player, true);
   }
 }
 
@@ -456,17 +468,6 @@ export default {
         st.authChecked = true;
         st.signedIn = false;
       }
-    } else if (!st.signedIn && msg.si === true && st.authTries < 4 && room.now() - st.authAt >= 15000) {
-      st.authTries += 1;
-      st.authAt = room.now();
-      try {
-        await player.saves.update('progress', (p) => p ?? { v: 1 });
-        st.signedIn = true;
-        st.converted = true;
-        st.conversionPending = true;
-      } catch {
-        st.signedIn = false;
-      }
     }
     const now = room.now();
     const maxWallSec = Math.max(0, Math.ceil((now - st.joinedAt) / 1000) + 10);
@@ -484,6 +485,22 @@ export default {
     st.pendingVisible += addVis;
     st.pendingActive += addAct;
     st.lastAt = now;
+
+    if (!st.signedIn && msg.si === true && st.authTries < 4 && now - st.authAt >= 15000) {
+      st.authTries += 1;
+      st.authAt = now;
+      if (st.pendingActive > 0 || st.pendingVisible > 0) {
+        await flushPlayer(room, player, false);
+      }
+      try {
+        await player.saves.update('progress', (p) => p ?? { v: 1 });
+        st.signedIn = true;
+        st.converted = true;
+        st.conversionPending = true;
+      } catch {
+        st.signedIn = false;
+      }
+    }
 
     if (STAGES.includes(msg.stage)) {
       st.stage = msg.stage;

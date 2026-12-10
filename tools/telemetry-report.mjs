@@ -33,7 +33,8 @@ const FUNNEL_STEPS = [
   ['m2', '2m+'],
   ['m3', '3m+'],
   ['m4', '4m+'],
-  ['m5', '5m+ (Counted)'],
+  ['m5', '5m+ Active'],
+  ['s5m', '5m+ Signed (Counted)'],
   ['m10', '10m+'],
   ['m20', '20m+'],
 ];
@@ -43,12 +44,14 @@ const SIGNIN_LABELS = {
   launch_lize: 'Boss Lock: Sister Lize',
   launch_briar: 'Boss Lock: Brother Ansel',
   launch_carmilla: 'Boss Lock: Carmilla',
+  launch_seven: 'Boss Lock: The Uncarved',
   launch_mahoraga: 'Boss Lock: Mahoraga',
   launch_main: 'Launcher Sign-In Banner',
   spell_lize: 'Spell Lock: Sister Lize',
   spell_king: 'Spell Lock: Gilgamesh',
   spell_briar: 'Spell Lock: Brother Ansel',
   spell_carmilla: 'Spell Lock: Carmilla',
+  spell_seven: 'Spell Lock: The Uncarved',
   after_win: 'Post-Victory Prompt',
   after_win_next: 'Post-Victory: Next Boss',
   after_loss: 'Post-Defeat Prompt',
@@ -174,7 +177,7 @@ function fundProgress(n, ctx = {}) {
 }
 
 function emptyFunnel() {
-  return { visit: 0, enter: 0, ready: 0, play: 0, s30: 0, m1: 0, m2: 0, m3: 0, m4: 0, m5: 0, m10: 0, m20: 0, vis5m: 0, ret: 0 };
+  return { visit: 0, enter: 0, ready: 0, play: 0, s30: 0, m1: 0, m2: 0, m3: 0, m4: 0, m5: 0, s5m: 0, m10: 0, m20: 0, vis5m: 0, ret: 0 };
 }
 
 function emptyTotals() {
@@ -351,8 +354,8 @@ function fmtClock(sec) {
 
 function renderFunnelSvg(totals) {
   const w = 680;
-  const h = 230;
-  const padL = 110;
+  const h = 252;
+  const padL = 132;
   const padR = 72;
   const barWMax = w - padL - padR;
   const s = totals.funnel.signed;
@@ -367,7 +370,7 @@ function renderFunnelSvg(totals) {
     const sw = Math.round((sv / combinedMax) * barWMax);
     const gw = Math.round((gv / combinedMax) * barWMax);
     const y = 8 + i * (rowH + gap);
-    const isCounted = k === 'm5';
+    const isCounted = k === 's5m';
     const pct = combinedMax > 0 ? Math.round((tot / ((s.visit || 0) + (g.visit || 0) || combinedMax)) * 100) : 0;
     const labelColor = isCounted ? 'var(--primary, #e5b869)' : 'var(--foreground, #f3ede2)';
     const barColorS = isCounted ? 'var(--success, #5ec27e)' : 'var(--chart-1, #e5b869)';
@@ -704,7 +707,7 @@ function buildHtml(report) {
       <div class="title">5-Minute Retention Funnel (Unique Player-Days)</div>
       <div class="legend">
         <span><i class="dot" style="background:#e5b869"></i>Signed-in (${signedVisits})</span>
-        <span><i class="dot" style="background:#5ec27e"></i>5m Counted (${s.m5 || 0})</span>
+        <span><i class="dot" style="background:#5ec27e"></i>5m Counted (${s.s5m || fund.countedPlays})</span>
         <span><i class="dot" style="background:#7aa2f7;opacity:0.75"></i>Guest (${guestVisits}, ${g.m5 || 0} at 5m+)</span>
       </div>
     </div>

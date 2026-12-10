@@ -300,7 +300,7 @@ function nudgeCount() {
   try {
     const day = new Date().toISOString().slice(0, 10), kept = JSON.parse(localStorage.getItem('grimoire.nudge') ?? 'null');
     localStorage.setItem('grimoire.nudge', JSON.stringify({ day, n: kept?.day === day ? (Number(kept.n) || 0) + 1 : 1 }));
-  } catch { /* nowhere to keep it */ }
+  } catch {}
 }
 function sayNudge(now) {
   if (nudge.done) return;
@@ -316,8 +316,7 @@ function sayNudge(now) {
     nudgeCount();
     const el = nudge.el = document.createElement('div');
     el.id = 'nudge';
-    el.innerHTML = `<b>Free Patch account: 4 more bosses, cloud saves, leaderboards</b><span>${phone ? 'Tap here to sign in' : 'Sign in from the pause menu'}</span>`;
-    el.addEventListener('click', () => { if (!nudge.el) return; account.signIn(null, 'nudge_tap'); });
+    el.innerHTML = '<b>Free Patch account: 4 more bosses, cloud saves, leaderboards</b><span>Sign in from the pause menu</span>';
     document.body.appendChild(el);
     nudge.at = now; nudge.shown = true;
     requestAnimationFrame(() => el.classList.add('on'));
@@ -502,6 +501,7 @@ const barsStack = (() => {
     let up = 0, over = 0;
     for (const id of order) { const el = document.getElementById(id); el.style.top = up > 0 ? `calc(2.6vh + ${up.toFixed(0)}px)` : ''; over = up; up += el.offsetHeight + innerHeight * 0.02; }
     for (const id of ids) { const el = document.getElementById(id); if (el && !order.includes(id)) el.style.top = ''; }
+    document.documentElement.style.setProperty('--bars-h', up > 0 ? `${Math.ceil(up)}px` : '0px');
   };
 })();
 // (the Cleave's other button: a barrage of black cuts, faster and faster, that drive back what they strike)
@@ -2206,7 +2206,7 @@ if (!capture) {
   const home = () => { const u = new URL(location.href); for (const k of ['sandbox', 'mode', 'boss', 'map', 'duel']) u.searchParams.delete(k); return u.toString(); };
   // Out of a game, back to the title. (The sandbox is a different loading of the page: it is left by loading the other.)
   const leave = () => {
-    if (!duel) { location.href = home(); return; }
+    if (!duel) { telemetry.stay(); telemetry.flush(true, true); location.href = home(); return; }
     if (net?.playing || warming) net.leave();
     warming = false; seekSay(null);
     begun = false; paused = false; menuUp = false; sound?.dull(false); document.exitPointerLock?.();
@@ -2239,11 +2239,14 @@ if (!capture) {
       if (act === 'nextboss') {
         const next = nextUp();
         if (!next) return;
-        account.signIn({ mode: 'boss', boss: next, map: PLACE }, 'after_win_next').then(async (ok) => {
+        account.signIn({ mode: 'boss', boss: next, map: PLACE, post: FIGHT }, 'after_win_next').then(async (ok) => {
           if (!ok || account.bossLocked(next)) { menu.draw(); return; }
           account.consumeUnlock();
-          await boards.post(FIGHT, true, () => boardDrawn?.()).catch(() => null);
-          account.saveProgress();
+          account.consumePost();
+          await Promise.race([boards.post(FIGHT, true, () => boardDrawn?.()).catch(() => null), new Promise((r) => setTimeout(r, 2500))]);
+          await account.saveProgressNow(1500);
+          telemetry.stay();
+          telemetry.flush(true, true);
           const u = new URL(location.href);
           u.searchParams.set('sandbox', '1');
           u.searchParams.set('mode', 'boss');
@@ -2257,6 +2260,8 @@ if (!capture) {
         account.signIn({ mode: 'boss', boss: unlockBoss, map: PLACE }, `spell_${unlockBoss}`).then((ok) => {
           if (ok && !account.bossLocked(unlockBoss)) {
             account.consumeUnlock();
+            telemetry.stay();
+            telemetry.flush(true, true);
             const u = new URL(location.href);
             u.searchParams.set('sandbox', '1');
             u.searchParams.set('mode', 'boss');
@@ -2269,8 +2274,8 @@ if (!capture) {
       }
       if (act === 'signin') {
         if (won) {
-          const post = () => boards.post(FIGHT, true, () => boardDrawn?.()).then((r) => { account.saveProgress(); if (won && r.state !== 'none') won = { ...won, state: r.state }; menu.draw(); });
-          if (account.isGuest) account.signIn(null, 'after_win').then((ok) => { if (ok) post(); else menu.draw(); });
+          const post = () => { account.consumePost(); return boards.post(FIGHT, true, () => boardDrawn?.()).then((r) => { account.saveProgress(); if (won && r.state !== 'none') won = { ...won, state: r.state }; menu.draw(); }); };
+          if (account.isGuest) account.signIn({ post: FIGHT }, 'after_win').then((ok) => { if (ok) post(); else menu.draw(); });
           else post();
         } else {
           account.signIn(FIGHT && FIGHT !== 'rival' ? { mode: 'boss', boss: FIGHT, map: PLACE } : null, 'after_loss').then(() => menu.draw());
@@ -2295,7 +2300,7 @@ if (!capture) {
       else if (act === 'quick') net.quick();
       else if (act === 'warmup') { warming = true; seekSay('Looking for a rival'); start(device === 'pad'); }
       else if (act === 'copy') net.invite().then((r) => { copied = r; menu.draw(); });
-      else if (act === 'home') { telemetry.flush(true, true); location.href = home(); }
+      else if (act === 'home') { telemetry.stay(); telemetry.flush(true, true); location.href = home(); }
       else if (act === 'copylink') copyLink(l.link, (u) => { linkCopied = u; menu.draw(); });
       else if (act === 'pick') pickRules(l.rules);
       else if (act === 'vol') { SET.vol = to; SET.sound = to > 0; settle(); menu.draw(); }
@@ -2327,7 +2332,7 @@ if (!capture) {
   const controlsUI = menu ? createControlsUI({ menu, hear: (what) => sound?.cue('menu', { set: SET.menu, what }) }) : null;
   boardDrawn = () => { if (menu?.shown && ['after', 'board'].includes(menu.page)) menu.draw(); };
   if (!testing) {
-    account.ready().then(() => { cleanGuestBar(); book?.refresh?.(); if (menu?.shown) menu.draw(); });
+    account.ready().then(() => { cleanGuestBar(); book?.refresh?.(); const pendingPost = account.consumePost(); if (pendingPost) boards.post(pendingPost, false, () => boardDrawn?.()).catch(() => null); if (menu?.shown) menu.draw(); });
     account.onChange(() => { cleanGuestBar(); book?.refresh?.(); if (menu?.shown) menu.draw(); });
   }
   const syncBinds = () => {
@@ -2589,8 +2594,10 @@ if (!capture) {
 lab.reset = resetMeadow;
 lab.life = life;
 lab.melee = melee;
-lab.nudge = nudge;
-lab.after = (w) => { won = w; fightOver(); };
+if (dev || capture || testing || /^(localhost|127\.0\.0\.1)$/i.test(location.hostname)) {
+  lab.nudge = nudge;
+  lab.after = (w) => { won = w; fightOver(); };
+}
 lab.ready = true;
 // for the measuring tools
 window.__block = { ready: true, timings, set() {} };

@@ -119,6 +119,7 @@ function createNoopTelemetry() {
     frame() {},
     activity() {},
     useRoom() {},
+    stay() {},
     flush() {},
     snapshot: snap,
   };
@@ -182,6 +183,7 @@ function createTelemetry() {
   let fpsSamples = 0;
   let trackedEvents = 0;
   let chosenAt = 0;
+  let staying = false;
   const signInLog = [];
   let errorCount = 0;
   const hearers = new Set();
@@ -321,7 +323,11 @@ function createTelemetry() {
       lastInputAt = performance.now();
     }
   });
-  addEventListener('pagehide', () => flush(true, true, true));
+  addEventListener('pagehide', () => {
+    let signing = false;
+    try { signing = Boolean(localStorage.getItem('grimoire.signin')); } catch {}
+    flush(true, true, !staying && !signing);
+  });
 
   setInterval(() => {
     if (document.visibilityState !== 'visible') return;
@@ -593,6 +599,7 @@ function createTelemetry() {
       if (!sharedRoom && !soloRoom) syncPlayerAndConnect();
       else if (sharedRoom) flush(true, false);
     },
+    stay() { staying = true; },
     flush,
     snapshot() {
       return {

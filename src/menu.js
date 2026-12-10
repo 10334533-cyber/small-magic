@@ -88,8 +88,9 @@ export function createMenu({ root, name, under = '', pages, act, hear = () => {}
     get page() { return page; },
     get shown() { return page !== null; },
     /** Shows a page (its choice is where it was left). */
-    show(to) {
+    show(to, reset = false) {
       clearTimeout(hiding);
+      if (reset) delete kept[to];
       const fresh = page === null, changing = page !== to;
       if (changing) leaving(page);
       page = to;

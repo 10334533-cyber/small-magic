@@ -5,6 +5,7 @@ const FREE_BOSSES = new Set(['mahoraga']);
 const LOCKED_BOSSES = new Set(['lize', 'king', 'briar', 'carmilla']);
 const UNLOCK_KEY = 'grimoire.unlock';
 const PENDING_KEY = 'grimoire.signin';
+const POST_KEY = 'grimoire.post';
 const STREAK_KEY = 'grimoire.streak';
 const SAVE_KEY = 'progress';
 const DAY_BOSSES = ['mahoraga', 'lize', 'king', 'briar', 'carmilla'];
@@ -95,6 +96,7 @@ function createAccount() {
   let checked = Boolean(player);
   let syncedFor = '';
   let saveTimer = 0;
+  let signInSeq = 0;
   const listeners = new Set();
 
   const notify = () => {
@@ -239,36 +241,56 @@ function createAccount() {
       if (typeof fn === 'function') listeners.add(fn);
       return () => listeners.delete(fn);
     },
+    pushCloudSave() {
+      const p = patchNow();
+      if (!p?.saves || !player?.id) return Promise.resolve(null);
+      const loc = readLocalProgress();
+      const tamed = Boolean(loc.mahoraga?.tamed);
+      return p.saves.update(SAVE_KEY, (prev) => ({
+        v: 1,
+        mahoraga: (tamed || prev?.mahoraga?.tamed) ? { tamed: true, ritual: false } : (prev?.mahoraga ?? {}),
+        bests: mergeBests(loc.bests, prev?.bests),
+        bar: Array.isArray(loc.bar) && loc.bar.length ? loc.bar : (prev?.bar ?? null),
+        streak: laterStreak(loc.streak, prev?.streak),
+        updatedAt: Date.now(),
+      })).catch(() => null);
+    },
     saveProgress() {
       const p = patchNow();
       if (!p?.saves || !player?.id) return;
       clearTimeout(saveTimer);
-      saveTimer = setTimeout(() => {
-        const loc = readLocalProgress();
-        const tamed = Boolean(loc.mahoraga?.tamed);
-        p.saves.update(SAVE_KEY, (prev) => ({
-          v: 1,
-          mahoraga: (tamed || prev?.mahoraga?.tamed) ? { tamed: true, ritual: false } : (prev?.mahoraga ?? {}),
-          bests: mergeBests(loc.bests, prev?.bests),
-          bar: Array.isArray(loc.bar) && loc.bar.length ? loc.bar : (prev?.bar ?? null),
-          streak: laterStreak(loc.streak, prev?.streak),
-          updatedAt: Date.now(),
-        })).catch(() => {});
-      }, 1500);
+      saveTimer = setTimeout(() => { api.pushCloudSave(); }, 1500);
+    },
+    async saveProgressNow(timeoutMs = 1500) {
+      clearTimeout(saveTimer);
+      saveTimer = 0;
+      await Promise.race([
+        api.pushCloudSave(),
+        new Promise((r) => setTimeout(r, timeoutMs)),
+      ]);
     },
     async signIn(intent = null, where = 'menu') {
       telemetry.signInClick(where);
       const p = patchNow();
       if (!p) return false;
-      writeJson(PENDING_KEY, { where, at: Date.now() });
-      if (intent && typeof intent === 'object') {
+      const prevPend = readJson(PENDING_KEY, null);
+      if (prevPend?.seq && prevPend.seq <= signInSeq) {
+        try { localStorage.removeItem(PENDING_KEY); } catch {}
+        telemetry.signInResult(String(prevPend.where || 'menu'), false);
+      }
+      const seq = ++signInSeq;
+      writeJson(PENDING_KEY, { where, at: Date.now(), seq });
+      if (intent?.post) {
+        writeJson(POST_KEY, { boss: String(intent.post), at: Date.now() });
+      }
+      if (intent && typeof intent === 'object' && intent.mode) {
         writeJson(UNLOCK_KEY, {
           mode: intent.mode || 'boss',
           boss: intent.boss || '',
           map: intent.map || '',
           at: Date.now(),
         });
-      } else {
+      } else if (!intent) {
         try { localStorage.removeItem(UNLOCK_KEY); } catch {}
       }
       let nextPlayer = null;
@@ -278,6 +300,7 @@ function createAccount() {
           : await p.getPlayer({ signIn: true });
       } catch {
         try { localStorage.removeItem(UNLOCK_KEY); } catch {}
+        try { localStorage.removeItem(POST_KEY); } catch {}
         nextPlayer = null;
       }
       if (nextPlayer?.id) {
@@ -291,12 +314,19 @@ function createAccount() {
       }
       setTimeout(() => {
         const pend = readJson(PENDING_KEY, null);
-        if (!pend || Number(pend.at) > Date.now()) return;
+        if (!pend || pend.seq !== seq) return;
         try { localStorage.removeItem(PENDING_KEY); } catch {}
         telemetry.signInResult(where, Boolean(player?.id));
       }, 2500);
       notify();
       return false;
+    },
+    consumePost() {
+      if (!api.signedIn) return '';
+      const saved = readJson(POST_KEY, null);
+      try { localStorage.removeItem(POST_KEY); } catch {}
+      if (!saved || Date.now() - (Number(saved.at) || 0) > 600000) return '';
+      return String(saved.boss || '');
     },
     consumeUnlock() {
       if (!api.signedIn) return null;
