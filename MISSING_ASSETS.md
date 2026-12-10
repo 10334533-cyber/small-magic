@@ -1,8 +1,9 @@
 # What is not in this repo
 
-**In one line:** three things the published game has are left out because their licences do not let anyone pass them
+**In one line:** four things the published game has are left out because their licences do not let anyone pass them
 on as files: the **wizard** (without him there is no duel, only the sandbox), **Hyperion's moves** (without them the
-boss stands still and never walks or runs, and the build stops) and the **recordings** (without them the first spells
+boss stands still and never walks or runs, and the build stops), **Erebus's body** (without it the second boss wears
+the wizard's) and the **recordings** (without them the first spells
 still sound, more plainly, and what came later is silent). All can be got again, free. Ask the person before any of them.
 
 | | Without it | To get it |
@@ -10,8 +11,10 @@ still sound, more plainly, and what came later is silent). All can be got again,
 | The wizard and his moves (`public/people/`) | No duel, no menu: the page opens as the sandbox and says so at the foot of its first screen | The person signs in to Mixamo and downloads 17 files; then one Blender command. [The wizard](#the-wizard), below |
 | Hyperion's moves: his stand, walk and run (`public/boss/moves/*.fbx`) | The boss stands as he was made, arms out, and never walks or runs; his blows still play. `node build.mjs` stops and names the files | The person signs in to Mixamo and downloads 3 files. [Hyperion's moves](#hyperions-moves), below |
 | 83 recordings (`public/audio/`) | The first spells, footsteps and the meadow are only their part made in code; the Cleave, Gather's, Zenith's and Doom's effects, the Shrine's water, a duel's sounds and the menus' are silent | `node tools/sounds.mjs fetch` (about 1 GB down, 11 MB kept). [The recordings](#the-recordings), below |
+| Erebus's body (`public/people/brute.*`) | The second boss wears the wizard's body, without the nine moves that are only his | The person signs in to Mixamo and downloads 10 files; then one Blender command. [Erebus](#erebus), below |
+| Erebus's 38 recordings (`public/audio/nc*`, `nh*`, `nbburn`, `scare*`) | His chains, his blows, his beam's burn and his scream are silent | By hand for now, from the same mirror: [Erebus](#erebus), below |
 
-Rules for all three: they are **not in this repo** and `.gitignore` keeps them out; **never commit them** to a repo other
+Rules for all of them: they are **not in this repo** and `.gitignore` keeps them out; **never commit them** to a repo other
 people can read, and never upload them anywhere as files of their own; a game you publish **may** contain them.
 
 ## The wizard
@@ -100,17 +103,42 @@ moves were chosen on (`?moves`, `node build.mjs --bench`); the game does not pla
 
 ## Erebus
 
-The second boss (`src/night-boss.js`) is made in code, but two things of his are not in this repo, for the same
-reasons as the wizard and the recordings.
+The second boss (`src/night-boss.js`) is made in code. Two things of his are not in this repo, for the same reasons as
+the wizard and the recordings. His music, his roars (`public/audio/nr*.ogg`) and his pictures are his own and are here.
 
-**His body.** `public/people/brute.glb` and `brute.json`: a heavier figure rigged by Mixamo, packed with the
-wizard's 16 moves as the wizard is (`tools/wizard.py`, for another figure). **Without it** he wears the wizard's
-own body: the fight plays, and he is slighter. `?sandbox&boss=night&body=wizard` shows that on purpose.
+### His body
 
-**His recordings.** In `public/audio`, cut from Sonniss recordings like the rest and kept out with them: his blows
-on you (`nh*.ogg`), his roars (`nr*.ogg`), the Chains (`nc*.ogg`), the burn of his beam (`nbburn.ogg`) and his
-screams in the dark (`scare*.ogg`). `tools/sounds.mjs` does not make them yet. **Without them** those moments are
-silent; nothing else changes. Any recording of the same kind of thing will do under the same name.
+`public/people/brute.glb` and `brute.json`: a heavier figure from Mixamo, **Alien Soldier**, with the wizard's 16
+moves and nine more of Mixamo's that only he plays (his crawl, creep, run, leap, swipe, punch, roar, scream and
+stand). Mixamo's terms are the wizard's: free to use in a game, not to pass on as files.
+
+**Without it** he wears the wizard's own body and the fight plays; he is slighter, and has none of the nine moves that are
+only his. `?sandbox&boss=night&body=wizard` shows that on purpose.
+
+To get it:
+
+1. **Ask the person**, as for the wizard: only they can sign in to Mixamo.
+2. Under Characters choose **Alien Soldier**. Download him as he stands, arms out (FBX, with skin), as
+   `mixamo/raw/Alien Soldier.fbx`. The wizard's 16 moves, already in `mixamo/raw/`, are fitted to him as they are.
+3. Download nine moves, each as FBX at 30 frames a second, under `mixamo/beast/`:
+   - from the **Scary Zombie Pack**, into `mixamo/beast/Scary Zombie Pack/`: `running crawl (in place).fbx`,
+     `zombie crawl (in place).fbx`, `zombie scream.fbx`
+   - from the **Creature Pack**, into `mixamo/beast/Creature Pack/`: `mutant run (in place).fbx`,
+     `mutant jump attack.fbx`, `mutant swiping.fbx`, `mutant punch.fbx`, `mutant roaring.fbx`,
+     `mutant breathing idle.fbx`
+4. Make the game's file (made with Blender 4.2):
+
+   ```
+   blender -b --factory-startup -P tools/brute.py -- mixamo/raw public/people "mixamo/raw/Alien Soldier.fbx" --beast=mixamo/beast
+   ```
+
+### His recordings
+
+38 files in `public/audio`, cut from Sonniss recordings as the rest are and kept out with them: the Chains
+(`nc*.ogg`), his blows on you (`nh*.ogg`), the burn of his beam (`nbburn.ogg`) and his scream in the dark
+(`scare*.ogg`). `node tools/sounds.mjs` does not fetch or cut these yet: each is listed with its recording and the
+part used under [Every recording](#every-recording), at the end, and any recording of the same kind of thing will
+do under the same name. **Without them** those moments are silent and nothing else changes.
 
 ## The recordings
 
@@ -255,3 +283,41 @@ column, and build. Each row says what the sound is for, so that a replacement ca
 | `surge.ogg` | A designed rush of water: the floor of it running out | GDC 2020 | David Dumais Audio - Water Magic 1 | Magic_Spells_CastLong_Water_General05.wav | all of it |
 | `waterhit.ogg` | A designed blow in water, low: the last Cleave across it | GDC 2020 | David Dumais Audio - Water Magic 1 | Magic_Spells_Impact_Water_Low23.wav | all of it |
 | `rocksplash.ogg` | A large rock thrown into a lake: the pieces of the dome coming down into it | GDC 2016 | Mattia Cellotto - Rocks Momentum | Glacial Lake - Large Size Rock Splashes - 5 Meters. Water,Splash,Large,Rock,Impact,Various_06.wav | 3.5 s from 0.15 s in |
+| `ncheavy.ogg` | A heavy chain dragged on wood: the Chains thrown | GDC 2020 | Conor Bradley - Metal Chains | Heavy_Chain-Foley_On_Wood.wav | 0.95 s from 0.25 s in |
+| `ncjingle1.ogg` | A chain jingling: the Chains thrown | GDC 2020 | Conor Bradley - Metal Chains | Jingle_Chain-Sustained_Foley.wav | 0.7 s from 4.62 s in |
+| `ncjingle2.ogg` | The same, another moment | GDC 2020 | Conor Bradley - Metal Chains | Jingle_Chain-Sustained_Foley.wav | 0.65 s from 7.36 s in |
+| `ncrattle.ogg` | A ferry chain rattling, close: the Chains running out | GDC 2017 | Detunized - Chain Ferry | MKH3040_chain rattle close 1.wav | 2.4 s from 11 s in |
+| `ncbite.ogg` | A chain struck on an anvil: a chain biting into him | GDC 2017 | SoundBits - The Blacksmith | Metal_Chain_Hit_10.wav | its first 0.9 s |
+| `nchaul1.ogg` | A chain moved over metal: a haul on the Chains | GDC 2017 | Soundopolis - Heavy Metal! | Chain Movement_On Metal_Variety_Fienup_001.wav | 0.7 s from 8.02 s in |
+| `nchaul2.ogg` | The same, another haul | GDC 2017 | Soundopolis - Heavy Metal! | Chain Movement_On Metal_Variety_Fienup_001.wav | 0.6 s from 1.98 s in |
+| `nchaul3.ogg` | The same, another haul | GDC 2017 | Soundopolis - Heavy Metal! | Chain Movement_On Metal_Variety_Fienup_001.wav | 0.8 s from 3.68 s in |
+| `ncsnap.ogg` | An old chain clinking in a barn: a chain snapping | GDC 2019 | Articulated Sounds - Ghosts Return | METAL CHAIN Old Barn, Manipulation, Clinking 04.wav | 0.87 s from 1.05 s in |
+| `ncfree.ogg` | An axe and chains banged together: he breaks free | GDC 2017 | Soundopolis - Heavy Metal! | Metal Bang_Collins Axe + Chains_MK4_Fienup_002.wav | 1.9 s from 2.48 s in |
+| `nhchop25.ogg` | A designed chop into flesh: his claws on you | GDC 2019 | PMSFX - BLOODBATH | PM_BB_DESIGNED_CINEMATIC_CHOPS_25.wav | 2.4 s from its first sound |
+| `nhbodypunch.ogg` | A punch to the body: his other blows on you | GDC 2017 | Gamemaster Audio -  Punch Sound Pack | punch_general_body_impact_03.wav | 2.4 s from its first sound |
+| `nhhugepunch.ogg` | A huge distorted punch: the weight under every blow of his | GDC 2017 | Gamemaster Audio -  Punch Sound Pack | punch_heavy_huge_distorted_01.wav | 2.4 s from its first sound |
+| `nhbodyslam.ogg` | A body slammed to the floor: his smash | GDC 2018 | The Chris Alan - Hand-to-Hand Combat - Body Hits & Vocal Excursions | Hand-to-Hand Combat - Body Hits - Body Slam Floor 08.wav | 2.4 s from its first sound |
+| `nhbonesnap.ogg` | A sharp snap, as of bone: his smash | GDC 2020 | Submerged Tapes - Polystyrene Destruction | PD39,Polystyrene,Snap,Bone,Break,Gore,Quick,Fast,Sharp.wav | 2.4 s from its first sound |
+| `nhchop19.ogg` | A designed chop: a blow to try in place of the torn one (`&hit=`) | GDC 2019 | PMSFX - BLOODBATH | PM_BB_DESIGNED_CINEMATIC_CHOPS_19.wav | 2.4 s from its first sound |
+| `nhcleanstab.ogg` | A clean stab: a blow to try in place of the torn one (`&hit=`) | GDC 2019 | PMSFX - BLOODBATH | PM_BB_CLEAN_STABS_20.wav | 2.4 s from its first sound |
+| `nhrip.ogg` | A crunch and a rip: a blow to try in place of the torn one (`&hit=`) | GDC 2016 | SoundBits -  Just Gore | Add On / Crunch_Rip_024.wav | 2.4 s from its first sound |
+| `nhstabpunch.ogg` | A stab and a punch: a blow to try in place of the torn one (`&hit=`) | GDC 2016 | SoundBits -  Just Gore | Add On / Stab_Punch_Hit_136.wav | 2.4 s from its first sound |
+| `nhshovel.ogg` | A shovel swung into flesh: a blow to try in place of the torn one (`&hit=`) | GDC 2018 | SoundMorph - Gore | GORE - WEAP - Shovel_Whoosh_Impact_Gore_1.wav | 2.4 s from its first sound |
+| `nhdisembowel.ogg` | A tearing open: a blow to try in place of the torn one (`&hit=`) | GDC 2018 | SoundMorph - Gore | GORE - WEAP - Disembowel_Gore_5.wav | 2.4 s from its first sound |
+| `nhheadexplode.ogg` | A wet burst: a blow to try in place of the torn one (`&hit=`) | GDC 2018 | SoundMorph - Gore | GORE - Head_Explode_6.wav | 2.4 s from its first sound |
+| `nhbonecrack.ogg` | Bones crushed and broken: a blow to try in place of the torn one (`&hit=`) | GDC 2018 | Articulated Sounds - Bones & Blood - Gore Elements | GORE Crack bones crush and break with tension.wav | 2.4 s from its first sound |
+| `nhdagger.ogg` | A dagger into flesh: a blow to try in place of the torn one (`&hit=`) | GDC 2018 | Articulated Sounds - Bones & Blood - Gore Elements | GORE Impact stab dagger in bodyparts flesh.wav | 2.4 s from its first sound |
+| `nhhorrorstab.ogg` | A designed stab: a blow to try in place of the torn one (`&hit=`) | GDC 2016 | Game Audio Factory - GAFSFX01 - Dark Materials | GAF SFX01 - HORROR - DESIGNED - stab_medium_10.wav | 2.4 s from its first sound |
+| `nhdeeppunch.ogg` | A deep punch: a blow to try in place of the torn one (`&hit=`) | GDC 2018 | The Chris Alan - Hand-to-Hand Combat - Body Hits & Vocal Excursions | Hand-to-Hand Combat - Body Hits - Deep Punch 02.wav | 2.4 s from its first sound |
+| `nhdistimpact.ogg` | A distorted impact: a blow to try in place of the torn one (`&hit=`) | GDC 2016 | MatiasMacSD - MENTAL STRAIN | Impact_Distortion_010.wav | 2.4 s from its first sound |
+| `nhdistboom.ogg` | A distorted boom: a blow to try in place of the torn one (`&hit=`) | GDC 2016 | Bottle Rocket Fx - Impact Collection | Impact_Boom_Distorted_02.wav | 2.4 s from its first sound |
+| `nhscrewdriver.ogg` | A stab with a screwdriver: a blow to try in place of the torn one (`&hit=`) | GDC 2020 | DsoundE - House of Horrors - Complete Pack | Body flesh stabbed with a screwdriver.wav | 2.4 s from its first sound |
+| `nbburn.ogg` | A force field's hum, deep: the burn of his beam | GDC 2017 | SoundMorph - ENERGY | Energy - force_field_5_loop.wav | its first 9.5 s |
+| `scare1.ogg` | A monster's attack cry: his scream in the dark | GDC 2017 | MatiasMacSD - CREATURES ZONE | Creature_Monster_Attack_09.wav | the scream, levelled |
+| `scare2.ogg` | A monster's roar: a scream to try in its place (`&scream=`) | GDC 2016 | SoundBits -  Screams & Shouts 2 - Monsters | Monster_Roar_Growl_164.wav | the scream, levelled |
+| `scare3.ogg` | A monster's death cry: a scream to try in its place (`&scream=`) | GDC 2016 | SoundBits -  Screams & Shouts 2 - Monsters | Monster_Pain_Death_121.wav | the scream, levelled |
+| `scare4.ogg` | A monster's cry: a scream to try in its place (`&scream=`) | GDC 2015 | Membrans - Monster Pack 01 | Monster 20.wav | the scream, levelled |
+| `scare5.ogg` | A woman's scream: a scream to try in its place (`&scream=`) | GDC 2016 | SoundBits -  Screams & Shouts 2 - Humans | Female_Scream_005.wav | the scream, levelled |
+| `scare6.ogg` | A monster's rage: a scream to try in its place (`&scream=`) | GDC 2015 | Coll Anderson - Monster Zombie Vocal | EFX SD Rage Monster 13 B.wav | the scream, levelled |
+| `scare7.ogg` | A monster's cry of pain: a scream to try in its place (`&scream=`) | GDC 2017 | MatiasMacSD - CREATURES ZONE | Creature_Monster_Pain_01.wav | the scream, levelled |
+| `scare8.ogg` | A troll's cry of pain: a scream to try in its place (`&scream=`) | GDC 2017 | Gamemaster Audio - Troll Monster Vocalizations | troll_monster_hurt_pain_01.wav | the scream, levelled |

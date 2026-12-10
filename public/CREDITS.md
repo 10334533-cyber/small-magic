@@ -35,6 +35,11 @@ Code MIT. The world and everything in it is made in code by Patch.
 - Erebus's music (`music/erebus-ash.ogg`): made for this game by blendi with a music model (Suno) from Patch's
   direction.
 - Erebus's card (`ui/boss-night.webp`): painted with an image model from a frame of the game, as Hyperion's was.
+- Erebus's roars (`audio/nrhunt1.ogg`, `nrhunt2.ogg`, `nrgrow.ogg`, `nrmid.ogg`, `nrdeath.ogg`): cut from three sounds made for this
+  game by blendi with a sound model (Suno).
+- Erebus's eyes, the faces and mist of his sky and his brush strokes (`boss/night/`), and the medallions of the Chains,
+  Earth's dragons and the great shield (`ui/chains.webp`, `ui/dragons.webp`, `ui/shield.webp`): painted with an image model
+  (Nano Banana 3) from Patch's direction and the game's own frames and medallions.
 - What the two wizards say in Doom (`voice/`): made for this game with a voice model (ElevenLabs v3, voices from its
   library, none copied from anyone) from Patch's direction. The other wizard's screams are such takes laid over
   Sonniss recordings (see Sound, below), and are not in this game's repo.
