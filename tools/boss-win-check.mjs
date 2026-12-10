@@ -37,10 +37,18 @@ try {
   let s = await state();
   check('R as he falls leaves the win', s.wonIn > 0 && s.boss <= 0, JSON.stringify(s));
   let tookAt = -1, badgeSeen = '', askAt = -1;
-  for (let t = 2.2; t < 16; t += 0.5) {
+  for (let t = 2.2; t < 18; t += 0.5) {
     await sleep(500); s = await state();
     if (s.took && tookAt < 0) { tookAt = t; await p.screenshot({ path: resolve(out, '1-time.png') }); }
-    if (s.badge && !badgeSeen) { badgeSeen = s.badge; await p.screenshot({ path: resolve(out, '2-badge.png') }); }
+    if (s.badge && !badgeSeen) {
+      badgeSeen = s.badge; await sleep(1000); await p.screenshot({ path: resolve(out, '2-badge.png') });
+      // (a click skips it, and casts nothing)
+      const cast = await p.evaluate(() => window.lab.spells?.casts ?? null);
+      await p.mouse.click(640, 360); await sleep(400);
+      const after = await p.evaluate(() => ({ up: Boolean(document.querySelector('#badge-won')), cast: window.lab.spells?.casts ?? null }));
+      check('a click skips the badge', !after.up, JSON.stringify(after));
+      t += 1.4;
+    }
     if (s.again && askAt < 0) askAt = t;
     if (tookAt > 0 && askAt > 0 && badgeSeen) break;
   }

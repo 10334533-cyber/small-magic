@@ -200,6 +200,7 @@ const WON_CSS = `
   #badge-won .fresh em::before { content: ''; position: absolute; left: 0; top: 50%; width: calc(var(--u) * 1.1); height: calc(var(--u) * 1.1); margin-top: calc(var(--u) * -.7); transform: rotate(45deg); background: #ffe2a0; box-shadow: 0 0 11px 3px rgba(255,200,110,.8); }
   @keyframes bw-fade { from { opacity: 0; } }
   @keyframes bw-out { to { opacity: 0; } }
+  #badge-won.skip { animation: bw-out .25s ease both; }
   @keyframes bw-medal { from { opacity: 0; scale: .92; } 58% { opacity: 1; } }
   @keyframes bw-rise { from { opacity: 0; translate: 0 calc(var(--u) * 2.2); } }
   @keyframes bw-breathe { 50% { opacity: .55; } }
@@ -226,5 +227,20 @@ function next() {
     ? `${medal(b)}<div class="name">${b.name}</div><div class="why">${b.rule.replace(/\.$/, '')} &middot; ${dayOf(b.won)}</div>`
     : `<div class="row">${now.map((x) => `<figure>${medal(x)}<figcaption>${x.name}</figcaption></figure>`).join('')}</div><div class="name">${WORDS[now.length]} badges</div>`}<div class="fresh"><em>New on your stats</em></div>`;
   document.body.appendChild(el);
-  setTimeout(() => { el.remove(); next(); }, 7100);
+  // (a click, Space or Enter skips it, once it has been up a moment, so a click from the fight still going does not;
+  // the click is the moment's alone and casts nothing)
+  const at = performance.now();
+  const end = (fast) => {
+    clearTimeout(timer); removeEventListener('mousedown', skip, true); removeEventListener('keydown', skip, true);
+    if (fast) { el.classList.add('skip'); setTimeout(() => { el.remove(); next(); }, 250); } else { el.remove(); next(); }
+  };
+  const skip = (e) => {
+    if (e.type === 'keydown' && !['Space', 'Enter', 'NumpadEnter'].includes(e.code)) return;
+    if (performance.now() - at < SKIP_AFTER) return;
+    e.preventDefault(); e.stopPropagation(); end(true);
+  };
+  addEventListener('mousedown', skip, true); addEventListener('keydown', skip, true);
+  const timer = setTimeout(() => end(false), 7100);
 }
+/** How long a badge's moment is up before a click or a key skips it (ms). */
+const SKIP_AFTER = 700;
