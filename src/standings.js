@@ -19,8 +19,8 @@ import { MEDAL_CSS, medal, emblem, rankOf, crownsOf, crownCounts, standingOf, pr
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const n = (v) => Math.round(v ?? 0).toLocaleString('en');
-/** A time as the boss's clock shows it, to a tenth. */
-export const timeOf = (t) => `${Math.floor(t / 60)}:${(t % 60).toFixed(1).padStart(4, '0')}`;
+/** A time as the boss's clock shows it, to a tenth: seconds alone under a minute (8.5s), else minutes too (1:02.3). */
+export const timeOf = (t) => (t < 60 ? `${t.toFixed(1)}s` : `${Math.floor(t / 60)}:${(t % 60).toFixed(1).padStart(4, '0')}`);
 
 /** The duel's spells as the Stats page shows them: their key in the stats, their name, medallion and colour. */
 const SPELLS = [
@@ -148,7 +148,7 @@ const CSS = `
  */
 export function createStandings({ root, boss, levels, level, back, go = () => {}, hear = () => {} }) {
   const el = document.createElement('div'); el.id = 'standings';
-  el.innerHTML = `<style>${CSS}</style><div class="head">Stats</div><div class="rowc tabs"></div><div class="opts"></div><div class="view"></div>`;
+  el.innerHTML = `<style>${CSS}</style><div class="head">Profile</div><div class="rowc tabs"></div><div class="opts"></div><div class="view"></div>`;
   root.appendChild(el);
   const $ = (s) => el.querySelector(s);
   const TABS = [['you', 'You'], ['badges', 'Badges'], ['rating', 'Ranked'], ['wins', 'Wins'], ['boss', boss]];
@@ -234,7 +234,7 @@ export function createStandings({ root, boss, levels, level, back, go = () => {}
       <div class="hero in"><div class="big rating"><b data-count="${v.rating ?? ''}">${v.rating != null ? n(v.rating) : '-'}</b><small>Rating</small></div>${data.mine?.rank ? `<div class="big rank"><b>#${data.mine.rank}</b><small>Ranked</small></div>` : ''}${earned.length ? `<div class="big won"><div class="row">${earned.slice(0, 5).map((b) => medal(b)).join('')}</div><small>Badges &middot; ${earned.length} of ${data.mine.standing.total}</small></div>` : ''}</div>
       <div class="record">${tile(n(v.wins), 'Wins', 1)}${tile(n(v.matches), 'Matches', 2)}${tile(won, 'Won', 3)}${tile(n(v.kills), 'Kills', 4)}${tile(n(v.damage), 'Damage', 5)}</div>
       <div class="halves">
-        <section class="in" style="--i:6"><h3>${esc(boss)}</h3>${levels.map(([l, name]) => { const t = v[`boss-${l}`], r = data.mine?.bests?.[l]?.rank; return `<div class="best${t == null ? ' none' : ''}"><span>${esc(name)}</span><b>${t != null ? timeOf(t) : '-:--.-'}</b><i>${r ? `#${r}` : ''}</i></div>`; }).join('')}</section>
+        <section class="in" style="--i:6"><h3>${esc(boss)}</h3>${levels.map(([l, name]) => { const b = data.mine?.bests?.[l], t = v[`boss-${l}`] ?? b?.value, r = b?.rank; return `<div class="best${t == null ? ' none' : ''}"><span>${esc(name)}</span><b>${t != null ? timeOf(t) : '&mdash;'}</b><i>${r ? `#${r}` : ''}</i></div>`; }).join('')}</section>
         <section class="in" style="--i:7"><h3>Spells</h3>${SPELLS.map((s) => { const thrown = v[`${s.k}-thrown`] ?? 0, hits = Math.min(thrown, v[`${s.k}-hits`] ?? 0), acc = thrown > 0 ? hits / thrown : 0; return `<div class="spell" style="--c:${s.c}"><img src="ui/${s.art}.webp" alt=""><span>${s.name}</span><div><div class="acc"><i style="width:0" data-w="${(100 * acc).toFixed(1)}%"></i></div><div class="of"><span>${thrown > 0 ? `${Math.round(100 * acc)}%` : '-'}</span><span>${n(hits)} / ${n(thrown)}</span></div></div><div class="dmg">${n(v[`${s.k}-damage`])}<small>Damage</small></div></div>`; }).join('')}</section>
       </div></div>`;
     // (the bars run out to their measure, and the rating counts up to itself)

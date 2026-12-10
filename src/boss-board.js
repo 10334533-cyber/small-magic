@@ -5,7 +5,7 @@
 //
 // Each board is read from Patch when it is first shown, and again when the page is shown after a time was kept.
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
-const timeOf = (t) => `${Math.floor(t / 60)}:${(t % 60).toFixed(1).padStart(4, '0')}`;
+import { timeOf } from './standings.js';
 export const WHEN = [['day', 'Today'], ['week', 'This week'], ['all', 'All time']];
 const keyOf = (level, when) => `boss-${level}${when === 'all' ? '' : `-${when}`}`;
 

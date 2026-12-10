@@ -66,6 +66,7 @@ import { createVermilion } from './vermilion.js';
 import { createNet } from './net.js';
 import { createMenu } from './menu.js';
 import { createBossSelect } from './boss-select.js';
+import { createMeButton } from './me-button.js';
 import { createStandings, timeOf, rankMoved } from './standings.js';
 import { emblem } from './badges.js';
 import { track, topOf, secs } from './events.js';
@@ -702,7 +703,6 @@ function keepTime(l, t) {
 /** Told when a time has been kept by Patch (with how long until its end has had its say), so the Stats page reads again. */
 let onTimeKept = null;
 let fought = 0, wonIn = -1, wonSay = '', wonAsk = '<span class="pb pill">R</span><span>Fight again</span><i></i><span class="pb pill">Esc</span><span>Leave</span>';
-const clockOf = (t) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
 /** The meadow is asked for again: over a beaten boss, that is the fight again, once it is offered (so a key still held from the fight does not take the win's time away); while he stands it is not to be had (but with ?dev). */
 function askReset() { if (bossHud && bossHud.boss <= 0) { if (fell.going < 0 && (titanFight?.ending ?? Infinity) > WON.ask) fell.going = 0; } else if (!bossHud || dev) resetMeadow(); }
 // A boss fight, for the game's numbers (events.js): said as it begins, and once as it ends, with what it came to. It
@@ -969,7 +969,7 @@ function tick(dt) {
       const fair = !q.has('life') && !bossHud.practice, better = !(best > 0) || wonIn < best;
       if (fair && better) try { localStorage.setItem(keptAt(level), wonIn.toFixed(1)); } catch { /* nowhere to keep it */ }
       if (fair) keepTime(level, wonIn);
-      wonSay = clockOf(wonIn) + (best > 0 ? `<small>${better ? 'New best' : `Best ${clockOf(best)}`}</small>` : '');
+      wonSay = timeOf(wonIn) + (best > 0 ? `<small>${better ? 'New best' : `Best ${timeOf(best)}`}</small>` : '');
     }
   }
   const wonT = bossHud && bossHud.boss <= 0 && fell.going < 0 ? titanFight?.ending ?? -1 : -1;
@@ -1595,7 +1595,6 @@ if (!capture) {
         { do: 'friend', text: 'Play a friend', off: !online },
         { do: 'quick', text: 'Quick match', off: !online },
         { do: 'practise', text: 'Practise' },
-        { do: 'stats', text: 'Stats', off: !online },
         dev && { do: 'rules', text: 'Rules', value: duel.sets[rulesKey].name },
         { do: 'controls', text: 'Controls' },
         { do: 'settings', text: 'Settings' },
@@ -1735,6 +1734,14 @@ if (!capture) {
     else { track('mode_chosen', { mode: 'quick' }); if (net) net.quick(); else location.search = ''; }
   };
   if (menu) standings = createStandings({ root: lobby, go: goFrom, boss: BOSS.name, levels: [['easy', 'Easy'], ['normal', 'Normal'], ['hard', 'Hard']], level, back: () => page('main'), hear: (what) => sound?.cue('menu', { set: SET.menu, what: what === 'choose' ? 'start' : what }) });
+  // (you, at the top right of the title, in place of a Stats line in its list: your profile, a click away)
+  if (menu) {
+    const me = createMeButton({ root: lobby, open: () => page('stats') });
+    const show = menu.show.bind(menu), hide = menu.hide.bind(menu);
+    menu.show = (to) => { show(to); me.shown = to === 'main' && !begun; };
+    menu.hide = () => { hide(); me.shown = false; };
+    lab.me = me;
+  }
   lab.standings = standings; onTimeKept = (wait) => standings?.check(wait); standings?.prime();
   showDevice();
   // (what the menu shows follows what is going on with the other player)

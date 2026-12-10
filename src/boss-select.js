@@ -58,7 +58,7 @@ const CSS = `
   #bosses.boarded .row { gap: 6vw; align-items: flex-start; }
   #bosses.boarded .best { display: none; }
   #bosses.boarded .levels { margin: 0 0 2.2vh; gap: 3.2vh; }
-  #bosses.boarded .side .head { display: none; }`;
+  #bosses.boarded .side .head { margin: 0 0 2.4vh; text-indent: 0; text-align: left; }`;
 
 /**
  * `root`: the title's menu (the page is laid in it). `bosses`: [{ id, name, kicker, art, win, sun, plate }] and, for
@@ -81,7 +81,8 @@ export function createBossSelect({ root, bosses: all, fight, back, hear = () => 
   root.appendChild(el);
   const board = withBoard ? createBossBoard({ level: () => levels[lv]?.[0], kept, hear }) : null;
   // (the levels stand at the head of the board, over what it says of them)
-  if (board) { el.querySelector('.row').appendChild(board.el); board.el.prepend(el.querySelector('.levels')); }
+  // (the page's name too: one column beside his card, nothing over the middle)
+  if (board) { el.querySelector('.row').appendChild(board.el); board.el.prepend(el.querySelector('.head'), el.querySelector('.levels')); }
   const lvs = [...el.querySelectorAll('.lv')];
   const cards = [...el.querySelectorAll('.card')].map((card, i) => ({ b: bosses[i], card, tilt: card.querySelector('.tilt'), img: card.querySelector('img.art'), hot: card.querySelector('.hot'), sun: card.querySelector('.sun'), embers: card.querySelector('.embers'), shine: card.querySelector('.shine'), best: card.querySelector('.best'), rx: 0, ry: 0, tx: 0, ty: 0, motes: [] }));
   let at = Math.max(0, bosses.findIndex((b) => !b.sealed)), lv = Math.max(0, levels.findIndex(([id]) => id === level)), shown = false, going = false, raf = 0, last = 0, clock = 0;
