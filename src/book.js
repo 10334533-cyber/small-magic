@@ -131,7 +131,7 @@ function penned(atlas, S = 2) {
  * opening, of every move ('move'), choice ('choose') and going back ('back'); `tie(slot, i)`: asked to put spell
  * `i` on a key (`slot`, as the bar counts them), and to tell the book of it by `set`.
  */
-export function createBook({ box: root, spells, bar: bar0, keys = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '0', '-', '='], per: asked = PER, runes: atlas = null, art = 'ui/', pictures = 'book/', heard = () => {}, tie = () => {} }) {
+export function createBook({ box: root, spells, bar: bar0, keys = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '0', '-', '='], per: asked = PER, runes: atlas = null, art = 'ui/', pictures = 'book/', heard = () => {}, tie = () => {}, locked = () => false, onLocked = () => {} }) {
   if (!root || !spells?.length) return null;
   let bar = [...(bar0 ?? spells.slice(0, 10).map((_, i) => i))];
   const per = asked >= 1 ? Math.floor(asked) : PER, n = spells.length, leaves = Math.ceil(n / per);
@@ -262,11 +262,12 @@ export function createBook({ box: root, spells, bar: bar0, keys = ['1', '2', '3'
     put(count, (leaf === 0 ? 53.4 : 61) - cw, 2.6, { rot: -2 });
     if (leaf === 0) { doodle(L, 'cat', 54.6, -2.2, 7.6, 5); const e = scrawl(L, 'the cat ate one.', 0, 5.9, { size: 1.75, rot: 2, c: 'red' }), w = where(e, L).w; e.style.left = `calc(var(--u) * ${(51.6 - w).toFixed(2)})`; arrow(Ls, 52.2, 6.6, 55.2, 4.9, { c: RED, bend: -0.2 }); }
     for (let k = 0; k < per && leaf * per + k < n; k++) {
-      const i = leaf * per + k, s = spells[i], x = FROM + (k % ACROSS) * STEP + jit(0.4), y = 12.2 + Math.floor(k / ACROSS) * 14.3 + jit(0.4), key = keyOf(i), e = put(el('div', 'ent', L), x, y, { rot: jit(2.4) });
-      const m = medallion(s, i, art, key); e.appendChild(m); el('div', 'nm', e, s.name);
+      const i = leaf * per + k, s = spells[i], shut = Boolean(locked(i)), x = FROM + (k % ACROSS) * STEP + jit(0.4), y = 12.2 + Math.floor(k / ACROSS) * 14.3 + jit(0.4), key = keyOf(i), e = put(el('div', 'ent', L), x, y, { rot: jit(2.4) });
+      const m = medallion(s, i, art, key); if (shut) { m.style.opacity = '0.46'; m.style.filter = 'grayscale(0.65)'; } e.appendChild(m); el('div', 'nm', e, s.name);
       entries.set(i, { el: e, med: m, x, y });
       // (what he has put beside it in the list: a word, a mark)
       const by = NOTES[s.key]?.by;
+      if (shut) scrawl(L, 'sign in', x + 8, y - 2.9, { size: 1.5, rot: -6, c: 'red' });
       // (with an arrow: it is written above, between this spell and its neighbour, and points down at it)
       if (by?.arrow) { const left = x > 6, e = scrawl(L, by.say, left ? x - 5 : x + 7.5, y - 3.6, { size: 1.7, rot: left ? -3 : 3, c: by.ink ?? '' }), b = where(e, L); arrow(Ls, left ? b.x + b.w * 0.5 : b.x + b.w * 0.3, b.y + b.h + 0.1, x + (left ? 1.6 : 10.6), y + 2.6, { c: by.ink === 'blue' ? BLUE : by.ink === 'red' ? RED : INK2, bend: left ? 0.25 : -0.25 }); }
       else if (by?.say) scrawl(L, by.say, x + (by.big ? 10.6 : 8), y - (by.big ? 0 : 2.9), { size: by.big ? 3.3 : 1.5, rot: by.big ? 9 : -6, c: by.ink ?? '' });
@@ -315,13 +316,14 @@ export function createBook({ box: root, spells, bar: bar0, keys = ['1', '2', '3'
     for (const t of s.does ?? steps((typeof s.cast === 'string' ? s.cast : s.cast?.[device] ?? s.cast?.keys) ?? '')) el('div', '', how).innerHTML = `&mdash; <b>${t}</b>`;
     if (s.wait) el('div', 'wait', how).innerHTML = `&mdash; ${s.wait}`;
     if (N.then) el('div', 'red', how).innerHTML = `&mdash; ${N.then}`;
+    if (locked(i)) el('div', 'red', how).innerHTML = '&mdash; sign in free to unlock';
     top += where(how, R).h;
     if (long) { top = Math.max(top + 1.2, 36.6); put(says, 0.4, top, { w: 59 }); top += where(says, R).h; }
     if (N.pet) { doodle(R, N.pet[0], 26.2, 21.4, 9, 10); scrawl(R, N.pet[1], 26.4, 30.4, { size: 1.6, rot: -3, w: 11.5 }); arrow(svg, 26.2, 30.6, 21.4, 36.2); }
     // its own circle: a wash of its colour, the circle in ink (written afresh), its medallion at the heart, and what a hand would rule round it
     const cx = 48.65, cy = 21.05, c = put(el('div', 'circle', R), 37.4, 9.8, { w: 22.5 }), r = 13.3, faint = { c: INK2, w: 0.1, o: 0.55 };
     c.style.setProperty('--c', s.colour); el('div', 'wash', c); if (gl) c.appendChild(canvas);
-    const m = medallion(s, i, art, null); m.classList.add('on'); c.appendChild(m);
+    const m = medallion(s, i, art, null); if (locked(i)) { m.style.opacity = '0.55'; m.style.filter = 'grayscale(0.5)'; } m.classList.add('on'); c.appendChild(m);
     stroke(svg, line(cx - r * 1.16, cy, cx + r * 1.16, cy, 8, 0.06), faint); stroke(svg, line(cx, cy - r * 1.14, cx, cy + r * 1.14, 8, 0.06), faint);
     stroke(svg, line(cx - r, cy - r, cx + r, cy - r, 6, 0.07) + line(cx + r, cy - r, cx + r, cy + r, 6, 0.07) + line(cx + r, cy + r, cx - r, cy + r, 6, 0.07) + line(cx - r, cy + r, cx - r, cy - r, 6, 0.07), { ...faint, o: 0.4 });
     for (const [sx, sy] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) stroke(svg, through(Array.from({ length: 7 }, (_, k) => { const a = Math.atan2(sy, sx) + (k / 6 - 0.5) * 0.5; return [cx + Math.cos(a) * r * 1.33, cy + Math.sin(a) * r * 1.33]; })), faint);
@@ -331,7 +333,7 @@ export function createBook({ box: root, spells, bar: bar0, keys = ['1', '2', '3'
     // his drawing of what it does (one he has not drawn yet has a word instead)
     const down = Math.max(32.4, top + 1.2);
     if (s.key === 'mahoraga') scrawl(R, 'Watch the wheel. Change your attack when it turns.', 5, down + 2, { size: 2.2, rot: -3, w: 32 });
-    if (s.key === 'king') scrawl(R, 'Watch where the seals point. Never stand still. Jump his ring.', 5, down + 2, { size: 2.2, rot: -3, w: 32 });
+    else if (s.key === 'king') scrawl(R, 'Watch where the seals point. Never stand still. Jump his ring.', 5, down + 2, { size: 2.2, rot: -3, w: 32 });
     else if (s.key === 'briar') scrawl(R, 'Do not let it take hold of you. Strike him while he has you. Never stand before the club.', 5, down + 2, { size: 2.2, rot: -3, w: 32 });
     else if (s.key === 'carmilla') scrawl(R, 'Her blood glows before it strikes: keep moving. Among the dancers, the one with red eyes is her. Strike her when she bows, or when she lands. Nothing hurts her inside her sphere of blood.', 5, down + 2, { size: 2.2, rot: -3, w: 32 });
     else if (s.key === 'limitless') scrawl(R, 'Pull them in with Blue. Blow them away with Red. Do both at once if you dare.', 5, down + 2, { size: 2.2, rot: -3, w: 32 });
@@ -579,6 +581,7 @@ export function createBook({ box: root, spells, bar: bar0, keys = ['1', '2', '3'
       if (!shown) return -1;
       if (wheelOn) { if (!asking) return -1; armed = false; if (pick >= 0) return chosen(); refused(); return -1; }
       if (over?.by) { turn(over.by); return -1; }
+      if (spells[at] && locked(at)) { close(false); onLocked(at); return -1; }
       if (spells[at] && !bar.includes(at)) { ask(at, true); return -1; }
       return close(true);
     },
@@ -587,7 +590,8 @@ export function createBook({ box: root, spells, bar: bar0, keys = ['1', '2', '3'
     /** A number key, with the book up: the spell the wheel of keys is round is tied to that key, as if it were chosen there; with no wheel up, the spell pointed at is, and the book stays. Gives back a spell taken up by it, or -1. */
     key(n) {
       if (!shown || !(n >= 0 && n < bar.length)) return -1;
-      if (wheelOn) { pick = n; return chosen(); }
+      if (wheelOn) { if (locked(wi)) { wheelOff(); close(false); onLocked(wi); return -1; } pick = n; return chosen(); }
+      if (spells[at] && locked(at)) { close(false); onLocked(at); return -1; }
       if (spells[at] && bar[n] !== at) tie(n, at);
       return -1;
     },
@@ -614,8 +618,8 @@ export function createBook({ box: root, spells, bar: bar0, keys = ['1', '2', '3'
       }
       if (by) { const was = leaf; turn(by); if (leaf !== was) focus(Math.min(n - 1, leaf * per + (spells[at] ? at % per : 0)), false); }
       if (nav) hop(nav.x, nav.y);
-      if (ok) { if (!spells[at]) return -1; if (!bar.includes(at)) { keyOn(at, true); return -1; } return close(true); }
-      if (alt && spells[at]) keyOn(at, false);
+      if (ok) { if (!spells[at]) return -1; if (locked(at)) { close(false); onLocked(at); return -1; } if (!bar.includes(at)) { keyOn(at, true); return -1; } return close(true); }
+      if (alt && spells[at]) { if (locked(at)) { close(false); onLocked(at); return -1; } keyOn(at, false); }
       else if (back) close(false);
       return -1;
     },
@@ -646,6 +650,12 @@ export function createBook({ box: root, spells, bar: bar0, keys = ['1', '2', '3'
       if (ribbon) { const r = hung.find((h) => h.i === i)?.med.getBoundingClientRect(); if (r) { px = r.left + r.width * 0.56; py = r.top + r.height * 0.56; place(); } }
       over = under(); heard('choose');
     },
+    refresh() {
+      hang(); keyed();
+      if (!shown) return;
+      const i = at; list(); at = -1; to(i, false); measure();
+      over = under();
+    },
     /** The way on or back in his list that the point of light is on now: 1, -1, or 0 if it is on neither. */
     get leafward() { return shown && !wheelOn && over?.by ? over.by : 0; },
     /** The spell the point of light is on now, where the wheel of keys would come up: -1 if it is on none, or the wheel is up already. */
@@ -663,7 +673,7 @@ export function createBook({ box: root, spells, bar: bar0, keys = ['1', '2', '3'
       wheelWas = down;
       if (!shown) return -1;
       if (wheelOn && asking) return struck && pick >= 0 ? chosen() : -1;
-      if (struck && !wheelOn && over?.i !== undefined) wheelUp(over.i, over.cx, over.cy);
+      if (struck && !wheelOn && over?.i !== undefined) { if (locked(over.i)) { close(false); onLocked(over.i); return -1; } wheelUp(over.i, over.cx, over.cy); }
       else if (let_ && wheelOn) { if (pick >= 0) chosen(); else refused(); }
       return -1;
     },
@@ -682,6 +692,7 @@ export function createBook({ box: root, spells, bar: bar0, keys = ['1', '2', '3'
       if (down) heldFor += dt;
       // (let go: what is pointed at is taken; unless Tab was only tapped, and then the book stays to be read)
       else if (byKey && heldFor < TAP && !moved) { sticky = true; tip.innerHTML = tips.stay; }
+      else if (spells[at] && locked(at)) { close(false); onLocked(at); }
       // (and one that is not carried has no key to be taken up by: the wheel of keys comes up, and asks which)
       else if (spells[at] && !bar.includes(at)) ask(at);
       else took = close(true);

@@ -83,6 +83,8 @@ import { CITY, PLACE, VALE, goTo } from './place.js';
 import { COFFEE, CREDITS, NAME, coffeePage, copyLink, followPage } from './about.js';
 import { createBoards, boardPage, wonText as wonSaid } from './boards.js';
 import { createPerf } from './perf.js';
+import { telemetry } from './telemetry.js';
+import { account } from './account.js';
 import release from '../patch.json';
 
 const q = new URLSearchParams(location.search);
@@ -115,6 +117,7 @@ let duelling = !q.has('sandbox') && !q.has('nowizard');
 const lacking = [];
 const lack = (text) => { lacking.push(text); const note = document.getElementById('note'); if (note) { note.textContent = lacking.join(' · '); note.hidden = false; } };
 if (q.has('shot')) document.body.classList.add('shot');
+if (!capture && !testing) telemetry.stage('loading', { mode: MODE, boss: BOSS || '', map: PLACE, phone, grade: grade.name, lang: document.documentElement.lang || 'en' });
 const timings = {};
 let mark = performance.now();
 const lap = (name) => { const now = performance.now(); timings[name] = Math.round(now - mark); mark = now; };
@@ -132,7 +135,7 @@ const say = (text) => { told = Math.min(0.95, told + 0.1); if (loading) loading.
 const turn = () => new Promise((resolve) => setTimeout(resolve, 0));
 // If making the game fails, they are told so, and are not left looking at a circle that will never close.
 let ready = false;
-const failed = (e) => { if (ready || !loading?.isConnected) return; loading.textContent = 'Could not start: reload the page'; loading.classList.add('failed'); console.error('loading failed:', e?.reason ?? e?.error ?? e?.message ?? e); };
+const failed = (e) => { telemetry.loadFailed('error'); if (ready || !loading?.isConnected) return; loading.textContent = 'Could not start: reload the page'; loading.classList.add('failed'); console.error('loading failed:', e?.reason ?? e?.error ?? e?.message ?? e); };
 addEventListener('error', failed);
 addEventListener('unhandledrejection', failed);
 
@@ -149,6 +152,7 @@ let cardName = '';
   const gl = renderer.getContext(), named = gl.getExtension('WEBGL_debug_renderer_info');
   const card = cardName = named ? String(gl.getParameter(named.UNMASKED_RENDERER_WEBGL)) : '';
   if (!capture && !q.has('slow') && /swiftshader|llvmpipe|softpipe|software|basic render/i.test(card)) {
+    telemetry.loadFailed('software');
     if (loading) { loading.textContent = 'Turn on hardware acceleration in your browser'; loading.classList.add('failed'); }
     console.warn('drawn on the processor:', card);
     await new Promise(() => {});
@@ -299,6 +303,7 @@ function autoGrade(ms) {
   const i = GRADES.indexOf(grade.name);
   if (i < 0 || i >= GRADES.length - 1) { auto.left = 0; return; }
   regrade(GRADES[i + 1]); auto.left = Math.max(auto.left, 400);
+  telemetry.downgrade(grade.name);
   try { localStorage.setItem('small-magic.grade', grade.name); } catch { /* nowhere to keep it */ }
 }
 
@@ -458,9 +463,9 @@ const barrage = staff && !duelling ? createBarrage({ scene, ruin, fx, heard: (wh
 // kept from one visit to the next, by the names the spells go by in the code.
 const keptBar = !capture && !testing;
 let carried = null;
-try { const kept = keptBar ? JSON.parse(localStorage.getItem('grimoire.bar') ?? 'null') : null; if (Array.isArray(kept)) carried = kept.map((id) => (id === 'blue' || id === 'red' ? 'limitless' : id)).filter((id, i, all) => all.indexOf(id) === i).map((id) => SPELLS.findIndex((x) => x.key === id)).filter((i) => i >= 0); } catch { /* nothing kept */ }
-const onBar = (bar) => { spellsBar.set(bar); book?.set(bar); if (keptBar) try { localStorage.setItem('grimoire.bar', JSON.stringify(bar.map((i) => SPELLS[i].key))); } catch { /* nowhere to keep it */ } };
-const spells = staff && !duelling ? createSpells({ carried, onBar, own: () => !book?.shown && !deaf && !paused && !menu?.shown && begun, zenith, doom, burden, briar, carmilla, king, lize, barrage, mahoraga, entities, earth, gojo, blueMoon, world, air, fx, fire, staff, beam, ruin, blast, hole, twister, time, cleave, giant, purple, domain, barrier, zoltraak, grid, camera, walker, dom: renderer.domElement, onSelect: (i) => { spellsBar.select(i); book?.show(i); } }) : null;
+try { const kept = keptBar ? JSON.parse(localStorage.getItem('grimoire.bar') ?? 'null') : null; if (Array.isArray(kept)) carried = kept.map((id) => (id === 'blue' || id === 'red' ? 'limitless' : id)).filter((id, i, all) => all.indexOf(id) === i).map((id) => SPELLS.findIndex((x) => x.key === id)).filter((i) => i >= 0 && !account.bossLocked(SPELLS[i]?.key)); } catch {}
+const onBar = (bar) => { spellsBar.set(bar); book?.set(bar); telemetry.barEdit(); if (keptBar) { try { localStorage.setItem('grimoire.bar', JSON.stringify(bar.map((i) => SPELLS[i].key))); } catch {} account.saveProgress(); } };
+const spells = staff && !duelling ? createSpells({ carried, onBar, own: () => !book?.shown && !deaf && !paused && !menu?.shown && begun, zenith, doom, burden, briar, carmilla, king, lize, barrage, mahoraga, entities, earth, gojo, blueMoon, world, air, fx, fire, staff, beam, ruin, blast, hole, twister, time, cleave, giant, purple, domain, barrier, zoltraak, grid, camera, walker, dom: renderer.domElement, onSelect: (i) => { spellsBar.select(i); book?.show(i); telemetry.selectSpell(SPELLS[i]?.key); } }) : null;
 spellsBar.select(spells?.selected ?? 0);
 // The book of spells (book.js, from Oddava's game): the wizard's notebook, with his list of every spell and his study of
 // the one pointed at, what it does and how it is cast. Tab opens it (held, or struck and left up); the mouse moves a
@@ -469,7 +474,17 @@ spellsBar.select(spells?.selected ?? 0);
 // ask which (or the right button held on any spell, or a number key pressed over it).
 const slotLabels = () => binds.slotCodes().map((_, i) => binds.shortLabel(`slot${i + 1}`));
 let wheelHeld = false;
-const book = spells ? createBook({ box: document.getElementById('book'), spells: SPELLS, bar: spells.bar, keys: slotLabels(), tie: (slot, i) => spells.carry(slot, i), runes: world.atlas?.image, heard: (what) => sound?.cue('menu', { what: what === 'open' ? 'move' : what }) }) : null;
+const book = spells ? createBook({ box: document.getElementById('book'), spells: SPELLS, bar: spells.bar, keys: slotLabels(), tie: (slot, i) => { if (account.bossLocked(SPELLS[i]?.key)) { openUnlock(SPELLS[i].key); return; } spells.carry(slot, i); }, locked: (i) => account.bossLocked(SPELLS[i]?.key), onLocked: (i) => { if (SPELLS[i]) openUnlock(SPELLS[i].key); }, runes: world.atlas?.image, heard: (what) => sound?.cue('menu', { what: what === 'open' ? 'move' : what }) }) : null;
+const cleanGuestBar = () => {
+  if (!spells || !account.isGuest) return;
+  for (let slot = 0; slot < spells.bar.length; slot++) {
+    if (!account.bossLocked(SPELLS[spells.bar[slot]]?.key)) continue;
+    const freeIdx = SPELLS.findIndex((s, idx) => !account.bossLocked(s.key) && !spells.bar.includes(idx));
+    if (freeIdx >= 0) spells.carry(slot, freeIdx);
+  }
+  if (account.bossLocked(SPELLS[spells.selected]?.key)) spells.select(spells.bar[0]);
+};
+cleanGuestBar();
 // (what the book gives back is taken up, if it is not in hand already: -1 is nothing chosen)
 // (what is written under the book of spells, by what is in hand: keys and a mouse, or a phone's screen)
 const BOOK_TOLD = {
@@ -487,7 +502,7 @@ const TOUCH_DOES = {
   time: ['Press: everything stops for eight seconds, and only you can move.', 'Hold to rewind: what was broken is repaired. Press again to let time go.', 'The 2 button: your stand punches; hold it for a rush of blows.'],
   burden: ['Tap: you carry his wheel. Boss damage to Mahoraga goes to you instead, and he adapts to it.', 'Tap again to give the wheel back. It also drops if you are knocked down.', 'Hold the 2 button: Mahoraga stands in front of where you aim and takes every hit meant for you.'],
 };
-const takeUp = (i) => { if (spells && i >= 0 && i !== spells.selected) spells.select(i); };
+const takeUp = (i) => { if (!spells || i < 0) return; if (account.bossLocked(SPELLS[i]?.key)) { openUnlock(SPELLS[i].key); return; } if (i !== spells.selected) spells.select(i); };
 if (book) {
   spellsBar.set(spells.bar);
   book.told('keys', ...BOOK_TOLD.keys);
@@ -546,12 +561,13 @@ cleave?.onCut((sheet) => {
 // (and Lize the same way, while she is out and he is not)
 // (the one chosen on the way in: called for them, his words said through, as soon as the game is begun; and when he is
 // gone again, however it went, they are asked what next: `fightOver`, set where the menu is made)
-const foe = { who: MODE === 'boss' ? ({ mahoraga: mahoraga?.wild, lize, king, briar, carmilla })[BOSS] ?? null : null, call: true, met: false, wait: 0, mine: false, took: 0, lost: 0, lifeWas: -1, hits0: -1, ally: false };
+const foe = { who: MODE === 'boss' ? ({ mahoraga: mahoraga?.wild, lize, king, briar, carmilla })[BOSS] ?? null : null, call: true, met: false, wait: 0, mine: false, took: 0, lost: 0, lifeWas: -1, hits0: -1, ally: false, started: false, two: false, minLife: 1, maxLife: 0, phaseTimer: 0 };
 // (how well each of the five was brought down, kept on Patch: boards.js. `won`: the fight just won, for the page that
 // asks what next; `boardDrawn`: that page drawn again when a board has answered, set where the menu is made)
 const boards = createBoards();
 let won = null, boardDrawn = null;
 let fightOver = null;
+let openUnlock = () => {};
 // (While he is being called for them, the calling is not theirs to break: another spell taken in hand leaves a
 // calling unsaid, and so does his own spell in hand with its button not held, and whoever plays does both in the
 // first seconds of a fight. Then he never came; and Mahoraga, whose words left unsaid die away for a second before he
@@ -562,12 +578,30 @@ if (foe.who) {
   F.hold = (...a) => { if (!foe.call || foe.mine) hold0(...a); };
   F.cancel = () => { if (!foe.call) cancel0?.(); };
 }
+for (const [k, B] of [['lize', lize], ['king', king], ['briar', briar], ['carmilla', carmilla]]) {
+  if (B && !(MODE === 'boss' && BOSS === k)) {
+    const h0 = B.hold.bind(B);
+    B.hold = (down, ...rest) => {
+      if (account.bossLocked(k)) {
+        if (down && begun && !paused && !menu?.shown) openUnlock(k);
+        return;
+      }
+      return h0(down, ...rest);
+    };
+  }
+}
 function foeFrame(dt, slowed) {
   const F = foe.who; if (!F || !begun) return;
   const ph = F.phase;
   // (called until he is on his way: `summon`, or already there; words left unsaid, or dying away, are said again)
   if (foe.call) { if (ph === 'idle' || ph === 'ritual' || ph === 'fizzle') { foe.mine = true; F.hold(true, slowed, dt, walker.feet, walker.yaw); foe.mine = false; } else { foe.call = false; foe.met = true; } }
-  else if (foe.met && ph === 'idle') { foe.met = false; foe.wait = 2.2; }
+  else if (foe.met && ph === 'idle') {
+    if (foe.started && foe.took > 0) {
+      foe.started = false;
+      telemetry.fightEnd({ boss: BOSS, outcome: 'death', time: foe.took, hpDealtPct: Math.round((1 - foe.minLife) * 100), phase2: foe.two, ally: foe.ally });
+    }
+    foe.met = false; foe.wait = 2.2;
+  }
   if (foe.wait > 0) { foe.wait -= dt; if (foe.wait <= 0) fightOver?.(); }
   // (what the fight costs, from its first instant to the fall of the one fought: how long it takes, in the time
   // whoever plays lives through; how much of their life they lose, in whole bars of it (it is three times as long
@@ -575,20 +609,47 @@ function foeFrame(dt, slowed) {
   // blows reach them; and whether Mahoraga was ever at their side. Scored at the fall (boards.js), kept if it is
   // their best, and their best posted to that one's board)
   if (ph === 'fight') {
+    if (!foe.started) {
+      foe.started = true;
+      foe.two = false;
+      foe.minLife = 1;
+      foe.maxLife = F.debug?.life || 0;
+      foe.phaseTimer = 0;
+      telemetry.fightStart(BOSS, Boolean(BOSS !== 'mahoraga' && mahoraga?.ally?.phase === 'ally'));
+    }
+    foe.phaseTimer += dt;
+    if (foe.phaseTimer >= 1) {
+      foe.phaseTimer = 0;
+      const lr = BOSS === 'mahoraga' ? (F.life ?? 1) : (foe.maxLife > 0 && typeof F.debug?.life === 'number' ? F.debug.life / foe.maxLife : foe.minLife);
+      if (lr < foe.minLife) foe.minLife = Math.max(0, Math.min(1, lr));
+      if (!foe.two && (F.debug?.two || (BOSS === 'mahoraga' && (F.life ?? 1) <= 0.6))) {
+        foe.two = true;
+        telemetry.fightPhase2(BOSS);
+      }
+    }
     foe.took += dt;
     const k = player.life / player.most;
     if (foe.lifeWas >= 0 && k < foe.lifeWas) foe.lost += foe.lifeWas - k;
     foe.lifeWas = k;
     if (foe.hits0 < 0) foe.hits0 = player.hits;
     if (BOSS !== 'mahoraga' && mahoraga?.ally?.phase === 'ally') foe.ally = true;
+    if (player.felled && foe.started && foe.took > 0) {
+      foe.started = false;
+      telemetry.fightEnd({ boss: BOSS, outcome: 'death', time: foe.took, hpDealtPct: Math.round((1 - foe.minLife) * 100), phase2: foe.two, ally: foe.ally });
+    }
   } else if (ph === 'fall') {
     if (foe.took > 0) {
+      if (foe.started) {
+        foe.started = false;
+        telemetry.fightEnd({ boss: BOSS, outcome: 'win', time: foe.took, hpDealtPct: 100, phase2: foe.two, ally: foe.ally });
+      }
       const run = { time: foe.took, lost: foe.lost, hits: foe.hits0 < 0 ? 0 : player.hits - foe.hits0, ally: foe.ally };
       foe.took = 0;
       won = { ...boards.tell(BOSS, run), better: false, state: 'posting' };
-      boards.won(BOSS, run, () => boardDrawn?.()).then((r) => { won = r; boardDrawn?.(); });
+      boards.won(BOSS, run, () => boardDrawn?.()).then((r) => { won = r; boardDrawn?.(); account.saveProgress(); });
+      if (BOSS === 'mahoraga') account.saveProgress();
     }
-  } else { foe.took = 0; foe.lost = 0; foe.lifeWas = -1; foe.hits0 = -1; foe.ally = false; }
+  } else { if (ph !== 'depart') foe.started = false; foe.took = 0; foe.lost = 0; foe.lifeWas = -1; foe.hits0 = -1; foe.ally = false; }
 }
 const bossOf = () => (mahoraga?.entity?.alive ? mahoraga : lize?.entity?.alive ? lize : king?.entity?.alive ? king : briar?.entity?.alive ? briar : carmilla?.entity?.alive ? carmilla : null);
 const mhOut = () => Boolean(bossOf());
@@ -621,11 +682,15 @@ const rivalCall = { on: false, done: false };
 // seulement", "la mienne et celle du rival touche pas à celle de mahoraga"): a thousand each, `RIVAL_LIFE`; the one
 // it calls has what he has everywhere.
 const RIVAL_LIFE = 1000;
-const versus = { over: false, took: 0, lost: 0, hpWas: -1, hits: 0, ally: false, wait: 0 };
+const versus = { over: false, took: 0, lost: 0, hpWas: -1, hits: 0, ally: false, wait: 0, started: false };
 function versusFrame(dt) {
   if (MODE !== 'rival' || !life?.harm || !rival || !begun) return;
   if (versus.wait > 0) { versus.wait -= dt; if (versus.wait <= 0) fightOver?.(); }
   if (versus.over || !rival.present) return;
+  if (!versus.started) {
+    versus.started = true;
+    telemetry.fightStart('rival', Boolean(mahoraga?.ally?.phase === 'ally'));
+  }
   versus.took += dt;
   const hp = life.hp('you');
   if (versus.hpWas >= 0 && hp < versus.hpWas) { versus.lost += (versus.hpWas - hp) / life.most; versus.hits++; }
@@ -635,10 +700,16 @@ function versusFrame(dt) {
 function versusDown(who) {
   if (versus.over) return;
   versus.over = true;
+  if (versus.started) {
+    versus.started = false;
+    const rHp = Math.max(0, life.hp('rival') || 0);
+    const hpPct = who === 'rival' ? 100 : Math.round((1 - Math.min(1, rHp / (life.most || RIVAL_LIFE))) * 100);
+    telemetry.fightEnd({ boss: 'rival', outcome: who === 'rival' ? 'win' : 'death', time: versus.took, hpDealtPct: hpPct, phase2: rivalCall.on || rivalCall.done, ally: versus.ally });
+  }
   if (who === 'rival') {
     const run = { time: versus.took, lost: versus.lost + (versus.hpWas < 0 ? 0 : Math.max(0, versus.hpWas - life.hp('you')) / life.most), hits: versus.hits, ally: versus.ally };
     won = { ...boards.tell('rival', run), better: false, state: 'posting' };
-    boards.won('rival', run, () => boardDrawn?.()).then((r) => { won = r; boardDrawn?.(); });
+    boards.won('rival', run, () => boardDrawn?.()).then((r) => { won = r; boardDrawn?.(); account.saveProgress(); });
     versus.wait = 2.2;
   } else {
     // (they are down: it leaves, and whoever it called goes with it; what next is asked once they stand again)
@@ -655,7 +726,7 @@ function versusAgain() {
   if (!rival.present) rival.toggle();
   rival.rest(2);
   rivalCall.on = false; rivalCall.done = false;
-  Object.assign(versus, { over: false, took: 0, lost: 0, hpWas: -1, hits: 0, ally: false, wait: 0 });
+  Object.assign(versus, { over: false, took: 0, lost: 0, hpWas: -1, hits: 0, ally: false, wait: 0, started: false });
 }
 function rivalAlly(dt, slowed) {
   const W = mahoraga?.wild;
@@ -1340,10 +1411,11 @@ const perf = capture ? null : createPerf({ renderer, lines: () => [
   ...(cards?.unused ? [`a faster card is unused: ${cards.fast.name}`] : []),
 ] });
 if (q.has('perf')) perf?.toggle(true);
-let padTipHtml = () => 'Drag to cut', padDomainTipHtml = () => '', padSkyTip = () => 'Hold: grab the sky \u00b7 Right button: Thin Ice Breaker', isPadDevice = () => false, padAllyKey = () => binds.shortLabel('ally'), padBurdenKey = () => binds.shortLabel('burden'), onGameplayPad = () => {}, cutTipLast = '', kickPrev = 0, hurtPrev = 0;
+let padTipHtml = () => 'Drag to cut', padDomainTipHtml = () => '', padSkyTip = () => 'Hold: grab the sky \u00b7 Right button: Thin Ice Breaker', isPadDevice = () => false, padAllyKey = () => binds.shortLabel('ally'), padBurdenKey = () => binds.shortLabel('burden'), onGameplayPad = () => {}, cutTipLast = '', kickPrev = 0, hurtPrev = 0, bookWas = false;
 function tick(dt) {
   perf?.begin();
   dt = Math.min(dt, 1 / 20);
+  if (begun && !paused) telemetry.frame(dt);
   // (a blast all but stops time for the instant it lands)
   // (and the spell of time stops it, and winds it back)
   // (and the Cleave stops it for its instant)
@@ -1358,8 +1430,9 @@ function tick(dt) {
     inp.cast = null; inp.spell = 0; inp.zoom = 0; inp.padZoom = 0; inp.padZoomStep = 0; inp.padBook = false; inp.padAlly = false; inp.padBurden = false; inp.padUi = null; inp.padDomain = -1; inp.lock = false; inp.duel = null; inp.view = false; inp.reset = false; inp.resetHold = 0;
   }
   if (!deaf && !menu?.shown && inp.device === 'pad' && !(touch?.on && !padNow())) onGameplayPad();
+  if (inp.device === 'pad' && (inp.cast || inp.jump || Math.hypot(inp.move.x, inp.move.y) > 0.2 || Math.hypot(inp.look.x, inp.look.y) > 0.2)) telemetry.activity();
   if (bossGates.size) { if (spells) wantBoss(SPELLS[spells.selected]?.key); for (const [k, o] of [['lize', lize], ['king', king], ['briar', briar], ['carmilla', carmilla]]) if (o && o.phase !== 'idle') wantBoss(k); }
-  if (inp.view && me && !book?.shown) third = !third;
+  if (inp.view && me && !book?.shown) { third = !third; telemetry.view(third); }
   duel?.shape(inp);
   // (the book of spells: while it is up the mouse moves its point of light and the view holds still, and nothing is
   // cast under it. It does not break in on a spell that has the look to itself. What it gives back is in hand.)
@@ -1383,12 +1456,16 @@ function tick(dt) {
     if (byFinger && book.shown && touch.bookLift() && (book.wheeled || book.pointed >= 0 || book.leafward)) takeUp(book.take());
     book.update(dt);
   }
+  if (book && begun) {
+    if (book.shown && !bookWas) telemetry.bookOpen();
+    bookWas = Boolean(book.shown);
+  }
   if (domain?.phase === 'choose' && spells && !book?.shown) {
     if (inp.padDomain >= 0) { const key = Object.keys(DOMAINS)[inp.padDomain]; if (key) domain.choose(key); }
     inp.jump = false; inp.jumpHeld = false; inp.dash = false; inp.dive = false; inp.diveHeld = false; inp.padBook = false; inp.reset = false; inp.resetHold = 0; inp.spell = 0;
   }
   if (inp.cast !== null && spells && !book?.shown && !deaf && !paused) {
-    if (inp.cast !== padCast) { padCast = inp.cast; if (padCast) spells.press(); else spells.release(); }
+    if (inp.cast !== padCast) { padCast = inp.cast; if (padCast) { spells.press(); telemetry.cast(SPELLS[spells.selected]?.key); } else spells.release(); }
     if (inp.spell) spells.step(inp.spell);
   } else if (padCast) { padCast = false; spells?.release(); }
   if (inp.padAlly && spells && spells.ally >= 0 && !book?.shown && !deaf && domain?.phase !== 'choose') spells.select(spells.ally);
@@ -1705,6 +1782,8 @@ function tick(dt) {
 const head = new THREE.Vector3();
 const lab = window.lab = {
   voidHold,
+  telemetry,
+  account,
   SPELLS, lockon, life, impact,
   grade, regrade, giant, zenith, doom, burden, rival, golem, grid, THREE, camera, input, post, renderer, scene, timings, world, walker, clock, air, fx, fire, flames, spells, ruin, blast, hole, twister, time, guardian, blueMoon, earth, mahoraga, lize, king, briar, carmilla, entities, book, summoner: player, wizard: other, me, drill, duel, net, set third(v) { third = Boolean(v); }, get third() { return third; }, way: world.way, heightAt: world.ground, ground: world.ground, counts: world.counts,
   player: walker,
@@ -1868,14 +1947,15 @@ if (!capture) {
   const useDevice = (d) => {
     if (d !== device) {
       if (device === 'touch') { spells?.release(); padCast = false; }
-      device = d; setLastDevice(d); touch?.use(d === 'touch'); if (lockon) lockon.auto = d === 'touch';
+      device = d; setLastDevice(d); telemetry.device(d); touch?.use(d === 'touch'); if (lockon) lockon.auto = d === 'touch';
       rumbleEnabled = !capture && !testing && device === 'pad' && SET.rumble !== false;
     }
     showDevice();
   };
   // (never while another player is being fought: their page goes on, and so must this)
   // (stopped, the menu is over it: to carry on, to see the controls, to change a setting, or to leave)
-  let pauseAt = 'pause';
+  let pauseAt = 'pause', unlockBoss = 'lize';
+  openUnlock = (k) => { unlockBoss = k; pauseAt = 'unlock'; document.exitPointerLock?.(); setPaused(true); };
   const setPaused = (v) => {
     if (!begun || testing || v === paused || (v && net?.playing)) return;
     paused = v;
@@ -1905,6 +1985,7 @@ if (!capture) {
     if (titled) { fromTitle(); duel.again(rulesKey); duel.forget(); }
     input.hush = true;
     begun = true; byPad = pad;
+    telemetry.playStart({ device, third, mode: duelling ? 'duel' : MODE, boss: BOSS || '', map: PLACE, lang: document.documentElement.lang || 'en' });
     touch?.show(true); if (device === 'touch') touch.full();
     title.classList.add('gone'); setTimeout(() => { if (begun) title.hidden = true; }, 1400);
     if (!pad && !testing) lockMouse();
@@ -2034,8 +2115,13 @@ if (!capture) {
     // (in a game: stopped, or, against another player, only the mouse let go, for their page goes on)
     pause: () => ({
       title: net?.playing ? '' : 'Paused', esc: 'resume',
-      lines: [{ do: 'resume', text: 'Resume' }, { do: 'controls', text: 'Controls' }, { do: 'settings', text: 'Settings' }, inFull() && { do: 'unfull', text: 'Exit fullscreen' }, boards.has(FIGHT) && { do: 'board', text: 'Leaderboard' }, !duel && { do: 'follow', text: 'Follow the development' }, COFFEE && !duel && { do: 'coffee', text: 'Buy me a coffee' }, { do: 'leave', text: net?.playing ? 'Leave the duel' : 'Leave to the title' }],
+      lines: [{ do: 'resume', text: 'Resume' }, { do: 'controls', text: 'Controls' }, { do: 'settings', text: 'Settings' }, inFull() && { do: 'unfull', text: 'Exit fullscreen' }, account.isGuest && { do: 'patchsignin', text: 'Sign in with Patch', value: 'free · unlock all 5 bosses & cloud saves' }, boards.has(FIGHT) && { do: 'board', text: 'Leaderboard' }, !duel && { do: 'follow', text: 'Follow the development' }, COFFEE && !duel && { do: 'coffee', text: 'Buy me a coffee' }, { do: 'leave', text: net?.playing ? 'Leave the duel' : 'Leave to the title' }],
       after: yours(),
+    }),
+    unlock: () => ({
+      title: ({ lize: 'Sister Lize', king: 'Gilgamesh', briar: 'Brother Ansel', carmilla: 'Carmilla' })[unlockBoss] ?? '', esc: 'resume',
+      text: '<p>Sign in with a free Patch account to fight all five bosses and keep your progress in the cloud.</p>',
+      lines: [{ do: 'unlockgo', text: 'Sign in free & fight now' }, { do: 'resume', text: 'Continue as guest' }],
     }),
     // (the board of the one fought: boards.js)
     board: () => boardPage(boards, FIGHT, FIGHT === 'rival' ? 'Rival' : SPELLS.find((x) => x.key === BOSS)?.name ?? '', () => boardDrawn?.()),
@@ -2046,8 +2132,8 @@ if (!capture) {
     // (the one chosen on the way in has been fought, and is gone: again, or stay in the place, or leave)
     after: () => ({
       title: 'The fight is over', esc: 'resume', text: wonText(),
-      lines: [{ do: 'again', text: MODE === 'rival' ? 'Fight the rival again' : `Call ${SPELLS.find((x) => x.key === BOSS)?.name ?? 'him'} again` }, won?.state === 'guest' && { do: 'signin', text: 'Sign in with Patch to post your score' }, boards.has(FIGHT) && { do: 'board', text: 'Leaderboard' }, { do: 'resume', text: 'Stay here' }, { do: 'leave', text: 'Leave to the title' }],
-      after: yours(),
+      lines: [{ do: 'again', text: MODE === 'rival' ? 'Fight the rival again' : `Call ${SPELLS.find((x) => x.key === BOSS)?.name ?? 'him'} again` }, (account.isGuest || won?.state === 'guest') && { do: 'signin', text: won ? 'Sign in free to save progress & unlock all 5 bosses' : 'Sign in free to unlock all 5 bosses & cloud saves' }, boards.has(FIGHT) && { do: 'board', text: 'Leaderboard' }, { do: 'resume', text: 'Stay here' }, { do: 'leave', text: 'Leave to the title' }],
+      after: yours() + (account.isGuest ? '<p class="small">Free Patch account: unlocks Sister Lize, Gilgamesh, Brother Ansel & Carmilla, leaderboards, and cloud saves</p>' : ''),
     }),
     credits: () => ({
       title: 'Credits',
@@ -2085,18 +2171,60 @@ if (!capture) {
     act: (l, _page, to = 1) => {
       const act = l.do;
       if (controlsUI.act(l)) return;
-      if (act === 'again') { if (MODE === 'rival') versusAgain(); else { foe.call = true; foe.met = false; foe.wait = 0; } won = null; }
+      if (act === 'again') {
+        if (foe.started && foe.took > 0) {
+          foe.started = false;
+          telemetry.fightEnd({ boss: BOSS, outcome: 'quit', time: foe.took, hpDealtPct: Math.round((1 - foe.minLife) * 100), phase2: foe.two, ally: foe.ally });
+        }
+        telemetry.rematch(FIGHT || MODE);
+        if (MODE === 'rival') versusAgain(); else { foe.call = true; foe.met = false; foe.wait = 0; }
+        won = null;
+      }
       if (act === 'board') { boardBack = menu.page === 'after' ? 'after' : 'pause'; page('board'); return; }
       if (act === 'back' && menu.page === 'board') { page(boardBack); return; }
-      if (act === 'signin') { boards.post(FIGHT, true, () => boardDrawn?.()).then((r) => { if (won && r.state !== 'none') won = { ...won, state: r.state }; menu.draw(); }); return; }
+      if (act === 'patchsignin') { account.signIn(null, 'pause').then(() => menu.draw()); return; }
+      if (act === 'unlockgo') {
+        account.signIn({ mode: 'boss', boss: unlockBoss, map: PLACE }, `spell_${unlockBoss}`).then((ok) => {
+          if (ok && !account.bossLocked(unlockBoss)) {
+            account.consumeUnlock();
+            const u = new URL(location.href);
+            u.searchParams.set('sandbox', '1');
+            u.searchParams.set('mode', 'boss');
+            u.searchParams.set('boss', unlockBoss);
+            u.searchParams.set('map', PLACE);
+            location.href = u.toString();
+          }
+        });
+        return;
+      }
+      if (act === 'signin') {
+        if (won) {
+          telemetry.signInClick('after_win');
+          boards.post(FIGHT, true, () => boardDrawn?.()).then((r) => { account.saveProgress(); if (won && r.state !== 'none') won = { ...won, state: r.state }; menu.draw(); });
+        } else {
+          account.signIn(FIGHT && FIGHT !== 'rival' ? { mode: 'boss', boss: FIGHT, map: PLACE } : null, 'after_loss').then(() => menu.draw());
+        }
+        return;
+      }
       if (act === 'resume' || act === 'again') { lockMouse(); if (net?.playing) shut(); else setPaused(false); return; }
-      if (act === 'leave') return leave();
+      if (act === 'leave') {
+        if (foe.started && foe.took > 0) {
+          foe.started = false;
+          telemetry.fightEnd({ boss: BOSS, outcome: 'quit', time: foe.took, hpDealtPct: Math.round((1 - foe.minLife) * 100), phase2: foe.two, ally: foe.ally });
+        } else if (versus.started && versus.took > 0) {
+          versus.started = false;
+          const rHp = Math.max(0, life.hp('rival') || 0);
+          telemetry.fightEnd({ boss: 'rival', outcome: 'quit', time: versus.took, hpDealtPct: Math.round((1 - Math.min(1, rHp / (life.most || RIVAL_LIFE))) * 100), phase2: rivalCall.on || rivalCall.done, ally: versus.ally });
+        } else if (menu.page === 'after') telemetry.quitFight(FIGHT || MODE);
+        telemetry.flush(true, true);
+        return leave();
+      }
       if (act === 'practise') start(device === 'pad');
       else if (act === 'friend') { copied = null; net.friend(); }
       else if (act === 'quick') net.quick();
       else if (act === 'warmup') { warming = true; seekSay('Looking for a rival'); start(device === 'pad'); }
       else if (act === 'copy') net.invite().then((r) => { copied = r; menu.draw(); });
-      else if (act === 'home') location.href = home();
+      else if (act === 'home') { telemetry.flush(true, true); location.href = home(); }
       else if (act === 'copylink') copyLink(l.link, (u) => { linkCopied = u; menu.draw(); });
       else if (act === 'pick') pickRules(l.rules);
       else if (act === 'vol') { SET.vol = to; SET.sound = to > 0; settle(); menu.draw(); }
@@ -2105,7 +2233,7 @@ if (!capture) {
       else if (act === 'place') goTo(CITY ? 'meadow' : VALE ? 'shibuya' : 'vale');
       else if (act === 'menus') { const i = MENUS.findIndex(([k]) => k === SET.menu); SET.menu = MENUS[cycle(i, MENUS.length, to)][0]; settle(); menu.draw(); setTimeout(() => sound?.cue('menu', { what: 'choose', set: SET.menu }), 260); }
       else if (act === 'piece') { const all = music.pieces, i = all.findIndex((p) => p.id === SET.piece); SET.piece = all[cycle(i, all.length, to)].id; settle(); menu.draw(); }
-      else if (act === 'view') { SET.behind = !SET.behind; settle(); menu.draw(); }
+      else if (act === 'view') { SET.behind = !SET.behind; settle(); telemetry.view(third); menu.draw(); }
       else if (act === 'invert3' || act === 'invert1') { SET[act] = cycle(SET[act] | 0, INVERTS.length, to); settle(); menu.draw(); }
       else if (act === 'look') { SET.look = cycle(Number(SET.look) || 0, LOOK.length, to); settle(); menu.draw(); }
       else if (act === 'perf') { perf?.toggle(); menu.draw(); }
@@ -2127,6 +2255,10 @@ if (!capture) {
   }) : null;
   const controlsUI = menu ? createControlsUI({ menu, hear: (what) => sound?.cue('menu', { set: SET.menu, what }) }) : null;
   boardDrawn = () => { if (menu?.shown && ['after', 'board'].includes(menu.page)) menu.draw(); };
+  if (!testing) {
+    account.ready().then(() => { cleanGuestBar(); book?.refresh?.(); if (menu?.shown) menu.draw(); });
+    account.onChange(() => { cleanGuestBar(); book?.refresh?.(); if (menu?.shown) menu.draw(); });
+  }
   const syncBinds = () => {
     if (spells) {
       const labels = slotLabels();
@@ -2159,6 +2291,7 @@ if (!capture) {
   };
   if (duel) { net.setRules(rulesKey); duel.use(rulesKey); }
   onNet = (s) => {
+    telemetry.useRoom(net?.room ?? null);
     if (warming && s.phase === 'playing') {
       // a rival has come while the wait was being spent practising: the match begins over the practice, from its
       // first round, whatever was going on (a menu up, the game stopped)
@@ -2174,6 +2307,7 @@ if (!capture) {
       // the other player is here: the title goes, and the page runs whatever the mouse is doing
       fromTitle(); input.hush = true;
       begun = true; paused = false; pauseEl.hidden = true;
+      telemetry.playStart({ device, third, mode: duelling ? 'duel' : MODE, boss: BOSS || '', map: PLACE, lang: document.documentElement.lang || 'en' });
       title.classList.add('gone'); setTimeout(() => { if (begun) title.hidden = true; }, 1400);
       lockMouse();
       run();
@@ -2188,7 +2322,8 @@ if (!capture) {
   addEventListener('blur', () => setPaused(true));
   addEventListener('pagehide', () => { touch?.clear(); setPaused(true); });
   for (const ev of ['fullscreenchange', 'webkitfullscreenchange']) document.addEventListener(ev, () => { fitView(); if (menu?.shown && menu.page === 'pause') menu.draw(); });
-  dom.addEventListener('webglcontextlost', (e) => { e.preventDefault(); lack('The picture was lost: reload the page'); });
+  dom.addEventListener('webglcontextlost', (e) => { e.preventDefault(); telemetry.loadFailed('webgl_lost'); lack('The picture was lost: reload the page'); });
+  if (!testing) dom.addEventListener('mousedown', (e) => { if ((e.button === 0 || e.button === 2) && begun && !paused && !deaf && !book?.shown && !menu?.shown && spells) telemetry.cast(SPELLS[spells.selected]?.key); });
   document.addEventListener('visibilitychange', () => { shown = !document.hidden; if (music) music.hidden = document.hidden; if (bossMusic) bossMusic.hidden = document.hidden; if (document.hidden) setPaused(true); else run(); });
   document.addEventListener('pointerlockchange', () => {
     const now = document.pointerLockElement === dom;
@@ -2228,7 +2363,7 @@ if (!capture) {
       return true;
     }
     if (binds.matches('hint', code)) hint.classList.toggle('off');
-    else if (binds.matches('view', code) && me) third = !third;
+    else if (binds.matches('view', code) && me) { third = !third; telemetry.view(third); }
     else if (binds.matches('reset', code) && spells) resetMeadow();
     else if (binds.matches('dummy', code) && life && rival && MODE !== 'rival') { rival.dummy = !rival.dummy; life.dummy = rival.dummy; }
     else if (binds.matches('rival', code) && rival && document.pointerLockElement && MODE !== 'rival') rival.toggle();
@@ -2348,6 +2483,7 @@ if (!capture) {
   window.patch?.addEventListener?.('qualitychange', () => { renderer.setPixelRatio(pixelRatio()); fitView(); });
   // ready: the bar is full, and they are asked to begin
   ready = true;
+  if (!testing) telemetry.worldReady({ loadMs: Math.round(performance.now()), grade: grade.name, phone, mode: MODE, boss: BOSS || '', map: PLACE });
   bar?.style.setProperty('--p', 1);
   loading?.remove();
   // (a phone: it is begun by a finger, and says so before one has been set down)

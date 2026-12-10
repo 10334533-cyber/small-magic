@@ -14,6 +14,8 @@ import { binds, createControlsUI } from './binds.js';
 import { KINDS, createPadMenu, glyph, kindOf, lastDevice, padActive, padNow, setLastDevice } from './pads.js';
 import { COFFEE, CREDITS, NAME, coffeePage, copyLink, followPage, lagPage } from './about.js';
 import { createBoards, boardLine, boardPage } from './boards.js';
+import { telemetry } from './telemetry.js';
+import { account } from './account.js';
 
 const STRAIGHT = ['sandbox', 'duel', 'capture', 'patch-test', 'nowizard', 'shot', 'nopad', 'nosound', 'nomusic', 'asleep'];
 const BOSSES = [['mahoraga', 'Mahoraga', 'he adapts to every attack he survives'], ['lize', 'Sister Lize', 'the Ember Veil'], ['king', 'Gilgamesh', 'the golden king'], ['briar', 'Brother Ansel', 'the Penitent'], ['carmilla', 'Carmilla', 'of the Crimson Court']];
@@ -76,7 +78,7 @@ function tips() {
 }
 
 /** Asks what is to be played, and where. Gives back { mode, boss, map }. */
-function ask() {
+function ask(initial = null) {
   return new Promise((done) => {
     const root = document.getElementById('launch');
     const last = kept('small-magic.last', {}), SET = { sound: true, music: true, vol: 1, sfx: 0.7, mus: 0.8, behind: true, quality: 'auto', pad: 'auto', padLook: 2, padInvert: 0, rumble: true, touchLook: 2, touchScale: 1, touchOpacity: 1, touchFixed: false, ...kept('small-magic.settings', {}) };
@@ -101,6 +103,7 @@ function ask() {
     const BACK = { do: 'back', text: 'Back' };
     // (how well each of the five was brought down, on Patch: boards.js. `board`: whose page is open)
     const boards = createBoards(), drawn = () => menu.draw();
+    const unacct = account.onChange(drawn);
     let board = null;
     const set = () => keep('small-magic.settings', SET);
     const pages = {
@@ -109,6 +112,7 @@ function ask() {
           { do: 'boss', text: 'Fight a boss', value: 'five of them' },
           { do: 'rival', text: 'Rival', value: 'a sorcerer with your spells' + boardLine(boards, 'rival', drawn) },
           { do: 'sandbox', text: 'Sandbox', value: 'a target dummy and every spell' },
+          account.isGuest && { do: 'patchsignin', text: 'Sign in with Patch', value: 'free · unlock all 5 bosses & cloud saves' },
           { do: 'settings', text: 'Settings' },
           { do: 'controls', text: 'Controls' },
           { do: 'lag', text: 'How to fix lag' },
@@ -118,7 +122,7 @@ function ask() {
         ],
       }),
       // (Mahoraga brought down is theirs, and it is kept: said of him here)
-      boss: () => ({ title: 'Fight a boss', text: '<p>Choose a boss</p>', lines: [...BOSSES.map(([k, text, value]) => ({ do: 'foe', foe: k, text, value: (k === 'mahoraga' && kept('small-magic.mahoraga', {}).tamed ? 'beaten · he fights at your side' : value) + boardLine(boards, k, drawn), on: k === last.boss })), { do: 'boards', text: 'Leaderboards' }, BACK] }),
+      boss: () => ({ title: 'Fight a boss', text: '<p>Choose a boss</p>' + (account.isGuest ? '<p class="small">Guest demo: Mahoraga, the Rival and the Sandbox are open. Sign in free to unlock all five bosses and save your progress.</p>' : ''), lines: [...BOSSES.map(([k, text, value]) => ({ do: 'foe', foe: k, text, value: (k === 'mahoraga' && kept('small-magic.mahoraga', {}).tamed ? 'beaten · he fights at your side' : value) + (account.bossLocked(k) ? ' · sign in free to unlock' : boardLine(boards, k, drawn)), on: k === last.boss })), { do: 'boards', text: 'Leaderboards' }, BACK] }),
       boards: () => ({ title: 'Leaderboards', text: '<p>The best wins over each boss, and over the rival</p>', lines: [...[...BOSSES, ['rival', 'Rival']].map(([k, text]) => { const v = boards.look(k, drawn); return { do: 'board', boss: k, text, value: v ? (v.total === 1 ? '1 player' : `${v.total} players`) : '' }; }), BACK] }),
       board: () => boardPage(boards, board, board === 'rival' ? 'Rival' : BOSSES.find(([k]) => k === board)?.[1] ?? '', drawn),
       where: () => ({
@@ -170,6 +174,7 @@ function ask() {
     const make = (k) => { if (k && !arts[k]) { const e = arts[k] = document.createElement('div'); e.className = 'art'; e.style.backgroundImage = `url(ui/boss-${k}.webp)`; art.after(e); void e.offsetWidth; } };
     const show = (k) => { make(k); for (const key in arts) arts[key].classList.toggle('on', key === k); };
     const end = (what, say) => {
+      unacct();
       setLastDevice(device);
       removeEventListener('keydown', onKey, true); root.removeEventListener('pointerdown', onPtr, true); cancelAnimationFrame(raf);
       unbind();
@@ -183,6 +188,7 @@ function ask() {
     const useDevice = (d) => {
       if (d === device) return;
       device = d; setLastDevice(d); updateFoot();
+      telemetry.device(d);
       if (menu.page === 'controls') menu.draw();
     };
     const menu = createMenu({
@@ -193,11 +199,29 @@ function ask() {
         const a = l.do;
         if (controlsUI.act(l)) return;
         if (a === 'rival' || a === 'sandbox') { mode = a === 'rival' ? 'rival' : 'dummy'; boss = null; menu.show('where'); }
-        else if (a === 'foe') { mode = 'boss'; boss = l.foe; menu.show('where'); }
+        else if (a === 'patchsignin') { account.signIn(null, 'launch_main').then(() => menu.draw()); return; }
+        else if (a === 'foe') {
+          if (account.bossLocked(l.foe)) {
+            account.signIn({ mode: 'boss', boss: l.foe, map: map0 || '' }, `launch_${l.foe}`).then((ok) => {
+              if (ok && !account.bossLocked(l.foe)) {
+                account.consumeUnlock();
+                mode = 'boss';
+                boss = l.foe;
+                menu.show('where');
+                show(boss);
+              }
+            });
+            return;
+          }
+          mode = 'boss';
+          boss = l.foe;
+          menu.show('where');
+        }
         else if (a === 'go') {
           keep('small-magic.map', l.place); keep('small-magic.last', { mode, boss, map: l.place });
           const u = new URL(location.href); u.searchParams.set('sandbox', '1'); u.searchParams.set('mode', mode); if (boss) u.searchParams.set('boss', boss); else u.searchParams.delete('boss'); u.searchParams.set('map', l.place);
           history.replaceState(null, '', u);
+          telemetry.choose({ mode, boss: boss || '', map: l.place, device });
           const wake = PLACES.find(([k]) => k === l.place)?.[3] ?? 'Waking the meadow';
           end({ mode, boss, map: l.place }, boss ? `${wake} · ${BOSSES.find(([k]) => k === boss)?.[1]}` : wake);
         } else if (a === 'vol') { SET.vol = to; SET.sound = to > 0; set(); menu.draw(); }
@@ -254,17 +278,56 @@ function ask() {
     };
     raf = requestAnimationFrame(pad);
     updateFoot();
-    menu.show('main');
+    if (initial?.startPage === 'where' && initial.startBoss) {
+      mode = 'boss';
+      boss = initial.startBoss;
+      menu.show('where');
+      show(boss);
+    } else if (initial?.focusBoss) {
+      menu.show('boss');
+      show(initial.focusBoss);
+    } else {
+      menu.show('main');
+    }
   });
 }
 
 const q = new URLSearchParams(location.search);
+if (account.on) await account.ready();
+let launchInit = null;
+if (account.isGuest && q.get('mode') === 'boss' && account.bossLocked(q.get('boss'))) {
+  launchInit = { focusBoss: q.get('boss') };
+  const u = new URL(location.href);
+  for (const k of ['sandbox', 'mode', 'boss', 'map']) {
+    u.searchParams.delete(k);
+    q.delete(k);
+  }
+  history.replaceState(null, '', u);
+} else if (account.signedIn && !STRAIGHT.some((k) => q.has(k))) {
+  const resumed = account.consumeUnlock();
+  if (resumed?.mode === 'boss' && resumed.boss && resumed.map) {
+    const u = new URL(location.href);
+    u.searchParams.set('sandbox', '1');
+    u.searchParams.set('mode', 'boss');
+    u.searchParams.set('boss', resumed.boss);
+    u.searchParams.set('map', resumed.map);
+    history.replaceState(null, '', u);
+    q.set('sandbox', '1');
+    q.set('mode', 'boss');
+    q.set('boss', resumed.boss);
+    q.set('map', resumed.map);
+  } else if (resumed?.mode === 'boss' && resumed.boss) {
+    launchInit = { startPage: 'where', startBoss: resumed.boss };
+  }
+}
 if (!STRAIGHT.some((k) => q.has(k))) {
   document.body.classList.add('launching');
-  await ask();
+  telemetry.stage('launcher', { phone: PHONE, lang: document.documentElement.lang || 'en' });
+  await ask(launchInit);
 }
 tips();
 try { await import('./main.js'); } catch (e) {
+  telemetry.loadFailed('import');
   if (loading?.isConnected && !loading.classList.contains('failed')) { loading.textContent = 'Could not start: reload the page'; loading.classList.add('failed'); }
   throw e;
 }
