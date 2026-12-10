@@ -66,8 +66,8 @@ const CSS = `
   #bosses.boarded .levels { margin: 0 0 2.2vh; gap: 3.2vh; }
   #bosses.boarded .side .head { margin: 0 0 2.4vh; text-indent: 0; text-align: left; }
   /* (every boss's card, two by two: four fit, and more scroll; the chosen one lit) */
-  #bosses.boarded { --h: 37vh; }
-  #bosses.boarded .row { align-items: flex-start; gap: 5vw; }
+  #bosses.boarded { --h: 41vh; }
+  #bosses.boarded .row { align-items: flex-start; gap: 4vw; }
   #bosses .grid { display: grid; grid-template-columns: repeat(2, auto); gap: 2vh 2.4vh; max-height: calc(var(--h) * 2 + 2vh + 10vh); overflow-y: auto; scrollbar-width: none; padding: 7vh 2.6vh 3vh; box-sizing: border-box; }
   #bosses .grid::-webkit-scrollbar { display: none; }
   #lobby #bosses .grid button.card { transform: scale(.94); filter: brightness(.45) saturate(.7); }
@@ -86,8 +86,8 @@ const CSS = `
   #lobby #bosses .side button.fight:hover { background: rgba(241,217,164,.16); border-color: #f1d9a4; }
   #lobby #bosses .side button.fight[disabled] { opacity: .3; cursor: default; background: none; }
   #bosses.sealed-at .side .go-row { visibility: hidden; }
-  #bosses.boarded .row { height: 86vh; margin-top: -4vh; }
-  #bosses.boarded .side { min-height: 86vh; }
+  #bosses.boarded .row { height: 94vh; margin-top: -2vh; }
+  #bosses.boarded .side { min-height: 80vh; padding-top: 4vh; }
   #bosses .side .ttl:empty { display: none; }`;
 
 /**
