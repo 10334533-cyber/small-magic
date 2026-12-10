@@ -66,7 +66,8 @@ async function won() {
   check(x.result === 'won' && x.boss === 'hyperion' && x.boss_life_left === 0 && x.your_life_left === 100 && !('killed_by' in x), `won: props ${JSON.stringify(x)}`);
   check(x.top_spells === 'constellation,blast,cleave', `won: top_spells by what each took (constellation 55, blast 30, cleave 20; sun only the 15 left): ${x.top_spells}`);
   // the fight had again, after the time it takes to be asked: a second fight, begun once and not ended
-  await t.p.keyboard.press('KeyR'); await wait(5000);
+  // (R does nothing until Fight again is offered, 7 s after he falls: src/main.js, WON.ask)
+  await wait(6500); await t.p.keyboard.press('KeyR'); await wait(5000);
   check(t.of('boss_started').length === 2 && t.of('boss_ended').length === 1, `won, then fought again: started ${t.of('boss_started').length}, ended ${t.of('boss_ended').length}`);
   check(!t.errors.length, `won: no console errors ${t.errors.slice(0, 2).join(' | ')}`);
   await t.ctx.close();
