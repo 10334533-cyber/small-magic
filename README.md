@@ -8,8 +8,8 @@ engine: three.js
 Staff magic in a painted meadow, in two ways.
 
 - **The duel:** one wizard against one, with another player on Patch (a friend by a link, or a quick match) or
-  against a rival the game makes. Lightning, a ward and a dash, and from the sandbox Zeus's Spear,
-  the Gaze, Vermilion, the Cleave and the Constellation, among the old stones; best of three rounds.
+  against a rival the game makes. A ward and a dash, and from the sandbox Vermilion, Zeus's Spear,
+  the Gaze, the Cleave and the Constellation, among the old stones; best of three rounds.
 - **The sandbox:** alone, with eleven spells, from a fire bolt to a tornado, a black hole, the stopping and winding
   back of time, the Cleave, a line drawn across the view that cuts everything along it, and Gather, which stands
   a bead before the sun and draws the meadow up to it into a ball of rock that falls when it is let go, and Zenith,
@@ -37,12 +37,12 @@ The duel:
 | Move, aim | WASD, mouse | left stick, right stick |
 | Jump, and again in the air | Space | bottom button |
 | Dash (upward with jump held) | Shift | right trigger |
-| Lightning (tap), Zeus's Spear (hold: you leap; let go to throw) | left button | right shoulder |
 | Ward | right button | left trigger |
-| Vermilion (press or hold) | Q, or press the wheel | top of the four |
+| Vermilion (press or hold) | left button | right shoulder |
+| Zeus's Spear (hold: you leap; let go to throw) | Q, or press the wheel | top of the four |
 | Gaze (hold) | E | left shoulder |
-| Cleave: taken up, then the left button held draws its line, let go to cut | 1 (again: put away) | cross left, then right shoulder |
-| Constellation: taken up, then the left button held writes its circles, let go to fire | 2 (again: put away) | cross up, then right shoulder |
+| Cleave: taken up, then the left button draws its line: click, move, click to cut, or drag and let go | 1 (again: put away) | cross left, then right shoulder |
+| Constellation: taken up, then the left button writes its circles: click, circle, click to fire, or drag and let go | 2 (again: put away) | cross up, then right shoulder |
 | Change the view | V | press the right stick |
 | Menu (the fight goes on against another player) | P | Start |
 

@@ -24,7 +24,6 @@ export const timeOf = (t) => `${Math.floor(t / 60)}:${(t % 60).toFixed(1).padSta
 
 /** The duel's spells as the Stats page shows them: their key in the stats, their name, medallion and colour. */
 const SPELLS = [
-  { k: 'spark', name: 'Lightning', art: 'lightning', c: '#9fc6ff' },
   { k: 'vermilion', name: 'Vermilion', art: 'vermilion', c: '#ff3b2f' },
   { k: 'cleave', name: 'Cleave', art: '9', c: '#fff1c9' },
   { k: 'constellation', name: 'Constellation', art: 'constellation', c: '#c9a8ff' },

@@ -24,11 +24,10 @@ const clamp = THREE.MathUtils.clamp, lerp = THREE.MathUtils.lerp;
 //   pad    what calls it on a controller: a button named by where it is (pads.js)
 //   needs  shown only under rules that have this turned on (`rules[needs].on`)
 const SPELLS = [
-  { k: 'spark', wait: 'bolt', art: 'lightning', c: '#9fc6ff', key: 'L', pad: 'r1', note: 'Tap', needs: 'spark' },
-  // (the left button held past a tap: Zeus's Spear, from the meadow, as are those after the dash: duel-kit.js)
-  { k: 'spear', art: 'smite', c: '#3a9cff', key: 'L', pad: 'r1', note: 'Hold' },
+  // (the left button: Vermilion, from the meadow, as are Zeus's Spear and those after the dash: duel-kit.js)
+  { k: 'ver', art: 'vermilion', c: '#ff3b2f', key: 'L', pad: 'r1' },
   { k: 'ward', art: 'ward', c: '#7fd8ff', key: 'R', pad: 'l2' },
-  { k: 'ver', art: 'vermilion', c: '#ff3b2f', key: 'Q', pad: 'north' },
+  { k: 'spear', art: 'smite', c: '#3a9cff', key: 'Q', pad: 'north' },
   { k: 'gaze', art: 'gaze', c: '#ff3d3d', key: 'E', pad: 'l1' },
   { k: 'dash', art: 'dash', c: '#fff0c0', key: 'Shift', pad: 'r2' },
   { k: 'cleave', art: '9', c: '#fff1c9', key: '1', pad: '◀' },

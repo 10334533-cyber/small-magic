@@ -74,16 +74,28 @@ try {
   after = await hp();
   check('its shots take from him', after < before, `${before} -> ${after}`);
 
-  // Zeus's Spear: the left button held past a tap, thrown at him, the sky answers
+  // the Cleave again, by clicks: a click begins it, the line goes on with the button up, a click cuts
   await ready(); before = await hp();
-  await p.evaluate(() => window.lab.duel.press('bolt', true));
+  await p.evaluate(() => { window.lab.duel.kit.you.cleave.steer(-0.12, 0); window.lab.duel.press('cleave', true); });
+  await sleep(80); await p.evaluate(() => window.lab.duel.press('cleave', false));
+  for (let i = 0; i < 12; i++) { await p.evaluate(() => window.lab.duel.kit.you.cleave.steer(0.025, 0)); await sleep(50); }
+  check('a click begins the Cleave, and it is drawn with the button up', await p.evaluate(() => window.lab.duel.kit.you.cleave.phase === 'draw'));
+  await p.evaluate(() => window.lab.duel.press('cleave', true)); await sleep(80); await p.evaluate(() => window.lab.duel.press('cleave', false));
+  await sleep(1400);
+  after = await hp();
+  check('and a click cuts', after < before, `${before} -> ${after}`);
+  check('and that click looses nothing', await p.evaluate(() => window.lab.duel.kit.you.ver.left === window.lab.duel.kit.you.ver.clip));
+
+  // Zeus's Spear: Q held, thrown at him, the sky answers
+  await ready(); before = await hp();
+  await p.keyboard.down('KeyQ');
   await sleep(1300); await p.screenshot({ path: resolve(out, 'spear-charge.png') });
-  check('the left button held is the Spear, not fire', await p.evaluate(() => window.lab.duel.you.casting === 'spear' && window.lab.duel.you.hold < 0));
+  check('Q held is the Spear', await p.evaluate(() => window.lab.duel.you.casting === 'spear' && window.lab.duel.you.hold < 0));
   const up = await p.evaluate(() => { const L = window.lab; return L.walker.feet.y - L.world.ground(L.walker.feet.x, L.walker.feet.z); });
   check('and it carries you up', up > 6, `${up.toFixed(1)} m`);
   // (from up there the look is aimed down at him again, as a hand would)
   await p.evaluate(() => window.face()); await sleep(100); await p.evaluate(() => window.face()); await sleep(100);
-  await p.evaluate(() => window.lab.duel.press('bolt', false));
+  await p.keyboard.up('KeyQ');
   let plantShot = false;
   for (let i = 0; i < 70; i++) {
     const ph = await p.evaluate(() => window.lab.duel.kit.you.smite.phase);
@@ -108,9 +120,11 @@ try {
   check('the Gaze takes from him', after < before, `${before} -> ${after}`);
   check('and slows him under it', slowed < 1, slowed.toFixed(2));
 
-  // Vermilion: Q held at him, its lights one after another
+  // Vermilion: the left button held at him, its lights one after another, and no lightning
   await ready(); before = await hp();
   await p.evaluate(() => window.lab.duel.press('ver', true));
+  await sleep(100);
+  check('the left button is Vermilion, not lightning', await p.evaluate(() => window.lab.duel.you.hold < 0 && window.lab.duel.kit.you.ver.left < window.lab.duel.kit.you.ver.clip));
   await sleep(600); await p.screenshot({ path: resolve(out, 'ver-shots.png') });
   await sleep(700);
   await p.evaluate(() => window.lab.duel.press('ver', false));
@@ -129,7 +143,7 @@ try {
       if (D.foe.casting) window.seen.add(D.foe.casting);
       if (window.leapt > 6) window.seen.add('leap');
       if (D.foe.kit.ver.count) window.seen.add('ver');
-      if (D.foe.hold >= 0.25 || D.foe.gather >= 0 || D.foe.frost >= 0) window.seen.add('an old one');
+      if (D.foe.hold >= 0 || D.foe.gather >= 0 || D.foe.frost >= 0) window.seen.add('an old one');
       for (const h of D.game.heard.splice(0)) { const m = h.match(/^foe (spear plant|spear strike|cleave|draws a constellation|draws a cleave)/); if (m) window.seen.add(m[1]); }
       return { casting: D.foe.casting, seen: [...window.seen], phase: D.game.phase };
     });
@@ -139,7 +153,7 @@ try {
   }
   const seen = await p.evaluate(() => [...window.seen]);
   for (const k of ['cleave', 'con', 'spear', 'gaze', 'ver']) check(`the rival casts ${k}`, seen.includes(k), seen.join(', '));
-  check('and none of fire, the explosion or frost', !seen.includes('an old one'), seen.join(', '));
+  check('and none of lightning, fire, the explosion or frost', !seen.includes('an old one'), seen.join(', '));
   check('he leaps with his Spear', seen.includes('leap'), seen.join(', '));
   check('no errors', problems.length === 0, problems.slice(0, 4).join(' | '));
 } finally {
