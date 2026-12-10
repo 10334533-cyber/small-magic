@@ -24,16 +24,16 @@ export const BOARD_CSS = `
   #bosses .side ol { list-style: none; margin: 0; padding: 0; }
   /* (one set of columns for every row, so all start at the same edge: the first three only larger in name and time, and
      their places struck as gold, silver and bronze seals) */
-  #bosses .side li { display: grid; grid-template-columns: 4.4vh 4.2vh 1fr auto; align-items: center; gap: 1.4vh; padding: .55vh 0; font-size: 1.9vh; font-variant-numeric: tabular-nums; opacity: 0; animation: bb-in .45s cubic-bezier(.2,.7,.2,1) forwards; animation-delay: calc(var(--i) * 35ms); }
+  #bosses .side li { display: grid; grid-template-columns: 4.4vh 5.8vh 1fr auto; align-items: center; gap: 1.4vh; padding: .25vh 0; font-size: 1.9vh; font-variant-numeric: tabular-nums; opacity: 0; animation: bb-in .45s cubic-bezier(.2,.7,.2,1) forwards; animation-delay: calc(var(--i) * 35ms); }
   @keyframes bb-in { from { opacity: 0; translate: 0 .6vh; } to { opacity: 1; translate: 0; } }
   #bosses .side li .pos { justify-self: center; text-align: center; opacity: .7; }
-  #bosses .side li .face { justify-self: center; width: 3.2vh; height: 3.2vh; border-radius: 50%; overflow: hidden; display: grid; place-items: center; font-size: 1.5vh; background: hsl(var(--hue) 35% 30%); color: #f6ead0; box-shadow: 0 0 0 .12vh rgba(241,217,164,.35); }
+  #bosses .side li .face { justify-self: center; width: 4.2vh; height: 4.2vh; border-radius: 50%; overflow: hidden; display: grid; place-items: center; font-size: 1.9vh; background: hsl(var(--hue) 35% 30%); color: #f6ead0; box-shadow: 0 0 0 .12vh rgba(241,217,164,.35); }
   #bosses .side li .face img { width: 100%; height: 100%; object-fit: cover; }
   #bosses .side li .nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   #bosses .side li .val { color: #ffe9b8; }
   #bosses .side li.r1 .nm, #bosses .side li.r1 .val { font-size: 3.2vh; }
   #bosses .side li.r2 .nm, #bosses .side li.r2 .val, #bosses .side li.r3 .nm, #bosses .side li.r3 .val { font-size: 2.5vh; }
-  #bosses .side li.r1 .face, #bosses .side li.r2 .face, #bosses .side li.r3 .face { width: 4.2vh; height: 4.2vh; font-size: 2vh; }
+  #bosses .side li.r1 .face, #bosses .side li.r2 .face, #bosses .side li.r3 .face { width: 5.6vh; height: 5.6vh; font-size: 2.6vh; }
   #bosses .side li.r1 .val { color: #ffd88a; text-shadow: 0 0 1.6vh rgba(255,190,90,.5), 0 .2vh 1vh rgba(8,4,14,.9); }
   #bosses .side li.r1 .pos, #bosses .side li.r2 .pos, #bosses .side li.r3 .pos { display: grid; place-items: center; width: 3.6vh; height: 3.6vh; transform: rotate(45deg); border-radius: .5vh; opacity: 1; color: #1a1206; font-weight: 700; font-size: 1.8vh; text-shadow: none; box-shadow: 0 0 0 .25vh rgba(10,7,22,.85), 0 .3vh 1vh rgba(0,0,0,.5); }
   #bosses .side li .pos b { display: block; font-weight: inherit; transform: rotate(-45deg); }

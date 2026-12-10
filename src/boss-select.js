@@ -79,7 +79,7 @@ const CSS = `
   #bosses .side .name b { display: block; font-weight: 400; font-size: 6vh; line-height: 1.05; color: #fff3d6; }
   #bosses .side .name i { display: block; margin: .5vh 0 0 .2vh; font-size: 2vh; color: #e9c987; min-height: 1.2em; }
   #bosses.sealed-at .side .name b { font-style: italic; color: #e9d3a0; }
-  #bosses .side .go-row { display: flex; align-items: center; gap: 4vh; margin: 2.4vh 0 3vh; }
+  #bosses .side .go-row { display: flex; align-items: center; gap: 4vh; margin: 1.8vh 0 2.2vh; }
   #bosses .side .go-row .levels { margin: 0; gap: 3vh; }
   #lobby #bosses .side button.fight { all: unset; cursor: pointer; position: relative; padding: 1.5vh 5.4vh; border-radius: 99px; font-size: 2.5vh; font-weight: 600; letter-spacing: .32em; text-indent: .32em; text-transform: uppercase; color: #2a1606; background: linear-gradient(180deg, #ffe7a8, #e9b65a 55%, #c98a2e); border: 1px solid #fff0c4; box-shadow: 0 0 2.4vh rgba(255,196,92,.55), 0 .5vh 1.4vh rgba(10,7,22,.6), inset 0 .2vh 0 rgba(255,255,255,.6); text-shadow: 0 1px 0 rgba(255,240,200,.5); transition: transform .15s ease, box-shadow .2s ease, filter .2s ease; animation: bs-fight 2.4s ease-in-out infinite; }
   #lobby #bosses .side button.fight::before { display: none; }
@@ -89,7 +89,7 @@ const CSS = `
   @keyframes bs-fight { 50% { box-shadow: 0 0 3.4vh rgba(255,196,92,.8), 0 .5vh 1.4vh rgba(10,7,22,.6), inset 0 .2vh 0 rgba(255,255,255,.6); } }
   #bosses.sealed-at .side .go-row { visibility: hidden; }
   #bosses.boarded .row { height: 94vh; margin-top: -2vh; }
-  #bosses.boarded .side { min-height: 80vh; padding-top: 4vh; }
+  #bosses.boarded .side { min-height: 80vh; padding-top: 1vh; }
   #bosses .side .ttl:empty { display: none; }`;
 
 /**
