@@ -72,7 +72,7 @@ const rnd = (s = 1) => (Math.random() - 0.5) * 2 * s;
 const UP = V(0, 1, 0);
 
 /** He is made in metres (1.93 to the top of his head); how high his ankle is; how much he can take; how far ahead he comes. */
-const S = 1.0, TALL = 1.93, ANKLE = 0.105, LIFE = 7600, AHEAD = 13;
+const S = 1.0, TALL = 1.93, ANKLE = 0.105, LIFE = 22800, AHEAD = 13;
 /** How much of what each of his blows is written to take it takes (asked for: that he take as much a second as Mahoraga does, tools/boss-dps.mjs). Every blow of his goes by `deal`, or says it for itself where he has someone in his hold. */
 const MIGHT = 2;
 /** With the briar out of him as it will, what he can take is so many times what it was. */

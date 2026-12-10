@@ -67,7 +67,7 @@ const rnd = (s = 1) => (Math.random() - 0.5) * 2 * s;
 const UP = V(0, 1, 0);
 
 /** He is made in metres (2.27 to the sun on his crown); how high his ankle is; how much he can take; how far ahead he comes. */
-const S = 1.0, TALL = 2.27, ANKLE = 0.105, LIFE = 4200, AHEAD = 15;
+const S = 1.0, TALL = 2.27, ANKLE = 0.105, LIFE = 12600, AHEAD = 15;
 /** With his own blade in his hand, what he can take is so many times what it was. */
 const SECOND = 2.5;
 const WORDS = ['Every treasure under heaven…', '…has one keeper.', 'Gilgamesh'];

@@ -91,7 +91,7 @@ const put3 = (v, x, y, z) => { v[0] = x; v[1] = y; v[2] = z; };
 const UP = V(0, 1, 0), ZED = V(0, 0, 1);
 
 // (how tall she stands, m; her life; how far ahead of whoever calls her she comes)
-const S = 1.08, TALL = 1.86, ANKLE = 0.105, LIFE = 7200, AHEAD = 12;
+const S = 1.08, TALL = 1.86, ANKLE = 0.105, LIFE = 21600, AHEAD = 12;
 /** How much of what each of her blows is written to take it takes: three times (asked for, with her life twice what it was). Every blow of hers goes by `deal`, or says it for itself where she has someone in her hold. */
 const MIGHT = 3;
 // Her claws leave three gashes of blood in the air along the way her hand went (gashes.js); false: as they were, none.

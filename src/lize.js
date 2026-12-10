@@ -43,7 +43,7 @@ const wrap = (a) => a - Math.round(a / TAU) * TAU;
 const rnd = (s = 1) => (Math.random() - 0.5) * 2 * s;
 
 /** How much she can take; how far ahead she comes (m). */
-const LIFE = 3600, AHEAD = 12;
+const LIFE = 10800, AHEAD = 12;
 /** The words, and when each is said, held (s); and when it can no longer be taken back. */
 const WORDS = ['A sister keeps her vigil…', '…in ash, by one small flame.', 'Lize'];
 const SAID = [0.35, 1.2, 2.0], COMMIT = 2.4;

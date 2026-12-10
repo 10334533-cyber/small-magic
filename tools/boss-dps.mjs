@@ -25,7 +25,7 @@ for (const who of only) for (const how of ['still', 'round']) {
     if (who === 'mahoraga' || who === 'awake') { lab.mahoraga.wild.trial({ x: ax, z: az }, 0); if (who === 'awake') { lab.mahoraga.wild.adapt.teach('fire', 4); lab.mahoraga.wild.adapt.teach('cold', 4); } }
     else if (who.startsWith('briar') || who.startsWith('carmilla')) { const K = lab[who.replace('2', '')]; K.skip(new THREE.Vector3(ax, lab.ground(ax, az), az), new THREE.Vector3(ax, 0, az + 10)); if (who.endsWith('2')) { lab.step(1 / 60, 30); K.force('second'); } }
     else if (who === 'king' || who === 'king2') { lab.king.skip(new THREE.Vector3(ax, lab.ground(ax, az - 2), az - 2), new THREE.Vector3(ax, 0, az + 10)); if (who === 'king2') { lab.step(1 / 60, 30); lab.king.harm('blast', lab.king.debug.life * 0.55); } }
-    else { lab.lize.skip(new THREE.Vector3(ax, lab.ground(ax, az), az), new THREE.Vector3(ax, 0, az + 10)); if (who === 'lize2') { lab.step(1 / 60, 30); lab.lize.harm('blast', 3600 * 0.62); } }
+    else { lab.lize.skip(new THREE.Vector3(ax, lab.ground(ax, az), az), new THREE.Vector3(ax, 0, az + 10)); if (who === 'lize2') { lab.step(1 / 60, 30); lab.lize.harm('blast', lab.lize.debug.life * 0.62); } }
     lab.step(1 / 60, 5);
     window.__dps = { lost: 0, t: 0, was: lab.summoner.life, hits0: lab.summoner.hits, felled: 0, kept: 0, shake: 0, low: 0, high: 0, far: 0 };
   }, { who, ax, az });
