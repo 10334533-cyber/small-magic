@@ -1,25 +1,17 @@
 // The board beside the boss on the boss fights' page: the quickest wins over him at the level in hand, of today, this
 // week or all time, as Patch keeps them (main.js `keepTime`). A podium, after oddava's Leaderboards in Small Magic:
 // Eclipse (oddava/small-magic, src/boss-ui.js): the first place the largest, then the second and third, then the rest
-// to ten, and you in gold, under them after a gap when you are further down. Over it, the one line of how he is beaten
-// at that level, and your best there.
+// to ten, and you in gold, under them after a gap when you are further down. Over it, your best there and your place.
 //
 // Each board is read from Patch when it is first shown, and again when the page is shown after a time was kept.
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const timeOf = (t) => `${Math.floor(t / 60)}:${(t % 60).toFixed(1).padStart(4, '0')}`;
 export const WHEN = [['day', 'Today'], ['week', 'This week'], ['all', 'All time']];
 const keyOf = (level, when) => `boss-${level}${when === 'all' ? '' : `-${when}`}`;
-/** How he is beaten, a line for each level (what the first fights there most often miss). */
-const HOW = {
-  easy: 'Start here. Dash (Shift) over his slams, then hit him while he recovers.',
-  normal: 'Cut his thrown sun out of the air with the Cleave.',
-  hard: 'Come through his Supernova: dash away from the hole, then up over the blast.',
-};
 
 export const BOARD_CSS = `
   #bosses .side { position: relative; width: min(34vw, 62vh); min-height: var(--h); display: flex; flex-direction: column; color: #f6ead0; text-shadow: 0 .2vh 1vh rgba(8,4,14,.9); }
-  #bosses .side .how { font-size: 1.9vh; line-height: 1.4; font-style: italic; color: #f1d9a4; opacity: .9; min-height: 2.8em; }
-  #bosses .side .mine { margin-top: .8vh; font-size: 1.7vh; letter-spacing: .2em; text-transform: uppercase; color: #ffe9b8; opacity: .85; min-height: 1.4em; font-variant-numeric: tabular-nums; }
+  #bosses .side .mine { font-size: 1.7vh; letter-spacing: .2em; text-transform: uppercase; color: #ffe9b8; opacity: .85; min-height: 1.4em; font-variant-numeric: tabular-nums; }
   #bosses .side .when { display: flex; gap: 2.6vh; margin: 2.6vh 0 1.6vh; }
   #lobby #bosses .side button.w { all: unset; cursor: pointer; padding: .4vh .2vh; font-size: 1.6vh; letter-spacing: .28em; text-transform: uppercase; color: #f1d9a4; opacity: .4; border-bottom: .2vh solid transparent; transition: opacity .2s, border-color .2s; }
   #lobby #bosses .side button.w::before { display: none; }
@@ -47,7 +39,7 @@ export const BOARD_CSS = `
 /** The board for the boss fights' page. `level()`: the level in hand; `kept(level)`: your best kept on this device. */
 export function createBossBoard({ level, kept = () => NaN, hear = () => {} }) {
   const el = document.createElement('div'); el.className = 'side';
-  el.innerHTML = `<div class="how"></div><div class="mine"></div><div class="when">${WHEN.map(([id, name]) => `<button class="w" data-w="${id}">${name}</button>`).join('')}</div><div class="list"></div>`;
+  el.innerHTML = `<div class="mine"></div><div class="when">${WHEN.map(([id, name]) => `<button class="w" data-w="${id}">${name}</button>`).join('')}</div><div class="list"></div>`;
   let when = 'day', me, reading = null;
   const boards = {};
   const patch = () => window.patch;
@@ -68,7 +60,6 @@ export function createBossBoard({ level, kept = () => NaN, hear = () => {} }) {
   }
   function draw() {
     const l = level(), key = keyOf(l, when), b = boards[key];
-    el.querySelector('.how').textContent = HOW[l] ?? '';
     for (const w of el.querySelectorAll('.w')) w.classList.toggle('at', w.dataset.w === when);
     // (your best here: Patch's, with its place, or else what this device kept)
     const all = boards[keyOf(l, 'all')], mine = all?.me, t = kept(l);

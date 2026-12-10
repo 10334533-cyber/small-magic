@@ -67,7 +67,6 @@ import { createNet } from './net.js';
 import { createMenu } from './menu.js';
 import { createBossSelect } from './boss-select.js';
 import { createStandings, timeOf, rankMoved } from './standings.js';
-import { createTally, gradeOf } from './grade.js';
 import { emblem } from './badges.js';
 import { track, topOf, secs } from './events.js';
 import { createMusic, createHymn, createAnthem, createDirge, createChant, createGazeBeats, createBossTheme, createDescent } from './music.js';
@@ -461,8 +460,6 @@ const level = (() => { let l = q.get('level'); if (!LEVELS[l]) try { l = localSt
 const bossHud = titan && !versus ? createBossHud({ camera, name: BOSS.name, kicker: BOSS.kicker, health: BOSS.health, yours: LEVELS[level].yours, his: LEVELS[level].his, dashes: DASHES.most, dash: () => hop,
   carried: () => spells.bar.map((i, slot) => ({ k: SPELLS[i].key, art: SPELLS[i].art ?? String(i + 1), c: SPELLS[i].colour, key: KEYS[slot] })),
   state: (k) => { const sel = SPELLS[spells.selected]?.key === k; if (k === 'time' && time.only && time.phase === 'still') return { left: 0, sel, on: true, g: time.stopLeft }; return { left: spells.waitOf(k), sel, on: sel && Boolean(spells.cast?.holding), g: sel ? spells.cast?.charge ?? 0 : 0 }; } }) : null;
-// (what happens in each fight, for its grade: grade.js)
-const tally = bossHud ? createTally() : null;
 if (titan && !versus) {
   walker.kit = RULES.move;
   // (each spell waits on itself; and a blow of his breaks what you are casting: it is lost, and nothing can be begun for a moment)
@@ -476,7 +473,6 @@ if (titan && !versus) {
     bossHud.hurt = (amount, where, by) => {
       const was = bossHud.you;
       hurt(amount, where);
-      if (!bossHud.practice) tally?.hurt(was - bossHud.you, by);
       if (was > 0 && bossHud.you <= 0) boutEnds('fell', by);
       if (!spells.casting) return;
       spells.broken(BROKEN);
@@ -565,7 +561,7 @@ if (titan && !versus) {
   if (smite) smiteTold = (o) => { if (o?.what === 'plant' && o.onHim) { const [least, most] = BOSS.spearIn; harm(least + (most - least) * Math.min(1, Math.max(0, (o.might - 0.2) / 0.8)), 'spear', at.copy(o.p), 0.45); return; } if (o?.what !== 'strike') return; const d = o.onHim ? 0 : off(o.p), wide = 3 + 9 * o.might, [least, most] = BOSS.spear; if (d < wide) harm((least + (most - least) * Math.max(0, o.might - 0.2) / 0.8) * (1 - 0.6 * d / wide), 'spear', o.onHim ? at.copy(o.p) : facing(o.p), 1); };
   if (cleave) cleave.onCut = (c) => {
     // (his thrown sun, if the line went through it as it flew: it is cut as the line went, and the throw is over)
-    if (titanFight?.cutSun(c)) tally?.sunCut();
+    titanFight?.cutSun(c);
     // (what it does to his skin is his skin's to say: wherever its sheet meets him, it is cut into him, and stays.
     //  Where along the stroke he is met is found here, on his rounded parts: the crack's front sets off from the first
     //  of them, and each is kept as a place on him that embers leave from once the front has passed it)
@@ -705,9 +701,6 @@ function keepTime(l, t) {
 }
 /** Told when a time has been kept by Patch (with how long until its end has had its say), so the Stats page reads again. */
 let onTimeKept = null;
-/** The grade's line under a win (grade.js), and a fall's: what hit you most, and what to do of it. */
-let wonNote = '', fellNote = '';
-const noteOf = (g) => `<div class="grade"><b class="${g.grade}">${g.grade}</b><span>${g.score}</span></div>${g.tip ? `<div class="tip">${g.tip}</div>` : ''}`;
 let fought = 0, wonIn = -1, wonSay = '', wonAsk = '<span class="pb pill">R</span><span>Fight again</span><i></i><span class="pb pill">Esc</span><span>Leave</span>';
 const clockOf = (t) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
 /** The meadow is asked for again: over a beaten boss, that is the fight again, once it is offered (so a key still held from the fight does not take the win's time away); while he stands it is not to be had (but with ?dev). */
@@ -718,12 +711,11 @@ function askReset() { if (bossHud && bossHud.boss <= 0) { if (fell.going < 0 && 
 const bout = { on: false, by: {} };
 function boutBegins() {
   if (!bossHud || bout.on) return;
-  bout.on = true; bout.by = {}; tally?.begin(); fellNote = '';
+  bout.on = true; bout.by = {};
   track('boss_started', { boss: 'hyperion', level, practice: bossHud.practice });
 }
 function boutEnds(result, by = null) {
   if (!bout.on) return;
-  if (result === 'fell' && tally && !bossHud.practice) { const g = gradeOf(tally.result(false, fought, level)); fellNote = g.tip ? `<div class="tip">${g.tip}</div>` : ''; }
   bout.on = false;
   const pc = (v) => Math.round(100 * Math.min(1, Math.max(0, v)));
   track('boss_ended', { boss: 'hyperion', level, practice: bossHud.practice, result, seconds: secs(fought), boss_life_left: pc(bossHud.boss / BOSS.health), your_life_left: pc(bossHud.you / 100), killed_by: result === 'fell' ? by ?? 'unknown' : null, top_spells: topOf(bout.by) });
@@ -970,10 +962,9 @@ function tick(dt) {
   { const u = fell.t < 0 ? 0 : Math.min(1, fell.t / 1.4); fell.k = u * u * (3 - 2 * u); }
   // (the fight is timed from when he is met to when he is ended; the best is kept, but not of a fight made easy)
   if (bossHud) {
-    if (bossHud.met && bossHud.you > 0 && bossHud.boss > 0 && begun && !menuUp) { fought += dt; if (titanFight) tally?.frame(titanFight.state, dt); }
+    if (bossHud.met && bossHud.you > 0 && bossHud.boss > 0 && begun && !menuUp) fought += dt;
     if (bossHud.boss <= 0 && wonIn < 0) {
       wonIn = fought; let best = NaN; boutEnds('won');
-      wonNote = noteOf(gradeOf(tally.result(true, wonIn, level)));
       try { best = Number(localStorage.getItem(keptAt(level)) ?? NaN); } catch { /* nothing kept */ }
       const fair = !q.has('life') && !bossHud.practice, better = !(best > 0) || wonIn < best;
       if (fair && better) try { localStorage.setItem(keptAt(level), wonIn.toFixed(1)); } catch { /* nowhere to keep it */ }
@@ -983,7 +974,6 @@ function tick(dt) {
   }
   const wonT = bossHud && bossHud.boss <= 0 && fell.going < 0 ? titanFight?.ending ?? -1 : -1;
   if (bossHud) bossHud.took = wonT > WON.time ? wonSay : '';
-  if (bossHud) bossHud.note = wonT > WON.time + 0.8 && !bossHud.practice ? wonNote : youDown && fell.t > FELL.again && fell.going < 0 ? fellNote : '';
   if (bossHud) { bossHud.again = youDown && fell.t > FELL.again && fell.going < 0 ? againSay : wonT > WON.ask ? wonAsk : ''; bossHud.veil = fell.going < 0 ? 0 : fell.going < FELL.veil ? fell.going / FELL.veil : 1 - (fell.going - FELL.veil) / FELL.lift; }
   if (doom?.locked) { inp.move.x = 0; inp.move.y = 0; inp.look.x = 0; inp.look.y = 0; inp.jump = inp.jumpHeld = false; inp.sprint = false; inp.dash = false; inp.spell = 0; inp.zoom = 0; if (inp.view) inp.view = false; }
   // (the Cleave's stopped and slowed time is his as well: he walks, jumps and falls as slowly as the world goes, and
@@ -1287,7 +1277,7 @@ function tick(dt) {
 const head = new THREE.Vector3();
 const lab = window.lab = {
   bossTheme,
-  titan, titanBody, titanSkin, titanMoves, audition, bossHud, titanFight, tally, titanDev, hop, get fought() { return fought; }, set fought(v) { fought = v; }, get wonIn() { return wonIn; }, get dropping() { return dropping; }, cleave,
+  titan, titanBody, titanSkin, titanMoves, audition, bossHud, titanFight, titanDev, hop, get fought() { return fought; }, set fought(v) { fought = v; }, get wonIn() { return wonIn; }, get dropping() { return dropping; }, cleave,
   grade, regrade, probes, get bare() { return bare; }, giant, gather, zenith, nadir, doom, gaze, smite, gazeBeats, descent, dirge, chant, hymn, anthem, book, THREE, camera, input, post, renderer, scene, timings, world, walker, clock, air, fx, fire, flames, spells, ruin, blast, hole, twister, time, wizard: other, me, drill, duel, versus, versusNet, ward, constellation, earth, vermilion, net, set third(v) { third = Boolean(v); }, set heat(v) { heatAt = v; if (v != null) heat = v; }, get heat() { return heat; }, get third() { return third; }, way: world.way, heightAt: world.ground, ground: world.ground, counts: world.counts,
   player: walker,
   follow: { get yaw() { return walker.yaw; }, set yaw(v) { walker.yaw = v; }, get pitch() { return walker.pitch; }, set pitch(v) { walker.pitch = v; }, want: 0, distance: 0, pivot: new THREE.Vector3() },
@@ -1669,7 +1659,7 @@ if (!capture) {
     }),
     credits: () => ({
       title: 'Credits',
-      text: '<p><b>Small Magic</b> is made by blendi, with Patch.</p><p>The boss fight&rsquo;s grades and its board&rsquo;s podium are after oddava&rsquo;s Small Magic: Eclipse.</p><p>Music: "Achaidh Cheide", "Enchanted Valley" and "Evening Fall (Harp)" by Kevin MacLeod (incompetech.com), licensed Creative Commons: By Attribution 4.0, creativecommons.org/licenses/by/4.0</p><p>Gather\'s choir: "Agnus Dei X" by Kevin MacLeod, under the same licence. Zenith\'s music: "Fate and Fortune" by Scott Buckley, released under CC-BY 4.0, www.scottbuckley.com.au</p><p>The meadow, the staff, the spells and their circles are made in code. The medallions, the frame of a life and the boss cards are painted with image models. Hyperion\'s body is made with a 3D model, and his music, "The Last Warder", with a music model.</p><p>The wizard, his moves and Hyperion\'s are from Mixamo. The recordings are from the Sonniss GDC Game Audio Bundles. The announcer is Kenney\'s Voiceover Pack: Fighter (kenney.nl), CC0.</p><p>Built on three.js, and on three-avbd by Steven Bobyn for what breaks.</p>',
+      text: '<p><b>Small Magic</b> is made by blendi, with Patch.</p><p>The boss fight&rsquo;s board is laid out after oddava&rsquo;s Small Magic: Eclipse.</p><p>Music: "Achaidh Cheide", "Enchanted Valley" and "Evening Fall (Harp)" by Kevin MacLeod (incompetech.com), licensed Creative Commons: By Attribution 4.0, creativecommons.org/licenses/by/4.0</p><p>Gather\'s choir: "Agnus Dei X" by Kevin MacLeod, under the same licence. Zenith\'s music: "Fate and Fortune" by Scott Buckley, released under CC-BY 4.0, www.scottbuckley.com.au</p><p>The meadow, the staff, the spells and their circles are made in code. The medallions, the frame of a life and the boss cards are painted with image models. Hyperion\'s body is made with a 3D model, and his music, "The Last Warder", with a music model.</p><p>The wizard, his moves and Hyperion\'s are from Mixamo. The recordings are from the Sonniss GDC Game Audio Bundles. The announcer is Kenney\'s Voiceover Pack: Fighter (kenney.nl), CC0.</p><p>Built on three.js, and on three-avbd by Steven Bobyn for what breaks.</p>',
       lines: [BACK],
     }),
   };
