@@ -60,16 +60,6 @@ const CSS = `
   @keyframes took-crown { to { opacity: 1; translate: 0; } }
   @keyframes took-breathe { 0%, 100% { opacity: 1; translate: 0; } 50% { opacity: .7; translate: 0; } }
   #duel.boss .again i { width: .9em; }
-  /* (the fight's grade, after oddava's Boss Mode: under the choices, the letter and its score, and one line of what raises it;
-     fallen, what hit you most and what to do of it) */
-  #duel.boss .note { position: absolute; top: calc(27% + clamp(28px, 5.4vh, 64px) * 1.9 + clamp(15px, 2.4vh, 28px) * 2.4); left: 0; right: 0; padding: 0 12vw; display: flex; flex-direction: column; align-items: center; gap: .7em; text-align: center; line-height: 1.35; font-size: clamp(14px, 2.1vh, 24px); color: #f6ead0; text-shadow: 0 2px 10px rgba(6,4,16,.9); opacity: 0; transition: opacity .8s ease; }
-  #duel.boss.crowned .note { top: calc(27% + clamp(28px, 5.4vh, 64px) * 2.85 + clamp(15px, 2.4vh, 28px) * 2.4); }
-  #duel.boss .note.on { opacity: 1; }
-  #duel.boss .note .grade { display: flex; align-items: baseline; gap: .5em; color: #f1d9a4; letter-spacing: .1em; }
-  #duel.boss .note .grade b { font-size: 260%; font-weight: 400; line-height: 1; }
-  #duel.boss .note .grade b.S { color: #ffd88a; text-shadow: 0 0 18px rgba(255,190,90,.65), 0 2px 10px rgba(6,4,16,.9); }
-  #duel.boss .note .grade span { font-size: 110%; font-variant-numeric: tabular-nums; opacity: .85; }
-  #duel.boss .note .tip { max-width: 34em; opacity: .85; font-style: italic; }
   #duel.boss .veil { position: absolute; inset: 0; background: #05030a; opacity: 0; }
   /* (what is said of the fight's end comes and goes slowly) */
   #duel.boss .said { transition: opacity 1.2s ease; padding: 0 6vw; }
@@ -88,14 +78,13 @@ export function createBossHud({ camera, name, kicker = '', health, you = 100, ca
   const pips = dashes && dash ? createDashMeter({ dashes, dash }) : null;
   const again = document.createElement('div'); again.className = 'again'; let againIs = '';
   const took = document.createElement('div'); took.className = 'took'; let tookIs = '';
-  const note = document.createElement('div'); note.className = 'note'; let noteIs = '';
   const veil = document.createElement('div'); veil.className = 'veil';
   /** Your life, made with the spells now carried (made again whenever they are changed in the book). */
   const build = () => {
     const list = carried();
     hud?.el.remove();
     hud = createDuelHud({ rules: { health: you, spark: { on: false } }, camera, spells: list, state });
-    el = hud.el; el.classList.add('boss'); el.appendChild(style); el.appendChild(his); if (pips) el.appendChild(pips.el); el.appendChild(took); el.appendChild(again); el.appendChild(note); el.appendChild(veil);
+    el = hud.el; el.classList.add('boss'); el.appendChild(style); el.appendChild(his); if (pips) el.appendChild(pips.el); el.appendChild(took); el.appendChild(again); el.appendChild(veil);
     built = list.map((b) => b.k).join();
   };
   build();
@@ -135,8 +124,6 @@ export function createBossHud({ camera, name, kicker = '', health, you = 100, ca
     set again(html) { if (html === againIs) return; againIs = html; if (html) again.innerHTML = html; again.classList.toggle('on', Boolean(html)); },
     /** He is ended: how long it took, written where it was said (nothing, it goes). */
     set took(html) { if (html === tookIs) return; tookIs = html; if (html) took.innerHTML = html; took.classList.toggle('on', Boolean(html)); took.parentElement?.classList.toggle('crowned', Boolean(html) && html.includes('class="crown"')); },
-    /** The fight's grade and its one line, or a fall's (nothing, it goes). */
-    set note(html) { if (html === noteIs) return; noteIs = html; if (html) note.innerHTML = html; note.classList.toggle('on', Boolean(html)); },
     set veil(k) { veil.style.opacity = clamp(k, 0, 1).toFixed(3); },
     /** For trying his end: he has only so much life left. */
     set life(v) { const n = Math.min(health, Math.max(1, Number(v) || health)); B.hp = B.shown = n; },
