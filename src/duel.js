@@ -695,9 +695,10 @@ export function createDuel({ world, air, fx, fire = null, scene, camera, walker,
   // it away. Held on their own keys, they asked for the mouse to be drawn with while the left button was lightning.)
   const KEYS = { Digit1: 'cleave', Digit2: 'con' };
   // (drawn either way: held down, dragged and let go; or a click to begin, the mouse moved, and a click to cast. A press
-  // let go within CLICK of being made is a click: the line goes on being drawn with the button up.)
-  const CLICK = 250;
-  let hand = null, swallow = false, padWas = { cleave: false, con: false }, drawing = false, latched = false, pressAt = 0, fireWas = false;
+  // let go within CLICK of being made, the mouse all but still (less than SLASH), is a click: the line goes on being
+  // drawn with the button up. Moved, it is a slash however quick, and let go it casts.)
+  const CLICK = 250, SLASH = 0.05;
+  let travel = 0, hand = null, swallow = false, padWas = { cleave: false, con: false }, drawing = false, latched = false, pressAt = 0, fireWas = false;
   function take(k) {
     if (hand === k) { if (you.casting !== k) hand = null; return; }
     if (you.casting === 'cleave' || you.casting === 'con' || you.wait[k] > 0) return;
@@ -738,10 +739,11 @@ export function createDuel({ world, air, fx, fire = null, scene, camera, walker,
     const pressed = down && !fireWas, letGo = !fire && fireWas; fireWas = fire;
     if (hand && w.wait[hand] > 0) { hand = null; drawing = latched = false; swallow = fire; }
     if (!hand) drawing = latched = false;
-    else if (!drawing) { if (pressed) { drawing = true; latched = false; pressAt = now; } }
+    else if (!drawing) { if (pressed) { drawing = true; latched = !fire; pressAt = now; travel = 0; } }
     else if (latched) { if (pressed) { drawing = latched = false; swallow = true; } }
-    else if (letGo) { if (now - pressAt < CLICK) latched = true; else drawing = false; }
+    else if (letGo) { if (now - pressAt < CLICK && travel < SLASH) latched = true; else drawing = false; }
     if (swallow && !fire) swallow = false;
+    // (a press let go before the frame that saw it, a tap, is a click: begun, and latched)
     // (lightning is no longer cast: the left button is Vermilion's)
     want.bolt = false;
     want.ver = !hand && !swallow && down; held.tap = false;
@@ -899,7 +901,7 @@ export function createDuel({ world, air, fx, fire = null, scene, camera, walker,
     /** Whatever was pressed is forgotten: keys struck while a menu was up are not spells to cast when it goes. */
     forget() { hand = null; swallow = false; drawing = latched = false; held.bolt = held.ward = held.blast = held.frost = held.wall = held.tap = held.cleave = held.con = held.spear = held.gaze = held.ver = false; you.wants.dash = you.wants.blast = you.wants.wall = false; },
     /** The mouse or stick moves the brush of a Cleave or a Constellation being drawn, and not the view (returns true). */
-    steer: (dx, dy) => kit.steer(dx, dy), kit,
+    steer: (dx, dy) => { const on = kit.steer(dx, dy); if (on && drawing && !latched) travel += Math.hypot(dx, dy); return on; }, kit,
     /** Held at the beginning of a round: for the title, where the two only stand. */
     get held() { return Boolean(game.held); }, set held(v) { game.held = Boolean(v); },
     get shake() { return game.shake + kit.shake; }, get white() { return game.white; }, cast, theirs,
