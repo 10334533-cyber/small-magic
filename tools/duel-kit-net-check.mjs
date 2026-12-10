@@ -65,6 +65,10 @@ try {
       await A.p.evaluate(() => window.lab.duel.press('bolt', true));
       await sleep(1200);
       const seen = await seenOnB('spear');
+      // (A has leapt with it: aimed down at B again from up there, as a hand would)
+      await A.p.evaluate(() => window.face()); await sleep(100); await A.p.evaluate(() => window.face()); await sleep(100);
+      const high = await B.p.evaluate(() => window.lab.duel.foe.feet.y - window.lab.world.ground(window.lab.duel.foe.feet.x, window.lab.duel.foe.feet.z));
+      check("spear: A is seen leaping on B's page", high > 5, `${high.toFixed(1)} m`);
       await A.p.evaluate(() => window.lab.duel.press('bolt', false));
       for (let i = 0; i < 60; i++) { if (await B.p.evaluate(() => window.lab.duel.foe.kit.smite.phase === 'after')) break; await sleep(100); }
       await sleep(500);

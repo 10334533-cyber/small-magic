@@ -41,6 +41,7 @@ import { spellBar } from './hud.js';
 import { createBook } from './book.js';
 import { loadWizard, rehearse } from './wizard.js';
 import { createDuel, RULES } from './duel.js';
+import { KIT_RULES } from './duel-kit.js';
 import { createVersus } from './versus.js';
 import { createSlashes } from './slash.js';
 import { createVersusNet } from './versus-net.js';
@@ -631,7 +632,7 @@ const duel = duelling && me && other ? createDuel({ world, air, fx, fire, scene,
 // Another player to fight, where the game is played on Patch (net.js); what the page does about it is said further down.
 let onNet = null, onKept = null, afterDuel = null;
 const net = duel ? createNet({ duel, onChange: (s) => onNet?.(s), onKept: (m, room) => onKept?.(m, room) }) : null;
-if (duel) { document.getElementById('spells').hidden = true; const h = document.getElementById('hint'); if (h) h.innerHTML = `WASD move &middot; Space jumps, again in the air &middot; Shift dashes, upward with Space<br>Left button: tap for lightning, hold for Zeus's Spear &middot; Right button wards &middot; F raises a wall &middot; Q or the wheel looses Vermilion &middot; hold E for the Gaze<br>Hold 1 to draw a Cleave &middot; hold 2 for a Constellation${dev ? ' &middot; T calms or stills the rival' : ''} &middot; V changes the view &middot; P pauses &middot; H hides this${dev ? '<br>5 6 7 8 9 0 change the rules' : ''}`; }
+if (duel) { document.getElementById('spells').hidden = true; const h = document.getElementById('hint'); if (h) h.innerHTML = `WASD move &middot; Space jumps, again in the air &middot; Shift dashes, upward with Space<br>Left button: tap for lightning, hold to leap with Zeus's Spear &middot; Right button: ward &middot; Q: Vermilion &middot; hold E: Gaze<br>1 takes up a Cleave, 2 a Constellation: hold the left button to draw it, let go to cast${dev ? ' &middot; T calms or stills the rival' : ''} &middot; V changes the view &middot; P pauses &middot; H hides this${dev ? '<br>5 6 7 8 9 0 change the rules' : ''}`; }
 
 // The one clock. Everything that moves is a function of it; `pace` is how fast it runs (1 as a rule).
 const clock = { pace: 1 };
@@ -983,14 +984,16 @@ function tick(dt) {
     // (held open, it carries him up: five metres over where he stood, or over where he was in the air; he hangs
     // there, rising and sinking a hand's breadth, and comes down when it is let go)
     // (and Smite: he leaps as it gathers, hangs at the top of the leap with the spear over his shoulder, and throws it from there)
-    if (gaze?.lifts || smite?.lifts) {
+    // (in a duel, the Spear is the duel's own, and carries him up less high: duel-kit.js KIT_RULES.spear.leap)
+    const lifter = smite ?? duel?.kit.you.smite ?? null;
+    if (gaze?.lifts || lifter?.lifts) {
       const leap = !gaze?.lifts;
       // (another spear begun before he has come down from the last: he goes back up to where he hung for that one, not
       // as far again over where he has fallen to)
       if (stared.base === null) { stared.base = leap && !walker.grounded && stared.last != null ? stared.last : walker.feet.y; stared.last = stared.base; stared.from = walker.feet.y; stared.rise = 0; }
       stared.rise = Math.min(1, stared.rise + dt / (leap ? 0.55 : 0.7));
       const e = 1 - (1 - stared.rise) ** 3;
-      walker.aloft = stared.from + (stared.base + (leap ? smite.leap : 5) - stared.from) * e + 0.07 * Math.sin(air.uniforms.uNow.value * 1.3) * e;
+      walker.aloft = stared.from + (stared.base + (leap ? (smite ? smite.leap : KIT_RULES.spear.leap) : 5) - stared.from) * e + 0.07 * Math.sin(air.uniforms.uNow.value * 1.3) * e;
       // (hung there for the Gaze he does not move; with a spear in hand he can still dash, through the air, at the height he hangs at)
       walker.vel.x *= Math.exp(-dt * 5); walker.vel.z *= Math.exp(-dt * 5); inp.jump = false; if (!leap) inp.dash = false; else inp.jumpHeld = false;
     } else if (stared.base !== null) { stared.base = null; stared.rise = 0; walker.aloft = null; }
@@ -1382,7 +1385,7 @@ if (!capture) {
   const padTold = () => (handsTold
     ? `${G('ls')} moves${dot}${G('rs')} looks${dot}your hand casts<br>${G('south')} jumps${dot}${G('east')} dashes${dot}press ${G('l3')} to sprint, or in the air to drop${dot}${G('start')} pauses`
     : duel
-    ? `${G('ls')} moves${dot}${G('rs')} aims${dot}${G('south')} jumps, again in the air${dot}${G('r2')} dashes, upward with ${G('south')}<br>${G('r1')} tapped is lightning, held is Zeus's Spear${dot}${G('l2')} wards${dot}${G('west')} raises a wall${dot}${G('north')} looses Vermilion${dot}hold ${G('l1')} for the Gaze<br>the cross, held: ◀ Cleave${dot}▲ Constellation<br>${G('r3')} changes the view${dot}${G('start')} pauses`
+    ? `${G('ls')} moves${dot}${G('rs')} aims${dot}${G('south')} jumps, again in the air${dot}${G('r2')} dashes, upward with ${G('south')}<br>${G('r1')} tapped is lightning, held is Zeus's Spear${dot}${G('l2')} wards${dot}${G('north')} looses Vermilion${dot}hold ${G('l1')} for the Gaze<br>the cross takes up ◀ a Cleave or ▲ a Constellation: then hold ${G('r1')} to draw it<br>${G('r3')} changes the view${dot}${G('start')} pauses`
     : `${G('ls')} moves${dot}${G('rs')} looks${dot}${G('r2')} casts, hold for more${dot}${G('l1')} ${G('r1')} change spell${dot}${G('book')} opens the book of spells<br>${G('south')} jumps${titan ? ', and in the air dashes up' : ''}${dot}${G('east')} dashes${dot}press ${G('l3')} to sprint, or in the air to drop${dot}${G('r3')} changes the view${dot}${G('start')} pauses`);
   let shownAs = '';
   const showDevice = () => {
@@ -1620,9 +1623,9 @@ if (!capture) {
     controls: () => ({
       title: 'Controls',
       text: handsTold ? handsWays() : `<div class="keys">${(device === 'pad' ? (duel
-        ? [[G('ls'), 'Move'], [G('rs'), 'Aim'], [G('south'), 'Jump, and again in the air'], [G('r2'), `Dash; upward with ${G('south')} held`], [`${G('r1')} tapped`, 'Lightning'], [`${G('r1')} held`, "Zeus's Spear: let go to throw"], [G('l2'), 'Ward'], [G('west'), 'Wall of stone'], [G('north'), 'Vermilion, pressed or held'], [`${G('l1')} held`, 'Gaze'], ['◀ held', 'Cleave: the stick draws its line'], ['▲ held', 'Constellation: the stick writes its circles'], [G('r3'), 'Change the view'], [G('start'), 'Pause']]
+        ? [[G('ls'), 'Move'], [G('rs'), 'Aim'], [G('south'), 'Jump, and again in the air'], [G('r2'), `Dash; upward with ${G('south')} held`], [`${G('r1')} tapped`, 'Lightning'], [`${G('r1')} held`, "Zeus's Spear: you leap; let go to throw"], [G('l2'), 'Ward'], [G('north'), 'Vermilion, pressed or held'], [`${G('l1')} held`, 'Gaze'], [`◀, then hold ${G('r1')}`, 'Cleave: the stick draws its line'], [`▲, then hold ${G('r1')}`, 'Constellation: the stick writes its circles'], [G('r3'), 'Change the view'], [G('start'), 'Pause']]
         : [[G('ls'), 'Move'], [G('rs'), 'Look'], [G('l3'), 'Sprint; in the air, drop'], [G('south'), titan ? 'Jump; in the air, dash up' : 'Jump'], [G('east'), titan ? 'Dash' : `Dash; upward with ${G('south')} held`], [G('r2'), 'Cast; hold for more'], ...(COLOSSUS ? [[`${G('r2')}, with the eleventh spell`, 'The Colossus: hold, then let go']] : []), [`${G('l1')} ${G('r1')}`, 'Change spell'], [G('book'), `The book of spells: ${G('ls')} or ${G('dpad')} steps through it, ${G('south')} takes a spell up, ${G('west')} puts it on a key, ${G('east')} shuts it`], ...(titan ? [] : [[`A spell with no key, taken up`, `The wheel of keys asks which key: push ${G('rs')} toward one and press ${G('south')}; ${G('east')} leaves it`]]), [`${G('l2')} or ${G('r2')} held, in the book`, `The wheel of keys: on a spell, push ${G('rs')} toward a key and let go to tie it there`], [`${G('r2')}, then ${G('r2')} held and ${G('rs')}`, 'Cleave: time stops; draw the line, let go to cut'], [G('l2'), 'Cleave: never mind'], ...(gather && hasSpell('gather') ? [[`${G('r2')} held, facing the sun`, 'Gather: let go to drop it']] : []), ...(zenith && hasSpell('zenith') ? [[titan ? `${G('r2')} held, with Zenith` : `${G('r2')} held, the eleventh spell`, 'Zenith: look where, let go to throw']] : []), ...(titan && !dev ? [] : [[`${G('north')}, held`, 'Reset the meadow']]), [G('r3'), 'Change the view'], [G('start'), 'Pause']])
-        : duel ? [['W A S D', 'Move'], ['Space', 'Jump, and again in the air'], ['Shift', 'Dash; upward with Space'], ['Left button, tapped', 'Lightning'], ['Left button, held', "Zeus's Spear: let go to throw"], ['Right button', 'Ward'], ['F', 'Wall of stone'], ['Q or the wheel', 'Vermilion, pressed or held'], ['E, held', 'Gaze'], ['1, held', 'Cleave: the mouse draws its line'], ['2, held', 'Constellation: the mouse writes its circles'], ['V', 'Change the view'], ['P or Esc', 'Pause'], ['M', 'Sound on or off']]
+        : duel ? [['W A S D', 'Move'], ['Space', 'Jump, and again in the air'], ['Shift', 'Dash; upward with Space'], ['Left button, tapped', 'Lightning'], ['Left button, held', "Zeus's Spear: you leap; let go to throw"], ['Right button', 'Ward'], ['Q or the wheel', 'Vermilion, pressed or held'], ['E, held', 'Gaze'], ['1, then hold left', 'Cleave: drag its line, let go to cut'], ['2, then hold left', 'Constellation: drag its circles, let go to fire'], ['1 or 2 again', 'Put it away'], ['V', 'Change the view'], ['P or Esc', 'Pause'], ['M', 'Sound on or off']]
         : [['W A S D', 'Move'], ['Shift', titan ? 'Dash. Held on, sprint' : 'Dash; upward with Space. Held on, sprint'], ['Space', titan ? 'Jump; in the air, dash up' : 'Jump'], ['Q', 'Drop, in the air'], ['Left button', 'Cast; hold for more'], [`${keysSaid()}, or the wheel`, 'Change spell'], ["Zeus's Spear: hold, and let go", 'A spear of lightning grows over you; let go to throw it where you look. It plants, and the sky comes down it. Longer is worse'], ['The Gaze: hold, and let go', 'Its mark lies where you point; press and hold, and the eyes open there; let go, and they shut; a quick press is one blow'], ['Tab', 'The book of spells: a click takes a spell up; Tab again shuts it'], ...(titan ? [] : [['A spell with no key, taken up', 'The wheel of keys asks which key: click one']]), ['Right button held, in the book', 'The wheel of keys: on a spell, flick to a key and let go to tie it there'], [`${keysSaid()}, in the book`, 'Tie the spell pointed at to that key at once'], ['The wheel, in the book', 'Turn the page'], ...(COLOSSUS ? [['The eleventh: hold, then let go', 'The Colossus: a giant strikes where the circle is']] : []), [`${keyOf('cleave')}: click, then drag`, 'Cleave: time stops; draw the line, let go to cut'], ['Right button', 'Cleave: never mind'], ...(gather && hasSpell('gather') ? [[`${keyOf('gather')}: hold, facing the sun`, 'Gather: let go to drop it']] : []), ...(zenith && hasSpell('zenith') ? [[`${keyOf('zenith')}: hold`, 'Zenith: look where, let go to throw']] : []), ...(titan && !dev ? [] : [['R', 'Reset the meadow']]), ['V', 'Change the view'], ['P or Esc', 'Pause'], ['M', 'Sound on or off'], ['H', 'Hide the line of controls']]).map(([a, b]) => key(a, b)).join('')}</div>`,
       lines: [BACK],
     }),

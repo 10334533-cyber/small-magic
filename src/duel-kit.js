@@ -40,7 +40,7 @@ export const KIT_RULES = {
   // Zeus's Spear: thrown into someone (planted within `stick` m of them) it takes `into` as it goes in; the sky then
   // takes `strike` at its foot and less to `edge` over `wide`, by how long it was held; of whoever threw it, `self`;
   // thrown no further than `reach`
-  spear: { stick: 1.1, into: [5, 12], strike: [18, 38], wide: [2.6, 5], edge: 0.4, self: 0.5, reach: 40, every: 9 },
+  spear: { stick: 1.1, into: [5, 12], strike: [18, 38], wide: [2.6, 5], edge: 0.4, self: 0.5, reach: 40, every: 9, leap: 9 },
   // the Gaze: what its opening takes, and each beat; how much slower whoever is under it goes at its full weight;
   // how long it can be held; never nearer its caster than `near`, nor further than `reach`
   gaze: { wake: 5, pulse: 7, slows: 0.4, last: 4, near: 10, reach: 30, every: 11 },

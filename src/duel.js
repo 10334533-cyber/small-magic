@@ -597,7 +597,8 @@ export function createDuel({ world, air, fx, fire = null, scene, camera, walker,
     mind.bolt -= dt;
     // (a wall of his own, now and then: sooner when he sees you with fire grown in your hand)
     mind.wall -= dt * (o.hold > Rl.fire.free + 0.3 ? 6 : 1);
-    if (mind.wall <= 0 && w.wait.wall <= 0 && !shut && w.hold < 0 && w.gather < 0 && w.frost < 0 && w.ward < 0 && d > 6) { want.on.set(w.feet.x + tx * 3.4, 0, w.feet.z + tz * 3.4); want.wall = true; mind.wall = (8 + 7 * R()) * slack; }
+    // (the wall of stone is no longer cast: the arena's own stones stand in for it)
+    want.wall = false;
     if (mind.holdFor < 0 && mind.bolt <= 0 && !shut && w.wait.bolt <= 0 && w.ward < 0 && w.gather < 0 && w.frost < 0) mind.holdFor = 0.05;
     if (mind.holdFor >= 0) {
       const big = bigness(Math.max(0, w.hold)), flight = d / lerp(Rl.fire.speed[0], Rl.fire.speed[1], big), off = (1.5 - 1.0 * skill) * d / 12;
@@ -646,7 +647,15 @@ export function createDuel({ world, air, fx, fire = null, scene, camera, walker,
     const top = (game.phase === 'fight' && !w.dead ? 4.2 : 0) * slow, k = 1 - Math.exp(-dt * 11);
     w.vel.x += (go[0] / l * top - w.vel.x) * k; w.vel.z += (go[1] / l * top - w.vel.z) * k;
     w.feet.x += w.vel.x * dt; w.feet.z += w.vel.z * dt;
-    if (w.dash > 0) { const sp = gust(w); w.feet.x += w.dashWay[0] * sp * dt; w.feet.z += w.dashWay[1] * sp * dt; w.lift += w.dashUp * sp * dt; w.vy = 0; }
+    // (Zeus's Spear carries him up as it gathers, as it does you (main.js): he hangs there, and throws it down from there)
+    const leaping = Boolean(w.kit?.smite.lifts);
+    if (!leaping) w.leapFrom = null;
+    if (leaping) {
+      if (w.leapFrom == null) { w.leapFrom = w.lift; w.leapT = 0; }
+      w.leapT = Math.min(1, w.leapT + dt / 0.55);
+      w.lift = w.leapFrom + (KIT_RULES.spear.leap - w.leapFrom) * (1 - (1 - w.leapT) ** 3); w.vy = 0;
+      w.vel.x *= Math.exp(-dt * 5); w.vel.z *= Math.exp(-dt * 5);
+    } else if (w.dash > 0) { const sp = gust(w); w.feet.x += w.dashWay[0] * sp * dt; w.feet.z += w.dashWay[1] * sp * dt; w.lift += w.dashUp * sp * dt; w.vy = 0; }
     // (off the ground he falls as you do)
     else if (w.lift > 0 || w.vy > 0) { w.vy -= (w.vy > 0 ? Rl.move.gravity : Rl.move.fall) * dt; w.lift += w.vy * dt; if (w.lift <= 0) { w.lift = 0; w.vy = 0; } }
     w.grounded = w.lift <= 0;
@@ -664,16 +673,24 @@ export function createDuel({ world, air, fx, fire = null, scene, camera, walker,
 
   // --- you ---
   const held = { bolt: false, ward: false, blast: false, frost: false, wall: false, tap: false, cleave: false, con: false, spear: false, gaze: false, ver: false }, dir = V(), eye = V();
-  // (the four from the meadow, held on the keys over the ones the hand rests on: as in the fight with Hyperion, the Cleave first)
+  // (the two that are drawn, the Cleave and the Constellation, are taken into the hand by their keys, as in the sandbox:
+  // then the left button held draws it, and let go casts it, and the hand goes back to lightning. Their key again puts
+  // it away. Held on their own keys, they asked for the mouse to be drawn with while the left button was lightning.)
   const KEYS = { Digit1: 'cleave', Digit2: 'con' };
+  let hand = null, swallow = false, padWas = { cleave: false, con: false };
+  function take(k) {
+    if (hand === k) { if (you.casting !== k) hand = null; return; }
+    if (you.casting === 'cleave' || you.casting === 'con' || you.wait[k] > 0) return;
+    hand = k;
+  }
   if (dom) {
     dom.addEventListener('mousedown', (e) => { if (document.pointerLockElement !== dom) return; if (e.button === 0) { held.bolt = true; held.tap = true; } if (e.button === 2) held.ward = true; if (e.button === 1) { held.ver = true; e.preventDefault(); } });
     // (the wheel, pressed, looses Vermilion as Q does: for a hand that would sooner stay on the keys that move it)
     addEventListener('mouseup', (e) => { if (e.button === 0) held.bolt = false; if (e.button === 2) held.ward = false; if (e.button === 1) held.ver = false; });
     dom.addEventListener('auxclick', (e) => e.preventDefault());
     dom.addEventListener('contextmenu', (e) => e.preventDefault());
-    addEventListener('keydown', (e) => { if (e.repeat || game.deaf) return; if (e.code === 'KeyQ') held.ver = true; if (e.code === 'KeyF') held.wall = true; if (e.code === 'KeyE') held.gaze = true; if (e.code === 'KeyT' && dev && !net) { if (mind.asleep) mind.asleep = false; else if (mind.calm) { mind.calm = false; mind.asleep = true; } else mind.calm = true; } if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') you.wants.dash = true; if (KEYS[e.code]) held[KEYS[e.code]] = true; });
-    addEventListener('keyup', (e) => { if (e.code === 'KeyQ') held.ver = false; if (e.code === 'KeyE') held.gaze = false; if (KEYS[e.code]) held[KEYS[e.code]] = false; });
+    addEventListener('keydown', (e) => { if (e.repeat || game.deaf) return; if (e.code === 'KeyQ') held.ver = true; if (e.code === 'KeyE') held.gaze = true; if (e.code === 'KeyT' && dev && !net) { if (mind.asleep) mind.asleep = false; else if (mind.calm) { mind.calm = false; mind.asleep = true; } else mind.calm = true; } if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') you.wants.dash = true; if (KEYS[e.code]) take(KEYS[e.code]); });
+    addEventListener('keyup', (e) => { if (e.code === 'KeyQ') held.ver = false; if (e.code === 'KeyE') held.gaze = false; });
     addEventListener('blur', () => { held.bolt = held.ward = held.blast = held.frost = held.cleave = held.con = held.spear = held.gaze = held.ver = false; });
   }
   let moved = [0, 0], upHeld = false, stepsSeen = 0, pad = null;
@@ -695,12 +712,19 @@ export function createDuel({ world, air, fx, fire = null, scene, camera, walker,
     if (onFoe) want.on.set(f.x, world.ground(f.x, f.z), f.z); else want.on.copy(hit.point);
     // (a press shorter than a frame is still a press: it is held for the one frame after it, and no longer. Kept until
     // a spell could begin, a click made in the count before a round was cast by itself as the round began.)
-    want.bolt = held.bolt || held.tap || Boolean(pad?.fire); held.tap = false;
+    // (with the Cleave or the Constellation in hand, the left button draws it, and is not lightning. Cast, or broken,
+    // it is put away; and the press that cast it is not lightning either, until it is let go.)
+    const fire = held.bolt || Boolean(pad?.fire);
+    if (hand && w.wait[hand] > 0) { hand = null; swallow = fire; }
+    if (swallow && !fire) swallow = false;
+    want.bolt = !hand && !swallow && (fire || held.tap); held.tap = false;
     want.ward = held.ward || Boolean(pad?.ward); want.frost = false; want.up = upHeld;
-    for (const k of ['cleave', 'con', 'spear', 'gaze', 'ver']) want[k] = held[k] || Boolean(pad?.[k]);
+    for (const k of ['spear', 'gaze', 'ver']) want[k] = held[k] || Boolean(pad?.[k]);
+    want.cleave = hand === 'cleave' && fire; want.con = hand === 'con' && fire;
+    w.hand = hand;
     // (an explosion is asked for by one press)
     if (held.blast) { want.blast = true; held.blast = false; }
-    if (held.wall) { want.wall = true; held.wall = false; }
+    want.wall = false;
     want.way = moved;
     w.aim.copy(dir);
   }
@@ -719,7 +743,7 @@ export function createDuel({ world, air, fx, fire = null, scene, camera, walker,
     if (net) net.last = null;
     mind.bolt = 1.2; mind.holdFor = -1; mind.wall = 5 + 5 * R(); mind.blast = 4 + 3 * R(); mind.frost = 3 + 3 * R(); mind.plans.clear();
     mind.spear = 5 + 5 * R(); mind.gaze = 7 + 6 * R(); mind.cleave = 2 + 3 * R(); mind.con = 3 + 4 * R(); mind.ver = 2 + 3 * R(); mind.verFor = 0; mind.cutSeen = mind.volleySeen = false;
-    kit.clear();
+    kit.clear(); hand = null; swallow = false; you.hand = null;
   }
   /** The rules the duel is fought by from now: one of SETS. */
   function use(key) {
@@ -842,7 +866,7 @@ export function createDuel({ world, air, fx, fire = null, scene, camera, walker,
     /** Deaf to the keys: a menu is over the game, and what is typed is the menu's. */
     get deaf() { return Boolean(game.deaf); }, set deaf(v) { game.deaf = Boolean(v); },
     /** Whatever was pressed is forgotten: keys struck while a menu was up are not spells to cast when it goes. */
-    forget() { held.bolt = held.ward = held.blast = held.frost = held.wall = held.tap = held.cleave = held.con = held.spear = held.gaze = held.ver = false; you.wants.dash = you.wants.blast = you.wants.wall = false; },
+    forget() { hand = null; swallow = false; held.bolt = held.ward = held.blast = held.frost = held.wall = held.tap = held.cleave = held.con = held.spear = held.gaze = held.ver = false; you.wants.dash = you.wants.blast = you.wants.wall = false; },
     /** The mouse or stick moves the brush of a Cleave or a Constellation being drawn, and not the view (returns true). */
     steer: (dx, dy) => kit.steer(dx, dy), kit,
     /** Held at the beginning of a round: for the title, where the two only stand. */
@@ -864,10 +888,14 @@ export function createDuel({ world, air, fx, fire = null, scene, camera, walker,
       upHeld = on && Boolean(inp.jumpHeld);
       // (a pad: what it holds down, and what it has just pressed)
       pad = on && !game.deaf ? inp.duel ?? null : null;
-      if (pad) { if (pad.wall) held.wall = true; if (pad.dash) you.wants.dash = true; }
+      if (pad) { if (pad.dash) you.wants.dash = true; if (pad.cleave && !padWas.cleave) take('cleave'); if (pad.con && !padWas.con) take('con'); }
+      padWas = { cleave: Boolean(pad?.cleave), con: Boolean(pad?.con) };
     },
     /** For whoever plays it without hands: holds a thing down, or lets it go; 'dash' is done at once. */
-    press(what, down = true) { if (what === 'dash') you.wants.dash = true; else { held[what] = down; if (what === 'bolt' && down) held.tap = true; } },
+    // ('cleave' and 'con': taken up by their key, then the left button held, as a hand does it; 'take' alone only takes one up)
+    press(what, down = true) { if (what === 'dash') you.wants.dash = true; else if (what === 'take1') take('cleave'); else if (what === 'take2') take('con'); else if (what === 'cleave' || what === 'con') { if (down) { if (hand !== what) take(what); held.bolt = true; held.tap = true; } else held.bolt = false; } else { held[what] = down; if (what === 'bolt' && down) held.tap = true; } },
+    /** What the left button draws instead of lightning: the Cleave or the Constellation, taken up by its key (null: neither). */
+    get hand() { return hand; },
     update(dt) {
       lamps.length = 0; rings.length = 0; biting = false; clock += dt;
       for (const w of both) { const p = pour[w.who]; if (w.frost < 0) p.on = false; else if (!p.on) { p.on = true; p.hit = false; count(w, 'frost', THROWN); } }

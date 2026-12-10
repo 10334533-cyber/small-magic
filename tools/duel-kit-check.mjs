@@ -36,10 +36,20 @@ try {
   const hp = () => p.evaluate(() => window.lab.duel.foe.hp);
   const ready = async () => { await p.evaluate(() => { window.fresh(); window.face(); }); await sleep(200); await p.evaluate(() => window.face()); await sleep(200); };
 
-  // the Cleave: held, the brush drawn across him, let go
+  // the Cleave: taken up with 1, then the left button held, the brush drawn across him, let go
   await ready();
   let before = await hp();
+  await p.keyboard.press('Digit1');
+  check('1 takes up the Cleave', await p.evaluate(() => window.lab.duel.hand === 'cleave'));
+  await p.keyboard.press('Digit1');
+  check('1 again puts it away', await p.evaluate(() => window.lab.duel.hand === null));
+  await p.keyboard.press('Digit2');
+  check('2 takes up the Constellation', await p.evaluate(() => window.lab.duel.hand === 'con'));
+  await p.keyboard.press('Digit1');
+  check('and 1 then the Cleave in its place', await p.evaluate(() => window.lab.duel.hand === 'cleave'));
   await p.evaluate(() => { window.lab.duel.kit.you.cleave.steer(-0.12, 0); window.lab.duel.press('cleave', true); });
+  await sleep(100);
+  check('the left button draws it, and is not lightning', await p.evaluate(() => window.lab.duel.you.hold < 0 && window.lab.duel.you.casting === 'cleave'));
   for (let i = 0; i < 12; i++) { await p.evaluate(() => window.lab.duel.kit.you.cleave.steer(0.025, 0)); await sleep(50); }
   check('the Cleave is drawn', await p.evaluate(() => window.lab.duel.kit.you.cleave.phase === 'draw' && window.lab.duel.you.casting === 'cleave'));
   await p.screenshot({ path: resolve(out, 'cleave-draw.png') });
@@ -49,6 +59,7 @@ try {
   let after = await hp();
   check('the Cleave takes from him', after < before, `${before} -> ${after}`);
   check('the view is its own again', await p.evaluate(() => !window.lab.duel.kit.you.cleave.locked && !window.lab.duel.you.casting));
+  check('and the hand is back to lightning', await p.evaluate(() => window.lab.duel.hand === null));
 
   // the Constellation: held, circles written as the look moves, let go
   await ready(); before = await hp();
@@ -68,6 +79,10 @@ try {
   await p.evaluate(() => window.lab.duel.press('bolt', true));
   await sleep(1300); await p.screenshot({ path: resolve(out, 'spear-charge.png') });
   check('the left button held is the Spear, not fire', await p.evaluate(() => window.lab.duel.you.casting === 'spear' && window.lab.duel.you.hold < 0));
+  const up = await p.evaluate(() => { const L = window.lab; return L.walker.feet.y - L.world.ground(L.walker.feet.x, L.walker.feet.z); });
+  check('and it carries you up', up > 6, `${up.toFixed(1)} m`);
+  // (from up there the look is aimed down at him again, as a hand would)
+  await p.evaluate(() => window.face()); await sleep(100); await p.evaluate(() => window.face()); await sleep(100);
   await p.evaluate(() => window.lab.duel.press('bolt', false));
   let plantShot = false;
   for (let i = 0; i < 70; i++) {
@@ -106,12 +121,13 @@ try {
   check('Vermilion takes from him', after < before, `${before} -> ${after}`);
 
   // he wakes, and casts them too
-  await p.evaluate(() => { const D = window.lab.duel; D.mind.asleep = false; D.mind.calm = false; window.seen = new Set(); window.took = {}; });
+  await p.evaluate(() => { const D = window.lab.duel; D.mind.asleep = false; D.mind.calm = false; window.seen = new Set(); window.took = {}; window.leapt = 0; const f = () => { if (D.foe.kit.smite.lifts) window.leapt = Math.max(window.leapt, D.foe.lift); requestAnimationFrame(f); }; f(); });
   const t0 = Date.now(), shots = new Set();
   while (Date.now() - t0 < 60000) {
     const s = await p.evaluate(() => {
       const D = window.lab.duel; window.fresh(); D.foe.hp = 100;
       if (D.foe.casting) window.seen.add(D.foe.casting);
+      if (window.leapt > 6) window.seen.add('leap');
       if (D.foe.kit.ver.count) window.seen.add('ver');
       if (D.foe.hold >= 0.25 || D.foe.gather >= 0 || D.foe.frost >= 0) window.seen.add('an old one');
       for (const h of D.game.heard.splice(0)) { const m = h.match(/^foe (spear plant|spear strike|cleave|draws a constellation|draws a cleave)/); if (m) window.seen.add(m[1]); }
@@ -124,6 +140,7 @@ try {
   const seen = await p.evaluate(() => [...window.seen]);
   for (const k of ['cleave', 'con', 'spear', 'gaze', 'ver']) check(`the rival casts ${k}`, seen.includes(k), seen.join(', '));
   check('and none of fire, the explosion or frost', !seen.includes('an old one'), seen.join(', '));
+  check('he leaps with his Spear', seen.includes('leap'), seen.join(', '));
   check('no errors', problems.length === 0, problems.slice(0, 4).join(' | '));
 } finally {
   await browser.close();

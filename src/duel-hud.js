@@ -28,7 +28,6 @@ const SPELLS = [
   // (the left button held past a tap: Zeus's Spear, from the meadow, as are those after the dash: duel-kit.js)
   { k: 'spear', art: 'smite', c: '#3a9cff', key: 'L', pad: 'r1', note: 'Hold' },
   { k: 'ward', art: 'ward', c: '#7fd8ff', key: 'R', pad: 'l2' },
-  { k: 'wall', art: 'wall', c: '#f0bd62', key: 'F', pad: 'west' },
   { k: 'ver', art: 'vermilion', c: '#ff3b2f', key: 'Q', pad: 'north' },
   { k: 'gaze', art: 'gaze', c: '#ff3d3d', key: 'E', pad: 'l1' },
   { k: 'dash', art: 'dash', c: '#fff0c0', key: 'Shift', pad: 'r2' },
@@ -325,14 +324,15 @@ export function createDuelHud({ rules, camera, spells: LIST = SPELLS, state = nu
       else if (k === 'dash') on = you.dash > 0;
       // (Vermilion: lit while its lights fly; the rim, how many of the eleven are spent)
       else if (k === 'ver') { const v = you.kit?.ver; on = Boolean(v?.count); g = v ? 1 - v.left / v.clip : 0; }
-      else if (you.casting === k) on = true;
+      else if (you.casting === k || you.hand === k) on = true;
       s.lift += ((on ? 1 : 0) - s.lift) * Math.min(1, dt * 18);
       const b = s.back < BACK ? s.back / BACK : 1, leap = 1 - out3(b);
       const text = left > 0 && s.total >= 2 ? String(Math.ceil(left)) : '';
       if (text !== s.said) { s.said = text; for (const n of s.nums) n.textContent = text; }
       if (on !== s.on) { s.on = on; s.under.classList.toggle('on', on); }
       const show = s.total >= WORTH && (left > 0 || b < 1) && (!st || Boolean(st.sel));
-      if (st && Boolean(st.sel) !== s.sel) { s.sel = Boolean(st.sel); s.over.classList.toggle('sel', s.sel); }
+      // (in hand: the Cleave or the Constellation taken up by its key, for the left button to draw)
+      { const sel = st ? Boolean(st.sel) : you.hand === k; if (sel !== s.sel) { s.sel = sel; s.over.classList.toggle('sel', sel); } }
       if (show !== s.shown) { s.shown = show; s.near.classList.toggle('show', show); }
       put(s.under, '--p', p.toFixed(3));
       { const wipe = p < 0.9995; if (wipe !== s.wipe) { s.wipe = wipe; s.under.classList.toggle('wipe', wipe); s.near.classList.toggle('wipe', wipe); } }

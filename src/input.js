@@ -123,10 +123,10 @@ export class Input {
       if (btn(12)) s.zoom -= 4 * dt;
       if (btn(13)) s.zoom += 4 * dt;
       // A duel: the right trigger is a dash, the left the ward; the right shoulder is lightning (held, Zeus's Spear), the
-      // left the Gaze while held; of the four on the right, the left one a wall and the top one Vermilion, while held.
+      // left the Gaze while held; of the four on the right, the top one Vermilion, while held.
       const rt = (pad.buttons[7]?.value ?? 0) > 0.4;
-      s.duel = { fire: btn(5), ward: (pad.buttons[6]?.value ?? 0) > 0.4, gaze: btn(4), dash: rt && !this.pad.rt, wall: btn(2) && !this.pad.x, ver: btn(3), cleave: btn(14), con: btn(12) };
-      // (and on the cross, held: left the Cleave, up the Constellation)
+      s.duel = { fire: btn(5), ward: (pad.buttons[6]?.value ?? 0) > 0.4, gaze: btn(4), dash: rt && !this.pad.rt, ver: btn(3), cleave: btn(14), con: btn(12) };
+      // (and on the cross, pressed: left takes up the Cleave, up the Constellation, for the right shoulder to draw)
       // (the top one of the four, held for half a second: everything is put back as it was. Once a hold.)
       this.pad.yFor = btn(3) ? (this.pad.yFor ?? 0) + dt : 0;
       if (this.pad.yFor >= 0.5 && !this.pad.yDone) { s.reset = true; this.pad.yDone = true; }
