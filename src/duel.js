@@ -513,6 +513,8 @@ export function createDuel({ world, air, fx, fire = null, scene, camera, walker,
       // (the way he is pushing; with a jump asked for as well it goes up: steeply if he is pushing some way, straight up if not)
       if (want.up) { w.dashUp = l > 0.1 ? 0.87 : 1; w.dashWay = l > 0.1 ? [x / l * 0.5, z / l * 0.5] : [0, 0]; w.dashFar = Rl.dash.up; }
       else { w.dashUp = 0; w.dashWay = l > 0.1 ? [x / l, z / l] : [Math.sin(w.yaw), Math.cos(w.yaw)]; w.dashFar = Rl.dash.far; }
+      // (under the other's Gaze, as short as his pace is slow)
+      w.dashFar *= kit.slowOf(w);
       w.dash = Rl.dash.takes; w.dashes--; if (w.wait.dash <= 0) w.wait.dash = Rl.dash.every;
       gustFrom(w);
       if (net && w === you) net.send({ k: 'd', way: w.dashWay, up: w.dashUp, far: w.dashFar });

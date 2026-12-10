@@ -108,6 +108,29 @@ try {
   check('the Spear planted and the sky struck', plantShot);
   check("the Spear's sky takes from him", after < before, `${before} -> ${after}`);
 
+  // stuck in him, it goes where he goes: he walks 6 m off while it stands, and the sky still finds him
+  await ready(); before = await hp();
+  await p.keyboard.down('KeyQ'); await sleep(1300);
+  await p.evaluate(() => window.face()); await sleep(100); await p.evaluate(() => window.face()); await sleep(100);
+  await p.keyboard.up('KeyQ');
+  for (let i = 0; i < 40 && (await p.evaluate(() => window.lab.duel.kit.you.smite.phase)) !== 'planted'; i++) await sleep(50);
+  const stuck = await p.evaluate(() => window.lab.duel.game.heard.some((h) => h === 'you spear in foe'));
+  await p.evaluate(() => { window.lab.duel.foe.feet.x += 6; });
+  const planted = await hp();
+  for (let i = 0; i < 50 && (await p.evaluate(() => window.lab.duel.kit.you.smite.phase)) !== 'after'; i++) await sleep(100);
+  await sleep(600); after = await hp();
+  check('a Spear planted at his feet is stuck in him', stuck);
+  check('and the sky finds him 6 m away', after < planted - 15, `${before} -> ${planted} -> ${after}`);
+
+  // a long Constellation takes no more than its most
+  await ready(); before = await hp();
+  await p.evaluate(() => window.lab.duel.press('con', true));
+  for (let i = 0; i < 70; i++) { await p.evaluate((i) => window.lab.duel.kit.you.con.steer(Math.cos(i * 0.4) * 0.09, Math.sin(i * 0.4) * 0.07), i); await sleep(45); }
+  const many = await p.evaluate(() => window.lab.duel.kit.you.con.written);
+  await p.evaluate(() => window.lab.duel.press('con', false));
+  await sleep(3000); after = await hp();
+  check('a long Constellation takes no more than 18', before - after <= 18.01 && before - after > 0, `${many} circles, ${before} -> ${after}`);
+
   // the Gaze: held over him for three seconds
   await ready(); before = await hp();
   await p.evaluate(() => window.lab.duel.press('gaze', true));
@@ -119,6 +142,14 @@ try {
   after = await hp();
   check('the Gaze takes from him', after < before, `${before} -> ${after}`);
   check('and slows him under it', slowed < 1, slowed.toFixed(2));
+  // (and under it his dashes are as short as his pace is slow)
+  await ready();
+  await p.evaluate(() => window.lab.duel.press('gaze', true)); await sleep(2200);
+  const dashUnder = await p.evaluate(() => { const D = window.lab.duel, f = D.foe; f.dashes = 3; f.dash = 0; f.wants.dash = true; f.wants.way = [1, 0]; return D.kit.slowOf(f); });
+  await sleep(100);
+  const far = await p.evaluate(() => window.lab.duel.foe.dashFar);
+  await p.evaluate(() => window.lab.duel.press('gaze', false)); await sleep(800);
+  check('and his dashes are short under it', far < 7.5 * 0.7, `${far.toFixed(2)} m at ${dashUnder.toFixed(2)}`);
 
   // Vermilion: the left button held at him, its lights one after another, and no lightning
   await ready(); before = await hp();
