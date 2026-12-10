@@ -63,11 +63,12 @@ try {
   after = await hp();
   check('its shots take from him', after < before, `${before} -> ${after}`);
 
-  // Zeus's Spear: held, thrown at him, the sky answers
+  // Zeus's Spear: the left button held past a tap, thrown at him, the sky answers
   await ready(); before = await hp();
-  await p.evaluate(() => window.lab.duel.press('spear', true));
+  await p.evaluate(() => window.lab.duel.press('bolt', true));
   await sleep(1300); await p.screenshot({ path: resolve(out, 'spear-charge.png') });
-  await p.evaluate(() => window.lab.duel.press('spear', false));
+  check('the left button held is the Spear, not fire', await p.evaluate(() => window.lab.duel.you.casting === 'spear' && window.lab.duel.you.hold < 0));
+  await p.evaluate(() => window.lab.duel.press('bolt', false));
   let plantShot = false;
   for (let i = 0; i < 70; i++) {
     const ph = await p.evaluate(() => window.lab.duel.kit.you.smite.phase);
@@ -92,6 +93,18 @@ try {
   check('the Gaze takes from him', after < before, `${before} -> ${after}`);
   check('and slows him under it', slowed < 1, slowed.toFixed(2));
 
+  // Vermilion: Q held at him, its lights one after another
+  await ready(); before = await hp();
+  await p.evaluate(() => window.lab.duel.press('ver', true));
+  await sleep(600); await p.screenshot({ path: resolve(out, 'ver-shots.png') });
+  await sleep(700);
+  await p.evaluate(() => window.lab.duel.press('ver', false));
+  await sleep(800);
+  after = await hp();
+  const spent = await p.evaluate(() => window.lab.duel.kit.you.ver.left);
+  check('Vermilion looses its eleven', spent === 0, `left ${spent}`);
+  check('Vermilion takes from him', after < before, `${before} -> ${after}`);
+
   // he wakes, and casts them too
   await p.evaluate(() => { const D = window.lab.duel; D.mind.asleep = false; D.mind.calm = false; window.seen = new Set(); window.took = {}; });
   const t0 = Date.now(), shots = new Set();
@@ -99,15 +112,18 @@ try {
     const s = await p.evaluate(() => {
       const D = window.lab.duel; window.fresh(); D.foe.hp = 100;
       if (D.foe.casting) window.seen.add(D.foe.casting);
+      if (D.foe.kit.ver.count) window.seen.add('ver');
+      if (D.foe.hold >= 0.25 || D.foe.gather >= 0 || D.foe.frost >= 0) window.seen.add('an old one');
       for (const h of D.game.heard.splice(0)) { const m = h.match(/^foe (spear plant|spear strike|cleave|draws a constellation|draws a cleave)/); if (m) window.seen.add(m[1]); }
       return { casting: D.foe.casting, seen: [...window.seen], phase: D.game.phase };
     });
     if (s.casting && !shots.has(s.casting)) { shots.add(s.casting); await sleep(s.casting === 'gaze' ? 1200 : s.casting === 'spear' ? 900 : 300); await p.screenshot({ path: resolve(out, `rival-${s.casting}.png`) }); }
-    if (['cleave', 'con', 'spear', 'gaze'].every((k) => s.seen.includes(k))) break;
+    if (['cleave', 'con', 'spear', 'gaze', 'ver'].every((k) => s.seen.includes(k))) break;
     await sleep(150);
   }
   const seen = await p.evaluate(() => [...window.seen]);
-  for (const k of ['cleave', 'con', 'spear', 'gaze']) check(`the rival casts ${k}`, seen.includes(k), seen.join(', '));
+  for (const k of ['cleave', 'con', 'spear', 'gaze', 'ver']) check(`the rival casts ${k}`, seen.includes(k), seen.join(', '));
+  check('and none of fire, the explosion or frost', !seen.includes('an old one'), seen.join(', '));
   check('no errors', problems.length === 0, problems.slice(0, 4).join(' | '));
 } finally {
   await browser.close();

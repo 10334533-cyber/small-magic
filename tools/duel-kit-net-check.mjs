@@ -62,13 +62,22 @@ try {
       return seen;
     },
     async spear() {
-      await A.p.evaluate(() => window.lab.duel.press('spear', true));
+      await A.p.evaluate(() => window.lab.duel.press('bolt', true));
       await sleep(1200);
       const seen = await seenOnB('spear');
-      await A.p.evaluate(() => window.lab.duel.press('spear', false));
+      await A.p.evaluate(() => window.lab.duel.press('bolt', false));
       for (let i = 0; i < 60; i++) { if (await B.p.evaluate(() => window.lab.duel.foe.kit.smite.phase === 'after')) break; await sleep(100); }
       await sleep(500);
       await B.p.screenshot({ path: resolve(out, 'net-spear-on-b.png') });
+      return seen;
+    },
+    async ver() {
+      await A.p.evaluate(() => window.lab.duel.press('ver', true));
+      let seen = false;
+      for (let i = 0; i < 12; i++) { await sleep(100); seen ||= await B.p.evaluate(() => window.lab.duel.foe.kit.ver.count > 0); }
+      await B.p.screenshot({ path: resolve(out, 'net-ver-on-b.png') });
+      await A.p.evaluate(() => window.lab.duel.press('ver', false));
+      await sleep(900);
       return seen;
     },
     async gaze() {

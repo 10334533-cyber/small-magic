@@ -8,8 +8,8 @@ engine: three.js
 Staff magic in a painted meadow, in two ways.
 
 - **The duel:** one wizard against one, with another player on Patch (a friend by a link, or a quick match) or
-  against a rival the game makes. Lightning, fire, a ward, a wall of stone, an explosion, frost and a dash, and from the sandbox
-  the Cleave, the Constellation, Zeus's Spear and the Gaze; best of three rounds.
+  against a rival the game makes. Lightning, a ward, a wall of stone and a dash, and from the sandbox Zeus's Spear,
+  the Gaze, Vermilion, the Cleave and the Constellation, among the old stones; best of three rounds.
 - **The sandbox:** alone, with eleven spells, from a fire bolt to a tornado, a black hole, the stopping and winding
   back of time, the Cleave, a line drawn across the view that cuts everything along it, and Gather, which stands
   a bead before the sun and draws the meadow up to it into a ball of rock that falls when it is let go, and Zenith,
@@ -37,15 +37,13 @@ The duel:
 | Move, aim | WASD, mouse | left stick, right stick |
 | Jump, and again in the air | Space | bottom button |
 | Dash (upward with jump held) | Shift | right trigger |
-| Lightning (tap), fire (hold for more) | left button | right shoulder |
+| Lightning (tap), Zeus's Spear (hold, let go to throw) | left button | right shoulder |
 | Ward | right button | left trigger |
 | Wall of stone | F | left of the four |
-| Explosion | Q, or press the wheel | top of the four |
-| Frost (hold) | E | left shoulder |
+| Vermilion (press or hold) | Q, or press the wheel | top of the four |
+| Gaze (hold) | E | left shoulder |
 | Cleave (hold, the look draws its line) | 1 | cross left |
 | Constellation (hold, the look writes its circles) | 2 | cross up |
-| Zeus's Spear (hold, let go to throw) | 3 | cross right |
-| Gaze (hold) | 4 | cross down |
 | Change the view | V | press the right stick |
 | Menu (the fight goes on against another player) | P | Start |
 

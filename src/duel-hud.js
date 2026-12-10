@@ -25,17 +25,15 @@ const clamp = THREE.MathUtils.clamp, lerp = THREE.MathUtils.lerp;
 //   needs  shown only under rules that have this turned on (`rules[needs].on`)
 const SPELLS = [
   { k: 'spark', wait: 'bolt', art: 'lightning', c: '#9fc6ff', key: 'L', pad: 'r1', note: 'Tap', needs: 'spark' },
-  { k: 'bolt', art: '1', c: '#ff9a3c', key: 'L', pad: 'r1', note: 'Hold' },
+  // (the left button held past a tap: Zeus's Spear, from the meadow, as are those after the dash: duel-kit.js)
+  { k: 'spear', art: 'smite', c: '#3a9cff', key: 'L', pad: 'r1', note: 'Hold' },
   { k: 'ward', art: 'ward', c: '#7fd8ff', key: 'R', pad: 'l2' },
   { k: 'wall', art: 'wall', c: '#f0bd62', key: 'F', pad: 'west' },
-  { k: 'blast', art: '5', c: '#ff6a2a', key: 'Q', pad: 'north' },
-  { k: 'frost', art: '2', c: '#9fe6ff', key: 'E', pad: 'l1' },
+  { k: 'ver', art: 'vermilion', c: '#ff3b2f', key: 'Q', pad: 'north' },
+  { k: 'gaze', art: 'gaze', c: '#ff3d3d', key: 'E', pad: 'l1' },
   { k: 'dash', art: 'dash', c: '#fff0c0', key: 'Shift', pad: 'r2' },
-  // (the four from the meadow: duel-kit.js)
   { k: 'cleave', art: '9', c: '#fff1c9', key: '1', pad: '◀' },
   { k: 'con', art: 'constellation', c: '#c9a8ff', key: '2', pad: '▲' },
-  { k: 'spear', art: 'smite', c: '#3a9cff', key: '3', pad: '▶' },
-  { k: 'gaze', art: 'gaze', c: '#ff3d3d', key: '4', pad: '▼' },
 ];
 // The frame of a life is painted (public/ui/life-bar.webp, life-sockets.webp), and cut into parts so that it can be
 // put together for any number of spells; where things are in it (duel-frame.json) is in the painting's own pixels.
@@ -58,6 +56,8 @@ const INK = {
   spear: ['#ffffff', '#cfe6ff', '#4f9bff', 'rgba(70,150,255,.65)'],
   // (the Gaze: its ember and red)
   gaze: ['#ffffff', '#ffd0c0', '#ff4a32', 'rgba(255,70,50,.6)'],
+  // (Vermilion: its red)
+  vermilion: ['#ffffff', '#ffc2b8', '#ff3b2f', 'rgba(255,60,45,.6)'],
   slain: ['#ffffff', '#ffe9a6', '#ffb62e', 'rgba(255,200,90,.75)'],
   taken: ['#ffe1d8', '#ff7a66', '#d92b2b', 'rgba(255,60,50,.5)'],
   word: ['#ffffff', '#d7ecff', '#9fc9ee', 'rgba(140,190,255,.45)'],
@@ -308,7 +308,7 @@ export function createDuelHud({ rules, camera, spells: LIST = SPELLS, state = nu
     const shown = spells.filter((s) => !s.needs || rules[s.needs].on), key = `${shown.map((s) => s.k).join()} ${rules.spark.on} ${device}`;
     if (key !== laid) { laid = key; lay(shown); }
     for (const s of spells) {
-      const k = s.k, st = state ? state(k) : null, left = st ? st.left : k === 'dash' ? (you.dashes > 0 ? 0 : you.wait.dash) : you.wait[s.wait ?? k];
+      const k = s.k, st = state ? state(k) : null, left = st ? st.left : k === 'dash' ? (you.dashes > 0 ? 0 : you.wait.dash) : k === 'ver' ? you.kit?.ver.wait ?? 0 : you.wait[s.wait ?? k];
       // (how long it has to wait is taken from the wait itself, as it begins: the rules may be changed under it)
       if (left > s.was + 1e-3) s.total = left; else if (left <= 0 && s.was > 0) s.back = 0;
       s.was = left; s.back += dt;
@@ -323,6 +323,8 @@ export function createDuelHud({ rules, camera, spells: LIST = SPELLS, state = nu
       else if (k === 'blast') { on = you.gather >= 0; g = on ? you.gather : 0; }
       else if (k === 'frost') { on = you.frost >= 0; g = on ? 1 - you.frost / rules.frost.lasts : 0; }
       else if (k === 'dash') on = you.dash > 0;
+      // (Vermilion: lit while its lights fly; the rim, how many of the eleven are spent)
+      else if (k === 'ver') { const v = you.kit?.ver; on = Boolean(v?.count); g = v ? 1 - v.left / v.clip : 0; }
       else if (you.casting === k) on = true;
       s.lift += ((on ? 1 : 0) - s.lift) * Math.min(1, dt * 18);
       const b = s.back < BACK ? s.back / BACK : 1, leap = 1 - out3(b);

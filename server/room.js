@@ -10,7 +10,7 @@
 // has no stats (Patch leaves a guest out of a record): the other player's are kept all the same.
 
 /** The spells, in the order a page counts them (duel.js, SPELLS): three numbers each, thrown, landed, damage. */
-const SPELLS = ['fire', 'spark', 'blast', 'frost', 'spear', 'gaze', 'cleave', 'constellation'], PARTS = ['thrown', 'hits', 'damage'];
+const SPELLS = ['fire', 'spark', 'blast', 'frost', 'spear', 'gaze', 'cleave', 'constellation', 'vermilion'], PARTS = ['thrown', 'hits', 'damage'];
 /** The most a match can honestly hold: rounds to win it, a wizard's life, and so the most of any one number. */
 const ROUNDS = 2, LIFE = 100, MOST_ROUNDS = ROUNDS * 2 - 1, MOST = [2000, 400, LIFE * MOST_ROUNDS * 2];
 const whole = (v, most) => Math.min(most, Math.max(0, Math.round(Number(v) || 0)));
