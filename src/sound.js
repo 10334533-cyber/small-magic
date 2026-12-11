@@ -73,6 +73,10 @@ export function createSound({ offline = 0 } = {}) {
   headSoft.curve = Float32Array.from({ length: 2049 }, (_, i) => Math.tanh(((i - 1024) / 1024) * 1.5) / Math.tanh(1.5));
   const headOut = G(0.6);
   chain(head, headPress, headSoft, headOut, ctx.destination);
+  // (his scare: its own way out, driven hard into a clip and past the head's leveller, so that it is as loud as a sound can be here)
+  const scareIn = G(1), scareClip = ctx.createWaveShaper(), scareOut = G(0.8);
+  scareClip.curve = Float32Array.from({ length: 2049 }, (_, i) => Math.tanh(((i - 1024) / 1024) * 3)); scareClip.oversample = '2x';
+  chain(scareIn, scareClip, scareOut, ctx.destination);
   // (a menu's sounds are nobody's and nowhere: they are heard as they are, whatever the world is doing)
   const ui = G(1); ui.connect(ctx.destination);
   const duck = (at, to, lasts) => env(hush.gain, at, [[0, 1], [0.012, to], [lasts * 0.55, to], [lasts, 1]]);
@@ -1273,6 +1277,130 @@ export function createSound({ offline = 0 } = {}) {
     moon = { bus, stuff, quake: loop('quake', 0.8, 300), grind: loop('grind', 0.5), wind: loop('wind', 0.55), stress: loop('stress', 0.42) };
     play('swoosh', { at, gain: 0.45, rate: 0.55 }); play('glint', { at, gain: 0.22, rate: 0.5, air: 0.3 });
   }
+  // ---- the Lodestar (lodestar.js) ----
+  // It breathes. One blow as it leaves, short, with a bright edge; then next to nothing for the half second in which
+  // the ground lies cracked (dry ticks, each sharper than the last); the break, when the plates are snatched: one great
+  // hit and three or four lesser after it; then knocks, low and apart, as they reach it. Led about it is quiet: moving
+  // air, wide, nothing low in it but when the ground is coming up. What it eats of a building is the loudest thing in
+  // it, and a run of cracks after. Let go: nothing at all for the instant it is crushed; a bright crack and stone
+  // crumbling; and a second later one deep blow, the last. (Its lows are played at their own pitch or above: slowed,
+  // they fell under 60 Hz, where the measure of the reference has little.)
+  let lode = null, lodeTore = 0, lodeDocked = 0, lodeLanded = 0, lodeCrashed = -9, lodeCracked = 0;
+  function lodeShut(fade = 0.3) { if (!lode) return; const at = t(), v = lode; lode = null; v.bus.gain.cancelScheduledValues(at); v.bus.gain.setTargetAtTime(0, at, fade / 3); for (const s of v.stuff) s?.stop(at + fade * 2 + 0.1); }
+  function lodeOpen() {
+    lodeShut(0.1);
+    const at = t(), bus = G(1), stuff = [];
+    chain(bus, pre); chain(bus, G(0.4), roomIn);
+    const loop = (name, rate, low = 0, high = 0) => { const g = G(0), s = play(name, { at, loop: true, rate, low, high, to: g }); g.connect(bus); if (s) stuff.push(s); return { g, s }; };
+    lode = { bus, stuff, duck: 0, rush: loop('rush', 0.8, 0, 350), gale: loop('gale', 0.8, 0, 250), quake: loop('quake', 1.25, 260, 55), grind: loop('grind', 0.95, 900), hum: loop('wardhum', 0.5), high: loop('whistle', 0.9), stress: loop('stress', 1.1, 0, 60), body: loop('lsbass', 1), tone: loop('lstone', 1), growl: loop('lsgrowl', 1, 0, 90), rumble: loop('lsrumble', 0.8, 75, 26), top: loop('lsrumble', 0.8, 0, 90), flutter: loop('firetex', 0.95, 200) };
+    // (the low of it trembles: its rumble, body and flutter go through one gain that three slow waves move)
+    lode.trem = G(1); lode.trem.connect(bus);
+    for (const v of [lode.rumble, lode.top, lode.body, lode.flutter]) { v.g.disconnect(bus); v.g.connect(lode.trem); }
+    for (const [r, d] of [[6.8, 0.24], [6.3, 0.24], [4.2, 0.14]]) { const l = O('sine', r); chain(l, G(d), lode.trem.gain); l.start(at); stuff.push(l); }
+  }
+  function lodeFeed(g) {
+    const at = t(), ph = g.phase;
+    if ((ph === 'wind' || ph === 'out') && !lode) lodeOpen();
+    if (!lode) return;
+    if (ph === 'idle' || ph === 'after') { lodeShut(0.06); return; }
+    const h = g.heat, wind = ph === 'wind', sp = Math.min(1, g.speed / 45), flow = g.flow ?? 0, c = 0.08, n = 0.4 + 0.6 * hear(g.centre).near;
+    // (the breath: all of it held under for a moment after it leaves, and while it is crushed)
+    const open = ph === 'crush' ? 0.02 : at < lode.duck ? 0.1 : 1;
+    lode.bus.gain.setTargetAtTime(open, at, open < 1 ? 0.025 : 0.14);
+    // (air, higher and harder the faster it is led; the low of it only while the ground or a wall is coming to it)
+    lode.rush.g.gain.setTargetAtTime((wind ? 0.12 : 0.07 + 0.2 * sp + 0.05 * h) * n, at, c);
+    lode.gale.g.gain.setTargetAtTime((wind ? 0.05 : 0.07 + 0.08 * h + 0.08 * sp) * n, at, c);
+    lode.quake.g.gain.setTargetAtTime((0.03 * h + 0.2 * flow) * n, at, c);
+    lode.grind.g.gain.setTargetAtTime(0.24 * flow * n, at, c);
+    lode.hum.g.gain.setTargetAtTime((wind ? 0.24 : 0.07 + 0.06 * h) * n, at, c);
+    lode.high.g.gain.setTargetAtTime((wind ? 0.05 : 0.02 + 0.09 * sp) * n, at, c);
+    lode.stress.g.gain.setTargetAtTime(0.1 * flow * n, at, c);
+    // (its own voice, under all of that: a deep electric body and a low note, heavier and lower the more it has taken; and a growl that rises as it is led faster)
+    // (led, the bottom of it is a rumble with no note in it: the ground shaking, level from 31 to 63 Hz, and a fire's rumble for its flutter)
+    lode.rumble.g.gain.setTargetAtTime((wind ? 0 : 4.2 + 1.6 * h) * n, at, wind ? 0.05 : 0.12);
+    lode.top.g.gain.setTargetAtTime((wind ? 0 : 2.1 + 0.8 * h) * n, at, wind ? 0.05 : 0.12);
+    lode.flutter.g.gain.setTargetAtTime((wind ? 0 : 0.35 + 0.2 * h) * n, at, wind ? 0.05 : 0.12);
+    for (const v of [lode.rumble, lode.top]) if (v.s) v.s.playbackRate.setTargetAtTime(0.8 - 0.06 * h + 0.06 * sp, at, 0.25);
+    lode.body.g.gain.setTargetAtTime((wind ? 0.9 : 0.45 + 0.3 * h) * n, at, wind ? 0.18 : c);
+    lode.tone.g.gain.setTargetAtTime((wind ? 0.5 : 0.15 + 0.1 * h) * n, at, wind ? 0.18 : c);
+    lode.growl.g.gain.setTargetAtTime((wind ? 0.2 : 0.85 + 0.6 * h + 0.5 * sp) * n, at, c);
+    if (lode.body.s) lode.body.s.playbackRate.setTargetAtTime((wind ? 0.8 : 0.68 - 0.08 * h) + 0.1 * sp, at, 0.2);
+    if (lode.tone.s) lode.tone.s.playbackRate.setTargetAtTime(1.0 - 0.12 * h + 0.1 * sp, at, 0.25);
+    if (lode.growl.s) lode.growl.s.playbackRate.setTargetAtTime(0.85 + 0.35 * sp, at, 0.15);
+    if (lode.rush.s) lode.rush.s.playbackRate.setTargetAtTime(0.75 + 0.3 * h + 0.6 * sp, at, 0.15);
+    if (lode.hum.s) lode.hum.s.playbackRate.setTargetAtTime((wind ? 0.65 : 0.45) + 0.35 * sp, at, 0.1);
+    if (lode.high.s) lode.high.s.playbackRate.setTargetAtTime(0.8 + 0.8 * sp, at, 0.15);
+  }
+  function lodeCue(what, o) {
+    const at = t();
+    if (what === 'lodeClear') { lodeShut(0.15); return; }
+    const { pan, near } = hear(o), n = 0.4 + 0.6 * near, one = (names) => names[Math.floor(R() * names.length)], wide = () => pan * 0.5 + 0.6 * (R() - 0.5);
+    // (the bright edge a great hit has: a crack and a ring of steel, at once)
+    const edge = (k, when = at) => { play('shock', { at: when, gain: 0.55 * k, rate: 1.0 }); play('crack', { at: when, gain: 0.5 * k, rate: 0.85 }); play('shing', { at: when, gain: 0.22 * k, rate: 0.8, pan: wide() }); };
+    if (what === 'lodeWind') {
+      // the air is drawn in to the staff: a rush played backward, a ward taken up, and one bright sweep of air
+      play('dgrush', { at, rev: true, gain: 0.45, rate: 1.15 }); play('wardup', { at, gain: 0.3, rate: 0.8 });
+      play('swoosh', { at: at + 0.08, gain: 0.34, rate: 1.7, high: 1800, shape: [[0, 1], [0.5, 0.001]] })?.stop(at + 0.7);
+      play('shing', { at: at + 0.16, gain: 0.16, rate: 1.25 });
+      play('lscharge', { at, gain: 0.8, rate: 1.3, from: 1.5, shape: [[0, 0.45], [0.42, 1], [0.62, 0.001]] })?.stop(at + 0.7);
+    } else if (what === 'lodeOut') {
+      // it leaves: one blow, short, and the air torn after it; and then the breath
+      play('boom', { at, gain: 0.85, rate: 1.15, shape: [[0, 1], [0.3, 0.22], [0.6, 0.001]] })?.stop(at + 0.7); play('dgpunch', { at, gain: 0.8, rate: 0.9 }); play('dgclap', { at, gain: 0.55, rate: 1.0, shape: [[0, 1], [0.5, 0.001]] })?.stop(at + 0.6);
+      edge(1); play('zap', { at: at + 0.02, gain: 0.4, rate: 1.0 }); play('dgwhoosh', { at: at + 0.2, gain: 0.6, rate: 1.1, pan: pan * 0.5 }); play('cuthit', { at, gain: 0.85, rate: 1.05, shape: [[0, 1], [0.5, 0.4], [1.3, 0.001]] })?.stop(at + 1.4); play('thump', { at, gain: 0.8, rate: 0.9 }); play('ice', { at: at + 0.05, gain: 0.28, rate: 0.7 });
+      if (lode) lode.duck = at + 0.3;
+    } else if (what === 'lodeStrike') {
+      // the ground cracks across and lies there: dry ticks, each sharper than the last, and stone under strain
+      for (let k = 0; k < 5; k++) play(one(['crack', 'crack', 'dgtear']), { at: at + 0.02 + k * 0.08 + 0.03 * R(), gain: (0.22 + 0.1 * k) * n, rate: 1.0 + 0.14 * k + 0.2 * (R() - 0.5), pan: wide(), high: 900 });
+    } else if (what === 'lodeBreak') {
+      // the plates are snatched: the great hit, and three or four lesser after it
+      play('slam', { at, gain: 0.9 * n, rate: 0.95, pan: pan * 0.4 }); play('dgsmash', { at, gain: 0.95 * n, rate: 0.9, pan: pan * 0.4, air: 0.35 }); play('dgpunch', { at, gain: 0.9 * n, rate: 0.8 });
+      play('thunder', { at, gain: 0.7 * n, rate: 1.15, pan: pan * 0.3 }); play('boom', { at, gain: 0.6 * n, rate: 1.1, shape: [[0, 1], [0.45, 0.2], [0.85, 0.001]] })?.stop(at + 0.95); play('rubble', { at: at + 0.1, gain: 0.55 * n, rate: 0.85, pan: pan * 0.4 });
+      edge(0.9 * n);
+      [0.3, 0.44, 0.58, 0.83].forEach((d, k) => play(one(['rockbreak', 'dgcrush', 'dgtear', 'rockup']), { at: at + d + 0.04 * R(), gain: (0.45 - 0.08 * k) * n, rate: 0.85 + 0.3 * R(), pan: wide() }));
+      lodeCrashed = Math.max(lodeCrashed, at - 0.9);
+    } else if (what === 'lodeCrack') {
+      // another patch of the ground cracks: two ticks (no more than three patches in two seconds are heard)
+      if (at - lodeCracked < 0.62) return; lodeCracked = at;
+      for (let k = 0; k < 2; k++) play(one(['crack', 'rockup', 'dgtear']), { at: at + k * 0.1 + 0.03 * R(), gain: (0.15 + 0.06 * k) * n, rate: 0.95 + 0.4 * R(), pan: wide(), high: 500 });
+    } else if (what === 'lodeTear') {
+      // a plate leaves the ground: rock, low (no more than five a second are heard)
+      if (at - lodeTore < 0.2) return; lodeTore = at;
+      play(one(['rockup', 'rockbreak', 'dgtear', 'dgcrush']), { at, gain: (0.1 + 0.08 * R()) * n, rate: 0.8 + 0.3 * R(), pan: wide() });
+    } else if (what === 'lodeDock') {
+      // it reaches the ball: a knock, dull (no more than five a second)
+      if (at - lodeDocked < 0.2) return; lodeDocked = at;
+      const big = Math.min(1, o.size / 4);
+      play(one(['rockhit', 'rockhit', 'dgdebris', 'dgclatter']), { at, gain: (0.14 + 0.16 * big) * n, rate: 0.9 - 0.25 * big + 0.2 * (R() - 0.5), pan: pan * 0.8, low: 1600 });
+    } else if (what === 'lodeCrash') {
+      // it eats what is built: the loudest thing in it, once, and a run of cracks after; then only cracks for a while
+      if (at - lodeCrashed > 1.8) {
+        lodeCrashed = at;
+        play('boom', { at, gain: 0.95 * n, rate: 1.05, pan: pan * 0.3, shape: [[0, 1], [0.5, 0.3], [1.0, 0.001]] })?.stop(at + 1.1); play('dgsmash', { at, gain: 1.0 * n, rate: 0.9, pan: pan * 0.3, air: 0.5 }); play('dgpunch', { at, gain: 1.0 * n, rate: 0.75 });
+        play('thunder', { at, gain: 0.85 * n, rate: 1.1, pan: pan * 0.3 }); play('dgclap', { at, gain: 0.7 * n, rate: 0.9 }); play('bricks', { at: at + 0.05, gain: 0.8 * n, rate: 0.95, pan: pan * 0.4 }); play('rubble', { at: at + 0.25, gain: 0.6 * n, rate: 0.9, pan: pan * 0.4 });
+        edge(1.1 * n);
+        [0.2, 0.5, 0.85, 1.05, 1.15].forEach((d, k) => play(one(['rockbreak', 'crack', 'dgdebris', 'dgclatter', 'dgcrush']), { at: at + d + 0.05 * R(), gain: (0.55 - 0.06 * k) * n, rate: 0.85 + 0.4 * R(), pan: wide() }));
+      } else if (at - lodeCracked > 0.3 && at - lodeCrashed > 0.5) {
+        lodeCracked = at; play(one(['crack', 'dgclatter', 'rockhit', 'dgtear']), { at, gain: 0.3 * n, rate: 0.8 + 0.5 * R(), pan: wide() });
+      }
+    } else if (what === 'lodeCrush') {
+      // crushed: the air goes in after it, and nothing else is heard
+      play('dgrush', { at, rev: true, gain: 0.55 * n, rate: 2.2 });
+    } else if (what === 'lodeBurst') {
+      // all of it to dust at once. A bright crack as its frames begin, and nothing under it; as they let go (a third of a second), the blow, all its weight at once; stone crumbling after, and the blast rolling off and coming back from the hills
+      const k = (0.75 + 0.4 * (o.heat ?? 0)) * n, T = at + 0.34;
+      edge(1.2 * k); play('snap', { at, gain: 0.7 * k, rate: 0.9 });
+      // (the note: one, clean, in the middle, from the first of the frames; it falls a fifth and more as it goes, and nothing else has the bottom while it sounds)
+      play('lsnote', { at, gain: 0.65 * k, rate: 0.746, bend: [1.534, 2.6], shape: [[0, 1], [2.4, 1], [2.62, 0.001]] })?.stop(at + 2.7);
+      play('thunder', { at: T, gain: 0.7 * k, rate: 1.1, pan: pan * 0.3, high: 110 }); play('dgsmash', { at: T, gain: 0.75 * k, rate: 0.85, pan: pan * 0.3, air: 0.5, high: 110 }); play('dgpunch', { at: T, gain: 0.9 * k, rate: 0.75 }); play('dgclap', { at: T, gain: 0.55 * k, rate: 0.85, high: 110 });
+      play('boom', { at: T, gain: 0.6 * k, rate: 0.95, hills: 0.4, high: 110, shape: [[0, 1], [0.55, 0.3], [1.2, 0.001]] })?.stop(T + 2.3);
+      play('rubble', { at: T + 0.1, gain: 0.6 * k, rate: 0.9, pan: pan * 0.4, high: 110 }); play('dust', { at: T + 0.25, gain: 0.5 * k, rate: 0.85, pan: pan * 0.4, high: 110 }); play('bricks', { at: T + 0.4, gain: 0.42 * k, rate: 0.95, pan: pan * 0.4, high: 110 }); play('dgdebris', { at: T + 0.65, gain: 0.4 * k, rate: 0.85, pan: pan * 0.4, high: 110 });
+      play('far', { at: T + 0.6, gain: 0.3 * k, rate: 0.95, high: 110 });
+    } else if (what === 'lodeLand') {
+      if (at - lodeLanded < 0.16) return; lodeLanded = at;
+      const big = Math.min(1, o.size / 4);
+      play(one(['dgland1', 'dgland2', 'dgland3', 'rockhit', 'knock']), { at, gain: (0.16 + 0.3 * big) * n * Math.min(1, (o.hard ?? 10) / 16), rate: 1.0 - 0.4 * big + 0.2 * (R() - 0.5), pan: pan * 0.8 });
+    }
+  }
   function moonFeed(g) {
     const at = t(), ph = g.phase;
     if ((ph === 'rise' || ph === 'gather') && !moon) moonOpen();
@@ -1925,10 +2053,128 @@ export function createSound({ offline = 0 } = {}) {
     // (and then nothing: only something very low, going away)
     else if (what === 'doomIn') { doomHush(0.07); duck(at, 0.02, 4.6); play('deep', { at: at + 0.05, gain: 0.5, rate: 0.3, low: 260, to: head, shape: [[0, 1], [1.2, 0.3], [2.2, 0.001]] })?.stop(at + 2.3); }
   }
+  // The night wizard's (night.js): each from recordings the game already has, lower and darker than the day's own.
+  let rayLoops = [], rayBus = null, coronaLoop = null, nightG = null, nightBeds = [];
+  function nightCue(o) {
+    const at = t(), { pan, near } = o.p ? hear(o.p) : { pan: 0, near: 1 }, level = 0.4 + 0.6 * near, w = o.what;
+    if (w === 'enter') { play('riser', { at, gain: 0.5, rate: 0.6, to: head }); play('glint', { at: at + 0.3, gain: 0.3, rate: 0.5, rev: true, to: head }); }
+    else if (w === 'scare') { const h = o.heat ?? 0.5, n = `scare${o.n ?? 1}`; scareIn.gain.setValueAtTime(1.5 + 8 * h, at); scareOut.gain.setValueAtTime(0.28 + 0.27 * h, at); duck(at, 0.04, 0.5 + 0.4 * h);
+      play(n, { at, gain: 1, to: scareIn }); play(n, { at, gain: 0.7, rate: 0.8 - 0.25 * h, to: scareIn }); play('braam', { at, gain: 0.6, rate: 0.8, to: scareIn }); play('shock', { at, gain: 0.5, to: scareIn }); }
+    else if (w === 'chain' && buffers.ncbite) { const k = o.kind, v = (0.7 + 0.3 * near) * 2 * (Number(new URLSearchParams(location.search).get('chains')) || 1), r = 0.94 + 0.12 * Math.random(), pn = pan * 0.6;
+      // (your Chains, chains.js: recordings of chain, with a little of the game's own light over them. `&chains=N` on the link: N times as loud)
+      if (k === 'throw') { play('ncrattle', { at, gain: 0.7 * v, rate: 1.5, pan: pn, shape: [[0, 1], [0.7, 0.7], [1, 0.001]] })?.stop(at + 1.05); play('ncheavy', { at: at + 0.18, gain: 0.8 * v, rate: r, pan: pn }); play('ncjingle1', { at: at + 0.3, gain: 0.45 * v, rate: r, pan: pn }); play('wardup', { at, gain: 0.3 * v, rate: 0.85, pan: pn, air: 0.2 }); }
+      else if (k === 'bite') { play('ncbite', { at, gain: 0.55 * v, rate: r * (0.9 + 0.07 * (o.n ?? 0)), pan: pn }); play('shing', { at, gain: 0.12 * v, rate: 0.8, pan: pn }); }
+      else if (k === 'haul') { play(`nchaul${1 + Math.floor(Math.random() * 3)}`, { at, gain: 0.75 * v, rate: 0.95 * r, pan: pn }); play('ncjingle2', { at: at + 0.04, gain: 0.5 * v, rate: r, pan: pn }); }
+      else if (k === 'snap') { play('ncsnap', { at, gain: 0.8 * v, rate: r * 1.05, pan: pn }); play('ncjingle1', { at: at + 0.06, gain: 0.35 * v, rate: 1.25 * r, pan: pn }); play('glint', { at, gain: 0.2 * v, rate: 1.1, pan: pn }); }
+      else if (k === 'free') { duck(at, 0.3, 0.5); play('ncfree', { at, gain: 1.2 * v, rate: r, pan: pn }); play('ncsnap', { at, gain: 0.9 * v, rate: 0.8, pan: pn }); play('ncheavy', { at: at + 0.1, gain: 0.5 * v, rate: 0.8, pan: pn }); } }
+    else if (w === 'land') { play('thump', { at, gain: 0.5 * level, rate: 0.7, pan: pan * 0.5 }); play('shing', { at, gain: 0.25 * level, rate: 0.6, pan: pan * 0.5, air: 0.3 }); }
+    else if (w === 'moonForm') { play('wardup', { at, gain: 0.5 * level, rate: 0.55, pan: pan * 0.5, air: 0.2 }); play('glint', { at, gain: 0.3 * level, rate: 0.55, pan: pan * 0.5 }); }
+    else if (w === 'moonThrow') { play('swoosh', { at, gain: 0.7 * level, rate: 0.6, pan: pan * 0.5 }); play('whistle', { at, gain: 0.25 * level, rate: 0.6, pan: pan * 0.5, air: 0.3 }); }
+    else if (w === 'moonLand') { const b = o.big ?? 0; duck(at, 0.4, 0.5); play('boom', { at, gain: (0.6 + 0.4 * b) * level, rate: 0.75, pan: pan * 0.4, air: 0.3 }); play('fireball', { at, gain: 0.7 * level, rate: 0.8, pan: pan * 0.4, shape: [[0, 1], [1.2, 0.3], [2.6, 0.001]] })?.stop(at + 2.8); play('rockbreak', { at: at + 0.04, gain: 0.6 * level, rate: 0.7, pan: pan * 0.4 }); }
+    else if (w === 'eclipse') { duck(at, 0.25, 2.0); play('riser', { at, gain: 0.7, rate: 0.5, to: head }); play('deep', { at, gain: 0.6, rate: 0.8, to: head, shape: [[0, 0.001], [0.5, 1], [2.0, 0.6], [2.4, 0.001]] })?.stop(at + 2.5); }
+    else if (w === 'eclipseBurst') { play('boom', { at, gain: 1.0, rate: 0.85, to: head }); play('shock', { at, gain: 0.7, rate: 0.8, to: head }); play('bladering', { at, gain: 0.4, rate: 0.7, air: 0.4, to: head, shape: [[0, 1], [1.6, 0.001]] })?.stop(at + 1.8); }
+    else if (w === 'swallow') { play('downer', { at, gain: 0.7 * level, rate: 0.9, pan: pan * 0.4 }); }
+    else if (w === 'boltMark') { play('wardzap', { at, gain: 0.4 * level, rate: 0.5, pan: pan * 0.5, shape: [[0, 0.3], [0.8, 1], [1.0, 0.001]] })?.stop(at + 1.1); }
+    else if (w === 'boltWalk') { play('zap', { at, gain: 0.42 * level, rate: 0.5 + 0.03 * (o.i ?? 0), pan: pan * 0.5 }); play('crack', { at, gain: 0.36 * level, rate: 0.62 + 0.03 * (o.i ?? 0), pan: pan * 0.5 }); }
+    else if (w === 'bolt') { duck(at, 0.45, 0.4); play('thunder', { at, gain: 0.9 * level, rate: 0.75, pan: pan * 0.4, air: 0.3 }); play('zap', { at, gain: 0.7 * level, rate: 0.55, pan: pan * 0.4 }); play('crack', { at, gain: 0.6 * level, rate: 0.7, pan: pan * 0.4 }); }
+    else if (w === 'flick') { play('snap', { at, gain: 0.3 * level, rate: 0.7 + 0.1 * R(), pan: pan * 0.6, air: 0.2 }); }
+    else if (w === 'flickHit') { play('hit', { at, gain: 0.45, rate: 0.75 + 0.1 * R(), to: head }); play('wardzap', { at, gain: 0.25, rate: 0.5, to: head, shape: [[0, 1], [0.25, 0.001]] })?.stop(at + 0.3); }
+    else if (w === 'flickWard') { play('wardhit', { at, gain: 0.4 * level, rate: 0.9, pan: pan * 0.5 }); }
+    else if (w === 'midnight') { duck(at, 0.4, 1.2); play('braam', { at, gain: 0.7, rate: 0.8, to: head }); play('thunder', { at: at + 0.2, gain: 0.5, rate: 0.6, air: 0.5, to: head }); }
+    else if (w === 'dawn') { play('glint', { at, gain: 0.5, rate: 0.8, to: head }); play('riser', { at, gain: 0.35, rate: 1.1, to: head }); }
+    else if (w === 'nightfall') { play('downer', { at, gain: 0.6, rate: 0.7, to: head }); }
+    // (his boss fight's: night-boss.js)
+    // (his coming: the world is hushed while the moon turns and his shadow lies; and all of it comes back at once as he comes down to his size, with his landing and his scream)
+    else if (w === 'hush') { const L = Math.max(1, o.secs ?? 8); hush.gain.cancelScheduledValues(at); env(hush.gain, at, [[0, 1], [0.7, 0.05], [L - 0.05, 0.05], [L, 1]]); }
+    else if (w === 'arrive') { hush.gain.cancelScheduledValues(at); hush.gain.setValueAtTime(1, at); play('thump', { at, gain: 0.7 * level, rate: 0.6, pan: pan * 0.5 }); play('boom', { at, gain: 0.6 * level, rate: 0.7, pan: pan * 0.4, air: 0.3 });
+      if (!o.quick) { const n = `scare${o.n ?? 1}`; scareIn.gain.setValueAtTime(3.5, at); scareOut.gain.setValueAtTime(0.36, at); play(n, { at, gain: 1, to: scareIn }); play(n, { at, gain: 0.7, rate: 0.7, to: scareIn }); play('braam', { at, gain: 0.6, rate: 0.8, to: scareIn }); } }
+    else if (w === 'descend') { play('whistle', { at, gain: 0.4 * level, rate: 0.5, pan: pan * 0.5, air: 0.4 }); play('firewind', { at, gain: 0.5 * level, rate: 0.8, pan: pan * 0.5, shape: [[0, 0.001], [1.2, 1], [2.0, 0.001]] })?.stop(at + 2.1); }
+    else if (w === 'blinkOut') { play('swoosh', { at, gain: 0.5 * level, rate: 1.3, pan: pan * 0.6, rev: true }); play('dark', { at, gain: 0.3 * level, rate: 1.2, pan: pan * 0.6, shape: [[0, 1], [0.4, 0.001]] })?.stop(at + 0.5); }
+    else if (w === 'blinkIn') { play('surge', { at, gain: 0.5 * level, rate: 1.2, pan: pan * 0.6, shape: [[0, 1], [0.5, 0.001]] })?.stop(at + 0.6); play('shing', { at, gain: 0.3 * level, rate: 0.7, pan: pan * 0.6, air: 0.2 }); }
+    else if (w === 'reapSign') { play('wardzap', { at, gain: 0.45 * level, rate: 0.45, pan: pan * 0.5, shape: [[0, 0.2], [1.0, 1], [1.2, 0.001]] })?.stop(at + 1.3); }
+    else if (w === 'reap') { duck(at, 0.5, 0.35); play('slash', { at, gain: 0.9 * level, rate: 0.7, pan: pan * 0.4 }); play('bladering', { at, gain: 0.45 * level, rate: 0.6, pan: pan * 0.4, air: 0.3, shape: [[0, 1], [1.2, 0.001]] })?.stop(at + 1.3); play('thump', { at, gain: 0.6 * level, rate: 0.8, pan: pan * 0.4 }); }
+    else if (w === 'wave') { play('slash', { at, gain: 0.7 * level, rate: 0.55, pan: pan * 0.5 }); play('rush', { at, gain: 0.5 * level, rate: 0.8, pan: pan * 0.5, shape: [[0, 1], [1.4, 0.001]] })?.stop(at + 1.5); }
+    else if (w === 'parryTell') { play('glint', { at, gain: 0.6, rate: 1.5, to: head }); }
+    else if (w === 'parryTry') { play('swoosh', { at, gain: 0.22, rate: 1.7, to: head }); }
+    else if (w === 'parry') { duck(at, 0.3, 0.45); play('clang', { at, gain: 0.9, to: head }); play('bladering', { at, gain: 0.7, rate: 1.1, to: head }); play('shing', { at: at + 0.02, gain: 0.5, to: head }); play('thump', { at, gain: o.body ? 0.9 : 0.4, rate: 0.6, to: head }); }
+    else if (w === 'shieldUp') { play('riser', { at, gain: 0.2, rate: 1.2, to: head }); }
+    else if (w === 'shieldLayer') { const i = o.i ?? 0, last = i >= (o.n ?? 7) - 1, up = Math.pow(1.07, i);
+      play('wardup', { at, gain: 0.5 + 0.04 * i, rate: 0.72 * up, to: head }); play('glint', { at: at + 0.03, gain: 0.26 + 0.03 * i, rate: 0.8 * up, to: head });
+      if (last) { play('bladering', { at: at + 0.05, gain: 0.3, rate: 0.8, to: head }); play('deep', { at: at + 0.08, gain: 0.4, to: head }); } }
+    else if (w === 'shieldHit') { play('wardhit', { at, gain: 0.7, rate: 0.8, to: head }); }
+    else if (w === 'shieldBreak') { const n = Math.min(7, o.n ?? 1); duck(at, 0.4, 0.3 + 0.06 * n); play('wardhit', { at, gain: 0.8, rate: 0.7, to: head }); for (let i = 0; i < n; i++) play(['ice', 'ice2', 'ice3', 'ice4'][i % 4], { at: at + 0.075 * i, gain: 0.75, rate: 0.9 + 0.06 * i, to: head }); play('thump', { at, gain: 0.5 + 0.1 * n, rate: 0.55, to: head }); if (o.last) { play('boom', { at: at + 0.1, gain: 0.7, rate: 0.8, to: head }); play('wardzap', { at, gain: 0.7, to: head }); } }
+    else if (w === 'shieldOut') { play('swoosh', { at, gain: 0.25, rate: 0.7, to: head }); }
+    else if (w === 'shieldBack') { play('swoosh', { at, gain: 0.7, rate: 0.8, to: head }); play('shing', { at, gain: 0.6, rate: 0.8, to: head }); play('wardzap', { at: at + 0.05, gain: 0.6, to: head }); play('deep', { at, gain: 0.5, to: head }); }
+    else if (w === 'shieldLands') { play('boom', { at, gain: 0.8, to: head }); play('clang', { at, gain: 0.6, rate: 0.7, to: head }); play('ice2', { at: at + 0.04, gain: 0.5, rate: 0.7, to: head }); }
+    else if (w === 'youHit') { const k = Math.min(1, o.w ?? 1), tried = new URLSearchParams(location.search).get('hit'), torn = tried ? `nh${tried}` : o.smash ? 'nhbodyslam' : o.cut ? 'nhchop25' : 'nhbodypunch';
+      duck(at, 0.35, 0.3 + 0.2 * k); play(torn, { at, gain: 1.1 * (0.6 + 0.4 * k), to: head }); play('nhhugepunch', { at, gain: 0.8 * k, rate: o.smash ? 0.62 : 0.8, to: head }); play('thump', { at, gain: 1.0 * k, rate: 0.5, to: head });
+      if (o.smash) play('nhbonesnap', { at: at + 0.03, gain: 0.7, to: head }); }
+    else if (w === 'waveHit') { play('cuthit', { at, gain: 0.6, rate: 0.8, to: head }); play('hit', { at, gain: 0.4, rate: 0.7, to: head }); }
+    else if (w === 'broken') { play('clang', { at, gain: 0.55 * level, rate: 0.7, pan: pan * 0.5, air: 0.3 }); play('struck', { at, gain: 0.5 * level, rate: 0.8, pan: pan * 0.5 }); play('downer', { at: at + 0.05, gain: 0.4 * level, rate: 1.1, pan: pan * 0.5 }); }
+    else if (w === 'collapse') { play('dark', { at, gain: 0.5 * level, rate: 0.6, pan: pan * 0.4, shape: [[0, 0.001], [0.6, 1], [2.4, 0.001]] })?.stop(at + 2.5); }
+    else if (w === 'fall') { duck(at, 0.4, 1.6); play('braam', { at, gain: 0.8, rate: 0.6, to: head }); play('riser', { at: at + 0.3, gain: 0.5, rate: 0.35, to: head }); }
+    else if (w === 'fallComes') { play('quake', { at, gain: 0.9, rate: 0.6, low: 260, to: head, shape: [[0, 0.001], [3, 0.5], [7.6, 1], [8.2, 0.001]] })?.stop(at + 8.4); play('deep', { at, gain: 0.6, rate: 0.6, to: head, shape: [[0, 0.001], [4, 0.6], [7.8, 1], [8.2, 0.001]] })?.stop(at + 8.4); play('firewind', { at, gain: 0.5, rate: 0.6, to: head, loop: true, shape: [[0, 0.001], [5, 0.5], [7.8, 1], [8.2, 0.001]] })?.stop(at + 8.4); }
+    else if (w === 'rock') { play('rockhit', { at, gain: 0.6 * level, rate: 0.8 + 0.2 * R(), pan: pan * 0.6 }); play('thump', { at, gain: 0.4 * level, rate: 0.9, pan: pan * 0.6 }); }
+    else if (w === 'fallLands') { duck(at, 0.2, 1.4); play('boom', { at, gain: 1.2, rate: 0.6, to: head }); play('dgsmash', { at: at + 0.03, gain: 0.8, rate: 0.7, to: head }); play('rubble', { at: at + 0.2, gain: 0.8, rate: 0.7, to: head }); play('quake', { at, gain: 1.0, rate: 0.7, low: 300, to: head, shape: [[0, 1], [2, 0.5], [5, 0.001]] })?.stop(at + 5.2); }
+    else if (w === 'starsBegin') { play('glint', { at, gain: 0.3 * level, rate: 0.6, rev: true, pan: pan * 0.5, shape: [[0, 0.2], [0.45, 1], [0.55, 0.001]] })?.stop(at + 0.6); }
+    else if (w === 'starSet') { play('glint', { at, gain: 0.16 * level, rate: 0.8 + 0.07 * (o.i ?? 0), pan: pan * 0.6, shape: [[0, 1], [0.3, 0.001]] })?.stop(at + 0.35); }
+    else if (w === 'starsSet') { play('shing', { at, gain: 0.3 * level, rate: 0.55, pan: pan * 0.5, air: 0.4 }); }
+    else if (w === 'starFall') { play('whistle', { at, gain: 0.22 * level, rate: 0.9 + 0.2 * R(), pan: pan * 0.6, shape: [[0, 0.2], [0.6, 1], [0.75, 0.001]] })?.stop(at + 0.8); }
+    else if (w === 'star') { play('rockhit', { at, gain: 0.55 * level, rate: 0.9 + 0.2 * R(), pan: pan * 0.6 }); play('fireball', { at, gain: 0.4 * level, rate: 1.1, pan: pan * 0.6, shape: [[0, 1], [0.6, 0.001]] })?.stop(at + 0.7); }
+    else if (w === 'starOut') { play('wardhit', { at, gain: 0.35 * level, rate: 1.5, pan: pan * 0.6 }); play('glint', { at, gain: 0.2 * level, rate: 1.3, pan: pan * 0.6, shape: [[0, 1], [0.25, 0.001]] })?.stop(at + 0.3); }
+    else if (w === 'bedOn') { if (!nightG) { nightG = G(0); nightG.connect(beds); } for (const b of nightBeds) b?.stop(at + 0.05); nightBeds = [play('wind', { at, gain: 0.55, rate: 0.5, low: 520, loop: true, to: nightG }), play('wardhum', { at, gain: 0.05, rate: 0.4, loop: true, to: nightG })]; nightG.gain.cancelScheduledValues(at); nightG.gain.setTargetAtTime(1, at, 1.2); }
+    else if (w === 'bedOff') { if (nightG) { nightG.gain.cancelScheduledValues(at); nightG.gain.setTargetAtTime(0, at, 1.0); for (const b of nightBeds) b?.stop(at + 6); nightBeds = []; } }
+    else if (w === 'letOut') { play('rockbreak', { at, gain: 0.35 * level, rate: 1.4 + 0.2 * R(), pan: pan * 0.6 }); play('glint', { at, gain: 0.2 * level, rate: 0.9, pan: pan * 0.6, shape: [[0, 1], [0.35, 0.001]] })?.stop(at + 0.4); }
+    else if (w === 'moonCut') { duck(at, 0.4, 0.4); play('slash', { at, gain: 0.8, rate: 0.6, to: head }); play('rockbreak', { at: at + 0.03, gain: 0.8 * level, rate: 0.6, pan: pan * 0.4 }); play('bladering', { at, gain: 0.4, rate: 0.7, air: 0.4, to: head, shape: [[0, 1], [1.2, 0.001]] })?.stop(at + 1.3); }
+    else if (w === 'rayTell') { play('riser', { at, gain: 0.5, rate: 0.5, to: head, shape: [[0, 0.001], [1.2, 1], [1.35, 0.001]] })?.stop(at + 1.4); play('wardzap', { at, gain: 0.35 * level, rate: 0.4, pan: pan * 0.5, shape: [[0, 0.2], [1.2, 1], [1.35, 0.001]] })?.stop(at + 1.4); }
+    else if (w === 'ray') { const T = o.secs ?? 5.5; duck(at, 0.3, 0.6); play('thunder', { at, gain: 0.7 * level, rate: 0.6, pan: pan * 0.4 }); rayLoops.forEach((s) => s?.stop(at)); rayLoops = [];
+      if (buffers.nbburn && !/[?&]beamsound=(1|old)/.test(location.search)) { env(hush.gain, at, [[0, 1], [0.15, 0.18], [T - 0.2, 0.18], [T + 0.6, 1]]); /* (the world steps back under it, and it is not pressed down by what is loud in the world: measured, it was buried) */ rayLoops.push(play('nbburn', { at, gain: 1.3 * (Number(new URLSearchParams(location.search).get('burn')) || 1), to: head, loop: true, shape: [[0, 0.001], [0.12, 1], [T - 0.3, 1], [T, 0.001]] }), play('dark', { at, gain: 0.3 * level, rate: 0.5, pan: pan * 0.3, loop: true, shape: [[0, 0.001], [0.3, 1], [T - 0.4, 0.9], [T, 0.001]] })); }
+      else if (!/[?&]beamsound=1/.test(location.search)) rayLoops.push(play('firewind', { at, gain: 0.7 * level, rate: 0.7, pan: pan * 0.3, loop: true, shape: [[0, 0.001], [0.25, 1], [T - 0.4, 0.9], [T, 0.001]] }), play('dark', { at, gain: 0.45 * level, rate: 0.5, pan: pan * 0.3, loop: true, shape: [[0, 0.001], [0.3, 1], [T - 0.4, 0.9], [T, 0.001]] }));
+      else {
+        // (the world goes dull and far under it; what the ray itself sounds like goes past that, driven hard into a clip, and is pressed with everything else)
+        if (!rayBus) { rayBus = G(1); chain(rayBus, shaper(6), G(0.75), pre); }
+        env(ears.frequency, at, [[0, 20000], [0.22, 520], [T, 520], [T + 1.3, 20000]], true); env(pre.gain, at, [[0, 0.5], [0.12, 1.3], [T, 1.3], [T + 0.9, 0.5]]);   // (and all of it is pushed into the clip, as under Singularity and after the Explosion)
+        const sh = [[0, 0.001], [0.2, 1], [T - 0.3, 1], [T, 0.001]];
+        rayLoops.push(play('firewind', { at, gain: 0.9, rate: 0.55, loop: true, to: rayBus, shape: sh }), play('wardhum', { at, gain: 0.7, rate: 1.5, loop: true, to: rayBus, shape: sh }), play('dark', { at, gain: 0.6, rate: 0.5, loop: true, to: rayBus, shape: sh }));
+      }
+      rayLoops.forEach((s) => s?.stop(at + T + 0.1)); }
+    else if (w === 'rayBite') { play('hit', { at, gain: 0.35, rate: 0.6, to: head }); play('wardzap', { at, gain: 0.2, rate: 0.6, to: head, shape: [[0, 1], [0.25, 0.001]] })?.stop(at + 0.3); }
+    else if (w === 'coronaTell') { const T = o.secs ?? 3.6; coronaLoop?.stop(at); coronaLoop = play('firewind', { at, gain: 0.55 * level, rate: 0.5, loop: true, to: head, shape: [[0, 0.001], [T * 0.5, 0.35], [T, 1], [T + 0.15, 0.001]] }); coronaLoop?.stop(at + T + 0.25); play('riser', { at: at + Math.max(0, T - 2.6), gain: 0.6, rate: 0.45, to: head }); play('glint', { at, gain: 0.4, rate: 0.5, pan: pan * 0.6 }); }
+    else if (w === 'corona') { duck(at, 0.3, 1.0); coronaLoop?.stop(at + 0.1); coronaLoop = null; play('thunder', { at, gain: 0.8, rate: 0.5, to: head }); play('fireball', { at, gain: 0.7, rate: 0.55, to: head }); play('firewind', { at, gain: o.safe ? 0.4 : 0.7, rate: 1.2, low: o.safe ? 900 : undefined, to: head, shape: [[0, 1], [1.6, 0.001]] })?.stop(at + 1.7); }
+    else if (w === 'shade') { play('firewind', { at, gain: 0.6 * level, rate: 0.45, pan: pan * 0.4, shape: [[0, 0.001], [1.8, 1], [3.0, 0.001]] })?.stop(at + 3.1); play('riser', { at, gain: 0.3 * level, rate: 0.5, pan: pan * 0.4 }); play('thunder', { at: at + 1.9, gain: 0.3 * level, rate: 0.55, pan: pan * 0.4 }); }
+    else if (w === 'echoTell') { play('riser', { at, gain: 0.32 * level, rate: 1.1, pan: pan * 0.5, shape: [[0, 0.001], [0.8, 1], [0.95, 0.001]] })?.stop(at + 1.0); }
+    else if (w === 'waveEcho') { play('slash', { at, gain: 0.7 * level, rate: 0.45, pan: pan * 0.5 }); play('firewind', { at, gain: 0.4 * level, rate: 0.7, pan: pan * 0.5, shape: [[0, 1], [1.2, 0.001]] })?.stop(at + 1.3); }
+    else if (w === 'shadeOut') { play('firewind', { at, gain: 0.6 * level, rate: 1.3, pan: pan * 0.5, shape: [[0, 1], [1.4, 0.001]] })?.stop(at + 1.5); play('downer', { at, gain: 0.3 * level, rate: 0.8, pan: pan * 0.5 }); }
+    else if (w === 'last') { duck(at, 0.35, 1.2); play('thunder', { at: at + 0.25, gain: 0.7, rate: 0.42, to: head }); play('riser', { at: at + 0.3, gain: 0.45, rate: 0.36, to: head }); play('firewind', { at: at + 0.4, gain: 0.5, rate: 0.38, to: head, shape: [[0, 0.001], [1.6, 1], [3.2, 0.001]] })?.stop(at + 3.7); }
+    else if (w === 'emberHit') { play('rockhit', { at, gain: 0.6 * level, rate: 0.8, pan: pan * 0.5 }); play('glint', { at, gain: 0.35 * level, rate: 0.45, pan: pan * 0.5 }); play('firewind', { at, gain: 0.35 * level, rate: 1.5, pan: pan * 0.5, shape: [[0, 1], [0.7, 0.001]] })?.stop(at + 0.8); }
+    else if (w === 'roar' && buffers.nrhunt1) { const kind = o.kind ?? 'hunt', k = o.k ?? 0, dial = 1.5 * (Number(new URLSearchParams(location.search).get('roars')) || 1);
+      if (kind === 'hunt') { duck(at, 0.5, 0.9); play(Math.random() < 0.5 ? 'nrhunt1' : 'nrhunt2', { at, gain: dial * level, rate: (1.06 - 0.22 * k) * (0.96 + 0.08 * Math.random()), pan: pan * 0.5, air: 0.25, to: head }); }
+      else if (kind === 'hurt') { play('nrhunt1', { at, gain: dial * 0.7 * level, rate: 1.32 - 0.15 * k, pan: pan * 0.5, to: head, shape: [[0, 1], [0.35, 0.8], [0.6, 0.001]] })?.stop(at + 0.62); }
+      else if (kind === 'grow') { duck(at, 0.35, 2.5); play('nrgrow', { at, gain: dial * 1.2, rate: 0.95, air: 0.35, to: head }); play('braam', { at, gain: 0.4, rate: 0.7, to: head }); }
+      else if (kind === 'mid') { duck(at, 0.3, 3.5); play('nrmid', { at, gain: dial * 1.25, rate: 0.86, air: 0.35, to: head }); play('braam', { at, gain: 0.45, rate: 0.6, to: head }); }
+      else if (kind === 'death') { duck(at, 0.3, 3.5); play('nrdeath', { at, gain: dial * 1.15, rate: o.last ? 0.72 : 0.9, air: 0.4, to: head }); } }
+    else if (w === 'roar') { const n = `scare${o.n ?? 1}`; scareIn.gain.setValueAtTime(3, at); scareOut.gain.setValueAtTime(0.3, at); duck(at, 0.04, 0.5);
+      play(n, { at, gain: 1, rate: 0.62, to: scareIn }); play(n, { at, gain: 0.6, rate: 0.47, to: scareIn }); play('braam', { at, gain: 0.5, rate: 0.7, to: scareIn }); }
+    else if (w === 'gallop') { const k = o.k ?? 0, dial = Number(new URLSearchParams(location.search).get('steps')) || 1, v = (1.6 + 2.0 * k) * level * dial * (o.soft ? 0.3 : 1), r = (1.02 + 0.12 * Math.random() - 0.34 * k) * (o.soft ? 1.25 : 1), tail = 0.3 + 0.25 * k;
+      play('nhbodypunch', { at, gain: v, rate: 0.8 * r, pan: pan * 0.6, to: head });
+      play('rockbreak', { at, gain: 0.6 * v, rate: 1.15 * r, pan: pan * 0.6, high: 300, to: head, shape: [[0, 1], [0.14, 0.3], [tail, 0.001]] })?.stop(at + tail + 0.02);
+      if (!o.soft) { play('thump', { at, gain: 0.9 * v, rate: r, pan: pan * 0.5 }); if (k > 0.05) play('boom', { at, gain: 0.9 * k * level * dial, rate: 0.75 - 0.2 * k, pan: pan * 0.4, to: head, shape: [[0, 1], [0.5, 0.001]] })?.stop(at + 0.55); } }
+    else if (w === 'slam') { play('thump', { at, gain: 0.9 * level, rate: 0.5, pan: pan * 0.4 }); play('boom', { at, gain: 0.8 * level, rate: 0.6, pan: pan * 0.4, air: 0.25 }); play('shock', { at, gain: 0.5 * level, rate: 0.8, pan: pan * 0.4 }); }
+    else if (w === 'swipe') { play('swoosh', { at, gain: 0.5 * level, rate: 0.65, pan: pan * 0.6 }); play('slash', { at, gain: 0.8 * level, rate: 0.74, pan: pan * 0.6, air: 0.3 });
+      play('shing', { at, gain: 0.6 * level, rate: 0.7, pan: pan * 0.6 })?.stop(at + 0.4); }
+    else if (w === 'dart') { play('swoosh', { at, gain: 0.34 * level, rate: 1.5, pan: pan * 0.6 }); }
+    else if (w === 'diveTell') { play('riser', { at, gain: 0.4 * level, rate: 1.5, pan: pan * 0.5, shape: [[0, 0.001], [0.45, 1], [0.55, 0.001]] })?.stop(at + 0.6); }
+    else if (w === 'dive') { play('swoosh', { at, gain: 0.8 * level, rate: 0.8, pan: pan * 0.5 }); play('slash', { at: at + 0.05, gain: 0.6 * level, rate: 0.7, pan: pan * 0.5 }); play('firewind', { at, gain: 0.45 * level, rate: 1.4, pan: pan * 0.5, shape: [[0, 1], [0.6, 0.001]] })?.stop(at + 0.7); }
+    else if (w === 'coronaEnd') { coronaLoop?.stop(at + 0.15); coronaLoop = null; play('downer', { at, gain: 0.35, rate: 1.1, to: head }); }
+    else if (w === 'rayEnd') { if (rayLoops.length) { hush.gain.cancelScheduledValues(at); hush.gain.setTargetAtTime(1, at, 0.2); } if (rayLoops.length && rayBus) { ears.frequency.cancelScheduledValues(at); ears.frequency.setTargetAtTime(20000, at, 0.3); pre.gain.cancelScheduledValues(at); pre.gain.setTargetAtTime(0.5, at, 0.25); } rayLoops.forEach((s) => s?.stop(at + 0.15)); rayLoops = []; play('downer', { at, gain: 0.35 * level, rate: 1.3, pan: pan * 0.4 }); }
+    else if (w === 'ashes') { play('firewind', { at, gain: 0.6 * level, rate: 1.1, pan: pan * 0.4, shape: [[0, 1], [2.4, 0.001]] })?.stop(at + 2.5); play('glint', { at: at + 0.2, gain: 0.4, rate: 0.6, to: head }); }
+  }
   function cue(what, o) {
     // (the duel's announcer: who is in which round, the call to fight, and who won. One line at a time: a new one cuts the last)
     if (what === 'announce') { const at = t(); announcing?.stop(at + 0.04); announcing = play(`announce-${o.say}`, { at, gain: 0.85, to: head }); return; }
+    if (what === 'night') { nightCue(o); return; }
     if (what.startsWith('doom')) { doomCue(what, o); return; }
+    if (what.startsWith('lode')) { lodeCue(what, o); return; }
     if (what.startsWith('gather')) { moonCue(what, o); return; }
     // (his last's are his sun's too: 'novaStage', 'novaBurst'. They were never sent on, and so never heard, until 4 December)
     if (what.startsWith('sun') || what.startsWith('nova')) { sunCue(what, o); return; }
@@ -2362,7 +2608,7 @@ export function createSound({ offline = 0 } = {}) {
     cue, stepsAt,
     /** Whether a recording is there to be played. */
     has: (name) => Boolean(buffers[name]),
-    update(dt, { blast, hole, twister, time, ruin, camera, fire, cast, theirs, world, walker, gather, zenith, nadir, gaze, titanSun = null, titanBody = null }) {
+    update(dt, { blast, hole, twister, time, ruin, camera, fire, cast, theirs, world, walker, gather, zenith, nadir, gaze, titanSun = null, titanBody = null, lodestar = null }) {
       if (time) timeFeed(time, dt);
       if (stare && gaze?.phase === 'open') gazeFeed(gaze.strength, gaze.bore);
       const m = camera.matrixWorld.elements;
@@ -2371,6 +2617,7 @@ export function createSound({ offline = 0 } = {}) {
       // (the birds leave for anything violent, and for as long as it lasts)
       if (blast.phase === 'gather' || blast.phase === 'fall' || hole.phase !== 'idle' || twister.phase !== 'idle' || (gather && gather.phase !== 'idle') || gaze?.busy) hushed(10);
       if (gather) moonFeed(gather);
+      if (lodestar) lodeFeed(lodestar);
       if (zenith) sunFeed(zenith);
       titanSunFeed(titanSun); titanBodyFeed(titanBody);
       if (nadir) nadirFeed(nadir);

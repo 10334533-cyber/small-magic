@@ -23,14 +23,17 @@ const SETS = {
   medium: { ratio: 1, scale: 1, samples: 4, leaves: 0.45, leafSize: 1.3, leafShadow: 1, shadow: 2048, shadowEvery: 2, grass: 0.5, grassWide: 1.35, buildings: 1 },
   low: { ratio: 1, scale: 0.75, samples: 2, leaves: 0.3, leafSize: 1.5, leafShadow: 1, shadow: 1024, shadowEvery: 3, grass: 0.3, grassWide: 1.6, buildings: 1 },
   lowest: { ratio: 1, scale: 0.75, samples: 2, leaves: 0.3, leafSize: 1.5, leafShadow: 1, shadow: 1024, shadowEvery: 3, grass: 0.3, grassWide: 1.6, buildings: 0 },
+  // (and where the boss fight is slow even so: a smaller picture with no smoothing, and a third of lowest's leaves and grass. A slow card is held back by how many
+  // points of picture it draws, so the size of the picture is most of what this saves. It is said as `lowest`.)
+  'lowest-small': { ratio: 1, scale: 0.55, samples: 0, leaves: 0.1, leafSize: 1.5, leafShadow: 1, shadow: 1024, shadowEvery: 3, grass: 0.1, grassWide: 1.6, buildings: 0, says: 'lowest' },
 };
 
 /** The measures, from most to least. */
-export const GRADES = ['high', 'medium', 'low', 'lowest'];
+export const GRADES = ['high', 'medium', 'low', 'lowest', 'lowest-small'];
 /** Those Settings offers (the least is only found, where a machine needs it, or asked for in the address). */
 export const CHOICES = ['high', 'medium', 'low'];
 /** What a measure is made of. */
-export const gradeNamed = (name) => ({ name, ...(SETS[name] ?? SETS.high) });
+export const gradeNamed = (name) => ({ name, says: name, ...(SETS[name] ?? SETS.high) });
 
 /**
  * The measure to begin with. `q`: the address's parameters, which win; `wanted`: what Settings says (auto, or a

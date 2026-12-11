@@ -15,10 +15,10 @@ const sstep = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a)
 export function createShock({ air, scene, fx, world, heard = null }) {
   const U = air.uniforms, rnd = (r) => (Math.random() * 2 - 1) * r;
   const shell = new THREE.Mesh(new THREE.SphereGeometry(1, 72, 36), new THREE.ShaderMaterial({
-    transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms: { uOn: { value: 0 }, uFloor: { value: 0 }, uWide: { value: 1 } },
+    transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms: { uOn: { value: 0 }, uFloor: { value: 0 }, uWide: { value: 1 }, uCol: { value: new THREE.Vector3(1.25, 1.1875, 1.0) } },
     vertexShader: /* glsl */ `varying vec3 vW; varying vec3 vN; void main() { vN = normalize(mat3(modelMatrix) * position); vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`,
     fragmentShader: AIR + /* glsl */ `
-      uniform float uOn; uniform float uFloor; uniform float uWide; varying vec3 vW; varying vec3 vN;
+      uniform float uOn; uniform float uFloor; uniform float uWide; uniform vec3 uCol; varying vec3 vW; varying vec3 vN;
       void main() {
         vec3 n = normalize(vN); float nv = abs(dot(n, normalize(cameraPosition - vW)));
         float torn = 0.75 + 0.5 * aNoise(vec2(atan(n.z, n.x) * 7.0, n.y * 9.0 - uNow * 2.0));
@@ -26,7 +26,7 @@ export function createShock({ air, scene, fx, world, heard = null }) {
         a += 0.9 * exp(-max(vW.y - uFloor, 0.0) / (1.0 + uWide * 0.03)) * torn;
         a *= uOn;
         if (a < 0.004 || vW.y < uFloor - 2.0) discard;
-        gl_FragColor = vec4(vec3(1.0, 0.95, 0.8) * 1.25, min(a, 0.92));
+        gl_FragColor = vec4(uCol, min(a, 0.92));
       }`,
   }));
   air.share(shell.material); shell.visible = false; shell.frustumCulled = false; shell.renderOrder = 6; scene.add(shell);
@@ -39,6 +39,8 @@ export function createShock({ air, scene, fx, world, heard = null }) {
     dust, get on() { return on; }, get shake() { return shake; }, get fov() { return fov; }, get white() { return white; }, get gale() { return gale; },
     /** For the page: where its first front is and how hard it bends what is seen through it (page.js `shock`). */
     get at() { return C; }, get shockR() { return shockR; }, get shockP() { return on ? shockP : 0; },
+    /** (the colour of its first front, for a fight that is not the day's) */
+    tint(r, g, b) { shell.material.uniforms.uCol.value.set(r, g, b); },
     /** It sets out from here (`much`: how much of Zenith's it is). */
     go(x, y, z, much = 1) { on = true; tau = 0; strong = much; C.set(x, y, z); G.set(x, world.ground(x, z), z); cracked = galed = whooshed = false; gale = 0; bump = 0; },
     /** A frame (dt: the meadow's time; realDt: the clock's). */

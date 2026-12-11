@@ -389,6 +389,28 @@ export const SUN = {
     { from: 181.31, till: Infinity },
   ],
 };
+/**
+ * Erebus's (the night wizard's): "Cathedral of Ash", choir and orchestra, blendi's (made in Suno). It keeps no steady drum, so
+ * its bar lines are not reckoned: a part is left a twentieth of a second before one of its big hits (measured), which covers
+ * the join. Where its parts are was measured (how loud it is, low, middle and high, every half second), not heard: blendi judges.
+ * A part begins on the lull before its first great hit, so that the lull lies under the roar he grows with.
+ *   0  before he comes: the choir alone                            1  he is small: the piece from its first hit
+ *   2  he is grown: the choir alone a moment, then all of it       3  he is at his greatest: the hush, the heavy return, the choir alone, the climax
+ *   4  his last stand: the low drone rising into the last blows    5  his end: the last hit, and its dying away
+ */
+const every = (from, till, step) => Array.from({ length: Math.max(0, Math.floor((till - from) / step)) }, (_, i) => +(from + i * step).toFixed(2));
+const hits = (...at) => at.map((t) => +(t - 0.05).toFixed(3));
+export const NIGHT = {
+  file: 'erebus-ash.ogg',
+  parts: [
+    { from: 156.6, till: 162.9, again: 156.6, over: 2.5 },
+    { from: 0, till: 42.45, again: 5.67, exits: hits(7.64, 11.45, 14.63, 16.9, 19.76, 23.21, 26.01, 30.82, 35.07, 38.47) },
+    { from: 42.45, till: 101.27, again: 46.42, exits: hits(49.53, 54.62, 58.45, 61.63, 64.8, 69.87, 73.14, 77.48, 81.89, 85.04, 90.07, 94.15, 96.65) },
+    { from: 101.27, till: 153.4, again: 110.41, exits: hits(112.39, 116.58, 121.26, 124.94, 128.43, 135.52, 140.87, 145.22, 147.52) },
+    { from: 163.4, till: 185.9, again: 171.98 },
+    { from: 185.92, till: Infinity },
+  ],
+};
 export function createBossTheme({ base = 'music/', piece = SUN, boost = 0.85, more = 0.6, ctx = null } = {}) {
   // (X: how long one part is joined to the next over, s: both are heard across the bar line, on the same beat, one
   //  going as the other comes, and together as loud as either. LOOK: how long before a join it must be begun.)
@@ -404,6 +426,8 @@ export function createBossTheme({ base = 'music/', piece = SUN, boost = 0.85, mo
     none: { held: 0, low: 20000, level: 1, wow: 0, rate: 0.23, over: 0.5, out: 0.5 },
     still: { held: 0.3, low: 420, level: 0.62, wow: 0.012, rate: 0.23, over: 0.45, out: 0.7 },
     hole: { held: 0, low: 520, level: 0.38, wow: 0, rate: 0.23, over: 0.8, out: 1.6 },
+    // (his black sun's ray burns: it drops as it is lit, is heard dull under it, and trembles)
+    ray: { held: 0.2, low: 640, level: 0.5, wow: 0.004, rate: 7, over: 0.3, out: 1.1 },
   };
   let warp = null, bendWant = 'none', bendIs = 'none';
   const bendTo = (a, kind) => {

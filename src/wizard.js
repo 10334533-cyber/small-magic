@@ -53,14 +53,14 @@ const UPPER = /Spine[12]|Neck|Head|Shoulder|Arm|Hand/;
 /** The meadow's paint on a figure that has a picture for its colours. */
 function painted(air, map) {
   const m = new THREE.MeshLambertMaterial();
-  const own = { tFigure: { value: map }, uStruck: { value: 0 }, uCharge: { value: 0 } };
+  const own = { tFigure: { value: map }, uStruck: { value: 0 }, uCharge: { value: 0 }, uChargeCol: { value: new THREE.Vector3(0.3, 0.7, 1.6) } };
   m.onBeforeCompile = (s) => {
     air.share(s);
     Object.assign(s.uniforms, own);
     s.vertexShader = 'varying vec3 vWorld; varying vec3 vNw; varying vec2 vAt;\n' + s.vertexShader
       .replace('#include <defaultnormal_vertex>', '#include <defaultnormal_vertex>\n  vNw = normalize((vec4(transformedNormal, 0.0) * viewMatrix).xyz); vAt = uv;')
       .replace('#include <project_vertex>', '#include <project_vertex>\n  vWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;');
-    s.fragmentShader = AIR + GROUND + 'uniform sampler2D tFigure; uniform float uStruck; uniform float uCharge; varying vec3 vWorld; varying vec3 vNw; varying vec2 vAt;\n' + s.fragmentShader
+    s.fragmentShader = AIR + GROUND + 'uniform sampler2D tFigure; uniform float uStruck; uniform float uCharge; uniform vec3 uChargeCol; varying vec3 vWorld; varying vec3 vNw; varying vec2 vAt;\n' + s.fragmentShader
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n  normal = directionalLights[0].direction;')
       .replace('#include <opaque_fragment>', /* glsl */ `
   vec3 fN = normalize(vNw), fA = texture2D(tFigure, vAt).rgb, fV = normalize(cameraPosition - vWorld);
@@ -70,7 +70,7 @@ function painted(air, map) {
   fC += fA * uSunCol * pow(1.0 - abs(dot(fN, fV)), 3.0) * 0.4 * outgoingLight.g;
   fC += fA * lamps(vWorld) * (0.4 + 0.6 * max(dot(fN, normalize(uLamp[0].xyz - vWorld)), 0.0));
   // (a spell gathered in all of him, not only in his staff: its light along his edges, and some of it over all of him)
-  fC += (vec3(0.3, 0.7, 1.6) * pow(1.0 - abs(dot(fN, fV)), 1.8) * 1.5 + fA * vec3(0.3, 0.55, 1.0) * 0.35) * uCharge;
+  fC += (uChargeCol * pow(1.0 - abs(dot(fN, fV)), 1.8) * 1.5 + fA * uChargeCol * vec3(1.0, 0.786, 0.625) * 0.35) * uCharge;
   fC = mix(fC, vec3(1.0, 0.95, 0.9), uStruck);
   gl_FragColor = vec4(air(fC, vWorld), 1.0);`);
   };
@@ -291,6 +291,28 @@ export async function loadWizard({ air, world, scene, url = './people/wizard.glb
       turnBone(hand, dq.clone(), w);
     }
 
+    // --- carried through the air by a dash ---
+    // (tip: how much of the way from upright to level he is tipped along it; in, out: how fast he is tipped and righted, a
+    // second; casting: how much less he is tipped while a spell has his arms, and back: how much of what is left his back
+    // is brought upright again for it; look: how far his neck and his head are each turned back up; arms: the moment of
+    // his recorded jump his arms are held at, s)
+    const FLY = { tip: 0.6, in: 16, out: 5, casting: 0.35, back: 0.55, look: 0.25, arms: 1.0 };
+    // (his legs as they are let trail: each joint as he stood, bent so far about its hinge, radians: the left behind him
+    // and all but straight, the right a little forward with its knee bent, and both feet pointed)
+    const trail = [['LeftUpLeg', 0.25], ['LeftLeg', 0.35], ['LeftFoot', 0.6], ['RightUpLeg', -0.35], ['RightLeg', 0.95], ['RightFoot', 0.5]]
+      .map(([n, by]) => ({ o: bones[n], q: bones[n].quaternion.clone().multiply(new THREE.Quaternion().setFromAxisAngle(ACROSS, by)) }));
+    const tipQ = new THREE.Quaternion(), untip = new THREE.Quaternion(), tipAxis = V();
+    function carried() {
+      const arms = Math.min(1, got.share + got.aim + got.ward), alive = 1 - got.dead;
+      for (const t of trail) t.o.quaternion.slerp(t.q, got.flyOn * alive);
+      const tip = Math.hypot(got.flyX, got.flyZ) * (1 - FLY.casting * arms) * alive;
+      if (tip < 0.003) return;
+      tipQ.setFromAxisAngle(tipAxis.set(got.flyZ, 0, -got.flyX).normalize(), tip); untip.copy(tipQ).invert();
+      turnBone(bones.Hips, tipQ, 1);
+      for (const n of ['Spine', 'Spine1', 'Spine2']) turnBone(bones[n], untip, FLY.back * arms / 3);
+      turnBone(bones.Neck, untip, FLY.look); turnBone(bones.Head, untip, FLY.look);
+    }
+
     // --- his moves ---
     // Every move is held at a moment of our choosing and given a share; nothing runs by itself.
     const mixer = new THREE.AnimationMixer(figure), acts = {};
@@ -305,8 +327,8 @@ export async function loadWizard({ air, world, scene, url = './people/wizard.glb
     const sway = (key, phase) => { const f = (((phase / 2) % 1) + 1) % 1; return (1 - Math.abs(2 * f - 1)) * acts[key].seconds; };
 
     // how he is: what is asked of him (set by `drive`), and what he has made of it so far
-    const is = { vx: 0, vz: 0, grounded: true, circle: 0, kick: 0, pour: false, ward: false, struck: 0, dead: false, colour: new THREE.Color('#58d8ff'), power: 1, crouch: 0, charge: 0, reach: false, focus: null, push: 0, hurl: null };
-    const got = { f: 0, l: 0, step: 0, breath: 0, air: 0, off: 0, spell: null, last: 'quick', t: 0, share: 0, aim: 0, kicked: 0, gathered: 0, ward: 0, hurt: 9, seen: 0, dead: 0, fell: 0 };
+    const is = { vx: 0, vz: 0, grounded: true, circle: 0, kick: 0, pour: false, ward: false, struck: 0, dead: false, colour: new THREE.Color('#58d8ff'), power: 1, crouch: 0, charge: 0, reach: false, focus: null, push: 0, hurl: null, fly: null };
+    const got = { f: 0, l: 0, step: 0, breath: 0, air: 0, off: 0, spell: null, last: 'quick', t: 0, share: 0, aim: 0, kicked: 0, gathered: 0, ward: 0, hurt: 9, seen: 0, dead: 0, fell: 0, flyX: 0, flyZ: 0, flyOn: 0, flyUp: 0 };
     let shown = null;
     // (His joints as the moves left them, before his staff was stood up, pointed or closed on. three's mixer writes a joint
     // only when the moves give it another value than last frame, and two frames of a move can be the same: then what
@@ -331,6 +353,15 @@ export async function loadWizard({ air, world, scene, url = './people/wizard.glb
       // off the ground
       if (is.grounded) got.off = Math.max(0, got.off - dt * 7); else { got.off = Math.min(1, got.off + dt * 10); got.air += dt; }
       if (is.grounded && got.off === 0) got.air = 0;
+      // carried by a dash through the air (`fly`: the way it takes him, and how hard, 0 to 1): how far he is tipped that
+      // way, and how far his legs are let trail
+      {
+        const f = is.fly, h = f ? Math.hypot(f[0], f[2]) : 0, on = f && !is.grounded && !is.dead ? Math.min(1, Math.hypot(h, f[1])) * (f[3] ?? 1) : 0;
+        const tip = on > 0.01 ? Math.atan2(h, Math.abs(f[1])) * FLY.tip * on : 0, k2 = dt > 0 ? 1 - Math.exp(-dt * (on > got.flyOn ? FLY.in : FLY.out)) : 1;
+        got.flyX += ((h > 1e-4 ? (f[0] / h) * tip : 0) - got.flyX) * k2; got.flyZ += ((h > 1e-4 ? (f[2] / h) * tip : 0) - got.flyZ) * k2; got.flyOn += (on - got.flyOn) * k2;
+        // (and how much of it is straight up or down: for so much of it his arms are as he stands)
+        got.flyUp += ((on > 0.01 ? (on * Math.abs(f[1])) / Math.hypot(h, f[1]) : 0) - got.flyUp) * k2;
+      }
 
       // the spell: thrown at once, gathered and let go, or poured
       const thrown = is.kick > got.kicked + 0.25 && !is.pour;
@@ -358,8 +389,8 @@ export async function loadWizard({ air, world, scene, url = './people/wizard.glb
       const blow = got.hurt < 0.42 ? Math.sin(Math.PI * got.hurt / 0.42) * 0.75 * (1 - got.dead) : 0, rest = (1 - blow) * (1 - got.dead);
       const give = (key, lo, up, t) => giveAll(key, lo * rest, up * rest, t);
 
-      for (const [k2, s] of Object.entries(share)) give(k2, s * (1 - got.off) * (1 - legs), s * (1 - got.off) * (1 - arms) + (k2 === 'idle' ? still : 0), k2 === 'idle' ? sway(k2, got.breath) : round(k2, got.step));
-      give('jump', got.off * (1 - legs), got.off * (1 - arms), 0.22 + got.air * 0.9);
+      for (const [k2, s] of Object.entries(share)) give(k2, s * (1 - got.off) * (1 - legs), s * (1 - got.off) * (1 - arms) + (k2 === 'idle' ? still + got.off * (1 - arms) * got.flyUp : 0), k2 === 'idle' ? sway(k2, got.breath) : round(k2, got.step));
+      give('jump', got.off * (1 - legs), got.off * (1 - arms) * (1 - got.flyUp), THREE.MathUtils.lerp(0.22 + got.air * 0.9, FLY.arms, got.flyOn));
       for (const k2 of ['quick', 'big']) give(k2, k2 === got.last ? legs : 0, k2 === got.last ? got.share : 0, k2 === got.last ? got.t : undefined);
       give('block', 0, wards, 0.6 + 0.4 * Math.sin(got.breath * 3));
       giveAll('react', blow, blow, 0.05 + got.hurt * 1.3);
@@ -431,7 +462,7 @@ export async function loadWizard({ air, world, scene, url = './people/wizard.glb
         if (to.yaw !== undefined) body.rotation.y = to.yaw;
         // (how far he is tipped, forward and to his left, as by a gust that carries him)
         if (to.lean) { body.rotation.order = 'YXZ'; body.rotation.x = to.lean[0]; body.rotation.z = -to.lean[1]; }
-        for (const k of ['vx', 'vz', 'grounded', 'circle', 'kick', 'pour', 'power', 'ward', 'struck', 'dead', 'crouch', 'charge', 'reach', 'focus', 'push', 'hurl']) if (to[k] !== undefined) is[k] = to[k];
+        for (const k of ['vx', 'vz', 'grounded', 'circle', 'kick', 'pour', 'power', 'ward', 'struck', 'dead', 'crouch', 'charge', 'reach', 'focus', 'push', 'hurl', 'fly']) if (to[k] !== undefined) is[k] = to[k];
         if (to.colour) is.colour.set(to.colour);
       },
       /** For looking at one recorded move by itself, at a moment (seconds) into it; with no name, he is driven again. */
@@ -448,6 +479,7 @@ export async function loadWizard({ air, world, scene, url = './people/wizard.glb
         for (const j of joints) j.o.quaternion.copy(j.q);
         mixer.update(0);
         for (const j of joints) j.q.copy(j.o.quaternion);
+        if (!shown && (got.flyOn > 0.003 || Math.abs(got.flyX) + Math.abs(got.flyZ) > 0.003)) carried();
         // (sunk to spring, as far as is asked (`crouch`): his knees bent and his feet kept flat, his hips let down by as
         // much, and his back bowed over them. And a spell's light on him (`charge`).)
         const hip = is.crouch > 0.003 ? HIP * is.crouch : 0;
@@ -710,10 +742,17 @@ export function rehearse(wizard, world) {
      * `held`: he is under the Gaze ({ beats, full }), or null. Under it he cannot go anywhere or cast anything: he is
      * stopped where he stands, staggered by each beat, and goes down with the ground as it is driven in; at the
      * full weight he is laid flat, and lies there until a few seconds after it is lifted.
+     * `bound`: he is in the Chains ({ lift, yaw }), or null.
      */
-    update(dt, eye, held = null) {
+    update(dt, eye, held = null, bound = null) {
       clock += dt;
       while (recent.length && clock - recent[0] > WITHIN) recent.shift();
+      // (in the Chains, bind.js: he hangs where they have him, so high and turned so, and does nothing of his own)
+      if (bound) {
+        vel.set(0, 0, 0); vy = 0; y = 0; kick = 0; t = 0; did = false;
+        wizard.drive({ x: at.x, z: at.z, y: world.ground(at.x, at.z) + bound.lift, yaw: bound.yaw, vx: 0, vz: 0, grounded: bound.lift < 0.05, circle: 0, kick: 0, pour: false, power: 1, dead: false });
+        return;
+      }
       if (held || lain > 0) {
         if (held) { blows = 100 + held.beats; if (held.full) lain = 3; } else lain -= dt;
         vel.set(0, 0, 0); vy = 0; y = 0; kick = 0;

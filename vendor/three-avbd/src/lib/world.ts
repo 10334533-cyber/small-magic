@@ -238,6 +238,8 @@ function rotate(q: ArrayLike<number>, v: ArrayLike<number>): Vec3 {
 }
 
 export class Body {
+  /** @internal How many joints hold it (World keeps the count): one with none is removed without the joints being gone through. */
+  jointsOn = 0;
   readonly world: World;
   /** The body's slot in the GPU buffer (for custom shaders): stable for its life. */
   readonly index: number;
@@ -839,7 +841,8 @@ export class World {
   /** @internal Body.remove: its joints go, and it's parked out of the way. */
   removeBody(body: Body): void {
     this.assertMutableTopology();
-    for (const j of [...this.joints, ...this.pendingJoints]) if (j.a === body || j.b === body) j.remove();
+    // (the joints are gone through only for a body that one of them holds: most that are taken away have none)
+    if (body.jointsOn > 0) for (const j of [...this.joints, ...this.pendingJoints]) if (j.a === body || j.b === body) j.remove();
     this.impulses.delete(body);
     this.forces.delete(body);
     this.slots[body.index] = null;
@@ -891,6 +894,7 @@ export class World {
     }
     const joint = new Joint(this, a, b, { ...others, restRotation, yieldForce, breakBend });
     this.pendingJoints.push(joint);
+    a.jointsOn++; b.jointsOn++;
     return joint;
   }
 
@@ -909,6 +913,7 @@ export class World {
     const rest = options.rest ?? Math.hypot(pa[0] - pb[0], pa[1] - pb[1], pa[2] - pb[2]);
     const spring = new Joint(this, a, b, { anchorA, anchorB, stiffness: options.stiffness, restLength: rest, spring: true });
     this.pendingJoints.push(spring);
+    a.jointsOn++; b.jointsOn++;
     return spring;
   }
 
@@ -952,6 +957,7 @@ export class World {
 
   /** @internal Joint.remove. */
   removeJoint(joint: Joint): void {
+    joint.a.jointsOn--; joint.b.jointsOn--;
     if (joint.slot < 0) {
       this.pendingJoints = this.pendingJoints.filter((j) => j !== joint);
       return;
@@ -1273,6 +1279,7 @@ export class World {
         if (broken.length) {
           for (const j of broken) {
             this.joints.delete(j);
+            j.a.jointsOn--; j.b.jointsOn--;
             j.markBroken();
           }
           this.solver.releaseJoints(broken.map((j) => j.slot));

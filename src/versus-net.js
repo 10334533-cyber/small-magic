@@ -37,7 +37,7 @@ export function createVersusNet({ versus, parent = document.body, onChange = () 
   // (whom the fight is with: the one it began with, while it goes on; before that, whoever else is in the room)
   let rivalId = null;
   // (for the game's numbers: when a quick match began looking, while it looks; when the duel began, while it goes on)
-  let seekFrom = 0, duelFrom = 0;
+  let seekFrom = 0, duelFrom = 0, match = null;
   // (when this page went into the quick match queue, for the clock beside it: 0 when it is not in it)
   let queuedAt = 0;
   const sought = (result) => { if (!seekFrom) return; track('quick_match', { result, seconds: secs((performance.now() - seekFrom) / 1000) }); seekFrom = 0; };
@@ -45,7 +45,7 @@ export function createVersusNet({ versus, parent = document.body, onChange = () 
   const duelled = (why) => {
     if (!duelFrom) return;
     const w = versus.game.won, result = why === null ? 'left' : w.you >= w.foe ? 'won' : 'lost';
-    track('duel_ended', { result, seconds: secs((performance.now() - duelFrom) / 1000), top_spells: topOf(versus.dealt ?? {}) });
+    track('duel_ended', { result, seconds: secs((performance.now() - duelFrom) / 1000), top_spells: topOf(versus.dealt ?? {}), match });
     duelFrom = 0;
   };
   const other = () => (going && rivalId ? room?.players.find((p) => p.id === rivalId) : room?.players.find((p) => p.id !== room.me.id)) ?? null;
@@ -143,6 +143,7 @@ export function createVersusNet({ versus, parent = document.body, onChange = () 
   const attempt = async (make, quick = false) => {
     if (!patch || room) return;
     if (quick) seekFrom = queuedAt = performance.now();
+    match = quick ? 'quick' : 'friend';
     change({ phase: 'joining', mode: quick ? 'quick' : 'friend', why: null });
     // (a quick match that could not be had at all is neither found nor given up: nothing is said of it)
     try { enter(await make()); } catch (e) { seekFrom = queuedAt = 0; change({ phase: 'idle', why: e?.code ?? 'failed' }); }

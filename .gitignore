@@ -3,6 +3,8 @@ dist
 shots
 # recordings that may not be passed on as files (MISSING_ASSETS.md)
 public/audio/*.ogg
+# (Erebus's roars are his own: made for the game, and passed on with it)
+!public/audio/nr*.ogg
 public/audio/manifest.json
 # the recordings themselves, as fetched (tools/sounds.mjs fetch)
 sonniss/

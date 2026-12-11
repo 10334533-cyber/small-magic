@@ -27,12 +27,14 @@ const D_GATHERS = 1.5, D_KICK = 3.6, D_KICK_FADES = 7.5, D_COILS = 0.55, D_FASTE
 /** Their ways: each of a volley has its own, on a fan round the straight way to the mark, from so near the level on one side to as near it on the other (rad); how far out the fan reaches (of the way there; m at least and at most), and how high over the straight way the lowest goes (m); how far each winds round its own way as it goes (m at most), and how long one winding is (m). */
 const D_FAN = 0.3, D_SIDE = 0.8, D_SIDE_MIN = 8, D_SIDE_MAX = 44, D_HIGH = 0.42, D_HIGH_MIN = 5, D_HIGH_MAX = 22, D_OVER = 4, D_WIND = 4, D_WAVE = 52;
 
-export function createEarth({ scene, world, ruin, fx, camera, heard, dragons = false }) {
+export function createEarth({ scene, world, ruin, fx, camera, heard, dragons = false, size = 1, lit = false }) {
+  // (how big its dragons are, and with them their ways, their rings and what they throw up: Z, and ZW for what should shrink less than they do)
+  const Z = size, ZW = Math.sqrt(size);
   const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), rnd = fx.rnd;
-  const pool = dragons && scene ? createDragons({ scene, most: MOST * 3, ground: (x, z) => Math.max(world.ground(x, z), world.water) }) : null;
+  const pool = dragons && scene ? createDragons({ scene, most: MOST * 3, size, lit, ground: (x, z) => Math.max(world.ground(x, z), world.water) }) : null;
   const booms = pool ? createAirRings({ scene }) : null;
   const sheaths = pool ? createSheaths({ scene }) : null;
-  let warming = 0, warmed = null;
+  let warming = 0, warmed = null, warmSheath = null;
   // ---- the spikes: a point of rock at each pillar's head, going with it as it grows, gone when it comes down ----
   const spikeGeo = new THREE.ConeGeometry(SPIKE_R, SPIKE_L, 6, 1); spikeGeo.translate(0, SPIKE_L / 2, 0);
   const spikeMat = new THREE.MeshStandardMaterial({ color: '#7d6c58', roughness: 0.95, flatShading: true });
@@ -88,7 +90,7 @@ export function createEarth({ scene, world, ruin, fx, camera, heard, dragons = f
   scene.add(mesh);
   aS.array.fill(-99); aS.needsUpdate = true;
 
-  const hooks = { rival: null, block: null, impact: null, wrote: null, loosed: null, dropped: null };
+  const hooks = { rival: null, block: null, impact: null, landed: null, wrote: null, loosed: null, dropped: null };
   const circles = [], pillars = [];
   let phase = 'idle', clock = 0, slot = 0, shake = 0, wait = 0;
   const mark = V(), tmp = V(), tmp2 = V();
@@ -114,18 +116,18 @@ export function createEarth({ scene, world, ruin, fx, camera, heard, dragons = f
     const D = pool?.spawn() ?? null;
     if (D) {
       // (a dragon: more of the ground is thrown where it breaks out, and its back is turned from what it goes after)
-      ruin?.heave(c.p.x, c.p.z, 3.4, { sods: 6, clods: 14, power: 0.7 });
+      ruin?.heave(c.p.x, c.p.z, 3.4 * ZW, { sods: 6, clods: Math.round(14 * ZW), power: 0.7 * ZW });
       const g0 = goal(tmp), away = V(c.p.x - g0.x, 0, c.p.z - g0.z), far0 = Math.max(4, away.length()); if (away.lengthSq() < 1e-4) away.set(1, 0, 0); away.normalize();
       // (its own way: where on the fan, and so how far to one side and how high; and how it winds as it goes)
       const lane = c.lane ?? { th: Math.PI * (0.3 + 0.4 * Math.random()), ph: Math.random() * 6.283, hand: Math.random() < 0.5 ? -1 : 1 };
       // (no two alike: how far out, how high, where its top is, how it winds, how quick it is)
-      const some = (a, b) => a + (b - a) * Math.random(), wide = Math.min(D_SIDE_MAX, Math.max(D_SIDE_MIN, far0 * D_SIDE)) * some(0.88, 1.12), tall = Math.min(D_HIGH_MAX, Math.max(D_HIGH_MIN, far0 * D_HIGH)) * some(0.8, 1.2);
+      const some = (a, b) => a + (b - a) * Math.random(), wide = Math.min(D_SIDE_MAX, Math.max(D_SIDE_MIN, far0 * D_SIDE)) * some(0.88, 1.12) * ZW, tall = Math.min(D_HIGH_MAX, Math.max(D_HIGH_MIN, far0 * D_HIGH)) * some(0.8, 1.2) * ZW;
       const head = c.p.clone().setY(c.p.y - 0.15);
-      const P = { head, v: V(0, 1, 0), s0: head.clone(), across: V(away.z, 0, -away.x), side: Math.cos(lane.th) * wide, high: D_OVER + Math.sin(lane.th) * tall, wind: Math.min(D_WIND, 1 + far0 * 0.09) * some(0.7, 1.25), wave: D_WAVE * some(0.8, 1.3), on: some(1.45, 1.85), top: some(0.66, 0.86), quick: some(0.86, 1.14), beat: some(0, 6.283), stands: D_STANDS + some(0, 0.1), speed: 0, kicks: [], kn: 0, kick: 0, ph: lane.ph, hand: lane.hand, u: 0, t: 0, since: 0, gone: 0, after: 0, fell: false, segs: [], done: false, broken: -1, spike: null, dragon: D };
+      const P = { head, v: V(0, 1, 0), s0: head.clone(), across: V(away.z, 0, -away.x), side: Math.cos(lane.th) * wide, high: D_OVER * Z + Math.sin(lane.th) * tall, wind: Math.min(D_WIND, 1 + far0 * 0.09) * some(0.7, 1.25) * ZW, wave: D_WAVE * some(0.8, 1.3), on: some(1.45, 1.85), top: some(0.66, 0.86), quick: some(0.86, 1.14), beat: some(0, 6.283), stands: D_STANDS + some(0, 0.1), speed: 0, kicks: [], kn: 0, kick: 0, ph: lane.ph, hand: lane.hand, u: 0, t: 0, since: 0, gone: 0, after: 0, fell: false, segs: [], done: false, broken: -1, spike: null, dragon: D };
       // (how long its way is, and so where along it its bursts come)
       { let len = 0; way(P, g0, 0, side); for (let k = 1; k <= 32; k++) { way(P, g0, k / 32, aim); len += aim.distanceTo(side); side.copy(aim); } P.kicks = [some(0.28, 0.34), some(0.53, 0.59), some(0.78, 0.84)].map((f) => f * len); }
       D.begin(P.head, P.v, away); pillars.push(P);
-      booms.spawn(V(c.p.x, c.p.y + 0.6, c.p.z), V(0, 1, 0), 12, { life: 0.5, gain: 0.8 }); D.roar(0.35);
+      booms.spawn(V(c.p.x, c.p.y + 0.6, c.p.z), V(0, 1, 0), 12 * ZW, { life: 0.5, gain: 0.8 }); D.roar(0.35);
       return;
     }
     pillars.push({ head: c.p.clone().setY(c.p.y - 0.15), v: V(0, 1, 0), t: 0, since: 0, segs: [], done: false, broken: -1, spike: spikes[spikeNext++ % spikes.length] });
@@ -151,7 +153,7 @@ export function createEarth({ scene, world, ruin, fx, camera, heard, dragons = f
   /** A dragon bursts forward: a ring of pressed air is left where its head was, and a second behind it; dust is thrown out all round; it roars, and a swelling runs back down it. */
   function boom(P, big) {
     const D = P.dragon, p = P.head, v = P.v;
-    booms.spawn(p, v, 19 * big, { life: 0.5 }); booms.spawn(V().copy(p).addScaledVector(v, -4), v, 11 * big, { life: 0.42, wait: 0.07, gain: 0.75 });
+    booms.spawn(p, v, 19 * big * ZW, { life: 0.5 }); booms.spawn(V().copy(p).addScaledVector(v, -4 * Z), v, 11 * big * ZW, { life: 0.42, wait: 0.07, gain: 0.75 });
     side.set(v.z, 0, -v.x); if (side.lengthSq() < 1e-4) side.set(1, 0, 0); side.normalize(); aim.crossVectors(v, side);
     for (let k = 0; k < 18; k++) { const a = (k / 18) * 6.283 + rnd(0.2), c = Math.cos(a), sn = Math.sin(a), sp = 17 + rnd(5); fx.spawn({ kind: 2, x: p.x + (side.x * c + aim.x * sn) * 1.6, y: p.y + (side.y * c + aim.y * sn) * 1.6, z: p.z + (side.z * c + aim.z * sn) * 1.6, vx: (side.x * c + aim.x * sn) * sp, vy: (side.y * c + aim.y * sn) * sp, vz: (side.z * c + aim.z * sn) * sp, life: 0.45 + 0.3 * Math.random(), size: [0.7, 2.6], colour: [0.72, 0.68, 0.62], alpha: 0.26, drag: 3.5 }); }
     D.roar(0.34); D.surge();
@@ -219,10 +221,11 @@ export function createEarth({ scene, world, ruin, fx, camera, heard, dragons = f
     if (P.sheath) { sheaths.drop(P.sheath); P.sheath = null; P.dragon?.fast(0); }
     const p = P.head;
     heard?.(P.dragon ? 'dragon' : 'golem', { what: P.dragon ? 'strike' : 'slam', x: p.x, z: p.z });
-    if (P.dragon && P.v.lengthSq() > 0.5) booms.spawn(p, P.v, 26, { life: 0.55 });
+    if (P.dragon && P.v.lengthSq() > 0.5) booms.spawn(p, P.v, 26 * ZW, { life: 0.55 });
     shake = Math.max(shake, 0.9 * Math.max(0.3, 1 - p.distanceTo(camera.position) / 50));
     // (only what is built is broken where it strikes; and its own pieces, roused by that, are kept standing)
     if (ruin?.touches(p, 1.2, true)) { ruin.blast(p, 2.2, 1.6); keepAll(); }
+    hooks.landed?.(p);
     const r = hooks.rival;
     if (r?.present && p.distanceTo(tmp.set(r.feet.x, r.feet.y + 1.1, r.feet.z)) < NEAR + 1 && !hooks.block?.(V().copy(p).addScaledVector(P.v, -3), p)) { tmp2.copy(P.v).multiplyScalar(22); tmp2.y = Math.max(tmp2.y, 8); r.knock(tmp2); r.warded?.(8); hooks.impact?.(p.clone()); }
     for (let k = 0; k < 40; k++) fx.spawn({ kind: 1, x: p.x, y: p.y, z: p.z, vx: P.v.x * 6 + rnd(7), vy: 2 + rnd(6), vz: P.v.z * 6 + rnd(7), life: 0.4 + 0.4 * Math.random(), size: [0.08, 0.02], colour: [1, 0.75, 0.4], grav: -9, drag: 1 });
@@ -247,6 +250,8 @@ export function createEarth({ scene, world, ruin, fx, camera, heard, dragons = f
     set block(fn) { hooks.block = fn; },
     /** Told where a pillar's blow lands on whom it went after: fn(p). */
     set impact(fn) { hooks.impact = fn; },
+    /** Told where every blow lands, whoever it went after or no one: fn(p). */
+    set landed(fn) { hooks.landed = fn; },
     /** Two players: told of each circle written (fn(where)), of their loosing (fn()), of their loss (fn()). */
     set wrote(fn) { hooks.wrote = fn; }, set loosed(fn) { hooks.loosed = fn; }, set dropped(fn) { hooks.dropped = fn; },
     /** A circle written at p, by one who has no look to write with (the rival). */
@@ -282,12 +287,18 @@ export function createEarth({ scene, world, ruin, fx, camera, heard, dragons = f
     /** What was being written comes to nothing (they were struck as they wrote): the circles not yet opened are gone. */
     drop() { if (phase === 'draw') hooks.dropped?.(); phase = 'idle'; for (let i = circles.length - 1; i >= 0; i--) if (circles[i].broke < -50) { aS.array[circles[i].i * 3] = -99; circles.splice(i, 1); } aS.needsUpdate = true; },
     /** Its dragons are drawn once, out of sight under p, so that the first is not made in the middle of a fight. */
-    warm(p) { if (!pool || pillars.length) return; pool.ready(MOST); warmed = pool.spawn(); if (!warmed) return; warming = 3; warmed.begin(V(p.x, p.y - 60, p.z), V(0, 1, 0), V(1, 0, 0)); warmed.advance(V(p.x, p.y - 58, p.z), V(0, 1, 0), 0.016); },
+    warm(p) {
+      if (!pool || pillars.length || warming > 0) return; pool.ready(MOST); warmed = [];
+      for (let i = 0; i < MOST; i++) { const d = pool.spawn(); if (!d) break; warmed.push(d); const x = p.x + (i - MOST / 2) * 4; d.begin(V(x, p.y - 60, p.z), V(0, 1, 0), V(1, 0, 0)); for (let j = 1; j <= 8; j++) d.advance(V(x, p.y - 60 + j * 0.7, p.z), V(0, 1, 0), 0.016); }
+      if (!warmed.length) return; warming = 3;
+      // (and what goes with them in flight: a ring of air and a sheath, never otherwise drawn before the first is loosed)
+      booms?.spawn(V(p.x, p.y - 60, p.z), V(0, 1, 0), 70, { life: 0.2, gain: 0.01 }); warmSheath = sheaths?.take() ?? null; if (warmSheath) sheaths.wear(warmSheath, V(p.x, p.y - 60, p.z), V(0, 1, 0), 1e3);
+    },
     clear() { pool?.clear(); booms?.clear(); sheaths?.clear(); warming = 0; phase = 'idle'; circles.length = 0; pillars.length = 0; for (const m of spikes) m.visible = false; aS.array.fill(-99); aS.needsUpdate = true; },
     update(dt, realDt) {
       clock += realDt; mat.uniforms.uNow.value = clock;
       shake = Math.max(0, shake - realDt * 2.5); wait = Math.max(0, wait - realDt);
-      if (warming > 0 && --warming === 0) warmed?.clear();
+      if (warming > 0 && --warming === 0) { for (const d of warmed ?? []) d.clear(); warmed = null; if (warmSheath) { sheaths.drop(warmSheath); warmSheath = null; } booms?.clear(); }
       pool?.update(dt, clock); booms?.update(dt); sheaths?.update(dt);
       // (while the world's time is stopped no pillar rises: each circle waits as much longer, and they rise in their turn after)
       if (dt > 0) { for (const c of circles) if (c.waiting && clock >= c.at) { c.waiting = false; rise(c); } } else for (const c of circles) if (c.waiting) c.at += realDt;

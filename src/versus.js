@@ -88,7 +88,7 @@ function nearBody(a, b, feet, B) {
   return best;
 }
 
-export function createVersus({ air = null, fire = null, vermilion = null, smite = null, gaze = null, world, fx, scene, camera, walker, spells, ruin, other, ward = null, cleave = null, foeCleave = null, constellation = null, blast = null, zenith = null, heard, parent = document.body, skill = 1, mode = 'fight', pads = true, slashes = null, earth = null, restore = null, dashes = null, dash = null }) {
+export function createVersus({ air = null, fire = null, vermilion = null, smite = null, gaze = null, world, fx, scene, camera, walker, spells, ruin, other, ward = null, cleave = null, foeCleave = null, constellation = null, blast = null, zenith = null, heard, parent = document.body, skill = 1, mode = 'fight', pads = true, slashes = null, earth = null, restore = null, dashes = null, dash = null, more = [] }) {
   const F = FIGHT;
   // (each has a ward of their own to draw: theirs is spells.js's to hold, his is his mind's)
   const foeWard = ward ? createWard({ scene, camera, fx, heard, tint: [1, 0.5, 0.95], brushDot: false }) : null;
@@ -111,6 +111,8 @@ export function createVersus({ air = null, fire = null, vermilion = null, smite 
   let clock = 0;
   // (another player in the rival's place, while there is one: versus-net.js; all of it is further down)
   let net = null;
+  // (a kit of the rival's own, while there is one: night.js. It is asked what he casts before the fight's own are)
+  let ext = null;
   const their = { s: null, at: 0, lock: false, zb: false, blast: false, sun: false, smite: false, gaze: false }, cuts = [];
   const was = { constellation: 'idle', blast: 'idle', sun: 'idle', smite: 'idle', gaze: 'idle' }, mineAt = { blast: 0, sun: 0 };
   const say = (what) => { game.heard.push(`${clock.toFixed(2)} ${what}`); if (game.heard.length > 80) game.heard.shift(); };
@@ -164,12 +166,14 @@ export function createVersus({ air = null, fire = null, vermilion = null, smite 
     { k: 'constellation', art: 'constellation', c: '#c9a8ff', key: '3', alt: OTHER }, { k: 'explosion', art: '5', c: '#ff6a2a', key: '4' },
     { k: 'zenith', art: '11', c: '#ffb42a', key: '5' }, { k: 'earth', art: '10', c: '#d9933f', key: '6' },
     { k: 'vermilion', art: 'vermilion', c: '#ff3b2f', key: '7' }, { k: 'smite', art: 'smite', c: '#3a9cff', key: '8' }, { k: 'gaze', art: 'gaze', c: '#ff3d3d', key: '9' },
-  ].filter((b) => ({ ward: ward, constellation: constellation, explosion: blast, zenith: zenith, earth: earth, cleave: cleave, vermilion, smite, gaze }[b.k]));
-  const INKS = { cleave: 'cleave', slash: 'cleave', constellation: 'constellation', 'great constellation': 'constellation', earth: 'earth', fire: 'fire', blast: 'blast', explosion: 'blast', sun: 'sun', zenith: 'sun', vermilion: 'red', spear: 'spear', gaze: 'red' };
+  ].filter((b) => ({ ward: ward, constellation: constellation, explosion: blast, zenith: zenith, earth: earth, cleave: cleave, vermilion, smite, gaze }[b.k])).concat(more);
+  const INKS = { moon: 'frost', eclipse: 'word', collapse: 'constellation', bolt: 'spear', flick: 'constellation', cleave: 'cleave', slash: 'cleave', constellation: 'constellation', 'great constellation': 'constellation', earth: 'earth', fire: 'fire', blast: 'blast', explosion: 'blast', sun: 'sun', zenith: 'sun', vermilion: 'red', spear: 'spear', gaze: 'red' };
   /** How a spell stands: how long before it can be cast (its own wait, or the wait a great spell leaves on all of
    *  them; the Explosion and the sun are shut while the rival's is out), whether it is being cast, how far gathered. */
   const stateOf = (k) => {
     const cdw = spells.waits, all = spells.cooldown ?? 0, sel = spells.cast?.key === k;
+    // (a socket from outside says how it stands itself)
+    const out = more.find((b) => b.k === k); if (out) return out.state(sel, all);
     if (k === 'cleave') return { left: Math.max(all, cdw.cleave), sel, on: sel && cleave.phase !== 'idle', g: cleave.charge ?? 0, alt: { left: cdw.slash } };
     if (k === 'ward') return { left: Math.max(all, cdw.ward), sel, on: sel && ward.phase === 'draw', g: ward.charge ?? 0, alt: { left: cdw.orb } };
     if (k === 'constellation') return { left: Math.max(all, cdw.constellation), sel, on: sel && constellation.phase === 'draw', g: Math.min(1, (constellation.written ?? 0) / 24), alt: { left: Math.max(all, cdw.great) } };
@@ -230,6 +234,7 @@ export function createVersus({ air = null, fire = null, vermilion = null, smite 
       say(`${w.who} down`);
       saidEl.textContent = w === you ? 'Down' : 'Rival down'; saidEl.style.opacity = 1;
       if (w === you) spells.broken(F.back); else { foe.hold = -1; foe.plan = null; }
+      ext?.down(w);
     }
     bars();
     if (net && w === you) net.send({ k: 'h', n: Math.round(n * 10) / 10, kind, hp: you.hp, dead: you.dead ? 1 : 0, br: broke ? 1 : 0, by: by === 'foe' ? 1 : 0, at: net.overAt });
@@ -255,7 +260,7 @@ export function createVersus({ air = null, fire = null, vermilion = null, smite 
     if (own.blast === 'foe') blast.cancel(); if (own.sun === 'foe') zenith.clear(); own.blast = own.sun = null;
     ward?.clear(); foeWard?.clear(); slashes?.clear(); foe.slashWait = 0; earth?.clear(); foeEarth?.clear(); foe.earthWait = 0;
     vermilion?.clear(); foeVermilion?.clear(); smite?.clear(); foeSmite?.clear(); gaze?.clear(); foeGaze?.clear(); foeBody.pinned = null; their.smite = their.gaze = false; was.smite = was.gaze = 'idle';
-    mind.forget(); saidEl.style.opacity = 0; game.dealt = 0; game.last = 0; bars(); label();
+    ext?.again(); mind.forget(); saidEl.style.opacity = 0; game.dealt = 0; game.last = 0; bars(); label();
     if (dashes) { foe.dashes = dashes.most; foe.dashRest = 0; } api.onStand?.();
     // (against the game's own rival a round is made ready too, but not in training or with the dummy)
     if (!net && game.mode === 'fight') { game.phase = 'ready'; spells.broken(F.ready); }
@@ -571,6 +576,7 @@ export function createVersus({ air = null, fire = null, vermilion = null, smite 
   }
   /** What he was gathering of these two is lost. */
   function foeLose() {
+    if (foe.plan?.night) ext?.lose(foe.plan);
     if (foe.plan?.kind === 'earth') foeEarth?.drop();
     if (foe.plan?.kind === 'blast' && own.blast === 'foe') { blast.cancel(); own.blast = null; }
     if (foe.plan?.kind === 'sun' && own.sun === 'foe') { zenith.drop(); own.sun = null; }
@@ -639,7 +645,8 @@ export function createVersus({ air = null, fire = null, vermilion = null, smite 
         fleeing = false;
         {
           const zb = blast && own.blast !== 'foe' && (blast.phase === 'gather' || blast.phase === 'fall') ? blast.centre : null, zs = zenith && own.sun !== 'foe' && zenith.who && (zenith.aiming || zenith.phase === 'flight') ? (zenith.phase === 'flight' ? zenith.ground : zenith.aim) : null;
-          const zc = zb ?? zs, zr = zb ? F.blast.wide + 2 : zs ? zenith.reach * F.sun.over + 2 : 0;
+          // (or something of theirs his kit knows of: a spear planted, with the sky yet to come down it)
+          const zx = zb || zs ? null : ext?.danger?.() ?? null, zc = zb ?? zs ?? zx?.c ?? null, zr = zb ? F.blast.wide + 2 : zs ? zenith.reach * F.sun.over + 2 : zx ? zx.r : 0;
           if (!zc) dangerAt = 0; else if (!dangerAt) dangerAt = clock + REACT * between(1.2, 2.2);
           if (zc && clock >= dangerAt) {
             const ex = w.feet.x - zc.x, ez = w.feet.z - zc.z, ed = Math.hypot(ex, ez) || 1;
@@ -696,7 +703,8 @@ export function createVersus({ air = null, fire = null, vermilion = null, smite 
         if (foe.hold >= 0) {
           foe.hold += dt;
           // (a Cleave is drawn standing still, as theirs is; a Constellation, walking)
-          if (foe.plan.kind === 'blast') {
+          if (foe.plan.night) { if (ext.drive(dt, s, far, inp, foe.plan)) { foe.hold = -1; foe.plan = null; rest = between(0.4, 1.1); } }
+          else if (foe.plan.kind === 'blast') {
             // (gathered walking; it goes by itself when it is ready)
             inp.move.x *= 0.5; inp.move.y *= 0.5;
             if (blast.gather(dt) || foe.hold >= foe.plan.until) { blast.fire(); foe.hold = -1; foe.plan = null; foe.kick = 1.6; foe.cool = 2.5; rest = between(0.6, 1.4); }
@@ -713,15 +721,17 @@ export function createVersus({ air = null, fire = null, vermilion = null, smite 
           rest -= dt;
           // (they draw: he does not wait)
           if (s.gathers && rest > 0.2) rest = 0.2;
+          if (ext?.hurry(s)) rest = Math.min(rest, 0.05);
           if (rest <= 0) {
             // (they are not drawing, and he has no ward standing: he may draw one first, to stand behind)
             if (!s.gathers && foeWard && foeWard.standing < 12 && far > 8 && R() < 0.22 && foeDraw(tmp.set(s.x, s.y + 1.3, s.z), between(0.45, 0.7))) { rest = 0.05; return; }
             // (from far off, and they are not drawing: now and then a Constellation; else a Cleave)
             // (they are far off and not drawing: now and then one of the two great ones, if it is free)
             // (`forced`: asked for from outside, for a check: the next thing he casts is that)
+            if (ext?.pick(s, far, w)) return;
             const pick = forced === 'blast' ? 0 : forced === 'sun' ? 1 : R(), must = Boolean(forced);
-            if ((must || (!s.gathers && far > 18)) && w.grounded && pick < 0.16 && blast && blast.phase !== 'gather' && !blast.busy && own.blast === null) foeBlast(s);
-            else if ((must || (!s.gathers && far > 14)) && w.grounded && pick > 0.86 && zenith && !zenith.busy && own.sun === null) foeSun();
+            if ((must || (!s.gathers && far > 18)) && w.grounded && pick < 0.16 && blast && blast.phase !== 'gather' && !blast.busy && own.blast === null && !ext) foeBlast(s);
+            else if ((must || (!s.gathers && far > 14)) && w.grounded && pick > 0.86 && zenith && !zenith.busy && own.sun === null && !ext) foeSun();
             else if (foeEarth && !(foe.earthWait > 0) && far < 55 && R() < (far < 40 ? 0.3 : 0.18)) foeGround();
             else if (slashes && !(foe.slashWait > 0) && far < 70 && R() < 0.3) foeSlash();
             else if (foeConstellation && !s.gathers && far > 12 && R() < 0.3) foeVolley(); else foeCut(s, 0.3 * lerp(0.4, 1, skill), ERR * 0.5);
@@ -903,6 +913,8 @@ export function createVersus({ air = null, fire = null, vermilion = null, smite 
     onWant: null,
     /** Told as both stand again for a round (main.js fills the bar of dashes). */
     onStand: null,
+    /** A kit of the rival's own (night.js), and what the fight lends it: its blows, who is warded, his dash, what was said. */
+    set ext(v) { ext = v; }, get ext() { return ext; }, inner: { hurt, wide, chest, say, wardOf, sparks, dash: foeDash, tip, word: (t, at) => hud.word(t, at), mark, tell },
     fight, game, you, foe, rules: F, foeWard, foeCleave, foeConstellation, foeEarth, own,
     get shake() { return game.shake + (constellation?.shake ?? 0) + (foeConstellation?.shake ?? 0) * 0.5 + (earth?.shake ?? 0) + (foeEarth?.shake ?? 0) * 0.5; },
     /** The meadow is put back (R): the fight begins again with it, the count kept. */
@@ -923,7 +935,7 @@ export function createVersus({ air = null, fire = null, vermilion = null, smite 
       hurtEl.style.opacity = (game.hurt * 0.8).toFixed(3);
       { const m = game.mode, down = game.phase === 'down';
         hud.update(realDt, { you, foe, mind: {}, biting: false, game: { won: game.won, hurt: game.hurt, phase: down ? 'fight' : game.phase, round: game.round ?? 1,
-          rival: net ? game.rival : m === 'dummy' ? 'Dummy' : 'Rival', say: down ? (you.dead && foe.dead ? 'Both down' : you.dead ? 'Down' : 'Rival down') : game.phase === 'ready' || game.phase === 'done' ? undefined : '',
+          rival: net ? game.rival : m === 'dummy' ? 'Dummy' : ext?.name ?? 'Rival', say: ext?.says ? ext.says : down ? (you.dead && foe.dead ? 'Both down' : you.dead ? 'Down' : 'Rival down') : game.phase === 'ready' || game.phase === 'done' ? undefined : '',
           rules: net ? '' : m === 'fight' ? 'T: mode' : m === 'train' ? 'Training · T: mode' : game.dealt ? `Dummy · last ${game.last.toFixed(0)} · total ${game.dealt.toFixed(0)}` : 'Dummy · T: mode' } }); }
       brokeT = Math.max(0, brokeT - realDt); brokeEl.style.opacity = brokeT > 0 ? 1 : 0;
       if (net) {
@@ -959,6 +971,7 @@ export function createVersus({ air = null, fire = null, vermilion = null, smite 
       pips?.update(realDt);
       if (dashes) { foe.dashRest = Math.max(0, (foe.dashRest ?? 0) - dt); if (foe.dashT <= 0 && foe.dashRest <= 0) foe.dashes = Math.min(dashes.most, (foe.dashes ?? dashes.most) + (dashes.most / (foe.w.grounded ? dashes.fill : dashes.air)) * dt); }
       if (net) { showRemote(dt); driveRemote(dt); } else mind.think(dt);
+      ext?.update(dt, realDt);
       if (foe.draws) {
         const d = foe.draws, u = Math.min(1, d.t / d.T); d.t += dt;
         eye.set(foe.feet.x, foe.feet.y + 1.6, foe.feet.z);
@@ -997,7 +1010,7 @@ export function createVersus({ air = null, fire = null, vermilion = null, smite 
       const rs = net ? their.s : null, rCast = Boolean(rs && (rs.c || their.zb || their.blast || their.sun || rs.ch > 0.02));
       const charge = net ? (rCast ? Math.max(0.3, rs.ch ?? 0) : 0) : foe.hold >= 0 ? clamp(foe.hold / F.cleave.least, 0, 1) : 0;
       other.body.visible = true; showMark();
-      other.drive({ x: w.feet.x, y: w.feet.y, z: w.feet.z, yaw: w.yaw, vx: w.vel.x, vz: w.vel.z, grounded: w.grounded, circle: foe.draws ? 0.6 : foe.hold >= 0 || rCast ? 0.25 + 0.75 * charge : 0, kick: foe.kick, pour: false, colour: foe.draws ? '#ff8ae6' : foe.plan?.kind === 'constellation' || their.zb ? '#e9a8ff' : '#fff1c9', power: foe.hold >= 0 || rCast ? 1.2 + 1.4 * charge : 0.6, struck: foe.struck, dead: foe.dead ? 1 : 0 });
+      other.drive({ x: w.feet.x, y: w.feet.y, z: w.feet.z, yaw: w.yaw, vx: w.vel.x, vz: w.vel.z, grounded: w.grounded, circle: foe.draws ? 0.6 : foe.hold >= 0 || rCast ? 0.25 + 0.75 * charge : 0, kick: foe.kick, pour: false, colour: ext?.colour(foe) ?? (foe.draws ? '#ff8ae6' : foe.plan?.kind === 'constellation' || their.zb ? '#e9a8ff' : '#fff1c9'), power: foe.hold >= 0 || rCast ? 1.2 + 1.4 * charge : 0.6, struck: foe.struck, dead: foe.dead ? 1 : 0 });
     },
   };
   return api;

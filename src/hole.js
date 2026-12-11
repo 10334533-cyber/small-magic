@@ -21,14 +21,14 @@ export const SHUT = 0.55;
 
 export function createHole({ air, world, fx, fire, ruin, scene }) {
   const U = air.uniforms, rnd = fx.rnd, shared = () => Object.fromEntries(Object.keys(U).map((k) => [k, U[k]]));
-  const own = { uAge: { value: 0 }, uOn: { value: 0 } };
+  const own = { uAge: { value: 0 }, uOn: { value: 0 } }, his = { value: 0 };
 
   const disc = new THREE.Mesh(new THREE.RingGeometry(INNER * 0.9, DISC, 160, 1).rotateX(-Math.PI / 2), new THREE.ShaderMaterial({
     side: THREE.DoubleSide, alphaToCoverage: true,
-    uniforms: { ...shared(), ...own },
+    uniforms: { ...shared(), ...own, uHis: his },
     vertexShader: /* glsl */ `varying vec3 vL; varying vec3 vW; void main() { vL = position; vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`,
     fragmentShader: AIR + /* glsl */ `
-      uniform float uAge; uniform float uOn; varying vec3 vL; varying vec3 vW;
+      uniform float uAge; uniform float uOn; uniform float uHis; varying vec3 vL; varying vec3 vW;
       void main() {
         float r = length(vL.xz), u = (r - ${INNER.toFixed(2)}) / ${(DISC - INNER).toFixed(2)};
         if (u < 0.0 || u > 1.0) discard;
@@ -44,6 +44,11 @@ export function createHole({ air, world, fx, fire, ruin, scene }) {
         vec3 c = mix(vec3(0.16, 0.05, 0.62), vec3(0.75, 0.22, 1.5), smoothstep(0.2, 0.26, t));
         c = mix(c, vec3(2.8, 1.5, 0.45), smoothstep(0.36, 0.43, t));
         c = mix(c, vec3(4.4, 4.0, 3.4), smoothstep(0.62, 0.72, t));
+        // (the night wizard's: black where it thins, then blood, then a red that burns, and only a thread of pale at its inner edge)
+        vec3 h = mix(vec3(0.03, 0.0, 0.01), vec3(0.34, 0.01, 0.02), smoothstep(0.2, 0.26, t));
+        h = mix(h, vec3(2.3, 0.14, 0.06), smoothstep(0.38, 0.45, t));
+        h = mix(h, vec3(4.6, 1.5, 0.7), smoothstep(0.7, 0.8, t));
+        c = mix(c, h, uHis);
         float alpha = smoothstep(0.1, 0.17, t) * smoothstep(0.0, 0.04, u) * uOn;
         if (alpha < 0.03) discard;
         gl_FragColor = vec4(c, alpha);
@@ -57,16 +62,16 @@ export function createHole({ air, world, fx, fire, ruin, scene }) {
   const rune = (sides, turn, from) => {
     const m = new THREE.Mesh(flat, new THREE.ShaderMaterial({
       transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending,
-      uniforms: { ...shared(), uOn: { value: 0 }, uWritten: { value: 0 } },
+      uniforms: { ...shared(), uOn: { value: 0 }, uWritten: { value: 0 }, uHis: his },
       vertexShader: /* glsl */ `varying vec2 vC; void main() { vC = uv * 2.0 - 1.0; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
       fragmentShader: /* glsl */ `
-        varying vec2 vC; uniform sampler2D tRunes; uniform float uNow; uniform float uOn; uniform float uWritten;
+        varying vec2 vC; uniform sampler2D tRunes; uniform float uNow; uniform float uOn; uniform float uWritten; uniform float uHis;
         ` + SIGIL + /* glsl */ `
         void main() {
           float r = length(vC);
           if (r > 1.0 || r < ${from.toFixed(2)}) discard;
           float I = sigil(vC, ${sides.toFixed(1)}, uNow * ${turn.toFixed(2)}, uWritten, length(fwidth(vC)));
-          gl_FragColor = vec4((vec3(1.5, 0.8, 3.0) * min(I, 1.6) + vec3(1.4, 1.2, 1.6) * max(I - 0.8, 0.0)) * uOn, 1.0);
+          gl_FragColor = vec4((mix(vec3(1.5, 0.8, 3.0), vec3(3.2, 0.16, 0.08), uHis) * min(I, 1.6) + mix(vec3(1.4, 1.2, 1.6), vec3(1.6, 0.5, 0.3), uHis) * max(I - 0.8, 0.0)) * uOn, 1.0);
         }`,
     }));
     m.visible = false; m.frustumCulled = false; m.renderOrder = 9;
@@ -77,14 +82,14 @@ export function createHole({ air, world, fx, fire, ruin, scene }) {
   // the ring it throws out when it shuts
   const wave = new THREE.Mesh(flat, new THREE.ShaderMaterial({
     transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending,
-    uniforms: { uOn: { value: 0 } },
+    uniforms: { uOn: { value: 0 }, uHis: his },
     vertexShader: /* glsl */ `varying vec2 vC; void main() { vC = uv * 2.0 - 1.0; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
     fragmentShader: /* glsl */ `
-      varying vec2 vC; uniform float uOn;
+      varying vec2 vC; uniform float uOn; uniform float uHis;
       void main() {
         float r = length(vC), d = (r - 0.96) / 0.02;
         if (r > 1.0) discard;
-        float d2 = (r - 0.8) / 0.012; gl_FragColor = vec4(vec3(3.2, 2.4, 4.2) * (exp(-d * d) + 0.45 * exp(-d2 * d2) + 0.05 * smoothstep(0.7, 0.96, r) * step(r, 0.96)) * uOn, 1.0);
+        float d2 = (r - 0.8) / 0.012; gl_FragColor = vec4(mix(vec3(3.2, 2.4, 4.2), vec3(4.4, 0.4, 0.2), uHis) * (exp(-d * d) + 0.45 * exp(-d2 * d2) + 0.05 * smoothstep(0.7, 0.96, r) * step(r, 0.96)) * uOn, 1.0);
       }`,
   }));
   wave.visible = false; wave.frustumCulled = false; wave.renderOrder = 9;
@@ -96,10 +101,10 @@ export function createHole({ air, world, fx, fire, ruin, scene }) {
   scene.add(rig);
   rig.add(disc, band, above, below);
   const C = new THREE.Vector3(), G = new THREE.Vector3(), light = { x: 0, y: -999, z: 0, r: 1, c: [1, 1, 1], power: 0 }, pull = { x: 0, y: 0, z: 0, pull: 0, swirl: 0.8, kill: 1, range: 36 };
-  const SPARK = [[0.75, 0.5, 1], [1, 0.95, 1], [1, 0.8, 0.45], [0.5, 0.35, 1]], LEAF = [[0.3, 0.62, 0.12], [0.45, 0.72, 0.16], [1, 0.55, 0.75], [1, 0.97, 0.9], [0.2, 0.35, 0.9]];
+  const MINE = [[0.75, 0.5, 1], [1, 0.95, 1], [1, 0.8, 0.45], [0.5, 0.35, 1]], HIS = [[1, 0.1, 0.05], [1, 0.3, 0.12], [0.6, 0.02, 0.03], [1, 0.55, 0.3]], LEAF = [[0.3, 0.62, 0.12], [0.45, 0.72, 0.16], [1, 0.55, 0.75], [1, 0.97, 0.9], [0.2, 0.35, 0.9]];
   const pick = (list) => list[Math.floor(Math.random() * list.length)];
   let grip = 0, closing = 0;
-  let phase = 'idle', held = 0, age = 0, since = 0, real = 0, turned = 0, Rh = 0, R0 = 0, power = 0, dark = 0, shake = 0, pace = 1, white = 0, fov = 0, blur = 0, shockR = 0, shockP = 0, warm = 0, gone = 0;
+  let big = 1, phase = 'idle', held = 0, age = 0, since = 0, real = 0, turned = 0, Rh = 0, R0 = 0, power = 0, dark = 0, shake = 0, pace = 1, white = 0, fov = 0, blur = 0, shockR = 0, shockP = 0, warm = 0, gone = 0;
 
   function show(on, written) {
     // (the circles above and below it are left out: seen edge-on they were a hat and a saucer)
@@ -117,8 +122,8 @@ export function createHole({ air, world, fx, fire, ruin, scene }) {
       const a = Math.random() * 6.283, d = 8 + 22 * Math.random(), up = Math.random(), x = C.x + Math.cos(a) * d, z = C.z + Math.sin(a) * d;
       const gy = Math.max(world.ground(x, z), world.water), tv = 4 + 5 * Math.random(), p = Math.random();
       const o = { x, y: gy + 0.3 + up * up * (HEIGHT + 3), z, vx: -Math.sin(a) * tv, vy: 1 + 2 * Math.random(), vz: Math.cos(a) * tv, life: 2.4 + Math.random() };
-      if (p < 0.42) fx.spawn({ ...o, kind: 1, size: [0.1, 0.03], colour: pick(SPARK) });
-      else if (p < 0.66) fx.spawn({ ...o, kind: 3, size: [0.14, 0.05], colour: pick(SPARK) });
+      if (p < 0.42) fx.spawn({ ...o, kind: 1, size: [0.1, 0.03], colour: pick(his.value > 0.5 ? HIS : MINE) });
+      else if (p < 0.66) fx.spawn({ ...o, kind: 3, size: [0.14, 0.05], colour: pick(his.value > 0.5 ? HIS : MINE) });
       else if (p < 0.93) { if (world.grassAt(x, z) > 0.4) fx.spawn({ ...o, y: gy + 0.3, kind: 4, size: [0.09, 0.09], colour: pick(LEAF), rot: Math.random() * 6.283, spin: rnd(9) }); }
       else fx.spawn({ ...o, kind: 7, size: [0.4, 0.2], colour: [0.8, 0.6, 1], rot: 0 });
     }
@@ -140,7 +145,7 @@ export function createHole({ air, world, fx, fire, ruin, scene }) {
     phase = 'burst'; since = 0; real = 0; shockR = 0; shockP = 1;
     fx.attract = null;
     // all it held goes out again, level, in a ring
-    for (let i = 0; i < 420; i++) { const a = Math.random() * 6.283, sp = 14 + 50 * Math.random(); fx.spawn({ kind: 1, x: C.x, y: C.y, z: C.z, vx: Math.cos(a) * sp, vy: rnd(5), vz: Math.sin(a) * sp, life: 0.8 + 1.6 * Math.random(), size: [0.12, 0.03], colour: pick(SPARK), grav: -3, drag: 0.6 }); }
+    for (let i = 0; i < 420; i++) { const a = Math.random() * 6.283, sp = 14 + 50 * Math.random(); fx.spawn({ kind: 1, x: C.x, y: C.y, z: C.z, vx: Math.cos(a) * sp, vy: rnd(5), vz: Math.sin(a) * sp, life: 0.8 + 1.6 * Math.random(), size: [0.12, 0.03], colour: pick(his.value > 0.5 ? HIS : MINE), grav: -3, drag: 0.6 }); }
     for (let i = 0; i < 34; i++) { const a = Math.random() * 6.283, sp = 10 + 26 * Math.random(); fx.spawn({ kind: 7, x: C.x, y: C.y, z: C.z, vx: Math.cos(a) * sp, vy: rnd(3), vz: Math.sin(a) * sp, life: 0.8 + 0.6 * Math.random(), size: [0.5, 0.2], colour: [0.6, 0.4, 1], drag: 1, rot: 0 }); }
     for (let i = 0; i < 90; i++) { const a = Math.random() * 6.283, sp = 8 + 24 * Math.random(); fx.spawn({ kind: 4, x: C.x + rnd(1), y: C.y + rnd(1), z: C.z + rnd(1), vx: Math.cos(a) * sp, vy: 2 + rnd(5), vz: Math.sin(a) * sp, life: 2.5 + 1.5 * Math.random(), size: [0.11, 0.11], colour: pick(LEAF), grav: -3, drag: 0.7, rot: Math.random() * 6.283, spin: rnd(9) }); }
     fx.spawn({ kind: 6, x: C.x, y: C.y, z: C.z, life: 0.28, size: [2, 16], colour: [0.85, 0.75, 1], alpha: 0.9 });
@@ -151,6 +156,9 @@ export function createHole({ air, world, fx, fire, ruin, scene }) {
   const api = {
     /** Whether one is open, shutting or going off. */
     get busy() { return phase !== 'idle'; },
+    get his() { return his.value; }, set his(v) { his.value = v; },
+    /** How many times its own size it is (the night wizard's is larger than yours). */
+    get big() { return big; }, set big(v) { big = v; },
     get open() { return phase === 'open'; },
     /** Which part of it this is (idle, open, shut, burst); how hard it draws; and how far shut it is (0 to 1). */
     get phase() { return phase; }, get grip() { return phase === 'open' || phase === 'shut' ? grip : 0; }, get closing() { return phase === 'shut' ? closing : 0; },
@@ -165,7 +173,7 @@ export function createHole({ air, world, fx, fire, ruin, scene }) {
     light,
     /** Opened, over a place. */
     begin(target, eye) {
-      phase = 'open'; held = 0; age = 0; turned = 0; G.copy(target); C.copy(target).setY(target.y + HEIGHT);
+      phase = 'open'; held = 0; age = 0; turned = 0; G.copy(target); C.copy(target).setY(target.y + HEIGHT * (1 + 0.5 * (big - 1)));
       const hx = C.x - eye.x, hz = C.z - eye.z, hd = Math.hypot(hx, hz) || 1, tip = Math.max(-0.6, Math.min(0, 0.13 - Math.atan2(C.y - eye.y, hd)));
       rig.quaternion.setFromUnitVectors(UP, lean.set((hx / hd) * Math.sin(tip), Math.cos(tip), (hz / hd) * Math.sin(tip)).normalize());
     },
@@ -197,7 +205,7 @@ export function createHole({ air, world, fx, fire, ruin, scene }) {
         const shutting = phase === 'shut', k = shutting ? Math.min(1, (since += dt) / SHUT) : 0;
         // it opens from a point, and goes on growing for as long as it is held
         const opened = 1 - (1 - Math.min(1, age / 0.6)) ** 3, size = 0.3 + 0.7 * (1 - Math.exp(-held * 0.5));
-        if (!shutting) Rh = RH * size * opened; else Rh = R0 * Math.max(0.03, (1 - k) ** 2.2);
+        if (!shutting) Rh = RH * big * size * opened; else Rh = R0 * Math.max(0.03, (1 - k) ** 2.2);
         power = opened;
         const strength = opened * (0.45 + 0.55 * size) * (shutting ? 1 + 2.5 * k : 1);
         grip = strength; closing = k;
@@ -211,7 +219,7 @@ export function createHole({ air, world, fx, fire, ruin, scene }) {
         U.uPush.value[3].set(G.x, G.z, 32, -1.25 * Math.min(1.3, strength));
         if (!shutting) draw(dt, strength);
         ruin?.orbit(C, lean.lengthSq() > 0.5 ? lean : UP, shutting ? 40 : 9 + 22 * size * opened, shutting ? R0 : Rh, k, dt);
-        Object.assign(light, { x: C.x, y: C.y - 2, z: C.z, r: 48, c: [1.1, 0.75, 2.3], power: 0.7 * opened });
+        Object.assign(light, { x: C.x, y: C.y - 2, z: C.z, r: 48, c: his.value > 0.5 ? [1.5, 0.07, 0.04] : [1.1, 0.75, 2.3], power: (his.value > 0.5 ? 0.22 : 0.7) * opened });
         // (as it shuts the last of the light goes with it)
         wantDark = 0.8 * opened + 0.2 * k; wantFov = 7 * opened * size + 9 * k; gone = k * k;
         if (shutting) dark = Math.max(dark, 0.8 + 0.2 * k);
@@ -223,7 +231,7 @@ export function createHole({ air, world, fx, fire, ruin, scene }) {
         // a moment of nothing; then the ring
         const beat = 0.16, after = Math.max(0, real - beat);
         pace = real < beat ? 0.05 : 1 - 0.95 * Math.exp(-after * 6);
-        white = real < beat ? 0 : 0.9 * Math.exp(-after * 6);
+        white = real < beat ? 0 : (his.value > 0.5 ? 0.22 : 0.9) * Math.exp(-after * 6);
         gone = real < beat ? 1 : Math.exp(-after * 9);
         wantDark = real < beat ? 1 : 0.75 * Math.exp(-after * 1.5);
         if (real < beat) { dark = 1; blur = 0.4; }
@@ -232,7 +240,7 @@ export function createHole({ air, world, fx, fire, ruin, scene }) {
         shockR = 4 + 50 * since; shockP = 0.45 * Math.max(0, 1 - since / 1.3);
         U.uShock.value.set(G.x, G.z, shockR, 4.5 * shockP);
         U.uHole.value.w = 0; U.uPush.value[3].w = 0;
-        Object.assign(light, { x: C.x, y: C.y, z: C.z, r: 90, c: [2.6, 2.0, 3.6], power: Math.exp(-since * 3.5) });
+        Object.assign(light, { x: C.x, y: C.y, z: C.z, r: 90, c: his.value > 0.5 ? [2.8, 0.22, 0.1] : [2.6, 2.0, 3.6], power: (his.value > 0.5 ? 0.5 : 1) * Math.exp(-since * 3.5) });
         shake = 1.1 * Math.exp(-since * 2.4) * far;
         wantFov = -5 * Math.exp(-since * 5);
         if (since > 2.2) { phase = 'idle'; U.uShock.value.w = 0; white = 0; Rh = 0; }

@@ -7,7 +7,7 @@
 // online play, and the game is played against the rival it makes itself.
 const GO_IN = 3000;       // how long after the second player comes the first round begins (ms)
 
-import { track, secs } from './events.js';
+import { track, topOf, secs } from './events.js';
 
 export function createNet({ duel, onChange = () => {}, onKept = () => {} }) {
   const patch = window.patch?.rooms ? window.patch : null;
@@ -20,9 +20,9 @@ export function createNet({ duel, onChange = () => {}, onKept = () => {} }) {
   const change = (next) => { Object.assign(state, next); onChange(state); };
   const other = () => room?.players.find((p) => p.id !== room.me.id) ?? null;
   // (for the game's numbers, events.js: when a quick match began looking, while it looks; and when the match being
-  // fought had, or has, its first round begin, by this page's clock. The duel keeps no count of what each spell did,
-  // so its duel_ended says no top_spells)
-  let seekFrom = 0, matchFrom = 0;
+  // fought had, or has, its first round begin, by this page's clock; and what this side's spells had taken from the
+  // other wizard by then (duel.js, `dealt`), so that a match's duel_ended says its own top_spells)
+  let seekFrom = 0, matchFrom = 0, dealt0 = {};
   const sought = (result) => { if (!seekFrom) return; track('quick_match', { result, seconds: secs((performance.now() - seekFrom) / 1000) }); seekFrom = 0; };
   // (a match, as this side saw it: won or lost by its rounds; left, if it was this player who went; if the other went,
   // or the way to them was lost, by the rounds so far, a draw to whoever stayed. One whose first round had not yet
@@ -30,8 +30,9 @@ export function createNet({ duel, onChange = () => {}, onKept = () => {} }) {
   const matched = (result = null) => {
     const from = matchFrom; matchFrom = 0;
     if (!from || performance.now() < from) return;
-    const w = duel.game.won;
-    track('duel_ended', { result: result ?? (w.you >= w.foe ? 'won' : 'lost'), seconds: secs((performance.now() - from) / 1000) });
+    const w = duel.game.won, d = duel.dealt ?? {}, by = {};
+    for (const k of Object.keys(d)) if (d[k] > (dealt0[k] ?? 0)) by[k] = d[k] - (dealt0[k] ?? 0);
+    track('duel_ended', { result: result ?? (w.you >= w.foe ? 'won' : 'lost'), seconds: secs((performance.now() - from) / 1000), top_spells: topOf(by), match: state.mode });
   };
   const firstAt = (at) => performance.now() + Math.max(0, at - room.now());
 
@@ -68,14 +69,14 @@ export function createNet({ duel, onChange = () => {}, onKept = () => {} }) {
   /** The round begins: both pages are told the same moment of the room's clock. */
   function begin(at, set, maker = false) {
     // (begun again, by the room's maker: the same match from its first round, by other rules perhaps)
-    if (going && room) { state.again = { me: false, them: false }; duel.again(set ?? duel.set, at); matchFrom = firstAt(at); onChange(state); return; }
+    if (going && room) { state.again = { me: false, them: false }; duel.again(set ?? duel.set, at); matchFrom = firstAt(at); dealt0 = { ...(duel.dealt ?? {}) }; onChange(state); return; }
     if (going || !room) return;
     const them = other();
     if (!them) return;
     going = true;
     // (whoever was in the room first has the nearer end)
     const side = room.players.findIndex((p) => p.id === room.me.id) === 0 ? 0 : 1;
-    sought('found'); matchFrom = firstAt(at);
+    sought('found'); matchFrom = firstAt(at); dealt0 = { ...(duel.dealt ?? {}) };
     // (a match decided: said. Another follows only if both ask for it, `rematch`)
     const done = () => matched();
     duel.online({ side, send, report, now: () => room.now(), rate: () => (link ? 30 : 15), fightAt: at, rival: them.name, set, done });

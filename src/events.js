@@ -1,12 +1,27 @@
 // Moments of play, for the game's numbers on Patch: `patch.track(name, props)`, which only Patch's play page sends
-// on (anywhere else it is not there, or does nothing). Each is a total, said once a fight, a match or a choice: never
-// once a cast or a frame. What is said is how the game went, and nothing about who is playing.
-//   mode_chosen      { mode }                          a way in is chosen on the title (sandbox, boss, practise, friend, quick)
+// on (anywhere else it is not there, or does nothing). Each is a total, said once a fight, a match or a choice, or a
+// span of play said as it goes: never once a cast or a frame. What is said is how the game went, and nothing about who
+// is playing. Spells are named as boss_ended names them: their own keys, but blast (Explosion), spear (Zeus's Spear),
+// red (Vermilion) and sun (Zenith). Patch keeps 20 events a minute and 200 a play: the spans are a minute apart.
+//   game_ready       { seconds, mode, quality, quality_level, first, touch }
+//                                                      the page is ready to use, so many seconds after it began to load;
+//                                                      mode: title, sandbox, boss, hands or versus; first: the tab's first
+//                                                      page; touch: a touch screen (main.js)
+//   mode_chosen      { mode }                          a way in is chosen on the title (sandbox, boss, practise, friend, quick, hands)
+//   first_play       { seconds, mode }                 the tab's first way in chosen, so many seconds after its page began
 //   quick_match      { result, seconds }               a quick match's looking ends: found, or gave_up
-//   duel_ended       { result, seconds, top_spells }   a duel with another player ends, as this side saw it: won, lost or left
-//   quality_picked   { quality, auto }                 the measure of quality is chosen: by the player, or found by the game
+//   duel_ended       { result, seconds, top_spells, match }
+//                                                      a duel with another player ends, as this side saw it: won, lost or
+//                                                      left; top_spells: this side's three that took the most from the
+//                                                      other (the duel's: fire, spark, blast, frost); match: quick or
+//                                                      friend (the rival is always a player)
+//   quality_picked   { quality, quality_level, auto }  the measure of quality is chosen: by the player, or found by the game
+//                                                      (quality_level is quality again: PostHog reads `quality` as a number)
 //   boss_started     { boss, level, practice }         a boss fight begins (level: easy, normal or hard)
-//   boss_ended       { boss, level, practice, result, ... }   it ends: won, fell or left (main.js, `bout`)
+//   boss_ended       { boss, level, practice, result, ..., stage }   it ends: won, fell or left (main.js, `bout`);
+//                                                      stage, how far into him: Hyperion sun or nova (his sun crushed),
+//                                                      Erebus size_1, size_2, size_3, fallen (as if dead) or
+//                                                      last_stand (up again, in his frenzy)
 //   hands_started    { result, seconds, gpu }          Hand casting asks for the camera: on, or why not (refused, none,
 //                                                      busy, tracker, failed); gpu: whether its tracker runs on the card
 //   hands_ended      { seconds, cleave, smite, explosion, zenith, vermilion, gaze, put_away, top_spells, why }
@@ -17,6 +32,12 @@
 //                                                      page goes out of sight (hidden); when the game is left (left).
 //                                                      A minute apart at least, but for the last; never empty; they add
 //                                                      up to the whole of it
+//   spells_used      { mode, seconds, casts, <spell>: casts, ..., top_spells, why }
+//                                                      the spells cast in a span of play (spell-use.js): mode sandbox,
+//                                                      boss, versus, practise, quick or friend (not Hand casting: that is
+//                                                      hands_ended); the seven cast most in the span by name, and casts
+//                                                      of all of them, none with nothing cast and under a second of play. Said as hands_ended is (why: still, at most 90 a
+//                                                      page; hidden; left); never empty; they add up
 // Patch takes strings, numbers and true or false, and drops an event with anything else in it: a prop with no value
 // (null) is left out here instead, and a list is said as one string (`topOf`).
 

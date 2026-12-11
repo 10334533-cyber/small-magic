@@ -2,7 +2,7 @@
 //
 // There will be more spells than keys. So the staff carries as many as there are keys, one to a key, and all of
 // them are in the book. It is held open (Tab, or a shoulder of a pad held on) and the world all but stops
-// under it. Its left page is his list: every spell, twenty to a page, each with its painted medallion and its name
+// under it. Its left page is his list: every spell, twenty-four to a page, each with its painted medallion and its name
 // in his hand; the wheel turns the page. Its right page is his study of whichever one is pointed at: its name, what
 // it does and how it is cast, its own circle ruled up in ink (sigil.js draws it, and it writes itself afresh each
 // time), his drawing of what it does, and whatever else he could not help writing there (notes.js). Under the book
@@ -36,7 +36,7 @@ const NS = 'http://www.w3.org/2000/svg';
 /** The book is 157 of its own measure across (--u in the page's styles: a hundredth of the window's height, where the window is wide enough for that). Its pages, in that measure. */
 const WIDE = 157, LEFT = { w: 62.17, h: 71.85 }, RIGHT = { w: 61.54, h: 71.85 };
 /** How many spells to a page of the list (unless it is told otherwise), and across it. */
-const PER = 20, ACROSS = 5;
+const PER = 24, ACROSS = 6, STEP = 10.25;
 /** His inks: his usual brown and a paler one, red chalk, the blue he uses when he is cross with himself, and the page. */
 const INK = '#35261a', INK2 = '#6a5138', RED = '#8e2f1b', BLUE = '#3b3287', PAPER = '#ecdcb6';
 /** How fast the world goes under it; how long Tab may be down and still be a tap (s); how fast a stick moves the point, in heights of the window a second. */
@@ -256,15 +256,15 @@ export function createBook({ box: root, spells, bar: bar0, keys = ['1', '2', '3'
     put(count, (leaf === 0 ? 53.4 : 61) - cw, 2.6, { rot: -2 });
     if (leaf === 0) { doodle(L, 'cat', 54.6, -2.2, 7.6, 5); const e = scrawl(L, 'the cat ate one.', 0, 5.9, { size: 1.75, rot: 2, c: 'red' }), w = where(e, L).w; e.style.left = `calc(var(--u) * ${(51.6 - w).toFixed(2)})`; arrow(Ls, 52.2, 6.6, 55.2, 4.9, { c: RED, bend: -0.2 }); }
     for (let k = 0; k < per && leaf * per + k < n; k++) {
-      const i = leaf * per + k, s = spells[i], x = (k % ACROSS) * 12.3 + jit(0.4), y = 12.2 + Math.floor(k / ACROSS) * 14.3 + jit(0.4), key = keyOf(i), e = put(el('div', 'ent', L), x, y, { rot: jit(2.4) });
+      const i = leaf * per + k, s = spells[i], x = (k % ACROSS) * STEP + jit(0.4), y = 12.2 + Math.floor(k / ACROSS) * 14.3 + jit(0.4), key = keyOf(i), e = put(el('div', 'ent', L), x, y, { rot: jit(2.4) });
       const m = medallion(s, i, art, key); e.appendChild(m); el('div', 'nm', e, s.name);
       entries.set(i, { el: e, med: m, x, y });
       // (what he has put beside it in the list: a word, a mark)
       const by = NOTES[s.key]?.by;
       // (with an arrow: it is written above, between this spell and its neighbour, and points down at it)
-      if (by?.arrow) { const left = x > 6, e = scrawl(L, by.say, left ? x - 5 : x + 7.5, y - 3.6, { size: 1.7, rot: left ? -3 : 3, c: by.ink ?? '' }), b = where(e, L); arrow(Ls, left ? b.x + b.w * 0.5 : b.x + b.w * 0.3, b.y + b.h + 0.1, x + (left ? 1.6 : 10.6), y + 2.6, { c: by.ink === 'blue' ? BLUE : by.ink === 'red' ? RED : INK2, bend: left ? 0.25 : -0.25 }); }
-      else if (by?.say) scrawl(L, by.say, x + (by.big ? 10.6 : 8), y - (by.big ? 0 : 2.9), { size: by.big ? 3.3 : 1.5, rot: by.big ? 9 : -6, c: by.ink ?? '' });
-      if (by?.mark === 'star') star(Ls, x + 10.9, y + 0.9, 1.15, by.ink === 'red' ? RED : INK);
+      if (by?.arrow) { const left = x > 6, e = scrawl(L, by.say, left ? x - 4.2 : x + 6.3, y - 3.6, { size: 1.7, rot: left ? -3 : 3, c: by.ink ?? '' }), b = where(e, L); arrow(Ls, left ? b.x + b.w * 0.5 : b.x + b.w * 0.3, b.y + b.h + 0.1, x + (left ? 1.4 : 8.8), y + 2.6, { c: by.ink === 'blue' ? BLUE : by.ink === 'red' ? RED : INK2, bend: left ? 0.25 : -0.25 }); }
+      else if (by?.say) scrawl(L, by.say, x + (by.big ? 8.9 : 6.7), y - (by.big ? 0 : 2.9), { size: by.big ? 3.3 : 1.5, rot: by.big ? 9 : -6, c: by.ink ?? '' });
+      if (by?.mark === 'star') star(Ls, x + 9.1, y + 0.9, 1.05, by.ink === 'red' ? RED : INK);
     }
     // (at its foot: something of his, turn about; and the leaf's number, with the ways on and back)
     const foot = FEET[leaf % FEET.length];
@@ -285,7 +285,7 @@ export function createBook({ box: root, spells, bar: bar0, keys = ['1', '2', '3'
     if (!e || !Ls) return;
     rnd = rng(31 + at * 7);
     ring = document.createElementNS(NS, 'g'); Ls.appendChild(ring);
-    stroke(ring, loop(e.x + 6.2, e.y + 5.5, 6.9, 7.3), { w: 0.2 }); stroke(ring, loop(e.x + 6.3, e.y + 5.6, 7.3, 7.0, 0.55), { w: 0.14, o: 0.6 });
+    stroke(ring, loop(e.x + 5.2, e.y + 5.1, 5.8, 6.7), { w: 0.2 }); stroke(ring, loop(e.x + 5.3, e.y + 5.2, 6.1, 6.4, 0.55), { w: 0.14, o: 0.6 });
   }
   /** His study of a spell: its name, what it does and how it is cast, its circle ruled up, his drawing of it, and his margins. */
   function study(i) {

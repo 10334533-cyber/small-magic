@@ -231,6 +231,7 @@ export function createDuel({ world, air, fx, fire = null, scene, camera, walker,
   }
   /** A wall, raised by him across the way to a place on the ground: at that place, if it is neither too near nor too far. */
   function raiseWall(w, on) {
+    if (w === you) used?.('wall');
     const U = Rl.wall; let dx = on.x - w.feet.x, dz = on.z - w.feet.z, d = Math.hypot(dx, dz);
     if (d < 0.01) { dx = Math.sin(w.yaw); dz = Math.cos(w.yaw); d = 1; }
     const far = clamp(d, U.near, U.reach), x = w.feet.x + dx / d * far, z = w.feet.z + dz / d * far, yaw = Math.atan2(dx, dz), id = `${net ? net.side : w.who}w${++wallN}`;
@@ -283,6 +284,10 @@ export function createDuel({ world, air, fx, fire = null, scene, camera, walker,
   }
   const flash = { at: V(), power: 0, r: 10 };
 
+  // (for the game's numbers, events.js: each of this player's spells as it is cast, told by its key (`used`); and what
+  // each of their spells has taken from the other wizard over the page's life, as the page that judged it said)
+  let used = null;
+  const dealt = {};
   // --- what a wizard may do, and what becomes of it ---
   function hurt(w, by, quiet = false, from = null, kind = 'fire') {
     // (another player's wizard: theirs to say, and they will)
@@ -295,6 +300,7 @@ export function createDuel({ world, air, fx, fire = null, scene, camera, walker,
   }
   /** What becomes of a wizard who has taken so much: on the page that judged it, and on the other when it is told. */
   function harm(w, by, quiet, from, kind, hp, when = null) {
+    if (w === foe && from === you && w.hp > hp) dealt[kind] = (dealt[kind] ?? 0) + (w.hp - hp);
     w.hp = hp;
     // (counted, where it was the other wizard's doing: cold is damage and not a blow)
     if (from && from !== w) {
@@ -336,6 +342,7 @@ export function createDuel({ world, air, fx, fire = null, scene, camera, walker,
     return F.fade ? grown * (1 - ramp(held, top, top + F.fade)) : grown;
   };
   function throwFire(w) {
+    if (w === you) used?.('fire');
     const F = Rl.fire, big = bigness(w.hold), speed = lerp(F.speed[0], F.speed[1], big);
     // (thrown a little high, by as much as it will fall on the way: it comes down where it was aimed)
     const v = V().subVectors(w.wants.at, w.tip), far = v.length();
@@ -352,6 +359,7 @@ export function createDuel({ world, air, fx, fire = null, scene, camera, walker,
    *  it strike, it struck. (Their own page says what it did to them, or that their ward stopped it.) */
   const bolt3 = V(), end3 = V();
   function strike(w) {
+    if (w === you) used?.('spark');
     const S = Rl.spark, o = w.against;
     w.hold = -1; w.wait.bolt = S.every; w.kick = 0.9;
     bolt3.subVectors(w.wants.at, w.tip).normalize();
@@ -404,6 +412,7 @@ export function createDuel({ world, air, fx, fire = null, scene, camera, walker,
     sound?.cue('spark', { p: a, mine: w === you });
   }
   function goOff(w) {
+    if (w === you) used?.('blast');
     const at = w.circle, B = Rl.blast;
     count(w, 'blast', THROWN);
     if (net && w === you) net.send({ k: 'B', at: at.toArray() });
@@ -473,7 +482,7 @@ export function createDuel({ world, air, fx, fire = null, scene, camera, walker,
     if (w.dashes < Rl.dash.charges && w.wait.dash <= 0) { w.dashes++; if (w.dashes < Rl.dash.charges) w.wait.dash = Rl.dash.every; }
     // the ward: up while it is asked for, for so long at most
     if (w.ward >= 0) { w.ward += dt; if (!want.ward || w.ward > Rl.ward.lasts || !fight) { w.ward = -1; w.wait.ward = Rl.ward.every; } }
-    else if (fight && want.ward && w.wait.ward <= 0 && w.gather < 0 && !w.casting) w.ward = 0;
+    else if (fight && want.ward && w.wait.ward <= 0 && w.gather < 0 && !w.casting) { w.ward = 0; if (w === you) used?.('ward'); }
     // the wall: asked for once, it is raised at once (not with a spell in hand)
     if (fight && want.wall && w.wait.wall <= 0 && w.ward < 0 && w.gather < 0 && w.frost < 0 && w.hold < 0 && w.dash <= 0 && !w.casting) raiseWall(w, want.on);
     // the explosion: asked for once, it gathers by itself where it was meant, and goes off (a dash gives it up)
@@ -508,7 +517,7 @@ export function createDuel({ world, air, fx, fire = null, scene, camera, walker,
         const far = to.sub(w.cold).setY(0).length(), most = Fr.sweep * dt;
         w.cold.addScaledVector(to, far > most ? most / far : 1); w.cold.y = world.ground(w.cold.x, w.cold.z);
       }
-    } else if (fight && want.frost && w.wait.frost <= 0 && w.ward < 0 && w.gather < 0 && w.hold < 0 && w.dash <= 0 && !w.casting) { w.frost = 0; reachTo(w, want.on, Fr.reach, w.cold); }
+    } else if (fight && want.frost && w.wait.frost <= 0 && w.ward < 0 && w.gather < 0 && w.hold < 0 && w.dash <= 0 && !w.casting) { w.frost = 0; reachTo(w, want.on, Fr.reach, w.cold); if (w === you) used?.('frost'); }
     if (!want.bolt) w.boltSpear = false;
     // the dash
     if (fight && want.dash && w.dashes > 0 && w.dash <= 0 && w.casting !== 'cleave') {
@@ -869,6 +878,7 @@ export function createDuel({ world, air, fx, fire = null, scene, camera, walker,
   const theirs = { pour: null, target: null, spread: 0, water: false, from: null };
   return {
     you, foe, bolts, game, mind, held, rules: Rl,
+    set used(fn) { used = fn; }, get dealt() { return dealt; },
     get net() { return net; },
     /** Another player takes the other wizard. `link`: { side (0: made the room), send(message, certain), now() the
      *  room's clock in ms, fightAt: when by that clock the first round begins, rival: their name, done(at): told when a

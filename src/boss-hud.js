@@ -33,6 +33,7 @@ const CSS = `
   #duel.boss .his .rule, #duel.boss .his .cap { display: none; }
   #duel.boss .his .bar { position: absolute; inset: 0; overflow: hidden; }
   #duel.boss .his .bar > * { position: absolute; top: 0; bottom: 0; left: 0; }
+  #duel.boss .his .bar .part { width: 2px; margin-left: -1px; background: rgba(0,0,0,.6); box-shadow: 1px 0 0 rgba(255,255,255,.2); }
   #duel.boss .his .bed { right: 0; background: rgba(11,7,22,.72); }
   #duel.boss .his .lost { background: linear-gradient(#ffd9c9, #e2463a 60%, #8c1318); }
   #duel.boss .his .left { background: linear-gradient(var(--hi) 0%, var(--core) 22%, var(--mid) 55%, var(--deep) 85%, var(--dark) 100%); overflow: hidden; }
@@ -65,15 +66,16 @@ const CSS = `
   #duel.boss .said { transition: opacity 1.2s ease; padding: 0 6vw; }
   body.shot #duel.boss { display: none; }`;
 
-export function createBossHud({ camera, name, kicker = '', health, you = 100, carried = () => [], state = null, dashes = 0, dash = null, yours = 1, his: hisIs = 1 }) {
+export function createBossHud({ camera, name, kicker = '', health, you = 100, carried = () => [], state = null, dashes = 0, dash = null, yours = 1, his: hisIs = 1, look = null }) {
+  // (`look`: a boss's own: his life's colours (`bar`, as the CSS of them), his jewel's (`gem`), what is said as he is ended (`ended`), and how his blows are written on you (`hurt`))
   // (`carried`: the spells in hand, as the fight's life has them: [{ k, art, c, key }]; `state(k)`: how each stands)
   let hud = null, el = null, built = null;
-  const style = document.createElement('style'); style.textContent = CSS;
+  const style = document.createElement('style'); style.textContent = CSS + (look?.bar ? `\n  #duel.boss .his { ${look.bar} }` : '');
   const jewel = (id) => `<svg class="cap ${id}" viewBox="-13 -13 26 26"><defs><linearGradient id="boss-gold-${id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff8dc"/><stop offset=".35" stop-color="#f3d58c"/><stop offset=".65" stop-color="#c99a45"/><stop offset="1" stop-color="#7d5a22"/></linearGradient></defs>
-    <path fill="url(#boss-gold-${id})" stroke="#2a1a08" stroke-width="1.2" stroke-linejoin="round" d="M-12 0 L0 -12 L12 0 L0 12 Z"/><path class="gem" fill="#ff8a2a" d="M-6.6 0 L0 -6.6 L6.6 0 L0 6.6 Z"/><path fill="#fff" opacity=".55" d="M-6.6 0 L0 -6.6 L6.6 0 Z"/></svg>`;
+    <path fill="url(#boss-gold-${id})" stroke="#2a1a08" stroke-width="1.2" stroke-linejoin="round" d="M-12 0 L0 -12 L12 0 L0 12 Z"/><path class="gem" fill="${look?.gem ?? '#ff8a2a'}" d="M-6.6 0 L0 -6.6 L6.6 0 L0 6.6 Z"/><path fill="#fff" opacity=".55" d="M-6.6 0 L0 -6.6 L6.6 0 Z"/></svg>`;
   const his = document.createElement('div'); his.className = 'his';
   his.innerHTML = `<div class="over"><span class="kick"></span><span class="name"></span><span class="hp"></span><span class="dealt"></span></div>
-    <div class="track"><i class="rule t"></i><i class="rule b"></i><div class="bar"><i class="bed"></i><i class="lost"></i><i class="left"><i class="flow"></i><i class="gloss"></i><i class="foot"></i></i><i class="edge"></i><i class="shine"></i></div>${jewel('l')}${jewel('r')}</div>`;
+    <div class="track"><i class="rule t"></i><i class="rule b"></i><div class="bar"><i class="bed"></i><i class="lost"></i><i class="left"><i class="flow"></i><i class="gloss"></i><i class="foot"></i></i><i class="edge"></i><i class="shine"></i>${(look?.parts ?? []).map((p) => `<i class="part" style="left:${(100 * p).toFixed(2)}%"></i>`).join('')}</div>${jewel('l')}${jewel('r')}</div>`;
   // (`dashes`: how many dashes a full bar is; `dash()`: { left: how many are had, no: over nought while one was asked for and there was none })
   const pips = dashes && dash ? createDashMeter({ dashes, dash }) : null;
   const again = document.createElement('div'); again.className = 'again'; let againIs = '';
@@ -96,7 +98,7 @@ export function createBossHud({ camera, name, kicker = '', health, you = 100, ca
 
   const B = { hp: health, shown: health, hold: 0, flash: 0, met: false, into: 0, string: 0, since: 9, over: -1 };
   const me = { hp: you, hurt: 0 };
-  let said = '', practice = false;
+  let said = '', told = '', practice = false;
   const pc = (v) => `${(100 * clamp(v / health, 0, 1)).toFixed(2)}%`;
 
   return {
@@ -105,11 +107,11 @@ export function createBossHud({ camera, name, kicker = '', health, you = 100, ca
     /** He is met: his name comes, and his life runs along to full. */
     meet() { if (B.met) return; B.met = true; B.into = 0; his.classList.add('on'); },
     /** A blow of yours takes so much from him, there (kind: constellation, earth, blast, sun, cleave: how it is written). Says whether it ended him. */
-    hit(amount, kind, at) {
+    hit(amount, kind, at, floor = 0) {
       if (B.hp <= 0 || amount <= 0) return false;
       amount *= yours;   // (the fight's level: main.js `LEVELS`)
       this.meet();
-      const was = B.hp; B.hp = Math.max(0, B.hp - amount);
+      const was = B.hp; B.hp = Math.max(Math.min(floor, was), B.hp - amount);
       B.hold = HOLD; B.flash = 1; B.string += was - B.hp; B.since = 0;
       const slain = B.hp <= 0;
       hud.harm({ who: 'foe', amount: was - B.hp, kind, at, mine: true, slain });
@@ -119,11 +121,13 @@ export function createBossHud({ camera, name, kicker = '', health, you = 100, ca
     /** A blow of his takes so much from you. */
     /** Practice: his blows are shown but take nothing from you. */
     set practice(v) { practice = Boolean(v); }, get practice() { return practice; },
-    hurt(amount, at) { if (me.hp <= 0 || B.hp <= 0) return; amount *= hisIs; if (practice) { me.hurt = 0.6; hud.harm({ who: 'you', amount, kind: 'fire', at, mine: false }); return; } me.hp = Math.max(0, me.hp - amount); me.hurt = 1; hud.harm({ who: 'you', amount, kind: 'fire', at, mine: false }); if (me.hp <= 0) { B.over = 0; said = 'You fell'; } },
+    hurt(amount, at) { if (me.hp <= 0 || B.hp <= 0) return; amount *= hisIs; if (practice) { me.hurt = 0.6; hud.harm({ who: 'you', amount, kind: look?.hurt ?? 'fire', at, mine: false }); return; } me.hp = Math.max(0, me.hp - amount); me.hurt = 1; hud.harm({ who: 'you', amount, kind: look?.hurt ?? 'fire', at, mine: false }); if (me.hp <= 0) { B.over = 0; said = 'You fell'; } },
     /** Fallen: how the fight is had again (what is written under what is said; nothing, it goes). And how dark it all is (0 to 1). */
     set again(html) { if (html === againIs) return; againIs = html; if (html) again.innerHTML = html; again.classList.toggle('on', Boolean(html)); },
     /** He is ended: how long it took, written where it was said (nothing, it goes). */
     set took(html) { if (html === tookIs) return; tookIs = html; if (html) took.innerHTML = html; took.classList.toggle('on', Boolean(html)); took.parentElement?.classList.toggle('crowned', Boolean(html) && html.includes('class="crown"')); },
+    /** Something said over the fight for a while, in the hand its end is said in (a part of it beginning). Nothing, it goes. */
+    set says(v) { told = v || ''; },
     set veil(k) { veil.style.opacity = clamp(k, 0, 1).toFixed(3); },
     /** For trying his end: he has only so much life left. */
     set life(v) { const n = Math.min(health, Math.max(1, Number(v) || health)); B.hp = B.shown = n; },
@@ -132,7 +136,7 @@ export function createBossHud({ camera, name, kicker = '', health, you = 100, ca
     update(dt) {
       if (carried().map((b) => b.k).join() !== built) build();
       // (he is ended: a while, and then it can all be had again: there is no more to the fight yet)
-      if (B.over >= 0) { B.over += dt; if (B.hp <= 0) { said = B.over > SAID[0] && B.over < SAID[1] ? 'The sun has set' : ''; if (B.over > SAID[1]) his.classList.remove('on'); } }
+      if (B.over >= 0) { B.over += dt; if (B.hp <= 0) { said = B.over > SAID[0] && B.over < SAID[1] ? look?.ended ?? 'The sun has set' : ''; if (B.over > SAID[1]) his.classList.remove('on'); } }
       B.hold -= dt; B.since += dt;
       if (B.hold <= 0) B.shown = Math.max(B.hp, B.shown - Math.max(health * 0.12, (B.shown - B.hp) * 5) * dt);
       B.flash = Math.max(0, B.flash - dt * 5);
@@ -146,7 +150,7 @@ export function createBossHud({ camera, name, kicker = '', health, you = 100, ca
       if (B.string >= 1) E.dealt.textContent = String(Math.round(B.string));
       pips?.update(dt);
       me.hurt = Math.max(0, me.hurt - dt * 2.2);
-      hud.update(dt, { you: { hp: me.hp, chilled: 0 }, foe: { hp: 0, dead: false }, mind: {}, biting: false, game: { won: { you: 0, foe: 0 }, hurt: me.hurt, phase: 'fight', round: 1, rules: '', rival: '', say: said } });
+      hud.update(dt, { you: { hp: me.hp, chilled: 0 }, foe: { hp: 0, dead: false }, mind: {}, biting: false, game: { won: { you: 0, foe: 0 }, hurt: me.hurt, phase: 'fight', round: 1, rules: '', rival: '', say: said || told } });
     },
   };
 }

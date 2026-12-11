@@ -580,6 +580,8 @@ export function createFight({ titan, moves, trial, walker, hud, fx, world, fire 
   };
 
   return {
+    /** How far into him the fight has come, for the game's numbers: `sun`, or `nova` once he has crushed his sun. */
+    get reached() { return novaDone ? 'nova' : 'sun'; },
     /** A Cleave's cut ({ eye, n, e1, e2, theta, reach }): whether it went through his thrown sun. The first that does,
      *  while it flies, ends the throw; each one cuts it (and what the first left of it) as it went. */
     /** (what draws his cut sun: for rigs) */
