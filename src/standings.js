@@ -16,7 +16,7 @@
 // is lit (the tabs, or a board's choices); up and down light another row; Esc goes back. Everything can be clicked.
 // Each board is read from Patch when it is first shown, and again once a match has been kept (`stale`).
 import { BACK_BUTTON, BACK_CSS } from './back-button.js';
-import { MEDAL_CSS, medal, emblem, rankOf, crownsOf, crownCounts, standingOf, progressOf, wonOf, showWon, prime, shareOf, withoutDuels } from './badges.js';
+import { MEDAL_CSS, medal, emblem, nth, rankOf, crownsOf, placesOf, crownCounts, standingOf, progressOf, wonOf, showWon, prime, shareOf, withoutDuels } from './badges.js';
 
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -37,6 +37,8 @@ const SPELLS = [
   { k: 'earth', name: 'Earth', art: '10', c: '#d9933f' },
 ];
 const WHEN = { all: 'All time', week: 'This week', day: 'Today' };
+/** A crown held now, as it is said after its place: 1st today, 2nd this week, 3rd of all time. */
+const HELD = { day: ' today', week: ' this week', all: ' of all time' };
 
 /**
  * Once a match is kept: where your rating puts you on the Ranked board, and how many places it moved you (`by`, up
@@ -82,6 +84,15 @@ const CSS = `
   #standings .who-am .rating { margin-top: calc(var(--u) * 1); font-size: calc(var(--u) * 1.6); letter-spacing: .3em; text-transform: uppercase; color: var(--gold); opacity: .8; }
   #standings .who-am .rating b { font-weight: 400; letter-spacing: .04em; font-size: calc(var(--u) * 2.4); color: #fff3d6; margin-right: calc(var(--u) * .6); }
   #standings .who-am .rating.none { font-style: italic; text-transform: none; letter-spacing: .04em; font-size: calc(var(--u) * 1.9); opacity: .6; }
+  /* (the crowns you hold now, where you stand on a podium today, this week or of all time: worn under your name) */
+  #standings .who-am .holds { margin-top: calc(var(--u) * 2); display: flex; flex-direction: column; align-items: center; gap: calc(var(--u) * .8); }
+  #standings .hold { --c: #f4dca6; --g: rgba(255,200,110,.35); display: flex; align-items: center; gap: calc(var(--u) * .9); padding: calc(var(--u) * .5) calc(var(--u) * 1.8) calc(var(--u) * .5) calc(var(--u) * 1.1); border-radius: 99px; border: 1px solid color-mix(in srgb, var(--c) 55%, transparent); background: linear-gradient(90deg, color-mix(in srgb, var(--c) 18%, transparent), color-mix(in srgb, var(--c) 5%, transparent)); box-shadow: 0 0 calc(var(--u) * 2.2) var(--g); font-size: calc(var(--u) * 1.8); letter-spacing: .06em; color: #fff3d6; white-space: nowrap; animation: st-in .42s cubic-bezier(.2,.7,.2,1) both, st-hold 3.2s ease-in-out 1s infinite; }
+  #standings .hold.p2 { --c: #e4e9ef; --g: rgba(220,232,245,.28); }
+  #standings .hold.p3 { --c: #e2a874; --g: rgba(226,150,90,.3); }
+  #standings .hold svg { width: calc(var(--u) * 2.8); height: calc(var(--u) * 2.8); overflow: visible; filter: drop-shadow(0 0 .6vh var(--g)); }
+  #standings .hold b { font-weight: 700; color: var(--c); }
+  #standings .hold i { font-style: normal; margin-left: calc(var(--u) * .5); font-size: calc(var(--u) * 1.4); letter-spacing: .22em; text-transform: uppercase; color: var(--gold); opacity: .7; }
+  @keyframes st-hold { 50% { box-shadow: 0 0 calc(var(--u) * 3.4) var(--g); } }
   #standings .who-am .won { margin-top: calc(var(--u) * 2.2); display: flex; flex-direction: column; align-items: center; gap: calc(var(--u) * .8); }
   #standings .who-am .won .row { display: flex; gap: calc(var(--u) * .6); }
   #standings .who-am .won .smm { width: calc(var(--u) * 5); --num: calc(var(--u) * 1.5); }
@@ -124,6 +135,11 @@ const CSS = `
   #standings .b .on { margin-top: calc(var(--u) * .3); font-size: calc(var(--u) * 1.2); letter-spacing: .3em; text-transform: uppercase; color: #ffe2a0; text-shadow: 0 0 1.2vh rgba(255,200,110,.5); }
   #standings .b .prog { width: 78%; margin-top: calc(var(--u) * .6); display: flex; flex-direction: column; gap: calc(var(--u) * .7); }
   #standings .b .prog span { font-size: calc(var(--u) * 1.25); letter-spacing: .08em; color: var(--gold); opacity: .75; font-variant-numeric: tabular-nums; }
+  #standings .b .now { margin-top: calc(var(--u) * .2); padding: calc(var(--u) * .25) calc(var(--u) * 1); border-radius: 99px; font-size: calc(var(--u) * 1.1); letter-spacing: .26em; text-transform: uppercase; color: #1a1206; background: #f4dca6; box-shadow: 0 0 calc(var(--u) * 1.6) rgba(255,200,110,.55); }
+  #standings .b .now.p2 { background: #e4e9ef; box-shadow: 0 0 calc(var(--u) * 1.6) rgba(220,232,245,.45); }
+  #standings .b .now.p3 { background: #e2a874; box-shadow: 0 0 calc(var(--u) * 1.6) rgba(226,150,90,.5); }
+  #standings .b.held .smm { animation: st-held 3.2s ease-in-out infinite; }
+  @keyframes st-held { 50% { filter: drop-shadow(0 0 calc(var(--u) * 1.6) rgba(255,210,130,.55)); } }
   #standings .b.locked h4 { color: #f6ead0; opacity: .55; }
   #standings .bar { position: relative; height: calc(var(--u) * .35); border-radius: 2px; background: rgba(246,234,208,.3); box-shadow: 0 2px 10px rgba(10,7,22,.8); }
   #standings .bar i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 2px; background: #ffe2a0; box-shadow: 0 0 10px rgba(255,200,110,.55); transition: width .9s cubic-bezier(.2,.7,.2,1); }
@@ -176,7 +192,9 @@ export function createStandings({ root, boss, levels, level, back, go = () => {}
   const TABS = [['you', 'You'], ['badges', 'Badges']];
   const state = { tab: 'you', when: { wins: 'all', boss: 'day' }, level: levels.some(([l]) => l === level) ? level : levels[0][0], lit: 0, shown: false };
   const data = { player: undefined, mine: null, boards: {}, reading: null, crowns: null, tiers: null, wait: 0.4 };
-  const lvls = levels.map(([l]) => l);
+  const lvls = levels.map(([l]) => l), levelName = (l) => levels.find(([id]) => id === l)?.[1] ?? l;
+  // (a crown held: on which boss, once there is more than one, and at what level)
+  const heldWhere = (h) => `${fights.length > 1 ? `${fights.find(([f]) => `boss-${f}` === `${h.fight}-`)?.[1] ?? ''} ` : ''}${levelName(h.level)}`;
 
   const keyOf = (tab = state.tab) => tab === 'rating' ? 'rating' : tab === 'wins' ? (state.when.wins === 'week' ? 'wins-week' : 'wins') : `boss-${state.level}${state.when.boss === 'all' ? '' : `-${state.when.boss}`}`;
   const valueOf = (key, v) => (key.startsWith('boss-') ? timeOf(v) : n(v));
@@ -193,9 +211,9 @@ export function createStandings({ root, boss, levels, level, back, go = () => {}
     data.player = await p.getPlayer().catch(() => null);
     if (!data.player) { data.mine = null; return; }
     const ranks = (k) => p.leaderboard(k, { around: 'me', limit: 1 }).then((b) => (b.me ? { ...b.me, total: b.total ?? null } : null), () => null);
-    const [values, rank, crowns, ...bests] = await Promise.all([p.stats().catch(() => ({})), duels ? ranks('rating') : null, crownsOf(lvls).catch(() => null), ...fights.flatMap(([f]) => levels.map(([l]) => ranks(`boss-${f}${l}`)))]);
+    const [values, rank, crowns, places, ...bests] = await Promise.all([p.stats().catch(() => ({})), duels ? ranks('rating') : null, crownsOf(lvls).catch(() => null), placesOf(lvls).catch(() => null), ...fights.flatMap(([f]) => levels.map(([l]) => ranks(`boss-${f}${l}`)))]);
     data.crowns = crowns;
-    const standing = standingOf({ boss, player: data.player, values: values ?? {}, crowns });
+    const standing = standingOf({ boss, player: data.player, values: values ?? {}, crowns, places });
     data.mine = { values: values ?? {}, rank: rank?.rank ?? null, bests: Object.fromEntries(fights.flatMap(([f], k) => levels.map(([l], i) => [`${f}${l}`, bests[k * levels.length + i]]))), standing };
     // (a badge won since they were last counted lights over whatever is on screen)
     showWon(standing.fresh, { wait: data.wait }); data.wait = 0.4;
@@ -250,7 +268,7 @@ export function createStandings({ root, boss, levels, level, back, go = () => {}
     if (data.player === undefined) { view.innerHTML = '<div class="quiet">Reading</div>'; return; }
     if (!data.player) { view.innerHTML = '<div class="quiet">Sign in and your ' + (duels ? 'duels' : 'times') + ' are kept<button class="go at" data-act="signin">Sign in</button></div>'; return; }
     const v = data.mine?.values ?? {}, me = data.player, name = me.name ?? me.handle ?? 'You';
-    const earned = data.mine?.standing?.earned ?? [], rank = data.mine?.rank;
+    const earned = data.mine?.standing?.earned ?? [], held = data.mine?.standing?.held ?? [], rank = data.mine?.rank;
     const hue = [...name].reduce((a, c) => (a * 31 + c.charCodeAt(0)) % 360, 7);
     const pic = me.picture ? `<img src="${esc(me.picture)}" alt="">` : esc(name.trim()[0]?.toUpperCase() ?? '?');
     const rating = !duels ? '' : v.rating != null ? `<div class="rating"><b data-count="${v.rating}">${n(v.rating)}</b>Rating${rank ? ` &middot; #${rank}` : ''}</div>` : '<div class="rating none">Unranked</div>';
@@ -267,7 +285,8 @@ export function createStandings({ root, boss, levels, level, back, go = () => {}
     const spells = used.map((s) => { const thrown = v[`${s.k}-thrown`], hits = Math.min(thrown, v[`${s.k}-hits`] ?? 0), acc = hits / thrown; return `<div class="spell" style="--c:${s.c}"><img src="ui/${s.art}.webp" alt=""><span>${s.name}</span><div><div class="acc"><i style="width:0" data-w="${(100 * acc).toFixed(1)}%"></i></div><div class="of"><span>${Math.round(100 * acc)}%</span><span>${n(hits)} / ${n(thrown)}</span></div></div><div class="dmg">${n(v[`${s.k}-damage`] ?? 0)}<small>Damage</small></div></div>`; }).join('');
     view.innerHTML = `<div class="you${duels ? '' : ' solo'}${fights.length > 1 ? ' many' : ''}">
       <div class="who-am in"><div class="pic" style="--h:${hue}">${pic}</div><h2>${esc(name)}</h2>${rating}
-        ${earned.length ? `<div class="won"><div class="row">${earned.slice(0, 5).map((b) => medal(b)).join('')}</div><small class="soft" style="font-size:calc(var(--u) * 1.5)">${earned.length} of ${data.mine.standing.total} badges</small></div>` : ''}
+        ${held.length ? `<div class="holds">${held.map((h, i) => `<span class="hold p${h.place} in" style="--i:${i + 1}">${emblem(h.emblem, { place: h.place, width: 1.7 })}<b>${nth(h.place)}</b>${HELD[h.crown]}<i>${esc(heldWhere(h))}</i></span>`).join('')}</div>` : ''}
+        ${earned.length ? `<div class="won"><div class="row">${earned.slice(0, 5).map((b) => medal(b)).join('')}</div></div>` : ''}
         <div class="bests-row" style="--n:${fights.length}">${fights.map(([f, who]) => `<section class="bests"><h3>${esc(who)}</h3>${bestsOf(f)}</section>`).join('')}</div></div>
       ${duels ? `<div class="in" style="--i:2">${record}<section><h3>Spells</h3>${spells || '<span class="soft">No spells cast in a duel yet</span>'}</section></div>` : ''}
     </div>`;
@@ -280,7 +299,7 @@ export function createStandings({ root, boss, levels, level, back, go = () => {}
   function drawBadges(view) {
     if (data.player === undefined) { view.innerHTML = '<div class="quiet">Reading</div>'; return; }
     if (!data.player || !data.mine?.standing) { view.innerHTML = '<div class="quiet">Sign in and your badges are kept<button class="go at" data-act="signin">Sign in</button></div>'; return; }
-    const one = (b) => `<div class="b${b.won ? '' : ' locked'}">${medal(b, b.won ? '' : 'dim')}<h4>${esc(b.name)}</h4><p>${esc(b.rule)}</p>${b.won ? `<span class="on">${esc(wonOf(b))}</span>` : `<div class="prog"><div class="bar"><i style="width:0" data-w="${(100 * shareOf(b)).toFixed(1)}%"></i></div><span>${esc(progressOf(b))}</span></div>`}</div>`;
+    const one = (b) => `<div class="b${b.won ? '' : ' locked'}${b.held ? ' held' : ''}">${medal(b, b.won ? '' : 'dim')}<h4>${esc(b.name)}</h4><p>${esc(b.rule)}</p>${b.won ? `<span class="on">${esc(wonOf(b))}</span>${b.held ? `<span class="now p${b.held.place}">Held now</span>` : ''}` : `<div class="prog"><div class="bar"><i style="width:0" data-w="${(100 * shareOf(b)).toFixed(1)}%"></i></div><span>${esc(progressOf(b))}</span></div>`}</div>`;
     view.innerHTML = `<div class="badges">${data.mine.standing.sections.map((sec, i) => `<section class="sec in" style="--i:${i}"><h3>${esc(sec.name)}<i>${esc(sec.note)}</i></h3><div class="three">${sec.badges.map(one).join('')}</div></section>`).join('')}</div>`;
     // (the sliders run out to how far along you are)
     requestAnimationFrame(() => { for (const i of view.querySelectorAll('.bar i')) i.style.width = i.dataset.w; });
