@@ -121,11 +121,11 @@ const CSS = `
   #duel .round em { display: block; margin-top: calc(var(--u) * 5); margin-left: -100%; margin-right: -100%; font-style: normal; font-size: calc(var(--u) * 12.5); letter-spacing: .2em; text-transform: uppercase; color: #fff3cf; white-space: nowrap; }
   /* (a match's end: the fight is put out of focus and darkened behind who won, so it reads as the game's own page) */
   /* where the rival is: a mark over him, seen through anything; at the edge of the view, pointing, when he is out of it */
-  #duel .rival { position: absolute; left: 0; top: 0; width: calc(var(--u) * 30); height: calc(var(--u) * 30); margin: calc(var(--u) * -15) 0 0 calc(var(--u) * -15); opacity: 0; transition: opacity .25s; will-change: transform; }
+  #duel .rival { position: absolute; left: 0; top: 0; width: calc(var(--u) * 20); height: calc(var(--u) * 20); margin: calc(var(--u) * -10) 0 0 calc(var(--u) * -10); opacity: 0; transition: opacity .25s; will-change: transform; }
   #duel .rival.on { opacity: 1; }
-  #duel .rival svg { display: block; width: 100%; height: 100%; overflow: visible; filter: drop-shadow(0 0 calc(var(--u) * 4) rgba(255,92,200,.75)) drop-shadow(0 calc(var(--u) * 1) calc(var(--u) * 2) rgba(6,4,16,.8)); }
-  #duel .rival path { fill: #ff5cc8; stroke: #2a0a22; stroke-width: 1.6; stroke-linejoin: round; }
-  #duel .rival.edge path { fill: #ff8ad8; }
+  #duel .rival svg { display: block; width: 100%; height: 100%; overflow: visible; filter: drop-shadow(0 calc(var(--u) * 1) calc(var(--u) * 1.5) rgba(6,4,16,.7)); }
+  #duel .rival path { fill: #ff3326; stroke: #3a0705; stroke-width: 1.4; stroke-linejoin: round; }
+  #duel .rival.edge svg { transform: scale(1.5); }
   #duel .ended { position: absolute; inset: 0; opacity: 0; transition: opacity .7s ease; background: radial-gradient(ellipse at 50% 36%, rgba(10,7,22,.66), rgba(10,7,22,.92) 76%); -webkit-backdrop-filter: blur(7px) saturate(.75); backdrop-filter: blur(7px) saturate(.75); }
   #duel .ended.on { opacity: 1; }
   /* (and across it, behind who won, a band cut on a slant with a thin pale edge: warm for a win, dark red for a loss) */
@@ -279,7 +279,7 @@ export function createDuelHud({ rules, camera, spells: LIST = SPELLS, state = nu
   ${lifeOf('you', 'You')}${lifeOf('foe', 'Rival')}
   <div class="round"><svg viewBox="0 0 80 80"><defs><linearGradient id="duel-gold" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff8dc"/><stop offset=".3" stop-color="#f3d58c"/><stop offset=".62" stop-color="#c99a45"/><stop offset="1" stop-color="#7d5a22"/></linearGradient></defs><circle cx="40" cy="40" r="35" fill="rgba(17,12,34,.86)"/><circle cx="40" cy="40" r="35" fill="none" stroke="url(#duel-gold)" stroke-width="2.6"/><circle cx="40" cy="40" r="30" fill="none" stroke="#fff3cf" stroke-width=".9" opacity=".75"/>${[0, 90, 180, 270].map((a) => `<path transform="rotate(${a} 40 40)" d="M40 1 l4 4 l-4 4 l-4 -4 Z" fill="url(#duel-gold)" stroke="#130d26" stroke-width=".7"/>`).join('')}</svg><b></b><small>Round</small><em></em></div>
   <div class="ended"></div>
-  <div class="rival"><svg viewBox="0 0 24 24"><path d="M3 5 L12 19 L21 5 L12 9 Z"/></svg></div>
+  <div class="rival"><svg viewBox="0 0 24 24"><path d="M4 6 L12 18 L20 6 Z"/></svg></div>
   <div class="said"></div>
   <div class="rated"><small>Rating</small><b></b><em></em></div>
   <div class="rated ranked"><small>Ranked</small><b></b><em></em></div>

@@ -1,12 +1,13 @@
-// The rival, seen at a glance: a line of his colour round his figure (a shell of it, a little wider, turned inside out,
-// so only its edge shows past him), as wide on the screen near or far, so he is picked out of the grass and the
-// stones at the far side of the ring as well as close by. The mark over him, and the arrow at the edge of the view
+// The rival, seen at a glance: a thin red line round his figure, as wide on the screen near or far, so he is picked out
+// of the grass and the stones at the far side of the ring as well as close by. A shell of him, a little wider, turned
+// inside out, drawn after the world and before him, writing no depth: he is drawn over all of it that is over him, so
+// only the line round his outside is left, and none in his folds. Brighter than white light, it glows a little (page.js). The mark over him, and the arrow at the edge of the view
 // when he is out of it, are the duel's HUD's (duel-hud.js, `drawRival`).
 import * as THREE from 'three';
 
 /** A line of `colour` round `figure` (a wizard's: wizard.js `make`), about `px` pixels wide at any distance: round his
  *  body, and not his staff (thin as it is, it would be filled with it) or the flat cards of light he carries. */
-export function outlineFigure(figure, colour, px = 1.3) {
+export function outlineFigure(figure, colour, px = 1.6) {
   const parts = [], shells = [];
   figure.figure.traverse((o) => {
     if (!o.isMesh || o.userData.shell || !o.geometry.attributes.normal) return;
@@ -16,7 +17,7 @@ export function outlineFigure(figure, colour, px = 1.3) {
   for (const o of parts) {
     // (in the body's own measure: a hundredth of the world's, as his bones have him)
     const wide = { value: 0 };
-    const mat = new THREE.MeshBasicMaterial({ color: colour, side: THREE.BackSide, toneMapped: false, fog: false });
+    const mat = new THREE.MeshBasicMaterial({ color: new THREE.Color(colour).multiplyScalar(1.8), side: THREE.BackSide, toneMapped: false, fog: false, depthWrite: false });
     mat.onBeforeCompile = (s) => {
       s.uniforms.uWide = wide;
       // (each point moved out along its own way out, after the bones have moved it)
@@ -27,6 +28,8 @@ export function outlineFigure(figure, colour, px = 1.3) {
     const s = o.isSkinnedMesh ? new THREE.SkinnedMesh(o.geometry, mat) : new THREE.Mesh(o.geometry, mat);
     if (o.isSkinnedMesh) s.bind(o.skeleton, o.bindMatrix);
     s.userData.shell = true; s.frustumCulled = false; s.castShadow = s.receiveShadow = false;
+    // (the world first, then the line, then him over it)
+    s.renderOrder = 1; o.renderOrder = 2;
     s.position.copy(o.position); s.quaternion.copy(o.quaternion); s.scale.copy(o.scale);
     o.parent.add(s);
     shells.push({ s, o, wide });

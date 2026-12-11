@@ -113,8 +113,8 @@ export function createDuel({ world, air, fx, fire = null, scene, camera, walker,
   const r2 = (v) => Math.round(v * 100) / 100;
   const you = wizardOf('you', me), foe = wizardOf('foe', other), both = [you, foe];
   you.against = foe; foe.against = you;
-  // (the rival picked out of the world by a line of his colour round him: rival-mark.js)
-  const foeLine = outlineFigure(other, GLOW.foe);
+  // (the rival picked out of the world by a red line round him: rival-mark.js)
+  const foeLine = outlineFigure(other, '#ff2a1f');
   const bolts = [];
   const game = { phase: 'ready', t: 0, round: 1, won: { you: 0, foe: 0 }, said: '', shake: 0, white: 0, hurt: 0, hitMark: 0, heard: [], rival: null, set: 'now', rules: SETS.now.name };
   // (the other player, when there is one: how to tell them things, the room's clock, and what they last said of themselves)
