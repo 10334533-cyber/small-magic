@@ -1526,7 +1526,7 @@ if (!capture) {
   // (what is kept from one visit to the next)
   // (`volume`: how loud all of it is, 0 to 1 along its slider, 1 as made. `mouse`: how fast the mouse turns the view,
   // as a part of how it was made, 1 as made)
-  const AS_MADE = { sound: true, music: true, piece: 'achaidh', menu: 'paper', behind: true, look: 2, pad: 'auto', volume: 1, mouse: 1, quality: 'auto', fps: false, shake: 'full', flashes: 'full', camera: 'large' };
+  const AS_MADE = { sound: true, music: true, piece: 'achaidh', menu: 'paper', behind: true, look: 2, pad: 'auto', volume: 1, mouse: 1, stick: 1, quality: 'auto', fps: false, shake: 'full', flashes: 'full', camera: 'large' };
   const SET = { ...AS_MADE };
   // (Hands: how wide the camera's picture is)
   const CAMERAS = { large: '36vw', medium: '26vw', small: '18vw' };
@@ -1534,10 +1534,15 @@ if (!capture) {
   // mouse that counts many dots to the inch wants far less; few want more). As made stands near its middle.
   const MOUSE = [...Array.from({ length: 19 }, (_, i) => 10 + 5 * i), ...Array.from({ length: 20 }, (_, i) => 110 + 10 * i)];
   const mouseAt = () => { let best = 0; MOUSE.forEach((v, i) => { if (Math.abs(v - SET.mouse * 100) < Math.abs(MOUSE[best] - SET.mouse * 100)) best = i; }); return best; };
+  // The controller's slider: how fast the right stick turns the view, as a part of how it is made (PAD_LOOK times
+  // what input.js has: the stick was found far too slow), from under a third of it to three times it.
+  const PAD_LOOK = 1.6, STICK = Array.from({ length: 28 }, (_, i) => 30 + 10 * i);
+  const stickAt = () => { let best = 0; STICK.forEach((v, i) => { if (Math.abs(v - SET.stick * 100) < Math.abs(STICK[best] - SET.stick * 100)) best = i; }); return best; };
   const MENUS = [['paper', 'paper'], ['clicks', 'soft clicks'], ['balafon', 'a balafon'], ['off', 'none']];
   try { Object.assign(SET, JSON.parse(localStorage.getItem('small-magic.settings') ?? '{}')); } catch { /* nothing kept */ }
   if (!(SET.volume >= 0 && SET.volume <= 1)) SET.volume = 1;
   if (!(SET.mouse >= 0.1 && SET.mouse <= 3)) SET.mouse = 1;
+  if (!(SET.stick >= 0.3 && SET.stick <= 3)) SET.stick = 1;
   const LOOK = [0.6, 0.8, 1, 1.3, 1.7], LOOKS = ['slow', 'gentle', 'as made', 'quick', 'fast'], look0 = input.sensitivity;
   let qualityWas = null;
   // (the measure the player chose, for the game's numbers: said when it has stood a moment, for each press of
@@ -1571,7 +1576,7 @@ if (!capture) {
     if (descent) { descent.off = !SET.music; descent.master = own; }
     bookSounds = SET.menu;
     third = Boolean(SET.behind) && Boolean(me) && !q.has('first');
-    input.sensitivity = look0 * (LOOK[SET.look] ?? 1) * SET.mouse; input.padLook = LOOK[SET.look] ?? 1;
+    input.sensitivity = look0 * (LOOK[SET.look] ?? 1) * SET.mouse; input.padLook = (LOOK[SET.look] ?? 1) * PAD_LOOK * SET.stick;
     try { localStorage.setItem('small-magic.settings', JSON.stringify(SET)); } catch { /* nowhere to keep it */ }
   };
   // (what only ?dev can change is as made for everyone else, whatever was kept from a visit with ?dev)
@@ -1652,6 +1657,7 @@ if (!capture) {
         { do: 'quality', text: 'Quality', value: grade.fixed ? grade.name : GRADES.includes(SET.quality) ? SET.quality : `auto (${grade.says ?? grade.name})`, off: grade.fixed },
         { do: 'fps', text: 'Frame rate', value: SET.fps ? 'shown' : 'hidden' },
         { do: 'mouse', text: 'Mouse sensitivity', slide: mouseAt() / (MOUSE.length - 1), home: MOUSE.indexOf(100) / (MOUSE.length - 1), value: `${MOUSE[mouseAt()]}%` },
+        { do: 'stick', text: 'Controller sensitivity', slide: stickAt() / (STICK.length - 1), home: STICK.indexOf(100) / (STICK.length - 1), value: `${STICK[stickAt()]}%` },
         dev && { do: 'look', text: 'Looking about', value: LOOKS[SET.look] ?? 'as made' },
         { do: 'padkind', text: 'Controller shown as', value: KINDS.find(([k]) => k === SET.pad)?.[1] ?? KINDS[0][1] },
         { do: 'defaults', text: 'Reset to defaults' },
@@ -1717,6 +1723,7 @@ if (!capture) {
       else if (act === 'flashes') { SET.flashes = SET.flashes === 'soft' ? 'full' : 'soft'; settle(); menu.draw(); }
       else if (act === 'volume') { const v = Math.min(1, Math.max(0, Math.round((l.to !== undefined ? l.to : SET.volume + 0.05 * l.by) * 20) / 20)); if (v !== SET.volume) { SET.volume = v; settle(); menu.draw(); } }
       else if (act === 'mouse') { const n = MOUSE.length - 1, i = Math.min(n, Math.max(0, l.to !== undefined ? Math.round(l.to * n) : mouseAt() + l.by)); if (MOUSE[i] / 100 !== SET.mouse) { SET.mouse = MOUSE[i] / 100; settle(); menu.draw(); } }
+      else if (act === 'stick') { const n = STICK.length - 1, i = Math.min(n, Math.max(0, l.to !== undefined ? Math.round(l.to * n) : stickAt() + l.by)); if (STICK[i] / 100 !== SET.stick) { SET.stick = STICK[i] / 100; settle(); menu.draw(); } }
       // (all of Settings as it was made; what only ?dev shows is left as it is)
       else if (act === 'defaults') { Object.assign(SET, AS_MADE, dev ? { menu: SET.menu, look: SET.look } : null); settle(); showDevice(); menu.draw(); }
       else if (act === 'menus') { const i = MENUS.findIndex(([k]) => k === SET.menu); SET.menu = MENUS[(i + 1) % MENUS.length][0]; settle(); menu.draw(); setTimeout(() => sound?.cue('menu', { what: 'choose', set: SET.menu }), 260); }
