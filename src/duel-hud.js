@@ -13,6 +13,7 @@
 import * as THREE from 'three';
 import FRAME from './duel-frame.json';
 import { glyph } from './pads.js';
+import { SEEN } from './rival-mark.js';
 
 const clamp = THREE.MathUtils.clamp, lerp = THREE.MathUtils.lerp;
 // THE SPELLS OF A DUEL, in the order they are shown. To add one, take one away or move one: this list, and nothing
@@ -123,6 +124,7 @@ const CSS = `
   /* where the rival is: a mark over him, seen through anything; at the edge of the view, pointing, when he is out of it */
   #duel .rival { position: absolute; left: 0; top: 0; width: calc(var(--u) * 20); height: calc(var(--u) * 20); margin: calc(var(--u) * -10) 0 0 calc(var(--u) * -10); opacity: 0; transition: opacity .25s; will-change: transform; }
   #duel .rival.on { opacity: 1; }
+  #duel .rival.on.quiet { opacity: 0; }
   #duel .rival svg { display: block; width: 100%; height: 100%; overflow: visible; filter: drop-shadow(0 calc(var(--u) * 1) calc(var(--u) * 1.5) rgba(6,4,16,.7)); }
   #duel .rival path { fill: #ff3326; stroke: #3a0705; stroke-width: 1.4; stroke-linejoin: round; }
   #duel .rival.edge svg { transform: scale(1.5); }
@@ -307,7 +309,7 @@ export function createDuelHud({ rules, camera, spells: LIST = SPELLS, state = nu
   // out of view (to a side, or behind), held at the edge of the view on the way to him, pointing at him
   const rival = { el: q('.rival'), on: false, edge: false, head: new THREE.Vector3(), at: new THREE.Vector3(), t: 0 };
   function drawRival(dt, foe, game) {
-    const on = !foe.dead && (game.phase === 'ready' || game.phase === 'fight');
+    const on = SEEN.way !== 'off' && !foe.dead && (game.phase === 'ready' || game.phase === 'fight');
     if (on !== rival.on) { rival.on = on; rival.el.classList.toggle('on', on); }
     if (!on) return;
     rival.t += dt;
@@ -325,6 +327,9 @@ export function createDuelHud({ rules, camera, spells: LIST = SPELLS, state = nu
       x = W / 2 + dx * k; y = H / 2 + dy * k; turn = Math.atan2(dy, dx) - Math.PI / 2;
     } else y -= 4 * Math.sin(rival.t * 4) + 6;
     if (edge !== rival.edge) { rival.edge = edge; rival.el.classList.toggle('edge', edge); }
+    // (the mark over him is the outline's alone; every way has the arrow)
+    const quiet = !edge && SEEN.way !== 'outline';
+    if (quiet !== rival.quiet) { rival.quiet = quiet; rival.el.classList.toggle('quiet', quiet); }
     rival.el.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) rotate(${turn.toFixed(3)}rad)`;
   }
   const spells = LIST.map((s) => { const near = q(`.soon [data-k="${s.k}"]`); return { ...s, near, under: null, over: null, nums: [near.querySelector('b')], total: 0, was: 0, back: 9, lift: 0, said: '', shown: false, on: false }; });

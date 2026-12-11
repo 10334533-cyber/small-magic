@@ -25,7 +25,7 @@ import { createStrokes } from './stroke.js';
 import { createWalls } from './wall.js';
 import { createDuelKit, KIT_RULES } from './duel-kit.js';
 import { createDashMeter } from './dash-meter.js';
-import { outlineFigure } from './rival-mark.js';
+import { markFigure } from './rival-mark.js';
 import { ARENA } from './structures.js';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
@@ -113,8 +113,8 @@ export function createDuel({ world, air, fx, fire = null, scene, camera, walker,
   const r2 = (v) => Math.round(v * 100) / 100;
   const you = wizardOf('you', me), foe = wizardOf('foe', other), both = [you, foe];
   you.against = foe; foe.against = you;
-  // (the rival picked out of the world by a red line round him: rival-mark.js)
-  const foeLine = outlineFigure(other, '#ff2a1f');
+  // (the rival, shown when he would be lost, in the way Settings has: rival-mark.js)
+  const foeMark = markFigure(other);
   const bolts = [];
   const game = { phase: 'ready', t: 0, round: 1, won: { you: 0, foe: 0 }, said: '', shake: 0, white: 0, hurt: 0, hitMark: 0, heard: [], rival: null, set: 'now', rules: SETS.now.name };
   // (the other player, when there is one: how to tell them things, the room's clock, and what they last said of themselves)
@@ -1096,7 +1096,7 @@ export function createDuel({ world, air, fx, fire = null, scene, camera, walker,
         const fire = w.hold >= 0 ? bigness(w.hold) : 0, sy = Math.sin(w.yaw), cy = Math.cos(w.yaw), tip = w.dash > 0 ? 0.5 * Math.sqrt(w.dash / Rl.dash.takes) : 0, tilt = Math.abs(sm.tilt) > 0.002 ? sm.tilt : 0;
         w.figure.drive({ x: w.feet.x, y: w.feet.y + hop, z: w.feet.z, yaw: w.faced, vx: w.vel.x + (w.dash > 0 ? w.dashWay[0] * 8 : 0), vz: w.vel.z + (w.dash > 0 ? w.dashWay[1] * 8 : 0), grounded: w.grounded && w.dash <= 0, lean: [(w.dashWay[0] * sy + w.dashWay[1] * cy) * tip + tilt, (w.dashWay[0] * cy - w.dashWay[1] * sy) * tip], hurl: sm.hurl ?? null, reach: staring, push: 0, focus: staring ? w.gazeAt.copy(gz.centre).setY(gz.centre.y + 1.2) : gz.marking ? w.gazeAt.copy(gz.markAt).setY(gz.markAt.y + 1.2) : null, circle: w.gather >= 0 ? 0.08 + 0.92 * g : fire > 0 ? 0.08 + 0.8 * fire : 0, kick: w.kick, pour: w.frost >= 0, ward: w.ward >= 0, struck: w.struck, dead: w.dead, colour: glow, power: 1 + (w.ward >= 0 ? 0.8 : 0) + 3.5 * Math.min(1, w.sparked / 0.45) });
         if (w.figure.body.visible) w.figure.update(dt, camera);
-        if (w === foe) { foeLine.visible = !w.dead; foeLine.update(camera, innerHeight); }
+        if (w === foe) foeMark.update(camera, innerHeight, !w.dead);
         // (where the staff's heart is now that he has moved: what leaves the staff this frame leaves from there)
         if (w.figure.body.visible && !(w === you && !view())) w.figure.held.heart(w.tip);
         const sh = w.shield, up = w.ward >= 0;

@@ -41,6 +41,7 @@ import { spellBar } from './hud.js';
 import { createBook } from './book.js';
 import { loadWizard, rehearse } from './wizard.js';
 import { createDuel, RULES } from './duel.js';
+import { SEEN, WAYS } from './rival-mark.js';
 import { KIT_RULES } from './duel-kit.js';
 import { createVersus } from './versus.js';
 import { createSlashes } from './slash.js';
@@ -1507,7 +1508,7 @@ if (!capture) {
   // (what is kept from one visit to the next)
   // (`volume`: how loud all of it is, 0 to 1 along its slider, 1 as made. `mouse`: how fast the mouse turns the view,
   // as a part of how it was made, 1 as made)
-  const AS_MADE = { sound: true, music: true, piece: 'achaidh', menu: 'paper', behind: true, look: 2, pad: 'auto', volume: 1, mouse: 1, quality: 'auto', fps: false, shake: 'full', flashes: 'full', camera: 'large' };
+  const AS_MADE = { sound: true, music: true, piece: 'achaidh', menu: 'paper', behind: true, look: 2, pad: 'auto', volume: 1, mouse: 1, quality: 'auto', fps: false, shake: 'full', flashes: 'full', camera: 'large', rival: 'lost' };
   const SET = { ...AS_MADE };
   // (Hands: how wide the camera's picture is)
   const CAMERAS = { large: '36vw', medium: '26vw', small: '18vw' };
@@ -1532,6 +1533,7 @@ if (!capture) {
     document.documentElement.style.setProperty('--hands-w', CAMERAS[SET.camera] ?? CAMERAS.large);
     if (!q.has('shake')) feel.shake = SHAKES[SET.shake] ?? 1;
     if (!q.has('flashes')) feel.soft = SET.flashes === 'soft';
+    SEEN.way = WAYS[q.get('rival')] ? q.get('rival') : WAYS[SET.rival] ? SET.rival : 'lost';
     // (the measure of quality: what Settings says; at `auto` the game finds it for itself, and chosen afresh it begins again from all of it)
     if (!grade.fixed && SET.quality !== qualityWas) {
       const first = qualityWas === null; qualityWas = SET.quality;
@@ -1653,6 +1655,7 @@ if (!capture) {
         q.has('hands') && { do: 'camera', text: 'Camera view', value: CAMERAS[SET.camera] ? SET.camera : 'large' },
         { do: 'shake', text: 'Screen shake', value: SHAKES[SET.shake] === undefined ? 'full' : SET.shake },
         { do: 'flashes', text: 'Flashes', value: SET.flashes === 'soft' ? 'soft' : 'full' },
+        duelling && { do: 'rival', text: 'Rival shown', value: WAYS[SEEN.way] },
         { do: 'quality', text: 'Quality', value: grade.fixed ? grade.name : GRADES.includes(SET.quality) ? SET.quality : `auto (${grade.name})`, off: grade.fixed },
         { do: 'fps', text: 'Frame rate', value: SET.fps ? 'shown' : 'hidden' },
         { do: 'mouse', text: 'Mouse sensitivity', slide: mouseAt() / (MOUSE.length - 1), home: MOUSE.indexOf(100) / (MOUSE.length - 1), value: `${MOUSE[mouseAt()]}%` },
@@ -1722,6 +1725,7 @@ if (!capture) {
       else if (act === 'music') { SET.music = !SET.music; settle(); menu.draw(); }
       else if (act === 'camera') { const all = Object.keys(CAMERAS); SET.camera = all[(Math.max(0, all.indexOf(SET.camera)) + 1) % all.length]; settle(); menu.draw(); }
       else if (act === 'shake') { const all = Object.keys(SHAKES); SET.shake = all[(Math.max(0, all.indexOf(SET.shake)) + 1) % all.length]; settle(); menu.draw(); }
+      else if (act === 'rival') { const all = Object.keys(WAYS); SET.rival = all[(all.indexOf(SEEN.way) + 1) % all.length]; settle(); menu.draw(); }
       else if (act === 'flashes') { SET.flashes = SET.flashes === 'soft' ? 'full' : 'soft'; settle(); menu.draw(); }
       else if (act === 'volume') { const v = Math.min(1, Math.max(0, Math.round((l.to !== undefined ? l.to : SET.volume + 0.05 * l.by) * 20) / 20)); if (v !== SET.volume) { SET.volume = v; settle(); menu.draw(); } }
       else if (act === 'mouse') { const n = MOUSE.length - 1, i = Math.min(n, Math.max(0, l.to !== undefined ? Math.round(l.to * n) : mouseAt() + l.by)); if (MOUSE[i] / 100 !== SET.mouse) { SET.mouse = MOUSE[i] / 100; settle(); menu.draw(); } }
