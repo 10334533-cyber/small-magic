@@ -37,10 +37,10 @@ function lookOf(p) {
 }
 
 export async function createRuin({ air, meadow, scene, fx, say, turn, slowCard = 1, share0 = 2, rung0 = 0, still = false }) {
-  const device = await deviceFor(navigator.gpu);
-  // (`still`, in a duel: where there is no WebGPU, the arena's stones stand all the same, drawn and in the way as they
-  // are for everyone, and only do not move, so that the map is the same for both players. Elsewhere, and for a
-  // village, there is nothing: the spells that break things need the physics.)
+  // (`still`, in a duel: the arena's stones stand, drawn and in the way, and never move or break, for every player,
+  // with or without WebGPU, so that the map is the same on both screens. There is no physics then at all. Elsewhere,
+  // without WebGPU, there is nothing: the spells that break things need the physics.)
+  const device = still && ARENA ? null : await deviceFor(navigator.gpu);
   if (!device && !(still && ARENA)) return null;
   return build({ air, meadow, scene, fx, say, turn, slowCard, share0, rung0, device });
 }
