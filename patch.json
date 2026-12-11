@@ -1,6 +1,6 @@
 {
 	"project": "blendi/small-magic",
-	"version": "2.10.23",
+	"version": "2.10.24",
 	"channel": "public",
 	"files": "dist",
 	"recipe": {

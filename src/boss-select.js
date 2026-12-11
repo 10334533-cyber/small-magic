@@ -51,7 +51,7 @@ const CSS = `
   #bosses .at .shine { opacity: 1; }
   #bosses .plate { inset: auto; left: 0; right: 0; width: auto; height: auto; text-align: center; transform: translateZ(1px); }
   #bosses .plate b { display: block; font-weight: 400; font-size: calc(var(--h) * .036); letter-spacing: .12em; text-indent: .12em; color: #f6e3b4; text-shadow: 0 .15vh .5vh rgba(8,4,14,.95), 0 0 1.4vh rgba(8,4,14,.8); white-space: nowrap; }
-  #bosses .plate small { display: block; margin-top: calc(var(--h) * .008); font-size: calc(var(--h) * .021); font-style: italic; letter-spacing: .2em; text-indent: .2em; color: #d9c08a; opacity: .85; text-transform: uppercase; }
+  #bosses .plate small { display: block; margin-left: 0; margin-top: calc(var(--h) * .008); font-size: calc(var(--h) * .021); font-style: italic; letter-spacing: .2em; text-indent: .2em; color: #d9c08a; opacity: .85; text-transform: uppercase; }
   #bosses .sealed .plate small { font-style: normal; font-size: calc(var(--h) * .02); opacity: .7; }
   #bosses .best { inset: auto; left: 0; right: 0; top: 80.6%; width: auto; height: auto; text-align: center; font-size: calc(var(--h) * .023); letter-spacing: .24em; text-indent: .24em; text-transform: uppercase; color: #ffe9b8; font-variant-numeric: tabular-nums; transform: translateZ(1px); text-shadow: 0 0 calc(var(--h) * .008) #08040e, 0 0 calc(var(--h) * .016) #08040e, 0 0 calc(var(--h) * .03) #08040e; }
   #bosses .q { display: flex; align-items: center; justify-content: center; padding-bottom: 14%; box-sizing: border-box; font-size: calc(var(--h) * .2); color: #e9c987; opacity: .82; text-shadow: 0 0 calc(var(--h) * .03) rgba(255,190,90,.45), 0 .2vh .6vh rgba(6,3,14,.9); }
