@@ -4,6 +4,7 @@ import { execSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { SOUNDS } from './tools/sounds.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const dist = path.join(here, 'dist');
@@ -28,6 +29,27 @@ const bossMoves = (dir) => {
     process.exit(1);
   }
   if (gone.length) console.warn(`Built without Hyperion's moves (${gone.join(', ')}): he will stand still. Not for a release.`);
+}
+// The recordings are not in this repo either (MISSING_ASSETS.md, The recordings). A build without them still runs, and
+// whatever has no part made in code is silent: 2.10.20 went out to players without Blue's six, and Blue made no sound.
+// So no build is made unless every one of them is there, unless it is asked for: `--no-recordings`.
+// (BY_HAND: those tools/sounds.mjs does not make. A new sound goes in its list, or here.)
+const BY_HAND = ['doomscream-cry', 'doomscream-drag', 'doomscream-fall', 'doomscream-soar',
+  // Erebus's 38 (MISSING_ASSETS.md, Erebus, His recordings): the Chains, his blows, his beam's burn, his scream
+  'nbburn', 'ncbite', 'ncfree', 'nchaul1', 'nchaul2', 'nchaul3', 'ncheavy', 'ncjingle1', 'ncjingle2', 'ncrattle', 'ncsnap', 'nhbodypunch', 'nhbodyslam', 'nhbonecrack', 'nhbonesnap', 'nhchop19', 'nhchop25', 'nhcleanstab', 'nhdagger',
+  'nhdeeppunch', 'nhdisembowel', 'nhdistboom', 'nhdistimpact', 'nhheadexplode', 'nhhorrorstab', 'nhhugepunch', 'nhrip', 'nhscrewdriver', 'nhshovel', 'nhstabpunch', 'scare1', 'scare2', 'scare3', 'scare4', 'scare5', 'scare6', 'scare7', 'scare8'];
+{
+  const dir = path.join(here, 'public/audio');
+  const need = [...SOUNDS.flatMap((s) => (s.steps ? Array.from({ length: s.steps }, (_, i) => `${s.id}${i + 1}`) : [s.id])), ...BY_HAND];
+  const gone = need.filter((id) => !fs.existsSync(path.join(dir, `${id}.ogg`)));
+  if (gone.length && !process.argv.includes('--no-recordings')) {
+    console.error(`\nNot built: recordings are missing from public/audio/ (${gone.length} of the game's ${need.length}):\n  ${gone.join(', ')}\n`
+      + 'Without them what they are the sound of is silent in the game.\n'
+      + 'They are not in this repo: MISSING_ASSETS.md, "The recordings", says how to get them (node tools/sounds.mjs fetch).\n'
+      + 'To build without them all the same (never for a release): node build.mjs --no-recordings\n');
+    process.exit(1);
+  }
+  if (gone.length) console.warn(`Built without ${gone.length} recordings (${gone.join(', ')}): they will be silent. Not for a release.`);
 }
 execSync(`node "${path.join(here, 'node_modules/vite/bin/vite.js')}" build --config vite.config.mjs`, { cwd: here, stdio: 'inherit' });
 

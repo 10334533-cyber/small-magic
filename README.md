@@ -120,7 +120,7 @@ To get them, **ask the person first** (it downloads about 900 MB from Sonniss's 
 ```sh
 node tools/sounds.mjs fetch    # downloads the 73 recordings and cuts them into public/audio (needs ffmpeg)
 node tools/sounds.mjs check    # lists every sound file as ok or MISSING; exits 0 when all are there
-npm run build
+npm run build                  # stops if a recording is missing (node build.mjs --no-recordings builds anyway: never for a release)
 ```
 
 Rules: never commit `public/audio/*.ogg` or `sonniss/` to a repo others can read; a game you publish may play them;

@@ -4,7 +4,7 @@
 on as files: the **wizard** (without him there is no duel, only the sandbox), **Hyperion's moves** (without them the
 boss stands still and never walks or runs, and the build stops), **Erebus's body** (without it the second boss wears
 the wizard's) and the **recordings** (without them the first spells
-still sound, more plainly, and what came later is silent). All can be got again, free. Ask the person before any of them.
+still sound, more plainly, and what came later is silent, and the build stops). All can be got again, free. Ask the person before any of them.
 
 | | Without it | To get it |
 | --- | --- | --- |
@@ -138,7 +138,8 @@ To get it:
 (`nc*.ogg`), his blows on you (`nh*.ogg`), the burn of his beam (`nbburn.ogg`) and his scream in the dark
 (`scare*.ogg`). `node tools/sounds.mjs` does not fetch or cut these yet: each is listed with its recording and the
 part used under [Every recording](#every-recording), at the end, and any recording of the same kind of thing will
-do under the same name. **Without them** those moments are silent and nothing else changes.
+do under the same name. **Without them** those moments are silent and nothing else changes, and **the build stops**
+as it does for the rest (`node build.mjs --no-recordings` builds all the same, never for a release).
 
 ## The recordings
 
@@ -166,6 +167,9 @@ The music is not one of them: the title's three pieces, Gather's choir and Zenit
    `tools/sound-note.py`, which needs Python with numpy and scipy; without them it is skipped, and Blue bursts without its note.
 3. Run `node tools/sounds.mjs check`. It names every file and says `ok` or `MISSING`; it exits 0 when all are there.
 4. Build (`npm run build`). The build lists what is in `public/audio`, and the game asks only for what is listed.
+   **The build stops** when any recording is missing, and names it: a build without them plays, so it is easy to miss,
+   and was released once (2.10.20, without Blue's six: Blue made no sound). `node build.mjs --no-recordings` builds all
+   the same, for a copy of this repo that has none: never release that build.
 
 To hear the game as it is without them, open it with `?bare` on its address.
 
