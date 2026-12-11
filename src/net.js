@@ -46,7 +46,7 @@ export function createNet({ duel, onChange = () => {}, onKept = () => {} }) {
   /** Said to the room itself, where its scorekeeper hears it (server/room.js): never by the direct link. */
   function report(message) { if (!room || !going) return; try { room.send(message); } catch { /* let go */ } }
   /** What comes by the room: the scorekeeper's word that a match was kept, a page's own report (nothing to the duel), the rival asking for another match, or the duel's. */
-  function heard(m) { if (m?.k === 'rec') onKept(m, room); else if (m?.k === 'again') wanted('them'); else if (m?.k !== 'R') duel.told(m); }
+  function heard(m) { if (m?.k === 'rec') onKept(m, room); else if (m?.k === 'again') wanted('them'); else if (m?.k !== 'R' && m?.k !== 'E') duel.told(m); }
   /** One of the two has asked for another match: when both have, whoever made the room says when it begins, for both. */
   function wanted(who) {
     if (!going || state.again[who]) return;
@@ -126,6 +126,8 @@ export function createNet({ duel, onChange = () => {}, onKept = () => {} }) {
     get available() { return Boolean(patch); },
     get playing() { return going; },
     get room() { return room; },
+    /** Says a thing to the room's server alone (server/room.js): what went wrong on this page, for its log. */
+    report,
     /** The room an invite link opened the game with, if any. */
     async launched() { try { return patch ? (await patch.getLaunch()).room : null; } catch { return null; } },
     /** A room of your own, for a friend to be sent the link to. */

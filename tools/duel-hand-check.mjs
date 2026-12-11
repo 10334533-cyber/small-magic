@@ -46,6 +46,14 @@ try {
     await p.mouse.click(820, 400); await sleep(1200);
     check(`and a second click casts it`, await cast(k));
     await p.mouse.move(640, 360); await sleep(300);
+    // (one put away with too little drawn, the button held and the mouse still: the next is cast all the same. A Cleave
+    // put away once left the brush waiting on its button, and none was ever drawn again)
+    await ready(); if (await p.evaluate((k) => window.lab.duel.hand !== k, k)) await p.keyboard.press(key); await sleep(150);
+    await p.mouse.down(); await sleep(400); await p.mouse.up(); await sleep(600);
+    await ready(); if (await p.evaluate((k) => window.lab.duel.hand !== k, k)) await p.keyboard.press(key); await sleep(150);
+    await p.mouse.down(); await drag(300, wave); await p.mouse.up(); await sleep(1200);
+    check(`a ${name} after one drawn too little is cast`, await cast(k));
+    await p.mouse.move(640, 360); await sleep(300);
   }
   check('no errors', problems.length === 0, problems.slice(0, 3).join(' | '));
 } catch (e) { fails++; console.log('FAIL', e.message); }

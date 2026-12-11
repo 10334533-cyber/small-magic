@@ -109,11 +109,21 @@ const say = (text) => { told = Math.min(0.95, told + 0.1); if (loading) loading.
 const turn = () => new Promise((resolve) => setTimeout(resolve, 0));
 // If making the game fails, they are told so, and are not left looking at a circle that will never close.
 let ready = false;
-const failed = (e) => { if (ready || !loading?.isConnected) return; loading.textContent = 'Could not start: reload the page'; loading.classList.add('failed'); console.error('loading failed:', e?.reason ?? e?.error ?? e?.message ?? e); };
+// Once it has started, something gone wrong (in a frame, a key, a message) is let go and the game goes on; and it is told
+// to the room, whose server writes it down (server/room.js), so it can be found when a player says the game broke.
+const wrongs = new Set();
+function wrong(e, where) {
+  const msg = String(e?.message ?? e).slice(0, 300);
+  if (wrongs.has(msg) || wrongs.size >= 8) return;
+  wrongs.add(msg); console.error(`${where}:`, e);
+  try { net?.report?.({ k: 'E', where, msg, stack: String(e?.stack ?? '').slice(0, 800), round: duel?.game.round ?? 0, phase: duel?.game.phase ?? '' }); } catch { /* the room is not to be had */ }
+}
+const failed = (e) => { if (ready) { wrong(e?.error ?? e?.reason ?? e, e?.type ?? 'error'); return; } if (!loading?.isConnected) return; loading.textContent = 'Could not start: reload the page'; loading.classList.add('failed'); console.error('loading failed:', e?.reason ?? e?.error ?? e?.message ?? e); };
 addEventListener('error', failed);
 addEventListener('unhandledrejection', failed);
 
 const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });
+renderer.domElement.addEventListener('webglcontextlost', () => wrong(new Error('the graphics card let the page go (webgl context lost)'), 'gpu'));
 renderer.setPixelRatio(capture ? 1 : Math.min(devicePixelRatio, grade.ratio) * grade.scale);
 renderer.setSize(innerWidth, innerHeight);
 renderer.autoClear = false;
@@ -1361,7 +1371,7 @@ function run() {
   const going = shown && (begun || titled) && !paused && !capture;
   // (stopped with a menu over it, sound goes on: the menu has sounds of its own, and the world is turned down under it)
   if (sound && !capture) { if (going || (menuUp && shown)) sound.wake(); else sound.sleep(); }
-  renderer.setAnimationLoop(going ? () => { if (innerWidth !== fitW || innerHeight !== fitH) fitView(); const now = performance.now(); autoGrade(now - last); sayGrade(now); countFrame(now); tick((now - last) / 1000); last = now; } : null);
+  renderer.setAnimationLoop(going ? () => { if (innerWidth !== fitW || innerHeight !== fitH) fitView(); const now = performance.now(); autoGrade(now - last); sayGrade(now); countFrame(now); try { tick((now - last) / 1000); } catch (e) { wrong(e, 'frame'); } last = now; } : null);
 }
 fitView();
 loaded = true;

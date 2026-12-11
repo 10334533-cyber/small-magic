@@ -47,6 +47,9 @@ async function keep(room, a, b, ra, rb, forfeit = false) {
 /** @type {import("@patchgg/game").RoomCode} */
 export default {
   async overhear(room, player, m) {
+    // (what went wrong on a page, which it says so it can be found: written down, and nothing else)
+    if (m?.k === 'E') { console.error(`page went wrong for ${player.name ?? player.id} (round ${Number(m.round) || 0} ${String(m.phase ?? '').slice(0, 12)}, ${String(m.where ?? '').slice(0, 20)}): ${String(m.msg ?? '').slice(0, 300)}
+${String(m.stack ?? '').slice(0, 800)}`); return; }
     if (!m || m.k !== 'R') return;
     const said = (await room.store.get('said')) ?? {};
     const r = read(m);

@@ -291,7 +291,9 @@ export function createDuelKit({ air, world, fx, fire, scene, camera, sound, d })
       const c = k.cleave, down = fight && want.cleave && (w.casting === 'cleave' || (!w.casting && w.wait.cleave <= 0 && free(w)));
       camera.getWorldDirection(look);
       // (pressed: the brush taken out and drawing at once, from the middle of the view)
-      if (down && c.phase === 'idle') { c.hold(true, camera.position, look); c.hold(false, camera.position, look); w.casting = 'cleave'; }
+      // (a cut put away before is forgotten first: it leaves the brush waiting for its button to be let go, and the press
+      // that begins this one would only take the brush out, and never draw, and let go put it away again, for good)
+      if (down && c.phase === 'idle') { c.hold(false, camera.position, look); c.hold(true, camera.position, look); c.hold(false, camera.position, look); w.casting = 'cleave'; }
       if (w.casting === 'cleave') {
         if (!fight) c.cancel(); else c.hold(down, camera.position, look);
         // (let go with too little drawn: nothing comes of it, and the view is its own again)
