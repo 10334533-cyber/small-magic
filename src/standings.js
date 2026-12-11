@@ -16,7 +16,7 @@
 // is lit (the tabs, or a board's choices); up and down light another row; Esc goes back. Everything can be clicked.
 // Each board is read from Patch when it is first shown, and again once a match has been kept (`stale`).
 import { BACK_BUTTON, BACK_CSS } from './back-button.js';
-import { MEDAL_CSS, medal, emblem, rankOf, crownsOf, crownCounts, standingOf, progressOf, wonOf, showWon, prime, shareOf, withoutDuels } from './badges.js';
+import { MEDAL_CSS, medal, emblem, rankOf, crownsOf, firstsOf, crownCounts, standingOf, progressOf, wonOf, showWon, prime, shareOf, withoutDuels } from './badges.js';
 
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -188,9 +188,9 @@ export function createStandings({ root, boss, levels, level, back, go = () => {}
     data.player = await p.getPlayer().catch(() => null);
     if (!data.player) { data.mine = null; return; }
     const ranks = (k) => p.leaderboard(k, { around: 'me', limit: 1 }).then((b) => (b.me ? { ...b.me, total: b.total ?? null } : null), () => null);
-    const [values, rank, crowns, ...bests] = await Promise.all([p.stats().catch(() => ({})), duels ? ranks('rating') : null, crownsOf(lvls).catch(() => null), ...levels.map(([l]) => ranks(`boss-${l}`))]);
+    const [values, rank, crowns, firsts, ...bests] = await Promise.all([p.stats().catch(() => ({})), duels ? ranks('rating') : null, crownsOf(lvls).catch(() => null), firstsOf(lvls).catch(() => null), ...levels.map(([l]) => ranks(`boss-${l}`))]);
     data.crowns = crowns;
-    const standing = standingOf({ boss, player: data.player, values: values ?? {}, crowns });
+    const standing = standingOf({ boss, player: data.player, values: values ?? {}, crowns, firsts });
     data.mine = { values: values ?? {}, rank: rank?.rank ?? null, bests: Object.fromEntries(levels.map(([l], i) => [l, bests[i]])), standing };
     // (a badge won since they were last counted lights over whatever is on screen)
     showWon(standing.fresh, { wait: data.wait }); data.wait = 0.4;
