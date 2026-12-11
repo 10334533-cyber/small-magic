@@ -3,7 +3,8 @@
 //   ranks, spells and milestones   from your stats (patch.stats): a rating past a line, so many hits with a spell;
 //   crowns                         from the first place on boards that have closed: each of the last seven days'
 //                                  boards of the quickest wins over a boss, last week's, and last week's of wins.
-// A boss's boards are `<fight>-<level>` (FIGHTS: Hyperion's are `boss-`, from when he was the only one; Erebus's `night-`).
+// A boss's boards are `<fight>-<level>` (FIGHTS: Hyperion's are `boss-`, from when he was the only one; Erebus's `boss-night-`,
+// as boss-board.js `boardKey` names a later boss's).
 // A closed board never changes, so each is read once and its first kept on this device. What you have won is kept on
 // this device too, with the day it was first seen: a badge stays lit (a rating can fall back under a rank's line), and
 // is shown being won once. The first time badges are counted on a device they are kept without being shown, and
@@ -15,7 +16,7 @@
 const dot = (x, y, r) => `M${x - r} ${y}a${r} ${r} 0 1 0 ${2 * r} 0a${r} ${r} 0 1 0 ${-2 * r} 0`;
 const CROWN = 'M-8.4 4.6L-9.6 -5.4L-4.4 -1L0 -7.8L4.4 -1L9.6 -5.4L8.4 4.6Z M-8.4 7.6H8.4';
 /** The bosses with boards, by what their boards' keys begin with. */
-export const FIGHTS = ['boss', 'night'];
+export const FIGHTS = ['boss', 'boss-night'];
 /** The second boss's name, where a badge says it. */
 const NIGHT = 'Erebus';
 /** Emblems for the plain medallion: line work and dots in a square of 28 with its middle at 0, 0. */
@@ -58,9 +59,9 @@ export const withoutDuels = () => { duels = false; };
 
 /** Erebus's firsts, as Hyperion's are. */
 const NIGHTS = { name: NIGHT, note: 'firsts', badges: [
-  { key: 'nightchaser', name: 'Nightchaser', rule: `Beat ${NIGHT} on Easy.`, num: 'I', have: (v) => v['night-easy'] != null },
-  { key: 'nightfeller', name: 'Nightfeller', rule: `Beat ${NIGHT} on Normal.`, num: 'II', have: (v) => v['night-normal'] != null },
-  { key: 'nightbreaker', name: 'Nightbreaker', rule: `Beat ${NIGHT} on Hard.`, emblem: 'moon', have: (v) => v['night-hard'] != null },
+  { key: 'nightchaser', name: 'Nightchaser', rule: `Beat ${NIGHT} on Easy.`, num: 'I', have: (v) => v['boss-night-easy'] != null },
+  { key: 'nightfeller', name: 'Nightfeller', rule: `Beat ${NIGHT} on Normal.`, num: 'II', have: (v) => v['boss-night-normal'] != null },
+  { key: 'nightbreaker', name: 'Nightbreaker', rule: `Beat ${NIGHT} on Hard.`, emblem: 'moon', have: (v) => v['boss-night-hard'] != null },
 ] };
 
 export function badgesOf(boss) {
@@ -118,7 +119,7 @@ const keep = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } cat
 const CROWNS_AT = 'small-magic.crowns', WON_AT = (id) => `small-magic.badges.${id}`, UNSEEN_AT = (id) => `small-magic.unseen.${id}`;
 
 /**
- * Who was first on the boards that have closed: `{ days: { '2026-12-05': { easy: id, ..., 'night-easy': id, ... } }, week: { easy, ..., duel } }`
+ * Who was first on the boards that have closed: `{ days: { '2026-12-05': { easy: id, ..., 'boss-night-easy': id, ... } }, week: { easy, ..., duel } }`
  * for the last seven days and last week (Hyperion's by the level alone, as they were kept before there was another boss). Read from Patch once each, as a guest (one copy for everyone), and kept.
  */
 export async function crownsOf(levels, now = Date.now()) {

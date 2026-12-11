@@ -31,13 +31,13 @@
   {"key": "boss-hard", "name": "Hyperion, Hard", "order": "asc", "format": "time", "writes": "players"},
   {"key": "boss-hard-week", "name": "Hyperion, Hard, this week", "order": "asc", "format": "time", "period": "week", "writes": "players"},
   {"key": "boss-hard-day", "name": "Hyperion, Hard, today", "order": "asc", "format": "time", "period": "day", "writes": "players"},
-  {"key": "night-easy", "name": "Erebus, Easy", "order": "asc", "format": "time", "writes": "players"},
-  {"key": "night-easy-week", "name": "Erebus, Easy, this week", "order": "asc", "format": "time", "period": "week", "writes": "players"},
-  {"key": "night-easy-day", "name": "Erebus, Easy, today", "order": "asc", "format": "time", "period": "day", "writes": "players"},
-  {"key": "night-normal", "name": "Erebus, Normal", "order": "asc", "format": "time", "writes": "players"},
-  {"key": "night-normal-week", "name": "Erebus, Normal, this week", "order": "asc", "format": "time", "period": "week", "writes": "players"},
-  {"key": "night-normal-day", "name": "Erebus, Normal, today", "order": "asc", "format": "time", "period": "day", "writes": "players"},
-  {"key": "night-hard", "name": "Erebus, Hard", "order": "asc", "format": "time", "writes": "players"},
-  {"key": "night-hard-week", "name": "Erebus, Hard, this week", "order": "asc", "format": "time", "period": "week", "writes": "players"},
-  {"key": "night-hard-day", "name": "Erebus, Hard, today", "order": "asc", "format": "time", "period": "day", "writes": "players"}
+  {"key": "boss-night-easy", "name": "Erebus, Easy", "order": "asc", "format": "time", "writes": "players"},
+  {"key": "boss-night-easy-week", "name": "Erebus, Easy, this week", "order": "asc", "format": "time", "period": "week", "writes": "players"},
+  {"key": "boss-night-easy-day", "name": "Erebus, Easy, today", "order": "asc", "format": "time", "period": "day", "writes": "players"},
+  {"key": "boss-night-normal", "name": "Erebus, Normal", "order": "asc", "format": "time", "writes": "players"},
+  {"key": "boss-night-normal-week", "name": "Erebus, Normal, this week", "order": "asc", "format": "time", "period": "week", "writes": "players"},
+  {"key": "boss-night-normal-day", "name": "Erebus, Normal, today", "order": "asc", "format": "time", "period": "day", "writes": "players"},
+  {"key": "boss-night-hard", "name": "Erebus, Hard", "order": "asc", "format": "time", "writes": "players"},
+  {"key": "boss-night-hard-week", "name": "Erebus, Hard, this week", "order": "asc", "format": "time", "period": "week", "writes": "players"},
+  {"key": "boss-night-hard-day", "name": "Erebus, Hard, today", "order": "asc", "format": "time", "period": "day", "writes": "players"}
 ]
