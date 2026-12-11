@@ -567,6 +567,17 @@ export function createDuel({ world, air, fx, fire = null, scene, camera, walker,
     const w = foe, o = you, want = w.wants;
     want.up = false;
     // (asleep: for trying your own spells on him as he stands)
+    // (the Chains drill, in Practise: he comes near, stands, and casts the Chains at you and nothing else, again and
+    // again, to be struggled out of; and you are not let die of it)
+    if (mind.drill && !net && game.phase === 'fight' && !w.dead) {
+      want.ward = want.blast = want.bolt = want.frost = want.wall = want.spear = want.ver = false; want.chains = false; mind.holdFor = -1;
+      const dx = o.feet.x - w.feet.x, dz = o.feet.z - w.feet.z, d = Math.hypot(dx, dz) || 1;
+      w.yaw = Math.atan2(dx, dz);
+      if (o.hp < Rl.health * 0.5) o.hp = Rl.health;
+      mind.drillT = (mind.drillT ?? 1.5) - dt;
+      if (mind.drillT <= 0 && !o.bound && !w.bound && d < 18) { w.wait.chains = 0; want.chains = true; mind.drillT = 2.6; }
+      return d > 13 ? [dx / d, dz / d] : [0, 0];
+    }
     if (game.phase !== 'fight' || w.dead || mind.asleep) { want.ward = want.blast = want.bolt = want.frost = want.wall = want.spear = want.chains = want.ver = false; mind.holdFor = -1; return [0, 0]; }
     const dx = o.feet.x - w.feet.x, dz = o.feet.z - w.feet.z, d = Math.hypot(dx, dz) || 1, tx = dx / d, tz = dz / d;
     w.yaw = Math.atan2(dx, dz);
@@ -1145,7 +1156,7 @@ export function createDuel({ world, air, fx, fire = null, scene, camera, walker,
         if (frostOwed > 0 && clock - frostSaid > 0.15) { net.send({ k: 'h', a: frostOwed, kind: 'frost', q: 1, hp: you.hp, mine: 1, dead: 0, t: net.now() }); frostOwed = 0; frostSaid = clock; }
         if (clock - stateSaid >= 1 / net.rate() - 0.004) { stateSaid = clock; say(); }
       }
-      hud.update(dt, { you, foe, game, mind, biting: bit });
+      hud.update(dt, { you, foe, game, mind, biting: bit, struggle: game.phase === 'fight' ? kit.struggleOf(you) : null });
       you.noDash = Math.max(0, you.noDash - dt); stamina.update(dt);
     },
   };

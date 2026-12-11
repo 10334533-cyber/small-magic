@@ -44,7 +44,7 @@ export function createVermilion({ air, world, fx, ruin, scene, heard }) {
   };
   const balls = Array.from({ length: MOST }, () => ball([4.6, 2.4, 2.0], [3.0, 0.1, 0.06]));
 
-  const hooks = { target: null, hits: null, impact: null, wide: null, spare: false };
+  const hooks = { target: null, hits: null, impact: null, wide: null, spare: false, soft: false };
   const shots = [];
   let left = CLIP, gap = 0, wait = 0, rest = 0, dug = 0;
   let ink = 0, inkLeft = 0, inkFlip = 0, white = 0, shake = 0;
@@ -58,6 +58,8 @@ export function createVermilion({ air, world, fx, ruin, scene, heard }) {
     set target(fn) { hooks.target = fn; },
     /** Whether it has struck them going from a to b: fn(a, b) gives where, or nothing. */
     set hits(fn) { hooks.hits = fn; },
+    /** Softer bursts (a duel's): small drawn sparks, no dust and no frames over the view, that what is shot at is still seen to be aimed at. */
+    set soft(v) { hooks.soft = Boolean(v); },
     /** How wide of them a look is: fn(from, dir) gives the angle to the nearest of them (rad). Without it, the angle to the mark. */
     set wide(fn) { hooks.wide = fn; },
     /** Told each time one bursts: fn(p, onThem). */
@@ -141,8 +143,8 @@ export function createVermilion({ air, world, fx, ruin, scene, heard }) {
           // has a drawn spark of its own where it landed, a little bigger each time through the eight, and the whole
           // view is kept for the eighth)
           tmp.set(rnd(1.6), rnd(1.6), rnd(1.6)).add(p);
-          sparks.at(tmp, (s.last ? 9 : 4.2 + 0.3 * s.n) * (onThem ? 1 : 0.7), onThem ? 4 : 0.8, eye);
-          if (s.last) { frames(p, 0.14, 0.5); white = Math.max(white, 0.4); }
+          sparks.at(tmp, (s.last ? 9 : 4.2 + 0.3 * s.n) * (onThem ? 1 : 0.7) * (hooks.soft ? 0.4 : 1), onThem ? 4 : 0.8, eye);
+          if (s.last && !hooks.soft) { frames(p, 0.14, 0.5); white = Math.max(white, 0.4); }
           shake = Math.max(shake, (0.25 + 0.3 * big) + 1.2 * big * Math.max(0, 1 - p.distanceTo(eye) / 40));
           heard?.('vermilion', { what: 'burst', x: p.x, z: p.z, last: s.last, n: s.n, on: onThem });
           ruin?.blast(p, SHOT_BURST, 2.2);
@@ -151,10 +153,10 @@ export function createVermilion({ air, world, fx, ruin, scene, heard }) {
           hooks.impact?.(p, onThem, s);
           // (its cone of sparks, on along the way it went; and all round it)
           Q.setFromUnitVectors(FWD, s.v);
-          for (let i = Math.round(140 * big); i > 0; i--) { const a = Math.random() * 6.283, w = Math.sqrt(Math.random()) * Math.tan(0.5), sp = 25 + 35 * Math.random(); tmp.set(Math.cos(a) * w, Math.sin(a) * w, -1).normalize().applyQuaternion(Q); fx.spawn({ kind: i % 3 ? 1 : 5, x: p.x, y: p.y, z: p.z, vx: tmp.x * sp, vy: tmp.y * sp, vz: tmp.z * sp, life: 0.25 + 0.25 * Math.random(), size: i % 3 ? [0.1, 0.025] : [0.03, 0.03], colour: Math.random() < 0.6 ? [1, 0.2, 0.12] : [1, 0.8, 0.6], drag: 1.2, rot: 30 }); }
-          for (let i = Math.round(160 * big); i > 0; i--) { const a = Math.random() * 6.283, b = Math.acos(2 * Math.random() - 1), sp = 8 + 26 * Math.random(); fx.spawn({ kind: 1, x: p.x, y: p.y, z: p.z, vx: Math.sin(b) * Math.cos(a) * sp, vy: Math.cos(b) * sp, vz: Math.sin(b) * Math.sin(a) * sp, life: 0.3 + 0.4 * Math.random(), size: [0.1, 0.025], colour: Math.random() < 0.6 ? [1, 0.2, 0.12] : [1, 0.8, 0.6], drag: 1.5 }); }
-          for (let i = Math.round(8 * big); i > 0; i--) fx.spawn({ kind: 2, x: p.x + rnd(1.5), y: p.y + rnd(1), z: p.z + rnd(1.5), vx: rnd(4), vy: 1 + 2 * Math.random(), vz: rnd(4), life: 1.5 + Math.random(), size: [1, 4], colour: [0.35, 0.2, 0.2], alpha: 0.3, drag: 1 });
-          fx.spawn({ kind: 6, x: p.x, y: p.y, z: p.z, life: 0.3, size: [1, 6 + 3 * big], colour: [1, 0.3, 0.2], alpha: 0.9 });
+          for (let i = Math.round(140 * big * (hooks.soft ? 0.35 : 1)); i > 0; i--) { const a = Math.random() * 6.283, w = Math.sqrt(Math.random()) * Math.tan(0.5), sp = 25 + 35 * Math.random(); tmp.set(Math.cos(a) * w, Math.sin(a) * w, -1).normalize().applyQuaternion(Q); fx.spawn({ kind: i % 3 ? 1 : 5, x: p.x, y: p.y, z: p.z, vx: tmp.x * sp, vy: tmp.y * sp, vz: tmp.z * sp, life: 0.25 + 0.25 * Math.random(), size: i % 3 ? [0.1, 0.025] : [0.03, 0.03], colour: Math.random() < 0.6 ? [1, 0.2, 0.12] : [1, 0.8, 0.6], drag: 1.2, rot: 30 }); }
+          for (let i = Math.round(160 * big * (hooks.soft ? 0.3 : 1)); i > 0; i--) { const a = Math.random() * 6.283, b = Math.acos(2 * Math.random() - 1), sp = 8 + 26 * Math.random(); fx.spawn({ kind: 1, x: p.x, y: p.y, z: p.z, vx: Math.sin(b) * Math.cos(a) * sp, vy: Math.cos(b) * sp, vz: Math.sin(b) * Math.sin(a) * sp, life: 0.3 + 0.4 * Math.random(), size: [0.1, 0.025], colour: Math.random() < 0.6 ? [1, 0.2, 0.12] : [1, 0.8, 0.6], drag: 1.5 }); }
+          for (let i = hooks.soft ? 0 : Math.round(8 * big); i > 0; i--) fx.spawn({ kind: 2, x: p.x + rnd(1.5), y: p.y + rnd(1), z: p.z + rnd(1.5), vx: rnd(4), vy: 1 + 2 * Math.random(), vz: rnd(4), life: 1.5 + Math.random(), size: [1, 4], colour: [0.35, 0.2, 0.2], alpha: 0.3, drag: 1 });
+          fx.spawn({ kind: 6, x: p.x, y: p.y, z: p.z, life: 0.3, size: [1, (6 + 3 * big) * (hooks.soft ? 0.5 : 1)], colour: [1, 0.3, 0.2], alpha: hooks.soft ? 0.5 : 0.9 });
           shots.splice(k, 1);
         }
       }

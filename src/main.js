@@ -1878,6 +1878,7 @@ if (!capture) {
     draw();
   };
   if (duel) { net.setRules(rulesKey); duel.use(rulesKey); }
+  if (duel && q.has('chained')) duel.mind.drill = true;
   onNet = (s) => {
     if (warming && s.phase === 'playing') {
       // a rival has come while the wait was being spent practising: the match begins over the practice, from its
@@ -1940,6 +1941,8 @@ if (!capture) {
     // (P stops the game; against another player nothing can stop, and it only lets the mouse go and lays the menu over the fight)
     if (e.code === 'KeyP' && !e.repeat) { if (net?.playing) { document.exitPointerLock?.(); if (menu) page('pause'); } else setPaused(!paused); }
     if (e.code === 'KeyV' && me) third = !third;
+    // (K, in Practise: the Chains drill, he casts the Chains at you again and again, for trying a struggle out of them)
+    if (e.code === 'KeyK' && duel && !net?.playing && !e.repeat) { duel.mind.drill = !duel.mind.drill; duel.mind.drillT = 1; seekSay(duel.mind.drill ? 'Chains drill · K to stop' : null); }
     if (e.code === 'KeyR' && !e.repeat && spells && begun && !paused) askReset();
     // (the book of spells up: a number key ties the spell pointed at to that key, or the one its wheel of keys is round)
     if (book?.shown && !e.repeat) { const n = CODES.indexOf(e.code); if (n >= 0) takeUp(book.key(n)); }

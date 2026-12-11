@@ -122,7 +122,8 @@ try {
   check('a Spear planted at his feet is stuck in him', stuck);
   check('and the sky finds him 6 m away', after < planted - 15, `${before} -> ${planted} -> ${after}`);
 
-  // a long Constellation takes no more than its most
+  // a long Constellation takes no more than its most (he is put back where he stood: 6 m off he can be behind a stone)
+  await p.evaluate(() => { window.lab.duel.foe.feet.x -= 6; });
   await ready(); before = await hp();
   await p.evaluate(() => window.lab.duel.press('con', true));
   for (let i = 0; i < 70; i++) { await p.evaluate((i) => window.lab.duel.kit.you.con.steer(Math.cos(i * 0.4) * 0.09, Math.sin(i * 0.4) * 0.07), i); await sleep(45); }

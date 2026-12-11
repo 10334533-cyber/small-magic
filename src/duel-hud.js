@@ -279,11 +279,27 @@ export function createDuelHud({ rules, camera, spells: LIST = SPELLS, state = nu
   <div class="wash"></div>
   <div class="hand"><svg class="rim" viewBox="0 0 92 92"><g class="a"><circle cx="46" cy="46" r="28"/></g><g class="b"><circle cx="46" cy="46" r="35"/></g></svg><span class="med"><img alt="" draggable="false"></span></div>
   <div class="aim"><svg viewBox="0 0 96 96">${[45, 135, 225, 315].map(tick).join('')}<circle cx="48" cy="48" r="20"/></svg><div class="dot"></div></div>
-  <div class="soon">${LIST.map(nearOf).join('')}</div>`;
+  <div class="soon">${LIST.map(nearOf).join('')}</div>
+  <div class="mash"><svg viewBox="0 0 100 100"><circle class="track" cx="50" cy="50" r="40"/><circle class="time" cx="50" cy="50" r="46"/><circle class="fill" cx="50" cy="50" r="40"/></svg><span class="ic"></span><b>Mash</b></div>
+  <style>
+  /* held in the Chains: what to press to struggle, pressed again and again, and how far you have struggled */
+  #duel .mash { position: fixed; left: 50%; top: 62%; width: calc(var(--u) * 132); height: calc(var(--u) * 132); transform: translate(-50%, -50%) scale(calc(1 + var(--pop, 0) * .14)); opacity: 0; transition: opacity .12s; pointer-events: none; }
+  #duel .mash.on { opacity: 1; }
+  #duel .mash svg { position: absolute; inset: 0; width: 100%; height: 100%; transform: rotate(-90deg); overflow: visible; }
+  #duel .mash circle { fill: none; }
+  #duel .mash .track { stroke: rgba(17,12,34,.72); stroke-width: 9; }
+  #duel .mash .fill { stroke: #ffd27a; stroke-width: 9; stroke-linecap: round; stroke-dasharray: 251.3; stroke-dashoffset: calc(251.3 * (1 - var(--k, 0))); filter: drop-shadow(0 0 calc(var(--u) * 6) rgba(255,190,90,.9)); }
+  #duel .mash .time { stroke: rgba(255,240,210,.55); stroke-width: 2; stroke-dasharray: 289; stroke-dashoffset: calc(289 * (1 - var(--left, 1))); }
+  #duel .mash .ic { position: absolute; left: 50%; top: 46%; width: calc(var(--u) * 34); transform: translate(-50%, -50%); animation: duel-mash .16s ease-in-out infinite alternate; }
+  #duel .mash .ic svg { position: static; width: 100%; height: auto; transform: none; }
+  #duel .mash b { position: absolute; left: 50%; top: 100%; transform: translate(-50%, 0); font-weight: 400; font-size: calc(var(--u) * 22); letter-spacing: .16em; text-transform: uppercase; color: #fff4d6; text-shadow: 0 0 calc(var(--u) * 8) rgba(255,180,80,.9), 0 calc(var(--u) * 2) calc(var(--u) * 4) rgba(10,6,20,.9); }
+  @keyframes duel-mash { from { transform: translate(-50%, -50%) scale(1); } to { transform: translate(-50%, -42%) scale(.86); } }
+  </style>`;
   document.body.appendChild(hud);
   const q = (s) => hud.querySelector(s);
   const el = { name: q('.foe .name'), round: q('.round b'), rules: q('.round em'), said: q('.said'), ended: q('.ended'), rated: q('.rated'), ratedN: q('.rated b'), ratedBy: q('.rated em'), ranked: q('.ranked'), rankedN: q('.ranked b'), rankedBy: q('.ranked em'), struck: q('.struck'), chill: q('.chill'), mark: q('.aim svg'), markRing: q('.aim circle') };
   const rated = { of: null, t: 0 };
+  const mash = { el: q('.mash'), icon: q('.mash .ic'), dev: null, was: 0, pop: 0 };
 
   // --- the spells ---
   // Each is shown twice. In its socket in the frame of your life: lit when it can be cast; dark while it cannot, its
@@ -325,6 +341,15 @@ export function createDuelHud({ rules, camera, spells: LIST = SPELLS, state = nu
       s.altEl = s.over.querySelector('u.alt'); s.altNum = s.altEl?.querySelector('.n') ?? null; s.altWas = 0; s.altTotal = 0; s.altSaid = null; s.altWait = null;
     });
     gems.setAttribute('transform', `translate(${GEMS(list.length)} ${FRAME.border.foot + 50})`);
+  }
+  /** Held in the Chains: the button to mash, bobbing, and a ring filling as you heave; a thin one round it, the hold left. */
+  function drawMash(dt, s) {
+    mash.el.classList.toggle('on', Boolean(s));
+    if (!s) { mash.was = 0; mash.pop = 0; return; }
+    if (mash.dev !== device) { mash.dev = device; mash.icon.innerHTML = device !== 'keys' ? glyph(device, 'r1') : mouse(false); }
+    if (s.k > mash.was + 1e-4) mash.pop = 1;
+    mash.was = s.k; mash.pop = Math.max(0, mash.pop - dt * 6);
+    put(mash.el, '--k', s.k.toFixed(3)); put(mash.el, '--left', s.left.toFixed(3)); put(mash.el, '--pop', mash.pop.toFixed(3));
   }
   function drawSpells(dt, you) {
     const shown = spells.filter((s) => !s.needs || rules[s.needs].on), key = `${shown.map((s) => s.k).join()} ${rules.spark.on} ${device}`;
@@ -534,7 +559,8 @@ export function createDuelHud({ rules, camera, spells: LIST = SPELLS, state = nu
     },
     /** A word over a place: what happened there that took nothing (a ward stopping it). */
     word,
-    update(dt, { you, foe, game, mind, biting }) {
+    update(dt, { you, foe, game, mind, biting, struggle }) {
+      drawMash(dt, struggle);
       life('you', you.hp, game.won.you, dt); life('foe', foe.hp, game.won.foe, dt);
       el.name.textContent = game.rival ?? (mind.asleep ? 'Rival · still (T)' : mind.calm ? 'Rival · calm (T)' : 'Rival');
       el.round.textContent = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII'][game.round - 1] ?? game.round;

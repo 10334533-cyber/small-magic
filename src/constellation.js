@@ -193,7 +193,7 @@ export function createConstellation({ scene, camera, world, ruin, fx, heard, tin
   /** The circles of the volley being written or fired: { i, off, c, r, u, fired } */
   const volley = [];
   const way = (x, y, out) => out.set(Math.sin(x) * Math.cos(y), Math.sin(y), -Math.cos(x) * Math.cos(y)).applyQuaternion(Q0);
-  const hooks = { block: null, passed: null, pierce: null, target: null, glance: null, sink: null, wrote: null, loosed: null };
+  const hooks = { block: null, passed: null, pierce: null, target: null, glance: null, sink: null, wrote: null, loosed: null, soft: false };
   let greatHold = false;
 
   function writeCircle(i, c, r, u, born, fired, after, size = 1) {
@@ -249,11 +249,11 @@ export function createConstellation({ scene, camera, world, ruin, fx, heard, tin
   function struckAt(end, way, stopped, hitGround, onThem = false) {
     // (a drawn spark where it lands; and when the last of a full volley lands on them, a great one)
     const last = onThem && phase !== 'fire' && shots.length <= 1 && volleyOf >= 8;
-    sparks.at(tmp2.set(rnd(0.7), rnd(0.7), rnd(0.7)).add(end), last ? 6.5 : 1.7 + 1.1 * Math.random(), onThem ? 3 : 0.5, camera.position, SPARK);
+    sparks.at(tmp2.set(rnd(0.7), rnd(0.7), rnd(0.7)).add(end), (last ? 6.5 : 1.7 + 1.1 * Math.random()) * (hooks.soft ? 0.45 : 1), onThem ? 3 : 0.5, camera.position, SPARK);
     if (last) { volleyOf = 0; white = Math.max(white, 0.2); shake = Math.max(shake, 0.5); }
     if (!stopped) { ruin?.blast(end, 1.35, 1.6); if (hitGround) { world.mark(end.x, end.z, 0.35, 0, 0.9); if (end.y < world.ground(end.x, end.z) + 0.8 && world.chip?.(end.x, end.z, 1.5, 0.9, { lip: 0.2 })) ruin?.heave?.(end.x, end.z, 1.5, { sods: 2, clods: 6, power: 0.55 }); } }
     for (let k = 0; k < 12; k++) fx.spawn({ kind: 1, x: end.x, y: end.y, z: end.z, vx: -way.x * 4 + rnd(5), vy: 2 + rnd(4), vz: -way.z * 4 + rnd(5), life: 0.3 + 0.4 * Math.random(), size: [0.06, 0.015], colour: Math.random() < 0.5 ? [1, 0.95, 1] : [0.8, 0.6, 1], grav: -8, drag: 1 });
-    if (!stopped) for (let k = 0; k < 3; k++) fx.spawn({ kind: 2, x: end.x + rnd(0.3), y: end.y + 0.2, z: end.z + rnd(0.3), vx: rnd(1), vy: 0.8 + Math.random(), vz: rnd(1), life: 1 + Math.random(), size: [0.4, 1.6], colour: [0.7, 0.65, 0.62], alpha: 0.3, drag: 1 });
+    if (!stopped && !hooks.soft) for (let k = 0; k < 3; k++) fx.spawn({ kind: 2, x: end.x + rnd(0.3), y: end.y + 0.2, z: end.z + rnd(0.3), vx: rnd(1), vy: 0.8 + Math.random(), vz: rnd(1), life: 1 + Math.random(), size: [0.4, 1.6], colour: [0.7, 0.65, 0.62], alpha: 0.3, drag: 1 });
     fx.spawn({ kind: 6, x: end.x, y: end.y + 0.2, z: end.z, life: 0.12, size: [0.4, 2.2], colour: [0.85, 0.7, 1], alpha: 0.8 });
   }
   /** A shot turned aside where it met a ward (n: the way the ward faces, toward where the shot came from): it glances off, homing no more. */
@@ -363,6 +363,8 @@ export function createConstellation({ scene, camera, world, ruin, fx, heard, tin
     take(test) { const out = []; for (let k = shots.length - 1; k >= 0; k--) if (test(shots[k].p)) out.push(shots.splice(k, 1)[0]); return out; },
     /** A shot made its own: it flies straight on as it is turned (s.v), striking what it passes, a while. */
     give(s) { s.straight = true; s.t = 0; delete s.glanced; shots.push(s); },
+    /** Smaller drawn sparks where its shots land (a duel's), that what is shot at is still seen. */
+    set soft(v) { hooks.soft = Boolean(v); },
     set block(fn) { hooks.block = fn; }, set passed(fn) { hooks.passed = fn; },
     /** What the shots go after, if anything (else the mark): fn() gives a point or nothing, each frame. */
     set target(fn) { hooks.target = fn; },

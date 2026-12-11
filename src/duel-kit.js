@@ -95,6 +95,8 @@ export function createDuelKit({ air, world, fx, fire, scene, camera, sound, d })
     k.con.block = (a, b) => wardIn(w.against, a, b);
 
     k.ver.spare = true;
+    // (their bursts kept small, and no dust: with little help to aim, what is aimed at must be seen)
+    k.ver.soft = true; k.con.soft = true;
 
     k.ver.target = () => verTarget(w);
 
@@ -232,13 +234,15 @@ export function createDuelKit({ air, world, fx, fire, scene, camera, sound, d })
     const heaving = v === you ? Boolean(v.wants.struggle) : !v.remote && R() < d.skill() * dt * 7;
     if (heaving && !b.heaving && b.t < P.holds) {
       b.cut = (b.cut ?? 0) + P.heave;
-      if (b.cut <= P.holds - P.least) { b.t += P.heave; c.jerk(0.6); chainShake = Math.max(chainShake, v === you ? 0.12 : 0.05); heard('chain', { p: v.chest, kind: 'haul' }); if (v === you && d.net()) send({ k: 'ct', t: Math.round(b.t * 100) / 100 }); }
+      if (b.cut <= P.holds - P.least) { b.t += P.heave; b.jolt = 1; c.jerk(0.6); chainShake = Math.max(chainShake, v === you ? 0.12 : 0.05); heard('chain', { p: v.chest, kind: 'haul' }); if (v === you && d.net()) send({ k: 'ct', t: Math.round(b.t * 100) / 100 }); }
     }
-    b.heaving = heaving;
+    b.heaving = heaving; b.jolt = Math.max(0, (b.jolt ?? 0) - dt * 7);
     if (!b.bit && b.t >= P.bites) { b.bit = true; blow(v, P.bite, b.by, 'chains'); }
     b.jerk -= dt; if (b.jerk <= 0) { b.jerk = 0.45; c.jerk(1); heard('chain', { p: v.chest, kind: 'haul' }); }
     const first = P.holds - P.gives, each = P.gives / 5;
-    for (let j = b.gone; j < 6; j++) c.strain(ORDER[j], clamp((b.t - (first + j * each - 0.3)) / 0.3, 0, 1));
+    // (they redden as he gives, and as he heaves against them)
+    const worn = clamp((b.cut ?? 0) / (P.holds - P.least), 0, 1);
+    for (let j = b.gone; j < 6; j++) c.strain(ORDER[j], Math.max(0.75 * worn + 0.25 * (b.jolt ?? 0), clamp((b.t - (first + j * each - 0.3)) / 0.3, 0, 1)));
     while (b.gone < 6 && b.t >= first + b.gone * each) { c.snap(ORDER[b.gone++]); heard('chain', { p: v.chest, kind: b.gone === 6 ? 'free' : 'snap' }); }
     if (b.gone >= 6) { v.bound = null; return; }
     if (v.dead || game.phase !== 'fight') unbind(v, true);
@@ -264,7 +268,16 @@ export function createDuelKit({ air, world, fx, fire, scene, camera, sound, d })
       o.quaternion.slerp(q2.setFromUnitVectors(pv2.copy(ch.position).normalize(), pv), w); ch.quaternion.slerp(q2.setFromEuler(e1.set(bend, 0, 0)), w); };
     limb('LeftArm', 'LeftForeArm', b.ports[0], on(0), 0.25 * wr); limb('RightArm', 'RightForeArm', b.ports[1], on(1), 0.25 * (1 - wr));
     for (const [i, n, ch] of [[2, 'LeftUpLeg', 'LeftLeg'], [3, 'RightUpLeg', 'RightLeg']]) { const o = B[n]; if (!o) continue; o.getWorldPosition(pv3); pv3.y -= 2 * SCALE; pv3.lerp(b.ports[i], 0.5); limb(n, ch, pv3, on(i) * 0.85, 0.3 + 0.25 * Math.sin(t * 8 + i)); }
+    // (a heave: wrenched against them, all at once)
+    const jo = b.jolt ?? 0;
+    if (jo > 0.01) { B.Spine?.rotateY(0.35 * jo * (b.cut * 37 % 2 < 1 ? 1 : -1)); B.Spine2?.rotateX(0.25 * jo); B.LeftArm?.rotateZ(-0.3 * jo); B.RightArm?.rotateZ(0.3 * jo); }
     const k = Math.min(1, c.held / 3); B.Spine1?.rotateX(-0.22 * k); B.Spine2?.rotateX(-0.2 * k); B.Spine?.rotateY(0.22 * k * Math.sin(t * 7.3)); B.Head?.rotateX(-0.4 * k + 0.1 * k * Math.sin(t * 15));
+  }
+  /** Held, how a struggle against them stands: { k: how much of what can be heaved off has been (0 to 1), left: how
+   *  much of the hold is left (1 to 0), jolt: a heave just made (1, fading) }, or null: not held. */
+  function struggleOf(v) {
+    const b = v.bound, P = K.chains; if (!b) return null;
+    return { k: clamp((b.cut ?? 0) / (P.holds - P.least), 0, 1), left: clamp(1 - b.t / P.holds, 0, 1), jolt: b.jolt ?? 0 };
   }
   /** How far up he has been hauled, held (m), or null: he is not held. */
   function liftOf(v) {
@@ -340,6 +353,8 @@ export function createDuelKit({ air, world, fx, fire, scene, camera, sound, d })
   function shot(w, a, b, s) {
     const v = w.against;
     if (s?.hit || v.dead || v.remote || nearBody(a, b, v) > K.con.near) return;
+    // (whoever is out of the caster's sight behind a stone is not found by a shot that strays round it)
+    if (covered(w.chest, v.chest)) return;
     if (s) s.hit = true;
     // (a volley takes no more than `most`: what has been taken is forgotten once a few seconds pass without a shot)
     const now = performance.now();
@@ -492,7 +507,7 @@ export function createDuelKit({ air, world, fx, fire, scene, camera, sound, d })
   you.kit.con.wrote = (c, x, y) => send({ k: 'zw', x: Math.round(x * 1000) / 1000, y: Math.round(y * 1000) / 1000 });
 
   return {
-    you: you.kit, foe: foe.kit, slowOf, cut, volley, told, pose, liftOf,
+    you: you.kit, foe: foe.kit, slowOf, cut, volley, told, pose, liftOf, struggleOf,
     /** What this page's own wizard says of the four with how he is (duel.js `say`): the line of his Cleave as it is drawn. */
     said() {
       const o = {};
