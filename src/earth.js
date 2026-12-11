@@ -90,7 +90,7 @@ export function createEarth({ scene, world, ruin, fx, camera, heard, dragons = f
   scene.add(mesh);
   aS.array.fill(-99); aS.needsUpdate = true;
 
-  const hooks = { rival: null, block: null, impact: null, wrote: null, loosed: null, dropped: null };
+  const hooks = { rival: null, block: null, impact: null, landed: null, wrote: null, loosed: null, dropped: null };
   const circles = [], pillars = [];
   let phase = 'idle', clock = 0, slot = 0, shake = 0, wait = 0;
   const mark = V(), tmp = V(), tmp2 = V();
@@ -225,6 +225,7 @@ export function createEarth({ scene, world, ruin, fx, camera, heard, dragons = f
     shake = Math.max(shake, 0.9 * Math.max(0.3, 1 - p.distanceTo(camera.position) / 50));
     // (only what is built is broken where it strikes; and its own pieces, roused by that, are kept standing)
     if (ruin?.touches(p, 1.2, true)) { ruin.blast(p, 2.2, 1.6); keepAll(); }
+    hooks.landed?.(p);
     const r = hooks.rival;
     if (r?.present && p.distanceTo(tmp.set(r.feet.x, r.feet.y + 1.1, r.feet.z)) < NEAR + 1 && !hooks.block?.(V().copy(p).addScaledVector(P.v, -3), p)) { tmp2.copy(P.v).multiplyScalar(22); tmp2.y = Math.max(tmp2.y, 8); r.knock(tmp2); r.warded?.(8); hooks.impact?.(p.clone()); }
     for (let k = 0; k < 40; k++) fx.spawn({ kind: 1, x: p.x, y: p.y, z: p.z, vx: P.v.x * 6 + rnd(7), vy: 2 + rnd(6), vz: P.v.z * 6 + rnd(7), life: 0.4 + 0.4 * Math.random(), size: [0.08, 0.02], colour: [1, 0.75, 0.4], grav: -9, drag: 1 });
@@ -249,6 +250,8 @@ export function createEarth({ scene, world, ruin, fx, camera, heard, dragons = f
     set block(fn) { hooks.block = fn; },
     /** Told where a pillar's blow lands on whom it went after: fn(p). */
     set impact(fn) { hooks.impact = fn; },
+    /** Told where every blow lands, whoever it went after or no one: fn(p). */
+    set landed(fn) { hooks.landed = fn; },
     /** Two players: told of each circle written (fn(where)), of their loosing (fn()), of their loss (fn()). */
     set wrote(fn) { hooks.wrote = fn; }, set loosed(fn) { hooks.loosed = fn; }, set dropped(fn) { hooks.dropped = fn; },
     /** A circle written at p, by one who has no look to write with (the rival). */

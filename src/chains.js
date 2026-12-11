@@ -62,7 +62,9 @@ const UP = new THREE.Vector3(0, 1, 0), ZED = new THREE.Vector3(0, 0, 1);
 const smooth = (x) => { const t = Math.min(1, Math.max(0, x)); return t * t * (3 - 2 * t); };
 const outBack = (x) => { const t = Math.min(1, Math.max(0, x)) - 1; return 1 + 2.2 * t * t * t + 1.2 * t * t; };
 
-export function createChains({ scene, fx = null }) {
+/** `size`: how big its links are, as a part of how they are made for Erebus (a man in them wants smaller). */
+export function createChains({ scene, fx = null, size = 1 }) {
+  const LINK = LL * size;
   const group = new THREE.Group(); group.name = 'chains'; group.visible = false; scene.add(group);
   const U = { uGlow: { value: 1 } };
 
@@ -147,7 +149,7 @@ export function createChains({ scene, fx = null }) {
     snap(i) {
       const c = C[i]; if (c.ph === 'off' || c.ph === 'back' || c.ph === 'shut') return;
       if (c.ph === 'open') { c.ph = 'shut'; c.t = 0; return; }
-      if (c.held) { lay(c); const end = c.ph === 'fly' ? c.span * smooth(c.t / T.flies) : c.len; c.cut = Math.min(c.cut * c.span, end); for (let s = c.cut; s <= end; s += LL) sparks(point(c, s, p0), 2, 3.2); sparks(point(c, c.cut, p0), 16, 7); } else c.cut = 0;
+      if (c.held) { lay(c); const end = c.ph === 'fly' ? c.span * smooth(c.t / T.flies) : c.len; c.cut = Math.min(c.cut * c.span, end); for (let s = c.cut; s <= end; s += LINK) sparks(point(c, s, p0), 2, 3.2); sparks(point(c, c.cut, p0), 16, 7); } else c.cut = 0;
       c.ph = 'back'; c.t = 0;
     },
     /** A haul on all of them: a wave down each, and they whiten. */
@@ -176,15 +178,15 @@ export function createChains({ scene, fx = null }) {
         if (c.ph !== 'off') m.scale.setScalar(Math.max(0.001, c.big * open * (1 + 0.05 * c.flash)));
         // (its links, counted back from its head so that they run out of the seal with it)
         for (let k = 0; k < PER; k++) {
-          const s = end - LL * (k + 0.5);
+          const s = end - LINK * (k + 0.5);
           if (end < 0 || s < from) { links.setMatrixAt(base + k, NONE); continue; }
-          frame(c, s, k & 1, 1, links, base + k); fa[(base + k) * 2] = c.flash; fa[(base + k) * 2 + 1] = c.heat * (0.6 + 0.4 * Math.sin(now * 30 + k));
+          frame(c, s, k & 1, size, links, base + k); fa[(base + k) * 2] = c.flash; fa[(base + k) * 2 + 1] = c.heat * (0.6 + 0.4 * Math.sin(now * 30 + k));
         }
-        if (barb && end > 0.2) { frame(c, end, 0, barbSize, barbs, c.i); ba[c.i * 2] = 0.2; ba[c.i * 2 + 1] = c.heat; } else barbs.setMatrixAt(c.i, NONE);
+        if (barb && end > 0.2) { frame(c, end, 0, barbSize * size, barbs, c.i); ba[c.i * 2] = 0.2; ba[c.i * 2 + 1] = c.heat; } else barbs.setMatrixAt(c.i, NONE);
         // (its light, along what of it is in the open air)
         { const reach = Math.max(0, Math.min(end, c.span)), on = reach > 0.3 ? 1 : 0;
           for (let j = 0; j < SEG; j++) { const s = reach * j / (SEG - 1), v = (c.i * SEG + j) * 2; point(c, s, p0);
-            side.subVectors(camera.position, p0); X.crossVectors(c.dir, side).normalize().multiplyScalar(0.34);
+            side.subVectors(camera.position, p0); X.crossVectors(c.dir, side).normalize().multiplyScalar(0.34 * size);
             gp[v * 3] = p0.x - X.x; gp[v * 3 + 1] = p0.y - X.y; gp[v * 3 + 2] = p0.z - X.z; gp[v * 3 + 3] = p0.x + X.x; gp[v * 3 + 4] = p0.y + X.y; gp[v * 3 + 5] = p0.z + X.z;
             gk[v] = gk[v + 1] = on * (1 + 1.5 * c.flash) * (j === 0 || j === SEG - 1 ? 0 : 1); } }
       }

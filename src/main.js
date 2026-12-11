@@ -62,6 +62,7 @@ import { createStarHole } from './titan-hole.js';
 import { createTitanDev } from './titan-dev.js';
 import { createWard } from './ward.js';
 import { createEarth } from './earth.js';
+import { createBind } from './bind.js';
 import { createConstellation } from './constellation.js';
 import { createVermilion } from './vermilion.js';
 import { createNet } from './net.js';
@@ -383,7 +384,8 @@ if (q.has('versus') && cleave) cleave.fight = { least: 0.5, pace: 2.5 };
 const foeCleave = q.has('versus') && cleave ? createCleave({ air, world, ruin, fx, scene, camera, heard: (what, o) => sound?.cue(what, o) }) : null;
 // (a fight's ward, drawn in the air: ward.js)
 // (a fight's Earth, pmar's: circles written on the ground, a pillar of rock out of each that goes after the rival)
-const earth = (q.has('versus') || q.has('boss')) && staff && !duelling ? createEarth({ scene, world, ruin, fx, camera, heard: (what, o) => sound?.cue(what, o), dragons: q.has('boss') && !q.has('pillars'), size: q.get('boss') === 'night' ? Math.min(1.5, Math.max(0.2, Number(q.get('dragons')) || 0.45)) : 1, lit: q.get('boss') === 'night' && !q.has('plain') }) : null;
+// (Earth: pillars in a fight with another wizard, dragons against a boss, and in the sandbox Erebus's dragons; `&dragons=N` on the link: how big, 1 as against Hyperion; `&plain`: Hyperion's kind)
+const earth = staff && !duelling ? createEarth({ scene, world, ruin, fx, camera, heard: (what, o) => sound?.cue(what, o), dragons: (q.has('boss') || !q.has('versus')) && !q.has('pillars'), size: q.has('boss') && q.get('boss') !== 'night' || q.has('versus') ? 1 : Math.min(1.5, Math.max(0.2, Number(q.get('dragons')) || 0.45)), lit: (q.get('boss') === 'night' || (!q.has('boss') && !q.has('versus'))) && !q.has('plain') }) : null;
 const ward = q.has('versus') && staff && !duelling ? createWard({ scene, camera, fx, heard: (what, o) => sound?.cue(what, o) }) : null;
 // (a fight's Constellation: constellation.js)
 const constellation = staff && !duelling ? createConstellation({ scene, camera, world, ruin, fx, heard: (what, o) => sound?.cue(what, o) }) : null;
@@ -408,6 +410,18 @@ if (drill && (constellation || vermilion)) {
     vermilion.impact = (p, onHim) => { if (onHim) drill.hit(1); };
   }
 }
+// The sandbox's Earth is aimed too: let go with the look on the wizard who rehearses, its dragons go after him; else they
+// go to where the look was last. One that lands on him or by him lays him flat.
+if (drill && earth) {
+  const look = new THREE.Vector3(), to = new THREE.Vector3(), feet = other.body.position; let onHim = false;
+  earth.rival = { get present() { return onHim; }, feet, knock() {}, warded() {} };
+  earth.loosed = () => { camera.getWorldDirection(look); to.copy(feet).setY(feet.y + 1.15).sub(camera.position); const t = to.dot(look); onHim = t > 0 && to.addScaledVector(look, -t).length() < 1.5; };
+  earth.impact = () => drill.hit(6);
+  earth.landed = (p) => { if (Math.hypot(p.x - feet.x, p.z - feet.z) < 4 && Math.abs(p.y - feet.y) < 6) drill.hit(6); };
+}
+// The sandbox's Chains take the wizard who rehearses (bind.js).
+const bind = drill && spells ? createBind({ scene, fx, camera, world, wizard: other, heard: (what, o) => sound?.cue(what, o) }) : null;
+if (bind) spells.chains = (look) => bind.take(look);
 if (spells) { spellsBar.set(spells.bar); book = createBook({ box: document.getElementById('book'), spells: SPELLS, bar: spells.bar, keys: KEYS, per: Number(q.get('leaf')) || undefined, runes: world.atlas?.image, tie: (slot, i) => spells.carry(slot, i), heard: (what) => sound?.cue('menu', { what: what === 'open' ? 'move' : what, set: bookSounds }) }); }
 spellsBar.select(spells?.selected ?? 0);
 // (?hand=nadir: that spell is in hand from the start, on the key of what was there. For trying one out; not for players.)
@@ -1120,7 +1134,9 @@ function tick(dt) {
   { const ph = smite?.phase, fist = ph === 'charge' || ph === 'throw' ? hands?.grip(smiteGrip) : null; if (fist) smite.who(walker.feet, smiteTip.copy(fist), fist, true); }
   // (the other wizard, under the Gaze: stopped where he stands, staggered by each beat, laid flat at the full weight)
   { const a = drill?.at, under = gaze && a && gaze.phase === 'open' && gaze.foot > 1 && Math.hypot(a.x - gaze.ground.x, a.z - gaze.ground.z) < gaze.foot;
-    if (!doom?.takes) drill?.update(dt * pace, eyeAt, under ? { beats: gaze.beats, full: gaze.strength > 0.98 } : null); }
+    if (doom?.takes && bind?.on) bind.clear();
+    bind?.update(dt * pace, dt);
+    if (!doom?.takes) drill?.update(dt * pace, eyeAt, under ? { beats: gaze.beats, full: gaze.strength > 0.98 } : null, bind?.holding ? bind : null); }
   ward?.update(dt * pace, dt);
   earth?.update(dt * pace, dt);
   // (in a fight's stop of time they fly on: every spell goes on as it does with time running)
@@ -1192,6 +1208,7 @@ function tick(dt) {
   versusNet?.update(dt);
   slashes?.update(dt * pace);
   if (!duel) other?.update(dt * pace, camera);
+  bind?.pose();
   time.before(dt);
   if (lateCues.length && time.phase === 'idle') for (const [what, o] of lateCues.splice(0)) sound?.cue(what, o);
   ruin?.update(dt * pace);
@@ -1325,7 +1342,7 @@ const head = new THREE.Vector3();
 const lab = window.lab = {
   bossTheme,
   titan, titanBody, titanSkin, titanMoves, audition, bossHud, titanFight, nightFight, titanDev, hop, get fought() { return fought; }, set fought(v) { fought = v; }, get wonIn() { return wonIn; }, get dropping() { return dropping; }, cleave,
-  grade, regrade, probes, get bare() { return bare; }, giant, gather, lodestar, zenith, nadir, doom, gaze, smite, gazeBeats, descent, dirge, chant, hymn, anthem, book, THREE, camera, input, post, renderer, scene, timings, world, walker, clock, air, fx, fire, flames, spells, ruin, blast, hole, twister, time, wizard: other, me, drill, duel, versus, versusNet, night, ward, constellation, earth, vermilion, net, set third(v) { third = Boolean(v); }, set heat(v) { heatAt = v; if (v != null) heat = v; }, get heat() { return heat; }, get third() { return third; }, way: world.way, heightAt: world.ground, ground: world.ground, counts: world.counts,
+  grade, regrade, probes, get bare() { return bare; }, giant, gather, lodestar, zenith, nadir, doom, gaze, smite, gazeBeats, descent, dirge, chant, hymn, anthem, book, THREE, camera, input, post, renderer, scene, timings, world, walker, clock, air, fx, fire, flames, spells, ruin, blast, hole, twister, time, wizard: other, me, drill, bind, duel, versus, versusNet, night, ward, constellation, earth, vermilion, net, set third(v) { third = Boolean(v); }, set heat(v) { heatAt = v; if (v != null) heat = v; }, get heat() { return heat; }, get third() { return third; }, way: world.way, heightAt: world.ground, ground: world.ground, counts: world.counts,
   player: walker,
   follow: { get yaw() { return walker.yaw; }, set yaw(v) { walker.yaw = v; }, get pitch() { return walker.pitch; }, set pitch(v) { walker.pitch = v; }, want: 0, distance: 0, pivot: new THREE.Vector3() },
   doll: { man: { bones: { Head: { getWorldPosition: (v) => v.copy(walker.feet).setY(walker.feet.y + 1.66) } } } },

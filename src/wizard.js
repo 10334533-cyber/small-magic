@@ -742,10 +742,17 @@ export function rehearse(wizard, world) {
      * `held`: he is under the Gaze ({ beats, full }), or null. Under it he cannot go anywhere or cast anything: he is
      * stopped where he stands, staggered by each beat, and goes down with the ground as it is driven in; at the
      * full weight he is laid flat, and lies there until a few seconds after it is lifted.
+     * `bound`: he is in the Chains ({ lift, yaw }), or null.
      */
-    update(dt, eye, held = null) {
+    update(dt, eye, held = null, bound = null) {
       clock += dt;
       while (recent.length && clock - recent[0] > WITHIN) recent.shift();
+      // (in the Chains, bind.js: he hangs where they have him, so high and turned so, and does nothing of his own)
+      if (bound) {
+        vel.set(0, 0, 0); vy = 0; y = 0; kick = 0; t = 0; did = false;
+        wizard.drive({ x: at.x, z: at.z, y: world.ground(at.x, at.z) + bound.lift, yaw: bound.yaw, vx: 0, vz: 0, grounded: bound.lift < 0.05, circle: 0, kick: 0, pour: false, power: 1, dead: false });
+        return;
+      }
       if (held || lain > 0) {
         if (held) { blows = 100 + held.beats; if (held.full) lain = 3; } else lain -= dt;
         vel.set(0, 0, 0); vy = 0; y = 0; kick = 0;
