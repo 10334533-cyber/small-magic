@@ -43,6 +43,7 @@ export const BOARD_CSS = `
   #bosses .side li.r3 .pos { background: radial-gradient(circle at 35% 30%, #ffe0c2, #d69a64 45%, #7c4a22); }
   #bosses .side li.r3 { margin-bottom: .8vh; }
   #bosses .side li.me .nm, #bosses .side li.me .val, #bosses .side li.me .pos { color: #ffd88a; opacity: 1; }
+  #bosses .side li.me.r1 .pos, #bosses .side li.me.r2 .pos, #bosses .side li.me.r3 .pos { color: #1a1206; }
   #bosses .side li.me { background: linear-gradient(90deg, rgba(255,200,110,0), rgba(255,200,110,.14) 20%, rgba(255,200,110,.14) 80%, rgba(255,200,110,0)); }
   #bosses .side li.gap { display: block; text-align: left; padding: 0 0 0 1.5vh; letter-spacing: .3em; opacity: .5; }
   #bosses .side .quiet { font-size: 1.8vh; opacity: .7; padding: 1vh 0; }
