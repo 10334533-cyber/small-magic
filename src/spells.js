@@ -136,6 +136,9 @@ export function createSpells({ world, air, fx, fire, staff, beam, ruin, blast, h
   // whether one is being poured, where it lands, how wide it has spread there, whether that is water. And `heard` is
   // told of what happens at an instant (a thing thrown, a thing landing, a tree shaken).
   let heard = null;
+  // (told of each spell cast, by its key, for the game's numbers: spell-use.js. A cast is a press of the button with
+  // the spell ready, that is not the next step of one already going: the Cleave's cut, Time let go, the Gaze shut)
+  let used = null, downWas = false;
   const cast = { key: 'fire', holding: false, charge: 0, pour: null, target: null, spread: 0, water: false };
   // (a light held up from outside the spells: { x, y, z, r, c, power }. The great shield's.)
   let glow = null;
@@ -207,7 +210,7 @@ export function createSpells({ world, air, fx, fire, staff, beam, ruin, blast, h
       onBar?.(bar);
       if (!bar.includes(selected)) select(i);
     },
-    get cast() { return cast; }, set hear(fn) { heard = fn; },
+    get cast() { return cast; }, set hear(fn) { heard = fn; }, set used(fn) { used = fn; },
     /** (`now`, for the Gaze: its mark is taken as already out, so that this press opens the eyes at once.) */
     press(now = false) { down = true; if (now && SPELLS[selected].key === 'gaze' && !stare) { spotting = true; armed = true; } }, release(paused = false) { down = false; if (paused) gripped = false; },
     /** Whether the Gaze's mark is out; and it is put away. */
@@ -293,6 +296,11 @@ export function createSpells({ world, air, fx, fire, staff, beam, ruin, blast, h
         cooldown = Math.max(shared, mine[spell.key] ?? 0);
       } else cooldown = Math.max(0, cooldown - dt);
       before = cooldown;
+      if (used && down && !downWas && cooldown <= 0 && !(cd[spell.key] > 0) && !(spell.key === 'vermilion' && (vermilion?.wait ?? 0) > 0)) {
+        const going = { cleave, time, domain, doom, nadir, constellation, ward, earth, gaze }[spell.key];
+        if (!(going?.phase && going.phase !== 'idle')) used(spell.key);
+      }
+      downWas = down;
       let power = 1, circle = 0, seal = 0, target = null;
       const altNow = alt;
       if (down && cooldown <= 0) hold += cdt;

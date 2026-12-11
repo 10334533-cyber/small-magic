@@ -287,6 +287,10 @@ export function createNightBoss({ renderer, scene, camera, world, air, fx, walke
   const felt = { stop: 0, jx: 0, jy: 0, jz: 0, low: 0, down: 0, claw: 9, n: 3, ang: 0 };
   // (his false death: where he is in it)
   const fd = { on: false, stage: '', t: 0, gone: false, from: new THREE.Vector3(), off: new THREE.Vector3(), d: new THREE.Vector3(), cyc: 0 }, frenzy = () => fd.stage === 'frenzy';
+  // (how far into him the fight has come, for the game's numbers: his three sizes; fallen, as if dead; and his last
+  // stand, up again in his frenzy)
+  const STAGES = ['', 'size_1', 'size_2', 'size_3', 'fallen', 'last_stand'];
+  let stageTop = 1;
   let shake = 0, zoom = 0, white = 0, dark = 0, inkN = 0, struck = 0, kick = 0, circle = 0, reach = false, weight = 0, pressed = 0, awayT = 0, nearT = 0, farT = 0, gatherT = 0, again = null, active = true, spentKind = '', turning = false;
   const fly = { dart: 2, t: 0, vx: 0, vz: 0, h: 2.4 };
   // (the beast in him: which recorded move of a beast his whole body is in, and how far into it [name, seconds]; none: he is driven as a wizard is)
@@ -3170,6 +3174,7 @@ vec3 faces = vec3(0.0); float gather = 0.0, hole = 0.0, less = uAur > 0.002 ? 0.
   }
 
   const api = {
+    get reached() { return STAGES[stageTop]; },
     rules: B, me, moon, ecl, fig, cutM, cor, shards, marks, flicks, waves, W, lets, ray, umbra, skyIs: sky, drawn: { skyMoon, skyGlow, fallMoon, fallGlow, orb, orbGlow, halo, lane, sweep, rayBeam },
     /** (for a check: his whole body held in one recorded move, [name, seconds], on the ground) */ set pose(v) { beast.dbg = v; }, /** (for a check: your Chains are cast at him, whatever you look at) */ bindNow() { return fetter(chest(V()).sub(camera.position).normalize()); }, get bound() { return fet; }, get flung() { return flung; }, get reaps() { return reaps; }, get rocksDown() { return rocksDown; }, get moves() { return other.names; },
     /** (for a check: where his head is; and his face held at one drawing, [which face, which expression]) */ get head() { const e = other.bones?.Head?.matrixWorld.elements; return e ? { x: e[12], y: e[13], z: e[14], fx: e[8], fy: e[9], fz: e[10] } : null; }, set face(v) { mask.force = v; }, get faceDbg() { const hb = other.bones?.Head, ht = other.bones?.HeadTop_End, e = hb.matrixWorld.elements, t = ht.matrixWorld.elements, f = (a) => a.map((v) => +v.toFixed(2)).join(' '), m = maskCard.matrixWorld.elements; return { X: f([e[0], e[1], e[2]]), Y: f([e[4], e[5], e[6]]), Z: f([e[8], e[9], e[10]]), top: f([t[12] - e[12], t[13] - e[13], t[14] - e[14]]), cR: f([m[0], m[1], m[2]]), cU: f([m[4], m[5], m[6]]), cF: f([m[8], m[9], m[10]]), cam: f(camera.position.toArray()), at: f([e[12], e[13], e[14]]) }; }, get face() { return [mask.row, mask.col]; },
@@ -3208,7 +3213,7 @@ vec3 faces = vec3(0.0); float gather = 0.0, hole = 0.0, less = uAur > 0.002 ? 0.
       fallMoon.visible = fallGlow.visible = false; lane.visible = fan.visible = false; sweep.visible = false; rayOut(); rake.clear(); trails?.clear(); worse.drops.length = 0; swept.t = -1; kept.length = 0; rod.on = false;
       Object.assign(W, { flick: 1.2, bolt: 2.4, wave: 3.4, reap: 5, moon: 5, collapse: 8, blink: 0, ray: 5, stars: 4, corona: 9 }); figOut(); cutOut(); coronaOut(); shardsOut(); scareOut();
       seen.hole = seen.ray = false; fe.k = 0; pl.rest = 0; fetters.clear(); fet.on = false; fet.k = 0; fet.w.fill(0); if (hole) hole.big = 1; Object.assign(felt, { stop: 0, jx: 0, jy: 0, jz: 0, low: 0, down: 0 });
-      Object.assign(fd, { on: false, stage: '', t: 0, gone: false, eyes: false, fill: 0 }); mask.hold = null; beast.tilt = 0; state = 'away'; t = 0; part = 1; size.k = 1; tempo = 1; ended = -1; met = false; fallen = false; lastKind = ''; chained = 0; great = B.great[0] * 0.6; awayT = 0.4; struck = 0; kick = 0; circle = 0; reach = false; again = null;
+      Object.assign(fd, { on: false, stage: '', t: 0, gone: false, eyes: false, fill: 0 }); stageTop = 1; mask.hold = null; beast.tilt = 0; state = 'away'; t = 0; part = 1; size.k = 1; tempo = 1; ended = -1; met = false; fallen = false; lastKind = ''; chained = 0; great = B.great[0] * 0.6; awayT = 0.4; struck = 0; kick = 0; circle = 0; reach = false; again = null;
       arr.on = false; arr.set = false; arr.eyes = 0; arr.giant = 0; arr.written = 1; shadow.mesh.visible = false;
       me.shown = false; me.x = home.x; me.z = home.z; me.lift = 26; sky.moonless = false; sky.hollow = 0; sky.grow = 1; for (const L of lets) { L.gone = false; L.out = 0; L.on = 0; L.g.visible = false; } last.on = false; ember.visible = false; umbra.on = 0; umbra.hurt = 0; umbra.away = 0; echo.kind = ''; echo.hot = 0; for (const c of umbra.parts) c.visible = false; for (const e of eyes) e.visible = false; sky.fire = 0; lit.floor = 0.2; told.t = 0;
     },
@@ -3219,6 +3224,7 @@ vec3 faces = vec3(0.0); float gather = 0.0, hole = 0.0, less = uAur > 0.002 ? 0.
     warm(n = 1, share = null) { warmN = n; warmShare = share; },
     update(dt, realDt = dt) {
       dt *= PACE; roarT = Math.max(0, roarT - realDt);
+      stageTop = Math.max(stageTop, fd.stage === 'frenzy' ? 5 : fd.on ? 4 : part);
       { const want = growOn ? B.grows[part - 1] : 1; if (arr.on && growOn) size.k = lerp(1, B.grows[2], arr.giant); else size.k += (want - size.k) * Math.min(1, realDt * B.grew); size.g = clamp((size.k - 1) / Math.max(0.01, B.grows[2] - 1), 0, 1); S = B.tall * size.k; other.body.scale.setScalar(S); }
       // (the scare: all of his stands still for it; unlooked at, it comes sooner)
       if (scare.t >= 0) { scareRuns(realDt); dt = 0; }

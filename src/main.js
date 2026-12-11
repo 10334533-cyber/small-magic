@@ -72,6 +72,7 @@ import { createMeButton } from './me-button.js';
 import { createStandings, timeOf } from './standings.js';
 import { emblem } from './badges.js';
 import { track, topOf, secs } from './events.js';
+import { createSpellUse } from './spell-use.js';
 import { createMusic, createHymn, createAnthem, createDirge, createChant, createGazeBeats, createBossTheme, createDescent, NIGHT } from './music.js';
 import { glyph, kindOf, padNow, KINDS } from './pads.js';
 import { createCleave } from './cleave.js';
@@ -267,7 +268,7 @@ function showFps(on) { fps.on = Boolean(on) && !capture; fps.from = 0; if (fps.e
 // the window is being looked at: a window behind another is slowed by the browser, and that is not the machine.
 const auto = { frames: [], slow: 0, left: 0, told: false };
 // (what it came to is said once a visit, for the game's numbers, as the looking ends)
-function autoFound() { if (auto.told || !grade.auto || grade.fixed) return; auto.told = true; track('quality_picked', { quality: grade.name, auto: true }); }
+function autoFound() { if (auto.told || !grade.auto || grade.fixed) return; auto.told = true; track('quality_picked', { quality: grade.name, quality_level: grade.name, auto: true }); }
 function autoGrade(ms) {
   if (!grade.auto || auto.left <= 0 || document.visibilityState !== 'visible' || !document.hasFocus()) return;
   auto.left--; auto.frames.push(ms);
@@ -651,6 +652,26 @@ const duel = duelling && me && other ? createDuel({ world, air, fx, scene, camer
 // Another player to fight, where the game is played on Patch (net.js); what the page does about it is said further down.
 let onNet = null;
 const net = duel ? createNet({ duel, onChange: (s) => onNet?.(s) }) : null;
+// Which spells are cast, for the game's numbers (spell-use.js: spells_used), in each mode but Hand casting (whose
+// hands_ended says it): seconds of play are counted while a game is begun, not paused, and in sight.
+const spellUse = createSpellUse({
+  mode: () => {
+    if (!begun || paused || menuUp || capture || document.visibilityState === 'hidden') return null;
+    if (duel) return net?.playing ? net.state.mode ?? 'friend' : 'practise';
+    if (q.has('hands') || !spells) return null;
+    return q.has('boss') ? 'boss' : q.has('versus') ? 'versus' : 'sandbox';
+  },
+});
+if (spells) spells.used = (k) => spellUse.cast(k);
+if (duel) duel.used = (k) => spellUse.cast(k);
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') spellUse.said('hidden'); });
+addEventListener('pagehide', () => spellUse.said('left'));
+/** A way in chosen on the title: said; and the first of the tab's, with how long after the page began (first_play). */
+function modeChosen(mode) {
+  track('mode_chosen', { mode });
+  try { if (sessionStorage.getItem('small-magic.played')) return; sessionStorage.setItem('small-magic.played', '1'); } catch { return; }
+  track('first_play', { seconds: secs(performance.now() / 1000), mode });
+}
 if (duel) { document.getElementById('spells').hidden = true; const h = document.getElementById('hint'); if (h) h.innerHTML = `WASD move &middot; Space jumps, again in the air &middot; Shift dashes, upward with Space<br>Left button throws fire, hold for more &middot; Right button wards &middot; F raises a wall &middot; Q or the wheel sets an explosion &middot; hold E for frost${dev ? ' &middot; T calms or stills the rival' : ''} &middot; V changes the view &middot; P pauses &middot; H hides this${dev ? '<br>5 6 7 8 9 0 change the rules' : ''}`; }
 
 // The one clock. Everything that moves is a function of it; `pace` is how fast it runs (1 as a rule).
@@ -736,7 +757,7 @@ function boutEnds(result, by = null) {
   if (!bout.on) return;
   bout.on = false;
   const pc = (v) => Math.round(100 * Math.min(1, Math.max(0, v)));
-  track('boss_ended', { boss: nightBoss ? 'night' : 'hyperion', level, practice: bossHud.practice, result, seconds: secs(fought), boss_life_left: pc(bossHud.boss / (nightBoss ? NIGHT_BOSS.health : BOSS.health)), your_life_left: pc(bossHud.you / 100), killed_by: result === 'fell' ? by ?? 'unknown' : null, top_spells: topOf(bout.by) });
+  track('boss_ended', { boss: nightBoss ? 'night' : 'hyperion', level, practice: bossHud.practice, result, seconds: secs(fought), boss_life_left: pc(bossHud.boss / (nightBoss ? NIGHT_BOSS.health : BOSS.health)), your_life_left: pc(bossHud.you / 100), killed_by: result === 'fell' ? by ?? 'unknown' : null, top_spells: topOf(bout.by), stage: (nightBoss ? nightFight : titanFight)?.reached ?? null });
 }
 if (bossHud) addEventListener('pagehide', () => boutEnds('left'));
 /** The boss's fight from its beginning: the meadow as it was, both whole, you where you began and he where he stood. */
@@ -915,6 +936,7 @@ function tick(dt) {
   input.airborne = !walker.grounded && Boolean(spells) && !duel && !versus;
   const inp = input.read(dt);
   hands?.update(dt);
+  spellUse.tick();
   if (hands) handsSaid('still');
   // (Hands: no spell is chosen but by what the hand does)
   // (cast by hand: the pad's trigger casts nothing, and the book of spells stays shut)
@@ -1548,7 +1570,7 @@ if (!capture) {
   // (the measure the player chose, for the game's numbers: said when it has stood a moment, for each press of
   // Quality steps it on, and one choice is often a few presses; or as the page goes, if it goes first)
   let pickedT = 0, pickedOwed = false;
-  const qualitySaid = () => { clearTimeout(pickedT); if (!pickedOwed) return; pickedOwed = false; track('quality_picked', { quality: SET.quality, auto: false }); };
+  const qualitySaid = () => { clearTimeout(pickedT); if (!pickedOwed) return; pickedOwed = false; track('quality_picked', { quality: SET.quality, quality_level: SET.quality, auto: false }); };
   const qualityPicked = () => { pickedOwed = true; clearTimeout(pickedT); pickedT = setTimeout(qualitySaid, 3000); };
   addEventListener('pagehide', qualitySaid);
   const settle = () => {
@@ -1687,6 +1709,7 @@ if (!capture) {
   const shut = () => { menu.hide(); document.body.classList.remove('blurred', 'menued'); deaf = false; input.hush = true; if (duel) { duel.deaf = false; duel.forget(); } told(); };
   // Out of a game, back to the title. (The sandbox is a different loading of the page: it is left by loading the other.)
   const leave = () => {
+    spellUse.said('left');
     if (!duel) { boutEnds('left'); handsSaid('left'); const u = new URL(location.href); for (const k of ['sandbox', 'boss', 'level', 'life', 'heat', 'far']) u.searchParams.delete(k); location.href = u.toString(); return; }
     if (net?.playing || warming) net.leave();
     warming = false; seekSay(null);
@@ -1702,7 +1725,7 @@ if (!capture) {
       if (act === 'resume') { dom.requestPointerLock?.()?.catch?.(() => {}); if (net?.playing) shut(); else setPaused(false); return; }
       if (act === 'again') { dom.requestPointerLock?.()?.catch?.(() => {}); setPaused(false); if (fell.going < 0) fell.going = 0; return; }
       if (act === 'leave') return leave();
-      if (['practise', 'friend', 'quick', 'sandbox'].includes(act)) track('mode_chosen', { mode: act });
+      if (['practise', 'friend', 'quick', 'sandbox'].includes(act)) modeChosen(act);
       if (act === 'practise') start(device === 'pad');
       // (another player is fought in the duel: the new fight in the meadow is not finished, and is not opened from here)
       else if (act === 'friend') { copied = null; net.friend(); }
@@ -1711,7 +1734,7 @@ if (!capture) {
       else if (act === 'copy') net.invite().then((r) => { copied = r; menu.draw(); });
       else if (act === 'fight') { location.search = '?sandbox&versus'; }
       else if (act === 'bosses') page('bosses');
-      else if (act === 'handmode') { track('mode_chosen', { mode: 'hands' }); location.search = '?sandbox&hands'; }
+      else if (act === 'handmode') { modeChosen('hands'); location.search = '?sandbox&hands'; }
       else if (act === 'sandbox') { const u = new URL(location.href); u.searchParams.set('sandbox', ''); location.href = u.toString().replace('sandbox=', 'sandbox'); }
       else if (act === 'pick') pickRules(l.rules);
       else if (act === 'sound') { SET.sound = !SET.sound; settle(); menu.draw(); }
@@ -1737,10 +1760,10 @@ if (!capture) {
   }) : null;
   lab.menu = menu;
   // (the bosses' page: it lies in the menu, and is one of its pages)
-  if (menu) bossSelect = createBossSelect({ root: lobby, bosses: BOSSES, levels: [['easy', 'Easy'], ['normal', 'Normal'], ['hard', 'Hard']], level, board: true, kept: (l, id = 'sun') => { try { return Number(localStorage.getItem((id === NIGHT_BOSS.id ? NIGHT_BOSS.kept : WON.kept) + (l === 'hard' ? '' : `.${l}`)) ?? NaN); } catch { return NaN; } }, fight: (b, l = level) => { try { localStorage.setItem(LEVEL_KEPT, l); } catch { /* nowhere to keep it */ } track('mode_chosen', { mode: 'boss' }); location.search = `?sandbox&boss${b.id === NIGHT_BOSS.id ? '=night' : ''}&level=${l}`; }, back: () => page('main'), hear: (what) => sound?.cue('menu', { set: SET.menu, what: what === 'choose' ? 'start' : what === 'no' ? 'back' : what }) });
+  if (menu) bossSelect = createBossSelect({ root: lobby, bosses: BOSSES, levels: [['easy', 'Easy'], ['normal', 'Normal'], ['hard', 'Hard']], level, board: true, kept: (l, id = 'sun') => { try { return Number(localStorage.getItem((id === NIGHT_BOSS.id ? NIGHT_BOSS.kept : WON.kept) + (l === 'hard' ? '' : `.${l}`)) ?? NaN); } catch { return NaN; } }, fight: (b, l = level) => { try { localStorage.setItem(LEVEL_KEPT, l); } catch { /* nowhere to keep it */ } modeChosen('boss'); location.search = `?sandbox&boss${b.id === NIGHT_BOSS.id ? '=night' : ''}&level=${l}`; }, back: () => page('main'), hear: (what) => sound?.cue('menu', { set: SET.menu, what: what === 'choose' ? 'start' : what === 'no' ? 'back' : what }) });
   lab.bossSelect = bossSelect;
   // (this release keeps no duels: the Stats page is the boss's times and badges alone)
-  if (menu) standings = createStandings({ root: lobby, duels: false, go: (what, l) => { if (what !== 'fight') return; try { localStorage.setItem(LEVEL_KEPT, l); } catch { /* nowhere to keep it */ } track('mode_chosen', { mode: 'boss' }); location.search = `?sandbox&boss&level=${l}`; }, boss: BOSS.name, others: [{ id: NIGHT_BOSS.id, name: NIGHT_BOSS.name }], levels: [['easy', 'Easy'], ['normal', 'Normal'], ['hard', 'Hard']], level, back: () => page('main'), hear: (what) => sound?.cue('menu', { set: SET.menu, what: what === 'choose' ? 'start' : what }) });
+  if (menu) standings = createStandings({ root: lobby, duels: false, go: (what, l) => { if (what !== 'fight') return; try { localStorage.setItem(LEVEL_KEPT, l); } catch { /* nowhere to keep it */ } modeChosen('boss'); location.search = `?sandbox&boss&level=${l}`; }, boss: BOSS.name, others: [{ id: NIGHT_BOSS.id, name: NIGHT_BOSS.name }], levels: [['easy', 'Easy'], ['normal', 'Normal'], ['hard', 'Hard']], level, back: () => page('main'), hear: (what) => sound?.cue('menu', { set: SET.menu, what: what === 'choose' ? 'start' : what }) });
   // (you, at the top right of the title, in place of a Stats line in its list: your profile, a click away)
   if (menu) {
     const me = createMeButton({ root: lobby, open: () => page('stats') });
@@ -1890,6 +1913,13 @@ if (!capture) {
 }
 lab.reset = resetMeadow; lab.askReset = askReset; lab.fightAgain = fightAgain;
 lab.ready = true;
+// (for the game's numbers: the page is ready to use, so long after it began to load; whether it is the tab's first, and on a touch screen)
+{
+  let first = true;
+  try { first = !sessionStorage.getItem('small-magic.ready'); sessionStorage.setItem('small-magic.ready', '1'); } catch { /* not kept */ }
+  const page = duelling ? 'title' : q.has('boss') ? 'boss' : q.has('hands') ? 'hands' : q.has('versus') ? 'versus' : 'sandbox';
+  if (!capture) track('game_ready', { seconds: secs(performance.now() / 1000), mode: page, quality: grade.name, quality_level: grade.name, first, touch: matchMedia('(pointer: coarse)').matches });
+}
 if (q.has('hands') && !handsFirst) handCasting(true);
 // for the measuring tools
 window.__block = { ready: true, timings, set() {} };
