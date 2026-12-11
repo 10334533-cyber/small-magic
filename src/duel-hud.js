@@ -120,6 +120,12 @@ const CSS = `
   #duel .round small { display: block; margin-top: calc(var(--u) * 3); font-size: calc(var(--u) * 10.5); letter-spacing: .26em; text-transform: uppercase; opacity: .85; }
   #duel .round em { display: block; margin-top: calc(var(--u) * 5); margin-left: -100%; margin-right: -100%; font-style: normal; font-size: calc(var(--u) * 12.5); letter-spacing: .2em; text-transform: uppercase; color: #fff3cf; white-space: nowrap; }
   /* (a match's end: the fight is put out of focus and darkened behind who won, so it reads as the game's own page) */
+  /* where the rival is: a mark over him, seen through anything; at the edge of the view, pointing, when he is out of it */
+  #duel .rival { position: absolute; left: 0; top: 0; width: calc(var(--u) * 30); height: calc(var(--u) * 30); margin: calc(var(--u) * -15) 0 0 calc(var(--u) * -15); opacity: 0; transition: opacity .25s; will-change: transform; }
+  #duel .rival.on { opacity: 1; }
+  #duel .rival svg { display: block; width: 100%; height: 100%; overflow: visible; filter: drop-shadow(0 0 calc(var(--u) * 4) rgba(255,92,200,.75)) drop-shadow(0 calc(var(--u) * 1) calc(var(--u) * 2) rgba(6,4,16,.8)); }
+  #duel .rival path { fill: #ff5cc8; stroke: #2a0a22; stroke-width: 1.6; stroke-linejoin: round; }
+  #duel .rival.edge path { fill: #ff8ad8; }
   #duel .ended { position: absolute; inset: 0; opacity: 0; transition: opacity .7s ease; background: radial-gradient(ellipse at 50% 36%, rgba(10,7,22,.66), rgba(10,7,22,.92) 76%); -webkit-backdrop-filter: blur(7px) saturate(.75); backdrop-filter: blur(7px) saturate(.75); }
   #duel .ended.on { opacity: 1; }
   /* (and across it, behind who won, a band cut on a slant with a thin pale edge: warm for a win, dark red for a loss) */
@@ -128,7 +134,7 @@ const CSS = `
     border-top: 1px solid rgba(246,236,214,.5); border-bottom: 1px solid rgba(246,236,214,.5); clip-path: inset(0 100% 0 0); transition: clip-path .75s cubic-bezier(.2,.7,.2,1) .1s; }
   #duel .ended.lose::before { --band: 150,28,40; }
   #duel .ended.on::before { clip-path: inset(0 0 0 0); }
-  #duel .ended.on ~ .aim, #duel .ended.on ~ .dashes, #duel .ended.on ~ .hand, #duel .ended.on ~ .wash { opacity: 0; }
+  #duel .ended.on ~ .aim, #duel .ended.on ~ .dashes, #duel .ended.on ~ .rival, #duel .ended.on ~ .hand, #duel .ended.on ~ .wash { opacity: 0; }
   /* what is said over the fight: cut in gold, with a dark edge, a little depth under it and a glow, so that it stands
      off the meadow and off the dark at a match's end */
   #duel .said { position: absolute; top: 27%; left: 0; right: 0; transform: none; white-space: normal; text-align: center; font-size: clamp(28px, 5.4vh, 64px); line-height: 1.1; letter-spacing: .2em; text-transform: uppercase; color: transparent; opacity: 0; transition: opacity .25s;
@@ -273,6 +279,7 @@ export function createDuelHud({ rules, camera, spells: LIST = SPELLS, state = nu
   ${lifeOf('you', 'You')}${lifeOf('foe', 'Rival')}
   <div class="round"><svg viewBox="0 0 80 80"><defs><linearGradient id="duel-gold" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff8dc"/><stop offset=".3" stop-color="#f3d58c"/><stop offset=".62" stop-color="#c99a45"/><stop offset="1" stop-color="#7d5a22"/></linearGradient></defs><circle cx="40" cy="40" r="35" fill="rgba(17,12,34,.86)"/><circle cx="40" cy="40" r="35" fill="none" stroke="url(#duel-gold)" stroke-width="2.6"/><circle cx="40" cy="40" r="30" fill="none" stroke="#fff3cf" stroke-width=".9" opacity=".75"/>${[0, 90, 180, 270].map((a) => `<path transform="rotate(${a} 40 40)" d="M40 1 l4 4 l-4 4 l-4 -4 Z" fill="url(#duel-gold)" stroke="#130d26" stroke-width=".7"/>`).join('')}</svg><b></b><small>Round</small><em></em></div>
   <div class="ended"></div>
+  <div class="rival"><svg viewBox="0 0 24 24"><path d="M3 5 L12 19 L21 5 L12 9 Z"/></svg></div>
   <div class="said"></div>
   <div class="rated"><small>Rating</small><b></b><em></em></div>
   <div class="rated ranked"><small>Ranked</small><b></b><em></em></div>
@@ -296,6 +303,30 @@ export function createDuelHud({ rules, camera, spells: LIST = SPELLS, state = nu
   // (in hand: the colour it is shown in round the middle of the view, stronger than its medallion's)
   const HAND_INK = { cleave: '#ffcf5a', con: '#b083ff' };
   const hand = { el: q('.hand'), wash: q('.wash'), img: q('.hand .med img'), rim: q('.hand .rim'), k: null, draw: false };
+  // Where the rival is: over his head while he is in view, a little way above it and seen through whatever is between;
+  // out of view (to a side, or behind), held at the edge of the view on the way to him, pointing at him
+  const rival = { el: q('.rival'), on: false, edge: false, head: new THREE.Vector3(), at: new THREE.Vector3(), t: 0 };
+  function drawRival(dt, foe, game) {
+    const on = !foe.dead && (game.phase === 'ready' || game.phase === 'fight');
+    if (on !== rival.on) { rival.on = on; rival.el.classList.toggle('on', on); }
+    if (!on) return;
+    rival.t += dt;
+    const W = innerWidth, H = innerHeight, m = Math.min(W, H) * 0.06;
+    rival.head.set(foe.feet.x, foe.feet.y + 2.3, foe.feet.z);
+    const v = rival.at.copy(rival.head).project(camera), behind = v.z > 1;
+    let x = (v.x * 0.5 + 0.5) * W, y = (-v.y * 0.5 + 0.5) * H;
+    const edge = behind || x < m || x > W - m || y < m || y > H - m;
+    let turn = 0;
+    if (edge) {
+      // (the way to him from the middle of the view; behind, it is the other way round)
+      let dx = x - W / 2, dy = y - H / 2;
+      if (behind) { dx = -dx; dy = -dy; if (Math.abs(dy) < 1 && Math.abs(dx) < 1) dy = H; }
+      const k = Math.min((W / 2 - m) / Math.max(1e-3, Math.abs(dx)), (H / 2 - m) / Math.max(1e-3, Math.abs(dy)));
+      x = W / 2 + dx * k; y = H / 2 + dy * k; turn = Math.atan2(dy, dx) - Math.PI / 2;
+    } else y -= 4 * Math.sin(rival.t * 4) + 6;
+    if (edge !== rival.edge) { rival.edge = edge; rival.el.classList.toggle('edge', edge); }
+    rival.el.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) rotate(${turn.toFixed(3)}rad)`;
+  }
   const spells = LIST.map((s) => { const near = q(`.soon [data-k="${s.k}"]`); return { ...s, near, under: null, over: null, nums: [near.querySelector('b')], total: 0, was: 0, back: 9, lift: 0, said: '', shown: false, on: false }; });
   const BACK = 0.34, WORTH = 1.5;
   // The row of sockets, for the spells there are now: put together from the painted strip a socket's middle to the
@@ -534,6 +565,7 @@ export function createDuelHud({ rules, camera, spells: LIST = SPELLS, state = nu
     /** A word over a place: what happened there that took nothing (a ward stopping it). */
     word,
     update(dt, { you, foe, game, mind, biting }) {
+      drawRival(dt, foe, game);
       life('you', you.hp, game.won.you, dt); life('foe', foe.hp, game.won.foe, dt);
       el.name.textContent = game.rival ?? (mind.asleep ? 'Rival · still (T)' : mind.calm ? 'Rival · calm (T)' : 'Rival');
       el.round.textContent = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII'][game.round - 1] ?? game.round;
