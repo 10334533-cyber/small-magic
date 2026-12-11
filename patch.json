@@ -1,7 +1,7 @@
 {
 	"project": "blendi/small-magic",
-	"version": "2.10.20",
-	"channel": "public",
+	"version": "2.10.20-crowns.1",
+	"channel": "private",
 	"files": "dist",
 	"recipe": {
 		"permissions": [
