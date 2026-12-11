@@ -68,7 +68,7 @@ import { createBossSelect } from './boss-select.js';
 import { timeOf as bossTime } from './boss-board.js';
 import { createMeButton } from './me-button.js';
 import { createStandings, timeOf } from './standings.js';
-import { emblem } from './badges.js';
+import { emblem, PLACES, placesOf } from './badges.js';
 import { track, topOf, secs } from './events.js';
 import { createMusic, createHymn, createAnthem, createDirge, createChant, createGazeBeats, createBossTheme, createDescent } from './music.js';
 import { glyph, kindOf, padNow, KINDS } from './pads.js';
@@ -689,7 +689,7 @@ function keepTime(l, t) {
       const day = await p.leaderboard(`boss-${l}-day`, { limit: 100 }).catch(() => null), me = await p.getPlayer().catch(() => null);
       const ahead = (day?.entries ?? []).filter((e) => e.player?.id !== me?.id && e.value < v).length;
       if (wonIn < 0 || Math.round(wonIn * 10) / 10 !== v) return;
-      wonSay = `${timeOf(v)}<small>${best >= v ? 'New best' : `Best ${timeOf(best)}`} &middot; #${ahead + 1} today</small>${ahead === 0 ? `<span class="crown">${emblem('dayCrown')}<span>Hold it till day's end to claim the crown</span></span>` : ''}`;
+      wonSay = `${timeOf(v)}<small>${best >= v ? 'New best' : `Best ${timeOf(best)}`} &middot; #${ahead + 1} today</small>${ahead < 3 ? `<span class="crown">${emblem('dayCrown', { place: ahead + 1 })}<span>Today's ${PLACES[ahead + 1][0].toLowerCase()} crown is yours</span></span>` : ''}`;
     })
     .catch(() => { /* a guest, or Patch away: what the device keeps is said */ });
 }
@@ -1691,7 +1691,7 @@ if (!capture) {
   if (menu) standings = createStandings({ root: lobby, duels: false, go: (what, l) => { if (what !== 'fight') return; try { localStorage.setItem(LEVEL_KEPT, l); } catch { /* nowhere to keep it */ } track('mode_chosen', { mode: 'boss' }); location.search = `?sandbox&boss&level=${l}`; }, boss: BOSS.name, levels: [['easy', 'Easy'], ['normal', 'Normal'], ['hard', 'Hard']], level, back: () => page('main'), hear: (what) => sound?.cue('menu', { set: SET.menu, what: what === 'choose' ? 'start' : what }) });
   // (you, at the top right of the title, in place of a Stats line in its list: your profile, a click away)
   if (menu) {
-    const me = createMeButton({ root: lobby, open: () => page('stats') });
+    const me = createMeButton({ root: lobby, open: () => page('stats'), held: () => placesOf(['easy', 'normal', 'hard']) });
     const show = menu.show.bind(menu), hide = menu.hide.bind(menu);
     menu.show = (to) => { show(to); me.shown = to === 'main' && !begun; };
     menu.hide = () => { hide(); me.shown = false; };

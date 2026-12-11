@@ -1,10 +1,12 @@
 // Badges: what the Stats page lights, and the moment one is won. Patch keeps stats, not badges, so the game decides
 // them here, from what Patch keeps:
 //   ranks, spells and milestones   from your stats (patch.stats): a rating past a line, so many hits with a spell;
-//   crowns                         from a first place: on today's, this week's or the all-time board of the quickest
-//                                  wins over the boss as you take it (`firstsOf`), or on a board that has closed (each
-//                                  of the last seven days', last week's, and last week's of wins).
-// A closed board never changes, so each is read once and its first kept on this device. What you have won is kept on
+//   crowns                         from a place on the podium (first, second or third, a gold, silver or bronze crown):
+//                                  on today's, this week's or the all-time board of the quickest wins over the boss as
+//                                  you take it (`placesOf`), or on a board that has closed (each of the last seven
+//                                  days', last week's, and last week's of wins). A crown keeps the best place it has
+//                                  had, and is won again, brighter, when you climb; one you stand on now is "held".
+// A closed board never changes, so each is read once and its podium kept on this device. What you have won is kept on
 // this device too, with the day it was first seen: a badge stays lit (a rating can fall back under a rank's line), and
 // is shown being won once. The first time badges are counted on a device they are kept without being shown, and
 // that is done as the game loads (`prime`), so whatever is won in play after that is shown, Stats opened or not.
@@ -22,8 +24,12 @@ export const EMBLEMS = {
   duelCrown: { line: `${CROWN} M-11 -11L-6.6 -6.6 M11 -11L6.6 -6.6`, fill: dot(-11.4, -11.4, 1.2) + dot(11.4, -11.4, 1.2) },
   staves: { line: 'M-8.6 8.6L8.6 -8.6 M8.6 8.6L-8.6 -8.6 M-10.4 6.8L-6.8 10.4 M10.4 6.8L6.8 10.4', fill: dot(9.6, -9.6, 1.7) + dot(-9.6, -9.6, 1.7) },
 };
-/** An emblem as a little drawing of its own (a crown beside a name, under a time). */
-export const emblem = (k, { cls = '', width = 1.3, label = '' } = {}) => `<svg class="${cls}" viewBox="-14 -14 28 28" ${label ? `role="img" aria-label="${label}"` : 'aria-hidden="true"'}><path d="${EMBLEMS[k].line}" fill="none" stroke="#f4dca6" stroke-width="${width}" stroke-linejoin="round" stroke-linecap="round"/><path d="${EMBLEMS[k].fill}" fill="#f4dca6"/></svg>`;
+/** The podium's places: [name, the crown's colour], first to third (as the boards' seals are struck). */
+export const PLACES = { 1: ['Gold', '#f4dca6'], 2: ['Silver', '#e4e9ef'], 3: ['Bronze', '#e2a874'] };
+/** A place as it is said: 1st, 2nd, 3rd. */
+export const nth = (p) => `${p}${['th', 'st', 'nd', 'rd'][p] ?? 'th'}`;
+/** An emblem as a little drawing of its own (a crown beside a name, under a time), in a place's colour. */
+export const emblem = (k, { cls = '', width = 1.3, label = '', place = 1 } = {}) => { const c = PLACES[place]?.[1] ?? PLACES[1][1]; return `<svg class="${cls}" viewBox="-14 -14 28 28" ${label ? `role="img" aria-label="${label}"` : 'aria-hidden="true"'}><path d="${EMBLEMS[k].line}" fill="none" stroke="${c}" stroke-width="${width}" stroke-linejoin="round" stroke-linecap="round"/><path d="${EMBLEMS[k].fill}" fill="${c}"/></svg>`; };
 
 /** The ranks a rating reaches, as the rounds are written: [from, numeral, name]. */
 export const RANKS = [[-Infinity, 'I', 'Apprentice'], [1000, 'II', 'Adept'], [1150, 'III', 'Magus'], [1300, 'IV', 'Archmage']];
@@ -44,7 +50,7 @@ const DAY = 864e5, LOOK = 7;
 
 /**
  * The badges, by section. Each says how it is won: `stat` and `need` (a stat reaching a number), `have(values)` for
- * anything else, or `crown` (a first place on the day's, the week's or the all-time board). `art` is a spell's medallion, else the plain one with
+ * anything else, or `crown` (a place on the podium of the day's, the week's or the all-time board). `art` is a spell's medallion, else the plain one with
  * `num` or `emblem`.
  */
 /** Whether the duels' badges are offered: off where a release keeps no duels (only the boss's times). */
@@ -53,10 +59,10 @@ export const withoutDuels = () => { duels = false; };
 
 export function badgesOf(boss) {
   if (!duels) return [
-    { name: 'Crowns', note: 'first on a board', badges: [
-      { key: 'day-crown', name: 'Daily Crown', rule: `First over ${boss} on a day's board.`, emblem: 'dayCrown', crown: 'day' },
-      { key: 'week-crown', name: 'Weekly Crown', rule: `First over ${boss} on a week's board.`, emblem: 'weekCrown', crown: 'week' },
-      { key: 'all-crown', name: 'All-time Crown', rule: `First over ${boss} of all time.`, emblem: 'allCrown', crown: 'all' },
+    { name: 'Crowns', note: 'gold, silver or bronze', badges: [
+      { key: 'day-crown', name: 'Daily Crown', rule: `Top three over ${boss} on a day's board.`, emblem: 'dayCrown', crown: 'day' },
+      { key: 'week-crown', name: 'Weekly Crown', rule: `Top three over ${boss} on a week's board.`, emblem: 'weekCrown', crown: 'week' },
+      { key: 'all-crown', name: 'All-time Crown', rule: `Top three over ${boss} of all time.`, emblem: 'allCrown', crown: 'all' },
     ] },
     { name: boss, note: 'firsts', badges: [
       { key: 'sunchaser', name: 'Sunchaser', rule: `Beat ${boss} on Easy.`, num: 'I', have: (v) => v['boss-easy'] != null },
@@ -65,10 +71,10 @@ export function badgesOf(boss) {
     ] },
   ];
   return [
-    { name: 'Crowns', note: 'first on a board', badges: [
-      { key: 'day-crown', name: 'Daily Crown', rule: `First over ${boss} on a day's board.`, emblem: 'dayCrown', crown: 'day' },
-      { key: 'week-crown', name: 'Weekly Crown', rule: `First over ${boss} on a week's board.`, emblem: 'weekCrown', crown: 'week' },
-      { key: 'all-crown', name: 'All-time Crown', rule: `First over ${boss} of all time.`, emblem: 'allCrown', crown: 'all' },
+    { name: 'Crowns', note: 'gold, silver or bronze', badges: [
+      { key: 'day-crown', name: 'Daily Crown', rule: `Top three over ${boss} on a day's board.`, emblem: 'dayCrown', crown: 'day' },
+      { key: 'week-crown', name: 'Weekly Crown', rule: `Top three over ${boss} on a week's board.`, emblem: 'weekCrown', crown: 'week' },
+      { key: 'all-crown', name: 'All-time Crown', rule: `Top three over ${boss} of all time.`, emblem: 'allCrown', crown: 'all' },
       { key: 'duel-crown', name: 'Duel Crown', rule: 'Most duels won in a week.', emblem: 'duelCrown', crown: 'duel' },
     ] },
     { name: 'Ranks', note: 'the highest your rating has reached', badges: [
@@ -90,7 +96,7 @@ export function badgesOf(boss) {
 }
 
 /** A medallion: the spell's, or the plain one with its numeral or emblem. */
-export const medal = (b, cls = '') => `<span class="smm${cls ? ` ${cls}` : ''}"><img src="ui/${b.art ?? 'medal'}.webp" alt="">${b.emblem ? emblem(b.emblem) : ''}${b.num ? `<span class="num">${b.num}</span>` : ''}</span>`;
+export const medal = (b, cls = '') => `<span class="smm${b.place > 1 ? ` p${b.place}` : ''}${cls ? ` ${cls}` : ''}"><img src="ui/${b.art ?? 'medal'}.webp" alt="">${b.emblem ? emblem(b.emblem, { place: b.place }) : ''}${b.num ? `<span class="num">${b.num}</span>` : ''}</span>`;
 /** How a medallion sits, wherever it is drawn: its width is the element's, a numeral's size is `--num`. */
 export const MEDAL_CSS = `
   .smm { position: relative; display: inline-block; flex: none; aspect-ratio: 1; }
@@ -98,50 +104,62 @@ export const MEDAL_CSS = `
   .smm svg { position: absolute; left: 22%; top: 23.6%; width: 56%; height: 56%; overflow: visible; filter: drop-shadow(0 0 .5vh rgba(255,200,110,.55)); }
   .smm .num { position: absolute; left: 22%; top: 23.6%; width: 56%; height: 56%; display: flex; align-items: center; justify-content: center; font-size: var(--num, 2vh); font-weight: 700; letter-spacing: .04em; color: #f1d9a4; text-shadow: 0 0 1vh rgba(255,200,110,.45); }
   .smm.dim { opacity: .5; filter: grayscale(.85) brightness(.7); }
+  /* (a crown from second place is struck in silver, from third in bronze) */
+  .smm.p2 img { filter: grayscale(1) brightness(1.22) contrast(1.06) drop-shadow(0 .3vh .8vh rgba(6,4,16,.8)); }
+  .smm.p3 img { filter: sepia(.55) saturate(1.6) hue-rotate(-16deg) brightness(.84) drop-shadow(0 .3vh .8vh rgba(6,4,16,.8)); }
+  .smm.p2 svg { filter: drop-shadow(0 0 .5vh rgba(220,232,245,.55)); }
+  .smm.p3 svg { filter: drop-shadow(0 0 .5vh rgba(226,150,90,.55)); }
 `;
 
 // Kept on this device.
 const read = (k, or) => { try { return JSON.parse(localStorage.getItem(k) ?? 'null') ?? or; } catch { return or; } };
 const keep = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* nowhere to keep it */ } };
-const CROWNS_AT = 'small-magic.crowns', WON_AT = (id) => `small-magic.badges.${id}`, UNSEEN_AT = (id) => `small-magic.unseen.${id}`;
+const PODIUMS_AT = 'small-magic.podiums', PLACE_AT = (id) => `small-magic.places.${id}`, WON_AT = (id) => `small-magic.badges.${id}`, UNSEEN_AT = (id) => `small-magic.unseen.${id}`;
 
 /**
- * Who was first on the boards that have closed: `{ days: { '2026-12-05': { easy: id, ... } }, week: { easy, ..., duel } }`
- * for the last seven days and last week. Read from Patch once each, as a guest (one copy for everyone), and kept.
+ * Who stood on the podium of the boards that have closed, first to third: `{ days: { '2026-12-05': { easy: [id, id, id],
+ * ... } }, week: { easy, ..., duel } }` for the last seven days and last week. Read from Patch once each, as a guest (one
+ * copy for everyone), and kept.
  */
 export async function crownsOf(levels, now = Date.now()) {
   const p = window.patch;
-  const kept = read(CROWNS_AT, {}), days = Array.from({ length: LOOK }, (_, i) => dayAt(now - (i + 1) * DAY)), week = weekAt(now - LOOK * DAY);
-  const first = (key, period) => p.leaderboard(key, { period, limit: 1 }).then((b) => b?.entries?.[0]?.player?.id ?? null);
+  const kept = read(PODIUMS_AT, {}), days = Array.from({ length: LOOK }, (_, i) => dayAt(now - (i + 1) * DAY)), week = weekAt(now - LOOK * DAY);
+  const podium = (key, period) => p.leaderboard(key, { period, limit: 3 }).then((b) => (b?.entries ?? []).slice(0, 3).map((e) => e.player?.id ?? null));
   const want = [...days.map((d) => [d, levels.map((l) => [l, `boss-${l}-day`])]), [week, [...levels.map((l) => [l, `boss-${l}-week`]), ['duel', 'wins-week']]]];
   await Promise.all(want.filter(([period]) => !kept[period]).map(async ([period, keys]) => {
-    try { kept[period] = Object.fromEntries(await Promise.all(keys.map(async ([k, key]) => [k, await first(key, period)]))); } catch { /* read again next time */ }
+    try { kept[period] = Object.fromEntries(await Promise.all(keys.map(async ([k, key]) => [k, await podium(key, period)]))); } catch { /* read again next time */ }
   }));
   const held = Object.fromEntries([...days, week].filter((k) => kept[k]).map((k) => [k, kept[k]]));
-  keep(CROWNS_AT, held);
+  keep(PODIUMS_AT, held);
   return { days: Object.fromEntries(days.filter((d) => held[d]).map((d) => [d, held[d]])), week: held[week] ?? null };
 }
 /**
- * Where you are first right now, at any level: `{ day, week, all }` for today's, this week's and the all-time boards of
- * the quickest wins over the boss. A crown is yours the moment you take one, kept as a badge if you lose it after.
+ * Where you stand on the podium right now: `{ day, week, all }`, each your best place on today's, this week's or the
+ * all-time board of the quickest wins over the boss, at any level, as `{ place, level }` (or null, off every podium).
+ * A crown is yours the moment you take its place, kept as a badge if you lose it after; while you stand there, it is held.
  */
-export async function firstsOf(levels) {
+export async function placesOf(levels) {
   const p = window.patch, at = { day: '-day', week: '-week', all: '' };
-  const first = (key) => p.leaderboard(key, { around: 'me', limit: 1 }).then((b) => b?.me?.rank === 1, () => false);
-  const got = await Promise.all(Object.entries(at).map(async ([k, end]) => [k, (await Promise.all(levels.map((l) => first(`boss-${l}${end}`)))).some(Boolean)]));
+  const rank = (key) => p.leaderboard(key, { around: 'me', limit: 1 }).then((b) => b?.me?.rank ?? null, () => null);
+  const got = await Promise.all(Object.entries(at).map(async ([k, end]) => {
+    const ranks = await Promise.all(levels.map((l) => rank(`boss-${l}${end}`)));
+    const on = ranks.map((place, i) => ({ place, level: levels[i] })).filter((x) => x.place >= 1 && x.place <= 3).sort((x, y) => x.place - y.place);
+    return [k, on[0] ?? null];
+  }));
   return Object.fromEntries(got);
 }
 /** How many daily crowns each player won in the last seven days, by id. */
 export function crownCounts(crowns) {
   const by = new Map();
-  for (const day of Object.values(crowns?.days ?? {})) for (const id of new Set(Object.values(day))) if (id) by.set(id, (by.get(id) ?? 0) + 1);
+  for (const day of Object.values(crowns?.days ?? {})) for (const id of new Set(Object.values(day).map((ids) => ids?.[0]))) if (id) by.set(id, (by.get(id) ?? 0) + 1);
   return by;
 }
 
 /** Badges won but not yet shown being won (the page was left first), as `standingOf` gives them. */
 function unseenOf(boss, id) {
   const won = read(WON_AT(id), {}), keys = read(UNSEEN_AT(id), []);
-  return badgesOf(boss).flatMap((s) => s.badges).filter((b) => keys.includes(b.key) && won[b.key]).map((b) => ({ ...b, won: won[b.key], owner: id }));
+  const places = read(PLACE_AT(id), {});
+  return badgesOf(boss).flatMap((s) => s.badges).filter((b) => keys.includes(b.key) && won[b.key]).map((b) => ({ ...b, won: won[b.key], place: b.crown ? places[b.key] ?? 1 : undefined, owner: id }));
 }
 
 /**
@@ -153,48 +171,61 @@ export async function prime(boss, levels) {
   if (!player?.id) return;
   // (and on a device that has, count them again: a crown taken on another device, or while away, is shown here)
   const counted = read(WON_AT(player.id), null) !== null;
-  const [values, crowns, firsts] = await Promise.all([p.stats().catch(() => null), crownsOf(levels).catch(() => null), firstsOf(levels).catch(() => null)]);
+  const [values, crowns, places] = await Promise.all([p.stats().catch(() => null), crownsOf(levels).catch(() => null), placesOf(levels).catch(() => null)]);
   if (!values) { if (counted) showWon(unseenOf(boss, player.id), { wait: 1.5 }); return; }
-  const standing = standingOf({ boss, player, values, crowns, firsts });
+  const standing = standingOf({ boss, player, values, crowns, places });
   if (counted) showWon(standing.fresh, { wait: 1.5 });
 }
 
 /**
  * Your badges as they stand: each of `badgesOf` with `won` (the day, or false), `have`/`need` for how far along, and
- * `count` for crowns. `fresh`: those won since badges were last counted on this device, and any won before that have
- * not been shown yet (they stay unseen until their moment has been shown).
+ * for crowns `count`, `place` (the best had: 1 gold, 2 silver, 3 bronze) and `held` (`{ place, level }` while you stand
+ * on that podium now). `held`: those, as a list. `fresh`: those won (or won brighter) since badges were last counted on
+ * this device, and any won before that have not been shown yet (they stay unseen until their moment has been shown).
  */
-export function standingOf({ boss, player, values = {}, crowns = null, firsts = null, now = Date.now() }) {
+export function standingOf({ boss, player, values = {}, crowns = null, places = null, now = Date.now() }) {
   // (the day a badge was won is the player's own, not UTC's)
-  const at = WON_AT(player.id), first = read(at, null) === null, won = read(at, {}), today = new Date(now).toLocaleDateString('en-CA'), fresh = [];
-  const counts = {
-    // (closed days you were first on, and today if you are first on it now)
-    day: Object.values(crowns?.days ?? {}).filter((d) => Object.values(d).includes(player.id)).length + (firsts?.day ? 1 : 0),
-    week: Object.entries(crowns?.week ?? {}).some(([k, id]) => k !== 'duel' && id === player.id) || firsts?.week ? 1 : 0,
-    all: firsts?.all ? 1 : 0,
-    duel: crowns?.week?.duel === player.id ? 1 : 0,
-  };
+  const at = WON_AT(player.id), first = read(at, null) === null, won = read(at, {}), had = read(PLACE_AT(player.id), {}), today = new Date(now).toLocaleDateString('en-CA'), fresh = [];
+  const placeIn = (ids) => { const i = Array.isArray(ids) ? ids.indexOf(player.id) : -1; return i >= 0 ? i + 1 : Infinity; };
+  const best = (...ps) => Math.min(Infinity, ...ps.filter((x) => x != null));
+  const held = { day: places?.day ?? null, week: places?.week ?? null, all: places?.all ?? null, duel: null };
+  // (each closed day's best place, and last week's, of the levels' podiums)
+  const days = Object.values(crowns?.days ?? {}).map((d) => best(...Object.values(d).map(placeIn))).filter((x) => x <= 3);
+  const week = best(...Object.entries(crowns?.week ?? {}).filter(([k]) => k !== 'duel').map(([, ids]) => placeIn(ids)));
+  const reached = { day: best(...days, held.day?.place), week: best(week, held.week?.place), all: best(held.all?.place), duel: crowns?.week?.duel?.[0] === player.id ? 1 : Infinity };
+  // (closed days you were on the podium, and today if you are on it now)
+  const counts = { day: days.length + (held.day ? 1 : 0), week: reached.week <= 3 ? 1 : 0, all: reached.all <= 3 ? 1 : 0, duel: reached.duel <= 3 ? 1 : 0 };
   const sections = badgesOf(boss).map((s) => ({
     ...s,
     badges: s.badges.map((b) => {
-      const have = b.stat ? values[b.stat] ?? 0 : 0, count = b.crown ? counts[b.crown] : 0;
-      const met = b.crown ? count > 0 : b.have ? b.have(values) : have >= b.need;
+      const have = b.stat ? values[b.stat] ?? 0 : 0, count = b.crown ? counts[b.crown] : 0, place = b.crown ? reached[b.crown] : Infinity;
+      const met = b.crown ? place <= 3 : b.have ? b.have(values) : have >= b.need;
       if (met && !won[b.key]) { won[b.key] = today; if (!first) fresh.push(b.key); }
-      return { ...b, won: won[b.key] ?? false, have, count };
+      // (a crown won brighter, climbing from bronze to silver or gold, is won again; one kept before places were is gold)
+      if (met && b.crown) {
+        const was = had[b.key] ?? (won[b.key] && won[b.key] !== today ? 1 : null);
+        if (was == null || place < was) { if (was != null) { won[b.key] = today; if (!first) fresh.push(b.key); } had[b.key] = place; } else had[b.key] = was;
+      }
+      return { ...b, won: won[b.key] ?? false, have, count, place: b.crown && won[b.key] ? had[b.key] ?? 1 : undefined, held: b.crown ? held[b.crown] : null };
     }),
   }));
-  keep(at, won);
+  keep(at, won); keep(PLACE_AT(player.id), had);
   const unseen = [...new Set([...read(UNSEEN_AT(player.id), []), ...fresh])].filter((k) => won[k]);
   keep(UNSEEN_AT(player.id), unseen);
   const all = sections.flatMap((s) => s.badges);
-  return { sections, earned: all.filter((b) => b.won).sort((a, b) => (a.won < b.won ? 1 : -1)), total: all.length, fresh: all.filter((b) => unseen.includes(b.key)).map((b) => ({ ...b, owner: player.id })) };
+  return {
+    sections, total: all.length,
+    earned: all.filter((b) => b.won).sort((a, b) => (a.won < b.won ? 1 : -1)),
+    held: all.filter((b) => b.held).map((b) => ({ key: b.key, crown: b.crown, emblem: b.emblem, ...b.held })),
+    fresh: all.filter((b) => unseen.includes(b.key)).map((b) => ({ ...b, owner: player.id })),
+  };
 }
 /** How far along a badge is, 0 to 1: a rank from the rank before it. */
 export const shareOf = (b) => (b.need ? Math.max(0, Math.min(1, ((b.have ?? 0) - (b.from ?? 0)) / (b.need - (b.from ?? 0)))) : 0);
 /** What a badge still wants, written under its slider. */
 export const progressOf = (b) => (b.need ? `${n(Math.min(b.have, b.need))} / ${n(b.need)}` : 'Not yet');
 /** What is written under a won badge: the day, and for crowns how many this week. */
-export const wonOf = (b) => (b.crown === 'day' && b.count > 1 ? `×${b.count} this week` : dayOf(b.won));
+export const wonOf = (b) => `${b.place ? `${PLACES[b.place][0]} · ` : ''}${b.crown === 'day' && b.count > 1 ? `×${b.count} this week` : dayOf(b.won)}`;
 
 // A badge won: its medallion lights over whatever is on screen, its name and why come up under it, then NEW, and it
 // goes. Several won at once come up together, side by side. It takes no input, so play goes on under it. A badge
@@ -242,7 +273,7 @@ function next() {
   const b = now[0], one = now.length === 1;
   if (!one) el.className = 'many';
   el.innerHTML = `<style>${WON_CSS}</style><div class="veil"></div><div class="glow"></div>${one
-    ? `${medal(b)}<div class="name">${b.name}</div><div class="why">${b.rule.replace(/\.$/, '')} &middot; ${dayOf(b.won)}</div>`
+    ? `${medal(b)}<div class="name">${b.place ? `${PLACES[b.place][0]} ` : ''}${b.name}</div><div class="why">${b.rule.replace(/\.$/, '')} &middot; ${dayOf(b.won)}</div>`
     : `<div class="row">${now.map((x) => `<figure>${medal(x)}<figcaption>${x.name}</figcaption></figure>`).join('')}</div><div class="name">${WORDS[now.length]} badges</div>`}<div class="fresh"><em>New on your stats</em></div>`;
   document.body.appendChild(el);
   // (a click, Space or Enter skips it, once it has been up a moment, so a click from the fight still going does not;
