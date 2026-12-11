@@ -36,17 +36,8 @@ function lookOf(p) {
   return [4, { crate: '#b98a52', barrel: '#75502f', door: '#5f4128', shutter: '#3f6f60', floor: '#9c774a', cladding: '#8a6844' }[r] ?? '#8a6844'];
 }
 
-export async function createRuin({ air, meadow, scene, fx, say, turn, slowCard = 1, share0 = 2, rung0 = 0, still = false }) {
-  const device = await deviceFor(navigator.gpu);
-  // (`still`, in a duel: where there is no WebGPU, the arena's stones stand all the same, drawn and in the way as they
-  // are for everyone, and only do not move, so that the map is the same for both players. Elsewhere, and for a
-  // village, there is nothing: the spells that break things need the physics.)
-  if (!device && !(still && ARENA)) return null;
-  return build({ air, meadow, scene, fx, say, turn, slowCard, share0, rung0, device });
-}
-
-/** The graphics device the physics runs on, or null where there is none. */
-async function deviceFor(gpu) {
+export async function createRuin({ air, meadow, scene, fx, say, turn, slowCard = 1, share0 = 2, rung0 = 0 }) {
+  const gpu = navigator.gpu;
   if (!gpu) return null;
   const adapter = await gpu.requestAdapter({ powerPreference: 'high-performance' }).catch(() => null);
   if (!adapter) return null;
@@ -59,36 +50,31 @@ async function deviceFor(gpu) {
   // (with the card's own clock, where it has one that can be read: it times the physics' steps, below)
   const device = (adapter.features.has('timestamp-query') ? await adapter.requestDevice({ requiredLimits, requiredFeatures: ['timestamp-query'] }).catch(() => null) : null)
     ?? await adapter.requestDevice({ requiredLimits }).catch(() => null);
-  return device ?? null;
-}
+  if (!device) return null;
 
-async function build({ air, meadow, scene, fx, say, turn, slowCard, share0, rung0, device }) {
-  const still = !device;
   // the physics' measures: x as the meadow's, y the meadow's z the other way about, z up; the same origin
   const ox = 0, oy = 0, oz = 0, toPhys = (p) => [p.x, -p.z, p.y];
-  // (still: without its trees, which the meadow goes on drawing and moving by itself)
-  const { builder: built, floors } = plan((x, z) => meadow.ground(x, z), still ? [] : meadow.trees, still ? [] : meadow.parts);
+  const { builder: built, floors } = plan((x, z) => meadow.ground(x, z), meadow.trees, meadow.parts);
   for (const f of floors) meadow.pave(f);
   const TILES = 2304, MAX = Math.ceil((built.pieces.length + 64 + TILES) / 256) * 256;
-  // (still: no physics; the pieces are only drawn, and stand where they were built)
-  const world = still ? null : await World.create({ device, maxBodies: MAX, gravity: [0, 0, -GRAVITY], iterations: ITERATIONS, dt: DT });
-  if (world) world.maxSubsteps = 2;
+  const world = await World.create({ device, maxBodies: MAX, gravity: [0, 0, -GRAVITY], iterations: ITERATIONS, dt: DT });
+  world.maxSubsteps = 2;
   // (room for a collapse's contacts up front: grown in doublings while everything comes down, each is a hitch)
-  const solver = world?.solver;
-  if (solver) solver.allocateContacts(Math.max(solver.contactCapacity, MAX * 40), Math.max(solver.pairCapacity, MAX * 12), Math.max(solver.manifoldCapacity, MAX * 8));
+  const solver = world.solver;
+  solver.allocateContacts(Math.max(solver.contactCapacity, MAX * 40), Math.max(solver.pairCapacity, MAX * 12), Math.max(solver.manifoldCapacity, MAX * 8));
 
-  const s = still ? { pieces: built.pieces, bodies: [] } : Structure.build(world, built, { strength: 0.6, density: 1, friction: 1 });
+  const s = Structure.build(world, built, { strength: 0.6, density: 1, friction: 1 });
   // they are put up with welds that cannot break, left to stand, and then each weld is given its strength from what it carries
   // (the card's clock is read once now, while the walls are raised: the first reading of a session builds what turns
   // its ticks into time, and that was a long frame the first time the physics woke in play)
-  if (device?.features.has('timestamp-query')) solver.profileNextStep(() => {});
-  for (let guard = 0; !still && !s.settle(6) && guard < 1200; guard++) { if (guard % 6 === 0) say?.('Raising the walls'); await sleep(1); }
+  if (device.features.has('timestamp-query')) solver.profileNextStep(() => {});
+  for (let guard = 0; !s.settle(6) && guard < 1200; guard++) { if (guard % 6 === 0) say?.('Raising the walls'); await sleep(1); }
   // (every weld that has broken, in the order they went: the spell of time makes them again, last first)
   const breaks = s.order;
   // (welds seen broken within two seconds of the meadow being put back, between pieces that are held fast: made again, in `update`)
   const remend = [];
   let putBackAt = -1e9, remended = 0;
-  world?.onBreak((joint) => {
+  world.onBreak((joint) => {
     const i = s.markBroken(joint);
     if (i >= 0 && performance.now() - putBackAt < 2000 && heldFast(s.welds[i].a) && heldFast(s.welds[i].b)) { remend.push(i); return; }
     // (a puff of dust where a joint in masonry lets go, now and then)
@@ -96,7 +82,7 @@ async function build({ air, meadow, scene, fx, say, turn, slowCard, share0, rung
     const w = s.welds[i], pc = s.pieces[w.a], p = s.position(w.a);
     if (pc.mat === 'stone' || pc.mat === 'brick' || pc.mat === 'plaster') fx.spawn({ kind: 2, x: p[0], y: p[2], z: -p[1], vx: fx.rnd(0.6), vy: 0.5 + Math.random(), vz: fx.rnd(0.6), life: 1.2 + Math.random(), size: [0.3, 1.3], colour: pc.mat === 'brick' ? [0.72, 0.56, 0.48] : [0.8, 0.76, 0.68], alpha: 0.3, drag: 0.8 });
   });
-  if (world) world.readbackEvery = 1;
+  world.readbackEvery = 1;
   const splinters = (x, y, z, n) => {
     if (!fx) return;
     for (let q = 0; q < n; q++) fx.spawn({ kind: 4, x: x + fx.rnd(0.5), y: y + fx.rnd(0.5), z: z + fx.rnd(0.5), vx: fx.rnd(6), vy: 1 + 5 * Math.random(), vz: fx.rnd(6), life: 1.2 + Math.random(), size: [0.05, 0.12], colour: Math.random() < 0.5 ? [0.85, 0.7, 0.46] : [0.4, 0.26, 0.16], grav: -7, drag: 0.6, rot: Math.random() * 6.283, spin: fx.rnd(14) });
@@ -338,70 +324,6 @@ async function build({ air, meadow, scene, fx, say, turn, slowCard, share0, rung
   const pos = new Float32Array(ids.length * 3), rot = new Float32Array(ids.length * 4);
   // (pieces a spell has taken: carried by hand, out of the physics, until it lets them go)
   const cap = new Array(ids.length).fill(null);
-  /** Keeps a walker at f out of the pieces that stand in the way (`partOf`: those that are a tree's, which do not). */
-  function blockIn(f, partOf) {
-    const r = 0.3;
-    // (`at`: where it is and how it is turned, if not as the piece itself is: a cut stone's other half, carried by
-    // a neighbour. `clip`: the cut, in its own frame: nothing stops them on the side of it that was cut away.)
-    const TURNED = turnedRoles, turned = (k, pc, f, r, at = null, clip = null) => {
-      const px = at ? at[0] : pos[k * 3], py = at ? at[1] : pos[k * 3 + 1], pz = at ? at[2] : pos[k * 3 + 2], reach = Math.hypot(pc.size[0], pc.size[1], pc.size[2]) / 2 + r + 0.1;
-      if (Math.abs(f.x - px) > reach || Math.abs(-f.z - py) > reach) return;
-      // (a village's: only where it was built. A fight's great stones: wherever they lie, as they lie.)
-      if (!ARENA && Math.abs(px - pc.pos[0]) + Math.abs(py - pc.pos[1]) + Math.abs(pz - pc.pos[2]) > 0.15) return;
-      const q = at ? at[3] : ARENA ? [rot[k * 4], rot[k * 4 + 1], rot[k * 4 + 2], rot[k * 4 + 3]] : pc.rot, hx = pc.size[0] / 2, hy = pc.size[1] / 2, hz = pc.size[2] / 2, round = pc.role.replace(/-(root|top|lump)$/, '') === 'shaft';
-      // (their body at three heights: each, in the piece's own frame; pushed out the nearest way, along the ground)
-      for (const up of [0.5, 1.0, 1.5]) {
-        TQ.set(q[0], q[1], q[2], q[3]); TL.set(f.x - px, -f.z - py, f.y + up - pz).applyQuaternion(TQ.invert());
-        if (clip && clip[0] * TL.x + clip[1] * TL.y + clip[2] * TL.z < clip[3] - r) continue;
-        let out = null, deep = 0;
-        if (round) { const d = Math.hypot(TL.y, TL.z); if (Math.abs(TL.x) < hx + r && d < hy + r && d > 1e-4) { const side = hy + r - d, end = hx + r - Math.abs(TL.x); if (side < end) { out = TW.set(0, TL.y / d, TL.z / d); deep = side; } else { out = TW.set(Math.sign(TL.x) || 1, 0, 0); deep = end; } } }
-        else if (Math.abs(TL.x) < hx + r && Math.abs(TL.y) < hy + r && Math.abs(TL.z) < hz + r) { const ex = hx + r - Math.abs(TL.x), ey = hy + r - Math.abs(TL.y), ez = hz + r - Math.abs(TL.z); if (ex <= ey && ex <= ez) { out = TW.set(Math.sign(TL.x) || 1, 0, 0); deep = ex; } else if (ey <= ez) { out = TW.set(0, Math.sign(TL.y) || 1, 0); deep = ey; } else { out = TW.set(0, 0, Math.sign(TL.z) || 1); deep = ez; } }
-        if (!out) continue;
-        TQ.set(q[0], q[1], q[2], q[3]); out.applyQuaternion(TQ);
-        // (the way out, laid along the ground: a face that leans is left the long way round, but never by more than a stride)
-        const flat = Math.hypot(out.x, out.y);
-        if (flat < 0.25) { const ax = f.x - px, ay = -f.z - py, al = Math.hypot(ax, ay) || 1; f.x += (ax / al) * Math.min(deep, 0.3); f.z -= (ay / al) * Math.min(deep, 0.3); }
-        else { const push = Math.min(deep / flat, 0.6); f.x += (out.x / flat) * push; f.z -= (out.y / flat) * push; }
-      }
-    };
-    const CA = mesh.geometry.attributes.aClip, clipOf = (g) => (CA.getX(g) ** 2 + CA.getY(g) ** 2 + CA.getZ(g) ** 2 > 0.5 ? [CA.getX(g), CA.getY(g), CA.getZ(g), CA.getW(g)] : null);
-    // (a cut stone's other half: where the piece that carries it has taken it)
-    if (ARENA) for (let i = 0; i < halves.length; i++) {
-      const h = halves[i], pc = s.pieces[ids[h.src]];
-      if (!pc.manual || !TURNED.has(pc.role.replace(/-(root|top|lump)$/, ''))) continue;
-      let at;
-      if (h.host < 0) at = [h.rp[0], h.rp[1], h.rp[2], h.rq];
-      else { const a = h.host * 3, b = h.host * 4; TQ.set(rot[b], rot[b + 1], rot[b + 2], rot[b + 3]); TL.set(h.rp[0], h.rp[1], h.rp[2]).applyQuaternion(TQ); const hq2 = new THREE.Quaternion(h.rq[0], h.rq[1], h.rq[2], h.rq[3]).premultiply(TQ); at = [TL.x + pos[a], TL.y + pos[a + 1], TL.z + pos[a + 2], [hq2.x, hq2.y, hq2.z, hq2.w]]; }
-      turned(h.src, pc, f, r, at, clipOf(ids.length + i));
-    }
-    for (let k = 0; k < ids.length; k++) {
-      const pc = s.pieces[ids[k]];
-      if (partOf[k]) continue;
-      // (a fight's stones are turned or round: each stops them as it lies, a drum as a drum)
-      if (pc.manual) { if ((still || s.bodies[ids[k]]) && TURNED.has(pc.role.replace(/-(root|top|lump)$/, ''))) turned(k, pc, f, r, null, clipOf(k)); continue; }
-      const hx = pc.size[0] / 2 + r, hy = pc.size[1] / 2 + r, dx = f.x - pos[k * 3], dy = -f.z - pos[k * 3 + 1];
-      if (Math.abs(dx) >= hx || Math.abs(dy) >= hy) continue;
-      if (Math.abs(pos[k * 3] - pc.pos[0]) + Math.abs(pos[k * 3 + 1] - pc.pos[1]) + Math.abs(pos[k * 3 + 2] - pc.pos[2]) > 0.15) continue;
-      const top = pos[k * 3 + 2] + pc.size[2] / 2;
-      if (top < f.y + 0.45 || top - pc.size[2] > f.y + 1.7) continue;
-      const px = hx - Math.abs(dx), py = hy - Math.abs(dy);
-      if (px < py) f.x += Math.sign(dx || 1) * px; else f.z -= Math.sign(dy || 1) * py;
-    }
-  }
-
-  // Still (no WebGPU): every piece where it was built, drawn once, and in the way; nothing breaks or moves.
-  if (still) {
-    ids.forEach((i, k) => { const pc = s.pieces[i]; pos.set(pc.pos, k * 3); rot.set(pc.rot, k * 4); mesh.setMatrixAt(k, m.compose(P.set(...pc.pos), Q.set(...pc.rot), S.set(...pc.size)).premultiply(base)); });
-    mesh.instanceMatrix.needsUpdate = true;
-    const none = new Int32Array(ids.length);
-    return {
-      still: true, mesh, count: ids.length, broken: 0, fallen: 0, asleep: true,
-      update() {}, reset() { return { mended: 0 }; },
-      block(f) { blockIn(f, none); },
-      /** For looking into it: as the physics' `peek`. */
-      peek(x, z, r) { const out = [], f = (v) => Math.round(v * 100) / 100; for (let k = 0; k < ids.length; k++) { const a = s.pieces[ids[k]].pos; if (s.pieces[ids[k]].role === 'ground' || Math.hypot(a[0] - x, a[1] + z) > r) continue; out.push({ role: s.pieces[ids[k]].role, was: [f(a[0]), f(a[2]), f(-a[1])], is: [f(a[0]), f(a[2]), f(-a[1])], w: f(rot[k * 4 + 3]) }); } return out; },
-    };
-  }
 
   // ================================================================================================================ the trees
   // A tree is not a thing of the physics. Its trunk stands in it, held fast, to be struck; but the tree is moved by rule, all of a piece: it falls about its foot and
@@ -1198,7 +1120,55 @@ async function build({ air, meadow, scene, fx, say, turn, slowCard, share0, rung
     /** How many trees no longer stand. */
     get treesDown() { return groves.filter((g) => g.state !== 'stand').length; },
     /** Whoever walks is kept out of what still stands where it was built (f: their feet, moved if need be). What has fallen, or is only set down, they walk through. */
-    block(f) { blockIn(f, partOfK); },
+    block(f) {
+      const r = 0.3;
+      // (`at`: where it is and how it is turned, if not as the piece itself is: a cut stone's other half, carried by
+      // a neighbour. `clip`: the cut, in its own frame: nothing stops them on the side of it that was cut away.)
+      const TURNED = turnedRoles, turned = (k, pc, f, r, at = null, clip = null) => {
+        const px = at ? at[0] : pos[k * 3], py = at ? at[1] : pos[k * 3 + 1], pz = at ? at[2] : pos[k * 3 + 2], reach = Math.hypot(pc.size[0], pc.size[1], pc.size[2]) / 2 + r + 0.1;
+        if (Math.abs(f.x - px) > reach || Math.abs(-f.z - py) > reach) return;
+        // (a village's: only where it was built. A fight's great stones: wherever they lie, as they lie.)
+        if (!ARENA && Math.abs(px - pc.pos[0]) + Math.abs(py - pc.pos[1]) + Math.abs(pz - pc.pos[2]) > 0.15) return;
+        const q = at ? at[3] : ARENA ? [rot[k * 4], rot[k * 4 + 1], rot[k * 4 + 2], rot[k * 4 + 3]] : pc.rot, hx = pc.size[0] / 2, hy = pc.size[1] / 2, hz = pc.size[2] / 2, round = pc.role.replace(/-(root|top|lump)$/, '') === 'shaft';
+        // (their body at three heights: each, in the piece's own frame; pushed out the nearest way, along the ground)
+        for (const up of [0.5, 1.0, 1.5]) {
+          TQ.set(q[0], q[1], q[2], q[3]); TL.set(f.x - px, -f.z - py, f.y + up - pz).applyQuaternion(TQ.invert());
+          if (clip && clip[0] * TL.x + clip[1] * TL.y + clip[2] * TL.z < clip[3] - r) continue;
+          let out = null, deep = 0;
+          if (round) { const d = Math.hypot(TL.y, TL.z); if (Math.abs(TL.x) < hx + r && d < hy + r && d > 1e-4) { const side = hy + r - d, end = hx + r - Math.abs(TL.x); if (side < end) { out = TW.set(0, TL.y / d, TL.z / d); deep = side; } else { out = TW.set(Math.sign(TL.x) || 1, 0, 0); deep = end; } } }
+          else if (Math.abs(TL.x) < hx + r && Math.abs(TL.y) < hy + r && Math.abs(TL.z) < hz + r) { const ex = hx + r - Math.abs(TL.x), ey = hy + r - Math.abs(TL.y), ez = hz + r - Math.abs(TL.z); if (ex <= ey && ex <= ez) { out = TW.set(Math.sign(TL.x) || 1, 0, 0); deep = ex; } else if (ey <= ez) { out = TW.set(0, Math.sign(TL.y) || 1, 0); deep = ey; } else { out = TW.set(0, 0, Math.sign(TL.z) || 1); deep = ez; } }
+          if (!out) continue;
+          TQ.set(q[0], q[1], q[2], q[3]); out.applyQuaternion(TQ);
+          // (the way out, laid along the ground: a face that leans is left the long way round, but never by more than a stride)
+          const flat = Math.hypot(out.x, out.y);
+          if (flat < 0.25) { const ax = f.x - px, ay = -f.z - py, al = Math.hypot(ax, ay) || 1; f.x += (ax / al) * Math.min(deep, 0.3); f.z -= (ay / al) * Math.min(deep, 0.3); }
+          else { const push = Math.min(deep / flat, 0.6); f.x += (out.x / flat) * push; f.z -= (out.y / flat) * push; }
+        }
+      };
+      const CA = mesh.geometry.attributes.aClip, clipOf = (g) => (CA.getX(g) ** 2 + CA.getY(g) ** 2 + CA.getZ(g) ** 2 > 0.5 ? [CA.getX(g), CA.getY(g), CA.getZ(g), CA.getW(g)] : null);
+      // (a cut stone's other half: where the piece that carries it has taken it)
+      if (ARENA) for (let i = 0; i < halves.length; i++) {
+        const h = halves[i], pc = s.pieces[ids[h.src]];
+        if (!pc.manual || !TURNED.has(pc.role.replace(/-(root|top|lump)$/, ''))) continue;
+        let at;
+        if (h.host < 0) at = [h.rp[0], h.rp[1], h.rp[2], h.rq];
+        else { const a = h.host * 3, b = h.host * 4; TQ.set(rot[b], rot[b + 1], rot[b + 2], rot[b + 3]); TL.set(h.rp[0], h.rp[1], h.rp[2]).applyQuaternion(TQ); const hq2 = new THREE.Quaternion(h.rq[0], h.rq[1], h.rq[2], h.rq[3]).premultiply(TQ); at = [TL.x + pos[a], TL.y + pos[a + 1], TL.z + pos[a + 2], [hq2.x, hq2.y, hq2.z, hq2.w]]; }
+        turned(h.src, pc, f, r, at, clipOf(ids.length + i));
+      }
+      for (let k = 0; k < ids.length; k++) {
+        const pc = s.pieces[ids[k]];
+        if (partOfK[k]) continue;
+        // (a fight's stones are turned or round: each stops them as it lies, a drum as a drum)
+        if (pc.manual) { if (s.bodies[ids[k]] && TURNED.has(pc.role.replace(/-(root|top|lump)$/, ''))) turned(k, pc, f, r, null, clipOf(k)); continue; }
+        const hx = pc.size[0] / 2 + r, hy = pc.size[1] / 2 + r, dx = f.x - pos[k * 3], dy = -f.z - pos[k * 3 + 1];
+        if (Math.abs(dx) >= hx || Math.abs(dy) >= hy) continue;
+        if (Math.abs(pos[k * 3] - pc.pos[0]) + Math.abs(pos[k * 3 + 1] - pc.pos[1]) + Math.abs(pos[k * 3 + 2] - pc.pos[2]) > 0.15) continue;
+        const top = pos[k * 3 + 2] + pc.size[2] / 2;
+        if (top < f.y + 0.45 || top - pc.size[2] > f.y + 1.7) continue;
+        const px = hx - Math.abs(dx), py = hy - Math.abs(dy);
+        if (px < py) f.x += Math.sign(dx || 1) * px; else f.z -= Math.sign(dy || 1) * py;
+      }
+    },
     /** How far along a line from o (the meadow's own measures) the first block is, within `max`; or null. */
     /**
      * A thin cut from a to b (the Shrine's, domain.js): the blocks within `wide` of it are let go and thrown off to
