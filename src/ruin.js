@@ -324,6 +324,10 @@ export async function createRuin({ air, meadow, scene, fx, say, turn, slowCard =
   const pos = new Float32Array(ids.length * 3), rot = new Float32Array(ids.length * 4);
   // (pieces a spell has taken: carried by hand, out of the physics, until it lets them go)
   const cap = new Array(ids.length).fill(null);
+  // (a fight's stones: for how long each has lain away from where it was built, and whether it is so: see `sinkFallen`)
+  const gone = new Float32Array(ids.length);
+  let breaking = false;
+  const away = (k) => { const a = s.pieces[ids[k]].pos; return Math.abs(pos[k * 3] - a[0]) + Math.abs(pos[k * 3 + 1] - a[1]) + Math.abs(pos[k * 3 + 2] - a[2]) > 0.4; };
 
   // ================================================================================================================ the trees
   // A tree is not a thing of the physics. Its trunk stands in it, held fast, to be struck; but the tree is moved by rule, all of a piece: it falls about its foot and
@@ -1016,7 +1020,7 @@ export async function createRuin({ air, meadow, scene, fx, say, turn, slowCard =
       outgoing.length = 0; holeAt = null; holeFar = Infinity; moonFar = null; moonWant.clear(); eaten.clear(); hung.length = 0; gliding.clear();
       easing = 0; mendIn = 0; world.gravity = [0, 0, -GRAVITY];
       for (const g of groves) api.memory.setTree(g.n, trees0[g.n], true);
-      pos.set(pos0); rot.set(rot0);
+      pos.set(pos0); rot.set(rot0); gone.fill(0);
       for (let k = 0; k < ids.length; k++) {
         cap[k] = null;
         const body = s.bodies[ids[k]];
@@ -1120,8 +1124,31 @@ export async function createRuin({ air, meadow, scene, fx, say, turn, slowCard =
     /** How many trees no longer stand. */
     get treesDown() { return groves.filter((g) => g.state !== 'stand').length; },
     /** Whoever walks is kept out of what still stands where it was built (f: their feet, moved if need be). What has fallen, or is only set down, they walk through. */
+    /**
+     * A duel's stones, broken: whatever has come away from where it was built blocks no one (`block`), and `after`
+     * seconds later it sinks into the ground and is gone. What still stands is then the same on both players' screens,
+     * though each worked out its own fall. Each frame, while stones may break.
+     */
+    sinkFallen(dt, after = 3, rate = 0.6) {
+      breaking = true;
+      for (let k = 0; k < ids.length; k++) {
+        if (partOfK[k]) continue;
+        const own = cap[k];
+        if (own) { if (own.sink && own.p[2] > own.floor) { own.t += dt; own.p[2] -= rate * (1 + 2 * own.t) * dt; } continue; }
+        const body = s.bodies[ids[k]], pc = s.pieces[ids[k]];
+        if (!body || pc.mat === 'ground' || pc.mat === 'earth') continue;
+        if (!away(k)) { gone[k] = 0; continue; }
+        if ((gone[k] += dt) < after) continue;
+        // (parked where it meets nothing, and drawn going down where it lay)
+        cap[k] = { sink: true, t: 0, p: [pos[k * 3], pos[k * 3 + 1], pos[k * 3 + 2]], q: [rot[k * 4], rot[k * 4 + 1], rot[k * 4 + 2], rot[k * 4 + 3]], floor: pos[k * 3 + 2] - Math.max(pc.size[0], pc.size[1], pc.size[2]) - 0.6 };
+        body.setFixed(true); body.set({ position: [400 + k * 3, 400, -200], velocity: [0, 0, 0], angularVelocity: [0, 0, 0] });
+        wake();
+      }
+    },
+    /** Whether a duel's stones are as they were built (none cut, none moved). */
+    get whole() { return !halves.length && !cap.some(Boolean) && !ids.some((_, k) => !partOfK[k] && s.bodies[ids[k]] && s.pieces[ids[k]].mat !== 'ground' && away(k)); },
     block(f) {
-      const r = 0.3;
+      const r = 0.3, loose = breaking;
       // (`at`: where it is and how it is turned, if not as the piece itself is: a cut stone's other half, carried by
       // a neighbour. `clip`: the cut, in its own frame: nothing stops them on the side of it that was cut away.)
       const TURNED = turnedRoles, turned = (k, pc, f, r, at = null, clip = null) => {
@@ -1151,6 +1178,7 @@ export async function createRuin({ air, meadow, scene, fx, say, turn, slowCard =
         const h = halves[i], pc = s.pieces[ids[h.src]];
         if (!pc.manual || !TURNED.has(pc.role.replace(/-(root|top|lump)$/, ''))) continue;
         let at;
+        if (loose && h.host >= 0 && (cap[h.host] || away(h.host))) continue;
         if (h.host < 0) at = [h.rp[0], h.rp[1], h.rp[2], h.rq];
         else { const a = h.host * 3, b = h.host * 4; TQ.set(rot[b], rot[b + 1], rot[b + 2], rot[b + 3]); TL.set(h.rp[0], h.rp[1], h.rp[2]).applyQuaternion(TQ); const hq2 = new THREE.Quaternion(h.rq[0], h.rq[1], h.rq[2], h.rq[3]).premultiply(TQ); at = [TL.x + pos[a], TL.y + pos[a + 1], TL.z + pos[a + 2], [hq2.x, hq2.y, hq2.z, hq2.w]]; }
         turned(h.src, pc, f, r, at, clipOf(ids.length + i));
@@ -1159,6 +1187,7 @@ export async function createRuin({ air, meadow, scene, fx, say, turn, slowCard =
         const pc = s.pieces[ids[k]];
         if (partOfK[k]) continue;
         // (a fight's stones are turned or round: each stops them as it lies, a drum as a drum)
+        if (pc.manual && loose && (cap[k] || away(k))) continue;
         if (pc.manual) { if (s.bodies[ids[k]] && TURNED.has(pc.role.replace(/-(root|top|lump)$/, ''))) turned(k, pc, f, r, null, clipOf(k)); continue; }
         const hx = pc.size[0] / 2 + r, hy = pc.size[1] / 2 + r, dx = f.x - pos[k * 3], dy = -f.z - pos[k * 3 + 1];
         if (Math.abs(dx) >= hx || Math.abs(dy) >= hy) continue;

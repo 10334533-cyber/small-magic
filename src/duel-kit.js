@@ -35,6 +35,10 @@ export const KIT_RULES = {
   // the Cleave: drawn for `least` at the least (and in the air, he hangs while it is drawn, for `hang` at the most); its instant `pace` times as fast as the meadow's; what it takes; how
   // thick its sheet is to a body (m either side); how far it reaches; how hard it throws
   cleave: { least: 0.5, pace: 2.5, damage: 24, thick: 0.3, reach: 32, throw: 6, every: 4, hang: 1.5 },
+  // the arena's stones (being tried): the Cleave cuts them and the Spear's blow breaks them, within `spear` (m) of
+  // it; what comes away blocks no one, and sinks into the ground `after` seconds later (ruin.js `sinkFallen`). They
+  // are whole again each round.
+  stones: { breaks: true, spear: 6, after: 3 },
   // the Constellation: what each shot takes, and the most a volley can take (a long one is no longer a kill); how
   // near a shot must pass; how long the rival writes his
   con: { shot: 1.5, most: 18, near: 0.95, draws: [0.8, 1.4], every: 7 },
@@ -56,16 +60,19 @@ export const KIT_RULES = {
  * count(w, kind, what), THROWN, tell, hud, sparks(p, colour, n, speed), walls, net() (the other player, or null),
  * near(p1, q1, p2, q2), c1 (where near() found them nearest) }.
  */
-export function createDuelKit({ air, world, fx, fire, scene, camera, sound, d }) {
+export function createDuelKit({ air, world, fx, fire, scene, camera, sound, d, ruin = null }) {
   const { you, foe, both, game } = d, K = KIT_RULES, Rl = d.rules;
+  // (the stones, if they break: the Cleave's cut whole; the Spear's blow no wider than K.stones.spear, and it is not stopped by them)
+  const stones = K.stones.breaks ? ruin : null;
+  const spearStones = stones && { blast: (p, r, f) => stones.blast(p, Math.min(r, K.stones.spear), f), ray: () => null };
   const heard = (what, o) => sound?.cue(what, o);
   const tmp = V(), tmp2 = V(), look = V(), low = V(), high = V(), grip = V(), UP = V(0, 1, 0), lookM = new THREE.Matrix4();
 
   function kitOf(w) {
     const k = {
-      cleave: createCleave({ air, world, ruin: null, fx, scene, camera, heard }),
+      cleave: createCleave({ air, world, ruin: stones, fx, scene, camera, heard }),
       con: createConstellation({ scene, camera, world, ruin: null, fx, heard, tint: w === foe ? [1, 0.55, 0.9] : [1, 1, 1], brushDot: w === you }),
-      smite: createSmite({ air, world, fx, fire, ruin: null, scene, heard: (what, o) => { heard(what, o); spearSaid(o, w); } }),
+      smite: createSmite({ air, world, fx, fire, ruin: spearStones, scene, heard: (what, o) => { heard(what, o); spearSaid(o, w); } }),
       gaze: createGaze({ air, world, fx, fire, ruin: null, scene, heard: (what, o) => { heard(what, o); gazeSaid(o, w); } }),
       ver: createVermilion({ air, world, fx, ruin: null, scene, heard }),
       // (where his eye is, and which way it looks: the Constellation is written before it)

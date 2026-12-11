@@ -94,7 +94,7 @@ function near(p1, q1, p2, q2) {
   return c1.copy(p1).addScaledVector(d1, u).distanceTo(c2.copy(p2).addScaledVector(d2, v));
 }
 
-export function createDuel({ world, air, fx, fire = null, scene, camera, walker, staff, me, other, sound, dom, view, skill = 0.5, calm = false, asleep = false, dev = false, set: set0 = 'duel' }) {
+export function createDuel({ world, air, fx, fire = null, ruin = null, scene, camera, walker, staff, me, other, sound, dom, view, skill = 0.5, calm = false, asleep = false, dev = false, set: set0 = 'duel' }) {
   const U = air.uniforms, Rl = structuredClone(RULES);
   const s0 = world.start, fwd = [Math.sin(s0.yaw), Math.cos(s0.yaw)];
   // (on the arena's map: the two begin 26 m apart, as in the arena, and the ring is about its middle, so that all of
@@ -543,7 +543,7 @@ export function createDuel({ world, air, fx, fire = null, scene, camera, walker,
   }
 
   // --- the four from the meadow: the Cleave, the Constellation, Zeus's Spear and the Gaze (duel-kit.js) ---
-  const kit = createDuelKit({ air, world, fx, fire, scene, camera, sound, d: {
+  const kit = createDuelKit({ air, world, fx, fire, scene, camera, sound, ruin, d: {
     you, foe, both, game, rules: Rl, hurt, count, THROWN, tell, sparks, walls, batter, near, c1,
     get hud() { return hud; }, net: () => net, slack: () => slack, skill: () => skill,
     shove: (x, z) => { walker.vel.x += x; walker.vel.z += z; },
@@ -778,6 +778,8 @@ export function createDuel({ world, air, fx, fire = null, scene, camera, walker,
     mind.bolt = 1.2; mind.holdFor = -1; mind.wall = 5 + 5 * R(); mind.blast = 4 + 3 * R(); mind.frost = 3 + 3 * R(); mind.plans.clear();
     mind.spear = 5 + 5 * R(); mind.gaze = 7 + 6 * R(); mind.cleave = 2 + 3 * R(); mind.con = 3 + 4 * R(); mind.ver = 2 + 3 * R(); mind.verFor = 0; mind.cutSeen = mind.volleySeen = false;
     kit.clear(); hand = null; swallow = false; drawing = latched = false; you.hand = null;
+    // (the stones broken in the round before are whole again)
+    if (ruin && KIT_RULES.stones.breaks && !ruin.whole) ruin.reset();
   }
   /** The rules the duel is fought by from now: one of SETS. */
   function use(key) {
@@ -1004,6 +1006,7 @@ export function createDuel({ world, air, fx, fire = null, scene, camera, walker,
         act(w, dt);
       }
       kit.update(dt);
+      if (ruin && KIT_RULES.stones.breaks) ruin.sinkFallen(dt, KIT_RULES.stones.after);
 
       // (heard: your frost beginning to bite him, and for as long as it does)
       if (biting !== bit) { bit = biting; game.heard.push(bit ? 'bite on' : 'bite off'); if (bit) tell('hitSoft'); sound?.cue('bite', { on: bit }); }
