@@ -28,7 +28,7 @@ const SPELLS = [
   { k: 'ver', art: 'vermilion', c: '#ff3b2f', key: 'L', pad: 'r1' },
   { k: 'ward', art: 'ward', c: '#7fd8ff', key: 'R', pad: 'l2' },
   { k: 'spear', art: 'smite', c: '#3a9cff', key: 'Q', pad: 'north' },
-  { k: 'gaze', art: 'gaze', c: '#ff3d3d', key: 'E', pad: 'l1' },
+  { k: 'chains', art: 'chains', c: '#ffd27a', key: 'E', pad: 'l1' },
   { k: 'dash', art: 'dash', c: '#fff0c0', key: 'Shift', pad: 'r2' },
   { k: 'cleave', art: '9', c: '#fff1c9', key: '1', pad: '◀' },
   { k: 'con', art: 'constellation', c: '#c9a8ff', key: '2', pad: '▲' },
@@ -52,8 +52,8 @@ const INK = {
   spark: ['#ffffff', '#dfe6ff', '#9aa8ff', 'rgba(150,160,255,.6)'],
   // (Zeus's Spear: its lightning's blue)
   spear: ['#ffffff', '#cfe6ff', '#4f9bff', 'rgba(70,150,255,.65)'],
-  // (the Gaze: its ember and red)
-  gaze: ['#ffffff', '#ffd0c0', '#ff4a32', 'rgba(255,70,50,.6)'],
+  // (the Chains: their gold)
+  chains: ['#ffffff', '#fff0c8', '#ffd27a', 'rgba(255,210,122,.6)'],
   // (Vermilion: its red)
   vermilion: ['#ffffff', '#ffc2b8', '#ff3b2f', 'rgba(255,60,45,.6)'],
   slain: ['#ffffff', '#ffe9a6', '#ffb62e', 'rgba(255,200,90,.75)'],

@@ -1,5 +1,5 @@
 // The four from the meadow in the duel (duel-kit.js): in Practise, each of the Cleave, the Constellation, Zeus's Spear
-// and the Gaze is cast at the rival as he stands, and each must take from him; then he is woken and fights, and must
+// and the Chains are cast at the rival as he stands, and each must take from him; then he is woken and fights, and must
 // cast them too. Against `pch dev <game> dist --port N`. Headless and muted; writes shots/kit/*.png.
 //   node tools/duel-kit-check.mjs [http://localhost:5897/]
 import { mkdirSync } from 'node:fs';
@@ -131,25 +131,30 @@ try {
   await sleep(3000); after = await hp();
   check('a long Constellation takes no more than 18', before - after <= 18.01 && before - after > 0, `${many} circles, ${before} -> ${after}`);
 
-  // the Gaze: held over him for three seconds
+  // the Chains: E pressed with him in the look, 18 m off; he is taken, hauled up, held, bitten, and let go
+  await p.evaluate(() => { const D = window.lab.duel, y = D.you.feet, f = D.foe.feet, dx = f.x - y.x, dz = f.z - y.z, l = Math.hypot(dx, dz); f.x = y.x + dx / l * 18; f.z = y.z + dz / l * 18; });
   await ready(); before = await hp();
-  await p.evaluate(() => window.lab.duel.press('gaze', true));
-  await sleep(2200); await p.screenshot({ path: resolve(out, 'gaze-open.png') });
-  const slowed = await p.evaluate(() => window.lab.duel.kit.slowOf(window.lab.duel.foe));
-  await sleep(1000);
-  await p.evaluate(() => window.lab.duel.press('gaze', false));
-  await sleep(800);
+  await p.evaluate(() => { window.lab.duel.press('chains', true); }); await sleep(60); await p.evaluate(() => window.lab.duel.press('chains', false));
+  await sleep(650); await p.screenshot({ path: resolve(out, 'chains-held.png') });
+  const held = await p.evaluate(() => { const D = window.lab.duel, f = D.foe; const g = window.lab.world.ground(f.feet.x, f.feet.z); f.dashes = 3; f.wants.dash = true; f.wants.way = [1, 0]; return { bound: Boolean(f.bound), up: f.feet.y - g, held: D.kit.you.chains.held, wait: D.you.wait.chains }; });
+  await sleep(80);
+  const dashedHeld = await p.evaluate(() => window.lab.duel.foe.dash > 0);
+  check('the Chains take him', held.bound && held.held >= 4, JSON.stringify(held));
+  check('and haul him up off the ground', held.up > 0.6, `${held.up.toFixed(2)} m`);
+  check('and he cannot dash while held', !dashedHeld);
+  await sleep(1400);
   after = await hp();
-  check('the Gaze takes from him', after < before, `${before} -> ${after}`);
-  check('and slows him under it', slowed < 1, slowed.toFixed(2));
-  // (and under it his dashes are as short as his pace is slow)
+  const gone = await p.evaluate(() => ({ bound: Boolean(window.lab.duel.foe.bound), busy: window.lab.duel.kit.you.chains.busy }));
+  check('they bite a little', before - after > 0 && before - after <= 8, `${before} -> ${after}`);
+  check('and give, and let him go', !gone.bound, JSON.stringify(gone));
+  check('then a long wait', held.wait > 10, held.wait.toFixed(1));
+  // (cast at no one: nothing taken, a short wait)
   await ready();
-  await p.evaluate(() => window.lab.duel.press('gaze', true)); await sleep(2200);
-  const dashUnder = await p.evaluate(() => { const D = window.lab.duel, f = D.foe; f.dashes = 3; f.dash = 0; f.wants.dash = true; f.wants.way = [1, 0]; return D.kit.slowOf(f); });
-  await sleep(100);
-  const far = await p.evaluate(() => window.lab.duel.foe.dashFar);
-  await p.evaluate(() => window.lab.duel.press('gaze', false)); await sleep(800);
-  check('and his dashes are short under it', far < 7.5 * 0.7, `${far.toFixed(2)} m at ${dashUnder.toFixed(2)}`);
+  await p.evaluate(() => { const L = window.lab; L.walker.yaw += Math.PI; });
+  await sleep(150); await p.evaluate(() => window.lab.duel.press('chains', true)); await sleep(60); await p.evaluate(() => window.lab.duel.press('chains', false)); await sleep(200);
+  const miss = await p.evaluate(() => ({ bound: Boolean(window.lab.duel.foe.bound), wait: window.lab.duel.you.wait.chains }));
+  check('looking away they take no one, and wait only a little', !miss.bound && miss.wait > 0 && miss.wait < 2, JSON.stringify(miss));
+  await sleep(1600);
 
   // Vermilion: the left button held at him, its lights one after another, and no lightning
   await ready(); before = await hp();
@@ -183,18 +188,20 @@ try {
     const s = await p.evaluate(() => {
       const D = window.lab.duel; window.fresh(); D.foe.hp = 100;
       if (D.foe.casting) window.seen.add(D.foe.casting);
+      if (D.you.bound) window.seen.add('chains');
       if (window.leapt > 6) window.seen.add('leap');
       if (D.foe.kit.ver.count) window.seen.add('ver');
       if (D.foe.hold >= 0 || D.foe.gather >= 0 || D.foe.frost >= 0) window.seen.add('an old one');
       for (const h of D.game.heard.splice(0)) { const m = h.match(/^foe (spear plant|spear strike|cleave|draws a constellation|draws a cleave)/); if (m) window.seen.add(m[1]); }
       return { casting: D.foe.casting, seen: [...window.seen], phase: D.game.phase };
     });
-    if (s.casting && !shots.has(s.casting)) { shots.add(s.casting); await sleep(s.casting === 'gaze' ? 1200 : s.casting === 'spear' ? 900 : 300); await p.screenshot({ path: resolve(out, `rival-${s.casting}.png`) }); }
-    if (['cleave', 'con', 'spear', 'gaze', 'ver', 'leap'].every((k) => s.seen.includes(k))) break;
+    if (s.seen.includes('chains') && !shots.has('chains')) { shots.add('chains'); await sleep(500); await p.screenshot({ path: resolve(out, 'rival-chains.png') }); }
+    if (s.casting && !shots.has(s.casting)) { shots.add(s.casting); await sleep(s.casting === 'spear' ? 900 : 300); await p.screenshot({ path: resolve(out, `rival-${s.casting}.png`) }); }
+    if (['cleave', 'con', 'spear', 'chains', 'ver', 'leap'].every((k) => s.seen.includes(k))) break;
     await sleep(150);
   }
   const seen = await p.evaluate(() => [...window.seen]);
-  for (const k of ['cleave', 'con', 'spear', 'gaze', 'ver']) check(`the rival casts ${k}`, seen.includes(k), seen.join(', '));
+  for (const k of ['cleave', 'con', 'spear', 'chains', 'ver']) check(`the rival casts ${k}`, seen.includes(k), seen.join(', '));
   check('and none of lightning, fire, the explosion or frost', !seen.includes('an old one'), seen.join(', '));
   check('he leaps with his Spear', seen.includes('leap'), seen.join(', '));
   check('no errors', problems.length === 0, problems.slice(0, 4).join(' | '));

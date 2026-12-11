@@ -1,5 +1,5 @@
 // The four from the meadow between two players (duel-kit.js): A casts the Cleave, the Constellation, Zeus's Spear and
-// the Gaze at B in a quick match; each must be seen on B's page and take from B there (whoever a spell reaches says
+// the Chains at B in a quick match; each must be seen on B's page and take from B there (whoever a spell reaches says
 // what it did). Then A wins the match with them, and the room keeps it with the four counted. Against
 // `pch dev <game> dist --port N`, whose ?test=N are its sandbox players. Headless and muted; writes shots/kit/net-*.png.
 //   node tools/duel-kit-net-check.mjs [http://localhost:5897/]
@@ -84,14 +84,15 @@ try {
       await sleep(900);
       return seen;
     },
-    async gaze() {
-      await A.p.evaluate(() => window.lab.duel.press('gaze', true));
-      await sleep(2200);
-      const seen = await seenOnB('gaze');
-      await B.p.screenshot({ path: resolve(out, 'net-gaze-on-b.png') });
-      await sleep(800);
-      await A.p.evaluate(() => window.lab.duel.press('gaze', false));
-      await sleep(600);
+    async chains() {
+      await A.p.evaluate(() => window.lab.duel.press('chains', true)); await sleep(60); await A.p.evaluate(() => window.lab.duel.press('chains', false));
+      let seen = false;
+      for (let i = 0; i < 10; i++) { await sleep(100); seen ||= await B.p.evaluate(() => Boolean(window.lab.duel.you.bound)); }
+      await B.p.screenshot({ path: resolve(out, 'net-chains-on-b.png') });
+      await A.p.screenshot({ path: resolve(out, 'net-chains-on-a.png') });
+      const both = await A.p.evaluate(() => Boolean(window.lab.duel.foe.bound));
+      check("chains: A sees B held too", both);
+      await sleep(1800);
       return seen;
     },
   };

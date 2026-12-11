@@ -1,10 +1,10 @@
-// What a duel took from the meadow: the Cleave, the Constellation, Zeus's Spear and the Gaze (cleave.js,
-// constellation.js, smite.js, gaze.js), each as it is seen there, and fought by the duel's own rules (duel.js).
+// What a duel took from the meadow: the Cleave, the Constellation, Zeus's Spear and the Chains (cleave.js,
+// constellation.js, smite.js, chains.js), each as it is seen there, and fought by the duel's own rules (duel.js).
 //
 // Each wizard has a copy of all four. This page's own are cast by its keys (or, for the game's rival, by his mind);
 // the other player's are driven by what their page says (`told`), so that what they cast is seen here as it is there.
 // As with everything in a duel, whoever a spell reaches is the one who says what it did: so the Spear's sky, the
-// Gaze's beats, a cut and a shot are judged on the page of whoever stands under, in, or before them (`blow`).
+// Chains, a cut and a shot are judged on the page of whoever stands under, in, or before them (`blow`).
 //
 //   the Cleave         held (1): the view is held and the look draws a line across it; let go, the sheet through the
 //                      eye and the line is cut, and whoever stands in it is struck
@@ -12,15 +12,16 @@
 //                      whoever was looked at
 //   Zeus's Spear       the left button held past a tap: it grows; let go, it is thrown where it is aimed and plants itself, and a moment later
 //                      the sky comes down it: whoever is near the spear then is struck, by how long it was held
-//   the Gaze           held (E): eyes open over a place, and whoever stands under them is struck as they open and at
-//                      each beat after, and goes slowly; let go, or after so long, they shut
+//   the Chains         pressed (E) while the look is on him, near enough: seals open round him and a chain out of each
+//                      takes a limb; he is hauled a little off the ground and hangs, held, for a moment (no moving,
+//                      casting, warding or dashing), takes a little as they bite, and they give one by one
 //   Vermilion          Q, pressed or held: small red lights loosed one after another, eleven, then a wait; each
 //                      turns after whoever it was loosed at, if the look was near them, and bursts where it strikes
 // A ward up at the moment stops any of them.
 import * as THREE from 'three';
 import { createCleave } from './cleave.js';
 import { createConstellation } from './constellation.js';
-import { createGaze } from './gaze.js';
+import { createChains } from './chains.js';
 import { createSmite } from './smite.js';
 import { createVermilion } from './vermilion.js';
 
@@ -29,7 +30,7 @@ const clamp = THREE.MathUtils.clamp, lerp = THREE.MathUtils.lerp;
 const R = Math.random, rnd = (a = 1) => (R() - 0.5) * 2 * a, between = (a, b) => a + (b - a) * R();
 const r2 = (v) => Math.round(v * 100) / 100, r3 = (v) => [r2(v.x), r2(v.y), r2(v.z)];
 /** The four, as a wizard's `casting` names them, in the order their sockets are shown (duel-hud.js). */
-export const KIT = ['cleave', 'con', 'spear', 'gaze', 'ver'];
+export const KIT = ['cleave', 'con', 'spear', 'chains', 'ver'];
 /** The rules of the four (duel.js RULES): each a wait after it, and what it takes. */
 export const KIT_RULES = {
   // the Cleave: drawn for `least` at the least (and in the air, he hangs while it is drawn, for `hang` at the most); its instant `pace` times as fast as the meadow's; what it takes; how
@@ -43,10 +44,11 @@ export const KIT_RULES = {
   // thrown no further than `reach`
   // (planted within `stick` of him, it is in him: the sky's answer follows him wherever he goes, and finds him)
   spear: { stick: 2, into: [8, 14], strike: [20, 34], wide: [2.6, 5], edge: 0.4, self: 0.5, reach: 40, every: 8, leap: 9 },
-  // the Gaze: what its opening takes, and each beat; how much slower whoever is under it goes at its full weight;
-  // how long it can be held; never nearer its caster than `near`, nor further than `reach`
-  // (under it at its full weight his dashes are shortened as much as his pace)
-  gaze: { wake: 8, pulse: 9, slows: 0.6, last: 4, near: 10, reach: 30, every: 10 },
+  // the Chains: he is taken if he is within `reach` m of whoever casts them and within `aim` of the middle of the look (a cosine; his own
+  // page allows `slack` more, for what moved while it was on its way). They bite `bites` s after and take `bite`; he is
+  // hauled up `lifts` m in `hauls` s and hangs, held, `holds` s in all, the last `gives` of them giving one by one.
+  // Cast at no one: a wait of `miss` only.
+  chains: { reach: 26, aim: 0.965, slack: 0.03, bites: 0.4, bite: 6, lifts: 1.1, hauls: 0.35, holds: 1.6, gives: 0.45, every: 12, miss: 1.5 },
   // Vermilion: what each light takes, and the eleventh; how near one must pass to strike; how wide of them the look may be
   ver: { shot: 1, last: 4, near: 0.85, lock: 0.5 },
 };
@@ -66,13 +68,13 @@ export function createDuelKit({ air, world, fx, fire, scene, camera, sound, d })
       cleave: createCleave({ air, world, ruin: null, fx, scene, camera, heard }),
       con: createConstellation({ scene, camera, world, ruin: null, fx, heard, tint: w === foe ? [1, 0.55, 0.9] : [1, 1, 1], brushDot: w === you }),
       smite: createSmite({ air, world, fx, fire, ruin: null, scene, heard: (what, o) => { heard(what, o); spearSaid(o, w); } }),
-      gaze: createGaze({ air, world, fx, fire, ruin: null, scene, heard: (what, o) => { heard(what, o); gazeSaid(o, w); } }),
+      // (the Chains this wizard casts: drawn round whoever they take)
+      chains: createChains({ scene, fx }),
       ver: createVermilion({ air, world, fx, ruin: null, scene, heard }),
       // (where his eye is, and which way it looks: the Constellation is written before it)
       frame: { eye: V(), quat: new THREE.Quaternion() },
       plan: null,
     };
-    k.gaze.last = K.gaze.last;
     k.cleave.fight = { least: K.cleave.least, pace: K.cleave.pace };
     k.cleave.onCut = (c) => cutBy(c, w);
     k.con.target = () => targetOf(w);
@@ -138,18 +140,123 @@ export function createDuelKit({ air, world, fx, fire, scene, camera, sound, d })
     const far = tmp.copy(p).distanceTo(camera.position);
     game.shake = Math.max(game.shake, 1.0 * (1 - THREE.MathUtils.smoothstep(far, 6, 40)));
   }
-  // (the Gaze: as it opens and at each beat, whoever stands under it)
-  function gazeSaid(o, w) {
-    if (!o || (o.what !== 'wake' && o.what !== 'pulse')) return;
-    const g = w.kit.gaze, v = w.against;
-    if (Math.hypot(v.feet.x - o.p.x, v.feet.z - o.p.z) > g.foot) return;
-    blow(v, o.what === 'wake' ? K.gaze.wake : K.gaze.pulse, w, 'gaze');
+  // (the Chains: cast along a look, at whoever it is on; seals open round him, a chain out of each takes a limb, he is
+  // hauled a little up and hangs held, and they give one by one. Whoever they are cast at says whether they took him)
+  const ORDER = [5, 3, 2, 4, 1, 0];
+  // (what each chain takes: a wrist, a wrist, an ankle, an ankle, his neck, his hips: the bone, the bone it runs
+  // toward, how far along, how thick)
+  const HOLDS = [['LeftHand', 'LeftForeArm', 0.7, 0.07], ['RightHand', 'RightForeArm', 0.7, 0.07], ['LeftFoot', 'LeftLeg', 0.6, 0.075], ['RightFoot', 'RightLeg', 0.6, 0.075], ['Neck', 'Spine2', 0.9, 0.13], ['Hips', 'Spine1', 0.5, 0.15]];
+  // (where each is on a body that is not drawn, as your own is in the first person: across him, up, ahead)
+  const BARE = [[0.75, 1.45, 0.1], [-0.75, 1.45, 0.1], [0.15, 0.12, 0], [-0.15, 0.12, 0], [0, 1.5, 0], [0, 0.95, 0]];
+  const SCALE = 0.62;
+  let chainShake = 0;
+  const q1 = new THREE.Quaternion(), q2 = new THREE.Quaternion(), e1 = new THREE.Euler(), pv = V(), pv2 = V(), pv3 = V();
+  /** Whether chains cast from `eye` along `dir` take him: near enough, on the look, and free to be taken. */
+  function takes(v, eye, dir, slack = 0) {
+    if (v.dead || v.bound || game.phase !== 'fight') return false;
+    if (v.chest.distanceTo(v.against.chest) > K.chains.reach + (slack ? 2 : 0)) return false;
+    tmp.subVectors(v.chest, eye); const far = tmp.length() || 1;
+    return tmp.dot(dir) / far >= K.chains.aim - slack;
   }
-  /** How much of his pace someone has under the other's Gaze (1: all of it). */
-  function slowOf(v) {
-    const g = v.against.kit.gaze;
-    if (g.phase !== 'open' || g.foot <= 1 || v.dead || Math.hypot(v.feet.x - g.ground.x, v.feet.z - g.ground.z) > g.foot) return 1;
-    return 1 - K.gaze.slows * Math.min(1, g.strength * 1.15);
+  /** Cast at no one: a few sparks where they went, and a short wait. */
+  function fizzle(w, eye, dir) {
+    d.sparks(tmp.copy(eye).addScaledVector(dir, 7), [1, 0.82, 0.4], 16, 2.5);
+    if (w === you) d.hud.word('Missed', tmp);
+  }
+  function castChains(w, eye, dir) {
+    const v = w.against, net = d.net();
+    d.count(w, 'chains', d.THROWN); w.kick = 1.4; game.heard.push(`${w.who} chains`);
+    heard('chain', { p: w.tip, kind: 'throw' });
+    if (w === you && net) {
+      // (as it looks here: their page says whether they took them, `cy` or `cn`)
+      send({ k: 'cb', e: r3(eye), d: r3(dir) });
+      const on = takes(v, eye, dir);
+      w.wait.chains = on ? K.chains.every : K.chains.miss;
+      if (on) bind(v, w); else fizzle(w, eye, dir);
+      return;
+    }
+    // (the game's rival at you, or you at him: judged here)
+    if (takes(v, eye, dir) && v.ward >= 0) { blow(v, K.chains.bite, w, 'chains'); w.wait.chains = K.chains.every; return; }
+    if (takes(v, eye, dir)) { bind(v, w); w.wait.chains = K.chains.every; } else { fizzle(w, eye, dir); w.wait.chains = K.chains.miss; }
+  }
+  /** Theirs, cast at you from `eye` along `dir`: whether they take you is said here, and told them. */
+  function chainsAt(eye, dir) {
+    d.count(foe, 'chains', d.THROWN); foe.kick = 1.4; heard('chain', { p: foe.tip, kind: 'throw' });
+    if (!takes(you, eye, dir, K.chains.slack)) { send({ k: 'cn' }); return; }
+    if (you.ward >= 0) { blow(you, K.chains.bite, foe, 'chains'); send({ k: 'cn' }); return; }
+    bind(you, foe); you.bound.sure = true; foe.wait.chains = K.chains.every; send({ k: 'cy' });
+  }
+  /** He is taken: whatever he had in hand is lost, the seals open round him, and the chains are thrown. */
+  function bind(v, by) {
+    drop(v); v.ward = -1;
+    const P = K.chains, k = SCALE, yaw = Math.atan2(by.feet.x - v.feet.x, by.feet.z - v.feet.z), lx = Math.cos(yaw), lz = -Math.sin(yaw), fx_ = Math.sin(yaw), fz = Math.cos(yaw);
+    const g = world.ground(v.feet.x, v.feet.z), cy = Math.max(g, v.feet.y) + P.lifts + 1.0;
+    const b = v.bound = { by, t: 0, gone: 0, bit: false, sure: false, yaw, jerk: P.bites + P.hauls, ports: Array.from({ length: 6 }, () => V()), faces: Array.from({ length: 6 }, () => V()), big: [1, 1, 1, 1, 1, 1] };
+    const put = (i, l, y, fw, big) => { b.ports[i].set(v.feet.x + lx * l * k + fx_ * fw * k, y, v.feet.z + lz * l * k + fz * fw * k); b.big[i] = big * k; b.faces[i].set(v.feet.x - b.ports[i].x, cy - y, v.feet.z - b.ports[i].z).normalize(); };
+    put(0, 5.2, cy + 3.1 * k, 0.9, 1.25); put(1, -5.2, cy + 3.1 * k, 0.9, 1.25); put(2, 4.1, g + 1.1 * k, -0.7, 1.15); put(3, -4.1, g + 1.1 * k, -0.7, 1.15); put(4, 0.7, cy + 5.4 * k, -2.6, 1.35);
+    b.ports[5].set(v.feet.x, g + 0.45, v.feet.z); b.faces[5].set(0, 1, 0); b.big[5] = 2.6 * k;
+    const c = by.kit.chains;
+    c.clear(); anchorsOf(v); c.cast(b.ports, b.faces, b.big);
+    c.bite = (i) => { if (i % 2 === 0) heard('chain', { p: v.chest, kind: 'bite', n: i / 2 }); chainShake = Math.max(chainShake, v === you ? 0.35 : 0.15); };
+    d.hud.word('Bound', pv3.set(v.feet.x, v.feet.y + 2.6, v.feet.z)); chainShake = Math.max(chainShake, v === you ? 0.5 : 0.25);
+    game.heard.push(`${v.who} bound`);
+  }
+  /** He is let go: all at once (`all`), when it is cut short, or as the last of them gives. */
+  function unbind(v, all) {
+    const b = v.bound; if (!b) return;
+    if (all) for (let i = 0; i < 6; i++) b.by.kit.chains.snap(i);
+    v.bound = null; heard('chain', { p: v.chest, kind: 'free' });
+  }
+  /** Each frame he is held: they bite, they are hauled on, and over the end of it they give one by one. */
+  function heldRuns(v, dt) {
+    const b = v.bound; if (!b) return;
+    const P = K.chains, c = b.by.kit.chains; b.t += dt;
+    if (!b.bit && b.t >= P.bites) { b.bit = true; blow(v, P.bite, b.by, 'chains'); }
+    b.jerk -= dt; if (b.jerk <= 0) { b.jerk = 0.45; c.jerk(1); heard('chain', { p: v.chest, kind: 'haul' }); }
+    const first = P.holds - P.gives, each = P.gives / 5;
+    for (let j = b.gone; j < 6; j++) c.strain(ORDER[j], clamp((b.t - (first + j * each - 0.3)) / 0.3, 0, 1));
+    while (b.gone < 6 && b.t >= first + b.gone * each) { c.snap(ORDER[b.gone++]); heard('chain', { p: v.chest, kind: b.gone === 6 ? 'free' : 'snap' }); }
+    if (b.gone >= 6) { v.bound = null; return; }
+    if (v.dead || game.phase !== 'fight') unbind(v, true);
+  }
+  /** Where each chain holds him: on his bones where his body is drawn, else across where it would be. */
+  function anchorsOf(v) {
+    const at = (v.chainAt ??= Array.from({ length: 6 }, () => ({ a: V(), b: V(), r: 0.1 })));
+    const bones = v.figure?.body.visible ? v.figure.bones : null, yaw = v.bound?.yaw ?? v.yaw, rx = Math.cos(yaw), rz = -Math.sin(yaw), fx_ = Math.sin(yaw), fz = Math.cos(yaw);
+    HOLDS.forEach(([n1, n2, part, r], i) => {
+      const A = at[i], o1 = bones?.[n1], o2 = bones?.[n2];
+      if (o1 && o2) { o1.getWorldPosition(A.a); o2.getWorldPosition(A.b); A.b.lerpVectors(A.a, A.b, part); A.r = r; return; }
+      const [s, up, ah] = BARE[i];
+      A.a.set(v.feet.x + rx * s + fx_ * ah, v.feet.y + up, v.feet.z + rz * s + fz * ah); A.b.copy(A.a); A.b.y += i === 5 ? 0.3 : -0.25; A.r = r;
+    });
+    return at;
+  }
+  /** His body in them, as it is drawn: his arms drawn out toward their seals, his legs half, his back arched. */
+  function pose(v) {
+    const b = v.bound, B = v.figure?.bones, c = b?.by.kit.chains; if (!b || !B) return;
+    const t = b.t, wr = 0.5 + 0.5 * Math.sin(t * 9), on = (i) => (c.has(i) ? 1 : 0);
+    const limb = (n, child, to, w, bend) => { const o = B[n], ch = B[child]; if (!o || !ch || w < 0.002) return;
+      o.parent.getWorldQuaternion(q1).invert(); o.getWorldPosition(pv); pv.subVectors(to, pv).normalize().applyQuaternion(q1);
+      o.quaternion.slerp(q2.setFromUnitVectors(pv2.copy(ch.position).normalize(), pv), w); ch.quaternion.slerp(q2.setFromEuler(e1.set(bend, 0, 0)), w); };
+    limb('LeftArm', 'LeftForeArm', b.ports[0], on(0), 0.25 * wr); limb('RightArm', 'RightForeArm', b.ports[1], on(1), 0.25 * (1 - wr));
+    for (const [i, n, ch] of [[2, 'LeftUpLeg', 'LeftLeg'], [3, 'RightUpLeg', 'RightLeg']]) { const o = B[n]; if (!o) continue; o.getWorldPosition(pv3); pv3.y -= 2 * SCALE; pv3.lerp(b.ports[i], 0.5); limb(n, ch, pv3, on(i) * 0.85, 0.3 + 0.25 * Math.sin(t * 8 + i)); }
+    const k = Math.min(1, c.held / 3); B.Spine1?.rotateX(-0.22 * k); B.Spine2?.rotateX(-0.2 * k); B.Spine?.rotateY(0.22 * k * Math.sin(t * 7.3)); B.Head?.rotateX(-0.4 * k + 0.1 * k * Math.sin(t * 15));
+  }
+  /** How far up he has been hauled, held (m), or null: he is not held. */
+  function liftOf(v) {
+    const b = v.bound; if (!b) return null;
+    const u = clamp((b.t - K.chains.bites) / K.chains.hauls, 0, 1);
+    return K.chains.lifts * (1 - (1 - u) ** 3);
+  }
+  /** How much of his pace someone has: none while he is held. */
+  const slowOf = (v) => (v.bound ? 0 : 1);
+  /** Whatever he had in hand, lost (the Spear before it is thrown, the circles gone, the line put away). */
+  function drop(w) {
+    const k = w.kit;
+    if (w.casting === 'spear' && k.smite.phase === 'charge') k.smite.clear();
+    else if (w.casting === 'con') k.con.drop();
+    else if (w.casting === 'cleave') { if (w === you) k.cleave.cancel(); k.plan = null; }
+    if (w.casting) { w.wait[w.casting] = Math.max(w.wait[w.casting], 1.5); w.casting = null; }
   }
   // (the Cleave: whether a cut passes through someone, and what it does to him)
   const cp = V(), cd = V();
@@ -222,16 +329,6 @@ export function createDuelKit({ air, world, fx, fire, scene, camera, sound, d })
 
   // ---- what is cast ----
   const frameOf = (w, at) => { const f = w.kit.frame; f.eye.set(w.feet.x, w.feet.y + 1.66, w.feet.z); f.quat.setFromRotationMatrix(lookM.lookAt(f.eye, at, UP)); return f; };
-  /** Where the Gaze is opened: where it is aimed, no nearer than `near` and no further than `reach`. */
-  function spotOf(w, at) {
-    const G = K.gaze, p = V(at.x, 0, at.z);
-    let dx = p.x - w.feet.x, dz = p.z - w.feet.z;
-    const dd = Math.hypot(dx, dz);
-    if (dd < 0.01) { dx = Math.sin(w.yaw); dz = Math.cos(w.yaw); } else { dx /= dd; dz /= dd; }
-    const far = clamp(dd, G.near, G.reach);
-    p.set(w.feet.x + dx * far, 0, w.feet.z + dz * far); p.y = Math.max(world.ground(p.x, p.z), world.water);
-    return p;
-  }
   /** Where the Spear is thrown: where it is aimed, no further than `reach`. */
   function placeOf(w, at) {
     const p = V().copy(at), dx = p.x - w.feet.x, dz = p.z - w.feet.z, dd = Math.hypot(dx, dz), S = K.spear;
@@ -239,7 +336,7 @@ export function createDuelKit({ air, world, fx, fire, scene, camera, sound, d })
     return p;
   }
   /** Whether he has his hands free of the duel's own spells. */
-  const free = (w) => w.hold < 0 && w.gather < 0 && w.frost < 0 && w.ward < 0;
+  const free = (w) => w.hold < 0 && w.gather < 0 && w.frost < 0 && w.ward < 0 && !w.bound;
   const send = (m) => d.net()?.send(m);
 
   /** What a wizard of this page's own does with the four, by what is asked of him (`wants.cleave` and the rest, held). */
@@ -261,20 +358,17 @@ export function createDuelKit({ air, world, fx, fire, scene, camera, sound, d })
       k.smite.begin(); w.casting = 'spear';
       if (mine) send({ k: 'mb' });
     }
-    // the Gaze
-    if (w.casting === 'gaze') {
-      let done = !fight || !want.gaze || w.dash > 0;
-      if (!done) { if (mine) { camera.getWorldDirection(look); k.gaze.aim(look); } done = k.gaze.hold(dt); }
-      if (done) { k.gaze.release(); w.casting = null; w.wait.gaze = K.gaze.every; w.kick = 1.4; if (mine) send({ k: 'gx' }); }
-    } else if (fight && want.gaze && !w.casting && w.wait.gaze <= 0 && !k.gaze.busy && free(w) && w.dash <= 0) {
-      const at = spotOf(w, want.on), eye = mine ? camera.position : w.chest, dir = mine ? camera.getWorldDirection(look) : look.subVectors(at, w.chest).normalize();
-      k.gaze.clear(); k.gaze.begin(at, eye, dir); w.casting = 'gaze';
-      d.count(w, 'gaze', d.THROWN);
-      if (mine) send({ k: 'gb', c: r3(at), e: r3(eye), d: r3(dir) });
+    // the Chains: cast as their key goes down
+    const press = want.chains && !w.chainsDown; w.chainsDown = want.chains;
+    if (press && fight && !w.casting && w.wait.chains <= 0 && free(w) && w.dash <= 0) {
+      const eye = V().copy(mine ? camera.position : w.chest), dir = V();
+      if (mine) camera.getWorldDirection(dir);
+      else { const e = (1 - d.skill()) * 0.05; dir.subVectors(w.against.chest, eye).normalize(); dir.x += rnd(e); dir.y += rnd(e * 0.5); dir.z += rnd(e); dir.normalize(); }
+      castChains(w, eye, dir);
     }
     // Vermilion: a light loosed whenever it is asked for and one is ready, from the tip of the staff
 
-    if (fight && want.ver && !w.casting && w.ward < 0 && w.gather < 0 && w.hold < 0) {
+    if (fight && want.ver && !w.casting && w.ward < 0 && w.gather < 0 && w.hold < 0 && !w.bound) {
 
       let dir;
 
@@ -351,13 +445,14 @@ export function createDuelKit({ air, world, fx, fire, scene, camera, sound, d })
   function volley(w) { w.kit.plan = { kind: 'con', t: 0, until: between(K.con.draws[0], K.con.draws[1]) }; w.casting = 'con'; game.heard.push(`${w.who} draws a constellation`); }
 
   // ---- the other player's, as their page says ----
-  const their = { gaze: null, cleave: null, verLock: false };
+  const their = { cleave: null, verLock: false };
   function told(m) {
     const w = foe, k = w.kit;
     if (m.k === 'mb') { k.smite.begin(); w.casting = 'spear'; }
     else if (m.k === 'mr') { k.smite.release(V(...m.at), w.tip, null); w.casting = null; w.kick = 1.4; d.count(w, 'spear', d.THROWN); }
-    else if (m.k === 'gb') { k.gaze.clear(); k.gaze.begin(V(...m.c), V(...m.e), V(...m.d)); w.casting = 'gaze'; d.count(w, 'gaze', d.THROWN); }
-    else if (m.k === 'gx') { k.gaze.release(); w.casting = null; w.kick = 1.4; }
+    else if (m.k === 'cb') chainsAt(V(...m.e), V(...m.d));
+    else if (m.k === 'cy') { you.wait.chains = K.chains.every; if (!foe.bound) bind(foe, you); foe.bound.sure = true; }
+    else if (m.k === 'cn') { if (foe.bound && !foe.bound.sure) unbind(foe, true); }
     else if (m.k === 'cut') { k.cleave.strike(V(...m.eye), V(...m.a), V(...m.b), { stops: false, after: false, pace: K.cleave.pace, hold: false, circle: false, shove: 5, reach: K.cleave.reach }); w.kick = 1.3; their.cleave = null; }
     else if (m.k === 'zb') { k.con.hold(true, 0, frameOf(w, you.chest), V(...m.m)); w.casting = 'con'; }
     else if (m.k === 'zw') k.con.writeAt(m.x, m.y);
@@ -371,19 +466,17 @@ export function createDuelKit({ air, world, fx, fire, scene, camera, sound, d })
   you.kit.con.wrote = (c, x, y) => send({ k: 'zw', x: Math.round(x * 1000) / 1000, y: Math.round(y * 1000) / 1000 });
 
   return {
-    you: you.kit, foe: foe.kit, slowOf, cut, volley, told,
-    /** What this page's own wizard says of the four with how he is (duel.js `say`): which way his Gaze looks, and the line of his Cleave as it is drawn. */
+    you: you.kit, foe: foe.kit, slowOf, cut, volley, told, pose, liftOf,
+    /** What this page's own wizard says of the four with how he is (duel.js `say`): the line of his Cleave as it is drawn. */
     said() {
       const o = {};
-      if (you.casting === 'gaze') { camera.getWorldDirection(look); o.gd = r3(look); }
       const c = you.kit.cleave;
       if (c.phase === 'draw') { const st = c.stroke; o.cl = [...r3(st.eye), ...r3(st.from), ...r3(st.to)]; }
       return o;
     },
-    /** How the other player is, as they last said it: their Gaze turned, and their Cleave being drawn shown. */
+    /** How the other player is, as they last said it: their Cleave being drawn shown. */
     heard(m, dt) {
       const k = foe.kit;
-      if (foe.casting === 'gaze' && k.gaze.phase === 'open') { if (m?.gd) k.gaze.aim(tmp.set(...m.gd)); k.gaze.hold(dt); }
       if (foe.casting === 'spear') k.smite.hold(dt, null);
       if (foe.casting === 'con' && k.con.phase === 'draw') k.con.hold(true, dt, frameOf(foe, you.chest));
       if (m?.cl) {
@@ -396,23 +489,16 @@ export function createDuelKit({ air, world, fx, fire, scene, camera, sound, d })
     decide,
     /** Whether Zeus's Spear can be taken up now (the left button held past a tap takes it up). */
     spearReady: (w) => !w.casting && w.wait.spear <= 0 && w.kit.smite.free && w.dash <= 0,
-    /** Struck while casting one: it is lost (the Spear before it is thrown, the Gaze shut, the circles gone, the line put away). */
-    broken(w) {
-      const k = w.kit;
-      if (w.casting === 'spear' && k.smite.phase === 'charge') k.smite.clear();
-      else if (w.casting === 'gaze') k.gaze.release();
-      else if (w.casting === 'con') k.con.drop();
-      else if (w.casting === 'cleave') { if (w === you) k.cleave.cancel(); k.plan = null; }
-      if (w.casting) { w.wait[w.casting] = Math.max(w.wait[w.casting], 1.5); w.casting = null; }
-    },
+    /** Struck while casting one: it is lost (the Spear before it is thrown, the circles gone, the line put away). */
+    broken: drop,
     /** The mouse or stick, while the Cleave's line or the Constellation is drawn, moves the brush and not the view (returns true). */
     steer(dx, dy) { return Boolean(you.kit.cleave.steer(dx, dy) || you.kit.con.steer(dx, dy)); },
     /** Whether this page's own wizard is held still: drawing a Cleave. */
     get still() { return you.kit.cleave.locked; },
     /** All of it put away, for a round begun. */
     clear() {
-      for (const w of both) { const k = w.kit; k.cleave.clear(); k.con.clear(); k.smite.clear(); k.gaze.clear(); k.ver.clear(); k.plan = null; w.boltSpear = false; w.casting = null; for (const key of KIT) w.wait[key] = 0; }
-      their.gaze = their.cleave = null;
+      for (const w of both) { const k = w.kit; k.cleave.clear(); k.con.clear(); k.smite.clear(); k.chains.clear(); k.ver.clear(); k.plan = null; w.boltSpear = false; w.casting = null; w.bound = null; w.chainsDown = false; for (const key of KIT) w.wait[key] = 0; }
+      their.cleave = null;
     },
     /** Each frame: who stands where, and the four run on. */
     update(dt) {
@@ -420,12 +506,14 @@ export function createDuelKit({ air, world, fx, fire, scene, camera, sound, d })
         const k = w.kit;
         // (the Spear is held where the staff is: in his hands, where his figure is seen, as in the sandbox)
         if (k.smite.busy) k.smite.who(w.feet, w.tip, w.figure?.body.visible ? w.figure.held.group.getWorldPosition(grip) : grip.set(w.tip.x, w.tip.y - 0.7, w.tip.z));
-        if (k.gaze.busy) k.gaze.who(w.feet);
-        k.smite.update(dt, dt); k.gaze.update(dt, dt, camera, true); k.cleave.update(dt); k.con.update(dt, dt); k.ver.update(dt, dt, camera.position);
+        k.smite.update(dt, dt); k.cleave.update(dt); k.con.update(dt, dt); k.ver.update(dt, dt, camera.position);
       }
+      for (const v of both) heldRuns(v, dt);
+      for (const w of both) if (w.kit.chains.busy) w.kit.chains.update(dt, anchorsOf(w.against), camera);
+      chainShake *= Math.exp(-dt * 6);
     },
     /** How hard the eye is shaken by them, and how much wider it is opened. */
-    get shake() { return (you.kit.smite.shake + foe.kit.smite.shake * 0.5 + you.kit.gaze.shake + foe.kit.gaze.shake * 0.5 + you.kit.cleave.shake + foe.kit.cleave.shake * 0.5 + you.kit.con.shake + foe.kit.con.shake * 0.5 + you.kit.ver.shake + foe.kit.ver.shake * 0.5) * 0.5; },
-    get fov() { return you.kit.smite.fov + you.kit.gaze.fov + you.kit.cleave.fov + you.kit.con.fov; },
+    get shake() { return (you.kit.smite.shake + foe.kit.smite.shake * 0.5 + chainShake + you.kit.cleave.shake + foe.kit.cleave.shake * 0.5 + you.kit.con.shake + foe.kit.con.shake * 0.5 + you.kit.ver.shake + foe.kit.ver.shake * 0.5) * 0.5; },
+    get fov() { return you.kit.smite.fov + you.kit.cleave.fov + you.kit.con.fov; },
   };
 }
