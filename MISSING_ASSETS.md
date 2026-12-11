@@ -3,7 +3,7 @@
 **In one line:** three things the published game has are left out because their licences do not let anyone pass them
 on as files: the **wizard** (without him there is no duel, only the sandbox), **Hyperion's moves** (without them the
 boss stands still and never walks or runs, and the build stops) and the **recordings** (without them the first spells
-still sound, more plainly, and what came later is silent). All can be got again, free. Ask the person before any of them.
+still sound, more plainly, and what came later is silent, and the build stops). All can be got again, free. Ask the person before any of them.
 
 | | Without it | To get it |
 | --- | --- | --- |
@@ -124,6 +124,9 @@ The music is not one of them: the title's three pieces, Gather's choir and Zenit
    `tools/sound-note.py`, which needs Python with numpy and scipy; without them it is skipped, and Blue bursts without its note.
 3. Run `node tools/sounds.mjs check`. It names every file and says `ok` or `MISSING`; it exits 0 when all are there.
 4. Build (`npm run build`). The build lists what is in `public/audio`, and the game asks only for what is listed.
+   **The build stops** when any recording is missing, and names it: a build without them plays, so it is easy to miss,
+   and was released once (2.10.20, without Blue's six: Blue made no sound). `node build.mjs --no-recordings` builds all
+   the same, for a copy of this repo that has none: never release that build.
 
 To hear the game as it is without them, open it with `?bare` on its address.
 
