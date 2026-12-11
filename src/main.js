@@ -310,7 +310,7 @@ await turn();
 if (q.has('boss') && grade.auto && !q.has('noruin')) { const s = world.start, y = world.ground(s.x, s.z) + 1.66; camera.position.set(s.x, y, s.z); camera.lookAt(s.x + Math.sin(s.yaw) * 10, y, s.z + Math.cos(s.yaw) * 10); camera.updateMatrixWorld(); /* (the meadow's shaders first, made without holding the page: drawn before they are, the first look was one stretch of seconds in which the page answered nothing; and drawn ten times unmeasured, for its first drawings still carry what a first drawing does) */ if (!capture && !testing) { await post.compile(scene, camera); costNow(); await turn(); } findGrade(true); }
 bare = q.has('boss') && !grade.buildings;
 const ruin = q.has('noruin') || (duelling && !ARENA) || bare ? null : await createRuin({ air, meadow: world, scene, fx, say, turn, slowCard: Number(q.get('slowcard')) || 1, share0: grade.name.startsWith('low') ? 0.6 : grade.name === 'medium' ? 1 : 2, rung0: grade.name.startsWith('low') ? 1 : 0, still: duelling }).catch((e) => { console.warn('no buildings:', e); return null; });
-if (ruin) { world.blockers = (f) => { ruin.block(f); world.capBlock?.(f); }; world.stones = (f) => ruin.block(f); }
+if (ruin) { world.blockers = (f) => { ruin.block(f); world.capBlock?.(f); }; world.stones = (f) => ruin.block(f); world.stoneRay = (o, d, max) => ruin.ray?.(o, d, max) ?? null; }
 // (no WebGPU, or it failed: the meadow and the spells are all there, the buildings are not, and they are told why)
 else if (!q.has('noruin') && !duelling) lack('No buildings here: this browser has no WebGPU');
 lap('ruin');
@@ -1787,7 +1787,7 @@ if (!capture) {
     spellUse.said('left');
     if (!duel) { boutEnds('left'); handsSaid('left'); const u = new URL(location.href); for (const k of ['sandbox', 'boss', 'level', 'life', 'heat', 'far']) u.searchParams.delete(k); location.href = u.toString(); return; }
     if (net?.playing || warming) net.leave();
-    warming = false; seekSay(null);
+    warming = false; if (duel) duel.unsaid = false; seekSay(null);
     begun = false; paused = false; menuUp = false; sound?.dull(false); document.exitPointerLock?.();
     if (net) net.state.why = null;
     toTitle('main');
@@ -1810,7 +1810,7 @@ if (!capture) {
       else if (act === 'playagain') { if (!net && versusNet) { shut(); dom.requestPointerLock?.()?.catch?.(() => {}); versusNet.again(); } else { leave(); net.quick(); } }
       else if (act === 'requeue') { if (versusNet) { location.search = '?sandbox&versus&go=quick'; return; } leave(); net.quick(); }
       else if (act === 'afriend' || act === 'aquick' || act === 'apractise') { track('mode_chosen', { mode: `arena_${act.slice(1)}` }); location.search = `?sandbox&versus${act === 'apractise' ? '' : `&go=${act.slice(1)}`}`; }
-      else if (act === 'warmup') { warming = true; seekSay('Looking for a rival'); start(device === 'pad'); }
+      else if (act === 'warmup') { warming = true; if (duel) duel.unsaid = true; seekSay('Looking for a rival'); start(device === 'pad'); }
       else if (act === 'copy') net.invite().then((r) => { copied = r; menu.draw(); });
       else if (act === 'bosses') page('bosses');
       else if (act === 'handmode') { modeChosen('hands'); location.search = '?sandbox&hands'; }
@@ -1882,14 +1882,14 @@ if (!capture) {
     if (warming && s.phase === 'playing') {
       // a rival has come while the wait was being spent practising: the match begins over the practice, from its
       // first round, whatever was going on (a menu up, the game stopped)
-      warming = false;
+      warming = false; if (duel) duel.unsaid = false;
       seekSay('Your rival is here', 3200);
       if (paused) setPaused(false);
       if (menu?.shown) shut();
       input.hush = true; duel.forget();
     } else if (warming && s.phase !== 'waiting' && s.phase !== 'joining') {
       // (the looking came to nothing: the practice goes on as plain practice)
-      warming = false; seekSay(null);
+      warming = false; if (duel) duel.unsaid = false; seekSay(null);
     } else if (s.phase === 'playing' && !begun) {
       // the other player is here: the title goes, and the page runs whatever the mouse is doing
       fromTitle(); input.hush = true;

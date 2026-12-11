@@ -394,10 +394,39 @@ async function build({ air, meadow, scene, fx, say, turn, slowCard, share0, rung
     ids.forEach((i, k) => { const pc = s.pieces[i]; pos.set(pc.pos, k * 3); rot.set(pc.rot, k * 4); mesh.setMatrixAt(k, m.compose(P.set(...pc.pos), Q.set(...pc.rot), S.set(...pc.size)).premultiply(base)); });
     mesh.instanceMatrix.needsUpdate = true;
     const none = new Int32Array(ids.length);
+    // (what stands in a spell's way: every stone but the ground's and the trees', and none too small to hide behind)
+    const solid = ids.map((i, k) => k).filter((k) => { const pc = s.pieces[ids[k]]; return !/ground|tree|trunk|branch|leaf|crown|bough/.test(pc.role) && Math.max(...pc.size) > 0.5; });
     return {
       still: true, mesh, count: ids.length, broken: 0, fallen: 0, asleep: true,
       update() {}, reset() { return { mended: 0 }; },
       block(f) { blockIn(f, none); },
+      /** How far along the way `d` (a unit) from `o` the first stone stands, up to `max`, or null: as the physics'
+       *  `ray`, for the stones alone (not the ground, nor a tree's, which the meadow's `aim` has). A spell is stopped by it. */
+      ray(o, d, max) {
+        const po = toPhys(o), dp = [d.x, -d.z, d.y], LO = new THREE.Vector3(), DL = new THREE.Vector3(), IQ = new THREE.Quaternion();
+        let best = max, any = false;
+        for (const k of solid) {
+          const h = s.pieces[ids[k]].size, px = po[0] - pos[k * 3], py = po[1] - pos[k * 3 + 1], pz = po[2] - pos[k * 3 + 2];
+          // (a quick look first: is the line anywhere near it)
+          const along = -(px * dp[0] + py * dp[1] + pz * dp[2]), reach = Math.hypot(h[0], h[1], h[2]) / 2;
+          if (along < -reach || along > best + reach) continue;
+          const cx = px + dp[0] * along, cy = py + dp[1] * along, cz = pz + dp[2] * along;
+          if (cx * cx + cy * cy + cz * cz > reach * reach) continue;
+          IQ.set(-rot[k * 4], -rot[k * 4 + 1], -rot[k * 4 + 2], rot[k * 4 + 3]);
+          LO.set(px, py, pz).applyQuaternion(IQ); DL.set(dp[0], dp[1], dp[2]).applyQuaternion(IQ);
+          let t0 = 0, t1 = best, hit = true;
+          for (let a = 0; a < 3 && hit; a++) {
+            const lo = LO.getComponent(a), dd = DL.getComponent(a), half = h[a] / 2;
+            if (Math.abs(dd) < 1e-6) { if (Math.abs(lo) > half) hit = false; continue; }
+            let ta = (-half - lo) / dd, tb = (half - lo) / dd;
+            if (ta > tb) [ta, tb] = [tb, ta];
+            t0 = Math.max(t0, ta); t1 = Math.min(t1, tb);
+            if (t0 > t1) hit = false;
+          }
+          if (hit) { best = t0; any = true; }
+        }
+        return any ? best : null;
+      },
       /** For looking into it: as the physics' `peek`. */
       peek(x, z, r) { const out = [], f = (v) => Math.round(v * 100) / 100; for (let k = 0; k < ids.length; k++) { const a = s.pieces[ids[k]].pos; if (s.pieces[ids[k]].role === 'ground' || Math.hypot(a[0] - x, a[1] + z) > r) continue; out.push({ role: s.pieces[ids[k]].role, was: [f(a[0]), f(a[2]), f(-a[1])], is: [f(a[0]), f(a[2]), f(-a[1])], w: f(rot[k * 4 + 3]) }); } return out; },
     };

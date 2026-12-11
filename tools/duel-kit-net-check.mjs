@@ -95,6 +95,20 @@ try {
       await sleep(1800);
       return seen;
     },
+    async heave() {
+      // (held, B presses the left button again and again: they give sooner than they would)
+      await A.p.evaluate(() => window.lab.duel.press('chains', true)); await sleep(60); await A.p.evaluate(() => window.lab.duel.press('chains', false));
+      let seen = false, from = 0, to = 0;
+      for (let i = 0; i < 60; i++) {
+        const on = await B.p.evaluate(() => Boolean(window.lab.duel.you.bound));
+        if (on && !seen) { seen = true; from = Date.now(); }
+        if (seen && !on) { to = Date.now(); break; }
+        if (on) { await B.p.evaluate(() => window.lab.duel.press('ver', true)); await sleep(35); await B.p.evaluate(() => window.lab.duel.press('ver', false)); await sleep(35); } else await sleep(50);
+      }
+      check('heave: pressing, B is held for less', seen && to - from < 1300 && to - from > 500, `${to - from} ms`);
+      await sleep(600);
+      return seen;
+    },
   };
   for (const [k, run] of Object.entries(tries)) {
     await fresh();

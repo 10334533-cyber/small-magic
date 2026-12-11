@@ -38,7 +38,7 @@ export const KIT_RULES = {
   cleave: { least: 0.5, pace: 2.5, damage: 24, thick: 0.3, reach: 32, throw: 6, every: 4, hang: 1.5 },
   // the Constellation: what each shot takes, and the most a volley can take (a long one is no longer a kill); how
   // near a shot must pass; how long the rival writes his
-  con: { shot: 1.5, most: 18, near: 0.95, draws: [0.8, 1.4], every: 7 },
+  con: { shot: 1.5, most: 18, near: 0.95, draws: [0.8, 1.4], every: 7, lock: 0.16 },
   // Zeus's Spear: thrown into someone (planted within `stick` m of them) it takes `into` as it goes in; the sky then
   // takes `strike` at its foot and less to `edge` over `wide`, by how long it was held; of whoever threw it, `self`;
   // thrown no further than `reach`
@@ -48,9 +48,11 @@ export const KIT_RULES = {
   // page allows `slack` more, for what moved while it was on its way). They bite `bites` s after and take `bite`; he is
   // hauled up `lifts` m in `hauls` s and hangs, held, `holds` s in all, the last `gives` of them giving one by one.
   // Cast at no one: a wait of `miss` only.
-  chains: { reach: 26, aim: 0.965, slack: 0.03, bites: 0.4, bite: 6, lifts: 1.1, hauls: 0.35, holds: 1.6, gives: 0.45, every: 12, miss: 1.5 },
+  chains: { reach: 26, aim: 0.965, slack: 0.03, bites: 0.4, bite: 6, lifts: 1.1, hauls: 0.35, holds: 1.6, gives: 0.45, every: 12, miss: 1.5,
+    // (held, each press of the left button is a heave against them: `heave` s off the hold, until no less than `least` is left)
+    heave: 0.09, least: 0.75 },
   // Vermilion: what each light takes, and the eleventh; how near one must pass to strike; how wide of them the look may be
-  ver: { shot: 1, last: 4, near: 0.85, lock: 0.5 },
+  ver: { shot: 1, last: 4, near: 0.85, lock: 0.13 },
 };
 
 /**
@@ -63,14 +65,25 @@ export function createDuelKit({ air, world, fx, fire, scene, camera, sound, d })
   const heard = (what, o) => sound?.cue(what, o);
   const tmp = V(), tmp2 = V(), look = V(), low = V(), high = V(), grip = V(), UP = V(0, 1, 0), lookM = new THREE.Matrix4();
 
+  // (the arena's stones, which stand still in a duel (ruin.js `still`): what stops a spell on its way. Given to the
+  // Constellation and Vermilion as the world's ruin, of which they ask only where a line meets it; the Cleave, the
+  // Spear's sky and the Chains ask `covered`)
+  const cover = { ray: (o, dd, max) => world.stoneRay?.(o, dd, max) ?? null, blast() {}, heave() {}, erase() {}, touches: () => false };
+  const cv = V();
+  /** Whether a stone or a standing wall is between a and b. */
+  function covered(a, b) {
+    const l = cv.subVectors(b, a).length();
+    if (l < 0.05) return false;
+    return world.stoneRay?.(a, cv.divideScalar(l), l - 0.3) != null || Boolean(d.walls.cross(a, b));
+  }
   function kitOf(w) {
     const k = {
       cleave: createCleave({ air, world, ruin: null, fx, scene, camera, heard }),
-      con: createConstellation({ scene, camera, world, ruin: null, fx, heard, tint: w === foe ? [1, 0.55, 0.9] : [1, 1, 1], brushDot: w === you }),
+      con: createConstellation({ scene, camera, world, ruin: cover, fx, heard, tint: w === foe ? [1, 0.55, 0.9] : [1, 1, 1], brushDot: w === you }),
       smite: createSmite({ air, world, fx, fire, ruin: null, scene, heard: (what, o) => { heard(what, o); spearSaid(o, w); } }),
       // (the Chains this wizard casts: drawn round whoever they take)
       chains: createChains({ scene, fx }),
-      ver: createVermilion({ air, world, fx, ruin: null, scene, heard }),
+      ver: createVermilion({ air, world, fx, ruin: cover, scene, heard }),
       // (where his eye is, and which way it looks: the Constellation is written before it)
       frame: { eye: V(), quat: new THREE.Quaternion() },
       plan: null,
@@ -133,6 +146,8 @@ export function createDuelKit({ air, world, fx, fire, scene, camera, sound, d })
     for (const v of both) {
       const dd = Math.hypot(v.feet.x - p.x, v.feet.z - p.z);
       if (dd > wide) continue;
+      // (behind a stone from where it struck, he is sheltered)
+      if (covered(tmp2.set(p.x, p.y + 1.2, p.z), v.chest)) continue;
       blow(v, most * lerp(1, S.edge, dd / wide) * (v === w ? S.self : 1), w, 'spear');
     }
     // (a wall standing at its foot is knocked down)
@@ -155,6 +170,8 @@ export function createDuelKit({ air, world, fx, fire, scene, camera, sound, d })
   function takes(v, eye, dir, slack = 0) {
     if (v.dead || v.bound || game.phase !== 'fight') return false;
     if (v.chest.distanceTo(v.against.chest) > K.chains.reach + (slack ? 2 : 0)) return false;
+    // (not through a stone: the chains are thrown from the one who casts them)
+    if (covered(v.against.chest, v.chest)) return false;
     tmp.subVectors(v.chest, eye); const far = tmp.length() || 1;
     return tmp.dot(dir) / far >= K.chains.aim - slack;
   }
@@ -211,6 +228,13 @@ export function createDuelKit({ air, world, fx, fire, scene, camera, sound, d })
   function heldRuns(v, dt) {
     const b = v.bound; if (!b) return;
     const P = K.chains, c = b.by.kit.chains; b.t += dt;
+    // (a heave: pressed by whoever is held, on their own page, and told the other)
+    const heaving = v === you ? Boolean(v.wants.struggle) : !v.remote && R() < d.skill() * dt * 7;
+    if (heaving && !b.heaving && b.t < P.holds) {
+      b.cut = (b.cut ?? 0) + P.heave;
+      if (b.cut <= P.holds - P.least) { b.t += P.heave; c.jerk(0.6); chainShake = Math.max(chainShake, v === you ? 0.12 : 0.05); heard('chain', { p: v.chest, kind: 'haul' }); if (v === you && d.net()) send({ k: 'ct', t: Math.round(b.t * 100) / 100 }); }
+    }
+    b.heaving = heaving;
     if (!b.bit && b.t >= P.bites) { b.bit = true; blow(v, P.bite, b.by, 'chains'); }
     b.jerk -= dt; if (b.jerk <= 0) { b.jerk = 0.45; c.jerk(1); heard('chain', { p: v.chest, kind: 'haul' }); }
     const first = P.holds - P.gives, each = P.gives / 5;
@@ -277,8 +301,8 @@ export function createDuelKit({ air, world, fx, fire, scene, camera, sound, d })
     game.heard.push(`${w.who} cleave`);
     if (w === you && d.net()) d.net().send({ k: 'cut', eye: r3(c.eye), a: r3(c.e1), b: r3(tmp.copy(c.e1).multiplyScalar(Math.cos(c.theta)).addScaledVector(c.e2, Math.sin(c.theta))) });
     if (v.dead || v.remote || !crosses(c, v.feet)) return;
-    // (a wall between: it takes the cut)
-    if (d.walls.cross(c.eye, v.chest)) return;
+    // (a wall or a stone between: it takes the cut)
+    if (covered(c.eye, v.chest)) return;
     const was = v.hp;
     blow(v, K.cleave.damage, w, 'cleave');
     if (v.hp < was) {
@@ -290,8 +314,9 @@ export function createDuelKit({ air, world, fx, fire, scene, camera, sound, d })
   // (the Constellation: what its shots go after, and a shot passing someone)
   function targetOf(w) {
     const v = w.against;
-    if (v.dead) return null;
-    if (w === you) { camera.getWorldDirection(look); return look.angleTo(tmp2.subVectors(v.chest, camera.position)) < 0.6 ? v.chest : null; }
+    // (behind a stone, nothing goes after him: the shots go where they were aimed, and the stone takes them)
+    if (v.dead || covered(w.chest, v.chest)) return null;
+    if (w === you) { camera.getWorldDirection(look); return look.angleTo(tmp2.subVectors(v.chest, camera.position)) < K.con.lock ? v.chest : null; }
     return v.chest;
   }
   // (Vermilion: whom its lights go after. Theirs: the rival, if the look is near him. The rival's: them. The other
@@ -302,7 +327,7 @@ export function createDuelKit({ air, world, fx, fire, scene, camera, sound, d })
 
     const v = w.against;
 
-    if (v.dead) return null;
+    if (v.dead || covered(w.chest, v.chest)) return null;
 
     if (w === you) { camera.getWorldDirection(look); return look.angleTo(tmp2.subVectors(v.chest, camera.position)) < K.ver.lock ? v.chest : null; }
 
@@ -452,6 +477,7 @@ export function createDuelKit({ air, world, fx, fire, scene, camera, sound, d })
     else if (m.k === 'mr') { k.smite.release(V(...m.at), w.tip, null); w.casting = null; w.kick = 1.4; d.count(w, 'spear', d.THROWN); }
     else if (m.k === 'cb') chainsAt(V(...m.e), V(...m.d));
     else if (m.k === 'cy') { you.wait.chains = K.chains.every; if (!foe.bound) bind(foe, you); foe.bound.sure = true; }
+    else if (m.k === 'ct') { if (foe.bound && m.t > foe.bound.t) foe.bound.t = m.t; }
     else if (m.k === 'cn') { if (foe.bound && !foe.bound.sure) unbind(foe, true); }
     else if (m.k === 'cut') { k.cleave.strike(V(...m.eye), V(...m.a), V(...m.b), { stops: false, after: false, pace: K.cleave.pace, hold: false, circle: false, shove: 5, reach: K.cleave.reach }); w.kick = 1.3; their.cleave = null; }
     else if (m.k === 'zb') { k.con.hold(true, 0, frameOf(w, you.chest), V(...m.m)); w.casting = 'con'; }

@@ -763,7 +763,7 @@ export function createDuel({ world, air, fx, fire = null, scene, camera, walker,
     // (a press let go before the frame that saw it, a tap, is a click: begun, and latched)
     // (lightning is no longer cast: the left button is Vermilion's)
     want.bolt = false;
-    want.ver = !hand && !swallow && down; held.tap = false;
+    want.ver = !hand && !swallow && down; want.struggle = down; held.tap = false;
     want.ward = held.ward || Boolean(pad?.ward); want.frost = false; want.up = upHeld;
     want.spear = held.spear || Boolean(pad?.spear); want.chains = held.chains || Boolean(pad?.gaze);
     want.cleave = hand === 'cleave' && drawing; want.con = hand === 'con' && drawing;
@@ -922,6 +922,8 @@ export function createDuel({ world, air, fx, fire = null, scene, camera, walker,
     steer: (dx, dy) => { const on = kit.steer(dx, dy); if (on && drawing && !latched) travel += Math.hypot(dx, dy); return on; }, kit,
     /** Held at the beginning of a round: for the title, where the two only stand. */
     get held() { return Boolean(game.held); }, set held(v) { game.held = Boolean(v); },
+    /** Practice while a rival is looked for: fought as ever, but the announcer says nothing until the match. */
+    set unsaid(v) { game.unsaid = Boolean(v); },
     get shake() { return game.shake + kit.shake; }, get white() { return game.white; }, cast, theirs,
     /** How much wider the eye is opened: by your own dash. */
     get fov() { return 9 * Math.sin(Math.PI * Math.min(1, you.dash / Rl.dash.takes)) + kit.fov; },
@@ -969,12 +971,12 @@ export function createDuel({ world, air, fx, fire = null, scene, camera, walker,
       } else if (game.phase === 'done' && game.t > 4) { game.won.you = game.won.foe = 0; game.round = 1; game.phase = 'ready'; game.t = 0; stand(); }
 
       // (the announcer: the round as it is made ready, the call as it begins, and who won as the match is decided)
-      const call = game.held ? '' : game.phase === 'ready' ? `ready ${game.round}` : game.phase === 'fight' ? `fight ${game.round}` : game.phase === 'done' ? 'done' : '';
+      const call = game.held || game.unsaid ? '' : game.phase === 'ready' ? `ready ${game.round}` : game.phase === 'fight' ? `fight ${game.round}` : game.phase === 'done' ? 'done' : '';
       if (call !== called) {
         called = call;
         const last = game.won.you === Rl.rounds - 1 && game.won.foe === Rl.rounds - 1;
         const say = !call ? null : game.phase === 'ready' ? (last && game.round > 1 ? 'final-round' : game.round <= 3 ? `round-${game.round}` : null) : game.phase === 'fight' ? 'fight' : game.phase === 'done' ? (game.won.you > game.won.foe ? 'you-win' : 'you-lose') : null;
-        if (say) sound?.cue('announce', { say });
+        if (say) { sound?.cue('announce', { say }); game.heard.push(`announce ${say}`); }
       }
 
       // you: where the walker has put you; your dash is added to it
@@ -1092,8 +1094,9 @@ export function createDuel({ world, air, fx, fire = null, scene, camera, walker,
         }
         light(w.circle.x, w.circle.y + 1.2, w.circle.z, Rl.blast.radius * 1.6, [2.2, 0.7, 0.2], 0.3 + 0.9 * w.gather);
       }
-      // where your own fire would land now: faint while it is ready, plain while it is held, as wide as it would burst
-      if (game.phase === 'fight' && !you.dead && you.gather < 0 && you.ward < 0 && you.frost < 0 && (you.hold >= 0 || you.wait.bolt <= 0)) {
+      // where your own fire would land now, while it is held, as wide as it would burst (only while it is held: the kit
+      // has no fire, and a ring under the look whenever it was ready was a ring there always)
+      if (game.phase === 'fight' && !you.dead && you.gather < 0 && you.ward < 0 && you.frost < 0 && you.hold >= 0) {
         const big = you.hold >= 0 ? bigness(you.hold) : 0;
         ring(you.wants.at.x, you.wants.at.z, lerp(Rl.fire.wide[0], Rl.fire.wide[1], big), you.hold >= 0 ? 0.9 + 0.8 * big : 0.45, RUNE.fire.you, 3);
       }

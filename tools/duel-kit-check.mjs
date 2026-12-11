@@ -192,7 +192,7 @@ try {
       if (window.leapt > 6) window.seen.add('leap');
       if (D.foe.kit.ver.count) window.seen.add('ver');
       if (D.foe.hold >= 0 || D.foe.gather >= 0 || D.foe.frost >= 0) window.seen.add('an old one');
-      for (const h of D.game.heard.splice(0)) { const m = h.match(/^foe (spear plant|spear strike|cleave|draws a constellation|draws a cleave)/); if (m) window.seen.add(m[1]); }
+      for (const h of D.game.heard.splice(0)) { const m = h.match(/^foe (spear plant|spear strike|cleave|draws a constellation|draws a cleave|chains)/); if (m) window.seen.add(m[1]); }
       return { casting: D.foe.casting, seen: [...window.seen], phase: D.game.phase };
     });
     if (s.seen.includes('chains') && !shots.has('chains')) { shots.add('chains'); await sleep(500); await p.screenshot({ path: resolve(out, 'rival-chains.png') }); }
