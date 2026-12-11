@@ -1508,7 +1508,7 @@ if (!capture) {
   // (what is kept from one visit to the next)
   // (`volume`: how loud all of it is, 0 to 1 along its slider, 1 as made. `mouse`: how fast the mouse turns the view,
   // as a part of how it was made, 1 as made)
-  const AS_MADE = { sound: true, music: true, piece: 'achaidh', menu: 'paper', behind: true, look: 2, pad: 'auto', volume: 1, mouse: 1, quality: 'auto', fps: false, shake: 'full', flashes: 'full', camera: 'large', rival: 'lost' };
+  const AS_MADE = { sound: true, music: true, piece: 'achaidh', menu: 'paper', behind: true, look: 2, pad: 'auto', volume: 1, mouse: 1, quality: 'auto', fps: false, shake: 'full', flashes: 'full', camera: 'large', rival: 'both' };
   const SET = { ...AS_MADE };
   // (Hands: how wide the camera's picture is)
   const CAMERAS = { large: '36vw', medium: '26vw', small: '18vw' };
@@ -1533,7 +1533,7 @@ if (!capture) {
     document.documentElement.style.setProperty('--hands-w', CAMERAS[SET.camera] ?? CAMERAS.large);
     if (!q.has('shake')) feel.shake = SHAKES[SET.shake] ?? 1;
     if (!q.has('flashes')) feel.soft = SET.flashes === 'soft';
-    SEEN.way = WAYS[q.get('rival')] ? q.get('rival') : WAYS[SET.rival] ? SET.rival : 'lost';
+    SEEN.way = WAYS[q.get('rival')] ? q.get('rival') : WAYS[SET.rival] ? SET.rival : 'both';
     // (the measure of quality: what Settings says; at `auto` the game finds it for itself, and chosen afresh it begins again from all of it)
     if (!grade.fixed && SET.quality !== qualityWas) {
       const first = qualityWas === null; qualityWas = SET.quality;
