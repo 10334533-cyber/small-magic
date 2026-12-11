@@ -22,7 +22,7 @@ export function createSpellUse({ mode }) {
   function say(why) {
     if (!span) return;
     const casts = Object.values(span.by).reduce((a, n) => a + n, 0), seconds = secs(span.seconds);
-    if (!casts && !seconds) return;
+    if (!casts && span.seconds < 1) return;
     const most = Object.entries(span.by).sort((a, b) => b[1] - a[1]).slice(0, KEPT);
     track('spells_used', { mode: span.mode, seconds, casts, ...Object.fromEntries(most), top_spells: topOf(span.by), why });
     if (why === 'still') stills++;
@@ -34,7 +34,7 @@ export function createSpellUse({ mode }) {
     cast(key) {
       const m = mode();
       if (!m || !key) return;
-      if (span && span.mode !== m) say('left');
+      if (span && span.mode !== m) { say('left'); span = fresh(m); }
       span ??= fresh(m);
       const k = AS[key] ?? key;
       span.by[k] = (span.by[k] ?? 0) + 1;
@@ -45,7 +45,7 @@ export function createSpellUse({ mode }) {
       ranAt = now;
       const m = mode();
       if (!m) return;
-      if (span && span.mode !== m) say('left');
+      if (span && span.mode !== m) { say('left'); span = fresh(m); }
       span ??= fresh(m);
       span.seconds += dt;
       if (stills >= STILLS || now - saidAt < APART) return;

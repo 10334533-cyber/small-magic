@@ -36,7 +36,7 @@
 //                                                      the spells cast in a span of play (spell-use.js): mode sandbox,
 //                                                      boss, versus, practise, quick or friend (not Hand casting: that is
 //                                                      hands_ended); the seven cast most in the span by name, and casts
-//                                                      of all of them. Said as hands_ended is (why: still, at most 90 a
+//                                                      of all of them, none with nothing cast and under a second of play. Said as hands_ended is (why: still, at most 90 a
 //                                                      page; hidden; left); never empty; they add up
 // Patch takes strings, numbers and true or false, and drops an event with anything else in it: a prop with no value
 // (null) is left out here instead, and a list is said as one string (`topOf`).
