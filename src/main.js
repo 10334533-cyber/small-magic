@@ -1321,7 +1321,7 @@ void head;
 
 say('Letting the light in');
 await turn();
-if (!capture) await post.compile(scene, camera, staff);
+if (!capture) await post.compile(scene, camera, staff, q.has('ask') ? null : gpuDone); // (`&ask` on the link: the old way, asking the card at once)
 lap('shaders');
 // The first frames are drawn before Patch is told the demo is ready, and each is waited for: the card builds a
 // good deal the first time it draws a thing, after JavaScript has gone on, and that must not land after ready.
@@ -1361,11 +1361,15 @@ function warmMagic() {
   world.warm?.(true);
 }
 timings.warm = [];
+timings.warmNight = []; const NIGHT_SHARES = Number(q.get('shares')) || 6; // (6: the longest of them is the first whatever their number, and each more is a frame more of loading)
 // (and the book of spells, under the cover: laid out and drawn now, not when it is first held up. It is left there
 // until they begin: these few frames are too busy for the page to finish painting it, and whoever is reading the
 // cover is giving it all the time it wants)
 book?.warm(true);
 for (let i = 0; i < (capture ? 3 : 6); i++) {
+  // (Erebus's own first: a share of it a frame, the page let breathe between them. All of it in the one frame with
+  // the rest held the page for 1.4 s: `NIGHT_SHARES`; `&shares=1` on the link is the old way)
+  if (i === 1 && nightFight?.warm && !capture) for (let k = 0; k < NIGHT_SHARES; k++) { const t = performance.now(); nightFight.warm(1, [k, NIGHT_SHARES]); tick(1 / 60); await gpuDone(); say('Letting the light in'); await turn(); timings.warmNight.push(Math.round(performance.now() - t)); }
   const t = performance.now();
   if (i > 0) warmMagic();
   tick(1 / 60);

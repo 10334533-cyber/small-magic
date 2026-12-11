@@ -778,13 +778,21 @@ export function createPage(renderer, samples = 4) {
      * all of it is built. It is asked for as it will be drawn, onto the page's own sheet, since a thing drawn there
      * is built differently from the same thing drawn straight to the screen.
      */
-    async compile(world, camera, hand) {
-      renderer.setRenderTarget(scene);
-      const waits = [renderer.compileAsync(world, camera)];
-      if (hand) waits.push(renderer.compileAsync(hand.scene, hand.camera));
-      renderer.setRenderTarget(null);
-      waits.push(renderer.compileAsync(stage, flat));
-      await Promise.all(waits);
+    async compile(world, camera, hand, settled = null) {
+      const all = (how) => {
+        renderer.setRenderTarget(scene);
+        const waits = [how(world, camera)];
+        if (hand) waits.push(how(hand.scene, hand.camera));
+        renderer.setRenderTarget(null);
+        waits.push(how(stage, flat));
+        return waits;
+      };
+      // (`settled`: resolves when the card has taken in all it was sent, without the page asking it anything
+      // meanwhile. Asking whether a thing is built waits for the card to read everything sent before the question:
+      // with all of a boss's programs just sent, that question alone held the page for 0.8 s. So they are all sent
+      // first, the card is left to read them, and only then is it asked.)
+      if (settled) { all((s, c) => renderer.compile(s, c)); await settled(); }
+      await Promise.all(all((s, c) => renderer.compileAsync(s, c)));
     },
     /** world, camera: what is seen. hand: { scene, camera }, drawn over it. sun: the way to the sun. */
     render(world, camera, hand, sun) {

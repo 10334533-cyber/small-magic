@@ -240,14 +240,23 @@ export function createNightBoss({ renderer, scene, camera, world, air, fx, walke
   // until it has: so everything of his that goes into the scene is kept here as it is made, and `warm` has it all
   // drawn for a few frames under the cover at loading, seen or not, wherever it lies. (Without it his coming down,
   // and each thing of his at its first showing, was a frame of a quarter of a second or worse.) ----
-  const made = [], forced = []; let warmN = 0;
+  // (`warm(n, [k, of])` draws only the k-th of `of` shares of it that frame, the rest kept from the eye for it: all of
+  // it in one frame held the page for 1.4 s at loading, the card building some fifty things without a breath. `hid`.)
+  const made = [], forced = [], hid = []; let warmN = 0, warmShare = null;
   { const add0 = scene.add; scene.add = function (...o) { made.push(...o); return add0.apply(this, o); }; }
   { const before0 = scene.onBeforeRender, after0 = scene.onAfterRender;
     scene.onBeforeRender = function (...a) { before0.apply(this, a); if (warmN <= 0 || forced.length) return;
       for (const root of made) root.traverse((o) => { const draws = o.isMesh || o.isPoints || o.isLine, none = draws && o.isInstancedMesh && o.count === 0, range = draws && o.geometry?.drawRange.count === 0;
         if (o.visible && (!draws || (!o.frustumCulled && !none && !range))) return;
-        forced.push([o, o.visible, o.frustumCulled, none, range]); o.visible = true; if (draws) o.frustumCulled = false; if (none) o.count = 1; if (range) o.geometry.setDrawRange(0, 3); }); };
-    scene.onAfterRender = function (...a) { if (forced.length) warmN--; for (const [o, v, c, none, range] of forced) { o.visible = v; o.frustumCulled = c; if (none) o.count = 0; if (range) o.geometry.setDrawRange(0, 0); } forced.length = 0; after0.apply(this, a); }; }
+        forced.push([o, o.visible, o.frustumCulled, none, range]); o.visible = true; if (draws) o.frustumCulled = false; if (none) o.count = 1; if (range) o.geometry.setDrawRange(0, 3); });
+      // (a thing may be met twice here, once where it was first put and once in the picture it was moved to: counted
+      // once. What draws a picture of its own (his flame, his shadow, himself) is in every share, or what is in its
+      // picture would never be drawn in its own)
+      if (warmShare && forced.length) { let i = 0; const [k, of] = warmShare, seen = new Set(); for (const root of made) root.traverse((o) => {
+        if (!(o.isMesh || o.isPoints || o.isLine || o.isSprite) || seen.has(o)) return; seen.add(o);
+        if (o === flame.quad || o === shadow.mesh || o === sketch?.quad) return;
+        if (i++ % of !== k) { hid.push([o, o.layers.mask]); o.layers.mask = 0; } }); } };
+    scene.onAfterRender = function (...a) { if (forced.length) warmN--; for (const [o, v, c, none, range] of forced) { o.visible = v; o.frustumCulled = c; if (none) o.count = 0; if (range) o.geometry.setDrawRange(0, 0); } forced.length = 0; for (const [o, m] of hid) o.layers.mask = m; hid.length = 0; after0.apply(this, a); }; }
   // (he himself grows through the fight, and no shade stands behind him then but at his last stand: `&grow=0` on the link is the old way)
   const growOn = !/[?&]grow=0/.test(location.search), size = { k: 1, g: 0 };
   // (while he roars the music is pressed down under him: `roaring`. PACE: `&pace=N` on the page's address: how fast all of his goes, of how fast it was made (for blendi to find it by feel))
@@ -3207,7 +3216,7 @@ vec3 faces = vec3(0.0); float gather = 0.0, hole = 0.0, less = uAur > 0.002 ? 0.
     /** A frame of the fight (dt: the meadow's time, which a spell may have stopped; realDt: the clock's). */
     /** Before the fight, at loading: for the next frames everything of his is drawn (see `made`). */
     /** Everything of his drawn once, wherever it is and whether or not it shows, so that the card has built it before the fight. */
-    warm(n = 1) { warmN = n; },
+    warm(n = 1, share = null) { warmN = n; warmShare = share; },
     update(dt, realDt = dt) {
       dt *= PACE; roarT = Math.max(0, roarT - realDt);
       { const want = growOn ? B.grows[part - 1] : 1; if (arr.on && growOn) size.k = lerp(1, B.grows[2], arr.giant); else size.k += (want - size.k) * Math.min(1, realDt * B.grew); size.g = clamp((size.k - 1) / Math.max(0.01, B.grows[2] - 1), 0, 1); S = B.tall * size.k; other.body.scale.setScalar(S); }
