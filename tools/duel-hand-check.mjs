@@ -55,6 +55,17 @@ try {
     check(`a ${name} after one drawn too little is cast`, await cast(k));
     await p.mouse.move(640, 360); await sleep(300);
   }
+  // (a Cleave drawn in the air: he hangs while it is drawn, and what was aimed at is cut, not something lower; let go, he falls)
+  await ready(); if (await p.evaluate(() => window.lab.duel.hand !== 'cleave')) await p.keyboard.press('Digit1');
+  await p.keyboard.down('Space'); await sleep(260); await p.keyboard.up('Space');
+  const y0 = await p.evaluate(() => window.lab.walker.feet.y - window.lab.world.ground(window.lab.walker.feet.x, window.lab.walker.feet.z));
+  await p.mouse.down(); const y1 = await p.evaluate(() => window.lab.walker.feet.y);
+  await drag(600, false); const y2 = await p.evaluate(() => window.lab.walker.feet.y);
+  await p.mouse.up(); await sleep(1200);
+  const y3 = await p.evaluate(() => window.lab.walker.feet.y - window.lab.world.ground(window.lab.walker.feet.x, window.lab.walker.feet.z));
+  check('a Cleave drawn in the air holds him up while it is drawn', y0 > 0.5 && Math.abs(y2 - y1) < 0.15, `${y0.toFixed(2)} m up, moved ${(y2 - y1).toFixed(2)} m drawing`);
+  check('and it is cast, and he comes down after', (await cast('cleave')) && y3 < 0.05, `${y3.toFixed(2)} m up after`);
+  await p.mouse.move(640, 360); await sleep(300);
   check('no errors', problems.length === 0, problems.slice(0, 3).join(' | '));
 } catch (e) { fails++; console.log('FAIL', e.message); }
 await browser.close();

@@ -32,9 +32,9 @@ const r2 = (v) => Math.round(v * 100) / 100, r3 = (v) => [r2(v.x), r2(v.y), r2(v
 export const KIT = ['cleave', 'con', 'spear', 'gaze', 'ver'];
 /** The rules of the four (duel.js RULES): each a wait after it, and what it takes. */
 export const KIT_RULES = {
-  // the Cleave: drawn for `least` at the least; its instant `pace` times as fast as the meadow's; what it takes; how
+  // the Cleave: drawn for `least` at the least (and in the air, he hangs while it is drawn, for `hang` at the most); its instant `pace` times as fast as the meadow's; what it takes; how
   // thick its sheet is to a body (m either side); how far it reaches; how hard it throws
-  cleave: { least: 0.5, pace: 2.5, damage: 24, thick: 0.3, reach: 32, throw: 6, every: 4 },
+  cleave: { least: 0.5, pace: 2.5, damage: 24, thick: 0.3, reach: 32, throw: 6, every: 4, hang: 1.5 },
   // the Constellation: what each shot takes, and the most a volley can take (a long one is no longer a kill); how
   // near a shot must pass; how long the rival writes his
   con: { shot: 1.5, most: 18, near: 0.95, draws: [0.8, 1.4], every: 7 },

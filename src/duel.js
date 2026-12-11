@@ -676,9 +676,11 @@ export function createDuel({ world, air, fx, fire = null, scene, camera, walker,
       w.lift = w.leapFrom + ((spearUp ? KIT_RULES.spear.leap : 5) - w.leapFrom) * (1 - (1 - w.leapT) ** 3); w.vy = 0;
       w.vel.x *= Math.exp(-dt * 5); w.vel.z *= Math.exp(-dt * 5);
     } else if (w.dash > 0) { const sp = gust(w); w.feet.x += w.dashWay[0] * sp * dt; w.feet.z += w.dashWay[1] * sp * dt; w.lift += w.dashUp * sp * dt; w.vy = 0; }
+    // (drawing a Cleave in the air he hangs, as you do)
+    else if (w.lift > 0 && w.casting === 'cleave' && (w.hung = (w.hung ?? 0) + dt) < KIT_RULES.cleave.hang) w.vy = 0;
     // (off the ground he falls as you do)
     else if (w.lift > 0 || w.vy > 0) { w.vy -= (w.vy > 0 ? Rl.move.gravity : Rl.move.fall) * dt; w.lift += w.vy * dt; if (w.lift <= 0) { w.lift = 0; w.vy = 0; } }
-    w.grounded = w.lift <= 0;
+    w.grounded = w.lift <= 0; if (w.grounded) w.hung = 0;
     for (const c of world.colliders) {
       if (c.tree?.down) continue;
       const dx = w.feet.x - c.x, dz = w.feet.z - c.z, d = Math.hypot(dx, dz), min = c.r + 0.32;
@@ -717,7 +719,7 @@ export function createDuel({ world, air, fx, fire = null, scene, camera, walker,
     addEventListener('keyup', (e) => { if (e.code === 'KeyQ') held.spear = false; if (e.code === 'KeyE') held.gaze = false; });
     addEventListener('blur', () => { held.bolt = held.ward = held.blast = held.frost = held.cleave = held.con = held.spear = held.gaze = held.ver = false; });
   }
-  let moved = [0, 0], upHeld = false, stepsSeen = 0, pad = null;
+  let moved = [0, 0], upHeld = false, stepsSeen = 0, pad = null, hung = 0, hanging = false;
   function aimYou() {
     const w = you, want = w.wants;
     camera.getWorldDirection(dir);
@@ -964,6 +966,11 @@ export function createDuel({ world, air, fx, fire = null, scene, camera, walker,
 
       // you: where the walker has put you; your dash is added to it
       // (in short steps, each kept out of walls: added in one, a slow frame's step went past a wall's middle, and out its far side)
+      // (drawing a Cleave in the air, you hang where you are, as on the ground you stand: what was aimed at is what is cut.
+      // For KIT_RULES.cleave.hang in one time off the ground, and then you fall)
+      if (walker.grounded) hung = 0;
+      const hangs = kit.still && !walker.grounded && (hung += dt) < KIT_RULES.cleave.hang;
+      if (hangs) { walker.hang = true; walker.vel.y = 0; hanging = true; } else if (hanging) { hanging = false; if (you.dash <= 0) walker.hang = false; }
       if (you.dash > 0) { const sp = gust(you); walker.shove(you.dashWay[0] * sp * dt, you.dashWay[1] * sp * dt); walker.feet.y += you.dashUp * sp * dt; walker.hang = true; if (you.dashUp > 0) walker.grounded = false; }
       // (a jump made in the air is a step on a rune)
       if (walker.steps !== stepsSeen) { stepsSeen = walker.steps; for (let i = 0; i < 10; i++) { const a = (i / 10) * 6.283; fx.spawn({ kind: 7, x: walker.feet.x + Math.cos(a) * 0.45, y: walker.feet.y - 0.05, z: walker.feet.z + Math.sin(a) * 0.45, vx: Math.cos(a) * 1.2, vy: -0.4, vz: Math.sin(a) * 1.2, life: 0.45, size: [0.16, 0.24], colour: GUST.you }); } fx.spawn({ kind: 6, x: walker.feet.x, y: walker.feet.y, z: walker.feet.z, life: 0.3, size: [0.9, 0.3], colour: GUST.you, alpha: 0.35 }); }
