@@ -105,7 +105,7 @@ try {
         if (seen && !on) { to = Date.now(); break; }
         if (on) { await B.p.evaluate(() => window.lab.duel.press('ver', true)); await sleep(35); await B.p.evaluate(() => window.lab.duel.press('ver', false)); await sleep(35); } else await sleep(50);
       }
-      check('heave: pressing, B is held for less', seen && to - from < 1300 && to - from > 500, `${to - from} ms`);
+      check('heave: pressing, B is held for less, and not less than a fast Spear needs', seen && to - from < 1600 && to - from > 1100, `${to - from} ms`);
       await sleep(600);
       return seen;
     },

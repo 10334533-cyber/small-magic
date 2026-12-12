@@ -134,7 +134,16 @@ try {
 
   // the Chains: E pressed with him in the look, 18 m off; he is taken, hauled up, held, bitten, and let go
   await p.evaluate(() => { const D = window.lab.duel, y = D.you.feet, f = D.foe.feet, dx = f.x - y.x, dz = f.z - y.z, l = Math.hypot(dx, dz); f.x = y.x + dx / l * 18; f.z = y.z + dz / l * 18; });
-  await ready(); before = await hp();
+  await ready();
+  const would = await p.evaluate(() => window.lab.duel.kit.chainsWould());
+  await p.evaluate(() => { window.lab.walker.yaw += 0.4; }); await sleep(100);
+  const wouldOff = await p.evaluate(() => window.lab.duel.kit.chainsWould());
+  await p.evaluate(() => { const D = window.lab.duel, y = D.you.feet, f = D.foe.feet, dx = f.x - y.x, dz = f.z - y.z, l = Math.hypot(dx, dz); f.x = y.x + dx / l * 30; f.z = y.z + dz / l * 30; });
+  await ready(); const wouldFar = await p.evaluate(() => window.lab.duel.kit.chainsWould());
+  await p.evaluate(() => { const D = window.lab.duel, y = D.you.feet, f = D.foe.feet, dx = f.x - y.x, dz = f.z - y.z, l = Math.hypot(dx, dz); f.x = y.x + dx / l * 18; f.z = y.z + dz / l * 18; });
+  check('the crosshair says the Chains would take him: on him in reach, and not looking away or too far', would && !wouldOff && !wouldFar, `${would} ${wouldOff} ${wouldFar}`);
+  await ready(); await p.screenshot({ path: resolve(out, 'chains-would.png'), clip: { x: 540, y: 260, width: 200, height: 200 } });
+  before = await hp();
   await p.evaluate(() => { window.lab.duel.press('chains', true); }); await sleep(60); await p.evaluate(() => window.lab.duel.press('chains', false));
   await sleep(650); await p.screenshot({ path: resolve(out, 'chains-held.png') });
   const held = await p.evaluate(() => { const D = window.lab.duel, f = D.foe; const g = window.lab.world.ground(f.feet.x, f.feet.z); f.dashes = 3; f.wants.dash = true; f.wants.way = [1, 0]; return { bound: Boolean(f.bound), up: f.feet.y - g, held: D.kit.you.chains.held, wait: D.you.wait.chains }; });

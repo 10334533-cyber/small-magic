@@ -50,8 +50,9 @@ export const KIT_RULES = {
   // Cast at no one: a wait of `miss` only.
   chains: { reach: 26, aim: 0.965, slack: 0.03, bites: 0.4, bite: 6, lifts: 1.1, hauls: 0.35, holds: 2.8, gives: 0.45, every: 12, miss: 1.5,
     // (held, each press of the left button is a heave against them: `heave` s off the hold, until no less than `least` is left.
-    // Held long enough, unheaved, for Zeus's Spear to be thrown into him; heaved hard, out in about half that)
-    heave: 0.14, least: 0.8 },
+    // Held long enough, unheaved, for Zeus's Spear to be thrown into him; heaved as hard as a hand can, out at `least`,
+    // which a Spear thrown at once can still just reach)
+    heave: 0.14, least: 1.2 },
   // Vermilion: what each light takes, and the eleventh; how near one must pass to strike; how wide of them the look may be
   ver: { shot: 1, last: 4, near: 0.85, lock: 0.13 },
 };
@@ -175,18 +176,28 @@ export function createDuelKit({ air, world, fx, fire, scene, camera, sound, d })
   let chainShake = 0;
   const q1 = new THREE.Quaternion(), q2 = new THREE.Quaternion(), e1 = new THREE.Euler(), pv = V(), pv2 = V(), pv3 = V();
   /** Whether chains cast from `eye` along `dir` take him: near enough, on the look, and free to be taken. */
-  function takes(v, eye, dir, slack = 0) {
-    if (v.dead || v.bound || game.phase !== 'fight') return false;
-    if (v.chest.distanceTo(v.against.chest) > K.chains.reach + (slack ? 2 : 0)) return false;
+  /** Why chains cast from `eye` along `dir` would not take him: 'no' (not to be taken now), 'far', 'blocked' (a stone
+   *  or a wall between), 'aim' (the look not on him); or null: they would. */
+  function whyNot(v, eye, dir, slack = 0) {
+    if (v.dead || v.bound || game.phase !== 'fight') return 'no';
+    if (v.chest.distanceTo(v.against.chest) > K.chains.reach + (slack ? 2 : 0)) return 'far';
     // (not through a stone: the chains are thrown from the one who casts them)
-    if (covered(v.against.chest, v.chest)) return false;
+    if (covered(v.against.chest, v.chest)) return 'blocked';
     tmp.subVectors(v.chest, eye); const far = tmp.length() || 1;
-    return tmp.dot(dir) / far >= K.chains.aim - slack;
+    return tmp.dot(dir) / far >= K.chains.aim - slack ? null : 'aim';
   }
-  /** Cast at no one: a few sparks where they went, and a short wait. */
+  const takes = (v, eye, dir, slack = 0) => whyNot(v, eye, dir, slack) === null;
+  /** Cast at no one: a few sparks where they went, a short wait, and (your own) why. */
   function fizzle(w, eye, dir) {
     d.sparks(tmp.copy(eye).addScaledVector(dir, 7), [1, 0.82, 0.4], 16, 2.5);
-    if (w === you) d.hud.word('Missed', tmp);
+    const why = whyNot(w.against, eye, dir);
+    if (w === you) d.hud.word(why === 'far' ? 'Too far' : why === 'blocked' ? 'Blocked' : 'Missed', tmp);
+  }
+  const lookAt = V();
+  /** Whether your Chains, cast now, would take him: ready, your hands free, the look on him, near enough, nothing between. */
+  function chainsWould() {
+    if (you.wait.chains > 0 || you.casting || !free(you) || you.dash > 0 || you.dead) return false;
+    return takes(foe, camera.position, camera.getWorldDirection(lookAt));
   }
   function castChains(w, eye, dir) {
     const v = w.against, net = d.net();
@@ -513,7 +524,7 @@ export function createDuelKit({ air, world, fx, fire, scene, camera, sound, d })
   you.kit.con.wrote = (c, x, y) => send({ k: 'zw', x: Math.round(x * 1000) / 1000, y: Math.round(y * 1000) / 1000 });
 
   return {
-    you: you.kit, foe: foe.kit, slowOf, cut, volley, told, pose, liftOf, struggleOf,
+    you: you.kit, foe: foe.kit, slowOf, cut, volley, told, pose, liftOf, struggleOf, chainsWould,
     /** What this page's own wizard says of the four with how he is (duel.js `say`): the line of his Cleave as it is drawn. */
     said() {
       const o = {};

@@ -160,6 +160,10 @@ const CSS = `
   #duel .aim svg { position: absolute; left: -48px; top: -48px; width: 96px; height: 96px; overflow: visible; opacity: 0; filter: drop-shadow(0 0 3px rgba(17,12,34,.9)); }
   #duel .aim path { fill: var(--c, #fff6dc); stroke: rgba(17,12,34,.85); stroke-width: .7; }
   #duel .aim circle { fill: none; stroke: var(--c, #fff6dc); stroke-width: 1.4; opacity: 0; }
+  /* E would take him now (in reach, the look on him, nothing between): the dot gold, ringed */
+  #duel .aim .dot::after { content: ''; position: absolute; left: -8px; top: -8px; width: 18px; height: 18px; border-radius: 50%; border: 2px solid #ffd27a; box-shadow: 0 0 6px rgba(255,190,90,.8); opacity: 0; transform: scale(.6); transition: opacity .08s, transform .08s; }
+  #duel .aim.chains .dot { background: #ffd27a; }
+  #duel .aim.chains .dot::after { opacity: 1; transform: scale(1); }
   /* in hand: the Cleave or the Constellation taken up by its key. Round the middle of the view, a turning ring of its
      colour with its medallion beside it, and the edges of the view washed in it; it comes in with a beat */
   #duel .hand { position: absolute; left: 50%; top: 50%; width: 0; height: 0; opacity: 0; transition: opacity .12s; }
@@ -297,7 +301,7 @@ export function createDuelHud({ rules, camera, spells: LIST = SPELLS, state = nu
   </style>`;
   document.body.appendChild(hud);
   const q = (s) => hud.querySelector(s);
-  const el = { name: q('.foe .name'), round: q('.round b'), rules: q('.round em'), said: q('.said'), ended: q('.ended'), rated: q('.rated'), ratedN: q('.rated b'), ratedBy: q('.rated em'), ranked: q('.ranked'), rankedN: q('.ranked b'), rankedBy: q('.ranked em'), struck: q('.struck'), chill: q('.chill'), mark: q('.aim svg'), markRing: q('.aim circle') };
+  const el = { aimEl: q('.aim'), name: q('.foe .name'), round: q('.round b'), rules: q('.round em'), said: q('.said'), ended: q('.ended'), rated: q('.rated'), ratedN: q('.rated b'), ratedBy: q('.rated em'), ranked: q('.ranked'), rankedN: q('.ranked b'), rankedBy: q('.ranked em'), struck: q('.struck'), chill: q('.chill'), mark: q('.aim svg'), markRing: q('.aim circle') };
   const rated = { of: null, t: 0 };
   const mash = { el: q('.mash'), icon: q('.mash .ic'), dev: null, was: 0, pop: 0 };
 
@@ -559,8 +563,9 @@ export function createDuelHud({ rules, camera, spells: LIST = SPELLS, state = nu
     },
     /** A word over a place: what happened there that took nothing (a ward stopping it). */
     word,
-    update(dt, { you, foe, game, mind, biting, struggle }) {
+    update(dt, { you, foe, game, mind, biting, struggle, chainsOn }) {
       drawMash(dt, struggle);
+      if (el.aimEl.classList.contains('chains') !== Boolean(chainsOn)) el.aimEl.classList.toggle('chains', Boolean(chainsOn));
       life('you', you.hp, game.won.you, dt); life('foe', foe.hp, game.won.foe, dt);
       el.name.textContent = game.rival ?? (mind.asleep ? 'Rival · still (T)' : mind.calm ? 'Rival · calm (T)' : 'Rival');
       el.round.textContent = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII'][game.round - 1] ?? game.round;

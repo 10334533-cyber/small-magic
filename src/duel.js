@@ -1156,7 +1156,7 @@ export function createDuel({ world, air, fx, fire = null, scene, camera, walker,
         if (frostOwed > 0 && clock - frostSaid > 0.15) { net.send({ k: 'h', a: frostOwed, kind: 'frost', q: 1, hp: you.hp, mine: 1, dead: 0, t: net.now() }); frostOwed = 0; frostSaid = clock; }
         if (clock - stateSaid >= 1 / net.rate() - 0.004) { stateSaid = clock; say(); }
       }
-      hud.update(dt, { you, foe, game, mind, biting: bit, struggle: game.phase === 'fight' ? kit.struggleOf(you) : null });
+      hud.update(dt, { you, foe, game, mind, biting: bit, struggle: game.phase === 'fight' ? kit.struggleOf(you) : null, chainsOn: game.phase === 'fight' && kit.chainsWould() });
       you.noDash = Math.max(0, you.noDash - dt); stamina.update(dt);
     },
   };
