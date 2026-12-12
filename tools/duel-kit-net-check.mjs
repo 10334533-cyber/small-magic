@@ -35,7 +35,7 @@ try {
   check('both are in the duel', (await until(A, () => window.lab.net.state.phase === 'playing')) && (await until(B, () => window.lab.net.state.phase === 'playing')));
   // (the aim playground is Practise's own: what this device has set there is not its aim help in a room)
   const aim = await A.p.evaluate(async () => { const L = window.lab; L.aimLab.set('con', 30); L.aimLab.set('ver', 30); await new Promise((r) => setTimeout(r, 300)); const v = { con: L.aimLab.get('con'), ver: L.aimLab.get('ver'), mine: L.aimLab.mine('con') }; localStorage.removeItem('small-magic.aim'); return v; });
-  check("a room plays the duel's own aim help", Math.round(aim.con) === 16 && Math.round(aim.ver) === 13 && Math.round(aim.mine) === 30, JSON.stringify(aim));
+  check("a room plays the duel's own aim help", Math.round(aim.con) === 16 && Math.round(aim.ver) === 11 && Math.round(aim.mine) === 30, JSON.stringify(aim));
   for (const x of [A, B]) await x.p.evaluate(() => {
     const L = window.lab, D = L.duel;
     L.setInput(() => ({ move: { x: 0, y: 0 }, walk: false, sprint: false, strafe: false, jump: false, jumpHeld: false, look: { x: 0, y: 0 }, zoom: 0, device: 'keyboard', cast: null, spell: 0, pause: false, any: false }));

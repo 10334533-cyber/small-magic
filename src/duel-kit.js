@@ -56,7 +56,7 @@ export const KIT_RULES = {
     // which a Spear thrown at once can still just reach)
     heave: 0.14, least: 1.2 },
   // Vermilion: what each light takes, and the eleventh; how near one must pass to strike; how wide of them the look may be
-  ver: { shot: 1, last: 4, near: 0.85, lock: 13 * Math.PI / 180 },
+  ver: { shot: 1, last: 4, near: 0.85, lock: 11 * Math.PI / 180 },
 };
 
 /**
