@@ -40,7 +40,7 @@ export const KIT_RULES = {
     fat: 0.6 },
   // the Constellation: what each shot takes, and the most a volley can take (a long one is no longer a kill); how
   // near a shot must pass; how long the rival writes his
-  con: { shot: 1.5, most: 18, near: 0.95, draws: [0.8, 1.4], every: 7, lock: 0.16 },
+  con: { shot: 1.5, most: 18, near: 0.95, draws: [0.8, 1.4], every: 7, lock: 16 * Math.PI / 180 },
   // Zeus's Spear: thrown into someone (planted within `stick` m of them) it takes `into` as it goes in; the sky then
   // takes `strike` at its foot and less to `edge` over `wide`, by how long it was held; of whoever threw it, `self`;
   // thrown no further than `reach`
@@ -56,7 +56,7 @@ export const KIT_RULES = {
     // which a Spear thrown at once can still just reach)
     heave: 0.14, least: 1.2 },
   // Vermilion: what each light takes, and the eleventh; how near one must pass to strike; how wide of them the look may be
-  ver: { shot: 1, last: 4, near: 0.85, lock: 0.13 },
+  ver: { shot: 1, last: 4, near: 0.85, lock: 13 * Math.PI / 180 },
 };
 
 /**

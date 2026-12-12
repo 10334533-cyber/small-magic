@@ -44,6 +44,7 @@ import { loadWizard, rehearse } from './wizard.js';
 import { createDuel, RULES } from './duel.js';
 import { SEEN, WAYS } from './rival-mark.js';
 import { KIT_RULES } from './duel-kit.js';
+import { createAimLab } from './aim-lab.js';
 import { createVersus } from './versus.js';
 import { createSlashes } from './slash.js';
 import { createVersusNet } from './versus-net.js';
@@ -684,6 +685,8 @@ if (versus && zenith) zenith.onFreed = (w) => { if (w === walker) { hop.way = [0
 if ((titanFight || nightFight) && zenith && !versus) { zenith.frees = true; zenith.onFreed = (w) => { if (w === walker) { hop.way = [0, 0]; hop.up = 0; hop.glide = GLIDE; walker.hang = false; } }; }
 // The duel: you and the other wizard, by the same rules.
 const duel = duelling && me && other ? createDuel({ world, air, fx, fire, scene, camera, walker, staff, me, other, sound, dom: capture ? null : renderer.domElement, view: () => third, skill: q.has('bot') ? Math.min(1, Math.max(0, Number(q.get('bot')))) : 0.2, calm: q.has('calm') || testing, asleep: q.has('asleep'), dev, set: q.get('rules') ?? 'duel' }) : null;
+// (the aim playground: L in Practise. What it sets is this device's own aim help, so it is made with the duel, shut)
+const aimLab = duel && !capture ? createAimLab({ rules: KIT_RULES, camera, dom: renderer.domElement }) : null;
 // Another player to fight, where the game is played on Patch (net.js); what the page does about it is said further down.
 let onNet = null, onKept = null, afterDuel = null;
 const net = duel ? createNet({ duel, onChange: (s) => onNet?.(s), onKept: (m, room) => onKept?.(m, room) }) : null;
@@ -1252,6 +1255,7 @@ function tick(dt) {
   { const cp = cleave?.pace ?? 1; fx.update(dt * pace - time.went, cp > 0.02 ? (dt * pace) / cp - time.went : dt * pace - time.went); }
   time.after(dt * pace);
   duel?.update(dt * pace);
+  aimLab?.update();
   afterDuel?.();
   sound?.update(dt, { blast, hole, twister, time, ruin, camera, fire, cast: duel ? duel.cast : spells?.cast, theirs: duel?.theirs, world, walker, gather, lodestar, zenith, nadir, gaze, titanSun: hisEnd > 1.8 ? null : titanFight?.voice ?? null, titanBody: titanSkin && (!bossHud || bossHud.boss > 0) ? titanSkin.voice : null });
   hymn?.drive(gather, sound ? sound.quiet : true, dt);
@@ -1375,7 +1379,7 @@ const head = new THREE.Vector3();
 const lab = window.lab = {
   bossTheme,
   titan, titanBody, titanSkin, titanMoves, audition, bossHud, titanFight, nightFight, titanDev, hop, get fought() { return fought; }, set fought(v) { fought = v; }, get wonIn() { return wonIn; }, get dropping() { return dropping; }, cleave,
-  grade, regrade, probes, get bare() { return bare; }, giant, gather, lodestar, zenith, nadir, doom, gaze, smite, gazeBeats, descent, dirge, chant, hymn, anthem, book, THREE, camera, input, post, renderer, scene, timings, world, walker, clock, air, fx, fire, flames, spells, ruin, blast, hole, twister, time, wizard: other, me, drill, bind, duel, versus, versusNet, night, ward, constellation, earth, vermilion, net, set third(v) { third = Boolean(v); }, set heat(v) { heatAt = v; if (v != null) heat = v; }, get heat() { return heat; }, get third() { return third; }, way: world.way, heightAt: world.ground, ground: world.ground, counts: world.counts,
+  grade, regrade, probes, aimLab, get bare() { return bare; }, giant, gather, lodestar, zenith, nadir, doom, gaze, smite, gazeBeats, descent, dirge, chant, hymn, anthem, book, THREE, camera, input, post, renderer, scene, timings, world, walker, clock, air, fx, fire, flames, spells, ruin, blast, hole, twister, time, wizard: other, me, drill, bind, duel, versus, versusNet, night, ward, constellation, earth, vermilion, net, set third(v) { third = Boolean(v); }, set heat(v) { heatAt = v; if (v != null) heat = v; }, get heat() { return heat; }, get third() { return third; }, way: world.way, heightAt: world.ground, ground: world.ground, counts: world.counts,
   player: walker,
   follow: { get yaw() { return walker.yaw; }, set yaw(v) { walker.yaw = v; }, get pitch() { return walker.pitch; }, set pitch(v) { walker.pitch = v; }, want: 0, distance: 0, pivot: new THREE.Vector3() },
   doll: { man: { bones: { Head: { getWorldPosition: (v) => v.copy(walker.feet).setY(walker.feet.y + 1.66) } } } },
@@ -1927,7 +1931,8 @@ if (!capture) {
   document.addEventListener('visibilitychange', () => { shown = !document.hidden; if (music) music.hidden = document.hidden; if (document.hidden) setPaused(true); else run(); });
   document.addEventListener('pointerlockchange', () => {
     const now = document.pointerLockElement === dom;
-    if (locked && !now && !byPad) setPaused(true);
+    // (the aim playground lets the mouse go for its sliders: the fight goes on under it)
+    if (locked && !now && !byPad && !aimLab?.shown) setPaused(true);
     // (against another player nothing stops: the menu is only laid over the fight, and goes when the mouse is taken up)
     if (menu && begun && net?.playing) { if (locked && !now) { if (menu.page !== 'ended') page('pause'); } else if (now && menu.shown) shut(); }
     locked = now; if (now) byPad = false; told();
@@ -1942,6 +1947,8 @@ if (!capture) {
     if (e.code === 'KeyP' && !e.repeat) { if (net?.playing) { document.exitPointerLock?.(); if (menu) page('pause'); } else setPaused(!paused); }
     if (e.code === 'KeyV' && me) third = !third;
     // (K, in Practise: the Chains drill, he casts the Chains at you again and again, for trying a struggle out of them)
+    // (L, in Practise: the aim playground, how far off your look the Constellation and Vermilion still find him)
+    if (e.code === 'KeyL' && aimLab && !net?.playing && !e.repeat) { aimLab.shown = !aimLab.shown; seekSay(aimLab.shown ? 'Aim help · L to close' : null); }
     if (e.code === 'KeyK' && duel && !net?.playing && !e.repeat) { duel.mind.drill = !duel.mind.drill; duel.mind.drillT = 1; seekSay(duel.mind.drill ? 'Chains drill · K to stop' : null); }
     if (e.code === 'KeyR' && !e.repeat && spells && begun && !paused) askReset();
     // (the book of spells up: a number key ties the spell pointed at to that key, or the one its wheel of keys is round)

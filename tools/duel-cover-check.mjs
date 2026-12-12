@@ -90,9 +90,9 @@ try {
   await p.screenshot({ path: resolve(out, 'open-chains.png') });
   check('in the open the Chains take him', await p.evaluate(() => Boolean(window.lab.duel.foe.bound)));
   await sleep(3200);
-  // (the look a little wide of him: nothing locks on)
+  // (the look a little wider of him than the aim help reaches: nothing locks on)
   await ready(spot.open);
-  await p.evaluate(() => { window.lab.walker.yaw += 0.2; });
+  await p.evaluate(() => { window.lab.walker.yaw += window.lab.aimLab.get("ver") * Math.PI / 180 + 0.08; });
   await sleep(150);
   const lock = await p.evaluate(() => { const k = window.lab.duel.kit.you; return { con: k.con.target?.() ?? null, ver: null }; }).catch(() => null);
   before = await hp();
