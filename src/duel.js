@@ -132,7 +132,10 @@ export function createDuel({ world, air, fx, fire = null, scene, camera, walker,
   const pour = { you: { on: false, hit: false }, foe: { on: false, hit: false } };
   // (`game.rated`: { value, change }, how the match just won or lost moved your rating, once Patch has kept it: shown under who won;
   // `game.ranked`: { rank, by }, where that puts you on the Ranked board, and how many places it moved you, under that)
+  // (the announcer: `called`, what the round is as it last looked; `spoken`, what has been said of this match, so that
+  // nothing is said of it twice however the round's state comes and goes. A new match is begun with `fresh`)
   let called = '';
+  const spoken = new Set(), fresh = () => spoken.clear();
   const newMatch = () => { tally = { me: side0(), took: side0() }; matchN++; game.rated = null; game.ranked = null; };
   /** How the match stands, said to the room as a round ends: both pages say it, and what they agree on is kept. */
   const report = () => net?.report?.({ k: 'R', id: matchN, n: game.round, done: Math.max(game.won.you, game.won.foe) >= Rl.rounds ? 1 : 0, set: game.set, won: [game.won.you, game.won.foe],
@@ -902,7 +905,7 @@ export function createDuel({ world, air, fx, fire = null, scene, camera, walker,
       foe.remote = true; game.rival = link.rival ?? 'Rival';
       if (link.set) use(link.set);
       game.won.you = game.won.foe = 0; game.round = 1; game.phase = 'ready'; game.t = 0; boltN = 0; frostOwed = 0;
-      matchN = 0; newMatch();
+      matchN = 0; newMatch(); fresh();
       stand();
     },
     /** The match begins again from its first round, by these rules: at once against the game's own rival, or (two
@@ -910,7 +913,7 @@ export function createDuel({ world, air, fx, fire = null, scene, camera, walker,
     again(set, at = null) {
       use(set);
       if (net) { net.fightAt = at ?? net.now() + 3000; net.overAt = 0; net.last = null; net.blown = false; frostOwed = 0; newMatch(); }
-      game.won.you = game.won.foe = 0; game.round = 1; game.phase = 'ready'; game.t = 0;
+      game.won.you = game.won.foe = 0; game.round = 1; game.phase = 'ready'; game.t = 0; fresh();
       stand();
     },
     sets: SETS, use,
@@ -919,7 +922,7 @@ export function createDuel({ world, air, fx, fire = null, scene, camera, walker,
     offline() {
       if (!net) return;
       net = null; foe.remote = false; game.rival = null;
-      game.won.you = game.won.foe = 0; game.round = 1; game.phase = 'ready'; game.t = 0;
+      game.won.you = game.won.foe = 0; game.round = 1; game.phase = 'ready'; game.t = 0; fresh();
       stand();
     },
     told, walls,
@@ -979,12 +982,16 @@ export function createDuel({ world, air, fx, fire = null, scene, camera, walker,
       if (game.phase === 'ready' && game.t > 1.4) { game.phase = 'fight'; game.t = 0; }
       else if (game.phase === 'over' && game.t > 2.8) {
         if (Math.max(game.won.you, game.won.foe) >= Rl.rounds) { game.phase = 'done'; game.t = 0; } else { game.round++; game.phase = 'ready'; game.t = 0; stand(); }
-      } else if (game.phase === 'done' && game.t > 4) { game.won.you = game.won.foe = 0; game.round = 1; game.phase = 'ready'; game.t = 0; stand(); }
+      } else if (game.phase === 'done' && game.t > 4) { game.won.you = game.won.foe = 0; game.round = 1; game.phase = 'ready'; game.t = 0; fresh(); stand(); }
 
       // (the announcer: the round as it is made ready, the call as it begins, and who won as the match is decided)
-      const call = game.held || game.unsaid ? '' : game.phase === 'ready' ? `ready ${game.round}` : game.phase === 'fight' ? `fight ${game.round}` : game.phase === 'done' ? 'done' : '';
+      // (held for the title, nothing is said; practising while a rival is looked for, what would be said is passed over
+      // as said, the whole of the round underway, so that the practice does not speak up if the looking comes to nothing)
+      const now = game.phase === 'ready' ? `ready ${game.round}` : game.phase === 'fight' ? `fight ${game.round}` : game.phase === 'done' ? 'done' : '';
+      if (game.unsaid && now) { spoken.add(`ready ${game.round}`); spoken.add(`fight ${game.round}`); if (now === 'done') spoken.add('done'); }
+      const call = game.held || game.unsaid || spoken.has(now) ? '' : now;
       if (call !== called) {
-        called = call;
+        called = call; if (call) spoken.add(call);
         const last = game.won.you === Rl.rounds - 1 && game.won.foe === Rl.rounds - 1;
         const say = !call ? null : game.phase === 'ready' ? (last && game.round > 1 ? 'final-round' : game.round <= 3 ? `round-${game.round}` : null) : game.phase === 'fight' ? 'fight' : game.phase === 'done' ? (game.won.you > game.won.foe ? 'you-win' : 'you-lose') : null;
         if (say) { sound?.cue('announce', { say }); game.heard.push(`announce ${say}`); }
