@@ -1,6 +1,6 @@
 {
 	"project": "blendi/small-magic",
-	"version": "2.7.0",
+	"version": "2.17.22",
 	"channel": "public",
 	"files": "dist",
 	"recipe": {
@@ -11,6 +11,10 @@
 			"move_keys": [
 				"KeyW"
 			]
+		},
+		"players": {
+			"min": 1,
+			"max": 2
 		}
 	}
 }
