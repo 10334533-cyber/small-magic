@@ -30,6 +30,7 @@ const SPELLS = [
   { k: 'cleave', name: 'Cleave', art: '9', c: '#fff1c9' },
   { k: 'constellation', name: 'Constellation', art: 'constellation', c: '#c9a8ff' },
   { k: 'spear', name: "Zeus's Spear", art: 'smite', c: '#3a9cff' },
+  { k: 'chains', name: 'Chains', art: 'chains', c: '#ffd27a' },
   { k: 'gaze', name: 'Gaze', art: 'gaze', c: '#ff3d3d' },
 ];
 const WHEN = { all: 'All time', week: 'This week', day: 'Today' };

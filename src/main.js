@@ -686,7 +686,7 @@ if ((titanFight || nightFight) && zenith && !versus) { zenith.frees = true; zeni
 // The duel: you and the other wizard, by the same rules.
 const duel = duelling && me && other ? createDuel({ world, air, fx, fire, scene, camera, walker, staff, me, other, sound, dom: capture ? null : renderer.domElement, view: () => third, skill: q.has('bot') ? Math.min(1, Math.max(0, Number(q.get('bot')))) : 0.2, calm: q.has('calm') || testing, asleep: q.has('asleep'), dev, set: q.get('rules') ?? 'duel' }) : null;
 // (the aim playground: L in Practise. What it sets is this device's own aim help, so it is made with the duel, shut)
-const aimLab = duel && !capture ? createAimLab({ rules: KIT_RULES, camera, dom: renderer.domElement }) : null;
+const aimLab = duel && !capture ? createAimLab({ rules: KIT_RULES, camera, dom: renderer.domElement, mind: () => (net?.playing ? null : duel.mind) }) : null;
 // Another player to fight, where the game is played on Patch (net.js); what the page does about it is said further down.
 let onNet = null, onKept = null, afterDuel = null;
 const net = duel ? createNet({ duel, onChange: (s) => onNet?.(s), onKept: (m, room) => onKept?.(m, room) }) : null;
@@ -1255,7 +1255,7 @@ function tick(dt) {
   { const cp = cleave?.pace ?? 1; fx.update(dt * pace - time.went, cp > 0.02 ? (dt * pace) / cp - time.went : dt * pace - time.went); }
   time.after(dt * pace);
   duel?.update(dt * pace);
-  aimLab?.update();
+  aimLab?.update(net?.playing);
   afterDuel?.();
   sound?.update(dt, { blast, hole, twister, time, ruin, camera, fire, cast: duel ? duel.cast : spells?.cast, theirs: duel?.theirs, world, walker, gather, lodestar, zenith, nadir, gaze, titanSun: hisEnd > 1.8 ? null : titanFight?.voice ?? null, titanBody: titanSkin && (!bossHud || bossHud.boss > 0) ? titanSkin.voice : null });
   hymn?.drive(gather, sound ? sound.quiet : true, dt);
@@ -1948,7 +1948,7 @@ if (!capture) {
     if (e.code === 'KeyV' && me) third = !third;
     // (K, in Practise: the Chains drill, he casts the Chains at you again and again, for trying a struggle out of them)
     // (L, in Practise: the aim playground, how far off your look the Constellation and Vermilion still find him)
-    if (e.code === 'KeyL' && aimLab && !net?.playing && !e.repeat) { aimLab.shown = !aimLab.shown; seekSay(aimLab.shown ? 'Aim help · L to close' : null); }
+    if (e.code === 'KeyL' && aimLab && !net?.playing && !e.repeat) { const was = aimLab.press(); seekSay(was === 'shut' ? null : 'Aim help · L to close'); }
     if (e.code === 'KeyK' && duel && !net?.playing && !e.repeat) { duel.mind.drill = !duel.mind.drill; duel.mind.drillT = 1; seekSay(duel.mind.drill ? 'Chains drill · K to stop' : null); }
     if (e.code === 'KeyR' && !e.repeat && spells && begun && !paused) askReset();
     // (the book of spells up: a number key ties the spell pointed at to that key, or the one its wheel of keys is round)
