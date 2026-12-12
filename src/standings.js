@@ -16,7 +16,7 @@
 // is lit (the tabs, or a board's choices); up and down light another row; Esc goes back. Everything can be clicked.
 // Each board is read from Patch when it is first shown, and again once a match has been kept (`stale`).
 import { BACK_BUTTON, BACK_CSS } from './back-button.js';
-import { MEDAL_CSS, medal, emblem, rankOf, crownsOf, crownCounts, standingOf, progressOf, wonOf, showWon, prime, shareOf } from './badges.js';
+import { MEDAL_CSS, medal, emblem, rankOf, crownsOf, crownCounts, standingOf, progressOf, wonOf, showWon, prime, shareOf, withoutDuels } from './badges.js';
 
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -163,6 +163,7 @@ export function createStandings({ root, boss, levels, level, back, go = () => {}
   // (every boss with boards: what follows `boss-` in his boards' keys, and his name. `others`: the ones after the first, [{ id, name }])
   const fights = [['', boss], ...others.map((o) => [`${o.id}-`, o.name])];
   // (`duels` false: a release that keeps no duels, so only the boss's times and badges: no Ranked or Wins, no record)
+  if (!duels) withoutDuels();
   const el = document.createElement('div'); el.id = 'standings';
   el.innerHTML = `<style>${CSS}${BACK_CSS}</style>${BACK_BUTTON}<div class="head">Profile</div><div class="rowc tabs"></div><div class="opts"></div><div class="view"></div>`;
   root.appendChild(el);

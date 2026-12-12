@@ -48,6 +48,15 @@ function weekAt(t) {
 }
 const DAY = 864e5, LOOK = 7;
 
+/**
+ * The badges, by section. Each says how it is won: `stat` and `need` (a stat reaching a number), `have(values)` for
+ * anything else, or `crown` (a first place on closed boards). `art` is a spell's medallion, else the plain one with
+ * `num` or `emblem`.
+ */
+/** Whether the duels' badges are offered: off where a release keeps no duels (only the boss's times). */
+let duels = true;
+export const withoutDuels = () => { duels = false; };
+
 /** Erebus's firsts, as Hyperion's are. */
 const NIGHTS = { name: NIGHT, note: 'firsts', badges: [
   { key: 'nightchaser', name: 'Nightchaser', rule: `Beat ${NIGHT} on Easy.`, num: 'I', have: (v) => v['boss-night-easy'] != null },
@@ -55,12 +64,19 @@ const NIGHTS = { name: NIGHT, note: 'firsts', badges: [
   { key: 'nightbreaker', name: 'Nightbreaker', rule: `Beat ${NIGHT} on Hard.`, emblem: 'moon', have: (v) => v['boss-night-hard'] != null },
 ] };
 
-/**
- * The badges, by section. Each says how it is won: `stat` and `need` (a stat reaching a number), `have(values)` for
- * anything else, or `crown` (a first place on closed boards). `art` is a spell's medallion, else the plain one with
- * `num` or `emblem`.
- */
 export function badgesOf(boss) {
+  if (!duels) return [
+    { name: 'Crowns', note: 'first when the day or week ends', badges: [
+      { key: 'day-crown', name: 'Daily Crown', rule: 'Fastest over a boss, on a day.', emblem: 'dayCrown', crown: 'day' },
+      { key: 'week-crown', name: 'Weekly Crown', rule: 'Fastest over a boss, in a week.', emblem: 'weekCrown', crown: 'week' },
+    ] },
+    { name: boss, note: 'firsts', badges: [
+      { key: 'sunchaser', name: 'Sunchaser', rule: `Beat ${boss} on Easy.`, num: 'I', have: (v) => v['boss-easy'] != null },
+      { key: 'sunfeller', name: 'Sunfeller', rule: `Beat ${boss} on Normal.`, num: 'II', have: (v) => v['boss-normal'] != null },
+      { key: 'sunbreaker', name: 'Sunbreaker', rule: `Beat ${boss} on Hard.`, art: '11', have: (v) => v['boss-hard'] != null },
+    ] },
+    NIGHTS,
+  ];
   return [
     { name: 'Crowns', note: 'first when the day or week ends', badges: [
       { key: 'day-crown', name: 'Daily Crown', rule: 'Fastest over a boss, on a day.', emblem: 'dayCrown', crown: 'day' },
@@ -73,16 +89,14 @@ export function badgesOf(boss) {
       { key: 'archmage', name: 'Archmage', rule: 'A rating of 1,300.', num: 'IV', stat: 'rating', from: 1150, need: 1300 },
     ] },
     { name: 'Spells', note: 'throws that landed', badges: [
-      { key: 'storm-caller', name: 'Storm Caller', rule: '500 lightning hits.', art: 'lightning', stat: 'spark-hits', need: 500 },
-      { key: 'pyromancer', name: 'Pyromancer', rule: '300 fire hits.', art: '1', stat: 'fire-hits', need: 300 },
-      { key: 'frostbinder', name: 'Frostbinder', rule: '300 frost hits.', art: '2', stat: 'frost-hits', need: 300 },
+      { key: 'storm-caller', name: 'Storm Caller', rule: "200 Zeus's Spear hits.", art: 'smite', stat: 'spear-hits', need: 200 },
+      { key: 'pyromancer', name: 'Pyromancer', rule: '300 Vermilion hits.', art: 'vermilion', stat: 'vermilion-hits', need: 300 },
+      { key: 'blademaster', name: 'Blademaster', rule: '300 Cleave hits.', art: '9', stat: 'cleave-hits', need: 300 },
     ] },
     { name: `${boss} and duels`, note: 'firsts and milestones', badges: [
-      { key: 'sunchaser', name: 'Sunchaser', rule: `Beat ${boss} on Easy.`, num: 'I', have: (v) => v['boss-easy'] != null },
-      { key: 'sunfeller', name: 'Sunfeller', rule: `Beat ${boss} on Normal.`, num: 'II', have: (v) => v['boss-normal'] != null },
       { key: 'sunbreaker', name: 'Sunbreaker', rule: `Beat ${boss} on Hard.`, art: '11', have: (v) => v['boss-hard'] != null },
       { key: 'duelist', name: 'Duelist', rule: '50 duels won.', emblem: 'staves', stat: 'wins', need: 50 },
-      { key: 'mirror-mage', name: 'Mirror Mage', rule: 'Fire sent back 100 times.', art: 'ward', stat: 'reflects', need: 100 },
+      { key: 'stargazer', name: 'Stargazer', rule: '300 Constellation hits.', art: 'constellation', stat: 'constellation-hits', need: 300 },
     ] },
     NIGHTS,
   ];
