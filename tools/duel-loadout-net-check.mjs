@@ -1,0 +1,111 @@
+// Loadouts between two players (duel-loadout.js, duel-more.js): A takes the Gaze, the Great Shield and Earth into a
+// quick match; B's page must hear A's loadout, see each cast, and take what each does to B there (whoever a spell
+// reaches says what it did). Against `pch dev <game> dist --port N`, whose ?test=N are its sandbox players. Headless
+// and muted; writes shots/loadout/net-*.png.
+//   node tools/duel-loadout-net-check.mjs [http://localhost:5898/]
+import { mkdirSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { chromium } from 'playwright-core';
+import { guard } from './no-pointer-lock.mjs';
+
+guard(chromium);
+const here = resolve(fileURLToPath(import.meta.url), '..', '..'), out = resolve(here, 'shots/loadout');
+const url = process.argv.find((a) => a.startsWith('http')) ?? 'http://localhost:5898/';
+mkdirSync(out, { recursive: true });
+const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--mute-audio', '--ignore-gpu-blocklist', '--use-angle=d3d11', '--enable-gpu', '--disable-background-timer-throttling', '--disable-renderer-backgrounding'] });
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+let fails = 0;
+const check = (name, ok, detail = '') => { if (!ok) fails++; console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}${detail ? `: ${detail}` : ''}`); };
+try {
+  const open = async (q) => {
+    const ctx = await browser.newContext({ viewport: { width: 1280, height: 720 } });
+    const p = await ctx.newPage(), problems = [];
+    p.on('pageerror', (e) => problems.push(`pageerror: ${e.message.slice(0, 300)}`));
+    p.on('console', (m) => { if (m.type() === 'error' && !/404|GPU stall/.test(m.text())) problems.push(m.text().slice(0, 300)); });
+    await p.goto(`${url}${q}`);
+    await p.waitForFunction(() => window.lab?.ready, null, { timeout: 120000 });
+    return { p, problems };
+  };
+  const [A, B] = await Promise.all([open('?test=1&nopad&nosound'), open('?test=2&nopad&nosound')]);
+  const until = async (x, fn, ms = 20000, arg = null) => { try { await x.p.waitForFunction(fn, arg, { timeout: ms }); return true; } catch { return false; } };
+  // (A's loadout chosen before the match; B's left as made)
+  await A.p.evaluate(() => { window.lab.duel.loadout = ['spear', 'gaze', 'shield', 'earth']; });
+  await B.p.evaluate(() => { window.lab.duel.loadout = ['spear', 'chains', 'cleave', 'con']; });
+  await A.p.evaluate(() => window.lab.net.quick());
+  await until(A, () => window.lab.net.state.phase === 'waiting');
+  await B.p.evaluate(() => window.lab.net.quick());
+  check('both are in the duel', (await until(A, () => window.lab.net.state.phase === 'playing')) && (await until(B, () => window.lab.net.state.phase === 'playing')));
+  for (const x of [A, B]) await x.p.evaluate(() => {
+    const L = window.lab, D = L.duel;
+    L.setInput(() => ({ move: { x: 0, y: 0 }, walk: false, sprint: false, strafe: false, jump: false, jumpHeld: false, look: { x: 0, y: 0 }, zoom: 0, device: 'keyboard', cast: null, spell: 0, pause: false, any: false }));
+    window.face = () => { const c = L.camera.position, f = D.foe.feet, dx = f.x - c.x, dz = f.z - c.z, d = Math.hypot(dx, dz); L.walker.yaw = Math.atan2(dx, dz); L.walker.pitch = Math.atan2(c.y - (f.y + 1.1), d); };
+    window.faceGround = () => { const c = L.camera.position, f = D.foe.feet, dx = f.x - c.x, dz = f.z - c.z, d = Math.hypot(dx, dz); L.walker.yaw = Math.atan2(dx, dz); L.walker.pitch = Math.atan2(c.y - f.y, d * 0.75); };
+  });
+  check('round 1 begins', (await until(A, () => window.lab.duel.game.phase === 'fight', 30000)) && (await until(B, () => window.lab.duel.game.phase === 'fight', 30000)));
+  check("B's page hears A's loadout", await until(B, () => window.lab.duel.foeLoadout.join() === 'spear,gaze,shield,earth', 5000), await B.p.evaluate(() => window.lab.duel.foeLoadout.join()));
+  check("A's page hears B's (as made)", await A.p.evaluate(() => window.lab.duel.foeLoadout.join()) === 'spear,chains,cleave,con');
+  // (B walks up to A, about 16 m off, and stands)
+  const near = async (m) => {
+    for (let i = 0; i < 80; i++) {
+      const d = await B.p.evaluate(() => { const D = window.lab.duel; return Math.hypot(D.foe.feet.x - D.you.feet.x, D.foe.feet.z - D.you.feet.z); });
+      if (Math.abs(d - m) < 3) break;
+      await B.p.evaluate((fwd) => { window.face(); window.lab.setInput(() => ({ move: { x: 0, y: fwd }, walk: false, sprint: false, strafe: false, jump: false, jumpHeld: false, look: { x: 0, y: 0 }, zoom: 0, device: 'keyboard', cast: null, spell: 0, pause: false, any: false })); }, d > m ? 1 : -1);
+      await sleep(120);
+    }
+    await B.p.evaluate(() => window.lab.setInput(() => ({ move: { x: 0, y: 0 }, walk: false, sprint: false, strafe: false, jump: false, jumpHeld: false, look: { x: 0, y: 0 }, zoom: 0, device: 'keyboard', cast: null, spell: 0, pause: false, any: false })));
+  };
+  const fresh = async () => { await B.p.evaluate(() => { window.lab.duel.you.hp = 100; window.face(); }); await A.p.evaluate(() => { const D = window.lab.duel; D.you.hp = 100; for (const k of Object.keys(D.you.wait)) D.you.wait[k] = 0; window.face(); }); await sleep(250); await A.p.evaluate(() => window.face()); await sleep(150); };
+  const bHp = () => B.p.evaluate(() => window.lab.duel.you.hp);
+
+  // the Gaze: opened over B by A; seen on B's page, and taking from B there
+  await near(16); await fresh();
+  let before = await bHp();
+  await A.p.evaluate(() => window.lab.duel.press('gaze', true));
+  check("gaze: seen on B's page", await until(B, () => window.lab.duel.foe.casting === 'gaze' && window.lab.duel.foe.kit.gaze?.phase === 'open', 4000));
+  await sleep(900);
+  await B.p.screenshot({ path: resolve(out, 'net-gaze-on-b.png') });
+  await sleep(1200);
+  await A.p.evaluate(() => window.lab.duel.press('gaze', false));
+  await sleep(800);
+  let after = await bHp();
+  check("gaze: takes from B on B's page", after < before, `${before} -> ${after}`);
+
+  // the Great Shield: up on A, seen on B's page; something taken; let go, thrown back at B
+  await near(14); await fresh();
+  await A.p.evaluate(() => window.lab.duel.press('shield', true));
+  check("shield: seen up on B's page", await until(B, () => window.lab.duel.foe.sh?.up === true, 4000));
+  await sleep(300);
+  await B.p.screenshot({ path: resolve(out, 'net-shield-on-b.png') });
+  // (B's spells on A, from before A: as A's page judges them)
+  await A.p.evaluate(() => { const D = window.lab.duel; D.kit.more.guard(D.you, 14, D.foe); });
+  check("shield: the caps B's page sees go as A's do", await until(B, () => window.lab.duel.foe.sh?.n === 5, 3000), String(await B.p.evaluate(() => window.lab.duel.foe.sh?.n)));
+  before = await bHp();
+  await A.p.evaluate(() => window.lab.duel.press('shield', false));
+  await sleep(700);
+  after = await bHp();
+  check('shield: thrown back, it takes from B', after < before, `${before} -> ${after}`);
+  check("shield: down on B's page", await B.p.evaluate(() => !window.lab.duel.foe.sh.up && window.lab.duel.foe.casting !== 'shield'));
+
+  // Earth: A writes circles on the ground toward B and lets go; dragons rise on B's page and bite B there
+  await near(18); await fresh();
+  await A.p.evaluate(() => window.faceGround()); await sleep(200); await A.p.evaluate(() => window.faceGround());
+  before = await bHp();
+  await A.p.evaluate(() => window.lab.duel.press('earth', true));
+  for (let i = 0; i < 16; i++) { await A.p.evaluate((i) => { window.lab.walker.yaw += (i < 8 ? 0.08 : -0.08); }, i); await sleep(80); }
+  const wroteA = await A.p.evaluate(() => Math.round(window.lab.duel.kit.you.earth.charge * 8));
+  const seenB = await until(B, (n) => Math.round((window.lab.duel.foe.kit.earth?.charge ?? 0) * 8) === n, 3000, wroteA);
+  check("earth: A's circles are seen on B's page", wroteA >= 2 && seenB, `${wroteA} on A, ${await B.p.evaluate(() => Math.round((window.lab.duel.foe.kit.earth?.charge ?? 0) * 8))} on B`);
+  await A.p.evaluate(() => window.lab.duel.press('earth', false));
+  check("earth: the dragons rise on B's page", await until(B, () => (window.lab.duel.foe.kit.earth?.pillars.length ?? 0) > 0, 4000));
+  await sleep(400);
+  await B.p.screenshot({ path: resolve(out, 'net-earth-on-b.png') });
+  await sleep(2500);
+  after = await bHp();
+  check("earth: they bite B on B's page", after < before, `${before} -> ${after}`);
+  check('no errors', A.problems.length + B.problems.length === 0, [...A.problems, ...B.problems].slice(0, 4).join(' | '));
+} finally {
+  await browser.close();
+}
+console.log(fails ? `${fails} failed` : 'all passed');
+process.exit(fails ? 1 : 0);

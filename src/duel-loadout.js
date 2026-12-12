@@ -1,0 +1,62 @@
+// A duel's loadout: which of the spell book's spells a wizard takes into a duel, and on which key.
+//
+// The left button (Vermilion), the right (the ward) and Shift (the dash) are every wizard's. The rest are slots, each
+// a key: Q, E, 1 and 2, and on a pad the buttons those have always been. A loadout fills them from the pool. A spell
+// that is drawn (the Cleave, the Constellation) is taken up by its key and drawn with the left button, as it always
+// was; any other is held or pressed on its key. With no choice made, the loadout is the kit as it was made: Zeus's
+// Spear on Q, the Chains on E, the Cleave on 1, the Constellation on 2.
+//
+// Kept on this device (localStorage), and told to the other player as a match begins (duel.js, `say`), so that each
+// page has the other's spells to draw and to judge.
+
+/** The keys a loadout fills, in the order the picker and the bar show them. `code`: the key that calls it; `pad`: the
+ *  pad's button (pads.js), and which of the pad's duel buttons that is (input.js `duel`). */
+export const SLOTS = [
+  { slot: 'q', key: 'Q', code: 'KeyQ', pad: 'north', padIs: 'spear' },
+  { slot: 'e', key: 'E', code: 'KeyE', pad: 'l1', padIs: 'gaze' },
+  { slot: '1', key: '1', code: 'Digit1', pad: '◀', padIs: 'cleave' },
+  { slot: '2', key: '2', code: 'Digit2', pad: '▲', padIs: 'con' },
+];
+/** The kit as it was made, slot by slot. */
+export const MADE = ['spear', 'chains', 'cleave', 'con'];
+/** Every spell a loadout may hold, in the order the picker shows them. `k`: what the duel calls it (a key of a wizard's
+ *  `wait` and `wants`); `stat`: what the room counts it as (duel.js SPELLS); `drawn`: taken up and drawn with the left
+ *  button; `art`: its medallion, public/ui/<art>.webp; `c`: its colour; `how`: how it is cast, in a few words. */
+export const POOL = [
+  { k: 'spear', name: "Zeus's Spear", stat: 'spear', art: 'smite', c: '#3a9cff', how: 'Hold to leap and grow it, let go to throw' },
+  { k: 'chains', name: 'Chains', stat: 'chains', art: 'chains', c: '#ffd27a', how: 'Press with your look on him' },
+  { k: 'cleave', name: 'Cleave', stat: 'cleave', art: '9', c: '#fff1c9', drawn: true, how: 'Take up, then draw a line across him' },
+  { k: 'con', name: 'Constellation', stat: 'constellation', art: 'constellation', c: '#c9a8ff', drawn: true, how: 'Take up, then write circles; let go to fire' },
+  { k: 'gaze', name: 'Gaze', stat: 'gaze', art: 'gaze', c: '#ff3d3d', how: 'Hold: eyes open where you look, and weigh him down' },
+  { k: 'shield', name: 'Great Shield', stat: 'shield', art: 'shield', c: '#ffc45a', how: 'Hold: caps of gold glass take what comes; let go to throw them back' },
+  { k: 'earth', name: 'Earth', stat: 'earth', art: 'dragons', c: '#d9933f', how: 'Hold and look over the ground; let go, and dragons go after him' },
+];
+export const POOLED = POOL.map((s) => s.k);
+export const DRAWN = new Set(POOL.filter((s) => s.drawn).map((s) => s.k));
+export const spellOf = (k) => POOL.find((s) => s.k === k) ?? null;
+
+const KEPT = 'small-magic.loadout';
+/** A loadout as it may be trusted: one spell to a slot, each from the pool, none twice; what is wrong is the made kit's. */
+export function sound(list) {
+  const out = [];
+  for (let i = 0; i < SLOTS.length; i++) {
+    const k = Array.isArray(list) ? list[i] : null;
+    out.push(POOLED.includes(k) && !out.includes(k) ? k : null);
+  }
+  // (a slot left empty, or one that was wrong, takes the first of the made kit not already held)
+  for (let i = 0; i < out.length; i++) if (!out[i]) out[i] = [MADE[i], ...MADE, ...POOLED].find((k) => !out.includes(k));
+  return out;
+}
+/** This device's own, or the made kit if it has none. */
+export function kept() {
+  try { const v = JSON.parse(localStorage.getItem(KEPT) ?? 'null'); if (v) return sound(v); } catch { /* nothing kept */ }
+  return [...MADE];
+}
+export function keep(list) {
+  const l = sound(list);
+  try { if (l.join() === MADE.join()) localStorage.removeItem(KEPT); else localStorage.setItem(KEPT, JSON.stringify(l)); } catch { /* nowhere to keep it */ }
+  return l;
+}
+/** How it is said to the other player: the spells' names, in slot order. */
+export const said = (list) => list.join(',');
+export const heard = (s) => sound(String(s ?? '').split(','));

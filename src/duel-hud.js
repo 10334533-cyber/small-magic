@@ -23,7 +23,7 @@ const clamp = THREE.MathUtils.clamp, lerp = THREE.MathUtils.lerp;
 //   key    what calls it: a key's name, or L or R for a button of the mouse; `note`, a word beside that
 //   pad    what calls it on a controller: a button named by where it is (pads.js)
 //   needs  shown only under rules that have this turned on (`rules[needs].on`)
-const SPELLS = [
+export const SPELLS = [
   // (the left button: Vermilion, from the meadow, as are Zeus's Spear and those after the dash: duel-kit.js)
   { k: 'ver', art: 'vermilion', c: '#ff3b2f', key: 'L', pad: 'r1' },
   { k: 'ward', art: 'ward', c: '#7fd8ff', key: 'R', pad: 'l2' },
@@ -237,8 +237,9 @@ const CSS = `
 
 /** `spells`: what is shown in the sockets (as SPELLS above; the duel's own unless given). `state`: for a list of
  *  one's own, how each stands now: fn(k) gives { left (s before it can be cast), on (in use), g (how far gathered,
- *  0 to 1), sel (it is the one in hand) }. */
-export function createDuelHud({ rules, camera, spells: LIST = SPELLS, state = null }) {
+ *  0 to 1), sel (it is the one in hand) }. `order`: where the spells shown are chosen (a duel's loadout), fn() gives
+ *  them in their order, each { k, key, pad } (key and pad, where given, are what calls it now). */
+export function createDuelHud({ rules, camera, spells: LIST = SPELLS, state = null, order = null }) {
   const hud = document.createElement('div');
   hud.id = 'duel';
   // A spell is its painted medallion (public/ui, one set with the meadow's). In the frame it is in two layers, under
@@ -356,7 +357,8 @@ export function createDuelHud({ rules, camera, spells: LIST = SPELLS, state = nu
     put(mash.el, '--k', s.k.toFixed(3)); put(mash.el, '--left', s.left.toFixed(3)); put(mash.el, '--pop', mash.pop.toFixed(3));
   }
   function drawSpells(dt, you) {
-    const shown = spells.filter((s) => !s.needs || rules[s.needs].on), key = `${shown.map((s) => s.k).join()} ${rules.spark.on} ${device}`;
+    const shown = order ? order().map((o) => { const s = spells.find((x) => x.k === o.k); if (s && o.key) { s.key = o.key; s.pad = o.pad; } return s; }).filter(Boolean)
+      : spells.filter((s) => !s.needs || rules[s.needs].on), key = `${shown.map((s) => `${s.k}${s.key}`).join()} ${rules.spark.on} ${device}`;
     if (key !== laid) { laid = key; lay(shown); }
     let inHand = null;
     for (const s of spells) {

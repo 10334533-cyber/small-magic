@@ -45,6 +45,8 @@ import { createDuel, RULES } from './duel.js';
 import { SEEN, WAYS } from './rival-mark.js';
 import { KIT_RULES } from './duel-kit.js';
 import { createAimLab } from './aim-lab.js';
+import { createLoadoutPick } from './loadout-pick.js';
+import { SLOTS, MADE } from './duel-loadout.js';
 import { createVersus } from './versus.js';
 import { createSlashes } from './slash.js';
 import { createVersusNet } from './versus-net.js';
@@ -687,6 +689,8 @@ if ((titanFight || nightFight) && zenith && !versus) { zenith.frees = true; zeni
 const duel = duelling && me && other ? createDuel({ world, air, fx, fire, scene, camera, walker, staff, me, other, sound, dom: capture ? null : renderer.domElement, view: () => third, skill: q.has('bot') ? Math.min(1, Math.max(0, Number(q.get('bot')))) : 0.2, calm: q.has('calm') || testing, asleep: q.has('asleep'), dev, set: q.get('rules') ?? 'duel' }) : null;
 // (the aim playground: L in Practise. What it sets is this device's own aim help, so it is made with the duel, shut)
 const aimLab = duel && !capture ? createAimLab({ rules: KIT_RULES, camera, dom: renderer.domElement }) : null;
+// (the spell book's page for a duel: which spells you take into it, on which key. Spells on the title, B in Practise)
+const loadoutPick = duel && !capture ? createLoadoutPick({ set: (l) => { duel.loadout = l; duelHint(); }, closed: () => { if (begun && !paused) renderer.domElement.requestPointerLock?.()?.catch?.(() => {}); } }) : null;
 // Another player to fight, where the game is played on Patch (net.js); what the page does about it is said further down.
 let onNet = null, onKept = null, afterDuel = null;
 const net = duel ? createNet({ duel, onChange: (s) => onNet?.(s), onKept: (m, room) => onKept?.(m, room) }) : null;
@@ -710,7 +714,19 @@ function modeChosen(mode) {
   try { if (sessionStorage.getItem('small-magic.played')) return; sessionStorage.setItem('small-magic.played', '1'); } catch { return; }
   track('first_play', { seconds: secs(performance.now() / 1000), mode });
 }
-if (duel) { document.getElementById('spells').hidden = true; const h = document.getElementById('hint'); if (h) h.innerHTML = `WASD move &middot; Space jumps, again in the air &middot; Shift dashes, upward with Space<br>Left button: Vermilion &middot; Right button: ward &middot; hold Q: leap with Zeus's Spear, let go to throw &middot; E: Chains, at the rival you look at<br>1 takes up a Cleave, 2 a Constellation: click to begin it and click to cast, or drag it${dev ? ' &middot; T calms or stills the rival' : ''} &middot; V changes the view &middot; P pauses &middot; H hides this${dev ? '<br>5 6 7 8 9 0 change the rules' : ''}`; }
+// (what the keys do in a duel, as your loadout has them: as made, the words it always had)
+const SLOT_WORDS = { spear: (k) => `hold ${k}: leap with Zeus's Spear, let go to throw`, chains: (k) => `${k}: Chains, at the rival you look at`, gaze: (k) => `hold ${k}: the Gaze, where you look`, shield: (k) => `hold ${k}: the Great Shield, let go to throw it`, earth: (k) => `hold ${k}: Earth, look over the ground; let go for its dragons` };
+const SLOT_ROWS = { spear: (k) => [`${k}${k === 'Q' ? ' or the wheel' : ''}, held`, "Zeus's Spear: you leap; let go to throw"], chains: (k) => [k, 'Chains, at the rival you look at'], cleave: (k) => [`${k}, then left button`, 'Cleave: click, move, click to cut (or drag)'], con: (k) => [`${k}, then left button`, 'Constellation: click, circle, click to fire (or drag)'], gaze: (k) => [`${k}, held`, 'Gaze: eyes open where you look'], shield: (k) => [`${k}, held`, 'Great Shield: let go to throw it back'], earth: (k) => [`${k}, held`, 'Earth: look over the ground, let go for dragons'] };
+const duelRows = () => { const l = duel?.loadout ?? MADE; return l.map((k, i) => SLOT_ROWS[k](SLOTS[i].key)); };
+function duelHint() {
+  if (!duel) return;
+  document.getElementById('spells').hidden = true; const h = document.getElementById('hint'); if (!h) return;
+  const l = duel.loadout, made = l.join() === MADE.join(), held = l.map((k, i) => [k, SLOTS[i].key]);
+  const taken = held.filter(([k]) => k === 'cleave' || k === 'con').map(([k, key]) => `${key} ${k === 'cleave' ? 'a Cleave' : 'a Constellation'}`), rest = held.filter(([k]) => SLOT_WORDS[k]).map(([k, key]) => SLOT_WORDS[k](key));
+  if (made) h.innerHTML = `WASD move &middot; Space jumps, again in the air &middot; Shift dashes, upward with Space<br>Left button: Vermilion &middot; Right button: ward &middot; hold Q: leap with Zeus's Spear, let go to throw &middot; E: Chains, at the rival you look at<br>1 takes up a Cleave, 2 a Constellation: click to begin it and click to cast, or drag it${dev ? ' &middot; T calms or stills the rival' : ''} &middot; V changes the view &middot; P pauses &middot; H hides this${dev ? '<br>5 6 7 8 9 0 change the rules' : ''}`;
+  else h.innerHTML = `WASD move &middot; Space jumps, again in the air &middot; Shift dashes, upward with Space<br>Left button: Vermilion &middot; Right button: ward${rest.map((r) => ` &middot; ${r}`).join('')}${taken.length ? `<br>${taken.join(', ')} taken up: click to begin it and click to cast, or drag it` : ''}${dev ? ' &middot; T calms or stills the rival' : ''} &middot; B spells &middot; V changes the view &middot; P pauses &middot; H hides this`;
+}
+duelHint();
 
 // The one clock. Everything that moves is a function of it; `pace` is how fast it runs (1 as a rule).
 const clock = { pace: 1 };
@@ -1379,7 +1395,7 @@ const head = new THREE.Vector3();
 const lab = window.lab = {
   bossTheme,
   titan, titanBody, titanSkin, titanMoves, audition, bossHud, titanFight, nightFight, titanDev, hop, get fought() { return fought; }, set fought(v) { fought = v; }, get wonIn() { return wonIn; }, get dropping() { return dropping; }, cleave,
-  grade, regrade, probes, aimLab, get bare() { return bare; }, giant, gather, lodestar, zenith, nadir, doom, gaze, smite, gazeBeats, descent, dirge, chant, hymn, anthem, book, THREE, camera, input, post, renderer, scene, timings, world, walker, clock, air, fx, fire, flames, spells, ruin, blast, hole, twister, time, wizard: other, me, drill, bind, duel, versus, versusNet, night, ward, constellation, earth, vermilion, net, set third(v) { third = Boolean(v); }, set heat(v) { heatAt = v; if (v != null) heat = v; }, get heat() { return heat; }, get third() { return third; }, way: world.way, heightAt: world.ground, ground: world.ground, counts: world.counts,
+  grade, regrade, probes, aimLab, loadoutPick, get bare() { return bare; }, giant, gather, lodestar, zenith, nadir, doom, gaze, smite, gazeBeats, descent, dirge, chant, hymn, anthem, book, THREE, camera, input, post, renderer, scene, timings, world, walker, clock, air, fx, fire, flames, spells, ruin, blast, hole, twister, time, wizard: other, me, drill, bind, duel, versus, versusNet, night, ward, constellation, earth, vermilion, net, set third(v) { third = Boolean(v); }, set heat(v) { heatAt = v; if (v != null) heat = v; }, get heat() { return heat; }, get third() { return third; }, way: world.way, heightAt: world.ground, ground: world.ground, counts: world.counts,
   player: walker,
   follow: { get yaw() { return walker.yaw; }, set yaw(v) { walker.yaw = v; }, get pitch() { return walker.pitch; }, set pitch(v) { walker.pitch = v; }, want: 0, distance: 0, pivot: new THREE.Vector3() },
   doll: { man: { bones: { Head: { getWorldPosition: (v) => v.copy(walker.feet).setY(walker.feet.y + 1.66) } } } },
@@ -1709,6 +1725,7 @@ if (!capture) {
         { do: 'friend', text: 'Play a friend', off: !online },
         { do: 'quick', text: 'Quick match', off: !online },
         { do: 'practise', text: 'Practise' },
+        loadoutPick && { do: 'spells', text: 'Spells', fresh: 'New' },
         dev && { do: 'rules', text: 'Rules', value: duel.sets[rulesKey].name },
         { do: 'controls', text: 'Controls' },
         { do: 'settings', text: 'Settings' },
@@ -1736,9 +1753,9 @@ if (!capture) {
     controls: () => ({
       title: 'Controls',
       text: handsTold ? handsWays() : `<div class="keys">${(device === 'pad' ? (duel
-        ? [[G('ls'), 'Move'], [G('rs'), 'Aim'], [G('south'), 'Jump, and again in the air'], [G('r2'), `Dash; upward with ${G('south')} held`], [G('r1'), 'Vermilion, pressed or held'], [G('l2'), 'Ward'], [`${G('north')} held`, "Zeus's Spear: you leap; let go to throw"], [G('l1'), 'Chains, at the rival you look at'], [`◀, then ${G('r1')}`, 'Cleave: the stick draws its line'], [`▲, then ${G('r1')}`, 'Constellation: the stick writes its circles'], [G('r3'), 'Change the view'], [G('start'), 'Pause']]
+        ? [[G('ls'), 'Move'], [G('rs'), 'Aim'], [G('south'), 'Jump, and again in the air'], [G('r2'), `Dash; upward with ${G('south')} held`], [G('r1'), 'Vermilion, pressed or held'], [G('l2'), 'Ward'], ...(duel?.loadout ?? MADE).map((k, i) => { const b = SLOTS[i].pad.length > 1 ? G(SLOTS[i].pad) : SLOTS[i].pad, PAD = { spear: [`${b} held`, "Zeus's Spear: you leap; let go to throw"], chains: [b, 'Chains, at the rival you look at'], cleave: [`${b}, then ${G('r1')}`, 'Cleave: the stick draws its line'], con: [`${b}, then ${G('r1')}`, 'Constellation: the stick writes its circles'], gaze: [`${b} held`, 'Gaze: eyes open where you look'], shield: [`${b} held`, 'Great Shield: let go to throw it back'], earth: [`${b} held`, 'Earth: look over the ground, let go for dragons'] }; return PAD[k]; }), [G('r3'), 'Change the view'], [G('start'), 'Pause']]
         : [[G('ls'), 'Move'], [G('rs'), 'Look'], [G('l3'), 'Sprint; in the air, drop'], [G('south'), titan ? 'Jump; in the air, dash up' : 'Jump'], [G('east'), titan ? 'Dash' : `Dash; upward with ${G('south')} held`], [G('r2'), 'Cast; hold for more'], ...(COLOSSUS ? [[`${G('r2')}, with the eleventh spell`, 'The Colossus: hold, then let go']] : []), [`${G('l1')} ${G('r1')}`, 'Change spell'], [G('book'), `The book of spells: ${G('ls')} or ${G('dpad')} steps through it, ${G('south')} takes a spell up, ${G('west')} puts it on a key, ${G('east')} shuts it`], ...(titan ? [] : [[`A spell with no key, taken up`, `The wheel of keys asks which key: push ${G('rs')} toward one and press ${G('south')}; ${G('east')} leaves it`]]), [`${G('l2')} or ${G('r2')} held, in the book`, `The wheel of keys: on a spell, push ${G('rs')} toward a key and let go to tie it there`], [`${G('r2')}, then ${G('r2')} held and ${G('rs')}`, 'Cleave: time stops; draw the line, let go to cut'], [G('l2'), 'Cleave: never mind'], ...(gather && hasSpell('gather') ? [[`${G('r2')} held, facing the sun`, 'Gather: let go to drop it']] : []), ...(zenith && hasSpell('zenith') ? [[titan ? `${G('r2')} held, with Zenith` : `${G('r2')} held, the eleventh spell`, 'Zenith: look where, let go to throw']] : []), ...(titan && !dev ? [] : [[`${G('north')}, held`, 'Reset the meadow']]), [G('r3'), 'Change the view'], [G('start'), 'Pause']])
-        : duel ? [['W A S D', 'Move'], ['Space', 'Jump, and again in the air'], ['Shift', 'Dash; upward with Space'], ['Left button', 'Vermilion, pressed or held'], ['Right button', 'Ward'], ['Q or the wheel, held', "Zeus's Spear: you leap; let go to throw"], ['E', 'Chains, at the rival you look at'], ['1, then left button', 'Cleave: click, move, click to cut (or drag)'], ['2, then left button', 'Constellation: click, circle, click to fire (or drag)'], ['1 or 2 again', 'Put it away'], ['V', 'Change the view'], ['P or Esc', 'Pause'], ['M', 'Sound on or off']]
+        : duel ? [['W A S D', 'Move'], ['Space', 'Jump, and again in the air'], ['Shift', 'Dash; upward with Space'], ['Left button', 'Vermilion, pressed or held'], ['Right button', 'Ward'], ...duelRows(), ['Its key again', 'Put a Cleave or Constellation away'], ['B, in Practise', 'Spell book: choose your spells'], ['V', 'Change the view'], ['P or Esc', 'Pause'], ['M', 'Sound on or off']]
         : [['W A S D', 'Move'], ['Shift', titan ? 'Dash. Held on, sprint' : 'Dash; upward with Space. Held on, sprint'], ['Space', titan ? 'Jump; in the air, dash up' : 'Jump'], ['Q', 'Drop, in the air'], ['Left button', 'Cast; hold for more'], [`${keysSaid()}, or the wheel`, 'Change spell'], ["Zeus's Spear: hold, and let go", 'A spear of lightning grows over you; let go to throw it where you look. It plants, and the sky comes down it. Longer is worse'], ['The Gaze: hold, and let go', 'Its mark lies where you point; press and hold, and the eyes open there; let go, and they shut; a quick press is one blow'], ['Tab', 'The book of spells: a click takes a spell up; Tab again shuts it'], ...(titan ? [] : [['A spell with no key, taken up', 'The wheel of keys asks which key: click one']]), ['Right button held, in the book', 'The wheel of keys: on a spell, flick to a key and let go to tie it there'], [`${keysSaid()}, in the book`, 'Tie the spell pointed at to that key at once'], ['The wheel, in the book', 'Turn the page'], ...(COLOSSUS ? [['The eleventh: hold, then let go', 'The Colossus: a giant strikes where the circle is']] : []), [`${keyOf('cleave')}: click, then drag`, 'Cleave: time stops; draw the line, let go to cut'], ['Right button', 'Cleave: never mind'], ...(gather && hasSpell('gather') ? [[`${keyOf('gather')}: hold, facing the sun`, 'Gather: let go to drop it']] : []), ...(zenith && hasSpell('zenith') ? [[`${keyOf('zenith')}: hold`, 'Zenith: look where, let go to throw']] : []), ...(titan && !dev ? [] : [['R', 'Reset the meadow']]), ['V', 'Change the view'], ['P or Esc', 'Pause'], ['M', 'Sound on or off'], ['H', 'Hide the line of controls']]).map(([a, b]) => key(a, b)).join('')}</div>`,
       lines: [BACK],
     }),
@@ -1817,6 +1834,7 @@ if (!capture) {
       else if (act === 'warmup') { warming = true; if (duel) duel.unsaid = true; seekSay('Looking for a rival'); start(device === 'pad'); }
       else if (act === 'copy') net.invite().then((r) => { copied = r; menu.draw(); });
       else if (act === 'bosses') page('bosses');
+      else if (act === 'spells') { if (loadoutPick) loadoutPick.shown = true; }
       else if (act === 'handmode') { modeChosen('hands'); location.search = '?sandbox&hands'; }
       else if (act === 'sandbox') { const u = new URL(location.href); u.searchParams.set('sandbox', ''); location.href = u.toString().replace('sandbox=', 'sandbox'); }
       else if (act === 'pick') pickRules(l.rules);
@@ -1932,7 +1950,7 @@ if (!capture) {
   document.addEventListener('pointerlockchange', () => {
     const now = document.pointerLockElement === dom;
     // (the aim playground lets the mouse go for its sliders: the fight goes on under it)
-    if (locked && !now && !byPad && !aimLab?.shown) setPaused(true);
+    if (locked && !now && !byPad && !aimLab?.shown && !loadoutPick?.shown) setPaused(true);
     // (against another player nothing stops: the menu is only laid over the fight, and goes when the mouse is taken up)
     if (menu && begun && net?.playing) { if (locked && !now) { if (menu.page !== 'ended') page('pause'); } else if (now && menu.shown) shut(); }
     locked = now; if (now) byPad = false; told();
@@ -1949,6 +1967,8 @@ if (!capture) {
     // (K, in Practise: the Chains drill, he casts the Chains at you again and again, for trying a struggle out of them)
     // (L, in Practise: the aim playground, how far off your look the Constellation and Vermilion still find him)
     if (e.code === 'KeyL' && aimLab && !net?.playing && !e.repeat) { aimLab.shown = !aimLab.shown; seekSay(aimLab.shown ? 'Aim help · L to close' : null); }
+    // (B, in Practise: the spell book's page, which spells you take into a duel)
+    if (e.code === 'KeyB' && loadoutPick && !net?.playing && !e.repeat) loadoutPick.shown = true;
     if (e.code === 'KeyK' && duel && !net?.playing && !e.repeat) { duel.mind.drill = !duel.mind.drill; duel.mind.drillT = 1; seekSay(duel.mind.drill ? 'Chains drill · K to stop' : null); }
     if (e.code === 'KeyR' && !e.repeat && spells && begun && !paused) askReset();
     // (the book of spells up: a number key ties the spell pointed at to that key, or the one its wheel of keys is round)
