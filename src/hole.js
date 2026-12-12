@@ -104,7 +104,7 @@ export function createHole({ air, world, fx, fire, ruin, scene }) {
   const MINE = [[0.75, 0.5, 1], [1, 0.95, 1], [1, 0.8, 0.45], [0.5, 0.35, 1]], HIS = [[1, 0.1, 0.05], [1, 0.3, 0.12], [0.6, 0.02, 0.03], [1, 0.55, 0.3]], LEAF = [[0.3, 0.62, 0.12], [0.45, 0.72, 0.16], [1, 0.55, 0.75], [1, 0.97, 0.9], [0.2, 0.35, 0.9]];
   const pick = (list) => list[Math.floor(Math.random() * list.length)];
   let grip = 0, closing = 0;
-  let big = 1, phase = 'idle', held = 0, age = 0, since = 0, real = 0, turned = 0, Rh = 0, R0 = 0, power = 0, dark = 0, shake = 0, pace = 1, white = 0, fov = 0, blur = 0, shockR = 0, shockP = 0, warm = 0, gone = 0;
+  let high = null, big = 1, phase = 'idle', held = 0, age = 0, since = 0, real = 0, turned = 0, Rh = 0, R0 = 0, power = 0, dark = 0, shake = 0, pace = 1, white = 0, fov = 0, blur = 0, shockR = 0, shockP = 0, warm = 0, gone = 0;
 
   function show(on, written) {
     // (the circles above and below it are left out: seen edge-on they were a hat and a saucer)
@@ -159,6 +159,8 @@ export function createHole({ air, world, fx, fire, ruin, scene }) {
     get his() { return his.value; }, set his(v) { his.value = v; },
     /** How many times its own size it is (the night wizard's is larger than yours). */
     get big() { return big; }, set big(v) { big = v; },
+    /** How high over the place it opens (m), where asked (the duel opens it lower, where it is seen); null, as made. */
+    get high() { return high; }, set high(v) { high = v; },
     get open() { return phase === 'open'; },
     /** Which part of it this is (idle, open, shut, burst); how hard it draws; and how far shut it is (0 to 1). */
     get phase() { return phase; }, get grip() { return phase === 'open' || phase === 'shut' ? grip : 0; }, get closing() { return phase === 'shut' ? closing : 0; },
@@ -173,7 +175,7 @@ export function createHole({ air, world, fx, fire, ruin, scene }) {
     light,
     /** Opened, over a place. */
     begin(target, eye) {
-      phase = 'open'; held = 0; age = 0; turned = 0; G.copy(target); C.copy(target).setY(target.y + HEIGHT * (1 + 0.5 * (big - 1)));
+      phase = 'open'; held = 0; age = 0; turned = 0; G.copy(target); C.copy(target).setY(target.y + (high ?? HEIGHT) * (1 + 0.5 * (big - 1)));
       const hx = C.x - eye.x, hz = C.z - eye.z, hd = Math.hypot(hx, hz) || 1, tip = Math.max(-0.6, Math.min(0, 0.13 - Math.atan2(C.y - eye.y, hd)));
       rig.quaternion.setFromUnitVectors(UP, lean.set((hx / hd) * Math.sin(tip), Math.cos(tip), (hz / hd) * Math.sin(tip)).normalize());
     },

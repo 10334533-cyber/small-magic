@@ -6,6 +6,7 @@
 //   You       your rating and where it stands, the badges you have won, your record in duels, your best time against
 //             the boss at each level (and where it stands), and your throws with each spell: how many landed, and what
 //             they took;
+//   Spells    which spells you take into a duel, on which key (loadout-pick.js): kept on this device, signed in or not;
 //   Badges    every badge (src/badges.js): those won lit, with the day, the rest dimmed, with how far along you are;
 //   Ranked    the board of ratings;
 //   Wins      the board of wins, of all time or this week;
@@ -187,7 +188,7 @@ const CSS = `
  * `root`: the title's menu. `boss`: the boss's name; `levels`: [[id, name]], and `level` the one shown first.
  * `back()`: the page is left. `hear(what)`: 'move', 'choose', 'back'.
  */
-export function createStandings({ root, boss, levels, level, back, go = () => {}, hear = () => {}, duels = true, others = [] }) {
+export function createStandings({ root, boss, levels, level, back, go = () => {}, hear = () => {}, duels = true, others = [], spells = null }) {
   // (every boss with boards: what follows `boss-` in his boards' keys, and his name. `others`: the ones after the first, [{ id, name }])
   const fights = [['', boss], ...others.map((o) => [`${o.id}-`, o.name])];
   // (`duels` false: a release that keeps no duels, so only the boss's times and badges: no Ranked or Wins, no record)
@@ -197,7 +198,7 @@ export function createStandings({ root, boss, levels, level, back, go = () => {}
   root.appendChild(el);
   const $ = (s) => el.querySelector(s);
   // (the boss's boards are on the boss fights page; here, you, and the duels' boards)
-  const TABS = duels ? [['you', 'You'], ['badges', 'Badges'], ['rating', 'Ranked'], ['wins', 'Wins']] : [['you', 'You'], ['badges', 'Badges']];
+  const TABS = duels ? [['you', 'You'], ...(spells ? [['spells', 'Spells']] : []), ['badges', 'Badges'], ['rating', 'Ranked'], ['wins', 'Wins']] : [['you', 'You'], ['badges', 'Badges']];
   const state = { tab: 'you', when: { wins: 'all', boss: 'day' }, level: levels.some(([l]) => l === level) ? level : levels[0][0], lit: 0, shown: false };
   const data = { player: undefined, mine: null, boards: {}, reading: null, crowns: null, tiers: null, wait: 0.4 };
   const lvls = levels.map(([l]) => l), levelName = (l) => levels.find(([id]) => id === l)?.[1] ?? l;
@@ -238,7 +239,7 @@ export function createStandings({ root, boss, levels, level, back, go = () => {}
   }
   function read() {
     data.reading ??= readMe().catch(() => { data.player = null; }).finally(() => { if (state.shown) drawView(); });
-    if (state.tab !== 'you' && state.tab !== 'badges') readBoard(keyOf());
+    if (state.tab !== 'you' && state.tab !== 'badges' && state.tab !== 'spells') readBoard(keyOf());
   }
 
   // Drawing.
@@ -316,7 +317,7 @@ export function createStandings({ root, boss, levels, level, back, go = () => {}
     // (the sliders run out to how far along you are)
     requestAnimationFrame(() => { for (const i of view.querySelectorAll('.bar i')) i.style.width = i.dataset.w; });
   }
-  function drawView() { const view = $('.view'); if (state.tab === 'you') drawYou(view); else if (state.tab === 'badges') drawBadges(view); else drawBoard(view); }
+  function drawView() { const view = $('.view'); if (state.tab === 'spells') spells.mount(view); else if (state.tab === 'you') drawYou(view); else if (state.tab === 'badges') drawBadges(view); else drawBoard(view); }
   function draw() { drawRows(); drawView(); }
 
   // Moving about.
@@ -354,6 +355,7 @@ export function createStandings({ root, boss, levels, level, back, go = () => {}
     key(e) {
       if (!state.shown) return false;
       const c = e.code;
+      if (state.tab === 'spells' && spells?.key(e)) return true;
       if (c === 'ArrowLeft' || c === 'KeyA') step(-1);
       else if (c === 'ArrowRight' || c === 'KeyD') step(1);
       else if (c === 'ArrowUp' || c === 'KeyW') { state.lit = clamp(state.lit - 1, 0, rows().length - 1); hear('move'); drawRows(); }

@@ -1,7 +1,8 @@
 // A duel's loadout: which of the spell book's spells a wizard takes into a duel, and on which key.
 //
-// The left button (Vermilion), the right (the ward) and Shift (the dash) are every wizard's. The rest are slots, each
-// a key: Q, E, 1 and 2, and on a pad the buttons those have always been. A loadout fills them from the pool. A spell
+// The left button (Vermilion) and Shift (the dash) are every wizard's. The rest are slots, each a key: Q, E, 1, 2 and
+// the right button, and on a pad the buttons those have always been. The Ward is in the pool with the rest: as made
+// it is on the right button, and the Great Shield may take its place there (the two change places, as any two do). A loadout fills them from the pool. A spell
 // that is drawn (the Cleave, the Constellation) is taken up by its key and drawn with the left button, as it always
 // was; any other is held or pressed on its key. With no choice made, the loadout is the kit as it was made: Zeus's
 // Spear on Q, the Chains on E, the Cleave on 1, the Constellation on 2.
@@ -16,9 +17,11 @@ export const SLOTS = [
   { slot: 'e', key: 'E', code: 'KeyE', pad: 'l1', padIs: 'gaze' },
   { slot: '1', key: '1', code: 'Digit1', pad: '◀', padIs: 'cleave' },
   { slot: '2', key: '2', code: 'Digit2', pad: '▲', padIs: 'con' },
+  // (the right button: `mouse` is which of the mouse's buttons; `word`, how the controls say it)
+  { slot: 'r', key: 'R', mouse: 2, word: 'the right button', row: 'Right button', pad: 'l2', padIs: 'ward' },
 ];
 /** The kit as it was made, slot by slot. */
-export const MADE = ['spear', 'chains', 'cleave', 'con'];
+export const MADE = ['spear', 'chains', 'cleave', 'con', 'ward'];
 /** Every spell a loadout may hold, in the order the picker shows them. `k`: what the duel calls it (a key of a wizard's
  *  `wait` and `wants`); `stat`: what the room counts it as (duel.js SPELLS); `drawn`: taken up and drawn with the left
  *  button; `art`: its medallion, public/ui/<art>.webp; `c`: its colour; `how`: how it is cast, in a few words. */
@@ -30,6 +33,9 @@ export const POOL = [
   { k: 'gaze', name: 'Gaze', stat: 'gaze', art: 'gaze', c: '#ff3d3d', how: 'Hold: eyes open where you look, and weigh him down' },
   { k: 'shield', name: 'Great Shield', stat: 'shield', art: 'shield', c: '#ffc45a', how: 'Hold: caps of gold glass take what comes; let go to throw them back' },
   { k: 'earth', name: 'Earth', stat: 'earth', art: 'dragons', c: '#d9933f', how: 'Hold and look over the ground; let go, and dragons go after him' },
+  { k: 'ward', name: 'Ward', stat: null, art: 'ward', c: '#7fd8ff', how: 'Hold: stops what comes; raised as fire strikes, sends it back' },
+  { k: 'singularity', name: 'Singularity', stat: 'singularity', art: '6', c: '#a06bff', how: 'Hold: a hole opens where you look and pulls him in; let go and it bursts' },
+  { k: 'blue', name: 'Blue', stat: 'blue', art: 'lodestar', c: '#3aa8ff', ult: true, how: 'Hold and lead the star into him; let go and it bursts. A long wait after' },
 ];
 export const POOLED = POOL.map((s) => s.k);
 export const DRAWN = new Set(POOL.filter((s) => s.drawn).map((s) => s.k));

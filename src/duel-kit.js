@@ -549,6 +549,8 @@ export function createDuelKit({ air, world, fx, fire, scene, camera, sound, d })
     poseOf: (w) => more.pose(w),
     /** Whether the Gaze, held open, carries him up. */
     lifts: (w) => more.lifts(w),
+    /** How far a Singularity of the other's pulls him this frame ([x, z] m), or null. */
+    pullOf: (w, dt) => more.pullOf(w, dt),
     /** What this page's own wizard says of the four with how he is (duel.js `say`): the line of his Cleave as it is drawn. */
     said() {
       const o = {};

@@ -30,8 +30,8 @@ try {
   const [A, B] = await Promise.all([open('?test=1&nopad&nosound'), open('?test=2&nopad&nosound')]);
   const until = async (x, fn, ms = 20000, arg = null) => { try { await x.p.waitForFunction(fn, arg, { timeout: ms }); return true; } catch { return false; } };
   // (A's loadout chosen before the match; B's left as made)
-  await A.p.evaluate(() => { window.lab.duel.loadout = ['spear', 'gaze', 'shield', 'earth']; });
-  await B.p.evaluate(() => { window.lab.duel.loadout = ['spear', 'chains', 'cleave', 'con']; });
+  await A.p.evaluate(() => { window.lab.duel.loadout = ['spear', 'gaze', 'shield', 'earth', 'ward']; });
+  await B.p.evaluate(() => { window.lab.duel.loadout = ['spear', 'chains', 'cleave', 'con', 'ward']; });
   await A.p.evaluate(() => window.lab.net.quick());
   await until(A, () => window.lab.net.state.phase === 'waiting');
   await B.p.evaluate(() => window.lab.net.quick());
@@ -43,8 +43,8 @@ try {
     window.faceGround = () => { const c = L.camera.position, f = D.foe.feet, dx = f.x - c.x, dz = f.z - c.z, d = Math.hypot(dx, dz); L.walker.yaw = Math.atan2(dx, dz); L.walker.pitch = Math.atan2(c.y - f.y, d * 0.75); };
   });
   check('round 1 begins', (await until(A, () => window.lab.duel.game.phase === 'fight', 30000)) && (await until(B, () => window.lab.duel.game.phase === 'fight', 30000)));
-  check("B's page hears A's loadout", await until(B, () => window.lab.duel.foeLoadout.join() === 'spear,gaze,shield,earth', 5000), await B.p.evaluate(() => window.lab.duel.foeLoadout.join()));
-  check("A's page hears B's (as made)", await A.p.evaluate(() => window.lab.duel.foeLoadout.join()) === 'spear,chains,cleave,con');
+  check("B's page hears A's loadout", await until(B, () => window.lab.duel.foeLoadout.join() === 'spear,gaze,shield,earth,ward', 5000), await B.p.evaluate(() => window.lab.duel.foeLoadout.join()));
+  check("A's page hears B's (as made)", await A.p.evaluate(() => window.lab.duel.foeLoadout.join()) === 'spear,chains,cleave,con,ward');
   // (B walks up to A, about 16 m off, and stands)
   const near = async (m) => {
     for (let i = 0; i < 80; i++) {
@@ -103,6 +103,40 @@ try {
   await sleep(2500);
   after = await bHp();
   check("earth: they bite B on B's page", after < before, `${before} -> ${after}`);
+
+  // A takes the Singularity and Blue instead, between rounds of nothing: B's page hears it
+  await A.p.evaluate(() => { window.lab.duel.loadout = ['singularity', 'blue', 'shield', 'earth', 'ward']; });
+  check("B's page hears A's new loadout", await until(B, () => window.lab.duel.foeLoadout.join() === 'singularity,blue,shield,earth,ward', 5000), await B.p.evaluate(() => window.lab.duel.foeLoadout.join()));
+
+  // the Singularity: opened by A over B; on B's page it pulls B toward it, and its burst takes from B there
+  await near(14); await fresh();
+  before = await bHp();
+  await A.p.evaluate(() => window.lab.duel.press('singularity', true));
+  check("singularity: seen open on B's page", await until(B, () => window.lab.duel.foe.kit.singularity?.phase === 'open', 4000));
+  // (B is put 7 m off the ground under it and stands: on B's own page, the hole alone moves B)
+  const g0 = await B.p.evaluate(() => { const L = window.lab, D = L.duel, g = D.foe.kit.singularity.ground, w = L.walker.feet, dx = g.x - D.foe.feet.x, dz = g.z - D.foe.feet.z, l = Math.hypot(dx, dz) || 1; w.x = g.x - dz / l * 7; w.z = g.z + dx / l * 7; return Math.hypot(w.x - g.x, w.z - g.z); });
+  await sleep(1400);
+  const g1 = await B.p.evaluate(() => { const D = window.lab.duel, g = D.foe.kit.singularity.ground; return Math.hypot(D.you.feet.x - g.x, D.you.feet.z - g.z); });
+  check("singularity: it pulls B on B's page", g1 < g0 - 0.5, `${g0.toFixed(2)} -> ${g1.toFixed(2)} m`);
+  await B.p.screenshot({ path: resolve(out, 'net-singularity-on-b.png') });
+  await A.p.evaluate(() => window.lab.duel.press('singularity', false));
+  await until(B, () => /foe singularity bursts/.test(window.lab.duel.game.heard.join('|')), 3000);
+  await sleep(300);
+  after = await bHp();
+  check("singularity: its burst takes from B on B's page", after < before, `${before} -> ${after}`);
+
+  // Blue: led by A into B; on B's page it grinds B, and its burst takes from B
+  await near(16); await fresh();
+  before = await bHp();
+  await A.p.evaluate(() => window.lab.duel.press('blue', true));
+  check("blue: seen on B's page", await until(B, () => window.lab.duel.foe.casting === 'blue', 4000));
+  for (let i = 0; i < 22; i++) { await A.p.evaluate(() => window.face()); await sleep(100); }
+  await B.p.screenshot({ path: resolve(out, 'net-blue-on-b.png') });
+  await A.p.evaluate(() => window.lab.duel.press('blue', false));
+  await until(B, () => /foe blue bursts/.test(window.lab.duel.game.heard.join('|')), 3000);
+  await sleep(300);
+  after = await bHp();
+  check("blue: it takes from B on B's page", after < before, `${before} -> ${after}`);
   check('no errors', A.problems.length + B.problems.length === 0, [...A.problems, ...B.problems].slice(0, 4).join(' | '));
 } finally {
   await browser.close();

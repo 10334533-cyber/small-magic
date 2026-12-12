@@ -192,11 +192,15 @@ export function createLodestar({ air, world, fx, ruin, scene, heard = null }) {
   const p0A = new THREE.InstancedBufferAttribute(new Float32Array(POOL * 4), 4), p1A = new THREE.InstancedBufferAttribute(new Float32Array(POOL * 4), 4), p2A = new THREE.InstancedBufferAttribute(new Float32Array(POOL * 4), 4);
   geo.setAttribute('aP0', p0A); geo.setAttribute('aP1', p1A); geo.setAttribute('aP2', p2A);
   const slabA = new THREE.InstancedBufferAttribute(new Float32Array(POOL * 4), 4); geo.setAttribute('aSlab', slabA);
+  const NEAR_EYE = { value: 0 };
   const SHARD = /* glsl */ `
     attribute vec3 aPush; attribute float aShape; attribute float aCorner; attribute vec3 aKind; attribute float aHit; attribute vec4 aP0; attribute vec4 aP1; attribute vec4 aP2; attribute vec4 aSlab;
     varying vec3 vW; varying vec3 vL; varying vec3 vKind; varying float vHit;
-    uniform float uLine;
+    uniform float uLine; uniform float uNear;
     void main() {
+      // (where asked (the duel's): a piece that comes within uNear of the eye is not drawn, so that one flying past
+      // whoever it is led into does not fill all they see)
+      if (uNear > 0.0 && distance((modelMatrix * instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz, cameraPosition) < uNear) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
       // (only the corners of the shape this piece is are drawn; the others are drawn at no size)
       float mine = step(abs(aShape - aKind.x), 0.5); mat3 m = mat3(instanceMatrix); float s2 = dot(m[0], m[0]);
       vec3 P = position, push = aPush;
@@ -220,7 +224,7 @@ export function createLodestar({ air, world, fx, ruin, scene, heard = null }) {
       vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w;
     }`;
   const shardMat = new THREE.ShaderMaterial({
-    uniforms: { uBall: { value: new THREE.Vector4(0, -999, 0, 1) }, uGlow: { value: 0 }, uLine: { value: 0 } },
+    uniforms: { uBall: { value: new THREE.Vector4(0, -999, 0, 1) }, uGlow: { value: 0 }, uLine: { value: 0 }, uNear: NEAR_EYE },
     vertexShader: SHARD,
     fragmentShader: AIR + GROUND + /* glsl */ `
       uniform vec4 uBall; uniform float uGlow; varying vec3 vW; varying vec3 vL; varying vec3 vKind; varying float vHit;
@@ -253,7 +257,7 @@ export function createLodestar({ air, world, fx, ruin, scene, heard = null }) {
       }`,
   });
   air.share(shardMat);
-  const lineMat = new THREE.ShaderMaterial({ side: THREE.BackSide, uniforms: { uLine: { value: 1 } }, vertexShader: SHARD, fragmentShader: /* glsl */ `void main() { gl_FragColor = vec4(0.004, 0.012, 0.07, 1.0); }` });
+  const lineMat = new THREE.ShaderMaterial({ side: THREE.BackSide, uniforms: { uLine: { value: 1 }, uNear: NEAR_EYE }, vertexShader: SHARD, fragmentShader: /* glsl */ `void main() { gl_FragColor = vec4(0.004, 0.012, 0.07, 1.0); }` });
   const shards = new THREE.InstancedMesh(geo, shardMat, POOL), lines = new THREE.InstancedMesh(geo, lineMat, POOL);
   lines.instanceMatrix = shards.instanceMatrix;
   for (const m of [shards, lines]) { m.frustumCulled = false; m.count = 0; m.castShadow = false; m.receiveShadow = false; scene.add(m); }
@@ -327,6 +331,8 @@ export function createLodestar({ air, world, fx, ruin, scene, heard = null }) {
   const light = { x: 0, y: -999, z: 0, r: 30, c: [0.3, 1.05, 2.5], power: 0 };
   let seed0 = 0, sheetT = 0, stonesWas = 0, wakeT = 0, breakT = -1, launched = 0, flow = 0;
   const taken = new Set(), eyeAt = V();
+  // (`most`: the biggest the ball gets, m: the sandbox's own unless it is asked for smaller, as the duel does)
+  let near = 0, most = RMAX;
   let phase = 'idle', held = 0, age = 0, since = 0, clock = 0, turn = 0, vol = 0, Rs = ORB, R = ORB, pack = LOOSE, heat = 0, stones = 0, debt = 0, tick = 0, pits = 0, warming = 0, dugAt_ = -9, struck = false, lowNow = 0;
   /** For the page: the frames of the instant it bursts (page.js `nova`), in the cold colours. Light and dark by turns, then flat tones, a blink of white, and back. */
   const NOVA = [1, 2, 1, 2, 3, 3, 4, 3, 5, 5], LEAVES = [1, 2, 1, 2, 3, 4], nova = { on: false, mode: 0, k: 0, frame: 0, at: new THREE.Vector2(0.5, 0.5), r: 0.1, cold: 1 }; let novaT = -1, seq = NOVA;
@@ -334,7 +340,7 @@ export function createLodestar({ air, world, fx, ruin, scene, heard = null }) {
   const pool = [], free = [], X = V(1, 0, 0), Y = V(0, 1, 0), tA = V(), tB = V(), tC = V(), qA = new THREE.Quaternion(), qB = new THREE.Quaternion(), M = new THREE.Matrix4(), S = V();
   for (let i = POOL - 1; i >= 0; i--) free.push(i);
   let used = 0;
-  const radiusOf = () => Math.min(RMAX, Math.cbrt(ORB ** 3 + (3 * (vol + stones * 0.4)) / (4 * Math.PI)));
+  const radiusOf = () => Math.min(most, Math.cbrt(ORB ** 3 + (3 * (vol + stones * 0.4)) / (4 * Math.PI)));
   /** How far out a thing is drawn that is so far out in the ball packed tight. */
   const out = (r) => ORB + (r - ORB) * pack;
 
@@ -540,8 +546,14 @@ export function createLodestar({ air, world, fx, ruin, scene, heard = null }) {
     heart.position.copy(C); heart.scale.setScalar(b * 0.6); heart.material.uniforms.uOn.value = on;
     for (const m of [star, rays]) { m.position.copy(C); m.quaternion.copy(camera.quaternion); }
     star.scale.setScalar(b * 5.2); rays.scale.setScalar(b * 10);
+    // (`near`, where it is asked for (the duel): the flat star and its rays fade as the eye comes within that of it,
+    // so that one led into whoever is looking does not fill all they see)
+    const seen = near > 0 ? sstep(near * 0.35, near, camera.position.distanceTo(C) - Math.max(R, ORB)) : 1, on_ = on;
+    on *= seen;
+    heart.material.uniforms.uOn.value = on; heart.visible = heart.visible && on > 0.004;
     const u = star.material.uniforms; u.uOn.value = on; u.uT.value = clock; u.uHeat.value = heat; u.uPulse.value = flare;
     rays.material.uniforms.uOn.value = on; rays.material.uniforms.uT.value = clock; rays.material.uniforms.uRay.value = on * (phase === 'wind' ? 0.2 * w : 0.2 + 0.25 * heat + 0.9 * flare); rays.material.uniforms.uFlare.value = on * (phase === 'wind' ? 0.25 * w : 0.3 + 0.3 * heat + 0.9 * flare);
+    on = on_;
     shardMat.uniforms.uBall.value.set(C.x, C.y, C.z, Math.max(R, 2)); shardMat.uniforms.uGlow.value = live ? on * (0.9 + 0.4 * heat + 0.6 * flare) : Math.max(0, 0.6 * (1 - since / 0.4)) * (phase === 'after' ? 1 : 0);
   }
 
@@ -689,6 +701,10 @@ export function createLodestar({ air, world, fx, ruin, scene, heard = null }) {
     get phase() { return phase; },
     get centre() { return C; }, get ground() { return G; }, get radius() { return R; },
     /** How much it has taken, 0 to 1; and how fast it is going (m/s). */
+    /** How near the eye it may come before its star fades (m; 0, never: as in the sandbox). */
+    get near() { return near; }, set near(v) { near = v; NEAR_EYE.value = v > 0 ? Math.min(4.5, v * 0.45) : 0; },
+    /** The biggest the ball may get (m; no more than the sandbox's own). */
+    get most() { return most; }, set most(v) { most = Math.max(ORB + 0.5, Math.min(RMAX, v)); },
     get heat() { return phase === 'out' || phase === 'crush' ? heat : phase === 'wind' ? 0.05 : 0; },
     get speed() { return vel.length(); },
     /** How much of the ground or of a wall is leaving for it now, 0 to 1 (forty pieces a second is all of it). */
@@ -807,7 +823,7 @@ export function createLodestar({ air, world, fx, ruin, scene, heard = null }) {
         // the ball packed tight is as big as what has reached it; led about it hangs looser than that, and crushed it is tighter
         Rs += (radiusOf() - Rs) * Math.min(1, dt * 6);
         pack = crush ? LOOSE + (TIGHT - LOOSE) * ck * ck * ck : LOOSE; R = out(Rs);
-        heat = (Rs - ORB) / (RMAX - ORB);
+        heat = (Rs - ORB) / (most - ORB);
         turn += dt * (1.2 + 1.6 * heat) * (1 + 6 * ck); Qm.setFromAxisAngle(axis, turn); Qi.copy(Qm).invert();
         // (how much of its pull reaches the ground: all of it low down, none when it is led high over the meadow)
         const reach = 13 + 17 * heat, low = 1 - sstep(reach * 0.55, reach * 1.25, C.y - gy);
@@ -821,7 +837,7 @@ export function createLodestar({ air, world, fx, ruin, scene, heard = null }) {
             if (gy > world.water + 0.25) { crack(G.x, G.z, 9.5, 1.15, 0.06); dugNow = true; lastDig.copy(C); sheetT = 0.3; breakT = 0.42; }
           }
           // (and goes on breaking, a patch at a time, beside what is broken: of six places tried, the nearest that is whole)
-          sheetT -= dt * (0.7 + 0.9 * heat + speed * 0.05) * low * (Rs >= RMAX - 0.05 ? 0.4 : 1);
+          sheetT -= dt * (0.7 + 0.9 * heat + speed * 0.05) * low * (Rs >= most - 0.05 ? 0.4 : 1);
           if (struck && sheetT <= 0 && !dugNow) {
             sheetT = 0.24; let bx = 0, bz = 0, bd = 1e9;
             for (let n = 0; n < 6; n++) {
@@ -831,7 +847,7 @@ export function createLodestar({ air, world, fx, ruin, scene, heard = null }) {
             }
             if (bd < 1e9 && crack(bx, bz, 4.2 + 1.8 * Math.random(), 0.8 + 0.5 * Math.random(), 0.06)) { dugNow = true; say('lodeCrack', { x: bx, y: gy, z: bz }); }
           }
-          debt += (20 + 22 * heat + speed * 1.2) * low * (Rs >= RMAX - 0.05 ? 0.4 : 1) * dt;
+          debt += (20 + 22 * heat + speed * 1.2) * low * (Rs >= most - 0.05 ? 0.4 : 1) * dt;
           let tries = 0;
           while (debt >= 1 && tries++ < 14) {
             debt -= 1;

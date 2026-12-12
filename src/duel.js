@@ -34,7 +34,7 @@ const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 // (the room keeps the first nine, server/room.js: what is after them is counted on the page alone)
 // (the Great Shield and Earth, which a loadout may hold, after the Chains: counted on the page alone until the room
 // counts them and the game keeps them: stats.json would need chains-, shield- and earth- thrown, hits and damage)
-export const SPELLS = ['fire', 'spark', 'blast', 'frost', 'spear', 'gaze', 'cleave', 'constellation', 'vermilion', 'chains', 'shield', 'earth'];
+export const SPELLS = ['fire', 'spark', 'blast', 'frost', 'spear', 'gaze', 'cleave', 'constellation', 'vermilion', 'chains', 'shield', 'earth', 'singularity', 'blue'];
 const clamp = THREE.MathUtils.clamp, lerp = THREE.MathUtils.lerp, ramp = THREE.MathUtils.smoothstep;
 const R = Math.random, rnd = (a = 1) => (R() - 0.5) * 2 * a;
 
@@ -112,7 +112,7 @@ export function createDuel({ world, air, fx, fire = null, scene, camera, walker,
     aim: V(0, 0, 1), tip: V(), chest: V(), gazeAt: V(),
     wait: { bolt: 0, blast: 0, dash: 0, ward: 0, frost: 0, wall: 0 },
     gather: -1, circle: V(), ward: -1, dash: 0, dashWay: [0, 0], dashUp: 0, dashFar: 7.5, dashes: 1, vy: 0, kick: 0, struck: 0, sparked: 0, dead: false, hold: -1, frost: -1, cold: V(), chilled: 0, since: 9, sealed: 0, warded: false, remote: false,
-    wants: { bolt: false, ward: false, blast: false, frost: false, wall: false, dash: false, up: false, cleave: false, con: false, spear: false, chains: false, ver: false, gaze: false, shield: false, earth: false, at: V(), on: V(), way: [0, 0] },
+    wants: { bolt: false, ward: false, blast: false, frost: false, wall: false, dash: false, up: false, cleave: false, con: false, spear: false, chains: false, ver: false, gaze: false, shield: false, earth: false, singularity: false, blue: false, at: V(), on: V(), way: [0, 0] },
     // (which spells he took into the duel, one to a slot: duel-loadout.js)
     loadout: [...MADE],
   });
@@ -493,7 +493,7 @@ export function createDuel({ world, air, fx, fire = null, scene, camera, walker,
     if (w.dashes < Rl.dash.charges && w.wait.dash <= 0) { w.dashes++; if (w.dashes < Rl.dash.charges) w.wait.dash = Rl.dash.every; }
     // the ward: up while it is asked for, for so long at most
     if (w.ward >= 0) { w.ward += dt; if (!want.ward || w.ward > Rl.ward.lasts || !fight) { w.ward = -1; w.wait.ward = Rl.ward.every; } }
-    else if (fight && want.ward && w.wait.ward <= 0 && w.gather < 0 && !w.casting && !w.bound) { w.ward = 0; if (w === you) used?.('ward'); }
+    else if (fight && want.ward && has(w, 'ward') && w.wait.ward <= 0 && w.gather < 0 && !w.casting && !w.bound) { w.ward = 0; if (w === you) used?.('ward'); }
     // the wall: asked for once, it is raised at once (not with a spell in hand)
     if (fight && want.wall && w.wait.wall <= 0 && w.ward < 0 && w.gather < 0 && w.frost < 0 && w.hold < 0 && w.dash <= 0 && !w.casting) raiseWall(w, want.on);
     // the explosion: asked for once, it gathers by itself where it was meant, and goes off (a dash gives it up)
@@ -555,7 +555,7 @@ export function createDuel({ world, air, fx, fire = null, scene, camera, walker,
   }
   /** How much of his pace he has: less while a spell holds him, and less while he is chilled. */
   // (and while he casts one of the four: stood still drawing a Cleave, slowed with a Gaze open or a Spear or circles in hand; and slower under the other's Gaze)
-  const CASTING = { cleave: 0, spear: 0.7, con: 0.55, gaze: 0.45, shield: 0.45, earth: 0.5 };
+  const CASTING = { cleave: 0, spear: 0.7, con: 0.55, gaze: 0.45, shield: 0.45, earth: 0.5, singularity: 0.55, blue: 0.6 };
   const paceOf = (w) => (w.gather >= 0 ? Rl.blast.slow : w.ward >= 0 ? Rl.ward.slow : w.frost >= 0 ? Rl.frost.pouring : w.casting ? CASTING[w.casting] : 1) * (w.chilled > 0 ? Rl.frost.slow : 1) * kit.slowOf(w);
   function within(p) {
     const dx = p.x - middle.x, dz = p.z - middle.z, d = Math.hypot(dx, dz);
@@ -590,7 +590,7 @@ export function createDuel({ world, air, fx, fire = null, scene, camera, walker,
     // (the Chains drill, in Practise: he comes near, stands, and casts the Chains at you and nothing else, again and
     // again, to be struggled out of; and you are not let die of it)
     if (mind.drill && !net && game.phase === 'fight' && !w.dead) {
-      want.ward = want.blast = want.bolt = want.frost = want.wall = want.spear = want.ver = false; want.chains = want.gaze = want.shield = want.earth = false; mind.holdFor = -1;
+      want.ward = want.blast = want.bolt = want.frost = want.wall = want.spear = want.ver = false; want.chains = want.gaze = want.shield = want.earth = want.singularity = want.blue = false; mind.holdFor = -1;
       const dx = o.feet.x - w.feet.x, dz = o.feet.z - w.feet.z, d = Math.hypot(dx, dz) || 1;
       w.yaw = Math.atan2(dx, dz);
       if (o.hp < Rl.health * 0.5) o.hp = Rl.health;
@@ -598,7 +598,7 @@ export function createDuel({ world, air, fx, fire = null, scene, camera, walker,
       if (mind.drillT <= 0 && !o.bound && !w.bound && d < 18) { w.wait.chains = 0; want.chains = true; mind.drillT = 2.6; }
       return d > 13 ? [dx / d, dz / d] : [0, 0];
     }
-    if (game.phase !== 'fight' || w.dead || mind.asleep) { want.ward = want.blast = want.bolt = want.frost = want.wall = want.spear = want.chains = want.ver = want.gaze = want.shield = want.earth = false; mind.holdFor = -1; return [0, 0]; }
+    if (game.phase !== 'fight' || w.dead || mind.asleep) { want.ward = want.blast = want.bolt = want.frost = want.wall = want.spear = want.chains = want.ver = want.gaze = want.shield = want.earth = want.singularity = want.blue = false; mind.holdFor = -1; return [0, 0]; }
     const dx = o.feet.x - w.feet.x, dz = o.feet.z - w.feet.z, d = Math.hypot(dx, dz) || 1, tx = dx / d, tz = dz / d;
     w.yaw = Math.atan2(dx, dz);
     // he goes round you, now one way and now the other, and keeps his distance
@@ -607,7 +607,7 @@ export function createDuel({ world, air, fx, fire = null, scene, camera, walker,
     let gx = -tz * mind.side + tx * (d > 15 ? 0.9 : d < 8.5 ? -0.9 : 0), gz = tx * mind.side + tz * (d > 15 ? 0.9 : d < 8.5 ? -0.9 : 0);
     // (calm: he goes about as he would and walks out of what you put down, and does nothing else: for trying things on him)
     const calm = mind.calm;
-    if (calm) { want.ward = want.blast = want.bolt = want.frost = want.wall = want.spear = want.chains = want.ver = want.gaze = want.shield = want.earth = false; mind.holdFor = -1; mind.wardFor = 0; w.hold = -1; }
+    if (calm) { want.ward = want.blast = want.bolt = want.frost = want.wall = want.spear = want.chains = want.ver = want.gaze = want.shield = want.earth = want.singularity = want.blue = false; mind.holdFor = -1; mind.wardFor = 0; w.hold = -1; }
     // (a wall between you: he keeps on round it the way he was going, and throws nothing at it)
     const shut = Boolean(walls.cross(w.chest, o.chest));
     if (shut) mind.sideFor = Math.max(mind.sideFor, 0.4);
@@ -709,10 +709,14 @@ export function createDuel({ world, air, fx, fire = null, scene, camera, walker,
   /** How fast a dash carries him, at this moment of it: fastest as it takes him, easing as it sets him down. */
   const gust = (w) => (w.dashFar / Rl.dash.takes) * 3 * (w.dash / Rl.dash.takes) ** 2;
   function moveFoe(dt, go) {
+    // (a Singularity's pull: he goes against it, and now and then dashes out of it)
+    const pl = kit.pullOf(foe, dt), fights = pl && !mind.asleep && !mind.calm;
+    if (fights) { go = [-pl[0], -pl[1]]; if (foe.dashes > 0 && R() < dt * 0.9 * skill) { const pll = Math.hypot(pl[0], pl[1]) || 1; foe.wants.dash = true; foe.wants.way = [-pl[0] / pll, -pl[1] / pll]; } }
     const w = foe, l = Math.hypot(go[0], go[1]) || 1, slow = paceOf(w);
     const top = (game.phase === 'fight' && !w.dead ? 4.2 : 0) * slow, k = 1 - Math.exp(-dt * 11);
     w.vel.x += (go[0] / l * top - w.vel.x) * k; w.vel.z += (go[1] / l * top - w.vel.z) * k;
     w.feet.x += w.vel.x * dt; w.feet.z += w.vel.z * dt;
+    if (pl) { w.feet.x += pl[0]; w.feet.z += pl[1]; }
     // (Zeus's Spear carries him up as it gathers, as it does you (main.js): he hangs there, and throws it down from
     // there)
     // (and the Gaze, held open, carries him up five metres, and he hangs there while it is open)
@@ -743,13 +747,13 @@ export function createDuel({ world, air, fx, fire = null, scene, camera, walker,
   }
 
   // --- you ---
-  const held = { bolt: false, ward: false, blast: false, frost: false, wall: false, tap: false, cleave: false, con: false, spear: false, chains: false, ver: false, gaze: false, shield: false, earth: false }, dir = V(), eye = V();
+  const held = { bolt: false, ward: false, blast: false, frost: false, wall: false, tap: false, cleave: false, con: false, spear: false, chains: false, ver: false, gaze: false, shield: false, earth: false, singularity: false, blue: false }, dir = V(), eye = V();
   // (the two that are drawn, the Cleave and the Constellation, are taken into the hand by their keys, as in the sandbox:
   // then the left button held draws it, and let go casts it, and the hand goes back to lightning. Their key again puts
   // it away. Held on their own keys, they asked for the mouse to be drawn with while the left button was lightning.)
   // (a loadout fills the keys Q, E, 1 and 2 (duel-loadout.js SLOTS): a spell that is drawn is taken up by its key, any
   // other is held on it. With the made loadout that is as it always was: Q the Spear, E the Chains, 1 and 2 taken up)
-  const slotAt = (code) => SLOTS.findIndex((s) => s.code === code);
+  const slotAt = (code) => SLOTS.findIndex((s) => s.code === code), RIGHT = SLOTS.findIndex((s) => s.mouse === 2);
   function slot(i, down) { const k = you.loadout[i]; if (!k) return; if (DRAWN.has(k)) { if (down) take(k); } else held[k] = down; }
   // (drawn either way: held down, dragged and let go; or a click to begin, the mouse moved, and a click to cast. A press
   // let go within CLICK of being made, the mouse all but still (less than SLASH), is a click: the line goes on being
@@ -763,9 +767,9 @@ export function createDuel({ world, air, fx, fire = null, scene, camera, walker,
     hand = k;
   }
   if (dom) {
-    dom.addEventListener('mousedown', (e) => { if (document.pointerLockElement !== dom) return; if (e.button === 0) { held.bolt = true; held.tap = true; } if (e.button === 2) held.ward = true; if (e.button === 1) { slot(0, true); e.preventDefault(); } });
+    dom.addEventListener('mousedown', (e) => { if (document.pointerLockElement !== dom) return; if (e.button === 0) { held.bolt = true; held.tap = true; } if (e.button === 2) slot(RIGHT, true); if (e.button === 1) { slot(0, true); e.preventDefault(); } });
     // (the wheel, pressed, is what Q is (Zeus's Spear, as made): for a hand that would sooner stay on the keys that move it)
-    addEventListener('mouseup', (e) => { if (e.button === 0) held.bolt = false; if (e.button === 2) held.ward = false; if (e.button === 1) slot(0, false); });
+    addEventListener('mouseup', (e) => { if (e.button === 0) held.bolt = false; if (e.button === 2) slot(RIGHT, false); if (e.button === 1) slot(0, false); });
     dom.addEventListener('auxclick', (e) => e.preventDefault());
     dom.addEventListener('contextmenu', (e) => e.preventDefault());
     addEventListener('keydown', (e) => { if (e.repeat || game.deaf) return; const i = slotAt(e.code); if (i >= 0) slot(i, true); if (e.code === 'KeyT' && dev && !net) { if (mind.asleep) mind.asleep = false; else if (mind.calm) { mind.calm = false; mind.asleep = true; } else mind.calm = true; } if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') you.wants.dash = true; });
@@ -807,7 +811,7 @@ export function createDuel({ world, air, fx, fire = null, scene, camera, walker,
     // (lightning is no longer cast: the left button is Vermilion's)
     want.bolt = false;
     want.ver = !hand && !swallow && down; want.struggle = down; held.tap = false;
-    want.ward = held.ward || Boolean(pad?.ward); want.frost = false; want.up = upHeld;
+    want.frost = false; want.up = upHeld;
     // (each held on its key, or on the pad's button for that key)
     for (const k of POOLED) if (!DRAWN.has(k)) want[k] = has(w, k) && (held[k] || padOn(k));
     want.cleave = hand === 'cleave' && drawing; want.con = hand === 'con' && drawing;
@@ -916,8 +920,8 @@ export function createDuel({ world, air, fx, fire = null, scene, camera, walker,
   // --- what you are shown (duel-hud.js): the lives, what is ready, what was said, and what says a spell has landed ---
   // (the sockets: Vermilion, the ward and the dash are every wizard's; the rest are your loadout's, each on its key)
   const hudList = [...SOCKETS, ...POOL.filter((p) => !SOCKETS.some((s) => s.k === p.k)).map((p) => ({ k: p.k, art: p.art, c: p.c }))];
-  const at = (i) => ({ k: you.loadout[i], key: SLOTS[i].key, pad: SLOTS[i].pad });
-  const hud = createDuelHud({ rules: Rl, camera, spells: hudList, order: () => [{ k: 'ver' }, { k: 'ward' }, at(0), at(1), { k: 'dash' }, at(2), at(3)] });
+  const at = (i) => ({ k: you.loadout[i], key: SLOTS[i].key, pad: SLOTS[i].pad }), RIGHT_AT = SLOTS.findIndex((s) => s.mouse === 2);
+  const hud = createDuelHud({ rules: Rl, camera, spells: hudList, order: () => [{ k: 'ver' }, at(RIGHT_AT), at(0), at(1), { k: 'dash' }, at(2), at(3)] });
   // Your stamina: a bar under your life, a part of it for each dash, filling as each comes back (dash-meter.js)
   you.noDash = 0;
   const stamina = createDashMeter({ dashes: Rl.dash.charges, dash: () => ({ left: you.dashes + (you.dashes < Rl.dash.charges ? clamp(1 - you.wait.dash / Rl.dash.every, 0, 1) : 0), no: you.noDash }) });
@@ -1050,6 +1054,7 @@ export function createDuel({ world, air, fx, fire = null, scene, camera, walker,
       if (walker.steps !== stepsSeen) { stepsSeen = walker.steps; for (let i = 0; i < 10; i++) { const a = (i / 10) * 6.283; fx.spawn({ kind: 7, x: walker.feet.x + Math.cos(a) * 0.45, y: walker.feet.y - 0.05, z: walker.feet.z + Math.sin(a) * 0.45, vx: Math.cos(a) * 1.2, vy: -0.4, vz: Math.sin(a) * 1.2, life: 0.45, size: [0.16, 0.24], colour: GUST.you }); } fx.spawn({ kind: 6, x: walker.feet.x, y: walker.feet.y, z: walker.feet.z, life: 0.3, size: [0.9, 0.3], colour: GUST.you, alpha: 0.35 }); }
 
       if (you.dash > 0) you.since = 0; else you.since += dt;
+      { const pl = kit.pullOf(you, dt); if (pl) { walker.feet.x += pl[0]; walker.feet.z += pl[1]; } }
       within(walker.feet);
       you.feet.copy(walker.feet); you.vel.set(walker.vel.x, 0, walker.vel.z); you.yaw = walker.yaw; you.grounded = walker.grounded;
       aimYou();
