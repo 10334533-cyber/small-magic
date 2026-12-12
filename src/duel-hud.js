@@ -162,6 +162,9 @@ const CSS = `
   #duel .aim circle { fill: none; stroke: var(--c, #fff6dc); stroke-width: 1.4; opacity: 0; }
   /* E would take him now (in reach, the look on him, nothing between): the dot gold, ringed */
   #duel .aim .dot::after { content: ''; position: absolute; left: -8px; top: -8px; width: 18px; height: 18px; border-radius: 50%; border: 2px solid #ffd27a; box-shadow: 0 0 6px rgba(255,190,90,.8); opacity: 0; transform: scale(.6); transition: opacity .08s, transform .08s; }
+  /* what you have dealt him in a row, counted beside the crosshair, where the eye already is */
+  #duel .aim .tally { position: absolute; left: calc(var(--u) * 32); top: calc(var(--u) * 8); white-space: nowrap; font: 700 calc(var(--u) * 36)/1 'Palatino Linotype', 'Book Antiqua', Palatino, Georgia, serif; font-variant-numeric: lining-nums; color: var(--c, #fff6dc); opacity: 0; transform-origin: 0 50%; -webkit-text-stroke: calc(var(--u) * 1.6) rgba(17,12,34,.9); paint-order: stroke fill; text-shadow: 0 0 calc(var(--u) * 6) var(--g, rgba(255,170,60,.6)), 0 1px 4px rgba(17,12,34,.85); }
+  #duel .aim .tally.word { font-size: calc(var(--u) * 20); letter-spacing: .2em; text-transform: uppercase; }
   #duel .aim.chains .dot { background: #ffd27a; }
   #duel .aim.chains .dot::after { opacity: 1; transform: scale(1); }
   /* in hand: the Cleave or the Constellation taken up by its key. Round the middle of the view, a turning ring of its
@@ -283,7 +286,7 @@ export function createDuelHud({ rules, camera, spells: LIST = SPELLS, state = nu
   <div class="rated ranked"><small>Ranked</small><b></b><em></em></div>
   <div class="wash"></div>
   <div class="hand"><svg class="rim" viewBox="0 0 92 92"><g class="a"><circle cx="46" cy="46" r="28"/></g><g class="b"><circle cx="46" cy="46" r="35"/></g></svg><span class="med"><img alt="" draggable="false"></span></div>
-  <div class="aim"><svg viewBox="0 0 96 96">${[45, 135, 225, 315].map(tick).join('')}<circle cx="48" cy="48" r="20"/></svg><div class="dot"></div></div>
+  <div class="aim"><svg viewBox="0 0 96 96">${[45, 135, 225, 315].map(tick).join('')}<circle cx="48" cy="48" r="20"/></svg><div class="dot"></div><div class="tally"></div></div>
   <div class="soon">${LIST.map(nearOf).join('')}</div>
   <div class="mash"><svg viewBox="0 0 100 100"><circle class="track" cx="50" cy="50" r="40"/><circle class="time" cx="50" cy="50" r="46"/><circle class="fill" cx="50" cy="50" r="40"/></svg><span class="ic"></span><b>Mash</b></div>
   <style>
@@ -302,7 +305,7 @@ export function createDuelHud({ rules, camera, spells: LIST = SPELLS, state = nu
   </style>`;
   document.body.appendChild(hud);
   const q = (s) => hud.querySelector(s);
-  const el = { aimEl: q('.aim'), name: q('.foe .name'), round: q('.round b'), rules: q('.round em'), said: q('.said'), ended: q('.ended'), rated: q('.rated'), ratedN: q('.rated b'), ratedBy: q('.rated em'), ranked: q('.ranked'), rankedN: q('.ranked b'), rankedBy: q('.ranked em'), struck: q('.struck'), chill: q('.chill'), mark: q('.aim svg'), markRing: q('.aim circle') };
+  const el = { aimEl: q('.aim'), name: q('.foe .name'), round: q('.round b'), rules: q('.round em'), said: q('.said'), ended: q('.ended'), rated: q('.rated'), ratedN: q('.rated b'), ratedBy: q('.rated em'), ranked: q('.ranked'), rankedN: q('.ranked b'), rankedBy: q('.ranked em'), struck: q('.struck'), chill: q('.chill'), mark: q('.aim svg'), markRing: q('.aim circle'), tally: q('.aim .tally') };
   const rated = { of: null, t: 0 };
   const mash = { el: q('.mash'), icon: q('.mash .ic'), dev: null, was: 0, pop: 0 };
 
@@ -552,16 +555,37 @@ export function createDuelHud({ rules, camera, spells: LIST = SPELLS, state = nu
     }
   }
 
+  // --- what you have dealt in a row, beside the crosshair: each blow adds to it and it jumps; it goes a moment after the last ---
+  const tally = { sum: 0, since: 9, bump: 0, kind: 'fire', word: '', said: '' };
+  function addTally(amount, kind) {
+    if (tally.since > 1.3 || tally.word) tally.sum = 0;
+    tally.sum += amount; tally.since = 0; tally.bump = 1; tally.kind = INK[kind] ? kind : 'fire'; tally.word = '';
+  }
+  function drawTally(dt) {
+    tally.since += dt; tally.bump = Math.max(0, tally.bump - dt * 7);
+    const on = tally.since < 1 ? 1 : Math.max(0, 1 - (tally.since - 1) / 0.3), text = tally.word || String(Math.max(1, Math.round(tally.sum)));
+    if (text !== tally.said) { tally.said = text; el.tally.textContent = text; el.tally.classList.toggle('word', Boolean(tally.word)); }
+    el.tally.style.opacity = on.toFixed(3);
+    el.tally.style.transform = `scale(${(1 + 0.4 * tally.bump * tally.bump).toFixed(3)})`;
+    el.tally.style.setProperty('--c', INK[tally.kind][tally.bump > 0.5 ? 0 : 1]); el.tally.style.setProperty('--g', INK[tally.kind][3]);
+  }
+
   return {
-    el: hud, pool, mark, lives,
+    el: hud, pool, mark, lives, tally,
     get device() { return device; }, set device(v) { device = v || 'keys'; },
     /** A spell has taken so much from a wizard. kind: fire, blast or frost; at: where on them; mine: it was yours;
      *  quiet: it wears them down without a blow (frost); slain: it ended them. */
     harm({ who, amount, kind, at, mine, quiet, slain }) {
       number({ who, amount, kind, at, slain });
       if (!mine || who === 'you') return;
+      addTally(amount, kind);
       if (slain) Object.assign(mark, { t: 0, lasts: 0.5, power: 1, kind: 'slain' });
       else if (!quiet) Object.assign(mark, { t: 0, lasts: 0.2 + 0.2 * clamp(amount / 40, 0, 1), power: clamp(amount / 40, 0, 1), kind: INK[kind] ? kind : 'fire' });
+    },
+    /** Yours has caught him without taking anything (the Chains): the mark, its ring, and a word where the count goes. */
+    caught(kind = 'chains', text = 'Bound') {
+      Object.assign(mark, { t: 0, lasts: 0.45, power: 0.85, kind });
+      Object.assign(tally, { since: 0, bump: 1, kind, word: text });
     },
     /** A word over a place: what happened there that took nothing (a ward stopping it). */
     word,
@@ -590,6 +614,7 @@ export function createDuelHud({ rules, camera, spells: LIST = SPELLS, state = nu
       el.struck.style.opacity = game.hurt * 0.8; el.chill.style.opacity = you.chilled > 0 ? 0.7 : 0;
       drawSpells(dt, you);
       drawMark(dt, biting);
+      drawTally(dt);
       drawNumbers(dt);
     },
   };

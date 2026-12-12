@@ -92,6 +92,7 @@ try {
       await A.p.screenshot({ path: resolve(out, 'net-chains-on-a.png') });
       const both = await A.p.evaluate(() => Boolean(window.lab.duel.foe.bound));
       check("chains: A sees B held too", both);
+      { const t = await A.p.evaluate(() => [window.lab.duel.game.heard.includes('caught'), document.querySelector('#duel .aim .tally').textContent, window.lab.duel.game.heard.slice(-8).join(', ')]); check('chains: A is told it caught, in the head', t[0], t[2]); check('and beside the crosshair', t[1] === 'Bound' || Number(t[1]) > 0, t[1]); }
       await sleep(2800);
       return seen;
     },

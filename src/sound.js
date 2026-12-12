@@ -69,6 +69,14 @@ export function createSound({ offline = 0 } = {}) {
   // steps back for the moment of it: `duck`)
   // (it has a squeeze of its own, so that its parts together never go over; and with the world stepped back, the two never do)
   const head = G(1), headPress = ctx.createDynamicsCompressor(), headSoft = ctx.createWaveShaper();
+  /** A short bright note in the head, falling a little as it goes: what says a blow of yours landed. */
+  const tick = (at, f, gain, len) => {
+    const o = O('triangle', f), g = G(0);
+    o.frequency.setValueAtTime(f, at); o.frequency.exponentialRampToValueAtTime(f * 0.72, at + len);
+    g.gain.setValueAtTime(0, at); g.gain.linearRampToValueAtTime(gain, at + 0.002); g.gain.exponentialRampToValueAtTime(0.001, at + len);
+    chain(o, g, head); o.start(at); o.stop(at + len + 0.02);
+  };
+  let hitRow = 0, hitLast = -9;
   Object.assign(headPress.threshold, { value: -10 }); Object.assign(headPress.knee, { value: 4 }); Object.assign(headPress.ratio, { value: 10 }); Object.assign(headPress.attack, { value: 0.002 }); Object.assign(headPress.release, { value: 0.15 });
   headSoft.curve = Float32Array.from({ length: 2049 }, (_, i) => Math.tanh(((i - 1024) / 1024) * 1.5) / Math.tanh(1.5));
   const headOut = G(0.6);
@@ -2325,10 +2333,22 @@ export function createSound({ offline = 0 } = {}) {
     // and wherever the eye is. `o.hard`, 0 to 1: a graze is light and bright, a heavy hit lower and fuller.
     if (what === 'hit') {
       const h = o.hard;
+      // (the tick: made here, not recorded, so it is the same small bright thing every time and cuts through whatever the
+      // world is doing; each blow that comes soon after the last is pitched a little higher, as a run of them climbs)
+      hitRow = at - hitLast < 0.9 ? Math.min(hitRow + 1, 7) : 0; hitLast = at;
+      tick(at, 2400 * (1 + 0.05 * hitRow) * (1 - 0.22 * h), 0.32 + 0.18 * h, 0.045 + 0.03 * h);
       duck(at, 0.3 - 0.08 * h, 0.45 + 0.3 * h);
       play('snap', { at, gain: 0.7 + 0.3 * h, rate: 1.15 - 0.25 * h, to: head });
       play('hit', { at, gain: 0.8 + 0.4 * h, rate: 1.3 - 0.45 * h, to: head });
       if (h > 0.45) play('thump', { at, gain: 0.7 * h, rate: 0.9, to: head });
+      return;
+    }
+    // Yours has caught him (the Chains): a lock, heard as two ticks rising over a clank and a thud.
+    if (what === 'caught') {
+      duck(at, 0.3, 0.6);
+      play('snap', { at, gain: 0.9, rate: 0.8, to: head }); play('thump', { at, gain: 0.6, rate: 0.85, to: head });
+      play('wardhit', { at, gain: 0.45, rate: 0.6, to: head, shape: [[0, 1], [0.3, 0.3], [0.7, 0.001]] });
+      tick(at, 1500, 0.4, 0.07); tick(at + 0.075, 2250, 0.42, 0.1);
       return;
     }
     // (cold beginning to wear them down: one soft bright note; and for as long as it does, `bite`: a shimmer of ice,

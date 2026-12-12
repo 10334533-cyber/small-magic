@@ -220,7 +220,7 @@ export function createDuelKit({ air, world, fx, fire, scene, camera, sound, d })
     }
     // (the game's rival at you, or you at him: judged here)
     if (takes(v, eye, dir) && (v.ward >= 0 || more.faces(v, w))) { blow(v, K.chains.bite, w, 'chains'); w.wait.chains = K.chains.every; return; }
-    if (takes(v, eye, dir)) { bind(v, w); w.wait.chains = K.chains.every; } else { fizzle(w, eye, dir); w.wait.chains = K.chains.miss; }
+    if (takes(v, eye, dir)) { bind(v, w); w.wait.chains = K.chains.every; if (w === you) caught(); } else { fizzle(w, eye, dir); w.wait.chains = K.chains.miss; }
   }
   /** Theirs, cast at you from `eye` along `dir`: whether they take you is said here, and told them. */
   function chainsAt(eye, dir) {
@@ -229,6 +229,8 @@ export function createDuelKit({ air, world, fx, fire, scene, camera, sound, d })
     if (you.ward >= 0 || more.faces(you, foe)) { blow(you, K.chains.bite, foe, 'chains'); send({ k: 'cn' }); return; }
     bind(you, foe); you.bound.sure = true; foe.wait.chains = K.chains.every; send({ k: 'cy' });
   }
+  /** Yours caught him: told you where your eye is and in your head, as a blow of yours is, though it took nothing. */
+  function caught() { d.hud.caught?.('chains', 'Bound'); d.tell('caught'); }
   /** He is taken: whatever he had in hand is lost, the seals open round him, and the chains are thrown. */
   function bind(v, by) {
     drop(v); v.ward = -1;
@@ -523,7 +525,7 @@ export function createDuelKit({ air, world, fx, fire, scene, camera, sound, d })
     if (m.k === 'mb') { k.smite.begin(); w.casting = 'spear'; }
     else if (m.k === 'mr') { k.smite.release(V(...m.at), w.tip, null); w.casting = null; w.kick = 1.4; d.count(w, 'spear', d.THROWN); }
     else if (m.k === 'cb') chainsAt(V(...m.e), V(...m.d));
-    else if (m.k === 'cy') { you.wait.chains = K.chains.every; if (!foe.bound) bind(foe, you); foe.bound.sure = true; }
+    else if (m.k === 'cy') { you.wait.chains = K.chains.every; if (!foe.bound) bind(foe, you); foe.bound.sure = true; caught(); }
     else if (m.k === 'ct') { if (foe.bound && m.t > foe.bound.t) foe.bound.t = m.t; }
     else if (m.k === 'cn') { if (foe.bound && !foe.bound.sure) unbind(foe, true); }
     else if (m.k === 'cut') { k.cleave.strike(V(...m.eye), V(...m.a), V(...m.b), { stops: false, after: false, pace: K.cleave.pace, hold: false, circle: false, shove: 5, reach: K.cleave.reach }); w.kick = 1.3; their.cleave = null; }

@@ -384,6 +384,8 @@ export async function loadWizard({ air, world, scene, url = './people/wizard.glb
       // (a blow taken goes through all of him for a moment; and when he falls, nothing else is left of what he was doing)
       if (is.struck !== got.seen) { got.seen = is.struck; got.hurt = 0; }
       got.hurt += dt;
+      // (and he whitens for the moment of it: a blow is seen to land on him, wherever he is in the view)
+      mine.own.uStruck.value = got.hurt < 0.15 && !is.dead ? 0.6 * (1 - got.hurt / 0.15) ** 1.4 : 0;
       got.dead += ((is.dead ? 1 : 0) - got.dead) * (dt > 0 ? 1 - Math.exp(-dt * 14) : 1);
       got.fell = is.dead ? got.fell + dt : 0;
       const blow = got.hurt < 0.42 ? Math.sin(Math.PI * got.hurt / 0.42) * 0.75 * (1 - got.dead) : 0, rest = (1 - blow) * (1 - got.dead);
@@ -457,6 +459,8 @@ export async function loadWizard({ air, world, scene, url = './people/wizard.glb
       /** How whoever he stands for is, this frame: where (x, y, z) and facing (yaw), how fast over the ground (vx, vz),
        *  whether on it, and the spell: how far gathered (circle, 0 to 1), the kick of one thrown, whether one is poured,
        *  and its colour and strength in the staff. */
+      /** How white a blow has turned him, this moment (0 to 0.6). */
+      get flash() { return mine.own.uStruck.value; },
       drive(to) {
         if (to.x !== undefined) body.position.set(to.x, to.y ?? world.ground(to.x, to.z), to.z);
         if (to.yaw !== undefined) body.rotation.y = to.yaw;
