@@ -54,11 +54,14 @@ export const BOARD_CSS = `
 /**
  * The board for the boss fights' page. `boss()`: the boss in hand ({ id, sealed }); `level()`: the level in hand;
  * `kept(level, id)`: your best kept on this device.
+ * The duels' page lays its boards the same way (duel-select.js): its own `whens` (the boards along the top, [id, name]),
+ * `key(when)` (the board's key on Patch), `value(v)` (a value as it is written), `mine(when, me, total)` (the line
+ * over the board, of your place on it) and `none(when)` (what an empty board says).
  */
-export function createBossBoard({ boss = () => ({ id: 'sun' }), level, title = () => '', kept = () => NaN, hear = () => {} }) {
+export function createBossBoard({ boss = () => ({ id: 'sun' }), level = () => null, title = () => '', kept = () => NaN, hear = () => {}, whens = WHEN, key = null, value = timeOf, mine: mineSaid = null, none = null }) {
   const el = document.createElement('div'); el.className = 'side';
-  el.innerHTML = `<div class="ttl"></div><div class="mine"></div><div class="when">${WHEN.map(([id, name]) => `<button class="w" data-w="${id}">${name}</button>`).join('')}</div><div class="list"></div>`;
-  let when = 'day', me, reading = null;
+  el.innerHTML = `<div class="ttl"></div><div class="mine"></div><div class="when">${whens.map(([id, name]) => `<button class="w" data-w="${id}">${name}</button>`).join('')}</div><div class="list"></div>`;
+  let when = whens[0][0], me, reading = null;
   const boards = {};
   const patch = () => window.patch;
   const face = (p) => {
@@ -66,7 +69,7 @@ export function createBossBoard({ boss = () => ({ id: 'sun' }), level, title = (
     // (a picture that can't be had leaves the first letter of the name, as one never given does)
     return `<span class="face" style="--hue:${h}" data-l="${esc(name.trim()[0]?.toUpperCase() ?? '?')}">${p?.picture ? `<img src="${esc(p.picture)}" alt="" onerror="this.parentNode.textContent=this.parentNode.dataset.l">` : esc(name.trim()[0]?.toUpperCase() ?? '?')}</span>`;
   };
-  const row = (e, i, mine) => `<li class="${e.rank <= 3 ? `r${e.rank}` : ''}${mine ? ' me' : ''}" style="--i:${i}"><span class="pos">${e.rank <= 3 ? `<b>${e.rank}</b>` : e.rank}</span>${face(e.player)}<span class="nm">${esc(e.player?.name ?? e.player?.handle ?? 'A wizard')}</span><span class="val">${timeOf(e.value)}</span></li>`;
+  const row = (e, i, mine) => `<li class="${e.rank <= 3 ? `r${e.rank}` : ''}${mine ? ' me' : ''}" style="--i:${i}"><span class="pos">${e.rank <= 3 ? `<b>${e.rank}</b>` : e.rank}</span>${face(e.player)}<span class="nm">${esc(e.player?.name ?? e.player?.handle ?? 'A wizard')}</span><span class="val">${value(e.value)}</span></li>`;
   function read(key) {
     const p = patch();
     if (!p?.leaderboard || boards[key] !== undefined) return;
@@ -82,17 +85,17 @@ export function createBossBoard({ boss = () => ({ id: 'sun' }), level, title = (
     el.querySelector('.ttl').textContent = who.sealed ? '' : title();
     // (one to come: no board yet)
     if (who.sealed) { list.innerHTML = ''; return; }
-    const l = level(), keyOf = (lv, w) => boardKey(who.id, lv, w), key = keyOf(l, when), b = boards[key];
+    const l = level(), keyOf = key ? (lv, w) => key(w) : (lv, w) => boardKey(who.id, lv, w), at = keyOf(l, when), b = boards[at];
     for (const w of el.querySelectorAll('.w')) w.classList.toggle('at', w.dataset.w === when);
     // (your best here: Patch's, with its place, or else what this device kept)
-    const all = boards[keyOf(l, 'all')], mine = all?.me, t = kept(l, who.id);
-    el.querySelector('.mine').textContent = mine ? `Your best ${timeOf(mine.value)} · #${mine.rank} of ${all.total}` : t > 0 ? `Your best ${timeOf(t)}` : 'Not beaten yet';
+    const all = boards[mineSaid ? at : keyOf(l, 'all')], mine = all?.me, t = kept(l, who.id);
+    el.querySelector('.mine').textContent = mineSaid ? mineSaid(when, mine, all?.total) : mine ? `Your best ${timeOf(mine.value)} · #${mine.rank} of ${all.total}` : t > 0 ? `Your best ${timeOf(t)}` : 'Not beaten yet';
     if (!patch()?.leaderboard) { list.innerHTML = '<div class="quiet">The boards are kept when playing on Patch.</div>'; return; }
-    if (b === undefined) read(key);
-    if (all === undefined) read(keyOf(l, 'all'));
+    if (b === undefined) read(at);
+    if (!mineSaid && all === undefined) read(keyOf(l, 'all'));
     if (!b) { list.innerHTML = '<div class="quiet">Reading</div>'; return; }
     if (b.failed) { list.innerHTML = '<div class="quiet">The board could not be read.</div>'; return; }
-    if (!b.entries.length) { list.innerHTML = `<div class="quiet">${when === 'day' ? 'Nobody has beaten him today. Be the first.' : 'Nobody is on it yet. Be the first.'}</div>`; return; }
+    if (!b.entries.length) { list.innerHTML = `<div class="quiet">${none ? none(when) : when === 'day' ? 'Nobody has beaten him today. Be the first.' : 'Nobody is on it yet. Be the first.'}</div>`; return; }
     const myId = b.me?.player?.id ?? me?.id ?? null, inTop = b.entries.some((e) => e.player?.id === myId);
     list.innerHTML = `<ol>${b.entries.map((e, i) => row(e, i, e.player?.id === myId)).join('')}${b.me && !inTop ? `<li class="gap" style="--i:10">&middot; &middot; &middot;</li>${row(b.me, 11, true)}` : ''}</ol>${me ? '' : '<button class="sign">Sign in to be on the board</button>'}`;
   }
@@ -104,7 +107,7 @@ export function createBossBoard({ boss = () => ({ id: 'sun' }), level, title = (
     el,
     draw,
     /** Today, this week, all time: one along (-1 or 1). */
-    step(by) { const i = WHEN.findIndex(([id]) => id === when); when = WHEN[(i + by + WHEN.length) % WHEN.length][0]; hear('move'); draw(); },
+    step(by) { const i = whens.findIndex(([id]) => id === when); when = whens[(i + by + whens.length) % whens.length][0]; hear('move'); draw(); },
     /** Read again when next shown (a time was kept). */
     stale() { for (const k of Object.keys(boards)) delete boards[k]; reading = null; },
   };

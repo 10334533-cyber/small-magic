@@ -1,16 +1,15 @@
 // Your profile, opened by your picture at the top right of the title: you, as Patch keeps you. A page of the title's
 // menu that draws itself (menu.js `own`), laid like the boss fights' page: in the middle of the view over the darkened
-// meadow. The boss's boards are on the boss fights page (boss-board.js).
+// meadow. The boards are on their own pages: the bosses' on the boss fights page (boss-board.js), the duels' on the
+// duels' page (duel-select.js).
 //
-// Two tabs along the top (the board tabs below them are kept, unshown, for the day a board comes back here):
-//   You       your rating and where it stands, the badges you have won, your record in duels, your best time against
-//             the boss at each level (and where it stands), and your throws with each spell: how many landed, and what
-//             they took;
+// Its tabs along the top (the board tabs below them are kept, unshown, for the day a board comes back here):
+//   You       your picture, name, the crowns you hold and the badges you have won; beside them, under Duels, your
+//             rating first, your record, and your throws with each spell (how many landed, and what they took); and
+//             under Bosses, your best time against each boss at each level, and where it stands;
 //   Spells    which spells you take into a duel, on which key (loadout-pick.js): kept on this device, signed in or not;
 //   Badges    every badge (src/badges.js): those won lit, with the day, the rest dimmed, with how far along you are;
-//   Ranked    the board of ratings;
-//   Wins      the board of wins, of all time or this week;
-//   <boss>    the board of the quickest wins over him, at a level, of today, this week or all time.
+//   (Ranked   the board of ratings; Wins, of wins, of all time or this week; <boss>, the board of the quickest wins over him, at a level, of today, this week or all time: none shown)
 // A board is its first ten, and you under them when you are not among them. Each wizard on it has the numeral of the
 // rank their rating has reached, and how many daily crowns they won this week; whoever is first on today's or this
 // week's board holds its crown while it lasts. Left and right move along the row that
@@ -199,8 +198,8 @@ export function createStandings({ root, boss, levels, level, back, go = () => {}
   el.innerHTML = `<style>${CSS}${BACK_CSS}</style>${BACK_BUTTON}<div class="head">Profile</div><div class="rowc tabs"></div><div class="opts"></div><div class="view"></div>`;
   root.appendChild(el);
   const $ = (s) => el.querySelector(s);
-  // (the boss's boards are on the boss fights page; here, you, and the duels' boards)
-  const TABS = duels ? [['you', 'You'], ...(spells ? [['spells', 'Spells']] : []), ['badges', 'Badges'], ['rating', 'Ranked'], ['wins', 'Wins']] : [['you', 'You'], ['badges', 'Badges']];
+  // (the boards are on their own pages, the bosses' on the boss fights page and the duels' on the duels' page; here, you)
+  const TABS = [['you', 'You'], ...(duels && spells ? [['spells', 'Spells']] : []), ['badges', 'Badges']];
   const state = { tab: 'you', when: { wins: 'all', boss: 'day' }, level: levels.some(([l]) => l === level) ? level : levels[0][0], lit: 0, shown: false };
   const data = { player: undefined, mine: null, boards: {}, reading: null, crowns: null, tiers: null, wait: 0.4 };
   const lvls = levels.map(([l]) => l), levelName = (l) => levels.find(([id]) => id === l)?.[1] ?? l;

@@ -97,6 +97,8 @@ export function createMenu({ root, name, under = '', pages, act, hear = () => {}
     foot(html) { el.foot.innerHTML = html; },
     /** Draws the page again: what it says has changed. */
     draw,
+    /** Does what a line would, chosen from a page that draws itself (the duels' page's ways into a duel). */
+    run(l) { hear('choose', l); act(l); },
     hide() { if (page === null) return; if (own) { own.hide(); own = null; } page = null; root.classList.add('gone'); hiding = setTimeout(() => { root.hidden = true; }, 700); },
     /** A key: true if the menu took it. */
     key(e) {
