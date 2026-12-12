@@ -78,9 +78,6 @@ const CSS = `
   #standings .who-am .pic { width: calc(var(--u) * 16); height: calc(var(--u) * 16); border-radius: 50%; overflow: hidden; display: grid; place-items: center; font-size: calc(var(--u) * 7); color: #fff3d6; background: hsl(var(--h) 38% 30%); box-shadow: 0 0 0 calc(var(--u) * .35) var(--gold), 0 0 calc(var(--u) * 4) rgba(243,213,140,.35), 0 calc(var(--u) * 1) calc(var(--u) * 3) rgba(6,4,16,.8); }
   #standings .who-am .pic img { width: 100%; height: 100%; object-fit: cover; }
   #standings .who-am h2 { margin: calc(var(--u) * 2.2) 0 0; font-weight: 400; font-size: calc(var(--u) * 4); letter-spacing: .02em; color: #fff3d6; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  #standings .who-am .rating { margin-top: calc(var(--u) * 1); font-size: calc(var(--u) * 1.6); letter-spacing: .3em; text-transform: uppercase; color: var(--gold); opacity: .8; }
-  #standings .who-am .rating b { font-weight: 400; letter-spacing: .04em; font-size: calc(var(--u) * 2.4); color: #fff3d6; margin-right: calc(var(--u) * .6); }
-  #standings .who-am .rating.none { font-style: italic; text-transform: none; letter-spacing: .04em; font-size: calc(var(--u) * 1.9); opacity: .6; }
   /* (the crowns you hold now: one for each place, wearing every crown held at it, and its words when it is the only one) */
   #standings .who-am .holds { margin-top: calc(var(--u) * 1.6); display: flex; flex-wrap: wrap; justify-content: center; gap: calc(var(--u) * .7); }
   #standings .hold .ems { display: flex; gap: calc(var(--u) * .25); }
@@ -95,22 +92,29 @@ const CSS = `
   #standings .who-am .won .row { display: flex; gap: calc(var(--u) * .6); }
   #standings .who-am .won .smm { width: calc(var(--u) * 5); --num: calc(var(--u) * 1.5); }
   /* (your best times: a row a level, a column a boss, each time with where it stands) */
-  #standings .who-am .bests { width: 100%; margin-top: calc(var(--u) * 3.2); display: grid; grid-template-columns: calc(var(--u) * 9.5) repeat(var(--n, 1), minmax(0, 1fr)); align-items: baseline; text-align: left; font-variant-numeric: tabular-nums; white-space: nowrap; }
-  #standings .bests > * { padding: calc(var(--u) * .75) 0; border-bottom: 1px solid rgba(241,217,164,.1); }
-  #standings .bests .end { border-bottom: 0; }
-  #standings .bests h3 { margin: 0; padding-top: 0; border-bottom-color: rgba(241,217,164,.2); }
-  #standings .bests .lv { letter-spacing: .14em; text-transform: uppercase; font-size: calc(var(--u) * 1.5); color: var(--gold); }
-  #standings .bests b { font-weight: 400; font-size: calc(var(--u) * 2.1); color: #fff3d6; }
-  #standings .bests b i { font-style: normal; margin-left: calc(var(--u) * .7); font-size: calc(var(--u) * 1.35); color: var(--gold); opacity: .8; }
-  #standings .bests .no { color: #f6ead0; opacity: .3; }
-  #standings .you.solo.many { grid-template-columns: calc(var(--u) * 66); }
-  #standings .record { display: flex; gap: calc(var(--u) * 5.4); margin-bottom: calc(var(--u) * 4.4); }
+  /* (the right side: your duels, then the bosses, each under its own heading; it scrolls when it runs past the page) */
+  #standings .you .side { height: 100%; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: rgba(241,217,164,.3) transparent; padding-right: calc(var(--u) * 1.6); }
+  #standings .you .side.more { mask-image: linear-gradient(to bottom, #000 calc(100% - var(--u) * 7), transparent); }
+  #standings .part + .part { margin-top: calc(var(--u) * 4.6); }
+  #standings .part > h4 { display: flex; align-items: center; gap: calc(var(--u) * 1.6); margin: 0 0 calc(var(--u) * 2.4); font-weight: 400; font-size: calc(var(--u) * 1.9); letter-spacing: .36em; text-transform: uppercase; color: var(--gold); }
+  #standings .part > h4::after { content: ''; flex: 1; height: 1px; background: linear-gradient(90deg, rgba(241,217,164,.4), transparent); }
+  /* (each boss: his best time at each level, and where it stands; side by side) */
+  #standings .bests-row { display: grid; grid-template-columns: repeat(var(--n, 1), minmax(0, 1fr)); gap: 0 calc(var(--u) * 6); }
+  #standings .best { display: flex; align-items: baseline; justify-content: space-between; gap: calc(var(--u) * 1.6); padding: calc(var(--u) * 1.05) 0; border-bottom: 1px solid rgba(241,217,164,.12); color: var(--pale); }
+  #standings .best span { letter-spacing: .14em; text-transform: uppercase; font-size: calc(var(--u) * 1.6); color: var(--gold); }
+  #standings .best b { font-weight: 400; font-size: calc(var(--u) * 2.5); font-variant-numeric: tabular-nums; color: #fff3d6; }
+  #standings .best b i { font-style: normal; margin-left: calc(var(--u) * 1.2); font-size: calc(var(--u) * 1.5); letter-spacing: .06em; color: var(--gold); opacity: .8; }
+  #standings .best.none b { font-size: calc(var(--u) * 1.7); font-style: italic; color: #f6ead0; opacity: .5; }
+  #standings .record { display: flex; justify-content: space-between; gap: calc(var(--u) * 2); margin-bottom: calc(var(--u) * 4.4); }
+  #standings .record .num b { font-size: calc(var(--u) * 4.4); }
+  #standings .record .num small { letter-spacing: .24em; white-space: nowrap; }
+  #standings .num.rate { padding-right: calc(var(--u) * 2.6); border-right: 1px solid rgba(241,217,164,.2); }
+  #standings .num.rate b { color: var(--gold); }
+  #standings .num.rate b i { font-style: normal; margin-left: calc(var(--u) * .6); font-size: calc(var(--u) * 1.7); letter-spacing: .04em; opacity: .75; }
   #standings .num b { display: block; font-weight: 400; line-height: 1; font-size: calc(var(--u) * 5); font-variant-numeric: tabular-nums; color: #fff3d6; }
   #standings .num small, #standings h3 { display: block; font-size: calc(var(--u) * 1.4); letter-spacing: .32em; text-transform: uppercase; color: var(--gold); opacity: .7; font-weight: 400; margin: calc(var(--u) * 1) 0 0; }
   #standings h3 { margin: 0 0 calc(var(--u) * 1); }
   #standings .soft { font-size: calc(var(--u) * 2); font-style: italic; color: #f6ead0; opacity: .55; }
-  /* (a release that keeps no duels: you alone, in the middle) */
-  #standings .you.solo { grid-template-columns: calc(var(--u) * 34); justify-content: center; }
   #standings .spell { display: grid; grid-template-columns: calc(var(--u) * 4.6) calc(var(--u) * 13) 1fr calc(var(--u) * 9); align-items: center; gap: calc(var(--u) * 1.6); padding: calc(var(--u) * .7) 0; font-size: calc(var(--u) * 1.9); color: var(--pale); }
   #standings .spell img { width: 100%; aspect-ratio: 1; object-fit: contain; filter: drop-shadow(0 .2vh .6vh rgba(6,4,16,.8)); }
   #standings .spell .acc { position: relative; height: calc(var(--u) * 1.1); border-radius: 99px; background: rgba(241,217,164,.1); overflow: hidden; }
@@ -279,30 +283,33 @@ export function createStandings({ root, boss, levels, level, back, go = () => {}
     const earned = data.mine?.standing?.earned ?? [], held = data.mine?.standing?.held ?? [], rank = data.mine?.rank;
     const hue = [...name].reduce((a, c) => (a * 31 + c.charCodeAt(0)) % 360, 7);
     const pic = me.picture ? `<img src="${esc(me.picture)}" alt="">` : esc(name.trim()[0]?.toUpperCase() ?? '?');
-    const rating = !duels ? '' : v.rating != null ? `<div class="rating"><b data-count="${v.rating}">${n(v.rating)}</b>Rating${rank ? ` &middot; #${rank}` : ''}</div>` : '<div class="rating none">Unranked</div>';
-    // (your best time on each boss at each level, and where it stands: a row a level, a column a boss)
-    const best = (f, l, end) => {
+    // (your rating, the points a duel won or lost moves, first among your numbers, with where it puts you on Ranked)
+    const rating = v.rating != null ? `<div class="num rate in" style="--i:0"><b><span data-count="${v.rating}">${n(v.rating)}</span>${rank ? `<i>#${rank}</i>` : ''}</b><small>Rating</small></div>` : '';
+    const bestsOf = (f) => levels.map(([l, lname]) => {
       const b = data.mine?.bests?.[`${f}${l}`], t = v[`boss-${f}${l}`] ?? b?.value;
-      return t == null ? `<span class="no${end}">&ndash;</span>` : `<span class="${end}"${b?.total ? ` title="#${b.rank} of ${n(b.total)}"` : ""}><b>${timeOf(t)}${b?.rank ? `<i>#${b.rank}</i>` : ""}</b></span>`;
-    };
-    const bests = `<div class="bests" style="--n:${fights.length}"><h3></h3>${fights.map(([, who]) => `<h3>${esc(who)}</h3>`).join("")}${levels.map(([l, lname], i) => { const end = i === levels.length - 1 ? " end" : ""; return `<span class="lv${end}">${esc(lname)}</span>${fights.map(([f]) => best(f, l, end)).join("")}`; }).join("")}</div>`;
+      return t == null ? `<div class="best none"><span>${esc(lname)}</span><b>Not beaten yet</b></div>`
+        : `<div class="best"><span>${esc(lname)}</span><b>${timeOf(t)}${b?.rank ? `<i>#${b.rank}${b.total ? ` of ${n(b.total)}` : ''}</i>` : ''}</b></div>`;
+    }).join('');
     const num = (big, small, i) => `<div class="num in" style="--i:${i}"><b>${big}</b><small>${small}</small></div>`;
     const record = v.matches > 0
-      ? `<div class="record">${num(n(v.wins), 'Wins', 1)}${num(n(v.matches), 'Matches', 2)}${num(`${Math.round((100 * (v.wins ?? 0)) / v.matches)}%`, 'Won', 3)}${num(n(v.kills), 'Kills', 4)}${num(n(v.damage), 'Damage', 5)}</div>`
+      ? `<div class="record">${rating}${num(n(v.wins), 'Wins', 1)}${num(n(v.matches), 'Matches', 2)}${num(`${Math.round((100 * (v.wins ?? 0)) / v.matches)}%`, 'Won', 3)}${num(n(v.kills), 'Kills', 4)}${num(n(v.damage), 'Damage', 5)}</div>`
       : '<div class="record"><span class="soft">No duels yet</span></div>';
     const used = SPELLS.filter((s) => (v[`${s.k}-thrown`] ?? 0) > 0);
     const spells = used.map((s) => { const thrown = v[`${s.k}-thrown`], hits = Math.min(thrown, v[`${s.k}-hits`] ?? 0), acc = hits / thrown; return `<div class="spell" style="--c:${s.c}"><img src="ui/${s.art}.webp" alt=""><span>${s.name}</span><div><div class="acc"><i style="width:0" data-w="${(100 * acc).toFixed(1)}%"></i></div><div class="of"><span>${Math.round(100 * acc)}%</span><span>${n(hits)} / ${n(thrown)}</span></div></div><div class="dmg">${n(v[`${s.k}-damage`] ?? 0)}<small>Damage</small></div></div>`; }).join('');
     // (the crowns held, one for each place with its crowns side by side, and its words when it is the only one)
     const places = [1, 2, 3].map((p) => held.filter((h) => h.place === p)).filter((g) => g.length).map((g, i) => { const p = g[0].place, says = g.map((h) => `${nth(p)}${HELD[h.crown]} ${heldWhere(h)}`.trim()); return `<span class="hold p${p} in" style="--i:${i + 1}" title="${esc(says.join(" · "))}"><span class="ems">${g.map((h) => emblem(h.emblem, { place: p, width: 1.7 })).join("")}</span><b>${nth(p)}</b>${g.length === 1 ? `<span class="said">${HELD[g[0].crown]}</span><i>${esc(heldWhere(g[0]))}</i>` : ""}</span>`; }).join("");
-    view.innerHTML = `<div class="you${duels ? '' : ' solo'}${fights.length > 1 ? ' many' : ''}">
-      <div class="who-am in"><div class="pic" style="--h:${hue}">${pic}</div><h2>${esc(name)}</h2>${rating}
+    view.innerHTML = `<div class="you">
+      <div class="who-am in"><div class="pic" style="--h:${hue}">${pic}</div><h2>${esc(name)}</h2>
         ${places ? `<div class="holds">${places}</div>` : ""}
         ${earned.length ? `<div class="won"><div class="row">${earned.slice(0, 5).map((b) => medal(b)).join('')}</div></div>` : ''}
-        ${bests}</div>
-      ${duels ? `<div class="in" style="--i:2">${record}<section><h3>Spells</h3>${spells || '<span class="soft">No spells cast in a duel yet</span>'}</section></div>` : ''}
+      </div>
+      <div class="side in" style="--i:2">${duels ? `<section class="part"><h4>Duels</h4>${record}<section><h3>Spells</h3>${spells || '<span class="soft">No spells cast in a duel yet</span>'}</section></section>` : ''}<section class="part"><h4>Bosses</h4><div class="bests-row" style="--n:${fights.length}">${fights.map(([f, who]) => `<section class="bests"><h3>${esc(who)}</h3>${bestsOf(f)}</section>`).join('')}</div></section></div>
     </div>`;
     // (the bars run out to their measure, and the rating counts up to itself)
     requestAnimationFrame(() => { for (const i of view.querySelectorAll('.acc i')) i.style.width = i.dataset.w; });
+    // (more below than shows: the foot of the side fades, until it is scrolled to its end)
+    const side = view.querySelector('.side'), more = () => side.classList.toggle('more', side.scrollTop + side.clientHeight < side.scrollHeight - 2);
+    side.addEventListener('scroll', more, { passive: true }); requestAnimationFrame(more);
     view.querySelector('.pic img')?.addEventListener('error', (e) => { e.target.parentNode.textContent = name.trim()[0]?.toUpperCase() ?? '?'; }, { once: true });
     const big = view.querySelector('[data-count]'), to = Number(big?.dataset.count);
     if (big && to > 0) { const from = Math.max(0, to - 60), t0 = performance.now(); const tick = (now) => { const k = Math.min(1, (now - t0) / 900), e = 1 - (1 - k) ** 3; big.textContent = n(from + (to - from) * e); if (k < 1 && big.isConnected) requestAnimationFrame(tick); }; requestAnimationFrame(tick); }
