@@ -48,9 +48,10 @@ export const KIT_RULES = {
   // page allows `slack` more, for what moved while it was on its way). They bite `bites` s after and take `bite`; he is
   // hauled up `lifts` m in `hauls` s and hangs, held, `holds` s in all, the last `gives` of them giving one by one.
   // Cast at no one: a wait of `miss` only.
-  chains: { reach: 26, aim: 0.965, slack: 0.03, bites: 0.4, bite: 6, lifts: 1.1, hauls: 0.35, holds: 1.6, gives: 0.45, every: 12, miss: 1.5,
-    // (held, each press of the left button is a heave against them: `heave` s off the hold, until no less than `least` is left)
-    heave: 0.09, least: 0.75 },
+  chains: { reach: 26, aim: 0.965, slack: 0.03, bites: 0.4, bite: 6, lifts: 1.1, hauls: 0.35, holds: 2.8, gives: 0.45, every: 12, miss: 1.5,
+    // (held, each press of the left button is a heave against them: `heave` s off the hold, until no less than `least` is left.
+    // Held long enough, unheaved, for Zeus's Spear to be thrown into him; heaved hard, out in about half that)
+    heave: 0.14, least: 0.8 },
   // Vermilion: what each light takes, and the eleventh; how near one must pass to strike; how wide of them the look may be
   ver: { shot: 1, last: 4, near: 0.85, lock: 0.13 },
 };
@@ -135,10 +136,15 @@ export function createDuelKit({ air, world, fx, fire, scene, camera, sound, d })
     const S = K.spear, k = clamp((o.might - 0.2) / 0.8, 0, 1), p = o.p;
     game.heard.push(`${w.who} spear ${o.what}`);
     if (o.what === 'plant') {
-      for (const v of both) if (v !== w && Math.hypot(v.feet.x - p.x, v.feet.z - p.z) < S.stick && Math.abs(v.feet.y - p.y) < 2.5) {
+      for (const v of both) {
+        if (v === w) continue;
+        // (into him: where it came down at his feet, or on its way down through him, as through one held up in the Chains)
+        const atFeet = Math.hypot(v.feet.x - p.x, v.feet.z - p.z) < S.stick && Math.abs(v.feet.y - p.y) < 2.5;
+        const through = !atFeet && o.from && nearBody(o.from, p, v) < 0.9;
+        if (!atFeet && !through) continue;
         blow(v, lerp(S.into[0], S.into[1], k), w, 'spear');
         // (it is in him now: where it stands goes where he goes)
-        const at = V().subVectors(p, v.feet);
+        const at = through ? V().copy(d.c1).sub(v.feet) : V().subVectors(p, v.feet);
         o.stick?.({ part: 'body', at: (out) => out.copy(v.feet).add(at), keep() {}, way: (out) => out, ray: () => null });
         game.heard.push(`${w.who} spear in ${v.who}`);
       }
@@ -231,7 +237,7 @@ export function createDuelKit({ air, world, fx, fire, scene, camera, sound, d })
     const b = v.bound; if (!b) return;
     const P = K.chains, c = b.by.kit.chains; b.t += dt;
     // (a heave: pressed by whoever is held, on their own page, and told the other)
-    const heaving = v === you ? Boolean(v.wants.struggle) : !v.remote && R() < d.skill() * dt * 7;
+    const heaving = v === you ? Boolean(v.wants.struggle) : !v.remote && !d.asleep?.() && R() < d.skill() * dt * 7;
     if (heaving && !b.heaving && b.t < P.holds) {
       b.cut = (b.cut ?? 0) + P.heave;
       if (b.cut <= P.holds - P.least) { b.t += P.heave; b.jolt = 1; c.jerk(0.6); chainShake = Math.max(chainShake, v === you ? 0.12 : 0.05); heard('chain', { p: v.chest, kind: 'haul' }); if (v === you && d.net()) send({ k: 'ct', t: Math.round(b.t * 100) / 100 }); }

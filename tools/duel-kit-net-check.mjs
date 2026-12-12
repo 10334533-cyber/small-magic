@@ -92,7 +92,7 @@ try {
       await A.p.screenshot({ path: resolve(out, 'net-chains-on-a.png') });
       const both = await A.p.evaluate(() => Boolean(window.lab.duel.foe.bound));
       check("chains: A sees B held too", both);
-      await sleep(1800);
+      await sleep(2800);
       return seen;
     },
     async heave() {

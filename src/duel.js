@@ -555,7 +555,7 @@ export function createDuel({ world, air, fx, fire = null, scene, camera, walker,
   // --- the four from the meadow: the Cleave, the Constellation, Zeus's Spear and the Gaze (duel-kit.js) ---
   const kit = createDuelKit({ air, world, fx, fire, scene, camera, sound, d: {
     you, foe, both, game, rules: Rl, hurt, count, THROWN, tell, sparks, walls, batter, near, c1,
-    get hud() { return hud; }, net: () => net, slack: () => slack, skill: () => skill,
+    get hud() { return hud; }, net: () => net, slack: () => slack, skill: () => skill, asleep: () => mind.asleep,
     shove: (x, z) => { walker.vel.x += x; walker.vel.z += z; },
   } });
 

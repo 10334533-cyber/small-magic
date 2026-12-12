@@ -143,7 +143,7 @@ try {
   check('the Chains take him', held.bound && held.held >= 4, JSON.stringify(held));
   check('and haul him up off the ground', held.up > 0.6, `${held.up.toFixed(2)} m`);
   check('and he cannot dash while held', !dashedHeld);
-  await sleep(1400);
+  await sleep(2600);
   after = await hp();
   const gone = await p.evaluate(() => ({ bound: Boolean(window.lab.duel.foe.bound), busy: window.lab.duel.kit.you.chains.busy }));
   check('they bite a little', before - after > 0 && before - after <= 8, `${before} -> ${after}`);
@@ -156,6 +156,20 @@ try {
   const miss = await p.evaluate(() => ({ bound: Boolean(window.lab.duel.foe.bound), wait: window.lab.duel.you.wait.chains }));
   check('looking away they take no one, and wait only a little', !miss.bound && miss.wait > 0 && miss.wait < 2, JSON.stringify(miss));
   await sleep(1600);
+  // (held and not struggling, he is there for Zeus's Spear thrown straight into him)
+  await ready(); before = await hp();
+  await p.evaluate(() => { const D = window.lab.duel; D.mind.drill = false; D.foe.feet.y += 0; window.lab.duel.game.heard.length = 0; });
+  await p.evaluate(() => window.lab.duel.press('chains', true)); await sleep(60); await p.evaluate(() => window.lab.duel.press('chains', false));
+  await sleep(250);
+  await p.keyboard.down('KeyQ'); await sleep(700);
+  await p.evaluate(() => window.face()); await sleep(60); await p.evaluate(() => window.face());
+  await p.keyboard.up('KeyQ');
+  let into = false, stillHeld = false;
+  for (let i = 0; i < 40 && !into; i++) { await sleep(50); const s = await p.evaluate(() => ({ into: window.lab.duel.game.heard.includes('you spear in foe'), held: Boolean(window.lab.duel.foe.bound) })); into = s.into; stillHeld = s.held; }
+  const why = await p.evaluate(() => ({ heard: window.lab.duel.game.heard.slice(-12), phase: window.lab.duel.kit.you.smite.phase, d: window.lab.duel.you.feet.distanceTo(window.lab.duel.foe.feet).toFixed(1) }));
+  check("held, Zeus's Spear thrown at once goes into him", into && stillHeld, `into ${into}, still held ${stillHeld} ${JSON.stringify(why)}`);
+  for (let i = 0; i < 50 && (await p.evaluate(() => window.lab.duel.kit.you.smite.phase)) !== 'after'; i++) await sleep(100);
+  await sleep(2500);
 
   // Vermilion: the left button held at him, its lights one after another, and no lightning
   await ready(); before = await hp();

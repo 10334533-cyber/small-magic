@@ -89,7 +89,7 @@ try {
   await ready(spot.open); await tap('chains'); await sleep(500);
   await p.screenshot({ path: resolve(out, 'open-chains.png') });
   check('in the open the Chains take him', await p.evaluate(() => Boolean(window.lab.duel.foe.bound)));
-  await sleep(2000);
+  await sleep(3200);
   // (the look a little wide of him: nothing locks on)
   await ready(spot.open);
   await p.evaluate(() => { window.lab.walker.yaw += 0.2; });
