@@ -40,6 +40,14 @@ try {
   await ready();
   let before = await hp();
   await p.keyboard.press('Digit1');
+  {
+    // (a flat cut passing over his head by `over` metres, the arc's ends 0.3 rad either side of him)
+    const near = (over) => p.evaluate((over) => { const D = window.lab.duel, f = D.foe.feet, eye = D.you.chest.clone(); eye.y = f.y + 1.6 + over;
+      const to = f.clone().sub(eye).setY(0).normalize(), rot = (a) => to.clone().applyAxisAngle(to.clone().set(0, 1, 0), a);
+      return D.kit.crosses({ eye, e1: rot(-0.3), e2: rot(0.3), n: to.clone().set(0, 1, 0), reach: 40 }, f); }, over);
+    const [a, b, c] = [await near(0.1), await near(0.75), await near(1.4)];
+    check('the Cleave takes in a body it only grazes, not one well clear', a && b && !c, `${a} ${b} ${c}`);
+  }
   check('1 takes up the Cleave', await p.evaluate(() => window.lab.duel.hand === 'cleave'));
   await p.keyboard.press('Digit1');
   check('1 again puts it away', await p.evaluate(() => window.lab.duel.hand === null));

@@ -35,7 +35,9 @@ export const KIT = ['cleave', 'con', 'spear', 'chains', 'ver'];
 export const KIT_RULES = {
   // the Cleave: drawn for `least` at the least (and in the air, he hangs while it is drawn, for `hang` at the most); its instant `pace` times as fast as the meadow's; what it takes; how
   // thick its sheet is to a body (m either side); how far it reaches; how hard it throws
-  cleave: { least: 0.5, pace: 2.5, damage: 24, thick: 0.3, reach: 32, throw: 6, every: 4, hang: 1.5 },
+  cleave: { least: 0.5, pace: 2.5, damage: 24, thick: 0.3, reach: 32, throw: 6, every: 4, hang: 1.5,
+    // (how much of a body it takes in past its own thickness, either side and at its ends: his girth, and some more)
+    fat: 0.6 },
   // the Constellation: what each shot takes, and the most a volley can take (a long one is no longer a kill); how
   // near a shot must pass; how long the rival writes his
   con: { shot: 1.5, most: 18, near: 0.95, draws: [0.8, 1.4], every: 7, lock: 0.16 },
@@ -319,9 +321,11 @@ export function createDuelKit({ air, world, fx, fire, scene, camera, sound, d })
     for (let k = 0; k <= 8; k++) {
       cp.set(feet.x, feet.y + lerp(Rl.body.low, Rl.body.high, k / 8), feet.z).sub(c.eye);
       const off = cp.dot(c.n);
-      if (Math.abs(off) > K.cleave.thick + 0.11 || cp.length() > Math.min(c.reach, K.cleave.reach)) continue;
+      const far = cp.length();
+      if (Math.abs(off) > K.cleave.thick + K.cleave.fat || far > Math.min(c.reach, K.cleave.reach) + K.cleave.fat) continue;
       cd.copy(cp).addScaledVector(c.n, -off).normalize();
-      if (cd.angleTo(c.e1) + cd.angleTo(c.e2) < span + 0.1) return true;
+      // (past either end of the arc by as much as his girth, seen from where it was thrown)
+      if (cd.angleTo(c.e1) + cd.angleTo(c.e2) < span + 0.1 + 2 * Math.atan2(K.cleave.fat, Math.max(far, 1))) return true;
     }
     return false;
   }
@@ -524,7 +528,7 @@ export function createDuelKit({ air, world, fx, fire, scene, camera, sound, d })
   you.kit.con.wrote = (c, x, y) => send({ k: 'zw', x: Math.round(x * 1000) / 1000, y: Math.round(y * 1000) / 1000 });
 
   return {
-    you: you.kit, foe: foe.kit, slowOf, cut, volley, told, pose, liftOf, struggleOf, chainsWould,
+    you: you.kit, foe: foe.kit, crosses, slowOf, cut, volley, told, pose, liftOf, struggleOf, chainsWould,
     /** What this page's own wizard says of the four with how he is (duel.js `say`): the line of his Cleave as it is drawn. */
     said() {
       const o = {};
