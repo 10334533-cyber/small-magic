@@ -65,7 +65,7 @@ try {
   await p.waitForFunction(() => window.lab?.ready, null, { timeout: 120000 });
   check('a page loaded again has the same', await p.evaluate(() => window.lab.duel.loadout.join()) === 'spear,gaze,shield,earth,ward');
 
-  await p.click('#lobby button[data-do="practise"]');
+  await p.evaluate(() => window.lab.menu.run({ do: 'practise' }));
   await p.waitForFunction(() => window.lab.duel?.game.phase === 'fight', null, { timeout: 30000 });
   await sleep(300);
   const sockets = await p.evaluate(() => [...document.querySelectorAll('#duel .set.over .sp')].map((e) => e.textContent.trim()).join(' '));
