@@ -7,7 +7,8 @@
 // Kept for each player (stats.json): wins, matches, kills (rounds won), hits, damage, reflects (fire sent back), and
 // for each spell how many were thrown, how many landed and what they took. And the rating: Patch moves it from 1000 by
 // who won each match recorded here (`keep: "rating"`), a forfeit too, so it is never written. A player who is not signed in to Patch
-// has no stats (Patch leaves a guest out of a record): the other player's are kept all the same.
+// has no stats (Patch leaves a guest out of a record): the other player's are kept all the same, and in a quick match
+// Patch counts the guest as a rival rated 1000, so beating one moves the winner's rating (not in a friend's room).
 //
 // Two duels are played (src/mode.js): the Arena and Classic. Each match says which, and moves only that one's rating
 // (`rating` or `classic-rating`), and its own wins boards (`wins`, `wins-week` or `classic-wins`, `classic-wins-week`);

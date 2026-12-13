@@ -1731,7 +1731,7 @@ if (!capture) {
     // (a match against another player decided: another against the same rival, if both ask; or away. Laid over its end)
     ended: () => {
       const s = (net ?? versusNet)?.state ?? {};
-      // (a guest's matches move no rating, Patch's rule for every match with a guest in it: they are told how theirs would)
+      // (a guest keeps no rating: in a quick match the other player's still moves, Patch counting the guest as 1000)
       // (Play again puts this player back in the quick match queue, whoever the match was against)
       const left = s.gone ? '<p><b>Your rival left</b></p>' : '';
       if (signedIn !== false || !guest.asks) {
