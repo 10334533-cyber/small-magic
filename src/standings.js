@@ -16,6 +16,7 @@
 // is lit (the tabs, or a board's choices); up and down light another row; Esc goes back. Everything can be clicked.
 // Each board is read from Patch when it is first shown, and again once a match has been kept (`stale`).
 import { BACK_BUTTON, BACK_CSS } from './back-button.js';
+import { MODE, RATINGS } from './mode.js';
 import { MEDAL_CSS, medal, emblem, nth, rankOf, crownsOf, placesOf, crownCounts, standingOf, progressOf, wonOf, showWon, prime, shareOf, withoutDuels } from './badges.js';
 
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
@@ -199,17 +200,17 @@ export function createStandings({ root, boss, levels, level, back, go = () => {}
   const $ = (s) => el.querySelector(s);
   // (the boss's boards are on the boss fights page; here, you, and the duels' boards)
   const TABS = duels ? [['you', 'You'], ['badges', 'Badges'], ['rating', 'Ranked'], ['wins', 'Wins']] : [['you', 'You'], ['badges', 'Badges']];
-  const state = { tab: 'you', when: { wins: 'all', boss: 'day' }, level: levels.some(([l]) => l === level) ? level : levels[0][0], lit: 0, shown: false };
+  const state = { tab: 'you', when: { wins: 'all', boss: 'day', rating: MODE }, level: levels.some(([l]) => l === level) ? level : levels[0][0], lit: 0, shown: false };
   const data = { player: undefined, mine: null, boards: {}, reading: null, crowns: null, tiers: null, wait: 0.4 };
   const lvls = levels.map(([l]) => l), levelName = (l) => levels.find(([id]) => id === l)?.[1] ?? l;
   // (a crown held: on which boss, once there is more than one, and at what level)
   const heldWhere = (h) => (!h.level ? '' : `${fights.length > 1 ? `${fights.find(([f]) => `boss-${f}` === `${h.fight}-`)?.[1] ?? ''} ` : ''}${levelName(h.level)}`);
 
-  const keyOf = (tab = state.tab) => tab === 'rating' ? 'rating' : tab === 'wins' ? (state.when.wins === 'week' ? 'wins-week' : 'wins') : `boss-${state.level}${state.when.boss === 'all' ? '' : `-${state.when.boss}`}`;
+  const keyOf = (tab = state.tab) => tab === 'rating' ? RATINGS[state.when.rating] ?? 'rating' : tab === 'wins' ? (state.when.wins === 'week' ? 'wins-week' : 'wins') : `boss-${state.level}${state.when.boss === 'all' ? '' : `-${state.when.boss}`}`;
   const valueOf = (key, v) => (key.startsWith('boss-') ? timeOf(v) : n(v));
   /** The rows of choices on the page now: the tabs, then the board's own. */
-  const rows = () => state.tab === 'wins' ? ['tabs', 'when'] : state.tab === 'boss' ? ['tabs', 'level', 'when'] : ['tabs'];
-  const choicesOf = (row) => row === 'tabs' ? TABS : row === 'level' ? levels : (state.tab === 'wins' ? ['all', 'week'] : ['day', 'week', 'all']).map((w) => [w, WHEN[w]]);
+  const rows = () => state.tab === 'wins' || (state.tab === 'rating' && duels) ? ['tabs', 'when'] : state.tab === 'boss' ? ['tabs', 'level', 'when'] : ['tabs'];
+  const choicesOf = (row) => row === 'tabs' ? TABS : row === 'level' ? levels : (state.tab === 'rating' ? [['arena', 'Arena'], ['classic', 'Classic']] : (state.tab === 'wins' ? ['all', 'week'] : ['day', 'week', 'all']).map((w) => [w, WHEN[w]]));
   const chosen = (row) => row === 'tabs' ? state.tab : row === 'level' ? state.level : state.when[state.tab];
 
   // Reading: who you are and your numbers (once, and again when stale), and each board once.
@@ -232,7 +233,7 @@ export function createStandings({ root, boss, levels, level, back, go = () => {}
     if (key in data.boards || !p?.leaderboard) return;
     data.boards[key] = null;
     // (the numerals of everyone's rank, from the first hundred ratings, once for every board)
-    data.tiers ??= key === 'rating' ? null : p.leaderboard('rating', { limit: 100 }).then((b) => new Map((b?.entries ?? []).map((e) => [e.player?.id, rankOf(e.value)])), () => new Map());
+    data.tiers ??= key.startsWith('rating') ? null : p.leaderboard('rating', { limit: 100 }).then((b) => new Map((b?.entries ?? []).map((e) => [e.player?.id, rankOf(e.value)])), () => new Map());
     Promise.all([p.leaderboard(key, { limit: 10 }), Promise.all([data.reading, data.tiers]).then(([, tiers]) => { if (tiers) data.tiersNow = tiers; return data.player ? p.leaderboard(key, { around: 'me', limit: 1 }).catch(() => null) : null; })])
       .then(([top, me]) => { data.boards[key] = { entries: top?.entries ?? [], me: me?.me ?? null }; }, () => { data.boards[key] = { entries: [], me: null }; })
       .finally(() => { if (state.shown && keyOf() === key) drawView(); });
@@ -258,7 +259,7 @@ export function createStandings({ root, boss, levels, level, back, go = () => {}
   // (the first three: a gold, silver or bronze crown, as the badges have them; the Ranked board's and the all-time boards' too)
   const heldOf = (key) => (/^boss-.*-day$/.test(key) ? ['dayCrown', 'today'] : /^boss-.*-week$/.test(key) ? ['weekCrown', 'this week'] : /^boss-/.test(key) ? ['allCrown', 'of all time'] : key === 'wins-week' ? ['duelCrown', 'in duels this week'] : key === 'rating' ? ['rankCrown', 'on Ranked'] : null);
   const entry = (e, key, i, me, counts) => {
-    const id = e.player?.id, held = e.rank <= 3 ? heldOf(key) : null, tier = key === 'rating' ? rankOf(e.value) : data.tiersNow?.get(id), crowns = counts?.get(id) ?? 0;
+    const id = e.player?.id, held = e.rank <= 3 ? heldOf(key) : null, tier = key.startsWith('rating') ? rankOf(e.value) : data.tiersNow?.get(id), crowns = counts?.get(id) ?? 0;
     return `<li class="in${e.rank <= 3 ? ` r${e.rank}` : ''}${me ? ' me' : ''}" style="--i:${i}"><span class="pos">${e.rank}</span>${face(e.player)}<span class="who">${held ? emblem(held[0], { cls: 'held', width: 1.6, place: e.rank, label: `${nth(e.rank)} ${held[1]}` }) : ''}<span class="nm">${esc(e.player?.name ?? e.player?.handle ?? 'A wizard')}</span>${tier ? `<span class="tier" title="Rank">${tier}</span>` : ''}${crowns ? `<span class="crowns" title="Daily crowns this week">${emblem('dayCrown', { width: 2 })}×${crowns}</span>` : ''}</span><span class="val">${valueOf(key, e.value)}</span></li>`;
   };
   function drawBoard(view) {
@@ -281,7 +282,9 @@ export function createStandings({ root, boss, levels, level, back, go = () => {}
     const earned = data.mine?.standing?.earned ?? [], held = data.mine?.standing?.held ?? [], rank = data.mine?.rank;
     const hue = [...name].reduce((a, c) => (a * 31 + c.charCodeAt(0)) % 360, 7);
     const pic = me.picture ? `<img src="${esc(me.picture)}" alt="">` : esc(name.trim()[0]?.toUpperCase() ?? '?');
-    const rating = !duels ? '' : v.rating != null ? `<div class="rating"><b data-count="${v.rating}">${n(v.rating)}</b>Rating${rank ? ` &middot; #${rank}` : ''}</div>` : '<div class="rating none">Unranked</div>';
+    // (the Arena's rating, and Classic's under it once there is one)
+    const classic = v['rating-classic'];
+    const rating = !duels ? '' : (v.rating != null ? `<div class="rating"><b data-count="${v.rating}">${n(v.rating)}</b>Arena${rank ? ` &middot; #${rank}` : ''}</div>` : '<div class="rating none">Unranked</div>') + (classic != null ? `<div class="rating"><b data-count="${classic}">${n(classic)}</b>Classic</div>` : '');
     const bestsOf = (f) => levels.map(([l, lname]) => {
       const b = data.mine?.bests?.[`${f}${l}`], t = v[`boss-${f}${l}`] ?? b?.value;
       return t == null ? `<div class="best none"><span>${esc(lname)}</span><b>Not beaten yet</b></div>`

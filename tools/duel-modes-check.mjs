@@ -1,0 +1,97 @@
+// The two duels (src/mode.js): Classic is the meadow and the duel's first spells, against the rival and another player;
+// quick matches keep the two apart; a friend's link opens the page in the room's own duel and joins it; the title's Mode
+// line opens the other and keeps the choice. Against `pch dev <game> dist --port N`.
+//   node tools/duel-modes-check.mjs [http://localhost:5897/]
+import { mkdirSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { chromium } from 'playwright-core';
+import { guard } from './no-pointer-lock.mjs';
+
+guard(chromium);
+const here = resolve(fileURLToPath(import.meta.url), '..', '..'), out = resolve(here, 'shots/work');
+mkdirSync(out, { recursive: true });
+const url = process.argv.find((a) => a.startsWith('http')) ?? 'http://localhost:5897/';
+const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--mute-audio', '--ignore-gpu-blocklist', '--use-angle=d3d11', '--enable-gpu', '--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows'] });
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+let fails = 0;
+const check = (name, ok, detail = '') => { if (!ok) fails++; console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}${detail ? `: ${detail}` : ''}`); };
+const pages = [];
+const open = async (q) => {
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 720 } });
+  const p = await ctx.newPage(), problems = [];
+  p.on('pageerror', (e) => problems.push('pageerror: ' + e.message.slice(0, 300)));
+  p.on('console', (m) => { if (m.type() === 'error' && !/404|GPU stall/.test(m.text())) problems.push(m.text().slice(0, 300)); });
+  await p.goto(`${url}${q}`);
+  await p.waitForFunction(() => window.lab?.ready, null, { timeout: 120000 });
+  const x = { p, ctx, problems }; pages.push([q, x]); return x;
+};
+const until = async (x, fn, ms = 20000, arg = null) => { try { await x.p.waitForFunction(fn, arg, { timeout: ms }); return true; } catch { return false; } };
+try {
+  // Classic against the game's own rival
+  const C = await open('?classic&test=1&nopad&nosound');
+  await C.p.click('#lobby button[data-do="practise"]');
+  check('Classic practice begins', await until(C, () => window.lab.duel?.game.phase === 'fight', 30000));
+  const shown = await C.p.evaluate(() => [...document.querySelectorAll('#duel .sp[data-k]')].map((e) => e.dataset.k).filter((k, i, a) => a.indexOf(k) === i));
+  check("Classic's spells on the bar", ['bolt', 'ward', 'wall', 'blast', 'frost', 'dash'].every((k) => shown.includes(k)) && !shown.some((k) => ['ver', 'spear', 'chains', 'cleave', 'con'].includes(k)), shown.join(' '));
+  // (the rival fights with Classic's spells, and so do you)
+  await C.p.evaluate(() => { window.lab.duel.mind.asleep = false; });
+  const cast = await C.p.evaluate(async () => {
+    const D = window.lab.duel, seen = new Set(), t0 = performance.now();
+    const look = () => { const f = D.foe; if (f.hold >= 0) seen.add('fire'); if (f.frost >= 0) seen.add('frost'); if (f.ward >= 0) seen.add('ward'); if (f.casting) seen.add(`kit:${f.casting}`); if (f.gather >= 0) seen.add('blast'); };
+    while (performance.now() - t0 < 20000) { look(); await new Promise((r) => requestAnimationFrame(r)); }
+    return [...seen];
+  });
+  check('the rival casts Classic spells and none of the Arena\'s', cast.some((k) => ['fire', 'frost', 'blast'].includes(k)) && !cast.some((k) => k.startsWith('kit:')), cast.join(' '));
+  const mine = await C.p.evaluate(async () => {
+    const D = window.lab.duel, got = {}, step = () => new Promise((r) => setTimeout(r, 120));
+    for (const [k, code] of [['frost', 'KeyE'], ['blast', 'KeyQ'], ['wall', 'KeyF']]) {
+      for (let i = 0; i < 40 && (D.you.gather >= 0 || D.you.frost >= 0 || D.you.hold >= 0); i++) await step();
+      D.you.wait[k] = 0; dispatchEvent(new KeyboardEvent('keydown', { code })); await step(); await step(); dispatchEvent(new KeyboardEvent('keyup', { code })); await step();
+      got[k] = k === 'frost' ? D.you.frost >= 0 || D.you.wait.frost > 0 : k === 'blast' ? D.you.gather >= 0 || D.you.wait.blast > 0 : D.you.wait.wall > 0;
+    }
+    return got;
+  });
+  check('E frost, Q an explosion, F a wall', mine.frost && mine.blast && mine.wall, JSON.stringify(mine));
+  check('the meadow, not the old stones', await C.p.evaluate(() => !window.lab.ruin), '');
+  await C.p.screenshot({ path: resolve(out, 'classic-practise.png') });
+  await C.ctx.close();
+
+  // Quick matches: a Classic player and an Arena player are not put together; two Classic players are
+  const A = await open('?test=1&nopad&nosound'), B = await open('?classic&test=2&nopad&nosound');
+  await A.p.evaluate(() => window.lab.net.quick()); await sleep(1500); await B.p.evaluate(() => window.lab.net.quick());
+  await sleep(8000);
+  check('an Arena and a Classic quick match are not matched', await A.p.evaluate(() => window.lab.net.state.phase === 'waiting') && await B.p.evaluate(() => window.lab.net.state.phase === 'waiting'));
+  await A.ctx.close();
+  const B2 = await open('?classic&test=3&nopad&nosound');
+  await B2.p.evaluate(() => window.lab.net.quick());
+  check('two Classic quick matches are', (await until(B, () => window.lab.net.state.phase === 'playing', 30000)) && (await until(B2, () => window.lab.net.state.phase === 'playing', 30000)));
+  check('the Classic match begins', await until(B, () => window.lab.duel.game.phase === 'fight', 30000) && await until(B2, () => window.lab.duel.game.phase === 'fight', 30000));
+  await B2.p.screenshot({ path: resolve(out, 'classic-match.png') });
+  await B.ctx.close(); await B2.ctx.close();
+
+  // A friend's room in the Arena, opened by someone on Classic: their page opens in the Arena and joins it
+  const F = await open('?test=1&nopad&nosound');
+  await F.p.evaluate(() => window.lab.net.friend());
+  check('a friend room is made', await until(F, () => window.lab.net.state.phase === 'waiting' && window.lab.net.state.code, 20000));
+  const code = await F.p.evaluate(() => window.lab.net.state.code);
+  const G = await open('?classic&test=2&nopad&nosound');
+  await G.p.evaluate((c) => window.lab.net.join(c), code);
+  // (it opens the page again, without `classic`, and comes back to the room)
+  let back = false;
+  for (let i = 0; i < 90 && !back; i++) { await sleep(1000); back = await G.p.evaluate(() => !location.search.includes('classic') && window.lab?.ready && window.lab.net?.state.phase === 'playing').catch(() => false); }
+  check('the Classic friend is sent to the Arena and joins', back, await G.p.evaluate(() => location.search).catch(() => '?'));
+  check('the friend match begins', await until(F, () => window.lab.duel.game.phase === 'fight', 30000) && await until(G, () => window.lab.duel.game.phase === 'fight', 30000));
+  await F.ctx.close(); await G.ctx.close();
+
+  // The title's Mode line: the other duel, kept
+  const M = await open('?test=1&nopad&nosound');
+  check('the title says Arena', await M.p.evaluate(() => document.querySelector('#lobby [data-do="duelmode"]')?.textContent.includes('Arena')));
+  await M.p.click('#lobby [data-do="duelmode"]');
+  await M.p.waitForFunction(() => location.search.includes('classic') && window.lab?.ready, null, { timeout: 120000 });
+  check('Mode opens Classic and keeps it', await M.p.evaluate(() => localStorage.getItem('small-magic.duel-mode') === 'classic' && document.querySelector('#lobby [data-do="duelmode"]')?.textContent.includes('Classic')));
+  await M.p.screenshot({ path: resolve(out, 'classic-title.png') });
+  for (const [q, x] of pages) if (x.problems.length) check(`${q}: no errors`, false, x.problems.slice(0, 3).join(' | '));
+} finally { await browser.close(); }
+console.log(fails ? `${fails} failed` : 'all passed');
+process.exit(fails ? 1 : 0);

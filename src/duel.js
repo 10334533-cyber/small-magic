@@ -20,13 +20,14 @@
 // coming at you is what you can get out of the way of. Rounds begin and end by the room's clock, the same for both.
 import * as THREE from 'three';
 import { SIGIL } from './sigil.js';
-import { createDuelHud } from './duel-hud.js';
+import { createDuelHud, CLASSIC_SPELLS } from './duel-hud.js';
 import { createStrokes } from './stroke.js';
 import { createWalls } from './wall.js';
 import { createDuelKit, KIT_RULES } from './duel-kit.js';
 import { createDashMeter } from './dash-meter.js';
 import { markFigure } from './rival-mark.js';
 import { ARENA } from './structures.js';
+import { CLASSIC } from './mode.js';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 /** The spells a match is counted by, in the order the room's scorekeeper has them (server/room.js). */
@@ -138,7 +139,7 @@ export function createDuel({ world, air, fx, fire = null, scene, camera, walker,
   const spoken = new Set(), fresh = () => spoken.clear();
   const newMatch = () => { tally = { me: side0(), took: side0() }; matchN++; game.rated = null; game.ranked = null; };
   /** How the match stands, said to the room as a round ends: both pages say it, and what they agree on is kept. */
-  const report = () => net?.report?.({ k: 'R', id: matchN, n: game.round, done: Math.max(game.won.you, game.won.foe) >= Rl.rounds ? 1 : 0, set: game.set, won: [game.won.you, game.won.foe],
+  const report = () => net?.report?.({ k: 'R', mode: CLASSIC ? 'classic' : 'arena', id: matchN, n: game.round, done: Math.max(game.won.you, game.won.foe) >= Rl.rounds ? 1 : 0, set: game.set, won: [game.won.you, game.won.foe],
     me: tally.me.n.map(Math.round), took: tally.took.n.map(Math.round), rf: [tally.me.reflects, tally.took.reflects] });
   // (what tells you a spell has landed; kept, too, for whoever checks it without ears)
   const tell = (what, hard = 0) => { game.heard.push(`${what}${hard ? ` ${hard.toFixed(2)}` : ''}`); if (game.heard.length > 60) game.heard.shift(); sound?.cue(what, { hard }); };
@@ -538,7 +539,7 @@ export function createDuel({ world, air, fx, fire = null, scene, camera, walker,
     else if (fight && want.dash && w.dashes <= 0 && w === you) you.noDash = 0.35;
     want.dash = false; want.blast = false; want.wall = false;
     // (and the four from the meadow: duel-kit.js)
-    kit.decide(w, dt, fight);
+    kit.decide(w, dt, fight && !CLASSIC);
   }
   /** A place on the ground no further from him than he can reach, toward where he means (into `out`). */
   function reachTo(w, p, reach, out) {
@@ -637,9 +638,10 @@ export function createDuel({ world, air, fx, fire = null, scene, camera, walker,
     mind.bolt -= dt;
     // (a wall of his own, now and then: sooner when he sees you with fire grown in your hand)
     mind.wall -= dt * (o.hold > Rl.fire.free + 0.3 ? 6 : 1);
-    // (the wall of stone is no longer cast: the arena's own stones stand in for it)
+    // (the wall of stone is no longer cast in the Arena: its own stones stand in for it. In Classic it is)
     want.wall = false;
-    if (mind.holdFor < 0 && mind.bolt <= 0 && !shut && w.wait.bolt <= 0 && w.ward < 0 && w.gather < 0 && w.frost < 0) mind.holdFor = 0.05;
+    if (CLASSIC && mind.wall <= 0 && w.wait.wall <= 0 && !shut && w.hold < 0 && w.gather < 0 && w.frost < 0 && w.ward < 0 && d > 6) { want.on.set(w.feet.x + tx * 3.4, 0, w.feet.z + tz * 3.4); want.wall = true; mind.wall = (8 + 7 * R()) * slack; }
+    if (mind.holdFor < 0 && mind.bolt <= 0 && !shut && w.wait.bolt <= 0 && w.ward < 0 && w.gather < 0 && w.frost < 0) mind.holdFor = CLASSIC && R() < 0.35 + 0.2 * skill ? Rl.fire.free + R() * Rl.fire.full : 0.05;
     if (mind.holdFor >= 0) {
       const big = bigness(Math.max(0, w.hold)), flight = d / lerp(Rl.fire.speed[0], Rl.fire.speed[1], big), off = (1.5 - 1.0 * skill) * d / 12;
       lead.copy(o.feet).addScaledVector(o.vel, flight * (0.45 + 0.55 * skill));
@@ -650,6 +652,22 @@ export function createDuel({ world, air, fx, fire = null, scene, camera, walker,
       want.bolt = w.hold < mind.holdFor || shut && w.hold >= Rl.fire.free;
       if (!want.bolt || w.hold < 0 && w.wait.bolt > 0) { mind.holdFor = -1; mind.bolt = lerp(2.8, 1.0, skill) * (0.7 + 0.6 * R()); }
     } else want.bolt = false;
+    if (CLASSIC) {
+      // Classic: fire and lightning as above; and now and then an explosion, where he thinks you are going
+      mind.blast -= dt;
+      if (w.gather < 0) want.blast = false;
+      if (mind.blast <= 0 && !want.wall && w.wait.blast <= 0 && w.gather < 0 && w.ward < 0 && w.frost < 0 && d < 26) {
+        want.on.set(o.feet.x + o.vel.x * 0.6 * skill, 0, o.feet.z + o.vel.z * 0.6 * skill); want.blast = true; mind.blast = (7 + 5 * R()) * slack;
+      }
+      // frost, when you are near enough: poured at where you are going, for a while
+      mind.frost -= dt;
+      if (w.frost >= 0) { want.on.set(o.feet.x + o.vel.x * 0.3 * skill, 0, o.feet.z + o.vel.z * 0.3 * skill); want.frost = w.frost < mind.frostFor; }
+      else {
+        want.frost = false;
+        if (mind.frost <= 0 && w.wait.frost <= 0 && d < Rl.frost.reach - 1.5 && w.gather < 0 && w.hold < 0 && w.ward < 0 && mind.holdFor < 0) { want.on.set(o.feet.x, 0, o.feet.z); want.frost = true; mind.frostFor = 0.9 + 1.2 * R(); mind.frost = (5 + 5 * R()) * slack; }
+      }
+      want.ver = want.spear = want.chains = want.cleave = want.con = false;
+    } else {
     // (lightning is no longer cast: Vermilion is his quick one now)
     want.bolt = false; mind.holdFor = -1;
     want.blast = want.frost = false;
@@ -675,6 +693,7 @@ export function createDuel({ world, air, fx, fire = null, scene, camera, walker,
         // (the Chains, at you when you are near enough and in sight: and not again for a while)
         else if (mind.chains <= 0 && w.wait.chains <= 0 && d < KIT_RULES.chains.reach - 3 && !o.bound) { want.chains = true; mind.chains = (14 + 6 * R()) * slack; }
       }
+    }
     }
     // (up against a wall: along it to its nearer end, and a little off it)
     mind.metFor -= dt;
@@ -731,20 +750,22 @@ export function createDuel({ world, air, fx, fire = null, scene, camera, walker,
   const CLICK = 250, SLASH = 0.05;
   let travel = 0, hand = null, swallow = false, padWas = { cleave: false, con: false }, drawing = false, latched = false, pressAt = 0, fireWas = false;
   function take(k) {
+    if (CLASSIC) return;
     if (hand === k) { if (you.casting !== k) hand = null; return; }
     if (you.casting === 'cleave' || you.casting === 'con' || you.wait[k] > 0) return;
     hand = k;
   }
   if (dom) {
-    dom.addEventListener('mousedown', (e) => { if (document.pointerLockElement !== dom) return; if (e.button === 0) { held.bolt = true; held.tap = true; } if (e.button === 2) held.ward = true; if (e.button === 1) { held.spear = true; e.preventDefault(); } });
+    dom.addEventListener('mousedown', (e) => { if (document.pointerLockElement !== dom) return; if (e.button === 0) { held.bolt = true; held.tap = true; } if (e.button === 2) held.ward = true; if (e.button === 1) { if (CLASSIC) held.blast = true; else held.spear = true; e.preventDefault(); } });
     // (the wheel, pressed, is Zeus's Spear as Q is: for a hand that would sooner stay on the keys that move it)
     addEventListener('mouseup', (e) => { if (e.button === 0) held.bolt = false; if (e.button === 2) held.ward = false; if (e.button === 1) held.spear = false; });
     dom.addEventListener('auxclick', (e) => e.preventDefault());
     dom.addEventListener('contextmenu', (e) => e.preventDefault());
-    addEventListener('keydown', (e) => { if (e.repeat || game.deaf) return; if (e.code === 'KeyQ') held.spear = true; if (e.code === 'KeyE') held.chains = true; if (e.code === 'KeyT' && dev && !net) { if (mind.asleep) mind.asleep = false; else if (mind.calm) { mind.calm = false; mind.asleep = true; } else mind.calm = true; } if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') you.wants.dash = true; if (KEYS[e.code]) take(KEYS[e.code]); });
-    addEventListener('keyup', (e) => { if (e.code === 'KeyQ') held.spear = false; if (e.code === 'KeyE') held.chains = false; });
+    addEventListener('keydown', (e) => { if (e.repeat || game.deaf) return; if (CLASSIC) { if (e.code === 'KeyQ') held.blast = true; if (e.code === 'KeyE') held.frost = true; if (e.code === 'KeyF') held.wall = true; } else { if (e.code === 'KeyQ') held.spear = true; if (e.code === 'KeyE') held.chains = true; } if (e.code === 'KeyT' && dev && !net) { if (mind.asleep) mind.asleep = false; else if (mind.calm) { mind.calm = false; mind.asleep = true; } else mind.calm = true; } if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') you.wants.dash = true; if (KEYS[e.code]) take(KEYS[e.code]); });
+    addEventListener('keyup', (e) => { if (e.code === 'KeyQ') held.spear = false; if (e.code === 'KeyE') { held.chains = false; held.frost = false; } });
     addEventListener('blur', () => { held.bolt = held.ward = held.blast = held.frost = held.cleave = held.con = held.spear = held.chains = held.ver = false; });
   }
+  let classicWas = { blast: false, wall: false };
   let moved = [0, 0], upHeld = false, stepsSeen = 0, pad = null, hung = 0, hanging = false, heldFrom = null;
   function aimYou() {
     const w = you, want = w.wants;
@@ -766,6 +787,19 @@ export function createDuel({ world, air, fx, fire = null, scene, camera, walker,
     // a spell could begin, a click made in the count before a round was cast by itself as the round began.)
     // (the left button looses Vermilion; with the Cleave or the Constellation in hand, it draws that instead. Cast, or
     // broken, it is put away; and the press that cast it looses nothing, until it is let go.)
+    if (CLASSIC) {
+      // (Classic: the left button is fire, held to grow it, and lightning, tapped; Q, or the wheel, an explosion; E frost;
+      // F a wall. A pad: its Vermilion is fire, its Spear an explosion, its Chains frost)
+      const p = pad ?? {}, blastNow = Boolean(p.spear) && !classicWas.blast, wallNow = Boolean(p.cleave || p.con) && !classicWas.wall;
+      classicWas = { blast: Boolean(p.spear), wall: Boolean(p.cleave || p.con) };
+      want.bolt = held.bolt || held.tap || Boolean(p.fire); held.tap = false;
+      want.ver = want.spear = want.chains = want.cleave = want.con = want.struggle = false; hand = null; w.hand = null;
+      want.ward = held.ward || Boolean(p.ward); want.frost = held.frost || Boolean(p.gaze); want.up = upHeld;
+      if (held.blast || blastNow) { want.blast = true; held.blast = false; }
+      if (held.wall || wallNow) { want.wall = true; held.wall = false; }
+      want.way = moved; w.aim.copy(dir);
+      return;
+    }
     const fire = held.bolt || Boolean(pad?.fire), now = performance.now(), down = fire || held.tap;
     const pressed = down && !fireWas, letGo = !fire && fireWas; fireWas = fire;
     if (hand && w.wait[hand] > 0) { hand = null; drawing = latched = false; swallow = fire; }
@@ -881,7 +915,7 @@ export function createDuel({ world, air, fx, fire = null, scene, camera, walker,
   }
 
   // --- what you are shown (duel-hud.js): the lives, what is ready, what was said, and what says a spell has landed ---
-  const hud = createDuelHud({ rules: Rl, camera });
+  const hud = createDuelHud({ rules: Rl, camera, ...(CLASSIC ? { spells: CLASSIC_SPELLS } : {}) });
   // Your stamina: a bar under your life, a part of it for each dash, filling as each comes back (dash-meter.js)
   you.noDash = 0;
   const stamina = createDashMeter({ dashes: Rl.dash.charges, dash: () => ({ left: you.dashes + (you.dashes < Rl.dash.charges ? clamp(1 - you.wait.dash / Rl.dash.every, 0, 1) : 0), no: you.noDash }) });

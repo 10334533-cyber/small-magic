@@ -21,7 +21,7 @@ const S2 = Math.SQRT1_2;
 const FIGHT = (() => { try { const q = new URLSearchParams(location.search); return q.has('versus') || q.has('boss'); } catch { return false; } })();
 // (the boss is met in the meadow itself, the village and all: `&arena` puts him among the old stones instead. The duel,
 // which is the title, Practise and every match against another player, is fought among the old stones too.)
-export const ARENA = (() => { try { const q = new URLSearchParams(location.search); if (q.has('meadow')) return false; if (!q.has('sandbox') && !q.has('nowizard')) return true; return q.has('versus') && (!q.has('boss') || q.has('arena')); } catch { return false; } })();
+export const ARENA = (() => { try { const q = new URLSearchParams(location.search); if (q.has('meadow') || q.has('classic')) return false; if (!q.has('sandbox') && !q.has('nowizard')) return true; return q.has('versus') && (!q.has('boss') || q.has('arena')); } catch { return false; } })();
 /** What stands there, each at (x, z). A column (`n` drums, `w` across at its foot): standing; `broken`, its head gone;
  *  leaning `tilt` from upright toward `to`; or fallen, lying along `to`. The arch, standing along `to` and leaning
  *  `tilt`. Boulders. `pad`: how far each way the ground is made level for it. */

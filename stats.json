@@ -1,5 +1,6 @@
 [
   {"key": "rating", "name": "Rating", "keep": "rating"},
+  {"key": "rating-classic", "name": "Classic rating", "keep": "rating"},
   {"key": "wins", "name": "Wins", "keep": "sum"},
   {"key": "wins-week", "name": "Wins this week", "keep": "sum", "period": "week"},
   {"key": "matches", "name": "Matches", "keep": "sum"},

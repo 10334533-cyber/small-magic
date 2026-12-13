@@ -355,6 +355,20 @@
     </div>
     <div id="lobby" class="gone" hidden></div>
     <script>
+      // The duel chosen last time (src/mode.js): Classic is its own page, so it is opened at once, before anything is
+      // made; but not over a friend's invite, whose room says which it is (src/net.js)
+      (async () => {
+        try {
+          const q = new URLSearchParams(location.search);
+          if (['classic', 'sandbox', 'nowizard', 'boss', 'versus', 'hands', 'test', 'capture'].some((k) => q.has(k))) return;
+          if (localStorage.getItem('small-magic.duel-mode') !== 'classic' || sessionStorage.getItem('small-magic.duel-room')) return;
+          const launch = await window.patch?.getLaunch?.().catch(() => null);
+          if (launch?.room) return;
+          q.set('classic', ''); location.replace(`${location.pathname}?${q.toString().replace(/(^|&)classic=(?=&|$)/, '$1classic')}${location.hash}`);
+        } catch { /* as it is */ }
+      })();
+    </script>
+    <script>
       // The loading's own small parts, made here once and afterwards moved by CSS alone: the seven spells that light as
       // it goes, and the motes that rise through the painting (most of them between the two wizards).
       (() => {

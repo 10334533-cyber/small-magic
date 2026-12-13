@@ -69,7 +69,8 @@ import { createEarth } from './earth.js';
 import { createBind } from './bind.js';
 import { createConstellation } from './constellation.js';
 import { createVermilion } from './vermilion.js';
-import { createNet } from './net.js';
+import { createNet, ROOM_KEPT } from './net.js';
+import { CLASSIC, KEPT as MODE_KEPT, urlFor } from './mode.js';
 import { createMenu } from './menu.js';
 import { createBossSelect } from './boss-select.js';
 import { timeOf as bossTime } from './boss-board.js';
@@ -1706,6 +1707,7 @@ if (!capture) {
         { do: 'bosses', text: 'Boss fights', fresh: 'New boss' },
         { do: 'sandbox', text: 'Sandbox' },
         { do: 'handmode', text: 'Hand casting', fresh: 'Webcam' },
+        { do: 'duelmode', text: 'Mode', value: CLASSIC ? 'Classic' : 'Arena' },
         { do: 'friend', text: 'Play a friend', off: !online },
         { do: 'quick', text: 'Quick match', off: !online },
         { do: 'practise', text: 'Practise' },
@@ -1804,6 +1806,8 @@ if (!capture) {
       if (act === 'resume') { dom.requestPointerLock?.()?.catch?.(() => {}); if (net?.playing) shut(); else setPaused(false); return; }
       if (act === 'again') { dom.requestPointerLock?.()?.catch?.(() => {}); setPaused(false); if (fell.going < 0) fell.going = 0; return; }
       if (act === 'leave') return leave();
+      // (the other duel: kept for next time, and the page opened again in it, for the place is made for one)
+      if (act === 'duelmode') { const next = CLASSIC ? 'arena' : 'classic'; try { localStorage.setItem(MODE_KEPT, next); } catch { /* not kept */ } track('duel_mode_chosen', { mode: next }); location.href = urlFor(next); return; }
       if (['practise', 'friend', 'quick', 'sandbox'].includes(act)) modeChosen(act);
       if (act === 'practise') start(device === 'pad');
       // (another player is fought in the duel: the new fight in the meadow is not finished, and is not opened from here)
@@ -2021,7 +2025,11 @@ if (!capture) {
     }, 250);
   }
   // (opened from a friend's link: straight into their room)
-  net?.launched().then((code) => { if (code) net.join(code); });
+  // (or come back to a friend's room after the page was opened again in its mode: net.js)
+  let kept = null;
+  try { kept = sessionStorage.getItem(ROOM_KEPT); sessionStorage.removeItem(ROOM_KEPT); } catch { /* not kept */ }
+  if (kept && net) net.join(kept);
+  else net?.launched().then((code) => { if (code) net.join(code); });
 }
 lab.reset = resetMeadow; lab.askReset = askReset; lab.fightAgain = fightAgain;
 lab.ready = true;

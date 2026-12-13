@@ -33,6 +33,16 @@ const SPELLS = [
   { k: 'cleave', art: '9', c: '#fff1c9', key: '1', pad: '◀' },
   { k: 'con', art: 'constellation', c: '#c9a8ff', key: '2', pad: '▲' },
 ];
+// Classic's: the duel's first spells (mode.js). The left button is fire, held to grow it, and lightning, tapped.
+export const CLASSIC_SPELLS = [
+  { k: 'spark', wait: 'bolt', art: 'lightning', c: '#9fc6ff', key: 'L', pad: 'r1', note: 'Tap', needs: 'spark' },
+  { k: 'bolt', art: '1', c: '#ff9a3c', key: 'L', pad: 'r1', note: 'Hold' },
+  { k: 'ward', art: 'ward', c: '#7fd8ff', key: 'R', pad: 'l2' },
+  { k: 'wall', art: 'wall', c: '#f0bd62', key: 'F', pad: 'west' },
+  { k: 'blast', art: '5', c: '#ff6a2a', key: 'Q', pad: 'north' },
+  { k: 'frost', art: '2', c: '#9fe6ff', key: 'E', pad: 'l1' },
+  { k: 'dash', art: 'dash', c: '#fff0c0', key: 'Shift', pad: 'r2' },
+];
 // The frame of a life is painted (public/ui/life-bar.webp, life-sockets.webp), and cut into parts so that it can be
 // put together for any number of spells; where things are in it (duel-frame.json) is in the painting's own pixels.
 // These turn those into parts of the frame's width and height.
