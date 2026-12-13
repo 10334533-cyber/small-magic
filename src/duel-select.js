@@ -31,7 +31,7 @@ const CSS = `
   #duels::before { content: ''; position: absolute; inset: 0; background: radial-gradient(ellipse at 50% 46%, rgba(10,7,22,.5), rgba(10,7,22,.86) 78%); }
   #duels.on { opacity: 1; pointer-events: auto; }
   #duels .row { position: relative; display: flex; align-items: flex-start; gap: 4vw; height: 94vh; margin-top: -2vh; }
-  #duels .side { width: min(36vw, 64vh); min-height: 80vh; padding-top: 11vh; box-sizing: border-box; }
+  #duels .row > .side { width: max-content; min-width: min(30vw, 56vh); min-height: 80vh; padding-top: 11vh; box-sizing: border-box; }
   /* (a card for each way of fighting, as the bosses' are: the chosen one lit) */
   #duels .grid { display: grid; grid-template-columns: repeat(2, auto); gap: 2vh 2.4vh; padding: 7vh 2.6vh 3vh; box-sizing: border-box; align-self: center; }
   #lobby #duels button.card { all: unset; position: relative; height: var(--h); aspect-ratio: 2 / 3; cursor: pointer; transform: scale(.94); filter: brightness(.45) saturate(.7); transition: transform .35s cubic-bezier(.2,.7,.2,1), filter .35s ease; }
@@ -46,13 +46,13 @@ const CSS = `
   #duels .name b { display: block; font-weight: 400; font-size: 6vh; line-height: 1.05; color: #fff3d6; }
   #duels .name i b { display: inline; font-size: inherit; color: #fff3d6; font-style: normal; font-variant-numeric: tabular-nums; }
   #duels .name i { display: block; margin: .5vh 0 0 .2vh; font-size: 2vh; color: #e9c987; min-height: 1.2em; }
-  #duels .go-row { display: flex; align-items: center; gap: 3.4vh; margin: 2.2vh 0 2.6vh; }
-  #lobby #duels button.way { all: unset; cursor: pointer; padding: .5vh .3vh; font-size: 1.9vh; letter-spacing: .32em; text-indent: .32em; text-transform: uppercase; white-space: nowrap; color: #f1d9a4; opacity: .5; border-bottom: .2vh solid transparent; transition: opacity .2s, border-color .2s, transform .15s ease, box-shadow .2s ease, filter .2s ease; }
+  #duels .go-row { display: flex; align-items: center; gap: 2.6vh; margin: 2.2vh 0 2.6vh; }
+  #lobby #duels button.way { all: unset; cursor: pointer; padding: .5vh .3vh; font-size: 1.7vh; letter-spacing: .2em; text-indent: .2em; text-transform: uppercase; white-space: nowrap; color: #f1d9a4; opacity: .5; border-bottom: .2vh solid transparent; transition: opacity .2s, border-color .2s, transform .15s ease, box-shadow .2s ease, filter .2s ease; }
   #lobby #duels button.way::before { display: none; }
   #lobby #duels button.way:hover { opacity: .85; }
   #lobby #duels button.way.at { opacity: 1; border-bottom-color: #f1d9a4; }
   /* (Quick match: the boss fights' Fight, in gold) */
-  #lobby #duels button.way.big { position: relative; opacity: 1; padding: 1.5vh 4.4vh; border: 1px solid #fff0c4; border-radius: 99px; font-size: 2.3vh; font-weight: 600; color: #2a1606; background: linear-gradient(180deg, #ffe7a8, #e9b65a 55%, #c98a2e); box-shadow: 0 0 2.4vh rgba(255,196,92,.55), 0 .5vh 1.4vh rgba(10,7,22,.6), inset 0 .2vh 0 rgba(255,255,255,.6); text-shadow: 0 1px 0 rgba(255,240,200,.5); }
+  #lobby #duels button.way.big { position: relative; opacity: 1; padding: 1.5vh 3.6vh; border: 1px solid #fff0c4; border-radius: 99px; font-size: 2.2vh; letter-spacing: .26em; text-indent: .26em; font-weight: 600; color: #2a1606; background: linear-gradient(180deg, #ffe7a8, #e9b65a 55%, #c98a2e); box-shadow: 0 0 2.4vh rgba(255,196,92,.55), 0 .5vh 1.4vh rgba(10,7,22,.6), inset 0 .2vh 0 rgba(255,255,255,.6); text-shadow: 0 1px 0 rgba(255,240,200,.5); }
   #lobby #duels button.way.big.at { animation: ds-go 2.4s ease-in-out infinite; }
   #lobby #duels button.way.big:hover { transform: scale(1.05); filter: brightness(1.08); }
   #lobby #duels button.way.big:active { transform: scale(.97); }
