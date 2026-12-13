@@ -3,9 +3,10 @@
 // Laid as the boss fights' page is with its boards: on the left a card for each way of fighting (`MODES`: the Arena,
 // among the old stones with the spell book's spells; and Classic, the open meadow with fire, frost, the explosion and
 // the wall), the chosen one lit; on the right, for the chosen one, its name, your rating in it and the rank that has
-// reached, the ways into a duel (Quick match first and largest, then Play a friend and Practise), and its boards, laid
+// reached, the way into a duel to choose (Quick match, Play a friend or Practise) and Play under it, and its boards, laid
 // as a boss's are (boss-board.js): Ranked, this week's wins and all time's. Each way of fighting is ranked apart.
-// The arrows choose the card, Q and E the way into it, Tab the board; Enter (or a click) takes the way; Esc goes back.
+// The arrows choose the card, Q and E the way into it, Tab the board; Enter (or Play) plays; Esc goes back. The card and
+// the way chosen are kept on this device.
 // The card chosen is kept on this device (src/mode.js, KEPT). A way taken on the other duel's card opens the page again
 // in it (main.js, takeWay), since the page is made for one.
 import { createBossBoard, BOARD_CSS } from './boss-board.js';
@@ -27,6 +28,9 @@ export const keptMode = () => { try { const m = localStorage.getItem(KEPT); retu
 const BOARDS = [['rating', 'Ranked'], ['wins-week', 'Wins this week'], ['wins', 'Wins']];
 /** The ways into a duel: [what the title's menu does for it, its name]. */
 const WAYS = [['quick', 'Quick match'], ['friend', 'Play a friend'], ['practise', 'Practise']];
+/** Where the way chosen is kept, from one visit to the next. */
+const WAY_KEPT = 'small-magic.duel-way';
+const keptWay = () => { try { return Math.max(0, WAYS.findIndex(([id]) => id === localStorage.getItem(WAY_KEPT))); } catch { return 0; } };
 
 const CSS = `
   #duels { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; opacity: 0; pointer-events: none; transition: opacity .5s ease; --h: 41vh; }
@@ -48,19 +52,21 @@ const CSS = `
   #duels .name b { display: block; font-weight: 400; font-size: 6vh; line-height: 1.05; color: #fff3d6; }
   #duels .name i b { display: inline; font-size: inherit; color: #fff3d6; font-style: normal; font-variant-numeric: tabular-nums; }
   #duels .name i { display: block; margin: .5vh 0 0 .2vh; font-size: 2vh; color: #e9c987; min-height: 1.2em; }
-  #duels .go-row { display: flex; align-items: center; gap: 2.6vh; margin: 2.2vh 0 2.6vh; }
-  #lobby #duels button.way { all: unset; cursor: pointer; padding: .5vh .3vh; font-size: 1.7vh; letter-spacing: .2em; text-indent: .2em; text-transform: uppercase; white-space: nowrap; color: #f1d9a4; opacity: .5; border-bottom: .2vh solid transparent; transition: opacity .2s, border-color .2s, transform .15s ease, box-shadow .2s ease, filter .2s ease; }
+  /* (the way into a duel: one of three, the chosen one lit, as a choice and not yet a start) */
+  #duels .ways { display: flex; gap: 1vh; margin: 2.4vh 0 0; }
+  #lobby #duels button.way { all: unset; cursor: pointer; padding: 1vh 2vh; border: 1px solid rgba(241,217,164,.28); border-radius: 99px; font-size: 1.6vh; letter-spacing: .2em; text-indent: .2em; text-transform: uppercase; white-space: nowrap; color: #f1d9a4; opacity: .6; transition: opacity .2s, border-color .2s, background .2s, color .2s; }
   #lobby #duels button.way::before { display: none; }
-  #lobby #duels button.way:hover { opacity: .85; }
-  #lobby #duels button.way.at { opacity: 1; border-bottom-color: #f1d9a4; }
-  /* (Quick match: the boss fights' Fight, in gold) */
-  #lobby #duels button.way.big { position: relative; opacity: 1; padding: 1.5vh 3.6vh; border: 1px solid #fff0c4; border-radius: 99px; font-size: 2.2vh; letter-spacing: .26em; text-indent: .26em; font-weight: 600; color: #2a1606; background: linear-gradient(180deg, #ffe7a8, #e9b65a 55%, #c98a2e); box-shadow: 0 0 2.4vh rgba(255,196,92,.55), 0 .5vh 1.4vh rgba(10,7,22,.6), inset 0 .2vh 0 rgba(255,255,255,.6); text-shadow: 0 1px 0 rgba(255,240,200,.5); }
-  #lobby #duels button.way.big.at { animation: ds-go 2.4s ease-in-out infinite; }
-  #lobby #duels button.way.big:hover { transform: scale(1.05); filter: brightness(1.08); }
-  #lobby #duels button.way.big:active { transform: scale(.97); }
+  #lobby #duels button.way:hover { opacity: .9; border-color: rgba(241,217,164,.55); }
+  #lobby #duels button.way.on { opacity: 1; color: #fff3d6; border-color: #f1d9a4; background: rgba(241,217,164,.14); }
+  #lobby #duels button.way[disabled] { opacity: .22; cursor: default; }
+  /* (Play: the boss fights' Fight, in gold) */
+  #duels .go-row { display: flex; align-items: center; margin: 2.4vh 0 2.8vh; }
+  #lobby #duels button.play { all: unset; cursor: pointer; position: relative; padding: 1.5vh 6vh; border: 1px solid #fff0c4; border-radius: 99px; font-size: 2.4vh; letter-spacing: .3em; text-indent: .3em; text-transform: uppercase; white-space: nowrap; font-weight: 600; color: #2a1606; background: linear-gradient(180deg, #ffe7a8, #e9b65a 55%, #c98a2e); box-shadow: 0 0 2.4vh rgba(255,196,92,.55), 0 .5vh 1.4vh rgba(10,7,22,.6), inset 0 .2vh 0 rgba(255,255,255,.6); text-shadow: 0 1px 0 rgba(255,240,200,.5); animation: ds-go 2.4s ease-in-out infinite; transition: transform .15s ease, filter .2s ease; }
+  #lobby #duels button.play::before { display: none; }
+  #lobby #duels button.play:hover { transform: scale(1.05); filter: brightness(1.08); }
+  #lobby #duels button.play:active { transform: scale(.97); }
   @keyframes ds-go { 50% { box-shadow: 0 0 3.6vh rgba(255,196,92,.85), 0 .5vh 1.4vh rgba(10,7,22,.6), inset 0 .2vh 0 rgba(255,255,255,.6); } }
-  #lobby #duels button.way[disabled] { opacity: .22; cursor: default; animation: none; filter: grayscale(.7); }
-  #lobby #duels button.way.big[disabled] { box-shadow: none; }
+  #lobby #duels button.play[disabled] { opacity: .3; cursor: default; animation: none; box-shadow: none; filter: grayscale(.7); }
   #duels .note { margin: -1vh 0 2.2vh; font-size: 1.7vh; font-style: italic; color: #f6ead0; opacity: .6; }
 `;
 
@@ -88,9 +94,9 @@ export function createDuelSelect({ root, play, back, online = () => true, hear =
   row.appendChild(board.el); el.appendChild(row);
   const cards = [...el.querySelectorAll('.card')];
   const top = document.createElement('div');
-  top.innerHTML = `<div class="head">Duels</div><div class="name"><b></b><i></i></div><div class="go-row">${WAYS.map(([id, name], i) => `<button class="way${i === 0 ? ' big' : ''}" data-way="${id}">${name}</button>`).join('')}</div><div class="note" hidden>Duels against other players are played on Patch</div>`;
+  top.innerHTML = `<div class="head">Duels</div><div class="name"><b></b><i></i></div><div class="ways">${WAYS.map(([id, name]) => `<button class="way" data-way="${id}">${name}</button>`).join('')}</div><div class="go-row"><button class="play">Play</button></div><div class="note" hidden>Duels against other players are played on Patch</div>`;
   board.el.prepend(...top.children);
-  const ways = [...el.querySelectorAll('.way')];
+  const ways = [...el.querySelectorAll('.way')], playBtn = el.querySelector('.play');
   const off = (i) => WAYS[i][0] !== 'practise' && !online();
 
   // (your rating, and the rank it has reached: read when the page is first shown, and again once a match is kept)
@@ -107,10 +113,11 @@ export function createDuelSelect({ root, play, back, online = () => true, hear =
   }
   function mark() {
     for (const [i, c] of cards.entries()) c.classList.toggle('at', i === mode);
-    for (const [i, b] of ways.entries()) { b.classList.toggle('at', i === at); b.disabled = off(i); }
+    for (const [i, b] of ways.entries()) { b.classList.toggle('on', i === at); b.disabled = off(i); }
+    playBtn.disabled = off(at);
     el.querySelector('.note').hidden = online();
   }
-  const go = (to) => { to = Math.min(ways.length - 1, Math.max(0, to)); if (to === at) return; at = to; mark(); hear('move'); };
+  const go = (to) => { to = Math.min(ways.length - 1, Math.max(0, to)); while (off(to) && to < ways.length - 1) to++; if (to === at) return; at = to; try { localStorage.setItem(WAY_KEPT, WAYS[at][0]); } catch { /* not kept */ } mark(); hear('move'); };
   const take = (i = at) => { if (off(i)) return; play(WAYS[i][0], M().id); };
   const pick = (to) => {
     to = (to + MODES.length) % MODES.length; if (to === mode) return;
@@ -120,10 +127,10 @@ export function createDuelSelect({ root, play, back, online = () => true, hear =
 
   el.addEventListener('click', (e) => {
     if (e.target.closest?.('.back-btn')) { e.stopPropagation(); hear('back'); back(); return; }
-    const w = e.target.closest?.('.way'); if (w) { e.stopPropagation(); at = ways.indexOf(w); mark(); take(); return; }
+    if (e.target.closest?.('.play')) { e.stopPropagation(); take(); return; }
+    const w = e.target.closest?.('.way'); if (w) { e.stopPropagation(); if (!w.disabled) go(ways.indexOf(w)); return; }
     const c = e.target.closest?.('.card'); if (c) { e.stopPropagation(); pick(cards.indexOf(c)); }
   });
-  el.addEventListener('pointerover', (e) => { const w = e.target.closest?.('.way'); if (w && !w.disabled && ways.indexOf(w) !== at) { at = ways.indexOf(w); mark(); } });
 
   return {
     el,
@@ -131,7 +138,7 @@ export function createDuelSelect({ root, play, back, online = () => true, hear =
     /** The way of fighting chosen: 'arena' or 'classic'. */
     get mode() { return M().id; },
     show() {
-      if (shown) return; shown = true; at = off(0) ? 2 : 0; mark(); drawName(); board.draw();
+      if (shown) return; shown = true; at = keptWay(); if (off(at)) at = WAYS.length - 1; mark(); drawName(); board.draw();
       reading ??= readMe(); reading.then(() => { if (shown) drawName(); });
       void el.offsetWidth; el.classList.add('on');
     },

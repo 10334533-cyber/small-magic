@@ -91,10 +91,13 @@ try {
   check('the Duels page opens on the Arena', await until(M, () => window.lab.duelSelect?.shown && window.lab.duelSelect.mode === 'arena', 10000));
   await M.p.click('#duels .card[data-i="1"]');
   check('the Classic card chosen', await M.p.evaluate(() => window.lab.duelSelect.mode === 'classic' && !location.search.includes('classic')));
-  await M.p.screenshot({ path: resolve(out, 'duels-classic-card.png') });
   await M.p.click('#duels .way[data-way="practise"]');
+  await sleep(800);
+  check('choosing a way starts nothing', await M.p.evaluate(() => !location.search.includes('classic') && document.querySelector('#duels .way[data-way="practise"]').classList.contains('on')));
+  await M.p.screenshot({ path: resolve(out, 'duels-classic-card.png') });
+  await M.p.click('#duels .play');
   await M.p.waitForFunction(() => location.search.includes('classic') && window.lab?.ready, null, { timeout: 120000 });
-  check('Practise there opens Classic, and practice begins', await until(M, () => window.lab.duel?.game.phase === 'fight', 30000));
+  check('Play there opens Classic, and practice begins', await until(M, () => window.lab.duel?.game.phase === 'fight', 30000));
   check('the choice is kept', await M.p.evaluate(() => localStorage.getItem('small-magic.duel-mode') === 'classic'));
   await M.p.evaluate(() => { window.lab.menu.run({ do: 'leave' }); });
   await sleep(1500);
