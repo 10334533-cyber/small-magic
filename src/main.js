@@ -70,7 +70,8 @@ import { createBind } from './bind.js';
 import { createConstellation } from './constellation.js';
 import { createVermilion } from './vermilion.js';
 import { createNet, ROOM_KEPT } from './net.js';
-import { CLASSIC, KEPT as MODE_KEPT, urlFor } from './mode.js';
+import { CLASSIC, MODE, KEPT as MODE_KEPT, urlFor } from './mode.js';
+import { createGuest } from './guest.js';
 import { createMenu } from './menu.js';
 import { createBossSelect } from './boss-select.js';
 import { timeOf as bossTime } from './boss-board.js';
@@ -690,7 +691,14 @@ const duel = duelling && me && other ? createDuel({ world, air, fx, fire, scene,
 const aimLab = duel && !capture ? createAimLab({ rules: KIT_RULES, camera, dom: renderer.domElement, mind: () => (net?.playing ? null : duel.mind) }) : null;
 // Another player to fight, where the game is played on Patch (net.js); what the page does about it is said further down.
 let onNet = null, onKept = null, afterDuel = null;
-const net = duel ? createNet({ duel, onChange: (s) => onNet?.(s), onKept: (m, room) => onKept?.(m, room) }) : null;
+// (whether this player is signed in to Patch: null until Patch says. A guest plays every duel, and is asked to sign in,
+// as guest.js tries it; a match's numbers say which way they were asked)
+let signedIn = null, onSignedIn = null;
+const guest = createGuest({ onSigned: () => { signedIn = true; onSignedIn?.(); } });
+Promise.resolve(window.patch?.getPlayer?.()).then((p) => { signedIn = window.patch ? Boolean(p) : null; }, () => { signedIn = false; });
+const net = duel ? createNet({ duel, onChange: (s) => onNet?.(s), onKept: (m, room) => onKept?.(m, room),
+  about: () => ({ guest: signedIn === false, arm: signedIn === false ? guest.arm : null, duel_mode: MODE }),
+  onEnded: () => { if (signedIn === false) guest.counted(); } }) : null;
 // Which spells are cast, for the game's numbers (spell-use.js: spells_used), in each mode but Hand casting (whose
 // hands_ended says it): seconds of play are counted while a game is begun, not paused, and in sight.
 const spellUse = createSpellUse({
@@ -1696,8 +1704,6 @@ if (!capture) {
   /** A name someone chose, as text. */
   const plain = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
   /** Whether this player is signed in to Patch (null until Patch says): a guest plays every duel, and none moves a rating. */
-  let signedIn = null;
-  Promise.resolve(window.patch?.getPlayer?.()).then((p) => { signedIn = window.patch ? Boolean(p) : null; }, () => { signedIn = false; });
   const pages = {
     // (the bosses: a page of cards, that draws itself)
     bosses: () => ({ own: bossSelect }),
@@ -1727,8 +1733,16 @@ if (!capture) {
       const s = (net ?? versusNet)?.state ?? {};
       // (a guest's matches move no rating, Patch's rule for every match with a guest in it: they are told how theirs would)
       // (Play again puts this player back in the quick match queue, whoever the match was against)
-      const say = (s.gone ? '<p><b>Your rival left</b></p>' : '') + (signedIn === false ? '<p class="small">Sign in to play ranked</p>' : '');
-      return { title: '', text: say, esc: 'leave', lines: [{ do: 'playagain', text: 'Play again' }, { do: 'leave', text: 'Leave' }] };
+      const left = s.gone ? '<p><b>Your rival left</b></p>' : '';
+      if (signedIn !== false || !guest.asks) {
+        const say = left + (signedIn === false ? '<p class="small">Sign in to play ranked</p>' : '');
+        return { title: '', text: say, esc: 'leave', lines: [{ do: 'playagain', text: 'Play again' }, { do: 'leave', text: 'Leave' }] };
+      }
+      // (a guest asked first: after a win, that it can start their rank; past their third match in the gate, that another needs it)
+      const won = Boolean(duel && duel.game.won.you > duel.game.won.foe), where = guest.gated ? 'ranked_gate' : won ? 'after_win' : 'after_match';
+      guest.shown(where, { won });
+      const say = left + (guest.gated ? '<p><b>Sign in to keep playing</b></p>' : won ? '<p><b>Sign in to start your rank</b></p>' : '<p><b>Sign in to play ranked</b></p>');
+      return { title: '', text: say, esc: 'leave', lines: [{ do: 'signin', text: 'Sign in', where }, ...(guest.gated ? [] : [{ do: 'playagain', text: 'Play as guest', where }]), { do: 'leave', text: 'Leave' }] };
     },
     quick: () => ({ title: 'Quick match', text: '<p>Looking for a rival</p>', lines: [{ do: 'warmup', text: 'Practise while you wait' }, BACK] }),
     // (you and the boards, as Patch keeps them: a page that draws itself)
@@ -1801,11 +1815,20 @@ if (!capture) {
   const menu = !testing ? createMenu({
     root: lobby, name: '<span class="logo" role="img" aria-label="Small Magic"></span>', under: duel ? 'a duel of wizards' : 'a meadow, and eleven spells', pages,
     hear: (what, l) => { if (l?.do !== 'menus') sound?.cue('menu', { set: SET.menu, what: what === 'choose' && ['practise', 'friend', 'quick', 'sandbox', 'afriend', 'aquick', 'apractise'].includes(l?.do) ? 'start' : what }); },
-    act: (l) => {
+    act: function choose(l) {
       const act = l.do;
       if (act === 'resume') { dom.requestPointerLock?.()?.catch?.(() => {}); if (net?.playing) shut(); else setPaused(false); return; }
       if (act === 'again') { dom.requestPointerLock?.()?.catch?.(() => {}); setPaused(false); if (fell.going < 0) fell.going = 0; return; }
       if (act === 'leave') return leave();
+      // (a guest asked to sign in: Patch asks them; signed in, the page is drawn again as theirs)
+      if (act === 'signin') { guest.ask(l.where ?? 'after_match').then(() => menu.draw()); return; }
+      // (a guest in the gate, past their third match: another needs them signed in first; practice never does)
+      if (signedIn === false && guest.gated && ['friend', 'quick', 'playagain', 'requeue'].includes(act)) {
+        guest.shown('ranked_gate', { won: false });
+        guest.ask('ranked_gate').then((p) => { if (p) choose(l); else menu.draw(); });
+        return;
+      }
+      if (act === 'playagain' && l.where && signedIn === false) guest.passed(l.where);
       // (the other duel: kept for next time, and the page opened again in it, for the place is made for one)
       if (act === 'duelmode') { const next = CLASSIC ? 'arena' : 'classic'; try { localStorage.setItem(MODE_KEPT, next); } catch { /* not kept */ } track('duel_mode_chosen', { mode: next }); location.href = urlFor(next); return; }
       if (['practise', 'friend', 'quick', 'sandbox'].includes(act)) modeChosen(act);
@@ -1847,6 +1870,7 @@ if (!capture) {
       else if (pages[act]) page(act);
     },
   }) : null;
+  onSignedIn = () => menu?.draw();
   lab.menu = menu;
   // (the bosses' page: it lies in the menu, and is one of its pages)
   if (menu) bossSelect = createBossSelect({ root: lobby, bosses: BOSSES, levels: [['easy', 'Easy'], ['normal', 'Normal'], ['hard', 'Hard']], level, board: true, kept: (l, id = 'sun') => { try { return Number(localStorage.getItem((id === NIGHT_BOSS.id ? NIGHT_BOSS.kept : WON.kept) + (l === 'hard' ? '' : `.${l}`)) ?? NaN); } catch { return NaN; } }, fight: (b, l = level) => { try { localStorage.setItem(LEVEL_KEPT, l); } catch { /* nowhere to keep it */ } modeChosen('boss'); location.search = `?sandbox&boss${b.id === NIGHT_BOSS.id ? '=night' : ''}&level=${l}`; }, back: () => page('main'), hear: (what) => sound?.cue('menu', { set: SET.menu, what: what === 'choose' ? 'start' : what === 'no' ? 'back' : what }) });

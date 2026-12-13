@@ -12,7 +12,7 @@ import { MODE, CLASSIC, urlFor } from './mode.js';
 /** A room this page left to be opened again in the other mode, its friend's: joined again as the page opens (main.js). */
 export const ROOM_KEPT = 'small-magic.duel-room';
 
-export function createNet({ duel, onChange = () => {}, onKept = () => {} }) {
+export function createNet({ duel, onChange = () => {}, onKept = () => {}, onEnded = () => {}, about = () => ({}) }) {
   const patch = window.patch?.rooms ? window.patch : null;
   // what the page is told of it: off (no Patch), idle, joining, waiting (for the other player), playing
   const state = { phase: patch ? 'idle' : 'off', mode: null, code: null, rival: null, why: null, direct: false, maker: false, again: { me: false, them: false }, gone: false };
@@ -54,7 +54,9 @@ export function createNet({ duel, onChange = () => {}, onKept = () => {} }) {
     if (!from || performance.now() < from) return;
     const w = duel.game.won, d = duel.dealt ?? {}, by = {};
     for (const k of Object.keys(d)) if (d[k] > (dealt0[k] ?? 0)) by[k] = d[k] - (dealt0[k] ?? 0);
-    track('duel_ended', { result: result ?? (w.you >= w.foe ? 'won' : 'lost'), seconds: secs((performance.now() - from) / 1000), top_spells: topOf(by), match: state.mode });
+    const res = result ?? (w.you >= w.foe ? 'won' : 'lost');
+    track('duel_ended', { result: res, seconds: secs((performance.now() - from) / 1000), top_spells: topOf(by), match: state.mode, ...about() });
+    onEnded(res);
   };
   const firstAt = (at) => performance.now() + Math.max(0, at - room.now());
 
