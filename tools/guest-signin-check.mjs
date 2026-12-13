@@ -70,6 +70,7 @@ try {
   const asked = await until(A, () => Boolean(document.querySelector('#lobby button[data-do="signin"]')) && !document.getElementById('lobby').hidden, 25000);
   const said = await A.p.evaluate(() => document.getElementById('lobby').textContent.replace(/\s+/g, ' ').trim());
   check('the guest who won is asked: Sign in, then Play as guest', asked && /Sign in to start your rank/.test(said) && Boolean(await A.p.$('#lobby button[data-do="playagain"]')), said.slice(0, 120));
+  await A.p.mouse.move(1270, 710); await sleep(2500);
   await A.p.screenshot({ path: resolve(out, 'guest-won-asked.png') });
   const ended = await events(A, 'duel_ended');
   check('duel_ended says a guest, which way, and the duel', ended.length === 1 && ended[0].guest === true && ended[0].arm === 'prompt' && ended[0].duel_mode === 'arena', JSON.stringify(ended));

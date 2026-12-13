@@ -34,6 +34,7 @@ try {
   const bStill = await until(B, () => window.lab.duel.paused === 'you', 30000), aStill = await until(A, () => window.lab.duel.paused === 'them', 30000);
   check('the one who dropped is told "Reconnecting" once Patch finds it', bStill, `${((Date.now() - t0) / 1000).toFixed(1)} s`);
   check('the other stands still, "Rival reconnecting"', aStill, await A.p.evaluate(() => document.querySelector('#duel .said')?.textContent));
+  await A.p.screenshot({ path: 'shots/work/duel-rival-reconnecting.png' }).catch(() => {});
   // (nothing moves while it stands: the rival's wizard as this page has him, and this page's own)
   const at = await A.p.evaluate(() => [window.lab.duel.you.feet.x, window.lab.duel.you.feet.z, window.lab.duel.you.hp]);
   await A.p.keyboard.down('KeyW'); await sleep(1200); await A.p.keyboard.up('KeyW');

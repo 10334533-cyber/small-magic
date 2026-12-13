@@ -106,9 +106,10 @@
       body.ending #lobby .list { align-items: center; }
       body.ending #lobby p { margin: 0 0 1.6vh; text-align: center; white-space: nowrap; }
       /* (Play again: a solid slab in the colour of old paper, the one thing to press; Leave plainly under it) */
-      body.ending #lobby button[data-do="playagain"] { margin-bottom: 1vh; padding: 1.5vh 6vh; background: #efe3c6; color: #16101f; opacity: 0.94; font-weight: 700; letter-spacing: 0.02em; text-shadow: none; box-shadow: 0 0.6vh 2.4vh rgba(6, 4, 16, 0.55); transform: none; }
-      body.ending #lobby button[data-do="playagain"].at { opacity: 1; background: #fff4da; transform: none; }
-      body.ending #lobby button[data-do="playagain"]::before { display: none; }
+      body.ending #lobby .list:not(:has([data-do="signin"])) button[data-do="playagain"], body.ending #lobby button[data-do="signin"] { margin-bottom: 1vh; padding: 1.5vh 6vh; background: #efe3c6; color: #16101f; opacity: 0.94; font-weight: 700; letter-spacing: 0.02em; text-shadow: none; box-shadow: 0 0.6vh 2.4vh rgba(6, 4, 16, 0.55); transform: none; }
+      body.ending #lobby .list:not(:has([data-do="signin"])) button[data-do="playagain"].at, body.ending #lobby button[data-do="signin"].at { opacity: 1; background: #fff4da; transform: none; }
+      body.ending #lobby .list:not(:has([data-do="signin"])) button[data-do="playagain"]::before, body.ending #lobby button[data-do="signin"]::before { display: none; }
+      /* (a guest asked to sign in: Sign in is the one filled, and Play as guest an ordinary line under it, as Leave) */
       body.ending #lobby button[data-do="leave"] { padding-left: 2vh; font-size: 2.4vh; }
       body.ending #lobby button[data-do="leave"]::before { left: 0.2vh; }
       #view canvas { transition: filter 0.45s ease; }
