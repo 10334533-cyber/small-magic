@@ -17,6 +17,25 @@ export function createNet({ duel, onChange = () => {}, onKept = () => {} }) {
   // the rival left after the match was decided, and this player is left with its end, to go when they choose)
   // (`rules`: which of the duel's rule sets a room made here is fought by; whoever was in the room first says)
   let room = null, link = null, going = false, rules = 'duel';
+  // (whose connection is there: a dropped one Patch gets back by itself, to the same seat, within a few seconds; while
+  // either is being got back the fight stands still (duel.js, `pause`), and it goes on when both are, at a moment
+  // whoever made the room says, so that it goes on on both pages at once)
+  // (`quiet`: nothing has come from them for a moment, though Patch has not yet found their connection gone. That stands
+  // still too, but only for so long: a page put out of sight says nothing either, and a fight is not to be held up for
+  // ever by someone who has looked away. Then it goes on as it did before, until they are heard again)
+  let meUp = true, themUp = true, quiet = false, quietT = 0, backT = 0;
+  const QUIET_MOST = 12000;
+  let quietOf = null;
+  function standStill() { if (going) duel.pause(!meUp && !themUp ? 'both' : !meUp ? 'you' : 'them'); }
+  function goOn() {
+    if (!going || !duel.paused) return;
+    if (!meUp || !themUp || quiet) { standStill(); return; }
+    clearTimeout(backT);
+    const them = other();
+    if (state.maker && them) { const at = room.now() + 1500; try { room.send({ k: 'on', at }, { to: them.id }); } catch { /* said again as either comes back */ } duel.resume(at); }
+    // (and if the word never comes, the other page goes on by itself)
+    else backT = setTimeout(() => { if (duel.paused && meUp && themUp && room) duel.resume(room.now() + 500); }, 2500);
+  }
   const change = (next) => { Object.assign(state, next); onChange(state); };
   const other = () => room?.players.find((p) => p.id !== room.me.id) ?? null;
   // (for the game's numbers, events.js: when a quick match began looking, while it looks; and when the match being
@@ -47,7 +66,7 @@ export function createNet({ duel, onChange = () => {}, onKept = () => {} }) {
   /** Said to the room itself, where its scorekeeper hears it (server/room.js): never by the direct link. */
   function report(message) { if (!room || !going) return; try { room.send(message); } catch { /* let go */ } }
   /** What comes by the room: the scorekeeper's word that a match was kept, a page's own report (nothing to the duel), the rival asking for another match, or the duel's. */
-  function heard(m) { if (m?.k === 'rec') onKept(m, room); else if (m?.k === 'again') wanted('them'); else if (m?.k !== 'R' && m?.k !== 'E') duel.told(m); }
+  function heard(m) { if (m?.k === 'on') { clearTimeout(backT); duel.resume(m.at); } else if (m?.k === 'rec') onKept(m, room); else if (m?.k === 'again') wanted('them'); else if (m?.k !== 'R' && m?.k !== 'E') duel.told(m); }
   /** One of the two has asked for another match: when both have, whoever made the room says when it begins, for both. */
   function wanted(who) {
     if (!going || state.again[who]) return;
@@ -79,7 +98,7 @@ export function createNet({ duel, onChange = () => {}, onKept = () => {} }) {
     sought('found'); matchFrom = firstAt(at); dealt0 = { ...(duel.dealt ?? {}) };
     // (a match decided: said. Another follows only if both ask for it, `rematch`)
     const done = () => matched();
-    duel.online({ side, send, report, now: () => room.now(), rate: () => (link ? 30 : 15), fightAt: at, rival: them.name, set, done });
+    duel.online({ side, send, report, quiet: () => quietOf?.quiet(), heard: () => quietOf?.heard(), now: () => room.now(), rate: () => (link ? 30 : 15), fightAt: at, rival: them.name, set, done });
     if (room.isHost) try { room.setListed(false); } catch { /* not the host's any more */ }
     change({ phase: 'playing', rival: them.name, why: null, maker, again: { me: false, them: false }, gone: false });
   }
@@ -93,7 +112,7 @@ export function createNet({ duel, onChange = () => {}, onKept = () => {} }) {
     change({ phase: patch ? 'idle' : 'off', mode: null, code: null, rival: null, why, direct: false, maker: false, again: { me: false, them: false }, gone: false });
   }
   function enter(joined, mode) {
-    room = joined; going = false;
+    room = joined; going = false; meUp = themUp = true; quiet = false; clearTimeout(backT); clearTimeout(quietT);
     room.on('message', (m) => {
       // (an arena's room, opened here by its invite link: the arena is opened with it, and joins it there: versus-net.js)
       if (m?.k === 'hi' && m.v === 'fight' && !going) { const r = room; room = null; try { sessionStorage.setItem('arena-room', r.code); } catch { /* nowhere to keep it */ } try { r.leave(); } catch { /* gone already */ } const u = new URL(location.href); u.searchParams.set('sandbox', ''); u.searchParams.set('versus', ''); location.href = u.toString().replace(/\b(sandbox|versus)=(?=&|$)/g, '$1'); return; }
@@ -108,6 +127,9 @@ export function createNet({ duel, onChange = () => {}, onKept = () => {} }) {
       room.link(player.id).then(use, () => {});
     });
     room.on('link', use);
+    quietOf = { quiet() { if (quiet) return; quiet = true; standStill(); clearTimeout(quietT); quietT = setTimeout(() => { if (quiet && meUp && themUp && duel.paused && room) { quiet = false; duel.resume(room.now()); } }, QUIET_MOST); }, heard() { quiet = false; clearTimeout(quietT); goOn(); } };
+    room.on('status', (s) => { meUp = s === 'connected'; if (!meUp) standStill(); else goOn(); });
+    room.on('player', (p) => { if (!p || p.id === room?.me?.id) return; themUp = p.connected !== false; if (!themUp) standStill(); else goOn(); });
     // (the rival gone once the match is decided: nothing is cut short, and this player leaves its end when they choose)
     room.on('leave', () => { if (going && duel.game.phase === 'done') { link = null; change({ gone: true, direct: false }); } else end(going ? 'left' : null); });
     room.on('close', (why) => { if (room === joined) end(why?.code === 'left' ? null : 'lost'); });

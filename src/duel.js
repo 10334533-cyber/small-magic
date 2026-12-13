@@ -117,9 +117,9 @@ export function createDuel({ world, air, fx, fire = null, scene, camera, walker,
   // (the rival, shown when he would be lost, in the way Settings has: rival-mark.js)
   const foeMark = markFigure(other, scene, (x, z) => world.ground(x, z), [me.figure]);
   const bolts = [];
-  const game = { phase: 'ready', t: 0, round: 1, won: { you: 0, foe: 0 }, said: '', shake: 0, white: 0, hurt: 0, hitMark: 0, heard: [], rival: null, set: 'now', rules: SETS.now.name };
+  const game = { phase: 'ready', t: 0, paused: '', round: 1, won: { you: 0, foe: 0 }, said: '', shake: 0, white: 0, hurt: 0, hitMark: 0, heard: [], rival: null, set: 'now', rules: SETS.now.name };
   // (the other player, when there is one: how to tell them things, the room's clock, and what they last said of themselves)
-  let net = null, clock = 0, boltN = 0, stateN = 0, bitUntil = 0, frostOwed = 0, frostSaid = 0, stateSaid = 0;
+  let net = null, clock = 0, resumeAt = 0, heardMs = 0, quiet = false, stillSaid = 0, boltN = 0, stateN = 0, bitUntil = 0, frostOwed = 0, frostSaid = 0, stateSaid = 0;
   // (a match against another player, counted for the room's scorekeeper (server/room.js): what you did to them
   // (`me`) and what they did to you (`took`), as this page saw it; and which match of this room it is. For each
   // spell, in SPELLS' order, three numbers: how many were thrown, how many landed, and what they took. A number is
@@ -372,7 +372,7 @@ export function createDuel({ world, air, fx, fire = null, scene, camera, walker,
     const stop = walls.cross(w.tip, end3), wl = stop?.wall, side = stop?.side ?? 1;
     if (stop) end3.copy(stop.point);
     low.set(o.feet.x, o.feet.y + Rl.body.low, o.feet.z); high.set(o.feet.x, o.feet.y + Rl.body.high, o.feet.z);
-    const on = !o.dead && game.phase === 'fight' && near(w.tip, end3, low, high) < Rl.body.r + S.r;
+    const on = !o.dead && game.phase === 'fight' && !game.paused && near(w.tip, end3, low, high) < Rl.body.r + S.r;
     if (on) end3.copy(c1);
     flare(w, w.tip, end3, on);
     if (wl && !on) batter(wl, end3, Rl.wall.spark, side);
@@ -439,7 +439,7 @@ export function createDuel({ world, air, fx, fire = null, scene, camera, walker,
     w.gather = -1; w.wait.blast = B.every; w.kick = 1.6;
   }
   function act(w, dt) {
-    const want = w.wants, B = Rl.blast, fight = game.phase === 'fight' && !w.dead, Fr = Rl.frost;
+    const want = w.wants, B = Rl.blast, fight = game.phase === 'fight' && !game.paused && !w.dead, Fr = Rl.frost;
     w.kick = Math.max(0, w.kick - dt * 5);
     if (!w.remote) decide(w, dt, want, B, fight, Fr);
     // What is seen of it, whoever decided it.
@@ -688,7 +688,7 @@ export function createDuel({ world, air, fx, fire = null, scene, camera, walker,
   const gust = (w) => (w.dashFar / Rl.dash.takes) * 3 * (w.dash / Rl.dash.takes) ** 2;
   function moveFoe(dt, go) {
     const w = foe, l = Math.hypot(go[0], go[1]) || 1, slow = paceOf(w);
-    const top = (game.phase === 'fight' && !w.dead ? 4.2 : 0) * slow, k = 1 - Math.exp(-dt * 11);
+    const top = (game.phase === 'fight' && !game.paused && !w.dead ? 4.2 : 0) * slow, k = 1 - Math.exp(-dt * 11);
     w.vel.x += (go[0] / l * top - w.vel.x) * k; w.vel.z += (go[1] / l * top - w.vel.z) * k;
     w.feet.x += w.vel.x * dt; w.feet.z += w.vel.z * dt;
     // (Zeus's Spear carries him up as it gathers, as it does you (main.js): he hangs there, and throws it down from
@@ -843,7 +843,7 @@ export function createDuel({ world, air, fx, fire = null, scene, camera, walker,
   function told(m) {
     if (!net || !m) return;
     // (how he is: the newest only, for these may come out of their order, or not at all)
-    if (m.k === 's') { if (net.last && m.r === net.last.r && m.n <= net.last.n) return; m.at = clock; if (m.gather < 0) net.blown = false; net.last = m; return; }
+    if (m.k === 's') { heardMs = performance.now(); if (quiet) { quiet = false; net.heard?.(); } if (net.last && m.r === net.last.r && m.n <= net.last.n) return; m.at = clock; if (m.gather < 0) net.blown = false; net.last = m; return; }
     const w = foe;
     // (said before this match was begun again: nothing now)
     if (game.phase === 'ready' && net.now() < net.fightAt - 150) return;
@@ -901,7 +901,7 @@ export function createDuel({ world, air, fx, fire = null, scene, camera, walker,
      *  room's clock in ms, fightAt: when by that clock the first round begins, rival: their name, done(at): told when a
      *  match is won, with when by that clock the next one's first round begins }. */
     online(link) {
-      net = { ...link, last: null, overAt: 0, blown: false };
+      net = { ...link, last: null, overAt: 0, blown: false }; game.paused = ''; resumeAt = 0; heardMs = 0; quiet = false;
       foe.remote = true; game.rival = link.rival ?? 'Rival';
       if (link.set) use(link.set);
       game.won.you = game.won.foe = 0; game.round = 1; game.phase = 'ready'; game.t = 0; boltN = 0; frostOwed = 0;
@@ -921,7 +921,7 @@ export function createDuel({ world, air, fx, fire = null, scene, camera, walker,
     /** The other player has gone: the other wizard is his own again. */
     offline() {
       if (!net) return;
-      net = null; foe.remote = false; game.rival = null;
+      net = null; foe.remote = false; game.rival = null; game.paused = ''; resumeAt = 0;
       game.won.you = game.won.foe = 0; game.round = 1; game.phase = 'ready'; game.t = 0; fresh();
       stand();
     },
@@ -945,7 +945,7 @@ export function createDuel({ world, air, fx, fire = null, scene, camera, walker,
     get follow() { return you.since > 0.7 ? 0 : lerp(6, 45, ramp(you.since, 0, 0.7)); },
     /** What the keys say, before it moves you: nothing while a round is not on, and less while a spell holds you. */
     shape(inp) {
-      const on = game.phase === 'fight' && !you.dead, slow = paceOf(you);
+      const on = game.phase === 'fight' && !game.paused && !you.dead, slow = paceOf(you);
       inp.sprint = false;
       if (!on) { inp.move.x = inp.move.y = 0; inp.jump = false; } else { inp.move.x *= slow; inp.move.y *= slow; if (slow < 1) inp.jump = false; }
       if (kit.still || you.bound) inp.dash = false;
@@ -963,13 +963,31 @@ export function createDuel({ world, air, fx, fire = null, scene, camera, walker,
     press(what, down = true) { if (what === 'dash') you.wants.dash = true; else if (what === 'take1') take('cleave'); else if (what === 'take2') take('con'); else if (what === 'cleave' || what === 'con') { if (down) { if (hand !== what) take(what); held.bolt = true; held.tap = true; } else held.bolt = false; } else if (what === 'ver' || what === 'bolt') { held.bolt = down; if (down) held.tap = true; } else held[what] = down; },
     /** What the left button draws instead of lightning: the Cleave or the Constellation, taken up by its key (null: neither). */
     get hand() { return hand; },
+    /** A connection dropped (`who`: 'you', your own; 'them', the rival's; 'both'): the fight stands still, as it is, until
+     *  `resume`. Neither can do a thing meanwhile, and nothing that is in the air moves. */
+    pause(who) { if (!net) return; if (!game.paused) game.heard.push(`paused ${who}`); game.paused = who; resumeAt = 0; },
+    /** Both are back: the fight goes on at `at` by the room's clock, the same on both pages; a round that was to begin
+     *  meanwhile begins a little after it, and the pause between rounds is had again. */
+    resume(at) {
+      if (!game.paused || !net) return;
+      resumeAt = at;
+      if (game.phase === 'ready') net.fightAt = Math.max(net.fightAt, at + 1400);
+      if (game.phase === 'over') net.overAt = Math.max(net.overAt, at - 1400);
+    },
+    get paused() { return game.paused; },
     update(dt) {
+      // (stood still: a connection is being got back. By the room's clock it goes on, on both pages at once)
+      if (game.paused && resumeAt && net && net.now() >= resumeAt) { game.paused = ''; resumeAt = 0; game.heard.push('resumed'); }
+      // (and nothing heard from him for a little while in a fight: his connection has stalled, which Patch is slower to
+      // find. It stands still at once; net.js decides when it goes on)
+      if (net && !game.paused && !quiet && game.phase === 'fight' && heardMs && performance.now() - heardMs > 1200) { quiet = true; net.quiet?.(); }
+      if (game.paused) dt = 0;
       lamps.length = 0; rings.length = 0; biting = false; clock += dt;
       for (const w of both) { const p = pour[w.who]; if (w.frost < 0) p.on = false; else if (!p.on) { p.on = true; p.hit = false; count(w, 'frost', THROWN); } }
       // the round (held at its beginning while the title is up: the two stand facing each other, and wait)
       game.t += dt;
       if (game.held) { game.phase = 'ready'; game.t = 0; }
-      if (net) {
+      if (net && game.paused) { /* (nothing begins or ends while it stands still) */ } else if (net) {
         // (two players: it begins and ends by the room's clock, the same on both pages)
         const now = net.now(), next = net.overAt + 2800;
         if (game.phase === 'ready' && now >= net.fightAt) { game.phase = 'fight'; game.t = 0; }
@@ -1161,7 +1179,8 @@ export function createDuel({ world, air, fx, fire = null, scene, camera, walker,
       if (net) {
         // (cold taken, a few times a second; and how this page's wizard is, as often as the way to them allows)
         if (frostOwed > 0 && clock - frostSaid > 0.15) { net.send({ k: 'h', a: frostOwed, kind: 'frost', q: 1, hp: you.hp, mine: 1, dead: 0, t: net.now() }); frostOwed = 0; frostSaid = clock; }
-        if (clock - stateSaid >= 1 / net.rate() - 0.004) { stateSaid = clock; say(); }
+        if (game.paused) { if (performance.now() - stillSaid >= 1000 / net.rate()) { stillSaid = performance.now(); say(); } }
+        else if (clock - stateSaid >= 1 / net.rate() - 0.004) { stateSaid = clock; say(); }
       }
       hud.update(dt, { you, foe, game, mind, biting: bit, struggle: game.phase === 'fight' ? kit.struggleOf(you) : null, chainsOn: game.phase === 'fight' && kit.chainsWould() });
       you.noDash = Math.max(0, you.noDash - dt); stamina.update(dt);
