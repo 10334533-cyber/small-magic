@@ -1,0 +1,20 @@
+// Which duel is played: the Arena (the old stones, and the spells the duel took from the sandbox) or Classic (the meadow
+// itself, and the duel's first spells: fire and lightning, the ward, the wall, the explosion and frost). It is chosen on
+// the title, and kept; the page is made for one, so changing it opens the page again (main.js). Each has its own rank and
+// its own quick matches (net.js, server/room.js), so a match is only ever between two who chose the same.
+const q = (() => { try { return new URLSearchParams(location.search); } catch { return new URLSearchParams(); } })();
+export const CLASSIC = q.has('classic');
+export const MODE = CLASSIC ? 'classic' : 'arena';
+/** The rating each is ranked by (stats.json). */
+export const RATING = CLASSIC ? 'classic-rating' : 'rating';
+export const RATINGS = { arena: 'rating', classic: 'classic-rating' };
+/** Where the choice is kept, from one visit to the next. */
+export const KEPT = 'small-magic.duel-mode';
+/** The page opened again for the other: the same address, with or without `classic`. */
+export function urlFor(mode, extra = {}) {
+  const u = new URL(location.href);
+  u.searchParams.delete('classic');
+  if (mode === 'classic') u.searchParams.set('classic', '');
+  for (const [k, v] of Object.entries(extra)) if (v == null) u.searchParams.delete(k); else u.searchParams.set(k, v);
+  return u.toString().replace(/\b(classic)=(?=&|$)/g, '$1');
+}

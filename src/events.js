@@ -10,11 +10,19 @@
 //   mode_chosen      { mode }                          a way in is chosen on the title (sandbox, boss, practise, friend, quick, hands)
 //   first_play       { seconds, mode }                 the tab's first way in chosen, so many seconds after its page began
 //   quick_match      { result, seconds }               a quick match's looking ends: found, or gave_up
-//   duel_ended       { result, seconds, top_spells, match }
+//   duel_ended       { result, seconds, top_spells, match, guest, arm, duel_mode }
 //                                                      a duel with another player ends, as this side saw it: won, lost or
 //                                                      left; top_spells: this side's three that took the most from the
 //                                                      other (the duel's: fire, spark, blast, frost); match: quick or
-//                                                      friend (the rival is always a player)
+//                                                      friend (the rival is always a player); guest: this side was
+//                                                      a guest, and arm, how guests are asked (guest.js); duel_mode:
+//                                                      arena or classic (mode.js)
+//   duel_mode_chosen { mode }                          the title's Mode line: arena or classic
+//   signin_prompt_shown  { where, arm, guest_matches, won }
+//                                                      a guest is asked to sign in (guest.js): where is after_win,
+//                                                      after_match or ranked_gate, and is what Patch is told
+//   signin_prompt_choice { where, arm, choice, guest_matches }   sign_in, or guest (Play as guest)
+//   signin_result    { where, arm, outcome, guest_matches }      signed_in, or declined
 //   quality_picked   { quality, quality_level, auto }  the measure of quality is chosen: by the player, or found by the game
 //                                                      (quality_level is quality again: PostHog reads `quality` as a number)
 //   boss_started     { boss, level, practice }         a boss fight begins (level: easy, normal or hard)

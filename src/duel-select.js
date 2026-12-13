@@ -6,10 +6,12 @@
 // reached, the ways into a duel (Quick match first and largest, then Play a friend and Practise), and its boards, laid
 // as a boss's are (boss-board.js): Ranked, this week's wins and all time's. Each way of fighting is ranked apart.
 // The arrows choose the card, Q and E the way into it, Tab the board; Enter (or a click) takes the way; Esc goes back.
-// The card chosen is kept on this device, and is the one chosen when the page is next shown.
+// The card chosen is kept on this device (src/mode.js, KEPT). A way taken on the other duel's card opens the page again
+// in it (main.js, takeWay), since the page is made for one.
 import { createBossBoard, BOARD_CSS } from './boss-board.js';
 import { BACK_BUTTON, BACK_CSS } from './back-button.js';
 import { RANKS } from './badges.js';
+import { MODE } from './mode.js';
 
 const n = (v) => Math.round(v ?? 0).toLocaleString('en');
 /** The ways of fighting a duel: `id`, its `name`, what is said under it (`kicker`), its card's picture, and where its
@@ -71,7 +73,8 @@ export function createDuelSelect({ root, play, back, online = () => true, hear =
   const el = document.createElement('div'); el.id = 'duels';
   el.innerHTML = `<style>${CSS}${BOARD_CSS.replaceAll('#bosses', '#duels')}${BACK_CSS}</style>${BACK_BUTTON}`;
   root.appendChild(el);
-  let shown = false, at = 0, me, stats = null, reading = null, mode = MODES.findIndex((m) => m.id === keptMode());
+  // (the card first chosen is the duel the page was opened in: src/mode.js)
+  let shown = false, at = 0, me, stats = null, reading = null, mode = Math.max(0, MODES.findIndex((m) => m.id === MODE));
   const M = () => MODES[mode];
   const mine = (when, m, total) => {
     const of = m ? ` · #${m.rank}${total ? ` of ${n(total)}` : ''}` : '';

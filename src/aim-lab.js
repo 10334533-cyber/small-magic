@@ -1,6 +1,7 @@
 // The aim playground: how far off your look the Constellation and Vermilion still find the rival (their aim help),
 // tried live. L in Practise opens it: a slider for each, in degrees, and each one's cone drawn round the crosshair.
-// What is set is kept on this device and is your own aim help wherever you play on it, until Reset.
+// What is set is kept on this device, until Reset, and is your aim help in Practise only: a room match always plays
+// the duel's own aim help, the same for both players.
 const KEPT = 'small-magic.aim';
 const DEG = Math.PI / 180;
 const SPELLS = [
@@ -25,26 +26,34 @@ const CSS = `
   #aim-cones circle { fill: none; stroke-width: 1.5; stroke-dasharray: 6 5; opacity: .85; }
 `;
 
-/** `rules`: the duel kit's KIT_RULES (its `con.lock` and `ver.lock`, radians). `camera`: the view, for the cones. */
-export function createAimLab({ rules, camera, dom }) {
+/** `rules`: the duel kit's KIT_RULES (its `con.lock` and `ver.lock`, radians). `camera`: the view, for the cones.
+ * `mind()`: Practise's rival's mind, calmed while the panel is up (he walks about and casts nothing) unless Fights is ticked. */
+export function createAimLab({ rules, camera, dom, mind = () => null }) {
   const made = Object.fromEntries(SPELLS.map(({ k }) => [k, rules[k].lock]));
-  const set = (k, deg) => { rules[k].lock = Math.max(0, Math.min(60, deg)) * DEG; };
+  // (`mine`: this device's own aim help, in radians; the rules carry it only while no room match is on)
+  const mine = { ...made };
+  let inRoom = false;
+  const put = () => { for (const { k } of SPELLS) rules[k].lock = inRoom ? made[k] : mine[k]; };
+  const set = (k, deg) => { mine[k] = Math.max(0, Math.min(60, deg)) * DEG; put(); };
   // (what this device keeps is its own aim help from the start, opened or not)
   try { const kept = JSON.parse(localStorage.getItem(KEPT) ?? 'null'); if (kept) for (const { k } of SPELLS) if (Number.isFinite(kept[k])) set(k, kept[k]); } catch { /* nothing kept */ }
-  const keep = () => { try { localStorage.setItem(KEPT, JSON.stringify(Object.fromEntries(SPELLS.map(({ k }) => [k, Math.round(rules[k].lock / DEG * 10) / 10])))); } catch { /* nowhere to keep it */ } };
+  const keep = () => { try { localStorage.setItem(KEPT, JSON.stringify(Object.fromEntries(SPELLS.map(({ k }) => [k, Math.round(mine[k] / DEG * 10) / 10])))); } catch { /* nowhere to keep it */ } };
 
-  let el = null, cones = null, shown = false;
-  const deg = (k) => Math.round(rules[k].lock / DEG);
+  let el = null, cones = null, shown = false, wasCalm = false;
+  const fights = () => el?.querySelector('[data-fights]')?.checked ?? false;
+  const calm = () => { const m = mind(); if (m) m.calm = shown && !fights() ? true : wasCalm; };
+  const deg = (k) => Math.round(mine[k] / DEG);
   function build() {
     el = document.createElement('div'); el.id = 'aim-lab'; el.hidden = true;
     el.innerHTML = `<style>${CSS}</style><h3>Aim help</h3>${SPELLS.map(({ k, name, c }) => `<div class="row" style="--c:${c}"><div class="top"><b>${name}</b><span data-v="${k}"></span></div><input type="range" min="0" max="40" step="1" data-k="${k}"><div class="was">Made ${Math.round(made[k] / DEG)}°</div></div>`).join('')}
-      <div class="foot"><label><input type="checkbox" data-cones checked> Cones</label><button type="button" data-reset>Reset</button></div><div class="hint">Click the game to aim · L closes</div>`;
+      <div class="foot"><label><input type="checkbox" data-cones checked> Cones</label><label><input type="checkbox" data-fights> Rival fights</label><button type="button" data-reset>Reset</button></div><div class="hint">Drag a slider, then click the game to try it. L frees the mouse again, or closes.</div>`;
     // (the panel's clicks and keys are its own: none of them casts, looks or takes the mouse)
     for (const t of ['mousedown', 'mouseup', 'click', 'pointerdown', 'wheel']) el.addEventListener(t, (e) => e.stopPropagation());
     el.addEventListener('keydown', (e) => { if (e.code !== 'KeyL') e.stopPropagation(); });
     el.addEventListener('input', (e) => { const k = e.target.dataset?.k; if (!k) return; set(k, Number(e.target.value)); keep(); draw(); });
-    el.querySelector('[data-reset]').addEventListener('click', () => { for (const { k } of SPELLS) rules[k].lock = made[k]; try { localStorage.removeItem(KEPT); } catch { /* */ } draw(); });
+    el.querySelector('[data-reset]').addEventListener('click', () => { for (const { k } of SPELLS) mine[k] = made[k]; put(); try { localStorage.removeItem(KEPT); } catch { /* */ } draw(); });
     el.querySelector('[data-cones]').addEventListener('change', (e) => { cones.hidden = !e.target.checked || !shown; });
+    el.querySelector('[data-fights]').addEventListener('change', calm);
     document.body.appendChild(el);
     cones = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); cones.id = 'aim-cones'; cones.hidden = true;
     cones.innerHTML = SPELLS.map(({ k, c }) => `<circle data-k="${k}" stroke="${c}"/>`).join('');
@@ -58,12 +67,22 @@ export function createAimLab({ rules, camera, dom }) {
     get shown() { return shown; },
     set shown(v) {
       if (!el) build();
+      if (Boolean(v) && !shown) wasCalm = mind()?.calm ?? false;
       shown = Boolean(v); el.hidden = !shown; cones.hidden = !shown || !el.querySelector('[data-cones]').checked; draw();
       // (open, the mouse is let go for the sliders, and a click on the game takes it up again to aim with the cones up; shut, it is taken up)
       if (shown) document.exitPointerLock?.(); else dom?.requestPointerLock?.()?.catch?.(() => {});
+      calm();
     },
-    /** Each frame while shown: each cone's ring round the middle of the view, as wide as it reaches on screen. */
-    update() {
+    /** L: while the panel is up and the mouse is taken to aim, it frees the mouse for the sliders; else it opens or closes. */
+    press() {
+      if (shown && document.pointerLockElement) { document.exitPointerLock?.(); return 'free'; }
+      this.shown = !shown; return shown ? 'open' : 'shut';
+    },
+    /** Each frame, whether a room match is on (`room`): then the duel's own aim help, else this device's. And while
+     * shown, each cone's ring round the middle of the view, as wide as it reaches on screen. */
+    update(room = false) {
+      if (Boolean(room) !== inRoom) { inRoom = Boolean(room); put(); }
+      if (inRoom && shown) { shown = false; el.hidden = cones.hidden = true; calm(); }
       if (!shown || cones.hidden) return;
       const w = innerWidth, h = innerHeight, half = Math.tan((camera.fov * DEG) / 2);
       cones.setAttribute('viewBox', `0 0 ${w} ${h}`);
@@ -71,6 +90,8 @@ export function createAimLab({ rules, camera, dom }) {
     },
     /** In degrees, for tools. */
     get: (k) => rules[k].lock / DEG,
+    /** This device's own setting, in degrees, room or not. */
+    mine: (k) => mine[k] / DEG,
     set: (k, d) => { set(k, d); keep(); draw(); },
   };
 }

@@ -33,6 +33,16 @@ export const SPELLS = [
   { k: 'cleave', art: '9', c: '#fff1c9', key: '1', pad: '◀' },
   { k: 'con', art: 'constellation', c: '#c9a8ff', key: '2', pad: '▲' },
 ];
+// Classic's: the duel's first spells (mode.js). The left button is fire, held to grow it, and lightning, tapped.
+export const CLASSIC_SPELLS = [
+  { k: 'spark', wait: 'bolt', art: 'lightning', c: '#9fc6ff', key: 'L', pad: 'r1', note: 'Tap', needs: 'spark' },
+  { k: 'bolt', art: '1', c: '#ff9a3c', key: 'L', pad: 'r1', note: 'Hold' },
+  { k: 'ward', art: 'ward', c: '#7fd8ff', key: 'R', pad: 'l2' },
+  { k: 'wall', art: 'wall', c: '#f0bd62', key: 'F', pad: 'west' },
+  { k: 'blast', art: '5', c: '#ff6a2a', key: 'Q', pad: 'north' },
+  { k: 'frost', art: '2', c: '#9fe6ff', key: 'E', pad: 'l1' },
+  { k: 'dash', art: 'dash', c: '#fff0c0', key: 'Shift', pad: 'r2' },
+];
 // The frame of a life is painted (public/ui/life-bar.webp, life-sockets.webp), and cut into parts so that it can be
 // put together for any number of spells; where things are in it (duel-frame.json) is in the painting's own pixels.
 // These turn those into parts of the frame's width and height.
@@ -597,7 +607,7 @@ export function createDuelHud({ rules, camera, spells: LIST = SPELLS, state = nu
       el.round.textContent = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII'][game.round - 1] ?? game.round;
       // (which rules are being tried, and what the left button does by them)
       if (el.rules.textContent !== game.rules) el.rules.textContent = game.rules;
-      const said = game.say !== undefined ? game.say : game.phase === 'ready' ? (game.round > 1 && game.won.you === (rules.rounds ?? 3) - 1 && game.won.foe === (rules.rounds ?? 3) - 1 ? 'Final round' : `Round ${game.round}`) : game.phase === 'over' ? (foe.dead ? 'Round won' : 'Round lost') : game.phase === 'done' ? (game.won.you > game.won.foe ? 'Victory' : 'Defeat') : '';
+      const said = game.paused ? (game.paused === 'them' ? 'Rival reconnecting' : 'Reconnecting') : game.say !== undefined ? game.say : game.phase === 'ready' ? (game.round > 1 && game.won.you === (rules.rounds ?? 3) - 1 && game.won.foe === (rules.rounds ?? 3) - 1 ? 'Final round' : `Round ${game.round}`) : game.phase === 'over' ? (foe.dead ? 'Round won' : 'Round lost') : game.phase === 'done' ? (game.won.you > game.won.foe ? 'Victory' : 'Defeat') : '';
       if (said) el.said.textContent = said;
       el.said.classList.toggle('on', Boolean(said));
       const end = game.phase === 'done' && game.say === undefined, won = game.won.you > game.won.foe;

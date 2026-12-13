@@ -90,6 +90,9 @@ export function createVermilion({ air, world, fx, ruin, scene, heard }) {
       // (going after them, it is loosed a little off the straight, its own way, and comes round) (pmar's)
       if (lock) { const side = V().crossVectors(v, UP); if (side.lengthSq() < 1e-6) side.set(1, 0, 0); side.normalize().applyAxisAngle(v, Math.random() * Math.PI * 2); if (side.y < 0) side.y = -side.y; v.addScaledVector(side, Math.tan(0.25 + 0.35 * Math.random())).normalize(); }
       const n = told ? told.n ?? 1 : CLIP - left;
+      // (the other player's come as their page loosed them, and after a lag a burst of them can be more than there are
+      // lights for: the oldest gives way)
+      if (shots.length >= MOST) shots.shift();
       shots.push({ p: from.clone(), v, went: 0, t: 0, lock, last, n });
       heard?.('vermilion', { what: 'shot', n, last, told: Boolean(told) });
       hooks.shot?.(from, tmp.copy(dir).normalize(), lock, last, n, Boolean(told));
@@ -133,7 +136,7 @@ export function createVermilion({ air, world, fx, ruin, scene, heard }) {
           if (on) { end = on.clone(); onThem = true; }
           s.p.copy(end ?? to); s.went += step;
         }
-        balls[k].set(s.p, 0.32 * (1 + 0.15 * Math.sin(U.uNow.value * 60)), 1);
+        balls[k]?.set(s.p, 0.32 * (1 + 0.15 * Math.sin(U.uNow.value * 60)), 1);
         const n = 120 * dt;
         for (let q = Math.floor(n) + (Math.random() < n % 1 ? 1 : 0); q > 0; q--) fx.spawn({ kind: 1, x: s.p.x - s.v.x * step * Math.random(), y: s.p.y - s.v.y * step * Math.random(), z: s.p.z - s.v.z * step * Math.random(), vx: rnd(3), vy: rnd(3), vz: rnd(3), life: 0.2 + 0.2 * Math.random(), size: [0.07, 0.02], colour: Math.random() < 0.5 ? [1, 0.2, 0.1] : [1, 0.7, 0.5], drag: 2 });
         if (end || s.went >= SHOT_RANGE) {

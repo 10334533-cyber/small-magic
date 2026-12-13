@@ -71,7 +71,11 @@ import { createEarth } from './earth.js';
 import { createBind } from './bind.js';
 import { createConstellation } from './constellation.js';
 import { createVermilion } from './vermilion.js';
-import { createNet } from './net.js';
+import { createNet, ROOM_KEPT } from './net.js';
+import { CLASSIC, MODE, KEPT as MODE_KEPT, urlFor } from './mode.js';
+/** A way into a duel to take once the page is open again in the other duel (takeWay). */
+const GO_KEPT = 'small-magic.duel-go';
+import { createGuest } from './guest.js';
 import { createMenu } from './menu.js';
 import { createBossSelect } from './boss-select.js';
 import { timeOf as bossTime } from './boss-board.js';
@@ -689,12 +693,19 @@ if ((titanFight || nightFight) && zenith && !versus) { zenith.frees = true; zeni
 // The duel: you and the other wizard, by the same rules.
 const duel = duelling && me && other ? createDuel({ world, air, fx, fire, scene, camera, walker, staff, me, other, sound, dom: capture ? null : renderer.domElement, view: () => third, skill: q.has('bot') ? Math.min(1, Math.max(0, Number(q.get('bot')))) : 0.2, calm: q.has('calm') || testing, asleep: q.has('asleep'), dev, set: q.get('rules') ?? 'duel' }) : null;
 // (the aim playground: L in Practise. What it sets is this device's own aim help, so it is made with the duel, shut)
-const aimLab = duel && !capture ? createAimLab({ rules: KIT_RULES, camera, dom: renderer.domElement }) : null;
+const aimLab = duel && !capture ? createAimLab({ rules: KIT_RULES, camera, dom: renderer.domElement, mind: () => (net?.playing ? null : duel.mind) }) : null;
 // (which spells you take into a duel, on which key: the profile's Spells tab, standings.js)
 const loadoutPick = duel && !capture ? createLoadoutPick({ set: (l) => { duel.loadout = l; duelHint(); } }) : null;
 // Another player to fight, where the game is played on Patch (net.js); what the page does about it is said further down.
 let onNet = null, onKept = null, afterDuel = null;
-const net = duel ? createNet({ duel, onChange: (s) => onNet?.(s), onKept: (m, room) => onKept?.(m, room) }) : null;
+// (whether this player is signed in to Patch: null until Patch says. A guest plays every duel, and is asked to sign in,
+// as guest.js tries it; a match's numbers say which way they were asked)
+let signedIn = null, onSignedIn = null;
+const guest = createGuest({ onSigned: () => { signedIn = true; onSignedIn?.(); } });
+Promise.resolve(window.patch?.getPlayer?.()).then((p) => { signedIn = window.patch ? Boolean(p) : null; }, () => { signedIn = false; });
+const net = duel ? createNet({ duel, onChange: (s) => onNet?.(s), onKept: (m, room) => onKept?.(m, room),
+  about: () => ({ guest: signedIn === false, arm: signedIn === false ? guest.arm : null, duel_mode: MODE }),
+  onEnded: () => { if (signedIn === false) guest.counted(); } }) : null;
 // Which spells are cast, for the game's numbers (spell-use.js: spells_used), in each mode but Hand casting (whose
 // hands_ended says it): seconds of play are counted while a game is begun, not paused, and in sight.
 const spellUse = createSpellUse({
@@ -723,6 +734,8 @@ const duelRows = () => { const l = duel?.loadout ?? MADE; return ORDER.map((i) =
 function duelHint() {
   if (!duel) return;
   document.getElementById('spells').hidden = true; const h = document.getElementById('hint'); if (!h) return;
+  // (Classic: its own spells, always the same)
+  if (CLASSIC) { h.innerHTML = `WASD move &middot; Space jumps, again in the air &middot; Shift dashes, upward with Space<br>Left button: tap for lightning, hold for fire &middot; Right button: ward &middot; Q: an explosion &middot; hold E: frost &middot; F: a wall${dev ? ' &middot; T calms or stills the rival' : ''} &middot; V changes the view &middot; P pauses &middot; H hides this`; return; }
   const l = duel.loadout, made = l.join() === MADE.join(), held = ORDER.map((i) => [l[i], SLOTS[i].row ?? SLOTS[i].key]);
   const taken = held.filter(([k]) => k === 'cleave' || k === 'con').map(([k, key]) => `${key} ${k === 'cleave' ? 'a Cleave' : 'a Constellation'}`), rest = held.filter(([k]) => SLOT_WORDS[k]).map(([k, key]) => SLOT_WORDS[k](key));
   if (made) h.innerHTML = `WASD move &middot; Space jumps, again in the air &middot; Shift dashes, upward with Space<br>Left button: Vermilion &middot; Right button: ward &middot; hold Q: leap with Zeus's Spear, let go to throw &middot; E: Chains, at the rival you look at<br>1 takes up a Cleave, 2 a Constellation: click to begin it and click to cast, or drag it${dev ? ' &middot; T calms or stills the rival' : ''} &middot; V changes the view &middot; P pauses &middot; H hides this${dev ? '<br>5 6 7 8 9 0 change the rules' : ''}`;
@@ -1273,7 +1286,7 @@ function tick(dt) {
   { const cp = cleave?.pace ?? 1; fx.update(dt * pace - time.went, cp > 0.02 ? (dt * pace) / cp - time.went : dt * pace - time.went); }
   time.after(dt * pace);
   duel?.update(dt * pace);
-  aimLab?.update();
+  aimLab?.update(net?.playing);
   afterDuel?.();
   sound?.update(dt, { blast, hole, twister, time, ruin, camera, fire, cast: duel ? duel.cast : spells?.cast, theirs: duel?.theirs, world, walker, gather, lodestar, zenith, nadir, gaze, titanSun: hisEnd > 1.8 ? null : titanFight?.voice ?? null, titanBody: titanSkin && (!bossHud || bossHud.boss > 0) ? titanSkin.voice : null });
   hymn?.drive(gather, sound ? sound.quiet : true, dt);
@@ -1713,8 +1726,6 @@ if (!capture) {
   /** A name someone chose, as text. */
   const plain = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
   /** Whether this player is signed in to Patch (null until Patch says): a guest plays every duel, and none moves a rating. */
-  let signedIn = null;
-  Promise.resolve(window.patch?.getPlayer?.()).then((p) => { signedIn = window.patch ? Boolean(p) : null; }, () => { signedIn = false; });
   const pages = {
     // (the bosses: a page of cards, that draws itself)
     bosses: () => ({ own: bossSelect }),
@@ -1740,10 +1751,18 @@ if (!capture) {
     // (a match against another player decided: another against the same rival, if both ask; or away. Laid over its end)
     ended: () => {
       const s = (net ?? versusNet)?.state ?? {};
-      // (a guest's matches move no rating, Patch's rule for every match with a guest in it: they are told how theirs would)
+      // (a guest keeps no rating: in a quick match the other player's still moves, Patch counting the guest as 1000)
       // (Play again puts this player back in the quick match queue, whoever the match was against)
-      const say = (s.gone ? '<p><b>Your rival left</b></p>' : '') + (signedIn === false ? '<p class="small">Sign in to play ranked</p>' : '');
-      return { title: '', text: say, esc: 'leave', lines: [{ do: 'playagain', text: 'Play again' }, { do: 'leave', text: 'Leave' }] };
+      const left = s.gone ? '<p><b>Your rival left</b></p>' : '';
+      if (signedIn !== false || !guest.asks) {
+        const say = left + (signedIn === false ? '<p class="small">Sign in to play ranked</p>' : '');
+        return { title: '', text: say, esc: 'leave', lines: [{ do: 'playagain', text: 'Play again' }, { do: 'leave', text: 'Leave' }] };
+      }
+      // (a guest asked first: after a win, that it can start their rank; past their third match in the gate, that another needs it)
+      const won = Boolean(duel && duel.game.won.you > duel.game.won.foe), where = guest.gated ? 'ranked_gate' : won ? 'after_win' : 'after_match';
+      guest.shown(where, { won });
+      const say = left + (guest.gated ? '<p><b>Sign in to keep playing</b></p>' : won ? '<p><b>Sign in to start your rank</b></p>' : '<p><b>Sign in to play ranked</b></p>');
+      return { title: '', text: say, esc: 'leave', lines: [{ do: 'signin', text: 'Sign in', where }, ...(guest.gated ? [] : [{ do: 'playagain', text: 'Play as guest', where }]), { do: 'leave', text: 'Leave' }] };
     },
     quick: () => ({ title: 'Quick match', text: '<p>Looking for a rival</p>', lines: [{ do: 'warmup', text: 'Practise while you wait' }, BACK] }),
     // (you and the boards, as Patch keeps them: a page that draws itself)
@@ -1753,8 +1772,10 @@ if (!capture) {
     controls: () => ({
       title: 'Controls',
       text: handsTold ? handsWays() : `<div class="keys">${(device === 'pad' ? (duel
-        ? [[G('ls'), 'Move'], [G('rs'), 'Aim'], [G('south'), 'Jump, and again in the air'], [G('r2'), `Dash; upward with ${G('south')} held`], [G('r1'), 'Vermilion, pressed or held'], ...ORDER.map((i) => [(duel?.loadout ?? MADE)[i], i]).map(([k, i]) => { const b = SLOTS[i].pad.length > 1 ? G(SLOTS[i].pad) : SLOTS[i].pad, PAD = { spear: [`${b} held`, "Zeus's Spear: you leap; let go to throw"], chains: [b, 'Chains, at the rival you look at'], cleave: [`${b}, then ${G('r1')}`, 'Cleave: the stick draws its line'], con: [`${b}, then ${G('r1')}`, 'Constellation: the stick writes its circles'], ward: [b, 'Ward'], singularity: [`${b} held`, 'Singularity: it pulls him in; let go to burst it'], blue: [`${b} held`, 'Blue: lead the star; let go to burst it'], gaze: [`${b} held`, 'Gaze: eyes open where you look'], shield: [`${b} held`, 'Great Shield: let go to throw it back'], earth: [`${b} held`, 'Earth: look over the ground, let go for dragons'] }; return PAD[k]; }), [G('r3'), 'Change the view'], [G('start'), 'Pause']]
+        ? CLASSIC ? [[G('ls'), 'Move'], [G('rs'), 'Aim'], [G('south'), 'Jump, and again in the air'], [G('r2'), `Dash; upward with ${G('south')} held`], [G('r1'), 'Lightning, tapped; fire, held'], [G('l2'), 'Ward'], [G('north'), 'Explosion'], [`${G('l1')} held`, 'Frost'], ['◀ or ▲', 'Wall'], [G('r3'), 'Change the view'], [G('start'), 'Pause']]
+        : [[G('ls'), 'Move'], [G('rs'), 'Aim'], [G('south'), 'Jump, and again in the air'], [G('r2'), `Dash; upward with ${G('south')} held`], [G('r1'), 'Vermilion, pressed or held'], ...ORDER.map((i) => [(duel?.loadout ?? MADE)[i], i]).map(([k, i]) => { const b = SLOTS[i].pad.length > 1 ? G(SLOTS[i].pad) : SLOTS[i].pad, PAD = { spear: [`${b} held`, "Zeus's Spear: you leap; let go to throw"], chains: [b, 'Chains, at the rival you look at'], cleave: [`${b}, then ${G('r1')}`, 'Cleave: the stick draws its line'], con: [`${b}, then ${G('r1')}`, 'Constellation: the stick writes its circles'], ward: [b, 'Ward'], singularity: [`${b} held`, 'Singularity: it pulls him in; let go to burst it'], blue: [`${b} held`, 'Blue: lead the star; let go to burst it'], gaze: [`${b} held`, 'Gaze: eyes open where you look'], shield: [`${b} held`, 'Great Shield: let go to throw it back'], earth: [`${b} held`, 'Earth: look over the ground, let go for dragons'] }; return PAD[k]; }), [G('r3'), 'Change the view'], [G('start'), 'Pause']]
         : [[G('ls'), 'Move'], [G('rs'), 'Look'], [G('l3'), 'Sprint; in the air, drop'], [G('south'), titan ? 'Jump; in the air, dash up' : 'Jump'], [G('east'), titan ? 'Dash' : `Dash; upward with ${G('south')} held`], [G('r2'), 'Cast; hold for more'], ...(COLOSSUS ? [[`${G('r2')}, with the eleventh spell`, 'The Colossus: hold, then let go']] : []), [`${G('l1')} ${G('r1')}`, 'Change spell'], [G('book'), `The book of spells: ${G('ls')} or ${G('dpad')} steps through it, ${G('south')} takes a spell up, ${G('west')} puts it on a key, ${G('east')} shuts it`], ...(titan ? [] : [[`A spell with no key, taken up`, `The wheel of keys asks which key: push ${G('rs')} toward one and press ${G('south')}; ${G('east')} leaves it`]]), [`${G('l2')} or ${G('r2')} held, in the book`, `The wheel of keys: on a spell, push ${G('rs')} toward a key and let go to tie it there`], [`${G('r2')}, then ${G('r2')} held and ${G('rs')}`, 'Cleave: time stops; draw the line, let go to cut'], [G('l2'), 'Cleave: never mind'], ...(gather && hasSpell('gather') ? [[`${G('r2')} held, facing the sun`, 'Gather: let go to drop it']] : []), ...(zenith && hasSpell('zenith') ? [[titan ? `${G('r2')} held, with Zenith` : `${G('r2')} held, the eleventh spell`, 'Zenith: look where, let go to throw']] : []), ...(titan && !dev ? [] : [[`${G('north')}, held`, 'Reset the meadow']]), [G('r3'), 'Change the view'], [G('start'), 'Pause']])
+        : duel && CLASSIC ? [['W A S D', 'Move'], ['Space', 'Jump, and again in the air'], ['Shift', 'Dash; upward with Space'], ['Left button', 'Lightning, tapped; fire, held'], ['Right button', 'Ward'], ['Q or the wheel', 'Explosion'], ['E, held', 'Frost'], ['F', 'Wall'], ['V', 'Change the view'], ['P or Esc', 'Pause'], ['M', 'Sound on or off']]
         : duel ? [['W A S D', 'Move'], ['Space', 'Jump, and again in the air'], ['Shift', 'Dash; upward with Space'], ['Left button', 'Vermilion, pressed or held'], ...duelRows(), ['Its key again', 'Put a Cleave or Constellation away'], ['Profile, Spells', 'Choose your spells'], ['V', 'Change the view'], ['P or Esc', 'Pause'], ['M', 'Sound on or off']]
         : [['W A S D', 'Move'], ['Shift', titan ? 'Dash. Held on, sprint' : 'Dash; upward with Space. Held on, sprint'], ['Space', titan ? 'Jump; in the air, dash up' : 'Jump'], ['Q', 'Drop, in the air'], ['Left button', 'Cast; hold for more'], [`${keysSaid()}, or the wheel`, 'Change spell'], ["Zeus's Spear: hold, and let go", 'A spear of lightning grows over you; let go to throw it where you look. It plants, and the sky comes down it. Longer is worse'], ['The Gaze: hold, and let go', 'Its mark lies where you point; press and hold, and the eyes open there; let go, and they shut; a quick press is one blow'], ['Tab', 'The book of spells: a click takes a spell up; Tab again shuts it'], ...(titan ? [] : [['A spell with no key, taken up', 'The wheel of keys asks which key: click one']]), ['Right button held, in the book', 'The wheel of keys: on a spell, flick to a key and let go to tie it there'], [`${keysSaid()}, in the book`, 'Tie the spell pointed at to that key at once'], ['The wheel, in the book', 'Turn the page'], ...(COLOSSUS ? [['The eleventh: hold, then let go', 'The Colossus: a giant strikes where the circle is']] : []), [`${keyOf('cleave')}: click, then drag`, 'Cleave: time stops; draw the line, let go to cut'], ['Right button', 'Cleave: never mind'], ...(gather && hasSpell('gather') ? [[`${keyOf('gather')}: hold, facing the sun`, 'Gather: let go to drop it']] : []), ...(zenith && hasSpell('zenith') ? [[`${keyOf('zenith')}: hold`, 'Zenith: look where, let go to throw']] : []), ...(titan && !dev ? [] : [['R', 'Reset the meadow']]), ['V', 'Change the view'], ['P or Esc', 'Pause'], ['M', 'Sound on or off'], ['H', 'Hide the line of controls']]).map(([a, b]) => key(a, b)).join('')}</div>`,
       lines: [BACK],
@@ -1816,11 +1837,21 @@ if (!capture) {
   const menu = !testing ? createMenu({
     root: lobby, name: '<span class="logo" role="img" aria-label="Small Magic"></span>', under: duel ? 'a duel of wizards' : 'a meadow, and eleven spells', pages,
     hear: (what, l) => { if (l?.do !== 'menus') sound?.cue('menu', { set: SET.menu, what: what === 'choose' && ['practise', 'friend', 'quick', 'sandbox', 'afriend', 'aquick', 'apractise'].includes(l?.do) ? 'start' : what }); },
-    act: (l) => {
+    act: function choose(l) {
       const act = l.do;
       if (act === 'resume') { dom.requestPointerLock?.()?.catch?.(() => {}); if (net?.playing) shut(); else setPaused(false); return; }
       if (act === 'again') { dom.requestPointerLock?.()?.catch?.(() => {}); setPaused(false); if (fell.going < 0) fell.going = 0; return; }
       if (act === 'leave') return leave();
+      // (a guest asked to sign in: Patch asks them; signed in, the page is drawn again as theirs)
+      if (act === 'signin') { guest.ask(l.where ?? 'after_match').then(() => menu.draw()); return; }
+      // (a guest in the gate, past their third match: another needs them signed in first; practice never does)
+      if (signedIn === false && guest.gated && ['friend', 'quick', 'playagain', 'requeue'].includes(act)) {
+        guest.shown('ranked_gate', { won: false });
+        guest.ask('ranked_gate').then((p) => { if (p) choose(l); else menu.draw(); });
+        return;
+      }
+      if (act === 'playagain' && l.where && signedIn === false) guest.passed(l.where);
+      // (the other duel: kept for next time, and the page opened again in it, for the place is made for one)
       if (['practise', 'friend', 'quick', 'sandbox'].includes(act)) modeChosen(act);
       if (act === 'practise') start(device === 'pad');
       // (another player is fought in the duel: the new fight in the meadow is not finished, and is not opened from here)
@@ -1860,12 +1891,21 @@ if (!capture) {
       else if (pages[act]) page(act);
     },
   }) : null;
+  onSignedIn = () => menu?.draw();
   lab.menu = menu;
   // (the bosses' page: it lies in the menu, and is one of its pages)
   if (menu) bossSelect = createBossSelect({ root: lobby, bosses: BOSSES, levels: [['easy', 'Easy'], ['normal', 'Normal'], ['hard', 'Hard']], level, board: true, kept: (l, id = 'sun') => { try { return Number(localStorage.getItem((id === NIGHT_BOSS.id ? NIGHT_BOSS.kept : WON.kept) + (l === 'hard' ? '' : `.${l}`)) ?? NaN); } catch { return NaN; } }, fight: (b, l = level) => { try { localStorage.setItem(LEVEL_KEPT, l); } catch { /* nowhere to keep it */ } modeChosen('boss'); location.search = `?sandbox&boss${b.id === NIGHT_BOSS.id ? '=night' : ''}&level=${l}`; }, back: () => page('main'), hear: (what) => sound?.cue('menu', { set: SET.menu, what: what === 'choose' ? 'start' : what === 'no' ? 'back' : what }) });
   lab.bossSelect = bossSelect;
   // (the duels' page: it lies in the menu too, and takes its ways into a duel as the menu's own lines would)
-  if (menu) duelSelect = createDuelSelect({ root: lobby, online: () => online, play: (way) => menu.run({ do: way }), back: () => page('main'), hear: (what) => sound?.cue('menu', { set: SET.menu, what }) });
+  // (a way into a duel taken on the Duels page, in the duel chosen there: the page is made for one (src/mode.js), so for
+  // the other it is opened again in it, and the way taken once it is ready)
+  const takeWay = (way, mode = MODE) => {
+    if (mode === MODE) return menu.run({ do: way });
+    try { localStorage.setItem(MODE_KEPT, mode); sessionStorage.setItem(GO_KEPT, way); } catch { /* not kept: it opens, and waits */ }
+    track('duel_mode_chosen', { mode });
+    location.href = urlFor(mode);
+  };
+  if (menu) duelSelect = createDuelSelect({ root: lobby, online: () => online, play: (way, mode) => takeWay(way, mode), back: () => page('main'), hear: (what) => sound?.cue('menu', { set: SET.menu, what }) });
   lab.duelSelect = duelSelect;
   // (an empty board's way onto it: a quick match in the duel, or the boss at the level shown)
   const goFrom = (what, l) => {
@@ -1968,7 +2008,7 @@ if (!capture) {
     if (e.code === 'KeyV' && me) third = !third;
     // (K, in Practise: the Chains drill, he casts the Chains at you again and again, for trying a struggle out of them)
     // (L, in Practise: the aim playground, how far off your look the Constellation and Vermilion still find him)
-    if (e.code === 'KeyL' && aimLab && !net?.playing && !e.repeat) { aimLab.shown = !aimLab.shown; seekSay(aimLab.shown ? 'Aim help · L to close' : null); }
+    if (e.code === 'KeyL' && aimLab && !net?.playing && !e.repeat) { const was = aimLab.press(); seekSay(was === 'shut' ? null : 'Aim help · L to close'); }
     if (e.code === 'KeyK' && duel && !net?.playing && !e.repeat) { duel.mind.drill = !duel.mind.drill; duel.mind.drillT = 1; seekSay(duel.mind.drill ? 'Chains drill · K to stop' : null); }
     if (e.code === 'KeyR' && !e.repeat && spells && begun && !paused) askReset();
     // (the book of spells up: a number key ties the spell pointed at to that key, or the one its wheel of keys is round)
@@ -2041,7 +2081,15 @@ if (!capture) {
     }, 250);
   }
   // (opened from a friend's link: straight into their room)
-  net?.launched().then((code) => { if (code) net.join(code); });
+  // (or come back to a friend's room after the page was opened again in its mode: net.js)
+  let kept = null;
+  try { kept = sessionStorage.getItem(ROOM_KEPT); sessionStorage.removeItem(ROOM_KEPT); } catch { /* not kept */ }
+  let go = null;
+  try { go = sessionStorage.getItem(GO_KEPT); sessionStorage.removeItem(GO_KEPT); } catch { /* not kept */ }
+  if (kept && net) net.join(kept);
+  // (opened again in the duel chosen on the Duels page: the way taken there)
+  else if (go && menu && ['quick', 'friend', 'practise'].includes(go)) menu.run({ do: go });
+  else net?.launched().then((code) => { if (code) net.join(code); });
 }
 lab.reset = resetMeadow; lab.askReset = askReset; lab.fightAgain = fightAgain;
 lab.ready = true;

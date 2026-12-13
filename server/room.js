@@ -7,27 +7,35 @@
 // Kept for each player (stats.json): wins, matches, kills (rounds won), hits, damage, reflects (fire sent back), and
 // for each spell how many were thrown, how many landed and what they took. And the rating: Patch moves it from 1000 by
 // who won each match recorded here (`keep: "rating"`), a forfeit too, so it is never written. A player who is not signed in to Patch
-// has no stats (Patch leaves a guest out of a record): the other player's are kept all the same.
+// has no stats (Patch leaves a guest out of a record): the other player's are kept all the same, and in a quick match
+// Patch counts the guest as a rival rated 1000, so beating one moves the winner's rating (not in a friend's room).
+//
+// Two duels are played (src/mode.js): the Arena and Classic. Each match says which, and moves only that one's rating
+// (`rating` or `classic-rating`), and its own wins boards (`wins`, `wins-week` or `classic-wins`, `classic-wins-week`);
+// the rest of what is kept is the same for both.
 
 /** The spells, in the order a page counts them (duel.js, SPELLS): three numbers each, thrown, landed, damage. */
-const SPELLS = ['fire', 'spark', 'blast', 'frost', 'spear', 'gaze', 'cleave', 'constellation', 'vermilion'], PARTS = ['thrown', 'hits', 'damage'];
+const SPELLS = ['fire', 'spark', 'blast', 'frost', 'spear', 'gaze', 'cleave', 'constellation', 'vermilion', 'chains'], PARTS = ['thrown', 'hits', 'damage'];
 /** The most a match can honestly hold: rounds to win it, a wizard's life, and so the most of any one number. */
 const ROUNDS = 2, LIFE = 200, MOST_ROUNDS = ROUNDS * 2 - 1, MOST = [2000, 400, LIFE * MOST_ROUNDS * 2];
+/** Which rating each duel moves (stats.json). */
+const RATING = { arena: 'rating', classic: 'classic-rating' };
 const whole = (v, most) => Math.min(most, Math.max(0, Math.round(Number(v) || 0)));
 const counts = (list) => Array.from({ length: SPELLS.length * 3 }, (_, i) => whole(list?.[i], MOST[i % 3]));
 /** What a page said, kept to what could be so. */
 const read = (m) => ({
-  id: whole(m.id, 1e6), n: whole(m.n, MOST_ROUNDS), done: m.done ? 1 : 0, set: typeof m.set === 'string' ? m.set.slice(0, 24) : '',
+  mode: m.mode === 'classic' ? 'classic' : 'arena', id: whole(m.id, 1e6), n: whole(m.n, MOST_ROUNDS), done: m.done ? 1 : 0, set: typeof m.set === 'string' ? m.set.slice(0, 24) : '',
   won: [whole(m.won?.[0], ROUNDS), whole(m.won?.[1], ROUNDS)], me: counts(m.me), took: counts(m.took), rf: [whole(m.rf?.[0], 200), whole(m.rf?.[1], 200)],
 });
 /** Whether two pages tell the same story of the match so far: the same match, and each one's rounds the other's lost. */
-const agree = (a, b) => a.id === b.id && a.won[0] === b.won[1] && a.won[1] === b.won[0];
+const agree = (a, b) => a.mode === b.mode && a.id === b.id && a.won[0] === b.won[1] && a.won[1] === b.won[0];
 /** What a player did, by what they say and what the other says was done to them: the lesser, so neither can add to it alone. */
 const did = (mine, theirs) => ({ n: mine.me.map((v, i) => Math.min(v, theirs.took[i])), reflects: Math.min(mine.rf[0], theirs.rf[1]) });
 
 async function keep(room, a, b, ra, rb, forfeit = false) {
   // (a: the winner, b: the loser; `forfeit`: the loser left before it was decided)
-  const stats = { wins: { [a.id]: 1 }, 'wins-week': { [a.id]: 1 }, matches: {}, kills: {}, hits: {}, damage: {}, reflects: {} };
+  const W = ra.mode === 'classic' ? 'classic-' : '';
+  const stats = { [`${W}wins`]: { [a.id]: 1 }, [`${W}wins-week`]: { [a.id]: 1 }, matches: {}, kills: {}, hits: {}, damage: {}, reflects: {} };
   for (const s of SPELLS) for (const p of PARTS) stats[`${s}-${p}`] = {};
   const players = [[a, ra, rb, 1], [b, rb, ra, 2]].map(([p, mine, theirs, place]) => {
     const d = did(mine, theirs), sum = (part) => SPELLS.reduce((t, _, i) => t + d.n[i * 3 + part], 0);
@@ -36,10 +44,11 @@ async function keep(room, a, b, ra, rb, forfeit = false) {
     return { id: p.id, place, data: { rounds: mine.won[0], spells: d.n, reflects: d.reflects } };
   });
   try {
-    const result = await room.record({ stats, match: { players, data: { set: ra.set, rounds: [ra.won[0], rb.won[0]], forfeit: forfeit ? 1 : 0 } } });
-    console.log('recorded', result?.match, `${a.name} ${ra.won[0]}-${rb.won[0]} ${b.name}`, forfeit ? 'forfeit' : '');
+    const key = RATING[ra.mode];
+    const result = await room.record({ stats, match: { players, rated: [key], data: { mode: ra.mode, set: ra.set, rounds: [ra.won[0], rb.won[0]], forfeit: forfeit ? 1 : 0 } } });
+    console.log('recorded', result?.match, `${a.name} ${ra.won[0]}-${rb.won[0]} ${b.name}`, ra.mode, forfeit ? 'forfeit' : '');
     // (each player's rating as Patch moved it, and by how much: theirs to see under who won)
-    const rated = Object.fromEntries((result?.stats ?? []).filter((s) => s.key === 'rating').map((s) => [s.player, [s.value, s.change ?? 0]]));
+    const rated = Object.fromEntries((result?.stats ?? []).filter((s) => s.key === key).map((s) => [s.player, [s.value, s.change ?? 0]]));
     room.send({ k: 'rec', winner: a.id, rounds: [ra.won[0], rb.won[0]], forfeit: forfeit ? 1 : 0, rated });
   } catch (e) { console.log('not recorded', e?.code ?? '', e?.message ?? String(e)); }
 }

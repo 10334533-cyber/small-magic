@@ -207,7 +207,15 @@ export function createSound({ offline = 0 } = {}) {
   let gathering = null;
   const shaper = (hard) => { const w = ctx.createWaveShaper(); w.curve = Float32Array.from({ length: 1025 }, (_, i) => Math.tanh(((i - 512) / 512) * hard)); return w; };
   /** A level that rises and falls with no edge to it: nothing at `at`, `peak` part-way, nothing again `lasts` later. */
-  const swell = (param, at, lasts, peak, lean = 1) => param.setValueCurveAtTime(Float32Array.from({ length: 48 }, (_, i) => peak * Math.sin(Math.PI * (i / 47) ** lean) ** 2), at, lasts);
+  // (the card's clock runs on its own thread, and can tick between `at` being read and the gain being made: the gain
+  // then already holds its level a moment after `at`, the curve would overlap it, and the card refuses. Its own level is
+  // let go and the curve begins now; and if the card still refuses, the sound is not heard, and the game goes on)
+  const swell = (param, at, lasts, peak, lean = 1) => {
+    const curve = Float32Array.from({ length: 48 }, (_, i) => peak * Math.sin(Math.PI * (i / 47) ** lean) ** 2);
+    try { param.setValueCurveAtTime(curve, at, lasts); } catch {
+      try { param.cancelScheduledValues(0); param.value = 0; param.setValueCurveAtTime(curve, Math.max(at, ctx.currentTime + 0.01), lasts); } catch { try { param.cancelScheduledValues(0); param.value = 0; } catch {} }
+    }
+  };
   /** A circle written: a swish of air drawn round in a ring, with a thin high note sliding up inside it and glints after. Nothing is struck. Each is bigger than the last. */
   function seal(i, at, scale = 1, plain = false) {
     const f = NOTES[i], k = 1 + 0.12 * i, lasts = 0.6 + 0.05 * i, big = (0.28 + 0.13 * i) * scale, side = i % 2 ? 1 : -1, bus = G(big), pan = P(0);
