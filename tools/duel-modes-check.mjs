@@ -52,6 +52,17 @@ try {
     }
     return got;
   });
+  // (the left button held: fire, growing past a tap's lightning, and thrown when let go; even with a loadout without the Ward)
+  const fire = await C.p.evaluate(async () => {
+    const D = window.lab.duel, step = () => new Promise((r) => setTimeout(r, 100));
+    for (let i = 0; i < 40 && (D.you.gather >= 0 || D.you.frost >= 0 || D.you.hold >= 0); i++) await step();
+    D.you.wait.bolt = 0; let most = 0;
+    window.lab.duel.press('bolt', true);
+    for (let i = 0; i < 14; i++) { await step(); most = Math.max(most, D.you.hold); }
+    window.lab.duel.press('bolt', false); await step(); await step();
+    return { most: +most.toFixed(2), free: D.rules?.fire?.free ?? null, thrown: D.you.hold < 0 && D.you.wait.bolt > 0 };
+  });
+  check('held, fire grows past a tap and is thrown', fire.most > 0.6 && fire.thrown, JSON.stringify(fire));
   check('E frost, Q an explosion, F a wall', mine.frost && mine.blast && mine.wall, JSON.stringify(mine));
   check('the meadow, not the old stones', await C.p.evaluate(() => !window.lab.ruin), '');
   await C.p.screenshot({ path: resolve(out, 'classic-practise.png') });

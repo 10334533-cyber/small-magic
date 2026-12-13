@@ -497,7 +497,7 @@ export function createDuel({ world, air, fx, fire = null, scene, camera, walker,
     if (w.dashes < Rl.dash.charges && w.wait.dash <= 0) { w.dashes++; if (w.dashes < Rl.dash.charges) w.wait.dash = Rl.dash.every; }
     // the ward: up while it is asked for, for so long at most
     if (w.ward >= 0) { w.ward += dt; if (!want.ward || w.ward > Rl.ward.lasts || !fight) { w.ward = -1; w.wait.ward = Rl.ward.every; } }
-    else if (fight && want.ward && has(w, 'ward') && w.wait.ward <= 0 && w.gather < 0 && !w.casting && !w.bound) { w.ward = 0; if (w === you) used?.('ward'); }
+    else if (fight && want.ward && (CLASSIC || has(w, 'ward')) && w.wait.ward <= 0 && w.gather < 0 && !w.casting && !w.bound) { w.ward = 0; if (w === you) used?.('ward'); }
     // the wall: asked for once, it is raised at once (not with a spell in hand)
     if (fight && want.wall && w.wait.wall <= 0 && w.ward < 0 && w.gather < 0 && w.frost < 0 && w.hold < 0 && w.dash <= 0 && !w.casting) raiseWall(w, want.on);
     // the explosion: asked for once, it gathers by itself where it was meant, and goes off (a dash gives it up)
@@ -515,8 +515,8 @@ export function createDuel({ world, air, fx, fire = null, scene, camera, walker,
       if (!fight || w.ward >= 0 || w.gather >= 0 && !B.free) w.hold = -1;
       else if (want.bolt) {
         w.hold += dt;
-        // (held past a tap: Zeus's Spear, if it is ready; if not, let go it is still lightning)
-        if (w.hold >= Rl.fire.free) { if (kit.spearReady(w)) { w.hold = -1; w.boltSpear = true; } else w.hold = Rl.fire.free - 0.001; }
+        // (held past a tap: Zeus's Spear, if it is ready; if not, let go it is still lightning. Classic: fire, growing)
+        if (w.hold >= Rl.fire.free && !CLASSIC) { if (kit.spearReady(w)) { w.hold = -1; w.boltSpear = true; } else w.hold = Rl.fire.free - 0.001; }
       }
       // (let go at once, where there is lightning: that; let go later: fire, as big as it has grown)
       else if (Rl.spark.on && w.hold < Rl.fire.free) strike(w);
@@ -579,7 +579,8 @@ export function createDuel({ world, air, fx, fire = null, scene, camera, walker,
     if (l.join() === w.loadout.join()) return;
     w.loadout = l; kit.ensure(w, l);
     if (w === you && hand && !has(you, hand)) { hand = null; drawing = latched = false; }
-    for (const k of POOLED) if (!has(w, k)) w.wants[k] = false;
+    // (Classic: its spells are its own, whatever the loadout)
+    if (!CLASSIC) for (const k of POOLED) if (!has(w, k)) w.wants[k] = false;
     game.heard.push(`${w.who} loadout ${l.join(' ')}`);
   }
 

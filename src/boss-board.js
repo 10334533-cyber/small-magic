@@ -94,7 +94,8 @@ export function createBossBoard({ boss = () => ({ id: 'sun' }), level = () => nu
     if (b === undefined) read(at);
     if (!mineSaid && all === undefined) read(keyOf(l, 'all'));
     if (!b) { list.innerHTML = '<div class="quiet">Reading</div>'; return; }
-    if (b.failed) { list.innerHTML = '<div class="quiet">The board could not be read.</div>'; return; }
+    // (not read: nothing shown, as an empty board, rather than an error)
+    if (b.failed) { list.innerHTML = ''; return; }
     if (!b.entries.length) { list.innerHTML = `<div class="quiet">${none ? none(when) : when === 'day' ? 'Nobody has beaten him today. Be the first.' : 'Nobody is on it yet. Be the first.'}</div>`; return; }
     const myId = b.me?.player?.id ?? me?.id ?? null, inTop = b.entries.some((e) => e.player?.id === myId);
     list.innerHTML = `<ol>${b.entries.map((e, i) => row(e, i, e.player?.id === myId)).join('')}${b.me && !inTop ? `<li class="gap" style="--i:10">&middot; &middot; &middot;</li>${row(b.me, 11, true)}` : ''}</ol>${me ? '' : '<button class="sign">Sign in to be on the board</button>'}`;
