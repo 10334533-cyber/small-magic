@@ -283,7 +283,7 @@ export function createStandings({ root, boss, levels, level, back, go = () => {}
     const hue = [...name].reduce((a, c) => (a * 31 + c.charCodeAt(0)) % 360, 7);
     const pic = me.picture ? `<img src="${esc(me.picture)}" alt="">` : esc(name.trim()[0]?.toUpperCase() ?? '?');
     // (the Arena's rating, and Classic's under it once there is one)
-    const classic = v['rating-classic'];
+    const classic = v['classic-rating'];
     const rating = !duels ? '' : (v.rating != null ? `<div class="rating"><b data-count="${v.rating}">${n(v.rating)}</b>Arena${rank ? ` &middot; #${rank}` : ''}</div>` : '<div class="rating none">Unranked</div>') + (classic != null ? `<div class="rating"><b data-count="${classic}">${n(classic)}</b>Classic</div>` : '');
     const bestsOf = (f) => levels.map(([l, lname]) => {
       const b = data.mine?.bests?.[`${f}${l}`], t = v[`boss-${f}${l}`] ?? b?.value;

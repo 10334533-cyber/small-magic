@@ -10,14 +10,15 @@
 // has no stats (Patch leaves a guest out of a record): the other player's are kept all the same.
 //
 // Two duels are played (src/mode.js): the Arena and Classic. Each match says which, and moves only that one's rating
-// (`rating` or `rating-classic`); the rest of what is kept is the same for both.
+// (`rating` or `classic-rating`), and its own wins boards (`wins`, `wins-week` or `classic-wins`, `classic-wins-week`);
+// the rest of what is kept is the same for both.
 
 /** The spells, in the order a page counts them (duel.js, SPELLS): three numbers each, thrown, landed, damage. */
 const SPELLS = ['fire', 'spark', 'blast', 'frost', 'spear', 'gaze', 'cleave', 'constellation', 'vermilion', 'chains'], PARTS = ['thrown', 'hits', 'damage'];
 /** The most a match can honestly hold: rounds to win it, a wizard's life, and so the most of any one number. */
 const ROUNDS = 2, LIFE = 200, MOST_ROUNDS = ROUNDS * 2 - 1, MOST = [2000, 400, LIFE * MOST_ROUNDS * 2];
 /** Which rating each duel moves (stats.json). */
-const RATING = { arena: 'rating', classic: 'rating-classic' };
+const RATING = { arena: 'rating', classic: 'classic-rating' };
 const whole = (v, most) => Math.min(most, Math.max(0, Math.round(Number(v) || 0)));
 const counts = (list) => Array.from({ length: SPELLS.length * 3 }, (_, i) => whole(list?.[i], MOST[i % 3]));
 /** What a page said, kept to what could be so. */
@@ -32,7 +33,8 @@ const did = (mine, theirs) => ({ n: mine.me.map((v, i) => Math.min(v, theirs.too
 
 async function keep(room, a, b, ra, rb, forfeit = false) {
   // (a: the winner, b: the loser; `forfeit`: the loser left before it was decided)
-  const stats = { wins: { [a.id]: 1 }, 'wins-week': { [a.id]: 1 }, matches: {}, kills: {}, hits: {}, damage: {}, reflects: {} };
+  const W = ra.mode === 'classic' ? 'classic-' : '';
+  const stats = { [`${W}wins`]: { [a.id]: 1 }, [`${W}wins-week`]: { [a.id]: 1 }, matches: {}, kills: {}, hits: {}, damage: {}, reflects: {} };
   for (const s of SPELLS) for (const p of PARTS) stats[`${s}-${p}`] = {};
   const players = [[a, ra, rb, 1], [b, rb, ra, 2]].map(([p, mine, theirs, place]) => {
     const d = did(mine, theirs), sum = (part) => SPELLS.reduce((t, _, i) => t + d.n[i * 3 + part], 0);
