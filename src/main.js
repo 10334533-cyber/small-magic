@@ -1687,10 +1687,12 @@ if (!capture) {
   let bossSelect = null, duelSelect = null;
   // What Patch keeps of you and the boards (src/standings.js): the Stats page draws itself, and is told when what it
   // shows has changed. The scorekeeper's word that a match was kept also says your rating as it moved, said under who won.
-  let standings = null;
+  let standings = null, forfeitWon = null;
   onKept = (m, room) => {
     lab.kept = m;
     const mine = m?.rated?.[room?.me?.id];
+    // (the rival left first, and the room has kept it as this side's win: said where the rival's leaving is said)
+    forfeitWon = m?.forfeit && m.winner === room?.me?.id ? { value: mine?.[0] ?? null, change: mine?.[1] ?? null } : null;
     if (mine && duel && ['over', 'done'].includes(duel.game.phase)) {
       const game = duel.game, rated = game.rated = { value: mine[0], change: mine[1] };
       rankMoved(mine[0] - mine[1], mine[0]).then((k) => { if (k && game.rated === rated) game.ranked = k; });
@@ -1713,7 +1715,7 @@ if (!capture) {
     // (duels against other players: the Arena or Classic, the way into one, and the boards; a page that draws itself)
     duels: () => ({ own: duelSelect }),
     main: () => ({
-      text: net?.state.why ? `<p><b>${WHY[net.state.why] ?? 'Could not connect'}</b></p>` : '',
+      text: net?.state.why ? `<p><b>${net.state.why === 'left' && forfeitWon ? 'Your rival left. You win' : WHY[net.state.why] ?? 'Could not connect'}</b></p>${net.state.why === 'left' && forfeitWon?.change != null ? `<p class="small">Rating ${forfeitWon.value.toLocaleString('en')} (${forfeitWon.change >= 0 ? '+' : ''}${forfeitWon.change})</p>` : ''}` : '',
       lines: [
         { do: 'bosses', text: 'Boss fights', fresh: 'New boss' },
         { do: 'sandbox', text: 'Sandbox' },
@@ -1924,6 +1926,7 @@ if (!capture) {
   if (duel) { net.setRules(rulesKey); duel.use(rulesKey); }
   if (duel && q.has('chained')) duel.mind.drill = true;
   onNet = (s) => {
+    if (s.phase === 'playing') forfeitWon = null;
     if (warming && s.phase === 'playing') {
       // a rival has come while the wait was being spent practising: the match begins over the practice, from its
       // first round, whatever was going on (a menu up, the game stopped)

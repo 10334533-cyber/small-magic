@@ -74,12 +74,14 @@ ${String(m.stack ?? '').slice(0, 800)}`); return; }
     }
     await room.store.set('said', said);
   },
-  // Leaving a match that has begun in earnest (a round of it fought, as both say) loses it.
+  // Leaving a match once its fight has begun (both pages say so as the first round's fight starts, duel.js) loses it:
+  // the one who left loses rating, the one who stayed wins it, as if it had been fought out. Leaving is going on purpose,
+  // or a dropped connection that didn't come back while Patch held the seat. Before the first fight, nothing is kept.
   async leave(room, player) {
     const said = (await room.store.get('said')) ?? {};
     const stayed = room.players.find((p) => p.id !== player.id), rs = stayed ? said[stayed.id] : null, rl = said[player.id];
     await room.store.set('said', {});
-    if (!stayed || !rs || !rl || said.kept === rs.id || !agree(rs, rl) || rs.n < 1 || rs.done) return;
+    if (!stayed || !rs || !rl || said.kept === rs.id || !agree(rs, rl) || rs.done) return;
     await keep(room, stayed, player, rs, rl, true);
   },
 };

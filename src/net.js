@@ -71,7 +71,7 @@ export function createNet({ duel, onChange = () => {}, onKept = () => {}, onEnde
   /** Said to the room itself, where its scorekeeper hears it (server/room.js): never by the direct link. */
   function report(message) { if (!room || !going) return; try { room.send(message); } catch { /* let go */ } }
   /** What comes by the room: the scorekeeper's word that a match was kept, a page's own report (nothing to the duel), the rival asking for another match, or the duel's. */
-  function heard(m) { if (m?.k === 'on') { clearTimeout(backT); duel.resume(m.at); } else if (m?.k === 'rec') onKept(m, room); else if (m?.k === 'again') wanted('them'); else if (m?.k !== 'R' && m?.k !== 'E') duel.told(m); }
+  function heard(m) { if (m?.k === 'on') { clearTimeout(backT); duel.resume(m.at); } else if (m?.k === 'rec') { onKept(m, room); if (forfeitT && m.forfeit) end('left'); } else if (m?.k === 'again') wanted('them'); else if (m?.k !== 'R' && m?.k !== 'E') duel.told(m); }
   /** One of the two has asked for another match: when both have, whoever made the room says when it begins, for both. */
   function wanted(who) {
     if (!going || state.again[who]) return;
@@ -107,7 +107,12 @@ export function createNet({ duel, onChange = () => {}, onKept = () => {}, onEnde
     if (room.isHost) try { room.setListed(false); } catch { /* not the host's any more */ }
     change({ phase: 'playing', rival: them.name, why: null, maker, again: { me: false, them: false }, gone: false });
   }
+  // (the rival left before the match was decided: the room keeps it as theirs lost (server/room.js), and says so with
+  // the ratings as they moved. That is waited for a moment, so this side hears its win, then the room is left)
+  let forfeitT = 0;
+  function forfeitWait() { clearTimeout(forfeitT); forfeitT = setTimeout(() => end('left'), 3000); }
   function end(why) {
+    clearTimeout(forfeitT); forfeitT = 0;
     const r = room;
     room = null; link = null;
     const was = going; going = false;
@@ -149,7 +154,7 @@ export function createNet({ duel, onChange = () => {}, onKept = () => {}, onEnde
     room.on('status', (s) => { meUp = s === 'connected'; if (!meUp) standStill(); else goOn(); });
     room.on('player', (p) => { if (!p || p.id === room?.me?.id) return; themUp = p.connected !== false; if (!themUp) standStill(); else goOn(); });
     // (the rival gone once the match is decided: nothing is cut short, and this player leaves its end when they choose)
-    room.on('leave', () => { if (!going) { clearTimeout(waiting?.t); waiting = null; return; } if (duel.game.phase === 'done') { link = null; change({ gone: true, direct: false }); } else end(going ? 'left' : null); });
+    room.on('leave', () => { if (!going) { clearTimeout(waiting?.t); waiting = null; return; } if (duel.game.phase === 'done') { link = null; change({ gone: true, direct: false }); } else forfeitWait(); });
     room.on('close', (why) => { if (room === joined) end(why?.code === 'left' ? null : 'lost'); });
     change({ phase: 'waiting', mode, code: room.code, why: null });
     // (come to a room with someone in it: say which duel this is)

@@ -1024,7 +1024,8 @@ export function createDuel({ world, air, fx, fire = null, scene, camera, walker,
       if (net && game.paused) { /* (nothing begins or ends while it stands still) */ } else if (net) {
         // (two players: it begins and ends by the room's clock, the same on both pages)
         const now = net.now(), next = net.overAt + 2800;
-        if (game.phase === 'ready' && now >= net.fightAt) { game.phase = 'fight'; game.t = 0; }
+        // (the first round's fight begun, the room is told: from then on, whoever leaves has lost, server/room.js)
+        if (game.phase === 'ready' && now >= net.fightAt) { game.phase = 'fight'; game.t = 0; if (game.round === 1 && !game.won.you && !game.won.foe) report(); }
         else if (game.phase === 'over' && now >= next) {
           if (Math.max(game.won.you, game.won.foe) >= Rl.rounds) { game.phase = 'done'; game.t = 0; net.done?.(); } else { game.round++; game.phase = 'ready'; game.t = 0; net.fightAt = next + 1400; stand(); }
         }
