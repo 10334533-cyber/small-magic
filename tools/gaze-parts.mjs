@@ -4,7 +4,7 @@ import { chromium } from 'playwright-core';
 import { guard } from './no-pointer-lock.mjs';
 guard(chromium);
 const [fx, fz] = (process.argv[2] ?? '-36,30').split(',').map(Number), [tx, tz] = (process.argv[3] ?? '-60,58').split(',').map(Number);
-const b = await chromium.launch({ executablePath: process.env.CHROME, headless: true, args: ['--mute-audio', '--ignore-gpu-blocklist', '--use-angle=d3d11', '--enable-gpu', '--enable-unsafe-webgpu'] });
+const b = await chromium.launch({ executablePath: process.env.CHROME, headless: true, args: ['--mute-audio', '--ignore-gpu-blocklist', ...(process.platform === 'win32' ? ['--use-angle=d3d11'] : []), '--enable-gpu', '--enable-unsafe-webgpu'] });
 try {
   for (const part of (process.env.PARTS ?? 'all,no heave,no dig,no press,no particles,no physics').split(',')) {
     const p = await b.newPage({ viewport: { width: 1920, height: 1080 } });

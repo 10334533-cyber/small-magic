@@ -13,7 +13,7 @@ const site = args.find((a) => !a.startsWith('--')) ?? 'keep';
 const SITES = { keep: [-22, 17], cottage: [-10, 30], mill: [22.5, 20.5], abbey: [27, 42] };
 const dir = 'shots/film-jump';
 rmSync(dir, { recursive: true, force: true }); mkdirSync(dir, { recursive: true });
-const b = await chromium.launch({ executablePath: process.env.CHROME, headless: true, args: ['--mute-audio', '--ignore-gpu-blocklist', '--use-angle=d3d11', '--enable-gpu', '--enable-unsafe-webgpu'] });
+const b = await chromium.launch({ executablePath: process.env.CHROME, headless: true, args: ['--mute-audio', '--ignore-gpu-blocklist', ...(process.platform === 'win32' ? ['--use-angle=d3d11'] : []), '--enable-gpu', '--enable-unsafe-webgpu'] });
 try {
   const p = await b.newPage({ viewport: { width: 1280, height: 720 } });
   const errors = [];

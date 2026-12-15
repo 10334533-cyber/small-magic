@@ -21,7 +21,7 @@ const server = createServer((req, res) => {
   createReadStream(file).pipe(res);
 });
 await new Promise((r) => server.listen(0, '127.0.0.1', r));
-const browser = await chromium.launch({ executablePath: process.env.CHROME, headless: true, args: ['--mute-audio', '--ignore-gpu-blocklist', '--use-angle=d3d11', '--enable-gpu', '--enable-unsafe-webgpu'] });
+const browser = await chromium.launch({ executablePath: process.env.CHROME, headless: true, args: ['--mute-audio', '--ignore-gpu-blocklist', ...(process.platform === 'win32' ? ['--use-angle=d3d11'] : []), '--enable-gpu', '--enable-unsafe-webgpu'] });
 const url = `http://127.0.0.1:${server.address().port}/?nopad`;
 const problems = [];
 const watch = (page) => { page.on('console', (m) => { if (m.type() === 'error') problems.push(`error: ${m.text().slice(0, 300)}`); }); page.on('pageerror', (e) => problems.push(`pageerror: ${e.message}`)); };

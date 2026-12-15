@@ -9,7 +9,7 @@ import { guard } from './no-pointer-lock.mjs';
 
 guard(chromium);
 mkdirSync('shots', { recursive: true });
-const b = await chromium.launch({ executablePath: process.env.CHROME, headless: true, args: ['--mute-audio', '--ignore-gpu-blocklist', '--use-angle=d3d11', '--enable-gpu'] });
+const b = await chromium.launch({ executablePath: process.env.CHROME, headless: true, args: ['--mute-audio', '--ignore-gpu-blocklist', ...(process.platform === 'win32' ? ['--use-angle=d3d11'] : []), '--enable-gpu'] });
 const W = Number(process.argv[2] ?? 2560), H = Math.round(W * 9 / 16), k = W / 2560;
 const p = await b.newPage({ viewport: { width: W, height: H } });
 p.on('pageerror', (e) => console.log('pageerror', e.message.slice(0, 400)));

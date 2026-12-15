@@ -14,7 +14,7 @@ const SITES = { keep: [-22, 17], cottage: [-10, 30], mill: [22.5, 20.5], abbey: 
 if (flag('at', null)) SITES[site] = flag('at', null).split(',').map(Number);
 const dir = `shots/film-${site}`;
 rmSync(dir, { recursive: true, force: true }); mkdirSync(dir, { recursive: true });
-const b = await chromium.launch({ executablePath: process.env.CHROME, headless: true, args: ['--mute-audio', '--ignore-gpu-blocklist', '--use-angle=d3d11', '--enable-gpu', '--enable-unsafe-webgpu'] });
+const b = await chromium.launch({ executablePath: process.env.CHROME, headless: true, args: ['--mute-audio', '--ignore-gpu-blocklist', ...(process.platform === 'win32' ? ['--use-angle=d3d11'] : []), '--enable-gpu', '--enable-unsafe-webgpu'] });
 try {
   const p = await b.newPage({ viewport: { width: W, height: H } });
   await p.goto('http://127.0.0.1:5550/?sandbox&capture&nopad&nomusic');

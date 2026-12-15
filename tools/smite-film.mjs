@@ -12,7 +12,7 @@ const args = process.argv.slice(2), flag = (k, d) => { const a = args.find((x) =
 const name = args.find((a) => !a.startsWith('--')) ?? 'tower', [sx, sz] = flag('at', '-60,58').split(',').map(Number), [fx, fz] = flag('from', '-36,30').split(',').map(Number), hold = Number(flag('hold', '2.4')), up = Number(flag('up', '3')), W = 1280, H = 720;
 const dir = `shots/film-smite-${name}`;
 rmSync(dir, { recursive: true, force: true }); mkdirSync(dir, { recursive: true });
-const b = await chromium.launch({ executablePath: process.env.CHROME, headless: true, args: ['--mute-audio', '--ignore-gpu-blocklist', '--use-angle=d3d11', '--enable-gpu', '--enable-unsafe-webgpu'] });
+const b = await chromium.launch({ executablePath: process.env.CHROME, headless: true, args: ['--mute-audio', '--ignore-gpu-blocklist', ...(process.platform === 'win32' ? ['--use-angle=d3d11'] : []), '--enable-gpu', '--enable-unsafe-webgpu'] });
 const errors = [];
 try {
   const p = await b.newPage({ viewport: { width: W, height: H } });

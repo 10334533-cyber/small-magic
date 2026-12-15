@@ -16,7 +16,7 @@ const here = resolve(fileURLToPath(import.meta.url), '..', '..'), out = resolve(
 const args = process.argv.slice(2), flag = (name, fallback) => { const i = args.indexOf(`--${name}`); return i >= 0 ? args[i + 1] : fallback; };
 const [W, H] = flag('size', '800x500').split('x').map(Number), bot = flag('bot', '0.5'), files = [];
 mkdirSync(out, { recursive: true });
-const browser = await chromium.launch({ executablePath: process.env.CHROME, headless: true, args: ['--mute-audio', '--ignore-gpu-blocklist', '--use-angle=d3d11', '--enable-gpu'] });
+const browser = await chromium.launch({ executablePath: process.env.CHROME, headless: true, args: ['--mute-audio', '--ignore-gpu-blocklist', ...(process.platform === 'win32' ? ['--use-angle=d3d11'] : []), '--enable-gpu'] });
 try {
   const page = await browser.newPage({ viewport: { width: W, height: H } });
   const problems = [];

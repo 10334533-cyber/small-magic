@@ -19,7 +19,7 @@ const seconds = Number(flag('seconds', 40)), [W, H] = flag('size', '1920x1080').
 const name = flag('name', 'duel-reel'), out = resolve(here, 'shots/reel'), frames = resolve(out, `frames-${name}`);
 rmSync(frames, { recursive: true, force: true }); mkdirSync(frames, { recursive: true });
 const log = [];
-const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--mute-audio', '--ignore-gpu-blocklist', '--use-angle=d3d11', '--enable-gpu'] });
+const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--mute-audio', '--ignore-gpu-blocklist', ...(process.platform === 'win32' ? ['--use-angle=d3d11'] : []), '--enable-gpu'] });
 const problems = [];
 try {
   const p = await browser.newPage({ viewport: { width: W, height: H }, deviceScaleFactor: 1 });

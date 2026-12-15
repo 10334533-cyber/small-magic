@@ -17,7 +17,7 @@ const flag = (name, fallback) => { const i = args.indexOf(`--${name}`); return i
 const name = flag('name', 'bench'), [cx, cz] = flag('at', '-34,30').split(',').map(Number), [W, H] = flag('size', '1280x720').split('x').map(Number);
 const out = resolve(here, 'shots/work');
 mkdirSync(out, { recursive: true });
-const browser = await chromium.launch({ executablePath: process.env.CHROME, headless: true, args: ['--mute-audio', '--ignore-gpu-blocklist', '--use-angle=d3d11', '--enable-gpu', '--enable-unsafe-webgpu'] });
+const browser = await chromium.launch({ executablePath: process.env.CHROME, headless: true, args: ['--mute-audio', '--ignore-gpu-blocklist', ...(process.platform === 'win32' ? ['--use-angle=d3d11'] : []), '--enable-gpu', '--enable-unsafe-webgpu'] });
 try {
   const page = await browser.newPage({ viewport: { width: W, height: H } });
   const problems = [];

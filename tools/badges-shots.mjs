@@ -14,7 +14,7 @@ const here = resolve(fileURLToPath(import.meta.url), '..', '..'), out = resolve(
 const { GAME, T1, PLAYER, SDK_URL = 'https://cdn.patch.gg/sdk/v1/patch.js' } = process.env, url = process.argv.find((a) => a.startsWith('http')) ?? 'http://localhost:5893/';
 if (!GAME || !T1 || !PLAYER) throw new Error('GAME, T1 and PLAYER are needed');
 mkdirSync(out, { recursive: true });
-const browser = await chromium.launch({ executablePath: process.env.CHROME, headless: true, args: ['--mute-audio', '--ignore-gpu-blocklist', '--use-angle=d3d11', '--enable-gpu'] });
+const browser = await chromium.launch({ executablePath: process.env.CHROME, headless: true, args: ['--mute-audio', '--ignore-gpu-blocklist', ...(process.platform === 'win32' ? ['--use-angle=d3d11'] : []), '--enable-gpu'] });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const problems = [];
 try {
