@@ -11,7 +11,7 @@ guard(chromium);
 const which = process.argv[2] ?? 'all', SITE = [-60, 58], FROM = [-36, 30];
 const dir = 'shots/film-moves';
 rmSync(dir, { recursive: true, force: true }); mkdirSync(dir, { recursive: true });
-const b = await chromium.launch({ executablePath: process.env.CHROME, headless: true, args: ['--mute-audio', '--ignore-gpu-blocklist', '--use-angle=d3d11', '--enable-gpu', '--enable-unsafe-webgpu'] });
+const b = await chromium.launch({ executablePath: process.env.CHROME, headless: true, args: ['--mute-audio', '--ignore-gpu-blocklist', ...(process.platform === 'win32' ? ['--use-angle=d3d11'] : []), '--enable-gpu', '--enable-unsafe-webgpu'] });
 const marks = [];
 try {
   const p = await b.newPage({ viewport: { width: 1280, height: 720 } });

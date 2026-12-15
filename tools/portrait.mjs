@@ -13,7 +13,7 @@ guard(chromium);
 const here = resolve(fileURLToPath(import.meta.url), '..', '..');
 const args = process.argv.slice(2), flag = (name, fallback) => { const i = args.indexOf(`--${name}`); return i >= 0 ? args[i + 1] : fallback; };
 const turn = Number(flag('turn', -0.55)), far = Number(flag('far', 0.62)), up = Number(flag('up', 0.03));
-const browser = await chromium.launch({ executablePath: process.env.CHROME, headless: true, args: ['--mute-audio', '--ignore-gpu-blocklist', '--use-angle=d3d11', '--enable-gpu'] });
+const browser = await chromium.launch({ executablePath: process.env.CHROME, headless: true, args: ['--mute-audio', '--ignore-gpu-blocklist', ...(process.platform === 'win32' ? ['--use-angle=d3d11'] : []), '--enable-gpu'] });
 const shot = resolve(here, 'shots/work/.portrait.png');
 mkdirSync(resolve(here, 'shots/work'), { recursive: true });
 try {

@@ -12,7 +12,7 @@ guard(chromium);
 const here = resolve(fileURLToPath(import.meta.url), '..', '..'), out = resolve(here, 'shots/work');
 mkdirSync(out, { recursive: true });
 const url = process.argv.find((a) => a.startsWith('http')) ?? 'http://localhost:5897/';
-const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--mute-audio', '--ignore-gpu-blocklist', '--use-angle=d3d11', '--enable-gpu', '--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows'] });
+const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--mute-audio', '--ignore-gpu-blocklist', ...(process.platform === 'win32' ? ['--use-angle=d3d11'] : []), '--enable-gpu', '--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows'] });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let fails = 0;
 const check = (name, ok, detail = '') => { if (!ok) fails++; console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}${detail ? `: ${detail}` : ''}`); };
@@ -52,14 +52,18 @@ try {
     }
     return got;
   });
+  // (the rival put back to sleep, and your own life full, in a fight: what the rival did may have ended the round)
+  await C.p.evaluate(() => { const D = window.lab.duel; D.mind.asleep = true; D.you.hp = D.rules?.life ?? 200; });
+  await until(C, () => window.lab.duel.game.phase === 'fight' && !window.lab.duel.you.dead, 30000);
   // (the left button held: fire, growing past a tap's lightning, and thrown when let go; even with a loadout without the Ward)
   const fire = await C.p.evaluate(async () => {
     const D = window.lab.duel, step = () => new Promise((r) => setTimeout(r, 100));
     for (let i = 0; i < 40 && (D.you.gather >= 0 || D.you.frost >= 0 || D.you.hold >= 0); i++) await step();
     D.you.wait.bolt = 0; let most = 0;
     window.lab.duel.press('bolt', true);
-    for (let i = 0; i < 14; i++) { await step(); most = Math.max(most, D.you.hold); }
-    window.lab.duel.press('bolt', false); await step(); await step();
+    for (let i = 0; i < 9; i++) { await step(); most = Math.max(most, D.you.hold); }
+    window.lab.duel.press('bolt', false);
+    for (let i = 0; i < 8 && D.you.hold >= 0; i++) await step();
     return { most: +most.toFixed(2), free: D.rules?.fire?.free ?? null, thrown: D.you.hold < 0 && D.you.wait.bolt > 0 };
   });
   check('held, fire grows past a tap and is thrown', fire.most > 0.6 && fire.thrown, JSON.stringify(fire));

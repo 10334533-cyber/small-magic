@@ -11,7 +11,7 @@ guard(chromium);
 const spell = process.argv.find((a) => a === 'spear' || a === 'gaze') ?? 'spear', url = process.argv.find((a) => a.startsWith('http')) ?? 'http://localhost:5897/';
 const near = !process.argv.includes('--player'), dir = `shots/film-duel-${spell}`;
 rmSync(dir, { recursive: true, force: true }); mkdirSync(dir, { recursive: true });
-const b = await chromium.launch({ channel: 'chrome', headless: true, args: ['--mute-audio', '--ignore-gpu-blocklist', '--use-angle=d3d11', '--enable-gpu'] });
+const b = await chromium.launch({ channel: 'chrome', headless: true, args: ['--mute-audio', '--ignore-gpu-blocklist', ...(process.platform === 'win32' ? ['--use-angle=d3d11'] : []), '--enable-gpu'] });
 const errors = [];
 try {
   const p = await b.newPage({ viewport: { width: 1280, height: 720 } });

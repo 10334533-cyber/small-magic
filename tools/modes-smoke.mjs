@@ -11,7 +11,7 @@ guard(chromium);
 const out = resolve(fileURLToPath(import.meta.url), '..', '..', 'shots/modes');
 mkdirSync(out, { recursive: true });
 const url = process.argv.find((a) => a.startsWith('http')) ?? 'http://localhost:5897/';
-const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--mute-audio', '--enable-unsafe-webgpu', '--ignore-gpu-blocklist', '--use-angle=d3d11', '--enable-gpu'] });
+const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--mute-audio', '--enable-unsafe-webgpu', '--ignore-gpu-blocklist', ...(process.platform === 'win32' ? ['--use-angle=d3d11'] : []), '--enable-gpu'] });
 const MODES = [['title', '?nosound&nopad'], ['sandbox', '?sandbox&nosound&nopad'], ['hyperion', '?sandbox&boss&nosound&nopad'], ['erebus', '?sandbox&boss=night&nosound&nopad'], ['versus', '?sandbox&versus&nosound&nopad'], ['practise', '?test=1&bot=1&nosound&nopad']];
 let fails = 0;
 for (const [name, q] of MODES) {

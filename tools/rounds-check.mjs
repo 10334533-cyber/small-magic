@@ -6,7 +6,7 @@ import { chromium } from 'playwright-core';
 import { guard } from './no-pointer-lock.mjs';
 
 guard(chromium);
-const b = await chromium.launch({ executablePath: process.env.CHROME, headless: true, args: ['--mute-audio', '--ignore-gpu-blocklist', '--use-angle=d3d11', '--enable-gpu'] });
+const b = await chromium.launch({ executablePath: process.env.CHROME, headless: true, args: ['--mute-audio', '--ignore-gpu-blocklist', ...(process.platform === 'win32' ? ['--use-angle=d3d11'] : []), '--enable-gpu'] });
 try {
   for (const skill of process.argv.length > 2 ? process.argv.slice(2) : ['']) {
     const p = await b.newPage({ viewport: { width: 480, height: 300 } });

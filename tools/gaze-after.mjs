@@ -7,7 +7,7 @@ import { guard } from './no-pointer-lock.mjs';
 guard(chromium);
 mkdirSync('shots', { recursive: true });
 const [fx, fz] = (process.argv[2] ?? '45,-80').split(',').map(Number), [tx, tz] = (process.argv[3] ?? '68,-68').split(',').map(Number), held = Number(process.argv[4] ?? 5);
-const b = await chromium.launch({ executablePath: process.env.CHROME, headless: true, args: ['--mute-audio', '--ignore-gpu-blocklist', '--use-angle=d3d11', '--enable-gpu', '--enable-unsafe-webgpu'] });
+const b = await chromium.launch({ executablePath: process.env.CHROME, headless: true, args: ['--mute-audio', '--ignore-gpu-blocklist', ...(process.platform === 'win32' ? ['--use-angle=d3d11'] : []), '--enable-gpu', '--enable-unsafe-webgpu'] });
 try {
   const p = await b.newPage({ viewport: { width: 1280, height: 720 } });
   const errors = [];

@@ -6,7 +6,7 @@ import { chromium } from 'playwright-core';
 import { guard } from './no-pointer-lock.mjs';
 guard(chromium);
 const out = process.argv[2] ?? 'shots', url = process.argv[3] ?? 'http://127.0.0.1:5571/';
-const b = await chromium.launch({ executablePath: process.env.CHROME, headless: true, args: ['--mute-audio', '--ignore-gpu-blocklist', '--use-angle=d3d11', '--enable-gpu'] });
+const b = await chromium.launch({ executablePath: process.env.CHROME, headless: true, args: ['--mute-audio', '--ignore-gpu-blocklist', ...(process.platform === 'win32' ? ['--use-angle=d3d11'] : []), '--enable-gpu'] });
 const p = await (await b.newContext({ viewport: { width: 1600, height: 900 } })).newPage(); const errs = [], bad = [];
 p.on('pageerror', (e) => errs.push(e.message.slice(0, 200))); p.on('console', (m) => { if (m.type() === 'error') errs.push('c: ' + m.text().slice(0, 160)); });
 await p.goto(url + '?sandbox&hands=fake&nopad&nomusic');

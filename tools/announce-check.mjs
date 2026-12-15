@@ -11,7 +11,7 @@ const url = process.argv.find((a) => a.startsWith('http')) ?? 'http://localhost:
 const times = Number(process.argv[process.argv.indexOf('--times') + 1]) || 2;
 // (--lag N: N ms each way on both pages' connections, as a real one has)
 const lag = process.argv.includes('--lag') ? Number(process.argv[process.argv.indexOf('--lag') + 1]) || 0 : 0;
-const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--mute-audio', '--ignore-gpu-blocklist', '--use-angle=d3d11', '--enable-gpu', '--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows'] });
+const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--mute-audio', '--ignore-gpu-blocklist', ...(process.platform === 'win32' ? ['--use-angle=d3d11'] : []), '--enable-gpu', '--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows'] });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let fails = 0;
 const check = (name, ok, detail = '') => { if (!ok) fails++; console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}${detail ? `: ${detail}` : ''}`); };

@@ -14,7 +14,7 @@ const args = process.argv.slice(2), flag = (k, d) => { const a = args.find((x) =
 const plain = args.filter((a) => !a.startsWith('--'));
 const site = plain[0] ?? 'cottage', W = Number(plain[1] ?? 1600), H = Math.round(W * 9 / 16), wide = Number(flag('wide', '0')), eyes = args.includes('--eyes');
 const SITES = { keep: [-22, 17], cottage: [-10, 30], mill: [22.5, 20.5], abbey: [27, 42], field: [0, -30], tower: [-60, 58] };
-const b = await chromium.launch({ executablePath: process.env.CHROME, headless: true, args: ['--mute-audio', '--ignore-gpu-blocklist', '--use-angle=d3d11', '--enable-gpu', '--enable-unsafe-webgpu'] });
+const b = await chromium.launch({ executablePath: process.env.CHROME, headless: true, args: ['--mute-audio', '--ignore-gpu-blocklist', ...(process.platform === 'win32' ? ['--use-angle=d3d11'] : []), '--enable-gpu', '--enable-unsafe-webgpu'] });
 try {
   const p = await b.newPage({ viewport: { width: W, height: H } });
   const errors = [];

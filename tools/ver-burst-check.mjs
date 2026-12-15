@@ -6,7 +6,7 @@ import { guard } from './no-pointer-lock.mjs';
 
 guard(chromium);
 const url = process.argv.find((a) => a.startsWith('http')) ?? 'http://localhost:5897/';
-const b = await chromium.launch({ channel: 'chrome', headless: true, args: ['--mute-audio', '--ignore-gpu-blocklist', '--use-angle=d3d11', '--enable-gpu'] });
+const b = await chromium.launch({ channel: 'chrome', headless: true, args: ['--mute-audio', '--ignore-gpu-blocklist', ...(process.platform === 'win32' ? ['--use-angle=d3d11'] : []), '--enable-gpu'] });
 let ok = false;
 try {
   const p = await b.newPage({ viewport: { width: 960, height: 540 } }), errors = [];
