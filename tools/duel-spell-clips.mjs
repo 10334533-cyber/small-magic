@@ -1,5 +1,6 @@
 // The clips the profile's Spells tab plays (loadout-pick.js): each spell a duel may hold, cast at the rival in
-// Practise, a few seconds of it seen as whoever casts it sees it (over his shoulder), as public/duel-spells/<spell>.mp4 (silent, 720 wide,
+// Practise, a few seconds of it seen as whoever casts it sees it (over his shoulder), with the duel's own marks on
+// (what each hit takes over him, the count by the crosshair, the life bars), as public/duel-spells/<spell>.mp4 (silent, 800 wide,
 // looping). Filmed with the clock stepped by hand (?capture), so every frame is there however slow the machine.
 //   node tools/duel-spell-clips.mjs [spear chains ...] [http://localhost:5550/]
 // Against a server of dist/ (npm run serve, or `pch dev <game> dist`). Headless and muted; needs ffmpeg.
@@ -42,9 +43,9 @@ try {
     rmSync(dir, { recursive: true, force: true }); mkdirSync(dir, { recursive: true });
     const p = await b.newPage({ viewport: { width: 1280, height: 720 } });
     p.on('pageerror', (e) => errors.push(`${k}: ${e.message.slice(0, 200)}`));
-    await p.goto(`${url}?test=1&capture&nopad&nosound&shot`);
+    await p.goto(`${url}?test=1&capture&nopad&nosound&bignum`);
     await p.waitForFunction(() => window.lab?.ready, null, { timeout: 180000 });
-    await p.evaluate(() => { const h = document.getElementById('hint'); if (h) h.style.display = 'none'; });
+    await p.evaluate(() => { for (const id of ['hint', 'book-tip', 'reset-tip', 'fps']) { const h = document.getElementById(id); if (h) h.style.display = 'none'; } });
     for (let i = 0; i < 400 && !(await p.evaluate(() => window.lab.duel?.game.phase === 'fight')); i++) await p.evaluate(() => window.lab.step(1 / 60, 6));
     await p.evaluate(({ k, plan }) => {
       const L = window.lab, D = L.duel;
@@ -74,7 +75,7 @@ try {
         if (fn === 'tilt') { window.tilt = (window.tilt ?? 0) + arg; }
         if (fn !== 'steer' && fn !== 'circle' && !D.you.casting?.match?.(/cleave|con/)) { window.face(); L.walker.pitch += window.tilt ?? 0; }
         if (fn === 'sweep') { L.walker.yaw += Math.sin(arg * 0.25) * 0.02; L.walker.pitch += 0.002; }
-        D.you.hp = Math.max(D.you.hp, 120); D.foe.hp = Math.max(D.foe.hp, 120);
+        D.you.hp = Math.max(D.you.hp, 40); D.foe.hp = Math.max(D.foe.hp, 40);
         L.view(null); L.step(1 / 60, 2);
       }, { wide: Boolean(plan.wide), fn, arg, k });
       await p.screenshot({ path: `${dir}/${String(n++).padStart(4, '0')}.jpg`, quality: 90 });
@@ -94,11 +95,12 @@ try {
         for (let i = 0; i < Number(a1); i++) { if (i % 26 === 0) await press(true); if (i % 26 === 14) await press(false); await frame(); }
       }
     }
+    const dealt = await p.evaluate(() => Object.entries(window.lab.duel.dealt).map(([k, v]) => `${k} ${v.toFixed(1)}`).join(', '));
     await p.close();
     const file = `${out}/${k}.mp4`;
-    execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-framerate', '30', '-i', `${dir}/%04d.jpg`, '-vf', 'crop=iw*0.8:ih*0.8:iw*0.08:ih*0.1,scale=720:-2:flags=lanczos', '-c:v', 'libx264', '-preset', 'slow', '-crf', '31', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', '-an', file]);
+    execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-framerate', '30', '-i', `${dir}/%04d.jpg`, '-vf', 'crop=iw*0.9:ih*0.9:iw*0.05:0,scale=800:-2:flags=lanczos', '-c:v', 'libx264', '-preset', 'slow', '-crf', '30', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', '-an', file]);
     execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-i', `${dir}/${String(Math.floor(n * 0.55)).padStart(4, '0')}.jpg`, '-vf', 'scale=640:-2', `shots/clip-${k}.jpg`]);
-    console.log(`${k}: ${n} frames, ${Math.round(statSync(file).size / 1024)} KB`);
+    console.log(`${k}: ${n} frames, ${Math.round(statSync(file).size / 1024)} KB, dealt: ${dealt || 'nothing'}`);
     rmSync(dir, { recursive: true, force: true });
   }
 } finally { await b.close(); }

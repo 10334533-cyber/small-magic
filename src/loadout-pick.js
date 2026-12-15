@@ -12,21 +12,35 @@ import { SLOTS, POOL, MADE, spellOf, kept, keep } from './duel-loadout.js';
 import { KIT_RULES as K } from './duel-kit.js';
 import { MORE_RULES as M } from './duel-more.js';
 
-/** What each spell does in a duel, in the book's words: `says`, a line or two; `cast`, its steps; `takes`, what it
- *  takes and how long it waits (worked out from the rules, so that it is always so). Its clip is public/duel-spells/<k>.mp4. */
+/** What each spell does in a duel, in the book's words: `says`, a line or two; `cast`, its steps; its damage, part by part, is HITS below. Its clip is public/duel-spells/<k>.mp4. */
 const r = (v) => (Math.round(v * 10) / 10).toString();
 const wait = (s) => `wait ${r(s)} s`;
 const PAGES = {
-  spear: { says: 'A leap, and a spear of lightning thrown from the top of it. Where it plants, the sky comes down; planted in him, the strike follows him.', cast: ['Hold to leap and grow it', 'Let go to throw it where you look'], takes: `${K.spear.into[0]}–${K.spear.into[1]} going in, ${K.spear.strike[0]}–${K.spear.strike[1]} from the sky · ${wait(K.spear.every)}` },
-  chains: { says: 'Chains out of the ground take him and haul him up, held for a few seconds: long enough to land something big. He can struggle free sooner.', cast: ['Look at him, within reach', 'Press'], takes: `${K.chains.bite} as they bite · held ${r(K.chains.holds)} s · ${wait(K.chains.every)}` },
-  cleave: { says: 'A line drawn across the view. Everything it crosses comes apart along it.', cast: ['Take it up with its key', 'Draw a line across him with the left button'], takes: `${K.cleave.damage} · ${wait(K.cleave.every)}` },
-  con: { says: 'Circles written in the air, each one a star. Let go and they all come down on him at once.', cast: ['Take it up with its key', 'Hold the left button and write circles', 'Let go to fire'], takes: `${r(K.con.shot)} a star, ${K.con.most} at most · ${wait(K.con.every)}` },
-  gaze: { says: 'Eyes open over him and weigh him down: he slows, and takes a blow with every beat.', cast: ['Hold, looking at where he is', 'Let go to shut them'], takes: `${M.gaze.wake}, then ${M.gaze.pulse} a beat · slows him by half · ${wait(M.gaze.every)}` },
-  shield: { says: 'Caps of gold glass before you take what comes. Let go and what they took goes back at him.', cast: ['Hold to raise it', 'Let go to throw it back'], takes: `sends back ${Math.round(M.shield.returns * 100)}%, ${M.shield.most} at most · ${wait(M.shield.every)}` },
-  earth: { says: 'Circles written on the ground. Dragons rise out of them and go after him.', cast: [`Hold and look over the ground: up to ${M.earth.most} circles`, 'Let go'], takes: `${M.earth.bite} a bite · ${wait(M.earth.every)}` },
-  ward: { says: 'A ward that stops whatever comes. Raised just as it strikes, it sends it back.', cast: ['Hold to raise it'], takes: `up for ${r(0.75)} s · ${wait(1.3)}` },
-  singularity: { says: 'A hole opens over him and pulls him in. He can walk or dash out; if he is still near when it bursts, it takes more the nearer he is.', cast: ['Hold where you look', 'Let go and it bursts'], takes: `up to ${M.singularity.most} · ${wait(M.singularity.every)}` },
-  blue: { says: 'Your ultimate. A star you lead into him grinds him down, then bursts.', cast: ['Hold and lead the star into him', 'Let go and it bursts'], takes: `${M.blue.rub} a second, then up to ${M.blue.most} · ${wait(M.blue.every)}` },
+  spear: { says: 'A leap, and a spear of lightning thrown from the top of it. Where it plants, the sky comes down; planted in him, the strike follows him.', cast: ['Hold to leap and grow it', 'Let go to throw it where you look'] },
+  chains: { says: 'Chains out of the ground take him and haul him up, held for a few seconds: long enough to land something big. He can struggle free sooner.', cast: ['Look at him, within reach', 'Press'] },
+  cleave: { says: 'A line drawn across the view. Everything it crosses comes apart along it.', cast: ['Take it up with its key', 'Draw a line across him with the left button'] },
+  con: { says: 'Circles written in the air, each one a star. Let go and they all come down on him at once.', cast: ['Take it up with its key', 'Hold the left button and write circles', 'Let go to fire'] },
+  gaze: { says: 'Eyes open over him and weigh him down: he slows, and takes a blow with every beat.', cast: ['Hold, looking at where he is', 'Let go to shut them'] },
+  shield: { says: 'Caps of gold glass before you take what comes. Let go and what they took goes back at him.', cast: ['Hold to raise it', 'Let go to throw it back'] },
+  earth: { says: 'Circles written on the ground. Dragons rise out of them and go after him.', cast: [`Hold and look over the ground: up to ${M.earth.most} circles`, 'Let go'] },
+  ward: { says: 'A ward that stops whatever comes. Raised just as it strikes, it sends it back.', cast: ['Hold to raise it'] },
+  singularity: { says: 'A hole opens over him and pulls him in. He can walk or dash out; if he is still near when it bursts, it takes more the nearer he is.', cast: ['Hold where you look', 'Let go and it bursts'] },
+  blue: { says: 'Your ultimate. A star you lead into him grinds him down, then bursts.', cast: ['Hold and lead the star into him', 'Let go and it bursts'] },
+};
+/** What each takes, part by part, and its wait: [what, how much] rows, worked out from the rules. A range is by how
+ *  long it was held, or how near he was. */
+const sec = (v) => `${r(v)} s`;
+const HITS = {
+  spear: [['Going in', `${K.spear.into[0]}–${K.spear.into[1]}`], ['Sky strike', `${K.spear.strike[0]}–${K.spear.strike[1]}`], ['Most', `${K.spear.into[1] + K.spear.strike[1]}`], ['Wait', sec(K.spear.every)]],
+  chains: [['Bite', `${K.chains.bite}`], ['Held for', sec(K.chains.holds)], ['Wait', `${sec(K.chains.every)} (${sec(K.chains.miss)} on a miss)`]],
+  cleave: [['Cut', `${K.cleave.damage}`], ['Wait', sec(K.cleave.every)]],
+  con: [['Each star', r(K.con.shot)], ['A volley', `up to ${K.con.most}`], ['Wait', sec(K.con.every)]],
+  gaze: [['Eyes open', `${M.gaze.wake}`], ['Each beat', `${M.gaze.pulse}`], ['Held to the end', `about ${M.gaze.wake + M.gaze.pulse * Math.floor(M.gaze.last)}`], ['Slows him', `${Math.round(M.gaze.slows * 100)}%`], ['Wait', sec(M.gaze.every)]],
+  shield: [['Caps', `${M.shield.layers}, ${M.shield.holds} each`], ['Sends back', `${Math.round(M.shield.returns * 100)}%, up to ${M.shield.most}`], ['Wait', sec(M.shield.every)]],
+  earth: [['Dragons', `up to ${M.earth.most}`], ['Each bite', `${M.earth.bite}`], ['Most', `${M.earth.most * M.earth.bite}`], ['Wait', sec(M.earth.every)]],
+  ward: [['Stops', 'everything'], ['Up for', sec(0.75)], ['Wait', sec(1.3)]],
+  singularity: [['Pull', `${M.singularity.pull} m/s`], ['Burst, at its middle', `up to ${M.singularity.most}`], [`At ${M.singularity.blast} m`, `${Math.round(M.singularity.most * M.singularity.edge)}`], ['Wait', sec(M.singularity.every)]],
+  blue: [['Grind', `${M.blue.rub} a second`], ['Burst', `up to ${M.blue.most}`], ['Most', `${M.blue.rub * M.blue.lasts + M.blue.most}`], ['Wait', sec(M.blue.every)]],
 };
 /** Spells new to the duel, marked as such. */
 const NEW = new Set(['gaze', 'shield', 'earth', 'singularity']);
@@ -82,20 +96,28 @@ const CSS = `
   #standings .loadout button.lo-made:hover { color: ${INK}; background: none; }
   /* the spell's own page */
   .loadout .lo-title { display: flex; align-items: baseline; justify-content: center; gap: calc(var(--u) * 1.6); }
-  .loadout .lo-title b { font-weight: normal; font-style: italic; font-size: calc(var(--u) * 4.6); line-height: 1; white-space: nowrap; }
+  .loadout .lo-title b { font-weight: normal; font-style: italic; font-size: calc(var(--u) * 4.2); line-height: 1; white-space: nowrap; }
   .loadout .lo-title .lo-tag { font-size: calc(var(--u) * 1.3); }
   /* (its clip, pasted in at a slant with two strips over its corners) */
-  .loadout .lo-clip { position: relative; align-self: center; width: 88%; aspect-ratio: 16 / 9; margin-top: calc(var(--u) * 2.4); transform: rotate(-1.2deg); background: #1b1424; padding: calc(var(--u) * .7); box-shadow: 0 calc(var(--u) * .5) calc(var(--u) * 1.4) rgba(40,24,8,.55); }
+  .loadout .lo-clip { position: relative; align-self: center; width: 80%; aspect-ratio: 16 / 9; margin-top: calc(var(--u) * 2.4); transform: rotate(-1.2deg); background: #1b1424; padding: calc(var(--u) * .7); box-shadow: 0 calc(var(--u) * .5) calc(var(--u) * 1.4) rgba(40,24,8,.55); }
   .loadout .lo-clip video, .loadout .lo-clip .lo-none { display: block; width: 100%; height: 100%; object-fit: cover; }
   .loadout .lo-clip .lo-none { display: flex; align-items: center; justify-content: center; color: #f3e5c2; opacity: .6; font-style: italic; font-size: calc(var(--u) * 1.6); }
   .loadout .lo-clip::before, .loadout .lo-clip::after { content: ''; position: absolute; width: calc(var(--u) * 7); height: calc(var(--u) * 2.2); background: rgba(236,220,182,.82); box-shadow: 0 calc(var(--u) * .15) calc(var(--u) * .3) rgba(40,24,8,.25); }
   .loadout .lo-clip::before { left: calc(var(--u) * -2); top: calc(var(--u) * -.6); transform: rotate(-32deg); }
   .loadout .lo-clip::after { right: calc(var(--u) * -2); bottom: calc(var(--u) * -.6); transform: rotate(-32deg); }
-  .loadout .lo-says { margin-top: calc(var(--u) * 3); font-size: calc(var(--u) * 2.2); line-height: 1.4; text-align: center; text-wrap: balance; }
-  .loadout .lo-cast { margin: calc(var(--u) * 2.2) auto 0; font-style: italic; font-size: calc(var(--u) * 2); line-height: 1.5; color: ${INK2}; }
+  .loadout .lo-clip { cursor: zoom-in; }
+  /* (clicked, it is shown large over the book; clicked again, or Esc, back) */
+  .loadout .lo-big { position: absolute; inset: 0; z-index: 3; display: flex; align-items: center; justify-content: center; background: rgba(10,7,22,.82); cursor: zoom-out; }
+  .loadout .lo-big video { width: min(92cqw, calc(86cqh * 16 / 9)); aspect-ratio: 16 / 9; object-fit: cover; box-shadow: 0 1vh 4vh rgba(0,0,0,.7); border: .5vh solid #1b1424; }
+  .loadout .lo-says { margin-top: calc(var(--u) * 2.4); font-size: calc(var(--u) * 2.05); line-height: 1.4; text-align: center; text-wrap: balance; }
+  .loadout .lo-cast { margin: calc(var(--u) * 1.4) auto 0; font-style: italic; font-size: calc(var(--u) * 1.85); line-height: 1.5; color: ${INK2}; }
   .loadout .lo-cast div::before { content: counter(step, lower-roman) '. '; counter-increment: step; color: ${RED}; }
   .loadout .lo-cast { counter-reset: step; }
-  .loadout .lo-takes { margin-top: auto; text-align: center; color: ${RED}; font-style: italic; font-size: calc(var(--u) * 2); }
+  .loadout .lo-takes { margin: auto auto 0; width: 82%; font-size: calc(var(--u) * 1.85); line-height: 1.55; }
+  .loadout .lo-takes div { display: flex; align-items: baseline; gap: calc(var(--u) * .8); }
+  .loadout .lo-takes span { font-style: italic; color: ${INK2}; white-space: nowrap; }
+  .loadout .lo-takes i { flex: 1; border-bottom: calc(var(--u) * .2) dotted ${INK2}; opacity: .5; transform: translateY(calc(var(--u) * -.4)); }
+  .loadout .lo-takes b { font-weight: normal; color: ${RED}; white-space: nowrap; }
 `;
 
 /** `set(list)`: told the loadout chosen, each time it changes. `hear(what)`: 'move' or 'choose', for the menu's sounds. */
@@ -124,7 +146,7 @@ export function createLoadoutPick({ set = () => {}, hear = () => {} } = {}) {
     R.querySelector('.lo-title').innerHTML = `<b>${s.name}</b>${tagOf(s, list.indexOf(k))}`;
     R.querySelector('.lo-says').textContent = p.says;
     R.querySelector('.lo-cast').innerHTML = p.cast.map((c) => `<div>${c}</div>`).join('');
-    R.querySelector('.lo-takes').textContent = p.takes;
+    R.querySelector('.lo-takes').innerHTML = HITS[k].map(([a, b]) => `<div><span>${a}</span><i></i><b>${b}</b></div>`).join('');
     if (shown === k) return;
     shown = k;
     const clip = R.querySelector('.lo-clip');
@@ -134,7 +156,18 @@ export function createLoadoutPick({ set = () => {}, hear = () => {} } = {}) {
     v.addEventListener('error', () => { if (shown === k) clip.innerHTML = '<div class="lo-none">No clip yet</div>'; }, { once: true });
     v.play?.().catch(() => { /* (it shows its first frame, then) */ });
   }
+  /** The clip shown large, or put back. */
+  function big(on) {
+    const box = view.querySelector('.loadout'), was = box.querySelector('.lo-big');
+    was?.remove();
+    if (!on) return;
+    const b = document.createElement('div'); b.className = 'lo-big';
+    b.innerHTML = `<video src="duel-spells/${shown}.mp4" muted loop playsinline autoplay disablepictureinpicture></video>`;
+    box.appendChild(b); b.querySelector('video').muted = true; b.querySelector('video').play?.().catch(() => {});
+  }
   function click(e) {
+    if (e.target.closest('.lo-big')) { e.stopPropagation(); big(false); return; }
+    if (e.target.closest('.lo-clip')) { e.stopPropagation(); big(true); hear('move'); return; }
     const t = e.target.closest('[data-slot],[data-k],[data-made]'); if (!t) return;
     e.stopPropagation();
     if (t.dataset.slot !== undefined) { at = Number(t.dataset.slot); pointed = null; hear('move'); draw(); }
@@ -169,6 +202,8 @@ export function createLoadoutPick({ set = () => {}, hear = () => {} } = {}) {
     /** A key (the profile's own, while this tab is shown): a slot's key picks it; the arrows go through the spells;
      *  Enter puts the one pointed at on the key picked. True if it was taken. */
     key(e) {
+      const open = view?.querySelector('.lo-big');
+      if (open) { if (e.code === 'Escape' || e.code === 'Enter' || e.code === 'Space' || e.code === 'Backspace') { big(false); return true; } return true; }
       const i = SLOTS.findIndex((sl) => sl.code && sl.code === e.code);
       if (i >= 0) { at = i; pointed = null; hear('move'); draw(); return true; }
       const way = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.code];

@@ -174,6 +174,7 @@ const CSS = `
   #duel .aim .dot::after { content: ''; position: absolute; left: -8px; top: -8px; width: 18px; height: 18px; border-radius: 50%; border: 2px solid #ffd27a; box-shadow: 0 0 6px rgba(255,190,90,.8); opacity: 0; transform: scale(.6); transition: opacity .08s, transform .08s; }
   /* what you have dealt him in a row, counted beside the crosshair, where the eye already is */
   #duel .aim .tally { position: absolute; left: calc(var(--u) * 32); top: calc(var(--u) * 8); white-space: nowrap; font: 700 calc(var(--u) * 36)/1 'Palatino Linotype', 'Book Antiqua', Palatino, Georgia, serif; font-variant-numeric: lining-nums; color: var(--c, #fff6dc); opacity: 0; transform-origin: 0 50%; -webkit-text-stroke: calc(var(--u) * 1.6) rgba(17,12,34,.9); paint-order: stroke fill; text-shadow: 0 0 calc(var(--u) * 6) var(--g, rgba(255,170,60,.6)), 0 1px 4px rgba(17,12,34,.85); }
+  #duel.bignum .aim .tally { font-size: calc(var(--u) * 64); }
   #duel .aim .tally.word { font-size: calc(var(--u) * 20); letter-spacing: .2em; text-transform: uppercase; }
   #duel .aim.chains .dot { background: #ffd27a; }
   #duel .aim.chains .dot::after { opacity: 1; transform: scale(1); }
@@ -255,6 +256,7 @@ const CSS = `
 export function createDuelHud({ rules, camera, spells: LIST = SPELLS, state = null, order = null }) {
   const hud = document.createElement('div');
   hud.id = 'duel';
+  if (new URLSearchParams(location.search).has('bignum')) hud.classList.add('bignum');
   // A spell is its painted medallion (public/ui, one set with the meadow's). In the frame it is in two layers, under
   // the gold and over it; under the middle of the view it is all in one.
   const mouse = (right) => `<svg viewBox="0 0 14 20"><rect x="1" y="1" width="12" height="18" rx="6" fill="rgba(17,12,34,.82)" stroke="#f1d9a4" stroke-width="1.1"/><path d="${right ? 'M7 1 a6 6 0 0 1 6 6 v2 h-6 Z' : 'M7 1 a6 6 0 0 0 -6 6 v2 h6 Z'}" fill="#f1d9a4"/><path d="M7 1 v8 M1 9 h12" stroke="#f1d9a4" stroke-width="1.1"/></svg>`;
@@ -514,7 +516,9 @@ export function createDuelHud({ rules, camera, spells: LIST = SPELLS, state = nu
     n.e.style.setProperty('--a', ink[0]); n.e.style.setProperty('--b', ink[1]); n.e.style.setProperty('--c', ink[2]); n.e.style.setProperty('--g', ink[3]);
     n.e.style.fontSize = `${px.toFixed(1)}px`;
   }
-  const sizeOf = (amount, big) => clamp(21 + amount * 0.62, 22, 52) * (big ? 1.22 : 1) * clamp(innerHeight / 900, 0.72, 1.5);
+  // (?bignum, for the Spells tab's clips (tools/duel-spell-clips.mjs): the numbers twice as big, to be read in a small picture)
+  const BIG = new URLSearchParams(location.search).has('bignum') ? 2 : 1;
+  const sizeOf = (amount, big) => BIG * clamp(21 + amount * 0.62, 22, 52) * (big ? 1.22 : 1) * clamp(innerHeight / 900, 0.72, 1.5);
   function number({ who, amount, kind, at, slain }) {
     if (!INK[kind]) kind = 'fire';
     const taken = who === 'you', ink = INK[slain ? 'slain' : taken ? 'taken' : kind];
