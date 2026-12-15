@@ -44,7 +44,7 @@ const FLOWS = {
   async quick(A, B) { await A.p.evaluate(() => window.lab.net.quick()); await until(A, () => window.lab.net.state.phase === 'waiting'); await B.p.evaluate(() => window.lab.net.quick()); },
   // one waits by practising (Quick match, then Practise while you wait), the other comes by Quick match
   async warmup(A, B) {
-    await A.p.click('#lobby button[data-do="quick"]');
+    await A.p.evaluate(() => window.lab.menu.run({ do: 'quick' }));
     await until(A, () => window.lab.net.state.phase === 'waiting');
     await A.p.click('#lobby button[data-do="warmup"]');
     await sleep(5000);
@@ -64,7 +64,7 @@ try {
   // speak up for it (it used to say whatever the practice's round was at: "Round 1" or "Fight", out of nowhere)
   for (let n = 1; n <= times; n++) {
     const A = await open('?test=1&nopad&nosound');
-    await A.p.click('#lobby button[data-do="quick"]');
+    await A.p.evaluate(() => window.lab.menu.run({ do: 'quick' }));
     await until(A, () => window.lab.net.state.phase === 'waiting');
     await A.p.click('#lobby button[data-do="warmup"]');
     // (given up once at the practice's own Round 1, once in its fight)

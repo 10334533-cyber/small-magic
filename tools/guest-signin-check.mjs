@@ -86,13 +86,13 @@ try {
   // The gate: a guest past their third match is asked before Quick match; refused, nothing begins
   const G = await open('?test=1&nopad&nosound&arm=gate', true, { 'small-magic.guest-matches': '3' });
   await G.p.evaluate(() => { window.__yes = false; });
-  await G.p.click('#lobby button[data-do="quick"]');
+  await G.p.evaluate(() => window.lab.menu.run({ do: 'quick' }));
   check('the gate asks before Quick match', await until(G, () => window.__asked[0] === 'ranked_gate', 10000));
   await sleep(1500);
   check('refused, no match is looked for', await G.p.evaluate(() => window.lab.net.state.phase === 'idle'), await G.p.evaluate(() => window.lab.net.state.phase));
   const gr = await events(G, 'signin_result');
   check('signin_result declined', gr[0]?.outcome === 'declined' && gr[0]?.arm === 'gate', JSON.stringify(gr));
-  await G.p.click('#lobby button[data-do="practise"]');
+  await G.p.evaluate(() => window.lab.menu.run({ do: 'practise' }));
   check('practice never asks', await until(G, () => window.lab.duel?.game.phase === 'fight', 30000) && (await G.p.evaluate(() => window.__asked.length)) === 1);
   for (const [q, x] of pages) if (x.problems.length) check(`${q}: no errors`, false, x.problems.slice(0, 3).join(' | '));
 } finally { await browser.close(); }

@@ -25,7 +25,7 @@ try {
   await p.goto(`${url}?test=1&nopad&nosound`);
   await p.waitForFunction(() => window.lab?.ready, null, { timeout: 120000 });
   await p.evaluate(() => localStorage.removeItem('small-magic.aim'));
-  await p.click('#lobby button[data-do="practise"]');
+  await p.evaluate(() => window.lab.menu.run({ do: 'practise' }));
   await p.waitForFunction(() => window.lab.duel?.game.phase === 'fight', null, { timeout: 30000 });
   await p.mouse.click(640, 360);
   await sleep(300);

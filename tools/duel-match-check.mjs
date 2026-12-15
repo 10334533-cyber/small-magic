@@ -69,7 +69,7 @@ try {
   // Practise: the duel against the game's own rival
   await A.p.context().close(); await B.p.context().close();
   const C = await open('?test=1&nopad&nosound');
-  await C.p.click('#lobby button[data-do="practise"]');
+  await C.p.evaluate(() => window.lab.menu.run({ do: 'practise' }));
   check('Practise is the duel, against the rival', await until(C, () => window.lab.duel?.game.phase === 'fight' && !window.lab.net.playing, 30000));
   await sleep(6000);
   await C.p.screenshot({ path: resolve(out, 'duel-practise.png') });

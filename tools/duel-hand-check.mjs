@@ -18,7 +18,7 @@ try {
   p.on('console', (m) => { if (m.type() === 'error' && !/404|GPU stall/.test(m.text())) problems.push(m.text().slice(0, 300)); });
   await p.goto(`${url}?test=1&nopad&nosound`);
   await p.waitForFunction(() => window.lab?.ready, null, { timeout: 120000 });
-  await p.click('#lobby button[data-do="practise"]');
+  await p.evaluate(() => window.lab.menu.run({ do: 'practise' }));
   await p.waitForFunction(() => window.lab.duel?.game.phase === 'fight', null, { timeout: 30000 });
   await p.evaluate(() => {
     window.lab.duel.mind.asleep = true;

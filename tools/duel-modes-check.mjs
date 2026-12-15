@@ -1,6 +1,6 @@
 // The two duels (src/mode.js): Classic is the meadow and the duel's first spells, against the rival and another player;
-// quick matches keep the two apart; a friend's link opens the page in the room's own duel and joins it; the title's Mode
-// line opens the other and keeps the choice. Against `pch dev <game> dist --port N`.
+// quick matches keep the two apart; a friend's link opens the page in the room's own duel and joins it; the Duels page's
+// cards open the other and keep the choice. Against `pch dev <game> dist --port N`.
 //   node tools/duel-modes-check.mjs [http://localhost:5897/]
 import { mkdirSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -30,7 +30,7 @@ const until = async (x, fn, ms = 20000, arg = null) => { try { await x.p.waitFor
 try {
   // Classic against the game's own rival
   const C = await open('?classic&test=1&nopad&nosound');
-  await C.p.click('#lobby button[data-do="practise"]');
+  await C.p.evaluate(() => window.lab.menu.run({ do: 'practise' }));
   check('Classic practice begins', await until(C, () => window.lab.duel?.game.phase === 'fight', 30000));
   const shown = await C.p.evaluate(() => [...document.querySelectorAll('#duel .sp[data-k]')].map((e) => e.dataset.k).filter((k, i, a) => a.indexOf(k) === i));
   check("Classic's spells on the bar", ['bolt', 'ward', 'wall', 'blast', 'frost', 'dash'].every((k) => shown.includes(k)) && !shown.some((k) => ['ver', 'spear', 'chains', 'cleave', 'con'].includes(k)), shown.join(' '));
@@ -52,6 +52,17 @@ try {
     }
     return got;
   });
+  // (the left button held: fire, growing past a tap's lightning, and thrown when let go; even with a loadout without the Ward)
+  const fire = await C.p.evaluate(async () => {
+    const D = window.lab.duel, step = () => new Promise((r) => setTimeout(r, 100));
+    for (let i = 0; i < 40 && (D.you.gather >= 0 || D.you.frost >= 0 || D.you.hold >= 0); i++) await step();
+    D.you.wait.bolt = 0; let most = 0;
+    window.lab.duel.press('bolt', true);
+    for (let i = 0; i < 14; i++) { await step(); most = Math.max(most, D.you.hold); }
+    window.lab.duel.press('bolt', false); await step(); await step();
+    return { most: +most.toFixed(2), free: D.rules?.fire?.free ?? null, thrown: D.you.hold < 0 && D.you.wait.bolt > 0 };
+  });
+  check('held, fire grows past a tap and is thrown', fire.most > 0.6 && fire.thrown, JSON.stringify(fire));
   check('E frost, Q an explosion, F a wall', mine.frost && mine.blast && mine.wall, JSON.stringify(mine));
   check('the meadow, not the old stones', await C.p.evaluate(() => !window.lab.ruin), '');
   await C.p.screenshot({ path: resolve(out, 'classic-practise.png') });
@@ -84,13 +95,25 @@ try {
   check('the friend match begins', await until(F, () => window.lab.duel.game.phase === 'fight', 30000) && await until(G, () => window.lab.duel.game.phase === 'fight', 30000));
   await F.ctx.close(); await G.ctx.close();
 
-  // The title's Mode line: the other duel, kept
+  // The Duels page: its cards follow the duel the page was opened in; Practise on the other card opens the page again in
+  // it, and practice begins there; and the choice is kept
   const M = await open('?test=1&nopad&nosound');
-  check('the title says Arena', await M.p.evaluate(() => document.querySelector('#lobby [data-do="duelmode"]')?.textContent.includes('Arena')));
-  await M.p.click('#lobby [data-do="duelmode"]');
+  await M.p.click('#lobby [data-do="duels"]');
+  check('the Duels page opens on the Arena', await until(M, () => window.lab.duelSelect?.shown && window.lab.duelSelect.mode === 'arena', 10000));
+  await M.p.click('#duels .card[data-i="1"]');
+  check('the Classic card chosen', await M.p.evaluate(() => window.lab.duelSelect.mode === 'classic' && !location.search.includes('classic')));
+  await M.p.click('#duels .way[data-way="practise"]');
+  await sleep(800);
+  check('choosing a way starts nothing', await M.p.evaluate(() => !location.search.includes('classic') && document.querySelector('#duels .way[data-way="practise"]').classList.contains('on')));
+  await M.p.screenshot({ path: resolve(out, 'duels-classic-card.png') });
+  await M.p.click('#duels .play');
   await M.p.waitForFunction(() => location.search.includes('classic') && window.lab?.ready, null, { timeout: 120000 });
-  check('Mode opens Classic and keeps it', await M.p.evaluate(() => localStorage.getItem('small-magic.duel-mode') === 'classic' && document.querySelector('#lobby [data-do="duelmode"]')?.textContent.includes('Classic')));
-  await M.p.screenshot({ path: resolve(out, 'classic-title.png') });
+  check('Play there opens Classic, and practice begins', await until(M, () => window.lab.duel?.game.phase === 'fight', 30000));
+  check('the choice is kept', await M.p.evaluate(() => localStorage.getItem('small-magic.duel-mode') === 'classic'));
+  await M.p.evaluate(() => { window.lab.menu.run({ do: 'leave' }); });
+  await sleep(1500);
+  await M.p.evaluate(() => window.lab.menu.run({ do: 'duels' }));
+  check('back on the Duels page, the Classic card', await until(M, () => window.lab.duelSelect?.shown && window.lab.duelSelect.mode === 'classic', 10000));
   for (const [q, x] of pages) if (x.problems.length) check(`${q}: no errors`, false, x.problems.slice(0, 3).join(' | '));
 } finally { await browser.close(); }
 console.log(fails ? `${fails} failed` : 'all passed');

@@ -25,7 +25,7 @@ try {
   });
   await p.goto(`${url}?test=1&nopad`);
   await p.waitForFunction(() => window.lab?.ready, null, { timeout: 180000 });
-  await p.click('#lobby button[data-do="practise"]');
+  await p.evaluate(() => window.lab.menu.run({ do: 'practise' }));
   await p.waitForFunction(() => window.lab.duel?.game.phase === 'fight', null, { timeout: 60000 });
   await p.evaluate(() => { window.lab.duel.mind.asleep = true; });
   for (let i = 0; i < 6; i++) { await p.keyboard.down('Space'); await p.waitForTimeout(120); await p.keyboard.up('Space'); await p.waitForTimeout(900); }

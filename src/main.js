@@ -71,12 +71,15 @@ import { createConstellation } from './constellation.js';
 import { createVermilion } from './vermilion.js';
 import { createNet, ROOM_KEPT } from './net.js';
 import { CLASSIC, MODE, KEPT as MODE_KEPT, urlFor } from './mode.js';
+/** A way into a duel to take once the page is open again in the other duel (takeWay). */
+const GO_KEPT = 'small-magic.duel-go';
 import { createGuest } from './guest.js';
 import { createMenu } from './menu.js';
 import { createBossSelect } from './boss-select.js';
 import { timeOf as bossTime } from './boss-board.js';
 import { createMeButton } from './me-button.js';
 import { createStandings, timeOf, rankMoved } from './standings.js';
+import { createDuelSelect } from './duel-select.js';
 import { emblem, PLACES, placesOf } from './badges.js';
 import { track, topOf, secs } from './events.js';
 import { createSpellUse } from './spell-use.js';
@@ -1681,7 +1684,7 @@ if (!capture) {
     { id: 'night', name: NIGHT_BOSS.name, kicker: NIGHT_BOSS.kicker, art: 'ui/boss-night.webp', best: (l) => NIGHT_BOSS.kept + (l === 'hard' ? '' : `.${l}`), win: [0.11, 0.12, 0.9, 0.84], sun: [0.55, 0.18, 0.24], plate: 0.874, tint: 'red', fresh: 'New' },
     { sealed: true, art: 'ui/boss-sealed.webp', plate: 0.886 }, { sealed: true, art: 'ui/boss-sealed.webp', plate: 0.886 },
   ];
-  let bossSelect = null;
+  let bossSelect = null, duelSelect = null;
   // What Patch keeps of you and the boards (src/standings.js): the Stats page draws itself, and is told when what it
   // shows has changed. The scorekeeper's word that a match was kept also says your rating as it moved, said under who won.
   let standings = null;
@@ -1693,7 +1696,7 @@ if (!capture) {
       rankMoved(mine[0] - mine[1], mine[0]).then((k) => { if (k && game.rated === rated) game.ranked = k; });
     }
     // (and any badge the match won lights over its end, once the rating has had its say)
-    standings?.check(mine ? 4.2 : 1);
+    standings?.check(mine ? 4.2 : 1); duelSelect?.stale();
   };
   // Hand casting's page of controls: how to get about, and beside it each spell's moves of the hand, a drawing a stage
   const HAND_WAYS = { cleave: ['Point', 'Pinch, and draw', 'Let go'], smite: ['Fist by your head', 'Tilt to aim', 'Throw'], explosion: ['Fist at your chest', 'Open your hand'], zenith: ['Open hand by your head', 'Look, and throw'], vermilion: ['Finger under thumb', 'Flick'], gaze: ['Two fingers up', 'Move your hand to aim', 'Make a fist'] };
@@ -1707,22 +1710,20 @@ if (!capture) {
   const pages = {
     // (the bosses: a page of cards, that draws itself)
     bosses: () => ({ own: bossSelect }),
+    // (duels against other players: the Arena or Classic, the way into one, and the boards; a page that draws itself)
+    duels: () => ({ own: duelSelect }),
     main: () => ({
       text: net?.state.why ? `<p><b>${WHY[net.state.why] ?? 'Could not connect'}</b></p>` : '',
       lines: [
         { do: 'bosses', text: 'Boss fights', fresh: 'New boss' },
         { do: 'sandbox', text: 'Sandbox' },
         { do: 'handmode', text: 'Hand casting', fresh: 'Webcam' },
-        { do: 'duelmode', text: 'Mode', value: CLASSIC ? 'Classic' : 'Arena' },
-        { do: 'friend', text: 'Play a friend', off: !online },
-        { do: 'quick', text: 'Quick match', off: !online },
-        { do: 'practise', text: 'Practise' },
+        { do: 'duels', text: 'Duels' },
         dev && { do: 'rules', text: 'Rules', value: duel.sets[rulesKey].name },
         { do: 'controls', text: 'Controls' },
         { do: 'settings', text: 'Settings' },
         { do: 'credits', text: 'Credits' },
       ],
-      after: online ? '' : '<p class="small">Duels against other players are played on Patch</p>',
     }),
     arena: () => ({ title: 'Arena', lines: [{ do: 'afriend', text: 'Play a friend', off: !online }, { do: 'aquick', text: 'Quick match', off: !online }, { do: 'apractise', text: 'Practise' }, BACK] }),
     friend: () => ({ title: 'Play a friend', text: `<p>Send your friend the link</p>${copied && !copied.copied ? `<p class="link">${copied.link}</p>` : ''}`, lines: [{ do: 'copy', text: copied?.copied ? 'Link copied' : 'Copy link' }, BACK] }),
@@ -1832,7 +1833,6 @@ if (!capture) {
       }
       if (act === 'playagain' && l.where && signedIn === false) guest.passed(l.where);
       // (the other duel: kept for next time, and the page opened again in it, for the place is made for one)
-      if (act === 'duelmode') { const next = CLASSIC ? 'arena' : 'classic'; try { localStorage.setItem(MODE_KEPT, next); } catch { /* not kept */ } track('duel_mode_chosen', { mode: next }); location.href = urlFor(next); return; }
       if (['practise', 'friend', 'quick', 'sandbox'].includes(act)) modeChosen(act);
       if (act === 'practise') start(device === 'pad');
       // (another player is fought in the duel: the new fight in the meadow is not finished, and is not opened from here)
@@ -1877,6 +1877,16 @@ if (!capture) {
   // (the bosses' page: it lies in the menu, and is one of its pages)
   if (menu) bossSelect = createBossSelect({ root: lobby, bosses: BOSSES, levels: [['easy', 'Easy'], ['normal', 'Normal'], ['hard', 'Hard']], level, board: true, kept: (l, id = 'sun') => { try { return Number(localStorage.getItem((id === NIGHT_BOSS.id ? NIGHT_BOSS.kept : WON.kept) + (l === 'hard' ? '' : `.${l}`)) ?? NaN); } catch { return NaN; } }, fight: (b, l = level) => { try { localStorage.setItem(LEVEL_KEPT, l); } catch { /* nowhere to keep it */ } modeChosen('boss'); location.search = `?sandbox&boss${b.id === NIGHT_BOSS.id ? '=night' : ''}&level=${l}`; }, back: () => page('main'), hear: (what) => sound?.cue('menu', { set: SET.menu, what: what === 'choose' ? 'start' : what === 'no' ? 'back' : what }) });
   lab.bossSelect = bossSelect;
+  // (the duels' page: it lies in the menu too. A way into a duel taken there, in the duel chosen there: the page is made
+  // for one (src/mode.js), so for the other it is opened again in it, and the way taken once it is ready)
+  const takeWay = (way, mode = MODE) => {
+    if (mode === MODE) return menu.run({ do: way });
+    try { localStorage.setItem(MODE_KEPT, mode); sessionStorage.setItem(GO_KEPT, way); } catch { /* not kept: it opens, and waits */ }
+    track('duel_mode_chosen', { mode });
+    location.href = urlFor(mode);
+  };
+  if (menu) duelSelect = createDuelSelect({ root: lobby, online: () => online, play: (way, mode) => takeWay(way, mode), back: () => page('main'), hear: (what) => sound?.cue('menu', { set: SET.menu, what }) });
+  lab.duelSelect = duelSelect;
   // (an empty board's way onto it: a quick match in the duel, or the boss at the level shown)
   const goFrom = (what, l) => {
     if (what === 'fight') { try { localStorage.setItem(LEVEL_KEPT, l); } catch { /* nowhere to keep it */ } modeChosen('boss'); location.search = `?sandbox&boss&level=${l}`; }
@@ -1897,7 +1907,7 @@ if (!capture) {
   const draw = () => {
     if (!menu || !titled) return;
     const s = net.state, on = menu.page;
-    const want = s.phase === 'joining' ? 'joining' : s.phase === 'waiting' ? (s.mode === 'quick' ? 'quick' : 'friend') : ['friend', 'quick', 'joining'].includes(on) ? 'main' : on;
+    const want = s.phase === 'joining' ? 'joining' : s.phase === 'waiting' ? (s.mode === 'quick' ? 'quick' : 'friend') : ['friend', 'quick', 'joining'].includes(on) ? (duelSelect ? 'duels' : 'main') : on;
     if (want !== on) page(want); else menu.draw();
   };
   // Which rules: kept from one visit to the next; in a duel, the keys 5 6 7 8 9 0 change them (the room's maker's do, for both).
@@ -2054,7 +2064,11 @@ if (!capture) {
   // (or come back to a friend's room after the page was opened again in its mode: net.js)
   let kept = null;
   try { kept = sessionStorage.getItem(ROOM_KEPT); sessionStorage.removeItem(ROOM_KEPT); } catch { /* not kept */ }
+  let go = null;
+  try { go = sessionStorage.getItem(GO_KEPT); sessionStorage.removeItem(GO_KEPT); } catch { /* not kept */ }
   if (kept && net) net.join(kept);
+  // (opened again in the duel chosen on the Duels page: the way taken there)
+  else if (go && menu && ['quick', 'friend', 'practise'].includes(go)) menu.run({ do: go });
   else net?.launched().then((code) => { if (code) net.join(code); });
 }
 lab.reset = resetMeadow; lab.askReset = askReset; lab.fightAgain = fightAgain;

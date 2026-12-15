@@ -505,8 +505,8 @@ export function createDuel({ world, air, fx, fire = null, scene, camera, walker,
       if (!fight || w.ward >= 0 || w.gather >= 0 && !B.free) w.hold = -1;
       else if (want.bolt) {
         w.hold += dt;
-        // (held past a tap: Zeus's Spear, if it is ready; if not, let go it is still lightning)
-        if (w.hold >= Rl.fire.free) { if (kit.spearReady(w)) { w.hold = -1; w.boltSpear = true; } else w.hold = Rl.fire.free - 0.001; }
+        // (held past a tap: Zeus's Spear, if it is ready; if not, let go it is still lightning. Classic: fire, growing)
+        if (w.hold >= Rl.fire.free && !CLASSIC) { if (kit.spearReady(w)) { w.hold = -1; w.boltSpear = true; } else w.hold = Rl.fire.free - 0.001; }
       }
       // (let go at once, where there is lightning: that; let go later: fire, as big as it has grown)
       else if (Rl.spark.on && w.hold < Rl.fire.free) strike(w);
