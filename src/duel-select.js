@@ -79,13 +79,14 @@ const CSS = `
  * menu takes it, in the way of fighting chosen (MODES' id). `online()`: whether duels against other players can be played here. `back()`: it is left.
  * `hear(what)`: 'move', 'back'. `chose(mode)`: a card is chosen by the player ('arena' or 'classic').
  */
-export function createDuelSelect({ root, play, back, online = () => true, hear = () => {}, chose = () => {} }) {
+export function createDuelSelect({ root, play, back, online = () => true, hear = () => {}, chose = () => {}, away = () => null }) {
   const el = document.createElement('div'); el.id = 'duels';
   el.innerHTML = `<style>${CSS}${BOARD_CSS.replaceAll('#bosses', '#duels')}${BACK_CSS}</style>${BACK_BUTTON}`;
   root.appendChild(el);
   // (the card first chosen is the duel the page was opened in: src/mode.js)
   let shown = false, at = 0, me, stats = null, reading = null, mode = Math.max(0, MODES.findIndex((m) => m.id === MODE));
   const M = () => MODES[mode];
+  let ticking = 0;
   const mine = (when, m, total) => {
     const of = m ? ` · #${m.rank}${total ? ` of ${n(total)}` : ''}` : '';
     if (when === 'rating') return m ? `Your place #${m.rank}${total ? ` of ${n(total)}` : ''}` : 'Not ranked yet';
@@ -104,7 +105,8 @@ export function createDuelSelect({ root, play, back, online = () => true, hear =
   const ways = [...el.querySelectorAll('.way')], playBtn = el.querySelector('.play');
   // (a way that can't be taken: against other players where there is no Patch; Quick match, in a duel not ranked)
   const ranked = () => M().ranked !== false;
-  const off = (i) => (WAYS[i][0] !== 'practise' && !online()) || (WAYS[i][0] === 'quick' && !ranked());
+  // (and Quick match, a while after leaving a ranked match on purpose: server/room.js)
+  const off = (i) => (WAYS[i][0] !== 'practise' && !online()) || (WAYS[i][0] === 'quick' && (!ranked() || Boolean(away())));
   const first = () => Math.max(0, WAYS.findIndex((_, i) => !off(i)));
 
   // (your rating, and the rank it has reached: read when the page is first shown, and again once a match is kept)
@@ -123,7 +125,9 @@ export function createDuelSelect({ root, play, back, online = () => true, hear =
     for (const [i, c] of cards.entries()) c.classList.toggle('at', i === mode);
     for (const [i, b] of ways.entries()) { b.classList.toggle('on', i === at); b.disabled = off(i); }
     playBtn.disabled = off(at);
-    el.querySelector('.note').hidden = online();
+    const a = ranked() ? away() : null, note = el.querySelector('.note');
+    note.hidden = online() && !a;
+    note.textContent = a ? `You left a ranked match. Quick match again in ${Math.floor(Math.ceil(a.left / 1000) / 60)}:${String(Math.ceil(a.left / 1000) % 60).padStart(2, '0')}` : 'Duels against other players are played on Patch';
     el.classList.toggle('unranked', !ranked());
   }
   const go = (to) => { to = Math.min(ways.length - 1, Math.max(0, to)); while (off(to) && to < ways.length - 1) to++; if (to === at) return; at = to; try { localStorage.setItem(WAY_KEPT, WAYS[at][0]); } catch { /* not kept */ } mark(); hear('move'); };
@@ -149,7 +153,7 @@ export function createDuelSelect({ root, play, back, online = () => true, hear =
     /** The way of fighting chosen: 'arena' or 'classic'. */
     get mode() { return M().id; },
     show() {
-      if (shown) return; shown = true; at = keptWay(); if (off(at)) at = first(); mark(); drawName(); if (ranked()) board.draw();
+      if (shown) return; shown = true; clearInterval(ticking); ticking = setInterval(() => { if (!shown) return clearInterval(ticking); const was = off(at); mark(); if (was !== off(at) && off(at)) at = first(); }, 1000); at = keptWay(); if (off(at)) at = first(); mark(); drawName(); if (ranked()) board.draw();
       reading ??= readMe(); reading.then(() => { if (shown) drawName(); });
       void el.offsetWidth; el.classList.add('on');
     },

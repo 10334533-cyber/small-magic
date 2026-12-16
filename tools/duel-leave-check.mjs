@@ -40,14 +40,15 @@ try {
   await A.ctx.close(); await B.ctx.close();
 
   // (leaving before any fight: nothing moves)
-  A = await open('?test=1&nopad&nosound'); B = await open('?test=2&nopad&nosound');
+  // (players who haven't just left one: closing the page mid-match is leaving on purpose, and shuts Quick match a while)
+  A = await open('?test=3&nopad&nosound'); B = await open('?test=4&nopad&nosound');
   const a2 = await ratingOf(A), b2 = await ratingOf(B);
   await A.p.evaluate(() => window.lab.net.quick()); await sleep(1500); await B.p.evaluate(() => window.lab.net.quick());
   await until(A, () => window.lab.net.state.phase === 'playing', 30000);
   await until(B, () => window.lab.net.state.phase === 'playing', 30000);
   const early = await B.p.evaluate(() => window.lab.duel.game.phase);
   await B.ctx.close(); await sleep(6000);
-  B = await open('?test=2&nopad&nosound');
+  B = await open('?test=4&nopad&nosound');
   check('leaving before the fight moves nobody', early === 'ready' ? (await ratingOf(A)) === a2 && (await ratingOf(B)) === b2 : true, `left in ${early}; A ${a2}->${await ratingOf(A)}, B ${b2}->${await ratingOf(B)}`);
   for (const [n, x] of [['A', A], ['B', B]]) if (x.problems.length) check(`${n}: no errors`, false, x.problems.slice(0, 3).join(' | '));
 } finally { await browser.close(); }

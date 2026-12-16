@@ -32,7 +32,7 @@ const agree = (a, b) => a.mode === b.mode && a.id === b.id && a.won[0] === b.won
 /** What a player did, by what they say and what the other says was done to them: the lesser, so neither can add to it alone. */
 const did = (mine, theirs) => ({ n: mine.me.map((v, i) => Math.min(v, theirs.took[i])), reflects: Math.min(mine.rf[0], theirs.rf[1]) });
 
-async function keep(room, a, b, ra, rb, forfeit = false) {
+async function keep(room, a, b, ra, rb, forfeit = false, why = 'left') {
   // (a: the winner, b: the loser; `forfeit`: the loser left before it was decided)
   const ranked = Boolean(RATING[ra.mode]);
   const stats = { ...(ranked ? { wins: { [a.id]: 1 }, 'wins-week': { [a.id]: 1 } } : {}), matches: {}, kills: {}, hits: {}, damage: {}, reflects: {} };
@@ -49,13 +49,32 @@ async function keep(room, a, b, ra, rb, forfeit = false) {
     console.log('recorded', result?.match, `${a.name} ${ra.won[0]}-${rb.won[0]} ${b.name}`, ra.mode, forfeit ? 'forfeit' : '');
     // (each player's rating as Patch moved it, and by how much: theirs to see under who won)
     const rated = Object.fromEntries((result?.stats ?? []).filter((s) => ranked && s.key === key).map((s) => [s.player, [s.value, s.change ?? 0]]));
-    room.send({ k: 'rec', winner: a.id, rounds: [ra.won[0], rb.won[0]], forfeit: forfeit ? 1 : 0, rated });
-  } catch (e) { console.log('not recorded', e?.code ?? '', e?.message ?? String(e)); }
+    room.send({ k: 'rec', winner: a.id, rounds: [ra.won[0], rb.won[0]], forfeit: forfeit ? 1 : 0, why: forfeit ? why : null, rated });
+    return rated;
+  } catch (e) { console.log('not recorded', e?.code ?? '', e?.message ?? String(e)); return null; }
 }
 
 /** @type {import("@patchgg/game").RoomCode} */
+// Two ways out of a ranked match, told apart (the page says `bye` as it leaves on purpose; a dropped connection says
+// nothing, and Patch, having held the seat, lets it go):
+//   left   on purpose (Leave, or the page closed): the match is lost, and Quick match is shut to them for AWAY_MS, so
+//          that leaving a match going badly is not a way to a new one. Said in the game's shared data, `away.<id>`,
+//          public to read (the page shows it) and only the game server writes it; a Quick match room turns them away
+//          while it lasts (join).
+//   lost   the connection, not got back: the match is lost all the same (the other is not kept waiting), and nothing more.
+const AWAY_MS = 5 * 60 * 1000;
+const awayKey = (id) => `away.${id}`;
+
 export default {
+  // (a Quick match room, `ranked`: whoever left a ranked match on purpose lately is turned away)
+  async join(room, player) {
+    if (room.mode !== 'ranked') return;
+    const away = await room.shared.get(awayKey(player.id)).catch(() => null);
+    if (away?.until > room.now()) room.remove(player, 'away');
+  },
   async overhear(room, player, m) {
+    // (leaving on purpose, said just before: the leave that follows is a leaving, not a lost connection)
+    if (m?.k === 'bye') { room.memory.bye = { ...(room.memory.bye ?? {}), [player.id]: room.now() }; return; }
     // (what went wrong on a page, which it says so it can be found: written down, and nothing else)
     if (m?.k === 'E') { console.error(`page went wrong for ${player.name ?? player.id} (round ${Number(m.round) || 0} ${String(m.phase ?? '').slice(0, 12)}, ${String(m.where ?? '').slice(0, 20)}): ${String(m.msg ?? '').slice(0, 300)}
 ${String(m.stack ?? '').slice(0, 800)}`); return; }
@@ -82,6 +101,12 @@ ${String(m.stack ?? '').slice(0, 800)}`); return; }
     const stayed = room.players.find((p) => p.id !== player.id), rs = stayed ? said[stayed.id] : null, rl = said[player.id];
     await room.store.set('said', {});
     if (!stayed || !rs || !rl || said.kept === rs.id || !agree(rs, rl) || rs.done) return;
-    await keep(room, stayed, player, rs, rl, true);
+    const why = room.memory.bye?.[player.id] ? 'left' : 'lost';
+    const rated = await keep(room, stayed, player, rs, rl, true, why);
+    // (left on purpose, a ranked match: Quick match shut to them a while, and what it cost them, for their page to say)
+    if (why === 'left' && RATING[rs.mode]) {
+      const now = room.now();
+      await room.shared.set(awayKey(player.id), { until: now + AWAY_MS, at: now, change: rated?.[player.id]?.[1] ?? null }, { public: true }).catch((e) => console.log('away not kept', e?.code ?? '', e?.message ?? String(e)));
+    }
   },
 };

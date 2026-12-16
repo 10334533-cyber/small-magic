@@ -47,7 +47,8 @@ try {
     const D = window.lab.duel, got = {}, step = () => new Promise((r) => setTimeout(r, 120));
     for (const [k, code] of [['frost', 'KeyE'], ['blast', 'KeyQ'], ['wall', 'KeyF']]) {
       for (let i = 0; i < 40 && (D.you.gather >= 0 || D.you.frost >= 0 || D.you.hold >= 0); i++) await step();
-      D.you.wait[k] = 0; dispatchEvent(new KeyboardEvent('keydown', { code })); await step(); await step(); dispatchEvent(new KeyboardEvent('keyup', { code })); await step();
+      // (pressed again if the press fell on a frame the wizard was busy, as a player would)
+      for (let t = 0; t < 4; t++) { D.you.wait[k] = 0; dispatchEvent(new KeyboardEvent('keydown', { code })); await step(); await step(); dispatchEvent(new KeyboardEvent('keyup', { code })); await step(); if (k === 'wall' ? D.you.wait.wall > 0 : true) break; for (let i = 0; i < 20 && (D.you.gather >= 0 || D.you.frost >= 0 || D.you.hold >= 0 || D.you.dash > 0 || D.you.casting); i++) await step(); }
       got[k] = k === 'frost' ? D.you.frost >= 0 || D.you.wait.frost > 0 : k === 'blast' ? D.you.gather >= 0 || D.you.wait.blast > 0 : D.you.wait.wall > 0;
     }
     return got;

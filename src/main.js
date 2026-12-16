@@ -1608,7 +1608,18 @@ if (!capture) {
   // send them) and a quick match with whoever else is looking are there where another player can be fought (the game
   // is on Patch); practice against the rival the game makes, and the sandbox, are there anywhere.
   const lobby = document.getElementById('lobby'), grab = document.getElementById('grab');
-  const WHY = { left: 'Your rival left', lost: 'The connection was lost', room_full: 'That duel is full', room_not_found: 'That duel is over', room_needs_update: 'Reload the page to play' };
+  const WHY = { left: 'Your rival left', lost: 'The connection was lost', lost_match: 'The connection was lost', bye: 'You left the match', away: 'You left a ranked match', room_full: 'That duel is full', room_not_found: 'That duel is over', room_needs_update: 'Reload the page to play' };
+  const mmss = (ms) => { const t = Math.ceil(ms / 1000); return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`; };
+  const signed = (n) => `${n >= 0 ? '+' : '\u2212'}${Math.abs(n)}`;
+  // (what the title says of how the last duel ended: a rival who left or lost their connection, this player leaving, or
+  // Quick match still shut after leaving one)
+  function whySaid(why) {
+    const small = (t) => `<p class="small">${t}</p>`, away = net?.away;
+    if (why === 'left' && forfeitWon) return `<p><b>${forfeitWon.why === 'lost' ? 'Your rival lost their connection. You win' : 'Your rival left. You win'}</b></p>${forfeitWon.change != null ? small(`Rating ${forfeitWon.value.toLocaleString('en')} (${signed(forfeitWon.change)})`) : ''}`;
+    if (why === 'bye' || why === 'away') return `<p><b>${WHY[why]}</b></p>${small([away?.change != null ? `Rating ${signed(away.change)}` : '', away ? `Quick match again in ${mmss(away.left)}` : ''].filter(Boolean).join(' &middot; '))}`;
+    if (why === 'lost_match') return `<p><b>${WHY[why]}</b></p>${small('The match counts as a loss')}`;
+    return `<p><b>${WHY[why] ?? 'Could not connect'}</b></p>`;
+  }
   let copied = null;
   // (in a game with the mouse let go and no menu up, they are told how to take it up again)
   const told = () => { if (grab) grab.hidden = !(begun && !paused && !locked && !menu?.shown && !testing && device !== 'pad'); };
@@ -1693,7 +1704,7 @@ if (!capture) {
     lab.kept = m;
     const mine = m?.rated?.[room?.me?.id];
     // (the rival left first, and the room has kept it as this side's win: said where the rival's leaving is said)
-    forfeitWon = m?.forfeit && m.winner === room?.me?.id ? { value: mine?.[0] ?? null, change: mine?.[1] ?? null } : null;
+    forfeitWon = m?.forfeit && m.winner === room?.me?.id ? { value: mine?.[0] ?? null, change: mine?.[1] ?? null, why: m.why ?? 'left' } : null;
     if (mine && duel && ['over', 'done'].includes(duel.game.phase)) {
       const game = duel.game, rated = game.rated = { value: mine[0], change: mine[1] };
       rankMoved(mine[0] - mine[1], mine[0]).then((k) => { if (k && game.rated === rated) game.ranked = k; });
@@ -1716,7 +1727,7 @@ if (!capture) {
     // (duels against other players: the Arena or Classic, the way into one, and the boards; a page that draws itself)
     duels: () => ({ own: duelSelect }),
     main: () => ({
-      text: net?.state.why ? `<p><b>${net.state.why === 'left' && forfeitWon ? 'Your rival left. You win' : WHY[net.state.why] ?? 'Could not connect'}</b></p>${net.state.why === 'left' && forfeitWon?.change != null ? `<p class="small">Rating ${forfeitWon.value.toLocaleString('en')} (${forfeitWon.change >= 0 ? '+' : ''}${forfeitWon.change})</p>` : ''}` : '',
+      text: net?.state.why ? whySaid(net.state.why) : '',
       lines: [
         { do: 'bosses', text: 'Boss fights', fresh: 'New boss' },
         { do: 'sandbox', text: 'Sandbox' },
@@ -1791,6 +1802,7 @@ if (!capture) {
       ],
     }),
     // (in a game: stopped, or, against another player, only the mouse let go, for their page goes on)
+    leaveask: () => ({ title: '', esc: 'resume', text: '<p><b>Leave the match?</b></p><p class="small">You lose it, and its points. No Quick match for 5 minutes</p>', lines: [{ do: 'resume', text: 'Stay' }, { do: 'leave', text: 'Leave', sure: true }] }),
     pause: () => ({
       title: net?.playing ? '' : 'Paused', esc: 'resume',
       lines: bossHud && bossHud.boss <= 0
@@ -1815,10 +1827,11 @@ if (!capture) {
   const leave = () => {
     spellUse.said('left');
     if (!duel) { boutEnds('left'); handsSaid('left'); const u = new URL(location.href); for (const k of ['sandbox', 'boss', 'level', 'life', 'heat', 'far']) u.searchParams.delete(k); location.href = u.toString(); return; }
+    const byeNow = Boolean(net?.stakes);
     if (net?.playing || warming) net.leave();
     warming = false; if (duel) duel.unsaid = false; seekSay(null);
     begun = false; paused = false; menuUp = false; sound?.dull(false); document.exitPointerLock?.();
-    if (net) net.state.why = null;
+    if (net) net.state.why = byeNow ? 'bye' : null;
     toTitle('main');
   };
   const menu = !testing ? createMenu({
@@ -1828,6 +1841,8 @@ if (!capture) {
       const act = l.do;
       if (act === 'resume') { dom.requestPointerLock?.()?.catch?.(() => {}); if (net?.playing) shut(); else setPaused(false); return; }
       if (act === 'again') { dom.requestPointerLock?.()?.catch?.(() => {}); setPaused(false); if (fell.going < 0) fell.going = 0; return; }
+      // (a ranked match whose fight has begun: asked first, for leaving it loses it and shuts Quick match a while)
+      if (act === 'leave' && net?.stakes && !l.sure) { page('leaveask'); return; }
       if (act === 'leave') return leave();
       // (a guest asked to sign in: Patch asks them; signed in, the page is drawn again as theirs)
       if (act === 'signin') { guest.ask(l.where ?? 'after_match').then(() => menu.draw()); return; }
@@ -1892,7 +1907,7 @@ if (!capture) {
     try { localStorage.setItem(MODE_KEPT, mode); sessionStorage.setItem(GO_KEPT, way); } catch { /* not kept: it opens, and waits */ }
     location.href = urlFor(mode);
   };
-  if (menu) duelSelect = createDuelSelect({ root: lobby, online: () => online, play: (way, mode) => takeWay(way, mode), chose: (mode) => track('duel_mode_chosen', { mode }), back: () => page('main'), hear: (what) => sound?.cue('menu', { set: SET.menu, what }) });
+  if (menu) duelSelect = createDuelSelect({ root: lobby, online: () => online, away: () => net?.away ?? null, play: (way, mode) => takeWay(way, mode), chose: (mode) => track('duel_mode_chosen', { mode }), back: () => page('main'), hear: (what) => sound?.cue('menu', { set: SET.menu, what }) });
   lab.duelSelect = duelSelect;
   // (an empty board's way onto it: a quick match in the duel, or the boss at the level shown)
   const goFrom = (what, l) => {
