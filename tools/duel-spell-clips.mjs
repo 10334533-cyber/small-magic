@@ -101,7 +101,7 @@ try {
     }
     const dealt = await p.evaluate(() => Object.entries(window.lab.duel.dealt).map(([k, v]) => `${k} ${v.toFixed(1)}`).join(', '));
     await p.close();
-    const file = `${out}/${k}.mp4`;
+    const file = `${out}/${k === 'con' ? 'constellation' : k}.mp4`;
     execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-framerate', '30', '-i', `${dir}/%04d.jpg`, '-vf', 'crop=iw*0.9:ih*0.9:iw*0.05:0,scale=800:-2:flags=lanczos', '-c:v', 'libx264', '-preset', 'slow', '-crf', '30', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', '-an', file]);
     execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-i', `${dir}/${String(Math.floor(n * 0.55)).padStart(4, '0')}.jpg`, '-vf', 'scale=640:-2', `shots/clip-${k}.jpg`]);
     console.log(`${k}: ${n} frames, ${Math.round(statSync(file).size / 1024)} KB, dealt: ${dealt || 'nothing'}`);

@@ -64,6 +64,8 @@ const GLYPH = {
 const NEW = new Set(['gaze', 'shield', 'earth', 'singularity']);
 /** Classic's, brought in: marked so. */
 const CLASSIC_K = new Set(['fire', 'blast', 'frost', 'wall']);
+/** A clip's file, where it is not the spell's own name ('con' is a name Windows keeps for itself, and Patch refuses it). */
+const clipOf = (k) => `duel-spells/${k === 'con' ? 'constellation' : k}.mp4`;
 /** The right button's cap says so in a word. */
 const capOf = (sl) => (sl.mouse === 2 ? 'Right' : sl.key);
 /** His hand (book.js loads it too, in the sandbox). */
@@ -186,7 +188,7 @@ export function createLoadoutPick({ set = () => {}, hear = () => {} } = {}) {
     if (shown === k) return;
     shown = k;
     const clip = R.querySelector('.lo-clip');
-    clip.innerHTML = `<video src="duel-spells/${k}.mp4" muted loop playsinline autoplay preload="auto" disablepictureinpicture></video>`;
+    clip.innerHTML = `<video src="${clipOf(k)}" muted loop playsinline autoplay preload="auto" disablepictureinpicture></video>`;
     const v = clip.querySelector('video');
     v.muted = true;
     v.addEventListener('error', () => { if (shown === k) clip.innerHTML = '<div class="lo-none">No clip yet</div>'; }, { once: true });
@@ -198,7 +200,7 @@ export function createLoadoutPick({ set = () => {}, hear = () => {} } = {}) {
     was?.remove();
     if (!on) return;
     const b = document.createElement('div'); b.className = 'lo-big';
-    b.innerHTML = `<video src="duel-spells/${shown}.mp4" muted loop playsinline autoplay disablepictureinpicture></video>`;
+    b.innerHTML = `<video src="${clipOf(shown)}" muted loop playsinline autoplay disablepictureinpicture></video>`;
     box.appendChild(b); b.querySelector('video').muted = true; b.querySelector('video').play?.().catch(() => {});
   }
   function click(e) {
