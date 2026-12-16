@@ -100,7 +100,9 @@ ${String(m.stack ?? '').slice(0, 800)}`); return; }
     const said = (await room.store.get('said')) ?? {};
     const stayed = room.players.find((p) => p.id !== player.id), rs = stayed ? said[stayed.id] : null, rl = said[player.id];
     await room.store.set('said', {});
-    if (!stayed || !rs || !rl || said.kept === rs.id || !agree(rs, rl) || rs.done) return;
+    // (the same match, as both last said it: the one who stayed may have fought on while the other's connection was gone,
+    // so their rounds may be ahead; a match the one who stayed has already won is kept as theirs all the same)
+    if (!stayed || !rs || !rl || said.kept === rs.id || rs.id !== rl.id || rs.mode !== rl.mode || (rs.done && rs.won[0] <= rs.won[1])) return;
     const why = room.memory.bye?.[player.id] ? 'left' : 'lost';
     const rated = await keep(room, stayed, player, rs, rl, true, why);
     // (left on purpose, a ranked match: Quick match shut to them a while, and what it cost them, for their page to say)

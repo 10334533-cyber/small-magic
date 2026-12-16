@@ -91,6 +91,12 @@ const CSS = `
   #duel .life .sockets { position: absolute; left: ${FX(FRAME.strip.x)}; top: ${FY(FRAME.strip.y)}; height: ${FY(FRAME.strip.h)}; }
   #duel .life .body > svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
   #duel .life .face { position: absolute; left: ${FX(FRAME.face.cx - FRAME.face.r * 1.05)}; top: ${FY(FRAME.face.cy - FRAME.face.r * 1.05)}; width: ${FX(FRAME.face.r * 2.1)}; aspect-ratio: 1; border-radius: 50%; overflow: hidden; background: #0b0716 url(people/portrait.webp) center / cover; }
+  /* (the rival's connection gone: a yellow bolt over their face, pulsing, and the face greyed under it) */
+  #duel .life .dc { position: absolute; left: ${FX(FRAME.face.cx - FRAME.face.r * 0.62)}; top: ${FY(FRAME.face.cy - FRAME.face.r * 0.62)}; width: ${FX(FRAME.face.r * 1.24)}; aspect-ratio: 1; display: none; z-index: 3; filter: drop-shadow(0 0 .35em rgba(255,210,40,.9)) drop-shadow(0 .1em .2em rgba(0,0,0,.8)); animation: duel-dc 1s ease-in-out infinite; }
+  #duel .life .dc svg { width: 100%; height: 100%; fill: #ffd21f; stroke: #5a3d00; stroke-width: .8; }
+  #duel .life.dc-on .dc { display: block; }
+  #duel .life.dc-on .face { filter: grayscale(1) brightness(.55); }
+  @keyframes duel-dc { 50% { opacity: .55; transform: scale(.9); } }
   #duel .life .face::after { content: ''; position: absolute; inset: 0; border-radius: 50%; background: radial-gradient(closest-side, rgba(10,6,20,0) 60%, rgba(10,6,20,.6)); box-shadow: inset 0 0 0 calc(var(--lw) * .0075) var(--side); }
   /* the life itself: under the frame, cut to its window (a little larger than it, to go under the frame's edge) */
   #duel .life .bar { position: absolute; left: ${FX(FRAME.window.x0)}; top: ${FY(FRAME.window.y0)}; width: ${FX(FRAME.window.x1 - FRAME.window.x0)}; height: ${FY(FRAME.window.y1 - FRAME.window.y0)}; -webkit-mask: url(ui/life-window.webp) center / 100% 100% no-repeat; mask: url(ui/life-window.webp) center / 100% 100% no-repeat; }
@@ -270,7 +276,7 @@ export function createDuelHud({ rules, camera, spells: LIST = SPELLS, state = nu
     const g = `duel-gold-${who}`, mine = who === 'you';
     const jewel = (cx, cy, r) => `<path class="bezel" fill="url(#${g})" d="M${cx - r} ${cy} L${cx} ${cy - r} L${cx + r} ${cy} L${cx} ${cy + r} Z"/><path class="gem" d="M${cx - r * 0.6} ${cy} L${cx} ${cy - r * 0.6} L${cx + r * 0.6} ${cy} L${cx} ${cy + r * 0.6} Z"/><path class="facet" d="M${cx - r * 0.6} ${cy} L${cx} ${cy - r * 0.6} L${cx + r * 0.6} ${cy} Z"/>`;
     return `<div class="life ${who}"><div class="body">
-    <div class="face"></div>
+    <div class="face"></div>${mine ? '' : '<div class="dc" title="Disconnected"><svg viewBox="0 0 24 24"><path d="M13.5 1 4 13.5h6.2L8.6 23 20 9.6h-6.4z"/></svg></div>'}
     <div class="bar"><i class="bed"></i><i class="lost"></i><i class="left"><i class="flow"></i><i class="flow b"></i><i class="gloss"></i><i class="foot"></i></i><i class="edge"></i><i class="shine"></i></div>
     ${mine ? '<div class="set under"></div>' : ''}
     <img class="frame" src="ui/life-bar.webp" alt="" draggable="false">
@@ -577,11 +583,12 @@ export function createDuelHud({ rules, camera, spells: LIST = SPELLS, state = nu
       drawMash(dt, struggle);
       if (el.aimEl.classList.contains('chains') !== Boolean(chainsOn)) el.aimEl.classList.toggle('chains', Boolean(chainsOn));
       life('you', you.hp, game.won.you, dt); life('foe', foe.hp, game.won.foe, dt);
+      if (lives.foe.root.classList.contains('dc-on') !== Boolean(foe.dc)) lives.foe.root.classList.toggle('dc-on', Boolean(foe.dc));
       el.name.textContent = game.rival ?? (mind.asleep ? 'Rival · still (T)' : mind.calm ? 'Rival · calm (T)' : 'Rival');
       el.round.textContent = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII'][game.round - 1] ?? game.round;
       // (which rules are being tried, and what the left button does by them)
       if (el.rules.textContent !== game.rules) el.rules.textContent = game.rules;
-      const said = game.paused ? (game.paused === 'them' ? 'Rival reconnecting' : 'Reconnecting') : game.say !== undefined ? game.say : game.phase === 'ready' ? (game.round > 1 && game.won.you === (rules.rounds ?? 3) - 1 && game.won.foe === (rules.rounds ?? 3) - 1 ? 'Final round' : `Round ${game.round}`) : game.phase === 'over' ? (foe.dead ? 'Round won' : 'Round lost') : game.phase === 'done' ? (game.won.you > game.won.foe ? 'Victory' : 'Defeat') : '';
+      const said = game.paused ? 'Reconnecting' : game.say !== undefined ? game.say : game.phase === 'ready' ? (game.round > 1 && game.won.you === (rules.rounds ?? 3) - 1 && game.won.foe === (rules.rounds ?? 3) - 1 ? 'Final round' : `Round ${game.round}`) : game.phase === 'over' ? (foe.dead ? 'Round won' : 'Round lost') : game.phase === 'done' ? (game.won.you > game.won.foe ? 'Victory' : 'Defeat') : '';
       if (said) el.said.textContent = said;
       el.said.classList.toggle('on', Boolean(said));
       const end = game.phase === 'done' && game.say === undefined, won = game.won.you > game.won.foe;

@@ -33,7 +33,7 @@ export function createNet({ duel, onChange = () => {}, onKept = () => {}, onEnde
   let quietOf = null;
   function standStill() { if (going) duel.pause(!meUp && !themUp ? 'both' : !meUp ? 'you' : 'them'); }
   function goOn() {
-    if (!going || !duel.paused) return;
+    if (!going || (!duel.paused && !duel.rivalGone)) return;
     if (!meUp || !themUp || quiet) { standStill(); return; }
     cutOff = false;
     clearTimeout(backT);
@@ -217,7 +217,9 @@ export function createNet({ duel, onChange = () => {}, onKept = () => {}, onEnde
     friend: () => attempt('friend', () => patch.rooms.create({ max: 2 })),
     /** Whoever else is looking for a duel, or a room to wait in until someone is. */
     // (a Quick match room is `ranked`: the game server turns away whoever left one lately, server/room.js)
-    quick: () => { if ((away?.until ?? 0) > Date.now()) { change({ phase: patch ? 'idle' : 'off', why: 'away' }); return; } return attempt('quick', () => patch.rooms.quickMatch({ max: 2, mode: 'ranked' })); },
+    // (Patch's word on it read first, so that one shut out is never put before someone waiting: the room turning them
+    // away is for a page that didn't ask)
+    quick: async () => { if (patch && !room) await readAway(); if ((away?.until ?? 0) > Date.now()) { change({ phase: patch ? 'idle' : 'off', why: 'away' }); return; } return attempt('quick', () => patch.rooms.quickMatch({ max: 2, mode: 'ranked' })); },
     join: (code) => attempt('friend', () => patch.rooms.join(code)),
     /** The link to send a friend (Patch copies it, where it can): { link, copied }. */
     invite: async () => { try { return room ? await room.invite() : null; } catch { return null; } },

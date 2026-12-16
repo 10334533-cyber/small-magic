@@ -63,30 +63,39 @@ try {
   check('the page refuses Quick match', await A.p.evaluate(() => window.lab.net.state.phase !== 'waiting' && window.lab.net.state.why === 'away'));
   await B.ctx.close(); await A.ctx.close();
 
-  // 2. The room turns the leaver away where the page doesn't know (a new tab, nothing kept)
+  // 2. A new tab, nothing kept on it: the page asks Patch first and refuses; and a page that doesn't ask (Quick match
+  // asked of Patch directly) is turned away by the room itself
   const C = await open(8);
-  console.log('  (the leaver, in Patch:', await C.p.evaluate(async () => JSON.stringify(await window.patch.shared.get('away.' + (await window.patch.getPlayer()).id).catch((e) => e.message))), ')');
   await C.p.evaluate(() => window.lab.net.quick());
   await until(C, () => window.lab.net.state.phase === 'waiting', 15000);
-  const A2 = await open(6);
-  console.log('  (test 6 in Patch:', await A2.p.evaluate(async () => { const me = await window.patch.getPlayer(); return JSON.stringify({ id: me.id, away: await window.patch.shared.get('away.' + me.id).catch((e) => e.message) }); }), ')');
-  await A2.p.evaluate(() => { localStorage.removeItem('small-magic.away'); });
   const A3 = await open(6);
-  await A2.ctx.close();
   await A3.p.evaluate(() => { localStorage.removeItem('small-magic.away'); });
   await A3.p.evaluate(() => window.lab.net.quick());
-  check('the room turns the leaver away', await until(A3, () => window.lab.net.state.why === 'away', 20000), await A3.p.evaluate(() => JSON.stringify(window.lab.net.state)));
-  check('the one waiting is still waiting, not matched with them', await until(C, () => window.lab.net.state.phase === 'waiting', 8000), await C.p.evaluate(() => JSON.stringify({ s: window.lab.net.state, duel: window.lab.duel.game.phase, lobby: document.getElementById('lobby').textContent.slice(0, 80) })));
+  check('a new tab asks Patch, and refuses', await until(A3, () => window.lab.net.state.why === 'away', 15000) && await A3.p.evaluate(() => window.lab.net.state.phase !== 'waiting' && !window.lab.net.room), await A3.p.evaluate(() => JSON.stringify(window.lab.net.state)));
+  check('the one waiting is still waiting, never matched with them', await C.p.evaluate(() => window.lab.net.state.phase === 'waiting' && !window.lab.net.state.rival));
   await shot(A3, '5-turned-away');
-  await A3.ctx.close(); await C.ctx.close();
+  await C.ctx.close();
+  const raw = await A3.p.evaluate(() => new Promise((ok) => { window.patch.rooms.quickMatch({ max: 2, mode: 'ranked' }).then((r) => { r.on('close', (e) => ok(e?.code ?? 'closed')); setTimeout(() => ok('still in'), 15000); }, (e) => ok('refused ' + (e?.code ?? e?.message))); }));
+  check('a page that does not ask is turned away by the room', raw === 'removed' || raw.startsWith('refused'), raw);
+  await A3.ctx.close();
 
   // 3. A connection lost: the match lost all the same, the other wins it, and Quick match stays open
   const D = await open(9), E = await open(10);
   const d0 = await ratingOf(D), e0 = await ratingOf(E);
   check('9 and 10 meet, and fight', await match(D, E));
   await E.ctx.setOffline(true);
-  check('the other sees the fight stand still', await until(D, () => window.lab.duel.game.paused === 'them', 10000));
-  await shot(D, '6-rival-reconnecting');
+  check('the other sees the bolt, and is not stood still', await until(D, () => window.lab.duel.rivalGone && !window.lab.duel.paused, 10000));
+  await shot(D, '6-rival-gone');
+  // (and can kill them while they're gone: the round is theirs)
+  await D.p.evaluate(() => {
+    const L = window.lab, Du = L.duel;
+    L.setInput(() => ({ move: { x: 0, y: 0 }, walk: false, sprint: false, strafe: false, jump: false, jumpHeld: false, look: { x: 0, y: 0 }, zoom: 0, device: 'keyboard', cast: null, spell: 0, pause: false, any: false }));
+    window.face = () => { const y = Du.you.feet, f = Du.foe.feet, dx = f.x - y.x, dz = f.z - y.z, d = Math.hypot(dx, dz); L.walker.yaw = Math.atan2(dx, dz); L.walker.pitch = Math.atan2(0.5 + (y.y - f.y), d) + 0.05; };
+    Du.foe.hp = 12;
+  });
+  for (let k = 0; k < 10 && !(await D.p.evaluate(() => window.lab.duel.game.won.you >= 1)); k++) { await D.p.evaluate(() => { window.face(); window.lab.duel.press('ver', true); }); await sleep(400); await D.p.evaluate(() => window.lab.duel.press('ver', false)); await sleep(700); }
+  check('they can kill them while gone: the round is theirs', await D.p.evaluate(() => window.lab.duel.game.won.you >= 1), await D.p.evaluate(() => JSON.stringify(window.lab.duel.game.won)));
+  await shot(D, '6b-killed-while-gone');
   console.log('  (the winner heard:', await D.p.evaluate(() => JSON.stringify(window.lab.kept)), ')');
   check('a connection not got back: the other wins', await until(D, () => /Your rival lost their connection\. You win/.test(document.getElementById('lobby').textContent), 60000), await lobby(D));
   await shot(D, '7-rival-lost-connection-you-win');

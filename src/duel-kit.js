@@ -114,7 +114,7 @@ export function createDuelKit({ air, world, fx, fire, scene, camera, sound, d })
   // ---- what each does to whoever it reaches ----
   /** A blow from one of the four, on whoever of this page's own it reached: stopped by a ward up, else taken. */
   function blow(v, by, from, kind) {
-    if (v.dead || v.remote || game.phase !== 'fight' || by <= 0) return;
+    if (v.dead || (v.remote && !v.dc) || game.phase !== 'fight' || by <= 0) return;
     if (v.ward >= 0) {
       d.sparks(v.chest, [0.7, 0.9, 1], 18, 4); d.tell('blocked');
       if (from === you && v === foe) d.hud.word('Warded', v.chest);
@@ -334,7 +334,7 @@ export function createDuelKit({ air, world, fx, fire, scene, camera, sound, d })
     d.count(w, 'cleave', d.THROWN);
     game.heard.push(`${w.who} cleave`);
     if (w === you && d.net()) d.net().send({ k: 'cut', eye: r3(c.eye), a: r3(c.e1), b: r3(tmp.copy(c.e1).multiplyScalar(Math.cos(c.theta)).addScaledVector(c.e2, Math.sin(c.theta))) });
-    if (v.dead || v.remote || !crosses(c, v.feet)) return;
+    if (v.dead || (v.remote && !v.dc) || !crosses(c, v.feet)) return;
     // (a wall or a stone between: it takes the cut)
     if (covered(c.eye, v.chest)) return;
     const was = v.hp;
@@ -373,7 +373,7 @@ export function createDuelKit({ air, world, fx, fire, scene, camera, sound, d })
 
   function shot(w, a, b, s) {
     const v = w.against;
-    if (s?.hit || v.dead || v.remote || nearBody(a, b, v) > K.con.near) return;
+    if (s?.hit || v.dead || (v.remote && !v.dc) || nearBody(a, b, v) > K.con.near) return;
     // (whoever is out of the caster's sight behind a stone is not found by a shot that strays round it)
     if (covered(w.chest, v.chest)) return;
     if (s) s.hit = true;

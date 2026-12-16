@@ -279,7 +279,7 @@ export function createDuel({ world, air, fx, fire = null, scene, camera, walker,
     game.shake = Math.max(game.shake, (0.25 + 0.6 * b.big) * (1 - ramp(far, 4, 30)));
     for (const w of both) {
       // (another player's wizard: theirs to say)
-      if (w.dead || w.remote) continue;
+      if (w.dead || judgedThere(w)) continue;
       const d = w === on ? 0 : Math.hypot(w.feet.x - b.p.x, w.chest.y - 0.4 - b.p.y, w.feet.z - b.p.z);
       if (d > wide) continue;
       // (behind a wall from it: nothing)
@@ -294,12 +294,16 @@ export function createDuel({ world, air, fx, fire = null, scene, camera, walker,
   // each of their spells has taken from the other wizard over the page's life, as the page that judged it said)
   let used = null;
   const dealt = {};
+  // (another player's wizard is theirs to judge, as what reaches them is: but not while their connection is gone (`dc`):
+  // then this page judges what reaches them, and tells them all of it when they are back, `sync`)
+  const judgedThere = (w) => w.remote && !w.dc;
+  const sync = () => net?.send({ k: 'sync', round: game.round, phase: game.phase, won: [game.won.you, game.won.foe], hp: [you.hp, foe.hp], dead: [you.dead ? 1 : 0, foe.dead ? 1 : 0], fightAt: net.fightAt, overAt: net.overAt });
   // --- what a wizard may do, and what becomes of it ---
   function hurt(w, by, quiet = false, from = null, kind = 'fire') {
     // (another player's wizard: theirs to say, and they will)
-    if (w.dead || w.remote || game.phase !== 'fight') return;
+    if (w.dead || judgedThere(w) || game.phase !== 'fight') return;
     harm(w, by, quiet, from, kind, Math.max(0, w.hp - by));
-    if (!net) return;
+    if (!net || w.remote) return;
     // (said to the other player: a blow at once; cold, which comes every frame, a few times a second)
     if (quiet && !w.dead) { frostOwed += by; return; }
     net.send({ k: 'h', a: by, kind, q: 0, hp: w.hp, mine: from === foe ? 1 : 0, dead: w.dead ? 1 : 0, t: net.now() });
@@ -380,7 +384,7 @@ export function createDuel({ world, air, fx, fire = null, scene, camera, walker,
     if (wl && !on) batter(wl, end3, Rl.wall.spark, side);
     if (w === you) count(w, 'spark', THROWN);
     if (net && w === you) net.send({ k: 'z', p: w.tip.toArray().map(r2), to: end3.toArray().map(r2), on: on ? 1 : 0, wall: wl && !on ? wl.id : 0, side });
-    if (on && !o.remote) shock(o, w);
+    if (on && !judgedThere(o)) shock(o, w);
   }
   /** What lightning does to whoever of this page's own it has struck. */
   function shock(o, w) {
@@ -424,7 +428,7 @@ export function createDuel({ world, air, fx, fire = null, scene, camera, walker,
     if (net && w === you) net.send({ k: 'B', at: at.toArray() });
     for (const o of both) {
       const d = Math.hypot(o.feet.x - at.x, o.feet.z - at.z, Math.max(0, o.feet.y - at.y) * B.tall);
-      if (d > B.radius || o.dead || o.remote) continue;
+      if (d > B.radius || o.dead || judgedThere(o)) continue;
       hurt(o, lerp(B.damage, B.edge, d / B.radius) * (o === w ? B.self : 1), false, w, 'blast');
       // (and thrown back from it)
       const k = B.throw * (1 - 0.5 * d / B.radius) / (d || 1);
@@ -456,7 +460,7 @@ export function createDuel({ world, air, fx, fire = null, scene, camera, walker,
       // (a wall between the staff and where it would land: it lands on the wall, and chills nobody)
       const stop = walls.cross(w.tip, lead.set(w.cold.x, w.cold.y + 0.3, w.cold.z)), shut = Boolean(stop);
       if (shut) cut.copy(stop.point);
-      for (const o of both) if (!shut && o !== w && !o.remote && !o.dead && o.ward < 0 && Math.hypot(o.feet.x - w.cold.x, o.feet.z - w.cold.z) < Fr.wide && o.feet.y - world.ground(o.feet.x, o.feet.z) < Fr.high) { o.chilled = Fr.chill; hurt(o, Fr.damage * dt, true, w, 'frost'); if (w === you && !o.dead) { biting = true; game.hitMark = 0.7; } }
+      for (const o of both) if (!shut && o !== w && !judgedThere(o) && !o.dead && o.ward < 0 && Math.hypot(o.feet.x - w.cold.x, o.feet.z - w.cold.z) < Fr.wide && o.feet.y - world.ground(o.feet.x, o.feet.z) < Fr.high) { o.chilled = Fr.chill; hurt(o, Fr.damage * dt, true, w, 'frost'); if (w === you && !o.dead) { biting = true; game.hitMark = 0.7; } }
       if (!shut) world.mark(w.cold.x, w.cold.z, Fr.wide, 1, 0.9 * dt);
       // (cold streams from the staff to the place in lines that show against anything, with ice in it, and rolls out where it lands)
       if (shut) lead.copy(cut); else lead.set(w.cold.x, w.cold.y + 0.3, w.cold.z);
@@ -878,6 +882,17 @@ export function createDuel({ world, air, fx, fire = null, scene, camera, walker,
   function told(m) {
     if (!net || !m) return;
     // (how he is: the newest only, for these may come out of their order, or not at all)
+    // (back from a connection gone: how the match stands, as the other page judged it meanwhile, is taken as it is)
+    if (m.k === 'sync') {
+      const was = game.phase, newRound = m.round !== game.round;
+      game.round = m.round; game.won.you = m.won[1]; game.won.foe = m.won[0]; net.fightAt = m.fightAt; net.overAt = m.overAt;
+      if (newRound) stand();
+      game.phase = m.phase; game.t = 0;
+      you.hp = m.hp[1]; you.dead = Boolean(m.dead[1]); foe.hp = m.hp[0]; foe.dead = Boolean(m.dead[0]);
+      if (m.phase === 'over' || m.phase === 'done') report();
+      if (m.phase === 'done' && was !== 'done') net.done?.();
+      return;
+    }
     if (m.k === 's') { heardMs = performance.now(); if (quiet) { quiet = false; net.heard?.(); } if (net.last && m.r === net.last.r && m.n <= net.last.n) return; m.at = clock; if (m.gather < 0) net.blown = false; net.last = m; return; }
     const w = foe;
     // (said before this match was begun again: nothing now)
@@ -1000,11 +1015,25 @@ export function createDuel({ world, air, fx, fire = null, scene, camera, walker,
     get hand() { return hand; },
     /** A connection dropped (`who`: 'you', your own; 'them', the rival's; 'both'): the fight stands still, as it is, until
      *  `resume`. Neither can do a thing meanwhile, and nothing that is in the air moves. */
-    pause(who) { if (!net) return; if (!game.paused) game.heard.push(`paused ${who}`); game.paused = who; resumeAt = 0; },
+    // (a connection gone: this page's own stands it still, 'you' or 'both'; the rival's alone, 'them', stands nothing still:
+    // their wizard is marked (`dc`, the bolt on their face), stays where it was, and this page judges what reaches it)
+    pause(who) {
+      if (!net) return;
+      // (only a page still connected marks its rival gone: one cut off itself can't tell, and judges nothing of theirs)
+      // (and a page cut off itself stays still until the room says go on: it takes the other's word of the match, `sync`)
+      if (who === 'them') { if (game.paused) return; if (!foe.dc) { foe.dc = true; game.heard.push('rival gone'); } return; }
+      if (foe.dc) foe.dc = false;
+      if (!game.paused) game.heard.push(`paused ${who}`); game.paused = who; resumeAt = 0;
+    },
+    /** Whether the rival's connection is gone, and this page judges their wizard. */
+    get rivalGone() { return Boolean(foe.dc); },
     /** Both are back: the fight goes on at `at` by the room's clock, the same on both pages; a round that was to begin
      *  meanwhile begins a little after it, and the pause between rounds is had again. */
     resume(at) {
-      if (!game.paused || !net) return;
+      if (!net) return;
+      // (the rival back: told how the match stands now, as this page judged it while they were gone)
+      if (foe.dc) { foe.dc = false; game.heard.push('rival back'); if (!game.paused) sync(); }
+      if (!game.paused) return;
       resumeAt = at;
       if (game.phase === 'ready') net.fightAt = Math.max(net.fightAt, at + 1400);
       if (game.phase === 'over') net.overAt = Math.max(net.overAt, at - 1400);
