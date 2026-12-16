@@ -119,6 +119,11 @@ const CSS = `
   .loadout .lo-slot.lo-just .lo-med { animation: lo-pop .35s cubic-bezier(.2,.7,.2,1.4); }
   @keyframes lo-turn { to { transform: rotate(360deg); } }
   @keyframes lo-pop { 0% { transform: scale(.8); } 60% { transform: scale(1.15); } 100% { transform: scale(1); } }
+  /* the way out of the book, into a duel with it: at the foot of the view, to the right, in the menus' gold */
+  #lobby .loadout button.lo-go, .loadout button.lo-go { all: unset; position: fixed; right: 4.5vh; bottom: 3vh; display: flex; align-items: center; gap: 1vh; padding: 1.3vh 2.4vh 1.3vh 3vh; border-radius: 99px; cursor: pointer; font-family: 'Palatino Linotype', 'Book Antiqua', Palatino, Georgia, serif; font-size: 2vh; letter-spacing: .2em; text-transform: uppercase; color: #2a1a08; background: linear-gradient(180deg, #f8dc95, #d9a64a); box-shadow: 0 .5vh 1.6vh rgba(6,4,16,.55), inset 0 0 0 .15vh rgba(255,246,220,.7); }
+  #lobby .loadout button::before { content: none; }
+  #lobby .loadout button.lo-go:hover { filter: brightness(1.08); transform: translateY(-.15vh); }
+  #lobby .loadout button.lo-go svg { width: 2.2vh; height: 2.2vh; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
   .loadout .lo-hand { font-family: var(--hand); font-size: 130%; }
   /* your keys */
   .loadout .lo-keys { display: flex; justify-content: space-between; margin: calc(var(--u) * 1.2) calc(var(--u) * .6) 0; }
@@ -143,11 +148,11 @@ const CSS = `
   .loadout .lo-tag.new { color: ${RED}; }
   .loadout .lo-tag.ult { color: #2f4f9a; }
   .loadout .lo-tag.cl { color: #8a5a12; }
-  #standings .loadout button.lo-made { all: unset; display: flex; flex-direction: column; align-items: center; cursor: pointer; padding: calc(var(--u) * .7) 0; border-radius: calc(var(--u) * 1); color: ${INK}; font-family: 'Palatino Linotype', 'Book Antiqua', Palatino, Georgia, serif; }
-  #standings .loadout button.lo-made:hover { background: rgba(120,80,30,.12); }
+  #lobby .loadout .lo-pool button.lo-made { all: unset; display: flex; flex-direction: column; align-items: center; cursor: pointer; padding: calc(var(--u) * .7) 0; border-radius: calc(var(--u) * 1); color: ${INK}; font-family: 'Palatino Linotype', 'Book Antiqua', Palatino, Georgia, serif; }
+  #lobby .loadout .lo-pool button.lo-made:hover { background: rgba(120,80,30,.12); }
   .loadout .lo-reset { display: grid; place-items: center; width: calc(var(--u) * 6.8); height: calc(var(--u) * 6.8); border-radius: 50%; box-shadow: inset 0 0 0 calc(var(--u) * .22) ${INK2}; opacity: .75; }
   .loadout .lo-reset svg { width: 45%; height: 45%; fill: none; stroke: ${INK}; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
-  .loadout .lo-made .lo-nm { font-size: calc(var(--u) * 1.75); margin-top: calc(var(--u) * .7); font-style: italic; }
+  #lobby .loadout .lo-made .lo-nm { font-size: calc(var(--u) * 1.75); margin-top: calc(var(--u) * .7); font-style: italic; }
   .loadout .lo-foot { margin-top: auto; display: flex; justify-content: center; }
   /* the spell's own page */
   .loadout .lo-title { display: flex; align-items: baseline; justify-content: center; gap: calc(var(--u) * 1.6); }
@@ -188,7 +193,7 @@ const CSS = `
 export function createLoadoutPick({ set = () => {}, hear = () => {} } = {}) {
   // (`pointed`: the spell under the pointer, shown on the right page while it is; `pinned`: the one last clicked,
   // shown when nothing is pointed at; and with neither, the one on the key picked)
-  let list = kept(), at = 0, pointed = null, pinned = null, shown = null, view = null, drag = null, dragged = false;
+  let list = kept(), at = 0, pointed = null, pinned = null, shown = null, view = null, drag = null, dragged = false, act = null;
   const medOf = (s) => `<span class="lo-med" style="--c:${s.c}"><img src="ui/${s.art}.webp" alt="" draggable="false"></span>`;
   const tagOf = (s, i) => (i >= 0 ? `<div class="lo-tag">On ${capOf(SLOTS[i])}</div>` : s.ult ? '<div class="lo-tag ult">Ultimate</div>' : CLASSIC_K.has(s.k) ? '<div class="lo-tag cl">Classic</div>' : `<div class="lo-tag new">${NEW.has(s.k) ? 'New' : ''}</div>`);
   /** Spell `k` put on the key of slot `i`: where it was on another, the two change places. */
@@ -245,6 +250,7 @@ export function createLoadoutPick({ set = () => {}, hear = () => {} } = {}) {
     if (dragged) { dragged = false; e.stopPropagation(); return; }
     if (e.target.closest('.lo-big')) { e.stopPropagation(); big(false); return; }
     if (e.target.closest('.lo-clip')) { e.stopPropagation(); big(true); hear('move'); return; }
+    if (e.target.closest('[data-go]')) { e.stopPropagation(); hear('choose'); act?.go(); return; }
     const t = e.target.closest('[data-slot],[data-k],[data-made]'); if (!t) return;
     e.stopPropagation();
     if (t.dataset.slot !== undefined) { at = Number(t.dataset.slot); pinned = null; pointed = null; hear('move'); draw(); }
@@ -318,12 +324,16 @@ export function createLoadoutPick({ set = () => {}, hear = () => {} } = {}) {
   }
   return {
     /** Drawn into the profile's view. */
-    mount(el) {
+    /** `go`: the button at the foot of the view, `{ text, go() }` (on the profile, into practice with it; over a practice,
+     *  back to it); without one, the profile's (`act`, set by main.js). */
+    act: null,
+    mount(el, { go } = {}) {
+      act = go ?? this.act;
       list = kept(); view = el; pointed = null; pinned = null; shown = null; drag = null; hand();
       el.innerHTML = `<style>${CSS}</style><div class="loadout"><div class="lo-book"><div class="lo-plate"></div>
         <div class="lo-pg l"><div class="lo-title lo-deck"><b>Duel loadout</b></div><div class="lo-sub">What you take into every Arena duel</div><div class="lo-hd">Your keys</div><div class="lo-keys"></div><div class="lo-rule"></div><div class="lo-hd">Drag a spell onto a key</div><div class="lo-pool"></div></div>
         <div class="lo-pg r"><div class="lo-title"></div><div class="lo-clip"></div><div class="lo-says"></div><div class="lo-cast"></div><div class="lo-takes"></div></div>
-      </div></div>`;
+      </div>${act ? `<button type="button" class="lo-go" data-go>${act.text}<svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button>` : ''}</div>`;
       const box = el.querySelector('.loadout');
       box.addEventListener('click', click);
       box.addEventListener('mouseover', over);

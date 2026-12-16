@@ -82,6 +82,7 @@ import { timeOf as bossTime } from './boss-board.js';
 import { createMeButton } from './me-button.js';
 import { createStandings, timeOf, rankMoved } from './standings.js';
 import { createDuelSelect } from './duel-select.js';
+import { BACK_BUTTON } from './back-button.js';
 import { emblem, PLACES, placesOf } from './badges.js';
 import { track, topOf, secs } from './events.js';
 import { createSpellUse } from './spell-use.js';
@@ -1707,6 +1708,20 @@ if (!capture) {
   // What Patch keeps of you and the boards (src/standings.js): the Stats page draws itself, and is told when what it
   // shows has changed. The scorekeeper's word that a match was kept also says your rating as it moved, said under who won.
   let standings = null;
+  // (the Duel loadout as a page of the pause menu, over a practice: menu.js `own`)
+  let loadoutHost = null;
+  const loadoutPage = loadoutPick && {
+    show() {
+      loadoutHost?.remove();
+      loadoutHost = document.createElement('div'); loadoutHost.id = 'loadout-page';
+      loadoutHost.innerHTML = `${BACK_BUTTON}<div class="host"></div>`;
+      lobby.appendChild(loadoutHost);
+      loadoutHost.querySelector('.back-btn').addEventListener('click', (e) => { e.stopPropagation(); sound?.cue('menu', { set: SET.menu, what: 'back' }); page('pause'); });
+      loadoutPick.mount(loadoutHost.querySelector('.host'), { go: { text: 'Back to practice', go: () => menu.run({ do: 'resume' }) } });
+    },
+    hide() { loadoutHost?.remove(); loadoutHost = null; },
+    key(e) { if (e.code === 'Escape' || e.code === 'Backspace') { if (!e.repeat) page('pause'); return true; } loadoutPick.key(e); return true; },
+  };
   onKept = (m, room) => {
     lab.kept = m;
     const mine = m?.rated?.[room?.me?.id];
@@ -1767,6 +1782,8 @@ if (!capture) {
     quick: () => ({ title: 'Quick match', text: '<p>Looking for a rival</p>', lines: [{ do: 'warmup', text: 'Practise while you wait' }, BACK] }),
     // (you and the boards, as Patch keeps them: a page that draws itself)
     stats: () => ({ own: standings }),
+    // (the Duel loadout over a practice, from its pause: what is changed is his at once, and the button goes back to it)
+    loadout: () => ({ own: loadoutPage }),
     joining: () => ({ title: 'Play a friend', text: '<p>Joining</p>', lines: [] }),
     rules: () => ({ title: 'Rules', text: '<p class="small">Which rules a duel is fought by, while they are being tried</p>', lines: [...Object.entries(duel.sets).map(([k, v]) => ({ do: 'pick', rules: k, text: v.name, on: k === rulesKey })), BACK] }),
     controls: () => ({
@@ -1808,7 +1825,7 @@ if (!capture) {
       title: net?.playing ? '' : 'Paused', esc: 'resume',
       lines: bossHud && bossHud.boss <= 0
         ? [{ do: 'again', text: 'Fight again' }, { do: 'leave', text: 'Leave to the title' }, { do: 'controls', text: 'Controls' }, { do: 'settings', text: 'Settings' }, { do: 'resume', text: 'Resume' }]
-        : [{ do: 'resume', text: 'Resume' }, { do: 'controls', text: 'Controls' }, { do: 'settings', text: 'Settings' }, { do: 'leave', text: net?.playing ? 'Leave the duel' : 'Leave to the title' }],
+        : [{ do: 'resume', text: 'Resume' }, ...(loadoutPick && !CLASSIC && !net?.playing ? [{ do: 'loadout', text: 'Duel loadout' }] : []), { do: 'controls', text: 'Controls' }, { do: 'settings', text: 'Settings' }, { do: 'leave', text: net?.playing ? 'Leave the duel' : 'Leave to the title' }],
     }),
     credits: () => ({
       title: 'Credits',
@@ -1842,6 +1859,7 @@ if (!capture) {
       if (act === 'resume') { dom.requestPointerLock?.()?.catch?.(() => {}); if (net?.playing) shut(); else setPaused(false); return; }
       if (act === 'again') { dom.requestPointerLock?.()?.catch?.(() => {}); setPaused(false); if (fell.going < 0) fell.going = 0; return; }
       if (act === 'leave') return leave();
+      if (act === 'loadout') { page('loadout'); return; }
       // (a guest asked to sign in: Patch asks them; signed in, the page is drawn again as theirs)
       if (act === 'signin') { guest.ask(l.where ?? 'after_match').then(() => menu.draw()); return; }
       // (a guest in the gate, past their third match: another needs them signed in first; practice never does)
@@ -1912,6 +1930,8 @@ if (!capture) {
     if (what === 'fight') { try { localStorage.setItem(LEVEL_KEPT, l); } catch { /* nowhere to keep it */ } modeChosen('boss'); location.search = `?sandbox&boss&level=${l}`; }
     else { modeChosen('quick'); if (net) net.quick(); else location.search = ''; }
   };
+  // (the Duel loadout's way out: from the profile, into practice in the Arena with it)
+  if (loadoutPick) loadoutPick.act = { text: 'Try in practice', go: () => takeWay('practise', 'arena') };
   if (menu) standings = createStandings({ root: lobby, go: goFrom, boss: BOSS.name, others: [{ id: NIGHT_BOSS.id, name: NIGHT_BOSS.name }], levels: [['easy', 'Easy'], ['normal', 'Normal'], ['hard', 'Hard']], level, spells: loadoutPick, back: () => page('main'), hear: (what) => sound?.cue('menu', { set: SET.menu, what: what === 'choose' ? 'start' : what }) });
   // (you, at the top right of the title, in place of a Stats line in its list: your profile, a click away)
   if (menu) {
