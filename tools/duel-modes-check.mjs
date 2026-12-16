@@ -1,5 +1,5 @@
 // The two duels (src/mode.js): Classic is the meadow and the duel's first spells, against the rival and another player;
-// quick matches keep the two apart; a friend's link opens the page in the room's own duel and joins it; the Duels page's
+// Classic has no Quick match and moves no rating; a friend's link opens the page in the room's own duel and joins it; the Duels page's
 // cards open the other and keep the choice. Against `pch dev <game> dist --port N`.
 //   node tools/duel-modes-check.mjs [http://localhost:5897/]
 import { mkdirSync } from 'node:fs';
@@ -55,6 +55,9 @@ try {
   // (the rival put back to sleep, and your own life full, in a fight: what the rival did may have ended the round)
   await C.p.evaluate(() => { const D = window.lab.duel; D.mind.asleep = true; D.you.hp = D.rules?.life ?? 200; });
   await until(C, () => window.lab.duel.game.phase === 'fight' && !window.lab.duel.you.dead, 30000);
+  // (and what the rival threw before it slept has landed: it would break the fire held)
+  await sleep(4000);
+  await until(C, () => window.lab.duel.game.phase === 'fight' && !window.lab.duel.you.dead, 30000);
   // (the left button held: fire, growing past a tap's lightning, and thrown when let go; even with a loadout without the Ward)
   const fire = await C.p.evaluate(async () => {
     const D = window.lab.duel, step = () => new Promise((r) => setTimeout(r, 100));
@@ -72,18 +75,22 @@ try {
   await C.p.screenshot({ path: resolve(out, 'classic-practise.png') });
   await C.ctx.close();
 
-  // Quick matches: a Classic player and an Arena player are not put together; two Classic players are
-  const A = await open('?test=1&nopad&nosound'), B = await open('?classic&test=2&nopad&nosound');
-  await A.p.evaluate(() => window.lab.net.quick()); await sleep(1500); await B.p.evaluate(() => window.lab.net.quick());
-  await sleep(8000);
-  check('an Arena and a Classic quick match are not matched', await A.p.evaluate(() => window.lab.net.state.phase === 'waiting') && await B.p.evaluate(() => window.lab.net.state.phase === 'waiting'));
-  await A.ctx.close();
+  // Classic with a friend: a room of its own, fought, and not ranked: whoever leaves it moves nobody's rating
+  const B = await open('?classic&test=2&nopad&nosound');
+  await B.p.evaluate(() => window.lab.net.friend());
+  check('a Classic friend room is made', await until(B, () => window.lab.net.state.phase === 'waiting' && window.lab.net.state.code, 20000));
+  const ccode = await B.p.evaluate(() => window.lab.net.state.code);
   const B2 = await open('?classic&test=3&nopad&nosound');
-  await B2.p.evaluate(() => window.lab.net.quick());
-  check('two Classic quick matches are', (await until(B, () => window.lab.net.state.phase === 'playing', 30000)) && (await until(B2, () => window.lab.net.state.phase === 'playing', 30000)));
-  check('the Classic match begins', await until(B, () => window.lab.duel.game.phase === 'fight', 30000) && await until(B2, () => window.lab.duel.game.phase === 'fight', 30000));
+  const r2 = await B2.p.evaluate(async () => (await window.patch.stats())?.rating ?? null), r3 = await B.p.evaluate(async () => (await window.patch.stats())?.rating ?? null);
+  await B2.p.evaluate((c) => window.lab.net.join(c), ccode);
+  check('the Classic friend match begins', await until(B, () => window.lab.duel.game.phase === 'fight', 40000) && await until(B2, () => window.lab.duel.game.phase === 'fight', 40000));
   await B2.p.screenshot({ path: resolve(out, 'classic-match.png') });
-  await B.ctx.close(); await B2.ctx.close();
+  await sleep(1500); await B.ctx.close();
+  check('its rival leaving is said', await until(B2, () => /Your rival left/.test(document.getElementById('lobby').textContent), 30000));
+  await sleep(2000);
+  const after = await B2.p.evaluate(async () => ({ text: document.getElementById('lobby').textContent, rating: (await window.patch.stats())?.rating ?? null }));
+  check('Classic moves no rating, and says no win of points', after.rating === r2 && !/Rating [\d,]+ \(/.test(after.text), `${r2} -> ${after.rating}; host was ${r3}`);
+  await B2.ctx.close();
 
   // A friend's room in the Arena, opened by someone on Classic: their page opens in the Arena and joins it
   const F = await open('?test=1&nopad&nosound');
@@ -106,6 +113,7 @@ try {
   check('the Duels page opens on the Arena', await until(M, () => window.lab.duelSelect?.shown && window.lab.duelSelect.mode === 'arena', 10000));
   await M.p.click('#duels .card[data-i="1"]');
   check('the Classic card chosen', await M.p.evaluate(() => window.lab.duelSelect.mode === 'classic' && !location.search.includes('classic')));
+  check('Classic has no Quick match, and no boards', await M.p.evaluate(() => document.querySelector('#duels .way[data-way="quick"]').disabled && !document.querySelector('#duels .way[data-way="quick"]').classList.contains('on') && getComputedStyle(document.querySelector('#duels .list')).display === 'none' && /Friends and practice/.test(document.querySelector('#duels .name').textContent)));
   await M.p.click('#duels .way[data-way="practise"]');
   await sleep(800);
   check('choosing a way starts nothing', await M.p.evaluate(() => !location.search.includes('classic') && document.querySelector('#duels .way[data-way="practise"]').classList.contains('on')));

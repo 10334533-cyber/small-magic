@@ -701,7 +701,7 @@ const guest = createGuest({ onSigned: () => { signedIn = true; onSignedIn?.(); }
 Promise.resolve(window.patch?.getPlayer?.()).then((p) => { signedIn = window.patch ? Boolean(p) : null; }, () => { signedIn = false; });
 const net = duel ? createNet({ duel, onChange: (s) => onNet?.(s), onKept: (m, room) => onKept?.(m, room),
   about: () => ({ guest: signedIn === false, arm: signedIn === false ? guest.arm : null, duel_mode: MODE }),
-  onEnded: () => { if (signedIn === false) guest.counted(); } }) : null;
+  onEnded: () => { if (signedIn === false && !CLASSIC) guest.counted(); } }) : null;
 // Which spells are cast, for the game's numbers (spell-use.js: spells_used), in each mode but Hand casting (whose
 // hands_ended says it): seconds of play are counted while a game is begun, not paused, and in sight.
 const spellUse = createSpellUse({
@@ -1737,7 +1737,8 @@ if (!capture) {
       // (a guest keeps no rating: in a quick match the other player's still moves, Patch counting the guest as 1000)
       // (Play again puts this player back in the quick match queue, whoever the match was against)
       const left = s.gone ? '<p><b>Your rival left</b></p>' : '';
-      if (signedIn !== false || !guest.asks) {
+      // (Classic isn't ranked: nothing to sign in for there)
+      if (signedIn !== false || !guest.asks || CLASSIC) {
         const say = left + (signedIn === false ? '<p class="small">Sign in to play ranked</p>' : '');
         return { title: '', text: say, esc: 'leave', lines: [{ do: 'playagain', text: 'Play again' }, { do: 'leave', text: 'Leave' }] };
       }
@@ -1828,7 +1829,7 @@ if (!capture) {
       // (a guest asked to sign in: Patch asks them; signed in, the page is drawn again as theirs)
       if (act === 'signin') { guest.ask(l.where ?? 'after_match').then(() => menu.draw()); return; }
       // (a guest in the gate, past their third match: another needs them signed in first; practice never does)
-      if (signedIn === false && guest.gated && ['friend', 'quick', 'playagain', 'requeue'].includes(act)) {
+      if (signedIn === false && guest.gated && !CLASSIC && ['friend', 'quick', 'playagain', 'requeue'].includes(act)) {
         guest.shown('ranked_gate', { won: false });
         guest.ask('ranked_gate').then((p) => { if (p) choose(l); else menu.draw(); });
         return;
@@ -1842,6 +1843,8 @@ if (!capture) {
       else if (act === 'quick') net.quick();
       else if (act === 'rematch') { (net ?? versusNet).rematch(); menu.draw(); }
       // (back in the queue at once, practising against the game's own rival while it looks)
+      // (Classic has no Quick match: after its match, back to the Duels page, to play a friend again or practise)
+      else if (act === 'playagain' && CLASSIC && net) { leave(); page('duels'); }
       else if (act === 'playagain') { if (!net && versusNet) { shut(); dom.requestPointerLock?.()?.catch?.(() => {}); versusNet.again(); } else { leave(); net.quick(); } }
       else if (act === 'requeue') { if (versusNet) { location.search = '?sandbox&versus&go=quick'; return; } leave(); net.quick(); }
       else if (act === 'afriend' || act === 'aquick' || act === 'apractise') { track('mode_chosen', { mode: `arena_${act.slice(1)}` }); location.search = `?sandbox&versus${act === 'apractise' ? '' : `&go=${act.slice(1)}`}`; }

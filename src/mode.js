@@ -6,8 +6,8 @@ const q = (() => { try { return new URLSearchParams(location.search); } catch { 
 export const CLASSIC = q.has('classic');
 export const MODE = CLASSIC ? 'classic' : 'arena';
 /** The rating each is ranked by (stats.json). */
-export const RATING = CLASSIC ? 'classic-rating' : 'rating';
-export const RATINGS = { arena: 'rating', classic: 'classic-rating' };
+// (only the Arena is ranked: Classic is played with friends and in practice, server/room.js)
+export const RATING = CLASSIC ? null : 'rating';
 /** Where the choice is kept, from one visit to the next. */
 export const KEPT = 'small-magic.duel-mode';
 /** The page opened again for the other: the same address, with or without `classic`. */

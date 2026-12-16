@@ -4,7 +4,8 @@
 // among the old stones with the spell book's spells; and Classic, the open meadow with fire, frost, the explosion and
 // the wall), the chosen one lit; on the right, for the chosen one, its name, your rating in it and the rank that has
 // reached, the way into a duel to choose (Quick match, Play a friend or Practise) and Play under it, and its boards, laid
-// as a boss's are (boss-board.js): Ranked, this week's wins and all time's. Each way of fighting is ranked apart.
+// as a boss's are (boss-board.js): Ranked, this week's wins and all time's. Only the Arena is ranked and has Quick match:
+// Classic is played with a friend or in practice, so the players who look for a match are never split between the two.
 // The arrows choose the card, Q and E the way into it, Tab the board; Enter (or Play) plays; Esc goes back. The card and
 // the way chosen are kept on this device.
 // The card chosen is kept on this device (src/mode.js, KEPT). A way taken on the other duel's card opens the page again
@@ -20,7 +21,7 @@ const n = (v) => Math.round(v ?? 0).toLocaleString('en');
  *  first, kept as they were; Classic's are its own. */
 export const MODES = [
   { id: 'arena', name: 'Arena', kicker: 'The old stones', art: 'ui/duel-arena.webp', stat: (k) => k },
-  { id: 'classic', name: 'Classic', kicker: 'The open meadow', art: 'ui/duel-classic.webp', stat: (k) => `classic-${k}` },
+  { id: 'classic', name: 'Classic', kicker: 'The open meadow', art: 'ui/duel-classic.webp', ranked: false },
 ];
 const KEPT = 'small-magic.duel-mode';
 export const keptMode = () => { try { const m = localStorage.getItem(KEPT); return MODES.some((x) => x.id === m) ? m : 'arena'; } catch { return 'arena'; } };
@@ -68,6 +69,8 @@ const CSS = `
   #lobby #duels button.play:active { transform: scale(.97); }
   @keyframes ds-go { 50% { box-shadow: 0 0 3.6vh rgba(255,196,92,.85), 0 .5vh 1.4vh rgba(10,7,22,.6), inset 0 .2vh 0 rgba(255,255,255,.6); } }
   #lobby #duels button.play[disabled] { opacity: .3; cursor: default; animation: none; box-shadow: none; filter: grayscale(.7); }
+  /* (a duel not ranked has no boards) */
+  #lobby #duels.unranked .mine, #lobby #duels.unranked .when, #lobby #duels.unranked .list { display: none; }
   #duels .note { margin: -1vh 0 2.2vh; font-size: 1.7vh; font-style: italic; color: #f6ead0; opacity: .6; }
 `;
 
@@ -89,7 +92,8 @@ export function createDuelSelect({ root, play, back, online = () => true, hear =
     if (when === 'wins-week') return m ? `Your wins this week ${n(m.value)}${of}` : 'No wins this week';
     return m ? `Your wins ${n(m.value)}${of}` : 'No wins yet';
   };
-  const board = createBossBoard({ boss: () => ({ id: `duel-${M().id}` }), whens: BOARDS, key: (w) => M().stat(w), value: n, mine, hear, none: (w) => (w === 'wins-week' ? 'Nobody has won this week. Be the first.' : 'Nobody is on it yet. Be the first.') });
+  // (a board read for the Arena may come back after Classic is chosen, and is drawn hidden: Classic has none of its own)
+  const board = createBossBoard({ boss: () => ({ id: `duel-${M().id}` }), whens: BOARDS, key: (w) => (M().stat ?? MODES[0].stat)(w), value: n, mine, hear, none: (w) => (w === 'wins-week' ? 'Nobody has won this week. Be the first.' : 'Nobody is on it yet. Be the first.') });
   const row = document.createElement('div'); row.className = 'row';
   row.innerHTML = `<div class="grid">${MODES.map((m, i) => `<button class="card" data-i="${i}"><img src="${m.art}" alt="" draggable="false"><span class="plate">${m.name}</span></button>`).join('')}</div>`;
   row.appendChild(board.el); el.appendChild(row);
@@ -98,7 +102,10 @@ export function createDuelSelect({ root, play, back, online = () => true, hear =
   top.innerHTML = `<div class="head">Duels</div><div class="name"><b></b><i></i></div><div class="ways">${WAYS.map(([id, name]) => `<button class="way" data-way="${id}">${name}</button>`).join('')}</div><div class="go-row"><button class="play">Play</button></div><div class="note" hidden>Duels against other players are played on Patch</div>`;
   board.el.prepend(...top.children);
   const ways = [...el.querySelectorAll('.way')], playBtn = el.querySelector('.play');
-  const off = (i) => WAYS[i][0] !== 'practise' && !online();
+  // (a way that can't be taken: against other players where there is no Patch; Quick match, in a duel not ranked)
+  const ranked = () => M().ranked !== false;
+  const off = (i) => (WAYS[i][0] !== 'practise' && !online()) || (WAYS[i][0] === 'quick' && !ranked());
+  const first = () => Math.max(0, WAYS.findIndex((_, i) => !off(i)));
 
   // (your rating, and the rank it has reached: read when the page is first shown, and again once a match is kept)
   function readMe() {
@@ -107,23 +114,25 @@ export function createDuelSelect({ root, play, back, online = () => true, hear =
     return p.getPlayer().then((x) => { me = x ?? null; return me ? p.stats().catch(() => ({})) : null; }, () => { me = null; }).then((s) => { stats = s ?? null; });
   }
   function drawName() {
-    const nm = el.querySelector('.name'), r = stats?.[M().stat('rating')];
+    const nm = el.querySelector('.name'), r = ranked() ? stats?.[M().stat('rating')] : null;
     const rank = r == null ? null : RANKS.filter(([from]) => r >= from).pop();
     nm.querySelector('b').textContent = M().name;
-    nm.querySelector('i').innerHTML = r != null ? `Rating <b>${n(r)}</b> · ${rank[2]}` : me === null && window.patch ? 'Sign in to play ranked' : 'Unranked';
+    nm.querySelector('i').innerHTML = !ranked() ? 'Friends and practice' : r != null ? `Rating <b>${n(r)}</b> · ${rank[2]}` : me === null && window.patch ? 'Sign in to play ranked' : 'Unranked';
   }
   function mark() {
     for (const [i, c] of cards.entries()) c.classList.toggle('at', i === mode);
     for (const [i, b] of ways.entries()) { b.classList.toggle('on', i === at); b.disabled = off(i); }
     playBtn.disabled = off(at);
     el.querySelector('.note').hidden = online();
+    el.classList.toggle('unranked', !ranked());
   }
   const go = (to) => { to = Math.min(ways.length - 1, Math.max(0, to)); while (off(to) && to < ways.length - 1) to++; if (to === at) return; at = to; try { localStorage.setItem(WAY_KEPT, WAYS[at][0]); } catch { /* not kept */ } mark(); hear('move'); };
   const take = (i = at) => { if (off(i)) return; play(WAYS[i][0], M().id); };
   const pick = (to) => {
     to = (to + MODES.length) % MODES.length; if (to === mode) return;
     mode = to; try { localStorage.setItem(KEPT, M().id); } catch { /* nowhere to keep it */ }
-    mark(); drawName(); board.draw(); hear('move');
+    if (off(at)) at = first();
+    mark(); drawName(); if (ranked()) board.draw(); hear('move');
   };
 
   el.addEventListener('click', (e) => {
@@ -139,7 +148,7 @@ export function createDuelSelect({ root, play, back, online = () => true, hear =
     /** The way of fighting chosen: 'arena' or 'classic'. */
     get mode() { return M().id; },
     show() {
-      if (shown) return; shown = true; at = keptWay(); if (off(at)) at = WAYS.length - 1; mark(); drawName(); board.draw();
+      if (shown) return; shown = true; at = keptWay(); if (off(at)) at = first(); mark(); drawName(); if (ranked()) board.draw();
       reading ??= readMe(); reading.then(() => { if (shown) drawName(); });
       void el.offsetWidth; el.classList.add('on');
     },
@@ -154,7 +163,7 @@ export function createDuelSelect({ root, play, back, online = () => true, hear =
       else if (c === 'ArrowRight' || c === 'KeyD' || c === 'ArrowDown' || c === 'KeyS') pick(mode + 1);
       else if (c === 'KeyQ') go(at - 1);
       else if (c === 'KeyE') go(at + 1);
-      else if (c === 'Tab') { e.preventDefault?.(); board.step(e.shiftKey ? -1 : 1); }
+      else if (c === 'Tab') { e.preventDefault?.(); if (ranked()) board.step(e.shiftKey ? -1 : 1); }
       else if (c === 'Enter' || c === 'NumpadEnter' || c === 'Space') { if (!e.repeat) take(); }
       else if (c === 'Escape' || c === 'Backspace') { if (!e.repeat) { hear('back'); back(); } }
       else return false;

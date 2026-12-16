@@ -283,10 +283,7 @@ export function createStandings({ root, boss, levels, level, back, go = () => {}
     const hue = [...name].reduce((a, c) => (a * 31 + c.charCodeAt(0)) % 360, 7);
     const pic = me.picture ? `<img src="${esc(me.picture)}" alt="">` : esc(name.trim()[0]?.toUpperCase() ?? '?');
     // (your rating, the points a duel won or lost moves, first among your numbers, with where it puts you on Ranked)
-    // (and Classic's beside it once there is one, each duel ranked apart: src/mode.js)
-    const classic = v['classic-rating'];
-    const rating = (v.rating != null ? `<div class="num rate in" style="--i:0"><b><span data-count="${v.rating}">${n(v.rating)}</span>${rank ? `<i>#${rank}</i>` : ''}</b><small>${classic != null ? 'Arena rating' : 'Rating'}</small></div>` : '')
-      + (classic != null ? `<div class="num rate in" style="--i:0"><b><span data-count="${classic}">${n(classic)}</span></b><small>Classic rating</small></div>` : '');
+    const rating = v.rating != null ? `<div class="num rate in" style="--i:0"><b><span data-count="${v.rating}">${n(v.rating)}</span>${rank ? `<i>#${rank}</i>` : ''}</b><small>Rating</small></div>` : '';
     const bestsOf = (f) => levels.map(([l, lname]) => {
       const b = data.mine?.bests?.[`${f}${l}`], t = v[`boss-${f}${l}`] ?? b?.value;
       return t == null ? `<div class="best none"><span>${esc(lname)}</span><b>Not beaten yet</b></div>`

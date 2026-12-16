@@ -182,7 +182,7 @@ export function createNet({ duel, onChange = () => {}, onKept = () => {}, onEnde
     /** A room of your own, for a friend to be sent the link to. */
     friend: () => attempt('friend', () => patch.rooms.create({ max: 2 })),
     /** Whoever else is looking for a duel, or a room to wait in until someone is. */
-    quick: () => attempt('quick', () => patch.rooms.quickMatch({ max: 2, ...(CLASSIC ? { mode: 'classic' } : {}) })),
+    quick: () => attempt('quick', () => patch.rooms.quickMatch({ max: 2 })),
     join: (code) => attempt('friend', () => patch.rooms.join(code)),
     /** The link to send a friend (Patch copies it, where it can): { link, copied }. */
     invite: async () => { try { return room ? await room.invite() : null; } catch { return null; } },
