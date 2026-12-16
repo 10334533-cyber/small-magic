@@ -73,7 +73,7 @@ try {
   await A.p.mouse.move(1270, 710); await sleep(2500);
   await A.p.screenshot({ path: resolve(out, 'guest-won-asked.png') });
   const ended = await events(A, 'duel_ended');
-  check('duel_ended says a guest, which way, and the duel', ended.length === 1 && ended[0].guest === true && ended[0].arm === 'prompt' && ended[0].duel_mode === 'arena', JSON.stringify(ended));
+  check('duel_ended says the duel, and nothing of who played', ended.length === 1 && ended[0].duel_mode === 'arena' && !('guest' in ended[0]) && !('arm' in ended[0]), JSON.stringify(ended));
   const shown = await events(A, 'signin_prompt_shown');
   check('signin_prompt_shown: after_win', shown.length === 1 && shown[0].where === 'after_win' && shown[0].won === true && shown[0].guest_matches === 1, JSON.stringify(shown));
   await A.p.click('#lobby button[data-do="signin"]');
@@ -94,6 +94,40 @@ try {
   check('signin_result declined', gr[0]?.outcome === 'declined' && gr[0]?.arm === 'gate', JSON.stringify(gr));
   await G.p.evaluate(() => window.lab.menu.run({ do: 'practise' }));
   check('practice never asks', await until(G, () => window.lab.duel?.game.phase === 'fight', 30000) && (await G.p.evaluate(() => window.__asked.length)) === 1);
+  await G.ctx.close();
+
+  // The Duels page: choosing a card says so (duel_mode_chosen), the card it opens on does not
+  const D = await open('?test=1&nopad&nosound', true);
+  await D.p.click('#lobby [data-do="duels"]');
+  await until(D, () => window.lab.duelSelect?.shown, 10000);
+  const before = (await events(D, 'duel_mode_chosen')).length;
+  await D.p.click('#duels .card[data-i="1"]'); await sleep(300); await D.p.click('#duels .card[data-i="0"]'); await sleep(300);
+  const chosen = await events(D, 'duel_mode_chosen');
+  check('duel_mode_chosen for each card chosen', before === 0 && chosen.map((e) => e.mode).join() === 'classic,arena', JSON.stringify(chosen));
+  await D.ctx.close();
+
+  // The control way: its line after a match is said as shown too, so every guest's way is known
+  const X = await open('?test=1&nopad&nosound&arm=control', true), Y = await open('?test=2&nopad&nosound');
+  await X.p.evaluate(() => window.lab.net.quick()); await sleep(1500); await Y.p.evaluate(() => window.lab.net.quick());
+  await until(X, () => window.lab.net.state.phase === 'playing', 30000); await until(Y, () => window.lab.net.state.phase === 'playing', 30000);
+  for (const x of [X, Y]) await x.p.evaluate(() => {
+    const L = window.lab, D = L.duel;
+    L.setInput(() => ({ move: { x: 0, y: 0 }, walk: false, sprint: false, strafe: false, jump: false, jumpHeld: false, look: { x: 0, y: 0 }, zoom: 0, device: 'keyboard', cast: null, spell: 0, pause: false, any: false }));
+    window.face = () => { const y = D.you.feet, f = D.foe.feet, dx = f.x - y.x, dz = f.z - y.z, d = Math.hypot(dx, dz); L.walker.yaw = Math.atan2(dx, dz); L.walker.pitch = Math.atan2(0.5 + (y.y - f.y), d) + 0.05; };
+  });
+  for (let round = 1; round <= 2; round++) {
+    await until(X, (n) => window.lab.duel.game.phase === 'fight' && window.lab.duel.game.round === n, 30000, round);
+    await Y.p.evaluate(() => { window.lab.duel.you.hp = 14; });
+    for (let k = 0; k < 14; k++) {
+      if (await X.p.evaluate(() => window.lab.duel.game.phase !== 'fight')) break;
+      await X.p.evaluate(() => { window.face(); window.lab.duel.press('ver', true); }); await sleep(400);
+      await X.p.evaluate(() => window.lab.duel.press('ver', false)); await sleep(900);
+    }
+    await until(X, (n) => window.lab.duel.game.won.you === n, 8000, round);
+  }
+  const line = await until(X, () => window.__events.some(([n, p]) => n === 'signin_prompt_shown' && p.arm === 'control'), 30000);
+  check('the control way says its line was shown', line, JSON.stringify(await events(X, 'signin_prompt_shown')));
+  await X.ctx.close(); await Y.ctx.close();
   for (const [q, x] of pages) if (x.problems.length) check(`${q}: no errors`, false, x.problems.slice(0, 3).join(' | '));
 } finally { await browser.close(); }
 console.log(fails ? `${fails} failed` : 'all passed');

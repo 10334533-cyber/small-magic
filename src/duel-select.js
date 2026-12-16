@@ -77,9 +77,9 @@ const CSS = `
 /**
  * `root`: the title's menu. `play(way, mode)`: a way into a duel is taken ('quick', 'friend', 'practise'), as the title's
  * menu takes it, in the way of fighting chosen (MODES' id). `online()`: whether duels against other players can be played here. `back()`: it is left.
- * `hear(what)`: 'move', 'back'.
+ * `hear(what)`: 'move', 'back'. `chose(mode)`: a card is chosen by the player ('arena' or 'classic').
  */
-export function createDuelSelect({ root, play, back, online = () => true, hear = () => {} }) {
+export function createDuelSelect({ root, play, back, online = () => true, hear = () => {}, chose = () => {} }) {
   const el = document.createElement('div'); el.id = 'duels';
   el.innerHTML = `<style>${CSS}${BOARD_CSS.replaceAll('#bosses', '#duels')}${BACK_CSS}</style>${BACK_BUTTON}`;
   root.appendChild(el);
@@ -132,6 +132,7 @@ export function createDuelSelect({ root, play, back, online = () => true, hear =
     to = (to + MODES.length) % MODES.length; if (to === mode) return;
     mode = to; try { localStorage.setItem(KEPT, M().id); } catch { /* nowhere to keep it */ }
     if (off(at)) at = first();
+    chose(M().id);
     mark(); drawName(); if (ranked()) board.draw(); hear('move');
   };
 

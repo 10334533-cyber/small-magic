@@ -700,7 +700,8 @@ let signedIn = null, onSignedIn = null;
 const guest = createGuest({ onSigned: () => { signedIn = true; onSignedIn?.(); } });
 Promise.resolve(window.patch?.getPlayer?.()).then((p) => { signedIn = window.patch ? Boolean(p) : null; }, () => { signedIn = false; });
 const net = duel ? createNet({ duel, onChange: (s) => onNet?.(s), onKept: (m, room) => onKept?.(m, room),
-  about: () => ({ guest: signedIn === false, arm: signedIn === false ? guest.arm : null, duel_mode: MODE }),
+  // (how the match went, and in which duel: nothing about who played it, events.js)
+  about: () => ({ duel_mode: MODE }),
   onEnded: () => { if (signedIn === false && !CLASSIC) guest.counted(); } }) : null;
 // Which spells are cast, for the game's numbers (spell-use.js: spells_used), in each mode but Hand casting (whose
 // hands_ended says it): seconds of play are counted while a game is begun, not paused, and in sight.
@@ -1739,6 +1740,8 @@ if (!capture) {
       const left = s.gone ? '<p><b>Your rival left</b></p>' : '';
       // (Classic isn't ranked: nothing to sign in for there)
       if (signedIn !== false || !guest.asks || CLASSIC) {
+        // (a guest in the control way is shown the line, as ever: said too, so every guest's way is known from what it was shown)
+        if (signedIn === false && !CLASSIC) { const won = Boolean(duel && duel.game.won.you > duel.game.won.foe); guest.shown(won ? 'after_win' : 'after_match', { won }); }
         const say = left + (signedIn === false ? '<p class="small">Sign in to play ranked</p>' : '');
         return { title: '', text: say, esc: 'leave', lines: [{ do: 'playagain', text: 'Play again' }, { do: 'leave', text: 'Leave' }] };
       }
@@ -1887,10 +1890,9 @@ if (!capture) {
   const takeWay = (way, mode = MODE) => {
     if (mode === MODE) return menu.run({ do: way });
     try { localStorage.setItem(MODE_KEPT, mode); sessionStorage.setItem(GO_KEPT, way); } catch { /* not kept: it opens, and waits */ }
-    track('duel_mode_chosen', { mode });
     location.href = urlFor(mode);
   };
-  if (menu) duelSelect = createDuelSelect({ root: lobby, online: () => online, play: (way, mode) => takeWay(way, mode), back: () => page('main'), hear: (what) => sound?.cue('menu', { set: SET.menu, what }) });
+  if (menu) duelSelect = createDuelSelect({ root: lobby, online: () => online, play: (way, mode) => takeWay(way, mode), chose: (mode) => track('duel_mode_chosen', { mode }), back: () => page('main'), hear: (what) => sound?.cue('menu', { set: SET.menu, what }) });
   lab.duelSelect = duelSelect;
   // (an empty board's way onto it: a quick match in the duel, or the boss at the level shown)
   const goFrom = (what, l) => {

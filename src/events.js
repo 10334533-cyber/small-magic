@@ -7,19 +7,22 @@
 //                                                      the page is ready to use, so many seconds after it began to load;
 //                                                      mode: title, sandbox, boss, hands or versus; first: the tab's first
 //                                                      page; touch: a touch screen (main.js)
-//   mode_chosen      { mode }                          a way in is chosen on the title (sandbox, boss, practise, friend, quick, hands)
+//   mode_chosen      { mode }                          a way in is taken: on the title (sandbox, boss, hands) or the Duels page
+//                                                      (practise, friend, quick), once the page is in the duel chosen
 //   first_play       { seconds, mode }                 the tab's first way in chosen, so many seconds after its page began
 //   quick_match      { result, seconds }               a quick match's looking ends: found, or gave_up
-//   duel_ended       { result, seconds, top_spells, match, guest, arm, duel_mode }
+//   duel_ended       { result, seconds, top_spells, match, duel_mode }
 //                                                      a duel with another player ends, as this side saw it: won, lost or
 //                                                      left; top_spells: this side's three that took the most from the
-//                                                      other (the duel's: fire, spark, blast, frost); match: quick or
-//                                                      friend (the rival is always a player); guest: this side was
-//                                                      a guest, and arm, how guests are asked (guest.js); duel_mode:
-//                                                      arena or classic (mode.js)
-//   duel_mode_chosen { mode }                          the title's Mode line: arena or classic
+//                                                      other (named as duel.js SPELLS names them); match: quick or
+//                                                      friend (the rival is always a player); duel_mode: arena or
+//                                                      classic (mode.js). Nothing of who played: guests' ways are said
+//                                                      by the signin_ events
+//   duel_mode_chosen { mode }                          a card is chosen on the Duels page: arena or classic (each time
+//                                                      the player changes it; not the one it opens on)
 //   signin_prompt_shown  { where, arm, guest_matches, won }
-//                                                      a guest is asked to sign in (guest.js): where is after_win,
+//                                                      a guest is asked to sign in after an Arena match (guest.js), in
+//                                                      every way: the control way's line too; where is after_win,
 //                                                      after_match or ranked_gate, and is what Patch is told
 //   signin_prompt_choice { where, arm, choice, guest_matches }   sign_in, or guest (Play as guest)
 //   signin_result    { where, arm, outcome, guest_matches }      signed_in, or declined
