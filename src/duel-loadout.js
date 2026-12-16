@@ -36,6 +36,13 @@ export const POOL = [
   { k: 'ward', name: 'Ward', stat: null, art: 'ward', c: '#7fd8ff', how: 'Hold: stops what comes; raised as fire strikes, sends it back' },
   { k: 'singularity', name: 'Singularity', stat: 'singularity', art: '6', c: '#a06bff', how: 'Hold: a hole opens where you look and pulls him in; let go and it bursts' },
   { k: 'blue', name: 'Blue', stat: 'blue', art: 'lodestar', c: '#3aa8ff', ult: true, how: 'Hold and lead the star into him; let go and it bursts. A long wait after' },
+  // (Classic's, brought into the Arena: the duel's own code for them (duel.js), on a key of their own. The fireball is
+  // its own key's, never the left button's, which stays Vermilion's: held, it grows; let go, or tapped, it is thrown.
+  // `wait`: the name of its wait, where that is not its own)
+  { k: 'fire', name: 'Fireball', stat: 'fire', art: '1', c: '#ff9a3c', classic: true, wait: 'bolt', how: 'Hold to grow it, let go to throw' },
+  { k: 'blast', name: 'Explosion', stat: 'blast', art: '5', c: '#ff6a2a', classic: true, how: 'Press: circles gather where you look, then it goes off' },
+  { k: 'frost', name: 'Frost', stat: 'frost', art: '2', c: '#9fe6ff', classic: true, how: 'Hold to pour it where you look' },
+  { k: 'wall', name: 'Wall', stat: null, art: 'wall', c: '#f0bd62', classic: true, how: 'Press: a wall of stone rises before you' },
 ];
 export const POOLED = POOL.map((s) => s.k);
 export const DRAWN = new Set(POOL.filter((s) => s.drawn).map((s) => s.k));

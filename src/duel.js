@@ -516,10 +516,11 @@ export function createDuel({ world, air, fx, fire = null, scene, camera, walker,
       else if (want.bolt) {
         w.hold += dt;
         // (held past a tap: Zeus's Spear, if it is ready; if not, let go it is still lightning. Classic: fire, growing)
-        if (w.hold >= Rl.fire.free && !CLASSIC) { if (kit.spearReady(w)) { w.hold = -1; w.boltSpear = true; } else w.hold = Rl.fire.free - 0.001; }
+        if (w.hold >= Rl.fire.free && !CLASSIC && !has(w, 'fire')) { if (kit.spearReady(w)) { w.hold = -1; w.boltSpear = true; } else w.hold = Rl.fire.free - 0.001; }
       }
       // (let go at once, where there is lightning: that; let go later: fire, as big as it has grown)
-      else if (Rl.spark.on && w.hold < Rl.fire.free) strike(w);
+      // (the Arena's Fireball, on a key of its own: never lightning, however short the press; that is not what the key is)
+      else if (Rl.spark.on && w.hold < Rl.fire.free && (CLASSIC || !has(w, 'fire'))) strike(w);
       else throwFire(w);
     } else if (fight && want.bolt && w.wait.bolt <= 0 && (w.gather < 0 || B.free) && w.ward < 0 && w.frost < 0 && !w.casting) w.hold = 0;
     // frost: poured for as long as it is asked for and there is breath for it. Where it lands follows the aim, no
@@ -777,7 +778,9 @@ export function createDuel({ world, air, fx, fire = null, scene, camera, walker,
   // (a loadout fills the keys Q, E, 1 and 2 (duel-loadout.js SLOTS): a spell that is drawn is taken up by its key, any
   // other is held on it. With the made loadout that is as it always was: Q the Spear, E the Chains, 1 and 2 taken up)
   const slotAt = (code) => SLOTS.findIndex((s) => s.code === code), RIGHT = SLOTS.findIndex((s) => s.mouse === 2);
-  function slot(i, down) { const k = you.loadout[i]; if (!k) return; if (DRAWN.has(k)) { if (down) take(k); } else held[k] = down; }
+  // (a press of a key whose spell is cast by a press (Classic's), kept until a frame has seen it, however quick it was)
+  const tapped = {};
+  function slot(i, down) { const k = you.loadout[i]; if (!k) return; if (DRAWN.has(k)) { if (down) take(k); } else { held[k] = down; if (down) tapped[k] = true; } }
   // (drawn either way: held down, dragged and let go; or a click to begin, the mouse moved, and a click to cast. A press
   // let go within CLICK of being made, the mouse all but still (less than SLASH), is a click: the line goes on being
   // drawn with the button up. Moved, it is a slash however quick, and let go it casts.)
@@ -853,11 +856,16 @@ export function createDuel({ world, air, fx, fire = null, scene, camera, walker,
     want.frost = false; want.up = upHeld;
     // (each held on its key, or on the pad's button for that key)
     for (const k of POOLED) if (!DRAWN.has(k)) want[k] = has(w, k) && (held[k] || padOn(k));
+    // (Classic's, where the loadout holds them: the fireball held on its own key, never the left button's; the wall,
+    // as the explosion, raised by one press)
+    want.bolt = has(w, 'fire') && (Boolean(want.fire) || Boolean(tapped.fire)); want.fire = false;
+    want.blast = has(w, 'blast') && (Boolean(want.blast) || Boolean(tapped.blast));
+    want.wall = has(w, 'wall') && (Boolean(want.wall) || Boolean(tapped.wall)); held.wall = false;
+    for (const k of Object.keys(tapped)) delete tapped[k];
     want.cleave = hand === 'cleave' && drawing; want.con = hand === 'con' && drawing;
     w.hand = hand;
     // (an explosion is asked for by one press)
-    if (held.blast) { want.blast = true; held.blast = false; }
-    want.wall = false;
+    if (held.blast) { want.blast = has(w, 'blast'); held.blast = false; }
     want.way = moved;
     w.aim.copy(dir);
   }
@@ -958,7 +966,7 @@ export function createDuel({ world, air, fx, fire = null, scene, camera, walker,
 
   // --- what you are shown (duel-hud.js): the lives, what is ready, what was said, and what says a spell has landed ---
   // (the sockets: Vermilion, the ward and the dash are every wizard's; the rest are your loadout's, each on its key)
-  const hudList = [...SOCKETS, ...POOL.filter((p) => !SOCKETS.some((s) => s.k === p.k)).map((p) => ({ k: p.k, art: p.art, c: p.c }))];
+  const hudList = [...SOCKETS, ...POOL.filter((p) => !SOCKETS.some((s) => s.k === p.k)).map((p) => ({ k: p.k, art: p.art, c: p.c, wait: p.wait }))];
   const at = (i) => ({ k: you.loadout[i], key: SLOTS[i].key, pad: SLOTS[i].pad }), RIGHT_AT = SLOTS.findIndex((s) => s.mouse === 2);
   // (Classic: its own spells, always the same; the Arena: the sockets of your loadout)
   const hud = CLASSIC ? createDuelHud({ rules: Rl, camera, spells: CLASSIC_SPELLS }) : createDuelHud({ rules: Rl, camera, spells: hudList, order: () => [{ k: 'ver' }, at(RIGHT_AT), at(0), at(1), { k: 'dash' }, at(2), at(3)] });

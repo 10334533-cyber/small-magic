@@ -11,7 +11,7 @@ import { guard } from './no-pointer-lock.mjs';
 
 guard(chromium);
 const url = process.argv.find((a) => a.startsWith('http')) ?? 'http://localhost:5550/';
-const ALL = ['spear', 'chains', 'cleave', 'con', 'gaze', 'shield', 'earth', 'ward', 'singularity', 'blue'];
+const ALL = ['spear', 'chains', 'cleave', 'con', 'gaze', 'shield', 'earth', 'ward', 'singularity', 'blue', 'fire', 'blast', 'frost', 'wall'];
 const asked = process.argv.slice(2).filter((a) => ALL.includes(a)), which = asked.length ? asked : ALL;
 const out = 'public/duel-spells';
 mkdirSync(out, { recursive: true });
@@ -33,6 +33,10 @@ const PLAN = {
   ward: { far: 9, foe: true, steps: ['f 10', 'ward 130'] },
   singularity: { far: 10, wide: true, steps: ['f 10', 'down', 'f 6', 'tilt -0.014 22', 'f 52', 'up', 'f 45'] },
   blue: { far: 11, wide: true, steps: ['f 10', 'down', 'f 95', 'up', 'f 60'] },
+  fire: { far: 10, steps: ['f 10', 'down', 'f 32', 'up', 'f 60'] },
+  blast: { far: 10, steps: ['f 10', 'down', 'f 2', 'up', 'f 80'] },
+  frost: { far: 8, steps: ['f 10', 'down', 'f 66', 'up', 'f 25'] },
+  wall: { far: 11, foe: true, steps: ['f 10', 'down', 'f 2', 'up', 'f 110'] },
 };
 
 const b = await chromium.launch({ channel: 'chrome', headless: true, args: ['--mute-audio', '--ignore-gpu-blocklist', '--enable-gpu'] });

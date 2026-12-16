@@ -388,7 +388,7 @@ export function createDuelHud({ rules, camera, spells: LIST = SPELLS, state = nu
       let on = false, g = 0;
       if (st) { on = Boolean(st.on); g = on ? clamp(st.g ?? 0, 0, 1) : 0; }
       else if (k === 'spark') on = you.hold >= 0 && you.hold < rules.fire.free;
-      else if (k === 'bolt') { on = you.hold >= 0 && (!rules.spark.on || you.hold >= rules.fire.free); g = on ? clamp(you.hold / rules.fire.full, 0, 1) : 0; }
+      else if (k === 'bolt' || k === 'fire') { on = you.hold >= 0 && (!rules.spark.on || you.hold >= rules.fire.free); g = on ? clamp(you.hold / rules.fire.full, 0, 1) : 0; }
       else if (k === 'ward') { on = you.ward >= 0; g = on ? 1 - you.ward / rules.ward.lasts : 0; }
       else if (k === 'blast') { on = you.gather >= 0; g = on ? you.gather : 0; }
       else if (k === 'frost') { on = you.frost >= 0; g = on ? 1 - you.frost / rules.frost.lasts : 0; }

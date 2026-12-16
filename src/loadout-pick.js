@@ -11,6 +11,7 @@
 import { SLOTS, POOL, MADE, spellOf, kept, keep } from './duel-loadout.js';
 import { KIT_RULES as K } from './duel-kit.js';
 import { MORE_RULES as M } from './duel-more.js';
+import { RULES } from './duel.js';
 
 /** What each spell does in a duel, in the book's words: `says`, a line or two; `cast`, its steps; its damage, part by part, is HITS below. Its clip is public/duel-spells/<k>.mp4. */
 const r = (v) => (Math.round(v * 10) / 10).toString();
@@ -25,25 +26,44 @@ const PAGES = {
   earth: { says: 'Circles written on the ground. Dragons rise out of them and go after him.', cast: [`Hold and look over the ground: up to ${M.earth.most} circles`, 'Let go'] },
   ward: { says: 'A ward that stops whatever comes. Raised just as it strikes, it sends it back.', cast: ['Hold to raise it'] },
   singularity: { says: 'A hole opens over him and pulls him in. He can walk or dash out; if he is still near when it bursts, it takes more the nearer he is.', cast: ['Hold where you look', 'Let go and it bursts'] },
+  fire: { says: 'A ball of fire, grown in the hand for as long as it is held. It flies slower the bigger it is, and bursts where it lands.', cast: ['Hold to grow it', 'Let go to throw it where you look'] },
+  blast: { says: 'Circles gather on the ground where you look, then it goes off. Slow to come, and hard to stand in.', cast: ['Press where you look', 'Step away: it gathers by itself'] },
+  frost: { says: 'Cold poured over the ground. Whoever is in it is slowed and worn down for as long as it pours.', cast: ['Hold where you look', 'Sweep it after him'] },
+  wall: { says: 'A wall of stone rises before you. It stops what comes at you until it is broken or falls.', cast: ['Press', 'It rises where you face'] },
   blue: { says: 'Your ultimate. A star you lead into him grinds him down, then bursts.', cast: ['Hold and lead the star into him', 'Let go and it bursts'] },
 };
-/** What each takes, part by part, and its wait: [what, how much] rows, worked out from the rules. A range is by how
- *  long it was held, or how near he was. */
-const sec = (v) => `${r(v)} s`;
+/** Each spell's numbers as tiles: [kind, label, value], kind being 'hit' (what it takes), 'wait', 'time' (how long
+ *  it lasts or holds) or 'does' (what else it does); `most`, the most one cast can take (for the bar of a life under
+ *  them). Worked out from the rules, so that they are always so. A range is by how long it was held, or how near. */
+const sec = (v) => `${r(v)}s`;
+const F = RULES.fire, B = RULES.blast, Fr = RULES.frost, Wl = RULES.wall, Wd = RULES.ward;
 const HITS = {
-  spear: [['Going in', `${K.spear.into[0]}–${K.spear.into[1]}`], ['Sky strike', `${K.spear.strike[0]}–${K.spear.strike[1]}`], ['Most', `${K.spear.into[1] + K.spear.strike[1]}`], ['Wait', sec(K.spear.every)]],
-  chains: [['Bite', `${K.chains.bite}`], ['Held for', sec(K.chains.holds)], ['Wait', `${sec(K.chains.every)} (${sec(K.chains.miss)} on a miss)`]],
-  cleave: [['Cut', `${K.cleave.damage}`], ['Wait', sec(K.cleave.every)]],
-  con: [['Each star', r(K.con.shot)], ['A volley', `up to ${K.con.most}`], ['Wait', sec(K.con.every)]],
-  gaze: [['Eyes open', `${M.gaze.wake}`], ['Each beat', `${M.gaze.pulse}`], ['Held to the end', `about ${M.gaze.wake + M.gaze.pulse * Math.floor(M.gaze.last)}`], ['Slows him', `${Math.round(M.gaze.slows * 100)}%`], ['Wait', sec(M.gaze.every)]],
-  shield: [['Caps', `${M.shield.layers}, ${M.shield.holds} each`], ['Sends back', `${Math.round(M.shield.returns * 100)}%, up to ${M.shield.most}`], ['Wait', sec(M.shield.every)]],
-  earth: [['Dragons', `up to ${M.earth.most}`], ['Each bite', `${M.earth.bite}`], ['Most', `${M.earth.most * M.earth.bite}`], ['Wait', sec(M.earth.every)]],
-  ward: [['Stops', 'everything'], ['Up for', sec(0.75)], ['Wait', sec(1.3)]],
-  singularity: [['Pull', `${M.singularity.pull} m/s`], ['Burst, at its middle', `up to ${M.singularity.most}`], [`At ${M.singularity.blast} m`, `${Math.round(M.singularity.most * M.singularity.edge)}`], ['Wait', sec(M.singularity.every)]],
-  blue: [['Grind', `${M.blue.rub} a second`], ['Burst', `up to ${M.blue.most}`], ['Most', `${M.blue.rub * M.blue.lasts + M.blue.most}`], ['Wait', sec(M.blue.every)]],
+  spear: { most: K.spear.into[1] + K.spear.strike[1], tiles: [['hit', 'Going in', `${K.spear.into[0]}–${K.spear.into[1]}`], ['hit', 'Sky strike', `${K.spear.strike[0]}–${K.spear.strike[1]}`], ['wait', 'Cooldown', sec(K.spear.every)]] },
+  chains: { most: K.chains.bite, tiles: [['hit', 'Bite', `${K.chains.bite}`], ['time', 'Holds', sec(K.chains.holds)], ['wait', 'Cooldown', sec(K.chains.every)]] },
+  cleave: { most: K.cleave.damage, tiles: [['hit', 'Cut', `${K.cleave.damage}`], ['wait', 'Cooldown', sec(K.cleave.every)]] },
+  con: { most: K.con.most, tiles: [['hit', 'Each star', r(K.con.shot)], ['hit', 'Volley', `≤${K.con.most}`], ['wait', 'Cooldown', sec(K.con.every)]] },
+  gaze: { most: M.gaze.wake + M.gaze.pulse * Math.floor(M.gaze.last), tiles: [['hit', 'Opens', `${M.gaze.wake}`], ['hit', 'Each beat', `${M.gaze.pulse}`], ['does', 'Slows', `${Math.round(M.gaze.slows * 100)}%`], ['wait', 'Cooldown', sec(M.gaze.every)]] },
+  shield: { most: M.shield.most, tiles: [['does', 'Caps', `${M.shield.layers}×${M.shield.holds}`], ['hit', 'Sends back', `${Math.round(M.shield.returns * 100)}%`], ['wait', 'Cooldown', sec(M.shield.every)]] },
+  earth: { most: M.earth.most * M.earth.bite, tiles: [['does', 'Dragons', `≤${M.earth.most}`], ['hit', 'Each bite', `${M.earth.bite}`], ['wait', 'Cooldown', sec(M.earth.every)]] },
+  ward: { most: 0, tiles: [['does', 'Stops', 'All'], ['time', 'Up for', sec(Wd.lasts)], ['wait', 'Cooldown', sec(Wd.every)]] },
+  singularity: { most: M.singularity.most, tiles: [['does', 'Pull', `${M.singularity.pull} m/s`], ['hit', 'Burst', `≤${M.singularity.most}`], ['wait', 'Cooldown', sec(M.singularity.every)]] },
+  blue: { most: M.blue.rub * M.blue.lasts + M.blue.most, tiles: [['hit', 'Grind', `${M.blue.rub}/s`], ['hit', 'Burst', `≤${M.blue.most}`], ['wait', 'Cooldown', sec(M.blue.every)]] },
+  fire: { most: F.damage[1], tiles: [['hit', 'Burst', `${F.damage[0]}–${F.damage[1]}`], ['time', 'Full in', sec(F.free + F.full)], ['wait', 'Cooldown', sec(F.every)]] },
+  blast: { most: B.damage, tiles: [['hit', 'Middle', `${B.damage}`], ['hit', 'Edge', `${B.edge}`], ['time', 'Gathers', sec(B.gather)], ['wait', 'Cooldown', sec(B.every)]] },
+  frost: { most: Math.round(Fr.damage * Fr.lasts), tiles: [['hit', 'Per second', `${Fr.damage}`], ['does', 'Slows', `${Math.round(Fr.slow * 100)}%`], ['time', 'Pours', sec(Fr.lasts)], ['wait', 'Cooldown', sec(Fr.every)]] },
+  wall: { most: 0, tiles: [['does', 'Takes', `${Wl.hp}`], ['time', 'Stands', sec(Wl.lasts)], ['wait', 'Cooldown', sec(Wl.every)]] },
+};
+/** The glyph for each kind of tile, drawn in his ink. */
+const GLYPH = {
+  hit: '<path d="M12 2.5l2.3 6.2 6.6.4-5.1 4.2 1.7 6.4L12 16.1l-5.5 3.6 1.7-6.4L3.1 9.1l6.6-.4z"/>',
+  wait: '<path d="M6.5 3h11M6.5 21h11M7.5 3c0 5.2 9 5.6 9 9s-9 3.8-9 9M16.5 3c0 5.2-9 5.6-9 9s9 3.8 9 9"/>',
+  time: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7v5l3.5 2.2"/>',
+  does: '<path d="M12 12c0-1.2 1.6-1.4 2-.2.6 1.8-1.4 3.4-3.2 2.8-2.6-.8-2.6-4.4-.4-5.8 3-1.9 7 .3 7 3.8 0 4.4-5.4 6.6-8.8 4.2C4.8 14.6 5 8.4 9 6.2c4.6-2.5 10.6.3 11 5.6"/>',
 };
 /** Spells new to the duel, marked as such. */
 const NEW = new Set(['gaze', 'shield', 'earth', 'singularity']);
+/** Classic's, brought in: marked so. */
+const CLASSIC_K = new Set(['fire', 'blast', 'frost', 'wall']);
 /** The right button's cap says so in a word. */
 const capOf = (sl) => (sl.mouse === 2 ? 'Right' : sl.key);
 /** His hand (book.js loads it too, in the sandbox). */
@@ -80,9 +100,9 @@ const CSS = `
   .loadout .lo-slot.lo-at .lo-med { box-shadow: 0 0 0 calc(var(--u) * .35) #f3e5c2, 0 0 0 calc(var(--u) * .7) ${INK}, 0 0 calc(var(--u) * 2.4) var(--c); }
   .loadout .lo-nm { margin-top: calc(var(--u) * .9); font-style: italic; font-size: calc(var(--u) * 1.7); white-space: nowrap; text-align: center; }
   /* (a rule in his ink between your keys and the rest) */
-  .loadout .lo-rule { height: calc(var(--u) * .25); margin: calc(var(--u) * 2.4) calc(var(--u) * 3) calc(var(--u) * 1.6); background: linear-gradient(90deg, transparent, ${INK2} 12%, ${INK2} 88%, transparent); opacity: .55; border-radius: 99px; }
+  .loadout .lo-rule { height: calc(var(--u) * .25); margin: calc(var(--u) * 1.8) calc(var(--u) * 3) calc(var(--u) * 1.4); background: linear-gradient(90deg, transparent, ${INK2} 12%, ${INK2} 88%, transparent); opacity: .55; border-radius: 99px; }
   /* every spell */
-  .loadout .lo-pool { display: grid; grid-template-columns: repeat(5, 1fr); row-gap: calc(var(--u) * 2.2); margin-top: calc(var(--u) * 2.2); }
+  .loadout .lo-pool { display: grid; grid-template-columns: repeat(5, 1fr); row-gap: calc(var(--u) * 1.2); margin-top: calc(var(--u) * 1.6); }
   .loadout .lo-sp { display: flex; flex-direction: column; align-items: center; cursor: pointer; padding: calc(var(--u) * .7) 0; border-radius: calc(var(--u) * 1); }
   .loadout .lo-sp .lo-med { --s: calc(var(--u) * 7.6); }
   .loadout .lo-sp .lo-nm { font-size: calc(var(--u) * 1.75); margin-top: calc(var(--u) * .7); }
@@ -91,9 +111,13 @@ const CSS = `
   .loadout .lo-tag { min-height: calc(var(--u) * 1.6); margin-top: calc(var(--u) * .2); font-size: calc(var(--u) * 1.15); letter-spacing: .16em; text-transform: uppercase; font-style: normal; color: ${INK2}; }
   .loadout .lo-tag.new { color: ${RED}; }
   .loadout .lo-tag.ult { color: #2f4f9a; }
+  .loadout .lo-tag.cl { color: #8a5a12; }
+  #standings .loadout button.lo-made { all: unset; display: flex; flex-direction: column; align-items: center; cursor: pointer; padding: calc(var(--u) * .7) 0; border-radius: calc(var(--u) * 1); color: ${INK}; font-family: 'Palatino Linotype', 'Book Antiqua', Palatino, Georgia, serif; }
+  #standings .loadout button.lo-made:hover { background: rgba(120,80,30,.12); }
+  .loadout .lo-reset { display: grid; place-items: center; width: calc(var(--u) * 7.6); height: calc(var(--u) * 7.6); border-radius: 50%; box-shadow: inset 0 0 0 calc(var(--u) * .22) ${INK2}; opacity: .75; }
+  .loadout .lo-reset svg { width: 45%; height: 45%; fill: none; stroke: ${INK}; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+  .loadout .lo-made .lo-nm { font-size: calc(var(--u) * 1.75); margin-top: calc(var(--u) * .7); font-style: italic; }
   .loadout .lo-foot { margin-top: auto; display: flex; justify-content: center; }
-  #standings .loadout button.lo-made { font: inherit; font-family: 'Palatino Linotype', 'Book Antiqua', Palatino, Georgia, serif; letter-spacing: 0; text-transform: none; border-radius: 0; box-shadow: none; text-shadow: none; font-style: italic; font-size: calc(var(--u) * 1.7); color: ${INK2}; background: none; border: 0; border-bottom: calc(var(--u) * .15) solid currentColor; padding: 0 0 calc(var(--u) * .1); cursor: pointer; }
-  #standings .loadout button.lo-made:hover { color: ${INK}; background: none; }
   /* the spell's own page */
   .loadout .lo-title { display: flex; align-items: baseline; justify-content: center; gap: calc(var(--u) * 1.6); }
   .loadout .lo-title b { font-weight: normal; font-style: italic; font-size: calc(var(--u) * 4.2); line-height: 1; white-space: nowrap; }
@@ -113,18 +137,27 @@ const CSS = `
   .loadout .lo-cast { margin: calc(var(--u) * 1.4) auto 0; font-style: italic; font-size: calc(var(--u) * 1.85); line-height: 1.5; color: ${INK2}; }
   .loadout .lo-cast div::before { content: counter(step, lower-roman) '. '; counter-increment: step; color: ${RED}; }
   .loadout .lo-cast { counter-reset: step; }
-  .loadout .lo-takes { margin: auto auto 0; width: 82%; font-size: calc(var(--u) * 1.85); line-height: 1.55; }
-  .loadout .lo-takes div { display: flex; align-items: baseline; gap: calc(var(--u) * .8); }
-  .loadout .lo-takes span { font-style: italic; color: ${INK2}; white-space: nowrap; }
-  .loadout .lo-takes i { flex: 1; border-bottom: calc(var(--u) * .2) dotted ${INK2}; opacity: .5; transform: translateY(calc(var(--u) * -.4)); }
-  .loadout .lo-takes b { font-weight: normal; color: ${RED}; white-space: nowrap; }
+  /* his numbers: a row of tiles, each a glyph, its figure and what it is, in the ink of its kind */
+  .loadout .lo-takes { margin-top: auto; display: flex; flex-direction: column; gap: calc(var(--u) * 1.4); }
+  .loadout .lo-tiles { display: flex; gap: calc(var(--u) * 1); justify-content: center; }
+  .loadout .lo-tile { flex: 1 1 0; max-width: calc(var(--u) * 13); display: flex; flex-direction: column; align-items: center; padding: calc(var(--u) * 1) calc(var(--u) * .4) calc(var(--u) * .8); border-radius: calc(var(--u) * .9); background: color-mix(in srgb, var(--k) 9%, rgba(255,248,226,.5)); box-shadow: inset 0 0 0 calc(var(--u) * .18) color-mix(in srgb, var(--k) 45%, transparent); }
+  .loadout .lo-tile svg { width: calc(var(--u) * 2.8); height: calc(var(--u) * 2.8); fill: none; stroke: var(--k); stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+  .loadout .lo-tile b { margin-top: calc(var(--u) * .4); font-weight: normal; font-size: calc(var(--u) * 3); line-height: 1; color: var(--k); white-space: nowrap; font-variant-numeric: lining-nums; }
+  .loadout .lo-tile small { margin-top: calc(var(--u) * .5); font-size: calc(var(--u) * 1.05); letter-spacing: .16em; text-transform: uppercase; color: ${INK2}; white-space: nowrap; }
+  /* the most one cast can take, as a bar of a life (a wizard's 200) */
+  .loadout .lo-life { display: flex; align-items: center; gap: calc(var(--u) * 1.2); margin: 0 calc(var(--u) * 1.5); }
+  .loadout .lo-life .lo-bar { position: relative; flex: 1; height: calc(var(--u) * 1.5); border-radius: 99px; background: rgba(53,38,26,.14); box-shadow: inset 0 0 0 calc(var(--u) * .18) rgba(53,38,26,.45); overflow: hidden; }
+  .loadout .lo-life .lo-bar i { position: absolute; left: 0; top: 0; bottom: 0; width: var(--p); background: linear-gradient(90deg, #b8432a, #d9603c); border-radius: 99px; }
+  .loadout .lo-life .lo-bar i::after { content: ''; position: absolute; inset: 0; background: repeating-linear-gradient(90deg, transparent 0 calc(var(--u) * 2.9), rgba(255,240,210,.35) calc(var(--u) * 2.9) calc(var(--u) * 3.05)); }
+  .loadout .lo-life span { font-style: italic; font-size: calc(var(--u) * 1.6); color: ${INK2}; white-space: nowrap; }
+  .loadout .lo-life span b { font-style: normal; font-weight: normal; color: #8e2f1b; font-size: 1.15em; }
 `;
 
 /** `set(list)`: told the loadout chosen, each time it changes. `hear(what)`: 'move' or 'choose', for the menu's sounds. */
 export function createLoadoutPick({ set = () => {}, hear = () => {} } = {}) {
   let list = kept(), at = 0, pointed = null, shown = null, view = null;
   const medOf = (s) => `<span class="lo-med" style="--c:${s.c}"><img src="ui/${s.art}.webp" alt="" draggable="false"></span>`;
-  const tagOf = (s, i) => (i >= 0 ? `<div class="lo-tag">On ${capOf(SLOTS[i])}</div>` : s.ult ? '<div class="lo-tag ult">Ultimate</div>' : `<div class="lo-tag new">${NEW.has(s.k) ? 'New' : ''}</div>`);
+  const tagOf = (s, i) => (i >= 0 ? `<div class="lo-tag">On ${capOf(SLOTS[i])}</div>` : s.ult ? '<div class="lo-tag ult">Ultimate</div>' : CLASSIC_K.has(s.k) ? '<div class="lo-tag cl">Classic</div>' : `<div class="lo-tag new">${NEW.has(s.k) ? 'New' : ''}</div>`);
   /** The spell on the key picked: where it was on another, the two change places. */
   function put(k) {
     const was = list.indexOf(k), next = [...list];
@@ -137,7 +170,8 @@ export function createLoadoutPick({ set = () => {}, hear = () => {} } = {}) {
   function draw() {
     if (!view?.isConnected) return;
     view.querySelector('.lo-keys').innerHTML = SLOTS.map((sl, i) => { const s = spellOf(list[i]); return `<div class="lo-slot${i === at ? ' lo-at' : ''}" data-slot="${i}"><span class="lo-cap">${capOf(sl)}</span>${medOf(s)}<div class="lo-nm">${s.name}</div></div>`; }).join('');
-    view.querySelector('.lo-pool').innerHTML = POOL.map((s) => `<div class="lo-sp${s.k === pointed ? ' lo-pt' : ''}" data-k="${s.k}">${medOf(s)}<div class="lo-nm">${s.name}</div>${tagOf(s, list.indexOf(s.k))}</div>`).join('');
+    view.querySelector('.lo-pool').innerHTML = POOL.map((s) => `<div class="lo-sp${s.k === pointed ? ' lo-pt' : ''}" data-k="${s.k}">${medOf(s)}<div class="lo-nm">${s.name}</div>${tagOf(s, list.indexOf(s.k))}</div>`).join('')
+      + '<button type="button" class="lo-made" data-made><span class="lo-reset"><svg viewBox="0 0 24 24"><path d="M4.5 12a7.5 7.5 0 1 0 2.2-5.3M4.5 4v4.5H9"/></svg></span><span class="lo-nm">As made</span><div class="lo-tag">Reset</div></button>';
     page();
   }
   /** The right page: the spell pointed at, or the one on the key picked. Its clip is only changed when the spell is. */
@@ -146,7 +180,9 @@ export function createLoadoutPick({ set = () => {}, hear = () => {} } = {}) {
     R.querySelector('.lo-title').innerHTML = `<b>${s.name}</b>${tagOf(s, list.indexOf(k))}`;
     R.querySelector('.lo-says').textContent = p.says;
     R.querySelector('.lo-cast').innerHTML = p.cast.map((c) => `<div>${c}</div>`).join('');
-    R.querySelector('.lo-takes').innerHTML = HITS[k].map(([a, b]) => `<div><span>${a}</span><i></i><b>${b}</b></div>`).join('');
+    const h = HITS[k], KIND = { hit: '#9c2f1a', wait: '#33508f', time: '#6a5138', does: '#3f6b2c' }, LIFE = RULES.health;
+    R.querySelector('.lo-takes').innerHTML = `<div class="lo-tiles">${h.tiles.map(([kind, label, v]) => `<div class="lo-tile" style="--k:${KIND[kind]}"><svg viewBox="0 0 24 24">${GLYPH[kind]}</svg><b>${v}</b><small>${label}</small></div>`).join('')}</div>`
+      + (h.most > 0 ? `<div class="lo-life"><div class="lo-bar" style="--p:${(100 * Math.min(1, h.most / LIFE)).toFixed(1)}%"><i></i></div><span>Up to <b>${h.most}</b> of ${LIFE}</span></div>` : '');
     if (shown === k) return;
     shown = k;
     const clip = R.querySelector('.lo-clip');
@@ -191,7 +227,7 @@ export function createLoadoutPick({ set = () => {}, hear = () => {} } = {}) {
     mount(el) {
       list = kept(); view = el; pointed = null; shown = null; hand();
       el.innerHTML = `<style>${CSS}</style><div class="loadout"><div class="lo-book"><div class="lo-plate"></div>
-        <div class="lo-pg l"><div class="lo-hd">Your keys</div><div class="lo-keys"></div><div class="lo-rule"></div><div class="lo-hd">Pick a key, then a spell</div><div class="lo-pool"></div><div class="lo-foot"><button type="button" class="lo-made" data-made>As made</button></div></div>
+        <div class="lo-pg l"><div class="lo-hd">Your keys</div><div class="lo-keys"></div><div class="lo-rule"></div><div class="lo-hd">Pick a key, then a spell</div><div class="lo-pool"></div></div>
         <div class="lo-pg r"><div class="lo-title"></div><div class="lo-clip"></div><div class="lo-says"></div><div class="lo-cast"></div><div class="lo-takes"></div></div>
       </div></div>`;
       const box = el.querySelector('.loadout');
