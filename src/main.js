@@ -728,8 +728,8 @@ function modeChosen(mode) {
   track('first_play', { seconds: secs(performance.now() / 1000), mode });
 }
 // (what the keys do in a duel, as your loadout has them: as made, the words it always had)
-const SLOT_WORDS = { spear: (k) => `hold ${k}: leap with Zeus's Spear, let go to throw`, chains: (k) => `${k}: Chains, at the rival you look at`, gaze: (k) => `hold ${k}: the Gaze, where you look`, shield: (k) => `hold ${k}: the Great Shield, let go to throw it`, earth: (k) => `hold ${k}: Earth, look over the ground; let go for its dragons`, ward: (k) => `${k}: ward`, singularity: (k) => `hold ${k}: a Singularity where you look, let go to burst it`, blue: (k) => `hold ${k}: Blue, lead it, let go to burst it` };
-const SLOT_ROWS = { spear: (k) => [`${k}${k === 'Q' ? ' or the wheel' : ''}, held`, "Zeus's Spear: you leap; let go to throw"], chains: (k) => [k, 'Chains, at the rival you look at'], cleave: (k) => [`${k}, then left button`, 'Cleave: click, move, click to cut (or drag)'], con: (k) => [`${k}, then left button`, 'Constellation: click, circle, click to fire (or drag)'], gaze: (k) => [`${k}, held`, 'Gaze: eyes open where you look'], shield: (k) => [`${k}, held`, 'Great Shield: let go to throw it back'], earth: (k) => [`${k}, held`, 'Earth: look over the ground, let go for dragons'], ward: (k) => [k, 'Ward'], singularity: (k) => [`${k}, held`, 'Singularity: it pulls him in; let go to burst it'], blue: (k) => [`${k}, held`, 'Blue: lead the star; let go to burst it'] };
+const SLOT_WORDS = { spear: (k) => `hold ${k}: leap with Zeus's Spear, let go to throw`, chains: (k) => `${k}: Chains, at the rival you look at`, gaze: (k) => `hold ${k}: the Gaze, where you look`, shield: (k) => `hold ${k}: the Great Shield, let go to throw it`, earth: (k) => `hold ${k}: Earth, look over the ground; let go for its dragons`, ward: (k) => `${k}: ward`, singularity: (k) => `hold ${k}: a Singularity where you look, let go to burst it`, blue: (k) => `hold ${k}: Blue, lead it, let go to burst it`, fire: (k) => `hold ${k}: a fireball, let go to throw`, blast: (k) => `${k}: an explosion where you look`, frost: (k) => `hold ${k}: frost where you look`, wall: (k) => `${k}: a wall` };
+const SLOT_ROWS = { spear: (k) => [`${k}${k === 'Q' ? ' or the wheel' : ''}, held`, "Zeus's Spear: you leap; let go to throw"], chains: (k) => [k, 'Chains, at the rival you look at'], cleave: (k) => [`${k}, then left button`, 'Cleave: click, move, click to cut (or drag)'], con: (k) => [`${k}, then left button`, 'Constellation: click, circle, click to fire (or drag)'], gaze: (k) => [`${k}, held`, 'Gaze: eyes open where you look'], shield: (k) => [`${k}, held`, 'Great Shield: let go to throw it back'], earth: (k) => [`${k}, held`, 'Earth: look over the ground, let go for dragons'], ward: (k) => [k, 'Ward'], singularity: (k) => [`${k}, held`, 'Singularity: it pulls him in; let go to burst it'], blue: (k) => [`${k}, held`, 'Blue: lead the star; let go to burst it'], fire: (k) => [`${k}, held`, 'Fireball: let go to throw'], blast: (k) => [k, 'Explosion, where you look'], frost: (k) => [`${k}, held`, 'Frost, where you look'], wall: (k) => [k, 'Wall'] };
 const RIGHT_SLOT = SLOTS.findIndex((s) => s.mouse === 2), ORDER = [RIGHT_SLOT, ...SLOTS.map((_, i) => i).filter((i) => i !== RIGHT_SLOT)];
 const duelRows = () => { const l = duel?.loadout ?? MADE; return ORDER.map((i) => SLOT_ROWS[l[i]](SLOTS[i].row ?? SLOTS[i].key)); };
 function duelHint() {
@@ -741,6 +741,8 @@ function duelHint() {
   const taken = held.filter(([k]) => k === 'cleave' || k === 'con').map(([k, key]) => `${key} ${k === 'cleave' ? 'a Cleave' : 'a Constellation'}`), rest = held.filter(([k]) => SLOT_WORDS[k]).map(([k, key]) => SLOT_WORDS[k](key));
   if (made) h.innerHTML = `WASD move &middot; Space jumps, again in the air &middot; Shift dashes, upward with Space<br>Left button: Vermilion &middot; Right button: ward &middot; hold Q: leap with Zeus's Spear, let go to throw &middot; E: Chains, at the rival you look at<br>1 takes up a Cleave, 2 a Constellation: click to begin it and click to cast, or drag it${dev ? ' &middot; T calms or stills the rival' : ''} &middot; V changes the view &middot; P pauses &middot; H hides this${dev ? '<br>5 6 7 8 9 0 change the rules' : ''}`;
   else h.innerHTML = `WASD move &middot; Space jumps, again in the air &middot; Shift dashes, upward with Space<br>Left button: Vermilion${rest.map((r) => ` &middot; ${r}`).join('')}${taken.length ? `<br>${taken.join(', ')} taken up: click to begin it and click to cast, or drag it` : ''}${dev ? ' &middot; T calms or stills the rival' : ''} &middot; V changes the view &middot; P pauses &middot; H hides this`;
+  // (in an Arena practice, Tab is the Duel loadout: said where the rest is)
+  if (loadoutPick && !duel.net) h.innerHTML = h.innerHTML.replace('V changes the view', 'Tab: Duel loadout &middot; V changes the view');
 }
 duelHint();
 
@@ -766,6 +768,9 @@ if (resetTip) resetTip.hidden = Boolean(duel) || !spells || capture || (Boolean(
 const bookTip = document.getElementById('book-tip');
 // (cast by hand the book stays shut, and its line and its key are the page of controls': `handsControls`)
 if (bookTip) bookTip.hidden = Boolean(duel) || !spells || capture || q.has('versus');
+// (in the Arena, practising: the same corner says Tab opens the Duel loadout; not against another player, nor in Classic)
+const loadoutTip = () => Boolean(duel) && !CLASSIC && !capture && Boolean(loadoutPick);
+if (bookTip && loadoutTip()) { bookTip.style.top = '15vh'; bookTip.querySelector('.w').textContent = 'Duel loadout'; bookTip.querySelector('.k').innerHTML = '<span class="pb pill">Tab</span>'; setInterval(() => { bookTip.hidden = Boolean(duel.net) || !loadoutTip(); }, 300); }
 let handsControls = null, handsShutAt = -1e9;
 if (fps.el && (duel || !spells)) fps.el.style.top = '3.6vh';
 const wideQ = new THREE.Quaternion(), wideM = new THREE.Matrix4();
@@ -1532,7 +1537,7 @@ if (!capture) {
     if (as === shownAs) return;
     shownAs = as;
     hint.innerHTML = as === 'keys' ? keysTold : padTold();
-    if (bookTip) { bookTip.querySelector('.k').innerHTML = as === 'keys' ? '<span class="pb pill">Tab</span>' : G('book'); bookTip.querySelector('.w').textContent = handsTold ? 'Controls' : 'Spellbook'; }
+    if (bookTip && !duel) { bookTip.querySelector('.k').innerHTML = as === 'keys' ? '<span class="pb pill">Tab</span>' : G('book'); bookTip.querySelector('.w').textContent = handsTold ? 'Controls' : 'Spellbook'; }
     if (resetTip) { resetTip.querySelector('.k').innerHTML = as === 'keys' ? '<span class="pb pill">R</span>' : G('north'); resetTip.querySelector('.w').textContent = as === 'keys' ? 'Reset' : 'Hold to reset'; }
     resume.textContent = as === 'keys' ? 'Click to carry on' : 'Press Start to carry on';
     cutSay = as === 'keys' ? 'Drag to cut' : `Hold ${G('r2')}, sweep ${G('rs')}`;
@@ -1825,7 +1830,7 @@ if (!capture) {
       title: net?.playing ? '' : 'Paused', esc: 'resume',
       lines: bossHud && bossHud.boss <= 0
         ? [{ do: 'again', text: 'Fight again' }, { do: 'leave', text: 'Leave to the title' }, { do: 'controls', text: 'Controls' }, { do: 'settings', text: 'Settings' }, { do: 'resume', text: 'Resume' }]
-        : [{ do: 'resume', text: 'Resume' }, ...(loadoutPick && !CLASSIC && !net?.playing ? [{ do: 'loadout', text: 'Duel loadout' }] : []), { do: 'controls', text: 'Controls' }, { do: 'settings', text: 'Settings' }, { do: 'leave', text: net?.playing ? 'Leave the duel' : 'Leave to the title' }],
+        : [{ do: 'resume', text: 'Resume' }, { do: 'controls', text: 'Controls' }, { do: 'settings', text: 'Settings' }, { do: 'leave', text: net?.playing ? 'Leave the duel' : 'Leave to the title' }],
     }),
     credits: () => ({
       title: 'Credits',
@@ -2022,6 +2027,8 @@ if (!capture) {
     if (e.code === 'KeyH') hint.classList.toggle('off');
     if (!begun) { if (titleOn) { if (menu.key(e)) e.preventDefault(); } else if (!['F11', 'F12'].includes(e.code) && !e.ctrlKey && !e.metaKey && !e.altKey) start(false); return; }
     // (a menu over the game takes the keys; P carries on as it stopped)
+    // (Tab, in an Arena practice: the Duel loadout, over the paused fight; Tab again, back to it)
+    if (e.code === 'Tab' && loadoutPage && !CLASSIC && !net?.playing && !e.repeat) { e.preventDefault(); if (loadoutHost) setPaused(false); else if (!menu?.shown) { setPaused(true); if (paused) page('loadout'); } return; }
     if (menu?.shown) { if ((e.code === 'KeyP' || (e.code === 'Tab' && handsControls)) && !e.repeat) { e.preventDefault(); if (e.code === 'Tab') handsShutAt = performance.now(); if (paused) setPaused(false); else if (net?.playing) shut(); } else if (menu.key(e)) e.preventDefault(); return; }
     // (P stops the game; against another player nothing can stop, and it only lets the mouse go and lays the menu over the fight)
     if (e.code === 'KeyP' && !e.repeat) { if (net?.playing) { document.exitPointerLock?.(); if (menu) page('pause'); } else setPaused(!paused); }

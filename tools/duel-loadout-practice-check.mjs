@@ -1,5 +1,5 @@
 // The Duel loadout and practice (loadout-pick.js, main.js): from the profile's Duel loadout, "Try in practice" goes into
-// a practice in the Arena with it; in that practice, the pause menu has the Duel loadout, a spell dragged onto a key
+// a practice in the Arena with it; in that practice, the corner says Tab is the Duel loadout and Tab opens it, a spell dragged onto a key
 // there is his at once, and "Back to practice" goes back to the fight. Against `pch dev <game> dist --port N` (the
 // profile's button needs Patch's window.patch). Headless and muted; writes shots/loadout/practice-*.png.
 //   node tools/duel-loadout-practice-check.mjs [http://localhost:5552/]
@@ -41,22 +41,27 @@ try {
   check('Try in practice goes into a practice', ['ready', 'fight'].includes(st.phase) && !st.net, JSON.stringify(st));
   check('with the loadout just made', st.lo.startsWith('fire,'), st.lo);
   await p.waitForFunction(() => window.lab.duel.game.phase === 'fight', null, { timeout: 20000 });
-  // paused: the Duel loadout is on its menu
-  await p.keyboard.press('KeyP'); await sleep(500);
-  const lines = await p.evaluate(() => [...document.querySelectorAll('#lobby button, #lobby [data-do]')].map((b) => b.textContent.trim()).filter(Boolean).slice(0, 12));
-  check('the pause menu has the Duel loadout', lines.includes('Duel loadout'), lines.join(' | '));
-  await p.evaluate(() => [...document.querySelectorAll('#lobby button, #lobby [data-do]')].find((b) => b.textContent.trim() === 'Duel loadout').click()); await sleep(700);
-  check('it opens the book over the practice', await p.evaluate(() => Boolean(document.querySelector('#loadout-page .lo-book'))));
+  // the corner says Tab is the Duel loadout, as the sandbox's says Tab is its book
+  const tip = await p.evaluate(() => { const t = document.getElementById('book-tip'); return t && !t.hidden && getComputedStyle(t).display !== 'none' ? t.textContent.replace(/\s+/g, ' ').trim() : ''; });
+  check('the corner says Tab: Duel loadout', /Tab/.test(tip) && /Duel loadout/.test(tip), tip);
+  await p.screenshot({ path: 'shots/loadout/practice-tip.png' });
+  // Tab: the book over the paused fight
+  await p.keyboard.press('Tab'); await sleep(600);
+  check('Tab opens it over the practice', await p.evaluate(() => Boolean(document.querySelector('#loadout-page .lo-book'))));
   L = '#loadout-page .loadout';
   await dragTo('frost', 2);
   await p.screenshot({ path: 'shots/loadout/practice-book.png' });
   check('a spell dragged there is his at once', await p.evaluate(() => window.lab.duel.loadout[2]) === 'frost', await p.evaluate(() => window.lab.duel.loadout.join()));
   check('its button goes back to practice', await p.evaluate(() => document.querySelector('#loadout-page .lo-go')?.textContent.trim()) === 'Back to practice');
-  await p.keyboard.press('Escape'); await sleep(400);
-  check('Esc goes back to the pause menu', await p.evaluate(() => !document.querySelector('#loadout-page') && [...document.querySelectorAll('#lobby button, #lobby [data-do]')].some((b) => b.textContent.trim() === 'Resume')));
-  await p.evaluate(() => [...document.querySelectorAll('#lobby button, #lobby [data-do]')].find((b) => b.textContent.trim() === 'Duel loadout').click()); await sleep(600);
+  await p.keyboard.press('Tab'); await sleep(600);
+  check('Tab again: the fight goes on', await p.evaluate(() => !document.querySelector('#loadout-page') && window.lab.duel.game.phase === 'fight' && !document.body.classList.contains('menued')));
+  await p.keyboard.press('Tab'); await sleep(500);
   await p.click('#loadout-page .lo-go'); await sleep(600);
-  check('Back to practice: the fight goes on', await p.evaluate(() => !document.querySelector('#loadout-page') && window.lab.duel.game.phase === 'fight' && !document.body.classList.contains('menued')));
+  check('and so does Back to practice', await p.evaluate(() => !document.querySelector('#loadout-page') && !document.body.classList.contains('menued')));
+  await p.keyboard.press('KeyP'); await sleep(400);
+  const lines = await p.evaluate(() => [...document.querySelectorAll('#lobby button, #lobby [data-do]')].filter((b) => b.offsetParent && b.getBoundingClientRect().width > 0).map((b) => b.textContent.trim()));
+  check('the pause menu is as it was', lines.includes('Resume') && !(await p.evaluate(() => Boolean(document.querySelector('#lobby [data-do="loadout"]')))), lines.slice(0, 4).join(' | '));
+  await p.keyboard.press('KeyP'); await sleep(400);
   // and the frost now pours on 1
   await p.evaluate(() => { const D = window.lab.duel; for (const k of Object.keys(D.you.wait)) D.you.wait[k] = 0; });
   await p.evaluate(() => window.lab.duel.press('frost', true)); await sleep(500);
