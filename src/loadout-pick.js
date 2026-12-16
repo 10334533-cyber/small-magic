@@ -1,4 +1,4 @@
-// The profile's Spells tab (standings.js): which spells you take into a duel, and on which key (duel-loadout.js).
+// The profile's Duel loadout tab (standings.js, its id still 'spells'): which spells you take into a duel, and on which key (duel-loadout.js).
 //
 // It is the wizard's notebook, as the sandbox's book is (book.js, public/book): open across the tab. Its left page has
 // your keys along the top, each with what is on it, and under them every spell a duel may hold. Its right page is
@@ -90,9 +90,11 @@ const CSS = `
   .loadout .lo-pg.l { left: 6.2%; width: 39.6%; }
   .loadout .lo-pg.r { left: 54.4%; width: 39.2%; }
   .loadout .lo-hd { font-style: italic; font-size: calc(var(--u) * 2); letter-spacing: .2em; text-transform: uppercase; color: ${INK2}; text-align: center; }
+  .loadout .lo-deck b { font-size: calc(var(--u) * 3.6); }
+  .loadout .lo-sub { margin: calc(var(--u) * .4) 0 calc(var(--u) * 1.4); text-align: center; font-style: italic; font-size: calc(var(--u) * 1.7); color: ${INK2}; }
   .loadout .lo-hand { font-family: var(--hand); font-size: 130%; }
   /* your keys */
-  .loadout .lo-keys { display: flex; justify-content: space-between; margin: calc(var(--u) * 2.2) calc(var(--u) * .6) 0; }
+  .loadout .lo-keys { display: flex; justify-content: space-between; margin: calc(var(--u) * 1.2) calc(var(--u) * .6) 0; }
   .loadout .lo-slot { position: relative; width: calc(var(--u) * 11); display: flex; flex-direction: column; align-items: center; cursor: pointer; padding-top: calc(var(--u) * 2.4); }
   .loadout .lo-cap { position: absolute; top: 0; left: 50%; transform: translateX(-50%); min-width: calc(var(--u) * 2.6); text-align: center; padding: calc(var(--u) * .15) calc(var(--u) * .6); border-radius: calc(var(--u) * .5); border: calc(var(--u) * .18) solid ${INK2}; font-size: calc(var(--u) * 1.5); line-height: 1.2; color: ${INK}; font-style: normal; background: rgba(255,248,226,.4); }
   .loadout .lo-slot.lo-at .lo-cap { background: ${INK}; color: #f3e5c2; border-color: ${INK}; }
@@ -102,11 +104,11 @@ const CSS = `
   .loadout .lo-slot.lo-at .lo-med { box-shadow: 0 0 0 calc(var(--u) * .35) #f3e5c2, 0 0 0 calc(var(--u) * .7) ${INK}, 0 0 calc(var(--u) * 2.4) var(--c); }
   .loadout .lo-nm { margin-top: calc(var(--u) * .9); font-style: italic; font-size: calc(var(--u) * 1.7); white-space: nowrap; text-align: center; }
   /* (a rule in his ink between your keys and the rest) */
-  .loadout .lo-rule { height: calc(var(--u) * .25); margin: calc(var(--u) * 1.8) calc(var(--u) * 3) calc(var(--u) * 1.4); background: linear-gradient(90deg, transparent, ${INK2} 12%, ${INK2} 88%, transparent); opacity: .55; border-radius: 99px; }
+  .loadout .lo-rule { height: calc(var(--u) * .25); margin: calc(var(--u) * 1.4) calc(var(--u) * 3) calc(var(--u) * 1.2); background: linear-gradient(90deg, transparent, ${INK2} 12%, ${INK2} 88%, transparent); opacity: .55; border-radius: 99px; }
   /* every spell */
-  .loadout .lo-pool { display: grid; grid-template-columns: repeat(5, 1fr); row-gap: calc(var(--u) * 1.2); margin-top: calc(var(--u) * 1.6); }
+  .loadout .lo-pool { display: grid; grid-template-columns: repeat(5, 1fr); row-gap: calc(var(--u) * .5); margin-top: calc(var(--u) * 1); }
   .loadout .lo-sp { display: flex; flex-direction: column; align-items: center; cursor: pointer; padding: calc(var(--u) * .7) 0; border-radius: calc(var(--u) * 1); }
-  .loadout .lo-sp .lo-med { --s: calc(var(--u) * 7.6); }
+  .loadout .lo-sp .lo-med { --s: calc(var(--u) * 6.8); }
   .loadout .lo-sp .lo-nm { font-size: calc(var(--u) * 1.75); margin-top: calc(var(--u) * .7); }
   .loadout .lo-sp.lo-pt { background: rgba(120,80,30,.12); }
   .loadout .lo-sp.lo-pt .lo-med img { filter: drop-shadow(0 0 calc(var(--u) * .9) var(--c)); }
@@ -116,7 +118,7 @@ const CSS = `
   .loadout .lo-tag.cl { color: #8a5a12; }
   #standings .loadout button.lo-made { all: unset; display: flex; flex-direction: column; align-items: center; cursor: pointer; padding: calc(var(--u) * .7) 0; border-radius: calc(var(--u) * 1); color: ${INK}; font-family: 'Palatino Linotype', 'Book Antiqua', Palatino, Georgia, serif; }
   #standings .loadout button.lo-made:hover { background: rgba(120,80,30,.12); }
-  .loadout .lo-reset { display: grid; place-items: center; width: calc(var(--u) * 7.6); height: calc(var(--u) * 7.6); border-radius: 50%; box-shadow: inset 0 0 0 calc(var(--u) * .22) ${INK2}; opacity: .75; }
+  .loadout .lo-reset { display: grid; place-items: center; width: calc(var(--u) * 6.8); height: calc(var(--u) * 6.8); border-radius: 50%; box-shadow: inset 0 0 0 calc(var(--u) * .22) ${INK2}; opacity: .75; }
   .loadout .lo-reset svg { width: 45%; height: 45%; fill: none; stroke: ${INK}; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
   .loadout .lo-made .lo-nm { font-size: calc(var(--u) * 1.75); margin-top: calc(var(--u) * .7); font-style: italic; }
   .loadout .lo-foot { margin-top: auto; display: flex; justify-content: center; }
@@ -229,7 +231,7 @@ export function createLoadoutPick({ set = () => {}, hear = () => {} } = {}) {
     mount(el) {
       list = kept(); view = el; pointed = null; shown = null; hand();
       el.innerHTML = `<style>${CSS}</style><div class="loadout"><div class="lo-book"><div class="lo-plate"></div>
-        <div class="lo-pg l"><div class="lo-hd">Your keys</div><div class="lo-keys"></div><div class="lo-rule"></div><div class="lo-hd">Pick a key, then a spell</div><div class="lo-pool"></div></div>
+        <div class="lo-pg l"><div class="lo-title lo-deck"><b>Duel loadout</b></div><div class="lo-sub">What you take into every Arena duel</div><div class="lo-hd">Your keys</div><div class="lo-keys"></div><div class="lo-rule"></div><div class="lo-hd">Pick a key, then a spell</div><div class="lo-pool"></div></div>
         <div class="lo-pg r"><div class="lo-title"></div><div class="lo-clip"></div><div class="lo-says"></div><div class="lo-cast"></div><div class="lo-takes"></div></div>
       </div></div>`;
       const box = el.querySelector('.loadout');

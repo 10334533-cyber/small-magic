@@ -199,7 +199,7 @@ export function createStandings({ root, boss, levels, level, back, go = () => {}
   root.appendChild(el);
   const $ = (s) => el.querySelector(s);
   // (the boards are on their own pages, the bosses' on the boss fights page and the duels' on the duels' page; here, you)
-  const TABS = [['you', 'You'], ...(duels && spells ? [['spells', 'Spells']] : []), ['badges', 'Badges']];
+  const TABS = [['you', 'You'], ...(duels && spells ? [['spells', 'Duel loadout']] : []), ['badges', 'Badges']];
   const state = { tab: 'you', when: { wins: 'all', boss: 'day' }, level: levels.some(([l]) => l === level) ? level : levels[0][0], lit: 0, shown: false };
   const data = { player: undefined, mine: null, boards: {}, reading: null, crowns: null, tiers: null, wait: 0.4 };
   const lvls = levels.map(([l]) => l), levelName = (l) => levels.find(([id]) => id === l)?.[1] ?? l;
