@@ -4,8 +4,9 @@
 // your keys along the top, each with what is on it, and under them every spell a duel may hold. Its right page is
 // the page of whichever spell is pointed at (or, with nothing pointed at, the one on the key picked): a few seconds of
 // it in a duel, playing over and over, what it does there, how it is cast, and what it takes and how long it waits.
-// Pick a key, then a spell, and it is on that key (if it was on another, the two change places: the Great Shield
-// onto the right button puts the Ward where the Shield was). What is chosen is kept on this device, signed in or not,
+// A spell is dragged onto a key, and it is on that key (if it was on another, the two change places: the Great
+// Shield onto the right button puts the Ward where the Shield was); a key dragged onto another changes them over.
+// A click only opens a page. What is chosen is kept on this device, signed in or not,
 // and is yours in every duel you play here until it is changed. The arrow keys go through the spells, Enter puts
 // the one pointed at on the key picked, and a key's own key picks it.
 import { SLOTS, POOL, MADE, spellOf, kept, keep } from './duel-loadout.js';
@@ -66,6 +67,10 @@ const NEW = new Set(['gaze', 'shield', 'earth', 'singularity']);
 const CLASSIC_K = new Set(['fire', 'blast', 'frost', 'wall']);
 /** A clip's file, where it is not the spell's own name ('con' is a name Windows keeps for itself, and Patch refuses it). */
 const clipOf = (k) => `duel-spells/${k === 'con' ? 'constellation' : k}.mp4`;
+/** Which keys a spell may go on, where it may not go on every one ({ spell: [slot, ...] }, by SLOTS' `slot`). Every
+ *  spell fits every key today; a spell kept off a key is shown so as it is dragged (greyed, and why). */
+const ONLY = {};
+const fits = (k, i) => !ONLY[k] || ONLY[k].includes(SLOTS[i].slot);
 /** The right button's cap says so in a word. */
 const capOf = (sl) => (sl.mouse === 2 ? 'Right' : sl.key);
 /** His hand (book.js loads it too, in the sandbox). */
@@ -92,6 +97,28 @@ const CSS = `
   .loadout .lo-hd { font-style: italic; font-size: calc(var(--u) * 2); letter-spacing: .2em; text-transform: uppercase; color: ${INK2}; text-align: center; }
   .loadout .lo-deck b { font-size: calc(var(--u) * 3.6); }
   .loadout .lo-sub { margin: calc(var(--u) * .4) 0 calc(var(--u) * 1.4); text-align: center; font-style: italic; font-size: calc(var(--u) * 1.7); color: ${INK2}; }
+  /* dragging: spells and keys are picked up; every key it may go on is ringed and turning, the one under it glows
+     and says what dropping it there does; a key it may not go on is greyed */
+  .loadout .lo-sp, .loadout .lo-slot { cursor: grab; touch-action: none; }
+  .loadout.lo-dragging, .loadout.lo-dragging * { cursor: grabbing !important; }
+  .loadout .lo-ghost { position: fixed; z-index: 20; pointer-events: none; transform: translate(-50%, -50%) scale(1.18) rotate(-6deg); filter: drop-shadow(0 calc(var(--gu, 8px) * 1.2) calc(var(--gu, 8px) * 1.6) rgba(20,10,4,.55)); }
+  .loadout .lo-ghost .lo-med { --s: 9vh; box-shadow: none; }
+  .loadout .lo-from { opacity: .35; }
+  .loadout .lo-ghost.lo-hid { opacity: 0; }
+  .loadout .lo-ghost { transition: opacity .08s; }
+  .loadout .lo-slot .lo-med::before { content: ''; position: absolute; inset: calc(var(--u) * -.9); border-radius: 50%; border: calc(var(--u) * .35) dashed #a0681a; opacity: 0; transition: opacity .15s; }
+  .loadout.lo-dragging .lo-slot.lo-can .lo-med::before { opacity: .85; animation: lo-turn 7s linear infinite; }
+  .loadout.lo-dragging .lo-slot.lo-over .lo-med { transform: scale(1.14); box-shadow: 0 0 0 calc(var(--u) * .35) #f3e5c2, 0 0 0 calc(var(--u) * .7) #a0681a, 0 0 calc(var(--u) * 3) rgba(255,190,80,.9); }
+  .loadout.lo-dragging .lo-slot.lo-over .lo-med::before { opacity: 0; }
+  .loadout.lo-dragging .lo-slot.lo-no { opacity: .35; filter: grayscale(1); }
+  .loadout .lo-slot .lo-med { transition: transform .12s; }
+  .loadout .lo-hint { position: absolute; bottom: calc(var(--u) * -.2); left: 50%; transform: translateX(-50%); white-space: nowrap; padding: calc(var(--u) * .25) calc(var(--u) * .9); border-radius: 99px; background: #35261a; color: #f3e5c2; font-size: calc(var(--u) * 1.35); font-style: italic; opacity: 0; pointer-events: none; }
+  .loadout.lo-dragging .lo-slot.lo-over .lo-nm { opacity: 0; }
+  .loadout.lo-dragging .lo-slot.lo-no.lo-over .lo-hint { background: #8e2f1b; }
+  .loadout.lo-dragging .lo-slot.lo-over .lo-hint { opacity: 1; }
+  .loadout .lo-slot.lo-just .lo-med { animation: lo-pop .35s cubic-bezier(.2,.7,.2,1.4); }
+  @keyframes lo-turn { to { transform: rotate(360deg); } }
+  @keyframes lo-pop { 0% { transform: scale(.8); } 60% { transform: scale(1.15); } 100% { transform: scale(1); } }
   .loadout .lo-hand { font-family: var(--hand); font-size: 130%; }
   /* your keys */
   .loadout .lo-keys { display: flex; justify-content: space-between; margin: calc(var(--u) * 1.2) calc(var(--u) * .6) 0; }
@@ -159,28 +186,35 @@ const CSS = `
 
 /** `set(list)`: told the loadout chosen, each time it changes. `hear(what)`: 'move' or 'choose', for the menu's sounds. */
 export function createLoadoutPick({ set = () => {}, hear = () => {} } = {}) {
-  let list = kept(), at = 0, pointed = null, shown = null, view = null;
+  // (`pointed`: the spell under the pointer, shown on the right page while it is; `pinned`: the one last clicked,
+  // shown when nothing is pointed at; and with neither, the one on the key picked)
+  let list = kept(), at = 0, pointed = null, pinned = null, shown = null, view = null, drag = null, dragged = false;
   const medOf = (s) => `<span class="lo-med" style="--c:${s.c}"><img src="ui/${s.art}.webp" alt="" draggable="false"></span>`;
   const tagOf = (s, i) => (i >= 0 ? `<div class="lo-tag">On ${capOf(SLOTS[i])}</div>` : s.ult ? '<div class="lo-tag ult">Ultimate</div>' : CLASSIC_K.has(s.k) ? '<div class="lo-tag cl">Classic</div>' : `<div class="lo-tag new">${NEW.has(s.k) ? 'New' : ''}</div>`);
-  /** The spell on the key picked: where it was on another, the two change places. */
-  function put(k) {
+  /** Spell `k` put on the key of slot `i`: where it was on another, the two change places. */
+  function equip(k, i) {
+    if (!fits(k, i)) return false;
     const was = list.indexOf(k), next = [...list];
-    if (was >= 0) next[was] = next[at];
-    next[at] = k;
+    if (was >= 0) next[was] = next[i];
+    next[i] = k;
     list = keep(next); set([...list]); hear('choose');
-    at = (at + 1) % SLOTS.length;
     draw();
+    // (the key it went to, and the one the other went to, pop as they take them)
+    for (const j of [i, was]) view.querySelector(`.lo-slot[data-slot="${j}"]`)?.classList.add('lo-just');
+    return true;
   }
+  /** The spell pointed at put on the key picked (the keyboard's Enter), and the next key picked. */
+  function put(k) { if (equip(k, at)) { at = (at + 1) % SLOTS.length; draw(); } }
   function draw() {
     if (!view?.isConnected) return;
-    view.querySelector('.lo-keys').innerHTML = SLOTS.map((sl, i) => { const s = spellOf(list[i]); return `<div class="lo-slot${i === at ? ' lo-at' : ''}" data-slot="${i}"><span class="lo-cap">${capOf(sl)}</span>${medOf(s)}<div class="lo-nm">${s.name}</div></div>`; }).join('');
-    view.querySelector('.lo-pool').innerHTML = POOL.map((s) => `<div class="lo-sp${s.k === pointed ? ' lo-pt' : ''}" data-k="${s.k}">${medOf(s)}<div class="lo-nm">${s.name}</div>${tagOf(s, list.indexOf(s.k))}</div>`).join('')
+    view.querySelector('.lo-keys').innerHTML = SLOTS.map((sl, i) => { const s = spellOf(list[i]); return `<div class="lo-slot${i === at ? ' lo-at' : ''}" data-slot="${i}"><span class="lo-cap">${capOf(sl)}</span>${medOf(s)}<div class="lo-nm">${s.name}</div><div class="lo-hint"></div></div>`; }).join('');
+    view.querySelector('.lo-pool').innerHTML = POOL.map((s) => `<div class="lo-sp${s.k === (pointed ?? pinned) ? ' lo-pt' : ''}" data-k="${s.k}">${medOf(s)}<div class="lo-nm">${s.name}</div>${tagOf(s, list.indexOf(s.k))}</div>`).join('')
       + '<button type="button" class="lo-made" data-made><span class="lo-reset"><svg viewBox="0 0 24 24"><path d="M4.5 12a7.5 7.5 0 1 0 2.2-5.3M4.5 4v4.5H9"/></svg></span><span class="lo-nm">As made</span><div class="lo-tag">Reset</div></button>';
     page();
   }
   /** The right page: the spell pointed at, or the one on the key picked. Its clip is only changed when the spell is. */
   function page() {
-    const k = pointed ?? list[at], s = spellOf(k), p = PAGES[k], R = view.querySelector('.lo-pg.r');
+    const k = pointed ?? pinned ?? list[at], s = spellOf(k), p = PAGES[k], R = view.querySelector('.lo-pg.r');
     R.querySelector('.lo-title').innerHTML = `<b>${s.name}</b>${tagOf(s, list.indexOf(k))}`;
     R.querySelector('.lo-says').textContent = p.says;
     R.querySelector('.lo-cast').innerHTML = p.cast.map((c) => `<div>${c}</div>`).join('');
@@ -205,38 +239,95 @@ export function createLoadoutPick({ set = () => {}, hear = () => {} } = {}) {
     b.innerHTML = `<video src="${clipOf(shown)}" muted loop playsinline autoplay disablepictureinpicture></video>`;
     box.appendChild(b); b.querySelector('video').muted = true; b.querySelector('video').play?.().catch(() => {});
   }
+  // A click opens a page: a spell's in the list, or a key's (and picks that key, for the keyboard). What goes on a
+  // key is dragged there: a spell from the list onto a key, or one key onto another to change them over.
   function click(e) {
+    if (dragged) { dragged = false; e.stopPropagation(); return; }
     if (e.target.closest('.lo-big')) { e.stopPropagation(); big(false); return; }
     if (e.target.closest('.lo-clip')) { e.stopPropagation(); big(true); hear('move'); return; }
     const t = e.target.closest('[data-slot],[data-k],[data-made]'); if (!t) return;
     e.stopPropagation();
-    if (t.dataset.slot !== undefined) { at = Number(t.dataset.slot); pointed = null; hear('move'); draw(); }
-    else if (t.dataset.k) put(t.dataset.k);
-    else if (t.dataset.made !== undefined) { list = keep(MADE); set([...list]); hear('choose'); at = 0; draw(); }
+    if (t.dataset.slot !== undefined) { at = Number(t.dataset.slot); pinned = null; pointed = null; hear('move'); draw(); }
+    else if (t.dataset.k) { pinned = t.dataset.k; hear('move'); draw(); }
+    else if (t.dataset.made !== undefined) { list = keep(MADE); set([...list]); hear('choose'); at = 0; pinned = null; draw(); }
   }
   function over(e) {
+    if (drag?.moving) return;
     const t = e.target.closest('[data-k]'), k = t?.dataset.k ?? null;
-    if (k === pointed || (!k && !e.target.closest('.lo-pg.r'))) { if (!k && pointed && !e.target.closest('.lo-pool')) { pointed = null; draw(); } return; }
+    if (k === pointed) return;
     if (k) { pointed = k; draw(); }
+    else if (pointed && !e.target.closest('.lo-pool')) { pointed = null; draw(); }
+  }
+  /** What dropping the dragged spell on slot `i` would do, in a few words. */
+  function outcome(k, i) {
+    if (!fits(k, i)) return `Not on ${capOf(SLOTS[i])}`;
+    if (list[i] === k) return 'Already here';
+    const was = list.indexOf(k);
+    return was >= 0 ? `${spellOf(list[i]).name} → ${capOf(SLOTS[was])}` : `Replaces ${spellOf(list[i]).name}`;
+  }
+  function down(e) {
+    if (e.button !== 0 || drag) return;
+    const t = e.target.closest('.lo-sp[data-k], .lo-slot[data-slot]'); if (!t) return;
+    const from = t.dataset.slot !== undefined ? Number(t.dataset.slot) : -1, k = from >= 0 ? list[from] : t.dataset.k;
+    drag = { k, from, x0: e.clientX, y0: e.clientY, moving: false, ghost: null, over: -1 };
+    e.preventDefault();
+    addEventListener('pointermove', move); addEventListener('pointerup', up); addEventListener('pointercancel', up);
+  }
+  function move(e) {
+    if (!drag) return;
+    if (!drag.moving) {
+      if (Math.hypot(e.clientX - drag.x0, e.clientY - drag.y0) < 6) return;
+      drag.moving = true; pointed = drag.k; draw();
+      const box = view.querySelector('.loadout'), s = spellOf(drag.k), g = document.createElement('div');
+      g.className = 'lo-ghost'; g.innerHTML = medOf(s); box.appendChild(g); drag.ghost = g;
+      box.classList.add('lo-dragging');
+      view.querySelectorAll('.lo-slot').forEach((el, i) => el.classList.add(fits(drag.k, i) ? 'lo-can' : 'lo-no'));
+      if (drag.from >= 0) view.querySelector(`.lo-slot[data-slot="${drag.from}"]`)?.classList.add('lo-from');
+      else view.querySelector(`.lo-sp[data-k="${drag.k}"]`)?.classList.add('lo-from');
+      hear('move');
+    }
+    drag.ghost.style.left = `${e.clientX}px`; drag.ghost.style.top = `${e.clientY}px`;
+    const under = document.elementFromPoint(e.clientX, e.clientY)?.closest('.lo-slot'), i = under ? Number(under.dataset.slot) : -1;
+    if (i === drag.over) return;
+    // (the key it is over shows what it would hold: the spell dragged, in its place, and what becomes of the one there)
+    view.querySelectorAll('.lo-slot.lo-over').forEach((el) => { el.classList.remove('lo-over'); const im = el.querySelector('.lo-med img'), m = el.querySelector('.lo-med'); if (im.dataset.was) { im.src = im.dataset.was; m.style.setProperty('--c', m.dataset.was); delete im.dataset.was; } });
+    drag.over = i;
+    drag.ghost.classList.toggle('lo-hid', i >= 0 && fits(drag.k, i));
+    if (i >= 0) {
+      under.classList.add('lo-over'); under.querySelector('.lo-hint').textContent = outcome(drag.k, i);
+      if (fits(drag.k, i)) { const im = under.querySelector('.lo-med img'), m = under.querySelector('.lo-med'), s = spellOf(drag.k); im.dataset.was = im.getAttribute('src'); m.dataset.was = m.style.getPropertyValue('--c'); im.src = `ui/${s.art}.webp`; m.style.setProperty('--c', s.c); }
+    }
+  }
+  function up() {
+    removeEventListener('pointermove', move); removeEventListener('pointerup', up); removeEventListener('pointercancel', up);
+    const d = drag; drag = null;
+    if (!d?.moving) return;
+    dragged = true; setTimeout(() => { dragged = false; }, 0);
+    d.ghost?.remove();
+    view.querySelector('.loadout')?.classList.remove('lo-dragging');
+    pointed = null;
+    if (d.over >= 0 && list[d.over] !== d.k && equip(d.k, d.over)) { at = d.over; pinned = null; draw(); return; }
+    draw();
   }
   /** The arrows go through the spells, five to a row, as they are laid out. */
   function step(dx, dy) {
-    const i = POOL.findIndex((s) => s.k === (pointed ?? list[at])), n = POOL.length;
+    const i = POOL.findIndex((s) => s.k === (pointed ?? pinned ?? list[at])), n = POOL.length;
     let j = i < 0 ? 0 : i + dx + dy * 5;
     j = ((j % n) + n) % n;
-    pointed = POOL[j].k; hear('move'); draw();
+    pinned = POOL[j].k; pointed = null; hear('move'); draw();
   }
   return {
     /** Drawn into the profile's view. */
     mount(el) {
-      list = kept(); view = el; pointed = null; shown = null; hand();
+      list = kept(); view = el; pointed = null; pinned = null; shown = null; drag = null; hand();
       el.innerHTML = `<style>${CSS}</style><div class="loadout"><div class="lo-book"><div class="lo-plate"></div>
-        <div class="lo-pg l"><div class="lo-title lo-deck"><b>Duel loadout</b></div><div class="lo-sub">What you take into every Arena duel</div><div class="lo-hd">Your keys</div><div class="lo-keys"></div><div class="lo-rule"></div><div class="lo-hd">Pick a key, then a spell</div><div class="lo-pool"></div></div>
+        <div class="lo-pg l"><div class="lo-title lo-deck"><b>Duel loadout</b></div><div class="lo-sub">What you take into every Arena duel</div><div class="lo-hd">Your keys</div><div class="lo-keys"></div><div class="lo-rule"></div><div class="lo-hd">Drag a spell onto a key</div><div class="lo-pool"></div></div>
         <div class="lo-pg r"><div class="lo-title"></div><div class="lo-clip"></div><div class="lo-says"></div><div class="lo-cast"></div><div class="lo-takes"></div></div>
       </div></div>`;
       const box = el.querySelector('.loadout');
       box.addEventListener('click', click);
       box.addEventListener('mouseover', over);
+      box.addEventListener('pointerdown', down);
       draw();
     },
     /** A key (the profile's own, while this tab is shown): a slot's key picks it; the arrows go through the spells;
@@ -248,14 +339,14 @@ export function createLoadoutPick({ set = () => {}, hear = () => {} } = {}) {
       if (i >= 0) { at = i; pointed = null; hear('move'); draw(); return true; }
       const way = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.code];
       if (way) { step(...way); return true; }
-      if ((e.code === 'Enter' || e.code === 'Space') && pointed) { put(pointed); return true; }
+      if ((e.code === 'Enter' || e.code === 'Space') && (pointed ?? pinned)) { put(pointed ?? pinned); return true; }
       return false;
     },
     get list() { return [...list]; },
     /** The spell whose page is open. */
-    get shown() { return pointed ?? list[at]; },
+    get shown() { return pointed ?? pinned ?? list[at]; },
     /** (for tools: the spell `k` put on the key of slot `i`; or `k`'s page opened) */
-    pick(i, k) { at = i; put(k); },
-    point(k) { pointed = k; draw(); },
+    pick(i, k) { if (equip(k, i)) { at = i; draw(); } },
+    point(k) { pinned = k; draw(); },
   };
 }

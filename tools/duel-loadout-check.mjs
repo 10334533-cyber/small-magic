@@ -37,10 +37,18 @@ try {
   check('the profile has a Spells tab, signed out too', await p.evaluate(() => Boolean(document.querySelector('#standings .loadout .lo-slot'))));
   await p.screenshot({ path: resolve(out, 'book-made.png') });
   const L = '#standings .loadout';
+  // (a spell dragged from the list onto a key, as a hand does: picked up, carried, let go over the key)
+  const dragTo = async (k, i) => {
+    const a = await p.locator(`${L} .lo-sp[data-k="${k}"] .lo-med`).boundingBox(), b = await p.locator(`${L} .lo-slot[data-slot="${i}"] .lo-med`).boundingBox();
+    const [x, y, tx, ty] = [a.x + a.width / 2, a.y + a.height / 2, b.x + b.width / 2, b.y + b.height / 2];
+    await p.mouse.move(x, y); await p.mouse.down();
+    for (let j = 1; j <= 12; j++) { await p.mouse.move(x + (tx - x) * j / 12, y + (ty - y) * j / 12); await sleep(12); }
+    await sleep(60); await p.mouse.up(); await sleep(120);
+  };
   // E, then the Gaze; 1, then the Great Shield; 2, then Earth
-  await p.click(`${L} .lo-slot[data-slot="1"]`); await p.click(`${L} .lo-sp[data-k="gaze"]`);
-  await p.click(`${L} .lo-slot[data-slot="2"]`); await p.click(`${L} .lo-sp[data-k="shield"]`);
-  await p.click(`${L} .lo-slot[data-slot="3"]`); await p.click(`${L} .lo-sp[data-k="earth"]`);
+  await dragTo('gaze', 1);
+  await dragTo('shield', 2);
+  await dragTo('earth', 3);
   await p.hover(`${L} .lo-sp[data-k="blue"]`);
   await sleep(200);
   await p.screenshot({ path: resolve(out, 'book-chosen.png') });
@@ -48,14 +56,14 @@ try {
   check('picked: the Gaze on E, the Shield on 1, Earth on 2', chosen === 'spear,gaze,shield,earth,ward', chosen);
   check('and kept on this device', await p.evaluate(() => localStorage.getItem('small-magic.loadout')) === JSON.stringify(['spear', 'gaze', 'shield', 'earth', 'ward']));
   // a spell already on a key changes places with the one it is put over
-  await p.click(`${L} .lo-slot[data-slot="0"]`); await p.click(`${L} .lo-sp[data-k="gaze"]`);
+  await dragTo('gaze', 0);
   check('a spell put on another key changes places', await p.evaluate(() => window.lab.duel.loadout.join()) === 'gaze,spear,shield,earth,ward', await p.evaluate(() => window.lab.duel.loadout.join()));
-  await p.click(`${L} .lo-slot[data-slot="0"]`); await p.click(`${L} .lo-sp[data-k="spear"]`);
+  await dragTo('spear', 0);
   // the Great Shield onto the right button: the Ward goes where the Shield was
-  await p.click(`${L} .lo-slot[data-slot="4"]`); await p.click(`${L} .lo-sp[data-k="shield"]`);
+  await dragTo('shield', 4);
   check('the Shield on the right button puts the Ward on 1', await p.evaluate(() => window.lab.duel.loadout.join()) === 'spear,gaze,ward,earth,shield', await p.evaluate(() => window.lab.duel.loadout.join()));
   await p.screenshot({ path: resolve(out, 'book-swapped.png') });
-  await p.click(`${L} .lo-slot[data-slot="4"]`); await p.click(`${L} .lo-sp[data-k="ward"]`);
+  await dragTo('ward', 4);
   check('and back', await p.evaluate(() => window.lab.duel.loadout.join()) === 'spear,gaze,shield,earth,ward');
   await p.click('#standings .back-btn'); await sleep(400);
   check('back leaves the profile', await p.evaluate(() => !window.lab.standings.shown));
