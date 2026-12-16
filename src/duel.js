@@ -37,8 +37,8 @@ const clamp = THREE.MathUtils.clamp, lerp = THREE.MathUtils.lerp, ramp = THREE.M
 const R = Math.random, rnd = (a = 1) => (R() - 0.5) * 2 * a;
 
 export const RULES = {
-  // (the Arena's wizards fall sooner than Classic's: 150 against 200)
-  health: ARENA ? 150 : 200, rounds: 2,
+  // (the Arena's wizards have 150; Classic's 100, as the duel had before the Arena)
+  health: ARENA ? 150 : 100, rounds: 2,
   body: { r: 0.42, low: 0.25, high: 1.6 },
   // fire: held `free` seconds for nothing, then `full` more to be as big as it gets; small to big, how fast it flies,
   // how wide it bursts and what it takes at the middle of that (at the edge, `edge` of it; of whoever threw it, `self`)

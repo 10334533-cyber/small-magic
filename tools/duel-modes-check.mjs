@@ -53,7 +53,7 @@ try {
     return got;
   });
   // (the rival put back to sleep, and your own life full, in a fight: what the rival did may have ended the round)
-  await C.p.evaluate(() => { const D = window.lab.duel; D.mind.asleep = true; D.you.hp = D.rules?.life ?? 200; });
+  await C.p.evaluate(() => { const D = window.lab.duel; D.mind.asleep = true; D.you.hp = D.rules?.health ?? 100; });
   await until(C, () => window.lab.duel.game.phase === 'fight' && !window.lab.duel.you.dead, 30000);
   // (and what the rival threw before it slept has landed: it would break the fire held)
   await sleep(4000);
