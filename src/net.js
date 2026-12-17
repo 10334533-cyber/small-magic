@@ -140,7 +140,9 @@ export function createNet({ duel, onChange = () => {}, onKept = () => {}, onEnde
     try {
       const me = await patch?.getPlayer?.(); if (!me?.id) return away;
       const a = await patch.shared.get(`away.${me.id}`);
-      if (a?.until && a.until > Date.now() - 60000) { away = { until: Math.max(away?.until ?? 0, a.until), at: a.at, value: a.value ?? null, change: a.change ?? null }; keepAway(away); }
+      // (Patch's word on an older leaving, from before the one this browser just kept, says nothing of what this one cost)
+      const older = away?.until && a?.until && a.until < away.until - 30000;
+      if (a?.until && a.until > Date.now() - 60000 && !older) { away = { until: Math.max(away?.until ?? 0, a.until), at: a.at, value: a.value ?? null, change: a.change ?? null }; keepAway(away); }
     } catch { /* what this browser keeps is enough */ }
     return away;
   }

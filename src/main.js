@@ -1863,7 +1863,8 @@ if (!capture) {
       const ask = async () => {
         const a = await net?.readAway?.().catch?.(() => null) ?? null;
         if (a?.change != null && a?.value != null) { count(a.value, a.change); return; }
-        if (performance.now() - from < 4500) { setTimeout(ask, 500); return; }
+        // (a guest has no rating to lose: the loss is said at once)
+        if (signedIn !== false && performance.now() - from < 4500) { setTimeout(ask, 500); return; }
         loss.classList.add('on'); shownAt = performance.now(); setTimeout(finish, 1600);
       };
       setTimeout(ask, 600);
