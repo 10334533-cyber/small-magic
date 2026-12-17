@@ -301,17 +301,25 @@ export class Structure {
   recall(list: Iterable<number>): number {
     if (!this.kept) return 0;
     const buffer = (this.world.solver as unknown as { jointBuffer: GPUBuffer }).jointBuffer;
-    let n = 0;
+    const slots: number[] = [];
     for (const i of list) {
       const j = this.joints[i];
       // (a joint made this frame has no place in the buffer yet: it has carried nothing, and there is nothing to give back)
       if (!j || j.slot < 0) continue;
       const o = j.slot * JOINT_FLOATS;
       if (o + JOINT_FLOATS > this.kept.length) continue;
-      this.world.device.queue.writeBuffer(buffer, o * 4, this.kept, o, JOINT_FLOATS);
-      n++;
+      slots.push(j.slot);
     }
-    return n;
+    // Restore only requested slots. A gap can hold a live weld with newer impulses.
+    slots.sort((a,b) => a-b);
+    for (let k = 0; k < slots.length;) {
+      let end = k + 1;
+      while (end < slots.length && slots[end] === slots[end-1] + 1) end++;
+      const o = slots[k] * JOINT_FLOATS;
+      this.world.device.queue.writeBuffer(buffer, o * 4, this.kept, o, (end-k) * JOINT_FLOATS);
+      k = end;
+    }
+    return slots.length;
   }
   private kept: Float32Array | null = null;
   private first: Float32Array | null = null;

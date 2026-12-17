@@ -29,6 +29,7 @@ import { createBlast } from './blast.js';
 import { createHole } from './hole.js';
 import { createGather } from './gather.js';
 import { createRed } from './red.js';
+import { createRift } from './rift.js';
 import { createPurple } from './purple.js';
 import { RED_SANDBOX } from './spells.js';
 import { createLodestar } from './lodestar.js';
@@ -159,7 +160,7 @@ renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFShadowMap;
 // (the shadows made only every so many frames, where a machine is given less: asked for by hand, below, before each such frame)
 renderer.shadowMap.autoUpdate = grade.shadowEvery <= 1;
-let shadowIn = 0;
+let shadowIn = 0, riftPressure = 0, easingShadows = false;
 document.getElementById('view').appendChild(renderer.domElement);
 // Listened for from the start, not once loaded: the page may go fullscreen while the world is still being made.
 const fitting = [];
@@ -175,6 +176,7 @@ addEventListener('resize', fitView);
 const scene = new THREE.Scene();
 lap('start');
 const air = createAir();
+air.rift = RED_SANDBOX;
 const world = await createWorld({ air, renderer, scene, say, turn, grade, farMagic: RED_SANDBOX });
 const camera = new THREE.PerspectiveCamera(world.fov, innerWidth / innerHeight, 0.12, world.far);
 fitting.push(() => { camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); });
@@ -185,6 +187,7 @@ lap('world');
 say('Taking up the staff');
 await turn();
 const walker = new Walker(world);
+if (RED_SANDBOX && q.get('hand')==='rift') walker.place(-16,55,Math.PI-.59);
 const staff = q.has('nostaff') ? null : createStaff({ air, atlas: world.atlas });
 if (staff) { staff.resize(innerWidth / innerHeight); fitting.push(() => staff.resize(innerWidth / innerHeight)); }
 // Wizards: the figure every player is seen as. One is your own, seen only when the view is from behind him (V);
@@ -337,6 +340,7 @@ const twister = createTwister({ air, world, fx, fire, ruin, scene });
 // (Gather is the sandbox's: what it does to the ground and the buildings is not something two could share in a duel)
 const gather = !duelling ? createGather({ air, world, fx, ruin, scene, fire, quality: q.has('gq') ? Number(q.get('gq')) : null, heard: (what, o) => sound?.cue(what, o) }) : null;
 const red = RED_SANDBOX ? createRed({ scene, camera, world, fx, ruin, drill, other, heard: (what,o)=>sound?.cue(what,o) }) : null;
+const rift = RED_SANDBOX ? createRift({air,world,scene,camera,walker,me,ruin,fx,drill,heard:(k,o)=>sound?.cue(k,o)}) : null;
 const purple = RED_SANDBOX ? createPurple({ scene, camera, world, air, fx, ruin, drill, heard: (what,o)=>sound?.cue(what,o) }) : null;
 const lodestar = !duelling ? createLodestar({ air, world, fx, ruin, scene, heard: (what, o) => sound?.cue(what, o) }) : null;
 // (and its music: fetched when the spell is first taken up, not before)
@@ -382,7 +386,7 @@ const domain = cleave ? createDomain({ air, world, fx, ruin, scene, camera, clea
 const chant = domain && !testing && !q.has('nosound') && !q.has('nomusic') ? createChant({ ctx: () => sound?.ctx }) : null;
 // Which spells the staff carries, and on which keys (the bar), is the player's to choose, and is kept from one visit
 // to the next, by the names the spells go by in the code.
-const keptBar = !capture && !testing && !q.has('versus') && !q.has('hands');
+const keptBar = !(RED_SANDBOX && q.get('hand')==='rift') && !capture && !testing && !q.has('versus') && !q.has('hands');
 // (the boss's sandbox keeps a bar of its own, and begins with what is of most use against him)
 const BAR_KEPT = q.get('boss') === 'night' ? 'small-magic.bar.night.6' : q.has('boss') ? 'small-magic.bar.boss.5' : 'small-magic.bar';
 let carried = null;
@@ -415,7 +419,7 @@ const ward = q.has('versus') && staff && !duelling ? createWard({ scene, camera,
 const constellation = staff && !duelling ? createConstellation({ scene, camera, world, ruin, fx, heard: (what, o) => sound?.cue(what, o) }) : null;
 // (the fight with the boss: Vermilion, pmar's small red shot: vermilion.js)
 const vermilion = staff && !duelling ? createVermilion({ air, world, fx, ruin, scene, heard: (what, o) => sound?.cue(what, o) }) : null;
-const spells = staff && !duelling ? createSpells({ world, air, fx, fire, staff, beam, ruin, blast, hole, twister, time, cleave, giant, gather, lodestar, red, purple, zenith, nadir, doom, domain, gaze, smite, ward, constellation: constellation, earth, vermilion, camera, walker, dom: renderer.domElement, carried, only: q.has('versus') || (q.has('hands') && !q.has('boss')), onBar, own: () => !book?.shown, onSelect: (i) => { spellsBar.select(i); book?.show(i); if (SPELLS[i]?.key === 'gather') hymn?.ready(); if (SPELLS[i]?.key === 'domain') chant?.ready(); if (SPELLS[i]?.key === 'zenith') anthem?.ready(); if (SPELLS[i]?.key === 'nadir') descent?.ready(); if (SPELLS[i]?.key === 'doom') dirge?.ready(); if (SPELLS[i]?.key === 'gaze') gazeBeats?.ready(); } }) : null;
+const spells = staff && !duelling ? createSpells({ world, air, fx, fire, staff, beam, ruin, blast, hole, twister, time, cleave, giant, gather, lodestar, red, purple, rift, zenith, nadir, doom, domain, gaze, smite, ward, constellation: constellation, earth, vermilion, camera, walker, dom: renderer.domElement, carried, only: q.has('versus') || (q.has('hands') && !q.has('boss')), onBar, own: () => !book?.shown, onSelect: (i) => { spellsBar.select(i); book?.show(i); if (SPELLS[i]?.key === 'gather') hymn?.ready(); if (SPELLS[i]?.key === 'domain') chant?.ready(); if (SPELLS[i]?.key === 'zenith') anthem?.ready(); if (SPELLS[i]?.key === 'nadir') descent?.ready(); if (SPELLS[i]?.key === 'doom') dirge?.ready(); if (SPELLS[i]?.key === 'gaze') gazeBeats?.ready(); } }) : null;
 // The sandbox's Constellation and Vermilion are aimed: neither goes after the wizard who rehearses. Each that passes
 // through him is a blow to him (wizard.js, rehearse).
 if (drill && (constellation || vermilion)) {
@@ -767,6 +771,7 @@ function resetMeadow(asked = false) {
   // (the ground first, filled where it was dug: then what stands on it is put back)
   world.unbare(0);
   world.woods?.reset();
+  rift?.restore();
   world.hills?.reset();
   world.unboil?.();
   ruin?.reset();
@@ -989,7 +994,7 @@ function tick(dt) {
   // (in the arena nothing a spell does slows the world: the other player's page would not be slowed with it)
   const pace = versus ? clock.pace * time.pace * (book?.pace ?? 1) : clock.pace * blast.pace * hole.pace * time.pace * (cleave?.pace ?? 1) * (giant?.pace ?? 1) * (gather?.pace ?? 1) * (lodestar?.pace ?? 1) * (zenith?.pace ?? 1) * (nadir?.pace ?? 1) * (doom?.pace ?? 1) * (gaze?.pace ?? 1) * (smite?.pace ?? 1) * (book?.pace ?? 1) * (titanSlam?.pace ?? 1) * (nightFight?.pace ?? 1), back = time.back;
   // (a singularity opens the eye wider)
-  const fovNow = world.fov + hole.fov + (gaze?.fov ?? 0) + (smite?.fov ?? 0) + (gather?.fov ?? 0) + (red?.fov ?? 0) + (purple?.fov ?? 0) + (lodestar?.fov ?? 0) + (zenith?.fov ?? 0) + (nadir?.fov ?? 0) + (titanShock?.fov ?? 0) + (titanFight?.zoom ?? 0) + (nightFight?.zoom ?? 0) + (doom?.fov ?? 0) + (domain?.fov ?? 0) + (duel?.fov ?? 0) + (cleave?.fov ?? 0) + (giant?.fov ?? 0) + (constellation?.fov ?? 0) + (duel ? 0 : 9 * Math.sin(Math.PI * Math.min(1, hop.t / RULES.dash.takes)));
+  const fovNow = world.fov + (rift?.fov??0) + hole.fov + (gaze?.fov ?? 0) + (smite?.fov ?? 0) + (gather?.fov ?? 0) + (red?.fov ?? 0) + (purple?.fov ?? 0) + (lodestar?.fov ?? 0) + (zenith?.fov ?? 0) + (nadir?.fov ?? 0) + (titanShock?.fov ?? 0) + (titanFight?.zoom ?? 0) + (nightFight?.zoom ?? 0) + (doom?.fov ?? 0) + (domain?.fov ?? 0) + (duel?.fov ?? 0) + (cleave?.fov ?? 0) + (giant?.fov ?? 0) + (constellation?.fov ?? 0) + (duel ? 0 : 9 * Math.sin(Math.PI * Math.min(1, hop.t / RULES.dash.takes)));
   if (Math.abs(camera.fov - fovNow) > 0.01) { camera.fov = fovNow; camera.updateProjectionMatrix(); }
   air.uniforms.uNow.value += dt * pace - dt * back;
   input.airborne = !walker.grounded && Boolean(spells) && !duel && !versus;
@@ -1103,11 +1108,11 @@ function tick(dt) {
     if (!busy && stared.view !== null) { third = stared.view; stared.view = null; } }
   // (and the Gaze's mark stops him as the Cleave's brush does: in the air, he hangs)
   const own = (cleave?.pace ?? 1) * (book?.pace ?? 1) * (gaze?.stopping ? 0.08 : 1) * (nightFight?.pace ?? 1);
-  if (spells && !duel && !versus) dropOn(dt * own, inp);
+  if (spells && !duel && !versus && !rift?.locked) dropOn(dt * own, inp);
   // (under the other wizard's Gaze you are borne down, and go slower)
   if (versus?.slowYou < 1) { inp.move.x *= versus.slowYou; inp.move.y *= versus.slowYou; }
-  walker.update(dt * own, inp);
-  if (spells && !duel) gustOn(dt * own, inp);
+  if (rift?.locked) { rift.steer(inp.look.x,inp.look.y,dt*own); walker.vel.set(0,0,0); walker.speed=0; } else walker.update(dt * own, inp);
+  if (spells && !duel && !rift?.locked) gustOn(dt * own, inp);
   // (the title's eye: behind your own wizard and to his left, a little above his shoulder, swaying slowly. It looks
   // along the way he faces and a little to the left of it, so that he stands large in the right of the view with
   // his rival beyond him, and the menu has the left.)
@@ -1160,6 +1165,7 @@ function tick(dt) {
   if (nadir?.cuts) { const away = nadir.staged; if (away !== cine) { cine = away; const e = document.getElementById('spells'); if (e) e.style.visibility = away ? 'hidden' : ''; } }
   if (wide > 0) { camera.updateMatrixWorld(true); wideQ.setFromRotationMatrix(wideM.lookAt(farView.eye, farView.target, camera.up)); camera.position.lerp(farView.eye, wide); camera.quaternion.slerp(wideQ, wide); }
   // (and shakes the eye)
+  if (!free) rift?.frame(feel.shake);
   if (blast.shake + hole.shake + twister.shake + (gather?.shake ?? 0) + (red?.shake ?? 0) + (purple?.shake ?? 0) + (lodestar?.shake ?? 0) + (zenith?.shake ?? 0) + (nadir?.shake ?? 0) + (titanShock?.shake ?? 0) + (nightFight?.shake ?? 0) + (vermilion?.shake ?? 0) * 0.5 + (doom?.shake ?? 0) + (domain?.shake ?? 0) + (gaze?.shake ?? 0) + (smite?.shake ?? 0) + (duel?.shake ?? versus?.shake ?? 0) + (cleave?.shake ?? 0) + (giant?.shake ?? 0) + (titanFight?.shake ?? 0) > 0.002) { const s = blast.shake + hole.shake + (gather?.shake ?? 0) + (red?.shake ?? 0) + (purple?.shake ?? 0) + (lodestar?.shake ?? 0) + (zenith?.shake ?? 0) + (nadir?.shake ?? 0) + (titanShock?.shake ?? 0) + (nightFight?.shake ?? 0) + (vermilion?.shake ?? 0) * 0.5 + (doom?.shake ?? 0) + (domain?.shake ?? 0) + (gaze?.shake ?? 0) + (smite?.shake ?? 0) + twister.shake * 0.5 + (duel?.shake ?? versus?.shake ?? 0) + (cleave?.shake ?? 0) * 0.8 + (giant?.shake ?? 0) * 0.6 + (titanFight?.shake ?? 0) * 0.9; shaking += dt; camera.rotateX(Math.sin(shaking * 61) * Math.sin(shaking * 37 + 1) * 0.03 * s * feel.shake); camera.rotateY(Math.sin(shaking * 53 + 2) * Math.sin(shaking * 29) * 0.03 * s * feel.shake); camera.rotateZ(Math.sin(shaking * 47 + 4) * 0.018 * s * feel.shake); }
   // (and the Cleave's blows)
   if (cleave && (cleave.jolt.x || cleave.jolt.y || cleave.jolt.z)) { camera.rotateX(cleave.jolt.x * feel.shake); camera.rotateY(cleave.jolt.y * feel.shake); camera.rotateZ(cleave.jolt.z * feel.shake); }
@@ -1170,13 +1176,13 @@ function tick(dt) {
   staff?.update(dt, walker, camera, world.sunAt?.(camera.position) ?? 1);
   if (me && !duel) {
     // (Hands: the sun is seen from as far off as ever, but with no figure under it: it is their own hand that holds it)
-    me.body.visible = (third || (wide > 0.03 && !(hands && zenith && farView === zenith.view))) && !doom?.bodyGone;
+    me.body.visible = (rift?.locked || third || (wide > 0.03 && !(hands && zenith && farView === zenith.view))) && !doom?.bodyGone;
     if (me.body.visible) {
       // (a spell that is poured is neither gathered nor thrown: his arms are not raised for it)
       const pours = Boolean(SPELLS[spells?.selected ?? 0]?.pour);
       // (Doom carries their figure off, and tips it as it goes)
       const at = doom?.body ?? walker.feet;
-      me.drive({ x: at.x, y: at.y, z: at.z, dead: youDown, yaw: youDown ? fell.yaw : gaze?.phase === 'open' ? Math.atan2(gaze.centre.x - walker.feet.x, gaze.centre.z - walker.feet.z) : walker.yaw, vx: walker.vel.x, vz: walker.vel.z, grounded: doom?.body ? false : walker.grounded, lean: nadir?.aiming ? nadir.lean : smite && Math.abs(smite.tilt) > 0.002 ? [(doom?.lean?.[0] ?? 0) + smite.tilt, doom?.lean?.[1] ?? 0] : doom ? doom.lean : undefined, reach: gaze?.phase === 'open', push: 0, hurl: smite?.hurl ?? null, focus: gaze?.phase === 'open' ? gazeFocus.copy(gaze.centre).setY(gaze.centre.y + 1.2) : gaze?.marking ? gazeFocus.copy(gaze.markAt).setY(gaze.markAt.y + 1.2) : null, circle: pours ? 0 : spellNow.circle, kick: pours || nadir?.phase === 'form' ? 0 : spellNow.kick, pour: Boolean(spells?.cast.pour) || Boolean(doom?.holds), colour: spellNow.colour, power: spellNow.power, crouch: nadir?.crouch ?? 0, charge: nadir?.glow ?? 0 });
+      me.drive({ x: at.x, y: at.y, z: at.z, dead: youDown, yaw: youDown ? fell.yaw : gaze?.phase === 'open' ? Math.atan2(gaze.centre.x - walker.feet.x, gaze.centre.z - walker.feet.z) : walker.yaw, vx: walker.vel.x, vz: walker.vel.z, grounded: doom?.body ? false : walker.grounded, lean: nadir?.aiming ? nadir.lean : smite && Math.abs(smite.tilt) > 0.002 ? [(doom?.lean?.[0] ?? 0) + smite.tilt, doom?.lean?.[1] ?? 0] : doom ? doom.lean : undefined, reach: gaze?.phase === 'open', push: 0, hurl: smite?.hurl ?? null, focus: gaze?.phase === 'open' ? gazeFocus.copy(gaze.centre).setY(gaze.centre.y + 1.2) : gaze?.marking ? gazeFocus.copy(gaze.markAt).setY(gaze.markAt.y + 1.2) : null, circle: pours ? 0 : spellNow.circle, kick: pours || nadir?.phase === 'form' ? 0 : spellNow.kick, pour: Boolean(spells?.cast.pour) || Boolean(doom?.holds), colour: spellNow.colour, power: spellNow.power, crouch: rift?.brace || (nadir?.crouch ?? 0), charge: nadir?.glow ?? 0 });
       me.update(dt * (time.phase !== 'idle' ? own : pace), camera);
       // (the Gaze is told where he stands: its far eye stands behind him)
       if (gaze?.busy) gaze.who(walker.feet);
@@ -1264,7 +1270,7 @@ function tick(dt) {
   bind?.pose();
   time.before(dt);
   if (lateCues.length && time.phase === 'idle') for (const [what, o] of lateCues.splice(0)) sound?.cue(what, o);
-  ruin?.update(dt * pace);
+  ruin?.update(dt * pace * (rift?.pace ?? 1));
   // (what the Cleave cut off the land: hung by the clock on the wall, slid by the world's)
   world.slide?.(dt * pace, dt, fx, ruin?.heave);
   if (spells) spells.update(dt * pace, dt); else { blast.update(dt * pace, dt, camera.position); hole.update(dt * pace, dt, camera.position); twister.update(dt * pace, dt, camera.position); }
@@ -1346,6 +1352,7 @@ function tick(dt) {
   if (nightFight?.ink) post.inkPair([0.02, 0, 0.004], [1.75, 0.07, 0.045]);
   // (against the boss, he is the dark shape of Vermilion's picture)
   if (redInk && titan) { camera.getWorldDirection(inkFwd); post.inkBand(camera, inkFwd.dot(inkTo.copy(titan.chest).sub(camera.position)), 0.55 * titan.tall); } else post.inkBand(camera);
+  rift?.draw(post,feel.soft);
   post.purpleLens(camera, purple, feel.soft);
   if (zInk !== 0 && blast.ink === 0 && !doom?.ink && !domain?.ink) post.shock(camera, zAt, 0, 0);
   else if (purple?.shockP || purple?.ink) post.shock(camera,purple.centre,purple.shockR,purple.shockP);
@@ -1379,8 +1386,20 @@ function tick(dt) {
   // (in stopped time the eye has all the time it wants to get used to a glare: the blaze over the whole view and the closing of the eye for fire ease off)
   post.heat = Math.min(1, fire.glare * 0.85 + (spells?.glare ?? 0) * 0.6) * (1 - 0.6 * time.on);
   hands?.late();
-  if (grade.shadowEvery > 1 && --shadowIn <= 0) { shadowIn = grade.shadowEvery; renderer.shadowMap.needsUpdate = true; }
-  post.render(scene, camera, free || hands || (third && me) || (giant?.view.k ?? 0) > 0.03 || (zenith?.view.k ?? 0) > 0.03 || (nadir?.view.k ?? 0) > 0.03 || (doom?.view.k ?? 0) > 0.03 || (gazeK?.view.k ?? 0) > 0.03 ? null : staff, SUN);
+  // Keep full shadow detail. Only relax refresh cadence under sustained load
+  // in Auto or a lighter preset. Restore immediately on reset or end of cast.
+  const adapt = rift && rift.phase !== 'idle' && !capture && !testing && (grade.auto || grade.shadowEvery > 1);
+  riftPressure = adapt ? Math.min(12, Math.max(0, riftPressure + (dt > 0.021 ? 2 : -1))) : 0;
+  const ease = riftPressure >= (easingShadows ? 2 : 9);
+  if (ease !== easingShadows) {
+    easingShadows = ease;
+    shadowIn = 0;
+    renderer.shadowMap.needsUpdate = true;
+  }
+  const cadence = grade.shadowEvery + (ease ? 1 : 0);
+  if (renderer.shadowMap.autoUpdate !== (cadence <= 1)) renderer.shadowMap.autoUpdate = cadence <= 1;
+  if (cadence > 1 && --shadowIn <= 0) { shadowIn = cadence; renderer.shadowMap.needsUpdate = true; }
+  post.render(scene, camera, free || hands || rift?.locked || (third && me) || (giant?.view.k ?? 0) > 0.03 || (zenith?.view.k ?? 0) > 0.03 || (nadir?.view.k ?? 0) > 0.03 || (doom?.view.k ?? 0) > 0.03 || (gazeK?.view.k ?? 0) > 0.03 ? null : staff, SUN);
   // (Doom: what is said stands over whoever says it, kept inside the view; and its dark)
   if (doom) {
     const b = doom.black, ir = doom.iris;
@@ -1406,7 +1425,7 @@ const head = new THREE.Vector3();
 const lab = window.lab = {
   bossTheme,
   titan, titanBody, titanSkin, titanMoves, audition, bossHud, titanFight, nightFight, titanDev, hop, get fought() { return fought; }, set fought(v) { fought = v; }, get wonIn() { return wonIn; }, get dropping() { return dropping; }, cleave,
-  grade, regrade, probes, aimLab, red, purple, get bare() { return bare; }, giant, gather, lodestar, zenith, nadir, doom, gaze, smite, gazeBeats, descent, dirge, chant, hymn, anthem, book, THREE, camera, input, post, renderer, scene, timings, world, walker, clock, air, fx, fire, flames, spells, ruin, blast, hole, twister, time, wizard: other, me, drill, bind, duel, versus, versusNet, night, ward, constellation, earth, vermilion, net, set third(v) { third = Boolean(v); }, set heat(v) { heatAt = v; if (v != null) heat = v; }, get heat() { return heat; }, get third() { return third; }, way: world.way, heightAt: world.ground, ground: world.ground, counts: world.counts,
+  grade, regrade, probes, aimLab, red, purple, rift, get bare() { return bare; }, giant, gather, lodestar, zenith, nadir, doom, gaze, smite, gazeBeats, descent, dirge, chant, hymn, anthem, book, THREE, camera, input, post, renderer, scene, timings, world, walker, clock, air, fx, fire, flames, spells, ruin, blast, hole, twister, time, wizard: other, me, drill, bind, duel, versus, versusNet, night, ward, constellation, earth, vermilion, net, set third(v) { third = Boolean(v); }, set heat(v) { heatAt = v; if (v != null) heat = v; }, get heat() { return heat; }, get third() { return third; }, way: world.way, heightAt: world.ground, ground: world.ground, counts: world.counts,
   player: walker,
   follow: { get yaw() { return walker.yaw; }, set yaw(v) { walker.yaw = v; }, get pitch() { return walker.pitch; }, set pitch(v) { walker.pitch = v; }, want: 0, distance: 0, pivot: new THREE.Vector3() },
   doll: { man: { bones: { Head: { getWorldPosition: (v) => v.copy(walker.feet).setY(walker.feet.y + 1.66) } } } },
@@ -1455,7 +1474,7 @@ function warmMagic() {
   earth?.warm?.(ahead.clone().setY(world.ground(ahead.x, ahead.z)));
   time.warm();
   gather?.warm(ahead.clone());
-  red?.warm(ahead); purple?.warm(ahead);
+  red?.warm(ahead); purple?.warm(ahead); rift?.warm(true);
   lodestar?.warm(ahead.clone());
   nadir?.warm(ahead.clone());
   cleave?.warm();
@@ -1480,7 +1499,7 @@ for (let i = 0; i < (capture ? 3 : 6); i++) {
   if (!capture) { await gpuDone(); say('Letting the light in'); await turn(); }
   timings.warm.push(Math.round(performance.now() - t));
 }
-world.warm?.(false);
+world.warm?.(false); rift?.warm(false);
 if (capture || testing) book?.warm(false);
 nadir?.unwarm();
 lap('first frames');

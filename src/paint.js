@@ -230,7 +230,7 @@ export function createDabs(material, depth) {
  *  planes to a metre. moss: 0 to 1. */
 export function createSolids(material, depth) {
   const parts = [], T = new THREE.Color();
-  let k = 0, tree = 0, part = 0;
+  let k = 0, tree = 0, part = 0, vertices = 0;
   return {
     set tree(v) { tree = v; },
     set part(v) { part = v; },
@@ -248,6 +248,7 @@ export function createSolids(material, depth) {
       const m = g.attributes.position.count, pa = new Float32Array(m).fill(part), p = g.attributes.position;
       if (partOf) for (let i = 0; i < m; i += 3) pa[i] = pa[i + 1] = pa[i + 2] = partOf((p.getX(i) + p.getX(i + 1) + p.getX(i + 2)) / 3, (p.getY(i) + p.getY(i + 1) + p.getY(i + 2)) / 3, (p.getZ(i) + p.getZ(i + 1) + p.getZ(i + 2)) / 3);
       g.setAttribute('part', new THREE.BufferAttribute(pa, 1));
+      vertices += m;
       parts.push(g);
       return g;
     },
@@ -258,6 +259,7 @@ export function createSolids(material, depth) {
       mesh.frustumCulled = false;
       return mesh;
     },
+    get vertexCount() { return vertices; },
     get count() { return parts.length; },
   };
 }

@@ -1,3 +1,4 @@
+import {along,landscape,offsetAt,trench} from './fracture-math.js';
 import { purpleSky } from '../purple-sky.js';
 import { outerSoil } from './outer-soil.js';
 import { distantWoods } from './distant-woods.js';
@@ -27,44 +28,12 @@ const STREAM = [[-140, 22], [-70, 12], [-34, 7], [-14, 2.5], [0, 4.5], [10, 3.5]
 const WAY = [[0, 36], [-1, 26], [-3, 16], [-1.5, 8], [0, 4.5], [1.5, -2], [0.5, -12], [3, -22], [5, -30]];
 const STEPS = [[-0.9, 6.3], [-0.4, 5.2], [0.1, 4.2], [0.5, 3.2], [0.9, 2.3]];
 
-function along(line) {
-  const seg = line.slice(1).map(([x1, z1], i) => { const [x0, z0] = line[i], dx = x1 - x0, dz = z1 - z0; return { x0, z0, dx, dz, l2: dx * dx + dz * dz }; });
-  // (asked a few hundred thousand times as the ground is made: squares compared, and one root taken at the end)
-  return (x, z) => {
-    let best = 1e18;
-    for (let i = 0; i < seg.length; i++) {
-      const s = seg[i];
-      let t = ((x - s.x0) * s.dx + (z - s.z0) * s.dz) / s.l2;
-      t = t < 0 ? 0 : t > 1 ? 1 : t;
-      const ex = x - s.x0 - s.dx * t, ez = z - s.z0 - s.dz * t, d2 = ex * ex + ez * ez;
-      if (d2 < best) best = d2;
-    }
-    return Math.sqrt(best);
-  };
-}
 const streamLine = new THREE.CatmullRomCurve3(STREAM.map(([x, z]) => V(x, 0, z))).getPoints(90).map((p) => [p.x, p.z]);
 const wayLine = new THREE.CatmullRomCurve3(WAY.map(([x, z]) => V(x, 0, z))).getPoints(60).map((p) => [p.x, p.z]);
-const nearStream = along(streamLine), nearWay = along(wayLine);
+const nearWay = along(wayLine);
 /** How far inside the water's edge (x, z) is: above 0 in the stream or the pond. */
-// (a fight's place has no water in it: ARENA, structures.js)
-const wet = (x, z) => ARENA ? -30 : Math.max(1.7 - nearStream(x, z), POND[2] - Math.hypot(x - POND[0], z - POND[1]) + 1.2 * noise(x * 0.3, z * 0.3));
-
-function raw(x, z) {
-  const w = wet(x, z), r = Math.hypot(x - HOME[0], z - HOME[1]);
-  // (a fight's place: a highland that rolls gently, long swells and nothing steep, and rises into the hills far off)
-  if (ARENA) return 2.4 + 1.7 * noise(x * 0.011 + 2, z * 0.011) + 0.6 * noise(x * 0.03 + 7, z * 0.03) + 0.16 * noise(x * 0.09, z * 0.09 + 4) + sstep(94, 250, r) * (14 + 20 * noise(x * 0.0042 + 11, z * 0.0042) + 7 * noise(x * 0.012, z * 0.012 + 3));
-  // (the land lies low and level by the water, and rolls away from it)
-  const roll_ = sstep(-1, -14, w);
-  let h = 0.42 + (1.5 * noise(x * 0.014 + 2, z * 0.014) + 0.55 * noise(x * 0.045 + 7, z * 0.045) + 2.1) * roll_;
-  h += 3.2 * sstep(26, 5, Math.hypot(x - CIRCLE[0], z - CIRCLE[1]));
-  h += HILL[3] * sstep(HILL[2], 4, Math.hypot(x - HILL[0], z - HILL[1]) + 2.5 * noise(x * 0.06 + 3, z * 0.06 + 9));
-  h += sstep(94, 250, r) * (14 + 20 * noise(x * 0.0042 + 11, z * 0.0042) + 7 * noise(x * 0.012, z * 0.012 + 3));
-  const bed = sstep(-1.5, 1.0, w) * sstep(150, 95, r);
-  h = h * (1 - bed) - 0.8 * bed;
-  for (const [sx, sz] of STEPS) { const d = Math.hypot(x - sx, z - sz); if (d < 0.7) h = Math.max(h, WATER + 0.1 - 0.9 * sstep(0.42, 0.7, d)); }
-  return h;
-}
-
+const landscapeData={streamLine,ARENA,POND,HOME,CIRCLE,HILL,STEPS,WATER};
+const {raw,wet,level}=landscape(landscapeData);
 // The ground can be dug. How far each place has been moved from how it was made (m): below 0 dug out, above 0 heaped
 // up. One number for each cell of the picture of its height, read between cells as the picture is.
 const DN = 512, DCELL = MAP.size / DN, dugMap = new Float32Array(DN * DN), bareMap = new Float32Array(DN * DN);
@@ -73,10 +42,7 @@ const SUNK = 0.95;
 let dugAny = false;
 export function dugAt(x, z) {
   if (!dugAny) return 0;
-  const u = (x - MAP.x0) / DCELL - 0.5, v = (z - MAP.z0) / DCELL - 0.5, i = Math.floor(u), j = Math.floor(v);
-  if (i < 0 || j < 0 || i >= DN - 1 || j >= DN - 1) return 0;
-  const fu = u - i, fv = v - j, k = j * DN + i;
-  return (dugMap[k] * (1 - fu) + dugMap[k + 1] * fu) * (1 - fv) + (dugMap[k + DN] * (1 - fu) + dugMap[k + DN + 1] * fu) * fv;
+  return offsetAt(x,z,MAP,DN,DCELL,dugMap);
 }
 
 // Where something is built the ground is made level for it, easing back into the meadow round about (structures.js).
@@ -88,8 +54,7 @@ export function ground(x, z) {
     for (const p of PADS) { p.y = raw(p.x, p.z); (groups[p.group ?? p.name] ??= []).push(p); }
     for (const list of Object.values(groups)) { const y = list.reduce((a, p) => a + p.y, 0) / list.length; for (const p of list) p.y = y; }
   }
-  let h = raw(x, z);
-  for (const p of PADS) { const d = Math.hypot(Math.max(Math.abs(x - p.x) - p.hx, 0), Math.max(Math.abs(z - p.z) - p.hz, 0)); if (d < p.fall) h += (p.y - h) * (1 - sstep(0, p.fall, d)); }
+  const h = level(x,z,PADS);
   return dugAny ? h + dugAt(x, z) : h;
 }
 const laneLines = LANES.map((l) => along(new THREE.CatmullRomCurve3(l.map(([x, z]) => V(x, 0, z))).getPoints(24).map((p) => [p.x, p.z])));
@@ -103,6 +68,27 @@ export async function createWorld({ air, scene, say, turn, farMagic=false, grade
   const U = air.uniforms, group = new THREE.Group(), R = rng(4242), any = (list) => list[Math.floor(R() * list.length)];
   const paint = createPaint(air), dabs = createDabs(paint.leaf, paint.leafDepth), solids = createSolids(paint.solid, paint.solidDepth);
   const colliders = [], crowns = [], tmp = new THREE.Color(), nrm = V(0, 1, 0);
+  // These props share one draw call with the forest. Move each stone as a
+  // unit, including its shadow, without re-uploading the trees or bending the rock.
+  const rockBeds = [];
+  function addRock(x, z, geometry, tint, options) {
+    const first = solids.vertexCount;
+    const part = solids.add(geometry, tint, options);
+    if (air.rift) rockBeds.push({x,z,first,original:part.attributes.position.array,offset:0});
+  }
+  function seatRocks() {
+    const p = solidMesh.geometry.attributes.position;
+    for (const rock of rockBeds) {
+      const {x,z,first,original} = rock;
+      const offset = U.uRiftCount.value ? dugAt(x,z) : 0;
+      if (offset === rock.offset) continue;
+      rock.offset = offset;
+      const start = first * 3;
+      for (let i=1; i<original.length; i+=3) p.array[start+i] = original[i]+offset;
+      p.addUpdateRange(start,original.length);
+      p.needsUpdate = true;
+    }
+  }
   let seed = 10, kindMap = null, heightData = null;
   const madeAt = new Float32Array(DN * DN);
   const floors = [], caps = [];
@@ -254,7 +240,9 @@ export async function createWorld({ air, scene, say, turn, farMagic=false, grade
       }
     }
   };
-  const show = (c) => { heightData[c * 4 + 3] = THREE.DataUtils.toHalfFloat(rideMap[c]); heightData[c * 4] = THREE.DataUtils.toHalfFloat(madeAt[c] + dugMap[c]); heightData[c * 4 + 1] = THREE.DataUtils.toHalfFloat(dugMap[c]); heightData[c * 4 + 2] = THREE.DataUtils.toHalfFloat(bareMap[c]); };
+  const preparedTiles = new WeakMap();
+  let revision = 0;
+  const show = (c) => { revision++; heightData[c * 4 + 3] = THREE.DataUtils.toHalfFloat(rideMap[c]); heightData[c * 4] = THREE.DataUtils.toHalfFloat(madeAt[c] + dugMap[c]); heightData[c * 4 + 1] = THREE.DataUtils.toHalfFloat(dugMap[c]); heightData[c * 4 + 2] = THREE.DataUtils.toHalfFloat(bareMap[c]); };
   // The trees magic can touch: where each is, the boughs of its crown, and what has happened to it. (0 is no tree.)
   const trees = [null], treeData = new Uint8Array(64 * 4), treeTex = new THREE.DataTexture(treeData, 64, 1, THREE.RGBAFormat, THREE.UnsignedByteType);
   treeTex.magFilter = treeTex.minFilter = THREE.NearestFilter;
@@ -328,10 +316,10 @@ export async function createWorld({ air, scene, say, turn, farMagic=false, grade
   await turn();
   const sky = new THREE.Mesh(new THREE.SphereGeometry(3000, 48, 24), new THREE.ShaderMaterial({
     side: THREE.BackSide, depthWrite: false, depthTest: false,
-    uniforms: { uPurpleSky:U.uPurpleSky,uPurpleFront:{value:new THREE.Vector3()},uNow: U.uNow, uSun: U.uSun, uZenith: { value: C('#2f79e6') }, uHorizon: { value: C('#b9e2ff') }, uCloud: { value: C('#fffaf0').multiplyScalar(1.45) }, uCloudMid: { value: C('#f6e4ee') }, uCloudShade: { value: C('#9fb4ea') }, uEclipse: { value: new THREE.Vector4(0, 0, 0, 0.023) }, uDoomSky: { value: new THREE.Vector4(0, 1, 0, 0) }, uDoomB: { value: new THREE.Vector4(0.1, 0, 0, 0) }, uStarSky: { value: new THREE.Vector4(0, 1, 0, 0) }, uStarB: { value: new THREE.Vector4(1, 1, 1, 0) }, uStarC: { value: new THREE.Vector4(0, 0.05, 0, 0) }, uBlow: { value: new THREE.Vector4(0, 1, 0, 0) }, uBlowK: { value: 0 }, uGiant: { value: new THREE.Vector4(0.03, 0, 0, 0) } },
+    uniforms: { uRiftPhase:U.uRiftPhase,uFold:U.uFold,uAxis:U.uAxis,uClash:U.uClash,uPurpleSky:U.uPurpleSky,uPurpleFront:{value:new THREE.Vector3()},uNow: U.uNow, uSun: U.uSun, uZenith: { value: C('#2f79e6') }, uHorizon: { value: C('#b9e2ff') }, uCloud: { value: C('#fffaf0').multiplyScalar(1.45) }, uCloudMid: { value: C('#f6e4ee') }, uCloudShade: { value: C('#9fb4ea') }, uEclipse: { value: new THREE.Vector4(0, 0, 0, 0.023) }, uDoomSky: { value: new THREE.Vector4(0, 1, 0, 0) }, uDoomB: { value: new THREE.Vector4(0.1, 0, 0, 0) }, uStarSky: { value: new THREE.Vector4(0, 1, 0, 0) }, uStarB: { value: new THREE.Vector4(1, 1, 1, 0) }, uStarC: { value: new THREE.Vector4(0, 0.05, 0, 0) }, uBlow: { value: new THREE.Vector4(0, 1, 0, 0) }, uBlowK: { value: 0 }, uGiant: { value: new THREE.Vector4(0.03, 0, 0, 0) } },
     vertexShader: /* glsl */ `varying vec3 vDir; void main() { vDir = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
     fragmentShader: /* glsl */ `
-      varying vec3 vDir; uniform vec4 uPurpleSky; uniform vec3 uPurpleFront; uniform float uNow; uniform vec3 uSun; uniform vec4 uEclipse; uniform vec4 uDoomSky; uniform vec4 uDoomB; uniform vec4 uStarSky; uniform vec4 uStarB; uniform vec4 uStarC; uniform vec4 uBlow; uniform float uBlowK; uniform vec4 uGiant; uniform vec3 uZenith; uniform vec3 uHorizon; uniform vec3 uCloud; uniform vec3 uCloudMid; uniform vec3 uCloudShade;
+      varying vec3 vDir; uniform vec4 uFold,uAxis,uRiftPhase; uniform float uClash; uniform vec4 uPurpleSky; uniform vec3 uPurpleFront; uniform float uNow; uniform vec3 uSun; uniform vec4 uEclipse; uniform vec4 uDoomSky; uniform vec4 uDoomB; uniform vec4 uStarSky; uniform vec4 uStarB; uniform vec4 uStarC; uniform vec4 uBlow; uniform float uBlowK; uniform vec4 uGiant; uniform vec3 uZenith; uniform vec3 uHorizon; uniform vec3 uCloud; uniform vec3 uCloudMid; uniform vec3 uCloudShade;
       float h2(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
       float n2(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(h2(i), h2(i + vec2(1, 0)), f.x), mix(h2(i + vec2(0, 1)), h2(i + vec2(1, 1)), f.x), f.y); }
       float fbm(vec2 p) { float s = 0.0, a = 0.5; for (int i = 0; i < 5; i++) { s += a * n2(p); p = p * 2.03 + 7.1; a *= 0.5; } return s; }
@@ -381,6 +369,15 @@ export async function createWorld({ air, scene, say, turn, farMagic=false, grade
       }
       void main() {
         vec3 d = normalize(vDir);
+        float pullSky=0.,bendSky=0.;
+        if(uFold.w>0.){
+          vec3 right=vec3(-uAxis.w,0.,uAxis.z);
+          float x=dot(right,d),aim=dot(d.xz,uAxis.zw);
+          pullSky=uFold.w*smoothstep(-.1,.6,aim);
+          bendSky=abs(x);
+          d=normalize(d+pullSky*(right*x*(.37+.13*sin(5.*d.y+uNow*.94))+
+            vec3(0.,.14-.32*abs(x)+.061*sin(x*12.+uNow*.59),0.)));
+        }
         float up = clamp(d.y, 0.0, 1.0), toSun = max(dot(d, uSun), 0.0);
         vec3 col = mix(uHorizon, uZenith, pow(up, 0.55));
         // (the sun, and its glare: none of it when something stands before it)
@@ -505,6 +502,37 @@ export async function createWorld({ air, scene, say, turn, farMagic=false, grade
           red = mix(red, vec3(0.6, 0.17, 0.27), smoothstep(0.55, 0.68, st) * 0.4 * uDoomB.w * (1.0 - smoothstep(1.2, 2.4, ang)) * smoothstep(R * 1.4, R * 1.4 + 0.12, ang));
           col = mix(col, red, k);
         }
+        if(pullSky>0.){
+           float halo=exp(-bendSky*6.);
+           float shaft=pow(.5+.5*sin(29.*bendSky+2.*fbm(d.xy*6.)+uNow*.36),8.);
+           col*=mix(vec3(1.),vec3(.42,.59,.81),pullSky*.75);
+           col+=pullSky*vec3(1.,.68,.33)*(halo*(.39+shaft*.42)+.32*uClash);
+        }
+        // A world-space opening. Its two star layers drift at different
+        // rates while the edges remain locked to the player's fault.
+        if(uRiftPhase.y>0.){
+          vec3 ray=normalize(vDir);
+          float aim=dot(ray.xz,uAxis.zw);
+          vec2 p=vec2(dot(ray.xz,vec2(-uAxis.w,uAxis.z)),ray.y);
+          float g=uRiftPhase.y*smoothstep(-.05,.5,aim)*smoothstep(-.04,.24,p.y);
+          float spine=(.045*sin(p.y*7.)+.021*sin(p.y*26.)+.006*sin(p.y*71.))*smoothstep(0.,.4,p.y);
+          float edge=abs(p.x-spine)-g*(.14+.16*p.y+.036*sin(p.y*19.));
+          if(g>0. && edge<.17){
+            float cloud=fbm(p*vec2(7.,4.)+vec2(.07*uNow,0.));
+            edge+=g*(.048*(cloud-.5)+.008*sin(221.*p.y));
+            vec3 night=vec3(.002,.003,.021)+vec3(.08,.043,.27)*pow(max(.0,cloud),2.);
+            night+=vec3(.028,.19,.37)*exp(-abs(p.x-.16*sin(p.y*6.)+.08*cloud)*21.)*cloud;
+            for(int i=0;i<2;i++){
+              vec2 st=(p+vec2(0.,uNow*(.002+.004*float(i))))*(i==0?62.:131.);
+              vec2 cell=floor(st),v=fract(st)-.5;
+              float seed=fract(sin(dot(cell,vec2(43.73,87.16)))*41319.);
+              v+=.32*sin(cell.yx*5.41);
+              night+=vec3(.73,.86,1.26)*step(.81,seed)*exp(-dot(v,v)*(i==0?107.:45.))*(.84+.51*sin(uNow*2.+seed*871.));
+            }
+            col=mix(col,night,(1.-smoothstep(-.003,.002,edge))*smoothstep(0.,.14,g));
+            col+=g*(vec3(.17,.49,1.)*exp(-abs(edge)*44.)+vec3(1.4,1.62,1.9)*exp(-abs(edge)*330.));
+          }
+        }
         ${farMagic ? purpleSky : ''}
         gl_FragColor = vec4(col, 1.0);
       }`,
@@ -531,9 +559,14 @@ export async function createWorld({ air, scene, say, turn, farMagic=false, grade
   transformed.y = texture2D(tHeight, lUv).r;
   float lhx = texture2D(tHeight, lUv + vec2(lE, 0.0)).r - texture2D(tHeight, lUv - vec2(lE, 0.0)).r, lhz = texture2D(tHeight, lUv + vec2(0.0, lE)).r - texture2D(tHeight, lUv - vec2(0.0, lE)).r;
   vWorld = transformed; vNw = normalize(vec3(-lhx, 2.0 * uMap.w * lE, -lhz));` : '#include <begin_vertex>\n  vWorld = position; vNw = normal;' + (outer ? ' vFault = fault;' : ''),
-      fragmentPars: 'varying vec3 vWorld; varying vec3 vNw; uniform vec4 uPurpleCut; uniform vec2 uPurpleHeat;' + (outer ? ' varying float vFault;' : ''),
+      fragmentPars: 'varying vec3 vWorld; varying vec3 vNw; uniform vec4 uPurpleCut; uniform vec2 uPurpleHeat; uniform float uRiftCount; uniform vec4 uFold,uAxis;' + (outer ? ' varying float vFault;' : ''),
       fragment: /* glsl */ `
   vec2 xz = vWorld.xz, uv = mapUv(xz);
+  if(uFold.w>.006){
+    vec2 rel=xz-uAxis.xy;
+    float reach=dot(rel,uAxis.zw);
+    if(reach>7.6&&reach<106.4&&abs(dot(rel,vec2(-uAxis.w,uAxis.z)))<2.92)discard;
+  }
   float inMap = step(abs(uv.x - 0.5), 0.498) * step(abs(uv.y - 0.5), 0.498);
   ${near ? '' : 'if (inMap > 0.5) discard;'}
   vec4 lKind = mix(vec4(0.0, 0.0, 0.0, 1.0), texture2D(tKind, uv), inMap), lSt = stateAt(xz) * inMap;
@@ -601,6 +634,19 @@ export async function createWorld({ air, scene, say, turn, farMagic=false, grade
     lC=mix(lC,lC*vec3(.36,.18,.54),heat*.89);
     lC+=heat*pulse*(vec3(.49,.042,1.45)*exp(-edge*15.)+vec3(.96,.29,1.85)*stripe);
   }
+  if(uRiftCount>0. && lBare>.02){
+    float shade = .41+.67*max(0.,dot(normalize(cross(dFdx(vWorld),dFdy(vWorld))),uSun));
+    vec3 rock=mix(vec3(.065,.077,.117),vec3(.32,.248,.19),smoothstep(-2.,5.,vWorld.y));
+    float strata=fract(vWorld.y*.48+dot(xz,vec2(.56,-.22))+aNoise(xz*1.1)*.32);
+    rock*=shade*(.56+.64*aNoise(xz*.84+floor(vWorld.y*2.))+.31*strata);
+    rock*=.64+.78*aNoise(xz*3.45+vWorld.y*.7);
+    rock+=vec3(.19,.12,.062)*smoothstep(1.,6.,lHeap)*shade;
+    rock+=vec3(.21,.114,.044)*smoothstep(.85,1.,strata)*shade;
+    float face=1.-abs(normalize(cross(dFdx(vWorld),dFdy(vWorld))).y);
+    float exposed=max(smoothstep(.2,1.8,max(lDeep,lHeap)),smoothstep(.08,.44,face));
+    lC=mix(lC,rock,exposed*lBare);
+    lC=mix(lC,vec3(.076,.114,.19),.57*smoothstep(3.,12.,lDeep));
+  }
   lC += sealLight(xz) * 1.1;
   gl_FragColor = vec4(air(lC, vWorld), 1.0);`,
     });
@@ -657,7 +703,7 @@ export async function createWorld({ air, scene, say, turn, farMagic=false, grade
       uniforms: { ...Object.fromEntries(Object.keys(U).map((k) => [k, U[k]])), uDeep: { value: C('#2a78a4') }, uShallow: { value: C('#6fd0c4') }, uSkyLow: { value: C('#b9e2ff') }, uSkyHigh: { value: C('#3f86ea') }, tBoil: { value: boilTex }, uBoilDrop: { value: 1.3 } },
       vertexShader: /* glsl */ `varying vec3 vWorld; void main() { vWorld = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
       fragmentShader: AIR + GROUND + /* glsl */ `
-        varying vec3 vWorld; uniform vec3 uDeep; uniform vec3 uShallow; uniform vec3 uSkyLow; uniform vec3 uSkyHigh; uniform sampler2D tBoil; uniform float uBoilDrop;
+        varying vec3 vWorld; uniform vec4 uFold,uAxis; uniform float uRiftCount; uniform vec3 uDeep; uniform vec3 uShallow; uniform vec3 uSkyLow; uniform vec3 uSkyHigh; uniform sampler2D tBoil; uniform float uBoilDrop;
         // Cracks in ice: long and nearly straight, running a few ways, each there for a stretch and then not, some
         // broad and some no more than a hair.
         float cracks(vec2 p) {
@@ -675,7 +721,10 @@ export async function createWorld({ air, scene, say, turn, farMagic=false, grade
         }
         void main() {
           vec2 xz = vWorld.xz;
-          float depth = vWorld.y - texture2D(tHeight, mapUv(xz)).r;
+          vec2 ht=texture2D(tHeight,mapUv(xz)).rg;
+          if(uRiftCount>0. && ht.g < -1.0 && ht.r < 0.6) discard;
+          if(uFold.w>.01 && dot(xz-uAxis.xy,uAxis.zw)>5. && distance(uAxis.xy,xz)<120.) discard;
+          float depth = vWorld.y - ht.r;
           // (boiled away: it stands lower by more than it is deep anywhere, so none of it is left; at the edge of
           // what was boiled, where less of it went, the shallows go first)
           float gone = texture2D(tBoil, mapUv(xz)).r;
@@ -726,7 +775,7 @@ export async function createWorld({ air, scene, say, turn, farMagic=false, grade
     }));
     water.frustumCulled = false;
     group.add(water);
-    if (!ARENA) for (const [sx, sz] of STEPS) solids.add(put(knead(ball(1, 3).scale(0.55 + 0.1 * R(), 0.2, 0.5 + 0.1 * R()), 0.05, 2.5, seed++), sx, WATER - 0.02, sz, R() * 3), any(['#b4aea4', '#c0b8aa', '#a8a298']), { scale: 1.6, moss: 0.25 });
+    if (!ARENA) for (const [sx, sz] of STEPS) addRock(sx,sz,put(knead(ball(1, 3).scale(0.55 + 0.1 * R(), 0.2, 0.5 + 0.1 * R()), 0.05, 2.5, seed++), sx, WATER - 0.02, sz, R() * 3), any(['#b4aea4', '#c0b8aa', '#a8a298']), { scale: 1.6, moss: 0.25 });
   }
 
   // ============================================================================================================= trees
@@ -858,7 +907,7 @@ export async function createWorld({ air, scene, say, turn, farMagic=false, grade
   /** A boulder: a lump with flats on it. */
   function boulder(x, z, s = 1, sink = 0.25) {
     const g = knead(ball(1, 2).scale(s * (0.9 + 0.4 * R()), s * (0.6 + 0.25 * R()), s * (0.8 + 0.35 * R())), s * 0.16, 1.1 / s, seed++, 5, s * 0.8);
-    solids.add(put(g, x, ground(x, z) + s * (0.3 - sink), z, R() * 6), any(ROCK), { scale: 0.9 / s + 0.5, moss: 0.4 });
+    addRock(x,z,put(g, x, ground(x, z) + s * (0.3 - sink), z, R() * 6), any(ROCK), { scale: 0.9 / s + 0.5, moss: 0.4 });
     if (s > 0.7) colliders.push({ x, z, r: s * 0.85 });
   }
   for (const [x, z, s] of ARENA ? [[-10.5, -15.5, 1.4], [-16.5, -18.5, 0.9], [-11.5, -20, 0.7], [8, -8, 0.8], [13, -5, 0.7], [17.5, 0.5, 0.9], [7.5, 3.5, 0.8], [-7.5, -1.5, 1.0], [-15, 4, 0.8], [-19, -6, 0.9], [-23.5, -11.5, 0.7], [2, 15, 0.9], [6.5, 19.5, 0.7], [17.5, 13.5, 1.0], [22.5, 8.5, 0.8], [26.5, 5.5, 1.2], [21.5, 0.5, 0.7], [-24.5, 12, 1.1], [-19.5, 16.5, 0.8], [15.5, -21, 1.0], [10.5, -25, 0.7], [-1, 13.5, 0.9], [-5.5, 9, 0.7], [-8, 23.5, 0.9], [26, -15, 0.8], [0, -6, 0.5], [-3, -16, 0.6], [30, 16, 1.3], [-31, 2, 1.2], [-4, 32, 1.1], [34, -6, 1.0], [-27, -26, 1.2]] : [[-5.5, 6.5, 0.9], [-7, 5.4, 0.5], [4.5, 2.2, 0.7], [6, 6.2, 1.1], [13, 1, 0.8], [27, 7, 1.3], [24.5, 11.5, 0.7], [-18, 6.5, 1.0], [-21, 3.2, 0.6], [-3.5, 20, 0.6], [8, -8, 1.4], [9.6, -9.6, 0.6], [-10, -14, 0.9], [18, -24, 1.2], [-25, -16, 1.5], [-26.6, -14.2, 0.7], [33, -2, 1.0], [-30, 8, 0.8]]) boulder(x, z, s);
@@ -872,11 +921,11 @@ export async function createWorld({ air, scene, say, turn, farMagic=false, grade
       const g = knead(block(w, h, d, 0.12, 0.3), 0.07, 1.2, seed++, 6, 0.5);
       // (each leans a little; one has fallen)
       if (fallen) g.rotateX(Math.PI / 2 - 0.12).translate(0, d * 0.4, h * 0.3); else g.rotateZ((R() - 0.5) * 0.14).rotateX((R() - 0.5) * 0.12).translate(0, h / 2 - 0.35, 0);
-      solids.add(put(g, x, y, z, face), any(ROCK), { scale: 0.75, moss: 0.3 });
+      addRock(x,z,put(g, x, y, z, face), any(ROCK), { scale: 0.75, moss: 0.3 });
       colliders.push({ x, z, r: fallen ? 1.2 : 0.7 });
       if (!fallen) stones.push({ x, y, z, h, d, face });
     }
-    solids.add(put(knead(turned_(1.5, 0.5), 0.05, 1.5, seed++, 4, 0.6), cx, ground(cx, cz) - 0.05, cz), ROCK[1], { scale: 0.8, moss: 0.3 });
+    addRock(cx,cz,put(knead(turned_(1.5, 0.5), 0.05, 1.5, seed++, 4, 0.6), cx, ground(cx, cz) - 0.05, cz), ROCK[1], { scale: 0.8, moss: 0.3 });
     colliders.push({ x: cx, z: cz, r: 1.5 });
   }
   function turned_(r, h) { const g = block(r * 2, h, r * 2, 0.16, 0.3); return g.translate(0, h / 2, 0); }
@@ -1000,7 +1049,9 @@ export async function createWorld({ air, scene, say, turn, farMagic=false, grade
   }
 
   const leaves = dabs.build();
-  group.add(solids.build(), leaves);
+  if(air.rift) for(const t of trees) if(t && t.id<64) U.uRiftRoots.value[t.id].set(t.x,t.y,t.z);
+  const solidMesh = solids.build();
+  group.add(solidMesh, leaves);
   scene.add(group);
 
   // ============================================================================================================ the light
@@ -1046,11 +1097,12 @@ export async function createWorld({ air, scene, say, turn, farMagic=false, grade
         const b = all.pop();
         for (let i = b.k.length - 1; i >= 0; i--) { const k = b.k[i]; kindMap[k] = b.was[i * 3]; kindMap[k + 2] = b.was[i * 3 + 1]; kindMap[k + 3] = b.was[i * 3 + 2]; }
         // (what was dug is filled again, and what was heaped taken away)
+        if (b.rift) U.uRiftCount.value--;
         if (b.cap) b.cap.drop();
         if (b.dug) { for (let i = b.dug.c.length - 1; i >= 0; i--) { const c = b.dug.c[i]; dugMap[c] = b.dug.was[i]; bareMap[c] = b.dug.bare[i]; show(c); } box = box ? [Math.min(box[0], b.box[0]), Math.min(box[1], b.box[1]), Math.max(box[2], b.box[2]), Math.max(box[3], b.box[3])] : [...b.box]; }
       }
       U.tKind.value.needsUpdate = true;
-      if (box) { dugAny = dugMap.some((v) => v !== 0); U.tHeight.value.needsUpdate = true; world_.onDig?.(box); }
+      if (box) { seatRocks(); dugAny = dugMap.some((v) => v !== 0); U.tHeight.value.needsUpdate = true; world_.onDig?.(box); }
     },
     /**
      * The ground is dug out about a place: a bowl `r` across its half and `depth` deep, steep under its edge, with
@@ -1126,6 +1178,63 @@ export async function createWorld({ air, scene, say, turn, farMagic=false, grade
      * its middle, its sides thrown up a little, wider in some places than others. Put back with the rest (`unbare`).
      * `small`: how finely the physics is to follow it (m).
      */
+    // A permanent trench and inclined ridges, kept by the ordinary reset journal.
+    faultConfig() { return {MAP,DN,DCELL,madeAt,PADS,landscapeData}; },
+    faultRevision() { return revision; },
+    planFault(origin, forward, planner) {
+      const ox = origin.x,
+        oz = origin.z,
+        a = forward.x,
+        b = forward.z;
+      const endX = ox + a * 108,
+        endZ = oz + b * 108;
+      const box = [Math.min(ox, endX) - 34, Math.min(oz, endZ) - 34, Math.max(ox, endX) + 34, Math.max(oz, endZ) + 34];
+      // An aquifer breaks through the left bank. Use one waterline for the
+      // carved bed and its surface so steering follows the local terrain.
+      const spring = ground(ox + 32*a + 15*b, oz + 32*b - 15*a) + 1.65;
+      // Only geometry is predicted. Read and journal the live surface at contact.
+      // Prepare the texture words in the existing row budget. The live journal
+      // still wins if another spell touched a cell before the banks collide.
+      const args = {ox,oz,a,b,box,spring};
+      const fallback = () => trench(args,{MAP,DN,DCELL,madeAt},dugMap);
+      return planner?.terrain(args,dugMap,revision,fallback) ?? fallback();
+    },
+    fault(plan) {
+      plan.work(Infinity);
+      const { box, cells, heights } = plan;
+      const fits = plan.revision === revision ? plan.fits : null;
+      revision++;
+      U.uRiftCount.value++;
+      const n = cells.length;
+      const kept = { rift: true, k: new Uint32Array(n), was: new Uint8Array(3*n),
+        dug: { c: cells, was: new Float32Array(n), bare: new Float32Array(n) }, box };
+      (kindMap.bares ??= []).push(kept);
+      for (let k = 0; k < cells.length; k++) {
+        const c = cells[k],
+          h = heights[k],
+          was = dugMap[c];
+        kept.dug.was[k]=was;
+        kept.dug.bare[k]=bareMap[c];
+        dugMap[c] = Math.max(-17, Math.min(16, was + h));
+        bareMap[c] = 1;
+        const tile = c * 4;
+        if (was === plan.before[k]) {
+          heightData[tile] = plan.surface[k];
+          heightData[tile + 1] = plan.depth[k];
+          heightData[tile + 2] = 0x3c00; // half-float 1. The ride channel is untouched.
+        } else show(c);
+        kept.k[k]=tile;
+        kept.was[3*k]=kindMap[tile];
+        kept.was[3*k+1]=kindMap[tile+2];
+        kept.was[3*k+2]=kindMap[tile+3];
+        kindMap[tile + 2] = kindMap[tile + 3] = 0;
+      }
+      dugAny = true;
+      seatRocks();
+      U.tHeight.value.needsUpdate = U.tKind.value.needsUpdate = true;
+      if (fits) preparedTiles.set(box,{revision,fits,jobs:plan.jobs});
+      world_.dugLater.push(box);
+    },
     gash(pts, w, depth, { lip = 0.16 * depth, small = 2, later = false, relay = true } = {}) {
       if (pts.length < 2) return 0;
       const at = (v, o) => Math.floor(((v - o) / MAP.size) * DN), far = w * 2.4;
@@ -1476,6 +1585,12 @@ export async function createWorld({ air, scene, say, turn, farMagic=false, grade
     fov: 62, far: 6000, sun: SUN,
     /** Holes dug with `later`: so many of them (all, if none is said) are now told to whoever keeps the physics' ground, laid so coarsely (m). */
     dugLater: [],
+    takePreparedTiles(box) {
+      const prepared = preparedTiles.get(box);
+      // The undo journal retains the box. The collision plan belongs only to the rebuild.
+      preparedTiles.delete(box);
+      return prepared;
+    },
     /** (`slowly`: not all in the one frame, but a little of it in each of the frames that follow: ruin.js `onDigSoon`) */
     tellDug(n = Infinity, coarse = 2, slowly = false) { const tell = (slowly && world_.onDigSoon) || world_.onDig; if (!tell) { world_.dugLater.length = 0; return; } while (n-- > 0 && world_.dugLater.length) tell(world_.dugLater.shift(), coarse); },
     /**

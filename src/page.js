@@ -1,3 +1,4 @@
+import { glass } from './rift-glass.js';
 import { refraction, spectrum, radiance } from './purple-optics.js';
 // How the painted world is finally seen.
 //   1. shafts of sun: where the sun is in front of the eye and things stand between, light streams past them;
@@ -15,7 +16,7 @@ export function createPage(renderer, samples = 4) {
   scene.depthTexture = new THREE.DepthTexture(size.x, size.y, THREE.UnsignedIntType);
   const print = new THREE.ShaderMaterial({
     glslVersion: THREE.GLSL3, depthTest: false, depthWrite: false,
-    uniforms: { uInkMix: { value: 1 }, tDrawn: { value: scene.texture }, tDepth: { value: scene.depthTexture }, uSize: { value: size.clone() }, uSunUv: { value: new THREE.Vector3() }, uSunCol: { value: new THREE.Color('#fff0d2') }, uHeat: { value: 0 }, uSwelter: { value: new THREE.Vector4() }, uAura: { value: new THREE.Vector4() }, uAuraB: { value: new THREE.Vector4() }, uAuraCol: { value: new THREE.Vector3(1, 0.7, 0.3) }, uAuraPlain: { value: 0 }, uPuff: { value: Array.from({ length: 14 }, () => new THREE.Vector4()) }, uPuffB: { value: Array.from({ length: 14 }, () => new THREE.Vector2()) }, uPuffC: { value: new THREE.Vector4() }, uNova: { value: new THREE.Vector4() }, uNovaAt: { value: new THREE.Vector3(0.5, 0.5, 0.1) }, uSear: { value: new THREE.Vector4() }, uSearB: { value: new THREE.Vector4() }, uCutLine: { value: new THREE.Vector4() }, uCutFx: { value: new THREE.Vector4() }, uCutRing: { value: new THREE.Vector2() }, uCutDraw: { value: new THREE.Vector4() }, uCutWorld: { value: new THREE.Vector4() }, uCutWorldN: { value: new THREE.Vector4(0, 1, 0, 0) }, uCutInvVP: { value: new THREE.Matrix4() }, uCutCam: { value: new THREE.Vector3() }, uCutMid: { value: new THREE.Vector3(0, 0, 1) }, uCutDome: { value: new THREE.Vector2(0.5, 0.5) }, uCutStep: { value: new THREE.Vector4() }, uCutPal: { value: 0 }, uShrine: { value: new THREE.Vector4() }, uShrineB: { value: new THREE.Vector3() }, uShrineInvVP: { value: new THREE.Matrix4() }, uShrineCam: { value: new THREE.Vector3() }, uShrineNF: { value: new THREE.Vector2(0.1, 1000) }, uShrineVP: { value: new THREE.Matrix4() }, tRunes: { value: null }, uDoom: { value: 0 }, uDoomWarm: { value: 0 }, uRewind: { value: 0 }, uWave: { value: 9 }, uInk: { value: 0 }, uInkBand: { value: new THREE.Vector4(0, 0, 0.12, 1000) }, uInkLo: { value: new THREE.Vector3(0, 0, 0) }, uInkHi: { value: new THREE.Vector3(1, 1, 1) }, uRune: { value: new THREE.Vector4() }, uRuneCol: { value: new THREE.Vector3(1, 0.8, 0.4) }, uWhite: { value: 0 }, uBlaze: { value: 0 }, uPurple: { value: new THREE.Vector4(0,0,0,0) }, uPurpleBeat: { value: new THREE.Vector4() }, uShock: { value: new THREE.Vector4(0.5, 0.5, 0, 0) }, uHole: { value: new THREE.Vector4(0.5, 0.5, 0, 0) }, uHoleB: { value: new THREE.Vector4(0, 0, 0, 0) }, uHoleC: { value: new THREE.Vector4(0.1, 1000, 1, 1) }, uHoleTint: { value: new THREE.Vector3(0.45, 0.25, 1.0) }, uHoleRim: { value: new THREE.Vector3(3.4, 2.9, 2.4) }, uInkTint: { value: new THREE.Vector3(1, 1, 1) }, uHoleLook: { value: new THREE.Vector4(0, 0, 0, 0) }, uHoleFlare: { value: new THREE.Vector4(1, 0, 3, 0) }, uHoleWind: { value: new THREE.Vector4(0, 0, 0, 0) }, uHoleMore: { value: new THREE.Vector4(1, 0, 0, 0) }, uDoomCol: { value: new THREE.Vector3(0.5, 0.06, 0.05) }, uDoomKeep: { value: 0.05 }, uDust: { value: new THREE.Vector4() }, uDustB: { value: new THREE.Vector4(10, 0, 0, 8) }, uDustCam: { value: new THREE.Vector3() }, uDustInvVP: { value: new THREE.Matrix4() }, uDustNF: { value: new THREE.Vector2(0.12, 6000) } },
+    uniforms: { uInkMix: { value: 1 }, tDrawn: { value: scene.texture }, tDepth: { value: scene.depthTexture }, uSize: { value: size.clone() }, uSunUv: { value: new THREE.Vector3() }, uSunCol: { value: new THREE.Color('#fff0d2') }, uHeat: { value: 0 }, uSwelter: { value: new THREE.Vector4() }, uAura: { value: new THREE.Vector4() }, uAuraB: { value: new THREE.Vector4() }, uAuraCol: { value: new THREE.Vector3(1, 0.7, 0.3) }, uAuraPlain: { value: 0 }, uPuff: { value: Array.from({ length: 14 }, () => new THREE.Vector4()) }, uPuffB: { value: Array.from({ length: 14 }, () => new THREE.Vector2()) }, uPuffC: { value: new THREE.Vector4() }, uNova: { value: new THREE.Vector4() }, uNovaAt: { value: new THREE.Vector3(0.5, 0.5, 0.1) }, uSear: { value: new THREE.Vector4() }, uSearB: { value: new THREE.Vector4() }, uCutLine: { value: new THREE.Vector4() }, uCutFx: { value: new THREE.Vector4() }, uCutRing: { value: new THREE.Vector2() }, uCutDraw: { value: new THREE.Vector4() }, uCutWorld: { value: new THREE.Vector4() }, uCutWorldN: { value: new THREE.Vector4(0, 1, 0, 0) }, uCutInvVP: { value: new THREE.Matrix4() }, uCutCam: { value: new THREE.Vector3() }, uCutMid: { value: new THREE.Vector3(0, 0, 1) }, uCutDome: { value: new THREE.Vector2(0.5, 0.5) }, uCutStep: { value: new THREE.Vector4() }, uCutPal: { value: 0 }, uShrine: { value: new THREE.Vector4() }, uShrineB: { value: new THREE.Vector3() }, uShrineInvVP: { value: new THREE.Matrix4() }, uShrineCam: { value: new THREE.Vector3() }, uShrineNF: { value: new THREE.Vector2(0.1, 1000) }, uShrineVP: { value: new THREE.Matrix4() }, tRunes: { value: null }, uDoom: { value: 0 }, uDoomWarm: { value: 0 }, uRewind: { value: 0 }, uWave: { value: 9 }, uInk: { value: 0 }, uInkBand: { value: new THREE.Vector4(0, 0, 0.12, 1000) }, uInkLo: { value: new THREE.Vector3(0, 0, 0) }, uInkHi: { value: new THREE.Vector3(1, 1, 1) }, uRune: { value: new THREE.Vector4() }, uRuneCol: { value: new THREE.Vector3(1, 0.8, 0.4) }, uWhite: { value: 0 }, uBlaze: { value: 0 }, uGrips:{value:new THREE.Vector4()},uRift:{value:new THREE.Vector4()},uPurple: { value: new THREE.Vector4(0,0,0,0) }, uPurpleBeat: { value: new THREE.Vector4() }, uShock: { value: new THREE.Vector4(0.5, 0.5, 0, 0) }, uHole: { value: new THREE.Vector4(0.5, 0.5, 0, 0) }, uHoleB: { value: new THREE.Vector4(0, 0, 0, 0) }, uHoleC: { value: new THREE.Vector4(0.1, 1000, 1, 1) }, uHoleTint: { value: new THREE.Vector3(0.45, 0.25, 1.0) }, uHoleRim: { value: new THREE.Vector3(3.4, 2.9, 2.4) }, uInkTint: { value: new THREE.Vector3(1, 1, 1) }, uHoleLook: { value: new THREE.Vector4(0, 0, 0, 0) }, uHoleFlare: { value: new THREE.Vector4(1, 0, 3, 0) }, uHoleWind: { value: new THREE.Vector4(0, 0, 0, 0) }, uHoleMore: { value: new THREE.Vector4(1, 0, 0, 0) }, uDoomCol: { value: new THREE.Vector3(0.5, 0.06, 0.05) }, uDoomKeep: { value: 0.05 }, uDust: { value: new THREE.Vector4() }, uDustB: { value: new THREE.Vector4(10, 0, 0, 8) }, uDustCam: { value: new THREE.Vector3() }, uDustInvVP: { value: new THREE.Matrix4() }, uDustNF: { value: new THREE.Vector2(0.12, 6000) } },
     vertexShader: QUAD,
     fragmentShader: /* glsl */ `
       precision highp float;
@@ -53,6 +54,7 @@ export function createPage(renderer, samples = 4) {
         if (t <= 0.0) return 1e4;
         P = uCutCam + dir * t; return length(P - uCutWorld.xyz);
       }
+      ${glass}
       void main() {
         // a blast's ring in the air bends what is seen through it, and splits its colours a little
         vec2 at = vUv, asp0 = vec2(uSize.x / uSize.y, 1.0), sd = (vUv - uShock.xy) * asp0; float sl = length(sd), bend = 0.0;
@@ -248,6 +250,7 @@ export function createPage(renderer, samples = 4) {
         at = clamp(at, vec2(0.002), vec2(0.998));
         float cLod = cEdge * cFocus * 2.4;
         vec3 c = textureLod(tDrawn, at, cLod).rgb;
+        if(uRift.z>0.) c=splitAir(c,at);
         ${spectrum}
         // (the colours part toward the edge of the view: as it is aimed, and as it comes back from the instant)
         float cSplit = uCutFx.w + cFocus * cEdge * 2.6;
@@ -764,6 +767,13 @@ export function createPage(renderer, samples = 4) {
     set sunDim(v) { sunDim = v; },
     set blaze(v) { print.uniforms.uBlaze.value = v; },
     /** The ring a blast sends out, as the eye sees it: round a place in the world, so far out, so strong. */
+    riftLens(camera,hands,t,age,amount) {
+      const u=print.uniforms;
+      u.uRift.value.set(t,age,amount,0);
+      if(amount<=0)return;
+      const [a,b]=hands.map(p=>p.clone().project(camera));
+      u.uGrips.value.set(.5+.5*a.x,.5+.5*a.y,.5+.5*b.x,.5+.5*b.y);
+    },
     purpleLens(camera, p, soft) {
       const u = print.uniforms.uPurple.value;
       u.w = 0;
