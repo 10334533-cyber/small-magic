@@ -73,12 +73,13 @@ export const SPELLS = [
   { key: 'nadir', name: 'Nadir', colour: '#9fd6ff', pour: false, sides: 8, sandbox: true, art: 'nadir', says: 'Power is drawn in out of the meadow. It takes you up past the clouds, and you are what comes down.', cast: 'Hold to gather it and rise; look where to land; let go, or click again, to fall' },
   { key: 'lodestar', name: 'Blue', art: 'lodestar', colour: '#3aa8ff', pour: false, sides: 9, sandbox: true, says: 'A blue orb goes where you look, and what it passes goes into it.', cast: 'Hold, and lead it; let go to burst it' },
   { key: 'chains', name: 'Chains', colour: '#ffd27a', pour: false, sides: 5, sandbox: true, art: 'chains', says: 'Seals of light open round him, and a chain out of each takes a limb. He hangs between them until they give, one by one.', cast: 'Press while you look at him' },
-  ...(RED_SANDBOX ? [{ key: 'red', name: 'Red', art: 'red', colour: '#ff1536', pour: false, sides: 7, sandbox: true, says: 'A little red star sits quite still at the end of the staff. Where it strikes, everything flies away from it.', cast: 'Tap to fire, or hold to aim and let go' }] : []),
+  ...(RED_SANDBOX ? [{ key: 'red', name: 'Red', art: 'red', colour: '#ff1536', pour: false, sides: 7, sandbox: true, says: 'A little red star sits quite still at the end of the staff. Where it strikes, everything flies away from it.', cast: 'Tap to fire, or hold to aim and let go' },
+    { key: 'purple', name: 'Purple', art: 'purple', colour: '#b660ff', pour: false, sides: 8, sandbox: true, says: 'Bring Red and Blue together at the tip of the staff. The star they make goes straight through every wall in its way.', cast: 'Tap to fire, or hold to aim and let go' }] : []),
 ].map((s, i) => ({ art: String(i + 1), ...s })).filter((s) => (!BOSS || BOSS_SPELLS.includes(s.key)) && (s.key !== 'gaze' || !NIGHT) && (s.key !== 'colossus' || COLOSSUS) && (s.key !== 'ward' || VERSUS) && (!VERSUS || ARENA_SPELLS.includes(s.key)));
 /** The keys spells are carried on, in their order: as each is written on a bead, and as a keyboard calls it. */
 export const KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9'], CODES = ['Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5', 'Digit6', 'Digit7', 'Digit8', 'Digit9'];
 /** The spells the staff carries as made, in the order of their keys. (Fire, Frost, Wind and Growth are in the book.) */
-export const AS_MADE = [RED_SANDBOX ? 'red' : 'gaze', 'smite', 'domain', 'doom', 'tornado', 'lodestar', 'cleave', 'gather', 'zenith'];
+export const AS_MADE = [RED_SANDBOX ? 'purple' : 'gaze', 'smite', 'domain', 'doom', 'tornado', 'lodestar', 'cleave', 'gather', 'zenith'];
 /**
  * How many the staff carries: one to a key, which is fewer than there are spells. (`?keys=8` in the address leaves it
  * so many keys and no more, for looking into the book of spells. Not for players.)
@@ -87,7 +88,7 @@ export const CARRIED = ((n) => (n >= 1 && n < KEYS.length ? Math.floor(n) : KEYS
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 
 const smiteAt = new THREE.Vector3(), smiteFace = new THREE.Vector3(), sm1 = new THREE.Vector3(), sm2 = new THREE.Vector3(), smD = new THREE.Vector3();
-export function createSpells({ world, air, fx, fire, staff, beam, ruin, blast, hole, twister, time, cleave, giant, gather, lodestar = null, red = null, zenith, nadir = null, doom = null, domain = null, ward = null, constellation = null, earth = null, vermilion = null, gaze = null, smite = null, camera, walker, dom, onSelect, carried, onBar, own = () => true, only = false }) {
+export function createSpells({ world, air, fx, fire, staff, beam, ruin, blast, hole, twister, time, cleave, giant, gather, lodestar = null, red = null, purple = null, zenith, nadir = null, doom = null, domain = null, ward = null, constellation = null, earth = null, vermilion = null, gaze = null, smite = null, camera, walker, dom, onSelect, carried, onBar, own = () => true, only = false }) {
   const U = air.uniforms, rnd = fx.rnd, cols = SPELLS.map((s) => new THREE.Color(s.colour));
   const dir = V(0, 0, -1), tip = V(0, 0, 0), tmp = V(0, 0, 0), flat = V(0, 0, 0);
   const bolts = [], gusts = [], flash = { x: 0, y: -999, z: 0, power: 0, r: 1, c: [1, 1, 1] }, shock = { x: 0, z: 0, r: 1, power: 0 };
@@ -102,13 +103,13 @@ export function createSpells({ world, air, fx, fire, staff, beam, ruin, blast, h
   if (!only) for (let i = 0; bar.length < Math.min(CARRIED, SPELLS.length); i++) if (!bar.includes(i)) bar.push(i);
   // (whoever is fought, as something a spell can be aimed at: titan-body.js. Given by the page, when there is one.)
   let foeBody = null;
-  let redTap = false;
-  const select = (i) => { if (doom?.locked || nadir?.locked) return; ward?.cancel(); constellation?.cancel(); earth?.cancel(); if (i !== selected) { red?.cancel(); redTap = false; } const was = selected; if (time && !time.only && time.phase !== 'idle' && ((i % SPELLS.length) + SPELLS.length) % SPELLS.length !== selected) time.end(); if (channel) { channel = false; blast.cancel(); } if (tether) { tether = false; hole.release(); } if (leash) { leash = false; twister.release(); } if (wrath) { wrath = false; smite.clear(); } if (stare) { stare = false; gaze.release(); } if (spotting) { spotting = false; gaze.mark(null); } gazeDown = false; if (moon) { moon = false; gather.release(); } if (noon) { noon = false; zenith.release(); } if (dove) { dove = false; if (nadir.phase === 'form') nadir.clear(); else nadir.release(); } cleave?.cancel(); domain?.cancel(); if (giant?.busy && giant.phase !== 'after') giant.clear(); selected = ((i % SPELLS.length) + SPELLS.length) % SPELLS.length; hold = 0; if (!bar.includes(selected)) { bar[Math.max(0, bar.indexOf(was))] = selected; onBar?.(bar); } onSelect?.(selected); };
+  let orbTap = false;
+  const select = (i) => { if (doom?.locked || nadir?.locked) return; ward?.cancel(); constellation?.cancel(); earth?.cancel(); if (i !== selected) { red?.cancel(); purple?.cancel(); orbTap = false; } const was = selected; if (time && !time.only && time.phase !== 'idle' && ((i % SPELLS.length) + SPELLS.length) % SPELLS.length !== selected) time.end(); if (channel) { channel = false; blast.cancel(); } if (tether) { tether = false; hole.release(); } if (leash) { leash = false; twister.release(); } if (wrath) { wrath = false; smite.clear(); } if (stare) { stare = false; gaze.release(); } if (spotting) { spotting = false; gaze.mark(null); } gazeDown = false; if (moon) { moon = false; gather.release(); } if (noon) { noon = false; zenith.release(); } if (dove) { dove = false; if (nadir.phase === 'form') nadir.clear(); else nadir.release(); } cleave?.cancel(); domain?.cancel(); if (giant?.busy && giant.phase !== 'after') giant.clear(); selected = ((i % SPELLS.length) + SPELLS.length) % SPELLS.length; hold = 0; if (!bar.includes(selected)) { bar[Math.max(0, bar.indexOf(was))] = selected; onBar?.(bar); } onSelect?.(selected); };
   /** To the next spell carried, or the one before. */
   const step = (by) => select(bar[(bar.indexOf(selected) + Math.sign(by) + bar.length) % bar.length]);
   if (dom) {
     // (cast by hand, the mouse's buttons neither press nor let go)
-    dom.addEventListener('mousedown', (e) => { if (e.button === 0 && document.pointerLockElement === dom && !byHand) { down = true; redTap = SPELLS[selected].key === 'red'; } });
+    dom.addEventListener('mousedown', (e) => { if (e.button === 0 && document.pointerLockElement === dom && !byHand) { down = true; orbTap = ['red','purple'].includes(SPELLS[selected].key); } });
     addEventListener('mouseup', (e) => { if (e.button === 0 && !byHand) down = false; });
     // (a key calls the spell on it, and the wheel goes round those carried; not while the book of spells has them: `own`)
     // (while the Shrine is held and waits to be told which of its two, a key says that, and calls no spell)
@@ -220,7 +221,7 @@ export function createSpells({ world, air, fx, fire, staff, beam, ruin, blast, h
     },
     get cast() { return cast; }, set hear(fn) { heard = fn; }, set used(fn) { used = fn; },
     /** (`now`, for the Gaze: its mark is taken as already out, so that this press opens the eyes at once.) */
-    press(now = false) { down = true; if (SPELLS[selected].key === 'red') redTap = true; if (now && SPELLS[selected].key === 'gaze' && !stare) { spotting = true; armed = true; } }, release(paused = false) { down = false; if (paused) { gripped = redTap = false; red?.cancel(); } },
+    press(now = false) { down = true; if (['red','purple'].includes(SPELLS[selected].key)) orbTap = true; if (now && SPELLS[selected].key === 'gaze' && !stare) { spotting = true; armed = true; } }, release(paused = false) { down = false; if (paused) { gripped = orbTap = false; red?.cancel(); purple?.cancel(); } },
     /** Whether the Gaze's mark is out; and it is put away. */
     get spotting() { return spotting; }, cancelSpot() { if (spotting) { spotting = false; gaze.mark(null); cooldown = 0.2; } },
     /** Spells go this way and not the way the eye looks (a hand held up to a camera: hands.js); nothing gives the eye its say back. */
@@ -270,7 +271,7 @@ export function createSpells({ world, air, fx, fire, staff, beam, ruin, blast, h
     /** The waits are over (a fight begun again). */
     rested() { for (const k of Object.keys(cd)) cd[k] = 0; for (const k of Object.keys(mine)) mine[k] = 0; shared = 0; timeWas = 'idle'; domainWas = 'idle'; vermilion?.rested(); },
     /** Whatever is being cast or is in the air comes to nothing (the world is being put back). */
-    reset() { redTap = false; red?.clear(); bolts.length = 0; gusts.length = 0; vermilion?.clear(); if (channel || primed) { channel = false; primed = false; blast.cancel(); } if (tether) { tether = false; hole.release(); } if (leash) { leash = false; twister.release(); } moon = false; gather?.clear(); star = false; lodestar?.clear(); noon = false; zenith?.clear(); dove = false; nadir?.clear(); doom?.clear(); domain?.clear(); wrath = false; smite?.clear(); stare = false; spotting = false; gaze?.mark(null); gaze?.clear(); cleave?.clear(); giant?.clear(); down = false; hold = 0; cooldown = 0.4; if (apart) { shared = 0.4; loud = false; } flash.power = 0; shock.power = 0; },
+    reset() { orbTap = false; red?.clear(); purple?.clear(); bolts.length = 0; gusts.length = 0; vermilion?.clear(); if (channel || primed) { channel = false; primed = false; blast.cancel(); } if (tether) { tether = false; hole.release(); } if (leash) { leash = false; twister.release(); } moon = false; gather?.clear(); star = false; lodestar?.clear(); noon = false; zenith?.clear(); dove = false; nadir?.clear(); doom?.clear(); domain?.clear(); wrath = false; smite?.clear(); stare = false; spotting = false; gaze?.mark(null); gaze?.clear(); cleave?.clear(); giant?.clear(); down = false; hold = 0; cooldown = 0.4; if (apart) { shared = 0.4; loud = false; } flash.power = 0; shock.power = 0; },
     /** How bright the last burst still is to the eye, 0 to 1. */
     get glare() { return flash.power * flash.power * Math.max(0, 1 - Math.hypot(flash.x - camera.position.x, flash.z - camera.position.z) / 50); },
     blast, hole, twister, cleave, giant, gather, lodestar, zenith, nadir, doom, domain, gaze, smite,
@@ -483,7 +484,7 @@ export function createSpells({ world, air, fx, fire, staff, beam, ruin, blast, h
         }
         if (nadir.kick > 0) kick = Math.max(kick, 1.7 * nadir.kick);
         hold = 0;
-      } else if (spell.key === 'red' && red) {
+      } else if ((spell.key === 'red' && red) || (spell.key === 'purple' && purple)) {
         hold = 0;
       } else if (spell.key === 'lodestar' && lodestar) {
         // Lodestar: held, a blue star leaves the staff and is led about by where they look, and what it passes goes into it; let go, it bursts (lodestar.js)
@@ -645,16 +646,24 @@ export function createSpells({ world, air, fx, fire, staff, beam, ruin, blast, h
       // (apart: what this spell has just asked everything to wait is its own to wait, and the rest wait a moment)
       if (apart && cooldown > before + 1e-6) { mine[spell.key] = APART[spell.key] ?? cooldown; if (AMONG > shared) { shared = Math.min(cooldown, AMONG); loud = false; } }
       if (barred) down = held;
+      if (purple) {
+        if (!own()) purple.cancel();
+        const active = spell.key === 'purple' && cooldown <= 0 && own();
+        const fired = purple.update(cdt, active && (down || orbTap), tip, dir, hit);
+        if (active && purple.charge) { power = 1.48 + purple.charge; circle = .35 + .54 * purple.charge; }
+        if (fired) { kick = 1.72; cooldown = 3.4; }
+      }
       if (red) {
         const active = spell.key === 'red' && cooldown <= 0;
-        const fired = red.update(cdt, active && (down || redTap), tip, dir, hit);
-        redTap = false;
+        const fired = red.update(cdt, active && (down || orbTap), tip, dir, hit);
         if (active && (red.phase === 'wind' || red.phase === 'pin')) {
           power = 1.6 + red.charge; circle = .38 + .54 * red.charge;
         }
         if (fired) { kick = 1.55; cooldown = 2.2; }
       }
+      orbTap = false;
       cast.key = spell.key; cast.holding = (spell.key === 'fire' || spell.key === 'wind') && down && cooldown <= 0; cast.charge = cast.holding ? charge : 0;
+      if (spell.key==='purple' && purple?.charge) { cast.holding=true; cast.charge=purple.charge; }
       if (spell.key==='red' && red?.charge) { cast.holding=true; cast.charge=red.charge; }
       // (in a fight the rival's sun has its circle on the ground as theirs does: where it will go)
       if (fight?.sunBy?.() === 'foe' && zenith?.aiming) { target = zenith.aim; seal = 0.45 + 0.55 * zenith.heat; U.uSeal.value.z = zenith.reach; }
@@ -735,6 +744,15 @@ export function createSpells({ world, air, fx, fire, staff, beam, ruin, blast, h
       const [ground, tree] = fire.lamps();
       lamp(2, ground.x, ground.y, ground.z, 15, [2.2, 0.85, 0.2], ground.power);
       lamp(3, tree.x, tree.y, tree.z, 20, [2.2, 0.85, 0.22], tree.power);
+      if (purple?.light) {
+        const p = purple.centre;
+        if (purple.poles[0].visible) {
+          purple.poles.forEach(({position:v},i)=>lamp(i,v.x,v.y,v.z,6,i?[.01,.14,1]:[1,.007,.025],purple.light));
+        } else lamp(0,p.x,p.y,p.z,purple.phase==='flight'||purple.phase==='after'?Math.max(24,purple.radius*2.3):10,[.54,.052,1],purple.light);
+        if (purple.pull) U.uPush.value[1].set(p.x,p.z,11,purple.pull);
+        else if (purple.shockP) U.uPush.value[1].set(p.x,p.z,purple.shockR,3*purple.shockP);
+        if (purple.groundLight) lamp(purple.poles[0].visible ? 2 : 1,p.x,world.ground(p.x,p.z)+.55,p.z,13,[.38,.025,1],purple.groundLight);
+      }
       if (red?.light) {
         const p = red.centre;
         lamp(0, p.x,p.y,p.z,red.phase === 'burst'?19:9,[1,.007,.022],red.light);
