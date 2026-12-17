@@ -121,7 +121,8 @@ export function createNet({ duel, onChange = () => {}, onKept = () => {}, onEnde
   let away = keptAway();
   // (a match whose fight has begun, of either duel: leaving it is said to the room as leaving, `bye`; only a ranked one,
   // the Arena's, costs Quick match a while)
-  const fighting = () => going && duel.game.phase !== 'done' && (duel.game.round > 1 || ['fight', 'over'].includes(duel.game.phase));
+  // (in a match, from the moment it is made, countdown and all: once you're in, you're in)
+  const fighting = () => going && duel.game.phase !== 'done';
   const stakes = () => fighting() && !CLASSIC;
   const bye = () => { try { room?.send({ k: 'bye' }); } catch { /* gone already */ } if (!stakes()) return; const now = Date.now(); away = { until: now + AWAY_MS, at: now, change: null }; keepAway(away); };
   // (what leaving cost is in Patch's word once the room has kept the match: read a moment after)

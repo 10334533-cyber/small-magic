@@ -957,6 +957,8 @@ export function createDuel({ world, air, fx, fire = null, scene, camera, walker,
       game.won.you = game.won.foe = 0; game.round = 1; game.phase = 'ready'; game.t = 0; boltN = 0; frostOwed = 0;
       matchN = 0; newMatch(); fresh();
       stand();
+      // (the room told at once that a match has begun: from here, whoever leaves it has lost it, server/room.js)
+      report();
     },
     /** The match begins again from its first round, by these rules: at once against the game's own rival, or (two
      *  players) at `at` by the room's clock, the same for both. */
@@ -965,6 +967,7 @@ export function createDuel({ world, air, fx, fire = null, scene, camera, walker,
       if (net) { net.fightAt = at ?? net.now() + 3000; net.overAt = 0; net.last = null; net.blown = false; frostOwed = 0; newMatch(); }
       game.won.you = game.won.foe = 0; game.round = 1; game.phase = 'ready'; game.t = 0; fresh();
       stand();
+      if (net) report();
     },
     sets: SETS, use,
     get set() { return game.set; },

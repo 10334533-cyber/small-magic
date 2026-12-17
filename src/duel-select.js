@@ -38,7 +38,10 @@ const CSS = `
   #duels::before { content: ''; position: absolute; inset: 0; background: radial-gradient(ellipse at 50% 46%, rgba(10,7,22,.5), rgba(10,7,22,.86) 78%); }
   #duels.on { opacity: 1; pointer-events: auto; }
   #duels .row { position: relative; display: flex; align-items: flex-start; gap: 4vw; height: 94vh; margin-top: -2vh; }
-  #duels .row > .side { width: max-content; min-width: min(30vw, 56vh); min-height: 80vh; padding-top: 11vh; box-sizing: border-box; }
+  /* (the right side as tall as the view allows, and the board in what is left of it, scrolled, fading out at its foot) */
+  #duels .row > .side { width: max-content; min-width: min(30vw, 56vh); height: 94vh; padding-top: 9vh; box-sizing: border-box; display: flex; flex-direction: column; }
+  #duels .row > .side .list { flex: 1 1 auto; min-height: 0; overflow-y: auto; scrollbar-width: none; padding-bottom: 3vh; -webkit-mask-image: linear-gradient(#000 calc(100% - 6vh), transparent); mask-image: linear-gradient(#000 calc(100% - 6vh), transparent); }
+  #duels .row > .side .list::-webkit-scrollbar { display: none; }
   /* (a card for each way of fighting, as the bosses' are: the chosen one lit) */
   #duels .grid { display: grid; grid-template-columns: repeat(2, auto); gap: 2vh 2.4vh; padding: 7vh 2.6vh 3vh; box-sizing: border-box; align-self: center; }
   #lobby #duels button.card { all: unset; position: relative; height: var(--h); aspect-ratio: 2 / 3; cursor: pointer; transform: scale(.94); filter: brightness(.45) saturate(.7); transition: transform .35s cubic-bezier(.2,.7,.2,1), filter .35s ease; }
@@ -54,7 +57,7 @@ const CSS = `
   #duels .name i b { display: inline; font-size: inherit; color: #fff3d6; font-style: normal; font-variant-numeric: tabular-nums; }
   #duels .name i { display: block; margin: .5vh 0 0 .2vh; font-size: 2vh; color: #e9c987; min-height: 1.2em; }
   /* (the way into a duel: one of three, drawn as the title's own lines are, the chosen one lit with its diamond) */
-  #duels .ways { display: flex; flex-direction: column; align-items: flex-start; gap: .2vh; margin: 2vh 0 0 -1.6vh; }
+  #duels .ways { display: flex; flex-wrap: wrap; align-items: center; gap: .4vh 1.2vh; margin: 2vh 0 0 -1.6vh; }
   #lobby #duels button.way { all: unset; position: relative; cursor: pointer; padding: .55vh 2vh .55vh 4.4vh; font-size: 2.7vh; letter-spacing: .1em; color: #f6ead0; opacity: .62; text-shadow: 0 .2vh 1.3vh rgba(10,7,22,.85); transition: opacity .14s, transform .16s cubic-bezier(.2,.7,.2,1), color .14s; }
   #lobby #duels button.way::before { content: ''; position: absolute; left: 1.2vh; top: 50%; width: 1.15vh; height: 1.15vh; margin-top: -.58vh; transform: rotate(45deg) scale(0); background: #ffe2a0; box-shadow: 0 0 1.6vh .35vh rgba(255,200,110,.8); transition: transform .2s cubic-bezier(.2,.7,.2,1.5); }
   #lobby #duels button.way:hover { opacity: .9; }

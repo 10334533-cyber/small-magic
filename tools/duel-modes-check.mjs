@@ -43,6 +43,9 @@ try {
     return [...seen];
   });
   check('the rival casts Classic spells and none of the Arena\'s', cast.some((k) => ['fire', 'frost', 'blast'].includes(k)) && !cast.some((k) => k.startsWith('kit:')), cast.join(' '));
+  // (a live round to cast in: the rival's work before it slept, or a round's end, may have come between)
+  await C.p.evaluate(() => { const D = window.lab.duel; D.mind.asleep = true; D.you.hp = D.rules?.health ?? 100; });
+  await until(C, () => window.lab.duel.game.phase === 'fight' && !window.lab.duel.you.dead, 30000);
   const mine = await C.p.evaluate(async () => {
     const D = window.lab.duel, got = {}, step = () => new Promise((r) => setTimeout(r, 120));
     for (const [k, code] of [['frost', 'KeyE'], ['blast', 'KeyQ'], ['wall', 'KeyF']]) {

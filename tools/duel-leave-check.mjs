@@ -39,7 +39,7 @@ try {
   check('B, who left, loses rating', b0 != null && b1 != null && b1 < b0, `${b0} -> ${b1}`);
   await A.ctx.close(); await B.ctx.close();
 
-  // (leaving before any fight: nothing moves)
+  // (leaving in the countdown, before any fight: once you're in, you're in)
   // (players who haven't just left one: closing the page mid-match is leaving on purpose, and shuts Quick match a while)
   A = await open('?test=3&nopad&nosound'); B = await open('?test=4&nopad&nosound');
   const a2 = await ratingOf(A), b2 = await ratingOf(B);
@@ -49,7 +49,7 @@ try {
   const early = await B.p.evaluate(() => window.lab.duel.game.phase);
   await B.ctx.close(); await sleep(6000);
   B = await open('?test=4&nopad&nosound');
-  check('leaving before the fight moves nobody', early === 'ready' ? (await ratingOf(A)) === a2 && (await ratingOf(B)) === b2 : true, `left in ${early}; A ${a2}->${await ratingOf(A)}, B ${b2}->${await ratingOf(B)}`);
+  check('leaving in the countdown, before the first fight, is a loss all the same', early === 'ready' ? (await ratingOf(A)) > a2 && (await ratingOf(B)) < b2 : true, `left in ${early}; A ${a2}->${await ratingOf(A)}, B ${b2}->${await ratingOf(B)}`);
   for (const [n, x] of [['A', A], ['B', B]]) if (x.problems.length) check(`${n}: no errors`, false, x.problems.slice(0, 3).join(' | '));
 } finally { await browser.close(); }
 console.log(fails ? `${fails} failed` : 'all passed');
