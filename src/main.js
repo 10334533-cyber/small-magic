@@ -28,6 +28,8 @@ import { createRuin } from './ruin.js';
 import { createBlast } from './blast.js';
 import { createHole } from './hole.js';
 import { createGather } from './gather.js';
+import { createRed } from './red.js';
+import { RED_SANDBOX } from './spells.js';
 import { createLodestar } from './lodestar.js';
 import { createZenith } from './zenith.js';
 import { createNadir } from './nadir.js';
@@ -333,6 +335,7 @@ const hole = createHole({ air, world, fx, fire, ruin, scene });
 const twister = createTwister({ air, world, fx, fire, ruin, scene });
 // (Gather is the sandbox's: what it does to the ground and the buildings is not something two could share in a duel)
 const gather = !duelling ? createGather({ air, world, fx, ruin, scene, fire, quality: q.has('gq') ? Number(q.get('gq')) : null, heard: (what, o) => sound?.cue(what, o) }) : null;
+const red = RED_SANDBOX ? createRed({ scene, camera, world, fx, ruin, drill, other, heard: (what,o)=>sound?.cue(what,o) }) : null;
 const lodestar = !duelling ? createLodestar({ air, world, fx, ruin, scene, heard: (what, o) => sound?.cue(what, o) }) : null;
 // (and its music: fetched when the spell is first taken up, not before)
 // (the sound of the sun thrown while a fight's time is stopped is kept until time is let go: it hangs until then)
@@ -410,7 +413,7 @@ const ward = q.has('versus') && staff && !duelling ? createWard({ scene, camera,
 const constellation = staff && !duelling ? createConstellation({ scene, camera, world, ruin, fx, heard: (what, o) => sound?.cue(what, o) }) : null;
 // (the fight with the boss: Vermilion, pmar's small red shot: vermilion.js)
 const vermilion = staff && !duelling ? createVermilion({ air, world, fx, ruin, scene, heard: (what, o) => sound?.cue(what, o) }) : null;
-const spells = staff && !duelling ? createSpells({ world, air, fx, fire, staff, beam, ruin, blast, hole, twister, time, cleave, giant, gather, lodestar, zenith, nadir, doom, domain, gaze, smite, ward, constellation: constellation, earth, vermilion, camera, walker, dom: renderer.domElement, carried, only: q.has('versus') || (q.has('hands') && !q.has('boss')), onBar, own: () => !book?.shown, onSelect: (i) => { spellsBar.select(i); book?.show(i); if (SPELLS[i]?.key === 'gather') hymn?.ready(); if (SPELLS[i]?.key === 'domain') chant?.ready(); if (SPELLS[i]?.key === 'zenith') anthem?.ready(); if (SPELLS[i]?.key === 'nadir') descent?.ready(); if (SPELLS[i]?.key === 'doom') dirge?.ready(); if (SPELLS[i]?.key === 'gaze') gazeBeats?.ready(); } }) : null;
+const spells = staff && !duelling ? createSpells({ world, air, fx, fire, staff, beam, ruin, blast, hole, twister, time, cleave, giant, gather, lodestar, red, zenith, nadir, doom, domain, gaze, smite, ward, constellation: constellation, earth, vermilion, camera, walker, dom: renderer.domElement, carried, only: q.has('versus') || (q.has('hands') && !q.has('boss')), onBar, own: () => !book?.shown, onSelect: (i) => { spellsBar.select(i); book?.show(i); if (SPELLS[i]?.key === 'gather') hymn?.ready(); if (SPELLS[i]?.key === 'domain') chant?.ready(); if (SPELLS[i]?.key === 'zenith') anthem?.ready(); if (SPELLS[i]?.key === 'nadir') descent?.ready(); if (SPELLS[i]?.key === 'doom') dirge?.ready(); if (SPELLS[i]?.key === 'gaze') gazeBeats?.ready(); } }) : null;
 // The sandbox's Constellation and Vermilion are aimed: neither goes after the wizard who rehearses. Each that passes
 // through him is a blow to him (wizard.js, rehearse).
 if (drill && (constellation || vermilion)) {
@@ -982,7 +985,7 @@ function tick(dt) {
   // (in the arena nothing a spell does slows the world: the other player's page would not be slowed with it)
   const pace = versus ? clock.pace * time.pace * (book?.pace ?? 1) : clock.pace * blast.pace * hole.pace * time.pace * (cleave?.pace ?? 1) * (giant?.pace ?? 1) * (gather?.pace ?? 1) * (lodestar?.pace ?? 1) * (zenith?.pace ?? 1) * (nadir?.pace ?? 1) * (doom?.pace ?? 1) * (gaze?.pace ?? 1) * (smite?.pace ?? 1) * (book?.pace ?? 1) * (titanSlam?.pace ?? 1) * (nightFight?.pace ?? 1), back = time.back;
   // (a singularity opens the eye wider)
-  const fovNow = world.fov + hole.fov + (gaze?.fov ?? 0) + (smite?.fov ?? 0) + (gather?.fov ?? 0) + (lodestar?.fov ?? 0) + (zenith?.fov ?? 0) + (nadir?.fov ?? 0) + (titanShock?.fov ?? 0) + (titanFight?.zoom ?? 0) + (nightFight?.zoom ?? 0) + (doom?.fov ?? 0) + (domain?.fov ?? 0) + (duel?.fov ?? 0) + (cleave?.fov ?? 0) + (giant?.fov ?? 0) + (constellation?.fov ?? 0) + (duel ? 0 : 9 * Math.sin(Math.PI * Math.min(1, hop.t / RULES.dash.takes)));
+  const fovNow = world.fov + hole.fov + (gaze?.fov ?? 0) + (smite?.fov ?? 0) + (gather?.fov ?? 0) + (red?.fov ?? 0) + (lodestar?.fov ?? 0) + (zenith?.fov ?? 0) + (nadir?.fov ?? 0) + (titanShock?.fov ?? 0) + (titanFight?.zoom ?? 0) + (nightFight?.zoom ?? 0) + (doom?.fov ?? 0) + (domain?.fov ?? 0) + (duel?.fov ?? 0) + (cleave?.fov ?? 0) + (giant?.fov ?? 0) + (constellation?.fov ?? 0) + (duel ? 0 : 9 * Math.sin(Math.PI * Math.min(1, hop.t / RULES.dash.takes)));
   if (Math.abs(camera.fov - fovNow) > 0.01) { camera.fov = fovNow; camera.updateProjectionMatrix(); }
   air.uniforms.uNow.value += dt * pace - dt * back;
   input.airborne = !walker.grounded && Boolean(spells) && !duel && !versus;
@@ -1153,7 +1156,7 @@ function tick(dt) {
   if (nadir?.cuts) { const away = nadir.staged; if (away !== cine) { cine = away; const e = document.getElementById('spells'); if (e) e.style.visibility = away ? 'hidden' : ''; } }
   if (wide > 0) { camera.updateMatrixWorld(true); wideQ.setFromRotationMatrix(wideM.lookAt(farView.eye, farView.target, camera.up)); camera.position.lerp(farView.eye, wide); camera.quaternion.slerp(wideQ, wide); }
   // (and shakes the eye)
-  if (blast.shake + hole.shake + twister.shake + (gather?.shake ?? 0) + (lodestar?.shake ?? 0) + (zenith?.shake ?? 0) + (nadir?.shake ?? 0) + (titanShock?.shake ?? 0) + (nightFight?.shake ?? 0) + (vermilion?.shake ?? 0) * 0.5 + (doom?.shake ?? 0) + (domain?.shake ?? 0) + (gaze?.shake ?? 0) + (smite?.shake ?? 0) + (duel?.shake ?? versus?.shake ?? 0) + (cleave?.shake ?? 0) + (giant?.shake ?? 0) + (titanFight?.shake ?? 0) > 0.002) { const s = blast.shake + hole.shake + (gather?.shake ?? 0) + (lodestar?.shake ?? 0) + (zenith?.shake ?? 0) + (nadir?.shake ?? 0) + (titanShock?.shake ?? 0) + (nightFight?.shake ?? 0) + (vermilion?.shake ?? 0) * 0.5 + (doom?.shake ?? 0) + (domain?.shake ?? 0) + (gaze?.shake ?? 0) + (smite?.shake ?? 0) + twister.shake * 0.5 + (duel?.shake ?? versus?.shake ?? 0) + (cleave?.shake ?? 0) * 0.8 + (giant?.shake ?? 0) * 0.6 + (titanFight?.shake ?? 0) * 0.9; shaking += dt; camera.rotateX(Math.sin(shaking * 61) * Math.sin(shaking * 37 + 1) * 0.03 * s * feel.shake); camera.rotateY(Math.sin(shaking * 53 + 2) * Math.sin(shaking * 29) * 0.03 * s * feel.shake); camera.rotateZ(Math.sin(shaking * 47 + 4) * 0.018 * s * feel.shake); }
+  if (blast.shake + hole.shake + twister.shake + (gather?.shake ?? 0) + (red?.shake ?? 0) + (lodestar?.shake ?? 0) + (zenith?.shake ?? 0) + (nadir?.shake ?? 0) + (titanShock?.shake ?? 0) + (nightFight?.shake ?? 0) + (vermilion?.shake ?? 0) * 0.5 + (doom?.shake ?? 0) + (domain?.shake ?? 0) + (gaze?.shake ?? 0) + (smite?.shake ?? 0) + (duel?.shake ?? versus?.shake ?? 0) + (cleave?.shake ?? 0) + (giant?.shake ?? 0) + (titanFight?.shake ?? 0) > 0.002) { const s = blast.shake + hole.shake + (gather?.shake ?? 0) + (red?.shake ?? 0) + (lodestar?.shake ?? 0) + (zenith?.shake ?? 0) + (nadir?.shake ?? 0) + (titanShock?.shake ?? 0) + (nightFight?.shake ?? 0) + (vermilion?.shake ?? 0) * 0.5 + (doom?.shake ?? 0) + (domain?.shake ?? 0) + (gaze?.shake ?? 0) + (smite?.shake ?? 0) + twister.shake * 0.5 + (duel?.shake ?? versus?.shake ?? 0) + (cleave?.shake ?? 0) * 0.8 + (giant?.shake ?? 0) * 0.6 + (titanFight?.shake ?? 0) * 0.9; shaking += dt; camera.rotateX(Math.sin(shaking * 61) * Math.sin(shaking * 37 + 1) * 0.03 * s * feel.shake); camera.rotateY(Math.sin(shaking * 53 + 2) * Math.sin(shaking * 29) * 0.03 * s * feel.shake); camera.rotateZ(Math.sin(shaking * 47 + 4) * 0.018 * s * feel.shake); }
   // (and the Cleave's blows)
   if (cleave && (cleave.jolt.x || cleave.jolt.y || cleave.jolt.z)) { camera.rotateX(cleave.jolt.x * feel.shake); camera.rotateY(cleave.jolt.y * feel.shake); camera.rotateZ(cleave.jolt.z * feel.shake); }
   // (and the night wizard's blows: your head goes the way of them, and after his smash you are on the ground)
@@ -1296,6 +1299,7 @@ function tick(dt) {
   // (and a deep gold for Gather, while something stands before the sun)
   if (gather && gather.dark > Math.max(time.dark, twister.dark, hole.dark, blast.dark)) { post.doomWarm = 1; post.doom = gather.dark; post.doomTint(0.3, 0.23, 0.13, 0.55); }
   // (and one deep blue for the Lodestar, for as long as it is out)
+  if (red?.dark > Math.max(time.dark,twister.dark,hole.dark,blast.dark)) { post.doomWarm=0; post.doom=red.dark; post.doomTint(.22,.001,.014,.075); }
   if (lodestar && lodestar.dark > Math.max(time.dark, twister.dark, hole.dark, blast.dark, gather?.dark ?? 0)) { post.doomWarm = 0; post.doom = lodestar.dark; post.doomTint(0.006, 0.035, 0.22, 0.03); }
   // (and a deep blue for Nadir, the higher they are)
   if (nadir && nadir.dark > Math.max(time.dark, twister.dark, hole.dark, blast.dark, gather?.dark ?? 0)) { post.doomWarm = 0; post.doom = nadir.dark; post.doomTint(0.06, 0.12, 0.5, 0.2); }
@@ -1320,12 +1324,13 @@ function tick(dt) {
   if (doom?.ink) post.inkTint(1, 0.05, 0.14); else if (domain?.ink) post.inkTint(1, 0.09, 0.06); else post.inkTint();
   // (the Gaze's instant is drawn in its own two colours: red on black, then black on red; and the game's circle is written round the view)
   { const gz = !doom?.ink && !domain?.ink && blast.ink === 0 && !(gather && gather.ink !== 0) && (gazeP?.ink || smiteP?.ink); if (gz) post.inkPair([0.015, 0, 0.02], [1.7, 0.06, 0.05]); else post.inkPair([0, 0, 0], [1, 1, 1]); }
-  if (lodestar?.ink) post.inkPair([0, 0.012, 0.09], [0.55, 1.45, 2.1]);
+  if (red?.ink) post.inkPair([.011,0,.004],red.ink<0?[1.7,1.33,1.19]:[2,.045,.04]);
+  else if (lodestar?.ink) post.inkPair([0, 0.012, 0.09], [0.55, 1.45, 2.1]);
   if (gazeP) post.runeRing(gazeP.rune.on, gazeP.rune.written, gazeP.rune.turn, gazeP.ink ? [1.9, 1.5, 0.75] : [2.4, 1.3, 0.45]);
   // (the great Constellation's instant, theirs or the rival's: ink, and rays from where it ended)
   const zInk = conP?.ink || versus?.foeConstellation?.ink || 0, zAt = conP?.ink ? conP.struck : versus?.foeConstellation?.struck;
   post.inkMix = feel.soft ? SOFT.ink : 1;
-  post.ink = nightFight?.ink ? nightFight.ink : doom?.ink ? doom.ink : domain?.ink ? domain.ink : blast.ink !== 0 ? blast.ink : lodestar?.ink ? lodestar.ink : gather && gather.ink !== 0 ? gather.ink : gazeP?.ink ? gazeP.ink : smiteP?.ink ? smiteP.ink : zInk !== 0 ? zInk : verP?.ink ? verP.ink : time.ink; post.wave = time.wave; post.rewind = time.streak; post.white = (feel.soft ? SOFT.white : 1) * Math.max(blast.white, hole.white, twister.white, time.white, gather?.white ?? 0, zenith?.white ?? 0, nadir?.white ?? 0, titanShock?.white ?? 0, (gazeP?.white ?? 0) * 0.7, (smiteP?.white ?? 0) * 0.85, duel?.white ?? 0, conP?.white ?? 0, verP?.white ?? 0, versus?.foeConstellation?.white ?? 0, nightOf?.white ?? 0); post.blaze = (feel.soft ? SOFT.blaze : 1) * Math.max(blast.blaze * (1 - 0.88 * time.on), gather?.blaze ?? 0, zenith?.blaze ?? 0, nadir?.blaze ?? 0, titanFight?.blaze ?? 0);
+  post.ink = red?.ink ? red.ink : nightFight?.ink ? nightFight.ink : doom?.ink ? doom.ink : domain?.ink ? domain.ink : blast.ink !== 0 ? blast.ink : lodestar?.ink ? lodestar.ink : gather && gather.ink !== 0 ? gather.ink : gazeP?.ink ? gazeP.ink : smiteP?.ink ? smiteP.ink : zInk !== 0 ? zInk : verP?.ink ? verP.ink : time.ink; post.wave = time.wave; post.rewind = time.streak; post.white = (feel.soft ? SOFT.white : 1) * Math.max(red?.white ?? 0, blast.white, hole.white, twister.white, time.white, gather?.white ?? 0, zenith?.white ?? 0, nadir?.white ?? 0, titanShock?.white ?? 0, (gazeP?.white ?? 0) * 0.7, (smiteP?.white ?? 0) * 0.85, duel?.white ?? 0, conP?.white ?? 0, verP?.white ?? 0, versus?.foeConstellation?.white ?? 0, nightOf?.white ?? 0); post.blaze = (feel.soft ? SOFT.blaze : 1) * Math.max(blast.blaze * (1 - 0.88 * time.on), gather?.blaze ?? 0, zenith?.blaze ?? 0, nadir?.blaze ?? 0, titanFight?.blaze ?? 0);
   // (the night wizard's sky, and what of his has just gone off: after everything else has had its say)
   nightOf?.sky(post);
   // (Vermilion's, the eighth of them: round where it struck; and its turned half is in red on black)
@@ -1336,6 +1341,7 @@ function tick(dt) {
   // (against the boss, he is the dark shape of Vermilion's picture)
   if (redInk && titan) { camera.getWorldDirection(inkFwd); post.inkBand(camera, inkFwd.dot(inkTo.copy(titan.chest).sub(camera.position)), 0.55 * titan.tall); } else post.inkBand(camera);
   if (zInk !== 0 && blast.ink === 0 && !doom?.ink && !domain?.ink) post.shock(camera, zAt, 0, 0);
+  else if (red?.shockP || red?.ink) post.shock(camera, red.centre,red.shockR,red.shockP);
   else if (redInk) post.shock(camera, verP.struck, 0, 0);
   else if (doom?.shockP > 0) post.shock(camera, doom.shockAt, doom.shockR, doom.shockP);
   else if (zenith?.shockP > 0) post.shock(camera, zenith.shockAt, zenith.shockR, zenith.shockP);
@@ -1392,7 +1398,7 @@ const head = new THREE.Vector3();
 const lab = window.lab = {
   bossTheme,
   titan, titanBody, titanSkin, titanMoves, audition, bossHud, titanFight, nightFight, titanDev, hop, get fought() { return fought; }, set fought(v) { fought = v; }, get wonIn() { return wonIn; }, get dropping() { return dropping; }, cleave,
-  grade, regrade, probes, aimLab, get bare() { return bare; }, giant, gather, lodestar, zenith, nadir, doom, gaze, smite, gazeBeats, descent, dirge, chant, hymn, anthem, book, THREE, camera, input, post, renderer, scene, timings, world, walker, clock, air, fx, fire, flames, spells, ruin, blast, hole, twister, time, wizard: other, me, drill, bind, duel, versus, versusNet, night, ward, constellation, earth, vermilion, net, set third(v) { third = Boolean(v); }, set heat(v) { heatAt = v; if (v != null) heat = v; }, get heat() { return heat; }, get third() { return third; }, way: world.way, heightAt: world.ground, ground: world.ground, counts: world.counts,
+  grade, regrade, probes, aimLab, red, get bare() { return bare; }, giant, gather, lodestar, zenith, nadir, doom, gaze, smite, gazeBeats, descent, dirge, chant, hymn, anthem, book, THREE, camera, input, post, renderer, scene, timings, world, walker, clock, air, fx, fire, flames, spells, ruin, blast, hole, twister, time, wizard: other, me, drill, bind, duel, versus, versusNet, night, ward, constellation, earth, vermilion, net, set third(v) { third = Boolean(v); }, set heat(v) { heatAt = v; if (v != null) heat = v; }, get heat() { return heat; }, get third() { return third; }, way: world.way, heightAt: world.ground, ground: world.ground, counts: world.counts,
   player: walker,
   follow: { get yaw() { return walker.yaw; }, set yaw(v) { walker.yaw = v; }, get pitch() { return walker.pitch; }, set pitch(v) { walker.pitch = v; }, want: 0, distance: 0, pivot: new THREE.Vector3() },
   doll: { man: { bones: { Head: { getWorldPosition: (v) => v.copy(walker.feet).setY(walker.feet.y + 1.66) } } } },
@@ -1441,6 +1447,7 @@ function warmMagic() {
   earth?.warm?.(ahead.clone().setY(world.ground(ahead.x, ahead.z)));
   time.warm();
   gather?.warm(ahead.clone());
+  red?.warm(ahead);
   lodestar?.warm(ahead.clone());
   nadir?.warm(ahead.clone());
   cleave?.warm();

@@ -9,28 +9,13 @@ import { SOUNDS } from './tools/sounds.mjs';
 const here = path.dirname(fileURLToPath(import.meta.url));
 const dist = path.join(here, 'dist');
 
-// The boss's stand, walk and run are Mixamo's files, which are not in this repo (MISSING_ASSETS.md, Hyperion's moves).
-// A build without them still runs, but Hyperion stands as he was made, arms out, and never walks or runs: 2.10.4 went
-// out to players like that. So no build is made without them, unless it is asked for: `--no-boss-moves`.
 const bossMoves = (dir) => {
   const list = JSON.parse(fs.readFileSync(path.join(dir, 'moves.json'), 'utf8'));
   const files = new Map(list.groups.flatMap((g) => g.moves).filter((m) => m.file).map((m) => [m.id, m.file]));
   const WAY = 1; // (the walk the fight plays: src/titan-walk.js `WAY`)
   return [list.walks?.[WAY]?.idle, list.walks?.[WAY]?.walk, list.run?.id].map((id) => files.get(id)).filter(Boolean);
 };
-{
-  const dir = path.join(here, 'public/boss/moves');
-  const gone = fs.existsSync(path.join(dir, 'moves.json')) ? bossMoves(dir).filter((f) => !fs.existsSync(path.join(dir, f))) : [];
-  if (gone.length && !process.argv.includes('--no-boss-moves')) {
-    console.error(`\nNot built: Hyperion's moves are missing from public/boss/moves/:\n${gone.map((f) => `  ${f}`).join('\n')}\n`
-      + 'Without them the boss stands still with his arms out and never walks or runs.\n'
-      + 'They are Mixamo\'s and are not in this repo: MISSING_ASSETS.md, "Hyperion\'s moves", says how to get them.\n'
-      + 'To build without them all the same (never for a release): node build.mjs --no-boss-moves\n');
-    process.exit(1);
-  }
-  if (gone.length) console.warn(`Built without Hyperion's moves (${gone.join(', ')}): he will stand still. Not for a release.`);
-}
-// The recordings are not in this repo either (MISSING_ASSETS.md, The recordings). A build without them still runs, and
+// The licensed recordings are excluded from source control (MISSING_ASSETS.md, The recordings). A build without them still runs, and
 // whatever has no part made in code is silent: 2.10.20 went out to players without Blue's six, and Blue made no sound.
 // So no build is made unless every one of them is there, unless it is asked for: `--no-recordings`.
 // (BY_HAND: those tools/sounds.mjs does not make. A new sound goes in its list, or here.)
@@ -38,18 +23,55 @@ const BY_HAND = ['doomscream-cry', 'doomscream-drag', 'doomscream-fall', 'doomsc
   // Erebus's 38 (MISSING_ASSETS.md, Erebus, His recordings): the Chains, his blows, his beam's burn, his scream
   'nbburn', 'ncbite', 'ncfree', 'nchaul1', 'nchaul2', 'nchaul3', 'ncheavy', 'ncjingle1', 'ncjingle2', 'ncrattle', 'ncsnap', 'nhbodypunch', 'nhbodyslam', 'nhbonecrack', 'nhbonesnap', 'nhchop19', 'nhchop25', 'nhcleanstab', 'nhdagger',
   'nhdeeppunch', 'nhdisembowel', 'nhdistboom', 'nhdistimpact', 'nhheadexplode', 'nhhorrorstab', 'nhhugepunch', 'nhrip', 'nhscrewdriver', 'nhshovel', 'nhstabpunch', 'scare1', 'scare2', 'scare3', 'scare4', 'scare5', 'scare6', 'scare7', 'scare8'];
-{
-  const dir = path.join(here, 'public/audio');
-  const need = [...SOUNDS.flatMap((s) => (s.steps ? Array.from({ length: s.steps }, (_, i) => `${s.id}${i + 1}`) : [s.id])), ...BY_HAND];
-  const gone = need.filter((id) => !fs.existsSync(path.join(dir, `${id}.ogg`)));
-  if (gone.length && !process.argv.includes('--no-recordings')) {
-    console.error(`\nNot built: recordings are missing from public/audio/ (${gone.length} of the game's ${need.length}):\n  ${gone.join(', ')}\n`
-      + 'Without them what they are the sound of is silent in the game.\n'
-      + 'They are not in this repo: MISSING_ASSETS.md, "The recordings", says how to get them (node tools/sounds.mjs fetch).\n'
-      + 'To build without them all the same (never for a release): node build.mjs --no-recordings\n');
-    process.exit(1);
+
+// The files that cannot travel with the source. Check before Vite replaces dist.
+// A local preview can deliberately omit a group. Never publish one of those builds.
+const problems = [];
+const needed = (file, check, skip) => {
+  try {
+    const bytes = fs.readFileSync(path.join(here, 'public', file));
+    if (!check(bytes)) throw Error('invalid file');
+  } catch (e) {
+    const message = 'public/' + file + ': ' + (e.code === 'ENOENT' ? 'missing' : e.message);
+    if (skip) console.warn('Local preview only: ' + message);
+    else problems.push(message);
   }
-  if (gone.length) console.warn(`Built without ${gone.length} recordings (${gone.join(', ')}): they will be silent. Not for a release.`);
+};
+const starts = (magic) => (b) => b.toString('ascii', 0, magic.length) === magic;
+const preview = (flag) => process.argv.includes(flag) && !process.argv.includes('--check-assets');
+const wizard = ['standing 1h magic attack 01', 'standing 2h magic attack 01', 'standing block idle', 'standing idle', 'standing jump running', 'standing react death backward', 'standing react small from front', 'standing run back', 'standing run forward', 'standing run left', 'standing run right', 'standing sprint forward', 'standing walk back', 'standing walk forward', 'standing walk left', 'standing walk right'];
+const beast = ['beast crawl', 'beast creep', 'beast run', 'beast leap', 'beast swipe', 'beast punch', 'beast roar', 'beast scream', 'beast idle'];
+for (const id of ['wizard', 'brute']) {
+  const required = id === 'wizard' ? wizard : [...wizard, ...beast];
+  function checkClips(names) {
+    const missing = required.filter((name) => !names.includes(name));
+    if (missing.length) throw Error('missing animations: ' + missing.join(', '));
+    return true;
+  }
+  needed('people/' + id + '.glb', (b) => {
+    if (!starts('glTF')(b) || b.readUInt32LE(8) !== b.length) return false;
+    const gltf = JSON.parse(b.toString('utf8', 20, 20 + b.readUInt32LE(12)));
+    return gltf.meshes?.length && checkClips(gltf.animations.map((a) => a.name));
+  }, preview('--no-people'));
+  needed('people/' + id + '.json', (b) => {
+    const { clips } = JSON.parse(b);
+    return checkClips(Object.keys(clips).filter((k) => clips[k].frames > 0));
+  }, preview('--no-people'));
+}
+needed('people/portrait.webp', (b) => starts('RIFF')(b) && b.toString('ascii', 8, 12) === 'WEBP', preview('--no-people') || preview('--no-portrait'));
+const moves = bossMoves(path.join(here, 'public/boss/moves'));
+if (new Set(moves).size !== 3) throw Error('Expected stand, walk and run in public/boss/moves/moves.json');
+for (const f of moves) needed('boss/moves/' + f, starts('Kaydara FBX Binary'), preview('--no-boss-moves'));
+const automatic = SOUNDS.flatMap((s) => s.steps ? Array.from({ length: s.steps }, (_, i) => s.id + (i + 1)) : [s.id]);
+const included = ['nrdeath', 'nrgrow', 'nrhunt1', 'nrhunt2', 'nrmid'];
+for (const id of [...automatic, ...BY_HAND, ...included]) needed('audio/' + id + '.ogg', starts('OggS'), preview('--no-recordings'));
+if (problems.length) {
+  console.error('Not built. See MISSING_ASSETS.md for Mixamo, Sonniss and manual files.\n' + problems.join('\n'));
+  process.exit(1);
+}
+if (process.argv.includes('--check-assets')) {
+  console.log('Checked both characters, their animations, portrait, Hyperion and ' + (automatic.length + BY_HAND.length + included.length) + ' audio files.');
+  process.exit(0);
 }
 execSync(`node "${path.join(here, 'node_modules/vite/bin/vite.js')}" build --config vite.config.mjs`, { cwd: here, stdio: 'inherit' });
 
