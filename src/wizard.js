@@ -8,6 +8,7 @@
 //
 // The figure and his moves are not in a copy of this repository (MISSING_ASSETS.md): without public/people/wizard.glb
 // there is no wizard, and the game says so in the console and goes on.
+import { Walker } from './player.js';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { clone as cloneFigure } from 'three/addons/utils/SkeletonUtils.js';
@@ -719,6 +720,7 @@ export async function loadWizard({ air, world, scene, url = './people/wizard.glb
 /** Someone to look at: a wizard who keeps his face to `eye` and goes through what a player does, by a list, round
  *  and round within a few paces of where he was stood. */
 export function rehearse(wizard, world) {
+  let flung = null;
   const home = wizard.body.position.clone(), at = home.clone(), vel = V();
   const LIST = [
     ['stand', 1.6], ['left', 1.6], ['right', 1.6], ['quick', 0.5], ['quick', 0.5], ['quick', 0.9], ['forward', 1.4], ['back', 1.4],
@@ -732,6 +734,14 @@ export function rehearse(wizard, world) {
   const recent = [];
   return {
     get doing() { return LIST[i][0]; },
+    repel(dir, force) {
+      this.hit(6);
+      lain = FLAT;
+      flung = new Walker(world);
+      flung.feet.copy(wizard.body.position);
+      flung.vel.copy(dir).setY(0).normalize().multiplyScalar(9+force*26);
+      flung.vel.y=3+force*7;
+    },
     /** Whether he is laid flat now. */
     get down() { return lain > 0; },
     /** A blow to him, or `n` at once (the sandbox's Constellation and Vermilion): he flinches, and enough of them close together lay him flat a while. */
@@ -748,6 +758,19 @@ export function rehearse(wizard, world) {
       clock += dt;
       while (recent.length && clock - recent[0] > WITHIN) recent.shift();
       // (in the Chains, bind.js: he hangs where they have him, so high and turned so, and does nothing of his own)
+      if(held || bound) flung=null;
+      if(flung) {
+        const w=flung;
+        w.shove(w.vel.x*dt,w.vel.z*dt);
+        w.vel.multiplyScalar(Math.exp(-dt*1.6));
+        w.vel.y-=dt*20;
+        const floor=world.ground(w.feet.x,w.feet.z);
+        w.feet.y=Math.max(floor,w.feet.y+w.vel.y*dt);
+        at.copy(w.feet);
+        wizard.drive({x:at.x,y:at.y,z:at.z,vx:0,vz:0,grounded:false,dead:true,circle:0,kick:0,pour:false,power:1});
+        if(at.y<=floor && w.vel.y<=0){home.copy(at);flung=null}
+        return;
+      }
       if (bound) {
         vel.set(0, 0, 0); vy = 0; y = 0; kick = 0; t = 0; did = false;
         wizard.drive({ x: at.x, z: at.z, y: world.ground(at.x, at.z) + bound.lift, yaw: bound.yaw, vx: 0, vz: 0, grounded: bound.lift < 0.05, circle: 0, kick: 0, pour: false, power: 1, dead: false });

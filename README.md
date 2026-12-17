@@ -62,7 +62,8 @@ The sandbox:
 | The Cleave (spell 9) | click to stop time, then drag a line and let go; right button to put it away | right trigger, then right trigger held and the right stick; left trigger |
 | Gather (key 8 as made) | face the sun and hold; let go and it falls | right trigger held; let go |
 | Zenith (key 9 as made) | hold: a sun grows, then you are carried up; look where it should go and let go | right trigger held; aim with the right stick; let go |
-| The Gaze (key 1 as made) | its mark lies on the ground where you point; press and hold, and the eyes open over it and stay open, the weight coming on in beats; let go and they shut; a quick press is one blow | right trigger held; let go |
+| Red (sandbox key 1 as made) | tap to fire, or hold to aim and release to throw the star | right trigger |
+| The Gaze (in the book) | its mark lies on the ground where you point; press and hold, and the eyes open over it and stay open, the weight coming on in beats; let go and they shut; a quick press is one blow | right trigger held; let go |
 | Zeus's Spear (key 2 as made) | press and hold: you leap and draw the spear back, and rune circles come on it one by one as it gathers; aim and let go to throw it; a quick press is a small one | right trigger held; aim with the right stick; let go |
 | Nadir (in the book) | hold: power is gathered, then you go up past the clouds; look where to land and let go (or, let go on the way up, click again) | right trigger held; aim with the right stick; let go |
 | Reset the meadow | R | hold the top one of the four |
@@ -93,40 +94,10 @@ it is hidden.
 
 ## For agents: read this before changing or publishing it
 
-**Three things the published game has are not in this repo: the wizard, Hyperion's moves, and recordings laid over the sound.**
-`MISSING_ASSETS.md` has all three in full; in short:
-
-- **The wizard** (`public/people/`): a figure and 16 recorded moves from Mixamo, free to use in a game but not to
-  pass on as files. **Without him there is no duel:** the page opens as the sandbox and says so at the foot of its
-  first screen. To get him the person must sign in to Mixamo themselves and download 17 files; then
-  `blender -b --factory-startup -P tools/wizard.py -- mixamo/raw public/people` makes the game's file. Never commit
-  `mixamo/` or `public/people/`.
-- **Hyperion's moves** (`public/boss/moves/*.fbx`): how the boss stands, walks and runs, three recordings from Mixamo
-  under the same terms. **Without them he stands still, arms out, and the build stops** (`node build.mjs` names the
-  missing files; `--no-boss-moves` builds anyway, never for a release). The person downloads the three from Mixamo.
-  Never commit them.
-
-**The sound has two parts, and only one of them is in this repo.**
-
-- **In the repo:** the sound is built in layers in `src/sound.js`. The first spells, footsteps and the meadow each
-  have a part made in code, and five footsteps on grass (`public/sfx`, CC0) are here too, so a fresh copy plays and
-  sounds in those, with nothing added. What came later (the Cleave, Gather's, Zenith's and Doom's effects, a duel's sounds, the menus') is
-  recordings alone, and silent without them. The music (`public/music`, CC BY 4.0) is here.
-- **Not in the repo:** the published game also plays 73 recordings from the Sonniss GDC Game Audio Bundles, which make
-  it sound far fuller. Their licence lets a game use them but does not let anyone pass the files on, so they are left
-  out, and `.gitignore` keeps them out.
-
-To get them, **ask the person first** (it downloads about 900 MB from Sonniss's official mirror), then:
-
-```sh
-node tools/sounds.mjs fetch    # downloads the 73 recordings and cuts them into public/audio (needs ffmpeg)
-node tools/sounds.mjs check    # lists every sound file as ok or MISSING; exits 0 when all are there
-npm run build                  # stops if a recording is missing (node build.mjs --no-recordings builds anyway: never for a release)
-```
-
-Rules: never commit `public/audio/*.ogg` or `sonniss/` to a repo others can read; a game you publish may play them;
-say so in its credits and don't call its sound CC0 or CC BY. `MISSING_ASSETS.md` has the reasons, every recording by
-name with what it is for, and how to swap in your own. Open the game with `?bare` to hear it without them.
+Read [MISSING_ASSETS.md](MISSING_ASSETS.md) first. The full build requires both Mixamo characters,
+the wizard portrait, Hyperion’s three movements and 198 local audio files. The Sonniss fetch command
+makes 156 cuts. The other 42 need separate preparation. Keep all of these files out of Git.
+Run `node build.mjs --check-assets` to check the full list. The guide also covers local previews and making the first portrait.
 
 ## Building and running
 

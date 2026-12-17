@@ -175,7 +175,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
       missing += gone.length;
       console.log(`${gone.length ? 'MISSING' : 'ok     '}  ${s.id.padEnd(10)} ${s.what}${gone.length ? `  (${gone.join(', ')})` : ''}`);
     }
-    console.log(missing ? `\n${missing} files missing: the game plays, with the sound it makes in code in their place. To get them: node tools/sounds.mjs fetch` : '\nAll of the recordings are there.');
+    console.log(missing ? `\n${missing} files missing: the game plays, with the sound it makes in code in their place. To get them: node tools/sounds.mjs fetch` : '\nAll automatic cuts are present. Run node build.mjs --check-assets for the manual files too.');
     process.exit(missing ? 1 : 0);
   }
   if (cmd === 'fetch') {

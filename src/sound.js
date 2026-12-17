@@ -2169,7 +2169,99 @@ export function createSound({ offline = 0 } = {}) {
     else if (w === 'rayEnd') { if (rayLoops.length) { hush.gain.cancelScheduledValues(at); hush.gain.setTargetAtTime(1, at, 0.2); } if (rayLoops.length && rayBus) { ears.frequency.cancelScheduledValues(at); ears.frequency.setTargetAtTime(20000, at, 0.3); pre.gain.cancelScheduledValues(at); pre.gain.setTargetAtTime(0.5, at, 0.25); } rayLoops.forEach((s) => s?.stop(at + 0.15)); rayLoops = []; play('downer', { at, gain: 0.35 * level, rate: 1.3, pan: pan * 0.4 }); }
     else if (w === 'ashes') { play('firewind', { at, gain: 0.6 * level, rate: 1.1, pan: pan * 0.4, shape: [[0, 1], [2.4, 0.001]] })?.stop(at + 2.5); play('glint', { at: at + 0.2, gain: 0.4, rate: 0.6, to: head }); }
   }
+  // Red: three partials tighten to a whistling pin, then cut out before the report.
+  // Keep the pressure at the caster separate from the return off the terrain.
+  let redBus = null, redSustain = [];
+  function redCue(what, o) {
+    const at = t();
+    const tone = (bus, delay, from, end, span, level, attack) => {
+      const s = ctx.createOscillator(), a = G(0), start = at + delay;
+      s.frequency.setValueAtTime(from,start);
+      s.frequency.exponentialRampToValueAtTime(end,start+span);
+      env(a.gain,start,[[0,.0001],[attack,level],[span,.0001]],true);
+      chain(s,a,bus); s.start(start); s.stop(start+span+.01);
+    };
+
+    if(what==='redPin'){
+      if(!redBus || redSustain.length) return;
+      // A slow beating pair and its octave, quieter than the charge. Keep breathing for long holds.
+      const seat=G(0); seat.connect(redBus);
+      env(seat.gain,at,[[0,0],[.08,.75],[.23,1]]);
+      for(const [hz,amount] of [[83,.057],[84.25,.052],[166,.018],[250.25,.009]]) {
+        const osc=O('sine',hz);
+        chain(osc,G(amount),seat); osc.start(at);
+        redSustain.push(osc);
+      }
+      const grain=play('lstone',{at,to:seat,loop:true,gain:.10,rate:1.23,low:670,high:95});
+      if(grain) redSustain.push(grain);
+      return;
+    }
+    if (redBus && what !== 'redImpact') {
+      for (const source of redSustain) source.stop(at+.04);
+      redSustain=[];
+      redBus.gain.cancelScheduledValues(at);
+      redBus.gain.setTargetAtTime(0,at,.006);
+      redBus = null;
+    }
+    if (what === 'redWind') {
+      const bus = redBus = G(1); bus.connect(blastIn);
+      // Stretch the original cue sheet with the cast, leaving the release and impact alone.
+      const stretch = o.duration / 1.12;
+      const layer = (name, opts) => play(name, {
+        ...opts, at: at + (opts.at-at)*stretch,
+        shape: opts.shape?.map(([offset,level])=>[offset*stretch,level]),
+      });
+      const rise = (delay, from, end, span, level, attack) =>
+        tone(bus, delay*stretch, from, end, span*stretch, level, attack*stretch);
+      // Pull the ambience down with the ribbons. Leave ~100 ms of air at the pin.
+      duck(at,.24,1.34*stretch);
+      layer('lsbass',{at,to:bus,low:240,rate:1.15,gain:1.02,shape:[[0,.12],[.26,.87],[.85,1],[.99,.03],[3,.07],[8,.001]]})?.stop(at+8);
+      layer('lsgrowl',{at,from:4,rate:1.1,to:bus,gain:.85,low:1400,shape:[[0,.1],[.43,1],[.9,.56],[.98,.001]]})?.stop(at+1.05*stretch);
+      layer('lscharge',{at,to:bus,from:1.4,rate:1.55,high:390,gain:.56,shape:[[0,.04],[.65,1],[.97,.001]]})?.stop(at+stretch);
+      // Each pass crosses the field a little faster. Keep low pressure in the middle.
+      for(const [delay,pan,rate] of [[0,-.68,1.1],[.25,.73,1.42],[.54,-.32,1.77]]){
+        layer('rush',{at:at+delay,to:bus,pan,rate,high:440,rev:true,gain:.63,shape:[[0,.01],[.28,1],[.43,.001]]})?.stop(at+(delay+.45)*stretch);
+        layer('wardup',{at:at+delay,to:bus,pan,rate,gain:.41,shape:[[0,.04],[.17,1],[.38,.001]]})?.stop(at+(delay+.42)*stretch);
+      }
+      layer('shock',{at:at+.51,to:bus,rate:.91,gain:.32,high:850,shape:[[0,.015],[.22,.75],[.46,.001]]});
+      layer('wardzap',{at:at+.05,rate:.67,rev:true,to:bus,gain:.68,shape:[[0,.04],[.73,1],[.95,.001]]})?.stop(at+stretch);
+      rise(0,39,86,.98,.35,.63);
+      rise(.29,119,207,.68,.097,.48);
+      rise(.17,364,1460,.79,.012,.55);
+      rise(.32,703,1482,.65,.008,.39);
+      rise(.91,1550,1410,1.1,.006,.032);
+      rise(.9,93,90,.24,.042,.07);
+      layer('snap',{at:at+.936,high:1650,to:bus,rate:1.83,gain:.22});
+    } else if (what === 'redFire') {
+      duck(at,.13,.44);
+      play('snap',{at,gain:1.14,rate:1.09,to:blastIn});
+      play('slash',{at,gain:.54,rate:1.6,high:550,to:blastIn});
+      play('dgpunch',{at:at+.022,gain:1.04,rate:.91,to:blastIn});
+      play('wardzap',{at,rate:1.26,to:blastIn,gain:.62});
+      tone(blastIn,.01,193,47,.32,.52,.011);
+      thud(at+.029,.8,.3,blastIn);
+      play('wardup',{at:at+.047,rate:.8,gain:.48,pan:.23,hills:.35,to:blastIn});
+    } else if (what === 'redImpact') {
+      const {pan,near}=hear(o), weight=.6+.38*near;
+      const hit=at+.064+Math.min(.14,o.dist/343);
+      duck(at,.21,.51);
+      play('crack',{at,rate:1.18,gain:weight,pan,air:.22,to:blastIn});
+      // Break, delayed body, and a lower return. The first harmonic survives small speakers.
+      tone(blastIn,hit-at,104,35,.8,.77*weight,.016);
+      tone(blastIn,hit-at,208,70,.56,.21*weight,.012);
+      thump(hit,weight,blastIn);
+      play('dgsmash',{at:hit,gain:.85*weight,pan,rate:.86,hills:.45,to:blastIn});
+      play('boom',{at:hit+.022,gain:.87*weight,pan,rate:.82,low:4500,air:.24,hills:.36,to:blastIn,shape:[[0,1],[.34,.88],[1.25,.07],[2,.001]]});
+      play('deep',{at:hit+.055,gain:.93*weight,rate:.77,bend:[1.38,1.6],low:420,to:blastIn,shape:[[0,1],[.3,.95],[.86,.25],[1.7,.001]]});
+      play('thunder',{at:hit+.18,gain:.62*weight,pan:-pan*.55,rate:.86,low:1300,hills:.58,to:blastIn});
+      if(o.broken || o.near) play('rockbreak',{at:hit+.14,rate:.87,pan,gain:.68*weight,air:.28});
+      play('bladering',{at:hit+.12,high:850,gain:.13,rate:.66,pan:-pan*.5,shape:[[0,1],[1.5,.001]]})?.stop(hit+1.7);
+      play('boom',{at:hit+.53,rate:.58,low:600,pan:-pan*.6,gain:.3*weight,hills:.48,shape:[[0,1],[.6,.53],[2,.001]]})?.stop(hit+2.6);
+    }
+  }
+
   function cue(what, o) {
+    if (what === 'redWind' || what === 'redPin' || what === 'redFire' || what === 'redImpact' || what === 'redCancel') { redCue(what,o); return; }
     // (the duel's announcer: who is in which round, the call to fight, and who won. One line at a time: a new one cuts the last)
     if (what === 'announce') { const at = t(); announcing?.stop(at + 0.04); announcing = play(`announce-${o.say}`, { at, gain: 0.85, to: head }); return; }
     if (what === 'night') { nightCue(o); return; }
