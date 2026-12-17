@@ -1,10 +1,10 @@
 // Leaving a ranked match against losing the connection (server/room.js): two ways out, told apart.
 //   left on purpose: asked first (Leave the match?); the match is lost and its rating with it, the other wins it, and
-//     Quick match is shut 5 minutes: greyed on the Duels page with how long, refused by the page, and turned away by
+//     Quick match is shut 2 minutes: greyed on the Duels page with how long, refused by the page, and turned away by
 //     the room itself for a page that doesn't know (a new tab).
 //   connection lost: the match is lost all the same, the other wins it, and Quick match stays open.
 // Its players are test players 6 to 10, kept apart from the other checks', for a leaver here is shut out of Quick match
-// for 5 minutes in the sandbox too. Against `pch dev <game> dist --port N`. Screens in shots/away/.
+// for 2 minutes in the sandbox too. Against `pch dev <game> dist --port N`. Screens in shots/away/.
 //   node tools/duel-away-check.mjs [http://localhost:5897/]
 import { mkdirSync } from 'node:fs';
 import { chromium } from 'playwright-core';
@@ -52,12 +52,17 @@ try {
   await A.p.click('#lobby button[data-do="leave"]');
   check('the one who stayed wins, and is shown it', await until(B, () => /Your rival left\. You win/.test(document.getElementById('lobby').textContent) && /Rating [\d,]+ \(\+\d+\)/.test(document.getElementById('lobby').textContent), 30000), await lobby(B));
   await shot(B, '2-rival-left-you-win');
-  check('the one who left is told what it cost, and that Quick match is shut', await until(A, () => /You left the match/.test(document.getElementById('lobby').textContent) && /Rating −\d+/.test(document.getElementById('lobby').textContent) && /Quick match again in 4:\d\d/.test(document.getElementById('lobby').textContent), 15000), await lobby(A));
-  await shot(A, '3-you-left');
+  check('the one who left sees what it cost: You left, the rating counting down', await until(A, () => /You left/.test(document.getElementById('leftcost')?.textContent ?? '') && document.querySelector('#leftcost .rated.on') && /^\u2212\d+$/.test(document.querySelector('#leftcost em')?.textContent ?? ''), 15000), await A.p.evaluate(() => document.getElementById('leftcost')?.textContent ?? 'none'));
+  await sleep(1300); await A.p.screenshot({ path: `${out}/3a-you-left-cost.png` });
+  check('then the title says only how long Quick match is locked, and the lock shows by your picture', await until(A, () => !document.getElementById('leftcost') && /Quick match locked/.test(document.getElementById('lobby').textContent) && /Open again in 1:\d\d/.test(document.getElementById('lobby').textContent) && !/Rating/.test(document.getElementById('lobby').textContent) && document.getElementById('melock')?.classList.contains('on') && /1:\d\d/.test(document.getElementById('melock').textContent), 15000), await lobby(A));
+  await shot(A, '3b-title-locked');
+  await A.p.reload(); await A.p.waitForFunction(() => window.lab?.ready, null, { timeout: 120000 });
+  check('after a reload the lock still shows by your picture', await until(A, () => document.getElementById('melock')?.classList.contains('on') && /1:\d\d/.test(document.getElementById('melock').textContent), 15000));
+  await shot(A, '3c-after-reload');
   const a1 = await ratingOf(A), b1 = await ratingOf(B);
   check('ratings: the leaver loses, the other gains', a0 != null && b0 != null && a1 < a0 && b1 > b0, `leaver ${a0} -> ${a1}, stayer ${b0} -> ${b1}`);
   await A.p.click('#lobby [data-do="duels"]');
-  check('on the Duels page Quick match is greyed, with how long', await until(A, () => document.querySelector('#duels .way[data-way="quick"]')?.disabled && /Quick match again in 4:\d\d/.test(document.querySelector('#duels .note').textContent) && !document.querySelector('#duels .note').hidden, 5000));
+  check('on the Duels page Quick match is greyed, with how long', await until(A, () => document.querySelector('#duels .way[data-way="quick"]')?.disabled && /Quick match locked · open again in 1:\d\d/.test(document.querySelector("#duels .note").textContent) && !document.querySelector('#duels .note').hidden, 5000));
   await shot(A, '4-duels-quick-shut');
   await A.p.evaluate(() => window.lab.net.quick());
   check('the page refuses Quick match', await A.p.evaluate(() => window.lab.net.state.phase !== 'waiting' && window.lab.net.state.why === 'away'));

@@ -152,7 +152,7 @@ export function createDuelSelect({ root, play, back, online = () => true, hear =
     playBtn.disabled = off(at);
     const a = ranked() ? away() : null, note = el.querySelector('.note');
     note.hidden = online() && !a;
-    note.textContent = a ? `You left a ranked match. Quick match again in ${Math.floor(Math.ceil(a.left / 1000) / 60)}:${String(Math.ceil(a.left / 1000) % 60).padStart(2, '0')}` : 'Duels against other players are played on Patch';
+    note.textContent = a ? `Quick match locked · open again in ${Math.floor(Math.ceil(a.left / 1000) / 60)}:${String(Math.ceil(a.left / 1000) % 60).padStart(2, '0')}` : 'Duels against other players are played on Patch';
     el.classList.toggle('unranked', !ranked());
   }
   const go = (to) => { to = Math.min(ways.length - 1, Math.max(0, to)); while (off(to) && to < ways.length - 1) to++; if (to === at) return; at = to; try { localStorage.setItem(WAY_KEPT, WAYS[at][0]); } catch { /* not kept */ } mark(); hear('move'); };

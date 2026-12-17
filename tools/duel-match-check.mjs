@@ -27,6 +27,8 @@ try {
     return { p, problems };
   };
   const [A, B] = await Promise.all([open('?test=1&nopad&nosound'), open('?test=2&nopad&nosound')]);
+  // (a player who left a Quick match in a check before is locked out of it a while: waited out first)
+  for (const x of [A, B]) { const left = await x.p.evaluate(async () => { const me = await window.patch.getPlayer(); const a = await window.patch.shared.get(`away.${me.id}`).catch(() => null); return a?.until ? a.until - Date.now() : 0; }); if (left > 0) { console.log(`waiting ${Math.ceil(left / 1000)} s for a Quick match lock to pass`); await new Promise((r) => setTimeout(r, left + 1500)); } await x.p.evaluate(() => localStorage.removeItem('small-magic.away')); }
   const until = async (x, fn, ms = 20000, arg = null) => { try { await x.p.waitForFunction(fn, arg, { timeout: ms }); return true; } catch { return false; } };
   check('the title has no Arena entry', await A.p.evaluate(() => !document.querySelector('#lobby button[data-do="arena"]')));
   await A.p.evaluate(() => window.lab.net.quick());

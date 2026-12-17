@@ -10,9 +10,10 @@
 // has no stats (Patch leaves a guest out of a record): the other player's are kept all the same, and in a quick match
 // Patch counts the guest as a rival rated 1000, so beating one moves the winner's rating (not in a friend's room).
 //
-// Two duels are played (src/mode.js): the Arena and Classic. Each match says which. Only the Arena is ranked: its matches
-// move the rating and its wins boards. Classic is played with friends and in practice, and moves neither; the rest of
-// what is kept (matches, kills, each spell's numbers) counts both.
+// Two duels are played (src/mode.js): the Arena and Classic. Each match says which. Only the Arena's Quick match is
+// ranked (a room of mode `ranked`): its matches move the rating and the wins boards. A friend's room, of either duel,
+// and Classic move neither, and leaving one costs nothing more; the rest of what is kept (matches, kills, each spell's
+// numbers) counts them all.
 
 /** The spells, in the order a page counts them (duel.js, SPELLS): three numbers each, thrown, landed, damage. */
 const SPELLS = ['fire', 'spark', 'blast', 'frost', 'spear', 'gaze', 'cleave', 'constellation', 'vermilion', 'chains'], PARTS = ['thrown', 'hits', 'damage'];
@@ -34,7 +35,7 @@ const did = (mine, theirs) => ({ n: mine.me.map((v, i) => Math.min(v, theirs.too
 
 async function keep(room, a, b, ra, rb, forfeit = false, why = 'left') {
   // (a: the winner, b: the loser; `forfeit`: the loser left before it was decided)
-  const ranked = Boolean(RATING[ra.mode]);
+  const ranked = Boolean(RATING[ra.mode]) && room.mode === 'ranked';
   const stats = { ...(ranked ? { wins: { [a.id]: 1 }, 'wins-week': { [a.id]: 1 } } : {}), matches: {}, kills: {}, hits: {}, damage: {}, reflects: {} };
   for (const s of SPELLS) for (const p of PARTS) stats[`${s}-${p}`] = {};
   const players = [[a, ra, rb, 1], [b, rb, ra, 2]].map(([p, mine, theirs, place]) => {
@@ -55,14 +56,14 @@ async function keep(room, a, b, ra, rb, forfeit = false, why = 'left') {
 }
 
 /** @type {import("@patchgg/game").RoomCode} */
-// Two ways out of a ranked match, told apart (the page says `bye` as it leaves on purpose; a dropped connection says
+// Two ways out of a ranked match (a Quick match in the Arena), told apart (the page says `bye` as it leaves on purpose; a dropped connection says
 // nothing, and Patch, having held the seat, lets it go):
 //   left   on purpose (Leave, or the page closed): the match is lost, and Quick match is shut to them for AWAY_MS, so
 //          that leaving a match going badly is not a way to a new one. Said in the game's shared data, `away.<id>`,
 //          public to read (the page shows it) and only the game server writes it; a Quick match room turns them away
 //          while it lasts (join).
 //   lost   the connection, not got back: the match is lost all the same (the other is not kept waiting), and nothing more.
-const AWAY_MS = 5 * 60 * 1000;
+const AWAY_MS = 2 * 60 * 1000;
 const awayKey = (id) => `away.${id}`;
 
 export default {
@@ -117,9 +118,9 @@ ${String(m.stack ?? '').slice(0, 800)}`); return; }
     await room.store.set('said', { kept: rs.id });
     const rated = await keep(room, stayed, player, rs, rl, true, why);
     // (left on purpose, a ranked match: Quick match shut to them a while, and what it cost them, for their page to say)
-    if (why === 'left' && RATING[rs.mode]) {
+    if (why === 'left' && RATING[rs.mode] && room.mode === 'ranked') {
       const now = room.now();
-      await room.shared.set(awayKey(player.id), { until: now + AWAY_MS, at: now, change: rated?.[player.id]?.[1] ?? null }, { public: true }).catch((e) => console.log('away not kept', e?.code ?? '', e?.message ?? String(e)));
+      await room.shared.set(awayKey(player.id), { until: now + AWAY_MS, at: now, value: rated?.[player.id]?.[0] ?? null, change: rated?.[player.id]?.[1] ?? null }, { public: true }).catch((e) => console.log('away not kept', e?.code ?? '', e?.message ?? String(e)));
     }
   },
 };

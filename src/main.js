@@ -1623,7 +1623,8 @@ if (!capture) {
   function whySaid(why) {
     const small = (t) => `<p class="small">${t}</p>`, away = net?.away;
     if (why === 'left' && forfeitWon) return `<p><b>${forfeitWon.why === 'lost' ? 'Your rival lost their connection. You win' : 'Your rival left. You win'}</b></p>${forfeitWon.change != null ? small(`Rating ${forfeitWon.value.toLocaleString('en')} (${signed(forfeitWon.change)})`) : ''}`;
-    if (why === 'bye' || why === 'away') return `<p><b>${WHY[why]}</b></p>${small([away?.change != null ? `Rating ${signed(away.change)}` : '', away ? `Quick match again in ${mmss(away.left)}` : ''].filter(Boolean).join(' &middot; '))}`;
+    // (what leaving cost was shown as it was left, counting down: here, only how long Quick match stays locked)
+    if (why === 'bye' || why === 'away') return away ? `<p><b>Quick match locked</b></p>${small(`Open again in <span data-awayleft>${mmss(away.left)}</span>`)}` : '';
     if (why === 'lost_match') return `<p><b>${WHY[why]}</b></p>${small('The match counts as a loss')}`;
     return `<p><b>${WHY[why] ?? 'Could not connect'}</b></p>`;
   }
@@ -1809,7 +1810,7 @@ if (!capture) {
       ],
     }),
     // (in a game: stopped, or, against another player, only the mouse let go, for their page goes on)
-    leaveask: () => ({ title: '', esc: 'resume', text: `<p><b>Leave the match?</b></p><p class="small">${CLASSIC ? 'It counts as a loss' : 'It counts as a loss, and Quick match is locked for 5 minutes'}</p>`, lines: [{ do: 'resume', text: 'Keep playing' }, { do: 'leave', text: 'Leave', sure: true }] }),
+    leaveask: () => ({ title: '', esc: 'resume', text: `<p><b>Leave the match?</b></p>${net?.stakes ? '<p class="small">It counts as a loss, and Quick match is locked for 2 minutes</p>' : ''}`, lines: [{ do: 'resume', text: 'Keep playing' }, { do: 'leave', text: 'Leave', sure: true }] }),
     pause: () => ({
       title: net?.playing ? '' : 'Paused', esc: 'resume',
       lines: bossHud && bossHud.boss <= 0
@@ -1839,8 +1840,36 @@ if (!capture) {
     warming = false; if (duel) duel.unsaid = false; seekSay(null);
     begun = false; paused = false; menuUp = false; sound?.dull(false); document.exitPointerLock?.();
     if (net) net.state.why = byeNow ? 'bye' : null;
-    toTitle('main');
+    if (byeNow && !testing) leftCost().then(() => toTitle('main')); else toTitle('main');
   };
+  // Leaving a Quick match, what it cost is shown over the fight before the title: You left, and the rating counting
+  // down to where the room has put it (read from Patch's word, `away.<id>`, once the room has kept the match; a guest,
+  // or a word that doesn't come, is shown the loss alone).
+  function leftCost() {
+    return new Promise((done) => {
+      const el = document.createElement('div'); el.id = 'leftcost';
+      el.innerHTML = `<style>#leftcost{position:fixed;inset:0;z-index:6;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2.2vh;pointer-events:none;font-family:'Palatino Linotype','Book Antiqua',Palatino,Georgia,serif;background:radial-gradient(ellipse at center,rgba(10,7,22,.35),rgba(10,7,22,.78));opacity:0;transition:opacity .35s ease}#leftcost.on{opacity:1}#leftcost .big{font-size:clamp(56px,12.5vh,150px);font-weight:700;line-height:1;color:#f2dcd6;filter:drop-shadow(0 .035em 0 rgba(24,14,6,.55)) drop-shadow(0 .05em .3em rgba(6,4,16,.7));animation:lc-in .8s cubic-bezier(.2,.7,.2,1) .1s both}#leftcost .row{display:flex;align-items:baseline;gap:1.4vh;opacity:0;translate:0 1vh;transition:opacity .4s ease,translate .4s ease}#leftcost .row.on{opacity:1;translate:0}#leftcost small{font-size:clamp(11px,1.6vh,18px);letter-spacing:.34em;text-transform:uppercase;color:#f1d9a4;opacity:.75}#leftcost b{font-weight:400;font-size:clamp(30px,5.6vh,66px);font-variant-numeric:tabular-nums;background:linear-gradient(180deg,#fff8dc 0%,#f3d58c 40%,#c99a45 78%);-webkit-background-clip:text;background-clip:text;color:transparent}#leftcost em{font-style:normal;font-size:clamp(18px,3vh,36px);font-variant-numeric:tabular-nums;color:#ff8f7a;text-shadow:0 0 18px rgba(255,120,100,.4),0 2px 10px rgba(6,4,16,.9)}#leftcost .loss{font-size:clamp(14px,2.2vh,26px);letter-spacing:.2em;text-transform:uppercase;color:#f1d9a4}@keyframes lc-in{from{opacity:0;transform:translateX(-3.5%)}to{opacity:1;transform:none}}</style><div class="big">You left</div><div class="row rated"><small>Rating</small><b></b><em></em></div><div class="row loss">Counts as a loss</div>`;
+      // (over the fight it was left, the title kept out of sight until it is done)
+      lobby.style.visibility = 'hidden';
+      document.body.appendChild(el); requestAnimationFrame(() => el.classList.add('on'));
+      const rated = el.querySelector('.rated'), n = el.querySelector('b'), by = el.querySelector('em'), loss = el.querySelector('.loss');
+      const from = performance.now(); let shownAt = 0;
+      const finish = () => { el.classList.remove('on'); setTimeout(() => { el.remove(); lobby.style.visibility = ''; done(); }, 380); };
+      const count = (value, change) => {
+        by.textContent = signed(change); rated.classList.add('on'); const t0 = performance.now();
+        const step = (t) => { const k = Math.min(1, (t - t0) / 1100), e = 1 - (1 - k) ** 3; n.textContent = Math.round(value - change * (1 - e)).toLocaleString('en'); if (k < 1) requestAnimationFrame(step); else setTimeout(finish, 1500); };
+        requestAnimationFrame(step);
+      };
+      const ask = async () => {
+        const a = await net?.readAway?.().catch?.(() => null) ?? null;
+        if (a?.change != null && a?.value != null) { count(a.value, a.change); return; }
+        if (performance.now() - from < 4500) { setTimeout(ask, 500); return; }
+        loss.classList.add('on'); shownAt = performance.now(); setTimeout(finish, 1600);
+      };
+      setTimeout(ask, 600);
+      lab.leftCost = { el, get shownAt() { return shownAt; } };
+    });
+  }
   const menu = !testing ? createMenu({
     root: lobby, name: '<span class="logo" role="img" aria-label="Small Magic"></span>', under: duel ? 'a duel of wizards' : 'a meadow, and eleven spells', pages,
     hear: (what, l) => { if (l?.do !== 'menus') sound?.cue('menu', { set: SET.menu, what: what === 'choose' && ['practise', 'friend', 'quick', 'sandbox', 'afriend', 'aquick', 'apractise'].includes(l?.do) ? 'start' : what }); },
@@ -1929,6 +1958,14 @@ if (!capture) {
     menu.show = (to) => { show(to); me.shown = to === 'main' && !begun; };
     menu.hide = () => { hide(); me.shown = false; };
     lab.me = me;
+    // (Quick match locked after leaving one: how long, beside your picture, and in the title's word on it, every half
+    // second; on opening the page too, from what this browser keeps and Patch's word, so a reload still shows it)
+    const awayTick = () => {
+      const a = net?.away; me.lock = a?.left ?? 0;
+      for (const s of lobby.querySelectorAll('[data-awayleft]')) s.textContent = a ? mmss(a.left) : '0:00';
+      if (!a && ['bye', 'away'].includes(net?.state.why) && menu.page === 'main' && !begun) { net.state.why = null; menu.draw(); }
+    };
+    setInterval(awayTick, 500); net?.readAway?.().then(awayTick, () => {});
   }
   lab.standings = standings; onTimeKept = (wait) => standings?.check(wait); standings?.prime();
   showDevice();
