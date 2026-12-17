@@ -19,7 +19,8 @@ const kept = (k) => { try { return localStorage.getItem(k); } catch { return nul
 const keep = (k, v) => { try { localStorage.setItem(k, String(v)); } catch { /* not kept: a new way each visit */ } };
 
 function armOf() {
-  const forced = new URLSearchParams(location.search).get('arm');
+  // (a test player's page may be put in a way by hand, `?arm=`: no one else's)
+  const q = new URLSearchParams(location.search), forced = q.has('test') ? q.get('arm') : null;
   if (ARMS.some(([a]) => a === forced)) return forced;
   const was = kept(ARM_KEPT);
   if (ARMS.some(([a]) => a === was)) return was;

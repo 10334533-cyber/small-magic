@@ -74,10 +74,14 @@ try {
   check('a new tab asks Patch, and refuses', await until(A3, () => window.lab.net.state.why === 'away', 15000) && await A3.p.evaluate(() => window.lab.net.state.phase !== 'waiting' && !window.lab.net.room), await A3.p.evaluate(() => JSON.stringify(window.lab.net.state)));
   check('the one waiting is still waiting, never matched with them', await C.p.evaluate(() => window.lab.net.state.phase === 'waiting' && !window.lab.net.state.rival));
   await shot(A3, '5-turned-away');
-  await C.ctx.close();
+  // (a page that doesn't ask, Quick match asked of Patch directly, while C waits: the room turns it away, C waits on, and
+  // nobody's rating moves)
+  const c0 = await ratingOf(C), x0 = await ratingOf(A3);
   const raw = await A3.p.evaluate(() => new Promise((ok) => { window.patch.rooms.quickMatch({ max: 2, mode: 'ranked' }).then((r) => { r.on('close', (e) => ok(e?.code ?? 'closed')); setTimeout(() => ok('still in'), 15000); }, (e) => ok('refused ' + (e?.code ?? e?.message))); }));
   check('a page that does not ask is turned away by the room', raw === 'removed' || raw.startsWith('refused'), raw);
-  await A3.ctx.close();
+  await sleep(5000);
+  check('the one waiting waits on, and no rating moved', await C.p.evaluate(() => window.lab.net.state.phase === 'waiting') && (await ratingOf(C)) === c0 && (await ratingOf(A3)) === x0, await C.p.evaluate(() => JSON.stringify(window.lab.net.state)) + ` C ${c0}->${await ratingOf(C)}`);
+  await A3.ctx.close(); await C.ctx.close();
 
   // 3. A connection lost: the match lost all the same, the other wins it, and Quick match stays open
   const D = await open(9), E = await open(10);

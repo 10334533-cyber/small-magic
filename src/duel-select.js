@@ -6,10 +6,9 @@
 // reached, the way into a duel to choose (Quick match, Play a friend or Practise) and Play under it, and its boards, laid
 // as a boss's are (boss-board.js): Ranked, this week's wins and all time's. Only the Arena is ranked and has Quick match:
 // Classic is played with a friend or in practice, so the players who look for a match are never split between the two.
-// The arrows choose the card, Q and E the way into it, Tab the board; Enter (or Play) plays; Esc goes back. The card and
-// the way chosen are kept on this device.
-// The card chosen is kept on this device (src/mode.js, KEPT). A way taken on the other duel's card opens the page again
-// in it (main.js, takeWay), since the page is made for one.
+// The arrows choose the card, Q and E the way into it, Tab the board; Enter (or Play) plays; Esc goes back. The card
+// (src/mode.js, KEPT) and the way chosen are kept on this device. A way taken on the other duel's card opens the page
+// again in it (main.js, takeWay), since the page is made for one.
 import { createBossBoard, BOARD_CSS } from './boss-board.js';
 import { BACK_BUTTON, BACK_CSS } from './back-button.js';
 import { RANKS } from './badges.js';

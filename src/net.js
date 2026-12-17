@@ -20,15 +20,16 @@ export function createNet({ duel, onChange = () => {}, onKept = () => {}, onEnde
   // the rival left after the match was decided, and this player is left with its end, to go when they choose)
   // (`rules`: which of the duel's rule sets a room made here is fought by; whoever was in the room first says)
   let room = null, link = null, going = false, rules = 'duel';
-  // (whose connection is there: a dropped one Patch gets back by itself, to the same seat, within a few seconds; while
-  // either is being got back the fight stands still (duel.js, `pause`), and it goes on when both are, at a moment
-  // whoever made the room says, so that it goes on on both pages at once)
-  // (`quiet`: nothing has come from them for a moment, though Patch has not yet found their connection gone. That stands
-  // still too, but only for so long: a page put out of sight says nothing either, and a fight is not to be held up for
-  // ever by someone who has looked away. Then it goes on as it did before, until they are heard again)
+  // (whose connection is there: a dropped one Patch gets back by itself, to the same seat, within a few seconds. The page
+  // whose own connection went stands still (duel.js, `pause`) until both are back, at a moment whoever made the room
+  // says; the other doesn't: it marks the rival gone (the bolt) and judges their wizard meanwhile, and tells them the
+  // match as it stands when they are back (`sync`)
+  // (`quiet`: nothing has come from them for 3 seconds, though Patch has not yet found their connection gone: they are
+  // marked gone the same way, until they are heard again)
   // (`cutOff`: this page's own connection went, in a match: if the rival is gone when it comes back, the match was lost
   // by this side, and is said so, server/room.js)
-  let meUp = true, themUp = true, quiet = false, quietT = 0, backT = 0, cutOff = false;
+  // (`judgedAt`: when this page last stopped judging a rival who had been gone)
+  let meUp = true, themUp = true, quiet = false, quietT = 0, backT = 0, cutOff = false, judgedAt = 0;
   const QUIET_MOST = 12000;
   let quietOf = null;
   function standStill() { if (going) duel.pause(!meUp && !themUp ? 'both' : !meUp ? 'you' : 'them'); }
@@ -36,9 +37,14 @@ export function createNet({ duel, onChange = () => {}, onKept = () => {}, onEnde
     if (!going || (!duel.paused && !duel.rivalGone)) return;
     if (!meUp || !themUp || quiet) { standStill(); return; }
     cutOff = false;
+    // (a page that judged its rival while they were gone tells them the match as it stands, `sync`. When both did, each
+    // having heard nothing of the other, the word of whoever made the room is taken: it keeps its own (heard, below))
+    if (duel.rivalGone) judgedAt = room.now();
     clearTimeout(backT);
     const them = other();
-    if (state.maker && them) { const at = room.now() + 1500; try { room.send({ k: 'on', at }, { to: them.id }); } catch { /* said again as either comes back */ } duel.resume(at); }
+    if (state.maker && them) { const at = room.now() + 1500; try { room.send({ k: 'on', at }, { to: them.id }); } catch { /* said again as either comes back */ } duel.resume(at); return; }
+    // (only the rival was gone, and is back: this page never stood still; it clears the bolt and tells them the match)
+    if (!duel.paused) { duel.resume(room.now()); return; }
     // (and if the word never comes, the other page goes on by itself)
     else backT = setTimeout(() => { if (duel.paused && meUp && themUp && room) duel.resume(room.now() + 500); }, 2500);
   }
@@ -74,7 +80,7 @@ export function createNet({ duel, onChange = () => {}, onKept = () => {}, onEnde
   /** Said to the room itself, where its scorekeeper hears it (server/room.js): never by the direct link. */
   function report(message) { if (!room || !going) return; try { room.send(message); } catch { /* let go */ } }
   /** What comes by the room: the scorekeeper's word that a match was kept, a page's own report (nothing to the duel), the rival asking for another match, or the duel's. */
-  function heard(m) { if (m?.k === 'on') { clearTimeout(backT); duel.resume(m.at); } else if (m?.k === 'rec') { onKept(m, room); if (forfeitT && m.forfeit) end('left'); } else if (m?.k === 'again') wanted('them'); else if (m?.k !== 'R' && m?.k !== 'E') duel.told(m); }
+  function heard(m) { if (m?.k === 'sync' && state.maker && judgedAt && room && room.now() - judgedAt < 10000) return; if (m?.k === 'on') { clearTimeout(backT); duel.resume(m.at); } else if (m?.k === 'rec') { onKept(m, room); if (forfeitT && m.forfeit) end('left'); } else if (m?.k === 'again') wanted('them'); else if (m?.k !== 'R' && m?.k !== 'E') duel.told(m); }
   /** One of the two has asked for another match: when both have, whoever made the room says when it begins, for both. */
   function wanted(who) {
     if (!going || state.again[who]) return;
@@ -124,7 +130,9 @@ export function createNet({ duel, onChange = () => {}, onKept = () => {}, onEnde
   // (in a match, from the moment it is made, countdown and all: once you're in, you're in)
   const fighting = () => going && duel.game.phase !== 'done';
   const stakes = () => fighting() && !CLASSIC;
-  const bye = () => { try { room?.send({ k: 'bye' }); } catch { /* gone already */ } if (!stakes()) return; const now = Date.now(); away = { until: now + AWAY_MS, at: now, change: null }; keepAway(away); };
+  // (left while this page's own connection is gone: the room hears no bye and keeps it as a lost connection, so nothing
+  // is shut here either)
+  const bye = () => { try { room?.send({ k: 'bye' }); } catch { /* gone already */ } if (!stakes() || !meUp) return; const now = Date.now(); away = { until: now + AWAY_MS, at: now, change: null }; keepAway(away); };
   // (what leaving cost is in Patch's word once the room has kept the match: read a moment after)
   const readAwaySoon = () => { setTimeout(() => readAway().then(() => change({})), 2500); setTimeout(() => readAway().then(() => change({})), 6000); };
   async function readAway() {
@@ -150,7 +158,12 @@ export function createNet({ duel, onChange = () => {}, onKept = () => {}, onEnde
   }
   /** The match begins: whoever was in the room first says when, for both. */
   function go(player) {
-    if (going || !room) return;
+    // (only with someone in the room and there: one the room turned away as they came is gone, or held as if dropped,
+    // before a match is had)
+    const them = room?.players.find((p) => p.id === player.id);
+    if (going || !room || !them) return;
+    // (there, but its connection being got back: asked again in a moment, while they are still in the room)
+    if (them.connected === false) { waiting = { player, t: setTimeout(() => { if (waiting?.player === player) { waiting = null; go(player); } }, 1000) }; return; }
     const at = room.now() + GO_IN;
     room.send({ k: 'go', at, set: rules }, { to: player.id });
     begin(at, rules, true);
@@ -158,7 +171,7 @@ export function createNet({ duel, onChange = () => {}, onKept = () => {}, onEnde
   }
   let waiting = null;
   function enter(joined, mode) {
-    room = joined; going = false; meUp = themUp = true; quiet = false; cutOff = false; clearTimeout(backT); clearTimeout(quietT);
+    room = joined; going = false; meUp = themUp = true; quiet = false; cutOff = false; judgedAt = 0; clearTimeout(backT); clearTimeout(quietT);
     room.on('message', (m) => {
       // (an arena's room, opened here by its invite link: the arena is opened with it, and joins it there: versus-net.js)
       if (m?.k === 'hi' && m.v === 'fight' && !going) { const r = room; room = null; try { sessionStorage.setItem('arena-room', r.code); } catch { /* nowhere to keep it */ } try { r.leave(); } catch { /* gone already */ } const u = new URL(location.href); u.searchParams.set('sandbox', ''); u.searchParams.set('versus', ''); location.href = u.toString().replace(/\b(sandbox|versus)=(?=&|$)/g, '$1'); return; }
@@ -174,7 +187,7 @@ export function createNet({ duel, onChange = () => {}, onKept = () => {}, onEnde
     room.on('join', (player) => {
       if (going || room.players.length < 2) return;
       clearTimeout(waiting?.t);
-      waiting = { player, t: setTimeout(() => { if (waiting?.player === player) { waiting = null; go(player); } }, 1500) };
+      waiting = { player, t: setTimeout(() => { if (waiting?.player === player) { waiting = null; go(player); } }, 5000) };
     });
     room.on('link', use);
     quietOf = { quiet() { if (quiet) return; quiet = true; standStill(); clearTimeout(quietT); quietT = setTimeout(() => { if (quiet && meUp && themUp && duel.paused && room) { quiet = false; duel.resume(room.now()); } }, QUIET_MOST); }, heard() { quiet = false; clearTimeout(quietT); goOn(); } };
@@ -187,7 +200,9 @@ export function createNet({ duel, onChange = () => {}, onKept = () => {}, onEnde
       // (this page was the one cut off: the room has kept the match as lost by it)
       if (cutOff) { end('lost'); return; }
       // (gone before the first fight began, as one the room turned away is: nothing was at stake; wait on for another)
-      if (!stakes() && state.mode === 'quick') { going = false; matchFrom = 0; link = null; duel.offline(); change({ phase: 'waiting', rival: null, gone: false, direct: false, again: { me: false, them: false } }); return; }
+      // (a rival the room turned away as they came (server/room.js, join), before anything of theirs was heard: no match
+      // was had; this player waits on for another)
+      if (state.mode === 'quick' && duel.game.round === 1 && duel.game.phase === 'ready' && !duel.heardRival) { going = false; matchFrom = 0; link = null; duel.offline(); change({ phase: 'waiting', rival: null, gone: false, direct: false, again: { me: false, them: false } }); return; }
       forfeitWait();
     });
     room.on('close', (why) => { if (room !== joined) return; if (why?.code === 'removed') { readAway().then(() => end('away')); return; } end(why?.code === 'left' ? null : 'lost'); });
@@ -226,6 +241,8 @@ export function createNet({ duel, onChange = () => {}, onKept = () => {}, onEnde
     invite: async () => { try { return room ? await room.invite() : null; } catch { return null; } },
     /** Whether leaving now would lose the match and shut Quick match a while (a ranked match, its fight begun). */
     get stakes() { return stakes(); },
+    /** Whether a match is being had (either duel): leaving it now loses it. */
+    get fighting() { return fighting(); },
     /** Leaves; a ranked match whose fight has begun is left on purpose: `bye` first, and Quick match shut a while. */
     leave: () => { if (stakes()) { bye(); end('bye'); readAwaySoon(); } else if (fighting()) { bye(); end('bye'); } else end(null); },
     /** Quick match shut, after leaving a ranked match: { left: ms, change: rating lost, or null } or null. */

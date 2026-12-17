@@ -1,7 +1,7 @@
 // Which duel is played: the Arena (the old stones, and the spells the duel took from the sandbox) or Classic (the meadow
 // itself, and the duel's first spells: fire and lightning, the ward, the wall, the explosion and frost). It is chosen on
-// the title, and kept; the page is made for one, so changing it opens the page again (main.js). Each has its own rank and
-// its own quick matches (net.js, server/room.js), so a match is only ever between two who chose the same.
+// the Duels page (duel-select.js), and kept; the page is made for one, so changing it opens the page again (main.js).
+// Only the Arena is ranked and has Quick match; Classic is played with friends and in practice (server/room.js).
 const q = (() => { try { return new URLSearchParams(location.search); } catch { return new URLSearchParams(); } })();
 export const CLASSIC = q.has('classic');
 export const MODE = CLASSIC ? 'classic' : 'arena';

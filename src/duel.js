@@ -140,7 +140,7 @@ export function createDuel({ world, air, fx, fire = null, scene, camera, walker,
   const spoken = new Set(), fresh = () => spoken.clear();
   const newMatch = () => { tally = { me: side0(), took: side0() }; matchN++; game.rated = null; game.ranked = null; };
   /** How the match stands, said to the room as a round ends: both pages say it, and what they agree on is kept. */
-  const report = () => net?.report?.({ k: 'R', mode: CLASSIC ? 'classic' : 'arena', id: matchN, n: game.round, done: Math.max(game.won.you, game.won.foe) >= Rl.rounds ? 1 : 0, set: game.set, won: [game.won.you, game.won.foe],
+  const report = () => net?.report?.({ k: 'R', mode: CLASSIC ? 'classic' : 'arena', id: matchN, n: game.round, done: Math.max(game.won.you, game.won.foe) >= Rl.rounds ? 1 : 0, set: game.set, won: [game.won.you, game.won.foe], alone: foe.dc ? 1 : 0,
     me: tally.me.n.map(Math.round), took: tally.took.n.map(Math.round), rf: [tally.me.reflects, tally.took.reflects] });
   // (what tells you a spell has landed; kept, too, for whoever checks it without ears)
   const tell = (what, hard = 0) => { game.heard.push(`${what}${hard ? ` ${hard.toFixed(2)}` : ''}`); if (game.heard.length > 60) game.heard.shift(); sound?.cue(what, { hard }); };
@@ -884,6 +884,8 @@ export function createDuel({ world, air, fx, fire = null, scene, camera, walker,
     // (how he is: the newest only, for these may come out of their order, or not at all)
     // (back from a connection gone: how the match stands, as the other page judged it meanwhile, is taken as it is)
     if (m.k === 'sync') {
+      // (whatever this page judged of them meanwhile gives way to their word)
+      foe.dc = false;
       const was = game.phase, newRound = m.round !== game.round;
       game.round = m.round; game.won.you = m.won[1]; game.won.foe = m.won[0]; net.fightAt = m.fightAt; net.overAt = m.overAt;
       if (newRound) stand();
@@ -955,7 +957,7 @@ export function createDuel({ world, air, fx, fire = null, scene, camera, walker,
       foe.remote = true; game.rival = link.rival ?? 'Rival';
       if (link.set) use(link.set);
       game.won.you = game.won.foe = 0; game.round = 1; game.phase = 'ready'; game.t = 0; boltN = 0; frostOwed = 0;
-      matchN = 0; newMatch(); fresh();
+      matchN = 0; newMatch(); fresh(); foe.dc = false;
       stand();
       // (the room told at once that a match has begun: from here, whoever leaves it has lost it, server/room.js)
       report();
@@ -965,7 +967,7 @@ export function createDuel({ world, air, fx, fire = null, scene, camera, walker,
     again(set, at = null) {
       use(set);
       if (net) { net.fightAt = at ?? net.now() + 3000; net.overAt = 0; net.last = null; net.blown = false; frostOwed = 0; newMatch(); }
-      game.won.you = game.won.foe = 0; game.round = 1; game.phase = 'ready'; game.t = 0; fresh();
+      game.won.you = game.won.foe = 0; game.round = 1; game.phase = 'ready'; game.t = 0; fresh(); foe.dc = false;
       stand();
       if (net) report();
     },
@@ -974,7 +976,7 @@ export function createDuel({ world, air, fx, fire = null, scene, camera, walker,
     /** The other player has gone: the other wizard is his own again. */
     offline() {
       if (!net) return;
-      net = null; foe.remote = false; game.rival = null; game.paused = ''; resumeAt = 0;
+      net = null; foe.remote = false; foe.dc = false; game.rival = null; game.paused = ''; resumeAt = 0;
       game.won.you = game.won.foe = 0; game.round = 1; game.phase = 'ready'; game.t = 0; fresh();
       stand();
     },
@@ -1030,12 +1032,15 @@ export function createDuel({ world, air, fx, fire = null, scene, camera, walker,
     },
     /** Whether the rival's connection is gone, and this page judges their wizard. */
     get rivalGone() { return Boolean(foe.dc); },
+    /** Whether anything of the rival's has come in this match (a player the room turned away before it began: no). */
+    get heardRival() { return heardMs > 0; },
     /** Both are back: the fight goes on at `at` by the room's clock, the same on both pages; a round that was to begin
      *  meanwhile begins a little after it, and the pause between rounds is had again. */
-    resume(at) {
+    resume(at, tells = true) {
       if (!net) return;
-      // (the rival back: told how the match stands now, as this page judged it while they were gone)
-      if (foe.dc) { foe.dc = false; game.heard.push('rival back'); if (!game.paused) sync(); }
+      // (the rival back: told how the match stands now, as this page judged it while they were gone, by the one page whose
+      // word is taken, net.js goOn)
+      if (foe.dc) { foe.dc = false; game.heard.push('rival back'); if (!game.paused && tells) sync(); }
       if (!game.paused) return;
       resumeAt = at;
       if (game.phase === 'ready') net.fightAt = Math.max(net.fightAt, at + 1400);
@@ -1047,7 +1052,7 @@ export function createDuel({ world, air, fx, fire = null, scene, camera, walker,
       if (game.paused && resumeAt && net && net.now() >= resumeAt) { game.paused = ''; resumeAt = 0; game.heard.push('resumed'); }
       // (and nothing heard from him for a little while in a fight: his connection has stalled, which Patch is slower to
       // find. It stands still at once; net.js decides when it goes on)
-      if (net && !game.paused && !quiet && game.phase === 'fight' && heardMs && performance.now() - heardMs > 1200) { quiet = true; net.quiet?.(); }
+      if (net && !game.paused && !quiet && game.phase === 'fight' && heardMs && performance.now() - heardMs > 3000) { quiet = true; net.quiet?.(); }
       if (game.paused) dt = 0;
       lamps.length = 0; rings.length = 0; biting = false; clock += dt;
       for (const w of both) { const p = pour[w.who]; if (w.frost < 0) p.on = false; else if (!p.on) { p.on = true; p.hit = false; count(w, 'frost', THROWN); } }

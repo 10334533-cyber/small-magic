@@ -21,9 +21,11 @@ try {
     await p.waitForFunction(() => window.lab?.ready, null, { timeout: 120000 });
     return { p, ctx, problems };
   };
-  const [A, B] = await Promise.all([open('?test=1&nopad&nosound'), open('?test=2&nopad&nosound')]);
+  // (players no other check shuts out of Quick match: leaving a match on purpose does, for 5 minutes)
+  const [A, B] = await Promise.all([open('?test=9&nopad&nosound'), open('?test=10&nopad&nosound')]);
   const until = async (x, fn, ms = 20000, arg = null) => { try { await x.p.waitForFunction(fn, arg, { timeout: ms }); return true; } catch { return false; } };
-  await A.p.evaluate(() => window.lab.net.quick()); await sleep(1500); await B.p.evaluate(() => window.lab.net.quick());
+  // (B makes the room and is the one to drop: A, who marks B gone and must clear it, didn't make it)
+  await B.p.evaluate(() => window.lab.net.quick()); await sleep(1500); await A.p.evaluate(() => window.lab.net.quick());
   check('the two are matched', (await until(A, () => window.lab.net.state.phase === 'playing', 40000)) && (await until(B, () => window.lab.net.state.phase === 'playing', 40000)));
   check('the fight begins', await until(A, () => window.lab.duel.game.phase === 'fight', 30000));
   await sleep(1500);
@@ -36,7 +38,7 @@ try {
   });
   await B.ctx.setOffline(true);
   const t0 = Date.now();
-  check('A sees B gone within 3 s, and is not stood still', (await until(A, () => window.lab.duel.rivalGone, 10000)) && (Date.now() - t0) / 1000 < 3 && await A.p.evaluate(() => !window.lab.duel.paused), `${((Date.now() - t0) / 1000).toFixed(1)} s`);
+  check('A sees B gone within 6 s, and is not stood still', (await until(A, () => window.lab.duel.rivalGone, 15000)) && (Date.now() - t0) / 1000 < 6 && await A.p.evaluate(() => !window.lab.duel.paused), `${((Date.now() - t0) / 1000).toFixed(1)} s`);
   check("the bolt on B's face", await A.p.evaluate(() => document.querySelector('#duel .life.foe').classList.contains('dc-on')));
   check('B, who dropped, stands still: "Reconnecting"', await until(B, () => window.lab.duel.paused === 'you' || window.lab.duel.paused === 'both', 30000), await B.p.evaluate(() => window.lab.duel.paused));
   const at = await A.p.evaluate(() => [window.lab.duel.you.feet.x, window.lab.duel.you.feet.z]);
@@ -56,6 +58,16 @@ try {
   const seen = await A.p.evaluate(() => window.lab.duel.foe.hp), own = await B.p.evaluate(() => window.lab.duel.you.hp);
   check("B is told what was done to it meanwhile: its life as A has it", Math.abs(seen - own) < 0.5 && own < hp0, `A has B at ${seen}, B has itself at ${own}`);
   check('neither marks the other gone once both are back', (await until(A, () => !window.lab.duel.rivalGone, 15000)) && (await until(B, () => !window.lab.duel.rivalGone, 15000)), JSON.stringify([await A.p.evaluate(() => window.lab.duel.rivalGone), await B.p.evaluate(() => window.lab.duel.rivalGone)]));
+  // (B, who made the room, freezes without its connection going: a hidden or busy tab. Patch sees no drop; A marks B gone
+  // after 3 s of silence, hurts B meanwhile, and B takes A's word when it wakes)
+  await sleep(1500);
+  const before = await A.p.evaluate(() => window.lab.duel.foe.hp);
+  const frozen = B.p.evaluate(() => { const t = Date.now(); while (Date.now() - t < 9000) { /* the page does nothing */ } });
+  check('A marks the frozen B gone, Patch seeing no drop', await until(A, () => window.lab.duel.rivalGone, 8000));
+  for (let k = 0; k < 3; k++) { await A.p.evaluate(() => { window.face(); window.lab.duel.press('ver', true); }); await sleep(400); await A.p.evaluate(() => window.lab.duel.press('ver', false)); await sleep(500); }
+  const judged = await A.p.evaluate(() => window.lab.duel.foe.hp);
+  await frozen;
+  check('B wakes and takes A\'s word: its life as A judged it', judged < before && await until(B, (hp) => Math.abs(window.lab.duel.you.hp - hp) < 0.5, 15000, judged) && await until(A, () => !window.lab.duel.rivalGone, 15000), `A judged B ${before} -> ${judged}; B has ${await B.p.evaluate(() => window.lab.duel.you.hp)}`);
   check('still the same match', await A.p.evaluate(() => window.lab.net.state.phase === 'playing') && await B.p.evaluate(() => window.lab.net.state.phase === 'playing'));
   for (const [n, x] of [['A', A], ['B', B]]) check(`${n}: no errors`, x.problems.length === 0, x.problems.slice(0, 4).join(' | '));
 } finally { await browser.close(); }

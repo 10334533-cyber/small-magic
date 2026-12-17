@@ -24,7 +24,7 @@ const whole = (v, most) => Math.min(most, Math.max(0, Math.round(Number(v) || 0)
 const counts = (list) => Array.from({ length: SPELLS.length * 3 }, (_, i) => whole(list?.[i], MOST[i % 3]));
 /** What a page said, kept to what could be so. */
 const read = (m) => ({
-  mode: m.mode === 'classic' ? 'classic' : 'arena', id: whole(m.id, 1e6), n: whole(m.n, MOST_ROUNDS), done: m.done ? 1 : 0, set: typeof m.set === 'string' ? m.set.slice(0, 24) : '',
+  mode: m.mode === 'classic' ? 'classic' : 'arena', alone: m.alone ? 1 : 0, id: whole(m.id, 1e6), n: whole(m.n, MOST_ROUNDS), done: m.done ? 1 : 0, set: typeof m.set === 'string' ? m.set.slice(0, 24) : '',
   won: [whole(m.won?.[0], ROUNDS), whole(m.won?.[1], ROUNDS)], me: counts(m.me), took: counts(m.took), rf: [whole(m.rf?.[0], 200), whole(m.rf?.[1], 200)],
 });
 /** Whether two pages tell the same story of the match so far: the same match, and each one's rounds the other's lost. */
@@ -68,9 +68,11 @@ const awayKey = (id) => `away.${id}`;
 export default {
   // (a Quick match room, `ranked`: whoever left a ranked match on purpose lately is turned away)
   async join(room, player) {
+    if (room.memory.bye?.[player.id]) delete room.memory.bye[player.id];
     if (room.mode !== 'ranked') return;
     const away = await room.shared.get(awayKey(player.id)).catch(() => null);
-    if (away?.until > room.now()) room.remove(player, 'away');
+    // (turned away: their leaving, which follows, is no match lost or won)
+    if (away?.until > room.now()) { room.memory.removed = { ...(room.memory.removed ?? {}), [player.id]: 1 }; room.remove(player, 'away'); }
   },
   async overhear(room, player, m) {
     // (leaving on purpose, said just before: the leave that follows is a leaving, not a lost connection)
@@ -97,13 +99,22 @@ ${String(m.stack ?? '').slice(0, 800)}`); return; }
   // the one who left loses rating, the one who stayed wins it, as if it had been fought out. Leaving is going on purpose,
   // or a dropped connection that didn't come back while Patch held the seat.
   async leave(room, player) {
+    const removed = room.memory.removed?.[player.id];
+    if (removed) { delete room.memory.removed[player.id]; return; }
     const said = (await room.store.get('said')) ?? {};
     const stayed = room.players.find((p) => p.id !== player.id), rs = stayed ? said[stayed.id] : null, rl = said[player.id];
-    await room.store.set('said', {});
-    // (the same match, as both last said it: the one who stayed may have fought on while the other's connection was gone,
-    // so their rounds may be ahead; a match the one who stayed has already won is kept as theirs all the same)
-    if (!stayed || !rs || !rl || said.kept === rs.id || rs.id !== rl.id || rs.mode !== rl.mode || (rs.done && rs.won[0] <= rs.won[1])) return;
     const why = room.memory.bye?.[player.id] ? 'left' : 'lost';
+    if (room.memory.bye) delete room.memory.bye[player.id];
+    await room.store.set('said', {});
+    // (the same match, as both last said it; one already kept is not kept again)
+    if (!stayed || !rs || !rl || said.kept === rs.id || rs.id !== rl.id || rs.mode !== rl.mode) return;
+    // (decided before the leaving: the one who left had won it, against a rival whose connection was gone as it was
+    // decided, or as the one who stayed says themselves; it is kept as theirs, not lost)
+    // (the leaver's word for it only where the one who stayed fell behind it: their last report from before it was decided)
+    const leaverWon = (rl.done && rl.won[0] > rl.won[1] && rl.alone && rl.won[0] + rl.won[1] > rs.won[0] + rs.won[1]) || (rs.done && rs.won[0] < rs.won[1]);
+    if (leaverWon) { await room.store.set('said', { kept: rs.id }); await keep(room, player, stayed, rl, rs); return; }
+    // (otherwise it is lost by the one who left, whatever the rounds, and won by the one who stayed)
+    await room.store.set('said', { kept: rs.id });
     const rated = await keep(room, stayed, player, rs, rl, true, why);
     // (left on purpose, a ranked match: Quick match shut to them a while, and what it cost them, for their page to say)
     if (why === 'left' && RATING[rs.mode]) {

@@ -1809,7 +1809,7 @@ if (!capture) {
       ],
     }),
     // (in a game: stopped, or, against another player, only the mouse let go, for their page goes on)
-    leaveask: () => ({ title: '', esc: 'resume', text: '<p><b>Leave the match?</b></p><p class="small">It counts as a loss, and Quick match is locked for 5 minutes</p>', lines: [{ do: 'resume', text: 'Keep playing' }, { do: 'leave', text: 'Leave', sure: true }] }),
+    leaveask: () => ({ title: '', esc: 'resume', text: `<p><b>Leave the match?</b></p><p class="small">${CLASSIC ? 'It counts as a loss' : 'It counts as a loss, and Quick match is locked for 5 minutes'}</p>`, lines: [{ do: 'resume', text: 'Keep playing' }, { do: 'leave', text: 'Leave', sure: true }] }),
     pause: () => ({
       title: net?.playing ? '' : 'Paused', esc: 'resume',
       lines: bossHud && bossHud.boss <= 0
@@ -1848,8 +1848,8 @@ if (!capture) {
       const act = l.do;
       if (act === 'resume') { dom.requestPointerLock?.()?.catch?.(() => {}); if (net?.playing) shut(); else setPaused(false); return; }
       if (act === 'again') { dom.requestPointerLock?.()?.catch?.(() => {}); setPaused(false); if (fell.going < 0) fell.going = 0; return; }
-      // (a ranked match whose fight has begun: asked first, for leaving it loses it and shuts Quick match a while)
-      if (act === 'leave' && net?.stakes && !l.sure) { page('leaveask'); return; }
+      // (a match being had, of either duel: asked first, for leaving it loses it; in the Arena it shuts Quick match a while)
+      if (act === 'leave' && net?.fighting && !l.sure) { page('leaveask'); return; }
       if (act === 'leave') return leave();
       // (a guest asked to sign in: Patch asks them; signed in, the page is drawn again as theirs)
       if (act === 'signin') { guest.ask(l.where ?? 'after_match').then(() => menu.draw()); return; }
