@@ -40,7 +40,9 @@ const CSS = `
   #duels .row { position: relative; display: flex; align-items: flex-start; gap: 4vw; height: 94vh; margin-top: -2vh; }
   /* (the right side as tall as the view allows, and the board in what is left of it, scrolled, fading out at its foot) */
   #duels .row > .side { width: max-content; min-width: min(30vw, 56vh); height: 94vh; padding-top: 9vh; box-sizing: border-box; display: flex; flex-direction: column; }
-  #duels .row > .side .list { flex: 1 1 auto; min-height: 0; overflow-y: auto; scrollbar-width: none; padding-bottom: 3vh; -webkit-mask-image: linear-gradient(#000 calc(100% - 6vh), transparent); mask-image: linear-gradient(#000 calc(100% - 6vh), transparent); }
+  /* (the board in what is left of the view: as many of the first rows as fit, then the dots and you, fit() below) */
+  #duels .row > .side .list { flex: 1 1 auto; min-height: 0; overflow: hidden; }
+  #lobby #duels .side li.cut { display: none; }
   #duels .row > .side .list::-webkit-scrollbar { display: none; }
   /* (a card for each way of fighting, as the bosses' are: the chosen one lit) */
   #duels .grid { display: grid; grid-template-columns: repeat(2, auto); gap: 2vh 2.4vh; padding: 7vh 2.6vh 3vh; box-sizing: border-box; align-self: center; }
@@ -101,6 +103,27 @@ export function createDuelSelect({ root, play, back, online = () => true, hear =
   const row = document.createElement('div'); row.className = 'row';
   row.innerHTML = `<div class="grid">${MODES.map((m, i) => `<button class="card" data-i="${i}"><img src="${m.art}" alt="" draggable="false"><span class="plate">${m.name}</span></button>`).join('')}</div>`;
   row.appendChild(board.el); el.appendChild(row);
+  // (the board fitted to the room it has: the first rows that fit, and your own row always, with the dots before it when
+  // rows between are left out)
+  const listEl = board.el.querySelector('.list');
+  function fit() {
+    const ol = listEl?.querySelector('ol'); if (!ol) return;
+    ol.querySelectorAll('li.cut').forEach((li) => li.classList.remove('cut'));
+    ol.querySelectorAll('li.fitgap').forEach((li) => li.remove());
+    if (listEl.scrollHeight <= listEl.clientHeight + 1) return;
+    const me = ol.querySelector('li.me'), rows = [...ol.querySelectorAll('li:not(.me):not(.gap)')];
+    const above = me ? rows.filter((li) => li.compareDocumentPosition(me) & Node.DOCUMENT_POSITION_FOLLOWING) : rows;
+    // (rows after you, when you are among the first, go first, the last of them first; then rows just above you, with the
+    // dots in their place)
+    for (const li of rows.filter((li) => !above.includes(li)).reverse()) { if (listEl.scrollHeight <= listEl.clientHeight + 1) break; li.classList.add('cut'); }
+    let dots = ol.querySelector('li.gap');
+    for (let i = above.length - 1; i >= 0 && listEl.scrollHeight > listEl.clientHeight + 1; i--) {
+      above[i].classList.add('cut');
+      if (me && !dots) { dots = document.createElement('li'); dots.className = 'gap fitgap'; dots.innerHTML = '&middot; &middot; &middot;'; me.before(dots); }
+    }
+  }
+  if (listEl) new MutationObserver(() => requestAnimationFrame(fit)).observe(listEl, { childList: true });
+  addEventListener('resize', () => requestAnimationFrame(fit));
   const cards = [...el.querySelectorAll('.card')];
   const top = document.createElement('div');
   top.innerHTML = `<div class="head">Duels</div><div class="name"><b></b><i></i></div><div class="ways">${WAYS.map(([id, name]) => `<button class="way" data-way="${id}">${name}</button>`).join('')}</div><div class="go-row"><button class="play">Play</button></div><div class="note" hidden>Duels against other players are played on Patch</div>`;
