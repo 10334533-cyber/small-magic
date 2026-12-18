@@ -72,7 +72,7 @@ export function createMore({ air, world, fx, fire, scene, camera, d, h }) {
     if (kit[k]) return kit[k];
     if (k === 'gaze') {
       kit.gaze = createGaze({ air, world, fx, fire, ruin: null, scene, heard: (what, o) => { h.heard(what, o); gazeSaid(o, w); } });
-      kit.gaze.last = M.gaze.last;
+      kit.gaze.last = M.gaze.last; kit.gaze.marks = false;
     } else if (k === 'shield') {
       kit.shield = createGreatShield({ scene, camera });
       kit.shield.onLayer = (i) => h.heard('shieldLayer', { i, n: M.shield.layers });
@@ -94,7 +94,7 @@ export function createMore({ air, world, fx, fire, scene, camera, d, h }) {
       hl.warm(V(w.feet.x, world.ground(w.feet.x, w.feet.z) + 13, w.feet.z));
       w.sg = { t: 0, was: 'idle', held: 0 };
     } else if (k === 'blue') {
-      const b = kit.blue = createLodestar({ air, world, fx, ruin: null, scene, heard: h.heard }); b.near = 9; b.most = 2.6;
+      const b = kit.blue = createLodestar({ air, world, fx, ruin: null, scene, heard: h.heard }); b.near = 9; b.most = 2.6; b.tears = false;
       b.warm(V(w.feet.x, world.ground(w.feet.x, w.feet.z) - 30, w.feet.z));
       w.bl = { t: 0, was: 'idle', rub: 0, tip: V(), eye: V(), dir: V(0, 0, 1) };
     }

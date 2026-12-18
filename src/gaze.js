@@ -207,6 +207,9 @@ export function createGaze({ air, world, fx, fire, ruin, scene, heard }) {
   // Its pulse. Once a second, for as long as it is held, the weight surges: for a third of a second everything in it
   // weighs several times what it did a moment before, and is struck downward as well; each surge harder than the last.
   let surge = 0, beats = 0;
+  // (`marks`: whether it leaves the grass under it bare where it cannot press the ground down: off in a duel, which is to
+  // be left as it was)
+  let marks = true;
   // Which way is down in it. Straight down as it opens; while it is held, the look turned from where it was first
   // pointed turns it: aside, and things in it fall that way; up, and they fall into the sky. `drag`: how far the look
   // has been turned, across and up, each -1 to 1. The irises go the way it is turned.
@@ -362,7 +365,7 @@ export function createGaze({ air, world, fx, fire, ruin, scene, heard }) {
       if (world.scour) { const to = foot * (1.05 + 0.12 * Math.min(n, 5)); if (to > scoured) { world.scour(G.x, G.z, scoured, to, to * 1.02); scoured = to; } }
       // (dust stands up all along the rim, where the floor has dropped from the meadow)
       for (let i = 0, m = Math.round(26 + 30 * k); i < m; i++) { const a = Math.random() * 6.283, x = G.x + Math.cos(a) * foot, z = G.z + Math.sin(a) * foot; fx.spawn({ kind: 2, x, y: floor(x, z) + 0.3, z, vx: Math.cos(a) * 1.5, vy: 2.5 + 3.5 * Math.random(), vz: Math.sin(a) * 1.5, life: 1.2 + Math.random(), size: [0.7, 2.6 + 1.4 * k], colour: DUST, alpha: 0.26, drag: 1.1 }); }
-    } else if (!world.digs && n === 3) world.bare(G.x, G.z, foot * 0.85);
+    } else if (!world.digs && n === 3 && marks) world.bare(G.x, G.z, foot * 0.85);
     ring(Math.round(50 + 40 * n), 6 + 2 * Math.min(n, 5), 1.2 + 0.25 * Math.min(n, 4));
     { let trees = 0; for (const tree of nearbyTrees(world, G.x, G.z, r * REACH)) { if (tree && Math.hypot(tree.x - G.x, tree.z - G.z) < r * REACH) trees++; } heard?.('gaze', { what: 'pulse', n, p: G, bore: Math.max(bore, carried), trees }); }
   }
@@ -491,6 +494,8 @@ export function createGaze({ air, world, fx, fire, ruin, scene, heard }) {
     hold(dt) { if (phase !== 'open') return true; held += dt; return held >= (lastFor ?? LAST); },
     /** How long it can be held at the most (s): a fight's is shorter (versus.js); null, as made. */
     set last(v) { lastFor = v; },
+    /** Whether it bares the grass under it where the ground cannot be pressed (true; a duel's leaves it be). */
+    get marks() { return marks; }, set marks(v) { marks = Boolean(v); },
     release() {
       // (let go before its instant was over: it is a tap. The blow falls as the instant ends, and they shut.)
       if (phase === 'open' && hit >= 0) { tapped = true; return; }

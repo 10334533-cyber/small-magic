@@ -333,7 +333,7 @@ export function createLodestar({ air, world, fx, ruin, scene, heard = null }) {
   let seed0 = 0, sheetT = 0, stonesWas = 0, wakeT = 0, breakT = -1, launched = 0, flow = 0;
   const taken = new Set(), eyeAt = V();
   // (`most`: the biggest the ball gets, m: the sandbox's own unless it is asked for smaller, as the duel does)
-  let near = 0, most = RMAX;
+  let near = 0, most = RMAX, tears = true;
   let phase = 'idle', held = 0, age = 0, since = 0, clock = 0, turn = 0, vol = 0, Rs = ORB, R = ORB, pack = LOOSE, heat = 0, stones = 0, debt = 0, tick = 0, pits = 0, warming = 0, dugAt_ = -9, struck = false, lowNow = 0;
   /** For the page: the frames of the instant it bursts (page.js `nova`), in the cold colours. Light and dark by turns, then flat tones, a blink of white, and back. */
   const NOVA = [1, 2, 1, 2, 3, 3, 4, 3, 5, 5], LEAVES = [1, 2, 1, 2, 3, 4], nova = { on: false, mode: 0, k: 0, frame: 0, at: new THREE.Vector2(0.5, 0.5), r: 0.1, cold: 1 }; let novaT = -1, seq = NOVA;
@@ -359,6 +359,8 @@ export function createLodestar({ air, world, fx, ruin, scene, heard = null }) {
 
   /** A piece comes out of the world at (x, z): which shape, so big, coming loose after so long. */
   function tear(x, z, size, shape, wait, dug, y0 = null, cell = null) {
+    // (where it may take nothing of the ground (a duel's): nothing is torn up for it)
+    if (!tears) return null;
     let i = free.pop();
     if (i === undefined) {
       // (none left: the one that has lain longest where an earlier one dropped it; or the one deepest in the ball)
@@ -398,6 +400,7 @@ export function createLodestar({ air, world, fx, ruin, scene, heard = null }) {
   const cost = { tell: 0, crack: 0, dig: 0, draw: 0, dust: 0, air: 0, show: 0, stones: 0 }, now = () => performance.now();
   function crack(x, z, r, depth, wave, always = false) { const t = now(), n = crack_(x, z, r, depth, wave, always); cost.crack += now() - t; return n; }
   function crack_(x, z, r, depth, wave, always = false) {
+    if (!tears) return 0;
     const made = [], at = new Map();
     for (let rr = Math.floor((z - r) / (3 * UZ)); rr <= Math.ceil((z + r) / (3 * UZ)); rr++) {
       for (let q = Math.floor(((x - r) / UX - rr) / 2); q <= Math.ceil(((x + r) / UX - rr) / 2); q++) {
@@ -712,6 +715,8 @@ export function createLodestar({ air, world, fx, ruin, scene, heard = null }) {
     get near() { return near; }, set near(v) { near = v; NEAR_EYE.value = v > 0 ? Math.min(4.5, v * 0.45) : 0; },
     /** The biggest the ball may get (m; no more than the sandbox's own). */
     get most() { return most; }, set most(v) { most = Math.max(ORB + 0.5, Math.min(RMAX, v)); },
+    /** Whether it tears up the ground it passes over (true, as in the sandbox; a duel's takes nothing of it). */
+    get tears() { return tears; }, set tears(v) { tears = Boolean(v); },
     get heat() { return phase === 'out' || phase === 'crush' ? heat : phase === 'wind' ? 0.05 : 0; },
     get speed() { return vel.length(); },
     /** How much of the ground or of a wall is leaving for it now, 0 to 1 (forty pieces a second is all of it). */
