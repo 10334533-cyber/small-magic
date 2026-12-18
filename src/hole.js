@@ -11,6 +11,7 @@
 //
 // Let go, it falls in on itself: a moment in which everything is pulled, then nothing, then all it held is thrown
 // out again, level, in a ring.
+import { surfaceAt, nearbyTrees } from './spell-world.js';
 import * as THREE from 'three';
 import { AIR } from './air.js';
 import { SIGIL } from './sigil.js';
@@ -120,15 +121,16 @@ export function createHole({ air, world, fx, fire, ruin, scene }) {
     const n = (30 + 170 * strength) * dt;
     for (let q = Math.floor(n) + (Math.random() < n % 1 ? 1 : 0); q > 0; q--) {
       const a = Math.random() * 6.283, d = 8 + 22 * Math.random(), up = Math.random(), x = C.x + Math.cos(a) * d, z = C.z + Math.sin(a) * d;
-      const gy = Math.max(world.ground(x, z), world.water), tv = 4 + 5 * Math.random(), p = Math.random();
+      const gy = surfaceAt(world, x, z), tv = 4 + 5 * Math.random(), p = Math.random();
       const o = { x, y: gy + 0.3 + up * up * (HEIGHT + 3), z, vx: -Math.sin(a) * tv, vy: 1 + 2 * Math.random(), vz: Math.cos(a) * tv, life: 2.4 + Math.random() };
       if (p < 0.42) fx.spawn({ ...o, kind: 1, size: [0.1, 0.03], colour: pick(his.value > 0.5 ? HIS : MINE) });
       else if (p < 0.66) fx.spawn({ ...o, kind: 3, size: [0.14, 0.05], colour: pick(his.value > 0.5 ? HIS : MINE) });
       else if (p < 0.93) { if (world.grassAt(x, z) > 0.4) fx.spawn({ ...o, y: gy + 0.3, kind: 4, size: [0.09, 0.09], colour: pick(LEAF), rot: Math.random() * 6.283, spin: rnd(9) }); }
       else fx.spawn({ ...o, kind: 7, size: [0.4, 0.2], colour: [0.8, 0.6, 1], rot: 0 });
     }
-    for (let t = 1; t < world.trees.length; t++) {
-      const tree = world.trees[t], d = Math.hypot(tree.x - G.x, tree.z - G.z);
+    for (const tree of nearbyTrees(world, G.x, G.z, 34)) {
+      if (!tree) continue;
+      const d = Math.hypot(tree.x - G.x, tree.z - G.z);
       if (d > 34 || !tree.clumps.length || tree.burnt > 0.8) continue;
       const near = 1 - d / 34;
       tree.shake = Math.max(tree.shake ?? 0, 0.75 * strength * near); world.treeChanged(tree);
@@ -150,7 +152,7 @@ export function createHole({ air, world, fx, fire, ruin, scene }) {
     for (let i = 0; i < 90; i++) { const a = Math.random() * 6.283, sp = 8 + 24 * Math.random(); fx.spawn({ kind: 4, x: C.x + rnd(1), y: C.y + rnd(1), z: C.z + rnd(1), vx: Math.cos(a) * sp, vy: 2 + rnd(5), vz: Math.sin(a) * sp, life: 2.5 + 1.5 * Math.random(), size: [0.11, 0.11], colour: pick(LEAF), grav: -3, drag: 0.7, rot: Math.random() * 6.283, spin: rnd(9) }); }
     fx.spawn({ kind: 6, x: C.x, y: C.y, z: C.z, life: 0.28, size: [2, 16], colour: [0.85, 0.75, 1], alpha: 0.9 });
     ruin?.fling(C, 19);
-    for (let t = 1; t < world.trees.length; t++) { const tree = world.trees[t]; if (Math.hypot(tree.x - G.x, tree.z - G.z) < 40) { tree.shake = 1; world.treeChanged(tree); } }
+    for (const tree of nearbyTrees(world, G.x, G.z, 40)) { if (!tree) continue; if (Math.hypot(tree.x - G.x, tree.z - G.z) < 40) { tree.shake = 1; world.treeChanged(tree); } }
   }
 
   const api = {
@@ -186,6 +188,9 @@ export function createHole({ air, world, fx, fire, ruin, scene }) {
     warm(p) { warm = 3; C.copy(p); },
 
     /** For the spell of time: all that it is, to be written down; and put back as it was. */
+    clear() {
+      api.recall(idle); warm = 0; light.power = 0; U.uPush.value[3].w = 0;
+    },
     memory() { return { phase, grip, closing, held, age, since, real, turned, Rh, R0, power, dark, shake, pace, white, fov, blur, shockR, shockP, gone, cx: C.x, cy: C.y, cz: C.z, gx: G.x, gy: G.y, gz: G.z }; },
     recall(o) {
       ({ phase, grip, closing, held, age, since, real, turned, Rh, R0, power, dark, shake, pace, white, fov, blur, shockR, shockP, gone } = o);
@@ -254,5 +259,6 @@ export function createHole({ air, world, fx, fire, ruin, scene }) {
       fov += (wantFov - fov) * Math.min(1, realDt * 9);
     },
   };
+  const idle = api.memory();
   return api;
 }

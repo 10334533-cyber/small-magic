@@ -16,7 +16,7 @@ const AS = { explosion: 'blast', smite: 'spear', vermilion: 'red', zenith: 'sun'
 const KEPT = 7;
 
 /** `mode()`: the mode being played (sandbox, boss, practise, friend, quick, versus), or null when nothing is. */
-export function createSpellUse({ mode }) {
+export function createSpellUse({ mode, onCast }) {
   let span = null, saidAt = -1e9, stills = 0, ranAt = 0;
   const fresh = (m) => ({ mode: m, seconds: 0, by: {} });
   function say(why) {
@@ -38,6 +38,7 @@ export function createSpellUse({ mode }) {
       span ??= fresh(m);
       const k = AS[key] ?? key;
       span.by[k] = (span.by[k] ?? 0) + 1;
+      onCast?.(k);
     },
     /** Each frame: the seconds of play, and the minute's span said when it is due. */
     tick() {

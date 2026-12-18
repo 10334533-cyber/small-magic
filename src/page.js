@@ -1,3 +1,5 @@
+import { glass } from './rift-glass.js';
+import { refraction, spectrum, radiance } from './purple-optics.js';
 // How the painted world is finally seen.
 //   1. shafts of sun: where the sun is in front of the eye and things stand between, light streams past them;
 //   2. bright things glow a little into what is round them;
@@ -5,20 +7,34 @@
 // The staff is drawn last, by itself, over everything.
 import * as THREE from 'three';
 import { SIGIL } from './sigil.js';
+import { CONTACT, shaftCount } from './vale/lens.js';
 
 const QUAD = /* glsl */ `out vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }`;
 
-export function createPage(renderer, samples = 4) {
+export function createPage(renderer, samples = 4, valeQuality = null) {
   const size = renderer.getDrawingBufferSize(new THREE.Vector2());
   const scene = new THREE.WebGLRenderTarget(size.x, size.y, { samples, type: THREE.HalfFloatType, depthBuffer: true, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter });
   scene.depthTexture = new THREE.DepthTexture(size.x, size.y, THREE.UnsignedIntType);
+  const shafts = shaftCount(valeQuality);
+  let tier = valeQuality;
+  let contact = 1.52;
+  const projection = new THREE.Vector4(1,1,.12,6000);
   const print = new THREE.ShaderMaterial({
+    defines: valeQuality ? {VALE_LIGHT: 1} : {SUN_SAMPLES: 24},
     glslVersion: THREE.GLSL3, depthTest: false, depthWrite: false,
-    uniforms: { uInkMix: { value: 1 }, tDrawn: { value: scene.texture }, tDepth: { value: scene.depthTexture }, uSize: { value: size.clone() }, uSunUv: { value: new THREE.Vector3() }, uSunCol: { value: new THREE.Color('#fff0d2') }, uHeat: { value: 0 }, uSwelter: { value: new THREE.Vector4() }, uAura: { value: new THREE.Vector4() }, uAuraB: { value: new THREE.Vector4() }, uAuraCol: { value: new THREE.Vector3(1, 0.7, 0.3) }, uAuraPlain: { value: 0 }, uPuff: { value: Array.from({ length: 14 }, () => new THREE.Vector4()) }, uPuffB: { value: Array.from({ length: 14 }, () => new THREE.Vector2()) }, uPuffC: { value: new THREE.Vector4() }, uNova: { value: new THREE.Vector4() }, uNovaAt: { value: new THREE.Vector3(0.5, 0.5, 0.1) }, uSear: { value: new THREE.Vector4() }, uSearB: { value: new THREE.Vector4() }, uCutLine: { value: new THREE.Vector4() }, uCutFx: { value: new THREE.Vector4() }, uCutRing: { value: new THREE.Vector2() }, uCutDraw: { value: new THREE.Vector4() }, uCutWorld: { value: new THREE.Vector4() }, uCutWorldN: { value: new THREE.Vector4(0, 1, 0, 0) }, uCutInvVP: { value: new THREE.Matrix4() }, uCutCam: { value: new THREE.Vector3() }, uCutMid: { value: new THREE.Vector3(0, 0, 1) }, uCutDome: { value: new THREE.Vector2(0.5, 0.5) }, uCutStep: { value: new THREE.Vector4() }, uCutPal: { value: 0 }, uShrine: { value: new THREE.Vector4() }, uShrineB: { value: new THREE.Vector3() }, uShrineInvVP: { value: new THREE.Matrix4() }, uShrineCam: { value: new THREE.Vector3() }, uShrineNF: { value: new THREE.Vector2(0.1, 1000) }, uShrineVP: { value: new THREE.Matrix4() }, tRunes: { value: null }, uDoom: { value: 0 }, uDoomWarm: { value: 0 }, uRewind: { value: 0 }, uWave: { value: 9 }, uInk: { value: 0 }, uInkBand: { value: new THREE.Vector4(0, 0, 0.12, 1000) }, uInkLo: { value: new THREE.Vector3(0, 0, 0) }, uInkHi: { value: new THREE.Vector3(1, 1, 1) }, uRune: { value: new THREE.Vector4() }, uRuneCol: { value: new THREE.Vector3(1, 0.8, 0.4) }, uWhite: { value: 0 }, uBlaze: { value: 0 }, uShock: { value: new THREE.Vector4(0.5, 0.5, 0, 0) }, uHole: { value: new THREE.Vector4(0.5, 0.5, 0, 0) }, uHoleB: { value: new THREE.Vector4(0, 0, 0, 0) }, uHoleC: { value: new THREE.Vector4(0.1, 1000, 1, 1) }, uHoleTint: { value: new THREE.Vector3(0.45, 0.25, 1.0) }, uHoleRim: { value: new THREE.Vector3(3.4, 2.9, 2.4) }, uInkTint: { value: new THREE.Vector3(1, 1, 1) }, uHoleLook: { value: new THREE.Vector4(0, 0, 0, 0) }, uHoleFlare: { value: new THREE.Vector4(1, 0, 3, 0) }, uHoleWind: { value: new THREE.Vector4(0, 0, 0, 0) }, uHoleMore: { value: new THREE.Vector4(1, 0, 0, 0) }, uDoomCol: { value: new THREE.Vector3(0.5, 0.06, 0.05) }, uDoomKeep: { value: 0.05 }, uDust: { value: new THREE.Vector4() }, uDustB: { value: new THREE.Vector4(10, 0, 0, 8) }, uDustCam: { value: new THREE.Vector3() }, uDustInvVP: { value: new THREE.Matrix4() }, uDustNF: { value: new THREE.Vector2(0.12, 6000) } },
+    uniforms: {
+      uValeView: {value: projection},
+      uContact: {value: valeQuality === 'high' ? contact : 0},
+      uSunSteps: {value: shafts},
+      uInkMix: { value: 1 }, tDrawn: { value: scene.texture }, tDepth: { value: scene.depthTexture }, uSize: { value: size.clone() }, uSunUv: { value: new THREE.Vector3() }, uSunCol: { value: new THREE.Color('#fff0d2') }, uHeat: { value: 0 }, uSwelter: { value: new THREE.Vector4() }, uAura: { value: new THREE.Vector4() }, uAuraB: { value: new THREE.Vector4() }, uAuraCol: { value: new THREE.Vector3(1, 0.7, 0.3) }, uAuraPlain: { value: 0 }, uPuff: { value: Array.from({ length: 14 }, () => new THREE.Vector4()) }, uPuffB: { value: Array.from({ length: 14 }, () => new THREE.Vector2()) }, uPuffC: { value: new THREE.Vector4() }, uNova: { value: new THREE.Vector4() }, uNovaAt: { value: new THREE.Vector3(0.5, 0.5, 0.1) }, uSear: { value: new THREE.Vector4() }, uSearB: { value: new THREE.Vector4() }, uCutLine: { value: new THREE.Vector4() }, uCutFx: { value: new THREE.Vector4() }, uCutRing: { value: new THREE.Vector2() }, uCutDraw: { value: new THREE.Vector4() }, uCutWorld: { value: new THREE.Vector4() }, uCutWorldN: { value: new THREE.Vector4(0, 1, 0, 0) }, uCutInvVP: { value: new THREE.Matrix4() }, uCutCam: { value: new THREE.Vector3() }, uCutMid: { value: new THREE.Vector3(0, 0, 1) }, uCutDome: { value: new THREE.Vector2(0.5, 0.5) }, uCutStep: { value: new THREE.Vector4() }, uCutPal: { value: 0 }, uShrine: { value: new THREE.Vector4() }, uShrineB: { value: new THREE.Vector3() }, uShrineInvVP: { value: new THREE.Matrix4() }, uShrineCam: { value: new THREE.Vector3() }, uShrineNF: { value: new THREE.Vector2(0.1, 1000) }, uShrineVP: { value: new THREE.Matrix4() }, tRunes: { value: null }, uDoom: { value: 0 }, uDoomWarm: { value: 0 }, uRewind: { value: 0 }, uWave: { value: 9 }, uInk: { value: 0 }, uInkBand: { value: new THREE.Vector4(0, 0, 0.12, 1000) }, uInkLo: { value: new THREE.Vector3(0, 0, 0) }, uInkHi: { value: new THREE.Vector3(1, 1, 1) }, uRune: { value: new THREE.Vector4() }, uRuneCol: { value: new THREE.Vector3(1, 0.8, 0.4) }, uWhite: { value: 0 }, uBlaze: { value: 0 }, uGrips:{value:new THREE.Vector4()},uRift:{value:new THREE.Vector4()},uPurple: { value: new THREE.Vector4(0,0,0,0) }, uPurpleBeat: { value: new THREE.Vector4() }, uShock: { value: new THREE.Vector4(0.5, 0.5, 0, 0) }, uHole: { value: new THREE.Vector4(0.5, 0.5, 0, 0) }, uHoleB: { value: new THREE.Vector4(0, 0, 0, 0) }, uHoleC: { value: new THREE.Vector4(0.1, 1000, 1, 1) }, uHoleTint: { value: new THREE.Vector3(0.45, 0.25, 1.0) }, uHoleRim: { value: new THREE.Vector3(3.4, 2.9, 2.4) }, uInkTint: { value: new THREE.Vector3(1, 1, 1) }, uHoleLook: { value: new THREE.Vector4(0, 0, 0, 0) }, uHoleFlare: { value: new THREE.Vector4(1, 0, 3, 0) }, uHoleWind: { value: new THREE.Vector4(0, 0, 0, 0) }, uHoleMore: { value: new THREE.Vector4(1, 0, 0, 0) }, uDoomCol: { value: new THREE.Vector3(0.5, 0.06, 0.05) }, uDoomKeep: { value: 0.05 }, uDust: { value: new THREE.Vector4() }, uDustB: { value: new THREE.Vector4(10, 0, 0, 8) }, uDustCam: { value: new THREE.Vector3() }, uDustInvVP: { value: new THREE.Matrix4() }, uDustNF: { value: new THREE.Vector2(0.12, 6000) } },
     vertexShader: QUAD,
     fragmentShader: /* glsl */ `
       precision highp float;
-      uniform sampler2D tDrawn; uniform sampler2D tDepth; uniform vec2 uSize; uniform vec3 uSunUv; uniform vec3 uSunCol; uniform float uHeat; uniform vec4 uCutLine; uniform vec4 uCutFx; uniform vec2 uCutRing; uniform vec4 uCutDraw; uniform vec4 uCutWorld; uniform vec4 uCutWorldN; uniform mat4 uCutInvVP; uniform vec3 uCutCam; uniform vec3 uCutMid; uniform vec2 uCutDome; uniform vec4 uCutStep; uniform float uCutPal; uniform vec4 uShrine; uniform vec3 uShrineB; uniform mat4 uShrineInvVP; uniform vec3 uShrineCam; uniform vec2 uShrineNF; uniform mat4 uShrineVP; uniform sampler2D tRunes; uniform float uDoom; uniform float uDoomWarm; uniform float uRewind; uniform float uWave; uniform float uInk; uniform float uInkMix; uniform vec4 uInkBand; uniform vec4 uRune; uniform vec3 uRuneCol; uniform vec3 uInkLo; uniform vec3 uInkHi; uniform float uWhite; uniform float uBlaze; uniform vec4 uShock; uniform vec4 uHole; uniform vec4 uHoleB; uniform vec4 uHoleC; uniform vec3 uHoleTint; uniform vec3 uHoleRim; uniform vec3 uInkTint; uniform vec4 uHoleLook; uniform vec4 uHoleFlare; uniform vec4 uHoleWind; uniform vec4 uHoleMore; uniform vec3 uDoomCol; uniform float uDoomKeep;
+      uniform sampler2D tDrawn; uniform sampler2D tDepth; uniform vec2 uSize; uniform vec3 uSunUv; uniform vec3 uSunCol; uniform float uHeat; uniform vec4 uCutLine; uniform vec4 uCutFx; uniform vec2 uCutRing; uniform vec4 uCutDraw; uniform vec4 uCutWorld; uniform vec4 uCutWorldN; uniform mat4 uCutInvVP; uniform vec3 uCutCam; uniform vec3 uCutMid; uniform vec2 uCutDome; uniform vec4 uCutStep; uniform float uCutPal; uniform vec4 uShrine; uniform vec3 uShrineB; uniform mat4 uShrineInvVP; uniform vec3 uShrineCam; uniform vec2 uShrineNF; uniform mat4 uShrineVP; uniform sampler2D tRunes; uniform float uDoom; uniform float uDoomWarm; uniform float uRewind; uniform float uWave; uniform float uInk; uniform float uInkMix; uniform vec4 uInkBand; uniform vec4 uRune; uniform vec3 uRuneCol; uniform vec3 uInkLo; uniform vec3 uInkHi; uniform float uWhite; uniform float uBlaze; uniform vec4 uPurple, uPurpleBeat; uniform vec4 uShock; uniform vec4 uHole; uniform vec4 uHoleB; uniform vec4 uHoleC; uniform vec3 uHoleTint; uniform vec3 uHoleRim; uniform vec3 uInkTint; uniform vec4 uHoleLook; uniform vec4 uHoleFlare; uniform vec4 uHoleWind; uniform vec4 uHoleMore; uniform vec3 uDoomCol; uniform float uDoomKeep;
+      #ifdef VALE_LIGHT
+        ${CONTACT}
+        #define SUN_SAMPLES uSunSteps
+      #endif
       in vec2 vUv;
       layout(location = 0) out vec4 outC;
       uniform vec4 uSear; uniform vec4 uSearB; uniform vec4 uSwelter; uniform vec4 uAura; uniform vec4 uAuraB; uniform vec3 uAuraCol; uniform float uAuraPlain; uniform vec4 uPuff[14]; uniform vec2 uPuffB[14]; uniform vec4 uPuffC; uniform vec4 uNova; uniform vec3 uNovaAt;
@@ -52,9 +68,11 @@ export function createPage(renderer, samples = 4) {
         if (t <= 0.0) return 1e4;
         P = uCutCam + dir * t; return length(P - uCutWorld.xyz);
       }
+      ${glass}
       void main() {
         // a blast's ring in the air bends what is seen through it, and splits its colours a little
         vec2 at = vUv, asp0 = vec2(uSize.x / uSize.y, 1.0), sd = (vUv - uShock.xy) * asp0; float sl = length(sd), bend = 0.0;
+        ${refraction}
         if (uShock.w > 0.0) { float so = (sl - uShock.z) / (0.02 + uShock.z * 0.08); bend = exp(-so * so) * uShock.w; at -= (sd / max(sl, 1e-4)) / asp0 * bend * 0.035; }
         if (uNova.x > 2.5 && uNova.x < 3.5) { float nj = floor(uNova.z); at += (vec2(hash(vec2(nj, 11.0)), hash(vec2(nj, 12.0))) - 0.5) * vec2(0.02, 0.015); at = 0.5 + (at - 0.5) * (1.0 - 0.04 * hash(vec2(nj, 13.0))); at = clamp(at, vec2(0.001), vec2(0.999)); }
         // Zenith's heat: the air wavers, a little everywhere and hard about the sun itself, rising as it goes (what is in the hand is left still)
@@ -246,6 +264,8 @@ export function createPage(renderer, samples = 4) {
         at = clamp(at, vec2(0.002), vec2(0.998));
         float cLod = cEdge * cFocus * 2.4;
         vec3 c = textureLod(tDrawn, at, cLod).rgb;
+        if(uRift.z>0.) c=splitAir(c,at);
+        ${spectrum}
         // (the colours part toward the edge of the view: as it is aimed, and as it comes back from the instant)
         float cSplit = uCutFx.w + cFocus * cEdge * 2.6;
         if (cSplit > 0.0) { vec2 fo = (vUv - 0.5) * min(cSplit, 2.6) * 0.009; c.r = textureLod(tDrawn, clamp(at + fo, vec2(0.002), vec2(0.998)), cLod).r; c.b = textureLod(tDrawn, clamp(at - fo, vec2(0.002), vec2(0.998)), cLod).b; }
@@ -299,23 +319,49 @@ export function createPage(renderer, samples = 4) {
         }
         // (and all that is seen is drawn out toward it)
         if (uHoleB.z > 0.0 && hworld > 0.5) { vec2 to = (uHole.xy - at) * uHoleB.z; vec3 acc = c; float got = 1.0, hj = hash(gl_FragCoord.xy + 3.0); for (int i = 0; i < 10; i++) { vec2 q = at + to * (float(i) + hj) * 0.1; float back = step(0.011, textureLod(tDepth, q, 0.0).r); acc += textureLod(tDrawn, q, 0.0).rgb * back; got += back; } c = acc / got; }
+        #ifdef VALE_LIGHT
+        if (uContact > 0.0 && uInk == 0.0 && bend < .002) {
+          float ao = contactInView(at);
+          // Preserve emissive details, fire, rune colors and spell highlights.
+          float keep = smoothstep(.86, 1.6, max(c.r, max(c.g, c.b)));
+          c *= 1.0 - (1.0 - keep) * ao * vec3(.94, 1.0, .97);
+        }
+        #endif
         if (bend > 0.01) c.r = textureLod(tDrawn, at - (sd / max(sl, 1e-4)) / asp0 * bend * 0.012, 0.0).r;
         // --- shafts of sun ---
         if (uSunUv.z > 0.0) {
           vec2 asp = vec2(uSize.x / uSize.y, 1.0), to = uSunUv.xy - vUv;
           float acc = 0.0, j = hash(gl_FragCoord.xy);
-          for (int i = 0; i < 24; i++) {
-            vec2 uv = vUv + to * ((float(i) + j) / 24.0);
+          for (int i = 0; i < SUN_SAMPLES; i++) {
+            vec2 uv = vUv + to * ((float(i) + j) / float(SUN_SAMPLES));
             if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0) continue;
             // (open sky, near the sun: light comes from there)
             acc += step(0.9999999, textureLod(tDepth, uv, 0.0).r) * exp(-length((uv - uSunUv.xy) * asp) * 3.2);
           }
-          c += uSunCol * (acc / 24.0) * uSunUv.z * 0.5;
+          c += uSunCol * (acc / float(SUN_SAMPLES)) * uSunUv.z * 0.5;
         }
         // --- glow ---
         vec3 glow = vec3(0.0);
-        for (int i = 2; i <= 6; i++) glow += max(textureLod(tDrawn, vUv, float(i)).rgb - 0.95, 0.0) * (i < 4 ? 0.14 : 0.22);
-        c += glow * (0.55 + 0.3 * uHeat);
+        #ifdef VALE_LIGHT
+          // Broad spill from sunlit stone, glass and fire. Reuse the five
+          // levels of glow the base game already samples.
+          vec3 pool = vec3(0.);
+          for (int i=2;i<=6;i++) {
+            vec3 sampleLight=textureLod(tDrawn,vUv,float(i)).rgb;
+            float weight=i<4?.14:.22;
+            glow+=max(sampleLight-.95,0.)*weight;
+            float local=dot(sampleLight,vec3(.303,.58,.117));
+            pool+=sampleLight*(weight*clamp((local-.167)*2.86,0.,1.));
+          }
+          c+=glow*(.514+.3*uHeat);
+          vec3 spill=min(pool,vec3(1.42))*vec3(1.021,.954,.881);
+          float quiet=1.-smoothstep(.06,.49,max(uHeat,uBlaze));
+          quiet*=1.-smoothstep(.9,3.45,max(c.r,max(c.g,c.b)));
+          c+=spill*.085*quiet;
+        #else
+          for (int i = 2; i <= 6; i++) glow += max(textureLod(tDrawn, vUv, float(i)).rgb - 0.95, 0.0) * (i < 4 ? 0.14 : 0.22);
+          c += glow * (0.55 + 0.3 * uHeat);
+        #endif
         // the hole itself: nothing; with the last light that gets round it as a thin bright ring at its edge
         if (hback > 0.5) {
           float hpx = 1.5 / uSize.y, ho = (hl - uHoleB.x * 1.07) / (uHoleB.x * 0.04 + hpx);
@@ -444,7 +490,24 @@ export function createPage(renderer, samples = 4) {
         float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
         c *= (1.0 + l / 9.0) / (1.0 + l * 0.62);
         l = dot(c, vec3(0.2126, 0.7152, 0.0722));
-        c = mix(vec3(l), c, 1.16);
+        #ifdef VALE_LIGHT
+          // Soft shoulders for the valley's sunlit facades. Keep the
+          // original print for hot spell light, impact blinks and blasts.
+          float colorPass=1.-smoothstep(1.27,2.72,max(c.r,max(c.g,c.b)));
+          colorPass*=1.-smoothstep(.061,.5,max(uHeat,uBlaze));
+          vec3 original=mix(vec3(l),c,1.16);
+          float shadows=1.-smoothstep(.061,.37,l);
+          float corners=dot(vUv-.5,vUv-.5);
+          vec3 film=mix(vec3(l),c,1.053);
+          film*=mix(vec3(1.118,1.041,.985),vec3(.982,.939,.951),shadows);
+          film*=1.-corners*.274;
+          film+=shadows*vec3(.00289,.00263,.00536);
+          vec3 hot=max(film-.662,0.);
+          film=film-hot+hot/(1.+hot*1.38);
+          c=mix(original,film,colorPass);
+        #else
+          c = mix(vec3(l), c, 1.16);
+        #endif
         c = pow(clamp(c, 0.0, 1.0), vec3(1.0 / 2.2));
         // a little more depth in the darks, and the corners eased
         c = mix(c, c * c * (3.0 - 2.0 * c), 0.22);
@@ -472,6 +535,7 @@ export function createPage(renderer, samples = 4) {
           c = vec3(0.42, 1.0, 0.78) * max(1.0 - smoothstep(Rn - 1.5 / uSize.y, Rn + 1.5 / uSize.y, hl), al > 0.5 ? 1.0 - smoothstep(sw * 0.8, sw, ac) : 0.0);
         }
         c *= 1.0 - (0.3 + 0.25 * uDoom) * pow(length(vUv - 0.5) * 1.25, 3.0);
+        ${radiance}
         // Zenith's instant (zenith.js, nova), in the sun's own colours: (1) white, the world in flat black, black
         // lines of speed from where it struck; (2) black, the place a disc of light with rays of gold, the world's
         // edges drawn in fire; (3) three flat tones of fire, rays of white and black by turns, new each beat; (4) a
@@ -632,9 +696,48 @@ export function createPage(renderer, samples = 4) {
   stage.add(quad);
   const flat = new THREE.Camera(), v = new THREE.Vector3(), fwd = new THREE.Vector3();
   const domeAt = new THREE.Vector3();
-  let sunDim = 1, sunCols = null;
+  let sunDim = 1, sunCols = null, contacts;
+  function passes(world, camera, hand, how) {
+    renderer.setRenderTarget(scene);
+    const waits = [how(world, camera)];
+    if (hand) waits.push(how(hand.scene, hand.camera));
+    renderer.setRenderTarget(null);
+    waits.push(how(stage, flat));
+    return waits;
+  }
+  function queue(world, camera, hand) {
+    passes(world, camera, hand, (s, c) => renderer.compile(s, c));
+  }
   return {
+    queue,
+    // Compile a new material against the live lights and colour target.
+    // compileAsync submits its work before returning the readiness promise.
+    prepareMesh(mesh, camera, world) {
+      const previous = renderer.getRenderTarget();
+      renderer.setRenderTarget(scene);
+      try { return renderer.compileAsync(mesh, camera, world); }
+      finally { renderer.setRenderTarget(previous); }
+    },
     depth: scene.depthTexture,
+    // The Vale uses the resolved depth under nearby boots. Keep this
+    // local to the final stage, after the world and before the HUD.
+    setContacts(make) {
+      contacts?.dispose();
+      contacts = make?.(stage, print.uniforms);
+      return contacts;
+    },
+    get sunSteps() { return print.uniforms.uSunSteps.value; },
+    get contact() { return print.uniforms.uContact.value; },
+    set contact(amount) {
+      contact = THREE.MathUtils.clamp(amount, 0, 3);
+      print.uniforms.uContact.value = tier === 'high' ? contact : 0;
+    },
+    set quality(next) {
+      if (!valeQuality) return;
+      tier = next;
+      print.uniforms.uSunSteps.value = shaftCount(tier);
+      print.uniforms.uContact.value = tier === 'high' ? contact : 0;
+    },
     /** How much fire is in the eye, 0 to 1. */
     set heat(v) { print.uniforms.uHeat.value = v; },
     /** The Sun That Walks's day: the sun's rays over the picture go gold and then red with the heat (0 to 1). */
@@ -760,6 +863,24 @@ export function createPage(renderer, samples = 4) {
     set sunDim(v) { sunDim = v; },
     set blaze(v) { print.uniforms.uBlaze.value = v; },
     /** The ring a blast sends out, as the eye sees it: round a place in the world, so far out, so strong. */
+    riftLens(camera,hands,t,age,amount) {
+      const u=print.uniforms;
+      u.uRift.value.set(t,age,amount,0);
+      if(amount<=0)return;
+      const [a,b]=hands.map(p=>p.clone().project(camera));
+      u.uGrips.value.set(.5+.5*a.x,.5+.5*a.y,.5+.5*b.x,.5+.5*b.y);
+    },
+    purpleLens(camera, p, soft) {
+      const u = print.uniforms.uPurple.value;
+      u.w = 0;
+      if (!p?.lens) return;
+      v.copy(p.centre).project(camera);
+      if (v.z > 1 || v.z < -1 || Math.abs(v.x) > 1.4 || Math.abs(v.y) > 1.4) return;
+      const scale = Math.max(.001, 2 * camera.position.distanceTo(p.centre) * Math.tan(camera.fov * Math.PI / 360));
+      const fall = Math.min(1, (1.4 - Math.max(Math.abs(v.x), Math.abs(v.y))) * 3);
+      u.set(.5 + v.x*.5, .5 + v.y*.5, Math.min(.28,p.radius/scale), p.lens * fall * (soft ? .32 : 1));
+      print.uniforms.uPurpleBeat.value.set(p.clock,p.impulse,soft ? 0 : p.pinch,p.wave);
+    },
     shock(camera, place, radius, power) {
       const u = print.uniforms.uShock.value, d = camera.position.distanceTo(place);
       v.copy(place).project(camera);
@@ -779,23 +900,19 @@ export function createPage(renderer, samples = 4) {
      * is built differently from the same thing drawn straight to the screen.
      */
     async compile(world, camera, hand, settled = null) {
-      const all = (how) => {
-        renderer.setRenderTarget(scene);
-        const waits = [how(world, camera)];
-        if (hand) waits.push(how(hand.scene, hand.camera));
-        renderer.setRenderTarget(null);
-        waits.push(how(stage, flat));
-        return waits;
-      };
       // (`settled`: resolves when the card has taken in all it was sent, without the page asking it anything
       // meanwhile. Asking whether a thing is built waits for the card to read everything sent before the question:
       // with all of a boss's programs just sent, that question alone held the page for 0.8 s. So they are all sent
       // first, the card is left to read them, and only then is it asked.)
-      if (settled) { all((s, c) => renderer.compile(s, c)); await settled(); }
-      await Promise.all(all((s, c) => renderer.compileAsync(s, c)));
+      if (settled) { queue(world, camera, hand); await settled(); }
+      await Promise.all(passes(world, camera, hand, (s, c) => renderer.compileAsync(s, c)));
     },
     /** world, camera: what is seen. hand: { scene, camera }, drawn over it. sun: the way to the sun. */
     render(world, camera, hand, sun) {
+      if (tier === 'high') {
+        const m = camera.projectionMatrix.elements;
+        projection.set(1/m[0],1/m[5],camera.near,camera.far);
+      }
       // where the sun is on the page, and how squarely the eye faces it
       camera.getWorldDirection(fwd);
       const facing = fwd.dot(sun);
@@ -807,6 +924,7 @@ export function createPage(renderer, samples = 4) {
       renderer.render(world, camera);
       if (hand) renderer.render(hand.scene, hand.camera);
       renderer.setRenderTarget(null);
+      contacts?.prepare(camera);
       renderer.render(stage, flat);
     },
   };

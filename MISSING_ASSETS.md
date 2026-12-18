@@ -1,7 +1,7 @@
 # Assets required to build Small Magic
 
 A normal build stops if required files are missing. Run `node build.mjs --check-assets` to list problems without writing a build.
-A fresh checkout needs **206 local files** for the full game. The source includes the spell code and artwork, including Red, Earth and Chains.
+A fresh checkout needs **206 local files** for the full game. The source includes the spell code and artwork, including Rift, Purple, Red, Earth and Chains.
 
 | Local files | How to make them | What a partial build loses |
 | --- | --- | --- |
@@ -22,11 +22,31 @@ The five `nr*.ogg` roars are already tracked. With the 198 local cuts that makes
 2. Run `node tools/sounds.mjs check` for the automatic cuts and `node build.mjs --check-assets` for the full inventory.
    The full check also reads the characters' animation names and checks file headers. Play-test the result to catch wrong takes, broken playback or an incorrect rig.
 3. Run `npm run build` without flags, then `npm run serve` and `node tools/modes-smoke.mjs http://127.0.0.1:5550/`.
-   Check the portrait, both bosses and Red with sound. Verify the release contains only intended changes against the last live file list.
+   Check the portrait, both bosses, Red, Purple and Rift with sound. Verify the release contains only intended changes against the last live file list.
    A failed check leaves any old `dist/` in place. Do not publish it.
 
 For a **local preview only**, `node build.mjs --no-people --no-boss-moves --no-recordings` allows missing groups.
 Never ship a build made with these flags, `--no-portrait` or `--bench`.
+
+## Rift
+
+Rift reuses the recordings listed below. It adds no new private files to the 206. Keep licensed recordings out of Git.
+The source includes `public/ui/rift.webp`, `public/book/study-rift.webp` and the choir in `public/music/agnus-dei-x.ogg`.
+Restore these from the release branch if missing. Both the full build and `--check-assets` require all three.
+Vite bundles `src/rift-worker.js` into the release. Serve the entire build including the worker.
+In a fresh sandbox select slot 5, hold and steer, release, then reset. Check the choir, impact and terrain restoration.
+Existing bars keep their saved spells. Tornado remains available in the book.
+
+## Purple
+
+Purple layers a synthesized mono sub-bass track and its second harmonic under existing licensed recordings in `public/audio/`. This includes three manual Erebus cuts, `nbburn.ogg`, `nhdistboom.ogg` and `nhdistimpact.ogg`. The score travels with the source in `public/music/purple.ogg`, alongside `public/ui/purple.webp` and `public/book/study-purple.webp`. Keep the music attribution in `public/CREDITS.md`. For YouTube uploads with the music audible, include the attribution in the video description.
+
+| Stage | Ogg stems |
+|---|---|
+| Charge and fusion | dgrush, rockbreak, lsgrowl, stress, lsbass, dgwhoosh, wardhit, dgsub, ice3, nbburn, dgcrack, nhdistboom, bladering |
+| Aiming | lsgrowl, lsrumble, grind, nbburn, dgcrack, ice3, dgsub, nhdistboom, rockbreak, wardhit, lsbass, stress, dgrush, thunder |
+| Release and flight | snap, dgtear, shock, nhdistboom, dgsmash, dgsub, boom, dgrush, nbburn, quake, rockbreak, rubble, thunder, dgcrack |
+| End | deep, nhdistimpact, dgdebris, thunder, dgcrack, dgtear, boom, quake, rubble, dgsub, rockbreak |
 
 ## Red
 

@@ -1,3 +1,5 @@
+import { riftVoice } from './rift-sound.js';
+import { createPurpleVoice } from './purple-sound.js';
 // Sound. Every sound here is built from layers at the moment it is wanted. The first spells, footsteps and the place
 // have a part made in code: tones, noise shaped by filters, and the room they are heard in. Over those, where the
 // files are there, go recordings (public/audio, cut by tools/sounds.mjs; a game without them still sounds, thinner).
@@ -31,7 +33,7 @@ const RECORDINGS = 'audio/';
 // itself, as the cut is let go. `&cutfrom=` in the address tries another; 0 is the whole of it, as it was.
 const CUT_HIT = 0.35, CUT_FROM = (() => { const v = typeof location !== 'undefined' ? new URLSearchParams(location.search).get('cutfrom') : null; return v === null || !Number.isFinite(Number(v)) ? 1.82 : Math.max(0, Number(v)); })();
 
-export function createSound({ offline = 0 } = {}) {
+export function createSound({ purpleMusic = false, offline = 0 } = {}) {
   const AC = window.AudioContext ?? window.webkitAudioContext;
   let ctx;
   if (offline) ctx = new OfflineAudioContext(2, Math.ceil(offline * WANTED), WANTED);
@@ -60,7 +62,8 @@ export function createSound({ offline = 0 } = {}) {
   Object.assign(press.threshold, { value: -6 }); Object.assign(press.knee, { value: 6 }); Object.assign(press.ratio, { value: 8 }); Object.assign(press.attack, { value: 0.003 }); Object.assign(press.release, { value: 0.3 });
   soft.curve = Float32Array.from({ length: 2049 }, (_, i) => Math.tanh(((i - 1024) / 1024) * 1.5) / Math.tanh(1.5));
   soft.oversample = '2x';
-  chain(mix, hush, ears, pre, press, soft, out, ctx.destination);
+  const riftGate = G(1);
+  chain(mix, hush, ears, pre, press, soft, out, riftGate, ctx.destination);
   // (a way in for the Gaze's blasts (music.js): not hushed with the world, since they are what it is hushed for; pressed with everything else, so that the two together cannot clip)
   const blastIn = G(0.5); blastIn.connect(press);
   // (the ringing of ears is not dulled with the rest: it is inside the head)
@@ -80,7 +83,7 @@ export function createSound({ offline = 0 } = {}) {
   Object.assign(headPress.threshold, { value: -10 }); Object.assign(headPress.knee, { value: 4 }); Object.assign(headPress.ratio, { value: 10 }); Object.assign(headPress.attack, { value: 0.002 }); Object.assign(headPress.release, { value: 0.15 });
   headSoft.curve = Float32Array.from({ length: 2049 }, (_, i) => Math.tanh(((i - 1024) / 1024) * 1.5) / Math.tanh(1.5));
   const headOut = G(0.6);
-  chain(head, headPress, headSoft, headOut, ctx.destination);
+  chain(head, headPress, headSoft, headOut, riftGate);
   // (his scare: its own way out, driven hard into a clip and past the head's leveller, so that it is as loud as a sound can be here)
   const scareIn = G(1), scareClip = ctx.createWaveShaper(), scareOut = G(0.8);
   scareClip.curve = Float32Array.from({ length: 2049 }, (_, i) => Math.tanh(((i - 1024) / 1024) * 3)); scareClip.oversample = '2x';
@@ -133,9 +136,23 @@ export function createSound({ offline = 0 } = {}) {
   const send = (node, { air = 0, hills = 0, to = mix } = {}) => { node.connect(to); if (air) chain(node, G(air), roomIn); if (hills) chain(node, G(hills), hillsIn); return node; };
 
   // ---- recordings
+  const score = G(purpleMusic ? 1 : 0);
+  score.connect(blastIn);
   const buffers = {};
   let loaded = false, announcing = null;
   const ANNOUNCED = ['round-1', 'round-2', 'round-3', 'final-round', 'fight', 'you-win', 'you-lose'];
+  const scoreReady = (async () => {
+    if (purpleMusic) {
+      try {
+        const choir=await fetch('music/agnus-dei-x.ogg');
+        if(choir.ok)buffers.riftChoir=await ctx.decodeAudioData(await choir.arrayBuffer());
+      } catch { /* Optional choral layer. */ }
+      try {
+        const response = await fetch('music/purple.ogg');
+        if (response.ok) buffers.purpleScore = await ctx.decodeAudioData(await response.arrayBuffer());
+      } catch { /* Keep the spell audible without the score. */ }
+    }
+  })();
   const ready = (async () => {
     let names = [];
     // (?bare: as a copy of the repo sounds, with no recordings)
@@ -151,7 +168,8 @@ export function createSound({ offline = 0 } = {}) {
     // (turned round now, not in the middle of a spell)
     // (said once, where an agent or a person looking will see it; not an error)
     if (!names.length) console.info('Sound: playing with no recordings, only what is made in code. MISSING_ASSETS.md in the repo says what the published game adds and how to get it: node tools/sounds.mjs fetch');
-    for (const name of ['slam', 'deep', 'boom', 'far', 'tail']) turned(name);
+    await scoreReady;
+    for (const name of ['slam', 'deep', 'boom', 'far', 'tail', 'dgwhoosh']) turned(name);
     loaded = true;
     bedsBegin();
   })();
@@ -2276,7 +2294,34 @@ export function createSound({ offline = 0 } = {}) {
     }
   }
 
+  const riftSound = riftVoice({ t,G,F,O,P,hear,chain,env,play,blastIn,score });
+  const purpleVoice = createPurpleVoice({ t, G, F, O, chain, env, play, blastIn, hear, score });
   function cue(what, o) {
+    if(what.startsWith('rift')){
+      if(what==='riftPlant')hushed(5.1,5);
+      if(what==='riftStop'&&quietFor<=5.1)quietFor=0;
+      if(what==='riftStrain')hushed(2,5);
+      if(what==='riftBreak'){
+        hushed(5,4.5);
+        const at=t(), g=riftGate.gain;
+        g.cancelScheduledValues(at);
+        g.setValueAtTime(1,at+.396);
+        g.linearRampToValueAtTime(0,at+.469);
+      }
+      if(what==='riftContact'||what==='riftStop'||what==='riftPlant'){
+        const at=t(),g=riftGate.gain;
+        g.cancelScheduledValues(at);
+        g.setValueAtTime(g.value,at);
+        g.linearRampToValueAtTime(1,at+.004);
+      }
+      if(what==='riftContact')duck(t(),.13,2.7);
+      if(what==='riftStop') {hush.gain.cancelScheduledValues(t());hush.gain.setTargetAtTime(1,t(),.045);}
+      return riftSound(what,o);
+    }
+    if (what.startsWith('purple')) {
+      if (what === 'purpleWind' || what === 'purplePulse' || what === 'purpleFire') hushed(7, 8);
+      return purpleVoice(what,o);
+    }
     if (what === 'redWind' || what === 'redPin' || what === 'redFire' || what === 'redImpact' || what === 'redCancel') { redCue(what,o); return; }
     // (the duel's announcer: who is in which round, the call to fight, and who won. One line at a time: a new one cuts the last)
     if (what === 'announce') { const at = t(); announcing?.stop(at + 0.04); announcing = play(`announce-${o.say}`, { at, gain: 0.85, to: head }); return; }
@@ -2564,10 +2609,12 @@ export function createSound({ offline = 0 } = {}) {
     const f = walker.feet, S = world.state, g = world.ground(f.x, f.z);
     // (the Shrine's floor of water: domain.js)
     if (world.flooded?.(f.x, f.z)) return 'wade';
-    if (g < world.water - 0.02) return 'water';
+    // A quayside or bridge can be dry several metres above the riverbed.
+    const water = world.waterAt?.(f.x, f.z) ?? world.water;
+    if (g < water - 0.02 && (!world.vale || f.y <= water + 0.08)) return 'water';
     const i = Math.floor((f.x - S.x0) / S.cell), j = Math.floor((f.z - S.z0) / S.cell);
     if (i >= 0 && j >= 0 && i < S.N && j < S.N) { const k = (j * S.N + i) * 4; if (S.data[k + 1] > 110) return 'snow'; if (S.data[k] > 110) return 'ash'; }
-    if (world.walk && world.walk(f.x, f.z) > g + 0.03) return 'stone';
+    if (world.walk && world.walk(f.x, f.z, world.vale ? f.y : undefined) > g + 0.03) return 'stone';
     return world.pathAt(f.x, f.z) > 0.5 ? 'dirt' : 'grass';
   }
   /** One step. `hard`: 0 strolling to 1 at a run. Never the same recording twice running; each foot a little to its own side. */
@@ -2684,7 +2731,7 @@ export function createSound({ offline = 0 } = {}) {
     let burnt = 0, frozen = 0, lush = 0, wet = 0, near = 0;
     for (let n = 0; n < RING.length; n++) {
       const x = f.x + RING[n][0], z = f.z + RING[n][1];
-      if (world.ground(x, z) < world.water) wet++;
+      if (world.ground(x, z) < (world.waterAt?.(x, z) ?? world.water)) wet++;
       if (n > 16) continue;
       const i = Math.floor((x - S.x0) / S.cell), j = Math.floor((z - S.z0) / S.cell);
       if (i < 0 || j < 0 || i >= S.N || j >= S.N) continue;
@@ -2720,6 +2767,7 @@ export function createSound({ offline = 0 } = {}) {
     sleep() { if (!offline && ctx.state === 'running') ctx.suspend(); },
     get volume() { return volume; }, set volume(v) { volume = v; level(); },
     get quiet() { return quiet; }, set quiet(v) { quiet = v; level(); },
+    set purpleMusic(on) { score.gain.setTargetAtTime(on && purpleMusic ? 1 : 0, t(), .025); },
     get blastIn() { return blastIn; },
     /** How loud all of it is, of how loud it was made (0 to 1): the player's own setting. */
     get master() { return master; }, set master(v) { master = Math.min(1, Math.max(0, Number(v) || 0)); level(); },

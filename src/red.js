@@ -1,5 +1,6 @@
 // Red. The bead holds its size. Only the air around it changes scale.
 // All distances are in meadow metres. The outgoing impulse shares the ruin solver with Explosion.
+import { surfaceAt, waterLevel } from './spell-world.js';
 import * as T from 'three';
 const V = () => new T.Vector3(),
   sat = (x) => Math.min(1, Math.max(0, x));
@@ -504,7 +505,7 @@ export function createRed({ scene, camera, world, ruin, fx, heard, drill, other 
         api.fov = 5 * sat(1 - age * 5);
         api.light = 6;
         if (age < 0.042) api.ink = -1;
-        if (block !== null || travel >= limit - 0.001 || at.y <= Math.max(world.water, world.ground(at.x, at.z)) + 0.05) {
+        if (block !== null || travel >= limit - 0.001 || at.y <= surfaceAt(world, at.x, at.z) + 0.05) {
           phase = 'burst';
           age = 0;
           dist = camera.position.distanceTo(at);
@@ -556,7 +557,7 @@ export function createRed({ scene, camera, world, ruin, fx, heard, drill, other 
   };
   function burst() {
     const ground = world.ground(at.x, at.z),
-      water = ground < world.water,
+      water = ground < waterLevel(world, at.x, at.z),
       near = at.y - ground < 5;
     const center = at.clone().addScaledVector(dir, -0.7);
     if (drill) {

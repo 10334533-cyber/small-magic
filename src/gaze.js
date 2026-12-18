@@ -31,6 +31,7 @@
 //   hold(dt)               held a little longer; says when they can be held no more
 //   release()              let go
 //   update(dt, realDt, camera, grassFree)   each frame, whatever is in hand
+import { surfaceAt, waterLevel, nearbyTrees } from './spell-world.js';
 import * as THREE from 'three';
 import { AIR } from './air.js';
 import { SIGIL } from './sigil.js';
@@ -228,7 +229,7 @@ export function createGaze({ air, world, fx, fire, ruin, scene, heard }) {
   const TERRACE = [0.95, 0.82, 0.6, 0.36, 0.3, 0.25, 0.21, 0.18];
   const fissures = [];
   let terrace = 0, scoured = 0, crackIn = 0, tick = 0;
-  const crushable = () => world.digs && rg() > 2 && way.y < -0.6 && world.ground(G.x, G.z) > world.water;
+  const crushable = () => world.digs && rg() > 2 && way.y < -0.6 && world.ground(G.x, G.z) > waterLevel(world, G.x, G.z);
   /** So many cracks more, reaching so far (in radii of the well's foot): each a crooked line out from near the middle. */
   function cracks(n, far) {
     const foot = rg(), a0 = Math.random() * 6.283;
@@ -237,7 +238,7 @@ export function createGaze({ air, world, fx, fire, ruin, scene, heard }) {
       const reach = foot * far * (0.75 + 0.5 * Math.random()), pts = [];
       while (d < reach) {
         const x = G.x + Math.cos(a) * d, z = G.z + Math.sin(a) * d;
-        if (world.ground(x, z) < world.water + 0.2) break;
+        if (world.ground(x, z) < waterLevel(world, x, z) + 0.2) break;
         pts.push([x, z]);
         // (it goes on outward, and wanders as it goes)
         d += 1.6 + 1.6 * Math.random(); a += rnd(0.22);
@@ -288,7 +289,7 @@ export function createGaze({ air, world, fx, fire, ruin, scene, heard }) {
   let dark = 0, shake = 0, fov = 0, shockR = 0, shockP = 0, bore = 0, pushing = false;
   const AMBER = [1, 0.7, 0.25], RED = [1, 0.12, 0.08], DUST = [0.78, 0.72, 0.62];
   const tone = () => { const t = Math.min(1, strength * 1.6); return [AMBER[0] + (RED[0] - AMBER[0]) * t, AMBER[1] + (RED[1] - AMBER[1]) * t, AMBER[2] + (RED[2] - AMBER[2]) * t]; };
-  const floor = (x, z) => Math.max(world.ground(x, z), world.water);
+  const floor = (x, z) => surfaceAt(world, x, z);
   /** How wide the ball is where it meets the ground (m): nothing, if it is held clear of it. */
   const rg = () => { const h = C.y - G.y; return h < r ? Math.sqrt(r * r - h * h) : 0; };
   /** How wide the circle is, 0 (the smallest) to 1; and how many times its own weight a thing in it bears at the full strength. */
@@ -363,7 +364,7 @@ export function createGaze({ air, world, fx, fire, ruin, scene, heard }) {
       for (let i = 0, m = Math.round(26 + 30 * k); i < m; i++) { const a = Math.random() * 6.283, x = G.x + Math.cos(a) * foot, z = G.z + Math.sin(a) * foot; fx.spawn({ kind: 2, x, y: floor(x, z) + 0.3, z, vx: Math.cos(a) * 1.5, vy: 2.5 + 3.5 * Math.random(), vz: Math.sin(a) * 1.5, life: 1.2 + Math.random(), size: [0.7, 2.6 + 1.4 * k], colour: DUST, alpha: 0.26, drag: 1.1 }); }
     } else if (!world.digs && n === 3) world.bare(G.x, G.z, foot * 0.85);
     ring(Math.round(50 + 40 * n), 6 + 2 * Math.min(n, 5), 1.2 + 0.25 * Math.min(n, 4));
-    { let trees = 0; for (let t = 1; t < world.trees.length; t++) { const tree = world.trees[t]; if (tree && Math.hypot(tree.x - G.x, tree.z - G.z) < r * REACH) trees++; } heard?.('gaze', { what: 'pulse', n, p: G, bore: Math.max(bore, carried), trees }); }
+    { let trees = 0; for (const tree of nearbyTrees(world, G.x, G.z, r * REACH)) { if (tree && Math.hypot(tree.x - G.x, tree.z - G.z) < r * REACH) trees++; } heard?.('gaze', { what: 'pulse', n, p: G, bore: Math.max(bore, carried), trees }); }
   }
   // It is a weight, and not a wind. Three things made it look like something sucking: half of it went inward, so
   // that everything slid to the middle; it came on evenly; and the air went round and in. So: nearly all of it is
@@ -384,7 +385,7 @@ export function createGaze({ air, world, fx, fire, ruin, scene, heard }) {
   function strike(n) {
     take();
     remainTo = Math.min(remainTo, LEFT[Math.min(n, LEFT.length - 1)]);
-    for (let t = 1; t < world.trees.length; t++) { const tree = world.trees[t]; if (tree && Math.hypot(tree.x - G.x, tree.z - G.z) < r * REACH + 3) { tree.shake = 1; world.treeChanged(tree); } }
+    for (const tree of nearbyTrees(world, G.x, G.z, r * REACH + 3)) { if (tree && Math.hypot(tree.x - G.x, tree.z - G.z) < r * REACH + 3) { tree.shake = 1; world.treeChanged(tree); } }
   }
   function show() {
     rig.visible = on > 0.003;
@@ -589,7 +590,7 @@ export function createGaze({ air, world, fx, fire, ruin, scene, heard }) {
             tmp.set(ex, (Math.random() < 0.7 ? 0.3 : -0.3) * (1 - (ex / 0.8) ** 2), 0.05); m.localToWorld(tmp);
             fx.spawn({ kind: 3, x: tmp.x, y: tmp.y, z: tmp.z, vx: rnd(0.4), vy: 0.5 + 1.2 * Math.random(), vz: rnd(0.4), life: 1.6 + 1.4 * Math.random(), size: [0.3, 0.08], colour: strength > 0.6 ? [1, 0.45, 0.2] : [1, 0.85, 0.5] });
           }
-          for (let t = 1; t < world.trees.length; t++) { const tree = world.trees[t]; if (tree && tree.clumps.length && Math.hypot(tree.x - G.x, tree.z - G.z) < r + 1) { tree.shake = Math.max(tree.shake ?? 0, 0.35 + 0.6 * strength); world.treeChanged(tree); } }
+          for (const tree of nearbyTrees(world, G.x, G.z, r + 1)) { if (tree && tree.clumps.length && Math.hypot(tree.x - G.x, tree.z - G.z) < r + 1) { tree.shake = Math.max(tree.shake ?? 0, 0.35 + 0.6 * strength); world.treeChanged(tree); } }
           // they open half-lidded, and wide as it grows; they look at whoever called them, then down
           open += ((hit >= 0 ? 0 : 1) - open) * Math.min(1, realDt * 22);
           if ((glance -= realDt) <= 0) { glance = 0.25 + 0.7 * Math.random(); dartTo.set(0, 0); }

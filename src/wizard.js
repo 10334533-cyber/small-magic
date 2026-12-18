@@ -738,6 +738,11 @@ export function rehearse(wizard, world) {
   const recent = [];
   return {
     get doing() { return LIST[i][0]; },
+    place(p) {
+      home.copy(p); at.copy(p); flung = null;
+      vel.set(0, 0, 0); i = t = kick = vy = y = lain = 0;
+      did = false; recent.length = 0;
+    },
     repel(dir, force) {
       this.hit(6);
       lain = FLAT;
@@ -768,22 +773,23 @@ export function rehearse(wizard, world) {
         w.shove(w.vel.x*dt,w.vel.z*dt);
         w.vel.multiplyScalar(Math.exp(-dt*1.6));
         w.vel.y-=dt*20;
-        const floor=world.ground(w.feet.x,w.feet.z);
+        const floor=world.vale ? world.walk(w.feet.x,w.feet.z,w.feet.y) : world.ground(w.feet.x,w.feet.z);
         w.feet.y=Math.max(floor,w.feet.y+w.vel.y*dt);
         at.copy(w.feet);
         wizard.drive({x:at.x,y:at.y,z:at.z,vx:0,vz:0,grounded:false,dead:true,circle:0,kick:0,pour:false,power:1});
         if(at.y<=floor && w.vel.y<=0){home.copy(at);flung=null}
         return;
       }
+      if (world.vale) at.y = world.walk(at.x, at.z, at.y);
       if (bound) {
         vel.set(0, 0, 0); vy = 0; y = 0; kick = 0; t = 0; did = false;
-        wizard.drive({ x: at.x, z: at.z, y: world.ground(at.x, at.z) + bound.lift, yaw: bound.yaw, vx: 0, vz: 0, grounded: bound.lift < 0.05, circle: 0, kick: 0, pour: false, power: 1, dead: false });
+        wizard.drive({ x: at.x, z: at.z, y: (world.vale ? at.y : world.ground(at.x, at.z)) + bound.lift, yaw: bound.yaw, vx: 0, vz: 0, grounded: bound.lift < 0.05, circle: 0, kick: 0, pour: false, power: 1, dead: false });
         return;
       }
       if (held || lain > 0) {
         if (held) { blows = 100 + held.beats; if (held.full) lain = 3; } else lain -= dt;
         vel.set(0, 0, 0); vy = 0; y = 0; kick = 0;
-        wizard.drive({ x: at.x, z: at.z, y: world.ground(at.x, at.z), vx: 0, vz: 0, grounded: true, circle: 0, kick: 0, pour: false, struck: blows, dead: lain > 0, power: 1 });
+        wizard.drive({ x: at.x, z: at.z, y: (world.vale ? at.y : world.ground(at.x, at.z)), vx: 0, vz: 0, grounded: true, circle: 0, kick: 0, pour: false, struck: blows, dead: lain > 0, power: 1 });
         if (!held && lain <= 0) { t = 0; did = false; i = 0; }
         return;
       }
@@ -798,13 +804,17 @@ export function rehearse(wizard, world) {
       // (never far from where he was stood, nor too near whoever is looking)
       { const dx = at.x - home.x, dz = at.z - home.z, d = Math.hypot(dx, dz); if (d > 5) { at.x = home.x + dx / d * 5; at.z = home.z + dz / d * 5; } }
       { const dx = at.x - eye.position.x, dz = at.z - eye.position.z, d = Math.hypot(dx, dz); if (d < 2.5 && d > 1e-3) { at.x = eye.position.x + dx / d * 2.5; at.z = eye.position.z + dz / d * 2.5; } }
+      if (world.vale) {
+        world.blockers?.(at);
+        at.y = world.walk(at.x, at.z, at.y);
+      }
       const throws = (what === 'quick' || also === 'quick' || what === 'let go') && !did && t > (what === 'quick' || what === 'let go' ? 0.05 : seconds * 0.5);
       if (throws) { kick = what === 'let go' ? 1.6 : 0.9; did = true; }
       if (also === 'jump' && !did && t > seconds * 0.45) { vy = 4.6; did = true; }
       if (vy !== 0 || y > 0) { vy -= 12.5 * dt; y += vy * dt; if (y <= 0) { y = 0; vy = 0; } }
       kick = Math.max(0, kick - dt * 5);
       const key = what === 'let go' ? 'gather' : also === 'quick' ? 'quick' : what;
-      wizard.drive({ x: at.x, z: at.z, y: world.ground(at.x, at.z) + y, yaw, vx: vel.x, vz: vel.z, grounded: y === 0, circle: what === 'gather' ? Math.min(1, t / (seconds * 0.8)) : 0, kick, pour: what === 'pour', colour: COLOURS[key] ?? '#58d8ff', power: 1, dead: false });
+      wizard.drive({ x: at.x, z: at.z, y: (world.vale ? at.y : world.ground(at.x, at.z)) + y, yaw, vx: vel.x, vz: vel.z, grounded: y === 0, circle: what === 'gather' ? Math.min(1, t / (seconds * 0.8)) : 0, kick, pour: what === 'pour', colour: COLOURS[key] ?? '#58d8ff', power: 1, dead: false });
       if (t >= seconds) { t = 0; did = false; i = (i + 1) % LIST.length; }
     },
   };

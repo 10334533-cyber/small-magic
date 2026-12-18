@@ -11,6 +11,7 @@
 //
 // (This is the spell's first cut: it forms, rises, is aimed, is thrown and lands. What its heat does to stone and
 // water, the frames of its landing and its music are still to come.)
+import { surfaceAt, waterLevel, mapDistance, clampAim, nearbyTrees, walkFloor } from './spell-world.js';
 import * as THREE from 'three';
 import { AIR } from './air.js';
 import { createBillows } from './billows.js';
@@ -226,9 +227,8 @@ export function createZenith({ air, world, fx, ruin, scene, fire = null, heard =
     // (never through themselves: no nearer than it is wide; and never off the meadow)
     let dx = tA.x - head.x, dz = tA.z - head.z; const d = Math.hypot(dx, dz), near = 2 + R;
     if (d < near) { tA.x = head.x + flat.x * near; tA.z = head.z + flat.z * near; }
-    dx = tA.x - world.home[0]; dz = tA.z - world.home[1]; const e = Math.hypot(dx, dz), most = world.edge + 14;
-    if (e > most) { tA.x = world.home[0] + (dx / e) * most; tA.z = world.home[1] + (dz / e) * most; }
-    tA.y = Math.max(world.ground(tA.x, tA.z), world.water);
+    clampAim(world, tA, -14);
+    tA.y = surfaceAt(world, tA.x, tA.z);
     // (it does not leap from place to place as the eye crosses a tree or a roof: it is drawn to where they look)
     if (aim.y < -900) aim.copy(tA); else aim.lerp(tA, 0.35);
   }
@@ -274,7 +274,7 @@ export function createZenith({ air, world, fx, ruin, scene, fire = null, heard =
     if (big > 0.25 && fire) {
       lit += 0.2;
       if (lit > 0.6) { lit = 0; const a = Math.random() * 6.283, d = far * Math.sqrt(Math.random()); fire.ignite(x + Math.cos(a) * d, z + Math.sin(a) * d, 1.6 + 2 * big, 1); }
-      for (let i = 1; i < world.trees.length; i++) { const tr = world.trees[i]; if (tr && tr.burnt < 0.9 && !tr.burning && Math.hypot(tr.x - x, tr.z - z) < far * 0.8 && Math.random() < 0.06) fire.kindle(tr); }
+      for (const tr of nearbyTrees(world, x, z, far * .8)) { if (tr && tr.burnt < 0.9 && !tr.burning && Math.hypot(tr.x - x, tr.z - z) < far * 0.8 && Math.random() < 0.06) fire.kindle(tr); }
     }
   }
 
@@ -287,15 +287,15 @@ export function createZenith({ air, world, fx, ruin, scene, fire = null, heard =
     hooks.land?.({ at: G, might: W, reach: 2.5 + W * 2.9 });
     phase = 'after'; t = 0; shockR = 0; shockP = 0; white = 0; shake = 2.6 + 0.2 * W; kick = 1;
     real = 0; pace = 0.02; t0 = -1; cracked = false; galed = false; whooshed = false; gale = 0; bump = 0;
-    const g = world.ground(G.x, G.z), wet = g < world.water && (world.boiled?.(G.x, G.z) ?? 0) < 0.5, y = wet ? world.water : g;
+    const g = world.ground(G.x, G.z), level = waterLevel(world, G.x, G.z), wet = g < level && (world.boiled?.(G.x, G.z) ?? 0) < 0.5, y = wet ? level : g;
     // Landing ON water (the stream, the pond, a hollow an earlier one left that has filled), it boils it: all the
     // water within what it burns goes up as steam, and none is left. Landing on dry ground it boils nothing, however
     // near water is; and the hollow it digs fills from below as any hollow that deep does, whatever was boiled there before.
     pools.length = 0; vents.length = 0; steamed = false; ventT = -1;
     if (wet) {
       const far = 2.5 + W * 2.9;
-      for (let i = 0; i < 130; i++) { const a = Math.random() * 6.283, d = far * Math.sqrt(Math.random()), x = G.x + Math.cos(a) * d, z = G.z + Math.sin(a) * d, bed = world.ground(x, z); if (bed < world.water - 0.04 && (world.boiled?.(x, z) ?? 0) < 0.5) pools.push([x, z, bed]); }
-      if (!pools.length) pools.push([G.x, G.z, g]);
+      for (let i = 0; i < 130; i++) { const a = Math.random() * 6.283, d = far * Math.sqrt(Math.random()), x = G.x + Math.cos(a) * d, z = G.z + Math.sin(a) * d, bed = world.ground(x, z), top = waterLevel(world, x, z); if (bed < top - 0.04 && (world.boiled?.(x, z) ?? 0) < 0.5) pools.push([x, z, bed, top]); }
+      if (!pools.length) pools.push([G.x, G.z, g, level]);
       world.boil?.(G.x, G.z, far * 1.06);
       // (and here and there on the bed it leaves, steam goes on coming up for a while, and dies down)
       for (let n = Math.min(12, pools.length); n > 0; n--) vents.push(pools[Math.floor(Math.random() * pools.length)]);
@@ -312,7 +312,7 @@ export function createZenith({ air, world, fx, ruin, scene, fire = null, heard =
     }, () => {
     if (!wet) { fire?.scorch(G.x, G.z, 2.5 + W * 2.9); world.mark(G.x, G.z, 4 + W * 3.6, 0, 1); world.mark(G.x, G.z, 4 + W * 3.6, 3, -1); }
     if (fire) for (let n = 0; n < 10 + W * 3; n++) { const a = Math.random() * 6.283, d = (2.5 + W * 2.9) * (1 + 0.7 * Math.random()); fire.ignite(G.x + Math.cos(a) * d, G.z + Math.sin(a) * d, 2 + 2 * Math.random(), 1); }
-    if (fire) for (let i = 1; i < world.trees.length; i++) { const tr = world.trees[i]; if (tr && tr.burnt < 0.9 && Math.hypot(tr.x - G.x, tr.z - G.z) < 8 + W * 5.5) fire.kindle(tr); }
+    if (fire) for (const tr of nearbyTrees(world, G.x, G.z, 8 + W * 5.5)) { if (tr && tr.burnt < 0.9 && Math.hypot(tr.x - G.x, tr.z - G.z) < 8 + W * 5.5) fire.kindle(tr); }
     });
     const N = 0.25 + 0.75 * big;
     // fire thrown up and out, embers far, and smoke (over water: steam)
@@ -399,7 +399,7 @@ export function createZenith({ air, world, fx, ruin, scene, fire = null, heard =
     clear() {
       // (and whatever of it is still sounding is stopped)
       if (phase !== 'idle' || sounding) { sounding = false; say('sunClear', {}); }
-      if (mine && who && who.aloft != null) { who.aloft = null; who.feet.y = world.ground(who.feet.x, who.feet.z); who.vel.y = 0; who.grounded = true; }
+      if (mine && who && who.aloft != null) { who.aloft = null; who.feet.y = walkFloor(world, who.feet.x, who.feet.z, who.feet.y); who.vel.y = 0; who.grounded = true; }
       mine = false; phase = 'idle'; t = 0; R = 0; W = 0; big = 0; shake = 0; white = 0; fov = 0; kick = 0; shockP = 0; view.k = 0; light.power = 0; sear.on = false; sear.power = 0; sear.noon = 0; nova.on = false; dust.on = false; later.length = 0; pools.length = 0; vents.length = 0; ventT = -1; pace = 1; gale = 0; bump = 0; shell.visible = false; U.uShock.value.w = 0;
       ball.visible = crown.visible = halo.visible = tail.visible = false; cloud.hide();
     },
@@ -503,15 +503,15 @@ export function createZenith({ air, world, fx, ruin, scene, fire = null, heard =
         // ---- The water it has boiled: a great column of steam, all at once and then for some seconds more, rolling
         // up out of every place that held any; and after it, thin steam still rising from the wet bed. ----
         if (pools.length && tau > 0) {
-          const much = Math.min(1, 0.35 + pools.length / 45), y0 = world.water;
+          const much = Math.min(1, 0.35 + pools.length / 45), y0 = pools[0][3];
           if (!steamed) {
             steamed = true; ventT = 0; say('sunSteam', { x: G.x, y: y0, z: G.z, amount: much });
-            for (let i = 0; i < 300 * much + 30; i++) { const [x, z] = pools[Math.floor(Math.random() * pools.length)], up = 18 + 34 * Math.random(); fx.spawn({ kind: 2, x: x + rnd(2), y: y0 + 0.5 + 3 * Math.random(), z: z + rnd(2), vx: rnd(3.5), vy: up, vz: rnd(3.5), life: 6 + 4.5 * Math.random(), size: [3, 8 + 9 * Math.random()], colour: Math.random() < 0.72 ? [1.12, 1.13, 1.17] : [0.84, 0.87, 0.93], alpha: 0.88, drag: 0.5 }); }
+            for (let i = 0; i < 300 * much + 30; i++) { const [x, z, , level] = pools[Math.floor(Math.random() * pools.length)], up = 18 + 34 * Math.random(); fx.spawn({ kind: 2, x: x + rnd(2), y: level + 0.5 + 3 * Math.random(), z: z + rnd(2), vx: rnd(3.5), vy: up, vz: rnd(3.5), life: 6 + 4.5 * Math.random(), size: [3, 8 + 9 * Math.random()], colour: Math.random() < 0.72 ? [1.12, 1.13, 1.17] : [0.84, 0.87, 0.93], alpha: 0.88, drag: 0.5 }); }
           }
           const rate = tau < 6.5 ? (230 * Math.exp(-tau * 0.6) + 40) * much * (1 - sstep(4.5, 6.5, tau)) : 0, m = dt * rate;
           for (let q = Math.floor(m) + (Math.random() < m % 1 ? 1 : 0); q > 0; q--) {
-            const [x, z] = pools[Math.floor(Math.random() * pools.length)], thin = false;
-            fx.spawn({ kind: 2, x: x + rnd(1.5), y: y0 + 0.2 + Math.random(), z: z + rnd(1.5), vx: rnd(thin ? 0.8 : 3.5), vy: thin ? 1.5 + 2.5 * Math.random() : 10 + 18 * Math.random(), vz: rnd(thin ? 0.8 : 3.5), life: thin ? 2.5 + 2.5 * Math.random() : 5 + 4 * Math.random(), size: thin ? [0.8, 3 + 3 * Math.random()] : [2.5, 7 + 9 * Math.random()], colour: Math.random() < 0.72 ? [1.12, 1.13, 1.17] : [0.84, 0.87, 0.93], alpha: thin ? 0.4 : 0.82, drag: thin ? 0.5 : 0.45 });
+            const [x, z, , level] = pools[Math.floor(Math.random() * pools.length)], thin = false;
+            fx.spawn({ kind: 2, x: x + rnd(1.5), y: level + 0.2 + Math.random(), z: z + rnd(1.5), vx: rnd(thin ? 0.8 : 3.5), vy: thin ? 1.5 + 2.5 * Math.random() : 10 + 18 * Math.random(), vz: rnd(thin ? 0.8 : 3.5), life: thin ? 2.5 + 2.5 * Math.random() : 5 + 4 * Math.random(), size: thin ? [0.8, 3 + 3 * Math.random()] : [2.5, 7 + 9 * Math.random()], colour: Math.random() < 0.72 ? [1.12, 1.13, 1.17] : [0.84, 0.87, 0.93], alpha: thin ? 0.4 : 0.82, drag: thin ? 0.5 : 0.45 });
           }
         }
         // ---- Its shock, in stages. First a thin ball of pressed air, far faster than anything else of it: it is on
@@ -533,8 +533,8 @@ export function createZenith({ air, world, fx, ruin, scene, fire = null, heard =
           const nn = Math.round((5 + 8 * strong) * (1 - Rw / 190));
           for (let i = 0; i < nn; i++) {
             const a = Math.random() * 6.283, x = G.x + Math.cos(a) * Rw, z = G.z + Math.sin(a) * Rw;
-            if (Math.abs(x) > 125 || Math.abs(z) > 125) continue;
-            const y = Math.max(world.ground(x, z), world.water), sp = GALE * (0.5 + 0.3 * Math.random());
+            if (mapDistance(world, x, z) < 3) continue;
+            const y = surfaceAt(world, x, z), sp = GALE * (0.5 + 0.3 * Math.random());
             if (Math.random() < 0.6) fx.spawn({ kind: 2, x, y: y + 0.6 + 2.5 * Math.random(), z, vx: Math.cos(a) * sp, vy: 1 + 5 * Math.random(), vz: Math.sin(a) * sp, life: 1.3 + 1.3 * Math.random(), size: [2, 7 + 6 * Math.random()], colour: [0.62, 0.52, 0.38], alpha: 0.42, drag: 1.3 });
             else fx.spawn({ kind: 4, x, y: y + 0.3, z, vx: Math.cos(a) * sp * 0.7 + rnd(3), vy: 4 + 9 * Math.random(), vz: Math.sin(a) * sp * 0.7 + rnd(3), life: 1.5 + 1.5 * Math.random(), size: [0.1 + 0.12 * Math.random(), 0.1], colour: Math.random() < 0.5 ? [0.3, 0.55, 0.14] : [0.34, 0.24, 0.13], grav: -5, drag: 0.5, rot: Math.random() * 6.283, spin: rnd(12) });
           }
@@ -563,7 +563,7 @@ export function createZenith({ air, world, fx, ruin, scene, fire = null, heard =
           const down = 0.6 + (galed ? 0 : 9) + HOWL * 0.55 * (1 - gale > 0.45 || !galed ? 0 : 1);
           const go = galed ? gale < 0.5 : tau > 3.2;
           wantView = go ? Math.max(0, view.k - realDt * 0.9) > 0.02 ? view.k - realDt * 0.9 : 0 : 1;
-          if (go) { fell += dt; const g = world.ground(who.feet.x, who.feet.z); high -= dt * (5 + 20 * Math.min(1, fell / 1.2)); who.aloft = Math.max(g, base + high); if (who.aloft <= g + 0.02) { mine = false; who.aloft = null; who.feet.y = g; who.vel.y = 0; who.grounded = true; } }
+          if (go) { fell += dt; const g = walkFloor(world, who.feet.x, who.feet.z, who.feet.y); high -= dt * (5 + 20 * Math.min(1, fell / 1.2)); who.aloft = Math.max(g, base + high); if (who.aloft <= g + 0.02) { mine = false; who.aloft = null; who.feet.y = g; who.vel.y = 0; who.grounded = true; } }
         }
         if (t > AFTER) { if (mine && who.aloft != null) { who.aloft = null; who.vel.y = 0; who.grounded = false; } mine = false; phase = 'idle'; cloud.hide(); shockP = 0; shell.visible = false; dust.on = false; nova.on = false; U.uShock.value.w = 0; }
       }

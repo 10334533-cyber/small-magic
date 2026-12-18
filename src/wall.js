@@ -8,6 +8,7 @@
 // It is painted as the meadow's own rock is (paint.js: broad planes of colour, dark lines between). Up to four stand
 // at once, made before they are wanted. What a wall stops, and who may stand on one, is asked of this file: `cross`
 // (a line through the air), `push` (a body walking into it), `floor` (feet coming down on it).
+import { surfaceAt } from './spell-world.js';
 import * as THREE from 'three';
 import { ball, block, knead } from './shape.js';
 import { rng } from './noise.js';
@@ -27,7 +28,7 @@ export function createWalls({ scene, world, fx, camera, rules, sound = null, sha
     g.deleteAttribute('uv');
     return g;
   };
-  const floorAt = (x, z) => Math.max(world.ground(x, z), world.water);
+  const floorAt = (x, z) => surfaceAt(world, x, z);
 
   // --- the walls, made before they are wanted ---
   const walls = Array.from({ length: 4 }, (_, n) => {

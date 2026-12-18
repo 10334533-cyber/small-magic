@@ -7,6 +7,7 @@
 // came, from the ground up.
 //
 // While he stands the eye is taken back and up behind him, so that he, you and what is struck are all in it.
+import { surfaceAt, waterLevel, nearbyTrees, cameraFloor } from './spell-world.js';
 import * as THREE from 'three';
 import { AIR, GROUND } from './air.js';
 
@@ -100,14 +101,14 @@ export function createGiant({ air, world, scene, fx, ruin, wizards, heard }) {
     ahead();
     const hx = base.x + fwd.x * handsEnd[0], hz = base.z + fwd.z * handsEnd[0], hy = base.y + handsEnd[1], reach = LONG - BUTT;
     let far = Math.sqrt(Math.max(1, reach * reach - handsEnd[1] * handsEnd[1]));
-    for (let k = 0; k < 4; k++) { const gy = Math.max(world.ground(hx + fwd.x * far, hz + fwd.z * far), world.water), drop = hy - gy; far = Math.sqrt(Math.max(1, reach * reach - drop * drop)); }
-    return out.set(hx + fwd.x * far, Math.max(world.ground(hx + fwd.x * far, hz + fwd.z * far), world.water), hz + fwd.z * far);
+    for (let k = 0; k < 4; k++) { const gy = surfaceAt(world, hx + fwd.x * far, hz + fwd.z * far), drop = hy - gy; far = Math.sqrt(Math.max(1, reach * reach - drop * drop)); }
+    return out.set(hx + fwd.x * far, surfaceAt(world, hx + fwd.x * far, hz + fwd.z * far), hz + fwd.z * far);
   }
 
   function strike() {
     hit = true; since = 0; shakeNow = 2.6; slow = 0.16; shockR = 0; shockOn = true;
-    mark.copy(tip); mark.y = Math.max(world.ground(tip.x, tip.z), world.water);
-    const wet = world.ground(mark.x, mark.z) < world.water;
+    mark.copy(tip); mark.y = surfaceAt(world, tip.x, tip.z);
+    const wet = world.ground(mark.x, mark.z) < waterLevel(world, mark.x, mark.z);
     heard?.('giant', { what: 'hit', p: mark });
     // what stood under the length of it is crushed, from his hands to its head
     if (ruin) {
@@ -118,7 +119,7 @@ export function createGiant({ air, world, scene, fx, ruin, wizards, heard }) {
     if (world.digs && !wet) {
       world.dig(mark.x, mark.z, 5.2, 2.3);
       const line = [], s0 = mark.x * 0.31 + mark.z * 0.17;
-      for (let d = 3.5; d <= 30; d += 1.5) { const w = Math.sin(d * 0.45 + s0) * 0.9 + Math.sin(d * 1.3 + s0 * 2) * 0.35, x = mark.x + fwd.x * d + fwd.z * w, z = mark.z + fwd.z * d - fwd.x * w; if (world.ground(x, z) < world.water + 0.3) break; line.push([x, z]); }
+      for (let d = 3.5; d <= 30; d += 1.5) { const w = Math.sin(d * 0.45 + s0) * 0.9 + Math.sin(d * 1.3 + s0 * 2) * 0.35, x = mark.x + fwd.x * d + fwd.z * w, z = mark.z + fwd.z * d - fwd.x * w; if (world.ground(x, z) < waterLevel(world, x, z) + 0.3) break; line.push([x, z]); }
       if (line.length > 1) world.gash(line, 1.25, 1.5);
       ruin?.heave?.(mark.x, mark.z, 5.2, { sods: 16, clods: 34, power: 0.95 });
       for (let i = 1; i < line.length; i += 2) { ruin?.heave?.(line[i][0], line[i][1], 1.3, { sods: 1, clods: 2, power: 0.65 }); if (i % 4 === 1) ruin?.blast(tmp.set(line[i][0], world.ground(line[i][0], line[i][1]) + 0.6, line[i][1]), 4.2, 1.3); }
@@ -133,7 +134,7 @@ export function createGiant({ air, world, scene, fx, ruin, wizards, heard }) {
     for (let i = 0; i < 46; i++) { const a = (i / 46) * 6.283, s = 9 + 6 * Math.random(); fx.spawn({ kind: 2, x: mark.x + Math.cos(a) * 3, y: mark.y + 0.8, z: mark.z + Math.sin(a) * 3, vx: Math.cos(a) * s, vy: 1.5 + 3 * Math.random(), vz: Math.sin(a) * s, life: 2 + 1.4 * Math.random(), size: [1.8, 7.5], colour: wet ? [0.9, 0.94, 1] : [0.5, 0.4, 0.3], alpha: 0.42, drag: 1.1 }); }
     if (!wet) for (let i = 0; i < 130; i++) { const a = Math.random() * 6.283, s = 4 + 17 * Math.random(), r0 = 4 * Math.random(); fx.spawn({ kind: 4, x: mark.x + Math.cos(a) * r0, y: mark.y + 0.3, z: mark.z + Math.sin(a) * r0, vx: Math.cos(a) * s, vy: 8 + 20 * Math.random(), vz: Math.sin(a) * s, life: 2 + 1.5 * Math.random(), size: [0.1 + 0.12 * Math.random(), 0.1 + 0.1 * Math.random()], colour: Math.random() < 0.5 ? [0.32, 0.2, 0.1] : [0.16, 0.1, 0.06], grav: -16, drag: 0.35, rot: Math.random() * 6.283, spin: fx.rnd(12) }); }
     // (the trees near it are shaken)
-    for (let i = 1; i < world.trees.length; i++) { const tr = world.trees[i]; if (Math.hypot(tr.x - mark.x, tr.z - mark.z) < 34) { tr.shake = 1; world.treeChanged(tr); } }
+    for (const tr of nearbyTrees(world, mark.x, mark.z, 34)) { if (!tr) continue; if (Math.hypot(tr.x - mark.x, tr.z - mark.z) < 34) { tr.shake = 1; world.treeChanged(tr); } }
   }
 
   function clear() { phase = 'idle'; t = 0; charge = 0; hit = false; shaft.visible = fan.visible = false; if (figure) figure.body.visible = false; if (shockOn) { U.uShock.value.w = 0; shockOn = false; } trail.length = 0; }
@@ -161,13 +162,13 @@ export function createGiant({ air, world, scene, fx, ruin, wizards, heard }) {
         if (!down || cool > 0) return;
         // (he is written where he will stand until he is done: behind them, on the ground there)
         phase = 'rise'; t = 0; charge = 0; hit = false; yaw = way; ahead(); side = null;
-        base.set(feet.x - fwd.x * BACK, 0, feet.z - fwd.z * BACK); base.y = Math.max(world.ground(base.x, base.z), world.water);
+        base.set(feet.x - fwd.x * BACK, 0, feet.z - fwd.z * BACK); base.y = surfaceAt(world, base.x, base.z);
         heard?.('giant', { what: 'rise' });
       }
       if (phase === 'rise' || phase === 'held') {
         // (he turns about them as they turn)
         yaw = way; ahead();
-        base.set(feet.x - fwd.x * BACK, 0, feet.z - fwd.z * BACK); base.y = Math.max(world.ground(base.x, base.z), world.water);
+        base.set(feet.x - fwd.x * BACK, 0, feet.z - fwd.z * BACK); base.y = surfaceAt(world, base.x, base.z);
         if (!down) {
           if (phase === 'held') { phase = 'strike'; t = 0; kickNow = 1.7; swungFrom = RAISED; trail.length = 0; heard?.('giant', { what: 'swing' }); }
           else { phase = 'fade'; t = 0; }
@@ -191,7 +192,7 @@ export function createGiant({ air, world, scene, fx, ruin, wizards, heard }) {
       // (to one side of him or the other, further back or higher: the first of them from which no tree stands between the eye and him)
       if (Math.abs(yaw - sideYaw) > 0.45 || side === null) {
         sideYaw = yaw; side = SIDES[0];
-        for (const c of SIDES) { want3.copy(base).addScaledVector(fwd, -c[0]).addScaledVector(right, c[1]); want3.y = Math.max(world.ground(want3.x, want3.z) + 2.5, base.y + c[2]); tmp.copy(base).setY(base.y + 0.55 * tall).sub(want3); const far = tmp.length(), h = world.aim(want3, tmp.normalize(), far); if (!h.tree && !h.ground && !world.trees.some((tr) => tr && tr.clumps.some(([cx, cy, cz, cr]) => Math.hypot(cx - want3.x, cy - want3.y, cz - want3.z) < cr + 5))) { side = c; break; } }
+        for (const c of SIDES) { want3.copy(base).addScaledVector(fwd, -c[0]).addScaledVector(right, c[1]); want3.y = Math.max(cameraFloor(world, want3.x, want3.z) + 2.5, base.y + c[2]); tmp.copy(base).setY(base.y + 0.55 * tall).sub(want3); const far = tmp.length(), h = world.aim(want3, tmp.normalize(), far); if (!h.tree && !h.ground && !nearbyTrees(world, want3.x, want3.z, 24).some((tr) => tr && tr.clumps.some(([cx, cy, cz, cr]) => Math.hypot(cx - want3.x, cy - want3.y, cz - want3.z) < cr + 5))) { side = c; break; } }
       }
       want3.copy(base).addScaledVector(fwd, -side[0]).addScaledVector(right, side[1]); want3.y = Math.max(world.ground(want3.x, want3.z) + 2.5, base.y + side[2]);
       if (phase === 'rise' && t < 0.05) view.eye.copy(want3); else view.eye.lerp(want3, Math.min(1, dt * 4));
@@ -228,7 +229,7 @@ export function createGiant({ air, world, scene, fx, ruin, wizards, heard }) {
 
       // the staff: about his hands, from raised behind him down to where its head meets the ground
       if (phase === 'strike' || phase === 'after') {
-        const reach = LONG - BUTT, gy = Math.max(world.ground(aim.x, aim.z), world.water), down = -Math.asin(Math.min(0.98, Math.max(-0.98, (hands.y - gy) / reach))) * 180 / Math.PI;
+        const reach = LONG - BUTT, gy = surfaceAt(world, aim.x, aim.z), down = -Math.asin(Math.min(0.98, Math.max(-0.98, (hands.y - gy) / reach))) * 180 / Math.PI;
         const u = phase === 'strike' ? Math.min(1, t / SWING) : 1;
         ang = RAISED + (down - RAISED) * u ** 2.3;
       }

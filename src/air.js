@@ -6,28 +6,34 @@
 // before it, and the land falls into layers.
 //
 // The ground is known to everything through three pictures of it, laid over the same square:
-//   tHeight  how high it is;
+//   tHeight  r height, g displacement, b exposed earth, a positive detached
+//            turf ID, zero otherwise. Bellwater stores contact shade as
+//            negative alpha. Turf uses an unfiltered positive ID only.
 //   tKind    what it is: r bare earth (the path), g shore, b how thick flowers grow, a how well grass grows;
 //   tState   what has been done to it, which is what magic writes: r burnt, g frozen, b burning now, a overgrown.
 // Trees have their own small picture, tTrees, one point a tree: r how much of it has burnt away, g frost, b burning now.
 // And whatever is alight or aglow is a lamp: four of them, which everything painted is also lit by.
 // And there is one clock, uNow, which everything that moves is a function of: it can be slowed, stopped or run back.
 import * as THREE from 'three';
+import { receiveWalker } from './vale/walker-shadow.js';
 import { SIGIL } from './sigil.js';
+import { VALE } from './vale/layout.js';
 
-export const SUN = new THREE.Vector3(-0.5, 0.56, -0.66).normalize();
-export const MAP = { x0: -128, z0: -128, size: 256 };
+import { daylight, VALLEY_MIST } from './vale/daylight.js';
+const day = daylight(VALE, globalThis.location?.search);
+export const SUN = new THREE.Vector3(...day.direction).normalize();
+export const MAP = VALE ? { x0: -320, z0: -320, size: 640 } : { x0: -128, z0: -128, size: 256 };
 const lin = (hex, k = 1) => new THREE.Color(hex).multiplyScalar(k);
 
 export function createAir() {
   const uniforms = {
     uNow: { value: 0 },
     uSun: { value: SUN.clone() },
-    uSunCol: { value: lin('#fff0d2', 1.22) },
-    uSkyCol: { value: lin('#7c92ff', 0.72) },
-    uHaze: { value: lin('#8fbdf6') },
-    uHazeSun: { value: lin('#e9e2d2') },
-    uAirK: { value: 0.0044 },
+    uSunCol: { value: lin(...day.sun) },
+    uSkyCol: { value: lin(...day.sky) },
+    uHaze: { value: lin(day.haze) },
+    uHazeSun: { value: lin(day.gold) },
+    uAirK: { value: day.density },
     uWind: { value: new THREE.Vector4(0.86, 0.5, 0.55, 0) },
     uPush: { value: [new THREE.Vector4(0, 0, 1, 0), new THREE.Vector4(0, 0, 1, 0), new THREE.Vector4(0, 0, 1, 0), new THREE.Vector4(0, 0, 1, 0)] },
     uRide: { value: Array.from({ length: 16 }, () => new THREE.Matrix4()) },
@@ -35,6 +41,10 @@ export function createAir() {
     uLamp: { value: [0, 1, 2, 3].map(() => new THREE.Vector4(0, -999, 0, 1)) }, uLampCol: { value: [0, 1, 2, 3].map(() => new THREE.Vector3()) },
     uGust: { value: new THREE.Vector4(0, 0, 1, 0) }, uGustDir: { value: new THREE.Vector2(1, 0) }, uGustTail: { value: 0 }, uLampOn: { value: 0 }, uShock: { value: new THREE.Vector4(0, 0, 0, 0) }, uHole: { value: new THREE.Vector4(0, 0, 0, 0) }, uTwist: { value: new THREE.Vector4(0, 0, 1, 0) },
     // (the Shrine's water: where its middle is, how far it has run, how much of it there is: what grows there is under it)
+    uRiftPhase: {value:new THREE.Vector4()}, uRiftRoots:{value:Array.from({length:64},()=>new THREE.Vector3())},
+    uRibs:{value:Array.from({length:9},()=>new THREE.Vector4(0,0,0,0))},uLoose:{value:0}, uClash:{value:0}, uRiftCount:{value:0}, uFold:{value:new THREE.Vector4(0,0,0,0)}, uAxis:{value:new THREE.Vector4()},
+    uPurpleSky: { value: new THREE.Vector4(0,0,1,0) },
+    uPurpleCut: { value: new THREE.Vector4(0,0,0,0) }, uPurpleHeat: { value: new THREE.Vector2(0,0) },
     uFlood: { value: new THREE.Vector4(0, 0, 1, 0) },
     // (the Cleave's cut: its sheet (normal, offset), its seam's glow and width, where it was cut from and how far, and the two ways its stretch is measured by)
     uCut: { value: new THREE.Vector4(0, 1, 0, -1e4) }, uCutGlow: { value: new THREE.Vector4(0, 0.07, 0, 0) }, uCutO: { value: new THREE.Vector4() }, uCutA: { value: new THREE.Vector4(1, 0, 0, 0) }, uCutB: { value: new THREE.Vector4(0, 0, 1, 0) },
@@ -51,7 +61,7 @@ export function createAir() {
     uEarth: { value: lin('#d4a468') }, uSand: { value: lin('#d9c896') }, uAsh: { value: lin('#2a2622') }, uFrost: { value: lin('#dff2ff') },
   };
   // (the parts of trees: 512 of them at most, three rows: rest, now, turn)
-  const PW = 512, partData = new Float32Array(PW * 3 * 4);
+  const PW = 1024, partData = new Float32Array(PW * 3 * 4);
   for (let i = 0; i < PW; i++) partData[(2 * PW + i) * 4 + 3] = 1;
   const partTex = new THREE.DataTexture(partData, PW, 3, THREE.RGBAFormat, THREE.FloatType);
   partTex.magFilter = partTex.minFilter = THREE.NearestFilter; partTex.needsUpdate = true;
@@ -60,7 +70,7 @@ export function createAir() {
 }
 
 export const AIR = /* glsl */ `
-uniform float uNow; uniform vec3 uSun; uniform vec3 uSunCol; uniform vec3 uSkyCol; uniform vec3 uHaze; uniform vec3 uHazeSun; uniform float uAirK; uniform vec4 uScorch;
+uniform float uNow; uniform vec3 uSun; uniform vec3 uSunCol; uniform vec3 uSkyCol; uniform vec3 uHaze; uniform vec4 uPurpleSky; uniform vec3 uHazeSun; uniform float uAirK; uniform vec4 uScorch;
 uniform vec4 uWind; uniform vec4 uPush[4]; uniform vec4 uGust; uniform vec2 uGustDir; uniform float uGustTail; uniform float uLampOn; uniform vec4 uShock; uniform vec4 uHole; uniform vec4 uTwist; uniform vec4 uFlood;
 uniform vec4 uLamp[4]; uniform vec3 uLampCol[4]; uniform sampler2D tTrees;
 // The Cleave's seam: a thin band of hot light where its cut lies, on whatever it cut (within its stretch only).
@@ -103,8 +113,16 @@ float aNoise3(vec3 p) {
 // the air between the eye and a place
 vec3 air(vec3 col, vec3 world) {
   vec3 v = world - cameraPosition; float d = length(v);
-  float f = (1.0 - exp(-d * uAirK)) * 0.97;
+  ${VALE ? VALLEY_MIST : `float f = (1.0 - exp(-d * uAirK)) * 0.97;
   vec3 haze = mix(uHaze, uHazeSun, pow(max(dot(v / max(d, 1e-3), uSun), 0.0), 3.0) * 0.6);
+`}
+  if(uPurpleSky.w>0.){
+    float align=max(dot(v/max(.001,d),uPurpleSky.xyz),0.);
+    float halo=pow(align,14.);
+    vec3 dusk=vec3(.044,.015,.105)+vec3(.37,.065,.58)*halo;
+    haze=mix(haze,dusk,uPurpleSky.w);
+    col*=mix(vec3(1.),vec3(.61,.37,.85),uPurpleSky.w*smoothstep(6.,80.,d));
+  }
   return mix(col, haze, f);
 }
 // the light of whatever is burning or aglow nearby, at a place
@@ -181,6 +199,18 @@ void meadow(vec2 xz, out vec3 root, out vec3 tip) {
   tip = mix(uG1, uG2, smoothstep(0.3, 0.72, a));
   tip = mix(tip, uG3, smoothstep(0.6, 0.86, dry) * 0.45);
   tip = mix(tip, uG4, smoothstep(0.58, 0.9, lush) * 0.6);
+  ${VALE ? `
+  // The same swath of colour runs through individual blades and the
+  // ground that takes over on the farther hillsides.
+  vec2 wood = (xz - vec2(-10.0, -179.0)) * vec2(0.015, 0.018);
+  float understory = 1.0 - smoothstep(0.27, 1.0, dot(wood, wood) + (a - 0.5) * 0.32);
+  float sunlight = smoothstep(0.27, 0.76, a * 0.44 + dry * 0.56);
+  tip = mix(tip, uG3, 0.06 + 0.24 * sunlight);
+  float clover = smoothstep(0.36, 0.73, 0.74 * lush + 0.26 * (1.0 - dry));
+  tip = mix(tip, uG4 * vec3(1.13, 1.2, 1.3), 0.32 * clover);
+  tip *= vec3(0.85, 0.84, 1.13) * (0.93 + 0.20 * a - 0.07 * clover);
+  tip = mix(tip, uG4 * vec3(1.22, 0.78, 1.22), understory * 0.72);
+  ` : ''}
   root = tip * vec3(0.2, 0.42, 0.5);
 }
 `;
@@ -211,6 +241,42 @@ export function shadowed(air, { side = THREE.FrontSide, vertexPars = '', vertex 
   m.onBeforeCompile = (s) => {
     air.share(s);
     s.vertexShader = AIR + GROUND + vertexPars + '\n' + s.vertexShader.replace('#include <begin_vertex>', vertex);
+    // Match the sandbox's 'piece' displacement for Bellwater's instanced
+    // walls, attached trim and moving rubble. Calculate the world point
+    // after instancing, including non-uniform scales. The wave hands off
+    // to native body transforms as uLoose rises.
+    const built = key?.startsWith('vale-architecture') || key === 'vale-cider-pump' || key === 'vale-reading-oak-v2';
+    const atGrade = key === 'hollow-turf' || key === 'vale-inn-garden-v6' || key === 'vale-road-verges';
+    if (air.rift && (built || atGrade)) {
+      const offset = /* glsl */ `
+        #include <project_vertex>
+        if (uFold.w > 0. || uRiftPhase.z > 0.) {
+          vec3 at = cameraPosition + mvPosition.xyz * mat3(viewMatrix);
+          vec3 shift = riftDelta(at);
+          ${built ? 'shift *= (1. - uLoose);' : ''}
+          mvPosition.xyz += mat3(viewMatrix) * shift;
+          gl_Position = projectionMatrix * mvPosition;
+        }`;
+      s.vertexShader = foldAtShader + s.vertexShader.replace('#include <project_vertex>', offset);
+    }
+    if(air.rift && /^(land-|solid|piece|leaf|head|grass|stem|cap)/.test(key)){
+      const extra = key.startsWith('piece') || key==='solid-moved' || key.startsWith('cap');
+      const op = extra ? '#include <project_vertex>\n if(uFold.w>0.){mvPosition.xyz+=mat3(viewMatrix)*riftDelta(vWorld);gl_Position=projectionMatrix*mvPosition;}' : 'if(uFold.w>0.) transformed+=riftDelta(vWorld);\n#include <project_vertex>';
+      let drawOp=key.startsWith('piece') ? op.replace('riftDelta(vWorld)','((1.-uLoose)*riftDelta(vWorld))') : op;
+      if(key==='solid'||key==='leaf') drawOp=drawOp.replace('riftDelta(vWorld)','riftTree(vWorld,tree)');
+      drawOp=drawOp.replace('if(uFold.w>0.)','if(uFold.w>0. || uRiftPhase.z>0.)');
+      if(['grass','stem','head'].includes(key))drawOp+=`
+        if(uFold.w>.005){
+          vec2 offset=gW-uAxis.xy;
+          float outwards=dot(offset,uAxis.zw);
+          float side=abs(dot(offset,vec2(-uAxis.w,uAxis.z)));
+          if(outwards>6.6 && outwards<107. && side<3.6)gl_Position=vec4(2.,2.,2.,1.);
+        }`;
+      s.vertexShader = foldShader + s.vertexShader.replace('#include <project_vertex>',drawOp);
+    }
+    if (air.walkerShadow && (built || atGrade || /^(land-|solid|piece|cap|grass|stem|head|vale-grove)/.test(key))) {
+      receiveWalker(s, air.walkerShadow);
+    }
     s.fragmentShader = AIR + GROUND + fragmentPars + '\n' + s.fragmentShader
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n  normal = directionalLights[0].direction;')
       .replace('#include <opaque_fragment>', fragment);
@@ -218,3 +284,61 @@ export function shadowed(air, { side = THREE.FrontSide, vertexPars = '', vertex 
   m.customProgramCacheKey = () => key;
   return m;
 }
+
+// Rotation in the vertical plane across the cast. Keep source coordinates for
+// painted materials and shadow lookup. Every attached surface shares the hinge.
+export const foldAtShader = /* glsl */ `
+uniform vec4 uRiftPhase; uniform vec4 uRibs[9];uniform float uLoose,uClash; uniform vec4 uAxis, uFold;
+vec3 riftDelta(vec3 p){
+  vec2 r=vec2(-uAxis.w,uAxis.z), q=p.xz-uAxis.xy;
+  float z=dot(q,uAxis.zw),x=dot(q,r);
+  // A crest followed by a smaller trough. It outruns the collision along
+  // both banks and dies away before crossing the playable map boundary.
+  float wave=0.;
+  if(uRiftPhase.z>0.){
+    float radius=length(vec2(x*.85,z-12.));
+    float u=(radius-uRiftPhase.z)*.125;
+    wave=(exp(-u*u)-.39*exp(-.8*(u+1.67)*(u+1.67)))*
+      smoothstep(9.,33.,radius)*(1.-smoothstep(80.,128.,radius))*
+      smoothstep(0.,23.,z)*smoothstep(6.,18.,abs(x))*(4.9+1.2*sin(x*.36+z*.17));
+  }
+  if(uFold.w<=0.)return vec3(0.,wave,0.);
+  float f=smoothstep(6.,22.,z)*(1.-smoothstep(80.,150.,length(q)));
+  float k=x<0.?uFold.x:uFold.y;
+  float side=sign(x), a=k*f*smoothstep(0.,1.8,abs(x));
+  float h=p.y-uFold.z, c=cos(a),s=sin(a);
+  float qj=clamp((z-13.)/11.,0.,7.99999);
+  int k0=int(qj);
+  vec4 rib=mix(uRibs[k0],uRibs[k0+1],fract(qj));
+  float across=(c-1.)*x+side*(rib.x*smoothstep(4.,11.,z)*(1.-smoothstep(80.,150.,length(q)))*smoothstep(0.,2.8,abs(x))-h*s);
+  float y=f*rib.y+abs(x)*s+(c-1.)*h-uFold.w*f*15.*(1.-smoothstep(0.,2.8,abs(x)));
+  return vec3(r.x*across,y+wave,r.y*across);
+}
+// One pivot per living tree keeps the crown and trunk rigid during lift.
+vec3 riftTreeAt(vec3 p,float id,vec3 base){
+  vec3 offset=riftDelta(p);
+  if(id<.5 || uRiftPhase.x<=0.)return offset;
+  vec2 right=vec2(-uAxis.w,uAxis.z),q=base.xz-uAxis.xy;
+  float z=dot(q,uAxis.zw),x=dot(q,right);
+  float k=uRiftPhase.x*smoothstep(8.,22.,z)*(1.-smoothstep(55.,80.,z))*(1.-smoothstep(22.,39.,abs(x)));
+  if(k<=0.)return offset;
+  float w=uRiftPhase.w*.96+id*11.;
+  float angle=k*(.42*sin(w*.72)+.39*sign(x));
+  vec3 h=p-base;
+  float a=dot(h.xz,right);
+  vec2 tilt=mat2(cos(angle),sin(angle),-sin(angle),cos(angle))*vec2(a,h.y);
+  vec3 rise=riftDelta(base);
+  float drift=sign(x)*(14.+3.*sin(id*5.4)+1.35*sin(w));
+  rise.xz+=right*(tilt.x-a+k*(drift-x-dot(rise.xz,right)));
+  rise.y=mix(rise.y,10.+3.*sin(id*3.81)+1.3*cos(w)+.11*z,k)+tilt.y-h.y;
+  return mix(offset,rise,smoothstep(0.,.68,k));
+}
+`;
+
+export const foldShader = foldAtShader + /* glsl */ `
+uniform vec3 uRiftRoots[64];
+vec3 riftTree(vec3 p,float id){
+  if(id<.5 || id>=64. || uRiftPhase.x<=0.)return riftDelta(p);
+  return riftTreeAt(p,id,uRiftRoots[int(id)]);
+}
+`;

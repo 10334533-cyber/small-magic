@@ -22,6 +22,25 @@
 // The doodles are the pictures in public/book/doodle-*.webp: hen, bucket, cat, tea, wizard, snail, frog, quill,
 // cottage, hand, moon, plant.
 export const NOTES = {
+  rift: {
+    tried: [['A small crack', 'optimistic.'], ['Two hills', 'one too few.']],
+    warn: 'put down the staff first!', after: '(well clear of the mill.)',
+    pet: ['bucket','now a waterfall.'], red:'The tower was straight when I left.',
+    count:['horizons:',2],gold:'The river still knows which way is down.',
+    side:'Never try this indoors.',then:'mind the gap.',blot:'soil.',by:{say:'both hands!',ink:'red'},
+  },
+  purple: {
+    tried: [['Violet', 'a flower.'], ['A shortcut', 'too true.']],
+    warn: 'check BOTH sides of the hill!', after: '(and the next hill.)',
+    pet: ['bucket', 'last seen on the roof.'],
+    red: 'Blue pulls. Red pushes. I thought they would cancel out.',
+    count: ['walls left:', 0],
+    gold: 'a perfectly round hole.',
+    side: 'I can see the sea from the kitchen.',
+    then: 'mind the roof.',
+    blot: 'ink, I hope.',
+    by: { say: 'stand clear!', ink: 'red' },
+  },
   red: {
     tried: [['Shove', 'too mild.'], ['Begone', 'rude.']],
     warn: 'mind the windows!', after: '(across the river, too.)',

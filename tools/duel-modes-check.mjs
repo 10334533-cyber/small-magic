@@ -108,6 +108,16 @@ try {
   for (let i = 0; i < 90 && !back; i++) { await sleep(1000); back = await G.p.evaluate(() => !location.search.includes('classic') && window.lab?.ready && window.lab.net?.state.phase === 'playing').catch(() => false); }
   check('the Classic friend is sent to the Arena and joins', back, await G.p.evaluate(() => location.search).catch(() => '?'));
   check('the friend match begins', await until(F, () => window.lab.duel.game.phase === 'fight', 30000) && await until(G, () => window.lab.duel.game.phase === 'fight', 30000));
+  // (leaving a friend's match, even in the Arena: no points either way, and Quick match stays open)
+  const ratingF = async (x) => x.p.evaluate(async () => (await window.patch.stats())?.rating ?? null);
+  const rf0 = await ratingF(F), rg0 = await ratingF(G);
+  await G.p.evaluate(() => window.lab.menu.run({ do: 'leave' }));
+  check('leaving a friend match asks, and says no loss or lock', await until(G, () => /Leave the match\?/.test(document.getElementById('lobby').textContent) && !/loss|locked/.test(document.getElementById('lobby').innerText), 5000), await G.p.evaluate(() => document.getElementById('lobby').textContent.slice(0, 200)));
+  await G.p.click('#lobby button[data-do="leave"]');
+  check('the friend who stayed is told, with no points', await until(F, () => /Your rival left/.test(document.getElementById('lobby').textContent) && !/Rating/.test(document.getElementById('lobby').textContent), 20000), await F.p.evaluate(() => document.getElementById('lobby').textContent.slice(0, 200)));
+  await sleep(3000);
+  check('nobody\'s rating moved', (await ratingF(F)) === rf0 && (await ratingF(G)) === rg0, `${rf0} -> ${await ratingF(F)}, ${rg0} -> ${await ratingF(G)}`);
+  check('the friend who left has no Quick match lock', await G.p.evaluate(async () => { await window.lab.net.readAway(); return !window.lab.net.away && !document.getElementById('melock')?.classList.contains('on') && !document.getElementById('leftcost'); }));
   await F.ctx.close(); await G.ctx.close();
 
   // The Duels page: its cards follow the duel the page was opened in; Practise on the other card opens the page again in

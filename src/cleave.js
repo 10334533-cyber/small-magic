@@ -22,6 +22,7 @@
 //   update(realDt, camera)          each frame, whatever is in hand (the instant runs on, and the stroke is drawn)
 //   pace                            how fast the world goes (0 while the instant is frozen)
 //   post                            what the finishing pass is to do this frame (page.js `cleave`)
+import { surfaceAt } from './spell-world.js';
 import * as THREE from 'three';
 
 // How far it reaches (m), how far before the eye the stroke is laid (m), and how wide it is drawn (radians each side).
@@ -194,7 +195,7 @@ export function createCleave({ air, world, ruin, fx, scene, camera, heard }) {
     if (wind.R < 130) {
       const n = Math.min(170, 260 * (wind.R - was) / 3 * (wind.R / 20 + 0.5) * (0.35 + 0.65 * wind.P));
       for (let q = Math.floor(n) + (Math.random() < n % 1 ? 1 : 0); q > 0; q--) {
-        const a = Math.random() * 6.283, x = wind.x + Math.cos(a) * wind.R, z = wind.z + Math.sin(a) * wind.R, y = Math.max(world.ground(x, z), world.water);
+        const a = Math.random() * 6.283, x = wind.x + Math.cos(a) * wind.R, z = wind.z + Math.sin(a) * wind.R, y = surfaceAt(world, x, z);
         if (Math.random() < 0.45) fx.spawn({ quick: true, kind: 2, x, y: y + 0.6, z, vx: Math.cos(a) * 26, vy: 0.8 + 2.6 * Math.random(), vz: Math.sin(a) * 26, life: 1.2 + Math.random(), size: [1.1, 4.6], colour: [0.8, 0.76, 0.66], alpha: 0.2, drag: 1.3 });
         else if (world.grassAt(x, z) > 0.4) fx.spawn({ quick: true, kind: 4, x, y: y + 0.3, z, vx: Math.cos(a) * (26 + 34 * Math.random()), vy: 3 + 9 * Math.random(), vz: Math.sin(a) * (26 + 34 * Math.random()), life: 1.6 + Math.random(), size: [0.08, 0.08], colour: Math.random() < 0.25 ? [1, 0.9, 0.85] : [0.3, 0.62, 0.12], grav: -5, drag: 0.8, rot: Math.random() * 6.283, spin: wr(11) });
       }

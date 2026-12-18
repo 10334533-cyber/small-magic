@@ -132,6 +132,8 @@ export interface BoxOpts {
 export class Builder {
   readonly pieces: Piece[] = [];
   readonly welds: WeldSpec[] = [];
+  /** Opt in to embedded footings and list extra overlapping pairs that are not welds. */
+  declare overlaps?: { a: number; b: number }[];
   private members = 0;
   readonly random: () => number;
   /** The group new pieces go in. */

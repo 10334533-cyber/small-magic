@@ -1,3 +1,5 @@
+import {pieceMatrix} from './physics/debris.js';
+import {fitPlane} from './meadow/fracture-math.js';
 // A thing to break: a ruined watchtower and a length of wall, of dressed stone, every block a rigid body welded to
 // the blocks it touches (Patch's destruction block: three-avbd by Steven Bobyn, MIT, and Timberfall's builder).
 //
@@ -40,9 +42,32 @@ export async function createRuin({ air, meadow, scene, fx, say, turn, slowCard =
   // (`still`, in a duel: the arena's stones stand, drawn and in the way, and never move or break, for every player,
   // with or without WebGPU, so that the map is the same on both screens. There is no physics then at all. Elsewhere,
   // without WebGPU, there is nothing: the spells that break things need the physics.)
-  const device = still && ARENA ? null : await deviceFor(navigator.gpu);
-  if (!device && !(still && ARENA)) return null;
-  return build({ air, meadow, scene, fx, say, turn, slowCard, share0, rung0, device });
+  const ctx = meadow.vale;
+  const device = still && ARENA && !ctx ? null : await deviceFor(globalThis.navigator?.gpu);
+  if (!device && (ctx || !(still && ARENA))) {
+    if (ctx) ctx.nativeError = 'No compatible WebGPU device for the rigid-body solver';
+    return null;
+  }
+  const options = { air, meadow, scene, fx, say, turn, slowCard, share0, rung0, device };
+  if (!ctx) return build(options);
+  const callbacks = { onDig: meadow.onDig, onDigSoon: meadow.onDigSoon, onCap: meadow.onCap };
+  let native;
+  try {
+    const { prepareNativePlan, startNative } = await import('./vale/native-ruin.js');
+    say?.('Welding the river towns');
+    await turn?.();
+    native = prepareNativePlan(ctx);
+    return await build({ ...options, native, startNative });
+  } catch (error) {
+    ctx.nativeError = error?.message ?? String(error);
+    console.error('[Bellwater] Could not initialize native destruction', ctx.nativeBudget, error);
+    Object.assign(meadow, callbacks);
+    try { native?.detach?.(); }
+    catch (cleanup) { console.warn('[Bellwater] Native renderer cleanup failed', cleanup); }
+    device.destroy();
+    ctx.vegetation?.useFallback?.();
+    return null;
+  }
 }
 
 /** The graphics device the physics runs on, or null where there is none. */
@@ -62,27 +87,40 @@ async function deviceFor(gpu) {
   return device ?? null;
 }
 
-async function build({ air, meadow, scene, fx, say, turn, slowCard, share0, rung0, device }) {
+async function build({ air, meadow, scene, fx, say, turn, slowCard, share0, rung0, device, native, startNative }) {
   const still = !device;
   // the physics' measures: x as the meadow's, y the meadow's z the other way about, z up; the same origin
   const ox = 0, oy = 0, oz = 0, toPhys = (p) => [p.x, -p.z, p.y];
   // (still: without its trees, which the meadow goes on drawing and moving by itself)
-  const { builder: built, floors } = plan((x, z) => meadow.ground(x, z), still ? [] : meadow.trees, still ? [] : meadow.parts);
+  const { builder: built, floors } = native ?? plan((x, z) => meadow.ground(x, z), still ? [] : meadow.trees, still ? [] : meadow.parts);
   for (const f of floors) meadow.pave(f);
-  const TILES = 2304, MAX = Math.ceil((built.pieces.length + 64 + TILES) / 256) * 256;
+  const TILES = native?.tileCapacity ?? 2304, MAX = Math.ceil((built.pieces.length + 64 + TILES) / 256) * 256;
   // (still: no physics; the pieces are only drawn, and stand where they were built)
-  const world = still ? null : await World.create({ device, maxBodies: MAX, gravity: [0, 0, -GRAVITY], iterations: ITERATIONS, dt: DT });
-  if (world) world.maxSubsteps = 2;
-  // (room for a collapse's contacts up front: grown in doublings while everything comes down, each is a hitch)
-  const solver = world?.solver;
-  if (solver) solver.allocateContacts(Math.max(solver.contactCapacity, MAX * 40), Math.max(solver.pairCapacity, MAX * 12), Math.max(solver.manifoldCapacity, MAX * 8));
-
-  const s = still ? { pieces: built.pieces, bodies: [] } : Structure.build(world, built, { strength: 0.6, density: 1, friction: 1 });
-  // they are put up with welds that cannot break, left to stand, and then each weld is given its strength from what it carries
-  // (the card's clock is read once now, while the walls are raised: the first reading of a session builds what turns
-  // its ticks into time, and that was a long frame the first time the physics woke in play)
-  if (device?.features.has('timestamp-query')) solver.profileNextStep(() => {});
-  for (let guard = 0; !still && !s.settle(6) && guard < 1200; guard++) { if (guard % 6 === 0) say?.('Raising the walls'); await sleep(1); }
+  let world, solver, s;
+  async function setup(budget, checkDevice) {
+    world = still ? null : await World.create({ device, maxBodies: MAX, gravity: [0, 0, -GRAVITY], iterations: ITERATIONS, dt: DT });
+    if (world) world.maxSubsteps = 2;
+    // (room for a collapse's contacts up front: grown in doublings while everything comes down, each is a hitch)
+    solver = world?.solver;
+    if (solver) solver.allocateContacts(Math.max(solver.contactCapacity, budget?.contacts ?? MAX * 40),
+      Math.max(solver.pairCapacity, budget?.pairs ?? MAX * 12), Math.max(solver.manifoldCapacity, budget?.manifolds ?? MAX * 8));
+    s = still ? { pieces: built.pieces, bodies: [] } : Structure.build(world, built, { strength: 0.6, density: 1, friction: 1 });
+    // Settle without breakage before arming the load-dependent welds.
+    if (device?.features.has('timestamp-query')) solver.profileNextStep(() => {});
+    const began = performance.now();
+    for (let guard = 0; !still && !s.settle(6); guard++) {
+      if (s.settleError) throw s.settleError;
+      if (native) {
+        checkDevice();
+        if (performance.now() - began > 60000) throw new Error('Timed out settling Bellwater physics at '+Math.round(100 * s.progress)+'%');
+      } else if (guard >= 1200) break;
+      if (guard % 6 === 0) say?.('Raising the walls');
+      await sleep(1);
+    }
+    if (native && !s.armed) throw s.settleError ?? new Error('Incomplete Bellwater weld settlement');
+  }
+  if (native) await startNative(native, meadow.vale, device, MAX, setup);
+  else await setup();
   // (every weld that has broken, in the order they went: the spell of time makes them again, last first)
   const breaks = s.order;
   // (welds seen broken within two seconds of the meadow being put back, between pieces that are held fast: made again, in `update`)
@@ -96,7 +134,10 @@ async function build({ air, meadow, scene, fx, say, turn, slowCard, share0, rung
     const w = s.welds[i], pc = s.pieces[w.a], p = s.position(w.a);
     if (pc.mat === 'stone' || pc.mat === 'brick' || pc.mat === 'plaster') fx.spawn({ kind: 2, x: p[0], y: p[2], z: -p[1], vx: fx.rnd(0.6), vy: 0.5 + Math.random(), vz: fx.rnd(0.6), life: 1.2 + Math.random(), size: [0.3, 1.3], colour: pc.mat === 'brick' ? [0.72, 0.56, 0.48] : [0.8, 0.76, 0.68], alpha: 0.3, drag: 0.8 });
   });
-  if (world) world.readbackEvery = 1;
+  if (world) {
+    world.readbackEvery = 1;
+    world.reuseSnapshot = !!air.rift;
+  }
   const splinters = (x, y, z, n) => {
     if (!fx) return;
     for (let q = 0; q < n; q++) fx.spawn({ kind: 4, x: x + fx.rnd(0.5), y: y + fx.rnd(0.5), z: z + fx.rnd(0.5), vx: fx.rnd(6), vy: 1 + 5 * Math.random(), vz: fx.rnd(6), life: 1.2 + Math.random(), size: [0.05, 0.12], colour: Math.random() < 0.5 ? [0.85, 0.7, 0.46] : [0.4, 0.26, 0.16], grav: -7, drag: 0.6, rot: Math.random() * 6.283, spin: fx.rnd(14) });
@@ -273,7 +314,7 @@ async function build({ air, meadow, scene, fx, say, turn, slowCard, share0, rung
   // A column's drums are round. The physics has each as a block; it is drawn as a drum: a twin of the pieces' mesh,
   // of drums in place of boxes, in the same places, with the same cuts. `aRound` says which a piece is: the boxes'
   // mesh draws nothing for a round one, and the drums' mesh nothing for a square one.
-  const material = shadowed(air, pieceLook), roundMat = shadowed(air, { ...pieceLook, key: 'piece-round', vertex: pieceLook.vertex.replace('if (aRound > 0.5 && aRound < 6.5)', 'if (abs(aRound - 1.0) > 0.5 && abs(aRound - 6.0) > 0.5)') }), rockMat = shadowed(air, { ...pieceLook, key: 'piece-rock', vertexPars: pieceLook.vertexPars + ' attribute float aShape;', vertex: pieceLook.vertex.replace('if (aRound > 0.5 && aRound < 6.5)', 'if (abs(aRound - aShape) > 0.5)') }), wedgeMat = shadowed(air, { ...pieceLook, key: 'piece-wedge', vertex: pieceLook.vertex.replace('if (aRound > 0.5 && aRound < 6.5)', 'if (aRound < 2.5 || aRound > 3.5)').replace('vLocal = position * pScale;', `vLocal = position * pScale; vLocal.x /= 0.985 * (position.y > 0.0 ? ${WEDGE.toFixed(4)} : 1.0);`) });
+  const material = shadowed(air, pieceLook), roundMat = native ? null : shadowed(air, { ...pieceLook, key: 'piece-round', vertex: pieceLook.vertex.replace('if (aRound > 0.5 && aRound < 6.5)', 'if (abs(aRound - 1.0) > 0.5 && abs(aRound - 6.0) > 0.5)') }), rockMat = native ? null : shadowed(air, { ...pieceLook, key: 'piece-rock', vertexPars: pieceLook.vertexPars + ' attribute float aShape;', vertex: pieceLook.vertex.replace('if (aRound > 0.5 && aRound < 6.5)', 'if (abs(aRound - aShape) > 0.5)') }), wedgeMat = native ? null : shadowed(air, { ...pieceLook, key: 'piece-wedge', vertex: pieceLook.vertex.replace('if (aRound > 0.5 && aRound < 6.5)', 'if (aRound < 2.5 || aRound > 3.5)').replace('vLocal = position * pScale;', `vLocal = position * pScale; vLocal.x /= 0.985 * (position.y > 0.0 ? ${WEDGE.toFixed(4)} : 1.0);`) });
   const dress = (mesh, list, spare = 0) => {
     const n = list.length + spare, look = new Float32Array(n), tint = new Float32Array(n * 3), c = new THREE.Color();
     list.forEach((i, k) => { const [l, hex] = lookOf(s.pieces[i]); look[k] = l; c.set(hex); const v = 0.92 + 0.16 * (s.pieces[i].shade || 0.5); tint.set([c.r * v, c.g * v, c.b * v], k * 3); });
@@ -283,7 +324,7 @@ async function build({ air, meadow, scene, fx, say, turn, slowCard, share0, rung
     mesh.geometry.setAttribute('aCut', new THREE.InstancedBufferAttribute(new Float32Array(n * 4), 4));
     mesh.geometry.setAttribute('aClip', new THREE.InstancedBufferAttribute(new Float32Array(n * 4), 4));
     mesh.castShadow = true; mesh.receiveShadow = true; mesh.frustumCulled = false;
-    scene.add(mesh);
+    if (!native) scene.add(mesh);
     return mesh;
   };
   // (a piece the Cleave passes through is shown as two: itself, on the side its middle is on, and its other half,
@@ -297,12 +338,13 @@ async function build({ air, meadow, scene, fx, say, turn, slowCard, share0, rung
   // (the drums: lying along each piece's own long way, x; their shadows are the boxes')
   const roundGeo = new THREE.CylinderGeometry(0.5, 0.5, 1, 18).rotateZ(Math.PI / 2);
   for (const a of ['aLook', 'aTint', 'aCut', 'aClip', 'aRound']) roundGeo.setAttribute(a, mesh.geometry.attributes[a]);
-  const rounds = new THREE.InstancedMesh(roundGeo, roundMat, ids.length + HALVES);
-  rounds.instanceMatrix = mesh.instanceMatrix; rounds.count = mesh.count; rounds.receiveShadow = true; rounds.frustumCulled = false; scene.add(rounds);
+  const rounds = native ? mesh : new THREE.InstancedMesh(roundGeo, roundMat, ids.length + HALVES);
+  if (!native) { rounds.instanceMatrix = mesh.instanceMatrix; rounds.count = mesh.count; rounds.receiveShadow = true; rounds.frustumCulled = false; scene.add(rounds); }
   // (and boulders are slabs of rock with their long corners struck off, each corner by its own amount: a length of
   // one (shape 2), its top, struck off at the far end as well (4), and a lump, struck off at both (5). Each lies
   // within its block: where a length meets the next their outlines are the same, so a slab is one stone to look at.)
   const prism = (shape, lo, hi) => {
+    if (native) return mesh;
     const A = [0.2, 0.15, 0.25, 0.17, 0.22, 0.14, 0.18, 0.24], B = 0.26;
     const poly = [[0.5, -0.5 + A[0]], [0.5, 0.5 - A[1]], [0.5 - A[2], 0.5], [-0.5 + A[3], 0.5], [-0.5, 0.5 - A[4]], [-0.5, -0.5 + A[5]], [-0.5 + A[6], -0.5], [0.5 - A[7], -0.5]];
     const rings = [];
@@ -327,8 +369,8 @@ async function build({ air, meadow, scene, fx, say, turn, slowCard, share0, rung
   const wedgeGeo = new THREE.BoxGeometry(1, 1, 1);
   { const q = wedgeGeo.attributes.position; for (let i = 0; i < q.count; i++) q.setX(i, q.getX(i) * 0.985 * (q.getY(i) > 0 ? WEDGE : 1)); wedgeGeo.computeVertexNormals(); }
   for (const a of ['aLook', 'aTint', 'aCut', 'aClip', 'aRound']) wedgeGeo.setAttribute(a, mesh.geometry.attributes[a]);
-  const wedges = new THREE.InstancedMesh(wedgeGeo, wedgeMat, ids.length + HALVES);
-  wedges.instanceMatrix = mesh.instanceMatrix; wedges.count = mesh.count; wedges.receiveShadow = true; wedges.frustumCulled = false; scene.add(wedges);
+  const wedges = native ? mesh : new THREE.InstancedMesh(wedgeGeo, wedgeMat, ids.length + HALVES);
+  if (!native) { wedges.instanceMatrix = mesh.instanceMatrix; wedges.count = mesh.count; wedges.receiveShadow = true; wedges.frustumCulled = false; scene.add(wedges); }
   const base = new THREE.Matrix4().makeRotationX(-Math.PI / 2), m = new THREE.Matrix4();
   const P = new THREE.Vector3(), Q = new THREE.Quaternion(), S = new THREE.Vector3(), inv = new THREE.Quaternion(), loc = new THREE.Vector3(), dl = new THREE.Vector3();
   // the terraces they stand on do not move: set once
@@ -339,7 +381,7 @@ async function build({ air, meadow, scene, fx, say, turn, slowCard, share0, rung
   // (pieces a spell has taken: carried by hand, out of the physics, until it lets them go)
   const cap = new Array(ids.length).fill(null);
   /** Keeps a walker at f out of the pieces that stand in the way (`partOf`: those that are a tree's, which do not). */
-  function blockIn(f, partOf) {
+  function blockIn(f, partOf, list = null) {
     const r = 0.3;
     // (`at`: where it is and how it is turned, if not as the piece itself is: a cut stone's other half, carried by
     // a neighbour. `clip`: the cut, in its own frame: nothing stops them on the side of it that was cut away.)
@@ -374,7 +416,8 @@ async function build({ air, meadow, scene, fx, say, turn, slowCard, share0, rung
       else { const a = h.host * 3, b = h.host * 4; TQ.set(rot[b], rot[b + 1], rot[b + 2], rot[b + 3]); TL.set(h.rp[0], h.rp[1], h.rp[2]).applyQuaternion(TQ); const hq2 = new THREE.Quaternion(h.rq[0], h.rq[1], h.rq[2], h.rq[3]).premultiply(TQ); at = [TL.x + pos[a], TL.y + pos[a + 1], TL.z + pos[a + 2], [hq2.x, hq2.y, hq2.z, hq2.w]]; }
       turned(h.src, pc, f, r, at, clipOf(ids.length + i));
     }
-    for (let k = 0; k < ids.length; k++) {
+    for (let j = 0; j < (list?.length ?? ids.length); j++) {
+      const k = list ? list[j] : j;
       const pc = s.pieces[ids[k]];
       if (partOf[k]) continue;
       // (a fight's stones are turned or round: each stops them as it lies, a drum as a drum)
@@ -453,6 +496,19 @@ async function build({ air, meadow, scene, fx, say, turn, slowCard, share0, rung
   }
   for (let k = 0; k < ids.length; k++) if (partOfK[k]) mesh.setMatrixAt(k, m.makeScale(0, 0, 0));
   let stirred = true;
+  // A resting Bellwater grove can contain thousands of parts. Once the
+  // two trunk poses stop changing there is no new part texture to upload.
+  let treeMotion = false, handMotion = false, sleepFrames = 0;
+  function unchangedLogs(g) {
+    const last = g.lastPose ??= new Float32Array(g.parts.length * 7);
+    let same = g.painted === 'logs' && g.strip === g.told, j = 0;
+    for (const p of g.parts) if (p.k >= 0) {
+      const a = p.k * 3, b = p.k * 4;
+      for (let i = 0; i < 3; i++, j++) { if (last[j] !== pos[a + i]) same = false; last[j] = pos[a + i]; }
+      for (let i = 0; i < 4; i++, j++) { if (last[j] !== rot[b + i]) same = false; last[j] = rot[b + i]; }
+    }
+    return same;
+  }
   /** Where a point of a tree (given as it was grown) now is. */
   // (A tree the Gaze is crushing, `move.kind` 'squash', is not carried whole: each point of it comes straight down
   // toward the ground at its foot by as much of its height as the weight has left it, `move.rel`, and is pressed
@@ -468,6 +524,11 @@ async function build({ air, meadow, scene, fx, say, turn, slowCard, share0, rung
   /** The meadow is told where each part of a tree is, and how much of its leaves are gone. */
   const show = (g) => {
     if (g.state === 'stand' && !g.shown && g.strip === g.told) return;
+    if (native) {
+      if (g.state === 'logs' && unchangedLogs(g)) return;
+      if (g.state === 'lying' && g.painted === 'lying' && g.strip === g.told) return;
+      g.painted = g.state;
+    }
     for (const p of g.parts) {
       if (g.state === 'stand') PT.data[(PW + p.id) * 4 + 3] = 0;
       else if (p.log) put(p, [pos[p.k * 3], pos[p.k * 3 + 1], pos[p.k * 3 + 2]], [rot[p.k * 4], rot[p.k * 4 + 1], rot[p.k * 4 + 2], rot[p.k * 4 + 3]], 1);
@@ -510,6 +571,7 @@ async function build({ air, meadow, scene, fx, say, turn, slowCard, share0, rung
   const cutTree = (g, c, tipSide, side, slide, eye) => {
     wake();
     g.stump = new Set(g.parts.filter((p) => (side(p.rest) > 0) !== tipSide).map((p) => p.id));
+    if (native) g.tree.down = true;
     const tip = poseOf(g, add3(g.pivot, [0, 0, g.H]));
     // (it goes over the way it slid, or else away from the eye)
     let dx = slide[0], dy = slide[1];
@@ -563,18 +625,24 @@ async function build({ air, meadow, scene, fx, say, turn, slowCard, share0, rung
       if (p.k < 0) continue;
       const kept = g.stump?.has(p.id), body = s.bodies[ids[p.k]], at = kept ? [...p.rest] : poseOf(g, p.rest), q = kept ? [...p.rot0] : qmul(g.Q, p.rot0);
       p.log = true; logK[p.k] = 1; s.pieces[ids[p.k]].fixed = false;
-      pos.set(at, p.k * 3); rot.set(q, p.k * 4);
+      pos.set(at, p.k * 3); rot.set(q, p.k * 4); query?.move(p.k);
       if (!body) continue;
       body.setFixed(false);
       body.set({ position: at, rotation: q, velocity: velOf(at), angularVelocity: [(Math.random() - 0.5) * 4, (Math.random() - 0.5) * 4, (Math.random() - 0.5) * 4] });
     }
     g.state = 'logs'; g.move = null; g.strip = g.stripTo = 1;
     g.tree.clumps.length = 0; g.tree.gone = true; g.tree.burning = 0;
+    if (native) g.tree.down = true;
   };
   /** The trees go on with whatever they are doing. */
   const grow = (dt) => {
+    treeMotion = false;
     for (const g of groves) {
       const o = g.move;
+      if (native) {
+        if (g.state === 'lying' && g.painted === 'lying' && g.strip === g.told && g.strip >= g.stripTo) continue;
+        if (g.state === 'fall' || (g.state === 'held' && !o?.done) || g.strip < g.stripTo) treeMotion = true;
+      }
       if (g.state === 'fall') {
         o.t += dt;
         const u = o.t / o.dur, after = o.t - o.dur, ang = u < 1 ? o.max * u ** 2.4 : o.max - 0.05 * Math.exp(-5 * after) * Math.abs(Math.sin(10 * after));
@@ -627,7 +695,7 @@ async function build({ air, meadow, scene, fx, say, turn, slowCard, share0, rung
   // (`share`: how much of a frame the physics may take: all it asks for while frames come on time, down to a half
   // while they come late; kept from one waking to the next, and begun lower on a machine that is given less of the meadow. `best`: the shortest the frames have lately been, which is what on time is measured by.)
   const cardClock = device.features.has('timestamp-query');
-  let share = share0, best = 16.7;
+  let share = share0, gradeShare = share0, best = 16.7;
   let stepMs = 0, frameMs = 16.7, frameAt = 0, timeIn = 0, timing = false, behind = 0;
   // (what it may do to cost the card less, a rung at a time: fewer passes of the solver over each step, then longer
   // steps; which rung it is on; and for how long the rung below would have done)
@@ -659,7 +727,7 @@ async function build({ air, meadow, scene, fx, say, turn, slowCard, share0, rung
   };
   // (asleep: nothing has moved for a while, so the physics is not stepped. `wake()` at anything that could move a piece.)
   let quiet = 0, asleep = false, stir = 0, pressTop = null, squashTop = 0;
-  const wake = () => { quiet = 0; asleep = false; };
+  const wake = () => { quiet = 0; asleep = false; sleepFrames = 0; };
   const EASE = 1.6;
   // ---- only what is touched is live ----
   // Measured with the castle and village built (4,105 pieces): the physics cost 4.5 ms a frame with every piece
@@ -669,7 +737,8 @@ async function build({ air, meadow, scene, fx, say, turn, slowCard, share0, rung
   // with only its near half live would leave the far half hanging in the air), when a spell reaches where it
   // stands, takes a piece of it, or something moving fast comes close to it. When the world has come to rest they
   // are sorted into companies afresh (what broke apart is now several) and all are held fast again.
-  let comps = [], big = [];
+  let comps = [], big = [], nearImpact = null;
+  const IMPACT_WAKE = 1.4;
   const compOf = new Int32Array(ids.length).fill(-1);
   // ---- and what has come to rest is put to rest ----
   // A company that has been let go stays live until the whole world is still, and after a great spell that is a
@@ -728,6 +797,7 @@ async function build({ air, meadow, scene, fx, say, turn, slowCard, share0, rung
       for (let a = 0; a < 3; a++) { C.lo[a] = Math.min(C.lo[a], pos[k * 3 + a] - reach); C.hi[a] = Math.max(C.hi[a], pos[k * 3 + a] + reach); }
     }
     big = comps.filter((C) => C.ks.length >= 6);
+    nearImpact = native?.indexImpactWake(big, IMPACT_WAKE);
   };
   const letGo = (C) => {
     if (!C || renewing) return;
@@ -755,15 +825,35 @@ async function build({ air, meadow, scene, fx, say, turn, slowCard, share0, rung
   // longer than a frame, a piece is drawn between the two)
   const snapAP = new Float32Array(ids.length * 3), snapAQ = new Float32Array(ids.length * 4), snapBP = new Float32Array(ids.length * 3), snapBQ = new Float32Array(ids.length * 4), drawP = new Float32Array(ids.length * 3), drawQ = new Float32Array(ids.length * 4);
   let snapAt = -1e9, snapEvery = 33, smoothing = false;
+  // Bellwater's original architecture is bound to these poses. Keep the native
+  // arrays for spells and submit only the active Earth and split faces.
+  const bridge = native?.bind({ ids, pieces: s.pieces, bodies: s.bodies, mesh, halves, cap, pos: drawP, rot: drawQ, rawPos: pos, rawRot: rot });
+  const binding = bridge?.binding, extras = binding?.extras;
+  const query = native?.createExtraIndex(ids, s.pieces, pos, extras);
+  // A spell may reach the end of a long wall while missing its center.
+  // Bound the displayed hull by its half-diagonal plus the small allowance
+  // for a wall resting in the static skin. The buried bank proxies have
+  // independent geometry and always take the full test.
+  const blastPad = binding ? Float32Array.from(ids, (id) =>
+    native.bankIds.has(binding.idByPiece[id]) ? Infinity : 0.5 * Math.hypot(...s.pieces[id].size) + 0.05) : null;
+  if (native) native.detach = () => {
+    try { meadow.vale.destruction.bindNative(null); }
+    finally { bridge.dispose(); mesh.geometry.dispose(); mesh.dispose(); material.dispose(); }
+  };
+  // Fixed native bodies keep their pose between solver steps. World.write
+  // advances Body.written on set(), move and fixed/free transitions. Cache
+  // only after interpolation finishes, never across a replay or reset.
+  const frozen = native ? new Float64Array(ids.length).fill(-1) : null;
   function draw() {
+    if (frozen && (replay || binding.reset)) frozen.fill(-1);
     let lo = Infinity, hi = -1;
     stir = 0;
     // (longer steps: every piece is read, and if any has moved a new step has come back)
-    const tNow = performance.now(), smooth = !replay && (world.dt > DT * 1.01 || tNow - snapAt < 150);
+    const tNow = performance.now(), smooth = !replay && !binding?.reset && (world.dt > DT * 1.01 || tNow - snapAt < 150);
     let between = 1;
     if (smooth) {
       let fresh = false;
-      for (let k = 0; k < ids.length; k++) { const body = s.bodies[ids[k]]; if (cap[k] || !body) continue; body.poseInto(pos, k * 3, rot, k * 4); if (!fresh && (pos[k * 3] !== snapBP[k * 3] || pos[k * 3 + 1] !== snapBP[k * 3 + 1] || pos[k * 3 + 2] !== snapBP[k * 3 + 2] || rot[k * 4] !== snapBQ[k * 4])) fresh = true; }
+      for (let k = 0; k < ids.length; k++) { const body = s.bodies[ids[k]]; if (cap[k] || !body || (frozen && frozen[k] === body.written && body.fixed)) continue; body.poseInto(pos, k * 3, rot, k * 4); if (!fresh && (pos[k * 3] !== snapBP[k * 3] || pos[k * 3 + 1] !== snapBP[k * 3 + 1] || pos[k * 3 + 2] !== snapBP[k * 3 + 2] || rot[k * 4] !== snapBQ[k * 4])) fresh = true; }
       if (!smoothing) { smoothing = true; snapBP.set(pos); snapBQ.set(rot); snapAP.set(pos); snapAQ.set(rot); snapAt = tNow; }
       else if (fresh) { snapAP.set(snapBP); snapAQ.set(snapBQ); snapBP.set(pos); snapBQ.set(rot); snapEvery = Math.min(70, Math.max(12, tNow - snapAt)); snapAt = tNow; }
       between = Math.min(1, (tNow - snapAt) / snapEvery);
@@ -773,9 +863,22 @@ async function build({ air, meadow, scene, fx, say, turn, slowCard, share0, rung
       // (while time is gone back over they are drawn where they were, which the spell of time has written here)
       // (a body's own place and turn are read straight into these, with nothing made to carry them: there may be thousands, every frame)
       const p3 = k * 3, q4 = k * 4;
-      if (!replay) {
+      if (!replay && !binding?.reset) {
         const body = s.bodies[ids[k]], own = cap[k];
-        if (!own && body) body.poseInto(pos, p3, rot, q4); else { pos.set(own ? own.p : piece.pos, p3); rot.set(own ? own.q : piece.rot, q4); }
+        if (frozen) {
+          if (body && !own && body.fixed && frozen[k] === body.written) continue;
+          frozen[k] = -1;
+          if (body && !own && body.fixed && (!smooth || between >= 1 ||
+              (snapAP[p3] === snapBP[p3] && snapAP[p3 + 1] === snapBP[p3 + 1] && snapAP[p3 + 2] === snapBP[p3 + 2] &&
+               snapAQ[q4] === snapBQ[q4] && snapAQ[q4 + 1] === snapBQ[q4 + 1] &&
+               snapAQ[q4 + 2] === snapBQ[q4 + 2] && snapAQ[q4 + 3] === snapBQ[q4 + 3] &&
+               // The fast snapshot check only observes quaternion X.
+               // A hand-set turn around another axis can still be blending.
+               snapAQ[q4 + 1] === rot[q4 + 1] && snapAQ[q4 + 2] === rot[q4 + 2] && snapAQ[q4 + 3] === rot[q4 + 3]))) {
+            frozen[k] = body.written;
+          }
+        }
+        if (!own && body) { if (!smooth) body.poseInto(pos, p3, rot, q4); } else { pos.set(own ? own.p : piece.pos, p3); rot.set(own ? own.q : piece.rot, q4); }
         // (put to rest, or let go again: see `abed`, above)
         if (own || !body) { if (abed[k]) { abed[k] = 0; abedN--; } restFor[k] = 0; }
         else if (bedDt > 0 && !(partOfK[k] && !logK[k])) {
@@ -786,6 +889,8 @@ async function build({ air, meadow, scene, fx, say, turn, slowCard, share0, rung
           else if ((restFor[k] += bedDt) > REST && !body.fixed && comps[compOf[k]]?.live && !renewing) bed(k, body);
         }
       }
+      // Use the simulation pose even when the display interpolates.
+      if (query && !binding.isOwner[k]) query.move(k);
       // (what has left the world, thrown off the edge of the ground or flung out of it, moves for ever, and the physics would never rest: far enough gone, it is held where it is)
       if (!replay && !cap[k] && (pos[p3 + 2] < -60 || pos[p3 + 2] > 900 || Math.abs(pos[p3]) > 520 || Math.abs(pos[p3 + 1]) > 520)) { const body = s.bodies[ids[k]]; if (body && !body.fixed) body.setFixed(true); }
       // (where it is drawn: where it is; or, while the steps are longer than a frame, between where it was a step ago
@@ -807,11 +912,14 @@ async function build({ air, meadow, scene, fx, say, turn, slowCard, share0, rung
       const moved = Math.abs(x - seenP[p3]) + Math.abs(y - seenP[p3 + 1]) + Math.abs(z - seenP[p3 + 2]);
       if (moved < 2e-5 && Math.abs(qx - seenQ[q4]) + Math.abs(qy - seenQ[q4 + 1]) + Math.abs(qz - seenQ[q4 + 2]) + Math.abs(qw - seenQ[q4 + 3]) < 2e-5) continue;
       seenP[p3] = x; seenP[p3 + 1] = y; seenP[p3 + 2] = z; seenQ[q4] = qx; seenQ[q4 + 1] = qy; seenQ[q4 + 2] = qz; seenQ[q4 + 3] = qw;
-      m.compose(P.set(x, y, z), Q.set(qx, qy, qz, qw), S.set(piece.size[0], piece.size[1], piece.size[2])).premultiply(base);
-      mesh.setMatrixAt(k, m);
+      pieceMatrix(mesh.instanceMatrix.array, k*16, x, y, z, qx, qy, qz, qw, piece.size);
+      bridge?.mark(k);
       if (k < lo) lo = k; if (k > hi) hi = k;
       if (moved > stir) stir = moved;
-      if (moved > 0.05 && moved < 5 && compOf[k] >= 0 && comps[compOf[k]]?.live) rouse(pos[p3], pos[p3 + 1], pos[p3 + 2], 1.4, big);
+      if (moved > 0.05 && moved < 5 && compOf[k] >= 0 && comps[compOf[k]]?.live) {
+        const x = pos[p3], y = pos[p3 + 1];
+        rouse(x, y, pos[p3 + 2], IMPACT_WAKE, nearImpact?.(x, y) ?? big);
+      }
     }
     const im = mesh.instanceMatrix, moved = hi >= lo;
     if (moved) { im.clearUpdateRanges?.(); im.addUpdateRange?.(lo * 16, (hi - lo + 1) * 16); im.needsUpdate = true; }
@@ -826,6 +934,7 @@ async function build({ air, meadow, scene, fx, say, turn, slowCard, share0, rung
       if (!moved) im.clearUpdateRanges?.();
       im.addUpdateRange?.(ids.length * 16, halves.length * 16); im.needsUpdate = true; halvesNew = false;
     }
+    bridge?.sync(replay, moved);
   }
   draw();
   // (as they stand now, newly raised: kept, so that all of it can be put back)
@@ -833,6 +942,9 @@ async function build({ air, meadow, scene, fx, say, turn, slowCard, share0, rung
   let trees0 = null;
   // (they are raised and standing: all are held fast from the first, until something reaches them)
   holdAll(); asleep = true;
+  // Upload the sleeping meadow while loading. Otherwise the first disturbance
+  // also pays to pack every untouched building in the world.
+  if (world.reuseSnapshot) world.commitEdits();
 
   // ================================================================================================ the ground, where it is dug
   // The physics' ground is flat squares, each at the height the meadow had there (structures.js). Where the meadow is
@@ -841,7 +953,7 @@ async function build({ air, meadow, scene, fx, say, turn, slowCard, share0, rung
   // as many as follow it within a hand's breadth. So what falls into a hole rolls down its side and lies on its
   // floor. Filled again, the tiles are taken away and the squares put back.
   const lands = [], CELL = 4, SMALL = 1, NEAR = 0.05, THICK = 1.1, laid = new Map();
-  s.pieces.forEach((pc, i) => { if (pc.mat === 'ground' && pc.role === 'ground' && s.bodies[i]) lands.push({ i, body: s.bodies[i], pos0: [...pc.pos], x0: pc.pos[0] - pc.size[0] / 2, x1: pc.pos[0] + pc.size[0] / 2, z0: -pc.pos[1] - pc.size[1] / 2, z1: -pc.pos[1] + pc.size[1] / 2, top: pc.pos[2] + pc.size[2] / 2, group: s.bodies[i].group, mask: s.bodies[i].collidesWith, down: false }); });
+  s.pieces.forEach((pc, i) => { if (pc.mat === 'ground' && pc.role === 'ground' && s.bodies[i]) lands.push({ i, body: s.bodies[i], pos0: [...pc.pos], x0: pc.pos[0] - pc.size[0] / 2, x1: pc.pos[0] + pc.size[0] / 2, z0: -pc.pos[1] - pc.size[1] / 2, z1: -pc.pos[1] + pc.size[1] / 2, top: pc.pos[2] + pc.size[2] / 2, ...pc.bankBounds, group: s.bodies[i].group, mask: s.bodies[i].collidesWith, down: false }); });
   let tiles = 0;
   const tileOpts = { fixed: true, friction: Math.min(1.5, MATS.ground.friction), group: 1 | GROUND_GROUP };
   /** One tile: over (x0..x1, z0..z1) of the meadow, its top through height `a` at the middle and sloping bx, bz. */
@@ -851,31 +963,34 @@ async function build({ air, meadow, scene, fx, say, turn, slowCard, share0, rung
     if (body) { list.push(body); tiles++; }
     return Boolean(body);
   };
+  const terrain = native?.createGround({
+    meadow, structure: s, lands, laid, capacity: TILES, used: () => tiles,
+    groundTile, remove(list) { for (const b of list) b.remove(); tiles -= list.length; },
+    cell: CELL, near: NEAR,
+  });
   /** The ground over a stretch is laid in tiles: one if one lies near enough to all of it, else four stretches each laid so. */
-  const layGround = (list, x0, x1, z0, z1, small) => {
-    const n = Math.max(3, Math.round((x1 - x0) / 0.5) + 1), cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, hs = [];
-    let dug = false, sum = 0, sx = 0, sz = 0, sxx = 0, szz = 0;
-    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
-      const x = x0 + (x1 - x0) * (i / (n - 1)), z = z0 + (z1 - z0) * (j / (n - 1)), h = meadow.ground(x, z);
-      if (Math.abs(meadow.dugAt(x, z)) > 0.05) dug = true;
-      hs.push(h); sum += h; sx += h * (x - cx); sz += h * (z - cz); sxx += (x - cx) ** 2; szz += (z - cz) ** 2;
-    }
-    if (!dug) {
+  const layGround = (list, x0, x1, z0, z1, small, cached) => {
+    const cx = (x0+x1)/2, cz = (z0+z1)/2;
+    const plane = cached === undefined ? fitPlane(meadow,x0,x1,z0,z1) : cached;
+    if (!plane) {
       // (ground nobody has dug: as it was for the physics, level, at the height of the square that lay here)
       let top = -1e9; for (const L of lands) if (cx > L.x0 && cx < L.x1 && cz > L.z0 && cz < L.z1) top = Math.max(top, L.top);
       if (top > -1e8) groundTile(list, x0, x1, z0, z1, top, 0, 0);
       return;
     }
-    const a = sum / hs.length, bx = sx / sxx, bz = sz / szz;
-    let off = 0;
-    for (let j = 0, q = 0; j < n; j++) for (let i = 0; i < n; i++, q++) off = Math.max(off, Math.abs(hs[q] - (a + bx * (x0 + (x1 - x0) * (i / (n - 1)) - cx) + bz * (z0 + (z1 - z0) * (j / (n - 1)) - cz))));
+    const {a,bx,bz,off,children}=plane;
     if (off <= NEAR || x1 - x0 <= small + 1e-6 || tiles > TILES - 8) { groundTile(list, x0, x1, z0, z1, a, bx, bz); return; }
-    layGround(list, x0, cx, z0, cz, small); layGround(list, cx, x1, z0, cz, small); layGround(list, x0, cx, cz, z1, small); layGround(list, cx, x1, cz, z1, small);
+    layGround(list, x0, cx, z0, cz, small, children?.[0]); layGround(list, cx, x1, z0, cz, small, children?.[1]); layGround(list, x0, cx, cz, z1, small, children?.[2]); layGround(list, cx, x1, cz, z1, small, children?.[3]);
   };
   /** The meadow was dug (or filled again) somewhere in (x0, z0, x1, z1): the physics' ground there is laid again to fit it. */
   const relay = ([x0, z0, x1, z1], coarse = SMALL) => {
     wake();
     const near = lands.filter((L) => L.x1 > x0 && L.x0 < x1 && L.z1 > z0 && L.z0 < z1), cells = new Set();
+    if (terrain) {
+      for (const L of near) terrain.rebuild(L, coarse);
+      rouse((x0 + x1) / 2, -(z0 + z1) / 2, null, Math.max(x1 - x0, z1 - z0) / 2 + 2);
+      return;
+    }
     for (const L of near) {
       // (how low the ground now lies anywhere over it, and whether any of it has been moved at all)
       // (whether any of the ground over it has been moved. If so it is not taken away, since things are welded to
@@ -908,7 +1023,7 @@ async function build({ air, meadow, scene, fx, say, turn, slowCard, share0, rung
   // taken down, what was mortared to it let go, and its tiles laid), so many milliseconds of it a frame, until it
   // is done. For a great hole dug in an instant that is seen through frames the world all but stands still for.
   const relayQ = [];
-  const relayLand = (L, small, done, until = Infinity) => {
+  const relayLand = (L, small, done, until = Infinity, prepared, limit) => {
     let moved = false;
     for (let z = L.z0; z <= L.z1 + 1e-6 && !moved; z += 0.5) for (let x = L.x0; x <= L.x1 + 1e-6; x += 0.5) if (Math.abs(meadow.dugAt(x, z)) > 0.05) { moved = true; break; }
     if (moved !== L.down) { L.down = moved; if (moved) L.body.setCollisionGroups(0, 0); else L.body.setCollisionGroups(L.group, L.mask); }
@@ -919,11 +1034,14 @@ async function build({ air, meadow, scene, fx, say, turn, slowCard, share0, rung
       const old = laid.get(key); if (old) { for (const b of old) b.remove(); tiles -= old.length; laid.delete(key); }
       if (!lands.some((M) => M.down && M.x1 > i * CELL && M.x0 < (i + 1) * CELL && M.z1 > j * CELL && M.z0 < (j + 1) * CELL)) continue;
       const list = [];
-      layGround(list, i * CELL, (i + 1) * CELL, j * CELL, (j + 1) * CELL, tiles > TILES * 0.75 ? Math.max(small, 2) : small);
+      const ready = small===2 && prepared && prepared.revision===meadow.faultRevision();
+      const cached = ready ? prepared.fits.get(key) : undefined;
+      if (cached !== undefined) prepared.jobs.used++;
+      layGround(list, i * CELL, (i + 1) * CELL, j * CELL, (j + 1) * CELL, tiles > TILES * 0.75 ? Math.max(small, 2) : small, cached);
       if (list.length) laid.set(key, list);
       done.add(key);
       // (out of time: this square is come back to next frame, and what of it is done is not done again)
-      if (performance.now() > until) return false;
+      if (done.size >= limit || performance.now() > until) return false;
     }
     return true;
   };
@@ -932,12 +1050,26 @@ async function build({ air, meadow, scene, fx, say, turn, slowCard, share0, rung
     while (relayQ.length) {
       const job = relayQ[0], [x0, z0, x1, z1] = job.box;
       if (!job.near) { wake(); job.near = lands.filter((L) => L.x1 > x0 && L.x0 < x1 && L.z1 > z0 && L.z0 < z1); job.done = new Set(); }
-      while (job.k < job.near.length) { if (!relayLand(job.near[job.k], job.coarse, job.done, t0 + ms)) return; job.k++; if (performance.now() - t0 > ms) return; }
+      // Fitted tiles are cheap to consume but each can queue four new GPU bodies.
+      // Bound the subsequent upload as well as the time spent on this loop.
+      if (terrain) {
+        let cells = 0;
+        while (job.k < job.near.length) {
+          cells += terrain.rebuild(job.near[job.k++], job.coarse, job.prepared);
+          if ((job.prepared && cells >= 16) || performance.now() - t0 > ms) return;
+        }
+      }
+      const limit = job.prepared ? job.done.size + 16 : Infinity;
+      while (job.k < job.near.length) {
+        if (!relayLand(job.near[job.k], job.coarse, job.done, t0 + ms, job.prepared, limit)) return;
+        job.k++;
+        if (performance.now() - t0 > ms) return;
+      }
       rouse((x0 + x1) / 2, -(z0 + z1) / 2, null, Math.max(x1 - x0, z1 - z0) / 2 + 2);
       relayQ.shift();
     }
   };
-  meadow.onDigSoon = (box, coarse = SMALL) => { relayQ.push({ box, coarse, near: null, k: 0, done: null }); };
+  meadow.onDigSoon = (box, coarse = SMALL) => { relayQ.push({ box, coarse, prepared: meadow.takePreparedTiles?.(box), near: null, k: 0, done: null }); };
   // (a tree that stood on a top the Cleave took off the land has nothing under it: it comes down as logs, going the way the top goes)
   meadow.onCap = (inCap, way) => { for (const g of groves) if (g.state === 'stand' && inCap(g.x0, g.z0)) toLogs(g, () => [way.x * 3, -way.z * 3, 1 + Math.random()]); };
 
@@ -966,6 +1098,43 @@ async function build({ air, meadow, scene, fx, say, turn, slowCard, share0, rung
 
   /** A point (or a direction) of the physics' own, into a block's own frame. */
   const local = (k, v, out) => out.copy(v).applyQuaternion(inv.set(-rot[k * 4], -rot[k * 4 + 1], -rot[k * 4 + 2], rot[k * 4 + 3]));
+  const treeState = (g) => ({ state: g.state, flag: g.flag, O: [...g.O], Q: [...g.Q], strip: g.strip, stripTo: g.stripTo, move: g.move ? JSON.parse(JSON.stringify(g.move)) : null, pivot: [...g.pivot], L: g.L, stump: g.stump ? [...g.stump] : null, burnt: g.tree.burnt, frost: g.tree.frost, burning: g.tree.burning });
+  function putBack(fromTime = false) {
+    relayQ.length = 0;
+    if (!fromTime) terrain?.reset();
+    wake();
+    outgoing.length = 0; holeAt = null; holeFar = Infinity; moonFar = null; moonWant.clear(); eaten.clear(); hung.length = 0; gliding.clear();
+    easing = 0; mendIn = 0; world.gravity = [0, 0, -GRAVITY];
+    if (!fromTime) for (const g of groves) api.memory.setTree(g.n, trees0[g.n], true);
+    pos.set(pos0); rot.set(rot0);
+    for (let k = 0; k < ids.length; k++) {
+      cap[k] = null;
+      const body = s.bodies[ids[k]];
+      if (!body || partOfK[k]) continue;
+      body.set({ position: [pos0[k * 3], pos0[k * 3 + 1], pos0[k * 3 + 2]], rotation: [rot0[k * 4], rot0[k * 4 + 1], rot0[k * 4 + 2], rot0[k * 4 + 3]], velocity: [0, 0, 0], angularVelocity: [0, 0, 0] });
+      body.setFixed(true);
+    }
+    // (Earth's rock: each piece is the piece on its shelf again, and the shelf's welds lie where they were built)
+    rockKs.forEach((k, q) => { const pc = s.pieces[ids[k]]; pc.pos = [...rockHome[q].pos]; pc.rot = [...rockHome[q].rot]; if (rockWeld[q] >= 0) s.welds[rockWeld[q]].at = [...rockAt[q]]; }); rockNext = 0;
+    const mended = s.remakeAll();
+    putBackAt = performance.now(); remend.length = 0;
+    sortOut(); noBeds();
+    for (const C of comps) C.live = false;
+    // (the welds are given what they first carried once the physics has taken a step: until then nothing is let go)
+    renewing = true;
+    const cutAttr = mesh.geometry.attributes.aCut; cutAttr.array.fill(0); cutAttr.needsUpdate = true;
+    const clipAttr = mesh.geometry.attributes.aClip; clipAttr.array.fill(0); clipAttr.needsUpdate = true;
+    halves.length = 0; mesh.count = ids.length; rounds.count = lumps.count = lumpTops.count = lumpAll.count = wedges.count = mesh.count;
+    seenP.fill(1e9);
+    if (binding) {
+      if (!fromTime) native.banks.reset();
+      binding.reset = true; halvesNew = false; smoothing = false; snapAt = -1e9;
+      draw();
+      if (stirred) { PT.tex.needsUpdate = true; stirred = false; }
+    }
+    return { mended };
+  }
+  const treeByObject = native ? new Map(groves.map((g) => [g.tree, g])) : null;
   const api = {
     mesh, world, structure: s, count: ids.length,
     get broken() { return s.broken; },
@@ -981,6 +1150,14 @@ async function build({ air, meadow, scene, fx, say, turn, slowCard, share0, rung
       if (asleep) { /* (kept as it was: a card that was behind will be behind again) */ } else if (frameMs > Math.max(8, best * 1.125)) share = Math.max(0.5, share - 0.004 * Math.min(4, frameMs / best)); else share = Math.min(2, share + 0.002);
       if (relayQ.length) relayWork(2.5);
       if (replay) { draw(); for (const g of groves) { if (g.state !== 'stand' && g.state !== 'logs') follow(g); show(g); } if (stirred) { PT.tex.needsUpdate = true; stirred = false; } return; }
+      // Keep two final draw polls for pending readback. A tree can still be
+      // falling by hand when the solver sleeps, and Gaze animates with no
+      // physics step at all. Both paths continue to publish their poses.
+      if (native && asleep && !binding.replay && !treeMotion && !handMotion && !stirred &&
+          !renewing && !remend.length && !outgoing.length && mendIn <= 0 && easing <= 0 && ++sleepFrames > 2) {
+        stir = 0; behind *= 0.95; return;
+      }
+      handMotion = false;
       if (easing > 0) { easing = Math.max(0, easing - dt); world.gravity = [0, 0, -GRAVITY * (1 - easing / EASE) ** 2]; }
       // (what a singularity held is given back to the physics, so many a frame: let go first, then set moving, as letting go stills a body)
       for (let n = 0; n < OUT && outgoing.length; n++) {
@@ -1001,6 +1178,18 @@ async function build({ air, meadow, scene, fx, say, turn, slowCard, share0, rung
     },
     /** Whether the physics is resting (nothing has moved for a while), and how far the piece that moved most went last frame. */
     get asleep() { return asleep; },
+    /** Match the same initial solver budget as main.js after Auto or a settings change. */
+    regrade(name) {
+      const low = name.startsWith('low'), next = low ? 0.6 : name === 'medium' ? 1 : 2;
+      if (next === gradeShare) return;
+      // If a sustained hit has already pushed us below Low's budget,
+      // dropping visual quality must not make the solver more expensive.
+      const reducing = next < gradeShare, seed = low ? 1 : 0;
+      gradeShare = next;
+      share = reducing ? Math.min(next, share) : next;
+      rung = reducing ? Math.max(seed, rung) : seed;
+      easy = timeIn = 0; took.length = 0; known = false;
+    },
     /** The card and the physics: its time for a step (ms), the frame's length (ms), and how far the physics is being held back for it (0 not at all, toward 1). */
     get card() { return { step: stepMs * slowCard, frame: frameMs, behind, clock: cardClock, every: world.dt, passes: solver.params.iterations, rung, share, best }; },
     get behind() { return behind; },
@@ -1032,6 +1221,7 @@ async function build({ air, meadow, scene, fx, say, turn, slowCard, share0, rung
       body.setFixed(true);
       for (let a = 0; a < 3; a++) pos[k * 3 + a] = P[a];
       for (let a = 0; a < 4; a++) rot[k * 4 + a] = q[a];
+      query?.move(k);
       // (it is that piece now, where it is: so a weld made to it is made as it lies)
       const pc = s.pieces[ids[k]]; pc.pos = [...P]; pc.rot = [...q];
       // (no longer joined to the next in the chain, which may be of some other pillar)
@@ -1120,34 +1310,7 @@ async function build({ air, meadow, scene, fx, say, turn, slowCard, share0, rung
      * it, every weld whole and carrying what it first carried, every tree standing. (Nothing is worked out from how
      * things came to be as they are: it is all simply put back.)
      */
-    reset() {
-      relayQ.length = 0;
-      wake();
-      outgoing.length = 0; holeAt = null; holeFar = Infinity; moonFar = null; moonWant.clear(); eaten.clear(); hung.length = 0; gliding.clear();
-      easing = 0; mendIn = 0; world.gravity = [0, 0, -GRAVITY];
-      for (const g of groves) api.memory.setTree(g.n, trees0[g.n], true);
-      pos.set(pos0); rot.set(rot0);
-      for (let k = 0; k < ids.length; k++) {
-        cap[k] = null;
-        const body = s.bodies[ids[k]];
-        if (!body || partOfK[k]) continue;
-        body.set({ position: [pos0[k * 3], pos0[k * 3 + 1], pos0[k * 3 + 2]], rotation: [rot0[k * 4], rot0[k * 4 + 1], rot0[k * 4 + 2], rot0[k * 4 + 3]], velocity: [0, 0, 0], angularVelocity: [0, 0, 0] });
-        body.setFixed(true);
-      }
-      // (Earth's rock: each piece is the piece on its shelf again, and the shelf's welds lie where they were built)
-      rockKs.forEach((k, q) => { const pc = s.pieces[ids[k]]; pc.pos = [...rockHome[q].pos]; pc.rot = [...rockHome[q].rot]; if (rockWeld[q] >= 0) s.welds[rockWeld[q]].at = [...rockAt[q]]; }); rockNext = 0;
-      const mended = s.remakeAll();
-      putBackAt = performance.now(); remend.length = 0;
-      sortOut(); noBeds();
-      for (const C of comps) C.live = false;
-      // (the welds are given what they first carried once the physics has taken a step: until then nothing is let go)
-      renewing = true;
-      const cutAttr = mesh.geometry.attributes.aCut; cutAttr.array.fill(0); cutAttr.needsUpdate = true;
-      const clipAttr = mesh.geometry.attributes.aClip; clipAttr.array.fill(0); clipAttr.needsUpdate = true;
-      halves.length = 0; mesh.count = ids.length; rounds.count = lumps.count = lumpTops.count = lumpAll.count = wedges.count = mesh.count;
-      seenP.fill(1e9);
-      return { mended };
-    },
+    reset() { return putBack(); },
     /** For the spell of time: where every piece is drawn (written to while time is gone back over), what has broken, and each tree as it is. */
     memory: {
       pos, rot, breaks, count: ids.length,
@@ -1167,8 +1330,17 @@ async function build({ air, meadow, scene, fx, say, turn, slowCard, share0, rung
       /** What a piece is (for looking into what goes wrong). */
       what: (k) => { const p = s.pieces[ids[k]]; return `${p.role}/${p.mat}${p.manual ? '/manual' : ''} welds ${s.weldsOf[ids[k]].length} held ${s.weldsOf[ids[k]].filter((i) => s.joints[i]).length}`; },
       get replay() { return replay; },
-      set replay(v) { replay = v; },
-      trees() { return groves.map((g) => ({ state: g.state, flag: g.flag, O: [...g.O], Q: [...g.Q], strip: g.strip, stripTo: g.stripTo, move: g.move ? JSON.parse(JSON.stringify(g.move)) : null, pivot: [...g.pivot], L: g.L, stump: g.stump ? [...g.stump] : null, burnt: g.tree.burnt, frost: g.tree.frost, burning: g.tree.burning })); },
+      set replay(v) {
+        // Time writes raw poses directly. Scan all extras during replay
+        // and publish the final interpolation before the first live query.
+        if (query && replay && !v) query.refresh();
+        replay = v;
+      },
+      groves,
+      treeAt(n) { return treeState(groves[n]); },
+      trees() { return groves.map(treeState); },
+      ...(bridge ? { native: binding, banks: native.banks, terrainStats: terrain.stats, cuts: bridge.cuts,
+        setCuts(snapshot) { bridge.setCuts(snapshot); halvesNew = true; wake(); } } : {}),
       /** A tree is put back as it was. `live`: time is let go again there, so its trunk in the physics is put back too. */
       setTree(n, o, live) {
         const g = groves[n], t = g.tree, logs = o.state === 'logs';
@@ -1177,7 +1349,7 @@ async function build({ air, meadow, scene, fx, say, turn, slowCard, share0, rung
         if (o.pivot) { g.pivot = [...o.pivot]; g.L = o.L; g.stump = o.stump ? new Set(o.stump) : null; }
         for (const p of g.parts) if (p.k >= 0) { p.log = logs; logK[p.k] = logs ? 1 : 0; s.pieces[ids[p.k]].fixed = !logs; }
         t.burnt = o.burnt; t.frost = o.frost; t.burning = o.burning;
-        if (logs) { t.clumps.length = 0; t.gone = true; }
+        if (logs) { t.clumps.length = 0; t.gone = true; if (native) t.down = true; }
         else {
           if (!t.clumps.length) for (const c of g.clumps0) t.clumps.push([...c]);
           t.gone = false;
@@ -1185,6 +1357,7 @@ async function build({ air, meadow, scene, fx, say, turn, slowCard, share0, rung
           else { t.down = true; follow(g); }
         }
         meadow.treeChanged(t);
+        if (native) g.painted = null;
         g.shown = true; show(g);
         if (!live) return;
         // (a tree that was in the air in something's grip has nothing holding it now: it comes down as logs)
@@ -1199,6 +1372,15 @@ async function build({ air, meadow, scene, fx, say, turn, slowCard, share0, rung
       },
       /** The physics is put where the pieces are drawn, going as `vel` and `spin` say (three numbers a piece), and all but the first `kept` breaks are mended. */
       restore(vel, spin, kept) {
+        // Fully restored structures are already balanced. Releasing them
+        // and easing gravity onto new welds bends an entire district a
+        // second time. Keep those original solver records and fixed poses.
+        // Terrain, scorch marks and tree state belong to Time's own journal.
+        if (bridge && kept === 0 && !relayQ.length && !bridge.cuts() &&
+            groves.every((g) => g.state === 'stand') && bridge.atRest(pos0, rot0, vel, spin)) {
+          const { mended } = putBack(true);
+          return { set: ids.length, mended };
+        }
         wake();
         let set = 0, mended = 0, moving = 0;
         const put = [], made = new Set();
@@ -1229,8 +1411,18 @@ async function build({ air, meadow, scene, fx, say, turn, slowCard, share0, rung
     },
     /** How many trees no longer stand. */
     get treesDown() { return groves.filter((g) => g.state !== 'stand').length; },
+    treeFall(tree, dx, dz) {
+      const g = treeByObject?.get(tree);
+      if (g?.state !== 'stand') return false;
+      const l = Math.hypot(dx, dz) || 1;
+      fall(g, dx / l, -dz / l);
+      return true;
+    },
     /** Whoever walks is kept out of what still stands where it was built (f: their feet, moved if need be). What has fallen, or is only set down, they walk through. */
-    block(f) { blockIn(f, partOfK); },
+    block(f) {
+      if (binding) meadow.vale.destruction.block(f);
+      if (!query || replay || query.pillars(f)) blockIn(f, partOfK, binding?.pillars);
+    },
     /** How far along a line from o (the meadow's own measures) the first block is, within `max`; or null. */
     /**
      * A thin cut from a to b (the Shrine's, domain.js): the blocks within `wide` of it are let go and thrown off to
@@ -1280,13 +1472,21 @@ async function build({ air, meadow, scene, fx, say, turn, slowCard, share0, rung
       return null;
     },
     ray(o, d, max) {
-      const po = toPhys(o), best = { t: max, any: false };
-      for (let k = 0; k < ids.length; k++) {
+      const nearest = binding ? meadow.vale.destruction.ray(o, d, max) : null;
+      const po = toPhys(o), best = { t: nearest ?? max, any: nearest != null };
+      const scan = query && !replay;
+      const n = scan ? query.ray(o, d, best.t) : (extras?.length ?? ids.length);
+      const list = scan ? query.hits : extras;
+      for (let j = 0; j < n; j++) {
+        const k = list ? list[j] : j;
         const h = s.pieces[ids[k]].size;
         P.set(po[0] - pos[k * 3], po[1] - pos[k * 3 + 1], po[2] - pos[k * 3 + 2]);
         // (a quick look first: is the line anywhere near it)
         const along = -(P.x * d.x + P.y * -d.z + P.z * d.y);
-        if (along < -1 || along > best.t + 1) continue;
+        if (binding) {
+          const reach2 = (h[0] ** 2 + h[1] ** 2 + h[2] ** 2) * 0.25;
+          if (P.lengthSq() - along * along > reach2 || (along < 0 && along * along > reach2) || (along > best.t && (along - best.t) ** 2 > reach2)) continue;
+        } else if (along < -1 || along > best.t + 1) continue;
         local(k, P, loc); local(k, P.set(d.x, -d.z, d.y), dl);
         let t0 = 0, t1 = best.t, hit = true;
         for (let a = 0; a < 3 && hit; a++) {
@@ -1303,19 +1503,86 @@ async function build({ air, meadow, scene, fx, say, turn, slowCard, share0, rung
     },
     /** Whether a ball of radius r at p touches any block (`noRock`: earth's own rock is not counted). */
     touches(p, r, noRock = false) {
+      if (binding && meadow.vale.destruction.touches(p, r)) return true;
       const pp = toPhys(p);
-      for (let k = 0; k < ids.length; k++) {
+      const scan = query && !replay;
+      const n = scan ? query.sphere(p, r) : (extras?.length ?? ids.length);
+      const list = scan ? query.hits : extras;
+      for (let j = 0; j < n; j++) {
+        const k = list ? list[j] : j;
         const h = s.pieces[ids[k]].size;
         if (noRock && s.pieces[ids[k]].role === 'pillar') continue;
+        if (binding) {
+          const dx = pp[0] - pos[k * 3], dy = pp[1] - pos[k * 3 + 1], dz = pp[2] - pos[k * 3 + 2];
+          if (dx * dx + dy * dy + dz * dz > (h[0] ** 2 + h[1] ** 2 + h[2] ** 2) * 0.5 + 2 * r * r) continue;
+        }
         local(k, P.set(pp[0] - pos[k * 3], pp[1] - pos[k * 3 + 1], pp[2] - pos[k * 3 + 2]), loc);
         const dx = Math.max(Math.abs(loc.x) - h[0] / 2, 0), dy = Math.max(Math.abs(loc.y) - h[1] / 2, 0), dz = Math.max(Math.abs(loc.z) - h[2] / 2, 0);
         if (dx * dx + dy * dy + dz * dz < r * r) return true;
       }
       return false;
     },
+    // One impulse per piece as the fault races forward. The physics uses (x,-z,y).
+    // Freeze band membership before any impulse, so a flying block cannot be hit twice.
+    wakeBank(origin, forward, mid) {
+      wake();
+      rouse(origin.x + forward.x * mid, -origin.z - forward.z * mid, null, Math.min(49, 17 + mid));
+    },
+    bankGrid() { return {cell:CELL,near:NEAR}; },
+    bankSizes() {
+      const sizes=new Float64Array(ids.length*3);
+      for(let k=0;k<ids.length;k++) sizes.set(s.pieces[ids[k]].size,k*3);
+      return sizes;
+    },
+    bankSnapshot(origin,forward,planner) { return planner.banks(pos,origin,forward); },
+    crushBank(origin, forward, lo, hi, snapshot, energy, strip) {
+      const forces=snapshot(strip);
+      world.batchRemovals(() => this.crushStrip(origin, forward, lo, hi, energy, forces));
+    },
+    crushStrip(origin, forward, lo, hi, energy, forces) {
+      native?.banks.rift?.(origin, forward, lo, hi);
+      wake();
+      const fx = forward.x,
+        fy = -forward.z,
+        rx = fy,
+        ry = -fx;
+
+      // Split trunks on the fault; uproot the next row so crowns come to rest over the rim.
+      for (const tree of groves) {
+        if(tree.state!=='stand')continue;
+        const x=tree.pivot[0]-origin.x, y=tree.pivot[1]+origin.z;
+        const dist=x*fx+y*fy, side=x*rx+y*ry;
+        if(dist<lo || dist>=hi || Math.abs(side)>Math.min(54,12+dist))continue;
+        const inward=-Math.sign(side||1);
+        if(Math.abs(side)<12 || (Math.abs(side)<30 && Math.sin(7*side+dist)>.5)){
+          toLogs(tree,()=>[fx*3+rx*inward*9,fy*3+ry*inward*9,4+Math.random()*8]);
+        }else{
+          const f=Math.sin(dist*2.23)*.7;
+          fall(tree,rx*inward+fx*f,ry*inward+fy*f);
+        }
+      }
+      for (let i=0; i<forces.length; i+=8) {
+        const k=forces[i], id=ids[k], body=s.bodies[id];
+        if (!body || (partOfK[k] && !logK[k])) continue;
+        const mass = s.mass[id];
+        s.release(id);
+        const crush=forces[i+1]*energy*forces[i+2];
+        const scatter=forces[i+4];
+        const lift=(forces[i+3]+Math.random()*9*scatter-forces[i+5])*forces[i+6];
+        const along = 2.8 + (Math.random() - 0.5) * 6 * scatter;
+        body.applyImpulse([(rx * crush + fx * along) * mass, (ry * crush + fy * along) * mass, lift * mass]);
+        const spin = mass * forces[i+7];
+        body.applyAngularImpulse([
+          (Math.random() - 0.5) * spin,
+          (Math.random() - 0.5) * spin,
+          (Math.random() - 0.5) * spin * 0.6,
+        ]);
+      }
+    },
     /** Something bursts at p: the blocks nearest are torn from their welds, and all within `radius` are thrown from it.
      * (Thrown hard: a block low in a wall is pinned by the weight on it, and at under 10 m/s it stops within a hand's breadth.) */
     blast(p, radius, power) {
+      native?.banks.blast(p, radius, power);
       wake();
       const c = toPhys(p);
       rouse(c[0], c[1], c[2], radius + 3);
@@ -1323,18 +1590,30 @@ async function build({ air, meadow, scene, fx, say, turn, slowCard, share0, rung
       // (trees: those near are destroyed, their trunks thrown as logs; those further off are thrown down, away from it)
       for (const g of groves) {
         if (g.state === 'logs' || g.state === 'held') continue;
+        // middle() is at most 0.45 tree heights from the current pivot.
+        if (native && (Math.abs(g.O[0] - c[0]) > radius * 1.3 + g.H || Math.abs(g.O[1] - c[1]) > radius * 1.3 + g.H)) continue;
         const cg = middle(g), dx = cg[0] - c[0], dy = cg[1] - c[1], d = Math.hypot(dx, dy, (cg[2] - c[2]) * 0.5), f = 1 - d / (radius * 1.3);
         if (f > 0.5) toLogs(g, (at) => { const ex = at[0] - c[0], ey = at[1] - c[1], l = Math.hypot(ex, ey) || 1, sp = (7 + 12 * f) * (0.6 + 0.8 * Math.random()); return [(ex / l) * sp, (ey / l) * sp, 3 + 7 * Math.random()]; });
         else if (f > 0.06) fall(g, dx, dy);
       }
+
       for (let k = 0; k < ids.length; k++) {
         const body = s.bodies[ids[k]];
         if (!body || (partOfK[k] && !logK[k])) continue;
-        const dx = pos[k * 3] - c[0], dy = pos[k * 3 + 1] - c[1], dz = pos[k * 3 + 2] - c[2] + 0.3, d = Math.hypot(dx, dy, dz);
-        if (d > radius) continue;
+        const j = k * 3, dx = pos[j] - c[0], dy = pos[j + 1] - c[1];
+        // Keep a hit if either the raw center or interpolated hull can
+        // reach the sphere. Use the original exact distance for impulses.
+        if (blastPad) {
+          const limit = radius + blastPad[k];
+          if ((Math.abs(dx) > radius && Math.abs(drawP[j] - c[0]) > limit) ||
+              (Math.abs(dy) > radius && Math.abs(drawP[j + 1] - c[1]) > limit)) continue;
+        }
+        const dz = pos[j + 2] - c[2] + 0.3, d = Math.hypot(dx, dy, dz);
+        const distance = bridge ? bridge.blastDistance(k, p, radius, d) : d;
+        if (distance > radius) continue;
         // (a fight's great stones are heavy: less of it for the bigger)
         const sz = s.pieces[ids[k]].size, heavy = ARENA ? Math.min(1, Math.cbrt(0.8 / (sz[0] * sz[1] * sz[2]))) : 1;
-        const f = 1 - d / radius, mass = s.mass[ids[k]], v = (heavy * power * 12 * Math.pow(f, 1.5)) / Math.max(d, 0.3);
+        const f = 1 - distance / radius, mass = s.mass[ids[k]], v = (heavy * power * 12 * Math.pow(f, 1.5)) / Math.max(d, 0.3);
         if (f > 0.42) s.release(ids[k]);
         body.applyImpulse([dx * v * mass, dy * v * mass, dz * v * mass]);
         body.applyAngularImpulse([(Math.random() - 0.5) * mass * f, (Math.random() - 0.5) * mass * f, (Math.random() - 0.5) * mass * f]);
@@ -1490,6 +1769,7 @@ async function build({ air, meadow, scene, fx, say, turn, slowCard, share0, rung
      * the cut, which slides off and goes over. Says how much it cut.
      */
     cleave({ eye, n, e1, e2, theta, reach, slide, hang = true, shove = 1, near = 0 }) {
+      native?.banks.cleave(eye, n, e1, e2, theta, reach, near);
       wake();
       const E = toPhys(eye), N = toPhys(n), A = toPhys(e1), B = toPhys(e2), SL = toPhys(slide);
       const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], d0 = dot(N, E);
@@ -1815,6 +2095,7 @@ async function build({ air, meadow, scene, fx, say, turn, slowCard, share0, rung
      * further off; nothing past `far`.
      */
     wave(p, from, to, far, speed, hold = 0.32) {
+      native?.banks.wave(p, from, to, far, hold);
       const cx = p.x - ox, cy = -(p.z - oz);
       let n = 0;
       for (const g of groves) {
@@ -1901,6 +2182,7 @@ async function build({ air, meadow, scene, fx, say, turn, slowCard, share0, rung
     /** How high the tallest thing being crushed stood, m over its ground (0: nothing is). */
     get squashTall() { return squashTop; },
     squashTake(p, r, left = 1) {
+      handMotion = true;
       const cx = p.x, cy = -p.z;
       if (!cap.some((c) => c?.squash)) squashTop = 0;
       let n = 0;
@@ -1934,6 +2216,7 @@ async function build({ air, meadow, scene, fx, say, turn, slowCard, share0, rung
     },
     /** They are carried: `left` is how much of its height the weight has left things now. Says how many it carries. */
     squashTo(left, dt) {
+      handMotion = true;
       let n = 0;
       for (let k = 0; k < ids.length; k++) {
         const own = cap[k];
@@ -1964,6 +2247,7 @@ async function build({ air, meadow, scene, fx, say, turn, slowCard, share0, rung
     },
     /** The weight is lifted: they are laid where they are, at rest. What stood joined to them and was not taken is let go, to fall as it will. */
     squashEnd() {
+      handMotion = true;
       const part = new Set();
       let n = 0;
       for (let k = 0; k < ids.length; k++) {
@@ -1973,6 +2257,7 @@ async function build({ air, meadow, scene, fx, say, turn, slowCard, share0, rung
         if (!body) continue;
         body.set({ position: [...own.p], rotation: [...own.q], velocity: [0, 0, 0], angularVelocity: [0, 0, 0] }); body.setFixed(true);
         pos.set(own.p, k * 3); rot.set(own.q, k * 4); wasP.set(own.p, k * 3);
+        if (query && !binding.isOwner[k]) query.move(k);
         const C = comps[compOf[k]];
         if (C) { if (!abed[k]) { abed[k] = 1; abedN++; C.abed = (C.abed ?? 0) + 1; const key = (Math.floor(own.p[0] / BED) + 512) * 2048 + Math.floor(own.p[1] / BED) + 512, list = beds.get(key); if (list) list.push(k); else beds.set(key, [k]); }
           if ((C.squashed ?? 0) < C.ks.length) part.add(C); }
@@ -2044,6 +2329,19 @@ async function build({ air, meadow, scene, fx, say, turn, slowCard, share0, rung
       }
     },
   };
+  if (native) {
+    // Detach joints immediately, then submit the cleared solver slots in
+    // adjacent runs. These calls never add or restore joints mid-batch.
+    // Pillar placement and Time can do both and must stay synchronous.
+    for (const name of ['slash', 'blast', 'orbit', 'twist', 'cleave', 'moon', 'wave', 'squashTake', 'press']) {
+      const cast = api[name];
+      api[name] = function (...args) {
+        let result;
+        world.batchRemovals(() => { result = cast.apply(this, args); });
+        return result;
+      };
+    }
+  }
   trees0 = api.memory.trees();
   return api;
 }

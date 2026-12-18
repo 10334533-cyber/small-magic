@@ -248,6 +248,15 @@ export interface GpuSolverOptions {
   hulls?: boolean;
 }
 
+// These vectors have fixed width. Store them directly into the interleaved
+// upload instead of invoking typed array conversion for each short field.
+function pack3(out: Float32Array, i: number, v: ArrayLike<number>): void {
+  out[i] = v[0]; out[i + 1] = v[1]; out[i + 2] = v[2];
+}
+function pack4(out: Float32Array, i: number, v: ArrayLike<number>): void {
+  pack3(out, i, v); out[i + 3] = v[3];
+}
+
 /** Per-body static data the host needs: broadphase radius and whether the body moves. */
 interface BodyInfo {
   radius: number;
@@ -592,7 +601,12 @@ export class GpuSolver3D {
    * of 80k radii and of every joint ever made, 11 ms, each time such a demo froze its debris.
    */
   private radiiDirty = true;
+  private motionDirty = false;
+  private allRadii = new Float64Array(0);
+  private movingRadii = new Float64Array(0);
+  private smallLimit = 0;
   private noCollideDirty = true;
+  private staticScratch?: Uint32Array<ArrayBuffer>;
   private large: number[] = [];
   /** No-collide entries (hi, lo, joint slot or 0xffffffff for IgnoreCollision), sorted by (hi, lo). */
   private entries: [number, number, number][] = [];
@@ -879,15 +893,18 @@ export class GpuSolver3D {
   // --- CPU-owned data ------------------------------------------------------------------------
 
   /** Pack reference bodies into GPU records and upload them in one write, starting at `first`. */
-  private writeBodies(first: number, bodies: Rigid[]): void {
+  private writeBodies(first: number, bodies: Rigid[] | ((i: number) => Rigid), start = 0, count = bodies.length): void {
     this.manifoldsValid = false;
-    const f = new Float32Array(Math.max(bodies.length, 1) * BODY_FLOATS);
-    bodies.forEach((b, k) => {
+    const f = new Float32Array(Math.max(count, 1) * BODY_FLOATS);
+    for (let k = 0; k < count; k++) {
+      const b = typeof bodies === 'function' ? bodies(start + k) : bodies[start + k];
       const info = this.pack(b, f, k * BODY_FLOATS, this.bodies[first + k]?.hull);
-      if (this.bodies[first + k]?.radius !== info.radius || this.bodies[first + k]?.dynamic !== info.dynamic) this.radiiDirty = true;
+      const old = this.bodies[first + k];
+      if (old?.radius !== info.radius) this.radiiDirty = true;
+      else if (old.dynamic !== info.dynamic) this.motionDirty = true;
       this.bodies[first + k] = info;
-    });
-    this.device.queue.writeBuffer(this.bodyBuffer, first * BODY_FLOATS * 4, f, 0, bodies.length * BODY_FLOATS);
+    }
+    this.device.queue.writeBuffer(this.bodyBuffer, first * BODY_FLOATS * 4, f, 0, count * BODY_FLOATS);
   }
 
   /**
@@ -928,7 +945,8 @@ export class GpuSolver3D {
         for (let a = 0; a < 3; a++) f[o + B_POS + a] = positions[3 * i + a];
         if (rotations) for (let a = 0; a < 4; a++) f[o + B_ROT + a] = rotations[4 * i + a];
         const was = this.bodies[indices[i]];
-        if (was?.radius !== info.radius || was?.dynamic !== info.dynamic) this.radiiDirty = true;
+        if (was?.radius !== info.radius) this.radiiDirty = true;
+        else if (was.dynamic !== info.dynamic) this.motionDirty = true;
         // Boxes now: a hull the slot collided as goes when nothing else uses it
         if (was?.hull) this.releaseHull(was.hull);
         this.bodies[indices[i]] = { ...info, size: [...info.size] as [number, number, number] };
@@ -945,22 +963,22 @@ export class GpuSolver3D {
    */
   private pack(b: Rigid, f: Float32Array, o: number, old?: HullShape): BodyInfo {
     {
-      f.set(b.positionLin, o + B_POS);
+      pack3(f, o + B_POS, b.positionLin);
       f[o + B_POS + 3] = b.friction;
-      f.set(b.positionAng, o + B_ROT);
-      f.set(b.size, o + B_SIZE);
+      pack4(f, o + B_ROT, b.positionAng);
+      pack3(f, o + B_SIZE, b.size);
       f[o + B_SIZE + 3] = b.mass;
-      f.set(b.moment, o + B_MOMENT);
+      pack3(f, o + B_MOMENT, b.moment);
       f[o + B_MOMENT + 3] = b.radius;
-      f.set(b.initialLin, o + B_INITIAL_POS);
-      f.set(b.initialAng, o + B_INITIAL_ROT);
-      f.set(b.inertialLin, o + B_INERTIAL_POS);
-      f.set(b.inertialAng, o + B_INERTIAL_ROT);
-      f.set(b.velocityLin, o + B_VEL);
+      pack3(f, o + B_INITIAL_POS, b.initialLin);
+      pack4(f, o + B_INITIAL_ROT, b.initialAng);
+      pack3(f, o + B_INERTIAL_POS, b.inertialLin);
+      pack4(f, o + B_INERTIAL_ROT, b.inertialAng);
+      pack3(f, o + B_VEL, b.velocityLin);
       // Last step's velocity along up (the adaptive warm start's)
       const up = this.params.up;
       f[o + B_VEL + 3] = b.prevVelocityLin[0] * up[0] + b.prevVelocityLin[1] * up[1] + b.prevVelocityLin[2] * up[2];
-      f.set(b.velocityAng, o + B_ANGVEL);
+      pack3(f, o + B_ANGVEL, b.velocityAng);
       const sphere = isSphere(b);
       const shape = this.hulls ? hullOf(b) : undefined;
       // A slot's old hull goes when nothing else uses it
@@ -1015,21 +1033,38 @@ export class GpuSolver3D {
 
   /** Broadphase configuration (cell size, large bodies) and the sorted no-collide list. */
   private uploadStatics(): void {
+    // Sleeping or waking changes the fine grid, but neither the list of
+    // large bodies nor the joint exclusions. Preserve the exact cut-offs.
+    const n = this.bodyCount, oldLarge = this.large;
+    const rebuild = this.radiiDirty || this.noCollideDirty;
     if (this.radiiDirty) {
-      const n = this.bodyCount;
-      const radii = new Float64Array(n);
+      if (this.allRadii.length !== n) this.allRadii = new Float64Array(n);
+      const radii = this.allRadii;
       for (let i = 0; i < n; i++) radii[i] = this.bodies[i].radius;
-      const maxSmall = largestSmall(radii);
+      const maxSmall = this.smallLimit = largestSmall(radii);
       // Threshold midway to the next radius up, so f32 noise can't flip a body's class
       let minLarge = Infinity;
       for (let i = 0; i < n; i++) if (radii[i] > maxSmall) minLarge = Math.min(minLarge, radii[i]);
       const threshold = minLarge === Infinity ? maxSmall * 1.5 : (maxSmall + minLarge) / 2;
       this.maxSmallRadius = threshold;
       this.cellSize = Math.max(2 * maxSmall * (1 + 1e-4), 1e-3);
+      this.large = [];
+      for (let i = 0; i < n; i++) if (this.bodies[i].radius > threshold) this.large.push(i);
+    }
+    if (this.radiiDirty || this.motionDirty) {
+      const threshold = this.maxSmallRadius, maxSmall = this.smallLimit;
+      // largestSmall permutes allRadii. Only the values are needed here.
+      const radii = this.allRadii;
       // Held slabs must not force small moving pieces into slab-sized cells. Keep the
       // existing coarse level and large-body list, adding a fine level only for a useful
       // size separation. Cross-level pairs are always probed by the finer body.
-      const moving = Float64Array.from(this.bodies.slice(0, n).filter(b => b.dynamic), b => b.radius);
+      if (this.movingRadii.length < n) this.movingRadii = new Float64Array(n);
+      let count = 0;
+      for (let i = 0; i < n; i++) {
+        const b = this.bodies[i];
+        if (b.dynamic) this.movingRadii[count++] = b.radius;
+      }
+      const moving = this.movingRadii.subarray(0, count);
       const target = moving.length ? Math.min(maxSmall, LARGE_FACTOR * largestSmall(moving)) : maxSmall;
       let fine = 0;
       for (let i = 0; i < n; i++) if (radii[i] <= target) fine = Math.max(fine, radii[i]);
@@ -1041,32 +1076,57 @@ export class GpuSolver3D {
         this.fineCellSize = Math.max(2 * fine * (1 + 1e-4), 1e-3);
         this.fineRadius = (fine + next) / 2;
       }
-      this.coarseDynamic = this.fineCellSize < this.cellSize && this.bodies.slice(0, n).some(b => b.dynamic && b.radius > this.fineRadius && b.radius <= threshold);
-      this.large = [];
-      for (let i = 0; i < n; i++) if (this.bodies[i].radius > threshold) this.large.push(i);
-      this.radiiDirty = false;
+      this.coarseDynamic = false;
+      if (this.fineCellSize < this.cellSize) for (let i = 0; i < count; i++) {
+        if (moving[i] > this.fineRadius && moving[i] <= threshold) { this.coarseDynamic = true; break; }
+      }
+      this.radiiDirty = this.motionDirty = false;
     }
+    if (!rebuild) return;
+    // Changed radii can change cell sizes without changing a single
+    // large body. Only that list and the exclusions live in staticBuffer.
+    if (!this.noCollideDirty && this.staticScratch && oldLarge.length === this.large.length &&
+        oldLarge.every((id, i) => id === this.large[i])) return;
     if (this.noCollideDirty) {
       // Released joints' entries go, new ones (sorted) merge into the kept sorted list
       const by = (x: [number, number, number], y: [number, number, number]) => x[0] - y[0] || x[1] - y[1];
-      const kept = this.releasedSlots.size ? this.entries.filter((e) => !this.releasedSlots.has(e[2])) : this.entries;
-      this.releasedSlots.clear();
-      const fresh = this.pendingEntries.sort(by);
-      this.pendingEntries = [];
-      const merged: [number, number, number][] = [];
-      for (let i = 0, k = 0; i < kept.length || k < fresh.length; ) {
-        if (k >= fresh.length || (i < kept.length && by(kept[i], fresh[k]) <= 0)) merged.push(kept[i++]);
-        else merged.push(fresh[k++]);
+      const kept = this.entries;
+      if (this.releasedSlots.size) {
+        // Erasing slots preserves order. Mark once, then compact the
+        // existing table without filtering and re-merging every entry.
+        let n = this.jointCapacity || 0;
+        for (const slot of this.releasedSlots) n = Math.max(n, slot + 1);
+        const removed = new Uint8Array(n);
+        for (const slot of this.releasedSlots) removed[slot] = 1;
+        let w = 0;
+        for (let i = 0; i < kept.length; i++) if (!removed[kept[i][2]]) kept[w++] = kept[i];
+        kept.length = w;
+        this.releasedSlots.clear();
       }
-      this.entries = merged;
+      if (this.pendingEntries.length) {
+        const fresh = this.pendingEntries.sort(by);
+        this.pendingEntries = [];
+        const merged: [number, number, number][] = [];
+        for (let i = 0, k = 0; i < kept.length || k < fresh.length; ) {
+          if (k >= fresh.length || (i < kept.length && by(kept[i], fresh[k]) <= 0)) merged.push(kept[i++]);
+          else merged.push(fresh[k++]);
+        }
+        this.entries = merged;
+      }
       this.noCollideDirty = false;
     }
     const { large, entries } = this;
     this.largeCount = large.length;
     this.noCollideCount = entries.length;
-    const data = new Uint32Array(Math.max(large.length + 3 * entries.length, 4));
+    const words = Math.max(large.length + 3 * entries.length, 4);
+    if (!this.staticScratch || this.staticScratch.length < words) this.staticScratch = new Uint32Array(words);
+    const data = this.staticScratch.subarray(0, words);
+    if (words === 4) data.fill(0); // Tiny tables can have unused padding.
     data.set(large, 0);
-    entries.forEach((e, k) => data.set(e, large.length + 3 * k));
+    for (let k = 0, at = large.length; k < entries.length; k++) {
+      const e = entries[k];
+      data[at++] = e[0]; data[at++] = e[1]; data[at++] = e[2];
+    }
     if (this.staticBuffer!.size < data.byteLength) {
       this.staticBuffer!.destroy();
       this.staticBuffer = this.device.createBuffer({ label: 'statics', size: data.byteLength, usage: storageUsage() });
@@ -1374,11 +1434,11 @@ export class GpuSolver3D {
    * Replace bodies `indices[k]` with `bodies[k]`, their state starting afresh: a fixed body let
    * loose, or one taken out of play. Runs of consecutive indices go up in one write each.
    */
-  rewriteBodies(indices: ArrayLike<number>, bodies: Rigid[]): void {
+  rewriteBodies(indices: ArrayLike<number>, bodies: Rigid[] | ((i: number) => Rigid)): void {
     for (let k = 0; k < indices.length; ) {
       let e = k + 1;
       while (e < indices.length && indices[e] === indices[e - 1] + 1) e++;
-      this.writeBodies(indices[k], bodies.slice(k, e));
+      this.writeBodies(indices[k], bodies, k, e - k);
       this.device.queue.writeBuffer(this.colorBuffer, indices[k] * 4, new Uint32Array(e - k).fill(NO_COLOR));
       k = e;
     }
@@ -1550,7 +1610,7 @@ export class GpuSolver3D {
     this.collisionBackend?.prepare(this);
     // An SDF backend writes its own contacts each step; manifold reuse applies to the built-in narrowphase.
     const reuseManifolds = !this.collisionBackend && !!options.reuseManifolds && this.manifoldsValid && !!this.pipes.reuseManifolds;
-    if (this.radiiDirty || this.noCollideDirty) this.uploadStatics();
+    if (this.radiiDirty || this.motionDirty || this.noCollideDirty) this.uploadStatics();
     const p = this.params;
     if (this.fixedColors) {
       this.device.queue.writeBuffer(this.colorBuffer, 0, this.fixedColors);
@@ -1711,6 +1771,15 @@ export class GpuSolver3D {
   }
 
   // --- Readback ----------------------------------------------------------------------------------
+
+  /** Queue both ranges into the caller's staging buffer in one submission.
+   * Capture the lengths before yielding, as either buffer may grow next step. */
+  copySnapshot(target: GPUBuffer, bodyBytes: number, jointBytes: number): void {
+    const encoder = this.device.createCommandEncoder({ label: 'meadow snapshot' });
+    if (bodyBytes) encoder.copyBufferToBuffer(this.bodyBuffer, 0, target, 0, bodyBytes);
+    if (jointBytes) encoder.copyBufferToBuffer(this.jointBuffer, 0, target, bodyBytes, jointBytes);
+    this.device.queue.submit([encoder.finish()]);
+  }
 
   async readBodies(): Promise<Float32Array> {
     return new Float32Array(await this.read(this.bodyBuffer, this.bodyCount * BODY_FLOATS * 4));

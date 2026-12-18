@@ -9,6 +9,7 @@
 // The pillars are of rock: pieces of the physics, laid one on the next as each grows (ruin.rock). They stand until
 // something breaks them, and are never taken away by time; and broken somewhere along its length, all of a pillar
 // comes down: on its way to its mark as well (a pillar coming at you can be struck down), and then it goes no further.
+import { surfaceAt } from './spell-world.js';
 import * as THREE from 'three';
 import { createDragons } from './earth-dragon.js';
 import { createAirRings } from './air-ring.js';
@@ -31,7 +32,7 @@ export function createEarth({ scene, world, ruin, fx, camera, heard, dragons = f
   // (how big its dragons are, and with them their ways, their rings and what they throw up: Z, and ZW for what should shrink less than they do)
   const Z = size, ZW = Math.sqrt(size);
   const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), rnd = fx.rnd;
-  const pool = dragons && scene ? createDragons({ scene, most: MOST * 3, size, lit, ground: (x, z) => Math.max(world.ground(x, z), world.water) }) : null;
+  const pool = dragons && scene ? createDragons({ scene, most: MOST * 3, size, lit, ground: (x, z) => surfaceAt(world, x, z) }) : null;
   const booms = pool ? createAirRings({ scene }) : null;
   const sheaths = pool ? createSheaths({ scene }) : null;
   let warming = 0, warmed = null, warmSheath = null;
@@ -100,7 +101,7 @@ export function createEarth({ scene, world, ruin, fx, camera, heard, dragons = f
   function onGround(eye, dir) {
     const hit = world.aim(eye, dir, 60);
     if (hit.none || hit.dist > 60) return null;
-    return V(hit.point.x, Math.max(world.ground(hit.point.x, hit.point.z), world.water) + 0.08, hit.point.z);
+    return V(hit.point.x, surfaceAt(world, hit.point.x, hit.point.z) + 0.08, hit.point.z);
   }
   /** What a pillar goes after now: the rival, if there is one; else the place the look was on. */
   const goal = (out) => { const r = hooks.rival; return r?.present ? out.set(r.feet.x, r.feet.y + 1.1, r.feet.z) : out.copy(mark); };
@@ -187,7 +188,7 @@ export function createEarth({ scene, world, ruin, fx, camera, heard, dragons = f
     P.u = Math.min(1, P.u + (speed * dt) / Math.max(1, per));
     way(P, g0, P.u, aim);
     {
-      const lift = Math.max(world.ground(aim.x, aim.z), world.water) + 1.7 - aim.y, k = THREE.MathUtils.smoothstep(P.u, 0.1, 0.25) * (1 - THREE.MathUtils.smoothstep(P.u, 0.9, 1));
+      const lift = surfaceAt(world, aim.x, aim.z) + 1.7 - aim.y, k = THREE.MathUtils.smoothstep(P.u, 0.1, 0.25) * (1 - THREE.MathUtils.smoothstep(P.u, 0.9, 1));
       aim.y += k * 0.5 * (lift + Math.sqrt(lift * lift + 4));
     }
     const step = aim.distanceTo(P.head);
@@ -256,7 +257,7 @@ export function createEarth({ scene, world, ruin, fx, camera, heard, dragons = f
     set wrote(fn) { hooks.wrote = fn; }, set loosed(fn) { hooks.loosed = fn; }, set dropped(fn) { hooks.dropped = fn; },
     /** A circle written at p, by one who has no look to write with (the rival). */
     circleAt(p) {
-      const at = V(p.x, Math.max(world.ground(p.x, p.z), world.water) + 0.08, p.z), c = { i: slot++ % POOL, p: at, born: clock, broke: -99, seed: Math.random() * 50, at: 0 };
+      const at = V(p.x, surfaceAt(world, p.x, p.z) + 0.08, p.z), c = { i: slot++ % POOL, p: at, born: clock, broke: -99, seed: Math.random() * 50, at: 0 };
       circles.push(c); writeCircle(c); heard?.('constellation', { what: 'write' });
     },
     /** Every circle written and not yet broken opens, one after another. */
@@ -326,7 +327,7 @@ export function createEarth({ scene, world, ruin, fx, camera, heard, dragons = f
         const step = Math.min(SPEED * dt, far);
         P.head.addScaledVector(P.v, step);
         // (never into the land: it runs along it instead)
-        const gy = Math.max(world.ground(P.head.x, P.head.z), world.water) + 0.4;
+        const gy = surfaceAt(world, P.head.x, P.head.z) + 0.4;
         if (P.head.y < gy && P.t > 0.3) { P.head.y = gy; if (P.v.y < 0) { P.v.y = 0; P.v.normalize(); } }
         // (through what is built it smashes its way)
         if (ruin?.touches(P.head, 1.2, true)) { P.smashT = clock; ruin.blast(P.head, 2.6, 1.6); keepAll(); }

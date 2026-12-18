@@ -9,6 +9,7 @@
 // than a screen can show, so the page lets it glow into what is round it.
 import * as THREE from 'three';
 import { AIR, GROUND } from './air.js';
+import { VALE } from './vale/layout.js';
 
 // The colour of fire by how hot: deep red where it dies, orange, yellow, near white at its heart.
 export const FIRE = /* glsl */ `
@@ -190,7 +191,9 @@ export function createFlames(air, cap = 2800) {
         m++;
       }
     }
-    for (const at of [tP, tS]) { at.clearUpdateRanges?.(); at.addUpdateRange?.(0, m * 4); at.needsUpdate = true; }
+    if (!VALE || m) {
+      for (const at of [tP, tS]) { at.clearUpdateRanges?.(); at.addUpdateRange?.(0, m * 4); at.needsUpdate = true; }
+    }
     tg.instanceCount = m;
     return m;
   };
@@ -214,7 +217,9 @@ export function createFlames(air, cap = 2800) {
       for (let i = 0; i < n; i++) { key[i] = (P[i * 4] - eye.x) ** 2 + (P[i * 4 + 2] - eye.z) ** 2; packed[i] = (4294967295 - keyBits[i]) * 65536 + i; }
       const sorted = packed.subarray(0, n).sort(), A = iP.array, B = iS.array;
       for (let k = 0; k < n; k++) { const i = (sorted[k] % 65536) * 4, o = k * 4; A[o] = P[i]; A[o + 1] = P[i + 1]; A[o + 2] = P[i + 2]; A[o + 3] = P[i + 3]; B[o] = S[i]; B[o + 1] = S[i + 1]; B[o + 2] = S[i + 2]; B[o + 3] = S[i + 3]; }
-      for (const at of [iP, iS]) { at.clearUpdateRanges?.(); at.addUpdateRange?.(0, n * 4); at.needsUpdate = true; }
+      if (!VALE || n) {
+        for (const at of [iP, iS]) { at.clearUpdateRanges?.(); at.addUpdateRange?.(0, n * 4); at.needsUpdate = true; }
+      }
       g.instanceCount = n;
     },
   };

@@ -121,7 +121,7 @@ export function createNet({ duel, onChange = () => {}, onKept = () => {}, onEnde
   let forfeitT = 0;
   // (leaving a ranked match on purpose, once its fight has begun: it is lost, and Quick match is shut a while, server/room.js.
   // Kept here too, on this browser, so the page can say so at once; Patch's own word, `away.<id>`, says what it cost)
-  const AWAY_KEPT = 'small-magic.away', AWAY_MS = 5 * 60 * 1000;
+  const AWAY_KEPT = 'small-magic.away', AWAY_MS = 2 * 60 * 1000;
   const keptAway = () => { try { return JSON.parse(localStorage.getItem(AWAY_KEPT) ?? 'null'); } catch { return null; } };
   const keepAway = (a) => { try { localStorage.setItem(AWAY_KEPT, JSON.stringify(a)); } catch { /* this visit only */ } };
   let away = keptAway();
@@ -129,17 +129,20 @@ export function createNet({ duel, onChange = () => {}, onKept = () => {}, onEnde
   // the Arena's, costs Quick match a while)
   // (in a match, from the moment it is made, countdown and all: once you're in, you're in)
   const fighting = () => going && duel.game.phase !== 'done';
-  const stakes = () => fighting() && !CLASSIC;
+  // (only a Quick match in the Arena is ranked: a friend's room costs nothing to leave, and moves no rating)
+  const stakes = () => fighting() && !CLASSIC && state.mode === 'quick';
   // (left while this page's own connection is gone: the room hears no bye and keeps it as a lost connection, so nothing
   // is shut here either)
-  const bye = () => { try { room?.send({ k: 'bye' }); } catch { /* gone already */ } if (!stakes() || !meUp) return; const now = Date.now(); away = { until: now + AWAY_MS, at: now, change: null }; keepAway(away); };
+  const bye = () => { try { room?.send({ k: 'bye' }); } catch { /* gone already */ } if (!stakes() || !meUp) return; const now = Date.now(); away = { until: now + AWAY_MS, at: now, value: null, change: null }; keepAway(away); };
   // (what leaving cost is in Patch's word once the room has kept the match: read a moment after)
   const readAwaySoon = () => { setTimeout(() => readAway().then(() => change({})), 2500); setTimeout(() => readAway().then(() => change({})), 6000); };
   async function readAway() {
     try {
       const me = await patch?.getPlayer?.(); if (!me?.id) return away;
       const a = await patch.shared.get(`away.${me.id}`);
-      if (a?.until && a.until > Date.now() - 60000) { away = { until: Math.max(away?.until ?? 0, a.until), at: a.at, change: a.change ?? null }; keepAway(away); }
+      // (Patch's word on an older leaving, from before the one this browser just kept, says nothing of what this one cost)
+      const older = away?.until && a?.until && a.until < away.until - 30000;
+      if (a?.until && a.until > Date.now() - 60000 && !older) { away = { until: Math.max(away?.until ?? 0, a.until), at: a.at, value: a.value ?? null, change: a.change ?? null }; keepAway(away); }
     } catch { /* what this browser keeps is enough */ }
     return away;
   }
@@ -245,8 +248,9 @@ export function createNet({ duel, onChange = () => {}, onKept = () => {}, onEnde
     get fighting() { return fighting(); },
     /** Leaves; a ranked match whose fight has begun is left on purpose: `bye` first, and Quick match shut a while. */
     leave: () => { if (stakes()) { bye(); end('bye'); readAwaySoon(); } else if (fighting()) { bye(); end('bye'); } else end(null); },
-    /** Quick match shut, after leaving a ranked match: { left: ms, change: rating lost, or null } or null. */
-    get away() { const left = (away?.until ?? 0) - Date.now(); return left > 0 ? { left, change: away.change } : null; },
+    /** Quick match shut, after leaving a ranked match: { left: ms, value: rating after, change: rating lost (each null
+     *  until the room has kept it) } or null. */
+    get away() { const left = (away?.until ?? 0) - Date.now(); return left > 0 ? { left, value: away.value ?? null, change: away.change ?? null } : null; },
     readAway,
     /** Asks for another match against the same rival, once this one is decided. */
     rematch() { if (!going || state.gone || duel.game.phase !== 'done') return; send({ k: 'again' }); wanted('me'); },

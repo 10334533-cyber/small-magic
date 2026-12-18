@@ -112,6 +112,13 @@
       /* (a guest asked to sign in: Sign in is the one filled, and Play as guest an ordinary line under it, as Leave) */
       body.ending #lobby button[data-do="leave"] { padding-left: 2vh; font-size: 2.4vh; }
       body.ending #lobby button[data-do="leave"]::before { left: 0.2vh; }
+      #view .title-vista { display:none; pointer-events:none; }
+      body.titled #view .title-vista.ready { display:block; position:absolute; inset:0; width:100%; height:100%; object-fit:cover; object-position:56% 50%; transition:filter .4s; }
+      body.titled.blurred #view .title-vista.ready { filter:blur(1vh) brightness(.68); }
+      @media (prefers-reduced-motion:no-preference) {
+        body.titled:not(.blurred) #view .title-vista.ready { animation:vista-breathe 32s ease-in-out alternate infinite; }
+      }
+      @keyframes vista-breathe { from { transform:scale(1.005) } to { transform:scale(1.055) translateX(-.6%) } }
       #view canvas { transition: filter 0.45s ease; }
       body.blurred #view canvas { filter: blur(1.1vh) brightness(0.72) saturate(0.9); }
       /* (fighting another player, the page goes on when the mouse is let go: they are told how to take it up again) */
@@ -161,10 +168,15 @@
       .said[hidden] { display: none; }
       #doom-dark { position: fixed; inset: 0; z-index: 3; background: #000; pointer-events: none; }
       #doom-dark[hidden] { display: none; }
-      #book-tip { position: fixed; right: 3.4vh; top: 8.1vh; display: flex; align-items: center; gap: 0.7em; pointer-events: none; color: #f6ead0; font: 1.75vh/1 'Palatino Linotype', 'Book Antiqua', Palatino, Georgia, serif; letter-spacing: 0.16em; text-transform: uppercase; text-shadow: 0 0.1vh 0.5vh rgba(6, 4, 16, 0.75); opacity: 0.8; }
+      #map-tip:not([hidden]) ~ #book-tip { top: 12.6vh; }
+      #map-tip:not([hidden]) ~ #fps { top: 17.1vh; }
+      #map-tip, #book-tip { position: fixed; right: 3.4vh; top: 8.1vh; display: flex; align-items: center; gap: 0.7em; pointer-events: none; color: #f6ead0; font: 1.75vh/1 'Palatino Linotype', 'Book Antiqua', Palatino, Georgia, serif; letter-spacing: 0.16em; text-transform: uppercase; text-shadow: 0 0.1vh 0.5vh rgba(6, 4, 16, 0.75); opacity: 0.8; }
       /* (where there is no reset to speak of, a boss fight, the book's tip stands in its place) */
+      #map-tip { top: 3.6vh; }
+      #map-tip:not([hidden]) ~ #reset-tip { top: 8.1vh; }
       #reset-tip[hidden] ~ #book-tip { top: 3.6vh; }
-      #book-tip .pb { font-size: 1.05em; }
+      #map-tip .pb, #book-tip .pb { font-size: 1.05em; }
+      #map-tip[hidden], body.titled #map-tip, body.menued #map-tip, body.shot #map-tip, body.booked #map-tip,
       #book-tip[hidden], body.titled #book-tip, body.menued #book-tip, body.shot #book-tip { display: none; }
       body.booked #book-tip, body.booked #fps { visibility: hidden; }
       #grade-note { position: fixed; left: 3.6vh; top: calc(2.8vh + clamp(46px, 7.4vh, 96px) + 8.6vh); pointer-events: none; color: #f6ead0; font: 1.4vh/1 'Palatino Linotype', 'Book Antiqua', Palatino, Georgia, serif; letter-spacing: 0.16em; text-transform: uppercase; text-shadow: 0 0.1vh 0.5vh rgba(6, 4, 16, 0.75); opacity: 0; transition: opacity 0.9s; }
@@ -380,10 +392,11 @@
         for (let i = 0; i < 22; i++) { const m = document.createElement('i'); m.style.cssText = `left:${(38 + 50 * rnd()).toFixed(1)}%;top:${(34 + 46 * rnd()).toFixed(1)}%;--d:${(8 + 9 * rnd()).toFixed(1)}s;--w:${(-17 * rnd()).toFixed(1)}s;--x:${(-3 + 6 * rnd()).toFixed(1)}vh;--o:${(0.45 + 0.5 * rnd()).toFixed(2)}`; motes.appendChild(m); }
       })();
     </script>
-    <div id="pause" class="sheet" hidden><div><h1>Paused</h1><p id="resume">Click to carry on</p><p><em>M: sound on or off &middot; H: the controls</em></p></div></div>
+    <div id="pause" class="sheet" hidden><div><h1>Paused</h1><p id="resume">Click to carry on</p><p><em>H · Show controls</em></p></div></div>
     <div id="aim"></div>
     <div id="spells"></div>
     <div id="book" hidden></div>
+    <div id="map-tip" hidden><span class="k"></span><span class="w">Map</span></div>
     <div id="reset-tip" hidden><span class="k"></span><span class="w">Reset</span></div>
     <div id="book-tip" hidden><span class="k"></span><span class="w">Spellbook</span></div>
     <div id="grade-note" hidden></div>

@@ -87,6 +87,8 @@ export class Structure {
   /** Settling: steps taken, and a readback waited on. */
   private settled = 0;
   private waiting: Promise<void> | null = null;
+  /** An asynchronous load read or arm failed. The caller can abandon this world. */
+  settleError: Error | null = null;
   /** Armed: the welds can break. */
   armed = false;
   private readonly tuning: Tuning;
@@ -117,7 +119,7 @@ export class Structure {
     world.gravity = [0, 0, 0];
     const bodies = b.pieces.map((p) => {
       const m = MATS[p.mat];
-      return world.addBox({
+      const body = world.addBox({
         size: p.size,
         position: p.pos,
         rotation: p.rot,
@@ -128,17 +130,35 @@ export class Structure {
         // pass through everything else
         group: p.mat === 'ground' ? 1 | GROUND_GROUP : 1,
       });
+      if (!body) throw new Error(`Physics capacity exhausted at piece ${p.id} of ${b.pieces.length} (maxBodies ${world.maxBodies})`);
+      return body;
     });
-    const joints = b.welds.map((w) => world.addJoint(bodies[w.a]!, bodies[w.b]!, weldFrame(b.pieces, w)));
+    const joints = b.welds.map((w) => world.addJoint(bodies[w.a], bodies[w.b], weldFrame(b.pieces, w)));
     const s = new Structure(world, b, bodies, joints, tuning);
+    const filtered = b.overlaps ? new Set<number>() : null;
+    function ignorePair(first: number, second: number) {
+      if (filtered) {
+        const key = Math.min(first, second) * bodies.length + Math.max(first, second);
+        if (filtered.has(key)) return;
+        filtered.add(key);
+      }
+      s.springs.push(world.addSpring(bodies[first], bodies[second], { stiffness: 1e-6, rest: 0 }));
+    }
     // Pieces built overlapping where they're joined (a rafter's foot in the ridge, braces crossing)
     // would burst apart the moment their weld went: a spring of no strength keeps them from ever
     // colliding with each other (a joint's pair never collides while it holds, and springs hold)
     for (const w of b.welds) {
       const A = b.pieces[w.a];
       const B = b.pieces[w.b];
-      if (A.fixed || B.fixed || (!A.manual && !B.manual)) continue;
-      if (overlapDepth(A, B) > 0.006) s.springs.push(world.addSpring(bodies[w.a]!, bodies[w.b]!, { stiffness: 1e-6, rest: 0 }));
+      // Bellwater's footings extend into fixed ground. Ordinary builds sit on top of it.
+      if ((!filtered && (A.fixed || B.fixed)) || (!A.manual && !B.manual)) continue;
+      if (overlapDepth(A, B) > 0.006) ignorePair(w.a, w.b);
+    }
+    // A decorative overlap is not a weld. Reuse the solver's pair filter
+    // so removing either body also clears the exclusion before slot reuse.
+    for (const { a, b: other } of b.overlaps ?? []) {
+      if (!bodies[a] || !bodies[other] || a === other) throw new Error(`Invalid physics overlap ${a}, ${other}`);
+      if (!b.pieces[a].fixed || !b.pieces[other].fixed) ignorePair(a, other);
     }
     return s;
   }
@@ -150,24 +170,32 @@ export class Structure {
 
   /**
    * Settle: run up to `steps` steps now (gravity easing on), reading the welds' loads as it goes;
-   * once settled, arm the welds. Call once a frame until it returns true (armed).
+   * once settled, arm the welds. Stop when it returns true or settleError is set.
    */
   settle(steps: number): boolean {
     if (this.armed) return true;
-    if (this.waiting) return false;
+    if (this.waiting || this.settleError) return false;
     for (let k = 0; k < steps && this.settled < SETTLE; k++) {
       this.settled++;
       this.world.gravity = [0, 0, -GRAVITY * Math.min(1, this.settled / RAMP)];
       this.world.step();
       if (READS.includes(this.settled)) {
-        this.waiting = this.world.readJoints().then(() => {
+        this.waiting = this.world.readJoints().then(async () => {
           this.joints.forEach((j, i) => {
             if (!j) return;
             const f = j.force;
+            if (!Number.isFinite(f.linear) || !Number.isFinite(f.angular)) throw new Error(`Invalid standing load on weld ${i}`);
             this.loadLin[i] = Math.max(this.loadLin[i], f.linear);
             this.loadAng[i] = Math.max(this.loadAng[i], f.angular);
           });
-          this.waiting = this.settled >= SETTLE ? this.arm().then(() => void (this.armed = true)) : null;
+          if (this.settled >= SETTLE) {
+            await this.arm();
+            this.armed = true;
+          }
+          this.waiting = null;
+        }).catch((error) => {
+          this.settleError = error instanceof Error ? error : new Error(String(error));
+          this.waiting = null;
         });
         return false;
       }
@@ -204,6 +232,7 @@ export class Structure {
       const y = plastic ? Math.min(s * 0.9, Math.max((rule.yieldFloor ?? 0) * floorScale * bendFloor, rule.yieldMargin! * this.loadAng[i])) : BIG;
       this.yieldAt[i] = plastic ? y : Infinity;
       const o = j.slot * JOINT_FLOATS;
+      if (o < 0 || o + JOINT_FLOATS > data.length) throw new Error(`Missing physics record for weld ${i}`);
       data[o + J_LAM_LIN + 3] = pull ? -s : s;
       data[o + J_YIELD] = y;
       data[o + J_BREAK_BEND] = plastic ? rule.bend! : BIG;
@@ -301,17 +330,25 @@ export class Structure {
   recall(list: Iterable<number>): number {
     if (!this.kept) return 0;
     const buffer = (this.world.solver as unknown as { jointBuffer: GPUBuffer }).jointBuffer;
-    let n = 0;
+    const slots: number[] = [];
     for (const i of list) {
       const j = this.joints[i];
       // (a joint made this frame has no place in the buffer yet: it has carried nothing, and there is nothing to give back)
       if (!j || j.slot < 0) continue;
       const o = j.slot * JOINT_FLOATS;
       if (o + JOINT_FLOATS > this.kept.length) continue;
-      this.world.device.queue.writeBuffer(buffer, o * 4, this.kept, o, JOINT_FLOATS);
-      n++;
+      slots.push(j.slot);
     }
-    return n;
+    // Restore only requested slots. A gap can hold a live weld with newer impulses.
+    slots.sort((a,b) => a-b);
+    for (let k = 0; k < slots.length;) {
+      let end = k + 1;
+      while (end < slots.length && slots[end] === slots[end-1] + 1) end++;
+      const o = slots[k] * JOINT_FLOATS;
+      this.world.device.queue.writeBuffer(buffer, o * 4, this.kept, o, (end-k) * JOINT_FLOATS);
+      k = end;
+    }
+    return slots.length;
   }
   private kept: Float32Array | null = null;
   private first: Float32Array | null = null;
@@ -333,15 +370,18 @@ export class Structure {
     if (!this.first || !this.kept) return false;
     let top = 0;
     for (const j of this.joints) { if (!j) continue; if (j.slot < 0) return false; top = Math.max(top, (j.slot + 1) * JOINT_FLOATS); }
-    this.rearm();
+    // Restore the break/yield fields on each JS handle. The complete
+    // original joint records below already contain their GPU counterparts.
+    this.armPending(Infinity, false);
     if (this.kept.length < top) { const grown = new Float32Array(top); grown.set(this.kept); this.kept = grown; }
-    const buffer = (this.world.solver as unknown as { jointBuffer: GPUBuffer }).jointBuffer;
     this.joints.forEach((j, i) => {
       if (!j) return;
       const o = j.slot * JOINT_FLOATS;
       this.kept!.set(this.first!.subarray(i * JOINT_FLOATS, (i + 1) * JOINT_FLOATS), o);
-      this.world.device.queue.writeBuffer(buffer, o * 4, this.first!, i * JOINT_FLOATS, JOINT_FLOATS);
     });
+    // Upload adjacent slots together, skipping holes. An intervening slot
+    // may belong to a spring, and a remade joint can have a new slot.
+    this.recall(this.joints.keys());
     return true;
   }
 
@@ -386,9 +426,13 @@ export class Structure {
 
   /** Up to `most` of them at a time (each is a few small writes to the card); gives back how many are still to do. */
   rearm(most = Infinity): number {
+    return this.armPending(most, true);
+  }
+
+  private armPending(most: number, upload: boolean): number {
     const buffer = (this.world.solver as unknown as { jointBuffer: GPUBuffer }).jointBuffer;
     const one = new Float32Array(1);
-    const put = (at: number, v: number) => { one[0] = v; this.world.device.queue.writeBuffer(buffer, at * 4, one); };
+    const put = (at: number, v: number) => { if (!upload) return; one[0] = v; this.world.device.queue.writeBuffer(buffer, at * 4, one); };
     let n = 0;
     for (const i of this.mending.splice(0, most)) {
       const j = this.joints[i];

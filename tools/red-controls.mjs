@@ -36,8 +36,8 @@ try {
   await p.waitForTimeout(1200);
   await p.mouse.click(960, 540);
   await wait(() => document.getElementById('title').hidden);
-  await wait(() => lab.spells.cast.key === 'red');
-  console.log('fresh sandbox defaults to Red');
+  await wait(() => lab.spells.cast.key === 'purple');
+  console.log('fresh sandbox defaults to Purple');
   await p.keyboard.press('7');
   await wait(() => lab.spells.cast.key === 'cleave');
   await p.waitForTimeout(500);
@@ -65,13 +65,13 @@ try {
   await p.keyboard.press('Tab');
   await wait(() => !lab.book.shown);
   assert.equal(await p.evaluate(() => JSON.parse(localStorage.getItem('small-magic.bar'))[6]), 'red');
-  assert.equal(await p.evaluate(() => JSON.parse(localStorage.getItem('small-magic.bar'))[0]), 'cleave');
+  assert.equal(await p.evaluate(() => JSON.parse(localStorage.getItem('small-magic.bar'))[0]), 'purple');
   await p.reload();
   await wait(() => window.lab?.ready);
   await p.waitForTimeout(1200);
   await p.mouse.click(960, 540);
   await wait(() => document.getElementById('title').hidden);
-  await wait(() => lab.spells.cast.key === 'cleave');
+  await wait(() => lab.spells.cast.key === 'purple');
   await p.keyboard.press('7');
   await wait(() => lab.spells.cast.key === 'red');
   await p.mouse.down();

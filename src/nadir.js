@@ -16,6 +16,7 @@
 //
 // Its landing is made as Zenith's is (the frames of its instant, a first thin front of pressed air, then a wall of
 // dust and the grass laid flat), in its own colours.
+import { surfaceAt, waterLevel, mapDistance, clampAim, nearbyTrees, walkFloor } from './spell-world.js';
 import * as THREE from 'three';
 import { AIR, SUN } from './air.js';
 import { SIGIL } from './sigil.js';
@@ -324,7 +325,7 @@ export function createNadir({ air, world, fx, ruin, scene, fire = null, heard = 
   /** How strong it is now. */
   const might = () => (phase === 'form' ? M0 + (M1 - M0) * Math.min(1, t / FORM) : W);
   const many = (m) => Math.floor(m) + (Math.random() < m % 1 ? 1 : 0);
-  const floor = (x, z) => Math.max(world.ground(x, z), world.water);
+  const floor = (x, z) => surfaceAt(world, x, z);
 
   /** A ring of pressed air: where, facing which way, from how wide to how wide, for how long. */
   function ring(p, axis, r0, r1, life, power = 1, thin = 0.06) {
@@ -408,8 +409,7 @@ export function createNadir({ air, world, fx, ruin, scene, fire = null, heard = 
     const hit = world.aim(head, look, 380);
     if (hit.none) tA.copy(head).addScaledVector(flat, 70); else tA.copy(hit.point);
     // (never off the meadow: they could not stand where they landed)
-    const dx = tA.x - world.home[0], dz = tA.z - world.home[1], e = Math.hypot(dx, dz), most = world.edge - 4;
-    if (e > most) { tA.x = world.home[0] + (dx / e) * most; tA.z = world.home[1] + (dz / e) * most; }
+    clampAim(world, tA, 4);
     tA.y = floor(tA.x, tA.z);
     if (aim.y < -900) aim.copy(tA); else aim.lerp(tA, 0.35);
   }
@@ -433,7 +433,7 @@ export function createNadir({ air, world, fx, ruin, scene, fire = null, heard = 
     say('nadirRise', { x: under.x, y: base, z: under.z, big: grand ? 1 : 0.6 });
     // (the ground they left: a hollow, cracks running out from it, earth thrown up, dust and torn grass thrown out in a ring)
     { const ux = under.x, uz = under.z, uy = base;
-      if (world.digs && world.ground(ux, uz) > world.water + 0.05) {
+      if (world.digs && world.ground(ux, uz) > waterLevel(world, ux, uz) + 0.05) {
         // (the hollow: worked out as it was gathered, if it was gathered to the full where they stand, and then only written down)
         const r = 2.6 + 0.3 * W, deep = 0.5 + 0.08 * W, mine = lift && lift.r === r && lift.depth === deep && Math.hypot(lift.x - ux, lift.z - uz) < 0.3;
         world.dig(mine ? lift.x : ux, mine ? lift.z : uz, r, deep, { rays: 1, later: true, plan: mine ? lift : null });
@@ -498,7 +498,7 @@ export function createNadir({ air, world, fx, ruin, scene, fire = null, heard = 
     let best = null;
     for (const [ang, far, up] of [[1.2, 80, 5], [-1.2, 80, 5], [0.65, 84, 6], [-0.65, 84, 6], [1.2, 84, 15], [-1.2, 84, 15], [0, 88, 14], [2.2, 84, 12], [-2.2, 84, 12]]) {
       const c = Math.cos(ang), s = Math.sin(ang), dx = bx * c - bz * s, dz = bx * s + bz * c, ex = ax + dx * far, ez = az + dz * far;
-      if (Math.hypot(ex - world.home[0], ez - world.home[1]) > world.edge + 24) continue;
+      if (world.bounds ? mapDistance(world, ex, ez) < 0 : Math.hypot(ex - world.home[0], ez - world.home[1]) > world.edge + 24) continue;
       const ey = floor(ex, ez) + up;
       if (!best) best = [ex, ey, ez, far];
       tA.set(ex, ey, ez); tB.set(ax, ay + 7, az).sub(tA); const d = tB.length(); tB.divideScalar(d);
@@ -516,15 +516,15 @@ export function createNadir({ air, world, fx, ruin, scene, fire = null, heard = 
     // (on the very place they meant to land, if they came down there: the hollow worked out as they fell is of that place and no other)
     const meant = Boolean(planned && hollow && Math.hypot(planned.x - P.x, planned.z - P.z) < 1.5);
     if (meant) G.set(planned.x, 0, planned.z); else G.set(P.x, 0, P.z);
-    const g = world.ground(G.x, G.z), wet = g < world.water && (world.boiled?.(G.x, G.z) ?? 0) < 0.5, y = wet ? world.water : g;
+    const g = world.ground(G.x, G.z), level = waterLevel(world, G.x, G.z), wet = g < level && (world.boiled?.(G.x, G.z) ?? 0) < 0.5, y = wet ? level : g;
     G.y = y;
     for (const q of gates) if (!q.passed && q.mesh.visible) { q.passed = true; q.burst = 0; }
     // (on water: all of it within what they burn goes up as steam, as under Zenith)
     pools.length = 0;
     if (wet) {
       const far = 2.5 + W * 2.9;
-      for (let i = 0; i < 130; i++) { const a = Math.random() * 6.283, d = far * Math.sqrt(Math.random()), x = G.x + Math.cos(a) * d, z = G.z + Math.sin(a) * d, bed = world.ground(x, z); if (bed < world.water - 0.04 && (world.boiled?.(x, z) ?? 0) < 0.5) pools.push([x, z, bed]); }
-      if (!pools.length) pools.push([G.x, G.z, g]);
+      for (let i = 0; i < 130; i++) { const a = Math.random() * 6.283, d = far * Math.sqrt(Math.random()), x = G.x + Math.cos(a) * d, z = G.z + Math.sin(a) * d, bed = world.ground(x, z), top = waterLevel(world, x, z); if (bed < top - 0.04 && (world.boiled?.(x, z) ?? 0) < 0.5) pools.push([x, z, bed, top]); }
+      if (!pools.length) pools.push([G.x, G.z, g, level]);
       world.boil?.(G.x, G.z, far * 1.06);
     } else if (world.digs && W > 0.8) world.boil?.(G.x, G.z, W * 2.2 + 3.5); // (no water comes into the hollow they stand in)
     say('nadirImpact', { x: G.x, y, z: G.z, R: W });
@@ -535,7 +535,7 @@ export function createNadir({ air, world, fx, ruin, scene, fire = null, heard = 
     }
     hollow = null; planned = null;
     // (and they are standing in it)
-    carried = false; who.aloft = null; who.ghost = false; who.feet.set(G.x, world.ground(G.x, G.z), G.z); who.vel.set(0, 0, 0); who.grounded = true; who.landed = 6;
+    carried = false; who.aloft = null; who.ghost = false; who.feet.set(G.x, walkFloor(world, G.x, G.z, G.y), G.z); who.vel.set(0, 0, 0); who.grounded = true; who.landed = 6;
     U.uPush.value[3].w = 0;
     // (the eye, if it was never taken out: the fall was too short for its stillness)
     if (!cut && grand && W > 3) frame(G);
@@ -561,7 +561,7 @@ export function createNadir({ air, world, fx, ruin, scene, fire = null, heard = 
       if (!wet) { fire?.scorch(G.x, G.z, 2.5 + W * 2.9); world.mark(G.x, G.z, 4 + W * 3.6, 0, 1); world.mark(G.x, G.z, 4 + W * 3.6, 3, -1); }
     }, () => {
       if (fire) for (let n = 0; n < (8 + W * 2.4) * (0.4 + 0.6 * given); n++) { const a = Math.random() * 6.283, d = (2.5 + W * 2.9) * (1 + 0.7 * Math.random()); fire.ignite(G.x + Math.cos(a) * d, G.z + Math.sin(a) * d, 2 + 2 * Math.random(), 1); }
-      if (fire) for (let i = 1; i < world.trees.length; i++) { const tr = world.trees[i]; if (tr && tr.burnt < 0.9 && Math.hypot(tr.x - G.x, tr.z - G.z) < 8 + W * 5.5) fire.kindle(tr); }
+      if (fire) for (const tr of nearbyTrees(world, G.x, G.z, 8 + W * 5.5)) { if (tr && tr.burnt < 0.9 && Math.hypot(tr.x - G.x, tr.z - G.z) < 8 + W * 5.5) fire.kindle(tr); }
     }, () => crack(0), () => crack(1));
     // (lightning, for some seconds after: first all round, seen from where the eye is; then on the rim of the hollow, about whoever stands in it)
     storm.length = 0;
@@ -698,8 +698,8 @@ export function createNadir({ air, world, fx, ruin, scene, fire = null, heard = 
       rig.eye.lerp(wantE, 1 - Math.exp(-realDt * rate)); rig.to.lerp(wantT, 1 - Math.exp(-realDt * rate * 1.6));
       rig.eye.y = Math.max(rig.eye.y, floor(rig.eye.x, rig.eye.z) + 0.4);
       // (and it does not go through a tree's leaves: out of any clump of them it would be in, the short way)
-      if (world.trees) for (let i = 1; i < world.trees.length; i++) {
-        const tr = world.trees[i]; if (!tr || tr.gone || !tr.clumps || Math.abs(tr.x - rig.eye.x) > 16 || Math.abs(tr.z - rig.eye.z) > 16) continue;
+      if (world.trees) for (const tr of nearbyTrees(world, rig.eye.x, rig.eye.z, 24)) {
+        if (!tr || tr.gone || !tr.clumps || Math.abs(tr.x - rig.eye.x) > 16 || Math.abs(tr.z - rig.eye.z) > 16) continue;
         for (const c of tr.clumps) { const dx = rig.eye.x - c[0], dy = rig.eye.y - c[1], dz = rig.eye.z - c[2], d = Math.hypot(dx, dy, dz), far = c[3] + 0.8; if (d < far) { const f = far / (d || 1); rig.eye.set(c[0] + dx * f, c[1] + dy * f, c[2] + dz * f); } }
       }
       E.copy(rig.eye); T.copy(rig.to); shotFov = phase === 'form' ? -2 : 0;
@@ -829,7 +829,7 @@ export function createNadir({ air, world, fx, ruin, scene, fire = null, heard = 
     clear() {
       if (phase !== 'idle' || sounding) { sounding = false; say('nadirClear', {}); }
       // (only if it is what holds them up: another spell may be)
-      if (who && carried) { carried = false; who.ghost = false; if (who.aloft != null) { who.aloft = null; who.feet.y = world.ground(who.feet.x, who.feet.z); who.vel.y = 0; who.grounded = true; } }
+      if (who && carried) { carried = false; who.ghost = false; if (who.aloft != null) { who.aloft = null; who.feet.y = walkFloor(world, who.feet.x, who.feet.z, who.feet.y); who.vel.y = 0; who.grounded = true; } }
       phase = 'idle'; t = 0; W = 0; big = 0; shake = 0; white = 0; fov = 0; kick = 0; dark = 0; pace = 1; shockP = 0; speed = 0; stall = -1; lean = 0; bump = 0; view.k = 0; burst = -1;
       light.power = 0; light.c[0] = 1.3; light.c[1] = 2.0; light.c[2] = 2.9; sear.on = false; sear.power = 0; nova.on = false; dust.on = false; later.length = 0; soon.length = 0; lift = null; pools.length = 0; storm.length = 0; hollow = null; planned = null;
       collar.visible = halo.visible = tail.visible = shell.visible = dome.visible = aura.visible = beam.visible = core.visible = trail.visible = spot.visible = false; cloud.hide(); banks.length = 0; U.uShock.value.w = 0; U.uPush.value[3].w = 0;
@@ -880,11 +880,11 @@ export function createNadir({ air, world, fx, ruin, scene, fire = null, heard = 
           ring(tA.set(x, y + 0.35, z), UP, 1, 9 + 16 * k, 0.45, 0.5 + 0.7 * k, 0.05);
           for (let i = 0, n = 12 + Math.round(26 * k); i < n; i++) { const a = (i / n) * 6.283 + rnd(0.2), d = 10 + 18 * k, px = x + Math.cos(a) * d, pz = z + Math.sin(a) * d, py = floor(px, pz) + 0.25, life = 0.34 + 0.1 * Math.random(); spawn({ kind: 5, x: px, y: py, z: pz, vx: (heart.x - px) / life, vy: (heart.y - py) / life, vz: (heart.z - pz) / life, life, size: [0.035, 0.035], colour: PALE, alpha: 0.75, rot: 60 + 60 * Math.random() }); }
           for (let i = 0, n = 1 + Math.round((cuts > 1 ? 2 : 3) * k); i < n; i++) { const a = cuts > 1 ? Math.atan2(z - eyeAt.z, x - eyeAt.x) + rnd(1.9) : Math.random() * 6.283, d = cuts > 1 ? 2.5 + 4.5 * Math.random() : 4 + 12 * Math.random(), px = x + Math.cos(a) * d, pz = z + Math.sin(a) * d; strike(px, floor(px, pz) + 0.1, pz, heart.x, heart.y, heart.z, cuts > 1 ? 0.2 : 0.1 + 0.1 * k, 0.12 + 0.08 * Math.random(), cuts > 1 ? 0.16 : 0.2, cuts > 1 ? 0.045 : 0.02); }
-          if (k > 0.3 && world.digs && world.ground(x, z) > world.water + 0.05) {
+          if (k > 0.3 && world.digs && world.ground(x, z) > waterLevel(world, x, z) + 0.05) {
             // (seen from outside and near, no slabs of turf: they pass the eye as dark boxes. Clods, beyond them from the eye and going straight up, not out at it.)
             // (and from the eye that goes round them close, none at all: what is thrown up comes down where it will be)
             if (cuts === 3) { /* none */ }
-            else if (cuts > 1) { const ex = x - eyeAt.x, ez = z - eyeAt.z, el = Math.hypot(ex, ez) || 1, hx = x + ex / el * 6, hz = z + ez / el * 6; if (world.ground(hx, hz) > world.water + 0.05) heave(hx, hz, 3.5, { sods: 0, clods: 1 + Math.round(2 * k), power: 0.14 + 0.08 * k, up: 5 }); }
+            else if (cuts > 1) { const ex = x - eyeAt.x, ez = z - eyeAt.z, el = Math.hypot(ex, ez) || 1, hx = x + ex / el * 6, hz = z + ez / el * 6; if (world.ground(hx, hz) > waterLevel(world, hx, hz) + 0.05) heave(hx, hz, 3.5, { sods: 0, clods: 1 + Math.round(2 * k), power: 0.14 + 0.08 * k, up: 5 }); }
             else heave(x, z, 4 + 5 * k, { sods: 1 + Math.round(2 * k), clods: 3 + Math.round(5 * k), power: 0.3 + 0.2 * k, up: 1.8 });
           }
         }
@@ -917,7 +917,7 @@ export function createNadir({ air, world, fx, ruin, scene, fire = null, heard = 
         m = dt * (24 + 240 * k * k);
         for (let q = many(m); q > 0; q--) { const a = Math.random() * 6.283, d = 0.8 + 2.6 * Math.random(); spawn({ kind: 5, x: x + Math.cos(a) * d, y: y + 2.6 * Math.random(), z: z + Math.sin(a) * d, vx: 0, vy: 18 + 14 * Math.random(), vz: 0, life: 0.2 + 0.15 * Math.random(), size: [0.024, 0.024], colour: Math.random() < 0.25 ? WHITE : PALE, alpha: 0.7, rot: 24 + 34 * Math.random() }); }
         // (and the ground gives under them: cracks out from their feet, three times before they go)
-        if (cracks < 3 && t > [0.9, 1.7, 2.4][cracks] && world.gash && world.digs && world.ground(x, z) > world.water + 0.05) {
+        if (cracks < 3 && t > [0.9, 1.7, 2.4][cracks] && world.gash && world.digs && world.ground(x, z) > waterLevel(world, x, z) + 0.05) {
           cracks++; say('nadirGround', {});
           // (one a frame, and only seen: told of them, the physics wakes, and that is a frame that is felt, here where all is quiet)
           for (let i = 0, n = 3 + cracks; i < n; i++) { const a0 = Math.random() * 6.283, pts = []; let cx = x + Math.cos(a0) * 0.9, cz = z + Math.sin(a0) * 0.9, b = a0; for (let q = 0, mm = 3 + cracks; q < mm; q++) { pts.push([cx, cz]); b += rnd(0.55); const d = 0.9 + 1.3 * Math.random(); cx += Math.cos(b) * d; cz += Math.sin(b) * d; } soon.push(() => { world.gash(pts, 0.16 + 0.14 * Math.random(), 0.14 + 0.16 * Math.random(), { relay: false }); }); }
@@ -1045,7 +1045,7 @@ export function createNadir({ air, world, fx, ruin, scene, fire = null, heard = 
         }
         P.addScaledVector(fall, speed * dt); fallen += speed * dt;
         // (kept on the meadow)
-        { const dx = P.x - world.home[0], dz = P.z - world.home[1], e = Math.hypot(dx, dz), most = world.edge - 1; if (e > most) { P.x = world.home[0] + (dx / e) * most; P.z = world.home[1] + (dz / e) * most; } }
+        clampAim(world, P, 1);
         const g = floor(P.x, P.z), alt = P.y - g;
         who.feet.x = P.x; who.feet.z = P.z; who.aloft = Math.max(g, P.y); who.vel.set(0, 0, 0);
         if (hollow && !hollow.done) hollow.work(6);
@@ -1130,7 +1130,7 @@ export function createNadir({ air, world, fx, ruin, scene, fire = null, heard = 
           strike(x + (tx - x) * 0.35 + rnd(8), y + 91, z + (tz - z) * 0.35 + rnd(8), x + rnd(26), y + 18 + 30 * Math.random(), z + rnd(26), s.wide * 0.45, 0.16, 0.2);
           spawn({ kind: 6, x, y: y + 1.5, z, life: 0.3, size: [5, 20], colour: WHITE, alpha: 1.0 });
           for (let q = 0; q < 22; q++) { const b = Math.random() * 6.283, sp = 6 + 18 * Math.random(); spawn({ kind: 1, x, y: y + 0.4, z, vx: Math.cos(b) * sp, vy: 5 + 16 * Math.random(), vz: Math.sin(b) * sp, life: 0.6 + 0.8 * Math.random(), size: [0.1, 0.03], colour: PALE, grav: -12, drag: 0.5 }); }
-          if (y > world.water + 0.05) fire?.ignite(x, z, 2.2, 1);
+          if (y > waterLevel(world, x, z) + 0.05) fire?.ignite(x, z, 2.2, 1);
           bump = Math.max(bump, 0.55); white = Math.max(white, 0.1); say('nadirStrike', { x, y, z });
         }
         // the fireball over them, and the light of it dying
@@ -1140,7 +1140,7 @@ export function createNadir({ air, world, fx, ruin, scene, fire = null, heard = 
         // steam, where they landed on water
         if (pools.length && tau > 0 && tau < 6.5) {
           const much = Math.min(1, 0.35 + pools.length / 45), m = dt * (230 * Math.exp(-tau * 0.6) + 40) * much * (1 - sstep(4.5, 6.5, tau));
-          for (let q = many(m); q > 0; q--) { const [x, z] = pools[Math.floor(Math.random() * pools.length)]; spawn({ kind: 2, x: x + rnd(1.5), y: world.water + 0.2 + Math.random(), z: z + rnd(1.5), vx: rnd(3.5), vy: 10 + 18 * Math.random(), vz: rnd(3.5), life: 5 + 4 * Math.random(), size: [2.5, 7 + 9 * Math.random()], colour: Math.random() < 0.72 ? [1.12, 1.13, 1.17] : [0.84, 0.87, 0.93], alpha: 0.82, drag: 0.45 }); }
+          for (let q = many(m); q > 0; q--) { const [x, z, , level] = pools[Math.floor(Math.random() * pools.length)]; spawn({ kind: 2, x: x + rnd(1.5), y: level + 0.2 + Math.random(), z: z + rnd(1.5), vx: rnd(3.5), vy: 10 + 18 * Math.random(), vz: rnd(3.5), life: 5 + 4 * Math.random(), size: [2.5, 7 + 9 * Math.random()], colour: Math.random() < 0.72 ? [1.12, 1.13, 1.17] : [0.84, 0.87, 0.93], alpha: 0.82, drag: 0.45 }); }
         }
         // ---- Its shock: first a thin ball of pressed air, far faster than anything else of it ----
         const Rs = tau > 0 ? 5 + CRACK * tau : 0, sOn = tau > 0 ? Math.min(1, tau / 0.03) * (1 - sstep(140, 330, Rs)) : 0;
@@ -1157,7 +1157,7 @@ export function createNadir({ air, world, fx, ruin, scene, fire = null, heard = 
           const nn = Math.round((5 + 8 * strong) * (1 - Rw / 190));
           for (let i = 0; i < nn; i++) {
             const a = Math.random() * 6.283, x = G.x + Math.cos(a) * Rw, z = G.z + Math.sin(a) * Rw;
-            if (Math.abs(x) > 125 || Math.abs(z) > 125) continue;
+            if (mapDistance(world, x, z) < 3) continue;
             const y = floor(x, z), sp = GALE * (0.5 + 0.3 * Math.random());
             if (Math.random() < 0.6) spawn({ kind: 2, x, y: y + 0.6 + 2.5 * Math.random(), z, vx: Math.cos(a) * sp, vy: 1 + 5 * Math.random(), vz: Math.sin(a) * sp, life: 1.3 + 1.3 * Math.random(), size: [2, 7 + 6 * Math.random()], colour: [0.62, 0.52, 0.38], alpha: 0.42, drag: 1.3 });
             else spawn({ kind: 4, x, y: y + 0.3, z, vx: Math.cos(a) * sp * 0.7 + rnd(3), vy: 4 + 9 * Math.random(), vz: Math.sin(a) * sp * 0.7 + rnd(3), life: 1.5 + 1.5 * Math.random(), size: [0.1 + 0.12 * Math.random(), 0.1], colour: Math.random() < 0.5 ? [0.3, 0.55, 0.14] : [0.34, 0.24, 0.13], grav: -5, drag: 0.5, rot: Math.random() * 6.283, spin: rnd(12) });

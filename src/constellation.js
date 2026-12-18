@@ -15,6 +15,7 @@
 //
 // Another may cast it (versus.js): `frame` says whose eye and look, `mark` where it goes, `brushTo` moves the brush.
 // What stands in a shot's way is asked (`block`), and what a shot or the beam passes is told (`passed`).
+import { waterLevel } from './spell-world.js';
 import * as THREE from 'three';
 import { createHitSparks } from './hit-spark.js';
 
@@ -330,7 +331,7 @@ export function createConstellation({ scene, camera, world, ruin, fx, heard, tin
       // (a ward in its way is not there afterwards)
       hooks.pierce?.(p, WIDE);
       if (ruin?.touches(p, 2.2)) { ruin.erase?.(p, 1.3); ruin.blast(p, 3.6, 2.6); }
-      if (g > p.y + 0.6 && g > world.water) { far = s; break; }
+      if (g > p.y + 0.6 && g > waterLevel(world, p.x, p.z)) { far = s; break; }
     }
     // (from its circles, before the staff)
     const end = V().copy(gEye).addScaledVector(gDir, far), from = V().copy(gEye).addScaledVector(gDir, 1.6).addScaledVector(gU, -0.15);
@@ -341,7 +342,7 @@ export function createConstellation({ scene, camera, world, ruin, fx, heard, tin
     // where the land stopped it: a crater, and what was there thrown
     if (far < GREAT_REACH) {
       ruin?.blast(end, 6, 2.8);
-      if (world.digs && world.ground(end.x, end.z) > world.water) { world.dig(end.x, end.z, 4.2, 2.2); ruin?.heave?.(end.x, end.z, 4.2, { sods: 12, clods: 26, power: 1 }); }
+      if (world.digs && world.ground(end.x, end.z) > waterLevel(world, end.x, end.z)) { world.dig(end.x, end.z, 4.2, 2.2); ruin?.heave?.(end.x, end.z, 4.2, { sods: 12, clods: 26, power: 1 }); }
       for (let k = 0; k < 70; k++) { const a = Math.random() * 6.283, sp = 6 + 14 * Math.random(); fx.spawn({ kind: 2, x: end.x, y: world.ground(end.x, end.z) + 0.5, z: end.z, vx: Math.cos(a) * sp, vy: 1 + 4 * Math.random(), vz: Math.sin(a) * sp, life: 1.4 + Math.random(), size: [1, 4], colour: [0.6, 0.55, 0.5], alpha: 0.4, drag: 1.3 }); }
     }
     for (let k = 0; k < 120; k++) { const t = Math.random() * far, a = Math.random() * 6.283, p = tmp.copy(gEye).addScaledVector(gDir, t); tmp2.copy(gR).multiplyScalar(Math.cos(a)).addScaledVector(gU, Math.sin(a)); fx.spawn({ kind: 1, x: p.x + tmp2.x * WIDE * 0.6, y: p.y + tmp2.y * WIDE * 0.6, z: p.z + tmp2.z * WIDE * 0.6, vx: tmp2.x * 6, vy: tmp2.y * 6, vz: tmp2.z * 6, life: 0.4 + 0.4 * Math.random(), size: [0.1, 0.03], colour: Math.random() < 0.5 ? [1, 0.95, 1] : [0.8, 0.6, 1], drag: 1.6 }); }
