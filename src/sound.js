@@ -1,3 +1,4 @@
+import { riftVoice } from './rift-sound.js';
 import { createPurpleVoice } from './purple-sound.js';
 // Sound. Every sound here is built from layers at the moment it is wanted. The first spells, footsteps and the place
 // have a part made in code: tones, noise shaped by filters, and the room they are heard in. Over those, where the
@@ -61,7 +62,8 @@ export function createSound({ purpleMusic = false, offline = 0 } = {}) {
   Object.assign(press.threshold, { value: -6 }); Object.assign(press.knee, { value: 6 }); Object.assign(press.ratio, { value: 8 }); Object.assign(press.attack, { value: 0.003 }); Object.assign(press.release, { value: 0.3 });
   soft.curve = Float32Array.from({ length: 2049 }, (_, i) => Math.tanh(((i - 1024) / 1024) * 1.5) / Math.tanh(1.5));
   soft.oversample = '2x';
-  chain(mix, hush, ears, pre, press, soft, out, ctx.destination);
+  const riftGate = G(1);
+  chain(mix, hush, ears, pre, press, soft, out, riftGate, ctx.destination);
   // (a way in for the Gaze's blasts (music.js): not hushed with the world, since they are what it is hushed for; pressed with everything else, so that the two together cannot clip)
   const blastIn = G(0.5); blastIn.connect(press);
   // (the ringing of ears is not dulled with the rest: it is inside the head)
@@ -73,7 +75,7 @@ export function createSound({ purpleMusic = false, offline = 0 } = {}) {
   Object.assign(headPress.threshold, { value: -10 }); Object.assign(headPress.knee, { value: 4 }); Object.assign(headPress.ratio, { value: 10 }); Object.assign(headPress.attack, { value: 0.002 }); Object.assign(headPress.release, { value: 0.15 });
   headSoft.curve = Float32Array.from({ length: 2049 }, (_, i) => Math.tanh(((i - 1024) / 1024) * 1.5) / Math.tanh(1.5));
   const headOut = G(0.6);
-  chain(head, headPress, headSoft, headOut, ctx.destination);
+  chain(head, headPress, headSoft, headOut, riftGate);
   // (his scare: its own way out, driven hard into a clip and past the head's leveller, so that it is as loud as a sound can be here)
   const scareIn = G(1), scareClip = ctx.createWaveShaper(), scareOut = G(0.8);
   scareClip.curve = Float32Array.from({ length: 2049 }, (_, i) => Math.tanh(((i - 1024) / 1024) * 3)); scareClip.oversample = '2x';
@@ -133,6 +135,10 @@ export function createSound({ purpleMusic = false, offline = 0 } = {}) {
   const ANNOUNCED = ['round-1', 'round-2', 'round-3', 'final-round', 'fight', 'you-win', 'you-lose'];
   const scoreReady = (async () => {
     if (purpleMusic) {
+      try {
+        const choir=await fetch('music/agnus-dei-x.ogg');
+        if(choir.ok)buffers.riftChoir=await ctx.decodeAudioData(await choir.arrayBuffer());
+      } catch { /* Optional choral layer. */ }
       try {
         const response = await fetch('music/purple.ogg');
         if (response.ok) buffers.purpleScore = await ctx.decodeAudioData(await response.arrayBuffer());
@@ -2280,8 +2286,30 @@ export function createSound({ purpleMusic = false, offline = 0 } = {}) {
     }
   }
 
+  const riftSound = riftVoice({ t,G,F,O,P,hear,chain,env,play,blastIn,score });
   const purpleVoice = createPurpleVoice({ t, G, F, O, chain, env, play, blastIn, hear, score });
   function cue(what, o) {
+    if(what.startsWith('rift')){
+      if(what==='riftPlant')hushed(5.1,5);
+      if(what==='riftStop'&&quietFor<=5.1)quietFor=0;
+      if(what==='riftStrain')hushed(2,5);
+      if(what==='riftBreak'){
+        hushed(5,4.5);
+        const at=t(), g=riftGate.gain;
+        g.cancelScheduledValues(at);
+        g.setValueAtTime(1,at+.396);
+        g.linearRampToValueAtTime(0,at+.469);
+      }
+      if(what==='riftContact'||what==='riftStop'||what==='riftPlant'){
+        const at=t(),g=riftGate.gain;
+        g.cancelScheduledValues(at);
+        g.setValueAtTime(g.value,at);
+        g.linearRampToValueAtTime(1,at+.004);
+      }
+      if(what==='riftContact')duck(t(),.13,2.7);
+      if(what==='riftStop') {hush.gain.cancelScheduledValues(t());hush.gain.setTargetAtTime(1,t(),.045);}
+      return riftSound(what,o);
+    }
     if (what.startsWith('purple')) {
       if (what === 'purpleWind' || what === 'purplePulse' || what === 'purpleFire') hushed(7, 8);
       return purpleVoice(what,o);

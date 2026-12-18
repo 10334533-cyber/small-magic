@@ -7,7 +7,7 @@ import type { SdfCollisionBridge } from '../avbd3d/gpu/sdf-bridge.ts';
 // live in a buffer Three.js draws from directly (BodyMesh): no copies, no readback to draw.
 
 import * as THREE from 'three/webgpu';
-import { B_ANGVEL, B_POS, B_ROT, B_VEL, BODY_FLOATS } from '../avbd3d/gpu/layout.ts';
+import { B_ANGVEL, B_POS, B_ROT, B_VEL, BODY_FLOATS, JOINT_FLOATS, J_PEN_LIN, J_PEN_ANG } from '../avbd3d/gpu/layout.ts';
 import { decodeJoint, type JointState } from '../avbd3d/gpu/joints.ts';
 import { checkBreakBend, GpuSolver3D, gpuParams3D, unitRotation, type GpuCounters3D, type GpuStepOptions } from '../avbd3d/gpu/solver.ts';
 import { Rigid } from '../avbd3d/ref/body.ts';
@@ -453,6 +453,18 @@ export class Joint {
   private pull = 0;
   private torque = 0;
   private bent = 0;
+  // Automatic pooled reads inspect break flags immediately. The full record
+  // stays valid until the next completed read, or until this joint detaches.
+  private record?: Float32Array;
+  /** @internal */
+  observe(record: Float32Array): boolean {
+    this.record = record;
+    const o = this.slot * JOINT_FLOATS;
+    return record[o + J_PEN_LIN + 3] === 0 && record[o + J_PEN_ANG + 3] === 0;
+  }
+  private materialize(): void {
+    if (this.record) this.update(decodeJoint(this.record, this.slot));
+  }
 
   /** @internal Made by World.addJoint and addSpring. */
   constructor(world: World, a: Body, b: Body, options: JointInit) {
@@ -479,6 +491,7 @@ export class Joint {
    * (a ball joint has no angle lock; a spring's force is its stiffness times its stretch).
    */
   get force(): { linear: number; angular: number } {
+    this.materialize();
     return { linear: this.pull, angular: this.torque };
   }
 
@@ -488,6 +501,7 @@ export class Joint {
    * limits). Zero for a joint that never yielded.
    */
   get bend(): number {
+    this.materialize();
     return this.bent;
   }
 
@@ -498,6 +512,7 @@ export class Joint {
 
   /** @internal The decoded record of a readback. */
   update(state: JointState): void {
+    this.record = undefined;
     this.pull = state.linear;
     this.torque = state.angular;
     this.bent = state.bend;
@@ -515,12 +530,14 @@ export class Joint {
   /** Let go of the two bodies (they collide with each other again). */
   remove(): void {
     if (this.state !== 'held') return;
+    this.materialize();
     this.state = 'removed';
     this.world.removeJoint(this);
   }
 
   /** @internal Seen broken at a readback. */
   markBroken(): void {
+    this.materialize();
     this.state = 'broken';
   }
 }
@@ -585,6 +602,12 @@ export class World {
   private raycaster: Raycaster | null = null;
   /** The last readback of each body's record, and the write count it was issued at (-1: never read). */
   private readonly snapshot: Float32Array;
+  /** Use only for full-world reads. Explicit subset reads retain their own staging. */
+  reuseSnapshot = false;
+  private staging?: GPUBuffer;
+  private jointScratch = new Float32Array(0);
+  private spareJoints = new Float32Array(0);
+  private releasing: number[] | null = null;
   private readonly readAt: Float64Array;
   /** Which bodies the automatic readback reads (World.track; null: all). */
   private tracked: Body[] | null = null;
@@ -955,6 +978,19 @@ export class World {
     if (body.alive) this.rewatches.add(body);
   }
 
+  /** Synchronous removals only. Joint objects are detached immediately.
+   * Flush all released slots before adding joints, reading, or stepping. */
+  batchRemovals(remove: () => void): void {
+    if (this.releasing) return remove();
+    const slots: number[] = [];
+    this.releasing = slots;
+    try { remove(); }
+    finally {
+      this.releasing = null;
+      if (slots.length) this.solver.releaseJoints(slots);
+    }
+  }
+
   /** @internal Joint.remove. */
   removeJoint(joint: Joint): void {
     joint.a.jointsOn--; joint.b.jointsOn--;
@@ -963,7 +999,8 @@ export class World {
       return;
     }
     this.joints.delete(joint);
-    this.solver.releaseJoints([joint.slot]);
+    if (this.releasing) this.releasing.push(joint.slot);
+    else this.solver.releaseJoints([joint.slot]);
   }
 
   // --- Stepping ----------------------------------------------------------------------------------
@@ -1073,6 +1110,9 @@ export class World {
   }
 
   /** Send what bodies and joints were added, changed or removed since the last step. */
+  /** Upload pending edits without stepping the simulation or requesting a readback. */
+  commitEdits(): void { this.flush(); }
+
   private flush(): void {
     if (this.appends.length) {
       const first = this.solver.addBodies(this.appends.map((b) => this.rigid(b)));
@@ -1083,7 +1123,7 @@ export class World {
       const list = [...this.rewrites].sort((x, y) => x.index - y.index);
       this.solver.rewriteBodies(
         list.map((b) => b.index),
-        list.map((b) => this.rigid(b)),
+        this.reuseSnapshot ? (i) => this.rigid(list[i], true) : list.map((b) => this.rigid(b)),
       );
       this.rewrites.clear();
     }
@@ -1193,10 +1233,36 @@ export class World {
   }
 
   /** A body as the solver takes it (built in a scratch reference solver, then let go). */
-  private rigid(body: Body): Rigid {
+  // A rewrite packs each record before requesting the next. Only plain boxes
+  // may borrow this record. Appends and shaped bodies retain their own Rigid.
+  private boxScratch?: Rigid;
+  private rigid(body: Body, borrow = false): Rigid {
     const parked = !body.alive;
     const density = body.fixed || parked ? 0 : body.density;
     const { position, rotation, velocity, angularVelocity } = body.state;
+    if (borrow && !parked && !body.hull && body.shape !== 'sphere') {
+      const r = this.boxScratch ??= new Rigid(this.scratch, body.size, density, body.friction, position);
+      this.scratch.bodies.length = 0;
+      r.size.set(body.size);
+      r.friction = body.friction;
+      r.positionLin.set(position);
+      r.positionAng.set(normalised(rotation));
+      r.velocityLin.set(velocity);
+      r.prevVelocityLin.set(velocity);
+      r.velocityAng.set(angularVelocity);
+      const [x,y,z] = body.size;
+      r.radius = Math.sqrt((x*x+y*y+z*z)*0.25);
+      if (!body.fixed && body.massProperties) {
+        r.mass = body.massProperties.mass;
+        r.moment.set(body.massProperties.moments);
+      } else {
+        r.mass = x*y*z*density;
+        r.moment[0] = (y*y+z*z)/12*r.mass;
+        r.moment[1] = (x*x+z*z)/12*r.mass;
+        r.moment[2] = (x*x+y*y)/12*r.mass;
+      }
+      return r;
+    }
     const r =
       parked ? new Rigid(this.scratch, [0.1, 0.1, 0.1], 0, 0, position)
       : body.shape === 'sphere' ? sphere(this.scratch, body.size[0] / 2, density, body.friction, position, velocity)
@@ -1254,14 +1320,18 @@ export class World {
     this.flush();
     const writes = this.writes;
     // Joints whose state changes by itself (they break, they bend), or that were asked for
-    const watched = this.jointsWanted || [...this.joints].some((j) => j.breakable || j.yieldForce < Infinity);
+    let watched = this.jointsWanted;
+    if (!watched) for (const j of this.joints) {
+      if (j.breakable || j.yieldForce < Infinity) { watched = true; break; }
+    }
     this.jointsWanted = false;
     // The joints this readback holds the records of: those placed by now
     const placed = this.placements;
     this.reading = (async () => {
+      const pooled = this.reuseSnapshot && !bodies;
       const [, joints, contacts] = await Promise.all([
-        this.readBodies(bodies, writes),
-        watched ? this.solver.readJoints() : Promise.resolve(null),
+        pooled ? undefined : this.readBodies(bodies, writes),
+        pooled ? this.readSnapshot(writes, watched) : watched ? this.solver.readJoints() : Promise.resolve(null),
         this.contactWatch?.read() ?? Promise.resolve(null),
       ]);
       if (joints) {
@@ -1272,9 +1342,13 @@ export class World {
         // readback began may hold the slot of a joint that was removed: not its record to judge by
         for (const j of this.joints) {
           if (j.type === 'spring' || j.placed > placed) continue;
-          decodeJoint(joints, j.slot, state);
-          j.update(state);
-          if (state.broken && j.breakable) broken.push(j);
+          if (pooled) {
+            if (j.observe(joints) && j.breakable) broken.push(j);
+          } else {
+            decodeJoint(joints, j.slot, state);
+            j.update(state);
+            if (state.broken && j.breakable) broken.push(j);
+          }
         }
         if (broken.length) {
           for (const j of broken) {
@@ -1325,7 +1399,38 @@ export class World {
     this.tracked = bodies;
   }
 
-  /** Bodies' records into the snapshot: all of them, or runs of these copied out one by one. */
+  // World.read serializes calls through this.reading. No mapped array
+  // escapes an unmap, and no GPU fence blocks the render loop.
+  private async readSnapshot(writes: number, watched: boolean): Promise<Float32Array | null> {
+    const count = this.solver.bodyCount;
+    const nb = count * BODY_FLOATS;
+    const nj = watched ? this.solver.jointCount * JOINT_FLOATS : 0;
+    const bytes = (nb + nj) * 4;
+    if (!bytes) return null;
+    if (!this.staging || this.staging.size < bytes) {
+      this.staging?.destroy();
+      this.staging = this.device.createBuffer({ label: 'meadow snapshot', size: Math.ceil(bytes / 65536) * 65536,
+        usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST });
+    }
+    const buf = this.staging;
+    this.solver.copySnapshot(buf, nb * 4, nj * 4);
+    await buf.mapAsync(GPUMapMode.READ, 0, bytes);
+    try {
+      const data = buf.getMappedRange(0, bytes);
+      this.snapshot.set(new Float32Array(data, 0, nb));
+      this.readAt.fill(writes, 0, count);
+      if (!nj) return null;
+      // Do not overwrite the published records while contact reads are
+      // pending. read() serializes publication and detaches broken slots.
+      const old = this.jointScratch;
+      this.jointScratch = this.spareJoints.length < nj ? new Float32Array(nj) : this.spareJoints;
+      this.spareJoints = old;
+      this.jointScratch.set(new Float32Array(data, nb * 4, nj));
+      return this.jointScratch;
+    } finally { buf.unmap(); }
+  }
+
+  /** Copy all records or just runs of the selected bodies. */
   private async readBodies(bodies: Body[] | undefined, writes: number): Promise<void> {
     if (!bodies) {
       const data = await this.solver.readBodies();
@@ -1381,6 +1486,9 @@ export class World {
   /** Free the GPU buffers (the world can't be used after). */
   destroy(): void {
     this.destroyed=true;
+    const staging = this.staging;
+    if (this.reading) this.reading.then(() => staging?.destroy(), () => staging?.destroy());
+    else staging?.destroy();
     this.pusher.destroy();
     this.contactWatch?.destroy();
     this.solver.destroy();

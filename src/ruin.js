@@ -1,3 +1,5 @@
+import {pieceMatrix} from './physics/debris.js';
+import {fitPlane} from './meadow/fracture-math.js';
 // A thing to break: a ruined watchtower and a length of wall, of dressed stone, every block a rigid body welded to
 // the blocks it touches (Patch's destruction block: three-avbd by Steven Bobyn, MIT, and Timberfall's builder).
 //
@@ -96,7 +98,10 @@ async function build({ air, meadow, scene, fx, say, turn, slowCard, share0, rung
     const w = s.welds[i], pc = s.pieces[w.a], p = s.position(w.a);
     if (pc.mat === 'stone' || pc.mat === 'brick' || pc.mat === 'plaster') fx.spawn({ kind: 2, x: p[0], y: p[2], z: -p[1], vx: fx.rnd(0.6), vy: 0.5 + Math.random(), vz: fx.rnd(0.6), life: 1.2 + Math.random(), size: [0.3, 1.3], colour: pc.mat === 'brick' ? [0.72, 0.56, 0.48] : [0.8, 0.76, 0.68], alpha: 0.3, drag: 0.8 });
   });
-  if (world) world.readbackEvery = 1;
+  if (world) {
+    world.readbackEvery = 1;
+    world.reuseSnapshot = !!air.rift;
+  }
   const splinters = (x, y, z, n) => {
     if (!fx) return;
     for (let q = 0; q < n; q++) fx.spawn({ kind: 4, x: x + fx.rnd(0.5), y: y + fx.rnd(0.5), z: z + fx.rnd(0.5), vx: fx.rnd(6), vy: 1 + 5 * Math.random(), vz: fx.rnd(6), life: 1.2 + Math.random(), size: [0.05, 0.12], colour: Math.random() < 0.5 ? [0.85, 0.7, 0.46] : [0.4, 0.26, 0.16], grav: -7, drag: 0.6, rot: Math.random() * 6.283, spin: fx.rnd(14) });
@@ -775,7 +780,7 @@ async function build({ air, meadow, scene, fx, say, turn, slowCard, share0, rung
       const p3 = k * 3, q4 = k * 4;
       if (!replay) {
         const body = s.bodies[ids[k]], own = cap[k];
-        if (!own && body) body.poseInto(pos, p3, rot, q4); else { pos.set(own ? own.p : piece.pos, p3); rot.set(own ? own.q : piece.rot, q4); }
+        if (!own && body) { if (!smooth) body.poseInto(pos, p3, rot, q4); } else { pos.set(own ? own.p : piece.pos, p3); rot.set(own ? own.q : piece.rot, q4); }
         // (put to rest, or let go again: see `abed`, above)
         if (own || !body) { if (abed[k]) { abed[k] = 0; abedN--; } restFor[k] = 0; }
         else if (bedDt > 0 && !(partOfK[k] && !logK[k])) {
@@ -807,8 +812,7 @@ async function build({ air, meadow, scene, fx, say, turn, slowCard, share0, rung
       const moved = Math.abs(x - seenP[p3]) + Math.abs(y - seenP[p3 + 1]) + Math.abs(z - seenP[p3 + 2]);
       if (moved < 2e-5 && Math.abs(qx - seenQ[q4]) + Math.abs(qy - seenQ[q4 + 1]) + Math.abs(qz - seenQ[q4 + 2]) + Math.abs(qw - seenQ[q4 + 3]) < 2e-5) continue;
       seenP[p3] = x; seenP[p3 + 1] = y; seenP[p3 + 2] = z; seenQ[q4] = qx; seenQ[q4 + 1] = qy; seenQ[q4 + 2] = qz; seenQ[q4 + 3] = qw;
-      m.compose(P.set(x, y, z), Q.set(qx, qy, qz, qw), S.set(piece.size[0], piece.size[1], piece.size[2])).premultiply(base);
-      mesh.setMatrixAt(k, m);
+      pieceMatrix(mesh.instanceMatrix.array, k*16, x, y, z, qx, qy, qz, qw, piece.size);
       if (k < lo) lo = k; if (k > hi) hi = k;
       if (moved > stir) stir = moved;
       if (moved > 0.05 && moved < 5 && compOf[k] >= 0 && comps[compOf[k]]?.live) rouse(pos[p3], pos[p3 + 1], pos[p3 + 2], 1.4, big);
@@ -833,6 +837,9 @@ async function build({ air, meadow, scene, fx, say, turn, slowCard, share0, rung
   let trees0 = null;
   // (they are raised and standing: all are held fast from the first, until something reaches them)
   holdAll(); asleep = true;
+  // Upload the sleeping meadow while loading. Otherwise the first disturbance
+  // also pays to pack every untouched building in the world.
+  if (world.reuseSnapshot) world.commitEdits();
 
   // ================================================================================================ the ground, where it is dug
   // The physics' ground is flat squares, each at the height the meadow had there (structures.js). Where the meadow is
@@ -852,25 +859,18 @@ async function build({ air, meadow, scene, fx, say, turn, slowCard, share0, rung
     return Boolean(body);
   };
   /** The ground over a stretch is laid in tiles: one if one lies near enough to all of it, else four stretches each laid so. */
-  const layGround = (list, x0, x1, z0, z1, small) => {
-    const n = Math.max(3, Math.round((x1 - x0) / 0.5) + 1), cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, hs = [];
-    let dug = false, sum = 0, sx = 0, sz = 0, sxx = 0, szz = 0;
-    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
-      const x = x0 + (x1 - x0) * (i / (n - 1)), z = z0 + (z1 - z0) * (j / (n - 1)), h = meadow.ground(x, z);
-      if (Math.abs(meadow.dugAt(x, z)) > 0.05) dug = true;
-      hs.push(h); sum += h; sx += h * (x - cx); sz += h * (z - cz); sxx += (x - cx) ** 2; szz += (z - cz) ** 2;
-    }
-    if (!dug) {
+  const layGround = (list, x0, x1, z0, z1, small, cached) => {
+    const cx = (x0+x1)/2, cz = (z0+z1)/2;
+    const plane = cached === undefined ? fitPlane(meadow,x0,x1,z0,z1) : cached;
+    if (!plane) {
       // (ground nobody has dug: as it was for the physics, level, at the height of the square that lay here)
       let top = -1e9; for (const L of lands) if (cx > L.x0 && cx < L.x1 && cz > L.z0 && cz < L.z1) top = Math.max(top, L.top);
       if (top > -1e8) groundTile(list, x0, x1, z0, z1, top, 0, 0);
       return;
     }
-    const a = sum / hs.length, bx = sx / sxx, bz = sz / szz;
-    let off = 0;
-    for (let j = 0, q = 0; j < n; j++) for (let i = 0; i < n; i++, q++) off = Math.max(off, Math.abs(hs[q] - (a + bx * (x0 + (x1 - x0) * (i / (n - 1)) - cx) + bz * (z0 + (z1 - z0) * (j / (n - 1)) - cz))));
+    const {a,bx,bz,off,children}=plane;
     if (off <= NEAR || x1 - x0 <= small + 1e-6 || tiles > TILES - 8) { groundTile(list, x0, x1, z0, z1, a, bx, bz); return; }
-    layGround(list, x0, cx, z0, cz, small); layGround(list, cx, x1, z0, cz, small); layGround(list, x0, cx, cz, z1, small); layGround(list, cx, x1, cz, z1, small);
+    layGround(list, x0, cx, z0, cz, small, children?.[0]); layGround(list, cx, x1, z0, cz, small, children?.[1]); layGround(list, x0, cx, cz, z1, small, children?.[2]); layGround(list, cx, x1, cz, z1, small, children?.[3]);
   };
   /** The meadow was dug (or filled again) somewhere in (x0, z0, x1, z1): the physics' ground there is laid again to fit it. */
   const relay = ([x0, z0, x1, z1], coarse = SMALL) => {
@@ -908,7 +908,7 @@ async function build({ air, meadow, scene, fx, say, turn, slowCard, share0, rung
   // taken down, what was mortared to it let go, and its tiles laid), so many milliseconds of it a frame, until it
   // is done. For a great hole dug in an instant that is seen through frames the world all but stands still for.
   const relayQ = [];
-  const relayLand = (L, small, done, until = Infinity) => {
+  const relayLand = (L, small, done, until = Infinity, prepared, limit) => {
     let moved = false;
     for (let z = L.z0; z <= L.z1 + 1e-6 && !moved; z += 0.5) for (let x = L.x0; x <= L.x1 + 1e-6; x += 0.5) if (Math.abs(meadow.dugAt(x, z)) > 0.05) { moved = true; break; }
     if (moved !== L.down) { L.down = moved; if (moved) L.body.setCollisionGroups(0, 0); else L.body.setCollisionGroups(L.group, L.mask); }
@@ -919,11 +919,14 @@ async function build({ air, meadow, scene, fx, say, turn, slowCard, share0, rung
       const old = laid.get(key); if (old) { for (const b of old) b.remove(); tiles -= old.length; laid.delete(key); }
       if (!lands.some((M) => M.down && M.x1 > i * CELL && M.x0 < (i + 1) * CELL && M.z1 > j * CELL && M.z0 < (j + 1) * CELL)) continue;
       const list = [];
-      layGround(list, i * CELL, (i + 1) * CELL, j * CELL, (j + 1) * CELL, tiles > TILES * 0.75 ? Math.max(small, 2) : small);
+      const ready = small===2 && prepared && prepared.revision===meadow.faultRevision();
+      const cached = ready ? prepared.fits.get(key) : undefined;
+      if (cached !== undefined) prepared.jobs.used++;
+      layGround(list, i * CELL, (i + 1) * CELL, j * CELL, (j + 1) * CELL, tiles > TILES * 0.75 ? Math.max(small, 2) : small, cached);
       if (list.length) laid.set(key, list);
       done.add(key);
       // (out of time: this square is come back to next frame, and what of it is done is not done again)
-      if (performance.now() > until) return false;
+      if (done.size >= limit || performance.now() > until) return false;
     }
     return true;
   };
@@ -932,12 +935,19 @@ async function build({ air, meadow, scene, fx, say, turn, slowCard, share0, rung
     while (relayQ.length) {
       const job = relayQ[0], [x0, z0, x1, z1] = job.box;
       if (!job.near) { wake(); job.near = lands.filter((L) => L.x1 > x0 && L.x0 < x1 && L.z1 > z0 && L.z0 < z1); job.done = new Set(); }
-      while (job.k < job.near.length) { if (!relayLand(job.near[job.k], job.coarse, job.done, t0 + ms)) return; job.k++; if (performance.now() - t0 > ms) return; }
+      // Fitted tiles are cheap to consume but each can queue four new GPU bodies.
+      // Bound the subsequent upload as well as the time spent on this loop.
+      const limit = job.prepared ? job.done.size + 16 : Infinity;
+      while (job.k < job.near.length) {
+        if (!relayLand(job.near[job.k], job.coarse, job.done, t0 + ms, job.prepared, limit)) return;
+        job.k++;
+        if (performance.now() - t0 > ms) return;
+      }
       rouse((x0 + x1) / 2, -(z0 + z1) / 2, null, Math.max(x1 - x0, z1 - z0) / 2 + 2);
       relayQ.shift();
     }
   };
-  meadow.onDigSoon = (box, coarse = SMALL) => { relayQ.push({ box, coarse, near: null, k: 0, done: null }); };
+  meadow.onDigSoon = (box, coarse = SMALL) => { relayQ.push({ box, coarse, prepared: meadow.takePreparedTiles?.(box), near: null, k: 0, done: null }); };
   // (a tree that stood on a top the Cleave took off the land has nothing under it: it comes down as logs, going the way the top goes)
   meadow.onCap = (inCap, way) => { for (const g of groves) if (g.state === 'stand' && inCap(g.x0, g.z0)) toLogs(g, () => [way.x * 3, -way.z * 3, 1 + Math.random()]); };
 
@@ -1313,6 +1323,62 @@ async function build({ air, meadow, scene, fx, say, turn, slowCard, share0, rung
       }
       return false;
     },
+    // One impulse per piece as the fault races forward. The physics uses (x,-z,y).
+    // Freeze band membership before any impulse, so a flying block cannot be hit twice.
+    wakeBank(origin, forward, mid) {
+      wake();
+      rouse(origin.x + forward.x * mid, -origin.z - forward.z * mid, null, Math.min(49, 17 + mid));
+    },
+    bankGrid() { return {cell:CELL,near:NEAR}; },
+    bankSizes() {
+      const sizes=new Float64Array(ids.length*3);
+      for(let k=0;k<ids.length;k++) sizes.set(s.pieces[ids[k]].size,k*3);
+      return sizes;
+    },
+    bankSnapshot(origin,forward,planner) { return planner.banks(pos,origin,forward); },
+    crushBank(origin, forward, lo, hi, snapshot, energy, strip) {
+      const forces=snapshot(strip);
+      world.batchRemovals(() => this.crushStrip(origin, forward, lo, hi, energy, forces));
+    },
+    crushStrip(origin, forward, lo, hi, energy, forces) {
+      wake();
+      const fx = forward.x,
+        fy = -forward.z,
+        rx = fy,
+        ry = -fx;
+
+      // Split trunks on the fault; uproot the next row so crowns come to rest over the rim.
+      for (const tree of groves) {
+        if(tree.state!=='stand')continue;
+        const x=tree.pivot[0]-origin.x, y=tree.pivot[1]+origin.z;
+        const dist=x*fx+y*fy, side=x*rx+y*ry;
+        if(dist<lo || dist>=hi || Math.abs(side)>Math.min(54,12+dist))continue;
+        const inward=-Math.sign(side||1);
+        if(Math.abs(side)<12 || (Math.abs(side)<30 && Math.sin(7*side+dist)>.5)){
+          toLogs(tree,()=>[fx*3+rx*inward*9,fy*3+ry*inward*9,4+Math.random()*8]);
+        }else{
+          const f=Math.sin(dist*2.23)*.7;
+          fall(tree,rx*inward+fx*f,ry*inward+fy*f);
+        }
+      }
+      for (let i=0; i<forces.length; i+=8) {
+        const k=forces[i], id=ids[k], body=s.bodies[id];
+        if (!body || (partOfK[k] && !logK[k])) continue;
+        const mass = s.mass[id];
+        s.release(id);
+        const crush=forces[i+1]*energy*forces[i+2];
+        const scatter=forces[i+4];
+        const lift=(forces[i+3]+Math.random()*9*scatter-forces[i+5])*forces[i+6];
+        const along = 2.8 + (Math.random() - 0.5) * 6 * scatter;
+        body.applyImpulse([(rx * crush + fx * along) * mass, (ry * crush + fy * along) * mass, lift * mass]);
+        const spin = mass * forces[i+7];
+        body.applyAngularImpulse([
+          (Math.random() - 0.5) * spin,
+          (Math.random() - 0.5) * spin,
+          (Math.random() - 0.5) * spin * 0.6,
+        ]);
+      }
+    },
     /** Something bursts at p: the blocks nearest are torn from their welds, and all within `radius` are thrown from it.
      * (Thrown hard: a block low in a wall is pinned by the weight on it, and at under 10 m/s it stops within a hand's breadth.) */
     blast(p, radius, power) {
@@ -1327,6 +1393,7 @@ async function build({ air, meadow, scene, fx, say, turn, slowCard, share0, rung
         if (f > 0.5) toLogs(g, (at) => { const ex = at[0] - c[0], ey = at[1] - c[1], l = Math.hypot(ex, ey) || 1, sp = (7 + 12 * f) * (0.6 + 0.8 * Math.random()); return [(ex / l) * sp, (ey / l) * sp, 3 + 7 * Math.random()]; });
         else if (f > 0.06) fall(g, dx, dy);
       }
+
       for (let k = 0; k < ids.length; k++) {
         const body = s.bodies[ids[k]];
         if (!body || (partOfK[k] && !logK[k])) continue;
