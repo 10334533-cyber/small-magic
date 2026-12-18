@@ -12,6 +12,8 @@ import { guard } from './no-pointer-lock.mjs';
 guard(chromium);
 const here = resolve(fileURLToPath(import.meta.url), '..', '..'), out = resolve(here, 'shots/kit');
 const url = process.argv.find((a) => a.startsWith('http')) ?? 'http://localhost:5897/';
+// (--rig: against tools/rig.mjs, Patch's game host run here, where any two guests may meet in a room: url is its play page, http://localhost:5551/duel/)
+const rig = process.argv.includes('--rig');
 mkdirSync(out, { recursive: true });
 const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--mute-audio', '--ignore-gpu-blocklist', ...(process.platform === 'win32' ? ['--use-angle=d3d11'] : []), '--enable-gpu', '--disable-background-timer-throttling', '--disable-renderer-backgrounding'] });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -24,6 +26,14 @@ try {
     p.on('pageerror', (e) => problems.push(`pageerror: ${e.message.slice(0, 300)}`));
     p.on('console', (m) => { if (m.type() === 'error' && !/404|GPU stall/.test(m.text())) problems.push(m.text().slice(0, 300)); });
     await p.goto(`${url}${q}`);
+    if (rig) {
+      // (on tools/rig.mjs: the game is framed in the stand-in play page; what is asked of the page is asked of the frame,
+      // but for the screen, the keys and the mouse)
+      const game = () => p.frames().find((f) => f.url().includes('games.'));
+      for (let i = 0; i < 240 && !(await game()?.evaluate(() => Boolean(window.lab?.ready)).catch(() => false)); i++) await new Promise((r) => setTimeout(r, 500));
+      const f = game(), mine = new Set(['screenshot', 'keyboard', 'mouse']);
+      return { p: new Proxy(f, { get: (t, k) => (mine.has(k) ? (typeof p[k] === 'function' ? p[k].bind(p) : p[k]) : (typeof t[k] === 'function' ? t[k].bind(t) : t[k])) }), problems };
+    }
     await p.waitForFunction(() => window.lab?.ready, null, { timeout: 120000 });
     return { p, problems };
   };
@@ -135,6 +145,7 @@ try {
     check(`round ${round} is A's`, (await until(A, (n) => window.lab.duel.game.won.you === n, 8000, round)) && (await until(B, (n) => window.lab.duel.game.won.foe === n, 8000, round)));
   }
   check('the room keeps the match', await until(A, () => Boolean(window.lab.duel.game.rated), 20000), JSON.stringify(await A.p.evaluate(() => window.lab.duel.game.rated)));
+  if (rig) for (const x of [A, B]) x.problems = x.problems.filter((m) => !/Content-Security-Policy directive 'webrtc'/.test(m));
   check('A: no errors', A.problems.length === 0, A.problems.slice(0, 4).join(' | '));
   check('B: no errors', B.problems.length === 0, B.problems.slice(0, 4).join(' | '));
 } finally {

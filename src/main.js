@@ -28,6 +28,8 @@ import { createRuin } from './ruin.js';
 import { createBlast } from './blast.js';
 import { createHole } from './hole.js';
 import { createGather } from './gather.js';
+import { createRed } from './red.js';
+import { RED_SANDBOX } from './spells.js';
 import { createLodestar } from './lodestar.js';
 import { createZenith } from './zenith.js';
 import { createNadir } from './nadir.js';
@@ -336,6 +338,7 @@ const hole = createHole({ air, world, fx, fire, ruin, scene });
 const twister = createTwister({ air, world, fx, fire, ruin, scene });
 // (Gather is the sandbox's: what it does to the ground and the buildings is not something two could share in a duel)
 const gather = !duelling ? createGather({ air, world, fx, ruin, scene, fire, quality: q.has('gq') ? Number(q.get('gq')) : null, heard: (what, o) => sound?.cue(what, o) }) : null;
+const red = RED_SANDBOX ? createRed({ scene, camera, world, fx, ruin, drill, other, heard: (what,o)=>sound?.cue(what,o) }) : null;
 const lodestar = !duelling ? createLodestar({ air, world, fx, ruin, scene, heard: (what, o) => sound?.cue(what, o) }) : null;
 // (and its music: fetched when the spell is first taken up, not before)
 // (the sound of the sun thrown while a fight's time is stopped is kept until time is let go: it hangs until then)
@@ -413,7 +416,7 @@ const ward = q.has('versus') && staff && !duelling ? createWard({ scene, camera,
 const constellation = staff && !duelling ? createConstellation({ scene, camera, world, ruin, fx, heard: (what, o) => sound?.cue(what, o) }) : null;
 // (the fight with the boss: Vermilion, pmar's small red shot: vermilion.js)
 const vermilion = staff && !duelling ? createVermilion({ air, world, fx, ruin, scene, heard: (what, o) => sound?.cue(what, o) }) : null;
-const spells = staff && !duelling ? createSpells({ world, air, fx, fire, staff, beam, ruin, blast, hole, twister, time, cleave, giant, gather, lodestar, zenith, nadir, doom, domain, gaze, smite, ward, constellation: constellation, earth, vermilion, camera, walker, dom: renderer.domElement, carried, only: q.has('versus') || (q.has('hands') && !q.has('boss')), onBar, own: () => !book?.shown, onSelect: (i) => { spellsBar.select(i); book?.show(i); if (SPELLS[i]?.key === 'gather') hymn?.ready(); if (SPELLS[i]?.key === 'domain') chant?.ready(); if (SPELLS[i]?.key === 'zenith') anthem?.ready(); if (SPELLS[i]?.key === 'nadir') descent?.ready(); if (SPELLS[i]?.key === 'doom') dirge?.ready(); if (SPELLS[i]?.key === 'gaze') gazeBeats?.ready(); } }) : null;
+const spells = staff && !duelling ? createSpells({ world, air, fx, fire, staff, beam, ruin, blast, hole, twister, time, cleave, giant, gather, lodestar, red, zenith, nadir, doom, domain, gaze, smite, ward, constellation: constellation, earth, vermilion, camera, walker, dom: renderer.domElement, carried, only: q.has('versus') || (q.has('hands') && !q.has('boss')), onBar, own: () => !book?.shown, onSelect: (i) => { spellsBar.select(i); book?.show(i); if (SPELLS[i]?.key === 'gather') hymn?.ready(); if (SPELLS[i]?.key === 'domain') chant?.ready(); if (SPELLS[i]?.key === 'zenith') anthem?.ready(); if (SPELLS[i]?.key === 'nadir') descent?.ready(); if (SPELLS[i]?.key === 'doom') dirge?.ready(); if (SPELLS[i]?.key === 'gaze') gazeBeats?.ready(); } }) : null;
 // The sandbox's Constellation and Vermilion are aimed: neither goes after the wizard who rehearses. Each that passes
 // through him is a blow to him (wizard.js, rehearse).
 if (drill && (constellation || vermilion)) {
@@ -705,8 +708,9 @@ let signedIn = null, onSignedIn = null;
 const guest = createGuest({ onSigned: () => { signedIn = true; onSignedIn?.(); } });
 Promise.resolve(window.patch?.getPlayer?.()).then((p) => { signedIn = window.patch ? Boolean(p) : null; }, () => { signedIn = false; });
 const net = duel ? createNet({ duel, onChange: (s) => onNet?.(s), onKept: (m, room) => onKept?.(m, room),
-  about: () => ({ guest: signedIn === false, arm: signedIn === false ? guest.arm : null, duel_mode: MODE }),
-  onEnded: () => { if (signedIn === false) guest.counted(); } }) : null;
+  // (how the match went, and in which duel: nothing about who played it, events.js)
+  about: () => ({ duel_mode: MODE }),
+  onEnded: () => { if (signedIn === false && !CLASSIC) guest.counted(); } }) : null;
 // Which spells are cast, for the game's numbers (spell-use.js: spells_used), in each mode but Hand casting (whose
 // hands_ended says it): seconds of play are counted while a game is begun, not paused, and in sight.
 const spellUse = createSpellUse({
@@ -770,7 +774,7 @@ const bookTip = document.getElementById('book-tip');
 if (bookTip) bookTip.hidden = Boolean(duel) || !spells || capture || q.has('versus');
 // (in the Arena, practising: the same corner says Tab opens the Duel loadout; not against another player, nor in Classic)
 const loadoutTip = () => Boolean(duel) && !CLASSIC && !capture && Boolean(loadoutPick);
-if (bookTip && loadoutTip()) { bookTip.style.top = '15vh'; bookTip.querySelector('.w').textContent = 'Duel loadout'; bookTip.querySelector('.k').innerHTML = '<span class="pb pill">Tab</span>'; setInterval(() => { bookTip.hidden = Boolean(duel.net) || !loadoutTip(); }, 300); }
+if (bookTip && loadoutTip()) { bookTip.style.top = '15vh'; bookTip.querySelector('.w').textContent = 'Duel loadout'; bookTip.querySelector('.k').innerHTML = '<span class="pb pill">Tab</span>'; let tipNet = false; setInterval(() => { const on = Boolean(duel.net); bookTip.hidden = on || !loadoutTip(); if (on !== tipNet) { tipNet = on; duelHint(); } }, 300); }
 let handsControls = null, handsShutAt = -1e9;
 if (fps.el && (duel || !spells)) fps.el.style.top = '3.6vh';
 const wideQ = new THREE.Quaternion(), wideM = new THREE.Matrix4();
@@ -1006,7 +1010,7 @@ function tick(dt) {
   // (in the arena nothing a spell does slows the world: the other player's page would not be slowed with it)
   const pace = versus ? clock.pace * time.pace * (book?.pace ?? 1) : clock.pace * blast.pace * hole.pace * time.pace * (cleave?.pace ?? 1) * (giant?.pace ?? 1) * (gather?.pace ?? 1) * (lodestar?.pace ?? 1) * (zenith?.pace ?? 1) * (nadir?.pace ?? 1) * (doom?.pace ?? 1) * (gaze?.pace ?? 1) * (smite?.pace ?? 1) * (book?.pace ?? 1) * (titanSlam?.pace ?? 1) * (nightFight?.pace ?? 1), back = time.back;
   // (a singularity opens the eye wider)
-  const fovNow = world.fov + hole.fov + (gaze?.fov ?? 0) + (smite?.fov ?? 0) + (gather?.fov ?? 0) + (lodestar?.fov ?? 0) + (zenith?.fov ?? 0) + (nadir?.fov ?? 0) + (titanShock?.fov ?? 0) + (titanFight?.zoom ?? 0) + (nightFight?.zoom ?? 0) + (doom?.fov ?? 0) + (domain?.fov ?? 0) + (duel?.fov ?? 0) + (cleave?.fov ?? 0) + (giant?.fov ?? 0) + (constellation?.fov ?? 0) + (duel ? 0 : 9 * Math.sin(Math.PI * Math.min(1, hop.t / RULES.dash.takes)));
+  const fovNow = world.fov + hole.fov + (gaze?.fov ?? 0) + (smite?.fov ?? 0) + (gather?.fov ?? 0) + (red?.fov ?? 0) + (lodestar?.fov ?? 0) + (zenith?.fov ?? 0) + (nadir?.fov ?? 0) + (titanShock?.fov ?? 0) + (titanFight?.zoom ?? 0) + (nightFight?.zoom ?? 0) + (doom?.fov ?? 0) + (domain?.fov ?? 0) + (duel?.fov ?? 0) + (cleave?.fov ?? 0) + (giant?.fov ?? 0) + (constellation?.fov ?? 0) + (duel ? 0 : 9 * Math.sin(Math.PI * Math.min(1, hop.t / RULES.dash.takes)));
   if (Math.abs(camera.fov - fovNow) > 0.01) { camera.fov = fovNow; camera.updateProjectionMatrix(); }
   air.uniforms.uNow.value += dt * pace - dt * back;
   input.airborne = !walker.grounded && Boolean(spells) && !duel && !versus;
@@ -1177,7 +1181,7 @@ function tick(dt) {
   if (nadir?.cuts) { const away = nadir.staged; if (away !== cine) { cine = away; const e = document.getElementById('spells'); if (e) e.style.visibility = away ? 'hidden' : ''; } }
   if (wide > 0) { camera.updateMatrixWorld(true); wideQ.setFromRotationMatrix(wideM.lookAt(farView.eye, farView.target, camera.up)); camera.position.lerp(farView.eye, wide); camera.quaternion.slerp(wideQ, wide); }
   // (and shakes the eye)
-  if (blast.shake + hole.shake + twister.shake + (gather?.shake ?? 0) + (lodestar?.shake ?? 0) + (zenith?.shake ?? 0) + (nadir?.shake ?? 0) + (titanShock?.shake ?? 0) + (nightFight?.shake ?? 0) + (vermilion?.shake ?? 0) * 0.5 + (doom?.shake ?? 0) + (domain?.shake ?? 0) + (gaze?.shake ?? 0) + (smite?.shake ?? 0) + (duel?.shake ?? versus?.shake ?? 0) + (cleave?.shake ?? 0) + (giant?.shake ?? 0) + (titanFight?.shake ?? 0) > 0.002) { const s = blast.shake + hole.shake + (gather?.shake ?? 0) + (lodestar?.shake ?? 0) + (zenith?.shake ?? 0) + (nadir?.shake ?? 0) + (titanShock?.shake ?? 0) + (nightFight?.shake ?? 0) + (vermilion?.shake ?? 0) * 0.5 + (doom?.shake ?? 0) + (domain?.shake ?? 0) + (gaze?.shake ?? 0) + (smite?.shake ?? 0) + twister.shake * 0.5 + (duel?.shake ?? versus?.shake ?? 0) + (cleave?.shake ?? 0) * 0.8 + (giant?.shake ?? 0) * 0.6 + (titanFight?.shake ?? 0) * 0.9; shaking += dt; camera.rotateX(Math.sin(shaking * 61) * Math.sin(shaking * 37 + 1) * 0.03 * s * feel.shake); camera.rotateY(Math.sin(shaking * 53 + 2) * Math.sin(shaking * 29) * 0.03 * s * feel.shake); camera.rotateZ(Math.sin(shaking * 47 + 4) * 0.018 * s * feel.shake); }
+  if (blast.shake + hole.shake + twister.shake + (gather?.shake ?? 0) + (red?.shake ?? 0) + (lodestar?.shake ?? 0) + (zenith?.shake ?? 0) + (nadir?.shake ?? 0) + (titanShock?.shake ?? 0) + (nightFight?.shake ?? 0) + (vermilion?.shake ?? 0) * 0.5 + (doom?.shake ?? 0) + (domain?.shake ?? 0) + (gaze?.shake ?? 0) + (smite?.shake ?? 0) + (duel?.shake ?? versus?.shake ?? 0) + (cleave?.shake ?? 0) + (giant?.shake ?? 0) + (titanFight?.shake ?? 0) > 0.002) { const s = blast.shake + hole.shake + (gather?.shake ?? 0) + (red?.shake ?? 0) + (lodestar?.shake ?? 0) + (zenith?.shake ?? 0) + (nadir?.shake ?? 0) + (titanShock?.shake ?? 0) + (nightFight?.shake ?? 0) + (vermilion?.shake ?? 0) * 0.5 + (doom?.shake ?? 0) + (domain?.shake ?? 0) + (gaze?.shake ?? 0) + (smite?.shake ?? 0) + twister.shake * 0.5 + (duel?.shake ?? versus?.shake ?? 0) + (cleave?.shake ?? 0) * 0.8 + (giant?.shake ?? 0) * 0.6 + (titanFight?.shake ?? 0) * 0.9; shaking += dt; camera.rotateX(Math.sin(shaking * 61) * Math.sin(shaking * 37 + 1) * 0.03 * s * feel.shake); camera.rotateY(Math.sin(shaking * 53 + 2) * Math.sin(shaking * 29) * 0.03 * s * feel.shake); camera.rotateZ(Math.sin(shaking * 47 + 4) * 0.018 * s * feel.shake); }
   // (and the Cleave's blows)
   if (cleave && (cleave.jolt.x || cleave.jolt.y || cleave.jolt.z)) { camera.rotateX(cleave.jolt.x * feel.shake); camera.rotateY(cleave.jolt.y * feel.shake); camera.rotateZ(cleave.jolt.z * feel.shake); }
   // (and the night wizard's blows: your head goes the way of them, and after his smash you are on the ground)
@@ -1320,6 +1324,7 @@ function tick(dt) {
   // (and a deep gold for Gather, while something stands before the sun)
   if (gather && gather.dark > Math.max(time.dark, twister.dark, hole.dark, blast.dark)) { post.doomWarm = 1; post.doom = gather.dark; post.doomTint(0.3, 0.23, 0.13, 0.55); }
   // (and one deep blue for the Lodestar, for as long as it is out)
+  if (red?.dark > Math.max(time.dark,twister.dark,hole.dark,blast.dark)) { post.doomWarm=0; post.doom=red.dark; post.doomTint(.22,.001,.014,.075); }
   if (lodestar && lodestar.dark > Math.max(time.dark, twister.dark, hole.dark, blast.dark, gather?.dark ?? 0)) { post.doomWarm = 0; post.doom = lodestar.dark; post.doomTint(0.006, 0.035, 0.22, 0.03); }
   // (and a deep blue for Nadir, the higher they are)
   if (nadir && nadir.dark > Math.max(time.dark, twister.dark, hole.dark, blast.dark, gather?.dark ?? 0)) { post.doomWarm = 0; post.doom = nadir.dark; post.doomTint(0.06, 0.12, 0.5, 0.2); }
@@ -1344,12 +1349,13 @@ function tick(dt) {
   if (doom?.ink) post.inkTint(1, 0.05, 0.14); else if (domain?.ink) post.inkTint(1, 0.09, 0.06); else post.inkTint();
   // (the Gaze's instant is drawn in its own two colours: red on black, then black on red; and the game's circle is written round the view)
   { const gz = !doom?.ink && !domain?.ink && blast.ink === 0 && !(gather && gather.ink !== 0) && (gazeP?.ink || smiteP?.ink); if (gz) post.inkPair([0.015, 0, 0.02], [1.7, 0.06, 0.05]); else post.inkPair([0, 0, 0], [1, 1, 1]); }
-  if (lodestar?.ink) post.inkPair([0, 0.012, 0.09], [0.55, 1.45, 2.1]);
+  if (red?.ink) post.inkPair([.011,0,.004],red.ink<0?[1.7,1.33,1.19]:[2,.045,.04]);
+  else if (lodestar?.ink) post.inkPair([0, 0.012, 0.09], [0.55, 1.45, 2.1]);
   if (gazeP) post.runeRing(gazeP.rune.on, gazeP.rune.written, gazeP.rune.turn, gazeP.ink ? [1.9, 1.5, 0.75] : [2.4, 1.3, 0.45]);
   // (the great Constellation's instant, theirs or the rival's: ink, and rays from where it ended)
   const zInk = conP?.ink || versus?.foeConstellation?.ink || 0, zAt = conP?.ink ? conP.struck : versus?.foeConstellation?.struck;
   post.inkMix = feel.soft ? SOFT.ink : 1;
-  post.ink = nightFight?.ink ? nightFight.ink : doom?.ink ? doom.ink : domain?.ink ? domain.ink : blast.ink !== 0 ? blast.ink : lodestar?.ink ? lodestar.ink : gather && gather.ink !== 0 ? gather.ink : gazeP?.ink ? gazeP.ink : smiteP?.ink ? smiteP.ink : zInk !== 0 ? zInk : verP?.ink ? verP.ink : time.ink; post.wave = time.wave; post.rewind = time.streak; post.white = (feel.soft ? SOFT.white : 1) * Math.max(blast.white, hole.white, twister.white, time.white, gather?.white ?? 0, zenith?.white ?? 0, nadir?.white ?? 0, titanShock?.white ?? 0, (gazeP?.white ?? 0) * 0.7, (smiteP?.white ?? 0) * 0.85, duel?.white ?? 0, conP?.white ?? 0, verP?.white ?? 0, versus?.foeConstellation?.white ?? 0, nightOf?.white ?? 0); post.blaze = (feel.soft ? SOFT.blaze : 1) * Math.max(blast.blaze * (1 - 0.88 * time.on), gather?.blaze ?? 0, zenith?.blaze ?? 0, nadir?.blaze ?? 0, titanFight?.blaze ?? 0);
+  post.ink = red?.ink ? red.ink : nightFight?.ink ? nightFight.ink : doom?.ink ? doom.ink : domain?.ink ? domain.ink : blast.ink !== 0 ? blast.ink : lodestar?.ink ? lodestar.ink : gather && gather.ink !== 0 ? gather.ink : gazeP?.ink ? gazeP.ink : smiteP?.ink ? smiteP.ink : zInk !== 0 ? zInk : verP?.ink ? verP.ink : time.ink; post.wave = time.wave; post.rewind = time.streak; post.white = (feel.soft ? SOFT.white : 1) * Math.max(red?.white ?? 0, blast.white, hole.white, twister.white, time.white, gather?.white ?? 0, zenith?.white ?? 0, nadir?.white ?? 0, titanShock?.white ?? 0, (gazeP?.white ?? 0) * 0.7, (smiteP?.white ?? 0) * 0.85, duel?.white ?? 0, conP?.white ?? 0, verP?.white ?? 0, versus?.foeConstellation?.white ?? 0, nightOf?.white ?? 0); post.blaze = (feel.soft ? SOFT.blaze : 1) * Math.max(blast.blaze * (1 - 0.88 * time.on), gather?.blaze ?? 0, zenith?.blaze ?? 0, nadir?.blaze ?? 0, titanFight?.blaze ?? 0);
   // (the night wizard's sky, and what of his has just gone off: after everything else has had its say)
   nightOf?.sky(post);
   // (Vermilion's, the eighth of them: round where it struck; and its turned half is in red on black)
@@ -1360,6 +1366,7 @@ function tick(dt) {
   // (against the boss, he is the dark shape of Vermilion's picture)
   if (redInk && titan) { camera.getWorldDirection(inkFwd); post.inkBand(camera, inkFwd.dot(inkTo.copy(titan.chest).sub(camera.position)), 0.55 * titan.tall); } else post.inkBand(camera);
   if (zInk !== 0 && blast.ink === 0 && !doom?.ink && !domain?.ink) post.shock(camera, zAt, 0, 0);
+  else if (red?.shockP || red?.ink) post.shock(camera, red.centre,red.shockR,red.shockP);
   else if (redInk) post.shock(camera, verP.struck, 0, 0);
   else if (doom?.shockP > 0) post.shock(camera, doom.shockAt, doom.shockR, doom.shockP);
   else if (zenith?.shockP > 0) post.shock(camera, zenith.shockAt, zenith.shockR, zenith.shockP);
@@ -1416,7 +1423,7 @@ const head = new THREE.Vector3();
 const lab = window.lab = {
   bossTheme,
   titan, titanBody, titanSkin, titanMoves, audition, bossHud, titanFight, nightFight, titanDev, hop, get fought() { return fought; }, set fought(v) { fought = v; }, get wonIn() { return wonIn; }, get dropping() { return dropping; }, cleave,
-  grade, regrade, probes, aimLab, loadoutPick, get bare() { return bare; }, giant, gather, lodestar, zenith, nadir, doom, gaze, smite, gazeBeats, descent, dirge, chant, hymn, anthem, book, THREE, camera, input, post, renderer, scene, timings, world, walker, clock, air, fx, fire, flames, spells, ruin, blast, hole, twister, time, wizard: other, me, drill, bind, duel, versus, versusNet, night, ward, constellation, earth, vermilion, net, set third(v) { third = Boolean(v); }, set heat(v) { heatAt = v; if (v != null) heat = v; }, get heat() { return heat; }, get third() { return third; }, way: world.way, heightAt: world.ground, ground: world.ground, counts: world.counts,
+  grade, regrade, probes, aimLab, red, loadoutPick, get bare() { return bare; }, giant, gather, lodestar, zenith, nadir, doom, gaze, smite, gazeBeats, descent, dirge, chant, hymn, anthem, book, THREE, camera, input, post, renderer, scene, timings, world, walker, clock, air, fx, fire, flames, spells, ruin, blast, hole, twister, time, wizard: other, me, drill, bind, duel, versus, versusNet, night, ward, constellation, earth, vermilion, net, set third(v) { third = Boolean(v); }, set heat(v) { heatAt = v; if (v != null) heat = v; }, get heat() { return heat; }, get third() { return third; }, way: world.way, heightAt: world.ground, ground: world.ground, counts: world.counts,
   player: walker,
   follow: { get yaw() { return walker.yaw; }, set yaw(v) { walker.yaw = v; }, get pitch() { return walker.pitch; }, set pitch(v) { walker.pitch = v; }, want: 0, distance: 0, pivot: new THREE.Vector3() },
   doll: { man: { bones: { Head: { getWorldPosition: (v) => v.copy(walker.feet).setY(walker.feet.y + 1.66) } } } },
@@ -1465,6 +1472,7 @@ function warmMagic() {
   earth?.warm?.(ahead.clone().setY(world.ground(ahead.x, ahead.z)));
   time.warm();
   gather?.warm(ahead.clone());
+  red?.warm(ahead);
   lodestar?.warm(ahead.clone());
   nadir?.warm(ahead.clone());
   cleave?.warm();
@@ -1632,7 +1640,18 @@ if (!capture) {
   // send them) and a quick match with whoever else is looking are there where another player can be fought (the game
   // is on Patch); practice against the rival the game makes, and the sandbox, are there anywhere.
   const lobby = document.getElementById('lobby'), grab = document.getElementById('grab');
-  const WHY = { left: 'Your rival left', lost: 'The connection was lost', room_full: 'That duel is full', room_not_found: 'That duel is over', room_needs_update: 'Reload the page to play' };
+  const WHY = { left: 'Your rival left', lost: 'The connection was lost', lost_match: 'The connection was lost', bye: 'You left the match', away: 'You left a ranked match', room_full: 'That duel is full', room_not_found: 'That duel is over', room_needs_update: 'Reload the page to play' };
+  const mmss = (ms) => { const t = Math.ceil(ms / 1000); return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`; };
+  const signed = (n) => `${n >= 0 ? '+' : '\u2212'}${Math.abs(n)}`;
+  // (what the title says of how the last duel ended: a rival who left or lost their connection, this player leaving, or
+  // Quick match still shut after leaving one)
+  function whySaid(why) {
+    const small = (t) => `<p class="small">${t}</p>`, away = net?.away;
+    if (why === 'left' && forfeitWon) return `<p><b>${forfeitWon.why === 'lost' ? 'Your rival lost their connection. You win' : 'Your rival left. You win'}</b></p>${forfeitWon.change != null ? small(`Rating ${forfeitWon.value.toLocaleString('en')} (${signed(forfeitWon.change)})`) : ''}`;
+    if (why === 'bye' || why === 'away') return `<p><b>${WHY[why]}</b></p>${small([away?.change != null ? `Rating ${signed(away.change)}` : '', away ? `Quick match again in ${mmss(away.left)}` : ''].filter(Boolean).join(' &middot; '))}`;
+    if (why === 'lost_match') return `<p><b>${WHY[why]}</b></p>${small('The match counts as a loss')}`;
+    return `<p><b>${WHY[why] ?? 'Could not connect'}</b></p>`;
+  }
   let copied = null;
   // (in a game with the mouse let go and no menu up, they are told how to take it up again)
   const told = () => { if (grab) grab.hidden = !(begun && !paused && !locked && !menu?.shown && !testing && device !== 'pad'); };
@@ -1712,7 +1731,7 @@ if (!capture) {
   let bossSelect = null, duelSelect = null;
   // What Patch keeps of you and the boards (src/standings.js): the Stats page draws itself, and is told when what it
   // shows has changed. The scorekeeper's word that a match was kept also says your rating as it moved, said under who won.
-  let standings = null;
+  let standings = null, forfeitWon = null;
   // (the Duel loadout as a page of the pause menu, over a practice: menu.js `own`)
   let loadoutHost = null;
   const loadoutPage = loadoutPick && {
@@ -1725,11 +1744,13 @@ if (!capture) {
       loadoutPick.mount(loadoutHost.querySelector('.host'), { go: { text: 'Back to practice', go: () => menu.run({ do: 'resume' }) } });
     },
     hide() { loadoutHost?.remove(); loadoutHost = null; },
-    key(e) { if (e.code === 'Escape' || e.code === 'Backspace') { if (!e.repeat) page('pause'); return true; } loadoutPick.key(e); return true; },
+    key(e) { if ((e.code === 'Escape' || e.code === 'Backspace') && !loadoutHost?.querySelector('.lo-big')) { if (!e.repeat) page('pause'); return true; } loadoutPick.key(e); return true; },
   };
   onKept = (m, room) => {
     lab.kept = m;
     const mine = m?.rated?.[room?.me?.id];
+    // (the rival left first, and the room has kept it as this side's win: said where the rival's leaving is said)
+    forfeitWon = m?.forfeit && m.winner === room?.me?.id ? { value: mine?.[0] ?? null, change: mine?.[1] ?? null, why: m.why ?? 'left' } : null;
     if (mine && duel && ['over', 'done'].includes(duel.game.phase)) {
       const game = duel.game, rated = game.rated = { value: mine[0], change: mine[1] };
       rankMoved(mine[0] - mine[1], mine[0]).then((k) => { if (k && game.rated === rated) game.ranked = k; });
@@ -1749,10 +1770,10 @@ if (!capture) {
   const pages = {
     // (the bosses: a page of cards, that draws itself)
     bosses: () => ({ own: bossSelect }),
-    // (duels against other players: your rating, the ways into one, and the boards; a page that draws itself)
+    // (duels against other players: the Arena or Classic, the way into one, and the boards; a page that draws itself)
     duels: () => ({ own: duelSelect }),
     main: () => ({
-      text: net?.state.why ? `<p><b>${WHY[net.state.why] ?? 'Could not connect'}</b></p>` : '',
+      text: net?.state.why ? whySaid(net.state.why) : '',
       lines: [
         { do: 'bosses', text: 'Boss fights', fresh: 'New boss' },
         { do: 'sandbox', text: 'Sandbox' },
@@ -1774,7 +1795,10 @@ if (!capture) {
       // (a guest keeps no rating: in a quick match the other player's still moves, Patch counting the guest as 1000)
       // (Play again puts this player back in the quick match queue, whoever the match was against)
       const left = s.gone ? '<p><b>Your rival left</b></p>' : '';
-      if (signedIn !== false || !guest.asks) {
+      // (Classic isn't ranked: nothing to sign in for there)
+      if (signedIn !== false || !guest.asks || CLASSIC) {
+        // (a guest in the control way is shown the line, as ever: said too, so every guest's way is known from what it was shown)
+        if (signedIn === false && !CLASSIC) { const won = Boolean(duel && duel.game.won.you > duel.game.won.foe); guest.shown(won ? 'after_win' : 'after_match', { won }); }
         const say = left + (signedIn === false ? '<p class="small">Sign in to play ranked</p>' : '');
         return { title: '', text: say, esc: 'leave', lines: [{ do: 'playagain', text: 'Play again' }, { do: 'leave', text: 'Leave' }] };
       }
@@ -1795,7 +1819,7 @@ if (!capture) {
       title: 'Controls',
       text: handsTold ? handsWays() : `<div class="keys">${(device === 'pad' ? (duel
         ? CLASSIC ? [[G('ls'), 'Move'], [G('rs'), 'Aim'], [G('south'), 'Jump, and again in the air'], [G('r2'), `Dash; upward with ${G('south')} held`], [G('r1'), 'Lightning, tapped; fire, held'], [G('l2'), 'Ward'], [G('north'), 'Explosion'], [`${G('l1')} held`, 'Frost'], ['◀ or ▲', 'Wall'], [G('r3'), 'Change the view'], [G('start'), 'Pause']]
-        : [[G('ls'), 'Move'], [G('rs'), 'Aim'], [G('south'), 'Jump, and again in the air'], [G('r2'), `Dash; upward with ${G('south')} held`], [G('r1'), 'Vermilion, pressed or held'], ...ORDER.map((i) => [(duel?.loadout ?? MADE)[i], i]).map(([k, i]) => { const b = SLOTS[i].pad.length > 1 ? G(SLOTS[i].pad) : SLOTS[i].pad, PAD = { spear: [`${b} held`, "Zeus's Spear: you leap; let go to throw"], chains: [b, 'Chains, at the rival you look at'], cleave: [`${b}, then ${G('r1')}`, 'Cleave: the stick draws its line'], con: [`${b}, then ${G('r1')}`, 'Constellation: the stick writes its circles'], ward: [b, 'Ward'], singularity: [`${b} held`, 'Singularity: it pulls him in; let go to burst it'], blue: [`${b} held`, 'Blue: lead the star; let go to burst it'], gaze: [`${b} held`, 'Gaze: eyes open where you look'], shield: [`${b} held`, 'Great Shield: let go to throw it back'], earth: [`${b} held`, 'Earth: look over the ground, let go for dragons'] }; return PAD[k]; }), [G('r3'), 'Change the view'], [G('start'), 'Pause']]
+        : [[G('ls'), 'Move'], [G('rs'), 'Aim'], [G('south'), 'Jump, and again in the air'], [G('r2'), `Dash; upward with ${G('south')} held`], [G('r1'), 'Vermilion, pressed or held'], ...ORDER.map((i) => [(duel?.loadout ?? MADE)[i], i]).map(([k, i]) => { const b = SLOTS[i].pad.length > 1 ? G(SLOTS[i].pad) : SLOTS[i].pad, PAD = { spear: [`${b} held`, "Zeus's Spear: you leap; let go to throw"], chains: [b, 'Chains, at the rival you look at'], cleave: [`${b}, then ${G('r1')}`, 'Cleave: the stick draws its line'], con: [`${b}, then ${G('r1')}`, 'Constellation: the stick writes its circles'], ward: [b, 'Ward'], singularity: [`${b} held`, 'Singularity: it pulls him in; let go to burst it'], blue: [`${b} held`, 'Blue: lead the star; let go to burst it'], gaze: [`${b} held`, 'Gaze: eyes open where you look'], shield: [`${b} held`, 'Great Shield: let go to throw it back'], earth: [`${b} held`, 'Earth: look over the ground, let go for dragons'], fire: [`${b} held`, 'Fireball: let go to throw'], blast: [b, 'Explosion, where you look'], frost: [`${b} held`, 'Frost, where you look'], wall: [b, 'Wall'] }; return PAD[k]; }), [G('r3'), 'Change the view'], [G('start'), 'Pause']]
         : [[G('ls'), 'Move'], [G('rs'), 'Look'], [G('l3'), 'Sprint; in the air, drop'], [G('south'), titan ? 'Jump; in the air, dash up' : 'Jump'], [G('east'), titan ? 'Dash' : `Dash; upward with ${G('south')} held`], [G('r2'), 'Cast; hold for more'], ...(COLOSSUS ? [[`${G('r2')}, with the eleventh spell`, 'The Colossus: hold, then let go']] : []), [`${G('l1')} ${G('r1')}`, 'Change spell'], [G('book'), `The book of spells: ${G('ls')} or ${G('dpad')} steps through it, ${G('south')} takes a spell up, ${G('west')} puts it on a key, ${G('east')} shuts it`], ...(titan ? [] : [[`A spell with no key, taken up`, `The wheel of keys asks which key: push ${G('rs')} toward one and press ${G('south')}; ${G('east')} leaves it`]]), [`${G('l2')} or ${G('r2')} held, in the book`, `The wheel of keys: on a spell, push ${G('rs')} toward a key and let go to tie it there`], [`${G('r2')}, then ${G('r2')} held and ${G('rs')}`, 'Cleave: time stops; draw the line, let go to cut'], [G('l2'), 'Cleave: never mind'], ...(gather && hasSpell('gather') ? [[`${G('r2')} held, facing the sun`, 'Gather: let go to drop it']] : []), ...(zenith && hasSpell('zenith') ? [[titan ? `${G('r2')} held, with Zenith` : `${G('r2')} held, the eleventh spell`, 'Zenith: look where, let go to throw']] : []), ...(titan && !dev ? [] : [[`${G('north')}, held`, 'Reset the meadow']]), [G('r3'), 'Change the view'], [G('start'), 'Pause']])
         : duel && CLASSIC ? [['W A S D', 'Move'], ['Space', 'Jump, and again in the air'], ['Shift', 'Dash; upward with Space'], ['Left button', 'Lightning, tapped; fire, held'], ['Right button', 'Ward'], ['Q or the wheel', 'Explosion'], ['E, held', 'Frost'], ['F', 'Wall'], ['V', 'Change the view'], ['P or Esc', 'Pause'], ['M', 'Sound on or off']]
         : duel ? [['W A S D', 'Move'], ['Space', 'Jump, and again in the air'], ['Shift', 'Dash; upward with Space'], ['Left button', 'Vermilion, pressed or held'], ...duelRows(), ['Its key again', 'Put a Cleave or Constellation away'], ['Profile, Duel loadout', 'Your spells for Arena duels'], ['V', 'Change the view'], ['P or Esc', 'Pause'], ['M', 'Sound on or off']]
@@ -1826,6 +1850,7 @@ if (!capture) {
       ],
     }),
     // (in a game: stopped, or, against another player, only the mouse let go, for their page goes on)
+    leaveask: () => ({ title: '', esc: 'resume', text: `<p><b>Leave the match?</b></p><p class="small">${CLASSIC ? 'It counts as a loss' : 'It counts as a loss, and Quick match is locked for 5 minutes'}</p>`, lines: [{ do: 'resume', text: 'Keep playing' }, { do: 'leave', text: 'Leave', sure: true }] }),
     pause: () => ({
       title: net?.playing ? '' : 'Paused', esc: 'resume',
       lines: bossHud && bossHud.boss <= 0
@@ -1850,10 +1875,11 @@ if (!capture) {
   const leave = () => {
     spellUse.said('left');
     if (!duel) { boutEnds('left'); handsSaid('left'); const u = new URL(location.href); for (const k of ['sandbox', 'boss', 'level', 'life', 'heat', 'far']) u.searchParams.delete(k); location.href = u.toString(); return; }
+    const byeNow = Boolean(net?.stakes);
     if (net?.playing || warming) net.leave();
     warming = false; if (duel) duel.unsaid = false; seekSay(null);
     begun = false; paused = false; menuUp = false; sound?.dull(false); document.exitPointerLock?.();
-    if (net) net.state.why = null;
+    if (net) net.state.why = byeNow ? 'bye' : null;
     toTitle('main');
   };
   const menu = !testing ? createMenu({
@@ -1863,12 +1889,14 @@ if (!capture) {
       const act = l.do;
       if (act === 'resume') { dom.requestPointerLock?.()?.catch?.(() => {}); if (net?.playing) shut(); else setPaused(false); return; }
       if (act === 'again') { dom.requestPointerLock?.()?.catch?.(() => {}); setPaused(false); if (fell.going < 0) fell.going = 0; return; }
+      // (a match being had, of either duel: asked first, for leaving it loses it; in the Arena it shuts Quick match a while)
+      if (act === 'leave' && net?.fighting && !l.sure) { page('leaveask'); return; }
       if (act === 'leave') return leave();
       if (act === 'loadout') { page('loadout'); return; }
       // (a guest asked to sign in: Patch asks them; signed in, the page is drawn again as theirs)
       if (act === 'signin') { guest.ask(l.where ?? 'after_match').then(() => menu.draw()); return; }
       // (a guest in the gate, past their third match: another needs them signed in first; practice never does)
-      if (signedIn === false && guest.gated && ['friend', 'quick', 'playagain', 'requeue'].includes(act)) {
+      if (signedIn === false && guest.gated && !CLASSIC && ['friend', 'quick', 'playagain', 'requeue'].includes(act)) {
         guest.shown('ranked_gate', { won: false });
         guest.ask('ranked_gate').then((p) => { if (p) choose(l); else menu.draw(); });
         return;
@@ -1882,6 +1910,8 @@ if (!capture) {
       else if (act === 'quick') net.quick();
       else if (act === 'rematch') { (net ?? versusNet).rematch(); menu.draw(); }
       // (back in the queue at once, practising against the game's own rival while it looks)
+      // (Classic has no Quick match: after its match, back to the Duels page, to play a friend again or practise)
+      else if (act === 'playagain' && CLASSIC && net) { leave(); page('duels'); }
       else if (act === 'playagain') { if (!net && versusNet) { shut(); dom.requestPointerLock?.()?.catch?.(() => {}); versusNet.again(); } else { leave(); net.quick(); } }
       else if (act === 'requeue') { if (versusNet) { location.search = '?sandbox&versus&go=quick'; return; } leave(); net.quick(); }
       else if (act === 'afriend' || act === 'aquick' || act === 'apractise') { track('mode_chosen', { mode: `arena_${act.slice(1)}` }); location.search = `?sandbox&versus${act === 'apractise' ? '' : `&go=${act.slice(1)}`}`; }
@@ -1919,16 +1949,14 @@ if (!capture) {
   // (the bosses' page: it lies in the menu, and is one of its pages)
   if (menu) bossSelect = createBossSelect({ root: lobby, bosses: BOSSES, levels: [['easy', 'Easy'], ['normal', 'Normal'], ['hard', 'Hard']], level, board: true, kept: (l, id = 'sun') => { try { return Number(localStorage.getItem((id === NIGHT_BOSS.id ? NIGHT_BOSS.kept : WON.kept) + (l === 'hard' ? '' : `.${l}`)) ?? NaN); } catch { return NaN; } }, fight: (b, l = level) => { try { localStorage.setItem(LEVEL_KEPT, l); } catch { /* nowhere to keep it */ } modeChosen('boss'); location.search = `?sandbox&boss${b.id === NIGHT_BOSS.id ? '=night' : ''}&level=${l}`; }, back: () => page('main'), hear: (what) => sound?.cue('menu', { set: SET.menu, what: what === 'choose' ? 'start' : what === 'no' ? 'back' : what }) });
   lab.bossSelect = bossSelect;
-  // (the duels' page: it lies in the menu too, and takes its ways into a duel as the menu's own lines would)
-  // (a way into a duel taken on the Duels page, in the duel chosen there: the page is made for one (src/mode.js), so for
-  // the other it is opened again in it, and the way taken once it is ready)
+  // (the duels' page: it lies in the menu too. A way into a duel taken there, in the duel chosen there: the page is made
+  // for one (src/mode.js), so for the other it is opened again in it, and the way taken once it is ready)
   const takeWay = (way, mode = MODE) => {
     if (mode === MODE) return menu.run({ do: way });
     try { localStorage.setItem(MODE_KEPT, mode); sessionStorage.setItem(GO_KEPT, way); } catch { /* not kept: it opens, and waits */ }
-    track('duel_mode_chosen', { mode });
     location.href = urlFor(mode);
   };
-  if (menu) duelSelect = createDuelSelect({ root: lobby, online: () => online, play: (way, mode) => takeWay(way, mode), back: () => page('main'), hear: (what) => sound?.cue('menu', { set: SET.menu, what }) });
+  if (menu) duelSelect = createDuelSelect({ root: lobby, online: () => online, away: () => net?.away ?? null, play: (way, mode) => takeWay(way, mode), chose: (mode) => track('duel_mode_chosen', { mode }), back: () => page('main'), hear: (what) => sound?.cue('menu', { set: SET.menu, what }) });
   lab.duelSelect = duelSelect;
   // (an empty board's way onto it: a quick match in the duel, or the boss at the level shown)
   const goFrom = (what, l) => {
@@ -1969,6 +1997,7 @@ if (!capture) {
   if (duel) { net.setRules(rulesKey); duel.use(rulesKey); }
   if (duel && q.has('chained')) duel.mind.drill = true;
   onNet = (s) => {
+    if (s.phase === 'playing') forfeitWon = null;
     if (warming && s.phase === 'playing') {
       // a rival has come while the wait was being spent practising: the match begins over the practice, from its
       // first round, whatever was going on (a menu up, the game stopped)
@@ -2028,7 +2057,7 @@ if (!capture) {
     if (!begun) { if (titleOn) { if (menu.key(e)) e.preventDefault(); } else if (!['F11', 'F12'].includes(e.code) && !e.ctrlKey && !e.metaKey && !e.altKey) start(false); return; }
     // (a menu over the game takes the keys; P carries on as it stopped)
     // (Tab, in an Arena practice: the Duel loadout, over the paused fight; Tab again, back to it)
-    if (e.code === 'Tab' && loadoutPage && !CLASSIC && !net?.playing && !e.repeat) { e.preventDefault(); if (loadoutHost) setPaused(false); else if (!menu?.shown) { setPaused(true); if (paused) page('loadout'); } return; }
+    if (e.code === 'Tab' && loadoutPage && !CLASSIC && !net?.playing && !e.repeat) { e.preventDefault(); if (loadoutHost) setPaused(false); else if (!menu?.shown) { setPaused(true); if (paused) page('loadout'); } else if (paused) page('loadout'); return; }
     if (menu?.shown) { if ((e.code === 'KeyP' || (e.code === 'Tab' && handsControls)) && !e.repeat) { e.preventDefault(); if (e.code === 'Tab') handsShutAt = performance.now(); if (paused) setPaused(false); else if (net?.playing) shut(); } else if (menu.key(e)) e.preventDefault(); return; }
     // (P stops the game; against another player nothing can stop, and it only lets the mouse go and lays the menu over the fight)
     if (e.code === 'KeyP' && !e.repeat) { if (net?.playing) { document.exitPointerLock?.(); if (menu) page('pause'); } else setPaused(!paused); }

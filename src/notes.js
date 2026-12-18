@@ -22,6 +22,18 @@
 // The doodles are the pictures in public/book/doodle-*.webp: hen, bucket, cat, tea, wizard, snail, frog, quill,
 // cottage, hand, moon, plant.
 export const NOTES = {
+  red: {
+    tried: [['Shove', 'too mild.'], ['Begone', 'rude.']],
+    warn: 'mind the windows!', after: '(across the river, too.)',
+    pet: ['bucket', 'found it at last.'],
+    red: 'Blue brought the bucket back. Red put it on the roof.',
+    count: ['tiles to mend:', 7],
+    gold: 'quite cold to the touch.',
+    side: 'ask to borrow his ladder.',
+    then: 'then duck.',
+    blot: 'a small one.',
+    by: { say: 'gently!', ink: 'red' },
+  },
   fire: {
     tried: [['Hot Ball', 'no.'], ['Fwoosh', 'NO.']],
     warn: 'NOT at the hedge!!', after: '(there is no hedge now.)',

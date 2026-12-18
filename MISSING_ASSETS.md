@@ -1,21 +1,44 @@
-# What is not in this repo
+# Assets required to build Small Magic
 
-**In one line:** four things the published game has are left out because their licences do not let anyone pass them
-on as files: the **wizard** (without him there is no duel, only the sandbox), **Hyperion's moves** (without them the
-boss stands still and never walks or runs, and the build stops), **Erebus's body** (without it the second boss wears
-the wizard's) and the **recordings** (without them the first spells
-still sound, more plainly, and what came later is silent, and the build stops). All can be got again, free. Ask the person before any of them.
+A normal build stops if required files are missing. Run `node build.mjs --check-assets` to list problems without writing a build.
+A fresh checkout needs **206 local files** for the full game. The source includes the spell code and artwork, including Red, Earth and Chains.
 
-| | Without it | To get it |
+| Local files | How to make them | What a partial build loses |
 | --- | --- | --- |
-| The wizard and his moves (`public/people/`) | No duel, no menu: the page opens as the sandbox and says so at the foot of its first screen | The person signs in to Mixamo and downloads 17 files; then one Blender command. [The wizard](#the-wizard), below |
-| Hyperion's moves: his stand, walk and run (`public/boss/moves/*.fbx`) | The boss stands as he was made, arms out, and never walks or runs; his blows still play. `node build.mjs` stops and names the files | The person signs in to Mixamo and downloads 3 files. [Hyperion's moves](#hyperions-moves), below |
-| 104 recordings (`public/audio/`) | The first spells, footsteps and the meadow are only their part made in code; the Cleave, Gather's, Zenith's and Doom's effects, the Shrine's water, Blue, a duel's sounds and the menus' are silent | `node tools/sounds.mjs fetch` (about 1.1 GB down, 14 MB kept). [The recordings](#the-recordings), below |
-| Erebus's body (`public/people/brute.*`) | The second boss wears the wizard's body, without the nine moves that are only his | The person signs in to Mixamo and downloads 10 files; then one Blender command. [Erebus](#erebus), below |
-| Erebus's 38 recordings (`public/audio/nc*`, `nh*`, `nbburn`, `scare*`) | His chains, his blows, his beam's burn and his scream are silent | By hand for now, from the same mirror: [Erebus](#erebus), below |
+| `public/people/wizard.glb`, `wizard.json`, `portrait.webp` | [Wizard](#the-wizard). Download the character and 16 motions from Mixamo, convert in Blender and render the portrait. | The wizard, duel, title screen or life bar portrait |
+| Three FBX files in `public/boss/moves/` | [Hyperion](#hyperions-moves). Download his idle, walk and run from Mixamo. | Hyperion stands still between attacks |
+| `public/people/brute.glb`, `brute.json` | [Erebus](#erebus). Use Alien Soldier, the wizard's 16 motions and nine extra motions. | Erebus falls back to the wizard and loses his own moves |
+| 156 Ogg files in `public/audio/` | [Recordings](#the-recordings). Run `node tools/sounds.mjs fetch` for 104 Sonniss sources with FFmpeg, libvorbis and Python with NumPy and SciPy installed. | Spell, menu, duel and environmental layers |
+| 38 more Ogg files in `public/audio/` | [Erebus recordings](#his-recordings). Cut these manually using the final 38 rows of [the table](#every-recording), or supply licensed alternatives. | Chains, hits, beam burn and screams |
+| Four more Ogg files in `public/audio/` | [Doom](#dooms-screams). Supply your own mixes or licensed replacement screams under the four exact filenames. | Doom's screams |
 
-Rules for all of them: they are **not in this repo** and `.gitignore` keeps them out; **never commit them** to a repo other
-people can read, and never upload them anywhere as files of their own; a game you publish **may** contain them.
+Keep Mixamo and Sonniss files and their derivatives out of source control and standalone downloads.
+Use them only as part of the game under the applicable licences. Leave the raw downloads in `mixamo/` and `sonniss/` outside `public/`.
+The five `nr*.ogg` roars are already tracked. With the 198 local cuts that makes **203 Ogg files**.
+
+## Before publishing
+
+1. Install dependencies with `npm ci`. Follow the steps below for each group. The fetch command alone leaves **42 manual files**.
+2. Run `node tools/sounds.mjs check` for the automatic cuts and `node build.mjs --check-assets` for the full inventory.
+   The full check also reads the characters' animation names and checks file headers. Play-test the result to catch wrong takes, broken playback or an incorrect rig.
+3. Run `npm run build` without flags, then `npm run serve` and `node tools/modes-smoke.mjs http://127.0.0.1:5550/`.
+   Check the portrait, both bosses and Red with sound. Verify the release contains only intended changes against the last live file list.
+   A failed check leaves any old `dist/` in place. Do not publish it.
+
+For a **local preview only**, `node build.mjs --no-people --no-boss-moves --no-recordings` allows missing groups.
+Never ship a build made with these flags, `--no-portrait` or `--bench`.
+
+## Red
+
+Red reuses existing recordings. No new sound downloads are needed once the inventory above is complete.
+The remaining layers are synthesized in `src/sound.js`. The Ogg stems below all live in `public/audio/`.
+
+| Stage | Stems used by Red |
+| --- | --- |
+| Gather | `lsbass`, `lsgrowl`, `lscharge`, `rush`, `wardup`, `shock`, `wardzap`, `snap` |
+| Hold | `lstone` |
+| Release | `snap`, `slash`, `dgpunch`, `wardzap`, `wardup` |
+| Impact and debris | `crack`, `dgsmash`, `boom`, `deep`, `thunder`, `rockbreak`, `bladering` |
 
 ## The wizard
 
@@ -55,8 +78,9 @@ use them in a game, free, and do not let anyone pass them on as files.
 
    It writes `public/people/wizard.glb` (about 4 MB) and `wizard.json`, and prints `MISSING moves the game plays`
    if a file is not there or is named differently.
-5. `npm run build`, then `npm run serve`, then `node tools/portrait.mjs`: it takes his portrait for the duel's life
-   bar from the game itself, into `public/people/portrait.webp`. Build once more.
+5. Once the other groups are ready, run `node build.mjs --no-portrait` for the first render. Run `npm run serve`
+   and in a second terminal run `node tools/portrait.mjs` with Chrome and FFmpeg available. Set `CHROME` to the browser executable if needed.
+   It writes `public/people/portrait.webp`. Rebuild without flags before publishing.
 
 Then the page opens on the title, with the duel. `node tools/duel-check.mjs` plays a round to check it.
 
@@ -137,7 +161,7 @@ To get it:
 38 files in `public/audio`, cut from Sonniss recordings as the rest are and kept out with them: the Chains
 (`nc*.ogg`), his blows on you (`nh*.ogg`), the burn of his beam (`nbburn.ogg`) and his scream in the dark
 (`scare*.ogg`). `node tools/sounds.mjs` does not fetch or cut these yet: each is listed with its recording and the
-part used under [Every recording](#every-recording), at the end, and any recording of the same kind of thing will
+part used under [Every recording](#every-recording), at the end, and any suitably licensed replacement will
 do under the same name. **Without them** those moments are silent and nothing else changes, and **the build stops**
 as it does for the rest (`node build.mjs --no-recordings` builds all the same, never for a release).
 
@@ -165,7 +189,7 @@ The music is not one of them: the title's three pieces, Gather's choir and Zenit
 2. Run `node tools/sounds.mjs fetch`. It needs Node 20 or later, and ffmpeg with libvorbis on the path. It puts the
    recordings in `sonniss/`, skips any already there, and cuts them into `public/audio` (about 14 MB). One file, `lsnote.ogg` (the note under Blue's burst), is made by
    `tools/sound-note.py`, which needs Python with numpy and scipy; without them it is skipped, and Blue bursts without its note.
-3. Run `node tools/sounds.mjs check`. It names every file and says `ok` or `MISSING`; it exits 0 when all are there.
+3. Run `node tools/sounds.mjs check` for these 156 cuts. Add the 38 Erebus cuts and four Doom screams separately.
 4. Build (`npm run build`). The build lists what is in `public/audio`, and the game asks only for what is listed.
    **The build stops** when any recording is missing, and names it: a build without them plays, so it is easy to miss,
    and was released once (2.10.20, without Blue's six: Blue made no sound). `node build.mjs --no-recordings` builds all

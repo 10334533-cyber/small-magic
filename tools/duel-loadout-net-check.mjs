@@ -12,6 +12,8 @@ import { guard } from './no-pointer-lock.mjs';
 guard(chromium);
 const here = resolve(fileURLToPath(import.meta.url), '..', '..'), out = resolve(here, 'shots/loadout');
 const url = process.argv.find((a) => a.startsWith('http')) ?? 'http://localhost:5898/';
+// (--rig: against tools/rig.mjs, Patch's game host run here, where any two guests may meet in a room: url is its play page, http://localhost:5551/duel/)
+const rig = process.argv.includes('--rig');
 mkdirSync(out, { recursive: true });
 const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--mute-audio', '--ignore-gpu-blocklist', ...(process.platform === 'win32' ? ['--use-angle=d3d11'] : []), '--enable-gpu', '--disable-background-timer-throttling', '--disable-renderer-backgrounding'] });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -24,6 +26,14 @@ try {
     p.on('pageerror', (e) => problems.push(`pageerror: ${e.message.slice(0, 300)}`));
     p.on('console', (m) => { if (m.type() === 'error' && !/404|GPU stall/.test(m.text())) problems.push(m.text().slice(0, 300)); });
     await p.goto(`${url}${q}`);
+    if (rig) {
+      // (on tools/rig.mjs: the game is framed in the stand-in play page; what is asked of the page is asked of the frame,
+      // but for the screen, the keys and the mouse)
+      const game = () => p.frames().find((f) => f.url().includes('games.'));
+      for (let i = 0; i < 240 && !(await game()?.evaluate(() => Boolean(window.lab?.ready)).catch(() => false)); i++) await new Promise((r) => setTimeout(r, 500));
+      const f = game(), mine = new Set(['screenshot', 'keyboard', 'mouse']);
+      return { p: new Proxy(f, { get: (t, k) => (mine.has(k) ? (typeof p[k] === 'function' ? p[k].bind(p) : p[k]) : (typeof t[k] === 'function' ? t[k].bind(t) : t[k])) }), problems };
+    }
     await p.waitForFunction(() => window.lab?.ready, null, { timeout: 120000 });
     return { p, problems };
   };
@@ -137,6 +147,32 @@ try {
   await sleep(300);
   after = await bHp();
   check("blue: it takes from B on B's page", after < before, `${before} -> ${after}`);
+  // Classic's four, in the Arena: A takes them; on B's page each does what it does to B
+  await A.p.evaluate(() => { window.lab.duel.loadout = ['fire', 'blast', 'frost', 'wall', 'ward']; });
+  check("B's page hears Classic's four in A's loadout", await until(B, () => window.lab.duel.foeLoadout.join() === 'fire,blast,frost,wall,ward', 5000), await B.p.evaluate(() => window.lab.duel.foeLoadout.join()));
+  await near(10); await fresh(); before = await bHp();
+  await A.p.evaluate(() => { window.face(); window.lab.duel.press('fire', true); }); for (let i = 0; i < 8; i++) { await A.p.evaluate(() => window.face()); await sleep(100); }
+  await A.p.evaluate(() => window.lab.duel.press('fire', false)); await sleep(1800);
+  after = await bHp();
+  check("fireball: it bursts on B on B's page", after < before, `${before} -> ${after}`);
+  await fresh(); before = await bHp();
+  await A.p.evaluate(() => { window.face(); window.lab.duel.press('blast', true); }); await sleep(80); await A.p.evaluate(() => window.lab.duel.press('blast', false));
+  check("explosion: its circles are seen on B's page", await until(B, () => window.lab.duel.foe.gather >= 0, 2000));
+  await sleep(2000); after = await bHp();
+  check("explosion: it takes from B on B's page", after < before, `${before} -> ${after}`);
+  await fresh(); before = await bHp();
+  await A.p.evaluate(() => window.lab.duel.press('frost', true)); for (let i = 0; i < 15; i++) { await A.p.evaluate(() => window.face()); await sleep(100); }
+  check("frost: seen poured on B's page", await B.p.evaluate(() => window.lab.duel.foe.frost >= 0));
+  await A.p.evaluate(() => window.lab.duel.press('frost', false)); await sleep(300);
+  after = await bHp();
+  check("frost: it wears B down on B's page", after < before, `${before} -> ${after}`);
+  await fresh();
+  const walls0 = await B.p.evaluate(() => window.lab.duel.game.heard.filter((h) => /^foe wall/.test(h)).length);
+  await A.p.evaluate(() => { window.lab.duel.press('wall', true); }); await sleep(80); await A.p.evaluate(() => window.lab.duel.press('wall', false)); await sleep(1200);
+  check("wall: A's wall stands on B's page too", (await B.p.evaluate(() => window.lab.duel.game.heard.filter((h) => /^foe wall/.test(h)).length)) > walls0, `${walls0} before`);
+  await B.p.screenshot({ path: resolve(out, 'net-classic-on-b.png') });
+
+  if (rig) for (const x of [A, B]) x.problems = x.problems.filter((m) => !/Content-Security-Policy directive 'webrtc'/.test(m));
   check('no errors', A.problems.length + B.problems.length === 0, [...A.problems, ...B.problems].slice(0, 4).join(' | '));
 } finally {
   await browser.close();

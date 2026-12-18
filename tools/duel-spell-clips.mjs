@@ -28,9 +28,9 @@ const PLAN = {
   cleave: { far: 9, steps: ['f 12', 'down', 'steer -0.14 0 1', 'f 8', 'steer 0.01 0 34', 'f 6', 'up', 'f 60'] },
   con: { far: 11, steps: ['f 12', 'down', 'circles 36', 'up', 'f 70'] },
   gaze: { far: 11, wide: true, steps: ['f 10', 'down', 'f 85', 'up', 'f 25'] },
-  shield: { far: 9, foe: true, steps: ['f 20', 'down', 'f 75', 'up', 'f 50'] },
+  shield: { far: 9, foe: true, fires: true, steps: ['f 20', 'down', 'f 75', 'up', 'f 50'] },
   earth: { far: 12, wide: true, steps: ['f 10', 'down', 'sweep 30', 'up', 'f 95'] },
-  ward: { far: 9, foe: true, steps: ['f 10', 'ward 130'] },
+  ward: { far: 9, foe: true, fires: true, steps: ['f 10', 'ward 130'] },
   singularity: { far: 10, wide: true, steps: ['f 10', 'down', 'f 6', 'tilt -0.014 22', 'f 52', 'up', 'f 45'] },
   blue: { far: 11, wide: true, steps: ['f 10', 'down', 'f 95', 'up', 'f 60'] },
   fire: { far: 10, steps: ['f 10', 'down', 'f 32', 'up', 'f 60'] },
@@ -57,12 +57,13 @@ try {
       const made = ['spear', 'chains', 'cleave', 'con', 'ward'], slot = made.indexOf(k);
       const l = [...made]; if (slot < 0) l[0] = k;
       D.loadout = l;
-      D.mind.asleep = !plan.foe; D.mind.calm = false;
+      D.mind.asleep = !plan.foe; D.mind.calm = false; window.fires = Boolean(plan.fires);
       L.setInput(() => ({ move: { x: 0, y: 0 }, walk: false, sprint: false, strafe: false, jump: false, jumpHeld: false, look: { x: 0, y: 0 }, zoom: 0, device: 'keyboard', cast: null, spell: 0, pause: false, any: false }));
       // (the rival set down `far` m before you, on open ground, and both made whole)
       const y = D.you.feet, a = L.walker.yaw;
       D.foe.feet.x = y.x + Math.sin(a) * plan.far; D.foe.feet.z = y.z + Math.cos(a) * plan.far;
-      D.you.hp = D.foe.hp = 200;
+      // (both whole, at the life a wizard begins a round with: the Arena's)
+      window.full = D.you.hp; D.foe.hp = window.full;
       window.face = () => { const c = L.camera.position, f = D.foe.feet, d = Math.hypot(f.x - c.x, f.z - c.z); L.walker.yaw = Math.atan2(f.x - c.x, f.z - c.z); L.walker.pitch = Math.atan2(c.y - (f.y + 1.1), d); };
       // (the eye: behind him and to his right, both wizards in the picture; further out for the big ones)
       window.eye = (wide) => { const f = D.you.feet, o = D.foe.feet, dx = o.x - f.x, dz = o.z - f.z, d = Math.hypot(dx, dz) || 1, ux = dx / d, uz = dz / d, back = wide ? 6 : 3.2, side = wide ? 6.5 : 4.2, up = wide ? 4 : 2;
@@ -80,6 +81,8 @@ try {
         if (fn !== 'steer' && fn !== 'circle' && !D.you.casting?.match?.(/cleave|con/)) { window.face(); L.walker.pitch += window.tilt ?? 0; }
         if (fn === 'sweep') { L.walker.yaw += Math.sin(arg * 0.25) * 0.02; L.walker.pitch += 0.002; }
         D.you.hp = Math.max(D.you.hp, 40); D.foe.hp = Math.max(D.foe.hp, 40);
+        // (for what stops or sends back: the rival keeps Vermilion coming)
+        if (window.fires) { D.mind.verFor = Math.max(D.mind.verFor, 0.5); D.mind.ver = 9; }
         L.view(null); L.step(1 / 60, 2);
       }, { wide: Boolean(plan.wide), fn, arg, k });
       await p.screenshot({ path: `${dir}/${String(n++).padStart(4, '0')}.jpg`, quality: 90 });

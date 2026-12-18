@@ -222,7 +222,7 @@ export function createMore({ air, world, fx, fire, scene, camera, d, h }) {
   /** How far the other's hole pulls him this frame: toward the ground under it, harder the nearer; not while he dashes. */
   function pullOf(v, dt) {
     const S = M.singularity, w = v.against, hl = w?.kit?.singularity;
-    if (!hl || v.dead || v.dash > 0 || game.phase !== 'fight' || (hl.phase !== 'open' && hl.phase !== 'shut')) return null;
+    if (!hl || v.dead || v.dash > 0 || v.bound || game.phase !== 'fight' || (hl.phase !== 'open' && hl.phase !== 'shut')) return null;
     const g = hl.ground, dx = g.x - v.feet.x, dz = g.z - v.feet.z, dd = Math.hypot(dx, dz);
     if (dd > S.field || dd < 0.3) return null;
     const sp = S.pull * Math.min(1.25, hl.grip) * Math.sqrt(1 - dd / S.field) * dt;
@@ -404,6 +404,10 @@ export function createMore({ air, world, fx, fire, scene, camera, d, h }) {
       const g = w.kit.gaze, e = w.kit.earth;
       if (g?.phase === 'open') return { reach: true, focus: tmp2.copy(g.centre).setY(g.centre.y + 1.2) };
       if (w.casting === 'earth' && e) return { reach: true, focus: w === you ? tmp2.copy(w.wants.on) : tmp2.copy(w.against.feet) };
+      // (the Singularity held open: the staff up at the hole; Blue led: at the star)
+      const sg = w.kit.singularity, bl = w.kit.blue;
+      if (w.casting === 'singularity' && sg && (sg.phase === 'open' || sg.phase === 'shut')) return { reach: true, focus: tmp2.copy(sg.centre) };
+      if (w.casting === 'blue' && bl) return { reach: true, focus: tmp2.copy(bl.centre) };
       return null;
     },
     /** Whether the Gaze carries him up (it does, held open). */
