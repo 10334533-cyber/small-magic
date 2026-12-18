@@ -1,6 +1,6 @@
 // The duel's stones never move or break, for every player (ruin.js `still`): A has WebGPU, B has none. Both must have
 // the same stones in the same places, no physics, and a walk into the same stone turns both aside to the same spot.
-//   node tools/duel-still-check.mjs [http://localhost:5897/]
+//   node tools/duel-still-check.mjs [http://localhost:5897/] [--practice]   (--practice: no room, each page in a practice)
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright-core';
@@ -9,6 +9,7 @@ import { guard } from './no-pointer-lock.mjs';
 guard(chromium);
 const here = resolve(fileURLToPath(import.meta.url), '..', '..'), out = resolve(here, 'shots/still');
 const url = process.argv.find((a) => a.startsWith('http')) ?? 'http://localhost:5897/';
+const practice = process.argv.includes('--practice');
 const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--mute-audio', '--enable-unsafe-webgpu', '--ignore-gpu-blocklist', ...(process.platform === 'win32' ? ['--use-angle=d3d11'] : []), '--enable-gpu', '--disable-background-timer-throttling', '--disable-renderer-backgrounding'] });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let fails = 0;
@@ -27,10 +28,16 @@ try {
   const [A, B] = await Promise.all([open('?test=1&nopad&nosound', true), open('?test=2&nopad&nosound', false)]);
   check('A has WebGPU, B has none', (await A.p.evaluate(() => !!navigator.gpu)) && !(await B.p.evaluate(() => !!navigator.gpu)));
   const until = async (x, fn, ms = 20000) => { try { await x.p.waitForFunction(fn, null, { timeout: ms }); return true; } catch { return false; } };
-  await A.p.evaluate(() => window.lab.net.quick());
-  await until(A, () => window.lab.net.state.phase === 'waiting');
-  await B.p.evaluate(() => window.lab.net.quick());
-  check('both are in the duel', (await until(A, () => window.lab.net.state.phase === 'playing')) && (await until(B, () => window.lab.net.state.phase === 'playing')));
+  // (--practice: each in a practice of its own, where no room can be had: each page builds the stones itself all the same)
+  if (practice) {
+    await Promise.all([A, B].map((x) => x.p.evaluate(() => window.lab.menu.run({ do: 'practise' }))));
+    check('both are in a duel (practice)', (await until(A, () => Boolean(window.lab.duel))) && (await until(B, () => Boolean(window.lab.duel))));
+  } else {
+    await A.p.evaluate(() => window.lab.net.quick());
+    await until(A, () => window.lab.net.state.phase === 'waiting');
+    await B.p.evaluate(() => window.lab.net.quick());
+    check('both are in the duel', (await until(A, () => window.lab.net.state.phase === 'playing')) && (await until(B, () => window.lab.net.state.phase === 'playing')));
+  }
   check('round 1 begins', (await until(A, () => window.lab.duel?.game.phase === 'fight', 30000)) && (await until(B, () => window.lab.duel?.game.phase === 'fight', 30000)));
   const info = (x) => x.p.evaluate(() => { const r = window.lab.ruin; return r && { still: !!r.still, count: r.count, pieces: r.peek(0, 0, 9999).filter((p) => !/tree|trunk|branch|leaf|crown|bough/.test(p.role)) }; });
   const a = await info(A), b = await info(B);

@@ -11,6 +11,7 @@
 //
 // Let go, it falls in on itself: a moment in which everything is pulled, then nothing, then all it held is thrown
 // out again, level, in a ring.
+import { surfaceAt, nearbyTrees } from './spell-world.js';
 import * as THREE from 'three';
 import { AIR } from './air.js';
 import { SIGIL } from './sigil.js';
@@ -104,7 +105,7 @@ export function createHole({ air, world, fx, fire, ruin, scene }) {
   const MINE = [[0.75, 0.5, 1], [1, 0.95, 1], [1, 0.8, 0.45], [0.5, 0.35, 1]], HIS = [[1, 0.1, 0.05], [1, 0.3, 0.12], [0.6, 0.02, 0.03], [1, 0.55, 0.3]], LEAF = [[0.3, 0.62, 0.12], [0.45, 0.72, 0.16], [1, 0.55, 0.75], [1, 0.97, 0.9], [0.2, 0.35, 0.9]];
   const pick = (list) => list[Math.floor(Math.random() * list.length)];
   let grip = 0, closing = 0;
-  let big = 1, phase = 'idle', held = 0, age = 0, since = 0, real = 0, turned = 0, Rh = 0, R0 = 0, power = 0, dark = 0, shake = 0, pace = 1, white = 0, fov = 0, blur = 0, shockR = 0, shockP = 0, warm = 0, gone = 0;
+  let high = null, big = 1, phase = 'idle', held = 0, age = 0, since = 0, real = 0, turned = 0, Rh = 0, R0 = 0, power = 0, dark = 0, shake = 0, pace = 1, white = 0, fov = 0, blur = 0, shockR = 0, shockP = 0, warm = 0, gone = 0;
 
   function show(on, written) {
     // (the circles above and below it are left out: seen edge-on they were a hat and a saucer)
@@ -120,15 +121,16 @@ export function createHole({ air, world, fx, fire, ruin, scene }) {
     const n = (30 + 170 * strength) * dt;
     for (let q = Math.floor(n) + (Math.random() < n % 1 ? 1 : 0); q > 0; q--) {
       const a = Math.random() * 6.283, d = 8 + 22 * Math.random(), up = Math.random(), x = C.x + Math.cos(a) * d, z = C.z + Math.sin(a) * d;
-      const gy = Math.max(world.ground(x, z), world.water), tv = 4 + 5 * Math.random(), p = Math.random();
+      const gy = surfaceAt(world, x, z), tv = 4 + 5 * Math.random(), p = Math.random();
       const o = { x, y: gy + 0.3 + up * up * (HEIGHT + 3), z, vx: -Math.sin(a) * tv, vy: 1 + 2 * Math.random(), vz: Math.cos(a) * tv, life: 2.4 + Math.random() };
       if (p < 0.42) fx.spawn({ ...o, kind: 1, size: [0.1, 0.03], colour: pick(his.value > 0.5 ? HIS : MINE) });
       else if (p < 0.66) fx.spawn({ ...o, kind: 3, size: [0.14, 0.05], colour: pick(his.value > 0.5 ? HIS : MINE) });
       else if (p < 0.93) { if (world.grassAt(x, z) > 0.4) fx.spawn({ ...o, y: gy + 0.3, kind: 4, size: [0.09, 0.09], colour: pick(LEAF), rot: Math.random() * 6.283, spin: rnd(9) }); }
       else fx.spawn({ ...o, kind: 7, size: [0.4, 0.2], colour: [0.8, 0.6, 1], rot: 0 });
     }
-    for (let t = 1; t < world.trees.length; t++) {
-      const tree = world.trees[t], d = Math.hypot(tree.x - G.x, tree.z - G.z);
+    for (const tree of nearbyTrees(world, G.x, G.z, 34)) {
+      if (!tree) continue;
+      const d = Math.hypot(tree.x - G.x, tree.z - G.z);
       if (d > 34 || !tree.clumps.length || tree.burnt > 0.8) continue;
       const near = 1 - d / 34;
       tree.shake = Math.max(tree.shake ?? 0, 0.75 * strength * near); world.treeChanged(tree);
@@ -150,7 +152,7 @@ export function createHole({ air, world, fx, fire, ruin, scene }) {
     for (let i = 0; i < 90; i++) { const a = Math.random() * 6.283, sp = 8 + 24 * Math.random(); fx.spawn({ kind: 4, x: C.x + rnd(1), y: C.y + rnd(1), z: C.z + rnd(1), vx: Math.cos(a) * sp, vy: 2 + rnd(5), vz: Math.sin(a) * sp, life: 2.5 + 1.5 * Math.random(), size: [0.11, 0.11], colour: pick(LEAF), grav: -3, drag: 0.7, rot: Math.random() * 6.283, spin: rnd(9) }); }
     fx.spawn({ kind: 6, x: C.x, y: C.y, z: C.z, life: 0.28, size: [2, 16], colour: [0.85, 0.75, 1], alpha: 0.9 });
     ruin?.fling(C, 19);
-    for (let t = 1; t < world.trees.length; t++) { const tree = world.trees[t]; if (Math.hypot(tree.x - G.x, tree.z - G.z) < 40) { tree.shake = 1; world.treeChanged(tree); } }
+    for (const tree of nearbyTrees(world, G.x, G.z, 40)) { if (!tree) continue; if (Math.hypot(tree.x - G.x, tree.z - G.z) < 40) { tree.shake = 1; world.treeChanged(tree); } }
   }
 
   const api = {
@@ -159,6 +161,8 @@ export function createHole({ air, world, fx, fire, ruin, scene }) {
     get his() { return his.value; }, set his(v) { his.value = v; },
     /** How many times its own size it is (the night wizard's is larger than yours). */
     get big() { return big; }, set big(v) { big = v; },
+    /** How high over the place it opens (m), where asked (the duel opens it lower, where it is seen); null, as made. */
+    get high() { return high; }, set high(v) { high = v; },
     get open() { return phase === 'open'; },
     /** Which part of it this is (idle, open, shut, burst); how hard it draws; and how far shut it is (0 to 1). */
     get phase() { return phase; }, get grip() { return phase === 'open' || phase === 'shut' ? grip : 0; }, get closing() { return phase === 'shut' ? closing : 0; },
@@ -173,7 +177,7 @@ export function createHole({ air, world, fx, fire, ruin, scene }) {
     light,
     /** Opened, over a place. */
     begin(target, eye) {
-      phase = 'open'; held = 0; age = 0; turned = 0; G.copy(target); C.copy(target).setY(target.y + HEIGHT * (1 + 0.5 * (big - 1)));
+      phase = 'open'; held = 0; age = 0; turned = 0; G.copy(target); C.copy(target).setY(target.y + (high ?? HEIGHT) * (1 + 0.5 * (big - 1)));
       const hx = C.x - eye.x, hz = C.z - eye.z, hd = Math.hypot(hx, hz) || 1, tip = Math.max(-0.6, Math.min(0, 0.13 - Math.atan2(C.y - eye.y, hd)));
       rig.quaternion.setFromUnitVectors(UP, lean.set((hx / hd) * Math.sin(tip), Math.cos(tip), (hz / hd) * Math.sin(tip)).normalize());
     },
@@ -184,6 +188,9 @@ export function createHole({ air, world, fx, fire, ruin, scene }) {
     warm(p) { warm = 3; C.copy(p); },
 
     /** For the spell of time: all that it is, to be written down; and put back as it was. */
+    clear() {
+      api.recall(idle); warm = 0; light.power = 0; U.uPush.value[3].w = 0;
+    },
     memory() { return { phase, grip, closing, held, age, since, real, turned, Rh, R0, power, dark, shake, pace, white, fov, blur, shockR, shockP, gone, cx: C.x, cy: C.y, cz: C.z, gx: G.x, gy: G.y, gz: G.z }; },
     recall(o) {
       ({ phase, grip, closing, held, age, since, real, turned, Rh, R0, power, dark, shake, pace, white, fov, blur, shockR, shockP, gone } = o);
@@ -252,5 +259,6 @@ export function createHole({ air, world, fx, fire, ruin, scene }) {
       fov += (wantFov - fov) * Math.min(1, realDt * 9);
     },
   };
+  const idle = api.memory();
   return api;
 }

@@ -15,6 +15,7 @@
 // meadow's own, lifted out of the physics while they are held (ruin.js `moon`). The star is drawn flat, facing the
 // eye, and redrawn fourteen times a second, as a thing drawn by hand is: a white heart, tongues of cyan that wind
 // round it, a torn body of deep blue, dark cracks over the light. Round it go flat white ribbons of air.
+import { surfaceAt, waterLevel, mapDistance, nearbyTrees } from './spell-world.js';
 import * as THREE from 'three';
 import { AIR, GROUND } from './air.js';
 
@@ -192,11 +193,15 @@ export function createLodestar({ air, world, fx, ruin, scene, heard = null }) {
   const p0A = new THREE.InstancedBufferAttribute(new Float32Array(POOL * 4), 4), p1A = new THREE.InstancedBufferAttribute(new Float32Array(POOL * 4), 4), p2A = new THREE.InstancedBufferAttribute(new Float32Array(POOL * 4), 4);
   geo.setAttribute('aP0', p0A); geo.setAttribute('aP1', p1A); geo.setAttribute('aP2', p2A);
   const slabA = new THREE.InstancedBufferAttribute(new Float32Array(POOL * 4), 4); geo.setAttribute('aSlab', slabA);
+  const NEAR_EYE = { value: 0 };
   const SHARD = /* glsl */ `
     attribute vec3 aPush; attribute float aShape; attribute float aCorner; attribute vec3 aKind; attribute float aHit; attribute vec4 aP0; attribute vec4 aP1; attribute vec4 aP2; attribute vec4 aSlab;
     varying vec3 vW; varying vec3 vL; varying vec3 vKind; varying float vHit;
-    uniform float uLine;
+    uniform float uLine; uniform float uNear;
     void main() {
+      // (where asked (the duel's): a piece that comes within uNear of the eye is not drawn, so that one flying past
+      // whoever it is led into does not fill all they see)
+      if (uNear > 0.0 && distance((modelMatrix * instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz, cameraPosition) < uNear) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
       // (only the corners of the shape this piece is are drawn; the others are drawn at no size)
       float mine = step(abs(aShape - aKind.x), 0.5); mat3 m = mat3(instanceMatrix); float s2 = dot(m[0], m[0]);
       vec3 P = position, push = aPush;
@@ -220,7 +225,7 @@ export function createLodestar({ air, world, fx, ruin, scene, heard = null }) {
       vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w;
     }`;
   const shardMat = new THREE.ShaderMaterial({
-    uniforms: { uBall: { value: new THREE.Vector4(0, -999, 0, 1) }, uGlow: { value: 0 }, uLine: { value: 0 } },
+    uniforms: { uBall: { value: new THREE.Vector4(0, -999, 0, 1) }, uGlow: { value: 0 }, uLine: { value: 0 }, uNear: NEAR_EYE },
     vertexShader: SHARD,
     fragmentShader: AIR + GROUND + /* glsl */ `
       uniform vec4 uBall; uniform float uGlow; varying vec3 vW; varying vec3 vL; varying vec3 vKind; varying float vHit;
@@ -253,7 +258,7 @@ export function createLodestar({ air, world, fx, ruin, scene, heard = null }) {
       }`,
   });
   air.share(shardMat);
-  const lineMat = new THREE.ShaderMaterial({ side: THREE.BackSide, uniforms: { uLine: { value: 1 } }, vertexShader: SHARD, fragmentShader: /* glsl */ `void main() { gl_FragColor = vec4(0.004, 0.012, 0.07, 1.0); }` });
+  const lineMat = new THREE.ShaderMaterial({ side: THREE.BackSide, uniforms: { uLine: { value: 1 }, uNear: NEAR_EYE }, vertexShader: SHARD, fragmentShader: /* glsl */ `void main() { gl_FragColor = vec4(0.004, 0.012, 0.07, 1.0); }` });
   const shards = new THREE.InstancedMesh(geo, shardMat, POOL), lines = new THREE.InstancedMesh(geo, lineMat, POOL);
   lines.instanceMatrix = shards.instanceMatrix;
   for (const m of [shards, lines]) { m.frustumCulled = false; m.count = 0; m.castShadow = false; m.receiveShadow = false; scene.add(m); }
@@ -327,6 +332,8 @@ export function createLodestar({ air, world, fx, ruin, scene, heard = null }) {
   const light = { x: 0, y: -999, z: 0, r: 30, c: [0.3, 1.05, 2.5], power: 0 };
   let seed0 = 0, sheetT = 0, stonesWas = 0, wakeT = 0, breakT = -1, launched = 0, flow = 0;
   const taken = new Set(), eyeAt = V();
+  // (`most`: the biggest the ball gets, m: the sandbox's own unless it is asked for smaller, as the duel does)
+  let near = 0, most = RMAX, tears = true;
   let phase = 'idle', held = 0, age = 0, since = 0, clock = 0, turn = 0, vol = 0, Rs = ORB, R = ORB, pack = LOOSE, heat = 0, stones = 0, debt = 0, tick = 0, pits = 0, warming = 0, dugAt_ = -9, struck = false, lowNow = 0;
   /** For the page: the frames of the instant it bursts (page.js `nova`), in the cold colours. Light and dark by turns, then flat tones, a blink of white, and back. */
   const NOVA = [1, 2, 1, 2, 3, 3, 4, 3, 5, 5], LEAVES = [1, 2, 1, 2, 3, 4], nova = { on: false, mode: 0, k: 0, frame: 0, at: new THREE.Vector2(0.5, 0.5), r: 0.1, cold: 1 }; let novaT = -1, seq = NOVA;
@@ -334,7 +341,7 @@ export function createLodestar({ air, world, fx, ruin, scene, heard = null }) {
   const pool = [], free = [], X = V(1, 0, 0), Y = V(0, 1, 0), tA = V(), tB = V(), tC = V(), qA = new THREE.Quaternion(), qB = new THREE.Quaternion(), M = new THREE.Matrix4(), S = V();
   for (let i = POOL - 1; i >= 0; i--) free.push(i);
   let used = 0;
-  const radiusOf = () => Math.min(RMAX, Math.cbrt(ORB ** 3 + (3 * (vol + stones * 0.4)) / (4 * Math.PI)));
+  const radiusOf = () => Math.min(most, Math.cbrt(ORB ** 3 + (3 * (vol + stones * 0.4)) / (4 * Math.PI)));
   /** How far out a thing is drawn that is so far out in the ball packed tight. */
   const out = (r) => ORB + (r - ORB) * pack;
 
@@ -352,6 +359,8 @@ export function createLodestar({ air, world, fx, ruin, scene, heard = null }) {
 
   /** A piece comes out of the world at (x, z): which shape, so big, coming loose after so long. */
   function tear(x, z, size, shape, wait, dug, y0 = null, cell = null) {
+    // (where it may take nothing of the ground (a duel's): nothing is torn up for it)
+    if (!tears) return null;
     let i = free.pop();
     if (i === undefined) {
       // (none left: the one that has lain longest where an earlier one dropped it; or the one deepest in the ball)
@@ -391,13 +400,14 @@ export function createLodestar({ air, world, fx, ruin, scene, heard = null }) {
   const cost = { tell: 0, crack: 0, dig: 0, draw: 0, dust: 0, air: 0, show: 0, stones: 0 }, now = () => performance.now();
   function crack(x, z, r, depth, wave, always = false) { const t = now(), n = crack_(x, z, r, depth, wave, always); cost.crack += now() - t; return n; }
   function crack_(x, z, r, depth, wave, always = false) {
+    if (!tears) return 0;
     const made = [], at = new Map();
     for (let rr = Math.floor((z - r) / (3 * UZ)); rr <= Math.ceil((z + r) / (3 * UZ)); rr++) {
       for (let q = Math.floor(((x - r) / UX - rr) / 2); q <= Math.ceil(((x + r) / UX - rr) / 2); q++) {
         const ix = 2 * q + rr, iz = 3 * rr, cx = ix * UX, cz = iz * UZ, d = Math.hypot(cx - x, cz - z);
-        if (d > r || Math.hypot(cx - feet.x, cz - feet.z) < 4.2 || Math.abs(cx) > 122 || Math.abs(cz) > 122) continue;
+        if (d > r || Math.hypot(cx - feet.x, cz - feet.z) < 4.2 || mapDistance(world, cx, cz) < 6) continue;
         const key = ix * 4096 + iz; if (taken.has(key)) continue;
-        const y = world.ground(cx, cz); if (y < world.water + 0.25) continue;
+        const y = world.ground(cx, cz); if (y < waterLevel(world, cx, cz) + 0.25) continue;
         taken.add(key);
         const m = { ix, iz, cx, cz, x: cx, z: cz, y, d, dug: (world.dugAt?.(cx, cz) ?? 0) < -0.3, slab: null }; made.push(m); at.set(key, m);
       }
@@ -490,15 +500,21 @@ export function createLodestar({ air, world, fx, ruin, scene, heard = null }) {
   function site(reach, to) {
     for (let n = 0; n < 8; n++) {
       const a = Math.random() * 6.283, d = reach * Math.sqrt(0.02 + 0.98 * Math.random()), x = G.x + Math.cos(a) * d, z = G.z + Math.sin(a) * d;
-      if (Math.hypot(x - feet.x, z - feet.z) < 3.5 || Math.abs(x) > 122 || Math.abs(z) > 122) continue;
-      if (world.ground(x, z) < world.water + 0.25) continue;
+      if (Math.hypot(x - feet.x, z - feet.z) < 3.5 || mapDistance(world, x, z) < 6) continue;
+      if (world.ground(x, z) < waterLevel(world, x, z) + 0.25) continue;
       return to.set(x, d, z);
     }
     return null;
   }
   /** Whether something built, or a tree, stands near (x, z): there, more of what comes loose is board and beam. */
   function built(x, z) {
-    for (let t = 1; t < world.trees.length; t += 3) { const tree = world.trees[t]; if (Math.abs(tree.x - x) < 7 && Math.abs(tree.z - z) < 7) return true; }
+    if (world.nearTrees) {
+      for (const tree of world.nearTrees(x, z, 10)) {
+        if (tree.id % 3 === 1 && Math.abs(tree.x - x) < 7 && Math.abs(tree.z - z) < 7) return true;
+      }
+    } else {
+      for (let t = 1; t < world.trees.length; t += 3) { const tree = world.trees[t]; if (Math.abs(tree.x - x) < 7 && Math.abs(tree.z - z) < 7) return true; }
+    }
     return (ruin?.near?.(x, z, 9) ?? false);
   }
 
@@ -540,8 +556,14 @@ export function createLodestar({ air, world, fx, ruin, scene, heard = null }) {
     heart.position.copy(C); heart.scale.setScalar(b * 0.6); heart.material.uniforms.uOn.value = on;
     for (const m of [star, rays]) { m.position.copy(C); m.quaternion.copy(camera.quaternion); }
     star.scale.setScalar(b * 5.2); rays.scale.setScalar(b * 10);
+    // (`near`, where it is asked for (the duel): the flat star and its rays fade as the eye comes within that of it,
+    // so that one led into whoever is looking does not fill all they see)
+    const seen = near > 0 ? sstep(near * 0.35, near, camera.position.distanceTo(C) - Math.max(R, ORB)) : 1, on_ = on;
+    on *= seen;
+    heart.material.uniforms.uOn.value = on; heart.visible = heart.visible && on > 0.004;
     const u = star.material.uniforms; u.uOn.value = on; u.uT.value = clock; u.uHeat.value = heat; u.uPulse.value = flare;
     rays.material.uniforms.uOn.value = on; rays.material.uniforms.uT.value = clock; rays.material.uniforms.uRay.value = on * (phase === 'wind' ? 0.2 * w : 0.2 + 0.25 * heat + 0.9 * flare); rays.material.uniforms.uFlare.value = on * (phase === 'wind' ? 0.25 * w : 0.3 + 0.3 * heat + 0.9 * flare);
+    on = on_;
     shardMat.uniforms.uBall.value.set(C.x, C.y, C.z, Math.max(R, 2)); shardMat.uniforms.uGlow.value = live ? on * (0.9 + 0.4 * heat + 0.6 * flare) : Math.max(0, 0.6 * (1 - since / 0.4)) * (phase === 'after' ? 1 : 0);
   }
 
@@ -628,7 +650,7 @@ export function createLodestar({ air, world, fx, ruin, scene, heard = null }) {
           } else if (hard > 8 && s.bounced < 1) {
             s.bounced++; s.v.set(s.v.x * 0.45, -s.v.y * 0.22, s.v.z * 0.45); s.spin *= 0.5; say('lodeLand', { x: s.p.x, y: s.p.y, z: s.p.z, size: s.size, hard });
             if (Math.random() < 0.6) fx.spawn({ kind: 2, x: s.p.x, y: floor + 0.3, z: s.p.z, vx: rnd(2.5), vy: 1 + 1.6 * Math.random(), vz: rnd(2.5), life: 1 + 0.9 * Math.random(), size: [0.6, 1.6 + s.size * 0.5], colour: [0.6, 0.62, 0.66], alpha: 0.26, drag: 0.9 });
-            if (world.digs && s.size > 2.2 && hard > 14 && pits < 5 && s.p.y > world.water + 0.3 && (world.dugAt?.(s.p.x, s.p.z) ?? 0) > -1) { pits++; world.dig(s.p.x, s.p.z, s.size * 0.6, Math.min(1.5, s.size * 0.3), { rays: 0, spread: 1.9, later: true }); }
+            if (world.digs && s.size > 2.2 && hard > 14 && pits < 5 && s.p.y > waterLevel(world, s.p.x, s.p.z) + 0.3 && (world.dugAt?.(s.p.x, s.p.z) ?? 0) > -1) { pits++; world.dig(s.p.x, s.p.z, s.size * 0.6, Math.min(1.5, s.size * 0.3), { rays: 0, spread: 1.9, later: true }); }
           } else { s.mode = 'rest'; s.born = clock; s.p.y = floor - s.thick * 0.1; }
         }
       }
@@ -678,7 +700,7 @@ export function createLodestar({ air, world, fx, ruin, scene, heard = null }) {
     for (let k = 0; k < n; k++) { tA.set(rnd(1), rnd(1), rnd(1)).normalize(); const d = R * Math.cbrt(Math.random()), sp = 5 + 20 * Math.random(), g = [[0.78, 0.79, 0.82], [0.58, 0.59, 0.63], [0.4, 0.41, 0.46]][k % 3]; fx.spawn({ kind: 2, x: C.x + tA.x * d, y: Math.max(G.y + 0.4, C.y + tA.y * d), z: C.z + tA.z * d, vx: tA.x * sp, vy: tA.y * sp * 0.6 + 1, vz: tA.z * sp, life: 1.1 + 1.5 * Math.random(), size: [1 + R * 0.5, 3 + R * 1.5], colour: g, alpha: 0.5, drag: 2.6 }); }
     for (let k = 0; k < n * 4; k++) { tA.set(rnd(1), rnd(1), rnd(1)).normalize(); const sp = 10 + 30 * Math.random(); fx.spawn({ kind: 4, x: C.x + tA.x * R * 0.6, y: C.y + tA.y * R * 0.6, z: C.z + tA.z * R * 0.6, vx: tA.x * sp, vy: tA.y * sp + 4, vz: tA.z * sp, life: 1.2 + 1.6 * Math.random(), size: [0.1 + 0.22 * Math.random(), 0.1 + 0.14 * Math.random()], colour: Math.random() < 0.5 ? [0.3, 0.22, 0.14] : [0.3, 0.3, 0.33], grav: -9, drag: 0.5, rot: Math.random() * 6.283, spin: rnd(14) }); }
     fx.spawn({ kind: 6, x: C.x, y: C.y, z: C.z, life: 0.2, size: [R * 3, R * 9 + 8], colour: [0.6, 0.92, 1], alpha: 0.7 });
-    for (let t = 1; t < world.trees.length; t++) { const tree = world.trees[t]; if (Math.hypot(tree.x - G.x, tree.z - G.z) < 50) { tree.shake = 1; world.treeChanged(tree); } }
+    for (const tree of nearbyTrees(world, G.x, G.z, 50)) { if (!tree) continue; if (Math.hypot(tree.x - G.x, tree.z - G.z) < 50) { tree.shake = 1; world.treeChanged(tree); } }
     if (fx.attract === pull) fx.attract = null;
     U.uHole.value.w = 0; U.uPush.value[3].w = 0;
     say('lodeBurst', { x: C.x, y: C.y, z: C.z, heat });
@@ -689,6 +711,12 @@ export function createLodestar({ air, world, fx, ruin, scene, heard = null }) {
     get phase() { return phase; },
     get centre() { return C; }, get ground() { return G; }, get radius() { return R; },
     /** How much it has taken, 0 to 1; and how fast it is going (m/s). */
+    /** How near the eye it may come before its star fades (m; 0, never: as in the sandbox). */
+    get near() { return near; }, set near(v) { near = v; NEAR_EYE.value = v > 0 ? Math.min(4.5, v * 0.45) : 0; },
+    /** The biggest the ball may get (m; no more than the sandbox's own). */
+    get most() { return most; }, set most(v) { most = Math.max(ORB + 0.5, Math.min(RMAX, v)); },
+    /** Whether it tears up the ground it passes over (true, as in the sandbox; a duel's takes nothing of it). */
+    get tears() { return tears; }, set tears(v) { tears = Boolean(v); },
     get heat() { return phase === 'out' || phase === 'crush' ? heat : phase === 'wind' ? 0.05 : 0; },
     get speed() { return vel.length(); },
     /** How much of the ground or of a wall is leaving for it now, 0 to 1 (forty pieces a second is all of it). */
@@ -723,7 +751,7 @@ export function createLodestar({ air, world, fx, ruin, scene, heard = null }) {
       goal.copy(eye).addScaledVector(dir, Math.min(hit.dist, FAR));
       const dx = goal.x - at.x, dz = goal.z - at.z, d = Math.hypot(dx, dz), least = NEAR + R;
       if (d < least) { const fl = Math.hypot(dir.x, dir.z) || 1, ux = d > 0.5 ? dx / d : dir.x / fl, uz = d > 0.5 ? dz / d : dir.z / fl; goal.x = at.x + ux * least; goal.z = at.z + uz * least; }
-      goal.y = Math.max(goal.y, Math.max(world.ground(goal.x, goal.z), world.water) + 0.35 * R + 0.8);
+      goal.y = Math.max(goal.y, surfaceAt(world, goal.x, goal.z) + 0.35 * R + 0.8);
     },
     /** Held a little longer. Says when it can be held no more. */
     hold(dt) { if (phase !== 'wind' && phase !== 'out') return true; held += dt; return held >= LAST; },
@@ -800,14 +828,14 @@ export function createLodestar({ air, world, fx, ruin, scene, heard = null }) {
           const sp = vel.length(); if (sp > 60) vel.multiplyScalar(60 / sp);
         } else vel.multiplyScalar(Math.exp(-dt * 12));
         C.addScaledVector(vel, dt);
-        const gy = Math.max(world.ground(C.x, C.z), world.water);
+        const gy = surfaceAt(world, C.x, C.z);
         if (C.y < gy + 0.35 * R + 0.5) { C.y = gy + 0.35 * R + 0.5; if (vel.y < 0) vel.y = 0; }
         G.set(C.x, gy, C.z);
         const speed = vel.length();
         // the ball packed tight is as big as what has reached it; led about it hangs looser than that, and crushed it is tighter
         Rs += (radiusOf() - Rs) * Math.min(1, dt * 6);
         pack = crush ? LOOSE + (TIGHT - LOOSE) * ck * ck * ck : LOOSE; R = out(Rs);
-        heat = (Rs - ORB) / (RMAX - ORB);
+        heat = (Rs - ORB) / (most - ORB);
         turn += dt * (1.2 + 1.6 * heat) * (1 + 6 * ck); Qm.setFromAxisAngle(axis, turn); Qi.copy(Qm).invert();
         // (how much of its pull reaches the ground: all of it low down, none when it is led high over the meadow)
         const reach = 13 + 17 * heat, low = 1 - sstep(reach * 0.55, reach * 1.25, C.y - gy);
@@ -818,27 +846,27 @@ export function createLodestar({ air, world, fx, ruin, scene, heard = null }) {
           if (!struck && age > 0.12) {
             // (the first of it: thirty plates and more in the same instant, the nearest first; a hollow where it struck; a ring through the grass)
             struck = true; debt += 10; flare = Math.max(flare, 0.7); ring = 0; say('lodeStrike', { x: G.x, y: G.y, z: G.z });
-            if (gy > world.water + 0.25) { crack(G.x, G.z, 9.5, 1.15, 0.06); dugNow = true; lastDig.copy(C); sheetT = 0.3; breakT = 0.42; }
+            if (gy > waterLevel(world, C.x, C.z) + 0.25) { crack(G.x, G.z, 9.5, 1.15, 0.06); dugNow = true; lastDig.copy(C); sheetT = 0.3; breakT = 0.42; }
           }
           // (and goes on breaking, a patch at a time, beside what is broken: of six places tried, the nearest that is whole)
-          sheetT -= dt * (0.7 + 0.9 * heat + speed * 0.05) * low * (Rs >= RMAX - 0.05 ? 0.4 : 1);
+          sheetT -= dt * (0.7 + 0.9 * heat + speed * 0.05) * low * (Rs >= most - 0.05 ? 0.4 : 1);
           if (struck && sheetT <= 0 && !dugNow) {
             sheetT = 0.24; let bx = 0, bz = 0, bd = 1e9;
             for (let n = 0; n < 6; n++) {
               const a = Math.random() * 6.283, d = 4 + (reach * 0.85 - 4) * Math.sqrt(Math.random()), x = G.x + Math.cos(a) * d, z = G.z + Math.sin(a) * d;
-              if (d >= bd || Math.hypot(x - feet.x, z - feet.z) < 8 || Math.abs(x) > 118 || Math.abs(z) > 118 || world.ground(x, z) < world.water + 0.25 || (world.dugAt?.(x, z) ?? 0) < -0.25) continue;
+              if (d >= bd || Math.hypot(x - feet.x, z - feet.z) < 8 || mapDistance(world, x, z) < 10 || world.ground(x, z) < waterLevel(world, x, z) + 0.25 || (world.dugAt?.(x, z) ?? 0) < -0.25) continue;
               bd = d; bx = x; bz = z;
             }
             if (bd < 1e9 && crack(bx, bz, 4.2 + 1.8 * Math.random(), 0.8 + 0.5 * Math.random(), 0.06)) { dugNow = true; say('lodeCrack', { x: bx, y: gy, z: bz }); }
           }
-          debt += (20 + 22 * heat + speed * 1.2) * low * (Rs >= RMAX - 0.05 ? 0.4 : 1) * dt;
+          debt += (20 + 22 * heat + speed * 1.2) * low * (Rs >= most - 0.05 ? 0.4 : 1) * dt;
           let tries = 0;
           while (debt >= 1 && tries++ < 14) {
             debt -= 1;
             // (one in six comes from about their own feet, and passes them on its way)
             if (Math.random() < 0.22 && Math.hypot(C.x - feet.x, C.z - feet.z) < 50) {
               const a = Math.random() * 6.283, d = 2.4 + 5 * Math.random(), x = feet.x + Math.cos(a) * d, z = feet.z + Math.sin(a) * d;
-              if (world.ground(x, z) > world.water + 0.2) tear(x, z, 0.14 + 0.5 * Math.random(), Math.random() < 0.3 ? 2 : 1, 0.05 + 0.2 * Math.random(), true);
+              if (world.ground(x, z) > waterLevel(world, x, z) + 0.2) tear(x, z, 0.14 + 0.5 * Math.random(), Math.random() < 0.3 ? 2 : 1, 0.05 + 0.2 * Math.random(), true);
               continue;
             }
             const p = site(reach, tB);
@@ -851,7 +879,7 @@ export function createLodestar({ air, world, fx, ruin, scene, heard = null }) {
             // (pale dust where it breaks)
           }
           // ---- and the ground it goes low over is ploughed: a trench, as wide as it is ----
-          if (world.digs && !dugNow && age > 0.3 && C.y - gy < R * 0.9 + 1.8 && gy > world.water + 0.25 && Math.hypot(C.x - lastDig.x, C.z - lastDig.z) > Math.max(2, R * 0.7) && Math.abs(C.x) < 120 && Math.abs(C.z) < 120 && Math.hypot(C.x - feet.x, C.z - feet.z) > R + 5) {
+          if (world.digs && !dugNow && age > 0.3 && C.y - gy < R * 0.9 + 1.8 && gy > waterLevel(world, C.x, C.z) + 0.25 && Math.hypot(C.x - lastDig.x, C.z - lastDig.z) > Math.max(2, R * 0.7) && mapDistance(world, C.x, C.z) > 8 && Math.hypot(C.x - feet.x, C.z - feet.z) > R + 5) {
             const deep = Math.min(3.2, 1 + R * 0.45);
             if ((world.dugAt?.(C.x, C.z) ?? 0) > -deep * 1.1) { crack(C.x, C.z, Math.min(8, R * 0.8 + 1.8), deep, 0.02, true); dugNow = true; say('lodeCrack', { x: C.x, y: gy, z: C.z }); }
             lastDig.copy(C);
@@ -863,7 +891,7 @@ export function createLodestar({ air, world, fx, ruin, scene, heard = null }) {
         wakeT -= dt * low * Math.max(0, speed - 4) * 0.12;
         if (!crush && wakeT <= 0 && C.y - gy < reach) {
           wakeT = 0.11; const a = Math.random() * 6.283, d = (R + 4) * Math.sqrt(Math.random()), x = G.x + Math.cos(a) * d, z = G.z + Math.sin(a) * d, s1 = 1.2 + 1.4 * Math.random() + 0.6 * heat;
-          puff(x, Math.max(world.ground(x, z), world.water) + 0.6, z, -vel.x * 0.12 + rnd(2), 1 + 2 * Math.random(), -vel.z * 0.12 + rnd(2), 0.8, s1, 0.8 + 0.8 * Math.random(), Math.random(), 0.35);
+          puff(x, surfaceAt(world, x, z) + 0.6, z, -vel.x * 0.12 + rnd(2), 1 + 2 * Math.random(), -vel.z * 0.12 + rnd(2), 0.8, s1, 0.8 + 0.8 * Math.random(), Math.random(), 0.35);
         }
         // (the physics is told of the holes one at a time, every other frame)
         // (not all of a hole in one frame: that was 8 to 18 ms at once on a small laptop, several times a cast. The ruin lays it a little a frame)
@@ -880,7 +908,7 @@ export function createLodestar({ air, world, fx, ruin, scene, heard = null }) {
         }
         const n = crush ? 0 : (40 + 90 * heat) * Math.max(low, 0.15) * dt;
         for (let q = Math.floor(n) + (Math.random() < n % 1 ? 1 : 0); q > 0; q--) {
-          const a = Math.random() * 6.283, d = reach * 1.3 * Math.sqrt(Math.random()), x = G.x + Math.cos(a) * d, z = G.z + Math.sin(a) * d, y = Math.max(world.ground(x, z), world.water), p = Math.random();
+          const a = Math.random() * 6.283, d = reach * 1.3 * Math.sqrt(Math.random()), x = G.x + Math.cos(a) * d, z = G.z + Math.sin(a) * d, y = surfaceAt(world, x, z), p = Math.random();
           if (p < 0.3) { if (world.grassAt(x, z) > 0.3) fx.spawn({ kind: 4, x, y: y + 0.3, z, vx: rnd(1), vy: 3 + 5 * Math.random(), vz: rnd(1), life: 1.6 + 1.2 * Math.random(), size: [0.09, 0.09], colour: [0.3 + 0.2 * Math.random(), 0.6, 0.14], rot: Math.random() * 6.283, spin: rnd(9) }); }
           // (chips of stone and earth, some pale and some dark, of every size)
           else fx.spawn({ kind: 4, x, y: y + 0.2 + 3 * Math.random() * Math.random(), z, vx: rnd(2), vy: 3 + 6 * Math.random(), vz: rnd(2), life: 1.4 + 1.4 * Math.random(), size: [0.1 + 0.3 * Math.random() * Math.random(), 0.08 + 0.16 * Math.random()], colour: p < 0.6 ? [0.72, 0.76, 0.85] : p < 0.85 ? [0.2, 0.15, 0.1] : [0.08, 0.09, 0.14], rot: Math.random() * 6.283, spin: rnd(14) });
@@ -891,7 +919,7 @@ export function createLodestar({ air, world, fx, ruin, scene, heard = null }) {
         // (the grass leans to the place under it; and a ring goes out through it from where it first struck)
         U.uPush.value[3].set(G.x, G.z, reach * 1.4, -0.8 * low);
         ring += dt; if (ring < 0.5) U.uShock.value.set(G.x, G.z, 3 + 80 * ring, 1.6 * (1 - ring / 0.5)); else if (ring < 0.6) U.uShock.value.w = 0;
-        for (let t = 1; t < world.trees.length; t++) { const tree = world.trees[t], d = Math.hypot(tree.x - G.x, tree.z - G.z); if (d < reach + 14 && tree.clumps.length) { tree.shake = Math.max(tree.shake ?? 0, 0.9 * (1 - d / (reach + 14))); world.treeChanged(tree); } }
+        for (const tree of nearbyTrees(world, G.x, G.z, reach + 14)) { if (!tree) continue; const d = Math.hypot(tree.x - G.x, tree.z - G.z); if (d < reach + 14 && tree.clumps.length) { tree.shake = Math.max(tree.shake ?? 0, 0.9 * (1 - d / (reach + 14))); world.treeChanged(tree); } }
         light.x = C.x; light.y = C.y; light.z = C.z; light.r = 42 + 36 * heat; light.power = 2.0 + 0.9 * heat + 1.5 * flare + ck;
         wantOn = 1; wantDark = 0.975; wantFov = 3 + 5 * heat + Math.min(4, speed * 0.1) - 7 * ck;
         wantShake = (0.06 + 0.16 * heat + 0.2 * thud + 0.5 * flare + 0.3 * ck + Math.min(0.12, speed * 0.003)) * Math.max(0.3, far);

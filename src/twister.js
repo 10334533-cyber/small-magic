@@ -17,6 +17,7 @@
 //
 // The funnel is worked out through its whole depth along each line of sight (as the fireball is), about an axis that
 // bends: a soft body with no shell to it, thick at its heart, torn at its edge, with a thin sleeve of mist outside.
+import { surfaceAt, waterLevel, nearbyTrees } from './spell-world.js';
 import * as THREE from 'three';
 import { AIR } from './air.js';
 import { SIGIL } from './sigil.js';
@@ -216,7 +217,7 @@ export function createTwister({ air, world, fx, fire, ruin, scene }) {
   const LEAF = [[0.3, 0.62, 0.12], [0.45, 0.72, 0.16], [0.36, 0.66, 0.14], [1, 0.55, 0.75], [1, 0.97, 0.9], [0.2, 0.35, 0.9], [0.9, 0.2, 0.12]];
   const pick = (list) => list[Math.floor(Math.random() * list.length)];
   let phase = 'idle', down = 0, grown = 0, cloudOn = 0, life = 0, since = 0, struck = Infinity, written = 0, fireLevel = 0, frostLevel = 0, spout = 0, dark = 0, shake = 0, flash = 0, nextFlash = 2, flashes = 0, lit = 0, wind0 = null, white = 0, mark = 0, ringing = false, seed = 0, warm = 0;
-  const floor = (x, z) => Math.max(world.ground(x, z), world.water);
+  const floor = (x, z) => surfaceAt(world, x, z);
 
   function place() {
     own.uBase.value.copy(base); own.uShape.value.set(H, R0, R1, down); own.uLean.value.set(lean.x, lean.y, fireLevel, frostLevel); own.uSpout.value = spout;
@@ -237,7 +238,7 @@ export function createTwister({ air, world, fx, fire, ruin, scene }) {
 
   /** What it lifts from where it stands: dust, grass and petals; fire, ice or spray if it has taken those on. `much`: how much of it (1 when it stands). */
   function lift(dt, much, reach) {
-    const onWater = world.ground(base.x, base.z) < world.water, grass = world.grassAt(base.x, base.z);
+    const onWater = world.ground(base.x, base.z) < waterLevel(world, base.x, base.z), grass = world.grassAt(base.x, base.z);
     const n = 95 * dt * much;
     for (let q = Math.floor(n) + (Math.random() < n % 1 ? 1 : 0); q > 0; q--) {
       const a = Math.random() * 6.283, r = 0.6 + reach * Math.random(), x = base.x + Math.cos(a) * r, z = base.z + Math.sin(a) * r, y = floor(x, z), p = Math.random();
@@ -249,8 +250,9 @@ export function createTwister({ air, world, fx, fire, ruin, scene }) {
     }
   }
   function trees(dt) {
-    for (let t = 1; t < world.trees.length; t++) {
-      const tree = world.trees[t], d = Math.hypot(tree.x - base.x, tree.z - base.z);
+    for (const tree of nearbyTrees(world, base.x, base.z, 20)) {
+      if (!tree) continue;
+      const d = Math.hypot(tree.x - base.x, tree.z - base.z);
       if (d > 20 || !tree.clumps.length) continue;
       const near = 1 - d / 20;
       tree.shake = Math.max(tree.shake ?? 0, near * 1.2 > 1 ? 1 : near * 1.2); world.treeChanged(tree);
@@ -291,6 +293,11 @@ export function createTwister({ air, world, fx, fire, ruin, scene }) {
     warm(p) { warm = 3; base.copy(p); },
 
     /** For the spell of time: all that it is, to be written down; and put back as it was. */
+    clear() {
+      api.recall(idle); warm = 0; light.power = 0;
+      for (const ring of rings) ring.visible = false;
+      if (wind0 !== null) { U.uWind.value.z = wind0; wind0 = null; }
+    },
     memory() { return { phase, down, grown, cloudOn, life, since, struck: struck === Infinity ? -1 : struck, written, fireLevel, frostLevel, spout, dark, shake, flash, nextFlash, flashes, lit, white, mark, ringing, seed, bx: base.x, by: base.y, bz: base.z, wx: want.x, wy: want.y, wz: want.z, vx: vel.x, vy: vel.y, lx: lean.x, ly: lean.y, hx: hit.x, hz: hit.z }; },
     recall(o) {
       ({ phase, down, grown, cloudOn, life, since, written, fireLevel, frostLevel, spout, dark, shake, flash, nextFlash, flashes, lit, white, mark, ringing, seed } = o);
@@ -381,7 +388,7 @@ export function createTwister({ air, world, fx, fire, ruin, scene }) {
         lift(dt, 1, 7); trees(dt);
         // what it is over: fire is drawn up into it; frost and water whiten it
         const hot = fire.near(base.x, base.z, 4.5), cell = world.state, ci = Math.floor((base.x - cell.x0) / cell.cell), cj = Math.floor((base.z - cell.z0) / cell.cell);
-        const frozen = ci >= 0 && cj >= 0 && ci < cell.N && cj < cell.N && cell.data[(cj * cell.N + ci) * 4 + 1] > 110, onWater = world.ground(base.x, base.z) < world.water;
+        const frozen = ci >= 0 && cj >= 0 && ci < cell.N && cj < cell.N && cell.data[(cj * cell.N + ci) * 4 + 1] > 110, onWater = world.ground(base.x, base.z) < waterLevel(world, base.x, base.z);
         fireLevel = Math.max(0, Math.min(1, fireLevel + (hot > 2 ? 0.7 : -0.06) * dt));
         frostLevel = fireLevel > 0.15 ? Math.max(0, frostLevel - dt) : Math.max(0, Math.min(1, frostLevel + (frozen ? 0.7 : -0.08) * dt));
         spout += ((onWater ? 1 : 0) - spout) * Math.min(1, dt * 1.5);
@@ -406,5 +413,6 @@ export function createTwister({ air, world, fx, fire, ruin, scene }) {
       funnel.visible = down > 0.01; cloud.visible = cloudOn > 0.003;
     },
   };
+  const idle = api.memory();
   return api;
 }

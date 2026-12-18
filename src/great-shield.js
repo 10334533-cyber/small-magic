@@ -271,10 +271,11 @@ export function createGreatShield({ scene, camera }) {
     /** The parry: its dial is there for an instant; `parried`, it has stopped something, and bursts with it. */
     parry() { const d = par; d.state = 'flick'; d.t = 0; d.wait = 0; d.u.uBreak.value = -1; d.u.uCrack.value = 0; d.u.uOpen.value = 0; d.u.uScale.value = 0; d.u.uGlow.value = 1; d.u.uFlash.value = 0; d.mesh.visible = true; for (const v of d.u.uRip.value) v.z = 9; },
     parried(hx = 0, hy = 0) { const d = par; d.mesh.visible = true; d.u.uGlow.value = 2.2; d.u.uFlash.value = 2; ripple(d, hx, hy); shatter(d, hx, hy); },
-    /** feet: where the wizard stands. It is held out before them, toward where the eye looks (never below a little above level). */
-    update(dt, feet, tip = null, ground = feet ? feet.y : 0) {
+    /** feet: where the wizard stands. It is held out before them, toward where the eye looks (never below a little above level).
+     *  `look`: which way they look, where that is not the eye's (another wizard's shield, in a duel). */
+    update(dt, feet, tip = null, ground = feet ? feet.y : 0, look = null) {
       time += dt; { let n = 0; for (const d of dials) n += d.state === 'on' ? 1 : d.state === 'open' ? d.u.uGo.value : 0; lightK += (n / N - lightK) * Math.min(1, dt * 8); pulse *= Math.exp(-dt * 5.5); }
-      if (!fix) camera.getWorldDirection(fwd); const l = Math.hypot(fwd.x, fwd.z) || 1, pitch = Math.min(1.3, Math.max(LEAN[1], Math.atan2(fwd.y, l) + LEAN[0]));
+      if (look) fwd.copy(look); else if (!fix) camera.getWorldDirection(fwd); const l = Math.hypot(fwd.x, fwd.z) || 1, pitch = Math.min(1.3, Math.max(LEAN[1], Math.atan2(fwd.y, l) + LEAN[0]));
       aim.set((fwd.x / l) * Math.cos(pitch), Math.sin(pitch), (fwd.z / l) * Math.cos(pitch));
       want.setFromRotationMatrix(mat.lookAt(ZERO, aim, UP)); if (!placed || !all.some((d) => d.state !== 'off')) { group.quaternion.copy(want); placed = true; } else group.quaternion.slerp(want, 1 - Math.exp(-dt * 20));
       if (feet) group.position.set(feet.x, feet.y + HELD, feet.z);

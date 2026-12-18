@@ -29,7 +29,12 @@ function collisionFits(dugMap, box) {
     return p;
   }
   const keys = new Set();
-  for (let k = 0; k < dugMap.length; k++) {
+  const i0 = Math.max(0, Math.floor((box[0] - cell - MAP.x0) / DCELL));
+  const j0 = Math.max(0, Math.floor((box[1] - cell - MAP.z0) / DCELL));
+  const i1 = Math.min(DN-1, Math.floor((box[2] + cell - MAP.x0) / DCELL));
+  const j1 = Math.min(DN-1, Math.floor((box[3] + cell - MAP.z0) / DCELL));
+  for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+    const k = j*DN+i;
     if (Math.abs(dugMap[k]) <= 0.05) continue;
     const x = MAP.x0 + ((k % DN) + 0.5) * DCELL,
       z = MAP.z0 + (Math.floor(k / DN) + 0.5) * DCELL;
@@ -41,6 +46,10 @@ function collisionFits(dugMap, box) {
   const fits = new Map();
   for (const key of keys) {
     const [i, j] = key.split(',').map(Number);
+    // A tile straddling the texture rim uses analytic ground outside
+    // the atlas. Leave those few fits to the authoritative live solver.
+    if (config.vale && (i * cell < MAP.x0 + DCELL / 2 || j * cell < MAP.z0 + DCELL / 2 ||
+      (i + 1) * cell > MAP.x0 + MAP.size - DCELL / 2 || (j + 1) * cell > MAP.z0 + MAP.size - DCELL / 2)) continue;
     fits.set(key, fit(i * cell, j * cell, cell));
   }
   return fits;
@@ -50,7 +59,12 @@ self.onmessage = ({ data: m }) => {
   if (type === 'init') {
     config = m.config;
     sizes = m.sizes;
-    level = landscape(config.landscapeData).level;
+    base.clear();
+    // Bellwater levels the actual half-metre atlas under each footprint.
+    // Fit the same texel centres as the walker, not classic Meadow hills.
+    level = config.vale
+      ? (x, z) => offsetAt(x, z, config.MAP, config.DN, config.DCELL, config.madeAt)
+      : landscape(config.landscapeData).level;
     return;
   }
   if (type === 'banks') {
@@ -81,5 +95,5 @@ self.onmessage = ({ data: m }) => {
     const c = plan.cells[k];
     dugMap[c] = Math.max(-17, Math.min(16, dugMap[c] + plan.heights[k]));
   }
-  self.postMessage({ type: 'fits', id, fits: collisionFits(dugMap, args.box) });
+  if (config.cell > 0) self.postMessage({ type: 'fits', id, fits: collisionFits(dugMap, args.box) });
 };

@@ -43,7 +43,13 @@ export function guard(browserType) {
   if (browserType.__noPointerLock) return browserType;
   browserType.__noPointerLock = true;
   const launch = browserType.launch.bind(browserType);
-  browserType.launch = async (...args) => guardBrowser(await launch(...args));
+  // (where Playwright's own browser was never downloaded, the Chrome that is installed, for a check that named none)
+  browserType.launch = async (o = {}, ...rest) => {
+    try { return guardBrowser(await launch(o, ...rest)); } catch (e) {
+      if (o.channel || o.executablePath || !/Executable doesn't exist/.test(e.message)) throw e;
+      return guardBrowser(await launch({ ...o, channel: 'chrome' }, ...rest));
+    }
+  };
   const connectOverCDP = browserType.connectOverCDP?.bind(browserType);
   if (connectOverCDP) browserType.connectOverCDP = async (...args) => guardBrowser(await connectOverCDP(...args));
   const persistent = browserType.launchPersistentContext?.bind(browserType);

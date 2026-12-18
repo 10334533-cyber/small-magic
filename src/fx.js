@@ -195,6 +195,10 @@ export function createFx(air) {
     /** A place every mark is drawn to: { x, y, z, pull, swirl, kill, range }, or null. */
     attract: null,
     get count() { return light.n + soft.n + gale.n; },
+    clear() {
+      this.attract = null;
+      for (const pool of [light, soft, gale]) pool.geometry.instanceCount = pool.n = 0;
+    },
     /** One mark. kind: see the head of this file. */
     spawn(o) { (o.quick ? gale : o.kind === 2 || o.kind === 4 ? soft : light).add(o); },
     /** dt: the world's time. quick: the time for what was spawned `quick` (the same, unless something has slowed the world that does not slow them). */

@@ -1,0 +1,80 @@
+// A visit starts on Click to begin, not when the loading screen finishes.
+// Keep just totals and first actions. Patch's budget spans page navigations,
+// and closing a tab can race the host's final flush. Milestones survive that.
+import { track } from './events.js';
+
+// Take the first performance sample early enough to include players who
+// switch away before half a minute. No repeating per-frame or per-cast sends.
+const marks = [10, 30, 120, 300, 600];
+
+export function createSandboxEvents({ map, grade }) {
+  const spells = new Set(), stops = new Set();
+  let playing = false, ended = false, elapsed = 0, mark = 0;
+  let casts = 0, opens = 0, travels = 0;
+  let tier, sampled = 0, frames = 0, slow = 0;
+
+  function send(name, props) {
+    track(name, {
+      sandbox_map: map, quality_level: grade.name,
+      seconds: Math.floor(elapsed / 100) / 10, ...props,
+    });
+  }
+
+  // Totals cover the whole visit. Frame statistics cover just the current
+  // quality since the previous report or last grade change, whichever is later.
+  function snapshot() {
+    const enough = sampled >= 1000 && tier === grade.name;
+    const totals = {
+      casts, distinct_spells: spells.size, map_opens: opens, travels, destinations: stops.size,
+      fps: enough ? Math.round(10000 * frames / sampled) / 10 : null,
+      slow_frame_pct: enough ? Math.round(1000 * slow / frames) / 10 : null,
+    };
+    frames = sampled = slow = 0;
+    return totals;
+  }
+
+  return {
+    map,
+    start(pad) {
+      if (playing || ended) return;
+      playing = true;
+      send('sandbox_started', { controls: pad ? 'pad' : 'keys', auto: grade.auto });
+    },
+    // Only actual, visible animation frames. The renderer resets its clock
+    // after a pause. Use real intervals before spell slowdown and physics caps.
+    frame(ms) {
+      if (!playing || !Number.isFinite(ms) || ms <= 0) return;
+      if (tier !== grade.name) {
+        tier = grade.name;
+        frames = sampled = slow = 0;
+      }
+      elapsed += ms;
+      sampled += ms;
+      frames++;
+      if (ms > 33.5) slow++;
+      if (mark < marks.length && elapsed >= marks[mark] * 1000) {
+        send('sandbox_milestone', { milestone: marks[mark++], auto: grade.auto, ...snapshot() });
+      }
+    },
+    cast(spell) {
+      if (!playing) return;
+      spells.add(spell);
+      if (++casts === 1) send('sandbox_first_cast', { spell });
+    },
+    open(shortcut) {
+      if (playing && ++opens === 1) send('sandbox_map_opened', { via: shortcut ? 'shortcut' : 'pause' });
+    },
+    travel(destination) {
+      if (!playing) return;
+      stops.add(destination);
+      if (++travels === 1) send('sandbox_travel', { destination });
+    },
+    end(why) {
+      if (!playing) return;
+      ended = true;
+      playing = false;
+      const to_map = why === 'switch' ? (map === 'bellwater' ? 'meadow' : 'bellwater') : null;
+      send('sandbox_ended', { why, to_map, ...snapshot() });
+    },
+  };
+}

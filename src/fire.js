@@ -15,16 +15,19 @@ const hash = (n) => { const s = Math.sin(n * 12.9898) * 43758.5453; return s - M
 
 export function createFire({ world, air, fx, flames }) {
   const S = world.state, N = S.N, data = S.data, cell = S.cell, U = air.uniforms, rnd = fx.rnd;
+  // One immutable stencil per world. Avoid a new spread array for every tree at 20 Hz.
+  const neighbors = Int32Array.from(NEAR, ([dx,dz]) => dx + N * dz);
   const heat = new Float32Array(N * N), fuel = new Float32Array(N * N), full = new Float32Array(N * N), reach = new Float32Array(N * N), green = new Float32Array(N * N), active = new Set();
   const X = (i) => S.x0 + ((i % N) + 0.5) * cell, Z = (i) => S.z0 + (Math.floor(i / N) + 0.5) * cell;
   const at = (x, z) => { const i = Math.floor((x - S.x0) / cell), j = Math.floor((z - S.z0) / cell); return i < 0 || j < 0 || i >= N || j >= N ? -1 : j * N + i; };
   for (let i = 0; i < N * N; i++) fuel[i] = full[i] = world.grassAt(X(i), Z(i));
   // (what will burn: grass that is not frozen, and not so fresh from a growth spell that it is still too green to catch)
   const can = (i) => i >= 0 && fuel[i] > 0.05 && data[i * 4 + 1] < 70 && U.uNow.value >= green[i];
-  const light = (i, h = 1, far = 1) => { if (!can(i)) return false; heat[i] = Math.max(heat[i], h); reach[i] = Math.max(reach[i], far); active.add(i); return true; };
+  const light = (i, h = 1, far = 1) => { if (!can(i)) return false; heat[i] = Math.max(heat[i], h); reach[i] = Math.max(reach[i], far); active.add(i); S.changed?.(i); return true; };
   const each = (x, z, r, fn) => { const n = Math.ceil(r / cell); const c = at(x, z); if (c < 0) return; const ci = c % N, cj = Math.floor(c / N); for (let j = Math.max(0, cj - n); j <= Math.min(N - 1, cj + n); j++) for (let i = Math.max(0, ci - n); i <= Math.min(N - 1, ci + n); i++) { const k = j * N + i, d = Math.hypot(X(k) - x, Z(k) - z); if (d <= r) fn(k, d); } };
   let acc = 0, glare = 0, glow = { x: 0, y: -999, z: 0, power: 0 }, treeGlow = { x: 0, y: -999, z: 0, power: 0 };
   const foot = new Float32Array(N * N).fill(NaN);
+  let groundVersion = world.bared;
   // (each square's own two numbers, found the first time they are wanted; and lists kept to be filled again)
   const hA = new Float64Array(N * N).fill(NaN), hB = new Float64Array(N * N), list = [], simList = [];
 
@@ -32,7 +35,7 @@ export function createFire({ world, air, fx, flames }) {
     const w = U.uWind.value, wx = w.x, wz = w.y;
     simList.length = 0; for (const i of active) simList.push(i);
     for (const i of simList) {
-      const k = i * 4;
+      const k = i * 4; S.changed?.(i);
       if (fuel[i] > 0) {
         heat[i] = Math.min(1, heat[i] + dt * 0.85);
         fuel[i] -= dt * 0.17 * (0.75 + 0.5 * Math.random());
@@ -43,11 +46,11 @@ export function createFire({ world, air, fx, flames }) {
           const j = cj * N + ci;
           if (heat[j] > 0 || !can(j)) continue;
           const along = (dx * wx + dz * wz) / Math.hypot(dx, dz);
-          if (Math.random() < dt * 0.26 * (along > 0 ? 1 + 2.2 * along : 1 + 0.7 * along) * (0.4 + 0.6 * fuel[j])) { heat[j] = 0.02; reach[j] = reach[i] - (along > 0.3 ? 0.09 + 0.12 * Math.random() : 0.2 + 0.3 * Math.random()); active.add(j); }
+          if (Math.random() < dt * 0.26 * (along > 0 ? 1 + 2.2 * along : 1 + 0.7 * along) * (0.4 + 0.6 * fuel[j])) { heat[j] = 0.02; reach[j] = reach[i] - (along > 0.3 ? 0.09 + 0.12 * Math.random() : 0.2 + 0.3 * Math.random()); active.add(j); S.changed?.(j); }
         }
       } else {
         heat[i] -= dt * 0.8;
-        if (heat[i] <= 0) { heat[i] = 0; active.delete(i); }
+        if (heat[i] <= 0) { heat[i] = 0; foot[i] = NaN; active.delete(i); }
       }
       // (how strongly it burns: it dies down as the grass under it goes)
       data[k + 2] = heat[i] * Math.min(1, (Math.max(fuel[i], 0) / Math.max(full[i], 0.05)) * 3.5 + 0.2) * 255;
@@ -55,9 +58,16 @@ export function createFire({ world, air, fx, flames }) {
     // trees: one that fire burns under catches; one alight burns through, and drops fire under itself
     let tg = null;
     for (let t = 1; t < world.trees.length; t++) {
-      const tree = world.trees[t], c = at(tree.x, tree.z);
+      const tree = world.trees[t];
+      if (tree.gone || (!active.size && !tree.burning && !tree.warm)) continue;
+      const c = at(tree.x, tree.z);
       if (!tree.burning && tree.burnt < 0.5 && tree.frost < 0.5 && c >= 0) {
-        let hot = 0; for (const [dx, dz] of [[0, 0], ...NEAR]) hot = Math.max(hot, heat[c + dx + dz * N] ?? 0);
+        let hot = heat[c];
+        if (c % N !== 0 && c % N !== N-1) {
+          for (let i=0; i<neighbors.length && hot<=.6; ++i) hot = Math.max(hot, heat[c+neighbors[i]] ?? 0);
+        } else {
+          for (const [dx,dz] of NEAR) if (c%N+dx >= 0 && c%N+dx < N) hot = Math.max(hot, heat[c+dx+dz*N] ?? 0);
+        }
         tree.warm = hot > 0.6 ? tree.warm + dt : Math.max(0, tree.warm - dt * 0.5);
         if (tree.warm > 1.6) tree.burning = 1;
       }
@@ -70,7 +80,7 @@ export function createFire({ world, air, fx, flames }) {
       }
     }
     treeGlow = tg ? { x: tg.x, y: tg.y + tg.h * 0.6, z: tg.z, power: tg.burning * (1 - 0.6 * tg.burnt) } : { x: 0, y: -999, z: 0, power: 0 };
-    S.touch();
+    if (simList.length) S.touch();
   }
 
   return {
@@ -79,37 +89,42 @@ export function createFire({ world, air, fx, flames }) {
     get glare() { return glare; },
     /** Sets light to the ground within r of a place. Says whether anything caught. */
     /** For the spell of time: what is burning, how hot, and what there is left to burn. */
-    memory: { heat, fuel, reach, active },
+    memory: { heat, fuel, reach, active, restored(k) { foot[k] = NaN; } },
     /** Nothing burns, and nothing has: every fire out, and the grass whole to burn again. (The marks on the ground are the world's to clear.) */
-    reset() { heat.fill(0); reach.fill(0); green.fill(0); fuel.set(full); active.clear(); glare = 0; },
+    reset() { acc = 0; foot.fill(NaN); heat.fill(0); reach.fill(0); green.fill(0); fuel.set(full); active.clear(); S.changed?.(-1); glare = 0; },
     ignite(x, z, r, far = 1) { let any = false; each(x, z, r, (k, d) => { if (light(k, 0.55 - 0.45 * (d / r), far)) any = true; }); if (any) S.touch(); return any; },
     /** Puts out what is burning within r of a place. Says how much there was. */
-    quench(x, z, r) { let n = 0; each(x, z, r, (k) => { if (heat[k] > 0) { heat[k] = 0; data[k * 4 + 2] = 0; active.delete(k); n++; } }); if (n) S.touch(); return n; },
+    quench(x, z, r) { let n = 0; each(x, z, r, (k) => { if (heat[k] > 0) { heat[k] = 0; foot[k] = NaN; data[k * 4 + 2] = 0; active.delete(k); S.changed?.(k); n++; } }); if (n) S.touch(); return n; },
     /** The grass comes back within r of a place: by `amount` of the way. */
-    regrow(x, z, r, amount) { each(x, z, r, (k, d) => { if (heat[k] > 0) return; const a = amount * (1 - (d / r) ** 2); data[k * 4] = Math.max(0, data[k * 4] - a * 255); fuel[k] = full[k] * (1 - data[k * 4] / 255) * (1 + 0.6 * data[k * 4 + 3] / 255); green[k] = U.uNow.value + 4; }); S.touch(); },
+    regrow(x, z, r, amount) { each(x, z, r, (k, d) => { if (heat[k] > 0) return; S.changed?.(k); const a = amount * (1 - (d / r) ** 2); data[k * 4] = Math.max(0, data[k * 4] - a * 255); fuel[k] = full[k] * (1 - data[k * 4] / 255) * (1 + 0.6 * data[k * 4 + 3] / 255); green[k] = U.uNow.value + 4; }); S.touch(); },
     /** A gust through fire: it leaps ahead, along (dx, dz), from what is burning within r of a place. */
-    fan(x, z, dx, dz, r) { each(x, z, r, (k) => { if (heat[k] > 0.5) reach[k] = 1; if (heat[k] > 0.5 && Math.random() < 0.35) { const far = 1.5 + Math.random() * 3.5; light(at(X(k) + dx * far + rnd(0.8), Z(k) + dz * far + rnd(0.8)), 0.05); } }); },
+    fan(x, z, dx, dz, r) { each(x, z, r, (k) => { if (heat[k] > 0.5) { reach[k] = 1; S.changed?.(k); } if (heat[k] > 0.5 && Math.random() < 0.35) { const far = 1.5 + Math.random() * 3.5; light(at(X(k) + dx * far + rnd(0.8), Z(k) + dz * far + rnd(0.8)), 0.05); } }); },
     /** A blast: the ground within r is burnt bare at once, burns out in a moment, and leaves its edge alight. */
     scorch(x, z, r) {
       each(x, z, r * 1.15, (k, d) => {
         if (d > r * (0.85 + 0.3 * hash(k))) return;
         data[k * 4] = 255; data[k * 4 + 3] = 0; green[k] = 0;
-        fuel[k] = full[k] * 0.12; heat[k] = 1; reach[k] = 0.9; active.add(k);
+        fuel[k] = full[k] * 0.12; heat[k] = 1; reach[k] = 0.9; active.add(k); S.changed?.(k);
       });
       S.touch();
     },
     /** How many squares are well alight within r of a place. */
     near(x, z, r) { let n = 0; each(x, z, r, (k) => { if (heat[k] > 0.3) n++; }); return n; },
     /** Something drinks the fire within r of a place: so much of it a second goes out. Says where it went from. */
-    drain(x, z, r, rate, dt) { const out = []; each(x, z, r, (k) => { if (heat[k] > 0.1 && Math.random() < rate * dt) { out.push([X(k), Z(k)]); heat[k] = 0; data[k * 4 + 2] = 0; active.delete(k); } }); if (out.length) S.touch(); return out; },
+    drain(x, z, r, rate, dt) { const out = []; each(x, z, r, (k) => { if (heat[k] > 0.1 && Math.random() < rate * dt) { out.push([X(k), Z(k)]); heat[k] = 0; data[k * 4 + 2] = 0; active.delete(k); S.changed?.(k); } }); if (out.length) S.touch(); return out; },
     /** A tree is set alight outright. */
-    kindle(tree) { if (tree && tree.burnt < 0.9 && tree.frost < 0.5) tree.burning = 1; },
+    kindle(tree) { if (tree && !tree.gone && tree.burnt < 0.9 && tree.frost < 0.5) tree.burning = 1; },
     /** Where the fire's light is, for the lamps: the ground's nearest the eye, and a tree's. */
     lamps: () => [glow, treeGlow],
     step(dt, eye) {
       acc += dt;
       while (acc > 0.05) { acc -= 0.05; sim(0.05); }
       flames.begin();
+      // Blasts may lower an already burning patch below its cached flame height.
+      if (world.vale && groundVersion !== world.bared) {
+        for (const i of active) foot[i] = NaN;
+        groundVersion = world.bared;
+      }
       list.length = 0; for (const i of active) list.push(i);
       let near = 0, feet = 3000;
       if (list.length) {
@@ -154,8 +169,9 @@ export function createFire({ world, air, fx, flames }) {
       // trees alight: fire stands in the boughs
       for (let t = 1; t < world.trees.length; t++) {
         const tree = world.trees[t];
-        if (tree.burning < 0.2 || tree.burnt > 0.97 || !tree.clumps.length) continue;
+        if (tree.gone || tree.burning < 0.2 || tree.burnt > 0.97 || !tree.clumps.length) continue;
         const power = tree.burning * Math.min(1, 1.25 - tree.burnt), d = Math.hypot(tree.x - eye.x, tree.z - eye.z);
+        if (world.vale && d > 125) continue;
         for (let c = 0; c < tree.clumps.length; c++) { const [x, y, z, r] = tree.clumps[c]; flames.add(x, y - r * 0.7, z, power, r * 0.8, r * 1.7 + 0.9, hash(t * 31 + c)); }
         near += 6 * Math.max(0, 1 - d / 45) * power;
         const n = 30 * dt * power;

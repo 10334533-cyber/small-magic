@@ -10,6 +10,7 @@
 // and the pillar stands there a while yet. How much of all this there is goes by how long it was held.
 //
 // It asks the physics for a tap where the spear plants and one blow (`ruin.blast`) when the sky answers, and no more.
+import { surfaceAt, waterLevel } from './spell-world.js';
 import * as THREE from 'three';
 import { createStrokes } from './stroke.js';
 import { SIGIL } from './sigil.js';
@@ -71,7 +72,7 @@ export function createSmite(o) {
 }
 function createOne({ air, world, fx, fire, ruin, scene, heard }) {
   const U = air.uniforms, rnd = fx.rnd;
-  const floor = (x, z) => Math.max(world.ground(x, z), world.water);
+  const floor = (x, z) => surfaceAt(world, x, z);
   // its own lightning: strokes that may be as broad as they are told (a duel's are never broad, however near)
   const strokes = createStrokes(scene, floor, { most: 60, segs: 9216 });
   const down = V(0, 1, 0);
@@ -232,7 +233,7 @@ function createOne({ air, world, fx, fire, ruin, scene, heard }) {
   }
   /** The spear lands, and stands in the place. */
   function plant() {
-    const p = might, onLand = world.ground(C.x, C.z) > world.water && low();
+    const p = might, onLand = world.ground(C.x, C.z) > waterLevel(world, C.x, C.z) && low();
     phase = 'planted'; t = 0; ringIn = 0.12; ringT = -1; rings = 0; spearIn = 0;
     // (in someone: it lies in them as it went in, and is turned as they turn)
     if (pin) pin.keep(aim);
@@ -341,7 +342,7 @@ function createOne({ air, world, fx, fire, ruin, scene, heard }) {
     white = 1; whiteHold = 0.05 + 0.05 * p; shake = 1.2 + 2.2 * p; fov = 5 + 9 * p; pace = 0.04; pillarFor = flashes[flashes.length - 1] + 0.3; pillarIn = 0.12; ringT = -1; wave(24 + 40 * p); wave(14 + 22 * p);
     Object.assign(light, { x: C.x, y: C.y + 6, z: C.z, r: 26 + 30 * p, c: GLOW, power: 1.1 + 0.8 * p });
     // the place
-    const onLand = world.ground(C.x, C.z) > world.water && low();
+    const onLand = world.ground(C.x, C.z) > waterLevel(world, C.x, C.z) && low();
     if (onLand && world.digs) world.dig(C.x, C.z, 2.6 + 6.5 * p, 0.9 + 2.6 * p, { rays: 1 });
     if (low()) world.mark?.(C.x, C.z, 5 + 15 * p, 0, 1);
     if (onLand) { fire?.scorch?.(C.x, C.z, 3 + 5 * p); if (p > 0.45) fire?.ignite?.(C.x, C.z, 2 + 2.5 * p, 0.4); }

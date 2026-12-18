@@ -24,6 +24,9 @@ export function field(scene, world, worldWave) {
   const water = falls.group;
   const stream = falls.update;
   const spray = add(new T.PlaneGeometry(1, 1), dustMat(), 34);
+  // These shaders read instanceColor. Allocate the attribute before the
+  // renderer compiles the still-hidden spell, as it will be used in play.
+  spray.setColorAt(0, color);
   function dustMat() {
     return new T.ShaderMaterial({
       transparent: true,
@@ -109,6 +112,7 @@ export function field(scene, world, worldWave) {
   collar.renderOrder = 15;
   const count = 1630;
   const shards = add(new T.IcosahedronGeometry(1), new T.MeshBasicMaterial({ vertexColors: true }), count);
+  shards.setColorAt(0, color);
   const face = shards.geometry.attributes.normal;
   const shades = [];
   for (let i = 0; i < face.count; i++) {
@@ -178,6 +182,7 @@ export function field(scene, world, worldWave) {
     }),
     390,
   );
+  dust.setColorAt(0, color);
   dust.material.forceSinglePass = true;
   dust.renderOrder = 12;
   const rings = [0, 1, 2].map(() =>

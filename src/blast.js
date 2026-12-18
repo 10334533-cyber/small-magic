@@ -10,6 +10,7 @@
 // flattens and rolls under at its rim, on a stem, and cools to a crust with fire in its cracks, and at last to
 // smoke. A ring goes out from it along the ground that lays the grass flat, strips the trees and throws down what
 // is built; the ground under it is burnt bare and its edge is left alight.
+import { surfaceAt, waterLevel } from './spell-world.js';
 import * as THREE from 'three';
 import { AIR } from './air.js';
 import { createBeam } from './beam.js';
@@ -165,12 +166,23 @@ export function createBlast({ air, world, fx, fire, ruin, scene }) {
   // (`might`: in a fight, how much of itself it is, by how far it was gathered when it was let go; 1 otherwise)
   let duel = false, might = 1;
   const hooks = { impact: null };
+  // Spread Bellwater's crater noise over the descent. Terrain changes and
+  // water are still read at impact, including changes from other spells.
+  let crater = null;
+  function prepareCrater() {
+    if (!world.bounds || !world.digs || !world.digPlan || crater?.done) return;
+    if (!crater) {
+      const k = 0.35 + 0.65 * might;
+      crater = world.digPlan(C.x, C.z, 7.2 * k, 2.7 * k);
+    }
+    crater.work(0.2);
+  }
   function impact() {
     hooks.impact?.(C, might);
     // (so much smaller, all of it: a third of itself at the least)
     const k = 0.35 + 0.65 * might;
     phase = 'boom'; age = 0; real = 0; shockR = 0; shockP = 1; dark = 0.3;
-    const g = world.ground(C.x, C.z), onWater = g < world.water;
+    const g = world.ground(C.x, C.z), water = waterLevel(world, C.x, C.z), onWater = g < water;
     // what is thrown out of it: fire along the ground, sparks high and far, and a glare
     for (let i = 0; i < 110 * k; i++) { const a = Math.random() * 6.283, sp = 16 + 30 * Math.random(); fx.spawn({ kind: 0, x: C.x + rnd(1), y: C.y + 0.5 + 0.6 * Math.random(), z: C.z + rnd(1), vx: Math.cos(a) * sp, vy: 0.5 + 3 * Math.random(), vz: Math.sin(a) * sp, life: 0.5 + 0.7 * Math.random(), size: [0.8 + Math.random(), 1.8 + 1.6 * Math.random()], colour: [1, 1, 1], drag: 1.8 }); }
     for (let i = 0; i < 320 * k; i++) { const a = Math.random() * 6.283, sp = 12 + 46 * Math.random(); fx.spawn({ kind: 1, x: C.x, y: C.y + 1, z: C.z, vx: Math.cos(a) * sp, vy: 8 + 38 * Math.random(), vz: Math.sin(a) * sp, life: 1.5 + 2.8 * Math.random(), size: [0.1, 0.03], colour: [1, 0.65, 0.2], grav: -14, drag: 0.35 }); }
@@ -180,10 +192,11 @@ export function createBlast({ air, world, fx, fire, ruin, scene }) {
     // what it does to the place: frost and fresh growth are gone, the ground is burnt bare and its edge left alight
     world.mark(C.x, C.z, 17 * k, 1, -1);
     world.mark(C.x, C.z, 12 * k, 3, -1);
-    if (onWater) for (let i = 0; i < 40; i++) fx.spawn({ kind: 2, x: C.x + rnd(6), y: world.water + 0.5, z: C.z + rnd(6), vx: rnd(3), vy: 3 + 5 * Math.random(), vz: rnd(3), life: 2.5 + 2 * Math.random(), size: [1.5, 6], colour: [0.92, 0.95, 1], alpha: 0.45, drag: 0.6 });
+    if (onWater) for (let i = 0; i < 40; i++) fx.spawn({ kind: 2, x: C.x + rnd(6), y: water + 0.5, z: C.z + rnd(6), vx: rnd(3), vy: 3 + 5 * Math.random(), vz: rnd(3), life: 2.5 + 2 * Math.random(), size: [1.5, 6], colour: [0.92, 0.95, 1], alpha: 0.45, drag: 0.6 });
     fire.scorch(C.x, C.z, 10.5 * k);
     // (and the ground itself: a hole is blown in it, the earth thrown out round it)
-    if (world.digs && !onWater) world.dig(C.x, C.z, 7.2 * k, 2.7 * k);
+    if (world.digs && !onWater) world.dig(C.x, C.z, 7.2 * k, 2.7 * k, crater ? { plan: crater } : undefined);
+    crater = null;
     ruin?.blast(at.copy(C).setY(C.y + 1), 17 * k, 3.4 * (0.5 + 0.5 * k));
     if (world.digs && !onWater) {
       // (the ground it was dug out of: sods and clods of it thrown up and out, and a fountain of loose earth)
@@ -193,7 +206,11 @@ export function createBlast({ air, world, fx, fire, ruin, scene }) {
     }
     // the trees get it as the ring reaches them
     pending.length = 0;
-    for (let t = 1; t < world.trees.length; t++) { const tree = world.trees[t], d = Math.hypot(tree.x - C.x, tree.z - C.z) - tree.r; if (d < 44) pending.push({ d: Math.max(0, d), tree }); }
+    for (const tree of world.nearTrees?.(C.x, C.z, 52) ?? world.trees) {
+      if (!tree || tree.gone) continue;
+      const d = Math.hypot(tree.x - C.x, tree.z - C.z) - tree.r;
+      if (d < 44) pending.push({ d: Math.max(0, d), tree });
+    }
   }
 
   const api = {
@@ -219,7 +236,7 @@ export function createBlast({ air, world, fx, fire, ruin, scene }) {
     /** Its light on what is round it. */
     light,
     /** Begun, over a place. */
-    begin(target) { phase = 'gather'; charge = 0; C.copy(target); ball.visible = false; billows.hide(); U.uShock.value.w = 0; pending.length = 0; },
+    begin(target) { crater = null; phase = 'gather'; charge = 0; C.copy(target); ball.visible = false; billows.hide(); U.uShock.value.w = 0; pending.length = 0; },
     /** Gathered a little more. Says when it is ready. */
     gather(dt) { if (phase !== 'gather') return false; charge = Math.min(1, charge + dt / WINDUP); return charge >= 1; },
     /** Let go before it was ready. */
@@ -238,8 +255,13 @@ export function createBlast({ air, world, fx, fire, ruin, scene }) {
       if (age <= 0.03) { phase = 'idle'; age = 0; ball.visible = false; billows.hide(); U.uShock.value.w = 0; U.uPush.value[2].w = 0; blaze = 0; shake = 0; white = 0; dark = 0; shockP = 0; light.power = 0; }
     },
     /** For the spell of time: all that it is, to be written down; and put back as it was. */
+    clear() {
+      api.recall(idle); pending.length = 0; might = 1; warm = 0;
+      pillar.mesh.visible = false;
+    },
     memory() { return { phase, charge, since, real, age, dark, white, ink, shake, pace, shockR, shockP, blaze, cx: C.x, cy: C.y, cz: C.z }; },
     recall(o) {
+      crater = null;
       ({ phase, charge, since, real, age, dark, white, ink, shake, pace, shockR, shockP, blaze } = o);
       C.set(o.cx, o.cy, o.cz);
       if (phase !== 'boom') { ball.visible = false; billows.hide(); }
@@ -264,7 +286,10 @@ export function createBlast({ air, world, fx, fire, ruin, scene }) {
 
       if (phase === 'gather' || phase === 'fade' || phase === 'fall') {
         const falling = phase === 'fall';
-        if (falling) since += dt;
+        if (falling) {
+          since += dt;
+          if (dt > 0 && since < FALL) prepareCrater();
+        }
         discs.forEach((m, i) => {
           // (each is written in its turn, from the lowest up)
           const u = m.material.uniforms, on = Math.min(1, Math.max(0, (charge * (HEIGHTS.length + 0.7) - i) / 1.4));
@@ -294,7 +319,7 @@ export function createBlast({ air, world, fx, fire, ruin, scene }) {
           fx.spawn({ kind: 1, x: top.x + x, y: top.y + y, z: top.z + z, vx: (-x / d) * sp, vy: (-y / d) * sp, vz: (-z / d) * sp, life: d / sp, size: [0.09, 0.03], colour: Math.random() < 0.3 ? [1, 0.92, 0.7] : [1, 0.45, 0.1] });
         }
         const n2 = (10 + 70 * charge) * dt * (falling ? 0 : 1);
-        for (let q = Math.floor(n2) + (Math.random() < n2 % 1 ? 1 : 0); q > 0; q--) { const a = Math.random() * 6.283, r = (4 + 8 * charge) * Math.sqrt(Math.random()), x = C.x + Math.cos(a) * r, z = C.z + Math.sin(a) * r; fx.spawn({ kind: 3, x, y: Math.max(world.ground(x, z), world.water) + 0.2, z, vy: 3 + 5 * Math.random(), life: 0.8 + 0.6 * Math.random(), size: [0.12, 0.03], colour: [1, 0.45, 0.12] }); }
+        for (let q = Math.floor(n2) + (Math.random() < n2 % 1 ? 1 : 0); q > 0; q--) { const a = Math.random() * 6.283, r = (4 + 8 * charge) * Math.sqrt(Math.random()), x = C.x + Math.cos(a) * r, z = C.z + Math.sin(a) * r; fx.spawn({ kind: 3, x, y: surfaceAt(world, x, z) + 0.2, z, vy: 3 + 5 * Math.random(), life: 0.8 + 0.6 * Math.random(), size: [0.12, 0.03], colour: [1, 0.45, 0.12] }); }
         if (!falling) {
           fx.spawn({ kind: 6, x: top.x, y: top.y, z: top.z, life: 0.07, size: [1 + 4 * charge, 1 + 4 * charge], colour: [1, 0.45, 0.1], alpha: 0.5 * charge });
           fx.spawn({ kind: 6, x: top.x, y: top.y, z: top.z, life: 0.07, size: [0.4 + 1.2 * charge, 0.4 + 1.2 * charge], colour: [1, 0.95, 0.8], alpha: charge });
@@ -329,6 +354,7 @@ export function createBlast({ air, world, fx, fire, ruin, scene }) {
           const { d, tree } = pending[i];
           if (d > shockR) continue;
           pending.splice(i, 1);
+          if (tree.gone) continue;
           if (d < 13) { tree.frost = 0; tree.burnt = Math.max(tree.burnt, 0.7); tree.burning = 1; leaves(tree, 130, true); }
           else { tree.shake = 1; leaves(tree, 30 + 70 * (1 - d / 44), false); if (d < 24) fire.kindle(tree); }
           world.treeChanged(tree);
@@ -336,7 +362,7 @@ export function createBlast({ air, world, fx, fire, ruin, scene }) {
         if (shockR < 55) {
           const n = 90 * dt * (shockR / 20 + 0.5);
           for (let q = Math.floor(n) + (Math.random() < n % 1 ? 1 : 0); q > 0; q--) {
-            const a = Math.random() * 6.283, x = C.x + Math.cos(a) * shockR, z = C.z + Math.sin(a) * shockR, y = Math.max(world.ground(x, z), world.water);
+            const a = Math.random() * 6.283, x = C.x + Math.cos(a) * shockR, z = C.z + Math.sin(a) * shockR, y = surfaceAt(world, x, z);
             if (Math.random() < 0.5) fx.spawn({ kind: 2, x, y: y + 0.5, z, vx: Math.cos(a) * 9, vy: 0.8 + 1.5 * Math.random(), vz: Math.sin(a) * 9, life: 1 + 0.8 * Math.random(), size: [0.8, 3.6], colour: [0.78, 0.72, 0.62], alpha: 0.28, drag: 1.2 });
             else if (world.grassAt(x, z) > 0.4) fx.spawn({ kind: 4, x, y: y + 0.3, z, vx: Math.cos(a) * (10 + 12 * Math.random()), vy: 3 + 6 * Math.random(), vz: Math.sin(a) * (10 + 12 * Math.random()), life: 1.4 + Math.random(), size: [0.08, 0.08], colour: Math.random() < 0.25 ? [1, 0.9, 0.85] : [0.3, 0.62, 0.12], grav: -5, drag: 0.9, rot: Math.random() * 6.283, spin: rnd(9) });
           }
@@ -370,5 +396,6 @@ export function createBlast({ air, world, fx, fire, ruin, scene }) {
     },
   };
   void hash;
+  const idle = api.memory();
   return api;
 }

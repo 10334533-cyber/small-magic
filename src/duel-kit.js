@@ -24,6 +24,7 @@ import { createConstellation } from './constellation.js';
 import { createChains } from './chains.js';
 import { createSmite } from './smite.js';
 import { createVermilion } from './vermilion.js';
+import { createMore, MORE } from './duel-more.js';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 const clamp = THREE.MathUtils.clamp, lerp = THREE.MathUtils.lerp;
@@ -31,6 +32,8 @@ const R = Math.random, rnd = (a = 1) => (R() - 0.5) * 2 * a, between = (a, b) =>
 const r2 = (v) => Math.round(v * 100) / 100, r3 = (v) => [r2(v.x), r2(v.y), r2(v.z)];
 /** The four, as a wizard's `casting` names them, in the order their sockets are shown (duel-hud.js). */
 export const KIT = ['cleave', 'con', 'spear', 'chains', 'ver'];
+// (a loadout (duel-loadout.js) may hold others in their places: the Gaze, the Great Shield and Earth, duel-more.js.
+// Which of them a wizard may cast is `d.has(w, k)`; with the made loadout it is these, as it always was)
 /** The rules of the four (duel.js RULES): each a wait after it, and what it takes. */
 export const KIT_RULES = {
   // the Cleave: drawn for `least` at the least (and in the air, he hangs while it is drawn, for `hang` at the most); its instant `pace` times as fast as the meadow's; what it takes; how
@@ -62,7 +65,7 @@ export const KIT_RULES = {
 /**
  * `d`: the duel's own, that the four are fought by: { you, foe, both, game, rules, hurt(w, by, quiet, from, kind),
  * count(w, kind, what), THROWN, tell, hud, sparks(p, colour, n, speed), walls, net() (the other player, or null),
- * near(p1, q1, p2, q2), c1 (where near() found them nearest) }.
+ * near(p1, q1, p2, q2), c1 (where near() found them nearest), has(w, k) (whether his loadout holds it) }.
  */
 export function createDuelKit({ air, world, fx, fire, scene, camera, sound, d }) {
   const { you, foe, both, game } = d, K = KIT_RULES, Rl = d.rules;
@@ -121,6 +124,8 @@ export function createDuelKit({ air, world, fx, fire, scene, camera, sound, d })
       if (v === you && from === foe) d.net()?.send({ k: 'w' });
       return;
     }
+    // (his Great Shield up before it: its caps take what they can, and what is left reaches him)
+    if (from !== v && more.faces(v, from)) { by = more.guard(v, by, from); if (by <= 0.001) { d.tell('blocked'); return; } }
     d.hurt(v, by, false, from, kind);
   }
   /** How near the stretch from a to b comes to a body standing at feet. */
@@ -214,16 +219,18 @@ export function createDuelKit({ air, world, fx, fire, scene, camera, sound, d })
       return;
     }
     // (the game's rival at you, or you at him: judged here)
-    if (takes(v, eye, dir) && v.ward >= 0) { blow(v, K.chains.bite, w, 'chains'); w.wait.chains = K.chains.every; return; }
-    if (takes(v, eye, dir)) { bind(v, w); w.wait.chains = K.chains.every; } else { fizzle(w, eye, dir); w.wait.chains = K.chains.miss; }
+    if (takes(v, eye, dir) && (v.ward >= 0 || more.faces(v, w))) { blow(v, K.chains.bite, w, 'chains'); w.wait.chains = K.chains.every; return; }
+    if (takes(v, eye, dir)) { bind(v, w); w.wait.chains = K.chains.every; if (w === you) caught(); } else { fizzle(w, eye, dir); w.wait.chains = K.chains.miss; }
   }
   /** Theirs, cast at you from `eye` along `dir`: whether they take you is said here, and told them. */
   function chainsAt(eye, dir) {
     d.count(foe, 'chains', d.THROWN); foe.kick = 1.4; heard('chain', { p: foe.tip, kind: 'throw' });
     if (!takes(you, eye, dir, K.chains.slack)) { send({ k: 'cn' }); return; }
-    if (you.ward >= 0) { blow(you, K.chains.bite, foe, 'chains'); send({ k: 'cn' }); return; }
+    if (you.ward >= 0 || more.faces(you, foe)) { blow(you, K.chains.bite, foe, 'chains'); send({ k: 'cn' }); return; }
     bind(you, foe); you.bound.sure = true; foe.wait.chains = K.chains.every; send({ k: 'cy' });
   }
+  /** Yours caught him: told you where your eye is and in your head, as a blow of yours is, though it took nothing. */
+  function caught() { d.hud.caught?.('chains', 'Bound'); d.tell('caught'); }
   /** He is taken: whatever he had in hand is lost, the seals open round him, and the chains are thrown. */
   function bind(v, by) {
     drop(v); v.ward = -1;
@@ -305,14 +312,16 @@ export function createDuelKit({ air, world, fx, fire, scene, camera, sound, d })
     return K.chains.lifts * (1 - (1 - u) ** 3);
   }
   /** How much of his pace someone has: none while he is held. */
-  const slowOf = (v) => (v.bound ? 0 : 1);
+  // (and less under the other's Gaze: duel-more.js)
+  const slowOf = (v) => (v.bound ? 0 : 1) * more.slowOf(v);
   /** Whatever he had in hand, lost (the Spear before it is thrown, the circles gone, the line put away). */
   function drop(w) {
     const k = w.kit;
     if (w.casting === 'spear' && k.smite.phase === 'charge') k.smite.clear();
     else if (w.casting === 'con') k.con.drop();
     else if (w.casting === 'cleave') { if (w === you) k.cleave.cancel(); k.plan = null; }
-    if (w.casting) { w.wait[w.casting] = Math.max(w.wait[w.casting], 1.5); w.casting = null; }
+    else more.drop(w);
+    if (w.casting) { w.wait[w.casting] = Math.max(w.wait[w.casting] ?? 0, 1.5); w.casting = null; }
   }
   // (the Cleave: whether a cut passes through someone, and what it does to him)
   const cp = V(), cd = V();
@@ -399,13 +408,16 @@ export function createDuelKit({ air, world, fx, fire, scene, camera, sound, d })
   /** Whether he has his hands free of the duel's own spells. */
   const free = (w) => w.hold < 0 && w.gather < 0 && w.frost < 0 && w.ward < 0 && !w.bound;
   const send = (m) => d.net()?.send(m);
+  // (the Gaze, the Great Shield and Earth, for a loadout that holds them)
+  const more = createMore({ air, world, fx, fire, scene, camera, d, h: { blow, covered, free, send, heard } });
+  const has = (w, k) => d.has?.(w, k) ?? KIT.includes(k);
 
   /** What a wizard of this page's own does with the four, by what is asked of him (`wants.cleave` and the rest, held). */
   function decide(w, dt, fight) {
     const want = w.wants, k = w.kit, mine = w === you;
     // (put down by anything that ends it: the round over, or a dash)
     // Zeus's Spear
-    const spearHeld = want.spear || w.boltSpear;
+    const spearHeld = (want.spear || w.boltSpear) && has(w, 'spear');
     if (w.casting === 'spear') {
       if (!fight || k.smite.phase !== 'charge') w.casting = null;
       else if (spearHeld) k.smite.hold(dt, placeOf(w, want.on));
@@ -420,7 +432,7 @@ export function createDuelKit({ air, world, fx, fire, scene, camera, sound, d })
       if (mine) send({ k: 'mb' });
     }
     // the Chains: cast as their key goes down
-    const press = want.chains && !w.chainsDown; w.chainsDown = want.chains;
+    const press = want.chains && !w.chainsDown && has(w, 'chains'); w.chainsDown = want.chains;
     if (press && fight && !w.casting && w.wait.chains <= 0 && free(w) && w.dash <= 0) {
       const eye = V().copy(mine ? camera.position : w.chest), dir = V();
       if (mine) camera.getWorldDirection(dir);
@@ -467,6 +479,7 @@ export function createDuelKit({ air, world, fx, fire, scene, camera, sound, d })
         if (z.phase === 'fire') { w.wait.con = K.con.every; w.kick = 1.2; d.count(w, 'constellation', d.THROWN); send({ k: 'zf' }); } else send({ k: 'zd' });
       }
     } else plan(w, dt, fight);
+    more.decide(w, dt, fight, (k) => has(w, k));
   }
 
   /** The rival's Cleave and Constellation, as his mind has planned them: drawn for so long, then let go. */
@@ -512,7 +525,7 @@ export function createDuelKit({ air, world, fx, fire, scene, camera, sound, d })
     if (m.k === 'mb') { k.smite.begin(); w.casting = 'spear'; }
     else if (m.k === 'mr') { k.smite.release(V(...m.at), w.tip, null); w.casting = null; w.kick = 1.4; d.count(w, 'spear', d.THROWN); }
     else if (m.k === 'cb') chainsAt(V(...m.e), V(...m.d));
-    else if (m.k === 'cy') { you.wait.chains = K.chains.every; if (!foe.bound) bind(foe, you); foe.bound.sure = true; }
+    else if (m.k === 'cy') { you.wait.chains = K.chains.every; if (!foe.bound) bind(foe, you); foe.bound.sure = true; caught(); }
     else if (m.k === 'ct') { if (foe.bound && m.t > foe.bound.t) foe.bound.t = m.t; }
     else if (m.k === 'cn') { if (foe.bound && !foe.bound.sure) unbind(foe, true); }
     else if (m.k === 'cut') { k.cleave.strike(V(...m.eye), V(...m.a), V(...m.b), { stops: false, after: false, pace: K.cleave.pace, hold: false, circle: false, shove: 5, reach: K.cleave.reach }); w.kick = 1.3; their.cleave = null; }
@@ -521,6 +534,7 @@ export function createDuelKit({ air, world, fx, fire, scene, camera, sound, d })
     else if (m.k === 'zf') { k.con.hold(false, 0, frameOf(w, you.chest)); w.casting = null; w.kick = 1.2; d.count(w, 'constellation', d.THROWN); }
     else if (m.k === 'zd') { k.con.drop(); w.casting = null; }
     else if (m.k === 'vs') { their.verLock = m.lk === 1; k.ver.shoot(V(...m.p), V(...m.d), { last: m.l === 1, n: m.n }); w.kick = Math.max(w.kick, 0.6); d.count(w, 'vermilion', d.THROWN); }
+    else if (more.told(m)) { /* (the Gaze, the Great Shield and Earth: duel-more.js) */ }
     else return false;
     return true;
   }
@@ -528,18 +542,33 @@ export function createDuelKit({ air, world, fx, fire, scene, camera, sound, d })
   you.kit.con.wrote = (c, x, y) => send({ k: 'zw', x: Math.round(x * 1000) / 1000, y: Math.round(y * 1000) / 1000 });
 
   return {
-    you: you.kit, foe: foe.kit, crosses, slowOf, cut, volley, told, pose, liftOf, struggleOf, chainsWould,
+    you: you.kit, foe: foe.kit, crosses, slowOf, cut, volley, told, pose, liftOf, struggleOf, chainsWould, more,
+    /** A wizard's loadout holds these: what they need is made for him (duel-more.js), and what he has waits for nothing. */
+    ensure(w, list) { for (const k of list) if (MORE.includes(k)) more.make(w, k); },
+    /** The rival's use of what his loadout holds beyond the made kit. */
+    think: (w, o, mind, dt, dd, handsFree) => more.think(w, o, mind, dt, dd, handsFree, (k) => has(w, k)),
+    /** How he is posed for those (the Gaze, Earth): { reach, focus }, or null. */
+    poseOf: (w) => more.pose(w),
+    /** Whether the Gaze, held open, carries him up. */
+    lifts: (w) => more.lifts(w),
+    /** How far a Singularity of the other's pulls him this frame ([x, z] m), or null. */
+    pullOf: (w, dt) => more.pullOf(w, dt),
+    /** What reaches him of a blow from `from` that does not come through the kit (Classic's spells in the Arena): his
+     *  Great Shield, up before it, takes what it can, as it does the kit's. */
+    guarded: (v, by, from) => (from && from !== v && more.faces(v, from) ? more.guard(v, by, from) : by),
     /** What this page's own wizard says of the four with how he is (duel.js `say`): the line of his Cleave as it is drawn. */
     said() {
       const o = {};
       const c = you.kit.cleave;
       if (c.phase === 'draw') { const st = c.stroke; o.cl = [...r3(st.eye), ...r3(st.from), ...r3(st.to)]; }
+      more.said(o);
       return o;
     },
     /** How the other player is, as they last said it: their Cleave being drawn shown. */
     heard(m, dt) {
       const k = foe.kit;
       if (foe.casting === 'spear') k.smite.hold(dt, null);
+      more.heard(m, dt);
       if (foe.casting === 'con' && k.con.phase === 'draw') k.con.hold(true, dt, frameOf(foe, you.chest));
       if (m?.cl) {
         // (the line of their Cleave as it is drawn, eight metres out from their eye)
@@ -561,6 +590,7 @@ export function createDuelKit({ air, world, fx, fire, scene, camera, sound, d })
     clear() {
       for (const w of both) { const k = w.kit; k.cleave.clear(); k.con.clear(); k.smite.clear(); k.chains.clear(); k.ver.clear(); k.plan = null; w.boltSpear = false; w.casting = null; w.bound = null; w.chainsDown = false; for (const key of KIT) w.wait[key] = 0; }
       their.cleave = null;
+      more.clear();
     },
     /** Each frame: who stands where, and the four run on. */
     update(dt) {
@@ -572,10 +602,11 @@ export function createDuelKit({ air, world, fx, fire, scene, camera, sound, d })
       }
       for (const v of both) heldRuns(v, dt);
       for (const w of both) if (w.kit.chains.busy) w.kit.chains.update(dt, anchorsOf(w.against), camera);
+      more.update(dt);
       chainShake *= Math.exp(-dt * 6);
     },
     /** How hard the eye is shaken by them, and how much wider it is opened. */
-    get shake() { return (you.kit.smite.shake + foe.kit.smite.shake * 0.5 + chainShake + you.kit.cleave.shake + foe.kit.cleave.shake * 0.5 + you.kit.con.shake + foe.kit.con.shake * 0.5 + you.kit.ver.shake + foe.kit.ver.shake * 0.5) * 0.5; },
-    get fov() { return you.kit.smite.fov + you.kit.cleave.fov + you.kit.con.fov; },
+    get shake() { return (you.kit.smite.shake + foe.kit.smite.shake * 0.5 + chainShake + you.kit.cleave.shake + foe.kit.cleave.shake * 0.5 + you.kit.con.shake + foe.kit.con.shake * 0.5 + you.kit.ver.shake + foe.kit.ver.shake * 0.5 + more.shake) * 0.5; },
+    get fov() { return you.kit.smite.fov + you.kit.cleave.fov + you.kit.con.fov + more.fov; },
   };
 }

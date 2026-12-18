@@ -72,6 +72,14 @@ export function createSound({ purpleMusic = false, offline = 0 } = {}) {
   // steps back for the moment of it: `duck`)
   // (it has a squeeze of its own, so that its parts together never go over; and with the world stepped back, the two never do)
   const head = G(1), headPress = ctx.createDynamicsCompressor(), headSoft = ctx.createWaveShaper();
+  /** A short bright note in the head, falling a little as it goes: what says a blow of yours landed. */
+  const tick = (at, f, gain, len) => {
+    const o = O('triangle', f), g = G(0);
+    o.frequency.setValueAtTime(f, at); o.frequency.exponentialRampToValueAtTime(f * 0.72, at + len);
+    g.gain.setValueAtTime(0, at); g.gain.linearRampToValueAtTime(gain, at + 0.002); g.gain.exponentialRampToValueAtTime(0.001, at + len);
+    chain(o, g, head); o.start(at); o.stop(at + len + 0.02);
+  };
+  let hitRow = 0, hitLast = -9;
   Object.assign(headPress.threshold, { value: -10 }); Object.assign(headPress.knee, { value: 4 }); Object.assign(headPress.ratio, { value: 10 }); Object.assign(headPress.attack, { value: 0.002 }); Object.assign(headPress.release, { value: 0.15 });
   headSoft.curve = Float32Array.from({ length: 2049 }, (_, i) => Math.tanh(((i - 1024) / 1024) * 1.5) / Math.tanh(1.5));
   const headOut = G(0.6);
@@ -2470,10 +2478,22 @@ export function createSound({ purpleMusic = false, offline = 0 } = {}) {
     // and wherever the eye is. `o.hard`, 0 to 1: a graze is light and bright, a heavy hit lower and fuller.
     if (what === 'hit') {
       const h = o.hard;
+      // (the tick: made here, not recorded, so it is the same small bright thing every time and cuts through whatever the
+      // world is doing; each blow that comes soon after the last is pitched a little higher, as a run of them climbs)
+      hitRow = at - hitLast < 0.9 ? Math.min(hitRow + 1, 7) : 0; hitLast = at;
+      tick(at, 2400 * (1 + 0.05 * hitRow) * (1 - 0.22 * h), 0.32 + 0.18 * h, 0.045 + 0.03 * h);
       duck(at, 0.3 - 0.08 * h, 0.45 + 0.3 * h);
       play('snap', { at, gain: 0.7 + 0.3 * h, rate: 1.15 - 0.25 * h, to: head });
       play('hit', { at, gain: 0.8 + 0.4 * h, rate: 1.3 - 0.45 * h, to: head });
       if (h > 0.45) play('thump', { at, gain: 0.7 * h, rate: 0.9, to: head });
+      return;
+    }
+    // Yours has caught him (the Chains): a lock, heard as two ticks rising over a clank and a thud.
+    if (what === 'caught') {
+      duck(at, 0.3, 0.6);
+      play('snap', { at, gain: 0.9, rate: 0.8, to: head }); play('thump', { at, gain: 0.6, rate: 0.85, to: head });
+      play('wardhit', { at, gain: 0.45, rate: 0.6, to: head, shape: [[0, 1], [0.3, 0.3], [0.7, 0.001]] });
+      tick(at, 1500, 0.4, 0.07); tick(at + 0.075, 2250, 0.42, 0.1);
       return;
     }
     // (cold beginning to wear them down: one soft bright note; and for as long as it does, `bite`: a shimmer of ice,
@@ -2589,10 +2609,12 @@ export function createSound({ purpleMusic = false, offline = 0 } = {}) {
     const f = walker.feet, S = world.state, g = world.ground(f.x, f.z);
     // (the Shrine's floor of water: domain.js)
     if (world.flooded?.(f.x, f.z)) return 'wade';
-    if (g < world.water - 0.02) return 'water';
+    // A quayside or bridge can be dry several metres above the riverbed.
+    const water = world.waterAt?.(f.x, f.z) ?? world.water;
+    if (g < water - 0.02 && (!world.vale || f.y <= water + 0.08)) return 'water';
     const i = Math.floor((f.x - S.x0) / S.cell), j = Math.floor((f.z - S.z0) / S.cell);
     if (i >= 0 && j >= 0 && i < S.N && j < S.N) { const k = (j * S.N + i) * 4; if (S.data[k + 1] > 110) return 'snow'; if (S.data[k] > 110) return 'ash'; }
-    if (world.walk && world.walk(f.x, f.z) > g + 0.03) return 'stone';
+    if (world.walk && world.walk(f.x, f.z, world.vale ? f.y : undefined) > g + 0.03) return 'stone';
     return world.pathAt(f.x, f.z) > 0.5 ? 'dirt' : 'grass';
   }
   /** One step. `hard`: 0 strolling to 1 at a run. Never the same recording twice running; each foot a little to its own side. */
@@ -2709,7 +2731,7 @@ export function createSound({ purpleMusic = false, offline = 0 } = {}) {
     let burnt = 0, frozen = 0, lush = 0, wet = 0, near = 0;
     for (let n = 0; n < RING.length; n++) {
       const x = f.x + RING[n][0], z = f.z + RING[n][1];
-      if (world.ground(x, z) < world.water) wet++;
+      if (world.ground(x, z) < (world.waterAt?.(x, z) ?? world.water)) wet++;
       if (n > 16) continue;
       const i = Math.floor((x - S.x0) / S.cell), j = Math.floor((z - S.z0) / S.cell);
       if (i < 0 || j < 0 || i >= S.N || j >= S.N) continue;

@@ -6,6 +6,7 @@
 //   fire(from, dir, roll, owner)   one sent off ('me' or 'rival'), tilted by `roll` about its way
 //   update(dt, realDt)             each frame
 //   hooks: hit(owner, a, b) → true when it struck someone across its edge a–b (main.js); clash(at) when two meet
+import { waterLevel } from './spell-world.js';
 import * as THREE from 'three';
 
 // (how far apart, along its way, its clean cuts are laid: each a sheet as a Cleave's is, from a little behind it)
@@ -94,7 +95,7 @@ export function createSlashes({ scene, ruin, world, fx, heard, cleave }) {
       }
       // and where its edge runs into the ground, a clean furrow along its way
       { tips(s); const lo = tipA.y < tipB.y ? tipA : tipB, g = world.ground(lo.x, lo.z);
-        if (world.digs && lo.y < g + 0.1 && g > world.water) { if (s.lowOn && s.lowWas.distanceTo(lo) > 1.5) { { const deep = Math.min(2.6, 0.9 + (g - lo.y) * 0.8); world.gash([[s.lowWas.x, s.lowWas.z], [lo.x, lo.z]], 0.55, deep, { lip: 0.22, small: 2, later: true }); const mx = (s.lowWas.x + lo.x) / 2, mz = (s.lowWas.z + lo.z) / 2; ruin?.heave?.(mx, mz, 1.2, { sods: 5, clods: 12, power: 1.1 }); for (let q = 0; q < 6; q++) fx.spawn({ kind: 2, x: mx + (Math.random() - 0.5) * 1.5, y: g + 0.3, z: mz + (Math.random() - 0.5) * 1.5, vx: (Math.random() - 0.5) * 2, vy: 1 + Math.random() * 2, vz: (Math.random() - 0.5) * 2, life: 1.2, size: [0.6, 2.2], colour: [0.55, 0.45, 0.36], alpha: 0.35, drag: 1 }); } s.lowWas.copy(lo); } else if (!s.lowOn) { s.lowOn = true; s.lowWas.copy(lo); } } else s.lowOn = false; }
+        if (world.digs && lo.y < g + 0.1 && g > waterLevel(world, lo.x, lo.z)) { if (s.lowOn && s.lowWas.distanceTo(lo) > 1.5) { { const deep = Math.min(2.6, 0.9 + (g - lo.y) * 0.8); world.gash([[s.lowWas.x, s.lowWas.z], [lo.x, lo.z]], 0.55, deep, { lip: 0.22, small: 2, later: true }); const mx = (s.lowWas.x + lo.x) / 2, mz = (s.lowWas.z + lo.z) / 2; ruin?.heave?.(mx, mz, 1.2, { sods: 5, clods: 12, power: 1.1 }); for (let q = 0; q < 6; q++) fx.spawn({ kind: 2, x: mx + (Math.random() - 0.5) * 1.5, y: g + 0.3, z: mz + (Math.random() - 0.5) * 1.5, vx: (Math.random() - 0.5) * 2, vy: 1 + Math.random() * 2, vz: (Math.random() - 0.5) * 2, life: 1.2, size: [0.6, 2.2], colour: [0.55, 0.45, 0.36], alpha: 0.35, drag: 1 }); } s.lowWas.copy(lo); } else if (!s.lowOn) { s.lowOn = true; s.lowWas.copy(lo); } } else s.lowOn = false; }
       // whoever it meets
       if (!s.struck) { tips(s); if (hooks.hit?.(s.owner, tipA, tipB, s)) s.struck = true; }
       // its wake: a glow behind it
