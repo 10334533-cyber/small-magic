@@ -30,8 +30,8 @@ try {
   check('round 1 is fought', await until(A, () => window.lab.duel.game.phase === 'fight' && window.lab.duel.game.round === 1, 30000) && await until(B, () => window.lab.duel.game.phase === 'fight', 30000));
   await sleep(1500);
   await B.ctx.close();
-  check('A is told the rival left, and wins', await until(A, () => /Your rival left\. You win/.test(document.getElementById('lobby').textContent), 30000));
-  const said = await A.p.evaluate(() => document.getElementById('lobby').textContent.match(/Rating [\d,]+ \([+-]\d+\)/)?.[0] ?? null);
+  check('A is told the rival left, on a victory', await until(A, (() => { const t = (q) => document.querySelector(q)?.textContent ?? ''; return /Victory/.test(t('#duel .said')) && document.querySelector('#duel .gave')?.classList.contains('on') && /Your rival (surrendered|lost their connection)/.test(t('#duel .gave')) && document.querySelector('#duel .rated.on'); }), 30000));
+  const said = await A.p.evaluate(() => `(${document.querySelector('#duel .rated em')?.textContent ?? ''})`);
   check('A wins rating, and is shown it', /\(\+\d+\)/.test(said ?? '') && (await ratingOf(A)) > a0, `${said}; ${a0} -> ${await ratingOf(A)}`);
   await A.p.screenshot({ path: 'shots/work/rival-left-win.png' });
   B = await open('?test=2&nopad&nosound');

@@ -158,6 +158,9 @@ const CSS = `
     filter: drop-shadow(0 .035em 0 rgba(24,14,6,.55)) drop-shadow(0 .05em .3em rgba(6,4,16,.7)); animation: said-end .8s cubic-bezier(.2,.7,.2,1) .15s both; }
   #duel .said.lose { color: #f2dcd6; }
   @keyframes said-end { from { opacity: 0; transform: translateX(-3.5%); } to { opacity: 1; transform: none; } }
+  /* (under a victory the rival gave up: that they left, or lost their connection) */
+  #duel .gave { position: absolute; left: 0; right: 0; top: calc(13.4% + clamp(56px, 12.5vh, 150px) * 1.02); text-align: center; font-size: clamp(12px, 1.9vh, 22px); letter-spacing: .3em; text-transform: uppercase; color: #f7ecd4; text-shadow: 0 .1em .5em rgba(6,4,16,.85); opacity: 0; transition: opacity .5s ease .5s; }
+  #duel .gave.on { opacity: .9; }
   /* (under who won a match against another player: your rating, counting from where it was to where it is, and by how much) */
   #duel .rated { position: absolute; top: calc(27% + clamp(28px, 5.4vh, 64px) * 1.7); left: 0; right: 0; display: flex; align-items: baseline; justify-content: center; gap: calc(var(--u) * 14); opacity: 0; translate: 0 calc(var(--u) * 10); transition: opacity .5s ease, translate .6s cubic-bezier(.2,.7,.2,1); pointer-events: none; text-shadow: 0 2px 14px rgba(6,4,16,.9); }
   #duel .rated.on { opacity: 1; translate: 0; }
@@ -300,6 +303,7 @@ export function createDuelHud({ rules, camera, spells: LIST = SPELLS, state = nu
   <div class="round"><svg viewBox="0 0 80 80"><defs><linearGradient id="duel-gold" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff8dc"/><stop offset=".3" stop-color="#f3d58c"/><stop offset=".62" stop-color="#c99a45"/><stop offset="1" stop-color="#7d5a22"/></linearGradient></defs><circle cx="40" cy="40" r="35" fill="rgba(17,12,34,.86)"/><circle cx="40" cy="40" r="35" fill="none" stroke="url(#duel-gold)" stroke-width="2.6"/><circle cx="40" cy="40" r="30" fill="none" stroke="#fff3cf" stroke-width=".9" opacity=".75"/>${[0, 90, 180, 270].map((a) => `<path transform="rotate(${a} 40 40)" d="M40 1 l4 4 l-4 4 l-4 -4 Z" fill="url(#duel-gold)" stroke="#130d26" stroke-width=".7"/>`).join('')}</svg><b></b><small>Round</small><em></em></div>
   <div class="ended"></div>
   <div class="said"></div>
+  <div class="gave"></div>
   <div class="rated"><small>Rating</small><b></b><em></em></div>
   <div class="rated ranked"><small>Ranked</small><b></b><em></em></div>
   <div class="wash"></div>
@@ -323,7 +327,7 @@ export function createDuelHud({ rules, camera, spells: LIST = SPELLS, state = nu
   </style>`;
   document.body.appendChild(hud);
   const q = (s) => hud.querySelector(s);
-  const el = { aimEl: q('.aim'), name: q('.foe .name'), round: q('.round b'), rules: q('.round em'), said: q('.said'), ended: q('.ended'), rated: q('.rated'), ratedN: q('.rated b'), ratedBy: q('.rated em'), ranked: q('.ranked'), rankedN: q('.ranked b'), rankedBy: q('.ranked em'), struck: q('.struck'), chill: q('.chill'), mark: q('.aim svg'), markRing: q('.aim circle'), tally: q('.aim .tally') };
+  const el = { aimEl: q('.aim'), name: q('.foe .name'), round: q('.round b'), rules: q('.round em'), said: q('.said'), ended: q('.ended'), gave: q('.gave'), rated: q('.rated'), ratedN: q('.rated b'), ratedBy: q('.rated em'), ranked: q('.ranked'), rankedN: q('.ranked b'), rankedBy: q('.ranked em'), struck: q('.struck'), chill: q('.chill'), mark: q('.aim svg'), markRing: q('.aim circle'), tally: q('.aim .tally') };
   const rated = { of: null, t: 0 };
   const mash = { el: q('.mash'), icon: q('.mash .ic'), dev: null, was: 0, pop: 0 };
 
@@ -618,10 +622,14 @@ export function createDuelHud({ rules, camera, spells: LIST = SPELLS, state = nu
       el.round.textContent = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII'][game.round - 1] ?? game.round;
       // (which rules are being tried, and what the left button does by them)
       if (el.rules.textContent !== game.rules) el.rules.textContent = game.rules;
-      const said = game.paused ? 'Reconnecting' : game.say !== undefined ? game.say : game.phase === 'ready' ? (game.round > 1 && game.won.you === (rules.rounds ?? 3) - 1 && game.won.foe === (rules.rounds ?? 3) - 1 ? 'Final round' : `Round ${game.round}`) : game.phase === 'over' ? (foe.dead ? 'Round won' : 'Round lost') : game.phase === 'done' ? (game.won.you > game.won.foe ? 'Victory' : 'Defeat') : '';
+      const said = game.paused ? 'Reconnecting' : game.say !== undefined ? game.say : game.phase === 'ready' ? (game.round > 1 && game.won.you === (rules.rounds ?? 3) - 1 && game.won.foe === (rules.rounds ?? 3) - 1 ? 'Final round' : `Round ${game.round}`) : game.phase === 'over' ? (foe.dead ? 'Round won' : 'Round lost') : game.phase === 'done' ? (game.forfeit || game.won.you > game.won.foe ? 'Victory' : 'Defeat') : '';
       if (said) el.said.textContent = said;
       el.said.classList.toggle('on', Boolean(said));
-      const end = game.phase === 'done' && game.say === undefined, won = game.won.you > game.won.foe;
+      const end = game.phase === 'done' && game.say === undefined, won = Boolean(game.forfeit) || game.won.you > game.won.foe;
+      // (won because the rival left: said under the victory)
+      const gave = end && game.forfeit ? (game.forfeit === 'lost' ? 'Your rival lost their connection' : 'Your rival surrendered') : '';
+      if (el.gave.textContent !== gave) el.gave.textContent = gave;
+      el.gave.classList.toggle('on', Boolean(gave));
       el.ended.classList.toggle('on', end); el.ended.classList.toggle('lose', end && !won);
       el.said.classList.toggle('end', end); el.said.classList.toggle('win', end && won); el.said.classList.toggle('lose', end && !won);
       // (the rating, once Patch has kept the match: it comes in under who won, and counts its way there)

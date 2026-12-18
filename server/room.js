@@ -70,6 +70,9 @@ export default {
   // (a Quick match room, `ranked`: whoever left a ranked match on purpose lately is turned away)
   async join(room, player) {
     if (room.memory.bye?.[player.id]) delete room.memory.bye[player.id];
+    // (back after the match was kept as lost by them, the one who stayed still on its end: it is over for them, and
+    // nothing more is kept of their going)
+    if (room.memory.over?.[player.id]) { room.memory.removed = { ...(room.memory.removed ?? {}), [player.id]: 1 }; room.remove(player, 'match_over'); return; }
     if (room.mode !== 'ranked') return;
     const away = await room.shared.get(awayKey(player.id)).catch(() => null);
     // (turned away: their leaving, which follows, is no match lost or won)
@@ -116,6 +119,7 @@ ${String(m.stack ?? '').slice(0, 800)}`); return; }
     if (leaverWon) { await room.store.set('said', { kept: rs.id }); await keep(room, player, stayed, rl, rs); return; }
     // (otherwise it is lost by the one who left, whatever the rounds, and won by the one who stayed)
     await room.store.set('said', { kept: rs.id });
+    room.memory.over = { ...(room.memory.over ?? {}), [player.id]: 1 };
     const rated = await keep(room, stayed, player, rs, rl, true, why);
     // (left on purpose, a ranked match: Quick match shut to them a while, and what it cost them, for their page to say)
     if (why === 'left' && RATING[rs.mode] && room.mode === 'ranked') {
