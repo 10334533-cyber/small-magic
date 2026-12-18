@@ -24,11 +24,14 @@ export function terrainUploads(scene, renderer, map) {
       boxes.length = 0;
     }
   };
-  return function dirty(tex, box) {
+  return function dirty(tex, box, contactOnly = false) {
     // Texture.version controls Three's own uploads. Local copies bypass
     // those, so give CPU cullers and water contacts a shared edit number.
     const info = tex.userData;
-    info.terrainRevision = (info.terrainRevision ?? tex.version) + 1;
+    // A contact-only write changes neither height nor the culling bounds.
+    if (contactOnly) {
+      if (info.uploaded !== tex.version) return; // already covered by a full upload
+    } else info.terrainRevision = (info.terrainRevision ?? tex.version) + 1;
     if (!box || info.uploaded !== tex.version) {
       tex.needsUpdate = true;
       return;

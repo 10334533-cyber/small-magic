@@ -327,7 +327,8 @@ export function armillary(q, id) {
   ring(3.31, 0.136, ...planes[0], -0.162, brass);
   ring(2.748, 0.117, ...planes[1], 0.163, 0xb06d34);
   ring(2.223, 0.086, ...planes[2], 0.367, gold, 2);
-  add(0, y, 0, 0.703, 0.703, 0.703, 0xffad42, 'glow', 'trim', trim(id, { geometry: orb, light: true }));
+  add(0, y, 0, 0.703, 0.703, 0.703, 0xffad42, 'glow', 'trim',
+    trim(id, { geometry: orb, light: true, visualMat: 'miniatureSun' }));
   add(0, y, 0, 0.096, 3.877, 0.096, gold, 'metal', 'trim', trim(id, { roll: -0.387 }));
   const equator = 0.264;
   const node = (a, r) => [

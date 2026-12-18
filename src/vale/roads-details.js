@@ -171,7 +171,7 @@ function lowWall(f, len, id) {
       0.57,
       face ? ['#a0896c', '#97856f', '#a99a81', '#b09b7c', '#9c927e'][i % 5] : STONES[(i + 3) % 5],
       'stone',
-      { anchor: true },
+      { anchor: true, visualDepth: i % 2 ? 0.586 : 0.57 },
       true
     );
     if (i === 0) sill = (y + end) * 0.5 + height;

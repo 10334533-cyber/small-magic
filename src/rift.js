@@ -305,6 +305,7 @@ export function createRift({ world, scene, air, camera, me, walker, ruin, fx, dr
     const raise = S(0.02, 0.31, t) * (1 - S(0.31, 0.425, t)),
       hit = bell(t - 0.485, 0.146);
     const tremor = (0.023 + 0.044 * load) * Math.sin(t * 36) * S(1.72, 3.2, t) * (1 - S(0.09, 0.48, age));
+    me.prepareRift?.();
     me.body.updateMatrixWorld(true);
     const torso = (lean, tilt) => up.clone().addScaledVector(front, lean).addScaledVector(right, tilt);
     const lean = 0.48 * hit - 0.22 * raise + 0.14 * pull + 0.73 * load + 0.94 * jerk - 0.25 * bell(age - 0.24, 0.15);
@@ -373,6 +374,7 @@ export function createRift({ world, scene, air, camera, me, walker, ruin, fx, dr
       hand.getWorldPosition(hands[j]);
       hands[j].addScaledVector(dir(0.44 - 0.91 * close, 0.6, 0.68).normalize(), 0.07);
     }
+    me.braceRift?.(amount);
     const orig = me.held.group;
     orig.visible = false;
     staff.group.visible = true;

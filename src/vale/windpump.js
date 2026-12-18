@@ -392,27 +392,96 @@ export function createWindpump(ctx) {
   mesh.rotation.y = YAW;
   mesh.receiveShadow = true;
   ctx.scene.add(mesh);
+  // The pier has its own yaw along the wall. Keep the head and sails in
+  // its local frame so native motion and Time both use the rendered pose.
+  const home = mesh.position.clone(),
+    facing = mesh.quaternion.clone(),
+    local = new T.Quaternion().fromArray(post.quaternion).invert().multiply(facing);
   let angle = 0.236,
     speed = 0.65,
+    last = ctx.air.uniforms.uNow.value,
     alive = true,
+    away = false,
     inRange = false;
+  // After Cleave the feet stay on the half carrying the top of the pier.
+  // The last plane of the proxy's unit-box hull retains dot(n,p) <= d.
+  function carriesFeet(body) {
+    const c = body?.cut;
+    return c && 0.5 * c[c.length - 3] <= c[c.length - 1];
+  }
+  function follow() {
+    if (!post.detached) {
+      if (away) {
+        mesh.position.copy(home);
+        mesh.quaternion.copy(facing);
+        away = false;
+      }
+      return !post.broken;
+    }
+    let body = post.liveBody;
+    if (post.clipped && !carriesFeet(body)) body = carriesFeet(post.liveHalf) ? post.liveHalf : null;
+    if (post.broken || !body) return false;
+    away = true;
+    mesh.quaternion.fromArray(body.quaternion);
+    mesh.position.set(0, post.h * 0.5 + HEIGHT, 0).applyQuaternion(mesh.quaternion).add(body);
+    mesh.quaternion.multiply(local);
+    return true;
+  }
   function sync() {
-    alive = d.atHome(OWNER);
+    alive = follow();
     mesh.visible = alive && inRange;
   }
   const off = d.onHomeChange(sync);
+  // Time can skip quiet stretches, and the gust at release may be much
+  // stronger than the one at the start. Keep 12 KiB of visual history,
+  // merging steady turns and sampling gusts at about 10 Hz. Angles stay
+  // unwrapped so interpolation across a full revolution runs backwards.
+  const turns = new Float64Array(512 * 3);
+  let top = 0, used = 0, running, lastTarget = 0;
+  function turn(dt, back) {
+    while (back > 0 && used) {
+      const span = turns[top], f = Math.min(1, back / span);
+      angle += (turns[top + 1] - angle) * f;
+      speed += (turns[top + 2] - speed) * f;
+      running = undefined; // Resume on a new branch, even inside an interval.
+      if (back < span) {
+        turns[top] = span - back;
+        break;
+      }
+      back -= span;
+      top = (top + turns.length - 3) % turns.length;
+      used--;
+    }
+    if (dt <= 0) return;
+    const target = 0.94 * Math.sqrt(Math.max(0, ctx.air.uniforms.uWind.value.z));
+    const changing = alive && Math.abs(target - turns[top + 2]) + Math.abs(speed - target) > 1e-5;
+    // Don't interpolate through a sudden change of wind or a missing pier.
+    if (!used || running !== alive || (changing && (turns[top] >= 0.1 || Math.abs(target - lastTarget) > 0.06))) {
+      top = (top + 3) % turns.length;
+      used = Math.min(used + 1, turns.length / 3);
+      turns[top] = 0;
+      turns[top + 1] = angle;
+      turns[top + 2] = speed;
+      running = alive;
+    }
+    lastTarget = target;
+    turns[top] += dt;
+    if (alive) {
+      speed += (target - speed) * (1 - Math.exp(-dt * 0.74));
+      angle += dt * speed;
+    }
+  }
   function update(dt = 0, camera = ctx.camera) {
+    if (post.detached || away) alive = follow();
     const low = ctx.quality === 'low';
     const range = low ? 156 : 203;
     const dist = camera?.position?.distanceToSquared(mesh.position) ?? 0;
     inRange = dist < range * range;
     mesh.visible = alive && inRange;
-    if (!alive) return;
-    const wind = ctx.air.uniforms.uWind.value.z;
-    const target = 0.94 * Math.sqrt(Math.max(0, wind));
-    speed += (target - speed) * (1 - Math.exp(-dt * 0.74));
-    angle = (angle + dt * speed) % TAU;
-    if (!inRange && dt > 0) return;
+    const now = ctx.air.uniforms.uNow.value;
+    turn(dt, ctx.rewound ?? Math.max(0, last - now));
+    last = now;
+    if (!alive || (!inRange && dt > 0)) return;
     g.setDrawRange(0, !low && dist < 51 * 51 ? full : base);
     spin.set(Math.cos(angle), Math.sin(angle));
     // Solve the slider-crank exactly. The connecting rod remains rigid
@@ -424,6 +493,8 @@ export function createWindpump(ctx) {
   function reset() {
     angle = 0.236;
     speed = 0.65;
+    used = 0;
+    last = ctx.air.uniforms.uNow.value;
     sync();
     update(0);
   }
@@ -438,6 +509,6 @@ export function createWindpump(ctx) {
     update,
     reset,
     dispose,
-    stats: () => ({ owner: OWNER, alive, visible: mesh.visible, angle, speed, triangles: g.drawRange.count / 3 }),
+    stats: () => ({ owner: OWNER, alive, visible: mesh.visible, angle: angle % TAU, speed, triangles: g.drawRange.count / 3 }),
   };
 }

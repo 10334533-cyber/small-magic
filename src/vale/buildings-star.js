@@ -1,4 +1,4 @@
-import { BufferGeometry, Float32BufferAttribute } from 'three';
+import { BufferGeometry, Float32BufferAttribute, SphereGeometry } from 'three';
 import { bouquet, trailIvy } from './architecture-ivy.js';
 import {
   arch,
@@ -36,6 +36,17 @@ function compass(put, size) {
   }
 }
 
+// Only the projection table is close enough to show the facets of a standard
+// orb. One seamless surface shares the regular trim material and LOD rules.
+let sunSphere;
+function projectionSun() {
+  if (!sunSphere) {
+    sunSphere = new SphereGeometry(.5, 32, 18);
+    sunSphere.qualityVariants = { low: orb, medium: new SphereGeometry(.5, 20, 12) };
+  }
+  return sunSphere;
+}
+
 function armillary(q, x, z, y, garden = false) {
   const { add } = q;
   const block = add(x, y + 0.81, z, 1.51, 1.62, 1.51, stone, 'stone', 'prop');
@@ -50,10 +61,20 @@ function armillary(q, x, z, y, garden = false) {
   metal(2.25, 0.4, 0.13, gold);
   if (!garden) {
     // At the heart of the reading room a table orrery models a sunrise.
-    metal(2.34, 1.67, 0.15, bronze);
-    metal(2.43, 1.72, 0.07, gold);
-    metal(2.49, 1.58, 0.09, 0x194458);
-    metal(2.69, 0.123, 0.41, gold);
+    const navy = 0x14234a, gilt = 0xffcb6a;
+    metal(2.34, 1.67, .15, bronze);
+    metal(2.427, 1.72, .066, gold);
+    // The tower clockmaker's engraved dial in a brass-edged enamel case.
+    add(x, y + 2.49, z, 1.636, .09, 1.636, navy, 'plain', 'trim', trim(block, { geometry: drum, visualMat: 'dial' }));
+    metal(2.692, .137, .361, navy);
+    const boss = (u, rise, v, diameter, h, tone, level = 2) =>
+      add(x + u, y + rise, z + v, diameter, h, diameter, tone, 'metal', 'trim',
+        trim(block, { geometry: drum, detail: level }));
+    boss(0, 2.554, 0, .414, .056, brass, 1);
+    boss(0, 2.58, 0, .313, .041, navy);
+    boss(0, 2.627, 0, .217, .124, brass, 1);
+    boss(0, 2.702, 0, .257, .044, gilt, 1);
+    boss(0, 2.728, 0, .306, .022, bronze);
     // Instrument case and dial are relief on the existing solid plinth.
     windingCase(q, block, x, y, z);
     const detail = trim(block, { detail: 2 });
@@ -66,32 +87,44 @@ function armillary(q, x, z, y, garden = false) {
     );
     add(x, y + 0.862, z + 0.865, 0.109, 0.052, 0.109, gold, 'metal', 'trim', { ...detail, geometry: drum, pitch: PI / 2 });
     for (let j = 0; j < 12; j++) {
-      const a = (j * PI) / 6;
-      add(
-        x + 0.697 * Math.sin(a),
-        y + 2.541,
-        z + 0.697 * Math.cos(a),
-        0.043,
-        0.028,
-        j % 3 ? 0.079 : 0.146,
-        gold,
-        'metal',
-        'trim',
-        trim(block, { yaw: a, detail: 3 }),
-      );
+      const a = (j + .5) * PI / 6;
+      add(x + .806 * Math.sin(a), y + 2.348, z + .806 * Math.cos(a), .185, .094, .062,
+        navy, 'plain', 'trim', trim(block, { yaw: a, detail: 2 }));
+      add(x + .842 * Math.sin(a), y + 2.348, z + .842 * Math.cos(a), .054, .054, .018,
+        gilt, 'metal', 'trim', trim(block, { yaw: a, roll: PI / 4, detail: 3 }));
     }
-    add(x, y + 3.05, z, 0.64, 0.64, 0.64, 0xffb149, 'glow', 'trim', trim(block, { geometry: orb }));
-    for (const [radius, angle, height, size, color] of [
-      [0.69, 1.84, 0.26, 0.23, 0xb6593d],
-      [0.97, 4.49, 0.59, 0.33, 0x3a97ac],
-      [1.22, 0.78, 0.33, 0.19, 0xeec981],
+    // Keep the lamp and its original radius and centre.
+    add(x, y + 3.05, z, .64, .64, .64, 0xffb149, 'glow', 'trim',
+      trim(block, { geometry: orb, visualGeometry: projectionSun(), visualMat: 'miniatureSun', light: true }));
+    for (const [radius, angle, height, size, color, arm] of [
+      [.69, 1.84, .26, .23, 0xb44029, 2.601],
+      [.97, 4.49, .59, .33, 0x259297, 2.65],
+      [1.22, .78, .33, .19, 0xffcb73, 2.692],
     ]) {
-      const px = x + radius * Math.sin(angle),
-        pz = z + radius * Math.cos(angle);
-      const anchor = [px, y + 2.61, pz];
-      q.beam([x, y + 2.58, z], anchor, 0.056, gold, 'metal', 'trim', trim(block));
-      q.beam(anchor, [px, y + 2.61 + height, pz], 0.047, brass, 'metal', 'trim', trim(block));
-      add(px, y + 2.61 + height, pz, size, size, size, color, 'metal', 'trim', trim(block, { geometry: orb }));
+      const u = radius * Math.sin(angle), v = radius * Math.cos(angle), apex = 2.61 + height;
+      // Three independent levers with dark inlaid channels, a gilded journal
+      // at each elbow, and a flared socket clasping the base of each planet.
+      const strip = (rise, w, h, d, tone, level) =>
+        add(x + u * .5, y + rise, z + v * .5, w, h, d, tone, 'metal', 'trim', trim(block, { yaw: angle, detail: level }));
+      strip(arm, .077, .041, radius, gold, 1);
+      strip(arm + .022, .034, .009, radius - .134, navy, 2);
+      boss(u, arm, v, .118, .078, brass, 1);
+      boss(u, arm - .041, v, .086, .028, bronze);
+      boss(u, arm + .041, v, .086, .033, gilt);
+      boss(u, (arm + apex) * .5, v, .044, apex - arm, gold, 1);
+      const cradle = apex - .456 * size;
+      boss(u, cradle - .013, v, .102, .046, bronze);
+      boss(u, cradle + .012, v, .151, .027, gold);
+      add(x + u, y + apex, z + v, size, size, size, color, 'metal', 'trim', trim(block, { geometry: orb }));
+      if (size >= .23) {
+        const span = size > .3 ? .499 : .245;
+        if (size > .3) {
+          const axle = side => [x + u + side * .235 * Math.cos(angle + .39), y + apex, z + v - side * .235 * Math.sin(angle + .39)];
+          q.beam(axle(-1), axle(1), .016, brass, 'metal', 'trim', detail);
+        }
+        add(x + u, y + apex, z + v, span, span, .017, gilt, 'metal', 'trim',
+          trim(block, { geometry: hoop, pitch: size > .3 ? 1.1 : 1.82, yaw: angle + .39, detail: 2 }));
+      }
     }
     return;
   }
@@ -706,7 +739,12 @@ function stargazerStairs(q) {
   for (let i = 0; i < segments; i++) {
     const a = end + (i + 0.5) * width;
     const [x, z] = radial(a);
-    const deck = add(x, upper - 0.22, z, 2.8, 0.44, 3.42, 0xb59972, 'stone', 'floor', { yaw: a });
+    // Alternate the exposed courses by 8 mm where these tapered runs
+    // overlap. Both clear the square ends of the piers below the paving.
+    const deck = add(x, upper - 0.22, z, 2.8, 0.44, 3.42, 0xb59972, 'stone', 'floor', {
+      yaw: a,
+      visualHeight: i % 2 === 0 ? 0.456 : 0.472,
+    });
     const [u, v] = radial(a, 10.39);
     const rail = add(u, upper + 0.53, v, 2.89, 1.08, 0.23, 0xa57951, 'wood', 'wall', {
       yaw: a,

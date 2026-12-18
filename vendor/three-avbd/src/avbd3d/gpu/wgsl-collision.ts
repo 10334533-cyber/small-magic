@@ -306,6 +306,8 @@ fn findFixedLarge(@builtin(global_invocation_id) gid: vec3u) {
       }
     }
   }
+  // No dynamic oversized bodies. Coarse movers were already tested above.
+  if (params.fineGrid.w > 0.0) { return; }
   var P: Probe;
   var loaded = false;
   for (var k = 0u; k < params.largeCount; k++) {

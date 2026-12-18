@@ -167,7 +167,8 @@ export function bedstead(a, id, x, y, z) {
     trim(id, x + u, y + h, z + v, w, t, d, color, mat, opts);
   }
   f(0, 0.079, 0, 1.212, 0.121, 2.179, walnut, 'moulding', low);
-  f(0, 0.439, 0, 1.192, 0.082, 2.174, paint.beam, 'moulding', low);
+  // The turned lip sits just above the 480 mm bed frame under the mattress.
+  f(0, 0.445, 0, 1.192, 0.082, 2.174, paint.beam, 'moulding', low);
   f(0, 0.49, -1.05, 1.22, 0.98, 0.14, paint.beam, 'panel', low);
   f(0, 0.928, -1.051, 1.237, 0.097, 0.168, oak, 'moulding', low);
   f(0, 0.29, 1.074, 1.005, 0.223, 0.033, walnut, 'moulding');

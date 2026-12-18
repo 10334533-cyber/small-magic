@@ -572,12 +572,13 @@ function serviceEnd(a, name) {
     f(0, 0.742, 0.068, 0.586, 0.751, 0.036, color, 'rug', { detail });
     f(0, 1.119, -0.005, 0.586, 0.03, 0.18, color, 'cloth', { detail });
     for (let i = -1; i <= 1; i++) f(i * 0.197, 0.341, 0.068, 0.072, 0.094, 0.041, gold, 'cloth');
-    if (name === 'tailor') notice(counter(a), -0.529, 0.59, 0.439, 0.341, 0.471, 0.111);
+    if (name === 'tailor') notice(counter(a), -0.529, 0.59, 0.424, 0.341, 0.471, 0.111);
   } else if (name === 'eastgate' || name === 'leather') {
     if (name === 'eastgate') {
       f(0, 0.542, 0.023, 0.639, 0.577, 0.054, oak, 'wood');
-      notice(f, -0.086, 0.583, 0.066, 0.324, 0.467, 0.128);
-      notice(f, 0.138, 0.507, 0.092, 0.253, 0.352, -0.056);
+      // Pin both sheets directly to the board, with a narrow gap between.
+      notice(f, -0.138, 0.583, 0.059, 0.324, 0.467, 0.048);
+      notice(f, 0.177, 0.507, 0.059, 0.253, 0.352, -0.056);
     } else {
       f(0, 0.627, 0.067, 0.55, 0.379, 0.142, 0x8f4827, 'cloth');
       f(0, 0.737, 0.144, 0.579, 0.231, 0.048, 0x602a24, 'cloth');
@@ -593,7 +594,7 @@ function serviceEnd(a, name) {
     }
     if (!wide) {
       f(0, 0.578, 0.128, 0.145, 0.145, 0.048, gold, 'metal', { geometry: hoop });
-      notice(counter(a), 0.686, 0.536, 0.446, 0.381, 0.464, -0.083);
+      notice(counter(a), 0.686, 0.536, 0.424, 0.381, 0.464, -0.083);
     }
   } else {
     const motif = name === 'tallow' ? 'candle' : name === 'ferryman' ? 'anchor' : 'bottle';

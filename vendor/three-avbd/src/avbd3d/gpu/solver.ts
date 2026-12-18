@@ -588,6 +588,8 @@ export class GpuSolver3D {
   private hashSize = 0;
   private cellSize = 1;
   private coarseDynamic = false;
+  /** Opt in before waking debris. Takes effect on the next radius or motion change. */
+  denseDebrisGrid = false;
   private fineCellSize = 1;
   private fineRadius = 0;
   private maxSmallRadius = 0;
@@ -1065,7 +1067,11 @@ export class GpuSolver3D {
         if (b.dynamic) this.movingRadii[count++] = b.radius;
       }
       const moving = this.movingRadii.subarray(0, count);
-      const target = moving.length ? Math.min(maxSmall, LARGE_FACTOR * largestSmall(moving)) : maxSmall;
+      // largestSmall already allows twice the median and at most 64 outliers.
+      // Doubling its result again can leave a dense collapse on slab-sized
+      // cells alone. Keep the usual wider cells for sparsely moving scenes.
+      const factor = this.denseDebrisGrid && count >= 1024 ? 1 : LARGE_FACTOR;
+      const target = moving.length ? Math.min(maxSmall, factor * largestSmall(moving)) : maxSmall;
       let fine = 0;
       for (let i = 0; i < n; i++) if (radii[i] <= target) fine = Math.max(fine, radii[i]);
       this.fineCellSize = this.cellSize;
@@ -1530,7 +1536,9 @@ export class GpuSolver3D {
     f[44] = this.fineCellSize;
     f[45] = this.fineRadius;
     f[46] = Number(this.coarseDynamic);
-    f[47] = 0;
+    // findFixedLarge also handles fine fixed vs coarse moving. If the
+    // *oversized* list contains only fixed bodies its last loop is empty.
+    f[47] = Number(this.denseDebrisGrid && this.coarseDynamic && !this.large.some(i => this.bodies[i]?.dynamic));
     this.device.queue.writeBuffer(this.paramsBuffer, 0, this.paramData);
   }
 
@@ -1620,7 +1628,12 @@ export class GpuSolver3D {
     // parallelism. This is only a performance choice: the tail handles any bucket size.
     let active = 0;
     this.useSparseColors = false;
-    if (this.fuseSparseColors && this.pipes.primalSparse && this.colorCap > SPARSE_COLOR_START) {
+    if (this.fuseSparseColors && this.denseDebrisGrid && !this.fixedColors) {
+      // Bellwater can have thousands of movers with only a few dozen in
+      // colours 16–63. The last counter is a scheduling hint only: the
+      // fused kernel walks all current colours and all chunks in order.
+      this.useSparseColors = !!this.pipes.primalSparse && this.colorCap >= 2 * SPARSE_COLOR_START && this.tailBodies <= 128;
+    } else if (this.fuseSparseColors && this.pipes.primalSparse && this.colorCap > SPARSE_COLOR_START) {
       for (let i = 0; i < this.bodyCount && active <= 1024; i++) if (this.bodies[i].dynamic) active++;
       let tail = this.tailBodies;
       if (this.fixedColors) {

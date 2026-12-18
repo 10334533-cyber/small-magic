@@ -1,4 +1,4 @@
-// node tools/sandbox-auto-check.mjs --port=5564 [--mode=burst|busy|quiet|small|medium|manual|hidden|display]
+// node tools/sandbox-auto-check.mjs --port=5564 [--mode=burst|busy|desktop|quiet|small|medium|manual|hidden|display]
 // Local regression. For burst, inject a delay *only* into the first 10
 // one-pixel probe reads. Busy keeps the delay until the cover is gone.
 import { chromium } from 'playwright-core';
@@ -7,7 +7,7 @@ import { parseArgs } from 'node:util';
 import { guard } from './no-pointer-lock.mjs';
 const {values:{port,mode}}=parseArgs({options:{port:{type:'string',default:'5564'},mode:{type:'string',default:'burst'}}});
 assert(Number.isInteger(+port) && +port >= 1024 && +port <= 65535);
-assert(['burst','busy','quiet','small','medium','manual','hidden','display'].includes(mode));
+assert(['burst','busy','desktop','quiet','small','medium','manual','hidden','display'].includes(mode));
 const base = 'http://127.0.0.1:' + port;
 guard(chromium);
 const browser=await chromium.launch({channel:'chrome',headless:true,args:['--mute-audio','--disable-background-networking']});
@@ -26,6 +26,13 @@ try {
       if(mode==='display')localStorage.setItem('small-magic.settings',JSON.stringify({quality:'high'}));
       if(mode==='manual')localStorage.setItem('small-magic.settings',JSON.stringify({quality:'medium'}));
       const proto=WebGL2RenderingContext.prototype, read=proto.readPixels;
+      // Keep exercising the timing path on the developer's desktop. Also
+      // exercise fast hardware with a stalled readback and immediate entry.
+      const get=proto.getParameter;
+      if (['busy','burst','hidden','desktop'].includes(mode)) proto.getParameter=function(k) {
+        if(k===0x9246)return mode==='desktop'?'ANGLE (NVIDIA, NVIDIA GeForce RTX 5080 Direct3D11)':'Generic renderer';
+        return get.call(this,k);
+      };
       window.testReads=0;
       proto.readPixels=function(x,y,w,h,format,type,pixels,...rest) {
         const out=read.call(this,x,y,w,h,format,type,pixels,...rest);
@@ -37,7 +44,7 @@ try {
             const until=performance.now()+18;
             while(performance.now()<until) { /* full-resolution probe */ }
           }
-          if(!window.lab?.ready && (mode==='busy'||(mode==='burst'&&testReads<=10))) {
+          if(!window.lab?.ready && (mode==='desktop'||mode==='busy'||(mode==='burst'&&testReads<=10))) {
             const end=performance.now()+29;
             while(performance.now()<end) { /* simulate a busy first measurement */ }
           }
@@ -89,6 +96,7 @@ try {
       }
       if(mode==='medium')assert.equal(first.probes[0]?.[0],'medium');
       if(mode==='busy')assert.equal(first.tier,'low');
+      if(mode==='desktop'){assert.equal(first.tier,'high');assert.equal(first.reads,0)}
       if(mode==='burst' && first.probes[0]?.[0]==='high'){
         assert(first.retry?.[0]>=29);
         if(first.retry[1]<=11.5)assert.equal(first.tier,'high');
@@ -133,7 +141,7 @@ try {
     assert(again.auto);
     if(mode==='small'){assert.equal(again.tier,'low');assert.equal(again.reads,first.reads)}
     if(first.auto)assert.equal(first.probes[0]?.[0],again.probes[first.probes.length]?.[0]);
-    if(mode==='burst')assert.equal(first.tier,again.tier,'Cold spike affected startup');
+    if(mode==='burst'||mode==='desktop')assert.equal(first.tier,again.tier,'Cold spike affected startup');
     assert.equal(again.gl,0);
     assert.deepEqual(errors,[]);
     console.log(mode,map,'launch',first.tier,JSON.stringify(first.probes),'retry',first.retry??'-','menu',again.tier,JSON.stringify(again.probes.slice(first.probes.length)));

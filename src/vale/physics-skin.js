@@ -167,13 +167,101 @@ function place(row, matrix, clipped) {
 // original box onto that plane. A beam actually split through its middle
 // must not float across the opening between the two independently moving
 // halves. Tiny overlaps (e.g. nail heads) stay on their nearest face.
-function trimSide(row, offset) {
-  const m = pose.multiplyMatrices(row.inverse, rest).elements;
+function trimSide(local, offset) {
+  const m = local.elements;
   const { x, y, z } = normal;
   const distance = x * m[12] + y * m[13] + z * m[14] - offset;
   const reach = .5 * (Math.abs(x * m[0] + y * m[1] + z * m[2]) +
     Math.abs(x * m[4] + y * m[5] + z * m[6]) + Math.abs(x * m[8] + y * m[9] + z * m[10]));
   return Math.abs(distance) + .035 < reach * .8 ? 0 : distance < 0 ? -1 : 1;
+}
+
+// The open tables have no native skin, and a counter's solid box ends
+// below its worktop. Rejecting a straddling plank would suspend the stock.
+// Keep the largest rectangular remnant on the plank centre's side using
+// just its existing instance. An oblique cut sheds the pointed corners.
+function cutWorktop(board, local, offset, side) {
+  const m = local.elements;
+  const span = i => normal.x*m[i] + normal.y*m[i+1] + normal.z*m[i+2];
+  const reach = [span(0), span(4), span(8)];
+  const x = Math.abs(reach[0]), y = Math.abs(reach[1]), z = Math.abs(reach[2]);
+  // Starting at the surviving corner, divide its plane clearance equally
+  // between the axes. Redistribute any surplus once a span fits in full.
+  const room = (x+y+z)*.5 + Math.abs(span(12) - offset);
+  const cap = Math.max(room/3, (room - Math.min(x,y,z))/2, room - (x+y+z) + Math.max(x,y,z));
+  const a = board.elements;
+  for (let i = 0; i < 3; i++) {
+    if (Math.abs(reach[i]) <= cap) continue;
+    const keep = cap / Math.abs(reach[i]);
+    const shift = side * Math.sign(reach[i]) * .5 * (1 - keep);
+    for (let j = 0; j < 3; j++) {
+      a[12+j] += shift * a[4*i+j];
+      a[4*i+j] *= keep;
+    }
+  }
+}
+
+const unitBox = new Box3(new Vector3(-.5,-.5,-.5), new Vector3(.5,.5,.5));
+
+// Resolve only on the first cut of a sales fixture or a different cut
+// restored by Time. Draw order is permanent; batch indices can be swapped.
+function cutDisplay(row, offset) {
+  const { part, display } = row;
+  if (display && display.offset === offset && display.normal.equals(normal)) return display;
+  if (part.role !== 'prop' || !(part.id.endsWith('/table') || part.id.endsWith('/counter'))) return null;
+  const draw = part.draw, sides = new Int8Array(draw.length), bounds = [];
+  let top = -1;
+  for (let j = 0; j < draw.length; j++) {
+    const { batch, i, tier, detail } = draw[j];
+    if (!detail) continue;
+    rest.fromArray(batch.poses, 16*i);
+    pose.multiplyMatrices(row.inverse, rest);
+    sides[j] = trimSide(pose, offset);
+    const box = bounds[j] = unitBox.clone().applyMatrix4(pose);
+    // The full-width plank overhangs both sides and spans the top of
+    // the authored furniture collider, including on Low.
+    if (!tier && box.min.y < .5*part.h && box.max.y >= .5*part.h - .001 &&
+        box.max.x - box.min.x >= part.w && box.max.z - box.min.z >= part.d) top = j;
+  }
+  if (top < 0) return null;
+  const { batch, i } = draw[top];
+  const board = new Matrix4().fromArray(batch.poses, 16*i);
+  const surface = bounds[top].max.y;
+  pose.multiplyMatrices(row.inverse, board);
+  const side = normal.dot(point.setFromMatrixPosition(pose)) < offset ? -1 : 1;
+  cutWorktop(board, pose, offset, side);
+  sides[top] = side;
+  bounds[top] = unitBox.clone().applyMatrix4(pose.multiplyMatrices(row.inverse, board));
+
+  // Follow physical contact from the remaining plank to stacked goods.
+  // A small wick, stopper or label can't survive without its supporting
+  // candle or bottle. A higher quality tier must never hold up a lower one.
+  const supported = [top], footprint = bounds[top];
+  for (let j = 0; j < draw.length; j++) {
+    if (j === top || !bounds[j]) continue;
+    const box = bounds[j];
+    if (box.max.y < surface - .004) {
+      bounds[j] = null;
+      continue;
+    }
+    // A loaf or a cylinder can miss the plank even when the corner of
+    // its bounding box just grazes it. Require its centre over the top.
+    box.getCenter(point);
+    if (sides[j] !== side || point.x < footprint.min.x || point.x > footprint.max.x ||
+        point.z < footprint.min.z || point.z > footprint.max.z) bounds[j] = null;
+    else box.expandByScalar(.003);
+    sides[j] = 0;
+  }
+  for (let k = 0; k < supported.length; k++) {
+    const a = supported[k];
+    for (let j = 0; j < draw.length; j++) {
+      if (sides[j] || !bounds[j] || draw[j].tier < draw[a].tier) continue;
+      if (!bounds[j].intersectsBox(bounds[a])) continue;
+      sides[j] = side;
+      supported.push(j);
+    }
+  }
+  return row.display = { normal: normal.clone(), offset, sides, top, board };
 }
 
 function present(b, k) {
@@ -236,13 +324,17 @@ function paint(row, b, half) {
   }
   if (part.broken) return;
   if (main && !clipped) return fly(part.draw, source.elements);
-  for (const { batch, i, detail } of part.draw) {
-    rest.fromArray(batch.poses, i * 16);
+  const display = plane && cutDisplay(row, plane[4*k+3]);
+  for (let j = 0; j < part.draw.length; j++) {
+    const { batch, i, detail } = part.draw[j];
+    if (j === display?.top) rest.copy(display.board);
+    else rest.fromArray(batch.poses, i * 16);
     let output = rest;
     if (active) {
       // The native mesh alone owns the cut faces, caps and both body halves.
       // Reuse the original material/colour for every surviving attachment.
-      const side = !clipped ? 1 : detail && plane ? trimSide(row, plane[4*k+3]) : 0;
+      const side = display ? display.sides[j] : !clipped ? 1 :
+        detail && plane ? trimSide(pose.multiplyMatrices(row.inverse, rest), plane[4*k+3]) : 0;
       const transform = side > 0 && main ? source : side < 0 && other ? mirror : null;
       output = transform ? pose.multiplyMatrices(transform, rest) : zero;
     }

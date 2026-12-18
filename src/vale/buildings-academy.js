@@ -286,7 +286,9 @@ export function library(q, trees) {
       }
       for (const u of [2.75, 6.29, 10.45]) {
         add(s * u, 4.21, f * 11.03, 0.62, 8.42, 0.84, ivory, 'stone', 'trim', trim(wall));
-        add(s * u, 0.49, f * 11.14, 0.84, 0.98, 0.98, stone, 'stone', 'trim', trim(wall));
+        // Leave a 2 cm setback from the door reveal on the innermost base.
+        const plinth = u === 2.75 ? 0.8 : 0.84;
+        add(s * u, 0.49, f * 11.14, plinth, 0.98, 0.98, stone, 'stone', 'trim', trim(wall));
       }
       ivy(q, wall, s * 9.83, 4.257, 11.584 * f, 1.66, 1.24, f > 0 ? 0 : PI);
       add(s * 6.66, 4.13, f * 11.09, 8.66, 0.37, 0.86, stone, 'stone', 'trim', trim(wall));
@@ -307,7 +309,7 @@ export function library(q, trees) {
     rose(q, 0, 6.66, z + 0.41 * f, 1.22, archTop, f);
     rose(q, 0, 6.66, z - 0.328 * f, 1.22, archTop, -f);
     door(q, 0, 11 * f, 0, f > 0 ? 0 : PI);
-    const walkway = add(0, 4.02, f * 8.39, 14.5, 0.36, 4.63, wood, 'plank', 'floor');
+    const walkway = add(0, 4.02, f * 8.39, 14.5, 0.36, 4.63, wood, 'plank', 'floor', { visualHeight: 0.376 });
     upperRunner(q, walkway, f);
     balcony(q, walkway, 0, f * 6.06, 14.5, f > 0 ? PI : 0);
     const ledge = add(0, 8.59, f * 8.36, 22.9, 0.51, 5.42, blue, 'slate', 'roof');

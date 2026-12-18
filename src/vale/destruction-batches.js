@@ -381,6 +381,7 @@ export function finishBatch(batch, sortSphere, ctx, shadow) {
   const { aMat, aScale, aAOLow, aAOHigh, aLantern } = mesh.geometry.attributes;
   batch.properties = [mesh.instanceMatrix, mesh.instanceColor, aMat, aScale, aAOLow, aAOHigh, aLantern];
   if (mesh.geometry.attributes.aInterior) batch.properties.push(mesh.geometry.attributes.aInterior);
+  if (mesh.geometry.attributes.aFoldOwner) batch.properties.push(mesh.geometry.attributes.aFoldOwner);
   // Exchange the exact bits of mixed float, byte and short attributes.
   // Views share the original GPU upload buffers. Retain element swaps for
   // any future column whose offset or row width is not word aligned.

@@ -29,6 +29,8 @@ export function paintAO(desc, model, attrs, i) {
 // for adjacent stalls, where removing one lantern should reveal the next.
 // Each lamp owns just its affected vertices; no scene scan when one goes out.
 const reach = 7;
+// The architecture shader's lamp fade ends at r²=6.35. Include the rug pile.
+const floorReach = Math.sqrt(6.35) + 0.03;
 const cell = (x) => Math.floor(x / reach);
 const key = (x, z) => x + 4096 * z;
 
@@ -61,7 +63,17 @@ export function createLanterns() {
         world.registerLamp?.({ x, y, z, parent: lamp.owner });
       }
   }
-  function apply({ x, y, z, room, h, role }, attr, slot) {
+  function apply({ x, y, z, room, h, role, owner, mat }, attr, slot) {
+    // Rank a kit house's flagstones and rugs from the top of their shared
+    // foundation tile. The pendant can be nearest to the centre but too
+    // high to light any of it, cutting off a candle at the next tile.
+    const ground = room?.stairSide && owner?.role === 'floor' && owner.y < room.y &&
+      (role === 'floor' || mat === 'kilim' || mat === 'windrose' || mat === 'blossom' || mat === 'fringe');
+    if (ground) {
+      x = owner.x;
+      y = room.y;
+      z = owner.z;
+    }
     // Rank every section of a ceiling by the same hanging light. A desk
     // candle may be closer to a panel's centre but is out of range near
     // the seam. Its normal distance ranking still applies to furnishings.
@@ -79,6 +91,7 @@ export function createLanterns() {
         if (!lamps) continue;
         for (const lamp of lamps) {
           const dy = y - lamp.y;
+          if (ground && Math.abs(dy) > floorReach) continue;
           const pendant = overhead && lamp.pendant === room && dy > 0.19 && dy < 0.96;
           const d = pendant ? -1 : (x - lamp.x) ** 2 + dy * dy + (z - lamp.z) ** 2;
           if (d < d1) {

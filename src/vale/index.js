@@ -72,7 +72,8 @@ export async function createVale(ctx) {
   world.walk = (x,z,y) => ctx.destruction.floor(x,z,y,walk(x,z,y));
   world.ceiling = (x,z,y) => ctx.destruction.ceiling(x,z,y);
   const changing = layers.map(([name]) => ctx[name]).filter(layer => layer?.update);
-  ctx.update = (dt, camera) => {
+  ctx.update = (dt, camera, rewound = 0) => {
+    ctx.rewound = rewound;
     ctx.railMask.w = ctx.shoulderView ? 1 : 0;
     ctx.shoulderView = false;
     for (const layer of changing) layer.update(dt, camera);

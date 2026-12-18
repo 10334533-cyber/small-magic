@@ -1,4 +1,4 @@
-import { foldAtShader } from '../air.js';
+import { crestShader } from '../air.js';
 
 // Water, foam and spray share the native terrain's dry faults. Use the
 // local river grade here, independent of waves and airborne spray height.
@@ -20,12 +20,16 @@ export const WATER_BED = /* glsl */ `
 `;
 export const WATER_CUTS = 'uniform vec4 uAxis, uFold;\n' + WATER_BED;
 
-export const WATER_FRONT = foldAtShader + /* glsl */ `
+export const WATER_FRONT = crestShader + /* glsl */ `
   float waterFront(vec2 xz) {
     // After the hinge releases, use the exact same crest and trough as
     // the bed. While it is open, the native Fold exposes dry ground.
-    if (uRiftPhase.z>0. && uFold.w<=0.) return riftDelta(vec3(xz.x,0.,xz.y)).y;
-    return 0.;
+    float height=0.;
+    if (uRiftPhase.z>0. && uFold.w<=0.) {
+      vec2 q=xz-uAxis.xy;
+      height=riftCrest(dot(q,vec2(-uAxis.w,uAxis.z)),dot(q,uAxis.zw));
+    }
+    return height;
   }
 `;
 

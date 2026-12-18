@@ -109,6 +109,7 @@ materialIndex.set('cellarWest', materialIndex.get('cobble') + .0625);
 materialIndex.set('cellarEast', materialIndex.get('cobble') + .125);
 materialIndex.set('cellarBack', materialIndex.get('cobble') + .1875);
 materialIndex.set('innDeck', materialIndex.get('plank') + .125);
+materialIndex.set('miniatureSun', materialIndex.get('glow') + .25);
 export function materialID(mat) {
   return materialIndex.get(mat) ?? 0;
 }
@@ -332,6 +333,9 @@ const vertex = /* glsl */ `#include <begin_vertex>
   vec4 xzWeight=vec4(1.0-corner.x,corner.x,1.0-corner.x,corner.x)
               *vec4(1.0-corner.z,1.0-corner.z,corner.z,corner.z);
   vHouseFace = vec4(abs(normal),dot(xzWeight,mix(aAOLow,aAOHigh,corner.y)));
+  // Round copper roofs need a single plane for the patina's pixel footprint.
+  // Switching axes midway through a cone facet leaves dark, unpainted dots.
+  if (aMat == 38.0 && aScale.w == 0.0) vHouseFace.xyz = vec3(0., 1., 0.);
   vHouseLamp = aLantern;
   ${ROOM_VERTEX}
 `;
@@ -666,10 +670,20 @@ vec3 housePaint(vec3 base, float m, vec2 uv, vec2 size, bool top, float aa) {
     if(m==1.25 && top){
       vec2 ledge=(.5-abs(fract(q)-.5))*pitch;
       float chamfer=min(min(ledge.x,ledge.y),ledge.x+ledge.y-.037);
-      float rim=1.-smoothstep(.014,.042+aa,chamfer);
       base*=mix(vec3(.83,.87,.98),vec3(1.35,1.11,.86),houseRand(floor(q)-3.2));
-      base*=1.-.48*(1.-smoothstep(.00,.022+aa,chamfer))
-          +.16*rim*sign(fract(q.y)-.5);
+      if(vRoom.w>.5) {
+        // Worn flags in the shops. Mortar must not spread into a dark
+        // stripe when the far edge of a slab is seen at a grazing angle.
+        float filterWidth=min(.026,.53*aa);
+        float joint=1.-smoothstep(.003,.017+filterWidth,chamfer);
+        float lip=(1.-smoothstep(.012,.044+filterWidth,chamfer))-joint;
+        float slope=ledge.x<ledge.y?.56*sign(.5-fract(q.x)):sign(fract(q.y)-.5);
+        base*=1.+.17*seam+.09*crease-.50*joint+lip*(.13+.44*slope);
+      } else {
+        float rim=1.-smoothstep(.014,.042+aa,chamfer);
+        base*=1.-.48*(1.-smoothstep(.00,.022+aa,chamfer))
+            +.16*rim*sign(fract(q.y)-.5);
+      }
       if (uValeFine) {
         float scuff=.5+.83*chisel.r+.36*chisel.a;
         base*=.859+.28*scuff;
@@ -919,7 +933,27 @@ function paint() {
     hC=hBase*(1.35+.89*light+.18*stripe+.316*wick);
     hC+=smoothstep(.461,.72,hBase.r)*vec3(.588,.431,.161)*wick;
   } else if(hMat > 12.5 && hMat < 13.5) {
-    hC=hBase*2.4;
+    if(hMat==13.25) {
+      // A little Zenith set in enamel. Two warped readings of the existing
+      // filtered brush, projected from a sphere in different directions.
+      // No seam around the poles and no moving highlights painted on glass.
+      vec3 view=cameraPosition-vHousePos;
+      float width=.00147*length(view)/vHouseSize.x;
+      vec2 field=hN.xy*vec2(.368,.337)+hN.z*vec2(.143,-.241);
+      vec4 cloud=trowel(field+vec2(.15,.731),width*.43);
+      vec2 eddy=hN.yz*vec2(.41,.46)+hN.x*vec2(-.48,.34);
+      vec4 flame=trowel(eddy+cloud.gr*.114+vec2(.416,.753),width*.73);
+      float heat=.45+dot(cloud.rga,vec3(.53,1.37,.31))+dot(flame.gra,vec3(.77,.51,.24));
+      float limb=1.-clamp(dot(hN,normalize(view)),0.,1.);
+      float rise=dot(hN,vec3(-.341,.863,-.372));
+      heat+=.18*rise;
+      vec3 fire=mix(vec3(.807,.084,.004),vec3(1.25,.385,.013),smoothstep(.095,.44,heat));
+      fire=mix(fire,vec3(1.3,.728,.089),smoothstep(.43,.75,heat));
+      fire=mix(fire,vec3(1.57,1.08,.56),smoothstep(.737,1.03,heat));
+      fire*=.9+.18*rise;
+      fire=mix(fire,vec3(1.46,.55,.049),smoothstep(.31,.82,limb)*.66);
+      hC=mix(fire,vec3(1.56,1.13,.48),smoothstep(.6,.893,limb));
+    } else hC=hBase*2.4;
   } else if(hMat>31.5 && hMat<32.5) {
     hC=hBase*(0.85+0.52*hSun);
   } else if ((hMat > 15.5 && hMat < 16.5) || (hMat > 8.5 && hMat < 9.5)) {

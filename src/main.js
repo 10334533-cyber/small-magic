@@ -19,7 +19,7 @@ import { warmPaint } from './vale/paint-cache.js';
 import { createWorld } from './meadow/world.js';
 import { createStaff } from './staff.js';
 import { createPage } from './page.js';
-import { CHOICES, GRADES, gradeNamed, qualityOf } from './quality.js';
+import { CHOICES, GRADES, gradeNamed, preferLiveFrames, qualityOf } from './quality.js';
 import { Walker } from './player.js';
 import { Input } from './input.js';
 import { createFx } from './fx.js';
@@ -110,11 +110,9 @@ const mapQuality = () => grade.name.startsWith('low') ? 'low' : grade.name.start
 let saved = {};
 try { saved = JSON.parse(localStorage.getItem('small-magic.settings') ?? '{}') ?? {}; } catch { /* first visit */ }
 const menuBoot = !q.has('sandbox') && !q.has('nowizard');
-// The title and Sandbox both start Auto from the same tier as Settings.
-// A stale result would otherwise build Low scenery, then time it as High.
-const freshAuto = SANDBOX || menuBoot;
+// Only explicit debug overrides may request the previous measurement.
 let found = null;
-if (!freshAuto || q.has('qv')) try { found = localStorage.getItem(gradeKey); } catch { /* unavailable */ }
+if (q.has('qv')) try { found = localStorage.getItem(gradeKey); } catch { /* unavailable */ }
 const grade = qualityOf(q, saved.quality ?? 'auto', found);
 const capture = q.has('capture'), testing = q.has('patch-test');
 const sandboxEvents = SANDBOX && !capture && !testing
@@ -161,7 +159,7 @@ if (vista) {
   vista.fetchPriority = 'high';
   vista.src = 'vale/title.webp';
 }
-let autoStart = 'high', qualityRevision = 0;
+let autoStart = 'high', liveFrames = false, qualityRevision = 0;
 const FULL_HIGH_PIXELS = 3840 * 2160;
 let testedHighPixels = 0;
 function drawRatio(highPixels = grade.auto ? testedHighPixels : FULL_HIGH_PIXELS) {
@@ -229,7 +227,8 @@ renderer.autoClear = false;
 {
   const gl = renderer.getContext(), named = gl.getExtension('WEBGL_debug_renderer_info');
   const card = named ? String(gl.getParameter(named.UNMASKED_RENDERER_WEBGL)) : '';
-  if (freshAuto && !capture && !testing &&
+  liveFrames = preferLiveFrames(card, navigator.deviceMemory);
+  if (!capture && !testing &&
       (navigator.deviceMemory <= 4 || /Intel\(R\).*(?:UHD|HD |Iris)|Radeon\(TM\) Graphics|Adreno|Mali/i.test(card))) {
     autoStart = navigator.deviceMemory <= 2 ? 'low' : 'medium';
     if (grade.auto) {
@@ -361,7 +360,7 @@ function costNow(count = 10) {
 // If a busy launch would cut detail, give queued work one chance to finish
 // under the loading screen. No frame fences or expensive upgrade trials in play.
 async function initialGrade() {
-  if (!freshAuto || !grade.auto || capture || testing) return findGrade();
+  if (!grade.auto || capture || testing) return false;
   // Never time a throttled tab. Keep the game ready for the host and
   // measure when it's first visible, even if it loaded in the background.
   if (document.visibilityState !== 'visible') {
@@ -372,7 +371,7 @@ async function initialGrade() {
   }
   let first = null;
   if (grade.name !== autoStart) regrade(autoStart);
-  if (autoStart !== 'low') {
+  if (autoStart !== 'low' && !liveFrames) {
     first = costNow();
     if (first > MOST[autoStart]) {
       await gpuDone();
@@ -401,7 +400,7 @@ async function initialGrade() {
 // The short lower-tier sample avoids trying High again on a busy device.
 // Explicit choices cancel the check. Never fence the GPU during gameplay.
 function confirmStartupGrade() {
-  if (!freshAuto || autoStart !== 'high' || !timings.qualityRetry || grade.name === 'high') return;
+  if (autoStart !== 'high' || !timings.qualityRetry || grade.name === 'high') return;
   const revision = qualityRevision;
   const check = () => {
     if (begun || !grade.auto || grade.fixed || revision !== qualityRevision ||
@@ -424,11 +423,26 @@ function findGrade(least = false, first = null) {
   const last = least ? GRADES.length - 1 : LOW;
   // A device starting on the lowest available sandbox tier has no
   // decision left to make. Skip the synchronous GPU readbacks.
-  if (freshAuto && initial === last) return true;
-  let c = first ?? costNow(), i = initial;
+  if (initial === last) return true;
   if (probes.length > 48) probes.splice(0, probes.length - 24);
-  probes.push([GRADES[i], Math.round(c * 10) / 10]);
-  while (i < last && c > MOST[GRADES[i]]) { i = i < LOW && c > MOST[GRADES[i]] * 2.6 ? LOW : i + 1; regrade(GRADES[i]); if (i < last) { c = costNow(); probes.push([GRADES[i], Math.round(c * 10) / 10]); } }
+  let c = 0;
+  if (liveFrames) {
+    // A cold readback cannot cancel High on a fast desktop. Only measure
+    // the cost of going beyond Bellwater's normal pixel budget here.
+    timings.liveQuality = true;
+  } else {
+    let i = initial;
+    c = first ?? costNow();
+    probes.push([GRADES[i], Math.round(c * 10) / 10]);
+    while (i < last && c > MOST[GRADES[i]]) {
+      i = i < LOW && c > MOST[GRADES[i]] * 2.6 ? LOW : i + 1;
+      regrade(GRADES[i]);
+      if (i < last) {
+        c = costNow();
+        probes.push([GRADES[i], Math.round(c * 10) / 10]);
+      }
+    }
+  }
   if (VALE && grade.name === 'high') {
     const full = drawRatio(FULL_HIGH_PIXELS), factor = full / drawRatio();
     // Avoid allocating large targets on a struggling device. Only try the
@@ -471,20 +485,26 @@ function countFrame(now) {
   if (now - fps.from >= 500) { fps.el.textContent = `${Math.round((fps.n * 1000) / (now - fps.from))} fps`; fps.from = now; fps.n = 0; }
 }
 function showFps(on) { fps.on = Boolean(on) && !capture; fps.from = 0; if (fps.el) { fps.el.hidden = !fps.on; if (!fps.on) fps.el.textContent = ''; } }
-// And as a second look, in case that could not be done (the window was not being looked at as it loaded) or was wrong: in the first seconds of play, each time the middle frame of fifty is long (under about
-// forty a second) twice running, the measure goes down one; what it comes to is kept for the next visit. Only while
-// the window is being looked at: a window behind another is slowed by the browser, and that is not the machine.
-const auto = { frames: [], slow: 0, left: 0, told: false };
+// Ignore launch, resume and preset allocation frames. A single slow attack
+// cannot justify lowering the quality of everything that follows.
+const auto = { frames: [], slow: 0, left: 0, told: false, settle: 0 };
+function settleAuto() {
+  auto.settle = 2000;
+  auto.frames.length = 0;
+  auto.slow = 0;
+}
 // (what it came to is said once a visit, for the game's numbers, as the looking ends)
 function autoFound() { if (auto.told || !grade.auto || grade.fixed) return; auto.told = true; track('quality_picked', { quality: grade.name, quality_level: grade.name, auto: true, sandbox_map: sandboxEvents?.map }); }
 function autoGrade(ms) {
-  if (titled || !grade.auto || auto.left <= 0 || document.visibilityState !== 'visible' || !document.hasFocus()) return;
+  if (titled || !grade.auto || auto.left <= 0) return;
+  if (document.visibilityState !== 'visible' || !document.hasFocus() || ms > 500) { settleAuto(); return; }
+  if (auto.settle > 0) { auto.settle -= ms; return; }
   auto.left--; auto.frames.push(ms);
   if (auto.left <= 0) autoFound();
   if (auto.frames.length < 50) return;
   const mid = auto.frames.sort((a, b) => a - b)[25]; auto.frames.length = 0;
   if (mid <= 24) { auto.slow = 0; return; }
-  if (++auto.slow < 2) return;
+  if (++auto.slow < (liveFrames ? 3 : 2)) return;
   auto.slow = 0;
   // If only the extra pixels were too expensive, retain High's lighting,
   // shadows, vegetation and destruction before trying a lower preset.
@@ -492,13 +512,13 @@ function autoGrade(ms) {
     testedHighPixels = 0;
     if (renderer.getPixelRatio() > drawRatio()) {
       fitView();
-      auto.left = Math.max(auto.left, 400);
+      auto.left = Math.max(auto.left, 400); settleAuto();
       return;
     }
   }
   const i = GRADES.indexOf(grade.name);
   if (i < 0 || i >= LOW) { auto.left = 0; autoFound(); return; }
-  regrade(GRADES[i + 1]); auto.left = Math.max(auto.left, 400);
+  regrade(GRADES[i + 1]); settleAuto(); auto.left = Math.max(auto.left, 400);
   try { localStorage.setItem(gradeKey, grade.name); } catch { /* nowhere to keep it */ }
 }
 
@@ -516,7 +536,7 @@ say('Raising the walls');
 await turn();
 // (the boss fight, on a machine with little to spare, has none: what he and the spells do to them is the most it is
 // asked for there. Whether is found now, with the meadow as it stands seen from where they will begin.)
-if (q.has('boss') && grade.auto && !q.has('noruin')) { const s = world.start, y = world.ground(s.x, s.z) + 1.66; camera.position.set(s.x, y, s.z); camera.lookAt(s.x + Math.sin(s.yaw) * 10, y, s.z + Math.cos(s.yaw) * 10); camera.updateMatrixWorld(); /* (the meadow's shaders first, made without holding the page: drawn before they are, the first look was one stretch of seconds in which the page answered nothing; and drawn ten times unmeasured, for its first drawings still carry what a first drawing does) */ if (!capture && !testing) { await post.compile(scene, camera); costNow(); await turn(); } findGrade(true); }
+if (q.has('boss') && grade.auto && !q.has('noruin')) { const s = world.start, y = world.ground(s.x, s.z) + 1.66; camera.position.set(s.x, y, s.z); camera.lookAt(s.x + Math.sin(s.yaw) * 10, y, s.z + Math.cos(s.yaw) * 10); camera.updateMatrixWorld(); /* (the meadow's shaders first, made without holding the page: drawn before they are, the first look was one stretch of seconds in which the page answered nothing; and drawn ten times unmeasured, for its first drawings still carry what a first drawing does) */ if (!liveFrames && !capture && !testing) { await post.compile(scene, camera); costNow(); await turn(); } findGrade(true); }
 bare = q.has('boss') && !grade.buildings;
 // Start linking the landscape while the CPU constructs the destruction world.
 // The final compile below still waits for all materials, including late effects.
@@ -1011,7 +1031,7 @@ function resetMeadow(asked = false) {
   // Bellwater restores its geometry immediately. Establish the new baseline
   // within the spell book's 0.4 s reset cooldown. A 2.5 s blank here used to
   // absorb a quick Cleave into the baseline, leaving it impossible to rewind.
-  if (vale) { time.forget(.25); bind?.clear(); }
+  if (vale) { time.forget(.25, true); bind?.clear(); }
   spells.reset();
   versus?.reset();
   if (!vale) time.forget();
@@ -1445,7 +1465,7 @@ function tick(dt, primeView = false) {
       const pours = Boolean(SPELLS[spells?.selected ?? 0]?.pour);
       // (Doom carries their figure off, and tips it as it goes)
       const at = doom?.body ?? walker.feet;
-      me.drive({ x: at.x, y: at.y, z: at.z, dead: youDown, yaw: youDown ? fell.yaw : gaze?.phase === 'open' ? Math.atan2(gaze.centre.x - walker.feet.x, gaze.centre.z - walker.feet.z) : walker.yaw, vx: walker.vel.x, vz: walker.vel.z, grounded: doom?.body ? false : walker.grounded, lean: nadir?.aiming ? nadir.lean : smite && Math.abs(smite.tilt) > 0.002 ? [(doom?.lean?.[0] ?? 0) + smite.tilt, doom?.lean?.[1] ?? 0] : doom ? doom.lean : undefined, reach: gaze?.phase === 'open', push: 0, hurl: smite?.hurl ?? null, focus: gaze?.phase === 'open' ? gazeFocus.copy(gaze.centre).setY(gaze.centre.y + 1.2) : gaze?.marking ? gazeFocus.copy(gaze.markAt).setY(gaze.markAt.y + 1.2) : null, circle: pours ? 0 : spellNow.circle, kick: pours || nadir?.phase === 'form' ? 0 : spellNow.kick, pour: Boolean(spells?.cast.pour) || Boolean(doom?.holds), colour: spellNow.colour, power: spellNow.power, crouch: rift?.brace || (nadir?.crouch ?? 0), charge: nadir?.glow ?? 0 });
+      me.drive({ x: at.x, y: at.y, z: at.z, levitating: RED_SANDBOX && walker.aloft != null && !doom?.body, dead: youDown, yaw: youDown ? fell.yaw : gaze?.phase === 'open' ? Math.atan2(gaze.centre.x - walker.feet.x, gaze.centre.z - walker.feet.z) : walker.yaw, vx: walker.vel.x, vz: walker.vel.z, grounded: doom?.body ? false : walker.grounded, lean: nadir?.aiming ? nadir.lean : smite && Math.abs(smite.tilt) > 0.002 ? [(doom?.lean?.[0] ?? 0) + smite.tilt, doom?.lean?.[1] ?? 0] : doom ? doom.lean : undefined, reach: gaze?.phase === 'open', push: 0, hurl: smite?.hurl ?? null, focus: gaze?.phase === 'open' ? gazeFocus.copy(gaze.centre).setY(gaze.centre.y + 1.2) : gaze?.marking ? gazeFocus.copy(gaze.markAt).setY(gaze.markAt.y + 1.2) : null, circle: pours ? 0 : spellNow.circle, kick: pours || nadir?.phase === 'form' ? 0 : spellNow.kick, pour: Boolean(spells?.cast.pour) || Boolean(doom?.holds), colour: spellNow.colour, power: spellNow.power, crouch: rift?.brace || (nadir?.crouch ?? 0), charge: nadir?.glow ?? 0 });
       me.update(dt * (time.phase !== 'idle' ? own : pace), camera);
       // (the Gaze is told where he stands: its far eye stands behind him)
       if (gaze?.busy) gaze.who(walker.feet);
@@ -1537,8 +1557,10 @@ function tick(dt, primeView = false) {
   if (vale) {
     // The solver publishes new poses in ruin.update. Cull the decorated
     // geometry from the new camera even on frames with no moving pieces.
-    if (!ruin?.fallback) vale.destruction.update(dt * pace, camera);
-    vale.update(dt * pace, camera);
+    // Time can move a wall backwards or pause mid-fall with pace at zero.
+    // Refresh contact shadows in real time without advancing the debris.
+    if (!ruin?.fallback) vale.destruction.update(dt * pace, camera, dt);
+    vale.update(dt * pace, camera, time.went);
   }
   // (what the Cleave cut off the land: hung by the clock on the wall, slid by the world's)
   world.slide?.(dt * pace, dt, fx, ruin?.heave);
@@ -2027,7 +2049,7 @@ if (!capture) {
       const first = qualityWas === null; qualityWas = SET.quality;
       if (!first) qualityRevision++;
       if (GRADES.includes(SET.quality)) { grade.auto = false; regrade(SET.quality); }
-      else { grade.auto = true; if (!first) { regrade(autoStart); findGrade(); } auto.left = 600; auto.frames.length = 0; auto.slow = 0; }
+      else { grade.auto = true; if (!first) { regrade(autoStart); findGrade(); } auto.left = 600; settleAuto(); }
     }
     // (half way along its slider is about half as loud to the ear, which is a quarter of the signal)
     const loud = SET.volume * SET.volume;

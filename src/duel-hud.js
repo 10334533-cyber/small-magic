@@ -253,7 +253,9 @@ const CSS = `
   #duel .num { position: absolute; left: 0; top: 0; white-space: nowrap; font: 700 32px/1 'Palatino Linotype', 'Book Antiqua', Palatino, Georgia, serif; font-variant-numeric: lining-nums; letter-spacing: .01em; text-shadow: none; will-change: transform, opacity; opacity: 0;
     filter: drop-shadow(0 .07em 0 rgba(17,12,34,.85)) drop-shadow(0 0 .3em var(--g)); }
   #duel .num .edge { position: absolute; left: 0; top: 0; color: #130d26; -webkit-text-stroke: .2em #130d26; }
-  #duel .num .face { position: relative; background: linear-gradient(var(--a) 12%, var(--b) 55%, var(--c) 92%); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  /* Clipping a gradient to rapidly changing, scaled glyphs can stall Chrome's
+     raster worker on a hit. Keep the three ink colors and dark outline. */
+  #duel .num .face { position: relative; color: var(--b); text-shadow: 0 -.025em var(--a), 0 .04em var(--c); }
   #duel .ring { position: absolute; left: 0; top: 0; width: 0; height: 0; opacity: 0; }
   #duel .ring::before { content: ''; position: absolute; left: -40px; top: -40px; width: 80px; height: 80px; border-radius: 50%; box-shadow: inset 0 0 0 2px var(--c), 0 0 12px var(--g); }
   body.shot #duel { display: none; }`;

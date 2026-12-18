@@ -154,14 +154,18 @@ export function createArchitecture(ctx) {
           const pz = (side * d * (inner ? 1 : 3)) / 8;
           const central = halfW - rim + 1.5,
             outer = halfW - 1.5;
-          for (const [px, width] of [
-            [stairSide * (central / 2 - 1.5), central],
-            [-stairSide * (1.5 + outer / 2), outer],
+          for (const [px, width, setback] of [
+            [stairSide * (central / 2 - 1.5), central, 0],
+            [-stairSide * (1.5 + outer / 2), outer, WALL / 2],
           ]) {
             const tile = deck(deckName(px, pz), px, pz, width, d / 4);
             const edge = pz - side * (d / 8 - 0.091);
-            trim(tile, px, UPPER - JOIST - 0.071, edge, width, 0.152, 0.178, paint.beam);
-            trim(tile, px, UPPER - 0.16, pz + side * (d / 8 - 0.018), width, 0.15, 0.052, paint.beam);
+            // On the bay across from the stairs, stop halfway into the
+            // wall. Keep the joint with the centre bay exactly in place.
+            const span = width - setback;
+            const seat = px + stairSide * setback / 2;
+            trim(tile, seat, UPPER - JOIST - 0.071, edge, span, 0.152, 0.178, paint.beam);
+            trim(tile, seat, UPPER - 0.16, pz + side * (d / 8 - 0.018), span, 0.15, 0.052, paint.beam);
             if (inner && stairSide * px >= -1.5) rafters.push(tile);
           }
         }
@@ -464,7 +468,10 @@ export function createArchitecture(ctx) {
         );
         attic.set(k + 2 * end, beam);
         if (end > 0) ceiling.push(beam);
-        trim(beam, (k * w) / 4, eave - JOIST - 0.08, (end * d) / 4, w / 2, 0.18, 0.19, paint.beam);
+        // Seat the joist ends inside the wall so they never flash through
+        // the external plaster. The two halves still meet at the centre.
+        const span = w / 2 - WALL / 2;
+        trim(beam, (k * span) / 2, eave - JOIST - 0.08, (end * d) / 4, span, 0.18, 0.19, paint.beam);
       }
     const roof = addGables({ ...kit, atticAt: (k, end) => attic.get(k + 2 * end) });
     addInterior({

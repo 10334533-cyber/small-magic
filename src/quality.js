@@ -8,10 +8,8 @@
 // made less often, and less grass (each blade a little wider). `lowest` is low, and the boss fight with no buildings:
 // what he and the spells do to them is the most a slow card is asked for there.
 //
-// Which it is: what Settings says (Quality: low, medium, high); or, with Settings left at `auto`, what the game
-// finds for itself: it begins with all of it, and in its first seconds steps down a measure each time its frames are
-// long, and what it came to is kept for the next visit (main.js). The address can say too, for looking into it:
-// ?q=low, ?q=medium, ?q=high; and ?qv=name:value,name:value sets single things over that (?qv=leaves:0.5,shadow:2048).
+// Manual settings and URL overrides take precedence. Auto chooses afresh on each
+// scene load. A slow result from a different scene must never limit this one.
 const SETS = {
   // ratio: the most points of picture to a point of screen; scale: of that, how much is drawn (the rest is stretched);
   // samples: how many times each point of the picture is sampled, for smooth edges (the leaves' edges are made of it);
@@ -35,11 +33,14 @@ export const CHOICES = ['high', 'medium', 'low'];
 /** What a measure is made of. */
 export const gradeNamed = (name) => ({ name, says: name, ...(SETS[name] ?? SETS.high) });
 
-/**
- * The measure to begin with. `q`: the address's parameters, which win; `wanted`: what Settings says (auto, or a
- * measure); `found`: what the game came to for itself on an earlier visit. `auto`: whether the game is to go on
- * finding it for itself.
- */
+// On high-end desktop cards judge real play instead of blocking on a cold
+// driver readback. Keep memory limits, mobile parts and unknown renderers on
+// the measured path. This only changes the starting point, never manual tiers.
+export function preferLiveFrames(card, memory) {
+  if (memory <= 4 || /laptop|mobile|max-q/i.test(card)) return false;
+  return /\bRTX (?:30[89]0|[45]0[789]0)|\bRX (?:6[89]00|7[89]00|90[7-9]0)/i.test(card);
+}
+
 export function qualityOf(q, wanted = 'auto', found = null) {
   const asked = SETS[q.get('q')] ? q.get('q') : null, name = asked ?? (SETS[wanted] ? wanted : SETS[found] ? found : 'high');
   const set = { ...gradeNamed(name), auto: !asked && !q.has('qv') && !SETS[wanted], fixed: Boolean(asked) || q.has('qv') };

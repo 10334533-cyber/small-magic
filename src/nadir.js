@@ -862,9 +862,24 @@ export function createNadir({ air, world, fx, ruin, scene, fire = null, heard = 
         // (the clouds come only once it is more than a tap, a few a frame)
         if (t > 0.45 && banked < 34) {
           for (let i = 0; i < 4 && banked < 34; i++, banked++) {
-            const a = Math.random() * 6.283, d = 38 + 150 * Math.sqrt(Math.random()), cx = under.x + Math.cos(a) * d, cz = under.z + Math.sin(a) * d, cy = deckY + rnd(7) - 0.04 * d, s0 = 10 + 10 * Math.random(), turn = 2.4 + 0.02 * d;
-            for (let j = 0, n = 3 + Math.floor(Math.random() * 3); j < n; j++) spawn({ kind: 2, x: cx - Math.sin(a) * turn * sky + rnd(s0 * 0.8), y: cy + rnd(1.6), z: cz + Math.cos(a) * turn * sky + rnd(s0 * 0.8), vx: -Math.sin(a) * turn, vy: 0, vz: Math.cos(a) * turn, life: 22 + 5 * Math.random(), size: [s0 * (0.7 + 0.4 * Math.random()), s0 * (1.0 + 0.5 * Math.random())], colour: [0.3, 0.33, 0.46], alpha: 0.93, drag: 0, grav: 0, wind: 0, rot: Math.random() * 6.283 });
-            banks.push([cx, cy, cz, -Math.sin(a) * turn, Math.cos(a) * turn, s0]);
+            const a = Math.random() * 6.283, d = 38 + 150 * Math.sqrt(Math.random()), cos = Math.cos(a), sin = Math.sin(a);
+            const cx = under.x + cos * d, cz = under.z + sin * d, cy = deckY + rnd(7) - 0.04 * d, s0 = 10 + 10 * Math.random(), turn = 2.4 + 0.02 * d;
+            // Sheared banks round the eye, with ice-blue crests and a hanging skirt in shadow.
+            // Keep the same marks, draws of randomness and lightning anchors, including on Low.
+            const swell = Math.sin(3 * a - d * 0.034 + seed), slope = Math.cos(2 * a + d * 0.057);
+            for (let j = 0, n = 3 + Math.floor(Math.random() * 3); j < n; j++) {
+              const u = j * 2 / (n - 1) - 1, crest = 1 - u * u;
+              const along = turn * sky + s0 * (0.9 * (j - (n - 1) * 0.5) + rnd(0.17));
+              const lift = s0 * (0.56 * swell + 0.33 * u * slope + 0.38 * crest - 0.24) + rnd(2.4);
+              const across = s0 * (0.45 * u - 0.35 * crest + rnd(0.24)), shade = sstep(-10, 12, lift);
+              const r = s0 * (0.78 + 0.43 * crest);
+              spawn({ kind: 2, x: cx - sin * along + cos * across, y: cy + lift, z: cz + cos * along + sin * across,
+                vx: -sin * turn, vy: 0, vz: cos * turn, life: 22 + 5 * Math.random(),
+                size: [r * (0.7 + 0.4 * Math.random()), r * (1.0 + 0.5 * Math.random())],
+                colour: [0.19 + 0.38 * shade, 0.26 + 0.42 * shade, 0.47 + 0.42 * shade],
+                alpha: 0.6 + 0.27 * crest, drag: 0, grav: 0, wind: 0, rot: rnd(0.35) });
+            }
+            banks.push([cx, cy, cz, -sin * turn, cos * turn, s0]);
           }
         }
         // (the hollow they will leave when they go: worked out a little each frame, once it is plain they mean to gather it)

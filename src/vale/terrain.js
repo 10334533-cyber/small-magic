@@ -94,7 +94,14 @@ export function pathAt(x, z) {
 function shore(x, z) {
   if (z < -40 || (x < 140 && z < 108)) return 100;
   if (x < -400) return 209 - z;
-  if (x > 425) return -z;
+  if (x > 425) {
+    // Shape the coast outside the atlas. Keep the tip inside 24 m so
+    // the last coarse strip is deep before horizonWater stretches it.
+    const rock = 9 * noise(x * .021, 2) + 5 * noise(x * .032, 5);
+    const point = 18 * smooth(598, 641, x) * (1 - smooth(659, 718, x));
+    const edge = 8 + rock + point + 13 * smooth(775, 875, x);
+    return smooth(425, 498, x) * Math.min(24, Math.max(0, edge)) - z;
+  }
   let land = true;
   for (let i = 1; i < COAST.length; i++) {
     const a = COAST[i - 1], b = COAST[i];

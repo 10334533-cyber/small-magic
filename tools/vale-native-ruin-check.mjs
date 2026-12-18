@@ -9,6 +9,7 @@ globalThis.location = new URL('http://localhost/?sandbox');
 const { World } = await import('three-avbd');
 const { createRuin } = await import('../src/ruin.js');
 const { createDestruction } = await import('../src/vale/destruction.js');
+const { dome } = await import('../src/vale/buildings-kit.js');
 const { createAir } = await import('../src/air.js');
 
 // Preserve the full scan's order and exact 3D bounds, including strict
@@ -138,6 +139,12 @@ d.add({
   w: 1,
   h: 1,
   d: 1,
+});
+// Behind the wall in the same sweep. An open hemisphere needs its own
+// underside once Cleave separates it from the ceiling.
+d.add({
+  id: 'dome', group: 'star/observatory', role: 'roof', mat: 'metal', color: 0x18263e,
+  x: 5, y: 2.95, z: -3.2, w: 3.4, h: 1.8, d: 3.4, anchor: true, geometry: dome,
 });
 d.finalize();
 const r = await createRuin({ scene, air, meadow: world });
@@ -300,6 +307,12 @@ assert.equal(ray(20), 1.5);
 m.replay = true;
 m.pos.set(pos);
 m.rot.set(rot);
+// A pose left over at the oldest entry must not wake a whole district.
+m.pos[3 * k] += 3;
+m.rot[4 * k] = 0.7;
+m.rewindBuildings();
+assert.equal(m.pos[3 * k], pos[3 * k]);
+assert.equal(m.rot[4 * k], rot[4 * k]);
 tick();
 m.replay = false;
 m.restore(zero, zero, 0);
@@ -341,20 +354,45 @@ queryParity();
 const cuts = m.cuts();
 assert(cuts);
 assert(b.clipped[k]);
+assert(b.clipped[b.ids.indexOf(b.pieceById.get('dome'))]);
+const shell = scene.children.find(o => o !== b.overlay && o.material === b.overlay.material && o.visible);
+assert.equal(shell?.count, 2, 'both dome halves have a separate batch');
+assert.deepEqual(Array.from(shell.geometry.getAttribute('aLook').array), [2, 2], 'mottled patina on both halves');
 assert.equal(b.overlay.count, 2);
+// Raycast the actual unit mesh before its instance poses. Solver Z is
+// up. The cap shader needs the far face seen through either clipped side.
+const surface = new T.Mesh(shell.geometry, shell.material);
+const through = (x, y, z) => new T.Raycaster(P(x, y, z), P(0, 0, -z)).intersectObject(surface, false);
+const paint = shell.geometry.getAttribute('aTint');
+assert(!paint.isInstancedBufferAttribute && paint.count === shell.geometry.getAttribute('position').count);
+const colorAt = (x, z) => new T.Color().fromBufferAttribute(paint, through(x, 0.082, z)[0].face.a);
+for (const x of [-0.22, 0.22]) {
+  assert(colorAt(x, 1).g > 0.2, 'copper shutters on each side of the opening');
+  assert.equal(colorAt(x, -1).getHex(), 0x18263e, 'navy underside');
+}
+assert.equal(colorAt(0.13, 1).getHex(), 0x18263e, 'navy opening');
+for (const z of [1, -1]) {
+  const hits = through(0.137, 0.082, z);
+  assert.equal(hits.length, 2);
+  assert(hits[0].face.normal.z * z > 0 && hits[1].face.normal.z * z < 0);
+  assert.equal(through(0.44, 0.43, z).length, 0, 'no square corner outside the dome');
+}
 m.replay = true;
 m.setCuts(null);
 tick();
 assert(!b.clipped[k]);
 assert.equal(b.overlay.count, 0);
+assert(!shell.visible);
 m.setCuts(cuts);
 tick();
 assert(b.clipped[k]);
 assert.equal(b.overlay.count, 2);
+assert(shell.visible && shell.count === 2);
 m.replay = false;
 r.reset();
 tick();
 clean();
+assert(!shell.visible);
 
 r.rock(P(10, 1, 5), P(0, 1, 0));
 assert(r.touches(P(10, 1, 5), 0.1), 'a pillar is solid before the next draw');

@@ -238,6 +238,10 @@ void cells3(vec3 p, out float edge, out vec3 id, out vec3 centre) {
  *  fragment shader, outgoingLight.g is how much sun reaches the place, 0 to 1. The painting is ours. */
 export function shadowed(air, { side = THREE.FrontSide, vertexPars = '', vertex = '', fragmentPars = '', fragment = '', key, vertexColors = false, alphaToCoverage = false }) {
   const m = new THREE.MeshLambertMaterial({ side, vertexColors: false, alphaToCoverage });
+  const sharedHinge = air.rift && key === 'vale-architecture';
+  // Rubble, wheel fragments and saw blades already pivot at their
+  // instance origins. The standalone blade has no interior light frame.
+  if (sharedHinge) m.defaultAttributeValues = { aFoldOwner: [0, 0, 0], aInterior: [0, 0, 0, 0] };
   m.onBeforeCompile = (s) => {
     air.share(s);
     s.vertexShader = AIR + GROUND + vertexPars + '\n' + s.vertexShader.replace('#include <begin_vertex>', vertex);
@@ -252,12 +256,17 @@ export function shadowed(air, { side = THREE.FrontSide, vertexPars = '', vertex 
         #include <project_vertex>
         if (uFold.w > 0. || uRiftPhase.z > 0.) {
           vec3 at = cameraPosition + mvPosition.xyz * mat3(viewMatrix);
-          vec3 shift = riftDelta(at);
+          ${sharedHinge ? `
+          // Decks, frames and their attached trim must follow one bank.
+          vec4 owner = instanceMatrix * vec4(aFoldOwner, 1.);
+          vec3 shift = riftDelta(at, (modelMatrix * owner).xz);`
+            : 'vec3 shift = riftDelta(at);'}
           ${built ? 'shift *= (1. - uLoose);' : ''}
           mvPosition.xyz += mat3(viewMatrix) * shift;
           gl_Position = projectionMatrix * mvPosition;
         }`;
-      s.vertexShader = foldAtShader + s.vertexShader.replace('#include <project_vertex>', offset);
+      const hinge = sharedHinge ? 'attribute vec3 aFoldOwner;\n' : '';
+      s.vertexShader = foldAtShader + hinge + s.vertexShader.replace('#include <project_vertex>', offset);
     }
     if(air.rift && /^(land-|solid|piece|leaf|head|grass|stem|cap)/.test(key)){
       const extra = key.startsWith('piece') || key==='solid-moved' || key.startsWith('cap');
@@ -285,13 +294,11 @@ export function shadowed(air, { side = THREE.FrontSide, vertexPars = '', vertex 
   return m;
 }
 
-// Rotation in the vertical plane across the cast. Keep source coordinates for
-// painted materials and shadow lookup. Every attached surface shares the hinge.
-export const foldAtShader = /* glsl */ `
-uniform vec4 uRiftPhase; uniform vec4 uRibs[9];uniform float uLoose,uClash; uniform vec4 uAxis, uFold;
-vec3 riftDelta(vec3 p){
-  vec2 r=vec2(-uAxis.w,uAxis.z), q=p.xz-uAxis.xy;
-  float z=dot(q,uAxis.zw),x=dot(q,r);
+// The water only follows the crest. Keep the hinge, rib transforms and
+// tree transforms out of the surface, foam and spray programs.
+export const crestShader = /* glsl */ `
+uniform vec4 uRiftPhase, uAxis, uFold;
+float riftCrest(float x,float z){
   // A crest followed by a smaller trough. It outruns the collision along
   // both banks and dies away before crossing the playable map boundary.
   float wave=0.;
@@ -302,18 +309,35 @@ vec3 riftDelta(vec3 p){
       smoothstep(9.,33.,radius)*(1.-smoothstep(80.,128.,radius))*
       smoothstep(0.,23.,z)*smoothstep(6.,18.,abs(x))*(4.9+1.2*sin(x*.36+z*.17));
   }
+  return wave;
+}
+`;
+
+// Rotation in the vertical plane across the cast. Keep source coordinates for
+// painted materials and shadow lookup. Every attached surface shares the hinge.
+export const foldAtShader = crestShader + /* glsl */ `
+uniform vec4 uRibs[9]; uniform float uLoose,uClash;
+vec3 riftDelta(vec3 p,vec2 hinge){
+  vec2 r=vec2(-uAxis.w,uAxis.z), q=p.xz-uAxis.xy;
+  float z=dot(q,uAxis.zw),x=dot(q,r);
+  float wave=riftCrest(x,z);
   if(uFold.w<=0.)return vec3(0.,wave,0.);
   float f=smoothstep(6.,22.,z)*(1.-smoothstep(80.,150.,length(q)));
-  float k=x<0.?uFold.x:uFold.y;
-  float side=sign(x), a=k*f*smoothstep(0.,1.8,abs(x));
+  // Keep the arm signed about the hinge. Opposite ends of a single
+  // plank rotate together instead of stretching across the opening.
+  float bank=dot(hinge-uAxis.xy,r);
+  float k=bank<0.?uFold.x:uFold.y;
+  float side=sign(bank), a=k*f*smoothstep(0.,1.8,abs(bank));
   float h=p.y-uFold.z, c=cos(a),s=sin(a);
   float qj=clamp((z-13.)/11.,0.,7.99999);
   int k0=int(qj);
   vec4 rib=mix(uRibs[k0],uRibs[k0+1],fract(qj));
-  float across=(c-1.)*x+side*(rib.x*smoothstep(4.,11.,z)*(1.-smoothstep(80.,150.,length(q)))*smoothstep(0.,2.8,abs(x))-h*s);
-  float y=f*rib.y+abs(x)*s+(c-1.)*h-uFold.w*f*15.*(1.-smoothstep(0.,2.8,abs(x)));
+  float edge=smoothstep(0.,2.8,abs(bank));
+  float across=(c-1.)*x+side*(rib.x*smoothstep(4.,11.,z)*(1.-smoothstep(80.,150.,length(q)))*edge-h*s);
+  float y=f*rib.y+side*x*s+(c-1.)*h-uFold.w*f*15.*(1.-edge);
   return vec3(r.x*across,y+wave,r.y*across);
 }
+vec3 riftDelta(vec3 p){return riftDelta(p,p.xz);}
 // One pivot per living tree keeps the crown and trunk rigid during lift.
 vec3 riftTreeAt(vec3 p,float id,vec3 base){
   vec3 offset=riftDelta(p);

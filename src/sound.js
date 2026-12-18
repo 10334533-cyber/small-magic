@@ -2636,10 +2636,16 @@ export function createSound({ purpleMusic = false, offline = 0 } = {}) {
       s?.stop(at + 0.4);
     }
   }
-  function stepFeed(world, walker) {
+  function stepFeed(world, walker, dt) {
     // (the eye is lowest three quarters of the way through each rise and fall: that is when a foot is down)
     const dip = Math.floor((walker.stride * BOB) / (2 * Math.PI) - 0.75), at = t();
-    if (dipWas !== null && dip !== dipWas && walker.grounded && walker.speed > 0.8) step(underfoot(world, walker), Math.min(1, walker.speed / 6.6));
+    const bob = dipWas !== null && dip !== dipWas;
+    const beat = world.vale?.footfalls?.consume(dt, walker, bob, !groundedWas) ?? bob;
+    if (beat && walker.grounded && walker.speed > 0.8) {
+      // step() flips the pan. A tracked boot supplies the actual side.
+      if (beat === 1 || beat === -1) foot = -beat;
+      step(underfoot(world, walker), Math.min(1, walker.speed / 6.6));
+    }
     dipWas = dip;
     if (walker.grounded && !groundedWas) {
       // down from a jump: both feet, a moment apart, and the weight of it
@@ -2781,7 +2787,7 @@ export function createSound({ purpleMusic = false, offline = 0 } = {}) {
       if (stare && gaze?.phase === 'open') gazeFeed(gaze.strength, gaze.bore);
       const m = camera.matrixWorld.elements;
       eye.x = camera.position.x; eye.y = camera.position.y; eye.z = camera.position.z; eye.rx = m[0]; eye.rz = m[2];
-      if (world && walker) { stepFeed(world, walker); placeFeed(world, walker, dt); }
+      if (world && walker) { stepFeed(world, walker, dt); placeFeed(world, walker, dt); }
       // (the birds leave for anything violent, and for as long as it lasts)
       if (blast.phase === 'gather' || blast.phase === 'fall' || hole.phase !== 'idle' || twister.phase !== 'idle' || (gather && gather.phase !== 'idle') || gaze?.busy) hushed(10);
       if (gather) moonFeed(gather);

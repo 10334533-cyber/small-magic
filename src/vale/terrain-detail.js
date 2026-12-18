@@ -269,6 +269,36 @@ function wheelWear(map) {
 function doorstepWear(world, tex, map) {
   const n = map.size, bytes = tex.image.data, grid = Math.ceil(n / 4);
   const touched = new Uint8Array(grid * grid);
+  function wear(i, j, strength) {
+    const k = 2 * (j * n + i) + 1;
+    bytes[k] = Math.max(bytes[k], Math.min(255, strength));
+    // Flag 4m cells for grass patch centres. Allow a metre for
+    // bilinear filtering plus up to 3m for the widest half patch.
+    // The dense near layer only needs a 1m half patch.
+    for (let v = Math.max(0, j - 4) >> 2; v <= (Math.min(n - 1, j + 4) >> 2); v++) {
+      for (let u = Math.max(0, i - 4) >> 2; u <= (Math.min(n - 1, i + 4) >> 2); u++) {
+        const near = Math.max(Math.abs(4 * u + 1.5 - i), Math.abs(4 * v + 1.5 - j)) < 4;
+        touched[v * grid + u] |= near ? 3 : 1;
+      }
+    }
+  }
+  // A few landings and lowest steps extend beyond their lot's cleared
+  // foundation. Bake worn soil at those contacts once, leaving fire and
+  // terrain data untouched. Include the bilinear footprint of each texel.
+  for (const p of world.vale.destruction?.parts?.values() ?? []) {
+    if (!p.flat || (p.role !== 'stair' && p.role !== 'floor')) continue;
+    const { x, z, w, d, ax } = p;
+    if (world.grassAt(x, z) <= 0.01 || Math.abs(p.top - world.ground(x, z)) > 0.54) continue;
+    const cx = Math.floor(x - map.x0), cz = Math.floor(z - map.z0);
+    const rx = Math.ceil(p.px) + 1, rz = Math.ceil(p.pz) + 1;
+    for (let j = Math.max(0, cz - rz); j <= Math.min(n - 1, cz + rz); j++) {
+      for (let i = Math.max(0, cx - rx); i <= Math.min(n - 1, cx + rx); i++) {
+        const a = i + map.x0 + 0.5 - x, b = j + map.z0 + 0.5 - z;
+        if (Math.abs(ax[0] * a + ax[2] * b) <= w / 2 + 0.7 &&
+            Math.abs(ax[8] * a + ax[10] * b) <= d / 2 + 0.7) wear(i, j, 255);
+      }
+    }
+  }
   for (const lot of world.vale.buildings.lots) {
     if (!lot.trade) continue;
     for (const { x, z, dx, dz } of lot.doors) {
@@ -297,17 +327,7 @@ function doorstepWear(world, tex, map) {
           const d = side / (1.64 - t * 0.53);
           if (Math.abs(d) >= 1 || world.ground(px, pz) < world.waterAt(px, pz) + 0.22) continue;
           const strength = (1 - d * d) * (1 - sstep(best > 0.48 ? 0.79 : 0.48, 1, t));
-          const k = 2 * (j * n + i) + 1;
-          bytes[k] = Math.max(bytes[k], Math.min(255, strength * 285));
-          // Flag 4m cells for grass patch centres. Allow a metre for
-          // bilinear filtering plus up to 3m for the widest half patch.
-          // The dense near layer only needs a 1m half patch.
-          for (let v = Math.max(0, j - 4) >> 2; v <= (Math.min(n - 1, j + 4) >> 2); v++) {
-            for (let u = Math.max(0, i - 4) >> 2; u <= (Math.min(n - 1, i + 4) >> 2); u++) {
-              const near = Math.max(Math.abs(4 * u + 1.5 - i), Math.abs(4 * v + 1.5 - j)) < 4;
-              touched[v * grid + u] |= near ? 3 : 1;
-            }
-          }
+          wear(i, j, strength * 285);
         }
       }
     }

@@ -13,7 +13,7 @@ function bridgeLamp(q, parent, x, y, z) {
     centre = y - 0.568 - (round ? 0.145 : 0);
   const frame = trim(parent);
   add(x, y + 0.184, z, 0.246, 0.53, 0.249, 0x765139, 'wood', 'trim', frame);
-  add(x + sign * 0.43, y + 0.21, z, 1.58, 0.174, 0.249, 0xb57840, 'wood', 'trim', frame);
+  add(x + sign * 0.43, y + 0.21, z, 1.58, 0.174, 0.213, 0xb57840, 'wood', 'trim', frame);
   beam([x, y - 0.42, z], [x + sign * 0.52, y + 0.2, z], 0.126, 0x7c4c2d, 'wood', 'trim', frame);
   add(end, (y + centre) / 2 + 0.23, z, 0.038, y - centre - 0.189, 0.038, iron, 'metal', 'trim', frame);
   // The downstream lights hang in copper hoods. The upstream pair uses

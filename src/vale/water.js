@@ -5,6 +5,7 @@ import { waterTiles } from './water-mesh.js';
 import { waveTexture, waterMaterial } from './water-shader.js';
 import { addCascades } from './water-cascade.js';
 import { addEddies } from './water-contacts.js';
+import { addFootSpray } from './water-step.js';
 import { createReflections } from './water-reflections.js';
 
 export function createWater(ctx) {
@@ -62,6 +63,7 @@ export function createWater(ctx) {
   const uniforms = { ...air.uniforms, uStream, uWheelAngle, tWave: { value: wave }, tBoil: { value: world.boilTex } };
   const spray = addCascades(group, FALLS, uniforms, quality === 'low', options.uMill, wheel);
   const eddies = addEddies(ctx, group, uniforms);
+  const steps = addFootSpray(ctx, group, uniforms);
   scene.add(group);
   const triangles = tiles.reduce((n, g) => n + g.index.count / 3, 0);
   return {
@@ -87,6 +89,7 @@ export function createWater(ctx) {
       }
       layer.banks?.update(dt);
       eddies.update(camera, dt);
+      steps.update(dt, camera);
       const p = ctx.walker?.feet;
       wake.z = 0;
       if (p) {
@@ -113,6 +116,7 @@ export function createWater(ctx) {
       wake.z = wake.w = 0;
       layer.banks?.reset();
       eddies.reset();
+      steps.reset();
     },
     stats() {
       return {

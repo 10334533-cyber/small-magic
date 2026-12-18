@@ -2,7 +2,7 @@ import * as T from 'three';
 import { AIR, foldAtShader, shadowed } from '../air.js';
 import { noise, rng } from '../noise.js';
 import { bindBark, barkShader } from './vegetation-bark.js';
-import { crownAtlas } from './vegetation-crowns.js';
+import { crownAtlas, crownLayers } from './vegetation-crowns.js';
 
 // Small cut-paper brush strokes. Keeping the alpha mask and detail paint in
 // the same atlas lets a whole tree or a whole sunflower use a single draw.
@@ -67,30 +67,9 @@ function brushes() {
       sprig(n, x, y, w, h, turn, light);
     }
   }
-  // Sword fern. Split frond and small alternating leaflets.
-  for (let i = 0; i < 59; i++) {
-    const t = i / 58;
-    mark(3, 29 + 6 * t * t, 3 + i, 1.4 - 0.63 * t, 1.3, 0, 90 + t * 78);
-  }
-  for (let i = 0; i < 10; i++) {
-    const t = i / 10,
-      y = 10 + 4.93 * i,
-      x = 29 + 6 * (y / 61) ** 2;
-    const length = 9 * (1 - t) ** 0.55 + 1.2;
-    for (const sign of [-1, 1]) {
-      const a = sign * (1.27 - 0.54 * t);
-      mark(
-        3,
-        x + length * 0.91 * sin(a),
-        y + length * 0.77 * cos(a) + 0.53 * sign,
-        1.35 + 0.55 * (1 - t),
-        length,
-        a,
-        99 + 45 * t + 25 * R(),
-        0.4,
-      );
-    }
-  }
+  // The fern and lupine moved to the larger pages. Keep the brush
+  // sequence the same on the other plants, cliffs and tree shadows.
+  for (let i = 0; i < 20; i++) R();
   for (let n = 4; n < 6; n++) {
     for (let j = -2; j <= 2; j++) {
       const a = j * 0.39 + R() * 0.16;
@@ -114,27 +93,7 @@ function brushes() {
       }
     }
   }
-  // Long lupine spikes. The green channel separates stalks from petals.
-  for (let i = -1; i < 2; i++) {
-    const top = 58 - 11 * Math.abs(i);
-    const x = 32 + 17 * i;
-    mark(6, 32 + 11 * i, top * 0.5, 1.38, top * 0.48, i * 0.21, 123, 0.0, 255);
-    for (let j = 0; j < 15; j++) {
-      const t = j / 15,
-        side = j % 2 ? 1 : -1;
-      const size = 3.2 - 1.7 * t;
-      mark(
-        6,
-        x + side * size + i * (t - 0.72) * 6,
-        top + (t - 1) * 26,
-        size,
-        size * 1.12,
-        0.52 * side,
-        78 + t * 103 + 27 * R(),
-        0.25,
-      );
-    }
-  }
+  for (let i = 0; i < 45; i++) R();
   mark(7, 32, 32, 20, 30, -0.23, 134, 1.1);
   mark(7, 32, 29, 1, 26, -0.23, 185);
   for (let j = -2; j <= 2; j++)
@@ -152,15 +111,21 @@ function brushes() {
   mark(9, 44, 54, 4.2, 9, 1.22, 142, 0.58, 255);
   mark(9, 16, 39, 2.8, 4.1, 0.64, 216, 0, 117);
   mark(9, 22, 42, 1.6, 1.6, 0.13, 199, 0, 114);
+  // Radiating daisy and sunflower petals. Narrow folds catch the light
+  // where the tips curl, with a shadow ring under the pollen disk.
   for (let i = 0; i < 21; i++) {
     const a = (tau * i) / 21;
-    mark(10, 32 + 20 * sin(a), 32 + 20 * cos(a), 4.8, 9 + R() * 3, a, 117 + R() * 54, 0.77);
+    const h = 9 + R() * 3, light = 110 + R() * 61;
+    const x = 32 + 20 * sin(a), y = 32 + 20 * cos(a);
+    mark(10, x, y, 4.72, h, a, light * .65, .93);
+    mark(10, x + sin(a), y + cos(a), 3.46, h * .91, a, light, .73);
+    mark(10, x + 4 * sin(a) - cos(a), y + 4 * cos(a) + sin(a), 1.21, h * .52, a, light * 1.32, .74);
   }
-  mark(10, 32, 32, 15, 15, 0, 128, 0, 255);
+  mark(10, 32, 32, 15, 15, 0, 78, 0, 255);
+  mark(10, 31, 33, 12, 12, 0, 112, 0, 255);
   for (let i = 0; i < 55; i++) {
-    const a = 2.4 * i,
-      d = 1.75 * Math.sqrt(i);
-    mark(10, 32 + d * sin(a), 32 + d * cos(a), 1, 1, a, 120 + R() * 102, 0, 255);
+    const a = 2.4 * i, d = 1.75 * Math.sqrt(i);
+    mark(10, 32 + d * sin(a), 32 + d * cos(a), 1.15, 1.36, a, 112 + R() * 102, 0, 250 - d * 2.6);
   }
   // Long views use a silhouette with the same lower limbs, coloured edges
   // and high highlights as a nearby crown. Its lighting still follows the sun.
@@ -254,6 +219,112 @@ function brushes() {
   atlas.generateMipmaps = true;
   atlas.needsUpdate = true;
   return atlas;
+}
+
+// Two more pages of the existing filtered array, one per macro subject.
+// The brush is in card coordinates. Red is petal or leaf value, green
+// picks out the bare stems and blue holds the cream edges and stamens.
+// Alpha is coverage, so distant flowers filter to their local average.
+function paintGarden(texture) {
+  const { data, width: size, depth } = texture.image;
+  const { sin, cos } = Math;
+  const R = rng(40837);
+  let offset = (depth - 2) * size * size * 4, sx = size / 64 * 1.2;
+  const sy = size / 64;
+  function touch(x, y, w, h, angle, value, pearl = 0, stem = 0, point = .25) {
+    const c = cos(angle), s = sin(angle);
+    const cx = size / 2 + (x - 32) * sx, cy = y * sy;
+    const dx = (Math.abs(c) * w + Math.abs(s) * h) * sx;
+    const dy = (Math.abs(s) * w + Math.abs(c) * h) * sy;
+    const right = Math.min(size - 2, cx + dx), top = Math.min(size - 2, cy + dy);
+    for (let j = Math.max(2, Math.floor(cy - dy)); j <= top; j++) {
+      const b = (j + .5 - cy) / sy;
+      for (let i = Math.max(2, Math.floor(cx - dx)); i <= right; i++) {
+        const a = (i + .5 - cx) / sx;
+        const u = (a * c - b * s) / w, v = (b * c + a * s) / h;
+        const d = u * u + v * v + point * Math.abs(u * v);
+        if (d > 1) continue;
+        const k = offset + 4 * (j * size + i);
+        const light = .98 - .17 * u + .21 * v - .22 * d;
+        data[k] = Math.min(255, value * light);
+        data[k + 1] = stem;
+        data[k + 2] = pearl * light;
+        data[k + 3] = 255;
+      }
+    }
+  }
+  for (const i of [-1, 1, 0]) {
+    const top = [46, 58.12, 48][i + 1], foot = top - 26;
+    const stalk = y => 32 + i * (5.1 + y * .234) + .5 * sin(y * .167 + i);
+    for (let y = 2; y < foot; y += .5)
+      touch(stalk(y), y, .86, .7, 0, 24, 0, 172);
+    // A dark central cone closes the seams behind the little hooded blooms.
+    for (let y = foot; y < top - 1; y += .5)
+      touch(stalk(y), y, 1.1 + (top - y) * .079, .8, 0, 46 + y - foot);
+    for (let j = 0; j < 8; j++) {
+      const t = j / 8, rankY = foot + 3.23 * j;
+      const w = 3.16 - 1.74 * t;
+      for (const side of [-1, 1]) {
+        const y = rankY + .64 * side + (R() - .5) * 1.1;
+        const x = stalk(y) + side * (.97 * w + .5 * R());
+        const lean = side * (.94 - .47 * t + .26 * R());
+        const light = 103 + 43 * t + R() * 42 - side * 14;
+        // Shadowed keel underneath an upswept petal and a thin rolled lip.
+        touch(x, y, 1.88, w * 1.18, lean, light * .42);
+        touch(x + .11 * side, y + .58, 1.66, w * 1.23, lean, light, 0, 0, .43);
+        touch(x + side * .45, y + 1.33, .73, w * .91, lean, light * 1.31, 24 + 58 * t);
+        touch(x - side * .5, y + .37, .41, w * .73, lean, light * .74);
+      }
+      // Forward-facing standards overlap the side petals. A few
+      // catch a warm speck of pollen even when their base is in shade.
+      const x = stalk(rankY) + .78 * sin(i + j * 2.45), y = rankY + R() * .5;
+      const light = 104 + 47 * t + R() * 38;
+      touch(x, y - 1, w * .92, 1.7, 0, light * .33);
+      touch(x, y - .58, w * .85, 1.51, -.06, light * .77);
+      touch(x - w * .22, y + .09, w * .68, 1.02, -.21, light * 1.19, 27);
+      touch(x + w * .15, y + .45, w * .39, .63, .08, light * .63);
+      touch(x - .39, y + .62, .69, .49, .18, 109, 149);
+    }
+    // Hold the same middle bud directly beneath the landing point.
+    touch(stalk(top), top - 1.57, 1.74, 2.05, .19 * i, 146, 42, 0, .55);
+    touch(stalk(top) - .68, top - 1.26, .83, 1.55, .24, 175, 117, 0, .61);
+  }
+
+  // Curved fern pinnae. Offset the leaflets on the two sides of the
+  // central rib. Each has a shaded underside, lit blade and fine vein.
+  offset += size * size * 4;
+  sx = size / 64 * 1.4;
+  const stem = y => 29 + 6 * (y / 61) ** 2;
+  for (let i = 0; i < 10; i++) {
+    const t = i / 10, length = 9 * (1 - t) ** .64 + 1;
+    for (const side of [-1, 1]) {
+      const y = 8 + i * 5.14 + side * 1.12, w = 2.07 - t * .74;
+      const a = side * (1.23 - .57 * t + .09 * sin(i * 1.75));
+      const x = stem(y) + .85 * length * sin(a);
+      const cy = y + .85 * length * cos(a);
+      const light = 96 + 61 * t + 28 * R() - 12 * side;
+      touch(x, cy, w, length, a, light * .55, 0, 0, .89);
+      touch(x + side * .38, cy + .66, w * .76, length * .98, a, light * 1.19, 0, 0, 1.26);
+      touch(x + side * 1.25, cy + 1.17, .41, length * .73, a, light * 1.5, 7, 0, .26);
+      touch(x, cy, .39, length * .8, a, light * .58);
+    }
+  }
+  for (let y = 3; y < 59; y += .5) {
+    const x = stem(y);
+    touch(x, y, 1.02 - y * .006, .81, 0, 54 + y);
+    touch(x - .3, y, .39, .76, 0, 153 + y, 4);
+  }
+  touch(35, 57.63, 1.87, 4.52, .36, 122, 0, 0, .97);
+  touch(34.57, 58, .9, 3.85, .36, 215, 7, 0, .93);
+
+  // Close single-texel pinholes between strokes, without closing the
+  // larger spaces between leaves or touching the transparent gutter.
+  const row = 4 * size;
+  for (let k = offset - row * size + row; k < data.length - row; k += 4) {
+    if (!data[k + 3] && data[k - 1] && data[k + 7] && data[k - row + 3] && data[k + row + 3]) {
+      for (let c = 0; c < 4; c++) data[k + c] = (data[k - 4 + c] + data[k + 4 + c]) >> 1;
+    }
+  }
 }
 
 const transform = /* glsl */ `
@@ -370,7 +441,7 @@ bool blossom=detail.x==6.;
 bool frond=detail.x==7.;
 bool spire=detail.x==8.;
 bool crown=detail.x==5. && uv.y>1.;
-float type=blossom?3.:frond?4.:detail.x;
+float type=blossom?3.:detail.x;
 bool green=type==1.0 || type>2.5;
 if(green || (type==0.0 && part==0.)) {
   float k=dot(iRoot.xz,vec2(.31,.15))+uNow*1.7;
@@ -480,7 +551,13 @@ vSunSky=vec3(clamp(sunny,.0,1.),sky,detail.y);
 vMark=type==0.?vec2(uv.y,-uv.x)*iSize.xy*vec2(.63,.36)+fract(iRoot.xz*.137):uv;
 if(type==0. && detail.w>.5)vMark=uv;
 if(type==2.)vMark.y=smoothstep(.94,2.63,iSize.y);
-if(type==5.){
+if(spire || frond) {
+  // Crop the clear sides of each card. Outside the painted area
+  // the array samples a transparent edge, never an adjacent tile.
+  vec2 local=fract(uv*4.);
+  vMark=vec2(.5+(local.x-.5)*(spire?1.2:1.4),1.+local.y);
+  vGrovePos.w=${crownLayers}.0+(spire?0.:1.);
+}else if(type==5.){
   vec3 lightDir=mat3(viewMatrix)*uSun;
   vSunSky=vec3(.48+.26*lightDir.z,.7,lightDir.x);
   // Turn the silhouette over on alternate trees, not the light direction.
@@ -517,22 +594,25 @@ float type=floor(vGroveColor.w+.5);
 float shade=clamp(outgoingLight.g,.0,1.);
 float sunlight=vSunSky.x;
 if(type>.5 && (type<1.5||type>2.5) && distance(p,cameraPosition)<.89)discard;
-if(type==5. && vMark.y>1.) {
+if(type>=5. && vMark.y>1.) {
   vec4 dab=texture(tCrown,vec3(vMark.x,vMark.y-1.,vGrovePos.w));
   if(dab.a<.34)discard;
   vec3 stroke=dab.rgb/dab.a;
-  float value=stroke.r;
-  sunlight=clamp(sunlight+(stroke.g-.5)*vSunSky.z+(value-.47)*.92+(vMark.y-1.5)*.39,.04,1.);
-  float glint=clamp((value-.62)*3.43,.0,1.);
-  col*=(.27+1.38*value)*(vec3(.6,.73,.92)+vec3(.58,.45,.26)*value);
-  col+=vec3(.437,.27,.008)*glint*glint;
-  col=mix(col,vec3(.124,.061,.039),stroke.b);
+  if(type==5.){
+    float value=stroke.r;
+    sunlight=clamp(sunlight+(stroke.g-.5)*vSunSky.z+(value-.47)*.92+(vMark.y-1.5)*.39,.04,1.);
+    float glint=clamp((value-.62)*3.43,.0,1.);
+    col*=(.27+1.38*value)*(vec3(.6,.73,.92)+vec3(.58,.45,.26)*value);
+    col+=vec3(.437,.27,.008)*glint*glint;
+    col=mix(col,vec3(.124,.061,.039),stroke.b);
+  }else{
+    col=col*(2.*stroke.r)+vec3(.14,.36,.032)*stroke.g+vec3(1.,.77,.55)*stroke.b;
+  }
 }else if(type>.5 && vMark.x>0.) {
   vec4 dab = texture2D(tBrush,vMark);
   if(dab.a < .29) discard;
   col *= dab.r*2./max(dab.a,.48);
-  if(type==8.)col=mix(col,vec3(.14,.36,.032),dab.g);
-  else if(type==5.)col=mix(col,vec3(.125,.058,.025),dab.g);
+  if(type==5.)col=mix(col,vec3(.125,.058,.025),dab.g);
   else if(type==3. && vMark.x<.5 && vMark.y>.5) {
     col=mix(col,vec3(.08,.18,.022),step(.68,dab.g));
     col+=vec3(.42,.2,.105)*step(.18,dab.g)*step(dab.g,.64);
@@ -622,9 +702,10 @@ const partShader = AIR.slice(AIR.indexOf('uniform sampler2D tParts;'), AIR.index
 
 export function groveMaterials(air) {
   const atlas = brushes();
-  const crowns = crownAtlas();
+  const crowns = crownAtlas(2);
+  paintGarden(crowns);
   const material = shadowed(air, {
-    key: air.rift ? 'vale-grove-rift-v7' : 'vale-grove-v7',
+    key: air.rift ? 'vale-grove-rift-v8' : 'vale-grove-v8',
     side: T.FrontSide,
     vertexPars: transform + (air.rift ? foldAtShader : '') + varying + 'attribute vec3 pigment;\n',
     vertex,

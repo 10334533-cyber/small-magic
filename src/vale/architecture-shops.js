@@ -4,6 +4,7 @@
 import { hasMarketDisplay, loaf, stallFrame } from './architecture-lane-craft.js';
 import { drum, orb, wedge, hoop, cap } from './buildings-kit.js';
 import { bouquet, pot } from './architecture-ivy.js';
+import { coilHeight, finishDisplay, shelfVessels } from './rooms-workshop.js';
 
 const brass = '#cb9141',
   ink = '#493c3a',
@@ -133,7 +134,13 @@ function wares(a, parent, x, y, z, street) {
       if (street) {
         item(u, 0, tuck ? 0.434 : 0.142, 0.326, 0.58, 0.326, color, 'bolt', tube);
         item(u, 0.303, tuck ? 0.434 : 0.142, 0.102, 0.042, 0.102, chalk, 'bolt', { ...tube, detail: 2 });
-      } else item(u, 0, tuck ? 0.257 : 0.087, 0.352, 0.172, 0.57, color, 'cloth');
+      } else {
+        // The ends of the rolls face the aisle. The upper pair rests in
+        // the gaps between the three lower bolts, beneath the shop window.
+        item(u * .815, (i % 3 - 1) * .019, tuck ? .374 : .143, .302, .529, .302, color, 'bolt', {
+          geometry: drum, roll: Math.PI / 2,
+        });
+      }
     }
   } else if (trade === 'books') {
     for (let k = -1; k <= 1; k++) pileOfBooks(a, parent, x + (street ? k * 0.48 : 0), y, z + (street ? 0 : k * 0.48), 3 + k);
@@ -143,7 +150,16 @@ function wares(a, parent, x, y, z, street) {
       item((i - 1.5) * 0.32, 0, h * 0.5, 0.309, h, 0.309, i % 2 ? tea : '#c37546', 'clay', { geometry: pot });
       if (trade === 'spices')
         item((i - 1.5) * 0.32, 0, h + 0.043, 0.287, 0.14, 0.287, fruit[(i + 1) % 4], 'grass', { geometry: cap });
-      else item((i - 1.5) * 0.32, 0, h + 0.12, 0.38, 0.33, 0.38, i % 2 ? '#638648' : '#81aa42', 'grass', flat);
+      else if (street && a.id !== 'bellbridge/canary')
+        item((i - 1.5) * .32, 0, h + .12, .38, .33, .38, i % 2 ? '#638648' : '#81aa42', 'grass', flat);
+      else {
+        // The florist's folded petals have a front face. Point each spray
+        // toward the customer and let a shorter one fall over the back.
+        const u = (i - 1.5) * .32, yaw = (street ? 0 : s * Math.PI / 2) + u * .68;
+        const petals = street ? [0xffb646, 0xff8382, 0xffedb5, 0xa885e4][i] : [0xbc8ade, 0xffce52, 0xff8171, 0xffefd1][i];
+        item(u, .023, h + .104, .426, street ? .475 : .558, .43, petals, 'bouquet', { geometry: bouquet, yaw });
+        item(u, -.05, h + .068, .329, .361, .348, petals, 'bouquet', { geometry: bouquet, yaw: yaw + 2.84 });
+      }
     }
   } else if (trade === 'fish') {
     for (let i = 0; i < 4; i++) {
@@ -153,13 +169,15 @@ function wares(a, parent, x, y, z, street) {
     }
   } else if (trade === 'rope' || trade === 'timber') {
     for (let i = 0; i < 3; i++) {
-      if (trade === 'rope')
-        for (let j = 0; j <= i; j++)
-          item((i - 1) * 0.42, 0, 0.056 + 0.102 * j, 0.397, 0.397, 0.1, '#bf8448', 'wood', {
-            geometry: hoop,
-            pitch: Math.PI / 2,
-          });
-      else item((i - 1) * 0.39, 0, 0.17, 0.31, 0.31, 0.76, paint.floor, 'wood');
+      if (trade === 'rope') {
+        // The aisle display swaps width and depth before tipping a ring flat.
+        const w = street ? .397 : .1, d = street ? .1 : .397;
+        for (let j = 0; j <= i; j++) {
+          // The cloth over the street crate stands 7 mm above the boards.
+          const h = (j + .5) * coilHeight + (street ? .0065 : 0);
+          item((i - 1) * .42, 0, h, w, .397, d, '#bf8448', street ? 'wood' : 'weave', { geometry: hoop, pitch: Math.PI / 2 });
+        }
+      } else item((i - 1) * .39, 0, street ? .17 : .154, .31, .31, .76, paint.floor, 'wood');
     }
   } else if (trade === 'ale' || trade === 'home') {
     for (let i = 0; i < 3; i++) {
@@ -354,7 +372,7 @@ function loom(a, x, z) {
 }
 
 function rack(a, x, z) {
-  const { add, trim, paint, stairSide: k, variant, trade } = a;
+  const { add, trim, paint, trade } = a;
   if (trade === 'cargo' || trade === 'timber' || trade === 'rope' || trade === 'fish') {
     const id = add('rack', 'prop', x, 0.59, z, 0.861, 1.18, 1.73, paint.floor, 'plank');
     for (let i = 0; i < 2; i++) {
@@ -368,11 +386,7 @@ function rack(a, x, z) {
   for (let j = 0; j < 3; j++) {
     const base = 0.633 + j * 0.556;
     trim(id, x, base, z, 0.866, 0.099, 1.776, paint.floor);
-    for (let i = 0; i < 4; i++) {
-      const h = 0.226 + 0.068 * ((variant + i + j) % 3);
-      const pigment = trade === 'wax' ? candles[(i + j) % 3] : bands[(i + j + variant) % 6];
-      trim(id, x + 0.322 * k, base + 0.05 + h / 2, z + (i - 1.5) * 0.372, 0.19, h, 0.24, pigment, 'cloth', round);
-    }
+    shelfVessels(a, id, x, base + .05, z, j, trade === 'wax' ? candles : bands);
   }
 }
 
@@ -395,6 +409,7 @@ export function shopInterior(a) {
         trim(table, x + sx * 0.55, 0.348, z + sz * 0.746, 0.134, 0.696, 0.139, paint.beam);
       }
     wares(a, table, x, 0.85, z, false);
+    finishDisplay(a, table, x, .85, z, 1.3, 1.751);
     candle(a, table, x + k * 0.426, 0.85, z - 0.34, 0.319, true);
     if (trade !== 'dye') {
       const bench = add('bench', 'prop', x, 0.212, z + 1.184, 0.962, 0.424, 0.398, paint.beam, 'panel');
@@ -410,6 +425,7 @@ export function shopInterior(a) {
     trim(counter, x, 1.039, z, width + 0.11, 0.139, depth + 0.104, paint.floor, 'plank');
     for (const y of [0.17, 0.927]) trim(counter, x, y, z, width + 0.04, 0.089, depth + 0.05, paint.beam);
     wares(a, counter, x, 1.108, z, cross);
+    finishDisplay(a, counter, x, 1.108, z, width, depth);
     if (!cross && trade !== 'wax') candle(a, counter, x, 1.108, z + 0.91, 0.294, true);
   }
 }

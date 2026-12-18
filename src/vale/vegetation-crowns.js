@@ -84,9 +84,11 @@ const crowns = [
 // Premultiplied channels retain their meaning through the mip chain.
 // Red is the value of the stroke, green its horizontal facing and blue
 // separates the shaded wood from the leaves. Lighting is applied in game.
-export function crownAtlas() {
+export const crownLayers = crowns.length;
+export function crownAtlas(extraLayers = 0) {
+  const layers = crownLayers + extraLayers;
   const tile = 128;
-  const data = new Uint8ClampedArray(tile * tile * 4 * crowns.length);
+  const data = new Uint8ClampedArray(tile * tile * 4 * layers);
   const random = rng(731311);
   const tau = Math.PI * 2;
   let base = 0;
@@ -167,7 +169,7 @@ export function crownAtlas() {
   }
   // Filter each profile independently. On the horizon a whole crown can
   // be a handful of pixels wide, too small for a shared sheet's gutters.
-  const texture = new T.DataArrayTexture(new Uint8Array(data.buffer), tile, tile, crowns.length);
+  const texture = new T.DataArrayTexture(new Uint8Array(data.buffer), tile, tile, layers);
   texture.name = 'Bellwater · distant broadleaf crowns';
   texture.magFilter = T.LinearFilter;
   texture.minFilter = T.LinearMipmapLinearFilter;

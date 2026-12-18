@@ -19,7 +19,8 @@ import { VALE, BOUNDS, ROADS } from '../vale/layout.js';
 import { height as valeHeight, pathAt as valePath, waterAt as valeWater, SPRING } from '../vale/terrain.js';
 import { createValeLand } from '../vale/terrain-mesh.js';
 import { terrainUploads } from '../vale/terrain-uploads.js';
-import { cloudBank, ridgeAngle, RANGES as VALE_RANGES } from '../vale/terrain-sky.js';
+import { createRubbleGrass, PRESSED } from '../vale/rubble-grass.js';
+import { cloudBank, ridgeAngle, ridgeCoast, RANGES as VALE_RANGES } from '../vale/terrain-sky.js';
 import { cumulus, LOW_CLOUDS } from '../vale/clouds.js';
 import { ORCHARD_CHART, bindOrchardChart } from '../vale/orchard-chart.js';
 import { createOrchardSky } from '../vale/daylight.js';
@@ -341,8 +342,10 @@ export async function createWorld({ air, scene, renderer, say, turn, farMagic = 
   let revision = 0;
   // Alpha above zero is a detached patch ID, read by integer texel address.
   // While grounded the otherwise unused channel carries contact shade.
+  let pressure;
   const writeContact = c => {
-    heightData[c * 4 + 3] = THREE.DataUtils.toHalfFloat(rideMap[c] || (detail?.shade[c] ? -detail.shade[c] / 255 : 0));
+    heightData[c * 4 + 3] = THREE.DataUtils.toHalfFloat(rideMap[c] ||
+      (pressure?.occupied(c) ? PRESSED : detail?.shade[c] ? -detail.shade[c] / 255 : 0));
   };
   const show = (c) => { revision++; writeContact(c); heightData[c * 4] = THREE.DataUtils.toHalfFloat(madeAt[c] + dugMap[c]); heightData[c * 4 + 1] = THREE.DataUtils.toHalfFloat(dugMap[c]); heightData[c * 4 + 2] = THREE.DataUtils.toHalfFloat(bareMap[c]); };
   // Allocate once per edit. The undo record uses the same precision as
@@ -482,8 +485,13 @@ export async function createWorld({ air, scene, renderer, say, turn, farMagic = 
   // update ranges are measured in components and span one row.
   // Avoid uploading the entire valley for a crater. A pending full refresh
   // (first frame, reset or cut) always takes precedence over partial writes.
-  function dirty(tex, box) {
-    if (upload) return upload(tex, box);
+  function dirty(tex, box, contactOnly = false) {
+    if (upload) return upload(tex, box, contactOnly);
+    // Preserve the height revision on renderers using row updates too.
+    if (contactOnly) {
+      if (!tex.updateRanges.length && tex.userData.uploaded !== tex.version) return;
+      tex.userData.terrainRevision ??= tex.version;
+    } else if (tex.userData.terrainRevision != null) tex.userData.terrainRevision++;
     if (VALE && box && (tex.userData.uploaded === tex.version || tex.updateRanges.length)) {
       const i0 = Math.max(0, Math.floor((box[0] - MAP.x0) / DCELL) - 1);
       const i1 = Math.min(DN - 1, Math.ceil((box[2] - MAP.x0) / DCELL) + 1);
@@ -494,6 +502,9 @@ export async function createWorld({ air, scene, renderer, say, turn, farMagic = 
     } else if (VALE) tex.clearUpdateRanges();
     tex.needsUpdate = true;
   }
+  if (VALE) world_.rubbleGrass = () => pressure ??= createRubbleGrass(
+    MAP, DN, c => madeAt[c] + dugMap[c], () => revision,
+    writeContact, box => dirty(U.tHeight.value, box, true));
   const uploadContact = box => dirty(U.tHeight.value, box);
   const prepareTerrain = () => detail.sync(world_, writeContact, uploadContact);
   function markLot({ x, z, w, d, y = ground(x, z), yaw = 0, angle = yaw, blend = 2, surface, strength = 0.8 }, mode) {
@@ -1462,6 +1473,7 @@ export async function createWorld({ air, scene, renderer, say, turn, farMagic = 
       { far: 2400, lo: 8, hi: 14, f: 1.4, pig: '#8fa8e0', s: 29, wood: 0, peak: true },
     ];
     const SEG = VALE ? 1536 : 720, pos = [], col = [], dat = [], index = [], pig = new THREE.Color();
+    const coast = { offset: 0, mist: 0 };
     RANGES.forEach(({ far, lo, hi, f, pig: colour, s, wood, peak }, layer) => {
       const first = pos.length / 3;
       pig.set(colour);
@@ -1472,9 +1484,11 @@ export async function createWorld({ air, scene, renderer, say, turn, farMagic = 
         // the mountain: to the north, a little left of the way ahead
         if (peak) { const da = Math.atan2(Math.sin(a + 1.86), Math.cos(a + 1.86)); deg += 15 * Math.exp(-((Math.abs(da) / 0.2) ** 1.5)) * (0.92 + 0.12 * noise(a * 30, 3)) + 7 * Math.exp(-((Math.abs(da - 0.4) / 0.14) ** 1.6)); }
         if (VALE) deg = ridgeAngle(ca, sa, layer, deg, wood);
-        const top = far * Math.tan((deg * Math.PI) / 180);
-        pos.push(ca * far, top, HOME[1] + sa * far, ca * far, -30, HOME[1] + sa * far);
-        for (let k = 0; k < 2; k++) { col.push(pig.r, pig.g, pig.b); dat.push(a, k, top, wood + (peak ? 10 : 0)); }
+        if (VALE) ridgeCoast(coast, a, layer, ca, sa);
+        const crest = far + .46 * coast.offset, base = far + coast.offset;
+        const top = crest * Math.tan((deg * Math.PI) / 180);
+        pos.push(ca * crest, top, HOME[1] + sa * crest, ca * base, -30, HOME[1] + sa * base);
+        for (let k = 0; k < 2; k++) { col.push(pig.r, pig.g, pig.b); dat.push(VALE ? coast.mist : a, k, top, wood + (peak ? 10 : 0)); }
         if (i) { const p = first + (i - 1) * 2; index.push(p, p + 2, p + 1, p + 1, p + 2, p + 3); }
       }
     });
@@ -1735,7 +1749,7 @@ export async function createWorld({ air, scene, renderer, say, turn, farMagic = 
       world_.dugLater.push(box);
     },
     lineGrid,
-    gash(pts, w, depth, { lip = 0.16 * depth, small = 2, later = false, relay = true, plan = null } = {}) {
+    gash(pts, w, depth, { budgetGround = false, lip = 0.16 * depth, small = 2, later = false, relay = true, plan = null } = {}) {
       if (pts.length < 2) return 0;
       const at = (v, o) => Math.floor(((v - o) / MAP.size) * DN), far = w * 2.4;
       let x0 = 1e9, z0 = 1e9, x1 = -1e9, z1 = -1e9;
@@ -1772,7 +1786,7 @@ export async function createWorld({ air, scene, renderer, say, turn, farMagic = 
       const kept = edit.finish();
       // (`relay` false: a scratch, the Shrine's. It is seen, but the physics' ground is not laid again for it)
       followGround(kept.box);
-      if (!relay) { /* seen, and that is all */ } else if (later) world_.dugLater.push(kept.box); else world_.onDig?.(kept.box, small);
+      if (!relay) { /* seen, and that is all */ } else if (later) world_.dugLater.push(kept.box); else ((budgetGround && world_.onDigSoon) || world_.onDig)?.(kept.box, small);
       return kept.dug.c.length;
     },
     /**
@@ -1783,7 +1797,7 @@ export async function createWorld({ air, scene, renderer, say, turn, farMagic = 
      * the way `slide` says, in blocks that break off as they lose what is under them (`slide`, below).
      * Says whether anything was taken off. (Only a sheet that lies somewhat level takes a top off; not under buildings.)
      */
-    cap({ eye, n, e1, e2, theta, reach, slide }) {
+    cap({ eye, n, e1, e2, theta, reach, slide, budgetGround = false }) {
       if (n.y < 0.3) return false;
       const d0 = n.dot(eye), planeAt = (x, z) => (d0 - n.x * x - n.z * z) / n.y, at = (v, o) => Math.floor(((v - o) / MAP.size) * DN);
       // (blocks cut before are cut again, before the land is: so that what this cut takes off the land is not cut by it twice)
@@ -1967,7 +1981,9 @@ export async function createWorld({ air, scene, renderer, say, turn, farMagic = 
         kept.cap = cap; caps.push(cap);
         world_.onCap?.((x, z) => (!VALE || onHill(x, z)) && thick.has(at(z, MAP.z0) * DN + at(x, MAP.x0)), slide);
         followGround(kept.box);
-        world_.onDig?.(kept.box, 2);
+        // Erebus can cut again while the last wave is still landing. Update the
+        // terrain immediately, but fit its collision tiles on the existing queue.
+        ((budgetGround && world_.onDigSoon) || world_.onDig)?.(kept.box, 2);
         told = { pieces: pieces.length, blocks: (told?.blocks ?? 0) + blocks.length, cells: (told?.cells ?? 0) + thick.size, most: Math.max(told?.most ?? 0, most), mid: cap.mid };
       }
       return told ?? (recut ? { recut } : null);

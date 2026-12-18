@@ -14,6 +14,7 @@
 import * as THREE from 'three';
 import { AIR } from './air.js';
 import { FIRE } from './flames.js';
+import { VALE } from './vale/layout.js';
 
 const VERT = AIR + /* glsl */ `
   attribute vec4 iA; attribute vec4 iB; attribute vec4 iC; attribute vec3 iD;
@@ -42,11 +43,23 @@ const LIGHT = AIR + FIRE + /* glsl */ `
   void main() {
     float life = vB.x, seed = vB.y, kind = vB.z, r = length(vC), a; vec3 col;
     if (kind < 0.5) {
+      ${VALE ? `
+      // The flame folds as it rises. A broad curl bends both tips together;
+      // finer streaks tear the lower fringe and split the two uneven tongues.
+      float curl = aNoise(vC * vec2(.81, 2.48) + seed * 39.0 - vec2(0., life * 4.0)) - .5;
+      float streak = aNoise(vC * vec2(4.7, 2.03) + seed * 23.0 - vec2(0., life * 3.55)) - .5;
+      float y = vC.y - .12 * curl;
+      float x = (seed < .5 ? -vC.x : vC.x) + (.36 + .47 * y) * curl + (.29 - .47 * fract(seed * 7.3)) * y * y;
+      float crest = .49 - .62 * y - abs(x + .13 * curl);
+      float fork = .21 + .13 * fract(seed * 5.1) - .57 * y - abs(x - .39 - .20 * y);
+      float d = min(max(crest, fork), .71 + y - 1.1 * x * x + .28 * streak) + .225 * streak - .27 * life;
+      a = smoothstep(0., .098, d) * smoothstep(0., .08, life) * min(1., (1. - life) * 3.2) * vCol.a;
+      col = fireCol(clamp(d * 1.43 + .06 - .26 * life, 0., 1.)) * vCol.rgb;` : `
       // a body of fire: hottest in its middle, narrower above, its edge eaten ragged, and eaten away as it dies
       float n = aNoise(vC * 2.1 + seed * 31.0 + vec2(0.0, -life * 2.2)) * 0.6 + aNoise(vC * 4.6 - seed * 13.0 + vec2(0.0, -life * 3.6)) * 0.4;
       float d = 1.0 - length(vC * vec2(1.0 + 0.6 * max(vC.y, 0.0), 1.0)) - (n - 0.3) * (0.55 + 0.8 * life) - life * 0.5;
       a = smoothstep(0.0, 0.1, d) * smoothstep(0.0, 0.08, life) * vCol.a;
-      col = fireCol(clamp(d * 1.1 * (1.0 - 0.5 * life), 0.0, 1.0)) * vCol.rgb;
+      col = fireCol(clamp(d * 1.1 * (1.0 - 0.5 * life), 0.0, 1.0)) * vCol.rgb;`}
     } else if (kind < 1.5) {
       a = pow(max(1.0 - r, 0.0), 2.0) * (1.0 - life * life) * vCol.a; col = vCol.rgb * 3.5;
     } else if (kind < 3.5) {

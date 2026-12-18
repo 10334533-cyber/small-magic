@@ -186,14 +186,16 @@ export function fenestration(q, x, z, y, width, height, col, parent, yaw = 0) {
   const { add } = q,
     c = Math.cos(yaw),
     s = Math.sin(yaw);
-  const trimBar = (u, v, w, h, mat, color) =>
-    add(x + c * u, y + v, z - s * u, w, h, 0.105, color, mat, 'trim', trim(parent, { yaw }));
-  trimBar(0, 0, width, height, 'leaded', col);
+  // Recess the pane between the mullions, then lap the rails over both
+  // jambs. Keep the relief on both faces for views from inside and out.
+  const trimBar = (u, v, w, h, depth, mat, color) =>
+    add(x + c * u, y + v, z - s * u, w, h, depth, color, mat, 'trim', trim(parent, { yaw }));
+  trimBar(0, 0, width, height, 0.105, 'leaded', col);
   for (const f of [-1, 1]) {
-    trimBar(0, height * 0.5 * f, width + 0.22, 0.13, 'wood', oak);
-    trimBar(width * 0.5 * f, 0, 0.13, height, 'wood', oak);
+    trimBar(0, height * 0.5 * f, width + 0.22, 0.13, 0.165, 'wood', oak);
+    trimBar(width * 0.5 * f, 0, 0.13, height, 0.137, 'wood', oak);
   }
-  trimBar(0, 0, 0.078, height, 'wood', oak);
+  trimBar(0, 0, 0.078, height, 0.137, 'wood', oak);
 }
 
 export function porthole(q, x, y, z, yaw, r, parent, color = warm) {

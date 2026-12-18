@@ -52,7 +52,7 @@ export function createNativeBinding(ctx, plan, data) {
     count: 0,
   };
   const history = createCutHistory(mesh, n, halves);
-  const overlay = createNativeOverlay(ctx, binding, earth, hidden);
+  const overlay = createNativeOverlay(ctx, binding, earth, hidden, owners);
   let lastClip = -1,
     lastCut = -1;
   function mark(k) {

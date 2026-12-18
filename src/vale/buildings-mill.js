@@ -120,12 +120,14 @@ function rotor(ctx, p, axle, r, thick, brake, lamp) {
   surfaceLight(g, specs.length);
   const sizes = new T.InstancedBufferAttribute(new Float32Array(specs.length * 3), 3);
   g.setAttribute('aScale', sizes);
+  const pivots = ctx.air?.rift ? new T.InstancedBufferAttribute(new Float32Array(specs.length * 3), 3) : null;
+  if (pivots) g.setAttribute('aFoldOwner', pivots);
   g.setAttribute(
     'aMat',
     new T.InstancedBufferAttribute(new Float32Array(specs.map((spec) => materialID(spec[8] ?? 'wood'))), 1),
   );
   const m = new T.InstancedMesh(g, ctx.air ? createArchitectureMaterial(ctx) : new T.MeshBasicMaterial(), specs.length);
-  const o = new T.Object3D();
+  const o = new T.Object3D(), hub = new T.Vector3();
   specs.forEach(([x, y, z, w, h, d, phi, tint], i) => {
     o.position.set(x, y, z);
     o.scale.set(w, h, d);
@@ -134,6 +136,12 @@ function rotor(ctx, p, axle, r, thick, brake, lamp) {
     sizes.setXYZ(i, w, h, d);
     m.setMatrixAt(i, o.matrix);
     m.setColorAt(i, new T.Color(tint));
+    // The boards turn around the wheel, the shaft pins around the saw.
+    // Store each hub in the unit box's frame after copying its matrix.
+    if (pivots) {
+      hub.set(i < bodyCount ? 0 : drive, 0, 0).applyMatrix4(o.matrix.invert());
+      pivots.setXYZ(i, hub.x, hub.y, hub.z);
+    }
   });
   m.castShadow = true;
   m.receiveShadow = true;

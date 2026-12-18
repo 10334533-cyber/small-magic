@@ -83,7 +83,16 @@ export function ridgeAngle(cos, sin, layer, degrees, wood) {
     + .14 * noise(cos * 99 + layer, sin * 99 + 17);
   const headland = .78 * ridges + .39 * wood * pines + (1 - .54 * wood) * crest;
   const shore = (degrees + headland) * (1 - 0.95 * taper) - 2.6 * sstep(0.57, 0.75, sea);
-  if (layer < 2) return shore;
+  if (layer < 2) {
+    if (cos < .94 || sin < -.015) return shore;
+    const a = Math.atan2(sin, cos) * 180 / Math.PI;
+    const head = layer === 0
+      ? .44 * spur(a, 2, 4.7, 5.9, 7.2) - .39 * spur(a, 6, 8, 9.3, 10.1)
+        + .20 * spur(a, 9.1, 10.6, 11.2, 12)
+      : -.44 * spur(a, 2, 4.1, 5, 6.8) + .64 * spur(a, 5.1, 7.4, 8.1, 8.9)
+        - .44 * spur(a, 8.1, 9.8, 10.7, 11.4) + .38 * spur(a, 10.8, 11.7, 12.4, 13.1);
+    return shore + head + (.44 * crest + .22 * pines + .19 * ridges) * spur(a, 0, 3.3, 12.5, 15);
+  }
   // A pair of low, blue isles on the bearing of the orchard lane, with
   // open water on either side when looking out from the harbour.
   const facing = layer === 2 ? 0.49 * cos + 0.872 * sin : 0.59 * cos + 0.807 * sin;
@@ -93,6 +102,33 @@ export function ridgeAngle(cos, sin, layer, degrees, wood) {
   // Restore a little of the rock grain lost when tapering the ranges.
   const grain = .42 * crest + .17 * pines + .26 * ridges;
   return seaCliffs(Math.atan2(sin, cos) * 180 / Math.PI, layer, height, grain);
+}
+
+// Bend the two low capes away from the circular backdrop. From above,
+// the edge should read as a series of inlets, even where the headland
+// drops below the sea. The frame and the simulation keep the same bounds.
+export function ridgeCoast(out, a, layer, x, z) {
+  out.offset = out.mist = 0;
+  if (layer >= 2) {
+    const sea = Math.max(.895 * z + .445 * x, .84 * z - .32 * x);
+    const shore = sstep(.49, .69, sea);
+    // On a high flight the back two faces show clear of the nearer cape.
+    const rim = sstep(.91, .95, x) * sstep(-.24, -.01, z);
+    out.mist = Math.max(shore, rim);
+    if (rim > 0) out.offset = rim * (77 * noise(z * 25, layer) + 36 * noise(z * 67, layer));
+    return;
+  }
+  if (x < .92 || z < -.08) return;
+  const cape = sstep(.92, .97, x) * sstep(-.08, 0, z);
+  const q = (a > Math.PI ? a - Math.PI * 2 : a) * 180 / Math.PI;
+  const bank = layer === 0
+    ? 17 * spur(q, -3, .5, 2, 5.3) - 11 * spur(q, 2.1, 4.5, 5.7, 7.3)
+      + 27 * spur(q, 6.9, 8.2, 9.3, 12.9)
+    : 36 * spur(q, -2.7, .4, 1.2, 3.1) - 26 * spur(q, 2, 4, 5.9, 7.3)
+      + 21 * spur(q, 6.5, 8.7, 10.2, 11) - 28 * spur(q, 11, 12.6, 13.6, 15);
+  const rock = 10 * noise(x * 62, z * 62 + layer) + 4 * noise(x * 133, z * 133);
+  out.offset = cape * (bank + rock);
+  out.mist = -1.25 * cape;
 }
 
 // Paint successive ridges with folded slopes, thin rock courses and a
@@ -147,8 +183,14 @@ export const RANGES = /* glsl */ `
     vec3 ray = vWorld - cameraPosition;
     float d = length(ray);
     float optical = min(d, 156. + .104 * d + smoothstep(.04,.84,down)*106.);
+    // Carry the shore mask in the angle slot. A negative value marks
+    // the two near capes, where the viewer's distance affects the haze.
+    float shore = (max(0.,vDat.x) - min(0.,vDat.x) * smoothstep(0.,825.,d))
+      * (1. - smoothstep(-.002,.012 + .014*massif,elev));
+    optical = mix(optical,d,.45 * shore);
     vec3 view = cameraPosition + ray*(optical/max(.001,d));
     vec3 illum = uSunCol*(.635+.16*light) + uSkyCol*.71;
-    gl_FragColor = vec4(air(col * illum, view), 1.);
+    vec3 mist = vec3(.155,.222,.28)*(.72 * shore);
+    gl_FragColor = vec4(air(col * illum, view) + mist, 1.);
   }
 `;

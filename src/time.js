@@ -43,6 +43,9 @@ export function createTime({ air, world, fx, fire, ruin, blast, hole, twister, s
   let cutsNow = M?.cuts?.() ?? null, banksNow = M?.banks?.snapshot() ?? 0;
   const lastData = data.slice(), lastHeat = F.heat.slice(), lastFuel = F.fuel.slice(), lastReach = F.reach.slice();
   let keptNow = M ? M.breaks.length : 0;
+  // Only a complete history can end at the original buildings. A shortened
+  // journal (or a clear in the middle of play) has its own damaged baseline.
+  let includesStart = !!M?.native && !keptNow && !cutsNow;
   // (the great spells as they are, each as one line of text: written down when it changes, and put back; and how
   // many times the earth has been torn bare)
   const big = { b: blast, h: hole, t: twister }, lastBig = { b: JSON.stringify(blast.memory()), h: JSON.stringify(hole.memory()), t: JSON.stringify(twister.memory()) };
@@ -141,7 +144,10 @@ export function createTime({ air, world, fx, fire, ruin, blast, hole, twister, s
     if (forgetting > 0) { forgetting -= dt; since = CELLS_EVERY; return; }
     if (!any) return;
     log.push(e); bytes += e.size;
-    while (bytes > MOST && log.length > 1) bytes -= log.shift().size;
+    while (bytes > MOST && log.length > 1) {
+      includesStart = false;
+      bytes -= log.shift().size;
+    }
   }
 
   // --- going back over it ---
@@ -190,6 +196,7 @@ export function createTime({ air, world, fx, fire, ruin, blast, hole, twister, s
     bareNow = e.bareA;
     if (e.fires) for (const [i, a] of e.fires) { const w = woods[i]; w.burnt = a[0]; w.frost = a[1]; w.burning = a[2]; w.warm = a[3]; lastFire[i] = a; world.treeChanged(w); }
     keptNow = e.keptA;
+    if (includesStart && !log.length && !keptNow && !cutsNow) M.rewindBuildings();
   };
   /** Time is let go: if it was wound back, the world is made to be as it is now drawn. */
   function letGo() {
@@ -389,8 +396,9 @@ export function createTime({ air, world, fx, fire, ruin, blast, hole, twister, s
     /** Another spell is taken in hand: time is let go. */
     /** What has been written down is thrown away, and nothing is written for a moment: the world has been put back
      *  as it first was, and there is nothing before that to go back to. */
-    forget(secs = 2.5) {
+    forget(secs = 2.5, resettingWorld = false) {
       pressed = false; if (phase !== 'idle') letGo();
+      includesStart = resettingWorld && !!M?.native;
       log = []; bytes = 0; forgetting = secs; scanAll = true; since = CELLS_EVERY;
       if (world.bounds) {
         fresh = woundNow = false; heldFor = acc = went = 0; cues.length = 0;

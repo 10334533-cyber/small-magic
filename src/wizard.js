@@ -9,6 +9,7 @@
 // The figure and his moves are not in a copy of this repository (MISSING_ASSETS.md): without public/people/wizard.glb
 // there is no wizard, and the game says so in the console and goes on.
 import { Walker } from './player.js';
+import { SANDBOX, VALE } from './vale/layout.js';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { clone as cloneFigure } from 'three/addons/utils/SkeletonUtils.js';
@@ -39,8 +40,9 @@ const MOVES = {
   react: 'standing react small from front',
   death: 'standing react death backward',
 };
-// where in those recordings each part of a spell is (seconds)
-const QUICK = { from: 0.62, to: 1.5, rate: 1.7 };
+// Duels launch projectiles from the animated crystal. Keep all combat
+// recordings and blends there unchanged, even while jumping or dashing.
+const QUICK = SANDBOX ? { from: 0.69, to: 1.18, rate: 1.45 } : { from: 0.62, to: 1.5, rate: 1.7 };
 const BIG = { low: 0.25, high: 1.05, to: 2.25, rate: 1.5 };
 // how far his hips turn on his thighs when he is sunk to spring (radians; his knees, twice that)
 const HIP = 1.12;
@@ -68,10 +70,12 @@ function painted(air, map) {
   float fL = smoothstep(-0.1, 0.55, dot(fN, uSun)) * outgoingLight.g;
   vec3 fC = lit(fA, fL, 0.35 + 0.65 * (fN.y * 0.5 + 0.5));
   // (a light along his edges, as a painter puts on a round thing to turn it)
-  fC += fA * uSunCol * pow(1.0 - abs(dot(fN, fV)), 3.0) * 0.4 * outgoingLight.g;
+  // Normalized vectors can round past 1. A negative pow base can poison a whole glow mip.
+  float fRim = max(0.0, 1.0 - abs(dot(fN, fV)));
+  fC += fA * uSunCol * pow(fRim, 3.0) * 0.4 * outgoingLight.g;
   fC += fA * lamps(vWorld) * (0.4 + 0.6 * max(dot(fN, normalize(uLamp[0].xyz - vWorld)), 0.0));
   // (a spell gathered in all of him, not only in his staff: its light along his edges, and some of it over all of him)
-  fC += (uChargeCol * pow(1.0 - abs(dot(fN, fV)), 1.8) * 1.5 + fA * uChargeCol * vec3(1.0, 0.786, 0.625) * 0.35) * uCharge;
+  fC += (uChargeCol * pow(fRim, 1.8) * 1.5 + fA * uChargeCol * vec3(1.0, 0.786, 0.625) * 0.35) * uCharge;
   fC = mix(fC, vec3(1.0, 0.95, 0.9), uStruck);
   gl_FragColor = vec4(air(fC, vWorld), 1.0);`);
   };
@@ -130,7 +134,11 @@ export async function loadWizard({ air, world, scene, url = './people/wizard.glb
       for (let i = n - 1; i >= 1; i--) {
         went.set(v[i * 3] - v[0], v[i * 3 + 1] - v[1], v[i * 3 + 2] - v[2]).applyQuaternion(armTurn);
         if (i === n - 1) stride = Math.hypot(went.x, went.z) * armScale;
-        went.x = 0; went.z = 0; went.applyQuaternion(armBack);
+        // The Walker already supplies the jump arc. Keep only a short lift
+        // of the hips as he tucks his legs.
+        went.x = 0; went.z = 0;
+        if (SANDBOX && key === 'jump') went.y = Math.min(went.y, 0.1 / armScale);
+        went.applyQuaternion(armBack);
         v[i * 3] = v[0] + went.x; v[i * 3 + 1] = v[1] + went.y; v[i * 3 + 2] = v[2] + went.z;
       }
     }
@@ -251,6 +259,18 @@ export async function loadWizard({ air, world, scene, url = './people/wizard.glb
       let d = want - carry.roll; d -= Math.round(d / (Math.PI * 2)) * Math.PI * 2;
       carry.roll += d * (dt > 0 ? 1 - Math.exp(-dt * 14) : 1);
       rollBone(fore, carry.roll * 0.5); rollBone(hand, carry.roll * 0.5);
+      // Upright alone can put the crook through the back of his head when the
+      // forearm goes out. Bend the closed wrist a little as the staff crosses
+      // inwards. Limit the bend to 39 degrees, yielding to an aimed grip.
+      const ease = SANDBOX ? (1 - ramp(got.aim, .22, 1)) * (1 - hurlK) * (1 - got.ward) * (1 - reachK) : 0;
+      if (ease > .003) {
+        stands.setFromMatrixColumn(held.group.matrixWorld, 1).normalize();
+        const sy = Math.sin(body.rotation.y), cy = Math.cos(body.rotation.y);
+        wanted.set(sy * .25 - cy * .08, 1, cy * .25 + sy * .08).normalize();
+        const crossBody = ramp(stands.x * cy - stands.z * sy, -0.05, .62);
+        const lift = Math.min(.54, .68 / Math.max(.01, stands.angleTo(wanted)));
+        turnBone(hand, dq.setFromUnitVectors(stands, wanted), lift * ease * crossBody);
+      }
     }
 
     // --- how he points it ---
@@ -328,21 +348,229 @@ export async function loadWizard({ air, world, scene, url = './people/wizard.glb
     const sway = (key, phase) => { const f = (((phase / 2) % 1) + 1) % 1; return (1 - Math.abs(2 * f - 1)) * acts[key].seconds; };
 
     // how he is: what is asked of him (set by `drive`), and what he has made of it so far
-    const is = { vx: 0, vz: 0, grounded: true, circle: 0, kick: 0, pour: false, ward: false, struck: 0, dead: false, colour: new THREE.Color('#58d8ff'), power: 1, crouch: 0, charge: 0, reach: false, focus: null, push: 0, hurl: null, fly: null };
+    const is = { vx: 0, vz: 0, grounded: true, levitating: false, circle: 0, kick: 0, pour: false, ward: false, struck: 0, dead: false, colour: new THREE.Color('#58d8ff'), power: 1, crouch: 0, charge: 0, reach: false, focus: null, push: 0, hurl: null, fly: null };
     const got = { f: 0, l: 0, step: 0, breath: 0, air: 0, off: 0, spell: null, last: 'quick', t: 0, share: 0, aim: 0, kicked: 0, gathered: 0, ward: 0, hurt: 9, seen: 0, dead: 0, fell: 0, flyX: 0, flyZ: 0, flyOn: 0, flyUp: 0 };
     let shown = null;
+    // A release can skip a long wind-up, or interrupt the previous throw.
+    // Blend from the last *sampled* pose, before grip, aim and other IK.
+    const hipSample = bones.Hips.position.clone(), hipFrom = hipSample.clone();
+    let blend = 1, blendTime = 0, blendDuration = 0, blendLegs = 0;
+    function interruptCast(seconds) {
+      if (!SANDBOX || got.share < 0.03 || is.dead) return;
+      for (const j of joints) j.from.slerp(j.q, 1 - (1 - blend) * (j.upper ? 1 : blendLegs));
+      hipFrom.lerp(hipSample, 1 - (1 - blend) * blendLegs);
+      blendTime = 0; blendDuration = seconds; blend = 0;
+    }
     // (His joints as the moves left them, before his staff was stood up, pointed or closed on. three's mixer writes a joint
     // only when the moves give it another value than last frame, and two frames of a move can be the same: then what
     // was done to the joint last frame would be done again on top, and the staff flicked over for a frame. So each frame
     // begins from the joints as the moves left them.)
-    const joints = []; figure.traverse((o) => { if (o.isBone) joints.push({ o, q: o.quaternion.clone() }); });
+    const joints = []; figure.traverse((o) => { if (o.isBone) joints.push({ o, q: o.quaternion.clone(), from: SANDBOX ? o.quaternion.clone() : null, upper: UPPER.test(o.name) }); });
+    // His only idle take is braced for a duel. After a quiet spell on the
+    // ground let him stand up over the planted front foot and bring his
+    // rear foot in. Keep the recording underneath for breathing and sway.
+    let quiet = 0, settled = 0, loose = 0;
+    const atEase = SANDBOX && bones.Hips.position.clone(), resting = [];
+    if (SANDBOX) {
+      // Blend partway back to standing. The legs are weighted separately
+      // to keep the front boot in place while his hips rise.
+      for (const [name, share] of Object.entries({
+        Hips: .06, Spine: .72, Spine1: .72, Spine2: .72, Neck: .36, Head: .23,
+        LeftUpLeg: .42, RightUpLeg: .33, LeftLeg: .65, RightLeg: .33,
+        LeftFoot: .82, RightFoot: .54, LeftShoulder: .6, RightShoulder: .6,
+      })) {
+        const bone = bones[name];
+        if (bone) resting.push({ bone, target: bone.quaternion.clone(), share });
+      }
+      // Local rotations in radians. Drop the free hand and fold the staff
+      // elbow, keeping the crystal near its usual launch position.
+      const arm = (bone, x, y, z, share) => {
+        const target = new THREE.Quaternion().setFromEuler(new THREE.Euler(x, y, z));
+        resting.push({ bone, target, share, arm: true });
+      };
+      arm(bones.LeftArm, .7, -.45, -.28, .88);
+      arm(bones.LeftForeArm, .27, .38, .34, .88);
+      arm(upper, .18, .92, .52, .93);
+      arm(fore, .27, -.84, -1.61, .99);
+      arm(hand, -.13, -.04, -.27, 1);
+    }
+    let grounding = 0;
+    function settle(dt) {
+      const free = is.grounded && !is.fly && !is.levitating &&
+        !is.dead && !is.reach && !is.focus && !is.hurl && !is.ward && !is.pour && !is.push &&
+        !got.spell && got.hurt > .42 && is.circle < .01 && is.kick < .01 && is.crouch < .01 && is.charge < .01;
+      grounding = VALE && free && got.off < .01 ? ramp(Math.hypot(got.f, got.l), .03, .45) : 0;
+      quiet = free && is.vx * is.vx + is.vz * is.vz < .0025 ? quiet + dt : 0;
+      // Weight transfers over the first step. A spell or jump frees him sooner.
+      settled = quiet > 3 ? Math.min(1, (quiet - 3) / .85) : Math.max(0, settled - dt * (free ? 6 : 7.25));
+      const calm = ramp(settled, 0, 1);
+      // Hands respond at once, while the feet are still following through.
+      loose = quiet > 3 ? calm : Math.min(calm, Math.max(0, loose - dt * 10));
+      if (!calm) { followStride(dt, free); return; }
+      bones.Hips.position.lerp(atEase, .73 * calm);
+      for (const j of resting) j.bone.quaternion.slerp(j.target, j.share * (j.arm ? loose : calm));
+      bones.Spine1.rotateY(.36 * calm);
+      // Lift the rear boot just for the middle of the step.
+      const step = calm * (1 - calm);
+      bones.RightUpLeg.rotateX(.27 * calm);
+      bones.RightUpLeg.rotateY(-.24 * calm);
+      bones.RightUpLeg.rotateZ(.4 * calm);
+      bones.RightUpLeg.rotateX(.56 * step);
+      bones.RightLeg.rotateX(-1.3 * step);
+      bones.RightFoot.rotateX(.05 * calm + .74 * step);
+      followStride(dt, free);
+    }
+    // Braking or reversing can sweep through the alert stance in a single
+    // frame. Limit the change at the thigh in body space. Carry the lower
+    // leg with it and lift the boot a little as it crosses under him.
+    const feet = SANDBOX && ['Left', 'Right'].map(side => {
+      const thigh = bones[side + 'UpLeg'], shin = bones[side + 'Leg'], boot = bones[side + 'Foot'];
+      return { thigh, shin, boot,
+        standing: VALE && boot.getWorldQuaternion(new THREE.Quaternion()),
+        flat: VALE && bones[side + 'ToeBase']?.quaternion.clone(),
+        toe: bones[side + 'ToeBase'], tip: bones[side + 'Toe_End'], a: thigh.quaternion.clone(), b: shin.quaternion.clone(), c: boot.quaternion.clone() };
+    });
+    const legFrom = SANDBOX && new THREE.Quaternion();
+    let trackStride = false, braking = false;
+    function followStride(dt, free) {
+      // Once smoothing starts, finish it even if a cast interrupts the step.
+      if ((!free && !braking) || !dt) { trackStride = braking = false; return; }
+      braking = false;
+      // Radians per second. Allow the faster swing of a run or jump.
+      const limit = dt * (8 + 8 * Math.max(0, Math.hypot(got.f, got.l) - 1.4) + 14 * got.off);
+      legFrom.copy(bones.Hips.quaternion).invert();
+      for (const { thigh, shin, boot, a, b, c } of feet) {
+        const amount = trackStride ? a.premultiply(legFrom).angleTo(thigh.quaternion) : 0;
+        if (amount > limit) {
+          braking = true;
+          const weight = 1 - limit / amount;
+          thigh.quaternion.slerp(a, weight);
+          shin.quaternion.slerp(b, weight);
+          boot.quaternion.slerp(c, weight);
+        }
+        // Save the uncurling leg before adding the temporary bend.
+        a.multiplyQuaternions(bones.Hips.quaternion, thigh.quaternion);
+        b.copy(shin.quaternion);
+        c.copy(boot.quaternion);
+        if (amount > limit) {
+          const lift = Math.min(.45, amount - limit);
+          thigh.rotateX(.5 * lift);
+          shin.rotateX(-lift);
+          boot.rotateX(.5 * lift);
+        }
+      }
+      trackStride = true;
+    }
+
+    // Bellwater's level of support comes from the walker, including stairs.
+    // Lift only a boot that would scrape through that plane. Its tilt, stride
+    // and horizontal path come from the take, as do the pelvis and upper body.
+    function clearSoles() {
+      // As his momentum fades, let the swinging boot take his weight.
+      // Clipping is corrected even when there is no extra swing height.
+      const speed = Math.hypot(is.vx, is.vz);
+      const forward = ramp(got.f / Math.max(.01, Math.hypot(got.f, got.l)), .5, .95) * ramp(speed, .28, .75);
+      const blend = ramp(got.f, .2, 1.4);
+      for (const { thigh, shin, boot, toe, tip } of feet) {
+        if (!toe || !tip) continue;
+        const low = soleY(boot, toe, tip);
+        // The walk drags a toe through the forward swing. The initial
+        // transition also brings the rear boot forward along the road.
+        const phase = (got.step + (toe === bones.LeftToeBase ? .5 : 0)) % 1;
+        const swing = stroll * ramp(got.f, .5, 1.4) * ramp(phase, .29, .42) * (1 - ramp(phase, .65, .755));
+        const step = toe === bones.RightToeBase ? 4 * blend * (1 - blend) : 0;
+        const depth = body.position.y - low + .038 * forward * Math.max(swing, step);
+        if (depth <= 0) continue;
+
+        fitLeg(thigh, shin, boot, depth, false);
+      }
+    }
+    function soleY(boot, toe, tip) {
+      // Project this boot's heel, sole edges and toe onto world Y. The
+      // ankle's local units are cm and its world matrix includes the scale.
+      const heel = boot.matrixWorld.elements, ball = toe.matrixWorld.elements;
+      return Math.min(
+        heel[13] - 2.75 * heel[5] - 11.86 * heel[9],
+        heel[13] - .5 * heel[5] - 10 * heel[9] - 5 * Math.abs(heel[1]),
+        ball[13] - 5 * Math.abs(ball[1]) - .004, tip.matrixWorld.elements[13] - .004,
+      );
+    }
+    // Only Nadir supplies a glow while gathering. His casting stance is
+    // staggered, so both knees must bend towards their own planted boots.
+    const oldThigh = VALE && new THREE.Quaternion(), oldShin = VALE && new THREE.Quaternion(), oldBoot = VALE && new THREE.Quaternion();
+    function braceBoots(weight, hip) {
+      const base = body.position.y;
+      // On a floor or bridge, stay at the walker's level. On a hillside
+      // follow the ground at each toe within the reach of that leg.
+      const terrain = world.ground && Math.abs(world.ground(body.position.x, body.position.z) - base) < .05;
+      for (const { thigh, shin, boot, toe, tip } of feet) {
+        if (!toe || !tip) continue;
+        const ball = toe.matrixWorld.elements, low = soleY(boot, toe, tip);
+        const ground = terrain ? world.ground(ball[12], ball[14]) : base;
+        const y = base + THREE.MathUtils.clamp(ground - base, -.12, .12);
+        if (weight < 1) {
+          oldThigh.copy(thigh.quaternion).multiply(bend.setFromAxisAngle(ACROSS, -hip));
+          oldShin.copy(shin.quaternion).multiply(bend.setFromAxisAngle(ACROSS, 2 * hip));
+          oldBoot.copy(boot.quaternion).multiply(bend.setFromAxisAngle(ACROSS, -hip));
+        }
+        // Bend a little further while handing the boot back to the moving
+        // take. Without this clearance it arcs under the road during the blend.
+        fitLeg(thigh, shin, boot, y - low + .25 * (1 - weight) * is.crouch, true);
+        if (weight < 1) {
+          thigh.quaternion.slerp(oldThigh, 1 - weight);
+          shin.quaternion.slerp(oldShin, 1 - weight);
+          boot.quaternion.slerp(oldBoot, 1 - weight);
+          thigh.updateMatrixWorld(true);
+        }
+      }
+    }
+    function fitLeg(thigh, shin, boot, lift, planting) {
+      // Solve for a knee on the same side of the leg as the recorded one.
+      // Reuse the arm solver's scratch vectors. Ease off near a straight leg
+      // and round out the last few mm of contact to avoid a knee pop.
+      const hip = S.setFromMatrixPosition(thigh.matrixWorld);
+      const knee = E.setFromMatrixPosition(shin.matrixWorld).sub(hip);
+      const ankle = T.setFromMatrixPosition(boot.matrixWorld).sub(hip);
+      const upper2 = knee.lengthSq(), lower2 = ankle.distanceToSquared(knee);
+      if (ankle.lengthSq() < .0001) return;
+      pole.copy(knee).addScaledVector(ankle, -knee.dot(ankle) / ankle.lengthSq());
+      const bend = ramp(pole.lengthSq(), .0001, .0016);
+      if (!bend) return;
+      ankle.y += planting ? lift : grounding * bend * lift * lift / (lift + .006);
+      if (planting) {
+        const reach = Math.sqrt(upper2) + Math.sqrt(lower2) - .003;
+        ankle.y = Math.max(ankle.y, -Math.sqrt(Math.max(0, reach * reach - ankle.x * ankle.x - ankle.z * ankle.z)));
+      }
+      const d2 = ankle.lengthSq(), along = (upper2 + d2 - lower2) * .5 / d2;
+      // Open the rear knee outward on a deep crouch, clear of the turf.
+      if (planting && is.charge > 0 && boot === bones.RightFoot) pole.y *= 1 - 1.65 * ramp(is.crouch, .25, .95);
+      pole.addScaledVector(ankle, -pole.dot(ankle) / d2).setLength(Math.sqrt(Math.max(0, upper2 - d2 * along * along)));
+      knee.copy(ankle).multiplyScalar(along).add(pole);
+      const lower = ankle.sub(knee).normalize();
+      boot.getWorldQuaternion(dq);
+      aimBone(thigh, shin, knee.normalize(), 1);
+      aimBone(shin, boot, lower, 1);
+      boot.quaternion.copy(shin.getWorldQuaternion(gp).invert()).multiply(dq);
+      boot.updateMatrixWorld(true);
+    }
+
     function move(dt) {
       // which way he goes, as he faces: forward and to his left (m/s), eased so that a change of mind is a change of step
       const sy = Math.sin(body.rotation.y), cy = Math.cos(body.rotation.y), k = dt > 0 ? 1 - Math.exp(-dt * 12) : 1;
       got.f += (is.vx * sy + is.vz * cy - got.f) * k; got.l += (is.vx * cy - is.vz * sy - got.l) * k;
       const speed = Math.hypot(got.f, got.l), going = ramp(speed, 0.2, 1.4), runs = ramp(speed, 1.7, 3.3), sum = Math.abs(got.f) + Math.abs(got.l) || 1;
       const way = { forward: Math.max(got.f, 0) / sum, back: Math.max(-got.f, 0) / sum, left: Math.max(got.l, 0) / sum, right: Math.max(-got.l, 0) / sum };
-      const sprints = ramp(speed, 4.9, 6.0);
+      if (SANDBOX) {
+        // The settled stance has the left foot planted forward. Pick up
+        // the forward take on that foot, regardless of the previous stride.
+        const pace = Math.hypot(is.vx, is.vz);
+        if (settled === 1 && is.grounded && pace >= .05 && way.forward > .9) got.step = .35;
+        const walking = going * (1 - runs) * (1 - ramp(pace, 2, 3.8));
+        stroll += (walking - stroll) * (dt > 0 ? 1 - Math.exp(-dt * 11) : 1);
+      }
+      // The sprint recording carries the staff behind his hip. Ease into that
+      // grip across the acceleration, before the last few tenths of a sprint.
+      const sprints = SANDBOX ? ramp(speed, 4.25, 6.55) : ramp(speed, 4.9, 6.0);
       const share = { idle: 1 - going, sprint: going * runs * way.forward * sprints };
       for (const w of WAYS) { share[`walk ${w}`] = going * (1 - runs) * way[w]; share[`run ${w}`] = going * runs * way[w] * (w === 'forward' ? 1 - sprints : 1); }
       // (one round of his step covers so much ground: he is stepped on by how far he has gone)
@@ -365,15 +593,35 @@ export async function loadWizard({ air, world, scene, url = './people/wizard.glb
       }
 
       // the spell: thrown at once, gathered and let go, or poured
+      blendLegs = (1 - going) * (1 - got.off);
       const thrown = is.kick > got.kicked + 0.25 && !is.pour;
       got.kicked = is.kick;
-      if (thrown) { got.spell = got.gathered > 0.35 ? 'let go' : 'quick'; got.t = got.spell === 'quick' ? QUICK.from : Math.max(got.t, BIG.high - 0.1); }
-      else if (is.circle > 0.04 && !is.pour && got.spell === null) { got.spell = 'gather'; got.t = BIG.low; }
+      if (thrown) {
+        // A light charge still has both hands out in front. Going straight
+        // to the top of the two-handed wind-up snapped them back over a metre.
+        const big = got.gathered > 0.35 && (!SANDBOX || (got.spell === 'gather' && got.t >= 0.72));
+        if (!big || got.t < BIG.high - 0.1) interruptCast(big ? 0.12 : 0.15);
+        got.spell = big ? 'let go' : 'quick';
+        got.t = big ? Math.max(got.t, BIG.high - 0.1) : QUICK.from;
+      }
+      else if (is.circle > 0.04 && !is.pour && got.spell === null) {
+        interruptCast(0.14);
+        got.spell = 'gather'; got.t = BIG.low;
+        if (SANDBOX) got.gathered = 0;
+      }
       else if (got.spell === 'gather' && is.circle <= 0.04) got.spell = null;
       got.gathered = got.spell === 'gather' ? Math.max(got.gathered, is.circle) : Math.max(0, got.gathered - dt * 2);
       let key = null, want = 0;
       if (got.spell === 'quick') { key = 'quick'; got.t += dt * QUICK.rate; want = got.t < QUICK.to - 0.25 ? 1 : 0; if (got.t >= QUICK.to) got.spell = null; }
-      else if (got.spell === 'gather') { key = 'big'; got.t += (THREE.MathUtils.lerp(BIG.low, BIG.high, ramp(is.circle, 0, 1)) - got.t) * Math.min(1, dt * 10); want = 1; }
+      else if (got.spell === 'gather') {
+        key = 'big';
+        // Keep a sustained charge alive with a little tension and release in
+        // the actual take. Spell strength and timing come from the game.
+        const breath = SANDBOX ? 0.012 * Math.sin(got.breath * 4.6) : 0;
+        const to = THREE.MathUtils.lerp(BIG.low, BIG.high, ramp(is.circle, 0, 1)) + breath;
+        got.t += (to - got.t) * (SANDBOX ? 1 - Math.exp(-dt * 10) : Math.min(1, dt * 10));
+        want = 1;
+      }
       else if (got.spell === 'let go') { key = 'big'; got.t += dt * BIG.rate; want = got.t < BIG.to - 0.3 ? 1 : 0; if (got.t >= BIG.to) got.spell = null; }
       if (key) got.last = key;
       got.share += (want - got.share) * (dt > 0 ? 1 - Math.exp(-dt * (want ? 22 : 9)) : 1);
@@ -381,7 +629,14 @@ export async function loadWizard({ air, world, scene, url = './people/wizard.glb
       got.aim += ((is.pour ? 1 : 0) - got.aim) * (dt > 0 ? 1 - Math.exp(-dt * 10) : 1);
       // (a spell takes his arms; it takes his legs too only when he is standing still for it)
       got.ward += ((is.ward ? 1 : 0) - got.ward) * (dt > 0 ? 1 - Math.exp(-dt * 18) : 1);
-      const still = got.aim * (1 - got.share), wards = got.ward * (1 - got.share) * (1 - got.aim), arms = got.share + still + wards, legs = got.share * (1 - going) * (1 - got.off);
+      // Leave some of his stance under a snap cast: the recorded follow-through
+      // on its own spins his torso ninety degrees away from the target.
+      const casting = got.share * (SANDBOX && got.last === 'quick' ? 0.71 : 1);
+      // Let the free arm and chest keep the runner's cadence under the pointing
+      // arm. Blending standing shoulders over running hips turned his head away.
+      const still = got.aim * (1 - casting) * (SANDBOX ? 1 - going : 1);
+      const wards = got.ward * (1 - casting) * (1 - got.aim);
+      const arms = casting + still + wards, legs = casting * (1 - going) * (1 - got.off);
       // (a blow taken goes through all of him for a moment; and when he falls, nothing else is left of what he was doing)
       if (is.struck !== got.seen) { got.seen = is.struck; got.hurt = 0; }
       got.hurt += dt;
@@ -393,8 +648,11 @@ export async function loadWizard({ air, world, scene, url = './people/wizard.glb
       const give = (key, lo, up, t) => giveAll(key, lo * rest, up * rest, t);
 
       for (const [k2, s] of Object.entries(share)) give(k2, s * (1 - got.off) * (1 - legs), s * (1 - got.off) * (1 - arms) + (k2 === 'idle' ? still + got.off * (1 - arms) * got.flyUp : 0), k2 === 'idle' ? sway(k2, got.breath) : round(k2, got.step));
-      give('jump', got.off * (1 - legs), got.off * (1 - arms) * (1 - got.flyUp), THREE.MathUtils.lerp(0.22 + got.air * 0.9, FLY.arms, got.flyOn));
-      for (const k2 of ['quick', 'big']) give(k2, k2 === got.last ? legs : 0, k2 === got.last ? got.share : 0, k2 === got.last ? got.t : undefined);
+      // Skip the running lead-in, then untuck the trailing foot as he comes
+      // down. The recording itself stops mid-jump, with both feet up.
+      const jump = SANDBOX ? 0.67 + 0.35 * ramp(got.air, 0, 0.4) - 0.075 * ramp(got.air, 0.4, 0.92) : 0.22 + got.air * 0.9;
+      give('jump', got.off * (1 - legs), got.off * (1 - arms) * (1 - got.flyUp), THREE.MathUtils.lerp(jump, FLY.arms, got.flyOn));
+      for (const k2 of ['quick', 'big']) give(k2, k2 === got.last ? legs : 0, k2 === got.last ? casting : 0, k2 === got.last ? got.t : undefined);
       give('block', 0, wards, 0.6 + 0.4 * Math.sin(got.breath * 3));
       giveAll('react', blow, blow, 0.05 + got.hurt * 1.3);
       giveAll('death', got.dead, got.dead, got.fell);
@@ -403,7 +661,7 @@ export async function loadWizard({ air, world, scene, url = './people/wizard.glb
     // The Gaze: both arms stretched out before him, a little apart and a little raised, for as long as it is held.
     // Whatever move he is in, each arm and forearm is turned to lie along the way it should point (`w`: how far, 0 to 1).
     const gq = new THREE.Quaternion(), gp = new THREE.Quaternion(), gt = new THREE.Quaternion(), ga = V(), gb = V(), gd = V();
-    let reachK = 0, focusK = 0; const lastFocus = V();
+    let reachK = 0, focusK = 0, stroll = 0; const lastFocus = V();
     // The staff held as a spear to be thrown (Smite): his hand up beside and behind his head, the staff along the way
     // it is to go; and thrown, his hand comes through and forward and down. (How far he holds it so; how far through the throw.)
     let hurlK = 0, thrustK = 0; const hurlAs = { forward: 0, right: 0, up: 0, dir: V(), arm: true }, hurlDir = V(0, 0, 1);
@@ -436,6 +694,32 @@ export async function loadWizard({ air, world, scene, url = './people/wizard.glb
       bone.quaternion.slerp(gp.invert().multiply(gt), w);
       bone.updateMatrixWorld(true);
     }
+    // A spell can suspend him long after the take-off frames of his jump.
+    // Let the boots drift below the hips. The spear's draw and release pull
+    // the lead knee up briefly, without rotating the torso or changing aim.
+    let liftTime = 0, dropTime = 0;
+    function hangLimb(bone, child, forward, outward, sy, cy, weight) {
+      if (!bone || !child) return;
+      gd.set(sy * forward + cy * outward, -1, cy * forward - sy * outward).normalize();
+      aimBone(bone, child, gd, weight);
+    }
+    function suspendLegs(dt) {
+      if (!got.off || is.dead || is.fly) { liftTime = dropTime = 0; return; }
+      if (is.levitating && !is.grounded) { liftTime += dt; dropTime = 0; }
+      else if (liftTime > 0) dropTime += dt;
+      const w = ramp(liftTime, 0.025, 0.4) * got.off;
+      if (w <= 0.003) return;
+      const sy = Math.sin(body.rotation.y), cy = Math.cos(body.rotation.y);
+      const drift = Math.sin(got.air * 2.2), swing = Math.cos(got.air * 1.78);
+      const settle = ramp(dropTime, 0, 0.6);
+      const brace = hurlK * Math.sin(Math.PI * ramp(thrustK, 0, 0.82));
+      hangLimb(bones.LeftUpLeg, bones.LeftLeg, 0.44 + 0.1 * drift + 0.26 * brace - 0.04 * settle, 0.15, sy, cy, w);
+      hangLimb(bones.LeftLeg, bones.LeftFoot, -0.14 + 0.08 * swing, -0.035, sy, cy, w);
+      hangLimb(bones.LeftFoot, bones.LeftToeBase, 0.44 + 0.56 * settle, 0.025, sy, cy, w);
+      hangLimb(bones.RightUpLeg, bones.RightLeg, -0.1 + 0.07 * swing - 0.08 * brace, -0.11, sy, cy, w);
+      hangLimb(bones.RightLeg, bones.RightFoot, -0.48 - 0.05 * drift - 0.12 * brace - 0.06 * settle, 0.015, sy, cy, w);
+      hangLimb(bones.RightFoot, bones.RightToeBase, 0.32 + 0.72 * settle, -0.055, sy, cy, w);
+    }
     function reachOut(w) {
       const sy = Math.sin(body.rotation.y), cy = Math.cos(body.rotation.y);
       for (const [side, s] of [['Left', 1], ['Right', -1]]) {
@@ -455,6 +739,32 @@ export async function loadWizard({ air, world, scene, url = './people/wizard.glb
 
     const wizard = {
       body, figure, bones, held, mixer, carry, acts, got, is,
+      // The legacy crouch scales the leg quaternions. Restore unit rotations
+      // before Rift aims the legs, or the resulting stance varies with yaw.
+      prepareRift() {
+        if (!VALE || !is.grounded || !is.crouch) return;
+        for (const { thigh, shin, boot } of feet) {
+          thigh.quaternion.normalize();
+          shin.quaternion.normalize();
+          boot.quaternion.normalize();
+        }
+      },
+      // Rift aims the thighs and shins into a wide stance after the normal
+      // update. Turn the boots out a little, then settle the soles without
+      // moving the hands that drive the light and the staff.
+      braceRift(amount) {
+        if (!VALE || !is.grounded || amount < .001) return;
+        for (const { boot, shin, toe, standing, flat } of feet) {
+          if (!toe || !flat) continue;
+          const yaw = body.rotation.y + (boot === bones.LeftFoot ? .3 : -.3);
+          dq.setFromAxisAngle(gd.set(0, 1, 0), yaw).multiply(standing);
+          boot.quaternion.slerp(shin.getWorldQuaternion(gp).invert().multiply(dq), amount);
+          toe.quaternion.slerp(flat, amount);
+          boot.updateMatrixWorld(true);
+        }
+        // Take the weight early on the way in and keep it until release.
+        braceBoots(ramp(amount, 0, .2), 0);
+      },
       /** Puts him at (x, z) on the ground, facing along (sin yaw, cos yaw). */
       place(x, z, yaw) { body.position.set(x, world.ground(x, z), z); body.rotation.y = yaw; },
       /** How white a blow has turned him, this moment (0 to 0.6). */
@@ -467,7 +777,7 @@ export async function loadWizard({ air, world, scene, url = './people/wizard.glb
         if (to.yaw !== undefined) body.rotation.y = to.yaw;
         // (how far he is tipped, forward and to his left, as by a gust that carries him)
         if (to.lean) { body.rotation.order = 'YXZ'; body.rotation.x = to.lean[0]; body.rotation.z = -to.lean[1]; }
-        for (const k of ['vx', 'vz', 'grounded', 'circle', 'kick', 'pour', 'power', 'ward', 'struck', 'dead', 'crouch', 'charge', 'reach', 'focus', 'push', 'hurl', 'fly']) if (to[k] !== undefined) is[k] = to[k];
+        for (const k of ['vx', 'vz', 'grounded', 'levitating', 'circle', 'kick', 'pour', 'power', 'ward', 'struck', 'dead', 'crouch', 'charge', 'reach', 'focus', 'push', 'hurl', 'fly']) if (to[k] !== undefined) is[k] = to[k];
         if (to.colour) is.colour.set(to.colour);
       },
       /** For looking at one recorded move by itself, at a moment (seconds) into it; with no name, he is driven again. */
@@ -482,24 +792,50 @@ export async function loadWizard({ air, world, scene, url = './people/wizard.glb
       update(dt, eye) {
         if (!shown) move(dt);
         for (const j of joints) j.o.quaternion.copy(j.q);
+        bones.Hips.position.copy(hipSample);
         mixer.update(0);
+        hipSample.copy(bones.Hips.position);
         for (const j of joints) j.q.copy(j.o.quaternion);
+        if (blend < 1) {
+          blendTime += dt;
+          blend = shown || is.dead ? 1 : ramp(blendTime, 0, blendDuration);
+          for (const j of joints) j.o.quaternion.slerp(j.from, (1 - blend) * (j.upper ? 1 : blendLegs));
+          bones.Hips.position.lerp(hipFrom, (1 - blend) * blendLegs);
+        }
+        if (SANDBOX && !shown) settle(dt);
         if (!shown && (got.flyOn > 0.003 || Math.abs(got.flyX) + Math.abs(got.flyZ) > 0.003)) carried();
         // (sunk to spring, as far as is asked (`crouch`): his knees bent and his feet kept flat, his hips let down by as
         // much, and his back bowed over them. And a spell's light on him (`charge`).)
         const hip = is.crouch > 0.003 ? HIP * is.crouch : 0;
+        const planted = VALE && !shown && is.charge > 0 && is.grounded && !is.dead && !is.fly && !is.levitating
+          ? ramp(is.circle, .35, .7) * (1 - ramp(Math.hypot(got.f, got.l), .01, .68)) : 0;
         if (hip) {
-          for (const side of ['Left', 'Right']) { bones[`${side}UpLeg`].quaternion.multiply(bend.setFromAxisAngle(ACROSS, -hip)); bones[`${side}Leg`].quaternion.multiply(bend.setFromAxisAngle(ACROSS, 2 * hip)); bones[`${side}Foot`].quaternion.multiply(bend.setFromAxisAngle(ACROSS, -hip)); }
+          if (!planted) for (const side of ['Left', 'Right']) { bones[`${side}UpLeg`].quaternion.multiply(bend.setFromAxisAngle(ACROSS, -hip)); bones[`${side}Leg`].quaternion.multiply(bend.setFromAxisAngle(ACROSS, 2 * hip)); bones[`${side}Foot`].quaternion.multiply(bend.setFromAxisAngle(ACROSS, -hip)); }
           bones.Spine.quaternion.multiply(bend.setFromAxisAngle(ACROSS, 0.45 * hip));
         }
         figure.position.y = figureY - legLong * (1 - Math.cos(hip));
         mine.own.uCharge.value = is.charge;
         body.updateMatrixWorld(true);
+        if (planted) braceBoots(planted, hip);
+        if (grounding && !shown) clearSoles();
         reachK += ((is.reach ? 1 : 0) - reachK) * (dt > 0 ? 1 - Math.exp(-dt * (is.reach ? 12 : 9)) : 1);
         if (reachK > 0.003) reachOut(reachK * reachK * (3 - 2 * reachK));
         focusK += ((is.focus ? 1 : 0) - focusK) * (dt > 0 ? 1 - Math.exp(-dt * 10) : 1);
         if (is.focus) lastFocus.copy(is.focus);
         if (focusK > 0.003) fixOn(lastFocus, focusK * focusK * (3 - 2 * focusK));
+        if (SANDBOX && !shown) {
+          // This walk was recorded with his throwing arm cocked behind him.
+          // Lower the elbow and carry the crook alongside his leading steps.
+          const relax = .72 * stroll *
+            (1 - got.share) * (1 - got.aim) * (1 - got.ward) * (1 - got.off) *
+            (1 - reachK) * (1 - hurlK) * (1 - got.dead);
+          if (relax > .003) {
+            const sy = Math.sin(body.rotation.y), cy = Math.cos(body.rotation.y);
+            const sway = .22 + .18 * Math.cos(got.step * Math.PI * 2);
+            swing(upper, fore, dir.set(-cy * .6 - sy * sway, -.9, sy * .6 - cy * sway).normalize(), relax);
+            swing(fore, hand, dir.set(-cy * .45 + sy, .21, sy * .45 + cy).normalize(), relax);
+          }
+        }
         if (got.aim > 0.003) pointStaff(ramp(got.aim, 0, 1));
         hurlK += ((is.hurl ? 1 : 0) - hurlK) * (dt > 0 ? 1 - Math.exp(-dt * (is.hurl ? 13 : 7)) : 1);
         if (is.hurl) { hurlDir.lerp(is.hurl.dir, dt > 0 ? 1 - Math.exp(-dt * 22) : 1).normalize(); thrustK = is.hurl.thrust; }
@@ -516,7 +852,7 @@ export async function loadWizard({ air, world, scene, url = './people/wizard.glb
           // under it, the spear lying along past his head; drawn back from there no further than behind his ear.)
           const KEYS = [[-0.1, 0.3, 0.6, 0.45], [-0.42, 0.28, 0.58, 0.85], [0.5, 0.18, 0.72, -0.15], [0.62, -0.42, -0.4, -0.6], [0.45, -0.3, -0.5, -0.4]];
           const f = Math.min(3.999, Math.max(0, thrustK) * 4), i = Math.floor(f), e = f - i, ease = i === 1 ? e * e : e * e * (3 - 2 * e), key = (n) => KEYS[i][n] + (KEYS[i + 1][n] - KEYS[i][n]) * ease;
-          hurlAs.forward = key(0); hurlAs.right = key(1); hurlAs.up = key(2);
+          hurlAs.forward = key(0); hurlAs.right = SANDBOX && thrustK > .5 ? .18 : key(1); hurlAs.up = key(2);
           const w = hurlK * hurlK * (3 - 2 * hurlK), turned = -key(3) * w;
           for (const name of ['Spine', 'Spine1', 'Spine2']) if (bones[name]) turnBone(bones[name], dq.setFromAxisAngle(pole.set(0, 1, 0), turned / 3).clone(), 1);
           // (his chest is turned away; his eyes are not: his head stays on what he throws at)
@@ -530,12 +866,13 @@ export async function loadWizard({ air, world, scene, url = './people/wizard.glb
             gd.set(hurlDir.x + fz * 0.05, hurlDir.y * 0.4 - 0.02, hurlDir.z - fy * 0.05).normalize(); aimBone(bones.LeftForeArm, bones.LeftHand, gd, lead);
           }
           // (and his legs, in the air: split as in a stride, the left long before him, the right bent behind)
-          const stride = is.grounded ? 0 : w * (1 - 0.5 * ramp(thrustK, 0.5, 1));
+          const stride = SANDBOX || is.grounded ? 0 : w * (1 - 0.5 * ramp(thrustK, 0.5, 1));
           if (stride > 0.003) for (const [bone, child, f, u] of [['LeftUpLeg', 'LeftLeg', 0.72, -0.7], ['LeftLeg', 'LeftFoot', 0.5, -0.87], ['RightUpLeg', 'RightLeg', -0.5, -0.87], ['RightLeg', 'RightFoot', -0.9, -0.42]]) {
             if (!bones[bone] || !bones[child]) continue;
             gd.set(fy * f, u, fz * f).normalize(); aimBone(bones[bone], bones[child], gd, stride);
           }
         }
+        if (SANDBOX && !shown) suspendLegs(dt);
         carryStaff(dt);
         held.cast(is.colour, is.power + 0.8 * is.circle, dt);
         held.update(dt, eye, world.sunAt?.(body.position) ?? 1);

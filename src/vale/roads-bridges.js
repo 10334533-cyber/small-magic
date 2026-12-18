@@ -378,7 +378,7 @@ function arch(f, index, left, right, water, body, top, stone, small) {
         body - 0.025,
         stone[(i + 1) % 5],
         'stone',
-        { parent: p }
+        { parent: p, visualDepth: body - (i % 2 ? 0.009 : 0.025) }
       );
     }
   }

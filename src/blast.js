@@ -16,6 +16,7 @@ import { AIR } from './air.js';
 import { createBeam } from './beam.js';
 import { SIGIL } from './sigil.js';
 import { createBillows } from './billows.js';
+import { VALE } from './vale/layout.js';
 
 export const HEIGHTS = [3.5, 7.5, 11.5, 16, 21, 27];
 const RADII = [9, 4.8, 7.2, 3.8, 11.5, 3], SIDES = [3, 4, 6, 5, 8, 3], TOP = HEIGHTS[HEIGHTS.length - 1];
@@ -83,6 +84,7 @@ export function createBlast({ air, world, fx, fire, ruin, scene }) {
       transparent: true, depthWrite: false, side: THREE.DoubleSide,
       blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor,
       uniforms: { ...shared(), ...ballU },
+      defines: VALE ? { VALE_GLOW: 1 } : {},
       vertexShader: /* glsl */ `
         uniform vec3 uC; uniform vec4 uBall; uniform float uNear; varying vec3 vW;
         void main() {
@@ -90,7 +92,14 @@ export function createBlast({ air, world, fx, fire, ruin, scene }) {
           vec2 f = normalize(cameraPosition.xz - uC.xz + vec2(1e-4, 0.0)), r = vec2(-f.y, f.x);
           float top = uBall.y + uBall.x * 1.25, Rb = max(uBall.x * 1.75, top * 0.5 + 0.5);
           vec3 w = uC + vec3(f.x, 0.0, f.y) * uNear + vec3(r.x, 0.0, r.y) * position.x * (Rb * 1.2 + 1.0) + vec3(0.0, -1.0 + position.y * (top * 0.5 + Rb * 1.2 + 2.0), 0.0);
-          vW = w; gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.0);
+          vW = w;
+          #ifdef VALE_GLOW
+            // The cap can reach (0.66 + 0.43 * 1.28) R. Keep the glow in front of it.
+            // Slide along the rays so the card covers exactly the same pixels, still at least 3 m away.
+            float gap = max(3.0, distance(cameraPosition.xz, uC.xz) - uNear);
+            w = mix(cameraPosition, w, max(3.0, gap - 0.32 * uBall.x) / gap);
+          #endif
+          gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.0);
         }`,
       fragmentShader: AIR + /* glsl */ `
         uniform vec3 uC; uniform vec4 uBall; varying vec3 vW;
@@ -117,9 +126,20 @@ export function createBlast({ air, world, fx, fire, ruin, scene }) {
             float cap = 1.0 - length(q * vec3(1.0, 1.0 + 0.45 * m, 1.0));
             cap -= m * 0.9 * smoothstep(-0.05, -0.6, q.y) * (1.0 - smoothstep(0.25, 0.85, rad));
             // the stem: from the ground up into the cap, flared at its foot
+            #ifdef VALE_GLOW
+            // Keep the boiling penumbra at the cap. A stem set to zero outside its ends lets
+            // positive noise light up empty air, all the way out to the raymarch bounds.
+            float sr = 0.2 + 0.3 * exp((uC.y - p.y) / (R * 0.35));
+            float stem = 0.7 * (1.0 - rad / sr);
+            // Let the halo lift above the fire as the cap rolls. Leave the hot stem intact.
+            float rim = min(0.0, min(1.8 * (cap + 0.42 + 0.13 * q.y), q.y + 0.62 - 0.54 * m));
+            float d = max(cap, max(rim, min(min(stem, stem * m), 0.7 - 2.0 * q.y)));
+            if (d < -0.425) continue;
+            #else
             vec3 s = p - uC; float sr = R * (0.2 + 0.3 * exp(-s.y / (R * 0.35)));
             float d = max(cap, (1.0 - length(s.xz) / sr) * step(s.y, H) * m * 0.7);
             if (d < -0.5) continue;
+            #endif
             // it boils: big rolls of it, and smaller ones on those, all going up through it
             float n1 = aNoise3(q * 2.1 + vec3(0.0, -age * 0.45, 0.0)), n2 = aNoise3(q * 5.2 + vec3(1.7, -age * 0.8, 4.1));
             float dd = d + ((n1 - 0.5) * 0.6 + (n2 - 0.5) * 0.25) * calm;

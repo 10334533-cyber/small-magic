@@ -118,6 +118,12 @@ async function build({ air, meadow, scene, fx, say, turn, slowCard, share0, rung
       await sleep(1);
     }
     if (native && !s.armed) throw s.settleError ?? new Error('Incomplete Bellwater weld settlement');
+    // Only Bellwater's live destruction mixes thousands of crater facets
+    // with broad terrain slabs. Leave settlement and the Meadow unchanged.
+    if (native && solver) {
+      solver.denseDebrisGrid = true;
+      solver.fuseSparseColors = true;
+    }
   }
   if (native) await startNative(native, meadow.vale, device, MAX, setup);
   else await setup();
@@ -1340,6 +1346,16 @@ async function build({ air, meadow, scene, fx, say, turn, slowCard, share0, rung
       treeAt(n) { return treeState(groves[n]); },
       trees() { return groves.map(treeState); },
       ...(bridge ? { native: binding, banks: native.banks, terrainStats: terrain.stats, cuts: bridge.cuts,
+        // Time stores sparse pose deltas. On the final step back to a clean
+        // world, use the settled building poses before drawing and rewelding.
+        // Tree logs and loose spell objects have separate histories.
+        rewindBuildings() {
+          for (let k = 0; k < ids.length; k++) if (binding.isOwner[k]) {
+            const p = 3 * k, q = 4 * k;
+            for (let i = p; i < p + 3; i++) pos[i] = pos0[i];
+            for (let i = q; i < q + 4; i++) rot[i] = rot0[i];
+          }
+        },
         setCuts(snapshot) { bridge.setCuts(snapshot); halvesNew = true; wake(); } } : {}),
       /** A tree is put back as it was. `live`: time is let go again there, so its trunk in the physics is put back too. */
       setTree(n, o, live) {

@@ -165,8 +165,8 @@ native.sync(true, true);
 plan.banks.reset();
 restored();
 
-// Art outside architecture batches must disappear at the vacant source
-// and come back on reversal without publishing a simulated break.
+// Fixed art disappears at the vacant source. The windpump travels with
+// its pier. Both return on reversal without publishing a simulated break.
 function displace(k, lift) {
   if (lift) pos[k * 3 + 2] += 2;
   else rest(k);
@@ -190,11 +190,43 @@ assert.deepEqual(letters, painted);
 ctx.camera.position.copy(owners[wall]);
 pump.update(0, ctx.camera);
 const rotor = ctx.scene.getObjectByName('Cider Hill · orchard windpump');
+const hub = rotor.position.clone(), facing = rotor.quaternion.clone();
 assert(rotor.visible);
 displace(wall, true);
-assert(!rotor.visible);
+assert(rotor.visible && Math.abs(rotor.position.y - hub.y - 2) < .0001);
+// Continuous motion in replay, with no change of detached state. The head
+// pivots around the stone pier while the sails rewind the recorded gust.
+// Give the rotor a real forward history. Rewind cannot precede its spawn.
+const quiet = pump.stats(), wind = ctx.air.uniforms.uWind, breeze = wind.value.z;
+wind.value.z = 1.8;
+for (let i = 0; i < 6; ++i) pump.update(1/60);
+const post = owners[wall], start = pump.stats().angle;
+const tilt = new Quaternion().setFromAxisAngle(new Vector3(1, 0, 0), .58);
+const turned = tilt.clone().multiply(new Quaternion().fromArray(post.quaternion));
+rot.set([turned.x, -turned.z, turned.y, turned.w], wall * 4);
+native.mark(wall);
+native.sync(true, true);
+assert(start > quiet.angle && pump.stats().speed > quiet.speed);
+// The clock reports the time actually unwound, even through still air.
+ctx.rewound = .1;
+pump.update(0);
+assert(pump.stats().angle < start);
+assert(rotor.position.distanceTo(hub.clone().sub(post).applyQuaternion(tilt).add(post.liveBody)) < .0001);
+assert(rotor.quaternion.angleTo(tilt.multiply(facing)) < .0001);
+assert(Math.abs(pump.stats().angle - quiet.angle) < 1e-10);
+assert(Math.abs(pump.stats().speed - quiet.speed) < 1e-10);
+ctx.rewound = 0;
+wind.value.z = breeze;
+// Standalone preview calls can also fall back to the air clock.
+delete ctx.rewound;
+ctx.air.uniforms.uNow.value += .1;
+pump.update(.1);
+assert(pump.stats().angle > quiet.angle);
+ctx.air.uniforms.uNow.value -= .1;
+pump.update(0);
+assert(Math.abs(pump.stats().angle - quiet.angle) < 1e-10);
 displace(wall, false);
-assert(rotor.visible);
+assert(rotor.visible && rotor.position.equals(hub) && rotor.quaternion.equals(facing));
 ctx.quality = 'high';
 ctx.camera.position.copy(owners[well]);
 ctx.buildings.update(0, ctx.camera);
@@ -223,6 +255,38 @@ assert.equal(leaves.count, full);
 assert.equal(rays.count, lit);
 assert.equal(d.revision, revision);
 restored();
+// The clock in main passes zero world time during a rewind. Stop halfway
+// with a fallen slab already in mid-air. Its old contact should clear even
+// if the player never releases Time or moves the camera again.
+{
+  const { n, x0, z0, size } = world.lineGrid;
+  const x = -38.25, z = -57.75;
+  const k = Math.floor((z - z0) * n / size) * n + Math.floor((x - x0) * n / size);
+  const press = world.rubbleGrass(), h = world.ground(x, z);
+  ctx.camera.position.set(x, h + 2, z);
+  function fall(height, replay) {
+    pos.set([x, -z, h + height], tile * 3);
+    rot.set([0, 0, 0, 1], tile * 4);
+    native.mark(tile);
+    native.sync(replay, true);
+    d.update(replay ? 0 : 1 / 60, ctx.camera, 1 / 60);
+  }
+  assert(!press.occupied(k));
+  fall(.08, false);
+  assert(press.occupied(k), 'slab should flatten the grass');
+  fall(.08, true);
+  fall(12, true);
+  for (let i = 0; i < 14; i++) d.update(0, ctx.camera, 1 / 60);
+  assert(!press.occupied(k), 'stale footprint while Time is paused');
+  fall(.08, true);
+  for (let i = 0; i < 14; i++) d.update(0, ctx.camera, 1 / 60);
+  assert(press.occupied(k), 'the contact should be rebuilt in reverse');
+  displace(tile, false);
+  d.update(0, ctx.camera, 1 / 60);
+  assert(!press.occupied(k));
+  assert.equal(d.revision, revision);
+  restored();
+}
 console.log({
   owners: d.count, instances: d.stats().instances, batches: batches.size,
   moving: zone.length, movedRows: rows, uploadBytes: bytes,

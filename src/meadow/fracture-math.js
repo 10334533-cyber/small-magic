@@ -54,10 +54,11 @@ export function landscape({ streamLine, ARENA, POND, HOME, CIRCLE, HILL, STEPS, 
     let h = 0.42 + (1.5 * noise(x * 0.014 + 2, z * 0.014) + 0.55 * noise(x * 0.045 + 7, z * 0.045) + 2.1) * roll_;
     h += 3.2 * sstep(26, 5, Math.hypot(x - CIRCLE[0], z - CIRCLE[1]));
     h += HILL[3] * sstep(HILL[2], 4, Math.hypot(x - HILL[0], z - HILL[1]) + 2.5 * noise(x * 0.06 + 3, z * 0.06 + 9));
-    h += sstep(94, 250, r) * (14 + 20 * noise(x * 0.0042 + 11, z * 0.0042) + 7 * noise(x * 0.012, z * 0.012 + 3));
+    if (r > 94) h += sstep(94, 250, r) * (14 + 20 * noise(x * 0.0042 + 11, z * 0.0042) + 7 * noise(x * 0.012, z * 0.012 + 3));
     const bed = sstep(-1.5, 1.0, w) * sstep(150, 95, r);
     h = h * (1 - bed) - 0.8 * bed;
     for (const [sx, sz] of STEPS) {
+      if (Math.abs(x - sx) >= 0.7 || Math.abs(z - sz) >= 0.7) continue;
       const d = Math.hypot(x - sx, z - sz);
       if (d < 0.7) h = Math.max(h, WATER + 0.1 - 0.9 * sstep(0.42, 0.7, d));
     }
@@ -67,7 +68,11 @@ export function landscape({ streamLine, ARENA, POND, HOME, CIRCLE, HILL, STEPS, 
   function level(x, z, PADS) {
     let h = raw(x, z);
     for (const p of PADS) {
-      const d = Math.hypot(Math.max(Math.abs(x - p.x) - p.hx, 0), Math.max(Math.abs(z - p.z) - p.hz, 0));
+      const dx = Math.abs(x - p.x) - p.hx;
+      if (dx >= p.fall) continue;
+      const dz = Math.abs(z - p.z) - p.hz;
+      if (dz >= p.fall) continue;
+      const d = Math.hypot(Math.max(dx, 0), Math.max(dz, 0));
       if (d < p.fall) h += (p.y - h) * (1 - sstep(0, p.fall, d));
     }
     return h;

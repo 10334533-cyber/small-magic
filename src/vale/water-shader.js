@@ -361,6 +361,9 @@ const fragment = /* glsl */ `{
   }
   vec3 surfaceColor=air(water,vSurface);
   surfaceColor+=vec3(.155,.222,.28)*sea*smoothstep(181.,800.,vdist);
+  // Fade beyond the last ridge in every direction. Otherwise a high
+  // view over Saltwind can see the square boundary tilt as it pans.
+  alpha*=1.-smoothstep(3072.,3960.,vdist);
   gl_FragColor=vec4(surfaceColor,alpha);
 }`;
 

@@ -163,6 +163,7 @@ export function gallery(ctx, lots) {
   const deck = add(0, 3.45, 0, 2.85, 0.3, len + 0.38, oak, 'wood', 'floor', {
     anchor: true,
     visualMat:'decking',
+    visualHeight: 0.316,
     supports: ['bellbridge/tallow/upper-1', 'bellbridge/dyer/upper-1'],
   });
   walkFloor(q, deck, len);
@@ -294,6 +295,7 @@ function merchantQuay(q) {
     color: stone,
     mat: 'stone',
   });
+  const stairWidth = 2.83;
   for (const sign of [-1, 1]) {
     const z = 0.41 + sign * 1.73;
     for (let n = 0; n < 3; n++) {
@@ -304,13 +306,22 @@ function merchantQuay(q) {
       x: 0.91,
       z: 11.76 * sign,
       dz: -sign,
-      width: 2.83,
+      width: stairWidth,
       base: -0.82,
       height: 0.82,
       run: 1.56,
       n: 4,
       color: stone,
       mat: 'stone',
+      // A small return under each tread follows the canal bank down to
+      // the sand. It leaves with its own step if the landing is broken.
+      dress(q, tread, x, y, z, i, step) {
+        const top = y - 0.28;
+        const bottom = Math.min(top - 0.1, q.floor(x - stairWidth / 2, z) - 0.14);
+        const width = stairWidth - (i % 2 ? 0.15 : 0.12);
+        add(x, (top + bottom) / 2, z, width, top - bottom, step + 0.004, rock, 'stone', 'trim',
+          trim(tread, { name: 'step-bed-' + sign + '-' + i, visualMat: 'quayStone', debris: false }));
+      },
     });
     // Cast-iron moorings double as visual warning along the canal edge.
     for (const u of [3.13, 6.17, 9.08]) {

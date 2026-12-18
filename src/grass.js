@@ -95,6 +95,10 @@ const PLACE = /* glsl */ `
     gKeep *= smoothstep(-0.03, 0.42, gY) * (1.0 - gSurface.b);
     gKeep *= 1.0 - smoothstep(0.88, 3.78, gEdge + (seed.w - 0.5) * 0.85);
   }
+  // Negative contact ink below -.64 is reserved for settled rubble.
+  // Positive ride IDs take precedence. The same seed drives blades,
+  // stems and petals, all with the height sample already in hand.
+  gKeep *= clamp((0.71 + gSurface.a) * 16.0, 0.0, 1.0);
   if (lawnPatch.z < 0.0) {
     float gStep = texture2D(tValeWear, gUv).g;
     gKeep *= 1.0 - smoothstep(0.056, 0.713 + (seed.z - 0.5) * 0.19, gStep);
@@ -412,9 +416,20 @@ const HEAD = /* glsl */ `
     float turn = fAng / 6.2832 * fN + vKind.y, k = abs(fract(turn) - 0.5) * 2.0;
     float L = fN > 9.5 ? 0.78 + 0.2 * fract(sin(floor(turn) * 91.3 + vKind.y * 7.0) * 437.5) : 0.72 + 0.26 * sqrt(1.0 - k * k);
     float wide = fN > 9.5 ? 0.7 * sin(3.1416 * clamp(fRad / L, 0.0, 1.0)) + 0.1 : 2.0;
-    fR = max(fRad / L, k / wide);
-    fTone = k * 2.0 - 1.0;
-    fEye = step(fRad, fN > 9.5 ? 0.3 : 0.2);
+    ${VALE ? `
+    // The cornflower's individual flutes and scalloped blue heart use
+    // the radius and petal phase already in hand. No extra samples.
+    if (fN == 8.) {
+      float fold = abs(k - .36);
+      fR = fRad / (L - .14 * k * k);
+      fTone = 4.1 * fR - 5.8 * fold - .72;
+      fEye = step(fRad, .155 + .115 * k) * (.81 + .19 * k);
+    } else` : ''}
+    {
+      fR = max(fRad / L, k / wide);
+      fTone = k * 2.0 - 1.0;
+      fEye = step(fRad, fN > 9.5 ? 0.3 : 0.2);
+    }
     if (fEye > 0.5) fR = fRad;
   }
 `;

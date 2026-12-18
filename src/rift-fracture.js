@@ -34,7 +34,9 @@ export function fracture(scene, world, U) {
   const geo = new T.BufferGeometry(),
     n = DEPTH.length,
     length = 2 * (ROWS + 1) * n;
-  const verts = new T.BufferAttribute(new Float32Array(3 * length), 3).setUsage(T.DynamicDrawUsage);
+  const endHeights = world.vale ? [0, 0] : null;
+  const size = length + (endHeights ? 2 : 0);
+  const verts = new T.BufferAttribute(new Float32Array(3 * size), 3).setUsage(T.DynamicDrawUsage);
   const layers = [],
     indices = [],
     fault = [],
@@ -54,6 +56,22 @@ export function fracture(scene, world, U) {
         if (i < ROWS && j < n - 1) indices.push(k, k + 1, k + n, k + n, k + 1, k + n + 1);
       }
     }
+  if (endHeights) {
+    // Join the lowest rock samples so the sky cannot show below the banks.
+    const stride = (ROWS + 1) * n;
+    for (let i = 0; i < ROWS; i++) {
+      const left = (i + 1) * n - 1, right = left + stride;
+      indices.push(left, left + n, right, right, left + n, right + n);
+    }
+    // Close each end around the terrain notch rather than drawing a flat lip.
+    for (let k = 0; k < 2; k++) {
+      const first = k * ROWS * n, last = first + n - 1, tip = length + k;
+      layers.push(7.5 + k * N * 11, k ? 10 : .25, .5);
+      for (let j = first; j < last; j++)
+        indices.push(j, j + 1, tip, tip, j + stride + 1, j + stride);
+      indices.push(last, last + stride, tip);
+    }
+  }
   geo.setAttribute('position', verts);
   geo.setIndex(indices);
   geo.setAttribute('layer', new T.Float32BufferAttribute(layers, 3));
@@ -170,6 +188,10 @@ export function fracture(scene, world, U) {
         profile[s * (ROWS + 1) + i] =
           world.ground(origin.x + forward.x * d - forward.z * x, origin.z + forward.z * d + forward.x * x) - origin.y;
       }
+    if (endHeights) for (let k = 0; k < 2; k++) {
+      const z = 7.5 + k * N * 11;
+      endHeights[k] = world.ground(origin.x + forward.x * z, origin.z + forward.z * z) - origin.y;
+    }
   }
   function rod(a, b, r, index) {
     dir.subVectors(b, a);
@@ -195,6 +217,11 @@ export function fracture(scene, world, U) {
       const gap = S(4, 11, z) * (1 - S(80, 150, Math.hypot(z, 3))) * (a.x + (b.x - a.x) * k),
         rise = f * (a.y + (b.y - a.y) * k),
         open = f * lift;
+      // Match riftDelta on the centreline. Scale the overlap with the dip.
+      if (endHeights && (i === 0 || i === ROWS)) {
+        const tip = i === 0 ? 0 : 1;
+        verts.setXYZ(length + tip, 0, endHeights[tip] + rise - 15 * open + .08 + .6 * open, z);
+      }
       for (let side = 0; side < 2; side++) {
         const angle = f * (side ? fold.y : fold.x),
           sin = Math.sin(angle),

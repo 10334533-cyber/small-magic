@@ -255,7 +255,9 @@ function horizonWater({ scene, world }) {
     z0 = MAP.z0,
     x1 = x0 + MAP.size,
     z1 = z0 + MAP.size;
-  const far = 1400;
+  // Past the last ridge, leave room for a level fade to the sky even
+  // from the edge of the atlas. Only the deep triangles extend this far.
+  const far = 4400;
   let left = x0,
     right = x1;
   const [[sx, sz], [tx, tz]] = RIVER;

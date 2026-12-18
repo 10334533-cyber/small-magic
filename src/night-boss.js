@@ -796,7 +796,7 @@ export function createNightBoss({ renderer, scene, camera, world, air, fx, walke
   // small picture, and round him one card reads it, climbing down from each point to find him below. Where it finds him
   // the black goes on up, as far as a field of tongues allows there, bending as it climbs; a thin burning line and a
   // glow follow that one clean edge. Nothing is stuck onto him, so nothing sits on him as a separate piece)
-  const flame = { rt: new THREE.WebGLRenderTarget(64, 64, { depthBuffer: true, samples: 4, generateMipmaps: true, minFilter: THREE.LinearMipmapLinear, magFilter: THREE.LinearFilter }), scene: new THREE.Scene(), busy: false, up: V(0, 1, 0), tall: 2, len: 1, hem: 0.4, P: V(), a: V(), b: V(), cam: V(), sz: new THREE.Vector2(), col: new THREE.Color() };
+  const flame = { rt: new THREE.WebGLRenderTarget(64, 64, { depthBuffer: true, samples: 4, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter }), scene: new THREE.Scene(), busy: false, up: V(0, 1, 0), tall: 2, len: 1, hem: 0.4, P: V(), a: V(), b: V(), cam: V(), sz: new THREE.Vector2(), col: new THREE.Color() };
   flame.scene.add(tongues);
   const maskMat = new THREE.MeshBasicMaterial({ color: 0xffffff, side: THREE.DoubleSide, fog: false, toneMapped: false });
   flame.mat = new THREE.ShaderMaterial({ transparent: true, depthWrite: false,
@@ -2250,7 +2250,7 @@ vec3 faces = vec3(0.0); float gather = 0.0, hole = 0.0, less = uAur > 0.002 ? 0.
   }
   // ---- his Cleave: the game's own cut, in the Shrine's black and red, struck from where he hangs ----
   // (a thin red sheet shows where it will fall, turning with you until just before; then the cut is where you were going)
-  const his = air && world ? createCleave({ air, world, ruin, fx, scene, camera, heard }) : null;
+  const his = air && world ? createCleave({ air, world, ruin, fx, scene, camera, heard, budgetGround: true }) : null;
   const FN = 28, ARCS = 3, fanN = FN + 2 + ARCS * (FN + 1) * 2, fanGeo = new THREE.BufferGeometry();
   fanGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(fanN * 3), 3));
   { const uv = new Float32Array(fanN * 2), idx = [];

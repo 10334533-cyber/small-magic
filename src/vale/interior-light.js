@@ -64,6 +64,11 @@ export const ROOM_PAINT = /* glsl */ `
     if (!shuttered) d2=min(d2,side*side*.83+wall.x*wall.x*.207);
     float window=1./(1.+d2*2.31+.7*(height-1.38)*(height-1.38));
     float floorEdge=(1.-smoothstep(.16,.88,depth))*(1.-smoothstep(.06,.73,height));
+    // Both ground-floor doors are open to the yard. Let that light spill
+    // through to the first rows of stone, with no skirting shadow across
+    // an open threshold. Only the ambient term changes after direct light.
+    float doorway=upstairs?0.:(1.-smoothstep(.87,1.64,across))*(1.-smoothstep(.26,2.72,wall.y));
+    floorEdge*=1.-doorway;
     float eave=1.-smoothstep(.03,.81,ceiling-height);
     float corner=(1.-smoothstep(.16,1.04,wall.x))*(1.-smoothstep(.16,1.04,wall.y));
 
@@ -71,6 +76,7 @@ export const ROOM_PAINT = /* glsl */ `
     // skirting. Soft amber reflected off the boards lifts the shadow side.
     float openSky=1.-.39*floorEdge-.16*eave-.28*corner;
     vec3 bounced=vec3(.61,.55,.47)+window*vec3(.92,1.18,1.58);
+    bounced+=doorway*max(hN.y,0.)*vec3(.42,.51,.69);
     vec3 reflected=vec3(.112,.068,.033)*(.72-.52*hN.y);
     vec3 roomLight=(hAmbient*bounced+reflected)*openSky;
     hAmbient=mix(hAmbient,roomLight,inside);

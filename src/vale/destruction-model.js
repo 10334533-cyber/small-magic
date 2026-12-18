@@ -424,6 +424,14 @@ export function createStructureModel({ world } = {}, onAdd = null) {
       }
     return false;
   }
+  // Read-only, for grass under displaced rubble. The visitor only samples
+  // the terrain. It never queries this grid recursively or moves bodies, so
+  // there is no need to collect all the buildings into a scratch array.
+  function visitProxies(x, z, r, visit) {
+    nearby(x, z, r, r, (p) => {
+      if (p.sourcePart && !p.broken && p.solid && abs(p.x - x) <= r + p.px && abs(p.z - z) <= r + p.pz) visit(p);
+    });
+  }
   function forEachNear(x, z, r, visit) {
     // A visitor may itself issue a ray or proximity query. Finish the grid
     // scan first so nested lookups cannot disturb its visitation stamps.
@@ -739,7 +747,7 @@ export function createStructureModel({ world } = {}, onAdd = null) {
   }
   return {
     parts,
-    collisionGrid: { index, place },
+    collisionGrid: { index, place, visitProxies },
     add,
     finalize,
     ray,

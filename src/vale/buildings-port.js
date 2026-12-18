@@ -136,7 +136,7 @@ export function gate(q) {
   );
   add(6.04, 13.574, 2.64, 0.22, 0.333, 0.22, gold, 'metal', 'trim', trim(pole, { geometry: drum }));
   // Two flights around the inner left buttress.
-  add(-5.41, 7.89, 4.86, 2.29, 0.46, 1.52, 0x93704a, 'plank', 'floor');
+  add(-5.41, 7.89, 4.86, 2.29, 0.46, 1.52, 0x93704a, 'plank', 'floor', { visualHeight: 0.48 });
   add(-5.41, 3.92, 12.54, 2.29, 0.3, 2.12, 0x93704a, 'plank', 'floor');
   add(-5.41, 1.92, 12.54, 0.9, 3.92, 0.89, rock, 'stone', 'pillar');
   stairs(q, { x: 2.14, z: 12.54, dx: -1, dz: 0, n: 19, run: 6.46, height: 4.07, base: -0.16, dress: treadEdge(true) });
@@ -413,7 +413,8 @@ export function harbour(ctx, waterline = []) {
     stairs: [],
   };
   cog(kit(ctx, ship), waterline);
-  add(3.73, -0.11, 10, 3, 0.22, 2, wood, 'plank', 'bridge');
+  // The boat's planks sit 1 cm above the pier. Clear both at the joint.
+  add(3.73, -0.11, 10, 3, 0.22, 2, wood, 'plank', 'bridge', { visualHeight: 0.26 });
   door(q, 0, -20, 0, PI);
   door(q, 2.5, 10, 0, PI / 2);
   door(kit(ctx, ship), -2.72, 0, 0, -PI / 2);

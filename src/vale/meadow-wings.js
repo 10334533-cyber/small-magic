@@ -66,10 +66,14 @@ function wings() {
   }
   function lobe(side, kind, cx, cz, outline) {
     const centre = vertex(side * cx, kind, cz, kind, 0.82);
-    for (const [x, z] of outline) {
+    // The fraction encodes alternating edges of a wing cell, so radial
+    // veins follow the same fan as the folding lobes. No extra UVs.
+    for (let i = 0; i < outline.length; i++) {
+      const [x, z] = outline[i];
+      const edge = kind + (i % 2 ? .25 : -.25);
       const band = kind === 1 && z > 35 ? 0.68 : 0.84;
-      vertex(side * (cx + (x - cx) * band), kind, cz + (z - cz) * band, kind, 1.06 - 0.28 * (x / 90));
-      vertex(side * x, kind, z, kind, 0);
+      vertex(side * (cx + (x - cx) * band), kind, cz + (z - cz) * band, edge, 1.06 - 0.28 * (x / 90));
+      vertex(side * x, kind, z, edge, 0);
     }
     for (let i = 0; i < outline.length; i++) {
       const a = centre + 1 + 2 * i,
@@ -135,12 +139,13 @@ function paint(air) {
       varying vec3 vWorld, vWing;
       void main(){
         vec3 p=position;
-        if(aWash.x>0.) {
-          vec2 h=aWash.x==1.?aFold.xy:aFold.zw;
+        float kind=floor(aWash.x+.5);
+        if(kind>0.) {
+          vec2 h=kind==1.?aFold.xy:aFold.zw;
           float x=abs(p.x)-3.;
           p.xy=vec2(sign(p.x)*(3.+x*h.x),p.y+x*h.y);
         }
-        vWing=vec3(abs(position.x),position.z,aWash.y);
+        vWing=vec3(abs(position.x),(aWash.x-kind)*4.,aWash.y);
         vTint=aTint;
         vWorld=(instanceMatrix*vec4(p*.001,1.)).xyz;
         gl_Position=projectionMatrix*viewMatrix*vec4(vWorld,1.);
@@ -152,15 +157,16 @@ function paint(air) {
       varying vec3 vWorld, vWing;
       void main(){
         vec3 ink=vec3(.047,.023,.039);
-        vec2 p=vWing.xy;
-        // A russet edge, small paired ivory brushmarks and radiating veins.
-        float tip=min(length(p-vec2(78.,52.)),length(p-vec2(84.,37.))+1.);
-        float width=clamp(length(fwidth(p))*.44,.6,8.);
-        float vein=min(abs(p.y-.54*p.x+2.),abs(p.y+.45*p.x-3.));
-        float detail=1.-smoothstep(3.,18.,width);
-        vec3 dye=vTint.rgb*(1.12-.34*exp(-vein*.33)*detail);
-        ink=mix(ink,dye,smoothstep(.23,.8,vWing.z));
-        ink=mix(ink,vec3(1.,.882,.66),detail*(1.-smoothstep(6.-width,6.+width,tip)));
+        // A high rim of ink between the coloured cells, each with its
+        // own cream scale on the dark fringe. Fade at subpixel sizes.
+        vec2 p=vWing.yz;
+        float width=clamp(length(fwidth(p)),.025,.95);
+        float detail=1.-smoothstep(.24,.9,width);
+        float vein=smoothstep(.38,.98,abs(p.x))*detail;
+        float tip=length(vec2(p.x,(p.y-.275)*3.1));
+        vec3 dye=vTint.rgb*(.61+.006*vWing.x+.29*p.y-.65*vein);
+        ink=mix(ink,dye,smoothstep(.33,.82,p.y));
+        ink=mix(ink,vec3(1.,.92,.72),detail*(1.-smoothstep(.24-width,.38+width,tip)));
         vec3 n=normalize(cross(dFdx(vWorld),dFdy(vWorld)));
         vec3 col=lit(ink,.48+.52*abs(dot(n,uSun)),.86+.14*n.y);
         gl_FragColor=vec4(air(col,vWorld),vTint.a);

@@ -58,7 +58,7 @@ const WIDE = 14, PUNCH = 15;
 
 const V = () => new THREE.Vector3();
 
-export function createCleave({ air, world, ruin, fx, scene, camera, heard }) {
+export function createCleave({ air, world, ruin, fx, scene, camera, heard, budgetGround = false }) {
   const U = air.uniforms;
   U.uCut.value.set(0, 1, 0, -1e4); U.uCutGlow.value.set(0, SEAM_W, 0, 0);
 
@@ -323,12 +323,12 @@ export function createCleave({ air, world, ruin, fx, scene, camera, heard }) {
     }
     // (and the ground itself is cut: a furrow along that line, and its turf thrown up out of it in sods)
     // (a rise or the top of a hill that stood above the sheet is taken off whole, and slides: then there is no furrow, the cut is the whole face)
-    const capped = world.digs && lands ? world.cap?.({ eye, n: sheetN, e1, e2, theta, reach, slide: sheetWay }) : false;
+    const capped = world.digs && lands ? world.cap?.({ eye, n: sheetN, e1, e2, theta, reach, slide: sheetWay, budgetGround }) : false;
     if (capped) stats.cap = capped;
     // (anywhere on the meadow: a small ravine along the line, not a piece of the land taken off; that is the hill's alone, world.onHill)
     const furrow = world.digs && lands && !capped ? line : [];
     if (furrow.length > 1) {
-      world.gash(furrow, 1.2, 1.5);
+      world.gash(furrow, 1.2, 1.5, { budgetGround });
       if (ruin?.heave) for (let i = 2; i < furrow.length; i += 4) ruin.heave(furrow[i][0], furrow[i][1], 1.1, { sods: 1, clods: 2, power: 0.5 });
     }
     landed = { what: 'hit', welds: r.welds, pieces: r.pieces, trees: r.trees, ground: marked, p: along(0.5, V()).multiplyScalar(30).add(eye) };
@@ -421,7 +421,17 @@ export function createCleave({ air, world, ruin, fx, scene, camera, heard }) {
       lastDown = down;
     },
     /** Nothing of it is left: the point put away, the seam on what was cut gone out, its rings gone. */
-    clear() { if (phase === 'held') { phase = 'idle'; stroke.visible = false; } layFrom = null; api.cancel(); unlay(); seam = 0; ringAge = -1; haze = 0; wind.on = false; wind.P = 0; wind.bent.length = 0; quake = 0; gasp = 0; kicks.length = 0; U.uCutGlow.value.x = 0; },
+    clear() {
+      // A released stroke (including Shrine's) can still be waiting for
+      // its damage frame. A world reset must stop it and its later rings.
+      api.cancel();
+      phase = 'idle'; layFrom = landed = null; lastDown = fast = chained = false;
+      stroke.visible = dot.visible = false; path.length = 0; unlay();
+      since = ringAge = -1; seam = haze = 0; U.uCutGlow.value.x = 0;
+      wind.on = false; wind.P = 0; wind.bent.length = wind.trees.length = 0;
+      quake = gasp = focusK = punch = 0; kicks.length = 0; jolt.set(0, 0, 0);
+      post.mode = post.k = post.circle = post.written = post.focus = post.age = post.haze = post.fringe = 0;
+    },
     /** Something else is taken in hand while it is being drawn: nothing comes of it. */
     cancel() { if (phase === 'draw' || phase === 'aim') { phase = 'idle'; stroke.visible = false; lastDown = true; unlay(); heard?.('cleave', { what: 'cancel' }); } },
     update(dt) {

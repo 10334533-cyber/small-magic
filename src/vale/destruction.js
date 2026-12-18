@@ -101,9 +101,14 @@ export function createDestruction(ctx) {
     // Little flames share one tapered, wind-blown mesh. Keep lamp
     // ownership and the physical description independent of its skin.
     const candle = !p && desc.mat === 'glow' && desc.h < .28 && desc.h > 1.34*desc.w && desc.d <= .105;
-    pending.push(candle
+    const skin = candle
       ? { ...desc, id, priority, owner: null, slot: null, visualGeometry: orb, visualMat: 'wick' }
-      : { ...desc, id, priority, owner: null, slot: null });
+      : { ...desc, id, priority, owner: null, slot: null };
+    // Overlapping landings and masonry need a shallow reveal on the
+    // rendered box only. Leave the underlying supports and floors intact.
+    if (desc.visualHeight !== undefined) skin.h = desc.visualHeight;
+    if (desc.visualDepth !== undefined) skin.d = desc.visualDepth;
+    pending.push(skin);
     return id;
   }
   function resolve(id, desc) {
@@ -148,6 +153,8 @@ export function createDestruction(ctx) {
       const mats = new InstancedBufferAttribute(new Float32Array(n), 1);
       geometry.setAttribute('aScale', scales);
       geometry.setAttribute('aMat', mats);
+      const pivots = ctx.air.rift ? new InstancedBufferAttribute(new Float32Array(3 * n), 3) : null;
+      if (pivots) geometry.setAttribute('aFoldOwner', pivots);
       const mesh = new InstancedMesh(geometry, material, n);
       mesh.name = trim ? 'Bellwater — trim' : 'Bellwater — structures';
       mesh.receiveShadow = true;
@@ -165,6 +172,12 @@ export function createDestruction(ctx) {
         mesh.setColorAt(i, ink.set(desc.color ?? 0xc0aa92));
         scales.setXYZW(i, w, h, d, source === box ? edgeSize(desc) : 0);
         mats.setX(i, materialID(desc.visualMat ?? desc.mat));
+        // After copying the pose, invert it to store the owner's centre
+        // in attachment-local space. The live matrix follows cuts and replay.
+        if (pivots && id !== p.id) {
+          position.set(p.x - x, p.y - y, p.z - z).applyQuaternion(rot.conjugate()).divide(scale);
+          pivots.setXYZ(i, position.x, position.y, position.z);
+        }
         desc.slot = slot;
         if (!trim && source === box && id === p.id) walls?.add(home(p), mesh, i);
       }
@@ -229,7 +242,10 @@ export function createDestruction(ctx) {
     // district. Use the distance gate now and the camera's full pass next.
     for (const batch of moved) if (batch.trim) cullTrim(batch, tier, ctx.camera?.position);
   }
+  let pressure;
   function bindNative(binding) {
+    pressure?.reset();
+    pressure = binding ? ctx.world.rubbleGrass?.() : null;
     if (binding) {
       finalize();
       debris.reset();
@@ -241,6 +257,7 @@ export function createDestruction(ctx) {
   function syncNative(binding) {
     collision.syncNative(binding);
     skin.syncNative(binding);
+    pressure?.pose(binding);
   }
   function onChange(ids, origin) {
     for (const id of ids) {
@@ -270,13 +287,14 @@ export function createDestruction(ctx) {
     blastMs = now() - start;
     return n;
   }
-  function update(dt, camera = ctx.camera) {
+  function update(dt, camera = ctx.camera, frameDt = dt) {
     const start = now();
     if (!done) finalize();
     syncQuality();
     if (camera?.position) cullDetails(camera);
     contacts?.update(camera);
     trimShadows?.update(camera);
+    pressure?.update(frameDt, camera?.position, model, collision.moving);
     if (!skin.bound) {
       if (dt > 0) debris.update(Math.min(dt, 0.1));
       rubble.update(dt, camera);
@@ -284,6 +302,7 @@ export function createDestruction(ctx) {
     ms = now() - start;
   }
   function reset() {
+    pressure?.reset();
     collision.reset();
     skin.reset();
     model.reset();
