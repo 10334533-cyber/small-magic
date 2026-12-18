@@ -138,7 +138,7 @@ export function createDuel({ world, air, fx, fire = null, scene, camera, walker,
   // nothing is said of it twice however the round's state comes and goes. A new match is begun with `fresh`)
   let called = '';
   const spoken = new Set(), fresh = () => spoken.clear();
-  const newMatch = () => { tally = { me: side0(), took: side0() }; matchN++; game.rated = null; game.ranked = null; };
+  const newMatch = () => { tally = { me: side0(), took: side0() }; matchN++; game.rated = null; game.ranked = null; game.forfeit = null; };
   /** How the match stands, said to the room as a round ends: both pages say it, and what they agree on is kept. */
   const report = () => net?.report?.({ k: 'R', mode: CLASSIC ? 'classic' : 'arena', id: matchN, n: game.round, done: Math.max(game.won.you, game.won.foe) >= Rl.rounds ? 1 : 0, set: game.set, won: [game.won.you, game.won.foe], alone: foe.dc ? 1 : 0,
     me: tally.me.n.map(Math.round), took: tally.took.n.map(Math.round), rf: [tally.me.reflects, tally.took.reflects] });
@@ -973,6 +973,15 @@ export function createDuel({ world, air, fx, fire = null, scene, camera, walker,
     },
     sets: SETS, use,
     get set() { return game.set; },
+    /** The rival left the match before it was decided: it ends here, as this side's victory (`why`: 'left', on purpose,
+     *  or 'lost', their connection), said under it; the room keeps it so, and its rating comes in after (game.rated). */
+    forfeited(why = 'left') {
+      if (!net || game.phase === 'done') return;
+      game.paused = ''; resumeAt = 0; foe.dc = false; game.say = undefined;
+      game.forfeit = why === 'lost' ? 'lost' : 'left'; game.phase = 'done'; game.t = 0;
+    },
+    /** The room kept it otherwise (the rival had won it already, against this side while it was away): who won is put right. */
+    unforfeit(mine, theirs) { if (!game.forfeit) return; game.forfeit = null; game.won.you = mine; game.won.foe = theirs; },
     /** The other player has gone: the other wizard is his own again. */
     offline() {
       if (!net) return;

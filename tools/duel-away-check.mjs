@@ -50,8 +50,10 @@ try {
   check('Leave asks first', await until(A, () => /Leave the match\?/.test(document.getElementById('lobby').textContent) && !document.getElementById('lobby').hidden, 5000));
   await shot(A, '1-leave-ask');
   await A.p.click('#lobby button[data-do="leave"]');
-  check('the one who stayed wins, and is shown it', await until(B, () => /Your rival left\. You win/.test(document.getElementById('lobby').textContent) && /Rating [\d,]+ \(\+\d+\)/.test(document.getElementById('lobby').textContent), 30000), await lobby(B));
-  await shot(B, '2-rival-left-you-win');
+  check('the one who stayed wins, and is shown it', await until(B, (() => { const t = (q) => document.querySelector(q)?.textContent ?? ''; return /Victory/.test(t('#duel .said')) && document.querySelector('#duel .gave')?.classList.contains('on') && /Your rival surrendered/.test(t('#duel .gave')) && document.querySelector('#duel .rated.on') && /^\+\d+$/.test(t('#duel .rated em')); }), 30000), await lobby(B));
+  await B.p.screenshot({ path: `${out}/2-rival-left-you-win.png` });
+  check('then its end offers Play again', await until(B, () => /Play again/.test(document.getElementById('lobby').innerText) && !document.getElementById('lobby').hidden, 10000));
+  await shot(B, '2b-rival-left-ended');
   check('the one who left sees what it cost: You left, the rating counting down', await until(A, () => /You left/.test(document.getElementById('leftcost')?.textContent ?? '') && document.querySelector('#leftcost .rated.on') && /^\u2212\d+$/.test(document.querySelector('#leftcost em')?.textContent ?? ''), 15000), await A.p.evaluate(() => document.getElementById('leftcost')?.textContent ?? 'none'));
   await sleep(1300); await A.p.screenshot({ path: `${out}/3a-you-left-cost.png` });
   check('then the title says only how long Quick match is locked, and the lock shows by your picture', await until(A, () => !document.getElementById('leftcost') && /Quick match locked/.test(document.getElementById('lobby').textContent) && /Open again in 1:\d\d/.test(document.getElementById('lobby').textContent) && !/Rating/.test(document.getElementById('lobby').textContent) && document.getElementById('melock')?.classList.contains('on') && /1:\d\d/.test(document.getElementById('melock').textContent), 15000), await lobby(A));
@@ -106,7 +108,7 @@ try {
   check('they can kill them while gone: the round is theirs', await D.p.evaluate(() => window.lab.duel.game.won.you >= 1), await D.p.evaluate(() => JSON.stringify(window.lab.duel.game.won)));
   await shot(D, '6b-killed-while-gone');
   console.log('  (the winner heard:', await D.p.evaluate(() => JSON.stringify(window.lab.kept)), ')');
-  check('a connection not got back: the other wins', await until(D, () => /Your rival lost their connection\. You win/.test(document.getElementById('lobby').textContent), 60000), await lobby(D));
+  check('a connection not got back: the other wins', await until(D, (() => { const t = (q) => document.querySelector(q)?.textContent ?? ''; return /Victory/.test(t('#duel .said')) && document.querySelector('#duel .gave')?.classList.contains('on') && /Your rival lost their connection/.test(t('#duel .gave')); }), 60000), await lobby(D));
   await shot(D, '7-rival-lost-connection-you-win');
   await E.ctx.setOffline(false);
   check('the one who lost it is told the match counts as lost', await until(E, () => /The match counts as a loss/.test(document.getElementById('lobby').textContent), 60000), await lobby(E));

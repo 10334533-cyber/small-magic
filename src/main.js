@@ -1783,16 +1783,17 @@ if (!capture) {
       const s = (net ?? versusNet)?.state ?? {};
       // (a guest keeps no rating: in a quick match the other player's still moves, Patch counting the guest as 1000)
       // (Play again puts this player back in the quick match queue, whoever the match was against)
-      const left = s.gone ? '<p><b>Your rival left</b></p>' : '';
+      // (a rival who left before it was decided is said on the victory itself, duel-hud.js)
+      const left = s.gone && !duel?.game.forfeit ? '<p><b>Your rival left</b></p>' : '';
       // (Classic isn't ranked: nothing to sign in for there)
       if (signedIn !== false || !guest.asks || CLASSIC) {
         // (a guest in the control way is shown the line, as ever: said too, so every guest's way is known from what it was shown)
-        if (signedIn === false && !CLASSIC) { const won = Boolean(duel && duel.game.won.you > duel.game.won.foe); guest.shown(won ? 'after_win' : 'after_match', { won }); }
+        if (signedIn === false && !CLASSIC) { const won = Boolean(duel && (duel.game.forfeit || duel.game.won.you > duel.game.won.foe)); guest.shown(won ? 'after_win' : 'after_match', { won }); }
         const say = left + (signedIn === false ? '<p class="small">Sign in to play ranked</p>' : '');
         return { title: '', text: say, esc: 'leave', lines: [{ do: 'playagain', text: 'Play again' }, { do: 'leave', text: 'Leave' }] };
       }
       // (a guest asked first: after a win, that it can start their rank; past their third match in the gate, that another needs it)
-      const won = Boolean(duel && duel.game.won.you > duel.game.won.foe), where = guest.gated ? 'ranked_gate' : won ? 'after_win' : 'after_match';
+      const won = Boolean(duel && (duel.game.forfeit || duel.game.won.you > duel.game.won.foe)), where = guest.gated ? 'ranked_gate' : won ? 'after_win' : 'after_match';
       guest.shown(where, { won });
       const say = left + (guest.gated ? '<p><b>Sign in to keep playing</b></p>' : won ? '<p><b>Sign in to start your rank</b></p>' : '<p><b>Sign in to play ranked</b></p>');
       return { title: '', text: say, esc: 'leave', lines: [{ do: 'signin', text: 'Sign in', where }, ...(guest.gated ? [] : [{ do: 'playagain', text: 'Play as guest', where }]), { do: 'leave', text: 'Leave' }] };

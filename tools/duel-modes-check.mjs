@@ -90,7 +90,7 @@ try {
   check('the Classic friend match begins', await until(B, () => window.lab.duel.game.phase === 'fight', 40000) && await until(B2, () => window.lab.duel.game.phase === 'fight', 40000));
   await B2.p.screenshot({ path: resolve(out, 'classic-match.png') });
   await sleep(1500); await B.ctx.close();
-  check('its rival leaving is said', await until(B2, () => /Your rival left/.test(document.getElementById('lobby').textContent), 30000));
+  check('its rival leaving is said, on a victory', await until(B2, (() => { const t = (q) => document.querySelector(q)?.textContent ?? ''; return /Victory/.test(t('#duel .said')) && document.querySelector('#duel .gave')?.classList.contains('on') && /Your rival (surrendered|lost their connection)/.test(t('#duel .gave')); }), 30000));
   await sleep(2000);
   const after = await B2.p.evaluate(async () => ({ text: document.getElementById('lobby').textContent, rating: (await window.patch.stats())?.rating ?? null }));
   check('Classic moves no rating, and says no win of points', after.rating === r2 && !/Rating [\d,]+ \(/.test(after.text), `${r2} -> ${after.rating}; host was ${r3}`);
@@ -114,7 +114,9 @@ try {
   await G.p.evaluate(() => window.lab.menu.run({ do: 'leave' }));
   check('leaving a friend match asks, and says no loss or lock', await until(G, () => /Leave the match\?/.test(document.getElementById('lobby').textContent) && !/loss|locked/.test(document.getElementById('lobby').innerText), 5000), await G.p.evaluate(() => document.getElementById('lobby').textContent.slice(0, 200)));
   await G.p.click('#lobby button[data-do="leave"]');
-  check('the friend who stayed is told, with no points', await until(F, () => /Your rival left/.test(document.getElementById('lobby').textContent) && !/Rating/.test(document.getElementById('lobby').textContent), 20000), await F.p.evaluate(() => document.getElementById('lobby').textContent.slice(0, 200)));
+  check('the friend who stayed wins, is told, with no points', await until(F, (() => { const t = (q) => document.querySelector(q)?.textContent ?? ''; return /Victory/.test(t('#duel .said')) && document.querySelector('#duel .gave')?.classList.contains('on') && /Your rival surrendered/.test(t('#duel .gave')) && !document.querySelector('#duel .rated.on'); }), 20000), await F.p.evaluate(() => document.querySelector('#duel')?.innerText.slice(0, 200)));
+  await sleep(2500);
+  check('and no rating shows', await F.p.evaluate(() => !document.querySelector('#duel .rated.on')));
   await sleep(3000);
   check('nobody\'s rating moved', (await ratingF(F)) === rf0 && (await ratingF(G)) === rg0, `${rf0} -> ${await ratingF(F)}, ${rg0} -> ${await ratingF(G)}`);
   check('the friend who left has no Quick match lock', await G.p.evaluate(async () => { await window.lab.net.readAway(); return !window.lab.net.away && !document.getElementById('melock')?.classList.contains('on') && !document.getElementById('leftcost'); }));
