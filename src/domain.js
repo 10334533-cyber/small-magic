@@ -9,6 +9,7 @@
 //   the second (1)  great Cleaves three to the second, aimed at what stands in the dome, quick, the world going on;
 //                   and cuts beyond number all through it, thin lines of red, white and black, a few of which cut
 //                   what they cross and score the ground.
+import { surfaceAt, waterLevel } from './spell-world.js';
 import * as THREE from 'three';
 import { AIR, GROUND } from './air.js';
 import { SIGIL } from './sigil.js';
@@ -128,18 +129,39 @@ export function createDomain({ air, world, fx, ruin, scene, camera, cleave, hear
   // --- its floor: black water, a hand deep over the land in it, and a mirror. It is laid on the land as the land
   // lies (smoothed: what stands a little proud of it is an island, what is a little hollow a pool), and what is seen
   // in it is the sky of the place, found where a look thrown back off the water meets the ball of the dome. ---
+  // The flood and its reflected cuts need the same local waterline. Sample
+  // the active circle once when cast, without another world-sized texture.
+  const samples = 81;
+  const pond = world.waterAt
+    ? new THREE.DataTexture(new Float32Array(samples * samples), samples, samples, THREE.RedFormat, THREE.FloatType)
+    : null;
+  const pondUniforms = pond
+    ? { tPond: { value: pond }, uPondBox: { value: new THREE.Vector3() } }
+    : { uPond: { value: world.water ?? -99 } };
+  const pondShader = pond
+    ? 'uniform sampler2D tPond; uniform vec3 uPondBox; float pondAt(vec2 xz) { return texture2D(tPond, (xz - uPondBox.xy) * uPondBox.z + 0.5).r; }'
+    : 'uniform float uPond; float pondAt(vec2 xz) { return uPond; }';
+  function samplePond() {
+    if (!pond) return;
+    const step = (2 * R) / (samples - 1);
+    pondUniforms.uPondBox.value.set(C.x, C.z, 1 / (step * samples));
+    for (let j = 0; j < samples; j++) for (let i = 0; i < samples; i++) {
+      pond.image.data[j * samples + i] = world.waterAt(C.x - R + i * step, C.z - R + j * step);
+    }
+    pond.needsUpdate = true;
+  }
   const water = new THREE.Mesh(new THREE.PlaneGeometry(2, 2, 160, 160).rotateX(-Math.PI / 2), new THREE.ShaderMaterial({
-    uniforms: { ...shared(), uW: { value: new THREE.Vector4() }, uWB: { value: new THREE.Vector4() }, uWC: { value: new THREE.Vector4() }, uWNow: { value: 0 }, uPond: { value: world.water ?? -99 }, uFeet: { value: new THREE.Vector4() },
+    uniforms: { ...shared(), uW: { value: new THREE.Vector4() }, uWB: { value: new THREE.Vector4() }, uWC: { value: new THREE.Vector4() }, uWNow: { value: 0 }, ...pondUniforms, uFeet: { value: new THREE.Vector4() },
       uSeg: { value: Array.from({ length: DROPS }, () => new THREE.Vector4()) }, uSegT: { value: Array.from({ length: DROPS }, () => new THREE.Vector2(-99, 0)) } },
     vertexShader: AIR + /* glsl */ `
-      uniform vec4 uW; uniform vec4 uWB; uniform float uPond; varying vec3 vW;
+      uniform vec4 uW; uniform vec4 uWB; ${pondShader} varying vec3 vW;
       float landAt(vec2 xz) { return texture2D(tHeight, (xz - uMap.xy) * uMap.z).r; }
       void main() {
         vec2 xz = uW.xy + position.xz * uW.z; const float e = 1.3;
         float here = landAt(xz), y = (here * 2.0 + landAt(xz + vec2(e, 0.0)) + landAt(xz - vec2(e, 0.0)) + landAt(xz + vec2(0.0, e)) + landAt(xz - vec2(0.0, e))) / 6.0;
         // (uW.w: how far it has sunk, 0 to 1: as it goes it lies as the land does, hollows and all)
         y = mix(y, here, uW.w);
-        vW = vec3(xz.x, max(y, uPond) + uWB.y, xz.y);
+        vW = vec3(xz.x, max(y, pondAt(xz)) + uWB.y, xz.y);
         gl_Position = projectionMatrix * viewMatrix * vec4(vW, 1.0);
       }`,
     fragmentShader: AIR + GROUND + SKYFN + /* glsl */ `
@@ -245,10 +267,10 @@ export function createDomain({ air, world, fx, ruin, scene, camera, cleave, hear
   const mirror = new THREE.Mesh(cg, new THREE.ShaderMaterial({
     transparent: true, depthWrite: false, depthTest: false, side: THREE.DoubleSide,
     blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.OneMinusDstAlphaFactor, blendDst: THREE.OneFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor,
-    uniforms: { ...shared(), uNowCut: cuts.material.uniforms.uNowCut, uWB: water.material.uniforms.uWB, uPond: water.material.uniforms.uPond },
+    uniforms: { ...shared(), uNowCut: cuts.material.uniforms.uNowCut, uWB: water.material.uniforms.uWB, ...pondUniforms },
     vertexShader: AIR + /* glsl */ `
-      attribute vec3 aA; attribute vec3 aB; attribute vec2 aT; attribute float aW; attribute float aK; uniform float uNowCut; uniform vec4 uWB; uniform float uPond; varying float vY; varying float vOn; varying float vK; varying float vF;
-      float levelAt(vec2 xz) { return max(texture2D(tHeight, (xz - uMap.xy) * uMap.z).r, uPond) + uWB.y; }
+      attribute vec3 aA; attribute vec3 aB; attribute vec2 aT; attribute float aW; attribute float aK; uniform float uNowCut; uniform vec4 uWB; ${pondShader} varying float vY; varying float vOn; varying float vK; varying float vF;
+      float levelAt(vec2 xz) { return max(texture2D(tHeight, (xz - uMap.xy) * uMap.z).r, pondAt(xz)) + uWB.y; }
       void main() {
         float age = uNowCut - aT.x, u = age / aT.y;
         float head = clamp(age / 0.035, 0.0, 1.0), on = step(0.0, age) * (1.0 - smoothstep(0.35, 1.0, u)) * step(u, 1.0);
@@ -296,7 +318,7 @@ export function createDomain({ air, world, fx, ruin, scene, camera, cleave, hear
   const wu = water.material.uniforms, sv = V(), feetWas = V();
   const sstep = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
   /** How high the water lies at a place. */
-  const level = (x, z) => Math.max(world.ground(x, z), world.water ?? -99) + LIFT;
+  const level = (x, z) => surfaceAt(world, x, z) + LIFT;
   /** Rings go out over the water from a line on it (or a point: both ends the same), so strong. */
   const ripple = (ax, az, bx, bz, strength) => { const i = segN++ % DROPS; wu.uSeg.value[i].set(ax, az, bx, bz); wu.uSegT.value[i].set(clock, strength); };
   /** Drops thrown up from a place on it. */
@@ -397,7 +419,7 @@ export function createDomain({ air, world, fx, ruin, scene, camera, cleave, hear
     if (hit && Math.random() < 0.3) for (let q = 0; q < 1; q++) fx.spawn({ kind: 2, x: tmp.x + rnd(0.6), y: tmp.y, z: tmp.z + rnd(0.6), vx: rnd(1), vy: 0.6 + Math.random(), vz: rnd(1), life: 1 + Math.random(), size: [0.4, 1.6], colour: [0.75, 0.68, 0.62], alpha: 0.3, drag: 1 });
     // where it runs into the ground, the turf is scored (a few times a second, no more: each is the ground laid again)
     const ga = world.ground(a.x, a.z), gb = world.ground(b.x, b.z);
-    if (world.digs && (a.y < ga + 0.15 || b.y < gb + 0.15) && gashes > 0 && Math.max(ga, gb) > world.water) {
+    if (world.digs && (a.y < ga + 0.15 || b.y < gb + 0.15) && gashes > 0 && (ga > waterLevel(world, a.x, a.z) || gb > waterLevel(world, b.x, b.z))) {
       gashes--;
       world.gash([[a.x, a.z], [b.x, b.z]], 0.3, 0.75, { lip: 0.08, small: 2, later: true, relay: false });
       if (!wet) for (let q = 0; q < 10; q++) { const t = Math.random(), x = a.x + (b.x - a.x) * t, z = a.z + (b.z - a.z) * t; fx.spawn({ kind: 4, x, y: world.ground(x, z) + 0.2, z, vx: rnd(2), vy: 1.5 + 2 * Math.random(), vz: rnd(2), life: 1 + Math.random(), size: [0.07, 0.07], colour: [0.3, 0.62, 0.12], grav: -5, drag: 0.8, rot: Math.random() * 6.283, spin: rnd(9) }); }
@@ -421,7 +443,7 @@ export function createDomain({ air, world, fx, ruin, scene, camera, cleave, hear
     if (r < 0.65) { const ts = domeTrees.length || clock - treesAt < 1 ? domeTrees : world.trees.filter((t, k) => k && !t.gone && Math.hypot(t.x - C.x, t.z - C.z) < R * 0.9); if (ts.length) { const t = ts[Math.floor(Math.random() * ts.length)]; return out.set(t.x + rnd(0.5), t.y + 0.5 + Math.random() * Math.min(6, t.h ?? 6), t.z + rnd(0.5)); } }
     for (let n = 0; n < 8; n++) {
       const a = Math.random() * 6.283, d = 3 + (R * 0.9 - 3) * Math.sqrt(Math.random()), x = C.x + Math.cos(a) * d, z = C.z + Math.sin(a) * d;
-      out.set(x, Math.max(world.ground(x, z), world.water) + 0.1 + Math.random() * Math.random() * 7, z);
+      out.set(x, surfaceAt(world, x, z) + 0.1 + Math.random() * Math.random() * 7, z);
       if (Math.hypot(x - C.x, z - C.z) > 3) return out;
     }
     return out;
@@ -429,7 +451,7 @@ export function createDomain({ air, world, fx, ruin, scene, camera, cleave, hear
 
   function start(k, feet) {
     kind = k; phase = 'hush'; since = 0; real = 0; next = 0; gashes = 0; nextStrike = 0; struckN = 0; black = 0; inks.length = 0;
-    C.copy(feet); C.y = Math.max(world.ground(C.x, C.z), world.water);
+    C.copy(feet); C.y = surfaceAt(world, C.x, C.z); samplePond();
     heard?.('domain', { what: 'hush', kind });
   }
   /** The hush is over: it is called. */
@@ -448,7 +470,7 @@ export function createDomain({ air, world, fx, ruin, scene, camera, cleave, hear
     get charge() { return phase === 'choose' ? 0.5 + 0.5 * Math.sin(choosing * 6) ** 2 : phase === 'hush' || phase === 'rise' || phase === 'live' || phase === 'finale' ? 1 : 0; },
     get centre() { return C; }, get radius() { return R; },
     /** Its size, from the next (or this one, as it stands): between 10 and 60 m. */
-    get size() { return R; }, set size(v) { R = Math.max(R_MIN, Math.min(R_MAX, v)); },
+    get size() { return R; }, set size(v) { const next = Math.max(R_MIN, Math.min(R_MAX, v)); if (R !== next) { R = next; if (kind) samplePond(); } },
     /** Who its cuts hurt: fn() gives [{ p (their middle), hurt(n) }]. */
     set victims(fn) { hooks.victims = fn; }, get kind() { return kind; },
     /** A cut only seen, from a to b, as the domain's are drawn (no harm, nothing cut): so thick, so long lived. */

@@ -1,3 +1,4 @@
+import { mapDistance, walkFloor, cameraFloor } from './spell-world.js';
 import {createPlanner} from './rift-planner.js';
 import { slides } from './rift-light.js';
 import { fracture } from './rift-fracture.js';
@@ -80,7 +81,7 @@ export function createRift({ world, scene, air, camera, me, walker, ruin, fx, dr
     right.set(-front.z, 0, front.x);
     U.uAxis.value.set(pos.x, pos.z, front.x, front.z);
     plant.copy(at(0.735, 0, 0.24));
-    plant.y = world.ground(plant.x, plant.z) + 1.22;
+    plant.y = walkFloor(world, plant.x, plant.z, pos.y) + 1.22;
     slide = 0;
     fronts = prepared = strips = 0;
     marked = false;
@@ -193,7 +194,7 @@ export function createRift({ world, scene, air, camera, me, walker, ruin, fx, dr
 
       for (const s of [-1, 1]) {
         const p = at(s * Math.min(z * 0.94, 32), 0, z);
-        if (Math.hypot(p.x, p.z) > 124) continue;
+        if (world.bounds ? mapDistance(world, p.x, p.z) < 4 : Math.hypot(p.x, p.z) > 124) continue;
 
         ruin?.heave(p.x, p.z, 10, { sods: 9, clods: 18, power: 2.2, up: 1.84 });
       }
@@ -229,7 +230,7 @@ export function createRift({ world, scene, air, camera, me, walker, ruin, fx, dr
     const wide = S(1.85, 4.6, t),
       back = 3.12 + 2.7 * wide;
     dest.copy(at(0, 1.6 + wide * 0.8, -back));
-    dest.y = Math.max(dest.y, world.ground(dest.x, dest.z) + 0.35);
+    dest.y = Math.max(dest.y, cameraFloor(world, dest.x, dest.z) + 0.35);
     look.copy(at(0, 1.95 + wide * 1.79, 2));
     const breath = effort();
     dest.addScaledVector(front, 0.68 * breath);

@@ -10,6 +10,18 @@
 //   mode_chosen      { mode }                          a way in is taken: on the title (sandbox, boss, hands) or the Duels page
 //                                                      (practise, friend, quick), once the page is in the duel chosen
 //   first_play       { seconds, mode }                 the tab's first way in chosen, so many seconds after its page began
+//   game_ready, mode_chosen, first_play and quality_picked also say sandbox_map (bellwater or meadow) in Sandbox.
+//   Each sandbox_* event below has sandbox_map, quality_level and seconds of visible, unpaused play on this map.
+//   sandbox_started    { controls, auto }              once on beginning play, after game_ready
+//   sandbox_first_cast { spell }                       first cast counted by spells_used
+//   sandbox_map_opened { via }                         first map or Meadow return prompt, shortcut or pause
+//   sandbox_travel     { destination }                 first successful fast travel, not the entry spawn
+//   sandbox_milestone  { milestone, auto, ...totals }  at 10, 30, 120, 300 and 600 active seconds
+//   sandbox_ended      { why, to_map, ...totals }      title, switch (to_map) or pagehide. Closing a tab can lose
+//                                                       this event. Use milestone reach from starts for engagement.
+//   Totals are cumulative casts, distinct_spells, map_opens, travels and destinations (unique fast travel targets).
+//   fps and slow_frame_pct (>33.5 ms) cover frames since the last report or quality change, minimum one second.
+//   spells_used already fills Patch's 12 properties, so it keeps its live format.
 //   quick_match      { result, seconds }               a quick match's looking ends: found, or gave_up
 //   duel_ended       { result, seconds, top_spells, match, duel_mode }
 //                                                      a duel with another player ends, as this side saw it: won, lost or

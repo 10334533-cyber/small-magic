@@ -13,6 +13,7 @@
 // sky and turns backward as time does, and motes hang in the stopped air.
 import * as THREE from 'three';
 import { SIGIL } from './sigil.js';
+import { surfaceHistory } from './vale/surface-history.js';
 
 const RATE = 30;            // entries a second while things are happening
 const MOST = 140e6;         // bytes of it kept; the oldest goes first
@@ -26,8 +27,20 @@ export function createTime({ air, world, fx, fire, ruin, blast, hole, twister, s
   // (`wt` is the world's own time, in seconds: each entry is stamped with it, and winding back runs it down)
   let log = [], bytes = 0, acc = 0, since = 0, wt = 0, forgetting = 0;
   const lastPos = M ? M.pos.slice() : null, lastRot = M ? M.rot.slice() : null;
-  const sig = (o) => `${o.state}|${o.O.map((v) => v.toFixed(3))}|${o.Q.map((v) => v.toFixed(4))}|${o.strip.toFixed(3)}|${o.burnt.toFixed(2)}|${o.frost.toFixed(2)}|${o.burning.toFixed(2)}`;
-  let lastTrees = M ? M.trees() : [], lastSigs = lastTrees.map(sig);
+  // Compare the live groves in place. Snapshot only changed trees, otherwise
+  // a large forest would allocate a new pose and movement record 30 times/s.
+  const groves = M?.treeAt ? M.groves : null;
+  let lastTrees = M ? M.trees() : [];
+  const sameTree = (a, b) => {
+    const tree = b.tree ?? b;
+    if (a.state !== b.state || a.flag !== b.flag || a.stripTo !== b.stripTo ||
+        Math.abs(a.strip - b.strip) >= .0005 || Math.abs(a.burnt - tree.burnt) >= .005 ||
+        Math.abs(a.frost - tree.frost) >= .005 || Math.abs(a.burning - tree.burning) >= .005) return false;
+    for (let i = 0; i < 3; i++) if (Math.abs(a.O[i] - b.O[i]) >= .0005) return false;
+    for (let i = 0; i < 4; i++) if (Math.abs(a.Q[i] - b.Q[i]) >= .00005) return false;
+    return true;
+  };
+  let cutsNow = M?.cuts?.() ?? null, banksNow = M?.banks?.snapshot() ?? 0;
   const lastData = data.slice(), lastHeat = F.heat.slice(), lastFuel = F.fuel.slice(), lastReach = F.reach.slice();
   let keptNow = M ? M.breaks.length : 0;
   // (the great spells as they are, each as one line of text: written down when it changes, and put back; and how
@@ -35,13 +48,28 @@ export function createTime({ air, world, fx, fire, ruin, blast, hole, twister, s
   const big = { b: blast, h: hole, t: twister }, lastBig = { b: JSON.stringify(blast.memory()), h: JSON.stringify(hole.memory()), t: JSON.stringify(twister.memory()) };
   const WHOLE = new Set(['struck', 'seed', 'nextFlash', 'flashes', 'ink', 'pace']);
   let bareNow = world.bared, went = 0;
+  const surfaces = world.bounds ? surfaceHistory(world) : null;
   // (every tree's fire: how burnt, how frozen, whether it burns and how near to catching it is. All of them, those that cannot be felled too.)
   const woods = world.trees, lastFire = woods.map((w) => (w ? [w.burnt ?? 0, w.frost ?? 0, w.burning ?? 0, w.warm ?? 0] : null));
-  const scratch = M ? new Uint16Array(M.count) : null;
+  const scratch = M ? (M.count > 65535 ? new Uint32Array(M.count) : new Uint16Array(M.count)) : null;
+  // Patches of fire and frost are local even on a 640 m map. One byte of
+  // bookkeeping per cell keeps repeated edits to a single sample together.
+  const dirty = 'changed' in S ? new Uint8Array(N * N) : null, touched = [];
+  let scanAll = !dirty;
+  if (dirty) S.changed = (i) => {
+    if (i < 0) scanAll = true;
+    else if (!scanAll && !dirty[i]) { dirty[i] = 1; touched.push(i); }
+  };
+  function clearTouched() {
+    if (!dirty) return;
+    if (scanAll) dirty.fill(0);
+    else for (let i = 0; i < touched.length; i++) dirty[touched[i]] = 0;
+    touched.length = 0; scanAll = false;
+  }
 
   function note(dt) {
     const e = { t: wt, dt, idx: null, a: null, b: null, trees: null, fires: null, cells: null, big: null, bareA: bareNow, bareB: bareNow, keptA: keptNow, keptB: keptNow, size: 64 };
-    let any = false;
+    let any = surfaces?.note(e, forgetting > 0) ?? false;
     if (M) {
       const { pos, rot, count } = M;
       let n = 0;
@@ -49,22 +77,28 @@ export function createTime({ air, world, fx, fire, ruin, blast, hole, twister, s
         const p = k * 3, q = k * 4;
         if (Math.abs(pos[p] - lastPos[p]) + Math.abs(pos[p + 1] - lastPos[p + 1]) + Math.abs(pos[p + 2] - lastPos[p + 2]) > 4e-4 || Math.abs(rot[q] - lastRot[q]) + Math.abs(rot[q + 1] - lastRot[q + 1]) + Math.abs(rot[q + 2] - lastRot[q + 2]) + Math.abs(rot[q + 3] - lastRot[q + 3]) > 4e-4) scratch[n++] = k;
       }
-      if (n) {
+      if (n && forgetting > 0) {
+        lastPos.set(pos); lastRot.set(rot);
+      } else if (n) {
         e.idx = scratch.slice(0, n); e.a = new Float32Array(n * 7); e.b = new Float32Array(n * 7);
         for (let i = 0; i < n; i++) {
           const k = scratch[i], p = k * 3, q = k * 4, o = i * 7;
           e.a[o] = lastPos[p]; e.a[o + 1] = lastPos[p + 1]; e.a[o + 2] = lastPos[p + 2]; e.a[o + 3] = lastRot[q]; e.a[o + 4] = lastRot[q + 1]; e.a[o + 5] = lastRot[q + 2]; e.a[o + 6] = lastRot[q + 3];
           e.b[o] = lastPos[p] = pos[p]; e.b[o + 1] = lastPos[p + 1] = pos[p + 1]; e.b[o + 2] = lastPos[p + 2] = pos[p + 2]; e.b[o + 3] = lastRot[q] = rot[q]; e.b[o + 4] = lastRot[q + 1] = rot[q + 1]; e.b[o + 5] = lastRot[q + 2] = rot[q + 2]; e.b[o + 6] = lastRot[q + 3] = rot[q + 3];
         }
-        e.size += n * 58; any = true;
+        e.size += n * 56 + e.idx.byteLength; any = true;
       }
-      const trees = M.trees();
+      const trees = groves ?? M.trees();
       for (let g = 0; g < trees.length; g++) {
-        const s = sig(trees[g]);
-        if (s === lastSigs[g]) continue;
-        (e.trees ??= []).push([g, lastTrees[g], trees[g]]);
-        lastTrees[g] = trees[g]; lastSigs[g] = s; e.size += 600; any = true;
+        if (sameTree(lastTrees[g], trees[g])) continue;
+        const now = groves ? M.treeAt(g) : trees[g];
+        (e.trees ??= []).push([g, lastTrees[g], now]);
+        lastTrees[g] = now; e.size += 600; any = true;
       }
+      // A cut snapshot is immutable and shared until another cut is made.
+      const cuts = M.cuts?.() ?? null, banks = M.banks?.snapshot() ?? 0;
+      if (cuts !== cutsNow) { e.cuts = cutsNow; e.size += cutsNow?.bytes ?? 0; cutsNow = cuts; any = true; }
+      if (banks !== banksNow) { e.banks = banksNow; banksNow = banks; any = true; }
       if (M.breaks.length !== keptNow) { e.keptB = keptNow = M.breaks.length; any = true; }
     }
     for (const key in big) { const s = JSON.stringify(big[key].memory()); if (s !== lastBig[key]) { (e.big ??= {})[key] = [JSON.parse(lastBig[key]), JSON.parse(s)]; lastBig[key] = s; e.size += 900; any = true; } }
@@ -77,8 +111,21 @@ export function createTime({ air, world, fx, fire, ruin, blast, hole, twister, s
     }
     if (++since >= CELLS_EVERY) {
       since = 0;
+      // A reset invalidates the whole field. Copy its new baseline directly
+      // instead of recording a full rewind entry only to discard it.
+      if (scanAll && dirty && forgetting > 0) {
+        lastData.set(data); lastHeat.set(F.heat); lastFuel.set(F.fuel); lastReach.set(F.reach);
+        clearTouched();
+      }
       const ks = [];
-      for (let k = 0; k < N * N; k++) { const o = k * 4; if (data[o] !== lastData[o] || data[o + 1] !== lastData[o + 1] || data[o + 2] !== lastData[o + 2] || data[o + 3] !== lastData[o + 3] || F.heat[k] !== lastHeat[k] || F.fuel[k] !== lastFuel[k]) ks.push(k); }
+      const length = scanAll ? N * N : touched.length;
+      for (let i = 0; i < length; i++) {
+        const k = scanAll ? i : touched[i], o = k * 4;
+        if (data[o] !== lastData[o] || data[o + 1] !== lastData[o + 1] ||
+            data[o + 2] !== lastData[o + 2] || data[o + 3] !== lastData[o + 3] ||
+            F.heat[k] !== lastHeat[k] || F.fuel[k] !== lastFuel[k] || F.reach[k] !== lastReach[k]) ks.push(k);
+      }
+      clearTouched();
       if (ks.length) {
         const n = ks.length, c = { k: Uint32Array.from(ks), da: new Uint8Array(n * 4), db: new Uint8Array(n * 4), fa: new Float32Array(n * 3), fb: new Float32Array(n * 3) };
         for (let i = 0; i < n; i++) {
@@ -105,9 +152,9 @@ export function createTime({ air, world, fx, fire, ruin, blast, hole, twister, s
     const g = 1 - f;
     // (a great spell, between as it was left and as it was found: its numbers between the two, the rest from the nearer)
     if (e.big && f > 0 && f < 1) for (const key in e.big) { const [a, b] = e.big[key], o = {}; for (const n in b) o[n] = typeof b[n] === 'number' && typeof a[n] === 'number' && !WHOLE.has(n) ? b[n] * g + a[n] * f : f < 0.5 ? b[n] : a[n]; big[key].recall(o); }
-    if (!e.idx) return;
+    if (!M) return;
     const { pos, rot } = M;
-    for (let i = 0; i < e.idx.length; i++) {
+    if (e.idx) for (let i = 0; i < e.idx.length; i++) {
       const k = e.idx[i], p = k * 3, q = k * 4, o = i * 7;
       pos[p] = e.b[o] * g + e.a[o] * f; pos[p + 1] = e.b[o + 1] * g + e.a[o + 1] * f; pos[p + 2] = e.b[o + 2] * g + e.a[o + 2] * f;
       const d = e.a[o + 3] * e.b[o + 3] + e.a[o + 4] * e.b[o + 4] + e.a[o + 5] * e.b[o + 5] + e.a[o + 6] * e.b[o + 6] < 0 ? -1 : 1;
@@ -123,6 +170,8 @@ export function createTime({ air, world, fx, fire, ruin, blast, hole, twister, s
   };
   const undo = (e) => {
     put(e, 1);
+    if ('cuts' in e) M.setCuts(cutsNow = e.cuts);
+    if ('banks' in e) M.banks.restore(banksNow = e.banks);
     if (e.trees) for (const [n, a] of e.trees) { M.setTree(n, a, false); treeNow.set(n, a); }
     if (e.cells) {
       const c = e.cells;
@@ -131,10 +180,12 @@ export function createTime({ air, world, fx, fire, ruin, blast, hole, twister, s
         data[o] = c.da[i * 4]; data[o + 1] = c.da[i * 4 + 1]; data[o + 2] = c.da[i * 4 + 2]; data[o + 3] = c.da[i * 4 + 3];
         F.heat[k] = c.fa[i * 3]; F.fuel[k] = c.fa[i * 3 + 1]; F.reach[k] = c.fa[i * 3 + 2];
         if (F.heat[k] > 0) F.active.add(k); else F.active.delete(k);
+        F.restored?.(k);
       }
       S.touch();
     }
     if (e.big) for (const key in e.big) big[key].recall(e.big[key][0]);
+    surfaces?.undo(e);
     if (e.bareA !== e.bareB) world.unbare(e.bareA);
     bareNow = e.bareA;
     if (e.fires) for (const [i, a] of e.fires) { const w = woods[i]; w.burnt = a[0]; w.frost = a[1]; w.burning = a[2]; w.warm = a[3]; lastFire[i] = a; world.treeChanged(w); }
@@ -142,8 +193,8 @@ export function createTime({ air, world, fx, fire, ruin, blast, hole, twister, s
   };
   /** Time is let go: if it was wound back, the world is made to be as it is now drawn. */
   function letGo() {
+    if (wound && frac > 0 && log.length) { const e = log.pop(); undo(e); wt = e.t - e.dt; frac = 0; }
     if (wound && M) {
-      if (frac > 0 && log.length) { const e = log.pop(); undo(e); wt = e.t - e.dt; frac = 0; }
       const vel = new Float32Array(M.count * 3), spin = new Float32Array(M.count * 3), e = log[log.length - 1];
       if (e?.idx && e.dt >= 0.5 / RATE) for (let i = 0; i < e.idx.length; i++) {
         const k = e.idx[i], o = i * 7, a = e.a, b = e.b;
@@ -157,8 +208,11 @@ export function createTime({ air, world, fx, fire, ruin, blast, hole, twister, s
       M.replay = false;
       M.restore(vel, spin, keptNow);
       // (what is written down goes on from here)
-      lastPos.set(M.pos); lastRot.set(M.rot); lastTrees = M.trees(); lastSigs = lastTrees.map(sig);
+      lastPos.set(M.pos); lastRot.set(M.rot); lastTrees = M.trees();
+    }
+    if (wound) {
       lastData.set(data); lastHeat.set(F.heat); lastFuel.set(F.fuel); lastReach.set(F.reach);
+      clearTouched();
       bytes = log.reduce((s, x) => s + x.size, 0);
     }
     // (a whirlwind or a singularity gone back to has nobody holding it now: it is let go, and ends as it would)
@@ -335,7 +389,16 @@ export function createTime({ air, world, fx, fire, ruin, blast, hole, twister, s
     /** Another spell is taken in hand: time is let go. */
     /** What has been written down is thrown away, and nothing is written for a moment: the world has been put back
      *  as it first was, and there is nothing before that to go back to. */
-    forget(secs = 2.5) { pressed = false; if (phase !== 'idle') letGo(); log = []; bytes = 0; forgetting = secs; since = CELLS_EVERY; },
+    forget(secs = 2.5) {
+      pressed = false; if (phase !== 'idle') letGo();
+      log = []; bytes = 0; forgetting = secs; scanAll = true; since = CELLS_EVERY;
+      if (world.bounds) {
+        fresh = woundNow = false; heldFor = acc = went = 0; cues.length = 0;
+        on = flash = gold = inkFor = streak = 0; wave = 9; ring = -1;
+        for (const m of dials) m.visible = false;
+        motes.visible = false;
+      }
+    },
     end() { pressed = false; if (phase !== 'idle') { letGo(); cues.push('go'); } },
 
     /** Before the world is drawn: if time is being wound back, the world is put back by so much. */

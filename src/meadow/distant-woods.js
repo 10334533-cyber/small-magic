@@ -1,11 +1,11 @@
 // Beyond the playable boundary trees share the meadow's two draw calls.
 // Each gets a rigid transform in the upper rows of its existing part palette.
 // No distant dynamic bodies or per-tree draw calls.
-export function distantWoods({ data, tex, W }) {
+export function distantWoods({ data, tex, W }, first = 512) {
   const trees = [],
     flying = [];
   function add(x, y, z, h) {
-    const id = 512 + trees.length;
+    const id = first + trees.length;
     if (id >= W) throw Error('Far tree palette full');
     trees.push({ x, y, z, h, id, gone: false });
     data.set([x, y, z, 0], 4 * id);

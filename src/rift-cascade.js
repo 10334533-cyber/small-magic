@@ -246,6 +246,7 @@ export function cascade(parent, world) {
     }),
     920,
   );
+  outcrop.setColorAt(0, new T.Color());
   outcrop.frustumCulled = false;
   group.add(outcrop);
   function carve(height) {

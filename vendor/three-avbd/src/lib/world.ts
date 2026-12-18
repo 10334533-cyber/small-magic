@@ -828,9 +828,13 @@ export class World {
     const index = this.free.length ? this.free[this.free.length - 1] : this.solver.bodyCount + this.appends.length;
     if (index >= this.maxBodies) return null;
     const body = new Body(this, index, shape, [size[0], size[1], size[2]], options, hullShape);
-    if (this.free.length) this.free.pop();
-    // A slot freed since the last step: the old body's parking write is superseded
-    for (const old of this.rewrites) if (old.index === index) this.rewrites.delete(old);
+    if (this.free.length) {
+      this.free.pop();
+      // removeBody remembers the sole prior owner of this slot for contact
+      // events. Supersede exactly its parking write, leaving that ID intact.
+      const old = this.gone[index];
+      if (old) this.rewrites.delete(old);
+    }
     this.slots[index] = body;
     body.written = ++this.writes;
     body.addedAt = this.steps + 1;

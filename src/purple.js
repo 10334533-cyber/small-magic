@@ -1,4 +1,6 @@
+import { waterLevel, mapDistance } from './spell-world.js';
 import { cloud } from './purple-cloud.js';
+import { createPurplePath } from './purple-path.js';
 // Purple. Opposed currents flatten, exchange light, collapse to a pinpoint,
 // then open into one unstable sphere. The flight sweeps the meadow in metres.
 import * as T from 'three';
@@ -13,6 +15,9 @@ const TAU = Math.PI * 2,
   SNAP = 0.29,
   REACH = 216,
   SPEED = 60;
+const cutRadius = d => 5 + 18 * S(0, 32, d) + 5 * S(32, 100, d);
+const pathWidth = d => 0.47 * cutRadius(d);
+const pathDepth = 1.47, pathLip = 0.135;
 const blastSize = (d) => 0.64 + 7.1 * S(0, 15, d) + 10.7 * S(10, 76, d) + 9 * S(76, 198, d);
 const bell = (x, w) => Math.exp(-(x * x) / (w * w));
 const noise = `
@@ -209,6 +214,7 @@ const violet = [0.38, 0.036, 1.76],
   ice = [0.18, 0.44, 2],
   hot = [2.4, 1.3, 3.4];
 export function createPurple({ scene, camera, world, air, fx, ruin, drill, heard }) {
+  const path = createPurplePath(world.lineGrid, REACH, pathWidth, pathDepth, pathLip);
   const plume = cloud(scene, camera);
   const heat = air?.uniforms.uPurpleHeat.value,
     scar = air?.uniforms.uPurpleCut.value;
@@ -325,6 +331,8 @@ export function createPurple({ scene, camera, world, air, fx, ruin, drill, heard
     }
     world.purpleWeather?.(dir, 0, 0, 0, 0);
     burning = false;
+    crater = null;
+    path.stop();
     api.phase = 'idle';
     t = age = travel = nextZap = 0;
     lastBeat = -1;
@@ -333,6 +341,7 @@ export function createPurple({ scene, camera, world, air, fx, ruin, drill, heard
   }
   const api = {
     centre: at,
+    pathStats: path.counts,
     phase: 'idle',
     clear,
     update,
@@ -341,6 +350,7 @@ export function createPurple({ scene, camera, world, air, fx, ruin, drill, heard
     },
     warm(p) {
       star(2, p, 0.01, 1);
+      plume.draw(p, 1, 0.001);
       line((q, u) => q.copy(p).addScalar(u * 0.01), violet, 0.001);
       field.end(0);
     },
@@ -773,16 +783,16 @@ export function createPurple({ scene, camera, world, air, fx, ruin, drill, heard
   function cut(p, d) {
     const y = world.ground(p.x, p.z),
       alt = p.y - y;
-    const r = 5 + 18 * S(0, 32, d) + 5 * S(32, 100, d);
-    const inMap = Math.abs(p.x) < 128 && Math.abs(p.z) < 128;
+    const r = cutRadius(d), plan = path.take(d);
+    const inMap = mapDistance(world, p.x, p.z) > 0;
     world.woods?.sweep(p, r * (1.12 + 0.56 * S(70, 192, d)), dir, fx);
     if (!pushed && drill && drill.at.distanceTo(p) < r + 1) {
       drill.repel(tmp.copy(dir), 1);
       pushed = true;
     }
-    if (d % 8 === 0 && Math.hypot(p.x, p.z) < 122) ruin?.blast(p.clone(), r, 4.35);
+    if (d % 8 === 0 && (world.bounds ? mapDistance(world, p.x, p.z) > 6 : Math.hypot(p.x, p.z) < 122)) ruin?.blast(p.clone(), r, 4.35);
     const ground = alt < r * 0.81,
-      wet = y < world.water;
+      wet = y < waterLevel(world, p.x, p.z);
     if (ground && !wet && world.digs) {
       world.hills?.carve(p.x, p.z, r * .86, 5.1);
       if (scar) {
@@ -801,9 +811,9 @@ export function createPurple({ scene, camera, world, air, fx, ruin, drill, heard
           [last.x, last.z],
           [p.x, p.z],
         ],
-        0.47 * r,
-        1.47,
-        { lip: 0.135, later: true },
+        pathWidth(d),
+        pathDepth,
+        { lip: pathLip, later: true, plan },
       );
       world.tellDug(1, 2, true);
       if (d % 8 === 0)
@@ -847,14 +857,30 @@ export function createPurple({ scene, camera, world, air, fx, ruin, drill, heard
     }
     return p;
   }
+  // A grazing shot always travels its full 216 m. The crater noise depends
+  // only on that point and its radius. Prepare it in short slices during
+  // flight, keeping all contact, height, water and damage tests at impact.
+  let crater = null;
+  const endpoint = V();
+  function planCrater(point, scale) {
+    if (!world.digs || !world.digPlan || mapDistance(world, point.x, point.z) <= 0) return null;
+    const radius = 43 * (0.52 + 0.48 * scale);
+    return world.digPlan(point.x, point.z, radius * 0.67, 4.6, { lip: 0.68, rays: 1.36 });
+  }
   function flight() {
+    if (crater && !crater.done) crater.work(0.45);
     const d = Math.min(age * SPEED, REACH);
     while (travel + 4 <= d || (d === REACH && travel < REACH)) {
       travel = Math.min(travel + 4, REACH);
       trajectory(sample, travel);
       if (cut(sample, travel) || travel === REACH) {
         at.copy(sample);
+        path.stop();
         fronts = 0;
+        // Steep shots stop at the first deep sample. Work ahead of the
+        // second shock front when the landing point is known. world.dig
+        // validates every parameter if the camera moved before contact.
+        if (!crater) crater = planCrater(at, T.MathUtils.clamp(camera.position.distanceTo(at) / 132, 0.3, 1));
         api.phase = 'after';
         age = 0;
         heard('purpleEnd', { x: at.x, z: at.z });
@@ -976,6 +1002,7 @@ export function createPurple({ scene, camera, world, air, fx, ruin, drill, heard
   }
 
   function detonate() {
+    if (crater && !crater.done && age < 0.59) crater.work(1.2);
     const distance = camera.position.distanceTo(at);
     const scale = T.MathUtils.clamp(distance / 132, 0.3, 1);
     const fade = 1 - S(0.43, 3.68, age),
@@ -1000,16 +1027,17 @@ export function createPurple({ scene, camera, world, air, fx, ruin, drill, heard
       world.woods?.sweep(at, radius, dir, fx);
       if (fronts === 1 && world.digs && world.hills) {
         const floor = world.ground(at.x, at.z);
-        if (floor > world.water && at.y - floor < radius * .6) world.hills.carve(at.x, at.z, radius, 8);
+        if (floor > waterLevel(world, at.x, at.z) && at.y - floor < radius * .6) world.hills.carve(at.x, at.z, radius, 8);
       }
-      if (fronts === 1 && Math.abs(at.x) < 128 && Math.abs(at.z) < 128) {
+      if (fronts === 1 && mapDistance(world, at.x, at.z) > 0) {
         ruin?.blast(at.clone(), radius, 4.86);
         const y = world.ground(at.x, at.z);
-        if (world.digs && at.y - y < radius * 0.6 && y > world.water) {
-          world.dig?.(at.x, at.z, radius * 0.67, 4.6, { lip: 0.68, rays: 1.36 });
+        if (world.digs && at.y - y < radius * 0.6 && y > waterLevel(world, at.x, at.z)) {
+          world.dig?.(at.x, at.z, radius * 0.67, 4.6, { lip: 0.68, rays: 1.36, plan: crater });
           ruin?.heave(at.x, at.z, radius * 0.55, { sods: 16, clods: 42, power: 2.4, up: 1.4 });
         }
       }
+      if (fronts === 1) crater = null;
       for (let i = 0; i < 96; i++) {
         const a = i * 2.4 + fronts,
           b = Math.random(),
@@ -1095,6 +1123,7 @@ export function createPurple({ scene, camera, world, air, fx, ruin, drill, heard
     if (api.phase === 'idle') {
       if (!down) return false;
       api.phase = 'wind';
+      if (world.digs) path.warm();
       heard('purpleWind', { contact: CONTACT, fuse: FUSE });
     }
     let fired = false;
@@ -1148,6 +1177,8 @@ export function createPurple({ scene, camera, world, air, fx, ruin, drill, heard
         }
         up.crossVectors(side, dir).normalize();
         age = 0;
+        path.start(start, dir);
+        if (dir.y >= -0.14) crater = planCrater(endpoint.copy(start).addScaledVector(dir, REACH), 1);
         api.phase = 'flight';
         fired = true;
         heard('purpleFire', {});

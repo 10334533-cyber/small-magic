@@ -248,6 +248,15 @@ export interface GpuSolverOptions {
   hulls?: boolean;
 }
 
+// These vectors have fixed width. Store them directly into the interleaved
+// upload instead of invoking typed array conversion for each short field.
+function pack3(out: Float32Array, i: number, v: ArrayLike<number>): void {
+  out[i] = v[0]; out[i + 1] = v[1]; out[i + 2] = v[2];
+}
+function pack4(out: Float32Array, i: number, v: ArrayLike<number>): void {
+  pack3(out, i, v); out[i + 3] = v[3];
+}
+
 /** Per-body static data the host needs: broadphase radius and whether the body moves. */
 interface BodyInfo {
   radius: number;
@@ -597,6 +606,7 @@ export class GpuSolver3D {
   private movingRadii = new Float64Array(0);
   private smallLimit = 0;
   private noCollideDirty = true;
+  private staticScratch?: Uint32Array<ArrayBuffer>;
   private large: number[] = [];
   /** No-collide entries (hi, lo, joint slot or 0xffffffff for IgnoreCollision), sorted by (hi, lo). */
   private entries: [number, number, number][] = [];
@@ -953,22 +963,22 @@ export class GpuSolver3D {
    */
   private pack(b: Rigid, f: Float32Array, o: number, old?: HullShape): BodyInfo {
     {
-      f.set(b.positionLin, o + B_POS);
+      pack3(f, o + B_POS, b.positionLin);
       f[o + B_POS + 3] = b.friction;
-      f.set(b.positionAng, o + B_ROT);
-      f.set(b.size, o + B_SIZE);
+      pack4(f, o + B_ROT, b.positionAng);
+      pack3(f, o + B_SIZE, b.size);
       f[o + B_SIZE + 3] = b.mass;
-      f.set(b.moment, o + B_MOMENT);
+      pack3(f, o + B_MOMENT, b.moment);
       f[o + B_MOMENT + 3] = b.radius;
-      f.set(b.initialLin, o + B_INITIAL_POS);
-      f.set(b.initialAng, o + B_INITIAL_ROT);
-      f.set(b.inertialLin, o + B_INERTIAL_POS);
-      f.set(b.inertialAng, o + B_INERTIAL_ROT);
-      f.set(b.velocityLin, o + B_VEL);
+      pack3(f, o + B_INITIAL_POS, b.initialLin);
+      pack4(f, o + B_INITIAL_ROT, b.initialAng);
+      pack3(f, o + B_INERTIAL_POS, b.inertialLin);
+      pack4(f, o + B_INERTIAL_ROT, b.inertialAng);
+      pack3(f, o + B_VEL, b.velocityLin);
       // Last step's velocity along up (the adaptive warm start's)
       const up = this.params.up;
       f[o + B_VEL + 3] = b.prevVelocityLin[0] * up[0] + b.prevVelocityLin[1] * up[1] + b.prevVelocityLin[2] * up[2];
-      f.set(b.velocityAng, o + B_ANGVEL);
+      pack3(f, o + B_ANGVEL, b.velocityAng);
       const sphere = isSphere(b);
       const shape = this.hulls ? hullOf(b) : undefined;
       // A slot's old hull goes when nothing else uses it
@@ -1025,7 +1035,7 @@ export class GpuSolver3D {
   private uploadStatics(): void {
     // Sleeping or waking changes the fine grid, but neither the list of
     // large bodies nor the joint exclusions. Preserve the exact cut-offs.
-    const n = this.bodyCount;
+    const n = this.bodyCount, oldLarge = this.large;
     const rebuild = this.radiiDirty || this.noCollideDirty;
     if (this.radiiDirty) {
       if (this.allRadii.length !== n) this.allRadii = new Float64Array(n);
@@ -1073,25 +1083,45 @@ export class GpuSolver3D {
       this.radiiDirty = this.motionDirty = false;
     }
     if (!rebuild) return;
+    // Changed radii can change cell sizes without changing a single
+    // large body. Only that list and the exclusions live in staticBuffer.
+    if (!this.noCollideDirty && this.staticScratch && oldLarge.length === this.large.length &&
+        oldLarge.every((id, i) => id === this.large[i])) return;
     if (this.noCollideDirty) {
       // Released joints' entries go, new ones (sorted) merge into the kept sorted list
       const by = (x: [number, number, number], y: [number, number, number]) => x[0] - y[0] || x[1] - y[1];
-      const kept = this.releasedSlots.size ? this.entries.filter((e) => !this.releasedSlots.has(e[2])) : this.entries;
-      this.releasedSlots.clear();
-      const fresh = this.pendingEntries.sort(by);
-      this.pendingEntries = [];
-      const merged: [number, number, number][] = [];
-      for (let i = 0, k = 0; i < kept.length || k < fresh.length; ) {
-        if (k >= fresh.length || (i < kept.length && by(kept[i], fresh[k]) <= 0)) merged.push(kept[i++]);
-        else merged.push(fresh[k++]);
+      const kept = this.entries;
+      if (this.releasedSlots.size) {
+        // Erasing slots preserves order. Mark once, then compact the
+        // existing table without filtering and re-merging every entry.
+        let n = this.jointCapacity || 0;
+        for (const slot of this.releasedSlots) n = Math.max(n, slot + 1);
+        const removed = new Uint8Array(n);
+        for (const slot of this.releasedSlots) removed[slot] = 1;
+        let w = 0;
+        for (let i = 0; i < kept.length; i++) if (!removed[kept[i][2]]) kept[w++] = kept[i];
+        kept.length = w;
+        this.releasedSlots.clear();
       }
-      this.entries = merged;
+      if (this.pendingEntries.length) {
+        const fresh = this.pendingEntries.sort(by);
+        this.pendingEntries = [];
+        const merged: [number, number, number][] = [];
+        for (let i = 0, k = 0; i < kept.length || k < fresh.length; ) {
+          if (k >= fresh.length || (i < kept.length && by(kept[i], fresh[k]) <= 0)) merged.push(kept[i++]);
+          else merged.push(fresh[k++]);
+        }
+        this.entries = merged;
+      }
       this.noCollideDirty = false;
     }
     const { large, entries } = this;
     this.largeCount = large.length;
     this.noCollideCount = entries.length;
-    const data = new Uint32Array(Math.max(large.length + 3 * entries.length, 4));
+    const words = Math.max(large.length + 3 * entries.length, 4);
+    if (!this.staticScratch || this.staticScratch.length < words) this.staticScratch = new Uint32Array(words);
+    const data = this.staticScratch.subarray(0, words);
+    if (words === 4) data.fill(0); // Tiny tables can have unused padding.
     data.set(large, 0);
     for (let k = 0, at = large.length; k < entries.length; k++) {
       const e = entries[k];

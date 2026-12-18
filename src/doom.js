@@ -12,6 +12,7 @@
 // What is seen of the hole itself is the page's (page.js `hole`: the black of it, the light bent round it, the thin
 // ring at its edge) and the sky's (world.js `doom`: the day gone red, the sky wound in about it). What it takes of
 // the buildings is ruin.js `moon`, with nothing kept.
+import { surfaceAt, waterLevel, nearbyTrees, walkFloor, cameraFloor } from './spell-world.js';
 import * as THREE from 'three';
 
 /** How long after the word before the other wizard answers (s), and how long his answer stands before it happens. */
@@ -87,7 +88,7 @@ export function createDoom({ air, world, fx, ruin, rival = null, own = null, hea
     world.doom?.(0); k = 0; rimK = 0; sky = 0; lit = 0; look.on = 0; look.glint = 0; look.burst = 0; look.points = 0; look.wind = 0; look.blot = 0; look.wide = 0; look.dabs = 1; look.negative = 0; crackle = 0; mote = 0; raise = 0; flick = 0; light.power = 0; until = 0;
     U.uPush.value[3].w = 0;
     if (fx.attract === pull) fx.attract = null;
-    if (who && who.aloft != null) { who.aloft = null; who.feet.y = world.ground(who.feet.x, who.feet.z); who.vel.y = 0; who.grounded = true; }
+    if (who && who.aloft != null) { who.aloft = null; who.feet.y = walkFloor(world, who.feet.x, who.feet.z, who.feet.y); who.vel.y = 0; who.grounded = true; }
     if (rival && his.there) { rival.body.visible = true; rival.drive({ lean: [0, 0] }); }
     his.on = false; his.gone = false; his.there = false; mine.on = false; mine.gone = false;
     lines.me.k = 0; lines.rival.k = 0;
@@ -100,7 +101,7 @@ export function createDoom({ air, world, fx, ruin, rival = null, own = null, hea
     if (o.t < o.slide) {
       // (their feet go from under them a little at a time: they are leant back against it, and it wins)
       const a = (o.t / o.slide) ** 2; o.v = 4.5 * a;
-      o.p.x += f.x * o.v * dt; o.p.z += f.z * o.v * dt; o.p.y = Math.max(world.ground(o.p.x, o.p.z), world.water ?? -99);
+      o.p.x += f.x * o.v * dt; o.p.z += f.z * o.v * dt; o.p.y = surfaceAt(world, o.p.x, o.p.z);
       o.turn = -0.5 * sstep(0, o.slide, o.t) + 0.06 * Math.sin(o.t * 31) * a;
       if (Math.random() < dt * 40) fx.spawn({ kind: 2, x: o.p.x + rnd(0.3), y: o.p.y + 0.1, z: o.p.z + rnd(0.3), vx: -f.x * 2 + rnd(1), vy: 0.6 + Math.random(), vz: -f.z * 2 + rnd(1), life: 0.7 + 0.5 * Math.random(), size: [0.3, 1.1], colour: [0.5, 0.2, 0.16], alpha: 0.5, drag: 1.5 });
       return;
@@ -161,7 +162,7 @@ export function createDoom({ air, world, fx, ruin, rival = null, own = null, hea
       his.there = Boolean(rival) && rival.body.visible && Math.hypot(rival.body.position.x - P0.x, rival.body.position.z - P0.z) < 40 && Math.hypot(rival.body.position.x - P0.x, rival.body.position.z - P0.z) > 1.5;
       if (his.there) f.set(rival.body.position.x - P0.x, 0, rival.body.position.z - P0.z).normalize(); else f.set(Math.sin(walker.yaw), 0, Math.cos(walker.yaw));
       L.set(f.z, 0, -f.x);
-      G.set(P0.x + f.x * FAR, 0, P0.z + f.z * FAR); G.y = Math.max(world.ground(G.x, G.z), world.water ?? -99);
+      G.set(P0.x + f.x * FAR, 0, P0.z + f.z * FAR); G.y = surfaceAt(world, G.x, G.z);
       C.set(G.x, Math.max(G.y, P0.y) + HIGH, G.z);
       yaw0 = walker.yaw; yawTo = Math.atan2(f.x, f.z);
       mine.on = false; mine.gone = false; mine.t = 0; mine.turn = 0; mine.roll = 0; his.on = false; his.gone = false; his.t = 0; his.turn = 0; his.roll = 0;
@@ -326,11 +327,20 @@ export function createDoom({ air, world, fx, ruin, rival = null, own = null, hea
           // streaks of air, all about the eye, going its way
           { const n = (30 + 230 * s) * q * dt; for (let i = Math.floor(n) + (Math.random() < n % 1 ? 1 : 0); i > 0; i--) { tA.set(eye.x + rnd(34), eye.y - 3 + 22 * Math.random(), eye.z + rnd(34)).addScaledVector(f, 14); tB.copy(C).sub(tA).normalize(); const sp = 45 + 60 * Math.random() + 50 * s; fx.spawn({ kind: 5, x: tA.x, y: tA.y, z: tA.z, vx: tB.x * sp, vy: tB.y * sp, vz: tB.z * sp, life: 0.28 + 0.3 * Math.random(), size: [0.03, 0.03], colour: Math.random() < 0.3 ? [1, 0.45, 0.3] : [1, 0.86, 0.8], alpha: 0.42, rot: 34 + 50 * Math.random() }); } }
           // the grass torn loose round about, and dust off the ground
-          { const n = (20 + 190 * s) * q * dt; for (let i = Math.floor(n) + (Math.random() < n % 1 ? 1 : 0); i > 0; i--) { const x = eye.x + rnd(30) + f.x * 12, z = eye.z + rnd(30) + f.z * 12, gy = world.ground(x, z); if (gy < (world.water ?? -99) || world.grassAt(x, z) < 0.4) continue; fx.spawn({ kind: 4, x, y: gy + 0.25, z, vx: f.x * 3 + rnd(2), vy: 2 + 4 * Math.random(), vz: f.z * 3 + rnd(2), life: 2.6 + 1.6 * Math.random(), size: [0.09, 0.09], colour: pick(LEAF), rot: Math.random() * 6.283, spin: rnd(11) }); } }
-          { const n = (4 + 26 * s) * q * dt; for (let i = Math.floor(n) + (Math.random() < n % 1 ? 1 : 0); i > 0; i--) { const x = eye.x + rnd(40) + f.x * 20, z = eye.z + rnd(40) + f.z * 20, gy = Math.max(world.ground(x, z), world.water ?? -99); fx.spawn({ kind: 2, x, y: gy + 0.3, z, vx: f.x * 5 + rnd(2), vy: 2.5 + 5 * Math.random(), vz: f.z * 5 + rnd(2), life: 2.2 + 1.8 * Math.random(), size: [0.8, 4 + 4 * Math.random()], colour: [0.42, 0.13, 0.1], alpha: 0.34, drag: 0.4 }); } }
+          { const n = (20 + 190 * s) * q * dt; for (let i = Math.floor(n) + (Math.random() < n % 1 ? 1 : 0); i > 0; i--) { const x = eye.x + rnd(30) + f.x * 12, z = eye.z + rnd(30) + f.z * 12, gy = world.ground(x, z); if (gy < waterLevel(world, x, z) || world.grassAt(x, z) < 0.4) continue; fx.spawn({ kind: 4, x, y: gy + 0.25, z, vx: f.x * 3 + rnd(2), vy: 2 + 4 * Math.random(), vz: f.z * 3 + rnd(2), life: 2.6 + 1.6 * Math.random(), size: [0.09, 0.09], colour: pick(LEAF), rot: Math.random() * 6.283, spin: rnd(11) }); } }
+          { const n = (4 + 26 * s) * q * dt; for (let i = Math.floor(n) + (Math.random() < n % 1 ? 1 : 0); i > 0; i--) { const x = eye.x + rnd(40) + f.x * 20, z = eye.z + rnd(40) + f.z * 20, gy = surfaceAt(world, x, z); fx.spawn({ kind: 2, x, y: gy + 0.3, z, vx: f.x * 5 + rnd(2), vy: 2.5 + 5 * Math.random(), vz: f.z * 5 + rnd(2), life: 2.2 + 1.8 * Math.random(), size: [0.8, 4 + 4 * Math.random()], colour: [0.42, 0.13, 0.1], alpha: 0.34, drag: 0.4 }); } }
           // the trees: every one of them shaken, and their leaves going
           if (tick % 3 === 0) for (let i = 1; i < world.trees.length; i++) { const tree = world.trees[i]; if (!tree.clumps?.length) continue; tree.shake = Math.max(tree.shake ?? 0, 0.5 + 0.5 * s); world.treeChanged(tree); }
-          { const n = (20 + 150 * s) * q * dt, trees = world.trees; for (let i = Math.floor(n) + (Math.random() < n % 1 ? 1 : 0); i > 0 && trees.length > 1; i--) { const tree = trees[1 + Math.floor(Math.random() * (trees.length - 1))]; if (!tree.clumps?.length || tree.gone || tree.burnt > 0.8 || Math.hypot(tree.x - eye.x, tree.z - eye.z) > 150) continue; const [x, y, z, r] = pick(tree.clumps); fx.spawn({ kind: 4, x: x + rnd(r), y: y + rnd(r * 0.6), z: z + rnd(r), vx: rnd(2), vy: 2 + 3 * Math.random(), vz: rnd(2), life: 3 + 1.5 * Math.random(), size: [0.14, 0.14], colour: pick(LEAF), rot: Math.random() * 6.283, spin: rnd(9) }); } }
+          // Keep the same density of leaves around the eye on a larger map.
+          {
+            const n = (20 + 150 * s) * q * dt, trees = nearbyTrees(world, eye.x, eye.z, 150);
+            const first = trees === world.trees ? 1 : 0;
+            for (let i = Math.floor(n) + (Math.random() < n % 1 ? 1 : 0); i > 0 && trees.length > first; i--) {
+              const tree = trees[first + Math.floor(Math.random() * (trees.length - first))];
+              if (!tree.clumps?.length || tree.gone || tree.burnt > 0.8 || Math.hypot(tree.x - eye.x, tree.z - eye.z) > 150) continue;
+              const [x, y, z, r] = pick(tree.clumps); fx.spawn({ kind: 4, x: x + rnd(r), y: y + rnd(r * 0.6), z: z + rnd(r), vx: rnd(2), vy: 2 + 3 * Math.random(), vz: rnd(2), life: 3 + 1.5 * Math.random(), size: [0.14, 0.14], colour: pick(LEAF), rot: Math.random() * 6.283, spin: rnd(9) });
+            }
+          }
           // the buildings, stone by stone, and the trees whole: nothing of them is kept
           if (ruin && to > 0.5) { tA.copy(P0).lerp(G, 0.5); ruin.moon(C, 2.2, [0, 1, 0, spin], tA, 26 + 520 * s, (0.2 + 2.6 * s) * (0.5 + 0.5 * q), dt, 1 + 2.2 * s, 1, 0, Math.round(300 + 700 * q), true); }
           // the ground, in pieces
@@ -339,7 +349,7 @@ export function createDoom({ air, world, fx, ruin, rival = null, own = null, hea
             if (digIn <= 0) {
               digIn = 0.35 + 0.4 * Math.random(); digs++;
               const d = 10 + 55 * Math.random(), a = rnd(0.9), x = P0.x + (f.x * Math.cos(a) - f.z * Math.sin(a)) * d, z = P0.z + (f.z * Math.cos(a) + f.x * Math.sin(a)) * d, gy = world.ground(x, z);
-              if (gy > (world.water ?? -99) + 0.3 && Math.hypot(x - who.feet.x, z - who.feet.z) > 7) {
+              if (gy > waterLevel(world, x, z) + 0.3 && Math.hypot(x - who.feet.x, z - who.feet.z) > 7) {
                 const r = 2.5 + 3.5 * Math.random();
                 world.dig(x, z, r, 0.9 + 1.5 * Math.random(), { lip: 0.03, rays: 0, spread: 1.65, later: true });
                 for (let i = 0; i < 26 * q; i++) fx.spawn({ kind: 2, x: x + rnd(r), y: gy + 0.4 * Math.random(), z: z + rnd(r), vx: rnd(2), vy: 4 + 7 * Math.random(), vz: rnd(2), life: 2.4 + 1.6 * Math.random(), size: [0.7, 2.2 + 2.5 * Math.random()], colour: Math.random() < 0.6 ? [0.2, 0.09, 0.07] : [0.4, 0.15, 0.1], alpha: 0.85, drag: 0.3 });
@@ -379,12 +389,12 @@ export function createDoom({ air, world, fx, ruin, rival = null, own = null, hea
         if (drop.his) rival.body.visible = false;
         if (t >= NOTHING) {
           // then, in the dark, a hole: below. They are a long way over the meadow, and falling
-          phase = 'fall'; t = 0; drop.t = -0.55; who.aloft = world.ground(who.feet.x, who.feet.z) + FALL_H; who.grounded = false; view.k = 1; wantView = 1; iris = 0.01;
+          phase = 'fall'; t = 0; drop.t = -0.55; who.aloft = walkFloor(world, who.feet.x, who.feet.z, who.feet.y) + FALL_H; who.grounded = false; view.k = 1; wantView = 1; iris = 0.01;
           view.eye.copy(who.feet).setY(who.aloft + 10); view.target.copy(who.feet).setY(who.aloft - 20).addScaledVector(f, 0.5);
           say('doomFall');
         }
       } else if (phase === 'fall') {
-        const g = world.ground(who.feet.x, who.feet.z), u = Math.min(1, t / FALL_T), h = FALL_H * (1 - u ** 1.7);
+        const g = walkFloor(world, who.feet.x, who.feet.z, who.feet.y), u = Math.min(1, t / FALL_T), h = FALL_H * (1 - u ** 1.7);
         // (the hole in the dark: small, then all at once the whole view, as they go through it)
         if (iris > 0) { iris = 1.5 + 5 * t + 170 * (t / 1.5) ** 3; if (iris > 140) { iris = 0; black = 0; } }
         if (!drop.mine) {
@@ -455,7 +465,7 @@ export function createDoom({ air, world, fx, ruin, rival = null, own = null, hea
         } else if (stage === 1) {
           // further back and lower, looking up: them, him and the hole over both
           const back = 12 + 1.5 * s;
-          eyeW.copy(body).addScaledVector(f, -back).addScaledVector(L, 2.7).setY(Math.max(world.ground(body.x - f.x * back + L.x * 2.7, body.z - f.z * back + L.z * 2.7) + 1.0, body.y + 1.15));
+          eyeW.copy(body).addScaledVector(f, -back).addScaledVector(L, 2.7).setY(Math.max(cameraFloor(world, body.x - f.x * back + L.x * 2.7, body.z - f.z * back + L.z * 2.7) + 1.0, body.y + 1.15));
           const top = Math.atan2(C.y + Rh * 1.15 - eyeW.y, Math.hypot(C.x - eyeW.x, C.z - eyeW.z)), low = Math.atan2(body.y - 0.2 - eyeW.y, Math.hypot(body.x - eyeW.x, body.z - eyeW.z)), mid = low + (top - low) * 0.6;
           tgtW.copy(eyeW).addScaledVector(f, Math.cos(mid) * 30).addScaledVector(L, -1.2).addScaledVector(UP, Math.sin(mid) * 30);
         } else {
@@ -467,7 +477,7 @@ export function createDoom({ air, world, fx, ruin, rival = null, own = null, hea
         const rate = stage === 0 ? 3 : stage === 1 ? 2.2 : mine.gone ? 1.5 + 2.5 * plunge : 6;
         if (view.k < 0.02 && stage === 0) { view.eye.copy(eyeW); view.target.copy(tgtW); }
         // (never under the ground, nor down in the grass)
-        if (!mine.gone) eyeW.y = Math.max(eyeW.y, world.ground(eyeW.x, eyeW.z) + (stage === 1 && shot > 0 ? 0.8 : 1.5));
+        if (!mine.gone) eyeW.y = Math.max(eyeW.y, cameraFloor(world, eyeW.x, eyeW.z) + (stage === 1 && shot > 0 ? 0.8 : 1.5));
         // (a cut is a cut: from one shot to the next the eye is there at once)
         if (shot !== shotWas) { shotWas = shot; snap = true; }
         if (snap) { snap = false; view.eye.copy(eyeW); view.target.copy(tgtW); }

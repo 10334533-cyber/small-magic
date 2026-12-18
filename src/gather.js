@@ -14,6 +14,7 @@
 // What it costs is kept flat: slabs are one mesh drawn many times, a few hundred at most (one that has been buried
 // deep in the ball is taken out and used again), and the stones are the buildings' own, lifted out of the physics
 // while they are held (ruin.js, `moon`).
+import { surfaceAt, waterLevel, mapDistance, nearbyTrees } from './spell-world.js';
 import * as THREE from 'three';
 import { AIR, CELLS, GROUND, SUN } from './air.js';
 import { createBeam } from './beam.js';
@@ -296,8 +297,8 @@ export function createGather({ air, world, fx, ruin, scene, fire = null, heard =
   function site(eye, reach, out) {
     for (let n = 0; n < 8; n++) {
       const a = Math.random() * 6.283, d = reach * Math.sqrt(0.04 + 0.96 * Math.random()), x = G.x + Math.cos(a) * d, z = G.z + Math.sin(a) * d;
-      if (Math.hypot(x - eye.x, z - eye.z) < 11 || Math.abs(x) > 122 || Math.abs(z) > 122) continue;
-      if (world.ground(x, z) < world.water + 0.25) continue;
+      if (Math.hypot(x - eye.x, z - eye.z) < 11 || mapDistance(world, x, z) < 6) continue;
+      if (world.ground(x, z) < waterLevel(world, x, z) + 0.25) continue;
       return out.set(x, 0, z);
     }
     return null;
@@ -361,7 +362,7 @@ export function createGather({ air, world, fx, ruin, scene, fire = null, heard =
           if (hard > 9 && s.bounced < 1) {
             s.bounced++; s.v.set(s.v.x * 0.45, -s.v.y * 0.22, s.v.z * 0.45); s.spin *= 0.5; say('gatherLand', { x: s.p.x, y: s.p.y, z: s.p.z, size: s.size, hard });
             // (a big one that comes down hard leaves a pit where it struck: a dozen or so of them, over the meadow)
-            if (world.digs && s.size > 2.4 && hard > 15 && pits < 14 && s.p.y > world.water + 0.3 && (world.dugAt?.(s.p.x, s.p.z) ?? 0) > -1) { pits++; world.dig(s.p.x, s.p.z, s.size * 0.6, Math.min(1.7, s.size * 0.3), { rays: 0, spread: 1.9, later: true }); }
+            if (world.digs && s.size > 2.4 && hard > 15 && pits < 14 && s.p.y > waterLevel(world, s.p.x, s.p.z) + 0.3 && (world.dugAt?.(s.p.x, s.p.z) ?? 0) > -1) { pits++; world.dig(s.p.x, s.p.z, s.size * 0.6, Math.min(1.7, s.size * 0.3), { rays: 0, spread: 1.9, later: true }); }
           }
           else { s.mode = 'rest'; s.p.y = floor - s.thick * 0.12; }
         }
@@ -381,7 +382,7 @@ export function createGather({ air, world, fx, ruin, scene, fire = null, heard =
     spawn({ kind: 6, x: G.x, y: g + 2.5, z: G.z, life: 1.8, size: [12, 30], colour: [1, 0.97, 0.9], alpha: 0.45 });
     for (let i = 0; i < 90; i++) { const a = Math.random() * 6.283, sp = 5 + 22 * Math.random(); spawn({ kind: 1, x: G.x, y: g + 0.5, z: G.z, vx: Math.cos(a) * sp, vy: 4 + 22 * Math.random(), vz: Math.sin(a) * sp, life: 0.7 + 1.1 * Math.random(), size: [0.1, 0.03], colour: [1, 0.98, 0.9], grav: -12, drag: 0.5 }); }
     for (let i = 0; i < 44; i++) { const a = (i / 44) * 6.283 + rnd(0.1), sp = 9 + 8 * Math.random(); spawn({ kind: 2, x: G.x + Math.cos(a) * 1.5, y: g + 0.5, z: G.z + Math.sin(a) * 1.5, vx: Math.cos(a) * sp, vy: 0.6 + 1.2 * Math.random(), vz: Math.sin(a) * sp, life: 1.5 + Math.random(), size: [1, 4.5 + 2 * Math.random()], colour: [0.8, 0.76, 0.68], alpha: 0.36, drag: 1.3 }); }
-    for (let t = 1; t < world.trees.length; t++) { const tree = world.trees[t]; if (Math.hypot(tree.x - G.x, tree.z - G.z) < 45) { tree.shake = 1; world.treeChanged(tree); } }
+    for (const tree of nearbyTrees(world, G.x, G.z, 45)) { if (!tree) continue; if (Math.hypot(tree.x - G.x, tree.z - G.z) < 45) { tree.shake = 1; world.treeChanged(tree); } }
     shake = Math.max(shake, 0.6 * Math.max(0.4, far)); punch = 0.6;
     // (and the first of it comes up at once, from where the light stands)
     debt += 26;
@@ -399,7 +400,7 @@ export function createGather({ air, world, fx, ruin, scene, fire = null, heard =
     for (let i = 0; i < 150; i++) { tA.set(rnd(1), rnd(1), rnd(1)).normalize(); const sp = 14 + 26 * Math.random(), big = Math.random() < 0.25 ? 2.4 : 1; spawn({ kind: 4, x: C.x + tA.x * R * 0.85, y: C.y + tA.y * R * 0.85, z: C.z + tA.z * R * 0.85, vx: tA.x * sp, vy: tA.y * sp, vz: tA.z * sp, life: 1.2 + Math.random(), size: [(0.09 + 0.14 * Math.random()) * big, (0.09 + 0.12 * Math.random()) * big], colour: Math.random() < 0.5 ? [0.3, 0.22, 0.14] : [0.16, 0.12, 0.09], grav: -4, drag: 1.1, rot: Math.random() * 6.283, spin: rnd(14) }); }
     for (let i = 0; i < 40; i++) { tA.set(rnd(1), rnd(1), rnd(1)).normalize(); const sp = 20 + 30 * Math.random(); spawn({ kind: 1, x: C.x + tA.x * R * 0.8, y: C.y + tA.y * R * 0.8, z: C.z + tA.z * R * 0.8, vx: tA.x * sp, vy: tA.y * sp, vz: tA.z * sp, life: 0.35 + 0.4 * Math.random(), size: [0.12, 0.03], colour: [1, 0.97, 0.88], drag: 1.5 }); }
     spawn({ kind: 6, x: C.x, y: C.y, z: C.z, life: 0.3, size: [R * 3, R * 8], colour: [1, 0.98, 0.92], alpha: 0.85 });
-    for (let t = 1; t < world.trees.length; t++) { const tree = world.trees[t]; if (Math.hypot(tree.x - G.x, tree.z - G.z) < 90) { tree.shake = 1; world.treeChanged(tree); } }
+    for (const tree of nearbyTrees(world, G.x, G.z, 90)) { if (!tree) continue; if (Math.hypot(tree.x - G.x, tree.z - G.z) < 90) { tree.shake = 1; world.treeChanged(tree); } }
   }
 
   function land(eye) {
@@ -408,11 +409,11 @@ export function createGather({ air, world, fx, ruin, scene, fire = null, heard =
     fissures.length = 0;
     for (let n = 0; n < Math.round(4 + 5 * q); n++) {
       let a = (n / 9) * 6.283 + rnd(0.3), r = R * 1.5; const end = 42 + 34 * Math.random(), pts = [];
-      while (r < end) { const x = G.x + Math.cos(a) * r, z = G.z + Math.sin(a) * r; if (Math.abs(x) > 116 || Math.abs(z) > 116) break; pts.push([x, z]); r += 4 + 1.5 * Math.random(); a += rnd(0.13); }
+      while (r < end) { const x = G.x + Math.cos(a) * r, z = G.z + Math.sin(a) * r; if (mapDistance(world, x, z) < 12) break; pts.push([x, z]); r += 4 + 1.5 * Math.random(); a += rnd(0.13); }
       if (pts.length > 2) fissures.push({ pts, w: 0.9 + 0.9 * Math.random(), depth: 1.3 + 1.5 * Math.random(), far: r });
     }
     fissures.sort((p, q) => q.far - p.far);
-    const g = world.ground(G.x, G.z), wet = g < world.water, far = Math.max(0, 1 - Math.hypot(G.x - eye.x, G.z - eye.z) / 160);
+    const g = world.ground(G.x, G.z), wet = g < waterLevel(world, G.x, G.z), far = Math.max(0, 1 - Math.hypot(G.x - eye.x, G.z - eye.z) / 160);
     say('gatherImpact', { x: G.x, y: g, z: G.z, R });
     fx.attract = null; ray.set(C, C, 0, 0.1, 0.1, [1, 1, 1], [1, 1, 1], 0); light.power = 0; hot = 0; burn.visible = false; shell.visible = false;
     // (the ground: a hollow near twice as wide as the ball, its floor broken, and smaller ones round it where pieces of it struck)
@@ -464,12 +465,12 @@ export function createGather({ air, world, fx, ruin, scene, fire = null, heard =
     if (q > 0.75 || (tick % 3) === 0 || to > WIDE - 1.5) { world.scour?.(G.x, G.z, Math.max(0, scoured - 4), to - 4, WIDE); scoured = to; }
     ruin?.wave?.(G, was, to, WIDE, THROW, 0.32 + 0.45 * (1 - q));
     // (what trees it leaves standing it leaves burning; and the ground it passes over is set alight in patches, and blackened)
-    for (let t = 1; t < world.trees.length; t++) { const tree = world.trees[t], d = Math.hypot(tree.x - G.x, tree.z - G.z); if (d >= was && d < to) { tree.shake = 1; if (!tree.gone && d < 95) { tree.frost = 0; if (d < 60) { tree.burnt = Math.max(tree.burnt, 0.6); tree.burning = 1; } else fire?.kindle(tree); } world.treeChanged(tree); } }
+    for (const tree of nearbyTrees(world, G.x, G.z, to)) { if (!tree) continue; const d = Math.hypot(tree.x - G.x, tree.z - G.z); if (d >= was && d < to) { tree.shake = 1; if (!tree.gone && d < 95) { tree.frost = 0; if (d < 60) { tree.burnt = Math.max(tree.burnt, 0.6); tree.burning = 1; } else fire?.kindle(tree); } world.treeChanged(tree); } }
     if (to < 88) {
       const ni = 34 * dt * (0.5 + to / 50) * q;
       for (let q = Math.floor(ni) + (Math.random() < ni % 1 ? 1 : 0); q > 0; q--) {
         const a = Math.random() * 6.283, d = to + 1 + 3 * Math.random(), x = G.x + Math.cos(a) * d, z = G.z + Math.sin(a) * d;
-        if (Math.abs(x) > 120 || Math.abs(z) > 120 || world.ground(x, z) < world.water + 0.1) continue;
+        if (mapDistance(world, x, z) < 8 || world.ground(x, z) < waterLevel(world, x, z) + 0.1) continue;
         fire?.ignite(x, z, 3 + 3.5 * Math.random(), 1); world.mark(x, z, 5 + 5 * Math.random(), 0, 0.75);
       }
     }
@@ -477,8 +478,8 @@ export function createGather({ air, world, fx, ruin, scene, fire = null, heard =
     const sp = (to - was) / Math.max(dt, 1e-3), n = 200 * dt * (0.4 + to / 60) * (1 - 0.5 * gone);
     for (let q = Math.floor(n) + (Math.random() < n % 1 ? 1 : 0); q > 0; q--) {
       const a = Math.random() * 6.283, x = G.x + Math.cos(a) * to, z = G.z + Math.sin(a) * to;
-      if (Math.abs(x) > 126 || Math.abs(z) > 126) continue;
-      const y = Math.max(world.ground(x, z), world.water), p = Math.random();
+      if (mapDistance(world, x, z) < 2) continue;
+      const y = surfaceAt(world, x, z), p = Math.random();
       if (p < 0.45) spawn({ kind: 2, x, y: y + 1 + 3 * Math.random(), z, vx: Math.cos(a) * sp * 0.35, vy: 1 + 4 * Math.random(), vz: Math.sin(a) * sp * 0.35, life: 2.6 + 2.4 * Math.random(), size: [3, 10 + 8 * Math.random()], colour: [0.56, 0.47, 0.36], alpha: 0.42 * (1 - 0.6 * gone), drag: 1 });
       else if (p < 0.8) spawn({ kind: 4, x, y: y + 0.3, z, vx: Math.cos(a) * sp * (0.3 + 0.4 * Math.random()), vy: 3 + 10 * Math.random(), vz: Math.sin(a) * sp * (0.3 + 0.4 * Math.random()), life: 1.6 + 1.4 * Math.random(), size: [0.09, 0.09], colour: world.grassAt(x, z) > 0.3 ? [0.3 + 0.2 * Math.random(), 0.6, 0.14] : [0.3, 0.2, 0.11], grav: -6, drag: 0.8, rot: Math.random() * 6.283, spin: rnd(10) });
       else spawn({ kind: 4, x, y: y + 0.3, z, vx: Math.cos(a) * sp * 0.4, vy: 5 + 12 * Math.random(), vz: Math.sin(a) * sp * 0.4, life: 2 + 1.5 * Math.random(), size: [0.1 + 0.16 * Math.random(), 0.1 + 0.12 * Math.random()], colour: Math.random() < 0.5 ? [0.32, 0.2, 0.1] : [0.16, 0.1, 0.06], grav: -14, drag: 0.4, rot: Math.random() * 6.283, spin: rnd(12) });
@@ -654,7 +655,7 @@ export function createGather({ air, world, fx, ruin, scene, fire = null, heard =
         for (let q = Math.floor(ns) + (Math.random() < ns % 1 ? 1 : 0); q > 0; q--) { tA.set(rnd(1), rnd(1), rnd(1)).normalize(); const d0 = R * (2 + 3.5 * Math.random()) + 4, sp = 30 + 40 * Math.random() + 70 * surge; spawn({ kind: 5, x: C.x + tA.x * d0, y: C.y + tA.y * d0, z: C.z + tA.z * d0, vx: -tA.x * sp, vy: -tA.y * sp, vz: -tA.z * sp, life: Math.min(0.5, (d0 - R) / sp), size: [0.05, 0.05], colour: [1, 0.97, 0.9], alpha: 0.4, rot: 40 + 40 * Math.random() }); }
         const n = hush || !struck ? 0 : (26 + 150 * heat) * dt;
         for (let q = Math.floor(n) + (Math.random() < n % 1 ? 1 : 0); q > 0; q--) {
-          const a = Math.random() * 6.283, d = reach * Math.sqrt(Math.random()), x = G.x + Math.cos(a) * d, z = G.z + Math.sin(a) * d, gy = Math.max(world.ground(x, z), world.water), p = Math.random();
+          const a = Math.random() * 6.283, d = reach * Math.sqrt(Math.random()), x = G.x + Math.cos(a) * d, z = G.z + Math.sin(a) * d, gy = surfaceAt(world, x, z), p = Math.random();
           if (p < 0.5) { if (world.grassAt(x, z) > 0.3) spawn({ kind: 4, x, y: gy + 0.3, z, vx: rnd(1), vy: 1.5 + 3 * Math.random(), vz: rnd(1), life: 3.5 + 1.5 * Math.random(), size: [0.09, 0.09], colour: Math.random() < 0.8 ? [0.3 + 0.2 * Math.random(), 0.6, 0.14] : [1, 0.95, 0.85], rot: Math.random() * 6.283, spin: rnd(9) }); }
           else if (p < 0.8) spawn({ kind: 4, x, y: gy + 0.2, z, vx: rnd(1), vy: 2 + 3 * Math.random(), vz: rnd(1), life: 3.5 + 1.5 * Math.random(), size: [0.07 + 0.1 * Math.random(), 0.07 + 0.08 * Math.random()], colour: Math.random() < 0.5 ? [0.32, 0.22, 0.12] : [0.2, 0.14, 0.08], rot: Math.random() * 6.283, spin: rnd(11) });
           else spawn({ kind: 2, x, y: gy + 0.4, z, vx: rnd(0.8), vy: 1 + 2 * Math.random(), vz: rnd(0.8), life: 3 + 2 * Math.random(), size: [0.6, 2.8], colour: [0.5, 0.4, 0.28], alpha: 0.16, drag: 0.3 });
@@ -665,7 +666,7 @@ export function createGather({ air, world, fx, ruin, scene, fire = null, heard =
         U.uHole.value.set(C.x, C.y, C.z, Math.min(1.4, strength));
         // (the grass leans toward the place under it: no more than leans, or it lies flat and pale for fifty metres round)
         U.uPush.value[3].set(G.x, G.z, reach, -0.55 * Math.min(1, strength) - 0.3 * surge * (1 - hk));
-        for (let t = 1; t < world.trees.length; t++) { const tree = world.trees[t], d = Math.hypot(tree.x - G.x, tree.z - G.z); if (d < reach + 12 && tree.clumps.length) { tree.shake = Math.max(tree.shake ?? 0, 0.7 * strength * (1 - d / (reach + 12))); world.treeChanged(tree); } }
+        for (const tree of nearbyTrees(world, G.x, G.z, reach + 12)) { if (!tree) continue; const d = Math.hypot(tree.x - G.x, tree.z - G.z); if (d < reach + 12 && tree.clumps.length) { tree.shake = Math.max(tree.shake ?? 0, 0.7 * strength * (1 - d / (reach + 12))); world.treeChanged(tree); } }
         turn += dt * (0.1 + 0.16 * heat + 1.1 * surge * surge) * (1 - hk);
         // (the rings that go out: along the grass from where the light struck, and from under the ball when it is crushed, with one in the air round it)
         if (struck && hit < 0.8) { U.uShock.value.set(G.x, G.z, 3 + 55 * hit, 2.2 * (1 - hit / 0.8)); ringOn = true; }
@@ -681,7 +682,7 @@ export function createGather({ air, world, fx, ruin, scene, fire = null, heard =
           // (in on itself, by a hand's breadth: everything on it is pressed home)
           if (since >= HUSH) {
             phase = 'fall'; since = 0; vy = 0; fellFrom = C.y; hot = 0; say('gatherFall', { R });
-            hollow = world.digs && world.digPlan && world.ground(G.x, G.z) >= world.water ? world.digPlan(G.x, G.z, R * 2.1, Math.min(9.5, R * 0.8), { rays: 1 }) : null;
+            hollow = world.digs && world.digPlan && world.ground(G.x, G.z) >= waterLevel(world, G.x, G.z) ? world.digPlan(G.x, G.z, R * 2.1, Math.min(9.5, R * 0.8), { rays: 1 }) : null;
           }
         }
       } else if (phase === 'fall') {

@@ -1,0 +1,253 @@
+/* A single illuminated chart. Coordinate space stays 640 by 576. */
+#lobby.st-open > :not(#sandbox-travel) { display:none }
+#sandbox-travel {
+  --u:min(.92vw,1.025vh);
+  --gold:#ffda91;
+  --ivory:#fff1cd;
+  --ink:#171324;
+  position:absolute;
+  inset:0;
+  isolation:isolate;
+  display:grid;
+  place-items:center;
+  overflow:hidden;
+  user-select:none;
+  color:var(--ivory);
+  background:radial-gradient(ellipse at center,#24193674,#0b0819ef 88%);
+}
+#sandbox-travel[hidden], #sandbox-travel [hidden] { display:none!important }
+#lobby #sandbox-travel :where(button:not(.back-btn)) {
+  all:unset;
+  cursor:pointer;
+  box-sizing:border-box;
+  text-align:center;
+  touch-action:manipulation;
+  -webkit-tap-highlight-color:transparent;
+}
+#lobby #sandbox-travel button::before { content:none }
+#lobby #sandbox-travel .back-btn { z-index:8; }
+#sandbox-travel .st-book {
+  position:relative;
+  isolation:isolate;
+  width:calc(100 * var(--u));
+  width:round(nearest, 100 * var(--u), 10px);
+  aspect-ratio:10/9;
+  margin-bottom:4.3vh;
+  margin-bottom:round(nearest, 4.3vh, 2px);
+  transition:opacity .2s;
+}
+#sandbox-travel .st-frame, #sandbox-travel .st-confirm {
+  border:1px solid #ffe1a1;
+  box-shadow:0 0 0 3px #201722,0 0 0 4px #a07a4d,0 1vh 7vh #070411ed;
+  background:#161526;
+}
+#sandbox-travel .st-frame, #sandbox-travel .st-art, #sandbox-travel canvas {
+  position:absolute;
+  inset:0;
+  height:100%;
+  width:100%;
+  box-sizing:border-box;
+}
+#sandbox-travel .st-art { pointer-events:none }
+/* One print layer. Subpixel gradients over the art shimmer at fractional display scales. */
+#sandbox-travel .st-frame { border:none;outline:1px solid #ffe1a1 }
+#sandbox-travel .st-corner {
+  color:var(--gold);
+  position:absolute;
+  width:8%;
+  z-index:2;
+  left:0;top:0;
+  pointer-events:none;
+  fill:none;stroke:currentColor;
+  filter:drop-shadow(0 1px 2px #201122);
+}
+#sandbox-travel .st-corner:nth-of-type(2) { left:auto;right:0;transform:scaleX(-1) }
+#sandbox-travel .st-corner:nth-of-type(3) { top:auto;bottom:0;transform:scaleY(-1) }
+#sandbox-travel .st-corner:nth-of-type(4) { inset:auto 0 0 auto;transform:rotate(180deg) }
+#sandbox-travel .st-title, #sandbox-travel .st-place {
+  position:absolute;
+  z-index:2;
+  inset:1.7% 0 auto;
+  text-align:center;
+  pointer-events:none;
+  text-shadow:0 2px 3px #100921,0 0 .55em #110720;
+}
+#sandbox-travel h2 {
+  font:normal small-caps 4.4em/1.04 'Palatino Linotype',Palatino,Georgia,serif;
+  letter-spacing:.055em;
+  margin:0;
+  color:#fff2cb;
+}
+#sandbox-travel .st-title { font-size:var(--u) }
+#sandbox-travel .st-flourish {
+  fill:var(--gold);
+  width:21em;
+  display:block;
+  margin:.15em auto;
+  filter:drop-shadow(0 1px 2px #151020);
+}
+#lobby #sandbox-travel .st-pin {
+  position:absolute;
+  z-index:3;
+  font-size:max(11.5px,calc(2.18 * var(--u)));
+  transform:translate(-50%,-50%);
+  white-space:nowrap;
+  color:var(--ivory);
+  letter-spacing:.015em;
+}
+#lobby #sandbox-travel .st-pin::before {
+  content:'';
+  display:block;
+  inset:auto 0 50%;
+  height:calc(8 * var(--u) + var(--lift, 0px));
+  width:auto;
+  margin:0;
+  transform:none;
+  background:transparent;
+  box-shadow:none;
+}
+/* The bridge and its bell tower occupy the centre of the chart. Leave
+   them visible and clickable when the player is standing at the gate. */
+#lobby #sandbox-travel .st-pin.st-above { margin-top:calc(-18 * var(--u)) }
+#lobby #sandbox-travel .st-pin.st-above::before { inset:50% 0 auto;height:calc(14 * var(--u)) }
+#sandbox-travel .st-label {
+  position:relative;
+  display:flex;
+  align-items:center;
+  padding:.18em .54em;
+  gap:.35em;
+  border:1px solid transparent;
+  line-height:1.25;
+  font-weight:700;
+  color:#35201c;
+  paint-order:stroke fill;
+  -webkit-text-stroke:.17em #fae9be;
+  text-shadow:0 .08em .18em #fff1bb,0 0 .37em #f6e0aa;
+}
+#sandbox-travel .st-mark {
+  display:none;place-items:center;
+  box-sizing:border-box;
+  width:1.55em;height:1.55em;
+  color:var(--gold);
+  border-radius:50%;
+  border:1px solid #f6d9969c;
+}
+#sandbox-travel .st-ink { width:76%;height:76%;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round }
+#lobby #sandbox-travel .st-pin.st-active { z-index:4 }
+#sandbox-travel .st-active .st-label {
+  color:#fff0c9;
+  background:#53242a;
+  border-color:#ffdc89;
+  border-radius:.2em;
+  box-shadow:0 0 0 2px #53242a,0 .14em .38em #48220ec4;
+  text-shadow:0 1px 1px #201215;
+  -webkit-text-stroke:0;
+}
+#sandbox-travel .st-active .st-mark { display:grid;color:#ffe4a4;background:#48202a;border-color:#a96a3d }
+#sandbox-travel .st-distance {
+  display:none;
+  font-size:.78em;
+  line-height:1.15;
+  letter-spacing:.03em;
+  border-left:1px solid #e0ad67a8;
+  padding-left:.55em;
+  margin-left:.16em;
+  color:#ffda91;
+  font-weight:normal;
+}
+#sandbox-travel .st-active .st-distance { display:block }
+#sandbox-travel .st-player {
+  position:absolute;
+  z-index:5;
+  display:grid;place-items:center;
+  transform:translate(-50%,-50%);
+  width:calc(3.22 * var(--u));aspect-ratio:1;
+  pointer-events:none;
+  background:#102a40;
+  border:1px solid #d4ffff;
+  box-shadow:0 0 0 2px #132332,0 0 0 .39em #57f7ff40,0 0 1em #3bfaff;
+  border-radius:50%;
+  font-size:calc(1.1 * var(--u));
+}
+#sandbox-travel .st-arrow { width:91%;fill:#7affff;stroke:#153648;stroke-width:1;transform:rotate(var(--st-yaw)) }
+#sandbox-travel .st-rose {
+  position:absolute;z-index:2;
+  left:4%;bottom:3.3%;width:7%;
+  color:#ffe3a0;fill:none;stroke:currentColor;
+  text-anchor:middle;filter:drop-shadow(0 1px 2px #1b101a);
+}
+#sandbox-travel .st-rose text { fill:currentColor;stroke:none;font-size:12px;font-weight:bold }
+#lobby #sandbox-travel .st-switch, #lobby #sandbox-travel .st-answers button {
+  color:var(--ivory);
+  background:linear-gradient(#2c2234f7,#110e20);
+  border:1px solid #e4bc76;
+  border-radius:2em;
+  padding:.51em 1.35em;
+  box-shadow:0 0 0 2px #1a1224,0 2px .65em #08061188;
+  line-height:1.1;
+  letter-spacing:.025em;
+  white-space:nowrap;
+}
+#lobby #sandbox-travel .st-switch {
+  position:absolute;
+  z-index:3;
+  left:50%;bottom:3.3%;
+  transform:translateX(-50%);
+  font-size:max(13px,calc(2.15 * var(--u)));
+}
+#sandbox-travel .st-switch span { margin-left:.4em }
+#lobby #sandbox-travel .st-switch.st-shift { left:74% }
+#lobby #sandbox-travel .st-switch.st-active, #lobby #sandbox-travel .st-answers button.st-active {
+  background:linear-gradient(#fff0c6,#e3af5a);
+  color:#2c1520;
+  border-color:#ffecbf;
+  box-shadow:0 0 0 2px #573225,0 0 0 3px #f5cb86,0 0 1em #ffc35966;
+}
+#sandbox-travel .st-note:not(:empty) {
+  position:absolute;bottom:12%;left:50%;transform:translateX(-50%);
+  z-index:6;background:#351526f5;padding:.6em 1.3em;color:var(--ivory);
+}
+#sandbox-travel .st-help {
+  position:absolute;bottom:1.1vh;
+  display:flex;gap:.58em;align-items:center;
+  font-size:clamp(11px,1.85vh,2.9vw);
+  letter-spacing:.04em;color:#eeddbb;
+}
+#sandbox-travel .st-help kbd { color:#ffdf9c;font:inherit;font-weight:600 }
+#sandbox-travel .st-help i { width:.3em;height:.3em;transform:rotate(45deg);background:#f4ca8380;margin:0 .35em }
+#sandbox-travel .st-dim { opacity:.25;pointer-events:none }
+#sandbox-travel .st-confirm {
+  position:absolute;
+  width:62em;max-width:90vw;
+  isolation:isolate;
+  font-size:min(1.4vw,1.19vh);
+  text-align:center;
+  background:radial-gradient(ellipse at 50% 45%,#36283d,#151224 72%);
+}
+#sandbox-travel .st-preview { display:block;width:100%;height:28em;object-fit:cover;mask-image:linear-gradient(black 37%,transparent) }
+#sandbox-travel .st-place { top:17em }
+#sandbox-travel .st-rule { text-transform:uppercase;font-weight:bold;font-size:1.55em;letter-spacing:.34em;color:var(--gold);margin-bottom:.45em }
+#sandbox-travel .st-confirm h2 { font:italic 5.15em/1.1 'Palatino Linotype',Georgia,serif;letter-spacing:0 }
+#sandbox-travel .st-place .st-flourish { margin-top:1em }
+#sandbox-travel #st-warning { margin:1.15em auto; font-size:2.1em;line-height:1.5;letter-spacing:.015em;color:#f8ebd2;max-width:94% }
+#sandbox-travel .st-answers { display:flex;justify-content:center;gap:1.6em;font-size:2.2em;padding-bottom:1.8em }
+#lobby #sandbox-travel .st-answers button { min-width:8em }
+@media (max-aspect-ratio: 3/2) {
+  #lobby #sandbox-travel .back-btn { top:2.5vh;left:2vw;background:#130e20d9 }
+}
+@media (max-width:590px), (max-height:530px) {
+  #lobby #sandbox-travel .st-pin { font-size:max(10px,calc(2.2 * var(--u))) }
+  #sandbox-travel .st-active .st-mark { display:none }
+  #sandbox-travel .st-label { padding:.3em .6em }
+  #lobby #sandbox-travel .st-switch { bottom:2%;font-size:max(11px,calc(2.35 * var(--u))) }
+  #sandbox-travel .st-title { font-size:calc(1.16 * var(--u)) }
+  #sandbox-travel .st-help { bottom:.7vh }
+}
+@media (max-width:369px), (max-height:350px) {
+  #sandbox-travel .st-label { padding:.12em .3em;gap:.19em }
+  #lobby #sandbox-travel .st-pin { font-size:9.5px;letter-spacing:0 }
+  #sandbox-travel .st-distance { padding-left:.32em;margin-left:0 }
+}
+@media (prefers-reduced-motion:reduce) {
+  #sandbox-travel * { transition:none!important }
+}

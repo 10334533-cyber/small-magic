@@ -2589,10 +2589,12 @@ export function createSound({ purpleMusic = false, offline = 0 } = {}) {
     const f = walker.feet, S = world.state, g = world.ground(f.x, f.z);
     // (the Shrine's floor of water: domain.js)
     if (world.flooded?.(f.x, f.z)) return 'wade';
-    if (g < world.water - 0.02) return 'water';
+    // A quayside or bridge can be dry several metres above the riverbed.
+    const water = world.waterAt?.(f.x, f.z) ?? world.water;
+    if (g < water - 0.02 && (!world.vale || f.y <= water + 0.08)) return 'water';
     const i = Math.floor((f.x - S.x0) / S.cell), j = Math.floor((f.z - S.z0) / S.cell);
     if (i >= 0 && j >= 0 && i < S.N && j < S.N) { const k = (j * S.N + i) * 4; if (S.data[k + 1] > 110) return 'snow'; if (S.data[k] > 110) return 'ash'; }
-    if (world.walk && world.walk(f.x, f.z) > g + 0.03) return 'stone';
+    if (world.walk && world.walk(f.x, f.z, world.vale ? f.y : undefined) > g + 0.03) return 'stone';
     return world.pathAt(f.x, f.z) > 0.5 ? 'dirt' : 'grass';
   }
   /** One step. `hard`: 0 strolling to 1 at a run. Never the same recording twice running; each foot a little to its own side. */
@@ -2709,7 +2711,7 @@ export function createSound({ purpleMusic = false, offline = 0 } = {}) {
     let burnt = 0, frozen = 0, lush = 0, wet = 0, near = 0;
     for (let n = 0; n < RING.length; n++) {
       const x = f.x + RING[n][0], z = f.z + RING[n][1];
-      if (world.ground(x, z) < world.water) wet++;
+      if (world.ground(x, z) < (world.waterAt?.(x, z) ?? world.water)) wet++;
       if (n > 16) continue;
       const i = Math.floor((x - S.x0) / S.cell), j = Math.floor((z - S.z0) / S.cell);
       if (i < 0 || j < 0 || i >= S.N || j >= S.N) continue;

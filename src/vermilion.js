@@ -3,6 +3,7 @@
 // fight with the boss as it was: its light, its flight, its turning, its burst. What is new here is how it is cast:
 // one for each press, eleven of them as fast as the button can be pressed, and then a short wait; and it goes after
 // the boss by itself unless it was loosed well wide of him.
+import { waterLevel } from './spell-world.js';
 import * as THREE from 'three';
 import { createHitSparks } from './hit-spark.js';
 
@@ -152,7 +153,7 @@ export function createVermilion({ air, world, fx, ruin, scene, heard }) {
           heard?.('vermilion', { what: 'burst', x: p.x, z: p.z, last: s.last, n: s.n, on: onThem });
           ruin?.blast(p, SHOT_BURST, 2.2);
           // (a crater, if it burst on the land or near it: not more than two a second, each is dear)
-          if (world.digs && dug <= 0 && !(onThem && hooks.spare) && p.y < world.ground(p.x, p.z) + 2.5 && world.ground(p.x, p.z) > world.water) { dug = 0.5; world.dig(p.x, p.z, 3.2, 2); ruin?.heave?.(p.x, p.z, 3.2, { sods: 8, clods: 18, power: 1 }); }
+          if (world.digs && dug <= 0 && !(onThem && hooks.spare) && p.y < world.ground(p.x, p.z) + 2.5 && world.ground(p.x, p.z) > waterLevel(world, p.x, p.z)) { dug = 0.5; world.dig(p.x, p.z, 3.2, 2); ruin?.heave?.(p.x, p.z, 3.2, { sods: 8, clods: 18, power: 1 }); }
           hooks.impact?.(p, onThem, s);
           // (its cone of sparks, on along the way it went; and all round it)
           Q.setFromUnitVectors(FWD, s.v);
