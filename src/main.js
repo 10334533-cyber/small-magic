@@ -53,7 +53,7 @@ import { SEEN, WAYS } from './rival-mark.js';
 import { KIT_RULES } from './duel-kit.js';
 import { createAimLab } from './aim-lab.js';
 import { createLoadoutPick } from './loadout-pick.js';
-import { SLOTS, MADE } from './duel-loadout.js';
+import { SLOTS, MADE, KEYS_MADE, keyWord } from './duel-loadout.js';
 import { createVersus } from './versus.js';
 import { createSlashes } from './slash.js';
 import { createVersusNet } from './versus-net.js';
@@ -917,7 +917,7 @@ const duel = duelling && me && other ? createDuel({ world, air, fx, fire, scene,
 // (the aim playground: L in Practise. What it sets is this device's own aim help, so it is made with the duel, shut)
 const aimLab = duel && !capture ? createAimLab({ rules: KIT_RULES, camera, dom: renderer.domElement, mind: () => (net?.playing ? null : duel.mind) }) : null;
 // (which spells you take into a duel, on which key: the profile's Spells tab, standings.js)
-const loadoutPick = duel && !capture ? createLoadoutPick({ set: (l) => { duel.loadout = l; duelHint(); } }) : null;
+const loadoutPick = duel && !capture ? createLoadoutPick({ set: (l) => { duel.loadout = l; duelHint(); }, setKeys: (k) => { duel.keys = k; duelHint(); } }) : null;
 // Another player to fight, where the game is played on Patch (net.js); what the page does about it is said further down.
 let onNet = null, onKept = null, afterDuel = null;
 // (whether this player is signed in to Patch: null until Patch says. A guest plays every duel, and is asked to sign in,
@@ -955,13 +955,15 @@ function modeChosen(mode, sandbox_map) {
 const SLOT_WORDS = { spear: (k) => `hold ${k}: leap with Zeus's Spear, let go to throw`, chains: (k) => `${k}: Chains, at the rival you look at`, gaze: (k) => `hold ${k}: the Gaze, where you look`, shield: (k) => `hold ${k}: the Great Shield, let go to throw it`, earth: (k) => `hold ${k}: Earth, look over the ground; let go for its dragons`, ward: (k) => `${k}: ward`, singularity: (k) => `hold ${k}: a Singularity where you look, let go to burst it`, blue: (k) => `hold ${k}: Blue, lead it, let go to burst it`, fire: (k) => `hold ${k}: a fireball, let go to throw`, blast: (k) => `${k}: an explosion where you look`, frost: (k) => `hold ${k}: frost where you look`, wall: (k) => `${k}: a wall` };
 const SLOT_ROWS = { spear: (k) => [`${k}${k === 'Q' ? ' or the wheel' : ''}, held`, "Zeus's Spear: you leap; let go to throw"], chains: (k) => [k, 'Chains, at the rival you look at'], cleave: (k) => [`${k}, then left button`, 'Cleave: click, move, click to cut (or drag)'], con: (k) => [`${k}, then left button`, 'Constellation: click, circle, click to fire (or drag)'], gaze: (k) => [`${k}, held`, 'Gaze: eyes open where you look'], shield: (k) => [`${k}, held`, 'Great Shield: let go to throw it back'], earth: (k) => [`${k}, held`, 'Earth: look over the ground, let go for dragons'], ward: (k) => [k, 'Ward'], singularity: (k) => [`${k}, held`, 'Singularity: it pulls him in; let go to burst it'], blue: (k) => [`${k}, held`, 'Blue: lead the star; let go to burst it'], fire: (k) => [`${k}, held`, 'Fireball: let go to throw'], blast: (k) => [k, 'Explosion, where you look'], frost: (k) => [`${k}, held`, 'Frost, where you look'], wall: (k) => [k, 'Wall'] };
 const RIGHT_SLOT = SLOTS.findIndex((s) => s.mouse === 2), ORDER = [RIGHT_SLOT, ...SLOTS.map((_, i) => i).filter((i) => i !== RIGHT_SLOT)];
-const duelRows = () => { const l = duel?.loadout ?? MADE; return ORDER.map((i) => SLOT_ROWS[l[i]](SLOTS[i].row ?? SLOTS[i].key)); };
+// (each slot by the key the player has it on: duel-loadout.js `keyWord`)
+const slotKey = (i) => keyWord((duel?.keys ?? KEYS_MADE)[i]);
+const duelRows = () => { const l = duel?.loadout ?? MADE; return ORDER.map((i) => SLOT_ROWS[l[i]](slotKey(i))); };
 function duelHint() {
   if (!duel) return;
   document.getElementById('spells').hidden = true; const h = document.getElementById('hint'); if (!h) return;
   // (Classic: its own spells, always the same)
   if (CLASSIC) { h.innerHTML = `WASD move &middot; Space jumps, again in the air &middot; Shift dashes, upward with Space<br>Left button: tap for lightning, hold for fire &middot; Right button: ward &middot; Q: an explosion &middot; hold E: frost &middot; F: a wall${dev ? ' &middot; T calms or stills the rival' : ''} &middot; V changes the view &middot; P pauses &middot; H hides this`; return; }
-  const l = duel.loadout, made = l.join() === MADE.join(), held = ORDER.map((i) => [l[i], SLOTS[i].row ?? SLOTS[i].key]);
+  const l = duel.loadout, made = l.join() === MADE.join() && duel.keys.join() === KEYS_MADE.join(), held = ORDER.map((i) => [l[i], slotKey(i)]);
   const taken = held.filter(([k]) => k === 'cleave' || k === 'con').map(([k, key]) => `${key} ${k === 'cleave' ? 'a Cleave' : 'a Constellation'}`), rest = held.filter(([k]) => SLOT_WORDS[k]).map(([k, key]) => SLOT_WORDS[k](key));
   if (made) h.innerHTML = `WASD move &middot; Space jumps, again in the air &middot; Shift dashes, upward with Space<br>Left button: Vermilion &middot; Right button: ward &middot; hold Q: leap with Zeus's Spear, let go to throw &middot; E: Chains, at the rival you look at<br>1 takes up a Cleave, 2 a Constellation: click to begin it and click to cast, or drag it${dev ? ' &middot; T calms or stills the rival' : ''} &middot; V changes the view &middot; P pauses &middot; H hides this${dev ? '<br>5 6 7 8 9 0 change the rules' : ''}`;
   else h.innerHTML = `WASD move &middot; Space jumps, again in the air &middot; Shift dashes, upward with Space<br>Left button: Vermilion${rest.map((r) => ` &middot; ${r}`).join('')}${taken.length ? `<br>${taken.join(', ')} taken up: click to begin it and click to cast, or drag it` : ''}${dev ? ' &middot; T calms or stills the rival' : ''} &middot; V changes the view &middot; P pauses &middot; H hides this`;
@@ -2084,7 +2086,7 @@ if (!capture) {
       loadoutPick.mount(loadoutHost.querySelector('.host'), { go: { text: 'Back to practice', go: () => menu.run({ do: 'resume' }) } });
     },
     hide() { loadoutHost?.remove(); loadoutHost = null; },
-    key(e) { if ((e.code === 'Escape' || e.code === 'Backspace') && !loadoutHost?.querySelector('.lo-big')) { if (!e.repeat) page('pause'); return true; } loadoutPick.key(e); return true; },
+    key(e) { if ((e.code === 'Escape' || e.code === 'Backspace') && !loadoutHost?.querySelector('.lo-big') && !loadoutPick.listening) { if (!e.repeat) page('pause'); return true; } loadoutPick.key(e); return true; },
   };
   onKept = (m, room) => {
     lab.kept = m;

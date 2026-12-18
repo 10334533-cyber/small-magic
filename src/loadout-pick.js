@@ -9,7 +9,7 @@
 // A click only opens a page. What is chosen is kept on this device, signed in or not,
 // and is yours in every duel you play here until it is changed. The arrow keys go through the spells, Enter puts
 // the one pointed at on the key picked, and a key's own key picks it.
-import { SLOTS, POOL, MADE, spellOf, kept, keep } from './duel-loadout.js';
+import { SLOTS, POOL, MADE, spellOf, kept, keep, keysKept, keepKeys, keyCap, takenFor, KEYS_MADE, KEYS_NEAR } from './duel-loadout.js';
 import { KIT_RULES as K } from './duel-kit.js';
 import { MORE_RULES as M } from './duel-more.js';
 import { RULES } from './duel.js';
@@ -72,7 +72,6 @@ const clipOf = (k) => `duel-spells/${k === 'con' ? 'constellation' : k}.mp4`;
 const ONLY = {};
 const fits = (k, i) => !ONLY[k] || ONLY[k].includes(SLOTS[i].slot);
 /** The right button's cap says so in a word. */
-const capOf = (sl) => (sl.mouse === 2 ? 'Right' : sl.key);
 /** His hand (book.js loads it too, in the sandbox). */
 const HAND = 'Small Magic Hand';
 let handAsked = false;
@@ -129,6 +128,14 @@ const CSS = `
   .loadout .lo-keys { display: flex; justify-content: space-between; margin: calc(var(--u) * 1.2) calc(var(--u) * .6) 0; }
   .loadout .lo-slot { position: relative; width: calc(var(--u) * 11); display: flex; flex-direction: column; align-items: center; cursor: pointer; padding-top: calc(var(--u) * 2.4); }
   .loadout .lo-cap { position: absolute; top: 0; left: 50%; transform: translateX(-50%); min-width: calc(var(--u) * 2.6); text-align: center; padding: calc(var(--u) * .15) calc(var(--u) * .6); border-radius: calc(var(--u) * .5); border: calc(var(--u) * .18) solid ${INK2}; font-size: calc(var(--u) * 1.5); line-height: 1.2; color: ${INK}; font-style: normal; background: rgba(255,248,226,.4); }
+  .loadout .lo-cap { cursor: pointer; }
+  .loadout .lo-cap:hover { border-color: ${INK}; background: rgba(255,248,226,.8); }
+  .loadout .lo-cap.lo-listen { background: #f8dc95; border-color: #8a5a12; color: ${INK}; font-style: italic; white-space: nowrap; animation: lo-pulse 1s ease-in-out infinite; }
+  @keyframes lo-pulse { 50% { box-shadow: 0 0 0 calc(var(--u) * .5) rgba(214,160,60,.45); } }
+  .loadout .lo-keyopts { margin-top: calc(var(--u) * 1.1); text-align: center; font-style: italic; font-size: calc(var(--u) * 1.75); color: ${INK2}; min-height: calc(var(--u) * 1.8); }
+  #lobby .loadout .lo-keyopts button { all: unset; cursor: pointer; color: #8a5a12; border-bottom: calc(var(--u) * .12) solid currentColor; font-style: italic; }
+  #lobby .loadout .lo-keyopts button:hover { color: ${INK}; }
+  .loadout .lo-no-key { color: #8e2f1b; font-style: normal; }
   .loadout .lo-slot.lo-at .lo-cap { background: ${INK}; color: #f3e5c2; border-color: ${INK}; }
   .loadout .lo-med { position: relative; display: block; width: var(--s); height: var(--s); border-radius: 50%; --s: calc(var(--u) * 8.2); box-shadow: 0 calc(var(--u) * .3) calc(var(--u) * .7) rgba(40,24,8,.5); }
   .loadout .lo-med img { width: 100%; height: 100%; display: block; }
@@ -190,12 +197,15 @@ const CSS = `
 `;
 
 /** `set(list)`: told the loadout chosen, each time it changes. `hear(what)`: 'move' or 'choose', for the menu's sounds. */
-export function createLoadoutPick({ set = () => {}, hear = () => {} } = {}) {
+export function createLoadoutPick({ set = () => {}, setKeys = () => {}, hear = () => {} } = {}) {
+  // (the keys the slots are on, the player's own; `listening`: the slot whose key is being chosen, and what was refused)
+  let keys = keysKept(), listening = -1, refused = '';
+  const capAt = (i) => keyCap(keys[i]);
   // (`pointed`: the spell under the pointer, shown on the right page while it is; `pinned`: the one last clicked,
   // shown when nothing is pointed at; and with neither, the one on the key picked)
   let list = kept(), at = 0, pointed = null, pinned = null, shown = null, view = null, drag = null, dragged = false, act = null;
   const medOf = (s) => `<span class="lo-med" style="--c:${s.c}"><img src="ui/${s.art}.webp" alt="" draggable="false"></span>`;
-  const tagOf = (s, i) => (i >= 0 ? `<div class="lo-tag">On ${capOf(SLOTS[i])}</div>` : s.ult ? '<div class="lo-tag ult">Ultimate</div>' : CLASSIC_K.has(s.k) ? '<div class="lo-tag cl">Classic</div>' : `<div class="lo-tag new">${NEW.has(s.k) ? 'New' : ''}</div>`);
+  const tagOf = (s, i) => (i >= 0 ? `<div class="lo-tag">On ${capAt(i)}</div>` : s.ult ? '<div class="lo-tag ult">Ultimate</div>' : CLASSIC_K.has(s.k) ? '<div class="lo-tag cl">Classic</div>' : `<div class="lo-tag new">${NEW.has(s.k) ? 'New' : ''}</div>`);
   /** Spell `k` put on the key of slot `i`: where it was on another, the two change places. */
   function equip(k, i) {
     if (!fits(k, i)) return false;
@@ -212,7 +222,10 @@ export function createLoadoutPick({ set = () => {}, hear = () => {} } = {}) {
   function put(k) { if (equip(k, at)) { at = (at + 1) % SLOTS.length; draw(); } }
   function draw() {
     if (!view?.isConnected) return;
-    view.querySelector('.lo-keys').innerHTML = SLOTS.map((sl, i) => { const s = spellOf(list[i]); return `<div class="lo-slot${i === at ? ' lo-at' : ''}" data-slot="${i}"><span class="lo-cap">${capOf(sl)}</span>${medOf(s)}<div class="lo-nm">${s.name}</div><div class="lo-hint"></div></div>`; }).join('');
+    const near = keys.join() === KEYS_NEAR.join(), made = keys.join() === KEYS_MADE.join();
+    view.querySelector('.lo-keyopts').innerHTML = refused ? `<span class="lo-no-key">${refused}</span>` : listening >= 0 ? '<span>Press a key or a mouse button · Esc to keep it</span>'
+      : `<span>Click a key to change it</span>${near ? '' : ' · <button type="button" data-keyset="near">R and F for 1 and 2</button>'}${made ? '' : ' · <button type="button" data-keyset="made">Default keys</button>'}`;
+    view.querySelector('.lo-keys').innerHTML = SLOTS.map((sl, i) => { const s = spellOf(list[i]); return `<div class="lo-slot${i === at ? ' lo-at' : ''}" data-slot="${i}"><span class="lo-cap${i === listening ? ' lo-listen' : ''}" data-keycap="${i}" title="Change key">${i === listening ? 'Press a key' : capAt(i)}</span>${medOf(s)}<div class="lo-nm">${s.name}</div><div class="lo-hint"></div></div>`; }).join('');
     view.querySelector('.lo-pool').innerHTML = POOL.map((s) => `<div class="lo-sp${s.k === (pointed ?? pinned) ? ' lo-pt' : ''}" data-k="${s.k}">${medOf(s)}<div class="lo-nm">${s.name}</div>${tagOf(s, list.indexOf(s.k))}</div>`).join('')
       + '<button type="button" class="lo-made" data-made><span class="lo-reset"><svg viewBox="0 0 24 24"><path d="M4.5 12a7.5 7.5 0 1 0 2.2-5.3M4.5 4v4.5H9"/></svg></span><span class="lo-nm">As made</span><div class="lo-tag">Reset</div></button>';
     page();
@@ -246,7 +259,35 @@ export function createLoadoutPick({ set = () => {}, hear = () => {} } = {}) {
   }
   // A click opens a page: a spell's in the list, or a key's (and picks that key, for the keyboard). What goes on a
   // key is dragged there: a spell from the list onto a key, or one key onto another to change them over.
+  /** The slot being listened for takes `code`: refused, said why, if the game has it for something else; if another
+   *  slot had it, the two change keys. */
+  function bindKey(code) {
+    const i = listening; if (i < 0) return;
+    const why = takenFor(code);
+    if (why) { refused = `${keyCap(code)} is for ${why}`; hear('back'); draw(); return; }
+    const next = [...keys], j = keys.indexOf(code);
+    if (j >= 0 && j !== i) next[j] = keys[i];
+    next[i] = code;
+    keys = keepKeys(next); listening = -1; refused = ''; stopListening(); setKeys([...keys]); hear('choose'); draw();
+  }
+  // (a mouse's button, while a key is listened for: any but the left, which is Vermilion's, or a click away, which keeps it)
+  function heardMouse(e) {
+    if (listening < 0) return;
+    const cap = e.target.closest?.('[data-keycap]');
+    if (e.button === 0) { if (cap) return; e.preventDefault(); e.stopPropagation(); listening = -1; refused = ''; stopListening(); hear('back'); draw(); return; }
+    e.preventDefault(); e.stopPropagation(); bindKey(`Mouse${e.button}`);
+  }
+  const noMenu = (e) => { if (listening >= 0) e.preventDefault(); };
+  function listen(i) {
+    listening = i; refused = ''; at = i; hear('move'); draw();
+    addEventListener('mousedown', heardMouse, true); addEventListener('contextmenu', noMenu, true); addEventListener('auxclick', noMenu, true);
+  }
+  function stopListening() { removeEventListener('mousedown', heardMouse, true); setTimeout(() => { removeEventListener('contextmenu', noMenu, true); removeEventListener('auxclick', noMenu, true); }, 0); }
   function click(e) {
+    const cap = e.target.closest('[data-keycap]');
+    if (cap) { e.stopPropagation(); const i = Number(cap.dataset.keycap); if (listening === i) { listening = -1; refused = ''; stopListening(); draw(); } else listen(i); return; }
+    const set_ = e.target.closest('[data-keyset]');
+    if (set_) { e.stopPropagation(); keys = keepKeys(set_.dataset.keyset === 'near' ? KEYS_NEAR : KEYS_MADE); listening = -1; refused = ''; setKeys([...keys]); hear('choose'); draw(); return; }
     if (dragged) { dragged = false; e.stopPropagation(); return; }
     if (e.target.closest('.lo-big')) { e.stopPropagation(); big(false); return; }
     if (e.target.closest('.lo-clip')) { e.stopPropagation(); big(true); hear('move'); return; }
@@ -266,10 +307,10 @@ export function createLoadoutPick({ set = () => {}, hear = () => {} } = {}) {
   }
   /** What dropping the dragged spell on slot `i` would do, in a few words. */
   function outcome(k, i) {
-    if (!fits(k, i)) return `Not on ${capOf(SLOTS[i])}`;
+    if (!fits(k, i)) return `Not on ${capAt(i)}`;
     if (list[i] === k) return 'Already here';
     const was = list.indexOf(k);
-    return was >= 0 ? `${spellOf(list[i]).name} → ${capOf(SLOTS[was])}` : `Replaces ${spellOf(list[i]).name}`;
+    return was >= 0 ? `${spellOf(list[i]).name} → ${capAt(was)}` : `Replaces ${spellOf(list[i]).name}`;
   }
   function down(e) {
     if (e.button !== 0 || drag) return;
@@ -331,7 +372,7 @@ export function createLoadoutPick({ set = () => {}, hear = () => {} } = {}) {
       act = go ?? this.act;
       list = kept(); view = el; pointed = null; pinned = null; shown = null; drag = null; hand();
       el.innerHTML = `<style>${CSS}</style><div class="loadout"><div class="lo-book"><div class="lo-plate"></div>
-        <div class="lo-pg l"><div class="lo-title lo-deck"><b>Duel loadout</b></div><div class="lo-sub">What you take into every Arena duel</div><div class="lo-hd">Your keys</div><div class="lo-keys"></div><div class="lo-rule"></div><div class="lo-hd">Drag a spell onto a key</div><div class="lo-pool"></div></div>
+        <div class="lo-pg l"><div class="lo-title lo-deck"><b>Duel loadout</b></div><div class="lo-sub">What you take into every Arena duel</div><div class="lo-hd">Your keys</div><div class="lo-keys"></div><div class="lo-keyopts"></div><div class="lo-rule"></div><div class="lo-hd">Drag a spell onto a key</div><div class="lo-pool"></div></div>
         <div class="lo-pg r"><div class="lo-title"></div><div class="lo-clip"></div><div class="lo-says"></div><div class="lo-cast"></div><div class="lo-takes"></div></div>
       </div>${act ? `<button type="button" class="lo-go" data-go>${act.text}<svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button>` : ''}</div>`;
       const box = el.querySelector('.loadout');
@@ -343,9 +384,11 @@ export function createLoadoutPick({ set = () => {}, hear = () => {} } = {}) {
     /** A key (the profile's own, while this tab is shown): a slot's key picks it; the arrows go through the spells;
      *  Enter puts the one pointed at on the key picked. True if it was taken. */
     key(e) {
+      // (a key being listened for: whatever is pressed is what it is to be, but Esc, which keeps it as it was)
+      if (listening >= 0) { if (e.code === 'Escape') { listening = -1; refused = ''; stopListening(); hear('back'); draw(); } else if (!e.repeat) bindKey(e.code); e.preventDefault?.(); return true; }
       const open = view?.querySelector('.lo-big');
       if (open) { if (e.code === 'Escape' || e.code === 'Enter' || e.code === 'Space' || e.code === 'Backspace') { big(false); return true; } return true; }
-      const i = SLOTS.findIndex((sl) => sl.code && sl.code === e.code);
+      const i = keys.indexOf(e.code);
       if (i >= 0) { at = i; pointed = null; hear('move'); draw(); return true; }
       const way = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.code];
       if (way) { step(...way); return true; }
@@ -353,6 +396,8 @@ export function createLoadoutPick({ set = () => {}, hear = () => {} } = {}) {
       return false;
     },
     get list() { return [...list]; },
+    /** The slots' keys; and whether one is being chosen (its keys are all the picker's then). */
+    get keys() { return [...keys]; }, get listening() { return listening >= 0; },
     /** The spell whose page is open. */
     get shown() { return pointed ?? pinned ?? list[at]; },
     /** (for tools: the spell `k` put on the key of slot `i`; or `k`'s page opened) */

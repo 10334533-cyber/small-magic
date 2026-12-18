@@ -27,7 +27,7 @@ import { createDuelKit, KIT_RULES } from './duel-kit.js';
 import { createDashMeter } from './dash-meter.js';
 import { markFigure } from './rival-mark.js';
 import { ARENA } from './structures.js';
-import { SLOTS, MADE, POOL, POOLED, DRAWN, kept, sound as soundLoadout, said as sayLoadout, heard as hearLoadout } from './duel-loadout.js';
+import { SLOTS, MADE, POOL, POOLED, DRAWN, kept, sound as soundLoadout, said as sayLoadout, heard as hearLoadout, keysKept, soundKeys, keyCap } from './duel-loadout.js';
 import { CLASSIC } from './mode.js';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
@@ -786,7 +786,9 @@ export function createDuel({ world, air, fx, fire = null, scene, camera, walker,
   // it away. Held on their own keys, they asked for the mouse to be drawn with while the left button was lightning.)
   // (a loadout fills the keys Q, E, 1 and 2 (duel-loadout.js SLOTS): a spell that is drawn is taken up by its key, any
   // other is held on it. With the made loadout that is as it always was: Q the Spear, E the Chains, 1 and 2 taken up)
-  const slotAt = (code) => SLOTS.findIndex((s) => s.code === code), RIGHT = SLOTS.findIndex((s) => s.mouse === 2);
+  // (which key or button calls each slot: the player's own (duel-loadout.js `keysKept`), Q, E, 1, 2 and the right button as made)
+  let keys = keysKept();
+  const slotAt = (code) => keys.indexOf(code);
   // (a press of a key whose spell is cast by a press (Classic's), kept until a frame has seen it, however quick it was)
   const tapped = {}, padOnce = {};
   function slot(i, down) { const k = you.loadout[i]; if (!k) return; if (DRAWN.has(k)) { if (down) take(k); } else { held[k] = down; if (down) tapped[k] = true; } }
@@ -804,9 +806,9 @@ export function createDuel({ world, air, fx, fire = null, scene, camera, walker,
   if (dom) {
     // (Classic: the left button fire and lightning, the right the ward, the wheel an explosion; Q an explosion, E frost, F a
     // wall. The Arena: the loadout's slots, as made)
-    dom.addEventListener('mousedown', (e) => { if (document.pointerLockElement !== dom) return; if (e.button === 0) { held.bolt = true; held.tap = true; } if (CLASSIC) { if (e.button === 2) held.ward = true; if (e.button === 1) { held.blast = true; e.preventDefault(); } return; } if (e.button === 2) slot(RIGHT, true); if (e.button === 1) { slot(0, true); e.preventDefault(); } });
+    dom.addEventListener('mousedown', (e) => { if (document.pointerLockElement !== dom) return; if (e.button === 0) { held.bolt = true; held.tap = true; } if (CLASSIC) { if (e.button === 2) held.ward = true; if (e.button === 1) { held.blast = true; e.preventDefault(); } return; } if (e.button >= 1) { const i = slotAt(`Mouse${e.button}`); if (i >= 0) slot(i, true); else if (e.button === 1) slot(0, true); e.preventDefault(); } });
     // (the wheel, pressed, is what Q is (Zeus's Spear, as made): for a hand that would sooner stay on the keys that move it)
-    addEventListener('mouseup', (e) => { if (e.button === 0) held.bolt = false; if (CLASSIC) { if (e.button === 2) held.ward = false; return; } if (e.button === 2) slot(RIGHT, false); if (e.button === 1) slot(0, false); });
+    addEventListener('mouseup', (e) => { if (e.button === 0) held.bolt = false; if (CLASSIC) { if (e.button === 2) held.ward = false; return; } if (e.button >= 1) { const i = slotAt(`Mouse${e.button}`); if (i >= 0) slot(i, false); else if (e.button === 1) slot(0, false); if (e.button >= 3 && document.pointerLockElement === dom) e.preventDefault(); } });
     dom.addEventListener('auxclick', (e) => e.preventDefault());
     dom.addEventListener('contextmenu', (e) => e.preventDefault());
     addEventListener('keydown', (e) => { if (e.repeat || game.deaf) return; if (CLASSIC) { if (e.code === 'KeyQ') held.blast = true; if (e.code === 'KeyE') held.frost = true; if (e.code === 'KeyF') held.wall = true; } else { const i = slotAt(e.code); if (i >= 0) slot(i, true); } if (e.code === 'KeyT' && dev && !net) { if (mind.asleep) mind.asleep = false; else if (mind.calm) { mind.calm = false; mind.asleep = true; } else mind.calm = true; } if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') you.wants.dash = true; });
@@ -989,7 +991,9 @@ export function createDuel({ world, air, fx, fire = null, scene, camera, walker,
   // --- what you are shown (duel-hud.js): the lives, what is ready, what was said, and what says a spell has landed ---
   // (the sockets: Vermilion, the ward and the dash are every wizard's; the rest are your loadout's, each on its key)
   const hudList = [...SOCKETS, ...POOL.filter((p) => !SOCKETS.some((s) => s.k === p.k)).map((p) => ({ k: p.k, art: p.art, c: p.c, wait: p.wait }))];
-  const at = (i) => ({ k: you.loadout[i], key: SLOTS[i].key, pad: SLOTS[i].pad }), RIGHT_AT = SLOTS.findIndex((s) => s.mouse === 2);
+  // (each with the key it is on now: the right button drawn as the mouse, any other key by its cap)
+  // (`keyboard`: a key of the keyboard, so that R is the key R and not the mouse's right button)
+  const at = (i) => ({ k: you.loadout[i], key: keys[i] === 'Mouse2' ? 'R' : keyCap(keys[i]), keyboard: !keys[i].startsWith('Mouse'), pad: SLOTS[i].pad }), RIGHT_AT = SLOTS.findIndex((s) => s.mouse === 2);
   // (Classic: its own spells, always the same; the Arena: the sockets of your loadout)
   const hud = CLASSIC ? createDuelHud({ rules: Rl, camera, spells: CLASSIC_SPELLS }) : createDuelHud({ rules: Rl, camera, spells: hudList, order: () => [{ k: 'ver' }, at(RIGHT_AT), at(0), at(1), { k: 'dash' }, at(2), at(3)] });
   // Your stamina: a bar under your life, a part of it for each dash, filling as each comes back (dash-meter.js)
@@ -1006,6 +1010,8 @@ export function createDuel({ world, air, fx, fire = null, scene, camera, walker,
   return {
     you, foe, bolts, game, mind, held, rules: Rl,
     /** Which spells you take into the duel, one to a key (duel-loadout.js SLOTS): set, and they are yours at once. */
+    /** Which key or button calls each slot (duel-loadout.js): set, and they call them at once. */
+    get keys() { return [...keys]; }, set keys(l) { keys = soundKeys(l); for (const k of POOLED) held[k] = false; },
     get loadout() { return [...you.loadout]; }, set loadout(l) { takeLoadout(you, l); loSaid = -9; },
     /** The other wizard's, as their page said it; or, against the game's own rival, his (for trying spells against). */
     get foeLoadout() { return [...foe.loadout]; }, set foeLoadout(l) { rivalLoadout = soundLoadout(l); if (!net) takeLoadout(foe, rivalLoadout); },

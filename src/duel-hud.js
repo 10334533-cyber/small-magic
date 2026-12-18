@@ -270,7 +270,7 @@ export function createDuelHud({ rules, camera, spells: LIST = SPELLS, state = nu
   // (what calls it: by the keys and the mouse, or by the pad in hand, drawn as that pad has it)
   let device = 'keys';
   const capOf = (s, note) => (device !== 'keys' && !s.pad && state ? '' : device !== 'keys' && s.pad ? `<i class="m pad">${glyph(device, s.pad)}${note ? `<em>${note}</em>` : ''}</i>`
-    : s.key === 'L' || s.key === 'R' ? `<i class="m">${mouse(s.key === 'R')}${note ? `<em>${note}</em>` : ''}</i>` : `<i>${s.key}</i>`);
+    : (s.key === 'L' || s.key === 'R') && !s.keyboard ? `<i class="m">${mouse(s.key === 'R')}${note ? `<em>${note}</em>` : ''}</i>` : `<i>${s.key}</i>`);
   // (a spell's other button, if it has one: `alt: { key, pad }`)
   const altOf = (s) => (s.alt ? `<u class="alt">${device !== 'keys' && s.alt.pad ? glyph(device, s.alt.pad) : mouse(s.alt.key !== 'L')}<span class="n"></span></u>` : '');
   const saidOf = (s, cap) => `<span class="halo"></span><svg viewBox="-20 -20 40 40"><circle class="flash" r="${(RIM * 0.99).toFixed(2)}"/><circle class="arc" r="${(RIM * 0.93).toFixed(2)}" pathLength="1" transform="rotate(-90)"/></svg><b></b>${cap}`;
@@ -378,8 +378,8 @@ export function createDuelHud({ rules, camera, spells: LIST = SPELLS, state = nu
     put(mash.el, '--k', s.k.toFixed(3)); put(mash.el, '--left', s.left.toFixed(3)); put(mash.el, '--pop', mash.pop.toFixed(3));
   }
   function drawSpells(dt, you) {
-    const shown = order ? order().map((o) => { const s = spells.find((x) => x.k === o.k); if (s && o.key) { s.key = o.key; s.pad = o.pad; } return s; }).filter(Boolean)
-      : spells.filter((s) => !s.needs || rules[s.needs].on), key = `${shown.map((s) => `${s.k}${s.key}`).join()} ${rules.spark.on} ${device}`;
+    const shown = order ? order().map((o) => { const s = spells.find((x) => x.k === o.k); if (s && o.key) { s.key = o.key; s.pad = o.pad; s.keyboard = Boolean(o.keyboard); } return s; }).filter(Boolean)
+      : spells.filter((s) => !s.needs || rules[s.needs].on), key = `${shown.map((s) => `${s.k}${s.key}${s.keyboard ? 'k' : ''}`).join()} ${rules.spark.on} ${device}`;
     if (key !== laid) { laid = key; lay(shown); }
     let inHand = null;
     for (const s of spells) {

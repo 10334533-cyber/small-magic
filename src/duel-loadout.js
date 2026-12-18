@@ -73,3 +73,51 @@ export function keep(list) {
 /** How it is said to the other player: the spells' names, in slot order. */
 export const said = (list) => list.join(',');
 export const heard = (s) => sound(String(s ?? '').split(','));
+
+// ---- the keys the slots are on: the player's own, kept on this device ----
+// Each slot is called by a key of the keyboard (its `code`, as 'KeyR' or 'Digit1') or a button of the mouse ('Mouse1'
+// the wheel, 'Mouse2' the right, 'Mouse3' and 'Mouse4' the side buttons). As made, Q, E, 1, 2 and the right button.
+// Those the game has for something else are not to be had: moving, jumping and dashing, the left button
+// (Vermilion), and Tab, Esc, P, V, H, M, K, L and T.
+const KEYS_KEPT = 'small-magic.keys';
+/** The slots' keys as made, in SLOTS' order. */
+export const KEYS_MADE = ['KeyQ', 'KeyE', 'Digit1', 'Digit2', 'Mouse2'];
+/** A way to have 1 and 2's spells near the hand: on R and F. */
+export const KEYS_NEAR = ['KeyQ', 'KeyE', 'KeyR', 'KeyF', 'Mouse2'];
+/** What the game has for something else, and so may not call a slot, with why (said as it is refused). */
+const TAKEN = {
+  KeyW: 'moving', KeyA: 'moving', KeyS: 'moving', KeyD: 'moving', ArrowUp: 'moving', ArrowDown: 'moving', ArrowLeft: 'moving', ArrowRight: 'moving',
+  Space: 'jumping', ShiftLeft: 'dashing', ShiftRight: 'dashing', Mouse0: 'Vermilion', Tab: 'the loadout', Escape: 'going back', Enter: 'choosing',
+  KeyP: 'pausing', KeyV: 'the view', KeyH: 'the hints', KeyM: 'sound', KeyK: 'the Chains drill', KeyL: 'aim help', KeyT: 'the rival', Backspace: 'going back',
+  MetaLeft: 'the system', MetaRight: 'the system', AltLeft: 'the system', AltRight: 'the system', ControlLeft: 'the system', ControlRight: 'the system', CapsLock: 'the system',
+};
+/** Why a key may not call a slot (null: it may). */
+export const takenFor = (code) => TAKEN[code] ?? (/^F\d+$/.test(code) ? 'the browser' : null);
+const MOUSE = { Mouse1: 'Wheel', Mouse2: 'Right', Mouse3: 'Back', Mouse4: 'Forward' };
+/** A key as its cap says it: Q, 1, Right, Wheel, ; … */
+export function keyCap(code) {
+  if (MOUSE[code]) return MOUSE[code];
+  if (/^Key[A-Z]$/.test(code)) return code.slice(3);
+  if (/^Digit\d$/.test(code)) return code.slice(5);
+  if (/^Numpad\d$/.test(code)) return `Num ${code.slice(6)}`;
+  return { Semicolon: ';', Quote: "'", Comma: ',', Period: '.', Slash: '/', Backslash: '\\', BracketLeft: '[', BracketRight: ']', Minus: '-', Equal: '=', Backquote: '`' }[code] ?? code;
+}
+/** A key as a line of the controls says it: the mouse's buttons in words. */
+export const keyWord = (code) => ({ Mouse1: 'The wheel', Mouse2: 'Right button', Mouse3: 'Back button', Mouse4: 'Forward button' }[code] ?? keyCap(code));
+/** Keys as may be trusted: five, each one a slot may have, none twice; what is wrong is made's. */
+export function soundKeys(list) {
+  const out = [];
+  for (let i = 0; i < KEYS_MADE.length; i++) { const c = Array.isArray(list) ? String(list[i] ?? '') : ''; out.push(c && !takenFor(c) && !out.includes(c) && /^(Key[A-Z]|Digit\d|Numpad\d|Mouse[1-4]|[A-Z][a-zA-Z]+)$/.test(c) ? c : null); }
+  for (let i = 0; i < out.length; i++) if (!out[i]) out[i] = [KEYS_MADE[i], ...KEYS_MADE, 'KeyR', 'KeyF', 'KeyG', 'KeyC', 'KeyX', 'KeyZ'].find((c) => !out.includes(c));
+  return out;
+}
+/** This device's keys, or as made. */
+export function keysKept() {
+  try { const v = JSON.parse(localStorage.getItem(KEYS_KEPT) ?? 'null'); if (v) return soundKeys(v); } catch { /* none kept */ }
+  return [...KEYS_MADE];
+}
+export function keepKeys(list) {
+  const l = soundKeys(list);
+  try { if (l.join() === KEYS_MADE.join()) localStorage.removeItem(KEYS_KEPT); else localStorage.setItem(KEYS_KEPT, JSON.stringify(l)); } catch { /* nowhere to keep them */ }
+  return l;
+}
