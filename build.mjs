@@ -39,6 +39,10 @@ const needed = (file, check, skip) => {
 };
 const starts = (magic) => (b) => b.toString('ascii', 0, magic.length) === magic;
 const preview = (flag) => process.argv.includes(flag) && !process.argv.includes('--check-assets');
+needed('music/purple.ogg', starts('OggS'));
+for (const file of ['ui/purple.webp', 'book/study-purple.webp']) {
+  needed(file, (b) => starts('RIFF')(b) && b.toString('ascii', 8, 12) === 'WEBP');
+}
 const wizard = ['standing 1h magic attack 01', 'standing 2h magic attack 01', 'standing block idle', 'standing idle', 'standing jump running', 'standing react death backward', 'standing react small from front', 'standing run back', 'standing run forward', 'standing run left', 'standing run right', 'standing sprint forward', 'standing walk back', 'standing walk forward', 'standing walk left', 'standing walk right'];
 const beast = ['beast crawl', 'beast creep', 'beast run', 'beast leap', 'beast swipe', 'beast punch', 'beast roar', 'beast scream', 'beast idle'];
 for (const id of ['wizard', 'brute']) {

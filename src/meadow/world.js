@@ -1,3 +1,6 @@
+import { purpleSky } from '../purple-sky.js';
+import { outerSoil } from './outer-soil.js';
+import { distantWoods } from './distant-woods.js';
 // The meadow: open grass and flowers under a wide sky, a stream through it that widens to a pond, round trees
 // standing singly and in twos, a few dark pines at its edges, and on a rise at the far side a ring of standing
 // stones. Beyond are wooded hills, blue with distance, and one mountain.
@@ -96,7 +99,7 @@ const inside = (list, x, z) => Math.max(...list.map(([x0, z0, x1, z1]) => Math.m
 // What is under the meadow, going down: topsoil, earth, clay, stone.
 const EARTH = ['#3a2b20', '#80603f', '#b89060', '#6e5a48'].map((hex) => { const c = new THREE.Color(hex); return `vec3(${c.r.toFixed(4)}, ${c.g.toFixed(4)}, ${c.b.toFixed(4)})`; });
 
-export async function createWorld({ air, scene, say, turn, grade = null }) {
+export async function createWorld({ air, scene, say, turn, farMagic=false, grade = null }) {
   const U = air.uniforms, group = new THREE.Group(), R = rng(4242), any = (list) => list[Math.floor(R() * list.length)];
   const paint = createPaint(air), dabs = createDabs(paint.leaf, paint.leafDepth), solids = createSolids(paint.solid, paint.solidDepth);
   const colliders = [], crowns = [], tmp = new THREE.Color(), nrm = V(0, 1, 0);
@@ -257,9 +260,14 @@ export async function createWorld({ air, scene, say, turn, grade = null }) {
   treeTex.magFilter = treeTex.minFilter = THREE.NearestFilter;
   treeTex.needsUpdate = true;
   U.tTrees.value = treeTex;
+  const woods = farMagic ? distantWoods(air.parts) : null;
+  let farPart = 0;
   let growing = null;
-  const begin = (x, z, y, h, r, far) => { growing = far ? null : { id: trees.length, x, z, y, h, r, clumps: [], parts: [], kind: null, burnt: 0, frost: 0, burning: 0, warm: 0 }; if (growing) trees.push(growing); dabs.tree = solids.tree = growing ? growing.id : 0; };
-  const end = () => { growing = null; dabs.tree = solids.tree = 0; dabs.part = solids.part = 0; };
+  const begin = (x, z, y, h, r, far) => { growing = far ? null : { id: trees.length, x, z, y, h, r, clumps: [], parts: [], kind: null, burnt: 0, frost: 0, burning: 0, warm: 0 }; if (growing) trees.push(growing); dabs.tree = solids.tree = growing ? growing.id : 0;
+    farPart = far && woods ? woods.add(x,y,z,h) : 0;
+    if(farPart) solids.part=farPart;
+  };
+  const end = () => { farPart=0; growing = null; dabs.tree = solids.tree = 0; dabs.part = solids.part = 0; };
   // The parts a tree is grown in, that it may be broken into: stretches of its trunk, and the boughs of its crown. (0 is no part.)
   const parts = [null];
   let seed2 = 9000;
@@ -320,10 +328,10 @@ export async function createWorld({ air, scene, say, turn, grade = null }) {
   await turn();
   const sky = new THREE.Mesh(new THREE.SphereGeometry(3000, 48, 24), new THREE.ShaderMaterial({
     side: THREE.BackSide, depthWrite: false, depthTest: false,
-    uniforms: { uNow: U.uNow, uSun: U.uSun, uZenith: { value: C('#2f79e6') }, uHorizon: { value: C('#b9e2ff') }, uCloud: { value: C('#fffaf0').multiplyScalar(1.45) }, uCloudMid: { value: C('#f6e4ee') }, uCloudShade: { value: C('#9fb4ea') }, uEclipse: { value: new THREE.Vector4(0, 0, 0, 0.023) }, uDoomSky: { value: new THREE.Vector4(0, 1, 0, 0) }, uDoomB: { value: new THREE.Vector4(0.1, 0, 0, 0) }, uStarSky: { value: new THREE.Vector4(0, 1, 0, 0) }, uStarB: { value: new THREE.Vector4(1, 1, 1, 0) }, uStarC: { value: new THREE.Vector4(0, 0.05, 0, 0) }, uBlow: { value: new THREE.Vector4(0, 1, 0, 0) }, uBlowK: { value: 0 }, uGiant: { value: new THREE.Vector4(0.03, 0, 0, 0) } },
+    uniforms: { uPurpleSky:U.uPurpleSky,uPurpleFront:{value:new THREE.Vector3()},uNow: U.uNow, uSun: U.uSun, uZenith: { value: C('#2f79e6') }, uHorizon: { value: C('#b9e2ff') }, uCloud: { value: C('#fffaf0').multiplyScalar(1.45) }, uCloudMid: { value: C('#f6e4ee') }, uCloudShade: { value: C('#9fb4ea') }, uEclipse: { value: new THREE.Vector4(0, 0, 0, 0.023) }, uDoomSky: { value: new THREE.Vector4(0, 1, 0, 0) }, uDoomB: { value: new THREE.Vector4(0.1, 0, 0, 0) }, uStarSky: { value: new THREE.Vector4(0, 1, 0, 0) }, uStarB: { value: new THREE.Vector4(1, 1, 1, 0) }, uStarC: { value: new THREE.Vector4(0, 0.05, 0, 0) }, uBlow: { value: new THREE.Vector4(0, 1, 0, 0) }, uBlowK: { value: 0 }, uGiant: { value: new THREE.Vector4(0.03, 0, 0, 0) } },
     vertexShader: /* glsl */ `varying vec3 vDir; void main() { vDir = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
     fragmentShader: /* glsl */ `
-      varying vec3 vDir; uniform float uNow; uniform vec3 uSun; uniform vec4 uEclipse; uniform vec4 uDoomSky; uniform vec4 uDoomB; uniform vec4 uStarSky; uniform vec4 uStarB; uniform vec4 uStarC; uniform vec4 uBlow; uniform float uBlowK; uniform vec4 uGiant; uniform vec3 uZenith; uniform vec3 uHorizon; uniform vec3 uCloud; uniform vec3 uCloudMid; uniform vec3 uCloudShade;
+      varying vec3 vDir; uniform vec4 uPurpleSky; uniform vec3 uPurpleFront; uniform float uNow; uniform vec3 uSun; uniform vec4 uEclipse; uniform vec4 uDoomSky; uniform vec4 uDoomB; uniform vec4 uStarSky; uniform vec4 uStarB; uniform vec4 uStarC; uniform vec4 uBlow; uniform float uBlowK; uniform vec4 uGiant; uniform vec3 uZenith; uniform vec3 uHorizon; uniform vec3 uCloud; uniform vec3 uCloudMid; uniform vec3 uCloudShade;
       float h2(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
       float n2(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(h2(i), h2(i + vec2(1, 0)), f.x), mix(h2(i + vec2(0, 1)), h2(i + vec2(1, 1)), f.x), f.y); }
       float fbm(vec2 p) { float s = 0.0, a = 0.5; for (int i = 0; i < 5; i++) { s += a * n2(p); p = p * 2.03 + 7.1; a *= 0.5; } return s; }
@@ -497,6 +505,7 @@ export async function createWorld({ air, scene, say, turn, grade = null }) {
           red = mix(red, vec3(0.6, 0.17, 0.27), smoothstep(0.55, 0.68, st) * 0.4 * uDoomB.w * (1.0 - smoothstep(1.2, 2.4, ang)) * smoothstep(R * 1.4, R * 1.4 + 0.12, ang));
           col = mix(col, red, k);
         }
+        ${farMagic ? purpleSky : ''}
         gl_FragColor = vec4(col, 1.0);
       }`,
   }));
@@ -511,16 +520,18 @@ export async function createWorld({ air, scene, say, turn, grade = null }) {
   // is drawn: so what is dug out of it, or heaped on it, is seen at once and costs nothing more)
   const landNear = new THREE.PlaneGeometry(MAP.size - DCELL, MAP.size - DCELL, DN - 1, DN - 1).rotateX(-Math.PI / 2);
   landNear.deleteAttribute('uv');
+  let hills;
   const landMat = (near) => {
+    const outer = !near && farMagic;
     const m = shadowed(air, {
-      key: `land-${near}`,
-      vertexPars: 'varying vec3 vWorld; varying vec3 vNw;',
+      key: `land-${near}-${outer}`,
+      vertexPars: 'varying vec3 vWorld; varying vec3 vNw;' + (outer ? ' attribute float fault; varying float vFault;' : ''),
       vertex: near ? /* glsl */ `#include <begin_vertex>
   vec2 lUv = mapUv(position.xz); float lE = 1.0 / ${DN}.0;
   transformed.y = texture2D(tHeight, lUv).r;
   float lhx = texture2D(tHeight, lUv + vec2(lE, 0.0)).r - texture2D(tHeight, lUv - vec2(lE, 0.0)).r, lhz = texture2D(tHeight, lUv + vec2(0.0, lE)).r - texture2D(tHeight, lUv - vec2(0.0, lE)).r;
-  vWorld = transformed; vNw = normalize(vec3(-lhx, 2.0 * uMap.w * lE, -lhz));` : '#include <begin_vertex>\n  vWorld = position; vNw = normal;',
-      fragmentPars: 'varying vec3 vWorld; varying vec3 vNw;',
+  vWorld = transformed; vNw = normalize(vec3(-lhx, 2.0 * uMap.w * lE, -lhz));` : '#include <begin_vertex>\n  vWorld = position; vNw = normal;' + (outer ? ' vFault = fault;' : ''),
+      fragmentPars: 'varying vec3 vWorld; varying vec3 vNw; uniform vec4 uPurpleCut; uniform vec2 uPurpleHeat;' + (outer ? ' varying float vFault;' : ''),
       fragment: /* glsl */ `
   vec2 xz = vWorld.xz, uv = mapUv(xz);
   float inMap = step(abs(uv.x - 0.5), 0.498) * step(abs(uv.y - 0.5), 0.498);
@@ -531,7 +542,7 @@ export async function createWorld({ air, scene, say, turn, grade = null }) {
   // near, it is the dark between the blades; further, where the blades give out, it is the grass itself seen from above
   vec3 lCol = mix(lRoot * 1.2, lTip * 0.8, smoothstep(5.0, 44.0, lD));
   // the far hills are wooded: darker in drifts
-  lCol = mix(lCol, uG4 * 0.4, (1.0 - inMap) * smoothstep(0.42, 0.62, aNoise(xz * 0.02 + 5.0) * 0.7 + aNoise(xz * 0.07) * 0.3) * 0.8);
+  lCol = mix(lCol, uG4 * 0.4, ${outer ? 'smoothstep(127.,150.,max(abs(xz.x),abs(xz.y)))' : '(1.0 - inMap)'} * smoothstep(0.42, 0.62, aNoise(xz * 0.02 + 5.0) * 0.7 + aNoise(xz * 0.07) * 0.3) * 0.8);
   // (burnt ground is not one black: char, and paler drifts of ash on it)
   lCol = mix(lCol, mix(uAsh * 0.7, vec3(0.2, 0.19, 0.18), smoothstep(0.4, 0.72, aNoise(xz * 1.9 + 11.0)) * 0.7 * lSt.r), max(lSt.r, min(1.0, lSt.b * 1.7)) * 0.92);
   lCol = mix(lCol, uEarth * (0.82 + 0.36 * smoothstep(0.3, 0.7, aNoise(xz * 1.3))), lKind.r);
@@ -543,6 +554,7 @@ export async function createWorld({ air, scene, say, turn, grade = null }) {
   // and heaped is loose: brown, and dark where it is damp. (None of it is one flat colour, and its edge is ragged.)
   vec4 lHt = texture2D(tHeight, uv) * inMap; float lDug = lHt.g, lDeep = max(-lDug, 0.0), lHeap = max(lDug, 0.0);
   float lBare = smoothstep(0.22, 0.5, lHt.b + (aNoise(xz * 2.1 + 4.0) - 0.5) * 0.4 + (aNoise(xz * 7.0) - 0.5) * 0.15);
+  ${outer ? 'lDeep = vFault; lBare = smoothstep(.01,.55,vFault * (.68 + aNoise(xz*1.3)));' : ''}
   if (lBare > 0.0) {
     float lw = lDeep + (aNoise(xz * 0.9 + 5.0) - 0.5) * 0.34 + (aNoise(xz * 4.0 + 9.0) - 0.5) * 0.1;
     vec3 lE0 = mix(${EARTH[0]}, ${EARTH[1]}, smoothstep(0.16, 0.24, lw));
@@ -565,9 +577,9 @@ export async function createWorld({ air, scene, say, turn, grade = null }) {
   // (dug ground shades itself: the side of a hole toward the sun throws its shadow across the floor. The picture of
   // the ground's height is walked toward the sun a little way, and only where the ground has been dug.)
   float lSelf = 1.0, lHollow = 0.0;
-  if (lBare > 0.0) for (int i = 1; i <= 9; i++) { vec3 lq = vWorld + vec3(0.0, 0.05, 0.0) + uSun * (float(i) * 0.75); lSelf = min(lSelf, smoothstep(-0.22, 0.03, lq.y - texture2D(tHeight, mapUv(lq.xz)).r)); }
+  if (inMap > .5 && lBare > 0.0) for (int i = 1; i <= 9; i++) { vec3 lq = vWorld + vec3(0.0, 0.05, 0.0) + uSun * (float(i) * 0.75); lSelf = min(lSelf, smoothstep(-0.22, 0.03, lq.y - texture2D(tHeight, mapUv(lq.xz)).r)); }
   // (and a hollow is dark: what lies lower than the ground a pace to each side of it sees less of the sky, and less of the sun)
-  if (lBare > 0.0) { float le = 1.1 * uMap.z; lHollow = clamp((0.25 * (texture2D(tHeight, uv + vec2(le, 0.0)).r + texture2D(tHeight, uv - vec2(le, 0.0)).r + texture2D(tHeight, uv + vec2(0.0, le)).r + texture2D(tHeight, uv - vec2(0.0, le)).r) - vWorld.y) * 1.3, 0.0, 0.8); }
+  if (inMap > .5 && lBare > 0.0) { float le = 1.1 * uMap.z; lHollow = clamp((0.25 * (texture2D(tHeight, uv + vec2(le, 0.0)).r + texture2D(tHeight, uv - vec2(le, 0.0)).r + texture2D(tHeight, uv + vec2(0.0, le)).r + texture2D(tHeight, uv - vec2(0.0, le)).r) - vWorld.y) * 1.3, 0.0, 0.8); }
   float lSun = smoothstep(-0.1, 0.55, dot(lN, uSun)) * outgoingLight.g * lSelf * (1.0 - 0.6 * lHollow);
   // (the bottom of a hole sees less of the sky)
   vec3 lC = lit(lCol, lSun * mix(1.0, 0.62, lKind.a * (1.0 - lBare)), (1.0 - 0.55 * smoothstep(0.3, 2.4, lDeep)) * (1.0 - 0.75 * lHollow)) + lCol * lamps(vWorld);
@@ -575,6 +587,20 @@ export async function createWorld({ air, scene, say, turn, grade = null }) {
   float lTurf = (1.0 - lKind.r) * (1.0 - lKind.g) * (1.0 - lBare);
   lC += vec3(2.2, 0.55, 0.06) * lSt.b * smoothstep(0.35, 0.75, aNoise(xz * 5.0 + uNow * vec2(0.7, 1.3))) * lTurf;
   lC += vec3(1.6, 0.3, 0.03) * lTurf * lSt.r * (1.0 - lSt.b) * smoothstep(0.78, 0.9, aNoise(xz * 9.0 + 17.0)) * (0.5 + 0.5 * sin(uNow * 2.0 + xz.x * 3.0)) * step(lSt.r, 0.98);
+  // The moving front leaves thin hot faults in the exposed soil. The start
+  // of the trench cools first. Undisturbed grass and water stay dark.
+  if (uPurpleHeat.x > 0. && lBare > .01 && lDeep > .025) {
+    vec2 ray = uPurpleCut.zw - uPurpleCut.xy;
+    float along = clamp(dot(xz-uPurpleCut.xy,ray)/max(.001,dot(ray,ray)),0.,1.);
+    float width = length(xz - (uPurpleCut.xy+ray*along));
+    float heat = lBare*(1.-smoothstep(6.5,13.2,width))*smoothstep(0.,.34,uPurpleHeat.x-.18*(1.-along));
+    float veins = aNoise(xz*1.32+.38*aNoise(xz*3.7))+.19*aNoise(xz*5.3);
+    float edge = abs(veins-.56);
+    float pulse = .67+.33*sin(along*26.-uPurpleHeat.y*5.+veins*4.);
+    float stripe = 1.-smoothstep(.01,.041,edge);
+    lC=mix(lC,lC*vec3(.36,.18,.54),heat*.89);
+    lC+=heat*pulse*(vec3(.49,.042,1.45)*exp(-edge*15.)+vec3(.96,.29,1.85)*stripe);
+  }
   lC += sealLight(xz) * 1.1;
   gl_FragColor = vec4(air(lC, vWorld), 1.0);`,
     });
@@ -585,6 +611,7 @@ export async function createWorld({ air, scene, say, turn, grade = null }) {
     near.receiveShadow = true; near.frustumCulled = false;
     const fg = new THREE.PlaneGeometry(1800, 1800, 300, 300).rotateX(-Math.PI / 2), p = fg.attributes.position;
     for (let i = 0; i < p.count; i++) p.setY(i, ground(p.getX(i), p.getZ(i)) - 0.25);
+    if (farMagic) hills = outerSoil(fg);
     fg.computeVertexNormals();
     const far = new THREE.Mesh(fg, landMat(false));
     far.frustumCulled = false;
@@ -714,7 +741,7 @@ export async function createWorld({ air, scene, say, turn, grade = null }) {
   function clump(c, r, pal, mid, { leaf = 0.2, dens = 150, squash = 0.8, sway = 0.6 } = {}, part = 0) {
     if (Math.hypot(c.x - HOME[0], c.z - HOME[1]) < 80) crowns.push([c.x, c.y, c.z, r]);
     growing?.clumps.push([c.x, c.y, c.z, r, part]);
-    dabs.part = part;
+    dabs.part = farPart || part;
     nrm.copy(c).sub(mid).normalize();
     dabs.add(c.x, c.y - r * 0.08, c.z, { w: r * 0.86, h: r * 0.8 * squash, turn: R() * TAU, seed: R(), kind: 2, colour: ramp(pal, 0.12 + 0.1 * R()), normal: nrm.clone(), inner: 0.35, sway });
     const n = Math.round(dens * r * r);
@@ -780,7 +807,7 @@ export async function createWorld({ air, scene, say, turn, grade = null }) {
     const tiers = Math.round(h * 0.95), from = 0.2;
     for (let k = 0; k < tiers; k++) {
       const t = k / (tiers - 1), y = y0 + h * (from + (1 - from) * t), reach = (1 - t) ** 0.85 * h * 0.3 + 0.5, arms = far ? 5 : 7 + Math.floor(R() * 2);
-      dabs.part = stem ? stem.at(y) : 0;
+      dabs.part = stem ? stem.at(y) : farPart;
       for (let j = 0; j < arms; j++) {
         const a = (j / arms) * TAU + k * 0.9 + R() * 0.5, dx = Math.cos(a), dz = Math.sin(a), len = reach * (0.75 + 0.4 * R()), steps = Math.max(3, Math.round(len / (far ? 0.8 : 0.27)));
         for (let s = 1; s <= steps; s++) {
@@ -993,7 +1020,7 @@ export async function createWorld({ air, scene, say, turn, grade = null }) {
   // (a fight's place is come into from the south, the sun behind them)
   const [sx, sz] = ARENA ? [0, -24] : WAY[0];
   Object.assign(world_, {
-    ground, colliders, home: HOME, edge: EDGE, water: WATER, trees, paint,
+    ground, colliders, home: HOME, edge: EDGE, water: WATER, hills, woods, trees, paint,
     /** The ground as it is walked on: frozen water bears a walker. */
     walk(x, z, y) { let g = ground(x, z); if (caps.length) { const t = capTop(x, z, y); if (t !== null && t > g && (y === undefined || t <= y + 0.75)) g = t; } if (g < WATER && state[(Math.floor((z - MAP.z0) / (MAP.size / STATE)) * STATE + Math.floor((x - MAP.x0) / (MAP.size / STATE))) * 4 + 1] > 110) g = WATER + 0.02; if (!dugAny || dugAt(x, z) > -0.2) for (const f of floors) if (x > f.x0 && x < f.x1 && z > f.z0 && z < f.z1 && f.y > g) g = f.y; return g; },
     /** The parts trees are grown in. */
@@ -1543,6 +1570,11 @@ export async function createWorld({ air, scene, say, turn, grade = null }) {
     },
     doomed: 0,
     /** Gather's landing: the clouds are gone within so wide a circle of the sky (radians) about a way, so wholly (0 to 1). */
+    purpleWeather(dir,amount,swell,hit,clock) {
+      const u=sky.material.uniforms;
+      u.uPurpleSky.value.set(dir.x,dir.y,dir.z,amount);
+      u.uPurpleFront.value.set(swell,hit,clock);
+    },
     blow(dir, wide, k) { const u = sky.material.uniforms; u.uBlow.value.set(dir.x, dir.y, dir.z, wide); u.uBlowK.value = k; },
     /**
      * Gather's landing: the turf is stripped from the ground where a wall of air has just passed, between r0 and r1
@@ -1618,6 +1650,7 @@ export async function createWorld({ air, scene, say, turn, grade = null }) {
       return open;
     },
     update(dt, feet, camera, speed = 0) {
+      woods?.update(dt);
       sky.position.copy(camera.position);
       // the grass parts round whoever walks in it
       U.uPush.value[0].set(feet.x, feet.z, 1.1, 0.5 + 0.25 * Math.min(1, speed / 4));

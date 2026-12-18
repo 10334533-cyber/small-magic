@@ -62,7 +62,8 @@ The sandbox:
 | The Cleave (spell 9) | click to stop time, then drag a line and let go; right button to put it away | right trigger, then right trigger held and the right stick; left trigger |
 | Gather (key 8 as made) | face the sun and hold; let go and it falls | right trigger held; let go |
 | Zenith (key 9 as made) | hold: a sun grows, then you are carried up; look where it should go and let go | right trigger held; aim with the right stick; let go |
-| Red (sandbox key 1 as made) | tap to fire, or hold to aim and release to throw the star | right trigger |
+| Purple (sandbox key 1 as made) | tap to fire, or hold to combine Red and Blue and release to fire | right trigger |
+| Red (sandbox spellbook) | tap to fire, or hold to aim and release to throw the star | right trigger |
 | The Gaze (in the book) | its mark lies on the ground where you point; press and hold, and the eyes open over it and stay open, the weight coming on in beats; let go and they shut; a quick press is one blow | right trigger held; let go |
 | Zeus's Spear (key 2 as made) | press and hold: you leap and draw the spear back, and rune circles come on it one by one as it gathers; aim and let go to throw it; a quick press is a small one | right trigger held; aim with the right stick; let go |
 | Nadir (in the book) | hold: power is gathered, then you go up past the clouds; look where to land and let go (or, let go on the way up, click again) | right trigger held; aim with the right stick; let go |

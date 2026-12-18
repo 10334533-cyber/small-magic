@@ -35,6 +35,8 @@ export function createAir() {
     uLamp: { value: [0, 1, 2, 3].map(() => new THREE.Vector4(0, -999, 0, 1)) }, uLampCol: { value: [0, 1, 2, 3].map(() => new THREE.Vector3()) },
     uGust: { value: new THREE.Vector4(0, 0, 1, 0) }, uGustDir: { value: new THREE.Vector2(1, 0) }, uGustTail: { value: 0 }, uLampOn: { value: 0 }, uShock: { value: new THREE.Vector4(0, 0, 0, 0) }, uHole: { value: new THREE.Vector4(0, 0, 0, 0) }, uTwist: { value: new THREE.Vector4(0, 0, 1, 0) },
     // (the Shrine's water: where its middle is, how far it has run, how much of it there is: what grows there is under it)
+    uPurpleSky: { value: new THREE.Vector4(0,0,1,0) },
+    uPurpleCut: { value: new THREE.Vector4() }, uPurpleHeat: { value: new THREE.Vector2(0,0) },
     uFlood: { value: new THREE.Vector4(0, 0, 1, 0) },
     // (the Cleave's cut: its sheet (normal, offset), its seam's glow and width, where it was cut from and how far, and the two ways its stretch is measured by)
     uCut: { value: new THREE.Vector4(0, 1, 0, -1e4) }, uCutGlow: { value: new THREE.Vector4(0, 0.07, 0, 0) }, uCutO: { value: new THREE.Vector4() }, uCutA: { value: new THREE.Vector4(1, 0, 0, 0) }, uCutB: { value: new THREE.Vector4(0, 0, 1, 0) },
@@ -51,7 +53,7 @@ export function createAir() {
     uEarth: { value: lin('#d4a468') }, uSand: { value: lin('#d9c896') }, uAsh: { value: lin('#2a2622') }, uFrost: { value: lin('#dff2ff') },
   };
   // (the parts of trees: 512 of them at most, three rows: rest, now, turn)
-  const PW = 512, partData = new Float32Array(PW * 3 * 4);
+  const PW = 1024, partData = new Float32Array(PW * 3 * 4);
   for (let i = 0; i < PW; i++) partData[(2 * PW + i) * 4 + 3] = 1;
   const partTex = new THREE.DataTexture(partData, PW, 3, THREE.RGBAFormat, THREE.FloatType);
   partTex.magFilter = partTex.minFilter = THREE.NearestFilter; partTex.needsUpdate = true;
@@ -60,7 +62,7 @@ export function createAir() {
 }
 
 export const AIR = /* glsl */ `
-uniform float uNow; uniform vec3 uSun; uniform vec3 uSunCol; uniform vec3 uSkyCol; uniform vec3 uHaze; uniform vec3 uHazeSun; uniform float uAirK; uniform vec4 uScorch;
+uniform float uNow; uniform vec3 uSun; uniform vec3 uSunCol; uniform vec3 uSkyCol; uniform vec3 uHaze; uniform vec4 uPurpleSky; uniform vec3 uHazeSun; uniform float uAirK; uniform vec4 uScorch;
 uniform vec4 uWind; uniform vec4 uPush[4]; uniform vec4 uGust; uniform vec2 uGustDir; uniform float uGustTail; uniform float uLampOn; uniform vec4 uShock; uniform vec4 uHole; uniform vec4 uTwist; uniform vec4 uFlood;
 uniform vec4 uLamp[4]; uniform vec3 uLampCol[4]; uniform sampler2D tTrees;
 // The Cleave's seam: a thin band of hot light where its cut lies, on whatever it cut (within its stretch only).
@@ -105,6 +107,13 @@ vec3 air(vec3 col, vec3 world) {
   vec3 v = world - cameraPosition; float d = length(v);
   float f = (1.0 - exp(-d * uAirK)) * 0.97;
   vec3 haze = mix(uHaze, uHazeSun, pow(max(dot(v / max(d, 1e-3), uSun), 0.0), 3.0) * 0.6);
+  if(uPurpleSky.w>0.){
+    float align=max(dot(v/max(.001,d),uPurpleSky.xyz),0.);
+    float halo=pow(align,14.);
+    vec3 dusk=vec3(.044,.015,.105)+vec3(.37,.065,.58)*halo;
+    haze=mix(haze,dusk,uPurpleSky.w);
+    col*=mix(vec3(1.),vec3(.61,.37,.85),uPurpleSky.w*smoothstep(6.,80.,d));
+  }
   return mix(col, haze, f);
 }
 // the light of whatever is burning or aglow nearby, at a place
