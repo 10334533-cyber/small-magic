@@ -179,6 +179,8 @@ export function createNet({ duel, onChange = () => {}, onKept = () => {}, onEnde
     room = joined; going = false; meUp = themUp = true; quiet = false; cutOff = false; dropped = false; judgedAt = 0; clearTimeout(backT); clearTimeout(quietT);
     room.on('message', (m) => {
       // (an arena's room, opened here by its invite link: the arena is opened with it, and joins it there: versus-net.js)
+      // (friends' sandbox, opened here by its invite link: the sandbox is opened with it, and joins it there: together-net.js)
+      if (m?.k === 'hi' && m.v === 'sandbox' && !going) { const r = room; room = null; try { sessionStorage.setItem('together-room', r.code); } catch { /* nowhere to keep it */ } try { r.leave(); } catch { /* gone already */ } const u = new URL(location.href); u.search = '?sandbox&together'; location.href = u.toString(); return; }
       if (m?.k === 'hi' && m.v === 'fight' && !going) { const r = room; room = null; try { sessionStorage.setItem('arena-room', r.code); } catch { /* nowhere to keep it */ } try { r.leave(); } catch { /* gone already */ } const u = new URL(location.href); u.searchParams.set('sandbox', ''); u.searchParams.set('versus', ''); location.href = u.toString().replace(/\b(sandbox|versus)=(?=&|$)/g, '$1'); return; }
       if (m?.k === 'go') begin(m.at, m.set);
       // (whoever came says which duel they chose; and is told the room's, if it is the other: they open the page again

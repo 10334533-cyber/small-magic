@@ -57,6 +57,8 @@ import { SLOTS, MADE, KEYS_MADE, keyWord } from './duel-loadout.js';
 import { createVersus } from './versus.js';
 import { createSlashes } from './slash.js';
 import { createVersusNet } from './versus-net.js';
+import { createTogetherNet, TOGETHER_KEPT } from './together-net.js';
+import { createTogether } from './together.js';
 import { createNight } from './night.js';
 import { createNightBoss, NIGHT_BOSS } from './night-boss.js';
 import { loadTitan } from './titan.js';
@@ -653,7 +655,7 @@ const ward = q.has('versus') && staff && !duelling ? createWard({ scene, camera,
 const constellation = staff && !duelling ? createConstellation({ scene, camera, world, ruin, fx, heard: (what, o) => sound?.cue(what, o) }) : null;
 // (the fight with the boss: Vermilion, pmar's small red shot: vermilion.js)
 const vermilion = staff && !duelling ? createVermilion({ air, world, fx, ruin, scene, heard: (what, o) => sound?.cue(what, o) }) : null;
-const spells = staff && !duelling ? createSpells({ world, air, fx, fire, staff, beam, ruin, blast, hole, twister, time, cleave, giant, gather, lodestar, red, purple, rift, zenith, nadir, doom, domain, gaze, smite, ward, constellation: constellation, earth, vermilion, camera, walker, dom: renderer.domElement, carried, only: q.has('versus') || (q.has('hands') && !q.has('boss')), onBar, own: () => !book?.shown, onSelect: (i) => { spellsBar.select(i); book?.show(i); if (SPELLS[i]?.key === 'gather') hymn?.ready(); if (SPELLS[i]?.key === 'domain') chant?.ready(); if (SPELLS[i]?.key === 'zenith') anthem?.ready(); if (SPELLS[i]?.key === 'nadir') descent?.ready(); if (SPELLS[i]?.key === 'doom') dirge?.ready(); if (SPELLS[i]?.key === 'gaze') gazeBeats?.ready(); } }) : null;
+const spells = staff && !duelling ? createSpells({ world, air, fx, fire, staff, beam, ruin, blast, hole, twister, time, cleave, giant, gather, lodestar, red, purple, rift, zenith, nadir, doom, domain, gaze, smite, ward, constellation: constellation, earth, vermilion, camera, walker, dom: renderer.domElement, tap: (ev) => tapTo?.(ev), carried, only: q.has('versus') || (q.has('hands') && !q.has('boss')), onBar, own: () => !book?.shown, onSelect: (i) => { spellsBar.select(i); book?.show(i); if (SPELLS[i]?.key === 'gather') hymn?.ready(); if (SPELLS[i]?.key === 'domain') chant?.ready(); if (SPELLS[i]?.key === 'zenith') anthem?.ready(); if (SPELLS[i]?.key === 'nadir') descent?.ready(); if (SPELLS[i]?.key === 'doom') dirge?.ready(); if (SPELLS[i]?.key === 'gaze') gazeBeats?.ready(); } }) : null;
 // The sandbox's Constellation and Vermilion are aimed: neither goes after the wizard who rehearses. Each that passes
 // through him is a blow to him (wizard.js, rehearse).
 if (drill && (constellation || vermilion)) {
@@ -718,6 +720,36 @@ if (slashes) spells.slashes = slashes;
 const versus = q.has('versus') && spells && other ? createVersus({ air, fire, vermilion, smite, gaze, world, fx, scene, camera, walker, spells, ruin, other, ward, cleave, foeCleave, constellation, blast, zenith, heard: (what, o) => sound?.cue(what, o), skill: q.has('bot') ? Math.min(1, Math.max(0, Number(q.get('bot')))) : 1, dashes: DASHES, dash: () => hop, mode: q.get('mode') ?? 'fight', pads: !testing && !q.has('nopad') && !q.has('boss'), slashes, earth, restore: () => resetMeadow(true), more: q.has('night') && smite ? [{ k: 'smite', art: 'smite', c: '#3a9cff', key: '7', state: (sel, all) => ({ left: all, sel, on: sel && smite.phase === 'charge', g: smite.heat ?? 0 }) }] : [] }) : null;
 // (another player to fight, where the game is played on Patch: versus-net.js)
 let onVersusNet = null;
+// Friends in the sandbox (together.js): each friend's spells are cast here by a kit of their own, made as yours is,
+// but aimed from their eye and held by their wizard. Doom, Time and Rift are not in it: they are the whole meadow's.
+let tapTo = null, togetherChanged = null;
+const kitFor = ({ camera: eye, walker: body, staff: rstaff }) => {
+  const hear = (what, o) => sound?.cue(what, o);
+  const beamR = createBeam(air); scene.add(beamR.mesh);
+  const blastR = createBlast({ air, world, fx, fire, ruin, scene }), holeR = createHole({ air, world, fx, fire, ruin, scene }), twisterR = createTwister({ air, world, fx, fire, ruin, scene });
+  const gatherR = createGather({ air, world, fx, ruin, scene, fire, quality: null, heard: hear });
+  const redR = RED_SANDBOX ? createRed({ scene, camera: eye, world, fx, ruin, drill, other, heard: hear }) : null;
+  const purpleR = RED_SANDBOX ? createPurple({ scene, camera: eye, world, air, fx, ruin, drill, heard: hear }) : null;
+  const lodestarR = createLodestar({ air, world, fx, ruin, scene, heard: hear });
+  const zenithR = createZenith({ air, world, fx, ruin, scene, fire, heard: hear });
+  const nadirR = createNadir({ air, world, fx, ruin, scene, fire, quality: () => (grade.name.startsWith('low') ? 0.45 : grade.name.startsWith('medium') ? 0.7 : 1), cuts: 0, heard: hear });
+  const cleaveR = createCleave({ air, world, ruin, fx, scene, camera: eye, heard: hear });
+  const gazeR = createGaze({ air, world, fx, fire, ruin, scene, heard: hear });
+  const smiteR = createSmite({ air, world, fx, fire, ruin, scene, heard: hear });
+  const domainR = createDomain({ air, world, fx, ruin, scene, camera: eye, cleave: cleaveR, heard: hear, thrift: () => grade.name.startsWith('low') });
+  const earthR = createEarth({ scene, world, ruin, fx, camera: eye, heard: hear, dragons: (q.has('boss') || !q.has('versus')) && !q.has('pillars'), size: q.has('boss') && q.get('boss') !== 'night' || q.has('versus') ? 1 : Math.min(1.5, Math.max(0.2, Number(q.get('dragons')) || 0.45)), lit: (q.get('boss') === 'night' || (!q.has('boss') && !q.has('versus'))) && !q.has('plain') });
+  const constellationR = createConstellation({ scene, camera: eye, world, ruin, fx, heard: hear });
+  const vermilionR = createVermilion({ air, world, fx, ruin, scene, heard: hear });
+  const spellsR = createSpells({ world, air, fx, fire, staff: rstaff, beam: beamR, ruin, blast: blastR, hole: holeR, twister: twisterR, time: null, cleave: cleaveR, giant: null, gather: gatherR, lodestar: lodestarR, red: redR, purple: purpleR, rift: null, zenith: zenithR, nadir: nadirR, doom: null, domain: domainR, gaze: gazeR, smite: smiteR, ward: null, constellation: constellationR, earth: earthR, vermilion: vermilionR, camera: eye, walker: body, dom: null, carried: null, only: false, own: () => true });
+  return { spells: spellsR, cleave: cleaveR, domain: domainR, gaze: gazeR, smite: smiteR, earth: earthR, constellation: constellationR, vermilion: vermilionR };
+};
+const togetherOK = SANDBOX && RED_SANDBOX && spells && wizards && !duelling && !q.has('versus') && !q.has('boss') && !q.has('hands') && !testing && !capture;
+let together = null;
+const togetherNet = togetherOK ? createTogetherNet({ stateOut: () => together?.stateOut(), onState: (id, s) => together?.heardState(id, s), onEvent: (id, ev) => together?.heardEvent(id, ev), onPeers: (ids) => together?.peers(ids), onChange: () => togetherChanged?.() }) : null;
+together = togetherNet ? createTogether({ net: togetherNet, world, camera, walker, spells, wizards, kitFor, scene }) : null;
+if (togetherNet) tapTo = (ev) => { if (togetherNet.here) togetherNet.say(ev); };
+// (come by a friend's invite link: the title opened the sandbox with their room (net.js), and it is joined)
+{ let code = null; try { code = sessionStorage.getItem(TOGETHER_KEPT); sessionStorage.removeItem(TOGETHER_KEPT); } catch { /* not kept */ } if (code && togetherNet) togetherNet.join(code); }
 const versusNet = versus && !testing && !capture && !q.has('night') ? createVersusNet({ versus, onChange: (st) => onVersusNet?.(st) }) : null;
 // (the night wizard, ?sandbox&versus&night: the rival with a kit of the night's own spells, night.js. The dev link only.)
 const night = versus && q.has('night') ? createNight({ renderer, scene, camera, world, air, fx, hole, zenith, blast, smite, spells, walker, other, heard: (what, o) => sound?.cue(what, o), versus }) : null;
@@ -1308,21 +1340,21 @@ function tick(dt, primeView = false) {
     if (book.steer(inp.mouse?.x ?? 0, inp.mouse?.y ?? 0, null, dt)) { inp.look.x = 0; inp.look.y = 0; inp.jump = false; inp.dash = false; inp.strafe = false; inp.spell = 0; inp.zoom = 0; if (inp.cast !== null) { inp.cast = false; inp.move.x = 0; inp.move.y = 0; } spells.release(); }
     book.update(dt);
   }
-  if (inp.cast !== null && spells) { if (inp.cast !== padCast) { padCast = inp.cast; if (padCast) spells.press(); else spells.release(); } if (inp.pick && domain?.phase === 'choose') domain.choose(inp.pick < 0 ? 0 : 1); if (inp.spell) { if (domain?.phase === 'choose') domain.choose(inp.spell < 0 ? 0 : 1); else spells.step(inp.spell); } }
+  if (inp.cast !== null && spells) { if (inp.cast !== padCast) { padCast = inp.cast; if (padCast) spells.press(); else spells.release(); } if (inp.pick && domain?.phase === 'choose') { domain.choose(inp.pick < 0 ? 0 : 1); tapTo?.({ k: 'pick', n: inp.pick < 0 ? 0 : 1 }); } if (inp.spell) { if (domain?.phase === 'choose') domain.choose(inp.spell < 0 ? 0 : 1); else spells.step(inp.spell); } }
   if (inp.any) sound?.wake();
   if (inp.reset && !deaf) askReset();
   if (resetTip && !resetTip.hidden) resetTip.style.setProperty('--g', inp.resetHold ?? 0);
   // (while the Cleave is drawn the look moves its brush, and the view holds still)
   // (and while its brush is out he stands where he is; the right button, or a pad's left trigger, puts it away)
-  if (cleave?.locked && inp.strafe) cleave.cancel();
+  if (cleave?.locked && inp.strafe) { cleave.cancel(); tapTo?.({ k: 'cancel', w: 'cleave' }); }
   // (and the Gaze's mark the same)
-  if (spells?.spotting && inp.strafe) spells.cancelSpot();
-  if (cleave?.steer(inp.look.x, inp.look.y)) { inp.look.x = 0; inp.look.y = 0; inp.move.x = 0; inp.move.y = 0; inp.jump = inp.jumpHeld = false; inp.sprint = false; inp.dash = false; inp.spell = 0; }
+  if (spells?.spotting && inp.strafe) { spells.cancelSpot(); tapTo?.({ k: 'cancel', w: 'spot' }); }
+  if (cleave?.steer(inp.look.x, inp.look.y)) { if (inp.look.x || inp.look.y) tapTo?.({ k: 'st', w: 'cleave', x: inp.look.x, y: inp.look.y }); inp.look.x = 0; inp.look.y = 0; inp.move.x = 0; inp.move.y = 0; inp.jump = inp.jumpHeld = false; inp.sprint = false; inp.dash = false; inp.spell = 0; }
   if (diveTip) { const ask = nadir?.ask ?? null; diveTip.hidden = !ask; if (ask && diveTip.dataset.say !== diveSay[ask]) { diveTip.dataset.say = diveSay[ask]; diveTip.innerHTML = diveSay[ask]; } }
   if (cutTip) { const waiting = domain?.phase === 'choose' && !titanFight && !nightFight, say = waiting ? domainSay : cleave?.laid ? cutSayMore : cutSay; cutTip.hidden = !(cleave?.phase === 'aim' || waiting); if (cutTip.dataset.say !== say) { cutTip.dataset.say = say; cutTip.innerHTML = say; } }
   // (while the giant stands they stand where they are, and turn: he turns with them)
   if (ward?.steer(inp.look.x, inp.look.y)) { inp.look.x = 0; inp.look.y = 0; inp.spell = 0; }
-  if (constellation?.steer(inp.look.x, inp.look.y)) { inp.look.x = 0; inp.look.y = 0; inp.spell = 0; }
+  if (constellation?.steer(inp.look.x, inp.look.y)) { if (inp.look.x || inp.look.y) tapTo?.({ k: 'st', w: 'con', x: inp.look.x, y: inp.look.y }); inp.look.x = 0; inp.look.y = 0; inp.spell = 0; }
   if ((versus || titan) && spells) spells.alt = inp.strafe;
   if (giant?.locked) { inp.move.x = 0; inp.move.y = 0; inp.jump = inp.jumpHeld = false; inp.sprint = false; inp.dash = false; inp.spell = 0; }
   // (and while Zenith holds them in the sky they hang where they are, and look about)
@@ -1483,6 +1515,7 @@ function tick(dt, primeView = false) {
   earth?.update(dt * pace, dt);
   // (in a fight's stop of time they fly on: every spell goes on as it does with time running)
   constellation?.update(dt, dt);
+  together?.sideSpells(dt, pace);
   vermilion?.update(dt, dt, camera.position);
   versus?.update(dt * pace, dt);
   titanDev?.update(dt);
@@ -1548,6 +1581,7 @@ function tick(dt, primeView = false) {
     afterOn = after; afterMusic.on = after;
   }
   versusNet?.update(dt);
+  togetherNet?.update(dt); together?.bodies(dt * pace);
   slashes?.update(dt * pace);
   if (!duel) other?.update(dt * pace, camera);
   bind?.pose();
@@ -1564,6 +1598,7 @@ function tick(dt, primeView = false) {
   }
   // (what the Cleave cut off the land: hung by the clock on the wall, slid by the world's)
   world.slide?.(dt * pace, dt, fx, ruin?.heave);
+  together?.spellsUpdate(dt, pace);
   if (spells) spells.update(dt * pace, dt); else { blast.update(dt * pace, dt, camera.position); hole.update(dt * pace, dt, camera.position); twister.update(dt * pace, dt, camera.position); }
   // (Doom's end: the meadow is put back in the dark)
   if (doom?.wants) { doom.took(); resetMeadow(); }
@@ -1736,6 +1771,7 @@ const lab = window.lab = {
   /** A fixed view for stills: eye and what it looks at. Call with nothing to see through their eyes again. */
   view(eye, target) { free = eye ? { position: new THREE.Vector3(...eye), target: new THREE.Vector3(...target) } : null; },
 };
+lab.together = together; lab.togetherNet = togetherNet; lab.SPELLS = SPELLS;
 void head;
 
 say('Letting the light in');
@@ -2219,10 +2255,10 @@ if (!capture) {
     // (in a game: stopped, or, against another player, only the mouse let go, for their page goes on)
     leaveask: () => ({ title: '', esc: 'resume', text: `<p><b>Leave the match?</b></p>${net?.stakes ? '<p class="small">It counts as a loss, and Quick match is locked for 2 minutes</p>' : ''}`, lines: [{ do: 'resume', text: 'Keep playing' }, { do: 'leave', text: 'Leave', sure: true }] }),
     pause: () => ({
-      title: net?.playing ? '' : 'Paused', esc: 'resume',
+      title: net?.playing ? '' : 'Paused', esc: 'resume', text: friendsSaid(),
       lines: bossHud && bossHud.boss <= 0
         ? [{ do: 'again', text: 'Fight again' }, { do: 'leave', text: 'Leave to the title' }, { do: 'controls', text: 'Controls' }, { do: 'settings', text: 'Settings' }, { do: 'resume', text: 'Resume' }]
-        : [{ do: 'resume', text: 'Resume' }, ...(travelPage ? [{ do: 'travel', text: 'Map' }] : []), { do: 'controls', text: 'Controls' }, { do: 'settings', text: 'Settings' }, { do: 'leave', text: net?.playing ? 'Leave the duel' : 'Leave to the title' }],
+        : [{ do: 'resume', text: 'Resume' }, ...friendsLines(), ...(travelPage ? [{ do: 'travel', text: 'Map' }] : []), { do: 'controls', text: 'Controls' }, { do: 'settings', text: 'Settings' }, { do: 'leave', text: net?.playing ? 'Leave the duel' : 'Leave to the title' }],
     }),
     credits: () => ({
       title: 'Credits',
@@ -2230,6 +2266,19 @@ if (!capture) {
       lines: [BACK],
     }),
   };
+  // Friends in the sandbox: asked for on its pause page; who is here said there, and the link to send them.
+  function friendsLines() {
+    if (!togetherNet?.available || net?.playing || bossHud) return [];
+    if (!togetherNet.here) return [{ do: 'friends', text: togetherNet.state.phase === 'joining' ? 'Opening…' : 'Play with friends' }];
+    return [{ do: 'friendslink', text: togetherNet.state.copied?.copied ? 'Link copied' : 'Copy invite link' }, { do: 'friendsleave', text: 'Play alone' }];
+  }
+  function friendsSaid() {
+    if (!togetherNet?.here) return togetherNet?.state.why ? '<p class="small">Could not open a room for friends</p>' : '';
+    const names = togetherNet.state.peers.map((p) => plain(p.name)).join(', ');
+    const link = togetherNet.state.copied && !togetherNet.state.copied.copied && togetherNet.state.copied.link ? `<p class="link">${plain(togetherNet.state.copied.link)}</p>` : '';
+    return `<p><b>${names ? `With ${names}` : 'Send friends the link'}</b></p><p class="small">Up to 4 in one meadow</p>${link}`;
+  }
+  togetherChanged = () => { if (menu?.page === 'pause') menu.draw(); };
   // Looking for a rival while practising: said on the page, and what it says when one comes.
   let warming = false, seekT = 0;
   const seek = document.getElementById('seek');
@@ -2294,6 +2343,9 @@ if (!capture) {
     },
     act: function choose(l) {
       const act = l.do;
+      if (act === 'friends') { togetherNet.host().then(() => togetherNet.invite()).then(() => menu.draw()); menu.draw(); return; }
+      if (act === 'friendslink') { togetherNet.invite().then(() => menu.draw()); return; }
+      if (act === 'friendsleave') { togetherNet.leave(); together?.clear(); menu.draw(); return; }
       if (act === 'resume') { if (!SANDBOX) dom.requestPointerLock?.()?.catch?.(() => {}); if (net?.playing) shut(); else setPaused(false); return; }
       if (act === 'again') { dom.requestPointerLock?.()?.catch?.(() => {}); setPaused(false); if (fell.going < 0) fell.going = 0; return; }
       // (a match being had, of either duel: asked first, for leaving it loses it; in the Arena it shuts Quick match a while)

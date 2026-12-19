@@ -90,7 +90,9 @@ export const CARRIED = ((n) => (n >= 1 && n < KEYS.length ? Math.floor(n) : KEYS
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 
 const smiteAt = new THREE.Vector3(), smiteFace = new THREE.Vector3(), sm1 = new THREE.Vector3(), sm2 = new THREE.Vector3(), smD = new THREE.Vector3();
-export function createSpells({ world, air, fx, fire, staff, beam, ruin, blast, hole, twister, time, cleave, giant, gather, lodestar = null, red = null, purple = null, rift = null, zenith, nadir = null, doom = null, domain = null, ward = null, constellation = null, earth = null, vermilion = null, gaze = null, smite = null, camera, walker, dom, onSelect, carried, onBar, own = () => true, only = false }) {
+export function createSpells({ world, air, fx, fire, staff, beam, ruin, blast, hole, twister, time, cleave, giant, gather, lodestar = null, red = null, purple = null, rift = null, zenith, nadir = null, doom = null, domain = null, ward = null, constellation = null, earth = null, vermilion = null, gaze = null, smite = null, camera, walker, dom, onSelect, carried, onBar, own = () => true, only = false, tap = null }) {
+  // (`tap`: told of each press, let go and choice as it is made, for friends to cast the same (together.js))
+  const said = (on) => tap?.({ k: on ? 'pr' : 'rl' });
   const U = air.uniforms, rnd = fx.rnd, cols = SPELLS.map((s) => new THREE.Color(s.colour));
   const dir = V(0, 0, -1), tip = V(0, 0, 0), tmp = V(0, 0, 0), flat = V(0, 0, 0);
   const bolts = [], gusts = [], flash = { x: 0, y: -999, z: 0, power: 0, r: 1, c: [1, 1, 1] }, shock = { x: 0, z: 0, r: 1, power: 0 };
@@ -106,16 +108,16 @@ export function createSpells({ world, air, fx, fire, staff, beam, ruin, blast, h
   // (whoever is fought, as something a spell can be aimed at: titan-body.js. Given by the page, when there is one.)
   let foeBody = null;
   let orbTap = false;
-  const select = (i) => { if (doom?.locked || nadir?.locked) return; ward?.cancel(); constellation?.cancel(); earth?.cancel(); if (i !== selected) { red?.cancel(); purple?.cancel(); rift?.cancel(); orbTap = false; } const was = selected; if (time && !time.only && time.phase !== 'idle' && ((i % SPELLS.length) + SPELLS.length) % SPELLS.length !== selected) time.end(); if (channel) { channel = false; blast.cancel(); } if (tether) { tether = false; hole.release(); } if (leash) { leash = false; twister.release(); } if (wrath) { wrath = false; smite.clear(); } if (stare) { stare = false; gaze.release(); } if (spotting) { spotting = false; gaze.mark(null); } gazeDown = false; if (moon) { moon = false; gather.release(); } if (noon) { noon = false; zenith.release(); } if (dove) { dove = false; if (nadir.phase === 'form') nadir.clear(); else nadir.release(); } cleave?.cancel(); domain?.cancel(); if (giant?.busy && giant.phase !== 'after') giant.clear(); selected = ((i % SPELLS.length) + SPELLS.length) % SPELLS.length; hold = 0; if (!bar.includes(selected)) { bar[Math.max(0, bar.indexOf(was))] = selected; onBar?.(bar); } onSelect?.(selected); };
+  const select = (i) => { if (doom?.locked || nadir?.locked) return; ward?.cancel(); constellation?.cancel(); earth?.cancel(); if (i !== selected) { red?.cancel(); purple?.cancel(); rift?.cancel(); orbTap = false; } const was = selected; if (time && !time.only && time.phase !== 'idle' && ((i % SPELLS.length) + SPELLS.length) % SPELLS.length !== selected) time.end(); if (channel) { channel = false; blast.cancel(); } if (tether) { tether = false; hole.release(); } if (leash) { leash = false; twister.release(); } if (wrath) { wrath = false; smite.clear(); } if (stare) { stare = false; gaze.release(); } if (spotting) { spotting = false; gaze.mark(null); } gazeDown = false; if (moon) { moon = false; gather.release(); } if (noon) { noon = false; zenith.release(); } if (dove) { dove = false; if (nadir.phase === 'form') nadir.clear(); else nadir.release(); } cleave?.cancel(); domain?.cancel(); if (giant?.busy && giant.phase !== 'after') giant.clear(); selected = ((i % SPELLS.length) + SPELLS.length) % SPELLS.length; hold = 0; if (selected !== was) tap?.({ k: 'sel', i: selected }); if (!bar.includes(selected)) { bar[Math.max(0, bar.indexOf(was))] = selected; onBar?.(bar); } onSelect?.(selected); };
   /** To the next spell carried, or the one before. */
   const step = (by) => select(bar[(bar.indexOf(selected) + Math.sign(by) + bar.length) % bar.length]);
   if (dom) {
     // (cast by hand, the mouse's buttons neither press nor let go)
-    dom.addEventListener('mousedown', (e) => { if (e.button === 0 && document.pointerLockElement === dom && !byHand) { down = true; orbTap = ['red','purple','rift'].includes(SPELLS[selected].key); } });
-    addEventListener('mouseup', (e) => { if (e.button === 0 && !byHand) down = false; });
+    dom.addEventListener('mousedown', (e) => { if (e.button === 0 && document.pointerLockElement === dom && !byHand) { down = true; orbTap = ['red','purple','rift'].includes(SPELLS[selected].key); said(true); } });
+    addEventListener('mouseup', (e) => { if (e.button === 0 && !byHand) { down = false; said(false); } });
     // (a key calls the spell on it, and the wheel goes round those carried; not while the book of spells has them: `own`)
     // (while the Shrine is held and waits to be told which of its two, a key says that, and calls no spell)
-    addEventListener('keydown', (e) => { const n = CODES.indexOf(e.code); if (n >= 0 && own() && domain?.choose(n)) return; if (n >= 0 && n < bar.length && own() && !byHand) select(bar[n]); });
+    addEventListener('keydown', (e) => { const n = CODES.indexOf(e.code); if (n >= 0 && own() && domain?.choose(n)) { tap?.({ k: 'pick', n }); return; } if (n >= 0 && n < bar.length && own() && !byHand) select(bar[n]); });
     dom.addEventListener('wheel', (e) => { if (own() && !byHand && domain?.phase !== 'choose') step(Math.sign(e.deltaY)); });
   }
   let lit = false;
@@ -223,7 +225,7 @@ export function createSpells({ world, air, fx, fire, staff, beam, ruin, blast, h
     },
     get cast() { return cast; }, set hear(fn) { heard = fn; }, set used(fn) { used = fn; },
     /** (`now`, for the Gaze: its mark is taken as already out, so that this press opens the eyes at once.) */
-    press(now = false) { down = true; if (['red','purple','rift'].includes(SPELLS[selected].key)) orbTap = true; if (now && SPELLS[selected].key === 'gaze' && !stare) { spotting = true; armed = true; } }, release(paused = false) { down = false; if (paused) { gripped = orbTap = false; red?.cancel(); purple?.cancel(); rift?.cancel(); } },
+    press(now = false) { down = true; said(true); if (['red','purple','rift'].includes(SPELLS[selected].key)) orbTap = true; if (now && SPELLS[selected].key === 'gaze' && !stare) { spotting = true; armed = true; } }, release(paused = false) { down = false; said(false); if (paused) { gripped = orbTap = false; red?.cancel(); purple?.cancel(); rift?.cancel(); } },
     /** Whether the Gaze's mark is out; and it is put away. */
     get spotting() { return spotting; }, cancelSpot() { if (spotting) { spotting = false; gaze.mark(null); cooldown = 0.2; } },
     /** Spells go this way and not the way the eye looks (a hand held up to a camera: hands.js); nothing gives the eye its say back. */
@@ -261,7 +263,7 @@ export function createSpells({ world, air, fx, fire, staff, beam, ruin, blast, h
     waitOf(k) { const o = k === 'constellation' ? cd.constellation : k === 'earth' ? cd.earth : k === 'vermilion' ? vermilion?.wait ?? 0 : 0; return apart ? Math.max(mine[k] ?? 0, o, loud ? shared : 0) : Math.max(cooldown, o); },
 
     /** The other button (the right one; a pad's left trigger), as it is now: some spells have a second thing on it. */
-    set alt(v) { alt = Boolean(v) && !byHand; },
+    set alt(v) { const was = alt; alt = Boolean(v) && !byHand; if (alt !== was) tap?.({ k: 'alt', v: alt ? 1 : 0 }); },
     /** The flying slashes (slash.js): the Cleave's other button, in a fight. */
     set slashes(v) { slashes = v; },
     /** The boss, whose sun lights the place (titan.js). */
