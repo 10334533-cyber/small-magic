@@ -1,10 +1,9 @@
-// Sandbox touch controls. Spell choices always go through the gameplay selector;
+// Touch controls. Spell choices always go through the gameplay selector;
 // Touch shortcuts have their own saved slots, separate from keyboard bindings.
 import { SPELLS } from './spells.js';
 import './touch-menu.css';
 
 const originalKey = 'small-magic.touch.spells.1';
-const shortcutsKey = originalKey + '.six';
 const paths = {
   map: 'M3 6l6-3 6 3 6-3v15l-6 3-6-3-6 3z M9 3v15 M15 6v15',
   reset: 'M4 5v6h6 M4 11a8 8 0 1 1 2.2 7.1',
@@ -14,11 +13,12 @@ const paths = {
   book: 'M12 6Q8 3 2 5v14q5-2 10 1 5-3 10-1V5q-6-2-10 1v14 M5 9q2-1 4 0 M5 13q2-1 4 0 M15 9q2-1 4 0 M15 13q2-1 4 0',
 };
 
-function shortcuts(spells) {
+function shortcuts(spells, shortcutsKey, boss) {
   let saved;
-  try { saved = JSON.parse(localStorage.getItem(shortcutsKey) ?? localStorage.getItem(originalKey)); } catch { /* Private browsing. */ }
+  try { saved = JSON.parse(localStorage.getItem(shortcutsKey) ?? (boss ? null : localStorage.getItem(originalKey))); } catch { /* Private browsing. */ }
   const index = key => SPELLS.findIndex(s => s.key === key);
   const list = Array.isArray(saved) ? saved.map(index) : [];
+  if (boss) return [...new Set([...list, ...spells.bar, ...SPELLS.map((_, i) => i)])].filter(i => SPELLS[i]).slice(0, 6);
   const starters = ['explosion', 'zenith', 'nadir'].map(index);
   const first = [...new Set([...list, ...spells.bar].filter(i => SPELLS[i]))].slice(0, 3);
   const keys = new Set([...list, ...first, ...starters, ...spells.bar, ...SPELLS.map((_, i) => i)]);
@@ -57,7 +57,7 @@ function paint(b, s) {
 
 export function createTouchMenu({
   spells, domain, cleave, nadir, onSelect, onInterrupt, onMap, onPause, onReset, onView,
-  onCancelCast, canCancel, locked = () => false, getCharge,
+  boss, guardHint, onAgain, onLeave, onCancelCast, canCancel, locked = () => false, getCharge,
 }) {
   const root = element(document.body, 'div', 'tm-hud');
   root.hidden = true;
@@ -70,7 +70,16 @@ export function createTouchMenu({
     });
   }
 
-  const slots = shortcuts(spells);
+  const shortcutsKey = originalKey + '.six' + (boss ? '.' + boss : '');
+  const slots = shortcuts(spells, shortcutsKey, boss);
+  let end, retry;
+  if (boss) {
+    root.classList.add('tm-boss');
+    end = element(root, 'div', 'tm-end');
+    end.hidden = true;
+    retry = button(end, 'Fight again', onAgain);
+    button(end, 'Leave to the title', onLeave).textContent = 'Leave';
+  }
   let active = 0, selected = -1, charge = -1, resetTimer;
   const actions = element(root, 'div', 'tm-actions');
   const bar = element(root, 'div', 'tm-bar');
@@ -97,9 +106,9 @@ export function createTouchMenu({
     b.textContent = name;
     b.addEventListener('pointerdown', e => { e.preventDefault(); domain?.choose(i); });
   }
-  button(actions, 'Map', () => { close(); onInterrupt?.(); onMap(); }, 'map');
+  if (!boss) button(actions, 'Map', () => { close(); onInterrupt?.(); onMap(); }, 'map');
   button(actions, 'Change camera', () => { close(); onView(); }, 'view');
-  const reset = button(actions, 'Reset world', () => {
+  const reset = !boss && button(actions, 'Reset world', () => {
     if (resetTimer) { close(); onInterrupt?.(); onReset(); return; }
     reset.classList.add('tm-confirm');
     reset.setAttribute('aria-label', 'Tap again to reset');
@@ -133,6 +142,7 @@ export function createTouchMenu({
     }
   }
   const quick = slots.map((_, slot) => button(bar, '', () => equip(slots[slot])));
+  const waits = boss && quick.map(b => element(b, 'span', 'tm-wait'));
   const book = button(bar, 'Spellbook', () => {
     if (locked() || domain?.phase === 'choose') return;
     disarm();
@@ -169,25 +179,47 @@ export function createTouchMenu({
         b.replaceChildren();
         b.dataset.quick = s.key;
         paint(b, s);
+        if (boss) b.append(waits[j]);
       }
       b.style.removeProperty('--tm-fill');
       b.setAttribute('aria-pressed', active === j ? 'true' : 'false');
     });
   }
 
-  function update(visible, progress) {
+  function update(visible, progress, result) {
     if (root.hidden === Boolean(visible)) {
       root.hidden = !visible;
       document.documentElement.toggleAttribute('data-touch-menu', Boolean(visible));
       if (!visible) close();
     }
     if (!visible) return;
+    if (boss) {
+      if (root.classList.contains('tm-ended') !== Boolean(result)) {
+        root.classList.toggle('tm-ended', Boolean(result));
+        if (result) close();
+      }
+      const show = result === 'won' || result === 'fell';
+      if (end.hidden === show) {
+        end.hidden = !show;
+        const label = result === 'won' ? 'Fight again' : 'Try again';
+        retry.textContent = label;
+        retry.setAttribute('aria-label', label);
+      }
+      if (result) return;
+    }
     // If the player replaced all shortcuts last session, the initial
     // keyboard spell can sit outside the row. Restore the first touch choice
     // instead of evicting a saved favourite on every reload.
     if (selected === -1 && !slots.includes(spells.selected) && spells.selected === spells.bar[0] &&
         !new URLSearchParams(location.search).has('hand')) onSelect(slots[0]);
     if (selected !== spells.selected) sync(spells.selected);
+    if (boss) {
+      for (let j = 0; j < slots.length; j++) {
+        const left = spells.waitOf(SPELLS[slots[j]].key);
+        const label = left > 0 ? String(Math.ceil(left)) : '';
+        if (waits[j].textContent !== label) waits[j].textContent = label;
+      }
+    }
     const shrine = domain?.phase === 'choose';
     const drawing = cleave?.phase === 'aim';
     const ask = nadir?.ask;
@@ -200,7 +232,7 @@ export function createTouchMenu({
     }
     const tip = shrine ? 'Shrine' : drawing ? (cleave.laid ? 'Tap Cast to cut' : 'Drag Cast to cut')
       : ask === 'hold' ? 'Keep holding' : ask === 'let go' ? 'Release to dive' : ask === 'again' ? 'Tap Cast to dive'
-      : stop ? 'Cancel' : '';
+      : stop ? 'Cancel' : guardHint?.() ? 'Tap Guard to parry · Hold to shield' : '';
     if (context.hidden !== !tip) context.hidden = !tip;
     if (tip) {
       if (caption.textContent !== tip) caption.textContent = tip;

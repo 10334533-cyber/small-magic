@@ -15,6 +15,15 @@ export const mobileDevice = !query.has('capture') && !query.has('patch-test') &&
   query.get('touch') !== '0' &&
   isMobileDevice(globalThis.navigator, globalThis.matchMedia?.('(pointer: coarse)').matches);
 
+// Only the two single-player boss routes share the phone controls. Keep the
+// Sandbox map, duel, webcam and capture routes independent of this decision.
+export function touchBossRoute(q, mobile) {
+  return q.has('sandbox') && ['', 'sun', 'night'].includes(q.get('boss')) &&
+    !['versus', 'hands', 'arena', 'royale', 'drill', 'capture', 'patch-test', 'nowizard', 'moves'].some(k => q.has(k)) &&
+    q.get('touch') !== '0' && (mobile || q.has('touch'));
+}
+export const touchBoss = touchBossRoute(query, mobileDevice);
+
 // Read the same preference before terrain, grass and shaders are constructed.
 // An explicit quality choice (including a controller player's) takes precedence.
 export function mobileAuto(q, saved) {

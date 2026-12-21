@@ -682,8 +682,9 @@ export function createBook({ box: root, spells, bar: bar0, keys = ['1', '2', '3'
     /** What is in hand to play with, 'keys' or 'pad', and what is said under the book for each way of choosing. */
     told(as, held, stay, wheel = tips.wheel, ask = tips.ask, key = tips.key) { device = as === 'pad' ? 'pad' : 'keys'; tips.held = held; tips.stay = stay; tips.wheel = wheel; tips.ask = ask; tips.key = key; if (shown) { tip.innerHTML = keying ? key : wheelOn ? (asking ? ask : wheel) : sticky ? stay : held; const i = at; at = -1; to(i, false); } },
     /** Each frame, by the clock on the wall. */
-    update(dt) {
-      pace += ((shown ? SLOW : 1) - pace) * Math.min(1, dt * (shown ? 16 : 9));
+    update(dt, readingTouchBook = false) {
+      const reading = shown || readingTouchBook;
+      pace += ((reading ? SLOW : 1) - pace) * Math.min(1, dt * (reading ? 16 : 9));
       if (!shown) return;
       clock += dt; turned += dt * 0.5;
       written = Math.min(1, written + dt / 0.7);

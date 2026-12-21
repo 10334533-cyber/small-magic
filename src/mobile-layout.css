@@ -1,4 +1,4 @@
-/* Applied only to the touch sandbox. Keep menu hit areas in CSS pixels
+/* Applied only to touch gameplay. Keep menu hit areas in CSS pixels
    even when the game reduces its drawing resolution. */
 html.touch-mode {
   --phone-left: max(16px, env(safe-area-inset-left));

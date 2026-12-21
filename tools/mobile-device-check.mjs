@@ -1,7 +1,7 @@
 // node --test tools/mobile-device-check.mjs
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { isMobileDevice, mobileAuto, savedSettings } from '../src/mobile-device.js';
+import { isMobileDevice, mobileAuto, savedSettings, touchBossRoute } from '../src/mobile-device.js';
 
 test('phones and tablets use mobile controls regardless of an attached pointing device', () => {
   for (const nav of [
@@ -22,6 +22,18 @@ test('desktop touchscreens, coarse pointing devices and non-browser builds keep 
     { userAgent: 'Linux x86_64', maxTouchPoints: 5 },
     { userAgentData: { mobile: false }, maxTouchPoints: 10 },
   ]) for (const coarse of [false, true]) assert.equal(isMobileDevice(nav, coarse), false);
+});
+
+test('only single-player fights opt into mobile boss controls', () => {
+  for (const boss of ['boss', 'boss=sun', 'boss=night']) {
+    const route = 'sandbox&' + boss + '&level=normal';
+    assert(touchBossRoute(new URLSearchParams(route), true));
+    assert(!touchBossRoute(new URLSearchParams(route), false));
+    for (const other of ['touch=0', 'versus', 'arena', 'hands', 'royale', 'drill', 'capture', 'patch-test', 'moves', 'nowizard'])
+      assert(!touchBossRoute(new URLSearchParams(route + '&' + other), true));
+  }
+  for (const route of ['', 'sandbox', 'boss', 'sandbox&boss=unknown'])
+    assert(!touchBossRoute(new URLSearchParams(route), true));
 });
 
 test('Auto gets the optimized preset, explicit choices survive and storage can be unavailable', () => {

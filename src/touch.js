@@ -1,7 +1,7 @@
 
 // One owner per finger, assigned on contact. The look finger can cross the
 // buttons and the casting thumb can aim anywhere, including off the button.
-export function createTouch(canvas, { onCancel, dashState, ...settings } = {}) {
+export function createTouch(canvas, { onCancel, dashState, guard, ...settings } = {}) {
   const root = document.createElement('div');
   root.id = 'touch-play';
   root.hidden = true;
@@ -37,6 +37,20 @@ export function createTouch(canvas, { onCancel, dashState, ...settings } = {}) {
         <span>Cancel</span>
       </div>
     </div>`;
+  // Erebus reads the same press as a parry first, then a shield if held.
+  let guardButton, guardLabel, layers = -1, raised = false, parrying = false;
+  let guardHeld = false, guardTap = false, guarding = false;
+  if (guard) {
+    guardButton = document.createElement('button');
+    guardButton.type = 'button';
+    guardButton.id = 'touch-guard';
+    guardButton.setAttribute('aria-label', 'Tap to parry. Hold to shield. Drag to turn');
+    guardButton.innerHTML = `<svg viewBox="0 0 40 40" aria-hidden="true">
+      <path d="M20 3Q27 8 34 8C34 24 31 29 20 37C9 29 6 24 6 8Q13 8 20 3Z" fill="none" stroke="currentColor" stroke-width="2.5"/>
+      </svg><b></b><span>Guard</span>`;
+    guardLabel = guardButton.querySelector('b');
+    root.querySelector('.touch-actions').append(guardButton);
+  }
   document.body.append(root);
 
   const stick = root.querySelector('#touch-stick'), nub = stick.querySelector('i');
@@ -77,6 +91,7 @@ export function createTouch(canvas, { onCancel, dashState, ...settings } = {}) {
   function cancel() {
     dx = dy = 0;
     held = leap = drop = dash = false;
+    guardHeld = guardTap = guarding = false;
     downButton.classList.remove('queued');
     for (const [id, finger] of fingers) {
       finger.el.classList.remove('held');
@@ -128,7 +143,8 @@ export function createTouch(canvas, { onCancel, dashState, ...settings } = {}) {
       f.cancelR = rect.width / 2;
     } else if (action === 'jump') {
       held = leap = true;
-    } else if (action === 'dash') dash = true;
+    } else if (action === 'guard') guardHeld = guardTap = true;
+    else if (action === 'dash') dash = true;
     else if (action === 'drop' && airborne) drop = true;
   }
 
@@ -147,7 +163,7 @@ export function createTouch(canvas, { onCancel, dashState, ...settings } = {}) {
       sprint = fast;
       const ratio = 1 / Math.max(mag, 1);
       nub.style.transform = `translate3d(${a * ratio}px,${b * ratio}px,0)`;
-    } else if (f.action === 'cast' || f.action === 'look') {
+    } else if (f.action === 'cast' || f.action === 'look' || f.action === 'guard') {
       if (f.action === 'cast') {
         const inside = Math.hypot(x - f.cancelX, y - f.cancelY) <= f.cancelR;
         if (inside !== overCancel) root.classList.toggle('cancelling', inside);
@@ -170,6 +186,7 @@ export function createTouch(canvas, { onCancel, dashState, ...settings } = {}) {
     if (f.action === 'cast') releaseCast(overCancel);
     if (f.action === 'move') releaseStick();
     if (f.action === 'jump') held = false;
+    if (f.action === 'guard') guardHeld = false;
   }
   function lost(e) { if (fingers.has(e.pointerId)) cancel(); }
   for (const el of [canvas, ...root.querySelectorAll('button')]) {
@@ -193,7 +210,16 @@ export function createTouch(canvas, { onCancel, dashState, ...settings } = {}) {
     }
     const hop = dashState?.();
     const busy = hop?.t > 0;
-    const cooldown = busy || hop?.wait > 0;
+    const cooldown = busy || hop?.wait > 0 || hop?.left < 1;
+    if (guard) {
+      // Latch a short press through one simulation tick, even below 30 fps.
+      guarding = guardHeld || guardTap;
+      guardTap = false;
+      const n = guard.up ? guard.n : Math.floor(guard.have + 1e-6);
+      if (n !== layers) guardLabel.textContent = String(layers = n);
+      if (guard.up !== raised) guardButton.classList.toggle('raised', raised = guard.up);
+      if ((guard.win > 0) !== parrying) guardButton.classList.toggle('parrying', parrying = guard.win > 0);
+    }
     if (recovering !== cooldown) {
       recovering = cooldown;
       root.classList.toggle('recovering', recovering);
@@ -230,6 +256,7 @@ export function createTouch(canvas, { onCancel, dashState, ...settings } = {}) {
 
   return {
     get active() { return active; },
+    get guarding() { return guarding; },
     get casting() { return casting || castEdges.length > 0; },
     setActive, configure, cancel, setCharge, read,
     destroy() { setActive(false); controller.abort(); root.remove(); },

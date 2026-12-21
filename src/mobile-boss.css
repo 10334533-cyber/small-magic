@@ -1,0 +1,126 @@
+/* Keep the two playable cards, level and Fight in easy reach. The board
+   scrolls independently in landscape and with the cards on narrow phones. */
+html.mobile-device #lobby:has(#bosses.on) .foot { display:none }
+html.mobile-device #lobby #bosses {
+  --h:min(66vh, 29vw, 340px);
+  padding:var(--edge-t) var(--edge-r) var(--edge-b) var(--edge-l);
+  box-sizing:border-box;
+  overflow:hidden;
+  touch-action:pan-y;
+}
+html.mobile-device #lobby #bosses .back-btn {
+  top:var(--edge-t); left:var(--edge-l); z-index:3;
+  box-sizing:border-box; min-height:44px; padding:0 10px;
+  font-size:12px;
+}
+html.mobile-device #bosses.boarded .row {
+  width:100%; height:100%; margin:0; align-items:center; gap:3vw;
+}
+html.mobile-device #bosses .grid {
+  flex:none; align-self:center; padding:12px 0; gap:1.5vw;
+  overflow:visible; max-height:none;
+}
+html.mobile-device #lobby #bosses .grid button.card:not(.at) { filter:brightness(.64) saturate(.87) }
+html.mobile-device #bosses .plate b { font-size:clamp(10px,calc(var(--h) * .05),16px); letter-spacing:.045em }
+html.mobile-device #bosses .plate small { display:none }
+html.mobile-device #bosses.boarded .side {
+  box-sizing:border-box; min-height:0; width:min(46vw,440px); max-height:100%;
+  overflow-y:auto; overscroll-behavior:contain; scrollbar-width:none;
+  padding:8px 12px 14px; flex:none;
+}
+html.mobile-device #bosses .side > * { flex:none }
+html.mobile-device #bosses .side .head { font-size:11px; margin-bottom:8px }
+html.mobile-device #bosses .side .name b { font-size:clamp(26px,8vmin,38px) }
+html.mobile-device #bosses .side .name i { font-size:14px; margin-top:2px }
+html.mobile-device #bosses .side .go-row { margin:7px 0; gap:12px; flex-wrap:wrap }
+html.mobile-device #lobby #bosses .side .levels { gap:5px }
+html.mobile-device #lobby #bosses .side :is(button.lv,button.w,button.sign) {
+  box-sizing:border-box; min-height:44px; min-width:46px; font-size:12px;
+  letter-spacing:.09em; text-indent:.09em; padding:0 4px;
+}
+html.mobile-device #lobby #bosses .side button.fight {
+  font-size:14px; letter-spacing:.18em; text-indent:.18em;
+  padding:0 22px; min-height:42px; text-align:center;
+}
+html.mobile-device #bosses .side .mine { font-size:10px; letter-spacing:.14em; margin-top:5px }
+html.mobile-device #bosses .side .when { margin:6px 0; gap:10px }
+html.mobile-device #bosses .side .quiet, html.mobile-device #bosses .side li { font-size:14px }
+html.mobile-device #bosses .side li { grid-template-columns:26px 32px 1fr auto; gap:7px; min-height:36px }
+html.mobile-device #bosses .side li :is(.nm,.val) { font-size:15px }
+html.mobile-device #bosses .side li .face { width:28px; height:28px }
+@media (orientation:portrait), (max-width:559px) {
+  html.mobile-device #lobby #bosses { --h:min(32vh,59vw,280px); padding-top:calc(44px + var(--edge-t)) }
+  html.mobile-device #bosses.boarded .row {
+    flex-direction:column; justify-content:flex-start; gap:0;
+    overflow-y:auto; overscroll-behavior:contain; scrollbar-width:none;
+  }
+  html.mobile-device #bosses .grid { padding:14px 0 8px; gap:4vw }
+  html.mobile-device #bosses.boarded .side {
+    overflow:visible; width:min(100%,460px); max-height:none; padding:4px;
+    text-align:center; align-items:center;
+  }
+  html.mobile-device #bosses .side .head { display:none }
+  html.mobile-device #bosses .side .go-row { flex-direction:column; gap:9px; margin:6px 0 10px }
+  html.mobile-device #lobby #bosses .side .levels { gap:22px }
+  html.mobile-device #lobby #bosses .side button.fight { width:168px }
+  html.mobile-device #bosses .side ol { width:100%; text-align:left }
+  html.mobile-device #bosses .side .list { width:100% }
+}
+
+/* Reuse both real health meters. The touch spell buttons replace the
+   keyboard sockets, leaving space just under the life bar for dash charges. */
+html.touch-mode #duel.boss {
+  --lw:clamp(160px,24vw,242px);
+  --top:max(7px,env(safe-area-inset-top));
+  --west:max(9px,env(safe-area-inset-left));
+}
+html.touch-mode #duel.boss .life.you { top:var(--top); left:var(--west) }
+html.touch-mode #duel.boss .life .body :is(.set,.sockets) { display:none }
+html.touch-mode #duel.boss .life .hp { font-size:14px }
+html.touch-mode #duel.boss .dashes {
+  left:calc(var(--west) + var(--lw) * .16);
+  top:calc(var(--top) + var(--lw) * .125);
+  width:calc(var(--lw) * .73); height:7px;
+}
+html.touch-mode #duel.boss .his {
+  top:var(--top); bottom:auto; left:calc(var(--west) + var(--lw) + 12px);
+  right:calc(max(10px,env(safe-area-inset-right)) + 104px);
+  transform:none; width:auto; max-width:40vw; margin:auto;
+}
+html.touch-mode #duel.boss .his .over { height:24px }
+html.touch-mode #duel.boss .his .name, html.touch-mode #duel.boss .his .dealt { font-size:15px }
+html.touch-mode #duel.boss .his .track { height:7px }
+@media (orientation:portrait) {
+  html.touch-mode #duel.boss { --lw:clamp(182px,53vw,245px) }
+  html.touch-mode #duel.boss .his { top:calc(var(--top) + 133px); left:10%; right:10%; max-width:420px }
+  .tm-boss .tm-context { top:max(29%,calc(var(--tm-top) + 176px)) }
+}
+@media (max-height:420px) and (orientation:portrait) {
+  .tm-boss .tm-context { top:45% }
+}
+.tm-wait:not(:empty) {
+  position:absolute; inset:7%; border-radius:50%; background:#0b0818bd;
+  display:grid; place-items:center; color:#fff4ca;
+  font:bold 17px/1 Georgia,serif; font-variant-numeric:tabular-nums;
+}
+.tm-end { position:absolute; top:65%; left:50%; transform:translateX(-50%); display:flex; gap:12px }
+.tm-hud.tm-ended > :not(.tm-end) { display:none }
+.tm-hud .tm-end button {
+  white-space:nowrap; padding:0 24px; border-radius:28px;
+  background:#161121e0; border:1px solid #edcd89;
+}
+.tm-hud .tm-end button:first-child { background:linear-gradient(#ffedb3,#dfaa50); color:#291905; text-shadow:none }
+html.touch-mode .parry-tell :is(.m,.p) { display:none !important }
+html.touch-mode .parry-tell { font-size:16px !important }
+
+#touch-guard { right:1.43em; bottom:2.64em }
+#touch-play #touch-guard svg { width:61%; height:61%; transform:translateY(-16%) }
+#touch-play #touch-guard b {
+  position:absolute; top:40%; left:50%; transform:translate(-50%,-50%);
+  font:bold max(12px,.26em)/1 Georgia,serif;
+}
+#touch-play.left-handed #touch-guard b { transform:translate(-50%,-50%) scaleX(-1) }
+#touch-play #touch-guard span { bottom:12%; font-size:max(8px,.16em); letter-spacing:.025em }
+#touch-play #touch-guard.raised { background:#805215dc; color:#fff4b9 }
+#touch-play #touch-guard.parrying { box-shadow:0 0 18px #ffe483,inset 0 0 12px #ffdb76 }
+#touch-play .touch-actions:has(#touch-guard) .touch-cancel { right:2.62em }

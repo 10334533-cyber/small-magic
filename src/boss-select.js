@@ -172,7 +172,7 @@ export function createBossSelect({ root, bosses: all, fight, back, hear = () => 
     const r = card.getBoundingClientRect(); c.tx = clamp(((e.clientX - r.left) / r.width - 0.5) * 2, -1, 1); c.ty = clamp(((e.clientY - r.top) / r.height - 0.5) * 2, -1, 1);
   });
   el.addEventListener('pointerleave', () => { for (const c of cards) { c.tx = 0; c.ty = 0; } });
-  el.addEventListener('click', (e) => { if (e.target.closest?.('.back-btn')) { e.stopPropagation(); if (!going) { hear('back'); back(); } return; } const b = e.target.closest?.('.lv'); if (b) { e.stopPropagation(); goLv(lvs.indexOf(b)); return; } if (e.target.closest?.('.fight')) { e.stopPropagation(); choose(); return; } const card = e.target.closest?.('.card'); if (card) { e.stopPropagation(); const i = Number(card.dataset.i); if (board && i !== at) go(i); else choose(i); } });
+  el.addEventListener('click', (e) => { if (e.target.closest?.('.back-btn')) { e.stopPropagation(); if (!going) { hear('back'); back(); } return; } const b = e.target.closest?.('.lv'); if (b) { e.stopPropagation(); goLv(lvs.indexOf(b)); return; } if (e.target.closest?.('.fight')) { e.stopPropagation(); choose(); return; } const card = e.target.closest?.('.card'); if (card) { e.stopPropagation(); const i = Number(card.dataset.i); if (board && (i !== at || e.pointerType === 'touch' && root.closest('.mobile-device'))) go(i); else choose(i); } });
 
   // (a frame: the cards lean to where they are drawn, the chosen one sways a little by itself, and its embers rise)
   const frame = (now) => {

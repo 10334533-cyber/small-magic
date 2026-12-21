@@ -46,7 +46,7 @@ export function createMenu({ root, name, under = '', pages, act, hear = () => {}
     if (page === 'main' && touchLayout()) {
       // Only the mobile title shows the available input methods. The actions
       // stay exactly the same even when a controller connects mid-menu.
-      const hints = { sandbox: 'Touch', duels: 'Controller', bosses: 'Controller', handmode: 'Webcam' };
+      const hints = { sandbox: 'Touch', duels: 'Controller', bosses: 'Touch', handmode: 'Webcam' };
       lines.forEach((line, i) => {
         if (hints[line.do]) htmls[i] += `<span class="input-hint">${hints[line.do]}</span>`;
       });

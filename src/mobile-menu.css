@@ -73,7 +73,7 @@ html.mobile-device:not(.mobile-pad):not(.mobile-connected) #lobby[data-mobile-pa
   font-size:14px; font-style:italic; letter-spacing:.02em; color:#f8e5c8;
   text-shadow:0 1px 2px #140b24,0 1px 6px #0a0512;
 }
-html.mobile-device:not(.mobile-pad):not(.mobile-connected) #lobby[data-mobile-page=main] [data-do=sandbox] .input-hint { color:#ffe2a0 }
+html.mobile-device:not(.mobile-pad):not(.mobile-connected) #lobby[data-mobile-page=main] :is([data-do=sandbox],[data-do=bosses]) .input-hint { color:#ffe2a0 }
 html.mobile-device #lobby[data-mobile-page=main] .input-hint::before {
   content:''; width:20px; height:20px; background:currentColor;
   --icon:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M7 5h10c3 0 4 3 5 10 .7 5-2 6-6 1H8c-4 5-6.7 4-6-1C3 8 4 5 7 5Z M6 11h4 M8 9v4 M15 12h.3 M18 10h.3'/%3E%3C/svg%3E");

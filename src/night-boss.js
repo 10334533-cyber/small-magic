@@ -234,7 +234,7 @@ const turnTo = (a, b, k) => a + Math.atan2(Math.sin(b - a), Math.cos(b - a)) * k
 // (his colours: the red of a coal, the red of blood, and black)
 const EMBER = [2.3, 0.34, 0.1], BLOOD = [1.7, 0.07, 0.05], DARK = [0.04, 0.008, 0.01], HOT = [2.8, 0.9, 0.4];
 
-export function createNightBoss({ renderer, scene, camera, world, air, fx, walker, other, mine = null, hud, spells, zenith = null, blast = null, hole = null, smite = null, cleave = null, constellation = null, vermilion = null, earth = null, gaze = null, time = null, fire = null, ruin = null, shock = null, heard = null, begun = () => true, levelPace = 1, thrift = () => false }) {
+export function createNightBoss({ renderer, scene, camera, world, air, fx, walker, other, mine = null, hud, spells, zenith = null, blast = null, hole = null, smite = null, cleave = null, constellation = null, vermilion = null, earth = null, gaze = null, time = null, fire = null, ruin = null, shock = null, heard = null, begun = () => true, levelPace = 1, thrift = () => false, touchGuard = null }) {
   const B = NIGHT_BOSS, f = walker.feet; let S = B.tall;
   // ---- drawn once before the fight. A card builds a thing the first time it is really drawn, and holds the frame
   // until it has: so everything of his that goes into the scene is kept here as it is made, and `warm` has it all
@@ -334,6 +334,7 @@ export function createNightBoss({ renderer, scene, camera, world, air, fx, walke
   tellMesh.frustumCulled = false; tellMesh.renderOrder = 70; tellMesh.visible = false; scene.add(tellMesh);
   const tellEl = (() => { if (typeof document === 'undefined') return null; const el = document.createElement('div');
     el.style.cssText = "position:fixed;left:0;top:0;pointer-events:none;z-index:5;display:none;white-space:nowrap;transform:translate(-50%,0);font:600 clamp(22px,4vh,44px)/1 'Palatino Linotype','Book Antiqua',Palatino,Georgia,serif;letter-spacing:.14em;text-transform:uppercase;color:#ffe2a0;text-shadow:0 2px 8px rgba(6,4,16,.9),0 0 18px rgba(255,170,60,.55)";
+    el.className = 'parry-tell';
     el.innerHTML = '<svg class="m" viewBox="0 0 14 20" style="height:1.05em;vertical-align:-0.18em;margin-right:.45em"><rect x="1" y="1" width="12" height="18" rx="6" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M7 1.2h.4a5.6 5.6 0 0 1 5.6 5.6v1.7H7z" fill="currentColor"/><path d="M7 1v7.5M1 8.5h12" stroke="currentColor" stroke-width="1.2" fill="none"/></svg>'
       + '<span class="p" style="display:none;border:.09em solid currentColor;border-radius:.3em;padding:.08em .32em;margin-right:.45em;font-size:.72em;letter-spacing:.04em;vertical-align:.1em">L2</span><span>Parry</span>';
     document.body.appendChild(el); return el; })();
@@ -391,7 +392,7 @@ export function createNightBoss({ renderer, scene, camera, world, air, fx, walke
   function guardRuns(dt) {
     const G = B.guard, can = entered && ended < 0 && hud.you > 0 && state !== 'away' && state !== 'enter';
     const pad = padOn ? [...(navigator.getGamepads?.() ?? [])].find((g) => g && g.connected) : null;
-    const held = can && ((gd.mouse && Boolean(document.pointerLockElement)) || (pad?.buttons[6]?.value ?? 0) > 0.4 || gd.test);
+    const held = can && ((gd.mouse && Boolean(document.pointerLockElement)) || (pad?.buttons[6]?.value ?? 0) > 0.4 || touchGuard?.() || gd.test);
     tellRuns(dt); gd.cd = Math.max(0, gd.cd - dt); gd.win = Math.max(0, gd.win - dt);
     // (its dials come back one at a time while it is down; `wait` is how long until all of them are)
     if (!gd.up) gd.have = Math.min(G.shield.layers, gd.have + dt * G.shield.layers / G.shield.every);
@@ -487,7 +488,8 @@ export function createNightBoss({ renderer, scene, camera, world, air, fx, walke
     const own_ = o.isMesh ? o.material?.own : null;
     if (!own_ || own_.night) return;
     own_.night = true;
-    try { own_.tFigure.value = nightPaint(own_.tFigure.value); } catch (e) { console.warn('night paint', e); }
+    // The untextured heavy body already uses the dark silhouette shader.
+    if (own_.tFigure.value) try { own_.tFigure.value = nightPaint(own_.tFigure.value); } catch (e) { console.warn('night paint', e); }
     own_.uChargeCol?.value.set(2.3, 0.1, 0.05);
     let v = own_.uCharge.value;
     Object.defineProperty(own_.uCharge, 'value', { get: () => Math.max(lit.floor, v), set: (x) => { v = x; } });

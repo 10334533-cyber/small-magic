@@ -40,6 +40,7 @@
 //   signin_result    { where, arm, outcome, guest_matches }      signed_in, or declined
 //   quality_picked   { quality, quality_level, auto }  the measure of quality is chosen: by the player, or found by the game
 //                                                      (quality_level is quality again: PostHog reads `quality` as a number)
+//   On phones, boss_started and boss_ended include mobile, controls and quality_level.
 //   boss_started     { boss, level, practice }         a boss fight begins (level: easy, normal or hard)
 //   boss_ended       { boss, level, practice, result, ..., stage }   it ends: won, fell or left (main.js, `bout`);
 //                                                      stage, how far into him: Hyperion sun or nova (his sun crushed),

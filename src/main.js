@@ -16,8 +16,9 @@ import * as THREE from 'three';
 import { createAir, SUN } from './air.js';
 import './mobile-layout.css';
 import './mobile-menu.css';
+import './mobile-boss.css';
 import './touch.css';
-import { mobileDevice, savedSettings } from './mobile-device.js';
+import { mobileDevice, touchBoss, savedSettings } from './mobile-device.js';
 import { performanceDetail as performanceMode } from './vale/environment-quality.js';
 import { createMobileSession } from './mobile-session.js';
 import { installMobileApp } from './mobile-install.js';
@@ -112,10 +113,10 @@ import { createGiant } from './giant.js';
 
 const q = new URLSearchParams(location.search);
 // This is local to the renderer. Keep launch and map URLs clean.
-if (!SANDBOX && q.get('q') === 'performance') q.delete('q');
+if (!SANDBOX && !touchBoss && q.get('q') === 'performance') q.delete('q');
 const automaticPerformance = performanceMode && !q.has('q');
 if (performanceMode) q.set('q', 'performance');
-const touchMode = SANDBOX && q.get('touch') !== '0' && !q.has('capture') && !q.has('patch-test') &&
+const touchMode = touchBoss || SANDBOX && q.get('touch') !== '0' && !q.has('capture') && !q.has('patch-test') &&
   (q.has('touch') || mobileDevice);
 const menuBoot = !q.has('sandbox') && !q.has('nowizard');
 const mobileTitle = mobileDevice && menuBoot;
@@ -142,7 +143,7 @@ let found = null;
 if (q.has('qv')) try { found = localStorage.getItem(gradeKey); } catch { /* unavailable */ }
 const grade = qualityOf(q, saved.quality ?? 'auto', found);
 const capture = q.has('capture'), testing = q.has('patch-test');
-const lightStart = SANDBOX && (touchMode || performanceMode) && !capture && !testing;
+const lightStart = (SANDBOX || touchBoss) && (touchMode || performanceMode) && !capture && !testing;
 const mobileWizard = (lightStart || mobileTitle) && import.meta.env.VITE_MOBILE_WIZARD === '1';
 // Overlap Bellwater's separate module graph and GLB download with terrain generation.
 // Observe failures immediately even though startup awaits the module later.
@@ -948,7 +949,7 @@ const titanShock = titanSlam || nightBoss ? createShock({ air, scene, fx, world,
 const titanFight = audition && bossHud && !q.has('moves') ? createFight({ titan, moves: titanMoves, trial: audition, bench: q.has('dev'), walker, hud: bossHud, fx, world, fire, ruin, crack: createCrack({ scene, air, world, fx, fire, ruin, slam: titanSlam }), slam: titanSlam, shock: titanShock, sunCut: createSunCut({ scene, air, fx, slam: titanSlam, camera }), heard: (what, o) => sound?.cue(what, o) }) : null;
 if (titanFight && titanSkin) titanFight.printed = (x, y, z, yaw) => titanSkin.print(x, y, z, yaw);
 // (the night wizard, as a boss: he and his fight are one thing, night-boss.js. What your spells take from him is his to say.)
-const nightFight = nightBoss && other && bossHud ? createNightBoss({ renderer, scene, camera, world, air, fx, walker, other, mine: me, hud: bossHud, spells, zenith, blast, hole, smite, cleave, constellation, vermilion, earth, gaze, time, fire, ruin, shock: titanShock, levelPace: NIGHT_LEVELS[level].pace, thrift: () => grade.name.startsWith('low'), heard: (what, o) => sound?.cue(what, o), begun: () => begun && !menuUp }) : null;
+const nightFight = nightBoss && other && bossHud ? createNightBoss({ renderer, scene, camera, world, air, fx, walker, other, mine: me, hud: bossHud, spells, zenith, blast, hole, smite, cleave, constellation, vermilion, earth, gaze, time, fire, ruin, shock: titanShock, levelPace: NIGHT_LEVELS[level].pace, thrift: lowDetail, touchGuard: () => touch?.guarding, heard: (what, o) => sound?.cue(what, o), begun: () => begun && !menuUp }) : null;
 if (nightFight) {
   smiteTold = (o) => nightFight.spear(o); gazeTold = (o) => nightFight.gazed(o);
   const hit = bossHud.hit;
@@ -1020,7 +1021,7 @@ addEventListener('pagehide', () => spellUse.said('left'));
 if (sandboxEvents) addEventListener('pagehide', e => { if (!e.persisted) sandboxEvents.end('pagehide'); });
 /** A way in chosen on the title: said; and the first of the tab's, with how long after the page began (first_play). */
 function modeChosen(mode, sandbox_map) {
-  const phone = mobileDevice && mode === 'sandbox' ? { mobile: true } : {};
+  const phone = mobileDevice && (mode === 'sandbox' || mode === 'boss') ? { mobile: true } : {};
   track('mode_chosen', { mode, sandbox_map, ...phone });
   try { if (sessionStorage.getItem('small-magic.played')) return; sessionStorage.setItem('small-magic.played', '1'); } catch { return; }
   track('first_play', { seconds: secs(performance.now() / 1000), mode, sandbox_map, ...phone });
@@ -1048,14 +1049,15 @@ duelHint();
 
 // The one clock. Everything that moves is a function of it; `pace` is how fast it runs (1 as a rule).
 const clock = { pace: 1 };
-let touchActive = touchMode;
+let touchActive = touchMode, device = mobileUI ? 'touch' : 'keys';
 let padCast = false, touch = null, touchMenu = null, chargeProgress = 0;
 function syncTouch() {
   if (!touch) return;
   const visible = touchActive && begun && !paused && !titled && !menuUp && !deaf && !book?.shown && !document.hidden;
   mobileSession?.setPlaying(begun && !paused && !titled && !menuUp && !document.hidden);
-  touchMenu.update(visible, chargeProgress);
-  touch.setActive(visible && !touchMenu.open);
+  const result = visible && bossHud ? touchOutcome() : '';
+  touchMenu.update(visible, chargeProgress, result);
+  touch.setActive(visible && !result && !touchMenu.open);
   touch.setCharge(chargeProgress);
 }
 const stared = { base: null, rise: 0, view: null }, gazeFocus = new THREE.Vector3(), smiteTip = new THREE.Vector3(), smiteGrip = new THREE.Vector3();
@@ -1113,6 +1115,13 @@ function resetMeadow(asked = false) {
 }
 /** He is beaten: when how long it took is written (s after), when what can be done next is; and where the best is kept. */
 const WON = { time: 4.4, ask: 7, kept: 'small-magic.boss.sun' };
+// Match the keyboard and controller retry windows, including the fade back in.
+function touchOutcome() {
+  if (fell.going >= 0) return 'waiting';
+  if (bossHud.you <= 0) return fell.t > FELL.again ? 'fell' : 'waiting';
+  if (bossHud.boss <= 0) return (titanFight ?? nightFight)?.ending > WON.ask ? 'won' : 'waiting';
+  return '';
+}
 /** Where the best time at a level is kept (the hardest's is where the only one was, for it was won in that fight). */
 const keptAt = (l) => (nightBoss ? NIGHT_BOSS.kept : WON.kept) + (l === 'hard' ? '' : `.${l}`);
 /**
@@ -1143,16 +1152,19 @@ function askReset() { if (bossHud && bossHud.boss <= 0) { if (fell.going < 0 && 
 // begins as play does, and again with each fight had again; it ends as he is beaten, as you fall, or as it is left
 // (to the title, or the page shut) with neither.
 const bout = { on: false, by: {} };
+const bossDevice = () => touchBoss && mobileDevice
+  ? { mobile: true, controls: device, quality_level: grade.name }
+  : {};
 function boutBegins() {
   if (!bossHud || bout.on) return;
   bout.on = true; bout.by = {};
-  track('boss_started', { boss: nightBoss ? 'night' : 'hyperion', level, practice: bossHud.practice });
+  track('boss_started', { ...bossDevice(), boss: nightBoss ? 'night' : 'hyperion', level, practice: bossHud.practice });
 }
 function boutEnds(result, by = null) {
   if (!bout.on) return;
   bout.on = false;
   const pc = (v) => Math.round(100 * Math.min(1, Math.max(0, v)));
-  track('boss_ended', { boss: nightBoss ? 'night' : 'hyperion', level, practice: bossHud.practice, result, seconds: secs(fought), boss_life_left: pc(bossHud.boss / (nightBoss ? NIGHT_BOSS.health : BOSS.health)), your_life_left: pc(bossHud.you / 100), killed_by: result === 'fell' ? by ?? 'unknown' : null, top_spells: topOf(bout.by), stage: (nightBoss ? nightFight : titanFight)?.reached ?? null });
+  track('boss_ended', { ...bossDevice(), boss: nightBoss ? 'night' : 'hyperion', level, practice: bossHud.practice, result, seconds: secs(fought), boss_life_left: pc(bossHud.boss / (nightBoss ? NIGHT_BOSS.health : BOSS.health)), your_life_left: pc(bossHud.you / 100), killed_by: result === 'fell' ? by ?? 'unknown' : null, top_spells: topOf(bout.by), stage: (nightBoss ? nightFight : titanFight)?.reached ?? null });
 }
 if (bossHud) addEventListener('pagehide', () => boutEnds('left'));
 /** The boss's fight from its beginning: the meadow as it was, both whole, you where you began and he where he stood. */
@@ -1370,7 +1382,7 @@ function tick(dt, primeView = false) {
     // a button of a pad still down then is nothing until it has been let go.)
     if (up && !book.shown) { inp.jump = false; inp.dash = false; if (inp.cast !== null) inp.cast = false; if (inp.ok || inp.back || inp.alt) input.hush = true; }
     if (book.steer(inp.mouse?.x ?? 0, inp.mouse?.y ?? 0, null, dt)) { inp.look.x = 0; inp.look.y = 0; inp.jump = false; inp.dash = false; inp.strafe = false; inp.spell = 0; inp.zoom = 0; if (inp.cast !== null) { inp.cast = false; inp.move.x = 0; inp.move.y = 0; } spells.release(); }
-    book.update(dt);
+    book.update(dt, touchBoss && touchMenu?.open);
   }
   if (inp.cast !== null && spells) { if (inp.cast !== padCast) { padCast = inp.cast; if (padCast) spells.press(); else spells.release(); } if (inp.pick && domain?.phase === 'choose') domain.choose(inp.pick < 0 ? 0 : 1); if (inp.spell) { if (domain?.phase === 'choose') domain.choose(inp.spell < 0 ? 0 : 1); else spells.step(inp.spell); } }
   if (inp.any) sound?.wake();
@@ -1423,7 +1435,7 @@ function tick(dt, primeView = false) {
   }
   const wonT = bossHud && bossHud.boss <= 0 && fell.going < 0 ? (titanFight ?? nightFight)?.ending ?? -1 : -1;
   if (bossHud) bossHud.took = wonT > WON.time ? wonSay : '';
-  if (bossHud) { bossHud.again = youDown && fell.t > FELL.again && fell.going < 0 ? againSay : wonT > WON.ask ? wonAsk : ''; bossHud.veil = fell.going < 0 ? 0 : fell.going < FELL.veil ? fell.going / FELL.veil : 1 - (fell.going - FELL.veil) / FELL.lift; }
+  if (bossHud) { bossHud.again = touchActive ? '' : youDown && fell.t > FELL.again && fell.going < 0 ? againSay : wonT > WON.ask ? wonAsk : ''; bossHud.veil = fell.going < 0 ? 0 : fell.going < FELL.veil ? fell.going / FELL.veil : 1 - (fell.going - FELL.veil) / FELL.lift; }
   if (doom?.locked) { inp.move.x = 0; inp.move.y = 0; inp.look.x = 0; inp.look.y = 0; inp.jump = inp.jumpHeld = false; inp.sprint = false; inp.dash = false; inp.spell = 0; inp.zoom = 0; if (inp.view) inp.view = false; }
   // (the Cleave's stopped and slowed time is his as well: he walks, jumps and falls as slowly as the world goes, and
   // only his look is his own. Otherwise he ran about at full speed among things hanging in the air.)
@@ -1481,7 +1493,7 @@ function tick(dt, primeView = false) {
     const fb = fell.t >= 0 && fell.first ? fell.k : 1;
     // In a narrow portrait view the landscape shoulder offset clips the wizard.
     // Ease in before the usual obstruction test, keeping the reticle centred.
-    const portrait = touchActive && vale ? THREE.MathUtils.smoothstep(1 - camera.aspect, 0, .55) : 0;
+    const portrait = touchActive && (vale || bossHud) ? THREE.MathUtils.smoothstep(1 - camera.aspect, 0, .55) : 0;
     const shoulder = (vale?.boom.side ?? .62) * (1 - .37 * portrait);
     const retreat = (vale?.boom.back ?? 3.3) + .56 * portrait;
     camera.position.addScaledVector(behind.setFromMatrixColumn(camera.matrixWorld, 2), retreat * fb + FELL.back * fell.k)
@@ -1950,7 +1962,7 @@ if (!capture) {
   // Start. Never while Patch tests it: its window cannot hold the mouse.
   const pauseEl = document.getElementById('pause'), resume = document.getElementById('resume'), begin = document.getElementById('begin');
   const dom = renderer.domElement;
-  let byPad = false, locked = false, device = mobileUI ? 'touch' : 'keys';
+  let byPad = false, locked = false;
   const touchPrefs = () => touchActive || (mobileTitle && titled && device === 'touch');
   // what they are told follows what they last used: a pad left plugged in changes nothing for someone on the keys
   // (and a pad is shown as the kind it is: a PlayStation pad's shapes, or another's letters; `SET.pad` can say which)
@@ -2299,7 +2311,9 @@ if (!capture) {
         ['↓ Drop', 'Dash straight down while airborne'],
         ['Cast', 'Hold and drag to aim, release to cast'],
         ['Spells', 'Tap a shortcut or open the book'],
-        ['Reset', 'Tap twice to restore the world'],
+        ...(bossHud ? [['Dashes', 'The blue bar shows how many are ready'],
+          ...(nightFight ? [['Guard', 'Tap to parry, hold to shield. Drag to turn']] : [])]
+          : [['Reset', 'Tap twice to restore the world']]),
       ].map(([k, v]) => key(k, v)).join('') + '</div>' : handsTold ? handsWays() : `<div class="keys">${(device === 'pad' ? (duel
         ? CLASSIC ? [[G('ls'), 'Move'], [G('rs'), 'Aim'], [G('south'), 'Jump, and again in the air'], [G('r2'), `Dash; upward with ${G('south')} held`], [G('r1'), 'Lightning, tapped; fire, held'], [G('l2'), 'Ward'], [G('north'), 'Explosion'], [`${G('l1')} held`, 'Frost'], ['◀ or ▲', 'Wall'], [G('r3'), 'Change the view'], [G('start'), 'Pause']]
         : [[G('ls'), 'Move'], [G('rs'), 'Aim'], [G('south'), 'Jump, and again in the air'], [G('r2'), `Dash; upward with ${G('south')} held`], [G('r1'), 'Vermilion, pressed or held'], ...ORDER.map((i) => [(duel?.loadout ?? MADE)[i], i]).map(([k, i]) => { const b = SLOTS[i].pad.length > 1 ? G(SLOTS[i].pad) : SLOTS[i].pad, PAD = { spear: [`${b} held`, "Zeus's Spear: you leap; let go to throw"], chains: [b, 'Chains, at the rival you look at'], cleave: [`${b}, then ${G('r1')}`, 'Cleave: the stick draws its line'], con: [`${b}, then ${G('r1')}`, 'Constellation: the stick writes its circles'], ward: [b, 'Ward'], singularity: [`${b} held`, 'Singularity: it pulls him in; let go to burst it'], blue: [`${b} held`, 'Blue: lead the star; let go to burst it'], gaze: [`${b} held`, 'Gaze: eyes open where you look'], shield: [`${b} held`, 'Great Shield: let go to throw it back'], earth: [`${b} held`, 'Earth: look over the ground, let go for dragons'], fire: [`${b} held`, 'Fireball: let go to throw'], blast: [b, 'Explosion, where you look'], frost: [`${b} held`, 'Frost, where you look'], wall: [b, 'Wall'] }; return PAD[k]; }), [G('r3'), 'Change the view'], [G('start'), 'Pause']]
@@ -2411,8 +2425,8 @@ if (!capture) {
     },
     act: function choose(l) {
       const act = l.do;
-      if (act === 'resume') { if (!SANDBOX) dom.requestPointerLock?.()?.catch?.(() => {}); if (net?.playing) shut(); else setPaused(false); return; }
-      if (act === 'again') { dom.requestPointerLock?.()?.catch?.(() => {}); setPaused(false); if (fell.going < 0) fell.going = 0; return; }
+      if (act === 'resume') { if (!SANDBOX && !touchActive) dom.requestPointerLock?.()?.catch?.(() => {}); if (net?.playing) shut(); else setPaused(false); return; }
+      if (act === 'again') { if (!touchActive) dom.requestPointerLock?.()?.catch?.(() => {}); setPaused(false); if (fell.going < 0) fell.going = 0; return; }
       // (a match being had, of either duel: asked first, for leaving it loses it; in the Arena it shuts Quick match a while)
       if (act === 'leave' && net?.fighting && !l.sure) { page('leaveask'); return; }
       if (act === 'leave') return leave();
@@ -2498,7 +2512,7 @@ if (!capture) {
     });
   }
   // (the bosses' page: it lies in the menu, and is one of its pages)
-  if (menu) bossSelect = createBossSelect({ root: lobby, bosses: BOSSES, levels: [['easy', 'Easy'], ['normal', 'Normal'], ['hard', 'Hard']], level, board: true, kept: (l, id = 'sun') => { try { return Number(localStorage.getItem((id === NIGHT_BOSS.id ? NIGHT_BOSS.kept : WON.kept) + (l === 'hard' ? '' : `.${l}`)) ?? NaN); } catch { return NaN; } }, fight: (b, l = level) => { try { localStorage.setItem(LEVEL_KEPT, l); } catch { /* nowhere to keep it */ } modeChosen('boss'); location.search = `?sandbox&boss${b.id === NIGHT_BOSS.id ? '=night' : ''}&level=${l}`; }, back: () => page('main'), hear: (what) => sound?.cue('menu', { set: SET.menu, what: what === 'choose' ? 'start' : what === 'no' ? 'back' : what }) });
+  if (menu) bossSelect = createBossSelect({ root: lobby, bosses: mobileTitle ? BOSSES.filter(b => !b.sealed) : BOSSES, levels: [['easy', 'Easy'], ['normal', 'Normal'], ['hard', 'Hard']], level, board: true, kept: (l, id = 'sun') => { try { return Number(localStorage.getItem((id === NIGHT_BOSS.id ? NIGHT_BOSS.kept : WON.kept) + (l === 'hard' ? '' : `.${l}`)) ?? NaN); } catch { return NaN; } }, fight: (b, l = level) => { try { localStorage.setItem(LEVEL_KEPT, l); } catch { /* nowhere to keep it */ } modeChosen('boss'); location.search = `?sandbox&boss${b.id === NIGHT_BOSS.id ? '=night' : ''}&level=${l}`; }, back: () => page('main'), hear: (what) => sound?.cue('menu', { set: SET.menu, what: what === 'choose' ? 'start' : what === 'no' ? 'back' : what }) });
   lab.bossSelect = bossSelect;
   // (the duels' page: it lies in the menu too. A way into a duel taken there, in the duel chosen there: the page is made
   // for one (src/mode.js), so for the other it is opened again in it, and the way taken once it is ready)
@@ -2541,7 +2555,7 @@ if (!capture) {
       padCast = false;
     };
     input.lockable = false;
-    touch = input.enableTouch({ onCancel: cancel, dashState: () => hop, sensitivity: SET.touchLook, leftHanded: !!SET.touchLeft, size: SET.touchSize });
+    touch = input.enableTouch({ guard: nightFight?.guard, onCancel: cancel, dashState: () => hop, sensitivity: SET.touchLook, leftHanded: !!SET.touchLeft, size: SET.touchSize });
     touchMenu = createTouchMenu({
       spells, domain, cleave, nadir,
       locked: () => Boolean(cleave?.locked || giant?.locked || zenith?.locked || nadir?.locked || doom?.locked),
@@ -2551,6 +2565,10 @@ if (!capture) {
         touch.cancel(); spells.cancelSpot(); cleave?.cancel(); domain?.cancel();
       },
       onView: () => { if (me) third = !third; },
+      boss: bossHud ? (nightFight ? 'night' : 'sun') : null,
+      guardHint: nightFight ? () => nightFight.state === 'enter' : null,
+      onAgain: () => { if (['won', 'fell'].includes(touchOutcome())) fell.going = 0; },
+      onLeave: leave,
       onReset: askReset, onMap: toggleMap, onPause: () => setPaused(true),
     });
   }
@@ -2800,7 +2818,7 @@ confirmStartupGrade();
   try { first = !sessionStorage.getItem('small-magic.ready'); sessionStorage.setItem('small-magic.ready', '1'); } catch { /* not kept */ }
   const page = duelling ? 'title' : q.has('boss') ? 'boss' : q.has('hands') ? 'hands' : q.has('versus') ? 'versus' : 'sandbox';
   if (!capture) track('game_ready', { seconds: secs(performance.now() / 1000), mode: page, sandbox_map: sandboxEvents?.map, quality: grade.name, quality_level: grade.name, first, touch: matchMedia('(pointer: coarse)').matches,
-    ...(mobileDevice && sandboxEvents ? { mobile: true, physics: ruin?.fallback ? 'fallback' : ruin ? 'native' : 'none' } : {}) });
+    ...(mobileDevice && (sandboxEvents || touchBoss) ? { mobile: true, physics: ruin?.fallback ? 'fallback' : ruin ? 'native' : 'none' } : {}) });
 }
 if (q.has('hands') && !handsFirst) handCasting(true);
 // for the measuring tools
