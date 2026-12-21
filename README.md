@@ -7,7 +7,17 @@ engine: three.js
 
 Explore Bellwater Vale, duel other wizards, challenge Hyperion and Erebus, or cast spells with a webcam.
 
-### New in 2.21.0
+### New in 2.22.0
+
+On phones and tablets, open **Boss fights** to challenge Hyperion or Erebus by touch.
+Each fight has its own spellbook and six shortcuts. Against Erebus, tap Guard to parry
+or hold it to raise your shield. Drag while shielding to turn.
+
+With Quality on Auto, the fight adjusts rendering to keep up with the action.
+You can switch between touch and a controller during a fight. Duels still require a
+controller or keyboard and mouse.
+
+### Mobile Sandbox
 
 On phones and tablets, choose **Sandbox** to play Bellwater Vale or Classic Meadow by touch.
 Drag the stick to move, swipe to look and hold Cast to aim. Tap one of six shortcuts or open
@@ -16,7 +26,6 @@ Settings lets you change thumb placement, sensitivity and button size.
 
 With Quality on Auto, Sandbox adjusts its rendering resolution and effects as you play.
 Use a controller to switch to gamepad controls, then touch the screen to switch back.
-Duels and boss fights still use their existing controller and keyboard controls.
 
 ### Bellwater Vale
 
