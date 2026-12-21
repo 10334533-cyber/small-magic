@@ -212,9 +212,9 @@ const violet = [0.38, 0.036, 1.76],
   pink = [1.07, 0.13, 1.28],
   ice = [0.18, 0.44, 2],
   hot = [2.4, 1.3, 3.4];
-export function createPurple({ scene, camera, world, air, fx, ruin, drill, heard }) {
+export function createPurple({ scene, camera, viewer = camera, world, air, fx, ruin, drill, heard }) {
   const path = createPurplePath(world.lineGrid, REACH, pathWidth, pathDepth, pathLip);
-  const plume = cloud(scene, camera, fx.level);
+  const plume = cloud(scene, viewer, fx.level);
   const heat = air?.uniforms.uPurpleHeat.value,
     scar = air?.uniforms.uPurpleCut.value;
   let burning = false;
@@ -227,7 +227,7 @@ export function createPurple({ scene, camera, world, air, fx, ruin, drill, heard
     aim = V(),
     last = V();
   const segments = fx.level ? 28 : 36;
-  const field = currents(scene, camera, segments),
+  const field = currents(scene, viewer, segments),
     line = field.line;
   // Loose stone rises out of the soil, drawn past the caster before the wave hits.
   const rubble = new T.InstancedMesh(
@@ -266,6 +266,9 @@ export function createPurple({ scene, camera, world, air, fx, ruin, drill, heard
       }
       transform.rotation.set(i * 4 + t * 3, i * 7 + t * 5, i + t);
       transform.scale.set(scale * 0.8, scale * (0.34 + seed), scale * 1.4);
+      // Another wizard can stand inside the orbit. Shrink stones approaching
+      // their eye before they intersect the near plane and fill the screen.
+      if (viewer !== camera) transform.scale.multiplyScalar(S(.24, 1.25, transform.position.distanceTo(viewer.position)));
       transform.updateMatrix();
       rubble.setMatrixAt(i, transform.matrix);
       const rim = (0.5 + 0.5 * Math.cos(i * 7 + t * 4)) ** 9;
@@ -307,7 +310,7 @@ export function createPurple({ scene, camera, world, air, fx, ruin, drill, heard
     if (r < 0.001 || alpha <= 0) return;
     m.visible = true;
     m.position.copy(p);
-    m.quaternion.copy(camera.quaternion);
+    m.quaternion.copy(viewer.quaternion);
     m.scale.setScalar(7.2 * r);
     const u = m.material.uniforms;
     u.t.value = t;
@@ -342,6 +345,7 @@ export function createPurple({ scene, camera, world, air, fx, ruin, drill, heard
   const api = {
     centre: at,
     pathStats: path.counts,
+    dispose: path.dispose,
     phase: 'idle',
     clear,
     update,

@@ -170,6 +170,32 @@
   font-size:calc(1.1 * var(--u));
 }
 #sandbox-travel .st-arrow { width:91%;fill:#7affff;stroke:#153648;stroke-width:1;transform:rotate(var(--st-yaw)) }
+#sandbox-travel .st-friend {
+  position:absolute;
+  z-index:4;
+  pointer-events:none;
+  transform:translate(-50%,-50%);
+  width:max(14px,calc(3.2 * var(--u)));
+  color:var(--ivory);
+}
+#sandbox-travel .st-friend svg {
+  display:block;
+  width:100%;
+  filter:drop-shadow(0 0 1px #100b1c) drop-shadow(0 2px 2px #241316c9);
+}
+#sandbox-travel .st-friend span {
+  position:absolute;
+  left:50%;bottom:103%;
+  transform:translateX(-50%);
+  padding:.1em .58em .16em;
+  border-radius:1em;
+  color:var(--gold);
+  background:#171327ec;
+  font-size:max(10px,calc(1.65 * var(--u)));
+  font-style:italic;
+  letter-spacing:.04em;
+  line-height:1.22;
+}
 #sandbox-travel .st-rose {
   position:absolute;z-index:2;
   left:4%;bottom:3.3%;width:7%;

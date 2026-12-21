@@ -45,6 +45,7 @@ import { createRed } from './red.js';
 import { createRift } from './rift.js';
 import { createPurple } from './purple.js';
 import { RED_SANDBOX } from './spells.js';
+import { friendKit, friendRole } from './friends/mode.js';
 import { createLodestar } from './lodestar.js';
 import { createZenith } from './zenith.js';
 import { createNadir } from './nadir.js';
@@ -113,6 +114,7 @@ import { createSmite } from './smite.js';
 import { createGiant } from './giant.js';
 
 const q = new URLSearchParams(location.search);
+let friends = null;
 // This is local to the renderer. Keep launch and map URLs clean.
 if (!performanceMode && q.get('q') === 'performance') q.delete('q');
 const automaticPerformance = performanceMode && !desktopPerformance && !q.has('q');
@@ -349,8 +351,8 @@ const nightBoss = q.get('boss') === 'night' && !q.has('versus');
 // (and he wears a heavier body than yours, with the same moves: &body=wizard on the link gives him the wizard's)
 const brutes = nightBoss && wizards && q.get('body') !== 'wizard' ? await loadWizard({ air, world, scene, url: './people/brute.glb' }).catch((e) => { console.warn('no heavy body:', e?.message ?? e); return null; }) : null;
 const other = q.has('boss') && !q.has('versus') && !nightBoss ? null : (brutes ?? wizards)?.make() ?? null, me = wizards?.make() ?? null;
-if (other) { const s = world.start; other.place(s.x + Math.sin(s.yaw) * 7, s.z + Math.cos(s.yaw) * 7, s.yaw + Math.PI); }
-const drill = other && !q.has('still') && !duelling && !q.has('versus') && !nightBoss ? rehearse(other, world) : null;
+if (other && !friendRole) { const s = world.start; other.place(s.x + Math.sin(s.yaw) * 7, s.z + Math.cos(s.yaw) * 7, s.yaw + Math.PI); }
+const drill = other && !friendRole && !q.has('still') && !duelling && !q.has('versus') && !nightBoss ? rehearse(other, world) : null;
 if (me) me.body.visible = false;
 const movingShadow = SANDBOX && me ? walkerShadow(renderer, me.body, SUN) : null;
 air.walkerShadow = movingShadow;
@@ -675,15 +677,17 @@ if (SANDBOX && !q.has('lateShaders') && !capture && !testing) {
   renderer.getContext().flush();
   lap('shader queue');
 }
-let ruin = q.has('noruin') || (duelling && !ARENA) || bare ? null : await createRuin({ air, meadow: world, scene, fx, say, turn, slowCard: Number(q.get('slowcard')) || 1, share0: lowDetail() ? 0.6 : grade.name === 'medium' ? 1 : 2, rung0: lowDetail() ? 1 : 0, still: duelling }).catch((e) => { console.warn('Native destruction unavailable', e); return null; });
+// Both peers use Bellwater's structural model. The local GPU solver models
+// every loose body independently and cannot be the source of shared cover.
+let ruin = friendRole || q.has('noruin') || (duelling && !ARENA) || bare ? null : await createRuin({ air, meadow: world, scene, fx, say, turn, slowCard: Number(q.get('slowcard')) || 1, share0: lowDetail() ? 0.6 : grade.name === 'medium' ? 1 : 2, rung0: lowDetail() ? 1 : 0, still: duelling }).catch((e) => { console.warn('Native destruction unavailable', e); return null; });
 if (vale && !ruin && !q.has('noruin')) {
   ruin = (await import('./vale/sandbox-fallback.js')).createFallbackRuin(vale);
-  lack('Simplified destruction. Use WebGPU for full building physics.');
+  if (!friendRole) lack('Simplified destruction. Use WebGPU for full building physics.');
 }
 if (vale) {
   vale.ruin = ruin;
   vale.players = [{ id: 0, w: walker, p: walker.feet, hp: 200, model: me }];
-  if (other) vale.players.push({ id: 1, p: other.body.position, w: { feet: other.body.position, get grounded() { return !drill?.down; } }, hp: 200, model: other });
+  if (other && !friendRole) vale.players.push({ id: 1, p: other.body.position, w: { feet: other.body.position, get grounded() { return !drill?.down; } }, hp: 200, model: other });
 }
 if (ruin) { world.blockers = (f) => { ruin.block(f); world.capBlock?.(f); }; world.stones = (f) => ruin.block(f); world.stoneRay = (o, d, max) => ruin.ray?.(o, d, max) ?? null; }
 // (no WebGPU, or it failed: the meadow and the spells are all there, the buildings are not, and they are told why)
@@ -703,7 +707,7 @@ const hole = createHole({ air, world, fx, fire, ruin, scene });
 const twister = createTwister({ air, world, fx, fire, ruin, scene });
 // (Gather is the sandbox's: what it does to the ground and the buildings is not something two could share in a duel)
 const gather = !duelling ? createGather({ air, world, fx, ruin, scene, fire, quality: q.has('gq') ? Number(q.get('gq')) : null, heard: (what, o) => sound?.cue(what, o) }) : null;
-const red = RED_SANDBOX ? createRed({ scene, camera, world, fx, ruin, drill, other, heard: (what,o)=>sound?.cue(what,o) }) : null;
+const red = RED_SANDBOX ? createRed({ scene, camera, world, fx, ruin, drill, other: friendRole ? null : other, heard: (what,o)=>sound?.cue(what,o) }) : null;
 const rift = RED_SANDBOX ? createRift({air,world,scene,camera,walker,me,ruin,fx,drill,heard:(k,o)=>sound?.cue(k,o)}) : null;
 const purple = RED_SANDBOX ? createPurple({ scene, camera, world, air, fx, ruin, drill, heard: (what,o)=>sound?.cue(what,o) }) : null;
 const lodestar = !duelling ? createLodestar({ air, world, fx, ruin, scene, heard: (what, o) => sound?.cue(what, o) }) : null;
@@ -728,7 +732,7 @@ const anthem = zenith && !testing && !q.has('nosound') && !q.has('nomusic') ? cr
 // (Doom's music: the piece is cut so that its blow, 5 s into it, falls as the hole opens, 5 s after the word)
 const dirge = doom && !testing && !q.has('nosound') && !q.has('nomusic') ? createDirge({ hit: 0, opens: 2.2, boost: 1.35, ctx: () => sound?.ctx }) : null;
 const hymn = gather && !testing && !q.has('nosound') && !q.has('nomusic') ? createHymn({ ctx: () => sound?.ctx }) : null;
-const time = createTime({ air, world, fx, fire, ruin, blast, hole, twister, scene });
+const time = createTime({ air, world, fx, fire, ruin, blast, hole, twister, scene, disabled: !!friendRole });
 fitting.push(() => time.resize(innerHeight * renderer.getPixelRatio()));
 // (the Cleave draws its stroke in the scene and runs its own instant; its sounds go to the sound, which is made further down)
 const cutTip = document.getElementById('cut-tip'), diveTip = document.getElementById('dive-tip');
@@ -750,12 +754,13 @@ const domain = cleave ? createDomain({ air, world, fx, ruin, scene, camera, clea
 const chant = domain && !testing && !q.has('nosound') && !q.has('nomusic') ? createChant({ ctx: () => sound?.ctx }) : null;
 // Which spells the staff carries, and on which keys (the bar), is the player's to choose, and is kept from one visit
 // to the next, by the names the spells go by in the code.
-const keptBar = !(RED_SANDBOX && q.get('hand')==='rift') && !capture && !testing && !q.has('versus') && !q.has('hands');
+const keptBar = !friendRole && !(RED_SANDBOX && q.get('hand')==='rift') && !capture && !testing && !q.has('versus') && !q.has('hands');
 // (the boss's sandbox keeps a bar of its own, and begins with what is of most use against him)
 const BAR_KEPT = q.get('boss') === 'night' ? 'small-magic.bar.night.6' : q.has('boss') ? 'small-magic.bar.boss.5' : 'small-magic.bar';
 let carried = null;
 // (a fight in the meadow, ?versus: the bar is the fight's own few spells, and is not kept)
-if (q.has('versus')) carried = ARENA_SPELLS.map((id) => SPELLS.findIndex((sp) => sp.key === id));
+if (friendRole) carried = friendKit.map(key => SPELLS.findIndex(s => s.key === key));
+else if (q.has('versus')) carried = ARENA_SPELLS.map((id) => SPELLS.findIndex((sp) => sp.key === id));
 // (Hands, ?sandbox&hands: only what a hand can cast, and not kept)
 else if (q.has('hands') && !q.has('boss')) carried = HAND_SPELLS.map((id) => SPELLS.findIndex((sp) => sp.key === id)).filter((i) => i >= 0);
 else if (q.has('boss')) carried = BOSS_SPELLS.map((id) => SPELLS.findIndex((sp) => sp.key === id)).filter((i) => i >= 0);
@@ -1151,7 +1156,7 @@ const blastAt = new THREE.Vector3(), behind = new THREE.Vector3(), anchor = new 
 // the earth untorn, no fire anywhere, nothing in the air. Whoever plays stays where they stand. (R, or the top button held.)
 const state0 = world.state.data.slice(), woods0 = world.trees.map((t) => (t ? [t.burnt ?? 0, t.frost ?? 0] : null));
 const resetTip = document.getElementById('reset-tip');
-if (resetTip) resetTip.hidden = Boolean(duel) || !spells || capture || (Boolean(bossHud) && !dev);
+if (resetTip) resetTip.hidden = friendRole === 'guest' || Boolean(duel) || !spells || capture || (Boolean(bossHud) && !dev);
 // (and under it, what holds the book of spells open; where there is neither, the frame rate stands in their place)
 const mapTip = document.getElementById('map-tip');
 if (mapTip) mapTip.hidden = !SANDBOX || !spells || capture || testing;
@@ -1166,6 +1171,7 @@ if (fps.el && (duel || !spells)) fps.el.style.top = '3.6vh';
 const wideQ = new THREE.Quaternion(), wideM = new THREE.Matrix4();
 let boomRoom = 1;
 function resetMeadow(asked = false) {
+  if (friends && asked !== true) return friends.reset();
   if (!spells || duel) return;
   // (with another player the meadow is put back only as a round begins, on both pages: never by hand)
   if (versusNet?.playing && asked !== true) return;
@@ -1409,13 +1415,22 @@ addEventListener('pagehide', () => handsSaid('left'));
 const inkFwd = new THREE.Vector3(), inkTo = new THREE.Vector3();
 if (vale) {
   const { setupSandbox } = await import('./vale/sandbox.js');
-  setupSandbox(vale, { drill, other, onTravel() {
+  setupSandbox(vale, { drill, other: friendRole ? null : other, onTravel() {
+    friends?.travel();
     free = null;
     Object.assign(hop, { t: 0, up: 0, far: 0, wait: 0, since: 9, glide: 0, left: hop.most, rest: 0, no: 0, asked: false });
     spells?.release(true);
     padCast = false;
     input.pressed.clear();
   } });
+}
+if (friendRole) {
+  const { createSession } = await import('./friends/session.js');
+  friends = vale.friends = createSession({
+    host: friendRole === 'host', model: other, scene, world, vale, air, fx, fire, ruin, hole, twister,
+    sound, walker, me, camera, staff, spells, restore: () => resetMeadow(true),
+  });
+  vale.players.push({ id: 1, hp: 200, model: other, w: friends.avatar.remote, p: friends.avatar.remote.feet });
 }
 function tick(dt, primeView = false) {
   vale?.perf.begin();
@@ -1425,7 +1440,7 @@ function tick(dt, primeView = false) {
   // (and the Cleave stops it for its instant)
   // (and the book of spells all but stops it for as long as it is up)
   // (in the arena nothing a spell does slows the world: the other player's page would not be slowed with it)
-  const pace = versus ? clock.pace * time.pace * (book?.pace ?? 1) : clock.pace * blast.pace * hole.pace * time.pace * (cleave?.pace ?? 1) * (giant?.pace ?? 1) * (gather?.pace ?? 1) * (lodestar?.pace ?? 1) * (zenith?.pace ?? 1) * (nadir?.pace ?? 1) * (doom?.pace ?? 1) * (gaze?.pace ?? 1) * (smite?.pace ?? 1) * (book?.pace ?? 1) * (titanSlam?.pace ?? 1) * (nightFight?.pace ?? 1), back = time.back;
+  const pace = friends ? 1 : versus ? clock.pace * time.pace * (book?.pace ?? 1) : clock.pace * blast.pace * hole.pace * time.pace * (cleave?.pace ?? 1) * (giant?.pace ?? 1) * (gather?.pace ?? 1) * (lodestar?.pace ?? 1) * (zenith?.pace ?? 1) * (nadir?.pace ?? 1) * (doom?.pace ?? 1) * (gaze?.pace ?? 1) * (smite?.pace ?? 1) * (book?.pace ?? 1) * (titanSlam?.pace ?? 1) * (nightFight?.pace ?? 1), back = time.back;
   // (a singularity opens the eye wider)
   const fovNow = world.fov + (rift?.fov??0) + hole.fov + (gaze?.fov ?? 0) + (smite?.fov ?? 0) + (gather?.fov ?? 0) + (red?.fov ?? 0) + (purple?.fov ?? 0) + (lodestar?.fov ?? 0) + (zenith?.fov ?? 0) + (nadir?.fov ?? 0) + (titanShock?.fov ?? 0) + (titanFight?.zoom ?? 0) + (nightFight?.zoom ?? 0) + (doom?.fov ?? 0) + (domain?.fov ?? 0) + (duel?.fov ?? 0) + (cleave?.fov ?? 0) + (giant?.fov ?? 0) + (constellation?.fov ?? 0) + (duel ? 0 : 9 * Math.sin(Math.PI * Math.min(1, hop.t / RULES.dash.takes)));
   if (Math.abs(camera.fov - fovNow) > 0.01) { camera.fov = fovNow; camera.updateProjectionMatrix(); }
@@ -1708,7 +1723,7 @@ function tick(dt, primeView = false) {
   }
   versusNet?.update(dt);
   slashes?.update(dt * pace);
-  if (!duel) other?.update(dt * pace, camera);
+  if (!duel && !friends) other?.update(dt * pace, camera);
   bind?.pose();
   time.before(dt);
   if (lateCues.length && time.phase === 'idle') for (const [what, o] of lateCues.splice(0)) sound?.cue(what, o);
@@ -1723,17 +1738,20 @@ function tick(dt, primeView = false) {
   }
   // (what the Cleave cut off the land: hung by the clock on the wall, slid by the world's)
   world.slide?.(dt * pace, dt, fx, ruin?.heave);
+  if (friends && begun && loaded) friends.before(dt, paused || menuUp || book?.shown);
   if (spells) spells.update(dt * pace, dt); else { blast.update(dt * pace, dt, camera.position); hole.update(dt * pace, dt, camera.position); twister.update(dt * pace, dt, camera.position); }
   // (Doom's end: the meadow is put back in the dark)
   if (doom?.wants) { doom.took(); resetMeadow(); }
+  if (friends && begun && loaded) friends.cast(dt);
   fire.step(dt * pace, camera.position);
+  if (friends && begun && loaded) friends.after(dt, { visible: !menuUp && !paused && !book?.shown, menu: paused && lab.menu?.page === 'pause' });
   // (what the Cleave's blast throws is not slowed by the Cleave's own slowing of the world: by everything else, it is)
   { const cp = cleave?.pace ?? 1; fx.update(dt * pace - time.went, cp > 0.02 ? (dt * pace) / cp - time.went : dt * pace - time.went); }
   time.after(dt * pace);
   duel?.update(dt * pace);
   aimLab?.update(net?.playing);
   afterDuel?.();
-  sound?.update(dt, { blast, hole, twister, time, ruin, camera, fire, cast: duel ? duel.cast : spells?.cast, theirs: duel?.theirs, world, walker, gather, lodestar, zenith, nadir, gaze, titanSun: hisEnd > 1.8 ? null : titanFight?.voice ?? null, titanBody: titanSkin && (!bossHud || bossHud.boss > 0) ? titanSkin.voice : null });
+  sound?.update(dt, { blast, hole, twister, time, ruin, camera, fire, cast: duel ? duel.cast : spells?.cast, theirs: duel?.theirs ?? friends?.caster.frost, world, walker, gather, lodestar, zenith, nadir, gaze, titanSun: hisEnd > 1.8 ? null : titanFight?.voice ?? null, titanBody: titanSkin && (!bossHud || bossHud.boss > 0) ? titanSkin.voice : null });
   hymn?.drive(gather, sound ? sound.quiet : true, dt);
   if (domain) chant?.drive(domain, sound ? sound.quiet : true, dt);
   anthem?.drive(zenith, sound ? sound.quiet : true, dt);
@@ -1803,11 +1821,19 @@ function tick(dt, primeView = false) {
   // (against the boss, he is the dark shape of Vermilion's picture)
   if (redInk && titan) { camera.getWorldDirection(inkFwd); post.inkBand(camera, inkFwd.dot(inkTo.copy(titan.chest).sub(camera.position)), 0.55 * titan.tall); } else post.inkBand(camera);
   rift?.draw(post,feel.soft);
-  post.purpleLens(camera, purple, feel.soft);
+  const peer = friends?.ready ? friends.caster : null;
+  post.purpleLens(camera, purple?.lens || !peer ? purple : peer.purple, feel.soft);
+  // Let a friend's spell light the scene nearby, while the observer
+  // retains their own camera, aiming, flash settings and input.
+  if (peer) friends.light(post, { purple, red, blast, zenith });
   if (zInk !== 0 && blast.ink === 0 && !doom?.ink && !domain?.ink) post.shock(camera, zAt, 0, 0);
   else if (purple?.shockP || purple?.ink) post.shock(camera,purple.centre,purple.shockR,purple.shockP);
   else if (red?.shockP || red?.ink) post.shock(camera, red.centre,red.shockR,red.shockP);
   else if (redInk) post.shock(camera, verP.struck, 0, 0);
+  else if (peer?.purple.shockP > 0) post.shock(camera, peer.purple.centre, peer.purple.shockR, peer.purple.shockP);
+  else if (peer?.red.shockP > 0) post.shock(camera, peer.red.centre, peer.red.shockR, peer.red.shockP);
+  else if (peer?.zenith.shockP > 0) post.shock(camera, peer.zenith.shockAt, peer.zenith.shockR, peer.zenith.shockP);
+  else if (peer?.blast.shockP > 0 && !blast.shockP) post.shock(camera, blastAt.copy(peer.blast.centre).setY(peer.blast.centre.y + 3), peer.blast.shockR, peer.blast.shockP);
   else if (doom?.shockP > 0) post.shock(camera, doom.shockAt, doom.shockR, doom.shockP);
   else if (zenith?.shockP > 0) post.shock(camera, zenith.shockAt, zenith.shockR, zenith.shockP);
   else if (nadir?.shockP > 0) post.shock(camera, nadir.shockAt, nadir.shockR, nadir.shockP);
@@ -1820,12 +1846,12 @@ function tick(dt, primeView = false) {
   else if ((titanFight?.lens.power ?? 0) > 0) post.hole(camera, titanFight.lens.at, titanFight.lens.radius, titanFight.lens.power, titanFight.lens.pull, 0, 0, 0, [1.0, 0.5, 0.16], null);
   else if (lodestar && lodestar.lens > 0 && hole.phase === 'idle') post.hole(camera, lodestar.centre, lodestar.radius * 0.75, lodestar.lens, 0, 0, lodestar.radius * 3); else if (gather && gather.lens > 0 && hole.phase === 'idle') post.hole(camera, gather.centre, gather.radius * 0.75, gather.lens, gather.lensPull, 0, gather.radius * 3); else post.hole(camera, hole.centre, hole.radius, hole.power, hole.blur, hole.reach * 1.05, 0, 0, nightFight?.holeMine ? [1.0, 0.06, 0.04] : null, nightFight?.holeMine ? [3.4, 0.5, 0.2] : null);
   { const cp = gather?.post.on ? gather.post : cleaveP?.post; if (cp) post.cleave(cp); }
-  post.dust(camera, nadir?.dust.on ? nadir.dust : titanShock?.dust.on ? titanShock.dust : zenith?.dust.on ? zenith.dust : smiteP?.dust.on ? smiteP.dust : gazeP?.dust.on ? gazeP.dust : gather?.dust);
+  post.dust(camera, nadir?.dust.on ? nadir.dust : titanShock?.dust.on ? titanShock.dust : zenith?.dust.on ? zenith.dust : peer?.zenith.dust.on ? peer.zenith.dust : smiteP?.dust.on ? smiteP.dust : gazeP?.dust.on ? gazeP.dust : gather?.dust);
   // (and the clouds stand back from over the Gaze)
   if (gazeP && gazeP.sky.k > 0.01 && !(gather && gather.phase !== 'idle')) world.blow?.(gazeP.sky.dir, gazeP.sky.wide, gazeP.sky.k);
   post.shrine(camera, domain && domain.grade > 0.003 ? { k: domain.grade, C: domain.centre, R: domain.radius, wet: domain.wet, now: domain.clock } : null);
-  post.nova(lodestar?.nova.on ? lodestar.nova : nadir?.nova.on ? nadir.nova : zenith?.nova.on ? zenith.nova : titanSlam?.nova ?? zenith?.nova);
-  post.sear(camera, nadir?.sear.on ? nadir.sear : zenith?.sear, air.uniforms.uNow.value);
+  post.nova(lodestar?.nova.on ? lodestar.nova : nadir?.nova.on ? nadir.nova : zenith?.nova.on ? zenith.nova : peer?.zenith.nova.on ? peer.zenith.nova : titanSlam?.nova ?? zenith?.nova);
+  post.sear(camera, nadir?.sear.on ? nadir.sear : peer?.zenith.sear.on && !zenith?.sear.on ? peer.zenith.sear : zenith?.sear, air.uniforms.uNow.value);
   // (the heat he is shrouded in as he rises; or, under the Gaze, the weight of the air on him: the same, red, and falling)
   if ((titanFight?.aura ?? 0) > 0.01) post.aura(camera, titan.chest, titan.tall, titanFight.aura, titanFight.auraCol, air.uniforms.uNow.value);
   else if (weighK > 0.02) post.aura(camera, titan.chest, titan.tall, 0.95 * weighK, [1, 0.17, 0.1], -air.uniforms.uNow.value);
@@ -2010,7 +2036,7 @@ function run() {
   mobileSample = mobileFrames; mobileFrom = 0; mobileFps = 0;
   // (every frame also looks at the window's size itself, in case a resize was ever missed)
   syncTouch();
-  const going = shown && (begun || titled) && !paused && !capture;
+  const going = shown && (begun || titled) && (!paused || friends) && !capture;
   // (stopped with a menu over it, sound goes on: the menu has sounds of its own, and the world is turned down under it)
   if (sound && !capture) { if (going || (shown && (menuUp || (arrival && !begun)))) sound.wake(); else sound.sleep(); }
   renderer.setAnimationLoop(going ? () => {
@@ -2118,7 +2144,7 @@ if (!capture) {
       if (!v && device === 'keys' && !document.pointerLockElement) dom.requestPointerLock?.()?.catch?.(() => {});
     }
     if (menu) { menuUp = v; sound?.dull(v); if (v) page('pause'); else shut(); } else pauseEl.hidden = !v;
-    if (v) { spells?.release(true); padCast = false; }
+    if (v) { friends?.cancel(); spells?.release(true); padCast = false; }
     run();
   };
   // Keep the duel ready underneath the Bellbridge vista. If it fails to load,
@@ -2463,12 +2489,12 @@ if (!capture) {
       lines: [{ do: restartFrom, text: 'Back' }, { do: 'applyQuality', text: 'Restart now' }],
     }),
     // (in a game: stopped, or, against another player, only the mouse let go, for their page goes on)
-    leaveask: () => ({ title: '', esc: 'resume', text: `<p><b>Leave the match?</b></p>${net?.stakes ? '<p class="small">It counts as a loss, and Quick match is locked for 2 minutes</p>' : ''}`, lines: [{ do: 'resume', text: 'Keep playing' }, { do: 'leave', text: 'Leave', sure: true }] }),
+    leaveask: () => ({ title: '', esc: 'resume', text: friends ? '<p><b>Leave the session?</b></p>' + (friends.host ? '<p class="small">This will reset the world for both players.</p>' : '') : `<p><b>Leave the match?</b></p>${net?.stakes ? '<p class="small">It counts as a loss, and Quick match is locked for 2 minutes</p>' : ''}`, lines: [{ do: 'resume', text: 'Keep playing' }, { do: 'leave', text: 'Leave', sure: true }] }),
     pause: () => ({
-      title: net?.playing ? '' : 'Paused', esc: 'resume',
+      title: friends ? 'Friends · Bellwater Vale' : net?.playing ? '' : 'Paused', esc: 'resume',
       lines: bossHud && bossHud.boss <= 0
         ? [{ do: 'again', text: 'Fight again' }, { do: 'leave', text: 'Leave to the title' }, { do: 'controls', text: 'Controls' }, { do: 'settings', text: 'Settings' }, { do: 'resume', text: 'Resume' }]
-        : [{ do: 'resume', text: 'Resume' }, auto.queued && { do: 'restartQuality', text: 'Restart in Performance mode' }, ...(travelPage ? [{ do: 'travel', text: 'Map' }] : []), { do: 'controls', text: 'Controls' }, { do: 'settings', text: 'Settings' }, { do: 'leave', text: net?.playing ? 'Leave the duel' : 'Leave to the title' }],
+        : [{ do: 'resume', text: 'Resume' }, auto.queued && { do: 'restartQuality', text: 'Restart in Performance mode' }, ...(travelPage ? [{ do: 'travel', text: 'Map' }] : []), { do: 'controls', text: 'Controls' }, { do: 'settings', text: 'Settings' }, { do: 'leave', text: friends ? 'Leave session' : net?.playing ? 'Leave the duel' : 'Leave to the title' }],
     }),
     credits: () => ({
       title: 'Credits',
@@ -2543,7 +2569,8 @@ if (!capture) {
       if (act === 'resume') { if (!SANDBOX && !touchActive) dom.requestPointerLock?.()?.catch?.(() => {}); if (net?.playing) shut(); else setPaused(false); return; }
       if (act === 'again') { if (!touchActive) dom.requestPointerLock?.()?.catch?.(() => {}); setPaused(false); if (fell.going < 0) fell.going = 0; return; }
       // (a match being had, of either duel: asked first, for leaving it loses it; in the Arena it shuts Quick match a while)
-      if (act === 'leave' && net?.fighting && !l.sure) { page('leaveask'); return; }
+      if (act === 'leave' && (friends || net?.fighting) && !l.sure) { page('leaveask'); return; }
+      if (act === 'leave' && friends) return location.reload();
       if (act === 'leave') return leave();
       if (act === 'loadout') { page('loadout'); return; }
       // (a guest asked to sign in: Patch asks them; signed in, the page is drawn again as theirs)
@@ -2926,6 +2953,7 @@ if (!capture) {
   else if (go && menu && ['quick', 'friend', 'practise'].includes(go)) menu.run({ do: go });
   else net?.launched().then((code) => { if (code) net.join(code); });
 }
+if (friends) lab.friends = friends;
 lab.reset = resetMeadow; lab.askReset = askReset; lab.fightAgain = fightAgain;
 lab.ready = true;
 if (autoPerformance) autoFound();

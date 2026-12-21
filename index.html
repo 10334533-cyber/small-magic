@@ -175,6 +175,8 @@
       #map-tip { top: 3.6vh; }
       #map-tip:not([hidden]) ~ #reset-tip { top: 8.1vh; }
       #reset-tip[hidden] ~ #book-tip { top: 3.6vh; }
+      #map-tip:not([hidden]) ~ #reset-tip[hidden] ~ #book-tip { top: 8.1vh; }
+      #map-tip:not([hidden]) ~ #reset-tip[hidden] ~ #fps { top: 12.6vh; }
       #map-tip .pb, #book-tip .pb { font-size: 1.05em; }
       #map-tip[hidden], body.titled #map-tip, body.menued #map-tip, body.shot #map-tip, body.booked #map-tip,
       #book-tip[hidden], body.titled #book-tip, body.menued #book-tip, body.shot #book-tip { display: none; }

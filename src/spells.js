@@ -24,6 +24,7 @@
 // Every spell is a light, and where a poured one works it draws its seal on the ground.
 import { surfaceAt, waterLevel, nearbyTrees } from './spell-world.js';
 import { SANDBOX } from './vale/layout.js';
+import { friendKit, friendRole } from './friends/mode.js';
 import * as THREE from 'three';
 
 /** A fight in the meadow (versus.js) is a trial: it and its spells are in the game only when the address says ?versus. */
@@ -77,7 +78,7 @@ export const SPELLS = [
   ...(RED_SANDBOX ? [{ key: 'red', name: 'Red', art: 'red', colour: '#ff1536', pour: false, sides: 7, sandbox: true, says: 'A little red star sits quite still at the end of the staff. Where it strikes, everything flies away from it.', cast: 'Tap to fire, or hold to aim and let go' },
     { key: 'purple', name: 'Purple', art: 'purple', colour: '#b660ff', pour: false, sides: 8, sandbox: true, says: 'Bring Red and Blue together at the tip of the staff. The star they make goes straight through every wall in its way.', cast: 'Tap to fire, or hold to aim and let go' },
     { key:'rift', name:'Rift', art:'rift', colour:'#b7f6ff', pour:false, sides:7, sandbox:true, says:'Plant the staff and take the sky in both hands. The meadow comes apart at the seam.', cast:'Hold and move the mouse to turn the split and tilt the banks. Release to bring them down.' }] : []),
-].map((s, i) => ({ art: String(i + 1), ...s })).filter((s) => (!BOSS || BOSS_SPELLS.includes(s.key)) && (s.key !== 'gaze' || !NIGHT) && (s.key !== 'colossus' || COLOSSUS) && (s.key !== 'ward' || VERSUS) && (!VERSUS || ARENA_SPELLS.includes(s.key)));
+].map((s, i) => ({ art: String(i + 1), ...s })).filter((s) => (!BOSS || BOSS_SPELLS.includes(s.key)) && (s.key !== 'gaze' || !NIGHT) && (s.key !== 'colossus' || COLOSSUS) && (s.key !== 'ward' || VERSUS) && (!VERSUS || ARENA_SPELLS.includes(s.key)) && (!friendRole || friendKit.includes(s.key)));
 /** The keys spells are carried on, in their order: as each is written on a bead, and as a keyboard calls it. */
 export const KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9'], CODES = ['Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5', 'Digit6', 'Digit7', 'Digit8', 'Digit9'];
 /** The spells the staff carries as made, in the order of their keys. (Fire, Frost, Wind and Growth are in the book.) */
@@ -90,7 +91,7 @@ export const CARRIED = ((n) => (n >= 1 && n < KEYS.length ? Math.floor(n) : KEYS
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 
 const smiteAt = new THREE.Vector3(), smiteFace = new THREE.Vector3(), sm1 = new THREE.Vector3(), sm2 = new THREE.Vector3(), smD = new THREE.Vector3();
-export function createSpells({ world, air, fx, fire, staff, beam, ruin, blast, hole, twister, time, cleave, giant, gather, lodestar = null, red = null, purple = null, rift = null, zenith, nadir = null, doom = null, domain = null, ward = null, constellation = null, earth = null, vermilion = null, gaze = null, smite = null, camera, walker, dom, onSelect, carried, onBar, own = () => true, only = false }) {
+export function createSpells({ world, air, fx, fire, staff, beam, ruin, blast, hole, twister, time, cleave, giant, gather, lodestar = null, red = null, purple = null, rift = null, zenith, nadir = null, doom = null, domain = null, ward = null, constellation = null, earth = null, vermilion = null, gaze = null, smite = null, camera, walker, remote = false, viewer = camera, dom, onSelect, carried, onBar, own = () => true, only = false }) {
   const U = air.uniforms, rnd = fx.rnd, cols = SPELLS.map((s) => new THREE.Color(s.colour));
   const dir = V(0, 0, -1), tip = V(0, 0, 0), tmp = V(0, 0, 0), flat = V(0, 0, 0);
   const bolts = [], gusts = [], flash = { x: 0, y: -999, z: 0, power: 0, r: 1, c: [1, 1, 1] }, shock = { x: 0, z: 0, r: 1, power: 0 };
@@ -210,6 +211,7 @@ export function createSpells({ world, air, fx, fire, staff, beam, ruin, blast, h
 
   const api = {
     get selected() { return selected; }, select, step,
+    get triggerHeld() { return down || orbTap; },
     /** The spells carried, by key. */
     get bar() { return bar; },
     /** Puts a spell on a key. One already carried changes places with what was there. If what was in hand is carried no longer, the new one is in hand. */
@@ -276,10 +278,11 @@ export function createSpells({ world, air, fx, fire, staff, beam, ruin, blast, h
     reset() {
       orbTap = false; red?.clear(); purple?.clear(); rift?.clear();
       bolts.length = 0; gusts.length = 0; vermilion?.clear();
-      if (world.bounds) {
+      if (world.bounds || remote) {
         // Reset is immediate in the sandbox. Releasing a singularity or
         // cancelling a charge would otherwise let it hit the rebuilt world.
-        blast?.clear(); hole?.clear(); twister?.clear();
+        blast?.clear();
+        if (!remote) { hole?.clear(); twister?.clear(); }
         ward?.clear(); constellation?.clear(); earth?.clear(); slashes?.clear?.();
         channel = primed = tether = leash = armed = gazeDown = live = gripped = spent = false;
         downWas = alt = altWas = redWas = lit = false;
@@ -295,7 +298,7 @@ export function createSpells({ world, air, fx, fire, staff, beam, ruin, blast, h
       moon = false; gather?.clear(); star = false; lodestar?.clear();
       noon = false; zenith?.clear(); dove = false; nadir?.clear(); doom?.clear(); domain?.clear();
       wrath = false; smite?.clear(); stare = false; spotting = false; gaze?.mark(null); gaze?.clear(); cleave?.clear(); giant?.clear();
-      down = false; hold = 0; cooldown = 0.4;
+      down = false; hold = 0; cooldown = remote ? 0 : 0.4;
       if (apart) { shared = 0.4; loud = false; }
       flash.power = 0; shock.power = 0;
     },
@@ -748,7 +751,8 @@ export function createSpells({ world, air, fx, fire, staff, beam, ruin, blast, h
       }
       if (blowing) { U.uGust.value.set(blowing.g.x, blowing.g.z, blowing.g.wide * 1.4, 1.9 * blowing.fade); U.uGustDir.value.set(blowing.g.dx, blowing.g.dz); U.uGustTail.value = Math.min(blowing.g.t * blowing.g.speed, 16); } else U.uGust.value.w = 0;
       // (a tree a gust has struck goes on shaking for a moment)
-      for (let t = 1; t < world.trees.length; t++) { const tree = world.trees[t]; if (tree.shake > 0) { tree.shake = Math.max(0, tree.shake - dt * 0.8); world.treeChanged(tree); } }
+      // Only the local controller advances shared effects and tree timers.
+      if (!remote) for (let t = 1; t < world.trees.length; t++) { const tree = world.trees[t]; if (tree.shake > 0) { tree.shake = Math.max(0, tree.shake - dt * 0.8); world.treeChanged(tree); } }
 
       // --- light, the seal, the shock in the grass, and the staff ---
       lit = false;
@@ -758,21 +762,21 @@ export function createSpells({ world, air, fx, fire, staff, beam, ruin, blast, h
       else if (target && down) lamp(0, target.x, target.y + 1, target.z, 9, spell.key === 'growth' ? [0.8, 1, 0.42] : [col.r, col.g, col.b], spell.key === 'growth' ? 0.6 : spell.pour ? 0.9 : 0.5 * charge);
       else if (glow && glow.power > 0.004) lamp(0, glow.x, glow.y, glow.z, glow.r, glow.c, glow.power);
       else lamp(0, 0, -999, 0, 1, [0, 0, 0], 0);
-      blast.update(cdt, realDt, camera.position);
+      blast.update(cdt, realDt, viewer.position);
       cleave?.update(realDt);
       altWas = altNow; redWas = down;
       giant?.update(realDt);
-      hole.update(dt, realDt, camera.position);
+      if (!remote) hole.update(dt, realDt, camera.position);
       gather?.update(dt, realDt, camera);
       lodestar?.update(dt, realDt, camera);
-      zenith?.update(cdt, realDt, camera);
+      zenith?.update(cdt, realDt, viewer);
       nadir?.update(cdt, realDt, camera, tip);
       doom?.update(dt, realDt, camera);
       domain?.update(cdt, realDt, camera.position, Boolean(time && time.phase !== 'idle' && !time.only), walker.feet);
-      twister.update(dt, realDt, camera.position);
+      if (!remote) twister.update(dt, realDt, camera.position);
       gaze?.update(cdt, realDt, camera, !hole.busy);
       smite?.update(cdt, realDt);
-      const hl = hole.light.power >= twister.light.power ? hole.light : twister.light, bl0 = blast.light.power >= hl.power ? blast.light : hl, bl1g = gather && gather.light.power > bl0.power ? gather.light : bl0, bl1 = lodestar && lodestar.light.power > bl1g.power ? lodestar.light : bl1g, bl2z = zenith && zenith.light.power > bl1.power ? zenith.light : bl1, bl2 = nadir && nadir.light.power > bl2z.power ? nadir.light : bl2z, bl3 = doom && doom.light.power > bl2.power ? doom.light : bl2, bl4 = domain && domain.light.power > bl3.power ? domain.light : bl3, bl5 = gaze && gaze.light.power > bl4.power ? gaze.light : bl4, bl6 = smite && smite.light.power > bl5.power ? smite.light : bl5, bl = titan && titan.light.power > bl6.power ? titan.light : bl6;
+      const hl = remote ? blast.light : hole.light.power >= twister.light.power ? hole.light : twister.light, bl0 = blast.light.power >= hl.power ? blast.light : hl, bl1g = gather && gather.light.power > bl0.power ? gather.light : bl0, bl1 = lodestar && lodestar.light.power > bl1g.power ? lodestar.light : bl1g, bl2z = zenith && zenith.light.power > bl1.power ? zenith.light : bl1, bl2 = nadir && nadir.light.power > bl2z.power ? nadir.light : bl2z, bl3 = doom && doom.light.power > bl2.power ? doom.light : bl2, bl4 = domain && domain.light.power > bl3.power ? domain.light : bl3, bl5 = gaze && gaze.light.power > bl4.power ? gaze.light : bl4, bl6 = smite && smite.light.power > bl5.power ? smite.light : bl5, bl = titan && titan.light.power > bl6.power ? titan.light : bl6;
       if (bl.power > flash.power * flash.power) lamp(1, bl.x, bl.y, bl.z, bl.r, bl.c, bl.power); else lamp(1, flash.x, flash.y, flash.z, flash.r, flash.c, flash.power * flash.power);
       const [ground, tree] = fire.lamps();
       lamp(2, ground.x, ground.y, ground.z, 15, [2.2, 0.85, 0.2], ground.power);

@@ -1,0 +1,167 @@
+// node tools/friends-world-test.mjs — no device, server or browser
+import assert from 'node:assert/strict';
+import { PerspectiveCamera, Scene, Vector3 } from 'three';
+import { createSharedWorld } from '../src/friends/world.js';
+
+globalThis.location = new URL('http://localhost/?sandbox&friends=host');
+const { createAir } = await import('../src/air.js');
+const { createWorld } = await import('../src/meadow/world.js');
+const { createBuildings } = await import('../src/vale/buildings.js');
+const { createRoads } = await import('../src/vale/roads.js');
+const { createVegetation } = await import('../src/vale/vegetation.js');
+const { createDestruction } = await import('../src/vale/destruction.js');
+const { createFallbackRuin } = await import('../src/vale/sandbox-fallback.js');
+
+const packets = [];
+let blocked = false;
+async function seat(host) {
+  const vale = {
+    scene: new Scene(), camera: new PerspectiveCamera(), air: createAir(), quality: 'low',
+    seed: 1157, q: location.searchParams, say() {}, turn: async () => {}, farMagic: true,
+  };
+  const world = vale.world = await createWorld(vale);
+  world.vale = vale;
+  const model = vale.destruction = createDestruction(vale);
+  vale.buildings = createBuildings(vale);
+  vale.roads = createRoads(vale);
+  const vegetation = vale.vegetation = createVegetation({ ...vale, headless: true });
+  model.finalize();
+  const ruin = createFallbackRuin(vale);
+  const hooks = [world.dig, world.gash, world.state.changed, ruin.blast, model.fracture, vegetation.applyBreaks];
+  const shared = createSharedWorld({ host, vale, world, ruin, send(m) {
+    assert(host, 'guest echoed world state');
+    if (blocked) return false;
+    const json = JSON.stringify(m);
+    assert(Buffer.byteLength(json) < 80000);
+    packets.push(JSON.parse(json));
+    return true;
+  } });
+  function reset() {
+    shared.reset(() => {
+      world.unbare(0);
+      world.woods.reset();
+      world.hills?.reset();
+      world.unboil();
+      ruin.reset();
+      world.state.data.fill(0);
+    });
+  }
+  function dispose() {
+    shared.dispose();
+    assert.deepEqual([world.dig, world.gash, world.state.changed, ruin.blast, model.fracture, vegetation.applyBreaks], hooks);
+    ruin.dispose();
+    model.dispose();
+    vegetation.dispose();
+  }
+  return { world, model, vegetation, ruin, shared, reset, dispose, air: vale.air };
+}
+
+const a = await seat(true), b = await seat(false);
+const point = new Vector3(-17, a.world.ground(-17, -7) + 1, -7);
+function compare() {
+  assert.deepEqual(b.model.snapshot().broken, a.model.snapshot().broken);
+  assert.deepEqual(b.vegetation.destroyedIds(), a.vegetation.destroyedIds());
+  assert.equal(b.world.bared, a.world.bared);
+  for (const name of ['tHeight', 'tKind', 'tState']) {
+    const bytes = ctx => Buffer.from(ctx.air.uniforms[name].value.image.data.buffer);
+    assert(bytes(a).equals(bytes(b)), name);
+  }
+  assert(Buffer.from(a.world.boilTex.image.data).equals(Buffer.from(b.world.boilTex.image.data)));
+}
+function deliver() {
+  for (const packet of packets.splice(0)) {
+    b.shared.receive(packet);
+    b.shared.receive(packet);
+  }
+  b.shared.flush();
+  compare();
+}
+
+compare();
+b.ruin.blast(point, 31, 4);
+b.ruin.treeFall(b.world.trees[1], 1, 0);
+b.world.dig(-17, -7, 10, 5);
+b.world.gash([[-14, -2], [-12, -1]], 4, 2);
+b.world.mark(-17, -7, 4, 1, 1);
+b.world.mark(-17, -7, 4, 3, 1);
+b.world.boil(-17, -7, 6);
+const tree = b.world.trees[2];
+b.ruin.gust(tree.x, tree.z, 1, 0, 10, 1);
+compare();
+
+const plan = a.world.digPlan(-17, -7, 7.2, 2.7);
+plan.work();
+a.world.dig(-17, -7, 7.2, 2.7, { plan });
+assert(a.ruin.blast(point, 31, 4) > 0);
+a.ruin.treeFall(a.world.trees[1], 1, 0);
+assert(a.ruin.treesDown > 0);
+a.world.gash([[-18, -9], [-13, -7]], 5.5, 1.47, { lip: .135, later: true });
+a.world.tellDug();
+a.world.bare(-17, -7, 4);
+a.world.boil(-17, -7, 12);
+a.world.unboil(-16, -7, 2);
+a.world.mark(-17, -7, 42, 1, .85);
+a.world.mark(-13, -7, 13, 3, .6);
+blocked = true;
+a.shared.flush();
+assert.equal(packets.length, 0);
+blocked = false;
+a.shared.flush();
+assert(packets.filter(p => p.cells).length > 1);
+deliver();
+assert(b.ruin.stats().awake > 0, 'impact debris');
+
+for (let i = 0; i < 240; i++) {
+  a.world.mark(-17, -7, 3, 1, i % 2 ? -.1 : .1);
+  a.shared.flush(1 / 240);
+}
+a.shared.flush();
+assert(packets.length > 0 && packets.length <= 31);
+deliver();
+
+// A fire bolt clears the frozen byte directly, bypassing world.mark.
+const frozen = a.world.state.data.findIndex((n, i) => i % 4 === 1 && n > 110);
+assert(frozen >= 0);
+b.world.state.data[frozen] = 0;
+b.world.state.changed(frozen >> 2);
+compare();
+a.world.state.data[frozen] = 0;
+a.world.state.changed(frozen >> 2);
+a.ruin.gust(tree.x, tree.z, 1, 0, 10, 1);
+a.shared.flush();
+deliver();
+
+for (let i = 0; i < 270; i++) a.world.dig(-17, -7, .6, .2, { rays: 0, spread: 1.4 });
+a.shared.flush();
+assert(packets.filter(p => p.terrain).length > 2);
+deliver();
+a.shared.snapshot();
+deliver();
+
+// Late join while a final edit has not been flushed.
+b.reset();
+a.world.dig(-13, -6, 4, 1.5);
+a.world.mark(-33, 57, 11, 0, 1);
+a.shared.snapshot();
+deliver();
+a.reset();
+b.reset();
+a.shared.flush();
+assert.equal(packets.length, 0);
+compare();
+assert.equal(b.ruin.broken + b.ruin.treesDown + b.world.bared, 0);
+a.world.dig(-14, -3, 3, 1);
+a.shared.flush();
+deliver();
+
+// A worst-case blast and a full late-join snapshot both stay below 80 kB.
+assert(a.model.fracture(a.model.ids()) > 5000);
+assert(a.ruin.flatten(point, 1000) > 1000);
+a.shared.flush();
+deliver();
+b.reset();
+a.shared.snapshot();
+deliver();
+a.dispose();
+b.dispose();
+console.log('Passed Bellwater guest guards, damage, ice, growth, terrain, late join, duplicate delivery, reset and disposal.');

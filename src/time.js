@@ -19,7 +19,14 @@ const RATE = 30;            // entries a second while things are happening
 const MOST = 140e6;         // bytes of it kept; the oldest goes first
 const CELLS_EVERY = 3;      // the ground is looked at every so many entries
 
-export function createTime({ air, world, fx, fire, ruin, blast, hole, twister, scene }) {
+export function createTime({ air, world, fx, fire, ruin, blast, hole, twister, scene, disabled = false }) {
+  // A shared session has a single timeline. Don't allocate a private
+  // terrain history, install recording hooks or upload the clock artwork.
+  if (disabled) return {
+    phase: 'idle', pace: 1, wave: 9, white: 0, ink: 0, dark: 0, shockP: 0, on: 0,
+    back: 0, went: 0, streak: 0, left: 0, only: false,
+    forget() {}, resize() {}, warm() {}, before() {}, after() {}, heard: () => [],
+  };
   const U = air.uniforms, shared = () => Object.fromEntries(Object.keys(U).map((k) => [k, U[k]]));
   const M = ruin?.memory ?? null, F = fire.memory, S = world.state, data = S.data, N = S.N;
 

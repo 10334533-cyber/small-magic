@@ -12,11 +12,14 @@ export function createPurplePath(grid, reach, widthAt, depth, lip) {
     issue = null;
     pending.clear();
   }
-  function fail() {
+  function dispose() {
     disabled = true;
     worker?.terminate();
     worker = null;
     stop();
+  }
+  function fail() {
+    dispose();
     counts.errors++;
   }
   function warm() {
@@ -53,5 +56,5 @@ export function createPurplePath(grid, reach, widthAt, depth, lip) {
     issue?.(d + 12);
     return plan;
   }
-  return { warm, start, take, stop, counts };
+  return { warm, start, take, stop, dispose, counts };
 }

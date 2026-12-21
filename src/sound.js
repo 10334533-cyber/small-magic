@@ -1672,16 +1672,16 @@ export function createSound({ purpleMusic = false, offline = 0, streaming = fals
   }
   // Everything of it that sounds for long (its landing rolls on for a quarter of a minute) is kept count of, so that it
   // can be stopped: at once when the meadow is put back or time is wound back over it, and gently when another is begun.
-  const sunVoices = [];
-  const sp = (name, o) => { const v = play(name, o); if (v) { if (sunVoices.length > 160) sunVoices.splice(0, 80); sunVoices.push(v); } return v; };
-  function sunHush(fade) {
+  const localSunVoices = [];
+  function sunCue(what, o, sunVoices = localSunVoices) {
+    const sp = (name, o) => { const v = play(name, o); if (v) { if (sunVoices.length > 160) sunVoices.splice(0, 80); sunVoices.push(v); } return v; };
+    function sunHush(fade) {
+      const at = t();
+      for (const v of sunVoices) { try { v.level.gain.cancelScheduledValues(at); v.level.gain.setTargetAtTime(0, at, fade / 3); v.stop(at + fade + 0.05); } catch { /* it had ended */ } }
+      sunVoices.length = 0;
+    }
     const at = t();
-    for (const v of sunVoices) { try { v.level.gain.cancelScheduledValues(at); v.level.gain.setTargetAtTime(0, at, fade / 3); v.stop(at + fade + 0.05); } catch { /* it had ended */ } }
-    sunVoices.length = 0;
-  }
-  function sunCue(what, o) {
-    const at = t();
-    if (what === 'sunClear') { sunHush(0.18); sunShut(0.12); return; }
+    if (what === 'sunClear') { sunHush(0.18); if (sunVoices === localSunVoices) sunShut(0.12); return; }
     if (what === 'sunForm') sunHush(1.2);
     if (what === 'sunForm') {
       sp('fireball', { at, gain: 0.35, rate: 1.5, shape: [[0, 1], [0.5, 0.3], [1.2, 0.001]] })?.stop(at + 1.3);
@@ -2239,8 +2239,8 @@ export function createSound({ purpleMusic = false, offline = 0, streaming = fals
   }
   // Red: three partials tighten to a whistling pin, then cut out before the report.
   // Keep the pressure at the caster separate from the return off the terrain.
-  let redBus = null, redSustain = [];
-  function redCue(what, o) {
+  const localRed = { bus: null, sustain: [] };
+  function redCue(what, o, voice = localRed) {
     const at = t();
     const tone = (bus, delay, from, end, span, level, attack) => {
       const s = ctx.createOscillator(), a = G(0), start = at + delay;
@@ -2251,28 +2251,28 @@ export function createSound({ purpleMusic = false, offline = 0, streaming = fals
     };
 
     if(what==='redPin'){
-      if(!redBus || redSustain.length) return;
+      if(!voice.bus || voice.sustain.length) return;
       // A slow beating pair and its octave, quieter than the charge. Keep breathing for long holds.
-      const seat=G(0); seat.connect(redBus);
+      const seat=G(0); seat.connect(voice.bus);
       env(seat.gain,at,[[0,0],[.08,.75],[.23,1]]);
       for(const [hz,amount] of [[83,.057],[84.25,.052],[166,.018],[250.25,.009]]) {
         const osc=O('sine',hz);
         chain(osc,G(amount),seat); osc.start(at);
-        redSustain.push(osc);
+        voice.sustain.push(osc);
       }
       const grain=play('lstone',{at,to:seat,loop:true,gain:.10,rate:1.23,low:670,high:95});
-      if(grain) redSustain.push(grain);
+      if(grain) voice.sustain.push(grain);
       return;
     }
-    if (redBus && what !== 'redImpact') {
-      for (const source of redSustain) source.stop(at+.04);
-      redSustain=[];
-      redBus.gain.cancelScheduledValues(at);
-      redBus.gain.setTargetAtTime(0,at,.006);
-      redBus = null;
+    if (voice.bus && what !== 'redImpact') {
+      for (const source of voice.sustain) source.stop(at+.04);
+      voice.sustain=[];
+      voice.bus.gain.cancelScheduledValues(at);
+      voice.bus.gain.setTargetAtTime(0,at,.006);
+      voice.bus = null;
     }
     if (what === 'redWind') {
-      const bus = redBus = G(1); bus.connect(blastIn);
+      const bus = voice.bus = G(1); bus.connect(blastIn);
       // Stretch the original cue sheet with the cast, leaving the release and impact alone.
       const stretch = o.duration / 1.12;
       const layer = (name, opts) => play(name, {
@@ -2329,8 +2329,16 @@ export function createSound({ purpleMusic = false, offline = 0, streaming = fals
   }
 
   const riftSound = riftVoice({ t,G,F,O,P,hear,chain,env,play,blastIn,score });
-  const purpleVoice = createPurpleVoice({ t, G, F, O, chain, env, play, blastIn, hear, score });
-  function cue(what, o) {
+  const makePurpleVoice = () => createPurpleVoice({ t, G, F, O, chain, env, play, blastIn, hear, score });
+  const purpleVoice = makePurpleVoice();
+  // A friend can hold or cancel their own charge during the local one.
+  // Share the audio graph and samples but keep each sustained voice separate.
+  function friendCue() {
+    const voices = { red: { bus: null, sustain: [] }, purple: makePurpleVoice(), sun: [] };
+    return (what, o) => cue(what, o, voices);
+  }
+  function cue(what, o, voices) {
+    if (what === 'friendExplosion') { hushed(14); impact(o.p); return; }
     if (what === 'announce') bank?.prepareDuel();
     if(what.startsWith('rift')){
       if(what==='riftPlant')hushed(5.1,5);
@@ -2355,9 +2363,9 @@ export function createSound({ purpleMusic = false, offline = 0, streaming = fals
     }
     if (what.startsWith('purple')) {
       if (what === 'purpleWind' || what === 'purplePulse' || what === 'purpleFire') hushed(7, 8);
-      return purpleVoice(what,o);
+      return (voices?.purple ?? purpleVoice)(what,o);
     }
-    if (what === 'redWind' || what === 'redPin' || what === 'redFire' || what === 'redImpact' || what === 'redCancel') { redCue(what,o); return; }
+    if (what === 'redWind' || what === 'redPin' || what === 'redFire' || what === 'redImpact' || what === 'redCancel') { redCue(what, o, voices?.red); return; }
     // (the duel's announcer: who is in which round, the call to fight, and who won. One line at a time: a new one cuts the last)
     if (what === 'announce') { const at = t(); announcing?.stop(at + 0.04); announcing = play(`announce-${o.say}`, { at, gain: 0.85, to: head }); return; }
     if (what === 'night') { nightCue(o); return; }
@@ -2365,7 +2373,7 @@ export function createSound({ purpleMusic = false, offline = 0, streaming = fals
     if (what.startsWith('lode')) { lodeCue(what, o); return; }
     if (what.startsWith('gather')) { moonCue(what, o); return; }
     // (his last's are his sun's too: 'novaStage', 'novaBurst'. They were never sent on, and so never heard, until 4 December)
-    if (what.startsWith('sun') || what.startsWith('nova')) { sunCue(what, o); return; }
+    if (what.startsWith('sun') || what.startsWith('nova')) { sunCue(what, o, voices?.sun); return; }
     if (what === 'titanStep') { titanStep(o); return; }
     if (what.startsWith('nadir')) { nadirCue(what, o); return; }
     const at = t();
@@ -2850,7 +2858,7 @@ export function createSound({ purpleMusic = false, offline = 0, streaming = fals
     get master() { return master; }, set master(v) { master = Math.min(1, Math.max(0, Number(v) || 0)); level(); },
     /** The world's own sound turned well down (a pause, with a menu over it) and up again. */
     dull(v) { const at = t(); hush.gain.cancelScheduledValues(at); hush.gain.setTargetAtTime(v ? 0.16 : 1, at, 0.09); },
-    cue, stepsAt,
+    cue, friendCue, stepsAt,
     /** Whether a recording is there to be played. */
     has: (name) => Boolean(buffers[name]),
     update(dt, { blast, hole, twister, time, ruin, camera, fire, cast, theirs, world, walker, gather, zenith, nadir, gaze, titanSun = null, titanBody = null, lodestar = null }) {

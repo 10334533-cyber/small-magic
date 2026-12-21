@@ -36,7 +36,7 @@ const labels = {
 const ornament = '<svg class="st-flourish" viewBox="0 0 196 12" aria-hidden="true"><path d="M0 6 85 5 90 6 85 7ZM196 6 111 5 106 6 111 7ZM98 0 104 6 98 12 92 6Z"/></svg>';
 const corner = '<svg class="st-corner" viewBox="0 0 90 90" aria-hidden="true"><path d="M1 83V30L9 22V9H22L30 1H83M9 67V37Q9 30 24 24Q30 9 37 9H67M16 16L21 18L18 21Z"/><path fill="currentColor" d="M9 76 6 68 9 59 12 68ZM76 9 68 6 59 9 68 12ZM24 24Q26 35 35 35Q35 26 24 24Z"/></svg>';
 
-function spread() {
+function spread(shared) {
   return `<div class="st-book">
     <div class="st-frame" role="group" aria-label="Travel destinations">
       <img class="st-art" fetchpriority="low" src="vale/map.webp" alt="" draggable="false" decoding="async">
@@ -50,7 +50,13 @@ function spread() {
       }).join('')}
       <div class="st-player" aria-label="Your position">${arrow}</div>
       ${rose}
-      <button type="button" class="st-switch">Classic Meadow <span aria-hidden="true">›</span></button>
+      ${shared ? `<div class="st-friend" aria-label="Friend’s position" hidden>
+        <svg viewBox="-12 -12 24 24" aria-hidden="true">
+          <path fill="#171327" stroke="#ffe2a0" stroke-width="1.5" d="M0 -11 8 0 0 11 -8 0Z"/>
+          <path fill="#ffe2a0" d="M0 -6 4 0 0 6 -4 0Z"/>
+        </svg>
+        <span>Friend</span>
+      </div>` : '<button type="button" class="st-switch">Classic Meadow <span aria-hidden="true">›</span></button>'}
       <div class="st-note" role="status" aria-live="polite"></div>
     </div>
   </div>`;
@@ -64,13 +70,14 @@ function otherMap(meadow) {
 }
 
 export function createSandboxTravel({ root, ctx, back, resume, controls, hear = () => {}, onOpen, onTravel, onSwitch }) {
+  const friends = ctx?.friends;
   const target = ctx ? 'Classic Meadow' : 'Bellwater Vale';
   const el = document.createElement('section');
   el.id = 'sandbox-travel';
   el.hidden = true;
   el.setAttribute('role', 'dialog');
   el.setAttribute('aria-modal', 'true');
-  el.innerHTML = BACK_BUTTON + (ctx ? spread() : '') + `
+  el.innerHTML = BACK_BUTTON + (ctx ? spread(friends) : '') + (friends ? '' : `
     <div class="st-confirm" hidden>
       <img class="st-preview" loading="lazy" src="vale/${ctx ? 'meadow' : 'title'}.webp" alt="">
       ${corner.repeat(4)}
@@ -83,8 +90,7 @@ export function createSandboxTravel({ root, ctx, back, resume, controls, hear = 
         <button type="button" class="st-stay">Stay here</button>
         <button type="button" class="st-go">Travel</button>
       </div>
-    </div>
-    <div class="st-help"></div>`;
+    </div>`) + '<div class="st-help"></div>';
 
   root.append(el);
   const artwork = el.querySelector('.st-art');
@@ -98,11 +104,14 @@ export function createSandboxTravel({ root, ctx, back, resume, controls, hear = 
   const close = get('.back-btn'), book = get('.st-book'), switchMap = get('.st-switch');
   const pins = [...el.querySelectorAll('.st-pin')];
   const player = get('.st-player'), note = get('.st-note');
+  const friend = get('.st-friend'), friendName = friend?.querySelector('span');
+  const captions = [];
+  let friendTimer;
   const confirm = get('.st-confirm'), stay = get('.st-stay'), go = get('.st-go');
   const help = get('.st-help');
   let selected = null, helpKey = '';
-  const asking = () => !confirm.hidden;
-  const choices = () => asking() ? [stay, go] : [...pins, switchMap];
+  const asking = () => confirm?.hidden === false;
+  const choices = () => asking() ? [stay, go] : switchMap ? [...pins, switchMap] : [...pins];
   function device() {
     const mode = controls?.();
     const key = (mode?.choose ?? 'keys') + asking();
@@ -112,6 +121,31 @@ export function createSandboxTravel({ root, ctx, back, resume, controls, hear = 
     help.innerHTML = mode
       ? `${mode.move} Move <i></i> ${mode.choose} ${action} <i></i> ${mode.back} Back`
       : `<kbd>↑ ↓ ← →</kbd> Move <i></i> <kbd>Enter</kbd> ${action} <i></i> <kbd>Esc</kbd> Back`;
+  }
+
+  // Keep destination targets still while the other wizard moves. Only the
+  // marker yields to a caption or to the local player's blue compass.
+  function locateFriend(px, py) {
+    const feet = friends.ready && friends.avatar?.remote?.feet;
+    if (!feet || !Number.isFinite(feet.x) || !Number.isFinite(feet.z)) {
+      if (!friend.hidden) friend.hidden = true;
+      return;
+    }
+    let x = 100 * xAt(feet.x) / width, y = 100 * zAt(feet.z) / height;
+    if (Math.abs(px-x) < 3.3 && Math.abs(py-y) < 3.8) {
+      x = px + (px > 95 || (px > 5 && x < px) ? -3.4 : 3.4);
+    }
+    for (const [cx,cy] of captions) {
+      if (Math.abs(x-cx) < 15 && Math.abs(y-cy) < 4.4) y = cy + (y > cy ? 4.4 : -4.4);
+    }
+    const above = y - 3.7;
+    const hideName = x < 6 || x > 94 || above < 9 ||
+      (Math.abs(px-x) < 7 && Math.abs(py-above) < 4) ||
+      captions.some(([cx,cy]) => Math.abs(x-cx) < 19 && Math.abs(above-cy) < 4.4);
+    if (friendName.hidden !== hideName) friendName.hidden = hideName;
+    friend.style.left = percent(x, 100);
+    friend.style.top = percent(y, 100);
+    if (friend.hidden) friend.hidden = false;
   }
 
   function locate() {
@@ -132,13 +166,18 @@ export function createSandboxTravel({ root, ctx, back, resume, controls, hear = 
       const nearby = Math.abs(x-px) < 15 && Math.abs(y-py) < 5.4;
       const above = nearby && site.id === 'bellbridge';
       const offset = nearby && !above ? y + 5.9 - py : 0;
+      if (friend) captions[i] = [px, above ? py - 20 : py + offset];
       pin.classList.toggle('st-above', above);
       pin.style.top = (py + offset) + '%';
       pin.style.setProperty('--lift', 'calc(' + (offset * .9) + ' * var(--u))');
       if (here) pin.setAttribute('aria-current', 'location');
       else pin.removeAttribute('aria-current');
     });
-    switchMap.classList.toggle('st-shift', Math.abs(x-50) < 15 && y > 89);
+    if (friend) {
+      locateFriend(x, y);
+      friendTimer = setInterval(() => locateFriend(x, y), 100);
+    }
+    switchMap?.classList.toggle('st-shift', Math.abs(x-50) < 15 && y > 89);
     note.textContent = '';
     return pins[nearest];
   }
@@ -160,7 +199,7 @@ export function createSandboxTravel({ root, ctx, back, resume, controls, hear = 
       book.inert = question;
       book.classList.toggle('st-dim', question);
     }
-    confirm.hidden = !question;
+    if (confirm) confirm.hidden = !question;
     el.setAttribute('aria-labelledby', question ? 'st-question' : 'st-heading');
     if (question) el.setAttribute('aria-describedby', 'st-warning');
     else el.removeAttribute('aria-describedby');
@@ -178,6 +217,7 @@ export function createSandboxTravel({ root, ctx, back, resume, controls, hear = 
   }
 
   function activate(button) {
+    if (!button) return;
     if (button === close || button === stay) return leave();
     if (button === switchMap) {
       hear('choose');
@@ -235,6 +275,7 @@ export function createSandboxTravel({ root, ctx, back, resume, controls, hear = 
       display(!ctx, ctx ? locate() : null);
     },
     hide() {
+      if (friend) clearInterval(friendTimer);
       root.classList.remove('st-open');
       el.hidden = true;
       selected?.classList.remove('st-active');
