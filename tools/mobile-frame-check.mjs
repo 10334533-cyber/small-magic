@@ -74,3 +74,18 @@ test('Touch Performance preserves capped displays and keeps headroom after a fas
   assert.equal(play(touch, 16.7, 3100), 3);
   assert.equal(touch.level, 3);
 });
+
+test('Boss resolution reserves headroom through the entrance and only chases a proven fast rate', () => {
+  const run = (budget, n, ms) => {
+    for (let i = 0; i < n; i++) budget.sample(ms, true);
+    return budget.level;
+  };
+  const capped = createFrameBudget({ boss: true });
+  assert.equal(run(capped, 900, 33.33), 2);
+  const phone = createFrameBudget({ boss: true });
+  assert.equal(run(phone, 1800, 16.7), 2);
+  assert.equal(run(phone, 160, 23), 1);
+  assert.equal(run(phone, 1050, 21), 1);
+  assert.equal(run(phone, 5000, 16.7), 3);
+  assert.equal(run(phone, 160, 21), 2);
+});

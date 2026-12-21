@@ -3,8 +3,8 @@
 const pixels = [576 * 320, 720 * 400, 960 * 540, 1152 * 648];
 const density = [.8, 1, 1.25, 1.55];
 
-export function createFrameBudget({ favorMotion = false } = {}) {
-  let fastDisplay = false;
+export function createFrameBudget({ boss = false, favorMotion = boss } = {}) {
+  let fastDisplay = false, fastFight = false;
   let level = 2, warm = 2200, elapsed = 0, count = 0, slow = 0, misses = 0, good = 0;
   let recover = 0;
   function settle(ms) {
@@ -37,14 +37,19 @@ export function createFrameBudget({ favorMotion = false } = {}) {
       // proves the display can sustain over 40 FPS. A browser capped at
       // 30 FPS gains nothing from lowering resolution to chase that rate.
       if (favorMotion && avg < 24) fastDisplay = true;
-      const pressure = fastDisplay && ((level === 2 && avg > 26) || (level === 1 && avg > 32));
+      // The arrival sequence is much cheaper than dodging a volley. Keep
+      // room for the next attack on displays that actually reached 50 FPS.
+      if (boss && avg < 20) fastFight = true;
+      const pressure = fastDisplay && ((level === 2 && avg > (fastFight ? 22 : 26)) ||
+        (level === 1 && avg > 32) || (fastFight && level === 3 && avg > 20));
       const severe = avg > 45 && fraction > .65;
       // Phone GPUs can briefly sustain 60 FPS at spawn before heating up.
       // Give the first walk time to settle before allocating 44% more pixels.
-      const promoteAfter = favorMotion && level === 2 ? 18 : 7;
+      const promoteAfter = favorMotion && level === 2 ? (boss ? 36 : 18) : 7;
       const late = pressure || (avg > 36 && fraction > .25) || (level === 3 && avg > 24);
       misses = late ? misses + 1 : 0;
-      good = avg < (level === 2 ? 18 : 23) && fraction < .05 ? good + 1 : 0;
+      const promoteBelow = level === 2 ? 18 : fastFight && level === 1 ? 19 : 23;
+      good = avg < promoteBelow && fraction < .05 ? good + 1 : 0;
       if (level > 0 && (severe || misses >= 2 || (favorMotion && level === 3 && avg > 30))) {
         level--;
         recover = 15000;

@@ -134,7 +134,10 @@ export function createBossHud({ camera, name, kicker = '', health, you = 100, ca
     /** Both whole again (the fight begun again). */
     reset() { if (B.met) his.classList.add('on'); B.hp = B.shown = health; B.string = 0; B.over = -1; B.into = 0; said = ''; me.hp = you; },
     update(dt) {
-      if (carried().map((b) => b.k).join() !== built) build();
+      // Touch shortcuts are separate from the keyboard and controller bar.
+      // Recheck the latter on the first frame back on either device.
+      const touchBoss = document.documentElement.classList.contains('touch-mode');
+      if (!touchBoss && carried().map((b) => b.k).join() !== built) build();
       // (he is ended: a while, and then it can all be had again: there is no more to the fight yet)
       if (B.over >= 0) { B.over += dt; if (B.hp <= 0) { said = B.over > SAID[0] && B.over < SAID[1] ? look?.ended ?? 'The sun has set' : ''; if (B.over > SAID[1]) his.classList.remove('on'); } }
       B.hold -= dt; B.since += dt;
@@ -144,13 +147,16 @@ export function createBossHud({ camera, name, kicker = '', health, you = 100, ca
       const k = 1 - (1 - B.into) ** 3;
       E.left.style.width = pc(B.hp * k); E.lost.style.width = pc(B.shown * k); E.shine.style.width = pc(B.shown * k); E.shine.style.opacity = (0.9 * B.flash).toFixed(3);
       E.edge.style.left = pc(B.hp * k); E.edge.style.opacity = B.hp > 0 && (B.hp < health - 0.5 || k < 1) ? 1 : 0;
-      E.hp.textContent = `${Math.ceil(B.hp)} / ${health}`;
+      if (!touchBoss) E.hp.textContent = `${Math.ceil(B.hp)} / ${health}`;
       if (B.since > STRING) B.string = 0;
       E.dealt.classList.toggle('on', B.string >= 1 && B.since < STRING - 0.4);
-      if (B.string >= 1) E.dealt.textContent = String(Math.round(B.string));
+      if (B.string >= 1) {
+        const total = String(Math.round(B.string));
+        if (!touchBoss || E.dealt.textContent !== total) E.dealt.textContent = total;
+      }
       pips?.update(dt);
       me.hurt = Math.max(0, me.hurt - dt * 2.2);
-      hud.update(dt, { you: { hp: me.hp, chilled: 0 }, foe: { hp: 0, dead: false }, mind: {}, biting: false, game: { won: { you: 0, foe: 0 }, hurt: me.hurt, phase: 'fight', round: 1, rules: '', rival: '', say: said || told } });
+      hud.update(dt, { you: { hp: me.hp, chilled: 0 }, foe: { hp: 0, dead: false }, mind: {}, biting: false, game: { touchBoss, won: { you: 0, foe: 0 }, hurt: me.hurt, phase: 'fight', round: 1, rules: '', rival: '', say: said || told } });
     },
   };
 }

@@ -2,6 +2,7 @@ import {along,landscape,offsetAt,trench} from './fracture-math.js';
 import { purpleSky } from '../purple-sky.js';
 import { outerSoil } from './outer-soil.js';
 import { distantWoods } from './distant-woods.js';
+import { cacheNightSky } from './mobile-sky.js';
 // The meadow: open grass and flowers under a wide sky, a stream through it that widens to a pond, round trees
 // standing singly and in twos, a few dark pines at its edges, and on a rise at the far side a ring of standing
 // stones. Beyond are wooded hills, blue with distance, and one mountain.
@@ -14,6 +15,10 @@ import { lineDamage, matchesLine } from './line-damage.js';
 import { ball, block, knead, put, roll, sstep } from '../shape.js';
 import { AIR, GROUND, MAP, SUN, shadowed } from '../air.js';
 import { createGrass, createFlowers } from '../grass.js';
+import { fightWoods } from './mobile-woods.js';
+import { fightLand, fightHorizon } from './mobile-arena.js';
+import { touchBoss } from '../mobile-device.js';
+import { performanceDetail } from '../vale/environment-quality.js';
 import { createPaint, createDabs, createSolids } from '../paint.js';
 import { VALE, BOUNDS, ROADS } from '../vale/layout.js';
 import { height as valeHeight, pathAt as valePath, waterAt as valeWater, SPRING, roadCells } from '../vale/terrain.js';
@@ -30,7 +35,8 @@ const V = (x, y, z) => new THREE.Vector3(x, y, z);
 const TAU = Math.PI * 2, C = (hex) => new THREE.Color(hex);
 export const WATER = -0.14;
 const waterTable = VALE ? valeWater : () => WATER;
-const sweepOptions = VALE && new URLSearchParams(globalThis.location?.search);
+const MOBILE_FIGHT = touchBoss && performanceDetail;
+const sweepOptions = (VALE || MOBILE_FIGHT) && new URLSearchParams(globalThis.location?.search);
 const CAP_BOUNDS = VALE && sweepOptions.get('groundfast') !== '0' && sweepOptions.get('capbounds') !== '0';
 const HOME = VALE ? [0, 0] : [0, -4], EDGE = VALE ? Math.hypot(BOUNDS.x1, BOUNDS.z1) : 84;
 const CIRCLE = [5, -31], POND = [19, 5, 7.5];
@@ -106,7 +112,7 @@ const EARTH = ['#3a2b20', '#80603f', '#b89060', '#6e5a48'].map((hex) => { const 
 
 export async function createWorld({ air, scene, renderer, say, turn, farMagic = false, grade = null, quality = 'high', start = null }) {
   const U = air.uniforms, group = new THREE.Group(), R = rng(4242), any = (list) => list[Math.floor(R() * list.length)];
-  const paint = createPaint(air), dabs = createDabs(paint.leaf, paint.leafDepth), solids = createSolids(paint.solid, paint.solidDepth);
+  const paint = createPaint(air, MOBILE_FIGHT && grade?.fixed ? renderer : null), dabs = createDabs(paint.leaf, paint.leafDepth), solids = createSolids(paint.solid, paint.solidDepth);
   const colliders = [], crowns = [], tmp = new THREE.Color(), nrm = V(0, 1, 0);
   // These props share one draw call with the forest. Move each stone as a
   // unit, including its shadow, without re-uploading the trees or bending the rock.
@@ -133,6 +139,7 @@ export async function createWorld({ air, scene, renderer, say, turn, farMagic = 
   let seed = 10, kindMap = null, heightData = null;
   const world_ = {}, madeAt = new Float32Array(DN * DN), bareMap = new Float32Array(DN * DN);
   const terrain = terrainState(madeAt), { ground, dugAt, dugMap } = terrain;
+  let phoneLand;
   const detail = VALE ? createTerrainDetail(U, MAP, DN) : null;
   const foundations = VALE ? new Uint8Array(Math.ceil(DN * DN / 8)) : null;
   // Match the exposed bed under a Rift. The water table
@@ -262,7 +269,7 @@ export async function createWorld({ air, scene, renderer, say, turn, farMagic = 
   const capGone = (bl) => { group.remove(bl.mesh); bl.mesh.geometry.dispose(); for (const c of bl.cells.keys()) if (bl.id && rideMap[c] === bl.id) { rideMap[c] = 0; show(c); } if (bl.id) { riding[bl.id] = false; U.uRide.value[bl.id - 1].identity(); bl.id = 0; } bl.cells = new Map(); };
   // (a cut, and all that was cut from what it cut, put away: reset, and time wound back past it)
   // Ride IDs stay in the cells of the original sheet even after recuts.
-  const dirtyCap = cp => dirty(U.tHeight.value, upload ? (cp.root ?? cp).box : null);
+  const dirtyCap = cp => dirty(U.tHeight.value, upload || phoneLand ? (cp.root ?? cp).box : null);
   const capDrop = (cap) => { for (const k of cap.kids) capDrop(k); for (const bl of cap.blocks) capGone(bl); cap.dead = true; const q = caps.indexOf(cap); if (q >= 0) caps.splice(q, 1); dirtyCap(cap); };
   /**
    * The Cleave's sheet through blocks that were cut before: each one it passes through is cut again. What of a block
@@ -480,16 +487,17 @@ export async function createWorld({ air, scene, renderer, say, turn, farMagic = 
     const tex = (data, format, type) => { const t = new THREE.DataTexture(data, N, N, format, type); t.magFilter = t.minFilter = THREE.LinearFilter; t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; t.needsUpdate = true; return t; };
     U.tHeight.value = tex(h, THREE.RGBAFormat, THREE.HalfFloatType);
     U.tKind.value = tex(kind, THREE.RGBAFormat, THREE.UnsignedByteType);
-    if (VALE) {
+    if (VALE || MOBILE_FIGHT) {
       for (const t of [U.tHeight.value, U.tKind.value]) t.onUpdate = () => { t.userData.uploaded = t.version; };
     }
   }
-  const upload = VALE && terrainUploads(scene, renderer, MAP);
+  const upload = (VALE || MOBILE_FIGHT) && terrainUploads(scene, renderer, MAP);
   // Fallback for a renderer without copyTextureToTexture. Three's RGBA
   // update ranges are measured in components and span one row.
   // Avoid uploading the entire valley for a crater. A pending full refresh
   // (first frame, reset or cut) always takes precedence over partial writes.
   function dirty(tex, box, contactOnly = false) {
+    if (phoneLand && tex === U.tHeight.value && !contactOnly) phoneLand.dirty(box);
     if (upload) return upload(tex, box, contactOnly);
     // Preserve the height revision on renderers using row updates too.
     if (contactOnly) {
@@ -568,14 +576,7 @@ export async function createWorld({ air, scene, renderer, say, turn, farMagic = 
   // ============================================================================================================ the sky
   say('Painting the sky');
   await turn();
-  const sky = new THREE.Mesh(new THREE.SphereGeometry(3000, 48, 24), new THREE.ShaderMaterial({
-    side: THREE.BackSide, depthWrite: false, depthTest: VALE,
-    uniforms: { uRiftPhase: U.uRiftPhase, uFold: U.uFold, uAxis: U.uAxis, uClash: U.uClash, uPurpleSky: U.uPurpleSky, uPurpleFront: { value: new THREE.Vector3() }, uNow: U.uNow, uSun: U.uSun, uZenith: { value: C('#2f79e6') }, uHorizon: { value: C('#b9e2ff') }, uCloud: { value: C('#fffaf0').multiplyScalar(1.45) }, uCloudMid: { value: C('#f6e4ee') }, uCloudShade: { value: C('#9fb4ea') }, uEclipse: { value: new THREE.Vector4(0, 0, 0, 0.023) }, uDoomSky: { value: new THREE.Vector4(0, 1, 0, 0) }, uDoomB: { value: new THREE.Vector4(0.1, 0, 0, 0) }, uStarSky: { value: new THREE.Vector4(0, 1, 0, 0) }, uStarB: { value: new THREE.Vector4(1, 1, 1, 0) }, uStarC: { value: new THREE.Vector4(0, 0.05, 0, 0) }, uBlow: { value: new THREE.Vector4(0, 1, 0, 0) }, uBlowK: { value: 0 }, uGiant: { value: new THREE.Vector4(0.03, 0, 0, 0) } },
-    vertexShader: /* glsl */ `varying vec3 vDir; void main() { vDir = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); ${VALE ? 'gl_Position.z = gl_Position.w;' : ''} }`,
-    fragmentShader: /* glsl */ `
-      varying vec3 vDir; uniform vec4 uFold,uAxis,uRiftPhase; uniform float uClash; uniform vec4 uPurpleSky; uniform vec3 uPurpleFront; uniform float uNow; uniform vec3 uSun; uniform vec4 uEclipse; uniform vec4 uDoomSky; uniform vec4 uDoomB; uniform vec4 uStarSky; uniform vec4 uStarB; uniform vec4 uStarC; uniform vec4 uBlow; uniform float uBlowK; uniform vec4 uGiant; uniform vec3 uZenith; uniform vec3 uHorizon; uniform vec3 uCloud; uniform vec3 uCloudMid; uniform vec3 uCloudShade;
-      ${VALE ? 'uniform sampler2D uCloudField; uniform sampler2D tCumulus; uniform float uOrchard;' : ''}
-      ${VALE ? ORCHARD_CHART : ''}
+  const skyNoise = /* glsl */ `
       float h2(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
       float n2(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(h2(i), h2(i + vec2(1, 0)), f.x), mix(h2(i + vec2(0, 1)), h2(i + vec2(1, 1)), f.x), f.y); }
       float fbm(vec2 p) { float s = 0.0, a = 0.5; for (int i = 0; i < 5; i++) { s += a * n2(p); p = p * 2.03 + 7.1; a *= 0.5; } return s; }
@@ -583,6 +584,22 @@ export async function createWorld({ air, scene, renderer, say, turn, farMagic = 
       float n3(vec3 p) { vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
         return mix(mix(mix(h3(i), h3(i + vec3(1, 0, 0)), f.x), mix(h3(i + vec3(0, 1, 0)), h3(i + vec3(1, 1, 0)), f.x), f.y),
                    mix(mix(h3(i + vec3(0, 0, 1)), h3(i + vec3(1, 0, 1)), f.x), mix(h3(i + vec3(0, 1, 1)), h3(i + vec3(1, 1, 1)), f.x), f.y), f.z); }
+      float nFbm(vec3 p) { float s = 0.0, a = 0.5; for (int i = 0; i < 5; i++) { s += a * n3(p); p = p.yzx * 2.07 + vec3(3.1, 7.7, 1.3); a *= 0.5; } return s; }
+  `;
+  const mobileNight = MOBILE_FIGHT && new URLSearchParams(globalThis.location?.search).get('boss') === 'night';
+  const skyLast = VALE || mobileNight;
+  const sky = new THREE.Mesh(new THREE.SphereGeometry(3000, 48, 24), new THREE.ShaderMaterial({
+    side: THREE.BackSide, depthWrite: false, depthTest: skyLast,
+    uniforms: { uRiftPhase: U.uRiftPhase, uFold: U.uFold, uAxis: U.uAxis, uClash: U.uClash, uPurpleSky: U.uPurpleSky, uPurpleFront: { value: new THREE.Vector3() }, uNow: U.uNow, uSun: U.uSun, uZenith: { value: C('#2f79e6') }, uHorizon: { value: C('#b9e2ff') }, uCloud: { value: C('#fffaf0').multiplyScalar(1.45) }, uCloudMid: { value: C('#f6e4ee') }, uCloudShade: { value: C('#9fb4ea') }, uEclipse: { value: new THREE.Vector4(0, 0, 0, 0.023) }, uDoomSky: { value: new THREE.Vector4(0, 1, 0, 0) }, uDoomB: { value: new THREE.Vector4(0.1, 0, 0, 0) }, uStarSky: { value: new THREE.Vector4(0, 1, 0, 0) }, uStarB: { value: new THREE.Vector4(1, 1, 1, 0) }, uStarC: { value: new THREE.Vector4(0, 0.05, 0, 0) }, uBlow: { value: new THREE.Vector4(0, 1, 0, 0) }, uBlowK: { value: 0 }, uGiant: { value: new THREE.Vector4(0.03, 0, 0, 0) } },
+    vertexShader: /* glsl */ `varying vec3 vDir; void main() { vDir = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); ${skyLast ? 'gl_Position.z = gl_Position.w;' : ''} }`,
+    fragmentShader: /* glsl */ `
+      varying vec3 vDir; uniform vec4 uFold,uAxis,uRiftPhase; uniform float uClash; uniform vec4 uPurpleSky; uniform vec3 uPurpleFront; uniform float uNow; uniform vec3 uSun; uniform vec4 uEclipse; uniform vec4 uDoomSky; uniform vec4 uDoomB; uniform vec4 uStarSky; uniform vec4 uStarB; uniform vec4 uStarC; uniform vec4 uBlow; uniform float uBlowK; uniform vec4 uGiant; uniform vec3 uZenith; uniform vec3 uHorizon; uniform vec3 uCloud; uniform vec3 uCloudMid; uniform vec3 uCloudShade;
+      ${VALE ? 'uniform sampler2D uCloudField; uniform sampler2D tCumulus; uniform float uOrchard;' : ''}
+      ${VALE ? ORCHARD_CHART : ''}
+      ${skyNoise}
+      #ifdef CACHED_NIGHT
+      uniform sampler2D tNightFields;
+      #endif
       // ---- the night (the Sun That Walks's last, once his sun is a black hole) ----
       // Its stars are small balls in a grid of cells that the sky's sphere cuts through: no seam, no pole, each as
       // round and as fine as a pixel allows. Few are bright. They are blue-white through white to gold.
@@ -595,20 +612,31 @@ export async function createWorld({ air, scene, renderer, say, turn, farMagic = 
         vec3 c = t < 0.5 ? mix(vec3(0.6, 0.74, 1.0), vec3(1.0), t * 2.0) : mix(vec3(1.0), vec3(1.0, 0.74, 0.5), (t - 0.5) * 2.0);
         return c * b * (1.0 + tw * 0.35 * sin(uNow * (3.0 + 6.0 * t) + h * 40.0));
       }
-      float nFbm(vec3 p) { float s = 0.0, a = 0.5; for (int i = 0; i < 5; i++) { s += a * n3(p); p = p.yzx * 2.07 + vec3(3.1, 7.7, 1.3); a *= 0.5; } return s; }
       // The whole of it one way: the dark, lighter toward the land; the band of the galaxy about pole, its heart
       // toward heart, clouds of light with lanes of dust down its middle, where the faintest stars crowd; the stars.
       vec3 nNightSky(vec3 d, vec3 pole, vec3 heart, float px) {
-        float lat = dot(d, pole), warp = nFbm(d * 2.6 + 11.0), toward = 0.5 + 0.5 * dot(d, heart);
+        vec3 dark = mix(vec3(0.012, 0.02, 0.05), vec3(0.002, 0.004, 0.014), smoothstep(0.0, 0.5, d.y));
+        #ifdef CACHED_NIGHT
+        if (d.y <= -.02) return dark;
+        vec2 field = .5 + .48 * d.xz * inversesqrt(1. + d.y);
+        field.y *= .5;
+        vec4 fog = texture2D(tNightFields, field);
+        vec2 tint = texture2D(tNightFields, field + vec2(0., .5)).rg;
+        float warp = fog.x, clouds = fog.y, fine = fog.z, lane = fog.w;
+        #else
+        float warp = nFbm(d * 2.6 + 11.0), clouds = nFbm(d * 6.5 + 2.0), fine = nFbm(d * 17.0 + 5.0);
+        float lane = nFbm(d * 4.6 + vec3(9.0, 1.0, 4.0));
+        vec2 tint = vec2(nFbm(d * 5.2 + 20.0), nFbm(d * 3.1 + 40.0));
+        #endif
+        float lat = dot(d, pole), toward = 0.5 + 0.5 * dot(d, heart);
         float wide = 0.13 + 0.16 * toward * toward, l2 = lat + 0.1 * (warp - 0.5);
-        float band = exp(-l2 * l2 / (wide * wide)), clouds = nFbm(d * 6.5 + 2.0), fine = nFbm(d * 17.0 + 5.0);
-        float dust = smoothstep(0.4, 0.62, nFbm(d * 4.6 + vec3(9.0, 1.0, 4.0)) * 0.75 + 0.25 * fine) * exp(-lat * lat / (wide * wide * 0.3));
+        float band = exp(-l2 * l2 / (wide * wide));
+        float dust = smoothstep(0.4, 0.62, lane * 0.75 + 0.25 * fine) * exp(-lat * lat / (wide * wide * 0.3));
         float glow = band * (0.4 + 1.0 * clouds + 0.5 * fine) * (0.5 + 0.8 * toward * toward) * (1.0 - 0.85 * dust);
         vec3 mw = mix(vec3(0.2, 0.28, 0.72), vec3(0.95, 0.66, 0.5), smoothstep(0.35, 0.95, toward) * band) * glow * 0.085;
-        mw += vec3(0.75, 0.16, 0.38) * smoothstep(0.52, 0.74, nFbm(d * 5.2 + 20.0)) * band * (1.0 - dust) * 0.07;
-        mw += vec3(0.1, 0.34, 0.42) * smoothstep(0.56, 0.8, nFbm(d * 3.1 + 40.0)) * 0.035;
+        mw += vec3(0.75, 0.16, 0.38) * smoothstep(0.52, 0.74, tint.x) * band * (1.0 - dust) * 0.07;
+        mw += vec3(0.1, 0.34, 0.42) * smoothstep(0.56, 0.8, tint.y) * 0.035;
         vec3 st = nStars(d, 38.0, 0.1, 0.085, px, 1.0) * 2.4 + nStars(d, 110.0, 0.15, 0.13, px, 0.6) + nStars(d, 230.0, min(0.8, 0.16 + 0.45 * glow), 0.15, px, 0.0) * 0.7 + nStars(d, 420.0, min(0.85, 0.06 + 0.6 * glow), 0.17, px, 0.0) * 0.5;
-        vec3 dark = mix(vec3(0.012, 0.02, 0.05), vec3(0.002, 0.004, 0.014), smoothstep(0.0, 0.5, d.y));
         return dark + (mw + st * (1.0 - 0.6 * dust)) * smoothstep(-0.02, 0.16, d.y);
       }
       // how much cloud there is one way: heaped clouds with level bottoms, bigger and closer together toward the horizon
@@ -619,7 +647,15 @@ export async function createWorld({ air, scene, renderer, say, turn, farMagic = 
         float m = texture2D(uCloudField, p * 0.0625 + 0.42).r, ds = dot(d, uSun);
         ` : `
         vec2 p = d.xz / (d.y + 0.2) * 1.35 + vec2(uNow * 0.006, 0.0);
+        #ifdef CACHED_NIGHT
+        if (d.y <= 0. || uStarB.w >= 1.) return 0.;
+        // Mirror at the tile boundary so wind never exposes a seam.
+        vec2 uv = (p + 7.) / vec2(16., 14.);
+        uv.x = 1. - abs(2. * fract(uv.x * .5) - 1.);
+        float m = texture2D(tNightFields, vec2(uv.x, .5 + .5 * uv.y)).b, ds = dot(d, uSun);
+        #else
         float m = fbm(p * 0.9 + 3.0) + 0.22 * fbm(p * 3.3), ds = dot(d, uSun);
+        #endif
         `}
         // (none stands before the sun; and for Gather they draw right back from it)
         // (the gap they leave is no circle: its edge wanders, as theirs do)
@@ -814,6 +850,7 @@ export async function createWorld({ air, scene, renderer, say, turn, farMagic = 
       }`,
   }));
   sky.frustumCulled = false;
+  if (mobileNight) cacheNightSky(renderer, sky.material, skyNoise);
   if (VALE) {
     const skyU = sky.material.uniforms;
     U.uCloudField = { value: cloudBank() };
@@ -826,7 +863,7 @@ export async function createWorld({ air, scene, renderer, say, turn, farMagic = 
   const orchardSky = VALE ? createOrchardSky(U, sky.material.uniforms) : null;
   // The sky does not write depth. Draw after solid surfaces so hardware
   // can reject fragments hidden by the hills and the roofs.
-  sky.renderOrder = VALE ? 90 : -10;
+  sky.renderOrder = skyLast ? 90 : -10;
   group.add(sky);
 
   // ========================================================================================================= the ground
@@ -839,15 +876,15 @@ export async function createWorld({ air, scene, renderer, say, turn, farMagic = 
     const outer = !near && farMagic;
     // On the fixed Performance preset, let whole stretches of undisturbed
     // ground skip noise calculations whose contribution would be zero.
-    const compact = VALE && grade?.fixed && grade.name === 'performance';
+    const compact = (VALE || MOBILE_FIGHT) && grade?.fixed && grade.name === 'performance';
     const lean = compact && sweepOptions.get('landMobile') !== '0';
     const pigment = lean && near && sweepOptions.get('landPigment') !== '0' && meadowPigment(renderer, U, AIR + GROUND);
     const when = condition => compact ? `if (${condition}) ` : '';
     const m = shadowed(air, {
       key: `land-${near}-${outer}${compact ? '-compact' : ''}${lean ? '-lean' : ''}${pigment ? '-pigment' : ''}`,
-      vertexPars: 'varying vec3 vWorld; varying vec3 vNw;' + (near && VALE ? 'attribute vec2 aTile;' : '') + (outer ? ' attribute float fault; varying float vFault;' : ''),
+      vertexPars: 'varying vec3 vWorld; varying vec3 vNw;' + (near && (VALE || MOBILE_FIGHT) ? 'attribute vec2 aTile;' : '') + (outer ? ' attribute float fault; varying float vFault;' : ''),
       vertex: near ? /* glsl */ `#include <begin_vertex>
-  ${VALE ? 'transformed.xz += aTile;' : ''}
+  ${VALE ? 'transformed.xz += aTile;' : MOBILE_FIGHT ? 'transformed.xz = min(transformed.xz + aTile, uMap.xy + vec2(uMap.w - 0.25));' : ''}
   vec2 lUv = mapUv(transformed.xz); float lE = 1.0 / ${DN}.0;
   transformed.y = texture2D(tHeight, lUv).r;
   float lhx = texture2D(tHeight, lUv + vec2(lE, 0.0)).r - texture2D(tHeight, lUv - vec2(lE, 0.0)).r, lhz = texture2D(tHeight, lUv + vec2(0.0, lE)).r - texture2D(tHeight, lUv - vec2(0.0, lE)).r;
@@ -1031,7 +1068,7 @@ export async function createWorld({ air, scene, renderer, say, turn, farMagic = 
   // Dug ground. What is under the meadow lies in layers, and a hole shows them as rings down its sides: a dark line of
   // topsoil under the turf, brown earth, ochre clay, and stony ground at the bottom of a deep one. Earth thrown out
   // and heaped is loose: brown, and dark where it is damp. (None of it is one flat colour, and its edge is ragged.)
-  ${lean && near ? '' : 'vec4 lHt = texture2D(tHeight, uv) * inMap;'}
+  ${lean && near && VALE ? '' : 'vec4 lHt = texture2D(tHeight, uv) * inMap;'}
   float lDug = lHt.g, lDeep = max(-lDug, 0.0), lHeap = max(lDug, 0.0);
   // Noise can push undisturbed dirt over the cutoff. Restrict the
   // expensive crater material and its shadow walk to exposed texels.
@@ -1154,17 +1191,23 @@ export async function createWorld({ air, scene, renderer, say, turn, farMagic = 
     valeLand = createValeLand(group, landMat, quality, farMagic);
     hills = valeLand.hills;
   } else {
-    const landNear = new THREE.PlaneGeometry(MAP.size - DCELL, MAP.size - DCELL, DN - 1, DN - 1).rotateX(-Math.PI / 2);
+    if (MOBILE_FIGHT) phoneLand = fightLand(MAP, DN, madeAt, terrain);
+    const landNear = phoneLand?.mesh ?? new THREE.PlaneGeometry(MAP.size - DCELL, MAP.size - DCELL, DN - 1, DN - 1).rotateX(-Math.PI / 2);
     landNear.deleteAttribute('uv');
     const near = new THREE.Mesh(landNear, landMat(true));
     near.receiveShadow = true; near.frustumCulled = false;
-    const fg = new THREE.PlaneGeometry(1800, 1800, 300, 300).rotateX(-Math.PI / 2), p = fg.attributes.position;
+    const fg = MOBILE_FIGHT ? fightHorizon() : new THREE.PlaneGeometry(1800, 1800, 300, 300).rotateX(-Math.PI / 2), p = fg.attributes.position;
     for (let i = 0; i < p.count; i++) p.setY(i, ground(p.getX(i), p.getZ(i)) - 0.25);
     if (farMagic) hills = outerSoil(fg);
     fg.computeVertexNormals();
     const far = new THREE.Mesh(fg, landMat(false));
     far.frustumCulled = false;
     group.add(near, far);
+    if (phoneLand) {
+      const distant = new THREE.Mesh(phoneLand.far, near.material);
+      distant.receiveShadow = true; distant.frustumCulled = false;
+      group.add(distant);
+    }
   }
   // What is cut off the land (see `cap`): painted as the land is. On top, the green the meadow is where it came from,
   // as grass is seen from a little way off; beneath, and where it thins to nothing at its edge, the layers of the earth.
@@ -1189,7 +1232,17 @@ export async function createWorld({ air, scene, renderer, say, turn, farMagic = 
   gl_FragColor = vec4(air(lit(cCol, cSun * (vFace > 0.5 ? 0.8 : 1.0), 1.0) + cCol * lamps(vWorld), vWorld), 1.0);`,
   });
   // grass in two rings, and the flowers
-  const ridingGrass = () => caps.length > 0;
+  // Only bypass the frustum for patches that can actually ride a cut.
+  // A recut still samples the original sheet's cells, even after landing.
+  const ridingGrass = (x, z, size) => {
+    if (x === undefined) return caps.length > 0;
+    for (const cap of caps) {
+      if (cap.root) continue;
+      const b = cap.box;
+      if (x + size >= b[0] && z + size >= b[1] && x <= b[2] && z <= b[3]) return true;
+    }
+    return false;
+  };
   const lawns = [
     createGrass(air, { count: 300000, tile: 30, segs: 4, fade: [10, 15, 6, -100], size: [0.016, VALE ? 0.345 : 0.42, 0.012], seed: 11, riding: ridingGrass }),
     createGrass(air, { count: 420000, tile: 104, segs: 2, fade: [34, 52, 14, 9], size: [0.03, VALE ? 0.38 : 0.46, 0.022], seed: 23, riding: ridingGrass }),
@@ -1578,7 +1631,8 @@ export async function createWorld({ air, scene, renderer, say, turn, farMagic = 
   const leaves = VALE ? null : dabs.build();
   if(air.rift) for(const t of trees) if(t && t.id<64) U.uRiftRoots.value[t.id].set(t.x,t.y,t.z);
   const solidMesh = VALE ? null : solids.build();
-  if (leaves) group.add(solidMesh, leaves);
+  const phoneWoods = MOBILE_FIGHT && grade?.fixed && leaves ? fightWoods(group, solidMesh, leaves, trees, grade, air.parts) : null;
+  if (leaves && !phoneWoods) group.add(solidMesh, leaves);
   scene.add(group);
 
   // ============================================================================================================ the light
@@ -1666,10 +1720,10 @@ export async function createWorld({ air, scene, renderer, say, turn, farMagic = 
         seatRocks();
         // Only journalled cells can still differ. A rewind that removes
         // the last crater should not scan 1.64 million empty samples.
-        terrain.dugAny = upload
+        terrain.dugAny = VALE && upload
           ? all.some(b => b.dug?.c.some(i => dugMap[i] !== 0))
           : dugMap.some(v => v !== 0);
-        dirty(U.tHeight.value, upload ? box : null);
+        dirty(U.tHeight.value, upload || phoneLand ? box : null);
         followGround(box, true);
         world_.onDig?.(box);
       }
@@ -2441,19 +2495,23 @@ export async function createWorld({ air, scene, renderer, say, turn, farMagic = 
     },
     prepareView(camera) {
       sky.position.copy(camera.position);
+      phoneWoods?.update();
       if (valeLand) {
         orchardSky(camera.position);
         prepareTerrain();
         followShadow(camera.position);
+      }
+      if (valeLand || phoneLand) {
         camera.updateMatrixWorld();
         turfMatrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
         const folded = U.uFold.value.w > 0;
         const heightVersion = U.tHeight.value.userData.terrainRevision ?? U.tHeight.value.version;
         if (folded || wasFolded || lawnVersion !== heightVersion || !turfMatrix.equals(lastView)) {
           turfFrustum.setFromProjectionMatrix(turfMatrix);
-          valeLand.update(camera.position, turfFrustum, folded ? U.uAxis.value : null);
+          valeLand?.update(camera.position, turfFrustum, folded ? U.uAxis.value : null);
+          phoneLand?.update(folded ? null : turfFrustum, camera.position);
           wasFolded = folded;
-          for (const l of lawns) l.userData.cull(camera.position, turfFrustum, ground, detail.canGrow);
+          for (const l of lawns) l.userData.cull(camera.position, turfFrustum, phoneLand?.height ?? ground, detail?.canGrow);
           lastView.copy(turfMatrix);
           lawnVersion = heightVersion;
         }

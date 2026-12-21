@@ -13,32 +13,35 @@ import { shadowed } from './air.js';
 import { rng } from './noise.js';
 import { VALE } from './vale/layout.js';
 import { performanceDetail } from './vale/environment-quality.js';
+import { touchBoss } from './mobile-device.js';
 
 // The original lawn submits an entire square of blades, even behind the
-// camera. In Bellwater one instance attribute describes a small batch. Only
-// batches on visible patches are submitted, with the same density per m².
+// camera. Bellwater and mobile boss fights use a small batch per instance.
+// Submit only batches on visible patches, at the same density per m².
 const BATCH = 32;
-const lawnOptions = VALE && new URLSearchParams(globalThis.location?.search ?? '');
+const MOBILE_FIGHT = touchBoss && performanceDetail;
+const PATCHES = VALE || MOBILE_FIGHT;
+const lawnOptions = PATCHES && new URLSearchParams(globalThis.location?.search ?? '');
 // Performance renders at phone-scale resolutions. Keep the seed grids and
 // full density underfoot, then hand over to the matching ground colours
 // before the distant blades become subpixel. Other presets use the full lawn.
-const MOBILE = VALE && performanceDetail && lawnOptions.get('grassMobile') !== '0';
-const SKIP_EMPTY = VALE && lawnOptions.get('grassskip') !== '0';
+const MOBILE = PATCHES && performanceDetail && lawnOptions.get('grassMobile') !== '0';
+const SKIP_EMPTY = PATCHES && lawnOptions.get('grassskip') !== '0';
 const EARLY = SKIP_EMPTY && lawnOptions.get('grassearly') !== '0';
 // &grasstemplate=0 restores one instance per seed. The older &grassskip=0
 // control also restores that layout. &grassearly=0 is independent of it.
 const TEMPLATE = SKIP_EMPTY && lawnOptions.get('grasstemplate') !== '0';
-const CACHE_BOUNDS = VALE && lawnOptions.get('grasscache') !== '0';
+const CACHE_BOUNDS = PATCHES && lawnOptions.get('grasscache') !== '0';
 // Independent comparison switches. All variants use the same materials
 // across quality changes, including automatic quality selection.
-const FAST = VALE && lawnOptions.get('groundfast') !== '0';
+const FAST = PATCHES && lawnOptions.get('groundfast') !== '0';
 const LIVE = FAST && lawnOptions.get('grasslive') !== '0';
 const CLIP = FAST && lawnOptions.get('grassclip') !== '0';
 const SHORT = FAST && lawnOptions.get('grassgrade') !== '0';
 const RANGES = FAST && lawnOptions.get('grassrange') !== '0';
 const SEED_SOURCE = TEMPLATE ? 'attribute vec4 lawnSeed;' : `uniform vec4 uLawnSeed[${BATCH}];`;
 const SEED_READ = TEMPLATE ? 'lawnSeed' : `uLawnSeed[gl_InstanceID % ${BATCH}]`;
-const SEED = VALE ? `attribute vec4 lawnPatch; ${SEED_SOURCE} uniform sampler2D tValeWear; uniform sampler2D tValeFringe;
+const SEED = PATCHES ? `attribute vec4 lawnPatch; ${SEED_SOURCE} uniform sampler2D tValeWear; uniform sampler2D tValeFringe;
   ${LIVE || CLIP ? 'uniform vec4 uLawn;' : ''}` : 'attribute vec4 seed;';
 
 // The outermost half-metre of the Bellwater fuel map has no slope
@@ -56,7 +59,7 @@ const CLIP_ROOT = CLIP ? /* glsl */ `
   if (uLawn.z == 0.0 && abs(gW.x - 0.25) <= 320.0) {
     vec3 gEye = mat3(viewMatrix) * (vec3(gW.x, gY + 0.32, gW.y) - cameraPosition);
     vec2 gScale = vec2(projectionMatrix[0][0], projectionMatrix[1][1]);
-    vec2 gPad = sqrt(gScale * gScale + 1.0) * (uLawn.y > 0.0 ? 2.95 : 1.48);
+    vec2 gPad = sqrt(gScale * gScale + 1.0) * (uLawn.y > 0.0 ? ${MOBILE_FIGHT ? '3.3 : 1.65' : '2.95 : 1.48'});
     if (any(greaterThan(abs(gEye.xy) * gScale + gEye.z, gPad))) ${EMPTY}
   }` : '';
 // Either zero factor guarantees a degenerate blade, stem or flower head.
@@ -67,7 +70,7 @@ const RADIAL = EARLY ? `
   float gInner = ${INNER_FADE};
   if (gKeep == 0.0 || gInner == 0.0) ${EMPTY}` : '';
 const PLACE = /* glsl */ `
-  ${VALE ? `
+  ${PATCHES ? `
   vec2 patchSeed = abs(lawnPatch.zw);
   vec4 seed = fract(${SEED_READ} + vec4(patchSeed, patchSeed.yx * vec2(1.71, 1.23)));
   vec2 gW = lawnPatch.xy + seed.xy * uTile.y;
@@ -175,7 +178,7 @@ function lawnTemplate(g, points) {
 }
 
 function scatter(geometries, own, count, seed, air, riding) {
-  if (!VALE) {
+  if (!PATCHES) {
     const points = seeds(count, seed);
     for (const g of geometries) {
       g.setAttribute('seed', new THREE.InstancedBufferAttribute(points, 4));
@@ -226,6 +229,10 @@ function scatter(geometries, own, count, seed, air, riding) {
   return {
     less(share) { perPatch = Math.min(Math.ceil(density), Math.max(1, Math.round(density * share))); },
     update(p, frustum, ground, canGrow) {
+      // Classic blades are taller, and a flying Cleave clod can carry
+      // grass beyond its original patch. Let the shader position it.
+      const ride = MOBILE_FIGHT && riding?.();
+      const margin = MOBILE_FIGHT ? 1.8 : 1.5;
       const texture = air?.uniforms?.tHeight?.value;
       const doorPatch = air?.uniforms?.tValeWear?.value?.userData?.doorPatch;
       const version = texture?.userData?.terrainRevision ?? texture?.version;
@@ -245,7 +252,7 @@ function scatter(geometries, own, count, seed, air, riding) {
         const dx = Math.abs(p.x - cx), dz = Math.abs(p.z - cz);
         const a = Math.max(0, dx - size * 0.5), b = Math.max(0, dz - size * 0.5);
         if (a * a + b * b > maxRadius * maxRadius || (dx + size * 0.5) ** 2 + (dz + size * 0.5) ** 2 < inner * inner) continue;
-        if (!canGrow(x, z, size)) continue;
+        if (canGrow && !canGrow(x, z, size)) continue;
         const at = 4 * ((i & mask) + (j & mask) * width);
         let lo, hi;
         if (cache && cache[at] === i && cache[at + 1] === j) {
@@ -260,9 +267,9 @@ function scatter(geometries, own, count, seed, air, riding) {
             cache[at + 2] = lo; cache[at + 3] = hi;
           }
         }
-        box.min.set(x - 1.5, lo, z - 1.5);
-        box.max.set(x + size + 1.5, hi, z + size + 1.5);
-        if (!frustum.intersectsBox(box)) continue;
+        box.min.set(x - margin, lo, z - margin);
+        box.max.set(x + size + margin, hi, z + size + margin);
+        if (!frustum.intersectsBox(box) && !(ride && riding(x, z, size))) continue;
         // The patch address fixes every seed, independent of which other
         // patches are visible or the number of batches on a quality tier.
         let h = Math.imul(i, 73856093) ^ Math.imul(j, 19349663) ^ seed;
@@ -379,7 +386,7 @@ export function createGrass(air, { count, tile, segs, fade, size, seed, riding }
   ${LIVE ? 'if (gRide > 0.5) ' : ''}transformed = (gRideM * vec4(transformed, 1.0)).xyz;
   vec3 gRoot, gTip;
   ${cached ? `
-  if (uPigmentReady && gEdge <= 0.) {
+  if (uPigmentReady${VALE ? ' && gEdge <= 0.' : ''}) {
     gTip = texture2D(tPigment, gUv).rgb;
     gRoot = gTip * vec3(0.2, 0.42, 0.5);
   } else` : ''} meadow(gW, gRoot, gTip);

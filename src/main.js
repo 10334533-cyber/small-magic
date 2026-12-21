@@ -121,7 +121,7 @@ const touchMode = touchBoss || SANDBOX && q.get('touch') !== '0' && !q.has('capt
 const menuBoot = !q.has('sandbox') && !q.has('nowizard');
 const mobileTitle = mobileDevice && menuBoot;
 const mobileUI = mobileTitle || touchMode;
-const frameBudget = performanceMode ? createFrameBudget({ favorMotion: VALE && touchMode }) : null;
+const frameBudget = performanceMode ? createFrameBudget(touchBoss ? { boss: true } : { favorMotion: VALE && touchMode }) : null;
 if (mobileUI) {
   document.documentElement.classList.add('mobile-device');
   document.querySelector('meta[name=viewport]').content += ', viewport-fit=cover';

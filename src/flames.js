@@ -10,6 +10,39 @@
 import * as THREE from 'three';
 import { AIR, GROUND } from './air.js';
 import { VALE } from './vale/layout.js';
+import { touchBoss } from './mobile-device.js';
+import { performanceDetail } from './vale/environment-quality.js';
+
+// Fire cards overlap heavily in the boss arena. Store adjacent slices of a
+// repeating noise volume in R and G. Bilinear filtering plus one mix gives
+// the same cubic interpolation as aNoise3 without eight sines per sample.
+function flameNoise() {
+  const n = 256, data = new Uint8Array(n * n * 2);
+  let seed = 12345;
+  for (let i = 0; i < data.length; i += 2) {
+    seed = (Math.imul(1664525, seed) + 1013904223) >>> 0;
+    data[i] = seed >>> 24;
+  }
+  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+    data[2 * (x + n * y) + 1] = data[2 * ((x + 43) % n + n * ((y + 29) % n))];
+  }
+  const tex = new THREE.DataTexture(data, n, n, THREE.RGFormat);
+  tex.magFilter = tex.minFilter = THREE.LinearFilter;
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.needsUpdate = true;
+  return tex;
+}
+const FAST_NOISE = /* glsl */ `
+uniform sampler2D tFlameNoise;
+float flameNoise3(vec3 p) {
+  vec3 i = floor(p), f = fract(p);
+  f = f * f * (3.0 - 2.0 * f);
+  vec2 uv = i.xy + i.z * vec2(43.0, 29.0) + f.xy + 0.5;
+  vec2 slices = texture2D(tFlameNoise, uv / 256.0).rg;
+  return mix(slices.r, slices.g, f.z);
+}
+#define aNoise3 flameNoise3
+`;
 
 // The colour of fire by how hot: deep red where it dies, orange, yellow, near white at its heart.
 export const FIRE = /* glsl */ `
@@ -23,7 +56,8 @@ vec3 fireCol(float hot) {
 `;
 
 export function createFlames(air, cap = 2800) {
-  const U = air.uniforms, g = new THREE.InstancedBufferGeometry();
+  const compact = touchBoss && performanceDetail;
+  const U = compact ? { ...air.uniforms, tFlameNoise: { value: flameNoise() } } : air.uniforms, g = new THREE.InstancedBufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute([-1, 0, 0, 1, 0, 0, 1, 1, 0, -1, 1, 0], 3));
   g.setIndex([0, 1, 2, 0, 2, 3]);
   const iP = new THREE.InstancedBufferAttribute(new Float32Array(cap * 4), 4), iS = new THREE.InstancedBufferAttribute(new Float32Array(cap * 4), 4);
@@ -52,7 +86,7 @@ export function createFlames(air, cap = 2800) {
         vUv = position.xy; vW = w; vI = vec4(iP.w, iS.z, 0.0, iS.w); vF = vec2(iP.y, iS.y);
         gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.0);
       }`,
-    fragmentShader: AIR + GROUND + FIRE + /* glsl */ `
+    fragmentShader: AIR + GROUND + FIRE + (compact ? FAST_NOISE : '') + /* glsl */ `
       varying vec2 vUv; varying vec3 vW; varying vec3 vQ; flat varying vec4 vI; flat varying vec2 vF;
       void main() {
         float y = vUv.y, heat = vI.x;
@@ -102,7 +136,7 @@ export function createFlames(air, cap = 2800) {
   // heart, where it is looked into; red at its rim), so it has roundness from wherever it is seen, and it is drawn
   // solid: flames hide one another and are hidden by walls, as things are. The wide cards go faint as the eye
   // comes near, so near at hand the fire is its flames.
-  const TCAP = 9000, RINGS = 14, SIDES = 12;
+  const TCAP = 9000, RINGS = compact ? 8 : 14, SIDES = compact ? 6 : 12;
   const tg = new THREE.InstancedBufferGeometry();
   {
     const p = [], ix = [];
@@ -154,7 +188,7 @@ export function createFlames(air, cap = 2800) {
         vW = w; vK = vec3(seed, above * parted, v);
         gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.0);
       }`,
-    fragmentShader: AIR + FIRE + /* glsl */ `
+    fragmentShader: AIR + FIRE + (compact ? FAST_NOISE : '') + /* glsl */ `
       varying vec3 vW; varying vec3 vN; varying vec3 vK;
       void main() {
         float v = vK.z;
@@ -191,7 +225,7 @@ export function createFlames(air, cap = 2800) {
         m++;
       }
     }
-    if (!VALE || m) {
+    if ((!VALE && !compact) || m) {
       for (const at of [tP, tS]) { at.clearUpdateRanges?.(); at.addUpdateRange?.(0, m * 4); at.needsUpdate = true; }
     }
     tg.instanceCount = m;
@@ -217,7 +251,7 @@ export function createFlames(air, cap = 2800) {
       for (let i = 0; i < n; i++) { key[i] = (P[i * 4] - eye.x) ** 2 + (P[i * 4 + 2] - eye.z) ** 2; packed[i] = (4294967295 - keyBits[i]) * 65536 + i; }
       const sorted = packed.subarray(0, n).sort(), A = iP.array, B = iS.array;
       for (let k = 0; k < n; k++) { const i = (sorted[k] % 65536) * 4, o = k * 4; A[o] = P[i]; A[o + 1] = P[i + 1]; A[o + 2] = P[i + 2]; A[o + 3] = P[i + 3]; B[o] = S[i]; B[o + 1] = S[i + 1]; B[o + 2] = S[i + 2]; B[o + 3] = S[i + 3]; }
-      if (!VALE || n) {
+      if ((!VALE && !compact) || n) {
         for (const at of [iP, iS]) { at.clearUpdateRanges?.(); at.addUpdateRange?.(0, n * 4); at.needsUpdate = true; }
       }
       g.instanceCount = n;

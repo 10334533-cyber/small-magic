@@ -15,6 +15,17 @@ import FRAME from './duel-frame.json';
 import { glyph } from './pads.js';
 
 const clamp = THREE.MathUtils.clamp, lerp = THREE.MathUtils.lerp;
+// Reading innerWidth / innerHeight after a HUD change can trigger a synchronous
+// layout. Touch damage numbers share one viewport measurement until rotation
+// or a browser resize. The listener holds no references to individual HUDs.
+let touchView;
+function damageView() {
+  if (!touchView) {
+    touchView = { innerWidth, innerHeight };
+    window.addEventListener('resize', () => { touchView = null; }, { once: true });
+  }
+  return touchView;
+}
 // THE SPELLS OF A DUEL, in the order they are shown. To add one, take one away or move one: this list, and nothing
 // else here. Each has a socket made for it in the frame of your life, whatever their number.
 //   k      its name, and what waits for it (a key of the wizard's `wait`), unless `wait` names another
@@ -383,17 +394,22 @@ export function createDuelHud({ rules, camera, spells: LIST = SPELLS, state = nu
     mash.was = s.k; mash.pop = Math.max(0, mash.pop - dt * 6);
     put(mash.el, '--k', s.k.toFixed(3)); put(mash.el, '--left', s.left.toFixed(3)); put(mash.el, '--pop', mash.pop.toFixed(3));
   }
-  function drawSpells(dt, you) {
+  function drawSpells(dt, you, touchBoss = false) {
     const shown = order ? order().map((o) => { const s = spells.find((x) => x.k === o.k); if (s && o.key) { s.key = o.key; s.pad = o.pad; s.keyboard = Boolean(o.keyboard); } return s; }).filter(Boolean)
       : spells.filter((s) => !s.needs || rules[s.needs].on), key = `${shown.map((s) => `${s.k}${s.key}${s.keyboard ? 'k' : ''}`).join()} ${rules.spark.on} ${device}`;
     if (key !== laid) { laid = key; lay(shown); }
     let inHand = null;
     for (const s of spells) {
+      // The Guard button has its own layer counter and no central cooldown.
+      if (touchBoss && s.k === 'shield') continue;
       const k = s.k, st = state ? state(k) : null, left = st ? st.left : k === 'dash' ? (you.dashes > 0 ? 0 : you.wait.dash) : k === 'ver' ? you.kit?.ver.wait ?? 0 : you.wait[s.wait ?? k];
       // (how long it has to wait is taken from the wait itself, as it begins: the rules may be changed under it)
       if (left > s.was + 1e-3) s.total = left; else if (left <= 0 && s.was > 0) s.back = 0;
       if (st && st.total > 0) s.total = st.total;   // (a wait that is said whole: one begun part-way is drawn part-way)
       s.was = left; s.back += dt;
+      // Keep cooldown timing for input changes, but only paint what can
+      // appear under the crosshair while the keyboard sockets are hidden.
+      if (touchBoss && !s.shown && (!st?.sel || s.total < WORTH || (left <= 0 && s.back >= BACK))) continue;
       if (!s.over) { if (s.shown) { s.shown = false; s.near.classList.remove('show'); } continue; }
       const p = left > 0 ? 1 - left / Math.max(s.total, 1e-3) : 1;
       // in use, and how far (the line round its rim)
@@ -516,7 +532,7 @@ export function createDuelHud({ rules, camera, spells: LIST = SPELLS, state = nu
   let seed = 7;
   const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647 * 2 - 1; };
   /** Where a place in the world is on the screen (px), kept inside it; what is behind you is put at the nearer edge. */
-  function onScreen(p, out) {
+  function onScreen(p, out, { innerWidth, innerHeight }) {
     at2.copy(p).project(camera);
     let x = at2.x, y = at2.y;
     if (at2.z > 1) { x = -x; y = -1; x = x >= 0 ? 1 : -1; }
@@ -546,6 +562,7 @@ export function createDuelHud({ rules, camera, spells: LIST = SPELLS, state = nu
       Object.assign(n, { on: true, who, kind, value: amount, age: 0, struck: 0, bump: 1, hold: kind === 'frost' ? 0.5 : 0.34, gone: 0, slain, word: undefined, at: (n.at ?? new THREE.Vector3()).copy(at), dx: rnd() * 26, lean: rnd() * 5, sx: 0, sy: 0 });
       n.at.x += rnd() * 0.2; n.at.y += 0.55 + rnd() * 0.12; n.at.z += rnd() * 0.2;
     }
+    if (taken) n.anchor = null;
     write(n, `${taken ? '−' : ''}${Math.max(1, Math.round(n.value))}`, INK[n.slain ? 'slain' : taken ? 'taken' : kind], sizeOf(n.value, n.slain));
     if ((n.slain || amount >= 30) && !taken) { const r = rings.reduce((a, b) => (a.t > b.t ? a : b)); r.t = 0; r.n = n; r.e.style.setProperty('--c', ink[1]); r.e.style.setProperty('--g', ink[3]); }
   }
@@ -556,7 +573,7 @@ export function createDuelHud({ rules, camera, spells: LIST = SPELLS, state = nu
     write(n, text, INK.word, 20 * clamp(innerHeight / 900, 0.72, 1.5));
   }
   const spot = { x: 0, y: 0 };
-  function drawNumbers(dt) {
+  function drawNumbers(dt, view = window) {
     for (const n of pool) {
       if (!n.on) continue;
       n.age += dt; n.struck += dt; n.hold -= dt;
@@ -564,10 +581,19 @@ export function createDuelHud({ rules, camera, spells: LIST = SPELLS, state = nu
       const lasts = 0.62;
       if (n.gone >= lasts) { n.on = false; n.e.style.opacity = 0; continue; }
       // (where it is: over the place it landed, or past the tip of your own life for what you took)
-      if (n.who === 'you' && n.word === undefined) { const r = lives.you.anchor.getBoundingClientRect(); spot.x = r.right + r.height * 0.3; spot.y = r.top + r.height * 0.5; } else onScreen(n.at, spot);
+      if (n.who === 'you' && n.word === undefined) {
+        // On touch this anchor is fixed. Measure it on impact and rotation,
+        // without forcing a layout every frame as the damage value fades.
+        if (!n.anchor || n.view !== view) {
+          n.anchor = lives.you.anchor.getBoundingClientRect();
+          n.view = view === window ? null : view;
+        }
+        const r = n.anchor;
+        spot.x = r.right + r.height * 0.3; spot.y = r.top + r.height * 0.5;
+      } else onScreen(n.at, spot, view);
       // (it lands with a pop that goes past its size and comes back; struck again, a smaller one)
       const pop = n.struck < 0.2 ? 1 + n.bump * 0.34 * (1 - n.struck / 0.2) * (n.age < 0.2 ? 1 : 0.8) : 1, arrive = n.age < 0.14 ? back(n.age / 0.14) : 1;
-      const g = n.gone / lasts, rise = 62 * out3(g) * clamp(innerHeight / 900, 0.72, 1.5);
+      const g = n.gone / lasts, rise = 62 * out3(g) * clamp(view.innerHeight / 900, 0.72, 1.5);
       n.e.style.opacity = (n.age < 0.05 ? n.age / 0.05 : 1 - Math.max(0, (g - 0.35) / 0.65) ** 1.4).toFixed(3);
       n.e.style.transform = `translate(${(spot.x + n.dx * (0.35 + 0.65 * out3(g))).toFixed(1)}px, ${(spot.y - 8 - rise).toFixed(1)}px) translate(-50%, -50%) rotate(${(n.lean * (1 - g * 0.5)).toFixed(2)}deg) scale(${(Math.max(0.01, arrive) * pop * (1 - 0.12 * g)).toFixed(3)})`;
       n.sx = spot.x; n.sy = spot.y - 8;
@@ -616,6 +642,17 @@ export function createDuelHud({ rules, camera, spells: LIST = SPELLS, state = nu
     /** A word over a place: what happened there that took nothing (a ward stopping it). */
     word,
     update(dt, { you, foe, game, mind, biting, struggle, chainsOn }) {
+      if (game.touchBoss) {
+        // The touch boss HUD has its own opponent, controls and results.
+        // Retain damage numbers, end captions and the selected spell timer.
+        life('you', you.hp, game.won.you, dt);
+        if (game.say && el.said.textContent !== game.say) el.said.textContent = game.say;
+        el.said.classList.toggle('on', Boolean(game.say));
+        el.struck.style.opacity = game.hurt * 0.8;
+        drawSpells(dt, you, true);
+        drawNumbers(dt, damageView());
+        return;
+      }
       drawMash(dt, struggle);
       if (el.aimEl.classList.contains('chains') !== Boolean(chainsOn)) el.aimEl.classList.toggle('chains', Boolean(chainsOn));
       life('you', you.hp, game.won.you, dt); life('foe', foe.hp, game.won.foe, dt);

@@ -8,7 +8,7 @@ import { refraction, spectrum, radiance } from './purple-optics.js';
 import * as THREE from 'three';
 import { SIGIL } from './sigil.js';
 import { CONTACT, shaftCount } from './vale/lens.js';
-import { mobileDevice } from './mobile-device.js';
+import { mobileDevice, touchBoss } from './mobile-device.js';
 
 const QUAD = /* glsl */ `out vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }`;
 
@@ -122,7 +122,13 @@ export function createPage(renderer, samples = 4, valeQuality = null, performanc
       #endif
       void main() {
         #ifdef QUIET_PAGE
+        #ifdef FIGHT_PAGE
+        vec2 asp0 = vec2(uSize.x / uSize.y, 1.0);
+        // Match the full pass's sample during the boss's sustained tint.
+        vec3 c = uDoom != 0. ? textureLod(tDrawn, clamp(vUv,vec2(.002),vec2(.998)), 0.).rgb : valleyEdge(vUv);
+        #else
         vec3 c = valleyEdge(vUv);
+        #endif
         #else
         // a blast's ring in the air bends what is seen through it, and splits its colours a little
         vec2 at = vUv, asp0 = vec2(uSize.x / uSize.y, 1.0), sd = (vUv - uShock.xy) * asp0; float sl = length(sd), bend = 0.0;
@@ -518,6 +524,8 @@ export function createPage(renderer, samples = 4, valeQuality = null, performanc
           }
           c = mix(c, vec3(1.0, 0.72, 0.78), acc * 0.3 * uHoleWind.x);
         }
+        #endif
+        #if !defined(QUIET_PAGE) || defined(FIGHT_PAGE)
         // by a fire everything is seen a little through its light
         // (the eye closes down for it: all else is darker and redder, and the fire itself still white)
         c *= mix(vec3(1.0), vec3(0.76, 0.6, 0.52), uHeat);
@@ -526,6 +534,7 @@ export function createPage(renderer, samples = 4, valeQuality = null, performanc
         // (stopped time drains the colour from everything but what is warm: fire, embers and red flowers keep theirs)
         float warm = uDoomWarm * smoothstep(0.25, 0.6, (c.r - c.b) / max(c.r, 0.001)) * smoothstep(0.0, 0.25, (c.r - c.g) / max(c.r, 0.001)) * smoothstep(0.015, 0.06, c.r);
         c = mix(c, dl * uDoomCol + c * uDoomKeep, uDoom * (1.0 - smoothstep(1.5, 3.0, dl)) * (1.0 - 0.9 * warm) * (uWave > 8.0 ? 1.0 : 1.0 - smoothstep(uWave - 0.2, uWave, length((vUv - 0.5) * asp0))));
+        #ifndef QUIET_PAGE
         // The Shrine, from inside it (domain.js): what stands in it is nearly black, and cold, so that the red over it
         // and the light of its cuts are all the colour there is; what is red keeps its red; and mist lies on its floor
         // out toward its wall. (Only what is inside it: its wall, and what is beyond, are left as they were drawn.)
@@ -581,6 +590,7 @@ export function createPage(renderer, samples = 4, valeQuality = null, performanc
           c = c * (1.0 + 0.3 * uSearB.y) * mix(vec3(1.0), vec3(1.08, 0.99, 0.82), uSearB.y) + vec3(1.0, 0.78, 0.36) * 0.2 * smoothstep(0.45, 1.1, nl) * uSearB.y;
           c += vec3(1.0, 0.72, 0.3) * exp(-length((vUv - uSear.xy) * asp0) / max(uSear.z * 1.6, 0.06)) * 0.1 * uSearB.y * uSearB.z;
         }
+        #endif
         // a blast's light is on everything: shade goes red-brown and the whole of what is seen is lifted toward its orange
         c = mix(c, c * vec3(0.55, 0.25, 0.16), min(1.0, uBlaze * 1.2) * (1.0 - smoothstep(1.2, 2.6, dl))) + vec3(1.0, 0.33, 0.08) * min(uBlaze, 1.2) * 0.6;
         #else
@@ -613,7 +623,12 @@ export function createPage(renderer, samples = 4, valeQuality = null, performanc
         // a little more depth in the darks, and the corners eased
         c = mix(c, c * c * (3.0 - 2.0 * c), 0.22);
         #ifdef QUIET_PAGE
+        #ifdef FIGHT_PAGE
+        c = mix(c, vec3(1.0, 0.97, 0.9), uWhite);
+        c *= 1.0 - (0.3 + 0.25 * uDoom) * pow(length(vUv - 0.5) * 1.25, 3.0);
+        #else
         c *= 1. - .3 * pow(length(vUv-.5) * 1.25, 3.);
+        #endif
         #else
         // the instant it lands: ink. Black and white and nothing between, with rays from the place, then the same turned about.
         if (uInk != 0.0) {
@@ -814,7 +829,8 @@ export function createPage(renderer, samples = 4, valeQuality = null, performanc
     }
     if (!performanceMode) return;
     quietQuad = new THREE.Mesh(quad.geometry, new THREE.ShaderMaterial({
-      name: 'Bellwater daylight', defines: { ...definitions(), QUIET_PAGE: 1 },
+      name: touchBoss ? 'Boss lighting' : 'Bellwater daylight',
+      defines: { ...definitions(), QUIET_PAGE: 1, ...(touchBoss ? { FIGHT_PAGE: 1 } : {}) },
       glslVersion: THREE.GLSL3, depthTest: false, depthWrite: false,
       uniforms: print.uniforms, vertexShader: QUAD, fragmentShader: print.fragmentShader,
     }));
@@ -832,7 +848,9 @@ export function createPage(renderer, samples = 4, valeQuality = null, performanc
       u.uCutStep.value.y || u.uCutStep.value.w || u.uCutFx.value.x || u.uCutFx.value.w ||
       u.uNova.value.x || u.uSear.value.w || u.uSearB.value.y || u.uRune.value.x ||
       u.uShrineB.value.x || u.uDust.value.w || u.uRewind.value || u.uWave.value < 8 ||
-      u.uDoom.value || u.uInk.value || u.uWhite.value || u.uBlaze.value;
+      // The night tint lasts the whole fight. Don't run the refraction,
+      // lens and sliver shader just to grade the image or flash the screen.
+      u.uInk.value || (!touchBoss && (u.uDoom.value || u.uWhite.value || u.uBlaze.value));
   }
   const flat = new THREE.Camera(), v = new THREE.Vector3(), fwd = new THREE.Vector3();
   const domeAt = new THREE.Vector3();

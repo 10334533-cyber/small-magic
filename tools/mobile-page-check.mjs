@@ -18,8 +18,7 @@ try {
     if (!/^\/(src|node_modules\/three\/build)\/[a-zA-Z0-9./-]+\.js$/.test(url.pathname)) return route.abort();
     return route.fulfill({ contentType:'application/javascript', body:await readFile(new URL('..' + url.pathname, import.meta.url)) });
   });
-  await page.goto('http://localhost/');
-  const results = await page.evaluate(async () => {
+  const probe = async () => {
     const T = await import('three'), { createPage } = await import('/src/page.js');
     const r = new T.WebGLRenderer({preserveDrawingBuffer:true});
     r.setSize(400,225);
@@ -40,11 +39,12 @@ try {
           gl_FragColor=vec4(c,1.);
         }`,
     })));
+    const boss = location.search.includes('boss');
     const results = [];
     for (const forceByte of [false,true]) {
       const has = r.extensions.has;
       if (forceByte) r.extensions.has = name => !name.includes('color_buffer_') && has.call(r.extensions,name);
-      const pg = createPage(r,0,'low',true);
+      const pg = createPage(r,0,boss ? null : 'low',true);
       r.extensions.has = has;
       const at = new T.Vector3();
       pg.cleave({a:at,b:at,C:at,N:at,mode:0,age:0,haze:0,circle:0,split:0,fringe:0,focus:0});
@@ -65,6 +65,32 @@ try {
         }
         return {hash,diagonal,straight};
       };
+      if (boss) {
+        // Priming draws the original spell pass. A quiet night must look
+        // identical, even when the sky flashes and the torchlight blooms.
+        let path;
+        const render = r.render;
+        r.render = function(scene, cam) {
+          if (scene !== world) path = scene.children.find(m => m.visible)?.material?.defines?.FIGHT_PAGE;
+          return render.call(this,scene,cam);
+        };
+        pg.doom = .72; pg.doomTint(.86,.06,.05,.27);
+        pg.heat = .24; pg.blaze = .15; pg.white = .12;
+        capture();
+        const first = pixels.slice();
+        capture();
+        const lit = path, steady = pixels.slice();
+        let maxDiff = 0;
+        for (let i=0;i<pixels.length;i++) maxDiff = Math.max(maxDiff, Math.abs(pixels[i]-first[i]));
+        pg.ink = 1;
+        const ink = capture(), spellPath = path;
+        pg.ink = 0;
+        const restored = capture();
+        r.render = render;
+        results.push({hdr:pg.hdr,lit,spellPath,maxDiff,ink,restored,
+          same:steady.every((v,i) => v === pixels[i]),gl:gl.getError()});
+        continue;
+      }
       const full = capture(), daylight = capture();
       const linked = r.info.programs.length;
       pg.purpleLens(camera,{lens:1,centre:at,pinch:0,radius:1,clock:.2,impulse:.1,wave:.01},false);
@@ -75,7 +101,19 @@ try {
     }
     r.dispose();
     return results;
-  });
+  };
+  await page.goto('http://localhost/?sandbox&boss=night&touch');
+  for (const result of await page.evaluate(probe)) {
+    assert.equal(result.gl, 0);
+    assert.equal(result.lit, 1);
+    assert.equal(result.spellPath, undefined);
+    assert(result.maxDiff <= 1, 'Boss lighting drifted by ' + result.maxDiff + ' levels');
+    assert.notEqual(result.ink.hash, result.restored.hash);
+    assert(result.same);
+    console.log('PASS mobile boss tint', result.hdr ? 'HDR' : 'RGBA8');
+  }
+  await page.goto('http://localhost/');
+  const results = await page.evaluate(probe);
   assert.deepEqual(errors, []);
   assert.equal(results[1].hdr, false);
   for (const {hdr,full,daylight,purple,restored,relit,gl} of results) {

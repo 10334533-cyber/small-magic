@@ -15,6 +15,7 @@ import * as THREE from 'three';
 import { AIR } from './air.js';
 import { FIRE } from './flames.js';
 import { VALE } from './vale/layout.js';
+import { touchBoss } from './mobile-device.js';
 
 const vertex = (lightAtCentre) => AIR + /* glsl */ `
   attribute vec4 iA; attribute vec4 iB; attribute vec4 iC; attribute vec3 iD;
@@ -193,6 +194,9 @@ class Pool {
       i++;
     }
     this.geometry.instanceCount = this.n;
+    // In WebGL 2 a zero-length upload copies the entire remaining array.
+    // No active instances read these buffers until the next nonempty update.
+    if (touchBoss && !this.n) return;
     for (const at of [this.iA, this.iB, this.iC, this.iD]) { at.clearUpdateRanges?.(); at.addUpdateRange?.(0, this.n * at.itemSize); at.needsUpdate = true; }
   }
 }

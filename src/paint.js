@@ -82,16 +82,70 @@ const DAB_SHAPE = /* glsl */ `
     dR = length(dP) * (1.0 + 0.14 * sin(ang * 3.0 + dSeed * 40.0) + 0.08 * sin(ang * 5.0 + dSeed * 91.0));
   }`;
 
-export function createPaint(air) {
+// Paint the same leaf, needle and crown shapes into 64 tiles once. Every
+// card keeps its original lighting, animation, damage, orientation and size.
+// Read the distance field (not alpha) so edges still sharpen with distance.
+// Each 48px cell samples from texel center to texel center to avoid seams.
+const LEAF_TILES = /* glsl */ `
+  uniform sampler2D tLeafTiles;
+`;
+const TILE_SHAPE = /* glsl */ `
+  float row = vDab.z < .5 ? 0. : vDab.z < 1.5 ? 4. : 6.;
+  float index = floor(fract(vDab.y) * (row < .5 ? 32. : 16.));
+  vec2 tile = vec2(mod(index, 8.), row + floor(index / 8.));
+  vec2 mark = texture2D(tLeafTiles, (tile + .5 + vC * (23.5 / 48.)) * .125).rg;
+  float dR = mark.r * 2., dTone = mark.g * 2. - 1.;
+`;
+function leafTiles(renderer, material) {
+  const target = new THREE.WebGLRenderTarget(384, 384, { depthBuffer: false });
+  target.texture.name = 'Boss fight leaf shapes';
+  function paint() {
+    const shader = new THREE.ShaderMaterial({
+      depthTest: false, depthWrite: false,
+      vertexShader: 'void main(){gl_Position=vec4(position.xy,0.,1.);}',
+      fragmentShader: /* glsl */ `
+        void main(){
+          vec2 st = gl_FragCoord.xy / 48.;
+          float id = floor(st.x) + 8. * floor(st.y);
+          float kind = id < 32. ? 0. : id < 48. ? 1. : 2.;
+          float seed = (mod(id, kind < .5 ? 32. : 16.) + .5) / (kind < .5 ? 32. : 16.);
+          vec2 vC = (fract(st) - .5) * (48. / 23.5);
+          vec4 vDab = vec4(0.,seed,kind,0.);
+          ${DAB_SHAPE}
+          gl_FragColor = vec4(.5*dR, .5*dTone+.5, 0., 1.);
+        }`,
+    });
+    const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), shader);
+    quad.frustumCulled = false;
+    const previous = renderer.getRenderTarget();
+    try {
+      renderer.setRenderTarget(target);
+      renderer.render(quad, new THREE.Camera());
+    } finally {
+      renderer.setRenderTarget(previous);
+      quad.geometry.dispose();
+      shader.dispose();
+    }
+  }
+  paint();
+  renderer.domElement.addEventListener('webglcontextrestored', paint);
+  material.addEventListener('dispose', () => {
+    renderer.domElement.removeEventListener('webglcontextrestored', paint);
+    target.dispose();
+  });
+  return { value: target.texture };
+}
+
+export function createPaint(air, fightRenderer = null) {
   // (how many times bigger each leaf is drawn, where a machine is given fewer of them: quality.js)
   const leafGrow = { value: 1 };
   const DAB_PARS = 'uniform float uLeafGrow; attribute vec3 offset; attribute vec3 crown; attribute vec4 dabC; attribute vec2 dabS; attribute vec4 dabB; attribute float tree; attribute float part; varying vec2 vC; flat varying vec4 vDab; flat varying vec4 vTree;';
   const leaf = shadowed(air, {
-    side: THREE.DoubleSide, key: 'leaf', alphaToCoverage: true,
+    side: THREE.DoubleSide, key: fightRenderer ? 'leaf-tiles' : 'leaf', alphaToCoverage: true,
     vertexPars: DAB_PARS + 'flat varying vec3 vN; flat varying vec4 vCol; varying vec3 vWorld;',
     vertex: DAB_VERTEX + '  vN = partTurn(part, crown); vCol = dabC; vWorld = transformed;',
-    fragmentPars: 'varying vec2 vC; flat varying vec4 vDab; flat varying vec4 vTree; flat varying vec3 vN; flat varying vec4 vCol; varying vec3 vWorld;',
-    fragment: DAB_SHAPE + /* glsl */ `
+    fragmentPars: (fightRenderer ? LEAF_TILES : '') + 'varying vec2 vC; flat varying vec4 vDab; flat varying vec4 vTree; flat varying vec3 vN; flat varying vec4 vCol; varying vec3 vWorld;',
+    fragment: (fightRenderer ? TILE_SHAPE : DAB_SHAPE) + /* glsl */ `
   float dAA = fwidth(dR) + 1e-4, dA = 1.0 - smoothstep(1.0 - dAA, 1.0 + dAA, dR);
   if (dA < 0.04) discard;
   vec3 dV = normalize(cameraPosition - vWorld);
@@ -108,7 +162,13 @@ export function createPaint(air) {
   dC += dAlb * lamps(vWorld) + vec3(2.6, 0.7, 0.08) * vTree.b * (0.45 + 0.55 * dTone);
   gl_FragColor = vec4(air(dC, vWorld), dA);`,
   });
-  leaf.onBeforeCompile = ((base) => (s) => { base(s); s.uniforms.uLeafGrow = leafGrow; s.vertexShader = s.vertexShader.replace('#include <project_vertex>', DAB_PROJECT); })(leaf.onBeforeCompile);
+  const tiles = fightRenderer && leafTiles(fightRenderer, leaf);
+  leaf.onBeforeCompile = ((base) => (s) => {
+    base(s);
+    if (tiles) s.uniforms.tLeafTiles = tiles;
+    s.uniforms.uLeafGrow = leafGrow;
+    s.vertexShader = s.vertexShader.replace('#include <project_vertex>', DAB_PROJECT);
+  })(leaf.onBeforeCompile);
   const leafDepth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, side: THREE.DoubleSide });
   leafDepth.onBeforeCompile = (s) => {
     air.share(s); s.uniforms.uLeafGrow = leafGrow;

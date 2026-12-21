@@ -74,6 +74,9 @@ html.touch-mode #duel.boss {
   --top:max(7px,env(safe-area-inset-top));
   --west:max(9px,env(safe-area-inset-left));
 }
+/* The duel-only backdrop blur and infinite SVG animations stay invisible
+   at zero opacity, but can still allocate layers over the game canvas. */
+html.touch-mode #duel.boss :is(.ended,.hand,.mash) { display:none }
 html.touch-mode #duel.boss .life.you { top:var(--top); left:var(--west) }
 html.touch-mode #duel.boss .life .body :is(.set,.sockets) { display:none }
 html.touch-mode #duel.boss .life .hp { font-size:14px }
