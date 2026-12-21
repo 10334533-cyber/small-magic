@@ -7,7 +7,13 @@ engine: three.js
 
 Explore Bellwater Vale, duel other wizards, challenge Hyperion and Erebus, or cast spells with a webcam.
 
-### New in 2.22.0
+### New in 2.22.1
+
+Touch controls in Sandbox and Boss fights now use the spellbook’s gold medallions.
+To cancel a spell while aiming, drag your casting thumb onto the **Cancel** banner
+and release. Drag back off the banner to keep aiming.
+
+### Mobile boss fights
 
 On phones and tablets, open **Boss fights** to challenge Hyperion or Erebus by touch.
 Each fight has its own spellbook and six shortcuts. Against Erebus, tap Guard to parry

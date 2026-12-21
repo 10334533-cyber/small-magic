@@ -6,29 +6,15 @@ export function createTouch(canvas, { onCancel, dashState, guard, ...settings } 
   root.id = 'touch-play';
   root.hidden = true;
   root.innerHTML = `
-    <div id="touch-stick" aria-hidden="true">
-      <svg viewBox="0 0 100 100">
-        <path d="M46 9 50 2 54 9 50 7ZM9 46 2 50 9 54 7 50ZM46 91 50 98 54 91 50 93ZM91 46 98 50 91 54 93 50Z"/>
-        <circle cx="50" cy="50" r="36" fill="none" stroke="currentColor" opacity=".48"/>
-      </svg>
-      <i></i>
-    </div>
+    <div id="touch-stick" aria-hidden="true"><i></i></div>
     <div class="touch-actions">
-      <button type="button" id="touch-dash" aria-label="Dash">
-        <svg viewBox="0 0 40 40"><path d="M5 8h8l12 12-12 12H5l12-12zM19 8h6l12 12-12 12h-6l12-12z"/></svg>
-      </button>
-      <button type="button" id="touch-jump" aria-label="Jump">
-        <svg class="jump-mark" viewBox="0 0 40 40"><path d="M20 3 35 21 20 13 5 21ZM20 16l3.5 4-3.5 12-3.5-12ZM6 34Q20 31 34 34 20 38 6 34Z"/></svg>
-        <svg class="rise-mark" viewBox="0 0 40 40"><path d="M6 17 20 4l14 13v8L20 12 6 25zM6 30l14-13 14 13v8L20 25 6 38z"/></svg>
-      </button>
-      <button type="button" id="touch-drop" aria-label="Drop" hidden>
-        <svg viewBox="0 0 40 40"><path d="M20 31 5 13 20 21 35 13ZM20 18l-3.5-4L20 2l3.5 12ZM6 36Q20 33 34 36 20 40 6 36Z"/></svg>
-      </button>
+      <button type="button" id="touch-dash" aria-label="Dash"></button>
+      <button type="button" id="touch-jump" aria-label="Jump"></button>
+      <button type="button" id="touch-drop" aria-label="Drop" hidden></button>
       <button type="button" id="touch-cast" aria-label="Cast spell. Drag to aim">
         <svg viewBox="0 0 100 100">
           <path d="M50 14Q53 38 74 41 53 44 50 67 47 44 26 41 47 38 50 14ZM67 18l2.4 6.6L76 27l-6.6 2.4L67 36l-2.4-6.6L58 27l6.6-2.4ZM31 48l1.9 5.1L38 55l-5.1 1.9L31 62l-1.9-5.1L24 55l5.1-1.9Z"/>
-          <circle cx="50" cy="50" r="44" fill="none" stroke="currentColor" stroke-width="1.5" opacity=".7"/>
-          <circle class="charge" cx="50" cy="50" r="48" fill="none" stroke="#ffdf8c" stroke-width="5" pathLength="100" stroke-dasharray="100" stroke-dashoffset="100" transform="rotate(-90 50 50)"/>
+          <circle class="charge" cx="50" cy="50" r="48" fill="none" stroke="#ffe398" stroke-width="3" pathLength="100" stroke-dasharray="100" stroke-dashoffset="100" transform="rotate(-90 50 50)"/>
         </svg>
         <span>Cast</span>
       </button>
@@ -41,6 +27,7 @@ export function createTouch(canvas, { onCancel, dashState, guard, ...settings } 
   let guardButton, guardLabel, layers = -1, raised = false, parrying = false;
   let guardHeld = false, guardTap = false, guarding = false;
   if (guard) {
+    root.classList.add('with-guard');
     guardButton = document.createElement('button');
     guardButton.type = 'button';
     guardButton.id = 'touch-guard';
@@ -140,7 +127,9 @@ export function createTouch(canvas, { onCancel, dashState, guard, ...settings } 
       const rect = cancelTarget.getBoundingClientRect();
       f.cancelX = rect.left + rect.width / 2;
       f.cancelY = rect.top + rect.height / 2;
-      f.cancelR = rect.width / 2;
+      // The scroll is wide. Keep its full width and at least 44px of thumb room.
+      f.cancelHalfW = rect.width / 2;
+      f.cancelHalfH = Math.max(22, rect.height / 2);
     } else if (action === 'jump') {
       held = leap = true;
     } else if (action === 'guard') guardHeld = guardTap = true;
@@ -165,7 +154,7 @@ export function createTouch(canvas, { onCancel, dashState, guard, ...settings } 
       nub.style.transform = `translate3d(${a * ratio}px,${b * ratio}px,0)`;
     } else if (f.action === 'cast' || f.action === 'look' || f.action === 'guard') {
       if (f.action === 'cast') {
-        const inside = Math.hypot(x - f.cancelX, y - f.cancelY) <= f.cancelR;
+        const inside = Math.abs(x - f.cancelX) <= f.cancelHalfW && Math.abs(y - f.cancelY) <= f.cancelHalfH;
         if (inside !== overCancel) root.classList.toggle('cancelling', inside);
         overCancel = inside;
         // Do not move the crosshair on incidental thumb jitter during a tap.

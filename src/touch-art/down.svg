@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" preserveAspectRatio="none">
+  <defs>
+    <linearGradient id="cream" x2=".35" y2="1">
+      <stop stop-color="#fffedd"/>
+      <stop offset=".5" stop-color="#ffe3a3"/>
+      <stop offset="1" stop-color="#d89046"/>
+    </linearGradient>
+  </defs>
+  <path d="M16 31L44 45L50 14L55 45L84 31L50 76Z" fill="url(#cream)" stroke="#a76b3b" stroke-width="1.5"/>
+  <path d="M17 77Q50 86 83 77" stroke="#fff0af" stroke-width="3" fill="none"/>
+</svg>

@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" preserveAspectRatio="none">
+  <defs>
+    <linearGradient id="gold" x2=".22" y2="1">
+      <stop stop-color="#fff6b8"/>
+      <stop offset=".25" stop-color="#d39042"/>
+      <stop offset=".46" stop-color="#ffdf8b"/>
+      <stop offset=".72" stop-color="#a66229"/>
+      <stop offset="1" stop-color="#ffe893"/>
+    </linearGradient>
+    <linearGradient id="gem" x2=".43" y2="1">
+      <stop stop-color="#93fff3"/>
+      <stop offset=".4" stop-color="#21bbbb"/>
+      <stop offset="1" stop-color="#0a4168"/>
+    </linearGradient>
+  </defs>
+  <circle cx="50" cy="50" r="43.7" fill="none" stroke="#251623" stroke-width="3"/>
+  <circle cx="50" cy="50" r="44" fill="none" stroke="url(#gold)" stroke-width="1.9"/>
+  <circle cx="50" cy="50" r="38" fill="none" stroke="#f9d190" stroke-width=".75" opacity=".7"/>
+  <g id="quadrant">
+    <g stroke="#fee8a5" stroke-width=".8">
+      <path transform="rotate(0 50 50)" d="M50 7V12"/>
+      <path transform="rotate(7.5 50 50)" d="M50 7V9"/>
+      <path transform="rotate(15 50 50)" d="M50 7V9"/>
+      <path transform="rotate(22.5 50 50)" d="M50 7V12"/>
+      <path transform="rotate(30 50 50)" d="M50 7V9"/>
+      <path transform="rotate(37.5 50 50)" d="M50 7V9"/>
+      <path transform="rotate(45 50 50)" d="M50 7V12"/>
+      <path transform="rotate(52.5 50 50)" d="M50 7V9"/>
+      <path transform="rotate(60 50 50)" d="M50 7V9"/>
+      <path transform="rotate(67.5 50 50)" d="M50 7V12"/>
+      <path transform="rotate(75 50 50)" d="M50 7V9"/>
+      <path transform="rotate(82.5 50 50)" d="M50 7V9"/>
+    </g>
+    <path d="M50 2L54.4 12L50 20L45.6 12Z" fill="url(#gold)" stroke="#432827" stroke-width="1"/>
+    <path d="M50 6L52 12L50 16L48 12Z" fill="url(#gem)"/>
+  </g>
+  <use href="#quadrant" transform="rotate(90 50 50)"/>
+  <use href="#quadrant" transform="rotate(180 50 50)"/>
+  <use href="#quadrant" transform="rotate(270 50 50)"/>
+</svg>

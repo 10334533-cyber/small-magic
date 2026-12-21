@@ -117,13 +117,16 @@ html.touch-mode .parry-tell :is(.m,.p) { display:none !important }
 html.touch-mode .parry-tell { font-size:16px !important }
 
 #touch-guard { right:1.43em; bottom:2.64em }
-#touch-play #touch-guard svg { width:61%; height:61%; transform:translateY(-16%) }
+#touch-play #touch-guard svg { width:48%; height:48%; transform:translateY(-15%) }
 #touch-play #touch-guard b {
-  position:absolute; top:40%; left:50%; transform:translate(-50%,-50%);
-  font:bold max(12px,.26em)/1 Georgia,serif;
+  position:absolute; top:42%; left:50%; transform:translate(-50%,-50%);
+  font:bold max(10px,.21em)/1 Georgia,serif;
 }
 #touch-play.left-handed #touch-guard b { transform:translate(-50%,-50%) scaleX(-1) }
-#touch-play #touch-guard span { bottom:12%; font-size:max(8px,.16em); letter-spacing:.025em }
-#touch-play #touch-guard.raised { background:#805215dc; color:#fff4b9 }
+#touch-play #touch-guard span { bottom:23%; font-size:max(7px,.13em); letter-spacing:.025em }
+#touch-play #touch-guard.raised { filter:drop-shadow(0 0 7px #ffdc71) brightness(1.32); color:#fff4b9 }
 #touch-play #touch-guard.parrying { box-shadow:0 0 18px #ffe483,inset 0 0 12px #ffdb76 }
-#touch-play .touch-actions:has(#touch-guard) .touch-cancel { right:2.62em }
+#touch-play.with-guard .touch-cancel { right:2.16em; bottom:3.86em }
+@media (orientation:portrait) {
+  #touch-play.with-guard .touch-cancel { right:1.75em }
+}

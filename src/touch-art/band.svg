@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 38" preserveAspectRatio="none">
+  <defs>
+    <linearGradient id="gold" x2=".22" y2="1">
+      <stop stop-color="#fff6b8"/>
+      <stop offset=".25" stop-color="#d39042"/>
+      <stop offset=".46" stop-color="#ffdf8b"/>
+      <stop offset=".72" stop-color="#a66229"/>
+      <stop offset="1" stop-color="#ffe893"/>
+    </linearGradient>
+    <linearGradient id="gem" x2=".43" y2="1">
+      <stop stop-color="#93fff3"/>
+      <stop offset=".4" stop-color="#21bbbb"/>
+      <stop offset="1" stop-color="#0a4168"/>
+    </linearGradient>
+    <linearGradient id="ink" x2=".15" y2="1">
+      <stop stop-color="#362749"/>
+      <stop offset=".42" stop-color="#231d37"/>
+      <stop offset="1" stop-color="#110f23"/>
+    </linearGradient>
+  </defs>
+  <rect x="8" y="4" width="184" height="30" rx="14" fill="url(#ink)" stroke="#361e24" stroke-width="4"/>
+  <rect x="8" y="4" width="184" height="30" rx="14" fill="none" stroke="url(#gold)" stroke-width="2"/>
+  <g id="end">
+    <path d="M0 19L9 12L17 19L9 26Z" fill="url(#gold)" stroke="#432322"/>
+    <path d="M5 19L9 15L13 19L9 23Z" fill="url(#gem)"/>
+  </g>
+  <use href="#end" transform="translate(200 0) scale(-1 1)"/>
+</svg>

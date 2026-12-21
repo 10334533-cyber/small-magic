@@ -47,7 +47,33 @@ html.touch-mode :is(#hint, #spells, #grab, #book-tip, #map-tip, #reset-tip, #cut
   align-items: center;
   justify-content: center;
 }
-.tm-actions { position: absolute; right: var(--tm-right); top: var(--tm-top); gap: 1px; }
+.tm-actions {
+  position: absolute;
+  right: var(--tm-right);
+  top: var(--tm-top);
+  padding: 0 7px;
+  background: url('./touch-art/band.svg?inline') center / 100% 100% no-repeat;
+  filter: drop-shadow(0 2px 4px #0a0a22aa);
+}
+.tm-boss .tm-actions { padding: 0 4px; }
+.tm-actions .tm-icon::before { display: none; }
+.tm-actions .tm-icon + .tm-icon::before {
+  display: block;
+  inset: auto auto auto 0;
+  width: 1px;
+  height: 38%;
+  border: 0;
+  box-shadow: none;
+  background: linear-gradient(transparent, #f1ca78ab, transparent);
+}
+.tm-actions .tm-icon svg {
+  width: 19px;
+  height: 19px;
+  color: #ffe3a6;
+  filter: drop-shadow(0 1px 1.4px #181020);
+}
+.tm-actions .tm-icon:not([data-action=pause]) svg { stroke-width: 1.65; }
+.tm-actions .tm-confirm svg { color: #ff9672; filter: drop-shadow(0 0 4px #ff6f3e); }
 .tm-icon::before {
   content: '';
   position: absolute;
@@ -57,7 +83,7 @@ html.touch-mode :is(#hint, #spells, #grab, #book-tip, #map-tip, #reset-tip, #cut
   border-radius: 50%;
   background: linear-gradient(#1a163692, #120e23c9);
 }
-.tm-icon:active::before, .tm-confirm::before { background: #6d3921e0; border-color: #ffe195; }
+.tm-icon:active::before { background: #6d3921e0; border-color: #ffe195; }
 .tm-icon svg {
   position: relative;
   width: 21px;
@@ -88,7 +114,7 @@ html.touch-mode :is(#hint, #spells, #grab, #book-tip, #map-tip, #reset-tip, #cut
   left: 50%;
   transform: translateX(-50%);
 }
-.tm-bar { bottom: var(--tm-bottom); gap: 3px; }
+.tm-bar { bottom: calc(var(--tm-bottom) + 5px); gap: 3px; }
 /* Six spells plus the book. Leave the centre clear on narrow phones
    and keep the existing minimum size for every touch target. */
 .tm-expanded .tm-bar {
@@ -96,23 +122,35 @@ html.touch-mode :is(#hint, #spells, #grab, #book-tip, #map-tip, #reset-tip, #cut
   gap: clamp(0px, calc((100vw - 334px) / 16), 5px);
 }
 @media (orientation: landscape) {
-  .tm-expanded .tm-bar {
-    --tm-slot: clamp(44px, calc((100vw - 2 * max(var(--tm-left), var(--tm-right)) - 7.2 * clamp(44px, 15.4vmin, 70.4px) - 18px) / 7), 56px);
-    gap: 2px;
+  /* The stick and Dash live in a separate layer. Share the row width so
+     enlarging the buttons never puts them underneath the spell shortcuts. */
+  html.touch-mode {
+    --tm-edge: max(10px, env(safe-area-inset-left, 0px), env(safe-area-inset-right, 0px));
+    --tm-landscape-slot: clamp(44px, calc((100vw - 2 * var(--tm-edge) - 7.2 * clamp(44px, 15.4vmin, 70.4px) - 18px) / 7), 56px);
+    --tm-row-width: calc(7 * var(--tm-landscape-slot) + 12px);
   }
+  .tm-expanded .tm-bar { --tm-slot: var(--tm-landscape-slot); gap: 2px; }
 }
 @media (orientation: landscape) and (max-width: 719px) {
-  .tm-expanded .tm-bar { width: 184px; --tm-slot: 44px; flex-wrap: wrap; }
+  html.touch-mode { --tm-row-width: 184px; }
+  .tm-expanded .tm-bar { width: var(--tm-row-width); --tm-slot: 44px; flex-wrap: wrap; }
 }
 @media (orientation: portrait) and (max-width: 335px) {
   .tm-expanded .tm-bar { gap: 0; }
 }
 .tm-name {
   position: absolute;
-  bottom: calc(100% + 3px);
-  padding: 3px 22px;
-  font-size: clamp(14px, 3vh, 17px);
-  letter-spacing: .055em;
+  bottom: calc(100% + 2px);
+  display: grid;
+  place-items: center;
+  padding: 4px 27px 6px;
+  min-width: 117px;
+  height: 32px;
+  background: url('./touch-art/scroll.svg?inline') center / 100% 100% no-repeat;
+  filter: drop-shadow(0 2px 3px #160c22b3);
+  color: #ffedc8;
+  font: italic 16px/1 Georgia, serif;
+  letter-spacing: .03em;
 }
 .tm-bar button { width: var(--tm-slot); height: var(--tm-slot); border-radius: 50%; }
 .tm-medal {
@@ -128,10 +166,23 @@ html.touch-mode :is(#hint, #spells, #grab, #book-tip, #map-tip, #reset-tip, #cut
   pointer-events: none;
 }
 .tm-medal img { position: absolute; width: 108%; height: 108%; inset: -4%; }
-.tm-bar [aria-pressed=false] { opacity: .85; }
+.tm-bar .tm-medal {
+  background: transparent;
+  box-shadow: none;
+  filter: drop-shadow(0 2px 3px #0d091bd9);
+}
+.tm-bar [aria-pressed=false] { opacity: .96; }
 .tm-bar [aria-pressed=true] .tm-medal {
-  transform: scale(1.06);
-  box-shadow: 0 0 0 2px #ffe39d, 0 0 12px 1px var(--tm-color), 0 0 5px #0b0918;
+  transform: scale(1.09);
+  box-shadow: 0 0 8px 2px #ffe09f, 0 0 13px var(--tm-color);
+}
+.tm-bar [aria-pressed=true] .tm-medal::before {
+  content: '';
+  position: absolute;
+  inset: -7%;
+  border: 1px solid #ffefa5;
+  box-shadow: inset 0 0 3px #ffdf86, 0 0 4px #ffdf86;
+  border-radius: 50%;
 }
 .tm-bar [aria-pressed=true] .tm-medal::after {
   content: '';
@@ -142,8 +193,21 @@ html.touch-mode :is(#hint, #spells, #grab, #book-tip, #map-tip, #reset-tip, #cut
   -webkit-mask: radial-gradient(closest-side, transparent 85%, #000 88%);
   mask: radial-gradient(closest-side, transparent 85%, #000 88%);
 }
-.tm-bar .tm-icon svg { width: 51%; height: 51%; }
-.tm-context { top: 23%; padding: 0 28px; min-height: 32px; gap: 6px; }
+.tm-bar .tm-icon::before {
+  inset: 2%;
+  background: url('/ui/medal.webp') center / 106% no-repeat;
+  border: 0;
+  box-shadow: none;
+  filter: drop-shadow(0 2px 3px #0a051c91);
+}
+.tm-bar .tm-icon svg { display: none; }
+.tm-bar .tm-icon::after {
+  content: '';
+  position: absolute;
+  inset: 22%;
+  background: url('./touch-art/book.svg?inline') center / contain no-repeat;
+}
+.tm-context { top: max(12%, calc(var(--tm-top) + 46px)); font-size: 14px; color: #ffe3a5; padding: 0 28px; min-height: 32px; gap: 6px; }
 .tm-choices { gap: 5px; }
 .tm-choices button { min-width: 70px; border-radius: 24px; background: #18102adb; border: 1px solid #ecb770; }
 .tm-backdrop {
@@ -220,7 +284,7 @@ html.touch-mode :is(#hint, #spells, #grab, #book-tip, #map-tip, #reset-tip, #cut
   .tm-label { font-size: 12px; }
 }
 @media (orientation: portrait) {
-  .tm-bar { top: calc(var(--tm-top) + 50px); bottom: auto; gap: 5px; }
-  .tm-name { bottom: auto; top: calc(100% + 4px); }
+  .tm-bar { top: calc(var(--tm-top) + 46px); bottom: auto; gap: 5px; }
+  .tm-name { bottom: auto; top: calc(100% + 1px); height: 29px; }
   .tm-context { top: max(26%, calc(var(--tm-top) + 145px)); }
 }

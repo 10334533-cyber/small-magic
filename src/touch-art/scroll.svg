@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 42" preserveAspectRatio="none">
+  <defs>
+    <linearGradient id="gold" x2=".22" y2="1">
+      <stop stop-color="#fff6b8"/>
+      <stop offset=".25" stop-color="#d39042"/>
+      <stop offset=".46" stop-color="#ffdf8b"/>
+      <stop offset=".72" stop-color="#a66229"/>
+      <stop offset="1" stop-color="#ffe893"/>
+    </linearGradient>
+    <linearGradient id="gem" x2=".43" y2="1">
+      <stop stop-color="#93fff3"/>
+      <stop offset=".4" stop-color="#21bbbb"/>
+      <stop offset="1" stop-color="#0a4168"/>
+    </linearGradient>
+    <linearGradient id="leaf" x2=".6" y2="1">
+      <stop stop-color="#dbdb4a"/>
+      <stop offset=".55" stop-color="#829320"/>
+      <stop offset="1" stop-color="#23431b"/>
+    </linearGradient>
+    <linearGradient id="ink" x2=".15" y2="1">
+      <stop stop-color="#362749"/>
+      <stop offset=".42" stop-color="#231d37"/>
+      <stop offset="1" stop-color="#110f23"/>
+    </linearGradient>
+  </defs>
+  <g id="end">
+    <path d="M100 4 H22Q19 7 13 7Q12 15 4 20Q12 26 13 33Q19 33 22 36H100" fill="none" stroke="#36201f" stroke-width="4"/>
+    <path d="M22 4 H102V36H22Q19 33 13 33Q12 26 4 20Q12 15 13 7Q19 7 22 4Z" fill="url(#ink)"/>
+    <path d="M102 4H22Q19 7 13 7Q12 15 4 20Q12 26 13 33Q19 33 22 36H102" fill="none" stroke="url(#gold)" stroke-width="2.3"/>
+    <path d="M100 7.5H23Q20 10 16 10Q14 17 10 20Q14 23 16 30Q20 30 23 32.5H101" fill="none" stroke="#d9954b" opacity=".6" stroke-width=".8"/>
+    <path d="M4 20L12 14L19 20L12 26Z" fill="url(#gold)" stroke="#372221"/>
+    <path d="M8 20L12 16L16 20L12 24Z" fill="url(#gem)"/>
+    <g transform="translate(22 35) rotate(22) scale(0.8)">
+      <path d="M0 0 Q-4 -11 15 -13Q13 -10 14 -6Q14 3 0 0" fill="url(#leaf)" stroke="#3d421d" stroke-width="1"/>
+      <path d="M0 0Q9 -3 12 -10" stroke="#d2d952" fill="none" stroke-width=".8"/>
+    </g>
+    <g transform="translate(21 35) rotate(134) scale(0.68)">
+      <path d="M0 0 Q-4 -11 15 -13Q13 -10 14 -6Q14 3 0 0" fill="url(#leaf)" stroke="#3d421d" stroke-width="1"/>
+      <path d="M0 0Q9 -3 12 -10" stroke="#d2d952" fill="none" stroke-width=".8"/>
+    </g>
+  </g>
+  <use href="#end" transform="translate(200 0) scale(-1 1)"/>
+</svg>
