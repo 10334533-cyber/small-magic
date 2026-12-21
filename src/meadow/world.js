@@ -17,8 +17,7 @@ import { AIR, GROUND, MAP, SUN, shadowed } from '../air.js';
 import { createGrass, createFlowers } from '../grass.js';
 import { fightWoods } from './mobile-woods.js';
 import { fightLand, fightHorizon } from './mobile-arena.js';
-import { touchBoss } from '../mobile-device.js';
-import { performanceDetail } from '../vale/environment-quality.js';
+import { performanceBoss, performanceMeadow } from '../vale/environment-quality.js';
 import { createPaint, createDabs, createSolids } from '../paint.js';
 import { VALE, BOUNDS, ROADS } from '../vale/layout.js';
 import { height as valeHeight, pathAt as valePath, waterAt as valeWater, SPRING, roadCells } from '../vale/terrain.js';
@@ -35,8 +34,7 @@ const V = (x, y, z) => new THREE.Vector3(x, y, z);
 const TAU = Math.PI * 2, C = (hex) => new THREE.Color(hex);
 export const WATER = -0.14;
 const waterTable = VALE ? valeWater : () => WATER;
-const MOBILE_FIGHT = touchBoss && performanceDetail;
-const sweepOptions = (VALE || MOBILE_FIGHT) && new URLSearchParams(globalThis.location?.search);
+const sweepOptions = (VALE || performanceMeadow) && new URLSearchParams(globalThis.location?.search);
 const CAP_BOUNDS = VALE && sweepOptions.get('groundfast') !== '0' && sweepOptions.get('capbounds') !== '0';
 const HOME = VALE ? [0, 0] : [0, -4], EDGE = VALE ? Math.hypot(BOUNDS.x1, BOUNDS.z1) : 84;
 const CIRCLE = [5, -31], POND = [19, 5, 7.5];
@@ -112,7 +110,8 @@ const EARTH = ['#3a2b20', '#80603f', '#b89060', '#6e5a48'].map((hex) => { const 
 
 export async function createWorld({ air, scene, renderer, say, turn, farMagic = false, grade = null, quality = 'high', start = null }) {
   const U = air.uniforms, group = new THREE.Group(), R = rng(4242), any = (list) => list[Math.floor(R() * list.length)];
-  const paint = createPaint(air, MOBILE_FIGHT && grade?.fixed ? renderer : null), dabs = createDabs(paint.leaf, paint.leafDepth), solids = createSolids(paint.solid, paint.solidDepth);
+  // Keep the sandbox tree shader and bounds so Rift can lift whole trees with the ground.
+  const paint = createPaint(air, performanceBoss && grade?.fixed ? renderer : null), dabs = createDabs(paint.leaf, paint.leafDepth), solids = createSolids(paint.solid, paint.solidDepth);
   const colliders = [], crowns = [], tmp = new THREE.Color(), nrm = V(0, 1, 0);
   // These props share one draw call with the forest. Move each stone as a
   // unit, including its shadow, without re-uploading the trees or bending the rock.
@@ -139,7 +138,7 @@ export async function createWorld({ air, scene, renderer, say, turn, farMagic = 
   let seed = 10, kindMap = null, heightData = null;
   const world_ = {}, madeAt = new Float32Array(DN * DN), bareMap = new Float32Array(DN * DN);
   const terrain = terrainState(madeAt), { ground, dugAt, dugMap } = terrain;
-  let phoneLand;
+  let tiledLand;
   const detail = VALE ? createTerrainDetail(U, MAP, DN) : null;
   const foundations = VALE ? new Uint8Array(Math.ceil(DN * DN / 8)) : null;
   // Match the exposed bed under a Rift. The water table
@@ -269,7 +268,7 @@ export async function createWorld({ air, scene, renderer, say, turn, farMagic = 
   const capGone = (bl) => { group.remove(bl.mesh); bl.mesh.geometry.dispose(); for (const c of bl.cells.keys()) if (bl.id && rideMap[c] === bl.id) { rideMap[c] = 0; show(c); } if (bl.id) { riding[bl.id] = false; U.uRide.value[bl.id - 1].identity(); bl.id = 0; } bl.cells = new Map(); };
   // (a cut, and all that was cut from what it cut, put away: reset, and time wound back past it)
   // Ride IDs stay in the cells of the original sheet even after recuts.
-  const dirtyCap = cp => dirty(U.tHeight.value, upload || phoneLand ? (cp.root ?? cp).box : null);
+  const dirtyCap = cp => dirty(U.tHeight.value, upload || tiledLand ? (cp.root ?? cp).box : null);
   const capDrop = (cap) => { for (const k of cap.kids) capDrop(k); for (const bl of cap.blocks) capGone(bl); cap.dead = true; const q = caps.indexOf(cap); if (q >= 0) caps.splice(q, 1); dirtyCap(cap); };
   /**
    * The Cleave's sheet through blocks that were cut before: each one it passes through is cut again. What of a block
@@ -487,17 +486,17 @@ export async function createWorld({ air, scene, renderer, say, turn, farMagic = 
     const tex = (data, format, type) => { const t = new THREE.DataTexture(data, N, N, format, type); t.magFilter = t.minFilter = THREE.LinearFilter; t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; t.needsUpdate = true; return t; };
     U.tHeight.value = tex(h, THREE.RGBAFormat, THREE.HalfFloatType);
     U.tKind.value = tex(kind, THREE.RGBAFormat, THREE.UnsignedByteType);
-    if (VALE || MOBILE_FIGHT) {
+    if (VALE || performanceMeadow) {
       for (const t of [U.tHeight.value, U.tKind.value]) t.onUpdate = () => { t.userData.uploaded = t.version; };
     }
   }
-  const upload = (VALE || MOBILE_FIGHT) && terrainUploads(scene, renderer, MAP);
+  const upload = (VALE || performanceMeadow) && terrainUploads(scene, renderer, MAP);
   // Fallback for a renderer without copyTextureToTexture. Three's RGBA
   // update ranges are measured in components and span one row.
   // Avoid uploading the entire valley for a crater. A pending full refresh
   // (first frame, reset or cut) always takes precedence over partial writes.
   function dirty(tex, box, contactOnly = false) {
-    if (phoneLand && tex === U.tHeight.value && !contactOnly) phoneLand.dirty(box);
+    if (tiledLand && tex === U.tHeight.value && !contactOnly) tiledLand.dirty(box);
     if (upload) return upload(tex, box, contactOnly);
     // Preserve the height revision on renderers using row updates too.
     if (contactOnly) {
@@ -586,8 +585,8 @@ export async function createWorld({ air, scene, renderer, say, turn, farMagic = 
                    mix(mix(h3(i + vec3(0, 0, 1)), h3(i + vec3(1, 0, 1)), f.x), mix(h3(i + vec3(0, 1, 1)), h3(i + vec3(1, 1, 1)), f.x), f.y), f.z); }
       float nFbm(vec3 p) { float s = 0.0, a = 0.5; for (int i = 0; i < 5; i++) { s += a * n3(p); p = p.yzx * 2.07 + vec3(3.1, 7.7, 1.3); a *= 0.5; } return s; }
   `;
-  const mobileNight = MOBILE_FIGHT && new URLSearchParams(globalThis.location?.search).get('boss') === 'night';
-  const skyLast = VALE || mobileNight;
+  const cacheSky = performanceBoss && sweepOptions.get('boss') === 'night';
+  const skyLast = VALE || cacheSky;
   const sky = new THREE.Mesh(new THREE.SphereGeometry(3000, 48, 24), new THREE.ShaderMaterial({
     side: THREE.BackSide, depthWrite: false, depthTest: skyLast,
     uniforms: { uRiftPhase: U.uRiftPhase, uFold: U.uFold, uAxis: U.uAxis, uClash: U.uClash, uPurpleSky: U.uPurpleSky, uPurpleFront: { value: new THREE.Vector3() }, uNow: U.uNow, uSun: U.uSun, uZenith: { value: C('#2f79e6') }, uHorizon: { value: C('#b9e2ff') }, uCloud: { value: C('#fffaf0').multiplyScalar(1.45) }, uCloudMid: { value: C('#f6e4ee') }, uCloudShade: { value: C('#9fb4ea') }, uEclipse: { value: new THREE.Vector4(0, 0, 0, 0.023) }, uDoomSky: { value: new THREE.Vector4(0, 1, 0, 0) }, uDoomB: { value: new THREE.Vector4(0.1, 0, 0, 0) }, uStarSky: { value: new THREE.Vector4(0, 1, 0, 0) }, uStarB: { value: new THREE.Vector4(1, 1, 1, 0) }, uStarC: { value: new THREE.Vector4(0, 0.05, 0, 0) }, uBlow: { value: new THREE.Vector4(0, 1, 0, 0) }, uBlowK: { value: 0 }, uGiant: { value: new THREE.Vector4(0.03, 0, 0, 0) } },
@@ -850,7 +849,7 @@ export async function createWorld({ air, scene, renderer, say, turn, farMagic = 
       }`,
   }));
   sky.frustumCulled = false;
-  if (mobileNight) cacheNightSky(renderer, sky.material, skyNoise);
+  if (cacheSky) cacheNightSky(renderer, sky.material, skyNoise);
   if (VALE) {
     const skyU = sky.material.uniforms;
     U.uCloudField = { value: cloudBank() };
@@ -876,15 +875,15 @@ export async function createWorld({ air, scene, renderer, say, turn, farMagic = 
     const outer = !near && farMagic;
     // On the fixed Performance preset, let whole stretches of undisturbed
     // ground skip noise calculations whose contribution would be zero.
-    const compact = (VALE || MOBILE_FIGHT) && grade?.fixed && grade.name === 'performance';
+    const compact = (VALE || performanceMeadow) && grade?.fixed && grade.name === 'performance';
     const lean = compact && sweepOptions.get('landMobile') !== '0';
     const pigment = lean && near && sweepOptions.get('landPigment') !== '0' && meadowPigment(renderer, U, AIR + GROUND);
     const when = condition => compact ? `if (${condition}) ` : '';
     const m = shadowed(air, {
       key: `land-${near}-${outer}${compact ? '-compact' : ''}${lean ? '-lean' : ''}${pigment ? '-pigment' : ''}`,
-      vertexPars: 'varying vec3 vWorld; varying vec3 vNw;' + (near && (VALE || MOBILE_FIGHT) ? 'attribute vec2 aTile;' : '') + (outer ? ' attribute float fault; varying float vFault;' : ''),
+      vertexPars: 'varying vec3 vWorld; varying vec3 vNw;' + (near && (VALE || performanceMeadow) ? 'attribute vec2 aTile;' : '') + (outer ? ' attribute float fault; varying float vFault;' : ''),
       vertex: near ? /* glsl */ `#include <begin_vertex>
-  ${VALE ? 'transformed.xz += aTile;' : MOBILE_FIGHT ? 'transformed.xz = min(transformed.xz + aTile, uMap.xy + vec2(uMap.w - 0.25));' : ''}
+  ${VALE ? 'transformed.xz += aTile;' : performanceMeadow ? 'transformed.xz = min(transformed.xz + aTile, uMap.xy + vec2(uMap.w - 0.25));' : ''}
   vec2 lUv = mapUv(transformed.xz); float lE = 1.0 / ${DN}.0;
   transformed.y = texture2D(tHeight, lUv).r;
   float lhx = texture2D(tHeight, lUv + vec2(lE, 0.0)).r - texture2D(tHeight, lUv - vec2(lE, 0.0)).r, lhz = texture2D(tHeight, lUv + vec2(0.0, lE)).r - texture2D(tHeight, lUv - vec2(0.0, lE)).r;
@@ -1191,20 +1190,21 @@ export async function createWorld({ air, scene, renderer, say, turn, farMagic = 
     valeLand = createValeLand(group, landMat, quality, farMagic);
     hills = valeLand.hills;
   } else {
-    if (MOBILE_FIGHT) phoneLand = fightLand(MAP, DN, madeAt, terrain);
-    const landNear = phoneLand?.mesh ?? new THREE.PlaneGeometry(MAP.size - DCELL, MAP.size - DCELL, DN - 1, DN - 1).rotateX(-Math.PI / 2);
+    if (performanceMeadow) tiledLand = fightLand(MAP, DN, madeAt, terrain);
+    const landNear = tiledLand?.mesh ?? new THREE.PlaneGeometry(MAP.size - DCELL, MAP.size - DCELL, DN - 1, DN - 1).rotateX(-Math.PI / 2);
     landNear.deleteAttribute('uv');
     const near = new THREE.Mesh(landNear, landMat(true));
     near.receiveShadow = true; near.frustumCulled = false;
-    const fg = MOBILE_FIGHT ? fightHorizon() : new THREE.PlaneGeometry(1800, 1800, 300, 300).rotateX(-Math.PI / 2), p = fg.attributes.position;
+    // Sandbox spells carve distant hills using the uniform spacing of the original plane.
+    const fg = performanceBoss ? fightHorizon() : new THREE.PlaneGeometry(1800, 1800, 300, 300).rotateX(-Math.PI / 2), p = fg.attributes.position;
     for (let i = 0; i < p.count; i++) p.setY(i, ground(p.getX(i), p.getZ(i)) - 0.25);
     if (farMagic) hills = outerSoil(fg);
     fg.computeVertexNormals();
     const far = new THREE.Mesh(fg, landMat(false));
     far.frustumCulled = false;
     group.add(near, far);
-    if (phoneLand) {
-      const distant = new THREE.Mesh(phoneLand.far, near.material);
+    if (tiledLand) {
+      const distant = new THREE.Mesh(tiledLand.far, near.material);
       distant.receiveShadow = true; distant.frustumCulled = false;
       group.add(distant);
     }
@@ -1631,8 +1631,8 @@ export async function createWorld({ air, scene, renderer, say, turn, farMagic = 
   const leaves = VALE ? null : dabs.build();
   if(air.rift) for(const t of trees) if(t && t.id<64) U.uRiftRoots.value[t.id].set(t.x,t.y,t.z);
   const solidMesh = VALE ? null : solids.build();
-  const phoneWoods = MOBILE_FIGHT && grade?.fixed && leaves ? fightWoods(group, solidMesh, leaves, trees, grade, air.parts) : null;
-  if (leaves && !phoneWoods) group.add(solidMesh, leaves);
+  const batchedWoods = performanceBoss && grade?.fixed && leaves ? fightWoods(group, solidMesh, leaves, trees, grade, air.parts) : null;
+  if (leaves && !batchedWoods) group.add(solidMesh, leaves);
   scene.add(group);
 
   // ============================================================================================================ the light
@@ -1723,7 +1723,7 @@ export async function createWorld({ air, scene, renderer, say, turn, farMagic = 
         terrain.dugAny = VALE && upload
           ? all.some(b => b.dug?.c.some(i => dugMap[i] !== 0))
           : dugMap.some(v => v !== 0);
-        dirty(U.tHeight.value, upload || phoneLand ? box : null);
+        dirty(U.tHeight.value, upload || tiledLand ? box : null);
         followGround(box, true);
         world_.onDig?.(box);
       }
@@ -2495,23 +2495,24 @@ export async function createWorld({ air, scene, renderer, say, turn, farMagic = 
     },
     prepareView(camera) {
       sky.position.copy(camera.position);
-      phoneWoods?.update();
+      batchedWoods?.update();
       if (valeLand) {
         orchardSky(camera.position);
         prepareTerrain();
         followShadow(camera.position);
       }
-      if (valeLand || phoneLand) {
+      if (valeLand || tiledLand) {
         camera.updateMatrixWorld();
         turfMatrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
-        const folded = U.uFold.value.w > 0;
+        // While Rift moves the meadow, rest-pose tiles and grass can swing into view.
+        const folded = U.uFold.value.w > 0 || (performanceMeadow && U.uRiftPhase.value.z > 0);
         const heightVersion = U.tHeight.value.userData.terrainRevision ?? U.tHeight.value.version;
         if (folded || wasFolded || lawnVersion !== heightVersion || !turfMatrix.equals(lastView)) {
           turfFrustum.setFromProjectionMatrix(turfMatrix);
           valeLand?.update(camera.position, turfFrustum, folded ? U.uAxis.value : null);
-          phoneLand?.update(folded ? null : turfFrustum, camera.position);
+          tiledLand?.update(folded ? null : turfFrustum, camera.position);
           wasFolded = folded;
-          for (const l of lawns) l.userData.cull(camera.position, turfFrustum, phoneLand?.height ?? ground, detail?.canGrow);
+          for (const l of lawns) l.userData.cull(camera.position, tiledLand && folded ? null : turfFrustum, tiledLand?.height ?? ground, detail?.canGrow);
           lastView.copy(turfMatrix);
           lawnVersion = heightVersion;
         }

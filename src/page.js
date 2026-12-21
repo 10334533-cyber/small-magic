@@ -9,7 +9,10 @@ import * as THREE from 'three';
 import { SIGIL } from './sigil.js';
 import { CONTACT, shaftCount } from './vale/lens.js';
 import { mobileDevice, touchBoss } from './mobile-device.js';
+import { desktopPerformance, performanceBoss } from './vale/environment-quality.js';
 
+// Touch previews can request the Performance pass directly in createPage.
+const bossLighting = performanceBoss || touchBoss;
 const QUAD = /* glsl */ `out vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }`;
 
 export function createPage(renderer, samples = 4, valeQuality = null, performanceMode = false) {
@@ -829,8 +832,8 @@ export function createPage(renderer, samples = 4, valeQuality = null, performanc
     }
     if (!performanceMode) return;
     quietQuad = new THREE.Mesh(quad.geometry, new THREE.ShaderMaterial({
-      name: touchBoss ? 'Boss lighting' : 'Bellwater daylight',
-      defines: { ...definitions(), QUIET_PAGE: 1, ...(touchBoss ? { FIGHT_PAGE: 1 } : {}) },
+      name: bossLighting ? 'Boss lighting' : 'Bellwater daylight',
+      defines: { ...definitions(), QUIET_PAGE: 1, ...(bossLighting ? { FIGHT_PAGE: 1 } : {}) },
       glslVersion: THREE.GLSL3, depthTest: false, depthWrite: false,
       uniforms: print.uniforms, vertexShader: QUAD, fragmentShader: print.fragmentShader,
     }));
@@ -850,7 +853,7 @@ export function createPage(renderer, samples = 4, valeQuality = null, performanc
       u.uShrineB.value.x || u.uDust.value.w || u.uRewind.value || u.uWave.value < 8 ||
       // The night tint lasts the whole fight. Don't run the refraction,
       // lens and sliver shader just to grade the image or flash the screen.
-      u.uInk.value || (!touchBoss && (u.uDoom.value || u.uWhite.value || u.uBlaze.value));
+      u.uInk.value || (!bossLighting && (u.uDoom.value || u.uWhite.value || u.uBlaze.value));
   }
   const flat = new THREE.Camera(), v = new THREE.Vector3(), fwd = new THREE.Vector3();
   const domeAt = new THREE.Vector3();
@@ -872,7 +875,7 @@ export function createPage(renderer, samples = 4, valeQuality = null, performanc
   function bindScene() {
     renderer.setRenderTarget(scene);
     // Test the actual color/depth pair once on phones or in Performance.
-    // No per-frame GPU readback, and no probe in the desktop rendering path.
+    // No per-frame GPU readback, and no probe on other desktop presets.
     if ((mobileDevice || performanceMode) && hdr && !checked) {
       const gl = renderer.getContext();
       if (gl.isContextLost()) return;
@@ -1022,6 +1025,8 @@ export function createPage(renderer, samples = 4, valeQuality = null, performanc
     nova(o) { const u = print.uniforms.uNova.value; if (!o || !o.on) { u.x = 0; return; } u.set(o.mode, o.k, o.frame, o.cold ? 1 : 0); print.uniforms.uNovaAt.value.set(o.at.x, o.at.y, o.r); },
     /** The heat of the Sun That Walks (titan-skin.js `haze`): puffs of hot air, each a place in the world (`x`, `y`, `z`), how big (`r`, m), how much (`k`) and its own number (`seed`). `power`: over all of them; `now`: the world's clock. */
     haze(camera, puffs, power, now) {
+      // PERFORMANCE_PAGE compiles out both heat effects and their uniforms.
+      if (desktopPerformance && performanceMode) return;
       const U = print.uniforms, C = U.uPuffC.value; let n = 0;
       if (puffs && power > 0.01) for (const q of puffs) {
         if (n >= 14) break;
@@ -1036,6 +1041,7 @@ export function createPage(renderer, samples = 4, valeQuality = null, performanc
     },
     /** The Sun That Walks, risen (titan-fight.js): the heat he is shrouded in. `place`: his chest (null: none); `tall`: his height (m); `power`: how much (0 to 1); `col`: its light (r, g, b); `now`: the world's clock. `plain`: as he always is, the air over him wavering and nothing more. */
     aura(camera, place, tall, power, col, now, plain = false) {
+      if (desktopPerformance && performanceMode) return;
       const u = print.uniforms.uAura.value; print.uniforms.uAuraPlain.value = plain ? 1 : 0;
       if (!place || power <= 0) { u.w = 0; return; }
       v.copy(place); v.y -= tall * 0.2; const d = Math.max(camera.position.distanceTo(v), 1), zc = -fwd.copy(v).applyMatrix4(camera.matrixWorldInverse).z;

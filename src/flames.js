@@ -10,8 +10,7 @@
 import * as THREE from 'three';
 import { AIR, GROUND } from './air.js';
 import { VALE } from './vale/layout.js';
-import { touchBoss } from './mobile-device.js';
-import { performanceDetail } from './vale/environment-quality.js';
+import { performanceMeadow as compact } from './vale/environment-quality.js';
 
 // Fire cards overlap heavily in the boss arena. Store adjacent slices of a
 // repeating noise volume in R and G. Bilinear filtering plus one mix gives
@@ -56,7 +55,6 @@ vec3 fireCol(float hot) {
 `;
 
 export function createFlames(air, cap = 2800) {
-  const compact = touchBoss && performanceDetail;
   const U = compact ? { ...air.uniforms, tFlameNoise: { value: flameNoise() } } : air.uniforms, g = new THREE.InstancedBufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute([-1, 0, 0, 1, 0, 0, 1, 1, 0, -1, 1, 0], 3));
   g.setIndex([0, 1, 2, 0, 2, 3]);

@@ -17,10 +17,12 @@ export const mobileDevice = !query.has('capture') && !query.has('patch-test') &&
 
 // Only the two single-player boss routes share the phone controls. Keep the
 // Sandbox map, duel, webcam and capture routes independent of this decision.
-export function touchBossRoute(q, mobile) {
+export function singleBossRoute(q) {
   return q.has('sandbox') && ['', 'sun', 'night'].includes(q.get('boss')) &&
-    !['versus', 'hands', 'arena', 'royale', 'drill', 'capture', 'patch-test', 'nowizard', 'moves'].some(k => q.has(k)) &&
-    q.get('touch') !== '0' && (mobile || q.has('touch'));
+    !['versus', 'hands', 'arena', 'royale', 'drill', 'capture', 'patch-test', 'nowizard', 'moves'].some(k => q.has(k));
+}
+export function touchBossRoute(q, mobile) {
+  return singleBossRoute(q) && q.get('touch') !== '0' && (mobile || q.has('touch'));
 }
 export const touchBoss = touchBossRoute(query, mobileDevice);
 

@@ -113,11 +113,11 @@ try {
     await p.waitForTimeout(1000);
     await p.keyboard.press('p');
     await p.locator('[data-do="settings"]:visible').first().click();
-    for(let i=0;i<4;i++){
+    for(let i=0;i<5;i++){
       await p.locator('[data-do="quality"]:visible').first().click();
       await p.waitForTimeout(130);
       await checkArchitecture();
-      if(await p.evaluate(()=>lab.grade.auto))break;
+      if(await p.evaluate(()=>lab.grade.auto && !document.querySelector('[data-do="restartQuality"]')))break;
     }
     if(mode==='display'){
       const auto=await state();
@@ -127,6 +127,9 @@ try {
         assert.deepEqual(auto.detail,first.detail);
       }
       const high=map==='bellwater'?[3840,2160]:[2880,1620];
+      await p.locator('[data-do="quality"]:visible').first().click();
+      assert.equal(await p.locator('[data-do="restartQuality"]:visible').count(),1);
+      assert.equal((await state()).auto,true,'Pending Performance must not reset the world');
       for(const [tier,size] of [['low',[1440,810]],['medium',[1920,1080]],['high',high],['auto',null]]){
         await p.locator('[data-do="quality"]:visible').first().click();
         await p.waitForTimeout(150);

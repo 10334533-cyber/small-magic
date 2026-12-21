@@ -12,20 +12,18 @@ import * as THREE from 'three';
 import { shadowed } from './air.js';
 import { rng } from './noise.js';
 import { VALE } from './vale/layout.js';
-import { performanceDetail } from './vale/environment-quality.js';
-import { touchBoss } from './mobile-device.js';
+import { performanceDetail, performanceMeadow } from './vale/environment-quality.js';
 
 // The original lawn submits an entire square of blades, even behind the
-// camera. Bellwater and mobile boss fights use a small batch per instance.
+// camera. Bellwater and the Performance meadow batch blades by patch.
 // Submit only batches on visible patches, at the same density per m².
 const BATCH = 32;
-const MOBILE_FIGHT = touchBoss && performanceDetail;
-const PATCHES = VALE || MOBILE_FIGHT;
+const PATCHES = VALE || performanceMeadow;
 const lawnOptions = PATCHES && new URLSearchParams(globalThis.location?.search ?? '');
-// Performance renders at phone-scale resolutions. Keep the seed grids and
+// Performance renders at reduced resolutions. Keep the seed grids and
 // full density underfoot, then hand over to the matching ground colours
 // before the distant blades become subpixel. Other presets use the full lawn.
-const MOBILE = PATCHES && performanceDetail && lawnOptions.get('grassMobile') !== '0';
+const COMPACT = PATCHES && performanceDetail && lawnOptions.get('grassMobile') !== '0';
 const SKIP_EMPTY = PATCHES && lawnOptions.get('grassskip') !== '0';
 const EARLY = SKIP_EMPTY && lawnOptions.get('grassearly') !== '0';
 // &grasstemplate=0 restores one instance per seed. The older &grassskip=0
@@ -59,7 +57,7 @@ const CLIP_ROOT = CLIP ? /* glsl */ `
   if (uLawn.z == 0.0 && abs(gW.x - 0.25) <= 320.0) {
     vec3 gEye = mat3(viewMatrix) * (vec3(gW.x, gY + 0.32, gW.y) - cameraPosition);
     vec2 gScale = vec2(projectionMatrix[0][0], projectionMatrix[1][1]);
-    vec2 gPad = sqrt(gScale * gScale + 1.0) * (uLawn.y > 0.0 ? ${MOBILE_FIGHT ? '3.3 : 1.65' : '2.95 : 1.48'});
+    vec2 gPad = sqrt(gScale * gScale + 1.0) * (uLawn.y > 0.0 ? ${performanceMeadow ? '3.3 : 1.65' : '2.95 : 1.48'});
     if (any(greaterThan(abs(gEye.xy) * gScale + gEye.z, gPad))) ${EMPTY}
   }` : '';
 // Either zero factor guarantees a degenerate blade, stem or flower head.
@@ -231,8 +229,8 @@ function scatter(geometries, own, count, seed, air, riding) {
     update(p, frustum, ground, canGrow) {
       // Classic blades are taller, and a flying Cleave clod can carry
       // grass beyond its original patch. Let the shader position it.
-      const ride = MOBILE_FIGHT && riding?.();
-      const margin = MOBILE_FIGHT ? 1.8 : 1.5;
+      const ride = performanceMeadow && riding?.();
+      const margin = performanceMeadow ? 1.8 : 1.5;
       const texture = air?.uniforms?.tHeight?.value;
       const doorPatch = air?.uniforms?.tValeWear?.value?.userData?.doorPatch;
       const version = texture?.userData?.terrainRevision ?? texture?.version;
@@ -269,7 +267,7 @@ function scatter(geometries, own, count, seed, air, riding) {
         }
         box.min.set(x - margin, lo, z - margin);
         box.max.set(x + size + margin, hi, z + size + margin);
-        if (!frustum.intersectsBox(box) && !(ride && riding(x, z, size))) continue;
+        if (frustum && !frustum.intersectsBox(box) && !(ride && riding(x, z, size))) continue;
         // The patch address fixes every seed, independent of which other
         // patches are visible or the number of batches on a quality tier.
         let h = Math.imul(i, 73856093) ^ Math.imul(j, 19349663) ^ seed;
@@ -341,7 +339,7 @@ function blade(segs) {
 
 /** One layer of grass. tile: the side of the square it is laid in. fade: [from, to, raggedness, inner edge]. size: [half width, height, how much wider with distance]. */
 export function createGrass(air, { count, tile, segs, fade, size, seed, riding }) {
-  if (MOBILE) {
+  if (COMPACT) {
     // Keep the middle joint for wind, walking and shock waves up close.
     // Farther away a straight taper reaches the same swaying tip. Widen
     // its base to compensate for the taper and one fewer batch per patch.
@@ -360,7 +358,7 @@ export function createGrass(air, { count, tile, segs, fade, size, seed, riding }
   const field = scatter(simple ? [g, simple] : [g], own, count, seed, air, riding);
   // Share the terrain colour cache with its grass. The blade-specific
   // variation, wind, fire, cold and lighting still run at full precision.
-  const cached = MOBILE && air.uniforms?.tPigment;
+  const cached = COMPACT && air.uniforms?.tPigment;
   const m = shadowed(air, {
     side: THREE.DoubleSide, key: 'grass',
     vertexPars: SEED + (cached ? 'uniform sampler2D tPigment; uniform bool uPigmentReady;' : '') + (VALE ? 'uniform sampler2D tValePaving;' : '') + ' uniform vec2 uTile; uniform vec4 uFade; uniform vec3 uSize; varying float vT; varying vec3 vTip; varying vec3 vRoot; varying vec3 vWorld; varying float vGust; varying vec3 vGlow; varying vec3 vSeal;',
@@ -470,7 +468,7 @@ const HEAD = /* glsl */ `
 
 /** Flowers: stems and heads, in the same tiling as the grass. */
 export function createFlowers(air, { count, tile, fade, seed, riding }) {
-  if (MOBILE) fade = [21, 29, 7, -100];
+  if (COMPACT) fade = [21, 29, 7, -100];
   const own = { uTile: { value: new THREE.Vector2(tile, 0) }, uFade: { value: new THREE.Vector4(...fade) } };
   const FLOWER = /* glsl */ `
   // which flower grows here, and whether one does: kinds keep to their own drifts
@@ -495,7 +493,7 @@ export function createFlowers(air, { count, tile, fade, seed, riding }) {
   const common = SEED + ' uniform vec2 uTile; uniform vec4 uFade;';
   // --- stems ---
   // A single tapered stem on Performance, attached to the same head.
-  const sg = blade(MOBILE ? 1 : 2);
+  const sg = blade(COMPACT ? 1 : 2);
   const stemM = shadowed(air, {
     side: THREE.DoubleSide, key: 'stem',
     vertexPars: common + 'varying vec3 vWorld; varying float vT;',
@@ -503,7 +501,7 @@ export function createFlowers(air, { count, tile, fade, seed, riding }) {
   vec2 fToEye = normalize(cameraPosition.xz - gW + 1e-4), fSq = vec2(-fToEye.y, fToEye.x);
   float fT = position.y;
   vec3 transformed = vec3(gW.x, gY - 0.02, gW.y);
-  transformed.xz += gLean * 0.42 * fTall * fT * fT + fSq * position.x * ${MOBILE ? '0.009' : '0.007'} * step(0.001, fTall);
+  transformed.xz += gLean * 0.42 * fTall * fT * fT + fSq * position.x * ${COMPACT ? '0.009' : '0.007'} * step(0.001, fTall);
   transformed.y += fTall * (1.0 - 0.12 * gLL * gLL) * fT;
   ${LIVE ? 'if (gRide > 0.5) ' : ''}transformed = (gRideM * vec4(transformed, 1.0)).xyz;
   vWorld = transformed; vT = fT;`,

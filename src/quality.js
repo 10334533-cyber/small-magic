@@ -8,10 +8,11 @@
 // made less often, and less grass (each blade a little wider). `lowest` is low, and the boss fight with no buildings:
 // what he and the spells do to them is the most a slow card is asked for there.
 //
-// Manual settings and URL overrides take precedence. Auto chooses afresh on each
-// scene load. A slow result from a different scene must never limit this one.
+// Manual settings and URL overrides take precedence. A slow result from a
+// different scene must never limit this one.
 const SETS = {
-  // Mobile Sandbox and boss fights. Preserve the same destructible world and lighting cues.
+  // Mobile Auto and desktop Performance in Sandbox and boss fights.
+  // The frame budget scales the scene separately from the interface.
   performance: { ratio: 1.25, scale: 1, samples: 0, leaves: 0.18, leafSize: 1.6, leafShadow: 0, shadow: 512, shadowEvery: 4, grass: 0.16, grassWide: 1.65, buildings: 1 },
   // ratio: the most points of picture to a point of screen; scale: of that, how much is drawn (the rest is stretched);
   // samples: how many times each point of the picture is sampled, for smooth edges (the leaves' edges are made of it);
@@ -32,6 +33,9 @@ const SETS = {
 export const GRADES = ['high', 'medium', 'low', 'lowest', 'lowest-small'];
 /** Those Settings offers (the least is only found, where a machine needs it, or asked for in the address). */
 export const CHOICES = ['high', 'medium', 'low'];
+// Performance uses different geometry and shaders from the live-switchable
+// grades. Auto selects it at scene load, outside the live regrade ladder.
+export const qualityChoices = (performance) => ['auto', ...(performance ? ['performance'] : []), ...CHOICES.slice().reverse()];
 /** What a measure is made of. */
 export const gradeNamed = (name) => ({ name, says: name, ...(SETS[name] ?? SETS.high) });
 

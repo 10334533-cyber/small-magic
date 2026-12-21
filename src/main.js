@@ -19,7 +19,8 @@ import './mobile-menu.css';
 import './mobile-boss.css';
 import './touch.css';
 import { mobileDevice, touchBoss, savedSettings } from './mobile-device.js';
-import { performanceDetail as performanceMode } from './vale/environment-quality.js';
+import { autoPerformance, autoScene, desktopPerformance, desktopPreference, performanceBoss, performanceDetail as performanceMode } from './vale/environment-quality.js';
+import { forgetPerformance, rememberPerformance, slowStartup, watchLow } from './auto-performance.js';
 import { createMobileSession } from './mobile-session.js';
 import { installMobileApp } from './mobile-install.js';
 import { createTouchMenu } from './touch-menu.js';
@@ -29,7 +30,7 @@ import { warmPaint } from './vale/paint-cache.js';
 import { createWorld } from './meadow/world.js';
 import { createStaff } from './staff.js';
 import { createPage } from './page.js';
-import { CHOICES, GRADES, gradeNamed, preferLiveFrames, qualityOf } from './quality.js';
+import { CHOICES, GRADES, gradeNamed, preferLiveFrames, qualityChoices, qualityOf } from './quality.js';
 import { Walker } from './player.js';
 import { Input } from './input.js';
 import { createFx } from './fx.js';
@@ -113,15 +114,17 @@ import { createGiant } from './giant.js';
 
 const q = new URLSearchParams(location.search);
 // This is local to the renderer. Keep launch and map URLs clean.
-if (!SANDBOX && !touchBoss && q.get('q') === 'performance') q.delete('q');
-const automaticPerformance = performanceMode && !q.has('q');
+if (!performanceMode && q.get('q') === 'performance') q.delete('q');
+const automaticPerformance = performanceMode && !desktopPerformance && !q.has('q');
 if (performanceMode) q.set('q', 'performance');
 const touchMode = touchBoss || SANDBOX && q.get('touch') !== '0' && !q.has('capture') && !q.has('patch-test') &&
   (q.has('touch') || mobileDevice);
 const menuBoot = !q.has('sandbox') && !q.has('nowizard');
 const mobileTitle = mobileDevice && menuBoot;
 const mobileUI = mobileTitle || touchMode;
-const frameBudget = performanceMode ? createFrameBudget(touchBoss ? { boss: true } : { favorMotion: VALE && touchMode }) : null;
+const frameBudget = performanceMode ? createFrameBudget({
+  desktop: desktopPerformance, boss: performanceBoss, favorMotion: performanceBoss || (VALE && touchMode),
+}) : null;
 if (mobileUI) {
   document.documentElement.classList.add('mobile-device');
   document.querySelector('meta[name=viewport]').content += ', viewport-fit=cover';
@@ -141,9 +144,16 @@ const saved = savedSettings();
 // Only explicit debug overrides may request the previous measurement.
 let found = null;
 if (q.has('qv')) try { found = localStorage.getItem(gradeKey); } catch { /* unavailable */ }
-const grade = qualityOf(q, saved.quality ?? 'auto', found);
+// Use Low for the title and unsupported modes, retaining the choice for the
+// next Sandbox or boss load.
+const liveQuality = name => name === 'performance' && !performanceMode ? 'low' : name;
+const grade = qualityOf(q, liveQuality(saved.quality) ?? 'auto', found);
+// The geometry is fixed for the scene even when Auto chose it.
+if (autoPerformance) grade.auto = true;
+// Four wider blades in each near patch. Keep flower and far-patch counts.
+if (desktopPerformance && VALE && !q.has('qv')) Object.assign(grade, { grass: 0.15, grassWide: 1.8 });
 const capture = q.has('capture'), testing = q.has('patch-test');
-const lightStart = (SANDBOX || touchBoss) && (touchMode || performanceMode) && !capture && !testing;
+const lightStart = (SANDBOX || touchBoss || performanceBoss) && (touchMode || performanceMode) && !capture && !testing;
 const mobileWizard = (lightStart || mobileTitle) && import.meta.env.VITE_MOBILE_WIZARD === '1';
 // Overlap Bellwater's separate module graph and GLB download with terrain generation.
 // Observe failures immediately even though startup awaits the module later.
@@ -277,7 +287,7 @@ renderer.autoClear = false;
     // On the phone the title is a full-resolution still over a live duel.
     // Avoid probing high-resolution targets for a world hidden by the menu.
     autoStart = mobileTitle || navigator.deviceMemory <= 2 ? 'low' : 'medium';
-    if (grade.auto) {
+    if (grade.auto && !grade.fixed) {
       Object.assign(grade, gradeNamed(autoStart));
       renderer.setPixelRatio(drawRatio());
     }
@@ -410,10 +420,38 @@ function costNow(count = 10) {
   }
   return least;
 }
+// Check Low without synchronous pixel reads or any extra simulation ticks.
+// Draw one shadow update per three frames, just as Low does in play.
+async function checkLowAtLaunch() {
+  if (!autoScene || !grade.auto || grade.fixed || !lowDetail() || loaded ||
+      performance.getEntriesByType('navigation')[0]?.type === 'reload') return;
+  const eligible = () => !loaded && !begun && !document.hidden && document.visibilityState === 'visible' &&
+    grade.auto && !grade.fixed && lowDetail() && !renderer.getContext().isContextLost();
+  const measure = async () => {
+    await gpuDone();
+    const start = performance.now();
+    renderer.shadowMap.needsUpdate = true;
+    for (let i = 0; i < 3; i++) post.render(scene, camera, null, SUN);
+    await gpuDone();
+    const cost = (performance.now() - start) / 3;
+    (timings.lowCost ??= []).push(Math.round(cost * 10) / 10);
+    return cost;
+  };
+  if (!await slowStartup(eligible, measure, () => new Promise(resolve => setTimeout(resolve, 160)))) return;
+  const wanted = savedSettings().quality;
+  if ((wanted && wanted !== 'auto') || !rememberPerformance(autoScene, 'startup')) return;
+  // Only the initial, unplayed document may hand off automatically. A reload
+  // cannot trigger another reload, even when the browser discards storage.
+  if (arrival) try { sessionStorage.setItem(scoreKey, JSON.stringify({ ...arrival, until: Date.now() + 30000 })); } catch {}
+  say('Preparing Performance mode');
+  location.reload();
+  // Let the old document finish if the embedding host cancels navigation.
+  await new Promise(resolve => setTimeout(resolve, 1500));
+}
 // If a busy launch would cut detail, give queued work one chance to finish
 // under the loading screen. No frame fences or expensive upgrade trials in play.
 async function initialGrade() {
-  if (!grade.auto || capture || testing) return false;
+  if (!grade.auto || grade.fixed || capture || testing) return false;
   // Never time a throttled tab. Keep the game ready for the host and
   // measure when it's first visible, even if it loaded in the background.
   if (document.visibilityState !== 'visible') {
@@ -467,15 +505,14 @@ function confirmStartupGrade() {
   setTimeout(check, 650);
 }
 function findGrade(least = false, first = null) {
-  if (!grade.auto || capture || testing || document.visibilityState !== 'visible') return false;
+  if (!grade.auto || grade.fixed || capture || testing || document.visibilityState !== 'visible') return false;
   // On smaller devices test the budgeted map first. A manual selection always wins.
   testedHighPixels = 0;
   const initial = GRADES.indexOf(autoStart);
   regrade(GRADES[initial]);
   // (the least of them is only looked for where it is asked: by the boss fight, before its buildings are made)
   const last = least ? GRADES.length - 1 : LOW;
-  // A device starting on the lowest available sandbox tier has no
-  // decision left to make. Skip the synchronous GPU readbacks.
+  // Low is timed separately under the cover, without synchronous readbacks.
   if (initial === last) return true;
   if (probes.length > 48) probes.splice(0, probes.length - 24);
   let c = 0;
@@ -540,18 +577,45 @@ function countFrame(now) {
 function showFps(on) { fps.on = Boolean(on) && !capture; fps.from = 0; if (fps.el) { fps.el.hidden = !fps.on; if (!fps.on) fps.el.textContent = ''; } }
 // Ignore launch, resume and preset allocation frames. A single slow attack
 // cannot justify lowering the quality of everything that follows.
-const auto = { frames: [], slow: 0, left: 0, told: false, settle: 0 };
+const auto = { frames: [], slow: 0, left: 0, told: false, settle: 0, low: watchLow(), queued: false, manualPending: false };
 function settleAuto() {
+  auto.low.reset();
   auto.settle = 2000;
   auto.frames.length = 0;
   auto.slow = 0;
 }
 // (what it came to is said once a visit, for the game's numbers, as the looking ends)
-function autoFound() { if (auto.told || !grade.auto || grade.fixed) return; auto.told = true; track('quality_picked', { quality: grade.name, quality_level: grade.name, auto: true, sandbox_map: sandboxEvents?.map }); }
+function autoFound() {
+  if (auto.told || !grade.auto || (grade.fixed && !autoPerformance)) return;
+  auto.told = true;
+  track('quality_picked', { quality: grade.name, quality_level: grade.name, auto: true, sandbox_map: sandboxEvents?.map });
+}
+function suggestPerformance() {
+  auto.queued = rememberPerformance(autoScene, 'play');
+  if (!auto.queued) return;
+  autoFound();
+  const el = gradeNote.el;
+  if (!el) return;
+  gradeNote.done = false;
+  gradeNote.at = performance.now();
+  el.textContent = 'Performance mode next time · Pause to restart now';
+  el.hidden = false;
+  el.classList.add('on');
+}
 function autoGrade(ms) {
-  if (titled || !grade.auto || auto.left <= 0) return;
-  if (document.visibilityState !== 'visible' || !document.hasFocus() || ms > 500) { settleAuto(); return; }
+  if (titled || !grade.auto || grade.fixed || auto.queued || auto.manualPending) return;
+  const checkLow = autoScene && lowDetail();
+  if (auto.left <= 0 && !checkLow) return;
+  if (menuUp || document.visibilityState !== 'visible' || !document.hasFocus() || ms > 500) { settleAuto(); return; }
   if (auto.settle > 0) { auto.settle -= ms; return; }
+  if (checkLow) {
+    // Keep watching Low after the usual Auto window. Don't mistake a
+    // cinematic cast or its destruction burst for ordinary play.
+    if (auto.left > 0 && --auto.left === 0) autoFound();
+    if (book?.shown || bigEffects.some(inProgress)) { settleAuto(); return; }
+    if (auto.low.sample(ms)) { auto.low.reset(); suggestPerformance(); }
+    return;
+  }
   auto.left--; auto.frames.push(ms);
   if (auto.left <= 0) autoFound();
   if (auto.frames.length < 50) return;
@@ -589,7 +653,20 @@ say('Raising the walls');
 await turn();
 // (the boss fight, on a machine with little to spare, has none: what he and the spells do to them is the most it is
 // asked for there. Whether is found now, with the meadow as it stands seen from where they will begin.)
-if (q.has('boss') && grade.auto && !q.has('noruin')) { const s = world.start, y = world.ground(s.x, s.z) + 1.66; camera.position.set(s.x, y, s.z); camera.lookAt(s.x + Math.sin(s.yaw) * 10, y, s.z + Math.cos(s.yaw) * 10); camera.updateMatrixWorld(); /* (the meadow's shaders first, made without holding the page: drawn before they are, the first look was one stretch of seconds in which the page answered nothing; and drawn ten times unmeasured, for its first drawings still carry what a first drawing does) */ if (!liveFrames && !capture && !testing) { await post.compile(scene, camera); costNow(); await turn(); } findGrade(true); }
+if (q.has('boss') && grade.auto && !grade.fixed && !q.has('noruin')) {
+  const s = world.start, y = world.ground(s.x, s.z) + 1.66;
+  camera.position.set(s.x, y, s.z);
+  camera.lookAt(s.x + Math.sin(s.yaw) * 10, y, s.z + Math.cos(s.yaw) * 10);
+  camera.updateMatrixWorld();
+  if (!liveFrames && !capture && !testing) { await post.compile(scene, camera); costNow(); await turn(); }
+  findGrade(true);
+  // Check the Low renderer before falling back to a building-free arena.
+  if (autoScene && leastFound) {
+    regrade('low');
+    await checkLowAtLaunch();
+    regrade(leastFound);
+  }
+}
 bare = q.has('boss') && !grade.buildings;
 // Start linking the landscape while the CPU constructs the destruction world.
 // The final compile below still waits for all materials, including late effects.
@@ -1154,7 +1231,7 @@ function askReset() { if (bossHud && bossHud.boss <= 0) { if (fell.going < 0 && 
 const bout = { on: false, by: {} };
 const bossDevice = () => touchBoss && mobileDevice
   ? { mobile: true, controls: device, quality_level: grade.name }
-  : {};
+  : desktopPerformance ? { quality_level: grade.name } : {};
 function boutBegins() {
   if (!bossHud || bout.on) return;
   bout.on = true; bout.by = {};
@@ -1920,11 +1997,15 @@ if (!settleMagic) endWarmMagic();
 if (capture || testing) book?.warm(false);
 lap('first frames');
 await initialGrade();
+if (!timings.lowCost) await checkLowAtLaunch();
 if (vale && !capture && !testing) vale.water.live();
 lap('its measure');
 
+const bigEffects = [purple, rift, doom, zenith, nadir, gaze, gather, time, blast, hole].filter(Boolean);
+const inProgress = effect => effect.phase && effect.phase !== 'idle';
 let last = performance.now();
 function run() {
+  if (autoScene && grade.auto && !grade.fixed && lowDetail()) settleAuto();
   last = performance.now();
   mobileSample = mobileFrames; mobileFrom = 0; mobileFps = 0;
   // (every frame also looks at the window's size itself, in case a resize was ever missed)
@@ -2151,6 +2232,33 @@ if (!capture) {
   if (!(SET.stick >= 0.3 && SET.stick <= 3)) SET.stick = 1;
   const LOOK = [0.6, 0.8, 1, 1.3, 1.7], LOOKS = ['slow', 'gentle', 'as made', 'quick', 'fast'], look0 = input.sensitivity;
   let qualityWas = null;
+  // The lightweight meshes and shader variants are built at scene load.
+  // Never reset a sandbox or fight just because a player cycled through them.
+  const qualityLocked = grade.fixed && !(desktopPerformance && desktopPreference);
+  const offersPerformance = () => desktopPreference || (titled && !mobileUI && !begun);
+  const pendingQuality = () => {
+    if (!desktopPreference) return false;
+    const automatic = SET.quality === 'auto' && (auto.queued || (desktopPerformance && grade.auto));
+    return (SET.quality === 'performance' || automatic) !== desktopPerformance;
+  };
+  let restartFrom = 'settings';
+  const changeQuality = (reset = false) => {
+    if (offersPerformance()) {
+      if (auto.queued && gradeNote.el) { gradeNote.done = true; gradeNote.el.hidden = true; }
+      auto.queued = false;
+      auto.manualPending = SET.quality === 'performance';
+      if (reset || SET.quality === 'auto') forgetPerformance(autoScene);
+      if (desktopPerformance) grade.auto = false;
+      auto.low.reset();
+    }
+  };
+  const qualityLabel = () => {
+    if (qualityLocked) return grade.name;
+    if (pendingQuality()) return auto.queued ? 'auto (performance next start)' : `${SET.quality} (next start)`;
+    if (SET.quality === 'performance') return offersPerformance() ? 'performance' : grade.name;
+    if (GRADES.includes(SET.quality)) return SET.quality;
+    return mobileTitle && titled ? 'auto' : `auto (${grade.says ?? grade.name})`;
+  };
   // (the measure the player chose, for the game's numbers: said when it has stood a moment, for each press of
   // Quality steps it on, and one choice is often a few presses; or as the page goes, if it goes first)
   let pickedT = 0, pickedOwed = false;
@@ -2164,10 +2272,11 @@ if (!capture) {
     if (!q.has('flashes')) feel.soft = SET.flashes === 'soft';
     SEEN.way = WAYS[q.get('rival')] ? q.get('rival') : WAYS[SET.rival] ? SET.rival : 'both';
     // (the measure of quality: what Settings says; at `auto` the game finds it for itself, and chosen afresh it begins again from all of it)
-    if (!grade.fixed && SET.quality !== qualityWas) {
+    if (!grade.fixed && !pendingQuality() && SET.quality !== qualityWas) {
       const first = qualityWas === null; qualityWas = SET.quality;
       if (!first) qualityRevision++;
-      if (GRADES.includes(SET.quality)) { grade.auto = false; regrade(SET.quality); }
+      const name = liveQuality(SET.quality);
+      if (GRADES.includes(name)) { grade.auto = false; regrade(name); }
       else { grade.auto = true; if (!first) { regrade(autoStart); findGrade(); } auto.left = 600; settleAuto(); }
     }
     // (half way along its slider is about half as loud to the ear, which is a quarter of the signal)
@@ -2337,7 +2446,8 @@ if (!capture) {
         { do: 'flashes', text: 'Flashes', value: SET.flashes === 'soft' ? 'soft' : 'full' },
         duelling && !begun && { do: 'meadow', text: 'Classic Meadow', value: 'Sandbox' },
         duelling && { do: 'rival', text: 'Rival shown', value: WAYS[SEEN.way] },
-        { do: 'quality', text: 'Quality', value: grade.fixed ? grade.name : GRADES.includes(SET.quality) ? SET.quality : mobileTitle && titled ? 'auto' : `auto (${grade.says ?? grade.name})`, off: grade.fixed },
+        { do: 'quality', text: 'Quality', value: qualityLabel(), off: qualityLocked },
+        pendingQuality() && { do: 'restartQuality', text: 'Restart to apply' },
         { do: 'fps', text: 'Frame rate', value: SET.fps ? 'shown' : 'hidden' },
         { do: 'mouse', text: touchPrefs() ? 'Touch sensitivity' : 'Mouse sensitivity', slide: mouseAt() / (MOUSE.length - 1), home: MOUSE.indexOf(100) / (MOUSE.length - 1), value: `${MOUSE[mouseAt()]}%` },
         touchPrefs() ? { do: 'touchLeft', text: 'Move with', value: SET.touchLeft ? 'right thumb' : 'left thumb' } : { do: 'stick', text: 'Controller sensitivity', slide: stickAt() / (STICK.length - 1), home: STICK.indexOf(100) / (STICK.length - 1), value: `${STICK[stickAt()]}%` },
@@ -2347,13 +2457,18 @@ if (!capture) {
         BACK,
       ],
     }),
+    restartQuality: () => ({
+      title: 'Change quality', esc: restartFrom,
+      text: `<p>Restart the ${SANDBOX ? 'sandbox' : 'fight'}?</p><p class="small">${SANDBOX ? 'The world will reset.' : 'The fight will start over.'} You can also keep playing and use the new setting next time.</p>`,
+      lines: [{ do: restartFrom, text: 'Back' }, { do: 'applyQuality', text: 'Restart now' }],
+    }),
     // (in a game: stopped, or, against another player, only the mouse let go, for their page goes on)
     leaveask: () => ({ title: '', esc: 'resume', text: `<p><b>Leave the match?</b></p>${net?.stakes ? '<p class="small">It counts as a loss, and Quick match is locked for 2 minutes</p>' : ''}`, lines: [{ do: 'resume', text: 'Keep playing' }, { do: 'leave', text: 'Leave', sure: true }] }),
     pause: () => ({
       title: net?.playing ? '' : 'Paused', esc: 'resume',
       lines: bossHud && bossHud.boss <= 0
         ? [{ do: 'again', text: 'Fight again' }, { do: 'leave', text: 'Leave to the title' }, { do: 'controls', text: 'Controls' }, { do: 'settings', text: 'Settings' }, { do: 'resume', text: 'Resume' }]
-        : [{ do: 'resume', text: 'Resume' }, ...(travelPage ? [{ do: 'travel', text: 'Map' }] : []), { do: 'controls', text: 'Controls' }, { do: 'settings', text: 'Settings' }, { do: 'leave', text: net?.playing ? 'Leave the duel' : 'Leave to the title' }],
+        : [{ do: 'resume', text: 'Resume' }, auto.queued && { do: 'restartQuality', text: 'Restart in Performance mode' }, ...(travelPage ? [{ do: 'travel', text: 'Map' }] : []), { do: 'controls', text: 'Controls' }, { do: 'settings', text: 'Settings' }, { do: 'leave', text: net?.playing ? 'Leave the duel' : 'Leave to the title' }],
     }),
     credits: () => ({
       title: 'Credits',
@@ -2472,7 +2587,9 @@ if (!capture) {
       else if (act === 'pick') pickRules(l.rules);
       else if (act === 'sound') { SET.sound = !SET.sound; settle(); menu.draw(); }
       else if (act === 'fps') { SET.fps = !SET.fps; settle(); menu.draw(); }
-      else if (act === 'quality') { const all = ['auto', ...CHOICES.slice().reverse()]; SET.quality = all[(all.indexOf(SET.quality) + 1) % all.length]; settle(); menu.draw(); qualityPicked(); }
+      else if (act === 'quality') { const all = qualityChoices(offersPerformance()); SET.quality = all[(all.indexOf(SET.quality) + 1) % all.length]; changeQuality(); settle(); menu.draw(); qualityPicked(); }
+      else if (act === 'restartQuality' && pendingQuality()) { restartFrom = menu.page; page('restartQuality'); }
+      else if (act === 'applyQuality' && pendingQuality()) { qualitySaid(); location.reload(); }
       else if (act === 'music') { SET.music = !SET.music; settle(); menu.draw(); }
       else if (act === 'camera') { const all = Object.keys(CAMERAS); SET.camera = all[(Math.max(0, all.indexOf(SET.camera)) + 1) % all.length]; settle(); menu.draw(); }
       else if (act === 'shake') { const all = Object.keys(SHAKES); SET.shake = all[(Math.max(0, all.indexOf(SET.shake)) + 1) % all.length]; settle(); menu.draw(); }
@@ -2484,7 +2601,7 @@ if (!capture) {
       else if (act === 'mouse') { const n = MOUSE.length - 1, i = Math.min(n, Math.max(0, l.to !== undefined ? Math.round(l.to * n) : mouseAt() + l.by)); const setting = touchPrefs() ? 'touchLook' : 'mouse'; if (MOUSE[i] / 100 !== SET[setting]) { SET[setting] = MOUSE[i] / 100; settle(); menu.draw(); } }
       else if (act === 'stick') { const n = STICK.length - 1, i = Math.min(n, Math.max(0, l.to !== undefined ? Math.round(l.to * n) : stickAt() + l.by)); if (STICK[i] / 100 !== SET.stick) { SET.stick = STICK[i] / 100; settle(); menu.draw(); } }
       // (all of Settings as it was made; what only ?dev shows is left as it is)
-      else if (act === 'defaults') { Object.assign(SET, AS_MADE, dev ? { menu: SET.menu, look: SET.look } : null); settle(); showDevice(); menu.draw(); }
+      else if (act === 'defaults') { Object.assign(SET, AS_MADE, dev ? { menu: SET.menu, look: SET.look } : null); changeQuality(true); settle(); showDevice(); menu.draw(); }
       else if (act === 'menus') { const i = MENUS.findIndex(([k]) => k === SET.menu); SET.menu = MENUS[(i + 1) % MENUS.length][0]; settle(); menu.draw(); setTimeout(() => sound?.cue('menu', { what: 'choose', set: SET.menu }), 260); }
       else if (act === 'piece') { const all = music.pieces, i = all.findIndex((p) => p.id === SET.piece); SET.piece = all[(i + 1) % all.length].id; settle(); menu.draw(); }
       else if (act === 'view') { SET.behind = !SET.behind; settle(); menu.draw(); }
@@ -2811,6 +2928,7 @@ if (!capture) {
 }
 lab.reset = resetMeadow; lab.askReset = askReset; lab.fightAgain = fightAgain;
 lab.ready = true;
+if (autoPerformance) autoFound();
 confirmStartupGrade();
 // (for the game's numbers: the page is ready to use, so long after it began to load; whether it is the tab's first, and on a touch screen)
 {

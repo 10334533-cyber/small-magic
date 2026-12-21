@@ -5,7 +5,7 @@
 import { Box3, BufferGeometry, ConeGeometry, CylinderGeometry, Matrix4, Quaternion, Sphere, SphereGeometry, TorusGeometry, Vector3 } from 'three';
 import { cap, drum, hoop, orb } from './buildings-kit.js';
 import { pose } from './destruction-model.js';
-import { performanceDetail } from './environment-quality.js';
+import { desktopPerformance, performanceDetail } from './environment-quality.js';
 
 const matrix = new Matrix4();
 const collapsed = new Matrix4().makeScale(0, 0, 0);
@@ -28,7 +28,8 @@ function transformed(box) {
 }
 
 export const qualityTier = (q) => (q === 'low' ? 0 : q === 'high' ? 2 : 1);
-const trimDistances = [performanceDetail ? 46 : 62, 102, 156];
+// Keep windows and roof trim across the river at desktop viewing sizes.
+const trimDistances = [performanceDetail && !desktopPerformance ? 46 : 62, 102, 156];
 
 // Large districts keep primary structures in a small number of draws. Fine
 // detail needs smaller neighbourhoods so distant streets can shed their trim.
@@ -478,7 +479,11 @@ function curveTier(batch, eye, frustum, zoom) {
 
 export function cullTrim(batch, tier, eye, frustum, walls, zoom = 1) {
   const { mesh, motion } = batch;
-  let distance = eye ? (batch.range ?? mesh.boundingBox).distanceToPoint(eye) : 0;
+  // A split street can span both banks. Apply the desktop Performance
+  // cutoff to each static section, keeping the shared range during spells.
+  const perSection = desktopPerformance && tier === 0 && batch.range && !motion && !deforming(batch.air);
+  const range = perSection ? mesh.boundingBox : batch.range ?? mesh.boundingBox;
+  let distance = eye ? range.distanceToPoint(eye) : 0;
   if (eye && motion) distance = Math.min(distance, motion.bounds.distanceToPoint(eye));
   // Hardware on a distant window is well below a pixel. Only optional,
   // non-colliding decoration ever participates in these distance limits.

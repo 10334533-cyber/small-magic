@@ -22,8 +22,7 @@
 // he is thrown down for a while. His life is one, in three parts: dusk, night (from two thirds), midnight (from one).
 // With each he is quicker, does more at once, and strings more of it together.
 import * as THREE from 'three';
-import { touchBoss } from './mobile-device.js';
-import { performanceDetail } from './vale/environment-quality.js';
+import { performanceBoss as compact } from './vale/environment-quality.js';
 import { makeSun } from './zenith.js';
 import { SUN } from './air.js';
 import { makeMoons } from './moon.js';
@@ -240,7 +239,7 @@ const EMBER = [2.3, 0.34, 0.1], BLOOD = [1.7, 0.07, 0.05], DARK = [0.04, 0.008, 
 // animate on the same skeleton. Build a lighter index for these passes once,
 // retaining the original attributes and animation weights. A cell cannot
 // cross dominant bones, so e.g. the fingers don't weld to one another.
-function mobileSilhouette(src) {
+function compactSilhouette(src) {
   const { position, skinIndex, skinWeight } = src.attributes;
   if (!skinIndex || !skinWeight || !src.index || !src.boundingBox || position.count < 20000) return src;
   const { min, max } = src.boundingBox;
@@ -271,7 +270,6 @@ function mobileSilhouette(src) {
 
 export function createNightBoss({ renderer, scene, camera, world, air, fx, walker, other, mine = null, hud, spells, zenith = null, blast = null, hole = null, smite = null, cleave = null, constellation = null, vermilion = null, earth = null, gaze = null, time = null, fire = null, ruin = null, shock = null, heard = null, begun = () => true, levelPace = 1, thrift = () => false, touchGuard = null }) {
   const B = NIGHT_BOSS, f = walker.feet; let S = B.tall;
-  const mobile = touchBoss && performanceDetail;
   // ---- drawn once before the fight. A card builds a thing the first time it is really drawn, and holds the frame
   // until it has: so everything of his that goes into the scene is kept here as it is made, and `warm` has it all
   // drawn for a few frames under the cover at loading, seen or not, wherever it lies. (Without it his coming down,
@@ -576,7 +574,7 @@ export function createNightBoss({ renderer, scene, camera, world, air, fx, walke
     Object.defineProperty(own_.uCharge, 'value', { get: () => Math.max(lit.you, v), set: (x) => { v = x; } });
   });
   shock?.tint?.(1.5, 0.16, 0.08);
-  const moons = makeMoons(renderer, mobile ? 256 : 512);
+  const moons = makeMoons(renderer, compact ? 256 : 512);
   const halo = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, uniforms: { uOn: { value: 0 }, uNow: { value: 0 }, uBreak: { value: 0 } },
     vertexShader: 'varying vec2 vC; void main() { vC = uv * 2.0 - 1.0; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
     fragmentShader: /* glsl */ `uniform float uOn; uniform float uNow; uniform float uBreak; varying vec2 vC;
@@ -603,7 +601,7 @@ export function createNightBoss({ renderer, scene, camera, world, air, fx, walke
   // The same moving noise distorts each of the skinned outlines. A repeating
   // 32 KiB volume trades eight sine hashes per sample for one trilinear lookup.
   let noise;
-  if (mobile) {
+  if (compact) {
     const data = new Uint8Array(32 ** 3);
     for (let i = 0; i < data.length; i++) {
       const n = Math.sin((i & 31) * 127.1 + ((i >> 5) & 31) * 311.7 + (i >> 10) * 74.7) * 43758.5453;
@@ -735,9 +733,9 @@ export function createNightBoss({ renderer, scene, camera, world, air, fx, walke
       gl_FragColor = vec4(c, min(1.0, a * (0.9 + 0.3 * fres) + uFlat * smoothstep(0.3, 0.6, a)));`}
     }`;
   const shadeMat = (kind, more, U = shadeU) => new THREE.ShaderMaterial({
-    defines: mobile ? { NIGHT_MOBILE: 1 } : {},
+    defines: compact ? { NIGHT_MOBILE: 1 } : {},
     uniforms: {
-      ...U, ...(mobile ? { tNoise: { value: noise } } : {}),
+      ...U, ...(compact ? { tNoise: { value: noise } } : {}),
       uPush: { value: 0 }, uRag: { value: 0 }, uRise: { value: 0 }, uCarve: { value: 0 }, uGain: { value: 1 },
     },
     vertexShader: shadeVs, fragmentShader: shadeFs(kind), transparent: true, depthWrite: false, ...more,
@@ -755,10 +753,10 @@ export function createNightBoss({ renderer, scene, camera, world, air, fx, walke
   const eyeA = V(), eyeUp = V(), eyeF = V(), eyeR = V();
   const shadeTall = () => (growOn ? (last.on ? B.shade.tall[2] / size.k : 0) : B.shade.tall[part - 1]);
   const shadeG = new THREE.Matrix4(), shadeT = new THREE.Matrix4(), umbra = { on: 0, k: 0, x: home.x, z: home.z, parts: [], hurt: 0, tall: 0, low: 0.5, away: 0 };
-  const silhouettes = mobile ? new WeakMap() : null;
+  const silhouettes = compact ? new WeakMap() : null;
   function silhouette(geometry) {
     if (!silhouettes) return geometry;
-    if (!silhouettes.has(geometry)) silhouettes.set(geometry, mobileSilhouette(geometry));
+    if (!silhouettes.has(geometry)) silhouettes.set(geometry, compactSilhouette(geometry));
     return silhouettes.get(geometry);
   }
   if (shadeOn) other.body.traverse((o) => {
@@ -776,7 +774,7 @@ export function createNightBoss({ renderer, scene, camera, world, air, fx, walke
   // black only his eyes and his grin. The same bones drawn again in the shade's own stuff (`&evil=0`: as he was) ----
   const evilOn = !/[?&]evil=0/.test(location.search);
   const selfU = darkU(); selfU.uFlat.value = 1; selfU.uFace.value = 1; selfU.uSmoke.value = 0.14; selfU.uOn.value = 1; selfU.uFade.value = 1; selfU.uRim.value.setRGB(2.8, 0.1, 0.04);
-  const selfPre = shadeMat('pre', { colorWrite: false, depthWrite: true, side: THREE.DoubleSide }, selfU), selfDraw = shadeMat('body', { depthWrite: mobile, depthFunc: THREE.LessEqualDepth, side: THREE.DoubleSide }, selfU);
+  const selfPre = shadeMat('pre', { colorWrite: false, depthWrite: true, side: THREE.DoubleSide }, selfU), selfDraw = shadeMat('body', { depthWrite: compact, depthFunc: THREE.LessEqualDepth, side: THREE.DoubleSide }, selfU);
   const selfWide = shadeMat('edge', { side: THREE.BackSide, blending: THREE.AdditiveBlending }, selfU), selfThin = shadeMat('edge', { side: THREE.BackSide, blending: THREE.AdditiveBlending }, selfU), selfBlack = shadeMat('dark', { side: THREE.BackSide }, selfU);
   const self = { parts: [], origs: [], px: 0, py: 0, pz: 0, vx: 0, vy: 0, vz: 0 };
   // (tongues of flame: each a card that stands on a point, turned to the eye, and is cut to a tongue's shape)
@@ -906,8 +904,8 @@ export function createNightBoss({ renderer, scene, camera, world, air, fx, walke
   // (he is not shown), and a strip of ground from his feet to yours reads it: his feet at its foot, his head at you.
   // It lies on the land as the land lies, a little over it, so that it darkens the grass's feet and the blades stand
   // out of it, and your own hands and the trees are in front of it. ----
-  const shadowSize = mobile ? 256 : 512;
-  const shadow = { rt: new THREE.WebGLRenderTarget(shadowSize, shadowSize, { depthBuffer: true, samples: mobile ? 0 : 4, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter }), scene: new THREE.Scene(), cam: new THREE.OrthographicCamera(-1, 1, 1, -1, 1, 400), busy: false, col: new THREE.Color(), sz: new THREE.Vector2() };
+  const shadowSize = compact ? 256 : 512;
+  const shadow = { rt: new THREE.WebGLRenderTarget(shadowSize, shadowSize, { depthBuffer: true, samples: compact ? 0 : 4, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter }), scene: new THREE.Scene(), cam: new THREE.OrthographicCamera(-1, 1, 1, -1, 1, 400), busy: false, col: new THREE.Color(), sz: new THREE.Vector2() };
   shadow.geo = new THREE.PlaneGeometry(1, 1, 16, 80);
   shadow.mat = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms: { tMask: { value: shadow.rt.texture }, uGrow: { value: 0 }, uDrain: { value: 0 }, uNow: { value: 0 } },
     vertexShader: 'varying vec2 vUv; void main() { vUv = uv; vec4 p = projectionMatrix * viewMatrix * vec4(position, 1.0); p.z -= 0.0012 * p.w; gl_Position = p; }',
@@ -937,10 +935,10 @@ export function createNightBoss({ renderer, scene, camera, world, air, fx, walke
     if (!o.isMesh || o.userData.shade || !o.geometry?.attributes?.position || o.geometry.attributes.position.count < 60) return;
     if (!staffOn && inStaff(o)) return;
     self.origs.push(o);
-    // Phones keep the inked edge and the body. Write its depth in the same
+    // Performance keeps the inked edge and body. Write its depth in the same
     // pass, avoiding a third skin of the full mesh and a second scene render.
     for (const [mat, order] of [[selfThin, -3.88], [selfPre, -3.6], [selfDraw, -3.5]]) {
-      if (mobile && mat === selfPre) continue;
+      if (compact && mat === selfPre) continue;
       const c = o.isSkinnedMesh ? new THREE.SkinnedMesh(silhouette(o.geometry), mat) : new THREE.Mesh(o.geometry, mat);
       c.userData.shade = true; c.frustumCulled = false; c.renderOrder = order; c.matrixAutoUpdate = false; c.matrixWorldAutoUpdate = false; c.visible = false; c.castShadow = c.receiveShadow = false;
       if (o.isSkinnedMesh) { c.bindMode = THREE.DetachedBindMode; c.bind(o.skeleton, o.bindMatrix); c.onBeforeRender = () => c.matrixWorld.copy(o.bindMatrix); }
@@ -958,7 +956,7 @@ export function createNightBoss({ renderer, scene, camera, world, air, fx, walke
   // drawings a second, each held; in each his black and his burning line are set down a little out of their places,
   // and not out of the same places, so that his line leaves him, the night bites into him, and bits of him lie
   // outside him. (`&sketch=0` on the link: he is drawn straight into the scene, as before.) ----
-  const sketchOn = evilOn && !mobile && !/[?&]sketch=0/.test(location.search);
+  const sketchOn = evilOn && !compact && !/[?&]sketch=0/.test(location.search);
   const sketch = sketchOn ? { rt: new THREE.WebGLRenderTarget(64, 64, { type: THREE.HalfFloatType, depthBuffer: true, samples: 4 }), scene: new THREE.Scene(), busy: false, sz: new THREE.Vector2(), col: new THREE.Color(), P: V(), a: V(), b: V(), p0: new THREE.Vector2(), p1: new THREE.Vector2(), tall: 1, amt: 0, fray: 0, ghost: 0 } : null;
   if (sketch) made.push(sketch.scene);
   if (sketch) {
@@ -1065,8 +1063,8 @@ export function createNightBoss({ renderer, scene, camera, world, air, fx, walke
     hR.copy(mask.R).multiplyScalar(cr).addScaledVector(mask.U, sr); hU.copy(mask.U).multiplyScalar(cr).addScaledVector(mask.R, -sr);
     // With the body drawn directly into the world depth buffer the painted
     // eyes must clear the animated face. Keep their exact projected size.
-    const lift = mobile ? Math.min(0.25, T * 0.1 / mask.P.distanceTo(camera.position)) : 0;
-    if (mobile) mask.P.lerp(camera.position, lift);
+    const lift = compact ? Math.min(0.25, T * 0.1 / mask.P.distanceTo(camera.position)) : 0;
+    if (compact) mask.P.lerp(camera.position, lift);
     maskCard.matrixWorld.makeBasis(hR.multiplyScalar(W * (1 - lift)), hU.multiplyScalar(W * (1 - lift)), mask.F).setPosition(mask.P);
     maskU.uOn.value = on * (low ? 0.6 : 1); maskU.uGain.value = M.gain * (1 + 0.35 * circle + (row === 2 ? 0.25 : 0));
     maskCard.visible = true;
@@ -1176,7 +1174,7 @@ export function createNightBoss({ renderer, scene, camera, world, air, fx, walke
   // may hold one face, set a little off its middle, of its own size, turned and mirrored its own way: some two hundred of them,
   // most small and far, a few great. Each comes when the fight has gone as far as its own number.)
   const grin = { flare: 0, at: 0, faces: [] };
-  const grinTex = (name) => { const t = new THREE.TextureLoader().load(`boss/night/${name}`); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.MirroredRepeatWrapping; t.anisotropy = mobile ? 1 : 4; return t; };
+  const grinTex = (name) => { const t = new THREE.TextureLoader().load(`boss/night/${name}`); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.MirroredRepeatWrapping; t.anisotropy = compact ? 1 : 4; return t; };
   // (the night's sky is an aurora now (blendi, 2026-12-09, of the faces: "a bit much rn lol, especially considering erebus' face doesn't look like this anymore"; of
   // twelve pictures of other skies he chose the blood aurora, "but the aurora must hold up!"). Curtains of red light hang across the whole sky: a few long sheets that
   // wander and fold, each standing straight up from a ragged foot, white with heat at the foot and dying upward into dark red, in fine rays, burning along some reaches
@@ -1228,7 +1226,7 @@ export function createNightBoss({ renderer, scene, camera, world, air, fx, walke
         float lum = max(sum.r, 1e-4), soft = (1.0 - exp(-lum * 1.2)) / lum; vec3 o = sum * soft; o.gb += vec2(0.62, 0.5) * smoothstep(1.1, 3.2, lum) * 0.6;
         return o; }
   `;
-  // On phones, integrate the curtains once, before play, in a stereographic
+  // On Performance, integrate the curtains once before play in a stereographic
   // map of the hemisphere. Its rays then move with two samples of the same
   // drifting noise as the live volume. The mist, stars, heat and eyes above
   // and below them still animate and react to the fight independently.
@@ -1283,7 +1281,7 @@ export function createNightBoss({ renderer, scene, camera, world, air, fx, walke
   grin.mesh = new THREE.Mesh(new THREE.SphereGeometry(1, 48, 24), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor, side: THREE.BackSide, uniforms: grinU,
     vertexShader: 'varying vec3 vDir; void main() { vDir = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
     fragmentShader: `uniform sampler2D tFaces, tMist, tAur, tEyes; uniform float uT, uHeat, uGo, uAll, uAur, uGrins, uSteps; varying vec3 vDir;
-      ${mobile ? diskLight : curtains}
+      ${compact ? diskLight : curtains}
       float h3(vec3 p) { return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453); }
       float h2(vec2 p) { return fract(sin(dot(p, vec2(269.5, 183.3))) * 43758.5453); }
       float n3(vec3 p) { vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
@@ -1341,7 +1339,7 @@ vec3 faces = vec3(0.0); float gather = 0.0, hole = 0.0, less = uAur > 0.002 ? 0.
         float veil = thick * (0.5 + 0.3 * min(ml * 2.0, 1.0)) * hor * uAll * less;
         vec3 back = ((col - faces * 1.5) * less * hor + aurora(d) * 1.25) * (1.0 - 0.9 * hole);
         gl_FragColor = vec4((back + faces * 1.5 * hor) * uAll, max(veil, 0.92 * hole * hor * uAll)); }` }));
-  if (mobile) cacheCurtains(grin.mesh.material);
+  if (compact) cacheCurtains(grin.mesh.material);
   grin.mesh.frustumCulled = false; grin.mesh.renderOrder = -7; grin.mesh.visible = false; scene.add(grin.mesh);
   // ---- where he is: a glow behind him that is larger the further off he is, and a mark at the edge of the view when he is out of it ----
   const beacon = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { uOn: { value: 0 } },

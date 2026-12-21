@@ -114,27 +114,34 @@ async function left() {
 }
 
 async function quality() {
-  // found by the game, once a visit, as its looking ends
+  // Auto evaluates real gameplay frames. The title is a still and never
+  // completes the measurement window on its own.
   {
-    const t = await open(BASE);
+    const t = await open(BASE + '?sandbox&nopad&nosound');
+    await t.p.mouse.click(640, 360);
     const t0 = Date.now();
     while (Date.now() - t0 < 120000 && !t.of('quality_picked').length) await wait(1000);
     const e = t.of('quality_picked');
     check(e.length === 1 && e[0].props.auto === true && ['high', 'medium', 'low', 'lowest'].includes(e[0].props.quality), `auto: one quality_picked ${JSON.stringify(e.map((x) => x.props))} after ${Math.round((Date.now() - t0) / 1000)} s`);
     await t.ctx.close();
   }
-  // chosen by the player: three presses (auto, low, medium, high), said once, as it stands
+  // chosen by the player: Auto -> Performance -> Low -> Medium -> High, said once
   {
     const t = await open(`${BASE}?q=`);
     await t.p.evaluate(() => { localStorage.removeItem('small-magic.settings'); });
     await click(t.p, '[data-do="settings"]'); await wait(300);
     const before = t.of('quality_picked').length;
-    for (let i = 0; i < 3; i++) { await click(t.p, '[data-do="quality"]'); await wait(250); }
+    for (let i = 0; i < 4; i++) { await click(t.p, '[data-do="quality"]'); await wait(250); }
     await wait(1000);
     check(t.of('quality_picked').length === before, 'chosen: nothing said while still pressing');
     await wait(3000);
     const e = t.of('quality_picked').slice(before);
     check(e.length === 1 && e[0].props.auto === false && e[0].props.quality === 'high', `chosen: one quality_picked ${JSON.stringify(e.map((x) => x.props))}`);
+    await click(t.p, '[data-do="quality"]');
+    await click(t.p, '[data-do="quality"]');
+    await wait(3300);
+    const chosen = t.of('quality_picked').slice(before + 1);
+    check(chosen.length === 1 && !chosen[0].props.auto && chosen[0].props.quality_level === 'performance', 'Performance reports a single manual selection');
     check(!t.errors.length, `quality: no console errors ${t.errors.slice(0, 2).join(' | ')}`);
     await t.ctx.close();
   }
