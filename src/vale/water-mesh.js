@@ -4,6 +4,7 @@ import * as T from 'three';
 import { MAP } from '../air.js';
 import { RIVER, BROOK } from './layout.js';
 import { waterAt } from './terrain.js';
+import { performanceDetail } from './environment-quality.js';
 
 const clamp = (a, l, h) => Math.max(l, Math.min(h, a));
 
@@ -108,7 +109,9 @@ function refineFalls(pos, flow, index) {
 // Cover the full map, using the same coarse cells on dry hills as at sea.
 export function waterTiles(ctx, falls) {
   const { world } = ctx;
-  const tiles = 2;
+  // Split on existing block boundaries so the frustum can reject more of
+  // the sheet, preserving the full mesh under excavated hills and banks.
+  const tiles = performanceDetail && ctx.quality === 'low' ? 4 : 2;
   const n = ctx.quality === 'high' ? 400 : 320;
   const pitch = n + 1,
     cells = pitch * pitch,
@@ -236,7 +239,13 @@ export function waterTiles(ctx, falls) {
           edge(i + block, j, -1, 0, top, k);
         }
       if (hasRapids) refineFalls(pos, flow, index);
-      if (index.length) output.push(waterGeo(pos, flow, index));
+      if (index.length) {
+        const geometry = waterGeo(pos, flow, index);
+        // A split tile's sphere must still enclose a Rift crest (6.1 m)
+        // and the smaller wind waves added in the vertex shader.
+        if (tiles > 2) geometry.boundingSphere.radius += 6.2;
+        output.push(geometry);
+      }
     }
 
   output.push(horizonWater(ctx));

@@ -12,7 +12,11 @@ const V = (x, y, z) => new THREE.Vector3(x, y, z);
 const TAU = Math.PI * 2, HEART = V(0.002, 0.198, 0);
 
 // The staff itself, whoever holds it: its wood, runes, crystal and what keeps the crystal company.
-function build({ air, atlas }) {
+function build({ air, atlas, compact = false }) {
+  // Third-person Performance view only. Keep the knots, the silhouette
+  // and every attachment. The small gold bands cover just a few pixels.
+  const band = (r, tube, radial, tubular) =>
+    new THREE.TorusGeometry(r, tube, compact ? 4 : radial, compact ? 10 : tubular);
   const U = air.uniforms;
   const own = {
     uSunV: { value: V(0, 1, 0) }, uSunCol: U.uSunCol, uSkyCol: U.uSkyCol, uNow: U.uNow, uShade: { value: 1 },
@@ -52,13 +56,13 @@ function build({ air, atlas }) {
   const WOOD = '#9a6a40', GOLD = '#d2a23c';
   // the shaft: not straight, thicker at its knots, flaring where the head leaves it
   const SHAFT = [V(0.012, -1.25, 0), V(-0.008, -0.9, 0.006), V(0.01, -0.55, -0.004), V(-0.006, -0.25, 0.005), V(0, -0.02, 0)];
-  add(coil(knead(roll(SHAFT, (t) => 0.02 + 0.003 * Math.sin(t * 23) + 0.0035 * Math.sin(t * 9 + 1), { around: 14, every: 0.02 }), 0.0025, 30, 3), SHAFT), WOOD, 0);
+  add(coil(knead(roll(SHAFT, (t) => 0.02 + 0.003 * Math.sin(t * 23) + 0.0035 * Math.sin(t * 9 + 1), compact ? { around: 8, every: 0.045 } : { around: 14, every: 0.02 }), 0.0025, 30, 3), SHAFT), WOOD, 0);
   // the grip: wrapped in leather, bound above and below with gold, and a strap wound across the wrapping
   const GRIP = [V(0.006, -0.72, 0.002), V(0.01, -0.55, -0.004), V(0.004, -0.4, 0)];
-  add(coil(roll(GRIP, 0.027, { around: 14, every: 0.02 }), GRIP), '#4a2f26', 1);
+  add(coil(roll(GRIP, 0.027, compact ? { around: 8, every: 0.04 } : { around: 14, every: 0.02 }), GRIP), '#4a2f26', 1);
   for (const y of [-0.73, -0.39]) {
-    add(new THREE.TorusGeometry(0.029, 0.006, 8, 22).rotateX(Math.PI / 2).translate(0.006, y, 0), GOLD, 2);
-    add(new THREE.TorusGeometry(0.0285, 0.0022, 6, 22).rotateX(Math.PI / 2).translate(0.006, y + (y < -0.5 ? 0.012 : -0.012), 0), GOLD, 2);
+    add(band(0.029, 0.006, 8, 22).rotateX(Math.PI / 2).translate(0.006, y, 0), GOLD, 2);
+    add(band(0.0285, 0.0022, 6, 22).rotateX(Math.PI / 2).translate(0.006, y + (y < -0.5 ? 0.012 : -0.012), 0), GOLD, 2);
   }
   { // (the strap, and the knot it ends in, with two tails)
     const strap = []; for (let i = 0; i <= 26; i++) { const u = i / 26, a = u * TAU * 2.5, y = -0.69 + u * 0.27; strap.push(V(0.008 + Math.cos(a) * 0.029, y, Math.sin(a) * 0.029)); }
@@ -69,19 +73,19 @@ function build({ air, atlas }) {
   }
   // the head: the wood goes on up and curls over, like the head of a fern, and the crystal hangs in the curl
   const HEAD = [V(0, -0.06, 0), V(0.005, -0.01, 0.002), V(0.03, 0.045, 0.004), V(0.066, 0.115, 0.006), V(0.078, 0.19, 0.004), V(0.056, 0.258, 0), V(0.008, 0.29, -0.004), V(-0.045, 0.272, -0.006), V(-0.074, 0.222, -0.004), V(-0.07, 0.165, 0), V(-0.045, 0.132, 0.004)];
-  add(coil(knead(roll(HEAD, (t) => 0.021 - 0.017 * t ** 0.8, { around: 12, every: 0.008 }), 0.0014, 45, 7), HEAD), WOOD, 0);
+  add(coil(knead(roll(HEAD, (t) => 0.021 - 0.017 * t ** 0.8, compact ? { around: 8, every: 0.016 } : { around: 12, every: 0.008 }), 0.0014, 45, 7), HEAD), WOOD, 0);
   // and a shoot off it, that reaches for the crystal from below
   const SHOOT = [V(0.014, 0.01, 0.004), V(-0.008, 0.05, 0.012), V(-0.022, 0.09, 0.01), V(-0.016, 0.122, 0.004)];
   add(coil(roll(SHOOT, (t) => 0.0095 - 0.007 * t, { around: 8, every: 0.008 }), SHOOT), WOOD, 0);
   // a collar of gold under the head, either side of the runes; and a ferrule where the curl ends
-  for (const [y, r, w] of [[-0.148, 0.0235, 0.0045], [-0.137, 0.0228, 0.002], [-0.083, 0.0232, 0.002], [-0.072, 0.024, 0.0045]]) add(new THREE.TorusGeometry(r, w, 8, 22).rotateX(Math.PI / 2).translate(0, y, 0), GOLD, 2);
+  for (const [y, r, w] of [[-0.148, 0.0235, 0.0045], [-0.137, 0.0228, 0.002], [-0.083, 0.0232, 0.002], [-0.072, 0.024, 0.0045]]) add(band(r, w, 8, 22).rotateX(Math.PI / 2).translate(0, y, 0), GOLD, 2);
   add(new THREE.TorusGeometry(0.0062, 0.0022, 6, 14).rotateY(Math.PI / 2).rotateZ(-0.9).translate(-0.05, 0.137, 0.003), GOLD, 2);
   // a vine has grown up it, round the shaft and on round the curl, and keeps a few leaves
   {
     const vine = [], at = (u) => { const a = u * TAU * 3.2 + 1; return V(Math.cos(a) * 0.025 - 0.004 * (1 - u), -0.36 + u * 0.3, Math.sin(a) * 0.025); };
     for (let i = 0; i <= 30; i++) vine.push(at(i / 30));
     vine.push(V(0.012, -0.02, 0.022), V(0.03, 0.04, 0.022), V(0.058, 0.1, 0.02), V(0.082, 0.16, 0.014), V(0.07, 0.235, -0.014), V(0.03, 0.283, -0.018), V(-0.02, 0.292, 0.008));
-    add(roll(vine, (t) => 0.0042 - 0.003 * t, { around: 6, every: 0.008 }), '#55391f', 3);
+    add(roll(vine, (t) => 0.0042 - 0.003 * t, compact ? { around: 4, every: 0.018 } : { around: 6, every: 0.008 }), '#55391f', 3);
     const leaf = (p, yaw, tilt, s) => add(new THREE.OctahedronGeometry(1, 1).scale(0.0075 * s, 0.0016 * s, 0.015 * s).translate(0, 0, 0.013 * s).rotateX(tilt).rotateY(yaw).translate(p.x, p.y, p.z), ['#6aa838', '#86bd3e', '#4f9436'][Math.round(s * 7) % 3], 4);
     leaf(at(0.22), 0.4, -0.5, 1.1); leaf(at(0.5), 2.6, -0.3, 0.9); leaf(at(0.78), 4.4, -0.6, 1.2); leaf(at(0.93), 1.2, -0.2, 0.8);
     leaf(V(0.03, 0.04, 0.022), 0.9, -0.7, 1.0); leaf(V(0.082, 0.16, 0.014), 1.5, 0.3, 1.2); leaf(V(0.07, 0.235, -0.014), 2.4, 0.5, 0.9); leaf(V(-0.02, 0.292, 0.008), -1.2, 0.6, 1.0);
@@ -321,8 +325,8 @@ export function createStaff({ air, atlas }) {
 /** The same staff as others see it: a thing in the world, to be put in a hand. `group` is the staff, its grip at
  *  GRIP below its head; update it once whoever holds it has moved. */
 export const GRIP = new THREE.Vector3(0.008, -0.56, 0);
-export function createHeld({ air, atlas }) {
-  const { U, own, rig, gem, chips, charm, halo, motes } = build({ air, atlas });
+export function createHeld({ air, atlas, compact = false }) {
+  const { U, own, rig, gem, chips, charm, halo, motes } = build({ air, atlas, compact });
   rig.traverse((o) => { o.frustumCulled = false; });
   const want = new THREE.Color('#58d8ff'), sunV = new THREE.Vector3(), q = new THREE.Quaternion(), away = new THREE.Matrix4();
   let power = 1;

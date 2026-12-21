@@ -16,7 +16,7 @@ import { AIR, GROUND, MAP, SUN, shadowed } from '../air.js';
 import { createGrass, createFlowers } from '../grass.js';
 import { createPaint, createDabs, createSolids } from '../paint.js';
 import { VALE, BOUNDS, ROADS } from '../vale/layout.js';
-import { height as valeHeight, pathAt as valePath, waterAt as valeWater, SPRING } from '../vale/terrain.js';
+import { height as valeHeight, pathAt as valePath, waterAt as valeWater, SPRING, roadCells } from '../vale/terrain.js';
 import { createValeLand } from '../vale/terrain-mesh.js';
 import { terrainUploads } from '../vale/terrain-uploads.js';
 import { createRubbleGrass, PRESSED } from '../vale/rubble-grass.js';
@@ -24,7 +24,7 @@ import { cloudBank, ridgeAngle, ridgeCoast, RANGES as VALE_RANGES } from '../val
 import { cumulus, LOW_CLOUDS } from '../vale/clouds.js';
 import { ORCHARD_CHART, bindOrchardChart } from '../vale/orchard-chart.js';
 import { createOrchardSky } from '../vale/daylight.js';
-import { createTerrainDetail, CRAGS, PAVING } from '../vale/terrain-detail.js';
+import { createTerrainDetail, CRAGS, PAVING, meadowPigment } from '../vale/terrain-detail.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 const TAU = Math.PI * 2, C = (hex) => new THREE.Color(hex);
@@ -435,18 +435,22 @@ export async function createWorld({ air, scene, renderer, say, turn, farMagic = 
   await turn();
   {
     const N = DN, h = heightData = new Uint16Array(N * N * 4), kind = kindMap = new Uint8Array(N * N * 4);
+    const roads = VALE && roadCells(MAP);
     for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
       const x = MAP.x0 + ((i + 0.5) / N) * MAP.size, z = MAP.z0 + ((j + 0.5) / N) * MAP.size, k = (j * N + i) * 4;
       const y = VALE ? valeHeight(x, z) : ground(x, z);
       madeAt[j * N + i] = y; h[(j * N + i) * 4] = THREE.DataUtils.toHalfFloat(y);
       if (VALE) {
         const dry = y - waterAt(x, z);
-        const path = valePath(x, z) * sstep(0.04, 0.27, dry);
+        const path = roads[(j >> 3) * (N >> 3) + (i >> 3)] && dry > 0.04 ? valePath(x, z) * sstep(0.04, 0.27, dry) : 0;
         const spring = Math.abs(x - SPRING.x) < 14 && Math.abs(z - SPRING.z) < 13;
-        const bank = dry * (spring ? 4 : 1) + 0.22 * noise(x * 0.34, z * 0.34 + 6);
+        // Outside the bank both masks saturate, even with the maximum
+        // noise excursion (0.22 * 2 * 1.4). Skip that octave on dry land.
+        const level = dry * (spring ? 4 : 1);
+        const bank = level > 1.78 || level < -0.54 ? level : level + 0.22 * noise(x * 0.34, z * 0.34 + 6);
         const shore = sstep(1.16, 0.12, bank);
         const grass = (1 - path) * sstep(0.08, 0.54, bank) * sstep(66, 41, y);
-        const flowers = 0.055 + 0.65 * sstep(0.12, 0.6, noise(x * 0.035 + 50, z * 0.035) + 0.5 * noise(x * 0.11, z * 0.11 + 9));
+        const flowers = !grass || shore === 1 ? 0 : 0.055 + 0.65 * sstep(0.12, 0.6, noise(x * 0.035 + 50, z * 0.035) + 0.5 * noise(x * 0.11, z * 0.11 + 9));
         kind[k] = path * 255; kind[k + 1] = shore * 255;
         kind[k + 2] = grass * flowers * (1 - shore) * 255; kind[k + 3] = grass * 255;
         continue;
@@ -833,8 +837,14 @@ export async function createWorld({ air, scene, renderer, say, turn, farMagic = 
   let valeLand, hills;
   const landMat = (near) => {
     const outer = !near && farMagic;
+    // On the fixed Performance preset, let whole stretches of undisturbed
+    // ground skip noise calculations whose contribution would be zero.
+    const compact = VALE && grade?.fixed && grade.name === 'performance';
+    const lean = compact && sweepOptions.get('landMobile') !== '0';
+    const pigment = lean && near && sweepOptions.get('landPigment') !== '0' && meadowPigment(renderer, U, AIR + GROUND);
+    const when = condition => compact ? `if (${condition}) ` : '';
     const m = shadowed(air, {
-      key: `land-${near}-${outer}`,
+      key: `land-${near}-${outer}${compact ? '-compact' : ''}${lean ? '-lean' : ''}${pigment ? '-pigment' : ''}`,
       vertexPars: 'varying vec3 vWorld; varying vec3 vNw;' + (near && VALE ? 'attribute vec2 aTile;' : '') + (outer ? ' attribute float fault; varying float vFault;' : ''),
       vertex: near ? /* glsl */ `#include <begin_vertex>
   ${VALE ? 'transformed.xz += aTile;' : ''}
@@ -853,7 +863,8 @@ export async function createWorld({ air, scene, renderer, say, turn, farMagic = 
     vNw = normalize(vec3(dx, 1.0, dz));
   }
   vWorld = transformed; ${outer ? 'vFault = max(lRing.x, lRing.y) < 320.5 ? max(0.,-texture2D(tHeight,mapUv(position.xz)).g) : fault;' : ''}` : '#include <begin_vertex>\n  vWorld = position; vNw = normal;' + (outer ? ' vFault = fault;' : ''),
-      fragmentPars: 'varying vec3 vWorld; varying vec3 vNw; uniform vec4 uPurpleCut; uniform vec2 uPurpleHeat; uniform float uRiftCount; uniform vec4 uFold,uAxis;' + (outer ? ' varying float vFault;' : '') + (VALE ? CRAGS : '') + (near && VALE ? PAVING : ''),
+      fragmentPars: 'varying vec3 vWorld; varying vec3 vNw; uniform vec4 uPurpleCut; uniform vec2 uPurpleHeat; uniform float uRiftCount; uniform vec4 uFold,uAxis;' + (outer ? ' varying float vFault;' : '') + (VALE ? CRAGS : '') + (near && VALE ? PAVING : '')
+        + (lean ? 'uniform vec3 uLandActive;' : '') + (pigment ? 'uniform sampler2D tPigment;' : ''),
       fragment: /* glsl */ `
   vec2 xz = vWorld.xz, uv = mapUv(xz);
   if(uFold.w>.006){
@@ -863,13 +874,18 @@ export async function createWorld({ air, scene, renderer, say, turn, farMagic = 
   }
   float inMap = ${VALE ? '1.0 - smoothstep(0.495, 0.5, max(abs(uv.x - 0.5), abs(uv.y - 0.5)))' : 'step(abs(uv.x - 0.5), 0.498) * step(abs(uv.y - 0.5), 0.498)'};
   ${near || VALE ? '' : 'if (inMap > 0.5) discard;'}
-  vec4 lKind = mix(vec4(0.0, 0.0, 0.0, 1.0), texture2D(tKind, uv), inMap), lSt = stateAt(xz) * inMap;
+  vec4 lKind = mix(vec4(0.0, 0.0, 0.0, 1.0), texture2D(tKind, uv), inMap), lSt = ${lean ? 'uLandActive.x == 0. ? vec4(0.) : ' : ''}stateAt(xz) * inMap;
   ${VALE && near ? `
   vec2 lPaving = texture2D(tValePaving, uv).rg;
   lKind.r *= 1.0 - smoothstep(0.17, 0.82, lPaving.g);
   lKind.a = max(lKind.a, lPaving.g * 0.65);
   ` : ''}
-  vec3 lRoot, lTip; meadow(xz, lRoot, lTip);
+  vec3 lRoot, lTip;
+  ${pigment ? `
+  if (uLandActive.z > 0.) {
+    lTip = texture2D(tPigment, uv).rgb;
+    lRoot = lTip * vec3(0.2, 0.42, 0.5);
+  } else` : ''} meadow(xz, lRoot, lTip);
   float lD = distance(vWorld, cameraPosition);
   // near, it is the dark between the blades; further, where the blades give out, it is the grass itself seen from above
   vec3 lCol = mix(lRoot * 1.2, lTip * ${VALE ? '0.935' : '0.8'}, smoothstep(5.0, 44.0, lD));
@@ -952,17 +968,21 @@ export async function createWorld({ air, scene, renderer, say, turn, farMagic = 
   lCol = mix(lCol, uG4 * 0.4, ${outer ? 'smoothstep(127.,150.,max(abs(xz.x),abs(xz.y)))' : '(1.0 - inMap)'} * smoothstep(0.42, 0.62, aNoise(xz * 0.02 + 5.0) * 0.7 + aNoise(xz * 0.07) * 0.3) * 0.8);
   `}
   // (burnt ground is not one black: char, and paler drifts of ash on it)
-  lCol = mix(lCol, mix(uAsh * 0.7, vec3(0.2, 0.19, 0.18), smoothstep(0.4, 0.72, aNoise(xz * 1.9 + 11.0)) * 0.7 * lSt.r), max(lSt.r, min(1.0, lSt.b * 1.7)) * 0.92);
+  ${when('lSt.r > 0. || lSt.b > 0.')}lCol = mix(lCol, mix(uAsh * 0.7, vec3(0.2, 0.19, 0.18), smoothstep(0.4, 0.72, aNoise(xz * 1.9 + 11.0)) * 0.7 * lSt.r), max(lSt.r, min(1.0, lSt.b * 1.7)) * 0.92);
   ${VALE && near ? `
   vec4 lInk = texture2D(tValeBrush, xz / 7.7);
   vec2 lMarks = texture2D(tValeBrush, mat2(0.028, -0.011, 0.011, 0.028) * xz).rg;
   float lBrush = lMarks.r - 0.5;
   // The verges feather irregularly into the rut and track. Keep this in
   // the material, independent of walkability or the authored path mask.
-  float lWear = aNoise(xz * 1.3);
+  ${lean ? `
+  vec4 lHt = texture2D(tHeight, uv) * inMap;
+  vec2 lRoute = texture2D(tValeWear, uv).rg;
+  float lWear = max(max(lKind.r, lRoute.g), max(lPaving.r, lHt.b)) > 0. ? aNoise(xz * 1.3) : 0.;
+  ` : 'float lWear = aNoise(xz * 1.3);'}
   float lRag = (lWear - 0.5) * 0.392 + lBrush * 0.576 + (lInk.r - 0.5) * 0.487 + (lSward.g - 0.5) * 0.34;
   lKind.r = smoothstep(0.31, 0.994, lKind.r + lRag * lKind.r * (1.0 - lKind.r) * 3.93);
-  vec2 lRoute = texture2D(tValeWear, uv).rg;
+  ${lean ? '' : 'vec2 lRoute = texture2D(tValeWear, uv).rg;'}
   float lStep = smoothstep(0.154, 0.831, lRoute.g + lRag * lRoute.g * (1.0 - lRoute.g) * 1.94);
   float lDust = max(lKind.r, lStep);
   if (lDust > 0.001 && lPaving.r < 0.999)
@@ -995,7 +1015,8 @@ export async function createWorld({ air, scene, renderer, say, turn, farMagic = 
   lCol = mix(lCol, lGold, lDrift * lPetals.y * 0.72);
   ` : ''}
   // (burnt out: pale ash over everything, darker in drifts; what a spell has charred is still black on it)
-  lCol = mix(lCol, vec3(0.6, 0.585, 0.56) * (0.72 + 0.4 * aNoise(xz * 0.7 + 5.0)) * (1.0 - 0.7 * smoothstep(0.6, 0.82, aNoise(xz * 0.31 + 21.0))), uScorch.x * (1.0 - 0.9 * lSt.r));
+  ${when('uScorch.x > 0.')}lCol = mix(lCol, vec3(0.6, 0.585, 0.56) * (0.72 + 0.4 * aNoise(xz * 0.7 + 5.0)) * (1.0 - 0.7 * smoothstep(0.6, 0.82, aNoise(xz * 0.31 + 21.0))), uScorch.x * (1.0 - 0.9 * lSt.r));
+  ${lean ? 'if (lKind.g > 0.) {' : ''}
   vec3 lBank = mix(uSand, uEarth * 0.55, smoothstep(0.3, 0.8, aNoise(xz * 0.8)));
   ${VALE ? `
   // The cataract has a wet rock apron. Keep the river's sandy sediment
@@ -1005,12 +1026,16 @@ export async function createWorld({ air, scene, renderer, say, turn, farMagic = 
   lBank = mix(lBank, mix(lStone, lBank * vec3(0.48, 0.55, 0.76), 0.34), lFalls);
   lCol = mix(lCol, lBank, lKind.g * (1.0 - lSteep * lFalls));
   ` : 'lCol = mix(lCol, lBank, lKind.g);'}
+  ${lean ? '}' : ''}
   ${VALE && near ? 'vec3 lBevel; lCol = stonePaving(xz, lPaving.r, lCol, lInk, lWear, lMarks, lBevel);' : ''}
   // Dug ground. What is under the meadow lies in layers, and a hole shows them as rings down its sides: a dark line of
   // topsoil under the turf, brown earth, ochre clay, and stony ground at the bottom of a deep one. Earth thrown out
   // and heaped is loose: brown, and dark where it is damp. (None of it is one flat colour, and its edge is ragged.)
-  vec4 lHt = texture2D(tHeight, uv) * inMap; float lDug = lHt.g, lDeep = max(-lDug, 0.0), lHeap = max(lDug, 0.0);
-  float lBare = smoothstep(0.22, 0.5, lHt.b + (aNoise(xz * 2.1 + 4.0) - 0.5) * 0.4 + (aNoise(xz * 7.0) - 0.5) * 0.15);
+  ${lean && near ? '' : 'vec4 lHt = texture2D(tHeight, uv) * inMap;'}
+  float lDug = lHt.g, lDeep = max(-lDug, 0.0), lHeap = max(lDug, 0.0);
+  // Noise can push undisturbed dirt over the cutoff. Restrict the
+  // expensive crater material and its shadow walk to exposed texels.
+  float lBare = ${lean ? 'lHt.b <= 0. ? 0. : ' : ''}smoothstep(0.22, 0.5, lHt.b + (aNoise(xz * 2.1 + 4.0) - 0.5) * 0.4 + (aNoise(xz * 7.0) - 0.5) * 0.15);
   ${outer ? 'lDeep = vFault; lBare = smoothstep(.01,.55,vFault * (.68 + aNoise(xz*1.3)));' : ''}
   if (lBare > 0.0) {
     float lw = lDeep + (aNoise(xz * 0.9 + 5.0) - 0.5) * 0.34 + (aNoise(xz * 4.0 + 9.0) - 0.5) * 0.1;
@@ -1034,8 +1059,8 @@ export async function createWorld({ air, scene, renderer, say, turn, farMagic = 
     lCol = mix(lCol, lE0, lBare);
   }
   // frost lies on whatever is there: grass, a path, a shore
-  lCol = mix(lCol, uFrost * (0.78 + 0.14 * aNoise(xz * 2.2 + 3.0)), lSt.g * 0.85);
-  vec3 lN = normalize(vNw + lBare * 0.3 * vec3(aNoise(xz * 4.3 + 1.0) - 0.5, 0.0, aNoise(xz * 4.3 + 7.0) - 0.5));
+  ${when('lSt.g > 0.')}lCol = mix(lCol, uFrost * (0.78 + 0.14 * aNoise(xz * 2.2 + 3.0)), lSt.g * 0.85);
+  vec3 lN = ${compact ? 'lBare == 0. ? normalize(vNw) : ' : ''}normalize(vNw + lBare * 0.3 * vec3(aNoise(xz * 4.3 + 1.0) - 0.5, 0.0, aNoise(xz * 4.3 + 7.0) - 0.5));
   ${VALE && near ? `
   lN = normalize(lN + lBevel * (1.0 - lBare));
   lN.xz += (lInk.ba - 0.5) * lKind.r * (1.0 - lBare) * 0.5;
@@ -1063,8 +1088,8 @@ export async function createWorld({ air, scene, renderer, say, turn, farMagic = 
   ` : ''}
   // where it is alight the ground glows between the blades; and a seal is drawn on it in light
   float lTurf = (1.0 - lKind.r) * (1.0 - lKind.g) * (1.0 - lBare);
-  lC += vec3(2.2, 0.55, 0.06) * lSt.b * smoothstep(0.35, 0.75, aNoise(xz * 5.0 + uNow * vec2(0.7, 1.3))) * lTurf;
-  lC += vec3(1.6, 0.3, 0.03) * lTurf * lSt.r * (1.0 - lSt.b) * smoothstep(0.78, 0.9, aNoise(xz * 9.0 + 17.0)) * (0.5 + 0.5 * sin(uNow * 2.0 + xz.x * 3.0)) * step(lSt.r, 0.98);
+  ${when('lSt.b > 0.')}lC += vec3(2.2, 0.55, 0.06) * lSt.b * smoothstep(0.35, 0.75, aNoise(xz * 5.0 + uNow * vec2(0.7, 1.3))) * lTurf;
+  ${when('lSt.r > 0.')}lC += vec3(1.6, 0.3, 0.03) * lTurf * lSt.r * (1.0 - lSt.b) * smoothstep(0.78, 0.9, aNoise(xz * 9.0 + 17.0)) * (0.5 + 0.5 * sin(uNow * 2.0 + xz.x * 3.0)) * step(lSt.r, 0.98);
   // The moving front leaves thin hot faults in the exposed soil. The start
   // of the trench cools first. Undisturbed grass and water stay dark.
   if (uPurpleHeat.x > 0. && lBare > .01 && lDeep > .025) {
@@ -1092,9 +1117,37 @@ export async function createWorld({ air, scene, renderer, say, turn, farMagic = 
     lC=mix(lC,rock,exposed*lBare);
     lC=mix(lC,vec3(.076,.114,.19),.57*smoothstep(3.,12.,lDeep));
   }
-  lC += sealLight(xz) * 1.1;
+  ${lean ? 'if (uLandActive.y > 0.) ' : ''}lC += sealLight(xz) * 1.1;
   gl_FragColor = vec4(air(lC, vWorld), 1.0);`,
     });
+    if (lean) {
+      const signals = new THREE.Vector3(), before = m.onBeforeCompile;
+      const tint = { value: pigment?.texture };
+      // Heat changes the meadow greens. Both surfaces switch to live
+      // colours while it is active, or after a lost render target.
+      const ready = { get value() { return !!tint.value && U.uScorch.value.z === 0; } };
+      if (pigment) {
+        U.tPigment = tint;
+        U.uPigmentReady = ready;
+      }
+      m.onBeforeCompile = s => {
+        before(s);
+        s.uniforms.uLandActive = { get value() {
+          const ink = U.uWell.value.w > 0 || U.uSeal.value.w > 0 || U.uRing.value.some(r => r.w > 0);
+          return signals.set(+((stateTex.userData.terrainRevision ?? stateTex.version) !== 1), +ink, +ready.value);
+        } };
+      };
+      if (pigment) {
+        // Render targets lose their contents on context loss. Fall back
+        // to procedural colour when Safari resumes after a suspension.
+        const lost = () => { tint.value = null; };
+        renderer.domElement.addEventListener('webglcontextlost', lost, { once: true });
+        m.addEventListener('dispose', () => {
+          renderer.domElement.removeEventListener('webglcontextlost', lost);
+          pigment.dispose();
+        });
+      }
+    }
     return m;
   };
   if (VALE) {
@@ -1150,8 +1203,10 @@ export async function createWorld({ air, scene, renderer, say, turn, farMagic = 
     const count = ({ geometry: g }) => g.userData.lawnCount ?? g.instanceCount;
     const grassNear = count(lawns[0]), grassFar = count(lawns[1]);
     const flowers = count(lawns[2].children[0]);
-    const nearFaces = lawns[0].geometry.userData.lawnTris;
-    return { grassNear, grassFar, flowers, lawnTriangles: grassNear * nearFaces + grassFar * 3 + flowers * 5, ...valeLand.stats() };
+    const faces = ({ geometry: g }) => g.userData.lawnTris ?? g.index.count / 3;
+    const flowerFaces = faces(lawns[2].children[0]) + faces(lawns[2].children[1]);
+    const lawnTriangles = grassNear * faces(lawns[0]) + grassFar * faces(lawns[1]) + flowers * flowerFaces;
+    return { grassNear, grassFar, flowers, lawnTriangles, ...valeLand.stats() };
   }
 
   // ============================================================================================================= water

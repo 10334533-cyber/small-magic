@@ -57,18 +57,18 @@ function pool(scene, material, limit, name, geom = new BoxGeometry(1, 1, 1)) {
   };
 }
 
-// Reserve once so an Auto or settings change can trim a fight in progress
-// without replacing a GPU buffer. Stream only the visible prefix each frame.
-const movingCapacity = 700,
-  settledCapacity = 760;
+// Variable quality can change mid-fight, so it needs the largest buffers.
+// A fixed Performance session only allocates its existing Low budget.
+const movingLow = 120, movingHigh = 700, settledLow = 180, settledHigh = 760;
 function uploadPrefix(attribute, count) {
   attribute.clearUpdateRanges();
   if (count < attribute.count) attribute.addUpdateRange(0, count * attribute.itemSize);
   attribute.needsUpdate = true;
 }
 
-export function createDebris(ctx, material, model) {
+export function createDebris(ctx, material, model, compact = false) {
   const { world, scene, fx } = ctx;
+  const movingCapacity = compact ? movingLow : movingHigh;
   let low, high, limit, range;
   const { mesh, scale, mat, dispose } = pool(scene, material, movingCapacity, 'Bellwater — local flying debris');
   const all = Array.from({ length: movingCapacity }, () => ({
@@ -94,7 +94,7 @@ export function createDebris(ctx, material, model) {
   function regrade(quality) {
     low = quality === 'low';
     high = quality === 'high';
-    limit = low ? 120 : high ? movingCapacity : 360;
+    limit = Math.min(movingCapacity, low ? movingLow : high ? movingHigh : 360);
     range = low ? 62 : high ? 160 : 105;
     if (count > limit) {
       // Compact in place on a downgrade. Airborne pieces take precedence
@@ -399,8 +399,9 @@ function fingerprint(id) {
   return seed >>> 0;
 }
 const timber = new Set(['plank', 'wood', 'panel', 'log', 'thatch']);
-export function createRubble(ctx, model, material) {
+export function createRubble(ctx, model, material, compact = false) {
   const { world, scene } = ctx;
+  const settledCapacity = compact ? settledLow : settledHigh;
   let limit, range;
   const {
     mesh,
@@ -438,7 +439,7 @@ export function createRubble(ctx, model, material) {
     delay = 0,
     seed = 0;
   function regrade(quality) {
-    limit = quality === 'low' ? 180 : quality === 'high' ? settledCapacity : 420;
+    limit = Math.min(settledCapacity, quality === 'low' ? settledLow : quality === 'high' ? settledHigh : 420);
     range = quality === 'low' ? 38 : quality === 'high' ? 92 : 62;
     mesh.count = Math.min(mesh.count, limit);
     contacts.show(mesh.count);

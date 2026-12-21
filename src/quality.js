@@ -11,6 +11,8 @@
 // Manual settings and URL overrides take precedence. Auto chooses afresh on each
 // scene load. A slow result from a different scene must never limit this one.
 const SETS = {
+  // Opt-in sandbox tier. Preserve the same destructible world and lighting cues.
+  performance: { ratio: 1.25, scale: 1, samples: 0, leaves: 0.18, leafSize: 1.6, leafShadow: 0, shadow: 512, shadowEvery: 4, grass: 0.16, grassWide: 1.65, buildings: 1 },
   // ratio: the most points of picture to a point of screen; scale: of that, how much is drawn (the rest is stretched);
   // samples: how many times each point of the picture is sampled, for smooth edges (the leaves' edges are made of it);
   // leaves: how many of the leaves; leafSize: how much bigger each is; leafShadow: whether they cast shadows;

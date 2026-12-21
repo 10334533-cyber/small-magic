@@ -7,7 +7,9 @@ import { fileURLToPath } from 'node:url';
 import { SOUNDS } from './tools/sounds.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-const dist = path.join(here, 'dist');
+// Keep local playtests out of the release folder.
+const mobilePreview = process.argv.includes('--mobile-preview');
+const dist = path.join(here, mobilePreview ? 'shots/mobile-dist' : 'dist');
 
 const bossMoves = (dir) => {
   const list = JSON.parse(fs.readFileSync(path.join(dir, 'moves.json'), 'utf8'));
@@ -46,6 +48,7 @@ for (const file of ['ui/purple.webp', 'book/study-purple.webp', 'ui/rift.webp', 
 }
 const wizard = ['standing 1h magic attack 01', 'standing 2h magic attack 01', 'standing block idle', 'standing idle', 'standing jump running', 'standing react death backward', 'standing react small from front', 'standing run back', 'standing run forward', 'standing run left', 'standing run right', 'standing sprint forward', 'standing walk back', 'standing walk forward', 'standing walk left', 'standing walk right'];
 const beast = ['beast crawl', 'beast creep', 'beast run', 'beast leap', 'beast swipe', 'beast punch', 'beast roar', 'beast scream', 'beast idle'];
+let wizardSource;
 for (const id of ['wizard', 'brute']) {
   const required = id === 'wizard' ? wizard : [...wizard, ...beast];
   function checkClips(names) {
@@ -56,7 +59,10 @@ for (const id of ['wizard', 'brute']) {
   needed('people/' + id + '.glb', (b) => {
     if (!starts('glTF')(b) || b.readUInt32LE(8) !== b.length) return false;
     const gltf = JSON.parse(b.toString('utf8', 20, 20 + b.readUInt32LE(12)));
-    return gltf.meshes?.length && checkClips(gltf.animations.map((a) => a.name));
+    if (!gltf.meshes?.length) return false;
+    checkClips(gltf.animations.map((a) => a.name));
+    if (id === 'wizard') wizardSource = b;
+    return true;
   }, preview('--no-people'));
   needed('people/' + id + '.json', (b) => {
     const { clips } = JSON.parse(b);
@@ -78,7 +84,14 @@ if (process.argv.includes('--check-assets')) {
   console.log('Checked both characters, their animations, portrait, Hyperion and ' + (automatic.length + BY_HAND.length + included.length) + ' audio files.');
   process.exit(0);
 }
-execSync(`node "${path.join(here, 'node_modules/vite/bin/vite.js')}" build --config vite.config.mjs`, { cwd: here, stdio: 'inherit' });
+// Generate only from the checked local Mixamo export. An incomplete preview
+// or unsupported export must never request a missing compact variant.
+const compactWizard = wizardSource && (await import('./tools/mobile-wizard.mjs')).buildMobileWizard(wizardSource);
+execSync(`node "${path.join(here, 'node_modules/vite/bin/vite.js')}" build --config vite.config.mjs${mobilePreview ? ' --outDir shots/mobile-dist' : ''}`, {
+  cwd: here, stdio: 'inherit',
+  env: { ...process.env, VITE_MOBILE_WIZARD: compactWizard ? '1' : '0' },
+});
+if (compactWizard) fs.writeFileSync(path.join(dist, 'people/wizard-mobile.glb'), compactWizard);
 
 const put = (from, to) => fs.cpSync(path.join(here, from), path.join(dist, to), { recursive: true });
 put('LICENSE', 'LICENSE.txt');

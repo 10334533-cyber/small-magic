@@ -2,7 +2,7 @@
 // At a distance we need only a smaller index buffer. Each block of the
 // surface net keeps its existing vertex nearest the centroid of the block.
 // Thin return walls, eaves and exposed cuts need their own contours.
-import { BufferAttribute, BufferGeometry } from 'three';
+import { BufferAttribute, BufferGeometry, Mesh } from 'three';
 
 function* distantGeometry(surface) {
   const { owners, cells, nx, step, x0, z0 } = surface.userData.roots;
@@ -95,10 +95,10 @@ function* distantGeometry(surface) {
 
 // The final sprigs disappear 100 m from the garden centre. Start the
 // index reduction on the way out, in small slices over several frames.
-export function selectHollowView(mesh, surface, lot, camera) {
+export function selectHollowView(mesh, surface, lot, camera, sun) {
   const eye = camera.position;
   const d2 = (eye.x - lot.x) ** 2 + (eye.y - lot.y - 2) ** 2 + (eye.z - lot.z) ** 2;
-  if (!surface.far && (surface.pending || d2 > 90 ** 2)) {
+  if (!surface.far && (surface.pending || d2 > (sun ? 42 : 90) ** 2)) {
     const work = surface.pending ??= distantGeometry(surface.intact);
     const until = performance.now() + .5;
     let step;
@@ -110,4 +110,22 @@ export function selectHollowView(mesh, surface, lot, camera) {
   }
   if (d2 < 100 ** 2) mesh.geometry = surface.intact;
   else if (surface.far && d2 >= 104 ** 2) mesh.geometry = surface.far;
+  // The 512px sun map spans 128 metres. Reuse the intact hill's distant
+  // indices for its shadow before the detailed turfed roof leaves view.
+  // A shadow-only child keeps the colour draw and planting indices intact.
+  if (!sun || !surface.far) return;
+  if (!surface.caster && d2 >= 48 ** 2) {
+    const caster = new Mesh(surface.far, mesh.material);
+    caster.name = 'Hollow Inn sun silhouette';
+    caster.castShadow = true;
+    caster.intersectsFrustum = f => f === sun.getFrustum() && f.intersectsObject(caster);
+    caster.raycast = () => {};
+    mesh.add(caster);
+    surface.caster = caster;
+  }
+  if (surface.caster) {
+    if (d2 < 44 ** 2) surface.caster.visible = false;
+    else if (d2 >= 48 ** 2) surface.caster.visible = true;
+    mesh.castShadow = !surface.caster.visible;
+  }
 }

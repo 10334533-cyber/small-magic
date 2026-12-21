@@ -1,11 +1,12 @@
-// node tools/vale-physics-skin-map.mjs [--wide | --flight] [--cull]
+// node tools/vale-physics-skin-map.mjs [--wide | --flight] [--cull] [--performance]
 // The real Bellwater scene and native draw bridge, with synthetic moving
 // poses in place of solver readback. No browser, canvas, device or server.
 // Report CPU timings as diagnostics only. This does not measure game FPS.
 import assert from 'node:assert/strict';
 import { BoxGeometry, InstancedBufferAttribute, InstancedMesh, Matrix4, PerspectiveCamera, Quaternion, Scene, Vector3 } from 'three';
 
-globalThis.location = new URL('http://localhost/?sandbox&capture&seed=307&quality=low');
+const compact = process.argv.includes('--performance');
+globalThis.location = new URL('http://localhost/?sandbox&capture&seed=307&' + (compact ? 'q=performance' : 'quality=low'));
 const { createAir } = await import('../src/air.js');
 const { createWorld } = await import('../src/meadow/world.js');
 const { gradeNamed } = await import('../src/quality.js');
@@ -64,8 +65,13 @@ for (let k = 0; k < n; k++) {
 }
 assert(zone.length > 20);
 if (cull) cull.checkArchitecture(ctx, batches);
+if (compact) for (const b of batches) {
+  assert.equal(b.end[0], b.total, 'allocated unused tiers');
+  assert.equal(b.poses, b.mesh.instanceMatrix.array);
+}
 const native = createNativeBinding(ctx, plan, { ids, pieces, bodies, pos, rot, mesh, halves: [], cap: [] });
 native.sync(false, true);
+if (compact) for (const b of batches) assert.notEqual(b.poses, b.mesh.instanceMatrix.array, 'missing native rest matrices');
 assert.equal(d.stats().moving, 0);
 for (const { b, version } of original) assert.equal(b.mesh.instanceMatrix.version, version);
 

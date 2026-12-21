@@ -3,7 +3,7 @@ import * as T from 'three';
 // A local density field inside the explosion. Sample a seamless 3D texture
 // along the viewing ray. The torus rises, rolls back on itself and sheds a
 // column of cooler dust. Its lower lip is lit by the flare beneath it.
-export function cloud(scene, camera) {
+export function cloud(scene, camera, level = null) {
   const n = 48,
     bytes = new Uint8Array(n * n * n);
   let seed = 4741;
@@ -17,6 +17,7 @@ export function cloud(scene, camera) {
   tex.magFilter = tex.minFilter = T.LinearFilter;
   tex.needsUpdate = true;
   const uniforms = { volume: { value: tex }, life: { value: 0 }, opacity: { value: 0 }, glow: { value: 0 } };
+  if (level) uniforms.steps = { value: 22 };
   const material = new T.ShaderMaterial({
     uniforms,
     transparent: true,
@@ -32,7 +33,7 @@ export function cloud(scene, camera) {
     fragmentShader: `
       precision highp sampler3D;
       uniform sampler3D volume;
-      uniform float life,opacity,glow;
+      uniform float life,opacity,glow;${level ? ' uniform int steps;' : ''}
       varying vec3 localP,localEye;
       float smoke(vec3 p){
         float a=texture(volume,p*.096).r;
@@ -46,11 +47,11 @@ export function cloud(scene, camera) {
         float rad=b*b-dot(localEye,localEye)+1.;
         if(rad<=0.)discard;
         float h=sqrt(rad);
-        float stepLen=2.*h/22.;
+        float stepLen=2.*h/${level ? 'float(steps)' : '22.'};
         float noise=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));
         vec3 p=localEye+ray*(-b-h+stepLen*noise);
         float T=1.;vec3 result=vec3(0.);
-        for(int j=0;j<22;j++){
+        for(int j=0;j<${level ? 'steps' : '22'};j++){
           float r=length(p.xz);
           float ringR=.39+.21*life;
           vec2 q=vec2(r-ringR,(p.y-.19)*1.36);
@@ -96,6 +97,7 @@ export function cloud(scene, camera) {
       mesh.scale.set(size, size * 0.88, size);
       const near = s(camera.position.distanceTo(mesh.position) / size, 1.12, 1.8);
       uniforms.life.value = age01;
+      if (level) uniforms.steps.value = 16 + 2 * level();
       uniforms.glow.value = 1 - s(age, 0.4, 2.87);
       uniforms.opacity.value = near * 0.94 * s(age, 0.28, 0.89) * (1 - s(age, 2.36, 4.34));
       mesh.visible = uniforms.opacity.value > 0.001;

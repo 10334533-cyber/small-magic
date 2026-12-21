@@ -9,6 +9,8 @@ import {
   createBatch,
   addSlot,
   finishBatch,
+  distantRound,
+  separatePoses,
   cullTrim,
   changeSlot,
   flushBatch,
@@ -23,6 +25,7 @@ import { createDebris, createRubble } from './destruction-debris.js';
 import { surfaceLight, paintAO, createLanterns } from './destruction-light.js';
 import { createPhysicsCollision } from './physics-collision.js';
 import { createPhysicsSkin, staticSurfaces } from './physics-skin.js';
+import { performanceDetail } from './environment-quality.js';
 
 const matrix = new Matrix4(),
   position = new Vector3(),
@@ -30,6 +33,9 @@ const matrix = new Matrix4(),
   rot = new Quaternion(),
   ink = new Color();
 const now = () => performance.now();
+// Preserve the random sampling order for debris without allocating GPU slots
+// for higher-tier decoration. A non-detail slot is skipped by collapse().
+const skipped = { detail: false };
 
 export function createDestruction(ctx) {
   if (ctx.headless || !ctx.scene || !ctx.air) return createStructureModel(ctx);
@@ -37,10 +43,11 @@ export function createDestruction(ctx) {
   const collision = createPhysicsCollision(model);
   const skin = createPhysicsSkin(model, refreshHome, flushMotion);
   const { scene } = ctx;
+  const compact = performanceDetail && ctx.quality === 'low' && ctx.grade?.fixed !== false;
   const material = createArchitectureMaterial(ctx),
     box = new BoxGeometry(1, 1, 1);
-  const debris = createDebris(ctx, material, model),
-    rubble = createRubble(ctx, model, material);
+  const debris = createDebris(ctx, material, model, compact),
+    rubble = createRubble(ctx, model, material, compact);
   const priorDig = ctx.world.onDig;
   function onDig(box, ...args) {
     priorDig?.call(ctx.world, box, ...args);
@@ -54,6 +61,7 @@ export function createDestruction(ctx) {
   const pending = [],
     parents = new Map(),
     batches = [],
+    round = [],
     lod = [],
     callbacks = new Map(),
     homeListeners = new Set(),
@@ -67,6 +75,7 @@ export function createDestruction(ctx) {
       : null;
     const zoom = camera?.isPerspectiveCamera ? Math.max(1, camera.projectionMatrix.elements[5] * .6) : 1;
     walls?.update(camera, frustum);
+    for (const batch of round) distantRound(batch, camera?.position, zoom, tier === 0);
     for (const batch of lod) cullTrim(batch, tier, camera?.position, frustum, walls, zoom);
   }
   function syncQuality() {
@@ -143,10 +152,14 @@ export function createDestruction(ctx) {
     const geometryFor = geometryLibrary();
     const shadow = scene.children?.find(o => o.isDirectionalLight && o.castShadow)?.shadow;
     const draws = groupDraws(pending, box, resolve);
-    for (const { source, trim, list, range, sphere } of planDraws(draws, geometryFor, ctx.q)) {
-      const n = list.length;
+    for (const { source, trim, list, range, sphere } of planDraws(draws, geometryFor, ctx.q, compact ? box : null)) {
+      // The opt-in profile is fixed for this session. Trim batches already
+      // sort by tier; retain every physical slot and the entire Low prefix.
+      // Ordinary Low and Auto keep the full set for live tier changes.
+      let n = list.length;
+      if (compact && trim) while (n && list[n - 1].priority > 0) n--;
       if (!n) continue;
-      const variants = geometryFor(source, trim);
+      const variants = geometryFor(source, trim, compact);
       const geometry = variants[2];
       const light = surfaceLight(geometry, n);
       const scales = new InstancedBufferAttribute(new Float32Array(4 * n), 4);
@@ -182,8 +195,9 @@ export function createDestruction(ctx) {
         if (!trim && source === box && id === p.id) walls?.add(home(p), mesh, i);
       }
       instances += n;
-      finishBatch(batch, sphere, ctx, shadow);
+      finishBatch(batch, sphere, ctx, shadow, compact);
       batches.push(batch);
+      if (!trim && variants[0] !== variants[2]) round.push(batch);
       if (trim) {
         batch.range = range;
         lod.push(batch);
@@ -195,16 +209,15 @@ export function createDestruction(ctx) {
     // the separate trim shadow silhouettes independent of camera batching.
     for (const { list } of draws) for (const d of list) {
       const owner = d.owner;
-      owner.draw ??= [];
       // Buried finishes disappear with their wall. They must not displace
       // its exposed furniture in the limited flying fragment sample.
-      if (d.debris === false) owner.debrisDraw ??= owner.draw.slice();
-      else owner.debrisDraw?.push(d.slot);
-      owner.draw.push(d.slot);
+      if (d.debris === false || !d.slot) owner.debrisDraw ??= owner.draw?.slice() ?? [];
+      if (d.debris !== false) owner.debrisDraw?.push(d.slot ?? skipped);
+      if (d.slot) (owner.draw ??= []).push(d.slot);
       d.owner = home(owner);
     }
     if (!ctx.q?.has('noIndoorShade')) contacts = createArchitectureContacts(ctx, model, pending);
-    if (!ctx.q?.has('noTrimShade')) trimShadows = createTrimShadows(ctx, {
+    if (!compact && !ctx.q?.has('noTrimShade')) trimShadows = createTrimShadows(ctx, {
       get revision() { return model.revision + skin.revision; },
     }, draws);
     pending.length = 0;
@@ -243,11 +256,18 @@ export function createDestruction(ctx) {
     for (const batch of moved) if (batch.trim) cullTrim(batch, tier, ctx.camera?.position);
   }
   let pressure;
+  let sharedPoses = compact;
+  function prepareNative() {
+    if (!sharedPoses) return;
+    for (const batch of batches) separatePoses(batch);
+    sharedPoses = false;
+  }
   function bindNative(binding) {
     pressure?.reset();
     pressure = binding ? ctx.world.rubbleGrass?.() : null;
     if (binding) {
       finalize();
+      prepareNative();
       debris.reset();
       rubble.reset();
       collision.bindNative(binding);
@@ -255,6 +275,7 @@ export function createDestruction(ctx) {
     skin.bindNative(binding);
   }
   function syncNative(binding) {
+    prepareNative();
     collision.syncNative(binding);
     skin.syncNative(binding);
     pressure?.pose(binding);
@@ -352,7 +373,7 @@ export function createDestruction(ctx) {
       mesh.dispose();
       for (const g of new Set(geometry)) g.dispose();
     }
-    batches.length = lod.length = 0;
+    batches.length = lod.length = round.length = 0;
     callbacks.clear();
     homeListeners.clear();
     if (ctx.world.onDig === onDig) ctx.world.onDig = priorDig;

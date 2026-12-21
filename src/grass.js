@@ -12,12 +12,17 @@ import * as THREE from 'three';
 import { shadowed } from './air.js';
 import { rng } from './noise.js';
 import { VALE } from './vale/layout.js';
+import { performanceDetail } from './vale/environment-quality.js';
 
 // The original lawn submits an entire square of blades, even behind the
 // camera. In Bellwater one instance attribute describes a small batch. Only
 // batches on visible patches are submitted, with the same density per m².
 const BATCH = 32;
 const lawnOptions = VALE && new URLSearchParams(globalThis.location?.search ?? '');
+// Performance renders at phone-scale resolutions. Keep the seed grids and
+// full density underfoot, then hand over to the matching ground colours
+// before the distant blades become subpixel. Other presets use the full lawn.
+const MOBILE = VALE && performanceDetail && lawnOptions.get('grassMobile') !== '0';
 const SKIP_EMPTY = VALE && lawnOptions.get('grassskip') !== '0';
 const EARLY = SKIP_EMPTY && lawnOptions.get('grassearly') !== '0';
 // &grasstemplate=0 restores one instance per seed. The older &grassskip=0
@@ -329,12 +334,29 @@ function blade(segs) {
 
 /** One layer of grass. tile: the side of the square it is laid in. fade: [from, to, raggedness, inner edge]. size: [half width, height, how much wider with distance]. */
 export function createGrass(air, { count, tile, segs, fade, size, seed, riding }) {
+  if (MOBILE) {
+    // Keep the middle joint for wind, walking and shock waves up close.
+    // Farther away a straight taper reaches the same swaying tip. Widen
+    // its base to compensate for the taper and one fewer batch per patch.
+    if (segs === 4) {
+      segs = 2;
+      fade = [9, 13, 5, -100];
+    } else {
+      segs = 1;
+      count *= 5 / 6;
+      fade = [25, 37, 10, 8];
+      size = [size[0] * 1.27, size[1], size[2]];
+    }
+  }
   const g = blade(segs), simple = SHORT && segs === 4 ? blade(3) : null;
   const own = { uTile: { value: new THREE.Vector2(tile, 0) }, uFade: { value: new THREE.Vector4(...fade) }, uSize: { value: new THREE.Vector3(...size) } };
   const field = scatter(simple ? [g, simple] : [g], own, count, seed, air, riding);
+  // Share the terrain colour cache with its grass. The blade-specific
+  // variation, wind, fire, cold and lighting still run at full precision.
+  const cached = MOBILE && air.uniforms?.tPigment;
   const m = shadowed(air, {
     side: THREE.DoubleSide, key: 'grass',
-    vertexPars: SEED + (VALE ? 'uniform sampler2D tValePaving;' : '') + ' uniform vec2 uTile; uniform vec4 uFade; uniform vec3 uSize; varying float vT; varying vec3 vTip; varying vec3 vRoot; varying vec3 vWorld; varying float vGust; varying vec3 vGlow; varying vec3 vSeal;',
+    vertexPars: SEED + (cached ? 'uniform sampler2D tPigment; uniform bool uPigmentReady;' : '') + (VALE ? 'uniform sampler2D tValePaving;' : '') + ' uniform vec2 uTile; uniform vec4 uFade; uniform vec3 uSize; varying float vT; varying vec3 vTip; varying vec3 vRoot; varying vec3 vWorld; varying float vGust; varying vec3 vGlow; varying vec3 vSeal;',
     vertex: SETUP + /* glsl */ `
   ${VALE ? `
   vec2 gVerge = gKind.r > 0.0 ? texture2D(tValePaving, gUv).rg : vec2(0.0);
@@ -355,7 +377,12 @@ export function createGrass(air, { count, tile, segs, fade, size, seed, riding }
   transformed.xz += gLean * gT * gT * gH + gAcross * position.x * gWd * pow(1.0 - gT, 0.7);
   transformed.y += gH * gT * (1.0 - 0.3 * gLL * gLL * gT);
   ${LIVE ? 'if (gRide > 0.5) ' : ''}transformed = (gRideM * vec4(transformed, 1.0)).xyz;
-  vec3 gRoot, gTip; meadow(gW, gRoot, gTip);
+  vec3 gRoot, gTip;
+  ${cached ? `
+  if (uPigmentReady && gEdge <= 0.) {
+    gTip = texture2D(tPigment, gUv).rgb;
+    gRoot = gTip * vec3(0.2, 0.42, 0.5);
+  } else` : ''} meadow(gW, gRoot, gTip);
   ${VALE ? 'float gContact = max(0.0, -gSurface.a); gRoot *= 1.0 - gContact; gTip *= 1.0 - 0.66 * gContact;' : ''}
   gTip *= 0.8 + 0.4 * seed.w;
   ${VALE ? `
@@ -436,6 +463,7 @@ const HEAD = /* glsl */ `
 
 /** Flowers: stems and heads, in the same tiling as the grass. */
 export function createFlowers(air, { count, tile, fade, seed, riding }) {
+  if (MOBILE) fade = [21, 29, 7, -100];
   const own = { uTile: { value: new THREE.Vector2(tile, 0) }, uFade: { value: new THREE.Vector4(...fade) } };
   const FLOWER = /* glsl */ `
   // which flower grows here, and whether one does: kinds keep to their own drifts
@@ -459,9 +487,8 @@ export function createFlowers(air, { count, tile, fade, seed, riding }) {
 `;
   const common = SEED + ' uniform vec2 uTile; uniform vec4 uFade;';
   // --- stems ---
-  const sg = new THREE.InstancedBufferGeometry();
-  sg.setAttribute('position', new THREE.Float32BufferAttribute([-1, 0, 0, 1, 0, 0, -1, 0.5, 0, 1, 0.5, 0, 0, 1, 0], 3));
-  sg.setIndex([0, 1, 2, 1, 3, 2, 2, 3, 4]);
+  // A single tapered stem on Performance, attached to the same head.
+  const sg = blade(MOBILE ? 1 : 2);
   const stemM = shadowed(air, {
     side: THREE.DoubleSide, key: 'stem',
     vertexPars: common + 'varying vec3 vWorld; varying float vT;',
@@ -469,7 +496,7 @@ export function createFlowers(air, { count, tile, fade, seed, riding }) {
   vec2 fToEye = normalize(cameraPosition.xz - gW + 1e-4), fSq = vec2(-fToEye.y, fToEye.x);
   float fT = position.y;
   vec3 transformed = vec3(gW.x, gY - 0.02, gW.y);
-  transformed.xz += gLean * 0.42 * fTall * fT * fT + fSq * position.x * 0.007 * step(0.001, fTall);
+  transformed.xz += gLean * 0.42 * fTall * fT * fT + fSq * position.x * ${MOBILE ? '0.009' : '0.007'} * step(0.001, fTall);
   transformed.y += fTall * (1.0 - 0.12 * gLL * gLL) * fT;
   ${LIVE ? 'if (gRide > 0.5) ' : ''}transformed = (gRideM * vec4(transformed, 1.0)).xyz;
   vWorld = transformed; vT = fT;`,

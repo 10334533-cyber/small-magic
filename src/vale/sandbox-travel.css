@@ -251,3 +251,65 @@
 @media (prefers-reduced-motion:reduce) {
   #sandbox-travel * { transition:none!important }
 }
+
+/* A phone can fit the map at full height once keyboard directions move
+   out of the way. Safe areas include the system gesture strip. */
+.touch-mode #sandbox-travel {
+  --sides:calc(var(--phone-left) + var(--phone-right));
+  --ends:calc(var(--phone-top) + var(--phone-bottom));
+  container-type:size;
+  padding:var(--phone-top) var(--phone-right) var(--phone-bottom) var(--phone-left);
+}
+.touch-mode #sandbox-travel .st-help { display:none }
+.touch-mode #sandbox-travel .st-book {
+  margin:0;
+  --u:min((100vw - var(--sides)) / 100, (100vh - var(--ends)) / 90);
+  --u:min((100vw - var(--sides)) / 100, (100dvh - var(--ends)) / 90);
+  width:calc(100 * var(--u));
+}
+.touch-mode #lobby #sandbox-travel .back-btn {
+  display:flex;
+  top:var(--phone-top);
+  left:var(--phone-left);
+  min-height:44px;
+  padding:0 14px 0 9px;
+  gap:5px;
+  font-size:12px;
+  letter-spacing:.14em;
+  background:#161023ed;
+  box-shadow:inset 0 0 0 1px #ebcd9170;
+  opacity:1;
+  touch-action:manipulation;
+}
+.touch-mode #lobby #sandbox-travel .back-btn svg { width:19px; height:19px }
+.touch-mode #lobby #sandbox-travel .st-pin {
+  font-size:clamp(12px,calc(3.45 * var(--u)),20px);
+  min-height:40px;
+}
+.touch-mode #sandbox-travel .st-label { padding:.2em .35em }
+.touch-mode #sandbox-travel .st-active :is(.st-mark,.st-distance) { display:none }
+.touch-mode #sandbox-travel .st-player { min-width:12px }
+.touch-mode #lobby #sandbox-travel .st-switch { font-size:clamp(13px,calc(3.25 * var(--u)),18px); min-height:38px; padding:.35em .9em }
+.touch-mode #sandbox-travel .st-confirm { font-size:clamp(5px,1.35vh,9px); max-width:calc(100vw - var(--sides)) }
+.touch-mode #sandbox-travel #st-warning { margin:.55em auto .85em; font-size:max(14px,2.1em); line-height:1.35 }
+.touch-mode #sandbox-travel .st-answers { gap:12px; font-size:clamp(15px,2.25em,22px); padding-bottom:.95em }
+.touch-mode #lobby #sandbox-travel .st-answers button { min-height:44px; min-width:6em; padding:.5em 1em }
+@media (max-height:360px) {
+  .touch-mode #sandbox-travel .st-preview { height:38dvh }
+  .touch-mode #sandbox-travel .st-place { top:calc(38dvh - 11em) }
+  .touch-mode #sandbox-travel .st-label { letter-spacing:0; padding:.15em .22em }
+}
+@container (min-width:calc(111.12dvh + 328px)) {
+  /* Only move the switch off the map when the usable width, excluding
+     notches, leaves at least 164px on each side of the 10:9 chart. */
+  .touch-mode #lobby #sandbox-travel .st-switch {
+    inset:auto auto 0 calc(100% + 12px);
+    transform:none;
+    font-size:14px;
+    min-height:44px;
+  }
+}
+@media (orientation:portrait) {
+  .touch-mode #sandbox-travel .st-confirm { font-size:min(1.4vw,9px) }
+  .touch-mode #lobby #sandbox-travel .st-switch { inset:calc(100% + 15px) auto auto 50%; min-height:44px }
+}

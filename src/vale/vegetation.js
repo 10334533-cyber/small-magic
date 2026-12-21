@@ -6,9 +6,12 @@ import { planBoughs } from './vegetation-boughs.js';
 import { groveMaterials } from './vegetation-material.js';
 import { cacheCover } from './vegetation-cover.js';
 import { BOUNDS } from './layout.js';
+import { performanceDetail } from './environment-quality.js';
 
 const ranges = {
-  low: [14, 36, 82, 348],
+  // Keep the close canopy's full geometry on phones, including shadow
+  // casting boughs. Switch to crown cards earlier in the distance.
+  low: performanceDetail ? [14, 28, 64, 348] : [14, 36, 82, 348],
   medium: [21, 50, 107, 420],
   high: [28, 62, 136, 510],
 };
@@ -223,7 +226,7 @@ function groveRenderer(ctx, models, moved) {
     draws = 0,
     triangles = 0,
     lastMask = '',
-    lastQuality = '';
+    lastQuality = '', lastTrim = false;
   let dirty = true;
   function repaint(m, { batch: b, slot }) {
     paintState(m, b.buffer.array, slot);
@@ -260,12 +263,24 @@ function groveRenderer(ctx, models, moved) {
       : d < square(mid + (m.tier === 1 ? 7 : 3)) ? 1 : 2;
   }
 
+  // The cell pass keeps nearby casters in the shadow map, including trees
+  // behind the camera. Small plants without a shadow can use a tighter
+  // test. Include wind, 1.2m of movement and the angle between rebuilds.
+  function plantVisible(m, d) {
+    padded.center.set(m.x, m.y + m.h * 0.46, m.z);
+    padded.radius = m.r * 1.8 + m.h + 2 + Math.sqrt(d) * 0.042;
+    return planes.intersectsSphere(padded);
+  }
+
   function render(camera, time) {
     if (!camera?.position) return;
     const pos = camera.position,
       quality = ctx.quality ?? 'medium';
     const mask = camera.projectionMatrix.elements[0];
     const [near, mid, far, end] = ranges[quality] ?? ranges.medium;
+    const handheld = performanceDetail && quality === 'low';
+    const trim = handheld && !ctx.air.uniforms.uFold?.value.w && !ctx.air.uniforms.uRiftPhase?.value.z;
+    const undergrowth = handheld ? 10 : near;
     if (syncRoof()) dirty = true;
     // A tree can come right up to a stationary caster during Gather.
     if (!dirty) for (const m of moved) {
@@ -277,6 +292,7 @@ function groveRenderer(ctx, models, moved) {
     if (
       dirty ||
       lastQuality !== quality ||
+      lastTrim !== trim ||
       cameraPos.distanceToSquared(pos) > 1.44 ||
       1 - Math.abs(cameraQ.dot(camera.quaternion)) > 0.00018 ||
       lastMask !== mask
@@ -284,6 +300,7 @@ function groveRenderer(ctx, models, moved) {
       dirty = false;
       lastMask = mask;
       lastQuality = quality;
+      lastTrim = trim;
       cameraPos.copy(pos);
       cameraQ.copy(camera.quaternion);
       rendered = draws = triangles = 0;
@@ -325,18 +342,20 @@ function groveRenderer(ctx, models, moved) {
           } else if (m.kind === 'rock') {
             if (d > square(m.r > 0.76 ? end : far * 0.8)) continue;
             if (m.shoreline && d > square(m.r * far * 1.28)) continue;
-            place(m, d < square(m.shoreline ? near * 0.49 : m.r > 0.76 ? 86 : near * 1.5) ? 0 : 1);
+            place(m, d < square(m.shoreline ? undergrowth * 0.49 : m.r > 0.76 ? 86 : undergrowth * 1.5) ? 0 : 1);
           } else if (m.kind === 'sunflower') {
             // Keep soft cover at a common distance on every quality mode.
-            if (d > square(136)) continue;
-            place(m, d < square(near) ? 0 : d < square(mid) ? 1 : 2);
+            if (d > square(136) || (trim && !plantVisible(m, d))) continue;
+            place(m, d < square(undergrowth) ? 0 : d < square(mid) ? 1 : 2);
           } else if (m.kind === 'bush') {
             if (d > square(128)) continue;
-            place(m, d < square(near * 0.63) ? 0 : d < square(mid * 0.78) ? 1 : 2);
+            const tier = d < square(undergrowth * 0.63) ? 0 : d < square(mid * 0.78) ? 1 : 2;
+            if (trim && tier && !plantVisible(m, d)) continue;
+            place(m, tier);
           } else if (m.kind === 'rush') {
-            if (d < square(68)) place(m, 0);
+            if (d < square(68) && (!trim || plantVisible(m, d))) place(m, 0);
           } else if (m.kind === 'fern') {
-            if (d < square(mid)) place(m, 0);
+            if (d < square(mid) && (!trim || plantVisible(m, d))) place(m, 0);
           } else if (d < square(end)) place(m, 3);
         }
       }

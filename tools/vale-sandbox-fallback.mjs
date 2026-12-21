@@ -1,9 +1,10 @@
 // CPU-only. Uses real Bellwater instancing, collision, Time and Rift planning.
-// node tools/vale-sandbox-fallback.mjs [--map]
+// node tools/vale-sandbox-fallback.mjs [--map] [--performance]
 import assert from 'node:assert/strict';
 import { PerspectiveCamera, Scene, Vector3 } from 'three';
 
-globalThis.location = { search: '?sandbox&syncRift' };
+const compact = process.argv.includes('--performance');
+globalThis.location = { search: '?sandbox&syncRift' + (compact ? '&q=performance' : '') };
 const { createAir } = await import('../src/air.js');
 const { createTime } = await import('../src/time.js');
 const { createPlanner } = await import('../src/rift-planner.js');
@@ -254,6 +255,16 @@ if (process.argv.includes('--map')) {
   map.vegetation = createVegetation({ ...map, headless: true });
   model.finalize();
   const fallback = createFallbackRuin(map);
+  const home = new Map();
+  if (compact) {
+    for (const part of model.parts.values()) for (const { batch } of part.draw ?? []) {
+      if (home.has(batch)) continue;
+      assert.equal(batch.end[0], batch.total, 'allocated unused tiers');
+      assert.equal(batch.poses, batch.mesh.instanceMatrix.array, 'fallback duplicated rest matrices');
+      home.set(batch, batch.properties.map(attr => attr.array.slice()));
+    }
+    assert(home.size > 0);
+  }
   const shop = map.buildings.lots.find(l => l.id === 'bellbridge/baker');
   const c = v(shop.x, shop.y + 1, shop.z), start = c.clone().add(v(0, 0, -12));
   const plan = createPlanner(map.world, fallback);
@@ -326,6 +337,10 @@ if (process.argv.includes('--map')) {
   });
   fallback.reset();
   assert(!fallback.broken && !fallback.held && !fallback.treesDown);
+  for (const [batch, attrs] of home) {
+    assert.equal(batch.end[0], batch.total);
+    batch.properties.forEach((attr, i) => assert.deepEqual(attr.array, attrs[i]));
+  }
   console.log('Passed full map checks on', model.count, 'pieces and', map.world.trees.length - 1, 'trees.');
   fallback.dispose();
   map.vegetation.dispose();

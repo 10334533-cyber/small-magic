@@ -2,6 +2,8 @@ import * as T from 'three';
 import { FALLS, waterAt } from './terrain.js';
 import { displaced } from './water-spells.js';
 import { waterTiles } from './water-mesh.js';
+import { terrainCuller } from './terrain-mesh.js';
+import { performanceDetail } from './environment-quality.js';
 import { waveTexture, waterMaterial } from './water-shader.js';
 import { addCascades } from './water-cascade.js';
 import { addEddies } from './water-contacts.js';
@@ -58,6 +60,16 @@ export function createWater(ctx) {
     mesh.renderOrder = -5;
     group.add(mesh);
   }
+  // A 160m square of water has a very loose bounding sphere, particularly
+  // in portrait. Keep dry areas available for excavation and waves, but
+  // skip tiles outside the current view even at the highest Rift crest.
+  const cull = performanceDetail && quality === 'low' ? terrainCuller() : null;
+  const frustum = cull && new T.Frustum(), view = cull && new T.Matrix4();
+  if (cull) for (const mesh of surfaces) {
+    mesh.geometry.computeBoundingBox();
+    mesh.geometry.boundingBox.expandByVector(new T.Vector3(.01, 6.2, .01));
+    mesh.frustumCulled = false;
+  }
   const uStream = { value: wheel?.chute ? 1 : 0 };
   const uWheelAngle = { value: 0 };
   const uniforms = { ...air.uniforms, uStream, uWheelAngle, tWave: { value: wave }, tBoil: { value: world.boilTex } };
@@ -80,6 +92,11 @@ export function createWater(ctx) {
           mesh.receiveShadow = quality !== 'low';
         }
         for (const cloud of spray) cloud.setLow(quality === 'low');
+      }
+      if (cull) {
+        camera.updateMatrixWorld();
+        cull.set(frustum.setFromProjectionMatrix(view.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)));
+        for (const mesh of surfaces) mesh.visible = cull.visible(mesh.geometry.boundingBox);
       }
       mill.w = wheel?.active ? 2.9 : 0;
       uWheelAngle.value = wheel?.angle ?? 0;

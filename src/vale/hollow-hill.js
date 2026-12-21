@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { shadowed } from '../air.js';
 import { bankBase, bankHeight } from './hollow-supports.js';
 import { selectHollowView } from './hollow-distance.js';
+import { performanceDetail } from './environment-quality.js';
 
 const { sin, cos, abs, min, max, sqrt } = Math;
 function blend(a, b, width) {
@@ -427,6 +428,7 @@ function soil(air) {
 
 export function createHollowHill(q, { wings, banks, turf, mound }) {
   const { ctx, l, point, floor } = q;
+  const sun = performanceDetail && ctx.scene?.children?.find(o => o.isDirectionalLight && o.castShadow)?.shadow;
   const ids = [...wings, ...banks, turf, mound];
   const parts = ids.map(id => ctx.destruction.parts.get(id));
   const c = cos(l.yaw), s = sin(l.yaw);
@@ -463,13 +465,19 @@ export function createHollowHill(q, { wings, banks, turf, mound }) {
     // mesh expose or bury it during digging, without any global rebuild.
     const regrade = low !== (ctx.quality === 'low');
     if (mask === alive && !regrade) {
-      if (mask === 63 && mesh && camera?.position) selectHollowView(mesh, surface, l, camera);
+      if (mask === 63 && mesh && camera?.position) selectHollowView(mesh, surface, l, camera, low && sun);
       return;
     }
     // The garden always reads the full planted surface. A breach can
     // interrupt preparation, but never patches a simplified contour.
     if (surface) {
       surface.pending = null;
+      // A breach must immediately cast its real, newly sculpted silhouette.
+      if (surface.caster) {
+        surface.caster.removeFromParent();
+        surface.caster = null;
+        mesh.castShadow = true;
+      }
       if (mesh.geometry === surface.far) mesh.geometry = surface.intact;
     }
     revision++;
@@ -507,7 +515,7 @@ export function createHollowHill(q, { wings, banks, turf, mound }) {
       mesh.geometry = geometry;
       mesh.visible = true;
     }
-    if (alive === 63 && camera?.position && surface.far) selectHollowView(mesh, surface, l, camera);
+    if (alive === 63 && camera?.position && surface.far) selectHollowView(mesh, surface, l, camera, low && sun);
   }
   function dispose() {
     if (!mesh) return;

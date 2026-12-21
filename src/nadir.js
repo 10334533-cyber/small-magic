@@ -284,7 +284,7 @@ export function createNadir({ air, world, fx, ruin, scene, fire = null, heard = 
     return { mesh, pos, t: 0, life: 0 };
   });
   // ---- the fire it makes where they land (billows.js, as an explosion has) ----
-  const cloud = createBillows(air, scene);
+  const cloud = createBillows(air, scene, !!fx.level);
 
   /** Its light on the place (spells.js sets the lamp from it). */
   const light = { x: 0, y: -999, z: 0, r: 30, c: [1.3, 2.0, 2.9], power: 0 };

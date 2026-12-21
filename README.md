@@ -7,7 +7,18 @@ engine: three.js
 
 Explore Bellwater Vale, duel other wizards, challenge Hyperion and Erebus, or cast spells with a webcam.
 
-### New in 2.19.0
+### New in 2.21.0
+
+On phones and tablets, choose **Sandbox** to play Bellwater Vale or Classic Meadow by touch.
+Drag the stick to move, swipe to look and hold Cast to aim. Tap one of six shortcuts or open
+the spellbook to choose a spell. Jump again in the air to dash up, or tap Drop to dash down.
+Settings lets you change thumb placement, sensitivity and button size.
+
+With Quality on Auto, Sandbox adjusts its rendering resolution and effects as you play.
+Use a controller to switch to gamepad controls, then touch the screen to switch back.
+Duels and boss fights still use their existing controller and keyboard controls.
+
+### Bellwater Vale
 
 Bellwater Vale is the default Sandbox. Follow the river from Copper Falls to the port of Saltwind,
 explore eight destinations, bring down buildings and rewind the damage. Press **M** to travel.
@@ -93,6 +104,8 @@ it is hidden.
 Read [MISSING_ASSETS.md](MISSING_ASSETS.md) first. The full build requires both Mixamo characters,
 the wizard portrait, Hyperion’s three movements and 198 local audio files. The Sonniss fetch command
 makes 156 cuts. The other 42 need separate preparation. Keep all of these files out of Git.
+A full build prepares a smaller wizard from the same local export for mobile play. The generated
+`dist/people/wizard-mobile.glb` stays inside the game build and out of Git.
 Run `node build.mjs --check-assets` to check the full list. The guide also covers local previews and making the first portrait.
 
 ## Building and running

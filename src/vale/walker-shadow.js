@@ -1,9 +1,53 @@
 import * as THREE from 'three';
+import { performanceDetail } from './environment-quality.js';
+
+// A 192² tile covers 3.7 m. On Performance group vertices inside 12 mm
+// bind-pose cells (~0.62 texel), only if the strongest joint, significant
+// second joint and a narrow weight band agree. Choose an original vertex
+// per cell once, so the mapping stays fixed as the wizard moves.
+function shadowGeometry(g) {
+  const { position, skinIndex, skinWeight } = g.attributes;
+  if (!g.index || g.index.count < 12000 || !skinIndex || !skinWeight ||
+      g.drawRange.start || g.drawRange.count < g.index.count || g.morphAttributes.position) return g;
+  const cells = new Map(), remap = new Uint32Array(position.count);
+  for (let i = 0; i < position.count; i++) {
+    const x = Math.round(position.getX(i) / .012);
+    const y = Math.round(position.getY(i) / .012);
+    const z = Math.round(position.getZ(i) / .012);
+    const first = skinIndex.getX(i);
+    const second = skinWeight.getY(i) > .02 ? skinIndex.getY(i) + 1 : 0;
+    const band = Math.round(skinWeight.getX(i) * 16);
+    // This packing is exact for the wizard. Pass unfamiliar rigs through.
+    if (Math.max(Math.abs(x), Math.abs(y), Math.abs(z)) >= 512 || first >= 128 || second >= 128) return g;
+    const joints = first + 128 * (second + 128 * band);
+    const key = x + 1024 * (y + 1024 * (z + 1024 * joints));
+    const kept = cells.get(key);
+    if (kept === undefined) cells.set(key, i);
+    remap[i] = kept ?? i;
+  }
+  const source = g.index.array, indices = new source.constructor(source.length);
+  let count = 0;
+  for (let i = 0; i < source.length; i += 3) {
+    const a = remap[source[i]], b = remap[source[i + 1]], c = remap[source[i + 2]];
+    if (a === b || b === c || c === a) continue;
+    indices[count++] = a;
+    indices[count++] = b;
+    indices[count++] = c;
+  }
+  if (!count || count === source.length) return g;
+  // Share the actual GPU buffers. Only the depth pass uses this new index.
+  const proxy = new THREE.BufferGeometry();
+  proxy.setAttribute('position', position);
+  proxy.setAttribute('skinIndex', skinIndex);
+  proxy.setAttribute('skinWeight', skinWeight);
+  proxy.setIndex(new THREE.BufferAttribute(indices.slice(0, count), 1));
+  return proxy;
+}
 
 // At Low and Medium, sun depth for the scenery is deliberately reused for
 // two or three frames. A moving figure baked into it shadows its own next
 // pose and leaves a trail on the path. Draw only its casters into a small,
-// body-relative depth tile each frame. All geometry and bones stay shared.
+// body-relative depth tile each frame. Vertex buffers and bones stay shared.
 export function walkerShadow(renderer, body, sun) {
   const size = 192;
   const scene = new THREE.Scene();
@@ -14,7 +58,7 @@ export function walkerShadow(renderer, body, sun) {
   body.traverse(source => {
     if (!source.isMesh || !source.castShadow) return;
     const proxy = source.isSkinnedMesh
-      ? new THREE.SkinnedMesh(source.geometry, depth)
+      ? new THREE.SkinnedMesh(performanceDetail ? shadowGeometry(source.geometry) : source.geometry, depth)
       : new THREE.Mesh(source.geometry, depth);
     // matrixWorld and bindMatrixInverse are updated by the real actor.
     proxy.matrixAutoUpdate = proxy.matrixWorldAutoUpdate = false;

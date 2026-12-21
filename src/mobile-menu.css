@@ -1,0 +1,174 @@
+/* Phone title and standard menu pages. Keep the arena, map and other
+   custom pages in charge of their own layouts. */
+#lobby[data-mobile-page] .input-hint { display:none }
+html.mobile-device #lobby {
+  --edge-l:max(16px,env(safe-area-inset-left));
+  --edge-r:max(16px,env(safe-area-inset-right));
+  --edge-t:max(10px,env(safe-area-inset-top));
+  --edge-b:max(10px,env(safe-area-inset-bottom));
+  -webkit-text-size-adjust:100%;
+  -webkit-user-select:none;
+  user-select:none;
+  -webkit-tap-highlight-color:transparent;
+  -webkit-touch-callout:none;
+  touch-action:pan-y;
+}
+html.mobile-device #lobby #me {
+  top:var(--edge-t); right:var(--edge-r); min-width:44px; min-height:44px; padding:0;
+}
+html.mobile-device #lobby #me .face { width:36px; height:36px; font-size:17px }
+html.mobile-device #lobby #melock { top:calc(var(--edge-t) + 10px); right:calc(var(--edge-r) + 52px); font-size:12px }
+html.mobile-device #lobby:not(.own) .foot { display:none }
+html.mobile-device #lobby:not(.own)[data-mobile-page] p.link { -webkit-user-select:all; user-select:all; overflow-wrap:anywhere }
+html.mobile-device #lobby:not(.own)[data-mobile-page] .col .list button:active { color:#fff6dc; opacity:1 }
+
+/* Main menu and pause. A single column leaves the landmark visible on
+   landscape phones. Portrait puts the skyline between logo and choices. */
+html.mobile-device #lobby:is([data-mobile-page=main],[data-mobile-page=pause]) {
+  --title-w:min(334px,55vw);
+  --choice-h:clamp(44px,12vh,60px);
+  --gutter:clamp(20px,6vw,84px);
+}
+html.mobile-device #lobby[data-mobile-page=main]::before {
+  background:linear-gradient(90deg,#090817eb 0%,#100c20c9 26%,#110c1e88 44%,transparent 76%),linear-gradient(0deg,#09051366,transparent 70%);
+}
+html.mobile-device #lobby:is([data-mobile-page=main],[data-mobile-page=pause]) .col {
+  display:flex; flex-direction:column; box-sizing:border-box; padding:0;
+  inset:var(--edge-t) auto var(--edge-b) max(var(--gutter),var(--edge-l));
+  width:var(--title-w); max-width:calc(100vw - var(--edge-l) - var(--edge-r));
+  justify-content:center;
+}
+html.mobile-device #lobby:is([data-mobile-page=main],[data-mobile-page=pause]) .col h1 { margin:0 }
+html.mobile-device #lobby:is([data-mobile-page=main],[data-mobile-page=pause]) .col .logo { width:100% }
+html.mobile-device #lobby:is([data-mobile-page=main],[data-mobile-page=pause]) .col .under {
+  margin:6px 0 0; font-size:clamp(14px,3.9vh,19px); letter-spacing:.05em; color:#ffe2a0;
+}
+html.mobile-device #lobby[data-mobile-page=main] .col .page { display:none }
+html.mobile-device #lobby[data-mobile-page=pause] .col .page {
+  margin:2.8vh 0 0; font-size:13px; height:auto; letter-spacing:.2em;
+}
+html.mobile-device #lobby:is([data-mobile-page=main],[data-mobile-page=pause]) .col .body {
+  display:block; overflow:auto; touch-action:pan-y; overscroll-behavior:contain;
+  margin:clamp(9px,4vh,40px) 0 0; padding:0; scrollbar-width:thin; scrollbar-color:#f6cd8773 transparent;
+}
+html.mobile-device #lobby:is([data-mobile-page=main],[data-mobile-page=pause]) .col .list {
+  display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:0; margin:0;
+}
+html.mobile-device #lobby:is([data-mobile-page=main],[data-mobile-page=pause]) .col .list button {
+  display:flex; align-items:center; gap:6px; box-sizing:border-box; width:100%; margin:0;
+  grid-column:1 / -1; padding:3px 6px 3px 23px; min-height:var(--choice-h);
+  font-size:clamp(20px,5.5vh,27px); letter-spacing:.045em; line-height:1.18; opacity:.94;
+  text-shadow:0 1px 5px #0c0516; touch-action:pan-y; transform:none;
+}
+html.mobile-device #lobby:not(.own)[data-mobile-page] .col .list button::before {
+  width:8px; height:8px; margin-top:-4px; left:5px;
+}
+html.mobile-device #lobby[data-mobile-page=main] .col .list button em.new {
+  font-size:11px; margin:0 0 0 auto; padding:0 0 0 12px; letter-spacing:.16em; white-space:nowrap;
+}
+html.mobile-device #lobby[data-mobile-page=main] .col .list button em.new::before { width:4px; height:4px; margin-top:-2px }
+html.mobile-device:not(.mobile-pad):not(.mobile-connected) #lobby[data-mobile-page=main] :is([data-do=sandbox],[data-do=bosses],[data-do=handmode]) .new { display:none }
+html.mobile-device:not(.mobile-pad):not(.mobile-connected) #lobby[data-mobile-page=main] .input-hint {
+  display:inline-flex; align-items:center; gap:6px; margin-left:auto;
+  font-size:14px; font-style:italic; letter-spacing:.02em; color:#f8e5c8;
+  text-shadow:0 1px 2px #140b24,0 1px 6px #0a0512;
+}
+html.mobile-device:not(.mobile-pad):not(.mobile-connected) #lobby[data-mobile-page=main] [data-do=sandbox] .input-hint { color:#ffe2a0 }
+html.mobile-device #lobby[data-mobile-page=main] .input-hint::before {
+  content:''; width:20px; height:20px; background:currentColor;
+  --icon:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M7 5h10c3 0 4 3 5 10 .7 5-2 6-6 1H8c-4 5-6.7 4-6-1C3 8 4 5 7 5Z M6 11h4 M8 9v4 M15 12h.3 M18 10h.3'/%3E%3C/svg%3E");
+  -webkit-mask:var(--icon) center / contain no-repeat;
+  mask:var(--icon) center / contain no-repeat;
+}
+html.mobile-device #lobby[data-mobile-page=main] [data-do=sandbox] .input-hint::before {
+  --icon:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4.5 10a5.5 5.5 0 1 1 10-2.5 M10 22l-6-7q-1-2 1.4-2l2.8 2V7a1.6 1.6 0 0 1 3.2 0v5l5.5-1q3 0 3 3v2l-2 6Z'/%3E%3C/svg%3E");
+}
+html.mobile-device #lobby[data-mobile-page=main] [data-do=handmode] .input-hint::before {
+  --icon:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.7' stroke-linecap='round'%3E%3Ccircle cx='12' cy='10' r='7'/%3E%3Ccircle cx='12' cy='10' r='3'/%3E%3Cpath d='M12 17v4 M6 21h12'/%3E%3C/svg%3E");
+}
+html.mobile-device #lobby[data-mobile-page=main] .col .list button:is([data-do=controls],[data-do=settings],[data-do=credits]) {
+  grid-column:auto; justify-content:center; min-height:44px; margin-top:clamp(4px,2vh,14px);
+  padding:3px 0; font-size:clamp(15px,4vh,17px); letter-spacing:.025em;
+  border-top:1px solid #f8cf8066;
+}
+html.mobile-device #lobby[data-mobile-page=main] .col .list button:is([data-do=controls],[data-do=settings],[data-do=credits])::before {
+  top:0; left:calc(50% - 3px); width:6px; height:6px; margin-top:-3px;
+}
+@media (max-height:350px) and (orientation:landscape) {
+  html.mobile-device #lobby[data-mobile-page=main] .col .under { display:none }
+  html.mobile-device #lobby[data-mobile-page=main] .col .body { margin-top:5px }
+}
+@media (orientation:portrait) {
+  html.mobile-device #lobby[data-mobile-page=main]::before {
+    background:linear-gradient(180deg,#090718df 0,#100c2066 24%,#100c201a 37%,#0f0b1db3 58%,#100a1cf5 100%);
+  }
+  html.mobile-device #lobby:is([data-mobile-page=main],[data-mobile-page=pause]) .col {
+    --title-w:min(84vw,408px); --choice-h:clamp(48px,8vh,66px);
+    margin-inline:auto; inset:calc(var(--edge-t) + 6px) 0 calc(var(--edge-b) + 3vh);
+    text-align:center;
+  }
+  html.mobile-device #lobby[data-mobile-page=main] .col { justify-content:space-between }
+  html.mobile-device #lobby[data-mobile-page=main] .col h1 { margin-top:max(52px,9vh) }
+  html.mobile-device #lobby[data-mobile-page=main] .col .under { margin-top:10px }
+  html.mobile-device #lobby[data-mobile-page=main] .col .body { margin-top:auto }
+  html.mobile-device #lobby:is([data-mobile-page=main],[data-mobile-page=pause]) .col .list button {
+    font-size:clamp(20px,5.5vw,27px);
+  }
+}
+
+/* Standard subpages keep a fixed heading and Back target. The controls
+   and settings have one shared scroll surface, even at large font sizes. */
+html.mobile-device #lobby[data-mobile-page]:not(.own) .col .body p {
+  margin:0 0 1em; font-size:16px; line-height:1.43; max-width:none; letter-spacing:.02em;
+}
+html.mobile-device #lobby:is([data-mobile-page=settings],[data-mobile-page=controls],[data-mobile-page=credits])::before {
+  background:linear-gradient(120deg,#140e22f0,#110c20cb 70%,#161024ef);
+}
+html.mobile-device #lobby:is([data-mobile-page=settings],[data-mobile-page=controls],[data-mobile-page=credits]) .col {
+  display:grid; grid-template-columns:minmax(0,1fr); grid-template-rows:54px minmax(0,1fr);
+  inset:var(--edge-t) var(--edge-r) var(--edge-b) var(--edge-l);
+  margin-inline:auto; width:auto; max-width:610px; padding:0;
+}
+html.mobile-device #lobby:is([data-mobile-page=settings],[data-mobile-page=controls],[data-mobile-page=credits]) :is(h1,.under) { display:none }
+html.mobile-device #lobby:is([data-mobile-page=settings],[data-mobile-page=controls],[data-mobile-page=credits]) .col .page {
+  text-align:center; font-size:clamp(14px,4vw,18px); line-height:46px; margin:0; height:auto;
+  letter-spacing:.17em; color:#ffe2a0; opacity:1; border-bottom:1px solid #f1d9a455;
+}
+html.mobile-device #lobby:is([data-mobile-page=settings],[data-mobile-page=controls],[data-mobile-page=credits]) .col .body {
+  grid-area:2 / 1; display:block; margin:0; padding:8px 4px 18px;
+  touch-action:pan-y; overscroll-behavior:contain; overflow:auto; scrollbar-width:thin; scrollbar-color:#f6cd8773 transparent;
+}
+html.mobile-device #lobby:is([data-mobile-page=settings],[data-mobile-page=controls],[data-mobile-page=credits]) .col .list {
+  display:flex; gap:0; margin:0;
+}
+html.mobile-device #lobby:is([data-mobile-page=settings],[data-mobile-page=controls],[data-mobile-page=credits]) .col .list button {
+  display:flex; align-items:center; justify-content:space-between; flex-wrap:nowrap; gap:10px;
+  width:100%; box-sizing:border-box; min-height:48px; margin:0; padding:6px 8px 6px 20px;
+  font-size:clamp(16px,4.3vw,19px); letter-spacing:.02em; line-height:1.2; text-align:left;
+  border-bottom:1px solid #f1d9a41c; touch-action:pan-y; transform:none;
+}
+html.mobile-device #lobby[data-mobile-page=settings] .col .list button:not(:disabled) { opacity:1 }
+html.mobile-device #lobby[data-mobile-page=settings] .col .list button small { margin:0; min-width:0; text-align:right; font-size:.94em; color:#ffe2a0 }
+html.mobile-device #lobby[data-mobile-page=settings] .col .list button.slider { padding-block:2px }
+html.mobile-device #lobby[data-mobile-page=settings] .col .list button.slider .name { min-width:0; max-width:46%; margin:0 }
+html.mobile-device #lobby[data-mobile-page=settings] .col .list button.slider .bar { flex:1 0 64px; max-width:48%; height:44px; margin:0; touch-action:none }
+html.mobile-device #lobby[data-mobile-page=settings] .col .list button.slider small { min-width:3.5em }
+html.mobile-device #lobby[data-mobile-page=settings] .bar i::after { width:11px; height:11px; margin-top:-5.5px; right:-5.5px }
+html.mobile-device #lobby[data-mobile-page=controls] .col .keys {
+  display:grid; grid-template-columns:minmax(0,1fr) minmax(0,2fr);
+  align-items:baseline; overflow:visible; margin:0; padding:8px 4px;
+  gap:18px 12px; width:auto; max-height:none; font-size:clamp(15px,3.9vw,19px);
+  letter-spacing:.02em; line-height:1.4; overflow-wrap:anywhere;
+}
+html.mobile-device #lobby:is([data-mobile-page=settings],[data-mobile-page=controls],[data-mobile-page=credits]) .col .list button[data-do=back] {
+  position:absolute; top:0; left:0; bottom:auto; justify-content:flex-start; gap:8px;
+  min-width:0; max-width:none; width:80px; padding:0 6px; min-height:46px;
+  opacity:1; border:none; color:#f6ead0; font-size:17px; text-align:left;
+}
+html.mobile-device #lobby:is([data-mobile-page=settings],[data-mobile-page=controls],[data-mobile-page=credits]) .col .list button[data-do=back]::before {
+  position:static; width:8px; height:8px; margin:0; background:none; box-shadow:none;
+  transform:rotate(-45deg); border-left:1.5px solid; border-top:1.5px solid;
+}
+html.mobile-device.mobile-pad #lobby .col .list button.at[data-do=back] {
+  color:#ffe2a0; text-shadow:0 0 10px #ffa840;
+}

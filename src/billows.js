@@ -20,10 +20,12 @@ import * as THREE from 'three';
 import { AIR } from './air.js';
 import { FIRE } from './flames.js';
 
-export function createBillows(air, scene) {
+export function createBillows(air, scene, performanceMode = false) {
   const U = air.uniforms, CAP = 46, STEM = 14, SKIRT = 24, N = CAP + STEM + SKIRT;
   const g = new THREE.InstancedBufferGeometry();
-  g.setAttribute('position', new THREE.IcosahedronGeometry(1, 4).getAttribute('position'));
+  // Keep all 84 overlapping volumes and their painted contours. The
+  // Performance mesh needs 320 triangles per billow rather than 500.
+  g.setAttribute('position', new THREE.IcosahedronGeometry(1, performanceMode ? 3 : 4).getAttribute('position'));
   const A = new Float32Array(N * 4), B = new Float32Array(N * 4), R = Math.random;
   for (let i = 0; i < N; i++) {
     const kind = i < CAP ? 0 : i < CAP + STEM ? 1 : 2, a = R() * Math.PI * 2;
@@ -85,8 +87,17 @@ export function createBillows(air, scene) {
         temp += (0.4 - lump) * 0.9 * heat * step(0.0, 0.4 - lump);
         // Seen from near there is finer work on it, laid by where it is in the world and not by its own size: the crust
         // is cracked, in long cracks and short, and the fire inside shows through them; and it is hotter in patches.
-        float w1 = aNoise3(vW * 0.8 + vec3(0.0, -age * 0.35, 0.0) + seed * 5.0), w2 = aNoise3(vW * 2.1 + vec3(0.0, -age * 0.5, 0.0) + seed * 3.0), w3 = aNoise3(vW * 5.0 + seed * 11.0);
+        ${performanceMode ? /* glsl */ `
+        // Past 55m the crack factor is zero and the close-up cutout
+        // threshold exceeds 1. Only the middle octave still contributes.
         float seen = 1.0 - smoothstep(22.0, 55.0, distance(cameraPosition, vW));
+        float w2 = aNoise3(vW * 2.1 + vec3(0.0, -age * 0.5, 0.0) + seed * 3.0);
+        float w1 = 0.0, w3 = 0.0;
+        if (seen > 0.0) {
+          w1 = aNoise3(vW * 0.8 + vec3(0.0, -age * 0.35, 0.0) + seed * 5.0);
+          w3 = aNoise3(vW * 5.0 + seed * 11.0);
+        }` : /* glsl */ `float w1 = aNoise3(vW * 0.8 + vec3(0.0, -age * 0.35, 0.0) + seed * 5.0), w2 = aNoise3(vW * 2.1 + vec3(0.0, -age * 0.5, 0.0) + seed * 3.0), w3 = aNoise3(vW * 5.0 + seed * 11.0);
+        float seen = 1.0 - smoothstep(22.0, 55.0, distance(cameraPosition, vW));`}
         float crack = max(1.0 - smoothstep(0.012, 0.05, abs(w1 - 0.5)), 0.75 * (1.0 - smoothstep(0.02, 0.07, abs(w2 - 0.5)))) * seen;
         temp += crack * heat * 0.95 + ((w2 - 0.5) * 0.45 + (w3 - 0.5) * 0.25 * seen) * heat;
         // One that the eye is close to, or inside, is not a wall in front of it: it is torn open there, more the

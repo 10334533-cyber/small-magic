@@ -14,6 +14,15 @@
 //   ?first         begins seen through your own eyes, not from behind your wizard (V changes the view)
 import * as THREE from 'three';
 import { createAir, SUN } from './air.js';
+import './mobile-layout.css';
+import './mobile-menu.css';
+import './touch.css';
+import { mobileDevice, savedSettings } from './mobile-device.js';
+import { performanceDetail as performanceMode } from './vale/environment-quality.js';
+import { createMobileSession } from './mobile-session.js';
+import { installMobileApp } from './mobile-install.js';
+import { createTouchMenu } from './touch-menu.js';
+import { createFrameBudget } from './frame-budget.js';
 import { SANDBOX, VALE } from './vale/layout.js';
 import { warmPaint } from './vale/paint-cache.js';
 import { createWorld } from './meadow/world.js';
@@ -102,21 +111,53 @@ import { createSmite } from './smite.js';
 import { createGiant } from './giant.js';
 
 const q = new URLSearchParams(location.search);
+// This is local to the renderer. Keep launch and map URLs clean.
+if (!SANDBOX && q.get('q') === 'performance') q.delete('q');
+const automaticPerformance = performanceMode && !q.has('q');
+if (performanceMode) q.set('q', 'performance');
+const touchMode = SANDBOX && q.get('touch') !== '0' && !q.has('capture') && !q.has('patch-test') &&
+  (q.has('touch') || mobileDevice);
+const menuBoot = !q.has('sandbox') && !q.has('nowizard');
+const mobileTitle = mobileDevice && menuBoot;
+const mobileUI = mobileTitle || touchMode;
+const frameBudget = performanceMode ? createFrameBudget({ favorMotion: VALE && touchMode }) : null;
+if (mobileUI) {
+  document.documentElement.classList.add('mobile-device');
+  document.querySelector('meta[name=viewport]').content += ', viewport-fit=cover';
+}
+if (touchMode) {
+  document.documentElement.classList.add('touch-mode');
+  installMobileApp();
+}
+const mobileSession = touchMode ? createMobileSession() : null;
 if (VALE && CHOICES.includes(q.get('quality'))) q.set('q', q.get('quality'));
 const gradeKey = VALE ? 'small-magic.bellwater.grade' : 'small-magic.grade';
-const mapQuality = () => grade.name.startsWith('low') ? 'low' : grade.name.startsWith('medium') ? 'medium' : 'high';
+const lowDetail = () => grade.name.startsWith('low') || grade.name === 'performance';
+const mapQuality = () => lowDetail() ? 'low' : grade.name.startsWith('medium') ? 'medium' : 'high';
 // (how much of the meadow this machine is given: quality.js)
 // (what Settings says of it, and what the game came to for itself last time, are read before anything is made)
-let saved = {};
-try { saved = JSON.parse(localStorage.getItem('small-magic.settings') ?? '{}') ?? {}; } catch { /* first visit */ }
-const menuBoot = !q.has('sandbox') && !q.has('nowizard');
+const saved = savedSettings();
 // Only explicit debug overrides may request the previous measurement.
 let found = null;
 if (q.has('qv')) try { found = localStorage.getItem(gradeKey); } catch { /* unavailable */ }
 const grade = qualityOf(q, saved.quality ?? 'auto', found);
 const capture = q.has('capture'), testing = q.has('patch-test');
+const lightStart = SANDBOX && (touchMode || performanceMode) && !capture && !testing;
+const mobileWizard = (lightStart || mobileTitle) && import.meta.env.VITE_MOBILE_WIZARD === '1';
+// Overlap Bellwater's separate module graph and GLB download with terrain generation.
+// Observe failures immediately even though startup awaits the module later.
+const earlyVale = VALE && lightStart ? import('./vale/index.js') : null;
+earlyVale?.catch(() => {});
+if ((lightStart || mobileTitle) && !q.has('nowizard')) {
+  const link = document.createElement('link');
+  link.rel = 'preload';
+  link.as = 'fetch';
+  link.crossOrigin = 'anonymous';
+  link.href = mobileWizard ? 'people/wizard-mobile.glb' : 'people/wizard.glb';
+  document.head.append(link);
+}
 const sandboxEvents = SANDBOX && !capture && !testing
-  ? createSandboxEvents({ map: VALE ? 'bellwater' : 'meadow', grade }) : null;
+  ? createSandboxEvents({ map: VALE ? 'bellwater' : 'meadow', grade, mobile: mobileDevice, automaticPerformance }) : null;
 // Start the selected title track before building scenery or fetching the SFX bank.
 // Playback still respects the browser's user activation policy.
 const titleAssets = menuBoot && !capture && !testing;
@@ -164,6 +205,7 @@ const FULL_HIGH_PIXELS = 3840 * 2160;
 let testedHighPixels = 0;
 function drawRatio(highPixels = grade.auto ? testedHighPixels : FULL_HIGH_PIXELS) {
   if (capture) return 1;
+  if (frameBudget) return frameBudget.ratio(innerWidth, innerHeight, devicePixelRatio);
   const base = Math.min(devicePixelRatio, grade.ratio) * grade.scale;
   if (!VALE || q.has('native')) return base;
   // Keep the interface sharp on high-DPI displays and budget the 3D scene separately.
@@ -210,10 +252,11 @@ const wrongs = new Set();
 function wrong(e, where) {
   const msg = String(e?.message ?? e).slice(0, 300);
   if (wrongs.has(msg) || wrongs.size >= 8) return;
+  if (mobileDevice) sandboxEvents?.failure(where);
   wrongs.add(msg); console.error(`${where}:`, e);
   try { net?.report?.({ k: 'E', where, msg, stack: String(e?.stack ?? '').slice(0, 800), round: duel?.game.round ?? 0, phase: duel?.game.phase ?? '' }); } catch { /* the room is not to be had */ }
 }
-const failed = (e) => { if (ready) { wrong(e?.error ?? e?.reason ?? e, e?.type ?? 'error'); return; } if (!loading?.isConnected) return; loading.textContent = 'Could not start: reload the page'; loading.classList.add('failed'); console.error('loading failed:', e?.reason ?? e?.error ?? e?.message ?? e); };
+const failed = (e) => { if (ready) { wrong(e?.error ?? e?.reason ?? e, e?.type ?? 'error'); return; } if (!loading?.isConnected) return; if (mobileDevice) sandboxEvents?.failure('load'); loading.textContent = 'Could not start: reload the page'; loading.classList.add('failed'); console.error('loading failed:', e?.reason ?? e?.error ?? e?.message ?? e); };
 addEventListener('error', failed);
 addEventListener('unhandledrejection', failed);
 
@@ -229,8 +272,10 @@ renderer.autoClear = false;
   const card = named ? String(gl.getParameter(named.UNMASKED_RENDERER_WEBGL)) : '';
   liveFrames = preferLiveFrames(card, navigator.deviceMemory);
   if (!capture && !testing &&
-      (navigator.deviceMemory <= 4 || /Intel\(R\).*(?:UHD|HD |Iris)|Radeon\(TM\) Graphics|Adreno|Mali/i.test(card))) {
-    autoStart = navigator.deviceMemory <= 2 ? 'low' : 'medium';
+      (mobileTitle || navigator.deviceMemory <= 4 || /Intel\(R\).*(?:UHD|HD |Iris)|Radeon\(TM\) Graphics|Adreno|Mali/i.test(card))) {
+    // On the phone the title is a full-resolution still over a live duel.
+    // Avoid probing high-resolution targets for a world hidden by the menu.
+    autoStart = mobileTitle || navigator.deviceMemory <= 2 ? 'low' : 'medium';
     if (grade.auto) {
       Object.assign(grade, gradeNamed(autoStart));
       renderer.setPixelRatio(drawRatio());
@@ -253,7 +298,7 @@ const fitting = [];
 let fitW = 0, fitH = 0;
 function fitView() {
   fitW = innerWidth; fitH = innerHeight;
-  if (VALE && renderer.getPixelRatio() !== drawRatio()) renderer.setPixelRatio(drawRatio());
+  if ((VALE || frameBudget) && renderer.getPixelRatio() !== drawRatio()) renderer.setPixelRatio(drawRatio());
   const now = renderer.getSize(new THREE.Vector2());
   if (now.x !== innerWidth || now.y !== innerHeight) renderer.setSize(innerWidth, innerHeight);
   for (const fit of fitting) fit();
@@ -279,7 +324,7 @@ const staff = q.has('nostaff') ? null : createStaff({ air, atlas: world.atlas })
 if (staff) { staff.resize(innerWidth / innerHeight); fitting.push(() => staff.resize(innerWidth / innerHeight)); }
 // Wizards: the figure every player is seen as. One is your own, seen only when the view is from behind him (V);
 // the other stands for another player, and for now goes through what a player does by himself, a few paces along the way.
-const wizards = q.has('nowizard') ? null : await loadWizard({ air, world, scene }).catch((e) => { console.warn('no wizard:', e?.message ?? e); return null; });
+const wizards = q.has('nowizard') ? null : await loadWizard({ air, world, scene, mobile: mobileWizard }).catch((e) => { console.warn('no wizard:', e?.message ?? e); return null; });
 // (no wizard in this copy: then there is no duel, and it is the sandbox whole, with its spells and its buildings)
 if (duelling && !wizards) {
   duelling = false;
@@ -309,7 +354,14 @@ if (staff) {
   staff.tip = (eye, out) => (third && me ? me.held.heart(out) : tip0(eye, out));
 }
 const input = new Input(renderer.domElement, { pads: !capture && !testing && !q.has('nopad') });
-const post = createPage(renderer, grade.samples, VALE ? mapQuality() : null);
+const post = createPage(renderer, grade.samples, VALE ? mapQuality() : null, performanceMode);
+if (performanceMode && lightStart && !q.has('lateShaders') && !q.has('serialShaders')) {
+  // Link terrain, wizard and post programs while the town is being built.
+  // The second queue below adds the architecture and destruction materials.
+  post.queue(scene, camera, staff);
+  renderer.getContext().flush();
+  lap('early queue');
+}
 /** The measure of quality is changed, now: by Settings, or by the game finding its frames long. */
 function regrade(name) {
   if (grade.name === name) {
@@ -523,12 +575,12 @@ function autoGrade(ms) {
 }
 
 // magic: what is seen of it in the air, the fire that spreads by itself, and the spells
-const fx = createFx(air);
+const fx = createFx(air, performanceMode ? () => frameBudget.level : null);
 scene.add(fx.group);
 // Finish the map plan before creating the native destruction solver. Its bodies and
 // welds bind to these exact walls, floors and trees instead of a second set of buildings.
 const quality = mapQuality();
-const vale = VALE ? await (await import('./vale/index.js')).createVale({
+const vale = VALE ? await (await (earlyVale ?? import('./vale/index.js'))).createVale({
   world, scene, air, renderer, camera, walker, fx, grade, quality, say, turn, lap, q, post,
 }) : null;
 // (They are raised before the fire is made: nothing grows through their paving, so nothing burns there.)
@@ -545,7 +597,7 @@ if (SANDBOX && !q.has('lateShaders') && !capture && !testing) {
   renderer.getContext().flush();
   lap('shader queue');
 }
-let ruin = q.has('noruin') || (duelling && !ARENA) || bare ? null : await createRuin({ air, meadow: world, scene, fx, say, turn, slowCard: Number(q.get('slowcard')) || 1, share0: grade.name.startsWith('low') ? 0.6 : grade.name === 'medium' ? 1 : 2, rung0: grade.name.startsWith('low') ? 1 : 0, still: duelling }).catch((e) => { console.warn('Native destruction unavailable', e); return null; });
+let ruin = q.has('noruin') || (duelling && !ARENA) || bare ? null : await createRuin({ air, meadow: world, scene, fx, say, turn, slowCard: Number(q.get('slowcard')) || 1, share0: lowDetail() ? 0.6 : grade.name === 'medium' ? 1 : 2, rung0: lowDetail() ? 1 : 0, still: duelling }).catch((e) => { console.warn('Native destruction unavailable', e); return null; });
 if (vale && !ruin && !q.has('noruin')) {
   ruin = (await import('./vale/sandbox-fallback.js')).createFallbackRuin(vale);
   lack('Simplified destruction. Use WebGPU for full building physics.');
@@ -585,9 +637,9 @@ const zenith = !duelling ? createZenith({ air, world, fx, ruin, scene, fire, hea
 // (Nadir is seen from outside, by one eye that goes with them: up after them, at their shoulder in the sky, down after
 // them, and into the hollow. ?nadircut=2: in shots, as a film is cut; 1: their own eyes, cut away from at its great
 // moments; 0: their own eyes but for its landing.)
-const nadir = !duelling ? createNadir({ air, world, fx, ruin, scene, fire, quality: () => (grade.name.startsWith('low') ? 0.45 : grade.name.startsWith('medium') ? 0.7 : 1), cuts: q.has('nadircut') ? Number(q.get('nadircut')) || 0 : 3, heard: (what, o) => sound?.cue(what, o) }) : null;
+const nadir = !duelling ? createNadir({ air, world, fx, ruin, scene, fire, quality: () => (lowDetail() ? 0.45 : grade.name.startsWith('medium') ? 0.7 : 1), cuts: q.has('nadircut') ? Number(q.get('nadircut')) || 0 : 3, heard: (what, o) => sound?.cue(what, o) }) : null;
 // (Doom: said once, and the meadow, the other wizard and whoever said it go up into a hole in the sky)
-const doom = !duelling ? createDoom({ air, world, fx, ruin, rival: other, own: me, quality: () => (grade.name.startsWith('low') ? 0.45 : grade.name === 'medium' ? 0.7 : 1), heard: (what, o) => sound?.cue(what, o) }) : null;
+const doom = !duelling ? createDoom({ air, world, fx, ruin, rival: other, own: me, quality: () => (lowDetail() ? 0.45 : grade.name === 'medium' ? 0.7 : 1), heard: (what, o) => sound?.cue(what, o) }) : null;
 // (what is said in it, over whoever says it; and the dark at the end of it, over everything)
 const doomSaid = doom ? ['me', 'rival'].map((w) => { const e = document.createElement('div'); e.className = `said ${w}`; e.hidden = true; document.body.appendChild(e); return { w, e, text: '' }; }) : [];
 const doomDark = doom ? (() => { const e = document.createElement('div'); e.id = 'doom-dark'; e.hidden = true; renderer.domElement.after(e); return e; })() : null;
@@ -616,7 +668,7 @@ const gaze = staff && !duelling ? createGaze({ air, world, fx, fire, ruin, scene
 const smite = staff && !duelling ? createSmite({ air, world, fx, fire, ruin, scene, heard: (what, o) => { smiteTold?.(o); sound?.cue(what, o); } }) : null;
 const gazeBeats = staff && !duelling && !testing && !q.has('nosound') && !q.has('nomusic') ? createGazeBeats({ ctx: () => sound?.ctx, into: () => sound?.blastIn }) : null;
 // The Shrine (pmar's): a dome in which the Cleave cuts by itself, over and over
-const domain = cleave ? createDomain({ air, world, fx, ruin, scene, camera, cleave, heard: (what, o) => sound?.cue(what, o), thrift: () => grade.name.startsWith('low') }) : null;
+const domain = cleave ? createDomain({ air, world, fx, ruin, scene, camera, cleave, heard: (what, o) => sound?.cue(what, o), thrift: lowDetail }) : null;
 const chant = domain && !testing && !q.has('nosound') && !q.has('nomusic') ? createChant({ ctx: () => sound?.ctx }) : null;
 // Which spells the staff carries, and on which keys (the bar), is the player's to choose, and is kept from one visit
 // to the next, by the names the spells go by in the code.
@@ -698,7 +750,7 @@ lap('staff');
 // frame, only when it is asked for (?capture&sound=<seconds>).
 // (If a browser will not make it, the game is played without: it is never a reason not to load.)
 let afterMusic = null, afterOn = false, afterWas = null;
-const sound = q.has('nosound') || (capture && !q.get('sound')) ? null : (() => { try { return createSound({ purpleMusic: RED_SANDBOX && !q.has('nomusic'), offline: capture ? Number(q.get('sound')) : 0 }); } catch (e) { console.warn('no sound:', e); return null; } })();
+const sound = q.has('nosound') || (capture && !q.get('sound')) ? null : (() => { try { return createSound({ mobileTitle, streaming: lightStart, loadout: lightStart ? spells?.bar.slice(0, 3).map(i => SPELLS[i]?.key) : undefined, purpleMusic: RED_SANDBOX && !q.has('nomusic'), offline: capture ? Number(q.get('sound')) : 0 }); } catch (e) { console.warn('no sound:', e); return null; } })();
 if (sound && !capture) {
   sound.quiet = saved.sound === false;
   sound.master = savedLevel;
@@ -960,16 +1012,18 @@ const spellUse = createSpellUse({
     return q.has('boss') ? 'boss' : q.has('versus') ? 'versus' : 'sandbox';
   },
 });
-if (spells) spells.used = (k) => spellUse.cast(k);
+let mobileCasts = 0, mobileFrames = 0, mobileFps = 0, mobileSample = 0, mobileFrom = 0;
+if (spells) spells.used = (k) => { spellUse.cast(k); mobileCasts++; };
 if (duel) duel.used = (k) => spellUse.cast(k);
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') spellUse.said('hidden'); });
 addEventListener('pagehide', () => spellUse.said('left'));
 if (sandboxEvents) addEventListener('pagehide', e => { if (!e.persisted) sandboxEvents.end('pagehide'); });
 /** A way in chosen on the title: said; and the first of the tab's, with how long after the page began (first_play). */
 function modeChosen(mode, sandbox_map) {
-  track('mode_chosen', { mode, sandbox_map });
+  const phone = mobileDevice && mode === 'sandbox' ? { mobile: true } : {};
+  track('mode_chosen', { mode, sandbox_map, ...phone });
   try { if (sessionStorage.getItem('small-magic.played')) return; sessionStorage.setItem('small-magic.played', '1'); } catch { return; }
-  track('first_play', { seconds: secs(performance.now() / 1000), mode, sandbox_map });
+  track('first_play', { seconds: secs(performance.now() / 1000), mode, sandbox_map, ...phone });
 }
 // (what the keys do in a duel, as your loadout has them: as made, the words it always had)
 const SLOT_WORDS = { spear: (k) => `hold ${k}: leap with Zeus's Spear, let go to throw`, chains: (k) => `${k}: Chains, at the rival you look at`, gaze: (k) => `hold ${k}: the Gaze, where you look`, shield: (k) => `hold ${k}: the Great Shield, let go to throw it`, earth: (k) => `hold ${k}: Earth, look over the ground; let go for its dragons`, ward: (k) => `${k}: ward`, singularity: (k) => `hold ${k}: a Singularity where you look, let go to burst it`, blue: (k) => `hold ${k}: Blue, lead it, let go to burst it`, fire: (k) => `hold ${k}: a fireball, let go to throw`, blast: (k) => `${k}: an explosion where you look`, frost: (k) => `hold ${k}: frost where you look`, wall: (k) => `${k}: a wall` };
@@ -994,7 +1048,16 @@ duelHint();
 
 // The one clock. Everything that moves is a function of it; `pace` is how fast it runs (1 as a rule).
 const clock = { pace: 1 };
-let padCast = false;
+let touchActive = touchMode;
+let padCast = false, touch = null, touchMenu = null, chargeProgress = 0;
+function syncTouch() {
+  if (!touch) return;
+  const visible = touchActive && begun && !paused && !titled && !menuUp && !deaf && !book?.shown && !document.hidden;
+  mobileSession?.setPlaying(begun && !paused && !titled && !menuUp && !document.hidden);
+  touchMenu.update(visible, chargeProgress);
+  touch.setActive(visible && !touchMenu.open);
+  touch.setCharge(chargeProgress);
+}
 const stared = { base: null, rise: 0, view: null }, gazeFocus = new THREE.Vector3(), smiteTip = new THREE.Vector3(), smiteGrip = new THREE.Vector3();
 let free = null;
 let shaking = 0;
@@ -1279,6 +1342,7 @@ function tick(dt, primeView = false) {
   if (Math.abs(camera.fov - fovNow) > 0.01) { camera.fov = fovNow; camera.updateProjectionMatrix(); }
   air.uniforms.uNow.value += dt * pace - dt * back;
   input.airborne = !walker.grounded && Boolean(spells) && !duel && !versus;
+  syncTouch();
   const inp = input.read(dt);
   hands?.update(dt);
   spellUse.tick();
@@ -1415,7 +1479,13 @@ function tick(dt, primeView = false) {
     camera.updateMatrixWorld(true);
     // (fallen, the eye draws back and up from him and is turned down to him: you can still go round him; from within his head, if that is where it was)
     const fb = fell.t >= 0 && fell.first ? fell.k : 1;
-    camera.position.addScaledVector(behind.setFromMatrixColumn(camera.matrixWorld, 2), (vale?.boom.back ?? 3.3) * fb + FELL.back * fell.k).addScaledVector(behind.setFromMatrixColumn(camera.matrixWorld, 0), (vale?.boom.side ?? 0.62) * fb);
+    // In a narrow portrait view the landscape shoulder offset clips the wizard.
+    // Ease in before the usual obstruction test, keeping the reticle centred.
+    const portrait = touchActive && vale ? THREE.MathUtils.smoothstep(1 - camera.aspect, 0, .55) : 0;
+    const shoulder = (vale?.boom.side ?? .62) * (1 - .37 * portrait);
+    const retreat = (vale?.boom.back ?? 3.3) + .56 * portrait;
+    camera.position.addScaledVector(behind.setFromMatrixColumn(camera.matrixWorld, 2), retreat * fb + FELL.back * fell.k)
+      .addScaledVector(behind.setFromMatrixColumn(camera.matrixWorld, 0), shoulder * fb);
     camera.position.y = Math.max(camera.position.y + (vale?.boom.lift ?? 0.22) * fb + FELL.up * fell.k, world.ground(camera.position.x, camera.position.z) + 0.35);
     if (vale && !rift?.locked) closeCamera = vale.follow(eyeAt.position, dt);
     if (fell.k > 0) { fellWas.copy(camera.quaternion); camera.lookAt(walker.feet.x, walker.feet.y + 0.9, walker.feet.z); camera.quaternion.slerpQuaternions(fellWas, camera.quaternion.clone(), fell.k); }
@@ -1583,7 +1653,7 @@ function tick(dt, primeView = false) {
   if (doom) dirge?.drive(doom, sound ? sound.quiet : true, dt);
   // (the rim of the spell in hand fills as it is gathered, and stands full while it is poured or held open)
   if (hands && spells) spellsBar.select(hands.showing ? spells.selected : -1);
-  if (spells) { const c = spells.cast; spellsBar.charge(time.phase !== 'idle' ? time.left : c.holding ? c.charge : blast.charge > 0 ? blast.charge : cleave?.charge > 0 ? cleave.charge : gaze?.busy ? gaze.strength : smite?.heat > 0 ? smite.heat : giant?.charge > 0 ? giant.charge : domain?.charge > 0 ? domain.charge : doom?.heat > 0 ? doom.heat : zenith?.heat > 0 ? zenith.heat : nadir?.heat > 0 ? nadir.heat : gather?.heat > 0 ? gather.heat : c.pour || hole.phase === 'open' || twister.phase === 'gather' || twister.phase === 'live' ? 1 : 0); }
+  if (spells) { const c = spells.cast; chargeProgress = time.phase !== 'idle' ? time.left : c.holding ? c.charge : blast.charge > 0 ? blast.charge : cleave?.charge > 0 ? cleave.charge : gaze?.busy ? gaze.strength : smite?.heat > 0 ? smite.heat : giant?.charge > 0 ? giant.charge : domain?.charge > 0 ? domain.charge : doom?.heat > 0 ? doom.heat : zenith?.heat > 0 ? zenith.heat : nadir?.heat > 0 ? nadir.heat : gather?.heat > 0 ? gather.heat : c.pour || hole.phase === 'open' || twister.phase === 'gather' || twister.phase === 'live' ? 1 : 0; spellsBar.charge(chargeProgress); }
   // (the day goes dark red for a blast being gathered, and violet for a singularity)
   // (and the grey of a storm for a whirlwind)
   // (and the cold silver of stopped time, gold while it is wound back)
@@ -1801,7 +1871,7 @@ timings.warmNight = []; const NIGHT_SHARES = Number(q.get('shares')) || 6; // (6
 // (and the book of spells, under the cover: laid out and drawn now, not when it is first held up. It is left there
 // until they begin: these few frames are too busy for the page to finish painting it, and whoever is reading the
 // cover is giving it all the time it wants)
-book?.warm(true);
+if (!touchActive) book?.warm(true);
 // Leave the last frames free of the temporary spell meshes. Their three-frame
 // counters need to expire before Auto measures what the player will actually see.
 const settleMagic = SANDBOX && !capture && !testing;
@@ -1844,7 +1914,9 @@ lap('its measure');
 let last = performance.now();
 function run() {
   last = performance.now();
+  mobileSample = mobileFrames; mobileFrom = 0; mobileFps = 0;
   // (every frame also looks at the window's size itself, in case a resize was ever missed)
+  syncTouch();
   const going = shown && (begun || titled) && !paused && !capture;
   // (stopped with a menu over it, sound goes on: the menu has sounds of its own, and the world is turned down under it)
   if (sound && !capture) { if (going || (shown && (menuUp || (arrival && !begun)))) sound.wake(); else sound.sleep(); }
@@ -1852,6 +1924,16 @@ function run() {
     if (innerWidth !== fitW || innerHeight !== fitH) fitView();
     const now = performance.now();
     if (sandboxEvents && !menuUp && !document.hidden) sandboxEvents.frame(now - last);
+    if (frameBudget?.sample(now - last, !menuUp && !document.hidden && !touchMenu?.open) && renderer.getPixelRatio() !== drawRatio()) fitView();
+    if (window.__mobileTest && !document.hidden && !menuUp) {
+      mobileFrames++;
+      if (!mobileFrom) mobileFrom = now;
+      if (now - mobileFrom >= 1000) {
+        mobileFps = Math.round((mobileFrames - mobileSample) * 1000 / (now - mobileFrom));
+        mobileSample = mobileFrames;
+        mobileFrom = now;
+      }
+    }
     autoGrade(now - last); sayGrade(now); countFrame(now);
     try { tick((now - last) / 1000); } catch (e) { wrong(e, 'frame'); }
     last = now;
@@ -1868,7 +1950,8 @@ if (!capture) {
   // Start. Never while Patch tests it: its window cannot hold the mouse.
   const pauseEl = document.getElementById('pause'), resume = document.getElementById('resume'), begin = document.getElementById('begin');
   const dom = renderer.domElement;
-  let byPad = false, locked = false, device = 'keys';
+  let byPad = false, locked = false, device = mobileUI ? 'touch' : 'keys';
+  const touchPrefs = () => touchActive || (mobileTitle && titled && device === 'touch');
   // what they are told follows what they last used: a pad left plugged in changes nothing for someone on the keys
   // (and a pad is shown as the kind it is: a PlayStation pad's shapes, or another's letters; `SET.pad` can say which)
   let padKind = 'xbox';
@@ -1912,7 +1995,24 @@ if (!capture) {
     if (menu?.shown) menu.draw();
     told();
   };
-  const useDevice = (d) => { if (d !== device) device = d; showDevice(); };
+  const useDevice = (d) => {
+    if (d !== device) {
+      device = d;
+      if (mobileUI) document.documentElement.classList.toggle('mobile-pad', d === 'pad');
+      if (touch) {
+        touchActive = d === 'touch';
+        if (touchActive) {
+          if (book?.shown) book.drop();
+          if (padCast) { spells.release(true); spells.broken(0); padCast = false; }
+        }
+        input.lockable = !touchActive;
+        document.documentElement.classList.toggle('touch-mode', touchActive);
+        if (!touchActive && !spells.bar.includes(spells.selected)) spells.select(spells.bar[0]);
+        syncTouch();
+      }
+    }
+    showDevice();
+  };
   // (never while another player is being fought: their page goes on, and so must this)
   // (stopped, the menu is over it: to carry on, to see the controls, to change a setting, or to leave)
   // (Hand casting: the game stopped on its page of controls, straight from play)
@@ -1944,6 +2044,7 @@ if (!capture) {
   const fromTitle = () => {
     if (!titled) return;
     titled = false; free = null;
+    if (mobileTitle) sound?.prepareDuel?.();
     document.body.classList.remove('titled', 'blurred');
     duel.held = false; menuUp = false; deaf = false; duel.deaf = false; if (music) music.on = false; menu?.hide();
   };
@@ -1983,10 +2084,10 @@ if (!capture) {
     input.hush = true;
     book?.warm(false);
     begun = true; byPad = pad;
-    sandboxEvents?.start(pad);
+    sandboxEvents?.start(pad, touchActive);
     boutBegins();
     title.classList.add('gone'); setTimeout(() => { if (begun) title.hidden = true; }, 1400);
-    if (!pad && !testing) dom.requestPointerLock?.()?.catch?.(() => {});
+    if (!pad && !testing && !touchActive) dom.requestPointerLock?.()?.catch?.(() => {});
     setTimeout(() => hint.classList.add('faded'), 12000);
     run();
   };
@@ -2009,18 +2110,23 @@ if (!capture) {
   }
   let copied = null;
   // (in a game with the mouse let go and no menu up, they are told how to take it up again)
-  const told = () => { if (grab) grab.hidden = !(begun && !paused && !locked && !menu?.shown && !testing && device !== 'pad'); };
+  const told = () => { if (grab) grab.hidden = !(begun && !paused && !locked && !menu?.shown && !testing && device === 'keys'); };
   // (what is kept from one visit to the next)
   // (`volume`: how loud all of it is, 0 to 1 along its slider, 1 as made. `mouse`: how fast the mouse turns the view,
   // as a part of how it was made, 1 as made)
-  const AS_MADE = { sound: true, music: true, piece: 'achaidh', menu: 'paper', behind: true, look: 2, pad: 'auto', volume: 1, mouse: 1, stick: 1, quality: 'auto', fps: false, shake: 'full', flashes: 'full', camera: 'large', rival: 'both' };
+  const AS_MADE = { ...(mobileUI ? { touchLook: 1, touchLeft: false, touchSize: 1 } : {}), sound: true, music: true, piece: 'achaidh', menu: 'paper', behind: true, look: 2, pad: 'auto', volume: 1, mouse: 1, stick: 1, quality: 'auto', fps: false, shake: 'full', flashes: 'full', camera: 'large', rival: 'both' };
   const SET = { ...AS_MADE };
   // (Hands: how wide the camera's picture is)
   const CAMERAS = { large: '36vw', medium: '26vw', small: '18vw' };
   // The mouse's slider: from a tenth of how it was made to three times it, in steps that are finer below it (a
   // mouse that counts many dots to the inch wants far less; few want more). As made stands near its middle.
   const MOUSE = [...Array.from({ length: 19 }, (_, i) => 10 + 5 * i), ...Array.from({ length: 20 }, (_, i) => 110 + 10 * i)];
-  const mouseAt = () => { let best = 0; MOUSE.forEach((v, i) => { if (Math.abs(v - SET.mouse * 100) < Math.abs(MOUSE[best] - SET.mouse * 100)) best = i; }); return best; };
+  const mouseAt = () => {
+    const value = (touchPrefs() ? SET.touchLook : SET.mouse) * 100;
+    let best = 0;
+    MOUSE.forEach((v, i) => { if (Math.abs(v - value) < Math.abs(MOUSE[best] - value)) best = i; });
+    return best;
+  };
   // The controller's slider: how fast the right stick turns the view, as a part of how it is made (PAD_LOOK times
   // what input.js has: the stick was found far too slow), from under a third of it to three times it.
   const PAD_LOOK = 1.6, STICK = Array.from({ length: 28 }, (_, i) => 30 + 10 * i);
@@ -2029,6 +2135,7 @@ if (!capture) {
   try { Object.assign(SET, JSON.parse(localStorage.getItem('small-magic.settings') ?? '{}')); } catch { /* nothing kept */ }
   if (!(SET.volume >= 0 && SET.volume <= 1)) SET.volume = 1;
   if (!(SET.mouse >= 0.1 && SET.mouse <= 3)) SET.mouse = 1;
+  if (mobileUI && !(SET.touchLook >= 0.1 && SET.touchLook <= 3)) SET.touchLook = 1;
   if (!(SET.stick >= 0.3 && SET.stick <= 3)) SET.stick = 1;
   const LOOK = [0.6, 0.8, 1, 1.3, 1.7], LOOKS = ['slow', 'gentle', 'as made', 'quick', 'fast'], look0 = input.sensitivity;
   let qualityWas = null;
@@ -2065,6 +2172,7 @@ if (!capture) {
     if (descent) { descent.off = !SET.music; descent.master = own; }
     bookSounds = SET.menu;
     third = Boolean(SET.behind) && Boolean(me) && !q.has('first');
+    touch?.configure({ sensitivity: SET.touchLook, leftHanded: !!SET.touchLeft, size: SET.touchSize });
     input.sensitivity = look0 * (LOOK[SET.look] ?? 1) * SET.mouse; input.padLook = (LOOK[SET.look] ?? 1) * PAD_LOOK * SET.stick;
     try { localStorage.setItem('small-magic.settings', JSON.stringify(SET)); } catch { /* nowhere to keep it */ }
   };
@@ -2183,7 +2291,16 @@ if (!capture) {
     rules: () => ({ title: 'Rules', text: '<p class="small">Which rules a duel is fought by, while they are being tried</p>', lines: [...Object.entries(duel.sets).map(([k, v]) => ({ do: 'pick', rules: k, text: v.name, on: k === rulesKey })), BACK] }),
     controls: () => ({
       title: 'Controls',
-      text: handsTold ? handsWays() : `<div class="keys">${(device === 'pad' ? (duel
+      text: touchPrefs() ? '<div class="keys">' + [
+        [SET.touchLeft ? 'Right thumb' : 'Left thumb', 'Drag to move, push farther to sprint'],
+        [SET.touchLeft ? 'Left thumb' : 'Right thumb', 'Swipe to look'],
+        ['↑ Jump', 'Tap again in the air to dash up'],
+        ['» Dash', 'Dash where you move, or forward when still'],
+        ['↓ Drop', 'Dash straight down while airborne'],
+        ['Cast', 'Hold and drag to aim, release to cast'],
+        ['Spells', 'Tap a shortcut or open the book'],
+        ['Reset', 'Tap twice to restore the world'],
+      ].map(([k, v]) => key(k, v)).join('') + '</div>' : handsTold ? handsWays() : `<div class="keys">${(device === 'pad' ? (duel
         ? CLASSIC ? [[G('ls'), 'Move'], [G('rs'), 'Aim'], [G('south'), 'Jump, and again in the air'], [G('r2'), `Dash; upward with ${G('south')} held`], [G('r1'), 'Lightning, tapped; fire, held'], [G('l2'), 'Ward'], [G('north'), 'Explosion'], [`${G('l1')} held`, 'Frost'], ['◀ or ▲', 'Wall'], [G('r3'), 'Change the view'], [G('start'), 'Pause']]
         : [[G('ls'), 'Move'], [G('rs'), 'Aim'], [G('south'), 'Jump, and again in the air'], [G('r2'), `Dash; upward with ${G('south')} held`], [G('r1'), 'Vermilion, pressed or held'], ...ORDER.map((i) => [(duel?.loadout ?? MADE)[i], i]).map(([k, i]) => { const b = SLOTS[i].pad.length > 1 ? G(SLOTS[i].pad) : SLOTS[i].pad, PAD = { spear: [`${b} held`, "Zeus's Spear: you leap; let go to throw"], chains: [b, 'Chains, at the rival you look at'], cleave: [`${b}, then ${G('r1')}`, 'Cleave: the stick draws its line'], con: [`${b}, then ${G('r1')}`, 'Constellation: the stick writes its circles'], ward: [b, 'Ward'], singularity: [`${b} held`, 'Singularity: it pulls him in; let go to burst it'], blue: [`${b} held`, 'Blue: lead the star; let go to burst it'], gaze: [`${b} held`, 'Gaze: eyes open where you look'], shield: [`${b} held`, 'Great Shield: let go to throw it back'], earth: [`${b} held`, 'Earth: look over the ground, let go for dragons'], fire: [`${b} held`, 'Fireball: let go to throw'], blast: [b, 'Explosion, where you look'], frost: [`${b} held`, 'Frost, where you look'], wall: [b, 'Wall'] }; return PAD[k]; }), [G('r3'), 'Change the view'], [G('start'), 'Pause']]
         : [[G('ls'), 'Move'], [G('rs'), 'Look'], [G('l3'), 'Sprint; in the air, drop'], [G('south'), titan ? 'Jump; in the air, dash up' : 'Jump'], [G('east'), titan ? 'Dash' : `Dash; upward with ${G('south')} held`], [G('r2'), 'Cast; hold for more'], ...(COLOSSUS ? [[`${G('r2')}, with the eleventh spell`, 'The Colossus: hold, then let go']] : []), [`${G('l1')} ${G('r1')}`, 'Change spell'], ...(SANDBOX ? [[G('west'), 'Open or close the map']] : []), [G('book'), `The book of spells: ${G('ls')} or ${G('dpad')} steps through it, ${G('south')} takes a spell up, ${G('west')} puts it on a key, ${G('east')} shuts it`], ...(titan ? [] : [[`A spell with no key, taken up`, `The wheel of keys asks which key: push ${G('rs')} toward one and press ${G('south')}; ${G('east')} leaves it`]]), [`${G('l2')} or ${G('r2')} held, in the book`, `The wheel of keys: on a spell, push ${G('rs')} toward a key and let go to tie it there`], [`${G('r2')}, then ${G('r2')} held and ${G('rs')}`, 'Cleave: time stops; draw the line, let go to cut'], [G('l2'), 'Cleave: never mind'], ...(gather && hasSpell('gather') ? [[`${G('r2')} held, facing the sun`, 'Gather: let go to drop it']] : []), ...(zenith && hasSpell('zenith') ? [[titan ? `${G('r2')} held, with Zenith` : `${G('r2')} held, the eleventh spell`, 'Zenith: look where, let go to throw']] : []), ...(titan && !dev ? [] : [[`${G('north')}, held`, 'Reset the meadow']]), [G('r3'), 'Change the view'], [G('start'), 'Pause']])
@@ -2206,12 +2323,12 @@ if (!capture) {
         { do: 'flashes', text: 'Flashes', value: SET.flashes === 'soft' ? 'soft' : 'full' },
         duelling && !begun && { do: 'meadow', text: 'Classic Meadow', value: 'Sandbox' },
         duelling && { do: 'rival', text: 'Rival shown', value: WAYS[SEEN.way] },
-        { do: 'quality', text: 'Quality', value: grade.fixed ? grade.name : GRADES.includes(SET.quality) ? SET.quality : `auto (${grade.says ?? grade.name})`, off: grade.fixed },
+        { do: 'quality', text: 'Quality', value: grade.fixed ? grade.name : GRADES.includes(SET.quality) ? SET.quality : mobileTitle && titled ? 'auto' : `auto (${grade.says ?? grade.name})`, off: grade.fixed },
         { do: 'fps', text: 'Frame rate', value: SET.fps ? 'shown' : 'hidden' },
-        { do: 'mouse', text: 'Mouse sensitivity', slide: mouseAt() / (MOUSE.length - 1), home: MOUSE.indexOf(100) / (MOUSE.length - 1), value: `${MOUSE[mouseAt()]}%` },
-        { do: 'stick', text: 'Controller sensitivity', slide: stickAt() / (STICK.length - 1), home: STICK.indexOf(100) / (STICK.length - 1), value: `${STICK[stickAt()]}%` },
+        { do: 'mouse', text: touchPrefs() ? 'Touch sensitivity' : 'Mouse sensitivity', slide: mouseAt() / (MOUSE.length - 1), home: MOUSE.indexOf(100) / (MOUSE.length - 1), value: `${MOUSE[mouseAt()]}%` },
+        touchPrefs() ? { do: 'touchLeft', text: 'Move with', value: SET.touchLeft ? 'right thumb' : 'left thumb' } : { do: 'stick', text: 'Controller sensitivity', slide: stickAt() / (STICK.length - 1), home: STICK.indexOf(100) / (STICK.length - 1), value: `${STICK[stickAt()]}%` },
         dev && { do: 'look', text: 'Looking about', value: LOOKS[SET.look] ?? 'as made' },
-        { do: 'padkind', text: 'Controller shown as', value: KINDS.find(([k]) => k === SET.pad)?.[1] ?? KINDS[0][1] },
+        touchPrefs() ? { do: 'touchSize', text: 'Button size', value: Math.round(SET.touchSize * 100) + '%' } : { do: 'padkind', text: 'Controller shown as', value: KINDS.find(([k]) => k === SET.pad)?.[1] ?? KINDS[0][1] },
         { do: 'defaults', text: 'Reset to defaults' },
         BACK,
       ],
@@ -2310,6 +2427,7 @@ if (!capture) {
       }
       if (act === 'playagain' && l.where && signedIn === false) guest.passed(l.where);
       // (the other duel: kept for next time, and the page opened again in it, for the place is made for one)
+      if (mobileTitle && ['duels', 'practise', 'friend', 'quick'].includes(act)) sound?.prepareDuel?.();
       if (['practise', 'friend', 'quick'].includes(act)) modeChosen(act);
       if (act === 'sandbox' || act === 'meadow') modeChosen('sandbox', act === 'meadow' ? 'meadow' : 'bellwater');
       if (act === 'practise') start(device === 'pad');
@@ -2347,7 +2465,9 @@ if (!capture) {
       else if (act === 'rival') { const all = Object.keys(WAYS); SET.rival = all[(all.indexOf(SEEN.way) + 1) % all.length]; settle(); menu.draw(); }
       else if (act === 'flashes') { SET.flashes = SET.flashes === 'soft' ? 'full' : 'soft'; settle(); menu.draw(); }
       else if (act === 'volume') { const v = Math.min(1, Math.max(0, Math.round((l.to !== undefined ? l.to : SET.volume + 0.05 * l.by) * 20) / 20)); if (v !== SET.volume) { SET.volume = v; settle(); menu.draw(); } }
-      else if (act === 'mouse') { const n = MOUSE.length - 1, i = Math.min(n, Math.max(0, l.to !== undefined ? Math.round(l.to * n) : mouseAt() + l.by)); if (MOUSE[i] / 100 !== SET.mouse) { SET.mouse = MOUSE[i] / 100; settle(); menu.draw(); } }
+      else if (act === 'touchLeft') { SET.touchLeft = !SET.touchLeft; settle(); menu.draw(); }
+      else if (act === 'touchSize') { SET.touchSize = SET.touchSize === 1 ? 1.1 : SET.touchSize === 1.1 ? .9 : 1; settle(); menu.draw(); }
+      else if (act === 'mouse') { const n = MOUSE.length - 1, i = Math.min(n, Math.max(0, l.to !== undefined ? Math.round(l.to * n) : mouseAt() + l.by)); const setting = touchPrefs() ? 'touchLook' : 'mouse'; if (MOUSE[i] / 100 !== SET[setting]) { SET[setting] = MOUSE[i] / 100; settle(); menu.draw(); } }
       else if (act === 'stick') { const n = STICK.length - 1, i = Math.min(n, Math.max(0, l.to !== undefined ? Math.round(l.to * n) : stickAt() + l.by)); if (STICK[i] / 100 !== SET.stick) { SET.stick = STICK[i] / 100; settle(); menu.draw(); } }
       // (all of Settings as it was made; what only ?dev shows is left as it is)
       else if (act === 'defaults') { Object.assign(SET, AS_MADE, dev ? { menu: SET.menu, look: SET.look } : null); settle(); showDevice(); menu.draw(); }
@@ -2414,6 +2534,62 @@ if (!capture) {
     setInterval(awayTick, 500); net?.readAway?.().then(awayTick, () => {});
   }
   lab.standings = standings; onTimeKept = (wait) => standings?.check(wait); standings?.prime();
+  if (touchMode && spells) {
+    const cancel = () => {
+      spells.release(true);
+      if (padCast || spells.gathering) spells.broken(0);
+      padCast = false;
+    };
+    input.lockable = false;
+    touch = input.enableTouch({ onCancel: cancel, dashState: () => hop, sensitivity: SET.touchLook, leftHanded: !!SET.touchLeft, size: SET.touchSize });
+    touchMenu = createTouchMenu({
+      spells, domain, cleave, nadir,
+      locked: () => Boolean(cleave?.locked || giant?.locked || zenith?.locked || nadir?.locked || doom?.locked),
+      onSelect: i => spells.select(i, false),
+      onInterrupt: reason => { if (reason !== 'select' || touch.casting) touch.cancel(); },
+      onCancelCast: () => {
+        touch.cancel(); spells.cancelSpot(); cleave?.cancel(); domain?.cancel();
+      },
+      onView: () => { if (me) third = !third; },
+      onReset: askReset, onMap: toggleMap, onPause: () => setPaused(true),
+    });
+  }
+  if (mobileUI) {
+    // Listen to real pointer sources before compatibility mouse events. A tap
+    // that opens the world must not also launch the first spell.
+    addEventListener('pointerdown', e => {
+      if (e.pointerType === 'mouse') { useDevice('keys'); return; }
+      if (e.pointerType !== 'touch' && e.pointerType !== 'pen') return;
+      if (mobileTitle && !titled) return;
+      if (document.pointerLockElement === dom) document.exitPointerLock?.();
+      byPad = false;
+      // A stick that is still tilted must not take the HUD straight back.
+      if (device === 'pad') was.waitForNeutral = was.engaged;
+      useDevice('touch');
+    }, true);
+  }
+  if (touchMode && spells) {
+    addEventListener('pointerup', e => {
+      if (touchActive && ready && !begun && !titleOn) {
+        sound?.wake(); start(false);
+        mobileSession?.enter(e);
+      }
+    });
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden && touchActive && begun) setPaused(true);
+    });
+  }
+  if (window.__phonePreview || q.has('mobtest')) window.__mobileTest = {
+    audioStats: () => sound?.audioStats?.(),
+    snapshot: () => ({
+      level: frameBudget?.level,
+      x: walker.feet.x, z: walker.feet.z, yaw: walker.yaw, pitch: walker.pitch,
+      spell: SPELLS[spells?.selected]?.key, holding: !!spells?.cast.holding,
+      begun, paused, menu: menu?.shown ? menu.page : null, travel: menu?.shown && menu.page === 'travel',
+      book: !!touchMenu?.open, quality: grade.name, fps: mobileFps, totalFrames: mobileFrames,
+      casts: mobileCasts, device, physics: ruin?.fallback ? 'fallback' : ruin ? 'native' : 'none'
+    })
+  };
   showDevice();
   // (what the menu shows follows what is going on with the other player)
   const draw = () => {
@@ -2522,16 +2698,36 @@ if (!capture) {
   addEventListener('mousedown', (e) => { if (book?.shown && begun && !paused && !menu?.shown && e.button !== 1) { if (e.button !== 2) takeUp(book.take()); else if (book.asking) book.refuse(); else if (book.pointed >= 0 || book.wheeled) wheelHeld = true; else takeUp(book.drop()); spells.release(); } });
   addEventListener('mouseup', (e) => { if (e.button === 2) wheelHeld = false; else if (e.button === 0 && book?.shown && begun) takeUp(book.lift()); });
   addEventListener('blur', () => { wheelHeld = false; });
-  addEventListener('mousedown', () => { useDevice('keys'); if (!begun) { if (!titleOn) start(false); } else if (paused) { if (!menu) { dom.requestPointerLock?.()?.catch?.(() => {}); setPaused(false); } } else if (!locked && !menu?.shown && !testing) dom.requestPointerLock?.()?.catch?.(() => {}); });
+  // A touch also emits a compatibility mousedown. Real mouse input already
+  // selected keys in the pointerdown listener above.
+  addEventListener('mousedown', () => { if (touchPrefs()) return; useDevice('keys'); if (!begun) { if (!titleOn) start(false); } else if (paused) { if (!menu) { dom.requestPointerLock?.()?.catch?.(() => {}); setPaused(false); } } else if (!locked && !menu?.shown && !testing) dom.requestPointerLock?.()?.catch?.(() => {}); });
   // A pad, looked at every frame, even while the game is stopped: any of its buttons says it is what is in hand; in a
   // menu its d-pad or left stick moves, its bottom button chooses and its right one goes back; and Start stops the
   // game and starts it again (against another player, lays the menu over the fight and takes it off).
-  const was = { start: false, south: false, east: false, way: 0, since: 0, side: 0, sideSince: 0, last: performance.now() };
+  const was = { start: false, south: false, east: false, way: 0, since: 0, side: 0, sideSince: 0, last: performance.now(), connected: false, engaged: false, waitForNeutral: false };
   const padWatch = () => {
     const pad = testing || q.has('nopad') ? null : padNow();
     const now = performance.now(), dt = (now - was.last) / 1000; was.last = now;
     const down = (i) => Boolean(pad?.buttons[i]?.pressed);
     const any = Boolean(pad?.buttons.some((b, i) => i !== 16 && (b.pressed || b.value > 0.4))), tilt = pad ? Math.max(...[0, 1, 2, 3].map((i) => Math.abs(axis(pad, i)))) : 0;
+    if (mobileUI) {
+      was.engaged = any || tilt > 0.5;
+      if (!was.engaged) was.waitForNeutral = false;
+      if (was.waitForNeutral && device === 'touch') {
+        requestAnimationFrame(padWatch);
+        return;
+      }
+    }
+    if (mobileTitle && was.connected !== !!pad) {
+      was.connected = !!pad;
+      document.documentElement.classList.toggle('mobile-connected', was.connected);
+    }
+    // Some browsers lose the pad without dispatching gamepaddisconnected.
+    if (mobileUI && !pad && device === 'pad' && (touch || titled)) {
+      byPad = false;
+      useDevice('touch');
+      if (!begun && !titleOn && begin) begin.textContent = 'Tap to begin';
+    }
     if (pad && (any || tilt > 0.5)) { padKind = kindOf(pad.id); useDevice('pad'); if (begun) byPad = true; }
     if (any && !begun && !titleOn) start(true);
     const startDown = down(9), south = down(0), east = down(1), west = down(2);
@@ -2557,14 +2753,14 @@ if (!capture) {
   };
   requestAnimationFrame(padWatch);
   // (with a pad plugged in, they are told it can begin the game too)
-  addEventListener('gamepadconnected', () => { if (!testing && !handsAsking && !handsWhy) begin.textContent = 'Click, or press any button, to begin'; });
+  addEventListener('gamepadconnected', () => { if (!testing && !handsAsking && !handsWhy) begin.textContent = touchMode ? 'Tap or press a button to begin' : 'Click, or press any button, to begin'; });
   // Patch may ask for less to be drawn on a PC that struggles: it lowers the pixel ratio the page sees, so the view is fitted again
   window.patch?.addEventListener?.('qualitychange', () => { renderer.setPixelRatio(drawRatio()); fitView(); });
   // ready: the bar is full, and they are asked to begin
   ready = true;
   bar?.style.setProperty('--p', 1);
   loading?.remove();
-  if (begin) begin.hidden = titleOn;
+  if (begin) { begin.hidden = titleOn; if (touchActive) begin.textContent = 'Tap to begin'; }
   // Leave only the world ambience under "Click to begin".
   if (arrival && earlyMusic) earlyMusic.on = false;
   // (a duel: the cover goes, and there is the meadow with the menu over it)
@@ -2603,10 +2799,12 @@ confirmStartupGrade();
   let first = true;
   try { first = !sessionStorage.getItem('small-magic.ready'); sessionStorage.setItem('small-magic.ready', '1'); } catch { /* not kept */ }
   const page = duelling ? 'title' : q.has('boss') ? 'boss' : q.has('hands') ? 'hands' : q.has('versus') ? 'versus' : 'sandbox';
-  if (!capture) track('game_ready', { seconds: secs(performance.now() / 1000), mode: page, sandbox_map: sandboxEvents?.map, quality: grade.name, quality_level: grade.name, first, touch: matchMedia('(pointer: coarse)').matches });
+  if (!capture) track('game_ready', { seconds: secs(performance.now() / 1000), mode: page, sandbox_map: sandboxEvents?.map, quality: grade.name, quality_level: grade.name, first, touch: matchMedia('(pointer: coarse)').matches,
+    ...(mobileDevice && sandboxEvents ? { mobile: true, physics: ruin?.fallback ? 'fallback' : ruin ? 'native' : 'none' } : {}) });
 }
 if (q.has('hands') && !handsFirst) handCasting(true);
 // for the measuring tools
 window.__block = { ready: true, timings, set() {} };
+if (window.__mobileTest) window.__mobileTest.readyAt = performance.now();
 // (the measuring tools go straight in)
 lab.begin = () => { if (!begun) { leaveTitle?.(); book?.warm(false); begun = true; title?.remove(); run(); } };

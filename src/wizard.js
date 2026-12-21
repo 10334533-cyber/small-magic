@@ -10,6 +10,7 @@
 // there is no wizard, and the game says so in the console and goes on.
 import { Walker } from './player.js';
 import { SANDBOX, VALE } from './vale/layout.js';
+import { performanceDetail } from './vale/environment-quality.js';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { clone as cloneFigure } from 'three/addons/utils/SkeletonUtils.js';
@@ -84,13 +85,26 @@ function painted(air, map) {
   return m;
 }
 
-/** Loads the figure once; `make()` then stands a wizard in the world, as many times as there are players. */
-export async function loadWizard({ air, world, scene, url = './people/wizard.glb' }) {
-  const gltf = await new GLTFLoader().loadAsync(url);
+// The factory needs only the template, tracks and colour. Keep the parser
+// (including the entire GLB buffer and loader caches) out of its closures.
+async function readWizard(url, mobile) {
+  if (mobile) {
+    try {
+      const compact = await readWizard('./people/wizard-mobile.glb', false);
+      if (compact.map) return compact;
+    } catch (e) { console.warn('Loading complete wizard instead:', e.message); }
+  }
+  const { scene, animations } = await new GLTFLoader().loadAsync(url);
   let map = null;
-  gltf.scene.traverse((o) => { if (o.isMesh && o.material.map) map = o.material.map; });
+  scene.traverse((o) => { if (o.isMesh && o.material.map) map = o.material.map; });
+  return { scene, animations, map };
+}
+
+/** Loads the figure once; `make()` then stands a wizard in the world, as many times as there are players. */
+export async function loadWizard({ air, world, scene, url = './people/wizard.glb', mobile = false }) {
+  const gltf = await readWizard(url, mobile);
+  const { map } = gltf;
   if (map) map.anisotropy = 4;
-  const material = painted(air, map);
   // His moves, made ready once. Those that cover ground as recorded are made on the spot, and how far one round of
   // them went is kept: that is what says how fast to play them so that his feet do not slide.
   const recorded = Object.fromEntries(gltf.animations.map((c) => [c.name, c]));
@@ -168,7 +182,8 @@ export async function loadWizard({ air, world, scene, url = './people/wizard.glb
     const fingersWay = knuckle.clone().sub(wrist).normalize();
     const thumb = at(bones.RightHandThumb2).sub(wrist); thumb.addScaledVector(fingersWay, -thumb.dot(fingersWay)).normalize();
     const palm = V().crossVectors(fingersWay, thumb); if (palm.y > 0) palm.negate();
-    const held = createHeld({ air, atlas: world.atlas }), holder = new THREE.Group(), turn = new THREE.Matrix4(), grip = V();
+    const compact = VALE && performanceDetail;
+    const held = createHeld({ air, atlas: world.atlas, compact }), holder = new THREE.Group(), turn = new THREE.Matrix4(), grip = V();
     // (how his hand is turned, for the staff to lie a given way: asked of how it was as he stood)
     let gripTurn = null;
     {
@@ -185,6 +200,22 @@ export async function loadWizard({ air, world, scene, url = './people/wizard.glb
       holder.matrix.decompose(holder.position, holder.quaternion, holder.scale);
       holder.add(held.group);
       hand.add(holder);
+    }
+    if (compact) {
+      // The animated body and staff have no useful bind-pose bounds. Test
+      // one generous world-space envelope against each camera (including
+      // the sun) so the practice wizard can still cast offscreen shadows.
+      const bounds = new THREE.Sphere(V(), 4);
+      const inView = frustum => {
+        bounds.center.setFromMatrixPosition(body.matrixWorld);
+        bounds.radius = 4 * body.matrixWorld.getMaxScaleOnAxis();
+        return frustum.intersectsSphere(bounds);
+      };
+      figure.traverse(o => {
+        if (!o.isMesh) return;
+        o.frustumCulled = true;
+        o.intersectsFrustum = inView;
+      });
     }
     // His fingers close round it, and stay closed whatever the rest of him does. Each joint in turn is bent round the
     // staff until the next joint along comes to rest on it: no nearer its middle than the staff and that finger are thick.

@@ -104,7 +104,7 @@ export function createGather({ air, world, fx, ruin, scene, fire = null, heard =
   scene.add(ray.mesh);
   const light = { x: 0, y: -999, z: 0, r: 36, c: [2.3, 2.25, 2.1], power: 0 };
   // ---- the fire it makes where it lands: a great ball of it that rolls up and over and stands as smoke (blast.js has the same, a third the size) ----
-  const cloud = createBillows(air, scene);
+  const cloud = createBillows(air, scene, !!fx.level);
   // ---- and its shock: a ball of pressed air that swells from the place, white where it is seen edge on and along
   // the ground it goes over, clear enough to be seen coming and to be seen going. It is the same ball the page bends
   // the view through (`post`, below): this is its skin. ----

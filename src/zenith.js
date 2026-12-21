@@ -194,7 +194,7 @@ export function createZenith({ air, world, fx, ruin, scene, fire = null, heard =
   }));
   air.share(shell.material); shell.visible = false; shell.frustumCulled = false; shell.renderOrder = 6; scene.add(shell);
   // ---- the fire it makes where it lands (billows.js, as an explosion has) ----
-  const cloud = createBillows(air, scene);
+  const cloud = createBillows(air, scene, !!fx.level);
   /** Its light on the place (spells.js sets the lamp from it). */
   const light = { x: 0, y: -999, z: 0, r: 40, c: [2.7, 1.9, 0.85], power: 0 };
   /** For the page: the air wavering with its heat, and the day gone white-gold (page.js `sear`). */

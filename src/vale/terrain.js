@@ -82,6 +82,17 @@ function easeRoad(line) {
 }
 const roads = segments(ROADS.map(easeRoad), 8), river = segments([RIVER], 55);
 const brook = segments([BROOK], 45), coast = segments([COAST], 48);
+// Reject empty 4m squares once instead of testing their 64 half-metre
+// probes against every nearby road. The extra half-diagonal covers even
+// the corners of the square. The wider 8m road bins include this margin.
+export function roadCells(map) {
+  const n = map.size / 4, cells = new Uint8Array(n * n);
+  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+    const x = map.x0 + 4 * i + 2, z = map.z0 + 4 * j + 2;
+    if (distance(roads, x, z) < 7) cells[j * n + i] = 1;
+  }
+  return cells;
+}
 export function pathAt(x, z) {
   const d = distance(roads, x, z);
   if (d > 4) return 0;
@@ -127,6 +138,15 @@ const hills = [
   [-249,165,70,63,7], [-9,132,45,52,5], [19,173,57,59,9],
   [76,223,48,44,7], [105,110,36,25,2.5], [245,169,50,50,7],
 ].map(([x,z,w,d,h]) => ({x,z,h,iw:1/(w*w),id:1/(d*d)}));
+// Bake cells visit the same few hills repeatedly. Keep their exact order
+// and include every hill within the largest possible noise warp. Beyond
+// the editable field retain the full list for the horizon sampler.
+const hillBins = Array.from({ length: 100 }, (_, i) => {
+  const x = (i % 10) * 64 - 288, z = Math.floor(i / 10) * 64 - 288;
+  // Each signed Perlin gradient is bounded by 2, noise scales by 1.4.
+  return hills.filter(h => Math.abs(h.x - x) <= 32 + 9 + 1 / Math.sqrt(h.iw) &&
+    Math.abs(h.z - z) <= 32 + 18 + 1 / Math.sqrt(h.id));
+});
 function hillsAt(x, z) {
   const n = noise(x * 0.011 + 2, z * 0.011);
   const detail = noise(x * 0.032 + 7, z * 0.032);
@@ -134,14 +154,16 @@ function hillsAt(x, z) {
   const north = smooth(-90, -278, z), west = smooth(-135, -273, x);
   let y = 6.1 + north * 20 + west * 5 + 2.7 * n + 0.9 * detail + 0.23 * grain;
   const px = x + detail * 3.2, pz = z + n * 6.1;
-  for (let i = 0; i < hills.length; i++) {
-    const h = hills[i], dx = px - h.x, dz = pz - h.z;
+  const local = x >= -320 && x < 320 && z >= -320 && z < 320
+    ? hillBins[Math.floor((x + 320) / 64) + Math.floor((z + 320) / 64) * 10] : hills;
+  for (let i = 0; i < local.length; i++) {
+    const h = local[i], dx = px - h.x, dz = pz - h.z;
     const v = 1 - dx * dx * h.iw - dz * dz * h.id;
     if (v > 0) y += h.h * v * v;
   }
   const cap = smooth(-227, -355, z), wall = smooth(240, 375, Math.abs(x)) * smooth(209, -10, z);
   const rim = cap + wall - cap * wall;
-  y += rim * (44 + 19 * n + 6 * detail + 1.4 * grain + 30 * noise(x * 0.007, z * 0.007 + 22));
+  if (rim) y += rim * (44 + 19 * n + 6 * detail + 1.4 * grain + 30 * noise(x * 0.007, z * 0.007 + 22));
   for (let i = 0; i < towns.length; i++) {
     const p = towns[i], dx = x - p.x, dz = z - p.z, r2 = (dx * dx + dz * dz) * p.ir2;
     if (r2 < 21) {

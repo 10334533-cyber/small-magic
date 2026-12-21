@@ -5,6 +5,7 @@
 import { Box3, BufferGeometry, ConeGeometry, CylinderGeometry, Matrix4, Quaternion, Sphere, SphereGeometry, TorusGeometry, Vector3 } from 'three';
 import { cap, drum, hoop, orb } from './buildings-kit.js';
 import { pose } from './destruction-model.js';
+import { performanceDetail } from './environment-quality.js';
 
 const matrix = new Matrix4();
 const collapsed = new Matrix4().makeScale(0, 0, 0);
@@ -27,7 +28,7 @@ function transformed(box) {
 }
 
 export const qualityTier = (q) => (q === 'low' ? 0 : q === 'high' ? 2 : 1);
-const trimDistances = [62, 102, 156];
+const trimDistances = [performanceDetail ? 46 : 62, 102, 156];
 
 // Large districts keep primary structures in a small number of draws. Fine
 // detail needs smaller neighbourhoods so distant streets can shed their trim.
@@ -104,6 +105,7 @@ function measure(draw, variants) {
     matrix.compose(centre.set(d.x, d.y, d.z), rotation, scale.set(d.w, d.h, d.d));
     for (let i = 0; i < 16; i++) matrix.elements[i] = Math.fround(matrix.elements[i]);
     sphere.union(ball.copy(full.boundingSphere).applyMatrix4(matrix));
+    if (!draw.trim) continue; // Contiguous masonry runs need only the shared sort sphere.
     range.union(transformed(full.boundingBox));
     if (wider) {
       // Each child's coarse frustum box is the full geometry plus .68 m.
@@ -160,7 +162,7 @@ function partition(rows, unit, groups, depth = 0) {
   partition(after, unit, groups, depth + 1);
 }
 
-export function planDraws(draws, geometryFor, q) {
+export function planDraws(draws, geometryFor, q, compactBox = null) {
   const split = !q?.has('noDrawSplit');
   const result = [];
   for (const draw of draws) {
@@ -169,6 +171,19 @@ export function planDraws(draws, geometryFor, q) {
     if (trim) list.sort((a, b) => a.priority - b.priority);
     const unit = (source.index?.count ?? source.attributes.position.count) / 3;
     const cost = list.length * unit;
+    // Bellbridge's largest masonry draw spans both banks. Authored order
+    // already clusters neighbouring buildings. Use contiguous runs so an
+    // offscreen street can be culled even if the final street is visible.
+    // Share the original sort sphere and order (coplanar paint), but each
+    // run gets its own exact bounds and independent motion/rewind state.
+    if (split && !trim && source === compactBox && cost > splitAt && !list.some(isCloth)) {
+      const { sphere } = measure(draw, geometryFor(source, false));
+      const run = 352;
+      for (let i = 0; i < list.length; i += run) {
+        result.push({ source, trim, sphere, list: list.slice(i, i + run) });
+      }
+      continue;
+    }
     if (trim && split && cost > splitAt && !list.some(isCloth)) {
       const measured = measure(draw, geometryFor(source, true));
       if (!measured) {
@@ -209,7 +224,7 @@ export function geometryLibrary() {
     result.drawRange = g.drawRange;
     return result;
   }
-  return function variants(source, trim) {
+  return function variants(source, trim, compact = false) {
     let levels = sources.get(source);
     if (!levels) {
       const full = new BufferGeometry().copy(source);
@@ -237,8 +252,9 @@ export function geometryLibrary() {
       sources.set(source, levels);
     }
     const full = copy(levels.full);
+    const round = compact && (source === drum || source === cap || source === hoop || source === orb);
     const medium = trim && levels.medium !== levels.full ? copy(levels.medium) : full;
-    const low = !trim || levels.low === levels.full ? full : levels.low === levels.medium ? medium : copy(levels.low);
+    const low = (!trim && !round) || levels.low === levels.full ? full : levels.low === levels.medium ? medium : copy(levels.low);
     return [low, medium, full];
   };
 }
@@ -375,9 +391,23 @@ function cullStructure(batch, camera, shadow) {
   mesh.onAfterShadow = mesh.onAfterRender = () => { mesh.count = restore; };
 }
 
-export function finishBatch(batch, sortSphere, ctx, shadow) {
+function column(array, count) {
+  const aligned = !(array.byteOffset % 4 || (array.byteLength / count) % 4);
+  const values = aligned ? new Int32Array(array.buffer, array.byteOffset, array.byteLength / 4) : array;
+  return { values, stride: values.length / count };
+}
+
+// The fallback only swaps slots; destroyed rows stay beyond mesh.count.
+// Keep one matrix per slot until a native solver needs writable poses.
+export function separatePoses(batch) {
+  if (batch.poses !== batch.mesh.instanceMatrix.array) return;
+  batch.poses = batch.poses.slice();
+  batch.words.unshift(column(batch.poses, batch.total));
+}
+
+export function finishBatch(batch, sortSphere, ctx, shadow, compact = false) {
   const { mesh } = batch;
-  batch.poses = mesh.instanceMatrix.array.slice();
+  batch.poses = mesh.instanceMatrix.array;
   const { aMat, aScale, aAOLow, aAOHigh, aLantern } = mesh.geometry.attributes;
   batch.properties = [mesh.instanceMatrix, mesh.instanceColor, aMat, aScale, aAOLow, aAOHigh, aLantern];
   if (mesh.geometry.attributes.aInterior) batch.properties.push(mesh.geometry.attributes.aInterior);
@@ -385,13 +415,20 @@ export function finishBatch(batch, sortSphere, ctx, shadow) {
   // Exchange the exact bits of mixed float, byte and short attributes.
   // Views share the original GPU upload buffers. Retain element swaps for
   // any future column whose offset or row width is not word aligned.
-  batch.words = [batch.poses, ...batch.properties.map(attr => attr.array)].map(array => {
-    const aligned = !(array.byteOffset % 4 || (array.byteLength / batch.total) % 4);
-    const values = aligned ? new Int32Array(array.buffer, array.byteOffset, array.byteLength / 4) : array;
-    return { values, stride: values.length / batch.total };
-  });
+  batch.words = batch.properties.map(attr => column(attr.array, batch.total));
+  if (!compact) separatePoses(batch);
   if (sortSphere) mesh.boundingSphere = sortSphere.clone();
   else mesh.computeBoundingSphere();
+  if (compact && !batch.trim && batch.geometry[0] !== batch.geometry[2]) {
+    // The four-sided cross-section of a distant ring can reach just past
+    // its five-sided counterpart. Cover both before Three tests the sphere.
+    const low = batch.geometry[0];
+    if (!low.boundingSphere) low.computeBoundingSphere();
+    for (let i = 0; i < batch.total; i++) {
+      mesh.getMatrixAt(i, matrix);
+      mesh.boundingSphere.union(ball.copy(low.boundingSphere).applyMatrix4(matrix));
+    }
+  }
   batch.air = ctx?.air?.uniforms;
   if (batch.trim) {
     prepareBlocks(batch, ctx && !ctx.q?.has('noTrimLOD'));
@@ -403,6 +440,17 @@ export function finishBatch(batch, sortSphere, ctx, shadow) {
     prepareBlocks(batch, false);
     cullStructure(batch, ctx.camera, shadow);
   }
+}
+
+// Distant barrels, rings and columns use the existing lower tessellation.
+// Retain the full mesh when even the edge of the cluster is nearby, when
+// a spell zooms the camera, or when a member moves outside the rest bounds.
+export function distantRound(batch, eye, zoom, low) {
+  const { mesh } = batch;
+  const far = low && eye && !batch.motion && !deforming(batch.air) &&
+    mesh.boundingSphere.distanceToPoint(eye) > (batch.tier === 0 ? 80 : 92) * zoom;
+  batch.tier = far ? 0 : 2;
+  mesh.geometry = batch.geometry[batch.tier];
 }
 
 // A curved draw may have inherited the range of a whole shopping street.
@@ -516,14 +564,14 @@ export function changeSlot(slot, broken) {
         swap(batch, slot.i, tail);
       }
     }
-    mesh.setMatrixAt(slot.i, collapsed);
+    if (batch.poses !== mesh.instanceMatrix.array) mesh.setMatrixAt(slot.i, collapsed);
   } else {
     for (let t = 2; t >= tier; t--) {
       const tail = end[t]++;
       touch(batch, tail);
       swap(batch, slot.i, tail);
     }
-    mesh.setMatrixAt(slot.i, matrix.fromArray(batch.poses, slot.i * 16));
+    if (batch.poses !== mesh.instanceMatrix.array) mesh.setMatrixAt(slot.i, matrix.fromArray(batch.poses, slot.i * 16));
     if (end[2] === batch.total) {
       // Reset to the original submission order, including coplanar trim.
       batch.first = 0;

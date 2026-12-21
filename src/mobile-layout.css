@@ -1,0 +1,138 @@
+/* Applied only to the touch sandbox. Keep menu hit areas in CSS pixels
+   even when the game reduces its drawing resolution. */
+html.touch-mode {
+  --phone-left: max(16px, env(safe-area-inset-left));
+  --phone-right: max(16px, env(safe-area-inset-right));
+  --phone-top: max(10px, env(safe-area-inset-top));
+  --phone-bottom: max(10px, env(safe-area-inset-bottom));
+  -webkit-text-size-adjust: 100%;
+}
+/* Let the spellbook and menu scroll inside a stationary game surface.
+   Gameplay sets touch-action:none in touch.css. Do not disable zoom with
+   a global viewport setting on desktop or outside the game. */
+html.touch-mode, html.touch-mode body {
+  overflow: clip;
+  overscroll-behavior: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+}
+html.touch-mode:not(.touch-playing), .touch-mode :is(#title, #lobby) {
+  touch-action: pan-y;
+}
+.touch-mode :is(img, svg) { -webkit-user-drag: none }
+.touch-mode :is(input, textarea, select, [contenteditable], a[href], p.link) {
+  user-select: text;
+  -webkit-user-select: text;
+  -webkit-touch-callout: default;
+}
+.touch-mode #front {
+  left: max(6vw, var(--phone-left));
+  top: max(12%, var(--phone-top));
+  width: min(470px, 84vw);
+}
+.touch-mode #front .logo { width: min(84vh, 74vw, 440px) }
+.touch-mode #sigil { gap: min(2vw, 2vh); margin-top:min(6vh, 38px) }
+.touch-mode #sigil img { width:min(6.8vh, 8.5vw, 38px); height:auto; aspect-ratio:1 }
+.touch-mode #loading, .touch-mode #begin {
+  font-size:clamp(12px, 3.25vh, 17px);
+  letter-spacing:.16em;
+  text-shadow:0 1px 5px #0b0416;
+}
+.touch-mode #begin:not([hidden]) {
+  display:inline-flex;
+  align-items:center;
+  min-height:44px;
+  margin-top:4px;
+  padding:0 1.4em;
+  border-radius:2em;
+  border:1px solid #e2bc75;
+  background:#161022bd;
+}
+.touch-mode #note { left:max(6vw, var(--phone-left)); bottom:var(--phone-bottom); font-size:12px }
+.touch-mode #lobby:not(.own)::before { background:linear-gradient(105deg,#0c081a99,#140f23e8 62%,#100c1edb) }
+.touch-mode #lobby .foot { display:none }
+.touch-mode #lobby:not(.own) .col {
+  inset:var(--phone-top) var(--phone-right) var(--phone-bottom) var(--phone-left);
+  width:auto;
+  display:grid;
+  grid-template-columns:36% minmax(0,1fr);
+  grid-template-rows:auto auto 1fr;
+  column-gap:5%;
+  box-sizing:border-box;
+  padding-inline:2vw;
+}
+.touch-mode #lobby .col h1 { margin-top:min(11vh, 74px) }
+.touch-mode #lobby .col .logo { width:min(100%, 390px) }
+.touch-mode #lobby .col .under { font-size:clamp(14px, 3.5vh, 21px); margin:8px 0 0 }
+.touch-mode #lobby .col .page {
+  height:auto;
+  font-size:clamp(12px, 3vh, 18px);
+  margin:min(9vh, 46px) 0 0;
+  letter-spacing:.24em;
+}
+.touch-mode #lobby .col .body {
+  grid-area:1 / 2 / -1;
+  margin:0;
+  overflow:auto;
+  touch-action:pan-y;
+  overscroll-behavior:contain;
+  scrollbar-width:thin;
+  scrollbar-color:#f6cd8773 transparent;
+  display:flex;
+  flex-direction:column;
+  gap:8px;
+  padding:4px 8px;
+}
+.touch-mode #lobby .col .list { gap:0; flex:none; margin-block:auto }
+.touch-mode #lobby .col .list button {
+  display:flex;
+  flex-wrap:wrap;
+  gap:0 .6em;
+  align-items:center;
+  min-height:44px;
+  min-width:50%;
+  padding:4px 8px 4px 21px;
+  box-sizing:border-box;
+  font-size:clamp(17px, 4.3vh, 26px);
+  letter-spacing:.035em;
+  touch-action:pan-y;
+}
+.touch-mode #lobby .list button::before { width:7px; height:7px; margin-top:-3.5px; left:3px }
+.touch-mode #lobby .list button small { font-size:.87em; margin:0; min-width:0 }
+.touch-mode #lobby .list button.slider { width:100%; padding-block:0 }
+.touch-mode #lobby .list button.slider .name { min-width:0; margin:0 }
+.touch-mode #lobby .list button.slider .bar { flex:1 0 68px; max-width:220px; height:44px; margin:0; touch-action:none }
+.touch-mode #lobby .list button .bar i::after { width:11px; height:11px; margin-top:-5.5px; right:-5.5px }
+.touch-mode #lobby .col .keys {
+  grid-template-columns:minmax(0,1fr) minmax(0,2fr);
+  width:auto;
+  max-height:none;
+  overflow:visible;
+  margin:0;
+  padding:6px;
+  gap:10px;
+  font-size:clamp(14px, 3.5vh, 20px);
+  line-height:1.35;
+  overflow-wrap:anywhere;
+}
+@media (orientation:landscape) {
+  /* Keep Back reachable while the longer lists scroll. The containing
+     block is .col, so this remains outside the body's scrollport. */
+  .touch-mode #lobby .col .list button[data-do=back] {
+    position:absolute;
+    left:2vw;
+    bottom:4px;
+    min-width:92px;
+    max-width:34%;
+  }
+}
+@media (orientation:portrait) {
+  .touch-mode #lobby:not(.own) .col { grid-template-columns:100%; grid-template-rows:auto auto auto 1fr }
+  .touch-mode #lobby .col :is(h1, .page) { margin-top:4vh }
+  .touch-mode #lobby .col .body { grid-area:4 / 1; margin-top:12px }
+  .touch-mode #lobby .col .list { margin-block:0 }
+  .touch-mode #lobby .col .list button { font-size:19px }
+  .touch-mode #lobby .col .page { font-size:14px }
+}

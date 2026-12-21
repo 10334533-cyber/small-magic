@@ -16,7 +16,7 @@ import { AIR } from './air.js';
 import { FIRE } from './flames.js';
 import { VALE } from './vale/layout.js';
 
-const VERT = AIR + /* glsl */ `
+const vertex = (lightAtCentre) => AIR + /* glsl */ `
   attribute vec4 iA; attribute vec4 iB; attribute vec4 iC; attribute vec3 iD;
   varying vec2 vC; flat varying vec4 vB; flat varying vec4 vCol; flat varying vec3 vP;
   void main() {
@@ -34,7 +34,7 @@ const VERT = AIR + /* glsl */ `
     } else {
       float a = iB.w; mv.xy += vec2(cos(a) * c.x - sin(a) * c.y, sin(a) * c.x + cos(a) * c.y) * iA.w * (kind < 0.5 ? vec2(0.7, 1.25) : vec2(1.0));
     }
-    vC = c; vB = iB; vCol = iC; vP = iA.xyz;
+    vC = c; vB = iB; vCol = iC; vP = ${lightAtCentre ? 'kind < 3.0 ? lamps(iA.xyz) : vec3(0.0)' : 'iA.xyz'};
     gl_Position = projectionMatrix * mv;
   }`;
 const LIGHT = AIR + FIRE + /* glsl */ `
@@ -78,7 +78,7 @@ const LIGHT = AIR + FIRE + /* glsl */ `
     // (a flame is partly a thing in front of what is behind it, or against a bright sky it would have no colour)
     gl_FragColor = vec4(col * a, kind < 0.5 ? min(a * 0.75, 1.0) : 0.0);
   }`;
-const SOFT = AIR + /* glsl */ `
+const softFragment = (lightAtCentre) => AIR + /* glsl */ `
   varying vec2 vC; flat varying vec4 vB; flat varying vec4 vCol; flat varying vec3 vP;
   void main() {
     float life = vB.x, seed = vB.y, kind = vB.z, r = length(vC), a; vec3 col;
@@ -87,7 +87,7 @@ const SOFT = AIR + /* glsl */ `
       float n = aNoise(vC * 1.7 + seed * 17.0 + vec2(0.0, -life * 0.7)) * 0.6 + aNoise(vC * 4.0 + seed * 5.0) * 0.4;
       a = (1.0 - smoothstep(0.3 - 0.25 * life, 1.0, r + (n - 0.5) * (0.6 + 0.6 * life))) * smoothstep(0.0, 0.1, life) * (1.0 - smoothstep(0.4, 1.0, life)) * vCol.a;
       // lit from above by the sun, blue underneath
-      col = vCol.rgb * (uSunCol * (0.35 + 0.5 * smoothstep(-0.6, 0.8, vC.y + (n - 0.5))) + uSkyCol * 0.7) + lamps(vP) * 0.2 * (1.0 - smoothstep(-0.9, 0.8, vC.y));
+      col = vCol.rgb * (uSunCol * (0.35 + 0.5 * smoothstep(-0.6, 0.8, vC.y + (n - 0.5))) + uSkyCol * 0.7) + ${lightAtCentre ? 'vP' : 'lamps(vP)'} * 0.2 * (1.0 - smoothstep(-0.9, 0.8, vC.y));
     } else {
       // a leaf: pointed at both ends, seen now flat and now edge-on as it turns
       float flip = 0.25 + 0.75 * abs(sin(life * 9.0 + seed * 20.0));
@@ -99,7 +99,7 @@ const SOFT = AIR + /* glsl */ `
   }`;
 
 class Pool {
-  constructor(cap, light) {
+  constructor(cap, light, lightAtCentre = false) {
     this.cap = cap; this.n = 0;
     // (for the spell of time: a clock of its own, and those that have gone out, the last first)
     this.now = 0; this.grave = [];
@@ -115,7 +115,9 @@ class Pool {
     this.geometry = g;
     this.mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({
       // (both faces: a mark drawn out along its way is wound the other way round)
-      vertexShader: VERT, fragmentShader: light ? LIGHT : SOFT, transparent: true, depthWrite: false, side: THREE.DoubleSide,
+      // A cloud of smoke can fill the screen. Evaluate its four lamps at
+      // the same centre once per vertex instead of at every covered pixel.
+      vertexShader: vertex(lightAtCentre), fragmentShader: light ? LIGHT : softFragment(lightAtCentre), transparent: true, depthWrite: false, side: THREE.DoubleSide,
       blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor,
     }));
     this.mesh.frustumCulled = false;
@@ -195,16 +197,39 @@ class Pool {
   }
 }
 
-export function createFx(air) {
-  const U = air.uniforms, light = new Pool(9000, true), soft = new Pool(5000, false), group = new THREE.Group();
+// Thin only repeated marks at birth. The first few per kind, glows and
+// runes always survive. Live marks keep their trajectory, fade and rewind
+// even when the frame budget changes; a source can't starve another kind.
+function particleBudget(level) {
+  const density = [0.4, 0.53, 0.68, 0.82];
+  const emitted = new Uint32Array(6), credit = new Float32Array(6);
+  let fraction = density[level()];
+  return {
+    begin(count) {
+      emitted.fill(0);
+      fraction = density[level()] * (count > 2400 ? 0.65 : count > 1200 ? 0.8 : 1);
+    },
+    keep(kind = 0) {
+      if (kind >= 6 || ++emitted[kind] <= 4) return true;
+      credit[kind] += fraction;
+      if (credit[kind] < 1) return false;
+      credit[kind]--;
+      return true;
+    },
+  };
+}
+
+export function createFx(air, level = null) {
+  const budget = level && particleBudget(level);
+  const U = air.uniforms, light = new Pool(9000, true), soft = new Pool(5000, false, !!budget), group = new THREE.Group();
   // (what a blast throws, asked for with `quick`: kept apart, because it goes by a clock of its own. A shock's wind is
   // not slowed when the world is: see `update`.)
-  const gale = new Pool(7000, false);
+  const gale = new Pool(7000, false, !!budget);
   for (const pool of [light, soft, gale]) { air.share(pool.mesh.material); pool.mesh.material.uniforms = Object.fromEntries(Object.keys(U).map((k) => [k, U[k]])); }
   group.add(soft.mesh, gale.mesh, light.mesh);
   const rnd = (a = 1) => (Math.random() - 0.5) * 2 * a;
   return {
-    group, rnd,
+    group, rnd, level,
     /** A place every mark is drawn to: { x, y, z, pull, swirl, kill, range }, or null. */
     attract: null,
     get count() { return light.n + soft.n + gale.n; },
@@ -213,8 +238,26 @@ export function createFx(air) {
       for (const pool of [light, soft, gale]) pool.geometry.instanceCount = pool.n = 0;
     },
     /** One mark. kind: see the head of this file. */
-    spawn(o) { (o.quick ? gale : o.kind === 2 || o.kind === 4 ? soft : light).add(o); },
+    spawn(o) {
+      const pool = o.quick ? gale : o.kind === 2 || o.kind === 4 ? soft : light;
+      if (budget && !budget.keep(o.kind)) {
+        // Consume the same seed and optional rotation as Pool.add so the
+        // following terrain, fire and debris rolls still see the same RNG.
+        if (pool.n < pool.cap) {
+          Math.random();
+          if (o.rot == null) Math.random();
+        }
+        return;
+      }
+      pool.add(o);
+    },
     /** dt: the world's time. quick: the time for what was spawned `quick` (the same, unless something has slowed the world that does not slow them). */
-    update(dt, quick = dt) { const w = U.uWind.value; light.update(dt, w.x * w.z * 6, w.y * w.z * 6, this.attract); soft.update(dt, w.x * w.z * 6, w.y * w.z * 6, this.attract); gale.update(quick, w.x * w.z * 6, w.y * w.z * 6, this.attract); },
+    update(dt, quick = dt) {
+      const w = U.uWind.value, x = w.x * w.z * 6, z = w.y * w.z * 6;
+      light.update(dt, x, z, this.attract);
+      soft.update(dt, x, z, this.attract);
+      gale.update(quick, x, z, this.attract);
+      budget?.begin(light.n + soft.n + gale.n);
+    },
   };
 }

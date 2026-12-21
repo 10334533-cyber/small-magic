@@ -1,6 +1,7 @@
 // Keyboard, mouse and gamepad, read once a frame into one plain state.
 //   move: {x, y} (x right, y forward, length 0..1), walk, sprint, strafe (held),
 //   jump (pressed this frame), look: {x, y} (radians this frame), zoom (wheel steps this frame)
+import { createTouch } from './touch.js';
 import { padNow, axis } from './pads.js';
 export class Input {
   constructor(el, { pads = true } = {}) {
@@ -42,6 +43,12 @@ export class Input {
     el.addEventListener('wheel', (e) => { this.mouse.wheel += Math.sign(e.deltaY); e.preventDefault(); }, { passive: false });
   }
 
+  enableTouch(options) {
+    this.touch?.destroy();
+    this.touch = createTouch(this.el, options);
+    return this.touch;
+  }
+
   read(dt) {
     if (this.override) return this.override(dt);
     const k = this.keys;
@@ -77,6 +84,8 @@ export class Input {
     };
     this.mouse.x = this.mouse.y = this.mouse.wheel = 0;
     this.pressed.clear();
+
+    if (this.touch?.active) return this.touch.read(s, this.airborne);
 
     // gamepad: left stick moves (its tilt sets the speed), right stick looks, pressing the left stick sprints, the
     // bottom button jumps, the right trigger casts, the shoulders change spell, the touchpad is the book of spells, Start pauses

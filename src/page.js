@@ -8,30 +8,59 @@ import { refraction, spectrum, radiance } from './purple-optics.js';
 import * as THREE from 'three';
 import { SIGIL } from './sigil.js';
 import { CONTACT, shaftCount } from './vale/lens.js';
+import { mobileDevice } from './mobile-device.js';
 
 const QUAD = /* glsl */ `out vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }`;
 
-export function createPage(renderer, samples = 4, valeQuality = null) {
+export function createPage(renderer, samples = 4, valeQuality = null, performanceMode = false) {
   const size = renderer.getDrawingBufferSize(new THREE.Vector2());
-  const scene = new THREE.WebGLRenderTarget(size.x, size.y, { samples, type: THREE.HalfFloatType, depthBuffer: true, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter });
+  // A device may sample half floats without being able to draw into them.
+  // Keep both the alpha (Shrine's floor) and the shared depth on the fallback.
+  // Leave the original desktop HDR/MSAA target alone, even when the
+  // driver doesn't advertise a colour-buffer extension.
+  let hdr = (!mobileDevice && !performanceMode) ||
+    renderer.extensions.has('EXT_color_buffer_float') || renderer.extensions.has('EXT_color_buffer_half_float');
+  let checked = false;
+  const sampleCount = () => performanceMode || !hdr ? 0 : samples;
+  const filter = () => performanceMode ? THREE.LinearMipmapNearestFilter : THREE.LinearMipmapLinearFilter;
+  const scene = new THREE.WebGLRenderTarget(size.x, size.y, { samples: sampleCount(), type: hdr ? THREE.HalfFloatType : THREE.UnsignedByteType, depthBuffer: true, generateMipmaps: true, minFilter: filter(), magFilter: THREE.LinearFilter });
   scene.depthTexture = new THREE.DepthTexture(size.x, size.y, THREE.UnsignedIntType);
-  const shafts = shaftCount(valeQuality);
   let tier = valeQuality;
   let contact = 1.52;
+  const shafts = () => performanceMode ? 4 : shaftCount(tier);
+  const contactAmount = () => !performanceMode && tier === 'high' ? contact : 0;
+  const definitions = () => ({
+    ...(valeQuality ? { VALE_LIGHT: 1 } : { SUN_SAMPLES: 24 }),
+    ...(performanceMode ? { PERFORMANCE_PAGE: 1 } : {}),
+    ...(!hdr ? { BYTE_PAGE: 1 } : {}),
+  });
   const projection = new THREE.Vector4(1,1,.12,6000);
   const print = new THREE.ShaderMaterial({
-    defines: valeQuality ? {VALE_LIGHT: 1} : {SUN_SAMPLES: 24},
+    defines: definitions(),
     glslVersion: THREE.GLSL3, depthTest: false, depthWrite: false,
     uniforms: {
       uValeView: {value: projection},
-      uContact: {value: valeQuality === 'high' ? contact : 0},
-      uSunSteps: {value: shafts},
+      uContact: {value: contactAmount()},
+      uSunSteps: {value: shafts()},
       uInkMix: { value: 1 }, tDrawn: { value: scene.texture }, tDepth: { value: scene.depthTexture }, uSize: { value: size.clone() }, uSunUv: { value: new THREE.Vector3() }, uSunCol: { value: new THREE.Color('#fff0d2') }, uHeat: { value: 0 }, uSwelter: { value: new THREE.Vector4() }, uAura: { value: new THREE.Vector4() }, uAuraB: { value: new THREE.Vector4() }, uAuraCol: { value: new THREE.Vector3(1, 0.7, 0.3) }, uAuraPlain: { value: 0 }, uPuff: { value: Array.from({ length: 14 }, () => new THREE.Vector4()) }, uPuffB: { value: Array.from({ length: 14 }, () => new THREE.Vector2()) }, uPuffC: { value: new THREE.Vector4() }, uNova: { value: new THREE.Vector4() }, uNovaAt: { value: new THREE.Vector3(0.5, 0.5, 0.1) }, uSear: { value: new THREE.Vector4() }, uSearB: { value: new THREE.Vector4() }, uCutLine: { value: new THREE.Vector4() }, uCutFx: { value: new THREE.Vector4() }, uCutRing: { value: new THREE.Vector2() }, uCutDraw: { value: new THREE.Vector4() }, uCutWorld: { value: new THREE.Vector4() }, uCutWorldN: { value: new THREE.Vector4(0, 1, 0, 0) }, uCutInvVP: { value: new THREE.Matrix4() }, uCutCam: { value: new THREE.Vector3() }, uCutMid: { value: new THREE.Vector3(0, 0, 1) }, uCutDome: { value: new THREE.Vector2(0.5, 0.5) }, uCutStep: { value: new THREE.Vector4() }, uCutPal: { value: 0 }, uShrine: { value: new THREE.Vector4() }, uShrineB: { value: new THREE.Vector3() }, uShrineInvVP: { value: new THREE.Matrix4() }, uShrineCam: { value: new THREE.Vector3() }, uShrineNF: { value: new THREE.Vector2(0.1, 1000) }, uShrineVP: { value: new THREE.Matrix4() }, tRunes: { value: null }, uDoom: { value: 0 }, uDoomWarm: { value: 0 }, uRewind: { value: 0 }, uWave: { value: 9 }, uInk: { value: 0 }, uInkBand: { value: new THREE.Vector4(0, 0, 0.12, 1000) }, uInkLo: { value: new THREE.Vector3(0, 0, 0) }, uInkHi: { value: new THREE.Vector3(1, 1, 1) }, uRune: { value: new THREE.Vector4() }, uRuneCol: { value: new THREE.Vector3(1, 0.8, 0.4) }, uWhite: { value: 0 }, uBlaze: { value: 0 }, uGrips:{value:new THREE.Vector4()},uRift:{value:new THREE.Vector4()},uPurple: { value: new THREE.Vector4(0,0,0,0) }, uPurpleBeat: { value: new THREE.Vector4() }, uShock: { value: new THREE.Vector4(0.5, 0.5, 0, 0) }, uHole: { value: new THREE.Vector4(0.5, 0.5, 0, 0) }, uHoleB: { value: new THREE.Vector4(0, 0, 0, 0) }, uHoleC: { value: new THREE.Vector4(0.1, 1000, 1, 1) }, uHoleTint: { value: new THREE.Vector3(0.45, 0.25, 1.0) }, uHoleRim: { value: new THREE.Vector3(3.4, 2.9, 2.4) }, uInkTint: { value: new THREE.Vector3(1, 1, 1) }, uHoleLook: { value: new THREE.Vector4(0, 0, 0, 0) }, uHoleFlare: { value: new THREE.Vector4(1, 0, 3, 0) }, uHoleWind: { value: new THREE.Vector4(0, 0, 0, 0) }, uHoleMore: { value: new THREE.Vector4(1, 0, 0, 0) }, uDoomCol: { value: new THREE.Vector3(0.5, 0.06, 0.05) }, uDoomKeep: { value: 0.05 }, uDust: { value: new THREE.Vector4() }, uDustB: { value: new THREE.Vector4(10, 0, 0, 8) }, uDustCam: { value: new THREE.Vector3() }, uDustInvVP: { value: new THREE.Matrix4() }, uDustNF: { value: new THREE.Vector2(0.12, 6000) } },
     vertexShader: QUAD,
     fragmentShader: /* glsl */ `
       precision highp float;
       uniform sampler2D tDrawn; uniform sampler2D tDepth; uniform vec2 uSize; uniform vec3 uSunUv; uniform vec3 uSunCol; uniform float uHeat; uniform vec4 uCutLine; uniform vec4 uCutFx; uniform vec2 uCutRing; uniform vec4 uCutDraw; uniform vec4 uCutWorld; uniform vec4 uCutWorldN; uniform mat4 uCutInvVP; uniform vec3 uCutCam; uniform vec3 uCutMid; uniform vec2 uCutDome; uniform vec4 uCutStep; uniform float uCutPal; uniform vec4 uShrine; uniform vec3 uShrineB; uniform mat4 uShrineInvVP; uniform vec3 uShrineCam; uniform vec2 uShrineNF; uniform mat4 uShrineVP; uniform sampler2D tRunes; uniform float uDoom; uniform float uDoomWarm; uniform float uRewind; uniform float uWave; uniform float uInk; uniform float uInkMix; uniform vec4 uInkBand; uniform vec4 uRune; uniform vec3 uRuneCol; uniform vec3 uInkLo; uniform vec3 uInkHi; uniform float uWhite; uniform float uBlaze; uniform vec4 uPurple, uPurpleBeat; uniform vec4 uShock; uniform vec4 uHole; uniform vec4 uHoleB; uniform vec4 uHoleC; uniform vec3 uHoleTint; uniform vec3 uHoleRim; uniform vec3 uInkTint; uniform vec4 uHoleLook; uniform vec4 uHoleFlare; uniform vec4 uHoleWind; uniform vec4 uHoleMore; uniform vec3 uDoomCol; uniform float uDoomKeep;
-      #ifdef VALE_LIGHT
+      #ifdef PERFORMANCE_PAGE
+        #undef SUN_SAMPLES
+        #define SUN_SAMPLES 4
+        #define DUST_STEPS 5
+        #define REWIND_STEPS 2
+        #define HOLE_STEPS 5
+        #define SLIVERS 10
+      #else
+        #define DUST_STEPS 9
+        #define REWIND_STEPS 4
+        #define HOLE_STEPS 10
+        #define SLIVERS 22
+      #endif
+      #if defined(VALE_LIGHT) && !defined(PERFORMANCE_PAGE)
         ${CONTACT}
         #define SUN_SAMPLES uSunSteps
       #endif
@@ -43,6 +72,7 @@ export function createPage(renderer, samples = 4, valeQuality = null) {
       vec2 dustBall(vec3 o, vec3 d, float R) { float b = dot(o, d), h = b * b - dot(o, o) + R * R; if (h < 0.0) return vec2(1e9, -1e9); h = sqrt(h); return vec2(-b - h, -b + h); }
       float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
       float sn2(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y); }
+      #ifndef QUIET_PAGE
       ${SIGIL}
       // The rim of the game's own circle, as every spell writes it (sigil.js): its two rings with the marks of a dial
       // between them, its band of runes, and its broken ring. c: across the circle; r: how far out (it lies from 0.69 to 1).
@@ -69,7 +99,31 @@ export function createPage(renderer, samples = 4, valeQuality = null) {
         P = uCutCam + dir * t; return length(P - uCutWorld.xyz);
       }
       ${glass}
+      #else
+      // One sample per immediate neighbour, in the existing resolve. Only
+      // smooth corners of stair steps. On horizontal/vertical edges, thin
+      // fences and lettering the opposite pair on one axis still agrees.
+      vec3 valleyEdge(vec2 p) {
+        vec2 d = 1. / uSize;
+        vec3 c = textureLod(tDrawn, p, 0.).rgb;
+        vec3 l = textureLod(tDrawn, p - vec2(d.x,0.), 0.).rgb;
+        vec3 r = textureLod(tDrawn, p + vec2(d.x,0.), 0.).rgb;
+        vec3 t = textureLod(tDrawn, p - vec2(0.,d.y), 0.).rgb;
+        vec3 b = textureLod(tDrawn, p + vec2(0.,d.y), 0.).rgb;
+        const vec3 lum = vec3(.25,.625,.125);
+        vec3 pool = (l+r+t+b)*.25;
+        float diff = min(abs(dot(l-r,lum)), abs(dot(t-b,lum)));
+        float edge = smoothstep(.08,.32,diff/(.08+dot(pool+c,lum)*.5));
+        // Keep saturated cores and sparks out of the filter. Their broad
+        // spill still comes from the same HDR image as the spell pass.
+        float bright = max(max(pool.r,pool.g),max(pool.b,max(c.r,max(c.g,c.b))));
+        return mix(c, pool, .46 * edge * (1.-smoothstep(.95,1.5,bright)));
+      }
+      #endif
       void main() {
+        #ifdef QUIET_PAGE
+        vec3 c = valleyEdge(vUv);
+        #else
         // a blast's ring in the air bends what is seen through it, and splits its colours a little
         vec2 at = vUv, asp0 = vec2(uSize.x / uSize.y, 1.0), sd = (vUv - uShock.xy) * asp0; float sl = length(sd), bend = 0.0;
         ${refraction}
@@ -83,6 +137,7 @@ export function createPage(renderer, samples = 4, valeQuality = null) {
           at += vec2(sn2(vec2(hp.x * 34.0, hp.y * 21.0 - ht * 2.6)) - 0.5, sn2(vec2(hp.x * 27.0 + 9.0, hp.y * 16.0 - ht * 3.4)) - 0.5) * ha * 2.0 / asp0;
           at = clamp(at, vec2(0.001), vec2(0.999));
         }
+        #ifndef PERFORMANCE_PAGE
         // (the Sun That Walks's day: the air wavers with the heat: hard across the swollen sun, a little over what is far off,
         //  hardly at all near by; rising as it goes. uSwelter: how hot, how big the sun is on the page, the time)
         if (uSwelter.x > 0.0) {
@@ -95,6 +150,7 @@ export function createPage(renderer, samples = 4, valeQuality = null) {
             at = clamp(at, vec2(0.001), vec2(0.999));
           }
         }
+        #endif
         // A singularity. It has no light of its own: it is seen by what it does to the light from behind it, which is
         // bent round it (what is seen at an angle from it comes from nearer it, and close in, from its other side).
         // What stands nearer the eye than it does is left alone.
@@ -105,6 +161,7 @@ export function createPage(renderer, samples = 4, valeQuality = null) {
           float hz = uHoleC.x * uHoleC.y / (uHoleC.y - hdep * (uHoleC.y - uHoleC.x)), hw = smoothstep(uHoleC.w - 2.4 * uHoleC.z, uHoleC.w + 0.3 * uHoleC.z, hz);
           at = clamp(uHole.xy + hd * (1.0 - (uHole.z * uHole.z) / (hl * hl) * fall * uHole.w * hw) / asp0, vec2(0.001), vec2(0.999));
         }
+        #ifndef PERFORMANCE_PAGE
         // The heat of the Sun That Walks: hot air, left where he heated it (titan-skin.js). Each puff of it is a
         // place in the world, seen here as a round of wavering with no edge: all that is seen through it boils,
         // most at its middle, by its own pattern (which stays with it: the air's, not his), streaming upward.
@@ -158,6 +215,7 @@ export function createPage(renderer, samples = 4, valeQuality = null) {
             }
           }
         }
+        #endif
         // The Cleave's line on the screen: how far from it this is (in heights of the view), and how far along it
         vec2 cA = uCutLine.xy, cAB = (uCutLine.zw - uCutLine.xy) * asp0, cP = (vUv - cA) * asp0;
         float cH = clamp(dot(cP, cAB) / max(dot(cAB, cAB), 1e-6), 0.0, 1.0); vec2 cOff = cP - cAB * cH; float cD = length(cOff), cRing = 0.0;
@@ -297,8 +355,8 @@ export function createPage(renderer, samples = 4, valeQuality = null) {
             // (looked at closely where it is thick, which is just behind its front: the steps along the way are
             // short at whichever end of this stretch is nearer the front, and longer and longer away from it)
             float len = a1 - a0; bool atA = length(oo + dd * a0) > length(oo + dd * a1);
-            for (int i = 0; i < 9; i++) {
-              float ua = float(i) / 9.0, ub = float(i + 1) / 9.0, um = (float(i) + jit) / 9.0, st = len * (ub * ub - ua * ua), tq = len * um * um;
+            for (int i = 0; i < DUST_STEPS; i++) {
+              float ua = float(i) / float(DUST_STEPS), ub = float(i + 1) / float(DUST_STEPS), um = (float(i) + jit) / float(DUST_STEPS), st = len * (ub * ub - ua * ua), tq = len * um * um;
               vec3 pp = oo + dd * (atA ? a0 + tq : a1 - tq); float rr = max(length(pp), 0.01), sb = Rw - rr;
               float dn = smoothstep(0.0, 0.9, sb) * exp(-sb / (Tk * 0.4));
               // (not even: it is torn, in streaks that lie along the way it goes)
@@ -314,12 +372,12 @@ export function createPage(renderer, samples = 4, valeQuality = null) {
         // time wound back: the colours part, more toward the edge of the view, and the picture is drawn out along the way to its middle
         if (uRewind > 0.0) {
           vec2 rd = at - 0.5, off = rd * length(rd * asp0) * 0.03 * uRewind; vec3 acc = vec3(0.0);
-          for (int i = 0; i < 4; i++) { float k = float(i) / 3.0; acc += vec3(textureLod(tDrawn, at - off * (0.5 + k), 0.0).r, textureLod(tDrawn, at - off * k * 0.5, 0.0).g, textureLod(tDrawn, at + off * (0.4 + k), 0.0).b); }
-          c = mix(c, acc * 0.25, min(1.0, uRewind * 1.4));
+          for (int i = 0; i < REWIND_STEPS; i++) { float k = float(i) / float(REWIND_STEPS - 1); acc += vec3(textureLod(tDrawn, at - off * (0.5 + k), 0.0).r, textureLod(tDrawn, at - off * k * 0.5, 0.0).g, textureLod(tDrawn, at + off * (0.4 + k), 0.0).b); }
+          c = mix(c, acc / float(REWIND_STEPS), min(1.0, uRewind * 1.4));
         }
         // (and all that is seen is drawn out toward it)
-        if (uHoleB.z > 0.0 && hworld > 0.5) { vec2 to = (uHole.xy - at) * uHoleB.z; vec3 acc = c; float got = 1.0, hj = hash(gl_FragCoord.xy + 3.0); for (int i = 0; i < 10; i++) { vec2 q = at + to * (float(i) + hj) * 0.1; float back = step(0.011, textureLod(tDepth, q, 0.0).r); acc += textureLod(tDrawn, q, 0.0).rgb * back; got += back; } c = acc / got; }
-        #ifdef VALE_LIGHT
+        if (uHoleB.z > 0.0 && hworld > 0.5) { vec2 to = (uHole.xy - at) * uHoleB.z; vec3 acc = c; float got = 1.0, hj = hash(gl_FragCoord.xy + 3.0); for (int i = 0; i < HOLE_STEPS; i++) { vec2 q = at + to * (float(i) + hj) / float(HOLE_STEPS); float back = step(0.011, textureLod(tDepth, q, 0.0).r); acc += textureLod(tDrawn, q, 0.0).rgb * back; got += back; } c = acc / got; }
+        #if defined(VALE_LIGHT) && !defined(PERFORMANCE_PAGE)
         if (uContact > 0.0 && uInk == 0.0 && bend < .002) {
           float ao = contactInView(at);
           // Preserve emissive details, fire, rune colors and spell highlights.
@@ -328,21 +386,58 @@ export function createPage(renderer, samples = 4, valeQuality = null) {
         }
         #endif
         if (bend > 0.01) c.r = textureLod(tDrawn, at - (sd / max(sl, 1e-4)) / asp0 * bend * 0.012, 0.0).r;
+        #endif
         // --- shafts of sun ---
         if (uSunUv.z > 0.0) {
           vec2 asp = vec2(uSize.x / uSize.y, 1.0), to = uSunUv.xy - vUv;
           float acc = 0.0, j = hash(gl_FragCoord.xy);
+          #ifdef PERFORMANCE_PAGE
+          // Traverse from the sun outward. Jitter just the occluder test:
+          // changing the light weight per pixel made a clear sky grainy at
+          // four taps. One exponential supplies all four midpoint weights.
+          float falloff = exp(-length(to * asp) * (3.2 / float(SUN_SAMPLES)));
+          float weight = sqrt(falloff);
+          for (int i = 0; i < SUN_SAMPLES; i++) {
+            vec2 uv = uSunUv.xy - to * ((float(i) + j) / float(SUN_SAMPLES));
+            if (uv.x >= 0.0 && uv.x <= 1.0 && uv.y >= 0.0 && uv.y <= 1.0)
+              acc += step(0.9999999, textureLod(tDepth, uv, 0.0).r) * weight;
+            weight *= falloff;
+          }
+          #else
           for (int i = 0; i < SUN_SAMPLES; i++) {
             vec2 uv = vUv + to * ((float(i) + j) / float(SUN_SAMPLES));
             if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0) continue;
             // (open sky, near the sun: light comes from there)
             acc += step(0.9999999, textureLod(tDepth, uv, 0.0).r) * exp(-length((uv - uSunUv.xy) * asp) * 3.2);
           }
+          #endif
           c += uSunCol * (acc / float(SUN_SAMPLES)) * uSunUv.z * 0.5;
         }
         // --- glow ---
         vec3 glow = vec3(0.0);
-        #ifdef VALE_LIGHT
+        #if defined(PERFORMANCE_PAGE) || defined(BYTE_PAGE)
+          // Two broad levels still give the hot core and outer halo of a
+          // spell. On RGBA8, lower the knee because emissives clip at 1.
+          vec3 nearLight = textureLod(tDrawn, vUv, 3.).rgb;
+          vec3 farLight = textureLod(tDrawn, vUv, 5.).rgb;
+          #ifdef BYTE_PAGE
+            glow = max(nearLight-.72,0.)*.65 + max(farLight-.72,0.)*.85;
+          #else
+            glow = max(nearLight-.95,0.)*.35 + max(farLight-.95,0.)*.59;
+          #endif
+          c += glow * (.52 + .3*uHeat);
+          #ifdef VALE_LIGHT
+            #ifdef PERFORMANCE_PAGE
+            // Weight spill toward the local surface at shadow boundaries.
+            // Reuse both bloom samples, without another full-screen pass.
+            vec3 pool = mix(farLight,nearLight,.57);
+            float quiet = 1.-smoothstep(.06,.49,max(uHeat,uBlaze));
+            c += min(pool, vec3(1.42)) * vec3(.068,.064,.059) * smoothstep(.17,.50,dot(pool,vec3(.303,.58,.117))) * quiet;
+            #else
+            c += min(farLight, vec3(1.42)) * vec3(.068,.064,.059) * smoothstep(.17,.50,dot(farLight,vec3(.303,.58,.117)));
+            #endif
+          #endif
+        #elif defined(VALE_LIGHT)
           // Broad spill from sunlit stone, glass and fire. Reuse the five
           // levels of glow the base game already samples.
           vec3 pool = vec3(0.);
@@ -362,6 +457,7 @@ export function createPage(renderer, samples = 4, valeQuality = null) {
           for (int i = 2; i <= 6; i++) glow += max(textureLod(tDrawn, vUv, float(i)).rgb - 0.95, 0.0) * (i < 4 ? 0.14 : 0.22);
           c += glow * (0.55 + 0.3 * uHeat);
         #endif
+        #ifndef QUIET_PAGE
         // the hole itself: nothing; with the last light that gets round it as a thin bright ring at its edge
         if (hback > 0.5) {
           float hpx = 1.5 / uSize.y, ho = (hl - uHoleB.x * 1.07) / (uHoleB.x * 0.04 + hpx);
@@ -476,7 +572,9 @@ export function createPage(renderer, samples = 4, valeQuality = null) {
         }
         // (time stopping: the edge of that wave, as it goes out from the middle of the view)
         if (uWave < 8.0) { float wd = (length((vUv - 0.5) * asp0) - uWave) / 0.018; c += vec3(1.0, 0.85, 0.55) * exp(-wd * wd) * 0.5 * (1.0 - uWave / 1.5); }
+        #ifndef PERFORMANCE_PAGE
         if (uAura.w > 0.0) c += uAuraCol * (aEdge * 0.55 + aLines * 0.4 + aIn * 0.05) + vec3(1.0, 0.96, 0.88) * aEdge * aLines * 0.5;
+        #endif
         // Zenith: a second sun. All that is seen is brighter and warmer for it, what was light already gone to white-gold, and its glare stands in the air about it
         if (uSearB.y > 0.0) {
           float nl = dot(c, vec3(0.2126, 0.7152, 0.0722));
@@ -485,6 +583,9 @@ export function createPage(renderer, samples = 4, valeQuality = null) {
         }
         // a blast's light is on everything: shade goes red-brown and the whole of what is seen is lifted toward its orange
         c = mix(c, c * vec3(0.55, 0.25, 0.16), min(1.0, uBlaze * 1.2) * (1.0 - smoothstep(1.2, 2.6, dl))) + vec3(1.0, 0.33, 0.08) * min(uBlaze, 1.2) * 0.6;
+        #else
+        c *= mix(vec3(1.0), vec3(0.76, 0.6, 0.52), uHeat);
+        #endif
         // --- seen ---
         c *= 1.02;
         float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
@@ -511,6 +612,9 @@ export function createPage(renderer, samples = 4, valeQuality = null) {
         c = pow(clamp(c, 0.0, 1.0), vec3(1.0 / 2.2));
         // a little more depth in the darks, and the corners eased
         c = mix(c, c * c * (3.0 - 2.0 * c), 0.22);
+        #ifdef QUIET_PAGE
+        c *= 1. - .3 * pow(length(vUv-.5) * 1.25, 3.);
+        #else
         // the instant it lands: ink. Black and white and nothing between, with rays from the place, then the same turned about.
         if (uInk != 0.0) {
           float k = smoothstep(0.3, 0.36, dot(c, vec3(0.299, 0.587, 0.114))), cell = floor(atan(sd.y, sd.x) * 44.0);
@@ -609,7 +713,7 @@ export function createPage(renderer, samples = 4, valeQuality = null) {
           // (slivers: long thin splinters of light thrown off the line to both sides, lying mostly along it, further off
           // each frame; and here and there a four-pointed glint)
           float sliver = 0.0;
-          for (int i = 0; i < 22; i++) {
+          for (int i = 0; i < SLIVERS; i++) {
             float fi = float(i), re = mod(fi, 2.0) > 0.5 ? fo * 1.7 : 0.0, h1 = hash(vec2(fi, 3.3 + re)), h2 = hash(vec2(fi, 8.1 + re)), sgn = h2 < 0.5 ? -1.0 : 1.0;
             vec2 pc = cAB * (0.04 + 0.92 * h1) + ln * sgn * (0.006 + (0.02 + 0.2 * fract(h2 * 7.0) * fract(h2 * 7.0)) * ky) + ld * (hash(vec2(fi, 12.7)) - 0.5) * 0.05 * ky;
             float tilt = (hash(vec2(fi, 5.5)) - 0.5) * 1.1 + sgn * 0.3 * ky + (hash(vec2(fi, fs)) - 0.5) * 0.25;
@@ -687,6 +791,7 @@ export function createPage(renderer, samples = 4, valeQuality = null) {
             c = mix(c, uRuneCol, min(Ir, 1.0) * uRune.x);
           }
         }
+        #endif
         outC = vec4(c, 1.0);
       }`,
   });
@@ -694,11 +799,76 @@ export function createPage(renderer, samples = 4, valeQuality = null) {
   quad.frustumCulled = false;
   const stage = new THREE.Scene();
   stage.add(quad);
+  // Use a small program for exploration. Keep the full spell program linked
+  // and actually drawn during loading, so casting never asks for a new link.
+  // Both use the same uniforms, color pipeline, depth and render target.
+  let quietQuad = null;
+  let primed = false;
+  function setupQuiet() {
+    primed = false;
+    quad.visible = true;
+    if (quietQuad) {
+      quietQuad.material.dispose();
+      stage.remove(quietQuad);
+      quietQuad = null;
+    }
+    if (!performanceMode) return;
+    quietQuad = new THREE.Mesh(quad.geometry, new THREE.ShaderMaterial({
+      name: 'Bellwater daylight', defines: { ...definitions(), QUIET_PAGE: 1 },
+      glslVersion: THREE.GLSL3, depthTest: false, depthWrite: false,
+      uniforms: print.uniforms, vertexShader: QUAD, fragmentShader: print.fragmentShader,
+    }));
+    quietQuad.frustumCulled = false;
+    quietQuad.visible = false;
+    stage.add(quietQuad);
+  }
+  if (performanceMode) setupQuiet();
+  // Match the shader's activation uniforms. Ignore stale positions, radii
+  // and clocks from a finished effect. Heat and sunglow run on either path.
+  function spellActive(u) {
+    return u.uPurple.value.w || u.uRift.value.z || u.uShock.value.w ||
+      u.uHole.value.w || u.uHoleWind.value.x || u.uHoleMore.value.y ||
+      u.uCutWorld.value.w > 0 || u.uCutWorldN.value.w || u.uCutDraw.value.x ||
+      u.uCutStep.value.y || u.uCutStep.value.w || u.uCutFx.value.x || u.uCutFx.value.w ||
+      u.uNova.value.x || u.uSear.value.w || u.uSearB.value.y || u.uRune.value.x ||
+      u.uShrineB.value.x || u.uDust.value.w || u.uRewind.value || u.uWave.value < 8 ||
+      u.uDoom.value || u.uInk.value || u.uWhite.value || u.uBlaze.value;
+  }
   const flat = new THREE.Camera(), v = new THREE.Vector3(), fwd = new THREE.Vector3();
   const domeAt = new THREE.Vector3();
   let sunDim = 1, sunCols = null, contacts;
-  function passes(world, camera, hand, how) {
+  function refresh() {
+    const type = hdr ? THREE.HalfFloatType : THREE.UnsignedByteType;
+    if (scene.samples !== sampleCount() || scene.texture.type !== type || scene.texture.minFilter !== filter()) {
+      scene.dispose();
+      scene.samples = sampleCount();
+      scene.texture.type = type;
+      scene.texture.minFilter = filter();
+    }
+    print.defines = definitions();
+    print.needsUpdate = true;
+    setupQuiet();
+    print.uniforms.uSunSteps.value = shafts();
+    print.uniforms.uContact.value = contactAmount();
+  }
+  function bindScene() {
     renderer.setRenderTarget(scene);
+    // Test the actual color/depth pair once on phones or in Performance.
+    // No per-frame GPU readback, and no probe in the desktop rendering path.
+    if ((mobileDevice || performanceMode) && hdr && !checked) {
+      const gl = renderer.getContext();
+      if (gl.isContextLost()) return;
+      checked = true;
+      if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) {
+        renderer.setRenderTarget(null);
+        hdr = false;
+        refresh();
+        renderer.setRenderTarget(scene);
+      }
+    }
+  }
+  function passes(world, camera, hand, how) {
+    bindScene();
     const waits = [how(world, camera)];
     if (hand) waits.push(how(hand.scene, hand.camera));
     renderer.setRenderTarget(null);
@@ -714,11 +884,18 @@ export function createPage(renderer, samples = 4, valeQuality = null) {
     // compileAsync submits its work before returning the readiness promise.
     prepareMesh(mesh, camera, world) {
       const previous = renderer.getRenderTarget();
-      renderer.setRenderTarget(scene);
+      bindScene();
       try { return renderer.compileAsync(mesh, camera, world); }
       finally { renderer.setRenderTarget(previous); }
     },
     depth: scene.depthTexture,
+    get hdr() { return hdr; },
+    get performanceMode() { return performanceMode; },
+    set performanceMode(on) {
+      if (performanceMode === on) return;
+      performanceMode = on;
+      refresh();
+    },
     // The Vale uses the resolved depth under nearby boots. Keep this
     // local to the final stage, after the world and before the HUD.
     setContacts(make) {
@@ -730,13 +907,13 @@ export function createPage(renderer, samples = 4, valeQuality = null) {
     get contact() { return print.uniforms.uContact.value; },
     set contact(amount) {
       contact = THREE.MathUtils.clamp(amount, 0, 3);
-      print.uniforms.uContact.value = tier === 'high' ? contact : 0;
+      print.uniforms.uContact.value = contactAmount();
     },
     set quality(next) {
       if (!valeQuality) return;
       tier = next;
-      print.uniforms.uSunSteps.value = shaftCount(tier);
-      print.uniforms.uContact.value = tier === 'high' ? contact : 0;
+      print.uniforms.uSunSteps.value = shafts();
+      print.uniforms.uContact.value = contactAmount();
     },
     /** How much fire is in the eye, 0 to 1. */
     set heat(v) { print.uniforms.uHeat.value = v; },
@@ -888,7 +1065,11 @@ export function createPage(renderer, samples = 4, valeQuality = null) {
       u.set(v.x * 0.5 + 0.5, v.y * 0.5 + 0.5, radius / (2 * Math.tan((camera.fov * Math.PI) / 360) * Math.max(d, 1)), power);
     },
     /** How many times each point of the picture is sampled, for smooth edges (it is made again at once). */
-    set samples(n) { if (scene.samples !== n) { scene.samples = n; scene.dispose(); } },
+    get samples() { return scene.samples; },
+    set samples(n) {
+      samples = n;
+      if (scene.samples !== sampleCount()) { scene.samples = sampleCount(); scene.dispose(); }
+    },
     resize() {
       renderer.getDrawingBufferSize(size);
       scene.setSize(size.x, size.y);
@@ -904,7 +1085,14 @@ export function createPage(renderer, samples = 4, valeQuality = null) {
       // meanwhile. Asking whether a thing is built waits for the card to read everything sent before the question:
       // with all of a boss's programs just sent, that question alone held the page for 0.8 s. So they are all sent
       // first, the card is left to read them, and only then is it asked.)
-      if (settled) { queue(world, camera, hand); await settled(); }
+      if (settled) {
+        queue(world, camera, hand);
+        await settled();
+        // compileAsync repeats compile() on every object, including hidden
+        // buildings and effects. A completed queue needs no second traversal.
+        // Fall through to Three's normal poll on an unfinished or unknown API.
+        if (performanceMode && renderer.info.programs?.every(p => p.isReady?.())) return;
+      }
       await Promise.all(passes(world, camera, hand, (s, c) => renderer.compileAsync(s, c)));
     },
     /** world, camera: what is seen. hand: { scene, camera }, drawn over it. sun: the way to the sun. */
@@ -918,13 +1106,24 @@ export function createPage(renderer, samples = 4, valeQuality = null) {
       const facing = fwd.dot(sun);
       v.copy(camera.position).addScaledVector(sun, 1000).project(camera);
       print.uniforms.uSunUv.value.set(v.x * 0.5 + 0.5, v.y * 0.5 + 0.5, facing > 0 ? Math.min(1, facing * 1.6) * sunDim : 0);
-      renderer.setRenderTarget(scene);
+      bindScene();
       renderer.setClearColor(0x000000, 1);
       renderer.clear();
+      // Three regenerates the entire mip chain after each render. In first
+      // person the hand draws into the same target before the post pass.
+      if (performanceMode && hand) scene.texture.generateMipmaps = false;
       renderer.render(world, camera);
-      if (hand) renderer.render(hand.scene, hand.camera);
+      if (hand) {
+        scene.texture.generateMipmaps = true;
+        renderer.render(hand.scene, hand.camera);
+      }
       renderer.setRenderTarget(null);
       contacts?.prepare(camera);
+      if (quietQuad) {
+        quietQuad.visible = primed && !spellActive(print.uniforms);
+        quad.visible = !quietQuad.visible;
+        primed = true;
+      }
       renderer.render(stage, flat);
     },
   };

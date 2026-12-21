@@ -128,9 +128,8 @@ void main(){
 }`;
 
 // A single dynamic mesh for the entire discharge. Widths are in world units.
-function currents(scene, camera) {
-  const N = 36,
-    K = 248,
+function currents(scene, camera, N) {
+  const K = 248,
     geom = new T.BufferGeometry(),
     idx = [];
   const attribute = (name) => {
@@ -215,7 +214,7 @@ const violet = [0.38, 0.036, 1.76],
   hot = [2.4, 1.3, 3.4];
 export function createPurple({ scene, camera, world, air, fx, ruin, drill, heard }) {
   const path = createPurplePath(world.lineGrid, REACH, pathWidth, pathDepth, pathLip);
-  const plume = cloud(scene, camera);
+  const plume = cloud(scene, camera, fx.level);
   const heat = air?.uniforms.uPurpleHeat.value,
     scar = air?.uniforms.uPurpleCut.value;
   let burning = false;
@@ -227,7 +226,8 @@ export function createPurple({ scene, camera, world, air, fx, ruin, drill, heard
     tmp = V(),
     aim = V(),
     last = V();
-  const field = currents(scene, camera),
+  const segments = fx.level ? 28 : 36;
+  const field = currents(scene, camera, segments),
     line = field.line;
   // Loose stone rises out of the soil, drawn past the caster before the wave hits.
   const rubble = new T.InstancedMesh(
@@ -981,8 +981,10 @@ export function createPurple({ scene, camera, world, air, fx, ruin, drill, heard
     line(path, violet, scale * 5.1, 1, power);
     line(path, hot, scale * 1.32, 1, power * 2.45);
     for (let i = 0; i < 6; i++) {
-      const j = 8 + 4 * i;
-      path(forkAt, j / 36, j);
+      // The parent line jitters by vertex index. Snap each fork to a
+      // sampled vertex so the branches stay connected at either density.
+      const j = Math.round((8 + 4 * i) * segments / 36);
+      path(forkAt, j / segments, j);
       forkTip.copy(forkAt).addScaledVector(side, (i % 2 ? 1 : -1) * scale * (21 + 4 * i));
       forkTip.y += scale * (14 + i * 5);
       line(

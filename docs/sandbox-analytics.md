@@ -19,6 +19,16 @@ More players get from choosing Sandbox to casting, and more of them are still pl
 
 Group by Patch `session_id`, with one visit per `sandbox_started` until the next start or exit. A single session can visit both maps multiple times. For a simpler first-visit view, use just the first start per session and map and stop counting at the next start. Use the starting quality for reach cohorts and sampled quality for performance. Quality is a setting, not an identifier of the GPU.
 
+## Mobile Sandbox
+
+For a mobile launch funnel, start at `sandbox_loading` with `mobile = true`. Count visits reaching `game_ready` in Sandbox, then `sandbox_started`, then `sandbox_first_cast`. Include direct entries and map changes. To measure entry from the title, start at `mode_chosen` with `mode = sandbox` and `mobile = true`. The title and world load in separate documents.
+
+- Split on the `controls` value at start (`touch`, `pad` or `keys`). A controller user on a phone stays in the mobile cohort. Later input changes leave that start value intact.
+- `launch_seconds` includes time waiting on the cover. The existing `seconds` field on Sandbox events counts active play. On `game_ready`, use `physics` to separate native, fallback and missing physics.
+- The phone's automatic Performance preset reports `auto = true` and `quality_level = performance`. Milestones and exits retain their existing field budget. Attribute them to the last start for that Patch session and map until an exit or new load.
+- `sandbox_issue` reports at most one categorized issue per mobile page, including whether play had begun. A reported issue can be recoverable. Compare with completion rates and missing starts.
+- Run `node tools/mobile-events-check.mjs` to check event names, properties, deduplication and the 12-field limit against a local stub.
+
 ## Reading the data
 
 - `sandbox_map` is `bellwater` or `meadow`. The first action events fire once per visit. Counters on milestones and exits are cumulative for the visit. Never sum those snapshots. A travel counts a successful teleport. Walking into a town does not count.

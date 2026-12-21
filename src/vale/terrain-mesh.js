@@ -1,13 +1,16 @@
 import * as THREE from 'three';
 import { height } from './terrain.js';
 import { RIVER } from './layout.js';
+import { distantTerrain } from './distant-terrain.js';
+import { performanceDetail } from './environment-quality.js';
 
 // A single height texture covers the entire world, including a 32m apron
 // beyond the north and south limits. Four shared patch meshes provide LOD.
-// All edges use the same half-metre samples, even on the coarsest mesh.
+// All transitions use identical half-metre samples. In Performance mode
+// adjacent distant patches can also agree on a sparser shared edge.
 const TILE = 64, HALF = TILE / 2, CELL = 0.5, OFFSET = CELL / 2;
 const STEPS = [CELL, 1, 2, 4];
-const CUTS = { high: [36, 112, 240], medium: [27, 88, 185], low: [16, 62, 132] };
+const CUTS = { high: [36, 112, 240], medium: [27, 88, 185], low: performanceDetail ? [17, 44, 104] : [16, 62, 132] };
 // ?finegrid=0 keeps the full 64m draw for isolated A/B captures.
 const FINE_GRID = new URLSearchParams(globalThis.location?.search).get('finegrid') === '0' ? 1 : 4;
 const FINE_SIZE = TILE / FINE_GRID;
@@ -16,7 +19,7 @@ const FINE_SIZE = TILE / FINE_GRID;
 // corner between them. Additional planes through those edges let us reject
 // it. Each is a positive sum of two inward-facing frustum planes, so it can
 // never cut into the view. Cancel one axis to make it parallel to a box edge.
-function terrainCuller() {
+export function terrainCuller() {
   const edges = Array.from({ length: 18 }, () => new THREE.Plane());
   let count = 0, view, fold;
   function set(frustum, axis) {
@@ -159,6 +162,54 @@ function horizon(side) {
   return g;
 }
 
+// Arrange each side of the distant hills in angular slices. A view of the
+// corner used to submit the whole 550m-deep strip. Keep each triangle
+// intact and trim only the ends, so each side remains a single draw.
+function horizonSlices(mesh, side) {
+  const g = mesh.geometry, pos = g.attributes.position, ix = g.index;
+  const count = 16;
+  const sectors = Array.from({ length: count }, () => ({
+    box: new THREE.Box3(), start: 0, end: 0,
+  }));
+  const bucket = new Uint8Array(ix.count / 3);
+  const v = new THREE.Vector3();
+  for (let i = 0; i < ix.count; i += 3) {
+    v.fromBufferAttribute(pos, ix.array[i]);
+    const slope = side % 2 ? v.z / v.x : v.x / v.z;
+    const k = Math.min(count - 1, Math.max(0, Math.floor((slope + 1) * count / 2)));
+    bucket[i / 3] = k;
+    const s = sectors[k];
+    s.end += 3;
+    for (let j = i; j < i + 3; j++) s.box.expandByPoint(v.fromBufferAttribute(pos, ix.array[j]));
+  }
+  let total = 0;
+  for (const s of sectors) {
+    s.start = total;
+    total += s.end;
+    s.end = s.start;
+    // Preserve the full fault and deposit envelope of the original strip.
+    s.box.min.y = g.boundingBox.min.y;
+    s.box.max.y = g.boundingBox.max.y;
+    s.box.expandByScalar(.125);
+  }
+  const ordered = new ix.array.constructor(ix.count);
+  for (let i = 0; i < ix.count; i += 3) {
+    const s = sectors[bucket[i / 3]];
+    for (let j = i; j < i + 3; j++) ordered[s.end++] = ix.array[j];
+  }
+  ix.array.set(ordered);
+  g.userData.horizonSlices = true;
+  return function trim(cull) {
+    let start = ix.count, end = 0;
+    for (const s of sectors) if (cull.visible(s.box)) {
+      start = Math.min(start, s.start);
+      end = s.end;
+    }
+    mesh.visible = end > start;
+    g.setDrawRange(start, Math.max(0, end - start));
+  };
+}
+
 // Beyond the atlas Purple can still bite into the four sparse skirts.
 // Its innermost row shares live height samples with the editable ground.
 // Keep the deepest bite rather than adding overlapping samples of a wave.
@@ -212,6 +263,9 @@ function distantHills(rim) {
 export function createValeLand(group, landMaterial, quality, farMagic = false) {
   const tiles = [], rim = [], cull = terrainCuller();
   const material = landMaterial(true), distant = landMaterial(false);
+  // Let opaque buildings and foliage write depth before shading the
+  // ground they hide. Both terrain passes still precede the sky (90).
+  const groundOrder = performanceDetail && quality === 'low' ? 8 : 0;
   let cut = CUTS[quality] ?? CUTS.medium;
   for (let z = -320 + HALF; z < 320; z += TILE) for (let x = -320 + HALF; x < 320; x += TILE) {
     // The shader displaces the flat template vertically. Bound each patch
@@ -233,19 +287,33 @@ export function createValeLand(group, landMaterial, quality, farMagic = false) {
   }
   // Compact the visible offsets for each detail level into one draw. No
   // position or index buffers need to be rebuilt when the player travels.
-  const batches = STEPS.map(step => {
-    const grid = step === CELL ? FINE_GRID : 1;
-    const geometry = patch(step, TILE / grid);
+  // An entire 64m tile used to go to half-metre detail when only its
+  // nearest corner was close. On handhelds choose that level per 16m
+  // square, and the next band per 32m square. All templates sample the
+  // same half-metre perimeter, including at transitions.
+  const split = performanceDetail && FINE_GRID > 1;
+  const templates = STEPS.map(step => [step, step === CELL ? FINE_GRID : 1]);
+  const fineOuter = templates.length, middleInner = fineOuter + 1, middleOuter = fineOuter + 2;
+  if (split) templates.push([1, FINE_GRID], [1, 2], [2, 2]);
+  const farLevel = STEPS.length - 1;
+  let atlas;
+  const batches = templates.map(([step, grid]) => {
+    let geometry = patch(step, TILE / grid);
     const offsets = new THREE.InstancedBufferAttribute(new Float32Array(2 * tiles.length * grid * grid), 2);
     offsets.setUsage(THREE.DynamicDrawUsage);
     geometry.setAttribute('aTile', offsets);
     geometry.instanceCount = 0;
+    if (split && quality === 'low' && step === STEPS[farLevel]) {
+      atlas = distantTerrain(tiles, geometry, TILE);
+      if (atlas) geometry = atlas.geometry;
+    }
     const mesh = new THREE.Mesh(geometry, material);
     mesh.name = 'Bellwater turf';
+    mesh.renderOrder = groundOrder;
     mesh.receiveShadow = true;
     mesh.frustumCulled = false;
     group.add(mesh);
-    return { geometry, offsets, count: 0, dirty: false };
+    return { geometry, offsets, grid, count: 0, dirty: false };
   });
   function submit(batch, x, z) {
     const k = batch.count++ * 2, data = batch.offsets.array;
@@ -258,26 +326,43 @@ export function createValeLand(group, landMaterial, quality, farMagic = false) {
   // original vertices and diagonals. Retain the full vertical allowance
   // (including Cleave) and the parent's rounding margin on every side.
   const child = new THREE.Box3();
-  function submitFine(tile) {
+  function subdivide(tile, p, band) {
+    const size = band === 1 ? TILE / 2 : FINE_SIZE;
+    const inner = band === 1 ? middleInner : 0;
+    const outer = band === 1 ? middleOuter : fineOuter;
+    const mixed = split && cut === CUTS.low;
+    const history = mixed && (tile.history ??= new Uint8Array(FINE_GRID * FINE_GRID + 4));
+    let i = band === 1 ? FINE_GRID * FINE_GRID : 0;
     const { min, max } = tile.bounds;
     child.min.y = min.y;
     child.max.y = max.y;
-    for (let z = 0; z < TILE; z += FINE_SIZE) {
+    for (let z = 0; z < TILE; z += size) {
       child.min.z = min.z + z;
-      child.max.z = max.z + z - TILE + FINE_SIZE;
-      for (let x = 0; x < TILE; x += FINE_SIZE) {
+      child.max.z = max.z + z - TILE + size;
+      for (let x = 0; x < TILE; x += size) {
         child.min.x = min.x + x;
-        child.max.x = max.x + x - TILE + FINE_SIZE;
-        if (cull.visible(child)) submit(batches[0],
-          tile.centre.x - HALF + x + FINE_SIZE / 2,
-          tile.centre.z - HALF + z + FINE_SIZE / 2);
+        child.max.x = max.x + x - TILE + size;
+        let level = 0;
+        if (mixed) {
+          const dx = Math.max(0, child.min.x - p.x, p.x - child.max.x);
+          const dz = Math.max(0, child.min.z - p.z, p.z - child.max.z);
+          const reach = cut[band] + (history[i] ? 4 : 0);
+          history[i] = dx * dx + dz * dz < reach * reach ? 1 : 0;
+          level = history[i] ? inner : outer;
+          i++;
+        }
+        if (cull.visible(child)) submit(batches[level],
+          tile.centre.x - HALF + x + size / 2,
+          tile.centre.z - HALF + z + size / 2);
       }
     }
   }
+  const trims = [];
   let tilesVisible = 0;
   for (let k = 0; k < 4; k++) {
     const far = new THREE.Mesh(horizon(k), distant);
     far.name = 'Bellwater horizon';
+    far.renderOrder = groundOrder;
     far.geometry.computeBoundingBox();
     // Only the innermost row reads the editable height map.
     const box = far.geometry.boundingBox;
@@ -285,6 +370,7 @@ export function createValeLand(group, landMaterial, quality, farMagic = false) {
     box.max.y += 29;
     box.expandByScalar(0.125);
     far.frustumCulled = false;
+    if (split) trims.push(horizonSlices(far, k));
     rim.push(far);
     group.add(far);
   }
@@ -302,22 +388,24 @@ export function createValeLand(group, landMaterial, quality, farMagic = false) {
     stats() {
       let tileTriangles = 0, tileDraws = 0;
       for (const b of batches) if (b.count) {
-        tileTriangles += b.count * b.geometry.index.count / 3;
+        tileTriangles += b.count * Math.min(b.geometry.index.count, b.geometry.drawRange.count) / 3;
         tileDraws++;
       }
       return { tilesVisible, tileTriangles, tileDraws };
     },
     update(p, frustum, fold = null) {
       cull.set(frustum, fold);
-      for (const far of rim) far.visible = cull.visible(far.geometry.boundingBox);
+      if (split) for (const trim of trims) trim(cull);
+      else for (const far of rim) far.visible = cull.visible(far.geometry.boundingBox);
       tilesVisible = 0;
       for (const b of batches) b.count = 0;
-      for (const tile of tiles) {
+      for (let i = 0; i < tiles.length; i++) {
+        const tile = tiles[i];
         // Retain the original hysteresis history, including patches that
         // used to be submitted just outside the view. Never use the old
         // sphere to reject a deep pit that extends below it.
         const visible = cull.visible(tile.bounds), track = frustum.intersectsSphere(tile.lodArea);
-        if (!visible && !track) continue;
+        if (!visible && !track && !atlas) continue;
         const x = Math.max(0, Math.abs(p.x - tile.centre.x) - HALF);
         const z = Math.max(0, Math.abs(p.z - tile.centre.z) - HALF);
         const d2 = x * x + z * z;
@@ -325,16 +413,29 @@ export function createValeLand(group, landMaterial, quality, farMagic = false) {
         // On the way out, use a few metres of hysteresis to avoid toggling
         // the tessellation of a distant hill due to small camera motions.
         if (track && (tile.lod < 0 || lod <= tile.lod || d2 >= (cut[tile.lod] + 4) ** 2)) tile.lod = lod;
+        const level = track ? tile.lod : lod;
+        // Track neighbours even off screen so looking around never
+        // changes the density of a visible tile's shared edge.
+        if (atlas) {
+          const far = level === farLevel;
+          atlas.mark(i, visible && far, far && !fold && cut === CUTS.low && tile.bounds.min.y > -21);
+        }
         if (!visible) continue;
         tilesVisible++;
-        const level = track ? tile.lod : lod;
-        if (level === 0 && FINE_GRID > 1) submitFine(tile);
+        if (atlas && level === farLevel) continue;
+        // Retain the original middle band while a fault may lift the bed.
+        if (level === 0 && FINE_GRID > 1) subdivide(tile, p, 0);
+        else if (level === 1 && split && cut === CUTS.low && !fold && tile.bounds.min.y > -21) subdivide(tile, p, 1);
         else submit(batches[level], tile.centre.x, tile.centre.z);
+      }
+      if (atlas) {
+        atlas.flush();
+        batches[farLevel].count = atlas.geometry.drawRange.count ? 1 : 0;
       }
       for (const b of batches) {
         b.geometry.instanceCount = b.count;
         if (!b.dirty) continue;
-        if (FINE_GRID > 1 && b === batches[0]) {
+        if (b.grid > 1) {
           // Only a small prefix of the larger buffer is in view. Preserve
           // pending writes if another camera update precedes the upload.
           const pending = b.offsets.updateRanges[0];

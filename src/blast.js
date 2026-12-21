@@ -78,6 +78,9 @@ export function createBlast({ air, world, fx, fire, ruin, scene }) {
 
   // --- the fire itself ---
   const ballU = { uC: { value: new THREE.Vector3() }, uBall: { value: new THREE.Vector4(1, 1, 0, 0) }, uNear: { value: 0 } };
+  // Adjust only the volumetric glow behind the solid billows. Its
+  // opacity integrates by step length below, over the same ray segment.
+  if (fx.level) ballU.uSteps = { value: 24 + 3 * fx.level() };
   const ball = new THREE.Mesh(
     new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute([-1, 0, 0, 1, 0, 0, 1, 1, 0, -1, 1, 0], 3)).setIndex([0, 1, 2, 0, 2, 3]),
     new THREE.ShaderMaterial({
@@ -102,7 +105,7 @@ export function createBlast({ air, world, fx, fire, ruin, scene }) {
           gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.0);
         }`,
       fragmentShader: AIR + /* glsl */ `
-        uniform vec3 uC; uniform vec4 uBall; varying vec3 vW;
+        uniform vec3 uC; uniform vec4 uBall; varying vec3 vW;${fx.level ? ' uniform int uSteps;' : ''}
         void main() {
           float R = uBall.x, H = uBall.y, age = uBall.z;
           vec3 ro = cameraPosition, rd = normalize(vW - ro);
@@ -113,7 +116,7 @@ export function createBlast({ air, world, fx, fire, ruin, scene }) {
           h = sqrt(h);
           float t0 = max(-b - h, 0.0), t1 = -b + h;
           if (t1 <= t0) discard;
-          const int N = 36;
+          ${fx.level ? 'int N = uSteps;' : 'const int N = 36;'}
           float dt = (t1 - t0) / float(N), j = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453);
           // how far it has turned from a ball into a cap on a stem; how hot it still is; and, at the very first, smooth
           float m = smoothstep(0.5, 2.6, age), hot = exp(-age * 0.33), calm = smoothstep(0.0, 0.4, age);
@@ -167,7 +170,7 @@ export function createBlast({ air, world, fx, fire, ruin, scene }) {
   ball.visible = false; ball.frustumCulled = false; ball.renderOrder = 5;
   scene.add(ball);
   // (its body, seen from any distance and from inside it: billows.js. The glow above is the light within them.)
-  const billows = createBillows(air, scene);
+  const billows = createBillows(air, scene, !!fx.level);
 
   const C = new THREE.Vector3(), top = new THREE.Vector3(), at = new THREE.Vector3();
   const pending = [], light = { x: 0, y: -999, z: 0, r: 1, c: [1, 1, 1], power: 0 };
@@ -361,6 +364,7 @@ export function createBlast({ air, world, fx, fire, ruin, scene }) {
         if (real < 0.14) { pace = 0.04; ink = real < 0.07 ? 1 : -1; white = 1; } else { pace = 1 - 0.96 * Math.exp(-(real - 0.14) * 5); white = Math.exp(-(real - 0.14) * 7); }
         const kk = 0.35 + 0.65 * might, R = (2 + 12 * (1 - Math.exp(-age * 3.5)) + 0.9 * age) * kk, H = (R * 0.45 + 3.6 * Math.max(age - 0.35, 0) ** 1.15 * kk);
         ballU.uC.value.copy(C); ballU.uBall.value.set(R, H, age, age < 6 ? 1 : Math.max(0, 1 - (age - 6) / 4));
+        if (fx.level) ballU.uSteps.value = 24 + 3 * fx.level();
         if (age < 11.5) billows.set(C, R, H, age); else billows.hide();
         ballU.uNear.value = Math.max(0, Math.min(R * 0.9, Math.hypot(C.x - eye.x, C.z - eye.z) - 3));
         ball.visible = age < 10;

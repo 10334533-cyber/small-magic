@@ -1,5 +1,6 @@
 import { riftVoice } from './rift-sound.js';
 import { createPurpleVoice } from './purple-sound.js';
+import { createSandboxAudio, startWhenDecoded } from './sandbox-audio.js';
 // Sound. Every sound here is built from layers at the moment it is wanted. The first spells, footsteps and the place
 // have a part made in code: tones, noise shaped by filters, and the room they are heard in. Over those, where the
 // files are there, go recordings (public/audio, cut by tools/sounds.mjs; a game without them still sounds, thinner).
@@ -33,7 +34,7 @@ const RECORDINGS = 'audio/';
 // itself, as the cut is let go. `&cutfrom=` in the address tries another; 0 is the whole of it, as it was.
 const CUT_HIT = 0.35, CUT_FROM = (() => { const v = typeof location !== 'undefined' ? new URLSearchParams(location.search).get('cutfrom') : null; return v === null || !Number.isFinite(Number(v)) ? 1.82 : Math.max(0, Number(v)); })();
 
-export function createSound({ purpleMusic = false, offline = 0 } = {}) {
+export function createSound({ purpleMusic = false, offline = 0, streaming = false, mobileTitle = false, loadout = [] } = {}) {
   const AC = window.AudioContext ?? window.webkitAudioContext;
   let ctx;
   if (offline) ctx = new OfflineAudioContext(2, Math.ceil(offline * WANTED), WANTED);
@@ -138,11 +139,24 @@ export function createSound({ purpleMusic = false, offline = 0 } = {}) {
   // ---- recordings
   const score = G(purpleMusic ? 1 : 0);
   score.connect(blastIn);
-  const buffers = {};
-  let loaded = false, announcing = null;
+  const buffers = {}, back = {};
+  // Keep capture, boss fights, multiplayer and the normal desktop game on
+  // their existing all-recordings path. A recording never gates simulation.
+  const query = new URLSearchParams(location.search);
   const ANNOUNCED = ['round-1', 'round-2', 'round-3', 'final-round', 'fight', 'you-win', 'you-lose'];
+  let bank;
+  if ((streaming || mobileTitle) && !offline && !query.has('boss') && !query.has('versus')) {
+    let saved;
+    if (streaming && document.documentElement.classList.contains('touch-mode')) {
+      const originalKey = 'small-magic.touch.spells.1';
+      try { saved = JSON.parse(localStorage.getItem(originalKey + '.six') ?? localStorage.getItem(originalKey)); } catch { /* storage unavailable */ }
+    }
+    const slots = Array.isArray(saved) ? [...new Set([...saved, ...loadout])].slice(0, loadout.length) : loadout;
+    bank = createSandboxAudio({ ctx, buffers, back, bare: query.has('bare'), purpleMusic, loadout: slots, announcer: mobileTitle ? ANNOUNCED : null });
+  }
+  let loaded = false, announcing = null;
   const scoreReady = (async () => {
-    if (purpleMusic) {
+    if (purpleMusic && !bank) {
       try {
         const choir=await fetch('music/agnus-dei-x.ogg');
         if(choir.ok)buffers.riftChoir=await ctx.decodeAudioData(await choir.arrayBuffer());
@@ -154,6 +168,12 @@ export function createSound({ purpleMusic = false, offline = 0 } = {}) {
     }
   })();
   const ready = (async () => {
+    if (bank) {
+      await bank.ready;
+      loaded = true;
+      bedsBegin();
+      return;
+    }
     let names = [];
     // (?bare: as a copy of the repo sounds, with no recordings)
     if (!new URLSearchParams(location.search).has('bare')) try { const r = await fetch(`${RECORDINGS}manifest.json`); if (r.ok) names = await r.json(); } catch { /* none: all of it is made here */ }
@@ -173,20 +193,29 @@ export function createSound({ purpleMusic = false, offline = 0 } = {}) {
     loaded = true;
     bedsBegin();
   })();
-  const back = {};
   /** A recording turned round, so that it swells to where it began. */
   const turned = (name) => {
     const b = buffers[name];
     if (!b) return null;
-    if (!back[name]) { const r = ctx.createBuffer(b.numberOfChannels, b.length, b.sampleRate); for (let c = 0; c < b.numberOfChannels; c++) r.getChannelData(c).set(Float32Array.from(b.getChannelData(c)).reverse()); back[name] = r; }
+    if (!back[name]) {
+      const r = ctx.createBuffer(b.numberOfChannels, b.length, b.sampleRate);
+      for (let c = 0; c < b.numberOfChannels; c++) {
+        const channel = r.getChannelData(c);
+        channel.set(b.getChannelData(c));
+        channel.reverse();
+      }
+      back[name] = r;
+      bank?.account(name);
+    }
     return back[name];
   };
   /** Plays a recording, if it is there. */
-  function play(name, { at = t(), gain = 1, rate = 1, pan = 0, low = 0, air = 0, hills = 0, to = mix, loop = false, fadeIn = 0, shape = null, rev = false, from = 0, bend = null, high = 0 } = {}) {
+  function play(name, { at = t(), gain = 1, rate = 1, pan = 0, low = 0, air = 0, hills = 0, to = mix, loop = false, fadeIn = 0, shape = null, rev = false, from = 0, bend = null, high = 0, fit = 0 } = {}) {
     const b = rev ? turned(name) : buffers[name];
-    if (!b) return null;
+    if (!b && !bank?.available(name)) return null;
+    if (b && fit) rate = b.duration / fit;
     const s = ctx.createBufferSource(), g = G(gain);
-    s.buffer = b; s.playbackRate.value = rate; s.loop = loop;
+    s.playbackRate.value = rate; s.loop = loop;
     if (fadeIn) env(g.gain, at, [[0, 0], [fadeIn, gain]]);
     // (`shape`: how its level goes, as parts of `gain` over seconds, falling away as sounds do)
     if (shape) env(g.gain, at, shape.map(([s, v]) => [s, Math.max(v * gain, 0.0001)]), true);
@@ -195,8 +224,14 @@ export function createSound({ purpleMusic = false, offline = 0 } = {}) {
     send(chain(high ? chain(cut, F('highpass', high, 0.5)) : cut, g, P(pan)), { air, hills, to });
     // (`bend`: [how many times slower it ends, over how many seconds]: as a record does when its power is cut)
     if (bend) env(s.playbackRate, at, [[0, rate], [bend[1], rate / bend[0]]], true);
-    s.start(at, loop ? R() * b.duration : from);
     s.level = g;
+    if (!b) {
+      const pending = bank.request(name);
+      return startWhenDecoded(rev ? pending.then(() => turned(name)) : pending, s, ctx, at, from, rate, loop, fit);
+    }
+    bank?.used(name);
+    s.buffer = b;
+    s.start(at, loop ? R() * b.duration : typeof from === 'function' ? from(b) : from);
     return s;
   }
 
@@ -477,7 +512,7 @@ export function createSound({ purpleMusic = false, offline = 0 } = {}) {
   /** His sun as a black hole (titan-fight.js, his last): it is Singularity's own sound, opened harder, drawing harder the whole time it is there, and shut as Singularity shuts as he lets it go. (v: the pit that is his; age, T: how long it has been and will be there, s) */
   let starPit = null;
   /** The last `seconds` of a recording played backwards at `rate`: it swells and stops dead `seconds` after `at`. */
-  const intake = (name, at, seconds, o) => { const b = buffers[name]; return b ? play(name, { ...o, rev: true, at, from: Math.max(0, b.duration - seconds * (o.rate ?? 1)) }) : null; };
+  const intake = (name, at, seconds, o) => play(name, { ...o, rev: true, at, from: b => Math.max(0, b.duration - seconds * (o.rate ?? 1)) });
   /** Something very heavy landing, made of noise (and never of a note that slides, which sounds like a machine). */
   function thud(at, level, lasts, to) {
     const low = F('lowpass', 260, 0.8), e = G(0);
@@ -1872,8 +1907,7 @@ export function createSound({ purpleMusic = false, offline = 0 } = {}) {
     if (what === 'nadirForm') {
       nadirHush(1.0);
       // (a riser, played at the rate that brings it to its peak as they leave the ground)
-      const b = buffers.riser;
-      if (b) nadirRiser = np('riser', { at, gain: 0.42, rate: b.duration / ((o.T ?? 3) + 0.05), air: 0.3 });
+      nadirRiser = np('riser', { at, gain: 0.42, fit: (o.T ?? 3) + 0.05, air: 0.3 });
       np('glint', { at, gain: 0.3, rate: 0.6, air: 0.4 });
       np('wardup', { at, gain: 0.36, rate: 0.7 });
     } else if (what === 'nadirBeat') {
@@ -2027,7 +2061,7 @@ export function createSound({ purpleMusic = false, offline = 0 } = {}) {
     // what is said is heard plainly, whatever else there is: it is not stepped back with the world
     // (one shout of the word, of several: never the same twice running; each cuts the last one off, and they come quicker and higher)
     if (what === 'doomYell') {
-      const have = [0, 1, 2, 3, 4, 5, 6, 7].filter((k) => buffers[`doomyell-${k}`]); if (!have.length) return;
+      const have = [0, 1, 2, 3, 4, 5, 6, 7].filter((k) => bank || buffers[`doomyell-${k}`]); if (!have.length) return;
       let k = have[Math.floor(Math.random() * have.length)]; if (k === doomYellWas && have.length > 1) k = have[(have.indexOf(k) + 1) % have.length]; doomYellWas = k;
       doomCut(doomYelled, at); doomYelled = dp(`doomyell-${k}`, { at, gain: 1.3 + 0.35 * (o?.m ?? 0), rate: o?.rate ?? 1, to: head });
       return;
@@ -2094,7 +2128,7 @@ export function createSound({ purpleMusic = false, offline = 0 } = {}) {
     if (w === 'enter') { play('riser', { at, gain: 0.5, rate: 0.6, to: head }); play('glint', { at: at + 0.3, gain: 0.3, rate: 0.5, rev: true, to: head }); }
     else if (w === 'scare') { const h = o.heat ?? 0.5, n = `scare${o.n ?? 1}`; scareIn.gain.setValueAtTime(1.5 + 8 * h, at); scareOut.gain.setValueAtTime(0.28 + 0.27 * h, at); duck(at, 0.04, 0.5 + 0.4 * h);
       play(n, { at, gain: 1, to: scareIn }); play(n, { at, gain: 0.7, rate: 0.8 - 0.25 * h, to: scareIn }); play('braam', { at, gain: 0.6, rate: 0.8, to: scareIn }); play('shock', { at, gain: 0.5, to: scareIn }); }
-    else if (w === 'chain' && buffers.ncbite) { const k = o.kind, v = (0.7 + 0.3 * near) * 2 * (Number(new URLSearchParams(location.search).get('chains')) || 1), r = 0.94 + 0.12 * Math.random(), pn = pan * 0.6;
+    else if (w === 'chain' && (bank || buffers.ncbite)) { const k = o.kind, v = (0.7 + 0.3 * near) * 2 * (Number(new URLSearchParams(location.search).get('chains')) || 1), r = 0.94 + 0.12 * Math.random(), pn = pan * 0.6;
       // (your Chains, chains.js: recordings of chain, with a little of the game's own light over them. `&chains=N` on the link: N times as loud)
       if (k === 'throw') { play('ncrattle', { at, gain: 0.7 * v, rate: 1.5, pan: pn, shape: [[0, 1], [0.7, 0.7], [1, 0.001]] })?.stop(at + 1.05); play('ncheavy', { at: at + 0.18, gain: 0.8 * v, rate: r, pan: pn }); play('ncjingle1', { at: at + 0.3, gain: 0.45 * v, rate: r, pan: pn }); play('wardup', { at, gain: 0.3 * v, rate: 0.85, pan: pn, air: 0.2 }); }
       else if (k === 'bite') { play('ncbite', { at, gain: 0.55 * v, rate: r * (0.9 + 0.07 * (o.n ?? 0)), pan: pn }); play('shing', { at, gain: 0.12 * v, rate: 0.8, pan: pn }); }
@@ -2297,6 +2331,7 @@ export function createSound({ purpleMusic = false, offline = 0 } = {}) {
   const riftSound = riftVoice({ t,G,F,O,P,hear,chain,env,play,blastIn,score });
   const purpleVoice = createPurpleVoice({ t, G, F, O, chain, env, play, blastIn, hear, score });
   function cue(what, o) {
+    if (what === 'announce') bank?.prepareDuel();
     if(what.startsWith('rift')){
       if(what==='riftPlant')hushed(5.1,5);
       if(what==='riftStop'&&quietFor<=5.1)quietFor=0;
@@ -2443,7 +2478,7 @@ export function createSound({ purpleMusic = false, offline = 0 } = {}) {
     // Another's is the same, a little lower, and quieter the further off they stand.
     if (what === 'ward') {
       const level = o.who === 'you' ? 1 : 0.3 + 0.7 * hear(o.p).near;
-      if (!wards[o.who] && buffers.wardhum) { const g = G(0); play('wardhum', { at, loop: true, rate: o.who === 'you' ? 1 : 0.89, to: g }); send(g, { air: 0.3 }); wards[o.who] = g; }
+      if (!wards[o.who] && (bank?.available('wardhum') || buffers.wardhum)) { const g = G(0); play('wardhum', { at, loop: true, rate: o.who === 'you' ? 1 : 0.89, to: g }); send(g, { air: 0.3 }); wards[o.who] = g; }
       if (o.on) play('wardup', { at, gain: 0.6 * level, rate: 1.2, air: 0.2, shape: [[0, 1], [0.35, 0.5], [0.75, 0.001]] });
       else play('wardup', { at, gain: 0.2 * level, rate: 0.8, rev: true, low: 3000 });
       if (wards[o.who]) to(wards[o.who].gain, o.on ? 2.9 * level : 0, o.on ? 0.02 : 0.1);
@@ -2500,7 +2535,7 @@ export function createSound({ purpleMusic = false, offline = 0 } = {}) {
     // held and even, that comes in as it starts and goes as it stops)
     if (what === 'hitSoft') { play('hit', { at, gain: 0.3, rate: 1.6, shape: [[0, 1], [0.14, 1], [0.5, 0.001]], to: head }); return; }
     if (what === 'bite') {
-      if (!bite) { if (!buffers.frostbite) return; bite = G(0); play('frostbite', { at, loop: true, high: 400, to: bite }); bite.connect(head); }
+      if (!bite) { if (!bank && !buffers.frostbite) return; bite = G(0); play('frostbite', { at, loop: true, high: 400, to: bite }); bite.connect(head); }
       to(bite.gain, o.on ? 1.6 : 0, o.on ? 0.08 : 0.3);
       return;
     }
@@ -2627,7 +2662,13 @@ export function createSound({ purpleMusic = false, offline = 0 } = {}) {
     do take = 1 + Math.floor(R() * 8); while (take === lastTake[surface]);
     lastTake[surface] = take;
     const o = { at, gain: (0.17 + 0.13 * hard) * (0.85 + 0.3 * R()), rate: 0.94 + 0.12 * R(), pan: 0.14 * foot, air: 0.08 };
-    if (!play(STEPS[surface] + take, o)) play(`free${1 + Math.floor(R() * 5)}`, { ...o, ...SHAPED[surface], rate: o.rate * (SHAPED[surface].rate ?? 1) });
+    let sample = STEPS[surface] + take;
+    if (bank && !buffers[sample]) {
+      bank.request(sample);
+      // Keep the footfall on the beat while the next take arrives.
+      for (let i = 1; i <= 8; i++) if (buffers[STEPS[surface] + i]) { sample = STEPS[surface] + i; break; }
+    }
+    if ((bank && !buffers[sample]) || !play(sample, o)) play(`free${1 + Math.floor(R() * 5)}`, { ...o, ...SHAPED[surface], rate: o.rate * (SHAPED[surface].rate ?? 1) });
     if (surface === 'water') {
       const e = G(0);
       swell(e.gain, at, 0.32, 0.22 + 0.2 * hard, 0.45);
@@ -2716,12 +2757,40 @@ export function createSound({ purpleMusic = false, offline = 0 } = {}) {
   }
 
   const hushed = (seconds, back = 16) => { if (seconds >= quietFor) backIn = quietFor > 0 ? Math.max(backIn, back) : back; quietFor = Math.max(quietFor, seconds); };
+  // Long ambience clips stay live only while audible. Give each a few
+  // seconds to fade before freeing it when crossing a region boundary.
+  function nearby(key, name, options, level, k) {
+    if (bank && !place[key]) {
+      if (level <= 0.001) return;
+      bank.beds.add(name);
+      place[key] = place.loop(name, options);
+    }
+    const layer = place[key];
+    if (bank) {
+      if (level > 0.001) layer.silent = null;
+      else if (t() - (layer.silent ??= t()) > 9) {
+        layer.s?.stop();
+        const i = place.stuff.indexOf(layer.s);
+        if (i >= 0) place.stuff.splice(i, 1);
+        layer.g.disconnect();
+        place[key] = null;
+        bank.beds.delete(name);
+        return;
+      }
+    }
+    to(layer.g.gain, level, k);
+  }
   function placeFeed(world, walker, dt) {
     if (!loaded) return;
     if (!place) {
       const v = voice({ to: beds });
-      v.birds = v.loop('birds', { high: 1100 }); v.trees = v.loop('treetops', { high: 300 }); v.grass = v.loop('grassy', {}); v.lake = v.loop('lake', {});
-      v.cold = v.loop('whistle', { rate: 1.2 }); v.mill = v.loop('creaks', { rate: 0.6 });
+      v.birds = v.loop('birds', { high: 1100 });
+      if (!bank) v.trees = v.loop('treetops', { high: 300 });
+      v.grass = v.loop('grassy', {});
+      if (!bank) {
+        v.lake = v.loop('lake', {});
+        v.cold = v.loop('whistle', { rate: 1.2 }); v.mill = v.loop('creaks', { rate: 0.6 });
+      }
       to(v.bus.gain, 0.55, 1);
       place = v;
     }
@@ -2749,11 +2818,11 @@ export function createSound({ purpleMusic = false, offline = 0 } = {}) {
     near = Math.max(0, Math.min(1, near));
     const mill = SITES.mill ? Math.max(0, 1 - Math.hypot(SITES.mill[0] - f.x, SITES.mill[1] - f.z) / 22) : 0, k = 1.2;
     to(place.birds.g.gain, 2.4 * life * (1 - 0.85 * frozen) * (1 - 0.8 * burnt) * (1 + 0.5 * lush), k);
-    to(place.trees.g.gain, 0.8 * near * (0.2 + 0.8 * life), k);
+    nearby('trees', 'treetops', { high: 300 }, 0.8 * near * (0.2 + 0.8 * life), k);
     to(place.grass.g.gain, 0.8 * world.grassAt(f.x, f.z) * (1 - burnt) * (1 - frozen), k);
-    to(place.lake.g.gain, 1.0 * Math.min(1, wet * 2.5) ** 0.7, k);
-    to(place.cold.g.gain, 0.45 * frozen, k);
-    to(place.mill.g.gain, 0.7 * mill, k);
+    nearby('lake', 'lake', {}, Math.min(1, wet * 2.5) ** 0.7, k);
+    nearby('cold', 'whistle', { rate: 1.2 }, 0.45 * frozen, k);
+    nearby('mill', 'creaks', { rate: 0.6 }, 0.7 * mill, k);
   }
 
   // ---- what is watched, each frame
@@ -2764,6 +2833,8 @@ export function createSound({ purpleMusic = false, offline = 0 } = {}) {
   const level = () => { const at = t(); out.gain.setTargetAtTime(quiet ? 0 : 0.9 * volume * master, at, 0.03); headOut.gain.setTargetAtTime(quiet ? 0 : 0.6 * master, at, 0.03); ui.gain.setTargetAtTime(quiet ? 0 : master, at, 0.03); };
   return {
     ctx, ready,
+    audioStats: () => bank?.stats() ?? null,
+    prepareDuel: bank?.prepareDuel,
     /** The sound card wakes at the first key or click: until then a page may make no sound. */
     /** For checks: how dulled the world and the sun now are, [the world's lowpass Hz, its gain, the sun's lowpass Hz, its gain]. */
     get dulled() { return [ears.frequency.value, hush.gain.value, sunEars.frequency.value, sunOut.gain.value]; },
@@ -2783,6 +2854,7 @@ export function createSound({ purpleMusic = false, offline = 0 } = {}) {
     /** Whether a recording is there to be played. */
     has: (name) => Boolean(buffers[name]),
     update(dt, { blast, hole, twister, time, ruin, camera, fire, cast, theirs, world, walker, gather, zenith, nadir, gaze, titanSun = null, titanBody = null, lodestar = null }) {
+      if (bank?.menuOnly) return;
       if (time) timeFeed(time, dt);
       if (stare && gaze?.phase === 'open') gazeFeed(gaze.strength, gaze.bore);
       const m = camera.matrixWorld.elements;
@@ -2799,6 +2871,7 @@ export function createSound({ purpleMusic = false, offline = 0 } = {}) {
       if (cast) {
         // a different spell taken up: a small swish, and no more
         if (keyWas && cast.key !== keyWas) seal(['fire', 'frost', 'wind', 'growth', 'explosion', 'singularity', 'tornado', 'time'].indexOf(cast.key) % 6, t(), 0.3, true);
+        if (bank && keyWas !== cast.key) bank.prepare(cast.key);
         keyWas = cast.key;
         if (cast.key === 'fire' && cast.holding) flameFeed(cast.charge); else if (flame) { flame.end(0.12); flame = null; }
         if (cast.key === 'wind' && cast.holding) drawnFeed(cast.charge); else if (drawn) { drawn.end(0.12); drawn = null; }

@@ -1,0 +1,17 @@
+{
+  "id": "/?app=1",
+  "name": "Small Magic",
+  "short_name": "Small Magic",
+  "description": "Explore Bellwater Vale and cast spells in the Small Magic sandbox.",
+  "start_url": "/?sandbox&touch=1&q=performance&app=1",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#0d0919",
+  "theme_color": "#100c22",
+  "categories": ["games"],
+  "icons": [
+    { "src": "/mobile/icon-192.png", "type": "image/png", "sizes": "192x192" },
+    { "src": "/mobile/icon-512.png", "type": "image/png", "sizes": "512x512" }
+  ]
+}

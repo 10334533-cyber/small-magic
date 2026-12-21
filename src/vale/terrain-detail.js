@@ -4,6 +4,39 @@ import { noise, rng } from '../noise.js';
 import { ROADS } from './layout.js';
 import { SETTS } from './roads-surface.js';
 
+// One texel per 1.25 m, for pigment whose smallest noise cell spans 11 m.
+// Bake on the player's GPU so the sine hashes match its grass shader.
+// The height, paving, scorch, seasonal tint and lighting all stay live.
+export function meadowPigment(renderer, uniforms, source) {
+  if (!renderer?.isWebGLRenderer) return null;
+  const target = new THREE.WebGLRenderTarget(512, 512, { depthBuffer: false });
+  target.texture.name = 'Bellwater meadow pigment';
+  const paint = new THREE.ShaderMaterial({
+    uniforms: { uMap: uniforms.uMap, uG1: uniforms.uG1, uG2: uniforms.uG2,
+      uG3: uniforms.uG3, uG4: uniforms.uG4 },
+    vertexShader: 'void main(){gl_Position=vec4(position.xy,0.,1.);}',
+    fragmentShader: source + `
+      void main() {
+        vec3 root, tip;
+        meadow(uMap.xy + gl_FragCoord.xy * (uMap.w / 512.), root, tip);
+        gl_FragColor = vec4(tip, 1.);
+      }`,
+    depthTest: false, depthWrite: false,
+  });
+  const plane = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), paint);
+  plane.frustumCulled = false;
+  const previous = renderer.getRenderTarget();
+  try {
+    renderer.setRenderTarget(target);
+    renderer.render(plane, new THREE.Camera());
+  } finally {
+    renderer.setRenderTarget(previous);
+    plane.geometry.dispose();
+    paint.dispose();
+  }
+  return target;
+}
+
 // Dust collects around little flakes of flint. Reserve the upper quarter
 // of B for these larger chips and use A for their lit face. Keep one mask
 // across all facets so opposing normals cannot cancel under mip filtering.
@@ -501,7 +534,10 @@ function grassFringe(scene, tex) {
       return h;
     };
     for (let t = 0; t < ix.length; t += 3) {
-      if (ix[t] > n && ix[t + 1] > n && ix[t + 2] > n) break;
+      if (ix[t] > n && ix[t + 1] > n && ix[t + 2] > n) {
+        if (g.userData.horizonSlices) continue; // The angular slices interleave rows.
+        break;
+      }
       const ha = at(a, ix[t]), hb = at(b, ix[t + 1]), hc = at(c, ix[t + 2]);
       const lo = Math.max(0, Math.ceil(Math.min(a.y, b.y, c.y)));
       const hi = Math.min(n - 1, Math.floor(Math.max(a.y, b.y, c.y)));

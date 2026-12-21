@@ -23,7 +23,7 @@ const phases=(args.phases??'idle,walk,explosion,purple').split(',').flatMap(k=>k
 const seconds=Number(args.seconds??4);
 function check(ok,msg){if(!ok)throw Error(msg)}
 check(ports.every(n=>Number.isInteger(n)&&n>=1024&&n<=65535),'port');
-check(['auto','high','medium','low'].includes(grade),'grade');
+check(['auto','high','medium','low','performance'].includes(grade),'grade');
 check(dpr>0 && dpr<=3 && width>=480 && width<=3840 && height>=270 && height<=2160,'dimensions');
 check(runs%1===0&&runs>0&&runs<=10&&rate>=1&&rate<=10&&seconds>0&&seconds<=30,'duration or CPU throttle');
 check(phases.every(k=>Object.hasOwn(districts,k)||['idle','walk','explosion','purple','rift','town'].includes(k)),'phase');

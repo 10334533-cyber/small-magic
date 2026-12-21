@@ -182,15 +182,31 @@ export function architectureAO(desc, model, low, high) {
 }
 
 const varyings = /* glsl */ `
+// The material channel also holds the fractional seed for book bindings.
 flat varying vec4 vHouseColor;
+#ifdef VALE_COMPACT
+// Direction only needs |x|-|z| and |y|-|z| for the two plane tests.
+// Use the spare lanes of the two metre coordinates and the normal for
+// those differences and AO. Never halve world coordinates or UVs.
+varying vec4 vHousePoint;
+varying vec4 vHouseTexel;
+varying mediump vec4 vHouseNormalAO;
+#define vHousePos vHousePoint.xyz
+#define vHouseLocal vHouseTexel.xyz
+#define vHouseN vHouseNormalAO.xyz
+#define vHouseFace vec4(vHousePoint.w,vHouseTexel.w,0.,vHouseNormalAO.w)
+varying mediump vec4 vChamfer;
+varying mediump vec4 vRoom;
+#else
 varying vec3 vHousePos;
 varying vec3 vHouseN;
 varying vec4 vHouseFace;
-flat varying vec4 vHouseLamp;
 varying vec3 vHouseLocal;
-flat varying vec4 vHouseSize;
 varying vec4 vChamfer;
 varying vec4 vRoom;
+#endif
+flat varying vec4 vHouseLamp;
+flat varying vec4 vHouseSize;
 `;
 
 const vertex = /* glsl */ `#include <begin_vertex>
@@ -281,7 +297,11 @@ const vertex = /* glsl */ `#include <begin_vertex>
       vHouseColor.rgb *= vec3(.89,.96,1.07);
     }
   }
-  vHouseN = mat3(modelMatrix) * mat3(instanceMatrix) * (normal / (vHouseSize.xyz * vHouseSize.xyz));
+  #ifdef VALE_COMPACT
+    vHouseN = mat3(modelMatrix) * (mat3(instanceMatrix) * (normal / (vHouseSize.xyz * vHouseSize.xyz)));
+  #else
+    vHouseN = mat3(modelMatrix) * mat3(instanceMatrix) * (normal / (vHouseSize.xyz * vHouseSize.xyz));
+  #endif
   ${ESCAPEMENT}
   if(aMat>29.5 && aMat<31.5) {
     // Cloth is a purely visual child of the mast, unaffected by game state.
@@ -303,7 +323,12 @@ const vertex = /* glsl */ `#include <begin_vertex>
     }
     vHouseN-=(normal.z/vHouseSize.z)*(mat3(modelMatrix)*mat3(instanceMatrix)*vec3(slope/vHouseSize.xy,0.0));
   }
-  vHousePos = (modelMatrix * instanceMatrix * vec4(transformed, 1.0)).xyz;
+  #ifdef VALE_COMPACT
+    // Same order as Three's shadow coordinates. Reuse this position there.
+    vHousePos = (modelMatrix * (instanceMatrix * vec4(transformed, 1.0))).xyz;
+  #else
+    vHousePos = (modelMatrix * instanceMatrix * vec4(transformed, 1.0)).xyz;
+  #endif
   if (aMat == 27.25 || aMat == 27.375 || aMat == 7.375) {
     // Only intact walking faces inherit the street. Cut sides and moving
     // debris retain their local stone or timber surface coordinates.
@@ -332,16 +357,27 @@ const vertex = /* glsl */ `#include <begin_vertex>
   vec3 corner=clamp(position+0.5,0.0,1.0);
   vec4 xzWeight=vec4(1.0-corner.x,corner.x,1.0-corner.x,corner.x)
               *vec4(1.0-corner.z,1.0-corner.z,corner.z,corner.z);
-  vHouseFace = vec4(abs(normal),dot(xzWeight,mix(aAOLow,aAOHigh,corner.y)));
+  vec4 hFace = vec4(abs(normal),dot(xzWeight,mix(aAOLow,aAOHigh,corner.y)));
   // Round copper roofs need a single plane for the patina's pixel footprint.
   // Switching axes midway through a cone facet leaves dark, unpainted dots.
-  if (aMat == 38.0 && aScale.w == 0.0) vHouseFace.xyz = vec3(0., 1., 0.);
+  if (aMat == 38.0 && aScale.w == 0.0) hFace.xyz = vec3(0., 1., 0.);
+  #ifdef VALE_COMPACT
+    vHousePoint.w = hFace.x-hFace.z;
+    vHouseTexel.w = hFace.y-hFace.z;
+    vHouseNormalAO.w = hFace.w;
+  #else
+    vHouseFace = hFace;
+  #endif
   vHouseLamp = aLantern;
   ${ROOM_VERTEX}
 `;
 
 const detail = /* glsl */ `
+#ifdef VALE_COMPACT
+const bool uValeFine = false;
+#else
 uniform bool uValeFine;
+#endif
 uniform sampler2D tValeBrush;
 vec4 trowel(vec2 uv, float width) {
   // Explicit LOD since instances of different materials share a single
@@ -448,6 +484,11 @@ ${PANE_PAINT}
 ${RUG_PAINT}
 vec3 housePaint(vec3 base, float m, vec2 uv, vec2 size, bool top, float aa) {
   vec2 p = uv + 0.5 * size;
+  #ifdef VALE_COMPACT
+  // Route the common stone, tile, plaster and timber directly past
+  // the furniture, shop displays and sailcloth.
+  if (m > 26.5) {
+  #endif
   if(m>43.5) {
     if(m==54.0) {
       vec2 norm=uv/size;
@@ -635,7 +676,11 @@ vec3 housePaint(vec3 base, float m, vec2 uv, vec2 size, bool top, float aa) {
       float wear=(1.0-smoothstep(0.023,0.241,ruts))*(0.12+0.21*tint);
       base*=1.0+wear*vec3(1.0,0.91,0.74);
     }
-  } else if (m > 0.5 && m < 2.5) {
+  }
+  #ifdef VALE_COMPACT
+  }
+  #endif
+  else if (m > 0.5 && m < 2.5) {
     // Coursed fieldstone and brickwork with alternate rows in half bond.
     vec2 pitch = m < 1.5 ? (top ? vec2(0.82, 0.68) : vec2(0.76, 0.36)) : vec2(0.41, 0.18);
     vec2 q = p / pitch;
@@ -785,7 +830,9 @@ vec3 housePaint(vec3 base, float m, vec2 uv, vec2 size, bool top, float aa) {
 
 function paint() {
   return /* glsl */ `
-  vec3 hN = normalize(vHouseN);
+  // Promote before squaring the inverse-scaled normal of thin pieces.
+  vec3 hN = vHouseN;
+  hN = normalize(hN);
   // Cloth is cut in a single XY plane. Draping or wind can turn the
   // normals across a seam, but the painted border must remain continuous.
   bool hCloth = (vHouseColor.w>29.5 && vHouseColor.w<31.5) || vHouseColor.w==48. || vHouseColor.w==54.;
@@ -859,7 +906,15 @@ function paint() {
   vec3 hAmbient = hSky * (.886+.36*hN.y) + vec3(.123,.083,.048) * (.904-.693*hN.y);
   // Soft reflected light from the sunward half of the sky.
   hAmbient*=1.+vec3(.267,.193,.111)*dot(hN.xz,uSun.xz);
+  #ifdef VALE_COMPACT
+    // Both the room mix and the outer plinth shadow vanish beyond
+    // these bounds, even on a tall two-storey house.
+    if (vRoom.w > .5 && abs(vRoom.x) < 4.4 && abs(vRoom.z) < 5.4 && vRoom.y < 7.) {
+  #endif
   ${ROOM_PAINT}
+  #ifdef VALE_COMPACT
+    }
+  #endif
   vec3 hLight = uSunCol*hSun + hAmbient*vHouseFace.w;
   // One local warm source per piece, with the same position shared across
   // its faces. A broken lamp switches off via the destruction batch.
@@ -887,6 +942,11 @@ function paint() {
     hBase+=hue*gleam*(.031+.026*hSun)*hNear;
   }
   vec3 hC = hBase * (hLight + lamps(vHousePos));
+  #ifdef VALE_COMPACT
+    // Skip the emissive, reflective and glazed finishes on masonry,
+    // roof tiles, plaster, timber and paving.
+    if (hMat > 8.5 && (hMat < 16.5 || hMat > 31.5)) {
+  #endif
   if(hMat==52. && hTop) {
     vec2 disc=hP/hSize*vec2(2.,-2.);
     vec3 face=paintedDial(disc,hAA*.56);
@@ -1021,6 +1081,9 @@ function paint() {
     hC+=mix(metal,vec3(.9,.76,.57),.33)*key*hSun;
     hC+=hSky*(.071+.146*hNear)*grazing*grazing;
   }
+  #ifdef VALE_COMPACT
+    }
+  #endif
   gl_FragColor = vec4(air(hC, vHousePos), 1.0);`;
 }
 
@@ -1030,6 +1093,7 @@ let portraits, copies = 0;
 export function createArchitectureMaterial(ctx) {
   const { air, quality } = ctx;
   const fine = ctx.architectureDetail ??= { value: quality !== 'low' };
+  const compact = ctx.grade?.fixed && ctx.grade.name === 'performance' && !fine.value;
   portraits ??= createPortraits();
   const material = bindBrush(shadowed(air, {
     key: 'vale-architecture',
@@ -1048,7 +1112,18 @@ export function createArchitectureMaterial(ctx) {
     shader.uniforms.uValeFine = fine;
     shader.uniforms.tPortraits = { value: portraits };
     shader.vertexShader = shader.vertexShader.replace('#include <shadowmap_vertex>', FLOOR_SHADOW);
+    if (compact) {
+      shader.vertexShader = shader.vertexShader.replace('#include <worldpos_vertex>', 'vec4 worldPosition = vec4(vHousePos, 1.0);');
+      // Instancing enables Lambert's colour varying automatically.
+      // It would only multiply the shadow mask by constant white.
+      shader.fragmentShader = shader.fragmentShader.replace('#include <color_fragment>', '');
+    }
   });
+  // Performance is fixed for this page. Its shader can drop all the
+  // fine-detail branches while Auto and manual tiers still switch live.
+  if (compact) {
+    material.defines = { ...material.defines, VALE_COMPACT: 1 };
+  }
   copies++;
   material.addEventListener('dispose', function release() {
     material.removeEventListener('dispose', release);

@@ -21,6 +21,7 @@
 export function createMenu({ root, name, under = '', pages, act, hear = () => {} }) {
   let page = null, at = 0, lines = [], esc = 'back', drawn = '', had = [], drag = -1, own = null;
   const kept = {};
+  const touchLayout = () => document.documentElement.matches('.touch-mode, .mobile-device');
   root.innerHTML = `<div class="col"><h1>${name}</h1><div class="under">${under}</div><div class="page"></div><div class="body"></div></div><div class="foot">Arrows move &middot; Enter chooses &middot; Esc goes back</div>`;
   const el = { page: root.querySelector('.page'), body: root.querySelector('.body'), foot: root.querySelector('.foot') };
   const can = (i) => lines[i] && !lines[i].off && !lines[i].soon;
@@ -30,6 +31,7 @@ export function createMenu({ root, name, under = '', pages, act, hear = () => {}
   function draw() {
     if (!page || !pages[page]) return;
     const p = pages[page]();
+    if (touchLayout()) root.dataset.mobilePage = page;
     if (own && own !== (p.own ?? null)) own.hide();
     own = p.own ?? null; root.classList.toggle('own', Boolean(own));
     if (own) { lines = []; esc = 'back'; el.page.textContent = ''; own.show(); return; }
@@ -41,8 +43,17 @@ export function createMenu({ root, name, under = '', pages, act, hear = () => {}
     // (the same page with other values on it: its lines are changed where they stand, so that the one chosen does not
     // settle into its place again each time, and a slider can be drawn along while it is redrawn under the mouse)
     const sig = `${page}|${lines.map((l) => `${l.do ?? ''}:${l.rules ?? ''}:${l.slide !== undefined}`).join(',')}|${p.text ?? ''}|${p.after ?? ''}`, htmls = lines.map(inner);
+    if (page === 'main' && touchLayout()) {
+      // Only the mobile title shows the available input methods. The actions
+      // stay exactly the same even when a controller connects mid-menu.
+      const hints = { sandbox: 'Touch', duels: 'Controller', bosses: 'Controller', handmode: 'Webcam' };
+      lines.forEach((line, i) => {
+        if (hints[line.do]) htmls[i] += `<span class="input-hint">${hints[line.do]}</span>`;
+      });
+    }
     if (sig === drawn) el.body.querySelectorAll('button').forEach((b, i) => { const l = lines[i]; if (had[i] !== htmls[i]) b.innerHTML = htmls[i]; b.disabled = Boolean(l.off || l.soon); b.classList.toggle('on', Boolean(l.on)); });
     else el.body.innerHTML = `${p.text ?? ''}<div class="list${lines.length > 11 ? ' many' : ''}">${lines.map((l, i) => `<button data-i="${i}"${l.do ? ` data-do="${l.do}"` : ''}${l.rules ? ` data-rules="${l.rules}"` : ''}${l.off || l.soon ? ' disabled' : ''} class="${l.on ? 'on' : ''}${l.slide !== undefined ? ' slider' : ''}${l.soon ? ' soon' : ''}">${htmls[i]}</button>`).join('')}</div>${p.after ?? ''}`;
+    if (sig !== drawn && touchLayout()) el.body.scrollTop = 0;
     drawn = sig; had = htmls;
     mark(); fit();
   }
@@ -50,7 +61,7 @@ export function createMenu({ root, name, under = '', pages, act, hear = () => {}
   // then smaller, until it is clear of them)
   function fit() {
     const list = el.body.querySelector('.list');
-    if (!list || root.hidden || lines.length > 11) return;
+    if (!list || root.hidden || lines.length > 11 || touchLayout()) return;
     list.classList.remove('snug', 'many');
     const clear = () => el.body.getBoundingClientRect().bottom <= el.foot.getBoundingClientRect().top - innerHeight * 0.015;
     for (const c of ['snug', 'many']) { if (clear()) return; list.classList.add(c); }
@@ -59,7 +70,17 @@ export function createMenu({ root, name, under = '', pages, act, hear = () => {}
   function go(to) { if (to === at || !can(to)) return; at = to; kept[page] = at; mark(); hear('move'); }
   // (a page with more written on it than the screen is tall, and one line under it: up and down move what is written)
   const long = () => { const k = el.body.querySelector('.keys'); return k && k.scrollHeight > k.clientHeight + 2 ? k : null; };
-  function step(by) { const k = long(); if (k && lines.filter((l) => !l.off).length < 2) { k.scrollTop += by * k.clientHeight * 0.3; return; } for (let j = 1; j <= lines.length; j++) { const i = (at + by * j + lines.length * j) % lines.length; if (can(i)) return go(i); } }
+  function step(by) {
+    const k = long() || (touchLayout() && el.body.scrollHeight > el.body.clientHeight ? el.body : null);
+    if (k && lines.filter((l) => !l.off).length < 2) { k.scrollTop += by * k.clientHeight * 0.3; return; }
+    for (let j = 1; j <= lines.length; j++) {
+      const i = (at + by * j + lines.length * j) % lines.length;
+      if (!can(i)) continue;
+      go(i);
+      if (touchLayout()) el.body.querySelector('button.at')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+      return;
+    }
+  }
   function choose(i = at) {
     const l = lines[i];
     if (!l || l.off || l.soon || l.slide !== undefined) return;
@@ -77,13 +98,20 @@ export function createMenu({ root, name, under = '', pages, act, hear = () => {}
     const r = bar.getBoundingClientRect();
     act({ ...l, to: Math.min(1, Math.max(0, (e.clientX - r.left) / Math.max(1, r.width))) }, page);
   }
+  // Only the thumb that grabbed a slider can move it or finish the drag.
+  // Capture on the menu because the bar itself is replaced on redraw.
+  let thumb = null;
   root.addEventListener('pointerdown', (e) => {
+    if (drag >= 0 && thumb !== null) return;
     const b = e.target.closest?.('button'), i = b ? Number(b.dataset.i) : -1;
     if (i < 0 || b.disabled || lines[i]?.slide === undefined || !e.target.closest('.bar')) return;
+    thumb = e.pointerType === 'touch' && touchLayout() ? e.pointerId : null;
+    if (thumb !== null && root.hasPointerCapture?.(thumb) === false) root.setPointerCapture(thumb);
     drag = i; at = i; kept[page] = i; mark(); slideTo(i, e); e.preventDefault();
   });
-  addEventListener('pointermove', (e) => { if (drag >= 0 && page !== null) slideTo(drag, e); });
-  for (const what of ['pointerup', 'pointercancel', 'blur']) addEventListener(what, () => { if (drag >= 0) { drag = -1; tick(); } });
+  const dragging = e => drag >= 0 && (thumb === null || e.pointerId === thumb || e.type === 'blur');
+  addEventListener('pointermove', (e) => { if (dragging(e) && page !== null) slideTo(drag, e); });
+  for (const what of ['pointerup', 'pointercancel', 'blur']) addEventListener(what, (e) => { if (dragging(e)) { drag = -1; thumb = null; tick(); } });
   const back = () => { const i = lines.findIndex((l) => l.do === esc && !l.off); if (i >= 0) choose(i); };
   root.addEventListener('mousemove', (e) => { const b = e.target.closest?.('button'); if (b && !b.disabled) go(Number(b.dataset.i)); });
   root.addEventListener('click', (e) => { const b = e.target.closest?.('button'); if (b && !b.disabled) choose(Number(b.dataset.i)); });
