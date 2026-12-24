@@ -42,10 +42,10 @@ export function createBind({ scene, fx, camera, world, wizard, heard }) {
     /** How far over the ground he is, and the way he is turned. */
     get lift() { return fet.lift; }, get yaw() { return fet.yaw; },
     /** Your Chains are cast: whether they took him. `look`: the way you look. */
-    take(look) {
-      if (fet.on || fet.lift > 0 || !wizard.body.visible) return false;
-      chest(tmp); tmp2.subVectors(tmp, camera.position); const far = tmp2.length() || 1; if (far > B.from || tmp2.dot(look) / far < B.aim) return false;
-      const me = wizard.body.position, yaw = Math.atan2(camera.position.x - me.x, camera.position.z - me.z), lx = Math.cos(yaw), lz = -Math.sin(yaw), fwx = Math.sin(yaw), fwz = Math.cos(yaw), g = world.ground(me.x, me.z);
+    take(look, source = camera.position, confirmed = false) {
+      if (fet.on || fet.lift > 0 || (!confirmed && !wizard.body.visible)) return false;
+      chest(tmp); tmp2.subVectors(tmp, source); const far = tmp2.length() || 1; if (!confirmed && (far > B.from || tmp2.dot(look) / far < B.aim)) return false;
+      const me = wizard.body.position, yaw = Math.atan2(source.x - me.x, source.z - me.z), lx = Math.cos(yaw), lz = -Math.sin(yaw), fwx = Math.sin(yaw), fwz = Math.cos(yaw), g = world.ground(me.x, me.z);
       Object.assign(fet, { on: true, t: 0, yaw, hang: B.lifts, lift: 0, vy: 0, jerk: B.bites + B.hauls, gone: 0 });
       const cy = g + fet.hang + 1.15, put = (i, l, y, fw, big) => { fet.ports[i].set(me.x + lx * l * K + fwx * fw * K, y, me.z + lz * l * K + fwz * fw * K); fet.big[i] = big * K; fet.faces[i].set(me.x - fet.ports[i].x, cy - y, me.z - fet.ports[i].z).normalize(); };
       put(0, 5.2, cy + 3.1 * K, 0.9, 1.25); put(1, -5.2, cy + 3.1 * K, 0.9, 1.25); put(2, 4.1, g + 1.1 * K, -0.7, 1.15); put(3, -4.1, g + 1.1 * K, -0.7, 1.15); put(4, 0.7, cy + 5.4 * K, -2.6, 1.35);

@@ -1428,7 +1428,9 @@ if (friendRole) {
   const { createSession } = await import('./friends/session.js');
   friends = vale.friends = createSession({
     host: friendRole === 'host', model: other, scene, world, vale, air, fx, fire, ruin, hole, twister,
-    sound, walker, me, camera, staff, spells, restore: () => resetMeadow(true),
+    sound, walker, me, camera, staff, spells, lowDetail,
+    local: { spells, blast, zenith, vermilion, red, purple, lodestar, nadir, cleave, domain, rift },
+    restore: () => resetMeadow(true),
   });
   vale.players.push({ id: 1, hp: 200, model: other, w: friends.avatar.remote, p: friends.avatar.remote.feet });
 }
@@ -1455,6 +1457,13 @@ function tick(dt, primeView = false) {
   // (cast by hand: the pad's trigger casts nothing, and the book of spells stays shut)
   if (hands) { if (inp.bookHit && handsControls) setTimeout(handsControls, 0); inp.spell = 0; inp.cast = null; inp.book = inp.bookHit = false; }
   if (deaf) { inp.move.x = inp.move.y = 0; inp.look.x = inp.look.y = 0; inp.jump = inp.jumpHeld = false; inp.sprint = false; inp.cast = null; inp.spell = 0; inp.zoom = 0; inp.duel = null; inp.view = false; inp.book = inp.bookHit = false; }
+  if (friends) {
+    friends.spar.input(inp, paused || deaf || menuUp || book?.shown);
+    if (friends.spar.dead || friends.spar.bound) {
+      hop.t = hop.glide = 0;
+      hop.asked = dropping = false;
+    }
+  }
   if (inp.view && me) third = !third;
   // (a Cleave or a Constellation being drawn in a duel: the mouse moves its brush, and the view holds)
   if (duel?.steer(inp.look.x, inp.look.y)) { inp.look.x = 0; inp.look.y = 0; }
@@ -1634,12 +1643,12 @@ function tick(dt, primeView = false) {
   if (me && !duel) {
     // (Hands: the sun is seen from as far off as ever, but with no figure under it: it is their own hand that holds it)
     me.body.visible = (rift?.locked || (third && !closeCamera) || (wide > 0.03 && !(hands && zenith && farView === zenith.view))) && !doom?.bodyGone;
-    if (me.body.visible) {
+    if (me.body.visible || friends?.spar.bound) {
       // (a spell that is poured is neither gathered nor thrown: his arms are not raised for it)
       const pours = Boolean(SPELLS[spells?.selected ?? 0]?.pour);
       // (Doom carries their figure off, and tips it as it goes)
       const at = doom?.body ?? walker.feet;
-      me.drive({ x: at.x, y: at.y, z: at.z, levitating: RED_SANDBOX && walker.aloft != null && !doom?.body, dead: youDown, yaw: youDown ? fell.yaw : gaze?.phase === 'open' ? Math.atan2(gaze.centre.x - walker.feet.x, gaze.centre.z - walker.feet.z) : walker.yaw, vx: walker.vel.x, vz: walker.vel.z, grounded: doom?.body ? false : walker.grounded, lean: nadir?.aiming ? nadir.lean : smite && Math.abs(smite.tilt) > 0.002 ? [(doom?.lean?.[0] ?? 0) + smite.tilt, doom?.lean?.[1] ?? 0] : doom ? doom.lean : undefined, reach: gaze?.phase === 'open', push: 0, hurl: smite?.hurl ?? null, focus: gaze?.phase === 'open' ? gazeFocus.copy(gaze.centre).setY(gaze.centre.y + 1.2) : gaze?.marking ? gazeFocus.copy(gaze.markAt).setY(gaze.markAt.y + 1.2) : null, circle: pours ? 0 : spellNow.circle, kick: pours || nadir?.phase === 'form' ? 0 : spellNow.kick, pour: Boolean(spells?.cast.pour) || Boolean(doom?.holds), colour: spellNow.colour, power: spellNow.power, crouch: rift?.brace || (nadir?.crouch ?? 0), charge: nadir?.glow ?? 0 });
+      me.drive({ x: at.x, y: at.y, z: at.z, levitating: RED_SANDBOX && walker.aloft != null && !doom?.body, dead: youDown || !!friends?.spar.dead, yaw: youDown ? fell.yaw : gaze?.phase === 'open' ? Math.atan2(gaze.centre.x - walker.feet.x, gaze.centre.z - walker.feet.z) : walker.yaw, vx: walker.vel.x, vz: walker.vel.z, grounded: doom?.body ? false : walker.grounded, lean: nadir?.aiming ? nadir.lean : smite && Math.abs(smite.tilt) > 0.002 ? [(doom?.lean?.[0] ?? 0) + smite.tilt, doom?.lean?.[1] ?? 0] : doom ? doom.lean : undefined, reach: gaze?.phase === 'open', push: 0, hurl: smite?.hurl ?? null, focus: gaze?.phase === 'open' ? gazeFocus.copy(gaze.centre).setY(gaze.centre.y + 1.2) : gaze?.marking ? gazeFocus.copy(gaze.markAt).setY(gaze.markAt.y + 1.2) : null, circle: pours ? 0 : spellNow.circle, kick: pours || nadir?.phase === 'form' ? 0 : spellNow.kick, pour: Boolean(spells?.cast.pour) || Boolean(doom?.holds), colour: spellNow.colour, power: spellNow.power, crouch: rift?.brace || (nadir?.crouch ?? 0), charge: nadir?.glow ?? 0 });
       me.update(dt * (time.phase !== 'idle' ? own : pace), camera);
       // (the Gaze is told where he stands: its far eye stands behind him)
       if (gaze?.busy) gaze.who(walker.feet);
@@ -2848,6 +2857,7 @@ if (!capture) {
     // (L, in Practise: the aim playground, how far off your look the Constellation and Vermilion still find him)
     if (e.code === 'KeyL' && aimLab && !net?.playing && !e.repeat) { const was = aimLab.press(); seekSay(was === 'shut' ? null : 'Aim help · L to close'); }
     if (e.code === 'KeyK' && duel && !net?.playing && !e.repeat) { duel.mind.drill = !duel.mind.drill; duel.mind.drillT = 1; seekSay(duel.mind.drill ? 'Chains drill · K to stop' : null); }
+    if (e.code === 'KeyG' && friends && !e.repeat && begun && !paused && !book?.shown && !e.ctrlKey && !e.metaKey) friends.spar.toggle();
     if (e.code === 'KeyR' && !e.repeat && spells && begun && !paused) askReset();
     // (the book of spells up: a number key ties the spell pointed at to that key, or the one its wheel of keys is round)
     if (book?.shown && !e.repeat) { const n = CODES.indexOf(e.code); if (n >= 0) takeUp(book.key(n)); }

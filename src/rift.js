@@ -9,7 +9,7 @@ const V = () => new T.Vector3(),
   Q = () => new T.Quaternion(),
   S = (a, b, t) => T.MathUtils.smoothstep(t, a, b);
 const bell = (x, w) => Math.exp(-(x * x) / (w * w));
-export function createRift({ world, scene, air, camera, me, walker, ruin, fx, drill, heard }) {
+export function createRift({ world, scene, air, camera, me, walker, ruin, fx, drill, heard, replica = false }) {
   const planner = createPlanner(world,ruin);
   const show = field(scene, world, () => air.uniforms.uRiftPhase.value.z);
   let river = null,
@@ -59,6 +59,9 @@ export function createRift({ world, scene, air, camera, me, walker, ruin, fx, dr
     const step = T.MathUtils.clamp((targetYaw - walker.yaw) * k, -dt * 1.5, dt * 1.5);
     if (Math.abs(step) < 0.00001) return;
     walker.yaw += step;
+    orient();
+  }
+  function orient() {
     front.set(Math.sin(walker.yaw), 0, Math.cos(walker.yaw));
     right.set(-front.z, 0, front.x);
     U.uAxis.value.set(pos.x, pos.z, front.x, front.z);
@@ -126,6 +129,7 @@ export function createRift({ world, scene, air, camera, me, walker, ruin, fx, dr
       start();
     }
     t += dt;
+    if (replica && age < 0 && !queued && Math.abs(front.x - Math.sin(walker.yaw)) + Math.abs(front.z - Math.cos(walker.yaw)) > 1e-6) orient();
     if (dirty && (!down || queued)) {
       plan = world.planFault(pos, front, planner);
       dirty = false;
@@ -181,7 +185,8 @@ export function createRift({ world, scene, air, camera, me, walker, ruin, fx, dr
       if (!fronts) {
         heard('riftContact');
         source = ruin?.bankSnapshot?.(pos, front, planner);
-        world.fault(plan);
+        world.fault(plan, pos, front);
+        api.onContact?.(pos, front);
         spring = plan.spring - pos.y;
         plan = null;
         world.tellDug(1, 2, true);
@@ -398,19 +403,23 @@ export function createRift({ world, scene, air, camera, me, walker, ruin, fx, dr
     staff.group.updateMatrixWorld(true);
     staff.update(1 / 60, camera, 1);
   }
-  function draw(post, soft) {
+  function dress() {
     if (active && age < 2.4 && me) pose();
     else if (!warming && me && staff.group.visible) {
       me.held.group.visible = true;
       staff.group.visible = false;
     }
+  }
+  function draw(post, soft) {
+    dress();
     post.riftLens(camera, hands, t, age, active ? (soft ? 0.52 : 1) * S(1.34, 1.43, t) * (1 - S(1.37, 1.5, age)) : 0);
   }
-  return {
+  const api = {
     update,
     steer,
     frame,
     draw,
+    dress,
     clear,
     restore: clear,
     warm(on) {
@@ -450,4 +459,5 @@ export function createRift({ world, scene, air, camera, me, walker, ruin, fx, dr
     hands,
     fold,
   };
+  return api;
 }

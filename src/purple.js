@@ -788,6 +788,7 @@ export function createPurple({ scene, camera, viewer = camera, world, air, fx, r
     const y = world.ground(p.x, p.z),
       alt = p.y - y;
     const r = cutRadius(d), plan = path.take(d);
+    api.onPass?.(p, r, d === 4);
     const inMap = mapDistance(world, p.x, p.z) > 0;
     world.woods?.sweep(p, r * (1.12 + 0.56 * S(70, 192, d)), dir, fx);
     if (!pushed && drill && drill.at.distanceTo(p) < r + 1) {
@@ -1036,6 +1037,7 @@ export function createPurple({ scene, camera, viewer = camera, world, air, fx, r
         if (floor > waterLevel(world, at.x, at.z) && at.y - floor < radius * .6) world.hills.carve(at.x, at.z, radius, 8);
       }
       if (fronts === 1 && mapDistance(world, at.x, at.z) > 0) {
+        api.onPass?.(at, radius, false);
         ruin?.blast(at.clone(), radius, 4.86);
         const y = world.ground(at.x, at.z);
         if (world.digs && at.y - y < radius * 0.6 && y > waterLevel(world, at.x, at.z)) {

@@ -128,6 +128,7 @@ export function setupTravel(ctx) {
   }
 
   ctx.travel = (id, view) => {
+    if (ctx.friends?.spar?.dead || ctx.friends?.spar?.bound) return false;
     const site = Object.hasOwn(SITES,id) ? SITES[id] : Object.hasOwn(SOUTH,id) && SOUTH[id];
     if (!site) return false;
     if (ctx.explore && view && visitRoom(id, view)) return true;

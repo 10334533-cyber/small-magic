@@ -42,6 +42,180 @@ async function paired() {
   assert.deepEqual(await both(p => p.evaluate(() => !!lab.vale && !!lab.spells)), [true, true]);
 }
 
+async function checkSparring() {
+  const [host, guest] = pages;
+  const waitFor = fn => both(p => p.waitForFunction(fn));
+  async function shoot(page, key) {
+    step('aim ' + key);
+    await page.evaluate(k => { lab.friends.select(k); lab.third = false; }, key);
+    await page.waitForFunction(k => lab.spells.cast.key === k && lab.spells.cooldown <= 0, key);
+    await page.evaluate(() => {
+      const { friends, walker } = lab;
+      const d = friends.avatar.remote.feet.clone().sub(walker.feet);
+      walker.yaw = Math.atan2(d.x, d.z);
+      walker.pitch = Math.atan2(.6 - d.y, Math.hypot(d.x, d.z));
+    });
+    await sleep(250);
+    await page.evaluate(() => lab.spells.press());
+    if (key === 'purple') {
+      await host.waitForFunction(() => lab.friends.caster.purple.phase === 'pin');
+      await guest.waitForFunction(() => lab.purple.phase === 'pin');
+    } else await sleep(220);
+    await page.evaluate(() => lab.spells.release());
+    await sleep(600);
+  }
+  await showFriend();
+  await shoot(guest, 'vermilion');
+  await guest.keyboard.press('g');
+  await waitFor(() => !lab.friends.spar.on && lab.friends.spar.health[0].hp === 150);
+  await host.keyboard.press('g');
+  await waitFor(() => lab.friends.spar.on);
+  await guest.keyboard.down('f');
+  await waitFor(() => lab.friends.spar.health[1].guard);
+  await sleep(640);
+  await shots('shield');
+  await shoot(host, 'vermilion');
+  await waitFor(() => lab.friends.spar.health[1].ward < 60 && lab.friends.spar.health[1].hp === 150);
+  await guest.keyboard.up('f');
+  await shoot(guest, 'chains');
+  await waitFor(() => lab.friends.spar.health[0].bound > 0);
+  await shots('chains');
+  for (let n = 0; n < 3; n++) await shoot(guest, 'vermilion');
+  await waitFor(() => lab.friends.spar.health[0].hp <= 110);
+  await shoot(guest, 'purple');
+  await waitFor(() => lab.friends.spar.health[0].down > 0);
+  await shots('fallen');
+  await waitFor(() => lab.friends.spar.health[0].hp === 150 && lab.friends.spar.health[0].safe > 0);
+  await shots('returned');
+  const damage = await synced('sparring world');
+  assert(damage.broken.length + damage.trees.length > 0);
+  await host.keyboard.press('g');
+  await waitFor(() => !lab.friends.spar.on);
+}
+
+async function checkSpells(initial) {
+  const [host, guest] = pages;
+  const phase = (key, value) => both((page, i) => page.waitForFunction(([key, value, local]) =>
+    (local ? lab.spells : lab.friends.caster)[key].phase === value, [key, value, i]));
+  const reset = async () => {
+    await host.evaluate(() => lab.friends.reset());
+    await synced('spell reset', initial);
+  };
+  async function select(key) {
+    step('guest ' + key);
+    await guest.evaluate(key => {
+      lab.friends.select(key);
+      lab.third = false;
+      const w = lab.walker;
+      w.yaw = Math.atan2(-31 - w.feet.x, -10 - w.feet.z);
+      w.pitch = .12;
+    }, key);
+    await guest.waitForFunction(k => lab.spells.cast.key === k && lab.spells.cooldown <= 0, key);
+    await sleep(300);
+  }
+  const press = () => guest.evaluate(() => lab.spells.press());
+  const release = () => guest.evaluate(() => lab.spells.release());
+  const tap = async () => { await press(); await sleep(180); await release(); };
+
+  await select('lodestar');
+  await press();
+  await phase('lodestar', 'out');
+  await sleep(750);
+  await release();
+  await phase('lodestar', 'after');
+  await synced('blue');
+  await reset();
+
+  await select('cleave');
+  await tap();
+  await guest.waitForFunction(() => lab.spells.cleave.phase === 'aim');
+  await guest.evaluate(() => lab.spells.cleave.place(-.75, 0));
+  await press();
+  await guest.waitForFunction(() => lab.spells.cleave.phase === 'draw');
+  await guest.evaluate(() => lab.spells.cleave.place(.75, 0));
+  await sleep(200);
+  await release();
+  await guest.waitForFunction(() => lab.spells.cleave.laid);
+  await tap();
+  await phase('cleave', 'strike');
+  await sleep(1200);
+  await synced('cleave');
+  await reset();
+
+  await select('domain');
+  await press();
+  await guest.waitForFunction(() => lab.spells.domain.phase === 'choose');
+  await guest.keyboard.press('2');
+  await phase('domain', 'hush');
+  await release();
+  await phase('domain', 'live');
+  await sleep(1500);
+  await shots('shrine');
+  await phase('domain', 'idle');
+  await synced('shrine');
+  await reset();
+
+  await select('nadir');
+  await press();
+  await phase('nadir', 'aloft');
+  await release();
+  await sleep(400);
+  await tap();
+  await phase('nadir', 'after');
+  await sleep(2400);
+  await synced('nadir');
+  await reset();
+
+  await select('rift');
+  await guest.waitForFunction(() => lab.walker.grounded);
+  await press();
+  await sleep(1200);
+  await release();
+  await host.waitForFunction(() => lab.friends.caster.rift.phase === 'after');
+  await sleep(2200);
+  await shots('rift');
+  await sleep(3000);
+  const trench = await synced('rift');
+  assert(!equal(trench.ground, initial.ground));
+  await guest.goto('about:blank');
+  await host.waitForFunction(() => !lab.friends.ready);
+  await open(guest, 1);
+  await paired();
+  await synced('rift rejoin', trench);
+  await reset();
+}
+
+async function checkWorld(initial) {
+  await walk(0);
+  await walk(1);
+  await showFriend();
+  await cast('red', [[-31, -10], [22, 11]]);
+  const red = await synced('simultaneous Red');
+  assert(!equal(red, initial), 'Red did not affect either target');
+  await cast('purple', [null, [-40, 25]]);
+  const purple = await synced('guest Purple');
+  assert(!equal(purple, red), 'Guest cast did not affect the host world');
+  await shots('damage');
+  await cast('explosion', [[-42, -22], null]);
+  const damage = await synced('host Explosion');
+  assert(damage.broken.length > 0, 'No structural damage');
+  assert(!equal(damage.ground, initial.ground), 'No terrain damage');
+  if (process.env.FRIEND_RECONNECT === '1') {
+    step('guest reconnect');
+    await pages[1].goto('about:blank');
+    await pages[0].waitForFunction(() => !lab.friends.ready);
+    await open(pages[1], 1);
+    await paired();
+    await synced('recovered world', damage);
+  }
+  assert.equal(await pages[1].evaluate(() => lab.friends.reset()), false, 'Guest reset was accepted');
+  assert(equal(await pages[1].evaluate(snapshot), damage), 'Guest reset changed the world');
+  assert.equal(await pages[0].evaluate(() => lab.friends.reset()), true, 'Host reset was rejected');
+  await synced('host reset', initial);
+  await paired();
+  await shots('reset');
+}
+
 // Move just one player at a time. Mirroring the local player back to itself
 // would otherwise look like working replication when both press W together.
 async function walk(i) {
@@ -66,7 +240,6 @@ async function walk(i) {
 }
 
 async function showFriend() {
-  if (!out) return;
   await both(p => p.evaluate(() => {
     const { walker, friends } = lab;
     const d = friends.avatar.remote.feet.clone().sub(walker.feet);
@@ -184,34 +357,9 @@ try {
   await paired();
   const initial = await synced('intact Bellbridge');
   assert.equal(initial.broken.length + initial.trees.length, 0);
-  await walk(0);
-  await walk(1);
-  await showFriend();
-  await cast('red', [[-31, -10], [22, 11]]);
-  const red = await synced('simultaneous Red');
-  assert(!equal(red, initial), 'Red did not affect either target');
-  await cast('purple', [null, [-40, 25]]);
-  const purple = await synced('guest Purple');
-  assert(!equal(purple, red), 'Guest cast did not affect the host world');
-  await shots('damage');
-  await cast('explosion', [[-42, -22], null]);
-  const damage = await synced('host Explosion');
-  assert(damage.broken.length > 0, 'No structural damage');
-  assert(!equal(damage.ground, initial.ground), 'No terrain damage');
-  if (process.env.FRIEND_RECONNECT === '1') {
-    step('guest reconnect');
-    await pages[1].goto('about:blank');
-    await pages[0].waitForFunction(() => !lab.friends.ready);
-    await open(pages[1], 1);
-    await paired();
-    await synced('recovered world', damage);
-  }
-  assert.equal(await pages[1].evaluate(() => lab.friends.reset()), false, 'Guest reset was accepted');
-  assert(equal(await pages[1].evaluate(snapshot), damage), 'Guest reset changed the world');
-  assert.equal(await pages[0].evaluate(() => lab.friends.reset()), true, 'Host reset was rejected');
-  await synced('host reset', initial);
-  await paired();
-  await shots('reset');
+  if (process.env.FRIEND_SUITE === 'combat') await checkSparring();
+  else if (process.env.FRIEND_SUITE === 'spells') await checkSpells(initial);
+  else await checkWorld(initial);
   assert.deepEqual(await both(p => p.evaluate(() => lab.renderer.getContext().getError())), [0, 0]);
   assert.deepEqual(errors, []);
   console.log('PASS two-player Bellwater');

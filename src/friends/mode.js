@@ -11,4 +11,5 @@ export const friendRole = VALE && (role === 'host' || role === 'guest') &&
 
 // The shared bar is session-only. In particular, do not let Time rewind a
 // single participant's history or replace the saved solo loadout.
-export const friendKit = ['purple', 'red', 'vermilion', 'explosion', 'fire', 'frost', 'wind', 'growth', 'zenith'];
+export const friendKit = ['purple', 'red', 'vermilion', 'explosion', 'lodestar', 'cleave', 'chains', 'nadir', 'zenith',
+  'domain', 'rift', 'fire', 'frost', 'wind', 'growth'];

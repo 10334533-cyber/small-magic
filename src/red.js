@@ -492,6 +492,7 @@ export function createRed({ scene, camera, world, ruin, fx, heard, drill, other 
         // Give the silhouette two frames before sending the bead downrange.
         const step = Math.min(limit - travel, SPEED * Math.min(dt, Math.max(0, age - 0.052)));
         let block = step > 0 ? (ruin?.ray(prior, dir, step) ?? null) : null;
+        if (api.sparring && step > 0) block = api.sparring.aim(prior, dir, block ?? step) ?? block;
         if (drill && step > 0) {
           tmp.copy(other.body.position);
           tmp.y += drill.down ? 0.35 : 1.1;
@@ -570,6 +571,7 @@ export function createRed({ scene, camera, world, ruin, fx, heard, drill, other 
         drill.repel(tmp, 1 - d / 10);
       }
     }
+    api.sparring?.impact(center);
     const broken = ruin?.blast(center, 12, 4.8) ?? 0;
     if (near && !water && world.digs) {
       world.dig(at.x, at.z, 4.7, 1.75);

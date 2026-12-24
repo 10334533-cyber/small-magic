@@ -154,6 +154,32 @@ a.world.dig(-14, -3, 3, 1);
 a.shared.flush();
 deliver();
 
+// Shrine / Cleave can take the top off a hill, not just scratch a line.
+const theta = 1.68, angle = Math.PI - theta / 2;
+const sector = {
+  eye: new Vector3(152, a.world.ground(152, -181) + 1.62, -181),
+  n: new Vector3(0, 1, 0), theta, reach: 43,
+  e1: new Vector3(Math.sin(angle), 0, Math.cos(angle)),
+  e2: new Vector3(Math.cos(angle), 0, -Math.sin(angle)),
+  slide: new Vector3(0, 0, -1),
+};
+assert(!b.world.cap(sector));
+assert(a.world.cap(sector));
+a.shared.flush();
+deliver();
+// Rebuild the exact trench from the origin, steering and water level even
+// when a late joiner missed the cast and never ran the GPU animation.
+const origin = new Vector3(-20, 0, 40), forward = new Vector3(.6, 0, -.8);
+a.world.fault(a.world.planFault(origin, forward), origin, forward);
+a.shared.flush();
+deliver();
+b.reset();
+a.shared.snapshot();
+deliver();
+a.reset();
+b.reset();
+compare();
+
 // A worst-case blast and a full late-join snapshot both stay below 80 kB.
 assert(a.model.fracture(a.model.ids()) > 5000);
 assert(a.ruin.flatten(point, 1000) > 1000);

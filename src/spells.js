@@ -188,6 +188,7 @@ export function createSpells({ world, air, fx, fire, staff, beam, ruin, blast, h
     if (!onWater) fire.ignite(p.x, p.z, r, 0.6);
     for (const tree of nearbyTrees(world, p.x, p.z, 18)) { if (!tree) continue; if (tree.clumps.some(([x, y, z, cr]) => Math.hypot(x - p.x, y - p.y, z - p.z) < cr + 0.6 + 1.5 * big)) { tree.frost = 0; fire.kindle(tree); world.treeChanged(tree); } }
     fight?.burst(p, big, by);
+    api.sparring?.burst(p, big);
   }
   /** Takes frost off the ground within r of a place. Says how much there was. */
   function melt(x, z, r) {
@@ -323,7 +324,8 @@ export function createSpells({ world, air, fx, fire, staff, beam, ruin, blast, h
       if (origin) tip.copy(origin);
       const hit = world.aim(camera.position, dir, 70), reach = spell.key === 'frost' ? 17 : 34;
       // (a block of the ruin may stand nearer than the ground or a tree)
-      const block = ruin ? ruin.ray(camera.position, dir, hit.dist) : null;
+      const wall = ruin ? ruin.ray(camera.position, dir, hit.dist) : null;
+      const block = (spell.key === 'frost' && down ? api.sparring?.aim(camera.position, dir, wall ?? hit.dist) : null) ?? wall;
       if (block !== null) { hit.point.copy(camera.position).addScaledVector(dir, block); hit.dist = block; hit.ground = hit.water = hit.none = false; hit.tree = null; }
       if (apart) {
         shared = Math.max(0, shared - cdt); if (shared <= 0) loud = false;
@@ -720,12 +722,13 @@ export function createSpells({ world, air, fx, fire, staff, beam, ruin, blast, h
         carried = b;
         const floor = surfaceAt(world, b.p.x, b.p.z);
         const inTree = nearbyTrees(world, b.p.x, b.p.z, 16).some((t) => t && t.burnt < 0.9 && t.clumps.some(([x, y, z, r]) => Math.hypot(x - b.p.x, y - b.p.y, z - b.p.z) < r * 0.75));
-        if (b.p.y <= floor + 0.1 || inTree || b.life > 4 || ruin?.touches(b.p, 0.25 + 0.2 * b.big) || fight?.stops(b, boltFrom)) { if (b.p.y < floor) b.p.y = floor; burst(b.p, b.big, b.by); bolts.splice(i, 1); carried = null; }
+        if (b.p.y <= floor + 0.1 || inTree || b.life > 4 || ruin?.touches(b.p, 0.25 + 0.2 * b.big) || fight?.stops(b, boltFrom) || api.sparring?.stops(b, boltFrom)) { if (b.p.y < floor) b.p.y = floor; burst(b.p, b.big, b.by); bolts.splice(i, 1); carried = null; }
       }
       let blowing = null;
       for (let i = gusts.length - 1; i >= 0; i--) {
         const g = gusts[i];
         g.t += dt; g.x += g.dx * g.speed * dt; g.z += g.dz * g.speed * dt;
+        api.sparring?.gust(g);
         const u = Math.min(1, g.t / g.life), fade = Math.min(1, g.t / 0.12) * (1 - Math.max(0, (u - 0.55) / 0.45) ** 2), y = world.ground(g.x, g.z);
         // lines of moving air, and what it tears loose: blades of grass, petals
         const n = 150 * dt * (0.3 + 0.7 * fade) * (g.wide / 4.5);

@@ -4,6 +4,7 @@ import { SPELLS } from '../spells.js';
 import { friendKit } from './mode.js';
 import { createLink } from './link.js';
 import { createSharedWorld } from './world.js';
+import { createSparring } from './sparring.js';
 import { createAvatar } from './avatar.js';
 import { createFriendCaster } from './caster.js';
 import { createFriendHud } from './hud.js';
@@ -38,18 +39,28 @@ export function createSession(options) {
   const { host, model, camera, world, vale, walker, spells, restore } = options;
   const avatar = createAvatar(options);
   const caster = createFriendCaster({ ...options, walker: avatar.remote });
-  const hud = createFriendHud({ host, model, camera, onCopy: () => copyLink(link?.invite) });
+  const hud = createFriendHud({ host, model, camera, onToggle: () => spar.toggle(), onCopy: () => copyLink(link?.invite) });
   const placement = createPlacement(world);
   let link, epoch = 0, ready = false, sync = false, arrival = null;
   let down = false, hand = '', elapsed = 0, warp = false, cancel = false;
   const send = m => link?.send({ ...m, epoch }) ?? false;
   const shared = createSharedWorld({ ...options, send: data => send({ op: 'world', data }) });
 
+  let guarding = false, shrine = null;
+  const spar = createSparring({ ...options, avatar, caster, send, ready: () => ready,
+    spawn() {
+      const peer = avatar.remote;
+      arrive({ p: peer.feet.toArray(), y: peer.yaw }, true);
+      warp = cancel = true;
+    },
+    cancel() { cancel = true; },
+  });
+
   // The guest arrives in sight of the host, on the current ground rather
   // than the original terrain. Prefer a nearby clear spot over a fixed spawn.
-  function arrive(frame) {
+  function arrive(frame, respawn = false) {
     const feet = new Vector3().fromArray(frame.p);
-    for (const r of [6, 4, 8, 11, 3]) {
+    for (const r of respawn ? [16, 13, 10, 7, 5, 3, 22, 32, 44] : [6, 4, 8, 11, 3]) {
       for (const turn of [-.24, .24, 0, -.65, .65, -1.3, 1.3, Math.PI]) {
         const a = frame.y + turn;
         const p = placement.surface(feet.x + r * Math.sin(a), feet.z + r * Math.cos(a));
@@ -64,9 +75,12 @@ export function createSession(options) {
         return;
       }
     }
+    // After a large crater the immediate area may be entirely underwater.
+    if (respawn) vale.travel('bellbridge');
   }
   function resetLocal() {
-    hand = ''; down = cancel = false;
+    hand = ''; down = cancel = guarding = false;
+    shrine = null;
     caster.reset();
     shared.reset(restore);
   }
@@ -76,6 +90,7 @@ export function createSession(options) {
     if (link?.paired) {
       epoch++;
       send({ op: 'reset' });
+      spar.reset(spar.on);
     }
     return true;
   }
@@ -87,6 +102,9 @@ export function createSession(options) {
     sync = false;
     arrival = null;
     hand = ''; down = cancel = false;
+    guarding = false;
+    shrine = null;
+    spar.reset();
     avatar.show(paired);
     if (!paired) { caster.reset(); return; }
     if (host) {
@@ -109,6 +127,7 @@ export function createSession(options) {
     }
     if (!host && m.op === 'reset' && m.epoch === epoch + 1) {
       epoch = m.epoch;
+      spar.reset();
       resetLocal();
       return;
     }
@@ -122,8 +141,26 @@ export function createSession(options) {
       return;
     }
     if (host && m.op === 'joined') { ready = true; return; }
-    if (!ready || m.op !== 'player' || !valid(m.frame)) return;
+    if (!ready) return;
+    if (m.op === 'spar') return spar.receive(m);
+    if (m.op === 'cut' && !spar.remoteDead && !spar.remoteBound && vector(m.p) && vector(m.a) && vector(m.b)) {
+      const p = new Vector3().fromArray(m.p), a = new Vector3().fromArray(m.a), b = new Vector3().fromArray(m.b);
+      if (p.distanceTo(avatar.remote.feet) < 18 && Math.abs(a.length()-1) < .01 && Math.abs(b.length()-1) < .01 &&
+          a.angleTo(b) > .001 && a.angleTo(b) < Math.PI - .01) caster.cut(p, a, b);
+      return;
+    }
+    if (m.op === 'shrine' && !spar.remoteDead && !spar.remoteBound && vector(m.p) && ['classic','shrine'].includes(m.kind)) {
+      const p = new Vector3().fromArray(m.p);
+      if (p.distanceTo(avatar.remote.feet) < 12) caster.domain.cast(m.kind, p);
+      return;
+    }
+    if (m.op !== 'player' || !valid(m.frame)) return;
     avatar.receive(m.frame);
+    spar.peerGuard(m.frame.guard === true && !m.frame.down);
+    if (spar.remoteDead || spar.remoteBound || m.frame.guard) {
+      if (caster.spells.triggerHeld) caster.event('cancel');
+      return;
+    }
     if (['select','press','release','cancel'].includes(m.edge)) {
       caster.event(m.edge, m.frame.hand, m.frame);
     }
@@ -131,6 +168,7 @@ export function createSession(options) {
   function read() {
     const frame = avatar.read();
     frame.down = !!spells.triggerHeld;
+    frame.guard = spar.guard;
     if (warp) frame.warp = true;
     return frame;
   }
@@ -140,10 +178,11 @@ export function createSession(options) {
     link ??= createLink({ onStatus: status, onMessage: receive });
     if (!host && !ready) spells.release(true);
     if (!ready) return;
+    spar.before(dt);
     elapsed += dt;
     const key = SPELLS[spells.selected].key;
     const next = !blocked && spells.triggerHeld;
-    if (!warp && !cancel && key === hand && down === next && elapsed < PERIOD) return;
+    if (!warp && !cancel && guarding === spar.guard && key === hand && down === next && elapsed < PERIOD) return;
     const frame = read();
     frame.down = !!next;
     if (key !== hand) {
@@ -153,20 +192,32 @@ export function createSession(options) {
     }
     const edge = cancel ? 'cancel' : down === next ? '' : next ? 'press' : 'release';
     if (!send({ op: 'player', edge, frame })) return;
+    guarding = spar.guard;
     down = next && !cancel;
     cancel = warp = false;
     elapsed %= PERIOD;
   }
   function cast(dt) {
     if (!ready) return;
+    const domain = options.local.domain;
+    if (!domain.kind) shrine = null;
+    else if (shrine !== domain.kind && send({ op: 'shrine', kind: domain.kind, p: domain.centre.toArray() })) shrine = domain.kind;
     const frame = avatar.update(dt);
     if (!frame) return;
     caster.tick(dt, frame);
+    // A replica of a lifting spell can also move its private Walker. Restore
+    // the network position for the marker, hits and the next interpolation.
+    avatar.remote.feet.fromArray(frame.p);
+    caster.pose.dead = spar.remoteDead;
+    caster.pose.crouch = caster.rift?.brace || caster.nadir.crouch;
+    caster.pose.charge = caster.nadir.glow;
     avatar.drive(dt, caster.pose);
+    caster.rift?.dress();
   }
   function after(dt, view) {
+    spar.tick(dt);
     if (host && link?.paired) shared.flush(dt);
-    hud.update({ ...view, connected: !!link?.connected, paired: !!link?.paired, ready,
+    hud.update({ ...view, spar, hand: SPELLS[spells.selected].key, connected: !!link?.connected, paired: !!link?.paired, ready,
       meters: walker.feet.distanceTo(avatar.remote.feet), invite: link?.invite });
     hud.tick(dt);
   }
@@ -194,7 +245,7 @@ export function createSession(options) {
   }
   addEventListener('pagehide', e => { if (!e.persisted) dispose(); });
   return {
-    host, avatar, caster, before, cast, after, reset, light,
+    host, avatar, caster, before, cast, after, reset, light, spar,
     get ready() { return ready; }, get down() { return down; },
     select(key) {
       const i = SPELLS.findIndex(s => s.key === key);

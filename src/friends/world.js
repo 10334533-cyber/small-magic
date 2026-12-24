@@ -2,18 +2,30 @@
 // stable and sorted by the map, so even the entire town fits in one message.
 // Digs are deterministic but additive. Keep their original double precision
 // arguments in order, never their precomputed plans or GPU buffers.
+import { Vector3 } from 'three';
+
 const coords = a => Array.isArray(a) && a.length === 2 && a.every(n => Number.isFinite(n) && Math.abs(n) <= 2048);
 const positive = (n, max) => Number.isFinite(n) && n > 0 && n <= max;
 const quiet = { spawn() {} };
 
 function terrainCommand(key, args) {
+  if (key === 'cap') {
+    // A high cut can lift the entire top of a hill. In particular Shrine
+    // makes randomized cuts, so replay the host's actual plane and sector.
+    const [{ eye, n, e1, e2, slide, theta, reach }] = args;
+    return [key, theta, reach, ...[eye, n, e1, e2, slide].flatMap(v => v.toArray())];
+  }
+  if (key === 'fault') {
+    const [plan, p, dir] = args;
+    return [key, p.x, p.z, dir.x, dir.z, plan.spring];
+  }
   if (key === 'dig') {
     const [x, z, r, depth, { lip = .17 * depth, rays = 1, spread = 2.4 } = {}] = args;
     return [key, x, z, r, depth, lip, rays, spread];
   }
   if (key === 'gash') {
-    const [points, width, depth, { lip = .16 * depth } = {}] = args;
-    return [key, points.map(([x, z]) => [x, z]), width, depth, lip];
+    const [points, width, depth, { lip = .16 * depth, relay = true } = {}] = args;
+    return [key, points.map(([x, z]) => [x, z]), width, depth, lip, relay];
   }
   if (key === 'sweep') {
     const [p, radius, dir] = args;
@@ -29,13 +41,25 @@ function replay(command, edits) {
   if (!Array.isArray(command)) return;
   const [key, ...args] = command;
   if (key === 'gash') {
-    const [points, width, depth, lip] = args;
+    const [points, width, depth, lip, relay] = args;
     if (Array.isArray(points) && points.length >= 2 && points.length <= 128 && points.every(coords) &&
         positive(width, 24) && positive(depth, 20) && Number.isFinite(lip) && Math.abs(lip) < 20)
-      edits.gash(points, width, depth, { lip });
+      edits.gash(points, width, depth, { lip, relay: relay !== false });
     return;
   }
   if (!args.every(n => Number.isFinite(n) && Math.abs(n) <= 2048)) return;
+  if (key === 'cap') {
+    const [theta, reach] = args;
+    if (args.length !== 17 || !positive(reach, 128) || Math.abs(theta) > Math.PI) return;
+    const [eye, n, e1, e2, slide] = [2,5,8,11,14].map(i => new Vector3().fromArray(args, i));
+    if ([n, e1, e2].every(v => Math.abs(v.length() - 1) < .01)) edits.cap?.({ eye, n, e1, e2, slide, theta, reach });
+    return;
+  }
+  if (key === 'fault') {
+    const [x, z, dx, dz, spring] = args;
+    if (args.length === 5 && Math.abs(Math.hypot(dx, dz) - 1) < .001) edits.trench(x, z, dx, dz, spring);
+    return;
+  }
   if (key === 'sweep') {
     const [x, y, z, radius, dx, dz] = args;
     if (args.length === 6 && positive(radius, 128)) edits.sweep?.({ x, y, z }, radius, { x: dx, z: dz }, quiet);
@@ -71,12 +95,19 @@ export function createSharedWorld({ host, vale, world, ruin, send }) {
       if (resetting) return edit(...args);
       if (!host) return 0;
       const result = edit(...args);
-      const command = terrainCommand(key, args);
+      const command = key === 'cap' && !result ? null : terrainCommand(key, args);
       if (command) journal.push(command);
       return result;
     });
   }
   for (const key of ['dig', 'gash', 'bare', 'boil', 'unboil']) watch(world, key);
+  watch(world, 'fault');
+  watch(world, 'cap');
+  edits.trench = (x, z, dx, dz, spring) => {
+    if (!edits.fault) return;
+    edits.fault(world.planFault({ x, z }, { x: dx, z: dz }, null, spring));
+    world.tellDug(1, 2, true);
+  };
   watch(world.hills, 'carve');
   watch(world.woods, 'sweep');
 

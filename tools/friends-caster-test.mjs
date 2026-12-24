@@ -11,6 +11,14 @@ const { createFx } = await import('../src/fx.js');
 const { Walker } = await import('../src/player.js');
 const { createFriendCaster } = await import('../src/friends/caster.js');
 const { friendKit } = await import('../src/friends/mode.js');
+const { SPELLS } = await import('../src/spells.js');
+
+// The Cleave reticle bakes a small 2D texture even without a WebGL view.
+const gradient = { addColorStop() {} };
+const context = new Proxy({ createRadialGradient: () => gradient }, {
+  get: (o, k) => o[k] ?? (() => {}),
+});
+globalThis.document = { createElement: () => ({ getContext: () => context }) };
 
 function setup(t) {
   const scene = new Scene(), camera = new PerspectiveCamera(), air = createAir();
@@ -66,7 +74,12 @@ test('the shared spell bar uses native casts, including taps between frames', t 
     ['fire', 0, 1, 'fireThrow'], ['wind', 15, 1, 'gust'], ['growth', 8, 1, 'regrow'],
     ['frost', 7, 1, 'quench'], ['zenith', 126, 135, 'sunImpact'], ['explosion', 135, 125, 'friendExplosion'],
   ];
-  assert.deepEqual(new Set(cases.map(c => c[0])), new Set(friendKit));
+  // The remaining spells require a second wizard, steering, or a real
+  // heightfield. Exercise their committed casts in the browser suites.
+  for (const key of friendKit) {
+    edge('select', key);
+    assert.equal(SPELLS[caster.spells.selected].key, key);
+  }
   for (const [key, held, released, effect] of cases) {
     caster.reset();
     assert.equal(caster.active, null);

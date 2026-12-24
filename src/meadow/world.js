@@ -1801,7 +1801,7 @@ export async function createWorld({ air, scene, renderer, say, turn, farMagic = 
     // A permanent trench and inclined ridges, kept by the ordinary reset journal.
     faultConfig() { return { MAP, DN, DCELL, madeAt, PADS, landscapeData, vale: VALE }; },
     faultRevision() { return revision; },
-    planFault(origin, forward, planner) {
+    planFault(origin, forward, planner, springLevel) {
       const ox = origin.x,
         oz = origin.z,
         a = forward.x,
@@ -1811,7 +1811,7 @@ export async function createWorld({ air, scene, renderer, say, turn, farMagic = 
       const box = [Math.min(ox, endX) - 34, Math.min(oz, endZ) - 34, Math.max(ox, endX) + 34, Math.max(oz, endZ) + 34];
       // An aquifer breaks through the left bank. Use one waterline for the
       // carved bed and its surface so steering follows the local terrain.
-      const spring = ground(ox + 32*a + 15*b, oz + 32*b - 15*a) + 1.65;
+      const spring = springLevel ?? (ground(ox + 32*a + 15*b, oz + 32*b - 15*a) + 1.65);
       // Only geometry is predicted. Read and journal the live surface at contact.
       // Prepare the texture words in the existing row budget. The live journal
       // still wins if another spell touched a cell before the banks collide.

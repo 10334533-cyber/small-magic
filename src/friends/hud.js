@@ -1,4 +1,5 @@
 import { Vector3 } from 'three';
+import { LIFE, WARD } from './duo.js';
 
 const layout = `
   <style>
@@ -42,10 +43,43 @@ const layout = `
     #friend-hud button:hover, #friend-hud button:focus-visible {
       color: #fff6dc; border-color: #ffe2a0; box-shadow: 0 0 1.1em #ffce7438, inset 0 0 .9em #ffe2a022;
     }
+    #friend-hud .pause { display: flex; flex-direction: column; gap: .7em; align-items: end; }
+    #friend-hud .spar { position: absolute; top: 18.4vh; left: 2.45vh; min-width: 13.5em; }
+    #friend-hud .mode, #friend-hud .ward {
+      color: #ffedc5; font-size: .82em; text-transform: uppercase; letter-spacing: .12em;
+      text-shadow: 1px 1px 3px #1c0b16, 0 0 4px #140927;
+    }
+    #friend-hud .mode { margin-bottom: .55em; }
+    #friend-hud kbd { font: bold 1em Georgia, serif; padding: .03em .34em; background: #171329bd;
+      border: 1px solid #f7dd9c; border-radius: .32em; margin-right: .35em; }
+    #friend-hud .life { font-size: 1.02em; margin: .3em 0; font-variant-numeric: tabular-nums; }
+    #friend-hud .life b { color: #ffedc5; margin-left: .55em; }
+    #friend-hud .track { width: 12.8em; height: .45em; background: #190f22db; border: 1px solid #ebc07e;
+      box-shadow: 0 1px 4px #130e24; border-radius: 1em; overflow: hidden; }
+    #friend-hud .track i { display: block; height: 100%; background: linear-gradient(#ff8d78, #cc3552);
+      transform-origin: left; transition: transform .14s; }
+    #friend-hud .track.mana { margin: .28em 0 .5em; height: .28em; }
+    #friend-hud .mana i { background: #8ae9fc; }
+    #friend-hud .notice { position: absolute; top: 59%; left: 50%; transform: translateX(-50%);
+      color: #ffedc5; font-size: 1.35em; font-style: italic; padding: .24em 2em;
+      background: linear-gradient(90deg, transparent, #130e24ac 27%, #130e24ac 73%, transparent); }
+    #friend-hud .rival { color: #ffe2a0; font-weight: bold; }
+    @media (max-height: 480px) { #friend-hud .spar { top: 22vh; font-size: .87em; } }
   </style>
+  <div class="spar" hidden>
+    <div class="mode"></div>
+    <div class="hint" hidden>Chains need friendly fire</div>
+    <div class="vitals">
+      <div class="life">Health <b></b></div>
+      <div class="track"><i></i></div>
+      <div class="track mana"><i></i></div>
+      <div class="ward"></div>
+    </div>
+  </div>
+  <div class="notice" hidden></div>
   <div class="waiting" hidden></div>
   <div class="pin" hidden>
-    <div class="legend"><span class="name">Friend</span><span class="distance" hidden></span></div>
+    <div class="legend"><span class="name">Friend</span><span class="rival" hidden></span><span class="distance" hidden></span></div>
     <svg viewBox="-12 -12 24 24" aria-hidden="true">
       <path fill="#171327" stroke="#ffe2a0" stroke-width="1.5" d="M0 -10 7 0 0 10 -7 0Z"/>
       <path fill="#fff1bb" d="M0 -5 3 0 0 5 -3 0Z"/>
@@ -62,9 +96,10 @@ const layout = `
       </svg>
       <span aria-live="polite">Copy invite</span>
     </button>
+    <button type="button" class="toggle" hidden></button>
   </div>`;
 
-export function createFriendHud({ host, model, camera, onCopy }) {
+export function createFriendHud({ host, model, camera, onCopy, onToggle }) {
   const root = document.createElement('div');
   root.id = 'friend-hud';
   root.innerHTML = layout;
@@ -75,13 +110,21 @@ export function createFriendHud({ host, model, camera, onCopy }) {
   const pause = root.querySelector('.pause');
   const button = pause.querySelector('button');
   const label = button.querySelector('span');
+  const find = name => root.querySelector(name);
+  const toggle = find('.toggle'), panel = find('.spar'), mode = find('.mode'), vitals = find('.vitals');
+  const life = find('.life b'), hp = find('.track i'), shield = find('.mana i'), ward = find('.ward');
+  const rival = find('.rival'), notice = find('.notice'), hint = find('.hint');
+  const write = (el, str) => { if (el.textContent !== str) el.textContent = str; };
+  mode.innerHTML = (host ? '<kbd>G</kbd>' : '') + 'Friendly fire <b></b>';
+  const status = mode.querySelector('b');
+  toggle.addEventListener('click', e => { e.stopPropagation(); onToggle(); });
   button.hidden = !host;
   pause.querySelector('.guest').hidden = host;
   document.body.appendChild(root);
 
   let copying = false, disposed = false, timer;
   for (const type of ['pointerdown', 'mousedown', 'mouseup', 'pointerup']) {
-    button.addEventListener(type, event => event.stopPropagation());
+    pause.addEventListener(type, event => event.stopPropagation());
   }
   button.addEventListener('click', async event => {
     event.stopPropagation();
@@ -105,6 +148,26 @@ export function createFriendHud({ host, model, camera, onCopy }) {
     const playing = !!visible && !menu;
     const together = connected && paired && ready;
     tracking = playing && together;
+    const { spar } = state;
+    toggle.hidden = !host || !together;
+    panel.hidden = !tracking;
+    write(toggle, spar.on ? 'Disable friendly fire' : 'Enable friendly fire');
+    write(status, spar.on ? 'On' : 'Off');
+    hint.hidden = spar.on || state.hand !== 'chains';
+    rival.hidden = vitals.hidden = !spar.on;
+    notice.hidden = !tracking || !spar.on;
+    if (spar.on && tracking) {
+      const me = spar.health[spar.mine], other = spar.health[1-spar.mine];
+      write(life, me.hp + ' / ' + LIFE);
+      write(rival, other.hp ? other.hp + ' HP' : 'Fallen');
+      hp.style.transform = 'scaleX(' + me.hp / LIFE + ')';
+      shield.style.transform = 'scaleX(' + me.ward / WARD + ')';
+      write(ward, me.ward ? 'Hold F · Shield ' + me.ward : 'Shield recharging');
+      const message = !me.hp ? 'Returning in ' + Math.ceil(me.down) : spar.notice ||
+        (me.bound ? 'Chained' : me.safe ? 'Protected' : '');
+      notice.hidden = !message;
+      write(notice, message);
+    }
     if (!tracking && !pin.hidden) pin.hidden = true;
     const wait = playing && !together;
     if (waiting.hidden === wait) waiting.hidden = !wait;

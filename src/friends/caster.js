@@ -6,6 +6,11 @@ import { createRed } from '../red.js';
 import { createSpells, SPELLS } from '../spells.js';
 import { createVermilion } from '../vermilion.js';
 import { createZenith } from '../zenith.js';
+import { createCleave } from '../cleave.js';
+import { createDomain } from '../domain.js';
+import { createLodestar } from '../lodestar.js';
+import { createNadir } from '../nadir.js';
+import { createRift } from '../rift.js';
 import { friendKit } from './mode.js';
 
 // Each staff writes its own uniforms. Borrow slots in the existing world
@@ -13,10 +18,13 @@ import { friendKit } from './mode.js';
 function friendLights(scene, air, world) {
   const local = air.uniforms, remote = { ...local };
   const writable = ['uLamp', 'uLampCol', 'uLampOn', 'uPush', 'uGust', 'uGustDir', 'uGustTail', 'uShock',
+    'uCut', 'uCutO', 'uCutA', 'uCutB', 'uCutGlow',
+    'uRing', 'uRingCol', 'uRingSides', 'uFlood', 'uRibs', 'uAxis', 'uClash', 'uLoose', 'uFold', 'uRiftPhase',
     'uSeal', 'uSealCol', 'uSealSides', 'uSealWritten', 'uPurpleHeat', 'uPurpleCut', 'uPurpleSky'];
   for (const name of writable) {
+    if (!local[name]) continue;
     const v = local[name].value;
-    remote[name] = { value: Array.isArray(v) ? v.map(x => x.clone()) : v.clone?.() ?? v };
+    remote[name] = { value: Array.isArray(v) ? v.map(x => x.clone?.() ?? x) : v.clone?.() ?? v };
   }
   const weatherDir = new Vector3(), front = new Vector3();
   function weather(dir, amount, swell, hit, clock) {
@@ -46,6 +54,13 @@ function friendLights(scene, air, world) {
       borrow(local.uLamp.value, dim, remote.uLamp.value[i]);
       if (!local.uLampOn.value) borrow(local.uLampOn, 'value', 1);
     }
+    if (remote.uCutGlow.value.x > local.uCutGlow.value.x)
+      for (const k of ['uCut', 'uCutO', 'uCutA', 'uCutB', 'uCutGlow']) show(k);
+    if ((remote.uFold.value.w || remote.uRiftPhase.value.z) && !(local.uFold.value.w || local.uRiftPhase.value.z))
+      for (const k of ['uRibs', 'uAxis', 'uClash', 'uLoose', 'uFold', 'uRiftPhase']) show(k);
+    if (remote.uFlood?.value.w && !local.uFlood.value.w) show('uFlood');
+    if (remote.uRing.value.some(v => v.w > 0) && !local.uRing.value.some(v => v.w > 0))
+      for (const k of ['uRing', 'uRingCol', 'uRingSides']) show(k);
     if (remote.uSeal.value.w > .002) {
       const i = local.uRing.value.findLastIndex(v => v.w <= .002);
       if (i >= 0) {
@@ -54,7 +69,7 @@ function friendLights(scene, air, world) {
         borrow(local.uRingSides.value, i, remote.uSealSides.value);
       }
     }
-    for (let i = 1; i <= 2; i++) {
+    for (let i = 1; i <= 3; i++) {
       if (Math.abs(remote.uPush.value[i].w) > Math.abs(local.uPush.value[i].w)) borrow(local.uPush.value, i, remote.uPush.value[i]);
     }
     if (remote.uGust.value.w > local.uGust.value.w) { show('uGust'); show('uGustDir'); show('uGustTail'); }
@@ -101,7 +116,7 @@ function friendLights(scene, air, world) {
   };
 }
 
-export function createFriendCaster({ scene, world, air, fx, fire, ruin, hole, twister, sound, model, walker, camera }) {
+export function createFriendCaster({ scene, world, air, fx, fire, ruin, hole, twister, sound, model, walker, camera, lowDetail = () => false }) {
   const group = new Group(), eye = new PerspectiveCamera(), tip = new Vector3();
   group.name = 'Friend spells';
   scene.add(group);
@@ -111,7 +126,8 @@ export function createFriendCaster({ scene, world, air, fx, fire, ruin, hole, tw
   const beam = createBeam(env.air);
   group.add(beam.mesh);
   const blast = createBlast(env);
-  blast.onImpact = p => heard('friendExplosion', { p });
+  const explosionCue = p => heard('friendExplosion', { p });
+  blast.onImpact = explosionCue;
   const zenith = createZenith(env), vermilion = createVermilion(env);
   // Red uses the camera for billboards. Purple also uses it for targeting
   // and terrain damage, so give it the sender's eye and a separate viewer.
@@ -119,6 +135,15 @@ export function createFriendCaster({ scene, world, air, fx, fire, ruin, hole, tw
   const purpleWorld = Object.create(world);
   purpleWorld.purpleWeather = lights.weather;
   const purple = createPurple({ ...env, world: purpleWorld, camera: eye, viewer: camera });
+  const lodestar = createLodestar(env);
+  const nadir = createNadir({ ...env, cuts: 0, quality: () => lowDetail() ? .45 : .7 });
+  const cleave = createCleave({ ...env, camera });
+  const ownFlood = world.flooded;
+  const domain = createDomain({ ...env, camera: eye, cleave, thrift: lowDetail });
+  const peerFlood = world.flooded;
+  world.flooded = (x, z) => ownFlood?.(x, z) || peerFlood(x, z);
+  const rift = model && createRift({ ...env, camera, walker, me: model, replica: true });
+  const cuts = [];
   const pose = { colour: new Color(), power: 1, circle: 0, kick: 0, pour: false };
   const staff = {
     tip(_, out) { return out.copy(tip); },
@@ -131,7 +156,7 @@ export function createFriendCaster({ scene, world, air, fx, fire, ruin, hole, tw
     },
   };
   const palette = new Map(friendKit.map(key => [key, SPELLS.findIndex(s => s.key === key)]));
-  const spells = createSpells({ ...env, staff, beam, blast, zenith, vermilion, red, purple, hole, twister,
+  const spells = createSpells({ ...env, staff, beam, blast, zenith, vermilion, red, purple, hole, twister, lodestar, nadir, cleave, domain, rift,
     camera: eye, viewer: camera, walker, carried: [...palette.values()], only: true, remote: true });
   spells.hear = heard;
   spells.cast.from = walker.feet;
@@ -139,6 +164,7 @@ export function createFriendCaster({ scene, world, air, fx, fire, ruin, hole, tw
   let connected = false, pending = false, disposed = false;
   function aim(frame) {
     walker.feet.fromArray(frame.p);
+    walker.grounded = frame.grounded;
     walker.yaw = frame.y;
     walker.pitch = frame.pitch;
     eye.position.fromArray(frame.eye);
@@ -154,6 +180,10 @@ export function createFriendCaster({ scene, world, air, fx, fire, ruin, hole, tw
     return true;
   }
   function advance(dt) {
+    if (cuts.length && !cleave.busy) {
+      const { eye, a, b } = cuts.shift();
+      cleave.strike(eye, a, b, { stops: false, after: false, hold: false, circle: false });
+    }
     vermilion.update(dt, dt, camera.position);
     spells.update(dt, dt);
     lights.enable();
@@ -176,6 +206,9 @@ export function createFriendCaster({ scene, world, air, fx, fire, ruin, hole, tw
     aim(frame);
     connected = true;
     if (!select(key)) return;
+    // The brush moves independently of the view and Shrine has two variants.
+    // Their committed strokes / choices arrive explicitly on the ordered link.
+    if (key === 'cleave' || key === 'domain') { spells.release(); return; }
     if (action === 'press') spells.press();
     else if (action === 'select') {
       if (!frame.down) spells.release();
@@ -195,6 +228,7 @@ export function createFriendCaster({ scene, world, air, fx, fire, ruin, hole, tw
     advance(dt);
   }
   function reset() {
+    cuts.length = 0;
     connected = pending = false;
     spells.reset();
     spells.rested();
@@ -206,6 +240,7 @@ export function createFriendCaster({ scene, world, air, fx, fire, ruin, hole, tw
     disposed = true;
     reset();
     lights.dispose();
+    world.flooded = ownFlood;
     purple.dispose();
     group.removeFromParent();
     const resources = new Set();
@@ -216,9 +251,13 @@ export function createFriendCaster({ scene, world, air, fx, fire, ruin, hole, tw
     });
     for (const resource of resources) resource.dispose();
   }
-  const controllers = { purple, red, zenith, explosion: blast };
+  const controllers = { purple, red, zenith, lodestar, nadir, cleave, domain, ...(rift && { rift }), explosion: blast };
   return {
-    tick, event, reset, dispose, spells, red, purple, blast, zenith, vermilion,
+    tick, event, reset, dispose, eye, explosionCue, spells, red, purple, blast, zenith, vermilion,
+    lodestar, nadir, cleave, domain, rift,
+    cut(eye, a, b) {
+      if (cuts.length < 12) cuts.push({ eye, a, b });
+    },
     get pose() { return pose; },
     get frost() { return spells.cast.pour === 'frost' ? spells.cast : null; },
     get active() {
