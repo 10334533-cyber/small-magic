@@ -12,7 +12,7 @@
 // Nothing here runs on its own clock: it is moved on by the duel's (`update(dt, ...)`), so it can be stepped by hand.
 import * as THREE from 'three';
 import FRAME from './duel-frame.json';
-import { glyph } from './pads.js';
+import { glyph, mouseGlyph as mouse } from './pads.js';
 
 const clamp = THREE.MathUtils.clamp, lerp = THREE.MathUtils.lerp;
 // Reading innerWidth / innerHeight after a HUD change can trigger a synchronous
@@ -281,7 +281,6 @@ export function createDuelHud({ rules, camera, spells: LIST = SPELLS, state = nu
   if (new URLSearchParams(location.search).has('bignum')) hud.classList.add('bignum');
   // A spell is its painted medallion (public/ui, one set with the meadow's). In the frame it is in two layers, under
   // the gold and over it; under the middle of the view it is all in one.
-  const mouse = (right) => `<svg viewBox="0 0 14 20"><rect x="1" y="1" width="12" height="18" rx="6" fill="rgba(17,12,34,.82)" stroke="#f1d9a4" stroke-width="1.1"/><path d="${right ? 'M7 1 a6 6 0 0 1 6 6 v2 h-6 Z' : 'M7 1 a6 6 0 0 0 -6 6 v2 h6 Z'}" fill="#f1d9a4"/><path d="M7 1 v8 M1 9 h12" stroke="#f1d9a4" stroke-width="1.1"/></svg>`;
   const artOf = (s) => `<span class="art"><img class="dim" src="ui/${s.art}.webp" alt="" draggable="false"><img class="lit" src="ui/${s.art}.webp" alt="" draggable="false"></span>`;
   // (what calls it: by the keys and the mouse, or by the pad in hand, drawn as that pad has it)
   let device = 'keys';

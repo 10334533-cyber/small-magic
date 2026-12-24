@@ -4,6 +4,9 @@
 // PlayStation pad's cross, circle, square and triangle, or another pad's A, B, X and Y.
 // The marks are flat and of the game's one gold (styles: `.pb` in index.html); they take their size from the text
 // they stand in.
+// The same lit mouse button sits beneath a Duel socket and the Friends shield.
+export const mouseGlyph = (right) => `<svg viewBox="0 0 14 20"><rect x="1" y="1" width="12" height="18" rx="6" fill="rgba(17,12,34,.82)" stroke="#f1d9a4" stroke-width="1.1"/><path d="${right ? 'M7 1 a6 6 0 0 1 6 6 v2 h-6 Z' : 'M7 1 a6 6 0 0 0 -6 6 v2 h6 Z'}" fill="#f1d9a4"/><path d="M7 1 v8 M1 9 h12" stroke="#f1d9a4" stroke-width="1.1"/></svg>`;
+
 const SHAPES = {
   south: '<path d="M5.2 5.2 L14.8 14.8 M14.8 5.2 L5.2 14.8"/>',
   east: '<circle cx="10" cy="10" r="5.4"/>',

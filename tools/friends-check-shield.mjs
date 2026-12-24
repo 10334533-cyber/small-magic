@@ -20,15 +20,17 @@ export async function checkShield({ pages, both, step, shots, synced, initial })
   await both(page => page.evaluate(() => lab.friends.select('earth')));
   await wait(() => lab.spells.cast.key === 'earth');
   for (const page of pages) {
-    const slots = await page.evaluate(() => [...document.querySelectorAll('#spells .row .spell i')].map(k => k.textContent));
-    assert.deepEqual(slots, ['1','2','3','4','5','6','7','8','9','F']);
+    const slots = await page.evaluate(() => [...document.querySelectorAll('#spells .row .spell i')].map(k => k.getAttribute('aria-label') ?? k.textContent));
+    assert.deepEqual(slots, ['1','2','3','4','5','6','7','8','9','Right click']);
+    assert(await page.locator('#spells .friend-shield i svg').isVisible());
   }
   await shots('off');
   await host.keyboard.press('g');
   await wait(() => lab.friends.spar.on);
   await face();
   step('guard, store and return on guest release');
-  await guest.keyboard.down('f');
+  await guest.mouse.move(512, 288);
+  await guest.mouse.down({ button: 'right' });
   await wait(() => lab.friends.spar.health[1].guard);
   await sleep(950);
   await shots('raised');
@@ -42,7 +44,7 @@ export async function checkShield({ pages, both, step, shots, synced, initial })
     return !s.bound && s.ward === 72 && s.hp === 150;
   });
   await shots('charged');
-  await guest.keyboard.up('f');
+  await guest.mouse.up({ button: 'right' });
   await wait(() => lab.friends.spar.health[0].hp < 150);
   await host.evaluate(() => lab.friends.reset());
   await wait(() => lab.friends.spar.health.every(s => s.hp === 150 && s.ward === 84 && !s.guard));

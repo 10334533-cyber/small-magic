@@ -1,5 +1,6 @@
 import { Vector3 } from 'three';
 import { medallion } from '../hud.js';
+import { mouseGlyph } from '../pads.js';
 import { LIFE, DIAL, LAYERS, RECHARGE } from './duo.js';
 
 const layout = `
@@ -64,10 +65,14 @@ const layout = `
       text-transform: uppercase; letter-spacing: .14em; font-variant-numeric: tabular-nums;
       text-shadow: 0 1px 2px #0f071e, 0 0 5px #0f071e, 0 0 9px #0f071e;
     }
-    #spells .friend-shield .spell i { font-weight: bold; }
+    #spells .friend-shield .spell i {
+      width: calc(var(--s) * .28); height: calc(var(--s) * .40);
+      margin-left: calc(var(--s) * -.14); bottom: calc(var(--s) * -.17);
+      background: none; box-shadow: none; filter: drop-shadow(0 1px 2px #110c22);
+    }
     #spells .friend-shield.dim .spell { opacity: .72; }
     #spells .friend-shield.dim img { filter: grayscale(.86) brightness(.6) drop-shadow(0 2px 4px #130c26cc); }
-    #spells .friend-shield .on i { background: #ffeab4; color: #362033; }
+    #spells .friend-shield .on i { filter: drop-shadow(0 1px 2px #110c22) drop-shadow(0 0 3px #ffd98a); }
     #spells .friend-shield.retort .caption { color: #fff8d5; text-shadow: 0 0 .5em #ff7800, 0 1px 2px #201027; }
     #spells .friend-shield.retort img { filter: brightness(1.42) drop-shadow(0 0 1vh #ffcb68); }
     #spells .friend-shield.recharging .spell::after {
@@ -152,7 +157,7 @@ const layout = `
     <button type="button" class="toggle" hidden></button>
   </div>`;
 
-// Keep the defensive action out of the selectable list so it stays on F
+// Keep the defensive action out of the selectable list so it stays put
 // through every spellbook reassignment and cannot take a numbered slot.
 function createShieldSlot() {
   const bar = document.querySelector('#spells');
@@ -160,7 +165,11 @@ function createShieldSlot() {
   if (!row) return null;
   const slot = document.createElement('div');
   slot.className = 'friend-shield';
-  const icon = medallion({ key: 'shield', art: 'shield', colour: '#ffd375', sides: LAYERS }, -1, 'ui/', 'F');
+  const icon = medallion({ key: 'shield', art: 'shield', colour: '#ffd375', sides: LAYERS }, -1, 'ui/', '');
+  const key = icon.querySelector('i');
+  key.setAttribute('role', 'img');
+  key.setAttribute('aria-label', 'Right click');
+  key.innerHTML = mouseGlyph(true);
   const caption = document.createElement('span');
   caption.className = 'caption';
   slot.append(icon, caption);
@@ -181,7 +190,7 @@ function createShieldSlot() {
       slot.classList.toggle('recharging', phase === 'spent');
       icon.classList.toggle('on', active);
       slot.title = !enabled ? 'Great Shield · Needs friendly fire' :
-        returnable ? 'Release F to send the energy back' : 'Great Shield · Hold F or right mouse';
+        returnable ? 'Release the right mouse button to send the energy back' : 'Great Shield · Hold the right mouse button';
     }
     if (phase === 'spent') {
       const fill = 100 - Math.ceil(100 * me.charge / RECHARGE);
