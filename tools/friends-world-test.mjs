@@ -13,8 +13,8 @@ const { createDestruction } = await import('../src/vale/destruction.js');
 const { createFallbackRuin } = await import('../src/vale/sandbox-fallback.js');
 
 const packets = [];
-let blocked = false;
-async function seat(host) {
+let blocked = false, route;
+async function seat(host, mine = host ? 0 : 1) {
   const vale = {
     scene: new Scene(), camera: new PerspectiveCamera(), air: createAir(), quality: 'low',
     seed: 1157, q: location.searchParams, say() {}, turn: async () => {}, farMagic: true,
@@ -29,11 +29,12 @@ async function seat(host) {
   const ruin = createFallbackRuin(vale);
   const hooks = () => [world.dig, world.gash, world.scour, world.state.changed, ruin.blast, model.fracture, vegetation.applyBreaks];
   const initial = hooks();
-  const shared = createSharedWorld({ host, vale, world, ruin, send(m) {
+  const shared = createSharedWorld({ host, mine, vale, world, ruin, send(m, to) {
     assert(host, 'guest echoed world state');
     if (blocked) return false;
     const json = JSON.stringify(m);
     assert(Buffer.byteLength(json) < 80000);
+    if (route) return route(JSON.parse(json), to);
     packets.push(JSON.parse(json));
     return true;
   } });
@@ -59,15 +60,15 @@ async function seat(host) {
 
 const a = await seat(true), b = await seat(false);
 const point = new Vector3(-17, a.world.ground(-17, -7) + 1, -7);
-function compare() {
-  assert.deepEqual(b.model.snapshot().broken, a.model.snapshot().broken);
-  assert.deepEqual(b.vegetation.destroyedIds(), a.vegetation.destroyedIds());
-  assert.equal(b.world.bared, a.world.bared);
+function compare(guest = b) {
+  assert.deepEqual(guest.model.snapshot().broken, a.model.snapshot().broken);
+  assert.deepEqual(guest.vegetation.destroyedIds(), a.vegetation.destroyedIds());
+  assert.equal(guest.world.bared, a.world.bared);
   for (const name of ['tHeight', 'tKind', 'tState']) {
     const bytes = ctx => Buffer.from(ctx.air.uniforms[name].value.image.data.buffer);
-    assert(bytes(a).equals(bytes(b)), name);
+    assert(bytes(a).equals(bytes(guest)), name);
   }
-  assert(Buffer.from(a.world.boilTex.image.data).equals(Buffer.from(b.world.boilTex.image.data)));
+  assert(Buffer.from(a.world.boilTex.image.data).equals(Buffer.from(guest.world.boilTex.image.data)));
 }
 function deliver() {
   for (const packet of packets.splice(0)) {
@@ -213,7 +214,7 @@ compare();
 // The host decides which roofs and walls lift. A remote-orbit packet
 // arriving twice should never create two sets of floating solids.
 const up = new Vector3(0, 1, 0);
-const remoteA = a.ruin.peerFields(), remoteB = b.ruin.peerFields();
+const remoteA = a.ruin.peerFields(1), remoteB = b.ruin.peerFields(0);
 remoteB.orbit(point, up, 12, 2.1, .6, .1);
 assert.equal(b.ruin.held, 0);
 a.ruin.orbit(point, up, 12, 2.1, .6, .1);
@@ -289,6 +290,108 @@ deliver();
 b.reset();
 a.shared.snapshot();
 deliver();
-a.dispose();
-b.dispose();
+// Simulate four real Bellwaters. A second and third guest start receiving
+// their snapshots at different times while A and B continue casting.
+// Delay messages, retry after a partial replay, and duplicate deliveries.
+a.reset();
+b.reset();
+const c = await seat(false, 2), d = await seat(false, 3);
+const party = [a, b, c, d];
+let allowance = Infinity, roster = [1];
+const routed = [], receive = (m, i) => {
+  party[i].shared.receive(m);
+  party[i].shared.receive(m);
+};
+route = (m, to) => {
+  if (allowance-- <= 0) return false;
+  routed.push({ m, to });
+  if (to != null) receive(m, to);
+  else for (const i of roster) receive(m, i);
+  return true;
+};
+a.world.dig(-12, -8, 3, 1.8);
+a.world.gash([[-11, -5], [-9, -8]], 2, 1);
+a.world.mark(-17, -7, 42, 1, .85);
+assert(a.ruin.blast(point, 15, 3) > 0);
+a.shared.flush();
+compare();
+const cellBytes = routed.reduce((sum, { m }) => sum + (m.cells?.length ?? 0), 0);
+assert(cellBytes > 0 && cellBytes < 12000, 'compressed frost patch');
+routed.length = 0;
+a.ruin.treeFall(a.world.trees[3], 1, 0);
+a.world.mark(-26, -5, 9, 3, .4);
+a.world.mark(-23, -5, 6, 0, .6);
+a.world.mark(-14, -8, 4, 1, -1);
+a.world.dig(10, 10, 2, 1.6);
+allowance = 2;
+roster.push(2);
+a.shared.snapshot(2);
+assert.equal(a.shared.drained, false);
+assert.deepEqual(routed.map(packet => packet.to), [2, 2]);
+a.world.mark(-17, -7, 6, 1, -.9);
+a.world.mark(-20, -19, 12, 3, .6);
+a.world.dig(5, 17, 4, .6);
+roster.push(3);
+a.shared.snapshot(3);
+a.ruin.treeFall(a.world.trees[4], 1, 0);
+a.world.scour(2, -3, 0, 5, 9);
+a.world.dig(-9, -6, 9, .5);
+assert(a.ruin.blast(point, 36, 4) > 0);
+allowance = Infinity;
+a.shared.flush();
+assert(a.shared.drained);
+assert.deepEqual(routed.filter(({ m }) => m.full).map(({ to }) => to), [2, 3]);
+assert(!routed.some(({ m, to }) => m.terrain && m.from === 0 && to == null), 'no full journal broadcast');
+for (const i of roster) compare(party[i]);
+
+// Dropping an unfinished arrival cannot obstruct updates to other players.
+roster = [1, 2];
+routed.length = 0;
+d.reset();
+allowance = 0;
+a.shared.snapshot(3);
+assert(!a.shared.drained);
+a.shared.cancel(3);
+a.world.dig(-18, -8, 4, 2);
+allowance = Infinity;
+a.shared.flush();
+assert(a.shared.drained && !routed.some(({ to }) => to === 3));
+for (const i of roster) compare(party[i]);
+roster.push(3);
+a.shared.snapshot(3);
+compare(d);
+
+// Every host field maps to its owner's local field and a different peer
+// channel everywhere else, even if all four hit trees in the same frame.
+for (const s of party) s.reset();
+const fields = party.map(({ ruin }, here) => party.map((_, who) => here === who ? ruin : ruin.peerFields(who)));
+for (let k = 0; k < 4; k++) fields[0][k].orbit(treePoint(2 + k), up, .35, 2.1, .6, .1);
+a.shared.flush();
+for (const s of party) {
+  compare(s);
+  assert.equal(s.ruin.held, 4);
+}
+for (let i = 0; i < 4; i++) {
+  for (let k = 0; k < 4; k++) {
+    const who = (k + i) % 4;
+    fields[i][who].fling(treePoint(2 + who), 8);
+    assert.equal(party[i].ruin.held, 3 - k);
+  }
+}
+for (const s of party) s.reset();
+for (let k = 0; k < 4; k++) {
+  fields[0][k].orbit(point, up, 12, 2.1, .6, .1);
+  a.shared.flush();
+  for (let i = 0; i < 4; i++) {
+    const held = party[i].ruin.held;
+    assert(held > 0, 'captured a building');
+    fields[i][(k + 1) % 4].fling(point, 8);
+    assert.equal(party[i].ruin.held, held);
+    fields[i][k].fling(point, 8);
+    assert.equal(party[i].ruin.held, 0);
+  }
+  for (const s of party) s.reset();
+}
+for (const s of party) s.dispose();
+console.log('Four seats matched across simultaneous joins, backpressure, a cancelled arrival and independent fields. Frost bytes:', cellBytes);
 console.log('Passed Bellwater guest guards, gravity, damage, ice, growth, scorch, terrain, late join, batching, duplicate delivery, reset and disposal.');

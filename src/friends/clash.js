@@ -46,24 +46,12 @@ function finish(orb) {
 }
 
 const point = new Vector3(), other = new Vector3(), axis = new Vector3();
-function contact(key, a, b) {
-  const left = sample(key, a), right = sample(key, b);
-  let hit = null;
-  // Two staves can gather beside each other. Require a released projectile
-  // and distinct trajectories, so parallel casts from friends can travel.
-  if (left && right && (a.spell.phase === 'flight' || b.spell.phase === 'flight') &&
-      a.spell.heading.dot(b.spell.heading) < .92) hit = sweepOrbs(a, b);
-  if (hit === null) {
-    finish(a);
-    finish(b);
-    return null;
-  }
+function contact(key, a, b, hit) {
   const ra = a.start + hit * (a.r - a.start), rb = b.start + hit * (b.r - b.start);
   point.lerpVectors(a.prev, a.p, hit);
   other.lerpVectors(b.prev, b.p, hit);
   point.lerp(other, ra / (ra + rb));
   axis.subVectors(a.spell.heading, b.spell.heading).normalize();
-  a.start = b.start = 0;
   const size = key === 'purple' ? Math.min(1, .78 + (ra + rb) * .01)
     : Math.min(13, Math.hypot(a.spell.might, b.spell.might));
   return { kind: key, p: point.toArray(), axis: axis.toArray(), size };
@@ -75,80 +63,135 @@ function valid(m) {
   return m.kind === 'purple' ? m.size >= .78 && m.size <= 1 : m.kind === 'zenith' && m.size > 0 && m.size <= 13;
 }
 
-// One decision on the host, one native detonation on each screen. The local
-// controller keeps each player's own camera and post effects. The second
-// controller is retired before it can land at its original destination.
-export function createClashes({ host, local, caster, send, impact }) {
-  const pairs = keys.map(key => [key, trace(local[key]), trace(caster[key])]);
-  const hits = [], passes = [], landings = [], unsent = [];
-  let count = 0, last = null, active = true, generation = 0;
-  function play(m) {
+// Sample all the orbs before testing any pairs. One of them can cross two
+// others on a slow frame. The first contact owns it, and disjoint pairs
+// can still detonate independently in that frame.
+export function createClashes({ host, local, caster, send, impact, kits = [local, caster], mine = 0, active = () => true }) {
+  const rows = kits.map(() => null);
+  const hits = [], passes = [], landings = [], unsent = [], candidates = [];
+  let count = 0, last = null, disposed = false, generation = 0;
+
+  function play(m, a, b) {
     const key = m.kind;
     count = m.id;
     last = m;
     const p = new Vector3().fromArray(m.p);
-    caster[key].clear();
-    // Wait until spell updates finish before applying damage. A lethal hit
-    // can reset the defeated player's cast synchronously.
-    const launched = generation;
+    // Keep the local camera and lift when involved. A bystander retires
+    // one replica and plays the impact on the other, leaving their own
+    // projectile (or their own simultaneous clash) untouched.
+    const keep = kits[mine === b ? b : a][key];
+    kits[mine === b ? a : b][key].clear();
+    // A lethal hit can reset the defeated player's cast synchronously,
+    // so apply radial damage after the native spell update.
+    const launched = generation, left = rows[a], right = rows[b];
     const blast = host && impact ? (at, radius) => {
-      // A disconnect can leave a spell playing through its visual tail.
-      if (generation === launched) hits.push({ key, p: at.clone(), radius });
+      if (generation === launched && rows[a] === left && rows[b] === right)
+        hits.push({ key, p: at.clone(), radius });
     } : null;
-    if (key === 'purple') local.purple.collide(p, new Vector3().fromArray(m.axis).normalize(), m.size, blast);
-    else local.zenith.collide(p, m.size, blast);
+    if (key === 'purple') keep.collide(p, new Vector3().fromArray(m.axis).normalize(), m.size, blast);
+    else keep.collide(p, m.size, blast);
   }
 
-  // Resolve potentially simultaneous player hits and terrain landings after
-  // the other caster's simulation has also supplied a sample for this frame.
-  if (host) for (const [kit, peer] of [[local, caster], [caster, local]]) {
+  function another(i, key) {
+    if (!active(i)) return false;
+    for (let j = 0; j < rows.length; ++j) {
+      if (!rows[j] || i === j || !active(j)) continue;
+      const s = rows[j][key].spell;
+      if (committed(key, s) || (key === 'zenith' && s.aiming)) return true;
+    }
+    return false;
+  }
+  function detach(i) {
+    const old = rows[i];
+    if (!old) return;
+    if (host) {
+      old.purple.spell.deferPass = null;
+      old.zenith.spell.deferLand = null;
+    }
+    rows[i] = null;
+    for (let k = unsent.length - 1; k >= 0; --k)
+      if (unsent[k].a === i || unsent[k].b === i) unsent.splice(k, 1);
+  }
+  function attach(i) {
+    detach(i);
+    const kit = kits[i];
+    if (!kit || disposed) return;
+    const row = rows[i] = { purple: trace(kit.purple), zenith: trace(kit.zenith) };
+    if (!host) return;
+    // Account for a collision before allowing either spell to hit a
+    // wizard or land on terrain in the same step.
     kit.purple.deferPass = (p, r, first) => {
-      if (!committed('purple', peer.purple)) return false;
-      passes.push({ spell: kit.purple, p: p.clone(), r, first });
+      if (!another(i, 'purple')) return false;
+      passes.push({ i, row, p: p.clone(), r, first });
       return true;
     };
     kit.zenith.deferLand = land => {
-      if (!committed('zenith', peer.zenith) && !peer.zenith.aiming) return false;
-      landings.push({ spell: kit.zenith, land });
+      if (!another(i, 'zenith')) return false;
+      landings.push({ i, row, land });
       return true;
     };
   }
-  function tick() {
-    if (!active || !host) return;
-    for (const [key, a, b] of pairs) {
-      const collision = contact(key, a, b);
-      if (!collision) continue;
-      const packet = { op: 'clash', id: count + 1, ...collision };
-      play(packet);
-      unsent.push(packet);
-      if (key === 'purple') passes.length = 0;
-      else landings.length = 0;
+  for (let i = 0; i < kits.length; ++i) attach(i);
+
+  function resolve(key) {
+    for (let i = 0; i < rows.length; i++) {
+      const orb = rows[i]?.[key];
+      if (!orb) continue;
+      orb.consumed = false;
+      if (!active(i)) { orb.start = 0; continue; }
+      if (!sample(key, orb)) continue;
+      for (let j = 0; j < i; j++) {
+        const peer = rows[j]?.[key];
+        if (!peer?.start) continue;
+        // Gathering side by side and firing in parallel are both safe.
+        if (orb.spell.phase !== 'flight' && peer.spell.phase !== 'flight') continue;
+        if (orb.spell.heading.dot(peer.spell.heading) >= .92) continue;
+        const t = sweepOrbs(peer, orb);
+        if (t !== null) candidates.push({ a: j, b: i, t });
+      }
     }
+    if (candidates.length > 1) candidates.sort((x, y) => x.t - y.t);
+    for (const { a, b, t } of candidates) {
+      const left = rows[a][key], right = rows[b][key];
+      if (left.consumed || right.consumed) continue;
+      const packet = { op: 'clash', id: count + 1, a, b, ...contact(key, left, right, t) };
+      left.consumed = right.consumed = true;
+      left.start = right.start = 0;
+      play(packet, a, b);
+      unsent.push(packet);
+    }
+    candidates.length = 0;
+    for (const row of rows) if (row) finish(row[key]);
+  }
+  function tick() {
+    if (disposed || !host) return;
+    for (const key of keys) resolve(key);
     while (unsent.length && send(unsent[0]) !== false) unsent.shift();
-    for (const { spell, p, r, first } of passes) spell.onPass?.(p, r, first);
-    for (const { spell, land } of landings) if (spell.phase === 'flight') land();
+    for (const { i, row, p, r, first } of passes)
+      if (rows[i] === row && !row.purple.consumed) row.purple.spell.onPass?.(p, r, first);
+    for (const { i, row, land } of landings)
+      if (rows[i] === row && !row.zenith.consumed && row.zenith.spell.phase === 'flight') land();
     for (const { key, p, radius } of hits) impact(p, radius, key === 'purple' ? 110 : 142, key);
     passes.length = landings.length = hits.length = 0;
   }
   function receive(m) {
-    if (!active || host || !valid(m) || m.id <= count) return false;
-    play(m);
+    if (disposed || host || !valid(m) || m.id <= count) return false;
+    const { a = kits.length === 2 ? 0 : -1, b = kits.length === 2 ? 1 : -1 } = m;
+    if (!Number.isInteger(a) || !Number.isInteger(b) || a >= b || !rows[a] || !rows[b] || !active(a) || !active(b)) return false;
+    play(m, a, b);
     return true;
   }
   function reset() {
     generation++;
     count = 0;
     last = null;
-    for (const [, a, b] of pairs) a.start = b.start = 0;
-    passes.length = landings.length = hits.length = unsent.length = 0;
+    for (const row of rows) if (row) row.purple.start = row.zenith.start = 0;
+    passes.length = landings.length = hits.length = unsent.length = candidates.length = 0;
   }
   function dispose() {
-    active = false;
+    disposed = true;
     reset();
-    if (host) for (const kit of [local, caster]) {
-      kit.purple.deferPass = null;
-      kit.zenith.deferLand = null;
-    }
+    for (let i = 0; i < rows.length; ++i) detach(i);
   }
-  return { tick, receive, reset, dispose, get count() { return count; }, get last() { return last; } };
+  return { attach, tick, receive, reset, dispose, get count() { return count; }, get last() { return last; } };
 }

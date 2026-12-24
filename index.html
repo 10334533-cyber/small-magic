@@ -62,6 +62,23 @@
       #lobby button.soon .what { color: #f4dca6; opacity: 0.82; }
       #lobby button.soon em, #lobby button em.new { display: inline-block; position: relative; margin-left: 2.6vh; padding-left: 2.1vh; vertical-align: 0.4vh; font-style: normal; font-size: 1.6vh; letter-spacing: 0.36em; text-transform: uppercase; color: #ffe2a0; text-shadow: 0 0 1.4vh rgba(255, 200, 110, 0.55), 0 0.2vh 1.2vh rgba(10, 7, 22, 0.9); animation: soon 3.2s ease-in-out infinite; }
       #lobby button.soon em::before, #lobby button em.new::before { content: ''; position: absolute; left: 0; top: 50%; width: 0.62vh; height: 0.62vh; margin-top: -0.36vh; transform: rotate(45deg); background: #ffe2a0; box-shadow: 0 0 1.1vh 0.3vh rgba(255, 200, 110, 0.8); }
+      /* The small gold invitation is a second button. Sandbox itself still plays solo. */
+      #lobby .choice-row { display: flex; align-items: center; white-space: nowrap; }
+      #lobby .choice-row button + button { padding-left: 0.6vh; }
+      #lobby .choice-row button + button::before { display: none; }
+      #lobby .choice-row button em.new { margin-left: 0; }
+      #lobby .choice-row button em.new::after { content: ''; display: inline-block; width: 0.52em; height: 0.52em; transform: rotate(45deg); border: solid currentColor; border-width: 0.11em 0.11em 0 0; margin: 0 0 0.1em 0.24em; }
+      #lobby .choice-row button.at em.new { color: #fff6dc; animation: none; text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 0.42em; }
+      #lobby .choice-row button.at em.new::before { transform: rotate(45deg) scale(1.5); }
+      #lobby .col:has(.friends-room) .under { display: none; }
+      #lobby .col:has(.friends-room) .page { margin-top: 3.9vh; }
+      #lobby .friends-room { width: min(58vh, 73vw); margin: 0 0 3.2vh 4.4vh; }
+      #lobby .friends-room p { margin-left: 0; }
+      #lobby .friends-room h2 { margin: 0; color: #fff6dc; font-size: 4.7vh; font-weight: normal; font-style: italic; letter-spacing: 0.04em; text-shadow: 0 .3vh 1.6vh #100820; }
+      #lobby .friends-room .seats { display: flex; align-items: center; gap: 1.35vh; margin: 1.5vh 0 2.5vh; font-size: 1.44vh; letter-spacing: .22em; text-transform: uppercase; color: #f4dca6; }
+      #lobby .friends-room .seats::after { content: ''; flex: 1; height: 1px; background: linear-gradient(to right, #f4dca685, transparent); }
+      #lobby .friends-room .seats i { width: .78vh; height: .78vh; transform: rotate(45deg); background: currentColor; box-shadow: 0 0 .8vh currentColor; }
+      #lobby .friends-room .seats i:last-of-type { margin-right: .65vh; }
       #lobby button.slider .name { display: inline-block; min-width: 29vh; margin-right: 3vh; }
       #lobby button .bar { display: inline-block; position: relative; vertical-align: middle; width: 24vh; height: 3vh; margin: -0.6vh 0 -0.2vh 0; cursor: ew-resize; touch-action: none; }
       #lobby button .bar::before { content: ''; position: absolute; left: 0; right: 0; top: 50%; height: 0.28vh; margin-top: -0.14vh; border-radius: 0.2vh; background: rgba(246, 234, 208, 0.3); box-shadow: 0 0.2vh 1vh rgba(10, 7, 22, 0.8); }

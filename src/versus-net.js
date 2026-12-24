@@ -21,6 +21,7 @@ const SEATS = 3;                      // a fight's rooms are made for three, tho
 const MOST = 40, ROOM = 11000;        // events to a packet at most, and how long they may be, written out (the room takes 16 KB)
 
 import { track, topOf, secs } from './events.js';
+import { launchRoom, routeSandboxInvite } from './friends/entry.js';
 
 export function createVersusNet({ versus, parent = document.body, onChange = () => {} }) {
   const patch = window.patch?.rooms ? window.patch : null;
@@ -107,6 +108,7 @@ export function createVersusNet({ versus, parent = document.body, onChange = () 
     change({ phase: patch ? 'idle' : 'off', mode: null, code: null, rival: null, why, direct: false, quiet: false, copied: null, again: { me: false, them: false }, gone: false });
   }
   function enter(joined) {
+    if (routeSandboxInvite(joined)) return;
     room = joined; going = false;
     // (a `go` that is not a fight's: this is a room of the old duel's. Said, and left: nobody is kept waiting.)
     // (whoever comes is first asked whether they are in the arena (`hi`): an invite link opens the game at its title,
@@ -176,7 +178,8 @@ export function createVersusNet({ versus, parent = document.body, onChange = () 
   document.head.appendChild(css);
   const box = document.createElement('div'); box.id = 'vnet'; parent.appendChild(box);
   const quietEl = document.createElement('div'); quietEl.id = 'vquiet'; quietEl.textContent = 'Connection lost…'; parent.appendChild(quietEl);
-  const WHY = { old_duel: 'That link is for the old duel', left: 'Your rival left', lost: 'Connection lost', room_full: 'That fight is full', not_found: 'No such fight', failed: 'Could not connect' };
+  const WHY = { old_duel: 'That link is for the old duel', left: 'Your rival left', lost: 'Connection lost', room_full: 'That room is full', not_found: 'No such room', failed: 'Could not connect',
+    friends_desktop: 'Open this Sandbox invite on a computer', friends_version: 'Reload to join this Sandbox', friends_ended: 'The host left this Sandbox' };
   /** How long this page has been in the queue, as minutes and seconds. */
   const clock = () => { const t = Math.max(0, Math.floor((performance.now() - queuedAt) / 1000)); return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`; };
   // (the clock in the queue, kept going)
@@ -213,7 +216,7 @@ export function createVersusNet({ versus, parent = document.body, onChange = () 
   // (or by the title, whose duel was opened with an arena's invite and handed its room on)
   const handed = (() => { try { const c = sessionStorage.getItem('arena-room'); sessionStorage.removeItem('arena-room'); return c; } catch { return null; } })();
   if (patch && handed) attempt(() => patch.rooms.join(handed));
-  else if (patch) Promise.resolve(patch.getLaunch?.()).then((l) => { if (l?.room) attempt(() => patch.rooms.join(l.room)); else if (asked === 'friend') attempt(() => patch.rooms.create({ max: SEATS })); else if (asked === 'quick') quick(); }, () => {});
+  else if (patch) launchRoom(patch).then(code => { if (code) attempt(() => patch.rooms.join(code)); else if (asked === 'friend') attempt(() => patch.rooms.create({ max: SEATS })); else if (asked === 'quick') quick(); });
 
   return {
     state,

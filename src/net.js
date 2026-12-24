@@ -9,6 +9,7 @@ const GO_IN = 3000;       // how long after the second player comes the first ro
 
 import { track, topOf, secs } from './events.js';
 import { MODE, CLASSIC, urlFor } from './mode.js';
+import { launchRoom, routeSandboxInvite } from './friends/entry.js';
 /** A room this page left to be opened again in the other mode, its friend's: joined again as the page opens (main.js). */
 export const ROOM_KEPT = 'small-magic.duel-room';
 
@@ -176,6 +177,7 @@ export function createNet({ duel, onChange = () => {}, onKept = () => {}, onEnde
   }
   let waiting = null;
   function enter(joined, mode) {
+    if (routeSandboxInvite(joined)) return;
     room = joined; going = false; meUp = themUp = true; quiet = false; cutOff = false; dropped = false; judgedAt = 0; clearTimeout(backT); clearTimeout(quietT);
     room.on('message', (m) => {
       // (an arena's room, opened here by its invite link: the arena is opened with it, and joins it there: versus-net.js)
@@ -239,7 +241,7 @@ export function createNet({ duel, onChange = () => {}, onKept = () => {}, onEnde
     /** Says a thing to the room's server alone (server/room.js): what went wrong on this page, for its log. */
     report,
     /** The room an invite link opened the game with, if any. */
-    async launched() { try { return patch ? (await patch.getLaunch()).room : null; } catch { return null; } },
+    launched: () => launchRoom(patch),
     /** A room of your own, for a friend to be sent the link to. */
     friend: () => attempt('friend', () => patch.rooms.create({ max: 2 })),
     /** Whoever else is looking for a duel, or a room to wait in until someone is. */

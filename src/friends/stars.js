@@ -1,7 +1,7 @@
 import { Quaternion, Vector3 } from 'three';
 import { createConstellation } from '../constellation.js';
 import { createEarth } from '../earth.js';
-import { gravityAt } from './weave.js';
+import { gravityInRoom } from './weave.js';
 
 export function createStars(env) {
   return {
@@ -17,8 +17,12 @@ const unit = (a, n) => Array.isArray(a) && a.length === n && a.every(Number.isFi
   Math.abs(Math.hypot(...a) - 1) < .005;
 const point = (a, n) => Array.isArray(a) && a.length === n && a.every(x => Number.isFinite(x) && Math.abs(x) < 1024);
 
-export function linkStars({ local, caster, ready, send }) {
-  const { constellation: stars, earth } = caster;
+// Keep the original broadcast hook when peers enter during a drawing.
+// Only the receiving brush state varies by seat.
+const broadcasters = new WeakSet();
+function broadcast(local, ready, send) {
+  if (broadcasters.has(local)) return;
+  broadcasters.add(local);
   const tell = (kind, data) => { if (ready()) send({ op: 'stars', kind, ...data }); };
   local.constellation.sketch = {
     begin: (q, seed) => tell('begin', { q: q.toArray(), seed }),
@@ -31,7 +35,11 @@ export function linkStars({ local, caster, ready, send }) {
   local.earth.wrote = p => tell('stone', { x: p.x, z: p.z });
   local.earth.sketch = { loose: (p, seed) => tell('rise', { p: p.toArray(), seed }) };
   local.earth.dropped = () => tell('forget');
+}
 
+export function linkStars({ local, caster, ready, send }) {
+  broadcast(local, ready, send);
+  const { constellation: stars, earth } = caster;
   const pos = new Vector3(), bearing = new Quaternion(), forward = new Vector3(0, 0, -1);
   // The drawing follows the caster, including while they move behind the
   // circles. Great Constellation instead commits the exact firing ray.
@@ -96,51 +104,71 @@ export function linkStars({ local, caster, ready, send }) {
 // The host uses the actual flight segments and dragon landings. Neither a
 // shot's second pass at its goal nor a dragon with both a bite and an area
 // impact can hurt the wizard twice.
-export function watchStars({ kit, other, from, target, camera, live, deal, host, eye }) {
+export function watchStars({ kit, from, targets, camera, host, eye, seats, active, by }) {
   const { constellation, earth } = kit;
-  const chest = new Vector3(), fwd = new Vector3(), diff = new Vector3(), nearest = new Vector3();
+  const fwd = new Vector3(), diff = new Vector3(), nearest = new Vector3();
   function aimed(radius) {
-    if (!live()) return false;
-    const f = target.feet;
-    chest.set(f.x, f.y + 1.1, f.z);
+    let best = null, reach = 140;
     fwd.set(0, 0, -1).applyQuaternion(camera.quaternion);
-    diff.subVectors(chest, eye());
-    const along = diff.dot(fwd);
-    return along > 0 && along < 140 && diff.addScaledVector(fwd, -along).lengthSq() < radius * radius;
+    const origin = eye();
+    for (const t of targets) if (t.live()) {
+      const f = t.target.feet;
+      diff.set(f.x, f.y + 1.1, f.z).sub(origin);
+      const along = diff.dot(fwd);
+      if (along > 0 && along < reach && diff.addScaledVector(fwd, -along).lengthSq() < radius * radius) {
+        best = t;
+        reach = along;
+      }
+    }
+    return best;
   }
-  constellation.target = () => aimed(1.25) ? chest : null;
+  constellation.target = () => aimed(1.25)?.chest() ?? null;
   const well = {};
-  constellation.sink = p => gravityAt(other, p, well);
+  constellation.sink = p => gravityInRoom(seats, active, by, p, well);
   constellation.passed = (a, b, great, shot) => {
-    if (!host || shot?.hit || !live()) return;
-    const f = target.feet;
+    if (!host || shot?.hit) return;
     fwd.subVectors(b, a);
-    diff.set(f.x - a.x, f.y + 1.05 - a.y, f.z - a.z);
-    const t = Math.max(0, Math.min(1, diff.dot(fwd) / Math.max(1e-7, fwd.lengthSq())));
-    nearest.copy(a).addScaledVector(fwd, t);
-    const dy = Math.max(0, Math.abs(nearest.y - f.y - 1.05) - .6);
-    if (Math.hypot(nearest.x - f.x, dy, nearest.z - f.z) > (great ? 1.45 : .8)) return;
-    if (shot) shot.hit = true;
-    deal(great ? 58 : 4, great ? 6 : 0, a, false, great ? 'great' : 'constellation');
+    const lengthSq = Math.max(1e-7, fwd.lengthSq());
+    let first = null, at = Infinity;
+    for (const t of targets) if (t.live()) {
+      const f = t.target.feet;
+      diff.set(f.x - a.x, f.y + 1.05 - a.y, f.z - a.z);
+      const along = Math.max(0, Math.min(1, diff.dot(fwd) / lengthSq));
+      nearest.copy(a).addScaledVector(fwd, along);
+      const dy = Math.max(0, Math.abs(nearest.y - f.y - 1.05) - .6);
+      if (Math.hypot(nearest.x - f.x, dy, nearest.z - f.z) > (great ? 1.45 : .8)) continue;
+      if (great) t.deal(58, 6, a, false, 'great');
+      else if (along < at) { at = along; first = t; }
+    }
+    if (first) {
+      if (shot) shot.hit = true;
+      first.deal(4, 0, a, false, 'constellation');
+    }
   };
 
-  let chasing = false;
-  earth.loosed = () => { chasing = aimed(1.5); };
+  let chasing = null, generation = -1;
+  earth.loosed = () => {
+    chasing = aimed(1.5);
+    generation = chasing?.generation;
+  };
+  const present = () => chasing?.generation === generation && !!chasing?.live();
   earth.rival = {
-    get present() { return chasing && live(); },
-    get feet() { return target.feet; },
+    get present() { return present(); },
+    get feet() { return chasing.target.feet; },
     knock() {}, // the landing hook also includes near misses
   };
   earth.landed = (p, v) => {
-    if (!host || !live()) return;
-    const f = target.feet;
-    const d = Math.hypot(p.x - f.x, p.y - f.y - 1.1, p.z - f.z);
-    if (d > 4) return;
+    if (!host) return;
     const origin = Math.hypot(v.x, v.z) > .22 ? nearest.copy(p).addScaledVector(v, -6) : from.feet;
-    deal(d < 2.5 ? 12 : 6, d < 2.5 ? 2 : 1, origin, false, 'earth', 3);
+    for (const t of targets) if (t.live()) {
+      const f = t.target.feet;
+      const d = Math.hypot(p.x - f.x, p.y - f.y - 1.1, p.z - f.z);
+      if (d > 4) continue;
+      t.deal(d < 2.5 ? 12 : 6, d < 2.5 ? 2 : 1, origin, false, 'earth', 3);
+    }
   };
   return {
-    tick() { if (chasing && !live()) chasing = false; },
-    reset() { chasing = false; },
+    tick() { if (chasing && !present()) chasing = null; },
+    reset() { chasing = null; },
   };
 }

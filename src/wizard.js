@@ -64,10 +64,16 @@ function painted(air, map) {
     s.vertexShader = 'varying vec3 vWorld; varying vec3 vNw; varying vec2 vAt;\n' + s.vertexShader
       .replace('#include <defaultnormal_vertex>', '#include <defaultnormal_vertex>\n  vNw = normalize((vec4(transformedNormal, 0.0) * viewMatrix).xyz); vAt = uv;')
       .replace('#include <project_vertex>', '#include <project_vertex>\n  vWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;');
-    s.fragmentShader = AIR + GROUND + 'uniform sampler2D tFigure; uniform float uStruck; uniform float uCharge; uniform vec3 uChargeCol; varying vec3 vWorld; varying vec3 vNw; varying vec2 vAt;\n' + s.fragmentShader
+    s.fragmentShader = AIR + GROUND + (own.uMantle ? 'uniform vec3 uMantle; ' : '') + 'uniform sampler2D tFigure; uniform float uStruck; uniform float uCharge; uniform vec3 uChargeCol; varying vec3 vWorld; varying vec3 vNw; varying vec2 vAt;\n' + s.fragmentShader
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n  normal = directionalLights[0].direction;')
       .replace('#include <opaque_fragment>', /* glsl */ `
   vec3 fN = normalize(vNw), fA = texture2D(tFigure, vAt).rgb, fV = normalize(cameraPosition - vWorld);
+  #ifdef FRIEND_MANTLE
+  // The violet dye has more blue than green. Keep the face, leather,
+  // silver hair and brass trim in the original paint.
+  float cloth = smoothstep(0.07, 0.22, (fA.b - fA.g) / max(0.012, max(fA.r, fA.b)));
+  fA = mix(fA, (0.14 + 1.14 * uMantle) * max(fA.r, fA.b), 0.78 * cloth);
+  #endif
   float fL = smoothstep(-0.1, 0.55, dot(fN, uSun)) * outgoingLight.g;
   vec3 fC = lit(fA, fL, 0.35 + 0.65 * (fN.y * 0.5 + 0.5));
   // (a light along his edges, as a painter puts on a round thing to turn it)
@@ -770,6 +776,15 @@ export async function loadWizard({ air, world, scene, url = './people/wizard.glb
 
     const wizard = {
       body, figure, bones, held, mixer, carry, acts, got, is,
+      // Only a Friends session enables the tint, once a seat has been assigned.
+      wear(colour) {
+        if (!mine.own.uMantle) {
+          mine.own.uMantle = { value: new THREE.Color() };
+          mine.defines = { ...mine.defines, FRIEND_MANTLE: 1 };
+          mine.needsUpdate = true;
+        }
+        mine.own.uMantle.value.set(colour);
+      },
       // The legacy crouch scales the leg quaternions. Restore unit rotations
       // before Rift aims the legs, or the resulting stance varies with yaw.
       prepareRift() {

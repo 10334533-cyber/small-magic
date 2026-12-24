@@ -20,35 +20,43 @@ export function gazeSlow(gaze, target) {
 // Match the Spear's existing foeBody contract. A continuous ray against the
 // wizard's capsule also works when looking almost straight down from a leap.
 // The caster already clipped far to the first building, tree or terrain.
-function wizardBody(target, live) {
-  const ray = new Ray(), low = new Vector3(), high = new Vector3();
-  const hit = { point: new Vector3(), dist: 0 };
+function wizardBody(targets) {
+  const ray = new Ray(), low = new Vector3(), high = new Vector3(), near = new Vector3();
+  const hit = { point: new Vector3(), dist: 0, owner: null };
   let generation = 0;
   const body = {
     tall: 1.85,
     ray(origin, dir, far = 160, margin = 0) {
-      if (!live()) return null;
-      const p = target.feet;
-      low.set(p.x, p.y + .25, p.z);
-      high.set(p.x, p.y + 1.65, p.z);
+      const radius = .5 + Math.max(.3, margin);
       ray.set(origin, dir);
-      if (ray.distanceSqToSegment(low, high, hit.point) > (.5 + Math.max(.3, margin)) ** 2) return null;
-      hit.dist = origin.distanceTo(hit.point);
-      return hit.dist > 0 && hit.dist <= far ? hit : null;
+      hit.owner = null;
+      for (const t of targets) if (t.live()) {
+        const p = t.target.feet;
+        low.set(p.x, p.y + .25, p.z);
+        high.set(p.x, p.y + 1.65, p.z);
+        if (ray.distanceSqToSegment(low, high, near) > radius * radius) continue;
+        const d = origin.distanceTo(near);
+        if (d <= 0 || d > far || (hit.owner && d >= hit.dist)) continue;
+        hit.point.copy(near);
+        hit.dist = d;
+        hit.owner = t;
+      }
+      return hit.owner ? hit : null;
     },
-    // Smite draws its own reticle. No additional boss hit-part highlighting.
     mark() {},
-    pin({ point }) {
-      // Copy the offset per throw. Several planted spears can coexist.
+    pin({ point, owner }) {
+      // Every spear stays attached to its own target through the delayed
+      // lightning strike. A new wizard in that seat never inherits the pin.
+      const target = owner.target, version = owner.generation;
       const offset = point.clone().sub(target.feet);
       offset.y = Math.min(1.75, Math.max(.15, offset.y));
       const r = Math.hypot(offset.x, offset.z);
       if (r > .25) { offset.x *= .25 / r; offset.z *= .25 / r; }
       const last = target.feet.clone(), id = generation;
       return {
-        part: 'body',
+        part: 'body', seat: owner.index,
         detached() {
-          return id !== generation || !live() || target.feet.distanceToSquared(last) > 12 ** 2;
+          return id !== generation || version !== owner.generation || !owner.live() || target.feet.distanceToSquared(last) > 12 ** 2;
         },
         at(out) { return out.copy(last.copy(target.feet)).add(offset); },
         keep() {},
@@ -61,33 +69,34 @@ function wizardBody(target, live) {
   return body;
 }
 
-export function watchSky({ kit, from, target, live, deal, host }) {
+export function watchSky({ kit, from, targets, host }) {
   const { spells, smite, gaze } = kit;
-  const body = wizardBody(target, live);
+  const body = wizardBody(targets);
   spells.foeBody = body;
   const look = new Vector3();
   if (host) {
-    smite.onImpact = ({ what, p, might, onHim }) => {
-      if (!live()) return;
+    smite.onImpact = ({ what, p, might, onHim, seat }) => {
       const k = Math.max(0, Math.min(1, (might - .2) / .8));
-      if (onHim) {
-        // Guard against the thrower's direction while the lightning is
-        // anchored in the victim. A lateral shove would move both impacts.
-        if (what === 'plant') deal(14 + 12 * k, 0, from.feet, false, 'smite');
-        else deal(23 + 31 * k, 1.5, from.feet, false, 'smite', 6);
-      } else if (what === 'strike') {
-        const f = target.feet, height = Math.max(0, p.y - f.y - 1.85, f.y - p.y);
-        const d = Math.hypot(f.x - p.x, f.z - p.z, height);
-        const wide = 3 + 6 * k;
-        if (d > wide) return;
-        const falloff = 1 - .65 * d / wide;
-        deal((16 + 28 * k) * falloff, 5 * falloff, p, false, 'smite');
+      for (const t of targets) if (t.live()) {
+        if (onHim && seat === t.index) {
+          // Guard against the thrower's direction while the lightning is
+          // anchored in the victim. A lateral shove would move both impacts.
+          if (what === 'plant') t.deal(14 + 12 * k, 0, from.feet, false, 'smite');
+          else t.deal(23 + 31 * k, 1.5, from.feet, false, 'smite', 6);
+        } else if (what === 'strike') {
+          const f = t.target.feet, height = Math.max(0, p.y - f.y - 1.85, f.y - p.y);
+          const d = Math.hypot(f.x - p.x, f.z - p.z, height);
+          const wide = 3 + 6 * k;
+          if (d > wide) continue;
+          const falloff = 1 - .65 * d / wide;
+          t.deal((16 + 28 * k) * falloff, 5 * falloff, p, false, 'smite');
+        }
       }
     };
     gaze.onBeat = n => {
-      if (!live() || !under(gaze, target)) return;
       const damage = 9 + Math.min(5, 2 * n);
-      deal(damage, 0, from.feet, false, 'gaze', -4 - Math.min(n, 3));
+      for (const t of targets) if (t.live() && under(gaze, t.target))
+        t.deal(damage, 0, from.feet, false, 'gaze', -4 - Math.min(n, 3));
     };
   }
   return {

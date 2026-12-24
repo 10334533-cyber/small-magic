@@ -45,7 +45,9 @@ import { createRed } from './red.js';
 import { createRift } from './rift.js';
 import { createPurple } from './purple.js';
 import { RED_SANDBOX } from './spells.js';
-import { friendKit, friendRole, sharedStudy } from './friends/mode.js';
+import { friendKit, friendRole, patchFriend, sharedStudy } from './friends/mode.js';
+import { canInvite, hostFriends, leaveFriends } from './friends/entry.js';
+import { FRIEND_COLOURS } from './friends/colours.js';
 import { createLodestar } from './lodestar.js';
 import { createZenith } from './zenith.js';
 import { createNadir } from './nadir.js';
@@ -614,7 +616,7 @@ function autoGrade(ms) {
     // Keep watching Low after the usual Auto window. Don't mistake a
     // cinematic cast or its destruction burst for ordinary play.
     if (auto.left > 0 && --auto.left === 0) autoFound();
-    if (book?.shown || bigEffects.some(inProgress)) { settleAuto(); return; }
+    if (book?.shown || bigEffects.some(inProgress) || friends?.seats.some(busyFriend)) { settleAuto(); return; }
     if (auto.low.sample(ms)) { auto.low.reset(); suggestPerformance(); }
     return;
   }
@@ -1427,13 +1429,12 @@ if (vale) {
 if (friendRole) {
   const { createSession } = await import('./friends/session.js');
   friends = vale.friends = createSession({
-    host: friendRole === 'host', model: other, scene, world, vale, air, fx, fire, ruin, hole, twister,
+    host: friendRole === 'host', model: other, wizards, scene, world, vale, air, fx, fire, ruin, hole, twister,
     sound, walker, me, camera, staff, spells, lowDetail,
     local: { spells, blast, zenith, vermilion, red, purple, lodestar, nadir, cleave, domain, rift,
       smite, gaze, constellation, earth, gather, hole, twister },
     restore: () => resetMeadow(true),
   });
-  vale.players.push({ id: 1, hp: 200, model: other, w: friends.avatar.remote, p: friends.avatar.remote.feet });
 }
 function tick(dt, primeView = false) {
   vale?.perf.begin();
@@ -1459,7 +1460,13 @@ function tick(dt, primeView = false) {
   if (hands) { if (inp.bookHit && handsControls) setTimeout(handsControls, 0); inp.spell = 0; inp.cast = null; inp.book = inp.bookHit = false; }
   if (deaf) { inp.move.x = inp.move.y = 0; inp.look.x = inp.look.y = 0; inp.jump = inp.jumpHeld = false; inp.sprint = false; inp.cast = null; inp.spell = 0; inp.zoom = 0; inp.duel = null; inp.view = false; inp.book = inp.bookHit = false; }
   if (friends) {
-    friends.spar.input(inp, paused || deaf || menuUp || book?.shown);
+    if (friends.blocked) {
+      inp.move.x = inp.move.y = 0;
+      inp.jump = inp.jumpHeld = inp.dash = inp.sprint = inp.strafe = false;
+      inp.cast = null;
+      spells.release(true);
+    }
+    friends.spar.input(inp, paused || deaf || menuUp || book?.shown || friends.blocked);
     if (friends.spar.dead || friends.spar.bound) {
       hop.t = hop.glide = 0;
       hop.asked = dropping = false;
@@ -1768,7 +1775,7 @@ function tick(dt, primeView = false) {
   duel?.update(dt * pace);
   aimLab?.update(net?.playing);
   afterDuel?.();
-  sound?.update(dt, { blast, hole, twister, time, ruin, camera, fire, cast: duel ? duel.cast : spells?.cast, theirs: duel?.theirs ?? friends?.caster.frost, world, walker, gather, lodestar, zenith, nadir, gaze, titanSun: hisEnd > 1.8 ? null : titanFight?.voice ?? null, titanBody: titanSkin && (!bossHud || bossHud.boss > 0) ? titanSkin.voice : null });
+  sound?.update(dt, { blast, hole, twister, time, ruin, camera, fire, cast: duel ? duel.cast : spells?.cast, theirs: duel?.theirs ?? friends?.caster?.frost, world, walker, gather, lodestar, zenith, nadir, gaze, titanSun: hisEnd > 1.8 ? null : titanFight?.voice ?? null, titanBody: titanSkin && (!bossHud || bossHud.boss > 0) ? titanSkin.voice : null });
   hymn?.drive(gather, sound ? sound.quiet : true, dt);
   if (domain) chant?.drive(domain, sound ? sound.quiet : true, dt);
   anthem?.drive(zenith, sound ? sound.quiet : true, dt);
@@ -2058,11 +2065,8 @@ if (vale && !capture && !testing) vale.water.live();
 lap('its measure');
 
 const bigEffects = [purple, rift, doom, zenith, nadir, gaze, gather, time, blast, hole].filter(Boolean);
-if (friends) {
-  // Don't regrade an idle player while their friend casts a cinematic spell.
-  const f = friends.caster;
-  bigEffects.push(...[f.purple, f.rift, f.zenith, f.nadir, f.gaze, f.gather, f.blast, f.hole].filter(Boolean));
-}
+// Guests are attached lazily. A friend's cinematic casts also skew Auto.
+const busyFriend = (s, i) => s && i !== friends.mine && !!s.kit.active;
 const inProgress = effect => effect.phase && effect.phase !== 'idle';
 let last = performance.now();
 function run() {
@@ -2249,7 +2253,8 @@ if (!capture) {
   // send them) and a quick match with whoever else is looking are there where another player can be fought (the game
   // is on Patch); practice against the rival the game makes, and the sandbox, are there anywhere.
   const lobby = document.getElementById('lobby'), grab = document.getElementById('grab');
-  const WHY = { left: 'Your rival left', lost: 'The connection was lost', lost_match: 'The connection was lost', bye: 'You left the match', away: 'You left a ranked match', room_full: 'That duel is full', room_not_found: 'That duel is over', room_needs_update: 'Reload the page to play' };
+  const WHY = { left: 'Your rival left', lost: 'The connection was lost', lost_match: 'The connection was lost', bye: 'You left the match', away: 'You left a ranked match', room_full: 'That room is full', room_not_found: 'That room has closed', room_needs_update: 'Reload the page to play',
+    friends_desktop: 'Open this Sandbox invite on a computer', friends_version: 'Reload the game to join this Sandbox', friends_ended: 'The host has left this Sandbox' };
   const mmss = (ms) => { const t = Math.ceil(ms / 1000); return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`; };
   const signed = (n) => `${n >= 0 ? '+' : '\u2212'}${Math.abs(n)}`;
   // (what the title says of how the last duel ended: a rival who left or lost their connection, this player leaving, or
@@ -2367,6 +2372,10 @@ if (!capture) {
   lab.music = music; lab.sound = sound;
   if (!testing) settle();
   const BACK = { do: 'back', text: 'Back' };
+  const invitesAvailable = () => (titled || VALE) && canInvite();
+  const hostFromTitle = () => invitesAvailable()
+    ? [{ do: 'sandbox', text: 'Sandbox' }, { do: 'openFriends', text: '<em class="new">Invite friends</em>', beside: true }]
+    : [{ do: 'sandbox', text: 'Sandbox', fresh: 'New map' }];
   const key = (k, what) => `<i>${k}</i><span>${what}</span>`;
   /** The bosses, as the title's page of them has them: each one's card (its picture; the window in its frame, his sun in it and where his name stands, in shares of the picture), and sealed ones for those to come. */
   const BOSSES = [
@@ -2430,7 +2439,7 @@ if (!capture) {
     main: () => ({
       text: net?.state.why ? whySaid(net.state.why) : '',
       lines: [
-        { do: 'sandbox', text: 'Sandbox', fresh: 'New map' },
+        ...hostFromTitle(),
         { do: 'duels', text: 'Duels' },
         { do: 'bosses', text: 'Boss fights', fresh: 'New boss' },
         { do: 'handmode', text: 'Hand casting', fresh: 'Webcam' },
@@ -2438,6 +2447,20 @@ if (!capture) {
         { do: 'controls', text: 'Controls' },
         { do: 'settings', text: 'Settings' },
         { do: 'credits', text: 'Credits' },
+      ],
+    }),
+    openFriends: () => ({
+      title: 'Play with friends',
+      text: `<div class="friends-room">
+        <h2>Bellwater Vale</h2>
+        <div class="seats">${FRIEND_COLOURS.map(colour => `<i aria-hidden="true" style="color:${colour}"></i>`).join('')}Up to 4 players · Desktop</div>
+        <p>Open a private Sandbox. Choose <b>Copy invite</b> from the pause menu and send the link to your friends.</p>
+        <p class="small">Friendly fire starts off. You can turn it on any time.</p>
+        ${begun ? '<p><b>Starting a room resets your current Sandbox.</b></p>' : ''}
+      </div>`,
+      lines: [
+        { do: 'hostFriends', text: begun ? 'Start a fresh room' : 'Create room', off: !invitesAvailable() },
+        BACK,
       ],
     }),
     arena: () => ({ title: 'Arena', lines: [{ do: 'afriend', text: 'Play a friend', off: !online }, { do: 'aquick', text: 'Quick match', off: !online }, { do: 'apractise', text: 'Practise' }, BACK] }),
@@ -2487,10 +2510,10 @@ if (!capture) {
       ].map(([k, v]) => key(k, v)).join('') + '</div>' : handsTold ? handsWays() : `<div class="keys">${(device === 'pad' ? (duel
         ? CLASSIC ? [[G('ls'), 'Move'], [G('rs'), 'Aim'], [G('south'), 'Jump, and again in the air'], [G('r2'), `Dash; upward with ${G('south')} held`], [G('r1'), 'Lightning, tapped; fire, held'], [G('l2'), 'Ward'], [G('north'), 'Explosion'], [`${G('l1')} held`, 'Frost'], ['◀ or ▲', 'Wall'], [G('r3'), 'Change the view'], [G('start'), 'Pause']]
         : [[G('ls'), 'Move'], [G('rs'), 'Aim'], [G('south'), 'Jump, and again in the air'], [G('r2'), `Dash; upward with ${G('south')} held`], [G('r1'), 'Vermilion, pressed or held'], ...ORDER.map((i) => [(duel?.loadout ?? MADE)[i], i]).map(([k, i]) => { const b = SLOTS[i].pad.length > 1 ? G(SLOTS[i].pad) : SLOTS[i].pad, PAD = { spear: [`${b} held`, "Zeus's Spear: you leap; let go to throw"], chains: [b, 'Chains, at the rival you look at'], cleave: [`${b}, then ${G('r1')}`, 'Cleave: the stick draws its line'], con: [`${b}, then ${G('r1')}`, 'Constellation: the stick writes its circles'], ward: [b, 'Ward'], singularity: [`${b} held`, 'Singularity: it pulls him in; let go to burst it'], blue: [`${b} held`, 'Blue: lead the star; let go to burst it'], gaze: [`${b} held`, 'Gaze: eyes open where you look'], shield: [`${b} held`, 'Great Shield: let go to throw it back'], earth: [`${b} held`, 'Earth: look over the ground, let go for dragons'], fire: [`${b} held`, 'Fireball: let go to throw'], blast: [b, 'Explosion, where you look'], frost: [`${b} held`, 'Frost, where you look'], wall: [b, 'Wall'] }; return PAD[k]; }), [G('r3'), 'Change the view'], [G('start'), 'Pause']]
-        : [[G('ls'), 'Move'], [G('rs'), 'Look'], [G('l3'), 'Sprint; in the air, drop'], [G('south'), titan ? 'Jump; in the air, dash up' : 'Jump'], [G('east'), titan ? 'Dash' : `Dash; upward with ${G('south')} held`], [G('r2'), 'Cast; hold for more'], ...(COLOSSUS ? [[`${G('r2')}, with the eleventh spell`, 'The Colossus: hold, then let go']] : []), [`${G('l1')} ${G('r1')}`, 'Change spell'], ...(SANDBOX ? [[G('west'), 'Open or close the map']] : []), [G('book'), `The book of spells: ${G('ls')} or ${G('dpad')} steps through it, ${G('south')} takes a spell up, ${G('west')} puts it on a key, ${G('east')} shuts it`], ...(titan ? [] : [[`A spell with no key, taken up`, `The wheel of keys asks which key: push ${G('rs')} toward one and press ${G('south')}; ${G('east')} leaves it`]]), [`${G('l2')} or ${G('r2')} held, in the book`, `The wheel of keys: on a spell, push ${G('rs')} toward a key and let go to tie it there`], [`${G('r2')}, then ${G('r2')} held and ${G('rs')}`, 'Cleave: time stops; draw the line, let go to cut'], [G('l2'), 'Cleave: never mind'], ...(gather && hasSpell('gather') ? [[`${G('r2')} held, facing the sun`, 'Gather: let go to drop it']] : []), ...(zenith && hasSpell('zenith') ? [[titan ? `${G('r2')} held, with Zenith` : `${G('r2')} held, the eleventh spell`, 'Zenith: look where, let go to throw']] : []), ...(titan && !dev ? [] : [[`${G('north')}, held`, 'Reset the meadow']]), [G('r3'), 'Change the view'], [G('start'), 'Pause']])
+        : [[G('ls'), 'Move'], [G('rs'), 'Look'], [G('l3'), 'Sprint; in the air, drop'], [G('south'), titan ? 'Jump; in the air, dash up' : 'Jump'], [G('east'), titan ? 'Dash' : `Dash; upward with ${G('south')} held`], [G('r2'), 'Cast; hold for more'], ...(friends ? [[G('l2'), 'Great Shield with friendly fire on. Let go to counter.']] : []), ...(COLOSSUS ? [[`${G('r2')}, with the eleventh spell`, 'The Colossus: hold, then let go']] : []), [`${G('l1')} ${G('r1')}`, 'Change spell'], ...(SANDBOX ? [[G('west'), 'Open or close the map']] : []), [G('book'), `The book of spells: ${G('ls')} or ${G('dpad')} steps through it, ${G('south')} takes a spell up, ${G('west')} puts it on a key, ${G('east')} shuts it`], ...(titan ? [] : [[`A spell with no key, taken up`, `The wheel of keys asks which key: push ${G('rs')} toward one and press ${G('south')}; ${G('east')} leaves it`]]), [`${G('l2')} or ${G('r2')} held, in the book`, `The wheel of keys: on a spell, push ${G('rs')} toward a key and let go to tie it there`], [`${G('r2')}, then ${G('r2')} held and ${G('rs')}`, 'Cleave: time stops; draw the line, let go to cut'], [G('l2'), 'Cleave: never mind'], ...(gather && hasSpell('gather') ? [[`${G('r2')} held, facing the sun`, 'Gather: let go to drop it']] : []), ...(zenith && hasSpell('zenith') ? [[titan ? `${G('r2')} held, with Zenith` : `${G('r2')} held, the eleventh spell`, 'Zenith: look where, let go to throw']] : []), ...((titan && !dev) || (friends && !friends.host) ? [] : [[`${G('north')}, held`, friends ? 'Reset the world for everyone' : 'Reset the meadow']]), [G('r3'), 'Change the view'], [G('start'), 'Pause']])
         : duel && CLASSIC ? [['W A S D', 'Move'], ['Space', 'Jump, and again in the air'], ['Shift', 'Dash; upward with Space'], ['Left button', 'Lightning, tapped; fire, held'], ['Right button', 'Ward'], ['Q or the wheel', 'Explosion'], ['E, held', 'Frost'], ['F', 'Wall'], ['V', 'Change the view'], ['P or Esc', 'Pause']]
         : duel ? [['W A S D', 'Move'], ['Space', 'Jump, and again in the air'], ['Shift', 'Dash; upward with Space'], ['Left button', 'Vermilion, pressed or held'], ...duelRows(), ['Its key again', 'Put a Cleave or Constellation away'], ['Profile, Duel loadout', 'Your spells for Arena duels'], ['V', 'Change the view'], ['P or Esc', 'Pause'], ['M', 'Sound on or off']]
-        : [['W A S D', 'Move'], ['Shift', titan ? 'Dash. Held on, sprint' : 'Dash; upward with Space. Held on, sprint'], ['Space', titan ? 'Jump; in the air, dash up' : 'Jump'], ['Q', 'Drop, in the air'], ['Left button', 'Cast; hold for more'], [`${keysSaid()}, or the wheel`, 'Change spell'], ["Zeus's Spear: hold, and let go", 'A spear of lightning grows over you; let go to throw it where you look. It plants, and the sky comes down it. Longer is worse'], ['The Gaze: hold, and let go', 'Its mark lies where you point; press and hold, and the eyes open there; let go, and they shut; a quick press is one blow'], ...(SANDBOX ? [['M', 'Open or close the map']] : []), ['Tab', 'The book of spells: a click takes a spell up; Tab again shuts it'], ...(titan ? [] : [['A spell with no key, taken up', 'The wheel of keys asks which key: click one']]), ['Right button held, in the book', 'The wheel of keys: on a spell, flick to a key and let go to tie it there'], [`${keysSaid()}, in the book`, 'Tie the spell pointed at to that key at once'], ['The wheel, in the book', 'Turn the page'], ...(COLOSSUS ? [['The eleventh: hold, then let go', 'The Colossus: a giant strikes where the circle is']] : []), [`${keyOf('cleave')}: click, then drag`, 'Cleave: time stops; draw the line, let go to cut'], ['Right button', 'Cleave: never mind'], ...(gather && hasSpell('gather') ? [[`${keyOf('gather')}: hold, facing the sun`, 'Gather: let go to drop it']] : []), ...(zenith && hasSpell('zenith') ? [[`${keyOf('zenith')}: hold`, 'Zenith: look where, let go to throw']] : []), ...(titan && !dev ? [] : [['R', 'Reset the meadow']]), ['V', 'Change the view'], ['P or Esc', 'Pause'], ['H', 'Hide the line of controls']]).map(([a, b]) => key(a, b)).join('')}</div>`,
+        : [['W A S D', 'Move'], ['Shift', titan ? 'Dash. Held on, sprint' : 'Dash; upward with Space. Held on, sprint'], ['Space', titan ? 'Jump; in the air, dash up' : 'Jump'], ['Q', 'Drop, in the air'], ['Left button', 'Cast; hold for more'], ...(friends ? [['Right button', 'Great Shield with friendly fire on. Let go to counter.'], ['E', 'Great Constellation with Constellation selected'], ...(friends.host ? [['G', 'Toggle friendly fire']] : [])] : []), [`${keysSaid()}, or the wheel`, 'Change spell'], ["Zeus's Spear: hold, and let go", 'A spear of lightning grows over you; let go to throw it where you look. It plants, and the sky comes down it. Longer is worse'], ['The Gaze: hold, and let go', 'Its mark lies where you point; press and hold, and the eyes open there; let go, and they shut; a quick press is one blow'], ...(SANDBOX ? [['M', 'Open or close the map']] : []), ['Tab', 'The book of spells: a click takes a spell up; Tab again shuts it'], ...(titan ? [] : [['A spell with no key, taken up', 'The wheel of keys asks which key: click one']]), ['Right button held, in the book', 'The wheel of keys: on a spell, flick to a key and let go to tie it there'], [`${keysSaid()}, in the book`, 'Tie the spell pointed at to that key at once'], ['The wheel, in the book', 'Turn the page'], ...(COLOSSUS ? [['The eleventh: hold, then let go', 'The Colossus: a giant strikes where the circle is']] : []), [`${keyOf('cleave')}: click, then drag`, 'Cleave: time stops; draw the line, let go to cut'], ['Right button', 'Cleave: never mind'], ...(gather && hasSpell('gather') ? [[`${keyOf('gather')}: hold, facing the sun`, 'Gather: let go to drop it']] : []), ...(zenith && hasSpell('zenith') ? [[`${keyOf('zenith')}: hold`, 'Zenith: look where, let go to throw']] : []), ...((titan && !dev) || (friends && !friends.host) ? [] : [['R', friends ? 'Reset the world for everyone' : 'Reset the meadow']]), ['V', 'Change the view'], ['P or Esc', 'Pause'], ['H', 'Hide the line of controls']]).map(([a, b]) => key(a, b)).join('')}</div>`,
       lines: [BACK],
     }),
     settings: () => ({
@@ -2520,16 +2543,20 @@ if (!capture) {
     }),
     restartQuality: () => ({
       title: 'Change quality', esc: restartFrom,
-      text: `<p>Restart the ${SANDBOX ? 'sandbox' : 'fight'}?</p><p class="small">${SANDBOX ? 'The world will reset.' : 'The fight will start over.'} You can also keep playing and use the new setting next time.</p>`,
+      text: patchFriend && friends?.host
+        ? '<p>Restart the Sandbox?</p><p class="small">Restarting ends the session for everyone. You can keep playing and use the new setting next time.</p>'
+        : `<p>Restart the ${SANDBOX ? 'sandbox' : 'fight'}?</p><p class="small">${SANDBOX ? 'The world will reset.' : 'The fight will start over.'} You can also keep playing and use the new setting next time.</p>`,
       lines: [{ do: restartFrom, text: 'Back' }, { do: 'applyQuality', text: 'Restart now' }],
     }),
     // (in a game: stopped, or, against another player, only the mouse let go, for their page goes on)
-    leaveask: () => ({ title: '', esc: 'resume', text: friends ? '<p><b>Leave the session?</b></p>' + (friends.host ? '<p class="small">This will reset the world for both players.</p>' : '') : `<p><b>Leave the match?</b></p>${net?.stakes ? '<p class="small">It counts as a loss, and Quick match is locked for 2 minutes</p>' : ''}`, lines: [{ do: 'resume', text: 'Keep playing' }, { do: 'leave', text: 'Leave', sure: true }] }),
+    leaveask: () => ({ title: '', esc: 'resume', text: friends ? '<p><b>Leave the session?</b></p>' + (friends.host ? '<p class="small">Leaving ends the session for everyone.</p>' : '') : `<p><b>Leave the match?</b></p>${net?.stakes ? '<p class="small">It counts as a loss, and Quick match is locked for 2 minutes</p>' : ''}`, lines: [{ do: 'resume', text: 'Keep playing' }, { do: 'leave', text: 'Leave', sure: true }] }),
     pause: () => ({
       title: friends ? 'Friends · Bellwater Vale' : net?.playing ? '' : 'Paused', esc: 'resume',
       lines: bossHud && bossHud.boss <= 0
         ? [{ do: 'again', text: 'Fight again' }, { do: 'leave', text: 'Leave to the title' }, { do: 'controls', text: 'Controls' }, { do: 'settings', text: 'Settings' }, { do: 'resume', text: 'Resume' }]
-        : [{ do: 'resume', text: 'Resume' }, auto.queued && { do: 'restartQuality', text: 'Restart in Performance mode' }, ...(travelPage ? [{ do: 'travel', text: 'Map' }] : []), { do: 'controls', text: 'Controls' }, { do: 'settings', text: 'Settings' }, { do: 'leave', text: friends ? 'Leave session' : net?.playing ? 'Leave the duel' : 'Leave to the title' }],
+        : [{ do: 'resume', text: 'Resume' }, auto.queued && { do: 'restartQuality', text: 'Restart in Performance mode' }, ...(travelPage ? [{ do: 'travel', text: 'Map' }] : []),
+          VALE && invitesAvailable() && { do: 'openFriends', text: 'Invite friends', value: 'Up to 4' },
+          { do: 'controls', text: 'Controls' }, { do: 'settings', text: 'Settings' }, { do: 'leave', text: friends ? 'Leave session' : net?.playing ? 'Leave the duel' : 'Leave to the title' }],
     }),
     credits: () => ({
       title: 'Credits',
@@ -2597,7 +2624,7 @@ if (!capture) {
     hear: (what, l) => {
       // Don't queue a burst of old hover sounds on a suspended audio clock.
       if (titled && sound?.ctx.state === 'suspended') return;
-      if (l?.do !== 'menus') sound?.cue('menu', { set: SET.menu, what: what === 'choose' && ['practise', 'friend', 'quick', 'sandbox', 'afriend', 'aquick', 'apractise'].includes(l?.do) ? 'start' : what });
+      if (l?.do !== 'menus') sound?.cue('menu', { set: SET.menu, what: what === 'choose' && ['practise', 'friend', 'quick', 'sandbox', 'hostFriends', 'afriend', 'aquick', 'apractise'].includes(l?.do) ? 'start' : what });
     },
     act: function choose(l) {
       const act = l.do;
@@ -2605,7 +2632,14 @@ if (!capture) {
       if (act === 'again') { if (!touchActive) dom.requestPointerLock?.()?.catch?.(() => {}); setPaused(false); if (fell.going < 0) fell.going = 0; return; }
       // (a match being had, of either duel: asked first, for leaving it loses it; in the Arena it shuts Quick match a while)
       if (act === 'leave' && (friends || net?.fighting) && !l.sure) { page('leaveask'); return; }
-      if (act === 'leave' && friends) return location.reload();
+      if (act === 'leave' && friends) return patchFriend ? leaveFriends() : location.reload();
+      if (act === 'openFriends' && !invitesAvailable()) return;
+      if (act === 'hostFriends') {
+        if (!invitesAvailable() || menu.page !== 'openFriends') return;
+        if (begun) sandboxEvents?.end('switch');
+        else modeChosen('sandbox_friends', 'bellwater');
+        return hostFriends();
+      }
       if (act === 'leave') return leave();
       if (act === 'loadout') { page('loadout'); return; }
       // (a guest asked to sign in: Patch asks them; signed in, the page is drawn again as theirs)
@@ -2792,7 +2826,9 @@ if (!capture) {
   const draw = () => {
     if (!menu || !titled) return;
     const s = net.state, on = menu.page;
-    const want = s.phase === 'joining' ? 'joining' : s.phase === 'waiting' ? (s.mode === 'quick' ? 'quick' : 'friend') : ['friend', 'quick', 'joining'].includes(on) ? (duelSelect ? 'duels' : 'main') : on;
+    // A Sandbox invite can arrive through the same entrance as a Duel.
+    const roomError = /^friends_|^room_(full|not_found|needs_update)$/.test(s.why);
+    const want = roomError && on === 'joining' ? 'main' : s.phase === 'joining' ? 'joining' : s.phase === 'waiting' ? (s.mode === 'quick' ? 'quick' : 'friend') : ['friend', 'quick', 'joining'].includes(on) ? (duelSelect ? 'duels' : 'main') : on;
     if (want !== on) page(want); else menu.draw();
   };
   // Which rules: kept from one visit to the next; in a duel, the keys 5 6 7 8 9 0 change them (the room's maker's do, for both).

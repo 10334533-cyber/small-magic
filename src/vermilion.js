@@ -55,7 +55,7 @@ export function createVermilion({ air, world, fx, ruin, scene, heard }) {
   function frames(p, long, flip = 0.5) { struck.copy(p); ink = 1; inkLeft = long; inkFlip = long * flip; }
 
   const api = {
-    /** Whom it goes after: fn() gives the place on them it makes for, or nothing. */
+    /** Whom it goes after: fn(shot) gives the place on them it makes for, or nothing. */
     set target(fn) { hooks.target = fn; },
     /** Whether it has struck them going from a to b: fn(a, b) gives where, or nothing. */
     set hits(fn) { hooks.hits = fn; },
@@ -85,7 +85,8 @@ export function createVermilion({ air, world, fx, ruin, scene, heard }) {
         last = left === 0;
         if (last) { if (hooks.endless) left = CLIP; else wait = WAIT; }
       }
-      const v = dir.clone().normalize(), mark = hooks.target?.() ?? null;
+      const v = dir.clone().normalize(), shot = { p: from.clone(), v, went: 0, t: 0, lock: false, last, n: 0 };
+      const mark = hooks.target?.(shot) ?? null;
       // (it goes after them unless the look was well wide of them)
       const lock = Boolean(mark) && (hooks.wide ? hooks.wide(from, v) : v.angleTo(tmp.copy(mark).sub(from))) < LOCK;
       const n = told ? told.n ?? 1 : CLIP - left;
@@ -101,7 +102,9 @@ export function createVermilion({ air, world, fx, ruin, scene, heard }) {
       // (the other player's come as their page loosed them, and after a lag a burst of them can be more than there are
       // lights for: the oldest gives way)
       if (shots.length >= MOST) shots.shift();
-      shots.push({ p: from.clone(), v, went: 0, t: 0, lock, last, n });
+      shot.lock = lock;
+      shot.n = n;
+      shots.push(shot);
       heard?.('vermilion', { what: 'shot', n, last, told: Boolean(told) });
       hooks.shot?.(from, tmp.copy(dir).normalize(), lock, last, n, Boolean(told));
       shake = Math.max(shake, 0.3);
@@ -127,7 +130,7 @@ export function createVermilion({ air, world, fx, ruin, scene, heard }) {
         let end = null, onThem = false;
         s.t += dt;
         // (turned after its mark, if it was loosed at one) (pmar's)
-        const goal = s.lock ? hooks.target?.() ?? null : null;
+        const goal = s.lock ? hooks.target?.(s) ?? null : null;
         if (goal && dt > 0) {
           const to = tmp2.copy(goal).sub(s.p), far = to.length(); to.normalize();
           const ang = Math.acos(THREE.MathUtils.clamp(s.v.dot(to), -1, 1)), most = s.t > LONGEST || far < CLOSE ? Math.PI : (TURN + TURN_MORE * s.t) * dt;
@@ -141,7 +144,7 @@ export function createVermilion({ air, world, fx, ruin, scene, heard }) {
           else if (!hit.none && hit.dist < step) end = hit.point.clone();
           const to = end ?? from.clone().addScaledVector(s.v, step);
           // (them in its way)
-          const on = hooks.hits?.(from, to) ?? null;
+          const on = hooks.hits?.(from, to, s) ?? null;
           if (on) { end = on.clone(); onThem = true; }
           s.p.copy(end ?? to); s.went += step;
         }

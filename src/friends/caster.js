@@ -1,4 +1,5 @@
 import { Color, Group, PerspectiveCamera, Vector3 } from 'three';
+import { createAir } from '../air.js';
 import { createBeam } from '../beam.js';
 import { createBlast } from '../blast.js';
 import { createPurple } from '../purple.js';
@@ -16,20 +17,60 @@ import { createSky } from './sky.js';
 import { createStars } from './stars.js';
 import { friendKit } from './mode.js';
 
+// Install one hook pair for the scene. In particular, a player leaving
+// between two others cannot strand a stale callback or remove the other
+// Shrine's flood test. Restore borrowed uniforms in reverse priority order.
+const scenes = new WeakMap();
+function attachEffects(scene, world, lights, flooded) {
+  let shared = scenes.get(scene);
+  if (!shared) {
+    const list = [], before = scene.onBeforeRender, after = scene.onAfterRender;
+    const localFlood = world.flooded;
+    function compose(...args) {
+      before.apply(this, args);
+      for (const item of list) item.lights.compose();
+    }
+    function finish(...args) {
+      for (let i = list.length - 1; i >= 0; i--) list[i].lights.restore();
+      after.apply(this, args);
+    }
+    function floodedAt(x, z) {
+      if (localFlood?.(x, z)) return true;
+      for (const item of list) if (item.flooded(x, z)) return true;
+      return false;
+    }
+    scene.onBeforeRender = compose;
+    scene.onAfterRender = finish;
+    world.flooded = floodedAt;
+    shared = { list, detach() {
+      if (scene.onBeforeRender === compose) scene.onBeforeRender = before;
+      if (scene.onAfterRender === finish) scene.onAfterRender = after;
+      if (world.flooded === floodedAt) world.flooded = localFlood;
+      scenes.delete(scene);
+    } };
+    scenes.set(scene, shared);
+  }
+  const item = { lights, flooded };
+  shared.list.push(item);
+  return () => {
+    shared.list.splice(shared.list.indexOf(item), 1);
+    if (!shared.list.length) shared.detach();
+  };
+}
+
 // Each staff writes its own uniforms. Borrow slots in the existing world
 // shaders only while drawing, so neither simulation sees the other's writes.
-function friendLights(scene, air, world) {
+function friendLights(air, world) {
   const local = air.uniforms, remote = { ...local };
+  // A new seat can arrive mid-cast. Start its spell uniforms at rest
+  // instead of cloning a live caster's rings, sky, winds and fold.
+  const neutral = createAir().uniforms;
   const writable = ['uLamp', 'uLampCol', 'uLampOn', 'uPush', 'uGust', 'uGustDir', 'uGustTail', 'uShock',
     'uWell', 'uWellS', 'uHole', 'uTwist', 'uWind',
     'uCut', 'uCutO', 'uCutA', 'uCutB', 'uCutGlow',
     'uRing', 'uRingCol', 'uRingSides', 'uFlood', 'uRibs', 'uAxis', 'uClash', 'uLoose', 'uFold', 'uRiftPhase',
     'uSeal', 'uSealCol', 'uSealSides', 'uSealWritten', 'uPurpleHeat', 'uPurpleCut', 'uPurpleSky'];
-  for (const name of writable) {
-    if (!local[name]) continue;
-    const v = local[name].value;
-    remote[name] = { value: Array.isArray(v) ? v.map(x => x.clone?.() ?? x) : v.clone?.() ?? v };
-  }
+  for (const name of writable) if (local[name]) remote[name] = neutral[name];
   const weatherDir = new Vector3(), front = new Vector3();
   function weather(dir, amount, swell, hit, clock) {
     weatherDir.copy(dir);
@@ -42,10 +83,8 @@ function friendLights(scene, air, world) {
     obj[key] = value;
   }
   function show(name) { borrow(local[name], 'value', remote[name].value); }
-  const before = scene.onBeforeRender, after = scene.onAfterRender;
   let sky = false, savedSky = 0, enabled = false;
-  function compose(...args) {
-    before.apply(this, args);
+  function compose() {
     if (!enabled) return;
     const colours = local.uLampCol.value;
     for (let i = 0; i < 2; i++) {
@@ -66,15 +105,15 @@ function friendLights(scene, air, world) {
     if ((remote.uFold.value.w || remote.uRiftPhase.value.z) && !(local.uFold.value.w || local.uRiftPhase.value.z))
       for (const k of ['uRibs', 'uAxis', 'uClash', 'uLoose', 'uFold', 'uRiftPhase']) show(k);
     if (remote.uFlood?.value.w && !local.uFlood.value.w) show('uFlood');
-    if (remote.uRing.value.some(v => v.w > 0) && !local.uRing.value.some(v => v.w > 0))
-      for (const k of ['uRing', 'uRingCol', 'uRingSides']) show(k);
-    if (remote.uSeal.value.w > .002) {
-      const i = local.uRing.value.findLastIndex(v => v.w <= .002);
-      if (i >= 0) {
-        borrow(local.uRing.value, i, remote.uSeal.value);
-        borrow(local.uRingCol.value, i, remote.uSealCol.value);
-        borrow(local.uRingSides.value, i, remote.uSealSides.value);
-      }
+    let slot = local.uRing.value.length;
+    for (let i = -1; i < remote.uRing.value.length; i++) {
+      const ring = i < 0 ? remote.uSeal.value : remote.uRing.value[i];
+      if (ring.w <= .002) continue;
+      while (--slot >= 0 && local.uRing.value[slot].w > .002) {}
+      if (slot < 0) break;
+      borrow(local.uRing.value, slot, ring);
+      borrow(local.uRingCol.value, slot, i < 0 ? remote.uSealCol.value : remote.uRingCol.value[i]);
+      borrow(local.uRingSides.value, slot, i < 0 ? remote.uSealSides.value : remote.uRingSides.value[i]);
     }
     for (let i = 1; i <= 3; i++) {
       if (Math.abs(remote.uPush.value[i].w) > Math.abs(local.uPush.value[i].w)) borrow(local.uPush.value, i, remote.uPush.value[i]);
@@ -100,12 +139,6 @@ function friendLights(scene, air, world) {
       saved.pop()[key] = value;
     }
   }
-  function finish(...args) {
-    restore();
-    after.apply(this, args);
-  }
-  scene.onBeforeRender = compose;
-  scene.onAfterRender = finish;
   function reset() {
     restore();
     enabled = false;
@@ -113,25 +146,44 @@ function friendLights(scene, air, world) {
   }
   reset();
   return {
-    air: { ...air, uniforms: remote }, weather, reset,
+    air: { ...air, uniforms: remote }, weather, reset, compose, restore,
     enable() { enabled = true; },
-    dispose() {
-      reset();
-      if (scene.onBeforeRender === compose) scene.onBeforeRender = before;
-      if (scene.onAfterRender === finish) scene.onAfterRender = after;
-    },
   };
 }
 
-export function createFriendCaster({ scene, world, air, fx, fire, ruin, sound, model, walker, camera, lowDetail = () => false }) {
+// Each Rift allocates a planner worker, the collapsing bank meshes and
+// a second posed staff. Start those when this seat selects Rift, not as
+// three new players arrive. The first press still uses the real caster.
+function waitingRift(env) {
+  let spell, contact;
+  return {
+    prepare() {
+      if (spell) return;
+      spell = createRift(env);
+      spell.onContact = contact;
+    },
+    set onContact(fn) { contact = fn; if (spell) spell.onContact = fn; },
+    get phase() { return spell?.phase ?? 'idle'; },
+    get brace() { return spell?.brace ?? 0; },
+    get locked() { return spell?.locked ?? false; },
+    get charge() { return spell?.charge ?? 0; },
+    update(dt, down) { spell?.update(dt, down); },
+    dress() { spell?.dress(); },
+    clear() { spell?.clear(); },
+    cancel() { spell?.cancel(); },
+  };
+}
+
+export function createFriendCaster({ scene, world, air, fx, fire, ruin, sound, seat, model, walker, camera, lowDetail = () => false }) {
   const group = new Group(), eye = new PerspectiveCamera(), tip = new Vector3();
   group.name = 'Friend spells';
+  group.visible = false;
   scene.add(group);
-  const lights = friendLights(scene, air, world);
+  const lights = friendLights(air, world);
   const heard = sound?.friendCue?.() ?? ((what, o) => sound?.cue(what, o));
   // Aim through the sender's lens while rendering billboards for this screen.
-  // The two wizards also need separate pools of debris held up by magic.
-  const env = { scene: group, world, air: lights.air, fx, ruin: ruin.peerFields?.() ?? ruin,
+  // Each wizard also needs a separate pool of debris held up by magic.
+  const env = { scene: group, world, air: lights.air, fx, ruin: ruin.peerFields?.(seat) ?? ruin,
     fire, heard, camera: eye, viewer: camera, walker, model, lowDetail };
   const { smite, gaze } = createSky(env);
   const { constellation, earth } = createStars(env);
@@ -155,8 +207,9 @@ export function createFriendCaster({ scene, world, air, fx, fire, ruin, sound, m
   const ownFlood = world.flooded;
   const domain = createDomain({ ...env, camera: eye, cleave, thrift: lowDetail });
   const peerFlood = world.flooded;
-  world.flooded = (x, z) => ownFlood?.(x, z) || peerFlood(x, z);
-  const rift = model && createRift({ ...env, camera, walker, me: model, replica: true });
+  world.flooded = ownFlood;
+  const detach = attachEffects(scene, world, lights, peerFlood);
+  const rift = model && waitingRift({ ...env, camera, walker, me: model, replica: true });
   const cuts = [];
   const pose = { colour: new Color(), power: 1, circle: 0, kick: 0, pour: false };
   const staff = {
@@ -197,6 +250,7 @@ export function createFriendCaster({ scene, world, air, fx, fire, ruin, sound, m
   function select(key) {
     const index = palette.get(key);
     if (!(index >= 0)) return false;
+    if (key === 'rift') rift?.prepare();
     if (index !== spells.selected) spells.select(index, false);
     return true;
   }
@@ -211,6 +265,7 @@ export function createFriendCaster({ scene, world, air, fx, fire, ruin, sound, m
     constellation.update(dt, dt);
     vermilion.update(dt, dt, camera.position);
     spells.update(dt, dt);
+    group.visible = true;
     lights.enable();
     pending = false;
   }
@@ -257,6 +312,7 @@ export function createFriendCaster({ scene, world, air, fx, fire, ruin, sound, m
     connected = pending = false;
     spells.reset();
     spells.rested();
+    group.visible = false;
     lights.reset();
     Object.assign(pose, { power: 1, circle: 0, kick: 0, pour: false });
   }
@@ -264,8 +320,7 @@ export function createFriendCaster({ scene, world, air, fx, fire, ruin, sound, m
     if (disposed) return;
     disposed = true;
     reset();
-    lights.dispose();
-    world.flooded = ownFlood;
+    detach();
     purple.dispose();
     group.removeFromParent();
     const resources = new Set();

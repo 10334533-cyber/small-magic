@@ -39,7 +39,7 @@ export function createFallbackRuin(ctx) {
   const trees = (c, r) => r >= district && world.trees ? world.trees
     : world.nearTrees?.(c.x, c.z, r) ?? world.trees ?? [];
   function fell(c, r, test, animate, origin = null, field = null) {
-    const ids = [], delayed = peer && animate ? [] : null;
+    const ids = [], delayed = peers?.size && animate ? [] : null;
     for (const tree of trees(c, r)) {
       if (!tree || tree.down || !test(tree)) continue;
       ids.push(tree.id);
@@ -115,20 +115,27 @@ export function createFallbackRuin(ctx) {
   }
   const operations = { model, world, rocks, motion, each, select, detach, fell, flatten };
   const fields = fallbackFields(operations);
-  let peer, secondary;
-  function peerFields() {
-    if (peer) return peer;
-    secondary = fallbackFields(operations, true);
+  let peers;
+  function peerFields(seat = 1) {
+    peers ??= new Map();
+    const prefix = seat + ':';
+    if (peers.has(prefix)) return peers.get(prefix).proxy;
+    const peer = fallbackFields(operations, prefix);
     // Inherit all other operations, including room hooks installed after
     // this point. Only stateful fields need separate ownership.
-    peer = Object.create(this, {
-      squashTall: { get: () => secondary.tall },
-      pressTop: { get: () => secondary.top },
+    const proxy = Object.create(this, {
+      squashTall: { get: () => peer.tall },
+      pressTop: { get: () => peer.top },
     });
-    const { orbit, fling, moon, moonBurst, twist, squashTake, squashTo, squashEnd, press } = secondary.api;
-    return Object.assign(peer, { orbit, fling, moon, moonBurst, twist, squashTake, squashTo, squashEnd, press });
+    const { orbit, fling, moon, moonBurst, twist, squashTake, squashTo, squashEnd, press } = peer.api;
+    peers.set(prefix, { proxy, peer });
+    return Object.assign(proxy, { orbit, fling, moon, moonBurst, twist, squashTake, squashTo, squashEnd, press });
   }
-  const owner = channel => channel.startsWith('peer:') ? secondary : fields;
+  const owner = channel => channel[1] === ':' ? peers?.get(channel.slice(0, 2))?.peer : fields;
+  function clearFields() {
+    fields.clear();
+    peers?.forEach(({ peer }) => peer.clear());
+  }
   function carryPieces(ids, channel, centre) {
     owner(channel)?.replay(ids, channel, centre);
   }
@@ -138,8 +145,7 @@ export function createFallbackRuin(ctx) {
   const banks = fallbackBanks(operations);
   const history = fallbackHistory(ctx, rocks, motion, () => {
     motion.clear();
-    fields.clear();
-    secondary?.clear();
+    clearFields();
     model.clearFlying?.();
   });
   function cleave(sheet) {
@@ -178,8 +184,7 @@ export function createFallbackRuin(ctx) {
   }
   function reset() {
     const mended = model.broken;
-    fields.clear();
-    secondary?.clear();
+    clearFields();
     rocks.reset();
     motion.clear();
     model.reset();

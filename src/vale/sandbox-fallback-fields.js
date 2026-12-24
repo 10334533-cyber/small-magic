@@ -7,11 +7,11 @@ const flat = (a, b) => hypot(a.x - b.x, a.z - b.z);
 const clamp = (u) => min(1, max(0, u));
 const smooth = (x) => { const u = clamp(x); return u * u * (3 - 2 * u); };
 
-export function fallbackFields({ world, model, motion, select, detach, fell, flatten }, peer = false) {
-  // Both casters share one bounded pool. A release only throws the pieces
-  // picked up by this caster, even when both are casting the same spell.
-  const orbitTag = peer ? 'peer:orbit' : 'orbit', moonTag = peer ? 'peer:moon' : 'moon';
-  const twistTag = peer ? 'peer:twist' : 'twist', pressTag = peer ? 'peer:press' : 'press';
+export function fallbackFields({ world, model, motion, select, detach, fell, flatten }, prefix = '') {
+  // All casters share one bounded pool. A release only throws pieces
+  // picked up by this caster, even with four simultaneous gravity spells.
+  const orbitTag = prefix + 'orbit', moonTag = prefix + 'moon';
+  const twistTag = prefix + 'twist', pressTag = prefix + 'press';
   const a = new Vector3(), b = new Vector3(), target = new Vector3(), rot = new Quaternion();
   const waiting = new Map(), due = new Map();
   let tall = 0, pressTop = null;

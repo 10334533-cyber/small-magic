@@ -254,7 +254,7 @@ function createOne({ air, world, fx, fire, ruin, scene, heard }) {
     // (the dust it throws up where it goes in, and what it throws out)
     for (let i = 0, n = Math.round(50 + 90 * p); i < n; i++) { const ang = Math.random() * 6.283, sp = 3 + 9 * Math.random(); fx.spawn({ kind: 2, x: C.x + rnd(1), y: C.y + 0.4, z: C.z + rnd(1), vx: Math.cos(ang) * sp, vy: 1 + 6 * Math.random(), vz: Math.sin(ang) * sp, life: 1.2 + 1.2 * Math.random(), size: [1, 4.5 + 3 * p], colour: PALE, alpha: 0.3, drag: 1.4 }); }
     for (let i = 0, n = Math.round(60 + 100 * p); i < n; i++) { const ang = Math.random() * 6.283, up = Math.random(), sp = 8 + 22 * Math.random(); fx.spawn({ kind: 5, x: C.x, y: C.y + 0.5, z: C.z, vx: Math.cos(ang) * sp * (1 - up * 0.6), vy: sp * up, vz: Math.sin(ang) * sp * (1 - up * 0.6), life: 0.3 + 0.4 * Math.random(), size: [0.04, 0.04], colour: Math.random() < 0.4 ? HOT : RED, alpha: 0.9, rot: 40 + 60 * Math.random() }); }
-    heard?.('smite', { what: 'plant', p: C, from: was, might: p, onHim: Boolean(pin), stick: (on) => { pin = on; } });
+    heard?.('smite', { what: 'plant', p: C, from: was, might: p, onHim: Boolean(pin), seat: pin?.seat, stick: (on) => { pin = on; } });
   }
   /** The spear has called it, and the way is open: the flash begins at the spear and climbs to the sky, as lightning's
    *  bright stroke does; and all the while what the spear stands in carries it to the ground. */
@@ -364,7 +364,7 @@ function createOne({ air, world, fx, fire, ruin, scene, heard }) {
       const ang = Math.random() * 6.283, d = (2 + 7 * p) * Math.sqrt(Math.random()), sp = 4 + 12 * p * Math.random();
       fx.spawn({ kind: 2, x: C.x + Math.cos(ang) * d, y: C.y + 0.4, z: C.z + Math.sin(ang) * d, vx: Math.cos(ang) * sp, vy: 1.5 + 5 * Math.random(), vz: Math.sin(ang) * sp, life: 1.6 + 1.6 * Math.random(), size: [1.2, 5.5 + 5 * p], colour: PALE, alpha: 0.34, drag: 1.2 });
     }
-    heard?.('smite', { what: 'strike', p: C, might: p, onHim: Boolean(pin) });
+    heard?.('smite', { what: 'strike', p: C, might: p, onHim: Boolean(pin), seat: pin?.seat });
   }
 
   return {

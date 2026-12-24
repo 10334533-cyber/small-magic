@@ -15,8 +15,12 @@ function block(ward, amount, bind, key) {
   return { spent, absorbed: Math.floor(amount * spent / cost) };
 }
 
+export const SEATS = 4;
+
+// Keep the wire slots stable through a departure in the middle of the list.
+// A replacement starts fresh without resetting the players still in the room.
 export function createDuo(notify) {
-  const seats = [fresh(), fresh()];
+  const seats = Array.from({ length: SEATS }, fresh);
   let on = false, since = 0;
 
   function publish(event) {
@@ -27,6 +31,9 @@ export function createDuo(notify) {
     on = active;
     for (const s of seats) Object.assign(s, fresh());
     publish({ reset: true });
+  }
+  function clear(i) {
+    Object.assign(seats[i], fresh());
   }
   function protect(i, requested, released = false) {
     const s = seats[i];
@@ -40,7 +47,7 @@ export function createDuo(notify) {
     if (back) s.recovery = RECOVERY;
     publish(back ? { i, back } : undefined);
   }
-  function strike(i, amount, frontal, push, bind = false, key) {
+  function strike(i, amount, frontal, push, bind = false, key, by) {
     const s = seats[i];
     if (!on || !s.hp || s.safe || !Number.isFinite(amount) || amount <= 0) return false;
     amount = Math.round(amount);
@@ -68,17 +75,17 @@ export function createDuo(notify) {
     if (!s.guard) s.stored = 0;
     // Red and Wind push against even an intact shield.
     const force = !s.hp || s.bound ? 0 : loss ? 1 : key === 'red' ? .45 : key === 'wind' ? .3 : 0;
-    publish({ i, loss, absorbed, push: force && push ? push.map(v => v * force) : null,
+    publish({ i, by, loss, absorbed, push: force && push ? push.map(v => v * force) : null,
       bind: caught, counterHit: key === 'counter' });
     return true;
   }
-  function mend(i) {
+  function mend(i, by) {
     const s = seats[i];
-    if (!on || !s.hp || !seats[1-i].hp || (s.hp === LIFE && !s.chill)) return false;
+    if (!on || i === by || !s.hp || !seats[by]?.hp || (s.hp === LIFE && !s.chill)) return false;
     const healed = Math.min(LIFE - s.hp, 6);
     s.hp += healed;
     s.chill = 0;
-    publish({ i, healed });
+    publish({ i, by, healed });
     return true;
   }
   function tick(dt) {
@@ -110,5 +117,5 @@ export function createDuo(notify) {
     }
     if (dirty || since >= .2) publish();
   }
-  return { seats, set, tick, protect, strike, mend, get on() { return on; } };
+  return { seats, set, tick, protect, strike, mend, clear, sync: () => publish(), get on() { return on; } };
 }

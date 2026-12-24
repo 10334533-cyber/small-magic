@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { Vector3, Scene } from 'three';
-import { createWeave, gravityAt } from '../src/friends/weave.js';
+import { createWeave, gravityAt, gravityInRoom } from '../src/friends/weave.js';
 
 globalThis.location = new URL('http://127.0.0.1/?sandbox');
 const { createVermilion } = await import('../src/vermilion.js');
@@ -17,10 +17,15 @@ const kit = () => ({
     take(test) { this.shots = this.shots.filter(s => !test(s.p)); },
   },
 });
+function pair({ host, local, caster, ...options }) {
+  const seats = (host ? [local, caster] : [caster, local]).map(kit => ({ kit }));
+  seats.push(null, null);
+  return createWeave({ host, mine: host ? 0 : 1, active: i => !!seats[i], seats, ...options });
+}
 function room(host = true, options = {}) {
   const local = kit(), caster = kit(), sent = [], marks = [], ruin = { ray: () => null };
   const fx = { spawn: o => marks.push(o) };
-  const weave = createWeave({ host, local, caster, fx, ruin, send: m => sent.push(structuredClone(m)), ...options });
+  const weave = pair({ host, local, caster, fx, ruin, send: m => sent.push(structuredClone(m)), ...options });
   return { weave, local, caster, sent, marks, ruin };
 }
 // First quadrant of the XZ plane, bounded at 15m.
@@ -56,7 +61,7 @@ test('both clients see the same Vermilion spread even if an earlier lock was mis
     const local = kit(), caster = kit();
     const red = (host ? local : caster).vermilion = createVermilion({ fx, air: { uniforms: {} }, scene: new Scene() });
     red.target = () => v(20, 0, 0);
-    const weave = createWeave({ host, local, caster, fx });
+    const weave = pair({ host, local, caster, fx });
     return { red, weave };
   };
   const a = copy(true), b = copy(false);
@@ -75,7 +80,7 @@ test('a charged Singularity swallows a real Vermilion shot crossing its entire c
   caster.vermilion = createVermilion({ fx, air: { uniforms: { uNow: { value: 1 } } }, scene: new Scene(),
     world: { aim: () => ({ none: true, dist: 100 }) }, ruin: { ray: () => null, blast: () => impacts.push('blast') } });
   caster.vermilion.hits = () => impacts.push('player');
-  const weave = createWeave({ host: true, local, caster, fx, send: m => sent.push(m) });
+  const weave = pair({ host: true, local, caster, fx, send: m => sent.push(m) });
   caster.vermilion.shoot(v(-2.5, 0, 0), v(1, 0, 0));
   caster.vermilion.update(.05, .05, v(0, 3, 6));
   assert.equal(caster.vermilion.count, 0);
@@ -89,7 +94,7 @@ test('Cleave tests the finite stroke, not its infinite plane, and expires', () =
   let hill = false;
   const { weave, caster, local, sent, ruin } = room(true, { world: { aim: () => ({ none: !hill, dist: .3 }) } });
   const c = stroke();
-  weave.cut(true, c);
+  weave.cut(0, c);
   c.eye.set(0, 90, 0); // original is scratch storage owned by Cleave
   const crossing = (kit, x, z) => !!kit.vermilion.weave({ p: v(x, -2, z), v: v(0, 1, 0), t: .15, n: 3 }, .05, 100);
   assert(!crossing(local, 5, 5));
@@ -107,7 +112,7 @@ test('Cleave tests the finite stroke, not its infinite plane, and expires', () =
   assert.equal(sent[0].by, 1);
   weave.tick(.2);
   assert(!crossing(caster, 5, 5));
-  weave.cut(false, stroke());
+  weave.cut(1, stroke());
   assert(crossing(local, 5, 5));
   assert.equal(sent[1].by, 0);
   weave.reset();
@@ -117,7 +122,7 @@ test('Cleave tests the finite stroke, not its infinite plane, and expires', () =
 
 test('Cleave catches one moving star in a close volley, including on the peer', () => {
   const host = room(), guest = room(false);
-  host.weave.cut(true, stroke());
+  host.weave.cut(0, stroke());
   const shot = { p: v(4, -2, 4), t: .6 };
   assert(!host.caster.constellation.cut(shot, v(4, -1, 4))); // blocked short
   assert(host.caster.constellation.cut(shot, v(4, 2, 4)));
@@ -133,7 +138,7 @@ test('Cleave catches one moving star in a close volley, including on the peer', 
 test('no queued Cleaves before pairing, and only surviving bolts can ignite Tornado', () => {
   let paired = false, lit = 0;
   const { weave, caster, local } = room(true, { ready: () => paired });
-  weave.cut(true, stroke());
+  weave.cut(0, stroke());
   paired = true;
   caster.spells.firewind = () => { lit++; return true; };
   assert(caster.spells.weave(bolt(3, 4), .03));
@@ -162,4 +167,98 @@ test('host confirmation retires the matching shot, survives a same-frame release
   assert.deepEqual(guest.caster.spells.bolts, [previous]);
   guest.weave.dispose();
   assert(!guest.local.vermilion.weave && !guest.caster.spells.weave);
+});
+
+function party(mine) {
+  const seats = Array.from({ length: 4 }, () => ({ kit: kit(), ready: true }));
+  const active = i => !!seats[i]?.ready;
+  const sent = [];
+  const weave = createWeave({
+    seats, mine, active, host: !mine, fx: { spawn() {} }, send: m => sent.push(structuredClone(m)),
+  });
+  return { seats, active, sent, weave };
+}
+
+test('four wizards see the first actual well contact even when a stronger pull overlaps it', () => {
+  const copies = [0, 1, 2, 3].map(party), host = copies[0];
+  for (const { seats } of copies) {
+    const hole = seats[1].kit.spells.hole;
+    hole.phase = 'open';
+    hole.centre.set(.75, 0, 0);
+    seats[2].kit.spells.lodestar.phase = 'out';
+    // An identical incoming bolt on each staff makes a seat mix-up visible.
+    for (const { kit } of seats) kit.spells.bolts.push(bolt(-1.7, 0, .15));
+  }
+  const { seats, active, sent } = host;
+  const shot = seats[3].kit.spells.bolts[0];
+  assert.equal(gravityInRoom(seats, active, 3, shot.p, {}).kind, 'hole');
+  assert.equal(gravityInRoom(seats, active, 3, v(-1, 0, 0), {}).kind, 'blue');
+  assert.equal(gravityInRoom(seats, active, 1, shot.p, {}).kind, 'blue');
+  assert(seats[3].kit.spells.weave(shot, .1));
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0].kind, 'blue');
+  assert.equal(sent[0].by, 3);
+  for (const copy of copies.slice(1)) {
+    for (const by of [null, '3', -1, 4, 2.5]) copy.weave.receive({ ...sent[0], by });
+    copy.weave.receive(sent[0]);
+    copy.weave.receive(sent[0]);
+    assert.equal(copy.weave.counts.blue, 1);
+    assert.deepEqual(copy.seats.map(s => s.kit.spells.bolts.length), [1, 1, 1, 0]);
+  }
+  for (const copy of copies) copy.weave.dispose();
+});
+
+test('one blade cuts all three other casts, and cannot follow a replacement wizard', () => {
+  const { seats, weave, sent } = party(0);
+  const crossing = i => !!seats[i].kit.vermilion.weave({
+    p: v(5, -2, 5), v: v(0, 1, 0), t: .15, n: 3,
+  }, .05, 100);
+  weave.cut(3, stroke());
+  assert(!crossing(3));
+  assert(crossing(1));
+  assert(seats[2].kit.constellation.cut({ p: v(4, -2, 4), t: .6 }, v(4, 2, 4)));
+  assert(seats[0].kit.spells.weave(bolt(-.9, 4), .05));
+  assert.deepEqual(sent.map(m => [m.by, m.spell]), [[1, 'vermilion'], [2, 'constellation'], [0, 'fire']]);
+  const previous = seats[3].kit;
+  seats[3] = null;
+  weave.attach(3);
+  assert(!previous.spells.weave && !previous.vermilion.weave && !previous.constellation.cut);
+  for (const by of [null, 3, 4, -1]) weave.cut(by, stroke());
+  seats[3] = { kit: kit(), ready: false };
+  weave.attach(3);
+  seats[3].kit.spells.hole.phase = 'open';
+  weave.cut(3, stroke());
+  assert(!seats[1].kit.spells.weave(bolt(-1.6, 0), .05));
+  seats[3].ready = true;
+  assert(!crossing(1));
+  assert(seats[1].kit.spells.weave(bolt(-1.6, 0), .05));
+  assert.equal(sent[3].kind, 'hole');
+  weave.dispose();
+  assert(seats.every(s => !s.kit.vermilion.scatter));
+});
+
+test('late guest launches can be retired on a third screen, but pending hits cannot cross a rejoin', () => {
+  const { seats, weave } = party(3);
+  const packet = { op: 'weave', serial: 1, by: 2, kind: 'blue', spell: 'fire', age: .03, p: [0,0,0], axis: [1,0,0] };
+  weave.receive(packet);
+  seats[2].kit.spells.bolts.push(bolt(-1, 0));
+  weave.tick(.02);
+  assert.equal(seats[2].kit.spells.bolts.length, 0);
+  weave.receive({ ...packet, serial: 2 });
+  seats[2] = { kit: kit(), ready: true };
+  weave.attach(2);
+  seats[2].kit.spells.bolts.push(bolt(-1, 0));
+  weave.tick(.02);
+  assert.equal(seats[2].kit.spells.bolts.length, 1);
+  weave.dispose();
+});
+
+test('the four Vermilion clip streams are distinct and repeatable across browsers', () => {
+  const samples = ({ seats }) => seats.flatMap(({ kit }) =>
+    Array.from({ length: 11 }, (_, n) => kit.vermilion.scatter(n)()));
+  const a = party(0), b = party(3);
+  assert.equal(new Set(samples(a)).size, 44);
+  assert.deepEqual(samples(a), samples(b));
+  a.weave.dispose();
+  b.weave.dispose();
 });

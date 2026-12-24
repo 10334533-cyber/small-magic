@@ -23,7 +23,8 @@ function setup(host = true) {
   const { smite, gaze } = kit;
   const events = [];
   let live = true;
-  const watch = watchSky({ kit, from, target, host, live: () => live, deal: (...args) => events.push(args) });
+  const targets = [{ index: 1, generation: 0, target, live: () => live, deal: (...args) => events.push(args) }];
+  const watch = watchSky({ kit, from, targets, host });
   function step(n) {
     const dt = 1 / 30;
     for (let i = 0; i < n; ++i) {

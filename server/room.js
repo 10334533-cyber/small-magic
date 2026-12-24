@@ -69,6 +69,7 @@ const awayKey = (id) => `away.${id}`;
 export default {
   // (a Quick match room, `ranked`: whoever left a ranked match on purpose lately is turned away)
   async join(room, player) {
+    if (room.mode === 'sandbox') return;
     if (room.memory.bye?.[player.id]) delete room.memory.bye[player.id];
     // (back after the match was kept as lost by them, the one who stayed still on its end: it is over for them, and
     // nothing more is kept of their going)
@@ -79,6 +80,8 @@ export default {
     if (away?.until > room.now()) { room.memory.removed = { ...(room.memory.removed ?? {}), [player.id]: 1 }; room.remove(player, 'away'); }
   },
   async overhear(room, player, m) {
+    // Private Sandbox sparring never records matches, spells or forfeits.
+    if (room.mode === 'sandbox') return;
     // (leaving on purpose, said just before: the leave that follows is a leaving, not a lost connection)
     if (m?.k === 'bye') { room.memory.bye = { ...(room.memory.bye ?? {}), [player.id]: room.now() }; return; }
     // (what went wrong on a page, which it says so it can be found: written down, and nothing else)
@@ -103,6 +106,7 @@ ${String(m.stack ?? '').slice(0, 800)}`); return; }
   // the one who left loses rating, the one who stayed wins it, as if it had been fought out. Leaving is going on purpose,
   // or a dropped connection that didn't come back while Patch held the seat.
   async leave(room, player) {
+    if (room.mode === 'sandbox') return;
     const removed = room.memory.removed?.[player.id];
     if (removed) { delete room.memory.removed[player.id]; return; }
     const said = (await room.store.get('said')) ?? {};

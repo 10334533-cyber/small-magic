@@ -31,6 +31,27 @@ export function gravityAt(other, p, out) {
   return null;
 }
 
+const starWell = {};
+// A star or bolt can have up to three competing wells. Give a core already
+// in contact priority, then prefer the strongest pull, with ties in seat order.
+// For bolts, keep every well for the sweep after the velocity has turned.
+export function gravityInRoom(seats, active, by, p, out = {}, fields = null) {
+  let best = null, power = -1;
+  for (let i = 0; i < seats.length; i++) {
+    const kit = seats[i]?.kit;
+    const well = i !== by && kit && active(i) ? gravityAt(kit, p, fields?.[i] ?? starWell) : null;
+    if (fields && !well) fields[i].kind = null;
+    if (!well) continue;
+    const d = p.distanceTo(well.at);
+    const force = d < well.r ? 1 : (1 - d / well.reach) * (well.kind === 'hole' ? .26 : .2);
+    if (force > power) {
+      best = fields ? well : Object.assign(out, well);
+      power = force;
+    }
+  }
+  return best;
+}
+
 const v = () => new Vector3();
 const colours = { cleave: [1, .83, .42], blue: [.12, .72, 1], hole: [.65, .25, 1] };
 const slots = ['fire', 'vermilion', 'constellation'];
@@ -85,10 +106,12 @@ function flash(fx, kind, p, axis) {
   }
 }
 
-export function createWeave({ host, local, caster, fx, send, world, ruin, ready = () => true }) {
-  // Owner index zero always identifies the host's projectiles on the wire.
-  const kits = host ? [local, caster] : [caster, local];
-  const cuts = [[], []], well = {}, point = v(), step = v(), relative = v(), axis = v(), aim = v();
+export function createWeave({ host, seats, mine, active, fx, send, world, ruin, ready = () => true }) {
+  const hooks = Array(seats.length).fill(null);
+  const cuts = Array.from(seats, () => []);
+  const fields = Array.from(seats, () => ({}));
+  const point = v(), step = v(), relative = v(), axis = v(), aim = v();
+  const occupied = i => Number.isInteger(i) && i >= 0 && i < seats.length && !!seats[i] && active(i);
   const counts = { blue: 0, hole: 0, cleave: 0, bent: 0 };
   const pending = [];
   let serial = 0;
@@ -118,13 +141,21 @@ export function createWeave({ host, local, caster, fx, send, world, ruin, ready 
       size: [.105, .006], colour: colours[field.kind], alpha: .85 });
   }
 
-  function intercept(by, shot, spell, field) {
-    const blades = cuts[by];
-    let t = field ? entry(relative.subVectors(shot.p, field.at), step, field.r) : Infinity;
-    let blade = null;
-    for (const s of blades) {
-      const at = crossing(s, relative.subVectors(shot.p, s.eye), step);
-      if (at < t) { t = at; blade = s; }
+  function intercept(by, shot, spell) {
+    let t = Infinity, blade = null, field = null;
+    for (let i = 0; i < seats.length; i++) {
+      if (i === by || !occupied(i)) continue;
+      // Constellation has its own gravity handler and supplies a clipped
+      // path. For every other bolt decide the first actual contact.
+      const well = fields[i];
+      if (spell !== 'constellation' && well.kind) {
+        const at = entry(relative.subVectors(shot.p, well.at), step, well.r);
+        if (at < t) { t = at; field = well; blade = null; }
+      }
+      for (const s of cuts[i]) {
+        const at = crossing(s, relative.subVectors(shot.p, s.eye), step);
+        if (at < t) { t = at; blade = s; }
+      }
     }
     if (t > 1) return false;
     point.copy(shot.p).addScaledVector(step, t);
@@ -144,36 +175,54 @@ export function createWeave({ host, local, caster, fx, send, world, ruin, ready 
   }
 
   function fly(by, shot, dt, speed) {
-    if (!ready()) return false;
-    const field = gravityAt(kits[1 - by], shot.p, well);
-    if (!field && !cuts[by].length) return false;
+    if (!ready() || !occupied(by)) return false;
+    const field = gravityInRoom(seats, active, by, shot.p, null, fields);
+    if (!field && !cuts.some(nonempty)) return false;
     if (field) turn(shot, field, dt * (speed ?? shot.v.length()));
     if (!host) return false;
     step.copy(shot.v).multiplyScalar((speed ?? 1) * dt);
     if (!speed) step.y -= 3.2 * dt * dt;
-    return intercept(by, shot, speed ? 'vermilion' : 'fire', field);
+    return intercept(by, shot, speed ? 'vermilion' : 'fire');
   }
 
-  const hooks = kits.map((kit, by) => {
+  const nonempty = list => list.length > 0;
+
+  function detach(by) {
+    cuts[by].length = 0;
+    for (let i = pending.length - 1; i >= 0; i--) if (pending[i].by === by) pending.splice(i, 1);
+    const hook = hooks[by];
+    if (!hook) return;
+    const { kit } = hook;
+    if (kit.spells.weave === hook.fire) delete kit.spells.weave;
+    if (kit.vermilion.weave === hook.vermilion) delete kit.vermilion.weave;
+    if (kit.vermilion.scatter === hook.scatter) delete kit.vermilion.scatter;
+    if (host && kit.constellation) kit.constellation.cut = null;
+    hooks[by] = null;
+  }
+
+  function attach(by) {
+    detach(by);
+    const kit = seats[by]?.kit;
+    if (!kit) return;
     const fire = (b, dt) => fly(by, b, dt) || kit.spells.firewind?.(b, dt);
     const vermilion = (s, dt, speed) => fly(by, s, dt, speed);
     // Both views use the same arc for a given wizard and clip slot. Matching
     // by slot also avoids drift if only one machine locks onto an earlier shot.
-    const scatter = n => rng(Math.imul(2 * n + by, 0x9e3779b1));
+    const scatter = n => rng(Math.imul(4 * n + by, 0x9e3779b1));
     kit.spells.weave = fire;
     kit.vermilion.weave = vermilion;
     kit.vermilion.scatter = scatter;
     if (host && kit.constellation) kit.constellation.cut = (shot, end) => {
-      if (!cuts[by].length || !ready()) return false;
+      if (!cuts.some(nonempty) || !ready() || !occupied(by)) return false;
       step.subVectors(end, shot.p);
-      return intercept(by, shot, 'constellation', null);
+      return intercept(by, shot, 'constellation');
     };
-    return { fire, vermilion, scatter };
-  });
+    hooks[by] = { kit, fire, vermilion, scatter };
+  }
+  for (let i = 0; i < seats.length; i++) attach(i);
 
-  function cut(byLocal, c) {
-    if (!host || !ready()) return;
-    const by = byLocal ? 1 : 0;
+  function cut(by, c) {
+    if (!host || !ready() || !occupied(by)) return;
     const end = c.e1.clone().multiplyScalar(Math.sin(c.theta)).addScaledVector(c.e2, -Math.cos(c.theta));
     const along = c.e2.clone().applyAxisAngle(c.n, c.theta / 2);
     cuts[by].push({ eye: c.eye.clone(), planes: [c.n.clone(), c.n.clone().negate(), c.e2.clone(), end],
@@ -183,7 +232,8 @@ export function createWeave({ host, local, caster, fx, send, world, ruin, ready 
   // Only the host cancels a projectile. Resolve the matching visual on the
   // peer, allowing for the different age of its replica. Never call burst.
   function retire(m) {
-    const kit = kits[m.by], at = point.fromArray(m.p);
+    if (!occupied(m.by)) return false;
+    const kit = seats[m.by].kit, at = point.fromArray(m.p);
     if (m.spell === 'constellation') {
       // Stars launch in close volleys. Retire only the nearest replica.
       let nearest = null, best = 36;
@@ -214,14 +264,14 @@ export function createWeave({ host, local, caster, fx, send, world, ruin, ready 
 
   function receive(m) {
     if (host || m?.op !== 'weave' || !Number.isSafeInteger(m.serial) || m.serial <= serial ||
-        ![0, 1].includes(m.by) || !slots.includes(m.spell) || !kinds.includes(m.kind) ||
+        !occupied(m.by) || !slots.includes(m.spell) || !kinds.includes(m.kind) ||
         !validPoint(m.p) || !validPoint(m.axis) || Math.abs(Math.hypot(...m.axis) - 1) > .01 ||
         !Number.isFinite(m.age) || m.age < 0 || m.age > 5) return;
     serial = m.serial;
     counts[m.kind]++;
     flash(fx, m.kind, point.fromArray(m.p), axis.fromArray(m.axis).normalize());
     // A release edge and an instant interception can share a socket batch.
-    if (!retire(m) && m.age < .12 && m.by === 0 && pending.length < 12) pending.push({ ...m, wait: .12 });
+    if (!retire(m) && m.age < .12 && m.by !== mine && pending.length < 36) pending.push({ ...m, wait: .12 });
   }
 
   function tick(dt) {
@@ -229,25 +279,20 @@ export function createWeave({ host, local, caster, fx, send, world, ruin, ready 
       const m = pending[i];
       if (retire(m) || (m.wait -= dt) <= 0) pending.splice(i, 1);
     }
-    for (let by = 0; by < 2; by++) {
-      const blades = cuts[by];
+    for (const blades of cuts) {
       for (let i = blades.length - 1; i >= 0; i--) {
         if ((blades[i].life -= dt) <= 0) blades.splice(i, 1);
       }
     }
   }
   function reset() {
-    pending.length = cuts[0].length = cuts[1].length = serial = 0;
+    pending.length = serial = 0;
+    for (const blades of cuts) blades.length = 0;
     for (const k of Object.keys(counts)) counts[k] = 0;
   }
   function dispose() {
     reset();
-    kits.forEach((kit, by) => {
-      if (kit.spells.weave === hooks[by].fire) delete kit.spells.weave;
-      if (kit.vermilion.weave === hooks[by].vermilion) delete kit.vermilion.weave;
-      if (kit.vermilion.scatter === hooks[by].scatter) delete kit.vermilion.scatter;
-      if (host && kit.constellation) kit.constellation.cut = null;
-    });
+    for (let i = 0; i < seats.length; i++) detach(i);
   }
-  return { tick, cut, receive, reset, dispose, counts };
+  return { attach, tick, cut, receive, reset, dispose, counts };
 }

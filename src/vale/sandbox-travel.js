@@ -1,6 +1,7 @@
 // One of the pause menu's own pages. Its key() also receives D-pad and
 // gamepad actions. There are no listeners or animation loops in play.
 import { BACK_BUTTON } from '../back-button.js';
+import { FRIEND_COLOURS, friendName } from '../friends/colours.js';
 import { SITES } from './layout.js';
 import { paintAtlas, xAt, zAt, width, height } from './hud-atlas.js';
 import './sandbox-travel.css';
@@ -33,6 +34,13 @@ const labels = {
   copper:[18.5,26.6], hushwood:[48.4,22.8], star:[73.6,16.5], academy:[79.5,38.2],
   bellbridge:[48,54.8], inn:[47.5,69.5], cider:[17.3,62.7], saltwind:[79.5,81.7],
 };
+// Search near the true map position first. The last few offsets let a
+// fourth wizard fit between a crowd and an edge of the parchment.
+const offsets = [
+  [0,0],[1,0],[-1,0],[0,1],[0,-1],[1,1],[-1,1],[1,-1],[-1,-1],
+  [2,0],[-2,0],[0,2],[0,-2],[2,1],[-2,1],[2,-1],[-2,-1],[1,2],[-1,2],[1,-2],[-1,-2],
+  [2,2],[-2,2],[2,-2],[-2,-2],
+];
 const ornament = '<svg class="st-flourish" viewBox="0 0 196 12" aria-hidden="true"><path d="M0 6 85 5 90 6 85 7ZM196 6 111 5 106 6 111 7ZM98 0 104 6 98 12 92 6Z"/></svg>';
 const corner = '<svg class="st-corner" viewBox="0 0 90 90" aria-hidden="true"><path d="M1 83V30L9 22V9H22L30 1H83M9 67V37Q9 30 24 24Q30 9 37 9H67M16 16L21 18L18 21Z"/><path fill="currentColor" d="M9 76 6 68 9 59 12 68ZM76 9 68 6 59 9 68 12ZM24 24Q26 35 35 35Q35 26 24 24Z"/></svg>';
 
@@ -50,12 +58,12 @@ function spread(shared) {
       }).join('')}
       <div class="st-player" aria-label="Your position">${arrow}</div>
       ${rose}
-      ${shared ? `<div class="st-friend" aria-label="Friend’s position" hidden>
+      ${shared ? `<div class="st-friend" role="img" hidden>
         <svg viewBox="-12 -12 24 24" aria-hidden="true">
-          <path fill="#171327" stroke="#ffe2a0" stroke-width="1.5" d="M0 -11 8 0 0 11 -8 0Z"/>
-          <path fill="#ffe2a0" d="M0 -6 4 0 0 6 -4 0Z"/>
+          <path fill="#171327" stroke="currentColor" stroke-width="1.5" d="M0 -11 8 0 0 11 -8 0Z"/>
+          <path fill="currentColor" d="M0 -6 4 0 0 6 -4 0Z"/>
         </svg>
-        <span>Friend</span>
+        <span dir="auto"></span>
       </div>` : '<button type="button" class="st-switch">Classic Meadow <span aria-hidden="true">›</span></button>'}
       <div class="st-note" role="status" aria-live="polite"></div>
     </div>
@@ -104,7 +112,14 @@ export function createSandboxTravel({ root, ctx, back, resume, controls, hear = 
   const close = get('.back-btn'), book = get('.st-book'), switchMap = get('.st-switch');
   const pins = [...el.querySelectorAll('.st-pin')];
   const player = get('.st-player'), note = get('.st-note');
-  const friend = get('.st-friend'), friendName = friend?.querySelector('span');
+  const friend = get('.st-friend');
+  const markers = friend && FRIEND_COLOURS.map((colour, seat) => {
+    const pin = seat ? friend.cloneNode(true) : friend;
+    if (seat) friend.after(pin);
+    pin.dataset.seat = seat;
+    pin.style.setProperty('--seat', colour);
+    return { pin, label: pin.querySelector('span') };
+  });
   const captions = [];
   let friendTimer;
   const confirm = get('.st-confirm'), stay = get('.st-stay'), go = get('.st-go');
@@ -123,29 +138,68 @@ export function createSandboxTravel({ root, ctx, back, resume, controls, hear = 
       : `<kbd>↑ ↓ ← →</kbd> Move <i></i> <kbd>Enter</kbd> ${action} <i></i> <kbd>Esc</kbd> Back`;
   }
 
-  // Keep destination targets still while the other wizard moves. Only the
-  // marker yields to a caption or to the local player's blue compass.
-  function locateFriend(px, py) {
-    const feet = friends.ready && friends.avatar?.remote?.feet;
-    if (!feet || !Number.isFinite(feet.x) || !Number.isFinite(feet.z)) {
-      if (!friend.hidden) friend.hidden = true;
-      return;
+  // Resolve the four positions before placing the names. Close groups fan
+  // out a little, leaving both the compass and destination buttons clear.
+  function locateFriends(px, py) {
+    const occupied = [[px,py]];
+    const names = [];
+    const near = (points, x, y, dx, dy) =>
+      points.some(([a,b]) => Math.abs(x-a) < dx && Math.abs(y-b) < dy);
+    for (const marker of markers) marker.active = false;
+    for (const who of friends.players) {
+      const i = who.seat;
+      if (i === friends.mine || !friends.ready || !friends.active(i)) continue;
+      const feet = friends.seats[i]?.walker?.feet;
+      if (!feet || !Number.isFinite(feet.x) || !Number.isFinite(feet.z)) continue;
+      const marker = markers[i];
+      marker.active = true;
+      const { pin, label } = marker;
+      const name = friendName(who);
+      if (label.textContent !== name) {
+        label.textContent = name;
+        pin.setAttribute('aria-label', name + '’s position');
+      }
+      const x = Math.max(2, Math.min(98, 100 * xAt(feet.x) / width));
+      const y = Math.max(2, Math.min(98, 100 * zAt(feet.z) / height));
+      const sign = x < px ? -1 : 1;
+      const up = y < py ? -1 : 1;
+      marker.x = x;
+      marker.y = y;
+      let found = false;
+      for (const [dx,dy] of offsets) {
+        const a = x + sign * dx * 3.8, b = y + up * dy * 4.6;
+        if (a < 2 || a > 98 || b < 2 || b > 98 || near(occupied, a, b, 3.6, 4.3)) continue;
+        const crowded = near(captions, a, b, 15, 4.4);
+        if (!found || !crowded) {
+          marker.x = a;
+          marker.y = b;
+          found = true;
+        }
+        if (!crowded) break;
+      }
+      occupied.push([marker.x, marker.y]);
+      pin.style.left = percent(marker.x, 100);
+      pin.style.top = percent(marker.y, 100);
     }
-    let x = 100 * xAt(feet.x) / width, y = 100 * zAt(feet.z) / height;
-    if (Math.abs(px-x) < 3.3 && Math.abs(py-y) < 3.8) {
-      x = px + (px > 95 || (px > 5 && x < px) ? -3.4 : 3.4);
+    for (const { pin, label, active, x, y } of markers) {
+      if (pin.hidden === active) pin.hidden = !active;
+      if (!active) continue;
+      // When several wizards meet, place the outer labels beside their
+      // diamonds. Keep the pins anchored even if a town caption wins.
+      const side = x < px ? -9.2 : 9.2;
+      const choices = [[0,-3.7,'above'], [0,3.7,'below'], [side,0,side < 0 ? 'left' : 'right'],
+        [-side,0,side < 0 ? 'right' : 'left']];
+      const spot = choices.find(([dx,dy]) => {
+        const a = x + dx, b = y + dy;
+        return a > 8 && a < 92 && b > 9 && b < 97 && !near(occupied, a, b, 9, 3.6) &&
+          !near(captions, a, b, 21, 4.4) && !near(names, a, b, 15, 3.3);
+      });
+      if (label.hidden === !!spot) label.hidden = !spot;
+      if (spot) {
+        if (label.className !== spot[2]) label.className = spot[2];
+        names.push([x + spot[0], y + spot[1]]);
+      }
     }
-    for (const [cx,cy] of captions) {
-      if (Math.abs(x-cx) < 15 && Math.abs(y-cy) < 4.4) y = cy + (y > cy ? 4.4 : -4.4);
-    }
-    const above = y - 3.7;
-    const hideName = x < 6 || x > 94 || above < 9 ||
-      (Math.abs(px-x) < 7 && Math.abs(py-above) < 4) ||
-      captions.some(([cx,cy]) => Math.abs(x-cx) < 19 && Math.abs(above-cy) < 4.4);
-    if (friendName.hidden !== hideName) friendName.hidden = hideName;
-    friend.style.left = percent(x, 100);
-    friend.style.top = percent(y, 100);
-    if (friend.hidden) friend.hidden = false;
   }
 
   function locate() {
@@ -174,8 +228,8 @@ export function createSandboxTravel({ root, ctx, back, resume, controls, hear = 
       else pin.removeAttribute('aria-current');
     });
     if (friend) {
-      locateFriend(x, y);
-      friendTimer = setInterval(() => locateFriend(x, y), 100);
+      locateFriends(x, y);
+      friendTimer = setInterval(() => locateFriends(x, y), 100);
     }
     switchMap?.classList.toggle('st-shift', Math.abs(x-50) < 15 && y > 89);
     note.textContent = '';

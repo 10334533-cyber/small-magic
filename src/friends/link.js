@@ -1,7 +1,8 @@
-// Friend sessions are served only from the local playtest server. Each URL is
-// a seat key. The host learns the other URL only through its own handshake.
+// Local playtest transport. Each URL identifies one seat, reusing it when
+// rejoining. The host receives the next available guest link on each change.
 const MAX_FRAME = 256 * 1024 + 4096; // Snapshot plus envelope.
 const MAX_QUEUE = 4 * 1024 * 1024;
+const validSeat = i => Number.isInteger(i) && i >= 0 && i < 4;
 const isObject = value => !!value && typeof value === 'object' && !Array.isArray(value);
 
 export function createLink({ onMessage, onStatus }) {
@@ -16,19 +17,21 @@ export function createLink({ onMessage, onStatus }) {
   const encoder = new TextEncoder();
   const decoder = new TextDecoder('utf-8', { fatal: true });
   let socket, timer, stopped = false, delay = 500;
-  let connected = false, paired = false, invite = '';
+  let connected = false, paired = false, invite = '', seat = -1, players = [];
 
-  function status(online, together, reason) {
+  function status(online, roster, reason) {
     connected = online;
-    paired = together;
-    onStatus?.({ connected, paired, ...(reason ? { reason } : {}) });
+    players = roster;
+    paired = online && players.length > 1 && players.some(p => p.seat === 0);
+    if (!online) invite = '';
+    onStatus?.({ connected, paired, seat, players, ...(reason ? { reason } : {}) });
   }
 
   function retry() {
     if (stopped) return;
     timer = setTimeout(connect, delay);
     delay = Math.min(5000, delay * 2);
-    status(false, false, 'reconnecting');
+    status(false, [], 'reconnecting');
   }
 
   function connect() {
@@ -49,18 +52,24 @@ export function createLink({ onMessage, onStatus }) {
       if (socket !== ws || stopped) return;
       let packet;
       const control = typeof data === 'string';
-      try { packet = JSON.parse(control ? data : decoder.decode(data)); }
+      const bytes = control ? null : new Uint8Array(data);
+      try { packet = JSON.parse(control ? data : decoder.decode(bytes.subarray(1))); }
       catch { return; }
       if (!isObject(packet)) return;
       if (control) {
-        if (typeof packet.paired !== 'boolean') return;
-        if (role === 'host' && /^\/[a-zA-Z0-9_-]{32}\/\?sandbox&friends=guest$/.test(packet.invite)) {
-          invite = new URL(packet.invite, page).href;
-        }
+        const roster = packet.players;
+        if (!validSeat(packet.seat) || (role === 'host') !== (packet.seat === 0) ||
+            (seat !== -1 && packet.seat !== seat) || !Array.isArray(roster) || roster.length > 4 ||
+            !roster.every(p => validSeat(p?.seat) && typeof p.name === 'string') ||
+            new Set(roster.map(p => p.seat)).size !== roster.length ||
+            !roster.some(p => p.seat === packet.seat)) return;
+        seat = packet.seat;
+        invite = role === 'host' && /^\/[a-zA-Z0-9_-]{32}\/\?sandbox&friends=guest$/.test(packet.invite)
+          ? new URL(packet.invite, page).href : '';
         delay = 500;
-        status(true, packet.paired);
-      } else if (paired) {
-        onMessage?.(packet);
+        status(true, roster);
+      } else if (paired && bytes[0] !== seat && players.some(p => p.seat === bytes[0])) {
+        onMessage?.(packet, bytes[0]);
       }
     };
   }
@@ -70,12 +79,17 @@ export function createLink({ onMessage, onStatus }) {
     get connected() { return connected; },
     get paired() { return paired; },
     get invite() { return invite; },
-    send(obj) {
+    get seat() { return seat; },
+    send(obj, to) {
       if (!paired || socket?.readyState !== WebSocket.OPEN || !isObject(obj)) return false;
+      if (to != null && (to === seat || !players.some(p => p.seat === to))) return false;
       try {
         const bytes = encoder.encode(JSON.stringify(obj));
-        if (bytes.length > MAX_FRAME || socket.bufferedAmount + bytes.length > MAX_QUEUE) return false;
-        socket.send(bytes);
+        if (bytes.length > MAX_FRAME || socket.bufferedAmount + bytes.length + 1 > MAX_QUEUE) return false;
+        const frame = new Uint8Array(1 + bytes.length);
+        frame[0] = to ?? 255;
+        frame.set(bytes, 1);
+        socket.send(frame);
         return true;
       } catch { return false; }
     },
@@ -86,7 +100,7 @@ export function createLink({ onMessage, onStatus }) {
       const previous = socket;
       socket = null;
       previous?.close(1000);
-      status(false, false, 'closed');
+      status(false, [], 'closed');
     },
   };
 }

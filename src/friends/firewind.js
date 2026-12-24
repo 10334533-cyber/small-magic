@@ -30,12 +30,12 @@ function burst(fx, p, steam) {
 }
 
 const blank = () => ({ vortex: null, heat: 0, cold: 0, surge: 0, burning: false, last: 0, pending: '' });
-export function createFirewind({ host, local, caster, camera, fx, fire, ruin, send, ready }) {
-  // Label the storm by its owner's seat, not the source of the Fire shot.
-  const kits = host ? [local, caster] : [caster, local];
-  const eyes = host ? [camera, caster.eye] : [caster.eye, camera];
+export function createFirewind({ host, local, caster, camera, fx, fire, ruin, send, ready = () => true,
+  kits = host ? [local, caster] : [caster, local], active = () => true, mine = host ? 0 : 1 }) {
+  // Every storm belongs to the caster of Tornado, regardless of who
+  // supplies the fire or frost. Heat remains independent across storms.
   const storms = kits.map(blank), delta = new Vector3();
-  let count = 0, doused = 0;
+  let count = 0, doused = 0, disposed = false;
 
   function transition(i, hot) {
     const s = storms[i], p = kits[i].twister.base;
@@ -51,51 +51,71 @@ export function createFirewind({ host, local, caster, camera, fx, fire, ruin, se
   }
 
   function frost(i) {
-    const { cast } = kits[1 - i].spells, s = storms[i];
-    if (cast.pour !== 'frost' || !s.vortex) return false;
-    const eye = eyes[1 - i], p = kits[i].twister.base;
-    // The stream can hit the funnel above ground. Stop at the actual
-    // spell's wall / wizard contact, or at its native 17 m reach.
-    if (cast.target) {
-      if (Math.abs(cast.target.y - p.y) < 2 &&
-          Math.hypot(cast.target.x - p.x, cast.target.z - p.z) <= s.vortex.r0 + cast.spread) return true;
-      delta.subVectors(cast.target, eye.position);
-    } else eye.getWorldDirection(delta).multiplyScalar(17);
-    return entry(s.vortex, eye.position, delta, .3) !== null;
+    const s = storms[i], p = kits[i].twister.base;
+    for (let j = 0; j < kits.length; ++j) {
+      if (i === j || !kits[j] || !active(j)) continue;
+      const { cast } = kits[j].spells;
+      if (cast.pour !== 'frost') continue;
+      const eye = j === mine ? camera : kits[j].eye;
+      // The stream can hit the funnel above ground. Stop at the actual
+      // spell's wall / wizard contact, or at its native 17 m reach.
+      if (cast.target) {
+        if (Math.abs(cast.target.y - p.y) < 2 &&
+            Math.hypot(cast.target.x - p.x, cast.target.z - p.z) <= s.vortex.r0 + cast.spread) return true;
+        delta.subVectors(cast.target, eye.position);
+      } else eye.getWorldDirection(delta).multiplyScalar(17);
+      if (entry(s.vortex, eye.position, delta, .3) !== null) return true;
+    }
+    return false;
   }
 
-  function bolt(i, b, dt) {
-    const s = storms[i];
-    if (!s.vortex || !kits[i].twister.down || !ready()) return false;
+  function bolt(by, b, dt) {
+    if (disposed || !ready() || !active(by)) return false;
     delta.copy(b.v);
     delta.y -= 3.2 * dt;
     delta.multiplyScalar(dt);
-    const t = entry(s.vortex, b.p, delta, .3 + .3 * b.big);
-    if (t === null) return false;
-    const far = delta.length() * t;
+    let first = Infinity, owner = -1;
+    for (let i = 0; i < kits.length; ++i) {
+      const s = storms[i];
+      if (i === by || !s.vortex || !kits[i]?.twister.down || !active(i)) continue;
+      const t = entry(s.vortex, b.p, delta, .3 + .3 * b.big);
+      if (t !== null && t < first) { first = t; owner = i; }
+    }
+    if (owner < 0) return false;
+    const far = delta.length() * first;
     if (far > 0 && ruin?.ray(b.p, delta.normalize(), far) != null) return false;
-    // Both simulations can swallow a bolt immediately. Only the host
-    // changes the fire level, including when a storm crosses wild fire.
-    if (host) { s.cold = 0; s.surge = .42; }
+    // A bolt can light only the first funnel along the unobstructed path.
+    // Every client predicts its removal, but only the host can set heat.
+    if (host) { storms[owner].cold = 0; storms[owner].surge = .42; }
     return true;
   }
 
-  kits.forEach((kit, i) => {
-    kit.spells.firewind = (b, dt) => bolt(1 - i, b, dt);
+  const bound = kits.map(() => null);
+  function attach(i) {
+    const old = bound[i];
+    if (old) {
+      delete old.spells.firewind;
+      delete old.twister.temper;
+    }
+    const kit = bound[i] = disposed ? null : kits[i];
+    const s = storms[i] = blank();
+    if (!kit) return;
+    kit.spells.firewind = (b, dt) => bolt(i, b, dt);
     kit.twister.temper = (native, vortex, dt) => {
-      if (!ready()) return native;
-      const s = storms[i];
+      if (!ready() || !active(i)) return native;
       s.vortex = vortex;
       if (!host) return s.heat;
       if (s.cold > 0) return 0;
       if (s.surge > 0) return Math.min(1, Math.max(.34, native + dt * 2.8));
       return native;
     };
-  });
+  }
+  for (let i = 0; i < kits.length; ++i) attach(i);
 
   function tick(dt) {
-    if (!ready()) return;
-    for (let i = 0; i < 2; ++i) {
+    if (disposed || !ready()) return;
+    for (let i = 0; i < kits.length; ++i) {
+      if (!kits[i] || !active(i)) continue;
       const s = storms[i], tw = kits[i].twister;
       if (tw.phase === 'idle' || tw.phase === 'lift') {
         if (s.vortex || s.heat) Object.assign(s, blank());
@@ -127,7 +147,7 @@ export function createFirewind({ host, local, caster, camera, fx, fire, ruin, se
     }
   }
   function receive({ i, heat, change }) {
-    if (host || (i !== 0 && i !== 1) || !Number.isFinite(heat) || heat < 0 || heat > 1 ||
+    if (host || disposed || !Number.isInteger(i) || !kits[i] || !active(i) || !Number.isFinite(heat) || heat < 0 || heat > 1 ||
         !['', 'lit', 'cold', 'out'].includes(change)) return;
     const s = storms[i];
     s.heat = heat;
@@ -140,11 +160,9 @@ export function createFirewind({ host, local, caster, camera, fx, fire, ruin, se
     for (const s of storms) Object.assign(s, blank());
   }
   function dispose() {
+    disposed = true;
     reset();
-    for (const kit of kits) {
-      delete kit.spells.firewind;
-      delete kit.twister.temper;
-    }
+    for (let i = 0; i < kits.length; i++) attach(i);
   }
-  return { tick, receive, reset, dispose, get count() { return count; }, get doused() { return doused; } };
+  return { attach, tick, receive, reset, dispose, get count() { return count; }, get doused() { return doused; } };
 }

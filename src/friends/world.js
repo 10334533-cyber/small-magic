@@ -9,17 +9,77 @@ const positive = (n, max) => Number.isFinite(n) && n > 0 && n <= max;
 const quiet = { spawn() {} };
 const fieldNames = ['orbit', 'moon', 'twist', 'press'];
 
-function fieldLabel(field) {
-  const c = field?.centre;
-  return c && [field.channel, c.x, c.y, c.z];
+// Within a row, scorch, ice and growth usually affect one channel.
+// Use a 24-bit starting cell followed by 3 channel flags + 5 run bits.
+// Omitted channels are zeroes, including marks cleared by later spells.
+const maxCells = 3072;
+function packCells(indices, marks, data) {
+  const bytes = [];
+  for (let at = 0; at < indices.length;) {
+    const first = indices[at];
+    let n = 0, channels = 0;
+    do {
+      const i = first + n++;
+      marks[i] = (marks[i] & 0xffff00) | data[i * 4];
+      channels |= marks[i];
+    } while (n < 32 && indices[at + n] === first + n);
+    const burn = channels & 255, frost = channels & 0xff00, bloom = channels & 0xff0000;
+    const flags = (burn ? 32 : 0) | (frost ? 64 : 0) | (bloom ? 128 : 0);
+    bytes.push(first >> 16, first >> 8 & 255, first & 255, flags | (n - 1));
+    while (n--) {
+      const mark = marks[indices[at++]];
+      if (burn) bytes.push(mark & 255);
+      if (frost) bytes.push(mark >> 8 & 255);
+      if (bloom) bytes.push(mark >> 16);
+    }
+  }
+  return btoa(String.fromCharCode(...bytes));
 }
 
-function carriedField(a) {
-  if (!Array.isArray(a) || a.length !== 4 || typeof a[0] !== 'string' ||
+function unpackCells(cells, marks, state, changed) {
+  if (typeof cells !== 'string' || cells.length > 7 * maxCells * 4 / 3) return;
+  let bytes;
+  try { bytes = atob(cells); } catch { return; }
+  let count = 0;
+  for (let p = 0; p < bytes.length;) {
+    if (p + 4 > bytes.length) return;
+    let i = bytes.charCodeAt(p++) * 65536 + bytes.charCodeAt(p++) * 256 + bytes.charCodeAt(p++);
+    const header = bytes.charCodeAt(p++), n = (header & 31) + 1;
+    const width = (header >> 5 & 1) + (header >> 6 & 1) + (header >> 7);
+    count += n;
+    const end = i + n;
+    if (end > marks.length || count > maxCells || p + width * n > bytes.length) return;
+    for (; i < end; i++) {
+      const at = i * 4;
+      const burn = state.data[at] = header & 32 ? bytes.charCodeAt(p++) : 0;
+      const frost = state.data[at + 1] = header & 64 ? bytes.charCodeAt(p++) : 0;
+      const bloom = state.data[at + 3] = header & 128 ? bytes.charCodeAt(p++) : 0;
+      marks[i] = burn | (frost << 8) | (bloom << 16);
+      changed?.(i);
+    }
+  }
+  state.touch();
+}
+
+function fieldLabel(field) {
+  const c = field?.centre;
+  if (!c) return;
+  const tag = field.channel;
+  const remote = tag[1] === ':';
+  const seat = remote ? Number(tag[0]) : 0;
+  const kind = fieldNames.indexOf(remote ? tag.slice(2) : tag);
+  if (kind >= 0) return [seat * fieldNames.length + kind, c.x, c.y, c.z];
+}
+
+function carriedField(a, mine) {
+  if (!Array.isArray(a) || a.length !== 4 || !Number.isInteger(a[0]) || a[0] < 0 || a[0] >= 4 * fieldNames.length ||
       !a.slice(1).every(n => Number.isFinite(n) && Math.abs(n) < 2048)) return null;
-  // The host's local field is the guest's replica, and vice versa.
-  const peer = a[0].startsWith('peer:'), kind = peer ? a[0].slice(5) : a[0];
-  return fieldNames.includes(kind) ? { channel: peer ? kind : 'peer:' + kind, centre: new Vector3().fromArray(a, 1) } : null;
+  // The host is seat zero on every screen. Only the owner uses the bare
+  // channel. With an unnumbered two-seat replica there is only one peer.
+  const seat = Math.floor(a[0] / fieldNames.length);
+  const current = typeof mine === 'function' ? mine() : mine;
+  const prefix = seat === (current ?? 1) ? '' : (current == null ? 1 : seat) + ':';
+  return { channel: prefix + fieldNames[a[0] % fieldNames.length], centre: new Vector3().fromArray(a, 1) };
 }
 
 function terrainCommand(key, args) {
@@ -93,11 +153,11 @@ function replay(command, edits) {
   else if (key === 'bare' || key === 'boil' || key === 'unboil') edits[key](x, z, r);
 }
 
-export function createSharedWorld({ host, vale, world, ruin, send }) {
+export function createSharedWorld({ host, mine, vale, world, ruin, send }) {
   const { destruction: model, vegetation } = vale;
   const names = model.ids();
   const index = host && new Map(names.map((name, i) => [name, i]));
-  const undo = [], journal = [], pending = [], edits = {};
+  const undo = [], journal = [], pending = [], snapshots = new Map(), edits = {};
   let cursor = 0, treeCount = 0, revision = vegetation.revision, disposed = false, resetting = false;
   function replace(object, key, fn) {
     const prior = Object.getOwnPropertyDescriptor(object, key);
@@ -188,7 +248,6 @@ export function createSharedWorld({ host, vale, world, ruin, send }) {
   // Flames still flicker locally. Only send the settled burn, not every tick.
   const state = world.state, changed = state.changed;
   const marks = new Uint32Array(state.data.length / 4), dirty = new Set();
-  const cellStride = 2 ** 24;
   replace(state, 'changed', i => {
     if (!resetting && i >= 0) {
       const at = i * 4;
@@ -209,59 +268,96 @@ export function createSharedWorld({ host, vale, world, ruin, send }) {
 
   let delay = 0;
   function drained() {
-    return !pending.length && !dirty.size && cursor === journal.length && revision === vegetation.revision;
+    return !host || (!snapshots.size && !pending.length && !dirty.size &&
+      cursor === journal.length && revision === vegetation.revision);
+  }
+  function terrainPacket(from, limit) {
+    let end = from, bytes = 0;
+    while (end < limit && bytes < 12000 && end - from < 128) {
+      bytes += JSON.stringify(journal[end++]).length + 1;
+    }
+    return { from, terrain: journal.slice(from, end) };
+  }
+  // Each arrival has its own prefix of the terrain journal. Avoid moving
+  // existing clients' cursors, even if a second player joins during replay.
+  function replaySnapshot(to, snap) {
+    if (snap.full) {
+      if (send(snap.full, to) === false) return false;
+      snap.full = null;
+    }
+    while (snap.at < snap.limit) {
+      const part = terrainPacket(snap.at, snap.limit);
+      if (send(part, to) === false) return false;
+      snap.at += part.terrain.length;
+    }
+    while (snap.cell < marks.length) {
+      const indices = [];
+      let i = snap.cell;
+      for (; i < marks.length && indices.length < maxCells; i++) {
+        if (marks[i] || state.data[i * 4]) indices.push(i);
+      }
+      if (indices.length && send({ cells: packCells(indices, marks, state.data) }, to) === false) return false;
+      snap.cell = i;
+    }
+    return true;
   }
   function flush(dt = Infinity) {
     if (!host || disposed || resetting) return;
-    // Two gravity spells and a sustained beam can produce many fractures
+    // Several gravity spells and a sustained beam can produce many fractures
     // per frame. Batch them in order without losing individual impacts.
     delay = Math.max(0, delay - dt);
     if (delay > 0 || drained()) return;
     delay = 1 / 30;
+    // Send the joining seat its initial state before any more broadcasts.
+    // Current players keep their pending increments, including any edits
+    // that arrived during the replay. Duplicate indices are idempotent.
+    for (const [to, snap] of snapshots) {
+      if (!replaySnapshot(to, snap)) return;
+      snapshots.delete(to);
+    }
     collectTrees();
     // The link is ordered. Keep an unsent prefix until the socket accepts
     // it, or replace it with a fresh snapshot after a disconnect.
     while (pending.length) {
       let count = 1;
-      if (!pending[0].full) {
-        let ids = pending[0].parts?.length || pending[0].trees?.length || 0;
-        while (count < pending.length && count < 64) {
-          ids += pending[count].parts?.length || pending[count].trees?.length || 0;
-          if (ids > 6400) break;
-          count++;
-        }
+      let ids = pending[0].parts?.length || pending[0].trees?.length || 0;
+      while (count < pending.length && count < 64) {
+        ids += pending[count].parts?.length || pending[count].trees?.length || 0;
+        if (ids > 2400) break;
+        count++;
       }
       if (send(count === 1 ? pending[0] : { changes: pending.slice(0, count) }) === false) return;
       pending.splice(0, count);
     }
     while (cursor < journal.length) {
-      let end = cursor, bytes = 0;
-      while (end < journal.length && bytes < 48000 && end - cursor < 128) {
-        bytes += JSON.stringify(journal[end++]).length + 1;
-      }
-      if (send({ from: cursor, terrain: journal.slice(cursor, end) }) === false) return;
-      cursor = end;
+      const part = terrainPacket(cursor, journal.length);
+      if (send(part) === false) return;
+      cursor += part.terrain.length;
     }
     while (dirty.size) {
-      const cells = [];
+      const indices = [];
       for (const i of dirty) {
-        marks[i] = (marks[i] & 0xffff00) | state.data[i * 4];
-        cells.push(i * cellStride + marks[i]);
-        if (cells.length === 4096) break;
+        indices.push(i);
+        if (indices.length === maxCells) break;
       }
-      if (send({ cells }) === false) return;
-      for (const word of cells) dirty.delete(Math.floor(word / cellStride));
+      if (send({ cells: packCells(indices, marks, state.data) }) === false) return;
+      for (const i of indices) dirty.delete(i);
     }
   }
 
-  function snapshot() {
+  function snapshot(to, first = to == null) {
     if (!host || disposed || resetting) return;
-    pending.length = cursor = 0;
-    revision = vegetation.revision;
     const trees = vegetation.destroyedIds();
-    treeCount = trees.length;
-    pending.push({ full: true, parts: model.snapshot().broken.map(id => index.get(id)), trees });
-    for (let i = 0; i < marks.length; i++) if (marks[i] || state.data[i * 4]) dirty.add(i);
+    if (first && !snapshots.size) {
+      // No existing guest needs the host's pre-join backlog.
+      pending.length = 0;
+      dirty.clear();
+      revision = vegetation.revision;
+      treeCount = trees.length;
+      cursor = journal.length;
+    }
+    const full = { full: true, parts: model.snapshot().broken.map(id => index.get(id)), trees };
+    snapshots.set(to, { full, at: 0, limit: journal.length, cell: 0 });
     flush();
   }
 
@@ -271,7 +367,7 @@ export function createSharedWorld({ host, vale, world, ruin, send }) {
       const ids = m.parts.map(i => names[i]);
       if (m.full) model.applySnapshot({ v: 1, broken: ids });
       else {
-        lifting = carriedField(m.carry);
+        lifting = carriedField(m.carry, mine);
         let changed;
         try { changed = model.applyBreaks(ids); }
         finally { lifting = null; }
@@ -284,7 +380,7 @@ export function createSharedWorld({ host, vale, world, ruin, send }) {
     if (Array.isArray(m.trees) && m.trees.length <= world.trees.length && m.trees.every(Number.isInteger)) {
       if (m.full) vegetation.restoreDestroyed(m.trees);
       else {
-        const field = carriedField(m.carry);
+        const field = carriedField(m.carry, mine);
         const fresh = field && Array.from(new Set(m.trees), i => world.trees[i]).filter(t => t && !t.down);
         if (fell(m.trees) && field) ruin.carryTrees?.(fresh, field.channel, field.centre);
       }
@@ -303,18 +399,7 @@ export function createSharedWorld({ host, vale, world, ruin, send }) {
     if (Array.isArray(m.changes) && m.changes.length <= 64) {
       for (const change of m.changes) if (change && !change.full) applyDamage(change);
     } else applyDamage(m);
-    if (Array.isArray(m.cells) && m.cells.length <= 4096) {
-      for (const word of m.cells) {
-        if (!Number.isInteger(word) || word < 0 || word >= marks.length * cellStride) continue;
-        const i = Math.floor(word / cellStride), at = i * 4;
-        marks[i] = word & 0xffffff;
-        state.data[at] = word & 255;
-        state.data[at + 1] = (marks[i] >> 8) & 255;
-        state.data[at + 3] = marks[i] >> 16;
-        changed?.(i);
-      }
-      state.touch();
-    }
+    if (m.cells) unpackCells(m.cells, marks, state, changed);
   }
 
   function reset(restore) {
@@ -325,6 +410,7 @@ export function createSharedWorld({ host, vale, world, ruin, send }) {
       journal.length = pending.length = cursor = treeCount = 0;
       revision = vegetation.revision;
       dirty.clear();
+      snapshots.clear();
       marks.fill(0);
       delay = 0;
       resetting = false;
@@ -335,5 +421,5 @@ export function createSharedWorld({ host, vale, world, ruin, send }) {
     for (const restore of undo.splice(0)) restore();
     reset();
   }
-  return { receive, flush, snapshot, reset, dispose, get drained() { return drained(); } };
+  return { receive, flush, snapshot, cancel: to => snapshots.delete(to), reset, dispose, get drained() { return drained(); } };
 }

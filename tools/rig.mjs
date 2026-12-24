@@ -10,7 +10,11 @@ import { cpSync, existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const here = resolve(fileURLToPath(import.meta.url), '..', '..'), rig = resolve(here, '.rig'), games = resolve(rig, 'store/games/duel');
+// Room code is keyed by a 32-hex site ID, even on the local game host.
+// Keep the existing /duel/ rig for standalone gameplay tests.
+const friends = process.argv.includes('--friends');
+const site = friends ? 'abcdefabcdefabcdefabcdefabcdefab' : 'duel';
+const here = resolve(fileURLToPath(import.meta.url), '..', '..'), rig = resolve(here, '.rig'), games = resolve(rig, 'store/games', site);
 const host = resolve(process.env.PATCH_REPO ?? 'C:/Users/drini/src/patch', 'product/apps/game-host/scripts/dev.mjs');
 if (!existsSync(resolve(here, 'dist/index.html'))) throw new Error('No dist/: npm run build first');
 if (!existsSync(host)) throw new Error(`No game host at ${host}: set PATCH_REPO to a checkout of Patch`);
@@ -18,8 +22,15 @@ rmSync(resolve(games, 'r1'), { recursive: true, force: true });
 mkdirSync(games, { recursive: true });
 cpSync(resolve(here, 'dist'), resolve(games, 'r1'), { recursive: true });
 writeFileSync(resolve(games, 'current'), 'r1');
+if (friends) {
+  const dest = resolve(games, '@server/r1');
+  mkdirSync(dest, { recursive: true });
+  cpSync(resolve(here, 'server/room.js'), resolve(dest, 'room.js'));
+  writeFileSync(resolve(games, '@server/live'), 'r1');
+  console.log('Local room test: http://localhost:5551/' + site + '/');
+}
 const run = (file, args, env = {}) => spawn(process.execPath, [file, ...args], { cwd: rig, env: { ...process.env, ...env }, stdio: 'inherit' });
-const a = run(host, [], { PATCH_DEV_STORAGE_DIR: './store', PORT: '8791', FRAME_ANCESTORS: 'http://localhost:5551' });
+const a = run(host, [], { ...(friends ? { GAME_SDK: 'fast_lane,room_code' } : {}), PATCH_DEV_STORAGE_DIR: './store', PORT: '8791', FRAME_ANCESTORS: 'http://localhost:5551' });
 const b = run(resolve(here, 'tools/play-page.mjs'), ['5551', '8791']);
 for (const p of [a, b]) p.on('exit', () => { a.kill(); b.kill(); process.exit(); });
 console.log('Online play here: http://localhost:5551/duel/  (open it in two windows)');

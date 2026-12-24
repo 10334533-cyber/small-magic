@@ -1,13 +1,26 @@
 import { VALE } from '../vale/layout.js';
+import { mobileDevice } from '../mobile-device.js';
 
-// Only a private playtest link opts in. Ordinary Sandbox links and Patch's
-// existing duel invites have no shared-world behaviour or transport.
+// Ordinary Sandbox and Duel launches must never create a party. Tokenised
+// LAN links remain independent of the SDK (including in local test builds).
 const page = globalThis.location;
-const role = new URLSearchParams(page?.search).get('friends');
-export const friendRole = VALE && (role === 'host' || role === 'guest') &&
+const query = new URLSearchParams(page?.search);
+const role = query.get('friends');
+const lan = VALE && (role === 'host' || role === 'guest') &&
   /^\/[a-zA-Z0-9_-]{32}\/$/.test(page?.pathname) &&
   /^\d+\.\d+\.\d+\.\d+$/.test(page?.hostname) &&
-  /^(?:127\.0\.0\.1$|192\.168\.|10\.|172\.(?:1[6-9]|2\d|3[01])\.)/.test(page?.hostname) ? role : null;
+  /^(?:127\.0\.0\.1$|192\.168\.|10\.|172\.(?:1[6-9]|2\d|3[01])\.)/.test(page?.hostname);
+
+export function supportsFriends() {
+  const rooms = globalThis.window?.patch?.rooms;
+  return !mobileDevice && (!query.has('touch') || query.get('touch') === '0') &&
+    !query.has('capture') && !query.has('nowizard') && !query.has('patch-test') &&
+    typeof rooms?.create === 'function' && typeof rooms.join === 'function';
+}
+export const guestCode = /^#friends=([A-Z2-9]{6})$/.exec(page?.hash)?.[1] ?? null;
+export const patchFriend = VALE && !lan && supportsFriends() &&
+  (role === 'host' || (role === 'guest' && !!guestCode));
+export const friendRole = lan || patchFriend ? role : null;
 
 // The shared bar is session-only. In particular, do not let Time rewind a
 // single participant's history or replace the saved solo loadout.

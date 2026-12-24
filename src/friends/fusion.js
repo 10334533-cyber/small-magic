@@ -27,14 +27,15 @@ function flash(fx, p, d) {
 
 // Only the host intercepts a moving Red. The guest consumes the same two
 // spells at the authoritative position, regardless of its prediction.
-export function createFusion({ host, local, caster, send, ready, fx }) {
-  const kits = host ? [local, caster] : [caster, local];
-  const prior = [null, null], previous = [new Vector3(), new Vector3()];
-  const relative = new Vector3(), gap = new Vector3(), point = new Vector3();
-  let count = 0, last = null, pending = null;
+export function createFusion({ host, local, caster, send, ready = () => true, fx,
+  kits = host ? [local, caster] : [caster, local], active = () => true }) {
+  const history = kits.map(() => kits.map(() => ({ previous: new Vector3(), live: false })));
+  const relative = new Vector3(), gap = new Vector3(), point = new Vector3(), nearest = new Vector3();
+  const pending = [];
+  let count = 0, last = null, disposed = false;
 
   function commit(m) {
-    const shot = kits[m.by], source = kits[1 - m.by], star = source.lodestar;
+    const shot = kits[m.by], source = kits[m.blue], star = source.lodestar;
     const origin = new Vector3().fromArray(m.p), direction = new Vector3().fromArray(m.d).normalize();
     if (!shot.purple.fuse(origin, direction)) return false;
     if (!host && shot.red.phase !== 'idle') shot.red.clear();
@@ -48,61 +49,85 @@ export function createFusion({ host, local, caster, send, ready, fx }) {
     flash(fx, origin, direction);
     return true;
   }
-
+  function flush() {
+    while (pending.length && send(pending[0]) !== false) pending.shift();
+  }
   function sweep(by, p, direction, distance, blocked) {
-    const shot = kits[by], source = kits[1 - by], star = source.lodestar;
-    if (!ready() || star.phase !== 'out' || shot.purple.phase !== 'idle' || source.purple.phase !== 'idle') {
-      prior[by] = null;
-      return false;
+    if (disposed || !ready() || !active(by) || kits[by].purple.phase !== 'idle') return false;
+    let best = Infinity, owner = -1;
+    for (let i = 0; i < kits.length; ++i) {
+      if (i === by) continue;
+      const source = kits[i], star = source?.lodestar, trail = history[by][i];
+      if (!star || !active(i) || star.phase !== 'out' || source.purple.phase !== 'idle') {
+        trail.live = false;
+        continue;
+      }
+      // Each possible Red/Blue pair tracks its own prior position. Test in
+      // the moving core's frame so a crossing between draws still counts.
+      const start = trail.live ? trail.previous : star.centre;
+      gap.subVectors(start, p);
+      relative.copy(direction).multiplyScalar(distance).add(start).sub(star.centre);
+      const f = Math.max(0, Math.min(1, gap.dot(relative) / (relative.lengthSq() || 1)));
+      point.lerpVectors(start, star.centre, f);
+      trail.previous.copy(star.centre);
+      trail.live = true;
+      if (!(distance > 0) || f >= best) continue;
+      // The core must be in front of the first wall or wizard.
+      const radius = Math.min(2.1, 1.25 + .2 * star.radius);
+      if (gap.addScaledVector(relative, -f).lengthSq() > radius * radius) continue;
+      const along = gap.subVectors(point, p).dot(direction);
+      if (along < -radius || (blocked && along > distance + .001)) continue;
+      best = f;
+      owner = i;
+      nearest.copy(point);
     }
-    // In the core's moving frame, the distance to the swept segment
-    // accounts for movement of both spells even if they cross in one tick.
-    const start = prior[by] ?? star.centre;
-    gap.subVectors(start, p);
-    relative.copy(direction).multiplyScalar(distance).add(start).sub(star.centre);
-    const f = Math.max(0, Math.min(1, gap.dot(relative) / (relative.lengthSq() || 1)));
-    point.lerpVectors(start, star.centre, f);
-    prior[by] = previous[by].copy(star.centre);
-    if (!(distance > 0)) return false;
-    // A wide debris cloud isn't the core. Do not merge on the far side
-    // of a wall, wizard or the bolt's range just because an edge overlaps.
-    const radius = Math.min(2.1, 1.25 + .2 * star.radius);
-    if (gap.addScaledVector(relative, -f).lengthSq() > radius * radius) return false;
-    const along = gap.subVectors(point, p).dot(direction);
-    if (along < -radius || (blocked && along > distance + .001)) return false;
-    const packet = { op: 'fusion', seq: count + 1, by, p: point.toArray(), d: direction.toArray() };
+    if (owner < 0) return false;
+    const packet = { op: 'fusion', seq: count + 1, by, blue: owner, p: nearest.toArray(), d: direction.toArray() };
     if (!commit(packet)) return false;
-    if (send(packet) === false) pending = packet;
+    pending.push(packet);
+    flush();
     return true;
   }
 
-  const interceptors = kits.map((_, i) => (...args) => sweep(i, ...args));
-  if (host) kits.forEach((kit, i) => { kit.red.intercept = interceptors[i]; });
+  const hooks = kits.map((_, i) => ({ red: null, intercept: (...args) => sweep(i, ...args) }));
+  function attach(i) {
+    if (!host) return;
+    const hook = hooks[i];
+    if (hook.red?.intercept === hook.intercept) delete hook.red.intercept;
+    hook.red = !disposed && kits[i]?.red;
+    if (hook.red) hook.red.intercept = hook.intercept;
+    for (let j = 0; j < kits.length; j++) history[i][j].live = history[j][i].live = false;
+    for (let k = pending.length - 1; k >= 0; --k)
+      if (pending[k].by === i || pending[k].blue === i) pending.splice(k, 1);
+  }
+  for (let i = 0; i < kits.length; i++) attach(i);
 
   function reset() {
-    count = 0;
-    last = pending = null;
-    prior.fill(null);
+    count = pending.length = 0;
+    last = null;
+    for (const row of history) for (const trail of row) trail.live = false;
   }
   return {
+    attach,
     get count() { return count; },
     get last() { return last; },
     tick() {
-      if (!host) return;
-      if (pending && send(pending) !== false) pending = null;
-      for (let i = 0; i < 2; i++) if (kits[i].red.phase !== 'fly') prior[i] = null;
+      if (!host || disposed) return;
+      flush();
+      for (let i = 0; i < kits.length; i++)
+        if (kits[i]?.red.phase !== 'fly') for (const trail of history[i]) trail.live = false;
     },
     receive(m) {
-      if (host || !ready() || m.op !== 'fusion' || !Number.isSafeInteger(m.seq) || m.seq <= count ||
-          (m.by !== 0 && m.by !== 1) || !valid(m.p) || !valid(m.d) || Math.abs(Math.hypot(...m.d) - 1) > .01) return;
+      if (host || disposed || !ready() || m.op !== 'fusion' || !Number.isSafeInteger(m.seq) || m.seq <= count ||
+          !Number.isInteger(m.by) || !Number.isInteger(m.blue) || m.by === m.blue || !kits[m.by] || !kits[m.blue] ||
+          !active(m.by) || !active(m.blue) || !valid(m.p) || !valid(m.d) || Math.abs(Math.hypot(...m.d) - 1) > .01) return;
       commit(m);
     },
     reset,
     dispose() {
+      disposed = true;
       reset();
-      if (host) kits.forEach((kit, i) => {
-        if (kit.red.intercept === interceptors[i]) delete kit.red.intercept;
-      });
+      for (let i = 0; i < kits.length; ++i) attach(i);
     },
   };
 }

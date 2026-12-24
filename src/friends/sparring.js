@@ -1,22 +1,23 @@
-import { Vector3 } from 'three';
+import { Group, Vector3 } from 'three';
 import { createGreatShield } from '../great-shield.js';
 import { createBind } from '../bind.js';
-import { createDuo, DIAL, LIFE, WARD, RECHARGE, RETURN_MAX, RECOVERY } from './duo.js';
+import { createDuo, DIAL, LIFE, WARD, RECHARGE, RETURN_MAX, RECOVERY, SEATS } from './duo.js';
 import { watchCasts } from './contacts.js';
 
 const finite = (n, max) => Number.isFinite(n) && n >= 0 && n <= max;
+const seat = i => Number.isInteger(i) && i >= 0 && i < SEATS;
 const signed = n => Math.max(-12, Math.min(12, n));
 const ARC = Math.cos(1.4), REACH = 32;
 const locked = kit => kit.nadir.locked || kit.zenith.locked || kit.rift?.locked ||
   kit.smite?.lifts || kit.gaze?.phase === 'open';
 function valid(m) {
-  if (typeof m.on !== 'boolean' || m.seats?.length !== 2 || !Array.isArray(m.seats) ||
+  if (typeof m.on !== 'boolean' || !Array.isArray(m.seats) || m.seats.length !== SEATS ||
       !m.seats.every(s => s && finite(s.hp, LIFE) && finite(s.ward, WARD) && typeof s.guard === 'boolean' &&
         finite(s.safe, 2) && finite(s.down, 2.4) && finite(s.bound, 5) && finite(s.charge, RECHARGE) &&
         finite(s.stored, RETURN_MAX * 2) && finite(s.recovery, RECOVERY) && finite(s.chill, .75))) return false;
   const e = m.event;
   if (!e || e.reset === true) return true;
-  if (e.i !== 0 && e.i !== 1) return false;
+  if (!seat(e.i) || (e.by !== undefined && !seat(e.by))) return false;
   if (e.spawn === true) return true;
   if (e.healed != null) return finite(e.healed, 6);
   if (e.back != null) return e.back > 0 && finite(e.back, RETURN_MAX);
@@ -24,93 +25,140 @@ function valid(m) {
     (!e.push || (Array.isArray(e.push) && e.push.length === 3 && e.push.every(n => Number.isFinite(n) && Math.abs(n) <= 12)));
 }
 
-// Seat zero is always the host, including in messages and damage callbacks.
+// Seat zero is always the host. The same indices are used for targeting,
+// rendering, and the host's health snapshots even while a seat is empty.
 export function createSparring(options) {
-  const { host, local, caster, avatar, model, me, camera, scene, world, sound, fx,
-    walker, ready, send, spawn, cancel, ruin } = options;
-  const mine = host ? 0 : 1, theirs = 1 - mine;
-  const order = (a, b) => host ? [a, b] : [b, a];
-  const players = order(walker, avatar.remote), models = order(me, model), kits = order(local, caster);
+  const { host, seats, mine, camera, scene, world, sound, fx,
+    ready, send, spawn, cancel, ruin } = options;
+  const { kit: local, walker } = seats[mine];
+  const active = i => seat(i) && !!seats[i] && (i === mine || options.active(i));
+  const together = () => seats.some((s, i) => i !== mine && active(i));
   const face = new Vector3(), impulse = new Vector3(), otherEye = new Vector3(), tip = new Vector3();
-  const returns = [null, null], ray = new Vector3();
+  const returns = Array(SEATS).fill(null), ray = new Vector3();
+  const watch = Array(SEATS).fill(null), effects = Array(SEATS).fill(null);
+  let retry = false;
   const duo = createDuo(packet => {
     apply(packet);
-    if (ready()) send({ op: 'spar', ...packet });
+    retry = ready() && send({ op: 'spar', ...packet }) === false;
   });
   let state = { on: false, seats: duo.seats.map(s => ({...s})) };
-  let shields, binds, y0 = 0, notice = '', noticeTime = 0, guard = false, counter = false;
-  const watch = kits.map((kit, by) => watchCasts({
-    kit, other: kits[1 - by], from: players[by], target: players[1 - by], index: 1 - by, state: () => state,
-    cut: c => options.weave?.cut(by === mine, c), model: models[by], remote: by !== mine,
-    camera: by === mine ? camera : caster.eye, fx, scene, send,
-    host, world, ruin, hit, mend: duo.mend, eye: () => by === mine ? camera.position : caster.eye.position,
-    heard: by === mine ? null : caster.explosionCue,
-    sendCut: by !== mine ? null : (eye, a, b) => {
-      if (ready()) send({ op: 'cut', p: eye.toArray(), a: a.toArray(), b: b.toArray() });
-    },
-  }));
+  let y0 = 0, notice = '', noticeTime = 0, guard = false, counter = false;
+
+  // The underlying wizard and spell controllers may be cached by the room.
+  // Reset just this seat's hooks, counters and targeting history on reuse.
+  function attach(by) {
+    returns[by] = null;
+    watch[by] = null;
+    for (const observer of watch) observer?.forget(by);
+    releaseEffects(by);
+    duo.clear(by);
+    // A previous packet may still be waiting to leave the relay queue.
+    const health = state.seats.slice();
+    health[by] = { ...duo.seats[by] };
+    state = { on: state.on, seats: health };
+    if (!active(by)) return;
+    const { kit, model, walker: from } = seats[by];
+    const eye = by === mine ? camera : kit.eye;
+    watch[by] = watchCasts({
+      kit, seats, active, mine, by, from, state: () => state,
+      cut: c => options.cut?.(by, c), model, remote: by !== mine,
+      camera: eye, fx, scene, send, host, world, ruin, hit, mend: duo.mend,
+      eye: () => eye.position, heard: by === mine ? null : kit.explosionCue,
+      sendCut: by !== mine ? null : (eye, a, b) => {
+        if (ready()) send({ op: 'cut', p: eye.toArray(), a: a.toArray(), b: b.toArray() });
+      },
+    });
+  }
   function cue(i, what, details) {
-    // Erebus's shield cues are first-person mixes, including seven layer
-    // sounds. Only play a friend's impacts within earshot.
-    if (i === mine || (what !== 'shieldLayer' && players[i].feet.distanceToSquared(walker.feet) < 20 ** 2))
+    if (i === mine || (what !== 'shieldLayer' && active(i) &&
+        seats[i].walker.feet.distanceToSquared(walker.feet) < 20 ** 2))
       sound?.cue('night', { what, ...details });
   }
-  function prepare() {
-    if (shields) return;
-    shields = players.map((_, i) => {
-      const shield = createGreatShield({ scene, camera });
-      shield.onLayer = j => cue(i, 'shieldLayer', { i: j, n: Math.ceil(state.seats[i].ward / DIAL) });
-      return shield;
-    });
-    binds = models.map(wizard => wizard && createBind({ scene, fx, camera, world, wizard,
-      heard: (what, data) => sound?.cue(what, data) }));
+  // Guards and chains are expensive. Allocate them only for a wizard who
+  // actually uses them, then retire their meshes when that wizard leaves.
+  function group(i) {
+    if (!effects[i]) {
+      const node = new Group();
+      scene.add(node);
+      effects[i] = { node };
+    }
+    return effects[i];
   }
-  function hit(i, amount, shove, origin, bind, key, lift) {
-    const p = players[i], a = players[1 - i].feet;
-    // A dive or a planted Rift already has control of the character rig.
-    if (bind && locked(kits[i])) return false;
-    const yaw = p.yaw;
+  function guardFor(i) {
+    const body = group(i);
+    if (!body.shield) {
+      body.shield = createGreatShield({ scene: body.node, camera });
+      body.shield.onLayer = j => cue(i, 'shieldLayer', { i: j, n: Math.ceil(state.seats[i].ward / DIAL) });
+    }
+    return body.shield;
+  }
+  function releaseEffects(i) {
+    const body = effects[i];
+    if (!body) return;
+    body.node.removeFromParent();
+    const resources = new Set();
+    body.node.traverse(o => {
+      if (o.isInstancedMesh) resources.add(o);
+      if (o.geometry) resources.add(o.geometry);
+      if (o.material) for (const m of [].concat(o.material)) resources.add(m);
+    });
+    for (const resource of resources) resource.dispose();
+    effects[i] = null;
+  }
+  function hit(i, amount, shove, origin, bind, key, lift, by) {
+    if (!host || !active(i) || (by != null && (!active(by) || by === i))) return false;
+    const { walker: p, kit } = seats[i];
+    if (bind && locked(kit)) return false;
     let x = p.feet.x - origin.x, z = p.feet.z - origin.z;
-    if (x*x + z*z < 1) { x = p.feet.x - a.x; z = p.feet.z - a.z; }
+    if (x*x + z*z < 1 && by != null) {
+      const a = seats[by].walker.feet;
+      x = p.feet.x - a.x;
+      z = p.feet.z - a.z;
+    }
     const d = Math.hypot(x, z) || 1;
-    const faces = (x * Math.sin(yaw) + z * Math.cos(yaw)) / d <= -ARC;
+    const faces = (x * Math.sin(p.yaw) + z * Math.cos(p.yaw)) / d <= -ARC;
     const push = shove || lift ? [x / d * signed(shove), signed(lift ?? Math.min(6, .8 * Math.abs(shove))), z / d * signed(shove)] : null;
-    return duo.strike(i, amount, faces, push, bind, key);
+    return duo.strike(i, amount, faces, push, bind, key, by);
   }
   function impact(p, radius, amount, key) {
     if (!host || !state.on || !ready() || !(radius > 0)) return;
-    // A clash belongs to neither caster. Resolve both victims even if the
-    // first one falls, using the collision point for facing and knockback.
-    for (const [i, player] of players.entries()) {
-      const d = Math.max(0, ray.copy(player.feet).setY(player.feet.y + 1).distanceTo(p) - 1);
+    // A clash belongs to neither caster. Keep resolving everyone in range
+    // even if one of the wizards who started it falls.
+    for (let i = 0; i < SEATS; i++) {
+      if (!active(i)) continue;
+      const feet = seats[i].walker.feet;
+      const d = Math.max(0, ray.copy(feet).setY(feet.y + 1).distanceTo(p) - 1);
       if (d < radius) hit(i, amount * (1 - .65 * d / radius), 8 * (1 - d / radius), p, false, key + 'Clash');
     }
   }
-  // Follow the same accelerating wave as Great Shield's thrown dials.
-  // The host fixes the launch angle on release. Sidestepping, hiding behind
-  // a wall, or raising another shield all work after the counter leaves.
+  // Sweep only this frame's distance. A dodging wizard behind the wave
+  // cannot be struck when it reaches the next wizard down the line.
   function advanceCounter(i, dt) {
     const shot = returns[i];
-    if (!shot || shot.spent) return;
-    const feet = players[1 - i].feet;
-    ray.copy(feet).setY(feet.y + 1.12).sub(shot.origin);
-    const d = ray.length();
+    if (!shot || shot.spent || !active(i)) return;
     shot.t += dt;
-    const reach = 1.4 + 110 * shot.t ** 2 + 16 * shot.t;
-    if (d > reach && reach < REACH) return;
-    shot.spent = true;
-    if (d < .01 || d > REACH) return;
-    const dot = ray.normalize().dot(shot.direction);
-    // Cap the angle at close quarters and the width at a distance. A dash
-    // sideways can clear even a fully charged throw.
+    const reach = Math.min(REACH, 1.4 + 110 * shot.t ** 2 + 16 * shot.t);
     const width = .6 + shot.radius * (1 + .6 * shot.t);
-    if (dot < .92 || d * d * (1 - dot * dot) > width * width) return;
-    const limit = d - .4;
-    if (limit > 0 && (!world.aim(shot.origin, ray, limit).none || ruin?.ray(shot.origin, ray, limit) != null)) return;
-    hit(1 - i, shot.amount, 2.5, shot.origin, false, 'counter');
+    let closest = Infinity, target = -1;
+    for (let j = 0; j < SEATS; j++) {
+      if (j === i || !active(j) || !state.seats[j].hp || state.seats[j].safe) continue;
+      const feet = seats[j].walker.feet;
+      ray.copy(feet).setY(feet.y + 1.12).sub(shot.origin);
+      const d = ray.length();
+      if (d < Math.max(.01, shot.travelled) || d > reach || d >= closest) continue;
+      const dot = ray.normalize().dot(shot.direction);
+      if (dot < .92 || d * d * (1 - dot * dot) > width * width) continue;
+      const limit = d - .4;
+      if (limit > 0 && (!world.aim(shot.origin, ray, limit).none || ruin?.ray(shot.origin, ray, limit) != null)) continue;
+      closest = d;
+      target = j;
+    }
+    shot.travelled = reach;
+    shot.spent = target !== -1 || reach === REACH;
+    if (target !== -1) hit(target, shot.amount, 2.5, shot.origin, false, 'counter', undefined, i);
   }
   function stop(i) {
-    returns.fill(null);
+    returns[i] = null;
     if (i === mine) {
       cancel();
       local.spells.reset();
@@ -120,23 +168,41 @@ export function createSparring(options) {
       walker.aloft = null;
       walker.hang = false;
       impulse.set(0, 0, 0);
-    } else caster.reset();
+    } else seats[i].kit.reset();
+  }
+  function bind(i, by) {
+    const { walker: p, model } = seats[i];
+    if (i === mine) {
+      impulse.set(0, 0, 0);
+      y0 = p.feet.y;
+      local.spells.release(true);
+      cancel();
+    }
+    if (!model) return;
+    const body = group(i);
+    body.bind ??= createBind({ scene: body.node, fx, camera, world, wizard: model,
+      heard: (what, data) => sound?.cue(what, data) });
+    // Another player can land fresh Chains as the previous ones release.
+    if (body.bind.holding) body.bind.clear();
+    if (!model.body.visible) model.body.position.copy(p.feet);
+    const from = active(by) ? seats[by].walker.feet : camera.position;
+    body.bind.take(null, otherEye.copy(from).setY(from.y + 1.6), true);
   }
   function apply(packet) {
     const prev = state, e = packet.event;
     state = packet;
-    if (state.on) prepare();
-    if (e?.reset) {
+    if (e?.reset || prev.on !== state.on) {
       guard = counter = false;
       returns.fill(null);
       impulse.set(0, 0, 0);
       noticeTime = 0;
-      for (const w of watch) w.reset();
-      if (shields) for (const b of binds) b?.clear();
+      for (const w of watch) w?.reset();
+      for (const body of effects) body?.bind?.clear();
     }
-    for (let i = 0; i < 2; i++) {
-      const before = prev.seats[i], now = state.seats[i], shield = shields?.[i];
-      if (before.guard && before.ward > now.ward) {
+    for (let i = 0; i < SEATS; i++) {
+      if (!active(i)) continue;
+      const before = prev.seats[i], now = state.seats[i], shield = effects[i]?.shield;
+      if (shield?.up && before.ward > now.ward) {
         const lost = Math.ceil(before.ward / DIAL) - Math.ceil(now.ward / DIAL);
         if (lost) {
           shield.take(lost, 0, .12);
@@ -146,46 +212,37 @@ export function createSparring(options) {
           cue(i, 'shieldHit');
         }
       }
-      if (before.guard && !now.guard && now.ward) {
+      if (shield?.up && !now.guard && now.ward) {
         const thrown = e?.i === i && !!e.back;
         shield.lower(thrown);
         if (!e?.reset) cue(i, thrown ? 'shieldBack' : 'shieldOut', { n: Math.ceil(now.ward / DIAL) });
       }
-      if (!before.guard && now.guard) {
-        shield.raise(Math.ceil(now.ward / DIAL));
+      if (!shield?.up && now.guard) {
+        guardFor(i).raise(Math.ceil(now.ward / DIAL));
         cue(i, 'shieldUp');
       }
-      if (!before.hp && now.hp && i === mine) spawn();
-      if (before.hp && !now.hp) { binds[i]?.clear(); stop(i); }
+      if (!before.hp && now.hp && i === mine && state.on && !e?.reset) spawn();
+      if (before.hp && !now.hp) { effects[i]?.bind?.clear(); stop(i); }
+      if (!before.bound && now.bound) bind(i, e?.by);
+      if (before.bound && !now.bound && effects[i]?.bind?.on) effects[i].bind.clear();
     }
-    if (!e || e.reset || e.spawn) return;
-    const { i, bind, loss, push } = e;
+    if (!e || e.reset || e.spawn || !active(e.i)) return;
+    const { i, loss, push } = e;
     const s = state.seats[i];
+    if (e.back) {
+      const { feet, yaw, pitch } = seats[i].walker;
+      const direction = new Vector3(Math.sin(yaw) * Math.cos(pitch), -Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch));
+      returns[i] = { origin: feet.clone().setY(feet.y + 1.25), feet: feet.clone(), direction,
+        radius: .55 + .36 * Math.ceil(s.ward / DIAL), amount: e.back, t: 0, travelled: 0, visual: .8, spent: false };
+      return;
+    }
+    if (e.counterHit && loss) cue(i, 'shieldLands');
+    // A fight between two friends mustn't cover a bystander's reticle.
+    if (i !== mine && e.by !== mine) return;
     if (e.healed != null) {
       noticeTime = .55;
       notice = e.healed ? (i === mine ? '+' + e.healed + ' HP' : 'Healed · +' + e.healed + ' HP') : 'Thawed';
       return;
-    }
-    if (e.back) {
-      const { feet, yaw, pitch } = players[i];
-      const direction = new Vector3(Math.sin(yaw) * Math.cos(pitch), -Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch));
-      returns[i] = { origin: feet.clone().setY(feet.y + 1.25), feet: feet.clone(), direction,
-        radius: .55 + .36 * Math.ceil(s.ward / DIAL), amount: e.back, t: 0, visual: .8, spent: false };
-      return;
-    }
-    if (e.counterHit && loss) cue(i, 'shieldLands');
-    if (bind && s.hp) {
-      const b = binds[i];
-      if (i === mine) {
-        impulse.set(0, 0, 0);
-        y0 = players[i].feet.y;
-        local.spells.release(true);
-        cancel();
-      }
-      if (b) {
-        if (!models[i].body.visible) models[i].body.position.copy(players[i].feet);
-        b.take(null, otherEye.copy(players[1-i].feet).setY(players[1-i].feet.y + 1.6), true);
-      }
     }
     if (i === mine && push && s.hp) {
       impulse.x = push[0]; impulse.z = push[2];
@@ -198,7 +255,7 @@ export function createSparring(options) {
     notice = !s.hp ? (i === mine ? 'Fallen' : 'Friend down') :
       prev.seats[i].guard && !s.ward ? (loss ? 'Shattered · ' + loss + ' damage' : 'Shield broken') :
       !loss ? 'Blocked' : e.counterHit ? 'Returned · ' + loss + ' damage' :
-      bind ? 'Chained' : i === mine ? '−' + loss + ' HP' : loss + ' damage';
+      e.bind ? 'Chained' : i === mine ? '−' + loss + ' HP' : loss + ' damage';
   }
   function reset(on = false) {
     if (host) duo.set(on);
@@ -209,7 +266,7 @@ export function createSparring(options) {
     const canGuard = state.on && !blocked && s.hp && s.ward && !s.bound && !s.recovery && !locked(local);
     guard = Boolean(canGuard && inp.strafe);
     counter = Boolean(canGuard && !inp.strafe);
-    if (host) duo.protect(0, guard, counter);
+    if (host) duo.protect(mine, guard, counter);
     if (s.hp && !s.bound) return;
     inp.move.x = inp.move.y = 0;
     inp.jump = inp.jumpHeld = inp.dash = inp.sprint = inp.drop = false;
@@ -226,9 +283,11 @@ export function createSparring(options) {
       local.domain.cancel();
     }
     if (host) {
+      // A full queue can reject the very last truce packet. Retry the
+      // latest state only, never a stale hit, impulse or counter.
+      if (retry && ready()) duo.sync();
       duo.tick(dt);
-      advanceCounter(0, dt);
-      advanceCounter(1, dt);
+      for (let i = 0; i < SEATS; i++) advanceCounter(i, dt);
     }
     if (impulse.lengthSq() > .0001) {
       const k = 1 - Math.exp(-dt * 9);
@@ -236,64 +295,77 @@ export function createSparring(options) {
       impulse.multiplyScalar(1-k);
     }
   }
+  function drawShield(i, shield, dt) {
+    const { walker: p, model } = seats[i];
+    face.set(Math.sin(p.yaw) * Math.cos(p.pitch), -Math.sin(p.pitch), Math.cos(p.yaw) * Math.cos(p.pitch));
+    let crystal = null;
+    if (shield.up) {
+      if (model?.body.visible) crystal = model.held.heart(tip);
+      else if (i === mine && options.staff) crystal = options.staff.tip(camera, tip);
+    }
+    // Once released, keep the flying glass on its original course even
+    // when the caster has already turned or dashed away.
+    const shot = returns[i];
+    if (shot && !shield.up) {
+      shield.update(dt, shot.feet, null, shot.feet.y, shot.direction);
+      shot.visual -= dt;
+      if (shot.visual <= 0) returns[i] = null;
+    } else {
+      returns[i] = null;
+      shield.update(dt, p.feet, crystal, p.feet.y, face);
+    }
+    // Don't cancel the seven sequential breaks in the impact frame.
+    if (shield.up && !state.seats[i].guard && !shield.n) shield.lower();
+  }
   function tick(dt) {
     noticeTime = Math.max(0, noticeTime - dt);
-    if (state.on) for (const w of watch) w.tick(dt);
-    if (!shields) return;
-    for (let i = 0; i < 2; i++) {
-      const p = players[i], b = binds[i];
-      face.set(Math.sin(p.yaw) * Math.cos(p.pitch), -Math.sin(p.pitch), Math.cos(p.yaw) * Math.cos(p.pitch));
-      const shield = shields[i];
-      let crystal = null;
-      if (shield.up) {
-        if (models[i]?.body.visible) crystal = models[i].held.heart(tip);
-        else if (i === mine && options.staff) crystal = options.staff.tip(camera, tip);
-      }
-      // Once released, keep the flying glass on its original course even
-      // when the caster has already turned or dashed away.
-      const shot = returns[i];
-      if (shot && !shield.up) {
-        shield.update(dt, shot.feet, null, shot.feet.y, shot.direction);
-        shot.visual -= dt;
-        if (shot.visual <= 0) returns[i] = null;
-      } else {
-        returns[i] = null;
-        shield.update(dt, p.feet, crystal, p.feet.y, face);
-      }
-      // take() breaks the seven mesh layers in succession. Lowering them in
-      // the impact frame would cancel the break animation on all seven.
-      if (shield.up && !state.seats[i].guard && !shield.n) shield.lower();
+    if (state.on) for (const w of watch) w?.tick(dt);
+    for (let i = 0; i < SEATS; i++) {
+      if (!effects[i] || !active(i)) continue;
+      const { shield, bind: b } = effects[i];
+      if (shield) drawShield(i, shield, dt);
       if (!b) continue;
       b.update(dt, dt);
       if (b.holding && i === mine) {
-        p.feet.y = Math.min(y0 + b.lift, (world.ceiling(p.feet.x, p.feet.z, y0) ?? Infinity) - 1.85);
-        p.vel.set(0, 0, 0);
-        p.grounded = false;
+        const p = walker.feet;
+        p.y = Math.min(y0 + b.lift, (world.ceiling(p.x, p.z, y0) ?? Infinity) - 1.85);
+        walker.vel.set(0, 0, 0);
+        walker.grounded = false;
       }
       b.pose();
     }
   }
+  for (let i = 0; i < SEATS; i++) if (active(i)) attach(i);
   return {
-    reset, input, before, tick, mine, impact,
+    reset, input, before, tick, mine, impact, attach,
+    dispose() {
+      watch.fill(null);
+      returns.fill(null);
+      for (let i = 0; i < SEATS; i++) releaseEffects(i);
+    },
+    sync() {
+      if (!host) return;
+      if (state.on && !together()) reset();
+      else duo.sync();
+    },
     toggle() {
-      if (!host || !ready()) return false;
+      if (!host || !ready() || !together()) return false;
       reset(!state.on);
       return true;
     },
     receive(m) { if (!host && valid(m)) apply(m); },
-    peerGuard(requested, released) {
-      if (host) {
-        const busy = locked(caster);
-        duo.protect(1, requested && !busy, released && !busy);
-      }
+    peerGuard(i, requested, released) {
+      if (!host || i === mine || !active(i)) return;
+      const busy = locked(seats[i].kit);
+      duo.protect(i, requested && !busy, released && !busy);
     },
     get slow() { return state.seats[mine].chill > 0 ? .75 : 1; },
     get counter() { return counter; },
     get on() { return state.on; }, get guard() { return guard; },
     get dead() { return !state.seats[mine].hp; },
     get bound() { return state.seats[mine].bound > 0; },
-    get remoteDead() { return !state.seats[theirs].hp; },
-    get remoteBound() { return state.seats[theirs].bound > 0; },
+    deadAt(i) { return !state.seats[i].hp; },
+    boundAt(i) { return state.seats[i].bound > 0; },
     get health() { return state.seats; },
     get notice() { return noticeTime > 0 ? notice : ''; },
   };

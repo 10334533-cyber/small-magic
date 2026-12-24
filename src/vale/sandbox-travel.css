@@ -176,7 +176,7 @@
   pointer-events:none;
   transform:translate(-50%,-50%);
   width:max(14px,calc(3.2 * var(--u)));
-  color:var(--ivory);
+  color:var(--seat);
 }
 #sandbox-travel .st-friend svg {
   display:block;
@@ -189,13 +189,21 @@
   transform:translateX(-50%);
   padding:.1em .58em .16em;
   border-radius:1em;
-  color:var(--gold);
+  color:var(--seat);
+  box-sizing:border-box;
+  max-width:calc(14 * var(--u));
+  white-space:nowrap;
+  overflow:hidden;
+  text-overflow:ellipsis;
   background:#171327ec;
   font-size:max(10px,calc(1.65 * var(--u)));
   font-style:italic;
   letter-spacing:.04em;
   line-height:1.22;
 }
+#sandbox-travel .st-friend span.below { top:103%; bottom:auto }
+#sandbox-travel .st-friend span.left { left:auto; right:110%; bottom:50%; transform:translateY(50%) }
+#sandbox-travel .st-friend span.right { left:110%; bottom:50%; transform:translateY(50%) }
 #sandbox-travel .st-rose {
   position:absolute;z-index:2;
   left:4%;bottom:3.3%;width:7%;

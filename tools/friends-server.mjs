@@ -1,8 +1,8 @@
-// Local two-player sandbox. Build dist first, then on the host run
+// Local sandbox for a host and up to three guests. Build dist first, then on the host run
 // node tools/friends-server.mjs --host=192.168.1.219 --port=5631
 // Without --host this serves loopback only. Use the host URL yourself, share
-// only the guest URL on a trusted LAN, and stop with Ctrl+C. HTTP is local,
-// not encrypted. Restarting invalidates both URLs. No pairing state on disk.
+// one distinct guest URL per friend on a trusted LAN, and stop with Ctrl+C.
+// HTTP is unencrypted. Restarting invalidates all URLs. No pairing state on disk.
 import { randomBytes } from 'node:crypto';
 import { createReadStream, realpathSync, statSync } from 'node:fs';
 import { createServer } from 'node:http';
@@ -93,19 +93,18 @@ function localFilter(host) {
 
 export function friendsServer(host = '127.0.0.1') {
   const local = localFilter(host);
-  const seat = () => '/' + randomBytes(24).toString('base64url') + '/';
-  const keys = { host: seat(), guest: seat() };
-  const paths = { host: keys.host + '?sandbox&friends=host', guest: keys.guest + '?sandbox&friends=guest' };
-  // An easier address to type on a second machine. This private LAN
-  // shortcut only redirects to the guest seat and expires with the room.
-  const short = '/' + randomBytes(8).toString('hex');
+  const keys = Array.from({ length: 4 }, () => '/' + randomBytes(24).toString('base64url') + '/');
+  const role = i => i === 0 ? 'host' : 'guest';
+  const paths = keys.map((key, i) => key + '?sandbox&friends=' + role(i));
+  // Each shortcut redirects to one fixed guest seat. Host has no shortcut.
+  const shorts = keys.map((_, i) => i ? '/' + randomBytes(8).toString('hex') : null);
   const peers = new Map();
   const address = () => host + ':' + server.address().port;
   const origin = () => 'http://' + address();
   function identify(req, upgrade = false) {
-    if (!local(req.socket.remoteAddress) || req.headersDistinct.host?.length !== 1 || req.headers.host !== address()) return;
-    if ((upgrade || req.headers.origin !== undefined) && req.headers.origin !== origin()) return;
-    for (const role of ['host', 'guest']) if (req.url.startsWith(keys[role])) return role;
+    if (!local(req.socket.remoteAddress) || req.headersDistinct.host?.length !== 1 || req.headers.host !== address()) return -1;
+    if ((upgrade || req.headers.origin !== undefined) && req.headers.origin !== origin()) return -1;
+    return keys.findIndex(key => req.url.startsWith(key));
   }
 
   const server = createServer({ requestTimeout: 15000, headersTimeout: 10000 }, (req, res) => {
@@ -118,66 +117,74 @@ export function friendsServer(host = '127.0.0.1') {
     res.setHeader('Content-Security-Policy', "default-src 'self'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' blob:; " +
       "style-src 'self' 'unsafe-inline'; worker-src 'self' blob:; img-src 'self' data: blob:; media-src 'self' data: blob:; " +
       "connect-src 'self' blob: data: ws://" + address() + "; base-uri 'none'; frame-ancestors 'none'; form-action 'none'; object-src 'none'");
-    if (req.method === 'GET' && req.url === short && local(req.socket.remoteAddress) &&
+    const short = shorts.indexOf(req.url);
+    if (req.method === 'GET' && short > 0 && local(req.socket.remoteAddress) &&
         req.headersDistinct.host?.length === 1 && req.headers.host === address() &&
         (!req.headers.origin || req.headers.origin === origin())) {
-      return res.writeHead(302, { Location: paths.guest }).end();
+      return res.writeHead(302, { Location: paths[short] }).end();
     }
-    const role = identify(req);
-    if (!role) return res.writeHead(403).end();
+    const seat = identify(req);
+    if (seat < 0) return res.writeHead(403).end();
     if (!['GET', 'HEAD'].includes(req.method)) return res.writeHead(405).end();
-    const target = req.url.slice(keys[role].length);
-    if (target.startsWith('?') && validPage(target, role)) return serveFile(req, res, 'index.html');
+    const target = req.url.slice(keys[seat].length);
+    if (target.startsWith('?') && validPage(target, role(seat))) return serveFile(req, res, 'index.html');
     if (!directories.test(target)) return res.writeHead(404).end();
     serveFile(req, res, target.split('?')[0]);
   });
   server.maxConnections = 48;
   const ws = new WebSocketServer({ noServer: true, clientTracking: false, perMessageDeflate: false,
-    maxPayload: 256 * 1024 + 4096, maxFragments: 128, maxBufferedChunks: 1024 });
+    maxPayload: 256 * 1024 + 4096 + 1, maxFragments: 128, maxBufferedChunks: 1024 });
   function announce() {
-    for (const [role, peer] of peers) {
+    const players = Array.from(peers.keys()).sort().map(seat => ({ seat, name: seat ? 'Friend ' + seat : 'Host' }));
+    const invite = paths.find((_, i) => i > 0 && !peers.has(i));
+    for (const [seat, peer] of peers) {
       if (peer.readyState === WebSocket.OPEN) peer.send(JSON.stringify({
-        paired: peers.size === 2, ...(role === 'host' ? { invite: paths.guest } : {}),
+        seat, players, ...(seat === 0 && invite ? { invite } : {}),
       }));
     }
   }
 
   server.on('upgrade', (req, socket, head) => {
-    const role = identify(req, true);
+    const seat = identify(req, true);
     const reject = status => {
       socket.on('error', () => socket.destroy());
       socket.setTimeout(1500, () => socket.destroy());
       socket.end('HTTP/1.1 ' + status + '\r\nConnection: close\r\nContent-Length: 0\r\n\r\n');
     };
-    if (!role || req.url !== keys[role] + 'link' || req.headers['sec-websocket-protocol']) return reject('403 Forbidden');
-    if (peers.has(role)) return reject('409 Conflict');
+    if (seat < 0 || req.url !== keys[seat] + 'link' || req.headers['sec-websocket-protocol']) return reject('403 Forbidden');
+    if (peers.has(seat)) return reject('409 Conflict');
     ws.handleUpgrade(req, socket, head, peer => {
-      const other = role === 'host' ? 'guest' : 'host';
-      peers.set(role, peer);
+      peers.set(seat, peer);
       peer.alive = true;
       peer.on('pong', () => { peer.alive = true; });
       peer.on('error', () => peer.terminate());
       peer.on('close', () => {
-        if (peers.get(role) !== peer) return;
-        peers.delete(role);
+        if (peers.get(seat) !== peer) return;
+        peers.delete(seat);
         announce();
-        console.log(role + ' left');
+        console.log('seat ' + seat + ' left');
       });
       let from = Date.now(), count = 0, bytes = 0;
-      peer.on('message', data => {
+      peer.on('message', (data, binary) => {
         if (peer.readyState !== WebSocket.OPEN) return;
+        if (!binary || data.length < 3) return peer.terminate();
         const now = Date.now();
         if (now - from >= 1000) { from = now; count = bytes = 0; }
         bytes += data.length;
         if (++count > 240 || bytes > 10 * 1024 * 1024) return peer.terminate();
-        const recipient = peers.get(other);
-        if (recipient?.readyState !== WebSocket.OPEN) return;
-        // Don't silently discard updates for a lagging connection. Rejoining
-        // obtains the current world from the host instead of stale deltas.
-        if (recipient.bufferedAmount + data.length > 4 * 1024 * 1024) return recipient.terminate();
-        recipient.send(data, { binary: true });
+        // The first byte names a destination (255 broadcasts). Replace it
+        // with the authenticated seat so nobody can choose their own sender.
+        const to = data[0];
+        if (!peers.has(0) || (to !== 255 && to >= keys.length)) return;
+        data[0] = seat;
+        for (const [i, recipient] of peers) {
+          if (i === seat || (to !== 255 && to !== i) || recipient.readyState !== WebSocket.OPEN) continue;
+          // A lagging recipient must resync without interrupting other seats.
+          if (recipient.bufferedAmount + data.length > 4 * 1024 * 1024) recipient.terminate();
+          else recipient.send(data, { binary: true });
+        }
       });
-      console.log(role + ' joined');
+      console.log('seat ' + seat + ' joined');
       announce();
     });
   });
@@ -192,7 +199,11 @@ export function friendsServer(host = '127.0.0.1') {
   server.once('close', () => { clearInterval(beat); ws.close(); });
   return {
     server,
-    links: () => ({ host: origin() + paths.host, guest: origin() + paths.guest, laptop: origin() + short }),
+    links: () => ({
+      host: origin() + paths[0], guest: origin() + paths[1], laptop: origin() + shorts[1],
+      third: origin() + paths[2], thirdShort: origin() + shorts[2],
+      fourth: origin() + paths[3], fourthShort: origin() + shorts[3],
+    }),
     close() {
       for (const peer of peers.values()) peer.terminate();
       server.close();

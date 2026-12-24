@@ -3,6 +3,7 @@ import { Walker } from '../player.js';
 import { SPELLS } from '../spells.js';
 
 const STEP = 1 / 20;
+const UPRIGHT = [0, 0];
 const VECTORS = ['p', 'eye', 'tip', 'v'];
 
 // The other player's page owns movement, including standing on a roof, being
@@ -63,6 +64,9 @@ export function createAvatar({ world, model, walker, me, camera, staff, spells }
     frame.y = t === 1 ? target.y : frame.y + Math.atan2(Math.sin(turn), Math.cos(turn)) * t;
     frame.pitch = t === 1 ? target.pitch : frame.pitch + (target.pitch - frame.pitch) * t;
     frame.hand = target.hand;
+    frame.fov = target.fov;
+    frame.aspect = target.aspect;
+    frame.guard = target.guard === true;
     frame.down = target.down;
     frame.grounded = target.grounded;
     frame.dash = target.dash && age < .2;
@@ -95,7 +99,9 @@ export function createAvatar({ world, model, walker, me, camera, staff, spells }
       x: p[0], y: p[1], z: p[2], yaw, vx: v[0], vz: v[2],
       grounded: frame.grounded && !frame.dash, levitating: frame.levitating,
       fly: frame.dash ? fly : null, focus: looking ? focus : null,
-      circle: 0, kick: 0, pour: false, power: 1, ...pose,
+      circle: 0, kick: 0, pour: false, power: 1, ward: frame.guard, ...pose,
+      // Clear a spear's tilt once its throw has ended, including after a rejoin.
+      lean: pose.lean ?? UPRIGHT,
     });
     model.update(dt, camera);
   }
@@ -103,6 +109,7 @@ export function createAvatar({ world, model, walker, me, camera, staff, spells }
   function reset() {
     target = null;
     remaining = age = 0;
+    fly.fill(0);
     remote.vel.set(0, 0, 0);
     remote.speed = 0;
     remote.hang = false;

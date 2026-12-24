@@ -9,6 +9,7 @@
 //             off     it cannot be chosen (and is passed over)
 //             soon    it is not in the game yet: these words are written beside it, lit, and it cannot be chosen
 //             fresh   it is new: these words are written beside it, lit the same way (it is chosen like any other)
+//             beside  a second choice on the same row, reached with Right
 //             on      it is the one in force (of a list to pick one from)
 //             slide   it is a slider, and this is where its mark stands along it (0 to 1). It is not chosen: left
 //                     and right (or A and D) hand it to `act` with `by` (-1 or 1), and the mouse, pressed or drawn
@@ -42,7 +43,7 @@ export function createMenu({ root, name, under = '', pages, act, hear = () => {}
     el.page.textContent = p.title ?? '';
     // (the same page with other values on it: its lines are changed where they stand, so that the one chosen does not
     // settle into its place again each time, and a slider can be drawn along while it is redrawn under the mouse)
-    const sig = `${page}|${lines.map((l) => `${l.do ?? ''}:${l.rules ?? ''}:${l.slide !== undefined}`).join(',')}|${p.text ?? ''}|${p.after ?? ''}`, htmls = lines.map(inner);
+    const sig = `${page}|${lines.map((l) => `${l.do ?? ''}:${l.rules ?? ''}:${l.slide !== undefined}:${!!l.beside}`).join(',')}|${p.text ?? ''}|${p.after ?? ''}`, htmls = lines.map(inner);
     if (page === 'main' && touchLayout()) {
       // Only the mobile title shows the available input methods. The actions
       // stay exactly the same even when a controller connects mid-menu.
@@ -52,7 +53,15 @@ export function createMenu({ root, name, under = '', pages, act, hear = () => {}
       });
     }
     if (sig === drawn) el.body.querySelectorAll('button').forEach((b, i) => { const l = lines[i]; if (had[i] !== htmls[i]) b.innerHTML = htmls[i]; b.disabled = Boolean(l.off || l.soon); b.classList.toggle('on', Boolean(l.on)); });
-    else el.body.innerHTML = `${p.text ?? ''}<div class="list${lines.length > 11 ? ' many' : ''}">${lines.map((l, i) => `<button data-i="${i}"${l.do ? ` data-do="${l.do}"` : ''}${l.rules ? ` data-rules="${l.rules}"` : ''}${l.off || l.soon ? ' disabled' : ''} class="${l.on ? 'on' : ''}${l.slide !== undefined ? ' slider' : ''}${l.soon ? ' soon' : ''}">${htmls[i]}</button>`).join('')}</div>${p.after ?? ''}`;
+    else {
+      const buttons = lines.map((l, i) => `<button data-i="${i}"${l.do ? ` data-do="${l.do}"` : ''}${l.rules ? ` data-rules="${l.rules}"` : ''}${l.off || l.soon ? ' disabled' : ''} class="${l.on ? 'on' : ''}${l.slide !== undefined ? ' slider' : ''}${l.soon ? ' soon' : ''}">${htmls[i]}</button>`);
+      for (let i = 1; i < lines.length; i++) {
+        if (!lines[i].beside) continue;
+        buttons[i - 1] = `<div class="choice-row">${buttons[i - 1]}${buttons[i]}</div>`;
+        buttons[i] = '';
+      }
+      el.body.innerHTML = `${p.text ?? ''}<div class="list${lines.length > 11 ? ' many' : ''}">${buttons.join('')}</div>${p.after ?? ''}`;
+    }
     if (sig !== drawn && touchLayout()) el.body.scrollTop = 0;
     drawn = sig; had = htmls;
     mark(); fit();
@@ -75,7 +84,8 @@ export function createMenu({ root, name, under = '', pages, act, hear = () => {}
     if (k && lines.filter((l) => !l.off).length < 2) { k.scrollTop += by * k.clientHeight * 0.3; return; }
     for (let j = 1; j <= lines.length; j++) {
       const i = (at + by * j + lines.length * j) % lines.length;
-      if (!can(i)) continue;
+      if (!can(i) || (lines[i].beside && can(i - 1))) continue;
+      if (by < 0 && lines[at]?.beside && i === at - 1) continue;
       go(i);
       if (touchLayout()) el.body.querySelector('button.at')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
       return;
@@ -91,7 +101,15 @@ export function createMenu({ root, name, under = '', pages, act, hear = () => {}
   // A slider moved a step by a key; and set by the mouse, to where along it the mouse is.
   let ticked = 0;
   const tick = () => { const now = performance.now(); if (now - ticked > 70) { ticked = now; hear('move'); } };
-  function slide(by) { const l = lines[at]; if (!l || l.off || l.slide === undefined) return false; kept[page] = at; act({ ...l, by }, page); tick(); return true; }
+  function across(by) {
+    const l = lines[at];
+    if (by < 0 ? l?.beside : lines[at + 1]?.beside) { go(at + by); return true; }
+    if (!l || l.off || l.slide === undefined) return false;
+    kept[page] = at;
+    act({ ...l, by }, page);
+    tick();
+    return true;
+  }
   function slideTo(i, e) {
     const bar = el.body.querySelector(`button[data-i="${i}"] .bar`), l = lines[i];
     if (!bar || !l || l.off || l.slide === undefined) return;
@@ -137,8 +155,8 @@ export function createMenu({ root, name, under = '', pages, act, hear = () => {}
       else if (c === 'ArrowDown' || c === 'KeyS') step(1);
       else if (c === 'Enter' || c === 'NumpadEnter' || c === 'Space') { if (!e.repeat) choose(); }
       else if (c === 'Escape' || c === 'Backspace') { if (!e.repeat) back(); }
-      else if (c === 'ArrowLeft' || c === 'KeyA') return slide(-1);
-      else if (c === 'ArrowRight' || c === 'KeyD') return slide(1);
+      else if (c === 'ArrowLeft' || c === 'KeyA') return across(-1);
+      else if (c === 'ArrowRight' || c === 'KeyD') return across(1);
       else return false;
       return true;
     },
