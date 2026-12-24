@@ -1,4 +1,4 @@
-// node tools/friends-mock-check.mjs [--fusion]. Exercise the actual Patch
+// node tools/friends-mock-check.mjs [--fusion] [--mixed]. Exercise the actual Patch
 // transport on loopback with 35 ms one-way delay and 8% movement stream loss.
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
@@ -7,8 +7,9 @@ import { mockPatch } from './friends-mock-patch.mjs';
 import { checkFour, openFour, withFourBrowsers } from './friends-four-check.mjs';
 
 const mock = mockPatch({ latency: 35, drop: .08 });
-const server = localServer();
-const out = 'shots/four-patch';
+const server = localServer(process.env.FRIENDS_DIST);
+const mixed = process.argv.includes('--mixed');
+const out = mixed ? 'shots/four-mixed' : 'shots/four-patch';
 try {
   server.listen(0, '127.0.0.1');
   await once(server, 'listening');
@@ -34,6 +35,10 @@ try {
         assert(await panel.locator('.link').isHidden());
         assert.equal(await panel.locator('.fire').getAttribute('aria-checked'), 'false');
       });
+      if (mixed && (i === 1 || i === 2)) {
+        await page.locator('#touch-cast').waitFor({ state: 'visible' });
+        assert(await page.evaluate(() => document.documentElement.classList.contains('mobile-device')));
+      }
       await page.waitForFunction(i => lab.friends?.mine === i &&
         lab.friends.players.some(p => p.seat === i), i);
       assert.equal(mock.rooms.size, 1);
@@ -67,8 +72,8 @@ try {
     assert(stats.sent > 0 && stats.streams > 0 && stats.dropped > 0);
     assert(stats.maxBytes <= 16384 && stats.maxStream <= 1024);
     assert.deepEqual(stats.errors, []);
-  });
-  console.log('PASS four-player Bellwater over mock Patch Rooms');
+  }, { mixed });
+  console.log('PASS four-player Bellwater over mock Patch Rooms', mixed ? '(two phones, two desktops)' : '(desktop)');
 } finally {
   console.log('mock statistics', mock.stats);
   server.close();

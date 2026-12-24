@@ -323,6 +323,51 @@
 .touch-mode #sandbox-travel .st-label { padding:.2em .35em }
 .touch-mode #sandbox-travel .st-active :is(.st-mark,.st-distance) { display:none }
 .touch-mode #sandbox-travel .st-player { min-width:12px }
+
+/* Friends share a chart. Give the names their own key in the free space
+   beside it, so a meeting at Bellbridge never hides the town buttons. */
+#sandbox-travel .st-party { display:none }
+.touch-mode #sandbox-travel .st-shared {
+  --u:min((100vw - var(--sides) - 180px) / 100, (100dvh - var(--ends)) / 90);
+}
+.touch-mode #sandbox-travel .st-party {
+  position:absolute;
+  left:calc(100% + 12px); top:50%; transform:translateY(-50%);
+  width:min(208px,calc((100vw - var(--sides) - 100 * var(--u)) / 2 - 12px));
+  display:grid; gap:12px;
+  font:clamp(13px,2vw,18px)/1.2 'Palatino Linotype',Palatino,Georgia,serif;
+  text-shadow:0 1px 3px var(--ink),0 0 5px var(--ink);
+}
+.touch-mode #sandbox-travel .st-party div {
+  display:flex; gap:6px; align-items:center; min-width:0; color:var(--seat,#aaffff);
+}
+.touch-mode #sandbox-travel .st-party bdi { overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+.touch-mode #sandbox-travel .st-party .st-arrow { flex:none; width:20px; transform:rotate(.42rad) }
+.touch-mode #sandbox-travel .st-friend :is(span,svg) { display:none }
+.touch-mode #sandbox-travel .st-friend { width:clamp(16px,calc(5.6 * var(--u)),22px) }
+.touch-mode #sandbox-travel .st-party [data-number]::before,
+.touch-mode #sandbox-travel .st-friend::before {
+  content:attr(data-number);
+  display:grid; place-items:center; box-sizing:border-box;
+  flex:none; width:20px; aspect-ratio:1; border-radius:50%;
+  color:var(--ink); background:var(--seat); border:1.5px solid var(--ink);
+  box-shadow:0 1px 3px #130b1bb3;
+  font:bold 13px/1 Georgia,serif; text-shadow:none;
+}
+.touch-mode #sandbox-travel .st-friend::before {
+  width:100%; font-size:clamp(11px,calc(3.2 * var(--u)),14px);
+}
+@media (orientation:portrait) {
+  .touch-mode #sandbox-travel .st-shared {
+    --u:min((100vw - var(--sides)) / 100, (100dvh - var(--ends) - 166px) / 90);
+  }
+  .touch-mode #sandbox-travel .st-party {
+    width:100%; left:0; top:calc(100% + 16px); transform:none;
+    grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px 14px;
+    font-size:clamp(14px,3.5vw,18px);
+  }
+}
+
 .touch-mode #lobby #sandbox-travel .st-switch { font-size:clamp(13px,calc(3.25 * var(--u)),18px); min-height:38px; padding:.35em .9em }
 .touch-mode #sandbox-travel .st-confirm { font-size:clamp(5px,1.35vh,9px); max-width:calc(100vw - var(--sides)) }
 .touch-mode #sandbox-travel #st-warning { margin:.55em auto .85em; font-size:max(14px,2.1em); line-height:1.35 }

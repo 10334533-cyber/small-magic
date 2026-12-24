@@ -76,11 +76,14 @@ export function createSmite(o) {
     clear() { for (const s of all) s.clear(); }, update(dt, realDt) { for (const s of all) s.update(dt, realDt); },
   };
 }
-function createOne({ air, world, fx, fire, ruin, scene, heard }) {
+function createOne({ air, world, fx, fire, ruin, scene, heard, replica = false, mobile = false }) {
   const U = air.uniforms, rnd = fx.rnd;
   const floor = (x, z) => surfaceAt(world, x, z);
   // its own lightning: strokes that may be as broad as they are told (a duel's are never broad, however near)
-  const strokes = createStrokes(scene, floor, { most: 60, segs: 9216 });
+  // Each lightning pool holds 2.6 MiB. On phones a guest may never cast
+  // Smite, so allocate their pool on first use and keep it for later throws.
+  const lightning = () => createStrokes(scene, floor, { most: 60, segs: 9216 });
+  let strokes = mobile && replica ? null : lightning();
   const down = V(0, 1, 0);
   // Where the sky's bolt is striking now. On the ground, that is the place. Up on something built, it is the place at
   // first; then, as what it struck comes down, it goes down with it to the ground under the place (`under`), and once
@@ -376,7 +379,7 @@ function createOne({ air, world, fx, fire, ruin, scene, heard }) {
     get shockR() { return shockR; }, get shockP() { return shockP; }, get shockAt() { return C; },
     light, dust,
     /** For tests: how much lightning there is to see. */
-    get strokes() { return strokes.count; },
+    get strokes() { return strokes?.count ?? 0; },
     /** Whoever cast it: where they stand, and where the head of their staff is. */
     who(f, tip, grip, small = false) { feet.copy(f); staffed = Boolean(tip && grip); fisted = staffed && small; if (staffed) { tipAt.copy(tip); gripAt.copy(grip); } stood = true; },
     /** How whoever cast it holds their staff: over their shoulder, as a spear to be thrown, along `dir`; and how far through the throw their arm is. Nothing, when it is not held so. */
@@ -399,7 +402,12 @@ function createOne({ air, world, fx, fire, ruin, scene, heard }) {
     },
     get lifts() { return phase === 'charge' || phase === 'throw' || phase === 'thrown' || (phase === 'planted' && t < 0.12); },
     /** It begins to gather. */
-    begin() { if (phase !== 'idle') return; pin = null; phase = 'charge'; letGo = false; t = 0; held = 0; struck = false; crawlIn = 0; earthIn = 0.2; heard?.('smite', { what: 'gather' }); },
+    begin() {
+      if (phase !== 'idle') return;
+      strokes ??= lightning();
+      pin = null; phase = 'charge'; letGo = false; t = 0; held = 0; struck = false; crawlIn = 0; earthIn = 0.2;
+      heard?.('smite', { what: 'gather' });
+    },
     /** Held on, toward a place. Says nothing: it is held for as long as it is held. */
     hold(dt, at) { if (phase !== 'charge' || letGo) return; held += dt; if (at) C.copy(at); },
     /** Let go: thrown at the place, from the head of the staff. */
@@ -434,7 +442,7 @@ function createOne({ air, world, fx, fire, ruin, scene, heard }) {
     },
     clear() { pin = null; riseT = -1; sinkT = -1; grounded = true; sinceLet = -1; tilt = 0; lance.visible = false; hurl.on = false; phase = 'idle'; t = 0; held = 0; kick = 0; white = 0; ink = 0; shake = 0; fov = 0; dark = 0; pace = 1; shockP = 0; light.power = 0; dust.on = false; forksIn = -1; hitT = -1; whiteHold = 0; pillarFor = 0; ringT = -1; for (let i = 0; i < 4; i++) { if (waves[i] >= 0) U.uRing.value[i].w = 0; waves[i] = -1; } heard?.('smite', { what: 'end' }); },
     update(dt, realDt) {
-      strokes.update(realDt);
+      strokes?.update(realDt);
       markMesh.material.uniforms.uT.value += realDt; if (markLive > 0 && --markLive === 0) markMesh.visible = false;
       if (sinceLet >= 0) { sinceLet += realDt; hurl.thrust = sinceLet < WIND ? 0.5 * sinceLet / WIND : Math.min(1, 0.5 + 0.5 * (sinceLet - WIND) / FOLLOW); hurl.on = sinceLet < WIND + FOLLOW + 0.3; if (!hurl.on) sinceLet = -1; }
       tilt += ((sinceLet >= 0 ? tipped(hurl.thrust) : phase === 'charge' ? -0.12 : 0) - tilt) * Math.min(1, realDt * (sinceLet >= 0 ? 16 : 5));

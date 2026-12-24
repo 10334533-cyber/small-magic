@@ -8,7 +8,7 @@ import { join, resolve } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { isDeepStrictEqual as equal } from 'node:util';
-import { chromium } from 'playwright-core';
+import { chromium, devices } from 'playwright-core';
 import { guard } from './no-pointer-lock.mjs';
 import { friendsServer } from './friends-server.mjs';
 
@@ -297,7 +297,7 @@ export async function openFour(page, i, url, beforePlay) {
   } else if (await page.locator('#title:not(.gone)').isVisible()) await page.mouse.click(500, 290);
 }
 
-export async function withFourBrowsers(check, { patchHost = false } = {}) {
+export async function withFourBrowsers(check, { patchHost = false, mixed = false } = {}) {
   guard(chromium);
   let browser, deadline;
   try {
@@ -308,7 +308,10 @@ export async function withFourBrowsers(check, { patchHost = false } = {}) {
     deadline = setTimeout(() => { console.error('Four-seat deadline'); void browser.close(); }, 480000);
     const errors = [], pages = [];
     for (let i = 0; i < 4; i++) {
-      const page = await browser.newPage({ viewport: { width: 1024, height: 576 }, serviceWorkers: 'block' });
+      // Seat 1 rejoins after destruction. Seat 2 casts Red into seat 3's Blue.
+      const profile = mixed && i === 1 ? devices['iPhone 14 Pro Max landscape']
+        : mixed && i === 2 ? devices['Pixel 7'] : { viewport: { width: 1024, height: 576 } };
+      const page = await browser.newPage({ ...profile, serviceWorkers: 'block' });
       pages.push(page);
       page.setDefaultTimeout(45000);
       page.on('pageerror', e => errors.push(i + ' ' + clean(e.message)));

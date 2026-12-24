@@ -433,6 +433,7 @@ export function createSession(options) {
       spells.release(true);
       if (ready) send({ op: 'player', edge: 'cancel', n: ++sequence,
         frame: { ...read(), guard: false, counter: false, down: false } });
+      link?.flush?.();
       down = guarding = false;
     }
   }

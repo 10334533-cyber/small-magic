@@ -2,6 +2,7 @@ import { friendRole, guestCode, patchFriend, supportsFriends } from './mode.js';
 
 const marker = { game: 'small-magic', mode: 'sandbox', v: 1 };
 const error = (code, message) => Object.assign(new Error(message), { code });
+const unavailable = () => error('friends_unavailable', 'Open this Sandbox invite on Patch.');
 const matches = room => room?.data?.game === marker.game && room.data.mode === marker.mode;
 const left = '#friends-left';
 
@@ -39,7 +40,7 @@ export async function launchRoom(patch) {
 }
 
 function checkGuest(room) {
-  if (!supportsFriends()) throw error('friends_desktop', 'Open this Sandbox invite on a computer.');
+  if (!supportsFriends()) throw unavailable();
   if (!matches(room) || room.data.v !== marker.v || !/^[A-Z2-9]{6}$/.test(room.code))
     throw error('friends_version', 'Reload Small Magic to join this Sandbox.');
   if (!room.data.maker || !room.players.some(p => p.id === room.data.maker && p.id !== room.me.id))
@@ -61,7 +62,7 @@ export function routeSandboxInvite(room) {
 // Called once on entering the playable world. Patch automatically recovers
 // the same seat on reconnect. Never fall back to a Duel if an invite expires.
 export async function openPatchRoom() {
-  if (!patchFriend) throw error('friends_desktop', 'Open this Sandbox invite on a computer.');
+  if (!patchFriend || !supportsFriends()) throw unavailable();
   const host = friendRole === 'host';
   const rooms = window.patch.rooms;
   const room = host

@@ -2,11 +2,13 @@
 
 ## Play on Patch
 
-On desktop, choose **Invite friends** beside Sandbox. Use **Copy invite link** to send one link to up to three guests. The panel shows all four seats. Set friendly fire if you want to spar, then choose **Start playing**. Friends can arrive before or after you start. Press **P** to copy the link again. Guests enter Bellwater directly and click the game to take control of the camera.
+On a computer or phone, choose **Invite friends** beside Sandbox. Use **Copy invite link** to send one link to up to three guests. The panel shows all four seats. Set friendly fire if you want to spar, then choose **Start playing**. Friends can arrive before or after you start. Use **Pause** or press **P** to copy the link again. Guests enter Bellwater directly. On desktop, click the game to take control of the camera.
+
+Phone and PC players can join the same room. The phone has six temporary shortcuts. Tap the book and choose a spell to replace the selected shortcut. **Great** appears when Constellation is selected. With friendly fire enabled, hold **Guard** to raise the Great Shield, drag to turn and release to counter. The host can toggle friendly fire in the pause menu. Only the host can reset the world, and the phone asks for a second tap to confirm.
 
 Choosing **Sandbox** by itself still starts solo play. If you choose **Invite friends** from an active solo Bellwater game, the game asks you to confirm before starting a new world. The current solo world resets. Solo spell keys and settings stay saved.
 
-The map, party list and wizard markers use the Patch display name, falling back to the handle. Guests usually have a name such as “Guest 1566”. Each seat has a different colour. Keep the host tab visible. A hidden host puts guests on hold. Leaving as host ends the session for everyone. Guests can return to solo play. Shared play does not use Duel matchmaking or save ranked results.
+The map, party list and wizard markers use the Patch display name, falling back to the handle. Guests usually have a name such as “Guest 1566”. Each seat has a different colour. Keep the host tab visible. A hidden host puts guests on hold. After sharing from a phone, return promptly to the game. If the OS suspends the browser long enough for Patch to release the host seat, the room ends. Leaving as host also ends the session for everyone. Guests can return to solo play. Shared play does not use Duel matchmaking or save ranked results.
 
 ## Local network
 
@@ -21,6 +23,8 @@ node tools/friends-server.mjs
 ```
 
 The default address is loopback. To play from multiple computers, use the host computer's private IPv4 address, for example `node tools/friends-server.mjs --host=192.168.1.219 --port=5631`. Open the host URL on this machine. Each guest on the same subnet opens a different guest URL (the short links are `laptop`, `thirdShort` and `fourthShort`). Click to enter on each screen. LAN links bypass Patch accounts. Keep the host tab visible. Ctrl+C stops the server.
+
+Add `--phone` to the LAN server command to print a `phone` link for the first guest. This uses the same seat as `laptop`. The phone must be on the host’s Wi-Fi. The server prints local status and frame samples about every two seconds while that guest plays. This test measures the phone’s game and connection to the host. It bypasses Patch’s invite and reconnect service.
 
 ## What to try
 
@@ -68,5 +72,7 @@ For a browser test, set `FRIEND_HOST` and `FRIEND_GUEST` to the current local UR
 | `weave` | Red into Blue, gravity against projectiles, burning and quenching a tornado, and slicing Fire |
 
 After a full build, run `node tools/friends-four-check.mjs --fusion` for four isolated LAN players and `node tools/friends-mock-check.mjs --fusion` for simulated Patch rooms with 35 ms one-way latency and 8% movement loss. These cover joining, friendly fire, targeting, disconnects, a returning guest and a cross-player spell combination.
+
+Run `node tools/friends-mobile-check.mjs` for both host directions, phone rotation, touch combat, travel, terrain and host departure. Run `node tools/friends-mock-check.mjs --fusion --mixed` for two desktop players and two emulated phones, including a phone reconnect and spell fusion across devices. Both use emulated devices in Chrome. Use the LAN test to measure performance on real hardware.
 
 For a local Patch SDK test, set `PATCH_REPO` to a Patch checkout with the game host dependencies installed. Run `node tools/rig.mjs --friends` and in a second terminal run `node tools/friends-patch-check.mjs`. Repeat with `--solo` to test the pause menu. The test also checks that a fifth browser sees the room-full message, guests can return to solo and a separate Duel invite starts a two-player match. The rig uses Patch’s own game host, local guest accounts and a stand-in parent for invitations. These checks do not exercise production sign-in, the live clipboard or internet routing.

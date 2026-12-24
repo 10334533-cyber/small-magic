@@ -1,7 +1,6 @@
-
 // One owner per finger, assigned on contact. The look finger can cross the
 // buttons and the casting thumb can aim anywhere, including off the button.
-export function createTouch(canvas, { onCancel, dashState, guard, ...settings } = {}) {
+export function createTouch(canvas, { onCancel, dashState, guard, friends, ...settings } = {}) {
   const root = document.createElement('div');
   root.id = 'touch-play';
   root.hidden = true;
@@ -24,19 +23,36 @@ export function createTouch(canvas, { onCancel, dashState, guard, ...settings } 
       </div>
     </div>`;
   // Erebus reads the same press as a parry first, then a shield if held.
-  let guardButton, guardLabel, layers = -1, raised = false, parrying = false;
-  let guardHeld = false, guardTap = false, guarding = false;
-  if (guard) {
-    root.classList.add('with-guard');
+  let guardButton, guardLabel, guardText, layers = -1, raised = false, parrying = false;
+  let guardHeld = false, guardTap = false, guarding = false, guardCancelled = false;
+  let greatButton, greatLabel, greatTap = false;
+  if (guard || friends) {
+    root.classList.toggle('with-guard', !!guard);
     guardButton = document.createElement('button');
     guardButton.type = 'button';
     guardButton.id = 'touch-guard';
-    guardButton.setAttribute('aria-label', 'Tap to parry. Hold to shield. Drag to turn');
+    guardButton.hidden = !guard;
+    guardButton.setAttribute('aria-label', friends
+      ? 'Hold for Great Shield. Drag to aim. Release to counter'
+      : 'Tap to parry. Hold to shield. Drag to turn');
     guardButton.innerHTML = `<svg viewBox="0 0 40 40" aria-hidden="true">
       <path d="M20 3Q27 8 34 8C34 24 31 29 20 37C9 29 6 24 6 8Q13 8 20 3Z" fill="none" stroke="currentColor" stroke-width="2.5"/>
       </svg><b></b><span>Guard</span>`;
     guardLabel = guardButton.querySelector('b');
+    guardText = guardButton.querySelector('span');
     root.querySelector('.touch-actions').append(guardButton);
+  }
+  if (friends) {
+    greatButton = document.createElement('button');
+    greatButton.type = 'button';
+    greatButton.id = 'touch-great';
+    greatButton.hidden = true;
+    greatButton.setAttribute('aria-label', 'Cast Great Constellation');
+    greatButton.innerHTML = `<svg viewBox="0 0 40 40" aria-hidden="true">
+      <path d="M20 1Q22 16 36 19Q22 21 20 37Q18 21 4 19Q18 16 20 1M7 4L9 8L13 10L9 12L7 16L5 12L1 10L5 8ZM33 24L35 28L39 30L35 32L33 36L31 32L27 30L31 28Z"/>
+      </svg><b></b><span>Great</span>`;
+    greatLabel = greatButton.querySelector('b');
+    root.querySelector('.touch-actions').append(greatButton);
   }
   document.body.append(root);
 
@@ -78,7 +94,10 @@ export function createTouch(canvas, { onCancel, dashState, guard, ...settings } 
   function cancel() {
     dx = dy = 0;
     held = leap = drop = dash = false;
-    guardHeld = guardTap = guarding = false;
+    // Device handoff, pause and lost pointer capture can all stop touch
+    // polling. Notify the room even when there won't be another touch read.
+    if (friends && (guardHeld || guarding)) guardCancelled = true;
+    guardHeld = guardTap = guarding = greatTap = false;
     downButton.classList.remove('queued');
     for (const [id, finger] of fingers) {
       finger.el.classList.remove('held');
@@ -112,6 +131,7 @@ export function createTouch(canvas, { onCancel, dashState, guard, ...settings } 
     const el = e.currentTarget, x = e.clientX, y = e.clientY;
     const onStickSide = (leftHanded ? innerWidth - x : x) < innerWidth * .42;
     const action = el === canvas ? (onStickSide ? 'move' : 'look') : el.id.slice(6);
+    if (friends && (action === 'cast' || action === 'great') && (guardHeld || guardTap)) return;
     for (const f of fingers.values()) if (f.action === action) return;
     const f = { action, el, x, y };
     fingers.set(e.pointerId, f);
@@ -133,6 +153,7 @@ export function createTouch(canvas, { onCancel, dashState, guard, ...settings } 
     } else if (action === 'jump') {
       held = leap = true;
     } else if (action === 'guard') guardHeld = guardTap = true;
+    else if (action === 'great') greatTap = true;
     else if (action === 'dash') dash = true;
     else if (action === 'drop' && airborne) drop = true;
   }
@@ -190,6 +211,39 @@ export function createTouch(canvas, { onCancel, dashState, guard, ...settings } 
   document.addEventListener('visibilitychange', cancel, options);
   configure(settings);
 
+  function paintGuard(n, up, charged) {
+    if (n !== layers) guardLabel.textContent = String(layers = n);
+    if (up !== raised) guardButton.classList.toggle('raised', raised = up);
+    if (charged !== parrying) {
+      guardButton.classList.toggle('parrying', parrying = charged);
+      if (friends) guardText.textContent = charged ? 'Return' : 'Guard';
+    }
+  }
+  function readFriends(s) {
+    // The guest gets a real sparring session only after receiving a seat.
+    const spar = friends.spar;
+    const mine = spar.on && spar.health[spar.mine];
+    const great = friends.constellation();
+    if (guardButton.hidden !== !mine || greatButton.hidden !== !great) {
+      guardButton.hidden = !mine;
+      greatButton.hidden = !great;
+      root.classList.toggle('with-guard', !!mine || great);
+    }
+    if (mine) paintGuard(spar.layers, mine.guard, mine.stored > 0);
+    else guarding = guardHeld = false;
+    s.strafe = guarding;
+    s.great = great && greatTap;
+    greatTap = false;
+    if (great) {
+      const wait = Math.ceil(Math.max(friends.spells.waits.great, friends.spells.cooldown));
+      const label = wait > 0 ? String(wait) : '';
+      if (greatLabel.textContent !== label) {
+        greatLabel.textContent = label;
+        greatButton.classList.toggle('waiting', !!label);
+      }
+    }
+  }
+
   function read(s, inAir) {
     if (airborne !== inAir) {
       airborne = inAir;
@@ -200,14 +254,12 @@ export function createTouch(canvas, { onCancel, dashState, guard, ...settings } 
     const hop = dashState?.();
     const busy = hop?.t > 0;
     const cooldown = busy || hop?.wait > 0 || hop?.left < 1;
-    if (guard) {
+    if (guardButton) {
       // Latch a short press through one simulation tick, even below 30 fps.
       guarding = guardHeld || guardTap;
       guardTap = false;
-      const n = guard.up ? guard.n : Math.floor(guard.have + 1e-6);
-      if (n !== layers) guardLabel.textContent = String(layers = n);
-      if (guard.up !== raised) guardButton.classList.toggle('raised', raised = guard.up);
-      if ((guard.win > 0) !== parrying) guardButton.classList.toggle('parrying', parrying = guard.win > 0);
+      if (friends) readFriends(s);
+      else paintGuard(guard.up ? guard.n : Math.floor(guard.have + 1e-6), guard.up, guard.win > 0);
     }
     if (recovering !== cooldown) {
       recovering = cooldown;
@@ -239,13 +291,18 @@ export function createTouch(canvas, { onCancel, dashState, guard, ...settings } 
     s.cast = casting;
     s.castPressed = edge === true;
     s.castReleased = edge === false;
-    s.any = fingers.size > 0 || edge !== undefined || s.dash || s.jump || s.drop;
+    s.any = fingers.size > 0 || edge !== undefined || s.dash || s.jump || s.drop || !!s.great;
     return s;
   }
 
   return {
     get active() { return active; },
     get guarding() { return guarding; },
+    takeGuardCancel() {
+      const cancelled = guardCancelled;
+      guardCancelled = false;
+      return cancelled;
+    },
     get casting() { return casting || castEdges.length > 0; },
     setActive, configure, cancel, setCharge, read,
     destroy() { setActive(false); controller.abort(); root.remove(); },

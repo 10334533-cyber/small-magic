@@ -13,7 +13,7 @@ const errors = {
   room_not_found: 'This invite has expired.',
   room_full: 'This sandbox is full.',
   friends_version: 'This invite is for a different game mode or version.',
-  friends_desktop: 'Open this invite on a computer.',
+  friends_unavailable: 'Open this Sandbox invite on Patch.',
   joined_again: 'You joined this sandbox in another tab.',
   removed: 'You left the room.',
   lost: 'Connection lost. Open the invite to rejoin.',
@@ -44,7 +44,7 @@ function fragment(json) {
 
 function outbox(room, fail) {
   const queue = [];
-  let timer, next = 0, retries = 0, size = 0;
+  let timer, next = 0, retries = 0, size = 0, lastFlush = -Infinity;
   function schedule() {
     if (!timer && queue.length) timer = setTimeout(flush, Math.max(0, Math.ceil(next - performance.now())));
   }
@@ -74,6 +74,16 @@ function outbox(room, fail) {
     schedule();
   }
   return {
+    // A phone can freeze timers as soon as the user switches apps. Get
+    // the pending pause and cast release onto the socket together. Never
+    // drain an entire terrain replay or jump ahead of an earlier edit.
+    flush() {
+      const now = performance.now();
+      if (!queue.length || retries || now - lastFlush < 500) return;
+      lastFlush = now;
+      clearTimeout(timer);
+      flush();
+    },
     enqueue(item, to, world = false) {
       if (world && size >= BULK) return false;
       const json = JSON.stringify(item), n = encoder.encode(json).length + 1;
@@ -112,7 +122,7 @@ function outbox(room, fail) {
 export function createPatchLink({ onStatus, onMessage, openRoom = open }) {
   let room, out, maker, me, host, invite = '', stopped = false;
   let seat = -1, connected = false, paired = false, helloTimer, login, attempts = 0;
-  const slots = Array(LIMIT).fill(null);
+  const slots = Array(LIMIT).fill(null), retired = Array(LIMIT);
   const peers = new Map(), pieces = new Map(), handlers = [];
   let control = 0, serial = 0, fast = true;
   const player = id => room.players.find(p => p.id === id);
@@ -141,7 +151,9 @@ export function createPatchLink({ onStatus, onMessage, openRoom = open }) {
   function fail(error) {
     if (stopped) return;
     close();
-    status(false, errors[error?.code] || 'Could not connect to this sandbox.', true);
+    const reason = host && error?.code === 'lost' ? 'Connection lost. Start a new Sandbox to invite friends again.'
+      : errors[error?.code] || 'Could not connect to this sandbox.';
+    status(false, reason, true);
   }
   function listen(type, fn) {
     handlers.push([type, fn]);
@@ -157,9 +169,11 @@ export function createPatchLink({ onStatus, onMessage, openRoom = open }) {
   }
   function hello() {
     if (stopped || !connected || peers.has(me)) return;
-    if (++attempts > 15) return fail({ code: 'missing' });
+    // Give a host sharing the invite in another app a minute to return.
+    // A definitive leave or SDK close still ends the wait immediately.
+    if (++attempts > 18) return fail({ code: 'missing' });
     out.enqueue({ hello: login }, maker);
-    helloTimer = setTimeout(hello, 1000);
+    helloTimer = setTimeout(hello, attempts <= 3 ? 1000 : 4000);
   }
   function admit(id, stamp) {
     if (!host || !token(stamp) || id === me) return;
@@ -193,7 +207,12 @@ export function createPatchLink({ onStatus, onMessage, openRoom = open }) {
     let changed = seat !== mine;
     seat = mine;
     roster.forEach((row, i) => {
-      const id = row?.[0] ?? null;
+      // The socket may already be back by the time an older roster arrives.
+      // Don't reattach that wizard until the creator confirms a new login.
+      const previous = retired[i];
+      const stale = previous && row?.[0] === previous.id && row[1] === previous.login;
+      const p = row && !stale && player(row[0]);
+      const id = p && p.connected !== false ? p.id : null;
       if (slots[i] === id && (!id || peers.get(id)?.login === row[1])) return;
       changed = true;
       pieces.delete(slots[i]);
@@ -237,12 +256,18 @@ export function createPatchLink({ onStatus, onMessage, openRoom = open }) {
       if (left) return fail({ code: 'friends_ended' });
       if (p.connected === false) disconnect();
       else resume();
-    } else if (host && (left || p.connected === false)) {
+    } else if (left || p.connected === false) {
       const i = slots.indexOf(p.id);
+      if (!host && i > 0 && peers.has(p.id)) retired[i] = { id: p.id, login: peers.get(p.id).login };
       if (left && i > 0) slots[i] = null;
       out.drop(p.id);
       pieces.delete(p.id);
-      if (peers.delete(p.id) && connected) announce();
+      // Every page sees the SDK drop independently. A guest needn't wait
+      // for a sleeping creator to reject a departed peer's late streams.
+      if (peers.delete(p.id) && connected) {
+        if (host) announce();
+        else status(true);
+      }
     }
   }
 
@@ -347,6 +372,7 @@ export function createPatchLink({ onStatus, onMessage, openRoom = open }) {
   start().catch(fail);
   return {
     send, close, copyInvite,
+    flush() { out?.flush(); },
     get connected() { return connected; },
     get paired() { return paired; },
     get seat() { return seat; },

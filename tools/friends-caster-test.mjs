@@ -22,7 +22,7 @@ const context = new Proxy({ createRadialGradient: () => gradient }, {
 });
 globalThis.document = { createElement: () => ({ getContext: () => context }) };
 
-function setup(t) {
+function setup(t, mobile = false) {
   const scene = new Scene(), camera = new PerspectiveCamera(), air = createAir();
   const fx = createFx(air, () => 2), calls = [];
   const record = name => () => { calls.push(name); };
@@ -44,7 +44,7 @@ function setup(t) {
   const walker = new Walker(world);
   camera.position.set(-8, 3, 8);
   const before = scene.onBeforeRender, after = scene.onAfterRender;
-  const caster = createFriendCaster({ scene, world, air, fx, fire, ruin, sound, walker, camera });
+  const caster = createFriendCaster({ scene, world, air, fx, fire, ruin, sound, walker, camera, mobile });
   t.after(() => {
     caster.dispose();
     assert.equal(scene.children.length, 0);
@@ -66,8 +66,98 @@ function setup(t) {
     }
   }
   return { scene, camera, u: air.uniforms, walker, caster, calls, edge, step, frame,
-    options: { scene, world, air, fx, fire, ruin, sound, camera } };
+    options: { scene, world, air, fx, fire, ruin, sound, camera, mobile } };
 }
+
+// Check which spell pools Three would submit without needing a WebGL renderer.
+function pools(scene) {
+  const lightning = [], quads = [];
+  scene.traverse(o => {
+    const g = o.geometry;
+    if (g?.attributes.aPrev && g.attributes.aNext && g.attributes.aLook) lightning.push(o);
+    if (g?.isInstancedBufferGeometry && g.attributes.position.count === 4 && (g.attributes.aT || g.attributes.aS)) quads.push(o);
+  });
+  return {
+    lightning,
+    circles: quads.find(o => o.geometry.attributes.aR),
+    beams: quads.find(o => o.geometry.attributes.aT),
+    earth: quads.find(o => o.geometry.attributes.aS && !o.geometry.attributes.aR),
+  };
+}
+
+test('desktop friends retain their original preallocated render pools', t => {
+  const { scene, step } = setup(t);
+  step();
+  const { lightning, circles, beams, earth } = pools(scene);
+  assert.equal(lightning.length, 1);
+  assert(circles.visible && beams.visible && earth.visible);
+});
+
+test('mobile friends allocate lightning on first cast and reuse it after a reset', t => {
+  const { scene, caster, edge, step } = setup(t, true);
+  const impacts = [];
+  caster.smite.onImpact = e => impacts.push(e.what);
+  edge('select', 'smite');
+  step();
+  assert.equal(caster.smite.strokes, 0);
+  assert.equal(pools(scene).lightning.length, 0);
+  edge('press');
+  step(12);
+  const [bolt] = pools(scene).lightning;
+  assert(bolt && caster.smite.phase === 'charge');
+  edge('release');
+  step(120);
+  assert.deepEqual(impacts, ['plant', 'strike']);
+  caster.reset();
+  edge('press');
+  step(1);
+  assert.equal(caster.smite.phase, 'charge');
+  assert.equal(pools(scene).lightning.length, 1);
+  assert.equal(pools(scene).lightning[0], bolt);
+});
+
+test('mobile guests hide empty circles and beams while keeping the shot and its tail', t => {
+  const { scene, caster, step } = setup(t, true);
+  const { circles, beams, earth } = pools(scene);
+  const stars = caster.constellation;
+  step();
+  assert(!circles.visible && !beams.visible && !earth.visible);
+  caster.earth.circleAt({ x: 1, z: -4 });
+  step();
+  assert(earth.visible);
+  caster.earth.drop();
+  const eye = { eye: caster.eye.position, quat: caster.eye.quaternion };
+  stars.hold(true, 0, eye, null, 22);
+  step();
+  assert(circles.visible && !beams.visible && !earth.visible);
+  stars.hold(false, 0, eye, null, 0);
+  step(2);
+  assert(beams.visible && circles.visible);
+  for (let i = 0; i < 100 && stars.flying; i++) step();
+  assert.equal(stars.flying, 0);
+  assert(beams.visible);
+  step(30);
+  assert(!circles.visible && !beams.visible);
+});
+
+test('mobile guests keep Great Constellation visible through the hold and close-up beam', t => {
+  const { scene, camera, caster, step } = setup(t, true);
+  const { circles, beams } = pools(scene);
+  step();
+  camera.position.copy(caster.eye.position);
+  const eye = { eye: caster.eye.position, quat: caster.eye.quaternion };
+  assert(caster.constellation.great(eye, true));
+  step(45);
+  assert(circles.visible && !beams.visible);
+  caster.constellation.looseGreat(eye);
+  step();
+  assert(circles.visible && beams.visible);
+  step(18);
+  assert(!circles.visible && beams.visible);
+  caster.reset();
+  step();
+  assert(!circles.visible && !beams.visible);
+});
 
 test('the shared spell bar uses native casts, including taps between frames', t => {
   const { caster, calls, edge, step, walker } = setup(t);

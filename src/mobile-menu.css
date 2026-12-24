@@ -172,3 +172,145 @@ html.mobile-device #lobby:is([data-mobile-page=settings],[data-mobile-page=contr
 html.mobile-device.mobile-pad #lobby .col .list button.at[data-do=back] {
   color:#ffe2a0; text-shadow:0 0 10px #ffa840;
 }
+
+/* Keep the solo button and gold invitation independently tappable on
+   one row. Preserve the hand icon even if there is no room for "Touch". */
+html.mobile-device #lobby[data-mobile-page=main] .choice-row {
+  grid-column:1 / -1; width:100%; justify-content:space-between; gap:4px;
+}
+html.mobile-device #lobby[data-mobile-page=main] .col .choice-row button {
+  width:auto; min-width:0; padding-right:0;
+}
+html.mobile-device #lobby[data-mobile-page=main] .col .choice-row [data-do=sandbox] .input-hint {
+  font-size:0; gap:0;
+}
+html.mobile-device #lobby[data-mobile-page=main] .col .choice-row [data-do=openFriends] {
+  padding:0 2px; justify-content:center; opacity:1;
+}
+html.mobile-device #lobby[data-mobile-page=main] .col .choice-row button em.new {
+  margin:0; padding:9px 9px; font-size:clamp(11px,1.7vw,12px); letter-spacing:.09em;
+  border:1px solid #ffe2a07a; border-radius:2em; background:#1c1229a3; animation:none;
+}
+html.mobile-device #lobby[data-mobile-page=main] .choice-row em.new::before { display:none }
+html.mobile-device #lobby[data-mobile-page=main] .choice-row button:is(.at,:active) em.new {
+  background:#563a2a9e; border-color:#ffe2a0; text-decoration:none;
+}
+html.mobile-device #lobby[data-mobile-page=pause] .col .list [data-do=openFriends] small {
+  margin-left:auto; font-size:15px; white-space:nowrap; color:#ffdc99;
+}
+
+@media (orientation:landscape) and (max-height:500px) {
+  html.mobile-device #lobby[data-mobile-page=pause] .col:has([data-do=openFriends]) :is(h1,.under) { display:none }
+  html.mobile-device #lobby[data-mobile-page=pause] .col:has([data-do=openFriends]) .page { margin:0 }
+  html.mobile-device #lobby[data-mobile-page=pause] .col:has([data-do=openFriends]) .body { margin-top:6px }
+}
+
+/* Room creation replaces a solo world, and closing a host's room ends it
+   for the whole party. Keep the warning and both choices together. */
+html.mobile-device #lobby[data-mobile-page=openFriends]::before,
+html.mobile-device body:has(> #friend-hud) #lobby[data-mobile-page=leaveask]::before {
+  background:radial-gradient(ellipse,#1a1126e6,#090817c9);
+}
+html.mobile-device #lobby[data-mobile-page=openFriends] .col,
+html.mobile-device body:has(> #friend-hud) #lobby[data-mobile-page=leaveask] .col {
+  display:flex; flex-direction:column; justify-content:center; text-align:center;
+  inset:var(--edge-t) var(--edge-r) var(--edge-b) var(--edge-l); margin:auto;
+  width:auto; max-width:480px;
+}
+html.mobile-device #lobby[data-mobile-page=openFriends] .col :is(h1,.under),
+html.mobile-device body:has(> #friend-hud) #lobby[data-mobile-page=leaveask] :is(h1,.under,.page) { display:none }
+html.mobile-device #lobby[data-mobile-page=openFriends] .col .page {
+  font-size:13px; letter-spacing:.18em; margin:0 0 12px; height:auto; opacity:1;
+}
+html.mobile-device #lobby[data-mobile-page=openFriends] .col .body,
+html.mobile-device body:has(> #friend-hud) #lobby[data-mobile-page=leaveask] .col .body {
+  margin:0; overflow:auto; overscroll-behavior:contain; touch-action:pan-y;
+}
+html.mobile-device #lobby .col .friends-room { margin:0; width:auto }
+html.mobile-device #lobby .friends-room h2 { font-size:clamp(27px,6vw,36px) }
+html.mobile-device #lobby .friends-room .seats {
+  justify-content:center; margin:10px auto 18px; font-size:12px; letter-spacing:.12em; gap:10px;
+}
+html.mobile-device #lobby .friends-room .seats i { width:6px; height:6px }
+html.mobile-device #lobby .friends-room .seats::after { display:none }
+html.mobile-device #lobby[data-mobile-page=openFriends] .col .body p,
+html.mobile-device body:has(> #friend-hud) #lobby[data-mobile-page=leaveask] .col .body p {
+  margin:0 auto 8px; max-width:30em;
+}
+html.mobile-device body:has(> #friend-hud) #lobby[data-mobile-page=leaveask] .col p:first-child {
+  font-size:clamp(22px,5vw,31px); font-style:italic;
+}
+html.mobile-device #lobby[data-mobile-page=openFriends] .col .list,
+html.mobile-device body:has(> #friend-hud) #lobby[data-mobile-page=leaveask] .col .list {
+  margin-top:16px; display:flex; flex-flow:row wrap; gap:8px; justify-content:center;
+}
+html.mobile-device #lobby[data-mobile-page=openFriends] .col .list button,
+html.mobile-device body:has(> #friend-hud) #lobby[data-mobile-page=leaveask] .col .list button {
+  box-sizing:border-box; min-height:46px; padding:8px 18px; border-radius:2em;
+  border:1px solid #ffe2a07a; font-size:17px; letter-spacing:.02em; text-align:center;
+  transform:none; opacity:1;
+}
+html.mobile-device #lobby[data-mobile-page=openFriends] .col .list button.at,
+html.mobile-device body:has(> #friend-hud) #lobby[data-mobile-page=leaveask] .col .list button.at {
+  background:linear-gradient(#ffeeb9,#e6b161); color:#382134; text-shadow:none;
+}
+html.mobile-device #lobby[data-mobile-page=openFriends] .list button::before,
+html.mobile-device body:has(> #friend-hud) #lobby[data-mobile-page=leaveask] .list button::before { display:none }
+
+/* One live roster and one set of room actions. The HUD owns their state,
+   while the pause menu reserves a second column, or a lower row in portrait. */
+html.mobile-device body:has(> #friend-hud) {
+  --party-edge:max(18px,env(safe-area-inset-left),env(safe-area-inset-right));
+  --party-top:max(12px,env(safe-area-inset-top));
+  --party-bottom:max(12px,env(safe-area-inset-bottom));
+  --party-width:min(330px,calc(50vw - var(--party-edge) - 12px));
+}
+html.mobile-device body:has(> #friend-hud) #lobby[data-mobile-page=pause]::before {
+  background:linear-gradient(110deg,#0d081dd9,#180f23aa 46%,#0d081dd9);
+}
+html.mobile-device body:has(> #friend-hud) #lobby[data-mobile-page=pause] .col {
+  inset:var(--party-top) auto var(--party-bottom) max(var(--party-edge),calc(50vw - 380px));
+  width:var(--party-width); text-align:left;
+}
+html.mobile-device body:has(> #friend-hud) #lobby[data-mobile-page=pause] .col :is(h1,.under) { display:none }
+html.mobile-device body:has(> #friend-hud) #lobby[data-mobile-page=pause] .col .page {
+  margin:0; font-size:12px; letter-spacing:.14em; opacity:1;
+}
+html.mobile-device body:has(> #friend-hud) #lobby[data-mobile-page=pause] .col .body {
+  margin-top:8px; --choice-h:clamp(44px,10vh,54px);
+}
+html.mobile-device #friend-hud .pause {
+  inset:var(--party-top) max(var(--party-edge),calc(50vw - 380px)) var(--party-bottom) auto;
+  margin-block:auto; width:var(--party-width); height:fit-content;
+  max-height:calc(100% - var(--party-top) - var(--party-bottom)); overflow:auto;
+  pointer-events:auto; touch-action:pan-y; overscroll-behavior:contain; font-size:16px;
+  gap:10px; text-align:left; -webkit-text-size-adjust:100%; scrollbar-width:thin;
+}
+html.mobile-device #friend-hud .pause > * { flex:none }
+html.mobile-device #friend-hud .pause .count { font-size:12px; letter-spacing:.14em }
+html.mobile-device #friend-hud .pause .member + .member { margin-top:6px }
+html.mobile-device #friend-hud .pause button {
+  min-width:0; min-height:46px; font-size:16px; letter-spacing:.02em; padding:6px 9px;
+}
+html.mobile-device #friend-hud .pause .invite-url {
+  min-width:0; font-size:16px; -webkit-user-select:all; -webkit-touch-callout:default;
+}
+@media (orientation:portrait) {
+  html.mobile-device body:has(> #friend-hud) {
+    --party-width:min(380px,calc(100vw - 2 * var(--party-edge)));
+  }
+  html.mobile-device body:has(> #friend-hud) #lobby[data-mobile-page=pause] .col {
+    inset:var(--party-top) 0 calc(50% + 8px); margin-inline:auto; justify-content:flex-end;
+  }
+  html.mobile-device body:has(> #friend-hud) #lobby[data-mobile-page=pause] .col .body { --choice-h:clamp(44px,7vh,54px) }
+  html.mobile-device #friend-hud .pause {
+    inset:calc(50% + 8px) 0 auto; margin:0 auto;
+    max-height:calc(50% - var(--party-bottom) - 8px);
+  }
+}
+@media (orientation:portrait) and (max-height:540px) {
+  html.mobile-device body:has(> #friend-hud) #lobby[data-mobile-page=pause] .col .page { display:none }
+  html.mobile-device body:has(> #friend-hud) #lobby[data-mobile-page=pause] .col .body { margin:0 }
+  html.mobile-device #friend-hud .pause { gap:6px }
+  html.mobile-device #friend-hud .pause .member + .member { margin-top:3px }
+}

@@ -174,7 +174,7 @@ function waitingRift(env) {
   };
 }
 
-export function createFriendCaster({ scene, world, air, fx, fire, ruin, sound, seat, model, walker, camera, lowDetail = () => false }) {
+export function createFriendCaster({ scene, world, air, fx, fire, ruin, sound, seat, model, walker, camera, mobile = false, lowDetail = () => false }) {
   const group = new Group(), eye = new PerspectiveCamera(), tip = new Vector3();
   group.name = 'Friend spells';
   group.visible = false;
@@ -184,7 +184,7 @@ export function createFriendCaster({ scene, world, air, fx, fire, ruin, sound, s
   // Aim through the sender's lens while rendering billboards for this screen.
   // Each wizard also needs a separate pool of debris held up by magic.
   const env = { scene: group, world, air: lights.air, fx, ruin: ruin.peerFields?.(seat) ?? ruin,
-    fire, heard, camera: eye, viewer: camera, walker, model, lowDetail };
+    fire, heard, camera: eye, viewer: camera, walker, model, mobile, lowDetail };
   const { smite, gaze } = createSky(env);
   const { constellation, earth } = createStars(env);
   const { hole, twister, gather } = createFields(env);

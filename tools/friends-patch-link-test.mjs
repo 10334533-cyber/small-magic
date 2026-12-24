@@ -143,6 +143,99 @@ test('a held seat resumes, a host drop pauses everyone, stale data is ignored', 
   await until(() => c.inbox.at(-1)?.op === 'reset', 'new epoch');
 });
 
+test('switching apps flushes the pause and release before timers freeze', async t => {
+  const { join, packets } = setup(t);
+  const a = join('a'), b = join('b');
+  await until(() => b.link.paired, 'pair');
+  const before = packets.length;
+  const away = { op: 'away', paused: true };
+  const cancel = { op: 'player', edge: 'cancel', frame: { down: false } };
+  assert(a.link.send(away));
+  assert(a.link.send(cancel));
+  a.link.flush();
+  assert.equal(packets.length, before + 1);
+  assert.deepEqual(b.inbox, [{ ...away, from: 0 }, { ...cancel, from: 0 }]);
+  for (const r of [a, b]) {
+    r.room.host = 'b';
+    r.emit('host', 'b');
+  }
+  assert(b.link.send(cancel));
+  b.link.flush();
+  assert.deepEqual(a.inbox, [{ ...cancel, from: 1 }]);
+  assert(a.link.send({ ...away, paused: false }));
+  await until(() => b.inbox.at(-1)?.paused === false, 'host returns');
+  assert.equal(b.inbox.length, 3);
+  assert.equal(a.link.seat, 0);
+});
+
+test('a guest can wait for a sharing host without polling every second forever', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const { join, packets } = setup(t);
+  const a = join('a', false);
+  let login;
+  a.room.on('message', batch => { login = batch.items[0].hello; });
+  const b = join('b');
+  await Promise.resolve();
+  for (let s = 0; s < 30; s++) t.mock.timers.tick(1000);
+  assert(b.link.connected && !b.link.paired);
+  assert(login && packets.length < 14, 'the guest backs off while waiting');
+  a.room.send({ bw: 1, items: [{ roster: [['a', 1], ['b', login], null, null] }] });
+  assert(b.link.paired);
+  const c = join('c');
+  await Promise.resolve();
+  for (let s = 0; s < 70; s++) t.mock.timers.tick(1000);
+  assert(c.last.ended);
+  assert.match(c.last.reason, /not responding/);
+  assert(b.link.paired, 'a successful handshake cancels its timeout');
+});
+
+test('a creator who permanently loses the room cannot rejoin their own invite', async t => {
+  const { join } = setup(t);
+  const a = join('a'), b = join('b');
+  await until(() => b.link.paired, 'pair');
+  a.room.online(false);
+  assert(!a.last.ended && !b.last.ended);
+  a.emit('close', { code: 'lost' });
+  assert(a.last.ended && b.last.ended);
+  assert.match(a.last.reason, /Start a new Sandbox/);
+  assert.match(b.last.reason, /host has left/);
+  assert.equal(a.link.invite, '');
+});
+
+test('guests discard a disconnected peer even before a sleeping host updates its roster', async t => {
+  const { join, streams } = setup(t);
+  const a = join('a'), b = join('b'), c = join('c');
+  let roster;
+  c.room.on('message', batch => {
+    const update = batch.items.findLast(item => item.roster);
+    if (update) roster = update;
+  });
+  await until(() => c.last?.players.length === 3, 'three players');
+  assert.deepEqual(roster.roster.filter(Boolean).map(row => row[0]), ['a', 'b', 'c']);
+  assert(b.link.send({ op: 'player', edge: 'press' }));
+  await until(() => c.inbox.length, 'press');
+  assert(b.link.send({ op: 'player', frame: { x: 2 } }));
+  assert(c.link.send({ op: 'pending' }, 1));
+  b.room.online(false);
+  assert.deepEqual(c.last.players.map(p => p.id), ['a', 'c']);
+  assert(!c.link.send({ op: 'test' }, 1));
+  a.room.send({ bw: 1, items: [roster] });
+  streams[0]();
+  assert.equal(c.inbox.length, 1);
+  b.room.online(true);
+  // A roster already queued on the host can arrive even after the SDK
+  // restores the socket, while its new sandbox login is still pending.
+  a.room.send({ bw: 1, items: [roster] });
+  streams[0]();
+  assert.deepEqual(c.last.players.map(p => p.id), ['a', 'c']);
+  assert.equal(c.inbox.length, 1);
+  await until(() => c.last.players.length === 3 && b.link.paired, 'guest returns');
+  assert.equal(b.link.seat, 1);
+  assert.equal(b.inbox.length, 0, 'queued work to a prior login was dropped');
+  streams[0]();
+  assert.equal(c.inbox.length, 1);
+});
+
 test('broadcast and targeted replays preserve order with retry and backpressure', async t => {
   const { join, packets } = setup(t);
   const a = join('a'), b = join('b'), c = join('c');

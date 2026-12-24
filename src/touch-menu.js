@@ -57,7 +57,7 @@ function paint(b, s) {
 
 export function createTouchMenu({
   spells, domain, cleave, nadir, onSelect, onInterrupt, onMap, onPause, onReset, onView,
-  boss, guardHint, onAgain, onLeave, onCancelCast, canCancel, locked = () => false, getCharge,
+  boss, friendRole, guardHint, onAgain, onLeave, onCancelCast, canCancel, locked = () => false, getCharge,
 }) {
   const root = element(document.body, 'div', 'tm-hud');
   root.hidden = true;
@@ -71,7 +71,9 @@ export function createTouchMenu({
   }
 
   const shortcutsKey = originalKey + '.six' + (boss ? '.' + boss : '');
-  const slots = shortcuts(spells, shortcutsKey, boss);
+  // A shared room uses its own temporary kit. SPELLS already excludes
+  // unsupported spells. Never read or replace the saved solo touch bar.
+  const slots = friendRole ? spells.bar.slice(0, 6) : shortcuts(spells, shortcutsKey, boss);
   let end, retry;
   if (boss) {
     root.classList.add('tm-boss');
@@ -108,10 +110,12 @@ export function createTouchMenu({
   }
   if (!boss) button(actions, 'Map', () => { close(); onInterrupt?.(); onMap(); }, 'map');
   button(actions, 'Change camera', () => { close(); onView(); }, 'view');
-  const reset = !boss && button(actions, 'Reset world', () => {
+  const resetLabel = friendRole === 'host' ? 'Reset world for everyone' : 'Reset world';
+  const reset = !boss && friendRole !== 'guest' && button(actions, resetLabel, () => {
     if (resetTimer) { close(); onInterrupt?.(); onReset(); return; }
     reset.classList.add('tm-confirm');
-    reset.setAttribute('aria-label', 'Tap again to reset');
+    reset.setAttribute('aria-label', friendRole === 'host' ? 'Tap again to reset for everyone' : 'Tap again to reset');
+    title.dataset.reset = reset.getAttribute('aria-label');
     resetTimer = setTimeout(disarm, 2600);
   }, 'reset');
   button(actions, 'Pause', () => { close(); onInterrupt?.(); onPause(); }, 'pause');
@@ -121,7 +125,8 @@ export function createTouchMenu({
     clearTimeout(resetTimer);
     resetTimer = null;
     reset.classList.remove('tm-confirm');
-    reset.setAttribute('aria-label', 'Reset world');
+    delete title.dataset.reset;
+    reset.setAttribute('aria-label', resetLabel);
   }
   function close() {
     disarm();
@@ -138,6 +143,7 @@ export function createTouchMenu({
     if (spells.selected === i) {
       // Replace only the active touch slot and leave other shortcuts intact.
       sync(i);
+      if (friendRole) return;
       try { localStorage.setItem(shortcutsKey, JSON.stringify(slots.map(n => SPELLS[n].key))); } catch { /* Session only. */ }
     }
   }

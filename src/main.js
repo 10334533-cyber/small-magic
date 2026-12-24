@@ -1144,7 +1144,7 @@ function syncTouch() {
   mobileSession?.setPlaying(begun && !paused && !titled && !menuUp && !document.hidden);
   const result = visible && bossHud ? touchOutcome() : '';
   touchMenu.update(visible, chargeProgress, result);
-  touch.setActive(visible && !result && !touchMenu.open);
+  touch.setActive(visible && !result && !touchMenu.open && !friends?.blocked);
   touch.setCharge(chargeProgress);
 }
 const stared = { base: null, rise: 0, view: null }, gazeFocus = new THREE.Vector3(), smiteTip = new THREE.Vector3(), smiteGrip = new THREE.Vector3();
@@ -1433,7 +1433,7 @@ if (friendRole) {
   const { createSession } = await import('./friends/session.js');
   friends = vale.friends = createSession({
     host: friendRole === 'host', welcome, model: other, wizards, scene, world, vale, air, fx, fire, ruin, hole, twister,
-    sound, walker, me, camera, staff, spells, lowDetail,
+    sound, walker, me, camera, staff, spells, lowDetail, mobile: touchMode,
     local: { spells, blast, zenith, vermilion, red, purple, lodestar, nadir, cleave, domain, rift,
       smite, gaze, constellation, earth, gather, hole, twister },
     restore: () => resetMeadow(true),
@@ -1469,7 +1469,7 @@ function tick(dt, primeView = false) {
       inp.cast = null;
       spells.release(true);
     }
-    friends.spar.input(inp, paused || deaf || menuUp || book?.shown || friends.blocked);
+    friends.spar.input(inp, touch?.takeGuardCancel() || paused || deaf || menuUp || book?.shown || touchMenu?.open || friends.blocked);
     if (friends.spar.dead || friends.spar.bound) {
       hop.t = hop.glide = 0;
       hop.asked = dropping = false;
@@ -1512,7 +1512,7 @@ function tick(dt, primeView = false) {
   if (ward?.steer(inp.look.x, inp.look.y)) { inp.look.x = 0; inp.look.y = 0; inp.spell = 0; }
   if (constellation?.steer(inp.look.x, inp.look.y)) { inp.look.x = 0; inp.look.y = 0; inp.spell = 0; }
   if ((versus || titan) && spells) spells.alt = inp.strafe;
-  else if (friends) spells.alt = SPELLS[spells.selected].key === 'constellation' && input.keys.has('KeyE') && !deaf && !paused && !menuUp && !book?.shown &&
+  else if (friends) spells.alt = SPELLS[spells.selected].key === 'constellation' && (input.keys.has('KeyE') || inp.great) && !friends.blocked && !touchMenu?.open && !deaf && !paused && !menuUp && !book?.shown &&
     !friends.spar.guard && !friends.spar.dead && !friends.spar.bound;
   if (giant?.locked) { inp.move.x = 0; inp.move.y = 0; inp.jump = inp.jumpHeld = false; inp.sprint = false; inp.dash = false; inp.spell = 0; }
   // (and while Zenith holds them in the sky they hang where they are, and look about)
@@ -1765,13 +1765,13 @@ function tick(dt, primeView = false) {
   }
   // (what the Cleave cut off the land: hung by the clock on the wall, slid by the world's)
   world.slide?.(dt * pace, dt, fx, ruin?.heave);
-  if (friends && begun && loaded) friends.before(dt, paused || menuUp || book?.shown);
+  if (friends && begun && loaded) friends.before(dt, paused || menuUp || book?.shown || touchMenu?.open);
   if (spells) spells.update(dt * pace, dt); else { blast.update(dt * pace, dt, camera.position); hole.update(dt * pace, dt, camera.position); twister.update(dt * pace, dt, camera.position); }
   // (Doom's end: the meadow is put back in the dark)
   if (doom?.wants) { doom.took(); resetMeadow(); }
   if (friends && begun && loaded) friends.cast(dt);
   fire.step(dt * pace, camera.position);
-  if (friends && begun && loaded) friends.after(dt, { visible: !menuUp && !paused && !book?.shown, menu: paused && lab.menu?.page === 'pause' });
+  if (friends && begun && loaded) friends.after(dt, { visible: !menuUp && !paused && !book?.shown && !touchMenu?.open, menu: paused && lab.menu?.page === 'pause' });
   // (what the Cleave's blast throws is not slowed by the Cleave's own slowing of the world: by everything else, it is)
   { const cp = cleave?.pace ?? 1; fx.update(dt * pace - time.went, cp > 0.02 ? (dt * pace) / cp - time.went : dt * pace - time.went); }
   time.after(dt * pace);
@@ -2257,7 +2257,7 @@ if (!capture) {
   // is on Patch); practice against the rival the game makes, and the sandbox, are there anywhere.
   const lobby = document.getElementById('lobby'), grab = document.getElementById('grab');
   const WHY = { left: 'Your rival left', lost: 'The connection was lost', lost_match: 'The connection was lost', bye: 'You left the match', away: 'You left a ranked match', room_full: 'That room is full', room_not_found: 'That room has closed', room_needs_update: 'Reload the page to play',
-    friends_desktop: 'Open this Sandbox invite on a computer', friends_version: 'Reload the game to join this Sandbox', friends_ended: 'The host has left this Sandbox' };
+    friends_unavailable: 'Open this Sandbox invite on Patch.', friends_version: 'Reload the game to join this Sandbox', friends_ended: 'The host has left this Sandbox' };
   const mmss = (ms) => { const t = Math.ceil(ms / 1000); return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`; };
   const signed = (n) => `${n >= 0 ? '+' : '\u2212'}${Math.abs(n)}`;
   // (what the title says of how the last duel ended: a rival who left or lost their connection, this player leaving, or
@@ -2457,7 +2457,7 @@ if (!capture) {
       title: 'Play with friends',
       text: `<div class="friends-room">
         <h2>Bellwater Vale</h2>
-        <div class="seats">${FRIEND_COLOURS.map(colour => `<i aria-hidden="true" style="color:${colour}"></i>`).join('')}Up to 4 players · Desktop</div>
+        <div class="seats">${FRIEND_COLOURS.map(colour => `<i aria-hidden="true" style="color:${colour}"></i>`).join('')}Up to 4 players</div>
         <p>Starting a room resets your current Sandbox.</p>
         <p class="small">Your solo spell keys and settings stay saved.</p>
       </div>`,
@@ -2509,7 +2509,9 @@ if (!capture) {
         ['Spells', 'Tap a shortcut or open the book'],
         ...(bossHud ? [['Dashes', 'The blue bar shows how many are ready'],
           ...(nightFight ? [['Guard', 'Tap to parry, hold to shield. Drag to turn']] : [])]
-          : [['Reset', 'Tap twice to restore the world']]),
+          : [...(friends ? [['Guard', 'With friendly fire on, hold to block and release to counter'],
+            ['Great', 'Choose Constellation, then tap Great']] : []),
+            ...(friends && !friends.host ? [] : [['Reset', 'Tap twice to restore the world']])]),
       ].map(([k, v]) => key(k, v)).join('') + '</div>' : handsTold ? handsWays() : `<div class="keys">${(device === 'pad' ? (duel
         ? CLASSIC ? [[G('ls'), 'Move'], [G('rs'), 'Aim'], [G('south'), 'Jump, and again in the air'], [G('r2'), `Dash; upward with ${G('south')} held`], [G('r1'), 'Lightning, tapped; fire, held'], [G('l2'), 'Ward'], [G('north'), 'Explosion'], [`${G('l1')} held`, 'Frost'], ['◀ or ▲', 'Wall'], [G('r3'), 'Change the view'], [G('start'), 'Pause']]
         : [[G('ls'), 'Move'], [G('rs'), 'Aim'], [G('south'), 'Jump, and again in the air'], [G('r2'), `Dash; upward with ${G('south')} held`], [G('r1'), 'Vermilion, pressed or held'], ...ORDER.map((i) => [(duel?.loadout ?? MADE)[i], i]).map(([k, i]) => { const b = SLOTS[i].pad.length > 1 ? G(SLOTS[i].pad) : SLOTS[i].pad, PAD = { spear: [`${b} held`, "Zeus's Spear: you leap; let go to throw"], chains: [b, 'Chains, at the rival you look at'], cleave: [`${b}, then ${G('r1')}`, 'Cleave: the stick draws its line'], con: [`${b}, then ${G('r1')}`, 'Constellation: the stick writes its circles'], ward: [b, 'Ward'], singularity: [`${b} held`, 'Singularity: it pulls him in; let go to burst it'], blue: [`${b} held`, 'Blue: lead the star; let go to burst it'], gaze: [`${b} held`, 'Gaze: eyes open where you look'], shield: [`${b} held`, 'Great Shield: let go to throw it back'], earth: [`${b} held`, 'Earth: look over the ground, let go for dragons'], fire: [`${b} held`, 'Fireball: let go to throw'], blast: [b, 'Explosion, where you look'], frost: [`${b} held`, 'Frost, where you look'], wall: [b, 'Wall'] }; return PAD[k]; }), [G('r3'), 'Change the view'], [G('start'), 'Pause']]
@@ -2771,9 +2773,17 @@ if (!capture) {
       padCast = false;
     };
     input.lockable = false;
-    touch = input.enableTouch({ guard: nightFight?.guard, onCancel: cancel, dashState: () => hop, sensitivity: SET.touchLook, leftHanded: !!SET.touchLeft, size: SET.touchSize });
+    touch = input.enableTouch({
+      guard: nightFight?.guard, onCancel: cancel, dashState: () => hop,
+      sensitivity: SET.touchLook, leftHanded: !!SET.touchLeft, size: SET.touchSize,
+      // A guest's controllers are attached only after Patch assigns a seat.
+      friends: friends ? {
+        spells, get spar() { return friends.spar; },
+        constellation: () => SPELLS[spells.selected].key === 'constellation',
+      } : null,
+    });
     touchMenu = createTouchMenu({
-      spells, domain, cleave, nadir,
+      spells, domain, cleave, nadir, friendRole,
       locked: () => Boolean(cleave?.locked || giant?.locked || zenith?.locked || nadir?.locked || doom?.locked),
       onSelect: i => spells.select(i, false),
       onInterrupt: reason => { if (reason !== 'select' || touch.casting) touch.cancel(); },
@@ -2804,7 +2814,10 @@ if (!capture) {
   }
   if (touchMode && spells) {
     addEventListener('pointerup', e => {
-      if (touchActive && ready && !begun && !titleOn) {
+      if (patchFriend && touchActive && ready && begun && !paused && !menuUp) {
+        sound?.wake();
+        mobileSession?.enter(e);
+      } else if (touchActive && ready && !begun && !titleOn) {
         sound?.wake(); start(false);
         mobileSession?.enter(e);
       }
@@ -3011,7 +3024,10 @@ if (!capture) {
     // the pointer, as required by the browser after a page navigation.
     start(false, true);
     if (welcome) {
-      welcome.ready(friends, () => setPaused(false));
+      welcome.ready(friends, e => {
+        setPaused(false);
+        if (e && touchActive) mobileSession?.enter(e);
+      });
       setPaused(true, 'welcome');
     } else told();
   }

@@ -1,102 +1,175 @@
-/* Only loaded on the host's way into a new shared Bellwater. */
-body:has(#friends-welcome) #lobby { visibility: hidden }
-body:has(#loading.failed) #friends-welcome { display: none }
+/* Host only. The same artwork frames the spell bar, life wheel and book. */
+body:has(#friends-welcome) #lobby { visibility:hidden }
+body:has(#loading.failed) #friends-welcome { display:none }
 #friends-welcome {
   position:fixed; inset:0; z-index:50;
-  display:grid; place-items:center;
-  color:#fff3d7;
-  --gold:#ffe09a; --ink:#25152c;
-  font: min(2.8vh, 3.26vw) 'Palatino Linotype','Book Antiqua',Palatino,Georgia,serif;
-  background:radial-gradient(ellipse at 50% 40%,#150d2330,#100b22b0),url('/vale/title.webp') center/cover;
+  display:flex; padding:max(10px,env(safe-area-inset-top)) max(12px,env(safe-area-inset-right))
+    max(10px,env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left));
+  overflow:auto; overscroll-behavior:contain; touch-action:pan-y;
+  color:#fff2d3; --gold:#ffe1a2;
+  font:clamp(14px,min(2.56vh,3.66vw),27px) 'Palatino Linotype','Book Antiqua',Palatino,Georgia,serif;
+  background:radial-gradient(ellipse at 50% 45%,#160d2633,#110b24c9),url('/vale/title.webp') center/cover;
+  text-align:center;
 }
+#friends-welcome * { box-sizing:border-box }
 #friends-welcome .parchment {
-  isolation:isolate; position:relative; text-align:center; width:24em;
-  border:1px solid #ffdf9bb0; border-radius:.75em;
-  padding:2.35em 2.05em 1.5em;
-  background:radial-gradient(ellipse at 50% -25%, #513450dd, transparent 63%),
-    linear-gradient(150deg, #251b36fa, #110f20f5 61%, #23142bf7);
-  box-shadow:0 1.2em 4em #09061cab, inset 0 0 4em #09061c4d;
+  isolation:isolate; position:relative; flex:none; width:min(31em,100%); margin:auto;
+  padding:2.1em 2.4em 1.5em; border:1px solid #f2cd80; border-radius:1.2em;
+  background:linear-gradient(125deg,#362040,#131324 46%,#24182c);
+  box-shadow:0 0 0 3px #291826,0 0 0 4px #d3aa686b,0 1em 4em #080419bc;
 }
 #friends-welcome .parchment::before {
-  content:''; position:absolute; inset:.32em; border:1px solid #ffd07b40;
-  border-radius:.48em; pointer-events:none;
+  content:''; position:absolute; inset:0; border-radius:inherit; pointer-events:none; z-index:-1;
+  background:linear-gradient(#161329e8, #271931a6 20%, #211529f2 41%, #181328 55%, transparent 100%),
+    url('/vale/title.webp') center / max(100vw,177.78vh) auto no-repeat;
+  mask-image:linear-gradient(#000 0 44%,transparent 61%);
 }
+#friends-welcome .parchment::after {
+  content:''; position:absolute; inset:.34em; border:1px solid #f5c7824d; border-radius:.93em;
+  pointer-events:none; box-shadow:inset 0 0 1.6em #100a25aa;
+}
+#friends-welcome .corners { position:absolute; pointer-events:none; inset:-.25em; color:#f3c985; filter:drop-shadow(0 1px 1px #311622) }
+#friends-welcome .corner { position:absolute; width:4.9em }
+#friends-welcome .corner:nth-child(1) { left:0; top:0 }
+#friends-welcome .corner:nth-child(2) { display:none }
+#friends-welcome .corner:nth-child(3) { right:0; bottom:0; transform:rotate(180deg) }
+#friends-welcome .corner:nth-child(4) { left:0; bottom:0; transform:scaleY(-1) }
 #friends-welcome button {
-  appearance:none; color:inherit; cursor:pointer; font:inherit; line-height:1.2;
-  background:none; border:none; padding:0;
+  appearance:none; font:inherit; color:inherit; cursor:pointer; background:none; border:0;
+  touch-action:manipulation; padding:0; line-height:1.15; position:relative;
 }
-#friends-welcome button:disabled { opacity:.58; cursor:default }
-#friends-welcome .link::selection { color:#1a1026; background:#ffdf9e }
-#friends-welcome button:focus-visible { outline:2px solid #fff0b8; outline-offset:3px }
+#friends-welcome button:disabled { opacity:.72; cursor:default }
+#friends-welcome button:focus-visible { outline:2px solid var(--gold); outline-offset:2px }
 #friends-welcome button.back {
-  position:absolute; right:.58em; top:.48em; font-size:1.55em; color:#fbe1b2b0;
-  width:1.45em; height:1.45em; line-height:1; border-radius:50%;
+  position:absolute; z-index:1; right:.22em; top:.2em; width:max(44px,1.75em); height:max(44px,1.75em);
+  display:grid; place-items:center; color:var(--gold); text-shadow:0 1px 4px #1f1020;
+  font-size:1.55em; line-height:1;
 }
-#friends-welcome button.back:hover { background:#fff1bb1c; color:white }
+#friends-welcome button.back::before {
+  content:''; position:absolute; inset:19%; border:1px solid #c39965; border-radius:50%;
+  background:radial-gradient(#43263c,#190f26); z-index:-1;
+}
 #friends-welcome .eyebrow {
-  display:flex; justify-content:center; align-items:center; gap:1.4em;
-  font-size:.72em; text-transform:uppercase; letter-spacing:.29em; color:var(--gold);
+  display:flex; justify-content:center; align-items:center; gap:1.35em;
+  text-transform:uppercase; font-size:.76em; letter-spacing:.27em;
+  color:var(--gold); text-shadow:0 1px 4px #110b28; font-weight:600;
 }
 #friends-welcome .eyebrow i {
   position:relative; width:5em; height:1px; background:linear-gradient(90deg,transparent,var(--gold));
 }
 #friends-welcome .eyebrow i::after {
   content:''; position:absolute; right:0; top:50%; transform:translateY(-50%) rotate(45deg);
-  width:.5em; height:.5em; background:var(--gold); box-shadow:0 0 .9em #ffca69aa;
+  width:.46em; height:.46em; background:var(--gold); box-shadow:0 0 .85em #ffca69;
 }
 #friends-welcome .eyebrow i:last-child { transform:scaleX(-1) }
-#friends-welcome h1 { margin:.28em 0 .65em; font:italic 2.32em/1.15 'Palatino Linotype',Georgia,serif; letter-spacing:.018em }
-#friends-welcome .seats { display:grid; grid-template-columns:repeat(4, 1fr); gap:.4em; margin:0 -.7em 1.4em }
-#friends-welcome .seat { min-width:0; color:#c7bbcb }
+#friends-welcome h1 {
+  color:#fff4d6; margin:.22em 0 .62em; font:italic 2.64em/1.15 'Palatino Linotype',Georgia,serif;
+  text-shadow:0 2px 1px #3c2030,0 .03em .42em #120922,0 0 1em #331b37;
+}
+#friends-welcome .seats { display:grid; grid-template-columns:repeat(4,1fr); gap:.25em; margin:0 -.75em 1.05em }
+#friends-welcome .seat { min-width:0; color:#e8d2b2 }
 #friends-welcome .seal {
-  display:grid; place-items:center; position:relative; margin:auto; width:3.5em; height:3.5em;
-  border:1px dashed #f5dfb755; border-radius:50%; background:#100e1e66;
+  display:grid; place-items:center; position:relative; margin:auto;
+  width:min(100%,5.95em); aspect-ratio:1;
+  background:url('/ui/medal.webp') center/contain no-repeat;
+  filter:drop-shadow(0 .26em .23em #0a0216b8);
 }
 #friends-welcome .seal i {
-  width:.58em; height:.58em; border:1px solid #fbe2b884; transform:rotate(45deg);
-  box-shadow:0 0 .7em #fcdda323; background:#ffe7bf15;
+  width:66%; height:66%; border-radius:50%; box-shadow:inset 0 0 .8em #12091d;
+  background:radial-gradient(closest-side,#4c3b63,#271d3d 72%,#110f21);
 }
-#friends-welcome .hat { display:none; width:85% }
+#friends-welcome .sparkle { position:absolute; width:32%; color:#eed4a6; filter:drop-shadow(0 0 5px #ffe19e91) }
 #friends-welcome .joined { color:var(--dye) }
-#friends-welcome .joined .seal {
-  border:1px solid currentColor;
-  background:radial-gradient(closest-side,color-mix(in srgb,currentColor 23%,transparent),transparent);
-  box-shadow:0 0 1.5em #ffc87820, inset 0 0 0 .18em #171024, inset 0 0 0 .24em #f7ddb84d;
+#friends-welcome .joined .seal { filter:drop-shadow(0 .25em .2em #11081c) drop-shadow(0 0 .5em color-mix(in srgb,var(--dye) 38%,transparent)) }
+#friends-welcome .joined i {
+  background:linear-gradient(transparent 60%,color-mix(in srgb,var(--dye) 50%,transparent)),
+    url('/people/portrait.webp') center / cover;
+  box-shadow:inset 0 0 .3em #241633, 0 0 0 1px var(--dye);
 }
-#friends-welcome .joined .seal i { display:none }
-#friends-welcome .joined .hat { display:block }
+#friends-welcome .joined:nth-child(even) i { transform:scaleX(-1) }
+#friends-welcome .joined:nth-child(n+3) i { background-size:cover,126%; background-position:center,50% 63% }
+#friends-welcome .crown { position:absolute; width:35%; top:-6%; filter:drop-shadow(0 1px 2px #11021e) }
+#friends-welcome .joined .sparkle { display:none }
+#friends-welcome .joined .seal::after {
+  position:absolute; content:''; bottom:8%; width:11%; aspect-ratio:1;
+  background:linear-gradient(120deg,#fff,var(--dye) 50%,#261634); transform:rotate(45deg);
+  border:1px solid #ffe0a1; box-shadow:0 0 0 1px #523429, 0 0 .6em var(--dye);
+}
 #friends-welcome bdi {
-  display:block; margin-top:.68em; font-size:.91em; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
+  display:block; margin-top:.15em; font-size:.92em; white-space:nowrap; overflow:hidden;
+  text-overflow:ellipsis; text-shadow:0 1px 2px #100616;
 }
+#friends-welcome .seat:not(.joined) bdi { font-style:italic }
+#friends-welcome .seat:not(.joined) .seal { opacity:.78 }
+#friends-welcome .actions { width:92%; margin:auto }
 #friends-welcome .copy, #friends-welcome .play {
-  display:flex; align-items:center; justify-content:center;
-  width:100%; height:2.65em; gap:.6em; border-radius:2em; letter-spacing:.025em;
+  display:flex; align-items:center; justify-content:center; width:100%; margin:auto;
+  min-height:46px; gap:.6em; letter-spacing:.025em; color:#ffe9b2;
 }
-#friends-welcome .copy { color:var(--gold); border:1px solid #efca81ad; background:#ffe6b409 }
-#friends-welcome .copy svg { width:1.12em }
-#friends-welcome .copy:hover:enabled { background:#ffdc941f; border-color:var(--gold) }
+#friends-welcome .copy {
+  font-size:1.01em; height:3.23em; background:url('../touch-art/band.svg?inline') center/100% 100% no-repeat;
+}
+#friends-welcome .copy svg { width:1.1em }
 #friends-welcome .link {
-  width:100%; box-sizing:border-box; margin-top:.7em; border:1px solid #eed79880; border-radius:.6em;
-  padding:.4em .7em; color:#ffedd2; background:#0e0a1d; font:inherit; font-size:.85em;
+  width:96%; margin:.28em 0; border:1px solid #c4985d; border-radius:.35em; padding:.3em .6em;
+  color:#ffedd2; background:#0e0a1d; font:inherit; font-size:max(16px,.78em); user-select:text;
+  -webkit-user-select:text; -webkit-touch-callout:default;
 }
-#friends-welcome .setting {
-  display:flex; align-items:center; justify-content:space-between; margin:1.2em .8em;
-}
+#friends-welcome .link::selection { color:#1a1026; background:#ffdf9e }
 #friends-welcome .fire {
-  display:flex; align-items:center; gap:.7em; padding:.25em 0; color:#ecdaba; font-size:.94em;
+  display:flex; align-items:center; width:86%; min-height:44px; gap:.55em;
+  margin:.28em auto .4em; padding:.28em 0; text-align:left; font-size:.98em;
 }
 #friends-welcome .fire i {
-  position:relative; width:2.32em; height:1.24em; background:#0b081c; border-radius:1em; border:1px solid #ecdaba80;
+  width:1.8em; height:1.8em; background:url('/ui/1.webp') center/cover; border-radius:50%;
+  box-shadow:0 0 0 1px #ead5a5;
 }
-#friends-welcome .fire i::after {
-  content:''; position:absolute; left:.17em; top:.17em;
-  width:.9em; height:.9em; background:#e4d8c8; border-radius:50%; transition:transform .14s;
+#friends-welcome .fire span { margin-left:auto; color:#f6d8a6; font-style:italic }
+#friends-welcome .fire b {
+  display:block; width:2.44em; height:1.14em; background:#0e0c1c; border-radius:1em;
+  border:1px solid #d7b97b; box-shadow:0 0 0 2px #080415,inset 0 0 .24em #000;
 }
-#friends-welcome .fire[aria-checked=true] i { background:#ad5b31; border-color:#ffe3a7 }
-#friends-welcome .fire[aria-checked=true] i::after { transform:translateX(1.08em); background:var(--gold) }
+#friends-welcome .fire b::after {
+  content:''; display:block; margin:.07em; width:.89em; height:.89em;
+  border:1px solid #ffde95; border-radius:50%; box-sizing:border-box;
+  background:radial-gradient(circle at 35% 30%, #fff9ce,#dc924d 70%,#642c21);
+  transition:transform .14s;
+}
+#friends-welcome .fire[aria-checked=true] b { background:#297a71 }
+#friends-welcome .fire[aria-checked=true] b::after { transform:translateX(1.26em); box-shadow:0 0 .5em #fdd77799 }
 #friends-welcome button.play {
-  font-size:1.12em; color:var(--ink); border:1px solid #ffe6ab;
-  background:linear-gradient(#ffe9ae,#e3ad56); box-shadow:0 0 1.8em #ffca7729;
+  height:3.58em; padding-bottom:.16em; font-size:1.18em; font-weight:600; color:#311724;
+  text-shadow:0 1px #fff3bc; background:url('./invite-scroll.svg?inline') center/100% 100% no-repeat;
+  filter:drop-shadow(0 .16em .3em #0e081b);
 }
-#friends-welcome button.play:hover:enabled { filter:brightness(1.1) }
-#friends-welcome .note { margin:1.16em 0 0; font-size:.85em; font-style:italic; color:#e9d6bb }
+#friends-welcome button.play:disabled { font-size:1.03em; height:4.1em }
+#friends-welcome button:enabled:hover { filter:brightness(1.16) }
+#friends-welcome button:enabled:active { transform:translateY(1px) }
+#friends-welcome .note { margin:.52em auto 0; color:#f5ddba; font-size:.86em; font-style:italic }
+@media (max-width:480px) {
+  #friends-welcome .parchment { padding:2.65em .85em 1.6em }
+  #friends-welcome .seats { margin:0 0 1.3em }
+  #friends-welcome .eyebrow i { width:3em }
+  #friends-welcome .eyebrow { font-size:.82em; letter-spacing:.18em }
+  #friends-welcome h1 { font-size:clamp(25px,9vw,41px) }
+  #friends-welcome .copy, #friends-welcome .fire { font-size:1.08em }
+  #friends-welcome .note { font-size:.92em }
+}
+@media (min-aspect-ratio: 3/2) and (max-height:530px) {
+  #friends-welcome { font-size:clamp(13px,min(3.9vh,1.95vw),19px) }
+  #friends-welcome .parchment {
+    display:grid; align-items:center; grid-template-columns:1.2fr 1fr; gap:1.1em;
+    width:min(48em,100%); padding:2.55em 2.2em 1.55em;
+  }
+  #friends-welcome .parchment::before {
+    mask-image:none;
+    background:linear-gradient(90deg,#211228c5 0%,#171023dd 50%,#191328 64%),
+      url('/vale/title.webp') center / max(100vw,177.78vh) auto no-repeat;
+  }
+  #friends-welcome .actions { width:100% }
+  #friends-welcome .eyebrow i { width:2.6em }
+  #friends-welcome h1 { font-size:min(2.22em,4.5vw); margin:.4em 0 .68em }
+  #friends-welcome .seats { margin:.5em 0 }
+  #friends-welcome .fire { margin:.08em auto; width:91% }
+  #friends-welcome .note { font-size:.89em; margin:.15em auto 0 }
+}

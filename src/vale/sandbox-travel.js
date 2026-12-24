@@ -45,7 +45,7 @@ const ornament = '<svg class="st-flourish" viewBox="0 0 196 12" aria-hidden="tru
 const corner = '<svg class="st-corner" viewBox="0 0 90 90" aria-hidden="true"><path d="M1 83V30L9 22V9H22L30 1H83M9 67V37Q9 30 24 24Q30 9 37 9H67M16 16L21 18L18 21Z"/><path fill="currentColor" d="M9 76 6 68 9 59 12 68ZM76 9 68 6 59 9 68 12ZM24 24Q26 35 35 35Q35 26 24 24Z"/></svg>';
 
 function spread(shared) {
-  return `<div class="st-book">
+  return `<div class="st-book${shared ? ' st-shared' : ''}">
     <div class="st-frame" role="group" aria-label="Travel destinations">
       <img class="st-art" fetchpriority="low" src="vale/map.webp" alt="" draggable="false" decoding="async">
       ${corner.repeat(4)}
@@ -67,6 +67,7 @@ function spread(shared) {
       </div>` : '<button type="button" class="st-switch">Classic Meadow <span aria-hidden="true">›</span></button>'}
       <div class="st-note" role="status" aria-live="polite"></div>
     </div>
+    ${shared ? `<div class="st-party"><div>${arrow}You</div></div>` : ''}
   </div>`;
 }
 
@@ -112,13 +113,21 @@ export function createSandboxTravel({ root, ctx, back, resume, controls, hear = 
   const close = get('.back-btn'), book = get('.st-book'), switchMap = get('.st-switch');
   const pins = [...el.querySelectorAll('.st-pin')];
   const player = get('.st-player'), note = get('.st-note');
-  const friend = get('.st-friend');
+  const friend = get('.st-friend'), party = get('.st-party');
   const markers = friend && FRIEND_COLOURS.map((colour, seat) => {
     const pin = seat ? friend.cloneNode(true) : friend;
     if (seat) friend.after(pin);
     pin.dataset.seat = seat;
     pin.style.setProperty('--seat', colour);
-    return { pin, label: pin.querySelector('span') };
+    // Phones have room beside or below the chart for a key. Numbers
+    // distinguish close friends even without the seat colours.
+    const key = document.createElement('div');
+    key.hidden = true;
+    key.dataset.number = pin.dataset.number = seat + 1;
+    key.style.setProperty('--seat', colour);
+    key.innerHTML = '<bdi></bdi>';
+    party.append(key);
+    return { pin, key, name: key.firstChild, label: pin.querySelector('span') };
   });
   const captions = [];
   let friendTimer;
@@ -141,6 +150,9 @@ export function createSandboxTravel({ root, ctx, back, resume, controls, hear = 
   // Resolve the four positions before placing the names. Close groups fan
   // out a little, leaving both the compass and destination buttons clear.
   function locateFriends(px, py) {
+    const touch = document.documentElement.classList.contains('touch-mode');
+    const dxStep = touch ? 6.2 : 3.8, dyStep = touch ? 6.9 : 4.6;
+    const edge = touch ? 3.3 : 2;
     const occupied = [[px,py]];
     const names = [];
     const near = (points, x, y, dx, dy) =>
@@ -156,20 +168,23 @@ export function createSandboxTravel({ root, ctx, back, resume, controls, hear = 
       const { pin, label } = marker;
       const name = friendName(who);
       if (label.textContent !== name) {
-        label.textContent = name;
+        label.textContent = marker.name.textContent = name;
         pin.setAttribute('aria-label', name + '’s position');
       }
-      const x = Math.max(2, Math.min(98, 100 * xAt(feet.x) / width));
-      const y = Math.max(2, Math.min(98, 100 * zAt(feet.z) / height));
+      const x = Math.max(edge, Math.min(100-edge, 100 * xAt(feet.x) / width));
+      const y = Math.max(edge, Math.min(100-edge, 100 * zAt(feet.z) / height));
       const sign = x < px ? -1 : 1;
       const up = y < py ? -1 : 1;
       marker.x = x;
       marker.y = y;
       let found = false;
       for (const [dx,dy] of offsets) {
-        const a = x + sign * dx * 3.8, b = y + up * dy * 4.6;
-        if (a < 2 || a > 98 || b < 2 || b > 98 || near(occupied, a, b, 3.6, 4.3)) continue;
-        const crowded = near(captions, a, b, 15, 4.4);
+        const a = x + sign * dx * dxStep, b = y + up * dy * dyStep;
+        if (a < edge || a > 100-edge || b < edge || b > 100-edge ||
+            near(occupied, a, b, dxStep - .2, dyStep - .3)) continue;
+        const crowded = touch
+          ? near(captions, a, b, 17, 7.2) || (b < 10 && Math.abs(a-50) < 24) || (a < 14 && b > 83)
+          : near(captions, a, b, 15, 4.4);
         if (!found || !crowded) {
           marker.x = a;
           marker.y = b;
@@ -181,9 +196,9 @@ export function createSandboxTravel({ root, ctx, back, resume, controls, hear = 
       pin.style.left = percent(marker.x, 100);
       pin.style.top = percent(marker.y, 100);
     }
-    for (const { pin, label, active, x, y } of markers) {
-      if (pin.hidden === active) pin.hidden = !active;
-      if (!active) continue;
+    for (const { pin, key, label, active, x, y } of markers) {
+      if (pin.hidden === active) pin.hidden = key.hidden = !active;
+      if (!active || touch) continue;
       // When several wizards meet, place the outer labels beside their
       // diamonds. Keep the pins anchored even if a town caption wins.
       const side = x < px ? -9.2 : 9.2;

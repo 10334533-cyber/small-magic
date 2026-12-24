@@ -11,7 +11,8 @@ const layout = `
       color: #fff3d2; font: clamp(13px, 1.75vh, 24px)/1.2 'Palatino Linotype', 'Book Antiqua', Palatino, Georgia, serif;
       text-shadow: 0 1px 3px #100b1c, 0 0 8px #100b1c;
     }
-    #friend-hud [hidden], body.shot #friend-hud, body.booked #friend-hud:not(.lost),
+    #friend-hud [hidden] { display: none !important; }
+    body.shot #friend-hud, body.booked #friend-hud:not(.lost),
     body.menued #friend-hud .pin, body.menued #friend-hud .waiting { display: none; }
     #friend-hud .waiting {
       opacity: .88; font-style: italic; letter-spacing: .055em; max-width: min(90vw, 40em);
@@ -160,14 +161,105 @@ const layout = `
       #spells.friends-bar { left: 2vw; }
       #friend-hud .waiting, #friend-hud .spar { left: 2.4vw; }
     }
+
+    /* The top row is shared with Map, Camera, Reset (host only) and Pause.
+       The touch spell row switches from above to below when rotating. */
+    .touch-mode #friend-hud {
+      --head: max(7px, env(safe-area-inset-top, 0px));
+      --foot: max(9px, env(safe-area-inset-bottom, 0px));
+      --edge: max(10px, env(safe-area-inset-left, 0px), env(safe-area-inset-right, 0px));
+      --room: min(202px, 100vw - 2 * var(--edge) - 196px);
+      padding: var(--head) var(--edge) var(--foot);
+      font-size: clamp(12px, 3.2vmin, 15px);
+    }
+    .touch-mode #friend-hud .spar, .touch-mode #friend-hud .waiting {
+      inset: var(--head) auto auto var(--edge);
+      width: var(--room); font-size: inherit;
+    }
+    .touch-mode #friend-hud .waiting:not([hidden]) {
+      opacity: 1; display: grid; align-content: center; min-height: 44px;
+      font-size: 1.08em; letter-spacing: .02em; text-wrap: balance;
+    }
+    .touch-mode #friend-hud .waiting::before, .touch-mode #friend-hud .mode kbd { display: none; }
+    .touch-mode #friend-hud .mode {
+      margin: 0; font-size: 11px; letter-spacing: .08em; line-height: 14px; white-space: nowrap;
+    }
+    .touch-mode #friend-hud .mode b { color: #ffe09d; }
+    .touch-mode #friend-hud .spar:has(.vitals[hidden]) .mode { line-height: 44px; }
+    .touch-mode #friend-hud .vitals { width: 100%; }
+    .touch-mode #friend-hud .life {
+      margin: 0 0 1px; height: 13px; align-items: center;
+      font-size: 11px; line-height: 13px; letter-spacing: 0;
+    }
+    .touch-mode #friend-hud .life > span { display: flex; align-items: center; gap: 3px; }
+    .touch-mode #friend-hud .life .stat { font-size: 0; line-height: 0; }
+    .touch-mode #friend-hud .life .stat::before {
+      content: '♥'; font: 14px/1 Georgia, serif; color: #ff9f9b;
+    }
+    .touch-mode #friend-hud .life .guard::before {
+      content: ''; display: inline-block; background: #ffdf95; width: 10px; height: 11px; vertical-align: -1px;
+      clip-path: polygon(50% 0, 100% 17%, 92% 67%, 75% 86%, 50% 100%, 25% 86%, 8% 67%, 0 17%);
+    }
+    .touch-mode #friend-hud .track i { height: 4px; }
+    .touch-mode #friend-hud .layers { margin: 2px 1px 0; gap: 2px; }
+    .touch-mode #friend-hud .layers i { height: 3px; }
+    .touch-mode #friend-hud .hint {
+      position: absolute; top: 48px; margin: 0; color: #ffebbd; font-size: 13px;
+    }
+    .touch-mode #friend-hud .legend {
+      max-width: min(12em, 42vw); padding: .12em .64em; gap: .38em;
+      background: linear-gradient(90deg, transparent, #130e24c4 10% 90%, transparent);
+    }
+    .touch-mode #friend-hud .name { font-size: 1em; letter-spacing: .02em; }
+    .touch-mode #friend-hud .pin :is(.rival, .distance) { font-size: .86em; }
+    .touch-mode #friend-hud .notice {
+      font-size: 1.16em; top: 57%; text-align: center; width: max-content;
+      max-width: min(44vw, 15em); padding: .18em 1em; text-wrap: balance;
+    }
+    .touch-mode #friend-hud.lost { z-index: 51; }
+    .touch-mode #friend-hud .ended {
+      gap: clamp(12px, 4vmin, 24px); background: radial-gradient(ellipse, #211931ee, #0e091bf7);
+      padding: var(--head) calc(var(--edge) + 8px) var(--foot);
+    }
+    .touch-mode #friend-hud .ended strong { font-size: 13px; }
+    .touch-mode #friend-hud .ended strong::before,
+    .touch-mode #friend-hud .ended strong::after {
+      content: ''; display: inline-block; width: .45em; height: .45em;
+      margin: 0 1em .1em; background: currentColor; transform: rotate(45deg);
+    }
+    .touch-mode #friend-hud .ended p { text-wrap: balance; font-size: clamp(21px, 5vmin, 30px); }
+    .touch-mode #friend-hud .ended button { font-size: 17px; min-height: 48px; touch-action: manipulation; }
+    @media (orientation: portrait) {
+      .touch-mode body:has(> #friend-hud) .tm-bar { top: calc(var(--tm-top) + 52px); }
+      .touch-mode #friend-hud .hint {
+        top: 141px; width: calc(100vw - 2 * var(--edge)); text-align: center;
+      }
+      .touch-mode #friend-hud .notice { max-width: 75vw; }
+    }
+    @media (orientation: landscape) {
+      .touch-mode:has(#touch-play.left-handed) #friend-hud .hint {
+        left: calc(50vw - var(--edge)); transform: translateX(-50%); white-space: nowrap;
+      }
+    }
+    @media (orientation: landscape) and (max-width: 719px) {
+      /* The second row of spells takes the usual feedback area. */
+      .touch-mode #friend-hud .notice {
+        top: var(--head); max-width: max(92px, 100vw - 2 * var(--edge) - 444px);
+        padding-block: 0; height: 44px; display: grid; align-content: center;
+      }
+    }
+    @media (max-width: 360px) {
+      .touch-mode #friend-hud .mode { text-transform: none; font-size: 11px; letter-spacing: .025em; }
+      .touch-mode #friend-hud .life b { font-size: 11px; letter-spacing: 0; }
+    }
   </style>
   <div class="spar" hidden>
     <div class="mode"></div>
     <div class="hint" hidden></div>
     <div class="vitals">
       <div class="life">
-        <span>Health <b></b></span>
-        <span>Shield <b class="ward"></b></span>
+        <span><span class="stat">Health</span> <b></b></span>
+        <span><span class="stat guard">Shield</span> <b class="ward"></b></span>
       </div>
       <div class="track"><i></i></div>
       <div class="layers" aria-hidden="true">${'<span><i></i></span>'.repeat(LAYERS)}</div>
@@ -198,9 +290,9 @@ const layout = `
     <input class="invite-url" aria-label="Invite link" readonly hidden>
     <button type="button" class="toggle" hidden></button>
   </div>
-  <div class="ended" hidden>
+  <div class="ended" role="alertdialog" aria-modal="true" aria-labelledby="friend-ended" hidden>
     <strong>Bellwater Vale</strong>
-    <p role="alert"></p>
+    <p id="friend-ended" role="alert"></p>
     <button type="button">Return to solo</button>
   </div>`;
 
@@ -259,9 +351,25 @@ function createShieldSlot() {
 const write = (el, str) => { if (el.textContent !== str) el.textContent = str; };
 const hide = (el, hidden) => { if (el.hidden !== hidden) el.hidden = hidden; };
 
+// Share the notch, spell rows and thumb reach with the touch HUD. Read
+// computed sizes only when switching layouts or changing the viewport.
+function touchBounds(root, w, h) {
+  const style = getComputedStyle(root);
+  const em = parseFloat(style.fontSize), edge = parseFloat(style.paddingLeft);
+  const portrait = h >= w, buttons = document.getElementById('touch-play');
+  const unit = buttons ? parseFloat(getComputedStyle(buttons).fontSize) : 46;
+  const top = -h + parseFloat(style.paddingTop) + (portrait ? 157 : 62) + 2.4 * em;
+  const foot = h - parseFloat(style.paddingBottom) - em;
+  // On a short landscape phone the spell bar wraps to two rows.
+  const bar = portrait ? unit * 4.7 : w < 360 ? 132 : 98;
+  const bottom = Math.max(top + 6.3 * em, foot - bar);
+  // Great Constellation and the Cancel scroll sit one row above Guard.
+  return { w, h, em, edge, top, bottom, side: portrait ? bottom : foot - unit * 4.6 };
+}
+
 // Keep labels within the viewport without asking the browser to measure
 // three moving nodes on every frame. The width bound matches .legend.
-function project(marker, view, camera, w, h, em, halfWidth, bottom, fighting) {
+function project(marker, view, camera, w, h, em, halfWidth, bottom, fighting, mobile) {
   const { body, meters } = marker;
   view.copy(body.position);
   view.y += 2.23;
@@ -273,37 +381,46 @@ function project(marker, view, camera, w, h, em, halfWidth, bottom, fighting) {
   const range = Math.max(meters, depth);
   if (range <= 1.8) return false;
   let x = view.x * w * projection[0], y = -view.y * h * projection[5];
-  const limitX = Math.max(1, w - em);
+  const limitX = Math.max(1, w - em - (mobile?.edge ?? 0));
   // Behind the camera, point to the nearer turn without flipping at the seam.
   if (Math.abs(view.x) > .04 * Math.abs(depth)) marker.side = Math.sign(view.x);
   if (depth <= 0) {
     x = marker.side * Math.max(Math.abs(x), -depth * w, 1);
     y *= Math.max(0, 1 + depth / Math.max(.01, Math.abs(view.x)));
   }
-  const edge = Math.max(Math.abs(x) / limitX, Math.abs(y) / bottom);
+  const limitY = mobile ? Math.max(1, y < 0 ? -mobile.top : bottom) : bottom;
+  const edge = Math.max(Math.abs(x) / limitX, Math.abs(y) / limitY);
   let outside = depth < edge;
   const scale = Math.max(depth, edge);
   x /= scale;
   y /= scale;
   if (!Number.isFinite(x + y)) return false;
-  // Leave space for the nine spells, shield, vitals, and map controls.
-  const size = Math.min(.124 * w, Math.max(46, Math.min(96, .148 * h)));
   // Let the caption slide in at the edges without turning a visible
   // friend's diamond into an off-screen arrow.
-  const room = w - halfWidth - 3;
+  const room = w - halfWidth - 3 - (mobile?.edge ?? 0);
   marker.textAt = Math.max(-room, Math.min(room, x));
   const inset = Math.round(marker.textAt - x);
   if (marker.inset !== inset) {
     marker.inset = inset;
     marker.legend.style.left = inset + 'px';
   }
-  const left = marker.textAt + w - halfWidth;
-  const bar = left < 11.75 * size + .06 * h;
-  const vitals = left < 15 * em + .06 * h;
-  const keys = w - marker.textAt - halfWidth < 15 * em;
-  const headroom = .056 * h + size * 1.9 + (vitals ? em * (fighting ? 7.6 : 3) : 0);
-  const top = Math.max(bar ? headroom : 0, keys ? h * .32 : 0);
-  marker.top = Math.min(bottom - 13.1 * em, -h + top + em * 2.8);
+  if (mobile) {
+    marker.top = mobile.top;
+    y = Math.min(y, bottom);
+    // Keep arrows for friends behind you above the corner controls,
+    // on either side so left-handed play works without a separate layout.
+    if (outside && Math.abs(x) > limitX - 1) y = Math.min(y, mobile.side);
+  } else {
+    // Leave space for the nine spells, shield, vitals, and map controls.
+    const size = Math.min(.124 * w, Math.max(46, Math.min(96, .148 * h)));
+    const left = marker.textAt + w - halfWidth;
+    const bar = left < 11.75 * size + .06 * h;
+    const vitals = left < 15 * em + .06 * h;
+    const keys = w - marker.textAt - halfWidth < 15 * em;
+    const headroom = .056 * h + size * 1.9 + (vitals ? em * (fighting ? 7.6 : 3) : 0);
+    const top = Math.max(bar ? headroom : 0, keys ? h * .32 : 0);
+    marker.top = Math.min(bottom - 13.1 * em, -h + top + em * 2.8);
+  }
   if (y < marker.top) { y = marker.top; outside = true; }
   const { diamond, arrow, distance } = marker;
   if (marker.atEdge !== outside) {
@@ -389,7 +506,7 @@ export function createFriendHud({ host, models, camera, onCopy, onToggle, onLeav
   });
 
   const view = new Vector3(), placed = [];
-  let tracking = false;
+  let tracking = false, touch = false, margins;
   function update(next) {
     Object.assign(state, next);
     const { connected, paired, ready, visible, menu, invite, players, statusText, spar } = state;
@@ -397,6 +514,7 @@ export function createFriendHud({ host, models, camera, onCopy, onToggle, onLeav
     const playing = !!visible && !menu && !stopped;
     const together = connected && paired && ready && !stopped && !statusText;
     tracking = playing && together;
+    touch = document.documentElement.classList.contains('touch-mode');
 
     if (ended.hidden === stopped) root.classList.toggle('lost', stopped);
     hide(ended, !stopped);
@@ -424,13 +542,14 @@ export function createFriendHud({ host, models, camera, onCopy, onToggle, onLeav
     hide(panel, !tracking);
     write(toggle, spar.on ? 'Disable friendly fire' : 'Enable friendly fire');
     write(status, spar.on ? 'On' : 'Off');
-    const tip = state.hand === 'constellation' ? 'E · Great Constellation' :
+    const me = spar.health[spar.mine];
+    const tip = touch && me?.guard && me.stored > 0 ? 'Release Guard to counter' :
+      !touch && state.hand === 'constellation' ? 'E · Great Constellation' :
       state.hand === 'growth' && spar.on ? 'Aim at a friend to heal' :
       state.hand === 'chains' && !spar.on ? 'Chains need friendly fire' : '';
     hide(hint, !tip);
     if (tip) write(hint, tip);
     hide(vitals, !spar.on);
-    const me = spar.health[spar.mine];
     shield?.sync(!!me && together && spar.on, me);
     let message = '';
     if (me && spar.on && tracking) {
@@ -480,20 +599,24 @@ export function createFriendHud({ host, models, camera, onCopy, onToggle, onLeav
     const wait = playing && !together;
     hide(waiting, !wait);
     if (wait) write(waiting, statusText || (!connected ? 'Connecting…' : paired ? 'Joining worlds…' :
-      host ? 'Waiting for friends · Press P to invite' : 'Waiting for the host'));
+      host ? (touch ? 'Pause to invite friends' : 'Waiting for friends · Press P to invite') : 'Waiting for the host'));
   }
 
   function tick() {
-    if (!tracking) return;
+    // Resuming can also change the configured size of the touch buttons.
+    if (!tracking) { margins = null; return; }
     const w = window.innerWidth * .5, h = window.innerHeight * .5;
-    const em = Math.max(13, Math.min(24, .035 * h));
-    const halfWidth = Math.min(10 * em, .46 * w), gap = em * 3.25;
-    const bottom = Math.max(1, h - Math.max(3.6 * em, h * .19));
+    if (!touch) margins = null;
+    else if (margins?.w !== w || margins.h !== h) margins = touchBounds(root, w, h);
+    const em = margins?.em ?? Math.max(13, Math.min(24, .035 * h));
+    const halfWidth = touch ? Math.min(6 * em, .42 * w) : Math.min(10 * em, .46 * w);
+    const gap = em * (touch ? 3.05 : 3.25);
+    const bottom = margins?.bottom ?? Math.max(1, h - Math.max(3.6 * em, h * .19));
     placed.length = 0;
     for (const marker of markers) {
       const { body, meters, pin } = marker;
       if (!marker.listed || !body?.position || body.visible === false || !Number.isFinite(meters) ||
-          !project(marker, view, camera, w, h, em, halfWidth, bottom, state.spar.on)) {
+          !project(marker, view, camera, w, h, em, halfWidth, bottom, state.spar.on, margins)) {
         hide(pin, true);
         continue;
       }
@@ -513,7 +636,16 @@ export function createFriendHud({ host, models, camera, onCopy, onToggle, onLeav
         if (free) { marker.y = y; offset = change; if (!change) break; }
       }
       placed.push(marker);
-      pin.style.transform = 'translate3d(' + Math.round(w + marker.x) + 'px,' + Math.round(h + marker.y) + 'px,0)';
+      if (touch && placed.length === 3 && offset === Infinity) {
+        // Three names fit on a short phone, but only if the first two can
+        // also move. Reflow the stack in screen order, clear of both bars.
+        placed.sort((a, b) => a.y - b.y);
+        const start = Math.max(margins.top, Math.min(bottom - 2 * gap, placed[1].y - gap));
+        placed.forEach((item, i) => { item.y = start + i * gap; });
+      }
+    }
+    for (const marker of placed) {
+      marker.pin.style.transform = 'translate3d(' + Math.round(w + marker.x) + 'px,' + Math.round(h + marker.y) + 'px,0)';
     }
   }
   function dispose() {

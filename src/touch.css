@@ -65,7 +65,26 @@ canvas.touch-aim, #touch-play, #touch-play * {
 }
 #touch-play #touch-dash { right: 2.22em; bottom: .25em; background-image: url('/ui/dash.webp'); }
 #touch-jump { right: .26em; bottom: 2.37em; }
-#touch-play #touch-drop[hidden] { display: none; }
+#touch-play button[hidden] { display: none; }
+/* Great Constellation sits above Jump, clear of Guard and the cancel scroll. */
+#touch-great { right: .26em; bottom: 3.55em; }
+#touch-play #touch-great span { bottom: 23%; font-size: max(7px, .13em); letter-spacing: .025em; }
+#touch-play #touch-great svg {
+  width: 48%;
+  height: 48%;
+  transform: translateY(-15%);
+  color: #dfc7ff;
+  filter: drop-shadow(0 0 3px #b390ff);
+}
+#touch-play #touch-great.waiting svg { opacity: .22; }
+#touch-great b {
+  position: absolute;
+  top: 42%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  font: bold max(12px, .25em)/1 Georgia, serif;
+}
+#touch-play.left-handed #touch-great b { transform: translate(-50%, -50%) scaleX(-1); }
 #touch-jump::before, #touch-drop::before {
   content: '';
   position: absolute;

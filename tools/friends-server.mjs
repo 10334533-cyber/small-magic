@@ -1,10 +1,12 @@
 // Local sandbox for a host and up to three guests. Build dist first, then on the host run
 // node tools/friends-server.mjs --host=192.168.1.219 --port=5631
+// Add --phone for local guest 1 frame and connection samples on stdout.
 // Without --host this serves loopback only. Use the host URL yourself, share
 // one distinct guest URL per friend on a trusted LAN, and stop with Ctrl+C.
 // HTTP is unencrypted. Restarting invalidates all URLs. No pairing state on disk.
 import { randomBytes } from 'node:crypto';
-import { createReadStream, realpathSync, statSync } from 'node:fs';
+import { createReadStream, readFileSync, realpathSync, statSync } from 'node:fs';
+import { phonePage, phoneReceiver } from './friends-phone.mjs';
 import { createServer } from 'node:http';
 import { WebSocketServer, WebSocket } from 'ws';
 import { networkInterfaces } from 'node:os';
@@ -39,7 +41,7 @@ function validPage(query, role) {
 
 // Resolve beneath the built game only. Directory names, files and extensions
 // use the build's ASCII spelling, with no decoding, aliases or arbitrary HTML.
-function serveFile(req, res, key) {
+function serveFile(req, res, key, probe = false) {
   const fail = code => res.writeHead(code).end();
   const ext = extname(key);
   if (key !== 'index.html' && (!directories.test(key) || !type[ext] || ext === '.html' ||
@@ -55,6 +57,11 @@ function serveFile(req, res, key) {
   } catch { return fail(404); }
 
   res.setHeader('Content-Type', type[ext]);
+  if (probe && key === 'index.html') {
+    const html = Buffer.from(phonePage(readFileSync(path, 'utf8')));
+    res.setHeader('Content-Length', html.length);
+    return res.end(req.method === 'HEAD' ? undefined : html);
+  }
   res.setHeader('Accept-Ranges', 'bytes');
   let start = 0, end = size - 1;
   if (req.headers.range) {
@@ -91,7 +98,8 @@ function localFilter(host) {
   return ip => ip?.startsWith(prefix) && (Number(ip.split('.')[3]) & mask) === (Number(host.split('.')[3]) & mask);
 }
 
-export function friendsServer(host = '127.0.0.1') {
+export function friendsServer(host = '127.0.0.1', { phone = false, onPhone = s => console.log('phone ' + JSON.stringify(s)) } = {}) {
+  const receivePhone = phone && phoneReceiver(onPhone);
   const local = localFilter(host);
   const keys = Array.from({ length: 4 }, () => '/' + randomBytes(24).toString('base64url') + '/');
   const role = i => i === 0 ? 'host' : 'guest';
@@ -125,9 +133,11 @@ export function friendsServer(host = '127.0.0.1') {
     }
     const seat = identify(req);
     if (seat < 0) return res.writeHead(403).end();
-    if (!['GET', 'HEAD'].includes(req.method)) return res.writeHead(405).end();
     const target = req.url.slice(keys[seat].length);
-    if (target.startsWith('?') && validPage(target, role(seat))) return serveFile(req, res, 'index.html');
+    if (receivePhone && seat === 1 && req.method === 'POST' && target === 'phone-report' && req.headers.origin === origin())
+      return receivePhone(req, res);
+    if (!['GET', 'HEAD'].includes(req.method)) return res.writeHead(405).end();
+    if (target.startsWith('?') && validPage(target, role(seat))) return serveFile(req, res, 'index.html', phone && seat === 1);
     if (!directories.test(target)) return res.writeHead(404).end();
     serveFile(req, res, target.split('?')[0]);
   });
@@ -201,6 +211,7 @@ export function friendsServer(host = '127.0.0.1') {
     server,
     links: () => ({
       host: origin() + paths[0], guest: origin() + paths[1], laptop: origin() + shorts[1],
+      ...(phone ? { phone: origin() + shorts[1] } : {}),
       third: origin() + paths[2], thirdShort: origin() + shorts[2],
       fourth: origin() + paths[3], fourthShort: origin() + shorts[3],
     }),
@@ -215,11 +226,12 @@ export function friendsServer(host = '127.0.0.1') {
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const { values } = parseArgs({ options: {
     host: { type: 'string', default: '127.0.0.1' }, port: { type: 'string', default: '5631' },
+    phone: { type: 'boolean', default: false },
   } });
   const port = Number(values.port);
   if (!Number.isInteger(port) || port < 1024 || port > 65535) throw Error('Use a port between 1024 and 65535');
   if (!statSync(join(dist, 'index.html'), { throwIfNoEntry: false })?.isFile()) throw Error('Build dist before serving.');
-  const room = friendsServer(values.host);
+  const room = friendsServer(values.host, { phone: values.phone });
   room.server.listen(port, values.host, () => {
     console.log(JSON.stringify(room.links()));
     setTimeout(() => room.close(), 8 * 3600 * 1000).unref();

@@ -102,7 +102,7 @@ html.touch-mode :is(#hint, #spells, #grab, #book-tip, #map-tip, #reset-tip, #cut
   white-space: nowrap;
 }
 .tm-confirm::after {
-  content: 'Tap again to reset';
+  content: attr(aria-label);
   position: absolute;
   top: 100%;
   right: -36px;
@@ -286,5 +286,9 @@ html.touch-mode :is(#hint, #spells, #grab, #book-tip, #map-tip, #reset-tip, #cut
 @media (orientation: portrait) {
   .tm-bar { top: calc(var(--tm-top) + 46px); bottom: auto; gap: 5px; }
   .tm-name { bottom: auto; top: calc(100% + 1px); height: 29px; }
+  /* The top row of spells would cover a hint under the reset icon. */
+  .tm-confirm::after { display: none; }
+  .tm-name[data-reset] { font-size: 0; }
+  .tm-name[data-reset]::after { content: attr(data-reset); font-size: clamp(13px, 4vw, 16px); }
   .tm-context { top: max(26%, calc(var(--tm-top) + 145px)); }
 }

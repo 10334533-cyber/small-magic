@@ -3,12 +3,16 @@ import { leaveFriends } from './entry.js';
 import { createPatchLink } from './patch-link.js';
 import './welcome.css';
 
-const hat = `<svg class="hat" viewBox="0 0 64 64" aria-hidden="true">
-  <path fill="currentColor" d="M14 40C20 27 22 14 31 9Q36 6 51 13L40 15Q37 23 49 41Q31 48 14 40Z"/>
-  <path fill="#271b38" d="M16 34Q32 41 46 34L48 39Q32 46 14 39Z"/>
-  <path fill="currentColor" d="M13 41C-19 54 25 59 49 53Q71 49 50 41Q31 48 13 41Z"/>
-  <path fill="#271b38" d="M30 19Q31 26 36 26Q31 27 30 33Q29 27 24 26Q29 26 30 19Z"/>
-  <path fill="currentColor" d="M31 35L35 39 31 43 27 39Z"/>
+const flourish = `<svg class="corner" viewBox="0 0 82 82" aria-hidden="true">
+  <path d="M4 81V23Q23 23 23 4H81M11 62V30Q30 28 30 11H62M21 42Q40 40 42 21" fill="none" stroke="currentColor" stroke-width="1.2"/>
+  <path fill="currentColor" d="M11 1Q12 10 21 11Q12 12 11 21Q10 12 1 11Q10 10 11 1 M32 23L36 29 29 36 25 31Z M4 45L7 53 4 61 1 53Z M45 4L53 1 61 4 53 7Z"/>
+</svg>`;
+const sparkle = `<svg viewBox="0 0 40 40" aria-hidden="true" class="sparkle">
+  <path fill="currentColor" d="M18 5C19 16 21 20 31 21C21 22 19 26 18 37C17 26 15 22 5 21C15 20 17 16 18 5ZM30 4Q31 10 36 11Q31 12 30 18Q29 12 24 11Q29 10 30 4Z"/>
+</svg>`;
+const crown = `<svg class="crown" viewBox="0 0 40 24" aria-hidden="true">
+  <path d="M6 18L2 4L13 11L20 1L27 11L38 4L34 18Z M7 21H33" stroke="#663819" stroke-width="2.2" stroke-linejoin="round" fill="#ffe498"/>
+  <path d="M8 20H32" stroke="#ffe197" stroke-width="1.6"/><path fill="#93413b" d="M20 8L23 12 20 16 17 12Z"/>
 </svg>`;
 const chain = `<svg viewBox="0 0 24 24" aria-hidden="true" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" fill="none">
   <path d="M10 7l2-2a5 5 0 0 1 7 7l-3 3a5 5 0 0 1-7 0M14 17l-2 2a5 5 0 1 1-7-7l3-3a5 5 0 0 1 7 0"/>
@@ -23,22 +27,27 @@ export function openWelcome() {
   el.setAttribute('aria-modal', 'true');
   el.setAttribute('aria-labelledby', 'friends-heading');
   el.innerHTML = `<div class="parchment">
-    <button class="back" aria-label="Leave room" title="Leave room (Esc)">×</button>
-    <div class="eyebrow"><i></i>Private Sandbox<i></i></div>
-    <h1 id="friends-heading">Bellwater Vale</h1>
-    <div class="seats" aria-live="polite">
-      ${FRIEND_COLOURS.map((colour, i) => `<div class="seat" style="--dye:${colour}">
-        <div class="seal">${hat}<i></i></div>
-        <bdi>${i ? 'Open' : 'You'}</bdi>
-      </div>`).join('')}
+    <div class="corners" aria-hidden="true">${flourish.repeat(4)}</div>
+    <button class="back" aria-label="Leave room" title="Leave room">×</button>
+    <div class="company">
+      <div class="eyebrow"><i></i>Private Sandbox<i></i></div>
+      <h1 id="friends-heading">Bellwater Vale</h1>
+      <div class="seats" aria-live="polite">
+        ${FRIEND_COLOURS.map((colour, i) => `<div class="seat" style="--dye:${colour}">
+          <div class="seal"><i></i>${sparkle}${i ? '' : crown}</div>
+          <bdi>${i ? 'Open' : 'You'}</bdi>
+        </div>`).join('')}
+      </div>
     </div>
-    <button class="copy" disabled>${chain}<span>Creating room…</span></button>
-    <input class="link" type="text" readonly aria-label="Sandbox invite link" hidden>
-    <div class="setting"><span>Friendly fire</span>
-      <button class="fire" role="switch" aria-checked="false" aria-label="Friendly fire"><span>Off</span><i></i></button>
+    <div class="actions">
+      <button class="copy" disabled>${chain}<span>Creating room…</span></button>
+      <input class="link" type="text" readonly aria-label="Sandbox invite link" hidden>
+      <button class="fire" role="switch" aria-checked="false" aria-label="Friendly fire">
+        <i aria-hidden="true"></i>Friendly fire <span>Off</span><b aria-hidden="true"></b>
+      </button>
+      <button class="play" disabled>Loading Bellwater…</button>
+      <p class="note" role="status">Friends can join while you play.</p>
     </div>
-    <button class="play" disabled>Loading Bellwater…</button>
-    <p class="note" role="status">Friends can join while you play.</p>
   </div>`;
   document.body.append(el);
   const get = sel => el.querySelector(sel);
@@ -52,6 +61,7 @@ export function openWelcome() {
     play.disabled = !session || !online;
     play.textContent = !session ? 'Loading Bellwater…' : !online ? 'Connecting…' : 'Start playing';
     copy.disabled = !online || full || copying;
+    note.textContent = full ? 'All four wizards are here.' : 'Friends can join while you play.';
     if (full || !online) {
       clearTimeout(timer);
       timer = null;
@@ -111,6 +121,8 @@ export function openWelcome() {
     }
     timer = setTimeout(() => { timer = null; refresh(); }, 2400);
     refresh();
+    if (copied && !full && document.documentElement.classList.contains('touch-mode'))
+      note.textContent = 'Return here after sending your invite.';
   };
   link.onclick = () => link.select();
   fire.onclick = () => {
@@ -120,7 +132,7 @@ export function openWelcome() {
     session?.setFriendlyFire(friendly);
   };
   back.onclick = leaveFriends;
-  play.onclick = () => { if (!play.disabled) start(); };
+  play.onclick = e => { if (!play.disabled) start(e); };
   function hide() {
     closed = true;
     clearTimeout(timer);

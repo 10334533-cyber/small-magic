@@ -179,7 +179,7 @@ export function createVersusNet({ versus, parent = document.body, onChange = () 
   const box = document.createElement('div'); box.id = 'vnet'; parent.appendChild(box);
   const quietEl = document.createElement('div'); quietEl.id = 'vquiet'; quietEl.textContent = 'Connection lost…'; parent.appendChild(quietEl);
   const WHY = { old_duel: 'That link is for the old duel', left: 'Your rival left', lost: 'Connection lost', room_full: 'That room is full', not_found: 'No such room', failed: 'Could not connect',
-    friends_desktop: 'Open this Sandbox invite on a computer', friends_version: 'Reload to join this Sandbox', friends_ended: 'The host left this Sandbox' };
+    friends_unavailable: 'Open this Sandbox invite on Patch.', friends_version: 'Reload to join this Sandbox', friends_ended: 'The host left this Sandbox' };
   /** How long this page has been in the queue, as minutes and seconds. */
   const clock = () => { const t = Math.max(0, Math.floor((performance.now() - queuedAt) / 1000)); return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`; };
   // (the clock in the queue, kept going)

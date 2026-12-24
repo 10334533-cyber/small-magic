@@ -1,5 +1,4 @@
 import { VALE } from '../vale/layout.js';
-import { mobileDevice } from '../mobile-device.js';
 
 // Ordinary Sandbox and Duel launches must never create a party. Tokenised
 // LAN links remain independent of the SDK (including in local test builds).
@@ -13,8 +12,8 @@ const lan = VALE && (role === 'host' || role === 'guest') &&
 
 export function supportsFriends() {
   const rooms = globalThis.window?.patch?.rooms;
-  return !mobileDevice && (!query.has('touch') || query.get('touch') === '0') &&
-    !query.has('capture') && !query.has('nowizard') && !query.has('patch-test') &&
+  // Touch, keyboard and controller players all use the same Patch room.
+  return !query.has('capture') && !query.has('nowizard') && !query.has('patch-test') &&
     typeof rooms?.create === 'function' && typeof rooms.join === 'function';
 }
 export const guestCode = /^#friends=([A-Z2-9]{6})$/.exec(page?.hash)?.[1] ?? null;

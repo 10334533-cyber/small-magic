@@ -29,7 +29,7 @@ const D_GATHERS = 1.5, D_KICK = 3.6, D_KICK_FADES = 7.5, D_COILS = 0.55, D_FASTE
 /** Their ways: each of a volley has its own, on a fan round the straight way to the mark, from so near the level on one side to as near it on the other (rad); how far out the fan reaches (of the way there; m at least and at most), and how high over the straight way the lowest goes (m); how far each winds round its own way as it goes (m at most), and how long one winding is (m). */
 const D_FAN = 0.3, D_SIDE = 0.8, D_SIDE_MIN = 8, D_SIDE_MAX = 44, D_HIGH = 0.42, D_HIGH_MIN = 5, D_HIGH_MAX = 22, D_OVER = 4, D_WIND = 4, D_WAVE = 52;
 
-export function createEarth({ scene, world, ruin, fx, camera, heard, dragons = false, size = 1, lit = false, replica = false }) {
+export function createEarth({ scene, world, ruin, fx, camera, heard, dragons = false, size = 1, lit = false, replica = false, mobile = false }) {
   // (how big its dragons are, and with them their ways, their rings and what they throw up: Z, and ZW for what should shrink less than they do)
   const Z = size, ZW = Math.sqrt(size);
   const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), rnd = fx.rnd;
@@ -89,6 +89,7 @@ export function createEarth({ scene, world, ruin, fx, camera, heard, dragons = f
   });
   const mesh = new THREE.Mesh(g, mat);
   mesh.frustumCulled = false; mesh.renderOrder = 6;
+  if (replica && mobile) mesh.visible = false;
   scene.add(mesh);
   aS.array.fill(-99); aS.needsUpdate = true;
 
@@ -334,6 +335,7 @@ export function createEarth({ scene, world, ruin, fx, camera, heard, dragons = f
       if (dt > 0) { for (const c of circles) if (c.waiting && clock >= c.at) { c.waiting = false; rise(c); } } else for (const c of circles) if (c.waiting) c.at += realDt;
       // (circles whose pillars rose a while ago are forgotten)
       for (let i = circles.length - 1; i >= 0; i--) if (circles[i].broke > -50 && clock - circles[i].broke > 1) { aS.array[circles[i].i * 3] = -99; aS.needsUpdate = true; circles.splice(i, 1); }
+      if (replica && mobile) mesh.visible = circles.length > 0;
       // ---- the pillars ----
       for (let n = pillars.length - 1; n >= 0; n--) {
         const P = pillars[n];

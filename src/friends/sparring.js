@@ -367,6 +367,7 @@ export function createSparring(options) {
     deadAt(i) { return !state.seats[i].hp; },
     boundAt(i) { return state.seats[i].bound > 0; },
     get health() { return state.seats; },
+    get layers() { return Math.ceil(state.seats[mine].ward / DIAL); },
     get notice() { return noticeTime > 0 ? notice : ''; },
   };
 }

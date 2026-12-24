@@ -27,7 +27,7 @@ const BEAM = 0.22;
 /** The great one: how long its circles take to be written (s), how wide its beam (m), how long seen (s), how far it goes (m), how long before another (s). */
 const GATHER = 0.55, WIDE = 1.4, GREAT_SEEN = 0.6, GREAT_REACH = 160, GREAT_WAIT = 2;
 
-export function createConstellation({ scene, camera, world, ruin, fx, heard, tint = [1, 1, 1], brushDot = true, viewer = camera, replica = false }) {
+export function createConstellation({ scene, camera, world, ruin, fx, heard, tint = [1, 1, 1], brushDot = true, viewer = camera, replica = false, mobile = false }) {
   const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), rnd = fx.rnd;
   // ---- the circles: quads facing the mark, a ring with marks round it and a small star at its middle ----
   const cg = new THREE.InstancedBufferGeometry();
@@ -175,6 +175,11 @@ export function createConstellation({ scene, camera, world, ruin, fx, heard, tin
   const beams = new THREE.Mesh(bg, beamMat);
   beams.frustumCulled = false; beams.renderOrder = 12;
   scene.add(beams);
+  // Three guests would submit 5,688 empty quads every frame. Their trails
+  // outlast the firing phase, so keep each pool visible until its last fade.
+  const skipEmpty = replica && mobile;
+  let circlesUntil = -1, beamsUntil = -1;
+  if (skipEmpty) circles.visible = beams.visible = false;
   const dot = new THREE.Mesh(new THREE.SphereGeometry(0.05, 10, 8), new THREE.MeshBasicMaterial({ color: new THREE.Color(2.4, 2, 3.4) }));
   dot.visible = false; dot.renderOrder = 13; scene.add(dot);
   // ---- the great one's beam: a shaft of light with a white heart, a shaft from wherever it is looked at ----
@@ -202,6 +207,7 @@ export function createConstellation({ scene, camera, world, ruin, fx, heard, tin
   let scatter = Math.random;
 
   function writeCircle(i, c, r, u, born, fired, after, size = 1) {
+    if (skipEmpty) circlesUntil = clock + 0.5; // Great circles fade for 0.5 s, ordinary for 0.35.
     cC.array.set([c.x, c.y, c.z], i * 3); cR.array.set([r.x, r.y, r.z], i * 3); cU.array.set([u.x, u.y, u.z], i * 3); cS.array.set([born, fired, after, size], i * 4);
     cC.needsUpdate = cR.needsUpdate = cU.needsUpdate = cS.needsUpdate = true;
   }
@@ -226,6 +232,7 @@ export function createConstellation({ scene, camera, world, ruin, fx, heard, tin
   }
   /** A beam is drawn from a to b, so wide, seen so long. */
   function beam(a, b, wide = 1, seen = BEAM, at = null) {
+    if (skipEmpty) beamsUntil = Math.max(beamsUntil, clock + seen);
     const j = at !== null ? at % BP : nextB++ % BP;
     bA.array.set([a.x, a.y, a.z], j * 3); bB.array.set([b.x, b.y, b.z], j * 3); bT.array.set([clock, wide, seen], j * 3);
     bA.needsUpdate = bB.needsUpdate = bT.needsUpdate = true;
@@ -457,7 +464,12 @@ export function createConstellation({ scene, camera, world, ruin, fx, heard, tin
       return true;
     },
     cancel() { if (phase === 'draw') { hooks.sketch?.fire(); phase = volley.length ? 'fire' : 'idle'; dot.visible = false; } else if (phase === 'great') { hooks.sketch?.drop(); phase = 'idle'; for (const g of greatRings) cS.array[g.i * 4] = -99; cS.needsUpdate = true; } },
-    clear() { if (replica || hooks.sketch) greatWait = 0; sparks.clear(); shaftT = -1; shaft.visible = heart.visible = false; phase = 'idle'; volley.length = 0; shots.length = 0; greatRings.length = 0; dot.visible = false; cS.array.fill(-99); cS.needsUpdate = true; bT.array.fill(-99); bT.needsUpdate = true; ink = 0; inkLeft = 0; },
+    clear() {
+      if (skipEmpty) { circlesUntil = beamsUntil = -1; circles.visible = beams.visible = false; }
+      if (replica || hooks.sketch) greatWait = 0;
+      sparks.clear(); shaftT = -1; shaft.visible = heart.visible = false; phase = 'idle'; volley.length = 0; shots.length = 0; greatRings.length = 0;
+      dot.visible = false; cS.array.fill(-99); cS.needsUpdate = true; bT.array.fill(-99); bT.needsUpdate = true; ink = 0; inkLeft = 0;
+    },
     update(realDt, flyDt = realDt) {
       clock += realDt; circleMat.uniforms.uNow.value = clock; beamMat.uniforms.uNow.value = clock; sparks.update(realDt);
       greatWait = Math.max(0, greatWait - realDt);
@@ -507,6 +519,10 @@ export function createConstellation({ scene, camera, world, ruin, fx, heard, tin
       for (const o of volley) if (o.fired) { const s = cS.array[o.i * 4 + 1]; const after = Math.min(1, (clock - s) / 0.35); cS.array[o.i * 4 + 2] = after; if (after >= 1) cS.array[o.i * 4] = -99; cS.needsUpdate = true; }
       for (const g of greatRings) { const s = cS.array[g.i * 4 + 1]; if (s > -50) { const after = Math.min(1, (clock - s) / 0.5); cS.array[g.i * 4 + 2] = after; if (after >= 1) cS.array[g.i * 4] = -99; cS.needsUpdate = true; } }
       if (phase === 'idle' && volley.length && volley.every((o) => cS.array[o.i * 4] < -50)) volley.length = 0;
+      if (skipEmpty) {
+        circles.visible = clock <= circlesUntil;
+        beams.visible = clock <= beamsUntil;
+      }
     },
   };
   return api;

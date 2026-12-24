@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 42" preserveAspectRatio="none">
+  <defs>
+    <linearGradient id="edge" x2="0" y2="1">
+      <stop stop-color="#fff1b6"/><stop offset=".45" stop-color="#ab672c"/>
+      <stop offset=".75" stop-color="#e0a246"/><stop offset="1" stop-color="#ffe49b"/>
+    </linearGradient>
+    <linearGradient id="silk" x2="0" y2="1">
+      <stop stop-color="#fff0bc"/><stop offset=".52" stop-color="#f8d788"/><stop offset="1" stop-color="#d39646"/>
+    </linearGradient>
+    <linearGradient id="stone" x2=".36" y2="1">
+      <stop stop-color="#9effe6"/><stop offset=".48" stop-color="#1fc2c0"/><stop offset="1" stop-color="#174270"/>
+    </linearGradient>
+    <path id="ribbon" d="M21 4H179Q182 7 187 7Q188 15 196 20Q188 26 187 33Q182 33 179 36H21Q18 33 13 33Q12 26 4 20Q12 15 13 7Q18 7 21 4Z"/>
+  </defs>
+  <use href="#ribbon" stroke="#3d2023" stroke-width="4"/>
+  <use href="#ribbon" fill="#573127" stroke="url(#edge)" stroke-width="2"/>
+  <use href="#ribbon" transform="translate(10 4) scale(.9 .8)" fill="url(#silk)" stroke="#ffe39e" stroke-width="1"/>
+  <g id="clasp">
+    <path d="M3 20L13 13L23 20L13 27Z" fill="url(#edge)" stroke="#492325"/>
+    <path d="M7 20L13 16L19 20L13 24Z" fill="url(#stone)"/>
+    <path d="M26 20L29 18L35 20L29 22Z" fill="#ae7538"/>
+  </g>
+  <use href="#clasp" transform="translate(200 0) scale(-1 1)"/>
+</svg>
