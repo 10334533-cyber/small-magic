@@ -1,0 +1,102 @@
+/* Only loaded on the host's way into a new shared Bellwater. */
+body:has(#friends-welcome) #lobby { visibility: hidden }
+body:has(#loading.failed) #friends-welcome { display: none }
+#friends-welcome {
+  position:fixed; inset:0; z-index:50;
+  display:grid; place-items:center;
+  color:#fff3d7;
+  --gold:#ffe09a; --ink:#25152c;
+  font: min(2.8vh, 3.26vw) 'Palatino Linotype','Book Antiqua',Palatino,Georgia,serif;
+  background:radial-gradient(ellipse at 50% 40%,#150d2330,#100b22b0),url('/vale/title.webp') center/cover;
+}
+#friends-welcome .parchment {
+  isolation:isolate; position:relative; text-align:center; width:24em;
+  border:1px solid #ffdf9bb0; border-radius:.75em;
+  padding:2.35em 2.05em 1.5em;
+  background:radial-gradient(ellipse at 50% -25%, #513450dd, transparent 63%),
+    linear-gradient(150deg, #251b36fa, #110f20f5 61%, #23142bf7);
+  box-shadow:0 1.2em 4em #09061cab, inset 0 0 4em #09061c4d;
+}
+#friends-welcome .parchment::before {
+  content:''; position:absolute; inset:.32em; border:1px solid #ffd07b40;
+  border-radius:.48em; pointer-events:none;
+}
+#friends-welcome button {
+  appearance:none; color:inherit; cursor:pointer; font:inherit; line-height:1.2;
+  background:none; border:none; padding:0;
+}
+#friends-welcome button:disabled { opacity:.58; cursor:default }
+#friends-welcome .link::selection { color:#1a1026; background:#ffdf9e }
+#friends-welcome button:focus-visible { outline:2px solid #fff0b8; outline-offset:3px }
+#friends-welcome button.back {
+  position:absolute; right:.58em; top:.48em; font-size:1.55em; color:#fbe1b2b0;
+  width:1.45em; height:1.45em; line-height:1; border-radius:50%;
+}
+#friends-welcome button.back:hover { background:#fff1bb1c; color:white }
+#friends-welcome .eyebrow {
+  display:flex; justify-content:center; align-items:center; gap:1.4em;
+  font-size:.72em; text-transform:uppercase; letter-spacing:.29em; color:var(--gold);
+}
+#friends-welcome .eyebrow i {
+  position:relative; width:5em; height:1px; background:linear-gradient(90deg,transparent,var(--gold));
+}
+#friends-welcome .eyebrow i::after {
+  content:''; position:absolute; right:0; top:50%; transform:translateY(-50%) rotate(45deg);
+  width:.5em; height:.5em; background:var(--gold); box-shadow:0 0 .9em #ffca69aa;
+}
+#friends-welcome .eyebrow i:last-child { transform:scaleX(-1) }
+#friends-welcome h1 { margin:.28em 0 .65em; font:italic 2.32em/1.15 'Palatino Linotype',Georgia,serif; letter-spacing:.018em }
+#friends-welcome .seats { display:grid; grid-template-columns:repeat(4, 1fr); gap:.4em; margin:0 -.7em 1.4em }
+#friends-welcome .seat { min-width:0; color:#c7bbcb }
+#friends-welcome .seal {
+  display:grid; place-items:center; position:relative; margin:auto; width:3.5em; height:3.5em;
+  border:1px dashed #f5dfb755; border-radius:50%; background:#100e1e66;
+}
+#friends-welcome .seal i {
+  width:.58em; height:.58em; border:1px solid #fbe2b884; transform:rotate(45deg);
+  box-shadow:0 0 .7em #fcdda323; background:#ffe7bf15;
+}
+#friends-welcome .hat { display:none; width:85% }
+#friends-welcome .joined { color:var(--dye) }
+#friends-welcome .joined .seal {
+  border:1px solid currentColor;
+  background:radial-gradient(closest-side,color-mix(in srgb,currentColor 23%,transparent),transparent);
+  box-shadow:0 0 1.5em #ffc87820, inset 0 0 0 .18em #171024, inset 0 0 0 .24em #f7ddb84d;
+}
+#friends-welcome .joined .seal i { display:none }
+#friends-welcome .joined .hat { display:block }
+#friends-welcome bdi {
+  display:block; margin-top:.68em; font-size:.91em; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
+}
+#friends-welcome .copy, #friends-welcome .play {
+  display:flex; align-items:center; justify-content:center;
+  width:100%; height:2.65em; gap:.6em; border-radius:2em; letter-spacing:.025em;
+}
+#friends-welcome .copy { color:var(--gold); border:1px solid #efca81ad; background:#ffe6b409 }
+#friends-welcome .copy svg { width:1.12em }
+#friends-welcome .copy:hover:enabled { background:#ffdc941f; border-color:var(--gold) }
+#friends-welcome .link {
+  width:100%; box-sizing:border-box; margin-top:.7em; border:1px solid #eed79880; border-radius:.6em;
+  padding:.4em .7em; color:#ffedd2; background:#0e0a1d; font:inherit; font-size:.85em;
+}
+#friends-welcome .setting {
+  display:flex; align-items:center; justify-content:space-between; margin:1.2em .8em;
+}
+#friends-welcome .fire {
+  display:flex; align-items:center; gap:.7em; padding:.25em 0; color:#ecdaba; font-size:.94em;
+}
+#friends-welcome .fire i {
+  position:relative; width:2.32em; height:1.24em; background:#0b081c; border-radius:1em; border:1px solid #ecdaba80;
+}
+#friends-welcome .fire i::after {
+  content:''; position:absolute; left:.17em; top:.17em;
+  width:.9em; height:.9em; background:#e4d8c8; border-radius:50%; transition:transform .14s;
+}
+#friends-welcome .fire[aria-checked=true] i { background:#ad5b31; border-color:#ffe3a7 }
+#friends-welcome .fire[aria-checked=true] i::after { transform:translateX(1.08em); background:var(--gold) }
+#friends-welcome button.play {
+  font-size:1.12em; color:var(--ink); border:1px solid #ffe6ab;
+  background:linear-gradient(#ffe9ae,#e3ad56); box-shadow:0 0 1.8em #ffca7729;
+}
+#friends-welcome button.play:hover:enabled { filter:brightness(1.1) }
+#friends-welcome .note { margin:1.16em 0 0; font-size:.85em; font-style:italic; color:#e9d6bb }

@@ -24,7 +24,16 @@ try {
     async function open(page, i) {
       const [code] = mock.rooms.keys();
       if (i) assert(code, 'host did not create the room');
-      await openFour(page, i, start + (i ? 'guest#friends=' + code : 'host'));
+      await openFour(page, i, start + (i ? 'guest#friends=' + code : 'host'), async () => {
+        assert.equal(i, 0, 'only the host gets the invitation panel');
+        const panel = page.locator('#friends-welcome');
+        await panel.locator('.copy:enabled').waitFor();
+        await page.screenshot({ path: out + '/invite.png' });
+        await panel.locator('.copy').click();
+        await panel.getByText('Link copied', { exact: true }).waitFor();
+        assert(await panel.locator('.link').isHidden());
+        assert.equal(await panel.locator('.fire').getAttribute('aria-checked'), 'false');
+      });
       await page.waitForFunction(i => lab.friends?.mine === i &&
         lab.friends.players.some(p => p.seat === i), i);
       assert.equal(mock.rooms.size, 1);
@@ -54,6 +63,7 @@ try {
     await pages[1].screenshot({ path: out + '/host-left.png' });
     assert.equal(mock.rooms.size, 0, 'guests still in a departed host’s room');
     const stats = mock.stats;
+    assert.equal(stats.invites, 1);
     assert(stats.sent > 0 && stats.streams > 0 && stats.dropped > 0);
     assert(stats.maxBytes <= 16384 && stats.maxStream <= 1024);
     assert.deepEqual(stats.errors, []);

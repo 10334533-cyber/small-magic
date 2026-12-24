@@ -161,6 +161,9 @@ const lightStart = (SANDBOX || touchBoss || performanceBoss) && (touchMode || pe
 const mobileWizard = (lightStart || mobileTitle) && import.meta.env.VITE_MOBILE_WIZARD === '1';
 // Overlap Bellwater's separate module graph and GLB download with terrain generation.
 // Observe failures immediately even though startup awaits the module later.
+// A private host can copy a link while Bellwater is still loading.
+const welcome = patchFriend && friendRole === 'host'
+  ? (await import('./friends/welcome.js')).openWelcome() : null;
 const earlyVale = VALE && lightStart ? import('./vale/index.js') : null;
 earlyVale?.catch(() => {});
 if ((lightStart || mobileTitle) && !q.has('nowizard')) {
@@ -1429,7 +1432,7 @@ if (vale) {
 if (friendRole) {
   const { createSession } = await import('./friends/session.js');
   friends = vale.friends = createSession({
-    host: friendRole === 'host', model: other, wizards, scene, world, vale, air, fx, fire, ruin, hole, twister,
+    host: friendRole === 'host', welcome, model: other, wizards, scene, world, vale, air, fx, fire, ruin, hole, twister,
     sound, walker, me, camera, staff, spells, lowDetail,
     local: { spells, blast, zenith, vermilion, red, purple, lodestar, nadir, cleave, domain, rift,
       smite, gaze, constellation, earth, gather, hole, twister },
@@ -2175,14 +2178,14 @@ if (!capture) {
   // (stopped, the menu is over it: to carry on, to see the controls, to change a setting, or to leave)
   // (Hand casting: the game stopped on its page of controls, straight from play)
   if (q.has('hands') && !duel) handsControls = () => { if (!menu || !begun || paused || net?.playing || performance.now() - handsShutAt < 400) return; setPaused(true); if (paused) page('controls'); };
-  const setPaused = (v) => {
+  const setPaused = (v, screen = 'pause') => {
     if (!begun || testing || v === paused || (v && (net?.playing || versusNet?.playing))) return;
     paused = v;
     if (SANDBOX) {
       if (v && document.pointerLockElement === dom) document.exitPointerLock?.();
       if (!v && device === 'keys' && !document.pointerLockElement) dom.requestPointerLock?.()?.catch?.(() => {});
     }
-    if (menu) { menuUp = v; sound?.dull(v); if (v) page('pause'); else shut(); } else pauseEl.hidden = !v;
+    if (menu) { menuUp = v; sound?.dull(v); if (v) page(screen); else shut(); } else pauseEl.hidden = !v;
     if (v) { friends?.cancel(); spells?.release(true); padCast = false; }
     run();
   };
@@ -2234,7 +2237,7 @@ if (!capture) {
     });
   };
   lab.handsBegin = handsBegin;
-  const start = (pad) => {
+  const start = (pad, automatic = false) => {
     if (begun) return;
     if (handsFirst && !titleOn && !hands) { handsBegin(pad); return; }
     document.body.classList.remove('waiting');
@@ -2245,7 +2248,7 @@ if (!capture) {
     sandboxEvents?.start(pad, touchActive);
     boutBegins();
     title.classList.add('gone'); setTimeout(() => { if (begun) title.hidden = true; }, 1400);
-    if (!pad && !testing && !touchActive) dom.requestPointerLock?.()?.catch?.(() => {});
+    if (!automatic && !pad && !testing && !touchActive) dom.requestPointerLock?.()?.catch?.(() => {});
     setTimeout(() => hint.classList.add('faded'), 12000);
     run();
   };
@@ -2449,17 +2452,17 @@ if (!capture) {
         { do: 'credits', text: 'Credits' },
       ],
     }),
+    welcome: () => ({ own: welcome }),
     openFriends: () => ({
       title: 'Play with friends',
       text: `<div class="friends-room">
         <h2>Bellwater Vale</h2>
         <div class="seats">${FRIEND_COLOURS.map(colour => `<i aria-hidden="true" style="color:${colour}"></i>`).join('')}Up to 4 players · Desktop</div>
-        <p>Open a private Sandbox. Choose <b>Copy invite</b> from the pause menu and send the link to your friends.</p>
-        <p class="small">Friendly fire starts off. You can turn it on any time.</p>
-        ${begun ? '<p><b>Starting a room resets your current Sandbox.</b></p>' : ''}
+        <p>Starting a room resets your current Sandbox.</p>
+        <p class="small">Your solo spell keys and settings stay saved.</p>
       </div>`,
       lines: [
-        { do: 'hostFriends', text: begun ? 'Start a fresh room' : 'Create room', off: !invitesAvailable() },
+        { do: 'hostFriends', text: 'Start a fresh room', off: !invitesAvailable() },
         BACK,
       ],
     }),
@@ -2634,8 +2637,8 @@ if (!capture) {
       if (act === 'leave' && (friends || net?.fighting) && !l.sure) { page('leaveask'); return; }
       if (act === 'leave' && friends) return patchFriend ? leaveFriends() : location.reload();
       if (act === 'openFriends' && !invitesAvailable()) return;
-      if (act === 'hostFriends') {
-        if (!invitesAvailable() || menu.page !== 'openFriends') return;
+      if (act === 'hostFriends' || (act === 'openFriends' && !begun)) {
+        if (!invitesAvailable() || (begun && menu.page !== 'openFriends')) return;
         if (begun) sandboxEvents?.end('switch');
         else modeChosen('sandbox_friends', 'bellwater');
         return hostFriends();
@@ -2901,6 +2904,10 @@ if (!capture) {
   });
   addEventListener('keydown', (e) => {
     useDevice('keys');
+    if (menu?.page === 'welcome') {
+      if (menu.key(e)) e.preventDefault();
+      return;
+    }
     if (e.code === 'KeyH') hint.classList.toggle('off');
     if (!begun) { if (titleOn) { if (menu.key(e)) e.preventDefault(); } else if (!['F11', 'F12'].includes(e.code) && !e.ctrlKey && !e.metaKey && !e.altKey) start(false); return; }
     if (e.code === 'KeyM' && travelPage && !e.altKey && !e.metaKey && !e.ctrlKey) {
@@ -2965,7 +2972,7 @@ if (!capture) {
     if (pad && (any || tilt > 0.5)) { padKind = kindOf(pad.id); useDevice('pad'); if (begun) byPad = true; }
     if (any && !begun && !titleOn) start(true);
     const startDown = down(9), south = down(0), east = down(1), west = down(2);
-    if (begun && west && !was.west && travelPage && !book?.shown) toggleMap();
+    if (begun && west && !was.west && travelPage && !book?.shown && menu?.page !== 'welcome') toggleMap();
     was.west = west;
     if (menu?.shown) {
       // (held, a way goes on being stepped: after a moment, and then quickly)
@@ -2999,6 +3006,15 @@ if (!capture) {
   if (arrival && earlyMusic) earlyMusic.on = false;
   // (a duel: the cover goes, and there is the meadow with the menu over it)
   if (titleOn) { title.classList.add('gone'); setTimeout(() => { title.hidden = true; }, 1400); toTitle('main'); }
+  if (patchFriend) {
+    // Guests go straight to the game. Click once on the canvas to take
+    // the pointer, as required by the browser after a page navigation.
+    start(false, true);
+    if (welcome) {
+      welcome.ready(friends, () => setPaused(false));
+      setPaused(true, 'welcome');
+    } else told();
+  }
   if (testing) start(false);
   // (Patch's test holds the walking keys for a few seconds, several times over, and looks for the picture moving each
   // time: so once they have been let go a while, the duel is begun again, and he walks from his own end each time and

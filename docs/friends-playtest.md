@@ -2,7 +2,9 @@
 
 ## Play on Patch
 
-On desktop, choose **Invite friends** beside Sandbox or in the Bellwater pause menu. Confirm to start a fresh private Bellwater world for up to four people including you. Progress in the current solo world is discarded. Choosing **Sandbox** by itself still starts solo play. The host presses **P** and copies one invitation for up to three guests.
+On desktop, choose **Invite friends** beside Sandbox. Use **Copy invite link** to send one link to up to three guests. The panel shows all four seats. Set friendly fire if you want to spar, then choose **Start playing**. Friends can arrive before or after you start. Press **P** to copy the link again. Guests enter Bellwater directly and click the game to take control of the camera.
+
+Choosing **Sandbox** by itself still starts solo play. If you choose **Invite friends** from an active solo Bellwater game, the game asks you to confirm before starting a new world. The current solo world resets. Solo spell keys and settings stay saved.
 
 The map, party list and wizard markers use the Patch display name, falling back to the handle. Guests usually have a name such as “Guest 1566”. Each seat has a different colour. Keep the host tab visible. A hidden host puts guests on hold. Leaving as host ends the session for everyone. Guests can return to solo play. Shared play does not use Duel matchmaking or save ranked results.
 

@@ -20,7 +20,7 @@ async function open(p, url) {
 async function enter(p, f, role) {
   await f.waitForURL(u => u.searchParams.get('friends') === role, { timeout: 75000 });
   await f.waitForFunction(() => window.lab?.ready, null, { timeout: 90000 });
-  if (await f.locator('#title:not(.gone)').isVisible()) await p.mouse.click(510, 280);
+  assert.equal(await f.locator('#title:not(.gone)').isVisible(), false, 'no extra click to begin');
   await f.waitForFunction(() => lab.friends?.players.length || document.querySelector('#friend-hud .ended:not([hidden])'));
   assert(await f.evaluate(() => lab.friends.players.length > 0),
     await f.locator('#friend-hud .ended').textContent());
@@ -47,26 +47,50 @@ await withFourBrowsers(async pages => {
     }
     stage = 'create room';
     await action(f, 'openFriends').click();
-    await action(f, 'hostFriends').waitFor();
-    await sleep(250);
-    await shot(host, 'create');
-    await action(f, 'hostFriends').click();
-    await enter(host, f, 'host');
+    const solo = process.argv.includes('--solo');
+    if (solo) {
+      await action(f, 'hostFriends').waitFor();
+      await shot(host, 'reset-confirm');
+      await action(f, 'hostFriends').click();
+    }
     stage = 'invite';
-    await sleep(350);
-    await host.keyboard.press('p');
-    const copy = f.locator('#friend-hud .pause button').first();
+    const panel = f.locator('#friends-welcome');
+    await panel.waitFor();
+    const copy = panel.locator('.copy');
     await copy.waitFor();
+    await f.waitForFunction(() => document.querySelector('#friends-welcome .copy')?.disabled === false);
+    await shot(host, 'opening');
     await copy.click();
     // The stand-in parent always returns copied:false with its real link.
-    const field = f.locator('#friend-hud .invite-url');
+    const field = panel.locator('.link');
     await field.waitFor();
     const url = await field.inputValue();
     assert(url.startsWith(home + '?room='));
+    console.log('created, copied room invitation, world ready:', await f.evaluate(() => !!window.lab?.ready));
     await shot(host, 'invite');
-    await host.keyboard.press('p');
-    await f.waitForFunction(() => !lab.menu?.shown);
-    console.log('created, copied room invitation');
+    await enter(host, f, 'host');
+    assert.equal(await panel.locator('.seat').count(), 4);
+    assert.equal(await panel.locator('.joined').count(), 1);
+    assert.equal(await panel.locator('.fire').getAttribute('aria-checked'), 'false');
+    await panel.locator('.fire').click();
+    await f.waitForFunction(() => document.querySelector('#friends-welcome .fire').getAttribute('aria-checked') === 'true');
+    await shot(host, 'create');
+    const play = async () => {
+      await panel.locator('.play').click();
+      await panel.waitFor({ state: 'detached' });
+      await f.waitForFunction(() => !lab.menu?.shown);
+      console.log('host entered world');
+    };
+    if (!solo) {
+      await play();
+      await host.keyboard.press('p');
+      await f.locator('#friend-hud .pause button').first().click();
+      const again = f.locator('#friend-hud .invite-url');
+      await again.waitFor();
+      assert.equal(await again.inputValue(), url);
+      await host.keyboard.press('p');
+      await f.waitForFunction(() => !lab.menu?.shown);
+    }
     for (let i = 1; i < pages.length; i++) {
       stage = 'cold invite ' + i;
       const page = pages[i];
@@ -74,11 +98,21 @@ await withFourBrowsers(async pages => {
       await enter(page, guest, 'guest');
       await Promise.all(frames.map(frame => frame.waitForFunction(n => lab.friends.ready &&
         lab.friends.players.length === n && lab.friends.seats.filter(Boolean).length === n, i + 1)));
+      await Promise.all(frames.map(frame => frame.waitForFunction(() => lab.friends.spar.on)));
+      if (solo) {
+        await f.waitForFunction(n => document.querySelectorAll('#friends-welcome .joined').length === n, i + 1);
+        await shot(host, 'waiting-' + i);
+      }
       console.log('other seat joined via title', i);
     }
     stage = 'four wizards';
     const lists = await Promise.all(frames.map(frame => frame.evaluate(() => lab.friends.players.map(p => p.name))));
     for (const names of lists) assert.deepEqual(names, lists[0]);
+    if (solo) {
+      assert.deepEqual(await panel.locator('bdi').allTextContents(), lists[0]);
+      assert(await copy.isDisabled());
+      await play();
+    }
     await shot(host, 'four');
     await host.keyboard.press('m');
     await f.waitForFunction(() => document.querySelectorAll('.st-friend:not([hidden])').length === 3);
@@ -89,6 +123,8 @@ await withFourBrowsers(async pages => {
     await host.keyboard.press('m');
     await sleep(600);
     stage = 'sparring';
+    await host.keyboard.press('g');
+    await Promise.all(frames.map(frame => frame.waitForFunction(() => !lab.friends.spar.on)));
     await host.keyboard.press('g');
     await Promise.all(frames.map(frame => frame.waitForFunction(() => lab.friends.spar.on)));
     await pages[3].keyboard.down('f');
@@ -132,6 +168,7 @@ await withFourBrowsers(async pages => {
       if (!f || f.isDetached()) continue;
       console.log(i, await f.evaluate(() => ({
         path: location.search, loaded: window.lab?.ready, menu: window.lab?.menu?.page,
+        welcome: document.querySelector('#friends-welcome')?.innerText.slice(0,180),
         hud: document.querySelector('#friend-hud')?.innerText.slice(0, 280),
         buttons: document.querySelector('#lobby')?.innerText.slice(0, 220),
         seats: window.lab?.friends?.players.map(p => p.seat),

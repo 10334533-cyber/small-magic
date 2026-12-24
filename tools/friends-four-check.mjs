@@ -285,13 +285,16 @@ export async function checkFour({ pages, open, out = 'shots/four', fusion = fals
   }
 }
 
-export async function openFour(page, i, url) {
+export async function openFour(page, i, url, beforePlay) {
   const response = await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 60000 });
   assert(response.ok(), 'seat ' + i + ' HTTP ' + response.status());
   const ready = await page.waitForFunction(() => window.lab?.ready ||
     document.querySelector('#loading.failed')?.textContent, null, { timeout: 150000 });
   assert.equal(await ready.jsonValue(), true, 'load seat ' + i);
-  if (await page.locator('#title:not(.gone)').isVisible()) await page.mouse.click(500, 290);
+  if (await page.locator('#friends-welcome').isVisible()) {
+    await beforePlay?.();
+    await page.locator('#friends-welcome .play').click();
+  } else if (await page.locator('#title:not(.gone)').isVisible()) await page.mouse.click(500, 290);
 }
 
 export async function withFourBrowsers(check, { patchHost = false } = {}) {

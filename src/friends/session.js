@@ -54,6 +54,7 @@ export function createSession(options) {
   const local = createAvatar({ ...options, model: null });
   const live = new Set(), joining = new Map();
   let mine = -1, epoch = 1, sequence = 0, ticket = 0, syncing = null;
+  let pendingFire = false;
   let players = [], ready = false, ended = false, suspended = false, statusText = '';
   let link, shared, weave, magic, spar = waiting, disposed = false;
   let down = false, hand = '', elapsed = 0, warp = false, cancel = false, guarding = false, shrine = null;
@@ -179,10 +180,18 @@ export function createSession(options) {
     for (const p of players) if (!active(p.seat)) begin(p.seat);
     return true;
   }
+  // Choosing friendly fire in the host panel can precede the first
+  // guest. Apply the preference only once a second seat is playable.
+  function setFriendlyFire(on) {
+    if (!host) return;
+    pendingFire = !ready && on;
+    if (ready && spar.on !== on) spar.toggle();
+  }
   function roster() {
     ready = live.size > 1;
     if (ready) send({ op: 'party', seats: [...live] });
-    spar.sync();
+    if (ready && pendingFire) setFriendlyFire(true);
+    else spar.sync();
   }
   // Each new seat has a separate replay. A fourth player must not rewind
   // the spells or epoch of the three wizards who are already playing.
@@ -320,7 +329,11 @@ export function createSession(options) {
     if (['select','press','release','cancel'].includes(m.edge)) caster.event(m.edge, m.frame.hand, m.frame);
   }
   function before(dt, blocked) {
-    link ??= (patchFriend ? createPatchLink : createLink)({ onStatus: status, onMessage: receive });
+    if (!link) {
+      const callbacks = { onStatus: status, onMessage: receive };
+      link = options.welcome?.connection ?? (patchFriend ? createPatchLink : createLink)(callbacks);
+      options.welcome?.attach(callbacks);
+    }
     if (!host && !ready && link.paired && !syncing && performance.now() - lastHello > 1200) {
       lastHello = performance.now();
       send({ op: 'hello' }, 0);
@@ -428,7 +441,7 @@ export function createSession(options) {
     disposed = true;
     removeEventListener('pagehide', hide);
     document.removeEventListener('visibilitychange', visibility);
-    link?.close();
+    (link ?? options.welcome?.connection)?.close();
     spar.dispose?.();
     magic?.dispose();
     weave?.dispose();
@@ -441,7 +454,7 @@ export function createSession(options) {
   document.addEventListener('visibilitychange', visibility);
   addEventListener('pagehide', hide);
   return {
-    host, seats, active, before, cast, after, reset, light, dispose,
+    host, seats, active, before, cast, after, reset, light, dispose, setFriendlyFire,
     get mine() { return mine; }, get players() { return players; }, get spar() { return spar; },
     get avatar() { return primary()?.avatar; }, get caster() { return primary()?.kit; },
     get clashes() { return magic?.clashes; }, get fusion() { return magic?.fusion; },
