@@ -45,7 +45,7 @@ import { createRed } from './red.js';
 import { createRift } from './rift.js';
 import { createPurple } from './purple.js';
 import { RED_SANDBOX } from './spells.js';
-import { friendKit, friendRole } from './friends/mode.js';
+import { friendKit, friendRole, sharedStudy } from './friends/mode.js';
 import { createLodestar } from './lodestar.js';
 import { createZenith } from './zenith.js';
 import { createNadir } from './nadir.js';
@@ -819,7 +819,7 @@ if (drill && earth) {
 // The sandbox's Chains take the wizard who rehearses (bind.js).
 const bind = drill && spells ? createBind({ scene, fx, camera, world, wizard: other, heard: (what, o) => sound?.cue(what, o) }) : null;
 if (bind) spells.chains = (look) => bind.take(look);
-if (spells) { spellsBar.set(spells.bar); book = createBook({ box: document.getElementById('book'), spells: SPELLS, bar: spells.bar, keys: KEYS, per: Number(q.get('leaf')) || undefined, runes: world.atlas?.image, tie: (slot, i) => spells.carry(slot, i), heard: (what) => sound?.cue('menu', { what: what === 'open' ? 'move' : what, set: bookSounds }) }); }
+if (spells) { spellsBar.set(spells.bar); book = createBook({ box: document.getElementById('book'), spells: friendRole ? SPELLS.map(sharedStudy) : SPELLS, bar: spells.bar, keys: KEYS, per: Number(q.get('leaf')) || undefined, runes: world.atlas?.image, tie: (slot, i) => spells.carry(slot, i), heard: (what) => sound?.cue('menu', { what: what === 'open' ? 'move' : what, set: bookSounds }) }); }
 spellsBar.select(spells?.selected ?? 0);
 // (?hand=nadir: that spell is in hand from the start, on the key of what was there. For trying one out; not for players.)
 { const i = SPELLS.findIndex((s) => s.key === q.get('hand')); if (spells && i >= 0) spells.select(i); }
@@ -1429,7 +1429,8 @@ if (friendRole) {
   friends = vale.friends = createSession({
     host: friendRole === 'host', model: other, scene, world, vale, air, fx, fire, ruin, hole, twister,
     sound, walker, me, camera, staff, spells, lowDetail,
-    local: { spells, blast, zenith, vermilion, red, purple, lodestar, nadir, cleave, domain, rift },
+    local: { spells, blast, zenith, vermilion, red, purple, lodestar, nadir, cleave, domain, rift,
+      smite, gaze, constellation, earth, gather, hole, twister },
     restore: () => resetMeadow(true),
   });
   vale.players.push({ id: 1, hp: 200, model: other, w: friends.avatar.remote, p: friends.avatar.remote.feet });
@@ -1501,6 +1502,8 @@ function tick(dt, primeView = false) {
   if (ward?.steer(inp.look.x, inp.look.y)) { inp.look.x = 0; inp.look.y = 0; inp.spell = 0; }
   if (constellation?.steer(inp.look.x, inp.look.y)) { inp.look.x = 0; inp.look.y = 0; inp.spell = 0; }
   if ((versus || titan) && spells) spells.alt = inp.strafe;
+  else if (friends) spells.alt = SPELLS[spells.selected].key === 'constellation' && input.keys.has('KeyE') && !deaf && !paused && !menuUp && !book?.shown &&
+    !friends.spar.guard && !friends.spar.dead && !friends.spar.bound;
   if (giant?.locked) { inp.move.x = 0; inp.move.y = 0; inp.jump = inp.jumpHeld = false; inp.sprint = false; inp.dash = false; inp.spell = 0; }
   // (and while Zenith holds them in the sky they hang where they are, and look about)
   if ((zenith?.locked && versus?.fight.sunBy() !== 'foe') || nadir?.locked) { inp.move.x = 0; inp.move.y = 0; inp.jump = inp.jumpHeld = false; inp.sprint = false; inp.dash = false; inp.spell = 0; }
@@ -1569,6 +1572,11 @@ function tick(dt, primeView = false) {
   if (spells && !duel && !versus && !rift?.locked) dropOn(dt * own, inp);
   // (under the other wizard's Gaze you are borne down, and go slower)
   if (versus?.slowYou < 1) { inp.move.x *= versus.slowYou; inp.move.y *= versus.slowYou; }
+  if (friends) {
+    const slow = friends.slow;
+    inp.move.x *= slow;
+    inp.move.y *= slow;
+  }
   if (rift?.locked) { rift.steer(inp.look.x,inp.look.y,dt*own); walker.vel.set(0,0,0); walker.speed=0; } else walker.update(dt * own, inp);
   if (spells && !duel && !rift?.locked) gustOn(dt * own, inp);
   // (the title's eye: behind your own wizard and to his left, a little above his shoulder, swaying slowly. It looks
@@ -1807,7 +1815,9 @@ function tick(dt, primeView = false) {
     else if (starOn) { world.star(0); starOn = false; }
     titanHole.update(titanFight.sun.at, L.power > 0 ? L.radius : 0, S.disc, S.spin, camera);
   }
-  post.sunDim = (hisEnd >= 0 ? 1 - titanFight.sky.night : 1) * (1 - 0.8 * (gather?.cover ?? 0)) * (1 - 0.8 * (titanFight?.gloom ?? 0)) * (1 - 0.85 * (doom?.dark ?? 0)) * (1 - (domain?.grade ?? 0)) * (1 - 0.5 * Math.max(0, heat * 2 - 1)) * (1 - (nightOf?.sunless ?? 0));
+  const peer = friends?.ready ? friends.caster : null;
+  const shrine = peer && peer.domain.grade > (domain?.grade ?? 0) ? peer.domain : domain;
+  post.sunDim = (hisEnd >= 0 ? 1 - titanFight.sky.night : 1) * (1 - 0.8 * (gather?.cover ?? 0)) * (1 - 0.8 * (titanFight?.gloom ?? 0)) * (1 - 0.85 * (doom?.dark ?? 0)) * (1 - (shrine?.grade ?? 0)) * (1 - 0.5 * Math.max(0, heat * 2 - 1)) * (1 - (nightOf?.sunless ?? 0));
   if (titan) { post.sunHeat = heat; post.swelter(heat, (world.giantWide ?? 0) / (2 * Math.tan(camera.fov * Math.PI / 360)), air.uniforms.uNow.value); }
   if (doom?.ink) post.inkTint(1, 0.05, 0.14); else if (domain?.ink) post.inkTint(1, 0.09, 0.06); else post.inkTint();
   // (the Gaze's instant is drawn in its own two colours: red on black, then black on red; and the game's circle is written round the view)
@@ -1830,7 +1840,6 @@ function tick(dt, primeView = false) {
   // (against the boss, he is the dark shape of Vermilion's picture)
   if (redInk && titan) { camera.getWorldDirection(inkFwd); post.inkBand(camera, inkFwd.dot(inkTo.copy(titan.chest).sub(camera.position)), 0.55 * titan.tall); } else post.inkBand(camera);
   rift?.draw(post,feel.soft);
-  const peer = friends?.ready ? friends.caster : null;
   post.purpleLens(camera, purple?.lens || !peer ? purple : peer.purple, feel.soft);
   // Let a friend's spell light the scene nearby, while the observer
   // retains their own camera, aiming, flash settings and input.
@@ -1842,6 +1851,11 @@ function tick(dt, primeView = false) {
   else if (peer?.purple.shockP > 0) post.shock(camera, peer.purple.centre, peer.purple.shockR, peer.purple.shockP);
   else if (peer?.red.shockP > 0) post.shock(camera, peer.red.centre, peer.red.shockR, peer.red.shockP);
   else if (peer?.zenith.shockP > 0) post.shock(camera, peer.zenith.shockAt, peer.zenith.shockR, peer.zenith.shockP);
+  else if (peer?.nadir.shockP > 0) post.shock(camera, peer.nadir.shockAt, peer.nadir.shockR, peer.nadir.shockP);
+  else if (peer?.gather.shockP > 0) post.shock(camera, peer.gather.shockAt, peer.gather.shockR, peer.gather.shockP);
+  else if (peer?.hole.shockP > 0) post.shock(camera, peer.hole.centre, peer.hole.shockR, peer.hole.shockP);
+  else if (peer?.smite.shockP > 0) post.shock(camera, peer.smite.shockAt, peer.smite.shockR, peer.smite.shockP);
+  else if (peer?.gaze.shockP > 0) post.shock(camera, peer.gaze.ground, peer.gaze.shockR, peer.gaze.shockP);
   else if (peer?.blast.shockP > 0 && !blast.shockP) post.shock(camera, blastAt.copy(peer.blast.centre).setY(peer.blast.centre.y + 3), peer.blast.shockR, peer.blast.shockP);
   else if (doom?.shockP > 0) post.shock(camera, doom.shockAt, doom.shockR, doom.shockP);
   else if (zenith?.shockP > 0) post.shock(camera, zenith.shockAt, zenith.shockR, zenith.shockP);
@@ -1850,15 +1864,22 @@ function tick(dt, primeView = false) {
   else if (gather?.shockP > 0) post.shock(camera, gather.shockAt, gather.shockR, gather.shockP);
   else if (time.shockP > 0) post.shock(camera, time.centre, time.shockR, time.shockP);
   else if (hole.shockP > 0) post.shock(camera, hole.centre, hole.shockR, hole.shockP); else if ((smiteP?.shockP ?? 0) > 0) post.shock(camera, smiteP.shockAt, smiteP.shockR, smiteP.shockP); else if ((gazeP?.shockP ?? 0) > 0) post.shock(camera, gazeP.ground, gazeP.shockR, gazeP.shockP); else post.shock(camera, blastAt.copy(blast.centre).setY(blast.centre.y + 3), blast.shockR, blast.shockP);
+  const lensHole = hole.phase === 'idle' && peer?.hole.busy ? peer.hole : hole;
+  const lensMoon = !gather?.lens && peer?.gather.lens > 0 ? peer.gather : gather;
   post.holeLook(doom?.look ?? titanFight?.look ?? null);
   if (doom && doom.power > 0) post.hole(camera, doom.centre, doom.radius, doom.power, doom.blur, 0, 0, doom.deep, [0, 0, 0], [0, 0, 0]);
   else if ((titanFight?.lens.power ?? 0) > 0) post.hole(camera, titanFight.lens.at, titanFight.lens.radius, titanFight.lens.power, titanFight.lens.pull, 0, 0, 0, [1.0, 0.5, 0.16], null);
-  else if (lodestar && lodestar.lens > 0 && hole.phase === 'idle') post.hole(camera, lodestar.centre, lodestar.radius * 0.75, lodestar.lens, 0, 0, lodestar.radius * 3); else if (gather && gather.lens > 0 && hole.phase === 'idle') post.hole(camera, gather.centre, gather.radius * 0.75, gather.lens, gather.lensPull, 0, gather.radius * 3); else post.hole(camera, hole.centre, hole.radius, hole.power, hole.blur, hole.reach * 1.05, 0, 0, nightFight?.holeMine ? [1.0, 0.06, 0.04] : null, nightFight?.holeMine ? [3.4, 0.5, 0.2] : null);
+  else if (lodestar && lodestar.lens > 0 && lensHole.phase === 'idle') post.hole(camera, lodestar.centre, lodestar.radius * 0.75, lodestar.lens, 0, 0, lodestar.radius * 3);
+  else if (lensMoon && lensMoon.lens > 0 && lensHole.phase === 'idle') post.hole(camera, lensMoon.centre, lensMoon.radius * 0.75, lensMoon.lens, lensMoon.lensPull, 0, lensMoon.radius * 3);
+  else post.hole(camera, lensHole.centre, lensHole.radius, lensHole.power, lensHole.blur, lensHole.reach * 1.05, 0, 0, nightFight?.holeMine ? [1.0, 0.06, 0.04] : null, nightFight?.holeMine ? [3.4, 0.5, 0.2] : null);
   { const cp = gather?.post.on ? gather.post : cleaveP?.post; if (cp) post.cleave(cp); }
-  post.dust(camera, nadir?.dust.on ? nadir.dust : titanShock?.dust.on ? titanShock.dust : zenith?.dust.on ? zenith.dust : peer?.zenith.dust.on ? peer.zenith.dust : smiteP?.dust.on ? smiteP.dust : gazeP?.dust.on ? gazeP.dust : gather?.dust);
+  const dust = nadir?.dust.on ? nadir.dust : titanShock?.dust.on ? titanShock.dust : zenith?.dust.on ? zenith.dust :
+    smiteP?.dust.on ? smiteP.dust : gazeP?.dust.on ? gazeP.dust : gather?.dust;
+  post.dust(camera, !peer || dust?.on ? dust : peer.zenith.dust.on ? peer.zenith.dust : peer.nadir.dust.on ? peer.nadir.dust :
+    peer.smite.dust.on ? peer.smite.dust : peer.gaze.dust.on ? peer.gaze.dust : peer.gather.dust);
   // (and the clouds stand back from over the Gaze)
   if (gazeP && gazeP.sky.k > 0.01 && !(gather && gather.phase !== 'idle')) world.blow?.(gazeP.sky.dir, gazeP.sky.wide, gazeP.sky.k);
-  post.shrine(camera, domain && domain.grade > 0.003 ? { k: domain.grade, C: domain.centre, R: domain.radius, wet: domain.wet, now: domain.clock } : null);
+  post.shrine(camera, shrine && shrine.grade > 0.003 ? { k: shrine.grade, C: shrine.centre, R: shrine.radius, wet: shrine.wet, now: shrine.clock } : null);
   post.nova(lodestar?.nova.on ? lodestar.nova : nadir?.nova.on ? nadir.nova : zenith?.nova.on ? zenith.nova : peer?.zenith.nova.on ? peer.zenith.nova : titanSlam?.nova ?? zenith?.nova);
   post.sear(camera, nadir?.sear.on ? nadir.sear : peer?.zenith.sear.on && !zenith?.sear.on ? peer.zenith.sear : zenith?.sear, air.uniforms.uNow.value);
   // (the heat he is shrouded in as he rises; or, under the Gaze, the weight of the air on him: the same, red, and falling)
@@ -2037,6 +2058,11 @@ if (vale && !capture && !testing) vale.water.live();
 lap('its measure');
 
 const bigEffects = [purple, rift, doom, zenith, nadir, gaze, gather, time, blast, hole].filter(Boolean);
+if (friends) {
+  // Don't regrade an idle player while their friend casts a cinematic spell.
+  const f = friends.caster;
+  bigEffects.push(...[f.purple, f.rift, f.zenith, f.nadir, f.gaze, f.gather, f.blast, f.hole].filter(Boolean));
+}
 const inProgress = effect => effect.phase && effect.phase !== 'idle';
 let last = performance.now();
 function run() {

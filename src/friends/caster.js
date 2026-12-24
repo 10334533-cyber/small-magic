@@ -11,6 +11,9 @@ import { createDomain } from '../domain.js';
 import { createLodestar } from '../lodestar.js';
 import { createNadir } from '../nadir.js';
 import { createRift } from '../rift.js';
+import { createFields } from './fields.js';
+import { createSky } from './sky.js';
+import { createStars } from './stars.js';
 import { friendKit } from './mode.js';
 
 // Each staff writes its own uniforms. Borrow slots in the existing world
@@ -18,6 +21,7 @@ import { friendKit } from './mode.js';
 function friendLights(scene, air, world) {
   const local = air.uniforms, remote = { ...local };
   const writable = ['uLamp', 'uLampCol', 'uLampOn', 'uPush', 'uGust', 'uGustDir', 'uGustTail', 'uShock',
+    'uWell', 'uWellS', 'uHole', 'uTwist', 'uWind',
     'uCut', 'uCutO', 'uCutA', 'uCutB', 'uCutGlow',
     'uRing', 'uRingCol', 'uRingSides', 'uFlood', 'uRibs', 'uAxis', 'uClash', 'uLoose', 'uFold', 'uRiftPhase',
     'uSeal', 'uSealCol', 'uSealSides', 'uSealWritten', 'uPurpleHeat', 'uPurpleCut', 'uPurpleSky'];
@@ -54,6 +58,9 @@ function friendLights(scene, air, world) {
       borrow(local.uLamp.value, dim, remote.uLamp.value[i]);
       if (!local.uLampOn.value) borrow(local.uLampOn, 'value', 1);
     }
+    if (remote.uWell.value.w > local.uWell.value.w) { show('uWell'); show('uWellS'); }
+    if (remote.uHole.value.w > local.uHole.value.w) show('uHole');
+    if (remote.uTwist.value.w > local.uTwist.value.w) { show('uTwist'); show('uWind'); }
     if (remote.uCutGlow.value.x > local.uCutGlow.value.x)
       for (const k of ['uCut', 'uCutO', 'uCutA', 'uCutB', 'uCutGlow']) show(k);
     if ((remote.uFold.value.w || remote.uRiftPhase.value.z) && !(local.uFold.value.w || local.uRiftPhase.value.z))
@@ -116,13 +123,20 @@ function friendLights(scene, air, world) {
   };
 }
 
-export function createFriendCaster({ scene, world, air, fx, fire, ruin, hole, twister, sound, model, walker, camera, lowDetail = () => false }) {
+export function createFriendCaster({ scene, world, air, fx, fire, ruin, sound, model, walker, camera, lowDetail = () => false }) {
   const group = new Group(), eye = new PerspectiveCamera(), tip = new Vector3();
   group.name = 'Friend spells';
   scene.add(group);
   const lights = friendLights(scene, air, world);
   const heard = sound?.friendCue?.() ?? ((what, o) => sound?.cue(what, o));
-  const env = { scene: group, world, air: lights.air, fx, ruin, fire, heard };
+  // Aim through the sender's lens while rendering billboards for this screen.
+  // The two wizards also need separate pools of debris held up by magic.
+  const env = { scene: group, world, air: lights.air, fx, ruin: ruin.peerFields?.() ?? ruin,
+    fire, heard, camera: eye, viewer: camera, walker, model, lowDetail };
+  const { smite, gaze } = createSky(env);
+  const { constellation, earth } = createStars(env);
+  const { hole, twister, gather } = createFields(env);
+  const grip = new Vector3();
   const beam = createBeam(env.air);
   group.add(beam.mesh);
   const blast = createBlast(env);
@@ -157,7 +171,7 @@ export function createFriendCaster({ scene, world, air, fx, fire, ruin, hole, tw
   };
   const palette = new Map(friendKit.map(key => [key, SPELLS.findIndex(s => s.key === key)]));
   const spells = createSpells({ ...env, staff, beam, blast, zenith, vermilion, red, purple, hole, twister, lodestar, nadir, cleave, domain, rift,
-    camera: eye, viewer: camera, walker, carried: [...palette.values()], only: true, remote: true });
+    smite, gaze, constellation, earth, gather, carried: [...palette.values()], only: true, remote: true });
   spells.hear = heard;
   spells.cast.from = walker.feet;
 
@@ -169,6 +183,13 @@ export function createFriendCaster({ scene, world, air, fx, fire, ruin, hole, tw
     walker.pitch = frame.pitch;
     eye.position.fromArray(frame.eye);
     eye.quaternion.fromArray(frame.q).normalize();
+    if (frame.fov >= 10 && frame.fov <= 160 && frame.aspect >= .2 && frame.aspect <= 6 &&
+        (eye.fov !== frame.fov || eye.aspect !== frame.aspect)) {
+      eye.fov = frame.fov;
+      eye.aspect = frame.aspect;
+      eye.updateProjectionMatrix();
+    }
+    eye.updateMatrixWorld();
     if (frame.tip) tip.fromArray(frame.tip);
     else if (model) model.held.heart(tip);
     else tip.copy(eye.position);
@@ -184,6 +205,10 @@ export function createFriendCaster({ scene, world, air, fx, fire, ruin, hole, tw
       const { eye, a, b } = cuts.shift();
       cleave.strike(eye, a, b, { stops: false, after: false, hold: false, circle: false });
     }
+    if (gaze.busy) gaze.who(walker.feet);
+    if (smite.busy) smite.who(walker.feet, tip, model?.held.group.getWorldPosition(grip) ?? tip);
+    earth.update(dt, dt);
+    constellation.update(dt, dt);
     vermilion.update(dt, dt, camera.position);
     spells.update(dt, dt);
     lights.enable();
@@ -251,10 +276,11 @@ export function createFriendCaster({ scene, world, air, fx, fire, ruin, hole, tw
     });
     for (const resource of resources) resource.dispose();
   }
-  const controllers = { purple, red, zenith, lodestar, nadir, cleave, domain, ...(rift && { rift }), explosion: blast };
+  const controllers = { purple, red, zenith, lodestar, nadir, cleave, domain, ...(rift && { rift }), explosion: blast,
+    smite, gaze, constellation, earth, singularity: hole, tornado: twister, gather };
   return {
     tick, event, reset, dispose, eye, explosionCue, spells, red, purple, blast, zenith, vermilion,
-    lodestar, nadir, cleave, domain, rift,
+    lodestar, nadir, cleave, domain, rift, smite, gaze, constellation, earth, hole, twister, gather,
     cut(eye, a, b) {
       if (cuts.length < 12) cuts.push({ eye, a, b });
     },

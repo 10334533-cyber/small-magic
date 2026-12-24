@@ -5,6 +5,12 @@ import { friendKit } from './mode.js';
 import { createLink } from './link.js';
 import { createSharedWorld } from './world.js';
 import { createSparring } from './sparring.js';
+import { createClashes } from './clash.js';
+import { createFusion } from './fusion.js';
+import { createWeave } from './weave.js';
+import { createFirewind } from './firewind.js';
+import { linkStars } from './stars.js';
+import { gazeSlow } from './sky.js';
 import { createAvatar } from './avatar.js';
 import { createFriendCaster } from './caster.js';
 import { createFriendHud } from './hud.js';
@@ -44,10 +50,23 @@ export function createSession(options) {
   let link, epoch = 0, ready = false, sync = false, arrival = null;
   let down = false, hand = '', elapsed = 0, warp = false, cancel = false;
   const send = m => link?.send({ ...m, epoch }) ?? false;
-  const shared = createSharedWorld({ ...options, send: data => send({ op: 'world', data }) });
+  // Reserve space for input, effects and hits during a large terrain replay.
+  // Unsent edits stay on the shared world's ordered queue.
+  let budget = 28, lastSend = performance.now(), joining = false;
+  const shared = createSharedWorld({ ...options, send(data) {
+    const now = performance.now();
+    budget = Math.min(28, budget + (now - lastSend) * .095);
+    lastSend = now;
+    if (budget < 1 || !send({ op: 'world', data })) return false;
+    budget--;
+    return true;
+  } });
+  const room = { ...options, avatar, caster, send, ready: () => ready };
+  const stars = linkStars(room);
+  const weave = createWeave(room);
 
   let guarding = false, shrine = null;
-  const spar = createSparring({ ...options, avatar, caster, send, ready: () => ready,
+  const spar = createSparring({ ...room, weave,
     spawn() {
       const peer = avatar.remote;
       arrive({ p: peer.feet.toArray(), y: peer.yaw }, true);
@@ -55,6 +74,12 @@ export function createSession(options) {
     },
     cancel() { cancel = true; },
   });
+
+  const impacts = { ...room, spar, impact: (...args) => spar.impact(...args) };
+  const clashes = createClashes(impacts);
+  const fusion = createFusion(impacts);
+  const firewind = createFirewind(impacts);
+  const interactions = [stars, weave, clashes, fusion, firewind];
 
   // The guest arrives in sight of the host, on the current ground rather
   // than the original terrain. Prefer a nearby clear spot over a fixed spawn.
@@ -81,6 +106,7 @@ export function createSession(options) {
   function resetLocal() {
     hand = ''; down = cancel = guarding = false;
     shrine = null;
+    for (const interaction of interactions) interaction.reset();
     caster.reset();
     shared.reset(restore);
   }
@@ -88,6 +114,7 @@ export function createSession(options) {
     if (!host) return false;
     resetLocal();
     if (link?.paired) {
+      if (!ready) { status({ paired: true }); return true; }
       epoch++;
       send({ op: 'reset' });
       spar.reset(spar.on);
@@ -99,7 +126,8 @@ export function createSession(options) {
   // before an R reset or a reconnect. Only the host can change the world.
   function status({ paired }) {
     ready = false;
-    sync = false;
+    sync = joining = false;
+    for (const interaction of interactions) interaction.reset();
     arrival = null;
     hand = ''; down = cancel = false;
     guarding = false;
@@ -110,9 +138,13 @@ export function createSession(options) {
     if (host) {
       epoch++;
       send({ op: 'begin', frame: read() });
+      joining = true;
       shared.snapshot();
-      send({ op: 'end' });
+      finishJoin();
     }
+  }
+  function finishJoin() {
+    if (joining && shared.drained && send({ op: 'end' })) joining = false;
   }
   function receive(m) {
     if (!Number.isSafeInteger(m.epoch) || m.epoch < 1) return;
@@ -140,9 +172,17 @@ export function createSession(options) {
       ready = send({ op: 'joined' });
       return;
     }
-    if (host && m.op === 'joined') { ready = true; return; }
+    if (host && !joining && m.op === 'joined') { ready = true; return; }
     if (!ready) return;
     if (m.op === 'spar') return spar.receive(m);
+    if (m.op === 'stars') {
+      if (!spar.remoteDead && !spar.remoteBound) stars.receive(m);
+      return;
+    }
+    if (m.op === 'clash') return clashes.receive(m);
+    if (m.op === 'fusion') return fusion.receive(m);
+    if (m.op === 'weave') return weave.receive(m);
+    if (m.op === 'firewind') return firewind.receive(m);
     if (m.op === 'cut' && !spar.remoteDead && !spar.remoteBound && vector(m.p) && vector(m.a) && vector(m.b)) {
       const p = new Vector3().fromArray(m.p), a = new Vector3().fromArray(m.a), b = new Vector3().fromArray(m.b);
       if (p.distanceTo(avatar.remote.feet) < 18 && Math.abs(a.length()-1) < .01 && Math.abs(b.length()-1) < .01 &&
@@ -156,7 +196,7 @@ export function createSession(options) {
     }
     if (m.op !== 'player' || !valid(m.frame)) return;
     avatar.receive(m.frame);
-    spar.peerGuard(m.frame.guard === true && !m.frame.down);
+    spar.peerGuard(m.frame.guard === true && !m.frame.down, m.frame.counter === true);
     if (spar.remoteDead || spar.remoteBound || m.frame.guard) {
       if (caster.spells.triggerHeld) caster.event('cancel');
       return;
@@ -169,6 +209,7 @@ export function createSession(options) {
     const frame = avatar.read();
     frame.down = !!spells.triggerHeld;
     frame.guard = spar.guard;
+    frame.counter = spar.counter;
     if (warp) frame.warp = true;
     return frame;
   }
@@ -208,7 +249,14 @@ export function createSession(options) {
     // A replica of a lifting spell can also move its private Walker. Restore
     // the network position for the marker, hits and the next interpolation.
     avatar.remote.feet.fromArray(frame.p);
+    fusion.tick(dt);
+    clashes.tick(dt);
+    weave.tick(dt);
+    firewind.tick(dt);
     caster.pose.dead = spar.remoteDead;
+    caster.pose.hurl = caster.smite.hurl;
+    caster.pose.lean = Math.abs(caster.smite.tilt) > .002 ? [caster.smite.tilt, 0] : undefined;
+    caster.pose.reach = caster.gaze.phase === 'open';
     caster.pose.crouch = caster.rift?.brace || caster.nadir.crouch;
     caster.pose.charge = caster.nadir.glow;
     avatar.drive(dt, caster.pose);
@@ -216,7 +264,10 @@ export function createSession(options) {
   }
   function after(dt, view) {
     spar.tick(dt);
-    if (host && link?.paired) shared.flush(dt);
+    if (host && link?.paired) {
+      shared.flush(dt);
+      finishJoin();
+    }
     hud.update({ ...view, spar, hand: SPELLS[spells.selected].key, connected: !!link?.connected, paired: !!link?.paired, ready,
       meters: walker.feet.distanceTo(avatar.remote.feet), invite: link?.invite });
     hud.tick(dt);
@@ -238,6 +289,7 @@ export function createSession(options) {
   }
   function dispose() {
     link?.close();
+    for (const interaction of interactions) interaction.dispose?.();
     shared.dispose();
     caster.dispose();
     hud.dispose();
@@ -245,7 +297,8 @@ export function createSession(options) {
   }
   addEventListener('pagehide', e => { if (!e.persisted) dispose(); });
   return {
-    host, avatar, caster, before, cast, after, reset, light, spar,
+    host, avatar, caster, before, cast, after, reset, light, spar, clashes, fusion, weave, firewind,
+    get slow() { return ready && spar.on && !spar.dead ? Math.min(spar.slow, gazeSlow(caster.gaze, walker)) : 1; },
     get ready() { return ready; }, get down() { return down; },
     select(key) {
       const i = SPELLS.findIndex(s => s.key === key);

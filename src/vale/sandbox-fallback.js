@@ -38,14 +38,18 @@ export function createFallbackRuin(ctx) {
   const rocks = fallbackRocks(ctx, motion);
   const trees = (c, r) => r >= district && world.trees ? world.trees
     : world.nearTrees?.(c.x, c.z, r) ?? world.trees ?? [];
-  function fell(c, r, test, animate, origin = null) {
-    const ids = [];
+  function fell(c, r, test, animate, origin = null, field = null) {
+    const ids = [], delayed = peer && animate ? [] : null;
     for (const tree of trees(c, r)) {
       if (!tree || tree.down || !test(tree)) continue;
       ids.push(tree.id);
-      animate?.(trunk(tree));
+      if (delayed) delayed.push(tree);
+      else animate?.(trunk(tree));
     }
-    return ids.length ? vegetation?.applyBreaks?.(ids, origin) ?? 0 : 0;
+    const count = ids.length ? vegetation?.applyBreaks?.(ids, origin, field) ?? 0 : 0;
+    // A guest's speculative cuts are suppressed. Only animate real falls.
+    if (count && delayed) for (const tree of delayed) if (tree.down) animate(trunk(tree));
+    return count;
   }
   function each(c, r, visit) {
     if (!(r >= 0) || !Number.isFinite(c.x + c.z + r)) return;
@@ -67,7 +71,7 @@ export function createFallbackRuin(ctx) {
   }
   // All direct cuts are resolved in a single structural transaction. The
   // exact touched list also drives secondary collapse and Time's undo.
-  function detach(parts, origin = null, animate = null) {
+  function detach(parts, origin = null, animate = null, field = null) {
     if (!parts.length) return 0;
     const ids = [];
     let count = 0;
@@ -89,7 +93,7 @@ export function createFallbackRuin(ctx) {
       for (const id of changed) if (!direct.has(id)) animate(model.parts.get(id));
     });
     try {
-      return count + model.fracture(ids, origin);
+      return count + model.fracture(ids, origin, field);
     } finally {
       observe?.();
     }
@@ -111,10 +115,31 @@ export function createFallbackRuin(ctx) {
   }
   const operations = { model, world, rocks, motion, each, select, detach, fell, flatten };
   const fields = fallbackFields(operations);
+  let peer, secondary;
+  function peerFields() {
+    if (peer) return peer;
+    secondary = fallbackFields(operations, true);
+    // Inherit all other operations, including room hooks installed after
+    // this point. Only stateful fields need separate ownership.
+    peer = Object.create(this, {
+      squashTall: { get: () => secondary.tall },
+      pressTop: { get: () => secondary.top },
+    });
+    const { orbit, fling, moon, moonBurst, twist, squashTake, squashTo, squashEnd, press } = secondary.api;
+    return Object.assign(peer, { orbit, fling, moon, moonBurst, twist, squashTake, squashTo, squashEnd, press });
+  }
+  const owner = channel => channel.startsWith('peer:') ? secondary : fields;
+  function carryPieces(ids, channel, centre) {
+    owner(channel)?.replay(ids, channel, centre);
+  }
+  function carryTrees(felled, channel, centre) {
+    owner(channel)?.replay(felled, channel, centre, trunk);
+  }
   const banks = fallbackBanks(operations);
   const history = fallbackHistory(ctx, rocks, motion, () => {
     motion.clear();
     fields.clear();
+    secondary?.clear();
     model.clearFlying?.();
   });
   function cleave(sheet) {
@@ -154,6 +179,7 @@ export function createFallbackRuin(ctx) {
   function reset() {
     const mended = model.broken;
     fields.clear();
+    secondary?.clear();
     rocks.reset();
     motion.clear();
     model.reset();
@@ -163,7 +189,7 @@ export function createFallbackRuin(ctx) {
   }
   return {
     fallback: true, memory: history.memory,
-    ...fields.api, ...banks, ray, block, blast, slash, cleave, flatten, reset,
+    ...fields.api, ...banks, peerFields, carryPieces, carryTrees, ray, block, blast, slash, cleave, flatten, reset,
     rock: rocks.rock, keep: rocks.keep, drop: rocks.drop, loose: rocks.loose,
     hang: motion.hang,
     treeFall(tree, dx, dz) {

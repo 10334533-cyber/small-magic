@@ -390,6 +390,7 @@ export function createTwister({ air, world, fx, fire, ruin, scene }) {
         const hot = fire.near(base.x, base.z, 4.5), cell = world.state, ci = Math.floor((base.x - cell.x0) / cell.cell), cj = Math.floor((base.z - cell.z0) / cell.cell);
         const frozen = ci >= 0 && cj >= 0 && ci < cell.N && cj < cell.N && cell.data[(cj * cell.N + ci) * 4 + 1] > 110, onWater = world.ground(base.x, base.z) < waterLevel(world, base.x, base.z);
         fireLevel = Math.max(0, Math.min(1, fireLevel + (hot > 2 ? 0.7 : -0.06) * dt));
+        if (api.temper) fireLevel = api.temper(fireLevel, vortex, dt);
         frostLevel = fireLevel > 0.15 ? Math.max(0, frostLevel - dt) : Math.max(0, Math.min(1, frostLevel + (frozen ? 0.7 : -0.08) * dt));
         spout += ((onWater ? 1 : 0) - spout) * Math.min(1, dt * 1.5);
         if (fireLevel > 0.3) { lit -= dt; if (lit <= 0) { lit = 0.2; if (!onWater) fire.ignite(base.x, base.z, 3.4, 0.9); } }

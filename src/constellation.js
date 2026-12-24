@@ -16,6 +16,7 @@
 // Another may cast it (versus.js): `frame` says whose eye and look, `mark` where it goes, `brushTo` moves the brush.
 // What stands in a shot's way is asked (`block`), and what a shot or the beam passes is told (`passed`).
 import { waterLevel } from './spell-world.js';
+import { rng } from './noise.js';
 import * as THREE from 'three';
 import { createHitSparks } from './hit-spark.js';
 
@@ -26,7 +27,7 @@ const BEAM = 0.22;
 /** The great one: how long its circles take to be written (s), how wide its beam (m), how long seen (s), how far it goes (m), how long before another (s). */
 const GATHER = 0.55, WIDE = 1.4, GREAT_SEEN = 0.6, GREAT_REACH = 160, GREAT_WAIT = 2;
 
-export function createConstellation({ scene, camera, world, ruin, fx, heard, tint = [1, 1, 1], brushDot = true }) {
+export function createConstellation({ scene, camera, world, ruin, fx, heard, tint = [1, 1, 1], brushDot = true, viewer = camera, replica = false }) {
   const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), rnd = fx.rnd;
   // ---- the circles: quads facing the mark, a ring with marks round it and a small star at its middle ----
   const cg = new THREE.InstancedBufferGeometry();
@@ -196,6 +197,9 @@ export function createConstellation({ scene, camera, world, ruin, fx, heard, tin
   const way = (x, y, out) => out.set(Math.sin(x) * Math.cos(y), Math.sin(y), -Math.cos(x) * Math.cos(y)).applyQuaternion(Q0);
   const hooks = { block: null, passed: null, pierce: null, target: null, glance: null, sink: null, wrote: null, loosed: null, soft: false };
   let greatHold = false;
+  // Friends exchange brush marks. A seed keeps the flight paths in sync
+  // without tying them to the random numbers spent on dust and sparks.
+  let scatter = Math.random;
 
   function writeCircle(i, c, r, u, born, fired, after, size = 1) {
     cC.array.set([c.x, c.y, c.z], i * 3); cR.array.set([r.x, r.y, r.z], i * 3); cU.array.set([u.x, u.y, u.z], i * 3); cS.array.set([born, fired, after, size], i * 4);
@@ -216,6 +220,7 @@ export function createConstellation({ scene, camera, world, ruin, fx, heard, tin
     writeCircle(o.i, o.c, o.r, o.u, clock, -99, 0, o.size);
     written++;
     hooks.wrote?.(o.c, brush.x, brush.y);
+    if (written > 1) hooks.sketch?.circle(brush.x, brush.y);
     heard?.('constellation', { what: 'write' });
     for (let k = 0; k < 5; k++) fx.spawn({ kind: 3, x: o.c.x + rnd(0.15), y: o.c.y + rnd(0.15), z: o.c.z + rnd(0.15), vx: rnd(0.5), vy: rnd(0.5), vz: rnd(0.5), life: 0.35, size: [0.07, 0.025], colour: [0.85, 0.7, 1] });
   }
@@ -240,17 +245,17 @@ export function createConstellation({ scene, camera, world, ruin, fx, heard, tin
     if (clock - heardAt > 0.03) { heardAt = clock; heard?.('constellation', { what: 'fire' }); }
     const to = goal(V()).sub(o.c).normalize(), side = V().crossVectors(to, U0);
     if (side.lengthSq() < 1e-6) side.set(1, 0, 0);
-    side.normalize().applyAxisAngle(to, Math.random() * Math.PI * 2);
+    side.normalize().applyAxisAngle(to, scatter() * Math.PI * 2);
     // (out to a side, or up: never down, into the land at its feet)
     if (side.y < 0) side.y = -side.y;
-    const off = 0.4 + Math.random() * 0.7;
-    shots.push({ p: o.c.clone(), v: to.clone().addScaledVector(side, Math.tan(off)).normalize(), t: 0, speed: FLY * (0.9 + 0.2 * Math.random()) });
+    const off = 0.4 + scatter() * 0.7;
+    shots.push({ p: o.c.clone(), v: to.clone().addScaledVector(side, Math.tan(off)).normalize(), t: 0, speed: FLY * (0.9 + 0.2 * scatter()) });
   }
   /** A shot comes to where it was going, or meets something on the way: there it bores in. */
   function struckAt(end, way, stopped, hitGround, onThem = false) {
     // (a drawn spark where it lands; and when the last of a full volley lands on them, a great one)
     const last = onThem && phase !== 'fire' && shots.length <= 1 && volleyOf >= 8;
-    sparks.at(tmp2.set(rnd(0.7), rnd(0.7), rnd(0.7)).add(end), (last ? 6.5 : 1.7 + 1.1 * Math.random()) * (hooks.soft ? 0.45 : 1), onThem ? 3 : 0.5, camera.position, SPARK);
+    sparks.at(tmp2.set(rnd(0.7), rnd(0.7), rnd(0.7)).add(end), (last ? 6.5 : 1.7 + 1.1 * Math.random()) * (hooks.soft ? 0.45 : 1), onThem ? 3 : 0.5, viewer.position, SPARK);
     if (last) { volleyOf = 0; white = Math.max(white, 0.2); shake = Math.max(shake, 0.5); }
     if (!stopped) { ruin?.blast(end, 1.35, 1.6); if (hitGround) { world.mark(end.x, end.z, 0.35, 0, 0.9); if (end.y < world.ground(end.x, end.z) + 0.8 && world.chip?.(end.x, end.z, 1.5, 0.9, { lip: 0.2 })) ruin?.heave?.(end.x, end.z, 1.5, { sods: 2, clods: 6, power: 0.55 }); } }
     for (let k = 0; k < 12; k++) fx.spawn({ kind: 1, x: end.x, y: end.y, z: end.z, vx: -way.x * 4 + rnd(5), vy: 2 + rnd(4), vz: -way.z * 4 + rnd(5), life: 0.3 + 0.4 * Math.random(), size: [0.06, 0.015], colour: Math.random() < 0.5 ? [1, 0.95, 1] : [0.8, 0.6, 1], grav: -8, drag: 1 });
@@ -292,6 +297,7 @@ export function createConstellation({ scene, camera, world, ruin, fx, heard, tin
         const hit = world.aim(from, way, len), leaves = !!hit.tree, block = ruin ? ruin.ray(from, way, leaves ? len : hit.dist) : null;
         if (block !== null) end = V().copy(from).addScaledVector(way, block);
         else if (!hit.none && !leaves && hit.dist < len) { end = V().copy(from).addScaledVector(way, hit.dist); ground = hit.ground && !hit.water; }
+        if (hooks.cut?.(s, end ?? next)) { shots.splice(k, 1); continue; }
         const ward = s.glanced !== undefined ? null : hooks.block?.(from, end ?? next);
         if (ward) {
           const at = V().copy(ward.at ?? ward), n = ward.n ? V().copy(ward.n) : V().copy(way).negate();
@@ -336,7 +342,7 @@ export function createConstellation({ scene, camera, world, ruin, fx, heard, tin
     // (from its circles, before the staff)
     const end = V().copy(gEye).addScaledVector(gDir, far), from = V().copy(gEye).addScaledVector(gDir, 1.6).addScaledVector(gU, -0.15);
     // (through the wizard's own eyes, pmar's ribbons of light; seen from behind him, where those would be a slanted streak, a shaft)
-    if (camera.position.distanceTo(gEye) < 0.8) { beam(from, end, 12, GREAT_SEEN); beam(from, end, 5, GREAT_SEEN * 1.3); }
+    if (viewer.position.distanceTo(gEye) < 0.8) { beam(from, end, 12, GREAT_SEEN); beam(from, end, 5, GREAT_SEEN * 1.3); }
     else { for (const m of [shaft, heart]) { m.position.copy(from); m.quaternion.setFromUnitVectors(tmp2.set(0, 1, 0), gDir); m.visible = true; } shaftT = 0; shaftFar = far; }
     hooks.passed?.(from, end, true);
     // where the land stopped it: a crater, and what was there thrown
@@ -373,14 +379,17 @@ export function createConstellation({ scene, camera, world, ruin, fx, heard, tin
     set glance(fn) { hooks.glance = fn; },
     /** What draws the shots in, if anything near: fn(p) gives { at, r } or nothing; within r of it a shot is gone. */
     set sink(fn) { hooks.sink = fn; },
+    /** A crossing blade can consume a shot along its unobstructed step. */
+    set cut(fn) { hooks.cut = fn; },
     /** What the great one breaks as it passes: fn(p, r). */
     set pierce(fn) { hooks.pierce = fn; },
     /** Told of each circle as it is written: fn(where). */
     set wrote(fn) { hooks.wrote = fn; },
+    set sketch(observer) { hooks.sketch = observer; },
     /** How many circles are written in what is being drawn; how many shots are in the air; whether the great one may be cast. */
     get written() { return phase === 'draw' ? written : 0; }, get flying() { return shots.length; }, get greatReady() { return greatWait <= 0; },
     /** What is being drawn is lost (struck while drawing it, in a fight): its circles go out, and nothing fires. */
-    drop() { if (phase !== 'draw') return; phase = 'idle'; dot.visible = false; for (const o of volley) cS.array[o.i * 4] = -99; cS.needsUpdate = true; volley.length = 0; written = 0; },
+    drop() { if (phase !== 'draw') return; hooks.sketch?.drop(); phase = 'idle'; dot.visible = false; for (const o of volley) cS.array[o.i * 4] = -99; cS.needsUpdate = true; volley.length = 0; written = 0; },
     steer(dx, dy) {
       if (phase !== 'draw') return false;
       const half = (camera.fov * Math.PI) / 360, wide = Math.atan(Math.tan(half) * camera.aspect);
@@ -403,12 +412,20 @@ export function createConstellation({ scene, camera, world, ruin, fx, heard, tin
      * frame: whose eye and look ({ eye, quat }; the camera's by default; the look is taken as it begins, the eye
      * followed); mark: where they go (by default what the middle of the look rests on as it begins).
      */
-    hold(down, dt, frame = null, markAt = null) {
+    hold(down, dt, frame = null, markAt = null, seed = null) {
+      // A replica replays the committed brush input, including the first
+      // circle. Ordinary button edges have no brush position of their own.
+      if (replica && seed === null) return;
       frameNow = frame;
       const eye = frame?.eye ?? camera.position;
       if (down && phase === 'idle') {
         phase = 'draw'; aimT = 0; written = 0; volley.length = 0; brush.x = brush.y = 0; last.x = last.y = 1e9;
         E0.copy(eye); Q0.copy(frame?.quat ?? camera.quaternion); U0.set(0, 1, 0).applyQuaternion(Q0);
+        if (hooks.sketch) {
+          seed = Math.floor(Math.random() * 0x100000000);
+          hooks.sketch.begin(Q0, seed);
+        }
+        scatter = seed === null ? Math.random : rng(seed);
         follow = !markAt;
         if (markAt) mark.copy(markAt);
         else {
@@ -423,7 +440,7 @@ export function createConstellation({ scene, camera, world, ruin, fx, heard, tin
         E0.copy(eye);
         if (Math.hypot(brush.x - last.x, brush.y - last.y) * OUT > APART) { write(); last.x = brush.x; last.y = brush.y; }
         way(brush.x, -brush.y, dir); dot.position.copy(E0).addScaledVector(dir, OUT - 0.05); dot.visible = brushDot;
-        if (!down) { phase = volley.length ? 'fire' : 'idle'; fireAt = 0; dot.visible = false; firstShot = true; }
+        if (!down) { hooks.sketch?.fire(); phase = volley.length ? 'fire' : 'idle'; fireAt = 0; dot.visible = false; firstShot = true; }
       }
     },
     /**
@@ -434,12 +451,13 @@ export function createConstellation({ scene, camera, world, ruin, fx, heard, tin
       if (phase !== 'idle' || greatWait > 0) return false;
       frameNow = frame; greatHold = hold;
       phase = 'great'; greatT = 0; greatRings.length = 0;
+      hooks.sketch?.great();
       heard?.('constellation', { what: 'gather' });
       for (let k = 0; k < 3; k++) greatRings.push({ i: nextC++ % POOL, k });
       return true;
     },
-    cancel() { if (phase === 'draw') { phase = volley.length ? 'fire' : 'idle'; dot.visible = false; } else if (phase === 'great') { phase = 'idle'; for (const g of greatRings) cS.array[g.i * 4] = -99; cS.needsUpdate = true; } },
-    clear() { sparks.clear(); shaftT = -1; shaft.visible = heart.visible = false; phase = 'idle'; volley.length = 0; shots.length = 0; greatRings.length = 0; dot.visible = false; cS.array.fill(-99); cS.needsUpdate = true; bT.array.fill(-99); bT.needsUpdate = true; ink = 0; inkLeft = 0; },
+    cancel() { if (phase === 'draw') { hooks.sketch?.fire(); phase = volley.length ? 'fire' : 'idle'; dot.visible = false; } else if (phase === 'great') { hooks.sketch?.drop(); phase = 'idle'; for (const g of greatRings) cS.array[g.i * 4] = -99; cS.needsUpdate = true; } },
+    clear() { if (replica || hooks.sketch) greatWait = 0; sparks.clear(); shaftT = -1; shaft.visible = heart.visible = false; phase = 'idle'; volley.length = 0; shots.length = 0; greatRings.length = 0; dot.visible = false; cS.array.fill(-99); cS.needsUpdate = true; bT.array.fill(-99); bT.needsUpdate = true; ink = 0; inkLeft = 0; },
     update(realDt, flyDt = realDt) {
       clock += realDt; circleMat.uniforms.uNow.value = clock; beamMat.uniforms.uNow.value = clock; sparks.update(realDt);
       greatWait = Math.max(0, greatWait - realDt);

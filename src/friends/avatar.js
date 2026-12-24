@@ -24,6 +24,7 @@ export function createAvatar({ world, model, walker, me, camera, staff, spells }
     const cast = spells?.cast;
     return {
       p: walker.feet.toArray(), v: walker.vel.toArray(), y: walker.yaw, pitch: walker.pitch,
+      fov: camera.fov, aspect: camera.aspect,
       q: camera.quaternion.toArray(), eye: camera.position.toArray(), tip: tip.toArray(),
       hand: SPELLS[spells?.selected]?.key ?? cast?.key ?? 'fire',
       down: Boolean(cast?.holding || cast?.pour || spells?.casting),

@@ -1,6 +1,8 @@
 // Set FRIEND_HOST and FRIEND_GUEST to the private local playtest links, then
 // node tools/friends-check.mjs. Optional FRIEND_QA is a screenshot directory.
 // FRIEND_RECONNECT=1 also checks a fresh guest joining the damaged world.
+// FRIEND_SUITE=spells, combat, shield, elements, stars, sky, gravity, clash or weave
+// selects one focused check in place of the default movement / world run.
 import assert from 'node:assert/strict';
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
@@ -74,8 +76,12 @@ async function checkSparring() {
   await waitFor(() => lab.friends.spar.health[1].guard);
   await sleep(640);
   await shots('shield');
+  const fullWard = await guest.evaluate(() => lab.friends.spar.health[1].ward);
   await shoot(host, 'vermilion');
-  await waitFor(() => lab.friends.spar.health[1].ward < 60 && lab.friends.spar.health[1].hp === 150);
+  await both(p => p.waitForFunction(ward => {
+    const target = lab.friends.spar.health[1];
+    return target.ward < ward && target.hp === 150;
+  }, fullWard));
   await guest.keyboard.up('f');
   await shoot(guest, 'chains');
   await waitFor(() => lab.friends.spar.health[0].bound > 0);
@@ -127,16 +133,23 @@ async function checkSpells(initial) {
   await reset();
 
   await select('cleave');
-  await tap();
+  await press();
   await guest.waitForFunction(() => lab.spells.cleave.phase === 'aim');
+  await release();
+  // The brush must sample a frame with the mouse up before the next stroke.
+  await guest.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
+  step('draw cleave');
   await guest.evaluate(() => lab.spells.cleave.place(-.75, 0));
   await press();
   await guest.waitForFunction(() => lab.spells.cleave.phase === 'draw');
   await guest.evaluate(() => lab.spells.cleave.place(.75, 0));
-  await sleep(200);
+  await guest.waitForFunction(() => lab.spells.cleave.charge > .4);
   await release();
   await guest.waitForFunction(() => lab.spells.cleave.laid);
-  await tap();
+  step('commit cleave');
+  await press();
+  await guest.waitForFunction(() => lab.spells.cleave.phase === 'draw');
+  await release();
   await phase('cleave', 'strike');
   await sleep(1200);
   await synced('cleave');
@@ -185,7 +198,37 @@ async function checkSpells(initial) {
   await reset();
 }
 
+async function checkBook() {
+  step('shared spellbook and nine keys');
+  const kept = () => both(p => p.evaluate(() => localStorage.getItem('small-magic.bar')));
+  const original = await kept();
+  await both(async (p, i) => {
+    await p.keyboard.press(i ? '5' : '2');
+    await p.waitForFunction(key => lab.spells.cast.key === key, i ? 'lodestar' : 'red');
+    await p.keyboard.press('Tab');
+    await p.waitForFunction(() => document.body.classList.contains('booked'));
+    const names = await p.locator('#book .ent .nm').allTextContents();
+    assert.equal(new Set(names).size, 22);
+    for (const s of ['Time', 'Doom']) assert(!names.includes(s));
+    for (const s of ["Zeus's Spear", 'Gaze', 'Constellation', 'Earth', 'Gather', 'Singularity', 'Tornado'])
+      assert(names.includes(s), 'Missing spell ' + s);
+    const study = await p.locator('#book .says').textContent();
+    assert(study.includes(i ? 'Red' : 'Blue'), 'Missing fusion hint');
+  });
+  await sleep(450);
+  await shots('book');
+  await both(async p => {
+    await p.keyboard.press('Tab');
+    await p.waitForFunction(() => !document.body.classList.contains('booked'));
+    await p.evaluate(() => lab.friends.select('earth'));
+    await p.waitForFunction(() => lab.spells.cast.key === 'earth');
+    assert.equal(await p.locator('#spells .row .spell').count(), 10);
+  });
+  assert.deepEqual(await kept(), original, 'shared bar overwrote the solo spell keys');
+}
+
 async function checkWorld(initial) {
+  await checkBook();
   await walk(0);
   await walk(1);
   await showFriend();
@@ -357,9 +400,26 @@ try {
   await paired();
   const initial = await synced('intact Bellbridge');
   assert.equal(initial.broken.length + initial.trees.length, 0);
-  if (process.env.FRIEND_SUITE === 'combat') await checkSparring();
-  else if (process.env.FRIEND_SUITE === 'spells') await checkSpells(initial);
-  else await checkWorld(initial);
+  const suite = process.env.FRIEND_SUITE;
+  const context = { pages, both, step, shots, synced, initial };
+  if (suite === 'combat') await checkSparring();
+  else if (suite === 'spells') await checkSpells(initial);
+  else if (suite === 'shield') {
+    const { checkShield } = await import('./friends-check-shield.mjs');
+    await checkShield(context);
+  } else if (suite === 'elements') {
+    const { checkElements } = await import('./friends-check-elements.mjs');
+    await checkElements(context);
+  } else if (suite === 'clash') {
+    const { checkClash } = await import('./friends-check-clash.mjs');
+    await checkClash(context);
+  } else if (suite === 'weave') {
+    const { checkWeave } = await import('./friends-check-weave.mjs');
+    await checkWeave(context);
+  } else if (['sky', 'stars', 'gravity'].includes(suite)) {
+    const { checkNewSpells } = await import('./friends-new-spells.mjs');
+    await checkNewSpells(suite, context);
+  } else await checkWorld(initial);
   assert.deepEqual(await both(p => p.evaluate(() => lab.renderer.getContext().getError())), [0, 0]);
   assert.deepEqual(errors, []);
   console.log('PASS two-player Bellwater');

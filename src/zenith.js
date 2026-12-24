@@ -282,9 +282,10 @@ export function createZenith({ air, world, fx, ruin, scene, fire = null, heard =
   // (`frees`: thrown, whoever cast it is let go at once, as in a fight, but the instant it lands is still drawn in frames: against the boss)
   // (`mine`: whoever cast it is hung in the air by this, not by another spell: Zeus's Spear lifts them too)
   let duel = false, frees = false, mine = false;
-  const hooks = { land: null, freed: null };
+  const hooks = { land: null, freed: null, defer: null };
+  let merged = null;
   function land() {
-    hooks.land?.({ at: G, might: W, reach: 2.5 + W * 2.9 });
+    if (!merged) hooks.land?.({ at: G, might: W, reach: 2.5 + W * 2.9 });
     phase = 'after'; t = 0; shockR = 0; shockP = 0; white = 0; shake = 2.6 + 0.2 * W; kick = 1;
     real = 0; pace = 0.02; t0 = -1; cracked = false; galed = false; whooshed = false; gale = 0; bump = 0;
     const g = world.ground(G.x, G.z), level = waterLevel(world, G.x, G.z), wet = g < level && (world.boiled?.(G.x, G.z) ?? 0) < 0.5, y = wet ? level : g;
@@ -354,6 +355,7 @@ export function createZenith({ air, world, fx, ruin, scene, fire = null, heard =
 
     /** Taken up: by whom (their feet, and the way they look). */
     begin(walker) {
+      merged = null;
       who = walker; phase = 'form'; t = 0; held = 0; R = R0; W = R0; big = 0; aim.set(0, -999, 0); browned = 0; lit = 0; seed = Math.random() * 40;
       base = walker.feet.y; high = 0; view.k = 0; cloud.hide();
       sight(); seat(0, true);
@@ -381,6 +383,36 @@ export function createZenith({ air, world, fx, ruin, scene, fire = null, heard =
       hollow = world.digs && world.digPlan && W > 0.8 ? world.digPlan(G.x, G.z, W * 2.2 + 1.5, Math.min(8.5, 0.6 + W * 0.75), { rays: 1 }) : null; shake = Math.max(shake, 0.5 + 0.1 * R);
       say('sunThrow', { x: C.x, y: C.y, z: C.z, R: W, T: flyT });
     },
+    // The two suns meet in the air. The combined sun falls straight down
+    // from that point rather than making a crater at either old target.
+    // Keep this wizard's real lift and landing camera until it has passed.
+    get heading() { return fall; },
+    get merged() { return !!merged; },
+    set deferLand(fn) { hooks.defer = fn; },
+    collide(point, power, impact) {
+      merged = { impact };
+      W = power;
+      R = W <= R1 ? W : R1 + (W - R1) * (RMAX - R1) / (MIGHT - R1);
+      big = Math.min(1, Math.max(0, (W - R1) / (MIGHT - R1)));
+      G.set(point.x, surfaceAt(world, point.x, point.z), point.z);
+      C.copy(point);
+      from.copy(C);
+      flyT = Math.max(.44, Math.min(1.3, (point.y - G.y) / 30));
+      phase = 'flight'; t = 0; trail = 0; fell = 0; kick = 1;
+      later.length = 0;
+      shell.visible = dust.on = nova.on = false;
+      cloud.hide();
+      hollow = world.digs && world.digPlan && W > .8
+        ? world.digPlan(G.x, G.z, W * 2.2 + 1.5, Math.min(8.5, .6 + W * .75), { rays: 1 }) : null;
+      // A ring of hot fragments marks the point where the flight paths met.
+      for (let i = 0; i < 70; i++) {
+        const angle = i * 2.39996, speed = 8 + R * (1 + i % 6);
+        fx.spawn({ kind: 1, x: C.x, y: C.y, z: C.z, vx: speed * Math.cos(angle), vy: rnd(4), vz: speed * Math.sin(angle),
+          life: .42 + (i % 13) * .035, size: [.12 * R, .02], colour: [2, 1.15, .25], drag: 1.1, grav: -7 });
+      }
+      shake = 1.3;
+      white = .43;
+    },
     /** In a fight: time does not slow for it. And who is told where it landed: fn({ at, might, reach }). */
     set fight(v) { duel = Boolean(v); }, set frees(v) { frees = Boolean(v); }, set onLand(fn) { hooks.land = fn; },
     /** In a fight: told whom it has let go of, as it is thrown: fn(walker). */
@@ -397,6 +429,7 @@ export function createZenith({ air, world, fx, ruin, scene, fire = null, heard =
     },
     /** All of it gone at once (the meadow is being put back, or time wound back). */
     clear() {
+      merged = null;
       // (and whatever of it is still sounding is stopped)
       if (phase !== 'idle' || sounding) { sounding = false; say('sunClear', {}); }
       if (mine && who && who.aloft != null) { who.aloft = null; who.feet.y = walkFloor(world, who.feet.x, who.feet.z, who.feet.y); who.vel.y = 0; who.grounded = true; }
@@ -466,10 +499,16 @@ export function createZenith({ air, world, fx, ruin, scene, fire = null, heard =
         wantSear = 1; wantNoon = 0.2 + 0.8 * Math.min(1, R / RMAX);
         light.x = C.x; light.y = C.y; light.z = C.z; light.r = 26 + W * 12; light.power = Math.min(1.9, 0.5 + W / 4.5);
         scorch(dt * 4, C.x, C.z, 2 + W * 2);
-        if (s >= 1) land();
+        // On the last flight sample a second sun may be arriving at the
+        // same time. Give both swept paths a chance to meet before impact.
+        if (s >= 1 && (merged || !hooks.defer?.(land))) land();
       } else if (phase === 'after') {
         real += realDt;
         if (later.length) later.shift()();
+        if (merged?.impact && !later.length) {
+          merged.impact(G, 2.5 + W * 2.9);
+          merged.impact = null;
+        }
         if (pin !== null) real = (pin + 0.5) * FR;
         const eye = camera.position, near = eye.distanceTo(G), far = Math.max(0.45, 1 - near / 220), strong = 0.35 + 0.65 * big;
         // ---- The instant it lands, in frames of a thirtieth of a second, the world all but stopped for them

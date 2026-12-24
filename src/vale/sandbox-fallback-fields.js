@@ -7,7 +7,11 @@ const flat = (a, b) => hypot(a.x - b.x, a.z - b.z);
 const clamp = (u) => min(1, max(0, u));
 const smooth = (x) => { const u = clamp(x); return u * u * (3 - 2 * u); };
 
-export function fallbackFields({ world, model, motion, select, detach, fell, flatten }) {
+export function fallbackFields({ world, model, motion, select, detach, fell, flatten }, peer = false) {
+  // Both casters share one bounded pool. A release only throws the pieces
+  // picked up by this caster, even when both are casting the same spell.
+  const orbitTag = peer ? 'peer:orbit' : 'orbit', moonTag = peer ? 'peer:moon' : 'moon';
+  const twistTag = peer ? 'peer:twist' : 'twist', pressTag = peer ? 'peer:press' : 'press';
   const a = new Vector3(), b = new Vector3(), target = new Vector3(), rot = new Quaternion();
   const waiting = new Map(), due = new Map();
   let tall = 0, pressTop = null;
@@ -16,6 +20,26 @@ export function fallbackFields({ world, model, motion, select, detach, fell, fla
     due.clear();
     tall = 0;
     pressTop = null;
+  }
+  function carry(p, kind, c) {
+    const h = motion.take(p, kind === pressTag ? 'press' : kind);
+    if (!h) return;
+    h.kind = kind;
+    if (kind === twistTag) {
+      h.angle = Math.atan2(p.z - c.z, p.x - c.x);
+      h.height = max(0.4, p.y - c.y);
+    } else if (kind === pressTag) {
+      h.height = max(0.1, p.y - world.ground(p.x, p.z));
+      h.out = new Vector3(p.x - (c?.x ?? p.x), 0, p.z - (c?.z ?? p.z));
+      h.out.setLength((0.25 + 0.75 * h.factor) * min(3.2, 0.5 + h.height * 0.16));
+    }
+  }
+  function replay(entries, kind, c, trunk = null) {
+    if (kind !== twistTag && kind !== orbitTag && kind !== moonTag && kind !== pressTag) return;
+    for (const entry of entries) {
+      const p = trunk ? trunk(entry) : model.parts.get(entry);
+      if (trunk || p?.broken) carry(p, kind, c);
+    }
   }
   // Scan a field's broad phase at most twenty times a second. Keep the
   // motion of individual pieces at render rate. On a closing hole, take
@@ -31,21 +55,14 @@ export function fallbackFields({ world, model, motion, select, detach, fell, fla
     const room = max(0, most - motion.held);
     if (!room) return;
     const available = max(0, min(motion.limit(), room) - motion.live.length);
-    const column = kind === 'twist';
+    const column = kind === twistTag;
     const test = p => {
       if (column && p.y - c.y > 9) return false;
       const distance = hypot(c.x - p.x, c.z - p.z, column ? 0 : p.y - c.y);
       if (distance > r) return false;
       return force || Math.random() < elapsed * rate * (1 - distance / r) ** (column ? 1.5 : 2);
     };
-    const take = p => {
-      const piece = motion.take(p, kind);
-      if (!piece) return;
-      if (column) {
-        piece.angle = Math.atan2(p.z - c.z, p.x - c.x);
-        piece.height = max(0.4, p.y - c.y);
-      }
-    };
+    const take = p => carry(p, kind, c);
     const selected = select(c, r, test);
     // Bias a crowded response toward the source, not array insertion order.
     // A spell can specify its own maximum intake, separate from the
@@ -53,17 +70,18 @@ export function fallbackFields({ world, model, motion, select, detach, fell, fla
     if (selected.length > room || (available && selected.length > available))
       selected.sort((p, q) => flat(p, c) - flat(q, c));
     if (selected.length > room) selected.length = room;
-    detach(selected, null, take);
-    fell(c, r, test, take);
+    const field = { channel: kind, centre: c };
+    detach(selected, null, take, field);
+    fell(c, r, test, take, null, field);
   }
 
   function orbit(c, normal, reach, radius, shut, dt) {
-    capture('orbit', c, reach, 3.2, dt, shut > 0);
+    capture(orbitTag, c, reach, 3.2, dt, shut > 0);
     a.set(Math.abs(normal.y) > 0.9 ? 1 : 0, Math.abs(normal.y) > 0.9 ? 0 : 1, 0);
     a.cross(normal).normalize();
     b.crossVectors(normal, a).normalize();
     for (const h of motion.live) {
-      if (h.kind !== 'orbit') continue;
+      if (h.kind !== orbitTag) continue;
       h.t += dt;
       const rho = 1.5 + 2.5 * h.factor ** 1.4;
       h.angle += dt * 3.2 * (1 + 7 * shut) / rho ** 1.5;
@@ -75,10 +93,10 @@ export function fallbackFields({ world, model, motion, select, detach, fell, fla
     }
   }
   function twist(tw, dt) {
-    if (tw.on) capture('twist', tw, tw.reach, 4, dt);
-    else due.delete('twist');
+    if (tw.on) capture(twistTag, tw, tw.reach, 4, dt);
+    else due.delete(twistTag);
     for (const h of motion.live) {
-      if (h.kind !== 'twist') continue;
+      if (h.kind !== twistTag) continue;
       if (tw.on) {
         h.t += dt;
         h.height += dt * (2.5 + 3.5 * h.factor);
@@ -100,12 +118,12 @@ export function fallbackFields({ world, model, motion, select, detach, fell, fla
     }
   }
   function moon(c, radius, turn, g, reach, rate, dt, hurry = false, loose = 1, inner = 0, most = 1000, eat = false) {
-    capture('moon', g, reach, rate, dt, false, most);
+    capture(moonTag, g, reach, rate, dt, false, most);
     const haste = hurry === true ? 6 : hurry || 1;
     rot.setFromAxisAngle(a.set(turn[0], turn[1], turn[2]).normalize(), turn[3]);
     let stones = 0;
     for (const h of motion.live) {
-      if (h.kind !== 'moon' || h.dead) continue;
+      if (h.kind !== moonTag || h.dead) continue;
       h.t += dt * haste;
       const progress = clamp(h.t / (1.5 + 1.3 * h.factor));
       if (eat && progress === 1) {
@@ -133,7 +151,7 @@ export function fallbackFields({ world, model, motion, select, detach, fell, fla
     for (const p of next) {
       const height = p.top - world.ground(p.x, p.z);
       tall = max(tall, height);
-      waiting.set(p, { height, c: { x: c.x, z: c.z } });
+      waiting.set(p, { height, c: { x: c.x, y: c.y, z: c.z } });
     }
     return next.length + flatten(c, radius);
   }
@@ -143,18 +161,12 @@ export function fallbackFields({ world, model, motion, select, detach, fell, fla
       if (p.broken) waiting.delete(p);
       else if (seat.height > lid || left < 0.06) broken.push(p);
     }
-    detach(broken, null, p => {
-      const seat = waiting.get(p);
-      const h = motion.take(p, 'press');
-      if (!h) return;
-      h.height = max(0.1, p.y - world.ground(p.x, p.z));
-      h.out = new Vector3(p.x - (seat?.c.x ?? p.x), 0, p.z - (seat?.c.z ?? p.z));
-      h.out.setLength((0.25 + 0.75 * h.factor) * min(3.2, 0.5 + h.height * 0.16));
-    });
+    if (broken.length) detach(broken, null, p => carry(p, pressTag, waiting.get(p)?.c),
+      { channel: pressTag, centre: waiting.get(broken[0]).c });
     for (const p of broken) waiting.delete(p);
     let n = waiting.size;
     for (const h of motion.live) {
-      if (h.kind !== 'press') continue;
+      if (h.kind !== pressTag) continue;
       n++;
       const y = min(h.height, lid);
       const progress = 1 - y / h.height;
@@ -170,7 +182,7 @@ export function fallbackFields({ world, model, motion, select, detach, fell, fla
     let n = waiting.size;
     waiting.clear();
     tall = 0;
-    for (const h of motion.live) if (h.kind === 'press') {
+    for (const h of motion.live) if (h.kind === pressTag) {
       motion.free(h);
       n++;
     }
@@ -247,13 +259,13 @@ export function fallbackFields({ world, model, motion, select, detach, fell, fla
     return parts.length;
   }
   return {
-    clear,
+    clear, replay,
     get tall() { return tall; },
     get top() { return pressTop; },
     api: {
       orbit, twist, moon, squashTake, squashTo, squashEnd, press, wave, puff, push,
-      moonBurst(c, speed, keep = 1) { due.delete('moon'); motion.launch(c, speed, 'moon', keep); },
-      fling(c, speed) { due.delete('orbit'); motion.launch(c, speed, 'orbit'); flatten(c, 26); },
+      moonBurst(c, speed, keep = 1) { due.delete(moonTag); motion.launch(c, speed, moonTag, keep); },
+      fling(c, speed) { due.delete(orbitTag); motion.launch(c, speed, orbitTag); flatten(c, 26); },
       gust(x, z, dx, dz, wide, power) {
         const c = { x, z }, r = wide * 0.7 + 1;
         const source = { x: x - dx * 200, z: z - dz * 200 };

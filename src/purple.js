@@ -327,7 +327,9 @@ export function createPurple({ scene, camera, viewer = camera, world, air, fx, r
     api.radius = api.lens = api.impulse = api.wave = api.pinch = api.pull = api.groundLight = 0;
     api.light = api.ink = api.white = api.dark = api.shockR = api.shockP = api.charge = api.fov = api.shake = 0;
   }
+  let clash = null;
   function clear(natural = false) {
+    clash = null;
     if (!natural) {
       heard('purpleStop', {});
       if (heat) heat.x = 0;
@@ -359,8 +361,59 @@ export function createPurple({ scene, camera, viewer = camera, world, air, fx, r
       field.end(0);
     },
     poles: stars.slice(0, 2),
+    get heading() { return dir; },
+    // Red meeting Blue makes an actual travelling Purple, including its
+    // usual terrain samples and hit callbacks. Never steal an occupied staff.
+    fuse(origin, heading) {
+      if (api.phase !== 'idle' || !(heading.lengthSq() > 1e-6)) return false;
+      start.copy(origin);
+      at.copy(origin);
+      dir.copy(heading).normalize();
+      axes();
+      size = .42;
+      t = WIND + SNAP;
+      launch();
+      api.radius = blastSize(0);
+      return true;
+    },
+    // Only one instance survives a collision. Use the same coordinates,
+    // axis and strength on both screens, regardless of camera distance.
+    collide(point, axis, scale, impact) {
+      path.stop();
+      if (api.phase !== 'flight') {
+        heard('purpleSnap', {});
+        heard('purpleFire', {});
+      }
+      dir.copy(axis);
+      axes();
+      at.copy(point);
+      start.copy(point);
+      last.copy(point);
+      age = travel = fronts = 0;
+      t = WIND + SNAP;
+      clash = { scale, impact };
+      crater = planCrater(at, scale);
+      api.phase = 'clash';
+      blank();
+      pinch();
+      field.end(t);
+    },
   };
   blank();
+  function axes() {
+    side.set(0, 1, 0);
+    if (Math.abs(dir.y) > .99) side.set(0, 0, 1);
+    side.crossVectors(dir, side).normalize();
+    up.crossVectors(side, dir).normalize();
+  }
+  function launch() {
+    last.copy(start);
+    age = travel = 0;
+    path.start(start, dir);
+    if (dir.y >= -0.14) crater = planCrater(endpoint.copy(start).addScaledVector(dir, REACH), 1);
+    api.phase = 'flight';
+    heard('purpleFire', {});
+  }
   function polar(p, c, a, r, d = 0) {
     return p
       .copy(c)
@@ -788,7 +841,7 @@ export function createPurple({ scene, camera, viewer = camera, world, air, fx, r
     const y = world.ground(p.x, p.z),
       alt = p.y - y;
     const r = cutRadius(d), plan = path.take(d);
-    api.onPass?.(p, r, d === 4);
+    if (!api.deferPass?.(p, r, d === 4)) api.onPass?.(p, r, d === 4);
     const inMap = mapDistance(world, p.x, p.z) > 0;
     world.woods?.sweep(p, r * (1.12 + 0.56 * S(70, 192, d)), dir, fx);
     if (!pushed && drill && drill.at.distanceTo(p) < r + 1) {
@@ -1008,10 +1061,41 @@ export function createPurple({ scene, camera, viewer = camera, world, air, fx, r
     }
   }
 
+  // Two pressure fronts buckle into the same point, then a bright seam
+  // opens along their plane of contact. Reuse the native ribbon buffer.
+  const PINCH = .38;
+  function pinch() {
+    const u = sat(age / PINCH), k = 1 - S(.03, .94, u), r = clash.scale * (1 + 4.6 * k);
+    const bloom = bell(u - .33, .22);
+    const safe = S(.35, r * 1.45, viewer.position.distanceTo(at));
+    star(2, at, r, safe, 0, .8 + bloom, 1);
+    for (const h of [-1, 1]) {
+      for (let i = 0; i < 8; i++) {
+        const a = i * TAU / 8 + h * t * 4;
+        const curl = (p, s) => polar(p, at, a - h * s * 3.8,
+          r * (.22 + 1.6 * Math.sin(s * Math.PI)) + 6 * s * k,
+          h * s * (4 + 20 * k));
+        line(curl, h > 0 ? ice : pink, .66 * r, 0, .7 * k);
+        line(curl, hot, .033 * r, 2, k);
+      }
+      ring(at, r * 1.3, .24, t, 1.65, h * k * k * 8);
+    }
+    ring(at, 2 + 22 * u, .42, t, 1 - u);
+    storm(r, 1.15 * k, 10);
+    world.purpleWeather?.(dir, .98, .81, bloom, t);
+    api.radius = r;
+    api.lens = 1.3;
+    api.pinch = u;
+    api.pull = -2.7;
+    api.dark = .62 + .3 * u;
+    api.light = 16 + 18 * bloom;
+    api.shake = .28 + .53 * bloom;
+    api.fov = -9 * u;
+  }
   function detonate() {
     if (crater && !crater.done && age < 0.59) crater.work(1.2);
     const distance = camera.position.distanceTo(at);
-    const scale = T.MathUtils.clamp(distance / 132, 0.3, 1);
+    const scale = clash?.scale ?? T.MathUtils.clamp(distance / 132, 0.3, 1);
     const fade = 1 - S(0.43, 3.68, age),
       flash = bell(age - 0.38, 0.23),
       rise = S(0.21, 2.86, age);
@@ -1037,7 +1121,8 @@ export function createPurple({ scene, camera, viewer = camera, world, air, fx, r
         if (floor > waterLevel(world, at.x, at.z) && at.y - floor < radius * .6) world.hills.carve(at.x, at.z, radius, 8);
       }
       if (fronts === 1 && mapDistance(world, at.x, at.z) > 0) {
-        api.onPass?.(at, radius, false);
+        if (clash) clash.impact?.(at, radius);
+        else api.onPass?.(at, radius, false);
         ruin?.blast(at.clone(), radius, 4.86);
         const y = world.ground(at.x, at.z);
         if (world.digs && at.y - y < radius * 0.6 && y > waterLevel(world, at.x, at.z)) {
@@ -1075,10 +1160,20 @@ export function createPurple({ scene, camera, viewer = camera, world, air, fx, r
     api.radius = r;
     api.impulse = flash + 0.19 * fade;
     api.wave = 0.11 + 0.66 * age;
-    if (age < 2.32) wake(travel, 12, 1 - S(0.07, 2.32, age));
+    if (clash) {
+      // Two shearing halos separate from the seam, visible even edge-on.
+      const spread = S(0, .42, age), k = 1 - S(.2, 1.17, age);
+      for (const sign of [-1, 1]) {
+        const rim = (p, s) => polar(p, at, s * TAU, scale * (1 + 57 * spread),
+          sign * spread * (3 + 12 * age + 6 * Math.cos(s * TAU * 3 + t * 7)));
+        line(rim, sign > 0 ? ice : pink, 2.6, 0, k);
+        line(rim, hot, .29, 2, k);
+      }
+    } else if (age < 2.32) wake(travel, 12, 1 - S(0.07, 2.32, age));
     cap.copy(at);
     cap.y += scale * (3 + 28 * rise);
-    star(2, cap, r, fade * (1 - 0.85 * rise), 0, flash * 1.7 + 0.21, flash);
+    const visible = clash ? S(.25 * r, 1.16 * r, viewer.position.distanceTo(cap)) : 1;
+    star(2, cap, r, visible * fade * (1 - 0.85 * rise), 0, flash * 1.7 + 0.21, flash);
     storm(Math.max(3, r * 0.67), fade, 11);
     vortex(cap, r, fade * (0.83 + flash), t * 2.3);
     // Anvil of violet filaments opening into the sky above the final crater.
@@ -1176,7 +1271,6 @@ export function createPurple({ scene, camera, viewer = camera, world, air, fx, r
         api.light = 2 - 1.97 * u;
       } else {
         start.copy(at);
-        last.copy(at);
         aim.copy(camera.position).addScaledVector(look, Math.max(6, hit.dist));
         dir.subVectors(aim, start).normalize();
         if (look.y > -0.14 && dir.y < -0.033) {
@@ -1184,15 +1278,19 @@ export function createPurple({ scene, camera, viewer = camera, world, air, fx, r
           dir.normalize();
         }
         up.crossVectors(side, dir).normalize();
-        age = 0;
-        path.start(start, dir);
-        if (dir.y >= -0.14) crater = planCrater(endpoint.copy(start).addScaledVector(dir, REACH), 1);
-        api.phase = 'flight';
+        launch();
         fired = true;
-        heard('purpleFire', {});
       }
     }
     if (api.phase === 'flight') flight();
+    if (api.phase === 'clash') {
+      if (age < PINCH) pinch();
+      else {
+        age -= PINCH;
+        api.phase = 'after';
+        heard('purpleEnd', { x: at.x, z: at.z });
+      }
+    }
     if (api.phase === 'after') detonate();
     field.end(t);
     return fired;

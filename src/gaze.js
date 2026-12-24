@@ -354,6 +354,7 @@ export function createGaze({ air, world, fx, fire, ruin, scene, heard }) {
   let slamT = 0, slamAge = -1, slamK = 0, warming = 0, fovKick = 0;
   function slam(n) {
     const k = Math.min(1, 0.45 + 0.2 * n), foot = rg();
+    api.onBeat?.(n);
     pulse = 1; surge = 1; wave(); white = Math.max(white, 0.25 + 0.2 * k);
     slamT = 0.05 + 0.05 * k; slamAge = 0; slamK = k;
     strike(n);
@@ -521,6 +522,7 @@ export function createGaze({ air, world, fx, fire, ruin, scene, heard }) {
           // the instant is over: a flash, and the first blow
           hit = -1; white = 1; pulse = 1; wave(); sink(0.7, 10, 16);
           heard?.('gaze', { what: 'wake', p: G });
+          api.onBeat?.(0);
           if (tapped) { tapped = false; stomped = true; afterT = 0; afterR = Math.max(rg(), 4); afterK = 0.7; strike(3); sink(1.0, 12, 20); ring(110, 11, 1.8); surge = 1; phase = 'shut'; since = 0; last = 1; if (fx.attract === pull) fx.attract = null; heard?.('gaze', { what: 'shut', p: G, strength: 1, bore, stomp: true }); }
           // (as they open: everything under them is taken, and gives a little)
           strike(0); remainTo = Math.min(remainTo, 0.84); ring(90, 9, 1.6); beatRings(5, 0.8); gust(46, 15);

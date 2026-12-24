@@ -37,14 +37,20 @@ const V = () => new THREE.Vector3();
  * what any of them asks.
  */
 export function createSmite(o) {
-  let cur = null;
+  let cur = null, impact = null;
   // (one that is over does not hush another that is gathering)
-  const one = () => createOne({ ...o, heard: (what, q) => { if (q?.what === 'end' && cur?.phase === 'charge') return; o.heard?.(what, q); } });
-  const all = [one(), one(), one(), one()];
+  const one = () => createOne({ ...o, heard: (what, q) => {
+    if (q?.what === 'end' && cur?.phase === 'charge') return;
+    if (q?.what === 'plant' || q?.what === 'strike') impact?.(q);
+    o.heard?.(what, q);
+  } });
+  // Let a peer's extra lightning buffers grow on demand for overlapping throws.
+  const all = o.replica ? [one()] : [one(), one(), one(), one()];
   cur = all[0];
   const most = (k) => Math.max(...all.map((s) => s[k])), top = (f) => all.reduce((m, s) => (f(s) > f(m) ? s : m));
   return {
     get phase() { return cur.phase; }, get busy() { return all.some((s) => s.busy); },
+    set onImpact(fn) { impact = fn; },
     /** Whether another can be begun: the last has landed (or there is none). */
     get free() { const p = cur.phase; return p === 'idle' || p === 'planted' || p === 'after'; },
     /** For tests: how many there are, in use or not. */
@@ -63,7 +69,7 @@ export function createSmite(o) {
     get hurl() { return cur.hurl ?? all.find((s) => s.hurl)?.hurl ?? null; },
     get leap() { return cur.leap; }, get lies() { return cur.lies; }, get view() { return most('view'); },
     get tilt() { return top((s) => Math.abs(s.tilt)).tilt; },
-    mark(at, camera) { for (const s of all) if (s !== cur) s.mark(null); cur.mark(at, camera); },
+    mark(at, camera) { if (o.replica) return; for (const s of all) if (s !== cur) s.mark(null); cur.mark(at, camera); },
     get lifts() { return all.some((s) => s.lifts); },
     begin() { if (!this.free) return; let next = all.find((s) => s.phase === 'idle'); if (!next) { next = one(); all.push(next); } cur = next; cur.begin(); },
     hold(dt, at) { cur.hold(dt, at); }, release(at, tip, on) { cur.release(at, tip, on); },
@@ -443,6 +449,8 @@ function createOne({ air, world, fx, fire, ruin, scene, heard }) {
       light.power = Math.max(0, light.power - realDt * 3.2);
       if (phase === 'idle') { lance.visible = false; if (sinceLet < 0) hurl.on = false; dark += (0 - dark) * Math.min(1, realDt * 3); return; }
       t += realDt;
+      // A wizard may disappear, respawn or travel away before the lightning answers.
+      if (pin?.detached?.()) pin = null;
       // (thrown at someone: the place is where on them it was aimed, wherever they have got to; and so is all that hangs on the place)
       if (pin && (phase !== 'charge' || letGo)) { pin.at(C); under.set(C.x, floor(C.x, C.z), C.z); if (riseT >= 0 || phase === 'after') { sky.copy(C).addScaledVector(down, 170); hitAt.copy(C); } }
       if (phase === 'charge') {

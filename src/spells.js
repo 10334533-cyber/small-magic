@@ -69,7 +69,7 @@ export const SPELLS = [
   { key: 'smite', name: "Zeus's Spear", colour: '#3a9cff', pour: false, sides: 7, sandbox: true, art: 'smite', says: 'A spear of lightning, grown over your head and thrown. It plants itself where it lands; then the sky comes down it, with far more than was called for.', cast: 'Hold to grow the spear; let go to throw it where you look. The longer held, the worse it is' },
   { key: 'colossus', name: 'Colossus', colour: '#ffd27a', pour: false, sides: 10, sandbox: true, says: 'A giant written in light stands up behind you, and brings his staff down the way you face.', cast: 'Hold to raise him, let go for the blow' },
   { key: 'ward', name: 'Ward', art: 'ward', colour: '#8fe8ff', pour: false, sides: 6, sandbox: true, says: 'A ward drawn in the air, cell by cell. It stops what is small, and stands a while.', cast: 'Hold and draw it, let go to set it' },
-  { key: 'constellation', name: 'Constellation', art: 'constellation', colour: '#c9a8ff', pour: false, sides: 8, sandbox: true, says: 'Circles written in the air, and from each a shot that turns after what it was aimed at.', cast: BOSS ? 'Hold and draw circles, let go to fire' : 'Hold and draw circles, let go to fire. The other button: the great one' },
+  { key: 'constellation', name: 'Constellation', art: 'constellation', colour: '#c9a8ff', pour: false, sides: 8, sandbox: true, says: 'Circles written in the air, and from each a shot that turns after what it was aimed at.', cast: friendRole ? 'Hold and draw circles, let go to fire, press E for Great Constellation' : BOSS ? 'Hold and draw circles, let go to fire' : 'Hold and draw circles, let go to fire. The other button: the great one' },
   { key: 'earth', name: 'Earth', art: VERSUS ? '10' : 'dragons', colour: '#d9933f', pour: false, sides: 3, sandbox: true, says: BOSS || VERSUS ? 'Circles written on the ground, and out of each a pillar of rock that goes after them.' : 'Circles written on the ground, and out of each a dragon of rock. Let go with your eye on him and they go after him; else they go where you looked last.', cast: 'Hold and look over the ground, let go to raise them' },
   { key: 'vermilion', name: 'Vermilion', art: 'vermilion', colour: '#ff3b2f', pour: false, sides: 9, sandbox: true, says: BOSS ? 'A small red light for each press, eleven before a short wait. It goes after them.' : 'A small red light for each press, eleven before a short wait.', cast: 'Press, and press again' },
   { key: 'nadir', name: 'Nadir', colour: '#9fd6ff', pour: false, sides: 8, sandbox: true, art: 'nadir', says: 'Power is drawn in out of the meadow. It takes you up past the clouds, and you are what comes down.', cast: 'Hold to gather it and rise; look where to land; let go, or click again, to fall' },
@@ -283,7 +283,7 @@ export function createSpells({ world, air, fx, fire, staff, beam, ruin, blast, h
         // Reset is immediate in the sandbox. Releasing a singularity or
         // cancelling a charge would otherwise let it hit the rebuilt world.
         blast?.clear();
-        if (!remote) { hole?.clear(); twister?.clear(); }
+        hole?.clear(); twister?.clear();
         ward?.clear(); constellation?.clear(); earth?.clear(); slashes?.clear?.();
         channel = primed = tether = leash = armed = gazeDown = live = gripped = spent = false;
         downWas = alt = altWas = redWas = lit = false;
@@ -305,7 +305,7 @@ export function createSpells({ world, air, fx, fire, staff, beam, ruin, blast, h
     },
     /** How bright the last burst still is to the eye, 0 to 1. */
     get glare() { return flash.power * flash.power * Math.max(0, 1 - Math.hypot(flash.x - camera.position.x, flash.z - camera.position.z) / 50); },
-    blast, hole, twister, cleave, giant, gather, lodestar, zenith, nadir, doom, domain, gaze, smite,
+    blast, hole, twister, cleave, giant, gather, lodestar, zenith, nadir, doom, domain, gaze, smite, constellation, earth,
     set foeBody(b) { foeBody = b; }, get foeBody() { return foeBody; },
     set glow(v) { glow = v; }, set chains(v) { chainsTake = v; },
     update(dt, realDt = dt) {
@@ -325,7 +325,8 @@ export function createSpells({ world, air, fx, fire, staff, beam, ruin, blast, h
       const hit = world.aim(camera.position, dir, 70), reach = spell.key === 'frost' ? 17 : 34;
       // (a block of the ruin may stand nearer than the ground or a tree)
       const wall = ruin ? ruin.ray(camera.position, dir, hit.dist) : null;
-      const block = (spell.key === 'frost' && down ? api.sparring?.aim(camera.position, dir, wall ?? hit.dist) : null) ?? wall;
+      const friend = down && spell.pour && api.sparring ? api.sparring.aim(camera.position, dir, wall ?? hit.dist) : null;
+      const block = friend ?? wall;
       if (block !== null) { hit.point.copy(camera.position).addScaledVector(dir, block); hit.dist = block; hit.ground = hit.water = hit.none = false; hit.tree = null; }
       if (apart) {
         shared = Math.max(0, shared - cdt); if (shared <= 0) loud = false;
@@ -441,7 +442,8 @@ export function createSpells({ world, air, fx, fire, staff, beam, ruin, blast, h
         // let go, they shut (gaze.js). Pressed and let go at once: one blow, and the mark stays out for another. The right button puts the mark away.
         flat.set(dir.x, 0, dir.z).normalize();
         const spot = () => {
-          const p = hit.none ? tmp.copy(camera.position).addScaledVector(flat, 40) : tmp.copy(hit.point);
+          const him = friendRole && foeBody?.ray(camera.position, dir, hit.none ? 160 : hit.dist);
+          const p = him ? tmp.copy(him.point) : hit.none ? tmp.copy(camera.position).addScaledVector(flat, 40) : tmp.copy(hit.point);
           // (never nearer than twelve metres: it is not a thing to stand in; and its middle is on the ground)
           if (Math.hypot(p.x - camera.position.x, p.z - camera.position.z) < 12) { p.x = camera.position.x + flat.x * 12; p.z = camera.position.z + flat.z * 12; }
           p.y = surfaceAt(world, p.x, p.z);
@@ -704,6 +706,7 @@ export function createSpells({ world, air, fx, fire, staff, beam, ruin, blast, h
       if (spell.key==='red' && red?.charge) { cast.holding=true; cast.charge=red.charge; }
       // (in a fight the rival's sun has its circle on the ground as theirs does: where it will go)
       if (fight?.sunBy?.() === 'foe' && zenith?.aiming) { target = zenith.aim; seal = 0.45 + 0.55 * zenith.heat; U.uSeal.value.z = zenith.reach; }
+      if (api.sparring) cast.onFriend = friend != null && friend < reach;
       cast.pour = spell.pour && down ? spell.key : null; cast.target = cast.pour && target ? target : null;
       cast.spread = spell.key === 'frost' ? 1.2 + 4.3 * (1 - Math.exp(-hold * 0.55)) : 1.4 + 4.4 * (1 - Math.exp(-hold * 0.5));
       cast.water = Boolean(cast.target) && world.ground(target.x, target.z) < waterLevel(world, target.x, target.z);
@@ -712,6 +715,7 @@ export function createSpells({ world, air, fx, fire, staff, beam, ruin, blast, h
       let carried = null;
       for (let i = bolts.length - 1; i >= 0; i--) {
         const b = bolts[i];
+        if (api.weave?.(b, dt)) { bolts.splice(i, 1); continue; }
         b.life += dt; b.v.y -= 3.2 * dt; boltFrom.copy(b.p); b.p.addScaledVector(b.v, dt);
         const n = (130 + 150 * b.big) * dt;
         for (let q = Math.floor(n) + (Math.random() < n % 1 ? 1 : 0); q > 0; q--) fx.spawn({ kind: 0, x: b.p.x + rnd(0.1 + 0.2 * b.big), y: b.p.y + rnd(0.1 + 0.2 * b.big), z: b.p.z + rnd(0.1 + 0.2 * b.big), vx: b.v.x * 0.12 + rnd(0.6), vy: b.v.y * 0.12 + 0.8, vz: b.v.z * 0.12 + rnd(0.6), life: 0.22 + 0.25 * Math.random(), size: [(0.13 + 0.2 * b.big) * Math.min(1, 0.25 + b.life * 3), (0.24 + 0.34 * b.big) * Math.min(1, 0.25 + b.life * 3)], colour: [1, 1, 1], rot: Math.random() * 6.283 });
@@ -769,17 +773,17 @@ export function createSpells({ world, air, fx, fire, staff, beam, ruin, blast, h
       cleave?.update(realDt);
       altWas = altNow; redWas = down;
       giant?.update(realDt);
-      if (!remote) hole.update(dt, realDt, camera.position);
+      hole.update(dt, realDt, viewer.position);
       gather?.update(dt, realDt, camera);
       lodestar?.update(dt, realDt, camera);
       zenith?.update(cdt, realDt, viewer);
       nadir?.update(cdt, realDt, camera, tip);
       doom?.update(dt, realDt, camera);
       domain?.update(cdt, realDt, camera.position, Boolean(time && time.phase !== 'idle' && !time.only), walker.feet);
-      if (!remote) twister.update(dt, realDt, camera.position);
-      gaze?.update(cdt, realDt, camera, !hole.busy);
+      twister.update(dt, realDt, viewer.position);
+      gaze?.update(cdt, realDt, viewer, !hole.busy);
       smite?.update(cdt, realDt);
-      const hl = remote ? blast.light : hole.light.power >= twister.light.power ? hole.light : twister.light, bl0 = blast.light.power >= hl.power ? blast.light : hl, bl1g = gather && gather.light.power > bl0.power ? gather.light : bl0, bl1 = lodestar && lodestar.light.power > bl1g.power ? lodestar.light : bl1g, bl2z = zenith && zenith.light.power > bl1.power ? zenith.light : bl1, bl2 = nadir && nadir.light.power > bl2z.power ? nadir.light : bl2z, bl3 = doom && doom.light.power > bl2.power ? doom.light : bl2, bl4 = domain && domain.light.power > bl3.power ? domain.light : bl3, bl5 = gaze && gaze.light.power > bl4.power ? gaze.light : bl4, bl6 = smite && smite.light.power > bl5.power ? smite.light : bl5, bl = titan && titan.light.power > bl6.power ? titan.light : bl6;
+      const hl = hole.light.power >= twister.light.power ? hole.light : twister.light, bl0 = blast.light.power >= hl.power ? blast.light : hl, bl1g = gather && gather.light.power > bl0.power ? gather.light : bl0, bl1 = lodestar && lodestar.light.power > bl1g.power ? lodestar.light : bl1g, bl2z = zenith && zenith.light.power > bl1.power ? zenith.light : bl1, bl2 = nadir && nadir.light.power > bl2z.power ? nadir.light : bl2z, bl3 = doom && doom.light.power > bl2.power ? doom.light : bl2, bl4 = domain && domain.light.power > bl3.power ? domain.light : bl3, bl5 = gaze && gaze.light.power > bl4.power ? gaze.light : bl4, bl6 = smite && smite.light.power > bl5.power ? smite.light : bl5, bl = titan && titan.light.power > bl6.power ? titan.light : bl6;
       if (bl.power > flash.power * flash.power) lamp(1, bl.x, bl.y, bl.z, bl.r, bl.c, bl.power); else lamp(1, flash.x, flash.y, flash.z, flash.r, flash.c, flash.power * flash.power);
       const [ground, tree] = fire.lamps();
       lamp(2, ground.x, ground.y, ground.z, 15, [2.2, 0.85, 0.2], ground.power);

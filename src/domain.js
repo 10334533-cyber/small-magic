@@ -53,7 +53,7 @@ const SKYFN = /* glsl */ `
 `;
 const SKY = 'uniform sampler2D tRunes;\n' + SIGIL + SKYFN;
 
-export function createDomain({ air, world, fx, ruin, scene, camera, cleave, heard, strikes = true, thrift = () => false }) {
+export function createDomain({ air, world, fx, ruin, scene, camera, viewer = null, cleave, heard, strikes = true, thrift = () => false }) {
   let R = R0;
   const U = air.uniforms, rnd = fx.rnd, shared = () => Object.fromEntries(Object.keys(U).map((k) => [k, U[k]]));
   const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
@@ -601,7 +601,8 @@ export function createDomain({ air, world, fx, ruin, scene, camera, cleave, hear
         dome.visible = phase !== 'fall' && on > 0.01; dome.position.copy(C); dome.scale.setScalar(Math.max(0.01, R * size));
         dome.material.uniforms.uOn.value = on; dome.material.uniforms.uFlash.value = flash; dome.material.uniforms.uGrow.value = grow; dome.material.uniforms.uWritten.value = written; spread = Math.min(1, size);
         // (the page's part is only for whoever is inside it: from outside it is a dark ball, and the day as it was)
-        within += ((eye.distanceTo(C) < R * 0.97 ? 1 : 0) - within) * Math.min(1, realDt * 6); grade = on * shut * within;
+        // Strikes use the caster's eye. The tint belongs to whoever is inside.
+        within += (((viewer?.position ?? eye).distanceTo(C) < R * 0.97 ? 1 : 0) - within) * Math.min(1, realDt * 6); grade = on * shut * within;
         RINGS.forEach(([r, sides], i) => { U.uRing.value[i].set(C.x, C.z, R * r * Math.min(1, size), on * shut * (0.16 + 0.9 * flash)); U.uRingCol.value[i].set(2.3, 0.17, 0.1); U.uRingSides.value[i] = sides; });
         cuts.visible = phase !== 'rise';
         shards.visible = phase === 'finale' || phase === 'fall';

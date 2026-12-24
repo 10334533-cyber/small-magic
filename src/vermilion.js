@@ -88,9 +88,16 @@ export function createVermilion({ air, world, fx, ruin, scene, heard }) {
       const v = dir.clone().normalize(), mark = hooks.target?.() ?? null;
       // (it goes after them unless the look was well wide of them)
       const lock = Boolean(mark) && (hooks.wide ? hooks.wide(from, v) : v.angleTo(tmp.copy(mark).sub(from))) < LOCK;
-      // (going after them, it is loosed a little off the straight, its own way, and comes round) (pmar's)
-      if (lock) { const side = V().crossVectors(v, UP); if (side.lengthSq() < 1e-6) side.set(1, 0, 0); side.normalize().applyAxisAngle(v, Math.random() * Math.PI * 2); if (side.y < 0) side.y = -side.y; v.addScaledVector(side, Math.tan(0.25 + 0.35 * Math.random())).normalize(); }
       const n = told ? told.n ?? 1 : CLIP - left;
+      // (going after them, it is loosed a little off the straight, its own way, and comes round) (pmar's)
+      if (lock) {
+        const scatter = api.scatter?.(n) ?? Math.random;
+        const side = V().crossVectors(v, UP);
+        if (side.lengthSq() < 1e-6) side.set(1, 0, 0);
+        side.normalize().applyAxisAngle(v, scatter() * Math.PI * 2);
+        if (side.y < 0) side.y = -side.y;
+        v.addScaledVector(side, Math.tan(0.25 + 0.35 * scatter())).normalize();
+      }
       // (the other player's come as their page loosed them, and after a lag a burst of them can be more than there are
       // lights for: the oldest gives way)
       if (shots.length >= MOST) shots.shift();
@@ -128,6 +135,7 @@ export function createVermilion({ air, world, fx, ruin, scene, heard }) {
         }
         if (s.last && goal && !s.told) { const eta = (tmp2.copy(goal).sub(s.p).length() - 1.5) / SHOT_SPEED; if (eta < 0.24) { s.told = true; heard?.('vermilion', { what: 'coming', eta: Math.max(0, eta) }); } }
         if (step > 0) {
+          if (api.weave?.(s, dt, SHOT_SPEED)) { shots.splice(k, 1); continue; }
           const hit = world.aim(from, s.v, step), block = ruin ? ruin.ray(from, s.v, hit.dist) : null;
           if (block !== null) end = from.clone().addScaledVector(s.v, block);
           else if (!hit.none && hit.dist < step) end = hit.point.clone();

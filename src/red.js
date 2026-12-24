@@ -499,7 +499,14 @@ export function createRed({ scene, camera, world, ruin, fx, heard, drill, other 
           const u = T.MathUtils.clamp(tmp.sub(prior).dot(dir), 0, step);
           if (tmp.addScaledVector(dir, -u).length() < 0.83) block = Math.min(block ?? step, u);
         }
-        travel += block !== null ? Math.min(step, block) : step;
+        const moved = block !== null ? Math.min(step, block) : step;
+        // Test the actual unobstructed part of this flight step before the
+        // ordinary blast. An intercepted bolt cannot also hit a building.
+        if (api.intercept?.(prior, dir, moved, block !== null || travel + moved >= limit - .001)) {
+          api.clear();
+          return fired;
+        }
+        travel += moved;
         at.copy(launch).addScaledVector(dir, travel);
         api.dark = 0.24 * sat(1 - age * 5);
         api.shake = 0.74 * sat(1 - age * 5);

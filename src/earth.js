@@ -10,6 +10,7 @@
 // something breaks them, and are never taken away by time; and broken somewhere along its length, all of a pillar
 // comes down: on its way to its mark as well (a pillar coming at you can be struck down), and then it goes no further.
 import { surfaceAt } from './spell-world.js';
+import { rng } from './noise.js';
 import * as THREE from 'three';
 import { createDragons } from './earth-dragon.js';
 import { createAirRings } from './air-ring.js';
@@ -28,7 +29,7 @@ const D_GATHERS = 1.5, D_KICK = 3.6, D_KICK_FADES = 7.5, D_COILS = 0.55, D_FASTE
 /** Their ways: each of a volley has its own, on a fan round the straight way to the mark, from so near the level on one side to as near it on the other (rad); how far out the fan reaches (of the way there; m at least and at most), and how high over the straight way the lowest goes (m); how far each winds round its own way as it goes (m at most), and how long one winding is (m). */
 const D_FAN = 0.3, D_SIDE = 0.8, D_SIDE_MIN = 8, D_SIDE_MAX = 44, D_HIGH = 0.42, D_HIGH_MIN = 5, D_HIGH_MAX = 22, D_OVER = 4, D_WIND = 4, D_WAVE = 52;
 
-export function createEarth({ scene, world, ruin, fx, camera, heard, dragons = false, size = 1, lit = false }) {
+export function createEarth({ scene, world, ruin, fx, camera, heard, dragons = false, size = 1, lit = false, replica = false }) {
   // (how big its dragons are, and with them their ways, their rings and what they throw up: Z, and ZW for what should shrink less than they do)
   const Z = size, ZW = Math.sqrt(size);
   const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), rnd = fx.rnd;
@@ -122,7 +123,8 @@ export function createEarth({ scene, world, ruin, fx, camera, heard, dragons = f
       // (its own way: where on the fan, and so how far to one side and how high; and how it winds as it goes)
       const lane = c.lane ?? { th: Math.PI * (0.3 + 0.4 * Math.random()), ph: Math.random() * 6.283, hand: Math.random() < 0.5 ? -1 : 1 };
       // (no two alike: how far out, how high, where its top is, how it winds, how quick it is)
-      const some = (a, b) => a + (b - a) * Math.random(), wide = Math.min(D_SIDE_MAX, Math.max(D_SIDE_MIN, far0 * D_SIDE)) * some(0.88, 1.12) * ZW, tall = Math.min(D_HIGH_MAX, Math.max(D_HIGH_MIN, far0 * D_HIGH)) * some(0.8, 1.2) * ZW;
+      const random = c.random ?? Math.random;
+      const some = (a, b) => a + (b - a) * random(), wide = Math.min(D_SIDE_MAX, Math.max(D_SIDE_MIN, far0 * D_SIDE)) * some(0.88, 1.12) * ZW, tall = Math.min(D_HIGH_MAX, Math.max(D_HIGH_MIN, far0 * D_HIGH)) * some(0.8, 1.2) * ZW;
       const head = c.p.clone().setY(c.p.y - 0.15);
       const P = { head, v: V(0, 1, 0), s0: head.clone(), across: V(away.z, 0, -away.x), side: Math.cos(lane.th) * wide, high: D_OVER * Z + Math.sin(lane.th) * tall, wind: Math.min(D_WIND, 1 + far0 * 0.09) * some(0.7, 1.25) * ZW, wave: D_WAVE * some(0.8, 1.3), on: some(1.45, 1.85), top: some(0.66, 0.86), quick: some(0.86, 1.14), beat: some(0, 6.283), stands: D_STANDS + some(0, 0.1), speed: 0, kicks: [], kn: 0, kick: 0, ph: lane.ph, hand: lane.hand, u: 0, t: 0, since: 0, gone: 0, after: 0, fell: false, segs: [], done: false, broken: -1, spike: null, dragon: D };
       // (how long its way is, and so where along it its bursts come)
@@ -134,12 +136,18 @@ export function createEarth({ scene, world, ruin, fx, camera, heard, dragons = f
     pillars.push({ head: c.p.clone().setY(c.p.y - 0.15), v: V(0, 1, 0), t: 0, since: 0, segs: [], done: false, broken: -1, spike: spikes[spikeNext++ % spikes.length] });
   }
   /** A volley's ways, given out as it is loosed: each circle its own place on the fan, in the order they stand across the way to the mark, so that no dragon's way crosses another's; and they wind the same way round, a little out of step. */
-  function lanes(list) {
+  function lanes(list, seed) {
     if (!pool || !list.length) return;
+    const random = seed == null ? Math.random : rng(seed);
+    const spread = seed == null ? rnd : n => (random() * 2 - 1) * n;
     const g0 = goal(tmp), mid = V(); for (const c of list) mid.add(c.p); mid.multiplyScalar(1 / list.length);
     const ax = V(mid.z - g0.z, 0, g0.x - mid.x); if (ax.lengthSq() < 1e-4) ax.set(1, 0, 0); ax.normalize();
-    const order = [...list].sort((a, b) => a.p.dot(ax) - b.p.dot(ax)), ph = Math.random() * 6.283, hand = Math.random() < 0.5 ? -1 : 1;
-    order.forEach((c, k) => { const f = order.length > 1 ? k / (order.length - 1) : 0.3 + 0.4 * Math.random(); c.lane = { th: Math.PI - D_FAN - f * (Math.PI - 2 * D_FAN) + (order.length > 1 ? rnd(0.22 * (Math.PI - 2 * D_FAN) / (order.length - 1)) : 0), ph: ph + k * 0.6 + rnd(0.5), hand }; });
+    const order = [...list].sort((a, b) => a.p.dot(ax) - b.p.dot(ax)), ph = random() * 6.283, hand = random() < 0.5 ? -1 : 1;
+    order.forEach((c, k) => {
+      const f = order.length > 1 ? k / (order.length - 1) : 0.3 + 0.4 * random();
+      c.lane = { th: Math.PI - D_FAN - f * (Math.PI - 2 * D_FAN) + (order.length > 1 ? spread(0.22 * (Math.PI - 2 * D_FAN) / (order.length - 1)) : 0), ph: ph + k * 0.6 + spread(0.5), hand };
+      if (seed != null) c.random = rng(Math.floor(random() * 0x100000000));
+    });
   }
   /** Where a dragon's way is, so far along it (0 where it breaks out, 1 at its mark `g`): it rears up out of the ground, swings out to its own side and over, and comes down and in on its mark; winding round that way as it goes. */
   function way(P, g, u, out) {
@@ -226,13 +234,18 @@ export function createEarth({ scene, world, ruin, fx, camera, heard, dragons = f
     shake = Math.max(shake, 0.9 * Math.max(0.3, 1 - p.distanceTo(camera.position) / 50));
     // (only what is built is broken where it strikes; and its own pieces, roused by that, are kept standing)
     if (ruin?.touches(p, 1.2, true)) { ruin.blast(p, 2.2, 1.6); keepAll(); }
-    hooks.landed?.(p);
+    hooks.landed?.(p, P.v);
     const r = hooks.rival;
     if (r?.present && p.distanceTo(tmp.set(r.feet.x, r.feet.y + 1.1, r.feet.z)) < NEAR + 1 && !hooks.block?.(V().copy(p).addScaledVector(P.v, -3), p)) { tmp2.copy(P.v).multiplyScalar(22); tmp2.y = Math.max(tmp2.y, 8); r.knock(tmp2); r.warded?.(8); hooks.impact?.(p.clone()); }
     for (let k = 0; k < 40; k++) fx.spawn({ kind: 1, x: p.x, y: p.y, z: p.z, vx: P.v.x * 6 + rnd(7), vy: 2 + rnd(6), vz: P.v.z * 6 + rnd(7), life: 0.4 + 0.4 * Math.random(), size: [0.08, 0.02], colour: [1, 0.75, 0.4], grav: -9, drag: 1 });
     for (let k = 0; k < 10; k++) fx.spawn({ kind: 2, x: p.x + rnd(1), y: p.y, z: p.z + rnd(1), vx: rnd(3), vy: 1 + 2 * Math.random(), vz: rnd(3), life: 1.5 + Math.random(), size: [0.8, 2.6], colour: [0.55, 0.47, 0.4], alpha: 0.35, drag: 1 });
   }
 
+  function launch(list, seed) {
+    lanes(list, seed);
+    if (pool && list.length) heard?.('dragon', { what: 'loose', n: list.length, x: list[0].p.x, z: list[0].p.z });
+    list.forEach((c, n) => { c.at = clock + n * STAGGER; c.waiting = true; });
+  }
   const api = {
     get phase() { return phase; },
     /** While it is held: circles being written. */
@@ -251,19 +264,30 @@ export function createEarth({ scene, world, ruin, fx, camera, heard, dragons = f
     set block(fn) { hooks.block = fn; },
     /** Told where a pillar's blow lands on whom it went after: fn(p). */
     set impact(fn) { hooks.impact = fn; },
-    /** Told where every blow lands, whoever it went after or no one: fn(p). */
+    /** Told where every blow lands, whoever it went after or no one: fn(p, direction). */
     set landed(fn) { hooks.landed = fn; },
     /** Two players: told of each circle written (fn(where)), of their loosing (fn()), of their loss (fn()). */
+    set sketch(observer) { hooks.sketch = observer; },
     set wrote(fn) { hooks.wrote = fn; }, set loosed(fn) { hooks.loosed = fn; }, set dropped(fn) { hooks.dropped = fn; },
     /** A circle written at p, by one who has no look to write with (the rival). */
     circleAt(p) {
+      if (replica) phase = 'draw';
       const at = V(p.x, surfaceAt(world, p.x, p.z) + 0.08, p.z), c = { i: slot++ % POOL, p: at, born: clock, broke: -99, seed: Math.random() * 50, at: 0 };
       circles.push(c); writeCircle(c); heard?.('constellation', { what: 'write' });
     },
     /** Every circle written and not yet broken opens, one after another. */
-    loose() { const list = circles.filter((c) => c.broke < -50 && !c.waiting); lanes(list); if (pool && list.length) heard?.('dragon', { what: 'loose', n: list.length, x: list[0].p.x, z: list[0].p.z }); list.forEach((c, n) => { c.at = clock + n * STAGGER; c.waiting = true; }); },
+    loose(markAt, seed) {
+      if (replica) {
+        if (phase !== 'draw') return;
+        phase = 'idle';
+        mark.copy(markAt);
+        hooks.loosed?.();
+      }
+      launch(circles.filter((c) => c.broke < -50 && !c.waiting), seed);
+    },
     /** Each frame while it is in hand: the button, the eye and the way it looks. Held, it writes; let go, the pillars rise. */
     hold(down, eye, dir) {
+      if (replica) return;
       if (down && phase === 'idle' && wait <= 0) { phase = 'draw'; heard?.('constellation', { what: 'begin' }); }
       if (phase !== 'draw') return;
       const at = onGround(eye, dir);
@@ -280,7 +304,12 @@ export function createEarth({ scene, world, ruin, fx, camera, heard, dragons = f
       if (!down) {
         // let go: each circle in turn breaks open and its pillar rises
         phase = 'idle'; wait = 0.3; hooks.loosed?.();
-        { const list = circles.filter((c) => c.broke < -50); lanes(list); if (pool && list.length) heard?.('dragon', { what: 'loose', n: list.length, x: list[0].p.x, z: list[0].p.z }); list.forEach((c, n) => { c.at = clock + n * STAGGER; c.waiting = true; }); }
+        if (hooks.sketch) {
+          // Use the exact release point even when it lies between marks.
+          const seed = Math.floor(Math.random() * 0x100000000);
+          hooks.sketch.loose(mark, seed);
+          api.loose(mark, seed);
+        } else launch(circles.filter((c) => c.broke < -50));
       }
     },
     /** It is put away (another spell taken up) while circles are being written: they rise as they are. */
@@ -295,7 +324,7 @@ export function createEarth({ scene, world, ruin, fx, camera, heard, dragons = f
       // (and what goes with them in flight: a ring of air and a sheath, never otherwise drawn before the first is loosed)
       booms?.spawn(V(p.x, p.y - 60, p.z), V(0, 1, 0), 70, { life: 0.2, gain: 0.01 }); warmSheath = sheaths?.take() ?? null; if (warmSheath) sheaths.wear(warmSheath, V(p.x, p.y - 60, p.z), V(0, 1, 0), 1e3);
     },
-    clear() { pool?.clear(); booms?.clear(); sheaths?.clear(); warming = 0; phase = 'idle'; circles.length = 0; pillars.length = 0; for (const m of spikes) m.visible = false; aS.array.fill(-99); aS.needsUpdate = true; },
+    clear() { if (replica || hooks.sketch) wait = 0; pool?.clear(); booms?.clear(); sheaths?.clear(); warming = 0; phase = 'idle'; circles.length = 0; pillars.length = 0; for (const m of spikes) m.visible = false; aS.array.fill(-99); aS.needsUpdate = true; },
     update(dt, realDt) {
       clock += realDt; mat.uniforms.uNow.value = clock;
       shake = Math.max(0, shake - realDt * 2.5); wait = Math.max(0, wait - realDt);

@@ -760,8 +760,14 @@ export function createLodestar({ air, world, fx, ruin, scene, heard = null }) {
       if (phase === 'wind') { api.clear(); return; }
       if (phase === 'out') { phase = 'crush'; since = 0; say('lodeCrush', { x: C.x, y: C.y, z: C.z }); }
     },
+    /** A fusion takes the star, leaving the cuts it already made. */
+    absorb() {
+      if (phase === 'idle') return;
+      world.tellDug?.(Infinity, 2, true);
+      api.clear(true);
+    },
     /** Everything it made is taken away (the meadow is being put back). */
-    clear() {
+    clear(absorbed = false) {
       if ((phase === 'out' || phase === 'crush') && stones > 0) ruin?.moonBurst(C, 0);
       if (phase !== 'idle') say('lodeClear', {});
       phase = 'idle'; for (const s of pool) if (s?.on) s.on = false;
@@ -770,8 +776,11 @@ export function createLodestar({ air, world, fx, ruin, scene, heard = null }) {
       for (let i = 0; i < used; i++) shards.setMatrixAt(i, M.makeScale(0, 0, 0));
       shards.instanceMatrix.needsUpdate = true; used = 0; shards.count = lines.count = 0; stones = 0;
       heart.visible = star.visible = rays.visible = ribbons.visible = false; dark = shake = tremble = fov = ink = flare = on = 0; pace = 1; stop = 0; ring = 9; light.power = 0; nova.on = false; novaT = -1;
-      if (fx.attract === pull) { fx.attract = null; U.uHole.value.w = 0; U.uPush.value[3].w = 0; }
-      if (world.dugLater) world.dugLater.length = 0;
+      // The other caster may now own the shared particle pull, while this
+      // star's own field is still bending grass around the fusion point.
+      if (absorbed || fx.attract === pull) { U.uHole.value.w = 0; U.uPush.value[3].w = 0; }
+      if (fx.attract === pull) fx.attract = null;
+      if (world.dugLater && !absorbed) world.dugLater.length = 0;
     },
     /** The programs it draws with are built before it is first cast (a frame of them, out of sight). */
     warm(p) {

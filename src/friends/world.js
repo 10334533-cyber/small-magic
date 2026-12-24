@@ -7,6 +7,20 @@ import { Vector3 } from 'three';
 const coords = a => Array.isArray(a) && a.length === 2 && a.every(n => Number.isFinite(n) && Math.abs(n) <= 2048);
 const positive = (n, max) => Number.isFinite(n) && n > 0 && n <= max;
 const quiet = { spawn() {} };
+const fieldNames = ['orbit', 'moon', 'twist', 'press'];
+
+function fieldLabel(field) {
+  const c = field?.centre;
+  return c && [field.channel, c.x, c.y, c.z];
+}
+
+function carriedField(a) {
+  if (!Array.isArray(a) || a.length !== 4 || typeof a[0] !== 'string' ||
+      !a.slice(1).every(n => Number.isFinite(n) && Math.abs(n) < 2048)) return null;
+  // The host's local field is the guest's replica, and vice versa.
+  const peer = a[0].startsWith('peer:'), kind = peer ? a[0].slice(5) : a[0];
+  return fieldNames.includes(kind) ? { channel: peer ? kind : 'peer:' + kind, centre: new Vector3().fromArray(a, 1) } : null;
+}
 
 function terrainCommand(key, args) {
   if (key === 'cap') {
@@ -65,6 +79,12 @@ function replay(command, edits) {
     if (args.length === 6 && positive(radius, 128)) edits.sweep?.({ x, y, z }, radius, { x: dx, z: dz }, quiet);
     return;
   }
+  if (key === 'scour') {
+    const [x, z, inner, outer, far] = args;
+    if (args.length === 5 && inner >= 0 && inner < outer && positive(outer, 128) && positive(far, 128))
+      edits.scour?.(x, z, inner, outer, far);
+    return;
+  }
   const [x, z, r, depth, lip, rays, spread] = args;
   if (!positive(r, 128)) return;
   if (key === 'dig' && args.length === 7 && r <= 48 && positive(depth, 20) && positive(spread, 3)) {
@@ -95,12 +115,12 @@ export function createSharedWorld({ host, vale, world, ruin, send }) {
       if (resetting) return edit(...args);
       if (!host) return 0;
       const result = edit(...args);
-      const command = key === 'cap' && !result ? null : terrainCommand(key, args);
+      const command = (key === 'cap' || key === 'scour') && !result ? null : terrainCommand(key, args);
       if (command) journal.push(command);
       return result;
     });
   }
-  for (const key of ['dig', 'gash', 'bare', 'boil', 'unboil']) watch(world, key);
+  for (const key of ['dig', 'gash', 'bare', 'boil', 'unboil', 'scour']) watch(world, key);
   watch(world, 'fault');
   watch(world, 'cap');
   edits.trench = (x, z, dx, dz, spring) => {
@@ -112,14 +132,39 @@ export function createSharedWorld({ host, vale, world, ruin, send }) {
   watch(world.woods, 'sweep');
 
   const fell = vegetation.applyBreaks.bind(vegetation);
+  function collectTrees(carry) {
+    if (revision === vegetation.revision) return;
+    revision = vegetation.revision;
+    const trees = vegetation.destroyedIds();
+    if (trees.length > treeCount) pending.push({ trees: trees.slice(treeCount), carry });
+    treeCount = trees.length;
+  }
+  let lifting;
   if (host) {
     // onChange carries the impact, onBreak restricts forwarding to local
     // damage. Copy the position now since spells reuse their vectors.
-    let impact;
+    let impact, carry;
+    // Gravity spells remove an exact set of structural parts every time
+    // they pick up debris. Send only the field and its centre alongside
+    // those IDs. Both sides animate their own bounded pool of loose pieces.
+    const fracture = model.fracture.bind(model);
+    replace(model, 'fracture', (ids, origin, field) => {
+      const before = carry;
+      carry = fieldLabel(field);
+      try { return fracture(ids, origin); }
+      finally { carry = before; }
+    });
+    // Keep trees already felled by an impact out of the next field's pull.
+    replace(vegetation, 'applyBreaks', (ids, origin, field) => {
+      if (field) collectTrees();
+      const count = fell(ids, origin);
+      if (field && count) collectTrees(fieldLabel(field));
+      return count;
+    });
     undo.push(model.onChange((_, hit) => {
       impact = hit?.point && [hit.point.x, hit.point.y, hit.point.z, hit.radius, hit.power];
     }));
-    undo.push(model.onBreak(ids => pending.push({ parts: ids.map(id => index.get(id)), impact })));
+    undo.push(model.onBreak(ids => pending.push({ parts: ids.map(id => index.get(id)), impact, carry })));
   } else {
     // Both seats cast for immediate visual feedback. Keep heave, dust,
     // aim and collision queries live, but never decide damage on a guest.
@@ -132,46 +177,62 @@ export function createSharedWorld({ host, vale, world, ruin, send }) {
     suppress(ruin, 'blast', 'treeFall', 'flatten', 'erase');
     suppress(model, 'blast', 'fracture');
     suppress(vegetation, 'blast', 'applyBreaks');
+    // Only animate IDs that actually changed, even on duplicate delivery.
+    undo.push(model.onChange(ids => {
+      if (lifting) ruin.carryPieces?.(ids, lifting.channel, lifting.centre);
+    }));
   }
 
-  // Ice changes the walkable water surface. Track frost and growth through
-  // Time's cell hook, including bolts that melt ice directly. Flames simulate
-  // locally, but a late join also gets the charred ground under the fire.
+  // Ice changes the walkable water surface. Share frost, growth and scorch
+  // marks through Time's cell hook, including bolts that melt ice directly.
+  // Flames still flicker locally. Only send the settled burn, not every tick.
   const state = world.state, changed = state.changed;
-  const marks = new Uint16Array(state.data.length / 4), dirty = new Set();
+  const marks = new Uint32Array(state.data.length / 4), dirty = new Set();
   const cellStride = 2 ** 24;
   replace(state, 'changed', i => {
     if (!resetting && i >= 0) {
       const at = i * 4;
       if (host) {
-        const mark = state.data[at + 1] | (state.data[at + 3] << 8);
-        if (marks[i] !== mark) {
+        const mark = state.data[at] | (state.data[at + 1] << 8) | (state.data[at + 3] << 16);
+        if (marks[i] !== mark && (!state.data[at + 2] || state.data[at] === 255 || (marks[i] ^ mark) >= 256)) {
           marks[i] = mark;
           dirty.add(i);
         }
       } else {
-        state.data[at + 1] = marks[i] & 255;
-        state.data[at + 3] = marks[i] >> 8;
+        state.data[at] = marks[i] & 255;
+        state.data[at + 1] = (marks[i] >> 8) & 255;
+        state.data[at + 3] = marks[i] >> 16;
       }
     }
     changed?.(i);
   });
 
-  let markDelay = 0;
+  let delay = 0;
+  function drained() {
+    return !pending.length && !dirty.size && cursor === journal.length && revision === vegetation.revision;
+  }
   function flush(dt = Infinity) {
     if (!host || disposed || resetting) return;
-    markDelay = Math.max(0, markDelay - dt);
-    if (revision !== vegetation.revision) {
-      revision = vegetation.revision;
-      const trees = vegetation.destroyedIds();
-      if (trees.length > treeCount) pending.push({ trees: trees.slice(treeCount) });
-      treeCount = trees.length;
-    }
+    // Two gravity spells and a sustained beam can produce many fractures
+    // per frame. Batch them in order without losing individual impacts.
+    delay = Math.max(0, delay - dt);
+    if (delay > 0 || drained()) return;
+    delay = 1 / 30;
+    collectTrees();
     // The link is ordered. Keep an unsent prefix until the socket accepts
     // it, or replace it with a fresh snapshot after a disconnect.
     while (pending.length) {
-      if (send(pending[0]) === false) return;
-      pending.shift();
+      let count = 1;
+      if (!pending[0].full) {
+        let ids = pending[0].parts?.length || pending[0].trees?.length || 0;
+        while (count < pending.length && count < 64) {
+          ids += pending[count].parts?.length || pending[count].trees?.length || 0;
+          if (ids > 6400) break;
+          count++;
+        }
+      }
+      if (send(count === 1 ? pending[0] : { changes: pending.slice(0, count) }) === false) return;
+      pending.splice(0, count);
     }
     while (cursor < journal.length) {
       let end = cursor, bytes = 0;
@@ -181,19 +242,16 @@ export function createSharedWorld({ host, vale, world, ruin, send }) {
       if (send({ from: cursor, terrain: journal.slice(cursor, end) }) === false) return;
       cursor = end;
     }
-    // A held Frost beam can update the same cells at 240 Hz. Coalesce
-    // those edits before the link and the guest's state texture upload.
-    if (markDelay > 0 || !dirty.size) return;
     while (dirty.size) {
       const cells = [];
       for (const i of dirty) {
-        cells.push(i * cellStride + marks[i] * 256 + state.data[i * 4]);
+        marks[i] = (marks[i] & 0xffff00) | state.data[i * 4];
+        cells.push(i * cellStride + marks[i]);
         if (cells.length === 4096) break;
       }
       if (send({ cells }) === false) return;
       for (const word of cells) dirty.delete(Math.floor(word / cellStride));
     }
-    markDelay = 1 / 30;
   }
 
   function snapshot() {
@@ -207,6 +265,32 @@ export function createSharedWorld({ host, vale, world, ruin, send }) {
     flush();
   }
 
+  function applyDamage(m) {
+    if (Array.isArray(m.parts) && m.parts.length <= names.length &&
+        m.parts.every(i => Number.isInteger(i) && i >= 0 && i < names.length)) {
+      const ids = m.parts.map(i => names[i]);
+      if (m.full) model.applySnapshot({ v: 1, broken: ids });
+      else {
+        lifting = carriedField(m.carry);
+        let changed;
+        try { changed = model.applyBreaks(ids); }
+        finally { lifting = null; }
+        if (changed && Array.isArray(m.impact) && m.impact.length === 5 && m.impact.every(Number.isFinite)) {
+          const [x, y, z, radius, power] = m.impact;
+          if (positive(radius, 128) && positive(power, 64)) model.flying?.collapse(ids, model.parts, { point: { x, y, z }, radius, power });
+        }
+      }
+    }
+    if (Array.isArray(m.trees) && m.trees.length <= world.trees.length && m.trees.every(Number.isInteger)) {
+      if (m.full) vegetation.restoreDestroyed(m.trees);
+      else {
+        const field = carriedField(m.carry);
+        const fresh = field && Array.from(new Set(m.trees), i => world.trees[i]).filter(t => t && !t.down);
+        if (fell(m.trees) && field) ruin.carryTrees?.(fresh, field.channel, field.centre);
+      }
+    }
+  }
+
   function receive(m) {
     if (host || disposed || resetting || !m) return;
     if (Array.isArray(m.terrain) && Number.isSafeInteger(m.from) && m.from >= 0 &&
@@ -216,27 +300,17 @@ export function createSharedWorld({ host, vale, world, ruin, send }) {
         cursor++;
       }
     }
-    if (Array.isArray(m.parts) && m.parts.length <= names.length &&
-        m.parts.every(i => Number.isInteger(i) && i >= 0 && i < names.length)) {
-      const ids = m.parts.map(i => names[i]);
-      if (m.full) model.applySnapshot({ v: 1, broken: ids });
-      else if (model.applyBreaks(ids) && Array.isArray(m.impact) && m.impact.length === 5 && m.impact.every(Number.isFinite)) {
-        const [x, y, z, radius, power] = m.impact;
-        if (positive(radius, 128) && positive(power, 64)) model.flying?.collapse(ids, model.parts, { point: { x, y, z }, radius, power });
-      }
-    }
-    if (Array.isArray(m.trees) && m.trees.length <= world.trees.length && m.trees.every(Number.isInteger)) {
-      if (m.full) vegetation.restoreDestroyed(m.trees);
-      else fell(m.trees);
-    }
+    if (Array.isArray(m.changes) && m.changes.length <= 64) {
+      for (const change of m.changes) if (change && !change.full) applyDamage(change);
+    } else applyDamage(m);
     if (Array.isArray(m.cells) && m.cells.length <= 4096) {
       for (const word of m.cells) {
         if (!Number.isInteger(word) || word < 0 || word >= marks.length * cellStride) continue;
         const i = Math.floor(word / cellStride), at = i * 4;
-        marks[i] = (word >>> 8) & 65535;
+        marks[i] = word & 0xffffff;
         state.data[at] = word & 255;
-        state.data[at + 1] = marks[i] & 255;
-        state.data[at + 3] = marks[i] >> 8;
+        state.data[at + 1] = (marks[i] >> 8) & 255;
+        state.data[at + 3] = marks[i] >> 16;
         changed?.(i);
       }
       state.touch();
@@ -252,7 +326,7 @@ export function createSharedWorld({ host, vale, world, ruin, send }) {
       revision = vegetation.revision;
       dirty.clear();
       marks.fill(0);
-      markDelay = 0;
+      delay = 0;
       resetting = false;
     }
   }
@@ -261,5 +335,5 @@ export function createSharedWorld({ host, vale, world, ruin, send }) {
     for (const restore of undo.splice(0)) restore();
     reset();
   }
-  return { receive, flush, snapshot, reset, dispose };
+  return { receive, flush, snapshot, reset, dispose, get drained() { return drained(); } };
 }

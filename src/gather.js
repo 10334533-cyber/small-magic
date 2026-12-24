@@ -36,7 +36,7 @@ const WIDE = 112, THROW = 50;
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 const sstep = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 
-export function createGather({ air, world, fx, ruin, scene, fire = null, heard = null, quality = null }) {
+export function createGather({ air, world, fx, ruin, scene, fire = null, heard = null, quality = null, viewer = null }) {
   const U = air.uniforms, rnd = fx.rnd;
 
   // ---- How much of it this machine can carry. It is all there (1) on a machine that keeps up, which is asked
@@ -494,6 +494,7 @@ export function createGather({ air, world, fx, ruin, scene, fire = null, heard =
     get busy() { return phase !== 'idle' && !(phase === 'after' && since > 2.5); },
     /** Which part of it this is: idle, rise, gather, hush, fall, after. */
     get phase() { return phase; },
+    get drawing() { return phase === 'gather' && struck; },
     /** How far it has got, 0 to 1: how hard it pulls, how big the ball is. */
     get heat() { return phase === 'gather' || phase === 'hush' ? heat : phase === 'rise' ? 0.04 : 0; },
     get centre() { return C; }, get ground() { return G; }, get radius() { return R; },
@@ -553,9 +554,11 @@ export function createGather({ air, world, fx, ruin, scene, fire = null, heard =
       slabs.instanceMatrix.needsUpdate = true; used = 0; slabs.count = 0;
       orb.visible = aura.visible = core.visible = false; dark = shake = tremble = fov = white = shockP = clear = quiet = cover = gold = flare = surge = punch = bump = 0; pace = 1; ringT = 9; crushT = -1;
       hot = 0; burn.visible = false; cloud.hide(); burnA = 0; shell.visible = false; dust.on = false; hollow = null;
-      ray.set(C, C, 0, 0.1, 0.1, [1, 1, 1], [1, 1, 1], 0); light.power = 0; crack = deep = ink = lens = lensPull = 0; post.on = false; fissures.length = 0; blowK = 0; world.blow?.(blowDir, 0, 0);
+      ray.set(C, C, 0, 0.1, 0.1, [1, 1, 1], [1, 1, 1], 0); light.power = 0; crack = deep = ink = lens = lensPull = 0; post.on = false; fissures.length = 0; blowK = 0;
+      if (!viewer) world.blow?.(blowDir, 0, 0);
       if (fx.attract === pull) fx.attract = null;
-      U.uHole.value.w = 0; U.uPush.value[3].w = 0; world.eclipse?.(0, 0, 0); if (world.dugLater) world.dugLater.length = 0;
+      U.uHole.value.w = 0; U.uPush.value[3].w = 0;
+      if (!viewer) { world.eclipse?.(0, 0, 0); if (world.dugLater) world.dugLater.length = 0; }
     },
     /** The programs it draws with are built before it is first cast (a frame of them, out of sight). */
     warm(p) { C.copy(p); R = 2; orb.visible = aura.visible = core.visible = true; aura.material.uniforms.uOn.value = 0.01; orb.position.copy(p); aura.position.copy(p); core.position.copy(p); orb.scale.setScalar(0.01); aura.scale.setScalar(0.01); core.scale.setScalar(0.01); slabs.count = 1; slabs.setMatrixAt(0, M.makeScale(0.001, 0.001, 0.001).setPosition(p)); slabs.instanceMatrix.needsUpdate = true; warming = 3; },
@@ -779,13 +782,15 @@ export function createGather({ air, world, fx, ruin, scene, fire = null, heard =
         wantClear = Math.max(0, 1 - since / 4); wantGold = 0.5 * Math.exp(-since * 0.7);
         if (since > 13.5 && !pool.some((s) => s?.on && s.mode === 'debris')) { phase = 'idle'; post.on = false; cloud.hide(); shell.visible = false; dust.on = false; light.power = 0; U.uShock.value.w = 0; }
       // (what is left to tell the physics of the dug ground is told a piece at a time: all at once it was a tenth of a second)
-      } else { tremble = 0; quiet = 0; white = Math.max(0, white - realDt * 3); post.on = false; if (world.dugLater?.length && (tick++ & 1) === 0) world.tellDug(1); }
+      } else { tremble = 0; quiet = 0; white = Math.max(0, white - realDt * 3); post.on = false; if (!viewer && world.dugLater?.length && (tick++ & 1) === 0) world.tellDug(1); }
       // (the clouds come back over half a minute)
       if (phase !== 'after' && blowK > 0) blowK = Math.max(0, blowK - dt / 28);
-      world.blow?.(blowDir, blowR, blowK);
+      // In Friends the local wizard owns the sky and camera effects. The
+      // other orb tracks its caster's eye but faces this screen.
+      if (!viewer) world.blow?.(blowDir, blowR, blowK);
       Qm.setFromAxisAngle(axis, turn); Qi.copy(Qm).invert();
       draw(dt, haste);
-      if (phase !== 'idle') show(camera);
+      if (phase !== 'idle') show(viewer ?? camera);
       // (its beam while it gathers; and falling, the same ribbon is its wake of fire, from the ball up to where it fell from)
       if (phase === 'fall') ray.set(tA.set(C.x, C.y + R * 1.05, C.z), tB.set(C.x, fellFrom + R * 2.2, C.z), 0, R * 0.7, R * 0.1, [1.5, 0.36, 0.06], [2.4, 1.2, 0.4], 1.1 * hot);
       else ray.set(under, foot, 0, 0.3 + R * 0.1, rayW, [1.5, 1.5, 1.42], [2.6, 2.6, 2.5], phase === 'gather' || phase === 'hush' ? rayP : 0);
@@ -797,7 +802,7 @@ export function createGather({ air, world, fx, ruin, scene, fire = null, heard =
       clear += (wantClear - clear) * Math.min(1, realDt * 1.5);
       cover += (wantCover - cover) * Math.min(1, realDt * (wantCover > cover ? 7 : 3.5)); if (cover < 0.004 && wantCover === 0) cover = 0;
       gold += (wantGold - gold) * Math.min(1, realDt * 1.5); if (gold < 0.004 && wantGold === 0) gold = 0;
-      world.eclipse?.(clear, cover, gold, Math.asin(Math.min(0.9, Math.max(ORB, R * 0.92) / Math.max(4, eye.distanceTo(C)))));
+      if (!viewer) world.eclipse?.(clear, cover, gold, Math.asin(Math.min(0.9, Math.max(ORB, R * 0.92) / Math.max(4, eye.distanceTo(C)))));
     },
   };
   let warming = 0, tick = 0, ringOn = false;

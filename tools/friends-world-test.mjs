@@ -27,7 +27,8 @@ async function seat(host) {
   const vegetation = vale.vegetation = createVegetation({ ...vale, headless: true });
   model.finalize();
   const ruin = createFallbackRuin(vale);
-  const hooks = [world.dig, world.gash, world.state.changed, ruin.blast, model.fracture, vegetation.applyBreaks];
+  const hooks = () => [world.dig, world.gash, world.scour, world.state.changed, ruin.blast, model.fracture, vegetation.applyBreaks];
+  const initial = hooks();
   const shared = createSharedWorld({ host, vale, world, ruin, send(m) {
     assert(host, 'guest echoed world state');
     if (blocked) return false;
@@ -48,7 +49,7 @@ async function seat(host) {
   }
   function dispose() {
     shared.dispose();
-    assert.deepEqual([world.dig, world.gash, world.state.changed, ruin.blast, model.fracture, vegetation.applyBreaks], hooks);
+    assert.deepEqual(hooks(), initial);
     ruin.dispose();
     model.dispose();
     vegetation.dispose();
@@ -82,6 +83,8 @@ b.ruin.blast(point, 31, 4);
 b.ruin.treeFall(b.world.trees[1], 1, 0);
 b.world.dig(-17, -7, 10, 5);
 b.world.gash([[-14, -2], [-12, -1]], 4, 2);
+assert(!b.world.scour(-17, -7, 0, 15, 19));
+b.world.mark(-17, -7, 4, 0, .9);
 b.world.mark(-17, -7, 4, 1, 1);
 b.world.mark(-17, -7, 4, 3, 1);
 b.world.boil(-17, -7, 6);
@@ -104,9 +107,11 @@ a.world.mark(-17, -7, 42, 1, .85);
 a.world.mark(-13, -7, 13, 3, .6);
 blocked = true;
 a.shared.flush();
+assert(!a.shared.drained);
 assert.equal(packets.length, 0);
 blocked = false;
 a.shared.flush();
+assert(a.shared.drained);
 assert(packets.filter(p => p.cells).length > 1);
 deliver();
 assert(b.ruin.stats().awake > 0, 'impact debris');
@@ -180,6 +185,102 @@ a.reset();
 b.reset();
 compare();
 
+// Gaze starts its first ring at zero. Gather may cross it with another
+// crater, stripping overlapping ground and charring grass as it spreads.
+assert(a.world.scour(-17, -7, 0, 15, 19) > 0);
+a.world.dig(-17, -5, 6, 3.2, { lip: .3, rays: 0, spread: 1.5 });
+assert(a.world.scour(-17, -7, 15, 19, 19.5) > 0);
+assert(a.world.scour(-15, -9, 3, 32, 112) > 0);
+assert(a.world.scour(-15, -9, 32, 108, 112) > 0);
+a.world.mark(-17, -7, 7, 0, .75);
+a.world.mark(-15, -9, 3, 1, .4);
+a.world.mark(-15, -9, 4, 3, .6);
+a.shared.flush();
+assert.equal(packets.flatMap(p => p.terrain ?? []).filter(op => op[0] === 'scour').length, 4);
+deliver();
+b.reset();
+blocked = true;
+a.shared.snapshot();
+assert(!a.shared.drained);
+blocked = false;
+a.shared.flush();
+assert(a.shared.drained);
+deliver();
+a.reset();
+b.reset();
+compare();
+
+// The host decides which roofs and walls lift. A remote-orbit packet
+// arriving twice should never create two sets of floating solids.
+const up = new Vector3(0, 1, 0);
+const remoteA = a.ruin.peerFields(), remoteB = b.ruin.peerFields();
+remoteB.orbit(point, up, 12, 2.1, .6, .1);
+assert.equal(b.ruin.held, 0);
+a.ruin.orbit(point, up, 12, 2.1, .6, .1);
+assert(a.ruin.held > 0);
+a.shared.flush();
+deliver();
+assert(b.ruin.held > 0);
+b.ruin.fling(point, 8);
+assert(b.ruin.held > 0, 'guest cannot release the host’s debris');
+remoteB.fling(point, 8);
+a.ruin.fling(point, 8);
+assert.equal(b.ruin.held, 0);
+a.shared.flush();
+deliver();
+a.reset();
+b.reset();
+
+// Two simultaneous pulls in the woods must not steal each other's trunks
+// or collect a tree already felled by a different spell in the same frame.
+const treePoint = i => new Vector3().copy(a.world.trees[i]);
+const first = treePoint(2), second = treePoint(3);
+a.ruin.treeFall(a.world.trees[1], 1, 0);
+a.ruin.orbit(first, up, .35, 2.1, .6, .1);
+remoteA.orbit(second, up, .35, 2.1, .6, .1);
+a.shared.flush();
+deliver();
+assert.equal(a.ruin.held, 2);
+assert.equal(b.ruin.held, 2);
+b.ruin.fling(second, 8);
+assert.equal(b.ruin.held, 1);
+remoteB.fling(first, 8);
+assert.equal(b.ruin.held, 0);
+a.reset();
+b.reset();
+
+// A guest Gaze also needs the inverse mapping, from peer:press to press.
+assert(remoteA.squashTake(point, 12) > 0);
+b.ruin.squashTake(point, 12);
+remoteA.squashTo(0, .05);
+a.shared.flush();
+deliver();
+assert(b.ruin.held > 0);
+remoteB.squashEnd();
+assert(b.ruin.held > 0);
+b.ruin.squashEnd();
+assert.equal(b.ruin.held, 0);
+remoteA.squashEnd();
+a.reset();
+b.reset();
+compare();
+
+// High-refresh sessions can break multiple parts every tick. The relay
+// also needs room for the pose and spell streams under its message limit.
+let broken = 0;
+for (const id of a.model.ids()) {
+  if (!a.model.fracture([id])) continue;
+  a.shared.flush(1 / 240);
+  if (++broken === 240) break;
+}
+a.shared.flush();
+assert.equal(broken, 240);
+assert(packets.some(m => m.changes) && packets.length <= 31);
+deliver();
+a.reset();
+b.reset();
+compare();
+
 // A worst-case blast and a full late-join snapshot both stay below 80 kB.
 assert(a.model.fracture(a.model.ids()) > 5000);
 assert(a.ruin.flatten(point, 1000) > 1000);
@@ -190,4 +291,4 @@ a.shared.snapshot();
 deliver();
 a.dispose();
 b.dispose();
-console.log('Passed Bellwater guest guards, damage, ice, growth, terrain, late join, duplicate delivery, reset and disposal.');
+console.log('Passed Bellwater guest guards, gravity, damage, ice, growth, scorch, terrain, late join, batching, duplicate delivery, reset and disposal.');
