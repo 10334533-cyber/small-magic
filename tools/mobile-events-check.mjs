@@ -60,6 +60,24 @@ for (const { name, props } of events) {
   for (const v of Object.values(props))
     assert(Number.isFinite(v) || typeof v === 'boolean' || (typeof v === 'string' && v.length <= 64));
 }
+assert(events.every(e => !('friends_role' in e.props)));
+events.length = 0;
+const shared = createSandboxEvents({
+  map: 'bellwater', grade: { name: 'performance', auto: true }, mobile: true, friendsRole: 'guest',
+});
+shared.start(false, true);
+shared.cast('purple');
+for (let i = 0; i < 500; i++) shared.frame(20);
+shared.end('pagehide');
+for (const name of ['sandbox_loading', 'sandbox_started', 'sandbox_first_cast'])
+  assert.equal(of(name)[0].friends_role, 'guest');
+assert.equal(of('sandbox_milestone')[0].fps, 50);
+assert(events.every(e => Object.keys(e.props).length <= 12));
+const solo = begin();
+solo.start(false, true);
+solo.end('friends');
+assert(!('to_map' in of('sandbox_ended').at(-1)));
+
 globalThis.patch.track = () => { throw Error('SDK unavailable'); };
 begin().failure('gpu');
 delete globalThis.patch;

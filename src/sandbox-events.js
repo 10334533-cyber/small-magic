@@ -13,7 +13,7 @@ const marks = [10, 30, 120, 300, 600];
 // seconds on sandbox_* remains visible play time. Milestone and exit totals
 // can already fill Patch's 12 fields. Attribute them to the preceding start
 // in the same Patch session and map, stopping at the next load or exit.
-export function createSandboxEvents({ map, grade, mobile = false, automaticPerformance = false }) {
+export function createSandboxEvents({ map, grade, mobile = false, automaticPerformance = false, friendsRole }) {
   const spells = new Set(), stops = new Set();
   let playing = false, ended = false, elapsed = 0, mark = 0;
   let casts = 0, opens = 0, travels = 0;
@@ -21,10 +21,11 @@ export function createSandboxEvents({ map, grade, mobile = false, automaticPerfo
   let controls, reported = false;
 
   function send(name, props) {
-    const detail = mobile && name !== 'sandbox_milestone' && name !== 'sandbox_ended';
+    const detail = name !== 'sandbox_milestone' && name !== 'sandbox_ended';
     track(name, {
       sandbox_map: map, quality_level: grade.name,
-      ...(detail ? { mobile: true, controls, launch_seconds: secs(performance.now() / 1000) } : {}),
+      friends_role: detail ? friendsRole : undefined,
+      ...(mobile && detail ? { mobile: true, controls, launch_seconds: secs(performance.now() / 1000) } : {}),
       seconds: Math.floor(elapsed / 100) / 10, ...props,
     });
   }

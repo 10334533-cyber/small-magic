@@ -108,6 +108,7 @@ import { emblem, PLACES, placesOf } from './badges.js';
 import { track, topOf, secs } from './events.js';
 import { createSpellUse } from './spell-use.js';
 import { createSandboxEvents } from './sandbox-events.js';
+import { createFriendEvents, inviteClicked } from './friends/events.js';
 import { createMusic, createHymn, createAnthem, createDirge, createChant, createGazeBeats, createBossTheme, createDescent, NIGHT } from './music.js';
 import { glyph, kindOf, padNow, axis, KINDS } from './pads.js';
 import { createCleave } from './cleave.js';
@@ -162,8 +163,10 @@ const mobileWizard = (lightStart || mobileTitle) && import.meta.env.VITE_MOBILE_
 // Overlap Bellwater's separate module graph and GLB download with terrain generation.
 // Observe failures immediately even though startup awaits the module later.
 // A private host can copy a link while Bellwater is still loading.
+const friendEvents = patchFriend && !capture && !testing
+  ? createFriendEvents({ role: friendRole, mobile: mobileDevice }) : null;
 const welcome = patchFriend && friendRole === 'host'
-  ? (await import('./friends/welcome.js')).openWelcome() : null;
+  ? (await import('./friends/welcome.js')).openWelcome(friendEvents) : null;
 const earlyVale = VALE && lightStart ? import('./vale/index.js') : null;
 earlyVale?.catch(() => {});
 if ((lightStart || mobileTitle) && !q.has('nowizard')) {
@@ -175,7 +178,8 @@ if ((lightStart || mobileTitle) && !q.has('nowizard')) {
   document.head.append(link);
 }
 const sandboxEvents = SANDBOX && !capture && !testing
-  ? createSandboxEvents({ map: VALE ? 'bellwater' : 'meadow', grade, mobile: mobileDevice, automaticPerformance }) : null;
+  ? createSandboxEvents({ map: VALE ? 'bellwater' : 'meadow', grade, mobile: mobileDevice, automaticPerformance,
+      friendsRole: friendEvents ? friendRole : undefined }) : null;
 // Start the selected title track before building scenery or fetching the SFX bank.
 // Playback still respects the browser's user activation policy.
 const titleAssets = menuBoot && !capture && !testing;
@@ -274,7 +278,7 @@ function wrong(e, where) {
   wrongs.add(msg); console.error(`${where}:`, e);
   try { net?.report?.({ k: 'E', where, msg, stack: String(e?.stack ?? '').slice(0, 800), round: duel?.game.round ?? 0, phase: duel?.game.phase ?? '' }); } catch { /* the room is not to be had */ }
 }
-const failed = (e) => { if (ready) { wrong(e?.error ?? e?.reason ?? e, e?.type ?? 'error'); return; } if (!loading?.isConnected) return; if (mobileDevice) sandboxEvents?.failure('load'); loading.textContent = 'Could not start: reload the page'; loading.classList.add('failed'); console.error('loading failed:', e?.reason ?? e?.error ?? e?.message ?? e); };
+const failed = (e) => { if (ready) { wrong(e?.error ?? e?.reason ?? e, e?.type ?? 'error'); return; } if (!loading?.isConnected) return; friendEvents?.end('load'); if (mobileDevice) sandboxEvents?.failure('load'); loading.textContent = 'Could not start: reload the page'; loading.classList.add('failed'); console.error('loading failed:', e?.reason ?? e?.error ?? e?.message ?? e); };
 addEventListener('error', failed);
 addEventListener('unhandledrejection', failed);
 
@@ -1108,7 +1112,7 @@ addEventListener('pagehide', () => spellUse.said('left'));
 if (sandboxEvents) addEventListener('pagehide', e => { if (!e.persisted) sandboxEvents.end('pagehide'); });
 /** A way in chosen on the title: said; and the first of the tab's, with how long after the page began (first_play). */
 function modeChosen(mode, sandbox_map) {
-  const phone = mobileDevice && (mode === 'sandbox' || mode === 'boss') ? { mobile: true } : {};
+  const phone = mobileDevice && (mode === 'sandbox' || mode === 'sandbox_friends' || mode === 'boss') ? { mobile: true } : {};
   track('mode_chosen', { mode, sandbox_map, ...phone });
   try { if (sessionStorage.getItem('small-magic.played')) return; sessionStorage.setItem('small-magic.played', '1'); } catch { return; }
   track('first_play', { seconds: secs(performance.now() / 1000), mode, sandbox_map, ...phone });
@@ -1432,7 +1436,7 @@ if (vale) {
 if (friendRole) {
   const { createSession } = await import('./friends/session.js');
   friends = vale.friends = createSession({
-    host: friendRole === 'host', welcome, model: other, wizards, scene, world, vale, air, fx, fire, ruin, hole, twister,
+    host: friendRole === 'host', welcome, events: friendEvents, model: other, wizards, scene, world, vale, air, fx, fire, ruin, hole, twister,
     sound, walker, me, camera, staff, spells, lowDetail, mobile: touchMode,
     local: { spells, blast, zenith, vermilion, red, purple, lodestar, nadir, cleave, domain, rift,
       smite, gaze, constellation, earth, gather, hole, twister },
@@ -2638,10 +2642,13 @@ if (!capture) {
       // (a match being had, of either duel: asked first, for leaving it loses it; in the Arena it shuts Quick match a while)
       if (act === 'leave' && (friends || net?.fighting) && !l.sure) { page('leaveask'); return; }
       if (act === 'leave' && friends) return patchFriend ? leaveFriends() : location.reload();
-      if (act === 'openFriends' && !invitesAvailable()) return;
+      if (act === 'openFriends') {
+        if (!invitesAvailable()) return;
+        inviteClicked(begun ? 'pause' : 'title', mobileDevice);
+      }
       if (act === 'hostFriends' || (act === 'openFriends' && !begun)) {
         if (!invitesAvailable() || (begun && menu.page !== 'openFriends')) return;
-        if (begun) sandboxEvents?.end('switch');
+        if (begun) sandboxEvents?.end('friends');
         else modeChosen('sandbox_friends', 'bellwater');
         return hostFriends();
       }
@@ -3067,7 +3074,7 @@ confirmStartupGrade();
   let first = true;
   try { first = !sessionStorage.getItem('small-magic.ready'); sessionStorage.setItem('small-magic.ready', '1'); } catch { /* not kept */ }
   const page = duelling ? 'title' : q.has('boss') ? 'boss' : q.has('hands') ? 'hands' : q.has('versus') ? 'versus' : 'sandbox';
-  if (!capture) track('game_ready', { seconds: secs(performance.now() / 1000), mode: page, sandbox_map: sandboxEvents?.map, quality: grade.name, quality_level: grade.name, first, touch: matchMedia('(pointer: coarse)').matches,
+  if (!capture) track('game_ready', { seconds: secs(performance.now() / 1000), mode: page, sandbox_map: sandboxEvents?.map, friends_role: friendEvents ? friendRole : undefined, quality: grade.name, quality_level: grade.name, first, touch: matchMedia('(pointer: coarse)').matches,
     ...(mobileDevice && (sandboxEvents || touchBoss) ? { mobile: true, physics: ruin?.fallback ? 'fallback' : ruin ? 'native' : 'none' } : {}) });
 }
 if (q.has('hands') && !handsFirst) handCasting(true);

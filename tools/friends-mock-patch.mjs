@@ -102,7 +102,7 @@ function installSdk(player) {
     rooms: { create: options => open('create', options), join: code => open('join', { code }) },
     stats: async () => ({}), shared: { get: async () => null },
     leaderboard: async () => ({ entries: [], me: null }),
-    track: () => {},
+    track: (name, props) => (window.__smEvents ??= []).push({ name, props }),
   });
   window.addEventListener('pagehide', () => current?.room.leave());
 }

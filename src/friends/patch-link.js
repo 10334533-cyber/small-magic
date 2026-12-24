@@ -119,7 +119,7 @@ function outbox(room, fail) {
   };
 }
 
-export function createPatchLink({ onStatus, onMessage, openRoom = open }) {
+export function createPatchLink({ onStatus, onMessage, events, openRoom = open }) {
   let room, out, maker, me, host, invite = '', stopped = false;
   let seat = -1, connected = false, paired = false, helloTimer, login, attempts = 0;
   const slots = Array(LIMIT).fill(null), retired = Array(LIMIT);
@@ -128,7 +128,8 @@ export function createPatchLink({ onStatus, onMessage, openRoom = open }) {
   const player = id => room.players.find(p => p.id === id);
   const live = id => id && peers.has(id);
 
-  function status(online, reason, ended = false) {
+  function status(online, reason, ended = false, code) {
+    events?.connection(online, ended, code);
     connected = online;
     const players = [];
     if (online) slots.forEach((id, i) => {
@@ -153,7 +154,7 @@ export function createPatchLink({ onStatus, onMessage, openRoom = open }) {
     close();
     const reason = host && error?.code === 'lost' ? 'Connection lost. Start a new Sandbox to invite friends again.'
       : errors[error?.code] || 'Could not connect to this sandbox.';
-    status(false, reason, true);
+    status(false, reason, true, error?.code);
   }
   function listen(type, fn) {
     handlers.push([type, fn]);
@@ -346,8 +347,12 @@ export function createPatchLink({ onStatus, onMessage, openRoom = open }) {
     try {
       const result = await room.invite();
       if (result?.link) invite = result.link;
+      events?.copy(!!result?.copied, !!result?.link);
       return !!result?.copied;
-    } catch { return false; }
+    } catch {
+      events?.copy(false, false);
+      return false;
+    }
   }
 
   async function start() {

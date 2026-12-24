@@ -20,7 +20,7 @@ const chain = `<svg viewBox="0 0 24 24" aria-hidden="true" stroke="currentColor"
 
 // Open the room alongside the terrain and wizard. The simulation takes
 // over this same connection, even if the host has already sent the link.
-export function openWelcome() {
+export function openWelcome(events) {
   const el = document.createElement('section');
   el.id = 'friends-welcome';
   el.setAttribute('role', 'dialog');
@@ -84,6 +84,7 @@ export function openWelcome() {
   // Answer the seat handshake even on a slow load. Until the world starts
   // there is no simulation to catch up on, just the latest party roster.
   const connection = createPatchLink({
+    events,
     onMessage: (m, from) => handlers?.onMessage(m, from),
     onStatus(s) {
       latest = s;

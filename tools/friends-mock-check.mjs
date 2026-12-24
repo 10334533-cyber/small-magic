@@ -59,11 +59,41 @@ try {
     await host.screenshot({ path: out + '/names.png' });
     await host.keyboard.press('m');
     console.log('Patch display names matched on the HUD and map');
+    // Check what the bundled client actually reports, including the session
+    // after the first guest navigates away and returns.
+    for (const [i, page] of pages.entries()) {
+      const records = await page.evaluate(() => window.__smEvents);
+      const role = i === 0 ? 'host' : 'guest';
+      const of = event => records.filter(e => e.name === event).map(e => e.props);
+      for (const key of ['game_ready', 'sandbox_started', 'friends_joined'])
+        assert.deepEqual(of(key).map(p => p.friends_role), [role], key);
+      const joined = of('friends_joined')[0];
+      assert.equal('friendly_fire' in joined, i === 0);
+      assert.equal('sparred' in joined, i === 0);
+      const friends = records.filter(e => e.name.startsWith('friends_'));
+      for (const { name, props } of friends) {
+        assert(Object.keys(props).length <= 12, name);
+        assert.equal(props.mobile, mixed && (i === 1 || i === 2));
+        assert.doesNotMatch(JSON.stringify(props), /https?:|Rowan|Ember|Aster|Willow|qa-\d/);
+      }
+      assert.equal(of('friends_invite').length, i ? 0 : 1);
+      assert.equal(of('friends_created').length, i ? 0 : 1);
+      if (!i) {
+        assert.equal(of('friends_invite')[0].invite, 'copied');
+        assert.equal(Math.max(...friends.map(e => e.props.peak_size)), 4);
+      }
+    }
+    console.log('Friends creation, copy, synchronized join, peak size and device events passed');
     console.log('host leaves, all three guests exit shared play');
     await pages[0].close();
     await Promise.all(pages.slice(1).map(async page => {
       await page.waitForFunction(() => !lab.friends.ready && lab.friends.blocked && !document.pointerLockElement);
       await page.locator('#friend-hud .ended button').waitFor({ state: 'visible' });
+      const ends = await page.evaluate(() => window.__smEvents.filter(e => e.name === 'friends_ended'));
+      assert.equal(ends.length, 1);
+      assert.equal(ends[0].props.stage, 'joined');
+      assert.equal(ends[0].props.peak_size, 4);
+      assert(ends[0].props.seconds > 0);
     }));
     await pages[1].screenshot({ path: out + '/host-left.png' });
     assert.equal(mock.rooms.size, 0, 'guests still in a departed host’s room');

@@ -219,6 +219,7 @@ export function createSession(options) {
     if (mine < 0 && seatNumber(s.seat)) setup(s.seat);
     if (mine < 0) return;
     if (s.connected && seatNumber(s.seat) && mine !== s.seat) {
+      options.events?.end('seat_changed');
       ended = true;
       statusText = 'Your place in the room changed. Open the invite again to rejoin.';
       document.exitPointerLock?.();
@@ -330,7 +331,7 @@ export function createSession(options) {
   }
   function before(dt, blocked) {
     if (!link) {
-      const callbacks = { onStatus: status, onMessage: receive };
+      const callbacks = { onStatus: status, onMessage: receive, events: options.events };
       link = options.welcome?.connection ?? (patchFriend ? createPatchLink : createLink)(callbacks);
       options.welcome?.attach(callbacks);
     }
@@ -385,6 +386,7 @@ export function createSession(options) {
     weave.tick(dt);
   }
   function after(dt, view) {
+    options.events?.sample(ready ? live.size : 0, spar.on, view.visible && !suspended && !document.hidden);
     if (!suspended) spar.tick?.(dt);
     if (host && link?.paired) {
       shared.flush(dt);
@@ -440,6 +442,7 @@ export function createSession(options) {
   function dispose() {
     if (disposed) return;
     disposed = true;
+    options.events?.end('left');
     removeEventListener('pagehide', hide);
     document.removeEventListener('visibilitychange', visibility);
     (link ?? options.welcome?.connection)?.close();
