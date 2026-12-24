@@ -1,7 +1,7 @@
 {
 	"project": "blendi/small-magic",
-	"version": "2.23.0",
-	"channel": "public",
+	"version": "2.24.0-friends.1",
+	"channel": "private",
 	"files": "dist",
 	"recipe": {
 		"permissions": [
@@ -14,7 +14,7 @@
 		},
 		"players": {
 			"min": 1,
-			"max": 4
+			"max": 2
 		}
 	}
 }
