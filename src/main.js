@@ -1144,8 +1144,9 @@ let touchActive = touchMode, device = mobileUI ? 'touch' : 'keys';
 let padCast = false, touch = null, touchMenu = null, chargeProgress = 0;
 function syncTouch() {
   if (!touch) return;
-  const visible = touchActive && begun && !paused && !titled && !menuUp && !deaf && !book?.shown && !document.hidden;
-  mobileSession?.setPlaying(begun && !paused && !titled && !menuUp && !document.hidden);
+  const playing = begun && !paused && !titled && !menuUp && !document.hidden && !friends?.ended;
+  const visible = touchActive && playing && !deaf && !book?.shown;
+  mobileSession?.setPlaying(playing);
   const result = visible && bossHud ? touchOutcome() : '';
   touchMenu.update(visible, chargeProgress, result);
   touch.setActive(visible && !result && !touchMenu.open && !friends?.blocked);
@@ -2088,7 +2089,7 @@ function run() {
   renderer.setAnimationLoop(going ? () => {
     if (innerWidth !== fitW || innerHeight !== fitH) fitView();
     const now = performance.now();
-    if (sandboxEvents && !menuUp && !document.hidden) sandboxEvents.frame(now - last);
+    if (sandboxEvents && !menuUp && !document.hidden && !friends?.blocked) sandboxEvents.frame(now - last);
     if (frameBudget?.sample(now - last, !menuUp && !document.hidden && !touchMenu?.open) && renderer.getPixelRatio() !== drawRatio()) fitView();
     if (window.__mobileTest && !document.hidden && !menuUp) {
       mobileFrames++;
@@ -2809,6 +2810,8 @@ if (!capture) {
     // Listen to real pointer sources before compatibility mouse events. A tap
     // that opens the world must not also launch the first spell.
     addEventListener('pointerdown', e => {
+      // Keep the final button in place when a touch player clicks with a mouse.
+      if (friends?.ended) return;
       if (e.pointerType === 'mouse') { useDevice('keys'); return; }
       if (e.pointerType !== 'touch' && e.pointerType !== 'pen') return;
       if (mobileTitle && !titled) return;
@@ -2821,7 +2824,7 @@ if (!capture) {
   }
   if (touchMode && spells) {
     addEventListener('pointerup', e => {
-      if (patchFriend && touchActive && ready && begun && !paused && !menuUp) {
+      if (patchFriend && touchActive && ready && begun && !paused && !menuUp && !friends?.ended) {
         sound?.wake();
         mobileSession?.enter(e);
       } else if (touchActive && ready && !begun && !titleOn) {

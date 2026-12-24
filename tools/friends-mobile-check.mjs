@@ -283,7 +283,12 @@ async function check(browser, mobile) {
       await desk.close();
       await phone.locator('#friend-hud .ended button').waitFor();
       await phone.locator(cast).waitFor({ state: 'hidden' });
+      await phone.locator('.tm-hud').waitFor({ state: 'hidden' });
       await shot('host-left');
+      await tap('#friend-hud .ended button');
+      await phone.waitForURL(url => url.searchParams.has('sandbox') && !url.searchParams.has('friends'));
+      await phone.waitForFunction(() => window.lab?.ready && !lab.friends && !document.querySelector('#friend-hud'), null, { timeout: 90000 });
+      log('touch guest returned to solo');
     }
     assert.deepEqual(mock.stats.errors, []);
     assert(mock.stats.sent > 0 && mock.stats.streams > 0 && mock.stats.invites === 1);

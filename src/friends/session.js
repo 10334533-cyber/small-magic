@@ -469,6 +469,7 @@ export function createSession(options) {
       for (let i = 0; i < 4; i++) if (i !== mine && active(i)) slow = Math.min(slow, gazeSlow(seats[i].kit.gaze, walker));
       return slow;
     },
+    get ended() { return ended; },
     get blocked() { return suspended || ended || (!host && !ready); },
     get ready() { return ready; }, get down() { return down; },
     select(key) {
