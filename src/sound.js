@@ -311,6 +311,7 @@ export function createSound({ purpleMusic = false, offline = 0, streaming = fals
     chain(o, e, to); o.start(when); o.stop(when + 0.18);
   }
   function begin() {
+    if (moonMusic) { moonMusic.currentTime = 0; moonMusic.play().catch(() => {}); }
     if (gathering) stop(gathering, 0.05);
     const at = t(), bus = G(0), low = F('lowpass', 90, 2.5), shake = G(1), lfo = O('sine', 2.5), depth = G(0), stuff = [];
     const oscs = [['sawtooth', 41.2, 0.5], ['sawtooth', 41.5, 0.5], ['square', 82.1, 0.2], ['sine', 41.2, 0.9], ['sawtooth', 61.7, 0.22]].map(([type, f, level]) => { const o = O(type, f); chain(o, G(level), low); o.start(at); return o; });
@@ -342,8 +343,17 @@ export function createSound({ purpleMusic = false, offline = 0, streaming = fals
     bus.gain.setTargetAtTime(0.9, at, 0.08);
     gathering = { whine, whineG, roarF, roarG, bus, low, lfo, depth, band, airG, high, oscs, drone: shake, droneG, push, rise, riseF, riseG, hissF, hissG, quakeG, beat: at + 0.3, stuff: [...oscs, ...rise, ...whine, roar, lfo, air, hiss, ...(quake ? [quake] : []), ...stuff], written: 0 };
   }
-  function stop(v, over) { const at = t(); v.bus.gain.cancelScheduledValues(at); v.bus.gain.setTargetAtTime(0, at, over / 3); for (const s of v.stuff) s.stop(at + over * 2 + 0.05); }
-  function charge(c) {
+  function stop(v, over) {
+  const at = t();
+  v.bus.gain.cancelScheduledValues(at);
+  v.bus.gain.setTargetAtTime(0, at, over / 3);
+  for (const s of v.stuff) s.stop(at + over * 2 + 0.05);
+
+  if (moonMusic) {
+    moonMusic.pause();
+    moonMusic.currentTime = 0;
+  }
+}
     const v = gathering, at = t(), k = 0.06;
     for (const o of v.oscs) o.detune.setTargetAtTime(1200 * c ** 1.6, at, k);
     v.low.frequency.setTargetAtTime(90 + 2600 * c * c, at, k); v.droneG.gain.setTargetAtTime(0.03 + 0.44 * c ** 1.6, at, k); v.push.gain.setTargetAtTime(1 + 3 * c, at, k);
@@ -381,20 +391,7 @@ export function createSound({ purpleMusic = false, offline = 0, streaming = fals
       v.riseG.gain.setTargetAtTime(0, at, 0.015); v.quakeG.gain.setTargetAtTime(0, at, 0.02); v.hissG.gain.setTargetAtTime(0.3, at, 0.03);
       v.airG.gain.setTargetAtTime(0.95, at, 0.03); v.band.frequency.cancelScheduledValues(at); v.band.frequency.setTargetAtTime(7500, at, 0.09);
       for (const s of v.stuff) s.stop(at + FALL + 0.05);
-      gathering = null;
-    }
-    // the spark coming down
-    const zip = G(0); send(zip, { air: 0.4 });
-    for (const [type, octave, level] of [['sine', 1, 0.2], ['triangle', 0.5, 0.1]]) { const o = O(type, 5200 * octave); env(o.frequency, at, [[0, 5200 * octave], [FALL, 230 * octave]], true); chain(o, G(level), zip); o.start(at); o.stop(at + FALL + 0.02); }
-    env(zip.gain, at, [[0, 0.5], [FALL, 1.3], [FALL + 0.015, 0]]);
-    // each circle rings like glass as it is passed, the highest first
-    const top = HEIGHTS[HEIGHTS.length - 1];
-    HEIGHTS.forEach((h, i) => {
-      const when = at + (1 - h / top) * FALL, e = G(0);
-      env(e.gain, when, [[0, 0.0001], [0.003, 0.2], [0.13, 0.0001]], true);
-      for (const ratio of [4, 11.04]) { const o = O('sine', NOTES[i] * ratio); chain(o, e); o.start(when); o.stop(when + 0.15); }
-      send(chain(e, P(i % 2 ? -0.3 : 0.3)), { air: 0.6 });
-    });
+      
   }
   function impact(place) {
     const at = t(), { d, pan, near } = hear(place), level = 0.3 + 0.7 * near;
