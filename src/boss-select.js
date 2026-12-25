@@ -16,6 +16,7 @@
 // the level, Tab the board's time (today, this week, all time); Enter, or a click on the chosen card, fights.
 import { createBossBoard, BOARD_CSS } from './boss-board.js';
 import { BACK_BUTTON, BACK_CSS } from './back-button.js';
+import { glyph } from './pads.js';
 
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
 
@@ -102,6 +103,42 @@ const CSS = `
   #bosses.boarded .side { min-height: 80vh; padding-top: 1vh; }
   #bosses .side .ttl:empty { display: none; }`;
 
+// Both actions use the difficulty directly above them. Leave the solo-only
+// layout alone when the host cannot create a private room.
+const PARTY_CSS = `
+  #lobby #bosses.boarded .side .go-row { display:grid; grid-template-columns:2fr 3fr; gap:1.4vh; margin:1vh 0 2vh; }
+  #lobby #bosses .side .go-row .levels { grid-column:1/-1; }
+  #lobby #bosses .side button.together { all:unset; display:flex; align-items:center; justify-content:center; gap:.6em; cursor:pointer;
+    border:1px solid #f0c781; border-radius:3em; color:#ffdfa3; background:linear-gradient(#38253fc9,#171428db);
+    box-shadow:inset 0 0 0 .18em #1c1326, inset 0 0 0 calc(.18em + 1px) #e5b77545;
+    text-shadow:0 .1em .4em #0b0619; transition:background .2s, box-shadow .2s; }
+  #lobby #bosses .side button.together::before { display:none; }
+  #lobby #bosses .side button.together:is(:hover,:focus-visible) { color:#fff3c9; background:#50314b;
+    box-shadow:0 0 1em #f1c77863, inset 0 0 0 .18em #271d33, inset 0 0 0 calc(.18em + 1px) #e5b77588; }
+  #lobby #bosses .side .go-row button:is(.fight,.together) {
+    box-sizing:border-box; width:100%; padding:.52em .3em; text-align:center; font-size:min(2.35vh,1.5vw);
+    font-weight:600; letter-spacing:.045em; text-transform:none; text-indent:0; white-space:nowrap; }
+  #lobby #bosses .side .together .pb { font-size:.78em; }
+  #lobby #bosses .side .together .party-stars { width:1.36em; height:1.36em; display:none; }
+  #lobby #bosses .side .mine { font-size:1.56vh; }
+  #lobby #bosses .side .when { margin:1.3vh 0; }
+  #lobby #bosses.boarded .side { max-height:90vh; min-height:0; }
+  #lobby #bosses .side .list { overflow-y:auto; scrollbar-width:thin; scrollbar-color:#e2c38555 transparent; }
+  html.mobile-device #lobby #bosses.boarded .side { max-height:100%; }
+  html.mobile-device #lobby #bosses .side .list { overflow:visible; }
+  html.mobile-device #lobby #bosses.boarded .side .go-row { width:100%; gap:7px; margin:3px 0 8px; }
+  html.mobile-device #lobby #bosses .side .go-row .levels { justify-content:center; }
+  html.mobile-device #lobby #bosses .side .go-row button:is(.fight,.together) { width:100%; padding:0 4px; min-height:44px; font-size:clamp(13px,3.6vmin,17px); letter-spacing:.015em; gap:.35em; }
+  html.mobile-device #lobby #bosses .side .mine { font-size:10px; }
+  html.mobile-device:not(.mobile-pad) #lobby #bosses .side .together .pb { display:none; }
+  html.mobile-device:not(.mobile-pad) #lobby #bosses .side .together .party-stars { display:block; }
+  @media (orientation:portrait), (max-width:559px) {
+    html.mobile-device #lobby #bosses.boarded .side { max-height:none; }
+  }
+  @media (max-width:350px), (orientation:landscape) and (max-width:715px) {
+    html.mobile-device:not(.mobile-pad) #lobby #bosses .side .together .party-stars { display:none; }
+  }`;
+
 /**
  * `root`: the title's menu (the page is laid in it). `bosses`: [{ id, name, kicker, art, win, sun, plate }] and, for
  * those to come, { sealed: true, art, plate }. `art`: the card's picture. `win` [left, top, right, bottom]: the
@@ -109,7 +146,7 @@ const CSS = `
  * stands. `levels`: [[id, name]], easiest first, and `level` the one chosen at first; a boss's `best` may be a
  * function of the level's id. `fight(boss, level)`: one is chosen. `back()`: it is left. `hear(what)`: 'move', 'choose', 'back', 'no'.
  */
-export function createBossSelect({ root, bosses: all, fight, back, hear = () => {}, levels = [], level = null, board: withBoard = false, kept = () => NaN }) {
+export function createBossSelect({ root, bosses: all, fight, together, padKind, back, hear = () => {}, levels = [], level = null, board: withBoard = false, kept = () => NaN }) {
   const bosses = all;
   const el = document.createElement('div'); el.id = 'bosses'; if (withBoard) el.classList.add('boarded');
   el.innerHTML = `<style>${CSS}${withBoard ? BOARD_CSS : ''}${BACK_CSS}</style>${BACK_BUTTON}<div class="head">Boss fights</div>${withBoard ? '<div class="name"><b></b><i></i></div><div class="go-row"><button class="fight">Fight</button></div>' : ''}<div class="row">${withBoard ? '<div class="grid">' : ''}${bosses.map((b, i) => `
@@ -125,6 +162,21 @@ export function createBossSelect({ root, bosses: all, fight, back, hear = () => 
   // the chosen one's)
   // (on the right, over the board: the page's name, his name, the levels and Fight)
   if (board) { el.querySelector('.row').appendChild(board.el); const goRow = el.querySelector('.go-row'); goRow.prepend(el.querySelector('.levels')); board.el.prepend(el.querySelector('.head'), el.querySelector('.name'), goRow); }
+  let shortcut, lastPad;
+  if (board && together) {
+    el.querySelector('style').append(PARTY_CSS);
+    const solo = el.querySelector('.fight');
+    solo.textContent = 'Fight solo';
+    const party = document.createElement('button');
+    party.className = 'together';
+    party.setAttribute('aria-keyshortcuts', 'F');
+    party.innerHTML = `<svg class="party-stars" viewBox="0 0 36 32" aria-hidden="true" fill="currentColor">
+      <path d="M12 4Q13 15 23 18Q13 19 12 30Q10 19 1 18Q10 15 12 4M26 1Q27 8 34 10Q27 11 26 18Q25 11 18 10Q25 8 26 1Z"/>
+    </svg><span aria-hidden="true"></span>Fight with friends`;
+    shortcut = party.querySelector('span');
+    party.addEventListener('click', e => { e.stopPropagation(); choose(at, together); });
+    solo.after(party);
+  }
   const lvs = [...el.querySelectorAll('.lv')];
   const cards = [...el.querySelectorAll('.card')].map((card, i) => ({ b: bosses[i], card, tilt: card.querySelector('.tilt'), img: card.querySelector('img.art'), hot: card.querySelector('.hot'), sun: card.querySelector('.sun'), embers: card.querySelector('.embers'), shine: card.querySelector('.shine'), best: card.querySelector('.best'), rx: 0, ry: 0, tx: 0, ty: 0, motes: [] }));
   let at = Math.max(0, bosses.findIndex((b) => !b.sealed)), lv = Math.max(0, levels.findIndex(([id]) => id === level)), shown = false, going = false, raf = 0, last = 0, clock = 0;
@@ -159,12 +211,12 @@ export function createBossSelect({ root, bosses: all, fight, back, hear = () => 
   const markLv = () => { for (const [i, b] of lvs.entries()) b.classList.toggle('at', i === lv); };
   const goLv = (to) => { to = clamp(to, 0, lvs.length - 1); if (to === lv || going) return; lv = to; markLv(); bests(); board?.draw(); hear('move'); };
   const go = (to) => { to = clamp(to, 0, cards.length - 1); if (to === at || going) return; at = to; mark(); board?.draw(); hear('move'); };
-  const choose = (i = at) => {
+  const choose = (i = at, launch = fight) => {
     if (going) return;
     const c = cards[i]; if (!c) return;
     if (c.b.sealed) { c.card.classList.remove('no'); void c.card.offsetWidth; c.card.classList.add('no'); hear('no'); return; }
     going = true; hear('choose', c.b); c.card.classList.add('go'); el.classList.toggle('red', c.b.tint === 'red'); el.classList.add('going');
-    setTimeout(() => fight(c.b, levels[lv]?.[0]), 720);
+    setTimeout(() => launch(c.b, levels[lv]?.[0]), 720);
   };
   el.addEventListener('pointermove', (e) => {
     const card = e.target.closest?.('.card'); if (!card || going) return;
@@ -177,6 +229,13 @@ export function createBossSelect({ root, bosses: all, fight, back, hear = () => 
   // (a frame: the cards lean to where they are drawn, the chosen one sways a little by itself, and its embers rise)
   const frame = (now) => {
     raf = shown ? requestAnimationFrame(frame) : 0;
+    if (shortcut) {
+      const pad = padKind?.() ?? null;
+      if (lastPad !== pad) {
+        shortcut.innerHTML = pad ? glyph(pad, 'west') : '<span class="pb pill">F</span>';
+        lastPad = pad;
+      }
+    }
     const dt = Math.min(0.05, (now - last) / 1000 || 0); last = now; clock += dt;
     for (const [i, c] of cards.entries()) {
       const on = i === at, wx = on ? c.tx + 0.16 * Math.sin(clock * 0.7) : 0, wy = on ? c.ty + 0.1 * Math.sin(clock * 0.9 + 1) : 0, k = 1 - Math.exp(-dt * 7);
@@ -207,6 +266,10 @@ export function createBossSelect({ root, bosses: all, fight, back, hear = () => 
     key(e) {
       if (!shown) return false;
       const c = e.code;
+      if (shortcut && c === 'KeyF' && !e.metaKey && !e.ctrlKey && !e.altKey) {
+        if (!e.repeat) choose(at, together);
+        return true;
+      }
       // (with the board: the arrows about the cards, two to a row; Q and E the level; Tab the board's time)
       const L = c === 'ArrowLeft' || c === 'KeyA', R = c === 'ArrowRight' || c === 'KeyD', U = c === 'ArrowUp' || c === 'KeyW', D = c === 'ArrowDown' || c === 'KeyS';
       if (board && (L || R)) { go(at + (R ? 1 : -1)); return true; }

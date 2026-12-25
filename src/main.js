@@ -45,6 +45,8 @@ import { createRed } from './red.js';
 import { createRift } from './rift.js';
 import { createPurple } from './purple.js';
 import { RED_SANDBOX } from './spells.js';
+import { coopRole, patchCoop } from './coop/mode.js';
+import { canHostCoop, hostCoop } from './coop/entry.js';
 import { friendKit, friendRole, patchFriend, sharedStudy } from './friends/mode.js';
 import { canInvite, hostFriends, leaveFriends } from './friends/entry.js';
 import { FRIEND_COLOURS } from './friends/colours.js';
@@ -117,7 +119,7 @@ import { createSmite } from './smite.js';
 import { createGiant } from './giant.js';
 
 const q = new URLSearchParams(location.search);
-let friends = null;
+let friends = null, coop = null, mergedSun, dismissPartyMenus;
 // This is local to the renderer. Keep launch and map URLs clean.
 if (!performanceMode && q.get('q') === 'performance') q.delete('q');
 const automaticPerformance = performanceMode && !desktopPerformance && !q.has('q');
@@ -688,10 +690,10 @@ if (SANDBOX && !q.has('lateShaders') && !capture && !testing) {
 }
 // Both peers use Bellwater's structural model. The local GPU solver models
 // every loose body independently and cannot be the source of shared cover.
-let ruin = friendRole || q.has('noruin') || (duelling && !ARENA) || bare ? null : await createRuin({ air, meadow: world, scene, fx, say, turn, slowCard: Number(q.get('slowcard')) || 1, share0: lowDetail() ? 0.6 : grade.name === 'medium' ? 1 : 2, rung0: lowDetail() ? 1 : 0, still: duelling }).catch((e) => { console.warn('Native destruction unavailable', e); return null; });
+let ruin = coopRole || friendRole || q.has('noruin') || (duelling && !ARENA) || bare ? null : await createRuin({ air, meadow: world, scene, fx, say, turn, slowCard: Number(q.get('slowcard')) || 1, share0: lowDetail() ? 0.6 : grade.name === 'medium' ? 1 : 2, rung0: lowDetail() ? 1 : 0, still: duelling }).catch((e) => { console.warn('Native destruction unavailable', e); return null; });
 if (vale && !ruin && !q.has('noruin')) {
   ruin = (await import('./vale/sandbox-fallback.js')).createFallbackRuin(vale);
-  if (!friendRole) lack('Simplified destruction. Use WebGPU for full building physics.');
+  if (!friendRole && !coopRole) lack('Simplified destruction. Use WebGPU for full building physics.');
 }
 if (vale) {
   vale.ruin = ruin;
@@ -763,7 +765,7 @@ const domain = cleave ? createDomain({ air, world, fx, ruin, scene, camera, clea
 const chant = domain && !testing && !q.has('nosound') && !q.has('nomusic') ? createChant({ ctx: () => sound?.ctx }) : null;
 // Which spells the staff carries, and on which keys (the bar), is the player's to choose, and is kept from one visit
 // to the next, by the names the spells go by in the code.
-const keptBar = !friendRole && !(RED_SANDBOX && q.get('hand')==='rift') && !capture && !testing && !q.has('versus') && !q.has('hands');
+const keptBar = !coopRole && !friendRole && !(RED_SANDBOX && q.get('hand')==='rift') && !capture && !testing && !q.has('versus') && !q.has('hands');
 // (the boss's sandbox keeps a bar of its own, and begins with what is of most use against him)
 const BAR_KEPT = q.get('boss') === 'night' ? 'small-magic.bar.night.6' : q.has('boss') ? 'small-magic.bar.boss.5' : 'small-magic.bar';
 let carried = null;
@@ -912,7 +914,7 @@ if (bossHud) {
     bossHud.hurt = (amount, where, by) => {
       const was = bossHud.you;
       hurt(amount, where);
-      if (was > 0 && bossHud.you <= 0) boutEnds('fell', by);
+      if (!coopRole && was > 0 && bossHud.you <= 0) boutEnds('fell', by);
       if (!spells.casting) return;
       spells.broken(BROKEN);
       // (seen from within: it is written before you, a little under where you look)
@@ -950,7 +952,7 @@ if (titan && !versus) {
   /** A blow reaches him: he is lit, and it is taken from his life and written there. */
   // (while time is stopped what a spell takes from him is kept, and he is given it, one blow after another, as time is let go)
   const kept = []; let keptIn = 0;
-  const harm = (amount, kind, where, light) => { if (titanFight?.state === 'nova') amount = Math.max(1, Math.round(amount * BOSS.inNova)); if (time.phase !== 'idle') { kept.push([amount, kind, where.clone(), light]); return; } titan.strike(light); bossHud.hit(amount, kind, where); };
+  const harm = (amount, kind, where, light) => { if (titanFight?.state === 'nova') amount = Math.max(1, Math.round(amount * BOSS.inNova)); if (coop) return coop.harm(amount, kind, where, light); if (time.phase !== 'idle') { kept.push([amount, kind, where.clone(), light]); return; } titan.strike(light); bossHud.hit(amount, kind, where); };
   titan.given = (dt) => { if (!kept.length || time.phase !== 'idle') return; keptIn -= dt; while (kept.length && keptIn <= 0) { const [amount, kind, where, light] = kept.shift(); titan.strike(light); bossHud.hit(amount, kind, where); keptIn += 0.08; } if (!kept.length) keptIn = 0; };
   /** The side of his chest that faces a place (where a blow from there is written). */
   const facing = (p) => at.copy(titan.chest).addScaledVector(from.copy(p).sub(titan.chest).setY(0).normalize(), 3 * titan.tall / 26);
@@ -993,7 +995,7 @@ if (titan && !versus) {
   }
   // (the Explosion and the sun: by how near their middle is to him; most at the middle, least at their edge)
   blast.onImpact = (c, might = 1) => { const d = off(c), [most, least, wide] = BOSS.blast; if (d < wide) harm((most + (least - most) * d / wide) * (0.4 + 0.6 * might), 'blast', facing(c), 1); };
-  if (zenith) zenith.onLand = ({ at: g, might, reach }) => { const d = off(g), wide = reach * 1.1; if (d < wide) harm(Math.min(BOSS.sun[2], BOSS.sun[0] + BOSS.sun[1] * might) * (1 - 0.7 * d / wide), 'sun', facing(g), 1); };
+  if (zenith) zenith.onLand = mergedSun = ({ at: g, might, reach }) => { const d = off(g), wide = reach * 1.1; if (d < wide) harm(Math.min(BOSS.sun[2], BOSS.sun[0] + BOSS.sun[1] * might) * (1 - 0.7 * d / wide), 'sun', facing(g), 1); };
   // (the Cleave: if its sheet passes through him anywhere from his shins to his shoulders)
   // (the Gaze: its opening blow, and each beat after it, while he stands under the eyes)
   if (gaze) gazeTold = (o) => { if ((o?.what === 'wake' || o?.what === 'pulse') && off(o.p) < gaze.foot) { harm(BOSS.gaze[o.what === 'wake' ? 0 : 1], 'gaze', facing(camera.position), 0.6); titanFight?.press?.(); } };
@@ -1002,7 +1004,7 @@ if (titan && !versus) {
   if (smite) smiteTold = (o) => { if (o?.what === 'plant' && o.onHim) { const [least, most] = BOSS.spearIn; harm(least + (most - least) * Math.min(1, Math.max(0, (o.might - 0.2) / 0.8)), 'spear', at.copy(o.p), 0.45); return; } if (o?.what !== 'strike') return; const d = o.onHim ? 0 : off(o.p), wide = 3 + 9 * o.might, [least, most] = BOSS.spear; if (d < wide) harm((least + (most - least) * Math.max(0, o.might - 0.2) / 0.8) * (1 - 0.6 * d / wide), 'spear', o.onHim ? at.copy(o.p) : facing(o.p), 1); };
   if (cleave) cleave.onCut = (c) => {
     // (his thrown sun, if the line went through it as it flew: it is cut as the line went, and the throw is over)
-    titanFight?.cutSun(c);
+    if (coop) coop.cut(c); else titanFight?.cutSun(c);
     // (what it does to his skin is his skin's to say: wherever its sheet meets him, it is cut into him, and stays.
     //  Where along the stroke he is met is found here, on his rounded parts: the crack's front sets off from the first
     //  of them, and each is kept as a place on him that embers leave from once the front has passed it)
@@ -1031,7 +1033,7 @@ if (titan && !versus) {
 // (his audition: his recorded moves, one at a time, each at a speed of its own, chosen by watching: titan-audition.js)
 const titanMoves = titan && !q.has('still') ? await loadMoves(titan, undefined, { world }).catch((e) => { console.warn('no titan moves:', e?.message ?? e); return null; }) : null;
 // (first his standing, walking and turning alone: titan-walk.js; `&moves` is the whole audition, every move he might have)
-const audition = titanMoves ? (q.has('moves') ? createAudition : createWalkTrial)({ titan, moves: titanMoves, walker, pads: !testing && !q.has('nopad'), bench: q.has('dev') || q.has('moves') }) : null;
+const audition = titanMoves ? (q.has('moves') ? createAudition : createWalkTrial)({ titan, moves: titanMoves, walker: coopRole ? { get feet() { return coop?.focus() ?? walker.feet; } } : walker, pads: !testing && !q.has('nopad'), bench: q.has('dev') || q.has('moves') }) : null;
 // (his fight: so far one blow, the slam: titan-fight.js)
 const titanSlam = audition && bossHud && !q.has('moves') ? createSlam({ air, scene, fx, fire }) : null;
 const titanHole = titanSlam ? createStarHole({ air, scene }) : null, starDir = new THREE.Vector3();
@@ -1040,7 +1042,7 @@ const titanShock = titanSlam || nightBoss ? createShock({ air, scene, fx, world,
 const titanFight = audition && bossHud && !q.has('moves') ? createFight({ titan, moves: titanMoves, trial: audition, bench: q.has('dev'), walker, hud: bossHud, fx, world, fire, ruin, crack: createCrack({ scene, air, world, fx, fire, ruin, slam: titanSlam }), slam: titanSlam, shock: titanShock, sunCut: createSunCut({ scene, air, fx, slam: titanSlam, camera }), heard: (what, o) => sound?.cue(what, o) }) : null;
 if (titanFight && titanSkin) titanFight.printed = (x, y, z, yaw) => titanSkin.print(x, y, z, yaw);
 // (the night wizard, as a boss: he and his fight are one thing, night-boss.js. What your spells take from him is his to say.)
-const nightFight = nightBoss && other && bossHud ? createNightBoss({ renderer, scene, camera, world, air, fx, walker, other, mine: me, hud: bossHud, spells, zenith, blast, hole, smite, cleave, constellation, vermilion, earth, gaze, time, fire, ruin, shock: titanShock, levelPace: NIGHT_LEVELS[level].pace, thrift: lowDetail, touchGuard: () => touch?.guarding, heard: (what, o) => sound?.cue(what, o), begun: () => begun && !menuUp }) : null;
+const nightFight = nightBoss && other && bossHud ? createNightBoss({ renderer, scene, camera, world, air, fx, walker, other, mine: me, hud: bossHud, spells, zenith, blast, hole, smite, cleave, constellation, vermilion, earth, gaze, time, fire, ruin, shock: titanShock, levelPace: NIGHT_LEVELS[level].pace, thrift: lowDetail, touchGuard: () => touch?.guarding, heard: (what, o) => sound?.cue(what, o), begun: () => begun && (coop ? !coop.pausedBoss : !menuUp) }) : null;
 if (nightFight) {
   smiteTold = (o) => nightFight.spear(o); gazeTold = (o) => nightFight.gazed(o);
   const hit = bossHud.hit;
@@ -1101,6 +1103,7 @@ const spellUse = createSpellUse({
     if (!begun || paused || menuUp || capture || document.visibilityState === 'hidden') return null;
     if (duel) return net?.playing ? net.state.mode ?? 'friend' : 'practise';
     if (q.has('hands') || !spells) return null;
+    if (coopRole) return coop?.inFight ? 'boss_coop' : null;
     return q.has('boss') ? 'boss' : q.has('versus') ? 'versus' : 'sandbox';
   },
 });
@@ -1112,7 +1115,7 @@ addEventListener('pagehide', () => spellUse.said('left'));
 if (sandboxEvents) addEventListener('pagehide', e => { if (!e.persisted) sandboxEvents.end('pagehide'); });
 /** A way in chosen on the title: said; and the first of the tab's, with how long after the page began (first_play). */
 function modeChosen(mode, sandbox_map) {
-  const phone = mobileDevice && (mode === 'sandbox' || mode === 'sandbox_friends' || mode === 'boss') ? { mobile: true } : {};
+  const phone = mobileDevice && (mode === 'sandbox' || mode === 'sandbox_friends' || mode === 'boss' || mode === 'boss_coop') ? { mobile: true } : {};
   track('mode_chosen', { mode, sandbox_map, ...phone });
   try { if (sessionStorage.getItem('small-magic.played')) return; sessionStorage.setItem('small-magic.played', '1'); } catch { return; }
   track('first_play', { seconds: secs(performance.now() / 1000), mode, sandbox_map, ...phone });
@@ -1145,11 +1148,11 @@ let padCast = false, touch = null, touchMenu = null, chargeProgress = 0;
 function syncTouch() {
   if (!touch) return;
   const playing = begun && !paused && !titled && !menuUp && !document.hidden && !friends?.ended;
-  const visible = touchActive && playing && !deaf && !book?.shown;
+  const visible = touchActive && playing && !deaf && !book?.shown && (!coop || coop.inFight);
   mobileSession?.setPlaying(playing);
   const result = visible && bossHud ? touchOutcome() : '';
   touchMenu.update(visible, chargeProgress, result);
-  touch.setActive(visible && !result && !touchMenu.open && !friends?.blocked);
+  touch.setActive(visible && !result && !touchMenu.open && !friends?.blocked && !coop?.blocked);
   touch.setCharge(chargeProgress);
 }
 const stared = { base: null, rise: 0, view: null }, gazeFocus = new THREE.Vector3(), smiteTip = new THREE.Vector3(), smiteGrip = new THREE.Vector3();
@@ -1210,6 +1213,7 @@ function resetMeadow(asked = false) {
 const WON = { time: 4.4, ask: 7, kept: 'small-magic.boss.sun' };
 // Match the keyboard and controller retry windows, including the fade back in.
 function touchOutcome() {
+  if (coopRole) return '';
   if (fell.going >= 0) return 'waiting';
   if (bossHud.you <= 0) return fell.t > FELL.again ? 'fell' : 'waiting';
   if (bossHud.boss <= 0) return (titanFight ?? nightFight)?.ending > WON.ask ? 'won' : 'waiting';
@@ -1240,7 +1244,7 @@ function keepTime(l, t) {
 let onTimeKept = null;
 let fought = 0, wonIn = -1, wonSay = '', wonAsk = '<span class="pb pill">R</span><span>Fight again</span><i></i><span class="pb pill">Esc</span><span>Leave</span>';
 /** The meadow is asked for again: over a beaten boss, that is the fight again, once it is offered (so a key still held from the fight does not take the win's time away); while he stands it is not to be had (but with ?dev). */
-function askReset() { if (bossHud && bossHud.boss <= 0) { if (fell.going < 0 && ((titanFight ?? nightFight)?.ending ?? Infinity) > WON.ask) fell.going = 0; } else if (!bossHud || dev) resetMeadow(); }
+function askReset() { if (coopRole) return; if (bossHud && bossHud.boss <= 0) { if (fell.going < 0 && ((titanFight ?? nightFight)?.ending ?? Infinity) > WON.ask) fell.going = 0; } else if (!bossHud || dev) resetMeadow(); }
 // A boss fight, for the game's numbers (events.js): said as it begins, and once as it ends, with what it came to. It
 // begins as play does, and again with each fight had again; it ends as he is beaten, as you fall, or as it is left
 // (to the title, or the page shut) with neither.
@@ -1249,7 +1253,7 @@ const bossDevice = () => touchBoss && mobileDevice
   ? { mobile: true, controls: device, quality_level: grade.name }
   : desktopPerformance ? { quality_level: grade.name } : {};
 function boutBegins() {
-  if (!bossHud || bout.on) return;
+  if (coopRole || !bossHud || bout.on) return;
   bout.on = true; bout.by = {};
   track('boss_started', { ...bossDevice(), boss: nightBoss ? 'night' : 'hyperion', level, practice: bossHud.practice });
 }
@@ -1444,6 +1448,36 @@ if (friendRole) {
     restore: () => resetMeadow(true),
   });
 }
+if (coopRole) {
+  if (!(titanFight || nightFight) || !wizards) throw Error('Co-op requires the wizard and boss assets.');
+  if (nightFight && cleave) {
+    const cut = cleave.onCut;
+    cleave.onCut = c => { coop?.cut(c); cut?.(c); };
+  }
+  const { createCoop } = await import('./coop/session.js');
+  coop = createCoop({
+    host: coopRole === 'host', wizards, scene, world, air, fx, fire, ruin, sound,
+    walker, me, camera, staff, spells, lowDetail, mobile: touchMode, titan, titanBody,
+    time, fight: titanFight ?? nightFight, bossHud, difficulty: (nightBoss ? NIGHT_LEVELS : LEVELS)[level],
+    boss: nightBoss ? NIGHT_BOSS : BOSS, night: nightBoss, level, mergedSun: nightBoss ? zenith?.onLand : mergedSun,
+    restore() {
+      fightAgain();
+      fx.clear();
+      if (nightBoss) titanShock?.resetParty?.();
+      else titanSkin?.crumble(Infinity, 0, 1, 0); // Clear old footprints and flame trails.
+      hop.t = hop.glide = hop.rest = hop.wait = 0;
+      hop.asked = dropping = false;
+    },
+    dismiss: () => dismissPartyMenus?.(),
+    pad: () => device === 'pad' ? padNow() : null,
+    lock: () => {
+      if (!touchActive && device !== 'pad' && !document.pointerLockElement)
+        renderer.domElement.requestPointerLock?.()?.catch?.(() => {});
+    },
+    local: { spells, blast, zenith, vermilion, red, purple, lodestar, nadir, cleave, domain, rift,
+      smite, gaze, constellation, earth, gather, hole, twister, eye: camera },
+  });
+}
 function tick(dt, primeView = false) {
   vale?.perf.begin();
   dt = Math.min(dt, 1 / 20);
@@ -1452,7 +1486,7 @@ function tick(dt, primeView = false) {
   // (and the Cleave stops it for its instant)
   // (and the book of spells all but stops it for as long as it is up)
   // (in the arena nothing a spell does slows the world: the other player's page would not be slowed with it)
-  const pace = friends ? 1 : versus ? clock.pace * time.pace * (book?.pace ?? 1) : clock.pace * blast.pace * hole.pace * time.pace * (cleave?.pace ?? 1) * (giant?.pace ?? 1) * (gather?.pace ?? 1) * (lodestar?.pace ?? 1) * (zenith?.pace ?? 1) * (nadir?.pace ?? 1) * (doom?.pace ?? 1) * (gaze?.pace ?? 1) * (smite?.pace ?? 1) * (book?.pace ?? 1) * (titanSlam?.pace ?? 1) * (nightFight?.pace ?? 1), back = time.back;
+  const pace = friends || coop ? 1 : versus ? clock.pace * time.pace * (book?.pace ?? 1) : clock.pace * blast.pace * hole.pace * time.pace * (cleave?.pace ?? 1) * (giant?.pace ?? 1) * (gather?.pace ?? 1) * (lodestar?.pace ?? 1) * (zenith?.pace ?? 1) * (nadir?.pace ?? 1) * (doom?.pace ?? 1) * (gaze?.pace ?? 1) * (smite?.pace ?? 1) * (book?.pace ?? 1) * (titanSlam?.pace ?? 1) * (nightFight?.pace ?? 1), back = time.back;
   // (a singularity opens the eye wider)
   const fovNow = world.fov + (rift?.fov??0) + hole.fov + (gaze?.fov ?? 0) + (smite?.fov ?? 0) + (gather?.fov ?? 0) + (red?.fov ?? 0) + (purple?.fov ?? 0) + (lodestar?.fov ?? 0) + (zenith?.fov ?? 0) + (nadir?.fov ?? 0) + (titanShock?.fov ?? 0) + (titanFight?.zoom ?? 0) + (nightFight?.zoom ?? 0) + (doom?.fov ?? 0) + (domain?.fov ?? 0) + (duel?.fov ?? 0) + (cleave?.fov ?? 0) + (giant?.fov ?? 0) + (constellation?.fov ?? 0) + (duel ? 0 : 9 * Math.sin(Math.PI * Math.min(1, hop.t / RULES.dash.takes)));
   if (Math.abs(camera.fov - fovNow) > 0.01) { camera.fov = fovNow; camera.updateProjectionMatrix(); }
@@ -1460,6 +1494,20 @@ function tick(dt, primeView = false) {
   input.airborne = !walker.grounded && Boolean(spells) && !duel && !versus;
   syncTouch();
   const inp = input.read(dt);
+  if (coop && begun && loaded) {
+    const control = !paused && !menuUp && !book?.shown && !touchMenu?.open && !deaf;
+    coop.before(dt, control && (touchActive || device === 'pad' || document.pointerLockElement === renderer.domElement), input.keys.has('KeyF'));
+    if (!control || coop.blocked || (patchCoop && device === 'keys' && document.pointerLockElement !== renderer.domElement)) {
+      inp.look.x = inp.look.y = 0;
+      if (!book?.shown) inp.book = inp.bookHit = false;
+      inp.view = false;
+      inp.spell = inp.zoom = 0;
+      inp.move.x = inp.move.y = 0;
+      inp.jump = inp.jumpHeld = inp.dash = inp.sprint = inp.strafe = false;
+      inp.cast = null;
+      spells.release(true);
+    }
+  }
   hands?.update(dt);
   spellUse.tick();
   if (hands) handsSaid('still');
@@ -1530,7 +1578,7 @@ function tick(dt, primeView = false) {
     if (fell.t < 0) { fell.t = 0; fell.view = third; fell.first = !third; fell.yaw = walker.yaw; spells?.reset(); padCast = false; }
     spells?.release(); if (cleave?.locked) cleave.cancel(); domain?.cancel();
     fell.t += dt; if (me) third = true;
-    if (inp.jump && fell.t > FELL.again && fell.going < 0) fell.going = 0;
+    if (!coop && inp.jump && fell.t > FELL.again && fell.going < 0) fell.going = 0;
     inp.move.x = 0; inp.move.y = 0; inp.jump = inp.jumpHeld = false; inp.sprint = false; inp.dash = false; inp.cast = null; inp.spell = 0; inp.zoom = 0; inp.view = false; inp.book = inp.bookHit = false;
   } else if (fell.t >= 0) { fell.t = -1; if (fell.view !== null) third = fell.view; fell.view = null; }
   if (fell.going >= 0) {
@@ -1542,7 +1590,7 @@ function tick(dt, primeView = false) {
   // (the fight is timed from when he is met to when he is ended; the best is kept, but not of a fight made easy)
   if (bossHud) {
     if (bossHud.met && bossHud.you > 0 && bossHud.boss > 0 && begun && !menuUp) fought += dt;
-    if (bossHud.boss <= 0 && wonIn < 0) {
+    if (!coop && bossHud.boss <= 0 && wonIn < 0) {
       wonIn = fought; let best = NaN; boutEnds('won');
       try { best = Number(localStorage.getItem(keptAt(level)) ?? NaN); } catch { /* nothing kept */ }
       // (Erebus's fight has many dials on the link, for trying it: a time is fair only from a link that has none of them)
@@ -1554,7 +1602,7 @@ function tick(dt, primeView = false) {
   }
   const wonT = bossHud && bossHud.boss <= 0 && fell.going < 0 ? (titanFight ?? nightFight)?.ending ?? -1 : -1;
   if (bossHud) bossHud.took = wonT > WON.time ? wonSay : '';
-  if (bossHud) { bossHud.again = touchActive ? '' : youDown && fell.t > FELL.again && fell.going < 0 ? againSay : wonT > WON.ask ? wonAsk : ''; bossHud.veil = fell.going < 0 ? 0 : fell.going < FELL.veil ? fell.going / FELL.veil : 1 - (fell.going - FELL.veil) / FELL.lift; }
+  if (bossHud) { bossHud.again = coop || touchActive ? '' : youDown && fell.t > FELL.again && fell.going < 0 ? againSay : wonT > WON.ask ? wonAsk : ''; bossHud.veil = fell.going < 0 ? 0 : fell.going < FELL.veil ? fell.going / FELL.veil : 1 - (fell.going - FELL.veil) / FELL.lift; }
   if (doom?.locked) { inp.move.x = 0; inp.move.y = 0; inp.look.x = 0; inp.look.y = 0; inp.jump = inp.jumpHeld = false; inp.sprint = false; inp.dash = false; inp.spell = 0; inp.zoom = 0; if (inp.view) inp.view = false; }
   // (the Cleave's stopped and slowed time is his as well: he walks, jumps and falls as slowly as the world goes, and
   // only his look is his own. Otherwise he ran about at full speed among things hanging in the air.)
@@ -1693,18 +1741,18 @@ function tick(dt, primeView = false) {
   versus?.update(dt * pace, dt);
   titanDev?.update(dt);
   // (the Gaze over him: he is weighed on by as much as it has opened, and all he does is slower for it)
-  if (titan && titanFight) { const under = gaze && gaze.phase === 'open' && gaze.foot > 1 && Math.hypot(titan.at.x - gaze.ground.x, titan.at.z - gaze.ground.z) - 0.16 * titan.tall < gaze.foot, want = under ? Math.min(1, gaze.strength * 1.15) : 0; weighK += (want - weighK) * Math.min(1, dt * (want > weighK ? 4 : 2.5)); titanFight.weight = weighK; }
-  const dev = titanDev?.rate ?? 1, his = dev * (1 - BOSS.gazeSlows * weighK);
-  audition?.update(dt);
+  if (titan && titanFight) { const under = gaze && gaze.phase === 'open' && gaze.foot > 1 && Math.hypot(titan.at.x - gaze.ground.x, titan.at.z - gaze.ground.z) - 0.16 * titan.tall < gaze.foot, want = coop ? coop.gazeWeight() : under ? Math.min(1, gaze.strength * 1.15) : 0; weighK += (want - weighK) * Math.min(1, dt * (want > weighK ? 4 : 2.5)); titanFight.weight = weighK; }
+  const dev = titanDev?.rate ?? 1, his = coop?.pausedBoss ? 0 : dev * (1 - BOSS.gazeSlows * weighK);
+  if (!coop?.pausedBoss) audition?.update(dt);
   titanFight?.update(dt * pace * his);
-  nightFight?.update(dt * pace * dev, dt);
+  if (!coop?.pausedBoss) nightFight?.update(dt * pace * dev, dt);
   // (his end: he stops, and what he gives off goes with him)
   const hisEnd = titanFight?.ending ?? -1, hisStill = titanFight?.still ?? 1, hisAlive = hisEnd < 0 ? 1 : Math.max(0, 1 - hisEnd / 1.8);
   titanSlam?.update(dt * pace * dev, dt, camera);
   titanShock?.update(dt * pace * dev, dt, camera);
   // (he is met once he is near enough to be looked at: his name and his life come)
-  if (bossHud) { if (titan && !bossHud.met && begun && Math.hypot(walker.feet.x - titan.at.x, walker.feet.z - titan.at.z) < 80) bossHud.meet(); bossHud.update(dt); }
-  titan?.update(dt * pace * his * hisStill, camera, walker.feet); titan?.given?.(dt); titanBody?.update(); titan?.embers?.(dt * pace * his * hisStill); titanSkin?.update(dt * pace * his * hisStill, heat, camera);
+  if (bossHud) { if (titan && !coop && !bossHud.met && begun && Math.hypot(walker.feet.x - titan.at.x, walker.feet.z - titan.at.z) < 80) bossHud.meet(); bossHud.update(dt); }
+  titan?.update(dt * pace * his * hisStill, camera, coop?.focus() ?? walker.feet); titan?.given?.(dt); titanBody?.update(); titan?.embers?.(dt * pace * his * hisStill); titanSkin?.update(dt * pace * his * hisStill, heat, camera);
   if (hisEnd >= 0 && titanSkin) { const d = titanFight.dust; titanSkin.crumble(dt * pace, d.y, d.band, d.k); }
   if (titan && bossHud) { const life = bossHud.boss / BOSS.health; if (life >= 1 && woundLife < 1) titan.wounds.heal(); woundLife = life; titan.wounds.hot = (1 + Math.min(1, Math.max(0, 1 - life))) * hisAlive;
     if (!versus && world.heat) { heat += ((hisEnd >= 0 ? 0 : heatAt ?? Math.min(1, Math.max(0, (1 - life) * 1.5))) - heat) * Math.min(1, dt * 0.5); world.heat(Math.round(heat * 400) / 400); } }
@@ -1771,10 +1819,12 @@ function tick(dt, primeView = false) {
   // (what the Cleave cut off the land: hung by the clock on the wall, slid by the world's)
   world.slide?.(dt * pace, dt, fx, ruin?.heave);
   if (friends && begun && loaded) friends.before(dt, paused || menuUp || book?.shown || touchMenu?.open);
+  if (coop && begun && loaded) coop.wizards.before();
   if (spells) spells.update(dt * pace, dt); else { blast.update(dt * pace, dt, camera.position); hole.update(dt * pace, dt, camera.position); twister.update(dt * pace, dt, camera.position); }
   // (Doom's end: the meadow is put back in the dark)
   if (doom?.wants) { doom.took(); resetMeadow(); }
   if (friends && begun && loaded) friends.cast(dt);
+  if (coop && begun && loaded) coop.after(dt);
   fire.step(dt * pace, camera.position);
   if (friends && begun && loaded) friends.after(dt, { visible: !menuUp && !paused && !book?.shown && !touchMenu?.open, menu: paused && lab.menu?.page === 'pause' });
   // (what the Cleave's blast throws is not slowed by the Cleave's own slowing of the world: by everything else, it is)
@@ -1879,7 +1929,13 @@ function tick(dt, primeView = false) {
   else if (gather?.shockP > 0) post.shock(camera, gather.shockAt, gather.shockR, gather.shockP);
   else if (time.shockP > 0) post.shock(camera, time.centre, time.shockR, time.shockP);
   else if (hole.shockP > 0) post.shock(camera, hole.centre, hole.shockR, hole.shockP); else if ((smiteP?.shockP ?? 0) > 0) post.shock(camera, smiteP.shockAt, smiteP.shockR, smiteP.shockP); else if ((gazeP?.shockP ?? 0) > 0) post.shock(camera, gazeP.ground, gazeP.shockR, gazeP.shockP); else post.shock(camera, blastAt.copy(blast.centre).setY(blast.centre.y + 3), blast.shockR, blast.shockP);
-  const lensHole = hole.phase === 'idle' && peer?.hole.busy ? peer.hole : hole;
+  let lensHole = hole.phase === 'idle' && peer?.hole.busy ? peer.hole : hole;
+  if (coop && nightBoss && !nightFight.holeMine) {
+    for (const other of coop.wizards.seats) {
+      const well = other?.kit.hole;
+      if (well?.busy && well.power > lensHole.power) lensHole = well;
+    }
+  }
   const lensMoon = !gather?.lens && peer?.gather.lens > 0 ? peer.gather : gather;
   post.holeLook(doom?.look ?? titanFight?.look ?? null);
   if (doom && doom.power > 0) post.hole(camera, doom.centre, doom.radius, doom.power, doom.blur, 0, 0, doom.deep, [0, 0, 0], [0, 0, 0]);
@@ -2083,7 +2139,7 @@ function run() {
   mobileSample = mobileFrames; mobileFrom = 0; mobileFps = 0;
   // (every frame also looks at the window's size itself, in case a resize was ever missed)
   syncTouch();
-  const going = shown && (begun || titled) && (!paused || friends) && !capture;
+  const going = shown && (begun || titled) && (!paused || friends || coop) && !capture;
   // (stopped with a menu over it, sound goes on: the menu has sounds of its own, and the world is turned down under it)
   if (sound && !capture) { if (going || (shown && (menuUp || (arrival && !begun)))) sound.wake(); else sound.sleep(); }
   renderer.setAnimationLoop(going ? () => {
@@ -2184,15 +2240,20 @@ if (!capture) {
   // (Hand casting: the game stopped on its page of controls, straight from play)
   if (q.has('hands') && !duel) handsControls = () => { if (!menu || !begun || paused || net?.playing || performance.now() - handsShutAt < 400) return; setPaused(true); if (paused) page('controls'); };
   const setPaused = (v, screen = 'pause') => {
-    if (!begun || testing || v === paused || (v && (net?.playing || versusNet?.playing))) return;
+    if (!begun || testing || v === paused || (v && (net?.playing || versusNet?.playing || (coop && !coop.inFight)))) return;
     paused = v;
-    if (SANDBOX) {
+    if (SANDBOX || coop) {
       if (v && document.pointerLockElement === dom) document.exitPointerLock?.();
-      if (!v && device === 'keys' && !document.pointerLockElement) dom.requestPointerLock?.()?.catch?.(() => {});
+      if (!v && device === 'keys' && !document.pointerLockElement && (!coop || coop.inFight)) dom.requestPointerLock?.()?.catch?.(() => {});
     }
     if (menu) { menuUp = v; sound?.dull(v); if (v) page(screen); else shut(); } else pauseEl.hidden = !v;
-    if (v) { friends?.cancel(); spells?.release(true); padCast = false; }
+    if (v) { coop?.wizards.cancel(); friends?.cancel(); spells?.release(true); padCast = false; }
     run();
+  };
+  if (coop) dismissPartyMenus = () => {
+    touchMenu?.close();
+    if (book?.shown) book.drop();
+    if (paused) setPaused(false);
   };
   // Keep the duel ready underneath the Bellbridge vista. If it fails to load,
   // the original moving title scene remains available.
@@ -2253,7 +2314,7 @@ if (!capture) {
     sandboxEvents?.start(pad, touchActive);
     boutBegins();
     title.classList.add('gone'); setTimeout(() => { if (begun) title.hidden = true; }, 1400);
-    if (!automatic && !pad && !testing && !touchActive) dom.requestPointerLock?.()?.catch?.(() => {});
+    if (!automatic && !pad && !testing && !touchActive && coopRole !== 'host') dom.requestPointerLock?.()?.catch?.(() => {});
     setTimeout(() => hint.classList.add('faded'), 12000);
     run();
   };
@@ -2262,6 +2323,7 @@ if (!capture) {
   // is on Patch); practice against the rival the game makes, and the sandbox, are there anywhere.
   const lobby = document.getElementById('lobby'), grab = document.getElementById('grab');
   const WHY = { left: 'Your rival left', lost: 'The connection was lost', lost_match: 'The connection was lost', bye: 'You left the match', away: 'You left a ranked match', room_full: 'That room is full', room_not_found: 'That room has closed', room_needs_update: 'Reload the page to play',
+    coop_unavailable: 'Open this invite on Patch.', coop_version: 'Reload to join this fight', coop_ended: 'The host has left this fight',
     friends_unavailable: 'Open this Sandbox invite on Patch.', friends_version: 'Reload the game to join this Sandbox', friends_ended: 'The host has left this Sandbox' };
   const mmss = (ms) => { const t = Math.ceil(ms / 1000); return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`; };
   const signed = (n) => `${n >= 0 ? '+' : '\u2212'}${Math.abs(n)}`;
@@ -2553,20 +2615,28 @@ if (!capture) {
     }),
     restartQuality: () => ({
       title: 'Change quality', esc: restartFrom,
-      text: patchFriend && friends?.host
+      text: patchCoop && coopRole === 'host'
+        ? '<p>Restart the fight?</p><p class="small">Restarting closes this party for everyone. You can use the new setting next time instead.</p>'
+        : patchFriend && friends?.host
         ? '<p>Restart the Sandbox?</p><p class="small">Restarting ends the session for everyone. You can keep playing and use the new setting next time.</p>'
         : `<p>Restart the ${SANDBOX ? 'sandbox' : 'fight'}?</p><p class="small">${SANDBOX ? 'The world will reset.' : 'The fight will start over.'} You can also keep playing and use the new setting next time.</p>`,
       lines: [{ do: restartFrom, text: 'Back' }, { do: 'applyQuality', text: 'Restart now' }],
     }),
     // (in a game: stopped, or, against another player, only the mouse let go, for their page goes on)
-    leaveask: () => ({ title: '', esc: 'resume', text: friends ? '<p><b>Leave the session?</b></p>' + (friends.host ? '<p class="small">Leaving ends the session for everyone.</p>' : '') : `<p><b>Leave the match?</b></p>${net?.stakes ? '<p class="small">It counts as a loss, and Quick match is locked for 2 minutes</p>' : ''}`, lines: [{ do: 'resume', text: 'Keep playing' }, { do: 'leave', text: 'Leave', sure: true }] }),
+    leaveask: () => ({ title: '', esc: 'resume', text: friends || coop ? '<p><b>Leave the session?</b></p>' + (friends?.host || coopRole === 'host' ? '<p class="small">Leaving ends the session for everyone.</p>' : '') : `<p><b>Leave the match?</b></p>${net?.stakes ? '<p class="small">It counts as a loss, and Quick match is locked for 2 minutes</p>' : ''}`, lines: [{ do: 'resume', text: 'Keep playing' }, { do: 'leave', text: 'Leave', sure: true }] }),
+    endAttempt: () => ({
+      title: 'Return to lobby?', esc: 'pause',
+      text: '<p>This ends the fight for everyone. Your party stays together.</p>',
+      lines: [{ do: 'resume', text: 'Keep fighting' }, { do: 'confirmLobby', text: 'Return to lobby' }],
+    }),
     pause: () => ({
-      title: friends ? 'Friends · Bellwater Vale' : net?.playing ? '' : 'Paused', esc: 'resume',
-      lines: bossHud && bossHud.boss <= 0
+      title: coop ? (nightBoss ? 'Party · Erebus' : 'Party · Hyperion') : friends ? 'Friends · Bellwater Vale' : net?.playing ? '' : 'Paused', esc: 'resume',
+      lines: !coop && bossHud && bossHud.boss <= 0
         ? [{ do: 'again', text: 'Fight again' }, { do: 'leave', text: 'Leave to the title' }, { do: 'controls', text: 'Controls' }, { do: 'settings', text: 'Settings' }, { do: 'resume', text: 'Resume' }]
         : [{ do: 'resume', text: 'Resume' }, auto.queued && { do: 'restartQuality', text: 'Restart in Performance mode' }, ...(travelPage ? [{ do: 'travel', text: 'Map' }] : []),
+          coopRole === 'host' && { do: 'endAttempt', text: 'Return party to lobby' },
           VALE && invitesAvailable() && { do: 'openFriends', text: 'Invite friends', value: 'Up to 4' },
-          { do: 'controls', text: 'Controls' }, { do: 'settings', text: 'Settings' }, { do: 'leave', text: friends ? 'Leave session' : net?.playing ? 'Leave the duel' : 'Leave to the title' }],
+          { do: 'controls', text: 'Controls' }, { do: 'settings', text: 'Settings' }, (!coop || patchCoop) && { do: 'leave', text: friends || coop ? 'Leave session' : net?.playing ? 'Leave the duel' : 'Leave to the title' }],
     }),
     credits: () => ({
       title: 'Credits',
@@ -2582,7 +2652,7 @@ if (!capture) {
   const page = (to) => { document.body.classList.toggle('blurred', to !== 'main' && !net?.playing); document.body.classList.toggle('menued', begun); document.body.classList.toggle('ending', to === 'ended'); if (begun) { deaf = true; if (duel) duel.deaf = true; spells?.release(); takeUp(book?.drop() ?? -1); } menu.show(to); told(); };
   // (the menu taken off a game that goes on: the keys are the wizard's again, and nothing typed meanwhile is cast)
   const shut = () => {
-    if (SANDBOX) {
+    if (SANDBOX || coop) {
       input.pressed.clear();
       input.mouse.x = input.mouse.y = input.mouse.wheel = 0;
       input.mouse.right = false;
@@ -2638,10 +2708,12 @@ if (!capture) {
     },
     act: function choose(l) {
       const act = l.do;
-      if (act === 'resume') { if (!SANDBOX && !touchActive) dom.requestPointerLock?.()?.catch?.(() => {}); if (net?.playing) shut(); else setPaused(false); return; }
-      if (act === 'again') { if (!touchActive) dom.requestPointerLock?.()?.catch?.(() => {}); setPaused(false); if (fell.going < 0) fell.going = 0; return; }
+      if (act === 'resume') { if (!SANDBOX && !coop && !touchActive) dom.requestPointerLock?.()?.catch?.(() => {}); if (net?.playing) shut(); else setPaused(false); return; }
+      if (act === 'again' && !coop) { if (!touchActive) dom.requestPointerLock?.()?.catch?.(() => {}); setPaused(false); if (fell.going < 0) fell.going = 0; return; }
       // (a match being had, of either duel: asked first, for leaving it loses it; in the Arena it shuts Quick match a while)
-      if (act === 'leave' && (friends || net?.fighting) && !l.sure) { page('leaveask'); return; }
+      if (act === 'leave' && (friends || coop || net?.fighting) && !l.sure) { page('leaveask'); return; }
+      if (act === 'confirmLobby' && coopRole === 'host') return coop.returnToLobby();
+      if (act === 'leave' && patchCoop) return coop.leave();
       if (act === 'leave' && friends) return patchFriend ? leaveFriends() : location.reload();
       if (act === 'openFriends') {
         if (!invitesAvailable()) return;
@@ -2738,7 +2810,13 @@ if (!capture) {
     });
   }
   // (the bosses' page: it lies in the menu, and is one of its pages)
-  if (menu) bossSelect = createBossSelect({ root: lobby, bosses: mobileTitle ? BOSSES.filter(b => !b.sealed) : BOSSES, levels: [['easy', 'Easy'], ['normal', 'Normal'], ['hard', 'Hard']], level, board: true, kept: (l, id = 'sun') => { try { return Number(localStorage.getItem((id === NIGHT_BOSS.id ? NIGHT_BOSS.kept : WON.kept) + (l === 'hard' ? '' : `.${l}`)) ?? NaN); } catch { return NaN; } }, fight: (b, l = level) => { try { localStorage.setItem(LEVEL_KEPT, l); } catch { /* nowhere to keep it */ } modeChosen('boss'); location.search = `?sandbox&boss${b.id === NIGHT_BOSS.id ? '=night' : ''}&level=${l}`; }, back: () => page('main'), hear: (what) => sound?.cue('menu', { set: SET.menu, what: what === 'choose' ? 'start' : what === 'no' ? 'back' : what }) });
+  if (menu) bossSelect = createBossSelect({ root: lobby,
+    together: canHostCoop() ? (b, l = level) => {
+      modeChosen('boss_coop');
+      hostCoop(b.id, l);
+    } : null,
+    padKind: () => device === 'pad' ? kind() : null,
+    bosses: mobileTitle ? BOSSES.filter(b => !b.sealed) : BOSSES, levels: [['easy', 'Easy'], ['normal', 'Normal'], ['hard', 'Hard']], level, board: true, kept: (l, id = 'sun') => { try { return Number(localStorage.getItem((id === NIGHT_BOSS.id ? NIGHT_BOSS.kept : WON.kept) + (l === 'hard' ? '' : `.${l}`)) ?? NaN); } catch { return NaN; } }, fight: (b, l = level) => { try { localStorage.setItem(LEVEL_KEPT, l); } catch { /* nowhere to keep it */ } modeChosen('boss'); location.search = `?sandbox&boss${b.id === NIGHT_BOSS.id ? '=night' : ''}&level=${l}`; }, back: () => page('main'), hear: (what) => sound?.cue('menu', { set: SET.menu, what: what === 'choose' ? 'start' : what === 'no' ? 'back' : what }) });
   lab.bossSelect = bossSelect;
   // (the duels' page: it lies in the menu too. A way into a duel taken there, in the duel chosen there: the page is made
   // for one (src/mode.js), so for the other it is opened again in it, and the way taken once it is ready)
@@ -2802,7 +2880,7 @@ if (!capture) {
       boss: bossHud ? (nightFight ? 'night' : 'sun') : null,
       guardHint: nightFight ? () => nightFight.state === 'enter' : null,
       onAgain: () => { if (['won', 'fell'].includes(touchOutcome())) fell.going = 0; },
-      onLeave: leave,
+      onLeave: coop ? () => setPaused(true) : leave,
       onReset: askReset, onMap: toggleMap, onPause: () => setPaused(true),
     });
   }
@@ -2824,7 +2902,7 @@ if (!capture) {
   }
   if (touchMode && spells) {
     addEventListener('pointerup', e => {
-      if (patchFriend && touchActive && ready && begun && !paused && !menuUp && !friends?.ended) {
+      if ((patchFriend || patchCoop) && touchActive && ready && begun && !paused && !menuUp && !friends?.ended) {
         sound?.wake();
         mobileSession?.enter(e);
       } else if (touchActive && ready && !begun && !titleOn) {
@@ -2853,7 +2931,7 @@ if (!capture) {
     if (!menu || !titled) return;
     const s = net.state, on = menu.page;
     // A Sandbox invite can arrive through the same entrance as a Duel.
-    const roomError = /^friends_|^room_(full|not_found|needs_update)$/.test(s.why);
+    const roomError = /^(friends|coop)_|^room_(full|not_found|needs_update)$/.test(s.why);
     const want = roomError && on === 'joining' ? 'main' : s.phase === 'joining' ? 'joining' : s.phase === 'waiting' ? (s.mode === 'quick' ? 'quick' : 'friend') : ['friend', 'quick', 'joining'].includes(on) ? (duelSelect ? 'duels' : 'main') : on;
     if (want !== on) page(want); else menu.draw();
   };
@@ -2920,7 +2998,7 @@ if (!capture) {
   document.addEventListener('pointerlockchange', () => {
     const now = document.pointerLockElement === dom;
     // (the aim playground lets the mouse go for its sliders: the fight goes on under it)
-    if (locked && !now && !byPad && !aimLab?.shown) setPaused(true);
+    if (locked && !now && !byPad && !aimLab?.shown && (!coop || coop.inFight)) setPaused(true);
     // (against another player nothing stops: the menu is only laid over the fight, and goes when the mouse is taken up)
     if (menu && begun && net?.playing) { if (locked && !now) { if (menu.page !== 'ended') page('pause'); } else if (now && menu.shown) shut(); }
     locked = now; if (now) byPad = false; told();
@@ -2964,7 +3042,7 @@ if (!capture) {
   addEventListener('blur', () => { wheelHeld = false; });
   // A touch also emits a compatibility mousedown. Real mouse input already
   // selected keys in the pointerdown listener above.
-  addEventListener('mousedown', () => { if (touchPrefs()) return; useDevice('keys'); if (!begun) { if (!titleOn) start(false); } else if (paused) { if (!menu) { dom.requestPointerLock?.()?.catch?.(() => {}); setPaused(false); } } else if (!locked && !menu?.shown && !testing) dom.requestPointerLock?.()?.catch?.(() => {}); });
+  addEventListener('mousedown', () => { if (touchPrefs()) return; useDevice('keys'); if (!begun) { if (!titleOn) start(false); } else if (paused) { if (!menu) { dom.requestPointerLock?.()?.catch?.(() => {}); setPaused(false); } } else if (!locked && !menu?.shown && !testing && (!coop || coop.inFight)) dom.requestPointerLock?.()?.catch?.(() => {}); });
   // A pad, looked at every frame, even while the game is stopped: any of its buttons says it is what is in hand; in a
   // menu its d-pad or left stick moves, its bottom button chooses and its right one goes back; and Start stops the
   // game and starts it again (against another player, lays the menu over the fight and takes it off).
@@ -2996,6 +3074,7 @@ if (!capture) {
     if (any && !begun && !titleOn) start(true);
     const startDown = down(9), south = down(0), east = down(1), west = down(2);
     if (begun && west && !was.west && travelPage && !book?.shown && menu?.page !== 'welcome') toggleMap();
+    if (west && !was.west && bossSelect?.shown) menu.key({code:'KeyF'});
     was.west = west;
     if (menu?.shown) {
       // (held, a way goes on being stepped: after a moment, and then quickly)
@@ -3029,7 +3108,7 @@ if (!capture) {
   if (arrival && earlyMusic) earlyMusic.on = false;
   // (a duel: the cover goes, and there is the meadow with the menu over it)
   if (titleOn) { title.classList.add('gone'); setTimeout(() => { title.hidden = true; }, 1400); toTitle('main'); }
-  if (patchFriend) {
+  if (patchFriend || patchCoop) {
     // Guests go straight to the game. Click once on the canvas to take
     // the pointer, as required by the browser after a page navigation.
     start(false, true);
@@ -3068,6 +3147,7 @@ if (!capture) {
   else net?.launched().then((code) => { if (code) net.join(code); });
 }
 if (friends) lab.friends = friends;
+if (coop) lab.coop = coop;
 lab.reset = resetMeadow; lab.askReset = askReset; lab.fightAgain = fightAgain;
 lab.ready = true;
 if (autoPerformance) autoFound();
@@ -3076,7 +3156,7 @@ confirmStartupGrade();
 {
   let first = true;
   try { first = !sessionStorage.getItem('small-magic.ready'); sessionStorage.setItem('small-magic.ready', '1'); } catch { /* not kept */ }
-  const page = duelling ? 'title' : q.has('boss') ? 'boss' : q.has('hands') ? 'hands' : q.has('versus') ? 'versus' : 'sandbox';
+  const page = duelling ? 'title' : coopRole ? 'boss_coop' : q.has('boss') ? 'boss' : q.has('hands') ? 'hands' : q.has('versus') ? 'versus' : 'sandbox';
   if (!capture) track('game_ready', { seconds: secs(performance.now() / 1000), mode: page, sandbox_map: sandboxEvents?.map, friends_role: friendEvents ? friendRole : undefined, quality: grade.name, quality_level: grade.name, first, touch: matchMedia('(pointer: coarse)').matches,
     ...(mobileDevice && (sandboxEvents || touchBoss) ? { mobile: true, physics: ruin?.fallback ? 'fallback' : ruin ? 'native' : 'none' } : {}) });
 }

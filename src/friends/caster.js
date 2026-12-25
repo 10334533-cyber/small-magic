@@ -1,10 +1,13 @@
 import { Color, Group, PerspectiveCamera, Vector3 } from 'three';
 import { createAir } from '../air.js';
+import { createHole } from '../hole.js';
+import { createGreatShield } from '../great-shield.js';
 import { createBeam } from '../beam.js';
 import { createBlast } from '../blast.js';
 import { createPurple } from '../purple.js';
 import { createRed } from '../red.js';
-import { createSpells, SPELLS } from '../spells.js';
+import { BOSS_SPELLS, createSpells, SPELLS } from '../spells.js';
+import { createConstellation } from '../constellation.js';
 import { createVermilion } from '../vermilion.js';
 import { createZenith } from '../zenith.js';
 import { createCleave } from '../cleave.js';
@@ -174,7 +177,44 @@ function waitingRift(env) {
   };
 }
 
-export function createFriendCaster({ scene, world, air, fx, fire, ruin, sound, seat, model, walker, camera, mobile = false, lowDetail = () => false }) {
+// The sender owns hit detection. Reproduce the same aim assistance and make
+// spears follow his moving limb without applying damage twice or moving the
+// local player's aim marker.
+function aimAtTitan({ spells, constellation, vermilion, world, eye, titan, titanBody }) {
+  if (titanBody) spells.foeBody = {
+    get tall() { return titanBody.tall; },
+    ray: (...args) => titanBody.ray(...args),
+    pin: h => titanBody.pin(h),
+    mark() {},
+  };
+  if (!titan) return;
+  const aim = new Vector3(), from = new Vector3(), mid = new Vector3(), diff = new Vector3(), near = new Vector3();
+  const facing = () => aim.copy(titan.chest).addScaledVector(from.copy(eye.position).sub(titan.chest).setY(0).normalize(), 3.4 * titan.tall / 26);
+  constellation.target = vermilion.target = facing;
+  vermilion.hits = (a, b) => {
+    const floor = world.ground(titan.at.x, titan.at.z);
+    for (const p of [mid.copy(a).lerp(b, .5), b]) {
+      if (p.y > floor - 1 && p.y < floor + titan.tall * 1.02 &&
+          Math.hypot(p.x - titan.at.x, p.z - titan.at.z) < .16 * titan.tall) return p;
+    }
+    diff.subVectors(b, a);
+    const t = Math.min(1, Math.max(0, near.subVectors(titan.chest, a).dot(diff) / Math.max(1e-6, diff.lengthSq())));
+    return near.copy(a).addScaledVector(diff, t).distanceTo(titan.chest) < 4.4 * titan.tall / 26 ? near : null;
+  };
+  vermilion.wide = (o, v) => {
+    const floor = world.ground(titan.at.x, titan.at.z);
+    let least = v.angleTo(diff.subVectors(titan.chest, o));
+    for (let i = 0; i <= 6; i++) least = Math.min(least, v.angleTo(diff.set(titan.at.x, floor + titan.tall * i / 6, titan.at.z).sub(o)));
+    return least;
+  };
+}
+
+// Two field slots and one stream are sampled unconditionally by createSpells.
+// Only Erebus needs Singularity. Keep unneeded fields dark on boss replicas.
+const dark = { busy: false, phase: 'idle', light: { power: 0 }, update() {}, clear() {} };
+
+export function createFriendCaster({ scene, world, air, fx, fire, ruin, sound, seat, model, walker, camera, mobile = false, lowDetail = () => false, encounter = null, titan, titanBody }) {
+  const night = encounter === 'night', hyperion = encounter === 'sun', boss = night || hyperion;
   const group = new Group(), eye = new PerspectiveCamera(), tip = new Vector3();
   group.name = 'Friend spells';
   group.visible = false;
@@ -183,33 +223,35 @@ export function createFriendCaster({ scene, world, air, fx, fire, ruin, sound, s
   const heard = sound?.friendCue?.() ?? ((what, o) => sound?.cue(what, o));
   // Aim through the sender's lens while rendering billboards for this screen.
   // Each wizard also needs a separate pool of debris held up by magic.
-  const env = { scene: group, world, air: lights.air, fx, ruin: ruin.peerFields?.(seat) ?? ruin,
+  const env = { scene: group, world, air: lights.air, fx, ruin: boss ? ruin : ruin.peerFields?.(seat) ?? ruin,
     fire, heard, camera: eye, viewer: camera, walker, model, mobile, lowDetail };
-  const { smite, gaze } = createSky(env);
-  const { constellation, earth } = createStars(env);
-  const { hole, twister, gather } = createFields(env);
+  const { smite, gaze } = night ? {} : createSky(env);
+  const { constellation, earth } = hyperion
+    ? { constellation: createConstellation({ ...env, brushDot: false, replica: true }) }
+    : createStars(env);
+  const { hole, twister, gather } = boss ? { hole: night ? createHole(env) : dark, twister: dark } : createFields(env);
   const grip = new Vector3();
-  const beam = createBeam(env.air);
-  group.add(beam.mesh);
+  const beam = hyperion ? { set() {} } : createBeam(env.air);
+  if (!hyperion) group.add(beam.mesh);
   const blast = createBlast(env);
   const explosionCue = p => heard('friendExplosion', { p });
   blast.onImpact = explosionCue;
   const zenith = createZenith(env), vermilion = createVermilion(env);
   // Red uses the camera for billboards. Purple also uses it for targeting
   // and terrain damage, so give it the sender's eye and a separate viewer.
-  const red = createRed({ ...env, camera });
+  const red = boss ? null : createRed({ ...env, camera });
   const purpleWorld = Object.create(world);
   purpleWorld.purpleWeather = lights.weather;
-  const purple = createPurple({ ...env, world: purpleWorld, camera: eye, viewer: camera });
-  const lodestar = createLodestar(env);
-  const nadir = createNadir({ ...env, cuts: 0, quality: () => lowDetail() ? .45 : .7 });
+  const purple = boss ? null : createPurple({ ...env, world: purpleWorld, camera: eye, viewer: camera });
+  const lodestar = boss ? null : createLodestar(env);
+  const nadir = boss ? null : createNadir({ ...env, cuts: 0, quality: () => lowDetail() ? .45 : .7 });
   const cleave = createCleave({ ...env, camera });
   const ownFlood = world.flooded;
-  const domain = createDomain({ ...env, camera: eye, cleave, thrift: lowDetail });
-  const peerFlood = world.flooded;
+  const domain = night ? null : createDomain({ ...env, camera: eye, cleave, thrift: lowDetail });
+  const peerFlood = night ? () => false : world.flooded;
   world.flooded = ownFlood;
   const detach = attachEffects(scene, world, lights, peerFlood);
-  const rift = model && waitingRift({ ...env, camera, walker, me: model, replica: true });
+  const rift = boss ? null : model && waitingRift({ ...env, camera, walker, me: model, replica: true });
   const cuts = [];
   const pose = { colour: new Color(), power: 1, circle: 0, kick: 0, pour: false };
   const staff = {
@@ -222,11 +264,14 @@ export function createFriendCaster({ scene, world, air, fx, fire, ruin, sound, s
       pose.kick = pose.pour ? 0 : kick;
     },
   };
-  const palette = new Map(friendKit.map(key => [key, SPELLS.findIndex(s => s.key === key)]));
+  const palette = new Map((boss ? BOSS_SPELLS : friendKit).map(key => [key, SPELLS.findIndex(s => s.key === key)]).filter(([, index]) => index >= 0));
   const spells = createSpells({ ...env, staff, beam, blast, zenith, vermilion, red, purple, hole, twister, lodestar, nadir, cleave, domain, rift,
     smite, gaze, constellation, earth, gather, carried: [...palette.values()], only: true, remote: true });
   spells.hear = heard;
   spells.cast.from = walker.feet;
+  if (boss) spells.apart = true;
+  if (hyperion) aimAtTitan({ spells, constellation, vermilion, world, eye, titan, titanBody });
+  let shield;
 
   let connected = false, pending = false, disposed = false;
   function aim(frame) {
@@ -259,9 +304,9 @@ export function createFriendCaster({ scene, world, air, fx, fire, ruin, sound, s
       const { eye, a, b } = cuts.shift();
       cleave.strike(eye, a, b, { stops: false, after: false, hold: false, circle: false });
     }
-    if (gaze.busy) gaze.who(walker.feet);
-    if (smite.busy) smite.who(walker.feet, tip, model?.held.group.getWorldPosition(grip) ?? tip);
-    earth.update(dt, dt);
+    if (gaze?.busy) gaze.who(walker.feet);
+    if (smite?.busy) smite.who(walker.feet, tip, model?.held.group.getWorldPosition(grip) ?? tip);
+    earth?.update(dt, dt);
     constellation.update(dt, dt);
     vermilion.update(dt, dt, camera.position);
     spells.update(dt, dt);
@@ -309,6 +354,10 @@ export function createFriendCaster({ scene, world, air, fx, fire, ruin, sound, s
   }
   function reset() {
     cuts.length = 0;
+    if (shield) {
+      shield.lower();
+      shield.update(2, walker.feet); // Finish even the last outgoing dial.
+    }
     connected = pending = false;
     spells.reset();
     spells.rested();
@@ -321,7 +370,7 @@ export function createFriendCaster({ scene, world, air, fx, fire, ruin, sound, s
     disposed = true;
     reset();
     detach();
-    purple.dispose();
+    purple?.dispose();
     group.removeFromParent();
     const resources = new Set();
     group.traverse(o => {
@@ -336,6 +385,10 @@ export function createFriendCaster({ scene, world, air, fx, fire, ruin, sound, s
   return {
     tick, event, reset, dispose, eye, explosionCue, spells, red, purple, blast, zenith, vermilion,
     lodestar, nadir, cleave, domain, rift, smite, gaze, constellation, earth, hole, twister, gather,
+    // Keep the shield's resources in this caster's group, but only allocate
+    // its seven glass dials when a friend first tries to guard.
+    get shield() { return shield; },
+    shieldForGuard() { if (night) return shield ??= createGreatShield(env); },
     cut(eye, a, b) {
       if (cuts.length < 12) cuts.push({ eye, a, b });
     },
@@ -347,7 +400,7 @@ export function createFriendCaster({ scene, world, air, fx, fire, ruin, sound, s
       if (spells.triggerHeld || spells.cast.pour || (controllers[selected] && controllers[selected].phase !== 'idle')) return selected;
       if (vermilion.count) return 'vermilion';
       if (spells.busy) return spells.bolts.length ? 'fire' : 'wind';
-      for (const [key, spell] of Object.entries(controllers)) if (spell.phase !== 'idle') return key;
+      for (const [key, spell] of Object.entries(controllers)) if (spell && spell.phase !== 'idle') return key;
       return null;
     },
   };

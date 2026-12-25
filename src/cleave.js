@@ -338,7 +338,7 @@ export function createCleave({ air, world, ruin, fx, scene, camera, heard, budge
     get phase() { return phase; },
     get busy() { return phase !== 'idle'; },
     /** A fight's Cleave ({ least, pace }), or the staff's own (null). And who is told of each cut: fn({ eye, n, e1, e2, theta, reach }). */
-    set fight(v) { duel = v; }, set onCut(fn) { hooks.cut = fn; },
+    set fight(v) { duel = v; }, set onCut(fn) { hooks.cut = fn; }, get onCut() { return hooks.cut; },
     /** Asked as a line is let go, and each frame after: whether the cut is to wait (time is stopped). fn() -> boolean. */
     set waits(fn) { hooks.waits = fn; },
     /** While it is drawn: for how long it has been, and the stroke so far (from where the eye is, the way it began and the way it has got to). */

@@ -119,7 +119,7 @@ function outbox(room, fail) {
   };
 }
 
-export function createPatchLink({ onStatus, onMessage, events, openRoom = open }) {
+export function createPatchLink({ onStatus, onMessage, events, openRoom = open, errorMessage }) {
   let room, out, maker, me, host, invite = '', stopped = false;
   let seat = -1, connected = false, paired = false, helloTimer, login, attempts = 0;
   const slots = Array(LIMIT).fill(null), retired = Array(LIMIT);
@@ -152,8 +152,9 @@ export function createPatchLink({ onStatus, onMessage, events, openRoom = open }
   function fail(error) {
     if (stopped) return;
     close();
-    const reason = host && error?.code === 'lost' ? 'Connection lost. Start a new Sandbox to invite friends again.'
-      : errors[error?.code] || 'Could not connect to this sandbox.';
+    const reason = errorMessage?.(error?.code) ??
+      (host && error?.code === 'lost' ? 'Connection lost. Start a new Sandbox to invite friends again.'
+        : errors[error?.code] || 'Could not connect to this sandbox.');
     status(false, reason, true, error?.code);
   }
   function listen(type, fn) {

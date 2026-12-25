@@ -104,6 +104,19 @@ export function createBossHud({ camera, name, kicker = '', health, you = 100, ca
   return {
     get hud() { return hud; }, get el() { return el; },
     get boss() { return B.hp; }, get you() { return me.hp; }, get met() { return B.met; },
+    // Only the LAN party supplies external life totals. Retain the native
+    // damage feedback, death transition and boss bar on every screen.
+    syncParty(max, hp, wizard) {
+      if (health !== max) {
+        health = max; B.shown = hp; B.hp = hp;
+      }
+      if (hp <= 0 && B.hp > 0) B.over = 0;
+      if (hp < B.hp) { B.hold = HOLD; B.flash = 1; }
+      B.hp = hp;
+      if (wizard > 0 && me.hp <= 0 && hp > 0) { said = ''; B.over = -1; me.hurt = 0; }
+      me.hp = wizard;
+      if (hp > 0) said = ''; // The party HUD handles rescue and defeat.
+    },
     /** He is met: his name comes, and his life runs along to full. */
     meet() { if (B.met) return; B.met = true; B.into = 0; his.classList.add('on'); },
     /** A blow of yours takes so much from him, there (kind: constellation, earth, blast, sun, cleave: how it is written). Says whether it ended him. */

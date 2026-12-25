@@ -138,7 +138,7 @@ const FRAG = /* glsl */ `
     float n1 = vnoise(vP * 3.0 + vec2(uTime * 0.21, -uTime * 0.17) + uHue * 9.0), n2 = vnoise(vP * 8.0 - vec2(uTime * 0.3, uTime * 0.12));
     float caust = pow(0.5 + 0.5 * sin(6.2832 * (n1 * 1.7 + r * 1.3 - uTime * 0.25)), 9.0);
     vec3 ir = pal(uHue + r * 0.16 + n1 * 0.14 + 0.03 * sin(uTime * 0.4 + uHue * 20.0)), glass = ir, ICE = vec3(4.4, 3.8, 2.7);   // (its white: warm, and bright enough that the night's grade leaves it be)
-    vec3 Nn = normalize(vN), Vn = normalize(vV); float clear = 1.0, facing = abs(dot(Nn, Vn)), turn = pow(1.0 - facing, 1.5);
+    vec3 Nn = normalize(vN), Vn = normalize(vV); float clear = 1.0, facing = abs(dot(Nn, Vn)), turn = pow(max(0.0, 1.0 - facing), 1.5);
     // (lights of its own caught on the curve: two small and hard, and a broad soft sheen that lies along it)
     float glint = 0.4 * pow(max(0.0, abs(dot(Nn, normalize(Vn + vec3(-0.5, 0.75, 0.3))))), 900.0);
     float sheen = (pow(max(0.0, abs(dot(Nn, normalize(Vn + vec3(-0.35, 0.55, 0.2))))), 18.0) + 0.6 * pow(max(0.0, abs(dot(Nn, normalize(Vn + vec3(0.5, -0.45, 0.1))))), 12.0)) * (0.5 + 0.5 * n1);
@@ -205,7 +205,10 @@ const RVERT = /* glsl */ `
 const RFRAG = /* glsl */ `
   uniform float uTime, uAmt; varying vec3 vAt;
   void main() {
-    float across = 1.0 - vAt.y * vAt.y, along = sin(3.14159 * vAt.x), run = 0.55 + 0.45 * sin(vAt.x * 26.0 - uTime * 9.0 + vAt.z * 2.0);
+    // MSAA can sample outside a thin ribbon on a distant wizard. Keep the
+    // falloff in bounds so the eighth power cannot flood the glow mips.
+    float across = max(0.0, 1.0 - vAt.y * vAt.y), along = sin(3.14159 * clamp(vAt.x, 0.0, 1.0));
+    float run = 0.55 + 0.45 * sin(vAt.x * 26.0 - uTime * 9.0 + vAt.z * 2.0);
     vec3 col = mix(vec3(1.0, 0.55, 0.12), vec3(1.0, 0.85, 0.4), across) * (1.1 * across * across + 3.2 * pow(across, 8.0)) * along * run;
     gl_FragColor = vec4(col * uAmt, 1.0);
   }`;
@@ -217,7 +220,7 @@ const TINT = /* glsl */ `
   void main() {
     float r = length(vP); if (r > 1.0) discard;
     float drawn = smoothstep(0.0, 0.1, uOpen * 1.12 - abs(atan(vP.x, -vP.y)) / 3.14159), facing = abs(dot(normalize(vN), normalize(vV)));
-    float deep = 1.0 + 1.6 * pow(1.0 - facing, 1.5) + 2.2 * smoothstep(0.949, 0.953, r);
+    float deep = 1.0 + 1.6 * pow(max(0.0, 1.0 - facing), 1.5) + 2.2 * smoothstep(0.949, 0.953, r);
     float amt = drawn * clamp(uGlow, 0.0, 1.0) * uBulge * (vGone > 0.0001 ? clamp(1.0 - vGone / 0.85, 0.0, 1.0) : 1.0);
     gl_FragColor = vec4(mix(vec3(1.0), pow(vec3(0.96, 0.86, 0.66), vec3(deep)), amt), 1.0);
   }`;

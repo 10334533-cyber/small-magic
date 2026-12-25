@@ -269,6 +269,9 @@ function compactSilhouette(src) {
 }
 
 export function createNightBoss({ renderer, scene, camera, world, air, fx, walker, other, mine = null, hud, spells, zenith = null, blast = null, hole = null, smite = null, cleave = null, constellation = null, vermilion = null, earth = null, gaze = null, time = null, fire = null, ruin = null, shock = null, heard = null, begun = () => true, levelPace = 1, thrift = () => false, touchGuard = null }) {
+  let net = null, sync = null;
+  const replica = () => net && !net.host;
+  const partyAlive = () => net ? net.alive() : hud.you > 0;
   const B = NIGHT_BOSS, f = walker.feet; let S = B.tall;
   // ---- drawn once before the fight. A card builds a thing the first time it is really drawn, and holds the frame
   // until it has: so everything of his that goes into the scene is kept here as it is made, and `warm` has it all
@@ -307,7 +310,14 @@ export function createNightBoss({ renderer, scene, camera, world, air, fx, walke
   const paleDir = () => { const el = B.arrive.low * Math.PI / 180, az = s0.yaw - B.arrive.side * Math.PI / 180; return [Math.sin(az) * Math.cos(el), Math.sin(el), Math.cos(az) * Math.cos(el)]; };
   const me = { x: home.x, z: home.z, y: groundAt(home.x, home.z) + 30, yaw: s0.yaw + Math.PI, vx: 0, vz: 0, lift: 30, want: 0.6, side: 1, turn: 3, bob: 0, shown: false, grounded: false };
   const inMeadow = (p, room = 3) => { const hx = p.x - world.home[0], hz = p.z - world.home[1], hd = Math.hypot(hx, hz), most = world.edge - room; if (hd > most) { p.x = world.home[0] + (hx / hd) * most; p.z = world.home[1] + (hz / hd) * most; } return p; };
-  const dist = () => Math.hypot(f.x - me.x, f.z - me.z);
+  // Follow the wizard Erebus is hunting. Collision tests and guard feedback
+  // still use this client's feet, including when another wizard has his attention.
+  const prey = () => net ? net.target() : f;
+  const preyVelocity = () => net ? net.velocity() : walker.vel;
+  const preyGrounded = () => net ? net.grounded() : walker.grounded;
+  let trackedSeat = -1;
+  const dist = (p = prey()) => Math.hypot(p.x - me.x, p.z - me.z);
+  const preyGround = out => { const p = prey(); return out.set(p.x, groundAt(p.x, p.z), p.z); };
   const chest = (out) => out.set(me.x, me.y + 1.15 * S, me.z);
   const tip = (out) => out.set(me.x + Math.sin(me.yaw) * 0.5 * S, me.y + 1.9 * S, me.z + Math.cos(me.yaw) * 0.5 * S);
 
@@ -348,7 +358,7 @@ export function createNightBoss({ renderer, scene, camera, world, air, fx, walke
   const BLEED = Number(new URLSearchParams(location.search).get('bleed') ?? 1) || 0, bleedL = { x: 0, y: 0, z: 0, r: 60, c: [2.4, 0.07, 0.03], power: 0, beat: 0 }, GOLD_L = glowL.c;
   shield.onLayer = (i) => { cue('shieldLayer', { i, n: gd.with || B.guard.shield.layers }); rumble(50, 0.08 + 0.03 * i, 0.2 + 0.05 * i); };
   const PARRIES = new Set(['swipe', 'leap', 'smash', 'dive', 'wave', 'flick', 'reap']), BODY = new Set(['swipe', 'leap', 'smash', 'dive']), PALE = [3.0, 2.2, 1.0];
-  const gd = { mouse: false, test: false, was: false, held: 0, win: 0, cd: 0, wait: 0, up: false, upT: 0, n: 0, dmg: 0, took: 0, keep: null, down: 0, says: '', back: null, have: B.guard.shield.layers, frac: 0, with: 0 };
+  const gd = { mouse: false, test: false, was: false, held: 0, win: 0, cd: 0, wait: 0, up: false, upT: 0, n: 0, dmg: 0, took: 0, keep: null, down: 0, says: '', back: null, have: B.guard.shield.layers, frac: 0, with: 0, parries: 0, returns: 0 };
   const padOn = !new URLSearchParams(location.search).has('nopad');
   addEventListener('mousedown', (e) => { if (e.button === 2) gd.mouse = true; }); addEventListener('mouseup', (e) => { if (e.button === 2) gd.mouse = false; }); addEventListener('blur', () => { gd.mouse = false; });
   // (whether the great shield can be raised: a small dial at the foot of the page, filling as it comes back)
@@ -391,6 +401,7 @@ export function createNightBoss({ renderer, scene, camera, world, air, fx, walke
   function sparksBefore(n, far = 1.6) { tmp3.set(f.x, f.y + 1.3, f.z).addScaledVector(shield.facing, far + 0.6); sprays(tmp3, PALE, n, 7, 1, 0.45, [0.05, 0.014]); }
   function parried(by, x, z) {
     const P = B.guard.parry, [hx] = across(x, z);
+    gd.parries++;
     gd.parried = true; shield.parried(hx * 0.5, 0); felt.stop = Math.max(felt.stop, 0.13); inkN = Math.max(inkN, 3); white = Math.max(white, 0.22); shake = Math.max(shake, 0.9); zoom = Math.max(zoom, 2.2);
     sparksBefore(34, 1.1); cue('parry', { body: BODY.has(by) }); rumble(140, 0.9, 0.6); word('Parried', tmp.set(f.x, f.y + 2.2, f.z));
     if (BODY.has(by)) { gd.down = P.stuns; gd.says = ''; harm(P.damage, 'cleave', chest(tmp3)); }
@@ -418,13 +429,20 @@ export function createNightBoss({ renderer, scene, camera, world, air, fx, walke
     const G = B.guard.shield; gd.up = false;
     const thrown = gd.took > 0 && gd.n > 0; shield.lower(thrown); gd.have = thrown ? 0 : gd.n + gd.frac;
     if (!thrown) { cue('shieldOut', {}); return; }
+    gd.returns++;
     cue('shieldBack', { n: gd.n }); kickBack(); rumble(200, 0.8, 0.7);
-    const d = dist(), [, cosA] = across(me.x, me.z);
+    const d = dist(f), [, cosA] = across(me.x, me.z);
     if (d < G.reach && cosA > 0.8 && hittable()) gd.back = { t: 0.16 + d / 110, amount: Math.min(G.most, Math.round(gd.took * G.returns)), stuns: gd.with >= G.stunsFrom ? G.stuns : 0 };
   }
   function kickBack() { shake = Math.max(shake, 0.8); zoom = Math.max(zoom, 1.6); }
   function guardRuns(dt) {
-    const G = B.guard, can = entered && ended < 0 && hud.you > 0 && state !== 'away' && state !== 'enter';
+    const G = B.guard, can = entered && ended < 0 && hud.you > 0 && state !== 'away' && state !== 'enter' && (!net || net.own());
+    // A downed wizard drops their guard without returning a blow. Shield
+    // recharge still advances while a teammate is coming to revive them.
+    if (net && !can) {
+      gd.win = gd.took = 0;
+      gd.back = null;
+    }
     const pad = padOn ? [...(navigator.getGamepads?.() ?? [])].find((g) => g && g.connected) : null;
     const held = can && ((gd.mouse && Boolean(document.pointerLockElement)) || (pad?.buttons[6]?.value ?? 0) > 0.4 || touchGuard?.() || gd.test);
     tellRuns(dt); gd.cd = Math.max(0, gd.cd - dt); gd.win = Math.max(0, gd.win - dt);
@@ -435,7 +453,7 @@ export function createNightBoss({ renderer, scene, camera, world, air, fx, walke
     gd.held = held ? gd.held + dt : 0;
     if (!gd.up && gd.held >= G.shield.hold && gd.have >= 1) { gd.up = true; gd.upT = 0; gd.took = 0; gd.dmg = 0; gd.n = Math.floor(gd.have + 1e-6); gd.with = gd.n; gd.frac = Math.max(0, gd.have - gd.n); shield.raise(gd.n); cue('shieldUp', {}); rumble(120, 0.3, 0.5); }
     if (gd.up) { gd.upT += dt; if (!held || gd.upT > G.shield.lasts) shieldDown(); }
-    if (gd.back) { gd.back.t -= dt; if (gd.back.t <= 0) { const b = gd.back; gd.back = null; if (hittable()) { chest(tmp3); sprays(tmp3, PALE, 50, 10, 1, 0.5, [0.06, 0.016]); inkN = Math.max(inkN, 3); shake = Math.max(shake, 1.1); white = Math.max(white, 0.15); cue('shieldLands', { p: tmp3 }); harm(b.amount, 'cleave', tmp3); if (b.stuns > 0) { gd.down = Math.max(gd.down, b.stuns); gd.says = 'Returned'; } } } }
+    if (gd.back && !net?.frozen()) { gd.back.t -= dt; if (gd.back.t <= 0) { const b = gd.back; gd.back = null; if (hittable()) { chest(tmp3); sprays(tmp3, PALE, 50, 10, 1, 0.5, [0.06, 0.016]); inkN = Math.max(inkN, 3); shake = Math.max(shake, 1.1); white = Math.max(white, 0.15); cue('shieldLands', { p: tmp3 }); harm(b.amount, 'cleave', tmp3); if (b.stuns > 0) { gd.down = Math.max(gd.down, b.stuns); gd.says = 'Returned'; } } } }
     gd.was = held; gd.inkCd = Math.max(0, (gd.inkCd ?? 0) - dt); shield.update(dt, f, mine?.held?.heart ? mine.held.heart(tmp3) : null, groundAt(f.x, f.z));
     // (its light on the world: gold on the grass, the ground and the wizard; the grass about it leans away from it, and is thrown flat as it is struck)
     { const sg = shield.glow, fc = shield.facing, ps = air?.uniforms?.uPush?.value?.[0]; glowL.power = sg; glowL.x = f.x + fc.x * 1.4; glowL.y = f.y + 1.0; glowL.z = f.z + fc.z * 1.4; glowL.r = 9; glowL.c = GOLD_L;
@@ -446,17 +464,32 @@ export function createNightBoss({ renderer, scene, camera, world, air, fx, walke
   /** After his frame: what your guard stopped has not moved you, and what it has done to him is done. */
   function guardAfter() {
     if (gd.keep) { walker.vel.x = gd.keep.x; walker.vel.y = gd.keep.y; walker.vel.z = gd.keep.z; walker.grounded = gd.keep.g; dark = Math.min(dark, gd.keep.dark); gd.keep = null; }
-    if (gd.down > 0) { const secs = gd.down; gd.down = 0; if (hittable() && !ecl.on && state !== 'fall' && state !== 'turn' && state !== 'enter' && state !== 'down') thrownDown(secs, gd.says); }
+    if (gd.down > 0) {
+      const secs = gd.down; gd.down = 0;
+      // A guest resolves their own timing and direction. Only the host can
+      // interrupt the shared attack. Damage went through harm() separately.
+      if (net && !net.host) net.counter(gd.says ? 'return' : 'parry');
+      else counterStun(secs, gd.says);
+    }
+  }
+  function counterStun(secs, text) {
+    if (hittable() && !ecl.on && state !== 'fall' && state !== 'turn' && state !== 'enter' && state !== 'down') thrownDown(secs, text);
+  }
+  function applyCounter(kind) {
+    if (!net?.host || !net.alive() || net.frozen()) return;
+    if (kind === 'parry') counterStun(B.guard.parry.stuns, '');
+    else if (kind === 'return') counterStun(B.guard.shield.stuns, 'Returned');
   }
 
   // ---- you, struck ----
   function hurtYou(amount, x, z, throwN, up, by) {
-    if (hud.you <= 0 || ended >= 0) return;
+    if (hud.you <= 0 || ended >= 0 || (net && (!net.own() || net.frozen()))) return;
     { const left = guardTakes(amount, x, z, by); if (left <= 0) { gd.keep = gd.keep ?? { x: walker.vel.x, y: walker.vel.y, z: walker.vel.z, g: walker.grounded, dark }; return; } amount = left; }
     mask.laugh = 1.2;
     const d = Math.hypot(f.x - x, f.z - z) || 1;
     feelIt(amount, (f.x - x) / d, (f.z - z) / d, by);
     hud.hurt(amount * B.hits, { x: f.x, y: f.y + 1.2, z: f.z }, by);
+    net?.wounded(amount * B.hits, by);
     walker.vel.x += ((f.x - x) / d) * throwN; walker.vel.z += ((f.z - z) / d) * throwN;
     if (up > 0) { walker.vel.y = Math.max(walker.vel.y, up); walker.grounded = false; }
   }
@@ -1120,11 +1153,11 @@ export function createNightBoss({ renderer, scene, camera, world, air, fx, walke
     if (sunOut() && !ecl.on) {
       if (umbra.away <= 0 && umbra.on > 0.4) {
         for (let i = 0; i < 90; i++) { const a_ = R() * 6.283, r = 0.14 * umbra.tall * Math.sqrt(R()), y = groundAt(umbra.x, umbra.z) + R() * umbra.tall; fx.spawn({ kind: i % 3 ? 3 : 1, x: umbra.x + Math.cos(a_) * r, y, z: umbra.z + Math.sin(a_) * r, vx: rnd(3), vy: 2 + 5 * R(), vz: rnd(3), life: 0.8 + 1.2 * R(), size: i % 3 ? [0.5, 0.06] : [0.09, 0.02], colour: i % 3 ? EMBER : HOT, grav: -2, drag: 1.2 }); }
-        cue('shadeOut', { p: tmp.set(umbra.x, f.y + umbra.tall * 0.5, umbra.z) });
+        cue('shadeOut', { p: tmp.set(umbra.x, prey().y + umbra.tall * 0.5, umbra.z) });
       }
       umbra.away = Sh.burnt;
     } else umbra.away = Math.max(0, umbra.away - realDt);
-    const want = fd.stage === 'lies' || fd.stage === 'final' || umbra.away > 0 || ended >= 0 || (!me.shown && atk?.kind !== 'reap' && !last.on) || state === 'enter' || state === 'away' || hud.you <= 0 ? 0 : shadeTall() > 0 ? 1 : 0;
+    const want = fd.stage === 'lies' || fd.stage === 'final' || umbra.away > 0 || ended >= 0 || (!me.shown && atk?.kind !== 'reap' && !last.on) || state === 'enter' || state === 'away' || !partyAlive() ? 0 : shadeTall() > 0 ? 1 : 0;
     const wasOn = umbra.on; umbra.on = clamp(umbra.on + (want ? realDt / Sh.rise : -realDt * (ended >= 0 ? 0.5 : umbra.away > 0 ? 0.9 : 2.2)), 0, 1);
     if (want && wasOn <= 0) { umbra.x = me.x; umbra.z = me.z; umbra.k = shadeTall(); cue('shade', { p: tmp.set(me.x, me.y, me.z) }); }
     if (want) umbra.k += (shadeTall() * (last.on ? B.last.grow : 1) - umbra.k) * Math.min(1, realDt * 0.7);
@@ -1136,7 +1169,8 @@ export function createNightBoss({ renderer, scene, camera, world, air, fx, walke
     // (it stands behind him, away from you, and comes after him slowly)
     // (where his own feet are: he hangs over the place he is told to be)
     let low = 1e9; for (const n of ['LeftToeBase', 'RightToeBase']) { const b_ = other.bones?.[n]; if (b_) low = Math.min(low, b_.matrixWorld.elements[13]); } if (low > 1e8) low = me.y; umbra.low += (low - 0.1 * S - me.y - umbra.low) * Math.min(1, realDt * 5);
-    const dx = me.x - f.x, dz = me.z - f.z, d = Math.hypot(dx, dz) || 1, tall = 1.75 * S * umbra.k, off = Sh.behind * tall;
+    const target = prey();
+    const dx = me.x - target.x, dz = me.z - target.z, d = Math.hypot(dx, dz) || 1, tall = 1.75 * S * umbra.k, off = Sh.behind * tall;
     const wx = me.x + (dx / d) * off, wz = me.z + (dz / d) * off, kk = 1 - Math.exp(-realDt * Sh.after);
     umbra.x += (wx - umbra.x) * kk; umbra.z += (wz - umbra.z) * kk;
     const gy = groundAt(umbra.x, umbra.z) - Sh.sunk * tall;
@@ -1449,11 +1483,11 @@ vec3 faces = vec3(0.0); float gather = 0.0, hole = 0.0, less = uAur > 0.002 ? 0.
   function lastRuns(dt, realDt) {
     const La = B.last; last.t += dt; drift(dt, 0.3); me.want = 1.5;
     // (your sun, risen: the shade burns, and the ember with it. It is day)
-    if (sunOut() && !ecl.on) { chest(tmp); hud.hit(hud.boss * 6 + 1, 'sun', tmp); sprays(tmp, HOT, 60, 9); end(); return; }
+    if ((!net || net.host) && sunOut() && !ecl.on) { chest(tmp); hud.hit(hud.boss * 6 + 1, 'sun', tmp); sprays(tmp, HOT, 60, 9); end(); return; }
     if (last.said < 1 && last.t > La.hint[0]) { last.said = 1; say('Break the ember', 3); }
     if (last.said < 2 && last.t > La.hint[1]) { last.said = 2; say('Or raise your sun', 4); }
     // (alone, it does what it did after him: its blade, then its lightning, and round again)
-    if (umbra.on > 0.95 && !echo.kind) { last.next -= dt; if (last.next <= 0) { last.next = La.every; echo.kind = ['wave', 'walk', 'bolt'][last.n++ % 3]; echo.t = B.echo.after; kick = 1.6; cue('echoTell', { p: tmp.set(umbra.x, f.y + umbra.tall * 0.6, umbra.z) }); } }
+    if (umbra.on > 0.95 && !echo.kind) { last.next -= dt; if (last.next <= 0) { last.next = La.every; echo.kind = ['wave', 'walk', 'bolt'][last.n++ % 3]; echo.t = B.echo.after; kick = 1.6; cue('echoTell', { p: tmp.set(umbra.x, prey().y + umbra.tall * 0.6, umbra.z) }); } }
     circle = echo.kind ? clamp(1 - echo.t / B.echo.after, 0.2, 1) : 0; reach = Boolean(echo.kind);
   }
   function emberRuns(realDt) {
@@ -1500,15 +1534,35 @@ vec3 faces = vec3(0.0); float gather = 0.0, hole = 0.0, less = uAur > 0.002 ? 0.
     E.crown.position.copy(C); E.crown.scale.setScalar(Rr * 3); E.crown.quaternion.copy(camera.quaternion); E.crown.material.uniforms.uOn.value = on; E.crown.material.uniforms.uSeed.value = seed; E.crown.material.uniforms.uBare.value = bare;
     E.halo.position.copy(C); E.halo.scale.setScalar(Rr * 6); E.halo.quaternion.copy(camera.quaternion); E.halo.material.uniforms.uOn.value = on * 0.6;
   }
-  const sunUp = () => Boolean(zenith && (zenith.phase === 'form' || zenith.phase === 'rise' || zenith.phase === 'aloft'));
-  const sunOut = () => Boolean(zenith && (zenith.phase === 'rise' || zenith.phase === 'aloft' || zenith.phase === 'flight'));
+  // An eclipse belongs to one sun, even when several friends raise one.
+  // Hold that choice from the start of the moon's approach to contact.
+  const mySeat = () => net ? net.seat() : 0;
+  const sunOf = seat => seat === mySeat() ? zenith : net?.wizard(seat)?.zenith;
+  const aloft = sun => sun && (sun.phase === 'form' || sun.phase === 'rise' || sun.phase === 'aloft');
+  const risen = sun => sun && (sun.phase === 'rise' || sun.phase === 'aloft' || sun.phase === 'flight');
+  const flying = sun => sun?.phase === 'flight';
+  function findSun(matches) {
+    if (!net) return matches(zenith) ? 0 : -1;
+    for (let i = 0; i < 4; i++) if (matches(sunOf(i))) return i;
+    return -1;
+  }
+  const sunUp = () => findSun(aloft) >= 0;
+  const sunOut = () => findSun(risen) >= 0;
+  let metSun = -1;
+  function spendSun(seat, great) {
+    const sun = sunOf(seat);
+    if (!sun) return;
+    if (sun.phase === 'flight' || sun.phase === 'after') sun.clear(); else sun.drop();
+    if (!great) (seat === mySeat() ? spells : net?.wizard(seat)?.spells)?.broken?.(B.eclipse.cross + B.eclipse.stands);
+    if (net?.host) net.broadcast({ op: 'eclipse', seat, great });
+  }
 
   // ---- blows of yours on him ----
   const kept = []; let keptIn = 0;
   const hittable = () => ended < 0 && met && (me.shown || last.on) && state !== 'away' && state !== 'dead' && state !== 'final';
   const lastOn = B.last.at > 0 && !/[?&]last=0/.test(location.search), last = { on: false, t: 0, next: 0, n: 0, said: 0, torn: 0 };
   const floorNow = () => { if (ended >= 0 || fd.on || part < 2) return 0; if (part === 2 && !seen.hole) return B.parts[1] * B.health + 1; if (part === 3 && !seen.ray) return B.gate * B.health; return lastOn ? 1 : 0; };
-  const hitHim = (amount, kind, at) => hud.hit(amount, kind, at, floorNow());
+  const hitHim = (amount, kind, at) => (!net || net.host) && hud.hit(amount, kind, at, floorNow());
   const at_ = V(), from_ = V(), seg = V(), near = V(), mid = V(), c_ = V(), aim = V(), where_ = V();
   /** The side of his chest that faces a place (where a blow from there is written). */
   const facing = (p) => { chest(at_); from_.copy(p).sub(at_).setY(0); if (from_.lengthSq() > 1e-6) at_.addScaledVector(from_.normalize(), 0.4 * S); return at_; };
@@ -1516,11 +1570,19 @@ vec3 faces = vec3(0.0); float gather = 0.0, hole = 0.0, less = uAur > 0.002 ? 0.
   const off = (p) => Math.max(0, Math.hypot(p.x - me.x, p.z - me.z) - 0.45 * S);
   function harm(amount, kind, where) {
     if (!hittable() || amount <= 0) return;
+    if (net) return net.deal(amount, kind, where);
     if (time && time.phase !== 'idle') { kept.push([amount, kind, where.clone()]); return; }
     take(amount, kind, where);
   }
+  // Only the host runs consequences of a shared object (a chain's bite,
+  // singularity tears, or the last star in a constellation). The caster
+  // already reported the original attack, not a hit per observing wizard.
+  function sharedHarm(amount, kind, where) {
+    if (!net) harm(amount, kind, where);
+    else if (net.host && net.alive()) take(amount, kind, where);
+  }
   function take(amount, kind, where) {
-    if (!hittable()) return;
+    if ((net && !net.host) || !hittable()) return;
     if (state === 'fall' && atk && !atk.met) amount = Math.max(1, Math.round(amount * B.take.inFall));
     if (last.on) { amount = Math.min(amount, B.last.blow); last.torn = B.last.torn; last.next = Math.max(last.next, 0.8); shake = Math.max(shake, 0.5); chest(tmp3); sprays(tmp3, HOT, 18, 7, 1, 0.5, [0.06, 0.016]); cue('emberHit', { p: tmp3 }); }
     struck = Math.min(2, struck + 1);
@@ -1535,6 +1597,18 @@ vec3 faces = vec3(0.0); float gather = 0.0, hole = 0.0, less = uAur > 0.002 ? 0.
     const mid = { x: 0, y: 0, z: 0 };
     earth.rival = { get present() { if (!hittable() || !me.shown) return false; chest(aim); mid.x = aim.x; mid.y = aim.y - 1.1; mid.z = aim.z; return true; }, feet: mid, knock() {}, warded() {} };
     earth.impact = (p) => harm(B.take.dragon, 'earth', p);
+  }
+  function snuffStar(j) {
+    if (!bg.stars || !Number.isInteger(j) || j < 0 || j >= fig.set || fig.gone[j]) return false;
+    const k = marks.findIndex((m) => m.kind === 'star' && m.i === j && !m.locked);
+    if (k < 0) return false;
+    if (net?.host) net.broadcast({ op: 'star', j });
+    marks[k].mesh.visible = false; if (marks[k].star) marks[k].star.visible = false; marks.splice(k, 1);
+    fig.gone[j] = 1; fig.out = (fig.out ?? 0) + 1; sprays(fig.pts[j], HOT, 16, 6, 1, 0.5, [0.05, 0.014]); sprays(fig.pts[j], EMBER, 10, 4, 3, 0.5); cue('starOut', { p: fig.pts[j] });
+    if (fig.out < Math.ceil(fig.n / 3)) return false;
+    sharedHarm(B.take.great, 'constellation', where_.copy(fig.pts[j]));
+    if (bg.stars) broken();
+    return true;
   }
   if (constellation) {
     // (your shots go after him; or, while his figure of stars hangs, after whichever of its stars is nearer the middle of your look than he is)
@@ -1558,11 +1632,9 @@ vec3 faces = vec3(0.0); float gather = 0.0, hole = 0.0, less = uAur > 0.002 ? 0.
           if (near.copy(a).addScaledVector(seg, u).distanceTo(fig.pts[i]) > (great_ ? 1.2 : 0.6)) continue;
           // (a shot that comes where a star has just been put out by another goes on to the nearest that is left)
           let j = i; if (!live(j)) { if (great_) continue; j = -1; let best = 3.4; for (let q = 0; q < fig.set; q++) if (live(q)) { const d = fig.pts[q].distanceTo(fig.pts[i]); if (d < best) { best = d; j = q; } } if (j < 0) continue; }
-          const k = marks.findIndex((m) => m.kind === 'star' && m.i === j && !m.locked);
-          marks[k].mesh.visible = false; if (marks[k].star) marks[k].star.visible = false; marks.splice(k, 1);
-          fig.gone[j] = 1; fig.out = (fig.out ?? 0) + 1; sprays(fig.pts[j], HOT, 16, 6, 1, 0.5, [0.05, 0.014]); sprays(fig.pts[j], EMBER, 10, 4, 3, 0.5); cue('starOut', { p: fig.pts[j] });
           if (shot && !great_) shot.hit = true;
-          if (fig.out >= Math.ceil(fig.n / 3)) { harm(B.take.great, 'constellation', where_.copy(fig.pts[j])); if (bg.stars) broken(); return; }
+          if (net && !net.host) net.action({ op: 'star', j });
+          else if (snuffStar(j)) return;
           if (!great_) return;
         }
       }
@@ -1572,6 +1644,20 @@ vec3 faces = vec3(0.0); float gather = 0.0, hole = 0.0, less = uAur > 0.002 ? 0.
       if (shot) shot.hit = true;
       harm(great_ ? B.take.great : B.take.shot, 'constellation', where_.copy(near));
     };
+  }
+  // One counter for the party. An observer's copy of the same bolt
+  // cannot break a second moonlet.
+  let redN = 0;
+  function letOut(best) {
+    if (!best) return;
+    best.out = B.lets.back; sprays(best.g.position, EMBER, 22, 6, 3, 0.7); sprays(best.g.position, HOT, 12, 8, 1, 0.5, [0.05, 0.014]); cue('letOut', { p: best.g.position });
+    if (net?.host) net.broadcast({ op: 'let', j: lets.indexOf(best) });
+  }
+  function redHit(p) {
+    if (++redN % B.lets.shots) return;
+    let best = null, bd = 1e9;
+    for (const L of lets) if (L.on > 0.6 && !L.gone && !(L.out > 0)) { const d = L.g.position.distanceToSquared(p); if (d < bd) { bd = d; best = L; } }
+    letOut(best);
   }
   if (vermilion) {
     vermilion.target = () => chest(aim);
@@ -1583,13 +1669,9 @@ vec3 faces = vec3(0.0); float gather = 0.0, hole = 0.0, less = uAur > 0.002 ? 0.
       return near.copy(a).addScaledVector(seg, u).distanceTo(c_) < 0.95 * S ? near : null;
     };
     vermilion.wide = (o, v) => v.angleTo(seg.copy(chest(c_)).sub(o));
-    let redN = 0;
     vermilion.impact = (p, onHim) => {
       if (!onHim) return; harm(B.take.vermilion, 'red', where_.copy(p));
-      // (and his small moons are broken by it, the nearest first: they are back after a while)
-      if (++redN % B.lets.shots) return;
-      let best = null, bd = 1e9; for (const L of lets) if (L.on > 0.6 && !L.gone && !(L.out > 0)) { const d = L.g.position.distanceToSquared(p); if (d < bd) { bd = d; best = L; } }
-      if (best) { best.out = B.lets.back; sprays(best.g.position, EMBER, 22, 6, 3, 0.7); sprays(best.g.position, HOT, 12, 8, 1, 0.5, [0.05, 0.014]); cue('letOut', { p: best.g.position }); }
+      if (!net) redHit(p);
     };
   }
   if (blast) blast.onImpact = (c, might = 1) => { const d = off(c), [most, least, wide] = B.take.blast; if (d < wide) harm((most + (least - most) * d / wide) * (0.4 + 0.6 * might), 'blast', where_.copy(facing(c))); };
@@ -1672,18 +1754,26 @@ vec3 faces = vec3(0.0); float gather = 0.0, hole = 0.0, less = uAur > 0.002 ? 0.
     q.part = n / BALL.length; if (n) q.dir.multiplyScalar(1 / n); const l = q.dir.length(); if (l > 0.05) q.dir.multiplyScalar(Math.min(1, l * 2.2) / l); else q.dir.set(0, 0, 0); return q; }
   function cutBegin(at, off = 0) { const c = cutM; c.t0 = [0]; bleedL.beat = 0; c.ns = [V().copy(c.n)]; c.offs = [clamp(off, -0.55, 0.55)]; c.C.copy(at); c.landed = 0; c.pcs = [piece([1], at), piece([-1], at)]; }
   /** Another line through it while its pieces are still close: every piece is cut again as the line went. */
-  function cutAgain(n, off) {
+  function cutAgain(n, off, replay = false) {
     const c = cutM; if (!c.on || c.ns.length >= 3) return false; const nn = V().copy(n).normalize(), o = clamp(off, -0.55, 0.55);
+    if (net && !net.host && !replay) { net.action({ op: 'recut', normal: nn.toArray(), off: o }); return false; }
     // (the same line twice leaves nothing to see)
     if (c.ns.some((m, k) => Math.abs(m.dot(nn)) > 0.97 && Math.abs(c.offs[k] * Math.sign(m.dot(nn)) - o) < 0.25)) return false;
     c.ns.push(nn); c.offs.push(o); const next = [];
     for (const q of c.pcs) for (const sg of [1, -1]) { const b = piece([...q.s, sg], q.P); b.down = q.down; if (b.part > 0.012) next.push(b); }
     if (next.length <= c.pcs.length) { c.ns.pop(); c.offs.pop(); return false; }
-    c.pcs = next.slice(0, 8); c.t0.push(c.t); return true;
+    c.pcs = next.slice(0, 8); c.t0.push(c.t);
+    if (net?.host) net.broadcast({ op: 'recut', normal: nn.toArray(), off: o });
+    return true;
   }
   function cutOut() { cutM.on = false; for (const h of halves) h.visible = false; for (const m of slits) m.visible = false; }
-  function cutMoon(n, off = 0) {
+  function cutMoon(n, off = 0, replay = false) {
     const m = moon, C_ = B.cut, u = Math.min(1, m.t / m.flyT);
+    if (net && !replay) {
+      const action = { op: 'moon', normal: n.toArray(), off };
+      if (!net.host) return net.action(action);
+      net.broadcast(action);
+    }
     cutM.on = true; cutM.t = 0; cutM.R = m.R; cutM.n.copy(n).normalize(); cutM.big = false;
     // (they go on the way it was going, a little slower, and apart)
     // (cut while he still holds it: its halves have nowhere they were going, and fall where they are)
@@ -1695,8 +1785,13 @@ vec3 faces = vec3(0.0); float gather = 0.0, hole = 0.0, less = uAur > 0.002 ? 0.
     // (and it is felt by the one who threw it)
     if (hittable()) { take(C_.takes, 'cleave', chest(tmp)); if (ended < 0 && state !== 'fall' && state !== 'turn') thrownDown(C_.down, ''); }
   }
-  function cutFall(n, off = 0) {
+  function cutFall(n, off = 0, replay = false) {
     const a = atk, F = B.fall, at = V().copy(a.P);
+    if (net && !replay) {
+      const action = { op: 'fall', normal: n.toArray(), off };
+      if (!net.host) return net.action(action);
+      net.broadcast(action);
+    }
     cutM.on = true; cutM.t = 0; cutM.R = a.R; cutM.n.copy(n).normalize(); cutM.big = true;
     cutM.v.copy(fallAt.set(a.C.x, a.C.y, a.C.z)).sub(a.P).normalize().multiplyScalar(26);
     cutBegin(a.P, off);
@@ -1756,11 +1851,13 @@ vec3 faces = vec3(0.0); float gather = 0.0, hole = 0.0, less = uAur > 0.002 ? 0.
   function shardsOut() { for (const sh of shards) { sh.g.visible = false; const i = world.colliders?.indexOf(sh.solid) ?? -1; if (i >= 0) world.colliders.splice(i, 1); } shards.length = 0; }
   /** The moon breaks at `from` (R across): its pieces go out from there and come down round `C`, between `near` and `far` of it. */
   function shardsFall(C, from, near, far) {
+    if (replica()) return;
+    const target = prey();
     shardsOut(); const n = Math.min(B.fall.shards, shardPool.length), turn0 = R() * 6.283;
     for (let i = 0; i < n; i++) {
       const ang = turn0 + (i / n) * 6.283 + rnd(0.3), r = between(near, far), at = inMeadow({ x: C.x + Math.cos(ang) * r, z: C.z + Math.sin(ang) * r }, 5), Rr = between(B.fall.shard[0], B.fall.shard[1]);
       // (never on you, nor on him)
-      if (Math.hypot(at.x - f.x, at.z - f.z) < Rr + 2.5) { at.x += Math.cos(ang) * (Rr + 3); at.z += Math.sin(ang) * (Rr + 3); }
+      if (Math.hypot(at.x - target.x, at.z - target.z) < Rr + 2.5) { at.x += Math.cos(ang) * (Rr + 3); at.z += Math.sin(ang) * (Rr + 3); }
       // (two kinds. Most lie on their round side, laid open: the face they broke at is up, and toward where the moon
       //  was. The rest lie on that face, and are a cratered hump.)
       const open = i % 3 !== 2, out_ = V(at.x - C.x, 0, at.z - C.z).normalize().applyAxisAngle(UPY, rnd(0.7));
@@ -1805,8 +1902,7 @@ vec3 faces = vec3(0.0); float gather = 0.0, hole = 0.0, less = uAur > 0.002 ? 0.
   }
   function moonOut(spray = true) { if (moon.phase === 'idle') return; if (spray) sprays(moon.C, EMBER, 40, 5); moon.phase = 'idle'; showMoon(moon.C, 0, 0); }
   function moonLand() {
-    const M = B.moon, b = moon.big, G = moon.G, wide = lerp(M.wide[0], M.wide[1], b), most = lerp(M.damage[0], M.damage[1], b);
-    wideYou(G, wide, most, most * M.edge, M.throw, 'moon');
+    const M = B.moon, b = moon.big, G = moon.G, wide = lerp(M.wide[0], M.wide[1], b);
     white = Math.max(white, 0.08 + 0.12 * b); dark = Math.max(dark, 0.55 + 0.4 * b); shake = Math.max(shake, 0.8 + 0.8 * b); inkN = 4; zoom = Math.max(zoom, 2 + 3 * b);
     sprays(tmp.set(G.x, G.y + 1, G.z), [2.6, 0.5, 0.14], 70 + 60 * b, 9 + 6 * b, 1, 0.8, [0.07, 0.02]);
     ring(G, EMBER, 46, 9 + 8 * b); smoke(G, 7 + 8 * b, wide * 0.6);
@@ -1822,24 +1918,35 @@ vec3 faces = vec3(0.0); float gather = 0.0, hole = 0.0, less = uAur > 0.002 ? 0.
     if (m.phase === 'form') { tip(m.C); m.R = lerp(0.15, 0.6, smooth(m.t / M.form)); m.C.y += 0.4 + m.R; if (m.t >= M.form) { m.phase = 'rise'; m.t = 0; m.from.copy(m.C); } }
     else if (m.phase === 'rise') { const u = smooth(m.t / M.rise); m.C.set(me.x, lerp(m.from.y, me.y + 8.5, u), me.z); m.R = lerp(0.6, M.size[0], u); if (m.t >= M.rise) { m.phase = 'aloft'; m.t = 0; } }
     else if (m.phase === 'aloft') { m.big = Math.min(1, m.big + dt / M.full); m.R = lerp(M.size[0], M.size[1], m.big); m.C.set(me.x, me.y + 8.5 + m.R * 0.6 + Math.sin(m.t * 1.3) * 0.15, me.z); }
-    else if (m.phase === 'flight') { const u = Math.min(1, m.t / m.flyT), e = u * u * (0.55 + 0.45 * u); m.C.lerpVectors(m.from, tmp.set(m.G.x, m.G.y + m.R * 0.4, m.G.z), e); m.C.y += Math.sin(u * Math.PI) * 2.5; if (R() < 50 * dt) fx.spawn({ kind: 3, x: m.C.x + rnd(m.R), y: m.C.y + rnd(m.R), z: m.C.z + rnd(m.R), vx: 0, vy: 0.5, vz: 0, life: 0.7, size: [0.22, 0.04], colour: EMBER }); if (u >= 1) { moonLand(); return; } }
-    else if (m.phase === 'meet') { const to = zenith.centre, d = m.C.distanceTo(to), step = 46 * dt; if (!sunOut()) moonThrow(tmp.set(f.x, groundAt(f.x, f.z), f.z)); else if (d <= step + zenith.radius * 0.5) { eclipse(); return; } else m.C.addScaledVector(tmp.copy(to).sub(m.C).normalize(), step); }
+    else if (m.phase === 'flight') { const u = Math.min(1, m.t / m.flyT), e = u * u * (0.55 + 0.45 * u); m.C.lerpVectors(m.from, tmp.set(m.G.x, m.G.y + m.R * 0.4, m.G.z), e); m.C.y += Math.sin(u * Math.PI) * 2.5; if (R() < 50 * dt) fx.spawn({ kind: 3, x: m.C.x + rnd(m.R), y: m.C.y + rnd(m.R), z: m.C.z + rnd(m.R), vx: 0, vy: 0.5, vz: 0, life: 0.7, size: [0.22, 0.04], colour: EMBER }); if (u >= 1 && !replica()) { contact('moon', m.G.x, m.G.y, m.G.z, m.big); return; } }
+    else if (m.phase === 'meet' && (!net || net.host)) {
+      const sun = sunOf(metSun);
+      if (!risen(sun)) moonThrow(preyGround(tmp));
+      else {
+        const to = sun.centre, d = m.C.distanceTo(to), step = 46 * dt;
+        if (d <= step + sun.radius * 0.5) { eclipse(sun); return; }
+        m.C.addScaledVector(tmp.copy(to).sub(m.C).normalize(), step);
+      }
+    }
     // (your sun out while his moon is up: the moon goes to it. Not at once: it is a trial of who gathers the more.
     // When the sun is thrown, to meet it on its way; or when it has hung a while, or his moon is full)
-    m.sunT = zenith?.phase === 'aloft' ? m.sunT + dt : 0;
-    if (m.phase === 'aloft' && sunOut() && !ecl.on && (zenith.phase === 'flight' || m.sunT > B.eclipse.waits || m.big >= 1)) { m.phase = 'meet'; kick = 1.7; cue('moonThrow', { p: m.C, big: m.big }); }
+    if ((!net || net.host) && m.phase !== 'meet') {
+      const shot = findSun(flying);
+      metSun = shot >= 0 ? shot : findSun(risen);
+      m.sunT = metSun >= 0 && sunOf(metSun).phase === 'aloft' ? m.sunT + dt : 0;
+      if (m.phase === 'aloft' && metSun >= 0 && !ecl.on && (shot >= 0 || m.sunT > B.eclipse.waits || m.big >= 1)) { m.phase = 'meet'; kick = 1.7; cue('moonThrow', { p: m.C, big: m.big }); }
+    }
     if (m.phase !== 'idle') showMoon(m.C, m.R, 1, 1);
   }
 
   // ---- the eclipse: your sun and his moon, or (great) the moon that falls ----
   const ecl = { on: false, t: 0, P: V(), Rs: 1, Rbig: 1, sun: 0, moon: 0, seed: 0, from: V(), Rm: 1, great: false };
-  function eclipse() {
-    const X = B.eclipse, big = zenith.grown[1] ?? 0;
-    Object.assign(ecl, { on: true, great: false, t: 0, Rs: Math.max(1.2, zenith.radius), sun: 0.3 + 0.7 * clamp(big, 0, 1), moon: 0.3 + 0.7 * moon.big, seed: R() * 40, Rm: moon.R });
-    ecl.P.copy(zenith.centre); ecl.from.copy(moon.C); ecl.Rbig = Math.max(X.size, ecl.Rs * 1.15);
+  function eclipse(sun) {
+    const X = B.eclipse, big = sun.grown[1] ?? 0;
+    Object.assign(ecl, { on: true, great: false, t: 0, Rs: Math.max(1.2, sun.radius), sun: 0.3 + 0.7 * clamp(big, 0, 1), moon: 0.3 + 0.7 * moon.big, seed: R() * 40, Rm: moon.R });
+    ecl.P.copy(sun.centre); ecl.from.copy(moon.C); ecl.Rbig = Math.max(X.size, ecl.Rs * 1.15);
     // (your sun is taken from you, and is this one now: it hangs where it was while the moon crosses it)
-    if (zenith.phase === 'flight' || zenith.phase === 'after') zenith.clear(); else zenith.drop();
-    spells.broken?.(X.cross + X.stands);
+    spendSun(metSun, false);
     moon.phase = 'idle'; showMoon(moon.C, 0, 0);
     if (state === 'cast' && atk?.kind === 'moon') { atk = null; state = 'held'; rest = X.cross + X.stands + 0.1; circle = 0; }
     say('Eclipse', X.cross + X.stands + 0.4); cue('eclipse', { p: ecl.P });
@@ -1855,9 +1962,9 @@ vec3 faces = vec3(0.0); float gather = 0.0, hole = 0.0, less = uAur > 0.002 ? 0.
       fallMoon.visible = fallGlow.visible = false; sky.moonless = true; inkN = 12; shake = Math.max(shake, 3); zoom = Math.max(zoom, 6); shock?.go(P.x, P.y, P.z, 0.7);
       // (its pieces come down round where it was going to land: it was met far up, and far off)
       shardsFall(tmp2.set(fallAt.x, groundAt(fallAt.x, fallAt.z), fallAt.z), P, 7, 24);
-    } else if (Math.abs(diff) < X.level) { hurtYou(X.both[0], P.x, P.z, X.throw, 4, 'eclipse'); hitHim(X.both[1], 'sun', chest(tmp3)); if (hud.boss <= 0) end(); else thrownDown(1.6, ''); }
+    } else if (Math.abs(diff) < X.level) { contact('eclipse', P.x, P.z, diff); hitHim(X.both[1], 'sun', chest(tmp3)); if (hud.boss <= 0) end(); else thrownDown(1.6, ''); }
     else if (diff > 0) { hitHim(lerp(X.takes[0], X.takes[1], clamp((diff - X.level) / 0.6, 0, 1)), 'sun', chest(tmp3)); struck = 2; if (hud.boss <= 0) end(); else thrownDown(X.stuns, 'Eclipsed'); }
-    else { hurtYou(lerp(X.damage[0], X.damage[1], clamp((-diff - X.level) / 0.6, 0, 1)), P.x, P.z, X.throw, 4, 'eclipse'); if (state === 'held') { state = 'float'; wait = 0.6; } }
+    else { contact('eclipse', P.x, P.z, diff); if (state === 'held') { state = 'float'; wait = 0.6; } }
     white = 1; shake = Math.max(shake, 1.6); inkN = Math.max(inkN, 4);
     sprays(P, [1.6, 1.3, 0.8], 120, 22, 1, 1.1, [0.09, 0.02]); sprays(P, EMBER, 120, 18, 3, 1.2);
     const right = tmp.set(1, 0, 0).applyQuaternion(camera.quaternion), up = tmp2.set(0, 1, 0).applyQuaternion(camera.quaternion);
@@ -1897,22 +2004,29 @@ vec3 faces = vec3(0.0); float gather = 0.0, hole = 0.0, less = uAur > 0.002 ? 0.
     ports: Array.from({ length: 6 }, () => V()), faces: Array.from({ length: 6 }, () => V()), at: Array.from({ length: 6 }, () => ({ a: V(), b: V(), r: 0.1 })) };
   const FET = [['LeftHand', 'LeftForeArm', 0.7, 0.1], ['RightHand', 'RightForeArm', 0.7, 0.1], ['LeftFoot', 'LeftLeg', 0.6, 0.11], ['RightFoot', 'RightLeg', 0.6, 0.11], ['Neck', 'Spine2', 0.9, 0.2], ['Hips', 'Spine1', 0.5, 0.22]];
   const fQa = new THREE.Quaternion(), fQb = new THREE.Quaternion(), fVa = V(), fVb = V(), fEul = new THREE.Euler();
-  fetters.bite = (i) => { shake = Math.max(shake, 0.25); if (i % 2 === 0) { chest(tmp3); cue('chain', { p: tmp3, kind: 'bite', n: i / 2 }); } if (i === 0) { chest(tmp3); harm(B.bind.bite, 'chains', tmp3); } };
+  fetters.bite = (i) => { shake = Math.max(shake, 0.25); if (i % 2 === 0) { chest(tmp3); cue('chain', { p: tmp3, kind: 'bite', n: i / 2 }); } if (i === 0) { chest(tmp3); sharedHarm(B.bind.bite, 'chains', tmp3); } };
   /* (blendi, 2026-12-09, of the 10 s after your hole lets go of him in which they would not take him, with nothing to show it: "Remove the wait". They wait for nothing but their own key now) */
   const fetterable = () => !fet.on && me.shown && !ecl.on && (!fd.on || fd.stage === 'frenzy') /* (blendi, 2026-12-09: they take him in his frenzy too, after he has got up from his death; your hole still does not) */ && hittable() && (state === 'float' || state === 'cast' || state === 'spent' || state === 'down') && atk?.kind !== 'fall';
   /** Your Chains are cast: whether they took him. `look`: the way you look. */
-  function fetter(look) {
+  function fetter(look, eye = camera.position, feet = f) {
     if (!fetterable()) return false;
-    chest(tmp); tmp2.subVectors(tmp, camera.position); const far = tmp2.length() || 1; if (far > B.bind.from || tmp2.dot(look) / far < B.bind.aim) return false;
+    chest(tmp); tmp2.subVectors(tmp, eye); const far = tmp2.length() || 1; if (far > B.bind.from || tmp2.dot(look) / far < B.bind.aim) return false;
+    if (net && !net.host) return net.action({ op: 'bind', eye: eye.toArray(), look: look.toArray() }) !== false;
+    const yaw = Math.atan2(feet.x - me.x, feet.z - me.z);
+    resumeFetters(yaw, 0);
+    if (net) net.broadcast({ op: 'bind', yaw });
+    return true;
+  }
+  function resumeFetters(yaw, elapsed) {
+    if (fet.on) { fet.t = elapsed; return; }
     lose(); bgOut(); state = 'bound'; atk = null; chained = 0; again = null; reach = false; circle = 0;
-    const P = B.bind, k = S / 1.5, yaw = Math.atan2(f.x - me.x, f.z - me.z), lx = Math.cos(yaw), lz = -Math.sin(yaw), fx_ = Math.sin(yaw), fz = Math.cos(yaw), g = groundAt(me.x, me.z);
-    Object.assign(fet, { on: true, t: 0, yaw, from: me.lift, hang: Math.max(me.lift, P.lifts * k), roar: P.bites + 0.25, jerk: P.bites + P.hauls, n: 0, gone: 0 });
+    const P = B.bind, k = S / 1.5, lx = Math.cos(yaw), lz = -Math.sin(yaw), fx_ = Math.sin(yaw), fz = Math.cos(yaw), g = groundAt(me.x, me.z);
+    Object.assign(fet, { on: true, t: elapsed, yaw, from: me.lift, hang: Math.max(me.lift, P.lifts * k), roar: P.bites + 0.25, jerk: P.bites + P.hauls, n: 0, gone: 0 });
     const cy = g + fet.hang + 1.15 * S, put = (i, l, y, fw, big) => { fet.ports[i].set(me.x + lx * l * k + fx_ * fw * k, y, me.z + lz * l * k + fz * fw * k); fet.big[i] = big * k; fet.faces[i].set(me.x - fet.ports[i].x, cy - y, me.z - fet.ports[i].z).normalize(); };
     put(0, 5.2, cy + 3.1 * k, 0.9, 1.25); put(1, -5.2, cy + 3.1 * k, 0.9, 1.25); put(2, 4.1, g + 1.1 * k, -0.7, 1.15); put(3, -4.1, g + 1.1 * k, -0.7, 1.15); put(4, 0.7, cy + 5.4 * k, -2.6, 1.35);
     fet.ports[5].set(me.x, g + 0.45, me.z); fet.faces[5].set(0, 1, 0); fet.big[5] = 2.6 * k;
     fetterBones(); fetters.cast(fet.ports, fet.faces, fet.big); chest(tmp3); cue('chain', { p: tmp3, kind: 'throw' });
     word('Bound', tmp.set(me.x, me.y + 2.6 * S, me.z)); shake = Math.max(shake, 0.4);
-    return true;
   }
   /** Where each chain holds him, from his bones as they are. */
   function fetterBones() {
@@ -1956,19 +2070,37 @@ vec3 faces = vec3(0.0); float gather = 0.0, hole = 0.0, less = uAur > 0.002 ? 0.
     fetters.update(dt, fet.at, camera);
   }
   // ---- your black hole: it has him ----
-  const pl = { t: 0, roar: 0, tear: 0, cyc: 0, rest: 0, n: 0 };
-  const pullable = () => hole && !col.mine && hole.phase === 'open' && hole.grip > 0.35 /* (blendi, 2026-12-09, of the 10 s after your Chains free him in which it would not catch him: "nah the black hole should catch him too") */ && me.shown && !ecl.on && !fd.on && (state === 'float' || state === 'cast' || state === 'spent' || state === 'down') && atk?.kind !== 'fall'
-    && Math.hypot(hole.ground.x - me.x, hole.ground.z - me.z) < B.pull.from;
+  const pl = { t: 0, roar: 0, tear: 0, cyc: 0, rest: 0, n: 0, owner: 0 };
+  const wellOf = seat => seat === mySeat() ? (col.mine ? null : hole) : net?.wizard(seat)?.hole;
+  function pullable() {
+    if ((net && !net.host) || !me.shown || ecl.on || fd.on ||
+        !(state === 'float' || state === 'cast' || state === 'spent' || state === 'down') || atk?.kind === 'fall') return false;
+    // Lock the nearest well for the whole pull, including its release.
+    let nearest = B.pull.from;
+    for (let i = 0; i < (net ? 4 : 1); i++) {
+      const well = wellOf(i);
+      if (!well || well.phase !== 'open' || well.grip <= 0.35) continue;
+      const d = Math.hypot(well.ground.x - me.x, well.ground.z - me.z);
+      if (d < nearest) { pl.owner = i; nearest = d; }
+    }
+    return nearest < B.pull.from;
+  }
   function seized() {
+    if (net?.host) net.broadcast({ op: 'seized', seat: pl.owner });
     lose(); bgOut(); state = 'pulled'; atk = null; chained = 0; again = null; reach = false; circle = 0; Object.assign(pl, { t: 0, roar: 0, tear: 0, cyc: 0, n: 0 });
     word('Caught', tmp.set(me.x, me.y + 2.6 * S, me.z)); shake = Math.max(shake, 0.5);
   }
   function pulledRuns(dt) {
+    const hole = wellOf(pl.owner);
+    if (!hole) {
+      if (net?.host) { state = 'float'; beast.clip = null; beast.pitch = 0; wait = 0.4; }
+      return;
+    }
     const P = B.pull, ph = hole.phase, G = hole.ground, dx = G.x - me.x, dz = G.z - me.z, d = Math.hypot(dx, dz) || 1;
     if (ph !== 'open' && ph !== 'shut') {
       // (it has gone off: he is thrown out of it, and down)
       pl.rest = P.again; beast.clip = null; beast.pitch = 0;
-      if (ph === 'burst' && !col.mine) { chest(tmp3); harm(P.burst, 'singularity', tmp3); if (state !== 'pulled') return; thrownDown(P.down, 'Torn'); me.vx = -(dx / d) * P.throw; me.vz = -(dz / d) * P.throw; }
+      if (ph === 'burst') { chest(tmp3); sharedHarm(P.burst, 'singularity', tmp3); if (state !== 'pulled') return; thrownDown(P.down, 'Torn'); me.vx = -(dx / d) * P.throw; me.vz = -(dz / d) * P.throw; }
       else { state = 'float'; wait = 0.4; }
       return;
     }
@@ -1983,9 +2115,27 @@ vec3 faces = vec3(0.0); float gather = 0.0, hole = 0.0, less = uAur > 0.002 ? 0.
     { const H = hole.centre, n = Math.round(90 * hole.grip * dt + R()); chest(tmp);
       for (let i = 0; i < n; i++) { const x = tmp.x + rnd(0.8 * S), y = tmp.y + rnd(0.8 * S), z = tmp.z + rnd(0.8 * S), ex = H.x - x, ey = H.y - y, ez = H.z - z, el = Math.hypot(ex, ey, ez) || 1, life = 0.4 + 0.4 * R(), sp = el / life;
         fx.spawn({ kind: i % 3 ? 1 : 2, x, y, z, vx: (ex / el) * sp, vy: (ey / el) * sp, vz: (ez / el) * sp, life, size: i % 3 ? [0.1, 0.02] : [0.7, 0.1], colour: i % 3 ? HOT : DARK, grav: 0, drag: 0.2 }); } }
-    if (d < P.tears[0]) { pl.tear += dt; if (pl.tear >= P.tears[2]) { pl.tear = 0; chest(tmp3); harm(P.tears[1], 'singularity', tmp3); if (state !== 'pulled') return; } }
+    if (d < P.tears[0]) { pl.tear += dt; if (pl.tear >= P.tears[2]) { pl.tear = 0; chest(tmp3); sharedHarm(P.tears[1], 'singularity', tmp3); if (state !== 'pulled') return; } }
     // (held on him long enough: it shuts of itself)
-    if (ph === 'open' && pl.t >= P.holds) hole.release();
+    if (ph === 'open' && pl.t >= P.holds && (!net || net.host)) {
+      hole.release();
+      if (net) net.broadcast({ op: 'release', seat: pl.owner });
+    }
+  }
+  function swallow(seat) {
+    if (!col.mine || col.choked || !hole) return;
+    const local = seat === mySeat(), remote = local ? null : net?.wizard(seat);
+    const spell = local ? blast : remote?.blast;
+    if (spell && (spell.phase === 'gather' || spell.phase === 'fall')) {
+      // The guest may have released between the host swallowing their
+      // Explosion and this packet arriving. cancel() only stops a gather.
+      if (net && spell.phase === 'fall') spell.clear(); else spell.cancel();
+      (local ? spells : remote.spells).broken?.(0.4);
+    }
+    col.choked = true; hole.release();
+    word('Swallowed', tmp.copy(hole.centre)); cue('swallow', { p: hole.centre });
+    if (state === 'cast' && atk?.kind === 'collapse') thrownDown(1.4, '');
+    if (net?.host) net.broadcast({ op: 'swallow', seat });
   }
   function collapseRuns(dt) {
     if (!hole) return;
@@ -1996,7 +2146,7 @@ vec3 faces = vec3(0.0); float gather = 0.0, hole = 0.0, less = uAur > 0.002 ? 0.
       const dx = hole.ground.x - f.x, dz = hole.ground.z - f.z, d = Math.hypot(dx, dz) || 1;
       if (d < C_.from && hud.you > 0) { const k = (1 - d / C_.from) ** 0.8 * hole.grip * (ph === 'shut' ? 1.5 : 1) * Math.min(1, d / 1.5); walker.shove((dx / d) * C_.draws * k * dt, (dz / d) * C_.draws * k * dt); }
       // (so near it, it takes from you while you stay: the pull is not only a push)
-      if (d < C_.tears[0] && hud.you > 0 && hole.grip > 0.5) { col.tear += dt; if (col.tear >= C_.tears[2]) { col.tear = 0; hurtYou(C_.tears[1], hole.ground.x, hole.ground.z, 0, 0, 'collapse'); shake = Math.max(shake, 0.35); } } else col.tear = 0;
+      if (d < C_.tears[0] && hud.you > 0 && hole.grip > 0.5) { col.tear += dt; if (col.tear >= C_.tears[2]) { col.tear = net ? col.tear - C_.tears[2] : 0; hurtYou(C_.tears[1], hole.ground.x, hole.ground.z, 0, 0, 'collapse'); shake = Math.max(shake, 0.35); } } else col.tear = 0;
       // (and the pull is seen: the meadow's embers and earth torn up all round it and from under you, streaming into it)
       { const g = hole.grip, H = hole.centre, n = Math.round(260 * g * dt + R());
         for (let i = 0; i < n; i++) {
@@ -2010,16 +2160,15 @@ vec3 faces = vec3(0.0); float gather = 0.0, hole = 0.0, less = uAur > 0.002 ? 0.
         col.swallow += dt;
         if (R() < 30 * dt) { const c = blast.centre; fx.spawn({ kind: 1, x: c.x + rnd(4), y: c.y + 6 + rnd(8), z: c.z + rnd(4), vx: (hole.centre.x - c.x) * 0.8, vy: (hole.centre.y - c.y - 8) * 0.8, vz: (hole.centre.z - c.z) * 0.8, life: 0.6, size: [0.1, 0.02], colour: [1.6, 0.6, 0.3] }); }
         if (col.swallow > 0.45 || blast.phase === 'fall') {
-          blast.cancel(); spells.broken?.(0.4); col.choked = true; hole.release();
-          word('Swallowed', tmp.copy(hole.centre)); cue('swallow', { p: hole.centre });
-          if (state === 'cast' && atk?.kind === 'collapse') thrownDown(1.4, '');
+          if (net && !net.host) net.action({ op: 'swallow', at: blast.centre.toArray() });
+          swallow(mySeat());
         }
       } else col.swallow = 0;
     }
     if (ph !== 'open' && col.was === 'open') seen.hole = true;
     if (ph === 'burst' && col.was !== 'burst') {
       dark = Math.max(dark, 0.9);
-      if (!col.choked) { wideYou(hole.ground, C_.wide, C_.damage[0], C_.damage[1], C_.throw, 'collapse', 30); shake = Math.max(shake, 1.2); inkN = 4; }
+      if (!col.choked) { contact('collapse', hole.ground.x, hole.ground.y, hole.ground.z); shake = Math.max(shake, 1.2); inkN = 4; }
       else white = Math.max(white, 0.5);
     }
     if (ph === 'idle') { col.mine = false; seen.hole = true; hole.big = 1; }
@@ -2138,13 +2287,14 @@ vec3 faces = vec3(0.0); float gather = 0.0, hole = 0.0, less = uAur > 0.002 ? 0.
     const Co = B.corona;
     // (where the shadow is laid: so far from you, to one side of your way to him, and never on him or off the meadow)
     // (nor where a house stands, or stands in the way: it must be a place that can be run to)
-    const toHim = Math.atan2(me.x - f.x, me.z - f.z);
+    const target = prey();
+    const toHim = Math.atan2(me.x - target.x, me.z - target.z);
     for (let tries = 0; tries < 10; tries++) {
       const ang = toHim + (R() < 0.5 ? 1 : -1) * between(0.5, 1.3 + 0.12 * tries), far = between(Co.far[0], Co.far[1]);
-      cor.P.set(f.x + Math.sin(ang) * far, 0, f.z + Math.cos(ang) * far); inMeadow(cor.P, Co.wide + 2); cor.P.y = groundAt(cor.P.x, cor.P.z);
-      const built = ruin?.touches?.(tmp.set(cor.P.x, cor.P.y + 1, cor.P.z), Co.wide + 1.5) || ruin?.touches?.(tmp.set((cor.P.x + f.x) / 2, cor.P.y + 1, (cor.P.z + f.z) / 2), 2.5);
+      cor.P.set(target.x + Math.sin(ang) * far, 0, target.z + Math.cos(ang) * far); inMeadow(cor.P, Co.wide + 2); cor.P.y = groundAt(cor.P.x, cor.P.z);
+      const built = ruin?.touches?.(tmp.set(cor.P.x, cor.P.y + 1, cor.P.z), Co.wide + 1.5) || ruin?.touches?.(tmp.set((cor.P.x + target.x) / 2, cor.P.y + 1, (cor.P.z + target.z) / 2), 2.5);
       const rocky = shards.some((sh) => Math.hypot(cor.P.x - sh.x, cor.P.z - sh.z) < Co.wide + sh.R);
-      if (!built && !rocky && Math.hypot(cor.P.x - f.x, cor.P.z - f.z) > Co.far[0] * 0.7) break;
+      if (!built && !rocky && Math.hypot(cor.P.x - target.x, cor.P.z - target.z) > Co.far[0] * 0.7) break;
     }
     cor.spent = false; cor.t = 0; cor.safe = 0; tip(cor.from);
     bg.corona = { t: 0 }; W.corona = Co.every; great = Math.max(great, lerp(B.great[0], B.great[1], clamp((1 - hud.boss / B.health) / 0.8, 0, 1)));
@@ -2153,7 +2303,7 @@ vec3 faces = vec3(0.0); float gather = 0.0, hole = 0.0, less = uAur > 0.002 ? 0.
   /** The black sun's ring goes off: all the meadow but the shadow. */
   function coronaBurns() {
     const Co = B.corona, safe = Math.hypot(f.x - cor.P.x, f.z - cor.P.z) < Co.wide;
-    if (!safe) hurtYou(Co.damage, f.x + sky.dir.x * 4, f.z + sky.dir.z * 4, Co.throw, 4, 'corona'); else word('Shaded', tmp.set(f.x, f.y + 2.3, f.z));
+    contact('corona',cor.P.x,cor.P.z);
     white = Math.max(white, 0.32); dark = Math.max(dark, 0.9); shake = Math.max(shake, 1.3); inkN = Math.max(inkN, 3); zoom = Math.max(zoom, 2.5);
     // (the fire goes out from the shadow's edge over all the ground; what was grass is not)
     Object.assign(swept, { t: 0, x: cor.P.x, y: cor.P.y + 0.5, z: cor.P.z, wide: 80, secs: 0.75 });
@@ -2173,21 +2323,23 @@ vec3 faces = vec3(0.0); float gather = 0.0, hole = 0.0, less = uAur > 0.002 ? 0.
   const markFree = () => markPool.find((m) => !marks.some((k) => k.mesh === m)) ?? null;
   const rod = { at: V(), on: false, might: 0.5 };
   function marksBegin(n) {
-    const sp = Math.hypot(walker.vel.x, walker.vel.z), ax = sp > 1 ? walker.vel.x / sp : rnd(1), az = sp > 1 ? walker.vel.z / sp : rnd(1);
+    if (replica()) return;
+    const target = prey(), motion = preyVelocity();
+    const sp = Math.hypot(motion.x, motion.z), ax = sp > 1 ? motion.x / sp : rnd(1), az = sp > 1 ? motion.z / sp : rnd(1);
     for (let i = 0; i < n; i++) {
       const mesh = markFree(); if (!mesh) break;
       // (the first on you; the rest along the way you are going, and round you)
       const o = i === 0 ? [0, 0] : n <= 3 ? [ax * i * 4.6 + rnd(2.2), az * i * 4.6 + rnd(2.2)] : [Math.cos(i * 1.571 + (i > 4 ? 1.39 : 0.6)) * (i > 4 ? 9.5 : 5.2), Math.sin(i * 1.571 + (i > 4 ? 1.39 : 0.6)) * (i > 4 ? 9.5 : 5.2)];
-      marks.push({ kind: 'bolt', mesh, x: f.x + o[0], z: f.z + o[1], t: -i * 0.26, off: o, locked: false, wide: B.bolt.wide, tell: B.bolt.tell, follows: B.bolt.follows });
+      marks.push({ kind: 'bolt', mesh, x: target.x + o[0], z: target.z + o[1], t: -i * 0.26, off: o, locked: false, wide: B.bolt.wide, tell: B.bolt.tell, follows: B.bolt.follows });
     }
-    cue('boltMark', { p: tmp.set(f.x, f.y, f.z) });
+    cue('boltMark', { p: tmp.set(target.x, target.y, target.z) });
   }
   function marksRun(dt) {
     for (let i = marks.length - 1; i >= 0; i--) {
       const m = marks[i]; m.t += dt;
       if (m.t < 0) continue;
       const u = m.t / m.tell, Bo = B.bolt;
-      if (u < m.follows && hud.you > 0) { const k = 1 - Math.exp(-dt * 5); m.x += (f.x + m.off[0] - m.x) * k; m.z += (f.z + m.off[1] - m.z) * k; }
+      if (u < m.follows && partyAlive()) { const target = prey(), k = 1 - Math.exp(-dt * 5); m.x += (target.x + m.off[0] - m.x) * k; m.z += (target.z + m.off[1] - m.z) * k; }
       else if (!m.locked && m.kind !== 'star') {
         m.locked = true;
         // (a Spear of yours planted near: black lightning is drawn off to it)
@@ -2310,19 +2462,22 @@ vec3 faces = vec3(0.0); float gather = 0.0, hole = 0.0, less = uAur > 0.002 ? 0.
   function beginStars() {
     const K = B.stars, names = part >= 3 ? ['wheel', 'cross', 'serpent'] : ['crown', 'serpent', 'cross'], name = names[Math.floor(R() * names.length)], F = FIGS[name]();
     // (where it is laid: on you, a little ahead of where you are going; and which way is toward him)
-    const cx = f.x + walker.vel.x * 0.35, cz = f.z + walker.vel.z * 0.35, d = Math.hypot(me.x - cx, me.z - cz) || 1;
+    const target = prey(), motion = preyVelocity();
+    const cx = target.x + motion.x * 0.35, cz = target.z + motion.z * 0.35, d = Math.hypot(me.x - cx, me.z - cz) || 1;
     Object.assign(fig, { on: true, fade: 1, at: F.at, links: F.links, n: F.at.length, set: 0, F: { x: (me.x - cx) / d, z: (me.z - cz) / d }, C: { x: cx, z: cz }, O: { x: me.x, z: me.z }, age: new Float32Array(12), name, big: clamp(d / K.near, 1, K.most) });
     fig.k.fill(0); fig.gone.fill(0); fig.lk.fill(0); fig.out = 0;
     bg.stars = { t: 0, stage: 'set', more: K.chase.n[part >= 3 ? 1 : 0], next: 0 }; W.stars = K.every; great = Math.max(great, lerp(B.great[0], B.great[1], clamp((1 - hud.boss / B.health) / 0.8, 0, 1)));
     say('Starfall', 2.2); cue('starsBegin', { p: chest(tmp) }); call();
   }
   function flickFire(i, of) {
+    if (replica()) return;
     const c = COMETS ? comets.take() : null, g = COMETS ? null : flickPool.find((x) => !x.visible); if (!c && !g) return;
     // (each is thrown by one of the small moons that go round him, in turn; by his staff when he has none left)
     const live = lets.filter((L) => L.on > 0.6 && !L.gone), by = live.length ? live[i % live.length] : null;
-    const F = B.flick, from = by ? by.g.position.clone() : tip(V()), lead = from.distanceTo(tmp.set(f.x, f.y + 1.1, f.z)) / F.speed;
+    const target = prey(), motion = preyVelocity();
+    const F = B.flick, from = by ? by.g.position.clone() : tip(V()), lead = from.distanceTo(tmp.set(target.x, target.y + 1.1, target.z)) / F.speed;
     if (by) { by.flash = 1; sprays(from, HOT, 5, 3, 1, 0.3, [0.04, 0.012]); }
-    const to = V(f.x + walker.vel.x * lead * 0.95 + rnd(0.4), f.y + 1.1 + rnd(0.35), f.z + walker.vel.z * lead * 0.95 + rnd(0.4));
+    const to = V(target.x + motion.x * lead * 0.95 + rnd(0.4), target.y + 1.1 + rnd(0.35), target.z + motion.z * lead * 0.95 + rnd(0.4));
     const v = to.sub(from).normalize();
     // (from his second part they are thrown in a fan: to stand aside is not enough)
     if (part >= 2) v.applyAxisAngle(tmp.set(0, 1, 0), ((i % 3) - 1) * F.fan * (1 + Math.floor(i / 3) * 0.5));
@@ -2330,15 +2485,28 @@ vec3 faces = vec3(0.0); float gather = 0.0, hole = 0.0, less = uAur > 0.002 ? 0.
     let roll = R(), sz = F.sizes[0]; for (const S of F.sizes) { if (roll < S[0]) { sz = S; break; } roll -= S[0]; } if (sz[1] > 2 && flicks.at(-1)?.big > 2) sz = F.sizes[0];
     if (g) { g.position.copy(from); g.scale.setScalar(sz[1]); g.visible = true; }
     flicks.push({ g, c, p: from.clone(), dir: v.clone(), v: v.multiplyScalar(F.speed * sz[3]), life: 0, big: sz[1], dmg: F.damage * sz[2], speed: F.speed * sz[3] }); c?.put(from, flicks.at(-1).dir, 0, 0.32 * sz[1]);
+    sync?.launch(flicks.at(-1));
     flung++; kick = Math.max(kick, 0.7); cue('flick', { p: from });
   }
   const segNear = (a, b) => { let best = 1e9; for (let k = 0; k <= 5; k++) { const u = k / 5, x = lerp(a.x, b.x, u), y = lerp(a.y, b.y, u), z = lerp(a.z, b.z, u), dy = y < f.y + 0.15 ? f.y + 0.15 - y : y > f.y + 1.85 ? y - f.y - 1.85 : 0; best = Math.min(best, Math.hypot(x - f.x, z - f.z, dy)); } return best; };
   function flicksRun(dt) {
     comets.run(dt, camera, performance.now() * 0.001);
     for (let i = flicks.length - 1; i >= 0; i--) {
-      const fl = flicks[i], was = tmp.copy(fl.p); fl.life += dt; fl.p.addScaledVector(fl.v, dt);
-      let dead = fl.life > 2.6 || fl.p.y < groundAt(fl.p.x, fl.p.z) || (shards.length > 0 && onShard(fl.p));
-      if (!dead && hud.you > 0 && ended < 0 && segNear(was, fl.p) < B.flick.near + 0.2 * (fl.big - 1)) { hurtYou(fl.dmg, fl.p.x - fl.v.x, fl.p.z - fl.v.z, 2.5 * Math.sqrt(fl.big), 0, 'flick'); dark = Math.max(dark, 0.35); dead = true; cue('flickHit', { p: fl.p }); }
+      const fl = flicks[i];
+      const elapsed = replica() ? Math.max(dt, Math.min(0.18, fl.serverAge - fl.life)) : dt;
+      // A comet can cross the entire wizard and end below the ground in
+      // one slow frame. Substep only its collision, never its visual effects.
+      const steps = net ? clamp(Math.ceil(elapsed * 60), 1, 12) : 1;
+      let dead = false;
+      for (let j=0; j<steps && !dead; j++) {
+        const was = tmp.copy(fl.p);
+        fl.life += elapsed/steps; fl.p.addScaledVector(fl.v, elapsed/steps);
+        dead = fl.life > 2.6 || fl.p.y < groundAt(fl.p.x, fl.p.z) || (shards.length > 0 && onShard(fl.p));
+        if (!dead && hud.you > 0 && ended < 0 && segNear(was, fl.p) < B.flick.near + 0.2 * (fl.big - 1)) {
+          hurtYou(fl.dmg, fl.p.x - fl.v.x, fl.p.z - fl.v.z, 2.5 * Math.sqrt(fl.big), 0, 'flick');
+          dark = Math.max(dark, 0.35); dead = true; cue('flickHit', { p: fl.p });
+        }
+      }
       if (fl.g) { fl.g.position.copy(fl.p); fl.g.userData.rim.quaternion.copy(camera.quaternion); }
       // (its tail is as long as it has had time to grow; what comes off it: embers, left behind where its tail ends)
       if (fl.c) { const len = Math.min(TAIL * fl.big, fl.life * fl.speed); fl.c.put(fl.p, fl.dir, len, 0.32 * fl.big); if (R() < 70 * dt) { const k = len * (0.5 + 0.5 * R()); fx.spawn({ kind: 3, x: fl.p.x - fl.dir.x * k + rnd(0.25), y: fl.p.y - fl.dir.y * k + rnd(0.25), z: fl.p.z - fl.dir.z * k + rnd(0.25), vx: fl.v.x * 0.12 + rnd(0.8), vy: fl.v.y * 0.12 + rnd(0.8) + 0.5, vz: fl.v.z * 0.12 + rnd(0.8), life: 0.5, size: [0.1, 0.015], colour: R() < 0.55 ? EMBER : BLOOD }); } }
@@ -2412,7 +2580,8 @@ vec3 faces = vec3(0.0); float gather = 0.0, hole = 0.0, less = uAur > 0.002 ? 0.
   function cutAim(a, left) {
     if (!a.eye) { a.eye = V(); a.to = V(); a.flip = R() < 0.5 ? -1 : 1; }
     chest(a.eye); const lead = Math.min(0.4, Math.max(0, left)) * 0.85;
-    a.to.set(f.x + walker.vel.x * lead, f.y + 1.0, f.z + walker.vel.z * lead); a.roll = ROLLS[a.n % 4] * a.flip;
+    const target = prey(), motion = preyVelocity();
+    a.to.set(target.x + motion.x * lead, target.y + 1.0, target.z + motion.z * lead); a.roll = ROLLS[a.n % 4] * a.flip;
   }
   function cutFrame(a) {
     cD.copy(a.to).sub(a.eye); const far = cD.length() || 1; cD.multiplyScalar(1 / far);
@@ -2432,7 +2601,11 @@ vec3 faces = vec3(0.0); float gather = 0.0, hole = 0.0, less = uAur > 0.002 ? 0.
     }
     fanGeo.attributes.position.needsUpdate = true;
   }
-  function cutFire(a) {
+  function cutFire(a,replay = false) {
+    if (net && !replay) {
+      if (net.host) sync.impact('cut',...a.eye.toArray(),...a.to.toArray(),a.roll);
+      else { a.eye = null; return; }
+    }
     cutFrame(a); const t_ = Math.tan(B.wave.span);
     his.strike(cE.copy(a.eye), cP.copy(cD).addScaledVector(cS, -t_), cQ.copy(cD).addScaledVector(cS, t_), { red: 1, stops: false, after: false, pace: B.wave.pace, hold: false, circle: false, shove: 5 });
     kick = 1.6; shake = Math.max(shake, 0.5); sprays(a.eye, HOT, 30, 9, 1, 0.5, [0.12, 0.02]); a.eye = null;
@@ -2562,14 +2735,14 @@ vec3 faces = vec3(0.0); float gather = 0.0, hole = 0.0, less = uAur > 0.002 ? 0.
         c += vec3(1.0, 0.55, 0.45) * max(0.0, 1.0 - uT / 0.05);
         gl_FragColor = vec4(max(c, 0.0) * uFace, uBlack); }` });
   const scareQuad = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), scareMat); scareQuad.frustumCulled = false; scareQuad.renderOrder = 99999; scareQuad.visible = false; scene.add(scareQuad);
-  const scareMay = () => ended < 0 && entered && (state === 'float' || state === 'spent' || state === 'cast' || state === 'held') && hud.you > 0 && !ecl.on && !last.on && (!time || time.phase === 'idle');
+  const scareMay = () => ended < 0 && entered && (state === 'float' || state === 'spent' || state === 'cast' || state === 'held') && partyAlive() && !ecl.on && !last.on && (!time || time.phase === 'idle');
   function scareBegin() {
     const H = SC.heat, heat = clamp(H[0] + H[1] * scare.count + H[2] * (1 - hud.boss / B.health), 0, 1);
     Object.assign(scare, { t: 0, dodged: false, hit: false, heat, len: lerp(SC.lasts[0], SC.lasts[1], heat) }); scareQuad.visible = true; scare.count++;
     cue('scare', { n: scare.n, heat });
   }
   /** One of the three moments of the fight that have it. */
-  function scareBeat() { if (!SCARE_TIMER && hud.you > 0 && ended < 0 && entered && scare.t < 0 && (!time || time.phase === 'idle')) scareBegin(); }
+  function scareBeat() { if (!SCARE_TIMER && partyAlive() && ended < 0 && entered && scare.t < 0 && (!time || time.phase === 'idle')) scareBegin(); }
   function scareOut() { scare.t = -1; scareQuad.visible = false; scare.due = SC.first; scare.count = 0; }
   function scareRuns(rdt) {
     const s = scare, U = scareMat.uniforms; s.t += rdt;
@@ -2584,28 +2757,30 @@ vec3 faces = vec3(0.0); float gather = 0.0, hole = 0.0, less = uAur > 0.002 ? 0.
   }
   // ---- the shade does as he did, a beat after ----
   const echo = { kind: '', t: 0, hot: 0 };
-  function echoSet(kind) { if (B.echo[kind][part - 1] && umbra.on > 0.9 && ended < 0) { echo.kind = kind; echo.t = B.echo.after; cue('echoTell', { p: tmp.set(umbra.x, f.y + umbra.tall * 0.6, umbra.z) }); } }
+  function echoSet(kind) { if (B.echo[kind][part - 1] && umbra.on > 0.9 && ended < 0) { echo.kind = kind; echo.t = B.echo.after; cue('echoTell', { p: tmp.set(umbra.x, prey().y + umbra.tall * 0.6, umbra.z) }); } }
   function echoRuns(dt) {
     const E = B.echo;
     echo.hot += ((echo.kind ? 1 - 0.6 * echo.t / E.after : 0) - echo.hot) * Math.min(1, dt * (echo.kind ? 12 : 3));
     if (!echo.kind) return;
-    if (state === 'down' || state === 'turn' || ended >= 0 || umbra.on < 0.9 || hud.you <= 0) { echo.kind = ''; return; }
+    if (state === 'down' || state === 'turn' || ended >= 0 || umbra.on < 0.9 || !partyAlive()) { echo.kind = ''; return; }
     echo.t -= dt; if (echo.t > 0) return;
+    const target = prey();
     const kind = echo.kind; echo.kind = ''; echo.hot = 1.6;
+    if (replica()) return;
     if (kind === 'wave') {
       const w = waves.find((x) => !x.on); if (!w) return;
-      const dx = f.x - umbra.x, dz = f.z - umbra.z, d = Math.hypot(dx, dz) || 1;
+      const dx = target.x - umbra.x, dz = target.z - umbra.z, d = Math.hypot(dx, dz) || 1;
       Object.assign(w, { on: true, x: umbra.x, z: umbra.z, dx: dx / d, dz: dz / d, s: 2, hit: false, wide: B.wave.wide * E.wide, tall: E.tall }); w.mesh.visible = true; bladeLay(w);
-      shake = Math.max(shake, 0.5); cue('waveEcho', { p: tmp.set(umbra.x, f.y + 2, umbra.z) });
+      shake = Math.max(shake, 0.5); cue('waveEcho', { p: tmp.set(umbra.x, target.y + 2, umbra.z) });
     } else if (kind === 'bolt') {
       const mesh = markFree(); if (!mesh) return;
-      marks.push({ kind: 'bolt', mesh, x: f.x, z: f.z, t: 0, off: [0, 0], locked: false, wide: B.bolt.wide * E.boltWide, tell: E.boltTell, follows: B.bolt.follows, great: true });
-      cue('boltMark', { p: tmp.set(f.x, f.y, f.z) });
+      marks.push({ kind: 'bolt', mesh, x: target.x, z: target.z, t: 0, off: [0, 0], locked: false, wide: B.bolt.wide * E.boltWide, tell: E.boltTell, follows: B.bolt.follows, great: true });
+      cue('boltMark', { p: tmp.set(target.x, target.y, target.z) });
     } else if (kind === 'walk') {
-      const Wk = B.last.walk, dx = f.x - umbra.x, dz = f.z - umbra.z, d = Math.hypot(dx, dz) || 1, ux = dx / d, uz = dz / d, n = Math.min(14, Math.ceil((d + Wk.past - Wk.from) / Wk.gap));
+      const Wk = B.last.walk, dx = target.x - umbra.x, dz = target.z - umbra.z, d = Math.hypot(dx, dz) || 1, ux = dx / d, uz = dz / d, n = Math.min(14, Math.ceil((d + Wk.past - Wk.from) / Wk.gap));
       for (let i = 0; i < n; i++) { const mesh = markFree(); if (!mesh) break; const s_ = Wk.from + i * Wk.gap, at = inMeadow({ x: umbra.x + ux * s_, z: umbra.z + uz * s_ });
         marks.push({ kind: 'bolt', mesh, x: at.x, z: at.z, t: -i * Wk.each, off: [0, 0], locked: false, wide: Wk.wide, tell: Wk.tell, follows: 0, walk: i + 1, lastOf: i === n - 1 }); }
-      cue('boltMark', { p: tmp.set(umbra.x + ux * Wk.from, f.y, umbra.z + uz * Wk.from) });
+      cue('boltMark', { p: tmp.set(umbra.x + ux * Wk.from, target.y, umbra.z + uz * Wk.from) });
     }
   }
   function wavesRun(dt) {
@@ -2671,7 +2846,8 @@ vec3 faces = vec3(0.0); float gather = 0.0, hole = 0.0, less = uAur > 0.002 ? 0.
     me.shown = false; cue('blinkOut', { p: tmp });
   }
   function appear(x, z) {
-    me.x = x; me.z = z; inMeadow(me); me.vx = me.vz = 0; me.y = groundAt(me.x, me.z) + me.lift; me.yaw = Math.atan2(f.x - me.x, f.z - me.z);
+    const target = prey();
+    me.x = x; me.z = z; inMeadow(me); me.vx = me.vz = 0; me.y = groundAt(me.x, me.z) + me.lift; me.yaw = Math.atan2(target.x - me.x, target.z - me.z);
     me.shown = true; chest(tmp); sprays(tmp, EMBER, 40, 7, 3, 0.6); smoke(tmp, 8, 0.6); ring(tmp.setY(me.y + 0.2), EMBER, 26, 7); cue('blinkIn', { p: tmp });
   }
   /** What he held is gone: none of it is left in the air. */
@@ -2722,7 +2898,7 @@ vec3 faces = vec3(0.0); float gather = 0.0, hole = 0.0, less = uAur > 0.002 ? 0.
   function beginCollapse(at, there = false) {
     const C_ = B.collapse, p = V(at.x, 0, at.z);
     // (behind you, as he sees you: what he does to you next sends you its way. Or over your Explosion, to swallow it.)
-    if (!there) { const dx = f.x - me.x, dz = f.z - me.z, d = Math.hypot(dx, dz) || 1; p.x = f.x + (dx / d) * C_.off; p.z = f.z + (dz / d) * C_.off; }
+    if (!there) { const target = prey(), dx = target.x - me.x, dz = target.z - me.z, d = Math.hypot(dx, dz) || 1; p.x = target.x + (dx / d) * C_.off; p.z = target.z + (dz / d) * C_.off; }
     inMeadow(p, 8); p.y = groundAt(p.x, p.z);
     bg.hole = { t: 0, until: between(C_.holds[0], C_.holds[1]) }; great = Math.max(great, lerp(B.great[0], B.great[1], clamp((1 - hud.boss / B.health) / 0.8, 0, 1)));
     hole.his = 1; hole.big = there ? 1 : C_.big; hole.begin(p, tmp.set(me.x, me.y + 1.66 * S, me.z)); col.mine = true; col.choked = false; col.swallow = 0; col.was = 'open';
@@ -2739,11 +2915,12 @@ vec3 faces = vec3(0.0); float gather = 0.0, hole = 0.0, less = uAur > 0.002 ? 0.
   function bound() { const g = groundAt(me.x, me.z); tmp.set(me.x, g + 0.2, me.z); smoke(tmp, 8, 0.7 * S, 1.2); sprays(tmp, HOT, 16, 8, 1, 0.4, [0.05, 0.014]); shake = Math.max(shake, 0.3); kick = 1.4; cue('dart', { p: tmp }); }
   function beginRay() {
     bg.ray = { t: 0, stage: 'tell' }; W.ray = B.ray.every; great = Math.max(great, lerp(B.great[0], B.great[1], clamp((1 - hud.boss / B.health) / 0.8, 0, 1)));
-    ray.on = true; ray.P.set(f.x, groundAt(f.x, f.z), f.z); ray.v.set(0, 0, 0); ray.bite = 0; ray.laid.copy(ray.P); ray.hot = 0;
+    ray.on = true; preyGround(ray.P); ray.v.set(0, 0, 0); ray.bite = 0; ray.laid.copy(ray.P); ray.hot = 0;
     say('Black Sun', 2.6); cue('rayTell', { p: ray.P }); call();
   }
   function beginFall() {
-    const F = B.fall, C = V((me.x + f.x) / 2, 0, (me.z + f.z) / 2); inMeadow(C, F.wide * 0.45); C.y = groundAt(C.x, C.z);
+    const target = prey();
+    const F = B.fall, C = V((me.x + target.x) / 2, 0, (me.z + target.z) / 2); inMeadow(C, F.wide * 0.45); C.y = groundAt(C.x, C.z);
     fallen = true; lose(); bgOut(); state = 'fall'; t = 0; atk = { kind: 'fall', t: 0, taken: 0, breaks: false, stage: 'rise', C, rocks: 0, met: false, P: V(), R: 1, from: V(), R0: 1, edge: 0, up0: me.lift, x0: me.x, z0: me.z };
     me.want = 13; reach = true; say('Moonfall', 3.2); cue('fall', { p: C });
   }
@@ -2772,13 +2949,14 @@ vec3 faces = vec3(0.0); float gather = 0.0, hole = 0.0, less = uAur > 0.002 ? 0.
 
   // ---- what he does next ----
   function decide() {
+    const target = prey();
     const d = dist(), free = (k) => W[k] <= 0, q = again; again = null;
     if (q) {
       if (q === 'hunt') return beginHunt(); if (q === 'rise') return beginHunt('rise'); if (q === 'leap' || q === 'swipe') { beginHunt(); atk.how = q; atk.passes = 0; atk.feint = false; return; } if (q === 'pass') { beginHunt(); atk.how = 'swipe'; atk.feint = false; atk.passes = B.hunt.pass.n[part - 1]; return; } if (q === 'feint') { beginHunt(); atk.how = 'swipe'; atk.passes = 0; atk.feint = true; return; }
       if (q === 'flick' || q === 'bolt' || q === 'wave' || q === 'dive') return begin(q);
       if (q === 'reap') return beginReap();
       if (q === 'moon') return beginMoon(false);
-      if (q === 'collapse' && hole && !hole.busy) return beginCollapse(f);
+      if (q === 'collapse' && hole && !hole.busy) return beginCollapse(target);
       if (q === 'fall') return beginFall();
       if (q === 'ray') return beginRay();
       if (q === 'stars') return beginStars();
@@ -2787,14 +2965,22 @@ vec3 faces = vec3(0.0); float gather = 0.0, hole = 0.0, less = uAur > 0.002 ? 0.
       if (q === 'last') return beginFalse();
     }
     // (after his false death: nothing but the hunt, and no roar before it)
-    if (frenzy()) { if (hud.you > 0 && !walker.grounded && f.y - groundAt(f.x, f.z) > B.hunt.air.over) return beginHunt('rise'); return beginHunt(d < B.hunt.swipeAt[part - 1] ? 'swipe' : 'run'); }
+    if (frenzy()) { if (partyAlive() && !preyGrounded() && target.y - groundAt(target.x, target.z) > B.hunt.air.over) return beginHunt('rise'); return beginHunt(d < B.hunt.swipeAt[part - 1] ? 'swipe' : 'run'); }
     // (what each part of his life must show before it can end: the night's black hole; midnight's black sun)
     { const press = hud.boss <= floorNow() + 1;
-      if (part === 2 && !seen.hole && !bg.hole && hole && !hole.busy && (free('collapse') || press)) return beginCollapse(f);
+      if (part === 2 && !seen.hole && !bg.hole && hole && !hole.busy && (free('collapse') || press)) return beginCollapse(target);
       if (part >= 3 && !seen.ray && !bg.ray && !bg.corona && !bg.stars && !bg.hole && sky.hollow > 0.9 && (free('ray') || press)) return beginRay(); }
     // (your sun raised: his moon answers it. Your Explosion gathered: his collapse swallows it.)
     if (sunUp() && free('moon') && moon.phase === 'idle' && !ecl.on) return beginMoon(true);
-    if (part >= 2 && blast?.phase === 'gather' && free('collapse') && hole && !hole.busy && !bg.hole) return beginCollapse(blast.centre, true);
+    if (part >= 2 && free('collapse') && hole && !hole.busy && !bg.hole) {
+      // Prefer the wizard being hunted, then any other gathering an Explosion.
+      const first = net ? net.targetSeat() : 0;
+      for (let i = 0; i < (net ? 4 : 1); i++) {
+        const seat = (first + i) % 4;
+        const cast = seat === mySeat() ? blast : net.wizard(seat)?.blast;
+        if (cast?.phase === 'gather') return beginCollapse(cast.centre, true);
+      }
+    }
     // (whoever stands far off, or stands gathering, is reaped)
     if (part >= 2 && free('reap') && (farT > 2.2 || gatherT > 0.9) && chained === 0) return beginReap();
     // (and now and then unasked, from the night on: it is his, and should be met in every fight)
@@ -2813,10 +2999,10 @@ vec3 faces = vec3(0.0); float gather = 0.0, hole = 0.0, less = uAur > 0.002 ? 0.
       if (!busy && part >= 3 && sky.hollow > 0.9 && free('ray')) return beginRay();
       if (!busy && !B.corona.out && part >= 3 && sky.hollow > 0.9 && free('corona')) return beginCorona();
       if (!busy && !B.stars.out && part >= 2 && free('stars')) can.push('stars');
-      if (can.length) { const k = can[Math.floor(R() * can.length)]; return k === 'stars' ? beginStars() : k === 'moon' ? beginMoon(false) : beginCollapse(tmp.set(f.x + walker.vel.x * 0.5, 0, f.z + walker.vel.z * 0.5)); }
+      if (can.length) { const motion = preyVelocity(), k = can[Math.floor(R() * can.length)]; return k === 'stars' ? beginStars() : k === 'moon' ? beginMoon(false) : beginCollapse(tmp.set(target.x + motion.x * 0.5, 0, target.z + motion.z * 0.5)); }
     }
     // (you are in the air: he comes up for you)
-    if (free('rise') && hud.you > 0 && !walker.grounded && f.y - groundAt(f.x, f.z) > B.hunt.air.over) { W.rise = B.hunt.air.every; return beginHunt('rise'); }
+    if (free('rise') && partyAlive() && !preyGrounded() && target.y - groundAt(target.x, target.z) > B.hunt.air.over) { W.rise = B.hunt.air.every; return beginHunt('rise'); }
     // (the hunt before anything small: it is what he is)
     if (free('hunt') && lastKind !== 'hunt' && d > 5) return beginHunt();
     // (the rest: whichever is ready, and never the same twice running)
@@ -2825,14 +3011,15 @@ vec3 faces = vec3(0.0); float gather = 0.0, hole = 0.0, less = uAur > 0.002 ? 0.
     const k = can[Math.floor(R() * can.length)]; W[k] = B[k].every / tempo; begin(k);
   }
 
-  function face(dt, rate = 6) { me.yaw = turnTo(me.yaw, Math.atan2(f.x - me.x, f.z - me.z), 1 - Math.exp(-dt * rate)); }
+  function face(dt, rate = 6) { const target = prey(); me.yaw = turnTo(me.yaw, Math.atan2(target.x - me.x, target.z - me.z), 1 - Math.exp(-dt * rate)); }
   function drift(dt, slow = 1) {
-    const dx = f.x - me.x, dz = f.z - me.z, d = Math.hypot(dx, dz) || 1, ux = dx / d, uz = dz / d;
+    const target = prey();
+    const dx = target.x - me.x, dz = target.z - me.z, d = Math.hypot(dx, dz) || 1, ux = dx / d, uz = dz / d;
     me.turn -= dt; if (me.turn <= 0) { me.turn = between(2.5, 5); if (R() < 0.5) me.side = -me.side; }
     // (his darts: of a sudden he is somewhere else round you, and at another height)
     const Fl = B.fly; fly.dart -= dt * slow;
     if (fly.dart <= 0 && fly.t <= 0 && slow >= 0.4 && me.shown) {
-      const E = Fl.every[part - 1], a = Math.atan2(me.x - f.x, me.z - f.z) + (R() < 0.5 ? 1 : -1) * between(0.8, 2.1), r = Math.max(7, B.range[part - 1] + rnd(4.5)), to = inMeadow({ x: f.x + Math.sin(a) * r, z: f.z + Math.cos(a) * r });
+      const E = Fl.every[part - 1], a = Math.atan2(me.x - target.x, me.z - target.z) + (R() < 0.5 ? 1 : -1) * between(0.8, 2.1), r = Math.max(7, B.range[part - 1] + rnd(4.5)), to = inMeadow({ x: target.x + Math.sin(a) * r, z: target.z + Math.cos(a) * r });
       fly.dart = between(E[0], E[1]); fly.t = Fl.dash; fly.vx = (to.x - me.x) / Fl.dash; fly.vz = (to.z - me.z) / Fl.dash; fly.h = between(Fl.high[0], Fl.high[1]); me.side = R() < 0.5 ? 1 : -1;
       chest(tmp); sprays(tmp, EMBER, 16, 5, 3, 0.5); cue('dart', { p: tmp });
     }
@@ -2859,7 +3046,7 @@ vec3 faces = vec3(0.0); float gather = 0.0, hole = 0.0, less = uAur > 0.002 ? 0.
   function roar(big = false) {
     chest(tmp); cue('roar', { p: tmp, n: scare.n, k: size.g, kind: big ? 'mid' : 'hunt' }); wrong.burst = Math.max(wrong.burst, 0.6); shake = Math.max(shake, 0.8); zoom = Math.max(zoom, 1.6); dark = Math.max(dark, 0.35); mask.laugh = 1;
     for (let i = 0; i < 26; i++) { const a = R() * 6.283, v = 9 + 7 * R(); fx.spawn({ kind: 2, x: tmp.x + Math.cos(a) * S, y: groundAt(me.x, me.z) + 0.3 + R() * 0.6, z: tmp.z + Math.sin(a) * S, vx: Math.cos(a) * v, vy: 0.6 + R(), vz: Math.sin(a) * v, life: 0.5 + 0.4 * R(), size: [0.8, 2.6], colour: DARK, grav: 0, drag: 2.5 }); }
-    const H = B.hunt, d = dist(), near = H.push.near * Math.sqrt(size.k);
+    const H = B.hunt, d = dist(f), near = H.push.near * Math.sqrt(size.k);
     if (d < near && hud.you > 0) { const k = (1 - d / near) * H.push.throw + 3; walker.vel.x += (f.x - me.x) / (d || 1) * k; walker.vel.z += (f.z - me.z) / (d || 1) * k; }
   }
   /** He comes down on a place with all of him: the ground gives, the air is pressed out, and whoever is near is struck or shoved. */
@@ -2871,11 +3058,94 @@ vec3 faces = vec3(0.0); float gather = 0.0, hole = 0.0, less = uAur > 0.002 ? 0.
     const felt = clamp(1.6 - d / (wide * 3), 0.3, 1.4);
     shake = Math.max(shake, (1.1 + 0.5 * big) * felt); zoom = Math.max(zoom, 3.2 * felt); if (!dry) dark = Math.max(dark, 0.55 * felt); if (felt > 0.8 && !dry) inkN = Math.max(inkN, 3); wrong.burst = Math.max(wrong.burst, 0.3); kick = 2;
     cue('slam', { p: P });
-    if (hud.you <= 0 || dry) return;
-    if (d < wide && f.y - g < 2.4 + 1.2 * size.k) { hurtYou(L.damage, x - Math.sin(me.yaw) * 1.5, z - Math.cos(me.yaw) * 1.5, L.throw, 7, 'leap'); white = Math.max(white, 0.12); dark = Math.max(dark, 0.9); cue('waveHit', { p: f }); }
-    else if (d < wide * L.shove && f.y - g < 3.5) { const k = (1 - (d - wide) / (wide * (L.shove - 1))) * 9 + 2; walker.vel.x += (f.x - x) / (d || 1) * k; walker.vel.z += (f.z - z) / (d || 1) * k; if (walker.grounded) { walker.vel.y = Math.max(walker.vel.y, 3.2); walker.grounded = false; } }
+    if (!dry) contact('leap',x,z,me.yaw,wide);
+  }
+  // A strike has one position and timing across the party, but each player
+  // tests their own capsule and shield. Emit the position even if the host is
+  // down, untargeted, or nowhere near the attack.
+  function contact(kind, ...args) {
+    if (replica()) return;
+    sync?.impact(kind, ...args);
+    contacts[kind](...args);
+  }
+  const contacts = {
+    leap(x, z, yaw, wide) {
+      if (hud.you <= 0) return;
+      const L = B.hunt.leap, d = Math.hypot(f.x - x, f.z - z), g = groundAt(x, z);
+      if (d < wide && f.y - g < 2.4 + 1.2 * size.k) {
+        hurtYou(L.damage, x - Math.sin(yaw) * 1.5, z - Math.cos(yaw) * 1.5, L.throw, 7, 'leap');
+        white = Math.max(white, 0.12); dark = Math.max(dark, 0.9); cue('waveHit', { p: f });
+      } else if (d < wide * L.shove && f.y - g < 3.5) {
+        const k = (1 - (d - wide) / (wide * (L.shove - 1))) * 9 + 2;
+        walker.vel.x += (f.x - x) / (d || 1) * k; walker.vel.z += (f.z - z) / (d || 1) * k;
+        if (walker.grounded) { walker.vel.y = Math.max(walker.vel.y, 3.2); walker.grounded = false; }
+      }
+    },
+    pass(x,z,yaw) {
+      const H = B.hunt, off = Math.atan2(f.x - x, f.z - z) - yaw;
+      if (hud.you <= 0 || (net && Math.hypot(f.x-x,f.z-z) > H.swipeAt[part-1]+1) ||
+          Math.abs(Math.atan2(Math.sin(off),Math.cos(off))) >= H.swipe.half + 0.4 ||
+          f.y-groundAt(x,z) >= 2 + 1.6 * size.k) return;
+      hurtYou(H.pass.damage, x - Math.cos(yaw) * 3, z + Math.sin(yaw) * 3, H.pass.throw, 3, 'swipe');
+      dark = Math.max(dark, 0.6); shake = Math.max(shake, 0.9); zoom = Math.max(zoom, 1.8); cue('waveHit', { p: f });
+    },
+    swipe(x,z,yaw) {
+      if (hud.you <= 0 || !caught(f,x,z,yaw)) return;
+      hurtYou(B.hunt.up.damage, x, z, 1.5, B.hunt.up.launch[part-1], 'swipe');
+      dark = Math.max(dark, 0.25); shake = Math.max(shake, 1); zoom = Math.max(zoom, 2); white = Math.max(white, 0.06); cue('waveHit', { p: f });
+    },
+    rise(x,z,mx,mz,target) {
+      const A = B.hunt.air;
+      if (hud.you <= 0 || (net && target!==mySeat()) || Math.hypot(f.x - x, f.z - z) >= A.near[part-1]) return;
+      hurtYou(A.hit, mx, mz, 0, A.pop, 'swipe'); walker.vel.x *= 0.2; walker.vel.z *= 0.2; walker.vel.y = A.pop;
+      shake = Math.max(shake, 0.9); zoom = Math.max(zoom, 1.8); dark = Math.max(dark, 0.25); cue('waveHit', { p: f });
+    },
+    smash(x,z,mx,mz,target) {
+      const Up = B.hunt.up;
+      if (hud.you <= 0 || (net && target!==mySeat()) || Math.hypot(f.x - x, f.z - z) >= Up.near[part-1]) return;
+      hurtYou(Up.smash, mx, mz, 0, 0, 'smash'); walker.vel.x *= 0.15; walker.vel.z *= 0.15; walker.vel.y = -Up.down; walker.grounded = false;
+      dark = Math.max(dark, 0.45); white = Math.max(white, 0.1); shake = Math.max(shake, 1.3); zoom = Math.max(zoom, 3); inkN = Math.max(inkN, 3); wrong.burst = Math.max(wrong.burst, 0.3); cue('waveHit', { p: f });
+    },
+    reap(x,y,z) {
+      const Rp = B.reap;
+      wideYou({x,y,z}, Rp.wide, Rp.damage, Rp.damage * 0.75, Rp.throw, 'reap', 2.6);
+    },
+    moon(x,y,z,big) {
+      const M = B.moon, wide = lerp(M.wide[0],M.wide[1],big), most = lerp(M.damage[0],M.damage[1],big);
+      wideYou({x,y,z}, wide, most, most * M.edge, M.throw, 'moon');
+      moon.G.set(x,y,z); moon.big = big;
+      moonLand();
+    },
+    moonfall(x,y,z) {
+      const F = B.fall;
+      wideYou({x,y,z}, F.wide, F.damage[0], F.damage[1], F.throw, 'moonfall', 60);
+    },
+    collapse(x,y,z) {
+      const C_ = B.collapse;
+      wideYou({x,y,z}, C_.wide, C_.damage[0], C_.damage[1], C_.throw, 'collapse', 30);
+    },
+    eclipse(x,z,diff) {
+      const X = B.eclipse;
+      const damage = Math.abs(diff) < X.level ? X.both[0] : lerp(X.damage[0], X.damage[1], clamp((-diff - X.level) / 0.6, 0, 1));
+      hurtYou(damage, x, z, X.throw, 4, 'eclipse');
+    },
+    corona(x,z) {
+      const Co = B.corona;
+      if (Math.hypot(f.x-x,f.z-z) >= Co.wide) hurtYou(Co.damage, f.x + sky.dir.x * 4, f.z + sky.dir.z * 4, Co.throw, 4, 'corona');
+      else word('Shaded', tmp.set(f.x, f.y + 2.3, f.z));
+    },
+    cut(x,y,z,tx,ty,tz,roll) {
+      if (his) cutFire({eye:V(x,y,z),to:V(tx,ty,tz),roll},true);
+    }
+  };
+  function caught(p,x,z,yaw) {
+    const off = Math.atan2(p.x - x, p.z - z) - yaw;
+    return Math.hypot(p.x-x,p.z-z) < B.hunt.swipe.reach[part-1] &&
+      Math.abs(Math.atan2(Math.sin(off), Math.cos(off))) < B.hunt.swipe.half &&
+      p.y-groundAt(x,z) < 2 + 1.6 * size.k;
   }
   function huntRuns(dt, a) {
+    const target = prey();
     const H = B.hunt, p = part - 1, k = size.k, fz = frenzy() ? B.dead.rests : 1; a.st += dt; me.want = 0; circle = 0; reach = false;
     if (a.stage === 'drop') {
       // (he falls to the ground and roars: this is what tells you he is coming)
@@ -2884,30 +3154,30 @@ vec3 faces = vec3(0.0); float gather = 0.0, hole = 0.0, less = uAur > 0.002 ? 0.
       beast.clip = ['beast roar', lerp(H.roar[0], H.roar[1], clamp(a.st / secs, 0, 1))];
       if (!a.roared && a.st >= H.drop * secs / H.roars) { a.roared = true; roar(); }
       if (a.st >= secs) { a.stage = 'run'; a.st = 0; }
-    } else if (a.stage === 'run' && a.sw < 0 && !a.arc && a.cool <= 0 && hud.you > 0 && !walker.grounded && f.y - groundAt(f.x, f.z) > H.air.over && dist() < 45) {
+    } else if (a.stage === 'run' && a.sw < 0 && !a.arc && a.cool <= 0 && partyAlive() && !preyGrounded() && target.y - groundAt(target.x, target.z) > H.air.over && dist() < 45) {
       a.stage = 'rise'; a.st = 0; a.passes = 0; a.feint = false; beast.arm = 0; W.rise = H.air.every;
     } else if (a.stage === 'run') {
-      const want = Math.atan2(f.x - me.x, f.z - me.z), turn = Math.atan2(Math.sin(want - me.yaw), Math.cos(want - me.yaw)), v = H.speed[p] * (frenzy() ? B.dead.speed : 1) * Math.min(1, 0.6 + a.st * 5) * (a.cool <= 0 && !a.arc && Math.abs(turn) > 0.7 && dist() < H.swipeAt[p] * 1.6 ? 0.4 : 1);
+      const want = Math.atan2(target.x - me.x, target.z - me.z), turn = Math.atan2(Math.sin(want - me.yaw), Math.cos(want - me.yaw)), v = H.speed[p] * (frenzy() ? B.dead.speed : 1) * Math.min(1, 0.6 + a.st * 5) * (a.cool <= 0 && !a.arc && Math.abs(turn) > 0.7 && dist() < H.swipeAt[p] * 1.6 ? 0.4 : 1);
       a.cool -= dt; { const tr = H.turns[p] * (a.wheels ? H.pass.wheel : 1); if (a.cool <= 0) me.yaw += clamp(turn, -tr * dt, tr * dt); }
       // (the feint: straight at you, and then not)
       if (a.feint && !a.arc && a.passes === 0 && a.cool <= 0 && a.sw < 0 && Math.abs(turn) < 0.6) { const d0 = dist(); if (d0 <= H.feint.at * H.swipeAt[p] && d0 > H.swipeAt[p] * 1.3) { a.feint = false; a.arc = { dir: R() < 0.5 ? 1 : -1, swept: 0 }; kick = 1.6; shake = Math.max(shake, 0.3); const g = groundAt(me.x, me.z); smoke(tmp.set(me.x, g + 0.2, me.z), 6, 0.6 * S, 1); sprays(tmp, HOT, 14, 8, 1, 0.35, [0.05, 0.014]); cue('dart', { p: tmp }); } }
-      if (a.arc) { const ang = Math.atan2(me.x - f.x, me.z - f.z); me.yaw = ang + a.arc.dir * (Math.PI / 2 + 0.3); a.arc.swept += v * dt / Math.max(dist(), 2); a.st = Math.min(a.st, 1);
-        if (a.arc.swept >= H.feint.sweep) { a.arc = null; a.wheels = true; me.yaw = Math.atan2(f.x - me.x, f.z - me.z); kick = 1.6; const g = groundAt(me.x, me.z); smoke(tmp.set(me.x, g + 0.2, me.z), 6, 0.6 * S, 1); cue('dart', { p: tmp }); } }
+      if (a.arc) { const ang = Math.atan2(me.x - target.x, me.z - target.z); me.yaw = ang + a.arc.dir * (Math.PI / 2 + 0.3); a.arc.swept += v * dt / Math.max(dist(), 2); a.st = Math.min(a.st, 1);
+        if (a.arc.swept >= H.feint.sweep) { a.arc = null; a.wheels = true; me.yaw = Math.atan2(target.x - me.x, target.z - me.z); kick = 1.6; const g = groundAt(me.x, me.z); smoke(tmp.set(me.x, g + 0.2, me.z), 6, 0.6 * S, 1); cue('dart', { p: tmp }); } }
       const sx = Math.sin(me.yaw), sz = Math.cos(me.yaw), wasX = me.x, wasZ = me.z; me.x += sx * v * dt; me.z += sz * v * dt; inMeadow(me); me.vx = sx * 9; me.vz = sz * 9;
       a.cyc += dt * H.gait[p]; beast.clip = ['beast crawl', (a.cyc % 1) * 0.66];
       // (through you: his arm out as he goes by, and he does not stop)
       if (a.sw >= 0) { a.sw += dt; const u = a.sw / 0.2; if (u < 1) beast.arm = 1 - u; else { a.sw = -1; beast.arm = 0; } }
       if (a.passes > 0 && a.cool <= 0 && a.sw < 0 && Math.abs(turn) < 0.7 && dist() <= H.swipeAt[p] + 1) {
         a.passes--; a.gl = false; a.cool = H.pass.through; a.sw = 0; a.wheels = true; a.st = 0.3; kick = 1.8; cue('swipe', { p: chest(tmp) }); wrong.burst = Math.max(wrong.burst, 0.2);
-        const off = Math.atan2(f.x - me.x, f.z - me.z), da = Math.abs(Math.atan2(Math.sin(off - me.yaw), Math.cos(off - me.yaw))), g = groundAt(me.x, me.z);
+        const g = groundAt(me.x, me.z);
         for (let i = 0; i < 26; i++) { const an = me.yaw + (i / 25 - 0.5) * 2 * H.swipe.half, r = H.swipe.reach[p] * (0.4 + 0.5 * R()), x = me.x + Math.sin(an) * r, z = me.z + Math.cos(an) * r; fx.spawn({ kind: i % 3 ? 1 : 2, x, y: groundAt(x, z) + 0.3 + R() * 1.4 * S, z, vx: sx * 14 + rnd(2), vy: 1 + 3 * R(), vz: sz * 14 + rnd(2), life: 0.3 + 0.3 * R(), size: i % 3 ? [0.07, 0.018] : [0.7, 1.5], colour: i % 3 ? HOT : DARK, grav: i % 3 ? 6 : 0, drag: 1.5 }); }
-        if (hud.you > 0 && da < H.swipe.half + 0.4 && f.y - g < 2 + 1.6 * k) { hurtYou(H.pass.damage, me.x - sz * 3, me.z + sx * 3, H.pass.throw, 3, 'swipe'); dark = Math.max(dark, 0.6); shake = Math.max(shake, 0.9); zoom = Math.max(zoom, 1.8); cue('waveHit', { p: f }); }
+        contact('pass',me.x,me.z,me.yaw);
       }
       // (his hands and his feet on the ground: each is heard, and throws up what it lands on)
-      if (Math.floor(a.cyc * 2) !== a.step) { a.step = Math.floor(a.cyc * 2); const g = groundAt(me.x, me.z); cue('gallop', { p: tmp.set(me.x, g, me.z), k: growOn ? size.g : (part - 1) / 2, soft: a.step % 2 }); smoke(tmp.set(me.x - sx * S * 0.5, g + 0.1, me.z - sz * S * 0.5), 3, 0.5 * S, 0.8); sprays(tmp, DARK, 6, 4, 2, 0.5, [0.3, 0.9]); const d_ = dist(), fk = growOn ? size.g : (part - 1) / 2; if (d_ < 60) { const near = 1 - d_ / 60; const beat = a.step % 2 ? 0.35 : 1; shake = Math.max(shake, (0.2 + 0.6 * fk) * near * beat); if (near > 0.3 && beat === 1) rumble(90, Math.min(1, (0.15 + 0.6 * fk) * near), 0.12 * near); } }
+      if (Math.floor(a.cyc * 2) !== a.step) { a.step = Math.floor(a.cyc * 2); const g = groundAt(me.x, me.z); cue('gallop', { p: tmp.set(me.x, g, me.z), k: growOn ? size.g : (part - 1) / 2, soft: a.step % 2 }); smoke(tmp.set(me.x - sx * S * 0.5, g + 0.1, me.z - sz * S * 0.5), 3, 0.5 * S, 0.8); sprays(tmp, DARK, 6, 4, 2, 0.5, [0.3, 0.9]); const d_ = dist(f), fk = growOn ? size.g : (part - 1) / 2; if (d_ < 60) { const near = 1 - d_ / 60; const beat = a.step % 2 ? 0.35 : 1; shake = Math.max(shake, (0.2 + 0.6 * fk) * near * beat); if (near > 0.3 && beat === 1) rumble(90, Math.min(1, (0.15 + 0.6 * fk) * near), 0.12 * near); } }
       a.stuck = Math.hypot(me.x - wasX, me.z - wasZ) < v * dt * 0.3 ? (a.stuck ?? 0) + dt : 0; const d = dist(), blocked = a.stuck > 0.35;
       // (the moment to parry his hand as he comes at a run: not while he has a feint in him yet)
-      if (!a.gl && !a.feint && a.sw < 0 && !a.arc && a.cool <= 0 && hud.you > 0 && Math.abs(turn) < 0.8 && (a.passes > 0 ? d <= H.swipeAt[p] + 1 + v * (B.guard.parry.tell + 0.12) : a.how !== 'leap' && d <= H.swipeAt[p] + v * (B.guard.parry.tell + 0.12))) { a.gl = true; parryTell(); }
+      if (!a.gl && !a.feint && a.sw < 0 && !a.arc && a.cool <= 0 && hud.you > 0 && (!net || net.aimed() || dist(f) < H.swipe.reach[p] + 2) && Math.abs(turn) < 0.8 && (a.passes > 0 ? d <= H.swipeAt[p] + 1 + v * (B.guard.parry.tell + 0.12) : a.how !== 'leap' && d <= H.swipeAt[p] + v * (B.guard.parry.tell + 0.12))) { a.gl = true; parryTell(); }
       if (a.passes > 0 || a.cool > 0 || a.sw >= 0 || a.arc) { if (a.st > H.long + 1.5) a.passes = 0; }
       else if (a.how === 'leap' ? d <= H.leapAt[p] && Math.abs(turn) < 0.5 : d <= H.swipeAt[p] && Math.abs(turn) < 0.8) { a.stage = a.how; a.st = 0; beast.pitch = 0; if (a.how === 'swipe') { a.st = H.swipe.tell; a.ran = true; a.dx = sx; a.dz = sz; wrong.burst = Math.max(wrong.burst, 0.25); } }
       else if (a.st > H.long || blocked) { if (d <= H.leapAt[p] * 1.5) { a.stage = 'leap'; a.st = 0; } else { beast.clip = null; done(B.rests * 0.5); } }
@@ -2918,7 +3188,8 @@ vec3 faces = vec3(0.0); float gather = 0.0, hole = 0.0, less = uAur > 0.002 ? 0.
         // (gathered on his haunches; where he will come down is seen on the ground, and follows you until he is off it)
         still(dt); face(dt, 9); beast.clip = ['beast crawl', ((a.cyc % 1) * 0.66)]; beast.pitch = -Lp.rears * smooth(a.st / Lp.tell);
         if (!a.told) { a.told = true; cue('diveTell', { p: chest(tmp) }); wrong.burst = Math.max(wrong.burst, Lp.tell); }
-        a.tx = f.x + walker.vel.x * Lp.lead; a.tz = f.z + walker.vel.z * Lp.lead;
+        const motion = preyVelocity();
+        a.tx = target.x + motion.x * Lp.lead; a.tz = target.z + motion.z * Lp.lead;
         { const dx = a.tx - me.x, dz = a.tz - me.z, d = Math.hypot(dx, dz) || 1, most = H.leapAt[p] * 1.6; if (d > most) { a.tx = me.x + dx / d * most; a.tz = me.z + dz / d * most; } }
         tmp3.set(a.tx, 0, a.tz); inMeadow(tmp3, 2); a.tx = tmp3.x; a.tz = tmp3.z;
         pounce.visible = true; pounce.position.set(a.tx, groundAt(a.tx, a.tz) + 0.09, a.tz); pounce.scale.setScalar(wide); pounce.material.uniforms.uT.value = clamp(a.st / (Lp.tell + Lp.air), 0, 1); pounce.material.uniforms.uOn.value = Math.min(1, a.st * 8); pounce.material.uniforms.uStar.value = 0;
@@ -2946,12 +3217,16 @@ vec3 faces = vec3(0.0); float gather = 0.0, hole = 0.0, less = uAur > 0.002 ? 0.
         // (and he comes forward with it)
         me.x += a.dx * Sw.lunge[p] / Sw.swings * dt; me.z += a.dz * Sw.lunge[p] / Sw.swings * dt; inMeadow(me);
         if (!a.swung) { a.swung = true; kick = 1.8; shake = Math.max(shake, 0.6); cue('swipe', { p: chest(tmp) }); }
-        if (!a.hit && u >= (a.ran ? 0 : 0.4)) { a.hit = true; const g = groundAt(me.x, me.z);
+        if (!a.hit && u >= (a.ran ? 0 : 0.4)) { a.hit = true;
           // (what his hand tears out of the air and the ground, all along its way)
           for (let i = 0; i < 40; i++) { const an = me.yaw + (i / 39 - 0.5) * 2 * Sw.half, r = reach_ * (0.45 + 0.55 * R()), x = me.x + Math.sin(an) * r, z = me.z + Math.cos(an) * r; fx.spawn({ kind: i % 3 ? 1 : 2, x, y: groundAt(x, z) + 0.3 + R() * 1.6 * S, z, vx: Math.sin(an) * 9 + rnd(2), vy: 1 + 3 * R(), vz: Math.cos(an) * 9 + rnd(2), life: 0.3 + 0.4 * R(), size: i % 3 ? [0.07, 0.018] : [0.7, 1.6], colour: i % 3 ? HOT : DARK, grav: i % 3 ? 6 : 0, drag: 1.5 }); }
-          const d = dist(), off = Math.atan2(f.x - me.x, f.z - me.z), da = Math.abs(Math.atan2(Math.sin(off - me.yaw), Math.cos(off - me.yaw)));
-          if (hud.you > 0 && d < reach_ && da < Sw.half && f.y - g < 2 + 1.6 * k) { hurtYou(H.up.damage, me.x, me.z, 1.5, H.up.launch[p], 'swipe'); dark = Math.max(dark, 0.25); shake = Math.max(shake, 1); zoom = Math.max(zoom, 2); white = Math.max(white, 0.06); cue('waveHit', { p: f });
-            a.stage = 'up'; a.st = 0; a.fx = me.x; a.fz = me.z; a.fl = me.lift; a.ox = (me.x - f.x) / (d || 1); a.oz = (me.z - f.z) / (d || 1); a.tx = me.x; a.tz = me.z; a.ty = f.y; cue('dive', { p: chest(tmp) }); return; }
+          // A bystander can be clipped by the swing. Only catching the
+          // intended wizard carries the hunt into its airborne combo.
+          const follow = partyAlive() && caught(target,me.x,me.z,me.yaw);
+          contact('swipe',me.x,me.z,me.yaw);
+          if (follow) {
+            const d = dist(target);
+            a.stage = 'up'; a.st = 0; a.fx = me.x; a.fz = me.z; a.fl = me.lift; a.ox = (me.x - target.x) / (d || 1); a.oz = (me.z - target.z) / (d || 1); a.tx = me.x; a.tz = me.z; a.ty = target.y; cue('dive', { p: chest(tmp) }); return; }
         }
       } else {
         const u = clamp((a.st - Sw.tell - Sw.swings) / (Sw.rests * fz), 0, 1); still(dt); beast.clip = ['beast swipe', lerp(1.22, 2.0, u)]; beast.arm = 1 - smooth(u * 2.5);
@@ -2965,24 +3240,24 @@ vec3 faces = vec3(0.0); float gather = 0.0, hole = 0.0, less = uAur > 0.002 ? 0.
         if (!a.told) { a.told = true; cue('diveTell', { p: chest(tmp) }); wrong.burst = Math.max(wrong.burst, A.tell + 0.25); parryTell(); }
       } else {
         if (a.beat == null) {
-          a.beat = 0; a.bt = 0; a.fx = me.x; a.fz = me.z; a.fl = me.lift; const d = dist() || 1; a.ox = (me.x - f.x) / d; a.oz = (me.z - f.z) / d;
+          a.beat = 0; a.bt = 0; a.fx = me.x; a.fz = me.z; a.fl = me.lift; const d = dist() || 1; a.ox = (me.x - target.x) / d; a.oz = (me.z - target.z) / d;
           // (he leaves the ground, and it knows)
           const g = groundAt(me.x, me.z); tmp.set(me.x, g + 0.2, me.z); smoke(tmp, 12, 0.8 * S, 1.2); sprays(tmp, HOT, 30, 12, 1, 0.45, [0.06, 0.016]); Object.assign(swept, { t: 0, x: me.x, y: g + 0.5, z: me.z, wide: 2.2 * S, secs: 0.3 });
           shake = Math.max(shake, 0.7); kick = 2; cue('dive', { p: tmp }); cue('slam', { p: tmp });
         }
         a.bt += dt; const secs = a.beat === 0 ? A.dash : A.cross, u = smooth(a.bt / secs), side = a.beat === 0 ? 1 : -1, off = Math.max(A.off, 0.6 * S);
-        const tx = f.x + a.ox * side * off, tz = f.z + a.oz * side * off, ty = f.y + 1.6 - 0.6 * S, ox = me.x, oz = me.z, oy = me.y;
+        const tx = target.x + a.ox * side * off, tz = target.z + a.oz * side * off, ty = target.y + 1.6 - 0.6 * S, ox = me.x, oz = me.z, oy = me.y;
         me.x = lerp(a.fx, tx, u); me.z = lerp(a.fz, tz, u); const g = groundAt(me.x, me.z); me.lift = me.want = Math.max(0, lerp(a.fl, ty - g, u)); me.vx = me.vz = 0;
-        me.yaw = a.beat === 0 ? Math.atan2(f.x - me.x, f.z - me.z) : Math.atan2(-a.ox, -a.oz); beast.clip = ['beast leap', lerp(0.95, 1.2, u)]; beast.pitch = 0.7 * (1 - u); beast.arm = 0.4 + 0.6 * u;
+        me.yaw = a.beat === 0 ? Math.atan2(target.x - me.x, target.z - me.z) : Math.atan2(-a.ox, -a.oz); beast.clip = ['beast leap', lerp(0.95, 1.2, u)]; beast.pitch = 0.7 * (1 - u); beast.arm = 0.4 + 0.6 * u;
         for (let q = 0; q < 4; q++) fx.spawn({ kind: 1, x: lerp(ox, me.x, R()) + rnd(0.25 * S), y: lerp(oy, g + me.lift, R()) + (0.3 + 0.8 * R()) * S, z: lerp(oz, me.z, R()) + rnd(0.25 * S), vx: rnd(1), vy: rnd(1), vz: rnd(1), life: 0.28, size: [0.06, 0.014], colour: HOT, grav: 0, drag: 1 });
         if (a.bt >= secs) {
-          const near = Math.hypot(f.x - (me.x - a.ox * side * off), f.z - (me.z - a.oz * side * off)), has = hud.you > 0 && near < A.near[p];
+          const x = me.x - a.ox * side * off, z = me.z - a.oz * side * off;
+          const follow = partyAlive() && Math.hypot(target.x - x, target.z - z) < A.near[p];
           kick = 1.8; cue('swipe', { p: chest(tmp) });
-          // (no sparks thrown at the blow: so near your eyes they are round lights, and cheap)
-          if (has) {
-            hurtYou(A.hit, me.x, me.z, 0, A.pop, 'swipe'); walker.vel.x *= 0.2; walker.vel.z *= 0.2; walker.vel.y = A.pop; shake = Math.max(shake, 0.9); zoom = Math.max(zoom, 1.8); dark = Math.max(dark, 0.25); cue('waveHit', { p: f });
+          contact('rise',x,z,me.x,me.z,net?.targetSeat() ?? 0);
+          if (follow) {
             a.beat++; a.bt = 0; a.fx = me.x; a.fz = me.z; a.fl = me.lift;
-            if (a.beat >= 2) { const d = dist() || 1; a.stage = 'up'; a.st = 0; a.ox = (me.x - f.x) / d; a.oz = (me.z - f.z) / d; a.tx = me.x; a.tz = me.z; a.ty = f.y; a.off = off; }
+            if (a.beat >= 2) { const d = dist() || 1; a.stage = 'up'; a.st = 0; a.ox = (me.x - target.x) / d; a.oz = (me.z - target.z) / d; a.tx = me.x; a.tz = me.z; a.ty = target.y; a.off = off; }
           } else { a.stage = 'up'; a.smashed = true; a.had = false; a.st = Up.rise + Up.holds; }
         }
       }
@@ -2992,19 +3267,19 @@ vec3 faces = vec3(0.0); float gather = 0.0, hole = 0.0, less = uAur > 0.002 ? 0.
       if (!a.gl2 && !a.smashed && a.st < all - 0.2) { a.gl2 = true; parryTell(); }
       if (a.st < all) {
         const u = smooth(a.st / Up.rise);
-        if (a.st < Up.rise) { a.off = Math.max(Up.off, 0.6 * S); a.tx = f.x + a.ox * a.off; a.tz = f.z + a.oz * a.off; a.ty = f.y + Math.max(0, Up.over - 0.6 * S); }
+        if (a.st < Up.rise) { a.off = Math.max(Up.off, 0.6 * S); a.tx = target.x + a.ox * a.off; a.tz = target.z + a.oz * a.off; a.ty = target.y + Math.max(0, Up.over - 0.6 * S); }
         const ox = me.x, oz = me.z, oy = me.y; me.x = lerp(a.fx, a.tx, u); me.z = lerp(a.fz, a.tz, u); const g = groundAt(me.x, me.z); me.lift = me.want = Math.max(0, lerp(a.fl, a.ty - g, u)); me.vx = me.vz = 0;
-        me.yaw = Math.atan2(f.x - me.x, f.z - me.z); beast.clip = ['beast leap', lerp(0.95, 1.22, clamp(a.st / all, 0, 1))]; beast.pitch = 0.35 * u; beast.arm = 0.5;
+        me.yaw = Math.atan2(target.x - me.x, target.z - me.z); beast.clip = ['beast leap', lerp(0.95, 1.22, clamp(a.st / all, 0, 1))]; beast.pitch = 0.35 * u; beast.arm = 0.5;
         for (let q = 0; q < 3; q++) fx.spawn({ kind: 1, x: lerp(ox, me.x, R()) + rnd(0.25 * S), y: lerp(oy, g + me.lift, R()) + (0.3 + 0.8 * R()) * S, z: lerp(oz, me.z, R()) + rnd(0.25 * S), vx: rnd(1), vy: rnd(1), vz: rnd(1), life: 0.25, size: [0.05, 0.012], colour: HOT, grav: 0, drag: 1 });
       } else if (!a.smashed) {
         a.smashed = true; kick = 2; cue('swipe', { p: chest(tmp) });
-        const near = Math.hypot(f.x - (me.x - a.ox * a.off), f.z - (me.z - a.oz * a.off));
-        a.had = hud.you > 0 && near < Up.near[p];
-        if (a.had) { hurtYou(Up.smash, me.x, me.z, 0, 0, 'smash'); walker.vel.x *= 0.15; walker.vel.z *= 0.15; walker.vel.y = -Up.down; walker.grounded = false; dark = Math.max(dark, 0.45); white = Math.max(white, 0.1); shake = Math.max(shake, 1.3); zoom = Math.max(zoom, 3); inkN = Math.max(inkN, 3); wrong.burst = Math.max(wrong.burst, 0.3); cue('waveHit', { p: f }); }
+        const x = me.x - a.ox * a.off, z = me.z - a.oz * a.off;
+        a.had = partyAlive() && Math.hypot(target.x - x, target.z - z) < Up.near[p];
+        contact('smash',x,z,me.x,me.z,net?.targetSeat() ?? 0);
       } else if (!a.landed) {
         // (and he comes down after you, with all of him)
         me.lift = me.want = Math.max(0, me.lift - 60 * dt); beast.clip = ['beast leap', lerp(1.22, 1.6, clamp((a.st - all) / 0.18, 0, 1))]; beast.pitch = 0.5 * Math.min(1, me.lift); beast.arm = 0.5 * Math.min(1, me.lift);
-        if (me.lift <= 0 && (!a.had || walker.grounded || a.st > all + 0.7)) { a.landed = true; a.st = 0; beast.pitch = 0; beast.arm = 0; slam(a.had ? f.x : me.x, a.had ? f.z : me.z, H.leap.wide[p], H.leap, true); }
+        if (me.lift <= 0 && (!a.had || preyGrounded() || a.st > all + 0.7)) { a.landed = true; a.st = 0; beast.pitch = 0; beast.arm = 0; slam(a.had ? target.x : me.x, a.had ? target.z : me.z, H.leap.wide[p], H.leap, true); }
       } else {
         const u = clamp(a.st / ((a.had ? Up.rests : Up.rests * 1.4) * fz), 0, 1); still(dt); beast.clip = ['beast leap', lerp(1.6, 2.5, u)];
         if (u >= 1) { beast.clip = null; done(B.rests * 0.6); }
@@ -3013,6 +3288,7 @@ vec3 faces = vec3(0.0); float gather = 0.0, hole = 0.0, less = uAur > 0.002 ? 0.
   }
   // ---- what he has called, playing out while he is at you ----
   function starsRun(dt) {
+    if (replica()) return;
     const a = bg.stars; if (!a) return; a.t += dt;
     const K = B.stars, n = fig.n, sp = K.spread[part >= 3 ? 1 : 0], C = K.chase;
     // (each star as it is set: its light in the figure, and its mark on the ground, which counts down to when it lands)
@@ -3027,7 +3303,8 @@ vec3 faces = vec3(0.0); float gather = 0.0, hole = 0.0, less = uAur > 0.002 ? 0.
     while (a.stage === 'hang' && a.more > 0 && a.t >= a.next) {
       a.more--; a.next += C.between;
       const mesh = markFree(), star = starPool.find((x) => !x.visible && !marks.some((k) => k.star === x)) ?? null; if (!mesh) continue;
-      tmp.set(f.x + walker.vel.x * C.tell * C.lead + rnd(C.off), 0, f.z + walker.vel.z * C.tell * C.lead + rnd(C.off)); inMeadow(tmp, 1);
+      const target = prey(), motion = preyVelocity();
+      tmp.set(target.x + motion.x * C.tell * C.lead + rnd(C.off), 0, target.z + motion.z * C.tell * C.lead + rnd(C.off)); inMeadow(tmp, 1);
       const x = tmp.x, z = tmp.z;
       marks.push({ kind: 'star', mesh, star, i: -1, x, z, t: 0, off: [0, 0], locked: false, wide: K.wide, tell: C.tell, drop: C.falls, follows: 0, from: V(x + fig.F.x * 9 + rnd(4), groundAt(x, z) + 30, z + fig.F.z * 9 + rnd(4)) });
     }
@@ -3037,17 +3314,19 @@ vec3 faces = vec3(0.0); float gather = 0.0, hole = 0.0, less = uAur > 0.002 ? 0.
   }
   function rayRun(dt) {
     const a = bg.ray; if (!a) return; a.t += dt;
+    const target = prey();
     const Y = B.ray;
     if (a.stage === 'tell') {
       // (a thread of red from the black sun to where you stand: it follows you, more and more slowly, and then stands)
-      const k = 1 - smooth(a.t / (Y.tell * 0.8)); ray.P.x += (f.x - ray.P.x) * Math.min(1, dt * 9 * k); ray.P.z += (f.z - ray.P.z) * Math.min(1, dt * 9 * k); ray.P.y = groundAt(ray.P.x, ray.P.z);
+      const k = 1 - smooth(a.t / (Y.tell * 0.8)); ray.P.x += (target.x - ray.P.x) * Math.min(1, dt * 9 * k); ray.P.z += (target.z - ray.P.z) * Math.min(1, dt * 9 * k); ray.P.y = groundAt(ray.P.x, ray.P.z);
       rayShow(lerp(0.08, 0.3, a.t / Y.tell), Math.min(1, a.t * 5), 0, 0.5 + 0.5 * (a.t / Y.tell));
       if (R() < 30 * dt) fx.spawn({ kind: 3, x: ray.P.x + rnd(Y.wide * 0.5), y: ray.P.y + 0.2, z: ray.P.z + rnd(Y.wide * 0.5), vx: 0, vy: 1 + 2 * R(), vz: 0, life: 0.5, size: [0.16, 0.03], colour: BLOOD });
       if (a.t >= Y.tell) { a.stage = 'burn'; a.t = 0; white = Math.max(white, 0.06); dark = Math.max(dark, 0.7); shake = Math.max(shake, 0.8); inkN = Math.max(inkN, 2); cue('ray', { p: ray.P, secs: Y.lasts }); fire?.scorch?.(ray.P.x, ray.P.z, Y.wide * 0.5); }
       return;
     }
     if (a.t > 2) seen.ray = true;
-    const u = clamp(a.t / Y.lasts, 0, 1), sp = lerp(Y.speed[0], Y.speed[1], u), dx = f.x - ray.P.x, dz = f.z - ray.P.z, d = Math.hypot(dx, dz) || 1, k = 1 - Math.exp(-dt * Y.turns);
+    const u = clamp(a.t / Y.lasts, 0, 1), sp = lerp(Y.speed[0], Y.speed[1], u), dx = target.x - ray.P.x, dz = target.z - ray.P.z, d = Math.hypot(dx, dz) || 1, k = 1 - Math.exp(-dt * Y.turns);
+    const localDistance = net ? Math.hypot(f.x - ray.P.x, f.z - ray.P.z) : d;
     // (it comes after you faster than you run, and cannot turn at once: it is turned inside, or dashed through)
     ray.v.x += ((dx / d) * sp - ray.v.x) * k; ray.v.z += ((dz / d) * sp - ray.v.z) * k;
     ray.P.x += ray.v.x * dt; ray.P.z += ray.v.z * dt; ray.P.y = groundAt(ray.P.x, ray.P.z);
@@ -3063,8 +3342,8 @@ vec3 faces = vec3(0.0); float gather = 0.0, hole = 0.0, less = uAur > 0.002 ? 0.
     for (let i = 0; i < 3; i++) if (R() < 40 * dt) { const ang = R() * 6.283, r = Y.wide * 0.5 * Math.sqrt(R()); fx.spawn({ kind: i ? 1 : 3, x: ray.P.x + Math.cos(ang) * r, y: ray.P.y + 0.2, z: ray.P.z + Math.sin(ang) * r, vx: Math.cos(ang) * 2, vy: 3 + 6 * R(), vz: Math.sin(ang) * 2, life: 0.5 + 0.5 * R(), size: i ? [0.07, 0.02] : [0.3, 0.05], colour: i ? HOT : EMBER, grav: -4 }); }
     if (R() < 9 * dt) smoke(ray.P, 1, Y.wide * 0.4, 2.5);
     // (and you, in it)
-    ray.bite -= dt;
-    if (ray.bite <= 0 && open > 0.6 && d < Y.wide * 0.5 + 0.35 && f.y - ray.P.y < 7) { ray.bite = Y.bites; hurtYou(Y.damage, ray.P.x - ray.v.x, ray.P.z - ray.v.z, 3, 0, 'ray'); cue('rayBite', {}); }
+    if (!net || ray.bite > 0) ray.bite -= dt;
+    if (ray.bite <= 0 && open > 0.6 && localDistance < Y.wide * 0.5 + 0.35 && f.y - ray.P.y < 7) { ray.bite = net ? Y.bites + Math.max(-dt, ray.bite) : Y.bites; hurtYou(Y.damage, ray.P.x - ray.v.x, ray.P.z - ray.v.z, 3, 0, 'ray'); cue('rayBite', {}); }
     if (a.t >= Y.lasts) { bg.ray = null; rayOut(); cue('rayEnd', { p: ray.P }); sprays(tmp.set(ray.P.x, ray.P.y + 0.5, ray.P.z), EMBER, 50, 8); }
   }
   function coronaTick(dt) {
@@ -3108,10 +3387,18 @@ vec3 faces = vec3(0.0); float gather = 0.0, hole = 0.0, less = uAur > 0.002 ? 0.
         lane.visible = true; laneLay(me.x, me.z, a.dx, a.dz, dist() + D.past); laneMat.uniforms.uOn.value = Math.min(1, a.t * 6) * 0.9; laneMat.uniforms.uT.value = clamp(a.t / D.tell, 0, 1);
         if (a.t >= D.tell) { a.stage = 'go'; a.left = dist() + D.past; a.hit = false; lane.visible = fan.visible = false; reach = false; kick = 1.8; shake = Math.max(shake, 0.4); cue('dive', { p: chest(tmp) }); }
       } else {
+        const x0 = a.lastX ?? me.x, z0 = a.lastZ ?? me.z;
         const step = Math.min(a.left, D.speed * dt); me.x += a.dx * step; me.z += a.dz * step; a.left -= step; me.vx = a.dx * 14; me.vz = a.dz * 14; me.want = 0.5; me.lift += (0.5 - me.lift) * Math.min(1, dt * 16); circle = 1;
         const wasX = me.x, wasZ = me.z; inMeadow(me); if (me.x !== wasX || me.z !== wasZ) a.left = 0;
         for (let q = 0; q < 6; q++) { const u = R() * step; fx.spawn({ kind: q % 3 ? 3 : 2, x: me.x - a.dx * u + rnd(0.5), y: me.y + (0.2 + 1.8 * R()) * S, z: me.z - a.dz * u + rnd(0.5), vx: rnd(1), vy: rnd(1) + 0.5, vz: rnd(1), life: 0.4 + 0.5 * R(), size: q % 3 ? [0.26, 0.03] : [0.6, 1.1], colour: q % 3 ? (q % 2 ? EMBER : HOT) : DARK, grav: 0, drag: 1 }); }
-        if (!a.hit && hud.you > 0 && Math.hypot(f.x - me.x, f.z - me.z) < D.wide && f.y - me.y < 2.6) { a.hit = true; hurtYou(D.damage, me.x - a.dx * 2, me.z - a.dz * 2, D.throw, 5, 'dive'); ring(tmp.set(f.x, f.y + 1, f.z), BLOOD, 26, 9); dark = Math.max(dark, 0.5); shake = Math.max(shake, 0.8); inkN = Math.max(inkN, 2); cue('waveHit', { p: f }); }
+        let x=me.x, z=me.z;
+        if (net) {
+          const dx=x-x0, dz=z-z0;
+          const nearest=clamp(((f.x-x0)*dx+(f.z-z0)*dz)/(dx*dx+dz*dz||1), 0, 1);
+          x=x0+nearest*dx; z=z0+nearest*dz;
+          a.lastX=me.x; a.lastZ=me.z;
+        }
+        if (!a.hit && hud.you > 0 && Math.hypot(f.x - x, f.z - z) < D.wide && f.y - me.y < 2.6) { a.hit = true; hurtYou(D.damage, me.x - a.dx * 2, me.z - a.dz * 2, D.throw, 5, 'dive'); ring(tmp.set(f.x, f.y + 1, f.z), BLOOD, 26, 9); dark = Math.max(dark, 0.5); shake = Math.max(shake, 0.8); inkN = Math.max(inkN, 2); cue('waveHit', { p: f }); }
         if (a.left <= 0) { me.want = fly.h = B.fly.high[1]; me.vx = a.dx * 6; me.vz = a.dz * 6; done(B.rests * 0.8); }
       }
     } else if (a.kind === 'hunt') {
@@ -3123,7 +3410,7 @@ vec3 faces = vec3(0.0); float gather = 0.0, hole = 0.0, less = uAur > 0.002 ? 0.
       const Rp = B.reap;
       if (a.stage === 'out') {
         // (his sign, on the ground beside you: it follows you a moment, then holds)
-        if (!a.mark) { const mesh = markFree(); const ang = walker.yaw + (R() < 0.5 ? 1 : -1) * (1.2 + 0.6 * R()); a.offx = Math.sin(ang) * 2.8; a.offz = Math.cos(ang) * 2.8; if (mesh) { a.mark = { kind: 'sign', mesh, x: f.x + a.offx, z: f.z + a.offz, t: 0, off: [a.offx, a.offz], locked: false, wide: Rp.wide, tell: Rp.out + Rp.tell, follows: 0.3 }; marks.push(a.mark); } a.at.set(f.x + a.offx, 0, f.z + a.offz); cue('reapSign', { p: a.at }); }
+        if (!a.mark && !replica()) { const target = prey(), mesh = markFree(); const ang = (net ? net.yaw() : walker.yaw) + (R() < 0.5 ? 1 : -1) * (1.2 + 0.6 * R()); a.offx = Math.sin(ang) * 2.8; a.offz = Math.cos(ang) * 2.8; if (mesh) { a.mark = { kind: 'sign', mesh, x: target.x + a.offx, z: target.z + a.offz, t: 0, off: [a.offx, a.offz], locked: false, wide: Rp.wide, tell: Rp.out + Rp.tell, follows: 0.3 }; marks.push(a.mark); } a.at.set(target.x + a.offx, 0, target.z + a.offz); cue('reapSign', { p: a.at }); }
         if (a.mark) a.at.set(a.mark.x, 0, a.mark.z);
         // (he crosses to it over the ground, on all fours, faster than you can turn to see)
         { const u = smooth(a.t / Rp.out), ox = me.x, oz = me.z; me.x = lerp(a.fx, a.at.x, u); me.z = lerp(a.fz, a.at.z, u); inMeadow(me); me.want = 0; me.lift += (0 - me.lift) * Math.min(1, dt * 18);
@@ -3135,7 +3422,7 @@ vec3 faces = vec3(0.0); float gather = 0.0, hole = 0.0, less = uAur > 0.002 ? 0.
         face(dt, 10); circle = Math.min(1, a.t / Rp.tell);
         if (a.t >= Rp.tell) {
           const G = tmp.set(me.x, groundAt(me.x, me.z), me.z);
-          wideYou(G, Rp.wide, Rp.damage, Rp.damage * 0.75, Rp.throw, 'reap', 2.6);
+          contact('reap', G.x, G.y, G.z);
           if (RAKE) { rake.go(G, Rp.wide, me.yaw, R() < 0.5 ? 1 : -1); ring(G, HOT, 44, 19, 1, [0.08, 0.02]); ring(G, EMBER, 20, 9, 1, [0.06, 0.014]); }
           else { Object.assign(swept, { t: 0, x: G.x, y: G.y + 0.9, z: G.z, wide: Rp.wide, secs: 0.32 }); ring(G, EMBER, 60, 22, 3, [0.5, 0.06]); ring(G, HOT, 30, 16, 1, [0.08, 0.02]); }
           kick = 1.8; shake = Math.max(shake, 0.9); inkN = Math.max(inkN, 3); zoom = Math.max(zoom, 2); cue('reap', { p: G });
@@ -3154,7 +3441,7 @@ vec3 faces = vec3(0.0); float gather = 0.0, hole = 0.0, less = uAur > 0.002 ? 0.
       // (and a moon he was gathering for you becomes his answer the moment your sun is begun: it is never thrown past a sun)
       if (!a.answer && (sunUp() || sunOut())) { a.answer = moon.answer = true; }
       if (a.answer && !sunUp() && !sunOut()) a.answer = false;
-      if (!a.answer && a.t >= a.until && moon.phase === 'aloft') { moonThrow(tmp.set(f.x + walker.vel.x * 0.5, groundAt(f.x, f.z), f.z + walker.vel.z * 0.5)); done(B.rests * 1.1); }
+      if (!a.answer && a.t >= a.until && moon.phase === 'aloft') { const target = prey(), motion = preyVelocity(); moonThrow(tmp.set(target.x + motion.x * 0.5, groundAt(target.x, target.z), target.z + motion.z * 0.5)); done(B.rests * 1.1); }
     } else if (a.kind === 'collapse') {
       still(dt); face(dt); circle = 0.7; reach = true; me.want = 1.8;
       if (!col.mine || hole.phase !== 'open') { done(B.rests); return; }
@@ -3183,9 +3470,10 @@ vec3 faces = vec3(0.0); float gather = 0.0, hole = 0.0, less = uAur > 0.002 ? 0.
       a.R = lerp(a.R0, F.size, smooth(u * 1.4)); a.P.lerpVectors(a.from, fallAt.set(a.C.x, a.C.y + a.R * 0.72, a.C.z), e);
       // (what falls ahead of it: marks within its shadow, some of them on you)
       a.rocks += F.rocks * (0.5 + u) * dt;
-      for (; a.rocks >= 1; a.rocks--) {
+      for (; !replica() && a.rocks >= 1; a.rocks--) {
         const mesh = markFree(), rock = rockPool.find((x) => !x.visible && !marks.some((k) => k.rock === x)); if (!mesh) break;
-        const on = !sunUp() && R() < F.rock.onYou, ang = R() * 6.283, r = on ? R() * 2.2 : Math.sqrt(R()) * F.wide * 0.95, lead = F.rock.tell * F.rock.lead, x = (on ? f.x + walker.vel.x * lead : a.C.x) + Math.cos(ang) * r, z = (on ? f.z + walker.vel.z * lead : a.C.z) + Math.sin(ang) * r;
+        const target = prey(), motion = preyVelocity();
+        const on = !sunUp() && R() < F.rock.onYou, ang = R() * 6.283, r = on ? R() * 2.2 : Math.sqrt(R()) * F.wide * 0.95, lead = F.rock.tell * F.rock.lead, x = (on ? target.x + motion.x * lead : a.C.x) + Math.cos(ang) * r, z = (on ? target.z + motion.z * lead : a.C.z) + Math.sin(ang) * r;
         let pick = R(), Z = F.rock.sizes[0]; for (const s_ of F.rock.sizes) { Z = s_; if ((pick -= s_[0]) <= 0) break; }
         marks.push({ kind: 'rock', mesh, rock: rock ?? null, x, z, t: 0, off: [0, 0], locked: true, wide: F.rock.wide * Z[1], big: F.rock.big * Z[1], dmg: F.rock.damage * Z[2], tell: F.rock.tell * Z[3], follows: 0, from: [(a.P.x - x) * 0.12, 70, (a.P.z - z) * 0.12] });
       }
@@ -3193,14 +3481,15 @@ vec3 faces = vec3(0.0); float gather = 0.0, hole = 0.0, less = uAur > 0.002 ? 0.
       a.edge += 110 * dt; for (; a.edge >= 1; a.edge--) { const ang = R() * 6.283, x = a.C.x + Math.cos(ang) * F.wide, z = a.C.z + Math.sin(ang) * F.wide; fx.spawn({ kind: 3, x, y: groundAt(x, z) + 0.2, z, vx: 0, vy: 2.5 + 4 * R(), vz: 0, life: 0.9 + 0.7 * R(), size: [0.22, 0.04], colour: R() < 0.5 ? EMBER : BLOOD }); }
       shake = Math.max(shake, 0.25 + 0.9 * u * u); dark = Math.max(dark, 0.3 + 0.4 * u);
       // (your sun, thrown while it comes: it goes up to it. The great eclipse.)
-      if (zenith?.phase === 'flight' && !ecl.on) {
-        const big = zenith.grown[1] ?? 0;
-        Object.assign(ecl, { on: true, great: true, t: 0, Rs: Math.max(1.2, zenith.radius), sun: 0.3 + 0.7 * clamp(big, 0, 1), moon: 1, seed: R() * 40, Rm: a.R });
-        ecl.P.copy(a.P); ecl.Rbig = a.R * 1.12; ecl.from.copy(zenith.centre); zenith.clear();
+      const shot = !net || net.host ? findSun(flying) : -1;
+      if (shot >= 0 && !ecl.on) {
+        const sun = sunOf(shot), big = sun.grown[1] ?? 0;
+        Object.assign(ecl, { on: true, great: true, t: 0, Rs: Math.max(1.2, sun.radius), sun: 0.3 + 0.7 * clamp(big, 0, 1), moon: 1, seed: R() * 40, Rm: a.R });
+        ecl.P.copy(a.P); ecl.Rbig = a.R * 1.12; ecl.from.copy(sun.centre); spendSun(shot, true);
         a.stage = 'met'; a.met = true; a.t = 0; marksOut(true); say('Eclipse', 3.6); cue('eclipse', { p: a.P, great: true });
       } else if (u >= 1) {
         // (it lands)
-        const G = a.C; wideYou(G, F.wide, F.damage[0], F.damage[1], F.throw, 'moonfall', 60);
+        const G = a.C; contact('moonfall', G.x, G.y, G.z);
         // (and beyond its shadow you are thrown back by it, and nothing more)
         { const d = Math.hypot(f.x - G.x, f.z - G.z); if (d >= F.wide && d < F.wide * 2.2 && hud.you > 0) { walker.vel.x += ((f.x - G.x) / d) * 12; walker.vel.z += ((f.z - G.z) / d) * 12; walker.vel.y = Math.max(walker.vel.y, 4); walker.grounded = false; } }
         white = 0.3; dark = 1; inkN = 12; shake = 3.2; zoom = 9;
@@ -3213,7 +3502,8 @@ vec3 faces = vec3(0.0); float gather = 0.0, hole = 0.0, less = uAur > 0.002 ? 0.
         shardsFall(G, tmp2.set(G.x, G.y + 7, G.z), F.hollow[0] + 2, F.hollow[0] + 12);
         fallMoon.visible = fallGlow.visible = false; marksOut(true); cue('fallLands', { p: G });
         // (and he is what is left of it, where it came down)
-        me.x = G.x; me.z = G.z; me.vx = me.vz = 0; me.lift = 0; me.yaw = Math.atan2(f.x - me.x, f.z - me.z); me.shown = true; fe.k = 0;
+        const target = prey();
+        me.x = G.x; me.z = G.z; me.vx = me.vz = 0; me.lift = 0; me.yaw = Math.atan2(target.x - me.x, target.z - me.z); me.shown = true; fe.k = 0;
         atk = null; reach = false; circle = 0; state = 'spent'; rest = F.rest; me.want = 0.12; spentKind = 'spent';
         return;
       }
@@ -3246,15 +3536,16 @@ vec3 faces = vec3(0.0); float gather = 0.0, hole = 0.0, less = uAur > 0.002 ? 0.
       sky.grow = lerp(1, A.looms, arr.swell); }
     else { sky.slide = 1; arr.bleed = 1; arr.move = 1; arr.swell = 1; arr.eyes = 0; arr.pale = 0; }
     if (t < sh0) return;
+    const target = prey();
     // (where he will stand: between you and the moon, so that he stands up against it)
     if (!arr.set) { arr.set = true; let ax = sky.dir.x, az_ = sky.dir.z, ad = Math.hypot(ax, az_) || 1;
       // (a second coming, with the moon on the sun: toward the open ground he keeps, unless you stand on it)
-      if (quick && Math.hypot(home.x - f.x, home.z - f.z) > 6) { ax = home.x - f.x; az_ = home.z - f.z; ad = Math.hypot(ax, az_); }
-      arr.P.set(f.x + ax / ad * A.off, 0, f.z + az_ / ad * A.off); inMeadow(arr.P, 6); arr.P.y = groundAt(arr.P.x, arr.P.z);
-      arr.hx = f.x; arr.hz = f.z; me.x = arr.P.x; me.z = arr.P.z; me.yaw = Math.atan2(f.x - me.x, f.z - me.z); arr.giant = quick ? 0 : 1; }
+      if (quick && Math.hypot(home.x - target.x, home.z - target.z) > 6) { ax = home.x - target.x; az_ = home.z - target.z; ad = Math.hypot(ax, az_); }
+      arr.P.set(target.x + ax / ad * A.off, 0, target.z + az_ / ad * A.off); inMeadow(arr.P, 6); arr.P.y = groundAt(arr.P.x, arr.P.z);
+      arr.hx = target.x; arr.hz = target.z; me.x = arr.P.x; me.z = arr.P.z; me.yaw = Math.atan2(target.x - me.x, target.z - me.z); arr.giant = quick ? 0 : 1; }
     me.x = arr.P.x; me.z = arr.P.z; me.lift = 0; me.want = 0; me.vx = me.vz = 0; face(dt, 8);
     // (its head follows you)
-    { const mx = f.x - arr.hx, mz = f.z - arr.hz, md = Math.hypot(mx, mz), st = Math.min(md, A.creeps * realDt); if (md > 1e-4) { arr.hx += mx / md * st; arr.hz += mz / md * st; } }
+    { const mx = target.x - arr.hx, mz = target.z - arr.hz, md = Math.hypot(mx, mz), st = Math.min(md, A.creeps * realDt); if (md > 1e-4) { arr.hx += mx / md * st; arr.hz += mz / md * st; } }
     arr.dir.set(arr.hx - arr.P.x, 0, arr.hz - arr.P.z); const dl = arr.dir.length(); arr.len = Math.max(A.least, dl) * 1.12 + A.past; if (dl < 1e-3) arr.dir.set(0, 0, 1); else arr.dir.divideScalar(dl); arr.side.set(arr.dir.z, 0, -arr.dir.x);
     arr.grow = smooth((t - sh0) / (sh1 - sh0));
     const w = clamp((t - st0) / (st1 - st0), 0, 1); arr.drain = smooth(w); arr.written = w;
@@ -3315,7 +3606,109 @@ vec3 faces = vec3(0.0); float gather = 0.0, hole = 0.0, less = uAur > 0.002 ? 0.
     sky.slide = 1 - smooth((ended - 2.2) / 5.5);
   }
 
+  // Shared object interactions pass through the host once. A guest can
+  // request a cut of the live moon, never invent one or send its damage.
+  const point3 = a => Array.isArray(a) && a.length === 3 && a.every(x => Number.isFinite(x) && Math.abs(x) < 10000);
+  const unit3 = a => point3(a) && Math.abs(Math.hypot(...a) - 1) < 0.02;
+  function sharedCut(e, replay) {
+    if (!unit3(e.normal) || !Number.isFinite(e.off) || Math.abs(e.off) > 1) return;
+    const n = V().fromArray(e.normal).normalize();
+    if (e.op === 'moon' && (moonHeld() || moon.phase === 'flight')) cutMoon(n, e.off, replay);
+    if (e.op === 'fall' && state === 'fall' && atk?.stage === 'falls') cutFall(n, e.off, replay);
+    if (e.op === 'recut' && cutM.on && cutM.t < B.cut.again && cutAgain(n, e.off, replay)) {
+      word('Cut', cutM.C); cue('moonCut', { p: cutM.C });
+    }
+  }
+  function applyAction(e, from) {
+    if (!net?.host || !net.alive() || !e || !Number.isInteger(from) || from < 1 || from > 3) return;
+    const caster = net.wizard(from);
+    if (!caster) return;
+    if (e.op === 'bind' && unit3(e.look) && point3(e.eye)) {
+      const eye = V().fromArray(e.eye);
+      if (caster.eye.position.distanceTo(eye) < 16) fetter(V().fromArray(e.look).normalize(), eye, eye);
+    } else if (e.op === 'star') snuffStar(e.j);
+    else if (e.op === 'swallow' && col.mine && hole?.phase === 'open' && point3(e.at) &&
+        Math.hypot(e.at[0] - hole.ground.x, e.at[2] - hole.ground.z) < B.collapse.near) swallow(from);
+    else sharedCut(e, false);
+  }
+  function receiveMagic(e) {
+    if (!net || net.host || !e) return;
+    if (e.op === 'bind' && Number.isFinite(e.yaw)) resumeFetters(e.yaw, 0);
+    else if (e.op === 'star') snuffStar(e.j);
+    else if (e.op === 'let' && Number.isInteger(e.j)) letOut(lets[e.j]);
+    else if (Number.isInteger(e.seat) && e.seat >= 0 && e.seat < 4) {
+      if (e.op === 'swallow') swallow(e.seat);
+      if (e.op === 'seized') { pl.owner = e.seat; seized(); }
+      if (e.op === 'release') wellOf(e.seat)?.release();
+      if (e.op === 'eclipse') {
+        spendSun(e.seat, e.great);
+        say('Eclipse', e.great ? 3.6 : B.eclipse.cross + B.eclipse.stands + 0.4);
+        cue('eclipse', { p: e.great && atk?.P ? atk.P : moon.C, great: e.great });
+      }
+    } else sharedCut(e, true);
+  }
+  // A guest runs the normal animation, damage tests and effects between host
+  // samples. Only the host picks attacks and creates the random hazards.
+  function cooperate(value) {
+    net = value;
+    sync = net.createNightSync({
+      me, sky, arr, beast, fly, moon, ray, ecl, cor, fig, bg, pl, fet, fd, col, hole,
+      seen, size, echo, lets, marks, markPool, starPool, rockPool, flicks, comets,
+      flickPool, waves, shards, shardPool, rules: B, cue, useComets: COMETS,
+      figures: FIGS, chest: () => chest(V()), markFree, scare, shardsOut,
+      figOut, rayOut, coronaBurns, resumeFetters, contacts,
+      hideMoon() { showMoon(moon.C, 0, 0); },
+      hideEclipse() { ecl.on = false; showSun(ecl.P, 0, 0, 0); showMoon(ecl.P, 0, 0); },
+      read: () => ({ state, t, rest, wait, part, ended, met, entered, fallen, stageTop,
+        kick, circle, reach, weight, pressed, awayT, atk }),
+      apply(next) {
+        ({ state, t, rest, wait, part, ended, met, entered, fallen, stageTop,
+          kick, circle, reach, weight, pressed, awayT, atk } = next);
+        S = B.tall * size.k;
+        if (state === 'fall' && atk.stage !== 'rise') fallMoon.visible = fallGlow.visible = true;
+        if (state === 'ended' && fd.gone) { fd.eyes = false; mask.hold = null; }
+      },
+      transition(prev, next, s) {
+        // Play phase-specific cues even if a low frame rate skipped the
+        // transition. The last lunge stays relative to each player's camera.
+        if (next.state === 'enter' && prev.state === 'away') enter();
+        if (next.met && !prev.met) {
+          hud.meet?.();
+          cue('arrive', { p: chest(tmp), quick: false, n: scare.n });
+          cue('bedOn');
+        }
+        if (next.state === 'turn' && prev.part !== next.part) turn(next.part);
+        if (next.state === 'fall' && prev.state !== 'fall') beginFall();
+        if (next.state === 'down' && prev.state !== 'down') thrownDown(next.rest);
+        if (next.state === 'dead' && !fd.on) beginFalse();
+        if (next.state === 'final' && fd.stage !== 'final') finale();
+        if (next.state === 'ended' && ended < 0 && s.fallen[0] !== 'gone') end();
+        if (s.fear[0] >= 0 && scare.count < s.fear[1]) scareBegin();
+        scare.t = s.fear[0]; scare.count = s.fear[1]; scareQuad.visible = scare.t >= 0;
+        if (prev.atk?.kind !== next.atk?.kind) {
+          lane.visible = fan.visible = pounce.visible = false;
+          if (prev.state === 'fall') fallMoon.visible = fallGlow.visible = false;
+        }
+        if (prev.atk?.kind === 'hunt' && prev.atk.stage === 'leap' && next.atk?.landed) pounce.visible = false;
+        if (prev.atk?.kind === 'dive' && next.atk?.stage === 'go') lane.visible = false;
+        if (next.atk?.gl && !prev.atk?.gl) parryTell();
+        if (next.atk?.gl2 && !prev.atk?.gl2) parryTell();
+      },
+    });
+  }
+
   const api = {
+    cooperate,
+    snapshot() { return net?.host ? sync.snapshot() : null; },
+    receive(sample) { return replica() && sync.receive(sample); },
+    focus() { return net?.target() ?? f; },
+    applyCounter, applyAction, receiveMagic,
+    applyHit(amount, kind, where) {
+      if (!net?.host || !net.alive() || !hittable()) return false;
+      take(amount, kind, where);
+      if (kind === 'red') redHit(where);
+      return ended >= 0;
+    },
     get reached() { return STAGES[stageTop]; },
     rules: B, me, moon, ecl, fig, cutM, cor, shards, marks, flicks, waves, W, lets, ray, umbra, skyIs: sky, drawn: { skyMoon, skyGlow, fallMoon, fallGlow, orb, orbGlow, halo, lane, sweep, rayBeam },
     /** (for a check: his whole body held in one recorded move, [name, seconds], on the ground) */ set pose(v) { beast.dbg = v; }, /** (for a check: your Chains are cast at him, whatever you look at) */ bindNow() { return fetter(chest(V()).sub(camera.position).normalize()); }, get bound() { return fet; }, get flung() { return flung; }, get reaps() { return reaps; }, get rocksDown() { return rocksDown; }, get moves() { return other.names; },
@@ -3325,7 +3718,16 @@ vec3 faces = vec3(0.0); float gather = 0.0, hole = 0.0, less = uAur > 0.002 ? 0.
     get ending() { return ended; }, get still() { return ended < 0 ? 1 : 1 - smooth(ended / 1.8); },
     get shake() { return shake; }, get grown() { return size.g; }, get roaring() { return 0.7 * Math.min(1, roarT / 0.5); }, /** (his black sun's ray is burning: the music is bent under it with `&beamsound=1`, main.js) */ get rayBurns() { return Boolean(bg.ray && bg.ray.stage === 'burn'); }, get zoom() { return zoom; }, get white() { return white; }, get ink() { return inkN > 0 ? 1 : 0; },
     /** A blow of his on you, as the page has it: how slowly everything goes for its instant (1: as ever); how far your head is knocked (rad, about your eye's own axes); how far down you are (m). */
-    /** (for a check: your guard, as it stands; `hold` holds its button; `hit` is a blow of his from before you) */ get guard() { return { get up() { return gd.up; }, get n() { return gd.n; }, /** (its socket in your life's row reads these: main.js) */ get layers() { return B.guard.shield.layers; }, get wait() { return gd.wait; }, /** (how many of its dials are back, and how long all of them take) */ get have() { return gd.have; }, get every() { return B.guard.shield.every; }, get win() { return gd.win; }, set hold(v) { gd.test = v; }, set fix(v) { shield.fix = v; }, hit(amount, by = 'moon') { camera.getWorldDirection(feltV); hurtYou(amount, f.x + feltV.x * 8, f.z + feltV.z * 8, 4, 0, by); } }; },
+    /** (for a check: your guard, as it stands; `hold` holds its button; `hit` is a blow of his from before you) */ get guard() { return {
+      get up() { return gd.up; }, get n() { return gd.n; },
+      get layers() { return B.guard.shield.layers; }, get wait() { return gd.wait; },
+      get have() { return gd.have; }, get every() { return B.guard.shield.every; }, get win() { return gd.win; },
+      // Shorter than a movement packet on some devices. A counter lets
+      // remote allies show these effects exactly once, even after a stall.
+      get parries() { return gd.parries; }, get returns() { return gd.returns; },
+      set hold(v) { gd.test = v; }, set fix(v) { shield.fix = v; },
+      hit(amount, by = 'moon') { camera.getWorldDirection(feltV); hurtYou(amount, f.x + feltV.x * 8, f.z + feltV.z * 8, 4, 0, by); }
+    }; },
     get pace() { return felt.stop > 0 ? 0.03 : 1; }, get jolt() { return felt; }, get low() { return 0.95 * smooth(felt.low); },
     /** How far the day has gone to night (0 to 1); how far the glare of the day's sun is gone, for his moon stands on it. */
     get k() { return sky.k; }, get sunless() { return smooth((sky.slide - 0.45) / 0.5); },
@@ -3349,6 +3751,23 @@ vec3 faces = vec3(0.0); float gather = 0.0, hole = 0.0, less = uAur > 0.002 ? 0.
     gazed(o) { if ((o?.what === 'wake' || o?.what === 'pulse') && gaze && off(o.p) < gaze.foot) { harm(B.take.gaze[o.what === 'wake' ? 0 : 1], 'gaze', where_.copy(facing(camera.position))); pressed = 1; } },
     /** The fight from its beginning: he is gone, and comes again (sooner than the first time: the night has fallen already). */
     reset() {
+      if (net) {
+        sync.reset();
+        // Retry without a page reload. Purge local timers, target-specific
+        // counters and any interrupted effects before the next ready check.
+        nearT = farT = gatherT = wait = rest = weight = pressed = 0;
+        shake = zoom = white = dark = inkN = roarT = 0;
+        seen.hole = seen.ray = false;
+        beast.clip = null; beast.pitch = beast.arm = 0;
+        pounce.visible = false; tell.t = -1; tellMesh.visible = false;
+        if (tellEl) tellEl.style.display = 'none';
+        gd.mouse = gd.test = false;
+        arr.pale = 0; arr.folded = false;
+        scare.t = -1; wrong.burst = 0;
+        if (col.mine) { hole?.clear(); col.mine = false; }
+        col.tear = col.swallow = 0; col.was = 'idle'; col.choked = false;
+        ray.bite = 0;
+      }
       if (gd.up) shield.lower(false); Object.assign(gd, { was: false, held: 0, win: 0, cd: 0, wait: 0, up: false, n: 0, dmg: 0, took: 0, keep: null, down: 0, back: null, have: B.guard.shield.layers, frac: 0, with: 0 });
       cue('bedOff', {}); lose(); bgOut(); atk = null; marksOut(true); for (const b of bolts) b.clear(); for (const w of waves) { w.on = false; w.mesh.visible = false; } for (const fl of flicks) flickOff(fl); flicks.length = 0;
       moonOut(false); if (ecl.on) { ecl.on = false; showSun(ecl.P, 0, 0, 0); showMoon(ecl.P, 0, 0); } if (col.mine && hole?.busy) { col.choked = true; if (hole.phase === 'open') hole.release(); }
@@ -3365,12 +3784,18 @@ vec3 faces = vec3(0.0); float gather = 0.0, hole = 0.0, less = uAur > 0.002 ? 0.
     /** Everything of his drawn once, wherever it is and whether or not it shows, so that the card has built it before the fight. */
     warm(n = 1, share = null) { warmN = n; warmShare = share; },
     update(dt, realDt = dt) {
+      if (net?.frozen()) {
+        // The player's guard stays responsive while even the boss's real-time
+        // effects (arrival, death, eclipse) stand still.
+        feltRuns(realDt); guardRuns(realDt);
+        return;
+      }
       dt *= PACE; roarT = Math.max(0, roarT - realDt);
       stageTop = Math.max(stageTop, fd.stage === 'frenzy' ? 5 : fd.on ? 4 : part);
       { const want = growOn ? B.grows[part - 1] : 1; if (arr.on && growOn) size.k = lerp(1, B.grows[2], arr.giant); else size.k += (want - size.k) * Math.min(1, realDt * B.grew); size.g = clamp((size.k - 1) / Math.max(0.01, B.grows[2] - 1), 0, 1); S = B.tall * size.k; other.body.scale.setScalar(S); }
       // (the scare: all of his stands still for it; unlooked at, it comes sooner)
       if (scare.t >= 0) { scareRuns(realDt); dt = 0; }
-      else if (SCARE_TIMER && ended < 0 && entered && hud.you > 0) { camera.getWorldDirection(tmp3); const ax = me.x - camera.position.x, ay = me.y + S - camera.position.y, az = me.z - camera.position.z, al = Math.hypot(ax, ay, az) || 1; scare.due -= realDt * ((tmp3.x * ax + tmp3.y * ay + tmp3.z * az) / al < 0.25 ? 3 : 1); if (scare.due <= 0 && scareMay()) scareBegin(); }
+      else if (SCARE_TIMER && ended < 0 && entered && partyAlive()) { camera.getWorldDirection(tmp3); const ax = me.x - camera.position.x, ay = me.y + S - camera.position.y, az = me.z - camera.position.z, al = Math.hypot(ax, ay, az) || 1; scare.due -= realDt * ((tmp3.x * ax + tmp3.y * ay + tmp3.z * az) / al < 0.25 ? 3 : 1); if (scare.due <= 0 && scareMay()) scareBegin(); }
       feltRuns(realDt); guardRuns(realDt);
       shake = Math.max(0, shake - realDt * 1.8); zoom = Math.max(0, zoom - realDt * Math.max(4, zoom * 3)); white = Math.max(0, white - realDt * 1.8); dark = Math.max(0, dark - realDt * 1.6); if (inkN > 0) inkN--;
       struck = Math.max(0, struck - dt * 3); kick = Math.max(0, kick - dt * 2.5); pressed = Math.max(0, pressed - realDt * 3);
@@ -3389,33 +3814,37 @@ vec3 faces = vec3(0.0); float gather = 0.0, hole = 0.0, less = uAur > 0.002 ? 0.
       else if (state === 'away') { if (!entered && !arr.old && faceOn) { sky.slide = 0; arr.pale = 1; arr.bleed = 0; arr.move = 0; arr.swell = 0; arr.climb = 0; const d = paleDir(); arr.from.set(d[0], d[1], d[2]); } if (begun()) { awayT += realDt; if (awayT > 1.4) enter(); } }
       else if (state === 'enter') { if (arr.on) arriveRuns(dt, realDt); else enterRuns(dt); }
       else if (state === 'dead' || state === 'final') falseRuns(dt, realDt);
-      else if (hud.you <= 0) { if (atk && state !== 'fall') lose(); bgOut(); if (state !== 'fall') { state = 'float'; wait = 1; me.want = 1.6; drift(dt, 0.3); } else fallRuns(dt, realDt); }
+      else if (!partyAlive()) { if (atk && state !== 'fall') lose(); bgOut(); if (state !== 'fall') { state = 'float'; wait = 1; me.want = 1.6; drift(dt, 0.3); } else fallRuns(dt, realDt); }
       else {
-        nearT = d < 8 ? nearT + dt : 0; farT = d > 30 ? farT + dt : 0; gatherT = spells?.gathering ? gatherT + dt : 0;
+        // The next target does not inherit another wizard's Reap or swipe timer.
+        const watching = net ? net.targetSeat() : 0;
+        if (watching !== trackedSeat) { nearT = farT = gatherT = 0; trackedSeat = watching; }
+        const casting = watching === mySeat() ? spells : net.wizard(watching)?.spells;
+        nearT = d < 8 ? nearT + dt : 0; farT = d > 30 ? farT + dt : 0; gatherT = casting?.gathering ? gatherT + dt : 0;
         // (his parts: the second at two thirds of his life, the last at one, and with it the moon falls)
         // (`&at=beam` on the link, to look at the black sun's beam: once he is here it is midnight at once, the moon already down, a third of his life left, and the beam is the first thing he does and comes again every 7 s)
         if (SHOW && entered && state === 'float' && !again) again = SHOW;
         if (AT_BEAM && !atBeam && entered && state === 'float') { atBeam = true; part = 3; fallen = true; seen.hole = true; sky.moonless = true; sky.hollow = 1; hud.life = Math.round(hud.boss * 0.3); B.ray.every = 7; W.ray = 0; again = 'ray'; }
-        if (state !== 'turn' && state !== 'fall' && !ecl.on) { if (part === 1 && life <= B.parts[0]) turn(2); else if (part === 2 && seen.hole && !bg.hole && life <= B.parts[1] + 0.002) turn(3); }
+        if (!replica() && state !== 'turn' && state !== 'fall' && !ecl.on) { if (part === 1 && life <= B.parts[0]) turn(2); else if (part === 2 && seen.hole && !bg.hole && life <= B.parts[1] + 0.002) turn(3); }
         // (the last of his life is his shade's: he burns away, and it fights on)
-        if (!fd.on && lastOn && seen.ray && hud.boss <= 1.01 && part === 3 && fallen && state !== 'turn' && state !== 'fall' && !ecl.on) beginFalse();
+        if (!replica() && !fd.on && lastOn && seen.ray && hud.boss <= 1.01 && part === 3 && fallen && state !== 'turn' && state !== 'fall' && !ecl.on) beginFalse();
         pl.rest = Math.max(0, pl.rest - realDt); if (state !== 'pulled' && pullable()) seized();
         if (state === 'pulled') pulledRuns(dt);
         else if (state === 'bound') fetterRuns(dt);
-        else if (state === 'float') { me.want = fly.h; drift(dt); wait -= dt; if (wait <= 0 && active) { wait = B.every / tempo; decide(); } }
+        else if (state === 'float') { me.want = fly.h; drift(dt); wait -= dt; if (wait <= 0 && active && !replica()) { wait = B.every / tempo; decide(); } }
         else if (state === 'last') lastRuns(dt, realDt);
         else if (state === 'cast') castRuns(dt);
         else if (state === 'fall') fallRuns(dt, realDt);
         else if (state === 'turn') { still(dt); face(dt); reach = true; circle = 0.8;
           // (the moon's light comes down on him as the night deepens: a shaft of red from it to where he hangs)
           turning = true; { const g = groundAt(me.x, me.z), h = (me.y + 1.15 * S - g) / Math.max(0.3, sky.dir.y); ray.P.set(me.x - sky.dir.x * h, g, me.z - sky.dir.z * h); } { const b = smooth(t / 0.25) * (1 - smooth((t - 1.35) / 0.55)); rayShow(0.2 * b, b, 0, 1); }
-          if (t >= 1.9) { reach = false; circle = 0; if (part === 3 && !fallen) beginFall(); else { state = 'float'; wait = 0.5; if (part === 2) again = 'reap'; } } }   // (the night opens with what is new in it)
+          if (t >= 1.9) { reach = false; circle = 0; if (part === 3 && !fallen && !replica()) beginFall(); else { state = 'float'; wait = 0.5; if (part === 2) again = 'reap'; } } }   // (the night opens with what is new in it)
         else if (state === 'held') { still(dt); rest -= realDt; if (rest <= 0 && !ecl.on) { state = 'float'; wait = 0.5; } }
         else if (state === 'spent' || state === 'down') { still(dt); if (state === 'spent') face(dt, 2); rest -= dt; if (rest <= 0) { wait = (state === 'down' ? 0.5 : B.every * 0.6) / tempo; state = 'float'; me.want = 0.6; } }
       }
       if (turning && state !== 'turn' && (state !== 'enter' || arr.on)) { turning = false; rayOut(); }
       // ---- what of his is in the air ----
-      if (ended < 0 && hud.you > 0) { starsRun(mdt); rayRun(mdt); coronaTick(mdt); holeTick(mdt); }
+      if (ended < 0 && partyAlive()) { starsRun(mdt); rayRun(mdt); coronaTick(mdt); holeTick(mdt); }
       if (state !== 'fall') fe.k = Math.max(0, fe.k - realDt * 4);
       if (frenzy()) wrong.burst = Math.max(wrong.burst, 0.2);
       moonRuns(mdt); eclipseRuns(realDt); collapseRuns(mdt); figRuns(realDt); coronaRuns(realDt); shardsRun(mdt); marksRun(mdt); cutRuns(mdt); for (const b of bolts) b.update(realDt, camera.position); zeusRuns(realDt); his?.update(realDt, camera); flicksRun(mdt); wavesRun(mdt);

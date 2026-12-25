@@ -333,10 +333,13 @@ export function createTime({ air, world, fx, fire, ruin, blast, hole, twister, s
   const cues = [];
   // (a fight's: `only` is how long a stop lasts (s), 0 where it is the sandbox's own; `stood`, how long this one has)
   let only = 0, stood = 0;
+  // In a party the host owns both timers. Each client renders the familiar
+  // clock and cues; only the Titan's simulation is actually suspended.
+  let party = null;
 
   function stop(feet, tip) {
     // (what has happened since the last entry is written down first, the ground with it, so that nothing is left out of what can be gone back over)
-    since = CELLS_EVERY; note(Math.max(acc, 1e-3)); acc = 0;
+    if (!party) { since = CELLS_EVERY; note(Math.max(acc, 1e-3)); acc = 0; }
     phase = 'still'; frac = 0; speed = 0; wound = false; backFor = 0; most = Math.max(1, log.length);
     centre.set(tip?.x ?? feet.x, tip?.y ?? feet.y, tip?.z ?? feet.z);
     inkFor = 0.09; wave = 0;
@@ -352,14 +355,28 @@ export function createTime({ air, world, fx, fire, ruin, blast, hole, twister, s
 
   return {
     get phase() { return phase; },
+    cooperate(request, feet) {
+      party = { request, feet, wait: 0 };
+    },
+    get sharedWait() { return party?.wait; },
+    syncFreeze(remaining, cooldown) {
+      if (!party || !Number.isFinite(remaining) || !Number.isFinite(cooldown)) return;
+      party.wait = Math.max(0, cooldown);
+      if (remaining > 0) {
+        if (phase === 'idle') stop(party.feet);
+        stood = Math.max(0, only - remaining);
+      } else if (phase === 'still') {
+        letGo(); cues.push('go');
+      }
+    },
     /** A fight's: how long a stop lasts (s; 0: the sandbox's own, held as long as they like and wound back), and how much of this one is left, 1 to 0. */
     set only(v) { only = Math.max(0, Number(v) || 0); }, get only() { return only; }, get stopLeft() { return only > 0 && phase === 'still' ? Math.max(0, 1 - stood / only) : 0; },
     /** How fast the world's own time runs: not at all while it is stopped or wound back. */
-    get pace() { return phase === 'idle' ? 1 : 0; },
+    get pace() { return party || phase === 'idle' ? 1 : 0; },
     /** How fast it is being wound back, in seconds of the world a second (0 when it is not). */
     get back() { return phase === 'back' && log.length ? speed : 0; },
     /** How much of what is written down is still ahead of where time now stands (1: none wound back; 0: all of it). */
-    get left() { return phase === 'idle' ? 0 : Math.min(1, log.length / most); },
+    get left() { return party ? this.stopLeft : phase === 'idle' ? 0 : Math.min(1, log.length / most); },
     // (the colour is drained by half, toward a cold silver, so that fire is still fire; toward old gold while it winds back)
     get dark() { return on * 0.86; },
     get tint() { return [0.4 + 0.2 * gold, 0.47 + 0.02 * gold, 0.62 - 0.32 * gold, 0.5]; },
@@ -383,6 +400,11 @@ export function createTime({ air, world, fx, fire, ruin, blast, hole, twister, s
 
     /** The button, each frame, while this spell is in hand. */
     hold(down, dt, feet, tip) {
+      if (party) {
+        // The co-op spell sends just the rising edge, never a held repeat.
+        if (down && phase === 'idle' && party.wait <= 0) party.request();
+        return;
+      }
       // (a fight's: pressed, it stops; it is not wound back, and it is let go by itself)
       if (only > 0) { if (down && !pressed && phase === 'idle') { stop(feet, tip); stood = 0; } pressed = Boolean(down); return; }
       if (down && !pressed) {
@@ -419,7 +441,7 @@ export function createTime({ air, world, fx, fire, ruin, blast, hole, twister, s
     /** Before the world is drawn: if time is being wound back, the world is put back by so much. */
     before(dt) {
       real += dt; went = 0;
-      if (only > 0 && phase === 'still') { stood += dt; if (stood >= only) { letGo(); cues.push('go'); } }
+      if (!party && only > 0 && phase === 'still') { stood += dt; if (stood >= only) { letGo(); cues.push('go'); } }
       if (phase === 'back') {
         backFor += dt;
         speed = 0.6 + 2.6 * Math.min(1, backFor / 3.5) ** 1.5;
@@ -452,6 +474,7 @@ export function createTime({ air, world, fx, fire, ruin, blast, hole, twister, s
     },
     /** After the world has moved on by dt of its own time: it is written down. */
     after(dt) {
+      if (party) return; // No rewind records or private replay of shared damage.
       // (where the pieces are comes back from the physics a frame or two late: what arrives after time has stopped is
       // written down too, until it is first wound back, or it would be left out of what can be undone)
       if (phase === 'still' && !wound) { since = CELLS_EVERY; note(1e-3); return; }

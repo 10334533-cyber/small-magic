@@ -37,6 +37,10 @@ export function createShock({ air, scene, fx, world, heard = null }) {
   let on = false, tau = 0, strong = 1, cracked = false, galed = false, whooshed = false, gale = 0, bump = 0, shake = 0, fov = 0, white = 0, shockR = 0, shockP = 0;
   return {
     dust, get on() { return on; }, get shake() { return shake; }, get fov() { return fov; }, get white() { return white; }, get gale() { return gale; },
+    resetParty() {
+      on = shell.visible = dust.on = false; U.uShock.value.w = 0;
+      gale = bump = shake = fov = white = shockR = shockP = 0;
+    },
     /** For the page: where its first front is and how hard it bends what is seen through it (page.js `shock`). */
     get at() { return C; }, get shockR() { return shockR; }, get shockP() { return on ? shockP : 0; },
     /** (the colour of its first front, for a fight that is not the day's) */

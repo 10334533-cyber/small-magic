@@ -1,18 +1,23 @@
 // Local playtest transport. Each URL identifies one seat, reusing it when
 // rejoining. The host receives the next available guest link on each change.
+import { coopSeat } from '../coop/mode.js';
+
 const MAX_FRAME = 256 * 1024 + 4096; // Snapshot plus envelope.
 const MAX_QUEUE = 4 * 1024 * 1024;
 const validSeat = i => Number.isInteger(i) && i >= 0 && i < 4;
 const isObject = value => !!value && typeof value === 'object' && !Array.isArray(value);
 
 export function createLink({ onMessage, onStatus }) {
-  const page = new URL(location.href);
-  const role = page.searchParams.get('friends');
+  const here = location;
+  const page = new URL(here.href);
+  const coop = coopSeat(page.search);
+  const role = coop ?? page.searchParams.get('friends');
   const privateHost = /^\d+\.\d+\.\d+\.\d+$/.test(page.hostname) && /^(?:127\.0\.0\.1$|192\.168\.|10\.|172\.(?:1[6-9]|2\d|3[01])\.)/.test(page.hostname);
   if (!privateHost || !['http:', 'https:'].includes(page.protocol) || !['host', 'guest'].includes(role) ||
       !/^\/[a-zA-Z0-9_-]{32}\/$/.test(page.pathname)) throw Error('Open the local friend link to play together.');
 
   const endpoint = new URL('link', page);
+  if (coop) endpoint.search = page.search;
   endpoint.protocol = page.protocol === 'https:' ? 'wss:' : 'ws:';
   const encoder = new TextEncoder();
   const decoder = new TextDecoder('utf-8', { fatal: true });
@@ -57,6 +62,20 @@ export function createLink({ onMessage, onStatus }) {
       catch { return; }
       if (!isObject(packet)) return;
       if (control) {
+        // Only the relay can retarget a guest. Keep their seat token and
+        // device preferences and accept only the game's known fights.
+        if (coop === 'guest' && typeof packet.boss === 'string' && typeof packet.level === 'string') {
+          const next = new URL(page);
+          next.searchParams.set('boss', packet.boss);
+          next.searchParams.set('level', packet.level);
+          if (coopSeat(next.search) !== 'guest') return;
+          stopped = true;
+          socket = null;
+          ws.close(1000);
+          status(false, [], 'switching');
+          here.replace(next.href);
+          return;
+        }
         const roster = packet.players;
         if (!validSeat(packet.seat) || (role === 'host') !== (packet.seat === 0) ||
             (seat !== -1 && packet.seat !== seat) || !Array.isArray(roster) || roster.length > 4 ||
@@ -64,7 +83,9 @@ export function createLink({ onMessage, onStatus }) {
             new Set(roster.map(p => p.seat)).size !== roster.length ||
             !roster.some(p => p.seat === packet.seat)) return;
         seat = packet.seat;
-        invite = role === 'host' && /^\/[a-zA-Z0-9_-]{32}\/\?sandbox&friends=guest$/.test(packet.invite)
+        const guest = coop ? /^\/[a-zA-Z0-9_-]{32}\/\?sandbox&boss=(?:sun|night)&level=(?:easy|normal|hard)&coop=guest$/
+          : /^\/[a-zA-Z0-9_-]{32}\/\?sandbox&friends=guest$/;
+        invite = role === 'host' && guest.test(packet.invite)
           ? new URL(packet.invite, page).href : '';
         delay = 500;
         status(true, roster);

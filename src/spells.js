@@ -25,6 +25,7 @@
 import { surfaceAt, waterLevel, nearbyTrees } from './spell-world.js';
 import { SANDBOX } from './vale/layout.js';
 import { friendKit, friendRole } from './friends/mode.js';
+import { coopRole } from './coop/mode.js';
 import * as THREE from 'three';
 
 /** A fight in the meadow (versus.js) is a trial: it and its spells are in the game only when the address says ?versus. */
@@ -59,7 +60,7 @@ export const SPELLS = [
   { key: 'explosion', name: 'Explosion', colour: '#ff4a1c', pour: false, sides: 8, says: 'Circles gather in the sky over a place, and then nothing is left standing there.', cast: 'Hold until it goes; let go sooner and it comes to nothing' },
   { key: 'singularity', name: 'Singularity', colour: '#a06bff', pour: false, sides: 7, says: 'A black hole, held open over a place. It takes in whatever is near, and throws it all out as it shuts.', cast: 'Hold it open, let go to shut it' },
   { key: 'tornado', name: 'Tornado', colour: '#8fe0e4', pour: false, sides: 9, says: 'A whirlwind called down over a place, and led about by where the staff points.', cast: 'Hold to lead it, let go to leave it' },
-  { key: 'time', name: 'Time', colour: '#ffd98a', pour: false, sides: 12, says: 'Everything stops where it is, and you walk on. Wound back, what was broken mends.', cast: 'Press to stop it, hold to wind it back, press again to let it go' },
+  { key: 'time', name: 'Time', colour: '#ffd98a', pour: false, sides: 12, says: coopRole ? 'Hyperion and his attacks freeze for four seconds. Everyone can still move and cast. Damage lands when time resumes.' : 'Everything stops where it is, and you walk on. Wound back, what was broken mends.', cast: coopRole ? 'Press to freeze Hyperion. Your party shares a 30-second cooldown.' : 'Press to stop it, hold to wind it back, press again to let it go' },
   { key: 'cleave', name: 'Cleave', colour: '#fff1c9', pour: false, sides: 2, says: 'A line drawn across the view. Everything it crosses comes apart along it, the hill too.', cast: { keys: 'Click to stop time, drag up to three lines, tap to cut', pad: 'Press to stop time, hold and sweep up to three lines, tap to cut' } },
   { key: 'gather', name: 'Gather', colour: '#f1e6c8', pour: false, sides: 11, sandbox: true, says: 'A dark bead goes up before the sun, and the meadow goes up to it: stones, trees, the land. Then it falls.', cast: 'Hold, facing the sun; let go to drop it' },
   { key: 'zenith', name: 'Zenith', colour: '#ffb42a', pour: false, sides: 6, sandbox: true, says: 'A sun made over the staff. It carries you up into the sky under it, and is thrown at where you look.', cast: 'Hold, and it lifts you; look where it should go; let go to throw it' },
@@ -107,12 +108,15 @@ export function createSpells({ world, air, fx, fire, staff, beam, ruin, blast, h
   // (whoever is fought, as something a spell can be aimed at: titan-body.js. Given by the page, when there is one.)
   let foeBody = null;
   let orbTap = false;
+  // Remember very short taps between frames on phones and low-frame-rate PCs.
+  const latchTap = () => ['red','purple','rift'].includes(SPELLS[selected].key) ||
+    (SPELLS[selected].key === 'time' && time?.sharedWait != null);
   const select = (i, carry = true) => { if (doom?.locked || nadir?.locked) return; ward?.cancel(); constellation?.cancel(); earth?.cancel(); if (i !== selected) { red?.cancel(); purple?.cancel(); rift?.cancel(); orbTap = false; } const was = selected; if (time && !time.only && time.phase !== 'idle' && ((i % SPELLS.length) + SPELLS.length) % SPELLS.length !== selected) time.end(); if (channel) { channel = false; blast.cancel(); } if (tether) { tether = false; hole.release(); } if (leash) { leash = false; twister.release(); } if (wrath) { wrath = false; smite.clear(); } if (stare) { stare = false; gaze.release(); } if (spotting) { spotting = false; gaze.mark(null); } gazeDown = false; if (moon) { moon = false; gather.release(); } if (noon) { noon = false; zenith.release(); } if (dove) { dove = false; if (nadir.phase === 'form') nadir.clear(); else nadir.release(); } cleave?.cancel(); domain?.cancel(); if (giant?.busy && giant.phase !== 'after') giant.clear(); selected = ((i % SPELLS.length) + SPELLS.length) % SPELLS.length; hold = 0; if (carry && !bar.includes(selected)) { bar[Math.max(0, bar.indexOf(was))] = selected; onBar?.(bar); } onSelect?.(selected); };
   /** To the next spell carried, or the one before. */
   const step = (by) => select(bar[(bar.indexOf(selected) + Math.sign(by) + bar.length) % bar.length]);
   if (dom) {
     // (cast by hand, the mouse's buttons neither press nor let go)
-    dom.addEventListener('mousedown', (e) => { if (e.button === 0 && document.pointerLockElement === dom && !byHand) { down = true; orbTap = ['red','purple','rift'].includes(SPELLS[selected].key); } });
+    dom.addEventListener('mousedown', (e) => { if (e.button === 0 && document.pointerLockElement === dom && !byHand) { down = true; orbTap = latchTap(); } });
     addEventListener('mouseup', (e) => { if (e.button === 0 && !byHand) down = false; });
     // (a key calls the spell on it, and the wheel goes round those carried; not while the book of spells has them: `own`)
     // (while the Shrine is held and waits to be told which of its two, a key says that, and calls no spell)
@@ -134,6 +138,9 @@ export function createSpells({ world, air, fx, fire, staff, beam, ruin, blast, h
   // all of them wait; `loud`, that it is a wait worth showing (a cast broken), not the moment between two spells.)
   const APART = { cleave: 3, explosion: 4, tornado: 4, singularity: NIGHT ? 30 : 5, chains: 25, zenith: 6, domain: 60, gather: 5, time: 60 }, AMONG = 0.35, mine = {};
   let apart = false, shared = 0, loud = false, before = 0, domainWas = 'idle', timeWas = 'idle';
+  // A shared clock counts from activation. Never decrement it on a second
+  // timeline, or replace it with the solo cooldown after a stop.
+  const remaining = key => key === 'time' && time?.sharedWait != null ? time.sharedWait : mine[key] ?? 0;
   // (a fight's stop of time: these can be cast in it, at their own pace; the rest cannot be begun until it is let go)
   const IN_STOP = ['time', 'cleave', 'constellation', 'earth', 'vermilion', 'explosion', 'zenith'];
   // (`primed`: the Explosion gathered whole while time was stopped, kept so until it is let go)
@@ -226,7 +233,7 @@ export function createSpells({ world, air, fx, fire, staff, beam, ruin, blast, h
     },
     get cast() { return cast; }, set hear(fn) { heard = fn; }, set used(fn) { used = fn; },
     /** (`now`, for the Gaze: its mark is taken as already out, so that this press opens the eyes at once.) */
-    press(now = false) { down = true; if (['red','purple','rift'].includes(SPELLS[selected].key)) orbTap = true; if (now && SPELLS[selected].key === 'gaze' && !stare) { spotting = true; armed = true; } }, release(paused = false) { down = false; if (paused) { gripped = orbTap = false; red?.cancel(); purple?.cancel(); rift?.cancel(); } },
+    press(now = false) { down = true; if (latchTap()) orbTap = true; if (now && SPELLS[selected].key === 'gaze' && !stare) { spotting = true; armed = true; } }, release(paused = false) { down = false; if (paused) { gripped = orbTap = false; red?.cancel(); purple?.cancel(); rift?.cancel(); } },
     /** Whether the Gaze's mark is out; and it is put away. */
     get spotting() { return spotting; }, cancelSpot() { if (spotting) { spotting = false; gaze.mark(null); cooldown = 0.2; } },
     /** Spells go this way and not the way the eye looks (a hand held up to a camera: hands.js); nothing gives the eye its say back. */
@@ -244,6 +251,7 @@ export function createSpells({ world, air, fx, fire, staff, beam, ruin, blast, h
     bolt(p, v, big, by) { heard?.('fireThrow', { charge: big }); bolts.push({ p: p.clone(), v: v.clone(), life: 0, big, by }); },
     /** What was being gathered is lost, the button is as good as let go, and nothing can be begun for so long. */
     broken(wait) {
+      if (time?.sharedWait != null) orbTap = false;
       hold = 0; down = false; cooldown = Math.max(cooldown, wait); kick = 0.8; ward?.cancel(); cleave?.cancel(); constellation?.drop(); constellation?.cancel(); earth?.drop(); if (channel) { channel = false; blast.cancel(); } if (noon) { noon = false; zenith.drop(); }
       // (what is held open is let go, as if by them, and waits as if it had been; the Shrine not yet told which is put away)
       const let_ = (k) => { if (apart) mine[k] = Math.max(mine[k] ?? 0, APART[k]); };
@@ -261,7 +269,7 @@ export function createSpells({ world, air, fx, fire, staff, beam, ruin, blast, h
     /** Each spell waits on itself (the boss's fight). */
     set apart(v) { apart = Boolean(v); }, get apart() { return apart; }, get apartWaits() { return APART; },
     /** How long before this spell can be cast again (s): what its medallion shows. */
-    waitOf(k) { const o = k === 'constellation' ? cd.constellation : k === 'earth' ? cd.earth : k === 'vermilion' ? vermilion?.wait ?? 0 : 0; return apart ? Math.max(mine[k] ?? 0, o, loud ? shared : 0) : Math.max(cooldown, o); },
+    waitOf(k) { const o = k === 'constellation' ? cd.constellation : k === 'earth' ? cd.earth : k === 'vermilion' ? vermilion?.wait ?? 0 : 0; return apart ? Math.max(remaining(k), o, loud ? shared : 0) : Math.max(cooldown, o); },
 
     /** The other button (the right one; a pad's left trigger), as it is now: some spells have a second thing on it. */
     set alt(v) { alt = Boolean(v) && !byHand; },
@@ -332,10 +340,10 @@ export function createSpells({ world, air, fx, fire, staff, beam, ruin, blast, h
         shared = Math.max(0, shared - cdt); if (shared <= 0) loud = false;
         for (const k of Object.keys(mine)) mine[k] = Math.max(0, mine[k] - cdt);
         // (time's wait begins as it is let go)
-        if (time?.only) { const ph = time.phase; if (ph === 'idle' && timeWas !== 'idle') mine.time = APART.time; timeWas = ph; }
+        if (time?.only && time.sharedWait == null) { const ph = time.phase; if (ph === 'idle' && timeWas !== 'idle') mine.time = APART.time; timeWas = ph; }
         // (the Shrine ends by itself, whatever is in hand by then: its wait begins as it does)
         if (domain) { const ph = domain.phase; if (ph === 'idle' && domainWas !== 'idle' && domainWas !== 'choose') mine.domain = APART.domain; domainWas = ph; }
-        cooldown = Math.max(shared, mine[spell.key] ?? 0);
+        cooldown = Math.max(shared, remaining(spell.key));
       } else cooldown = Math.max(0, cooldown - dt);
       before = cooldown;
       if (used && down && !downWas && cooldown <= 0 && !(cd[spell.key] > 0) && !(spell.key === 'vermilion' && (vermilion?.wait ?? 0) > 0)) {
@@ -350,7 +358,7 @@ export function createSpells({ world, air, fx, fire, staff, beam, ruin, blast, h
 
       if (spell.key === 'time') {
         // Time: pressed it stops, held it is wound back, pressed again it is let go (time.js)
-        time?.hold(down && (!time.only || cooldown <= 0), realDt, walker.feet, tip);
+        time?.hold((time.sharedWait != null ? orbTap : down) && (!time.only || cooldown <= 0), realDt, walker.feet, tip);
         // (a bolt or a gust that was on its way when time was wound back is unmade)
         if (time?.phase === 'back') { bolts.length = 0; gusts.length = 0; gather?.clear(); noon = false; zenith?.clear(); dove = false; nadir?.clear(); doom?.clear(); domain?.clear(); }
         hold = 0;

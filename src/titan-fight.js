@@ -107,9 +107,17 @@ export function createFight({ titan, moves, trial, walker, hud, fx, world, fire 
   let chain = null, forced = null, swipeRAsked = false, strings = 0;
   const mark = { x: 0, z: 0, set: false };
   const ring = { on: false, x: 0, y: 0, z: 0, t: 0, far: 0, struck: false, harm: HARM.fist, heart: 1, speed: RING.speed, push: 1, by: 'blow' };
+  // Aimed at one wizard, but dangerous to every living wizard in its path.
+  // Each travelling front spends its hit once per seat. The host alone
+  // judges these hits. Guests only draw the fronts and move their own body.
+  const solo = [{ seat: 0, get feet() { return walker.feet; } }], none = [];
+  const exposed = () => !coop ? solo : coop.host && hud.boss > 0 && coop.alive() ? coop.players() : none;
+  const hit = { ring: 0, wave: 0, roll: 0, crack: 0, burst: 0 };
   /** Where a place in his own frame is in the world (his metres as he was made, his feet at his place). */
   const out = (x, z) => { const k = titan.body.scale.x, c = Math.cos(titan.at.yaw), s = Math.sin(titan.at.yaw); return [titan.at.x + (x * c + z * s) * k, titan.at.z + (-x * s + z * c) * k]; };
-  const you = () => walker.feet;
+  let coop = null, replica = false;
+  const remoteFocus = new Vector3();
+  const you = () => replica ? remoteFocus : coop?.target() ?? walker.feet;
 
   // ---- his sun, when it is not in his neck: in his hands, thrown, lying where it fell, coming back ----
   const sun = { mode: 'on', t: 0, T: 1, arc: 0.3, s0: 1, stays: 0.5, backT: 0.9, arcB: 0.06, at: new Vector3(), a: new Vector3(), b: new Vector3(), v0: new Vector3(), v1: new Vector3(), speed: 0 };
@@ -187,7 +195,8 @@ export function createFight({ titan, moves, trial, walker, hud, fx, world, fire 
     // (the instant in frames; a ball of fire where they met; and all round, the crack of it and then its wind: titan-shock.js)
     slam?.frames?.(x, y, z, 0.3 * tall); slam?.burst(x, y, z, 1, 120, 0.22 * tall, { frames: false, much: 0.7, scorch: false });
     shock?.go(x, y, z, 0.8);
-    { const f = you(), ex = f.x - x, ez = f.z - z, fl = Math.hypot(ex, ez) || 1; heard?.('sunClap', { x, y, z, speed: CLAPS.speed, inside: fl < 0.3 * tall || Math.acos(Math.min(1, Math.max(-1, (ex * dx + ez * dz) / fl))) < CLAPS.half }); }
+    { const f = walker.feet, ex = f.x - x, ez = f.z - z, fl = Math.hypot(ex, ez) || 1; heard?.('sunClap', { x, y, z, speed: CLAPS.speed, inside: fl < 0.3 * tall || Math.acos(Math.min(1, Math.max(-1, (ex * dx + ez * dz) / fl))) < CLAPS.half }); }
+    hit.wave = 0;
     Object.assign(wave, { on: true, x, y, z, dx, dz, r: 0, far: CLAPS.runs * tall, judged: false, next: 0.5 * tall, half: CLAPS.half, speed: CLAPS.speed, harm: CLAPS.harm, throws: CLAPS.throws, up: CLAPS.up, round: false });
     wave.trees = [];
     for (let i = 1; i < world.trees.length; i++) {
@@ -288,7 +297,8 @@ export function createFight({ titan, moves, trial, walker, hud, fx, world, fire 
     // (it draws you only once it is a black hole; then harder, and for as long as he holds it)
     grip = smooth((t - (nv.down[1] + STAR.black * (nv.burst - nv.down[1]))) / 0.5);
     const reach = (1 - Math.min(1, Math.max(0, (d / tall - NOVAS.near) / (NOVAS.reach - NOVAS.near)))) * grip;
-    if (d > 0.3 * tall && reach > 0) { const v = NOVAS.pull * reach * dt; f.x += (ex / d) * v; f.z += (ez / d) * v; }
+    const local = !coop || (hud.boss > 0 && coop.localAlive());
+    if (local && d > 0.3 * tall && reach > 0) { const v = NOVAS.pull * reach * dt; f.x += (ex / d) * v; f.z += (ez / d) * v; }
     const u = Math.min(1, (t - nv.down[1]) / (nv.burst - nv.down[1]));
     ruin?.orbit?.(sun.at, UPV, NOVAS.takes + (NOVAS.grabs - NOVAS.takes) * u, 3.5, smooth((t - (nv.burst - 0.7)) / 0.7), dt); holds = true;
     // the stand-in: sparks and dust off the ground all round, going in to it
@@ -306,6 +316,7 @@ export function createFight({ titan, moves, trial, walker, hud, fx, world, fire 
     slam?.burst(x, y, z, 1, 1, 0.9 * tall, { frames: false, much: 2.5, scorch: false }); slam?.frames?.(x, y, z, 1.2 * tall, true);
     shock?.go(x, y, z, 1.05);
     heard?.('novaBurst', { x, y, z });
+    hit.wave = 0;
     Object.assign(wave, { on: true, x, y, z, dx: 0, dz: 1, r: 0, far: NOVAS.runs * tall, judged: false, next: 1e9, half: Math.PI, speed: NOVAS.speed, harm: NOVAS.harm, throws: NOVAS.throws, up: NOVAS.up, round: true });
     wave.trees = [];
     for (let i = 1; i < world.trees.length; i++) { const tr = world.trees[i]; if (!tr) continue; const d = Math.hypot(tr.x - x, tr.z - z); if (d < wave.far) wave.trees.push({ tr, d }); }
@@ -355,21 +366,23 @@ export function createFight({ titan, moves, trial, walker, hud, fx, world, fire 
     if (holds) { ruin?.fling?.(sun.at, 8); holds = false; }
   }
   /** A frame of what runs out from the clap: it throws you as it reaches you, unless ground stands between; it breaks and burns what it passes. */
-  function blast(dt, f) {
+  function blast(dt) {
     const r0 = wave.r, r = wave.r = r0 + wave.speed * dt, tall = titan.tall, drop = wave.y - world.ground(wave.x, wave.z);
-    if (!wave.judged) {
+    for (const player of exposed()) {
+      const { feet: f, seat } = player;
+      if (coop ? hit.wave & (1 << seat) : wave.judged) continue;
       const ex = f.x - wave.x, ey = f.y + 1.2 - wave.y, ez = f.z - wave.z, d = Math.hypot(ex, ey, ez), flat = Math.hypot(ex, ez) || 1;
       if (d <= r) {
-        wave.judged = true;
+        if (coop) hit.wave |= 1 << seat; else wave.judged = true;
         let hid = !wave.round && flat > 0.3 * tall && Math.acos(Math.min(1, Math.max(-1, (ex * wave.dx + ez * wave.dz) / flat))) > wave.half;
         // (ground between you and his hands keeps it off you: a rise, the hollow his sun dug)
         for (let i = 1; i < 12 && !hid; i++) { const u = i / 12; if (world.ground(wave.x + ex * u, wave.z + ez * u) > wave.y + ey * u + 0.4) hid = true; }
-        wave.hid = hid;
+        if (!coop) wave.hid = hid;
         // (his clap takes most near his hands, and less the further it has run; his last, a little less; they throw you less too)
         const full = (wave.round ? NOVAS.full : CLAPS.near) * tall, least = wave.round ? NOVAS.least : CLAPS.least;
         const reach = wave.round ? NOVAS.hurts * tall : wave.far, k = 1 - Math.min(1, Math.max(0, (d - full) / (reach - full))), part = wave.round ? 0.6 + 0.4 * k : 0.45 + 0.55 * k;
-        if (!hid && d < reach) strike(Math.round(least + (wave.harm - least) * k), wave.x, wave.z, wave.throws * part, wave.up * part, wave.round ? 'nova' : 'clap');
-        else if (!hid && wave.round && d < wave.far) strike(NOVAS.beyond, wave.x, wave.z, wave.throws * 0.3, wave.up * 0.3, 'nova');
+        if (!hid && d < reach) strike(player, Math.round(least + (wave.harm - least) * k), wave.x, wave.z, wave.throws * part, wave.up * part, wave.round ? 'nova' : 'clap');
+        else if (!hid && wave.round && d < wave.far) strike(player, NOVAS.beyond, wave.x, wave.z, wave.throws * 0.3, wave.up * 0.3, 'nova');
       }
     }
     // (over the ground under its front: dust driven out, the grass burnt in patches, trees caught as it passes them)
@@ -444,15 +457,19 @@ export function createFight({ titan, moves, trial, walker, hud, fx, world, fire 
     if (dt > 1e-5 && sun.t > dt * 1.5) flew.copy(sun.at).sub(wasAt).divideScalar(dt);
     if (hollow && !hollow.done) hollow.work(1.2);
     for (let i = 0; i < 3; i++) fx.spawn({ kind: 1, x: sun.at.x, y: sun.at.y, z: sun.at.z, vx: 6 * (Math.random() - 0.5), vy: 6 * (Math.random() - 0.5), vz: 6 * (Math.random() - 0.5), life: 0.35 + 0.3 * Math.random(), size: [0.3, 0.05], colour: [1, 0.7, 0.25], grav: 0, drag: 1 });
-    if (u >= 1) fall();
+    if (u >= 1 && !replica) fall();
   }
   /** It comes down: the place is broken and burnt (as Zenith's sun does it, less of it), and you with it if you are there. */
   function fall() {
-    const x = sun.b.x, z = sun.b.z, g = world.ground(x, z), wet = g < (world.water ?? -1e9), y = wet ? world.water : g, R = titan.sunRadius, W = THROWS.might, wide = THROWS.wide * R, f = you();
+    const x = sun.b.x, z = sun.b.z, g = world.ground(x, z), wet = g < (world.water ?? -1e9), y = wet ? world.water : g, R = titan.sunRadius, W = THROWS.might, wide = THROWS.wide * R;
+    hit.roll = 0;
     shake = 2.2; sun.mode = 'down'; sun.t = 0; sun.at.copy(sun.b); beat = 0; drawn2 = 0; roll.went = 0; roll.hit = false; roll.aimed = false; roll.at = null;
     slam?.burst(x, y, z, wide * 1.7, 50, 0.16 * titan.tall, { frames: false, much: 0.5 });
     heard?.('sunFist', { x, y, z }); heard?.('sunSwell', { x, y, z }); heard?.('sunRoll', { x, y, z, T: THROWS.lies });
-    if (Math.hypot(f.x - x, f.z - z) < wide && f.y - y < wide) strike(THROWS.harm, x, z, 16, 9, 'throw');
+    for (const player of exposed()) {
+      const f = player.feet;
+      if (Math.hypot(f.x - x, f.z - z) < wide && f.y - y < wide) strike(player, THROWS.harm, x, z, 16, 9, 'throw');
+    }
     if (world.digs && !wet && hollow) { world.dig(x, z, W * 2.2 + 1.5, Math.min(8.5, 0.6 + W * 0.75), { rays: 1, later: true, plan: hollow }); world.tellDug?.(Infinity, 2, true); }
     hollow = null;
     later.length = 0;
@@ -476,6 +493,7 @@ export function createFight({ titan, moves, trial, walker, hud, fx, world, fire 
     shake = 3;
     slam?.burst(x, y, z, far, BOMB.speed, BOMB.fire * tall, { much: 1.7 });
     heard?.('sunImpact', { x, y, z, R: 6 });
+    hit.ring = 0;
     Object.assign(ring, { on: true, x, y: y + 1, z, t: 0, far, struck: false, harm: BOMB.harm, heart: BOMB.heart * tall, speed: BOMB.speed, push: BOMB.push, by: 'throw' });
     hollow2 = world.digs && world.digPlan && !wet ? world.digPlan(x, z, W * 2.2 + 1.5, Math.min(8.5, 0.6 + W * 0.75), { rays: 1 }) : null; roll.at = hollow2 ? [x, z] : null;
     later.length = 0;
@@ -492,7 +510,7 @@ export function createFight({ titan, moves, trial, walker, hud, fx, world, fire 
   }
   /** His fist reaches the ground: what is seen of it, and what it does to you. */
   function land() {
-    const L = blow.lands, [x, z] = out(L.x - (L.rx ?? 0), L.z - (L.rz ?? 0)), y = world.ground(x, z), tall = titan.tall, f = you();
+    const L = blow.lands, [x, z] = out(L.x - (L.rx ?? 0), L.z - (L.rz ?? 0)), y = world.ground(x, z), tall = titan.tall;
     shake = 1;
     // (dust, and what titan-slam.js shows: a small one of what Zenith's sun does where it lands)
     for (let i = 0; i < 22; i++) { const a = Math.random() * 6.283, r = 0.1 * tall * Math.random(); fx.spawn({ kind: 2, x: x + Math.cos(a) * r, y: y + 0.5, z: z + Math.sin(a) * r, vx: Math.cos(a) * 4, vy: 2 + 3 * Math.random(), vz: Math.sin(a) * 4, life: 1.6 + Math.random(), size: [1.6, 5], colour: [0.5, 0.42, 0.36], alpha: 0.4, drag: 1 }); }
@@ -502,11 +520,13 @@ export function createFight({ titan, moves, trial, walker, hud, fx, world, fire 
     // (what is built there is broken)
     fv.set(x, y + 1, z); if (ruin?.touches?.(fv, 0.3 * tall)) ruin.blast(fv, 0.34 * tall, 2.6);
     // (its blast: the front that runs out from it takes from you as it reaches you, less the further off you are)
+    hit.ring = 0;
     Object.assign(ring, { on: true, x, y: y + 1, z, t: 0, far, struck: false, harm: HARM.fist, heart: WIDE.fist * tall, speed: RING.speed, push: 1, by: blow.ran ? 'run' : 'blow' });
   }
   /** You are struck: so much is taken, and you are thrown from where it came. (`by`: which of his moves it was, for the game's numbers) */
-  function strike(amount, x, z, throwN, up, by) {
-    const f = you(), d = Math.hypot(f.x - x, f.z - z) || 1;
+  function strike(player, amount, x, z, throwN, up, by) {
+    const f = player.feet, d = Math.hypot(f.x - x, f.z - z) || 1;
+    if (coop) return coop.strike(player.seat, amount, by, ((f.x - x) / d) * throwN, up, ((f.z - z) / d) * throwN);
     hud.hurt(amount, { x: f.x, y: f.y + 1.2, z: f.z }, by);
     walker.vel.x += ((f.x - x) / d) * throwN; walker.vel.z += ((f.z - z) / d) * throwN; walker.vel.y = Math.max(walker.vel.y, up); walker.grounded = false;
   }
@@ -579,7 +599,187 @@ export function createFight({ titan, moves, trial, walker, hud, fx, world, fire 
     return true;
   };
 
+  // In a shared fight only the host decides where, when and at whom to strike.
+  // Guests keep the same mixer, recorded attacks and effects running between
+  // samples. Send the clip and its clock, never a skeleton or particles.
+  let lastBlow, sequence = 0, following = -1, strideSpeed = 0, strideTurn = AIM;
+  let cuts = null, cutsPlayed = 0;
+  const rounded = value => Math.round(value * 10000) / 10000;
+  const xyz = p => [rounded(p.x), rounded(p.y), rounded(p.z)];
+  const finite = (a,n) => Array.isArray(a) && a.length === n && a.every(x => Number.isFinite(x) && Math.abs(x) < 1e6);
+  const attacks = ['blow','plant','clap','throw','nova'];
+  function snapshot() {
+    if (!coop?.host) return null;
+    if (lastBlow !== blow) { sequence++; lastBlow = blow; }
+    const b = attacks.includes(state) && blow;
+    const motion = b && {
+      id: b.id, seq: sequence, time: rounded(moves.now?.time ?? 0), rate: rounded(b.rate),
+      ran: !!b.ran, quick: b.quick, follows: !!b.follows, age: b.for,
+      from: b.from && [b.from.size, b.from.t0, ...xyz(b.from.off)],
+      carry: carry > 0 ? [carry, carryT, carryFor] : undefined,
+      mark: state === 'plant' && mark.set ? [mark.x, mark.z] : undefined,
+    };
+    const solar = { mode: sun.mode, t: rounded(sun.t), size: rounded(titan.sunSize) };
+    if (sun.mode !== 'on') solar.at = xyz(sun.at);
+    if (sun.mode === 'fly') solar.flight = [sun.T, ...xyz(sun.a), ...xyz(sun.b), ...xyz(sun.v0), ...xyz(sun.v1)];
+    if (sun.mode === 'down') solar.roll = [roll.dx, roll.dz, roll.went, beat];
+    if (sun.mode === 'cut') solar.cuts = cuts;
+    if (sun.mode === 'back') solar.back = [sun.T, sun.arc, sun.s0, +!!sun.grow, ...xyz(sun.a)];
+    if (sun.mode === 'met') solar.met = [sun.stays, sun.backT, sun.arcB];
+    return {
+      state, motion, solar, ended: rounded(ended), nova: novaDone, focus: xyz(you()),
+      pose: [titan.at.x, titan.at.z, titan.at.yaw, titan.aside, titan.turn, +titan.watch, titan.lift, titan.risen].map(rounded),
+      walk: [moves.gait.want, moves.gait.pick, moves.gait.cruise, trial.haste, trial.rush, +trial.held].map(rounded),
+    };
+  }
+
+  function beginCut(at, radius, velocity) {
+    sunCut.onBurst = B => { shake = Math.max(shake, 2.2); heard?.('sunImpact', { x: B.x, y: B.y, z: B.z, R: 6 }); };
+    sunCut.begin(at, radius, velocity);
+    sun.mode = 'cut'; sun.t = 0; titan.sunSize = 0; hollow = null; shake = Math.max(shake, 1.4);
+    heard?.('sunCut', { x: at.x, y: at.y, z: at.z });
+  }
+
+  function receiveSun(s) {
+    const previous = sun.mode;
+    if (s.mode !== 'on' && !finite(s.at,3)) return;
+    if (s.mode === 'fly') {
+      if (!finite(s.flight,13) || s.flight[0] <= 0) return;
+      if (previous !== 'fly') {
+        heard?.('sunThrow', { T: s.flight[0] });
+        const x = s.flight[4], z = s.flight[6], W = THROWS.might;
+        hollow = world.digs && world.digPlan && world.ground(x, z) >= (world.water ?? -1e9) ? world.digPlan(x, z, W * 2.2 + 1.5, Math.min(8.5, 0.6 + W * 0.75), { rays: 1 }) : null;
+      }
+      sun.T = s.flight[0]; sun.a.fromArray(s.flight,1); sun.b.fromArray(s.flight,4);
+      sun.v0.fromArray(s.flight,7); sun.v1.fromArray(s.flight,10);
+    } else if (s.mode === 'down' && finite(s.roll,4)) {
+      if (previous === 'fly') fall();
+      [roll.dx, roll.dz, roll.went, beat] = s.roll;
+    } else if (s.mode === 'back' && finite(s.back,7)) {
+      if (previous === 'down') boom();
+      [sun.T,sun.arc,sun.s0] = s.back; sun.grow = !!s.back[3]; sun.a.fromArray(s.back,4);
+    } else if (s.mode === 'met' && finite(s.met,3)) {
+      [sun.stays,sun.backT,sun.arcB] = s.met;
+    } else if (s.mode === 'cut' && sunCut && finite(s.cuts?.start,7) && Array.isArray(s.cuts.planes)) {
+      const {start,planes} = s.cuts;
+      if (previous !== 'cut') {
+        // A cut at release can fit entirely between two snapshots.
+        if (previous === 'held' && Number.isFinite(s.cuts.duration)) heard?.('sunThrow', { T: s.cuts.duration });
+        beginCut(sun.at.fromArray(start),start[3],flew.fromArray(start,4));
+        cutsPlayed = 0;
+      }
+      while (cutsPlayed < Math.min(planes.length,16)) {
+        const p = planes[cutsPlayed++];
+        if (finite(p,4)) sunCut.cut(new Vector3().fromArray(p),p[3]);
+      }
+    }
+    if (s.mode !== 'on') sun.at.fromArray(s.at);
+    sun.mode = s.mode; sun.t = s.t; titan.sunSize = s.size;
+  }
+
+  function receive(sample) {
+    if (!replica || !sample || !finite(sample.focus,3) || !finite(sample.pose,8) ||
+        !finite(sample.walk,6) || !Number.isFinite(sample.ended)) return;
+    const {motion:b, pose, walk, solar, state:next} = sample;
+    const attacking = attacks.includes(next);
+    if ((!attacking && next !== 'walk' && next !== 'rest') ||
+        !['on','held','fly','down','back','met','nova','cut'].includes(solar?.mode) ||
+        !Number.isFinite(solar.t) || !Number.isFinite(solar.size)) return;
+    remoteFocus.fromArray(sample.focus);
+    if (attacking && (!b || !moves.has(b.id) || !(b.rate > 0 && b.rate < 10) || !Number.isFinite(b.time))) return;
+    const [x,z,yaw,aside,turn,watch,lift,risen] = pose;
+    const [speed,pick,cruise,haste,rush,held] = walk;
+    // Gait runs locally at display rate. Ease out small root motion differences,
+    // but snap after a reconnect and at the start of a new strike.
+    const start = attacking && (following !== b.seq || moves.now?.id !== b.id);
+    const amount = start || Math.hypot(titan.at.x-x,titan.at.z-z) > 2 ? 1 : .45;
+    titan.at.x += (x-titan.at.x)*amount; titan.at.z += (z-titan.at.z)*amount;
+    titan.at.yaw += Math.atan2(Math.sin(yaw-titan.at.yaw),Math.cos(yaw-titan.at.yaw))*amount;
+    titan.aside = aside; titan.turn = strideTurn = turn; titan.watch = !!watch; titan.lift = lift; titan.risen = risen;
+    trial.haste = haste; trial.rush = rush; trial.held = !!held;
+    moves.gait.pick = pick; moves.gait.cruise = cruise; moves.gait.want = strideSpeed = speed;
+    novaDone = !!sample.nova;
+    if (sample.ended >= 0) {
+      if (ended < 0) novaOff();
+      ended = sample.ended;
+    } else if (ended >= 0) unend();
+    if (attacking) {
+      if (start) {
+        const lands = next === 'blow' || next === 'plant' ? moves.lands(b.id) : null;
+        if ((next === 'blow' || next === 'plant') && !lands) return;
+        blow = { id:b.id, rate:b.rate, lands, ran:b.ran, quick:b.quick, follows:b.follows };
+        if (finite(b.from,5)) blow.from = {size:b.from[0], t0:b.from[1], off:new Vector3().fromArray(b.from,2)};
+        landed = false; mark.set = false; drained = 0; following = b.seq;
+        moves.play(b.id,b.rate,lands,b.time);
+      } else {
+        moves.rate = blow.rate = b.rate;
+        if (Math.abs(moves.now.time-b.time) > .064) moves.seek(b.time);
+      }
+      if (b.follows) blow.for = b.age ?? 0;
+      if (finite(b.carry,3)) [carry,carryT,carryFor] = b.carry;
+      else carry = 0;
+      if (finite(b.mark,2)) { mark.x = b.mark[0]; mark.z = b.mark[1]; mark.set = true; }
+    } else if (ended < 0 && !moves.gait.on) {
+      const w = trial.stride;
+      if (moves.has(w.idle) && moves.has(w.walk)) moves.stride(w.idle,w.walk);
+    }
+    state = next;
+    receiveSun(solar);
+  }
+
+  // The Patch room and the animation mixer survive a rematch. Discard
+  // everything that can still deal damage, edit terrain or draw a previous
+  // attack, while keeping loaded clips and the network connection intact.
+  function resetParty() {
+    if (!coop) return;
+    state = 'walk'; wait = 2.5; tempo = 1; landed = mark.set = false;
+    blow = lastBlow = chain = forced = again = null;
+    following = -1; rest = reach = plantT = strings = shake = 0;
+    off2 = off3 = far2 = far3 = greatWait = hurry = 0;
+    crackWait = 4; throwWait = 5; runWait = 3; clapWait = 9;
+    runDue = running = false; ranFor = carry = carryT = 0;
+    trial.held = false; trial.near = null; trial.rush = trial.haste = 1;
+    moves.gait.pick = pick0; moves.gait.want = strideSpeed = 0;
+    moves.settle();
+    const { idle, walk } = trial.stride;
+    if (moves.has(idle) && moves.has(walk)) moves.stride(idle, walk);
+    titan.aside = 0; titan.turn = strideTurn = AIM;
+    remoteFocus.copy(walker.feet);
+    steps = 0;
+    for (const foot of feet) { foot.up = false; foot.base = null; }
+
+    hit.ring = hit.wave = hit.roll = hit.crack = hit.burst = 0;
+    ring.on = wave.on = false; wave.trees.length = 0;
+    later.length = 0; hollow = hollow2 = roll.at = null;
+    cuts = null; cutsPlayed = 0;
+    crack?.resetParty?.(); sunCut?.resetParty?.(); slam?.resetParty?.(); shock?.resetParty?.();
+
+    // The roster may change while waiting, so take the new health ceiling
+    // on the first live frame, never from the previous attempt.
+    full = 0; novaDone = holds = false; starSize = 1;
+    sun.mode = 'on'; sun.t = 0; sun.grow = voice.on = false;
+    glowHand = glowOther = null; glow = drawn = drawn2 = puff = beat = 0;
+    dark = surge = drained = climb = hung = fell = blaze = gloom = zoom = 0;
+    weight = jolt = bent = 0;
+    titan.weighed = titan.risen = titan.lift = titan.open = 0;
+    lens.pull = lens.deep = starSky.disc = starSky.spin = 0;
+    skyTo(0, [1, 1, 1], 1, 0);
+    titan.fistAt?.(gv, 0); titan.markOff?.(); titan.wounds?.heal();
+    novaOff(); unend();
+  }
+
   return {
+    cooperate(api) {
+      coop = api; replica = !!api && !api.host; remoteFocus.copy(walker.feet);
+      // Guests joining an attack need its clip even if they never saw the
+      // initial walk. Warm these while the room waits, without advancing AI.
+      if (coop) {
+        const {idle,walk} = trial.stride;
+        const ids = [idle, walk, slams[which].id, moves.run?.id, moves.throw?.id, moves.plant?.id, moves.clap?.id, moves.swipeR?.id, moves.nova?.id];
+        for (const id of ids) if (id && !moves.has(id)) moves.ensure(id).catch(e => console.warn('coop move:', id, e?.message ?? e));
+      }
+    },
+    focus: you, snapshot, receive, resetParty,
     /** How far into him the fight has come, for the game's numbers: `sun`, or `nova` once he has crushed his sun. */
     get reached() { return novaDone ? 'nova' : 'sun'; },
     /** A Cleave's cut ({ eye, n, e1, e2, theta, reach }): whether it went through his thrown sun. The first that does,
@@ -587,14 +787,18 @@ export function createFight({ titan, moves, trial, walker, hud, fx, world, fire 
     /** (what draws his cut sun: for rigs) */
     sunCut,
     cutSun(c) {
-      if (!sunCut) return false;
+      if (!sunCut || replica) return false;
       const flying = sun.mode === 'fly', C = flying ? sun.at : sunCut.centre, rad = flying ? titan.sunRadius * titan.sunSize : sunCut.rad;
       if (!flying && !(sun.mode === 'cut' && sunCut.open)) return false;
       cv.copy(C).sub(c.eye); const away = cv.dot(c.n);
       if (Math.abs(away) > rad * 0.97 || cv.length() > c.reach + rad) return false;
       cw.copy(cv).addScaledVector(c.n, -away); const ang = Math.atan2(cw.dot(c.e2), cw.dot(c.e1)), m = rad / Math.max(1, cw.length());
       if (ang < Math.min(0, c.theta) - m || ang > Math.max(0, c.theta) + m) return false;
-      if (flying) { sunCut.onBurst = (B, R) => { shake = Math.max(shake, 2.2); heard?.('sunImpact', { x: B.x, y: B.y, z: B.z, R: 6 }); }; sunCut.begin(sun.at, rad, flew); sun.mode = 'cut'; sun.t = 0; titan.sunSize = 0; hollow = null; shake = Math.max(shake, 1.4); heard?.('sunCut', { x: C.x, y: C.y, z: C.z }); }
+      if (flying) {
+        if (coop) cuts = { start:[...xyz(sun.at), rad, ...xyz(flew)], duration:sun.T, planes:[] };
+        beginCut(sun.at,rad,flew);
+      }
+      if (cuts && cuts.planes.length < 16) cuts.planes.push([...xyz(c.n), -away/rad]);
       sunCut.cut(c.n, -away / rad);
       return true;
     },
@@ -619,6 +823,8 @@ export function createFight({ titan, moves, trial, walker, hud, fx, world, fire 
     setWhich, setRate, get which() { return which; },
     /** A frame of the fight (dt: the meadow's time, which a spell may have stopped). */
     update(dt) {
+      if (coop && dt <= 0) return;
+      if (coop && !full) full = coop.maxBoss?.() ?? hud.boss;
       shake = Math.max(0, shake - dt * 1.8);
       const s = slams[which], f = you();
       // (the fist he winds up heats as it rises, and sparks are drawn in to it; it is hot through the blow, and cools after)
@@ -642,30 +848,44 @@ export function createFight({ titan, moves, trial, walker, hud, fx, world, fire 
           if (puff <= 0) { puff = 0.07; fx.spawn({ kind: 6, x: gv.x, y: gv.y, z: gv.z, life: 0.15, size: [0.1 * tall * (0.5 + glow), 0.16 * tall * (0.5 + glow)], colour: [1, 0.72, 0.36], alpha: 0.55 * glow }); }
         }
       } else if (glowHand) { titan.fistAt?.(gv, 0); glowHand = null; }
-      tread(f, dt);
+      const here = walker.feet;
+      tread(here, dt);
       // (the blast that runs out from a blow, a ball of it: it takes from you as its front reaches you, wherever you
       // are in it, on the ground or over it; all of it at its heart, and less and less out to its edge)
       if (ring.on) {
         ring.t += dt;
-        const r = 1.5 + ring.speed * ring.t, d = Math.hypot(f.x - ring.x, f.y + 1 - ring.y, f.z - ring.z), heart = ring.heart;
-        if (!ring.struck && d <= r) {
-          ring.struck = true;
+        const r = 1.5 + ring.speed * ring.t, heart = ring.heart;
+        for (const player of exposed()) {
+          const { feet: f, seat } = player;
+          if (coop ? hit.ring & (1 << seat) : ring.struck) continue;
+          const d = Math.hypot(f.x - ring.x, f.y + 1 - ring.y, f.z - ring.z);
+          if (d > r) continue;
+          if (coop) hit.ring |= 1 << seat; else ring.struck = true;
           const k = d >= ring.far ? 0 : Math.pow(1 - Math.max(0, d - heart) / Math.max(1, ring.far - heart), RING.falls), took = Math.round(ring.harm * k);
-          if (took >= 1) strike(took, ring.x, ring.z, (4 + 9 * k) * ring.push, (2 + 5 * k) * ring.push, ring.by);
+          if (took >= 1) strike(player, took, ring.x, ring.z, (4 + 9 * k) * ring.push, (2 + 5 * k) * ring.push, ring.by);
         }
         if (r > ring.far) ring.on = false;
       }
       // (the crack runs on whatever he does next; it takes from you once, as its front passes)
       if (crack?.on) {
         crack.update(dt);
-        const ck = crack.strikes(f), took = Math.round(CRACKS.harm * ck);
-        if (took >= 1) { crack.spent(); strike(took, f.x - crack.state.dx, f.z - crack.state.dz, 6 * ck, 6 * ck, 'crack'); }
-        // (and then its line bursts: the blast nearest you takes from you, once)
-        const bk = crack.bursts(f), took2 = Math.round(CRACKS.burst * bk);
-        if (took2 >= 1) { crack.spent2(); strike(took2, f.x - crack.state.dz * 0.01, f.z + crack.state.dx * 0.01, 5 + 8 * bk, 4 + 6 * bk, 'crack'); }
-        if (crack.state.pops.length) { shake = Math.max(shake, 1.3 * Math.max(0, 1 - Math.hypot(f.x - crack.state.pops[0].x, f.z - crack.state.pops[0].z) / 45)); if (crack.state.popped === crack.state.pops.length) heard?.('sunRiftBurst', crack.state.pops[0]); }
+        for (const player of exposed()) {
+          const f = player.feet, bit = 1 << player.seat;
+          const ck = hit.crack & bit ? 0 : crack.strikes(f), took = Math.round(CRACKS.harm * ck);
+          if (took >= 1) {
+            if (coop) hit.crack |= bit; else crack.spent();
+            strike(player, took, f.x - crack.state.dx, f.z - crack.state.dz, 6 * ck, 6 * ck, 'crack');
+          }
+          // (and then its line bursts: the blast nearest you takes from you, once)
+          const bk = hit.burst & bit ? 0 : crack.bursts(f), took2 = Math.round(CRACKS.burst * bk);
+          if (took2 >= 1) {
+            if (coop) hit.burst |= bit; else crack.spent2();
+            strike(player, took2, f.x - crack.state.dz * 0.01, f.z + crack.state.dx * 0.01, 5 + 8 * bk, 4 + 6 * bk, 'crack');
+          }
+        }
+        if (crack.state.pops.length) { shake = Math.max(shake, 1.3 * Math.max(0, 1 - Math.hypot(here.x - crack.state.pops[0].x, here.z - crack.state.pops[0].z) / 45)); if (crack.state.popped === crack.state.pops.length) heard?.('sunRiftBurst', crack.state.pops[0]); }
         // (and the ground shakes as its front goes by you)
-        const cs = crack.state, cf = cs.front * cs.len, near = Math.hypot(f.x - (cs.x + cs.dx * cf), f.z - (cs.z + cs.dz * cf));
+        const cs = crack.state, cf = cs.front * cs.len, near = Math.hypot(here.x - (cs.x + cs.dx * cf), here.z - (cs.z + cs.dz * cf));
         if (cs.front > 0 && cs.front < 1) shake = Math.max(shake, 1.5 * Math.max(0, 1 - near / 30));
       }
       hurry = Math.max(0, hurry - dt); tempo = 1 + TEMPO.more * Math.min(1, Math.max(0, (1 - hud.boss / Math.max(1, full)) / TEMPO.by)); trial.haste = (hurry > 0 ? CRACKS.haste : 1) * TEMPO.walk * tempo; crackWait -= dt; throwWait -= dt; clapWait -= dt; runWait -= dt; greatWait -= dt;
@@ -685,7 +905,7 @@ export function createFight({ titan, moves, trial, walker, hud, fx, world, fire 
       else if (sun.mode === 'cut') {
         // (cut apart in the air: its pieces burn out, and then a new one grows on his neck)
         sun.t += dt;
-        if (sun.t >= CUT.lasts && !sunCut.on) { sun.mode = 'back'; sun.t = 0; sun.grow = true; sun.at.copy(titan.perch); sun.a.copy(titan.perch); sun.T = CUT.grows; sun.arc = 0; sun.s0 = 0.04; titan.sunSize = 0.04; }
+        if (!replica && sun.t >= CUT.lasts && !sunCut.on) { sun.mode = 'back'; sun.t = 0; sun.grow = true; sun.at.copy(titan.perch); sun.a.copy(titan.perch); sun.T = CUT.grows; sun.arc = 0; sun.s0 = 0.04; titan.sunSize = 0.04; }
       }
       else if (sun.mode === 'down') {
         // (it does not lie quiet: it swells and beats, quicker and quicker, sparks going in to it, and then it goes off)
@@ -703,7 +923,14 @@ export function createFight({ titan, moves, trial, walker, hud, fx, world, fire 
           const na = has + Math.max(-ROLL.turn * dt, Math.min(ROLL.turn * dt, da)); roll.dx = Math.sin(na); roll.dz = Math.cos(na);
           const step = ROLL.speed * going * going * (3 - 2 * going) * dt, nx = gx + roll.dx * step, nz = gz + roll.dz * step;
           if (!world.edge || Math.hypot(nx - (world.home?.[0] ?? 0), nz - (world.home?.[1] ?? 0)) < world.edge - rad - 1) { sun.at.x = nx; sun.at.z = nz; roll.went += step; }
-          if (!roll.hit && Math.hypot(f.x - sun.at.x, f.z - sun.at.z) < rad + 0.9 && f.y - gnd < 2 * rad) { roll.hit = true; strike(ROLL.harm, sun.at.x - roll.dx, sun.at.z - roll.dz, 12, 7, 'throw'); }
+          for (const player of exposed()) {
+            const { feet: f, seat } = player;
+            if (coop ? hit.roll & (1 << seat) : roll.hit) continue;
+            if (Math.hypot(f.x - sun.at.x, f.z - sun.at.z) < rad + 0.9 && f.y - gnd < 2 * rad) {
+              if (coop) hit.roll |= 1 << seat; else roll.hit = true;
+              strike(player, ROLL.harm, sun.at.x - roll.dx, sun.at.z - roll.dz, 12, 7, 'throw');
+            }
+          }
           if (Math.floor(roll.went / ROLL.every) !== Math.floor((roll.went - step) / ROLL.every)) {
             const bx = sun.at.x, bz = sun.at.z, bg = world.ground(bx, bz);
             if (bg >= (world.water ?? -1e9)) { fire?.scorch?.(bx, bz, rad * 1.2); fire?.ignite?.(bx - roll.dx * rad, bz - roll.dz * rad, 3 + 2 * Math.random(), 1); }
@@ -711,11 +938,11 @@ export function createFight({ titan, moves, trial, walker, hud, fx, world, fire 
             if (fire?.kindle) for (let i = 1; i < world.trees.length; i++) { const tr = world.trees[i]; if (tr && tr.burnt < 0.9 && Math.hypot(tr.x - bx, tr.z - bz) < rad + 2.5) fire.kindle(tr); }
             for (let i = 0; i < 10; i++) { const a = Math.random() * 6.283, r0 = rad * Math.random(); fx.spawn({ kind: i < 6 ? 0 : 2, x: bx - roll.dx * rad * 0.6 + Math.cos(a) * r0, y: bg + 0.5 + Math.random(), z: bz - roll.dz * rad * 0.6 + Math.sin(a) * r0, vx: -roll.dx * 3 + Math.cos(a) * 2, vy: 2 + 5 * Math.random(), vz: -roll.dz * 3 + Math.sin(a) * 2, life: i < 6 ? 0.5 + 0.5 * Math.random() : 2 + 2 * Math.random(), size: i < 6 ? [1.6, 0.4] : [2.2, 7], drag: 1.3, ...(i < 6 ? {} : { colour: [0.22, 0.18, 0.15], alpha: 0.4 }) }); }
           }
-          shake = Math.max(shake, 0.7 * going * Math.max(0, 1 - Math.hypot(f.x - sun.at.x, f.z - sun.at.z) / 40));
+          shake = Math.max(shake, 0.7 * going * Math.max(0, 1 - Math.hypot(here.x - sun.at.x, here.z - sun.at.z) / 40));
         }
         // (in its hollow at first; on the ground, whole, once it rolls)
         sun.at.y += (Math.max(world.ground(sun.at.x, sun.at.z), world.water ?? -1e9) + (0.62 + 0.33 * going) * rad - sun.at.y) * Math.min(1, dt * 8);
-        shake = Math.max(shake, 1.1 * u * u * Math.max(0, 1 - Math.hypot(f.x - gx, f.z - gz) / (BOMB.reach * titan.tall)));
+        shake = Math.max(shake, 1.1 * u * u * Math.max(0, 1 - Math.hypot(here.x - gx, here.z - gz) / (BOMB.reach * titan.tall)));
         // (each beat a blink of light off it, and a ring of fire over the ground where its heart will reach)
         if (Math.floor(beat / 6.283) !== Math.floor(was / 6.283)) {
           fx.spawn({ kind: 6, x: gx, y: sun.at.y, z: gz, life: 0.16, size: [6 + 10 * u, 16 + 40 * u], colour: [1, 0.85, 0.55], alpha: 0.5 + 0.6 * u });
@@ -724,7 +951,7 @@ export function createFight({ titan, moves, trial, walker, hud, fx, world, fire 
         }
         drawn2 += dt * (16 + 110 * u);
         for (; drawn2 >= 1; drawn2 -= 1) { const a = Math.random() * 6.283, el = Math.random() * 1.2, r = (0.5 + 0.9 * Math.random()) * titan.tall, c = Math.cos(el), x = gx + Math.cos(a) * c * r, y = sun.at.y + Math.sin(el) * r, z = gz + Math.sin(a) * c * r, sp = 26 + 20 * Math.random(); fx.spawn({ kind: 1, x, y, z, vx: ((gx - x) / r) * sp, vy: ((sun.at.y - y) / r) * sp, vz: ((gz - z) / r) * sp, life: (r / sp) * 0.9, size: [0.2, 0.05], colour: [1, 0.75, 0.35], grav: 0, drag: 0 }); }
-        if (sun.t >= THROWS.lies) { boom(); sun.mode = 'back'; sun.t = 0; sun.a.copy(sun.at); sun.T = THROWS.back; sun.arc = 0.3; sun.s0 = 0.25; titan.sunSize = 0.25; }
+        if (sun.t >= THROWS.lies && !replica) { boom(); sun.mode = 'back'; sun.t = 0; sun.a.copy(sun.at); sun.T = THROWS.back; sun.arc = 0.3; sun.s0 = 0.25; titan.sunSize = 0.25; }
       } else if (sun.mode === 'back') {
         sun.t += dt;
         const u = Math.min(1, sun.t / sun.T), e = u * u * (3 - 2 * u);
@@ -740,11 +967,11 @@ export function createFight({ titan, moves, trial, walker, hud, fx, world, fire 
         if (cl && state === 'clap') over(cl, sun.at);
         if (u >= 1 && !(state === 'clap' && chainNext() === 'throw')) { sun.mode = 'back'; sun.t = 0; sun.a.copy(sun.at); sun.T = sun.backT; sun.arc = sun.arcB; sun.s0 = titan.sunSize; }
       }
-      if (wave.on) blast(dt, f);
+      if (wave.on) blast(dt);
       surge += ((state === 'clap' && !landed ? drained : 0) - surge) * Math.min(1, dt * 7);
       dark += ((sun.mode === 'on' || sun.mode === 'held' ? 0 : 1) - dark) * Math.min(1, dt * 4); titan.hot = 1 - 0.7 * dark + CLAPS.hot * surge;
       { const palms = state === 'clap' && !landed, used = sun.mode !== 'on' || palms, p = palms ? between(cw) : sun.mode === 'on' ? titan.perch : sun.at; voice.on = used; if (used) { voice.x = p.x; voice.y = p.y; voice.z = p.z; voice.k = palms ? 0.5 + 0.5 * drained : Math.min(1, 0.4 + 0.32 * Math.max(0, titan.sunSize - 0.2)); voice.dark = titan.eclipse ? 1 : 0; } }
-      if (hud.you <= 0 || hud.boss <= 0) { if (state !== 'walk') { state = 'walk'; trial.held = false; titan.watch = true; if (sun.mode === 'held') sun.mode = 'on'; novaOff(); if (sun.mode === 'on') titan.sunSize = 1; drained = 0; } running = false; runDue = false; chain = null; trial.rush = 1; moves.gait.pick = pick0; carry = 0; wait = 2.5; trial.near = null; off2 = 0; far2 = 0; if (hud.boss <= 0) end(dt); else if (ended >= 0) unend(); return; }
+      if ((coop ? !coop.alive() : hud.you <= 0) || hud.boss <= 0) { if (state !== 'walk') { state = 'walk'; trial.held = false; titan.watch = true; if (sun.mode === 'held') sun.mode = 'on'; novaOff(); if (sun.mode === 'on') titan.sunSize = 1; drained = 0; } running = false; runDue = false; chain = null; trial.rush = 1; moves.gait.pick = pick0; carry = 0; wait = 2.5; trial.near = null; off2 = 0; far2 = 0; if (hud.boss <= 0) end(dt); else if (ended >= 0) unend(); return; }
       if (ended >= 0) unend();
       const T0 = moves.throw;
       if (T0 && !moves.has(T0.id) && !throwAsked) { throwAsked = true; moves.ensure(T0.id).catch((e) => console.warn('titan throw:', e?.message ?? e)); }
@@ -765,6 +992,8 @@ export function createFight({ titan, moves, trial, walker, hud, fx, world, fire 
       // (a blow begun out of another: his turn to you is eased in, not set off at once)
       if (blow?.follows && state !== 'walk' && state !== 'rest') { blow.for = (blow.for ?? 0) + dt; titan.turn = COMBOS.turns * smooth(blow.for / COMBOS.eases); }
       if (state === 'walk') {
+        // Keep the host's stride and aim. Only the host starts an attack.
+        if (replica) { moves.gait.want = strideSpeed; titan.turn = strideTurn; return; }
         // (he comes on until you are where his fist will land: he begins to stop that much sooner as he takes to stop;
         // and he faces a little aside, so that it is his fist that is on you, not his chest)
         chain = null;
@@ -880,6 +1109,7 @@ export function createFight({ titan, moves, trial, walker, hud, fx, world, fire 
         if (!landed && plantT >= blow.lands.t) {
           landed = true; shake = 1.6;
           const [x, z] = out(blow.lands.x - (blow.lands.rx ?? 0), blow.lands.z - (blow.lands.rz ?? 0)), tx = (mark.set ? mark.x : f.x) - x, tz = (mark.set ? mark.z : f.z) - z, d = Math.hypot(tx, tz) || 1;
+          hit.crack = hit.burst = 0;
           crack.begin(x, z, tx / d, tz / d, CRACKS.runs * titan.tall, CRACKS.high * titan.tall);
           heard?.('sunRift', { x, y: world.ground(x, z), z });
           // (dust thrown out all round his fist)
@@ -893,7 +1123,7 @@ export function createFight({ titan, moves, trial, walker, hud, fx, world, fire 
         if (!now || now.id !== blow.id || !th) { state = 'walk'; trial.held = false; if (sun.mode === 'held') sun.mode = 'on'; return; }
         // (he turns to you until it is over him; where you are as it leaves his hands is where it falls)
         titan.watch = now.time < th.release - 0.15;
-        if (sun.mode === 'held' && now.time >= th.release) { letGo(th); fly(dt); }
+        if (!replica && sun.mode === 'held' && now.time >= th.release) { letGo(th); fly(dt); }
         if (now.done) { if (sun.mode === 'held') sun.mode = 'on'; state = 'rest'; rest = rests(0.3); const w = trial.stride; moves.stride(w.idle, w.walk); moves.gait.want = 0; }
       } else if (state === 'clap') {
         const now = moves.now, cl = moves.clapped(blow.id);
@@ -918,12 +1148,12 @@ export function createFight({ titan, moves, trial, walker, hud, fx, world, fire 
           // (he leaves the ground as his arms go out: a little, at once; then slowly, for as long as it lasts)
           const sr = Math.max(0, now.time - nv.raise[0]) / blow.rate; climb += RISES.slow * titan.tall * dt * smooth(sr / 0.8);
           titan.risen = smooth(sr / 0.9); titan.lift = RISES.quick * titan.tall * (1 - Math.exp(-sr / RISES.in)) + climb; hung = 0; fell = 0;
-          if (now.time >= nv.down[1]) drawIn(dt, f, now.time, nv);
+          if (now.time >= nv.down[1]) drawIn(dt, here, now.time, nv);
           if (now.time >= nv.burst + 0.04) { landed = true; burst(); }
         } else if (titan.lift > 0) {
           // (it has gone off: he hangs a moment, spent, and falls)
           hung += dt; titan.risen = 1 - smooth((hung - 0.1) / 0.7);
-          if (hung > RISES.hangs) { fell += RISES.falls * dt; titan.lift = Math.max(0, titan.lift - fell * dt); if (titan.lift <= 0) comeDown(f); }
+          if (hung > RISES.hangs) { fell += RISES.falls * dt; titan.lift = Math.max(0, titan.lift - fell * dt); if (titan.lift <= 0) comeDown(here); }
         }
         if (now.done) { state = 'rest'; rest = NOVAS.rest; const w = trial.stride; moves.stride(w.idle, w.walk); moves.gait.want = 0; }
       } else if (state === 'rest') {

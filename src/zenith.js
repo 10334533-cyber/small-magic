@@ -414,7 +414,7 @@ export function createZenith({ air, world, fx, ruin, scene, fire = null, heard =
       white = .43;
     },
     /** In a fight: time does not slow for it. And who is told where it landed: fn({ at, might, reach }). */
-    set fight(v) { duel = Boolean(v); }, set frees(v) { frees = Boolean(v); }, set onLand(fn) { hooks.land = fn; },
+    set fight(v) { duel = Boolean(v); }, set frees(v) { frees = Boolean(v); }, set onLand(fn) { hooks.land = fn; }, get onLand() { return hooks.land; },
     /** In a fight: told whom it has let go of, as it is thrown: fn(walker). */
     set onFreed(fn) { hooks.freed = fn; },
     /** Whose it is now (their feet and look), or no one's. */

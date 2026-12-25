@@ -67,6 +67,11 @@ export function createSlam({ air, scene, fx, fire = null }) {
      *  `big`: all twelve of the frames Zenith's sun lands with, the world all but stopped, seen from anywhere (his last). */
     frames(x, y, z, size, big = false) { real = 0; count++; wide = size; long = big; place.set(x, y + 1, z); },
     nova, get pace() { return pace; },
+    resetParty() {
+      real = 99; pace = 1; warming = 0; nova.on = false;
+      for (const f of fires) { f.t = 99; f.cloud.hide(); }
+      for (const f of fronts) f.on = f.shell.visible = false;
+    },
     /** A frame (dt: the meadow's time; realDt: the clock's, which its frames go by). */
     update(dt, realDt = dt, camera = null) {
       if (warming > 0 && --warming === 0 && !fronts[0].on) fronts[0].shell.visible = false;

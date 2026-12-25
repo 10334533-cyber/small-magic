@@ -90,6 +90,7 @@ export function createCrack({ scene, air, world, fx, fire = null, ruin = null, s
   const P = new THREE.Vector3();
   return {
     get on() { return S.on; }, get state() { return S; },
+    resetParty() { S.on = seam.visible = rays.visible = false; S.pops.length = 0; },
     /** Whether its light is still up (after it, its seam only glows in the ground: another may be begun over it). */
     get lit() { return S.on && S.boom < 1; },
     /** It begins at a place and runs so far that way; its rays stand so high. */

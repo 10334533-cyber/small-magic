@@ -103,6 +103,10 @@ void main() {
   };
   return {
     get on() { return on; }, get t() { return t; }, get centre() { return centre; }, get rad() { return rad; }, get pieces() { return pieces.length; },
+    resetParty() {
+      on = false; t = warming = 0; pieces.length = 0; onBurst = null;
+      for (const m of meshes) m.visible = false;
+    },
     /** Whether it can still be cut again (its pieces have not begun to swell). */
     get open() { return on && since < PART; },
     /** Told when the first piece goes off: where its middle is, and how big it was. */

@@ -1,12 +1,15 @@
 // Local sandbox for a host and up to three guests. Build dist first, then on the host run
 // node tools/friends-server.mjs --host=192.168.1.219 --port=5631
 // Add --phone for local guest 1 frame and connection samples on stdout.
+// Add --hyperion or --erebus for a boss party. A host changing boss or
+// difficulty keeps all four invitations and takes the party along.
 // Without --host this serves loopback only. Use the host URL yourself, share
 // one distinct guest URL per friend on a trusted LAN, and stop with Ctrl+C.
 // HTTP is unencrypted. Restarting invalidates all URLs. No pairing state on disk.
 import { randomBytes } from 'node:crypto';
 import { createReadStream, readFileSync, realpathSync, statSync } from 'node:fs';
 import { phonePage, phoneReceiver } from './friends-phone.mjs';
+import { coopSeat } from '../src/coop/mode.js';
 import { createServer } from 'node:http';
 import { WebSocketServer, WebSocket } from 'ws';
 import { networkInterfaces } from 'node:os';
@@ -28,7 +31,8 @@ const options = {
   sandbox: [''], nopad: [''], nosound: [''], touch: ['0', '1'], q: ['performance', 'low', 'medium', 'high'],
 };
 
-function validPage(query, role) {
+function validPage(query, role, boss) {
+  if (boss) return coopSeat(query) === role;
   const params = new URLSearchParams(query);
   if (!params.has('sandbox') || params.get('friends') !== role) return false;
   for (const [key, value] of params) {
@@ -41,7 +45,7 @@ function validPage(query, role) {
 
 // Resolve beneath the built game only. Directory names, files and extensions
 // use the build's ASCII spelling, with no decoding, aliases or arbitrary HTML.
-function serveFile(req, res, key, probe = false) {
+export function serveFile(req, res, key, probe = false) {
   const fail = code => res.writeHead(code).end();
   const ext = extname(key);
   if (key !== 'index.html' && (!directories.test(key) || !type[ext] || ext === '.html' ||
@@ -86,7 +90,7 @@ function serveFile(req, res, key, probe = false) {
   pipeline(stream, ...(gzip ? [createGzip({ level: 3 })] : []), res, () => {});
 }
 
-function localFilter(host) {
+export function localFilter(host) {
   if (host === '127.0.0.1') return ip => ip === host;
   const nic = Object.values(networkInterfaces()).flat().find(n => n.address === host && n.family === 'IPv4');
   if (!nic || !/^(?:192\.168\.|10\.|172\.(?:1[6-9]|2\d|3[01])\.)/.test(host)) {
@@ -98,12 +102,14 @@ function localFilter(host) {
   return ip => ip?.startsWith(prefix) && (Number(ip.split('.')[3]) & mask) === (Number(host.split('.')[3]) & mask);
 }
 
-export function friendsServer(host = '127.0.0.1', { phone = false, onPhone = s => console.log('phone ' + JSON.stringify(s)) } = {}) {
+export function friendsServer(host = '127.0.0.1', { phone = false, hyperion = false, erebus = false, onPhone = s => console.log('phone ' + JSON.stringify(s)) } = {}) {
+  if (hyperion && erebus) throw Error('Choose either --hyperion or --erebus.');
   const receivePhone = phone && phoneReceiver(onPhone);
   const local = localFilter(host);
   const keys = Array.from({ length: 4 }, () => '/' + randomBytes(24).toString('base64url') + '/');
   const role = i => i === 0 ? 'host' : 'guest';
-  const paths = keys.map((key, i) => key + '?sandbox&friends=' + role(i));
+  let boss = erebus ? 'night' : hyperion ? 'sun' : null, level = 'normal';
+  const path = i => keys[i] + (boss ? '?sandbox&boss=' + boss + '&level=' + level + '&coop=' : '?sandbox&friends=') + role(i);
   // Each shortcut redirects to one fixed guest seat. Host has no shortcut.
   const shorts = keys.map((_, i) => i ? '/' + randomBytes(8).toString('hex') : null);
   const peers = new Map();
@@ -129,7 +135,7 @@ export function friendsServer(host = '127.0.0.1', { phone = false, onPhone = s =
     if (req.method === 'GET' && short > 0 && local(req.socket.remoteAddress) &&
         req.headersDistinct.host?.length === 1 && req.headers.host === address() &&
         (!req.headers.origin || req.headers.origin === origin())) {
-      return res.writeHead(302, { Location: paths[short] }).end();
+      return res.writeHead(302, { Location: path(short) }).end();
     }
     const seat = identify(req);
     if (seat < 0) return res.writeHead(403).end();
@@ -137,7 +143,18 @@ export function friendsServer(host = '127.0.0.1', { phone = false, onPhone = s =
     if (receivePhone && seat === 1 && req.method === 'POST' && target === 'phone-report' && req.headers.origin === origin())
       return receivePhone(req, res);
     if (!['GET', 'HEAD'].includes(req.method)) return res.writeHead(405).end();
-    if (target.startsWith('?') && validPage(target, role(seat))) return serveFile(req, res, 'index.html', phone && seat === 1);
+    if (target.startsWith('?') && validPage(target, role(seat), boss)) {
+      // Stale bookmarks still join the current encounter in the same seat.
+      if (boss && seat !== 0) {
+        const params = new URLSearchParams(target);
+        if (params.get('boss') !== boss || params.get('level') !== level) {
+          params.set('boss', boss);
+          params.set('level', level);
+          return res.writeHead(302, { Location: keys[seat] + '?' + params }).end();
+        }
+      }
+      return serveFile(req, res, 'index.html', phone && seat === 1);
+    }
     if (!directories.test(target)) return res.writeHead(404).end();
     serveFile(req, res, target.split('?')[0]);
   });
@@ -146,10 +163,10 @@ export function friendsServer(host = '127.0.0.1', { phone = false, onPhone = s =
     maxPayload: 256 * 1024 + 4096 + 1, maxFragments: 128, maxBufferedChunks: 1024 });
   function announce() {
     const players = Array.from(peers.keys()).sort().map(seat => ({ seat, name: seat ? 'Friend ' + seat : 'Host' }));
-    const invite = paths.find((_, i) => i > 0 && !peers.has(i));
+    const empty = keys.findIndex((_, i) => i > 0 && !peers.has(i));
     for (const [seat, peer] of peers) {
       if (peer.readyState === WebSocket.OPEN) peer.send(JSON.stringify({
-        seat, players, ...(seat === 0 && invite ? { invite } : {}),
+        seat, players, ...(seat === 0 && empty > 0 ? { invite: path(empty) } : {}),
       }));
     }
   }
@@ -161,13 +178,31 @@ export function friendsServer(host = '127.0.0.1', { phone = false, onPhone = s =
       socket.setTimeout(1500, () => socket.destroy());
       socket.end('HTTP/1.1 ' + status + '\r\nConnection: close\r\nContent-Length: 0\r\n\r\n');
     };
-    if (seat < 0 || req.url !== keys[seat] + 'link' || req.headers['sec-websocket-protocol']) return reject('403 Forbidden');
+    if (seat < 0 || req.headers['sec-websocket-protocol']) return reject('403 Forbidden');
+    const route = req.url.slice(keys[seat].length);
+    if (boss ? !route.startsWith('link?') || coopSeat(route.slice(4)) !== role(seat) : route !== 'link') return reject('403 Forbidden');
     if (peers.has(seat)) return reject('409 Conflict');
     ws.handleUpgrade(req, socket, head, peer => {
+      peer.on('error', () => peer.terminate());
+      if (boss) {
+        const params = new URLSearchParams(route.slice(4));
+        if (params.get('boss') !== boss || params.get('level') !== level) {
+          // Only a connected host chooses the fight. Never mix old snapshots
+          // with the new encounter, even for guests still loading a prior URL.
+          const redirect = client => {
+            client.send(JSON.stringify({ boss, level }));
+            client.close(1000);
+          };
+          if (seat !== 0) return redirect(peer);
+          boss = params.get('boss');
+          level = params.get('level');
+          for (const client of peers.values()) redirect(client);
+          peers.clear();
+        }
+      }
       peers.set(seat, peer);
       peer.alive = true;
       peer.on('pong', () => { peer.alive = true; });
-      peer.on('error', () => peer.terminate());
       peer.on('close', () => {
         if (peers.get(seat) !== peer) return;
         peers.delete(seat);
@@ -210,10 +245,10 @@ export function friendsServer(host = '127.0.0.1', { phone = false, onPhone = s =
   return {
     server,
     links: () => ({
-      host: origin() + paths[0], guest: origin() + paths[1], laptop: origin() + shorts[1],
+      host: origin() + path(0), guest: origin() + path(1), laptop: origin() + shorts[1],
       ...(phone ? { phone: origin() + shorts[1] } : {}),
-      third: origin() + paths[2], thirdShort: origin() + shorts[2],
-      fourth: origin() + paths[3], fourthShort: origin() + shorts[3],
+      third: origin() + path(2), thirdShort: origin() + shorts[2],
+      fourth: origin() + path(3), fourthShort: origin() + shorts[3],
     }),
     close() {
       for (const peer of peers.values()) peer.terminate();
@@ -227,11 +262,13 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   const { values } = parseArgs({ options: {
     host: { type: 'string', default: '127.0.0.1' }, port: { type: 'string', default: '5631' },
     phone: { type: 'boolean', default: false },
+    hyperion: { type: 'boolean', default: false },
+    erebus: { type: 'boolean', default: false },
   } });
   const port = Number(values.port);
   if (!Number.isInteger(port) || port < 1024 || port > 65535) throw Error('Use a port between 1024 and 65535');
   if (!statSync(join(dist, 'index.html'), { throwIfNoEntry: false })?.isFile()) throw Error('Build dist before serving.');
-  const room = friendsServer(values.host, { phone: values.phone });
+  const room = friendsServer(values.host, { phone: values.phone, hyperion: values.hyperion, erebus: values.erebus });
   room.server.listen(port, values.host, () => {
     console.log(JSON.stringify(room.links()));
     setTimeout(() => room.close(), 8 * 3600 * 1000).unref();

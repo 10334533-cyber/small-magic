@@ -3,12 +3,13 @@
 import { setTimeout as sleep } from 'node:timers/promises';
 
 // Serialized by page.addInitScript. Keep everything it calls in this scope.
-function installSdk(player) {
+export function installSdk(player, inviteLink) {
   const call = (type, args = {}) => window.__smRoomCall({ type, ...args });
   const fail = code => Object.assign(new Error(code), { code });
   let current;
   async function open(type, options) {
-    const token = crypto.randomUUID();
+    // HTTP over a private LAN lacks crypto.randomUUID in some browsers.
+    const token = crypto.randomUUID?.() ?? crypto.getRandomValues(new Uint32Array(4)).join('-');
     const data = await call(type, { options, token });
     if (data.error) throw fail(data.error);
     const listeners = new Map();
@@ -52,6 +53,10 @@ function installSdk(player) {
       },
       // A failed direct link leaves Duel traffic on its room relay fallback.
       async link() { throw fail('link_failed'); },
+      setMyData(value) {
+        data.players = data.players.map(p => p.id === player.id ? { ...p, data:value } : p);
+        send('setMyData', { value });
+      },
       setListed(value) {
         if (!room.isHost) throw fail('not_host');
         send('setListed', { value: !!value });
@@ -63,6 +68,7 @@ function installSdk(player) {
         send('setData', { value });
       },
       async invite() {
+        if (inviteLink) return inviteLink(room.code, () => call('invite', { token }));
         await call('invite', { token });
         return { link: 'https://example.invalid/?room=' + room.code, copied: true };
       },
@@ -98,7 +104,7 @@ function installSdk(player) {
     if (current?.token === token) current.receive(event, args);
   };
   window.patch = Object.assign(new EventTarget(), {
-    player, getPlayer: async () => player, getLaunch: async () => ({ room: await call('launch') }),
+    player: player.guest ? null : player, getPlayer: async () => player.guest ? null : player, getLaunch: async () => ({ room: await call('launch') }),
     rooms: { create: options => open('create', options), join: code => open('join', { code }) },
     stats: async () => ({}), shared: { get: async () => null },
     leaderboard: async () => ({ entries: [], me: null }),
@@ -118,6 +124,7 @@ export function mockPatch({ latency = 0, drop = 0 } = {}) {
   function deliver(c, event, ...args) {
     const { page, token } = c;
     const payload = { token, event, args };
+    if (c.deliver) return c.deliver(payload);
     // Each binding call returns immediately. A slow recipient must not stall a
     // sender's main thread. Keep queued deliveries ordered across frame turns.
     const fire = () => {
@@ -197,6 +204,11 @@ export function mockPatch({ latency = 0, drop = 0 } = {}) {
       if (r.host === c.user.id) { r.data = value; broadcast(r, null, 'data', value); }
       return;
     }
+    if (type === 'setMyData') {
+      c.user = { ...c.user, data:value };
+      broadcast(r, c, 'player', c.user);
+      return;
+    }
     if (type === 'setListed') {
       if (r.host === c.user.id) r.listed = value;
       return;
@@ -219,10 +231,11 @@ export function mockPatch({ latency = 0, drop = 0 } = {}) {
     }
   }
 
-  async function install(page, { name, launch = null }) {
+  async function install(page, { name, launch = null, picture = null, guest = false }) {
     const id = 'qa-' + (clients.size + 1);
-    const player = { id, handle: 'wizard' + (clients.size + 1), name, picture: null };
-    const c = { page, launch, queue: Promise.resolve(), fraction: 0, user: { ...player, connected: true } };
+    const identity = { id, handle: guest ? null : 'wizard' + (clients.size + 1), name, guest };
+    const player = { ...identity, picture };
+    const c = { page, launch, queue: Promise.resolve(), fraction: 0, user: { ...identity, connected: true } };
     clients.set(page, c);
     page.on('close', () => remove(c));
     await page.exposeBinding('__smRoomCall', (_, args) => request(c, args));
@@ -240,6 +253,11 @@ export function mockPatch({ latency = 0, drop = 0 } = {}) {
   }
   return {
     rooms, stats, install,
+    // Same room rules as the browser checks for real devices on a trusted LAN.
+    attach(player, deliver) {
+      const c = { user: { ...player, connected:true }, fraction:0, deliver };
+      return { call: args => request(c, args), close: () => remove(c) };
+    },
     launch(page, code) { clients.get(page).launch = code; },
     disconnect: page => setConnected(page, false),
     reconnect: page => setConnected(page, true),

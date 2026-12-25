@@ -22,6 +22,7 @@ const MOST = 40, ROOM = 11000;        // events to a packet at most, and how lon
 
 import { track, topOf, secs } from './events.js';
 import { launchRoom, routeSandboxInvite } from './friends/entry.js';
+import { routeCoopInvite } from './coop/entry.js';
 
 export function createVersusNet({ versus, parent = document.body, onChange = () => {} }) {
   const patch = window.patch?.rooms ? window.patch : null;
@@ -108,7 +109,7 @@ export function createVersusNet({ versus, parent = document.body, onChange = () 
     change({ phase: patch ? 'idle' : 'off', mode: null, code: null, rival: null, why, direct: false, quiet: false, copied: null, again: { me: false, them: false }, gone: false });
   }
   function enter(joined) {
-    if (routeSandboxInvite(joined)) return;
+    if (routeSandboxInvite(joined) || routeCoopInvite(joined)) return;
     room = joined; going = false;
     // (a `go` that is not a fight's: this is a room of the old duel's. Said, and left: nobody is kept waiting.)
     // (whoever comes is first asked whether they are in the arena (`hi`): an invite link opens the game at its title,
@@ -179,7 +180,8 @@ export function createVersusNet({ versus, parent = document.body, onChange = () 
   const box = document.createElement('div'); box.id = 'vnet'; parent.appendChild(box);
   const quietEl = document.createElement('div'); quietEl.id = 'vquiet'; quietEl.textContent = 'Connection lost…'; parent.appendChild(quietEl);
   const WHY = { old_duel: 'That link is for the old duel', left: 'Your rival left', lost: 'Connection lost', room_full: 'That room is full', not_found: 'No such room', failed: 'Could not connect',
-    friends_unavailable: 'Open this Sandbox invite on Patch.', friends_version: 'Reload to join this Sandbox', friends_ended: 'The host left this Sandbox' };
+    friends_unavailable: 'Open this Sandbox invite on Patch.', friends_version: 'Reload to join this Sandbox', friends_ended: 'The host left this Sandbox',
+    coop_unavailable: 'Open this invite on Patch.', coop_version: 'Reload to join this fight', coop_ended: 'The host has left this fight' };
   /** How long this page has been in the queue, as minutes and seconds. */
   const clock = () => { const t = Math.max(0, Math.floor((performance.now() - queuedAt) / 1000)); return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`; };
   // (the clock in the queue, kept going)
