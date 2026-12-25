@@ -1,4 +1,4 @@
-import { riftVoice } from './rift-sound.js';
+import { createRiftVoice } from './rift-sound.js';
 import { createPurpleVoice } from './purple-sound.js';
 import { createSandboxAudio, startWhenDecoded } from './sandbox-audio.js';
 // Sound. Every sound here is built from layers at the moment it is wanted. The first spells, footsteps and the place
@@ -1327,7 +1327,21 @@ export function createSound({ purpleMusic = false, offline = 0, streaming = fals
   // after slab tearing out of the meadow and striking it; then nothing at all; then it lands. All of it recordings
   // (the ones the hill and the Cleave have), none of it made here.
   let moon = null, moonTore = 0, moonStruck = 0, moonFell = 0;
-  function moonShut(v, fade = 0.3) { const at = t(); v.bus.gain.cancelScheduledValues(at); v.bus.gain.setTargetAtTime(0, at, fade / 3); for (const s of v.stuff) s?.stop(at + fade * 2 + 0.1); moon = null; }
+  let moonMusic = null;
+ function moonShut(v, fade = 0.3) {
+  const at = t();
+  v.bus.gain.cancelScheduledValues(at);
+  v.bus.gain.setTargetAtTime(0, at, fade / 3);
+
+  for (const s of v.stuff) s?.stop(at + fade * 2 + 0.1);
+
+  if (moonMusic) {
+    moonMusic.pause();
+    moonMusic.currentTime = 0;
+  }
+
+  moon = null;
+ }
   // What of it sounds for long (its landing rolls on for a quarter of a minute) is kept count of, so that it can be
   // stopped: at once when the meadow is put back or time is wound back over it, and gently when another is begun.
   const moonVoices = [];
@@ -1336,16 +1350,44 @@ export function createSound({ purpleMusic = false, offline = 0, streaming = fals
     const at = t();
     for (const v of moonVoices) { try { v.level.gain.cancelScheduledValues(at); v.level.gain.setTargetAtTime(0, at, fade / 3); v.stop(at + fade + 0.05); } catch { /* it had ended */ } }
     moonVoices.length = 0;
-  }
   function moonOpen() {
-    moonHush(1.2);
-    if (moon) moonShut(moon, 0.1);
-    const at = t(), bus = G(1), stuff = [];
-    chain(bus, pre); chain(bus, G(0.3), roomIn);
-    const loop = (name, rate, low = 0) => { const g = G(0), s = play(name, { at, loop: true, rate, low, to: g }); g.connect(bus); if (s) stuff.push(s); return { g, s }; };
-    moon = { bus, stuff, quake: loop('quake', 0.8, 300), grind: loop('grind', 0.5), wind: loop('wind', 0.55), stress: loop('stress', 0.42) };
-    play('swoosh', { at, gain: 0.45, rate: 0.55 }); play('glint', { at, gain: 0.22, rate: 0.5, air: 0.3 });
+  moonHush(1.2);
+  if (moon) moonShut(moon, 0.1);
+
+  const at = t(), bus = G(1), stuff = [];
+  chain(bus, pre);
+  chain(bus, G(0.3), roomIn);
+
+  const loop = (name, rate, low = 0) => {
+    const g = G(0);
+    const s = play(name, { at, loop: true, rate, low, to: g });
+    g.connect(bus);
+    if (s) stuff.push(s);
+    return { g, s };
+  };
+
+  moon = {
+    bus,
+    stuff,
+    quake: loop('quake', 0.8, 300),
+    grind: loop('grind', 0.5),
+    wind: loop('wind', 0.55),
+    stress: loop('stress', 0.42)
+  };
+
+  if (!moonMusic) {
+    moonMusic = new Audio('https://upload.wikimedia.org/wikipedia/commons/5/5b/W._A._Mozart_-_Requiem%2C_K._626_%28Bruno_Walter%2C_Wiener_Philharmoniker%2C_Wiener_Staatsopernchor%2C_1956%29_-_08._Lacrimosa.ogg');
+    moonMusic.loop = true;
+    moonMusic.volume = 0.45;
   }
+
+  moonMusic.currentTime = 0;
+  moonMusic.play().catch(error => console.error('Error al reproducir Mozart:', error));
+
+  play('swoosh', { at, gain: 0.45, rate: 0.55 });
+  play('glint', { at, gain: 0.22, rate: 0.5, air: 0.3 });
+}
+  
   // ---- the Lodestar (lodestar.js) ----
   // It breathes. One blow as it leaves, short, with a bright edge; then next to nothing for the half second in which
   // the ground lies cracked (dry ticks, each sharper than the last); the break, when the plates are snatched: one great
@@ -1446,7 +1488,7 @@ export function createSound({ purpleMusic = false, offline = 0, streaming = fals
         lodeCrashed = at;
         play('boom', { at, gain: 0.95 * n, rate: 1.05, pan: pan * 0.3, shape: [[0, 1], [0.5, 0.3], [1.0, 0.001]] })?.stop(at + 1.1); play('dgsmash', { at, gain: 1.0 * n, rate: 0.9, pan: pan * 0.3, air: 0.5 }); play('dgpunch', { at, gain: 1.0 * n, rate: 0.75 });
         play('thunder', { at, gain: 0.85 * n, rate: 1.1, pan: pan * 0.3 }); play('dgclap', { at, gain: 0.7 * n, rate: 0.9 }); play('bricks', { at: at + 0.05, gain: 0.8 * n, rate: 0.95, pan: pan * 0.4 }); play('rubble', { at: at + 0.25, gain: 0.6 * n, rate: 0.9, pan: pan * 0.4 });
-        edge(1.1 * n);
+        edge(1.1 * n);f
         [0.2, 0.5, 0.85, 1.05, 1.15].forEach((d, k) => play(one(['rockbreak', 'crack', 'dgdebris', 'dgclatter', 'dgcrush']), { at: at + d + 0.05 * R(), gain: (0.55 - 0.06 * k) * n, rate: 0.85 + 0.4 * R(), pan: wide() }));
       } else if (at - lodeCracked > 0.3 && at - lodeCrashed > 0.5) {
         lodeCracked = at; play(one(['crack', 'dgclatter', 'rockhit', 'dgtear']), { at, gain: 0.3 * n, rate: 0.8 + 0.5 * R(), pan: wide() });
