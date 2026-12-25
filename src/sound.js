@@ -311,7 +311,6 @@ export function createSound({ purpleMusic = false, offline = 0, streaming = fals
     chain(o, e, to); o.start(when); o.stop(when + 0.18);
   }
   function begin() {
-    if (moonMusic) { moonMusic.currentTime = 0; moonMusic.play().catch(() => {}); }
     if (gathering) stop(gathering, 0.05);
     const at = t(), bus = G(0), low = F('lowpass', 90, 2.5), shake = G(1), lfo = O('sine', 2.5), depth = G(0), stuff = [];
     const oscs = [['sawtooth', 41.2, 0.5], ['sawtooth', 41.5, 0.5], ['square', 82.1, 0.2], ['sine', 41.2, 0.9], ['sawtooth', 61.7, 0.22]].map(([type, f, level]) => { const o = O(type, f); chain(o, G(level), low); o.start(at); return o; });
